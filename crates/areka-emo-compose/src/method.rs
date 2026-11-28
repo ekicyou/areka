@@ -192,6 +192,57 @@ vocabulary! {
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#asis:1
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#base:1
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#reduce:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-add-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-add:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color-burn-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color-burn:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color-dodge-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color-dodge:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-color:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-darken-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-darken:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-darker-color-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-darker-color:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-difference-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-difference:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-dither:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-divide-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-divide:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-exclusion-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-exclusion:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hard-light-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hard-light:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hard-mix-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hard-mix:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hue-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-hue:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-lighten-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-lighten:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-lighter-color-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-lighter-color:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-linear-burn-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-linear-burn:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-linear-light-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-linear-light:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-luminosity-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-luminosity:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-multiply-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-multiply:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-overlay-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-overlay:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-pin-light-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-pin-light:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-saturation-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-saturation:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-screen-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-screen:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-soft-light-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-soft-light:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-subtract-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-subtract:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-vivid-light-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#blend-vivid-light:1
     words: [
         "overlay" => ComposeMethod::Overlay,
         "add" => ComposeMethod::Overlay,

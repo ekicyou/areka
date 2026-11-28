@@ -6041,7 +6041,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-正典が振る舞いを定めているのは着せ替えでの扱いだけで、処理の内容は `overlay` と同義だと書いている。areka はそれを正典どおりに導く——areka-emo-compose の method::from_name が `add` を `overlay` と同じ受け口へ解決し、着せ替えの静的な経路である areka-emo-compose の plan::flatten_surface がその受け口を通し、areka-emo-compose の draw_plan::mix_of が `overlay` と同じ重ね方（Mix::SourceOver）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU が重ねる。正典は着せ替えでないアニメーションと element での使用を未定義としているので、areka がその場面で element の行を areka-parsers の shell::decode_elements で落とすこと（読み込みの入口 areka-emo-present の shell_target::load_shell_target が warn! を 1 行 1 件残す）も、コマを単に重ねることも、正典が定めた振る舞いから外れたことにはならない。正典の見出しに旧い書き方の印は無く、`bind` の説明が `add` を現在の側に置いているので、別名にはしない。
+正典が振る舞いを定めているのは着せ替えでの扱いだけで、処理の内容は `overlay` と同義だと書いている。areka はそれを正典どおりに導く——areka-emo-compose の method::from_name が `add` を `overlay` と同じ受け口へ解決し、areka-emo-compose の draw_plan::mix_of が `overlay` と同じ重ね方（正規の名 `d2d-source-over`）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU が重ねる。正典は着せ替えでないアニメーションと element での使用を未定義としているので、areka がその場面で element の行を areka-parsers の shell::decode_elements で落とすこと（読み込みの入口 areka-emo-present の shell_target::load_shell_target が warn! を 1 行 1 件残す）も、コマを単に重ねることも、正典が定めた振る舞いから外れたことにはならない。正典の見出しに旧い書き方の印は無く、`bind` の説明が `add` を現在の側に置いているので、別名にはしない。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -6227,7 +6227,7 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations は描き方・面番号・待ち・位置を番号を飛ばさずそのまま転記するが、実際に重ね合わせを導けるのは `overlay` だけで、他の描き方は areka-emo-compose の method が記録を残して未知として吸収する。見出しの 2 つの `*` はそれぞれ 1 個以上の数字。
+壊れ方: 黙って壊れる。記録: warn!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations は描き方・面番号・待ち・位置を番号を飛ばさずそのまま転記するが、描ける語の描き方はそのまま描かれ、描けない語（`auto`・未知の語・光る 2 種）だけが warn! を残して描かれない。見出しの 2 つの `*` はそれぞれ 1 個以上の数字。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に surfaces.txt の解析を挙げ、受け入れの条件を試験用ゴーストの surfaces.txt が通ることに置いている。そのファイルにはコマの行が並んでいるので、この見出しも同 spec の範囲に入る。ただし brief が範囲の書き出しで名指ししているのは重ね合わせ・間隔・当たり判定・別名で、コマの行は名前で挙がっていない。
 束: アニメーションの定義・引き受けたうえで縮めている（警告あり）（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 16——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -6253,7 +6253,7 @@ priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、重ね方を持つのは描ける語の 7 つの意味だけで（method::ComposeMethod::is_implemented・draw_plan::mix_of）、この種別は重ね方を持たない。コマ（`animation*.pattern*`）の側は、指す面を持つ pattern定義について読み込みの入口 areka-emo-present の shell_target::load_shell_target が 1 件 1 行の warn!（描けない描画メソッドの pattern を描かない）を出し、合成の側は areka-emo-compose の plan_mix::push_items がこの命令を描く計画に入れず、合成のたびに debug! を残して飛ばす（areka-emo-present の draw_nodes へは届かない）。element の行の側は areka-parsers の shell::decode_elements が画像の element定義にしない語として読み手から外し、描けない行の転記（shell::undrawn）から読み込みの入口が 1 行 1 件の warn! を出す。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
+壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、重ね方を持つのは描ける語（重ね方 13 とブレンド）だけで（method::ComposeMethod::is_implemented・draw_plan::mix_of）、この種別は重ね方を持たない。コマ（`animation*.pattern*`）の側は、指す面を持つ pattern定義について読み込みの入口 areka-emo-present の shell_target::load_shell_target が 1 件 1 行の warn!（描けない描画メソッドの pattern を描かない）を出し、合成の側は areka-emo-compose の plan_mix::push_items がこの命令を描く計画に入れず、合成のたびに debug! を残して飛ばす（areka-emo-present の draw_nodes へは届かない）。element の行の側は areka-parsers の shell::decode_elements が画像の element定義にしない語として読み手から外し、描けない行の転記（shell::undrawn）から読み込みの入口が 1 行 1 件の warn! を出す。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
 束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -6325,668 +6325,668 @@ priority = ""
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。この綴りは指す先とまったく同じ扱いを受け、その指す先（`overlay`）が唯一の実導出を持つ重ね方なので、正典どおりに書けば崩れる先が無く、記録も出ない（areka-emo-compose の method::from_name が `bind` を `overlay` と同じ値へ写し、method::ComposeMethod::is_implemented がその値だけを実装済みとする）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く。
+壊れ方: 見た目の差。記録: なし。この綴りは指す先とまったく同じ扱いを受けるので、正典どおりに書けば崩れる先が無く、記録も出ない（areka-emo-compose の method::from_name が `bind` を `overlay` と同じ値（正規の名 `d2d-source-over`）へ写し、`overlay` と同じに描かれる）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く。
 向きは正典本文の注記（手掛かり⑴）で決めた。正典が、処理の内容は `overlay` と同義だと自分で書いている。areka も areka-emo-compose の method::from_name が `bind` を `overlay` と同じ受け口へ束ねており、向きが一致する。手掛かり⑴で決まったので、⑵の版番号と⑶の人の判断は見ていない。指す先は別名ではない。同じページに見出しが `bind` の項目がもう 1 つあるが、そちらはアニメーションの間隔語であって別の項目である。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-add-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-dodge-source-atop`（D2D のブレンド `d2d-linear-dodge` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-add` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-add-glow-fast:1"]
-status = "absent"
+status = "vocabulary-only"
 introduced = "2.8.46"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!。D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`。areka-emo-compose の method::from_name はこの綴りを描ける語に解かず、読み込みの入口（areka-emo-present の shell_target::load_shell_target）が 1 行 1 件、どのサーフェス・どの行・どの語かを添えた warn! を残して部品またはコマを描かない。近い D2D の規則（`d2d-linear-dodge`・`d2d-color-dodge`・`d2d-plus` ほか）へ読み替えて描くことはしない。読み込みは失敗にしない。
+束: 絵の重ね方の語・D2D に無く描かない（先に要る仕組み: 光る合成の効果）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-add-glow:1"]
-status = "absent"
+status = "vocabulary-only"
 introduced = "2.8.46"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!。D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`。areka-emo-compose の method::from_name はこの綴りを描ける語に解かず、読み込みの入口（areka-emo-present の shell_target::load_shell_target）が 1 行 1 件、どのサーフェス・どの行・どの語かを添えた warn! を残して部品またはコマを描かない。近い D2D の規則（`d2d-linear-dodge`・`d2d-color-dodge`・`d2d-plus` ほか）へ読み替えて描くことはしない。読み込みは失敗にしない。
+束: 絵の重ね方の語・D2D に無く描かない（先に要る仕組み: 光る合成の効果）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-add:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-dodge` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-burn-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color-burn-source-atop`（D2D のブレンド `d2d-color-burn` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-color-burn` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-burn:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color-burn` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-dodge-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color-dodge-source-atop`（D2D のブレンド `d2d-color-dodge` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-color-dodge` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-dodge-glow-fast:1"]
-status = "absent"
+status = "vocabulary-only"
 introduced = "2.8.46"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!。D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`。areka-emo-compose の method::from_name はこの綴りを描ける語に解かず、読み込みの入口（areka-emo-present の shell_target::load_shell_target）が 1 行 1 件、どのサーフェス・どの行・どの語かを添えた warn! を残して部品またはコマを描かない。近い D2D の規則（`d2d-linear-dodge`・`d2d-color-dodge`・`d2d-plus` ほか）へ読み替えて描くことはしない。読み込みは失敗にしない。
+束: 絵の重ね方の語・D2D に無く描かない（先に要る仕組み: 光る合成の効果）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-dodge-glow:1"]
-status = "absent"
+status = "vocabulary-only"
 introduced = "2.8.46"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!。D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`。areka-emo-compose の method::from_name はこの綴りを描ける語に解かず、読み込みの入口（areka-emo-present の shell_target::load_shell_target）が 1 行 1 件、どのサーフェス・どの行・どの語かを添えた warn! を残して部品またはコマを描かない。近い D2D の規則（`d2d-linear-dodge`・`d2d-color-dodge`・`d2d-plus` ほか）へ読み替えて描くことはしない。読み込みは失敗にしない。
+束: 絵の重ね方の語・D2D に無く描かない（先に要る仕組み: 光る合成の効果）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-dodge:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color-dodge` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color-source-atop`（D2D のブレンド `d2d-color` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-color` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-color:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-color` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-darken-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-darken-source-atop`（D2D のブレンド `d2d-darken` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-darken` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-darken:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-darken` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-darker-color-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-darker-color-source-atop`（D2D のブレンド `d2d-darker-color` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-darker-color` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-darker-color:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-darker-color` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-difference-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-difference-source-atop`（D2D のブレンド `d2d-difference` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-difference` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-difference:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-difference` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-dither:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.44"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-dissolve` で、D2D のブレンドの定義どおりに重ねる。画素の座標を種にした決定論の擬似乱数で新規レイヤを載せるか載せないかを不透明度に応じて分けるので、同じ入力からは毎回同じ画素になる。載せなかった所はクリックが下の窓へ通る。この語に `-fast` の綴りは無い。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-divide-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-division-source-atop`（D2D のブレンド `d2d-division` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-divide` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-divide:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-division` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-exclusion-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-exclusion-source-atop`（D2D のブレンド `d2d-exclusion` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-exclusion` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-exclusion:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-exclusion` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hard-light-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hard-light-source-atop`（D2D のブレンド `d2d-hard-light` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-hard-light` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hard-light:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hard-light` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hard-mix-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hard-mix-source-atop`（D2D のブレンド `d2d-hard-mix` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-hard-mix` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hard-mix:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hard-mix` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hue-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hue-source-atop`（D2D のブレンド `d2d-hue` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-hue` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-hue:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-hue` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-lighten-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-lighten-source-atop`（D2D のブレンド `d2d-lighten` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-lighten` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-lighten:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-lighten` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-lighter-color-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-lighter-color-source-atop`（D2D のブレンド `d2d-lighter-color` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-lighter-color` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-lighter-color:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-lighter-color` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-linear-burn-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-burn-source-atop`（D2D のブレンド `d2d-linear-burn` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-linear-burn` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-linear-burn:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-burn` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-linear-light-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-light-source-atop`（D2D のブレンド `d2d-linear-light` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-linear-light` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-linear-light:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-linear-light` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-luminosity-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-luminosity-source-atop`（D2D のブレンド `d2d-luminosity` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-luminosity` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-luminosity:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-luminosity` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-multiply-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-multiply-source-atop`（D2D のブレンド `d2d-multiply` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-multiply` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-multiply:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-multiply` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-overlay-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-overlay-source-atop`（D2D のブレンド `d2d-overlay` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-overlay` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-overlay:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-overlay` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-pin-light-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-pin-light-source-atop`（D2D のブレンド `d2d-pin-light` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-pin-light` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-pin-light:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-pin-light` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-saturation-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-saturation-source-atop`（D2D のブレンド `d2d-saturation` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-saturation` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-saturation:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-saturation` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-screen-fast:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-screen-source-atop`（D2D のブレンド `d2d-screen` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-screen` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-screen:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.36"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::from_name はこの名前を専用の種別へ解決するが、実際に画素を重ねるのは `overlay` だけで（method::ComposeMethod::is_implemented）、コマ（`animation*.pattern*`）の側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記だけがあって重ね方は導かれない。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が名前だけの登記にとどまることを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前は解けるが描けず警告を残す（先に要る仕組み: emo の合成器）。束の順位: 71——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-screen` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-soft-light-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-soft-light-source-atop`（D2D のブレンド `d2d-soft-light` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-soft-light` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-soft-light:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.39"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-soft-light` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-subtract-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-subtract-source-atop`（D2D のブレンド `d2d-subtract` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-subtract` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-subtract:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-subtract` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-vivid-light-fast:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-vivid-light-source-atop`（D2D のブレンド `d2d-vivid-light` を D2D の `SOURCE_ATOP` で閉じる組）で、ベースレイヤの外形の中だけに重ねる。ベースレイヤが半透明の所は `-fast` の無い `blend-vivid-light` と答えが違う。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:blend-vivid-light:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.40"
 owner = ""
 priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。areka-emo-compose の method::parse_blend はこの種別を持たず、method::from_name が名前を解けないまま原文を抱えた未知の受け口へ吸収して warn! を出す。その先も描かれず、areka-emo-compose の plan::flatten_surface と blit::execute が重ねて warn! を出して飛ばす。element の行の側は areka-parsers の shell::decode_elements が第 2 欄の `overlay` 以外を何も記録せずに落とすので、そちらでは記録が出ない。名前の登記そのものが無い。沈黙ルール対応表と見直し表のすべての行を当たった。合成のしかた全体を `overlay` 1 つへ縮める決めごとは見直し表の `areka-P0-seriko-runtime` にあるが、この名前が登記そのものを持たないことを個別に引き受ける行は無い。
-束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。この語の正規の名は `d2d-vivid-light` で、D2D のブレンドの定義どおりに重ねる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_shell_surfaces:charset_2c_6587_5b57_30b3_30fc_30c9:1"]
@@ -7135,6 +7135,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。ベースレイヤが全透明な所は新規レイヤを完全に合成し、不透明な所は一切合成せず、半透明な所はベースレイヤの透明度が高いほど濃く合成する（新規レイヤをベースレイヤの下へ差し込んだ見え方）。半透明の所の色は正典の式に従い、SSP の赤が半分になる癖は写さない。
 areka-parsers の shell::decode_elements が element の行の描画メソッドの語を書かれた綴りのまま `Element` へ運び、areka-emo-compose の method::from_name が語を専用の種別へ解決する（method::ComposeMethod::is_implemented が真）。合成は描画の木の節ごとに重ね方を指して Direct2D で行い、element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める（違うのはベースレイヤが何かだけ）。最初の element（ベースレイヤが空）では `asis` 以外の語を `base` と同じに扱い、新規レイヤを色と不透明度のまま写す。
+この語の正規の名は `d2d-destination-over` で、正規の名の綴りで書いても同じに描かれる。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -7340,6 +7341,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。ベースレイヤが不透明な所は新規レイヤを完全に合成し、全透明な所は一切合成せず、半透明な所はベースレイヤの不透明度が高いほど濃く合成して、合成の後の不透明度はベースレイヤのままにする。
 areka-parsers の shell::decode_elements が element の行の描画メソッドの語を書かれた綴りのまま `Element` へ運び、areka-emo-compose の method::from_name が語を専用の種別へ解決する（method::ComposeMethod::is_implemented が真）。合成は描画の木の節ごとに重ね方を指して Direct2D で行い、element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める（違うのはベースレイヤが何かだけ）。最初の element（ベースレイヤが空）では `asis` 以外の語を `base` と同じに扱い、新規レイヤを色と不透明度のまま写す。
+この語の正規の名は `d2d-source-atop` で、別名 `overlayfast` も同じ正規の名へ写る。正規の名の綴りで書いても同じに描かれる。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -7352,7 +7354,8 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の shell::decode_elements が element の行の合成のしかたとして受け、areka-emo-compose の method が実際の重ね合わせを導く（実導出を持つ唯一の合成のしかた）。
+areka-parsers の shell::decode_elements が element の行の合成のしかたとして受け、areka-emo-compose の method::from_name が語を解き、draw_plan::mix_of が重ね方を決め、plan_mix::push_items が描く計画に入れ、areka-emo-present の draw_nodes が GPU（Direct2D）で描く。
+この語の正規の名は `d2d-source-over` で、正規の名の綴りで書いても同じに描かれる。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -7378,8 +7381,8 @@ priority = ""
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。この綴りは指す先とまったく同じ扱いを受けるので、段も指す先（`blend-multiply-fast`）と同じである——areka-emo-compose の method::parse_blend が両方の綴りを同じ値（乗算の fast 変種）へ写し、その値は実際に画素を重ねる対象ではないので（method::ComposeMethod::is_implemented が `overlay` だけを実装済みとする）、コマの側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。
-向きは正典本文の注記（手掛かり⑴）で決めた。正典が `blend-multiply-fast` の旧い呼び名であり互換のために残していると書き、見出しにも旧い書き方の印が付いている。areka も areka-emo-compose の method::parse_blend がこの綴りを `blend-multiply-fast` と同じ値へ明示的に写している。手掛かり⑴で決まったので、⑵の版番号と⑶の人の判断は見ていない。指す先は別名ではない。
+壊れ方: 見た目の差。記録: なし。この綴りは指す先とまったく同じ扱いを受けるので、段も指す先（`blend-multiply-fast`）と同じである——areka-emo-compose の method::from_name が両方の綴りを正規の名 `d2d-multiply-source-atop` の規則と組へ解き、同じに描かれる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+向きは正典本文の注記（手掛かり⑴）で決めた。正典が `blend-multiply-fast` の旧い呼び名であり互換のために残していると書き、見出しにも旧い書き方の印が付いている。areka も method::from_name がこの綴りを `blend-multiply-fast` と同じ規則と組へ明示的に写している。手掛かり⑴で決まったので、⑵の版番号と⑶の人の判断は見ていない。指す先は別名ではない。
 """
 
 [entry."ukadoc:descript_shell_surfaces:overlayscreen:1"]
@@ -7391,8 +7394,8 @@ priority = ""
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: warn!。この綴りは指す先とまったく同じ扱いを受けるので、段も指す先（`blend-screen-fast`）と同じである——areka-emo-compose の method::parse_blend が両方の綴りを同じ値（スクリーンの fast 変種）へ写し、その値は実際に画素を重ねる対象ではないので（method::ComposeMethod::is_implemented が `overlay` だけを実装済みとする）、コマの側は areka-emo-compose の plan::flatten_surface と blit::execute が名前を添えた warn! を出して描かずに飛ばす。
-向きは正典本文の注記（手掛かり⑴）で決めた。正典が `blend-screen-fast` の旧い呼び名であり互換のために残していると書き、見出しにも旧い書き方の印が付いている。areka も areka-emo-compose の method::parse_blend がこの綴りを `blend-screen-fast` と同じ値へ明示的に写している。手掛かり⑴で決まったので、⑵の版番号と⑶の人の判断は見ていない。指す先は別名ではない。
+壊れ方: 見た目の差。記録: なし。この綴りは指す先とまったく同じ扱いを受けるので、段も指す先（`blend-screen-fast`）と同じである——areka-emo-compose の method::from_name が両方の綴りを正規の名 `d2d-screen-source-atop` の規則と組へ解き、同じに描かれる。areka-emo-compose の method::from_name が語を正規の名の規則へ解き、draw_plan::mix_of が計画の重ね方（Mix）にして plan_mix::push_items が描く計画へ入れ、areka-emo-present の draw_nodes がその計画を wintf の節にして GPU（Direct2D）が重ねる。element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める。
+向きは正典本文の注記（手掛かり⑴）で決めた。正典が `blend-screen-fast` の旧い呼び名であり互換のために残していると書き、見出しにも旧い書き方の印が付いている。areka も method::from_name がこの綴りを `blend-screen-fast` と同じ規則と組へ明示的に写している。手掛かり⑴で決まったので、⑵の版番号と⑶の人の判断は見ていない。指す先は別名ではない。
 """
 
 [entry."ukadoc:descript_shell_surfaces:parallelstart_2c_28ID1_2cID2..._29:1"]
@@ -7582,6 +7585,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。合成の後の不透明度を「ベースレイヤの不透明度 × 新規レイヤの不透明度」にし、色はベースレイヤのものを保つ。新規レイヤの有効な透過色の所と範囲の外は不透明度 0 として扱う。抜いた所はクリックが下の窓へ通る。
 areka-parsers の shell::decode_elements が element の行の描画メソッドの語を書かれた綴りのまま `Element` へ運び、areka-emo-compose の method::from_name が語を専用の種別へ解決する（method::ComposeMethod::is_implemented が真）。合成は描画の木の節ごとに重ね方を指して Direct2D で行い、element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める（違うのはベースレイヤが何かだけ）。最初の element（ベースレイヤが空）では `asis` 以外の語を `base` と同じに扱い、新規レイヤを色と不透明度のまま写す。
+この語の正規の名は `d2d-destination-in` で、正規の名の綴りで書いても同じに描かれる。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -7595,6 +7599,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。新規レイヤの範囲の中を、透過色の所と半透明の所も含めて新規レイヤの色と不透明度でそのまま置き換え、範囲の外のベースレイヤは変えない。置き換えて透明になった所はクリックが下の窓へ通る。
 areka-parsers の shell::decode_elements が element の行の描画メソッドの語を書かれた綴りのまま `Element` へ運び、areka-emo-compose の method::from_name が語を専用の種別へ解決する（method::ComposeMethod::is_implemented が真）。合成は描画の木の節ごとに重ね方を指して Direct2D で行い、element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める（違うのはベースレイヤが何かだけ）。最初の element（ベースレイヤが空）では `asis` 以外の語を `base` と同じに扱い、新規レイヤを色と不透明度のまま写す。
+この語の正規の名は `d2d-bounded-source-copy` で、新規レイヤの範囲の外を変えないので、範囲で切った `d2d-source-copy` と同じ答えになる。正規の名の綴りで書いても同じに描かれる。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 

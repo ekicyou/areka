@@ -126,7 +126,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 9.4_
 
 - [ ] 5. 台帳と文書
-- [ ] 5.1 網羅台帳を今の働きと正規の名に合わせる
+- [x] 5.1 網羅台帳を今の働きと正規の名に合わせる
   - `assets.toml` の `blend-*` 55 行と旧い別名 2 行を、今の描く道（計画 → 描画の木の節 → GPU）と写る正規の名で書き直す。描ける 51 行は `implemented`、旧い別名 2 行は `alias` のまま本文を直す、光る 2 種の 4 行は描かないまま「D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`」
   - 今の重ね方の語の行（`overlay`・`overlay-fast`・`interpolate`・`replace`・`reduce`）に写る正規の名を足す。外れた CPU の転写の名指しを残さない
   - 生成物（`briefing-assets.md`・`report/assets.md`）は手で直さず `ukadoc-survey -- report` で作り直す
@@ -158,3 +158,4 @@
 - `damage.rs` の外す件の判定（403〜407 行）を `unbounded: true` か `unscrollable: true` の `matches!` に直し、`damage_tests.rs` の 4 か所の字面に `unscrollable: false` を足すのは、この枝で入れる（`balloon-text-visual-tree` が 11-28 に承諾・行の単位で後着がマージ）。ウェーブの約束の `damage.rs`・`damage_tests.rs` 差分 0 行はこの 3 か所だけ例外。
 - `DISSOLVE` の模様は描き先の画素の座標で決まる（拡大 1.0・1.25 で範囲だけの描き直しと全部の描き直しがバイト一致）。描き先を読む描き方へ回す落とし先は要らなかった。
 - `replace` は `BOUNDED_SOURCE_COPY`＋範囲の切り抜きで、今の `SOURCE_COPY`＋範囲の切り抜きと拡大 1.0・1.25・1.5 でバイト一致（WARP）。3.2 で `replace` を `BOUNDED_SOURCE_COPY` へ写す。
+- 範囲の外（`/kiro-complete` の棚卸へ）: 台帳 `ukadoc:descript_shell_surfaces:bind:1` は語彙のみだが `crates/areka-seriko/src/table.rs` では純 `bind` も `never` と同じ CallOnly で表に載る。`doc/ukadoc-coverage/briefing-assets.md` の「未知の記述の扱い」の節（`collisionex` を何も記録せず読み飛ばす・記録 3 つの数）が古いままの見込み。世代別対応表を作るスクリプトはリポジトリに無い。
