@@ -148,6 +148,7 @@ doc/
 - `world_visual.rs`・`promotion_shape.rs`（wintf）と `mount.rs`（emo-present）は `MixMode::default()` と比べるだけで、腕を足しても変えない（research.md §11.2 の R7）。`BlendAtop` は既定でないので自動の昇格の候補から外れ、親の描画面の画素を読む形が保たれる。
 - `fold_method_tests.rs`・`timing_tests.rs` の `BlendMode::new(BlendKind::Multiply)`・`Screen` は名が変わらないので直さない（`BlendMode::fast` を使う 1 か所だけ `BlendMode::atop` へ）。
 - `doc/ukadoc-coverage/briefing-assets.md`・`report/assets.md` は `ukadoc-survey -- report` の生成物なので手で直さず、台帳を直した後に生成し直す。
+- C29 のウェーブの表（roadmap.md の ②）に名の無い、触るファイル（どれも 1〜数行・同じウェーブの兄弟の持ち分ではない）: parsers の `shell/mod.rs`（再公開の 1 行・モジュールが非公開なので要る）・emo-compose の `lib.rs`（再公開の 1 行・`ghost-alias-file` も新しい 2 行を足すが別の行）・`plan_issues_tests.rs`・emo-present の `presenter/timing.rs`・`presenter/timing_tests.rs`・wintf の `draw/builder.rs`・`draw/diff.rs`・`draw/mod.rs`・`graphics/mod.rs`・新しい `composite_read_damage_tests.rs`・`.kiro/steering/tech.md`。
 
 ## System Flows
 
@@ -204,7 +205,9 @@ flowchart TD
 | 図形の切り抜きの層 | 背景の写しから始まる層 | 作業用の絵へ背景を `CopyFromBitmap` し、中身を描き、同じ図形の層（積む時点の基本の混ぜ方 `COPY`）の中へ `SOURCE_COPY` で戻す |
 | 軸に沿う矩形の切り抜き | 切り抜き（層ではない） | そのまま（描き先の絵は切り抜きの中も今の画素を持つ） |
 
-- 判定は「層の命令の対の間（深さを問わない）に、`MixMode::BlendAtop` の `Draw` か `PushGroup` が在るか」。在れば上の表の右の道。無ければ今のまま（今のシェルの画素と描く手順は変わらない＝6.6）。
+- 判定は「層の命令の対の間に、`MixMode::BlendAtop` の `Draw` か、`mix` が `BlendAtop` の `PushGroup` が在るか」。入れ子の `PushGroup` の中身は数えない（まとめの中身は自分の作業用の絵を読み、外の層の描き先を読まない）。まとめは自身の `mix` だけを数える。在れば上の表の右の道。無ければ今のまま（今のシェルの画素と描く手順は変わらない＝6.6）。
+- 図形の切り抜きの層を作業用の絵の道で描くときは、作業用の絵の矩形を層の `contentBounds` と同じにする（戻すときの `SOURCE_COPY` は層の `contentBounds` の中で範囲の外へも効くため）。
+- 図形の切り抜きの層は `element-clipping-option`（C31）が着地すると areka の計画からも出るので、この道はそのときに areka の答えにも効く。
 - areka の計画が作るのは表の 1 行目（入れ子の面のまとめ）だけ。2・3 行目は wintf の公開の口（`MixMode`）の約束「層の中では、同じ層の中で先に描いた画素に効く」（`command.rs` の説明）を新しい腕でも守るための道。
 
 ## Requirements Traceability
@@ -491,7 +494,7 @@ pub(super) unsafe fn draw_blend_atop(
     key: Entity,
 ) -> windows::core::Result<()>;
 
-/// 命令の範囲に、描き先を読む件（BlendAtop の Draw か PushGroup）が在るか。
+/// 命令の範囲に、描き先を読む件（BlendAtop の Draw か、mix が BlendAtop の PushGroup）が在るか。入れ子のまとめの中身は数えない。
 pub(super) fn reads_destination(commands: &[DrawCommand]) -> bool;
 ```
 
@@ -556,7 +559,8 @@ pub(super) fn reads_destination(commands: &[DrawCommand]) -> bool;
 - `draw_methods_blend_warp_tests.rs`: シェル（`surfaces.txt` の element定義）を画面の外の描き手で組み、ブレンド 26 種と `-source-atop` 25 のそれぞれで、ベース不透明・半透明・全透明、新規半透明・全透明、新規レイヤの範囲の外の 6 点を固める（3.2〜3.5・4.2〜4.5・9.1）。`d2d-dissolve` は同じ入力で 2 回描いた画素の一致と、新規不透明・全透明の所の画素を固める（3.6）。
 - `draw_methods_composite_warp_tests.rs`: 重ね方 13 種の 6 点と範囲の外（2.1・2.2・9.2）。今の重ね方の語の別名と正規の名が同じ画素（`overlay`＝`d2d-source-over` ほか 6 組・`replace` と D2D の `BOUNDED_SOURCE_COPY` を直に描いた答えの一致＝2.3）。入れ子の面をブレンドと `-source-atop` の語で指したときの画素（6.3・9.5）。最初の element が `-source-atop` の語・`d2d-source-atop`・`d2d-source-in` のときに写す（6.4・9.5）。コマ（pattern定義）と着せ替えで同じ語が同じ規則で描かれる（3.7・6.2）。
 - `emit_read_tests.rs`（wintf）: `BlendAtop` の答え・層の中（不透明度・図形の切り抜き・近道のまとめ）・描き先を読む件の無い層の今との一致（4.1・6.6）。
-- `composite_read_damage_tests.rs`（wintf）: `BlendAtop` の件・`DISSOLVE` の件・範囲の外へ効く重ね方（`SOURCE_IN`・`SOURCE_COPY`）の件で、範囲だけの描き直しと全部の描き直しがバイト一致（8.4・9.3）。
+- `composite_read_damage_tests.rs`（wintf）: `BlendAtop` の件・`DISSOLVE` の件・範囲の外へ効く重ね方（`SOURCE_IN`・`SOURCE_COPY`）の件・不透明度の層／図形の切り抜きの層／近道のまとめの中の `BlendAtop` の件・`BlendAtop` で重ねるまとめの件で、範囲だけの描き直しと全部の描き直しがバイト一致（8.4・9.3）。`reads_destination` が入れ子のまとめの中身を数えないことは純粋なテストで固める。
+- 今の画素を保つことの檻（2.3・6.6）: 完了 `draw-methods-canon` の `draw_methods_warp_tests.rs` の期待は変えず、そのまま今の重ね方の語の画素の檻にする（別名と正規の名の一致は同じ `Mix` へ写るので檻にならない）。`replace` は拡大 1.0・1.25・1.5 で「今の `SOURCE_COPY`＋範囲の切り抜き」と「`BOUNDED_SOURCE_COPY`＋範囲の切り抜き」を描き比べ、バイトで一致することを固める（設計の決め 5）。
 - 記録: `shell_target_element_base_tests.rs` で `blend-multiply`・`d2d-multiply` の行は描けない描画メソッドの `warn!` が 0、光る語の行は 1 行 1 件。`plan_issues_tests.rs` で描ける語の面を何度組んでも warn 0（7.1・7.2・9.7）。
 
 ### 書き直す今のテスト（9.6・research.md §2.7）
