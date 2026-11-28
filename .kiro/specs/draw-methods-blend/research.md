@@ -289,3 +289,53 @@
 - CLIP STUDIO TIPS「Complete Guide to CLIP STUDIO PAINT Blending Modes [Introduction ~ Add (Glow)]」: https://tips.clip-studio.com/en-us/articles/4162
 - Adobe「Blending mode descriptions」（Dissolve）: https://helpx.adobe.com/photoshop/using/blending-modes.html
 - 「ディザ合成」の名の非公式の資料: https://img.atwiki.jp/tianlang/attach/118/62/BrendMode001.pdf
+
+## 11. 設計の段（2026-11-28・`/kiro-spec-design -y`）
+
+### 11.1 調べの範囲
+
+- 分け: 既存の描く道の拡張（Extension）＝軽い調べ。D2D の口の事実だけを Microsoft Learn で確かめた（新しい依存は無い）。
+- 読んだもの: 要件・本書 §1〜§10・brief・steering（product・tech・structure・roadmap の C29 の行）・完了 `draw-methods-canon` と `wintf-d2d-composite-rules` の設計・コード（emo-compose の `method.rs`・`draw_plan.rs`・`plan_mix.rs`、emo-present の `draw_nodes.rs`・`presenter/timing.rs`、parsers の `element_method_words.rs`、wintf の `draw_content.rs`・`draw/{emit,builder,diff,command}.rs`・`group.rs`・`world_visual.rs`・`promotion_shape.rs`・`composite.rs`）。
+- 使った規則: スキル `kiro-spec-design` の `design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`。
+
+### 11.2 確かめた事実
+
+- **`CopyFromBitmap` は描き先から写せる**（R2）: Microsoft Learn「ID2D1Bitmap::CopyFromBitmap」の Remarks は、写す元の絵が今の命令の束に在れば束を先に流すと書く（"Calling this method may cause the current batch to flush if the bitmap is active in the batch."）。形式の変換はしない（同じ形式が要る）。wintf の入れ物・まとめの作業用の絵はどれも B8G8R8A8・α 掛け済みの TARGET の絵で、読み戻しで既に `CopyFromBitmap` を使っている（`composite.rs`）。
+- **層の中では描き先の絵に層の中身が無い**（R2）: `PushLayer` の中身は D2D の中の別の面に描かれ、降ろすまで描き先の絵に出ない。wintf が層を積むのは、不透明度の層・図形の切り抜きの層（背景の写しから）・`SOURCE_OVER` で整数の平行移動のまとめの近道の 3 つ。軸に沿う矩形の切り抜き（`PushAxisAlignedClip`）は層ではない（範囲だけの描き直しの切り抜きもこれ）。
+- **F2 は「描き先の写しの上で `BlendImage`、それを描き先へ `SOURCE_ATOP`」と式が一致する**: 写しの上の答え N の色 ＝ αs·αd·B＋αs·(1−αd)·cs＋αd·(1−αs)·cd、α ＝ αs＋αd−αs·αd。N を D の上へ source-atop すると、色 ＝ αs·αd²·B＋αs·αd·(1−αd)·cs＋(1−αs)·Cd、α ＝ αd（§4.3 の F2 と同じ）。
+- **Blend 効果の文書**: 出力は乗算済みで [0,1] に切る。`DISSOLVE` は「今の画素の場面の座標 XY を種にした決定論の擬似乱数 rand(XY)・[0,1] に偏り無く散る」で定め、式は図。場面の座標が描き先の画素の座標か、効果の区画の座標かは文書に無い（R1 は WARP のテストで確かめる・§11.4）。
+- **`MixMode` を見る所**（R7）: `draw/builder.rs` の `hash_draw`（種類と値）・`draw/diff.rs` の `hash_mix` と `unbounded`（`draw_method` 経由）・`draw/emit.rs` の `draw_method`・`draw_image`・`draw_group`。`world_visual.rs`・`promotion_shape.rs`・emo-present の `mount.rs` は `MixMode::default()` と比べるか既定を使うだけ＝腕を足しても直さない。
+- **型の使い手**: `ComposeMethod::Overlay` ほかの今の重ね方の語の腕は、本番で `base_image.rs`・`pattern.rs`・`fold.rs`・runtime の `adapter.rs`・seriko の `table.rs`（11 か所）が使う。`BlendMode` の欄 `fast` は emo-present の `presenter/timing.rs` の `hash_frame` が読む。`BlendKind::Add`・`Divide` を名指す所はほかに無い（テストは `Multiply`・`Screen` だけ）。
+- 新しい依存・features は要らない（`D2D1_BLEND_MODE` の 26 定数・`D2D1_COMPOSITE_MODE` の 13 定数・`CopyFromBitmap`・`DrawBitmap` は今の `Win32_Graphics_Direct2D` の中）。
+
+### 11.3 道の決め（B1・B3・B5）
+
+- **道 B（wintf に「描き先を読む」描き方を足す）を採る**。比べ（§5 の表に足す）:
+  - 道 A（計画がベースの項を写し直してまとめを `SOURCE_ATOP` で閉じる）は、`-source-atop` の項ごとに同じ層のそれまでの項を描画の木に写し直す（節の数が層の項の数に比例し、続けば積み重なる）。計画の段がベースの作り方を知り、1 項 1 節の形が崩れる。自前の効果（光る 2 種）も 2 入力（描き先と新規レイヤ）が要るので、道 A では同じ写し直しをもう一度要る。
+  - 道 B は 1 項 1 節のまま、計画は値を 1 つ持つだけ。描き先の写しは物理の画素の格子で取り、新規レイヤは今の世界の行列で描くので、element ごとの行列の変換が入っても式が崩れない。自前の効果は「写す → 混ぜる → 閉じる」の「混ぜる」の段に腕を 1 本足すだけで乗る（5.4 の余地）。
+  - 作業の量は比べの根拠にしない。
+- **腕の形（B1）**: wintf は `MixMode::BlendAtop(D2D1_BLEND_MODE)`。閉じる重ね方を値に持つ一般の形（`BlendClosed { blend, close }`）は、要件が `SOURCE_ATOP` しか求めないので採らない（設計の討議の議題 2）。計画は `Mix::Blend(BlendMode { kind, source_atop })`。
+- **層の中（B1 の付け足り）**: 描き先を読む件を中に持つ層は層を使わず作業用の絵で描く。近道のまとめは今の作業用の絵の道（答えは同じ＝完了 `wintf-d2d-composite-rules` の決め）。不透明度の層と図形の切り抜きの層は、物理の画素の作業用の絵（不透明度は透明から・図形は背景の写しから）に描いてから `DrawBitmap`（不透明度）か同じ図形の層の中の `SOURCE_COPY` で戻す。areka の計画が作るのは近道のまとめだけ（設計の討議の議題 3）。
+- **1903 より前（B3）**: wintf の `draw_method` が `BlendAtop` を `BlendUnavailable(SOURCE_ATOP)` にする（`Blend` は `SOURCE_OVER`）。`error!` は今の印を共有してプロセスで 1 度。
+- **描き先を読めないとき**: 種類ごとに 1 度 `error!` を残して `SOURCE_ATOP` で描く（1903 より前と同じ見え方）。
+
+### 11.4 研究の項目の答え（B4）
+
+- **R1（`DISSOLVE` の座標）**: 文書は座標の空間を書かない。設計の仮定＝描き先の画素の座標（入れ物の根では入れ物の画素・まとめの中ではまとめの作業用の絵の画素＝入れ子の面の模様は面に付いて動く）。範囲だけの描き直しは同じ描き先の座標で描くので、仮定が正しければバイトで一致する。`composite_read_damage_tests.rs` で確かめ、崩れたら `DISSOLVE` の件も描き先を読む描き方（件の範囲 R の作業用の絵の上で混ぜる＝座標が描く矩形に依らない）へ回す（設計の討議の議題 4）。WARP と実 GPU の擬似乱数の違いは檻の外（実機は見え方の確かめ）。
+- **R2（描き先の写し）**: §11.2。`BeginDraw` の中で写してよい（束を流す）。層の中は §11.3 の振り分け。描き先は常に wintf の持つ絵（入れ物・作業用の絵・画面の外の描き手の絵）。
+- **R5（道 A の範囲）**: 道 A を採らないので測らない。
+- **R7（`MixMode` を見る所）**: §11.2。
+
+### 11.5 語彙と名前の決め（B2）
+
+- 規則の型は D2D の列挙の順と名: `CompositeRule`（13）・`BlendKind`（26・`Add`→`LinearDodge`・`Divide`→`Division` に改め、`Dissolve` ほか 7 種を足す・光る 2 種は入れない）・`BlendMode { kind, source_atop }`。`#[non_exhaustive]` は付けない（D2D の列挙は閉じていて、emo-present の網羅 match が抜けを見つける）。
+- 計画の `Mix` は `Composite(CompositeRule)` と `Blend(BlendMode)` の 2 つの腕（5 つの平らな腕から改める）。`Mix::SOURCE_OVER` の定数で今の読み替えの書き方を保つ。`Display` が正規の名を書く。
+- 語の意味の `ComposeMethod` は、今の重ね方の語の腕（`Overlay` ほか）の名を保ち、重ね方の正規の名の腕 `Composite(CompositeRule)` を足す。今の腕を正規の名へ付け替えると、描く答えに関わらない seriko・runtime・compose の 6 ファイルに手が届く（ウェーブの約束の外）。要件 1.2 の「型で合成を指すとき」は規則の型と計画の `Mix` で満たす読み（設計の討議の議題 6）。
+- 別名の表は `method.rs` の 1 つの静的な表で、綴りを 1 回だけ書き、`from_name`・`is_known_name`・`is_implemented_name` がどれもこの表を引く。`is_implemented` は `mix_of(self).is_some()`（答えの出どころを 1 つに）。
+- `replace`: 計画の値を `Composite(BoundedSourceCopy)` とし、節は D2D の `BOUNDED_SOURCE_COPY` で描き、範囲の切り抜きの節も残す（切り抜きの中では `SOURCE_COPY` と同じ答えで、今の画素を変えない・行列の変換が入っても範囲は切り抜きが守る）。WARP で D2D の値を直に描いた答えとの一致を確かめる（設計の討議の議題 5）。
+
+### 11.6 まとめの 3 つの見方（design-synthesis）
+
+- **一般化**: `-source-atop` の組と、後で足す自前の効果は、どちらも「描き先と新規レイヤの 2 入力で混ぜて閉じる」形。wintf の描き先を読む描き方を 1 つ作り、その中の「混ぜる」段だけを差し替えられる形にする（実装は `BlendImage` だけ）。
+- **作るか使うか**: 式は D2D の組み込み（Blend の式・Porter-Duff の重ね方）を使う。自前の効果・CPU の合成・新しい依存は作らない／足さない。
+- **削ったもの**: 閉じる重ね方の一般の値（`BlendClosed`）・`VisualDrawContent` の新しい作り口（欄が公開なのでそのまま入れる）・`ComposeMethod` の今の腕の付け替え・道 A の測り（R5）。
