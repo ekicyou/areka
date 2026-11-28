@@ -113,7 +113,7 @@
   - _Depends: 4.3, 5, 6.1_
   - _Dispatch: standard — 3 つの道の結線を跨ぐ統合_
   - _Requirements: 5.1, 5.3, 5.6, 5.7_
-- [ ] 7.2 areka の呼び手と期待が動くテストを直す
+- [x] 7.2 areka の呼び手と期待が動くテストを直す
   - 台本の検査のテストの引き当ての実装と strict のテストの表の渡し方を新しい口に合わせる
   - 撫での段の期待を `\1\s[10]` の面 10 から面 2110 へ改め、関わる注記を直す
   - 既存の `check_script_tests` が名前の表のまま通り、areka のテストが通る
@@ -157,3 +157,4 @@
 ## Implementation Notes
 
 - 1.1: `CueCommand::ShowSurface { id }` を足した後、areka-emo-text は網羅の match 2 か所（`actor.rs` の全域クリアを要さない並び・`state.rs` の消費しない並び）でコンパイルできない。タスク 5 が直すまで、emo-text に依る crate（seriko・sakura・runtime ほか）の `cargo test -p` はビルドで止まる。seriko の `actor.rs`・`looper_trigger.rs` は catch-all で黙って飛ばすので 4.3 で受け手を足す。
+- 7.2: `cargo test -p areka --bins` を並列で回すと `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が 1 度赤になり、単独では緑（本 spec の触る所と無関係・範囲外の揺れとして完了の棚卸へ）。
