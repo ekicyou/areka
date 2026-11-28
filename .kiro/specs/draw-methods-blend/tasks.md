@@ -36,7 +36,7 @@
   - _Dispatch: standard, effort high — 層ごとの振り分けの枝を新しく書く_
   - _Requirements: 6.3, 6.6, 8.4_
 
-- [ ] 1.4 `DISSOLVE` の件を全面の写しの候補から外し、範囲だけの描き直しの一致を固める
+- [x] 1.4 `DISSOLVE` の件を全面の写しの候補から外し、範囲だけの描き直しの一致を固める
   - `DISSOLVE`（`Blend` と `BlendAtop` のどちらでも）の描く件に、全面の写しの判定が見る件の欄で印を付け、写しの候補から外す（`diff.rs` の側だけで・`damage.rs` は差分 0 行）
   - 新しい `composite_read_damage_tests.rs` を graphics の `mod.rs` から宣言し、`BlendAtop` の件・`DISSOLVE` の件・範囲の外へ効く重ね方（`SOURCE_IN`・`SOURCE_COPY`）・不透明度の層／図形の切り抜きの層／近道のまとめの中の `BlendAtop`・`BlendAtop` で重ねるまとめのそれぞれで、範囲だけの描き直しと全部の描き直しをバイトで比べる。`DISSOLVE` を含む部分木を整数で動かしたとき写しの道を取らないことも見る
   - `DISSOLVE` の模様が描き先の画素の座標で決まらずバイトが合わないときは、`DISSOLVE` の件も描き先を読む描き方（R の上で混ぜて範囲の中を写す）へ回す（設計の討議で決めたこと 4）
@@ -156,3 +156,4 @@
 - `DISSOLVE` の全面の写しから外す印は `diff.rs` の `EntryKind::Draw` の欄 `unscrollable: bool` と決めた（`balloon-text-visual-tree` の `range_free` がこの名を見る・11-28 に合意）。
 - 層の中で `GetTarget` を写すと、WARP では層の中身が返る（文書の約束は無い）。そのため層の振り分けは今の道と画素で区別できず、檻は「振り分けたときに作業用の絵を作る」数で見る。
 - `damage.rs` の外す件の判定（403〜407 行）を `unbounded: true` か `unscrollable: true` の `matches!` に直し、`damage_tests.rs` の 4 か所の字面に `unscrollable: false` を足すのは、この枝で入れる（`balloon-text-visual-tree` が 11-28 に承諾・行の単位で後着がマージ）。ウェーブの約束の `damage.rs`・`damage_tests.rs` 差分 0 行はこの 3 か所だけ例外。
+- `DISSOLVE` の模様は描き先の画素の座標で決まる（拡大 1.0・1.25 で範囲だけの描き直しと全部の描き直しがバイト一致）。描き先を読む描き方へ回す落とし先は要らなかった。

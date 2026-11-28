@@ -9,7 +9,9 @@ use bevy_ecs::prelude::Entity;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_BLEND_MODE_DISSOLVE, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+};
 use windows::Win32::Graphics::Direct2D::*;
 
 /// 物理ピクセルの整数の矩形（右と下は含まない）。空は `right <= left` か `bottom <= top`。
@@ -73,10 +75,11 @@ impl PxRect {
 
 /// 項の種類。`Draw { unbounded }` は重ね方が `SOURCE_OVER` でない件（絵を切り抜きまで広げて合成する）と、
 /// 縮める `HIGH_QUALITY_CUBIC` の件（答えが描く範囲で変わる）。どちらも範囲は矩形の切り抜きか全面。
+/// `Draw { unscrollable }` は `DISSOLVE` の件（模様が描き先の座標で決まり、画素を写して動かせない）。
 /// `Group { unbounded }` はまとめ（1 枚を節の変換で描く件と同じ範囲・`unbounded` は重ね方が `SOURCE_OVER` でない）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EntryKind {
-    Draw { unbounded: bool },
+    Draw { unbounded: bool, unscrollable: bool },
     ClipRect,
     ClipGeometry,
     Opacity,
@@ -206,6 +209,15 @@ fn unbounded(mix: MixMode) -> bool {
     matches!(draw_method(mix, true), DrawMethod::Image(c) if c != D2D1_COMPOSITE_MODE_SOURCE_OVER)
 }
 
+/// `DISSOLVE` の件（模様が描き先の画素の座標で決まるので、写して動かした画素と描き直した画素が違う）。
+fn unscrollable(mix: MixMode) -> bool {
+    matches!(
+        draw_method(mix, true),
+        DrawMethod::Blend(D2D1_BLEND_MODE_DISSOLVE)
+            | DrawMethod::BlendAtop(D2D1_BLEND_MODE_DISSOLVE)
+    )
+}
+
 /// 縮める `HIGH_QUALITY_CUBIC` の件（D2D は先に縮めた絵を作り、その答えが描く範囲で変わる・WARP で測った）。
 /// `linear` の小さい方の特異値が 1 未満。拡大 1 の回転を縮めない扱いにするため 1e-4 の幅を取る。
 fn downscaling_hqc(linear: [f32; 4], interpolation: D2D1_INTERPOLATION_MODE) -> bool {
@@ -292,6 +304,7 @@ pub(crate) fn item_entry(
         shape: finish(shape, parent.key.map(|k| k.1)),
         kind: EntryKind::Draw {
             unbounded: unbounded(mix) || downscaling_hqc(linear, interpolation),
+            unscrollable: unscrollable(mix),
         },
         parent: parent.index,
         end: 0,

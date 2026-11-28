@@ -141,7 +141,13 @@ fn blend_atop_item_is_bounded_like_source_over() {
     };
     let over = entry(MixMode::default());
     let atop = entry(MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY));
-    assert_eq!(atop.kind, EntryKind::Draw { unbounded: false });
+    assert_eq!(
+        atop.kind,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false
+        }
+    );
     assert_eq!(atop.bounds, over.bounds);
 }
 

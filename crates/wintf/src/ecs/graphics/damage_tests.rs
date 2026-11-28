@@ -53,7 +53,14 @@ fn entry(id: u64, kind: EntryKind, b: PxRect) -> DamageEntry {
 }
 
 fn item(id: u64, b: PxRect) -> DamageEntry {
-    entry(id, EntryKind::Draw { unbounded: false }, b)
+    entry(
+        id,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false,
+        },
+        b,
+    )
 }
 
 /// 前の合成と同じ根・拡大で写し終えた、木の在る描画面の入力。
@@ -329,7 +336,10 @@ fn clip_case(e: PxRect, dx: f32, dy: f32) -> (Vec<DamageEntry>, Vec<DamageEntry>
 }
 
 fn item_kind() -> EntryKind {
-    EntryKind::Draw { unbounded: false }
+    EntryKind::Draw {
+        unbounded: false,
+        unscrollable: false,
+    }
 }
 
 /// 写しを使わず普通の範囲へ回った（E の中の前の件の範囲が描く矩形に入る）。
@@ -526,8 +536,14 @@ fn s5_linear_or_size_difference_falls_back() {
 #[test]
 fn s6_non_source_over_item_falls_back() {
     let (mut prev, mut now) = clip_case(rect(10, 10, 60, 60), -5.0, 0.0);
-    prev[3].kind = EntryKind::Draw { unbounded: true };
-    now[3].kind = EntryKind::Draw { unbounded: true };
+    prev[3].kind = EntryKind::Draw {
+        unbounded: true,
+        unscrollable: false,
+    };
+    now[3].kind = EntryKind::Draw {
+        unbounded: true,
+        unscrollable: false,
+    };
     assert_falls_back(&input(&prev, &now));
 }
 
