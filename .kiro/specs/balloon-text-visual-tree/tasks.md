@@ -179,6 +179,7 @@
   - _Depends: 2.2, 7.1_
   - _Dispatch: standard, effort high — 時刻を差し込んで相を揃える比べ_
   - _Requirements: 2.8, 3.1, 3.2, 3.3, 3.5, 3.6, 3.8, 8.2, 9.2, 9.7_
+  - _Blocked: D2D の字の描きは同じ命令の列を整数の物理 px だけずらして描いても画素がずれるだけにならない（StayseeBalloon 縦書き k=1.25 で送り 105 の答えを +18 写したものと送り 123 の答えが 144 画素違う）。写しの答えと全部描いた答えがバイトで一致しない（要件 3.2・3.3）。設計へ戻す。関門の `tests/visual_tree_answer_test.rs` は 20 本中この 2 本が赤のまま_
 - [ ] 8.3 (P) 区画・印・箱の描画面が WUC の木へ出ることを実 GPU で確かめる
   - `tests/visual_tree_surface_test.rs` で、区画・印・箱の持ち主が有効な WUC の描画面を持ち、その画素が入れ物の読み戻しと一致することを実のハードウェア GPU で固める
   - テストが実 GPU で緑
@@ -225,3 +226,4 @@
 - 完了の棚卸で扱う小さな残り: `viewbox_draw_render.rs` の Image/Surface の腕の warn-once（`seam_warned`）は届かない枝で、言うことと結果が食い違う（`return Ok(None)` にして欄を消す）。emo-text の `Cargo.toml` の `Win32_Graphics_Dxgi` の上乗せが要るかを確かめる。
 - 7.2 の後の `git grep create_composition_swap_chain -- crates` は、先進坑 `crates/pilot/examples/pilot-windows-rs-next/README.md` の過去の調べの記録 1 件だけ（コードではない・書き換えない）。先進坑 `q4-wuc` は wintf に依らない自前の写しを持つ。
 - 8.1 のホイールとホバーの台本は選択肢の札を短く（`NN`）している。emo2 縦書き（1 列に 1 字・10 列）では長い札の 2 つの選択肢で見える列が全部埋まり、ホバーの移りで見える行が全部記録し直されて写す画素が無い（`partial`・`shift_area=0` が正しい答え）。要件 2.8 の写しは変わらない行が区画に残る形でだけ測れる。
+- 世界の単位のテストには WARP へ切り替える口が無い（`GraphicsCore::new` は実 GPU だけ）。色つきの字を描いた後の付け直し・外しは実 GPU の 16 の組で通ったが、WARP では確かめていない。
