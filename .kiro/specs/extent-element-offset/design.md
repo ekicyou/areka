@@ -41,7 +41,7 @@
 - `plan_test_support.rs`・`log_firing_tests.rs`（C29 の約束で触らない。前者は使うだけで、`FoldSnapshot` は使わない）。
 - 表示（`areka-emo-present` の `presenter/show.rs`・`offscreen.rs`）・配置の採寸（`areka-placement` の `measure.rs`）・オフラインの書き出し（`crates/areka/src/offline_dump/`）の本番のコード。どれも `DrawPlan.extent` を受け取るだけで、自分で外形を計算し直さない。
 - 外形の上限 `MAX_EXTENT`・`MAX_AREA` の値。
-- 完了 spec の文書（`.kiro/specs/completed/` の下）。上書きの記録は §8 の行に置く（OPEN QUESTION 4）。
+- 完了 spec の文書（`.kiro/specs/completed/` の下）。上書きの記録は §8 の行の出典の欄だけに置く。
 
 ### Allowed Dependencies
 
@@ -114,7 +114,7 @@ doc/
 - `crates/areka-emo-compose/src/plan_extent.rs` — `let (ex, ey) = element.transform.offset();` を element の輪の頭へ出し（子のサーフェスの枝と共有する）、画像と動く絵の子の寄与を `Outline::merge(&mut max, Some((w as i64, h as i64)), ex, ey)` にする。古い規則を書いた説明の文（`compute_extent` の `///` の 25〜30 行目の式・`compute_extent_limited` の `///` の 111〜113 行目・152〜155 行目と 166〜167 行目の `//`）を新しい規則に合わせて直す（spec や要件の番号は書かない）。末尾に `#[cfg(test)] #[path = "plan_extent_offset_tests.rs"] mod offset_tests;` を足す。
 - `crates/areka-emo-compose/src/plan_extent_film_tests.rs` — `film_element_extent_equals_same_sized_still` の `Extent { w: 30, h: 20 }` を `Extent { w: 35, h: 27 }` にする（理由は `research.md` に記録）。「動く絵と静止画で外形が同じ」の主張はそのまま。
 - `crates/areka-emo-present/src/screen_offscreen_gpu_tests.rs` — `build_assets` の面 `SEAM_ID` から `elem("c.png", 0, 0)` の element と、絵の表の `("c.png", bw, bh, …)` の行を外す。`build_assets` の `///` から「外形は element の位置を足さないので、全透明の原寸の絵を最初に敷く」の句を外す。`l.png`・`r.png` の layer（1・2）はそのまま。
-- `doc/COMPAT_ARCHITECTURE.md` — §8 の表の「入れ子の `asis` の黒」の行の後に本 spec の行を 1 行足す（中身は「Components and Interfaces」の「§8 の行」）。546 行目の古い名前 `flatten_extent` の扱いは OPEN QUESTION 2。
+- `doc/COMPAT_ARCHITECTURE.md` — §8 の表の「入れ子の `asis` の黒」の行の後に本 spec の行を 1 行足す（中身は「Components and Interfaces」の「§8 の行」）。546 行目の古い名前 `flatten_extent` を `compute_extent_limited` に直す（テストのコメント 3 か所の同じ名前は直さない）。
 - `.kiro/specs/extent-element-offset/research.md` — 「検体の実測」と「期待値の書き換え」の節を足す。
 
 ### 触らないファイル（境界の確かめ）
@@ -287,7 +287,7 @@ sequenceDiagram
   - 定義点は `crates/areka-emo-compose/src/plan_extent.rs` の `compute_extent_limited`。
 - **根拠**:
   - ukadoc の読み（1.2）: element定義の項「複数の画像を合成し、その合成結果をベースサーフェスとして一枚の画像のように扱う仕組み。」・ベースサーフェスの項は element1 以降が「積み重なる形で順次合成され、最終的な合成結果がベースサーフェスとして扱われる」・`base` の項「ベースサーフェスを新規レイヤで完全に置き換える。」は置き換えの決まりで、大きさを element0 で切る文ではない。シェルの作成の element合成編は X,Y を「ベース画像に対してどれだけずらして合成するか」と書く。どの文も外形を定めていない（URL は `research.md` 4.5 の 4 つ）。
-  - SSP の見え方（1.2）: 開発ゴースト「窓際のぱすたさん」（`ghost_dev` の `6c8ead9`・2026-10-19）の作者が SSP の実機で見た結果として、element定義の X,Y を足した和集合で窓が出ていた（surface1000 が 554×684）。測った SSP の版の扱いは OPEN QUESTION 3。
+  - SSP の見え方（1.2）: 開発ゴースト「窓際のぱすたさん」（`ghost_dev` の `6c8ead9`・2026-10-19）の作者が SSP の実機で見た結果として、element定義の X,Y を足した和集合で窓が出ていた（surface1000 が 554×684）。その版は控えていない。2026-11-28 に SSP 2.9.38（20261123-9）の `dump_surface` で surface1000 が 554×684 で出ることを確かめた（今のファイルでははみ出しが無い）と、版つきで書き添える。
   - 同じ element定義の項に `--scaling`（SSP 2.8.73〜）があり、置く範囲は平行移動だけではないので、規則を「描く命令が絵を置く範囲」で書く。
   - 判定のテスト: `plan_extent_offset_tests.rs` の各テスト・`plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still`・`screen_offscreen_gpu_tests.rs`（敷き物なしで同じ画素）。
 - **出典 spec**: `extent-element-offset`／上書き: `areka-P0-surface-element-nesting`（要件 7.1・はみ出す画像を持つ入れ子の無いシェルは外形が変わる）。`areka-P0-emo-compose` の要件 6.5（「配置オフセット＋原寸」の和集合）は字面どおりで上書きではなく、実装を字面に合わせた、と書き添える（1.4）。
@@ -310,7 +310,7 @@ sequenceDiagram
 - 手順: COM を MTA で初期化し、`load_shell_target`（`WicDecoderArm`）で読み、組んだ面の表に索引表を付け、全部の面の番号について `Composer::plan`（bind の組もコマも空）を回し、`DrawPlan.extent` か失敗の種類を取る。
 - 出力: `target\extent-element-offset\probe\{before,after}\<ゴースト>-<シェル>.tsv`（ワークツリーの `target\` の下・1 行 1 面の `面の番号<TAB>幅<TAB>高さ` か `面の番号<TAB>失敗の種類`）。
 - 記録: 前と後の差分を、検体ごとに「変わる面の番号・前の外形・後の外形」で `research.md` の「検体の実測」の節に書く。変わる面が無い検体は「変わる面は 0」と書く（5.2）。測った commit と回した日も書く。
-- 後始末: 測り終えたら一時の道具を消し、コミットに入れない。道具のやり方は `research.md` に手順として残す（OPEN QUESTION 1）。
+- 後始末: 測り終えたら一時の道具を消し、コミットに入れない。道具のやり方は `research.md` に手順として残す。
 
 ## Error Handling
 
@@ -338,9 +338,9 @@ sequenceDiagram
 
 - 一時の道具で、直す前と後の全部の検体の全部の面の外形を比べ、`research.md` に記録する（5.1・5.2）。静的な見積もり（`research.md` 3 節）では変わる面は 0。
 
-## Open Questions（設計の討議で決める）
+## 設計の討議の裁定（2026-11-28・推奨どおり一括で承認）
 
-1. **検体の測り直しの道具を残すか**（5.1）。仮定: 一時の統合テスト（`crates/areka-emo-present/tests/extent_sample_probe.rs`）を直す前と後に回し、結果と手順を `research.md` に書き、道具はコミットしない。代わりの形は、同じ道具を `#[ignore]` のテストとして残す（いつでも測り直せるが、だれも回さないテストのファイルが 1 本増える）。
-2. **§8 の 546 行目の古い名前 `flatten_extent`**。仮定: 546 行目の `flatten_extent` だけを `compute_extent_limited` に直す（その行を持つ C29 の spec は無く、C29 の約束 ⑺「§8 は別々の行だけ」の内）。emo-present のテストのコメント 3 か所（`shell_target_emo2_tests.rs` 15 行目・`shell_target_base_image_tests.rs` 5・70 行目）の同じ名前は、本 spec の差分の外のコメントなので直さない。代わりの形は、546 行目にも触らず本 spec の行だけを足す。
-3. **§8 の行に書く SSP の版**（1.2）。仮定: 「`ghost_dev` の `6c8ead9`・2026-10-19 の作者の実機の結果（SSP の版は控えていない）」と書く。代わりの形は、はみ出す element定義を持つ小さなシェルを今の SSP で測り（MCP の `dump_surface`・測るたびに開発者の許可）、測った版を書く。
-4. **上流の完了 spec の要件の上書きの記録の置き場**（1.4）。仮定: §8 の行の出典の欄だけに書き、`.kiro/specs/completed/` の下の文書は直さない。代わりの形は、`areka-P0-surface-element-nesting` の requirements.md の要件 7.1 に注記を足す。
+1. **検体の測り直しの道具**: 一時の統合テストを直す前と後に回し、結果と手順を `research.md` に書く。道具はコミットしない。
+2. **§8 の 546 行目の古い名前**: `flatten_extent` を `compute_extent_limited` に直す。テストのコメント 3 か所は本 spec の差分の外なので直さない。
+3. **§8 に書く SSP の版**: 「`ghost_dev` の `6c8ead9`・2026-10-19 の作者の実機の結果（SSP の版は控えていない）」に、「2026-11-28 に SSP 2.9.38（20261123-9）の `dump_surface` で surface1000 が 554×684」を書き添える。新しいシェルを入れて直に測ることはしない。
+4. **上流の完了 spec の要件の上書きの記録**: §8 の行の出典の欄だけに書き、`.kiro/specs/completed/` の下の文書は直さない。
