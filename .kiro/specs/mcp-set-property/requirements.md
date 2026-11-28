@@ -108,7 +108,7 @@
 **Objective:** As a 開発者, I want 書いた値をすぐ確かめられ、覚える鍵なら次の起動でも効くこと, so that 設定画面が無くても設定を試せる
 
 #### Acceptance Criteria
-1. When `set_property` が「書けた」で答えた後に、同じ `ghost_name` と同じ `property_name` で `get_property` を呼んだとき, the areka shall 書いた値を返す。ただし 3 の場合を除く。
+1. When `set_property` が「書けた」で答えた後に、同じ `ghost_name` と同じ `property_name` で `get_property` を呼んだとき, the areka shall 書いた値を返す。ただし 4 の場合を除く。
 2. Where 書いた層が `ghost`・`shell`・`balloon` のどれかのとき, the areka shall 書いた値を宛先のゴーストの問い手の値として書き、別のゴーストを宛先にした `get_property` の答えを、その書き込みで変えない。
 3. Where 書いた層が `app` のとき, the areka shall 書いた値をすべてのゴーストから見える値として書く（ゴーストを切り替えた後の `get_property` でも返す）。
 4. While 書いた層より上の層（`balloon` → `shell` → `ghost` → `app` の順で前の層）に同じ名前の値があるとき, the areka shall `get_property` で上の層の値を返し、`set_property` の答えは書いた層を示したままにする。
