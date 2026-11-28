@@ -2,8 +2,8 @@
 
 > 公開の型が変わる所（`SurfaceAlias` の欄・`alias_snapshot()` の型・`resolve` と `resolve_surface` の引数・`SurfaceKeyResolver`・`CueCommand` の種類）は、下の層から順に直す。各タスクは自分の crate のテスト（`cargo test -p <crate>`）が通るところまでで閉じ、上の層の呼び手はその層のタスクで直す。ワークスペース全体が通るのは 7 の後。
 
-- [ ] 1. 解いた面を別名を通さずに出す合図
-- [ ] 1.1 dola の合図に「解いた後の面の番号を出す」種類を足し、ghost の記録の種別名を付ける
+- [x] 1. 解いた面を別名を通さずに出す合図
+- [x] 1.1 dola の合図に「解いた後の面の番号を出す」種類を足し、ghost の記録の種別名を付ける
   - 番号だけを持つ新しい種類を足し、合図の行き先の分類でシェル宛てに分ける
   - 台本の字句からはこの種類を作らない（作る所はシェルの読み直しの出し直しだけ）
   - ghost の合図の記録の種別名に新しい種類の名前を足す
@@ -153,3 +153,7 @@
   - _Depends: 9.1_
   - _Dispatch: standard — 32 ビットの仲介を含む実機の起動_
   - _Requirements: 3.4, 3.5, 7.3, 7.4_
+
+## Implementation Notes
+
+- 1.1: `CueCommand::ShowSurface { id }` を足した後、areka-emo-text は網羅の match 2 か所（`actor.rs` の全域クリアを要さない並び・`state.rs` の消費しない並び）でコンパイルできない。タスク 5 が直すまで、emo-text に依る crate（seriko・sakura・runtime ほか）の `cargo test -p` はビルドで止まる。seriko の `actor.rs`・`looper_trigger.rs` は catch-all で黙って飛ばすので 4.3 で受け手を足す。
