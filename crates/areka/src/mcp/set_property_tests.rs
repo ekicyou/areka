@@ -1,11 +1,15 @@
-//! `set_property` の答えの写しの決定論テスト。
+//! `set_property` の書きの列と答えの写しの決定論テスト。
+//!
+//! 書きの列は合図を送る仕事を積んで待ち、積んだ順・panic の後・記録の行き先・外した後を見る。
 //!
 //! 答えの文の正本は `doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表で、
 //! 写しの関数の答えをその表の行（「場合」で引く）の `isError` と本文に突き合わせる。
 
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use areka_mcp::ToolContent;
+use areka_runtime::spine::SPIN_WAIT;
 use areka_sylphya::persist::{PersistFailure, PersistFailureCause, PersistScope};
 use areka_sylphya::{WriteFailed, WriteOutcome};
 use log_capture_kit::capture;
@@ -221,4 +225,87 @@ fn reads_the_refusal_reason_from_the_key_table_only_after_a_refusal() {
             "（{name}）"
         );
     }
+}
+
+fn signal(tx: &mpsc::Sender<u32>, n: u32) -> Job {
+    let tx = tx.clone();
+    Box::new(move || {
+        let _ = tx.send(n);
+    })
+}
+
+#[test]
+fn the_queue_runs_jobs_in_the_pushed_order_and_keeps_going_after_a_panic() {
+    let mut world = World::new();
+    let (tx, rx) = mpsc::channel();
+
+    push(&mut world, signal(&tx, 1)).expect("積める");
+    push(&mut world, Box::new(|| panic!("a write panicked"))).expect("積める");
+    push(&mut world, signal(&tx, 3)).expect("積める");
+
+    let got: Vec<u32> = (0..2)
+        .map(|_| rx.recv_timeout(SPIN_WAIT).expect("仕事が走る"))
+        .collect();
+    assert_eq!(got, [1, 3]);
+}
+
+#[test]
+fn records_from_the_queue_thread_reach_the_pushers_log() {
+    let mut world = World::new();
+    let (tx, rx) = mpsc::channel();
+
+    let ((), events) = capture(|| {
+        push(
+            &mut world,
+            Box::new(move || {
+                tracing::warn!(event = "in_the_queue");
+                let _ = tx.send(());
+            }),
+        )
+        .expect("積める");
+        rx.recv_timeout(SPIN_WAIT).expect("仕事が走る");
+    });
+
+    assert_eq!(events_named(&events, "in_the_queue").len(), 1);
+}
+
+#[test]
+fn close_empties_the_slot_without_waiting_and_the_running_job_finishes() {
+    let mut world = World::new();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let (tx, rx) = mpsc::channel();
+    let done = tx.clone();
+    push(
+        &mut world,
+        Box::new(move || {
+            let _ = gate_rx.recv();
+            let _ = done.send(1);
+        }),
+    )
+    .expect("積める");
+
+    close(&mut world);
+
+    assert!(world.get_non_send::<WriteQueue>().is_none());
+    gate_tx.send(()).expect("塞いだ仕事が待っている");
+    assert_eq!(rx.recv_timeout(SPIN_WAIT), Ok(1));
+}
+
+#[test]
+fn a_dead_queue_is_dropped_with_one_error_and_the_next_push_starts_a_new_one() {
+    let mut world = World::new();
+    let (dead, _) = mpsc::channel();
+    world.insert_non_send(WriteQueue(dead));
+    let (tx, rx) = mpsc::channel();
+
+    let (pushed, events) = capture(|| push(&mut world, signal(&tx, 1)));
+
+    assert_eq!(pushed, Err(()));
+    assert_eq!(
+        events_named(&events, "mcp_set_property_queue_failed").len(),
+        1
+    );
+    assert!(world.get_non_send::<WriteQueue>().is_none());
+    push(&mut world, signal(&tx, 2)).expect("起こし直して積める");
+    assert_eq!(rx.recv_timeout(SPIN_WAIT), Ok(2));
 }

@@ -30,7 +30,7 @@
   - _Dispatch: standard — 写しの網羅と文書の表を試験が読む形の新しい組み立て_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 3.7, 3.9, 4.4, 4.6, 7.1_
 
-- [ ] 2.2 名前で書く仕事を届いた順に 1 本のスレッドで行う書きの列を作る
+- [x] 2.2 名前で書く仕事を届いた順に 1 本のスレッドで行う書きの列を作る
   - 2.1 が作った同じファイルに足すので、2.1 と並べて走らせない
   - 置き場の変更の記録の係（`roots/edit.rs` の `queue_change_log`）に倣い、最初の積み込みで起こす・1 件ごとに panic を受け止める・送れなければ起こし直す・1 件ごとに積んだ側の記録の行き先を持たせてスレッドの中で入る、を備える
   - 置き場は World の NonSend とし、起こせない・積めないときは error を 1 件残して呼び手へ失敗を返す。外したら（終了の始め）スレッドは今の仕事を終えて抜け、UI スレッドは待たない
@@ -105,3 +105,4 @@
 - 1.2 で `tools/set_property.rs` の `DEFINITION`・`SUMMARY_JA` は使われない警告を避けるため一時的に `pub const`。3.1 で `OWN_TABLE` に載せるときに設計どおり `pub(super)` へ戻す。
 - 2.1 の `answer_reading_the_table`・`refusal_of`・`answer` は 2.3 で使い始めるまで `#[cfg_attr(not(test), allow(dead_code))]`。2.3 で外す。`areka` はバイナリだけなので試験は `cargo test -p areka --bin areka mcp::set_property`。
 - 範囲外: rustc 1.100.1 で `cargo clippy -D warnings` が触っていないクレート（`areka-parsers/src/shell/decode.rs:245` の collapsible_if ほか、areka-emo-text・areka-placement・areka-runtime・areka-session）で落ちる。`tools/test-all.ps1` に clippy の段は無い。完了の棚卸で起票する。
+- 2.2 の `push`・`close` も `#[cfg_attr(not(test), allow(dead_code))]`（2.3・3.1 で外す）。書きの列は panic した仕事を記録なしで飲み込むので、2.3 の覗く関数が `mcp_set_property_job_lost` の error を必ず出すこと。
