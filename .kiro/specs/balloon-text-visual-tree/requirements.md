@@ -34,6 +34,7 @@
   - 文字の画素を読む働き（`dump_balloon`・文字の層のテストの読み戻し・例 `examples/emo-text-layer`）を、移した後の描き先から読む形へ移すこと。
   - 字の置き場所の確かめ、スクロールの写しの効き、写し・範囲だけの描き直しと全部描いた答えの一致を、決定論のテストで固めること。
   - 使い手が 0 になった wintf の `create_composition_swap_chain`（`crates/wintf/src/com/dxgi.rs`）と `crates/wintf/src/com/wuc.rs` の供給面の口を、それだけを固める wintf のテストと一緒に消すこと（仮定 4）。
+  - wintf の写しの決まりを 1 つ広げること: 写しの候補の中に前のフレームと対にならない項（版の上がった行）があっても写しを捨てず、写した後にその項の前と今の範囲だけを描く（`crates/wintf/src/ecs/graphics/damage.rs`・送りと行の変化が同じフレームに重なる回のため）。
   - `dump_balloon` の待たない読み出しのために、wintf の `readback.rs` に「積む」口と「待たずに覗く」口を足すこと（仮定 7）。
 - **Out of scope**:
   - 字の並べ方・折り返し・行の送りの量・選択肢の当たりの決め方（今のまま）。
@@ -41,10 +42,10 @@
   - フェード（`balloon-scroll-fade`・`text-reveal-fade`）・切り抜きのオプション（`element-clipping-option`）・行の中の絵（`balloon-inline-image`）・固定の層の実際の絵。
   - 描画面の自動の上げ下げの決まりそのもの（✅ `wintf-surface-auto-promotion` が wintf に入れたもの）。文字の行の節は、ほかの節と同じくその決まりで上がり・戻る（止める仕組みを文字のために足さない・Requirement 3.8）。
   - 規模を理由にした分割（4 つの面を全部この仕様で移す。どれか 1 つでも自前のスワップチェーンに残すと Requirement 1.4 と 2.7 が満たせない）。
-  - `wintf-visual-damage-redraw` の比べ・範囲・写しの決まりそのもの（足りない所が見つかったら wintf 側の spec へ申し送る）。
+  - `wintf-visual-damage-redraw` の比べ・範囲・写しの決まりのうち、上の 1 つの広げのほか（足りない所が見つかったら wintf 側の spec へ申し送る）。
   - バルーンの枠の絵（emo-compose の合成と emo-present の節への写し）。
 - **Adjacent expectations**:
-  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側だけで、`visual/draw/` と `draw_content.rs` には触らない（同じウェーブの `draw-methods-blend` が口を足しうる所）。wintf で触るのは、読み戻しの口を足す `readback.rs`（と兄弟のテスト）と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs`・`com/mod.rs` の `pub mod dxgi;` の 1 行だけ（同じウェーブのほかの 7 本はどれも触らない）。
+  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側だけで、`visual/draw/` と `draw_content.rs` には触らない（同じウェーブの `draw-methods-blend` が口を足しうる所）。wintf で触るのは、読み戻しの口を足す `readback.rs`（と兄弟のテスト）、写しの決まりを広げる `ecs/graphics/damage.rs`（と `damage_tests.rs`・`visual/draw/README.md` の「写し」の節の説明。README は同じウェーブの `draw-methods-blend` と行の単位で分け合う）と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs`・`com/mod.rs` の `pub mod dxgi;` の 1 行だけ（同じウェーブのほかの 7 本はどれも触らない）。
   - areka-runtime の結線の入口（`crates/areka-runtime/src/frame/scale_text.rs` の `connect_balloon_text`・`text_slot_view` の形）を今のまま保つ。
   - emo-present に部品を足すときは `mount.rs` から宣言し、`lib.rs` に触らない。
   - 本体の `crates/areka/src/mcp/dump_balloon.rs` は触る（`instant-to-interrupt-ticks` とは同じウェーブに置かない）。
@@ -81,6 +82,7 @@
 5. When タイプライターの進行で字が足されただけのフレームのとき, the 文字の層 shall 区画の描画面を全部でなく範囲だけで描き直させる（`wintf::damage` の行の `area` が `surface_area` より小さい）。
 6. The 文字の層 shall 縦書き（横へ送る）と横書き（縦へ送る）の両方で、2.2〜2.5 を満たす。
 7. The 文字の層 shall 自前の写し（面の中のずらし写し）・役割の入れ替え・自前の汚れた矩形の計画を持たない。
+8. When 送りと同じフレームで既存の行の中身が変わったとき（文節の折り返しで前の行の語が次の行へ移る・ホイールの送りでホバーが別の選択肢の行へ移る）, the 文字の層 shall 区画の描画面の合成を「写し＋露出した帯＋変わった行の前と今の範囲だけの描き」で行わせ（`shift_area` > 0）、画素を全部描いた答えとバイトで一致させる。
 
 ### Requirement 3: 文字の見え方の答え
 
@@ -165,12 +167,12 @@
 
 1. The 文字の層 shall Requirement 3.4 の字の置き場所の確かめ（墨が字・行の矩形に収まる・行と字の数）を、移した後の入れ物の読み戻しに当てる決定論のテストで、横書きと縦書き・4 つの拡大率について固定する。
 2. The 文字の層 shall Requirement 3.2・3.3 の、写し・範囲だけの描き直しの答えと全部描いた答えのバイトの一致を、同じ装置のテストで固定する。
-3. The 文字の層 shall Requirement 2.2〜2.5 の描き方（写した・露出した帯だけ・何もしない・範囲だけ）を、`wintf::damage` の行の欄（`mode`・`shift_area`・`exposed_area`・`area`・`surface_area`）を捕まえるテストで、横書きと縦書き、整数の拡大率と整数でない拡大率について固定する（どの見本で写しが効くことまで固めるかは仮定 5）。
+3. The 文字の層 shall Requirement 2.2〜2.5・2.8 の描き方（写した・露出した帯だけ・何もしない・範囲だけ）を、`wintf::damage` の行の欄（`mode`・`shift_area`・`exposed_area`・`area`・`surface_area`）を捕まえるテストで、横書きと縦書き、整数の拡大率と整数でない拡大率について固定する（どの見本で写しが効くことまで固めるかは仮定 5）。
 4. The 文字の層 shall 文字の区画・印・箱の文字の描画面が画面（WUC の木）へ出ることを、実のハードウェア GPU のテストで確かめる（`tech.md` の Testing「入れ物を通した描画面が画面に出るかは実 GPU」）。
 5. The 文字の層 shall 隠す・見せる・当たり・押下の届き方（Requirement 1.7・1.8・4.3〜4.5・5.2・5.3）を決定論のテストで固定する。
 6. When 移したことで、今の文字の層の作り（自前のスワップチェーン・面の中の写し・役割の入れ替え・提示）だけを固めるテストが成り立たなくなったとき, the 開発者 shall そのテストを陳腐化として取り下げ、ファイルごとに理由を記し、同じ振る舞い（画素・描き方の量）を固める新しいテストを Requirement 9.1〜9.3 に置く。
 7. The 文字の層 shall 時刻を差し込む決定論のテストで、行の節が上がった状態と戻った状態の両方について、Requirement 2.2・3.2〜3.4・8.2 を固定する。
-8. When 適合ゴースト emo2 を実機で起動して長い台詞をスクロールさせたとき, the areka shall 文字・矢印・スクロールを今と同じに見せ、`wintf::damage` の行で文字の区画の描画面の写し（`shift_area` が 0 より大きい回）を記録に残す。
+8. When 適合ゴースト emo2 を実機で起動して長い台詞を矢印の押下（ホバーの変わらない送り）とタイプライターの自動の送りでスクロールさせたとき, the areka shall 文字・矢印・スクロールを今と同じに見せ、`wintf::damage` の行で文字の区画の描画面の写し（`shift_area` が 0 より大きい回）を記録に残す。
 
 ### Requirement 10: 保守の制約
 
