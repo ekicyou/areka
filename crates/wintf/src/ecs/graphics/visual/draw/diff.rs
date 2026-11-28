@@ -307,6 +307,7 @@ fn hash_mix(mix: MixMode, h: &mut DefaultHasher) {
     match mix {
         MixMode::Composite(c) => (0u8, c.0).hash(h),
         MixMode::Blend(b) => (1u8, b.0).hash(h),
+        MixMode::BlendAtop(b) => (2u8, b.0).hash(h),
     }
 }
 

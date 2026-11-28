@@ -22,8 +22,11 @@ pub(crate) enum DrawMethod {
     Image(D2D1_COMPOSITE_MODE),
     /// `BlendImage` をこのブレンドで。
     Blend(D2D1_BLEND_MODE),
-    /// ブレンドの描き方（`ID2D1DeviceContext6`）が無い。`SOURCE_OVER` で描く。
-    BlendUnavailable,
+    /// 下の画素とブレンドで混ぜ、`SOURCE_ATOP` で閉じる。
+    BlendAtop(D2D1_BLEND_MODE),
+    /// ブレンドの描き方（`ID2D1DeviceContext6`）が無い。この重ね方で描く
+    /// （`Blend` は `SOURCE_OVER`・`BlendAtop` は `SOURCE_ATOP`）。
+    BlendUnavailable(D2D1_COMPOSITE_MODE),
     /// 重ね方 0〜12・ブレンド 0〜25 の外。D2D へ渡さず `SOURCE_OVER` で描く。
     OutOfRange,
 }
@@ -36,7 +39,14 @@ pub(crate) fn draw_method(mix: MixMode, blend_available: bool) -> DrawMethod {
             if blend_available {
                 DrawMethod::Blend(b)
             } else {
-                DrawMethod::BlendUnavailable
+                DrawMethod::BlendUnavailable(D2D1_COMPOSITE_MODE_SOURCE_OVER)
+            }
+        }
+        MixMode::BlendAtop(b) if (0..=25).contains(&b.0) => {
+            if blend_available {
+                DrawMethod::BlendAtop(b)
+            } else {
+                DrawMethod::BlendUnavailable(D2D1_COMPOSITE_MODE_SOURCE_ATOP)
             }
         }
         _ => DrawMethod::OutOfRange,
@@ -314,8 +324,8 @@ fn group_end(commands: &[DrawCommand], start: usize) -> usize {
     commands.len()
 }
 
-/// 絵 `image` を今の変換のまま混ぜ方 `mix` で描く。ブレンドの描き方が無いときと範囲の外の値は、
-/// 種類ごとにプロセスで 1 度だけ `error!` を残して `SOURCE_OVER` で描く。
+/// 絵 `image` を今の変換のまま混ぜ方 `mix` で描く。ブレンドの描き方が無いときは落とし先の重ね方で、
+/// 範囲の外の値は `SOURCE_OVER` で、種類ごとにプロセスで 1 度だけ `error!` を残して描く。
 ///
 /// # Safety
 /// 呼び手が `dc` の `BeginDraw` の中で呼ぶ。`dc6` は `dc` と同じ DC。
@@ -336,15 +346,17 @@ unsafe fn draw_image(
             }
             return;
         }
-        DrawMethod::BlendUnavailable => {
+        DrawMethod::BlendAtop(_) => D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+        DrawMethod::BlendUnavailable(c) => {
             if report_once(&BLEND_UNAVAILABLE) {
                 error!(
                     entity = ?entity,
                     mix_mode = ?mix,
-                    "[emit] BlendImage is unavailable (Windows 10 before 1903); drawing with SOURCE_OVER"
+                    composite_mode = ?c,
+                    "[emit] BlendImage is unavailable (Windows 10 before 1903); drawing with the composite mode"
                 );
             }
-            D2D1_COMPOSITE_MODE_SOURCE_OVER
+            c
         }
         DrawMethod::OutOfRange => {
             if report_once(&MIX_OUT_OF_RANGE) {
