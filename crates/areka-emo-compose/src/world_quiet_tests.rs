@@ -126,5 +126,5 @@ fn quiet_build_emits_no_fold_records_and_same_table() {
     // 検体が空振りしていないこと（面 0・面 7 が在り、面 5 は新設されない・別名が在る）。
     assert!(emit.surface(0).is_some() && emit.surface(7).is_some());
     assert!(emit.surface(5).is_none() && emit.surface(1).is_none());
-    assert!(emit.resolve_alias("せいかん").is_some());
+    assert!(emit.resolve_alias(1, "せいかん").is_some());
 }

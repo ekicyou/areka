@@ -261,7 +261,7 @@ fn unresolved_alias_warn_fires_with_key() {
 
     let mut result = Some(&[][..]);
     let logs = capture_logs(|| {
-        result = world.resolve_alias("nope");
+        result = world.resolve_alias(0, "nope");
     });
 
     // 副作用: 未解決は None（非パニック）。
