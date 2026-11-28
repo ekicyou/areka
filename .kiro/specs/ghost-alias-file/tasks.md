@@ -138,7 +138,7 @@
   - _Dispatch: mechanical — 設計が直す行と文言を与える_
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 9. 同じウェーブの取り込みと実機の確かめ
+- [x] 9. 同じウェーブの取り込みと実機の確かめ
 - [x] 9.1 同じウェーブの先に着地した spec を取り込み、型を合わせて全体を確かめる
   - `balloon-text-visual-tree`・`draw-methods-blend`・`extent-element-offset` のうち main に着地したものを取り込み、重なる行（emo-text の閉包の型と先読み・`log_firing_tests`・`plan_test_support`・再公開の行）を本 spec の形に合わせる
   - 相手のテストを含む workspace 全体のビルドとテストが通る（取り込むものが無ければ、その旨を記録して閉じる）
@@ -146,7 +146,7 @@
   - _Dispatch: standard — 他のブランチとの取り込みと型合わせ_
   - _Requirements: 5.1, 7.1_
 
-- [ ] 9.2 どっとさくらの実機で本体 `\s[9]` が面 7・相方 `\s[13]` が面 11 になる証跡を残す
+- [x] 9.2 どっとさくらの実機で本体 `\s[9]` が面 7・相方 `\s[13]` が面 11 になる証跡を残す
   - `real-run-kit` で dot_sakura（バルーン bottle）を 1 回起こし、起動のトークの後に MCP で `\0\s[9]\1\s[13]\e` を流し、面の写しの答えが scope 0 で 7・scope 1 で 11
   - 検体の写しと根はワークツリーの `target\` の下だけ。判定の分岐が見える水準まで `RUST_LOG` を開ける
   - 実機のテストが緑で、面の写しの答えの文が証跡として残る
@@ -160,3 +160,4 @@
 - 7.2: `cargo test -p areka --bins` を並列で回すと `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が 1 度赤になり、単独では緑（本 spec の触る所と無関係・範囲外の揺れとして完了の棚卸へ）。
 - 8: `doc/ukadoc-coverage/roadmap-draft.md` の `[briefs] count` を 69→70 に上げた。同じウェーブの `draw-methods-blend` も `[[spec]]` を足すので、後から着地する側が数え直す。
 - 9.1: main から `extent-element-offset`（#519）と `emo-balloon-merge-log-overlap`（#518）を取り込んだ（衝突は `roadmap.md` の数だけ・118 本）。`balloon-text-visual-tree`・`draw-methods-blend` はまだ main に無いので、後から着地する側が本 spec の型（`SurfaceKeys`・話し手つきの閉包・`ShowSurface`）に合わせる。
+- 9.2: どっとさくらの実機（`dot_sakura_alias_real_run`・`#[ignore]`）は初回起動のトークが 60 秒を超えるので、締切を 240 秒・安全の自動終了を 300 秒にした。緑の証跡: 前 scope 0 面 0・scope 1 面 10 → `\0\s[9]` で面 7・`\1\s[13]` で面 11（106 秒）。
