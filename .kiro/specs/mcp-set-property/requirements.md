@@ -27,10 +27,11 @@
 2026-11-28 の再測定で分かった、今の鍵の表の事実（本 spec はこれを変えない）:
 - 名前で書いてよい鍵は、表のどの行にも当たらない「自由な鍵」だけで、住み場所はメモリー（揮発）である。areka を終えると消える。
 - 覚える値（ファイル）と速い住み場所に住む鍵（窓の位置・起動の回数・表示の倍率など）は、どれも「areka の決まった書き手だけが書く」で断られる。
-- このため今の表のままでは、`set_property` で書けて次の起動でも効く鍵は 1 つも無い。覚える鍵を名前で書けるようにするのは、その鍵を足す spec（たとえば `shell-balloon-scale-setting`）が鍵の表に行を足す仕事である（OPEN QUESTION 1）。
+- このため今の表のままでは、`set_property` で書けて次の起動でも効く鍵は 1 つも無い。覚える鍵を名前で書けるようにするのは、その鍵を足す spec（たとえば `shell-balloon-scale-setting`）が鍵の表の行を変える仕事である。本 spec が書ける値は、今は areka を終えると消える自由な鍵だけになる。
 
 用語:
 - **層**: sylphya の値の 4 つの層。名前は `app`（アプリ）・`ghost`（ゴースト）・`shell`（シェル）・`balloon`（バルーン）。
+- **層ごとの寿命と見え方**: `ghost`・`shell`・`balloon` の層の揮発の値は宛先のゴーストの問い手ごとに分かれ、ゴーストの再読み込み（reload）と切り替えで消える。`app` の層の揮発の値は問い手で分かれず、どのゴーストからも見え、areka を終えるまで残る。
 - **重ねて読む**: `get_property` は 4 つの層を `balloon` → `shell` → `ghost` → `app` の順に見て、最初に値のある層の値を返す。下の層へ書いても、上の層に同じ名前の値があれば、読み返しは上の層の値になる。
 - **鍵の表**: sylphya が持つ、名前ごとの住み場所と「名前で書いてよいか」の表。
 - **問い手**: sylphya が値を分けて持つ単位。`get_property` は宛先のゴーストのフォルダから作った問い手で読む。
@@ -55,7 +56,7 @@
   - SSP の MCP に無いほかの道具・設定画面。
 - **Adjacent expectations**:
   - sylphya は、名前で書く口が鍵の表で書いてよいかを決め、断った鍵には記録（warn）を 1 件残すことを今のまま保つ。
-  - `property-query-channels` の `\![set,property]` は、同じ `Kvs::set` の口と同じ問い手で書く（同じ鍵を同じように断る）。`\![set,property]` は ukadoc で答えを返さないので、MCP の答えの文は本 spec が持つ。
+  - `property-query-channels` の `\![set,property]` は、同じ `Kvs::set` の口と同じ問い手で書き（同じ鍵を同じように断る）、層の指定が無いときは本 spec の既定と同じ `ghost` の層へ書く（本 spec からその spec へ申し送る）。`\![set,property]` は ukadoc で答えを返さないので、MCP の答えの文は本 spec が持つ。
   - SSP が後で `set_property` を出したら、その定義に合わせ直す（本 spec の範囲ではない）。
 
 ## Requirements
@@ -79,10 +80,10 @@
 
 #### Acceptance Criteria
 1. If `property_name` か `value` が無い、またはどれかの引数の型が文字列でないとき, then the areka shall ほかのツールと同じ JSON-RPC の `-32602` で断り、何も書かない。
-2. If `layer` が `app`・`ghost`・`shell`・`balloon` のどれでもないとき, then the areka shall 引数の誤りとして断り（答えの形は 1 と同じ）、何も書かない。
-3. When `layer` が省かれたとき, the areka shall `ghost` の層へ書く。【仮定: 既定の層は `ghost`。OPEN QUESTION 4】
-4. If `property_name` が空の文字列のとき, then the areka shall `isError` 真の `NG:` の答えで断り、何も書かない。【仮定: 空の名前は書かない。OPEN QUESTION 6】
-5. When `value` が空の文字列のとき, the areka shall 空の文字列を値として書く（値を消す操作にはしない）。【仮定。OPEN QUESTION 6】
+2. If `layer` が `app`・`ghost`・`shell`・`balloon` のどれでもないとき, then the areka shall 共通の引数の検査（決まった値のどれかかを見る検査）で、1 と同じ JSON-RPC の `-32602` で断り、何も書かない。SSP と同じ 10 本の答えは、この検査を足しても変わらない。
+3. When `layer` が省かれたとき, the areka shall `ghost` の層へ書く（今の返事の無い書き込みの口と同じ書き先）。
+4. When `property_name` が空の文字列のとき, the areka shall MCP の側で断らず、ほかの名前と同じく sylphya の名前で書く口へ渡し、その結果で答える（空の名前を書いてよいかも鍵の表が決める）。
+5. When `value` が空の文字列のとき, the areka shall 空の文字列を値として書く（値を消す操作にはしない）。
 6. When `ghost_name` が省かれたとき, the areka shall 起動中の 1 体を宛先にする。
 7. If `ghost_name` を解決できないとき, then the areka shall ほかのツールと同じ `NG:` の文（`NG:Specified ghost is not active`・`NG:Cannot find active ghost from specified name`）と `isError` 真で答え、何も書かない。
 8. If 宛先のゴーストに値の実行系が無いとき, then the areka shall `get_property` と同じ `NG:Property system is not available` と `isError` 真で答え、warn の記録を 1 件残し、何も書かない。
@@ -93,11 +94,11 @@
 
 #### Acceptance Criteria
 1. When 引数が検査を通り宛先が解決したとき, the areka shall 宛先のゴーストの問い手として、指定の層・名前・値を sylphya の名前で書く口へ 1 回だけ渡す。名前は手直しせずに渡す。
-2. The areka shall 書いてよいかの判断を sylphya の鍵の表の答えにだけ従わせ、MCP の側で名前の許し・断りを決めない。
-3. When 書く口の結果が「書けた」のとき, the areka shall `isError` 偽で、`OK` で始まり書いた層の名前を含む 1 行で答える（文案: `OK:written to the <layer> layer`）。【仮定: 書いた層を添える。OPEN QUESTION 3】
-4. If 書く口の結果が「断った」のとき, then the areka shall `isError` 真で、名前では書けないことと、その理由（運行の命令として予約された名前・areka の決まった書き手だけが書く名前・書けない正準の語彙のどれか）を含む `NG:` の 1 行で答える（文案: `NG:this property cannot be written by name (<理由>)`）。【仮定: 理由を 3 つに分けて答える。OPEN QUESTION 5】
+2. The areka shall 書いてよいかの判断を sylphya の鍵の表の答えにだけ従わせ、MCP の側で名前の許し・断りを決めない。断った後に理由を答えるために、sylphya が公開している鍵の表を引き直すのは判断ではなく説明であり、これに当たらない。
+3. When 書く口の結果が「書けた」のとき, the areka shall `isError` 偽で、`OK` で始まり書いた層の名前を含む 1 行で答える（文案: `OK:written to the <layer> layer`）。書いた値が次の起動で残るかどうかは添えない。
+4. If 書く口の結果が「断った」のとき, then the areka shall `isError` 真で、名前では書けないことと、その理由（運行の命令として予約された名前・areka の決まった書き手だけが書く名前・書けない正準の語彙のどれか）を含む `NG:` の 1 行で答える（文案: `NG:this property cannot be written by name (<理由>)`）。理由は、断ったと分かった後に sylphya が公開している鍵の表を引き直して 3 つに分ける。
 5. If 書く口の結果が「書けなかった」のとき, then the areka shall `isError` 真で、書けなかったことを示す `NG:` の 1 行で答え（文案: `NG:failed to write the property`）。理由を含む記録は sylphya が既に 1 件残すので、MCP の側で同じ失敗を重ねて記録しない。
-6. If 書く口の結果が「控えた」（読み取りだけの走り）のとき, then the areka shall `isError` 真で、読み取りだけの走りなので書かなかったことを示す `NG:` の 1 行で答え（文案: `NG:areka is running read-only; nothing was written`）、warn の記録を 1 件残す。【仮定: 誤りとして答える。OPEN QUESTION 2】
+6. If 書く口の結果が「控えた」（読み取りだけの走り）のとき, then the areka shall `isError` 真で、読み取りだけの走りなので書かなかったことを示す `NG:` の 1 行で答え（文案: `NG:areka is running read-only; nothing was written`）、warn の記録を 1 件残す（sylphya はこのとき debug の記録しか残さない）。
 7. If 書く口の結果が「断った」のとき, then the areka shall 断った名前と宛先のゴースト（問い手のフォルダ）が分かる warn の記録を、全体でちょうど 1 件残す（sylphya が既に残す 1 件がそれで、MCP の側で同じ断りを重ねて記録しない）。
 8. The areka shall 1 回の呼び出しに、ちょうど 1 回答える。
 9. The areka shall 答えの文の正本を `doc/ssp-mcp/areka-tools.md` の `set_property` の節に置き、試験はその文と答えを突き合わせる。
@@ -108,10 +109,11 @@
 
 #### Acceptance Criteria
 1. When `set_property` が「書けた」で答えた後に、同じ `ghost_name` と同じ `property_name` で `get_property` を呼んだとき, the areka shall 書いた値を返す。ただし 3 の場合を除く。
-2. The areka shall 書いた値を宛先のゴーストの問い手の値として書き、別のゴーストを宛先にした `get_property` の答えを、その書き込みで変えない。
-3. While 書いた層より上の層（`balloon` → `shell` → `ghost` → `app` の順で前の層）に同じ名前の値があるとき, the areka shall `get_property` で上の層の値を返し、`set_property` の答えは書いた層を示したままにする。
-4. Where 鍵の表がその名前を「名前で書いてよく、覚える値のファイルに住む」と定めているとき, the areka shall 書いた値を、areka を起動し直した後の `get_property` でも返す。【この条件に当たる鍵は今の表に無い。OPEN QUESTION 1】
-5. Where 鍵の表がその名前の住み場所をメモリー（揮発）と定めているとき, the areka shall 書いた値を areka が動いている間だけ保ち、起動し直した後の `get_property` では返さない（今の表で名前で書ける鍵は全部これに当たる）。
+2. Where 書いた層が `ghost`・`shell`・`balloon` のどれかのとき, the areka shall 書いた値を宛先のゴーストの問い手の値として書き、別のゴーストを宛先にした `get_property` の答えを、その書き込みで変えない。
+3. Where 書いた層が `app` のとき, the areka shall 書いた値をすべてのゴーストから見える値として書く（ゴーストを切り替えた後の `get_property` でも返す）。
+4. While 書いた層より上の層（`balloon` → `shell` → `ghost` → `app` の順で前の層）に同じ名前の値があるとき, the areka shall `get_property` で上の層の値を返し、`set_property` の答えは書いた層を示したままにする。
+5. Where 鍵の表がその名前を「名前で書いてよく、覚える値のファイルに住む」と定めているとき, the areka shall 書いた値を、areka を起動し直した後の `get_property` でも返す。今の表にこの条件に当たる名前は無く、当たる名前を作るのはその名前を持つ spec が鍵の表を変える仕事である。
+6. Where 鍵の表がその名前の住み場所をメモリー（揮発）と定めているとき, the areka shall 書いた値を、`app` の層なら areka を終えるまで、`ghost`・`shell`・`balloon` の層なら宛先のゴーストの再読み込みか切り替えまで保ち、その後の `get_property` では返さない（今の表で名前で書ける鍵は全部これに当たる）。
 
 ### Requirement 5: 待ちのあいだの応答
 
@@ -122,6 +124,8 @@
 2. When 書きの返事が届いたとき, the areka shall その後の最初の機会にその結果で答える。
 3. If 10 秒のうちに答えが出ないとき, then the areka shall ほかのツールと同じ `NG:areka did not respond within 10 seconds` と `isError` 真で答える。
 4. If 答えの前に areka の終了が始まったとき, then the areka shall ほかのツールと同じ `NG:areka is shutting down` と `isError` 真で答える。
+5. When 同じ宛先のゴーストへ続けて `set_property` が届いたとき, the areka shall 届いた順に書く（後に届いた値が残る）。
+6. If 宛先を解決した後、書く前に宛先のゴーストが替わっていたとき, then the areka shall 「書けた」と答えず、`NG:Specified ghost is not active` と `isError` 真で答える。
 
 ### Requirement 6: stdio の橋渡しの一覧
 
@@ -137,7 +141,7 @@
 **Objective:** As a 開発者と下流の spec, I want `set_property` の約束が 1 か所に書かれ、手書きを前提にした記述が残らないこと, so that 後の spec と利用者が古い手順に従わずに済む
 
 #### Acceptance Criteria
-1. The areka shall `doc/ssp-mcp/areka-tools.md` に `set_property` の節を足し、引数・層の名前と既定・答えの文（書けた・断った・書けなかった・控えた・引数の誤り・宛先の誤り）・重ねて読むことと読み返しの関係・書ける名前と覚える名前は鍵の表が決めること・SSP との違いを書く。
+1. The areka shall `doc/ssp-mcp/areka-tools.md` に `set_property` の節を足し、引数・層の名前と既定・答えの文（書けた・断った・書けなかった・控えた・引数の誤り・宛先の誤り）・層ごとの寿命と見え方（`app` はすべてのゴーストから見え areka を終えるまで残る・ほかの 3 つは宛先のゴーストの再読み込みか切り替えで消える）・重ねて読むことと読み返しの関係・書ける名前と覚える名前は鍵の表が決めること・SSP との違いを書く。
 2. The areka shall 同じ文書の独自のツールの本数を述べた箇所（冒頭の「今は `check_script` の 1 本」・「今は 11 本」・⑴ の「11 本に無い名前も」・⑸ の「11 本目」と「11 本目が増えた」・⑹ の本数）を `set_property` を足した後の数に改め、`property-query-channels` が触る行には触らない。
 3. The areka shall `.kiro/specs/shell-balloon-scale-setting/brief.md` の手順の記述（「`sylphya.toml` の値を手で書いて起動すれば効く」）を「`set_property` で書く」に改め（冒頭の出どころの引用の行は改めない）、表示倍率の鍵が `set_property` で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める必要があることを添える。
 4. The areka shall 同じ brief で覚える場所を `<root>/sylphya.toml` としている記述を、今の置き場（各層の `profile\areka\sylphya.sqlite`）に改める。
@@ -149,16 +153,7 @@
 #### Acceptance Criteria
 1. The areka shall 決定論の試験で、道具の一覧（12 本・名前の並び・SSP と同じ 10 本の定義が変わらないこと・名前の重複が 0）を確かめる。
 2. The areka shall 決定論の試験で、要件 2 の引数の誤りと宛先の誤りの各場合に何も書かれないことを確かめる。
-3. The areka shall 決定論の試験で、書く口の結果 4 つ（書けた・断った〔理由 3 つ〕・書けなかった・控えた）のそれぞれが要件 3 の答えになることを確かめる。
-4. The areka shall 決定論の試験で、書いてから `get_property` で読み返すと書いた値が返ること、上の層に値があるときは上の層の値が返ることを確かめる。
-5. The areka shall 決定論の試験で、書きの返事を待っている間に届いたほかのツールの要求が、その返事を待たずに答えられることを確かめる。
+3. The areka shall 決定論の試験で、書く口の結果 4 つ（書けた・断った〔理由 3 つ〕・書けなかった・控えた）のそれぞれが要件 3 の答えになることを確かめる。今の鍵の表で本番の道から起こせない結果（控えた）は、結果から答えへ写す部分の試験で確かめる。
+4. The areka shall 決定論の試験で、書いてから `get_property` で読み返すと書いた値が返ること、上の層に値があるときは上の層の値が返ること、`ghost` の層の値は別のゴーストから見えず `app` の層の値は見えることを確かめる。
+5. The areka shall 決定論の試験で、書きの返事を待っている間に届いたほかのツールの要求が、その返事を待たずに答えられることと、要件 5.5・5.6 を確かめる。
 6. When 実 emo2 を起動して MCP の `set_property` で自由な鍵を書き、`get_property` で読み返したとき, the areka shall 書いた値を返し、名前で書けない鍵（たとえば `areka.boot.count`）には要件 3.4 の `NG:` を返す。この実機の確かめの記録を残す。
-
-## 要件の討議へ渡す未決の点
-
-1. **覚える鍵が今の表に無い**: 名前で書いてよい鍵は自由な鍵（メモリー・揮発）だけで、ファイルに住む鍵は全部「areka の決まった書き手だけ」で断られる。仮定＝要件 4.4 は条件付きで書き、決定論の試験は試験用の鍵の表で確かめ、実機は揮発の書きと読み返しだけを確かめる。覚える鍵を名前で書けるようにするのは、その鍵を足す spec の仕事とする（本 spec は sylphya を直さない）。
-2. **読み取りだけの走り（控えた）の答え**: 仮定＝`isError` 真の `NG:` と warn の記録。今の表では、控えるのはファイルへの書きだけなので、名前で書く道からはまだ起きない。
-3. **答えに添えるもの**: 仮定＝書いた層の名前だけを添える。次の起動で残るか（覚える値か揮発か）は添えない。
-4. **`layer` の既定**: 仮定＝省くと `ghost`。必須にする案もある。`property-query-channels` の `\![set,property]`（層の引数が無い）が書く層とそろえる。
-5. **断りの理由の細かさ**: 書く口の結果「断った」は理由を持たない。仮定＝sylphya が公開している鍵の表の答えから理由を 3 つ（運行の命令・決まった書き手だけ・書けない正準の語彙）に分けて答える。1 つの文にまとめる案もある。
-6. **空の名前と空の値**: 仮定＝空の名前は書かずに `NG:`、空の値は空の文字列として書く。値を消す操作は範囲の外。
