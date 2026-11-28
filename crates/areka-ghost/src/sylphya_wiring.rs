@@ -189,7 +189,7 @@ pub fn make_username_resource_sink(publisher: SylphyaPublisher, asker: AskerId) 
 /// 値源優先・既定値唯一定義点）は無改変で、変わるのは **スナップショットの源**（sylphya の読み口）だけ。
 pub fn from_sylphya_provider(reader: SylphyaReader, asker: AskerId) -> SystemVarSource {
     let ctx = AskerContext { asker };
-    Box::new(move || {
+    Box::new(move |_script: &str| {
         let raw = reader.talk_snapshot(&ctx);
         // talk 起動ごとに 1 回、スナップショットの源が sylphya 読み口であることを記録する
         // （この固定 target/メッセージは実機の確かめと単体テストが見る）。
@@ -209,7 +209,7 @@ pub fn from_sylphya_provider(reader: SylphyaReader, asker: AskerId) -> SystemVar
 /// なので、翻訳用はそれを出さず、別の記録「translate snapshot from sylphya reader」を出す。
 pub(crate) fn translate_snapshot_source(reader: SylphyaReader, asker: AskerId) -> SystemVarSource {
     let ctx = AskerContext { asker };
-    Box::new(move || {
+    Box::new(move |_script: &str| {
         let raw = reader.talk_snapshot(&ctx);
         tracing::debug!(
             target: "areka_ghost",
@@ -416,7 +416,7 @@ mod tests {
         // provider をテストスレッド上で駆動——debug! は同一スレッドで発火し capture が確実に捕える。
         let mut snapshot = None;
         let events = capture(|| {
-            snapshot = Some(provider());
+            snapshot = Some(provider(""));
         });
 
         // 固定ログが規約どおり（target="areka_ghost"・DEBUG・固定メッセージ）で発火している。

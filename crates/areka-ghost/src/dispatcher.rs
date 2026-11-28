@@ -299,7 +299,7 @@ impl DispatcherState {
 
         // provider を talk の起動時点で一度だけ呼び、凍結スナップショットを talk へ渡す
         // （boot 時 1 回きりの固定像ではない）。sakura は値源を所有せず、この凍結像だけを参照する。
-        let system_vars = (self.system_vars)();
+        let system_vars = (self.system_vars)(&start.script);
 
         let strict = strict_hooks_for(&start, self.strict.as_ref());
         let handle = spawn_talk(start, self.self_sender.clone(), sinks, system_vars, strict);

@@ -19,7 +19,7 @@ use crate::runtime::{
 /// 退役した `default_system_vars()` の代役: `{"username": DEFAULT_USERNAME}` だけの写しを
 /// 毎回新しく作って返す（既存テストは既定の username を前提に直接注入する）。
 pub(crate) fn test_system_vars() -> SystemVarSource {
-    Box::new(|| {
+    Box::new(|_script: &str| {
         let mut snapshot = SystemVarSnapshot::default();
         snapshot.insert("username", areka_sakura::sysvar::DEFAULT_USERNAME);
         snapshot

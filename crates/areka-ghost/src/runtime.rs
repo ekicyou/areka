@@ -73,7 +73,7 @@ pub enum ShioriWiring {
 /// `spawn_talk` へ渡す（talk ごとに凍結する）。本番既定は sylphya 読み口由来
 /// （[`SystemVarWiring::FromSylphya`]）。テスト・特殊用途は [`SystemVarWiring::Custom`] で
 /// このクロージャを直接注入する。
-pub type SystemVarSource = Box<dyn Fn() -> SystemVarSnapshot + Send>;
+pub type SystemVarSource = Box<dyn Fn(&str) -> SystemVarSnapshot + Send>;
 
 /// システム変数 provider の結線方式。
 ///
