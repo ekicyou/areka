@@ -40,7 +40,7 @@
   - _Requirements: 2.1, 2.2, 2.9, 2.10, 2.11, 8.1_
 
 - [ ] 2. `%property[名前]` を字句として読み、写しに無い名前を空にする
-- [ ] 2.1 (P) `%property[名前]` を 1 つの差し込みとして読み、名前を取り出す口を出す
+- [x] 2.1 (P) `%property[名前]` を 1 つの差し込みとして読み、名前を取り出す口を出す
   - `%` の名前が `property` ちょうどで直後に `[` が続き、最初の `]` までの中身が 1 文字以上なら、`]` までを 1 つの差し込みの名前（`property[名前]` の綴り）に取る。中身は手直ししない
   - 中が空・`]` が無いまま台本が終わる・`property` 以外の名前・`%Property` は今の字句のまま。タグの角括弧の中は今のとおり差し込みにならない
   - 台本から `%property[…]` の差し込みの名前を出た順・重複なしで返す口と、`property[名前]` の綴りから名前を取り出す口を足し、`areka-parsers` の sakura の公開の口に出す
@@ -151,3 +151,4 @@
 ## Implementation Notes
 - `parse_dotted` は `index(*)` を断るので、`SET_EFFECTIVE_FULL_KEYS` の文字列を `PullShape::parse` に通さない。1.4 の当て方は `PullShape::of(&path)` と表の文字列を比べ、`(*)` と `char*`（1 桁以上の数字）は手で当てる
 - `cargo test -p areka` の実走系の結合試験（`emo2_mcp_real_run`・`smoke_boot_loop_exit`・`startup_install_real_run`）は i686 の helper が組まれていない作業木では赤になる（`tools/test-all.ps1` が先に組む）。本 spec の変更とは無関係
+- 範囲外: `crates/areka-parsers/src/sakura/lexer.rs` の `legacy_q_title_end` は `]` の無い `\q[ID][` が並ぶ台本で二乗の走査になる（`%property[` で直したのと同じ形）。完了の棚卸で起票する
