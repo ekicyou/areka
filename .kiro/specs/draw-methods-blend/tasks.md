@@ -45,7 +45,7 @@
   - _Requirements: 3.6, 8.4, 9.3_
 
 - [ ] 2. 語彙: 合成の規則と、別名を解く語の表
-- [ ] 2.1 (P) 規則の型と、正規の名・別名を 1 か所で解く語の表を作る
+- [x] 2.1 (P) 規則の型と、正規の名・別名を 1 か所で解く語の表を作る
   - 重ね方 13 種・ブレンド 26 種（D2D の列挙の順・D2D の名へ改める＝`Add`→`LinearDodge`・`Divide`→`Division` と 7 種を足す）と、ブレンドと `SOURCE_ATOP` の組の欄 `source_atop`（作り口は `new`・`atop`）を持つ。語の意味に重ね方の正規の名の腕を足す。今の重ね方の語の腕の名は保つ
   - 1 つの静的な表で綴りを 1 回だけ書く: 正規の名 64（`d2d-` ＋ 規則の名 ＋ 要れば `-source-atop`・`d2d-dissolve-source-atop` は作らない）・ukadoc の別名 53・今の重ね方の語 9 と `auto`。pattern定義の比べ方は今の正規化の規則を両側に当て、確保しない
   - 表に無い綴り（`blend-dither-fast`・光る 2 種の 4 綴り・`blend-nonsense`・`d2d-nonsense`）は未知の語。近い規則へ読み替えない
@@ -155,3 +155,4 @@
 - `CopyFromBitmap` は WARP で描き先 DC の未処理の描画を流さない。描き先を写す前に `Flush` が要る（層の中の写し・図形の切り抜きの背景の写しも同じ）。
 - `DISSOLVE` の全面の写しから外す印は `diff.rs` の `EntryKind::Draw` の欄 `unscrollable: bool` と決めた（`balloon-text-visual-tree` の `range_free` がこの名を見る・11-28 に合意）。
 - 層の中で `GetTarget` を写すと、WARP では層の中身が返る（文書の約束は無い）。そのため層の振り分けは今の道と画素で区別できず、檻は「振り分けたときに作業用の絵を作る」数で見る。
+- `damage.rs` の外す件の判定（403〜407 行）を `unbounded: true` か `unscrollable: true` の `matches!` に直し、`damage_tests.rs` の 4 か所の字面に `unscrollable: false` を足すのは、この枝で入れる（`balloon-text-visual-tree` が 11-28 に承諾・行の単位で後着がマージ）。ウェーブの約束の `damage.rs`・`damage_tests.rs` 差分 0 行はこの 3 か所だけ例外。

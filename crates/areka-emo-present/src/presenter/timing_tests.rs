@@ -374,12 +374,12 @@ fn compose_key_hash_is_stable_and_separates_every_key_element() {
         compose_key_hash(1000, &binds, &blend_screen),
         "Blend の内側ブレンド種別差（Multiply / Screen）が key_hash に現れていない"
     );
-    let blend_multiply_fast =
-        with_method(ComposeMethod::Blend(BlendMode::fast(BlendKind::Multiply)));
+    let blend_multiply_atop =
+        with_method(ComposeMethod::Blend(BlendMode::atop(BlendKind::Multiply)));
     assert_ne!(
         compose_key_hash(1000, &binds, &blend_multiply),
-        compose_key_hash(1000, &binds, &blend_multiply_fast),
-        "Blend の -fast 変種差が key_hash に現れていない"
+        compose_key_hash(1000, &binds, &blend_multiply_atop),
+        "Blend の SOURCE_ATOP の組の差が key_hash に現れていない"
     );
 }
 

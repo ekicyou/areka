@@ -1,159 +1,226 @@
-//! 合成メソッド写像表: `ComposeMethod` / `BlendMode` enum と式ステータス・dispatch シーム。
+//! 描画メソッドの語の表: 書かれた語を D2D の合成の規則か今の重ね方の語の意味へ 1 か所で解く。
 //!
-//! ukadoc 由来の描画メソッド全量を `#[non_exhaustive]` enum として列挙し、各メソッドの
-//! 実装状態（描ける語＝[`ComposeMethod::is_implemented`] が真の 7 つ・それ以外は型シームのみ）を
-//! 保持する。`blend-*` 群と `auto` は口だけを保ち、参照時はパニックせずログで観測可能に扱う
-//! （未知の語は `from_name` が `debug!`。本モジュールは登録簿＝型シームのみを提供する）。
+//! 規則は D2D の重ね方 13 種（[`CompositeRule`]）とブレンド 26 種（[`BlendKind`]）で、
+//! 正規の名は `d2d-<規則の名>`、ブレンドを D2D の `SOURCE_ATOP` で閉じる組は
+//! `d2d-<ブレンドの名>-source-atop`（`d2d-dissolve` には組が無い）。ukadoc の `blend-*`
+//! （`-fast` は `-source-atop` の組）と旧い別名 `overlaymultiply`・`overlayscreen` はその別名。
+//! 今の重ね方の語（`overlay`・`add`・`bind`・`overlay-fast`・`interpolate`・`replace`・`asis`・
+//! `base`・`reduce`）と `auto` は語の意味の腕のまま解く。表に無い綴りは [`ComposeMethod::Unknown`]。
+//! 描けるかは [`ComposeMethod::is_implemented`] と [`is_implemented_name`] が同じ表と同じ規則で答える。
 //!
-//! # 表現の選択（BlendMode）
-//!
-//! `BlendMode { kind: BlendKind, fast: bool }` の構造体表現を採る。理由:
-//! ブレンド種別（`BlendKind`・19 種の Photoshop 相当合成）と `-fast` 変調フラグは
-//! 直交する二軸であり、`Multiply` と `Multiply-fast` を別 variant にすると列挙が 2 倍に
-//! 膨らみ網羅 match が冗長化する。種別軸のみを `#[non_exhaustive] enum BlendKind` として
-//! 列挙し、`fast` は直交フラグとして構造体に持たせることで、写像表の全ブレンドモードを最小の列挙で忠実に表現する。
+//! ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html
 
-use areka_parsers::shell::{canonical_method_name, same_canonical};
 use tracing::debug;
 
-/// ukadoc 由来の合成（描画）メソッド全量列挙。
+/// 書かれた描画メソッドの語の意味。
 ///
-/// 描けるのは overlay・overlay-fast・interpolate・replace・asis・base・reduce の 7 つ
-/// （`add`/`bind` は ukadoc 同義明文により `Overlay` へ写像）。`blend-*`・`auto`・未知の語は
-/// `is_implemented() == false` で描かない。
-///
-/// `#[non_exhaustive]` により下流クレートからの網羅 match を禁じ、将来のメソッド追加に
-/// 対する後方互換シームを保つ（本クレート内の網羅 match はテストで許容される）。
+/// `#[non_exhaustive]` により下流クレートからの網羅 match を禁じ、語の意味の腕を足せる余地を保つ。
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ComposeMethod {
-    /// 単に重ねる（premultiplied SourceOver）。**実装対象（emo2 使用分）**。
-    ///
-    /// ukadoc 同義明文により `add`（着せ替え別名）・`bind` も本 variant へ写像する。
+    /// 単に重ねる（`add`・`bind` もこの腕・ukadoc 同義明文）。
     Overlay,
-    /// ベースの不透明度に応じて重ねる（旧称 `overlayfast`）。シーム。
+    /// ベースの不透明度に応じて重ねる（`overlayfast` も同じ）。
     OverlayFast,
-    /// ベースの透明度に応じて重ねる（`overlay-fast` の対・DestOver 相当）。シーム。
+    /// ベースの透明度に応じて重ねる（`overlay-fast` の対）。
     Interpolate,
-    /// src 範囲内をαごと完全上書き・範囲外は無操作。シーム。
+    /// 新規レイヤの範囲の中を α ごと置き換える・範囲の外は変えない。
     Replace,
-    /// src の透過を無視して不透明扱いで重ねる。シーム。
+    /// 新規レイヤの透過を無視して不透明として重ねる。
     Asis,
-    /// ベース完全置換・XY 無視（先頭層以外は overlay 読替）。シーム。
+    /// ベース完全置換・XY 無視（先頭層以外は overlay 読替）。
     ///
     /// 「XY 無視」は pattern定義の話。element定義の `base` はこの値を通らず、読み込み時に
     /// [`ComposeMethod::Overlay`] で置かれて X,Y を位置として使う。
     Base,
-    /// 不透明度の乗算（切り抜き・RGB 無視・範囲外は消去）。シーム。
+    /// 不透明度の乗算（切り抜き・RGB 無視・範囲外は消去）。
     Reduce,
-    /// Photoshop 相当のレイヤ合成群（`blend-*`）。`-fast` 変種は [`BlendMode`] 側で保持。シーム。
+    /// ブレンドの正規の名（`d2d-multiply` ほか）と、その別名の ukadoc の `blend-*`・旧い別名。
     Blend(BlendMode),
-    /// element source オプション併用時のみレイヤ情報から自動推定（SSP 2.8.41）。シーム。
+    /// 重ね方の正規の名（`d2d-source-over` ほか 13）。
+    Composite(CompositeRule),
+    /// element source オプション併用時のみレイヤ情報から自動推定（SSP 2.8.41）。
     Auto,
-    /// 将来の転記層メソッド追加に備えた吸収口（未知メソッド名を原文保持）。シーム。
+    /// 表に無い語（原文を保つ）。
     Unknown(Box<str>),
 }
 
-/// `blend-*` 群のモード表現。ブレンド種別 [`BlendKind`] と `-fast`（ベース不透明度変調）
-/// フラグの直交する二軸を保持する。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// ブレンド 1 つと、D2D の `SOURCE_ATOP` で閉じるか（正規の名 `d2d-<種類>-source-atop`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BlendMode {
-    /// ブレンド種別（Photoshop 相当）。
+    /// D2D のブレンドの種類。
     pub kind: BlendKind,
-    /// `-fast` 変種か（ベースの不透明度に応じて変調する）。旧称 `overlaymultiply` 等は
-    /// `fast: true` に写像される。
-    pub fast: bool,
+    /// D2D の `SOURCE_ATOP` で閉じるか（ukadoc の `-fast` と旧い別名がこれ）。
+    pub source_atop: bool,
 }
 
 impl BlendMode {
-    /// 通常（非 fast）ブレンドモードを構築する。
+    /// `SOURCE_ATOP` で閉じないブレンドを作る。
     pub const fn new(kind: BlendKind) -> Self {
-        Self { kind, fast: false }
+        Self {
+            kind,
+            source_atop: false,
+        }
     }
 
-    /// `-fast` 変種ブレンドモードを構築する。
-    pub const fn fast(kind: BlendKind) -> Self {
-        Self { kind, fast: true }
+    /// `SOURCE_ATOP` で閉じるブレンドを作る（`Dissolve` の組は表に無く描けない）。
+    pub const fn atop(kind: BlendKind) -> Self {
+        Self {
+            kind,
+            source_atop: true,
+        }
     }
 }
 
-/// Photoshop 相当ブレンド種別の列挙（SSP 2.8.35〜2.8.40 のうち 19 種。soft-light〔2.8.39〕と
-/// linear-burn・linear-light・pin-light・subtract・vivid-light〔2.8.40〕はまだ無い）。
-///
-/// `#[non_exhaustive]` により将来のモード追加に対する後方互換シームを保つ。
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlendKind {
-    /// 加算合成（`blend-add`）。
-    Add,
-    /// 乗算合成（`blend-multiply`・旧 `overlaymultiply`＝fast）。
-    Multiply,
-    /// スクリーン合成（`blend-screen`・旧 `overlayscreen`＝fast）。
-    Screen,
-    /// オーバーレイ合成（`blend-overlay`・`overlay` メソッドとは無関係）。
-    Overlay,
-    /// 比較（暗）合成（`blend-darken`）。
-    Darken,
-    /// 比較（明）合成（`blend-lighten`）。
-    Lighten,
-    /// カラー比較（暗）合成（`blend-darker-color`）。
-    DarkerColor,
-    /// カラー比較（明）合成（`blend-lighter-color`）。
-    LighterColor,
-    /// 焼き込み（`blend-color-burn`）。
-    ColorBurn,
-    /// 覆い焼き（`blend-color-dodge`）。
-    ColorDodge,
-    /// ハードライト（`blend-hard-light`）。
-    HardLight,
-    /// ハードミックス（`blend-hard-mix`）。
-    HardMix,
-    /// 差の絶対値（`blend-difference`）。
-    Difference,
-    /// 除外（`blend-exclusion`）。
-    Exclusion,
-    /// 除算（`blend-divide`）。
-    Divide,
-    /// 色相（`blend-hue`）。
-    Hue,
-    /// 彩度（`blend-saturation`）。
-    Saturation,
-    /// カラー（`blend-color`）。
-    Color,
-    /// 輝度（`blend-luminosity`）。
-    Luminosity,
+/// 規則の型と語の表を、規則の名と ukadoc の種類の綴りの並びから 1 回だけ書いて作る。
+macro_rules! vocabulary {
+    (
+        composite: [$($c:ident $cn:literal),* $(,)?],
+        blend: [$($b:ident $bn:literal $ba:literal $($no_atop:ident)?),* $(,)?],
+        words: [$($w:literal => $m:expr),* $(,)?] $(,)?
+    ) => {
+        /// D2D の重ね方 13 種（`D2D1_COMPOSITE_MODE` の順）。正規の名は `d2d-<name()>`。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum CompositeRule {
+            $(#[doc = concat!("`d2d-", $cn, "`")] $c,)*
+        }
+
+        impl CompositeRule {
+            /// D2D の列挙の順の全部。
+            pub const ALL: [Self; 13] = [$(Self::$c,)*];
+
+            /// 正規の名の `d2d-` の後ろ。
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$c => $cn,)*
+                }
+            }
+        }
+
+        /// D2D のブレンド 26 種（`D2D1_BLEND_MODE` の順）。正規の名は `d2d-<name()>`。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum BlendKind {
+            $(#[doc = concat!("`d2d-", $bn, "`（ukadoc の `blend-", $ba, "`）")] $b,)*
+        }
+
+        impl BlendKind {
+            /// D2D の列挙の順の全部。
+            pub const ALL: [Self; 26] = [$(Self::$b,)*];
+
+            /// 正規の名の `d2d-` の後ろ。
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$b => $bn,)*
+                }
+            }
+        }
+
+        /// 語の表（綴りの組ごと・比べ方は [`same_word`]）。
+        static METHOD_WORDS: &[&[(&str, ComposeMethod)]] = &[
+            $(&[(concat!("d2d-", $cn), ComposeMethod::Composite(CompositeRule::$c))],)*
+            $(vocabulary!(@blend $b $bn $ba $($no_atop)?),)*
+            &[$(($w, $m),)*],
+        ];
+    };
+    (@blend $b:ident $bn:literal $ba:literal) => {
+        &[
+            (concat!("d2d-", $bn), ComposeMethod::Blend(BlendMode::new(BlendKind::$b))),
+            (concat!("blend-", $ba), ComposeMethod::Blend(BlendMode::new(BlendKind::$b))),
+            (concat!("d2d-", $bn, "-source-atop"), ComposeMethod::Blend(BlendMode::atop(BlendKind::$b))),
+            (concat!("blend-", $ba, "-fast"), ComposeMethod::Blend(BlendMode::atop(BlendKind::$b))),
+        ]
+    };
+    (@blend $b:ident $bn:literal $ba:literal no_atop) => {
+        &[
+            (concat!("d2d-", $bn), ComposeMethod::Blend(BlendMode::new(BlendKind::$b))),
+            (concat!("blend-", $ba), ComposeMethod::Blend(BlendMode::new(BlendKind::$b))),
+        ]
+    };
+}
+
+vocabulary! {
+    composite: [
+        SourceOver "source-over",
+        DestinationOver "destination-over",
+        SourceIn "source-in",
+        DestinationIn "destination-in",
+        SourceOut "source-out",
+        DestinationOut "destination-out",
+        SourceAtop "source-atop",
+        DestinationAtop "destination-atop",
+        Xor "xor",
+        Plus "plus",
+        SourceCopy "source-copy",
+        BoundedSourceCopy "bounded-source-copy",
+        MaskInvert "mask-invert",
+    ],
+    // ukadoc の `blend-dither` には `-fast` が無い。光る 2 種（`blend-add-glow`・
+    // `blend-color-dodge-glow`）は D2D の規則に当たらないので載せない。
+    blend: [
+        Multiply "multiply" "multiply",
+        Screen "screen" "screen",
+        Darken "darken" "darken",
+        Lighten "lighten" "lighten",
+        Dissolve "dissolve" "dither" no_atop,
+        ColorBurn "color-burn" "color-burn",
+        LinearBurn "linear-burn" "linear-burn",
+        DarkerColor "darker-color" "darker-color",
+        LighterColor "lighter-color" "lighter-color",
+        ColorDodge "color-dodge" "color-dodge",
+        LinearDodge "linear-dodge" "add",
+        Overlay "overlay" "overlay",
+        SoftLight "soft-light" "soft-light",
+        HardLight "hard-light" "hard-light",
+        VividLight "vivid-light" "vivid-light",
+        LinearLight "linear-light" "linear-light",
+        PinLight "pin-light" "pin-light",
+        HardMix "hard-mix" "hard-mix",
+        Difference "difference" "difference",
+        Exclusion "exclusion" "exclusion",
+        Hue "hue" "hue",
+        Saturation "saturation" "saturation",
+        Color "color" "color",
+        Luminosity "luminosity" "luminosity",
+        Subtract "subtract" "subtract",
+        Division "division" "divide",
+    ],
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#overlay:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#add:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#overlay-fast:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#interpolate:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#replace:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#asis:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#base:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#reduce:1
+    words: [
+        "overlay" => ComposeMethod::Overlay,
+        "add" => ComposeMethod::Overlay,
+        "bind" => ComposeMethod::Overlay,
+        "overlayfast" => ComposeMethod::OverlayFast,
+        "interpolate" => ComposeMethod::Interpolate,
+        "replace" => ComposeMethod::Replace,
+        "asis" => ComposeMethod::Asis,
+        "base" => ComposeMethod::Base,
+        "reduce" => ComposeMethod::Reduce,
+        "auto" => ComposeMethod::Auto,
+        "overlaymultiply" => ComposeMethod::Blend(BlendMode::atop(BlendKind::Multiply)),
+        "overlayscreen" => ComposeMethod::Blend(BlendMode::atop(BlendKind::Screen)),
+    ],
 }
 
 impl ComposeMethod {
-    /// このメソッドが実挙動を持つ（実装済みである）か。
-    ///
-    /// `overlay`・`overlay-fast`・`interpolate`・`replace`・`asis`・`base`・`reduce` の 7 つの意味が真。
-    /// `blend-*`・`auto`・未知の語は偽。
+    /// この語の意味が描かれるか。
     pub fn is_implemented(&self) -> bool {
-        matches!(
-            self,
-            ComposeMethod::Overlay
-                | ComposeMethod::OverlayFast
-                | ComposeMethod::Interpolate
-                | ComposeMethod::Replace
-                | ComposeMethod::Asis
-                | ComposeMethod::Base
-                | ComposeMethod::Reduce
-        )
+        crate::draw_plan::mix_of(self).is_some()
     }
 
-    /// 転記層由来のメソッド名文字列を [`ComposeMethod`] へ写像する（写像表準拠）。
+    /// 描画メソッドの語を語の表で [`ComposeMethod`] へ解く（大文字小文字・`-`・`_`・前後の空白は無視）。
     ///
-    /// 大文字小文字は無視する。ukadoc 同義明文により `add`/`bind` は [`Overlay`] へ、
-    /// 旧書式別名（`overlaymultiply` = `blend-multiply-fast` 等）も写像表どおりに解決する。
-    /// 未知の名前は原文を保持した [`Unknown`] へ吸収する。
+    /// 表に無い語は原文を保った [`Unknown`] にする。
     ///
-    /// [`Overlay`]: ComposeMethod::Overlay
     /// [`Unknown`]: ComposeMethod::Unknown
     pub fn from_name(name: &str) -> ComposeMethod {
-        // 正規化は parsers の [`canonical_method_name`] 1 か所に置く（同じ規則で 8 語を見分ける
-        // `pattern_word`・`EmoWorld::dangling_pattern_targets` と静かにずれないため）。
-        known_method(&canonical_method_name(name)).unwrap_or_else(|| {
+        lookup(name).cloned().unwrap_or_else(|| {
             // 利用者向けの warn は読み込みの形の誤り（`ShapeIssue::UndrawnPattern`・未知の語は先が無くても数える）が
             // 1 件 1 行で出す。
             debug!(target: "areka_emo_compose", method = %name, "未知の合成メソッド名: Unknown シームへ吸収");
@@ -162,99 +229,40 @@ impl ComposeMethod {
     }
 }
 
-/// 正規化済みの語を [`ComposeMethod`] へ写像する（記録を出さない・未知の語は `None`）。
-fn known_method(canon: &str) -> Option<ComposeMethod> {
-    Some(match canon {
-        // overlay 同義群（ukadoc 同義明文）。
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#overlay:1
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#add:1
-        c if OVERLAY_WORDS.contains(&c) => ComposeMethod::Overlay,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#overlay-fast:1
-        "overlayfast" => ComposeMethod::OverlayFast,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#interpolate:1
-        "interpolate" => ComposeMethod::Interpolate,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#replace:1
-        "replace" => ComposeMethod::Replace,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#asis:1
-        "asis" => ComposeMethod::Asis,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#base:1
-        "base" => ComposeMethod::Base,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#reduce:1
-        "reduce" => ComposeMethod::Reduce,
-        "auto" => ComposeMethod::Auto,
-        other => ComposeMethod::Blend(parse_blend(other)?),
-    })
+fn lookup(name: &str) -> Option<&'static ComposeMethod> {
+    METHOD_WORDS
+        .iter()
+        .flat_map(|group| group.iter())
+        .find(|(word, _)| same_word(name, word))
+        .map(|(_, method)| method)
 }
 
-/// [`ComposeMethod::Overlay`] へ写す語（正規化済み・[`known_method`] と [`is_implemented_name`] が共有する）。
-const OVERLAY_WORDS: [&str; 3] = ["overlay", "add", "bind"];
-
-/// 描ける語（正規化済み・[`ComposeMethod::is_implemented`] が真になる綴り）。
-const DRAWABLE_WORDS: [&str; 9] = [
-    "overlay",
-    "add",
-    "bind",
-    "overlayfast",
-    "interpolate",
-    "replace",
-    "asis",
-    "base",
-    "reduce",
-];
+/// 両側に parsers の `canonical_method_name` と同じ規則を当てて比べる（確保しない）。
+fn same_word(a: &str, b: &str) -> bool {
+    fn canon(s: &str) -> impl Iterator<Item = u8> + '_ {
+        s.trim()
+            .bytes()
+            .filter(|&b| b != b'-' && b != b'_')
+            .map(|b| b.to_ascii_lowercase())
+    }
+    canon(a).eq(canon(b))
+}
 
 /// 記録を出さずに「この描画メソッドの語が描かれるか」を答える
 /// （`ComposeMethod::from_name(name).is_implemented()` と同じ答え・未知の語で `debug!` を出さない）。
-/// 真になる綴りは [`DRAWABLE_WORDS`]。合成のたびに引かれるので確保しない（大文字や `-`・`_` の入った語でも）。
+/// 合成のたびに引かれるので確保しない（大文字や `-`・`_` の入った語でも）。
 pub fn is_implemented_name(name: &str) -> bool {
-    DRAWABLE_WORDS.iter().any(|w| same_canonical(name, w))
+    lookup(name).is_some_and(ComposeMethod::is_implemented)
 }
 
-/// 記録を出さずに「この描画メソッドの語が登録簿に在るか」を答える（未知の語なら false）。
+/// 記録を出さずに「この描画メソッドの語が語の表に在るか」を答える（未知の語なら false）。
 pub(crate) fn is_known_name(name: &str) -> bool {
-    known_method(&canonical_method_name(name)).is_some()
+    lookup(name).is_some()
 }
 
-/// 正規化済み（小文字・区切り除去）メソッド名を [`BlendMode`] へ写像する。
-///
-/// 新書式 `blend<kind>`／`blend<kind>fast` に加え、旧書式別名
-/// `overlaymultiply`（= `blend-multiply-fast`）・`overlayscreen`（= `blend-screen-fast`）を
-/// 写像表どおりに解決する。該当しなければ `None`。
-fn parse_blend(canon: &str) -> Option<BlendMode> {
-    // 旧書式別名（fast 固定）。
-    match canon {
-        "overlaymultiply" => return Some(BlendMode::fast(BlendKind::Multiply)),
-        "overlayscreen" => return Some(BlendMode::fast(BlendKind::Screen)),
-        _ => {}
-    }
-    let rest = canon.strip_prefix("blend")?;
-    let (kind_str, fast) = match rest.strip_suffix("fast") {
-        Some(head) => (head, true),
-        None => (rest, false),
-    };
-    let kind = match kind_str {
-        "add" => BlendKind::Add,
-        "multiply" => BlendKind::Multiply,
-        "screen" => BlendKind::Screen,
-        "overlay" => BlendKind::Overlay,
-        "darken" => BlendKind::Darken,
-        "lighten" => BlendKind::Lighten,
-        "darkercolor" => BlendKind::DarkerColor,
-        "lightercolor" => BlendKind::LighterColor,
-        "colorburn" => BlendKind::ColorBurn,
-        "colordodge" => BlendKind::ColorDodge,
-        "hardlight" => BlendKind::HardLight,
-        "hardmix" => BlendKind::HardMix,
-        "difference" => BlendKind::Difference,
-        "exclusion" => BlendKind::Exclusion,
-        "divide" => BlendKind::Divide,
-        "hue" => BlendKind::Hue,
-        "saturation" => BlendKind::Saturation,
-        "color" => BlendKind::Color,
-        "luminosity" => BlendKind::Luminosity,
-        _ => return None,
-    };
-    Some(BlendMode { kind, fast })
-}
+#[cfg(test)]
+#[path = "method_words_tests.rs"]
+mod words_tests;
 
 #[cfg(test)]
 mod tests {
@@ -276,7 +284,8 @@ mod tests {
                 ComposeMethod::Asis => "asis",
                 ComposeMethod::Base => "base",
                 ComposeMethod::Reduce => "reduce",
-                ComposeMethod::Blend(_) => "blend-*",
+                ComposeMethod::Blend(_) => "blend",
+                ComposeMethod::Composite(_) => "composite",
                 ComposeMethod::Auto => "auto",
                 ComposeMethod::Unknown(_) => "unknown",
             }
@@ -285,36 +294,70 @@ mod tests {
         let _ = name;
     }
 
-    /// 網羅 match ガード: `BlendKind` の全 19 種を名指しする。
+    /// 網羅 match ガード: `BlendKind` の全 26 種を名指しし、`ALL` が D2D の列挙の順で覆う。
     #[test]
     fn blend_kind_is_fully_enumerated() {
-        fn name(k: BlendKind) -> &'static str {
+        fn index(k: BlendKind) -> usize {
             match k {
-                BlendKind::Add => "add",
-                BlendKind::Multiply => "multiply",
-                BlendKind::Screen => "screen",
-                BlendKind::Overlay => "overlay",
-                BlendKind::Darken => "darken",
-                BlendKind::Lighten => "lighten",
-                BlendKind::DarkerColor => "darker-color",
-                BlendKind::LighterColor => "lighter-color",
-                BlendKind::ColorBurn => "color-burn",
-                BlendKind::ColorDodge => "color-dodge",
-                BlendKind::HardLight => "hard-light",
-                BlendKind::HardMix => "hard-mix",
-                BlendKind::Difference => "difference",
-                BlendKind::Exclusion => "exclusion",
-                BlendKind::Divide => "divide",
-                BlendKind::Hue => "hue",
-                BlendKind::Saturation => "saturation",
-                BlendKind::Color => "color",
-                BlendKind::Luminosity => "luminosity",
+                BlendKind::Multiply => 0,
+                BlendKind::Screen => 1,
+                BlendKind::Darken => 2,
+                BlendKind::Lighten => 3,
+                BlendKind::Dissolve => 4,
+                BlendKind::ColorBurn => 5,
+                BlendKind::LinearBurn => 6,
+                BlendKind::DarkerColor => 7,
+                BlendKind::LighterColor => 8,
+                BlendKind::ColorDodge => 9,
+                BlendKind::LinearDodge => 10,
+                BlendKind::Overlay => 11,
+                BlendKind::SoftLight => 12,
+                BlendKind::HardLight => 13,
+                BlendKind::VividLight => 14,
+                BlendKind::LinearLight => 15,
+                BlendKind::PinLight => 16,
+                BlendKind::HardMix => 17,
+                BlendKind::Difference => 18,
+                BlendKind::Exclusion => 19,
+                BlendKind::Hue => 20,
+                BlendKind::Saturation => 21,
+                BlendKind::Color => 22,
+                BlendKind::Luminosity => 23,
+                BlendKind::Subtract => 24,
+                BlendKind::Division => 25,
             }
         }
-        let _ = name;
+        for (i, k) in BlendKind::ALL.into_iter().enumerate() {
+            assert_eq!(index(k), i, "{k:?}");
+        }
     }
 
-    /// 7 つの意味だけが描ける・`blend-*`・`auto`・未知は型シーム。
+    /// 網羅 match ガード: `CompositeRule` の全 13 種と `ALL` の順。
+    #[test]
+    fn composite_rule_is_fully_enumerated() {
+        fn index(c: CompositeRule) -> usize {
+            match c {
+                CompositeRule::SourceOver => 0,
+                CompositeRule::DestinationOver => 1,
+                CompositeRule::SourceIn => 2,
+                CompositeRule::DestinationIn => 3,
+                CompositeRule::SourceOut => 4,
+                CompositeRule::DestinationOut => 5,
+                CompositeRule::SourceAtop => 6,
+                CompositeRule::DestinationAtop => 7,
+                CompositeRule::Xor => 8,
+                CompositeRule::Plus => 9,
+                CompositeRule::SourceCopy => 10,
+                CompositeRule::BoundedSourceCopy => 11,
+                CompositeRule::MaskInvert => 12,
+            }
+        }
+        for (i, c) in CompositeRule::ALL.into_iter().enumerate() {
+            assert_eq!(index(c), i, "{c:?}");
+        }
+    }
+
+    /// 今の重ね方の語の 7 つの意味が描ける。ブレンド 26 種（組も）・重ね方の正規の名・`auto`・未知は描かない。
     #[test]
     fn seven_meanings_are_implemented() {
         assert!(ComposeMethod::Overlay.is_implemented());
@@ -325,8 +368,19 @@ mod tests {
         assert!(ComposeMethod::Base.is_implemented());
         assert!(ComposeMethod::Reduce.is_implemented());
 
-        assert!(!ComposeMethod::Blend(BlendMode::new(BlendKind::Multiply)).is_implemented());
-        assert!(!ComposeMethod::Blend(BlendMode::fast(BlendKind::Screen)).is_implemented());
+        for k in BlendKind::ALL {
+            assert!(
+                !ComposeMethod::Blend(BlendMode::new(k)).is_implemented(),
+                "{k:?}"
+            );
+            assert!(
+                !ComposeMethod::Blend(BlendMode::atop(k)).is_implemented(),
+                "{k:?}"
+            );
+        }
+        for c in CompositeRule::ALL {
+            assert!(!ComposeMethod::Composite(c).is_implemented(), "{c:?}");
+        }
         assert!(!ComposeMethod::Auto.is_implemented());
         assert!(!ComposeMethod::Unknown("future".into()).is_implemented());
     }
@@ -363,7 +417,7 @@ mod tests {
         assert_eq!(ComposeMethod::from_name("auto"), ComposeMethod::Auto);
     }
 
-    /// 写像表準拠: blend-* 群（新書式＋fast＋旧書式別名）。
+    /// ukadoc の blend-*（`-fast` は `SOURCE_ATOP` の組）と旧い別名。
     #[test]
     fn from_name_maps_blend_family() {
         assert_eq!(
@@ -372,20 +426,19 @@ mod tests {
         );
         assert_eq!(
             ComposeMethod::from_name("blend-multiply-fast"),
-            ComposeMethod::Blend(BlendMode::fast(BlendKind::Multiply))
+            ComposeMethod::Blend(BlendMode::atop(BlendKind::Multiply))
         );
         assert_eq!(
             ComposeMethod::from_name("blend-darker-color"),
             ComposeMethod::Blend(BlendMode::new(BlendKind::DarkerColor))
         );
-        // 旧書式別名（写像表: overlaymultiply = blend-multiply-fast）。
         assert_eq!(
             ComposeMethod::from_name("overlaymultiply"),
-            ComposeMethod::Blend(BlendMode::fast(BlendKind::Multiply))
+            ComposeMethod::Blend(BlendMode::atop(BlendKind::Multiply))
         );
         assert_eq!(
             ComposeMethod::from_name("overlayscreen"),
-            ComposeMethod::Blend(BlendMode::fast(BlendKind::Screen))
+            ComposeMethod::Blend(BlendMode::atop(BlendKind::Screen))
         );
     }
 
