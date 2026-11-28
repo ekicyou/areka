@@ -246,7 +246,16 @@ fn get_property_sink_ignores_set_property() {
 
     let parts = spawn_sylphya(SylphyaInit::new(ScopeRoots::default(), MemBackend::new()));
     let (tx, rx) = mpsc::channel();
-    let mut sink = PropGetCueSink::new(parts.reader.clone(), AskerId::new("ghost/a"), tx);
+    let mut sink = PropGetCueSink::new(
+        parts.reader.clone(),
+        AskerId::new("ghost/a"),
+        tx,
+        crate::prop_write_queue::spawn_prop_write_queue(crate::prop_write_queue::ghost_layer_port(
+            parts.reader.clone(),
+            AskerId::new("ghost/a"),
+        ))
+        .0,
+    );
     let events = capture_events(|| sink.emit(set_property(&["OnX", "baseware.name"])));
     assert!(rx.try_recv().is_err());
     assert!(events.iter().all(|e| e.level != Level::WARN));

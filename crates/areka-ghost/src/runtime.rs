@@ -766,6 +766,7 @@ pub fn boot_with_balloon(
         sylphya_reader.clone(),
         ghost_asker.clone(),
         kanade_tx.clone(),
+        prop_writes.clone(),
     )));
     options
         .sinks

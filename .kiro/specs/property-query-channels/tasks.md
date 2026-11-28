@@ -107,7 +107,7 @@
   - _Dispatch: standard — 起こし・被せ・畳む順の結線_
   - _Requirements: 1.1, 1.3, 1.5, 3.1, 3.3_
 
-- [ ] 6.2 `\![get,property]` の受け口が読む前に書きの列の待ち合わせを待つ
+- [x] 6.2 `\![get,property]` の受け口が読む前に書きの列の待ち合わせを待つ
   - `\![get,property]` の受け口が書きの列の送信端を持ち、読む前に待ち合わせを呼ぶ。失敗したら `error!(event = "property_get_settle_failed")` を残して読みに進む。返すイベント・Reference・`SenderType` は変えない
   - 作る口が送信端を受けるので、呼び手を追随させる（引数を足すだけで振る舞いは変えない）: `crates/areka-ghost/src/runtime.rs` の登録（6.1 で起こした列を渡す）・`crates/areka-ghost/src/prop_get_sink_tests.rs`・`crates/areka-ghost/src/sylphya_wiring_property_tests.rs`・`crates/areka/src/mcp/get_property_tests.rs`・`crates/areka/src/session_tests/ghost_session_scope_scale_boot_tests.rs`。着手のときに `PropGetCueSink::new` の呼び手を grep し直し、ほかにあれば同じく追随させる
   - 完了の姿: 受け口の兄弟の試験で、遅い書く口の列に積んだ直後の読みが書いた後の値を返し、列が止まっていても読みが返って `error!` が 1 件残り、既存の `\![get,property]` の試験が緑のまま

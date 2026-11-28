@@ -39,7 +39,16 @@ fn sources(parts: &SylphyaParts) -> [SystemVarSource; 2] {
 
 fn get_property_value(parts: &SylphyaParts, name: &str) -> String {
     let (tx, rx) = mpsc::channel();
-    let mut sink = PropGetCueSink::new(parts.reader.clone(), AskerId::new(ASKER), tx);
+    let mut sink = PropGetCueSink::new(
+        parts.reader.clone(),
+        AskerId::new(ASKER),
+        tx,
+        crate::prop_write_queue::spawn_prop_write_queue(crate::prop_write_queue::ghost_layer_port(
+            parts.reader.clone(),
+            AskerId::new(ASKER),
+        ))
+        .0,
+    );
     sink.emit(dola::cue::test_support::carrier_cue(
         "0",
         "get",
