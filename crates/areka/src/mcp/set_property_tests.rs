@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_mcp::ToolContent;
+use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_runtime::spine::SPIN_WAIT;
 use areka_sylphya::persist::{PersistFailure, PersistFailureCause, PersistScope};
 use areka_sylphya::{WriteFailed, WriteOutcome};
@@ -308,4 +309,153 @@ fn a_dead_queue_is_dropped_with_one_error_and_the_next_push_starts_a_new_one() {
     assert!(world.get_non_send::<WriteQueue>().is_none());
     push(&mut world, signal(&tx, 2)).expect("起こし直して積める");
     assert_eq!(rx.recv_timeout(SPIN_WAIT), Ok(2));
+}
+
+fn args(property_name: &str, value: &str) -> Args {
+    Args {
+        property_name: property_name.to_string(),
+        value: value.to_string(),
+        layer: Layer::Ghost,
+        ghost_name: None,
+    }
+}
+
+#[test]
+fn answers_unavailable_with_one_warn_and_pushes_nothing_without_a_runtime() {
+    use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
+    let mut world = World::new();
+    let (req, pending) = ToolRequest::new(ToolCall::GetActiveGhostList);
+
+    let ((), events) = capture(|| {
+        handle(&mut world, &ghost(), args(" test.key", ""), req.reply);
+    });
+
+    let warned: Vec<_> = events_named(&events, "mcp_set_property_unavailable")
+        .into_iter()
+        .map(|e| {
+            (
+                e.level,
+                e.field_str("ghost").map(str::to_owned),
+                e.field_str("property_name").map(str::to_owned),
+            )
+        })
+        .collect();
+    assert_eq!(
+        (try_outcome(&pending), warned, events.len()),
+        (
+            Some(outcome::ng("Property system is not available")),
+            vec![(
+                tracing::Level::WARN,
+                Some("Emily/Phase4.5".to_owned()),
+                Some(" test.key".to_owned())
+            )],
+            1
+        )
+    );
+    assert!(world.get_non_send::<WriteQueue>().is_none());
+}
+
+#[test]
+fn a_pushed_call_answers_once_on_the_first_peek_after_the_signal() {
+    use crate::mcp::kanade_fake_test_support::try_outcome;
+    use crate::sample_test_support::switch_rig;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.boot("A");
+    crate::mcp::install(&mut rig.world, mpsc::channel().1);
+    let ghost = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    push(
+        &mut rig.world,
+        Box::new(move || {
+            let _ = gate_rx.recv();
+        }),
+    )
+    .expect("積める");
+    let (req, pending) = ToolRequest::new(ToolCall::GetActiveGhostList);
+
+    handle(&mut rig.world, &ghost, args("test.key", "1"), req.reply);
+    crate::mcp::drain(&mut rig.world);
+    let while_blocked = try_outcome(&pending);
+
+    gate_tx.send(()).expect("塞いだ仕事が待っている");
+    let (tx, rx) = mpsc::channel();
+    push(&mut rig.world, signal(&tx, 1)).expect("積める");
+    rx.recv_timeout(SPIN_WAIT).expect("合図が届く");
+    crate::mcp::drain(&mut rig.world);
+    let first = try_outcome(&pending);
+    let held = rig.world.non_send::<crate::mcp::McpLater>().0.len();
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (while_blocked, first, held, down),
+        (
+            None,
+            Some(outcome::ok("written to the ghost layer")),
+            0,
+            true
+        ),
+        "（塞いでいる間・合図の後の最初の覗き・預かりの残り・降ろせた）"
+    );
+}
+
+#[test]
+fn the_peek_refuses_when_the_active_ghost_changed_without_reading_the_result() {
+    use crate::mcp::kanade_fake_test_support::ghost;
+    let world = World::new();
+    let (tx, rx) = mpsc::channel();
+    tx.send(WriteOutcome::Written).expect("受け手が居る");
+
+    assert_eq!(
+        peek(&world, &ghost(), &rx, Layer::Ghost, "test.key"),
+        Some(outcome::ng("Specified ghost is not active"))
+    );
+    assert_eq!(
+        rx.try_recv(),
+        Ok(WriteOutcome::Written),
+        "（結果は読まない）"
+    );
+}
+
+#[test]
+fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
+    use crate::sample_test_support::switch_rig;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.boot("A");
+    let active = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let (pending_tx, pending_rx) = mpsc::channel::<WriteOutcome>();
+    let (lost_tx, lost_rx) = mpsc::channel::<WriteOutcome>();
+    drop(lost_tx);
+
+    let (answers, events) = capture(|| {
+        (
+            peek(&rig.world, &active, &pending_rx, Layer::Ghost, "test.key"),
+            peek(&rig.world, &active, &lost_rx, Layer::Ghost, "test.key"),
+        )
+    });
+    let down = rig.shutdown();
+    drop(pending_tx);
+
+    let lost: Vec<_> = events_named(&events, "mcp_set_property_job_lost")
+        .into_iter()
+        .map(|e| e.level)
+        .collect();
+    assert_eq!(
+        (answers, lost, down),
+        (
+            (None, Some(outcome::ng("failed to write the property"))),
+            vec![tracing::Level::ERROR],
+            true
+        ),
+        "（まだの覗き・消えた仕事の覗き・記録・降ろせた）"
+    );
 }

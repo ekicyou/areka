@@ -1,15 +1,21 @@
-//! `set_property` の処理（書きの列・書きの結果から答えへの写し）。
+//! `set_property` の処理（宛先の問い手で書く仕事を積んで後から答える・書きの列・書きの結果から答えへの写し）。
 //!
 //! 答えの文の正本は `doc/ssp-mcp/areka-tools.md` の `set_property` の節の答えの表。
 
 use std::sync::mpsc;
 
+use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
-use areka_mcp::tools::outcome;
-use areka_mcp::tools::set_property::Layer;
+use areka_mcp::tools::set_property::{Args, Layer};
+use areka_mcp::tools::{ReplyTo, outcome};
+use areka_session::ghost_session::GhostSlot;
 use areka_sylphya::WriteOutcome;
 use areka_sylphya::keytable::{ByName, KEY_TABLE, Refusal, rule_of};
+use areka_sylphya::persist::PersistScope;
 use bevy_ecs::world::World;
+
+use super::get_property::UNAVAILABLE;
+use super::resolve::{self, ActiveGhost, listed_value};
 
 const FAILED: &str = "failed to write the property";
 const REFUSED: &str = "this property cannot be written by name";
@@ -21,7 +27,6 @@ type Job = Box<dyn FnOnce() + Send>;
 struct WriteQueue(mpsc::Sender<(areka_actor::CarriedLog, Job)>);
 
 /// 書きの列へ 1 件積む（無ければ起こす）。起こせない・積めないときは error! を 1 件残して Err。
-#[cfg_attr(not(test), allow(dead_code))]
 fn push(world: &mut World, job: Job) -> Result<(), ()> {
     let carried = (areka_actor::CarriedLog::here(), job);
     let tx = match world.get_non_send::<WriteQueue>() {
@@ -69,7 +74,6 @@ pub(super) fn close(world: &mut World) {
 }
 
 /// 公開の鍵の表を引き直して断りの理由を読む（判断はしない）。
-#[cfg_attr(not(test), allow(dead_code))]
 fn refusal_of(name: &str) -> Option<Refusal> {
     match rule_of(KEY_TABLE, name).by_name {
         ByName::Refused(reason) => Some(reason),
@@ -78,7 +82,6 @@ fn refusal_of(name: &str) -> Option<Refusal> {
 }
 
 /// 書きの結果を答えにする。鍵の表は断ったときだけ引く。
-#[cfg_attr(not(test), allow(dead_code))]
 fn answer_reading_the_table(
     outcome: WriteOutcome,
     layer: Layer,
@@ -93,7 +96,6 @@ fn answer_reading_the_table(
 }
 
 /// 書きの結果と断りの理由を答えの文にする。控えたときと理由が引けない断りのときだけ記録を 1 件残す。
-#[cfg_attr(not(test), allow(dead_code))]
 fn answer(
     outcome: WriteOutcome,
     layer: Layer,
@@ -132,6 +134,94 @@ fn answer(
                 "[mcp] set_property: 読み取りだけの走りなので書かなかった"
             );
             outcome::ng(WITHHELD)
+        }
+    }
+}
+
+/// 宛先のゴースト自身の問い手の口で書く仕事を積み、結果は覗く関数で後から 1 回答える。
+///
+/// UI スレッドでは書きの返事を待たない。名前と値は手直しせずに渡す。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
+    let kvs = world
+        .get_non_send::<GhostSlot>()
+        .and_then(|slot| slot.0.as_ref())
+        .and_then(|session| session.runtime())
+        .map(|runtime| {
+            runtime
+                .sylphya_reader()
+                .kvs(ghost_asker_id(&runtime.mount().shiori.dir))
+        });
+    let Some(kvs) = kvs else {
+        tracing::warn!(
+            event = "mcp_set_property_unavailable",
+            ghost = listed_value(ghost).as_str(),
+            property_name = args.property_name.as_str(),
+            "[mcp] set_property: 宛先のゴーストの実行系が見つからない"
+        );
+        reply.send(outcome::ng(UNAVAILABLE));
+        return;
+    };
+    let Args {
+        property_name,
+        value,
+        layer,
+        ..
+    } = args;
+    let scope = match layer {
+        Layer::App => PersistScope::App,
+        Layer::Ghost => PersistScope::Ghost,
+        Layer::Shell => PersistScope::Shell,
+        Layer::Balloon => PersistScope::Balloon,
+    };
+    let (tx, rx) = mpsc::channel();
+    let name = property_name.clone();
+    let job: Job = Box::new(move || {
+        let _ = tx.send(kvs.set(scope, &name, &value));
+    });
+    if push(world, job).is_err() {
+        reply.send(outcome::ng(FAILED));
+        return;
+    }
+    let ghost = ghost.clone();
+    super::later(world, reply, move |w| {
+        peek(w, &ghost, &rx, layer, &property_name)
+    });
+}
+
+/// 1 フレームぶん覗く。起動中のゴーストが積んだ時と違えば結果を待たずに断る。
+fn peek(
+    world: &World,
+    ghost: &ActiveGhost,
+    rx: &mpsc::Receiver<WriteOutcome>,
+    layer: Layer,
+    property_name: &str,
+) -> Option<ToolOutcome> {
+    if resolve::active(world).as_ref() != Some(ghost) {
+        tracing::debug!(
+            tool = "set_property",
+            reason = resolve::NOT_ACTIVE,
+            "[mcp] 答えられない"
+        );
+        return Some(outcome::ng(resolve::NOT_ACTIVE));
+    }
+    let label = listed_value(ghost);
+    match rx.try_recv() {
+        Ok(written) => Some(answer_reading_the_table(
+            written,
+            layer,
+            &label,
+            property_name,
+        )),
+        Err(mpsc::TryRecvError::Empty) => None,
+        Err(mpsc::TryRecvError::Disconnected) => {
+            tracing::error!(
+                event = "mcp_set_property_job_lost",
+                ghost = label.as_str(),
+                property_name,
+                "[mcp] set_property: 書きの仕事が答えずに消えた"
+            );
+            Some(outcome::ng(FAILED))
         }
     }
 }

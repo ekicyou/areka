@@ -19,7 +19,7 @@
   - _Dispatch: mechanical — 定義の文と形を設計が与え、`check_script` の部品に倣う_
   - _Requirements: 1.4, 1.5, 1.7_
 
-- [ ] 2. 本体の書きの処理
+- [x] 2. 本体の書きの処理
 - [x] 2.1 結果から答えへの写しと、その正本の答えの表を作る
   - 本体の新しい部品のファイルとその兄弟の試験のファイルをこのタスクで作り、本体の MCP の部品の並びに宣言を足す（振り分けの腕は 3.1）
   - `doc/ssp-mcp/areka-tools.md` に `set_property` の節を新しく足し、答えの表（書けた・断った 3 種と理由が引けない場合・書けなかった・控えた・実行系が無い・引数の誤り・宛先の誤り・時間切れ・終了の途中・ゴーストが替わった）を印で挟んで置き、層ごとの寿命と見え方・重ねて読むことと読み返し・書ける名前と覚える名前は鍵の表が決めること・途中で起きること 3 つ・SSP との違いを書く
@@ -38,7 +38,7 @@
   - _Dispatch: standard — 前例の型に倣う 1 本のスレッドの FIFO_
   - _Requirements: 3.1, 5.1, 5.4, 5.5_
 
-- [ ] 2.3 宛先の実行系から問い手の書く口を作って書きの列へ積み、結果を後で受けて 1 回答える処理を作る
+- [x] 2.3 宛先の実行系から問い手の書く口を作って書きの列へ積み、結果を後で受けて 1 回答える処理を作る
   - UI スレッドでは実行系の取り出し・ゴースト自身の問い手の書く口の取り出し・層の写し・積み込み・後で答える預かりへの預けまでにし、書く口の返事を UI スレッドで待たない
   - 実行系が無いときは `get_property` と同じ文（その定数を本体の中で共有できる見え方にする）と warn 1 件で答え、何も積まない。名前と値は手直しせずに渡す
   - 覗く関数は毎回、起動中のゴーストが積んだ時と同じかを確かめ、違えば結果を待たずに `NG:Specified ghost is not active`、同じなら結果を 1 度覗いて届いていれば写して答え、仕事が答えずに消えていたら error 1 件と `NG:failed to write the property` で答える
@@ -106,3 +106,4 @@
 - 2.1 の `answer_reading_the_table`・`refusal_of`・`answer` は 2.3 で使い始めるまで `#[cfg_attr(not(test), allow(dead_code))]`。2.3 で外す。`areka` はバイナリだけなので試験は `cargo test -p areka --bin areka mcp::set_property`。
 - 範囲外: rustc 1.100.1 で `cargo clippy -D warnings` が触っていないクレート（`areka-parsers/src/shell/decode.rs:245` の collapsible_if ほか、areka-emo-text・areka-placement・areka-runtime・areka-session）で落ちる。`tools/test-all.ps1` に clippy の段は無い。完了の棚卸で起票する。
 - 2.2 の `push`・`close` も `#[cfg_attr(not(test), allow(dead_code))]`（2.3・3.1 で外す）。書きの列は panic した仕事を記録なしで飲み込むので、2.3 の覗く関数が `mcp_set_property_job_lost` の error を必ず出すこと。
+- 2.3 の `handle` と 2.2 の `close` は 3.1 で配線するまで `#[cfg_attr(not(test), allow(dead_code))]`。3.1 で外す。2.3 の試験は `ToolCall::SetProperty` が無いので `GetActiveGhostList` の `ToolRequest` で返し口を作っている（3.1 で変種ができたら置き換えてよい）。
