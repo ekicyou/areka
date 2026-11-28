@@ -54,7 +54,8 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
         | CommandConsumer::TextLayer
         | CommandConsumer::ScriptCompile
         | CommandConsumer::PropertyWrite
-        | CommandConsumer::PropertyRead => None,
+        | CommandConsumer::PropertyRead
+        | CommandConsumer::PropertySet => None,
     }
 }
 

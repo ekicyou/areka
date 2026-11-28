@@ -55,7 +55,7 @@
   - _Dispatch: mechanical — 腕の形と期待値を設計が与える_
   - _Requirements: 4.3, 4.6, 4.7, 5.2, 8.3_
 
-- [ ] 3. (P) 受け取り手の表に `\![set,property]` を登記する
+- [x] 3. (P) 受け取り手の表に `\![set,property]` を登記する
   - 担当の種類 `PropertySet` を足し、`("set", Some("property"), PropertySet)` の行を `set` の他の選別子の行の並びに置く
   - 試験の見本に `("set", Some("property"), ["property", "名前", "値"])` を足し、`consumer_of("set", Some("property"))` の期待・制限の表の試験の網羅の `match`・本体の合意の試験の `runtime_sink_of`（runtime の外の担当なので届け先なし）を追随させる
   - 完了の姿: `areka-runtime` の受け取り手の表の試験と本体の合意の試験が緑で、`\![set,property,…]` が「誰も拾わない `\!`」と判じられず、runtime の受け口のどれにも届かないことが確かめられている
@@ -152,3 +152,4 @@
 - `parse_dotted` は `index(*)` を断るので、`SET_EFFECTIVE_FULL_KEYS` の文字列を `PullShape::parse` に通さない。1.4 の当て方は `PullShape::of(&path)` と表の文字列を比べ、`(*)` と `char*`（1 桁以上の数字）は手で当てる
 - `cargo test -p areka` の実走系の結合試験（`emo2_mcp_real_run`・`smoke_boot_loop_exit`・`startup_install_real_run`）は i686 の helper が組まれていない作業木では赤になる（`tools/test-all.ps1` が先に組む）。本 spec の変更とは無関係
 - 範囲外: `crates/areka-parsers/src/sakura/lexer.rs` の `legacy_q_title_end` は `]` の無い `\q[ID][` が並ぶ台本で二乗の走査になる（`%property[` で直したのと同じ形）。完了の棚卸で起票する
+- `areka` はバイナリだけのクレート。単体の試験は `cargo test -p areka --bins <名前の絞り>` で回す（`--lib` は無い・素の `cargo test -p areka` は実走の結合試験まで回す）
