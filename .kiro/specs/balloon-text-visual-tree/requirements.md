@@ -45,7 +45,7 @@
   - `wintf-visual-damage-redraw` の比べ・範囲・写しの決まりのうち、上の 1 つの広げのほか（足りない所が見つかったら wintf 側の spec へ申し送る）。
   - バルーンの枠の絵（emo-compose の合成と emo-present の節への写し）。
 - **Adjacent expectations**:
-  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側だけで、`visual/draw/` と `draw_content.rs` には触らない（同じウェーブの `draw-methods-blend` が口を足しうる所）。wintf で触るのは、読み戻しの口を足す `readback.rs`（と兄弟のテスト）、写しの決まりを広げる `ecs/graphics/damage.rs`（と `damage_tests.rs`・`visual/draw/README.md` の「写し」の節の説明。README は同じウェーブの `draw-methods-blend` と行の単位で分け合う）と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs`・`com/mod.rs` の `pub mod dxgi;` の 1 行だけ（同じウェーブのほかの 7 本はどれも触らない）。
+  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側で、`visual/draw/` と `draw_content.rs` には「描く範囲に依らない」の宣言を比べの項まで運ぶ数行（`draw_content.rs` の末尾の印の部品・`builder.rs` の問い合わせ・`command.rs` と `diff.rs` の欄と決め・そのテスト）だけを足す（同じウェーブの `draw-methods-blend` が口を足しうる所・行の単位で分け合う）。wintf で触るのは、それと、読み戻しの口を足す `readback.rs`（と兄弟のテスト）、写しと範囲だけの描き直しの決まりを変える `ecs/graphics/damage.rs`（と `damage_tests.rs`・`composite_damage_range_free_tests.rs`・`visual/draw/README.md` の「計画」「写し」の節の説明。README は同じウェーブの `draw-methods-blend` と行の単位で分け合う）と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs`・`com/mod.rs` の `pub mod dxgi;` の 1 行だけ（同じウェーブのほかの 7 本はどれも触らない）。
   - areka-runtime の結線の入口（`crates/areka-runtime/src/frame/scale_text.rs` の `connect_balloon_text`・`text_slot_view` の形）を今のまま保つ。
   - emo-present に部品を足すときは `mount.rs` から宣言し、`lib.rs` に触らない。
   - 本体の `crates/areka/src/mcp/dump_balloon.rs` は触る（`instant-to-interrupt-ticks` とは同じウェーブに置かない）。
@@ -76,8 +76,8 @@
 #### Acceptance Criteria
 
 1. The 文字の層 shall 行の送りの量を、今と同じく物理ピクセルの整数に置く。
-2. When 文字の区画の中身が送りの量だけ平行移動しただけのフレームのとき, the 文字の層 shall 拡大率が整数か否かによらず、区画の描画面の合成を「前の画素の写し＋露出した帯だけの描き」で行わせ、その回の `wintf::damage` の行で `shift_area` を 0 より大きく、`exposed_area` を区画の描画面の面積より小さくする（行の範囲はにじみの余白込みで隣の行と重ならないように置く）。
-3. If 送りだけのフレームで写しが捨てられたとき（行の範囲の重なり・整数でない送りの量など、写しの条件を文字の層の置き方が満たさなかったとき）, the 開発者 shall それを欠陥として扱う。写しの条件の外にある回（区画の寸・拡大率の変化・装置の作り直し）は、範囲だけか全部の描き直しで描き、描き方を `wintf::damage` の行に残す（記録の無い縮退にしない）。
+2. When 文字の区画の中身が送りの量だけ平行移動しただけのフレームのとき, the 文字の層 shall 拡大率が整数か否かによらず、区画の描画面の合成を「前の画素の写し＋露出した帯だけの描き」で行わせ、その回の `wintf::damage` の行で `shift_area` を 0 より大きく、`exposed_area` を区画の描画面の面積より小さくする（行の範囲が隣の行と重なる書体でも）。
+3. If 送りだけのフレームで写しが捨てられたとき（整数でない送りの量など、写しの条件を文字の層の置き方が満たさなかったとき）, the 開発者 shall それを欠陥として扱う。写しの条件の外にある回（区画の寸・拡大率の変化・装置の作り直し）は、範囲だけか全部の描き直しで描き、描き方を `wintf::damage` の行に残す（記録の無い縮退にしない）。
 4. When フレームの間に文字の区画の中身が何も変わらないとき, the 文字の層 shall 区画の描画面に何も描かせない（wintf はその描画面を描く回を持たず、区画の描画面の `wintf::damage` の行が出ない・今の「変化なし＝写しも描きも提示も 0」と同じ量）。
 5. When タイプライターの進行で字が足されただけのフレームのとき, the 文字の層 shall 区画の描画面を全部でなく範囲だけで描き直させる（`wintf::damage` の行の `area` が `surface_area` より小さい）。
 6. The 文字の層 shall 縦書き（横へ送る）と横書き（縦へ送る）の両方で、2.2〜2.5 を満たす。
@@ -182,7 +182,7 @@
 
 1. The 文字の層 shall 触る本番のファイルとテストのファイルを、どれも 1 ファイル 1,000 行以下に保つ（`viewbox_draw_decoration_tests.rs` 966 行・`surface.rs` 937 行は上限の近く）。
 2. The 文字の層 shall 依存のクレートを足さない。
-3. The 文字の層 shall areka-runtime の結線の入口（`connect_balloon_text`・`text_slot_view`）の形と、wintf の `visual/draw/`・`draw_content.rs` を変えない（Boundary Context の Adjacent expectations）。
+3. The 文字の層 shall areka-runtime の結線の入口（`connect_balloon_text`・`text_slot_view`）の形と、wintf の `visual/draw/`・`draw_content.rs` を、件が「描く範囲に依らない」ことの宣言を比べの項まで運ぶ数行（印の部品・問い合わせ・件と項の欄）のほかは変えない（Boundary Context の Adjacent expectations・同じウェーブの `draw-methods-blend` と行の単位で分け合う）。
 4. When 文字の層の移しを終えたとき, the 開発者 shall 使い手が 0 になった wintf の `create_composition_swap_chain`（`com/dxgi.rs`）と `com/wuc.rs` の供給面の口を、それだけを固める wintf のテストと一緒に消し、8 ビットに固定した所が 1 つ減ったことを `compose-f16-precision` の brief へ申し送る（仮定 4）。
 
 ## 仮定と討議の決め

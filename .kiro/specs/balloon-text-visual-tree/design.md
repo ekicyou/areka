@@ -17,7 +17,7 @@
 ### Non-Goals
 - 字の並べ方・折り返し・行の送りの量・選択肢の当たりの決め方（今のまま）。
 - 固定の層の絵・フェード・切り抜き・行の中の絵（後続の spec）。
-- 自動の上げ下げの決まり・写しの決まりそのもの（wintf の領分。足りない所は wintf 側の spec へ申し送る）。
+- 自動の上げ下げの決まり（wintf の領分）。写しと範囲だけの描き直しの決まりは、Boundary Commitments の 2 つの変更だけを持つ。
 - DirectWrite の下回りの差し替え（`emo-text-windows-text`）。
 
 ## Boundary Commitments
@@ -29,11 +29,11 @@
 - 印の当たりと押下の振り分けを、印の描画面の入れ物の α（GPU）から読むこと。
 - 固定の層の差し込み点 `FixedOverlaySeam` の意味（区画の描画面の外の置き場）。
 - wintf の `readback.rs` の新しい口（`enqueue_surface_read`・`PendingSurfaceRead`）の形と振る舞い。
-- wintf の `damage.rs` の写しの決まりの広げ（写しの候補の中の対にならない項を、写した後に前と今の範囲だけ描く）と、その決定論のテスト（`damage_tests.rs`）・`visual/draw/README.md`「写し」の節の説明の直し。
+- wintf の範囲だけの描き直しと写しの決まりの変更（下の「wintf 写しの決まりと描く範囲に依らない宣言」）: `damage.rs` の閉じ方（描く矩形を交わる項で広げる規則）を「答えが描く範囲に依りうる項」だけに掛けることと、写しの候補の中の対の取れない項を写しを捨てる理由にせず写した後に描く範囲へ足すこと。そのための宣言の道として、節の印の部品 `DrawRangeIndependent`（`draw_content.rs` の末尾に足す）・`visual/draw/builder.rs` の問い合わせ・`visual/draw/command.rs` の `DrawItem` の欄・`visual/draw/diff.rs` の `DamageEntry.range_free` の決め。決定論のテスト（`damage_tests.rs`・`diff_tests.rs`・新しい `composite_damage_range_free_tests.rs`）と `visual/draw/README.md` の「計画」「写し」の節の説明の直し。
 - 文字の画素を読むテストの足場（wintf の描画の係を回して入れ物から読む形）と、写し・範囲だけ・何もしないの描き方を `wintf::damage` の行で確かめるテスト。
 
 ### Out of Boundary
-- wintf の `visual/draw/` のコード・`draw_content.rs`・`composite.rs`・`promotion*.rs` の中身（使うだけ）。`damage.rs` は写しの決まりの 1 つの広げ（下の「wintf 写しの広げ」）だけを足し、ほかの比べ・範囲の決まりは変えない。
+- wintf の `composite.rs`・`promotion*.rs` の中身（使うだけ）。`visual/draw/` と `draw_content.rs` は宣言の道の数行（上の Owns）だけを足し、ほかの比べ・範囲・描きの決まりは変えない。同じウェーブの `draw-methods-blend` は `draw_content.rs`・`visual/draw/` を持ち、`diff.rs` の件の欄に写しから外す `DISSOLVE` の印を足す。この spec の宣言は印の部品を末尾に足し、`DrawItem`・`DamageEntry` に欄を 1 つずつ足すだけで、既存の行と相手の印の意味を変えない（`range_free` は相手の印が立つ件で必ず偽）。行の単位で後に着地する側がマージする（設計の承認の後、相手のセッションへ触る行を伝えて確かめる）。
 - emo-present の `presenter_hide_contract_tests.rs` の差し込み口の形の写しは取り下げる（9.6・下の「隠す・見せるの檻の移し」）。
 - emo-present の `mount.rs`・`lib.rs`・`draw_nodes.rs`・`presenter/`（触らない。差し込み口の実体は emo-present が作り、文字の層はそこへ部品を足し引きするだけ）。
 - areka-runtime の `frame/` の 4 ファイル（`connect_balloon_text`・`text_slot_view` の形を保ち、触らない）。
@@ -41,7 +41,7 @@
 - `SurfaceKeyResolver`（`actor.rs` 204 行付近）・`lookahead.rs` と、その解き手の閉包の行（`ghost-alias-file` の持ち場・下の File Structure Plan の「行の単位で共有するファイル」）。
 
 ### Allowed Dependencies
-- emo-text → wintf の公開の口: `Visual`・`WorldVisual`・`OwnSurface`・`Arrangement`・`VisualDrawContent::new_ex`・`HitTest`・`AlphaMaskResource`・`surface_alpha_at`・`enqueue_surface_read`・`PendingSurfaceRead`・`GraphicsCore`・`FrameTime`（テストだけ）・`EcsWorld` とその段（テストだけ）。
+- emo-text → wintf の公開の口: `Visual`・`WorldVisual`・`OwnSurface`・`Arrangement`・`VisualDrawContent::new_ex`・`DrawRangeIndependent`・`HitTest`・`AlphaMaskResource`・`surface_alpha_at`・`enqueue_surface_read`・`PendingSurfaceRead`・`GraphicsCore`・`FrameTime`（テストだけ）・`EcsWorld` とその段（テストだけ）。
 - emo-text → emo-present: `TextSlotView`（読むだけ・今のまま）。
 - areka（本体）・areka-runtime・areka-input → emo-text の公開の口（`TextLayerRuntime::surface`・`marker_surface`・`marker_at_point`）。
 - 依存のクレートは足さない（`windows` の機能も増やさない。wintf はもう D3D11 と D2D の機能を持つ）。
@@ -51,8 +51,10 @@
 - `TextLayerRuntime::surface`・`marker_surface`・`marker_at_point` の形（引数に `&World` が入る）→ areka・areka-runtime・areka-input のテストと `dump_balloon`。
 - 区画の描画面の持ち主の実体（差し込み口の実体そのもの）と、その下の木の形（送りの節 1 つ＋行の節）→ フェード・切り抜き・行の中の絵の spec が文字に部品を掛ける場所。
 - `readback.rs` の新しい口の形 → `compose-f16-precision`（入れ物の画素の形が変わると読み戻しの写し先の形も変わる）。
-- 行の節の補間（`NEAREST_NEIGHBOR`）と行の範囲の決め方 → `balloon-inline-image`（行の中の絵が縮む絵の件の広げ方に当たる）。
-- wintf の写しの条件・自動の上げ下げの決まりの変更 → この spec の 2.2・3.8・9.7 のテスト。
+- 行の節の補間（`NEAREST_NEIGHBOR`）・行の範囲の決め方・行の節の宣言の決め（絵を変形して描く命令を含む行は宣言しない）→ `balloon-inline-image`（行の中の絵を持つ行は閉じる側に回る）。
+- 宣言の根拠（測りの関門 4）は 1:1 で置いた行だけを測っている。行の節か祖先に恒等でない変換が入る（element ごとの行列の変換・行の節の拡大の動き）と、その行は `range_free` が偽になって閉じる側に回る（答えは正しいまま・描き直しが広がる）。変換の下でも閉じずに済ませるなら、変換の下の再生を測り直す。
+- `draw-methods-blend` の `DISSOLVE` の印、ほかの写しから外す wintf の印の足し引き → `diff.rs` の `range_free` の決め（印が立つ件は偽）と `diff_tests.rs`。
+- wintf の写しの条件・閉じ方・自動の上げ下げの決まりの変更 → この spec の 2.2・2.8・3.2・3.3・3.8・9.7 のテスト。
 
 ## Architecture
 
@@ -87,9 +89,10 @@ graph TD
 **決めたこと**
 - **区画の置き場（仮定 2）**: 差し込み口（`emo-surface` の兄弟・窓の直下）を、そのまま区画の描画面の持ち主にする（`OwnSurface` を足す）。理由: ⑴ 当たりと押下の泡立ちの道（区画の矩形で当たり、窓が受ける）が今と同じ実体のまま変わらない（1.8）、⑵ `emo-surface` の `Arrangement` は拡大 k を持つので、その子に置くと物理ピクセルで描くために 1/k の打ち消しが要る（1.3）、⑶ 箱の文字の面（シェルの窓の子）・印の面（窓の子）と同じ「窓の直接の子の描画面の持ち主」の形にそろう、⑷ 重なりの順を決める `marker_child_index`・`box_child_index` がそのまま使える（1.6・5.1）。brief の推す「描画面の持ち主の直下」は採らない。
 - **送りの置き方（形 2）**: 区画の持ち主の `Arrangement` は物理ピクセル・拡大 1 のまま。行の命令の列は記録の中で `scale(k)` を掛け、台詞の座標（送りを含まない真の位置）で描く。送りは送りの節の `Arrangement.offset` を「`committed` の符号を反した整数の物理ピクセル」に置くことだけで表す。行の節の `offset` は (0, 0) のまま動かさない。これで送りの差はどの拡大率でも整数になり（2.1・2.2）、行の節の版は中身が変わったときだけ上がる（写しの対が取れる）。端数は命令の列の中に閉じるので、行列の積の丸めで差が整数から外れない。
-- **行の節の補間**: `D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR`。にじみの余白が 0 になり、隣の行の範囲が余白だけで重なることが無い（LINEAR だと `ceil(2×k)` の余白で隣どうしが必ず重なり、帯が全面へ広がる）。命令の列はベクタのまま再生されるので、字の縁の丸めは D2D の字の描き方のまま（測りの関門 1 で確かめる）。行の中の印の絵は、命令の列の中で今と同じ `LINEAR` で描く。
-- **行の範囲**: 行の節の `local_aabb` は「行の字の箱 ∪ 測ったインクのはみ出し（`GetOverhangMetrics`・下線の線・選択肢の帯の広げ）」を `×k` して外向きに整数の物理ピクセルへ丸めた矩形。今の守りの余白 `DIRTY_GUARD_IMG_PX`（`ceil(1×k)`）は足さない（拡大 1.25 で 2 px ずつ足すと既定の行間 2.5 px を越えて隣の行と必ず重なる）。範囲の外へ墨が出れば wintf の範囲だけの描き直しで欠け、3.3 のバイトの一致のテストが赤になる＝足りなさは黙らない。
-- **1 行 1 節**: 下線・選択肢の帯・選択肢の印・行の中の印は、その行の節の命令の列に含める。同じ行の中で範囲が重なる件を分けても、wintf の帯の広げ方で 1 つにまとまるだけで、写しの効きは変わらない。行の版は「行の記録の鍵」（字・書式・下線・飾り・ホバー・行の中の印・k・行の原点）が変わったときだけ上げる。
+- **行の節の補間**: `D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR`。にじみの余白が 0 になる（LINEAR だと `ceil(2×k)` の余白が足される）。測りの関門 1 で、再生した画素が字・行の矩形の述語を満たし、範囲だけの描き直しと全部の描きがバイトで一致した（WARP・実 GPU・4 つの拡大率・両方の書き方・色つきの字・行の中の印の丸と絵）。行の中の印の絵は、命令の列の中で今と同じ `LINEAR` で描く。
+- **行の範囲**: 行の節の `local_aabb` は「行の字の箱 ∪ 測ったインクのはみ出し（`GetOverhangMetrics`・下線の線・選択肢の帯の広げ）」を `×k` して外向きに整数の物理ピクセルへ丸めた矩形。守りの余白 `DIRTY_GUARD_IMG_PX` は足さず、行の帯の切り抜きも持たせない（余白なし）。字の墨は切らない。範囲は隣の行と重なりうる（emo2 横書きは全部の隣どうしが 7〜13 px 重なる・測りの関門 1）。重なっても写しが効くのは、行の節が「描く範囲に依らない」を宣言し、wintf が宣言した件を閉じ方の鎖に入れないから（下の「wintf 写しの決まりと描く範囲に依らない宣言」）。範囲の外へ墨が出れば wintf の範囲だけの描き直しで欠け、3.3 のバイトの一致のテストが赤になる＝足りなさは黙らない。
+- **行の節の宣言**: 行の命令の列が「字形の走り（輪郭の字と、絵の形を持たない色つきの字）と塗り（ホバーの帯・下線・既定の丸の印）」だけなら、行の節に `DrawRangeIndependent` を付ける。絵を描く命令（行の中の印の絵・`LINEAR` を `scale(k)` の下で描く）を含む行と、行の字形の走りの書体の顔が絵の形の字形（PNG・JPEG・TIFF・α 掛けの BGRA）を持つ行には付けない（絵を変形して描く件の答えは描く範囲で変わりうると wintf が測っている）。付けない行は今どおり丸ごと描く単位になる。
+- **1 行 1 節**: 下線・選択肢の帯・選択肢の印・行の中の印は、その行の節の命令の列に含める。行の版は「行の記録の鍵」（字・書式・下線・飾り・ホバー・行の中の印・k・行の原点）が変わったときだけ上げる。
 - **行の節の集まり**: 行の範囲が区画の描画面と交わる行だけに節を置き、交わらなくなった行の節は消す。範囲の判定は `local_aabb` と同じ矩形で行う（wintf の「消える項は写した後に描画面の外・入る項は写す前に描画面の外」の条件と同じ物差しになる）。子の並びは行の順で、足すときは末尾に足す（対の取れた項の順が崩れない）。
 - **自動の上げ下げ（仮定 9）**: 行の節も送りの節も wintf の普通の節として上がり・戻る。止める仕組みは足さない。読み戻しは上がった子孫を重ねて読む（`enqueue_surface_read`）。
 - **書き込みは差があるときだけ**: 送りの節の `Arrangement`・行の節の `VisualDrawContent`・区画の持ち主の `Arrangement` は、値が変わるときだけ書く（bevy の変化の印を立てない）。これで中身が変わらないフレームは wintf がその描画面を回らず（2.4）、位置だけの変化は描画面を汚さない（1.5）。
@@ -113,9 +116,15 @@ graph TD
 crates/wintf/src/
 ├── ecs/graphics/readback.rs              # 足す: enqueue_surface_read・PendingSurfaceRead（積む・待たずに覗く・待つ）
 ├── ecs/graphics/readback_pending_tests.rs  # 新: 上の口の WARP のテスト（readback.rs から #[cfg(test)] #[path] で宣言）
-├── ecs/graphics/damage.rs                # 変える: 全面の写しの候補で、対にならない項を捨てる理由にせず「写した後に描く範囲」へ足す
-├── ecs/graphics/damage_tests.rs          # 足す: 写し＋対にならない項の範囲の描き＝全部描いた答え（バイト）・帯の広げが全面に届けば今どおり full
-├── ecs/graphics/visual/draw/README.md    # 「写し」の節の説明を直す（draw-methods-blend と行の単位で分け合う・後着がマージ）
+├── ecs/graphics/damage.rs                # 変える: 閉じ方を依りうる項（まとめ・range_free でない件）だけに掛ける・写しの候補の対の取れない項を写した後に描く範囲へ足す
+├── ecs/graphics/damage_tests.rs          # 足す: 重なる range_free の件の送りは partial・依りうる件は今どおり閉じる・対の取れない項の範囲の足し・写しを落とす回と full の回
+├── ecs/graphics/composite_damage_range_free_tests.rs  # 新: 宣言した字形の件を途中で切って描いた答え＝全部描いた答え（WARP・バイト）。composite_damage_tests.rs（992 行）の兄弟
+├── ecs/graphics/visual/draw_content.rs   # 末尾に足す: 印の部品 DrawRangeIndependent（既存の行は変えない・draw-methods-blend と行の単位で分け合う）
+├── ecs/graphics/visual/draw/builder.rs   # 変える: 節の問い合わせに Has<DrawRangeIndependent> を足し DrawItem へ渡す
+├── ecs/graphics/visual/draw/command.rs   # 変える: DrawItem に range_independent の欄を足す
+├── ecs/graphics/visual/draw/diff.rs      # 変える: DamageEntry に range_free の欄を足し、件の項を作る所で決める（draw-methods-blend の DISSOLVE の印と行の単位で分け合う）
+├── ecs/graphics/visual/draw/diff_tests.rs  # 足す: range_free の決め（印・1:1・unbounded・縮める HQC・DISSOLVE の印）
+├── ecs/graphics/visual/draw/README.md    # 「計画」「写し」の節の説明を直す（draw-methods-blend と行の単位で分け合う・後着がマージ）
 ├── com/dxgi.rs                           # 消す（create_composition_swap_chain とそのテストだけのファイル）
 ├── com/mod.rs                            # `pub mod dxgi;` の 1 行を消す（dxgi.rs を消す帰結）
 └── com/wuc.rs                            # create_composition_surface_for_swap_chain とそのテストを消す（create_graphics_device は残す）
@@ -123,7 +132,7 @@ crates/wintf/src/
 crates/areka-emo-text/src/
 ├── surface.rs                  # 書き直す: TextSurface＝区画の描画面の持ち主の取っ手・FixedOverlaySeam・PendingReadBack の包み
 ├── surface_window_child.rs     # 書き直す: 箱の文字の描画面の持ち主（シェルの窓の子）の付け外し・HitMaskCache（今のまま）
-├── viewbox_draw_nodes.rs       # 新: LineNodes＝送りの節と行の節の同期（差があるときだけ書く）
+├── viewbox_draw_nodes.rs       # 新: LineNodes＝送りの節と行の節の同期（差があるときだけ書く・宣言の印の付け外し）
 ├── viewbox_draw_nodes_tests.rs # 新: 同期の決定論のテスト（節の数・版・送りの節の位置・書かない回）
 ├── viewbox_draw.rs             # 変える: ViewboxExecutor から的の絵（targets）を外し、record_line（1 行を命令の列へ記録）を足す
 ├── viewbox_draw_render.rs      # 書き直す: render_styled＝行の集まりを決め、変わった行だけ記録し、LineNodes へ渡す
@@ -195,9 +204,10 @@ sequenceDiagram
     WT->>WT: 比べ 写し 露出した帯だけ描く wintf damage の行
 ```
 
-- 送りだけのフレームは、行の鍵がどれも変わらず送りの節の `offset` だけが変わる。wintf の計画は区画の描画面の全面を写しの候補にし、対の取れた行がどれも同じ整数の差で動いたので写し、露出した帯だけを描く（2.2）。
+- 送りだけのフレームは、行の鍵がどれも変わらず送りの節の `offset` だけが変わる。wintf の計画は区画の描画面の全面を写しの候補にし、対の取れた行がどれも同じ整数の差で動いたので写し、露出した帯だけを描く（2.2）。帯は宣言した行を帯の矩形で切って描くので、行どうしが重なっても帯は隣の行へ広がらない。
 - 中身が何も変わらないフレームは、どの部品も書かない。wintf はその描画面を回らず、行が出ない（2.4）。
 - 字が足されただけのフレームは、最後の行の鍵だけが変わる。その行の範囲だけが描き直される（2.5）。
+- タイプライターの送りの回（新しい行の最初の字が出て送る回）は、送りの節の offset が変わり、入る行の節が足される。足された行は写しを捨てる理由にならず、その今の範囲が写した後に描く範囲へ足される（`mode=partial`・`shift_area > 0`）。
 - 送りと同じフレームで既存の行が変わる（文節の折り返しで前の行の語が次の行へ移る・ホイールの送りでホバーが別の選択肢の行へ移る）フレームは、送りの節の offset と変わった行の鍵が同時に変わる。広げた wintf の決まりで、区画の描画面は写した後に露出した帯と変わった行の前と今の範囲だけを描く（2.8・`mode=partial`・`shift_area > 0`）。帯の広げが全面に届くときだけ今どおり `full`（記録に `reason` が残る）。
 
 ### 読み戻し（`dump_balloon`）
@@ -235,13 +245,13 @@ sequenceDiagram
 | 1.8 | 区画の矩形で当たり窓が受ける | TextSurface | 差し込み口の `HitTest`（mount が持つ）を変えない | — |
 | 1.9 | 同じフレームの合成に出す | ActorPresent・LineNodes | `present_frame` の中で節を替える | 1 フレーム |
 | 2.1 | 送りは整数の物理 px | ScrollPlanner | `resolve_position`（`committed`） | — |
-| 2.2 | 送りだけは写し＋露出した帯 | LineNodes・LineRecorder | 送りの節の整数の `offset`・行の節の NEAREST・範囲の決め | 1 フレーム |
+| 2.2 | 送りだけは写し＋露出した帯 | LineNodes・LineRecorder・wintf 写しの決まり | 送りの節の整数の `offset`・行の節の NEAREST・範囲の決め・`DrawRangeIndependent`・閉じ方 | 1 フレーム |
 | 2.3 | 写しが捨てられたら欠陥・条件の外は記録に残る | LineNodes・テスト | wintf の `mode`・`reason` | — |
 | 2.4 | 変化なしは何も描かない | LineNodes・TextSurface | 差があるときだけ書く | 1 フレーム |
 | 2.5 | 字が足されただけは範囲だけ | LineRecorder・LineNodes | 行の記録の鍵 | 1 フレーム |
 | 2.6 | 縦書きと横書き | ScrollPlanner・LineNodes | 送りの軸（横書き＝縦・縦書き＝横） | — |
 | 2.7 | 自前の写し・入れ替え・計画を持たない | ScrollPlanner・ViewboxExecutor | `FramePlan`・`copy_front_to_back_shifted`・`flip`・`viewbox_draw_plan.rs` を消す | — |
-| 2.8 | 送りと行の変化が重なっても写し＋変わった行の範囲だけ | wintf 写しの広げ・LineNodes | `damage.rs` の全面の候補・行の記録の鍵 | 1 フレーム |
+| 2.8 | 送りと行の変化が重なっても写し＋変わった行の範囲だけ | wintf 写しの決まり・LineNodes | `damage.rs` の全面の候補の対の取れない項の範囲の足し・行の記録の鍵 | 1 フレーム |
 | 3.1 | 答えは移した後の全部描いた画素 | テストの足場 | 新しく付けた区画の最初の合成（`Full(first)`）を答えにする | — |
 | 3.2 | スクロールの後＝全部描いた答え | テスト | `visual_tree_answer_test.rs` | — |
 | 3.3 | 範囲だけの後＝全部描いた答え | テスト | 同上 | — |
@@ -285,7 +295,7 @@ sequenceDiagram
 | 9.8 | emo2 の実機で写しの行を残す | 実機の確かめ | `RUST_LOG=wintf::damage=debug` | — |
 | 10.1 | 1 ファイル 1,000 行以下 | 全部 | 足すより分ける・新しいテストのファイルは目的ごと | — |
 | 10.2 | 依存を足さない | 全部 | — | — |
-| 10.3 | 結線の入口と wintf の禁じた所を変えない | 全部 | `frame/` と `visual/draw/`・`draw_content.rs` に触らない | — |
+| 10.3 | 結線の入口と wintf の禁じた所を変えない | 全部 | `frame/` に触らない・`visual/draw/`・`draw_content.rs` は宣言の道の数行だけ | — |
 | 10.4 | 供給面の口を消し f16 の brief へ申し送る | wintf com・申し送り | `com/dxgi.rs`・`com/wuc.rs` | — |
 
 
@@ -294,12 +304,13 @@ sequenceDiagram
 | 部品 | 層 | 役 | 要件 | 主な依存 | 契約 |
 |---|---|---|---|---|---|
 | TextSurface | emo-text 描き先 | 区画の描画面の持ち主の取っ手（付け外し・位置・寸・読み戻し） | 1.1〜1.8・6・7.1・7.4・8.2・8.5 | wintf 描画の木（P0） | Service・State |
-| LineNodes | emo-text 描き先 | 送りの節と行の節の同期 | 1.1・1.9・2.2〜2.5・5.5・7.5・7.6 | wintf `VisualDrawContent`（P0） | Service・State |
+| LineNodes | emo-text 描き先 | 送りの節と行の節の同期・宣言の印の付け外し | 1.1・1.9・2.2〜2.5・5.5・7.5・7.6 | wintf `VisualDrawContent`・`DrawRangeIndependent`（P0） | Service・State |
 | LineRecorder（`ViewboxExecutor::record_line`・`render_styled`） | emo-text 描き | 変わった行だけ命令の列へ記録 | 1.1・2.5・7.1・7.5 | D2D・DirectWrite（P0） | Service |
 | ScrollPlanner（減らす） | emo-text 純粋 | 送りの位置の量子化 | 2.1・2.6・2.7 | なし | State |
 | MarkerSurface | emo-text 描き先 | 印の持ち主＋矢印の節・α の当たり | 4.1〜4.6・7.2 | wintf `surface_alpha_at`（P0） | Service・State |
 | BoxSurface（`surface_window_child.rs`） | emo-text 描き先 | 箱の文字の持ち主（シェルの窓の子）と字の矩形の当たり | 5.1〜5.5 | wintf `AlphaMaskResource`（P1） | Service |
 | FixedOverlaySeam | emo-text 型 | 固定の層の置き場の印 | 6.1・6.2 | なし | — |
+| wintf 写しの決まり（`damage.rs`・宣言の道） | wintf 計画 | 依りうる項だけ閉じる・対の取れない項の範囲を写した後に描く | 2.2・2.8・3.2・3.3 | なし（純粋）・`diff.rs`（P0） | Service |
 | PendingSurfaceRead（wintf） | wintf 読み戻し | 積む・待たずに覗く・待つ | 3.8・8.2・8.3・8.5 | D3D11・D2D（P0） | Service |
 | dump_balloon（変える） | areka 本体 | 読み出しの口の付け替え | 8.1〜8.4 | PendingSurfaceRead（P0） | — |
 | 描画の係の足場（テスト） | emo-text テスト | wintf の段を回して読む・行を捕まえる | 8.5・9.1〜9.7 | `EcsWorld`・`log-capture-kit`（P0） | — |
@@ -369,9 +380,9 @@ impl PendingReadBack {
 | Requirements | 1.1, 1.9, 2.2, 2.3, 2.4, 2.5, 5.5, 7.5, 7.6 |
 
 **Responsibilities & Constraints**
-- 入力は「行の集まり」（行の番号・行の記録の鍵・範囲 `PxRect`）と `committed`。鍵が前と同じ行は何も書かない。鍵が違う行と新しい行だけ、呼び手の記録の閉包で命令の列を受け取り、`VisualDrawContent::new_ex(range, list, NEAREST_NEIGHBOR, SOURCE_OVER)` を書く。集まりから外れた行の節は消す。新しい行の節は送りの節の子の末尾に足す。
+- 入力は「行の集まり」（行の番号・行の記録の鍵・範囲 `PxRect`）と `committed`。鍵が前と同じ行は何も書かない。鍵が違う行と新しい行だけ、呼び手の記録の閉包で命令の列と宣言の真偽（`RecordedLine`）を受け取り、`VisualDrawContent::new_ex(range, list, NEAREST_NEIGHBOR, SOURCE_OVER)` を書き、宣言が真なら `DrawRangeIndependent` を付け、偽なら外す（中身と同じ回に書く）。集まりから外れた行の節は消す。新しい行の節は送りの節の子の末尾に足す。
 - 送りの節の `Arrangement.offset` は、横書きなら (0, −committed)、縦書きなら送りの向きに合わせた (±committed, 0)（今の `blit_vector` と同じ符号の取り方）。差があるときだけ書く。
-- 行の節は `Visual`・`VisualDrawContent`・`Arrangement`（offset 0）・`HitTest::none()`・`ChildOf(送りの節)`。
+- 行の節は `Visual`・`VisualDrawContent`・`Arrangement`（offset 0）・`HitTest::none()`・`ChildOf(送りの節)`、宣言する行だけ `DrawRangeIndependent`。
 - 記録の閉包が失敗したら、その回の残りを書かず、覚えている鍵を全部忘れて `Err` を返す（次のフレームで全部の行を記録し直す・7.5）。
 
 **Contracts**: Service [x] / State [x]
@@ -389,16 +400,17 @@ impl LineNodes {
         world: &mut World,
         scroll_offset: (i32, i32),
         lines: &[LineSpec],
-        record: &mut dyn FnMut(usize) -> Result<ID2D1CommandList, TextLayerError>,
+        record: &mut dyn FnMut(usize) -> Result<RecordedLine, TextLayerError>,
     ) -> Result<SyncOutcome, TextLayerError>;
     pub(crate) fn forget(&mut self); // 装置の替わりと失敗の後
 }
 
 pub(crate) struct SyncOutcome { pub recorded: usize, pub spawned: usize, pub despawned: usize, pub moved: bool }
+pub(crate) struct RecordedLine { pub list: ID2D1CommandList, pub range_independent: bool }
 ```
 - 事前条件: `lines` は行の番号の昇順・範囲は区画の描画面と交わる。
 - 事後条件: 送りの節の子は `lines` と同じ集まり・同じ順。`SyncOutcome` がどれも 0 で `moved` が偽なら、その回は部品を 1 つも書いていない（2.4）。
-- 不変条件: 行の節の `offset` は (0, 0) のまま・行の節の補間は `NEAREST_NEIGHBOR`。
+- 不変条件: 行の節の `offset` は (0, 0) のまま・行の節の補間は `NEAREST_NEIGHBOR`・`DrawRangeIndependent` の有無は今の中身の記録の宣言と同じ。
 
 **Implementation Notes**
 - `ID2D1CommandList` を扱うので純粋な一覧（`PURE_SOURCES`）の外に置く。鍵と範囲を決める部分は純粋な側（`viewbox_diff.rs`）に置く。
@@ -414,13 +426,14 @@ pub(crate) struct SyncOutcome { pub recorded: usize, pub spawned: usize, pub des
 **Responsibilities & Constraints**
 - `render_styled` の流れ: 書式を確かめる → 送りの位置を決める（`resolve_position`）→ 行ごとにはみ出しを測り範囲を決める → 区画と交わる行を集める → 行の記録の鍵を作る → `LineNodes::sync` に記録の閉包を渡す。今の「行の描きの部品の組み立て」（原点・色・ホバー・下線・印＝`LineDraw`）は関数に切り出して使い回す。
 - `record_line`: 文字の層の専用の DC で命令の列を作って的にし、`SetTransform(scale(k))` → ホバーの塗り → `DrawTextLayout(原点, 字の配置, 色, ENABLE_COLOR_FONT)` → 下線の塗り → 印の塗りと絵（`LINEAR`）→ `EndDraw` → `Close`。原点は台詞の座標（送りを含まない）。透明の塗り（`Clear`）は記録しない（再生した所の下の画素を消すため）。
+- 宣言の真偽（`RecordedLine.range_independent`）: 行の中の印の絵を描かず、行の字形の走りのどの書体の顔も絵の形の字形を持たない（`IDWriteFontFace4::GetGlyphImageFormats` に PNG・JPEG・TIFF・α 掛けの BGRA が無い）ときだけ真。字形の走りは、下線の値を集める受け手（`viewbox_draw_underline.rs` の `DrawGlyphRun`）と同じ道で見る。顔の形が読めなければ偽（閉じる側に倒す）。
 - 行の範囲: 行の字の箱 ∪ 測ったはみ出し（`LineOverhang`・下線・帯の広げ）を ×k して外向きに整数の物理ピクセルへ丸め、送りを含まない座標で持つ。行の集まりの判定は、この範囲から `committed` を引いたものと区画の描画面の矩形の交わり。
 - 行の記録の鍵 `LineKey`: 今の `LineLayoutStore` の鍵（行の番号・字・書式の番号）＋装飾・ホバー・行の中の印・k・行の原点（台詞の座標）。どれかが違えば記録し直す。
 
 **Contracts**: Service [x]
 ```rust
 impl ViewboxExecutor {
-    pub(crate) fn record_line(&self, draw: &LineDraw, k: f32) -> Result<ID2D1CommandList, TextLayerError>;
+    pub(crate) fn record_line(&self, draw: &LineDraw, k: f32) -> Result<RecordedLine, TextLayerError>;
     pub fn render_styled(&mut self, canvas: &Canvas, window: &VisibleWindow, font: &FontSpec, mode: WritingMode,
                          contract: &ScaleContract, surface: &mut TextSurface, world: &mut World,
                          styles: &LineStyles) -> Result<bool, TextLayerError>; // 何か書いたら true
@@ -476,18 +489,44 @@ impl TextLayerRuntime {
 - 当たりは今の `HitMaskCache`（字の矩形の集まりを焼いたマスク・同じ矩形なら作り直さない・2 枚の使い回し）のまま（5.2・5.3）。字の矩形は絵の α でないので、入れ物の α へは寄せない（仮定 6）。
 - `despawn_window_child` は持ち主を部分木ごと消し、シェルの窓とほかの子を残す（5.4）。
 
-### wintf 写しの広げ（`damage.rs`）
+### wintf 写しの決まりと描く範囲に依らない宣言（`damage.rs`・宣言の道）
 
 | 欄 | 内容 |
 |---|---|
-| Intent | 写しの候補の中に対にならない項が在っても写しを捨てず、写した後にその項の範囲だけを描く |
-| Requirements | 2.8, 3.2, 3.3 |
+| Intent | 互いに重なる行の送りだけのフレーム・送りと行の変化が重なるフレーム・タイプライターの送りの回で、写しを捨てずに、写した後に要る範囲だけを描く |
+| Requirements | 2.2, 2.3, 2.8, 3.2, 3.3 |
 
-- 今: 全面の候補（E0）は、対の取れない項（`lone_prev`・`lone_now`）が 1 つでも写しの前後で描画面の中に在ると写しを捨て、`full` へ倒れる。
-- 変える: 対の取れない項のうち、版が上がっただけの項（同じ実体で中身が替わった項）は捨てる理由にせず、その項の前の範囲を写した先の位置へずらしたものと今の範囲を、露出した帯と同じ「写した後に描く範囲」へ足す。描く範囲を足した後の帯の広げ（交わる件で広げる）は今の規則のまま掛け、全面に届けば今どおり `full`。実体ごと足された・消えた項の扱い（写す前・写した後に描画面の外）は変えない。
-- 答え: 写し＋足した範囲の描き＝全部描いた答え（同じ装置・バイト）。`damage_tests.rs` に、送り＋1 項の版上げ・送り＋2 項の版上げ・帯が全面に届く回を足して固める。
-- 記録: `wintf::damage` の行の欄は増やさない（`area` に足した範囲が入る）。
-- 同じウェーブの `draw-methods-blend` は `draw_content.rs`・`draw/emit.rs` を持ち、`damage.rs` は持たない（設計の段で相手のセッションへ確かめる）。README の「写し」の節は行の単位で分け合う。
+**閉じ方が在る理由**
+- 範囲だけの描き直しは、描く矩形を透明に塗り、矩形と交わる今の件をその矩形の切り抜きの下で描く。D2D は絵を恒等でない変換で描くと、答えが描く範囲（件の範囲 ∩ 切り抜き）で 1 段変わりうる（WARP で測った・補間の種類によらない・`composite_damage_tests.rs` の `bitmap_items_transformed_and_moved_match_full_bytes`）。それで今は、描く矩形（写しの帯も）を、交わる件とまとめの範囲で動かなくなるまで広げ、交わる件を丸ごと描く。命令の列の中身は wintf から見えないので、全部の件で閉じる。
+- 行の範囲が互いに重なる emo2 横書きでは、この鎖が行から行へ全部をたどって全面に届き、送りだけのフレームが `full` になる（測りの関門 1）。鎖が要るのは「描く範囲で答えが変わる件」のためで、重なりのためではない。
+
+**決まり 1: 閉じるのは答えが描く範囲に依りうる項だけ**
+- 描く矩形を広げる相手は、まとめ（`Group`）と、`range_free` でない件（`Draw`）だけ。`range_free` の件は、交わっても矩形を広げず、描く矩形の切り抜きで切って描く。鎖は依りうる項の間でだけつながる（宣言した行の間に宣言しない行が 1 つ在れば、矩形はその行の範囲までだけ広がる）。
+- `range_free` は件の項を作る所（`diff.rs`）で、次の全部を満たすときだけ真にする。どれかが欠ければ偽＝今と同じく閉じる。
+  1. 件の節が `DrawRangeIndependent` を持つ（中身の持ち主の宣言）。
+  2. 件を 1:1 で置く（`linear` がビットで (1, 0, 0, 1)・`origin` が整数）。宣言は 1:1 の再生についてだけ言い、wintf の測りでは恒等でない変換で描いた件が描く範囲で変わりうるため。
+  3. `unbounded` でない（重ね方が `SOURCE_OVER`）・縮める `HIGH_QUALITY_CUBIC` でない。
+  4. 写しや範囲の決まりから外す wintf のほかの印（`draw-methods-blend` の `DISSOLVE` の印ほか）が立たない。
+- 宣言の意味（`DrawRangeIndependent` の doc の 1 行目）: 「この中身の命令の列を 1:1 で再生した画素は、どの画素でも描く範囲（軸に沿う整数の矩形の切り抜き）に依らない」。付けるのは中身の持ち主で、根拠（同じ中身を途中で切って描いた答えと全部描いた答えのバイトの一致・WARP と実 GPU）を持つ中身にだけ付ける。絵を変形して描く命令を含む中身には付けない。付けない件の扱いは今のまま。
+- `range_free` は `id`・`shape` に入れない（閉じ方は今の項の欄だけを読み、画素は変えない）。印の付け外しは中身の書き込みと同じ回に行う（LineNodes）。
+
+**決まり 2: 写しの候補の中の対の取れない項は、写した後に描く範囲へ足す**
+- `scroll_check` で対の取れない項（実体ごと足された項・消えた項・版が上がった項。`shape` が版を含むので、版が上がった項は前と今の両方が対の取れない項になる）を、写しを捨てる理由にしない。前の項は `bounds` を写しの量 (dx, dy) だけずらしたもの、今の項は `bounds` を、それぞれ候補の `r_out` で切り、空でなければ「写した後に描く範囲」へ足す。足した範囲はその写しの帯と同じく `exposed_area` に数え、決まり 1 の閉じ方を掛ける。
+- 閉じた描く矩形が写しの先を覆えば、今どおり写しを落とし、その帯と足した範囲は普通の描く矩形になる。全面に届けば今どおり `full`。
+- 今どおり写さない候補: 対が 1 つも無い・対の順が崩れる・対の差が揃わないか整数でない・部分木の外の項が切り抜きにかかる・親の鎖に図形の切り抜きかまとめ・中に `unbounded` の件かまとめ。
+- 正しさ: 写した後の写しの先 D の画素は「前の合成の画素を (dx, dy) ずらしたもの」。対の取れた項はずらした位置が今の位置なので、D の中で答えと違いうるのは、⑴ 消えた項（と版の上がった項の前）の画素がずれて残る所＝前の `bounds` をずらした所、⑵ 新しい項（と版の上がった項の今）が描かれるべき所＝今の `bounds`、だけ。そこを透明に塗って交わる今の項を全部描けば、D の全部が全部描いた答えと同じになる。`composite.rs` は写しを先に、描く矩形を後に行う（今のまま）。
+- 今の規則（対の取れない今の項の写す前の位置 `bounds.offset(-dx, -dy)` が `r_out` にかかれば捨てる）は、新しい項が D にかかる回を捨てるので正しいが、上の範囲を足せば済むので捨てる要が無い。emo2 横書きのタイプライターの送りの回は、入る行の今の範囲が D の下端の数 px にかかるだけで捨てられ、`shift_area=0` になっていた（測りの関門 1）。
+- この決まりは、版が上がった項だけを足す形を含む（送りと同じフレームで行の中身が変わる 2.8 も同じ道）。
+
+**採らない形**
+- 交わる件で 1 段だけ広げ、繰り返さない: 広げた矩形に新しく交わった件は途中で切って描かれる。その件が描く範囲に依る件（変形した絵）なら答えが 1 段ずれる。例: 拡大 1.25 の絵 A (10..30) と B (25..45) が重なり、変化 (12..14) が A だけに交わると、矩形は A の (10..30) まで広がり、B の (25..30) が切り抜き (10..30) の下で描かれて全部の描きと違いうる。
+- 行の帯の矩形の切り抜き: 字の墨を切る（emo2 横書きで墨の画素の 6〜9%・測りの関門 1）。行の範囲は余白なし・切り抜きなしに決めた。
+- 閉じた範囲を作業用の絵に描いて元の矩形だけ戻す: 描く量は閉じた範囲（emo2 では全面）のままで、写しの意味が無い。
+- 中身を wintf が見て決める: 命令の列の中身は wintf から見えない。
+
+**記録**: `wintf::damage` の行の欄は増やさない（`area`・`exposed_area` に足した範囲が入る）。
+
+**テスト**: 下の Testing Strategy の「wintf の決まり」。
 
 ### wintf 読み戻し
 
@@ -562,7 +601,13 @@ impl PendingSurfaceRead {
 
 ### 単体（決定論）
 - `LineNodes::sync`: 同じ入力で 2 回目は何も書かない（変化の印が立たない）／送りだけは送りの節の offset だけ／字が足されたら最後の行だけ記録／外れた行の節は消え・入る行は末尾に足される／記録の失敗で鍵を忘れて `Err`（1.9・2.4・2.5・7.5）。
-- 行の範囲と行の集まり（純粋）: 範囲は守りの余白を足さず外向きに丸める／横書きと縦書き／4 つの拡大率で隣の行の範囲が既定の行間で重ならない（2.2・2.6）。
+- 行の範囲と行の集まり（純粋）: 範囲は守りの余白を足さず外向きに丸める／横書きと縦書き／4 つの拡大率で範囲が字の箱とはみ出しを含む（隣の行との重なりは許す）（2.2・2.6）。
+- 行の宣言: 字と塗りだけの行は宣言が真・行の中の印の絵を持つ行は偽・絵の形の字形を持つ書体の顔の行は偽・`LineNodes` が中身と同じ回に印を付け外す（2.2）。
+
+### wintf の決まり（決定論）
+- `damage_tests.rs`（純粋）: ⑴ 互いに重なる `range_free` の件が並ぶ形の送りだけで `Partial`・`shift_area > 0`・`exposed_area < surface_area`、⑵ 同じ形で `range_free` でない件なら今どおり閉じて `Full(CoversSurface)`、⑶ `range_free` の件の間に依りうる件が 1 つ在れば矩形はその件の範囲までだけ広がる、⑷ 送り＋足された件が写しの先にかかる回は写しを残し、その件の範囲が描く矩形に入る、⑸ 送り＋消えた件のずらした位置が写しの先にかかる回も同じ、⑹ 送り＋1 項・2 項の版上げ、⑺ 足した範囲が写しの先を覆えば写しを落とす、⑻ 閉じた範囲が全面に届けば `Full(CoversSurface)`。今の写しのテスト（`clip_case` ほか）の「対の取れない項で写しを捨てる」を固める 2 件は、決まり 2 の答え（写しを残し範囲を足す）へ書き替える（陳腐化ではなく決まりの変更の追随）。
+- `diff_tests.rs`: `range_free` は印あり・1:1 の `SOURCE_OVER` の件で真、印なし・`linear` が恒等でない・`origin` が整数でない・`unbounded`・縮める `HIGH_QUALITY_CUBIC`・`DISSOLVE` の印のどれでも偽。
+- `composite_damage_range_free_tests.rs`（WARP・バイト）: 宣言した件（DirectWrite の字・色つきの字・塗りを命令の列に記録した件）が互いに重なる木で、⑴ 送りだけ、⑵ 隣の件を動かして件の途中を切る描き直し、⑶ 宣言した件と宣言しない拡大 1.25 の絵の件が混ざる形、の答えが全部描いた答えとバイトで一致し、⑴⑵ が `Partial`。
 - `ScrollPlanner::resolve_position`: どの拡大率でも `committed` は整数で、送りの節の offset と当たりの写しが同じ値を読む（2.1）。
 - 印の振り分け: α が 128 未満・矢印の矩形の外・矢印が無いときは `None`（4.3〜4.5）。
 
@@ -577,13 +622,15 @@ impl PendingSurfaceRead {
 - `visual_tree_surface_test.rs`: 区画・印・箱の持ち主が `VisualGraphics` と有効な描画面を持ち、WUC の描画面の画素（`ICompositionDrawingSurfaceInterop2::CopySurface`）が入れ物の読み戻しと一致する（9.4）。
 
 ### 実機
-- emo2 を実機で起動し、長い台詞を矢印の押下（ホバーの変わらない送り）とタイプライターの自動の送りでスクロールさせて、文字・矢印・スクロールが出ることと、区画の持ち主の `wintf::damage` の行に `shift_area > 0` の回が在ることを記録から確かめる（9.8）。
+- emo2 を実機で起動し、長い台詞を矢印の押下（ホバーの変わらない送り）とタイプライターの自動の送りでスクロールさせて、文字・矢印・スクロールが出ることと、区画の持ち主の `wintf::damage` の行に `shift_area > 0` の回が矢印の送りとタイプライターの送りの両方で在ることを記録から確かめる（9.8）。
 
-### 測りの関門（最初のタスク）
-research.md §8 の測っていない項目のうち、この設計が頼る 3 つを、最初のタスクの使い捨ての測り（WARP と実 GPU・本線に残さない）で確かめ、答えをタスクの記録と research.md に残す。
-1. **命令の列の再生**: 行の命令の列を `NEAREST_NEIGHBOR` で再生した画素が、⑴ 字・行の矩形の述語（3.4）を 4 つの拡大率・両方の書き方・色つきの字・行の中の印で満たし、⑵ 範囲だけの描き直しと全部の描きでバイトで一致するか。決めること: 補間を `NEAREST_NEIGHBOR` のままにするか（満たさなければ、どの件で崩れるかを持って設計へ戻る）。
-2. **行の範囲の重なり**: emo2 と StayseeBalloon の見本で、守りの余白を足さない行の範囲が隣の行と重なるか。重なって帯の広げが全面へ届くなら、決めてある代わりの形へ移る: 行の節に「その行の上端から次の行の上端まで」（縦書きは送りの向きに合わせた帯）の矩形の切り抜きを持たせ、項の範囲を切り抜きで切らせる（`item_bounds` は親の鎖の切り抜きで切り、`scroll_check` は矩形の切り抜きを許す）。同じ測りで、この切り抜きで切れる墨の量と 3.4 の述語の兼ね合いも測り、答えを research.md に残す。
+### 測りの関門（タスク 1.1・1.2・2.3）
+research.md §8 の測っていない項目のうち、この設計が頼るものを、使い捨ての測り（WARP と実 GPU・本線に残さない）で確かめ、答えをタスクの記録と research.md に残す。
+1. **命令の列の再生**（済み・research.md「測りの関門 1」）: 行の命令の列を `NEAREST_NEIGHBOR` で再生した画素は、字・行の矩形の述語を満たし、範囲だけの描き直しと全部の描きがバイトで一致した。補間は `NEAREST_NEIGHBOR` のまま。
+2. **行の範囲の重なり**（済み・同上）: 余白なしの範囲は emo2 横書きで全部の隣どうしが重なり、今の閉じ方では送りだけのフレームが `full`。StayseeBalloon 横書きは一部の対だけ・縦書きは重ならない。行の範囲は余白なし・切り抜きなしのまま、wintf の決まり 1・2 で写しを効かせる。
+   - 関門 1 は今の閉じ方の下で測ったので、描く矩形はいつも交わる行を丸ごと含み、1 行を途中で切って描いた回は無い。行の中の印の絵（`LINEAR`）も丸ごと描かれていた。宣言の根拠にはならない（下の 4）。
 3. **自動の上げ下げの当たり方**: emo2 の既定の字の間隔で最後の行の節が上がるか、速い送りで送りの節が上がるか、上がったときの区画の行（`shift_area`）と読み戻し。決めること: 9.7 のテストの相の作り方（下の OPEN QUESTION 3）。
+4. **描く範囲に依らない宣言の根拠**（wintf の決まり 1・2 を入れた後）: 行の命令の列を、描く矩形の縁が行の範囲の中のどの物理ピクセルの位置に来る形（横書きは上下の縁・縦書きは左右の縁を、範囲の端から端まで 1 px ずつ）でも、途中で切って描いた答えが全部描いた答えとバイトで一致するか。件: 輪郭の字（emo2・StayseeBalloon の書体）・色つきの字（😀・👨‍👩‍👧・Segoe UI Emoji）・下線・ホバーの帯・既定の丸の印 × 4 つの拡大率 × 両方の書き方 × WARP と実 GPU。併せて、関門 1 の台本（タイプライター 99 フレームと送りだけ 6 回）を新しい決まりで流し、全部のフレームのバイトの一致と、送りだけとタイプライターの送りの回の `mode=partial`・`shift_area > 0`・`exposed_area < surface_area` を測る。決めること: 宣言を付ける行の中身の範囲（崩れる件の中身は宣言しない側へ回す。どれでも崩れるなら設計へ戻る）。行の中の印の絵は測りの答えによらず宣言しない。
 
 ## Migration Strategy
 
@@ -610,7 +657,9 @@ flowchart LR
 3. **9.7 の相の作り方**: 上がった相の答えは、同じ時刻の列で同じ行を上げた新しい区画と比べる。**決め**: 測りの関門 3 の結果で足場の手順だけが変わり、設計の形は変わらない。
 4. **wintf の `com/mod.rs` の 1 行**: `com/dxgi.rs` を消すと `pub mod dxgi;` の 1 行が消える（要件の「wintf で触るのは `readback.rs`・`com/dxgi.rs`・`com/wuc.rs` だけ」の外の 1 行）。**決め**: 消すことの帰結として許す（同じウェーブのほかの 7 本は `com/` に触らない・requirements.md の Adjacent expectations にも書いた）。
 5. **公開の口の形**: `TextSurface`・`MarkerSurface` の名を残し、読む口に `&World` を足す。先進坑の `old_side.rs` は追わない。**決め**: 追わない（Modified Files の最後の項）。
-6. **行の範囲に守りの余白を足さない**: 墨が測ったはみ出しの外へ出る書体が在れば、範囲だけの描き直しで欠ける（3.3 のテストが赤になって見つかる）。**決め**: `GetOverhangMetrics`＋下線・帯の広げで始め、測りの関門 2 で重なれば行の帯の矩形の切り抜きへ移る（測りの関門 2）。
+6. **行の範囲に守りの余白を足さない**: 墨が測ったはみ出しの外へ出る書体が在れば、範囲だけの描き直しで欠ける（3.3 のテストが赤になって見つかる）。**決め**: `GetOverhangMetrics`＋下線・帯の広げで、余白なし・切り抜きなし。隣の行との重なりは wintf の決まり 1（宣言した件を閉じない）で写しを残す。
+7. **宣言の道が wintf の `visual/draw/`・`draw_content.rs` に触る**: 要件 10.3 は同じウェーブの約束でこの 2 か所を変えないとしていた。宣言を件の項まで運ぶには、印の部品（`draw_content.rs` の末尾）・`builder.rs` の問い合わせ・`command.rs` の `DrawItem` の欄・`diff.rs` の `DamageEntry` の欄と決めが要る。**決め**: 要件 10.3 を「宣言の道の数行だけ」に改め、`draw-methods-blend` のセッションへ触る行を伝えて確かめてから実装する（2.2）。
+8. **色つきの字の扱い**: 色つきの字は、層の形（COLR）なら塗りの重ねで描かれ、絵の形（PNG など）なら書体の中の絵を拡大して描かれる。**決め**: 書体の顔の字形の形で分け、絵の形を持つ顔の字の行は宣言しない（測りの関門 4 は Segoe UI Emoji で測る）。
 
 ## Supporting References
 - 調べの記録・案の比べ・測っていない項目は `research.md`（§4.2〜4.4・§5・§8 と末尾の「設計の段」の節）。
