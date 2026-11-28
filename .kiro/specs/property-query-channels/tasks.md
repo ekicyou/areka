@@ -21,7 +21,7 @@
   - _Dispatch: standard — 字句の区切り方に新しい分岐を足す_
   - _Requirements: 1.8_
 
-- [ ] 1.3 読めない名前を書く前に断る区分を足す
+- [x] 1.3 読めない名前を書く前に断る区分を足す
   - 断りの理由に「点つきの名前として読めない」の区分と、当て方に「読めない」の区分を足し、`rule_of` は名前が `parse_dotted` で読めなければ表の外の決まった行（住み場所なし・名前で書くと断る）を返す。`validate` と `KEY_TABLE` の行は変えない
   - 書けるかの 3 分岐の写しは新しい区分を「書けない」へ、番人の SET の腕は「書けない」の効果へ写す。断りの `warn!` に新しい区分の文を 1 つ足し、断りの記録は全体で 1 件のまま
   - `keytable_tests.rs`・`actor_tests.rs` の「読めない名前は自由な鍵（書ける）」の期待を「断る」へ改め、`KeyMatch`・`rule_of`・`canonical_for_write` の説明文を合わせる
@@ -150,3 +150,4 @@
 
 ## Implementation Notes
 - `parse_dotted` は `index(*)` を断るので、`SET_EFFECTIVE_FULL_KEYS` の文字列を `PullShape::parse` に通さない。1.4 の当て方は `PullShape::of(&path)` と表の文字列を比べ、`(*)` と `char*`（1 桁以上の数字）は手で当てる
+- `cargo test -p areka` の実走系の結合試験（`emo2_mcp_real_run`・`smoke_boot_loop_exit`・`startup_install_real_run`）は i686 の helper が組まれていない作業木では赤になる（`tools/test-all.ps1` が先に組む）。本 spec の変更とは無関係

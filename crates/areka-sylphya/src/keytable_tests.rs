@@ -119,14 +119,26 @@ fn rows_resolve_by_kind() {
         "myplugin.customstate",
         "areka.only_a",
         "areka.window.scope(0).z",
-        "a..b",
-        "",
     ] {
         let row = rule_of(KEY_TABLE, free);
         assert_eq!(row.matches, KeyMatch::Free, "{free}");
         assert_eq!(row.home, Some(Home::Memory), "{free}");
         assert_eq!(row.by_name, ByName::Writable, "{free}");
         assert_eq!(row.default, None, "{free}");
+    }
+}
+
+#[test]
+fn unreadable_names_are_refused_by_name() {
+    for name in ["a..b", "foo(bar", ""] {
+        let row = rule_of(KEY_TABLE, name);
+        assert_eq!(row.matches, KeyMatch::Unreadable, "{name:?}");
+        assert_eq!(row.home, None, "{name:?}");
+        assert_eq!(
+            row.by_name,
+            ByName::Refused(Refusal::Unreadable),
+            "{name:?}"
+        );
     }
 }
 
@@ -252,8 +264,8 @@ fn classify_set_keeps_its_answers_for_other_names() {
         ("My.Flag", SetClass::StoreWrite),
         ("areka.only_a", SetClass::StoreWrite),
         ("areka.window.scope(0).z", SetClass::StoreWrite),
-        ("a..b", SetClass::StoreWrite),
-        ("", SetClass::StoreWrite),
+        ("a..b", SetClass::NotSettable),
+        ("", SetClass::NotSettable),
     ];
     for (key, class) in expected {
         assert_eq!(classify_set(key), *class, "{key}");

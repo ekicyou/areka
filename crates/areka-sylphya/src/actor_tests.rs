@@ -37,9 +37,9 @@ fn classify_set_canonical_non_effective_is_not_settable() {
 }
 
 #[test]
-fn classify_set_unparseable_key_is_store_write() {
-    assert_eq!(classify_set("a..b"), SetClass::StoreWrite);
-    assert_eq!(classify_set(""), SetClass::StoreWrite);
+fn classify_set_unparseable_key_is_not_settable() {
+    assert_eq!(classify_set("a..b"), SetClass::NotSettable);
+    assert_eq!(classify_set(""), SetClass::NotSettable);
 }
 
 // === apply の効果列（純関数決定論）===

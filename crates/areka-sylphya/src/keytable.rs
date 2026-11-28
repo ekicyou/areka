@@ -47,6 +47,8 @@ pub enum Refusal {
     RuntimeCommand,
     /// 書けない正準の語彙。
     NotSettable,
+    /// 点つきの名前として読めない。
+    Unreadable,
 }
 
 /// 行の見つけ方（[`rule_of`] はこの並びの順に当てる）。
@@ -60,8 +62,10 @@ pub enum KeyMatch {
     Root,
     /// 葉が [`GENERIC_PROP_NAMES`] のどれか。
     Leaf,
-    /// それ以外（自由な鍵・解けない名前）。
+    /// 読める名前のうち、上のどれにも当たらない自由な鍵。
     Free,
+    /// 点つきの名前として読めない（表の外の決まった行だけが持つ）。
+    Unreadable,
 }
 
 /// 鍵の表の 1 行。
@@ -106,6 +110,13 @@ const fn memory(matches: KeyMatch, by_name: ByName) -> KeyRow {
 
 static FREE_ROW: KeyRow = memory(KeyMatch::Free, ByName::Writable);
 
+static UNREADABLE_ROW: KeyRow = KeyRow {
+    matches: KeyMatch::Unreadable,
+    home: None,
+    by_name: ByName::Refused(Refusal::Unreadable),
+    default: None,
+};
+
 /// 本番の鍵の表。
 pub static KEY_TABLE: &[KeyRow] = &[
     KeyRow {
@@ -135,11 +146,14 @@ pub static KEY_TABLE: &[KeyRow] = &[
     FREE_ROW,
 ];
 
-/// 鍵の決まりを引く（解けない名前は自由な鍵）。
+/// 鍵の決まりを引く（読めない名前は表の外の断る行）。
 ///
-/// 見つけ方の順（SET 有効群 → 名前の形 → 根 → 葉 → 自由な鍵）で当て、表の行の並びには依らない。
+/// 読めない名前は先に断る。以降は見つけ方の順（SET 有効群 → 名前の形 → 根 → 葉 → 自由な鍵）で当て、表の行の並びには依らない。
 /// 表は [`validate`] を通っている前提。自由な鍵の行が無い表では既定の自由な鍵の行を返す。
 pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow {
+    let Ok(path) = parse_dotted(key) else {
+        return &UNREADABLE_ROW;
+    };
     let find = |pred: &dyn Fn(&KeyMatch) -> bool| table.iter().find(|row| pred(&row.matches));
 
     if SET_EFFECTIVE
@@ -149,25 +163,23 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow {
     {
         return row;
     }
-    if let Ok(path) = parse_dotted(key) {
-        let shape = PullShape::of(&path);
-        if let Some(row) = find(&|m| matches!(m, KeyMatch::Shape(s) if *s == shape.as_str())) {
-            return row;
-        }
-        let root = path
-            .segs
-            .first()
-            .is_some_and(|s| DOTTED_ROOTS.contains(&s.name.as_str()));
-        if root && let Some(row) = find(&|m| *m == KeyMatch::Root) {
-            return row;
-        }
-        let leaf = path
-            .segs
-            .last()
-            .is_some_and(|s| GENERIC_PROP_NAMES.contains(&s.name.as_str()));
-        if leaf && let Some(row) = find(&|m| *m == KeyMatch::Leaf) {
-            return row;
-        }
+    let shape = PullShape::of(&path);
+    if let Some(row) = find(&|m| matches!(m, KeyMatch::Shape(s) if *s == shape.as_str())) {
+        return row;
+    }
+    let root = path
+        .segs
+        .first()
+        .is_some_and(|s| DOTTED_ROOTS.contains(&s.name.as_str()));
+    if root && let Some(row) = find(&|m| *m == KeyMatch::Root) {
+        return row;
+    }
+    let leaf = path
+        .segs
+        .last()
+        .is_some_and(|s| GENERIC_PROP_NAMES.contains(&s.name.as_str()));
+    if leaf && let Some(row) = find(&|m| *m == KeyMatch::Leaf) {
+        return row;
     }
     find(&|m| *m == KeyMatch::Free).unwrap_or(&FREE_ROW)
 }
@@ -206,7 +218,9 @@ pub fn classify_set(key: &str) -> SetClass {
     match rule_of(KEY_TABLE, key).by_name {
         ByName::Writable => SetClass::StoreWrite,
         ByName::Refused(Refusal::RuntimeCommand) => SetClass::RuntimeCommand,
-        ByName::Refused(Refusal::NotSettable | Refusal::FixedWriterOnly) => SetClass::NotSettable,
+        ByName::Refused(Refusal::NotSettable | Refusal::FixedWriterOnly | Refusal::Unreadable) => {
+            SetClass::NotSettable
+        }
     }
 }
 
