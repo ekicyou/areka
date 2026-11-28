@@ -96,9 +96,9 @@
 2. The areka shall 書いてよいかの判断を sylphya の鍵の表の答えにだけ従わせ、MCP の側で名前の許し・断りを決めない。
 3. When 書く口の結果が「書けた」のとき, the areka shall `isError` 偽で、`OK` で始まり書いた層の名前を含む 1 行で答える（文案: `OK:written to the <layer> layer`）。【仮定: 書いた層を添える。OPEN QUESTION 3】
 4. If 書く口の結果が「断った」のとき, then the areka shall `isError` 真で、名前では書けないことと、その理由（運行の命令として予約された名前・areka の決まった書き手だけが書く名前・書けない正準の語彙のどれか）を含む `NG:` の 1 行で答える（文案: `NG:this property cannot be written by name (<理由>)`）。【仮定: 理由を 3 つに分けて答える。OPEN QUESTION 5】
-5. If 書く口の結果が「書けなかった」のとき, then the areka shall `isError` 真で、書けなかったことを示す `NG:` の 1 行で答え（文案: `NG:failed to write the property`）、理由を含む error の記録を 1 件残す。
+5. If 書く口の結果が「書けなかった」のとき, then the areka shall `isError` 真で、書けなかったことを示す `NG:` の 1 行で答え（文案: `NG:failed to write the property`）。理由を含む記録は sylphya が既に 1 件残すので、MCP の側で同じ失敗を重ねて記録しない。
 6. If 書く口の結果が「控えた」（読み取りだけの走り）のとき, then the areka shall `isError` 真で、読み取りだけの走りなので書かなかったことを示す `NG:` の 1 行で答え（文案: `NG:areka is running read-only; nothing was written`）、warn の記録を 1 件残す。【仮定: 誤りとして答える。OPEN QUESTION 2】
-7. If 書く口の結果が「断った」のとき, then the areka shall 断った名前と宛先のゴーストが分かる warn の記録をちょうど 1 件残す（sylphya が既に残す 1 件と同じ断りを MCP の側で重ねて記録しない）。
+7. If 書く口の結果が「断った」のとき, then the areka shall 断った名前と宛先のゴースト（問い手のフォルダ）が分かる warn の記録を、全体でちょうど 1 件残す（sylphya が既に残す 1 件がそれで、MCP の側で同じ断りを重ねて記録しない）。
 8. The areka shall 1 回の呼び出しに、ちょうど 1 回答える。
 9. The areka shall 答えの文の正本を `doc/ssp-mcp/areka-tools.md` の `set_property` の節に置き、試験はその文と答えを突き合わせる。
 
@@ -138,8 +138,8 @@
 
 #### Acceptance Criteria
 1. The areka shall `doc/ssp-mcp/areka-tools.md` に `set_property` の節を足し、引数・層の名前と既定・答えの文（書けた・断った・書けなかった・控えた・引数の誤り・宛先の誤り）・重ねて読むことと読み返しの関係・書ける名前と覚える名前は鍵の表が決めること・SSP との違いを書く。
-2. The areka shall 同じ文書の独自のツールの本数を述べた箇所（冒頭の「今は `check_script` の 1 本」・⑴ の「11 本」・⑹ の本数）を `set_property` を足した後の数に改め、`property-query-channels` が触る行には触らない。
-3. The areka shall `.kiro/specs/shell-balloon-scale-setting/brief.md` の「`sylphya.toml` を手で書く」とする記述を「`set_property` で書く」に改め、表示倍率の鍵が `set_property` で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める必要があることを添える。
+2. The areka shall 同じ文書の独自のツールの本数を述べた箇所（冒頭の「今は `check_script` の 1 本」・「今は 11 本」・⑴ の「11 本に無い名前も」・⑸ の「11 本目」と「11 本目が増えた」・⑹ の本数）を `set_property` を足した後の数に改め、`property-query-channels` が触る行には触らない。
+3. The areka shall `.kiro/specs/shell-balloon-scale-setting/brief.md` の手順の記述（「`sylphya.toml` の値を手で書いて起動すれば効く」）を「`set_property` で書く」に改め（冒頭の出どころの引用の行は改めない）、表示倍率の鍵が `set_property` で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める必要があることを添える。
 4. The areka shall 同じ brief で覚える場所を `<root>/sylphya.toml` としている記述を、今の置き場（各層の `profile\areka\sylphya.sqlite`）に改める。
 
 ### Requirement 8: 試験と実機での確かめ
