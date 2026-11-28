@@ -16,7 +16,7 @@
   - _Dispatch: standard, effort high — 設計の形を左右する測りと決め_
   - _Requirements: 2.2, 3.3, 3.4, 3.5_
   - _Result: 補間は NEAREST のまま・行の範囲は余白なし（帯の切り抜きは墨を切るので採らない）。emo2 横書きの重なりで写しが捨てられる件は wintf の決まりの変更（2.2・2.3）で受ける（research.md「測りの関門 1」）_
-- [ ] 1.2 自動の上げ下げの当たり方を測る
+- [x] 1.2 自動の上げ下げの当たり方を測る
   - emo2 の既定の字の間隔のタイプライターで最後の行の節が上がるか、速い送りで送りの節が上がるか、上がった間の区画の `wintf::damage` の行（`shift_area`）と入れ物の読み戻しがどうなるかを、時刻を差し込んで測る
   - 答えと、時刻を差し込むテスト（8.2）の相の作り方の手順を research.md に書き、コミットする（測りのコードは残さない）
   - _Dispatch: standard — 既存の上げ下げの決まりを測るだけ_
@@ -198,3 +198,5 @@
 - WARP で、色つきの字（`ENABLE_COLOR_FONT`）を記録した命令の列は、記録に使った DC を先に離すと再生・解放で d2d1.dll が 0xC0000005 で落ちる。行の命令の列を記録する DC は、その命令の列より長く生かす（3.3・4.3）。
 - `range_free` は `diff.rs` の `item_entry` の `&&` の並び。`draw-methods-blend` の `EntryKind::Draw { unscrollable }` が入ったら、後に着地する側が `&& !unscrollable` を 1 項と、偽になる `diff_tests` を 1 件足す。damage.rs の scroll_check の除外の確かめの行と damage_tests.rs の `EntryKind::Draw` の字面は向こうの枝が直す。
 - `draw-methods-blend` の枝（42fea0d98）では damage.rs の除外の確かめが `let unscrollable = |e: &DamageEntry| match e.kind { EntryKind::Draw { unbounded, unscrollable } => unbounded || unscrollable, _ => false };` と `.any(|e| unscrollable(e) || group(e))` の形になり、damage_tests.rs の 4 つの字面は複数行に割れている。
+- 縦書きの行の範囲は列の上下のはみ出し（`GetOverhangMetrics`）も含める。色つきの字 😀 は列の始まりより 4〜5 px 前に墨が出る。区画の縁にある列では面の外に落ちて見えないので、行を字下げした形でも確かめる（3.1・8.1・8.2）。
+- emo2 の既定の置き方では行の節も送りの節も自動で上がらない（LINEAR のぼかしの余白 2 px で面の外と判じられる）。上がった相を作るテストは、字下げして面の縁から離した最後の行で作る（research.md「測りの関門 2」・8.2）。
