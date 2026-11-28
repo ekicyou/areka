@@ -20,7 +20,8 @@ use super::{
 /// 壊れなので、0 と数えず panic で落とす（0 と数えると Clear の檻と pre-reveal の檻が空振りする）。
 /// S2 の typewriter リビール観測（`present_frame` 駆動後の text 供給面 readback）に使う。`harness.runtime` は `wiring.runtime` と同一 `Rc<RefCell<..>>`（clone）ゆえ、
 /// `run_text_phase`（`present_frame`）が更新した供給面をそのまま読み戻せる（借用は逐次・非重複）。
-fn text_surface_opaque(harness: &SpineHarness, actor: &ActorKey) -> usize {
+fn text_surface_opaque(harness: &mut SpineHarness, actor: &ActorKey) -> usize {
+    areka_runtime::frame::balloon_runtime_test_support::compose_surfaces(&mut harness.world);
     let rt = harness.runtime.borrow();
     let bytes = rt
         .surface(actor)
@@ -149,7 +150,7 @@ fn spine_s2_talk_drives_surface_switch_and_typewriter_reveal() {
             harness.present_text(dola::time::testing::at_ms(300));
             // 文字の面は最初に描く文字が届いた present で作られるので、作られる前は「まだ」と読む。
             let attached = harness.runtime.borrow().is_attached(&actor);
-            talk_started && attached && text_surface_opaque(&harness, &actor) > 0
+            talk_started && attached && text_surface_opaque(&mut harness, &actor) > 0
         },
     );
     if let Err(failure) = reached {
@@ -209,7 +210,7 @@ fn spine_s2_talk_drives_surface_switch_and_typewriter_reveal() {
     let mut counts: Vec<usize> = Vec::with_capacity(staircase.len());
     for &t in &staircase {
         harness.present_text(t);
-        counts.push(text_surface_opaque(&harness, &actor));
+        counts.push(text_surface_opaque(&mut harness, &actor));
     }
     assert_eq!(
         counts[0], 0,
@@ -239,13 +240,13 @@ fn spine_s2_talk_drives_surface_switch_and_typewriter_reveal() {
         harness.inject_dispatcher_tick(now);
         harness.pump_text();
         harness.present_text(dola::time::testing::at_ms(2_000));
-        text_surface_opaque(&harness, &actor) == 0
+        text_surface_opaque(&mut harness, &actor) == 0
     })
     .unwrap_or_else(|failure| panic!("{failure}／{what}: \\_w[1000]\\c の配送が完了しない"));
     // Clear 配送後は「リビール済みだった」区間の時刻（talk 起点から 300 ms）でも全域透明（Clear の全消去）。
     harness.present_text(dola::time::testing::at_ms(300));
     assert_eq!(
-        text_surface_opaque(&harness, &actor),
+        text_surface_opaque(&mut harness, &actor),
         0,
         "S2: Clear 配送後は t=300ms（リビール域）でも text 供給面が全域透明（Clear の全消去）"
     );

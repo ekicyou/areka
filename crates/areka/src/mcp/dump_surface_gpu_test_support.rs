@@ -3,7 +3,7 @@
 //!
 //! 偽の SHIORI の土台（[`SwitchRig`]・emo2 の複製のゴースト A）に、GPU 資源（実 GPU）と、本物の
 //! 配置の準備（作業領域だけ合成）で組んだ窓の一式（偽 HWND・`DPI` は呼び手が選ぶ）を据え、本番の
-//! `Input`・`Update` の段をそのまま回す。組み方は `shell_balloon_switch_session_lap_tests.rs` の
+//! `Input`・`Update` の段をそのまま回し、続けて wintf の描画面の段を回す（文字の区画と印は描画面の入れ物から読む）。組み方は `shell_balloon_switch_session_lap_tests.rs` の
 //! `lap_rig_of` と同じ（2 つ目のシェルは足さない）で、窓は `shell_balloon_switch_session_lap_test_support.rs`
 //! の `spawn_windows` で生やす。台本は A の `OnBoot` の応答で流し、置き場のゴーストの dispatcher へ
 //! 合成の Tick を注入して進める。MCP の受け口と後から答える置き場も据えるので、装着の前に預けた
@@ -34,6 +34,7 @@ use wintf::ecs::{FrameTime, GraphicsCore, Input, Update, WucGraphicsResource};
 use crate::mcp::resolve;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
 use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
 use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
@@ -49,6 +50,8 @@ pub(in crate::mcp) const FLUSH_EVENT: &str = "OnSecondChange";
 /// 窓・GPU つきのゴースト A。
 pub(in crate::mcp) struct GpuRig {
     pub(in crate::mcp) rig: SwitchRig,
+    /// 巡ごとに wintf の描画面の段を回すか（既定は回す・まだ合成していない相を作るテストだけが止める）。
+    pub(in crate::mcp) draw_surfaces: bool,
     /// GPU の装置の許可（[`GpuPermit`]）。`rig` の World の装置より後に返すので欄の最後。
     _gpu: GpuPermit,
 }
@@ -80,7 +83,11 @@ impl GpuRig {
         crate::mcp::install(&mut rig.world, inbox);
         rig.wire_app_memory();
         rig.boot("A");
-        Self { rig, _gpu: gpu }
+        Self {
+            rig,
+            draw_surfaces: true,
+            _gpu: gpu,
+        }
     }
 
     /// 本番の `Input`・`Update` の段を `done` が真になるまで有界に回す（期限切れは `false`）。
@@ -101,6 +108,7 @@ impl GpuRig {
         mut done: impl FnMut(&World) -> bool,
     ) -> bool {
         let rig = &mut self.rig;
+        let draw_surfaces = self.draw_surfaces;
         let mut last_tick: Option<Instant> = None;
         let probe = rig.progress_probe();
         let at = Location::caller();
@@ -117,6 +125,9 @@ impl GpuRig {
                 pump_messages();
                 rig.world.run_schedule(Input);
                 rig.world.run_schedule(Update);
+                if draw_surfaces {
+                    compose_surfaces(&mut rig.world);
+                }
                 done(&rig.world)
             },
         );

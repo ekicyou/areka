@@ -128,7 +128,7 @@
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 7.4, 9.5_
 
 - [ ] 6. ほかのクレートの結線
-- [ ] 6.1 (P) `dump_balloon` の文字と印の読み出しを wintf の積む口へ移す
+- [x] 6.1 (P) `dump_balloon` の文字と印の読み出しを wintf の積む口へ移す
   - 文字は区画の取っ手の積む口、印は印の取っ手の積む口から読み、まだ合成していない（`None`）は今の「装着の相がまだ」と同じく次のフレームで積み直す。待ち・重ね合わせ・PNG・base64・別のスレッド・入口の答え・断る理由・箱を読まないことは今のまま
   - `dump_balloon_gpu_tests.rs`・`spine_talk_close_tests.rs`・`areka-runtime` の `same_script_test_support.rs` を、読む前に wintf の段を回して入れ物から読む形へ移す
   - `dump_balloon` のテストで、答えの文字と矢印の画素が区画と印の入れ物（上がった子孫込み）の読み戻しと一致し、UI スレッドで GPU を待たない、が緑になる

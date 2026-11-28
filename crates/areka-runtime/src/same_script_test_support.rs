@@ -320,6 +320,7 @@ impl Frontend {
     pub(crate) fn drawn(&mut self) -> Vec<u8> {
         let _ = run_text_scale_phase(&mut self.wiring, &mut self.world);
         run_text_phase(&mut self.wiring, &mut self.world, None);
+        crate::frame::balloon_runtime_test_support::compose_surfaces(&mut self.world);
         self.wiring
             .runtime()
             .borrow()

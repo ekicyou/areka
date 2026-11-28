@@ -670,3 +670,64 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
         "（字が現れ切った, 降ろせた, isError, 本文, 期待の絵と食い違った画素の数）"
     );
 }
+
+/// 1 字を出して待った後に [`TALL_LINE`] と同じくあふれる台詞（矢印の節は待ちの後に初めて作られる）。
+const LATE_TALL_LINE: &str =
+    r"\0\s[1101]あ\_w[1500]\nい\nう\nえ\nお\nか\nき\nく\nけ\nこ\nさ\nし\nす\nせ\nそ\nた\e";
+
+/// 矢印の節が在って印の描画面がまだ一度も合成されていない回: 答えの種は「まだ」（次のフレームで
+/// 積み直す）で、矢印を落とした絵で答えない。描画面の段を回した後の回は読み出しを待つ種になる。
+///
+/// # 非空虚性
+/// 印の持ち主に矢印の節が在り、印の読み戻しがまだ `None` で、文字の面は積めることを先に確かめる。
+/// 節の在る印の `None` を「印なし」として扱うと、まだの回に種が返って赤。
+#[test]
+fn arrows_not_yet_composed_wait_for_the_next_frame() {
+    use bevy_ecs::hierarchy::Children;
+
+    let mut gpu = GpuRig::new(LATE_TALL_LINE, 96);
+    let first = speak_words(&mut gpu, 100, 1);
+    gpu.draw_surfaces = false;
+    let spoke = speak_words(&mut gpu, 100, TALL_WORDS);
+    let actor = ActorKey::from("0".to_owned());
+    let state = |world: &World| {
+        let runtime = world.non_send::<RuntimeWiring>().runtime().borrow();
+        let text = runtime
+            .surface(&actor)
+            .map(|s| s.begin_read_back(world).expect("文字を積める").is_some());
+        let marker = runtime.marker_surface(&actor).map(|m| {
+            (
+                world
+                    .get::<Children>(m.owner())
+                    .is_some_and(|c| !c.is_empty()),
+                m.begin_read_back(world).expect("印を積める").is_some(),
+            )
+        });
+        (text, marker)
+    };
+    let before = state(&gpu.rig.world);
+    let args = Args {
+        scope: None,
+        ghost_name: None,
+    };
+    let waiting = super::answer(&gpu.rig.world, &args).is_none();
+    gpu.draw_surfaces = true;
+    gpu.frames(1);
+    let after = state(&gpu.rig.world);
+    let read = matches!(super::answer(&gpu.rig.world, &args), Some(Step::Read(..)));
+    let down = gpu.shutdown();
+
+    assert_eq!(
+        (first, spoke, before, waiting, after, read, down),
+        (
+            true,
+            true,
+            (Some(true), Some((true, false))),
+            true,
+            (Some(true), Some((true, true))),
+            true,
+            true
+        ),
+        "（最初の字, 字が現れ切った, 段の前（文字を積める, 印（節が在る, 積める））, まだと答えた, 段の後, 読み出しを待つ種, 降ろせた）"
+    );
+}

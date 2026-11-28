@@ -98,3 +98,39 @@ pub fn restart_manual(rt: &RefCell<TextLayerRuntime>, actor: &str) {
         ScrollChange::Started
     );
 }
+
+/// wintf の段（配置の伝搬 → 描画面の用意 → 描画面への描画）を 1 回回す。文字の区画と印は wintf の描画面の
+/// 入れ物から読み戻すので、読む前に回す。初回に `EcsWorld` の段のうち `world` に無いものと、段の係が読む資源を入れる。
+pub fn compose_surfaces(world: &mut World) {
+    use bevy_ecs::schedule::Schedules;
+    use wintf::ecs::world::{EcsWorld, FrameCount, PostLayout, PreRenderSurface, RenderSurface};
+    use wintf::ecs::{FrameTime, SurfaceCreationStats};
+
+    world.init_resource::<Schedules>();
+    if !world.resource::<Schedules>().contains(RenderSurface) {
+        let mut ecs = EcsWorld::new();
+        let mut donor = ecs
+            .world_mut()
+            .remove_resource::<Schedules>()
+            .expect("wintf の段");
+        let mut schedules = world.resource_mut::<Schedules>();
+        for schedule in [
+            donor.remove(PostLayout),
+            donor.remove(PreRenderSurface),
+            donor.remove(RenderSurface),
+        ] {
+            let schedule = schedule.expect("wintf の描画の段");
+            if !schedules.contains(schedule.label()) {
+                schedules.insert(schedule);
+            }
+        }
+        world.init_resource::<SurfaceCreationStats>();
+        world.init_resource::<FrameCount>();
+        if !world.contains_resource::<FrameTime>() {
+            world.insert_resource(FrameTime(dola::TimePoint::ZERO));
+        }
+    }
+    world.run_schedule(PostLayout);
+    world.run_schedule(PreRenderSurface);
+    world.run_schedule(RenderSurface);
+}
