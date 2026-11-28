@@ -194,7 +194,7 @@ doc/
 | 9.2 | 名簿への登記に限る | 走査対象名簿 | 判定本文は不変 | — |
 | 9.3 | 範囲外は報告 | 「範囲外の申し送り」節 | 4 件 | — |
 | 10.1 | 仕分けの欠陥 2 点の記録 | `dotted.rs` 説明文（要件 10 の記録） | — | — |
-| 10.2 | 引受先の実在確認 | `dotted.rs` 説明文 | `.kiro/specs/property-query-channels/brief.md` 実在確認済み | — |
+| 10.2 | 引受先の実在確認 | `dotted.rs` 説明文 | `.kiro/specs/completed/property-query-channels/brief.md` 実在確認済み | — |
 | 10.3 | 利用者から見える言葉を 1 つ | `dotted.rs` 説明文 | 「保存して読み戻せる」→「受理して捨てる」 | — |
 
 ## Components and Interfaces
@@ -268,7 +268,7 @@ doc/
   1. 葉の名前が `GENERIC_PROP_NAMES` に載っていれば根が正準でなくても正準語彙とみなす判定（`actor.rs` の正準語彙判定の第 2 項）。正典はどの葉も属する根の下でのみ定義しており、葉の名前が単独で意味を持つ定めは無い。
   2. `SET_EFFECTIVE` が末尾形で持たれているため、実際の書込キー（例 `currentghost.sound(要素名).pause`）とは一度も突き合わされない（既存 21 項すべてが同じ状態）。
   - 利用者から見える結果: 1 により、正典に無い名前（例 `myplugin.name`）への書き込みが「保存して読み戻せる」から「受理して捨てる」へ変わる。
-  - 引受先: `property-query-channels`（`.kiro/specs/property-query-channels/brief.md`・実在確認 2026-09-13・`\![set,property,...]` の経路を開通させフルキーが初めて流れ込む spec）。本 spec は是正しない。
+  - 引受先: `property-query-channels`（`.kiro/specs/completed/property-query-channels/brief.md`・実在確認 2026-09-13・`\![set,property,...]` の経路を開通させフルキーが初めて流れ込む spec）。本 spec は是正しない。
 
 **Contracts**: State [x]
 
