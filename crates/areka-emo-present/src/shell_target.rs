@@ -374,6 +374,7 @@ fn load_shell_target_with(
         cursor_braces,
         issues,
     } = areka_parsers::shell::parse_all(&content);
+    let shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
     let image_only = shell.surfaces.is_empty();
     if image_only && selection.images.is_empty() {
         tracing::error!(
@@ -887,6 +888,9 @@ fn base_image_surface(id: u32, file: &str) -> Surface {
 
 #[path = "shell_target_regions.rs"]
 mod regions;
+
+#[path = "shell_target_alias_file.rs"]
+mod alias_file;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]

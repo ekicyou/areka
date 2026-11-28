@@ -280,3 +280,19 @@ fn shell_issues_are_recorded_by_severity() {
     );
     assert_quiet_matches_emit(dir.path(), &dec, &["上限"]);
 }
+
+/// 閉じていないブレスを持つ alias.txt の `warn!` を、出す入口だけが出す。
+#[test]
+fn broken_alias_file_is_silent_and_equal() {
+    let dir = TempPath::new("shell-quiet-broken-alias-file");
+    std::fs::write(
+        dir.child("surfaces.txt"),
+        "charset,UTF-8\nsurface0\n{\nelement0,overlay,base.png,0,0\n}\n",
+    )
+    .expect("記述ファイル作成");
+    std::fs::write(dir.child("alias.txt"), "sakura.surface.alias\n{\n9,[0]\n")
+        .expect("alias.txt 作成");
+    write_descript(dir.path());
+    let dec = decoder_with(dir.path(), &["base.png"]);
+    assert_quiet_matches_emit(dir.path(), &dec, &["alias.txt"]);
+}
