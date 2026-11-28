@@ -407,11 +407,11 @@ fn draw_methods_overhang_and_outline_stay_as_overlay_on_warp() {
         .unwrap();
     let on_b1 = &points(multiply)[0];
     let (f, b1) = (premul(F, 255), premul(B1, 255));
-    // 新規レイヤは x=40 から 50 幅で、ベースの外（x=60 から）へはみ出す。x=35 は範囲の外、x=45 は F の上。
+    // 新規レイヤは x=40 から 50 幅で、ベースの外（x=60 から）へはみ出し、外形ははみ出した所まで広がる。x=35 は範囲の外、x=45 は F の上。
     let want = [(b1, f), (b1, basic(on_b1)), (b1, f2(on_b1)), ([0; 4], f)];
     for (j, (word, (left, inside))) in OVERHANG_WORDS.iter().zip(want).enumerate() {
         let got = scene.draw(OVERHANG_SURFACE + j as u32, &BindSet::default());
-        assert_eq!((got.width(), got.height()), (60, 10), "{word} の外形");
+        assert_eq!((got.width(), got.height()), (90, 10), "{word} の外形");
         assert_px(&format!("はみ出しの {word} x=35"), px(&got, 35), left);
         assert_px(&format!("はみ出しの {word} x=45"), px(&got, 45), inside);
     }
