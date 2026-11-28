@@ -74,6 +74,8 @@ use crate::{
 
 #[path = "viewbox_draw_decoration.rs"]
 mod decoration;
+#[path = "viewbox_draw_nodes.rs"]
+pub(crate) mod nodes;
 #[path = "viewbox_draw_plan.rs"]
 mod plan;
 #[path = "viewbox_draw_render.rs"]
@@ -375,6 +377,9 @@ mod line_gap_band_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_live_diff_tests.rs"]
 mod live_diff_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_nodes_tests.rs"]
+mod nodes_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_oracle_regression_tests.rs"]
 mod oracle_regression_tests;
