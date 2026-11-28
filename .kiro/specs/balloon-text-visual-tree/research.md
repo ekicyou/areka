@@ -286,3 +286,49 @@
 
 - 要件の討議（`/kiro-requirements-discussion balloon-text-visual-tree`）で §7 の論点を決める。特に論点 1〜5 は設計の形とタスクの数を動かす。
 - 調べが要る 1〜4 は、設計の前の小さな測り（WARP と実 GPU の使い捨てのテスト）で答えを持ってから `/kiro-design balloon-text-visual-tree` へ進むのがよい。
+
+---
+
+## 設計の段（2026-11-28・`/kiro-design`）
+
+- 発見の種類: 軽い発見（既存の系の広げ・新しい依存 0・外の資料は引かない）。コードの読みは下請けの調べ 3 本（wintf の描画の木の口・emo-text の今の作り・使い手）と、`promotion_shape.rs`・`readback.rs`・`composite.rs`・`mount.rs`・`balloon_pressed.rs` の直の読み。
+- 読んだ決め: アーキテクチャ決定の索引のうち「Visual が最小の描画単位」「当たりの絵は GPU・CPU 案を推さない」「当たりは α ≥ 0.5」「時刻は正確に」「DPI 追従」「今の絵の形に合わせすぎない」「あるべき姿で検討」「1 フレーム遅らせない」。
+
+### 調べの記録
+
+#### 写しが効く形（§4.2・§4.3 の決め）
+- **事実**: wintf の項の `shape` は実体・版・補間・混ぜ方（位置を含めない）。版は `Visual`・`VisualDrawContent`・`VisualGroup` の変化の印で上がる（`world_visual.rs` 365〜367 行）。写しの条件（`damage.rs` `scroll_check`）は、対の取れた項がどれも同じ f64 の原点の差・差が整数・対の順が崩れない・消える項は写した後に外・入る項は写す前に外。
+- **決め**: 形 2。区画の持ち主は物理ピクセル・拡大 1。行の命令の列は `scale(k)` と台詞の座標（送りを含まない）で記録し、行の節の offset は (0,0)。送りは送りの節（行の節の親）の offset＝−`committed`（整数）だけで表す。端数が命令の列の中に閉じるので、行列の積の丸めで差が整数から外れない。行の節を直に動かす形は、送るたびに全部の行が更新として数えられ、自動の上げ下げで全部の行が上がりうるので採らない。
+- **補間**: `NEAREST_NEIGHBOR`（にじみの余白 0）。LINEAR は `ceil(2×k)` の余白で隣の行どうしが必ず重なる。
+- **範囲**: 守りの余白 `DIRTY_GUARD_IMG_PX`（`ceil(1×k)`）は足さない。拡大 1.25 で 2 px ずつ足すと既定の行間 2.5 px を越える。帯の広げは「交わる件」を鎖でたどるので、一部の行だけが重なっても全面へは届かず写しは残る（全部の隣どうしが重なるときだけ全面）。
+
+#### 自動の上げ下げ（§4.4）
+- **事実**: 更新は「見えていて版が上がった」か「`VisualTransform`・`Arrangement` が変わった」で数える（`world_visual.rs` 389〜392 行）。対象は窓の下の `WorldVisual` を持つ節（`OwnSurface`・`GraphicsCommandList` が無い）。見送りの形に `out_of_bounds`（部分木の範囲が親の描画面に収まらない）・`contains_owner` など（`promotion_shape.rs`）。上げた形の部分木は親の入れ物から抜け、`surface_alpha_at` だけが重ねて読む。
+- **含み**: タイプライターの最後の行の節は上がりうる（仮定 9 で受け入れ済み）。送りの節も 1 秒に 8 回を越える送りが続けば上がりうる（収まらない行が在る間は `out_of_bounds`）。設計の Open Questions 1 に挙げた。
+- 時刻は `FrameTime(TimePoint)` の資源で差し込める（無ければ相は変わらない）。
+
+#### 待たない読み戻し（§8.4 の答え）
+- **事実**: wintf に待たない口は無い。`SurfaceComposite` は `pub(crate)`・欄は非公開だが、`pub(crate)` の `copy_to(dst_dc, offset)`（透明に塗って入れ物を NEAREST・SOURCE_OVER で描く）と `create_bitmap` が在り、`readback.rs` から使える。`readback.rs` の公開の物は `graphics/mod.rs` の `pub use readback::*` で外へ出る。
+- **決め**: `readback.rs` だけで、D3D11 の面から作った D2D の的へ `copy_to` で描き（上げた子孫は一時の的を経て原点へ重ねる）、STAGING へ `CopyResource`＋`Flush`、後で `Map(READ, DO_NOT_WAIT)`。今の文字の層の `PendingReadBack` と同じ道で、`GetSurface` の振る舞いに頼らない。`composite.rs` に触らない。
+
+#### 区画の置き場（仮定 2）
+- **事実**: 差し込み口は `WorldVisual` を持たないので、規則 `wants_own_surface` でもう持ち主の側。mount は差し込み口の `Arrangement` を書かない（`set_layout` は `emo-surface` とまとめの節だけ）。`set_visible` は差し込み口の可視と `HitTest` を切り替える。
+- **決め**: 案 A（差し込み口そのものに `OwnSurface`）。当たりと押下の道・重なりの順の決め（`marker_child_index`・`box_child_index`）が今の実体のまま、箱と印と同じ「窓の直接の子の持ち主」の形にそろい、物理ピクセルで描くために 1/k を打ち消す要が無い。案 B は採らない。
+
+#### 印の当たり（仮定 6）
+- 押下の受け口（`on_balloon_pointer_pressed`・箱の `shell_box_handler.rs`）は `&mut World` を持つので、`marker_at_point(&World, …)` で入れ物の α（`surface_alpha_at`）を読める。
+
+#### 供給面の口（仮定 4）
+- `com/dxgi.rs` は `create_composition_swap_chain` とそのテストだけのファイル（96 行）なので、ファイルごと消し、`com/mod.rs` の `pub mod dxgi;` も消える。`com/wuc.rs` の `CompositorInteropExt` は `create_graphics_device`（`wuc_resource.rs` 97 行が使う）を残し、供給面の口とその往復のテストだけを消す。
+
+#### 使い手と先進坑
+- `TextLayerRuntime::surface` の外の使い手は `dump_balloon.rs`・`dump_balloon_gpu_tests.rs`・`spine_talk_close_tests.rs`・`same_script_test_support.rs`。`marker_surface` は `dump_balloon*` と `balloon_pressed_tests.rs`。先進坑 `q7-vertical/src/old_side.rs` は別のワークスペース（本線の門の外）。
+- `draw_stats` の使い手は emo-text の中と例だけ。
+
+### 合成の 3 つの見方（design-synthesis）
+- **一般化**: 文字の区画と箱の文字の面は同じ「窓の子の持ち主＋送りの節＋行の節」で、違いは付け先（差し込み口か新しい窓の子）と当たり（区画の矩形か字の矩形）だけ。`TextSurface` の 1 つの型と `LineNodes` の 1 つの同期で両方を受ける。印は送りを持たないので別の型。
+- **作るか使うか**: 範囲だけの描き直し・写し・自動の上げ下げ・入れ物の α の当たりは wintf のものを使う。作るのは行の記録と節の同期と、wintf に無い待たない読み戻しの口だけ。
+- **減らす**: 汚れた矩形の計画・縮退の判定・直描きの見本・CPU の印の当たりのマスク・自前の写しを消す。`DrawStats` は意味を「行の記録の回数」へ替えて残す（送りだけのフレームで記録が 0 であること＝写しの対が取れる前提を直に確かめる）。
+
+### 申し送り（同じウェーブ）
+- `ghost-alias-file` と `actor.rs`・`actor_test_support.rs`・`actor_box_tests.rs`・`tests/box_attach_test.rs` を行の単位で共有する。`SurfaceKeyResolver`・`lookahead.rs` と解き手の閉包の行は動かさない。後に着地する側がマージする。
