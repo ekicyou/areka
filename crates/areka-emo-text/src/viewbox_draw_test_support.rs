@@ -539,8 +539,17 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
     let mut shoot = |canvas: &ContentCanvas, font: &ResolvedFont, styles: &StyleTable| {
         let mut surface = rig.attach(image, 1.0);
         let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-        exec.render_styled(canvas, &window, font, mode, &contract, &mut surface, styles)
-            .expect("render_styled 失敗");
+        exec.render_styled(
+            canvas,
+            &window,
+            font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+            styles,
+        )
+        .expect("render_styled 失敗");
         surface.read_back(&rig.world).expect("read_back 失敗")
     };
     [

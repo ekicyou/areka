@@ -1,9 +1,9 @@
-//! viewbox_draw の子: 1 行の描きを命令の列へ記録する口と、既定の丸の印の焼いた絵の覚え。
-
-// まだ結線しない（区画の描き先を描画の木へ替えるときに使い手が付く）。
-#![cfg_attr(not(test), expect(dead_code))]
+//! viewbox_draw の子: 文字の区画の 1 フレーム（行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 →
+//! 送りの節と行の節の同期）と、既定の丸の印の焼いた絵の覚え。
 
 use std::mem::ManuallyDrop;
+
+use bevy_ecs::world::World;
 
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
@@ -13,20 +13,136 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Bitmap1,
     ID2D1Image, ID2D1SolidColorBrush,
 };
+use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::d2d::D2D1DeviceContextExt;
 
-use super::nodes::RecordedLine;
+use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use super::render::{LineDraw, MarkerPaint};
 use super::underline::draws_bitmap_glyphs;
-use super::{ViewboxExecutor, device_err};
+use super::{ViewboxExecutor, device_err, none_err};
 use crate::TextLayerError;
+use crate::canvas::{ChoiceLineContent, ContentCanvas, ResidentContent};
+use crate::draw::ResolvedFont;
+use crate::layout::VisibleWindow;
+use crate::look::StyleTable;
+use crate::region::ScaleContract;
+use crate::underline::{StrokeRect, pull_window};
+use crate::viewbox::{LineOverhang, block_axis_vector, collect_lines};
+use crate::writing::WritingMode;
+
+/// 文字の区画の 1 フレームの入力（`render_styled` が確かめた書式と、住人と 1:1 の実測のはみ出し）。
+pub(super) struct LineInput<'a> {
+    pub canvas: &'a ContentCanvas,
+    pub window: &'a VisibleWindow,
+    pub font: &'a ResolvedFont,
+    pub mode: WritingMode,
+    pub contract: &'a ScaleContract,
+    pub size: (u32, u32),
+    pub format: &'a IDWriteTextFormat,
+    pub overhangs: &'a [LineOverhang],
+    pub styles: &'a StyleTable,
+}
 
 /// 丸の絵の鍵（k・中心の物理ピクセルの端数の位相 x・y・半径・色の 4 成分。どれもビットそのもの）。
 pub(super) type DotKey = (u32, (u32, u32), u32, [u32; 4]);
 
 impl ViewboxExecutor {
+    /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
+    ///
+    /// 何か書いたら `true`。行の外の入力（既定の書式・印の見た目・方向・台詞の切れ目）が変わったら
+    /// 覚えた鍵を忘れて全部の行を記録し直す。記録の失敗は記録した所が `error!` を残し、鍵を忘れて
+    /// `Err`（位置は確定しない・次のフレームで全部の行を記録し直す）。
+    pub(super) fn sync_lines(
+        &mut self,
+        input: &LineInput,
+        lines: &mut LineNodes,
+        world: &mut World,
+    ) -> Result<bool, TextLayerError> {
+        let same_input = self
+            .line_input
+            .as_ref()
+            .is_some_and(|(font, mode)| font == input.font && *mode == input.mode);
+        if self.forget_lines || !same_input {
+            lines.forget();
+            self.forget_lines = false;
+            self.line_input = Some((input.font.clone(), input.mode));
+        }
+        let k = input.contract.scale;
+        let target = self
+            .planner
+            .resolve_position(input.window.block_offset, input.contract);
+        let mut specs = collect_lines(
+            input.canvas,
+            k,
+            input.overhangs,
+            target.committed,
+            input.mode,
+            input.size,
+        );
+        let bound = (input.size.0 as f32 / k, input.size.1 as f32 / k);
+        let shift = target.committed as f32 / k;
+        // 寄せた下線は送りの位置で変わるので、寄せの答えを鍵に入れる（寄せない行は送りで記録し直さない）。
+        let slack = 1.0f32.max(1.0 / k);
+        for spec in specs
+            .iter_mut()
+            .filter(|spec| spec.index >= input.window.first_visible_line)
+        {
+            let resident = &input.canvas.residents[spec.index];
+            let (ResidentContent::GlyphRun(run)
+            | ResidentContent::Choice(ChoiceLineContent { run, .. })) = &resident.content
+            else {
+                continue;
+            };
+            let (dx, dy) = resident.transform.offset();
+            let row = StrokeRect {
+                left: dx,
+                top: dy,
+                right: dx + run.size.0,
+                bottom: dy + run.size.1,
+            };
+            spec.key.set_pull(pull_window(
+                self.line_store.strokes(spec.index),
+                (dx, dy),
+                row,
+                input.mode,
+                bound,
+                shift,
+                slack,
+            ));
+        }
+        let clearing = u64::from(self.planner.clear_pending());
+        let outcome = lines.sync(
+            world,
+            block_axis_vector(input.mode, target.committed),
+            &specs,
+            &mut |index| {
+                let pull = (index >= input.window.first_visible_line).then_some((bound, shift));
+                let draw = self
+                    .line_draw(
+                        index,
+                        &input.canvas.residents[index],
+                        input.format,
+                        input.font,
+                        input.mode,
+                        input.styles,
+                        k,
+                        0.0,
+                        pull,
+                    )?
+                    .ok_or_else(|| none_err("sync_lines: 字のある行の描きの部品"))?;
+                self.record_line(&draw, k)
+            },
+        )?;
+        self.planner.commit_position(target);
+        self.stats.full_clears += clearing;
+        self.stats.line_records += outcome.recorded as u64;
+        self.stats.line_spawns += outcome.spawned as u64;
+        self.stats.line_despawns += outcome.despawned as u64;
+        Ok(outcome != SyncOutcome::default())
+    }
+
     /// 1 行の描きを閉じた命令の列へ記録し、描く範囲に依らない宣言の真偽を添える。
     ///
     /// `scale(k)` の下でホバーの塗り → 字 → 下線 → 印の順に記録する。透明の塗りは記録しない。

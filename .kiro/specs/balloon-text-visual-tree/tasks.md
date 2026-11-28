@@ -87,7 +87,7 @@
   - テストで、付けた後の区画の部分木が送りの節（と行の節）だけ・位置だけの変化で区画の描画面の行が出ないか `skip`・片付けで部品が外れ付け直しで重なりの順が戻る、が緑になる
   - _Dispatch: standard — 描き先の取っ手を新しい部品の組み合わせへ替える_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 6.1, 6.2, 7.4_
-- [ ] 4.3 行の描きを同期の部品へ結線し、自前の提示の流れを外す
+- [x] 4.3 行の描きを同期の部品へ結線し、自前の提示の流れを外す
   - `render_styled` を、送りの位置を決め・行の範囲と集まりを決め・鍵の変わった行だけ記録して同期の部品へ渡す流れに書き替え、文字の区画の道から写し・役割の入れ替え・提示を外す（節の替えは同じ `present_frame` の中）。印と箱の面の提示は 5.1・5.2 まで今のまま残す
   - `DrawStats` を「行の記録の回数・節の足し消し」へ替え、装置の替わりで節を捨てて同じ回に付け直す・上限を越えたら今の `error!` で作らない・作る段の失敗はその actor だけを見送り次のフレームで作り直す、を新しい形で保つ
   - 選択肢の当たりと箱の字の矩形が描く位置と同じ `committed` を読む
@@ -204,3 +204,4 @@
 - 記録の失敗の `error!` は `record_line`（`device_err`）が 1 行出す。4.3 の閉包は `Err` をそのまま `LineNodes::sync` へ渡し、記録し直さない。装置の替わりで実行部（記録の DC）を捨てる前に、その DC で記録した列を持つ行の節を捨てる（4.3）。
 - テストの足場の `render_frame` は `PostLayout → PreRenderSurface → RenderSurface` だけを回す（`Draw`・`Composition`・`GraphicsSetup` は回さない）。WUC の木を見るテスト（8.3）と装置の失いのテスト（4.3）は `Composition`・`GraphicsSetup` を明示して回す。`Rig` は 4.4 まで古い `core`/`world` を残す。木の側の命令の列は `tree_world().resource::<GraphicsCore>()` で記録する（`rig.core` で記録した列は描けない）。
 - 4.2 のつなぎ（4.3 で外す）: `render_styled` の区画の道は描かずに計画を確かめて `Ok(true)` を返す・`present_actor` が区画の付けでも WUC の Compositor を待つ・`set_offset`/`set_size`/`scroll_node` の `expect(dead_code)`。組み立ての窓で赤のテストは emo-text の lib 40・結合 30・areka-runtime 1（`receivers_follow_tests::a_preview_of_a_future_script_keeps_the_shown_glyphs_in_place`）。
+- 行の鍵には下線の寄せの効いた答え（`LineKey.pull`）が入り、行の保持庫は線を集めた拡大率で再利用を分ける。4.3 の後も古い `DrawStats` の欄（`blits` ほか）は箱の道と古いテストのために残る（7.1 で消す）。

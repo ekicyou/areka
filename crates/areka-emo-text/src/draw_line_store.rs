@@ -35,6 +35,7 @@ use wintf::com::dwrite::DWriteTextLayoutExt;
 use super::{PROBE_MAX_EXTENT, create_line_layout, device_err};
 use crate::TextLayerError;
 use crate::look::StyleId;
+use crate::underline::StrokeRect;
 use crate::viewbox::LineOverhang;
 use crate::writing::WritingMode;
 
@@ -51,6 +52,10 @@ struct CachedLineLayout {
     styles: Vec<StyleId>,
     layout: IDWriteTextLayout,
     overhang: LineOverhang,
+    /// areka が塗る下線の矩形（原点 (0, 0) で集めた・画像の画素）。
+    strokes: Vec<StrokeRect>,
+    /// 線を集めた拡大率のビット（画素への寄せが拡大率で変わるので、違えば組み直す）。
+    scale_bits: u32,
 }
 
 /// 行 TextLayout の生成・キャッシュを担う共有ストア（複数の描画実行が**同一経路**で
@@ -129,17 +134,26 @@ impl LineLayoutStore {
         style_ids: &[StyleId],
         decorate: impl FnOnce(&IDWriteTextLayout) -> Result<(), TextLayerError>,
     ) -> Result<IDWriteTextLayout, TextLayerError> {
-        self.line_layout_with_strokes(index, text, format, block_extent, mode, style_ids, |l| {
-            decorate(l).map(|()| LineOverhang::default())
-        })
+        // 線を集めないので拡大率に依らない（1 で覚える）。
+        self.line_layout_with_strokes(
+            index,
+            text,
+            format,
+            block_extent,
+            mode,
+            style_ids,
+            1.0,
+            |l| decorate(l).map(|()| (LineOverhang::default(), Vec::new())),
+        )
     }
 
     /// 行 TextLayout の取得（装飾込み・`decorate` が線のはみ出しも返す形）。
     ///
     /// [`line_layout_decorated`](Self::line_layout_decorated) と同じ生成・再利用の規則で、
-    /// `decorate` は焼いた後に areka が塗る線（下線）の行の箱からのはみ出しを返す。下線は
+    /// `decorate` は焼いた後に areka が塗る線（下線）の行の箱からのはみ出しと、原点 (0, 0) の線の矩形を返す。下線は
     /// 行の TextLayout に焼かないので `GetOverhangMetrics` の実測に入らない——その分を
     /// 実測のはみ出しと**欄ごとの大きい方**で合わせて持つ（描き替えの範囲が線を取りこぼさない）。
+    /// 線は拡大率 `scale` で集めるので、再利用は `scale` も同じときだけ。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn line_layout_with_strokes(
         &mut self,
@@ -149,23 +163,27 @@ impl LineLayoutStore {
         block_extent: f32,
         mode: WritingMode,
         style_ids: &[StyleId],
-        decorate: impl FnOnce(&IDWriteTextLayout) -> Result<LineOverhang, TextLayerError>,
+        scale: f32,
+        decorate: impl FnOnce(
+            &IDWriteTextLayout,
+        ) -> Result<(LineOverhang, Vec<StrokeRect>), TextLayerError>,
     ) -> Result<IDWriteTextLayout, TextLayerError> {
         if let Some(cached) = self.cache.get(&index)
             && cached.text == text
             && cached.styles == style_ids
+            && cached.scale_bits == scale.to_bits()
         {
             return Ok(cached.layout.clone());
         }
         let layout = create_line_layout(&self.factory, text, format, block_extent, mode)?;
         self.creations += 1;
-        let strokes = decorate(&layout)?;
+        let (stroke_overhang, strokes) = decorate(&layout)?;
         let measured = measure_line_overhang(&layout, mode)?;
         let overhang = LineOverhang {
-            top: measured.top.max(strokes.top),
-            bottom: measured.bottom.max(strokes.bottom),
-            left: measured.left.max(strokes.left),
-            right: measured.right.max(strokes.right),
+            top: measured.top.max(stroke_overhang.top),
+            bottom: measured.bottom.max(stroke_overhang.bottom),
+            left: measured.left.max(stroke_overhang.left),
+            right: measured.right.max(stroke_overhang.right),
         };
         self.cache.insert(
             index,
@@ -174,6 +192,8 @@ impl LineLayoutStore {
                 styles: style_ids.to_vec(),
                 layout: layout.clone(),
                 overhang,
+                strokes,
+                scale_bits: scale.to_bits(),
             },
         );
         Ok(layout)
@@ -183,6 +203,11 @@ impl LineLayoutStore {
     /// 未生成 index は `None`（呼び手は既定 0＝em ボックス丈として扱う）。
     pub(crate) fn overhang(&self, index: usize) -> Option<LineOverhang> {
         self.cache.get(&index).map(|c| c.overhang)
+    }
+
+    /// キャッシュ済み行の下線の矩形（原点 (0, 0)・線の無い行と未生成 index は空）。
+    pub(crate) fn strokes(&self, index: usize) -> &[StrokeRect] {
+        self.cache.get(&index).map_or(&[], |c| &c.strokes)
     }
 
     /// キャッシュを全破棄する（Clear cue の適用点・全部を捨てるのはこの口だけ）。

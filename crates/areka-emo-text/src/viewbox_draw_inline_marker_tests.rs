@@ -66,6 +66,7 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
             mode,
             &contract,
             &mut surface,
+            &mut rig.world,
             &styles
         )
         .expect("描画"),
@@ -159,6 +160,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
                         mode,
                         &contract,
                         &mut surface,
+                        &mut rig.world,
                         &styles
                     )
                     .expect("描画"),

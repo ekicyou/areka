@@ -204,7 +204,6 @@ impl TextSurface {
     }
 
     /// 区画の位置だけを書く（差があるときだけ・寸は変えない）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn set_offset(&mut self, world: &mut World, physical_offset: (f32, f32)) {
         if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner)
             && (arrangement.offset.x, arrangement.offset.y) != physical_offset
@@ -216,12 +215,16 @@ impl TextSurface {
         }
     }
 
-    /// 差し込み口の区画の寸を書く（差があるときだけ）。窓の子の供給面は寸を変えられないので何もしない。
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// 差し込み口の区画の寸を書き（差があるときだけ）、行の鍵を忘れて次の回に全部の行を記録し直させる。
+    /// 窓の子の供給面は寸を変えられないので何もしない。
     pub(crate) fn set_size(&mut self, world: &mut World, physical_size: (u32, u32)) {
-        if !matches!(self.kind, Kind::Slot(_)) || self.size == physical_size {
+        let Kind::Slot(lines) = &mut self.kind else {
+            return;
+        };
+        if self.size == physical_size {
             return;
         }
+        lines.forget();
         if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner) {
             arrangement.size = Size {
                 width: physical_size.0 as f32,
@@ -232,10 +235,18 @@ impl TextSurface {
     }
 
     /// 送りの節（差し込み口の区画だけが持つ）。
-    #[cfg_attr(not(test), expect(dead_code))]
+    #[cfg(test)]
     pub(crate) fn scroll_node(&self) -> Option<Entity> {
         match &self.kind {
             Kind::Slot(lines) => Some(lines.scroll()),
+            Kind::WindowChild(_) => None,
+        }
+    }
+
+    /// 送りの節と行の節の同期の部品（差し込み口の区画だけ・箱の文字の面は `None`）。
+    pub(crate) fn lines_mut(&mut self) -> Option<&mut LineNodes> {
+        match &mut self.kind {
+            Kind::Slot(lines) => Some(lines),
             Kind::WindowChild(_) => None,
         }
     }

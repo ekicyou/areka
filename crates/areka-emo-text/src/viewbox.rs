@@ -293,6 +293,13 @@ impl ScrollPlanner {
         }
     }
 
+    /// 文字の区画の同期が成功した後に、送りの位置だけを確定する（消去の要求も下ろす）。
+    pub(crate) fn commit_position(&mut self, target: ScrollState) {
+        self.committed = target.committed;
+        self.pos = target.pos;
+        self.clear_requested = false;
+    }
+
     /// 消去の要求が立っているか（描き手が `full_clears` を数えるため・純粋）。
     pub(crate) fn clear_pending(&self) -> bool {
         self.clear_requested

@@ -243,6 +243,7 @@ fn decorated_run_paints_only_its_own_glyphs() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");
@@ -295,6 +296,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
             mode,
             &contract,
             &mut surface,
+            &mut rig.world,
             &StyleTable::default(),
         )
         .expect("render_styled 失敗");
@@ -305,6 +307,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
         draw_text_layout_calls,
         blits,
         full_clears,
+        ..
     } = exec.stats();
     assert_eq!(
         (
@@ -340,6 +343,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &StyleTable::default(),
     )
     .expect("render_styled 失敗");
@@ -382,6 +386,7 @@ fn a_default_strike_line_with_one_strike_off_run_issues_two_range_calls() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");
@@ -423,6 +428,7 @@ fn decorated_lines_actually_issue_range_calls() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");
@@ -498,6 +504,7 @@ fn hover_color_wins_over_decoration_color() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");
@@ -548,6 +555,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled(GlyphRun) 失敗");
@@ -570,6 +578,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
             mode,
             &contract,
             &mut surface2,
+            &mut rig.world,
             &styles,
         )
         .expect("render_styled(Choice) 失敗");
@@ -779,6 +788,7 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");
@@ -837,6 +847,7 @@ fn an_underlined_line_overhang_covers_its_stroke() {
             mode,
             &contract,
             &mut surface,
+            &mut rig.world,
             &styles,
         )
         .expect("render_styled 失敗");
@@ -938,6 +949,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
                 mode,
                 &contract,
                 &mut surface,
+                &mut rig.world,
                 &table,
             )
             .expect("render_styled 失敗");
@@ -954,6 +966,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
                 mode,
                 &contract,
                 &mut fresh_surface,
+                &mut rig.world,
                 &table,
             )
             .expect("render_styled 失敗");

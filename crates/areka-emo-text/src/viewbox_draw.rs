@@ -11,6 +11,11 @@
 //!
 //! ## 1 フレームの実行
 //!
+//! 文字の区画（差し込み口）は「書式の確保 → 全住人の行 TextLayout の確保と実測インクはみ出しの収集 →
+//! 送りの位置・行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 → 送りの節と行の節の同期」
+//! （`viewbox_draw_record.rs`）で描き、写しと露出した帯の描きは wintf が行う。以下は箱の文字の面
+//! （自前の供給面）の道。
+//!
 //! `render_styled`（`viewbox_draw_render.rs`）は「書式の確保 → 全住人の行 TextLayout の確保と実測
 //! インクはみ出しの収集 → 計画取得（[`ScrollPlanner::plan_with_overhangs`]）→ 縮退の判定（書式の
 //! 組み直し・想定外不整合なら全域）→ 保持ピクセルの面内 blit
@@ -66,10 +71,11 @@ use crate::surface::{device_err, none_err};
 use crate::viewbox::{ScrollPlanner, ScrollState};
 use crate::writing::WritingMode;
 // `render`（テストだけの入口）の引数の型。
+use crate::draw::ResolvedFont;
 #[cfg(test)]
 use crate::{
-    canvas::ContentCanvas, draw::ResolvedFont, layout::VisibleWindow, look::StyleTable,
-    region::ScaleContract, surface::TextSurface,
+    canvas::ContentCanvas, layout::VisibleWindow, look::StyleTable, region::ScaleContract,
+    surface::TextSurface,
 };
 
 #[path = "viewbox_draw_decoration.rs"]
@@ -95,11 +101,16 @@ type FormatKey = (TextLook, WritingMode);
 
 /// 決定論観測用の描画統計（常時コンパイル・u64 加算のみ）。
 ///
-/// blit／`DrawTextLayout`／FullClear／行 TextLayout 生成の累計を提供し、「可視窓が変化しない
-/// 入力では blit・描画が発生しない」「可視窓のみ移動では保持ピクセルの複製と露出帯の描画だけが
-/// 発生する」を決定論に観測する読み口（[`ViewboxExecutor::stats`]）。
+/// 文字の区画は行の記録の回数と行の節の足し消しを、箱の文字の面（自前の供給面）は
+/// blit／`DrawTextLayout`／FullClear を数える（[`ViewboxExecutor::stats`]）。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawStats {
+    /// 行の命令の列の累計記録回数（送りだけのフレームでは増えない）。
+    pub line_records: u64,
+    /// 行の節の累計の足し数。
+    pub line_spawns: u64,
+    /// 行の節の累計の消し数。
+    pub line_despawns: u64,
     /// 行 TextLayout の累計生成回数（[`LineLayoutStore`] 経由・確定行は再生成しないことの檻）。
     pub line_layout_creations: u64,
     /// `DrawTextLayout` の累計実行回数（**矩形ごとの交差行数の和**に限られることの檻——
@@ -147,6 +158,10 @@ pub struct ViewboxExecutor {
     targets: Vec<(ID3D11Texture2D, ID2D1Bitmap1)>,
     /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
+    /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
+    line_input: Option<(ResolvedFont, WritingMode)>,
+    /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
+    forget_lines: bool,
     /// テスト観測用: 塗りブラシと描き先の bitmap を実際に作った回数。
     #[cfg(test)]
     created: (usize, usize),
@@ -220,6 +235,8 @@ impl ViewboxExecutor {
             solid_brushes: HashMap::new(),
             targets: Vec::new(),
             dots: HashMap::new(),
+            line_input: None,
+            forget_lines: false,
             #[cfg(test)]
             created: (0, 0),
             #[cfg(test)]
@@ -299,6 +316,7 @@ impl ViewboxExecutor {
         self.brushes.clear();
         self.solid_brushes.clear();
         self.dots.clear();
+        self.forget_lines = true;
     }
 
     /// 1 フレームの実行。戻り値＝変化有無（`true` なら呼び手が present する）。
@@ -348,6 +366,8 @@ impl ViewboxExecutor {
             mode,
             contract,
             surface,
+            // 自前の供給面の道は世界に触れない。
+            &mut bevy_ecs::world::World::new(),
             &StyleTable::default(),
         )
     }
@@ -406,6 +426,9 @@ mod rig_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_scroll_retain_tests.rs"]
 mod scroll_retain_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_sync_tests.rs"]
+mod sync_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_test_support.rs"]
 pub(crate) mod test_support;

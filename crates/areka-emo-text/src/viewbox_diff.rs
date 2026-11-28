@@ -601,8 +601,6 @@ fn expand_guard_clamp(
 }
 
 /// 行の範囲（送りを含まない区画の座標・整数の物理ピクセル・面で切らない）。
-// まだ結線しない（区画の描き先を描画の木へ替えるときに使い手が付く）。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PxRect {
     pub left: i32,
@@ -611,7 +609,6 @@ pub(crate) struct PxRect {
     pub bottom: i32,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 impl PxRect {
     pub(crate) fn translate(self, dx: i32, dy: i32) -> PxRect {
         PxRect {
@@ -639,9 +636,10 @@ pub(crate) struct LineKey {
     effects: TextEffects,
     origin_bits: (u32, u32),
     k_bits: u32,
+    /// 下線を面の内側へ寄せうる行の、その回の面の範囲（寄せの答えが変われば記録し直す）。
+    pull: Option<(u32, u32)>,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 impl LineKey {
     pub(crate) fn new(index: usize, resident: &Resident, k: f32) -> LineKey {
         let (dx, dy) = resident.transform.offset();
@@ -651,12 +649,17 @@ impl LineKey {
             effects: resident.effects,
             origin_bits: (dx.to_bits(), dy.to_bits()),
             k_bits: k.to_bits(),
+            pull: None,
         }
+    }
+
+    /// 下線の寄せの答え（[`crate::underline::pull_window`]）を鍵に入れる。
+    pub(crate) fn set_pull(&mut self, pull: Option<(u32, u32)>) {
+        self.pull = pull;
     }
 }
 
 /// 区画に置く 1 行（行の番号・記録の鍵・範囲）。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LineSpec {
     pub index: usize,
@@ -667,7 +670,6 @@ pub(crate) struct LineSpec {
 /// 行の範囲＝字の箱 ∪ 測ったはみ出し（下線・帯の広げを合わせた値）を ×k して外向きに丸めた矩形。
 ///
 /// 守りの余白を足さず、面でも行の帯でも切らない（隣の行との重なりは許す）。字を持たない住人は `None`。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn line_range(resident: &Resident, k: f32, overhang: LineOverhang) -> Option<PxRect> {
     let run = match &resident.content {
         ResidentContent::GlyphRun(run) => run,
@@ -691,7 +693,6 @@ pub(crate) fn line_range(resident: &Resident, k: f32, overhang: LineOverhang) ->
 /// 送りの位置 `committed` で範囲が区画の描画面と交わる行を、行の番号の昇順に集める（純粋）。
 ///
 /// `overhangs` は住人と 1:1（足りない行は 0）。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn collect_lines(
     canvas: &ContentCanvas,
     k: f32,

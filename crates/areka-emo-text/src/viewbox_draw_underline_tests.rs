@@ -284,7 +284,16 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
     }
     let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
     let mut render = |surface: &mut crate::surface::TextSurface| {
-        exec.render_styled(&canvas, &window, &font, mode, &contract, surface, &styles)
+        exec.render_styled(
+            &canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            surface,
+            &mut bevy_ecs::world::World::new(),
+            &styles,
+        )
     };
 
     FAIL_RECORDING.set(true);
@@ -355,7 +364,16 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
         }
     }
     let render = |exec: &mut ViewboxExecutor, surface: &mut crate::surface::TextSurface| {
-        exec.render_styled(&canvas, &window, &font, mode, &contract, surface, &styles)
+        exec.render_styled(
+            &canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            surface,
+            &mut bevy_ecs::world::World::new(),
+            &styles,
+        )
     };
     let mut surface = rig.attach(image, 1.0);
     let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
@@ -635,6 +653,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("2 行のフレーム");
@@ -645,6 +664,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("送ったフレーム");
@@ -660,6 +680,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
             mode,
             &contract,
             &mut fresh_surface,
+            &mut rig.world,
             &styles,
         )
         .expect("1 フレームで全部描く");

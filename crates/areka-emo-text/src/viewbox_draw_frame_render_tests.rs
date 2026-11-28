@@ -409,6 +409,7 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
         mode,
         &contract,
         &mut surface,
+        &mut rig.world,
         &styles,
     )
     .expect("render_styled 失敗");

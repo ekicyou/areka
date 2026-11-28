@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
+use bevy_ecs::world::World;
 
 use tracing::warn;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
@@ -20,9 +21,9 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::d2d::D2D1DeviceContextExt;
 
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles};
-#[cfg(test)]
 use super::none_err;
 use super::plan::degrade_if_needed;
+use super::record::LineInput;
 use super::underline::collect_underlines;
 use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
@@ -37,12 +38,15 @@ use crate::layout::{PositionedGlyph, VisibleWindow};
 use crate::look::StyleTable;
 use crate::region::ScaleContract;
 use crate::surface::TextSurface;
-use crate::underline::{StrokeRect, pull_inside, stroke_overhang, stroke_rect};
+use crate::underline::{StrokeRect, pull_inside_at, stroke_overhang, stroke_rect};
 use crate::viewbox::{FramePlan, LineOverhang};
 use crate::writing::WritingMode;
 
 impl ViewboxExecutor {
-    /// 装飾入りの 1 フレームの実行（テストだけの入口 `render` の本体）。
+    /// 装飾入りの 1 フレームの実行（テストだけの入口 `render` の本体）。何か書いたら `true`。
+    ///
+    /// 文字の区画（差し込み口）は行の範囲と集まりを決めて行の節を同期する（`sync_lines`・`world` へ書く）。
+    /// 計画・写し・役割の入れ替えは箱の文字の面（自前の供給面）だけが通る。
     ///
     /// `styles` は当該 actor の装飾の表で、既定の見た目は `font.looks.default`。番号 0 しか
     /// 使われていない行は区間が 1 つになり、既定の見た目が下線も打ち消し線も持たなければ
@@ -65,6 +69,7 @@ impl ViewboxExecutor {
         mode: WritingMode,
         contract: &ScaleContract,
         surface: &mut TextSurface,
+        world: &mut World,
         styles: &StyleTable,
     ) -> Result<bool, TextLayerError> {
         let size = surface.size();
@@ -83,6 +88,24 @@ impl ViewboxExecutor {
         }
         self.stats.line_layout_creations += self.line_store.creations() - creations_before;
 
+        if let Some(lines) = surface.lines_mut() {
+            let input = LineInput {
+                canvas,
+                window,
+                font,
+                mode,
+                contract,
+                size,
+                format: &format,
+                overhangs: &overhangs,
+                styles,
+            };
+            return self.sync_lines(&input, lines, world);
+        }
+        let surface = surface
+            .legacy_mut()
+            .ok_or_else(|| none_err("render_styled: 自前の供給面"))?;
+
         // 消去の要求が立っていたフレームは、FullClear でも字を描く全域の Update でも 1 と数える。
         let clearing = u64::from(self.planner.clear_pending());
         let plan = self
@@ -93,15 +116,6 @@ impl ViewboxExecutor {
         // 描く行は、はみ出し込みで面と重なる行だけゆえ overhangs を渡す。
         let plan = degrade_if_needed(plan, canvas, window, mode, contract, size, &overhangs);
 
-        if matches!(plan, FramePlan::NoChange) {
-            return Ok(false);
-        }
-        // 差し込み口の区画は描画の木へ描くので、ここでは自前の面へ描かずに位置だけ確定する。
-        let Some(surface) = surface.legacy_mut() else {
-            self.planner.commit(canvas, window, mode, contract, &plan);
-            self.stats.full_clears += clearing;
-            return Ok(true);
-        };
         match &plan {
             FramePlan::NoChange => Ok(false),
 
@@ -143,7 +157,7 @@ impl ViewboxExecutor {
                 let bound = (size.0 as f32 / k, size.1 as f32 / k);
                 let mut draws: Vec<(usize, LineDraw)> = Vec::new();
                 for &index in draw_lines {
-                    let pull = (index >= window.first_visible_line).then_some(bound);
+                    let pull = (index >= window.first_visible_line).then_some((bound, 0.0));
                     if let Some(draw) = self.line_draw(
                         index,
                         &canvas.residents[index],
@@ -314,8 +328,9 @@ impl ViewboxExecutor {
 
     /// 1 住人の描きの部品（原点・行 TextLayout・ホバー・下線・印）を組む。字を持たない住人は `None`。
     ///
-    /// 原点は住人の平行移動にブロック軸の `block_offset` を足した所。`pull` が在れば下線をその範囲
-    /// （画像の画素）の内側へ寄せる。ブラシ生成と `SetDrawingEffect` の失敗は `error!`＋`Err`。
+    /// 原点は住人の平行移動にブロック軸の `block_offset` を足した所。`pull` が `(範囲, ずらし)` で在れば、
+    /// 原点からブロック軸に `ずらし` だけ動いた面の範囲（画像の画素）の内側へ下線を寄せる。
+    /// ブラシ生成と `SetDrawingEffect` の失敗は `error!`＋`Err`。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn line_draw(
         &mut self,
@@ -327,7 +342,7 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         k: f32,
         block_offset: f32,
-        pull: Option<(f32, f32)>,
+        pull: Option<((f32, f32), f32)>,
     ) -> Result<Option<LineDraw>, TextLayerError> {
         let (run, choice) = match &resident.content {
             ResidentContent::GlyphRun(run) => (run, None),
@@ -449,7 +464,7 @@ impl ViewboxExecutor {
                 .map(|recorded| {
                     let rect = stroke_rect(&recorded.raw, (0.0, 0.0));
                     let rect = match pull {
-                        Some(bound) => pull_inside(rect, row, mode, bound),
+                        Some((bound, shift)) => pull_inside_at(rect, row, mode, bound, shift),
                         None => rect,
                     };
                     let rect = D2D_RECT_F {
@@ -520,16 +535,17 @@ impl ViewboxExecutor {
             line.extent,
             mode,
             &line.ids,
+            scale,
             |l| {
                 apply_font_ranges(l, &line.runs, styles, default, &fonts)?;
                 if line.underlines.is_empty() {
-                    return Ok(LineOverhang::default());
+                    return Ok((LineOverhang::default(), Vec::new()));
                 }
                 let strokes: Vec<_> = collect_underlines(l, &line.underlines, scale, (0.0, 0.0))?
                     .iter()
                     .map(|r| stroke_rect(&r.raw, (0.0, 0.0)))
                     .collect();
-                Ok(stroke_overhang(&strokes, mode, line.extent))
+                Ok((stroke_overhang(&strokes, mode, line.extent), strokes))
             },
         )?;
         Ok((layout, line))
