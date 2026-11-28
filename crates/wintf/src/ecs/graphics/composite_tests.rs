@@ -418,7 +418,10 @@ fn entry(id: u64) -> DamageEntry {
     DamageEntry {
         id,
         shape: id,
-        kind: EntryKind::Draw { unbounded: false },
+        kind: EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false,
+        },
         parent: None,
         end: 1,
         bounds: PxRect {

@@ -29,6 +29,8 @@ mod composite_damage_tests;
 #[cfg(test)]
 mod composite_group_tests;
 #[cfg(test)]
+mod composite_read_damage_tests;
+#[cfg(test)]
 mod composite_scroll_tests;
 #[cfg(test)]
 mod composite_tests;

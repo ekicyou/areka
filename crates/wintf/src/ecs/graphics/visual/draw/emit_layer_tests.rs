@@ -594,8 +594,20 @@ fn faded_red_blue_with_entries() -> (Vec<DrawCommand>, Vec<super::diff::DamageEn
     );
     let entries = vec![
         entry(EntryKind::Opacity, px(0, 0, 16, 16)),
-        entry(EntryKind::Draw { unbounded: false }, px(0, 0, 8, 8)),
-        entry(EntryKind::Draw { unbounded: false }, px(4, 4, 12, 12)),
+        entry(
+            EntryKind::Draw {
+                unbounded: false,
+                unscrollable: false,
+            },
+            px(0, 0, 8, 8),
+        ),
+        entry(
+            EntryKind::Draw {
+                unbounded: false,
+                unscrollable: false,
+            },
+            px(4, 4, 12, 12),
+        ),
     ];
     (commands, entries)
 }

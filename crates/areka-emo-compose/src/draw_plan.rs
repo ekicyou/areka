@@ -2,23 +2,38 @@
 
 use areka_emo_atlas::ElementId;
 
-use crate::method::ComposeMethod;
+use crate::method::{BlendKind, BlendMode, ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
 use crate::plan::Extent;
 
-/// 重ね方（D2D の合成モードへの写しは emo-present の 1 か所）。
+/// 計画の重ね方（D2D の値への写しは emo-present の 1 か所）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mix {
-    /// 普通に重ねる。
-    SourceOver,
-    /// 合成の後の α をベースのままにして重ねる。
-    SourceAtop,
-    /// ベースの下へ差し込む。
-    DestinationOver,
-    /// 範囲の中を透過も含めて置き換える。
-    Copy,
-    /// ベースの α に掛ける（色はベースのまま）。
-    DestinationIn,
+    /// D2D の重ね方。
+    Composite(CompositeRule),
+    /// D2D のブレンド（`SOURCE_ATOP` で閉じる組も）。
+    Blend(BlendMode),
+}
+
+impl Mix {
+    /// 普通に重ねる（`d2d-source-over`）。
+    pub const SOURCE_OVER: Mix = Mix::Composite(CompositeRule::SourceOver);
+}
+
+impl std::fmt::Display for Mix {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Mix::Composite(c) => write!(f, "d2d-{}", c.name()),
+            Mix::Blend(BlendMode {
+                kind,
+                source_atop: false,
+            }) => write!(f, "d2d-{}", kind.name()),
+            Mix::Blend(BlendMode {
+                kind,
+                source_atop: true,
+            }) => write!(f, "d2d-{}-source-atop", kind.name()),
+        }
+    }
 }
 
 /// 整数の矩形（左上と大きさ）。
@@ -81,13 +96,22 @@ pub struct DrawPlan {
 
 /// 語 → 重ね方の 1 か所の写し。描けない語は `None`。
 pub(crate) fn mix_of(method: &ComposeMethod) -> Option<Mix> {
+    let rule = |c| Some(Mix::Composite(c));
     match method {
-        ComposeMethod::Overlay | ComposeMethod::Asis | ComposeMethod::Base => Some(Mix::SourceOver),
-        ComposeMethod::OverlayFast => Some(Mix::SourceAtop),
-        ComposeMethod::Interpolate => Some(Mix::DestinationOver),
-        ComposeMethod::Replace => Some(Mix::Copy),
-        ComposeMethod::Reduce => Some(Mix::DestinationIn),
-        _ => None,
+        ComposeMethod::Overlay | ComposeMethod::Asis | ComposeMethod::Base => {
+            Some(Mix::SOURCE_OVER)
+        }
+        ComposeMethod::OverlayFast => rule(CompositeRule::SourceAtop),
+        ComposeMethod::Interpolate => rule(CompositeRule::DestinationOver),
+        ComposeMethod::Replace => rule(CompositeRule::BoundedSourceCopy),
+        ComposeMethod::Reduce => rule(CompositeRule::DestinationIn),
+        ComposeMethod::Composite(c) => rule(*c),
+        ComposeMethod::Blend(BlendMode {
+            kind: BlendKind::Dissolve,
+            source_atop: true,
+        }) => None,
+        ComposeMethod::Blend(m) => Some(Mix::Blend(*m)),
+        ComposeMethod::Auto | ComposeMethod::Unknown(_) => None,
     }
 }
 
@@ -98,32 +122,67 @@ mod plan_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use areka_parsers::shell::BLEND_ELEMENT_WORDS;
+    use areka_parsers::shell::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
+
+    const GLOW: [&str; 4] = [
+        "blend-add-glow",
+        "blend-add-glow-fast",
+        "blend-color-dodge-glow",
+        "blend-color-dodge-glow-fast",
+    ];
 
     #[test]
     fn mix_table_per_word() {
         let t = |w: &str| mix_of(&ComposeMethod::from_name(w));
-        assert_eq!(t("overlay"), Some(Mix::SourceOver));
-        assert_eq!(t("add"), Some(Mix::SourceOver));
-        assert_eq!(t("bind"), Some(Mix::SourceOver));
-        assert_eq!(t("overlay-fast"), Some(Mix::SourceAtop));
-        assert_eq!(t("overlayfast"), Some(Mix::SourceAtop));
-        assert_eq!(t("interpolate"), Some(Mix::DestinationOver));
-        assert_eq!(t("replace"), Some(Mix::Copy));
-        assert_eq!(t("asis"), Some(Mix::SourceOver));
-        assert_eq!(t("base"), Some(Mix::SourceOver));
-        assert_eq!(t("reduce"), Some(Mix::DestinationIn));
+        let rule = |c| Some(Mix::Composite(c));
+        assert_eq!(t("overlay"), Some(Mix::SOURCE_OVER));
+        assert_eq!(t("add"), Some(Mix::SOURCE_OVER));
+        assert_eq!(t("bind"), Some(Mix::SOURCE_OVER));
+        assert_eq!(t("overlay-fast"), rule(CompositeRule::SourceAtop));
+        assert_eq!(t("overlayfast"), rule(CompositeRule::SourceAtop));
+        assert_eq!(t("interpolate"), rule(CompositeRule::DestinationOver));
+        assert_eq!(t("replace"), rule(CompositeRule::BoundedSourceCopy));
+        assert_eq!(t("asis"), Some(Mix::SOURCE_OVER));
+        assert_eq!(t("base"), Some(Mix::SOURCE_OVER));
+        assert_eq!(t("reduce"), rule(CompositeRule::DestinationIn));
+        assert_eq!(t("d2d-source-copy"), rule(CompositeRule::SourceCopy));
+        assert_eq!(t("d2d-xor"), rule(CompositeRule::Xor));
+        assert_eq!(
+            t("blend-multiply"),
+            Some(Mix::Blend(BlendMode::new(BlendKind::Multiply)))
+        );
+        assert_eq!(
+            t("blend-screen-fast"),
+            Some(Mix::Blend(BlendMode::atop(BlendKind::Screen)))
+        );
+        assert_eq!(
+            t("d2d-dissolve"),
+            Some(Mix::Blend(BlendMode::new(BlendKind::Dissolve)))
+        );
+        assert_eq!(
+            mix_of(&ComposeMethod::Blend(BlendMode::atop(BlendKind::Dissolve))),
+            None
+        );
         assert_eq!(t("auto"), None);
         assert_eq!(t("nonsense"), None);
     }
 
     #[test]
-    fn blend_spellings_stay_undrawable() {
-        for w in BLEND_ELEMENT_WORDS {
+    fn only_glow_spellings_stay_undrawable() {
+        for w in BLEND_ELEMENT_WORDS.iter().chain(D2D_ELEMENT_WORDS) {
             let m = ComposeMethod::from_name(w);
-            assert_eq!(mix_of(&m), None, "{w}: {m:?}");
-            assert!(!m.is_implemented(), "{w}");
-            assert!(!crate::method::is_implemented_name(w), "{w}");
+            let drawable = !GLOW.contains(w);
+            assert_eq!(mix_of(&m).is_some(), drawable, "{w}: {m:?}");
+            assert_eq!(m.is_implemented(), drawable, "{w}");
+            assert_eq!(crate::method::is_implemented_name(w), drawable, "{w}");
+        }
+    }
+
+    #[test]
+    fn canonical_names_round_trip_through_mix() {
+        for w in D2D_ELEMENT_WORDS {
+            let mix = mix_of(&ComposeMethod::from_name(w)).expect(w);
+            assert_eq!(mix.to_string(), *w);
         }
     }
 
@@ -137,6 +196,9 @@ mod tests {
             "reduce",
             "auto",
             "blend-add",
+            "d2d-plus",
+            "blend-add-glow",
+            "blend-color-dodge-glow-fast",
             "x",
         ] {
             let m = ComposeMethod::from_name(w);
