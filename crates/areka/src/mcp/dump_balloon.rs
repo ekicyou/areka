@@ -89,8 +89,9 @@ fn answer(world: &World, args: &Args) -> Option<Step> {
         return failed("picture size mismatch");
     }
     // 呼び出しを受けた時点の文字の面の写しを積む。読み出しは後のフレームで覗く。
-    let pending = match surface.begin_read_back() {
-        Ok(pending) => pending,
+    let pending = match surface.begin_read_back(world) {
+        Ok(Some(pending)) => pending,
+        Ok(None) => return None,
         Err(e) => return failed(&e.to_string()),
     };
     // 矢印が出ていれば印の面（バルーンの絵全体の物理寸・窓の原点）の写しも同じ時点で積む。

@@ -51,6 +51,11 @@ impl LineNodes {
         }
     }
 
+    /// 送りの節。
+    pub(crate) fn scroll(&self) -> Entity {
+        self.scroll
+    }
+
     /// 送りの節の位置を `scroll_offset` に、子の集まりを `lines`（行の番号の昇順）に合わせる。
     ///
     /// 鍵の違う行と新しい行だけ `record` を呼ぶ。`record` が失敗したら、その回の残りを書かず、

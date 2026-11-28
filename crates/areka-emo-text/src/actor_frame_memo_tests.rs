@@ -264,8 +264,8 @@ fn read_back_is_the_same_with_and_without_the_memo() {
             .frame_memo = None;
         dropped.frame(at);
         assert_eq!(
-            super::test_support::read_back(&kept.rt, &actor),
-            super::test_support::read_back(&dropped.rt, &actor),
+            super::test_support::read_back(&kept.rt, &kept.world, &actor),
+            super::test_support::read_back(&dropped.rt, &dropped.world, &actor),
             "t={at} hover={hover:?} で覚えの有無の画素が同じ"
         );
     }
@@ -351,8 +351,8 @@ fn read_back_is_the_same_with_and_without_the_break_memo() {
             .break_memo = Default::default();
         dropped.frame(at);
         assert_eq!(
-            super::test_support::read_back(&kept.rt, &actor),
-            super::test_support::read_back(&dropped.rt, &actor),
+            super::test_support::read_back(&kept.rt, &kept.world, &actor),
+            super::test_support::read_back(&dropped.rt, &dropped.world, &actor),
             "t={at} 手順 {step} で区切りの覚えの有無の画素が同じ"
         );
     }

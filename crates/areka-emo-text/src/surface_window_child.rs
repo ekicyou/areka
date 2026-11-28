@@ -1,9 +1,6 @@
-//! # surface_window_child — 文字の面の片付けと、箱の文字の面（シェルの窓の直接の子）の装着・当たりのマスク
+//! 自前のスワップチェーンの供給面をシェルの窓の直接の子として挿す・消す口と、字の矩形の当たりのマスク。
 //!
-//! `surface.rs` の子（`#[path]`）。供給面の生成は親の `TextSurface::create` を共有し、ここは
-//! 「窓の子として挿す・消す」「表示されている字の矩形で当たりのマスクを焼く」と、
-//! 差し込み口・窓の子のどちらの面も外す片付け `TextSurface::release`
-//! を持つ。
+//! `surface_swapchain.rs` の子（`#[path]`）。供給面の生成は親の `SwapChainSurface::create` を共有する。
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
@@ -11,9 +8,9 @@ use bevy_ecs::prelude::*;
 use std::sync::Arc;
 use windows::UI::Composition::Compositor;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
-use wintf::ecs::{AlphaMaskResource, Arrangement, GraphicsCore, HitTest, Visual, VisualGraphics};
+use wintf::ecs::{AlphaMaskResource, GraphicsCore, HitTest, Visual, VisualGraphics};
 
-use super::{TextSurface, physical_arrangement};
+use super::{SwapChainSurface, physical_arrangement};
 use crate::TextLayerError;
 use crate::choice::HitRectPx;
 
@@ -122,8 +119,8 @@ pub(crate) fn set_child_hit_cells(
     }
 }
 
-impl TextSurface {
-    /// 箱の文字の面の装着（UI スレッド・`&mut World`）: 供給面を [`Self::attach`] と同じ手順で作り、
+impl SwapChainSurface {
+    /// 箱の文字の面の装着（UI スレッド・`&mut World`）: 供給面を作り、
     /// **シェルの窓の直接の子**の entity（`Visual`＋`VisualGraphics`＋物理 px の `Arrangement`＋
     /// 字の矩形のマスクの当たり判定）として窓の `Children` の `index` 番目へ挿す（`index` が子の数を
     /// 超えれば末尾）。
@@ -140,7 +137,7 @@ impl TextSurface {
         core: &GraphicsCore,
         physical_size: (u32, u32),
         physical_offset: (f32, f32),
-    ) -> Result<TextSurface, TextLayerError> {
+    ) -> Result<SwapChainSurface, TextLayerError> {
         if world.get_entity(window).is_err() {
             tracing::error!(
                 ?window,
@@ -171,12 +168,10 @@ impl TextSurface {
         Ok(surface)
     }
 
-    /// 箱の文字の面の片付け: 窓の子の entity を消す（`ChildOf` により窓の `Children` からも外れる）。
-    /// 差し込み口へ装着した面（窓の子を持たない）に呼ぶのは呼び手の誤りで、`warn!` して何も消さない
-    /// （差し込み口の寿命は emo-present の領分）。
+    /// 窓の子の面の片付け: 窓の子の entity を消す（`ChildOf` により窓の `Children` からも外れる）。
     pub fn despawn_window_child(self, world: &mut World) {
         let Some(entity) = self.window_child else {
-            tracing::warn!("despawn_window_child: 窓の子を持たない面（差し込み口の面）は消さない");
+            tracing::warn!("despawn_window_child: 窓の子を持たない面は消さない");
             return;
         };
         if !world.despawn(entity) {
@@ -187,38 +182,15 @@ impl TextSurface {
         }
     }
 
-    /// 面の片付け（描いた後に描画範囲が潰れたとき）: 差し込み口へ装着した面は、差し込み口
-    /// `slot` から文字の層の部品（`VisualGraphics`・`Arrangement`）を外す。`VisualGraphics` の外しで
-    /// wintf が親の Visual から文字の絵を外し、差し込み口の entity と窓の `Children` の並びは残るので、
-    /// 付け直しの装着で wintf の `visual_sync` が `Children` の順（差し込み口が枠の面より手前）に入れ直す。
-    /// 窓の子の面は [`Self::despawn_window_child`] と同じに窓の子ごと消す（`slot` は読まない）。
-    /// 差し込み口が居なければ `warn!` して何もしない（差し込み口の寿命は emo-present の領分）。
-    pub fn release(self, world: &mut World, slot: Entity) {
-        if self.window_child.is_some() {
-            self.despawn_window_child(world);
-            return;
-        }
-        let Ok(mut entity) = world.get_entity_mut(slot) else {
-            tracing::warn!(
-                ?slot,
-                "release: 差し込み口の entity が居ない——文字の面を外せない"
-            );
-            return;
-        };
-        entity.remove::<(VisualGraphics, Arrangement)>();
-        world.flush();
-    }
-
     /// 箱の文字の面の当たり判定を、表示されている字の矩形の集まり（面の左上を原点とする物理 px）へ
-    /// 合わせる。前に焼いた集まりと同じなら何もしない。差し込み口へ装着した面（窓の子を
-    /// 持たない）は何もしない（普通のバルーンの窓の当たり判定は emo-present の領分）。
+    /// 合わせる。前に焼いた集まりと同じなら何もしない。
     pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
         if let Some(entity) = self.window_child {
             self.hit_mask.update(world, entity, self.size, cells);
         }
     }
 
-    /// 窓の子として装着した面の entity（差し込み口へ装着した面は `None`）。
+    /// 窓の子として装着した面の entity。
     pub fn window_child(&self) -> Option<Entity> {
         self.window_child
     }

@@ -25,7 +25,7 @@ fn text_surface_opaque(harness: &SpineHarness, actor: &ActorKey) -> usize {
     let bytes = rt
         .surface(actor)
         .expect("装着済み")
-        .read_back()
+        .read_back(&harness.world)
         .expect("読み戻せる");
     opaque_count(&bytes)
 }

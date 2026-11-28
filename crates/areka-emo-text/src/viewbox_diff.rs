@@ -632,7 +632,6 @@ impl PxRect {
 ///
 /// 字・書式・行の中の印・ホバーと帯・装飾は住人の中身ごと比べ、原点と k はビットで比べる。
 /// 書体や印の見た目など住人の外の入力が変わったときは、覚えた鍵を呼び手が全部忘れる。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LineKey {
     index: usize,

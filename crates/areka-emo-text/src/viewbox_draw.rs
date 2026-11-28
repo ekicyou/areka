@@ -14,9 +14,9 @@
 //! `render_styled`（`viewbox_draw_render.rs`）は「書式の確保 → 全住人の行 TextLayout の確保と実測
 //! インクはみ出しの収集 → 計画取得（[`ScrollPlanner::plan_with_overhangs`]）→ 縮退の判定（書式の
 //! 組み直し・想定外不整合なら全域）→ 保持ピクセルの面内 blit
-//! （[`TextSurface::copy_front_to_back_shifted`](crate::surface::TextSurface::copy_front_to_back_shifted)）→
+//! （[`SwapChainSurface::copy_front_to_back_shifted`](crate::surface::SwapChainSurface::copy_front_to_back_shifted)）→
 //! ダーティ矩形ごとの限定描画 → 面の役割交換
-//! （[`TextSurface::flip`](crate::surface::TextSurface::flip)）→ 計画の確定（[`ScrollPlanner::commit`]）」の
+//! （[`SwapChainSurface::flip`](crate::surface::SwapChainSurface::flip)）→ 計画の確定（[`ScrollPlanner::commit`]）」の
 //! 順で行い、変化有無（present 要否）を返す。[`FramePlan::NoChange`] は blit も描画も present も行わない
 //! （`Ok(false)`・全カウンタ増分 0）。
 //!

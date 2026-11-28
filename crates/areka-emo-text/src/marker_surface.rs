@@ -41,7 +41,7 @@ use crate::TextLayerError;
 use crate::draw::create_d2d_target_bitmap;
 use crate::region::ScaleContract;
 use crate::scroll_marker::MarkerKind;
-use crate::surface::{TextSurface, device_err};
+use crate::surface::{SwapChainSurface, device_err};
 
 /// 面に描く 1 つの矢印: 種類・左上（面の左上を原点とする image px）・絵（原寸・乗算済み BGRA）。
 #[derive(Debug, Clone, PartialEq)]
@@ -51,9 +51,9 @@ pub struct PlacedMarker {
     pub image: Arc<MarkerImage>,
 }
 
-/// 場所ごとに 1 枚の印の面（窓の子の [`TextSurface`] と、矢印を描く専用の D2D DC）。
+/// 場所ごとに 1 枚の印の面（窓の子の [`SwapChainSurface`] と、矢印を描く専用の D2D DC）。
 pub struct MarkerSurface {
-    surface: TextSurface,
+    surface: SwapChainSurface,
     dc: ID2D1DeviceContext,
     /// 窓のクライアント原点から面の左上までの物理 px（当たりの写しの原点）。
     offset: (f32, f32),
@@ -111,7 +111,7 @@ impl MarkerSurface {
         let dc = d2d
             .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
             .map_err(device_err("CreateDeviceContext(MarkerSurface)"))?;
-        let surface = TextSurface::attach_window_child(
+        let surface = SwapChainSurface::attach_window_child(
             world,
             window,
             child_index,
@@ -232,7 +232,7 @@ impl MarkerSurface {
     }
 
     /// 文字の面と同じ型の供給面（`dump_balloon` の読み戻し）。
-    pub fn surface(&self) -> &TextSurface {
+    pub fn surface(&self) -> &SwapChainSurface {
         &self.surface
     }
 

@@ -34,7 +34,7 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface = TextSurface::attach_window_child(
+    let surface = SwapChainSurface::attach_window_child(
         &mut world,
         window,
         1,
@@ -117,7 +117,7 @@ fn window_child_index_past_end_is_clamped_to_last() {
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface = TextSurface::attach_window_child(
+    let surface = SwapChainSurface::attach_window_child(
         &mut world,
         window,
         99,
@@ -142,7 +142,7 @@ fn window_child_attach_fails_without_panic_when_window_missing() {
     world.despawn(window);
     let before = world.query::<Entity>().iter(&world).count();
 
-    let err = TextSurface::attach_window_child(
+    let err = SwapChainSurface::attach_window_child(
         &mut world,
         window,
         0,
@@ -164,13 +164,10 @@ fn window_child_attach_fails_without_panic_when_window_missing() {
 /// 差し込み口へ装着した面は窓の子を持たない（片付けの対象は窓の子の面だけ）。
 #[test]
 fn slot_attached_surface_has_no_window_child() {
-    let (_dq, compositor) = make_dispatcher_and_compositor();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-
     let mut world = World::new();
     let (window, slot, _picture) = spawn_window_with_slot_and_picture(&mut world);
     let binding = TextSlotBinding::new(slot, window, 1.0, (10, 8), (10, 8));
-    let surface = TextSurface::attach(&mut world, &binding, &compositor, &core, (2, 2), (0.0, 0.0))
+    let surface = crate::surface::TextSurface::attach(&mut world, &binding, (2, 2), (0.0, 0.0))
         .expect("attach 失敗");
     assert_eq!(surface.window_child(), None);
 }

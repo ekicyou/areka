@@ -325,7 +325,7 @@ impl Frontend {
             .borrow()
             .surface(&ActorKey::from("0"))
             .expect("前提: バルーンの文字の面が在る")
-            .read_back()
+            .read_back(&self.world)
             .expect("文字の面の読み戻し")
     }
 }

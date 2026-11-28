@@ -604,7 +604,7 @@ impl DrawExecutor {
 
     /// 可視窓を全域再描画して TextSurface の front（`front_tex`）へ焼く
     /// （失敗は `error!`＋`Err`・panic 禁止。提示（swapchain Present）は
-    /// [`TextSurface::present`] の領分——呼び手が本 render の後に呼ぶ）。
+    /// [`SwapChainSurface::present`](crate::surface::SwapChainSurface::present) の領分——呼び手が本 render の後に呼ぶ）。
     ///
     /// 全域再描画の構造: 資源確定（可謬・BeginDraw 前）→ 透明 clear →
     /// `SetTransform(scale(k))` 一点 → 可視窓の行を `DrawTextLayout` → EndDraw。
@@ -776,6 +776,9 @@ fn create_target_bitmap(
     dc: &ID2D1DeviceContext,
     surface: &TextSurface,
 ) -> Result<ID2D1Bitmap1, TextLayerError> {
+    let surface = surface
+        .legacy()
+        .ok_or_else(|| none_err("DrawExecutor: 自前の供給面でない"))?;
     create_d2d_target_bitmap(dc, surface.front_tex())
 }
 

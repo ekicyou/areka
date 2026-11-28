@@ -79,7 +79,7 @@
   - _Depends: 2.1_
   - _Dispatch: standard — wintf の既存のテストの frame の形を写す_
   - _Requirements: 8.5, 9.3, 9.7_
-- [ ] 4.2 文字の区画の描き先を差し込み口の描画面の持ち主の取っ手にする
+- [x] 4.2 文字の区画の描き先を差し込み口の描画面の持ち主の取っ手にする
   - 差し込み口の実体に `OwnSurface` と物理ピクセルの `Arrangement`（拡大 1）を足し、子に送りの節を 1 つ作る付け、位置だけ・寸の書き換え、送りの節を部分木ごと消して部品を外す片付け（差し込み口が先に消えていれば何もしない）、入れ物の読み戻しの包みを置く。差し込み口の `Name`・`Visual`・`HitTest` には触らない
   - 固定の層の差し込み点を「区画の描画面の部分木の外・区画の持ち主の直前」の意味へ言い直して取っ手の欄に持つ（絵は描かない）
   - まだ移していない印と箱の面のために、今の自前のスワップチェーンの型はその 2 つだけが使う形で残す
@@ -203,3 +203,4 @@
 - `LineNodes::sync` は記録の失敗で `Err` を返すだけで `error!` を出さない。失敗の `error!` は記録の閉包（3.3）か呼び手（4.3）で 1 行出す。
 - 記録の失敗の `error!` は `record_line`（`device_err`）が 1 行出す。4.3 の閉包は `Err` をそのまま `LineNodes::sync` へ渡し、記録し直さない。装置の替わりで実行部（記録の DC）を捨てる前に、その DC で記録した列を持つ行の節を捨てる（4.3）。
 - テストの足場の `render_frame` は `PostLayout → PreRenderSurface → RenderSurface` だけを回す（`Draw`・`Composition`・`GraphicsSetup` は回さない）。WUC の木を見るテスト（8.3）と装置の失いのテスト（4.3）は `Composition`・`GraphicsSetup` を明示して回す。`Rig` は 4.4 まで古い `core`/`world` を残す。木の側の命令の列は `tree_world().resource::<GraphicsCore>()` で記録する（`rig.core` で記録した列は描けない）。
+- 4.2 のつなぎ（4.3 で外す）: `render_styled` の区画の道は描かずに計画を確かめて `Ok(true)` を返す・`present_actor` が区画の付けでも WUC の Compositor を待つ・`set_offset`/`set_size`/`scroll_node` の `expect(dead_code)`。組み立ての窓で赤のテストは emo-text の lib 40・結合 30・areka-runtime 1（`receivers_follow_tests::a_preview_of_a_future_script_keeps_the_shown_glyphs_in_place`）。

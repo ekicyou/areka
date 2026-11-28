@@ -56,7 +56,11 @@ fn render_items(
     executor
         .render(&canvas, &window, font, mode, contract, surface)
         .expect("DrawExecutor::render 失敗");
-    surface.read_back().expect("read_back 失敗")
+    surface
+        .legacy()
+        .expect("自前の供給面")
+        .read_back()
+        .expect("read_back 失敗")
 }
 
 /// 非透明ピクセルの外接範囲 (min_x, min_y)（インクなしは None）。
@@ -445,7 +449,7 @@ fn image_and_surface_seam_residents_warn_and_skip() {
     result.expect("シーム住人があっても render は成功する（skip 継続）");
     assert!(warns >= 1, "シーム住人の描画要求は warn を記録する");
     assert_eq!(errors, 0);
-    let bytes = surface.read_back().expect("read_back 失敗");
+    let bytes = surface.read_back(&rig.world).expect("read_back 失敗");
     assert!(
         bytes.iter().all(|&b| b == 0),
         "シーム住人は実挙動なし＝インクを一切描かない（R8.5）"

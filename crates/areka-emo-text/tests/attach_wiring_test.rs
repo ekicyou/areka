@@ -191,8 +191,8 @@ fn two_actors_are_routed_to_their_own_targets_and_draw_independently() {
 
     // 各供給面の readback 寸が対応 target のバルーン原寸（validrect 全域・k=1.0）と一致
     // ＝ actor→target の振り分けが原寸レベルで正しい。
-    let bytes0 = read_back(&rt, &sakura);
-    let bytes1 = read_back(&rt, &kero);
+    let bytes0 = read_back(&rt, &world, &sakura);
+    let bytes1 = read_back(&rt, &world, &kero);
     assert_eq!(
         bytes0.len(),
         (140 * 80 * 4) as usize,
@@ -228,13 +228,13 @@ fn two_actors_are_routed_to_their_own_targets_and_draw_independently() {
         present_at(&mut rt, &mut world, ms(2000)).expect("追記後フレーム");
     }
     let rt = runtime.borrow();
-    let ink0_after = opaque_count(&read_back(&rt, &sakura));
+    let ink0_after = opaque_count(&read_back(&rt, &world, &sakura));
     assert!(
         ink0_after > ink0,
         "\\0 の追記でインクが増える: {ink0} -> {ink0_after}"
     );
     assert_eq!(
-        read_back(&rt, &kero),
+        read_back(&rt, &world, &kero),
         bytes1,
         "\\0 の更新は \\1 の供給面へ波及しない（バイト同一＝独立描画）"
     );
@@ -268,7 +268,7 @@ fn single_actor_attaches_only_to_its_own_target() {
     assert!(!rt.is_attached(&kero), "発話しない \\1 は装着されない");
     assert!(rt.surface(&kero).is_none(), "\\1 の供給面は生成されない");
     assert!(
-        opaque_count(&read_back(&rt, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
         "\\0 のテキストが自分のバルーンへ描画される"
     );
     assert!(
@@ -306,7 +306,7 @@ fn unregistered_actor_accumulates_without_disturbing_registered_actor() {
     assert!(rt.is_attached(&sakura), "結線済み \\0 は装着される");
     assert!(!rt.is_attached(&kero), "未結線 \\1 は装着されない");
     assert!(
-        opaque_count(&read_back(&rt, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
         "\\0 の描画は未結線 actor の存在に乱されない"
     );
     let kero_state = rt
@@ -324,7 +324,7 @@ fn unregistered_actor_accumulates_without_disturbing_registered_actor() {
         "後追い結線の次フレームで \\1 も装着される"
     );
     assert!(
-        opaque_count(&read_back(&rt, &kero)) > 0,
+        opaque_count(&read_back(&rt, &world, &kero)) > 0,
         "蓄積されていた \\1 のテキストが自分のバルーンへ描画される"
     );
 }
@@ -391,7 +391,7 @@ fn from_view_reads_physical_size_so_image_space_stays_k_invariant() {
         "供給面は ceil(validrect 寸 × k)＝native の k 倍（旧実装では k に依らず native 相当へ潰れる）"
     );
     assert!(
-        opaque_count(&read_back(&rt, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
         "k=2 の供給面へ実際に文字が描かれる（寸だけ合って空表示、を排除）"
     );
 }

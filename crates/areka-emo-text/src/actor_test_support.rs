@@ -287,10 +287,10 @@ pub(crate) fn physical(size: (u32, u32), k: f32) -> (u32, u32) {
 }
 
 /// actor の供給面を読み戻す（BGRA 密配列）。
-pub(crate) fn read_back(rt: &TextLayerRuntime, actor: &ActorKey) -> Vec<u8> {
+pub(crate) fn read_back(rt: &TextLayerRuntime, world: &World, actor: &ActorKey) -> Vec<u8> {
     rt.surface(actor)
         .expect("供給面")
-        .read_back()
+        .read_back(world)
         .expect("read_back")
 }
 

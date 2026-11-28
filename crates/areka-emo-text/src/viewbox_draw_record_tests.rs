@@ -91,6 +91,7 @@ fn replay(
     list: &ID2D1CommandList,
     offset: (i32, i32),
 ) -> Vec<u8> {
+    let surface = surface.legacy_mut().expect("自前の供給面");
     let target = exec.target_for(surface.back_tex()).expect("描き先");
     // SAFETY: 生きている DC と描き先。描いた後に的を外す。
     unsafe {

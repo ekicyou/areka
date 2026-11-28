@@ -286,20 +286,22 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
     );
 
     // 注入時刻フレームごとの進行（reveal interval=50 ms 〔duration 由来〕・r=[0, 50, 100] ms）。
-    let read = |rt: &TextLayerRuntime| -> usize { opaque_count(&read_back(rt, &actor)) };
-    let n1 = read(&rt);
+    let read = |rt: &TextLayerRuntime, world: &World| -> usize {
+        opaque_count(&read_back(rt, world, &actor))
+    };
+    let n1 = read(&rt, &world);
     assert!(n1 > 0, "t=0ms で 1 グリフ目が可視（非透明ピクセルあり）");
 
     let entities_after_attach = world.entities().len();
     present_frame(&mut rt, &mut world, at_ms(60)).expect("フレーム t=60ms");
-    let n2 = read(&rt);
+    let n2 = read(&rt, &world);
     assert!(
         n2 > n1,
         "t=60ms で 2 グリフ目まで可視（ピクセル単調増加）: {n1} -> {n2}"
     );
 
     present_frame(&mut rt, &mut world, at_ms(110)).expect("フレーム t=110ms");
-    let n3 = read(&rt);
+    let n3 = read(&rt, &world);
     assert!(n3 > n2, "t=110ms で 3 グリフ目まで可視: {n2} -> {n3}");
 
     // 配置の覚え: 見える字が増えたフレームは作り直し、入力が同じフレームは作り直さない。
@@ -312,7 +314,7 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
         Some(rebuilds),
         "同じ入力は作り直さない"
     );
-    assert_eq!(read(&rt), n3, "覚えた答えで描いても画素は同じ");
+    assert_eq!(read(&rt, &world), n3, "覚えた答えで描いても画素は同じ");
 
     assert_eq!(
         world.entities().len(),
@@ -326,7 +328,7 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
 
     rt.apply_cue(&cue("0", ms(150), CueCommand::Clear));
     present_frame(&mut rt, &mut world, at_ms(200)).expect("Clear 後フレーム");
-    assert_eq!(read(&rt), 0, "Clear 後の供給面は全域透明へ戻る");
+    assert_eq!(read(&rt, &world), 0, "Clear 後の供給面は全域透明へ戻る");
 }
 
 /// 観測可能な完了状態: 登録済み actor に対して present_frame 後の
@@ -438,21 +440,23 @@ fn clear_all_clears_every_attached_actor_render_not_just_cue_actor() {
     );
 
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("装着＋描画フレーム");
-    let read = |rt: &TextLayerRuntime, a: &ActorKey| -> usize { opaque_count(&read_back(rt, a)) };
-    assert!(read(&rt, &sakura) > 0, "actor 0 にインクが載る");
-    assert!(read(&rt, &kero) > 0, "actor 1 にインクが載る");
+    let read = |rt: &TextLayerRuntime, a: &ActorKey, world: &World| -> usize {
+        opaque_count(&read_back(rt, world, a))
+    };
+    assert!(read(&rt, &sakura, &world) > 0, "actor 0 にインクが載る");
+    assert!(read(&rt, &kero, &world) > 0, "actor 1 にインクが載る");
     let sakura_fc0 = rt.draw_stats(&sakura).expect("draw_stats(0)").full_clears;
     let kero_fc0 = rt.draw_stats(&kero).expect("draw_stats(1)").full_clears;
 
     rt.apply_cue(&cue("0", ms(11000), CueCommand::ClearAll));
     present_frame(&mut rt, &mut world, at_ms(12000)).expect("ClearAll 後フレーム");
     assert_eq!(
-        read(&rt, &sakura),
+        read(&rt, &sakura, &world),
         0,
         "ClearAll は cue.actor（0）の供給面を全域透明へ戻す"
     );
     assert_eq!(
-        read(&rt, &kero),
+        read(&rt, &kero, &world),
         0,
         "ClearAll は cue が名指ししない actor（1）の供給面も全域透明へ戻す（全 render クリア）"
     );

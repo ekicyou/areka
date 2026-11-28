@@ -72,7 +72,7 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
         "描いた"
     );
     let (w, _) = surface.size();
-    (surface.read_back().expect("read_back"), w, cell)
+    (surface.read_back(&rig.world).expect("read_back"), w, cell)
 }
 
 fn pixel(bytes: &[u8], w: u32, (x, y): (u32, u32)) -> [u8; 4] {

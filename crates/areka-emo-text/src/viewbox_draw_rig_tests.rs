@@ -1,12 +1,10 @@
 //! 描画の木の足場（区画の持ち主の下の行の節を wintf の段で描き、記録の行と入れ物を読む）。
 
 use dola::time::testing::at_ms;
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1CommandList};
 use wintf::ecs::GraphicsCore;
 
 use super::nodes::RecordedLine;
-use super::test_support::{Rig, build, geo_model, glyph_items};
+use super::test_support::{Rig, build, filled, geo_model, glyph_items};
 use crate::actor::test_support::{damage_row, field, read_container, render_frame, set_frame_time};
 use crate::region::TextRegion;
 use crate::viewbox::{LineKey, LineSpec, PxRect};
@@ -20,37 +18,6 @@ const FILL: PxRect = PxRect {
     bottom: 14,
 };
 const RED_BGRA: [u8; 4] = [0, 0, 255, 255];
-
-/// `area` を不透明の赤で塗る命令の列。
-fn filled(core: &GraphicsCore, area: PxRect) -> ID2D1CommandList {
-    let device = core.d2d_device().expect("d2d device");
-    // SAFETY: 記録用の DC で命令の列を 1 本記録して閉じる。DC は列より先に落ちるが、塗りだけの列は WARP でも安全。
-    unsafe {
-        let dc = device
-            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-            .expect("記録の DC");
-        let list = dc.CreateCommandList().expect("命令の列");
-        dc.SetTarget(&list);
-        dc.BeginDraw();
-        let red = D2D1_COLOR_F {
-            r: 1.0,
-            g: 0.0,
-            b: 0.0,
-            a: 1.0,
-        };
-        let brush = dc.CreateSolidColorBrush(&red, None).expect("筆");
-        let rect = D2D_RECT_F {
-            left: area.left as f32,
-            top: area.top as f32,
-            right: area.right as f32,
-            bottom: area.bottom as f32,
-        };
-        dc.FillRectangle(&rect, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        list.Close().expect("Close");
-        list
-    }
-}
 
 #[test]
 fn one_line_node_is_logged_and_read_back_from_the_container() {

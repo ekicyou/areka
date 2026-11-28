@@ -34,7 +34,7 @@ fn initial_frame_renders_content() {
         "content ありの初回フレームは変化あり（present 要）"
     );
 
-    let bytes = surface.read_back().expect("read_back 失敗");
+    let bytes = surface.read_back(&rig.world).expect("read_back 失敗");
     assert!(
         opaque_count(&bytes) > 0,
         "初回描画で content の非透明ピクセルが現れる"
@@ -121,7 +121,7 @@ fn visible_window_move_blits_and_redraws_only_exposure_band() {
     };
     exec.render(&canvas, &window_a, &font, mode, &contract, &mut surface)
         .expect("frame A render 失敗");
-    let before = surface.read_back().expect("read_back(A) 失敗");
+    let before = surface.read_back(&rig.world).expect("read_back(A) 失敗");
     let stats_a: DrawStats = exec.stats();
 
     // frame B: 同一 canvas・block_offset -12（1 行ぶん上へスクロール・content 不変）。
@@ -180,7 +180,7 @@ fn visible_window_move_blits_and_redraws_only_exposure_band() {
         "content 不変ゆえ確定行レイアウトは再生成されない（保持面＋blit が保持機構）"
     );
 
-    let after = surface.read_back().expect("read_back(B) 失敗");
+    let after = surface.read_back(&rig.world).expect("read_back(B) 失敗");
     assert_ne!(
         before, after,
         "スクロールで供給面の内容が移動する（先頭行が消え内容が上へ）"
@@ -486,7 +486,9 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
         stats_b.full_clears, full_before,
         "組み直しは全域の Update（透明フラッシュを起こす FullClear ではない）"
     );
-    let bytes = surface.read_back().expect("read_back(font B) 失敗");
+    let bytes = surface
+        .read_back(&rig.world)
+        .expect("read_back(font B) 失敗");
     assert!(
         opaque_count(&bytes) > 0,
         "font B の content が全域ダーティで正しく描かれる（透明のままでない）"
@@ -658,7 +660,7 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
             .expect("フレーム1 render 失敗"),
         "初回 content フレームは変化あり"
     );
-    let r1 = surface.read_back().expect("read_back(frame1)");
+    let r1 = surface.read_back(&rig.world).expect("read_back(frame1)");
     let ink1 = opaque_count(&r1);
     assert!(ink1 > 0, "フレーム1で content が描かれる");
 
@@ -674,7 +676,9 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
         "注入失敗は Device エラー: {err:?}"
     );
     // front 不変: flip していないため read_back は前フレーム "■" のまま（伸長が反映されない）。
-    let r2 = surface.read_back().expect("read_back(frame2 失敗後)");
+    let r2 = surface
+        .read_back(&rig.world)
+        .expect("read_back(frame2 失敗後)");
     assert_eq!(
         r2, r1,
         "失敗フレームは front を変えない（flip せず＝前フレームの確定面を保持）"
@@ -689,7 +693,9 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
         changed,
         "再試行フレームは変化あり（未 commit ゆえ再計画される）"
     );
-    let r3 = surface.read_back().expect("read_back(frame3 再試行)");
+    let r3 = surface
+        .read_back(&rig.world)
+        .expect("read_back(frame3 再試行)");
     assert_ne!(
         r3, r1,
         "再試行で content 伸長が反映される（front が更新＝失敗フレームで commit していない証拠）"
@@ -736,7 +742,7 @@ fn a_failed_frame_after_a_format_rebuild_redraws_the_whole_surface_next() {
         canvas.residents.len() as u64,
         "全域を描き直す"
     );
-    let retried = surface.read_back().expect("read_back(再試行)");
+    let retried = surface.read_back(&rig.world).expect("read_back(再試行)");
 
     let mut fresh_surface = rig.attach(image, 1.0);
     let mut fresh = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
@@ -751,7 +757,10 @@ fn a_failed_frame_after_a_format_rebuild_redraws_the_whole_surface_next() {
         )
         .expect("新しい描き手の render 失敗");
     assert!(
-        retried == fresh_surface.read_back().expect("read_back(新しい描き手)"),
+        retried
+            == fresh_surface
+                .read_back(&rig.world)
+                .expect("read_back(新しい描き手)"),
         "再試行の絵は新しい描き手の絵と一致する"
     );
 }

@@ -1,4 +1,5 @@
 use areka_sakura::contract::{ActorKey, CueCommand};
+use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 
@@ -196,7 +197,7 @@ fn choice_rows_render_at_indented_positions_readback_pixel_cage() {
     assert_eq!(rows[1].rect.left, 0.0);
     assert!(rows[0].rect.top < rows[1].rect.top && rows[1].rect.top < rows[2].rect.top);
     let width = image.0;
-    let bytes = read_back(&rt, &actor);
+    let bytes = read_back(&rt, &world, &actor);
     let band = |r: &super::ChoiceHitRow| {
         let (_, y0, _, y1) = row_px(r);
         (y0, y1)
@@ -217,7 +218,7 @@ fn choice_rows_render_at_indented_positions_readback_pixel_cage() {
         "字下げ前は空白"
     );
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("NoChange 再提示");
-    let bytes2 = read_back(&rt, &actor);
+    let bytes2 = read_back(&rt, &world, &actor);
     assert_eq!(bytes, bytes2, "決定論");
 }
 
@@ -284,7 +285,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("ベースライン提示");
     let rows: Vec<super::ChoiceHitRow> = rt.choice_hit_rows(&actor).to_vec();
     assert_eq!(rows.len(), 3, "3 選択肢＝3 行（ダーティ限定を測る台）");
-    let base_bytes = read_back(&rt, &actor);
+    let base_bytes = read_back(&rt, &world, &actor);
     assert_eq!(
         fill_total(&base_bytes),
         0,
@@ -300,7 +301,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
         hover_delta, 1,
         "hover on はダーティ限定＝当該行 1 枚のみ再描画（増分 1）: {hover_delta}"
     );
-    let hover_bytes = read_back(&rt, &actor);
+    let hover_bytes = read_back(&rt, &world, &actor);
     assert!(
         fill_in_rect(&hover_bytes, &rows[0]) > 0,
         "hover 行に塗り色（105,25,25）画素が載る: {:?}",
@@ -325,7 +326,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
         hover_calls,
         "hover 状態不変の再提示は再描画しない（DrawTextLayout 不変）"
     );
-    let hover_bytes2 = read_back(&rt, &actor);
+    let hover_bytes2 = read_back(&rt, &world, &actor);
     assert_eq!(
         hover_bytes, hover_bytes2,
         "決定論（hover 状態・バイト同一）"
@@ -340,7 +341,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
         off_delta, 1,
         "hover off もダーティ限定＝当該行 1 枚のみ再描画（増分 1）: {off_delta}"
     );
-    let off_bytes = read_back(&rt, &actor);
+    let off_bytes = read_back(&rt, &world, &actor);
     // 塗り色画素が面全域から消滅する（素描画へ戻る）。
     assert_eq!(
         fill_total(&off_bytes),
@@ -350,7 +351,7 @@ fn hover_toggle_paints_fill_and_stays_dirty_limited_readback_pixel_cage() {
 
     // 決定論（hover off 状態の NoChange 再提示）: バイト同一。
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("off NoChange 再提示");
-    let off_bytes2 = read_back(&rt, &actor);
+    let off_bytes2 = read_back(&rt, &world, &actor);
     assert_eq!(
         off_bytes, off_bytes2,
         "決定論（hover off 状態・バイト同一）"
@@ -443,7 +444,7 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("ベースライン提示");
     let rows: Vec<super::ChoiceHitRow> = rt.choice_hit_rows(&actor).to_vec();
     assert_eq!(rows.len(), 3, "3 選択肢＝3 行（hover 行限定を測る台）");
-    let base = read_back(&rt, &actor);
+    let base = read_back(&rt, &world, &actor);
     let r0_int = interior(&rows[0]);
     let r0_area = area(r0_int);
     assert!(r0_area > 0, "行 0 の interior 領域は非空");
@@ -468,7 +469,7 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
         hover_delta, 1,
         "hover on はダーティ限定＝当該行 1 枚のみ再描画（増分 1）: {hover_delta}"
     );
-    let hov = read_back(&rt, &actor);
+    let hov = read_back(&rt, &world, &actor);
     assert_eq!(
         rt.choice_hit_rows(&actor).len(),
         3,
@@ -516,7 +517,7 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
         hover_calls,
         "hover 状態不変の再提示は再描画しない（DrawTextLayout 不変）"
     );
-    let hov2 = read_back(&rt, &actor);
+    let hov2 = read_back(&rt, &world, &actor);
     assert_eq!(hov, hov2, "決定論（hover 状態・バイト同一）");
     let steady_calls = calls(&rt);
 
@@ -527,7 +528,7 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
         off_delta, 1,
         "hover off もダーティ限定＝当該行 1 枚のみ再描画（増分 1）: {off_delta}"
     );
-    let off = read_back(&rt, &actor);
+    let off = read_back(&rt, &world, &actor);
     // 反転縮退の塗りが消え、素描画へ戻る。
     assert!(
         opaque_in(&off, r0_int) < r0_area,
@@ -542,7 +543,7 @@ fn invert_hover_paints_default_font_color_fill_and_inverted_text_readback_pixel_
 
     // 決定論（hover off 状態の NoChange 再提示）: バイト同一。
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("off NoChange 再提示");
-    let off2 = read_back(&rt, &actor);
+    let off2 = read_back(&rt, &world, &actor);
     assert_eq!(off, off2, "決定論（hover off 状態・バイト同一）");
 }
 
@@ -655,13 +656,13 @@ fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
         }
         span
     };
-    let read = |rt: &TextLayerRuntime| -> Vec<u8> { read_back(rt, &actor) };
+    let read = |rt: &TextLayerRuntime, world: &World| -> Vec<u8> { read_back(rt, world, &actor) };
 
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("ベースライン提示");
     let rows: Vec<super::ChoiceHitRow> = rt.choice_hit_rows(&actor).to_vec();
     assert_eq!(rows.len(), 2, "2 選択肢＝2 ヒット行");
     assert_eq!(
-        fill_total(&read(&rt)),
+        fill_total(&read(&rt, &world)),
         0,
         "hover 無しでは塗りが 1 画素も無い"
     );
@@ -679,7 +680,7 @@ fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
 
     rt.inject_choice_hover(&actor, Some(0));
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("hover 0 提示");
-    let first = read(&rt);
+    let first = read(&rt, &world);
     assert!(
         fill_in_row(&first, &rows[0]) > 0,
         "ordinal 0 の帯が塗られる"
@@ -697,7 +698,7 @@ fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
 
     rt.inject_choice_hover(&actor, Some(1));
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("hover 1 提示");
-    let moved = read(&rt);
+    let moved = read(&rt, &world);
     assert!(
         fill_in_row(&moved, &rows[1]) > 0,
         "ordinal 1 の帯が塗られる"
@@ -711,7 +712,7 @@ fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
 
     rt.inject_choice_hover(&actor, None);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("hover 解除提示");
-    let off = read(&rt);
+    let off = read(&rt, &world);
     let left_over = fill_total(&off);
     assert_eq!(
         left_over, 0,

@@ -259,7 +259,7 @@ fn real_emo2_menu_cue_sequence_renders_and_hovers_headless() {
     }
 
     let (w, h) = surface_size(&rt, &actor);
-    let base = read_back(&rt, &actor);
+    let base = read_back(&rt, &world, &actor);
     assert!(
         opaque_count(&base) > 0,
         "実フォント＋実 validrect で選択肢テキストが描画される（非退化）"
@@ -283,7 +283,7 @@ fn real_emo2_menu_cue_sequence_renders_and_hovers_headless() {
     // 窓はその 4 画素上から見られる。
     rt.inject_choice_hover(&actor, Some(1));
     present_at(&mut rt, &mut world, ms(100000)).expect("hover 提示");
-    let hover = read_back(&rt, &actor);
+    let hover = read_back(&rt, &world, &actor);
 
     // read_back（canvas-local）を probe するため、窓物理ヒット矩形から validrect 原点（×k=1.0）を差し引く。
     let region = TextRegion::resolve(&model, IMAGE_SIZE, WritingMode::HorizontalTb);

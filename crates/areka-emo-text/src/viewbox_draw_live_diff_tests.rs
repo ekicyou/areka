@@ -489,6 +489,8 @@ fn assert_emoji_colored(ld: &LiveDiffRig, label: &str) {
     let ob = ld
         .pair
         .oracle_surface
+        .legacy()
+        .expect("自前の供給面")
         .read_back()
         .expect("オラクル read_back 失敗");
     assert!(

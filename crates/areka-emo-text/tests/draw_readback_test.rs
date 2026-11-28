@@ -122,7 +122,7 @@ fn assert_validrect_containment(
         VR_SIZE,
         "供給面の物理寸は validrect 寸のみ（画像原寸 {IMAGE:?} ではない）"
     );
-    let bytes = surface.read_back().expect("read_back");
+    let bytes = surface.read_back(world).expect("read_back");
     assert_eq!(
         bytes.len(),
         (VR_SIZE.0 * VR_SIZE.1 * 4) as usize,
@@ -210,7 +210,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
     let entities_after_attach = world.entities().len();
     {
         let rt = runtime.borrow();
-        let bytes = read_back(&rt, &actor);
+        let bytes = read_back(&rt, &world, &actor);
         assert!(
             bytes.iter().all(|&b| b == 0),
             "可視 0 グリフの供給面は全域透明（テキスト以外のインク源が無い・R8.5 通し側）"
@@ -233,7 +233,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, t).expect("リビール進行フレーム");
         drop(rt);
-        counts.push(opaque_count(&read_back(&runtime.borrow(), &actor)));
+        counts.push(opaque_count(&read_back(&runtime.borrow(), &world, &actor)));
     }
     for i in 1..counts.len() {
         assert!(
@@ -248,7 +248,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
     {
         let rt = runtime.borrow();
         let (min_x, min_y, _, _) =
-            ink_bounds(&read_back(&rt, &actor), VR_SIZE.0).expect("インクが描かれる");
+            ink_bounds(&read_back(&rt, &world, &actor), VR_SIZE.0).expect("インクが描かれる");
         assert!(
             min_x < FONT_H && min_y < PITCH,
             "インクは書字開始角（validrect-local 原点側）から始まる: min=({min_x},{min_y})"
@@ -267,7 +267,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(5000)).expect("全リビール済みフレーム（3 行）");
         drop(rt);
-        read_back(&runtime.borrow(), &actor)
+        read_back(&runtime.borrow(), &world, &actor)
     };
     assert!(
         opaque_count(&before) > counts[5],
@@ -279,7 +279,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         present_at(&mut rt, &mut world, ms(5000)).expect("同一時刻の再提示フレーム");
         drop(rt);
         assert_eq!(
-            read_back(&runtime.borrow(), &actor),
+            read_back(&runtime.borrow(), &world, &actor),
             before,
             "同一入力→同一ピクセル（通し経路の決定論）"
         );
@@ -293,7 +293,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(10000)).expect("あふれ後フレーム");
         drop(rt);
-        read_back(&runtime.borrow(), &actor)
+        read_back(&runtime.borrow(), &world, &actor)
     };
     assert!(
         opaque_count(&after) < opaque_count(&before),
@@ -316,7 +316,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         present_at(&mut rt, &mut world, ms(12000)).expect("Clear 後フレーム");
         drop(rt);
         let rt = runtime.borrow();
-        let bytes = read_back(&rt, &actor);
+        let bytes = read_back(&rt, &world, &actor);
         assert_eq!(
             bytes.len(),
             (VR_SIZE.0 * VR_SIZE.1 * 4) as usize,
@@ -378,7 +378,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(0)).expect("縦書き 1 グリフ目フレーム");
         drop(rt);
-        opaque_count(&read_back(&runtime.borrow(), &actor))
+        opaque_count(&read_back(&runtime.borrow(), &world, &actor))
     };
     assert!(n1 > 0, "縦書き 1 グリフ目のインクが載る");
     // 書字開始角＝validrect 右上（軸読み替え正準表）: 列 0 は面の右端側
@@ -386,7 +386,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
     {
         let rt = runtime.borrow();
         let (min_x, min_y, _, _) =
-            ink_bounds(&read_back(&rt, &actor), VR_SIZE.0).expect("インクあり");
+            ink_bounds(&read_back(&rt, &world, &actor), VR_SIZE.0).expect("インクあり");
         assert!(
             min_x >= VR_SIZE.0 - PITCH - FONT_H,
             "縦書きの列 0 は validrect-local 右端側から始まる（min_x={min_x}）"
@@ -402,7 +402,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(60)).expect("縦書き 2 グリフ目フレーム");
         drop(rt);
-        opaque_count(&read_back(&runtime.borrow(), &actor))
+        opaque_count(&read_back(&runtime.borrow(), &world, &actor))
     };
     assert!(
         n2 > n1,
@@ -414,7 +414,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(10000)).expect("全リビール済みフレーム（8 列）");
         drop(rt);
-        read_back(&runtime.borrow(), &actor)
+        read_back(&runtime.borrow(), &world, &actor)
     };
     assert!(opaque_count(&before) > n2, "8 列分のインクが載る");
     {
@@ -435,7 +435,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(20000)).expect("あふれ後フレーム（縦書き）");
         drop(rt);
-        read_back(&runtime.borrow(), &actor)
+        read_back(&runtime.borrow(), &world, &actor)
     };
     assert!(
         opaque_count(&after) < opaque_count(&before),
@@ -456,7 +456,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
     let mut rt = runtime.borrow_mut();
     present_at(&mut rt, &mut world, ms(22000)).expect("Clear 後フレーム（縦書き）");
     drop(rt);
-    let bytes = read_back(&runtime.borrow(), &actor);
+    let bytes = read_back(&runtime.borrow(), &world, &actor);
     assert_eq!(bytes.len(), (VR_SIZE.0 * VR_SIZE.1 * 4) as usize);
     assert!(
         bytes.iter().all(|&b| b == 0),

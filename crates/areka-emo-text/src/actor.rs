@@ -161,7 +161,7 @@ pub struct ChoiceHitRow {
 /// actor 1 人分の描画資源（供給面＋描画実行部＋実測 metrics）。font/mode に束縛されるため
 /// actor 別に持つ。
 struct ActorRender {
-    /// 自前 swapchain 供給面（初回のみ予約スロットへ brush 装着・以降 Present のみ）。
+    /// 文字の区画の描画面の持ち主の取っ手（初回のみ付ける）。
     surface: TextSurface,
     /// viewbox ダーティ矩形スクロールの実行部（保持ピクセルの面内 blit ＋ ダーティ矩形限定描画・
     /// 行 TextLayout キャッシュは actor の行 index に束縛）。
@@ -184,16 +184,12 @@ struct ActorRender {
 }
 
 impl ActorRender {
-    /// 印の面を消してから面を外す。差し込み口が分かれば外し（窓の子なら窓の子ごと消す）、
-    /// 分からなければ窓の子だけを消す。
-    fn discard(self, world: &mut bevy_ecs::world::World, slot: Option<Entity>) {
+    /// 印の面を消してから文字の区画を外す。
+    fn discard(self, world: &mut bevy_ecs::world::World) {
         if let Some(markers) = self.markers {
             markers.despawn(world);
         }
-        match slot {
-            Some(slot) => self.surface.release(world, slot),
-            None => self.surface.despawn_window_child(world),
-        }
+        self.surface.release(world);
     }
 }
 
@@ -312,7 +308,7 @@ pub struct TextLayerRuntime {
     box_markers: BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>>,
     /// World の無い所（再追従）で捨てた描き手と、それを付けていた差し込み口。次の [`present_frame`] の頭で
     /// 差し込み口から外し、印の面と窓の子を消す（[`ActorRender::discard`]）。
-    retired_renders: Vec<(ActorRender, Entity)>,
+    retired_renders: Vec<ActorRender>,
     /// 場所 → 作れなかった文字の面の（物理寸, 物理の位置, WUC の資源の変わった時刻, 差し込み口, 窓）。同じなら
     /// 作り直さない（`actor_present.rs`・入力で答えが決まる失敗だけ・装置の作り直しで消す）。
     surface_failed: HashMap<PlaceKey, FailedSurface>,

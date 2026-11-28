@@ -93,6 +93,15 @@ impl ViewboxExecutor {
         // 描く行は、はみ出し込みで面と重なる行だけゆえ overhangs を渡す。
         let plan = degrade_if_needed(plan, canvas, window, mode, contract, size, &overhangs);
 
+        if matches!(plan, FramePlan::NoChange) {
+            return Ok(false);
+        }
+        // 差し込み口の区画は描画の木へ描くので、ここでは自前の面へ描かずに位置だけ確定する。
+        let Some(surface) = surface.legacy_mut() else {
+            self.planner.commit(canvas, window, mode, contract, &plan);
+            self.stats.full_clears += clearing;
+            return Ok(true);
+        };
         match &plan {
             FramePlan::NoChange => Ok(false),
 

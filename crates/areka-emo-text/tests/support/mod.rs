@@ -336,10 +336,10 @@ pub fn pump_until_idle() {
 // ══ 読み戻しと画素の数え上げ ═══════════════════════════════════════════════════════════
 
 /// 装着済み actor の供給面の読み戻し（premultiplied BGRA 密配列）。
-pub fn read_back(rt: &TextLayerRuntime, actor: &ActorKey) -> Vec<u8> {
+pub fn read_back(rt: &TextLayerRuntime, world: &World, actor: &ActorKey) -> Vec<u8> {
     rt.surface(actor)
         .expect("装着済み actor の供給面")
-        .read_back()
+        .read_back(world)
         .expect("read_back")
 }
 
@@ -349,10 +349,10 @@ pub fn surface_size(rt: &TextLayerRuntime, actor: &ActorKey) -> (u32, u32) {
 }
 
 /// 提示済みの場所（箱など）の面の読み戻し。
-pub fn read_back_at(rt: &TextLayerRuntime, place: &PlaceKey) -> Vec<u8> {
+pub fn read_back_at(rt: &TextLayerRuntime, world: &World, place: &PlaceKey) -> Vec<u8> {
     rt.surface_at(place)
         .expect("提示済みの場所の面")
-        .read_back()
+        .read_back(world)
         .expect("read_back")
 }
 

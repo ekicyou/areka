@@ -259,7 +259,10 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
     );
 
     // ── 読み戻し: 箱ごとに文字が描かれ、背景は透明 ──
-    let (bytes_a, bytes_b) = (read_back_at(&rt, &box_a), read_back_at(&rt, &box_b));
+    let (bytes_a, bytes_b) = (
+        read_back_at(&rt, &world, &box_a),
+        read_back_at(&rt, &world, &box_b),
+    );
     for (name, bytes, (w, h)) in [
         ("a", &bytes_a, rt.surface_at(&box_a).expect("a").size()),
         ("b", &bytes_b, rt.surface_at(&box_b).expect("b").size()),
@@ -297,11 +300,11 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
         "b の追記は a の字の矩形を変えない"
     );
     assert!(
-        opaque_count(&read_back_at(&rt, &box_b)) > opaque_count(&bytes_b),
+        opaque_count(&read_back_at(&rt, &world, &box_b)) > opaque_count(&bytes_b),
         "b の追記で b のインクが増える"
     );
     assert_eq!(
-        read_back_at(&rt, &box_a),
+        read_back_at(&rt, &world, &box_a),
         bytes_a,
         "b の更新は a の面へ波及しない（バイト同一）"
     );

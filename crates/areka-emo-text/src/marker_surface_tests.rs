@@ -187,7 +187,7 @@ fn box_markers_keep_the_element_order_and_box_child_index_counts_them() {
     // 箱 a の面を外して作り直す: 挿し位置は b の文字の面と印の面の後ろ（3）。
     let render = rt.surfaces.remove(&a).expect("a の面");
     render.markers.expect("a の印").despawn(&mut world);
-    render.surface.despawn_window_child(&mut world);
+    render.surface.release(&mut world);
     let children = window_children(&world, window);
     assert_eq!(children, vec![slot, b_mark, b_text]);
     assert_eq!(rt.box_child_index(&children, &a), Some(3));

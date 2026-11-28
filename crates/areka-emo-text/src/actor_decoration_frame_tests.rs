@@ -48,7 +48,7 @@ fn run_script(script: &[TalkCue]) -> (Vec<u8>, (u32, u32)) {
 
     let surface = rt.surface(&actor).expect("装着済み actor の供給面");
     let size = surface.size();
-    (surface.read_back().expect("read_back"), size)
+    (surface.read_back(&world).expect("read_back"), size)
 }
 
 /// インクのある最下行（ブロック軸の到達点）。インクが無ければ `None`。

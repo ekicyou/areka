@@ -18,7 +18,7 @@ use crate::scroll_marker::{
     MarkerKind, MarkerShown, ResolvedMarkerPlacement, ScrollChange, ScrollDir, StopReason,
     WheelLines,
 };
-use crate::surface::TextSurface;
+use crate::surface::SwapChainSurface;
 
 use super::{PlacedMarker, TextLayerRuntime};
 
@@ -50,7 +50,7 @@ impl TextLayerRuntime {
     }
 
     /// 普通のバルーンの印の面（`dump_balloon` の写し）。矢印をまだ出していなければ `None`。
-    pub fn marker_surface(&self, actor: &ActorKey) -> Option<&TextSurface> {
+    pub fn marker_surface(&self, actor: &ActorKey) -> Option<&SwapChainSurface> {
         let render = self.surfaces.get(&PlaceKey::balloon(actor))?;
         Some(render.markers.as_ref()?.surface())
     }

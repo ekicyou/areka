@@ -246,7 +246,7 @@ fn decorated_run_paints_only_its_own_glyphs() {
         &styles,
     )
     .expect("render_styled 失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = surface.read_back(&rig.world).expect("read_back 失敗");
 
     assert!(
         count_red(&px, w, 0, 10) > 0,
@@ -501,7 +501,7 @@ fn hover_color_wins_over_decoration_color() {
         &styles,
     )
     .expect("render_styled 失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = surface.read_back(&rig.world).expect("read_back 失敗");
 
     assert!(
         count_white(&px, w, 0, 10) > 0,
@@ -942,7 +942,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
             )
             .expect("render_styled 失敗");
         }
-        let reused = surface.read_back().expect("read_back 失敗");
+        let reused = surface.read_back(&rig.world).expect("read_back 失敗");
 
         let mut fresh_surface = rig.attach(image, 1.0);
         let mut fresh = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
@@ -957,7 +957,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
                 &table,
             )
             .expect("render_styled 失敗");
-        let expected = fresh_surface.read_back().expect("read_back 失敗");
+        let expected = fresh_surface.read_back(&rig.world).expect("read_back 失敗");
         assert!(
             reused == expected,
             "{name}: 既定の見た目だけを変えた 2 フレーム目が、新しい描き手の絵と違う"

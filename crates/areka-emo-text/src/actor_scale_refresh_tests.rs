@@ -269,7 +269,7 @@ fn refresh_actor_scale_discards_render_and_preserves_reveal_state() {
         (240, 120),
         "供給面は新 k の物理寸 ceil(region×k) で再生成される（R8.2・旧寸の再利用禁止）"
     );
-    let bytes = read_back(&rt, &actor);
+    let bytes = read_back(&rt, &world, &actor);
     assert!(
         opaque_count(&bytes) > 0,
         "保存済み状態から新 k で再描画される（空表示へ落ちない・R8.4 の前提）"
@@ -624,7 +624,7 @@ fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
     insert_gpu(&mut world);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("立ち直りの回");
     assert!(rt.is_attached(&actor), "作り直した装置の回に作り直さない");
-    let bytes = read_back(&rt, &actor);
+    let bytes = read_back(&rt, &world, &actor);
     assert!(opaque_count(&bytes) > 0, "保存済みの状態から描き直さない");
 }
 

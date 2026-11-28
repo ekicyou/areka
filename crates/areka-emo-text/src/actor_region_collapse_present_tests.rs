@@ -88,7 +88,7 @@ fn a_collapsed_balloon_is_never_attached_and_the_neighbour_is_drawn() {
         rt.is_attached(&other),
         "隣のスコープが装着されない（要件 2.6）"
     );
-    let bytes = read_back(&rt, &other);
+    let bytes = read_back(&rt, &world, &other);
     assert!(opaque_count(&bytes) > 0, "隣のスコープの字が描かれない");
     assert_eq!(attach_messages(&events), 1, "装着は隣のスコープの 1 回だけ");
 }

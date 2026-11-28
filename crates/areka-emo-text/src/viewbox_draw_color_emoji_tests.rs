@@ -81,7 +81,7 @@ fn render_fresh(
     }
     exec.render(&canvas, &window, &font, mode, &contract, &mut surface)
         .expect("render 失敗");
-    surface.read_back().expect("read_back 失敗")
+    surface.read_back(&rig.world).expect("read_back 失敗")
 }
 
 /// 既定の黒（`FontColor` の成分がすべて欠落＝0）。
@@ -272,7 +272,9 @@ fn hovered_choice_keeps_emoji_own_colors() {
     );
     exec.render(&hover_canvas, &window, &font, mode, &contract, &mut surface)
         .expect("hover render 失敗");
-    let hovered = surface.read_back().expect("read_back(hover) 失敗");
+    let hovered = surface
+        .read_back(&rig.world)
+        .expect("read_back(hover) 失敗");
 
     exec.render(
         &make_choice(None, None),
@@ -283,7 +285,9 @@ fn hovered_choice_keeps_emoji_own_colors() {
         &mut surface,
     )
     .expect("hover 無し render 失敗");
-    let plain = surface.read_back().expect("read_back(hover 無し) 失敗");
+    let plain = surface
+        .read_back(&rig.world)
+        .expect("read_back(hover 無し) 失敗");
 
     let is = |target: [u8; 4]| move |px: &[u8]| px == target;
     let white_in =

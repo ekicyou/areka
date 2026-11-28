@@ -119,7 +119,7 @@ fn vertical_band_case(
             .expect("ViewboxExecutor::new_shared 失敗");
         exec.render(canvas, &window, &font, mode, &contract, &mut surface)
             .expect("縦書きの読み戻しの描画に失敗");
-        let px = surface.read_back().expect("read_back 失敗");
+        let px = surface.read_back(&rig.world).expect("read_back 失敗");
         (px, w, h, exec.scroll_state().committed)
     };
 

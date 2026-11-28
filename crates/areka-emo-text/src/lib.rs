@@ -475,6 +475,8 @@ mod tests {
         "sink_talk_end_tests.rs",
         "surface.rs",
         "surface_hit_cells_tests.rs",
+        "surface_swapchain.rs",
+        "surface_tests.rs",
         "surface_window_child.rs",
         "surface_window_child_tests.rs",
         "viewbox_draw.rs",

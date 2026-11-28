@@ -402,7 +402,7 @@ fn diag_dump_budoux_wordwrap_pngs() {
         let mut exec = DrawExecutor::new(&rig.core).expect("DrawExecutor");
         exec.render(&canvas, &window, font, mode, &contract, &mut surface)
             .expect("render");
-        let bytes = surface.read_back().expect("read_back");
+        let bytes = surface.read_back(&rig.world).expect("read_back");
         let (w, h) = surface.size();
         // 最右インク列（inline はみ出しの定量指標・供給面は validrect 寸ゆえ描画は自動クリップ＝
         // w-1 に張り付くならはみ出しをクリップで隠している疑い）。

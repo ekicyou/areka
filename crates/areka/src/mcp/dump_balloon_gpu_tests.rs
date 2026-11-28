@@ -51,7 +51,7 @@ fn ok_text(scope: u32) -> String {
 fn text_surface(world: &World, scope: u32) -> Option<((u32, u32), Vec<u8>)> {
     let runtime = world.get_non_send::<RuntimeWiring>()?.runtime().borrow();
     let surface = runtime.surface(&ActorKey::from(scope.to_string()))?;
-    Some((surface.size(), surface.read_back().ok()?))
+    Some((surface.size(), surface.read_back(world).ok()?))
 }
 
 /// 透明でない画素を持つ。

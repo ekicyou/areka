@@ -393,11 +393,11 @@ fn assert_matches_full_redraw(
     label: &str,
 ) {
     present_frame(rt, world, DONE).expect(label);
-    let live = read_back(rt, &place.actor);
+    let live = read_back(rt, world, &place.actor);
     let render = rt.surfaces.remove(place).expect("描き手");
-    rt.retired_renders.push((render, rt.routing[place].slot));
+    rt.retired_renders.push(render);
     present_frame(rt, world, DONE).expect("描き直しの提示");
-    let full = read_back(rt, &place.actor);
+    let full = read_back(rt, world, &place.actor);
     assert!(opaque_count(&full) > 0, "{label}: 描き直しの面に字が在る");
     assert_eq!(live.len(), full.len());
     // 面の幅は描画範囲 326 × 2 倍。違う行（物理 px）を挙げる。

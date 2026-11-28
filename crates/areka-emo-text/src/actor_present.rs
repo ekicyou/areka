@@ -72,8 +72,8 @@ pub fn present_frame(
     frame_now: dola::TimePoint,
 ) -> Result<(), TextLayerError> {
     // 再追従が捨てた描き手を差し込み口から外す（World はここで初めて持つ）。
-    for (render, slot) in std::mem::take(&mut runtime.retired_renders) {
-        render.discard(world, Some(slot));
+    for render in std::mem::take(&mut runtime.retired_renders) {
+        render.discard(world);
     }
     drop_renders_after_device_change(runtime, world);
     // 状態を持つ actor だけが提示対象（binding 登録済みでも cue が無ければ描くものがない）。
@@ -173,12 +173,7 @@ fn drop_renders_after_device_change(runtime: &mut TextLayerRuntime, world: &mut 
         let Some(render) = runtime.surfaces.remove(&place) else {
             continue;
         };
-        let slot = runtime.routing.get(&place).map(|binding| binding.slot);
-        if slot.is_none() {
-            // 結線の無い場所は差し込み口が分からない: 窓の子（箱の面）だけは外して残さない。
-            debug!(actor = %place.actor, "装置の変化: 結線の無い場所の描き手を捨てた");
-        }
-        render.discard(world, slot);
+        render.discard(world);
     }
 }
 
@@ -234,7 +229,7 @@ fn present_actor(
     // 当たり行の写しも外す。記録は登録口が状態の変わり目に 1 回だけ出す。
     if region.is_collapsed() || clip.0 <= region.left() || clip.1 <= region.top() {
         if let Some(render) = runtime.surfaces.remove(place) {
-            render.discard(world, Some(binding.slot));
+            render.discard(world);
         }
         runtime.choice_snapshot.remove(place);
         return Ok(false);
@@ -339,14 +334,9 @@ fn present_actor(
             |world, core| -> Result<ActorRender, TextLayerError> {
                 let attach = || {
                     match child_index {
-                        None => TextSurface::attach(
-                            world,
-                            &binding,
-                            &compositor,
-                            core,
-                            physical_size,
-                            physical_offset,
-                        ),
+                        None => {
+                            TextSurface::attach(world, &binding, physical_size, physical_offset)
+                        }
                         Some(index) => TextSurface::attach_window_child(
                             world,
                             binding.window,
@@ -561,7 +551,9 @@ fn present_actor(
             );
             render.surface.set_hit_cells(world, cells);
         }
-        render.surface.present()?;
+        if let Some(legacy) = render.surface.legacy_mut() {
+            legacy.present()?;
+        }
     }
     render.frame_memo = Some(memo);
     *marker_err = present_markers(runtime, world, place, &binding, origin, &shown).err();

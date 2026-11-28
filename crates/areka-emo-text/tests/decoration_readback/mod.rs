@@ -224,7 +224,7 @@ fn shoot(world: &mut World, model: &BalloonModel, script: &[TalkCue]) -> Shot {
 
     let (width, height) = surface_size(&rt, &actor);
     Shot {
-        bytes: read_back(&rt, &actor),
+        bytes: read_back(&rt, world, &actor),
         width,
         height,
     }

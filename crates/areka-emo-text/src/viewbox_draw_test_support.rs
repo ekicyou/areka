@@ -1,9 +1,9 @@
 use super::ViewboxExecutor;
 use super::nodes::LineNodes;
+use crate::actor::ResolvedBalloonText;
 use crate::actor::test_support::{
     ecs_world, make_dispatcher_and_compositor, physical, spawn_region_owner, spawn_reserved_slot,
 };
-use crate::actor::{ResolvedBalloonText, TextSlotBinding};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
 use crate::draw::{DrawExecutor, FontCatalog, ResolvedFont};
@@ -14,6 +14,7 @@ use crate::look::{StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{TextItem, TextLayerState};
 use crate::surface::TextSurface;
+use crate::viewbox::PxRect;
 use crate::viewbox::test_support::layout_canvas;
 use crate::writing::WritingMode;
 use areka_parsers::balloon::{
@@ -26,6 +27,8 @@ use sample_ghost_kit::SampleRoot;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use windows::UI::Composition::Compositor;
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
+use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1CommandList};
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::world::EcsWorld;
 
@@ -90,24 +93,20 @@ impl Rig {
         }
     }
 
-    /// 予約スロット（emo-present VisualMount 同型）を組み、image px 原寸と k から
-    /// TextSurface を装着する（物理寸＝ceil(image × k)・offset (0,0)）。
+    /// 窓を組み、image px 原寸と k から自前の供給面の TextSurface を窓の子として装着する
+    /// （物理寸＝ceil(image × k)・offset (0,0)）。
     pub(crate) fn attach(&mut self, image_size: (u32, u32), k: f32) -> TextSurface {
-        let (window, slot) = spawn_reserved_slot(&mut self.world);
-        let physical = (
-            (image_size.0 as f32 * k).ceil() as u32,
-            (image_size.1 as f32 * k).ceil() as u32,
-        );
-        let binding = TextSlotBinding::new(slot, window, k, physical, image_size);
-        TextSurface::attach(
+        let (window, _slot) = spawn_reserved_slot(&mut self.world);
+        TextSurface::attach_window_child(
             &mut self.world,
-            &binding,
+            window,
+            0,
             &self.compositor,
             &self.core,
-            physical,
+            physical(image_size, k),
             (0.0, 0.0),
         )
-        .expect("TextSurface::attach 失敗")
+        .expect("TextSurface::attach_window_child 失敗")
     }
 }
 
@@ -382,10 +381,14 @@ impl RenderPair {
             .unwrap_or_else(|e| panic!("{label}: viewbox render 失敗: {e:?}"));
         let ob = self
             .oracle_surface
+            .legacy()
+            .expect("自前の供給面")
             .read_back()
             .unwrap_or_else(|e| panic!("{label}: オラクル read_back 失敗: {e:?}"));
         let vb = self
             .viewbox_surface
+            .legacy()
+            .expect("自前の供給面")
             .read_back()
             .unwrap_or_else(|e| panic!("{label}: viewbox read_back 失敗: {e:?}"));
         (ob, vb)
@@ -538,11 +541,42 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
         let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
         exec.render_styled(canvas, &window, font, mode, &contract, &mut surface, styles)
             .expect("render_styled 失敗");
-        surface.read_back().expect("read_back 失敗")
+        surface.read_back(&rig.world).expect("read_back 失敗")
     };
     [
         shoot(&plain, &stroked_font, &StyleTable::default()),
         shoot(&decorated, &plain_font, &styles),
         shoot(&plain, &plain_font, &StyleTable::default()),
     ]
+}
+
+/// `area` を不透明の赤で塗る命令の列。
+pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> ID2D1CommandList {
+    let device = core.d2d_device().expect("d2d device");
+    // SAFETY: 記録用の DC で命令の列を 1 本記録して閉じる。DC は列より先に落ちるが、塗りだけの列は WARP でも安全。
+    unsafe {
+        let dc = device
+            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+            .expect("記録の DC");
+        let list = dc.CreateCommandList().expect("命令の列");
+        dc.SetTarget(&list);
+        dc.BeginDraw();
+        let red = D2D1_COLOR_F {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        };
+        let brush = dc.CreateSolidColorBrush(&red, None).expect("筆");
+        let rect = D2D_RECT_F {
+            left: area.left as f32,
+            top: area.top as f32,
+            right: area.right as f32,
+            bottom: area.bottom as f32,
+        };
+        dc.FillRectangle(&rect, &brush);
+        dc.EndDraw(None, None).expect("EndDraw");
+        list.Close().expect("Close");
+        list
+    }
 }

@@ -288,7 +288,7 @@ fn shoot_frames_in(
         "面は validrect の物理寸（前提）"
     );
     Shot {
-        bytes: surface.read_back().expect("read_back"),
+        bytes: surface.read_back(world).expect("read_back"),
         w,
         h,
     }
@@ -317,7 +317,7 @@ fn shoot_box_in(
     let surface = rt.surface_at(&key).expect("箱の面");
     let (w, h) = surface.size();
     Shot {
-        bytes: surface.read_back().expect("read_back"),
+        bytes: surface.read_back(world).expect("read_back"),
         w,
         h,
     }

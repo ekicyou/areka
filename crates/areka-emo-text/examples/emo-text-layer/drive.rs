@@ -334,12 +334,12 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
 
     let rt = demo.runtime.borrow();
     // 失敗の原因（面が無いのか読み戻しが失敗したのか・HRESULT）を `fail` の文へ残す。
-    let read = |actor: &ActorKey| -> Result<Vec<u8>, String> {
+    let read = |world: &World, actor: &ActorKey| -> Result<Vec<u8>, String> {
         let surface = rt
             .surface(actor)
             .ok_or_else(|| "供給面が無い".to_string())?;
         surface
-            .read_back()
+            .read_back(world)
             .map_err(|e| format!("読み戻しの失敗: {e}"))
     };
 
@@ -364,7 +364,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
     match stage {
         // C1: typewriter 進行の途中観測——インクが出始めている。
         0 => {
-            let bytes = match read(&actor0()) {
+            let bytes = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C1: \\0 供給面の readback 不能: {e}"));
@@ -377,7 +377,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C2: typewriter 単調増加＋折返し構造（横=1 行のまま／縦=縦書き閾値で折返し）。
         1 => {
-            let bytes = match read(&actor0()) {
+            let bytes = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C2: \\0 供給面の readback 不能: {e}"));
@@ -411,7 +411,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C3: 改行（NewLine）で行送り軸方向へインク範囲が拡大する。
         2 => {
-            let bytes = match read(&actor0()) {
+            let bytes = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C3: \\0 供給面の readback 不能: {e}"));
@@ -437,7 +437,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C4: あふれ直前の基準採取＋複数 actor 振り分け。
         3 => {
-            let bytes0 = match read(&actor0()) {
+            let bytes0 = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C4: \\0 供給面の readback 不能: {e}"));
@@ -445,7 +445,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
                     return;
                 }
             };
-            let bytes1 = match read(&actor1()) {
+            let bytes1 = match read(world, &actor1()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!(
@@ -478,7 +478,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C5: あふれ→スクロール＋ \0 更新が \1 へ波及しない独立性。
         4 => {
-            let bytes0 = match read(&actor0()) {
+            let bytes0 = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C5: \\0 供給面の readback 不能: {e}"));
@@ -519,7 +519,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
                 );
             }
             // 独立性: \0 のあふれ更新は \1 の供給面へ一切波及しない（バイト同一）。
-            match read(&actor1()) {
+            match read(world, &actor1()) {
                 Ok(bytes1) => verdict.check(
                     bytes1 == demo.obs.kero_bytes_c4,
                     "C5: \\0 のスクロール更新が \\1 の供給面へ波及しない（バイト同一）",
@@ -529,7 +529,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C6: \0 の Clear で全透明へ・\1 は残存（独立性）。
         5 => {
-            let bytes0 = match read(&actor0()) {
+            let bytes0 = match read(world, &actor0()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C6: \\0 供給面の readback 不能: {e}"));
@@ -541,7 +541,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
                 opaque_count(&bytes0) == 0,
                 "C6: Clear 後の \\0 テキスト領域が全透明へ戻る",
             );
-            match read(&actor1()) {
+            match read(world, &actor1()) {
                 Ok(bytes1) => verdict.check(
                     opaque_count(&bytes1) > 0,
                     "C6: \\0 の Clear は \\1 のテキストを消さない（独立性）",
@@ -551,7 +551,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
         }
         // C7: \1 の Clear で全透明へ（両バルーンの全消去完了）。
         6 => {
-            let bytes1 = match read(&actor1()) {
+            let bytes1 = match read(world, &actor1()) {
                 Ok(b) => b,
                 Err(e) => {
                     verdict.fail(format!("C7: \\1 供給面の readback 不能: {e}"));

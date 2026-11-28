@@ -148,7 +148,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
             ));
             return red;
         }
-        let px = surface.read_back().expect("read_back 失敗");
+        let px = surface.read_back(&rig.world).expect("read_back 失敗");
         let row = hit_rows
             .iter()
             .find(|r| r.ordinal == ordinal)
@@ -199,7 +199,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
         &mut surface,
     )
     .expect("解除の描画に失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = surface.read_back(&rig.world).expect("read_back 失敗");
     let residue = fill_pixels(&px, w, h);
     if !residue.is_empty() {
         red.push(format!(

@@ -323,7 +323,7 @@ fn readback_case(
             let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
             exec.render(&only, &window, &font, mode, &contract, &mut surface)
                 .expect("横書きの描画に失敗");
-            let px = surface.read_back().expect("read_back 失敗");
+            let px = surface.read_back(&rig.world).expect("read_back 失敗");
             block_axis_ink_span(&px, w, h, mode)
         })
         .collect();
@@ -341,11 +341,15 @@ fn readback_case(
         let hovered = decorate(Some(seg.ordinal));
         exec.render(&hovered, &window, &font, mode, &contract, &mut surface)
             .expect("乗せたフレームの描画に失敗");
-        let px = surface.read_back().expect("read_back(乗せた) 失敗");
+        let px = surface
+            .read_back(&rig.world)
+            .expect("read_back(乗せた) 失敗");
         let committed = exec.scroll_state().committed;
         exec.render(&plain, &window, &font, mode, &contract, &mut surface)
             .expect("hover を外したフレームの描画に失敗");
-        let off = surface.read_back().expect("read_back(外した) 失敗");
+        let off = surface
+            .read_back(&rig.world)
+            .expect("read_back(外した) 失敗");
 
         let (Some(fx), Some(fy)) = (
             bgra_x_span(&px, w, h, FILL_BGRA),
