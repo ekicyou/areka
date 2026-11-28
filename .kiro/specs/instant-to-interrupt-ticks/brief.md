@@ -94,3 +94,6 @@
 
 - `crates/areka/src/perf_thread_report.rs` の「今」の読み取りは、`run` へ渡す `started`（`Instant::now()`）と `take_and_emit` の `started.elapsed()` の 2 か所だけになった。1 枚の組み立ては純関数 `compose_snapshot(snap, elapsed, process, reading)` に移り、経過は `Duration` で受け取る（時計を替えるときは `take_and_emit` の 1 行を差し替えれば済み、`compose_snapshot` とそのテストは触らなくてよい）。
 - `take_and_emit` は名簿の読み出し（`wintf::ecs::world::thread_registry::read_cpu()`）をプロセスの CPU より先に読む順に変わった。経過を読む位置をこの 2 つの読み取りの前後のどこに置くかは、付け替えのときに決める論点として渡す（今は名簿の読み出しの後・プロセスの CPU の前）。
+
+## `ghost-switch-balloon-fallback` からの申し送り
+- `ghost_switch.rs` の `boot_into` は、段 `balloon` で起動の文脈から `roots` と `current.balloon` を一緒に取り出し、`resolve_balloon_or_last_resort(.., LastResort::Kept(..), ..)` を呼ぶ形になった（決まらなければ `failed("balloon", <理由の 1 行>)`）。ファイルは 970 行で上限 1,000 行に近い。段の並びを触るときは、この取り出しと失敗の腕を保つことが論点になる。
