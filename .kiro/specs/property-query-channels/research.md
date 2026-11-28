@@ -175,3 +175,49 @@
 - **設計の段で決める**: 7 の 2（書く口と待ち方。要件 2.9 と 3.3 から W1 が素直）・7 の 6（値の源 R1／R2）・7 の 7（字句と命令 L1／L2）・7 の 11（試験の継ぎ目）・7 の 12（担当の種類）・6 の 3（`resolve_dotted_str` の warn と要件 4.3 の debug の食い違い）・6 の 4（番人の返事の長さ）・6 の 5（`mcp-set-property` と共通の写しの置き場）。
 - **開発者の確認に回した**: 7 の 3（書く層）・7 の 4（sylphya の TODO）・7 の 8（読み返せない名前）・7 の 9（property.toml のサウンドの 18 行）・7 の 13（他の送り手）と、要件の仮定 D・G。
 - **開発者の確認の結果（全部推奨案）**: 書く層＝ゴーストの層。sylphya の TODO＝本 spec で鍵の表の判定を正典のフルキーで突き合わせるよう直す（要件 2.10・ウェーブの約束 ⑸ を本 spec に限って改める）。読み返せない名前＝鍵の表が書く前に断る（要件 2.11）。仮定 D＝保証する。仮定 G＝本文の文字として出す。サウンドの 18 行の注記＝本 spec で直す。外から来た台本＝制限しない。設計の段では、2.10・2.11 の直しを sylphya の判定（`keytable.rs`・`vocab/dotted.rs`・`canonical_for_write` の辺り）のどこに置くかも決める。
+
+## 9. 設計の段の調べと決め（2026-11-28）
+
+> 発見の型: 既存の仕組みの拡張（light）。外の新しい依存は無いので外部の調べはしていない。ukadoc の検索の窓口（MCP）は 2026-11-28 の設計の間も応答しなかった。
+> 使った決まり: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。開発者の方針（記憶）: あるべき姿で検討しタスクの数を推奨の根拠にしない・1 フレーム遅らせる解を取らない・記録の無い失敗の道を作らない・決定論の試験・コメントの決まり（spec 名や要件の番号をコードに書かない）。
+
+### 9.1 新しく分かったこと
+
+- **3.1 と案 W1 はぶつかる**: 受け口の `emit` は再生の刻みの中でトークのスレッドから呼ばれる。案 W1（トークのスレッドで `Kvs::set` を待つ）は返事の分だけ「台本の続きの再生」を止める。今の表では名前で書ける鍵はメモリーにしか住まないので待ちは短いが、住み場所は鍵の表が決め本 spec は決めない（1.5）。ファイルに住む鍵が名前で書けるようになると最大約 1 秒止まる。→ 書きの列（別スレッド）へ積む形にした。
+- **番人の読みはファイルの書きの列を待たない**（`guardian.rs` の冒頭の説明）: 「送るだけ・返事は後で」の口を sylphya に足す案（W5）では、ファイルに住む鍵で 3.3 が崩れる。→ 次の台本の写しを作る前に、書きの列が `Kvs::set` の返事まで済んだことを待ち合わせる（`settle`）形にした。今の表ではメモリーの書きの返事を待つだけ。
+- **写しの源は dispatcher のスレッドと kanade のスレッドで呼ばれる**（`Dispatcher::on_start`・`make_script_expander`）。どちらも UI スレッドではない。`StartTalk::script` と展開の台本がその場にあるので、源に台本を渡せる（案 R2）。
+- **`rule_of` は読みの道では正準の名前でしか呼ばれない**（`reader.rs` の `lookup`・`KvsDirect::read` は `parse_dotted` で先に断る）。読めない名前の扱いを `rule_of` に置いても読みは変わらない。`mcp-set-property` は断りの理由を `rule_of(KEY_TABLE, 名前).by_name` で引き直す設計（その design.md の `refusal_of`）なので、`rule_of` に置けば MCP の答えも同じ区分になる。
+- **正典のフルキーの形**（調査台帳 `property.toml` の「正典 SET有効」の 26 行と `doc/ukadoc-coverage/briefing-property.md`）: `mousecursor` 群は `currentghost.` 直下・基本 3 項は `currentghost.scope(ID).`・`menu` は `currentghost.shelllist` の族の頭 3 本（`current`・`index(ID)`・名前）・`sakura`／`kero`／`char*` の `bind.menu` は `currentghost.` 直下・サウンドの 3 葉は `currentghost.sound` の族の頭 2 本（`index(ID)`・要素名）・`mouse????list` の `????` は `up`・`down`・`hover`・`wheel` の 4 語（正典の書き方そのもの）。先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）は正典に SET の定めが無い。
+- **`crates/areka-placement/src/zorder_property_deferral_tests.rs` の見張り**: `vocab/` の行頭が `pub const ` の識別子を名簿と突き合わせ、全ソースから先送りの名前の語を探す。フルキーの形の表は `keytable.rs` だけが使うので `pub(crate)` にし、その語を書かない。
+- **`mcp-set-property` の試験の約束**: 本番の道の「断った」は `surface.num`（運行の命令）と `areka.boot.count`（決まった書き手だけ）を使う（改めの前後どちらでも分かれ方が変わらない名前）。末尾形の当て方を残せばこの約束は保たれる。
+- **源の形の変更の及ぶ所**: `SystemVarSource` を使う・注入するファイルは `areka-ghost` の中と本体の `install/names_tests.rs`。kanade は説明文で名前を挙げるだけで型は使わない（`ScriptExpander` は `Fn(&str) -> String` のまま）。
+- **`GhostHandles` を全部の欄で分解する試験が 6 か所**ある。列の join ハンドルを足すと追随が要る。
+
+### 9.2 案の比べ
+
+| 論点 | 案 | 採否 | 理由 |
+|---|---|---|---|
+| 書き込みの待ち方 | W1 トークのスレッドで待つ | 不採用 | 3.1（返事を待つあいだ続きの再生を止めない）に反する。住み場所の偶然に頼る |
+| | W4 書きの列＋次の台本の前の待ち合わせ | **採用（仮定）** | 3.1・3.2・3.3 をどの住み場所でも満たす。sylphya の口は変えない。`mcp-set-property` も本体に同じ形の書きの列を持つ |
+| | W5 sylphya に送るだけの口 | 不採用 | ファイルに住む鍵で 3.3 が崩れる。sylphya の口の改めは 2.10・2.11 の外 |
+| | W3 `SylphyaPublisher::set` | 不採用 | 結果が返らない（2.3・2.4・2.9・8.1） |
+| `%property` の値の源 | R1 写しに読みの関数 | 不採用 | sakura の「写しを参照するだけ・I/O なし」が崩れる |
+| | R2 源が台本を受け取る | **採用（仮定）** | 写しは凍った値のまま・出た名前だけ引く・再生と翻訳の両方が同じ源の形 |
+| 字句と命令 | L1 既存の `SysVar` に `property[名前]` の綴りで載せる | **採用** | `substitute_system_vars` と展開の照合がそのまま働く。綴りの決まりは `property_var_name` の 1 か所 |
+| | L2 新しい命令 | 不採用 | 同じ情報を型で分けるだけで、展開の照合と網羅の `match` を全部写し直す |
+| 2.11 の置き場 | `rule_of` が表の外の決まった行を返す | **採用** | 名前で書く 3 つの口（`\![set,property]`・MCP・`SylphyaPublisher::set`）と MCP の理由の引き直しが同じ答えになる。`KEY_TABLE` の行は変えない |
+| | `plan_write`・`Set` の腕の前で断る | 不採用 | MCP の `refusal_of`（`rule_of` を引く）と区分が食い違う |
+| 2.10 の置き場 | `vocab/dotted.rs` にフルキーの形の表・`rule_of` の 1 段目に当て方 | **採用** | 語彙は vocab、当て方は鍵の表（今の分け方）。`SET_EFFECTIVE` の型は変えない（`crates/areka-placement` の試験が `(名前, 意味)` の組で読む） |
+| 末尾形と葉の行 | 残す | **採用（仮定）** | 2.10 の「葉の名前だけでなく」・行を変えない決め・兄弟 spec の試験の名前 |
+| 担当の種類 | 新しい `PropertySet` | **採用（仮定）** | `PropertyWrite` は `areka.prop.set` の別の受け口の担当 |
+
+### 9.3 まとめの 3 つの見方（design-synthesis）
+
+- **一般化**: `\![set,property]`・MCP の `set_property`・`SylphyaPublisher::set` は「名前で書く」の 3 つの口で、判断は `rule_of` の 1 か所。2.10・2.11 をそこに置けば 3 つの口が同じ答えになる（2.9）。`%property` の再生と翻訳の前の展開は「写しの源」の 1 つの形で両方を賄う（4.8）。
+- **作るか借りるか**: 書きの列は `areka-actor` の `spawn_actor`・`reply_channel` の上に組む（今の規約）。外のクレートは足さない。
+- **削ったもの**: 新しい命令（L2）・写しに読みの関数（R1）・同じ台本の中の read-your-writes（要件に無い）・`KEY_TABLE` の行の追加。
+
+### 9.4 残した記録
+
+- 同じ台本の中で `\![set,property]` の後に置いた `\![get,property]` は、書きの列がまだ書いていなければ書く前の値を返しうる。要件（1.3・3.3 は「その後に始まる台本」）の外なので手当てしない。SSP の振る舞いは測っていない。
+- 調査台帳 `property.toml` の各行の「ログ: … `actor.rs:302-307` …」の行番号は今も既にずれている（本 spec の前から）。本 spec は「書き込み」の文が変わる 4 行だけを直す。
