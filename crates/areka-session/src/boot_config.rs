@@ -459,6 +459,10 @@ pub fn resolve_balloon_for_ghost(
 pub(crate) enum LastResort<'a> {
     /// 切り替え: 切り替えの直前まで使っていたバルーン（`BootContext.current.balloon`）。
     Kept(&'a crate::boot_resolve::BalloonDecision),
+    /// 起動: 起動するゴースト（既定のゴースト自身かを見るため）。
+    DefaultGhost {
+        booting: &'a crate::boot_resolve::GhostDecision,
+    },
 }
 
 /// 最後の段でも決まらなかった理由。
@@ -466,6 +470,12 @@ pub(crate) enum LastResort<'a> {
 pub(crate) enum LastResortMiss {
     /// 今のバルーンのフォルダに descript.txt が無い。
     KeptMissing { dir: std::path::PathBuf },
+    /// 置き場に既定のゴーストが無い。
+    NoDefaultGhost,
+    /// 起動するゴーストが既定のゴースト自身。
+    BootingIsDefault,
+    /// 既定のゴーストのバルーンも決まらない。
+    DefaultGhostUnresolved,
 }
 
 impl LastResortMiss {
@@ -473,6 +483,9 @@ impl LastResortMiss {
     pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::KeptMissing { .. } => "kept_balloon_missing",
+            Self::NoDefaultGhost => "no_default_ghost",
+            Self::BootingIsDefault => "booting_default_ghost",
+            Self::DefaultGhostUnresolved => "default_ghost_unresolved",
         }
     }
 }
@@ -487,8 +500,8 @@ pub(crate) struct BalloonUnresolved {
 impl std::fmt::Display for BalloonUnresolved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.miss.as_str())?;
-        match &self.miss {
-            LastResortMiss::KeptMissing { dir } => write!(f, " dir={}", dir.display())?,
+        if let LastResortMiss::KeptMissing { dir } = &self.miss {
+            write!(f, " dir={}", dir.display())?;
         }
         write!(
             f,
@@ -502,6 +515,9 @@ impl std::fmt::Display for BalloonUnresolved {
 ///
 /// 最後の段は候補の一覧に混ぜない。`Kept` は今のバルーンのフォルダに `descript.txt` がファイルとして
 /// 在ればその場所とフォルダ名のまま経路 `Kept` で返す（読めるかは窓を開く段が確かめる）。
+/// `DefaultGhost` は既定のゴーストを同じ鎖で解き、その答えを経路 `DefaultGhost` で返す。
+/// 起動するゴーストが既定のゴースト自身かは、フォルダ名を持てばフォルダ名で、持たなければ場所で比べる
+/// （目録のゴーストは書ける写しへ場所が移りうるし、位置の引数のゴーストは根の外に在りうる）。
 /// 最後の段で決まったときだけ warn `last_resort_balloon_used` を 1 件残し、決まらなかったときは
 /// 記録を残さず呼び手へ返す（呼び手がエラーの 1 件を持つ）。
 pub(crate) fn resolve_balloon_or_last_resort(
@@ -529,6 +545,29 @@ pub(crate) fn resolve_balloon_or_last_resort(
             .ok_or_else(|| LastResortMiss::KeptMissing {
                 dir: current.dir.clone(),
             }),
+        LastResort::DefaultGhost { booting } => {
+            use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+            use areka_ghost::catalog_roots::{find_ghost, same_folder_name, same_root};
+            match find_ghost(roots, DEFAULT_GHOST_FOLDER) {
+                None => Err(LastResortMiss::NoDefaultGhost),
+                Some(default) => {
+                    let is_default = match &booting.folder {
+                        Some(folder) => same_folder_name(folder, DEFAULT_GHOST_FOLDER),
+                        None => same_root(&booting.dir, &default.dir),
+                    };
+                    if is_default {
+                        Err(LastResortMiss::BootingIsDefault)
+                    } else {
+                        resolve_balloon_for_ghost(roots, &default.dir, pick)
+                            .map(|d| BalloonDecision {
+                                route: BalloonRoute::DefaultGhost,
+                                ..d
+                            })
+                            .map_err(|_| LastResortMiss::DefaultGhostUnresolved)
+                    }
+                }
+            }
+        }
     };
     match decided {
         Ok(decision) => {

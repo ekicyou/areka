@@ -5,8 +5,10 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::boot_config::{LastResort, LastResortMiss, resolve_balloon_or_last_resort};
-use crate::boot_resolve::boot_resolve_tests::{events_named, no_pick, put_ghost};
-use crate::boot_resolve::{BalloonDecision, BalloonRoute};
+use crate::boot_resolve::boot_resolve_tests::{events_named, last, no_pick, put_ghost};
+use crate::boot_resolve::{
+    BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
+};
 use crate::session_end::test_support::put_memory;
 use areka_ghost::BasewareRoots;
 use log_capture_kit::{CapturedEvent, capture};
@@ -195,5 +197,192 @@ fn chain_warning_and_last_resort_warning_are_separate() {
         ),
         (1, 1, 2),
         "{events:?}"
+    );
+}
+
+fn booting(route: GhostRoute, dir: &Path, folder: Option<&str>) -> GhostDecision {
+    GhostDecision {
+        route,
+        dir: dir.to_path_buf(),
+        folder: folder.map(str::to_owned),
+    }
+}
+
+/// 根に既定のゴーストを置き、その中にバルーンを `inner` の名前で組む。
+fn put_default_ghost(tmp: &TempPath, inner: &[&str]) -> (PathBuf, Vec<PathBuf>) {
+    let dir = put_ghost(&tmp.child("root"), DEFAULT_GHOST_FOLDER, "");
+    let balloons = inner
+        .iter()
+        .map(|name| put_balloon(&dir.join("balloon").join(name)))
+        .collect();
+    (dir, balloons)
+}
+
+fn default_ghost_of<'a>(b: &'a GhostDecision) -> LastResort<'a> {
+    LastResort::DefaultGhost { booting: b }
+}
+
+/// 起動するゴーストの候補が 0・根の既定のゴーストが中にバルーンを持つ → 経路 `DefaultGhost`・
+/// 既定のゴーストの中のバルーン・warn `last_resort_balloon_used` がちょうど 1 件（`route=DefaultGhost`）。
+/// 既定のゴーストのフォルダは読むだけで、起動するゴーストの側へ何も写さない。
+///
+/// # 非空虚性
+/// 既定のゴーストを見なければ `NoBalloon` 相当の `Err` で `expect` が落ちる。警告を出さなければ件数で、
+/// 経路を鎖の `Only` のまま返せば経路で赤。起動するゴーストの中へ写せば `balloon\` が在って赤。
+#[test]
+fn boot_falls_back_to_the_default_ghost_balloon_with_one_warning() {
+    let tmp = TempPath::under_target("cfg-last-resort-default");
+    let (roots, ghost) = empty_root(&tmp);
+    let (_, inner) = put_default_ghost(&tmp, &["inner"]);
+    let b = booting(GhostRoute::Only, &ghost, Some("g"));
+    let (got, events) =
+        capture(|| resolve_balloon_or_last_resort(&roots, &ghost, default_ghost_of(&b), no_pick));
+    assert_eq!(
+        got.expect("決まる"),
+        current(BalloonRoute::DefaultGhost, &inner[0], Some("inner"))
+    );
+    let used = events_named(&events, "last_resort_balloon_used");
+    assert_eq!(
+        (
+            used.len(),
+            at_level(&events, tracing::Level::WARN).len(),
+            used.first().and_then(|w| w.field("route")),
+        ),
+        (1, 1, Some("DefaultGhost")),
+        "{events:?}"
+    );
+    assert!(!ghost.join("balloon").exists());
+}
+
+/// 既定のゴーストに候補が 2 つ以上 → 注入した選び方の答え（末尾）に決まる。
+///
+/// # 非空虚性
+/// 選び方を渡さず先頭や本番の乱数で選べば、末尾の `b` と一致せず赤（先頭は `a`）。
+#[test]
+fn default_ghost_with_several_balloons_uses_the_injected_pick() {
+    let tmp = TempPath::under_target("cfg-last-resort-default-pick");
+    let (roots, ghost) = empty_root(&tmp);
+    let (_, inner) = put_default_ghost(&tmp, &["a", "b"]);
+    let b = booting(GhostRoute::Only, &ghost, Some("g"));
+    let got =
+        resolve_balloon_or_last_resort(&roots, &ghost, default_ghost_of(&b), last).expect("決まる");
+    assert_eq!(
+        got,
+        current(BalloonRoute::DefaultGhost, &inner[1], Some("b"))
+    );
+}
+
+/// 決まらない理由と、表示・記録の件数をまとめて確かめる。
+fn assert_unresolved(
+    roots: &BasewareRoots,
+    ghost: &Path,
+    b: &GhostDecision,
+    miss: LastResortMiss,
+    spelled: &str,
+) {
+    let (got, events) =
+        capture(|| resolve_balloon_or_last_resort(roots, ghost, default_ghost_of(b), no_pick));
+    let unresolved = got.expect_err("決まらない");
+    assert_eq!(
+        (&unresolved.miss, unresolved.miss.as_str()),
+        (&miss, spelled)
+    );
+    assert_eq!(unresolved.balloon_stores, roots.balloon_stores());
+    let shown = unresolved.to_string();
+    assert!(!shown.contains('\n'), "{shown}");
+    for part in [spelled.to_owned(), stores(roots)] {
+        assert!(shown.contains(&part), "{shown} に {part} が無い");
+    }
+    assert!(
+        events_named(&events, "last_resort_balloon_used").is_empty(),
+        "{events:?}"
+    );
+    assert!(
+        at_level(&events, tracing::Level::ERROR).is_empty(),
+        "{events:?}"
+    );
+}
+
+/// 根に既定のゴーストが無い → 理由 `NoDefaultGhost`。
+///
+/// # 非空虚性
+/// 既定のゴーストの有無を見ずに別の理由や `Ok` を返せば、理由の比べか `expect_err` で赤。
+#[test]
+fn boot_without_default_ghost_is_unresolved() {
+    let tmp = TempPath::under_target("cfg-last-resort-no-default");
+    let (roots, ghost) = empty_root(&tmp);
+    let b = booting(GhostRoute::Only, &ghost, Some("g"));
+    assert_unresolved(
+        &roots,
+        &ghost,
+        &b,
+        LastResortMiss::NoDefaultGhost,
+        "no_default_ghost",
+    );
+}
+
+/// 起動するのが既定のゴースト自身（フォルダ名を持つ・綴りの大小が違っても同じ名）→ 理由 `BootingIsDefault`。
+/// 場所が既定のゴーストと違っても、フォルダ名を持つならフォルダ名で比べる。
+///
+/// # 非空虚性
+/// 自身かを見なければ既定のゴーストの中のバルーンで `Ok` になり赤。場所で比べれば場所が違うので
+/// 自身と見なされず `Ok` で赤。
+#[test]
+fn booting_the_default_ghost_by_folder_name_is_unresolved() {
+    let tmp = TempPath::under_target("cfg-last-resort-self-folder");
+    let (roots, _) = empty_root(&tmp);
+    put_default_ghost(&tmp, &["inner"]);
+    let writable = put_ghost(&tmp.child("writable"), DEFAULT_GHOST_FOLDER, "");
+    let b = booting(
+        GhostRoute::Default,
+        &writable,
+        Some(&DEFAULT_GHOST_FOLDER.to_uppercase()),
+    );
+    assert_unresolved(
+        &roots,
+        &writable,
+        &b,
+        LastResortMiss::BootingIsDefault,
+        "booting_default_ghost",
+    );
+}
+
+/// 位置の引数で既定のゴーストの場所を渡した起動（フォルダ名なし）→ 場所で比べて理由 `BootingIsDefault`。
+///
+/// 起動するゴースト自身に候補が無いよう、既定のゴーストは中にバルーンを持たない。
+///
+/// # 非空虚性
+/// フォルダ名が無いときに比べを飛ばせば既定のゴーストの鎖へ進み、理由が `DefaultGhostUnresolved` になり赤。
+#[test]
+fn booting_the_default_ghost_by_location_is_unresolved() {
+    let tmp = TempPath::under_target("cfg-last-resort-self-dir");
+    let (roots, _) = empty_root(&tmp);
+    let (dir, _) = put_default_ghost(&tmp, &[]);
+    let b = booting(GhostRoute::Argv, &dir, None);
+    assert_unresolved(
+        &roots,
+        &dir,
+        &b,
+        LastResortMiss::BootingIsDefault,
+        "booting_default_ghost",
+    );
+}
+
+/// 既定のゴーストも候補が 0 → 理由 `DefaultGhostUnresolved`。
+///
+/// # 非空虚性
+/// 既定のゴーストの鎖の `Err` を別の理由に写す・`Ok` にすれば、理由の比べか `expect_err` で赤。
+#[test]
+fn default_ghost_without_balloon_is_unresolved() {
+    let tmp = TempPath::under_target("cfg-last-resort-default-empty");
+    let (roots, ghost) = empty_root(&tmp);
+    put_default_ghost(&tmp, &[]);
+    let b = booting(GhostRoute::Only, &ghost, Some("g"));
+    assert_unresolved(
+        &roots,
+        &ghost,
+        &b,
+        LastResortMiss::DefaultGhostUnresolved,
+        "default_ghost_unresolved",
     );
 }
