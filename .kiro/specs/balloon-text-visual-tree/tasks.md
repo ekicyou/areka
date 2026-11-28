@@ -1,0 +1,182 @@
+# Implementation Plan
+
+> 進め方: 測りの関門（1）→ wintf の口と決まり（2）→ 文字の区画の新しい部品（3）→ 区画の描き先の入れ替え（4）→ 印と箱（5）→ ほかのクレートの結線（6）→ 自前の作りと供給面の口を消す（7）→ 確かめ（8）。4〜5 のあいだ、まだ移していない面（印・箱）だけが自前のスワップチェーンの型を使い、7.1 で使い手が 0 になったことを grep で確かめてから消す。
+>
+> 組み立ての窓: 4.2 は口の形を変えた所の呼び手（emo-text の兄弟のテスト・`tests/`・例・`areka`・`areka-runtime`）を形の追随だけ同じタスクで直し、`cargo check --workspace --all-targets` を通す。4.2 から 6.1 までのあいだ（5.1・5.2 を含む）は、読み戻しの答えの付け替えがまだの画素のテストが赤でありうる（4.4・4.5・5.1・5.2・6.1 で緑へ戻す・`dump_balloon` のテストは 6.1 まで赤でありうる）。この窓のタスクの確かめは、`cargo check --workspace --all-targets` と、そのタスクの名指ししたテストで行う。
+>
+> 同じウェーブの `ghost-alias-file` と行の単位で分け合う所: `actor.rs` の `SurfaceKeyResolver` とその隣の型・`CueCommand` の種類の並び（426 行付近）、`state.rs` の種類の並び（610 行付近）、`lookahead.rs`、`actor_test_support.rs`・`actor_box_tests.rs`・`tests/box_attach_test.rs` の解き手の閉包の行。どのタスクもこれらの行を動かさず・名前を替えず・消さず・分けない。dola の `CueCommand` を網羅する `match` を新しく書かない（書くなら catch-all を持たせず、取り込みのときに `ShowSurface` の腕を足す）。後に着地する側が行の単位でマージする。
+
+- [ ] 1. 測りの関門（使い捨ての測り・本線にコードを残さない）
+- [ ] 1.1 行の命令の列の再生と行の範囲の重なりを測る
+  - 行の命令の列を `NEAREST_NEIGHBOR` で再生した画素が、字・行の矩形の述語を横書きと縦書き・4 つの拡大率（1.0・1.25・1.5・2.0）・色つきの字・行の中の印で満たすかと、範囲だけの描き直しと全部の描きがバイトで一致するかを、WARP と実 GPU で測る
+  - emo2 と StayseeBalloon の見本で、守りの余白を足さない行の範囲が隣の行と重なるかを測り、重なるなら行の帯の矩形の切り抜きで切れる墨の量と述語の兼ね合いも測る
+  - 測りのコードはコミットしない。答え（件ごとの合否・数）と決め（補間を NEAREST のまま／行の範囲を余白なしのまま か 帯の切り抜きの形か）を research.md に書き、コミットする
+  - 再生が述語かバイトの一致を満たさない件があれば、その件を持って設計へ戻る（以降のタスクに進まない）
+  - 帯の切り抜きの形は、行の節に wintf の今の矩形の切り抜き（`EntryKind::ClipRect`・`scroll_check` が拒むのは図形の切り抜きとまとめだけ）を持たせる形で、wintf を変えずに写しが効くことも同じ測りで確かめる。wintf の `visual/draw/` か、2.2 の外の `damage.rs` の変更が要ると分かったら、設計へ戻る
+  - _Dispatch: standard, effort high — 設計の形を左右する測りと決め_
+  - _Requirements: 2.2, 3.3, 3.4, 3.5_
+- [ ] 1.2 自動の上げ下げの当たり方を測る
+  - emo2 の既定の字の間隔のタイプライターで最後の行の節が上がるか、速い送りで送りの節が上がるか、上がった間の区画の `wintf::damage` の行（`shift_area`）と入れ物の読み戻しがどうなるかを、時刻を差し込んで測る
+  - 答えと、時刻を差し込むテスト（8.2）の相の作り方の手順を research.md に書き、コミットする（測りのコードは残さない）
+  - _Dispatch: standard — 既存の上げ下げの決まりを測るだけ_
+  - _Requirements: 3.8, 9.7_
+
+- [ ] 2. wintf の読み戻しの口と写しの決まりの広げ
+- [ ] 2.1 (P) 描画面の持ち主の入れ物を待たずに読む口を足す
+  - 持ち主の入れ物と上がった子孫を 1 枚の的に重ねて STAGING へ写す「積む」口、`DO_NOT_WAIT` で覗く口、待つ口を `readback.rs` に足す（形は design の PendingSurfaceRead）
+  - 読めない（装置・描画面が無い・まだ合成していない）ときは `None`、失敗は装置の失いを除き `error!` を 1 行残して `Err`
+  - 兄弟のテスト（WARP）で、待つ口が今の全部読みとバイトで一致・覗く口が `None` の後に同じ答え・上げた子孫を重ねた答えが全部を節にした形と境界から離れた画素で ±1・合成前は `None`、の 4 つが緑になる
+  - _Boundary: wintf readback_
+  - _Dispatch: standard — 今の文字の層の待たない読み戻しの道を wintf へ移す_
+  - _Requirements: 3.8, 8.2, 8.3_
+- [ ] 2.2 (P) 写しの候補の中の版の上がった項を、写した後に描く範囲へ足す
+  - 全面の写しの候補で、同じ実体で版だけ上がった項を写しを捨てる理由にせず、その項の前の範囲を写した先へずらしたものと今の範囲を「写した後に描く範囲」へ足す。帯の広げは今の規則のまま掛け、全面に届けば今どおり `full`。実体ごと足された・消えた項の扱いと `wintf::damage` の行の欄は変えない
+  - `damage_tests.rs` に、送り＋1 項の版上げ・送り＋2 項の版上げで `mode=partial`・`shift_area > 0` かつ全部描いた答えとバイトで一致、帯が全面に届く回は `full`、のテストを足して緑にする
+  - 版の上がった項を足す扱いは、写しの候補から外す印の付いた件（同じウェーブの `draw-methods-blend` が `diff.rs` の件の欄に付ける `DISSOLVE` の印）を写しの候補に戻さない。`scroll_check` の判定は変えない
+  - `visual/draw/README.md` の「写し」の節の説明を新しい決まりに直す（`draw-methods-blend` は `damage.rs`・`damage_tests.rs`・「写し」の節に触らないと返事済み。README で重なる行が出たら後に着地する側がマージする）
+  - _Boundary: wintf damage_
+  - _Dispatch: standard, effort high — 写しの計画の決まりに細かい条件を足す_
+  - _Requirements: 2.8, 3.2, 3.3_
+
+- [ ] 3. 文字の区画の新しい部品（まだ結線しない）
+- [ ] 3.1 行の範囲・行の集まり・行の記録の鍵を純粋な側に置く
+  - 行の範囲を「字の箱 ∪ 測ったはみ出し・下線・帯の広げ」を ×k して外向きに整数の物理ピクセルへ丸めた矩形（送りを含まない座標・守りの余白なし）として決め、区画と交わる行だけを集める判定と、行の記録の鍵（字・書式・装飾・ホバー・行の中の印・k・行の原点）を置く
+  - 1.1 の答えが帯の切り抜きの形なら、行の範囲を行の帯（縦書きは送りの向きの帯）で切る（行の節に矩形の切り抜きを持たせるのは 3.2）
+  - 単体のテストで、横書きと縦書き・4 つの拡大率で隣の行の範囲が既定の行間で重ならない（または帯で切られる）・送りの位置 `committed` がどの拡大率でも整数・同じ入力の鍵が同じ、が緑になる
+  - _Dispatch: standard — 今の汚れた矩形のはみ出しの計算を行の範囲へ組み替える_
+  - _Requirements: 2.1, 2.2, 2.6_
+- [ ] 3.2 送りの節と行の節を差があるときだけ書いて同期する部品を作る
+  - 行の集まりと送りの位置を受け、鍵の違う行と新しい行だけ記録の閉包を呼んで `NEAREST_NEIGHBOR` の行の節を書き、外れた行の節を消し、新しい行の節を末尾に足し、送りの節の位置を差があるときだけ書く（横書き・縦書きの符号の取り方は今の送りと同じ）
+  - 記録の閉包が失敗したら、その回の残りを書かず覚えた鍵を全部忘れて `Err` を返す
+  - 1.1 の答えが帯の切り抜きの形なら、行の節に行の帯の矩形の切り抜きを持たせる
+  - 兄弟のテストで、同じ入力の 2 回目は何も書かない（変化の印が立たない）・送りだけは送りの節の位置だけ・字が足されたら最後の行だけ記録・外れた行は消え入る行は末尾・記録の失敗で鍵を忘れて `Err`、が緑になる
+  - _Dispatch: standard — 新しい同期の部品・形は design が与える_
+  - _Requirements: 1.9, 2.4, 2.5, 7.5, 7.6_
+- [ ] 3.3 1 行の描きを命令の列へ記録する口を作る
+  - 今の行の描きの部品の組み立て（原点・色・ホバー・下線・印）を切り出し、文字の層の専用の DC で `scale(k)`・ホバーの塗り・字・下線・行の中の印（`LINEAR`）を 1 本の命令の列へ記録する（透明の塗りは記録しない・原点は送りを含まない台詞の座標）
+  - 兄弟のテストで、記録した命令の列を再生した墨が行の範囲（3.1）に収まる、が緑になる
+  - _Dispatch: standard — 今の描きの手順を命令の列の記録へ組み替える_
+  - _Requirements: 1.1, 2.5, 7.1_
+
+- [ ] 4. 文字の区画の描き先を描画の木へ入れ替える
+- [ ] 4.1 wintf の描画の係を回すテストの足場を作る
+  - wintf の世界に装置・WUC・HWND の無い窓を入れ、文字の層の段の後に配置の伝搬・描画面の段を回す `render_frame`、`wintf::damage` の行を捕まえて持ち主で引く口と欄を読む口、`FrameTime` の差し込み、入れ物からの待つ読み戻しを、`actor_test_support.rs` と `tests/support/mod.rs` に置き、`viewbox_draw_test_support.rs` の Rig も同じ足場（区画の持ち主を作って行の節を描く形）へ移す（段の名と並びは wintf の `schedule_labels.rs` に合わせる）
+  - `actor_test_support.rs` の解き手の閉包の行（`ghost-alias-file` の持ち場）は動かさない
+  - 足場を使う小さなテストで、wintf の節 1 つを描いた描画面の行が捕まり入れ物から画素が読める、が緑になる
+  - _Depends: 2.1_
+  - _Dispatch: standard — wintf の既存のテストの frame の形を写す_
+  - _Requirements: 8.5, 9.3, 9.7_
+- [ ] 4.2 文字の区画の描き先を差し込み口の描画面の持ち主の取っ手にする
+  - 差し込み口の実体に `OwnSurface` と物理ピクセルの `Arrangement`（拡大 1）を足し、子に送りの節を 1 つ作る付け、位置だけ・寸の書き換え、送りの節を部分木ごと消して部品を外す片付け（差し込み口が先に消えていれば何もしない）、入れ物の読み戻しの包みを置く。差し込み口の `Name`・`Visual`・`HitTest` には触らない
+  - 固定の層の差し込み点を「区画の描画面の部分木の外・区画の持ち主の直前」の意味へ言い直して取っ手の欄に持つ（絵は描かない）
+  - まだ移していない印と箱の面のために、今の自前のスワップチェーンの型はその 2 つだけが使う形で残す
+  - 読み戻しの口に `&World` が入ることの呼び手（emo-text の兄弟のテスト・`tests/`・例 `drive.rs`・`areka` の `dump_balloon.rs` とそのテスト・`spine_talk_close_tests.rs`・`areka-runtime` の `same_script_test_support.rs`）を形の追随だけ直し、`cargo check --workspace --all-targets` を通す（答えの付け替えは 4.4・4.5・6.1）
+  - テストで、付けた後の区画の部分木が送りの節（と行の節）だけ・位置だけの変化で区画の描画面の行が出ないか `skip`・片付けで部品が外れ付け直しで重なりの順が戻る、が緑になる
+  - _Dispatch: standard — 描き先の取っ手を新しい部品の組み合わせへ替える_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 6.1, 6.2, 7.4_
+- [ ] 4.3 行の描きを同期の部品へ結線し、自前の提示の流れを外す
+  - `render_styled` を、送りの位置を決め・行の範囲と集まりを決め・鍵の変わった行だけ記録して同期の部品へ渡す流れに書き替え、文字の区画の道から写し・役割の入れ替え・提示を外す（節の替えは同じ `present_frame` の中）。印と箱の面の提示は 5.1・5.2 まで今のまま残す
+  - `DrawStats` を「行の記録の回数・節の足し消し」へ替え、装置の替わりで節を捨てて同じ回に付け直す・上限を越えたら今の `error!` で作らない・作る段の失敗はその actor だけを見送り次のフレームで作り直す、を新しい形で保つ
+  - 選択肢の当たりと箱の字の矩形が描く位置と同じ `committed` を読む
+  - テストで、送りだけのフレームは行の記録が 0・中身の変化なしは部品を 1 つも書かず区画の描画面の行が出ない・字が足されたら最後の行だけ記録・寸か拡大率の変化で全部の行が記録し直される、が緑になる
+  - _Dispatch: standard, effort high — フレームの流れと失敗の扱いを新しい部品へ組み替える_
+  - _Requirements: 1.7, 1.9, 2.1, 2.4, 2.5, 7.1, 7.2, 7.3, 7.5, 7.6_
+- [ ] 4.4 emo-text の兄弟のテストの読み先を入れ物へ移し、陳腐化を取り下げる
+  - `src/` の画素を読む兄弟のテスト（約 20 本）を、足場（4.1）で描いて入れ物から読む形へ移し、比べている相手（全部描いた答え・墨の数や範囲の述語）を緩めずに通す
+  - 4.2・4.3 の後に組み立てか緑が成り立たなくなった兄弟のテストのうち、自前のスワップチェーン・面の中の写し・役割の入れ替え・提示・汚れた矩形の導出だけを固めていたものを、ファイルごとに理由と、同じ振る舞いを固める新しいテストの名前をタスクの記録に残して取り下げる（`fixed_overlay_seam_does_not_alter_readback` を含む）。消すコードがまだ在る間は緑のまま通るテストは、7.1 でコードと一緒に取り下げる
+  - 1,000 行を越えるファイル（`viewbox_draw_decoration_tests.rs` ほか）は目的ごとに分ける
+  - `cargo test -p areka-emo-text --lib` が緑で、どのファイルも 1,000 行以下
+  - _Dispatch: standard — 読み先の付け替えと取り下げの見極め_
+  - _Requirements: 3.6, 8.5, 9.6, 10.1_
+- [ ] 4.5 emo-text の結合のテストと例を入れ物の読み戻しへ移す
+  - `tests/` の画素を読む 7 本（`draw_readback_test.rs`・`line_pitch_readback_test.rs`・`vertical_fixture_test.rs` ほか）を入れ物の読み戻しへ移し、字の置き場所の述語（墨が字・行の矩形に収まる・行と字の数）を横書きと縦書き・4 つの拡大率で当てる（足りない拡大率・書き方は足す）。述語は緩めない
+  - `tests/box_attach_test.rs` の解き手の閉包の行は動かさない
+  - 例 `examples/emo-text-layer` の判定の読み戻しを入れ物から読む形へ替え、組み立てて動くことを確かめる
+  - `cargo test -p areka-emo-text --tests` が緑で、例が今と同じに表示して動く
+  - _Dispatch: standard — 述語のテストを新しい足場へ当て直す_
+  - _Requirements: 3.4, 3.5, 3.6, 8.5, 8.6, 9.1_
+
+- [ ] 5. 印の面と箱の文字の面を描画の木へ移す
+- [ ] 5.1 印の面を描画面の持ち主と矢印の節にし、当たりを入れ物の α から読む
+  - 印の持ち主を窓の直接の子として区画の持ち主の直前に挿し、出ている矢印 1 つにつき 1 つの節を今と同じ物理の矩形・`LINEAR` で記録する（出ている矢印と k が同じなら書かない）
+  - 矢印が出ているときは `HitTest::surface_alpha()`、出ていないときは `HitTest::none()`。押下の振り分けは点を持ち主の物理ピクセルへ直し入れ物の α が 128 以上のときだけ矢印の種類を返す（読めなければ当たらない）。CPU のマスクは消す
+  - `marker_at_point` に `&World` を足し、`marker_surface` の戻りを印の取っ手にする。上限を越えた寸は今の `error!` で作らない
+  - 呼び手の追随を同じタスクで行う: `areka-input` の `balloon_pressed.rs`・`shell_box_handler.rs` と `areka` の `frame_shell_box_arrow_tests.rs` で世界を渡し、`balloon_pressed_tests.rs` は印の窓の子を印の取っ手の持ち主で引く（`cargo test -p areka-input` と該当の `areka` のテストが緑）
+  - 印の読み戻しの口の形の追随も同じタスクで行う: `areka` の `dump_balloon.rs`・`dump_balloon_gpu_tests.rs` の印の読み出しと、emo-text の `marker_surface_tests.rs`・`actor_scroll_present_tests.rs` を形だけ直し、`cargo check --workspace --all-targets` を通す（`dump_balloon` の答えの付け替えは 6.1）
+  - 印のテストで、矢印の位置・大きさ・文字の区画より手前・α が 128 未満と矩形の外と矢印が無いときは当たらない・矢印の出入りが同じフレームに出る、が緑になる
+  - _Dispatch: standard — 印の描き先と当たりの読み先を替え、呼び手を追随させる_
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 7.2, 9.5_
+- [ ] 5.2 箱の文字の面をシェルの窓の子の描画面の持ち主にする
+  - 箱の持ち主をシェルの窓の子として今の位置に挿し、子に送りの節を作って区画と同じ行の節の同期を使う。当たりは今の字の矩形のマスク（装着時は 0 個・同じ矩形なら作り直さない）のまま
+  - 片付けは持ち主を部分木ごと消し、シェルの窓とほかの子を残す
+  - `actor.rs`・`actor_box_tests.rs` の `SurfaceKeyResolver` と解き手の閉包の行は動かさない
+  - 箱のテストで、重なりの順・字の矩形の当たり・矩形が変わった同じフレームで当たりが合う・片付けで箱だけ外れる、と、箱でも送りだけのフレームで写しが効き画素が全部描いた答えと一致する、が緑になる
+  - _Dispatch: standard — 区画と同じ形を箱の窓の子へ当てる_
+  - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 7.4, 9.5_
+
+- [ ] 6. ほかのクレートの結線
+- [ ] 6.1 (P) `dump_balloon` の文字と印の読み出しを wintf の積む口へ移す
+  - 文字は区画の取っ手の積む口、印は印の取っ手の積む口から読み、まだ合成していない（`None`）は今の「装着の相がまだ」と同じく次のフレームで積み直す。待ち・重ね合わせ・PNG・base64・別のスレッド・入口の答え・断る理由・箱を読まないことは今のまま
+  - `dump_balloon_gpu_tests.rs`・`spine_talk_close_tests.rs`・`areka-runtime` の `same_script_test_support.rs` を、読む前に wintf の段を回して入れ物から読む形へ移す
+  - `dump_balloon` のテストで、答えの文字と矢印の画素が区画と印の入れ物（上がった子孫込み）の読み戻しと一致し、UI スレッドで GPU を待たない、が緑になる
+  - _Boundary: areka mcp, areka-runtime test support_
+  - _Depends: 4.2, 5.1_
+  - _Dispatch: standard — 読み出しの口の付け替えと待ちの扱い_
+  - _Requirements: 8.1, 8.2, 8.3, 8.4_
+- [ ] 6.2 (P) 隠す・見せるの檻を emo-text の本物の付けへ移す
+  - emo-present の `presenter_hide_contract_tests.rs` を、差し込み口へ古い形を挿して写していた理由を記して取り下げ、同じ主張を emo-text の決定論の `tests/attach_wiring_test.rs` へ、本物の付け＋mount の `set_visible(false)` で「区画の部分木ごと隠れて当たらない」として移す
+  - `frame_visibility_integration_tests.rs` の説明の文を新しい形に合わせる（振る舞いは変えない）
+  - `tests/attach_wiring_test.rs` が緑で、`cargo test -p areka-emo-present` が緑
+  - _Boundary: emo-present tests, emo-text tests/attach_wiring_test.rs, areka frame_visibility_integration_tests.rs_
+  - _Depends: 4.2_
+  - _Dispatch: mechanical — 主張を同じ形で本物の付けへ移す_
+  - _Requirements: 1.7, 9.5, 9.6_
+
+- [ ] 7. 自前の作りと供給面の口を消す
+- [ ] 7.1 emo-text の自前のスワップチェーン・写し・計画・直描きの見本を消す
+  - 使い手が 0 になったことを grep で確かめてから、自前のスワップチェーンの型・面の中の写し・役割の入れ替え・提示・汚れた矩形の計画と導出・守りの余白・縮退の判定（`viewbox_draw_plan.rs`）・直描きの見本（`DrawExecutor`）・CPU の印のマスクを消す
+  - それだけを固めていたテスト（`draw_oracle_tests.rs`・`viewbox_dirty_tests.rs`・`viewbox_draw_oracle_regression_tests.rs`・`viewbox_draw_live_diff_tests.rs`・`viewbox_draw_scroll_retain_tests.rs`・`viewbox_plan_commit_tests.rs` の該当部分ほか）のうち、4.4 で取り下げずに残っていたものを、ファイルごとに理由と移した先の新しいテストの名前を記して取り下げる
+  - `lib.rs` の一覧（純粋な一覧とその外の一覧）と `Cargo.toml` の供給面の説明の文を足し引きに合わせる
+  - grep で自前の写し・役割の入れ替え・提示・`FramePlan` の名が emo-text に 0 件で、`cargo test -p areka-emo-text` が緑
+  - _Depends: 5.2, 6.1_
+  - _Dispatch: mechanical — 使い手 0 を確かめた削除と取り下げ_
+  - _Requirements: 1.4, 2.7, 3.7, 9.6, 10.1_
+- [ ] 7.2 wintf の使い手が 0 になった供給面の口を消し、申し送る
+  - grep で使い手 0 を確かめてから、`com/dxgi.rs`（とそのテスト）・`com/mod.rs` の `pub mod dxgi;` の 1 行・`com/wuc.rs` の供給面の口とそのテストを消す（装置を作る口は残す）
+  - `compose-f16-precision` の brief へ、文字の層の 8 ビットの描き先が無くなり 8 ビットに固定した所が 1 つ減ったことを申し送る
+  - `cargo test -p wintf` が緑で、grep で `create_composition_swap_chain` が 0 件
+  - _Depends: 7.1_
+  - _Dispatch: mechanical — 使い手 0 を確かめた削除_
+  - _Requirements: 10.4_
+
+- [ ] 8. 確かめ
+- [ ] 8.1 (P) スクロールの描き方を `wintf::damage` の行で固める
+  - `tests/visual_tree_scroll_test.rs` で、emo2 と StayseeBalloon の見本・横書きと縦書き・4 つの拡大率について、送りだけのフレームは `mode=partial`・`shift_area > 0`・`exposed_area < surface_area`、変化なしは行が出ない、字が足されたら `area < surface_area`、位置だけの変化は行が出ないか `skip`、を固める
+  - 送りと行の変化が重なる回（文節の折り返しで語が次の行へ移る・ホイールの送りでホバーが別の選択肢の行へ移る）で `mode=partial`・`shift_area > 0` を固める。送りの節が上がっている相のフレームは送りだけのフレームの判定から外す
+  - テストが緑（送りだけのフレームで写しが捨てられたら赤のまま欠陥として扱う）
+  - _Boundary: emo-text tests/visual_tree_scroll_test.rs_
+  - _Depends: 2.2, 7.1_
+  - _Dispatch: standard — 見本と拡大率の組で描き方の欄を固める_
+  - _Requirements: 1.5, 2.2, 2.3, 2.4, 2.5, 2.6, 2.8, 9.3_
+- [ ] 8.2 (P) 写し・範囲だけの描き直しと全部描いた答えのバイトの一致を固める
+  - `tests/visual_tree_answer_test.rs` で、1 回以上のスクロールの後・字が足された後・選択肢の飾りが変わった後・送りと行の変化が重なった後の区画の画素を、同じ世界・同じ装置に同じ状態で新しく付けた区画の最初の合成とバイトで一致させる（4 つの拡大率・横書きと縦書き）
+  - 時刻を差し込み（1.2 の手順）、行の節が上がった相と戻った相の両方で、写しの行・バイトの一致・置き場所の述語・入れ物の読み戻し（上がった子孫込み）を、上げ下げの状態が同じものどうしで固める
+  - テストが緑（答えや述語を緩めて通さない）
+  - _Boundary: emo-text tests/visual_tree_answer_test.rs_
+  - _Depends: 2.2, 7.1_
+  - _Dispatch: standard, effort high — 時刻を差し込んで相を揃える比べ_
+  - _Requirements: 2.8, 3.1, 3.2, 3.3, 3.5, 3.6, 3.8, 8.2, 9.2, 9.7_
+- [ ] 8.3 (P) 区画・印・箱の描画面が WUC の木へ出ることを実 GPU で確かめる
+  - `tests/visual_tree_surface_test.rs` で、区画・印・箱の持ち主が有効な WUC の描画面を持ち、その画素が入れ物の読み戻しと一致することを実のハードウェア GPU で固める
+  - テストが実 GPU で緑
+  - _Boundary: emo-text tests/visual_tree_surface_test.rs_
+  - _Depends: 7.1_
+  - _Dispatch: standard — 実 GPU の WUC の描画面の読み比べ_
+  - _Requirements: 9.4_
+- [ ] 8.4 emo2 の実機で確かめ、保守の制約を確かめる
+  - 適合ゴースト emo2 を実機で起動し（絶対パス・`RUST_LOG=wintf::damage=debug`・有界の自動終了）、長い台詞を矢印の押下とタイプライターの自動の送りでスクロールさせ、文字・矢印・スクロールが出ることと、区画の持ち主の行に `shift_area > 0` の回が在ることを記録から確かめる
+  - 触ったファイルがどれも 1,000 行以下・依存のクレートが増えていない・`areka-runtime` の `frame/` と wintf の `visual/draw/`（README の「写し」の節を除く）・`draw_content.rs` に差分が無いことを確かめる
+  - 実機の記録に写しの行が在り、制約の確かめがどれも満たされている
+  - _Depends: 6.1, 6.2, 7.2, 8.1, 8.2, 8.3_
+  - _Dispatch: standard — 実機の手順と記録の確かめ_
+  - _Requirements: 9.8, 10.1, 10.2, 10.3_
