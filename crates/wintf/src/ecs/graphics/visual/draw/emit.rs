@@ -3,6 +3,7 @@
 use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
+use super::emit_read::draw_blend_atop;
 use crate::ecs::graphics::visual::placement::invert;
 use crate::numerics::Aabb;
 use std::mem::ManuallyDrop;
@@ -72,12 +73,19 @@ pub(crate) struct GroupWork {
     created: u64,
 }
 
-struct WorkSlot {
-    entity: bevy_ecs::entity::Entity,
+/// 控えの用途。`BlendAtop` で重ねるまとめは同じ節で中身の絵と描き先の写しの両方を持つ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WorkUse {
+    Group,
+    Copy,
+}
+
+pub(super) struct WorkSlot {
+    key: (bevy_ecs::entity::Entity, WorkUse),
     device: ID2D1Device,
     size: D2D_SIZE_U,
-    dc: ID2D1DeviceContext,
-    bitmap: ID2D1Bitmap1,
+    pub(super) dc: ID2D1DeviceContext,
+    pub(super) bitmap: ID2D1Bitmap1,
     used: bool,
 }
 
@@ -92,16 +100,16 @@ impl GroupWork {
         self.slots.retain(|slot| slot.used);
     }
 
-    /// 節 `entity` の控えを抜き出す。装置か大きさが違えば作り直す。
-    fn take(
+    /// 節と用途 `key` の控えを抜き出す。装置か大きさが違えば作り直す。
+    pub(super) fn take(
         &mut self,
         dc: &ID2D1DeviceContext,
-        entity: bevy_ecs::entity::Entity,
+        key: (bevy_ecs::entity::Entity, WorkUse),
         size: D2D_SIZE_U,
     ) -> windows::core::Result<WorkSlot> {
         // SAFETY: Windows API 境界。生きている DC から装置を取るだけ。
         let device = unsafe { dc.GetDevice()? };
-        if let Some(i) = self.slots.iter().position(|s| s.entity == entity) {
+        if let Some(i) = self.slots.iter().position(|s| s.key == key) {
             let slot = self.slots.swap_remove(i);
             if slot.device == device && slot.size == size {
                 return Ok(slot);
@@ -125,7 +133,7 @@ impl GroupWork {
         };
         self.created += 1;
         Ok(WorkSlot {
-            entity,
+            key,
             device,
             size,
             dc: work,
@@ -134,7 +142,7 @@ impl GroupWork {
         })
     }
 
-    fn put(&mut self, mut slot: WorkSlot) {
+    pub(super) fn put(&mut self, mut slot: WorkSlot) {
         slot.used = true;
         self.slots.push(slot);
     }
@@ -158,6 +166,8 @@ impl GroupWork {
 /// - ブレンドは世界の変形を効かせたあと `BlendImage` で描き、絵の外を変えない。
 ///   ブレンドの描き方が無いときと範囲の外の値は、種類ごとにプロセスで 1 度だけ `error!` を残して
 ///   `SOURCE_OVER` で描く。
+/// - `BlendAtop` は描き先の画素を作業用の絵へ写してその上でブレンドし、`SOURCE_ATOP` で閉じる
+///   （`emit_read`）。まとめも 1 枚を同じ描き方で閉じる。
 /// - 層はどれも変換を恒等にし、範囲を物理の整数の矩形へ外向きに丸めて積む。
 /// - まとめ（`PushGroup`〜`PopGroup`）は中身を透明から始まる 1 枚に描き、節の変換を当てて `mix` で重ねる
 ///   （[`draw_group`]）。`emit_within` でも中身は全部描く。作業用の絵と DC は `work` の控えを使い回す。
@@ -251,6 +261,8 @@ fn play(
                         item.entity,
                         item.mix_mode,
                         item.interpolation_mode,
+                        (item.world_aabb, root),
+                        work,
                     );
                 }
                 DrawCommand::PushClipRect(clip) => {
@@ -326,9 +338,11 @@ fn group_end(commands: &[DrawCommand], start: usize) -> usize {
 
 /// 絵 `image` を今の変換のまま混ぜ方 `mix` で描く。ブレンドの描き方が無いときは落とし先の重ね方で、
 /// 範囲の外の値は `SOURCE_OVER` で、種類ごとにプロセスで 1 度だけ `error!` を残して描く。
+/// `bounds` は絵の外接矩形とそれを物理へ写す変換（描き先を読む件の範囲に使う）。
 ///
 /// # Safety
 /// 呼び手が `dc` の `BeginDraw` の中で呼ぶ。`dc6` は `dc` と同じ DC。
+#[allow(clippy::too_many_arguments)]
 unsafe fn draw_image(
     dc: &ID2D1DeviceContext,
     dc6: Option<&ID2D1DeviceContext6>,
@@ -336,6 +350,8 @@ unsafe fn draw_image(
     entity: bevy_ecs::entity::Entity,
     mix: MixMode,
     interpolation: D2D1_INTERPOLATION_MODE,
+    bounds: (Aabb, Matrix3x2),
+    work: &mut GroupWork,
 ) {
     let composite = match draw_method(mix, dc6.is_some()) {
         DrawMethod::Image(c) => c,
@@ -346,7 +362,12 @@ unsafe fn draw_image(
             }
             return;
         }
-        DrawMethod::BlendAtop(_) => D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+        DrawMethod::BlendAtop(b) => {
+            let exact = bounds.0.transform(bounds.1);
+            // SAFETY: 呼び手の約束（`BeginDraw` の中）。
+            unsafe { draw_blend_atop(dc, image, interpolation, b, exact, work, entity) };
+            return;
+        }
         DrawMethod::BlendUnavailable(c) => {
             if report_once(&BLEND_UNAVAILABLE) {
                 error!(
@@ -436,6 +457,8 @@ fn draw_group(
             group.entity,
             group.mix,
             D2D1_INTERPOLATION_MODE_LINEAR,
+            (group.local_aabb, to_px),
+            work,
         );
     }
 }
@@ -457,7 +480,7 @@ fn group_bitmap(
     let inverse =
         invert(group.world_mat).ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
     let root = inverse * Matrix3x2::translation(-b.left(), -b.top());
-    let slot = work.take(dc, group.entity, size)?;
+    let slot = work.take(dc, (group.entity, WorkUse::Group), size)?;
     let work6 = if blend { slot.dc.cast().ok() } else { None };
     // SAFETY: Windows API 境界。控えの DC と絵は同じ装置の生きている資源で、`BeginDraw` と `EndDraw` の対の中で描く。
     unsafe {
