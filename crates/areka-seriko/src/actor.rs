@@ -788,7 +788,7 @@ fn dispatch_message<O: SurfaceOutput>(
     };
 
     // 解釈: Emote{key} を SurfaceTarget へ。Unresolved は error!＋skip（状態不変）。
-    let target = resolver.resolve(key);
+    let target = resolver.resolve(&cue.actor, key);
     if target == SurfaceTarget::Unresolved {
         tracing::error!(
             key = %key,

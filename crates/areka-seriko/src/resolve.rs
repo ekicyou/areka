@@ -2,13 +2,14 @@
 //!
 //! `Emote{key}` の不透明文字列（数値 id／`-1` 非表示／alias・name）を [`SurfaceTarget`] へ
 //! 写す純粋層。実行時 `EmoWorld` に依存せず、構築時に emo-compose から取り出した所有
-//! スナップショット（`BTreeMap<String, Vec<u32>>`）のみで解決する。
+//! スナップショット（[`SurfaceKeys`]）と話し手だけで解決する。
 //! ログや状態変更などの副作用は一切持たず、失敗（[`SurfaceTarget::Unresolved`]）の
 //! error ログ＋skip は呼び手（actor）の責務。
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_emo_compose::SurfaceKeyOutcome;
+use areka_emo_compose::{SurfaceKeyOutcome, SurfaceKeys};
+use areka_sakura::ActorKey;
 
 /// 解決結果（非表示センチネル・未解決を型で区別する）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,54 +35,48 @@ impl SurfaceTarget {
 
 /// surface 引数の解釈（解決層）。
 ///
-/// emo-compose の alias 解決表を所有スナップショットとして保持し、`Emote{key}` を
+/// emo-compose の別名と面の名前の表を所有スナップショットとして保持し、話し手と `Emote{key}` を
 /// 決定論的に [`SurfaceTarget`] へ写す。同一入力に対し常に同一出力（純粋）。
 #[derive(Clone)]
 pub struct SurfaceResolver {
-    /// alias／name → surface id 群（emo-compose の `alias_snapshot()` 由来・正本二重定義しない）。
-    aliases: BTreeMap<String, Vec<u32>>,
+    /// キャラクターごとの別名と面の名前（emo-compose の `alias_snapshot()` 由来・正本二重定義しない）。
+    keys: SurfaceKeys,
 }
 
 impl SurfaceResolver {
-    /// emo-compose スナップショット（所有）から構築する。
-    ///
-    /// `aliases` は emo-compose の `EmoWorld::alias_snapshot()` 由来を想定する（正本・二重定義しない）。
+    /// 全キャラクター共通の名前の表から作る。
     pub fn new(aliases: BTreeMap<String, Vec<u32>>) -> Self {
-        Self { aliases }
+        Self::from_keys(aliases.into())
     }
 
-    /// `Emote{key}` の文字列を解決結果へ写す（純粋・副作用なし・ログは呼び手）。
-    ///
-    /// 分岐:
-    /// 1. `key` を `i64` として parse
-    ///    - 成功かつ `== -1` → [`SurfaceTarget::Hide`]（非表示センチネル）
-    ///    - 成功かつ非負で `u32` に収まる → [`SurfaceTarget::Show`]
-    ///    - 成功だが負の非 `-1`（`-2` 等）→ [`SurfaceTarget::Unresolved`]（防御）
-    ///    - 成功だが `u32` 範囲外（`4294967296` 等）→ [`SurfaceTarget::Unresolved`]（防御）
-    /// 2. parse 失敗（非数値）→ 所有 alias 表を引く（alias/name は同一経路）
-    ///    - 見つかり非空 `Vec<u32>` → [`SurfaceTarget::Show`]`(ids[0])`（**先頭固定・決定論**）
-    ///    - 見つからない（または空 Vec）→ [`SurfaceTarget::Unresolved`]
-    pub fn resolve(&self, key: &str) -> SurfaceTarget {
-        // 数値枝: `-1` は i64 で受けて判定し、それ以外の非負を u32 へ写す。
-        if let Ok(value) = key.parse::<i64>() {
-            if value == -1 {
-                return SurfaceTarget::Hide;
-            }
-            return match u32::try_from(value) {
-                // 非負かつ u32 に収まる（負の非 -1 と範囲外は Err→Unresolved）。
-                Ok(id) => SurfaceTarget::Show(id),
-                Err(_) => SurfaceTarget::Unresolved,
-            };
-        }
+    /// キャラクターごとの別名と面の名前から作る（本番の作り方）。
+    pub fn from_keys(keys: SurfaceKeys) -> Self {
+        Self { keys }
+    }
 
-        // 非数値枝: alias／name を所有表から引く（複数 id は先頭固定）。
-        match self.aliases.get(key) {
-            Some(ids) => match ids.first() {
-                Some(&id) => SurfaceTarget::Show(id),
-                None => SurfaceTarget::Unresolved,
-            },
-            None => SurfaceTarget::Unresolved,
+    /// 話し手 `actor` の `\s[key]` を解く（純粋・副作用なし・ログは呼び手）。
+    ///
+    /// 順: `-1`（`i64` で読む）→ 話し手の別名 → 面の名前 → `u32` の番号 → 解けない。
+    /// 別名と名前は鍵の字面で引き、番号の並びが空なら無いものとして次へ進み、並びの先頭を採る。
+    /// 話し手の綴りが数字でなければキャラクターの別名は引かない。
+    pub fn resolve(&self, actor: &ActorKey, key: &str) -> SurfaceTarget {
+        let number = key.parse::<i64>().ok();
+        if number == Some(-1) {
+            return SurfaceTarget::Hide;
         }
+        let alias = actor
+            .as_str()
+            .parse::<u32>()
+            .ok()
+            .and_then(|character| self.keys.character_alias(character, key))
+            .and_then(<[u32]>::first);
+        let name = || self.keys.surface_name(key).and_then(<[u32]>::first);
+        if let Some(&id) = alias.or_else(name) {
+            return SurfaceTarget::Show(id);
+        }
+        number
+            .and_then(|n| u32::try_from(n).ok())
+            .map_or(SurfaceTarget::Unresolved, SurfaceTarget::Show)
     }
 }
 
@@ -138,9 +133,18 @@ mod text_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use areka_parsers::shell::AliasOwner;
     use std::collections::BTreeMap;
 
-    /// 手組みの小さな alias 表（emo2 実測値に一致）。
+    fn sakura() -> ActorKey {
+        ActorKey::from("0")
+    }
+
+    fn kero() -> ActorKey {
+        ActorKey::from("1")
+    }
+
+    /// 手組みの小さな名前の表（emo2 実測値に一致）。
     fn hand_built() -> SurfaceResolver {
         let mut aliases: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         aliases.insert("通常".to_string(), vec![2100]);
@@ -148,81 +152,197 @@ mod tests {
         SurfaceResolver::new(aliases)
     }
 
+    fn keys(entries: &[(AliasOwner, &str, &[u32])]) -> SurfaceResolver {
+        let mut keys = SurfaceKeys::default();
+        for (owner, key, ids) in entries {
+            assert!(keys.insert(*owner, key.to_string(), ids.to_vec()));
+        }
+        SurfaceResolver::from_keys(keys)
+    }
+
     #[test]
     fn numeric_positive_is_show() {
         let r = hand_built();
-        assert_eq!(r.resolve("2100"), SurfaceTarget::Show(2100));
+        assert_eq!(r.resolve(&sakura(), "2100"), SurfaceTarget::Show(2100));
     }
 
     #[test]
     fn numeric_zero_is_show() {
         let r = hand_built();
-        assert_eq!(r.resolve("0"), SurfaceTarget::Show(0));
+        assert_eq!(r.resolve(&sakura(), "0"), SurfaceTarget::Show(0));
     }
 
     #[test]
     fn minus_one_is_hide() {
         let r = hand_built();
-        assert_eq!(r.resolve("-1"), SurfaceTarget::Hide);
+        assert_eq!(r.resolve(&sakura(), "-1"), SurfaceTarget::Hide);
     }
 
     #[test]
     fn negative_non_minus_one_is_unresolved() {
         let r = hand_built();
-        assert_eq!(r.resolve("-2"), SurfaceTarget::Unresolved);
+        assert_eq!(r.resolve(&sakura(), "-2"), SurfaceTarget::Unresolved);
     }
 
     #[test]
     fn out_of_u32_range_is_unresolved() {
         let r = hand_built();
         // u32::MAX + 1 は i64 で parse 成功するが u32 に収まらない。
-        assert_eq!(r.resolve("4294967296"), SurfaceTarget::Unresolved);
+        assert_eq!(
+            r.resolve(&sakura(), "4294967296"),
+            SurfaceTarget::Unresolved
+        );
     }
 
     #[test]
     fn u32_max_is_show() {
         let r = hand_built();
-        assert_eq!(r.resolve("4294967295"), SurfaceTarget::Show(u32::MAX));
+        assert_eq!(
+            r.resolve(&sakura(), "4294967295"),
+            SurfaceTarget::Show(u32::MAX)
+        );
     }
 
     #[test]
-    fn single_candidate_alias_resolves() {
+    fn single_candidate_name_resolves() {
         let r = hand_built();
-        assert_eq!(r.resolve("通常"), SurfaceTarget::Show(2100));
+        assert_eq!(r.resolve(&sakura(), "通常"), SurfaceTarget::Show(2100));
     }
 
     #[test]
-    fn multi_candidate_alias_picks_first_deterministically() {
+    fn multi_candidate_name_picks_first_deterministically() {
         let r = hand_built();
-        // 静観→[2106,2206]。先頭固定（ランダム選択しない）。
-        assert_eq!(r.resolve("静観"), SurfaceTarget::Show(2106));
+        assert_eq!(r.resolve(&kero(), "静観"), SurfaceTarget::Show(2106));
     }
 
     #[test]
     fn unknown_key_is_unresolved() {
         let r = hand_built();
-        assert_eq!(r.resolve("知らない名前"), SurfaceTarget::Unresolved);
+        assert_eq!(
+            r.resolve(&sakura(), "知らない名前"),
+            SurfaceTarget::Unresolved
+        );
     }
 
     #[test]
     fn empty_key_is_unresolved() {
         let r = hand_built();
-        assert_eq!(r.resolve(""), SurfaceTarget::Unresolved);
+        assert_eq!(r.resolve(&sakura(), ""), SurfaceTarget::Unresolved);
     }
 
     #[test]
-    fn empty_vec_alias_is_unresolved() {
-        // 空 Vec を持つ alias（防御）→ Unresolved。
+    fn empty_vec_name_is_unresolved() {
         let mut aliases: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         aliases.insert("空".to_string(), Vec::new());
         let r = SurfaceResolver::new(aliases);
-        assert_eq!(r.resolve("空"), SurfaceTarget::Unresolved);
+        assert_eq!(r.resolve(&sakura(), "空"), SurfaceTarget::Unresolved);
     }
 
-    /// emo2 fixture（実上流データ）の alias スナップショットで全パターンを追験。
-    ///
-    /// emo-compose の `EmoWorld::alias_snapshot()` 由来の所有 `BTreeMap` を
-    /// そのまま `SurfaceResolver::new` へ渡し、単一候補・複数候補・未知キーを確認する。
+    // ---- 規則の 5 段: -1 → 話し手の別名 → 面の名前 → 番号 → 解けない ----
+
+    #[test]
+    fn step_minus_one_hides_even_with_alias_keyed_minus_one() {
+        let r = keys(&[
+            (AliasOwner::Character(0), "-1", &[5]),
+            (AliasOwner::SurfaceName, "-1", &[6]),
+        ]);
+        assert_eq!(r.resolve(&sakura(), "-1"), SurfaceTarget::Hide);
+        assert_eq!(r.resolve(&sakura(), "-01"), SurfaceTarget::Hide);
+    }
+
+    #[test]
+    fn step_character_alias_wins_over_surface_zero() {
+        let r = keys(&[(AliasOwner::Character(0), "0", &[152])]);
+        assert_eq!(r.resolve(&sakura(), "0"), SurfaceTarget::Show(152));
+    }
+
+    #[test]
+    fn step_character_alias_wins_over_name() {
+        let r = keys(&[
+            (AliasOwner::Character(0), "笑顔", &[3]),
+            (AliasOwner::SurfaceName, "笑顔", &[4]),
+        ]);
+        assert_eq!(r.resolve(&sakura(), "笑顔"), SurfaceTarget::Show(3));
+        assert_eq!(r.resolve(&kero(), "笑顔"), SurfaceTarget::Show(4));
+    }
+
+    #[test]
+    fn step_numeric_name_wins_over_number() {
+        let r = keys(&[(AliasOwner::SurfaceName, "5", &[50])]);
+        assert_eq!(r.resolve(&kero(), "5"), SurfaceTarget::Show(50));
+    }
+
+    #[test]
+    fn step_plain_number_without_alias_is_number() {
+        let r = keys(&[(AliasOwner::Character(0), "9", &[7])]);
+        assert_eq!(r.resolve(&sakura(), "8"), SurfaceTarget::Show(8));
+    }
+
+    #[test]
+    fn step_unknown_name_is_unresolved() {
+        let r = keys(&[(AliasOwner::Character(0), "笑顔", &[3])]);
+        assert_eq!(r.resolve(&sakura(), "泣き"), SurfaceTarget::Unresolved);
+    }
+
+    #[test]
+    fn kero_only_key_is_not_borrowed_by_sakura() {
+        let r = keys(&[
+            (AliasOwner::Character(1), "13", &[11]),
+            (AliasOwner::Character(1), "照れ", &[12]),
+        ]);
+        assert_eq!(r.resolve(&sakura(), "13"), SurfaceTarget::Show(13));
+        assert_eq!(r.resolve(&sakura(), "照れ"), SurfaceTarget::Unresolved);
+        assert_eq!(r.resolve(&kero(), "13"), SurfaceTarget::Show(11));
+    }
+
+    #[test]
+    fn same_key_resolves_per_character() {
+        let r = keys(&[
+            (AliasOwner::Character(0), "9", &[7]),
+            (AliasOwner::Character(1), "9", &[17]),
+        ]);
+        assert_eq!(r.resolve(&sakura(), "9"), SurfaceTarget::Show(7));
+        assert_eq!(r.resolve(&kero(), "9"), SurfaceTarget::Show(17));
+    }
+
+    #[test]
+    fn alias_picks_first_of_list() {
+        let r = keys(&[(AliasOwner::Character(0), "静観", &[2106, 2206])]);
+        assert_eq!(r.resolve(&sakura(), "静観"), SurfaceTarget::Show(2106));
+    }
+
+    #[test]
+    fn empty_alias_falls_through_to_name_then_number() {
+        let r = keys(&[
+            (AliasOwner::Character(0), "笑顔", &[]),
+            (AliasOwner::SurfaceName, "笑顔", &[4]),
+            (AliasOwner::Character(0), "6", &[]),
+            (AliasOwner::SurfaceName, "6", &[]),
+        ]);
+        assert_eq!(r.resolve(&sakura(), "笑顔"), SurfaceTarget::Show(4));
+        assert_eq!(r.resolve(&sakura(), "6"), SurfaceTarget::Show(6));
+    }
+
+    #[test]
+    fn key_is_looked_up_by_spelling() {
+        let r = keys(&[(AliasOwner::Character(0), "9", &[7])]);
+        assert_eq!(r.resolve(&sakura(), "09"), SurfaceTarget::Show(9));
+    }
+
+    #[test]
+    fn non_numeric_actor_uses_names_and_numbers_only() {
+        let r = keys(&[
+            (AliasOwner::Character(0), "笑顔", &[3]),
+            (AliasOwner::Character(0), "9", &[7]),
+            (AliasOwner::SurfaceName, "通常", &[1]),
+        ]);
+        let actor = ActorKey::from("sakura");
+        assert_eq!(r.resolve(&actor, "笑顔"), SurfaceTarget::Unresolved);
+        assert_eq!(r.resolve(&actor, "9"), SurfaceTarget::Show(9));
+        assert_eq!(r.resolve(&actor, "通常"), SurfaceTarget::Show(1));
+    }
+
+    /// emo2 fixture（実上流データ）の別名の表で、相方だけが別名を持つことを追験する。
     #[test]
     fn resolves_with_real_emo2_snapshot() {
         use areka_emo_compose::EmoWorld;
@@ -236,25 +356,24 @@ mod tests {
         let shell = areka_parsers::shell::parse(&content);
         let world = EmoWorld::build(&shell);
         let snapshot = world.alias_snapshot();
-
-        // 非自明性: emo2 は alias を含む（空マップの vacuous pass を防ぐ）。
         assert!(!snapshot.is_empty(), "emo2 fixture は alias を含む");
 
-        let resolver = SurfaceResolver::new(snapshot);
+        let resolver = SurfaceResolver::from_keys(snapshot);
 
-        // 単一候補。
-        assert_eq!(resolver.resolve("通常"), SurfaceTarget::Show(2100));
-        // 複数候補は先頭固定（[2106,2206] → 2106）。
-        assert_eq!(resolver.resolve("静観"), SurfaceTarget::Show(2106));
-        // 未知キー。
+        assert_eq!(resolver.resolve(&kero(), "0"), SurfaceTarget::Show(2100));
+        assert_eq!(resolver.resolve(&kero(), "10"), SurfaceTarget::Show(2110));
+        assert_eq!(resolver.resolve(&kero(), "通常"), SurfaceTarget::Show(2100));
+        assert_eq!(resolver.resolve(&kero(), "静観"), SurfaceTarget::Show(2106));
+        assert_eq!(resolver.resolve(&sakura(), "0"), SurfaceTarget::Show(0));
         assert_eq!(
-            resolver.resolve("存在しないエイリアス"),
+            resolver.resolve(&sakura(), "通常"),
             SurfaceTarget::Unresolved
         );
-        // 非表示センチネルは alias 表に依らず常に Hide。
-        assert_eq!(resolver.resolve("-1"), SurfaceTarget::Hide);
-        // 数値はそのまま id。
-        assert_eq!(resolver.resolve("0"), SurfaceTarget::Show(0));
+        assert_eq!(
+            resolver.resolve(&kero(), "存在しないエイリアス"),
+            SurfaceTarget::Unresolved
+        );
+        assert_eq!(resolver.resolve(&kero(), "-1"), SurfaceTarget::Hide);
     }
 
     // ---- resolve_balloon_key（バルーン面 key・数値のみ・alias 非適用・純関数） ----

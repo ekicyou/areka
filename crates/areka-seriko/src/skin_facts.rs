@@ -65,7 +65,9 @@ impl SkinFacts {
 
 impl SkinLookup for SkinFacts {
     fn resolve_surface(&self, key: &str) -> SurfaceTarget {
-        self.resolver.resolve(key)
+        // shortcut: 名前だけの表なので話し手で答えは変わらない。スコープを受ける口に替えるまでの仮置き。
+        self.resolver
+            .resolve(&areka_sakura::ActorKey::from("0"), key)
     }
 
     fn shell_has(&self, scope: u32, surface_id: u32) -> Option<bool> {

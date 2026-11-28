@@ -199,7 +199,7 @@ pub(super) fn observe_talk_cue(
     let (scope, at) = (&cue.actor, cue.fire_time);
     match &cue.command {
         CueCommand::Emote { key } => {
-            let outcome = resolver.resolve(key).for_text(&routing.surface_ids);
+            let outcome = resolver.resolve(scope, key).for_text(&routing.surface_ids);
             feed_of(feeds, scope).follow_surface(routing, outcome);
         }
         CueCommand::BalloonSurface { key } if TextRoute::is_box_key(key) => {
