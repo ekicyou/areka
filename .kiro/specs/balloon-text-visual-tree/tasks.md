@@ -163,7 +163,7 @@
   - _Requirements: 10.4_
 
 - [ ] 8. 確かめ
-- [ ] 8.1 (P) スクロールの描き方を `wintf::damage` の行で固める
+- [x] 8.1 (P) スクロールの描き方を `wintf::damage` の行で固める
   - `tests/visual_tree_scroll_test.rs` で、emo2 と StayseeBalloon の見本・横書きと縦書き・4 つの拡大率について、送りだけのフレームは `mode=partial`・`shift_area > 0`・`exposed_area < surface_area`、変化なしは行が出ない、字が足されたら `area < surface_area`、位置だけの変化は行が出ないか `skip`、を固める
   - 送りと行の変化が重なる回（文節の折り返しで語が次の行へ移る・ホイールの送りでホバーが別の選択肢の行へ移る）と、タイプライターの送りの回（新しい行の最初の字が出て送る回）で `mode=partial`・`shift_area > 0` を固める。送りの節が上がっている相のフレームは送りだけのフレームの判定から外す
   - テストが緑（送りだけのフレームで写しが捨てられたら赤のまま欠陥として扱う）
@@ -224,3 +224,4 @@
   - 拡大率 × 書き方の組の画素の比べは 8.1・8.2 まで、行の節の同期の中の失敗の注入はどのテストも固めていない。
 - 完了の棚卸で扱う小さな残り: `viewbox_draw_render.rs` の Image/Surface の腕の warn-once（`seam_warned`）は届かない枝で、言うことと結果が食い違う（`return Ok(None)` にして欄を消す）。emo-text の `Cargo.toml` の `Win32_Graphics_Dxgi` の上乗せが要るかを確かめる。
 - 7.2 の後の `git grep create_composition_swap_chain -- crates` は、先進坑 `crates/pilot/examples/pilot-windows-rs-next/README.md` の過去の調べの記録 1 件だけ（コードではない・書き換えない）。先進坑 `q4-wuc` は wintf に依らない自前の写しを持つ。
+- 8.1 のホイールとホバーの台本は選択肢の札を短く（`NN`）している。emo2 縦書き（1 列に 1 字・10 列）では長い札の 2 つの選択肢で見える列が全部埋まり、ホバーの移りで見える行が全部記録し直されて写す画素が無い（`partial`・`shift_area=0` が正しい答え）。要件 2.8 の写しは変わらない行が区画に残る形でだけ測れる。
