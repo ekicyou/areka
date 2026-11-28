@@ -5,14 +5,14 @@ use areka_emo_compose::{BindSet, BlendKind};
 use crate::offscreen::draw_methods_warp_tests::{Scene, assert_px, px};
 
 /// 新規レイヤの色 F（BGRA・straight）。
-const F: [u8; 3] = [204, 102, 51];
+pub(super) const F: [u8; 3] = [204, 102, 51];
 /// 不透明なベース B1（BGRA・straight）。
-const B1: [u8; 3] = [179, 77, 153];
+pub(super) const B1: [u8; 3] = [179, 77, 153];
 /// 半透明なベース B2 の乗算済み（BGRA）と α。
-const B2_PREMUL: [u8; 3] = [51, 115, 39];
-const B2_ALPHA: u8 = 128;
+pub(super) const B2_PREMUL: [u8; 3] = [51, 115, 39];
+pub(super) const B2_ALPHA: u8 = 128;
 /// 半透明な新規レイヤの α（F の各成分の乗算済みが割り切れ、straight へ戻して F に一致する値）。
-const F_HALF: u8 = 130;
+pub(super) const F_HALF: u8 = 130;
 
 /// 26 種の見本（BGRA・乗算済み）: `(F を不透明な B1 の上へ, F を B2 の上へ)`。wintf の
 /// `emit_blend_tests.rs` と同じ値（D2D の Blend effect の文書の式で手計算・F は不透明）。
@@ -48,18 +48,18 @@ const SAMPLES: [([u8; 3], [u8; 3]); 26] = [
 
 /// 見る点の x（y=5）。ベースは 10 幅の列で B1・B2・透明・B1・B1・B1、新規レイヤは 50 幅で
 /// F・F・F・α130 の F・透明。x=55 は新規レイヤの範囲の外。
-const XS: [u32; 6] = [5, 15, 25, 35, 45, 55];
+pub(super) const XS: [u32; 6] = [5, 15, 25, 35, 45, 55];
 
 const BLEND_SURFACE: u32 = 10000;
 const ATOP_SURFACE: u32 = 11000;
 
-fn columns(w: u32, cols: &[[u8; 4]]) -> Vec<u8> {
+pub(super) fn columns(w: u32, cols: &[[u8; 4]]) -> Vec<u8> {
     (0..10)
         .flat_map(|_| (0..w).flat_map(|x| cols[(x / 10) as usize]))
         .collect()
 }
 
-fn premul(c: [u8; 3], a: u8) -> [u8; 4] {
+pub(super) fn premul(c: [u8; 3], a: u8) -> [u8; 4] {
     let m = |v: u8| ((v as u32 * a as u32 + 127) / 255) as u8;
     [m(c[0]), m(c[1]), m(c[2]), a]
 }
@@ -115,11 +115,11 @@ fn f_of(i: usize) -> ([f64; 3], [f64; 3]) {
 }
 
 /// 1 点の合成の入力: f(F, B)・新規レイヤの α・ベースの straight と α。
-struct Point {
-    f: [f64; 3],
-    fa: f64,
-    b: [f64; 3],
-    ba: f64,
+pub(super) struct Point {
+    pub(super) f: [f64; 3],
+    pub(super) fa: f64,
+    pub(super) b: [f64; 3],
+    pub(super) ba: f64,
 }
 
 fn to_px(c: [f64; 3], a: f64) -> [u8; 4] {
@@ -128,7 +128,7 @@ fn to_px(c: [f64; 3], a: f64) -> [u8; 4] {
 }
 
 /// D2D の基本の式: f·FA·BA + F·FA·(1−BA) + B·BA·(1−FA)、α = FA + BA − FA·BA。
-fn basic(p: &Point) -> [u8; 4] {
+pub(super) fn basic(p: &Point) -> [u8; 4] {
     let fs = unit(F);
     let c = std::array::from_fn(|k| {
         p.f[k] * p.fa * p.ba + fs[k] * p.fa * (1.0 - p.ba) + p.b[k] * p.ba * (1.0 - p.fa)
@@ -137,7 +137,7 @@ fn basic(p: &Point) -> [u8; 4] {
 }
 
 /// F2（W3C の source-atop とブレンドの一般式）: FA·BA·(1−BA)·F + FA·BA²·f + (1−FA)·B·BA、α = BA。
-fn f2(p: &Point) -> [u8; 4] {
+pub(super) fn f2(p: &Point) -> [u8; 4] {
     let fs = unit(F);
     let c = std::array::from_fn(|k| {
         p.fa * p.ba * (1.0 - p.ba) * fs[k]
@@ -148,7 +148,7 @@ fn f2(p: &Point) -> [u8; 4] {
 }
 
 /// `XS` の 6 点の入力。範囲の外は新規レイヤの α を 0 とみなす。
-fn points(i: usize) -> [Point; 6] {
+pub(super) fn points(i: usize) -> [Point; 6] {
     let (f1, f2) = f_of(i);
     let (b1, ba2) = (unit(B1), B2_ALPHA as f64 / 255.0);
     let b2 = unit(B2_PREMUL).map(|c| c / ba2);

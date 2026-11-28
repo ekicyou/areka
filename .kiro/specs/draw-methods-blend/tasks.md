@@ -109,7 +109,7 @@
   - _Dispatch: standard — 種類ごとの期待値を見本と式から組み立てる_
   - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6, 4.2, 4.3, 4.4, 4.5, 9.1, 9.3_
 
-- [ ] 4.2 重ね方 13 種・別名・入れ子・最初の element・コマと着せ替えの画素を固める
+- [x] 4.2 重ね方 13 種・別名・入れ子・最初の element・コマと着せ替えの画素を固める
   - 3.1 の `draw_methods_composite_warp_tests.rs` に、重ね方 13 種の 6 点と範囲の外、今の重ね方の語の別名と正規の名が同じ画素（`overlay`＝`d2d-source-over` ほか 6 組）を足す
   - 入れ子の面をブレンドと `-source-atop` の語で指したときの画素、最初の element が `-source-atop` の語・`d2d-source-atop`・`d2d-source-in` のときに写すこと、コマ（pattern定義）と着せ替えで同じ語が同じ規則で描かれることを固める。はみ出しと外形が今のままであることも見る
   - 完了の姿: 足した表明が緑で、`draw_methods_warp_tests.rs` の期待が差分 0 行のまま緑
