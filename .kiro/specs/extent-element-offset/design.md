@@ -121,6 +121,7 @@ doc/
 
 - `crates/areka-emo-compose/src/plan.rs`・`plan_bounds.rs`・`outline_walk.rs`・`plan_test_support.rs`・`log_firing_tests.rs`・`plan_extent_tests.rs`・`plan_nesting_extent_tests.rs`・`golden_tests_frame_extent_tests.rs`。
 - `crates/areka-emo-present/src/presenter/`・`offscreen.rs`・`shell_target*.rs`、`crates/areka-placement/src/`、`crates/areka/src/offline_dump/`。
+- `crates/areka/tests/offline_dump_exe_test/dump_success_test.rs` の検体は、面 1 の `red.png` を (16,0) に置き、今は外形の外で切られている。直した後は赤が描かれるが、テストは PNG の大きさ（下地の 24×8）だけを見るので期待値は動かない。書き換えず、中身が変わることを `research.md` の「期待値の書き換え」に記録する（5.3）。
 - 見積もりで期待値が動かないテスト（`shell_target_emo2_tests.rs`・`measure_*_tests.rs` ほか）は、実装の最後の全体テストで動かないことを確かめる。動いたら、そのテストの期待値の書き換えとその理由を `research.md` に足す（5.3・5.4）。
 
 ## System Flows
@@ -212,7 +213,7 @@ sequenceDiagram
 ##### State Management
 
 - 状態: 外形の表 `SurfaceExtents`（束縛のときに 1 度だけ作る・合成のたびには作らない）。型と作る時機は変えない。
-- 不変条件（本 spec で足す）: 同じ面・同じ bind の組・同じコマで作った描く命令の列の、どの命令の置く範囲も、右端 `max(0, x + w) <= extent.w`・下端 `max(0, y + h) <= extent.h` を満たす（x,y は命令の位置・w,h はその絵の原寸）。
+- 不変条件（本 spec で足す）: 同じ面・同じ bind の組で、コマを空（既定の `PatternState`）にして作った描く命令の列（＝element定義と、`always`・純 `bind` の pattern定義から来る命令だけ。`random`・`sometimes` ほかのコマと `bind+random` の番号が最小でないコマは外形に数えない規則なので、この不変条件の外）の、どの命令の置く範囲も、右端 `max(0, x + w) <= extent.w`・下端 `max(0, y + h) <= extent.h` を満たす（x,y は命令の位置・w,h はその絵の原寸）。
 - 覚え（`ExtentMemo`）は段の原点からの相対の右下を持つので、段の中で X,Y をずらしても覚えの形は変わらない。
 
 **Implementation Notes**
@@ -247,11 +248,12 @@ sequenceDiagram
 | 負の X,Y と土台 | 土台 10×10、30×30 を (-5,-5) | 25×25 | 6.5・2.5 |
 | すべて左上へ出る | 30×20 を (-50,0) だけ | 外形の幅 0・`build_plan` は `Err(EmptyComposition)` | 6.5・2.6 |
 | 全透明の絵 | 土台 20×20 不透明、300×300 全透明を (10,20) | 310×320（命令は土台の 1 つだけ） | 6.5・2.7 |
+| 入れ子の `asis` の子の中の画像 | 親: 土台 10×10 と子のサーフェスを `asis` で (20,10)。子: 土台 10×10 と 8×8 を (6,4) | 子 14×12・親 34×22・合成の計画の `asis` の黒の塗り（`plan_mix.rs` が子の外形から作る）の範囲が 14×12 | 6.2・2.2・2.4 |
 | 原寸の分からない絵 | 土台 10×10、焼いていない名前の絵を (100,100) | 10×10 | 2.8 |
 | 上限を越える | 土台 10×10、10×10 を (`MAX_EXTENT` as i64, 0) | `build_plan` は `Err(ExtentTooLarge)` | 3.1 |
 
 - 動く絵の子（6.3・2.3）は、既存の `plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still` の期待値を 35×27 に直して固定する（静止画と同じ外形・(5,7) を数えた値）。新しいテストのファイルでは、入れ子の子の中に動く絵の子を置く組を 1 つ足し、動く絵も入れ子の累積の原点に X,Y を足して数えることを確かめる（例: 親は土台 10×10 と子のサーフェスを (20,10)、子は土台 10×10 と 30×20 の動く絵を (6,4) → 子 36×24・親 56×34。文面から組むので `insert_stills`・`insert_film`・`bake_films_and_bind` を使う）。
-- 命令の範囲（6.4・2.4）: 上の組のうち `build_plan` が `Ok` になる全部の面と、bind を有効にした組について、`ops_and_extent` の命令のどれも上の不変条件を満たすことを、ファイルの中の 1 つの助けで確かめる。助けは命令の `transform.is_translation()` を確かめてから `offset()`＋`atlas.entry(op.element).original` を範囲とする（行列の変換が入ったときに黙って誤らず赤になる）。
+- 命令の範囲（6.4・2.4）: 上の組のうち `build_plan` が `Ok` になる全部の面と、bind を有効にした組について、`ops_and_extent` の命令のどれも上の不変条件を満たすことを、ファイルの中の 1 つの助けで確かめる。命令はコマを空（既定の `PatternState`）にして作る（不変条件の範囲と同じ）。入れ子の `asis` の黒の塗りと `replace` の写しの範囲は平らな命令に出ないので、上の `asis` の組で合成の計画の項目（`plan_mix_tests.rs` と同じ取り方）から直に確かめる。助けは命令の `transform.is_translation()` を確かめてから `offset()`＋`atlas.entry(op.element).original` を範囲とする（行列の変換が入ったときに黙って誤らず赤になる）。
 
 #### 動く絵の外形の期待値（`plan_extent_film_tests.rs`）
 

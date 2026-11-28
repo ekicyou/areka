@@ -231,6 +231,7 @@
 |---|---|---|---|
 | `crates/areka-emo-compose/src/plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still` | 30×20 | 35×27 | `element1` の動く絵 `film.apng`（比べる相手は同じ寸法の `still.png`）30×20 の X,Y＝(5,7) |
 
+- 期待値は動かないが描く中身が変わるもの: `crates/areka/tests/offline_dump_exe_test/dump_success_test.rs` の検体の面 1（`element1,overlay,red.png,16,0`）。今は面の外形が土台の幅までで赤が切られ、直した後は赤が描かれる。テストは PNG の大きさ（24×8）だけを見るので緑のまま。書き換えない（本 spec の境界の外）。
 - 全体テストで動いたほかの期待値は、この表に行を足してから書き換える。
 
 ### 8.6 設計の討議へ渡す OPEN QUESTION
