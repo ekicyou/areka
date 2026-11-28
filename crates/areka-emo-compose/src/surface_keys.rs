@@ -36,6 +36,7 @@ impl SurfaceKeys {
         true
     }
 
+    /// 別名も面の名前も 1 つも無いとき true。
     pub fn is_empty(&self) -> bool {
         self.names.is_empty() && self.characters.values().all(BTreeMap::is_empty)
     }

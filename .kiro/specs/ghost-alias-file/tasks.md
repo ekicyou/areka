@@ -161,3 +161,4 @@
 - 8: `doc/ukadoc-coverage/roadmap-draft.md` の `[briefs] count` を 69→70 に上げた。同じウェーブの `draw-methods-blend` も `[[spec]]` を足すので、後から着地する側が数え直す。
 - 9.1: main から `extent-element-offset`（#519）と `emo-balloon-merge-log-overlap`（#518）を取り込んだ（衝突は `roadmap.md` の数だけ・118 本）。`balloon-text-visual-tree`・`draw-methods-blend` はまだ main に無いので、後から着地する側が本 spec の型（`SurfaceKeys`・話し手つきの閉包・`ShowSurface`）に合わせる。
 - 9.2: どっとさくらの実機（`dot_sakura_alias_real_run`・`#[ignore]`）は初回起動のトークが 60 秒を超えるので、締切を 240 秒・安全の自動終了を 300 秒にした。緑の証跡: 前 scope 0 面 0・scope 1 面 10 → `\0\s[9]` で面 7・`\1\s[13]` で面 11（106 秒）。
+- 完了時にその場で解決: emo-compose の `surface_keys` を `pub mod` から `mod` に戻し（設計どおり・型への道は `SurfaceKeys` の再公開 1 本）、`SurfaceKeys::is_empty` に説明の 1 行を足した。
