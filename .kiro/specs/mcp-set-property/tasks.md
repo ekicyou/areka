@@ -92,7 +92,7 @@
   - _Dispatch: mechanical — 書き換えの文を設計が与える_
   - _Requirements: 4.5, 7.2, 7.3, 7.4_
 
-- [ ] 6. 実 emo2 で書いて読み返し、断りを確かめる
+- [x] 6. 実 emo2 で書いて読み返し、断りを確かめる
   - 排他テストの机で順を取り、ワークツリーの `target\` の下の根で、絶対パスの短い置き場から実 emo2 を起動する
   - MCP の `set_property` で自由な名前（例 `test.mcp_set_property`）を書いて `get_property` で読み返し、`areka.boot.count` が `NG:this property cannot be written by name (only areka itself writes it)` で前後の値が変わらないことを確かめる
   - 完了の状態: 答えの本文と `get_log` の該当行が spec の実機の記録に残り、机を返してある
@@ -108,3 +108,4 @@
 - 2.2 の `push`・`close` も `#[cfg_attr(not(test), allow(dead_code))]`（2.3・3.1 で外す）。書きの列は panic した仕事を記録なしで飲み込むので、2.3 の覗く関数が `mcp_set_property_job_lost` の error を必ず出すこと。
 - 2.3 の `handle` と 2.2 の `close` は 3.1 で配線するまで `#[cfg_attr(not(test), allow(dead_code))]`。3.1 で外す。2.3 の試験は `ToolCall::SetProperty` が無いので `GetActiveGhostList` の `ToolRequest` で返し口を作っている（3.1 で変種ができたら置き換えてよい）。
 - 範囲外: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が `mcp::` を並列で回したとき 1 回だけ赤（単独と続けて 4 回は緑）。空の World での目印のない有界の待ちが負荷に弱いもとからの性質とみる。完了の棚卸で扱う。
+- 11-28 追記: property-query-channels が先に着地する見込み。main に入ったら取り込み、`refusal_of` の `match` に `Refusal::Unreadable` → 「理由が引けない」の腕を足し、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]`（`crates/areka-ghost/src/prop_set_script_sink.rs`・`prop_write_queue.rs`）の両方の口で、フルキーの運行の値・読めない名前・括弧の中に `.` のある名前が同じ結果・同じ区分になる試験を足す（こちらの仕事）。
