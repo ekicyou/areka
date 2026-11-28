@@ -17,13 +17,13 @@ use common::*;
 
 /// ケース1: 冪等ガード。同一表示状態を指す発火が連続しても再発行が起きない。
 ///
-/// 系列（すべて emo2 実データに基づく決定論的帰結・同一 scope "0"）:
-/// 1. 数値 `"2100"`       → `Show{scope:"0", surface_id:2100}`（初回・Changed）
+/// 系列（すべて emo2 実データに基づく決定論的帰結・同一 scope "1"・emo2 の別名は相方だけが持つ）:
+/// 1. 数値 `"2100"`       → `Show{scope:"1", surface_id:2100}`（初回・Changed）
 /// 2. alias `"通常"`（→[2100]）→ 同一 `Shown(2100)` へ収束＝冪等ガードで **再発行なし**（Unchanged）
 /// 3. 数値 `"2100"`       → 依然 `Shown(2100)`＝再発行なし（Unchanged）
-/// 4. 非表示 `"-1"`       → `Hide{scope:"0"}`（Shown→Hidden・Changed）
+/// 4. 非表示 `"-1"`       → `Hide{scope:"1"}`（Shown→Hidden・Changed）
 /// 5. 非表示 `"-1"`       → 既に `Hidden`＝再発行なし（Unchanged・非表示保持の冪等）
-/// 6. 数値 `"2200"`       → `Show{scope:"0", surface_id:2200}`（Hidden→別 surface・Changed）
+/// 6. 数値 `"2200"`       → `Show{scope:"1", surface_id:2200}`（Hidden→別 surface・Changed）
 ///
 /// よって発行列は「初回 Show(2100)・Hide・別 Show(2200)」の 3 件のみで、連続重複（2,3,5）は
 /// 一切発行されない。単一発行点ゆえ発行列がそのまま観測点になる。
@@ -34,28 +34,28 @@ fn idempotent_repeat_surface_no_reemit() {
         emo2_resolver(),
         binds.clone(),
         [
-            emote_cue(ms(0), "0", "2100"),    // 初回 Show(2100)
-            emote_cue(ms(1000), "0", "通常"), // 通常→[2100]＝同一状態・再発行なし
-            emote_cue(ms(2000), "0", "2100"), // 同一 id 再指定・再発行なし
-            emote_cue(ms(3000), "0", "-1"),   // Hide（Changed）
-            emote_cue(ms(4000), "0", "-1"),   // 既に Hidden・再発行なし
-            emote_cue(ms(5000), "0", "2200"), // 別 surface（Changed）
+            emote_cue(ms(0), "1", "2100"),    // 初回 Show(2100)
+            emote_cue(ms(1000), "1", "通常"), // 通常→[2100]＝同一状態・再発行なし
+            emote_cue(ms(2000), "1", "2100"), // 同一 id 再指定・再発行なし
+            emote_cue(ms(3000), "1", "-1"),   // Hide（Changed）
+            emote_cue(ms(4000), "1", "-1"),   // 既に Hidden・再発行なし
+            emote_cue(ms(5000), "1", "2200"), // 別 surface（Changed）
         ],
     );
 
     // 連続重複（通常/2100 再指定/-1 再指定）は Unchanged で発行されず、変化点のみ 3 件記録される。
     let expected = vec![
         DisplayCommand::Show {
-            scope: ActorKey::from("0"),
+            scope: ActorKey::from("1"),
             surface_id: 2100,
             binds: binds.clone(),
             pattern: PatternState::default(),
         },
         DisplayCommand::Hide {
-            scope: ActorKey::from("0"),
+            scope: ActorKey::from("1"),
         },
         DisplayCommand::Show {
-            scope: ActorKey::from("0"),
+            scope: ActorKey::from("1"),
             surface_id: 2200,
             binds: binds.clone(),
             pattern: PatternState::default(),
@@ -116,12 +116,12 @@ fn unresolved_mixed_still_processes_following() {
 /// アクター発行経路を通して期待どおりになる。
 ///
 /// 系列（別 scope で独立に・冪等ガードの干渉を避ける）:
-/// 1. alias `"通常"` @ scope "0"（emo2 `通常,[2100]`・**単一候補**）
-///    → `Show{scope:"0", surface_id:2100}`
+/// 1. alias `"通常"` @ scope "0"（emo2 の `通常,[2100]` は相方の別名）
+///    → 本体は相方の別名を借りず解けない＝発行なし
 /// 2. alias `"静観"` @ scope "1"（emo2 `静観,[2106,2206]`・**複数候補→先頭固定**）
 ///    → `Show{scope:"1", surface_id:2106}`
 ///
-/// 単一候補 alias は唯一の id を、複数候補 alias は先頭 id（決定論・ランダム選択しない）を
+/// 相方だけの別名を本体では引かず、複数候補 alias は先頭 id（決定論・ランダム選択しない）を
 /// 表示することを、実データ・アクター emit 経路で追験する。
 #[test]
 fn emo2_alias_single_and_multi_classification() {
@@ -130,29 +130,21 @@ fn emo2_alias_single_and_multi_classification() {
         emo2_resolver(),
         binds.clone(),
         [
-            emote_cue(ms(0), "0", "通常"),    // 単一候補 [2100]→2100
+            emote_cue(ms(0), "0", "通常"),    // 相方の別名＝本体では解けない
             emote_cue(ms(1000), "1", "静観"), // 複数候補 [2106,2206]→先頭 2106
         ],
     );
 
-    let expected = vec![
-        DisplayCommand::Show {
-            scope: ActorKey::from("0"),
-            surface_id: 2100,
-            binds: binds.clone(),
-            pattern: PatternState::default(),
-        },
-        DisplayCommand::Show {
-            scope: ActorKey::from("1"),
-            surface_id: 2106,
-            binds: binds.clone(),
-            pattern: PatternState::default(),
-        },
-    ];
+    let expected = vec![DisplayCommand::Show {
+        scope: ActorKey::from("1"),
+        surface_id: 2106,
+        binds: binds.clone(),
+        pattern: PatternState::default(),
+    }];
 
     assert_eq!(
         records, expected,
-        "単一候補 alias は唯一 id・複数候補 alias は先頭 id（決定論）を発行経路で分類すること（要件 7.3/DD6）"
+        "本体は相方の別名を借りず、複数候補 alias は先頭 id（決定論）を発行経路で分類すること"
     );
 }
 
@@ -161,11 +153,9 @@ fn emo2_alias_single_and_multi_classification() {
 ///
 /// 系列（すべて emo2 実データに基づく決定論的帰結）:
 /// 1. 数値 `"2100"` @ scope "0" → `Show{scope:"0", surface_id:2100, binds:<static>}`
-/// 2. alias `"静観"` @ scope "0" → `Show{scope:"0", surface_id:2106, binds:<static>}`
-///    （emo2 `静観,[2106,2206]` の先頭固定・決定論）
+/// 2. alias `"静観"` @ scope "0" → 相方の別名ゆえ本体では解けない＝発行なし
 /// 3. 非表示 `"-1"` @ scope "0" → `Hide{scope:"0"}`
-/// 4. 数値 `"10"` @ scope "1" → `Show{scope:"1", surface_id:10, binds:<static>}`
-///    （別スコープが発行列上で独立して現れることを示す）
+/// 4. 数値 `"10"` @ scope "1" → 相方の別名 `10,[2110]` が番号より先＝`Show{scope:"1", surface_id:2110, binds:<static>}`
 ///
 #[test]
 fn cue_sequence_emits_expected() {
@@ -175,9 +165,9 @@ fn cue_sequence_emits_expected() {
         binds.clone(),
         [
             emote_cue(ms(0), "0", "2100"),    // 数値
-            emote_cue(ms(1000), "0", "静観"), // alias（複数 id→先頭）
+            emote_cue(ms(1000), "0", "静観"), // 相方の別名＝本体では解けない
             emote_cue(ms(2000), "0", "-1"),   // 非表示
-            emote_cue(ms(3000), "1", "10"),   // 別スコープ・数値
+            emote_cue(ms(3000), "1", "10"),   // 相方の別名 10→2110
         ],
     );
 
@@ -189,18 +179,12 @@ fn cue_sequence_emits_expected() {
             binds: binds.clone(),
             pattern: PatternState::default(),
         },
-        DisplayCommand::Show {
-            scope: ActorKey::from("0"),
-            surface_id: 2106,
-            binds: binds.clone(),
-            pattern: PatternState::default(),
-        },
         DisplayCommand::Hide {
             scope: ActorKey::from("0"),
         },
         DisplayCommand::Show {
             scope: ActorKey::from("1"),
-            surface_id: 10,
+            surface_id: 2110,
             binds: binds.clone(),
             pattern: PatternState::default(),
         },

@@ -1,6 +1,6 @@
 use areka_parsers::shell::{
-    AliasKey, Animation, AppendTarget, Collision, DefRef, Element, Interval, Shell, Surface,
-    SurfaceAlias,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, DefRef, Element, Interval, Shell,
+    Surface, SurfaceAlias,
 };
 use bevy_ecs::world::World;
 
@@ -12,17 +12,28 @@ use crate::plan_test_support::{
     snapshot_world, surface_def,
 };
 use crate::sample_test_support::emo2_shell;
+use crate::surface_keys::SurfaceKeys;
 use crate::world::{AliasMap, Records, SurfaceIndex};
 
 /// alias キーの解決（`EmoWorld::resolve_alias` と同じ AliasMap 参照経路）。
 fn resolve_alias<'w>(world: &'w World, key: &str) -> Option<&'w [u32]> {
-    world.resource::<AliasMap>().0.get(key).map(Vec::as_slice)
+    world.resource::<AliasMap>().0.character_alias(0, key)
+}
+
+/// キャラクター 0 の別名だけを持つ表。
+fn sakura_keys(entries: &[(&str, &[u32])]) -> SurfaceKeys {
+    let mut keys = SurfaceKeys::default();
+    for (key, ids) in entries {
+        keys.insert(AliasOwner::Character(0), key.to_string(), ids.to_vec());
+    }
+    keys
 }
 
 /// alias 1 エントリ（KEY,[id,...]）を組み立てる。
 fn alias_def(key: &str, ids: Vec<u32>) -> SurfaceAlias {
     SurfaceAlias {
         key: AliasKey::new(key.to_string()),
+        owner: AliasOwner::Character(0),
         ids,
     }
 }
@@ -392,8 +403,10 @@ fn duplicate_alias_key_is_last_wins() {
         Records::Emit,
     );
 
-    assert_eq!(resolve_alias(&world, "100"), Some(&[2100, 9999][..]));
-    assert_eq!(world.resource::<AliasMap>().0.len(), 1);
+    assert_eq!(
+        world.resource::<AliasMap>().0,
+        sakura_keys(&[("100", &[2100, 9999])])
+    );
 }
 
 /// (2) 順序付き id リスト保持: `[30,10,20]` はソートも重複除去もせず順序のまま。
@@ -454,7 +467,10 @@ fn aliases_collected_when_interleaved_with_surfaces() {
     assert_eq!(resolve_alias(&world, "beta"), Some(&[200][..]));
     assert!(component_of::<SurfaceMaster>(&world, 0).is_some());
     assert!(component_of::<SurfaceMaster>(&world, 1).is_some());
-    assert_eq!(world.resource::<AliasMap>().0.len(), 2);
+    assert_eq!(
+        world.resource::<AliasMap>().0,
+        sakura_keys(&[("alpha", &[100, 101]), ("beta", &[200])])
+    );
 }
 
 /// (5) 範囲外 index は非パニックでスキップ（Surface/Append と同じ寛容パターン）。
@@ -468,7 +484,7 @@ fn alias_out_of_range_index_is_skipped() {
         Records::Emit,
     );
 
-    assert_eq!(world.resource::<AliasMap>().0.len(), 0);
+    assert!(world.resource::<AliasMap>().0.is_empty());
 }
 
 // ── 決定性（バイト等価）・登場順 single-pass の固定──
@@ -562,10 +578,9 @@ fn hand_built_overlap_shell_folds_byte_equal_twice() {
             .any(|e| e.path.as_str() == "added.png"),
         "append element が 2100 へ届く"
     );
-    assert_eq!(aliases.get("100"), Some(&vec![2100]));
     assert_eq!(
-        aliases.len(),
-        2,
+        aliases,
+        &sakura_keys(&[("100", &[2100]), ("通常", &[2100])]),
         "重複キー 100 は畳まれ distinct 2 本（100/通常）"
     );
 }
@@ -599,7 +614,7 @@ fn emo2_fixture_folds_byte_equal_twice() {
     assert!(ids.contains(&2100), "surface2100 が常駐する");
     // `100,[2100]` は2回定義されるが後勝ちで単一値に解決する（重複ケース）。
     assert_eq!(
-        a.resolve_alias("100"),
+        a.resolve_alias(1, "100"),
         Some(&[2100][..]),
         "重複 alias 100 は後勝ち一意"
     );

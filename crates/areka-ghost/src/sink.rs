@@ -114,6 +114,7 @@ fn command_kind(command: &CueCommand) -> &'static str {
         CueCommand::Custom { .. } => "Custom",
         CueCommand::NewLine { .. } => "NewLine",
         CueCommand::BalloonSurface { .. } => "BalloonSurface",
+        CueCommand::ShowSurface { .. } => "ShowSurface",
         CueCommand::Cursor { .. } => "Cursor",
         CueCommand::Wait => "Wait",
         CueCommand::ClearAll => "ClearAll",
@@ -255,6 +256,10 @@ mod tests {
         assert_eq!(
             command_kind(&CueCommand::BalloonSurface { key: "2".into() }),
             "BalloonSurface"
+        );
+        assert_eq!(
+            command_kind(&CueCommand::ShowSurface { id: 2100 }),
+            "ShowSurface"
         );
         assert_eq!(
             command_kind(&CueCommand::Cursor {

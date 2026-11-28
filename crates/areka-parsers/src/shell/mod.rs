@@ -18,6 +18,12 @@ mod lexer_tests;
 
 mod decode;
 
+// alias.txt の読み手: 別名のブレスだけを `decode::decode_token` へ渡す。
+mod alias_file;
+
+#[cfg(test)]
+mod alias_file_tests;
+
 mod element_method_words;
 
 #[cfg(test)]
@@ -70,13 +76,15 @@ mod pattern_word_tests;
 
 // 下流は本モジュールからの import だけでモデル型と公開 facade を使え、
 // 内部の model/lexer/decode/parse 分割に直接依存しない。
+pub use alias_file::{AliasFile, parse_alias_file};
 pub use boxes::{BoxBrace, BoxDefinition, BoxElementLine, BoxSurfaceLines, parse_boxes};
 pub use cursor::{CursorBrace, parse_cursor_braces};
 pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use model::{
-    AliasKey, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault, CollisionName,
-    CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions, ElementPath,
-    Interval, Pattern, Shell, ShellIssue, SortOrder, Surface, SurfaceAlias, SurfaceAppend,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
+    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,
+    ElementPath, Interval, Pattern, Shell, ShellIssue, SortOrder, Surface, SurfaceAlias,
+    SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};

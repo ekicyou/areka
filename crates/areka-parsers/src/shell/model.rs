@@ -21,7 +21,7 @@ pub struct Shell {
     pub surfaces: Vec<Surface>,
     /// surface.append 追記定義（ターゲット指定を記述子で保持〔展開しない〕・出現順保持）。
     pub appends: Vec<SurfaceAppend>,
-    /// kero.surface.alias 写像（重複キー保持・出現順保持）。
+    /// 持ち主つきの別名（重複キー保持・出現順保持）。
     pub aliases: Vec<SurfaceAlias>,
     /// `animation-sort` の値（記述のまま。未指定は None・既定解釈は下流）。
     pub animation_sort: Option<SortOrder>,
@@ -313,13 +313,25 @@ pub enum AppendTarget {
     },
 }
 
-/// kero.surface.alias の 1 エントリ KEY,[id,...]。
+/// 別名の 1 エントリ KEY,[id,...] と持ち主。
 #[derive(Clone, Debug, PartialEq)]
 pub struct SurfaceAlias {
     /// alias キー opaque（数値・日本語いずれも）。
     pub key: AliasKey,
     /// 順序付き数値 ID。
     pub ids: Vec<u32>,
+    /// どの面の指定から引ける別名か。
+    pub owner: AliasOwner,
+}
+
+/// 別名の持ち主（キャラクターの番号か、surface ブレスの name）。
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AliasOwner {
+    /// `sakura.`＝0・`kero.`＝1・`char<N>.`＝N の別名のブレス。
+    Character(u32),
+    /// surface ブレスの `name,定義名`（どのキャラクターからも引ける）。
+    SurfaceName,
 }
 
 /// alias キーの opaque 中身（意味解釈しない）。
@@ -391,26 +403,31 @@ impl ShellIssue {
         }
     }
 
-    /// 記録の文言（見出しと、行の番号または欄の原文を名指す）。
+    /// 記録の文言（`surfaces.txt` の崩れとして）。
     pub fn message(&self) -> String {
+        self.message_in("surfaces.txt")
+    }
+
+    /// 記録の文言（`file` は崩れの出たファイルの名前。見出しと、行の番号または欄の原文を名指す）。
+    pub fn message_in(&self, file: &str) -> String {
         match self {
             ShellIssue::UnclosedAtEnd { heading, line } => format!(
-                "shell: surfaces.txt の {line} 行目のブレス `{heading}` が終わりまで閉じていないので中身を読まない"
+                "shell: {file} の {line} 行目のブレス `{heading}` が終わりまで閉じていないので中身を読まない"
             ),
             ShellIssue::ClosedByNextBrace { heading, line } => format!(
-                "shell: surfaces.txt の {line} 行目のブレス `{heading}` の `}}` が抜けているので、次の `{{` の手前で閉じた"
+                "shell: {file} の {line} 行目のブレス `{heading}` の `}}` が抜けているので、次の `{{` の手前で閉じた"
             ),
             ShellIssue::UnreadableNumber { heading, text } => format!(
-                "shell: surfaces.txt のブレス `{heading}` の `{text}` は番号が読めないので飛ばした"
+                "shell: {file} のブレス `{heading}` の `{text}` は番号が読めないので飛ばした"
             ),
             ShellIssue::RangeTooWide { heading, text } => format!(
-                "shell: surfaces.txt のブレス `{heading}` の範囲 `{text}` を足すとシェル全体の範囲の幅の合計が上限 {RANGE_WIDTH_CAP} を越えるので飛ばした"
+                "shell: {file} のブレス `{heading}` の範囲 `{text}` を足すとシェル全体の範囲の幅の合計が上限 {RANGE_WIDTH_CAP} を越えるので飛ばした"
             ),
             ShellIssue::WaitRange { heading, text } => format!(
-                "shell: surfaces.txt のブレス `{heading}` のウェイト `{text}` から選ぶのは未対応なので最小を待ちにした"
+                "shell: {file} のブレス `{heading}` のウェイト `{text}` から選ぶのは未対応なので最小を待ちにした"
             ),
             ShellIssue::StrayBrace { line } => format!(
-                "shell: surfaces.txt の {line} 行目の括弧はブレスの見出しに続かないので読み飛ばした"
+                "shell: {file} の {line} 行目の括弧はブレスの見出しに続かないので読み飛ばした"
             ),
             ShellIssue::CollisionEx {
                 heading,
@@ -432,7 +449,7 @@ impl ShellIssue {
                     CollisionExFault::ExtraFields => ("欄が多い", "前から求める数だけを使った"),
                 };
                 format!(
-                    "shell: surfaces.txt のブレス `{heading}` の collisionex の行 `{text}` は{reason}ので{effect}"
+                    "shell: {file} のブレス `{heading}` の collisionex の行 `{text}` は{reason}ので{effect}"
                 )
             }
         }

@@ -71,6 +71,8 @@ mod plan_mix;
 use plan::BlitOp;
 pub use plan_bounds::{ShellBounds, shell_bounds};
 pub use plan_issues::{ShapeIssue, shape_issues};
+mod surface_keys;
+pub use surface_keys::SurfaceKeys;
 pub mod hit_mask;
 pub use hit_mask::{RegionMask, RegionMasks, region_mask};
 mod hit_import;
@@ -197,6 +199,9 @@ mod golden_tests;
 
 #[cfg(test)]
 mod composer_tests;
+
+#[cfg(test)]
+mod surface_keys_tests;
 
 #[cfg(test)]
 mod log_firing_tests;

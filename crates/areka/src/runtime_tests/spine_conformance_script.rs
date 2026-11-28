@@ -758,12 +758,12 @@ pub(super) fn expected_display() -> Vec<(&'static str, DisplayProjection)> {
             },
         ),
         // ── 撫で: 相方側の応答 [`STROKE_KERO_TALK`]（`\1\s[10]`）が相方（scope1）のキャラ窓へ
-        //    面 10 を出す。本体側の応答 [`STROKE_SAKURA_TALK`] は `\0\s[0]` ＝表示中の面ゆえ 0 件。
+        //    面 10 の別名が指す面 2110 を出す。本体側の応答 [`STROKE_SAKURA_TALK`] は `\0\s[0]` ＝表示中の面ゆえ 0 件。
         (
             "撫で",
             DisplayProjection::Show {
                 target: shell_target(1).0,
-                surface: 10,
+                surface: 2110,
             },
         ),
     ]

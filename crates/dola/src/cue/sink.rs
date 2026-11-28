@@ -135,6 +135,7 @@ pub fn cue_target_of(command: &CueCommand) -> Option<CueTarget> {
     match command {
         CueCommand::Emote { .. } => Some(CueTarget::Shell),
         CueCommand::BalloonSurface { .. } => Some(CueTarget::Shell), // 表示系＝seriko
+        CueCommand::ShowSurface { .. } => Some(CueTarget::Shell),
         CueCommand::Text(..) => Some(CueTarget::Balloon),
         CueCommand::NewLine { .. } => Some(CueTarget::Balloon),
         CueCommand::Clear => Some(CueTarget::Balloon),
