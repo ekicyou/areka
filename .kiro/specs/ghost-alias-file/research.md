@@ -229,7 +229,7 @@ emo2 の作者の注記（`dic/actors.pasta` 43 行目「alias解決により SS
 2. 作った検体での SSP の測り: 両方のファイル・`char<N>`・`name`・接頭の無い `surface.alias`・`alias.txt` の文字コード・鍵が `-1` の別名。置き場の扱い（議題 11）。
 3. emo2 を本物の解決器（`build_shell_assets` の `resolver`）に通して相方の面 0・10 を確かめるテストの洗い出し（`\s[10]` を含む 31 ファイルから）。
 4. どっとさくらを areka の実機で起こす既存の道（`areka-P0-dot-sakura-specimen` の実機のテスト）が今も動くか、`\s[9]` を流せるか。
-5. ukadoc の 3 つの字面の引き直し（requirements.md の生成時は ukadoc の MCP が応答しなかった）。
+5. ukadoc の 3 つの字面の引き直し（requirements.md の生成時は ukadoc の MCP が応答しなかった）。→ 2026-11-28 に引き直し済み。字面は変わらず、URL は `ukatech.shillest.net/ukadoc-spec/` へ移っていた。新しく `alias.txt` の節（「CROW・SSP共に互換性が保たれているため、別途alias.txtを用意する事も可能」）と `*,[*]` の例（「\s[1]で1,11,21からランダムで選ばれる」＝数字の別名が番号に効く）を要件の Introduction に足した。議題の結論は変わらない。
 6. 既定の面（descript の `sakura.seriko.defaultsurface` など）に SSP が別名を当てるか。今の areka は番号をそのまま使う（`assets.rs` の `initial_surface_id`）。要件には無いが、数字の別名を先に引く決めと食い違う所なので、測るなら同じ回に。
 
 ---

@@ -13,7 +13,10 @@
 - **areka**: シェルを読む所 `crates/areka-emo-present/src/shell_target.rs` は定数 `SURFACES_TXT`（45 行目）が指す 1 つだけを開く（353 行目）。分けたファイルを探す所・読む所は crates のどこにも無い。
 - **網羅台帳**: `doc/ukadoc-coverage/ledger/assets.toml` 8257 行目（「UKADOC Project シェル」のページ全体を指す行）の注記が「分割された追加ファイル・alias.txt・surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無い」と書く。このうち `alias.txt` は `ghost-alias-file` が読むようにする。
 - **完了 `areka-P0-charset-canon`** の要件の範囲外（46 行目）に「`surfaces.txt` 以外の `surfaces***.txt` を読む経路の新設」とある＝その時から持ち主が無い。
-- **正典の字面**: 起票の時は ukadoc の MCP が応答せず、分けたファイルの綴りの決まり（名前の形・読む順・同じ面の定義が 2 つのファイルにあるときの扱い）の原文を引いていない。要件の段で引き直す。
+- **正典の字面**（2026-11-28 に MCP で引いた）:
+  - 「シェル」（https://ukatech.shillest.net/ukadoc-spec/manual_shell.html）: 「surfaces**.txt: SSP専用。」「**には任意の文字列を与えてよい。」「2.01系以降でsurfaces2.txtの名前に対応し、任意の文字列がつけられるようになったのは2.2.57以降。」「機能はsurfaces.txtと同じ。」「互換性を維持しつつSSP専用の機能を使うためのもの。」「このファイルは省略可能。必要な部分のみを追記する形でも問題ない。」
+  - 「charset,文字コード」（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#charset）: 「SSPにおいて複数のsurfaces***.txtを用意した場合はそれぞれのファイルに設定する必要がある（逆に言うとそれぞれのファイルで異なる設定が可能）。」
+  - 正典が黙っている点: 読む順（`surfaces.txt` と分けたファイル、分けたファイル同士）と、同じ面の定義が 2 つのファイルにあるときの扱い。要件の段で SSP で測る。
 
 ## Desired Outcome
 

@@ -10,12 +10,14 @@
 
 本 spec は、シェルの面の別名（ukadoc の `sakura.surface.alias`・`kero.surface.alias` と旧仕様の `alias.txt`、surface ブレスの `name,定義名`）を正典どおりに読み、台本の面の指定（`\s[…]`）をキャラクターごとの別名で解くための要件を定める。
 
-正典（ukadoc・2026-10-23 に MCP で引いた字面。brief.md の Current State より。本 spec の生成時は ukadoc の MCP が応答しなかったので引き直していない）:
+正典（ukadoc・2026-11-28 に MCP で引き直した字面）:
 
-- 「UKADOC Project シェル」（https://ssp.shillest.net/ukadoc/manual/descript_shell.html）: 「alias.txt 旧仕様。sakura(kero).aliasブレスを記述するためのテキストファイル。現在はsurfaces.txtに機能が統合されている。」
-- 「\s[ID番号]」（https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html）: 「surfaces.txtのsurface.aliasまたはnameで定義された文字列をIDの代わりに使用できる。」
-- 「name,定義名」（2.8.24・https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html）: 「サーフェスの名前。surface.aliasブレスと同様に扱われ、\s[]タグでIDの代わりに使用できる。」
-- 同じページの解説節「surface.aliasブレス記述例」（`doc/ukadoc-coverage/briefing-assets.md` 741 行目の写し）: 「相方側の設定はkero.surface.alias、char*.surface.alias（char*はSSPのみ）と書き変える」。記述例は `sakura.surface.alias`。＝綴りは `sakura.`・`kero.`・`char*.` の 3 つで、接頭の無い `surface.alias` は綴りとして書いていない。
+- 「シェル」（https://ukatech.shillest.net/ukadoc-spec/manual_shell.html）: 「alias.txt 旧仕様。sakura(kero).aliasブレスを記述するためのテキストファイル。現在はsurfaces.txtに機能が統合されている。」
+- 「\s[ID番号]」（https://ukatech.shillest.net/ukadoc-spec/list_sakura_script.html#s-ID）: 「surfaces.txtのsurface.aliasまたはnameで定義された文字列をIDの代わりに使用できる。」
+- 「name,定義名」（2.8.24・https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#name）: 「サーフェスの名前。surface.aliasブレスと同様に扱われ、\s[]タグでIDの代わりに使用できる。」
+- 「alias.txt」（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_aliastxt）: 「現在では記述はsurfaces.txtに統合されているが、CROW・SSP共に互換性が保たれているため、別途alias.txtを用意する事も可能である。」
+- 「*,[*]」（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#star）: 「1,[1,11,21]などとカンマ区切りで複数のサーフェスを指定することもでき、この場合\s[1]で1,11,21からランダムで選ばれる。」＝数字の名前の別名が番号の指定に効く例（SSP の測りの「別名が先」と同じ読み）。
+- 「surface.aliasブレス記述例」（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#introduction_surface.aliasbrace）: 「相方側の設定はkero.surface.alias、char*.surface.alias（char*はSSPのみ）と書き変える」。記述例は `sakura.surface.alias`。＝綴りは `sakura.`・`kero.`・`char*.` の 3 つで、接頭の無い `surface.alias` は綴りとして書いていない。
 
 正典に書いていない点のうち、数字の別名と番号の順・キャラクターごとの表・`alias.txt` を読むことは 2026-11-28 に SSP/2.9.38 で測って決めた（research.md 8 節）。検体が無く測れない点（`alias.txt` と `surfaces.txt` の両方にあるときの勝ち負け・`name,定義名` の細目・鍵が `-1` の別名）は、areka の決めとして §8 に記す。
 
