@@ -225,6 +225,136 @@
 - やり方: 一時の統合テスト `crates/areka-emo-present/tests/extent_sample_probe.rs`（コミットしない）を、直しの 1 行の前と後に `cargo test -p areka-emo-present --test extent_sample_probe -- --nocapture` で回し、`target\extent-element-offset\probe\{before,after}\` の TSV を比べる。対象は `vendors/sample_ghost/` に `.nar` のある全部のゴーストの全部のシェル。
 - 結果: （実装の段で、検体ごとに「変わる面の番号・前の外形・後の外形」か「変わる面は 0」を書く。測った commit と日も書く）
 
+#### 直す前（2026-11-28・commit `f43d41ea2`）
+
+- 回した日: 2026-11-28。測った commit: `f43d41ea2`（直しの 1 行を入れる前）。
+- 直す前の表はワークツリーの `target\extent-element-offset\probe\before\<ゴースト>-<シェル>.tsv` に置いた（コミットしない・`target\` の下に残る）。
+- 対象: `sample_ghost_kit::SAMPLES` のうち種別がゴーストで書庫が `vendors/sample_ghost/` にある行（emo2・R_POST_and_KOMAINU・konnoyayame・claudia・emily4・dot_sakura）。バルーンだけの書庫（emo2-kakukaku-offsetdpi・emo2-kakukaku-wplimit・StayseeBalloon・areka-balloon）と、取り寄せの段が要る pasta-in-windows は除いた。
+- どの検体も読み込みで落ちなかった（テストは 1 本緑・19 秒）。
+
+| 表 | 面の数 | 外形が取れた面 | 失敗の面 |
+|---|---|---|---|
+| `emo2-master.tsv` | 59 | 59 | 0 |
+| `R_POST_and_KOMAINU-master.tsv` | 10 | 10 | 0 |
+| `konnoyayame-master.tsv` | 18 | 18 | 0 |
+| `claudia-master.tsv` | 25 | 25 | 0 |
+| `emily4-master.tsv` | 125 | 125 | 0 |
+| `dot_sakura-master.tsv` | 41 | 41 | 0 |
+| `dot_sakura-sakura100.tsv` | 39 | 39 | 0 |
+| `dot_sakura-sakura50.tsv` | 22 | 20 | 2（面 12・面 22 が `EmptyComposition`） |
+
+#### 道具の手順（4.1 で作り直すとき）
+
+1. 下の中身を `crates/areka-emo-present/tests/extent_sample_probe.rs` に置く（コミットしない・`git add` しない）。依存は emo-present の今の依存と dev-dependency（`areka-emo-atlas`・`areka-emo-compose`・`windows`・`sample-ghost-kit`）だけで、`Cargo.toml` は触らない。
+2. 直す前: `cargo test -p areka-emo-present --test extent_sample_probe -- --nocapture`（`PROBE_PHASE` を付けなければ `before` に書く）。
+3. 直した後: PowerShell で `$env:PROBE_PHASE='after'; cargo test -p areka-emo-present --test extent_sample_probe -- --nocapture` で `after` に書く。
+4. `before` と `after` の同じ名前の表を行ごとに比べ、変わった面の番号・前の外形・後の外形をこの節に書く。
+5. 比べ終えたら道具のファイルを消す。
+
+書き出しの形: 1 行 1 面、面の番号の昇順。外形が取れた面は `面の番号<TAB>幅<TAB>高さ`、`Composer::plan` が失敗した面は `面の番号<TAB>失敗の種類`（`SurfaceNotFound`・`EmptyComposition`・`ExtentTooLarge`・`Render`・それ以外は `Other`）。bind の組もコマも空（`BindSet::default()`・`PatternState::default()`）。
+
+#### 道具の中身
+
+```rust
+//! 検体の全部の面の外形を測って TSV に書き出す一時の道具（コミットしない）。
+//!
+//! 書き出す先は `PROBE_PHASE`（既定 `before`）で選ぶ。
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use areka_emo_atlas::WicDecoderArm;
+use areka_emo_compose::{BindSet, ComposeError, Composer, PatternState};
+use areka_emo_present::load_shell_target;
+use sample_ghost_kit::{SAMPLES, SampleKind, SampleRoot, SampleSource};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+
+fn target_dir() -> PathBuf {
+    std::env::current_exe()
+        .expect("実行ファイルのパス")
+        .ancestors()
+        .find(|a| a.file_name().is_some_and(|n| n == "target"))
+        .expect("target の下で動く")
+        .to_path_buf()
+}
+
+fn failure_kind(e: &ComposeError) -> &'static str {
+    match e {
+        ComposeError::SurfaceNotFound(_) => "SurfaceNotFound",
+        ComposeError::EmptyComposition(_) => "EmptyComposition",
+        ComposeError::ExtentTooLarge { .. } => "ExtentTooLarge",
+        ComposeError::Render { .. } => "Render",
+        _ => "Other",
+    }
+}
+
+fn probe_shell(shell_dir: &Path, decoder: &WicDecoderArm) -> String {
+    let mut target = load_shell_target(shell_dir, decoder).expect("シェルが読める");
+    let world = target.take_world();
+    let mut ids: Vec<u32> = world.surface_ids().collect();
+    ids.sort_unstable();
+    let mut composer = Composer::new();
+    let mut out = String::new();
+    for id in ids {
+        match composer.plan(
+            &world,
+            target.atlas(),
+            id,
+            &BindSet::default(),
+            &PatternState::default(),
+        ) {
+            Ok(plan) => writeln!(out, "{id}\t{}\t{}", plan.extent.w, plan.extent.h),
+            Err(e) => writeln!(out, "{id}\t{}", failure_kind(&e)),
+        }
+        .expect("文字列へ書ける");
+    }
+    out
+}
+
+#[test]
+fn probe_every_sample_surface_extent() {
+    // SAFETY: このテストのスレッドで COM を MTA で初期化するだけで、ほかの前提は無い。
+    // 既に初期化済みの戻り値は無視してよい（WIC の復号器が作れれば足りる）。
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let decoder = WicDecoderArm::new().expect("WIC の復号器");
+    let phase = std::env::var("PROBE_PHASE").unwrap_or_else(|_| "before".into());
+    let out_dir = target_dir()
+        .join("extent-element-offset")
+        .join("probe")
+        .join(phase);
+    std::fs::create_dir_all(&out_dir).expect("置き場を作れる");
+
+    let mut written = 0;
+    for sample in SAMPLES {
+        if sample.kind != SampleKind::Ghost || sample.source != SampleSource::Vendored {
+            continue;
+        }
+        let root = SampleRoot::acquire(sample.name).expect("検体が取れる");
+        let shells = root.folder().join("shell");
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&shells)
+            .expect("shell/ が読める")
+            .map(|e| e.expect("一覧の 1 件").path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            let shell = dir.file_name().unwrap().to_string_lossy().into_owned();
+            let table = probe_shell(&dir, &decoder);
+            let file = out_dir.join(format!("{}-{shell}.tsv", sample.name));
+            std::fs::write(&file, &table).expect("表を書ける");
+            println!(
+                "{}-{shell}: {} 面 -> {}",
+                sample.name,
+                table.lines().count(),
+                file.display()
+            );
+            written += 1;
+        }
+    }
+    assert!(written > 0, "表が 1 つも書けていない");
+}
+```
+
 ### 8.5 期待値の書き換え（実装の段で書く）
 
 | テスト | 前 | 後 | 数えるようになった element定義 |
