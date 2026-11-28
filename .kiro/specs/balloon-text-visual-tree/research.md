@@ -1,0 +1,286 @@
+# ギャップ分析: balloon-text-visual-tree
+
+- 日付: 2026-11-28（main 7a590832 の上の作業の枝 `claude/kiro-start-balloon-text-visual-tree-480324`）
+- 入力: `requirements.md`（下書き・未承認）・`brief.md`（「2026-11-28 棚卸㊺の再測定」の節まで）・steering（`product.md`・`tech.md`・`structure.md`・`roadmap.md` のウェーブ C29 の行）
+- 方法: コードの読み（Grep・Read）だけ。外の資料は引いていない（D2D の振る舞いで決め手の要る所は「調べが要る」に回した）。
+- 立場: 決めずに、事実と案と論点を並べる。決めは要件の討議と設計で行う。
+
+---
+
+## 分析の要約
+
+- **置き換える相手は 1 つの型に集まっている**。文字・印・箱の文字の 3 つの面は、どれも `crates/areka-emo-text/src/surface.rs` の `TextSurface`（自前のスワップチェーン＋D3D11 の面 2 枚＋`copy_front_to_back_shifted`＋`flip`＋`present`）を共有する。`create_composition_swap_chain` の本番の使い手もこの型だけ。どれか 1 つでも残すと型が残るので、分けずに移す見立て（仮定 8）はコードの形と合う。
+- **wintf の側の受け皿はそろっている**。描画面の持ち主（`OwnSurface`）の下の節（`VisualDrawContent`＝`ID2D1CommandList`）・入れ物（`composite.rs`）・計画（`damage.rs`）・平行移動の写し（作業用の絵を通すので、元と先の範囲が重なってもよい）・記録（target `wintf::damage`）・入れ物の α の当たり（`HitTest::surface_alpha()`）が在り、実 GPU で「範囲だけ＝全部」をバイトで比べるテストの型（`crates/wintf/tests/graphics/composite_systems_test.rs`）もある。足りないのは**待たない読み戻しの口**（`SurfaceReadback` は GPU の終わりを待つ口しか無い）。
+- **写しが効くかは文字の側の形で決まる**。wintf は節（実体）ごとの項で比べ、写しは「どの対も同じ整数の差で動いた」ときだけ。だから行ごとに節を分ける要がある。さらに、補間が最近傍でない件にはにじみの余白 `ceil(2×拡大)` が足され、既定の行間は 2 image px なので、**補間を LINEAR にすると隣の行の範囲が必ず重なり、写しは捨てられる**（答えは合うが毎回全部になる）。
+- **「今の文字の層と画素で一致」は拡大 1.0 でしか今の作りが定義していない**。今の文字の層は、拡大が整数でないとき、残す画素を丸めた位置で写し、露出した帯を真の位置で描く。今のテストも k≠1 では見本（全部描き直すオラクル）とバイトで比べず、墨の範囲の差 ≤2 物理 px で比べている。移した後の答え（写し＝全部描いた答えのバイト一致）とは、k≠1 のスクロールの後でそもそも同じにならない。
+- **調べが要る大きな点は 3 つ**: ⑴ `DrawImage(命令の列)` で描いた字と、今の `DrawTextLayout` の直描きが同じ装置でバイトで一致するか（補間の種類で変わるか）。⑵ 字が足されるたびに変わる行の節が、wintf の自動の上げ下げ（1 秒に 8 回で上げる）で自分の描画面へ上がり、区画の描画面の入れ物から抜けること。⑶ 文字の画素を読むテスト（emo-text の 21 ファイルほか 5 ファイル）が、wintf の描画の係を回さないと画素が出ない形へ移ること。
+
+---
+
+## 1. 今の作り（調べた事実）
+
+### 1.1 文字の面 `TextSurface`（`crates/areka-emo-text/src/surface.rs`・937 行）
+
+- `create`（341〜405 行）: `create_composition_swap_chain`（flip model・α 掛け済み・B8G8R8A8）→ `create_composition_surface_for_swap_chain` → `SpriteVisual` に `SurfaceBrush` を付ける。描き面は D3D11 の DEFAULT の面 2 枚（全 0 で初期化）。
+- 装着の 2 つの入口: 差し込み口へ `attach`（`VisualGraphics::new(sprite)`＋物理 px の `Arrangement`（拡大 1・`physical_arrangement`）を insert・`GraphicsCommandList` は入れない）と、窓の直接の子として `attach_window_child`（`surface_window_child.rs`）。
+- 描く道: `back_tex()` へ D2D で描き → `flip` → `present`（`CopyResource(backbuffer, front)` → `Present(0)`）。
+- 写し: `copy_front_to_back_shifted(blit)`（`CopySubresourceRegion`・元と先が別の面なので重なりの未定義は無い）。
+- 読み戻し: 待つ口 `read_back`（`Map(READ)`）と、待たない口 `begin_read_back`／`PendingReadBack::try_finish`（`Map(READ, DO_NOT_WAIT)`・`DXGI_ERROR_WAS_STILL_DRAWING` を「まだ」とする）。
+- 固定の層: `FixedOverlaySeam`（大きさ 0 の型・`present` の中の合成点の印だけ）。使い手は `surface.rs` の中だけ（`canvas.rs` の説明の文に名前が出るだけ）。
+
+### 1.2 描きの計画と実行（`viewbox.rs`・`viewbox_diff.rs`・`viewbox_draw*.rs`）
+
+- `ScrollPlanner`（純粋）が `FramePlan::{NoChange, FullClear, Update{blit, dirty, draw_lines}}` を返し、`ViewboxExecutor::render_styled`（`viewbox_draw_render.rs`・809 行）が「写し → 汚れた矩形ごとに `PushAxisAlignedClip`→`Clear`→`SetTransform(scale(k))`→交わる行の `DrawTextLayout` → `flip` → `commit`」で描く。
+- スクロールの位置: `resolve_position` は `pos = block_offset × k`・`committed = round(pos)`（`viewbox.rs` 158〜164 行）。**写しは丸めた整数の物理 px で、どの拡大率でも写す**。一方、描く行の原点は真の `block_offset`（`viewbox_draw_render.rs` 171・209〜216 行）。
+- 行の範囲: 実測のインクのはみ出し（`GetOverhangMetrics`・`LineOverhang`）＋守りの余白 `DIRTY_GUARD_IMG_PX = 1.0`（`viewbox.rs` 327〜328 行）。説明の文に「行間は 2px しかなく、はみ出しが行と行の隙間に収まるとは限らない」（344 行）。
+- 専用の D2D DC（`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`）・描き先は `create_d2d_target_bitmap`（`draw.rs` 750 行・α 掛け済み・`TARGET | CANNOT_DRAW`）・字の描画オプションは `D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT`（`draw.rs` 170 行）。**字の縁の丸め方（`SetTextAntialiasMode`）はどこでも指定していない**。
+- 比べの見本: `draw.rs` の `DrawExecutor`（`#[cfg(test)]`・全部描き直し・`TextSurface` の front へ描く）。
+
+### 1.3 印の面（`marker_surface.rs`・354 行）と箱の文字の面（`surface_window_child.rs`・233 行）
+
+- 印の面: 場所ごとに 1 枚、`TextSurface::attach_window_child` で窓の直接の子として**文字の面の直前**（`actor_box.rs` の `marker_child_index`・窓の `Children` の中の差し込み口の位置）に挿す。矢印は専用 DC で `draw_bitmap(…, D2D1_INTERPOLATION_MODE_LINEAR)`。当たりは CPU のマスク `marker_hit_mask`（物理 px の中心を `1/k` で絵の画素へ戻し、元の絵の α を読む＝最近傍の読み）を `AlphaMaskResource`＋`HitTest::alpha_mask()` へ入れる。矢印が無くても面の大きさの空のマスクを入れる（空のままだと wintf は矩形全体の当たりへ縮退する）。押下の振り分け `MarkerSurface::hit` も同じマスクを読む。
+- 箱の文字の面: シェルの窓の直接の子 `emo-text-box-surface`。挿す位置は `box_child_index`（シェルの窓の差し込み口の直後から element番号の大きい順）。当たりは字の矩形の集まりを焼いた CPU のマスク（`HitMaskCache`・2 枚の使い回し）。
+
+### 1.4 差し込み口と並び（`crates/areka-emo-present/src/mount.rs`・317 行）
+
+- 窓の `Children` は先頭ほど手前: `[印の面（出ていれば）, emo-text-layer-slot, emo-surface]`。`emo-surface`（`OwnSurface`・`HitTest::surface_alpha()`・拡大 k の `Arrangement`）の唯一の子が原寸のまとめの節 `emo-surface-group`（`VisualGroup{SOURCE_OVER}`）。
+- 差し込み口は `Name("emo-text-layer-slot")`＋`Visual`＋`HitTest`（見えるとき `bounds()`・隠すとき `none()`）だけ。`set_visible` は `emo-surface` と差し込み口の両方を切り替える。
+- `mount.rs` の説明の文: 「まとめの中は自動で上げられないので、画面の絵は surface entity の入れ物 1 枚にそろう」。
+
+### 1.5 wintf の描画の木（使う側だけ）
+
+- 項と比べ（`visual/draw/diff.rs`）: 件の項の `shape` は実体・版・補間・混ぜ方（位置を含めない）。範囲 `item_bounds` は外向きに丸めた `exact` に、**補間が `NEAREST_NEIGHBOR` でなければ各辺 `ceil(2 × s)`**（`s` は拡大）を足す（249〜262 行）。
+- 計画（`damage.rs` `plan`）: 写しの候補は「描画面の全面」と「動かなかった矩形の切り抜き」。`scroll_check`（386〜479 行）は、まとめと図形の切り抜きが鎖に無い・`SOURCE_OVER` でない件が無い・対の取れた項がどれも同じ整数の差（f64 で `fract()==0`）・線形の部分がビットで同じ・消える項は写した後に描画面の外・入る項は写す前に描画面の外、を求める。写しの後の帯は「交わる件の範囲で動かなくなるまで広げる」（213〜232 行）。広げた矩形が全面なら `Full(CoversSurface)`。
+- 入れ物（`composite.rs`）: 8 ビット BGRA・α 掛け済み・96 DPI の `ID2D1Bitmap1`。写し `shift` は**作業用の絵を通す**（338〜360 行）ので、元と先が重なってもよい。全部の描きも範囲だけの描きも `SetTransform(scale)`→`emit`（件ごとに `SetTransform(world_mat × root)`→`DrawImage(command_list, …, interpolation, composite)`・`emit.rs` 236〜247・361 行）。
+- 読み戻し（`readback.rs`・228 行）: `SurfaceReadback`（`SystemParam`）の `read_pixel`・`read_all` と、`&World` で読む `surface_alpha_at`。**どれも呼び出しの中で GPU の終わりを待つ**（`D2D1_MAP_OPTIONS_READ`）。`SurfaceComposite` は `pub(crate)`。
+- 記録: `render.rs` の `log_damage`（target `wintf::damage`・debug）。`render_surface` は `Changed<SurfaceGraphicsDirty>` の描画面だけを回る（225 行）＝**何も変わらない回は行そのものが出ない**。
+- 自動の上げ下げ（`promotion.rs`・`PROMOTE_COUNT = 8`・`PROMOTE_WINDOW = 1000ms`）: 手動の持ち主の下の、`GraphicsCommandList` と `OwnSurface` を持たない節が対象。まとめの節の中（`ancestor_layer`）は上げない。止める口は無い（README「使い手は何も付けない（止める口も閾値の設定の口も無い）」）。上げた部分木は親の入れ物に載らない（README「読み戻し」）。
+
+### 1.6 前例
+
+- 計画を節へ写す: `crates/areka-emo-present/src/draw_nodes.rs`（`VisualDrawContent::new_ex(aabb, list, D2D1_INTERPOLATION_MODE_LINEAR, …)`・装置が替われば残す節の葉も差し替える `relink`）。
+- 画面の外で描いて読む: `crates/areka-emo-present/src/offscreen.rs`（使い捨ての `World` に節を写し `render_tree_offscreen` で読む・同じ装置なら画面の入れ物とバイトで一致）。全部の描きだけで、写しと範囲だけの描きは通らない。
+- 範囲だけ＝全部の実 GPU のテスト: `crates/wintf/tests/graphics/composite_systems_test.rs`（`EcsWorld` の `PreRenderSurface`・`RenderSurface` を HWND の無い `Window` で回し、`log_capture_kit` で `wintf::damage` の行を捕まえる・`integer_shift_copy_at_scale_1_25_matches_full_on_real_gpu` は拡大 1.25 で 4 DIP＝5 px の写し）。emo-text の dev-deps には `log-capture-kit` が既に在る。
+
+### 1.7 文字の画素を読む使い手
+
+- emo-text: `src/` の 20 ファイル（`*_tests.rs`・`actor_test_support.rs`・`viewbox_draw_test_support.rs`・`surface.rs`）と `tests/draw_readback_test.rs`・`tests/support/mod.rs`・`examples/emo-text-layer/drive.rs`。
+- 他の crate: `crates/areka/src/mcp/dump_balloon.rs`（本番・待たない口）・`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`・`crates/areka/src/runtime_tests/spine_talk_close_tests.rs`・`crates/areka-runtime/src/same_script_test_support.rs`・`crates/areka-input/src/balloon_pressed_tests.rs`（`marker_surface().window_child()` で印の面の実体を引く）。どれも公開の口 `TextLayerRuntime::surface(&ActorKey) -> Option<&TextSurface>`（`actor.rs` 475 行）・`marker_surface`（`actor_scroll.rs` 53 行）を通る。
+- 別のワークスペース: `crates/pilot/examples/pilot-windows-rs-next/q7-vertical/src/old_side.rs`（`rt.surface(&actor)…read_back()`・二坑の先進坑・本線のテストの門の外）。
+- 見本の値の形: 保存した画像やハッシュの見本は無い。比べは ⑴ 全部描き直すオラクルとのバイト一致（k=1.0）、⑵ 墨の数・墨の範囲・色の付いた画素の数などの述語、⑶ 数か所の透明の画素 `[0,0,0,0]`。
+
+### 1.8 フレームの順
+
+- `crates/areka-runtime/src/frame.rs` の `frame_system` は `Update` に載り、`run_text_scale_phase` → `run_text_phase`（`present_frame`）の順で、wintf の `PostLayout`・`PreRenderSurface`・`RenderSurface` より前（161〜250 行の説明の文）。**節の中身を `present_frame` の中で替えれば、同じ巡の合成に出る**（Requirement 1.9・4.6 は今の順のままで満たせる見込み）。
+
+---
+
+## 2. 要件と資産の対応
+
+印: **在る**＝今の資産で足りる／**欠ける**＝作る物がある／**不明**＝調べが要る／**制約**＝今の作りが縛る。
+
+| 要件 | 今の資産 | ギャップ |
+|---|---|---|
+| 1.1 文字を節として描く | `VisualDrawContent`（命令の列）・`draw_nodes.rs` の前例・行の TextLayout の覚え（`LineLayoutStore`） | **欠ける**: 行ごとの命令の列の記録と節の同期（文字の側の新しい部品） |
+| 1.2 区画の描画面は文字の項だけ | 差し込み口は中身を持たない | **在る**（置き場の選び方で決まる・§5） |
+| 1.3 まとめの外・物理 px の解像度 | 差し込み口はもうまとめの外（`emo-surface` の兄弟） | **在る**（案 A なら今のまま）・案 B は置き場を決める |
+| 1.4 自前のスワップチェーンを作らない | `TextSurface` を消す | **欠ける**（消す側） |
+| 1.5 位置だけの変化で描き直さない | README「位置だけの変化は…計画が何もしない（`skip`）」 | **在る**。ただし「何もしない」の行が出る形（`skip`）と、行が出ない形の 2 つがある（§7 の論点 9） |
+| 1.6 枠より手前・印より奥 | 窓の `Children` の並び | **在る**（案 A）／**制約**（案 B は `marker_child_index`・`box_child_index` が差し込み口の位置を読む） |
+| 1.7・1.8 隠す・当たり・押下 | `VisualMount::set_visible`・`HitTest::bounds()`・泡立ち | **在る**（案 A）・案 B は泡立ちの道に `emo-surface` が挟まる（不明） |
+| 1.9 同じフレームの合成 | `frame_system` の順（§1.8） | **在る** |
+| 2.1 送りは整数の物理 px | `committed = round(pos)` | **在る**。ただし節の位置の置き方で wintf に届く差が整数か決まる（§4.3） |
+| 2.2 写し＋露出した帯 | wintf の写し | **不明**: 行ごとの節・補間・行の範囲の重なりで決まる（§4.2） |
+| 2.3 整数にならない送り | wintf は写さず範囲だけ | **制約**: 今の文字の層は整数でない拡大でも丸めて写す。2.3 の場面が来るかは節の位置の置き方次第（§4.3） |
+| 2.4 変化なし | `Changed<SurfaceGraphicsDirty>` が立たない | **在る**（行は出ない） |
+| 2.5 字が足されただけ | 行の節の版が上がる | **不明**: 自動の上げ下げ（§4.4） |
+| 2.7 自前の写しと計画を持たない | `ScrollPlanner` の写しの部分・`copy_front_to_back_shifted`・`flip` | **欠ける**（消す側）。`ScrollPlanner` の位置の量子化（`committed`）と選択肢の当たりへの写し（`to_window_physical`）は残す必要がある |
+| 3.1 移す前と後の一致 | オラクル `DrawExecutor`（`TextSurface` に描く） | **欠ける**: 今の面を消した後に「移す前」を何で描くか（§7 の論点 1）。**不明**: `DrawImage(命令の列)` と直描きのバイト一致（§4.1） |
+| 3.2・3.3 写し・範囲＝全部 | wintf の保証（WARP・実 GPU のテスト） | **在る**（wintf が保証）。文字の形で固めるテストは**欠ける** |
+| 3.4 整数でない拡大 | 今の見本は k≠1 で墨の範囲の差 ≤2px | **制約**: 今の文字の層の画素は k≠1 のスクロールの後で履歴に依る（§4.3） |
+| 4.1〜4.6 印の面 | `marker_surface.rs`・CPU のマスク | **欠ける**: 窓の子の描画面の持ち主＋矢印の節。当たりの読み先は論点（§3 仮定 6） |
+| 5.1〜5.5 箱の文字の面 | `surface_window_child.rs`・`HitMaskCache` | **欠ける**: 窓の子の描画面の持ち主へ。当たりのマスクは絵と別なので今のまま持ち越せる |
+| 6.1・6.2 固定の層 | `FixedOverlaySeam`（使い手 0） | **在る**（置き場の決めだけ・§3 仮定 3） |
+| 7.1 寸・拡大率の変化 | wintf が描画面の寸を合わせ `Full(Scale)` | **在る** |
+| 7.2 上限 | `over_surface_limit`（`actor_present.rs` 47 行） | **在る**（文字の側の前の確かめをそのまま使う） |
+| 7.3 装置の作り直し | `drop_renders_after_device_change`（`actor_present.rs` 148 行）・命令の列は装置に結び付く | **在る**（捨てて作り直す今の道を節にも当てる） |
+| 7.5・7.6 失敗と記録 | log-first の型（`device_err`）・wintf の `Full` の理由の記録 | **在る** |
+| 8.1〜8.4 `dump_balloon` | 待たない口 `begin_read_back`／`try_finish` | **欠ける**: wintf の入れ物を待たずに読む口が無い（§3 仮定 7） |
+| 8.5 テストの読み戻し | `read_back`（`TextSurface`） | **欠ける**: wintf の描画の係を回して入れ物から読む足場（§4.5） |
+| 8.6 例 | `examples/emo-text-layer/drive.rs`（827 行） | **欠ける**（読み戻しの移し） |
+| 9.1〜9.3 決定論のテスト | wintf の `composite_systems_test` の型・`log-capture-kit` | **欠ける**（文字の形のテスト） |
+| 9.4 実 GPU で画面に出る | wintf のテストの `read_wuc_surface`（`CopySurface`・テストの中だけ） | **欠ける**（emo-text から使える形が無い・写すか wintf のテストの足場を公開するか） |
+| 9.7 emo2 の実機 | `wintf::damage` の行 | **在る**（`RUST_LOG` で `wintf::damage=debug` を開ける） |
+| 10.1 1,000 行 | `surface.rs` 937・`viewbox_draw_decoration_tests.rs` 966・`viewbox_draw_render.rs` 809・`actor_present.rs` 866 | **制約** |
+| 10.3 結線の入口を変えない | `frame/{attach,wiring,scale_text,drain_resnap}.rs` は `TextSurface` を名指ししない | **在る**（案 A なら `frame/` は触らずに済む見込み） |
+
+---
+
+## 3. 仮定 1〜8 のコードの根拠
+
+### 仮定 1（画素の一致の許容差）— **一部を支え、一部と食い違う**
+
+- 支える根拠: `tech.md` Testing は「合成の答えの画素」を WARP・±1、差分の描き直しを同じ装置でバイト一致と定める。wintf の `composite_systems_test.rs` はこの形で固めている。
+- 食い違う根拠: 今の文字の層の見本は **k=1.0 でだけバイト一致**（`viewbox_draw_live_diff_tests.rs` 35・51 行「k=1.0＝byte 一致の受け入れ基準」）。k=1.25 では「確定 content は whole-pixel blit で量子化・ダーティは真位置」で、見本との比べは**墨の範囲の差 ≤2 物理 px**（同 ファイル 325〜330・378〜394 行）。つまり今の文字の層の k≠1 のスクロールの後の画素は、スクロールの経路（何回に分けて送ったか）で変わる。移した後は写し＝全部描いた答え（バイト）が wintf の保証なので、**k≠1 のスクロールの後は「今の文字の層の画素」と一致させる相手が定まらない**。Requirement 3.1 と 3.4 の組み合わせ（1.25・1.5 で移す前と一致）は、そのままでは成り立たない。
+- 今のテストは保存した見本の値を持たない（§1.7）。「見本の値を変えずに通す」（8.5）は、述語とオラクルとの比べを変えないことになる。
+- 今のテストは実 GPU（`GraphicsCore::new()`）で回っている。移す前の描き方（自前のスワップチェーン）が WARP の装置で作れるかは確かめていない（Requirement 9.1 は WARP と書く）。
+
+### 仮定 2（文字の区画の置き場）— **どちらも成り立つ。今の並びを読む所があるので、差し込み口の位置を変えると波及する**
+
+- 今の差し込み口は窓の直下・`emo-surface` の兄弟・`Children` の先頭寄り（`mount.rs` 180〜211 行）。原寸のまとめの節の外なので、Requirement 1.3 は今の位置のまま満たす。
+- 差し込み口は中身の無い `Visual` で、README「中身の無いまとめ役の Visual は、`WorldVisual` が無いと描画面の持ち主になり、子孫を訪れない」。差し込み口に `OwnSurface` を足して子に行の節を置けば、今の位置のまま「自分の描画面を持つ区画」になる（`mount.rs` を触らずに済む見込み・文字の側が `VisualGraphics` を insert している今の作りと同じ置き方）。
+- brief の推す形（`emo-surface` の直下）にすると、`marker_child_index`（窓の `Children` の中の差し込み口の位置を探す・`actor_box.rs` 522〜532 行）と `box_child_index`（シェルの窓の差し込み口の直後に挿す・506〜518 行）が差し込み口を窓の子として探すので、並びの決めを作り直すことになる。押下の泡立ちの道に `emo-surface` が挟まる（`emo-surface` が押下を受けるかは調べていない）。
+- 今の差し込み口の `Arrangement` は物理 px・拡大 1（`surface.rs` 282〜294 行の `physical_arrangement`）。
+
+### 仮定 3（固定の層の差し込み点）— **支える**
+
+- `FixedOverlaySeam` は大きさ 0 の型で、使い手は `surface.rs` の中だけ（`present` の合成点の印・2 つのテスト `fixed_overlay_seam_is_type_only`・`fixed_overlay_seam_does_not_alter_readback`）。`present` が無くなると「合成点」という置き場の意味が無くなるので、残すなら型の意味（描画の木の中のどこか）を言い直すことになる。消して置き場の決まりを申し送る案も、消すのは型 1 つとテスト 2 本だけ。
+
+### 仮定 4（使い手が 0 になる供給面の口）— **支える**
+
+- `create_composition_swap_chain`（`crates/wintf/src/com/dxgi.rs` 31 行）と `create_composition_surface_for_swap_chain`（`crates/wintf/src/com/wuc.rs` 38・54 行）の本線の使い手は `surface.rs` だけ。消した後も wintf 自身のテスト（`com/wuc.rs` 202〜225 行の往復のテスト）が使う。先進坑（`crates/pilot/examples/pilot-windows-rs-next/q4-wuc/src/wuc.rs`）は自分の写しを持つので影響しない。`instant-to-interrupt-ticks` は `com/wuc.rs` を触る（roadmap・brief）。
+
+### 仮定 5（写しの効きをどこまで固めるか）— **条件つきで支える。補間を LINEAR にすると前提が崩れる**
+
+- 写しの判定は節（実体）ごとの項の対で行う（`damage.rs` `scroll_check`）。区画の中を 1 本の命令の列にすると、スクロールで中身が変わり写しは効かない。**行ごとに節を分けることが前提**。
+- にじみの余白は補間で決まる（`diff.rs` 249〜262 行）: `NEAREST_NEIGHBOR` なら 0、それ以外は `ceil(2×s)`（拡大 1 で 2 px・拡大 2 で 4 px）。既定の行間は `line_gap: 2.0` image px（`state.rs` 69 行）。emo-present の節は LINEAR を使う（`draw_nodes.rs` 288・300 行）。文字の行の節を LINEAR にすると、隣り合う行の範囲は余白だけで 2 px 以上重なり、帯を「交わる件で広げる」規則（`damage.rs` 213〜232 行）が行から行へ広がって全面になり、`Full(CoversSurface)` へ倒れる。
+- `NEAREST_NEIGHBOR` にしても、行の範囲（節の `local_aabb`）にはインクのはみ出し（今の `LineOverhang`＋守り 1 px）を含める要がある。はみ出しが行間を越える字（今の説明の文が認める）では重なる。
+- 写しの候補は「描画面の全面」（区画が自分の描画面を持つ形）。消える行（上へ送り出される行）は写した後に描画面の外に出る要があり（`damage.rs` 457〜466 行）、送り出しの途中の行（端に掛かる行）を節として残すか消すかで判定が変わる。今の文字の層は、見える窓の行と、はみ出し込みで面に掛かる行を描く。
+- タイプライターで最後の行が伸びた同じフレームに送りが起きると、その行の対が取れず（`shape` は同じでも範囲が動く）、写しの候補が捨てられうる。
+
+### 仮定 6（印の当たりの読み先）— **どちらも作れる。2 つの道で当たりの縁が違う**
+
+- 今: CPU のマスク（`marker_hit_mask`・物理 px の中心を `1/k` で元の絵へ戻して α を読む＝最近傍）・閾値は `AlphaMask` の 128（`hit_test/mod.rs` 221 行）。押下の振り分け `MarkerSurface::hit` も同じマスクを読む。
+- 描画の木の側: `HitTest::surface_alpha()` は印の描画面の入れ物の α を読む（128 未満は当たらない・`surface_alpha_hits`）。入れ物の α は LINEAR で拡大して描いた後の値なので、k≠1 のとき縁の画素で今の最近傍の読みと違いうる（Requirement 4.3「今の当たりの範囲と同じ」に対し、縁の画素が変わる）。押下の振り分けも入れ物を読む形にするなら、`marker_at_point` の答えを `surface_alpha_at` から出すことになる。
+- 開発者の方針（記憶「描画・当たり判定の絵は GPU（D2D）が前提・CPU 案を推奨に出さない」）は後者を指す。箱の文字の当たり（字の矩形の集まり）は絵の α でないので、今の `AlphaMaskResource` のまま持ち越せる。
+
+### 仮定 7（`dump_balloon` の待たない読み出し）— **支える（wintf に口が要る）**
+
+- `SurfaceReadback::read_all`／`read_pixel`・`surface_alpha_at` はどれも `D2D1_MAP_OPTIONS_READ` で GPU の終わりを待つ（`composite.rs` 423〜478 行・`readback.rs` 127〜139 行「呼び出しの中で同期して読み、GPU が合成を終えるまで待つ」）。`SurfaceComposite` は `pub(crate)` なので、emo-text や本体からは入れ物の絵に届かない。
+- 今の `dump_balloon` は「積み込み（`CopyResource`＋`Flush`）は UI スレッド・読み出しは後のフレームで `DO_NOT_WAIT` で覗く・重ね合わせと PNG は別のスレッド」（`dump_balloon.rs` 1〜9・92〜104 行）。同じ形を保つなら、wintf の `readback.rs` に「積んで札を返す」「待たずに覗く」の 2 つの口が要る。`readback.rs` はウェーブの約束で禁じた `visual/draw/`・`draw_content.rs` の外。
+- 自動の上げ下げで行が上がると、区画の描画面の入れ物には載らない（§4.4）。読む口は上がった子孫の入れ物も重ねる要がある（`surface_alpha_at` の重ね方の前例・`readback.rs` 53〜99 行）。
+
+### 仮定 8（分割しない）— **支える**
+
+- 印の面も箱の文字の面も `TextSurface` の上に立つ（`MarkerSurface { surface: TextSurface, … }`・`attach_window_child`）。どちらかを残すと `TextSurface`・`create_composition_swap_chain` の使い手が残り、Requirement 1.4・2.7 が満たせない。
+- 規模の見立ては §6。
+
+---
+
+## 4. 決め手になる技術の点
+
+### 4.1 画素の一致の見込み（字の縁・ClearType・α 掛け済み）
+
+- 字の縁の丸め方: 今の道も wintf の道も `SetTextAntialiasMode` を呼ばない（emo-text・wintf を grep して 0）。先進坑の測り（`crates/pilot/examples/pilot-windows-rs-next/README.md` 560・571 行）は、今の道の黒い字の墨が B=G=R＝**グレースケールで ClearType ではない**ことを示す。移した後も描き先は α 掛け済みの 8 ビット BGRA（入れ物）なので、ClearType への変わりは起きない見込み。
+- α 掛け済み: 今の描き先（`create_d2d_target_bitmap`）も入れ物（`create_bitmap`）も `DXGI_FORMAT_B8G8R8A8_UNORM`＋`D2D1_ALPHA_MODE_PREMULTIPLIED`＋96 DPI で同じ。
+- 描く命令の違い: 今は `SetTransform(scale(k))`→`DrawTextLayout(origin)` を直に描く。移した後は、行の命令の列（記録の中で `DrawTextLayout`）を `SetTransform(world_mat × scale)`→`DrawImage(command_list, None, None, interpolation, SOURCE_OVER)` で再生する。D2D が命令の列を中間の絵を経ずにベクタのまま再生するなら同じ画素になる見込みだが、**補間の種類（LINEAR と最近傍）や切り抜きの範囲で答えが変わるかは測っていない**（wintf は「絵を変形して描く件の答えは描く範囲で 1 段変わりうる（WARP で測った）」と書く・`damage.rs` 209〜211 行）。→ 調べが要る 1。
+- 行の中の絵（行の中の印・`marker_bitmap`）と色つきの字（`ENABLE_COLOR_FONT`）も命令の列の中で描くことになる。行の中の印の絵は命令の列の中で変形して描く絵なので、上の「描く範囲で変わる」の当たりうる場所。
+
+### 4.2 写しが効く形
+
+- 行ごとに節を分け、行の節の補間を `NEAREST_NEIGHBOR` にし（にじみの余白 0）、節の範囲を「行の矩形＋インクのはみ出し」にする形で、横書き・縦書きとも区画の描画面の全面の候補が効く見込み（§3 仮定 5）。
+- 下線・選択肢の帯（塗り）・選択肢の印は、行の節の命令の列に含めるか、別の節にするかで、範囲の重なり方が変わる。今の `viewbox_draw_decoration.rs`・`viewbox_draw_underline.rs` は行ごとに描く。
+
+### 4.3 節の位置の置き方（拡大率と送りの量）
+
+2 つの形がある。
+
+- **形 1（持ち主に拡大 k・節は image px）**: `emo-surface` と同じく持ち主の `Arrangement` の拡大を k にし、行の節の位置を image px（`dy + block_offset`）で置く。記録は今と同じ image px の原点。wintf が `world_mat × scale(k)` で描くので、送りの差は `Δblock_offset × k`。拡大 1.25 で 15 image px の送りは 18.75 px になり、写さず範囲だけになる（Requirement 2.3 の場面）。行の原点は今の全部描き直すオラクルと同じ式になる。
+- **形 2（持ち主は物理 px・拡大 1・節は整数の物理 px）**: 今の差し込み口と同じ物理 px の `Arrangement` のまま、命令の列の記録の中で `scale(k)` と行の原点を掛け、行の節の位置を `−committed`（整数の物理 px）だけずらす。送りの差はどの拡大率でも整数なので、写しが効く。f32 の積の丸めで差が整数から外れる心配が無い（wintf の判定は f64 で `fract()==0`・`damage.rs` 431〜454 行）。ただし行の原点は「記録の中の真の位置 × k ＋ 整数のずれ」になり、今の k≠1 の道（残す画素は丸めて写し、帯は真の位置）とも、今のオラクル（全部を真の位置）とも、k≠1 では一致しない。k=1.0 で行の位置が整数なら、どちらの形も今と同じ式になる。
+- 選択肢の当たり（`to_window_physical` が `committed` を読む・`actor_present.rs` 520〜546 行）と箱の字の矩形（`glyph_cells`）は、描いた位置と同じ `committed` を読む要がある。形 2 ならそのまま合う。
+
+### 4.4 自動の上げ下げ
+
+- 字が足されるたびに最後の行の節の中身が替わる。タイプライターが 1 秒に 8 字を越える速さで進むと、その行の節は `PROMOTE_COUNT = 8`・`PROMOTE_WINDOW = 1000ms` で自動の持ち主へ上がりうる。上がると、⑴ 区画の描画面の入れ物から抜ける（`dump_balloon` とテストの読み戻しが欠ける）、⑵ 上げ下げで画素は「境界から離れた画素で ±1」（README 56 行）で、バイトの一致の主張（3.2・3.3）の外に出る、⑶ `wintf::damage` の行が区画と上がった持ち主の 2 本に割れる。
+- emo-present はこれをまとめの節で避けている（`mount.rs` の説明の文）。まとめの節に入れると写しが効かなくなる（`scroll_check` は鎖のまとめを拒む）。止める口は wintf に無い。roadmap は「`wintf-surface-auto-promotion` は待たない＝今の wintf のまま通る（棚卸㊳）」と書くが、上がる側の振る舞いは確かめていない。→ 調べが要る 2。
+
+### 4.5 テストの足場
+
+- 今のテストは `World::new()`＋`Compositor`＋`GraphicsCore` だけで、wintf の描画の係を回さない（`tests/support/mod.rs`・`src/actor_test_support.rs`）。移した後は、行の節を置いても wintf の `PreRenderSurface`・`RenderSurface` を回すまで入れ物に画素が出ない。読む足場は 2 つの前例がある: ⑴ `EcsWorld` を HWND の無い `Window` で回す（wintf `composite_systems_test.rs` の `setup`・`frame`）＝写しと範囲だけの描きも通る、⑵ `render_tree_offscreen`（使い捨ての木・全部の描きだけ）。
+- 写しが効いたかを固めるテストは、⑴ の形で `wintf::damage` の行を捕まえる（`log-capture-kit` は既に dev-deps）。
+
+### 4.6 文字の層の部品の分かれ目
+
+- 残す: 配置（`layout*`）・選択肢（`choice*`）・装飾の値（`state_decoration*`・`look*`）・`ScrollPlanner` の位置の量子化（`resolve_position`・`committed`）・行の TextLayout の覚え（`LineLayoutStore`）・書体の台帳（`FontCatalog`）・ブラシの覚え（`BrushCache`）。
+- 置き換える: `ViewboxExecutor::render_styled` の「写し → 汚れた矩形 → flip → commit」の部分（行ごとの命令の列を記録して節へ置く部品へ）・`viewbox_draw_plan.rs`（縮退の判定）・`ScrollPlanner` の汚れた矩形の導出（`viewbox_diff.rs` の `derive_dirty_with_overhangs`）。
+- 消す: `TextSurface` の供給面の部分・`PendingReadBack`（wintf の口へ移すなら）・`DrawExecutor` の描き先（オラクルを残すなら描き先を絵へ替える）。
+
+---
+
+## 5. 実装の道の案
+
+### 案 A: 差し込み口をそのまま文字の区画の描画面の持ち主にする（今の並びを保つ）
+
+- 普通のバルーン: 文字の側が差し込み口に `OwnSurface`（と拡大の決め・§4.3）を足し、子に行の節（`VisualDrawContent`）を置く。片付けは `OwnSurface` と子の節を外す（今の `release` が `VisualGraphics`・`Arrangement` を外す所）。
+- 印の面: 窓の直接の子の描画面の持ち主（`emo-text-marker-surface`・`OwnSurface`）＋矢印の節（絵の葉・LINEAR）。挿す位置は今の `marker_child_index`。
+- 箱の文字の面: シェルの窓の直接の子の描画面の持ち主（`emo-text-box-surface`）＋行の節。挿す位置は今の `box_child_index`。当たりは今の `AlphaMaskResource` のまま。
+- 触る所: emo-text の `surface.rs`・`surface_window_child.rs`・`marker_surface.rs`・`viewbox_draw*.rs`・`actor_present.rs`・`actor.rs`・`actor_scroll.rs`・`lib.rs`（ファイルの一覧の番人）と兄弟のテスト・`tests/support/mod.rs`・例。`mount.rs` と `frame/` は触らずに済む見込み。
+- ✅ 並び・当たり・押下の道が今と同じ。✅ 約束（`mount.rs` から宣言・`frame/` の入口を保つ）に最も合う。❌ 差し込み口の部品を文字の側が足し引きする今の作り（emo-present の持ち物に emo-text が部品を挿す）が続く。
+
+### 案 B: 文字の区画の持ち主を `emo-surface` の直下（まとめの節の兄弟）に置く（brief の推す形）
+
+- `mount.rs` が区画の持ち主（`OwnSurface`）を `emo-surface` の子として作り、差し込み口の意味を言い直す。
+- ✅ 「描画面の持ち主の直下」という brief の言葉どおり。❌ `marker_child_index`・`box_child_index` の並びの決めが変わる。❌ 押下の泡立ちの道に `emo-surface` が挟まる（確かめが要る）。❌ 箱の文字はシェルの窓の子なので、普通のバルーンと箱で置き場の形が割れる。
+
+### 案 C: 区画の中を 1 本の命令の列にする（行に分けない）
+
+- ✅ 部品が少ない。❌ スクロールのたびに命令の列が替わり、写しが効かない（Requirement 2.2 を満たせない）。採らない見込みの比べの対照として挙げる。
+
+### 案に共通する選び（§7 の論点へ）
+
+- 節の位置の置き方（§4.3 の形 1・形 2）。
+- 行の節の補間（LINEAR か最近傍か・§4.2）。
+- 下線・選択肢の帯・行の中の印を行の節に含めるか分けるか。
+- 「移す前」の見本の描き方（§7 の論点 1）。
+
+---
+
+## 6. 規模と危うさ
+
+- **規模: L〜XL**（brief の見立ては L・16〜20）。本番の部品は案 A で中くらいだが、文字の画素を読むテストのファイルが emo-text だけで 21、他の crate に 5 あり、読む足場を wintf の描画の係を回す形へ替える仕事が大きい。`viewbox_draw_decoration_tests.rs`（966 行）・`surface.rs`（937 行）は上限の近くで、足すより分けるか減らす形になる。
+- **危うさ: 高**。⑴ `DrawImage(命令の列)` と直描きのバイト一致が測られていない（§4.1）。⑵ 自動の上げ下げが行の節を上げる（§4.4）。⑶ wintf の待たない読み戻しの口が無い（§3 仮定 7）。⑷ k≠1 の「今と一致」の定義が今の作りに無い（§3 仮定 1）。どれも設計の前に答えを決めないと、タスクの数が動く。
+
+---
+
+## 7. 設計へ持ち越す決め（要件の討議に出す論点）
+
+1. **「移す前」の見本**: 今の面（`TextSurface`）を消した後、Requirement 3.1 の「今の文字の層」を何で描くか。案: ⑴ 今の `DrawExecutor` の描き方（直描き・全部描き直し）を、スワップチェーンでなく D2D の絵へ描くテストの見本として残す、⑵ 移す途中のタスクでだけ新旧を並べて比べ、今の面と一緒に見本も消す、⑶ 見本を持たず、述語（墨の数・範囲）と wintf の写し＝全部の一致だけで固める。
+2. **拡大が整数でないときの一致の相手**: 今の文字の層の k≠1 のスクロールの後の画素は経路に依る（§3 仮定 1）。案: ⑴ k≠1 は「移した後の全部描いた答え」と墨の範囲の差 ≤2px（今の見本と同じ物差し）で今と比べる、⑵ k≠1 でもスクロールの前（送っていない状態）だけ今とバイトで比べる、⑶ 新しい答え（形 2 の量子化した位置）を正として、今との差を記録だけする。
+3. **節の位置の置き方**: §4.3 の形 1（持ち主に k・image px・送りが整数でない拡大では写さない＝Requirement 2.3 の場面が来る）か形 2（持ち主は物理 px・節は整数の物理 px・どの拡大でも写す＝2.3 の場面が来ない）。形 2 なら Requirement 2.3 は「起きない」と書き換える論点になる。
+4. **行の節の補間**: LINEAR（emo-present の節と同じ・にじみの余白で行の範囲が必ず重なり写しが捨てられる）か `NEAREST_NEIGHBOR`（余白 0・命令の列の再生の画素が変わらないかは調べが要る）。
+5. **自動の上げ下げへの備え**: 行の節が上がることを受け入れて読む口で子孫を重ねるか、上がらない形にするか（まとめの節は写しを殺す・wintf に止める口は無い・`wintf-surface-auto-promotion` の側へ口を申し送る案もある）。
+6. **印の当たりの読み先**（仮定 6）: CPU のマスクのまま（今と画素で同じ当たり）か、入れ物の α（`HitTest::surface_alpha()`・開発者の GPU の方針・k≠1 で縁の画素が変わる）か。押下の振り分け（`marker_at_point`）の読み先も同じ決め。
+7. **`dump_balloon` の待たない読み出し**（仮定 7）: wintf の `readback.rs` に「積む・待たずに覗く」の口を足す（上がった子孫を重ねるかも含む）か、別の読み方（待つ口を UI スレッドの外で使えるか・読む回だけ `render_tree_offscreen` で描くか）。
+8. **文字の区画の置き場**（仮定 2）: 案 A（差し込み口のまま・並びと押下の道が今と同じ）か案 B（`emo-surface` の直下・並びの決めを作り直す）。
+9. **「何もしない」の記録の形**: wintf は変わらない描画面を回らないので、Requirement 2.4 の回は `wintf::damage` の行そのものが出ない。位置だけの変化（1.5）は `skip` の行が出る。要件の文を「行が出ないか `skip`」に分けるか。
+10. **固定の層の型**（仮定 3）: `present` の合成点が無くなった後、`FixedOverlaySeam` を描画の木の中の置き場の印として言い直して残すか、消して決まりを申し送るか。
+11. **公開の口の形**: `TextLayerRuntime::surface`・`marker_surface` は `&TextSurface` を返し、areka・areka-runtime・areka-input のテストと先進坑が使う。描画面の持ち主の実体（`Entity`）を返す口へ替えるか。
+
+---
+
+## 8. 調べが要る項目（Research Needed）
+
+1. **命令の列の再生と直描きのバイト一致**（実 GPU と WARP）: 同じ `IDWriteTextLayout` を ⑴ `SetTransform(scale(k))`＋`DrawTextLayout` で直に描く、⑵ 命令の列へ記録して `DrawImage`（LINEAR・`NEAREST_NEIGHBOR`）で描く、を k=1.0・1.25・1.5・2.0、横書き・縦書き・色つきの字・行の中の印で比べる。切り抜きの範囲（範囲だけの描き）で答えが動くかも見る。
+2. **自動の上げ下げの当たり方**: タイプライターの速さ（emo2 の既定の字の間隔）で最後の行の節が上がるか、上がったとき区画の入れ物・`wintf::damage` の行・写しがどうなるか。上げない形（`later_content_overlap` などの見送りの形に当たるか）も含む。
+3. **行の範囲の重なり**: emo2 のバルーンと StayseeBalloon の見本で、実測のインクのはみ出し＋守りの余白を足した行の範囲が隣の行と重なるか（重なれば写しは捨てられる）。今の `LineOverhang` の値を見本で数える。
+4. **待たない読み戻しの作り**: 入れ物（`ID2D1Bitmap1`・D2D が作った絵）から `GetSurface` で D3D11 の面を取り `CopyResource`＋`Map(DO_NOT_WAIT)` で覗けるか、D2D の `CPU_READ` の絵だけで待たずに覗けるか。
+5. **移す前の描き方が WARP で作れるか**: Requirement 9.1 が WARP で比べるなら、今の自前のスワップチェーンの道（`create_composition_swap_chain`）が WARP の装置で作れるか（作れなければ、比べは見本（論点 1 の ⑴）を通す）。
+6. **押下の泡立ち**（案 B を採るときだけ）: 区画の持ち主を `emo-surface` の子にしたとき、送り手から窓への泡立ちの途中で `emo-surface` が押下を受けるか。
+
+---
+
+## 9. 触るファイルの見立てと約束の照合
+
+- **ウェーブの約束の中**: emo-text の `src/{surface, surface_window_child, marker_surface, actor_present, actor_scroll, draw, actor, lib}.rs`・`src/viewbox_draw*.rs`・`tests/{support/mod, attach_wiring_test}.rs`・`examples/emo-text-layer/drive.rs`・本体の `mcp/dump_balloon.rs`・`runtime_tests/frame_attach_carry_tests.rs`。
+- **約束の一覧に無いが触る見込み**（同じウェーブのほかの 7 本の触る所とは重ならない）: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs`・`crates/areka/src/runtime_tests/spine_talk_close_tests.rs`・`crates/areka-runtime/src/same_script_test_support.rs`・`crates/areka-input/src/balloon_pressed_tests.rs`（公開の口 `surface`・`marker_surface` の形を替えるとき）・`examples/emo-text-typewriter-demo.rs`・`src/viewbox.rs`・`src/viewbox_diff.rs`・`src/actor_box.rs`（並び）・emo-text の文字の画素を読む `src/*_tests.rs` の約 20 本。
+- **wintf**: `readback.rs` に口を足すなら触る（約束で禁じた `visual/draw/`・`draw_content.rs` の外・同じウェーブの `draw-methods-blend` は `draw_content.rs`・`draw/emit.rs` だけ）。`com/dxgi.rs`・`com/wuc.rs` は残す（仮定 4）。
+- **触らずに済む見込み**: `crates/areka-emo-present/src/mount.rs`（案 A のとき）・`crates/areka-runtime/src/frame/{attach, wiring, scale_text, drain_resnap}.rs`（どれも `TextSurface` を名指ししない）。brief の触るファイルの一覧より狭くなりうる。
+- **先進坑**: `crates/pilot/examples/pilot-windows-rs-next/q7-vertical/src/old_side.rs` は `rt.surface(&actor)…read_back()` を使う。別のワークスペースで本線のテストの門の外だが、公開の口を替えると組み立てが通らなくなる（`two-tunnel.md` の扱いに従う）。
+- **番人**: `lib.rs` の `PURE_SOURCES`（92 本）と `SOURCES_OUTSIDE_THE_PURE_SCAN` の 2 つの一覧が全ソースのファイルを数える。ファイルを足す・消すたびに一覧を合わせる（roadmap の「emo-text に新しいソースファイルを足す spec」の席）。
+
+---
+
+## 次の段
+
+- 要件の討議（`/kiro-requirements-discussion balloon-text-visual-tree`）で §7 の論点を決める。特に論点 1〜5 は設計の形とタスクの数を動かす。
+- 調べが要る 1〜4 は、設計の前の小さな測り（WARP と実 GPU の使い捨てのテスト）で答えを持ってから `/kiro-design balloon-text-visual-tree` へ進むのがよい。
