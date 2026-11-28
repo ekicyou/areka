@@ -56,9 +56,13 @@ fn boxed_state() -> TextLayerState {
 }
 
 /// `\s[番号]` の鍵を番号のまま解く閉包。
-fn resolve(key: &str) -> SurfaceKeyOutcome {
-    key.parse()
-        .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show)
+fn resolve(_: &ActorKey, surface: SurfaceRef<'_>) -> SurfaceKeyOutcome {
+    match surface {
+        SurfaceRef::Key(key) => key
+            .parse()
+            .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show),
+        SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
+    }
 }
 
 fn cue(actor: &str, at: dola::TimeSpan, command: CueCommand) -> TalkCue {
@@ -104,7 +108,7 @@ fn box_place(state: &TextLayerState, actor: &str, name: &str) -> PlaceKey {
 fn deliver(
     look: &mut TalkLookahead,
     state: &mut TextLayerState,
-    resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+    resolve: Option<&ResolveSurface<'_>>,
     cues: &[TalkCue],
 ) {
     for c in cues {
@@ -134,7 +138,7 @@ fn contents(look: &TalkLookahead) -> BTreeMap<(PlaceKey, u64), ActorTextState> {
 #[test]
 fn rehearsal_destinations_match_production() {
     let mut state = boxed_state();
-    let resolve: &dyn Fn(&str) -> SurfaceKeyOutcome = &resolve;
+    let resolve: &dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome = &resolve;
     // 前のトークの字（頭の全消去で消える）。
     advance_state(&mut state, Some(resolve), &text("0", ms(0), "まえ"));
     let talk = [
@@ -583,7 +587,7 @@ fn rehearsal_is_silent_and_production_warns_are_unchanged() {
 #[test]
 fn forget_boxes_drops_box_sections_and_counts_only() {
     let mut state = boxed_state();
-    let resolve: &dyn Fn(&str) -> SurfaceKeyOutcome = &resolve;
+    let resolve: &dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome = &resolve;
     let talk = [
         cue("0", ms(0), CueCommand::ClearAll),
         cue("0", ms(0), CueCommand::Emote { key: "0".into() }),
@@ -670,7 +674,7 @@ fn attached_layers() -> LookLayers {
 fn deliver_judging(
     look: &mut TalkLookahead,
     state: &mut TextLayerState,
-    resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+    resolve: Option<&ResolveSurface<'_>>,
     cues: &[TalkCue],
     key: &PlaceKey,
 ) -> (Vec<bool>, usize) {
@@ -725,7 +729,7 @@ fn reinstall_after_attaching_look_keeps_full_basis() {
 /// `\s` で箱へ行く字は箱の場所の全文で配置される。やり直さない対照は全文が無い。
 #[test]
 fn reinstall_after_box_layout_rehearses_into_boxes() {
-    let resolve: &dyn Fn(&str) -> SurfaceKeyOutcome = &resolve;
+    let resolve: &dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome = &resolve;
     let talk = [
         cue("0", ms(0), CueCommand::ClearAll),
         cue("0", ms(0), CueCommand::Emote { key: "0".into() }),
@@ -897,4 +901,54 @@ fn marker_cue_counts_as_added_content() {
             ((kero.clone(), 0), content(&state, &kero)),
         ])
     );
+}
+
+/// 話し手ごとに違う答えを返す閉包では、同じ鍵の `\0\s[x]` と `\1\s[x]` が別の行き先へ進む
+/// （0 番は箱のある面 0、1 番は箱の無い面 5 で普通のバルーン）。
+#[test]
+fn surface_key_resolves_per_speaker() {
+    let mut state = boxed_state();
+    let resolve = |actor: &ActorKey, surface: SurfaceRef<'_>| match (actor.as_str(), surface) {
+        ("0", SurfaceRef::Key("x")) => SurfaceKeyOutcome::Show(0),
+        ("1", SurfaceRef::Key("x")) => SurfaceKeyOutcome::Show(5),
+        _ => SurfaceKeyOutcome::Unresolved,
+    };
+    let resolve: &dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome = &resolve;
+    for actor in ["0", "1"] {
+        let emote = cue(actor, ms(0), CueCommand::Emote { key: "x".into() });
+        advance_state(&mut state, Some(resolve), &emote);
+    }
+    assert_eq!(state.current_surface(&ActorKey::from("0")), Some(0));
+    assert_eq!(state.current_surface(&ActorKey::from("1")), Some(5));
+    assert!(matches!(
+        state.destination(&ActorKey::from("0")),
+        TextPlace::Box(_)
+    ));
+    assert_eq!(state.destination(&ActorKey::from("1")), TextPlace::Balloon);
+}
+
+/// 解いた面の合図は番号のまま閉包へ届き、その答えで行き先が決まる。
+#[test]
+fn show_surface_reaches_closure_as_id() {
+    let mut state = boxed_state();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let resolve = |actor: &ActorKey, surface: SurfaceRef<'_>| {
+        seen.borrow_mut()
+            .push((actor.clone(), format!("{surface:?}")));
+        match surface {
+            SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
+            SurfaceRef::Key(_) => SurfaceKeyOutcome::Unresolved,
+        }
+    };
+    let resolve: &dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome = &resolve;
+    advance_state(
+        &mut state,
+        Some(resolve),
+        &cue("1", ms(0), CueCommand::ShowSurface { id: 0 }),
+    );
+    assert_eq!(
+        seen.into_inner(),
+        vec![(ActorKey::from("1"), "Id(0)".to_owned())]
+    );
+    assert_eq!(state.current_surface(&ActorKey::from("1")), Some(0));
 }

@@ -32,7 +32,7 @@ use wintf::ecs::{
 };
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
-use super::{ChoiceHitRow, SurfaceKeyOutcome, SurfaceKeyResolver, TextLayerRuntime};
+use super::{ChoiceHitRow, SurfaceKeyOutcome, SurfaceKeyResolver, SurfaceRef, TextLayerRuntime};
 use crate::place::{PlaceKey, TextPlace};
 use crate::sink::{EmoTextSink, TextMsg, handle_text_msg_with};
 use crate::state::TextItem;
@@ -381,11 +381,12 @@ pub(crate) fn box_in(index: &BTreeMap<u32, Vec<BoxName>>, name: &str) -> BoxName
 
 /// 偽の閉包: 数字ならその番号を表示、`-1` は非表示、それ以外は解決できない。
 pub(crate) fn fake_resolver() -> SurfaceKeyResolver {
-    Box::new(|key: &str| match key {
-        "-1" => SurfaceKeyOutcome::Hide,
-        _ => key
+    Box::new(|_: &ActorKey, surface: SurfaceRef<'_>| match surface {
+        SurfaceRef::Key("-1") => SurfaceKeyOutcome::Hide,
+        SurfaceRef::Key(key) => key
             .parse()
             .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show),
+        SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
     })
 }
 
