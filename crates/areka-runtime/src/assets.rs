@@ -560,3 +560,7 @@ mod shell_tests;
 #[cfg(test)]
 #[path = "assets_markers_tests.rs"]
 mod markers_tests;
+
+#[cfg(test)]
+#[path = "assets_alias_tests.rs"]
+mod alias_tests;
