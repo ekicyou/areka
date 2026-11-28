@@ -133,3 +133,7 @@
 - 画素の檻は WARP の装置で描いて見本と ±1 で比べる（`crates/areka-emo-present/src/draw_methods_warp_tests.rs`）。
 - 未決: 精度を上げる所（的・作業用の絵・頁の絵の形式）は、この spec の要件で決め直す。
 - 参照: `.kiro/specs/completed/draw-methods-canon/design.md` の「VisualGroup（まとめの節）」「OffscreenRender」、`.kiro/specs/completed/draw-methods-canon/research.md` §15・§16。
+
+## 申し送り（balloon-text-visual-tree より）
+
+- 文字の層の 8 ビットの描く的は無くなった。文字は wintf の描画の木（描画面）へ載り、自前のスワップチェーンと供給面を作る口（`crates/wintf/src/com/dxgi.rs` の `create_composition_swap_chain`・`com/wuc.rs` の `create_composition_surface_for_swap_chain`）も消えた。8 ビットで固定している所のうち、文字の層の `surface.rs` とこの 2 つの口は、精度を上げる直す相手から外れる（`surface.rs` の表と裏と読み戻し用のテクスチャ・`draw.rs` の `create_d2d_target_bitmap`・`copy_rows` も消えた）。文字の層の読み戻しは wintf の `readback.rs` の `enqueue_surface_read`／`PendingSurfaceRead` を通る。残るのは wintf の描画面と合成の層。

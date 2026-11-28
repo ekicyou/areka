@@ -154,7 +154,7 @@
   - _Depends: 5.2, 6.1_
   - _Dispatch: mechanical — 使い手 0 を確かめた削除と取り下げ_
   - _Requirements: 1.4, 2.7, 3.7, 9.6, 10.1_
-- [ ] 7.2 wintf の使い手が 0 になった供給面の口を消し、申し送る
+- [x] 7.2 wintf の使い手が 0 になった供給面の口を消し、申し送る
   - grep で使い手 0 を確かめてから、`com/dxgi.rs`（とそのテスト）・`com/mod.rs` の `pub mod dxgi;` の 1 行・`com/wuc.rs` の供給面の口とそのテストを消す（装置を作る口は残す）
   - `compose-f16-precision` の brief へ、文字の層の 8 ビットの描き先が無くなり 8 ビットに固定した所が 1 つ減ったことを申し送る
   - `cargo test -p wintf` が緑で、grep で `create_composition_swap_chain` が 0 件
@@ -223,3 +223,4 @@
   - `viewbox_draw_frame_render_tests.rs` の古い計画のテスト → `viewbox_draw_sync_tests` の 3 本・下線の失敗注入の 2 本。`plan_inconsistency_*`・`degrade_full_domain_*` は消したコードだけを固めていた。
   - 拡大率 × 書き方の組の画素の比べは 8.1・8.2 まで、行の節の同期の中の失敗の注入はどのテストも固めていない。
 - 完了の棚卸で扱う小さな残り: `viewbox_draw_render.rs` の Image/Surface の腕の warn-once（`seam_warned`）は届かない枝で、言うことと結果が食い違う（`return Ok(None)` にして欄を消す）。emo-text の `Cargo.toml` の `Win32_Graphics_Dxgi` の上乗せが要るかを確かめる。
+- 7.2 の後の `git grep create_composition_swap_chain -- crates` は、先進坑 `crates/pilot/examples/pilot-windows-rs-next/README.md` の過去の調べの記録 1 件だけ（コードではない・書き換えない）。先進坑 `q4-wuc` は wintf に依らない自前の写しを持つ。
