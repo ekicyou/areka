@@ -1,7 +1,7 @@
 # Requirements Document
 
 > 本文の実物の確認は **2026-11-28・本ブランチ**（main `b05e652f`）のもの。コードは「何の定義か」（関数名・型名＋ファイルパス）で指し、行番号では指さない。
-> 正典は ukadoc の `list_sakura_script`（`\![set,property,プロパティ名,値]`・`%property[プロパティ名]`）と `list_propertysystem`。2026-11-28 は ukadoc の検索の窓口が応答せず、旧 URL は移転先で 404 だったため、字面は ukadoc の英訳の写し（`https://ukagakadreamteam.github.io/ukadoc/manual/list_sakura_script.html`）で引き直した。正典の本文は「プロパティシステムに値を入れる」「指定したプロパティシステムの値を返す」だけで、値の引数が無いとき・名前が空のとき・展開の時点は書いていない。そこは同じ日に SSP の MCP で測った（末尾の「SSP の実測」）。
+> 正典は ukadoc の `list_sakura_script`（`\![set,property,プロパティ名,値]`・`%property[プロパティ名]`）と `list_propertysystem`。2026-11-28 は ukadoc の検索の窓口が応答せず、旧 URL は移転先で 404 だったため、字面は ukadoc の英訳の写し（`https://ukagakadreamteam.github.io/ukadoc/manual/list_sakura_script.html`）で引き直した。正典の本文は「プロパティシステムに値を入れる」「指定したプロパティシステムの値を返す」だけで、値の引数が無いとき・名前が空のとき・展開の時点は書いていない。そこは同じ日に SSP の MCP で測った（末尾の「SSP の実測」）。同じ日の後で ukadoc の窓口が戻り、日本語の原文（`ukadoc:list/sakura-script/property-system-operation/bang-set-property`・`ukadoc:list/sakura-script/environment-variable/pct-property`）でも同じ字面であることを確かめた。
 > 下書きで仮に置いた前提は、2026-11-28 の要件討議で全部決めた（末尾の「要件討議の決め」）。
 
 ## Project Description (Input)
