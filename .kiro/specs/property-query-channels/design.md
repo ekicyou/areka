@@ -142,7 +142,7 @@ crates/areka-sylphya/src/keytable_full_key_tests.rs  # 新: フルキーの運�
 - `crates/areka-parsers/src/sakura/lexer.rs` — `scan_sysvar` が `property` の直後の `[` から最初の `]` までを名前に取る（中が空・`]` が無ければ今のまま）。`property_var_names(script)`（`scan` を分け合って `%property[…]` の `SysVar` の名前を出た順・重複なしで返す）と `property_var_name(sysvar_name)`（`property[名前]` から名前を取り出す）を足す。
 - `crates/areka-parsers/src/sakura/mod.rs` — 上の 2 つを `pub use`。
 - `crates/areka-sakura/src/sysvar.rs` — `resolve_system_var` に「`property[…]` の名前が写しに無い → 空の `Text` と `debug!`」の腕を足す。
-- `crates/areka-ghost/src/runtime.rs` — `SystemVarSource` を `Box<dyn Fn(&str) -> SystemVarSnapshot + Send>` にする。書きの列を起こし、2 つの源に待ち合わせを被せ、`ScriptPropSetCueSink` を `PropGetCueSink` の隣に登録する。`shutdown` で dispatcher・kanade の後、sylphya を畳む前に列を join する。`GhostHandles` に `prop_writes` を足す。
+- `crates/areka-ghost/src/runtime.rs` — `SystemVarSource` を `Box<dyn Fn(&str) -> SystemVarSnapshot + Send>` にする。書きの列を起こし、2 つの源に待ち合わせを被せ、`ScriptPropSetCueSink` を `PropGetCueSink` の隣に登録する。`shutdown` で dispatcher・kanade の後、sylphya を畳む前に列を join する。`GhostHandles` に `prop_writes` を足す（持つのは列の `ActorHandle` だけ。列の送信端を持たせると送信端が落ち切らず `shutdown` の join が返らない）。
 - `crates/areka-ghost/src/dispatcher.rs` — `on_start` が源を `&start.script` で呼ぶ。
 - `crates/areka-ghost/src/sylphya_wiring.rs` — `from_sylphya_provider`・`translate_snapshot_source` が台本を受け取り、`%property[…]` の値を写しへ入れる（共通の関数 `fill_property_vars`）。
 - `crates/areka-ghost/src/translate_wiring.rs` — 展開の関数が台本を源へ渡す。`split_source` の形を追随。
@@ -458,7 +458,7 @@ fn fill_property_vars(reader: &SylphyaReader, ctx: &AskerContext, script: &str, 
 - `scan_sysvar` で英数字の名前が `property` ちょうどで、直後が `[`、その後に `]` があり、`[` と最初の `]` の間が 1 文字以上なら、`]` までを名前に取る（`SysVar("property[名前]")`）。名前の中身は手直ししない（`\`・`%`・空白もそのまま）。
 - 中が空（`%property[]`）・`]` が無い・`property` 以外の名前は今の字句のまま（4.4・4.5・5.1・5.2）。
 - `scan` を `lex_spanned` と `substitute_system_vars` が分け合うので、再生と翻訳の前の展開で同じ所が差し込みになる（4.8）。タグの角括弧の中は `scan_tag` が先に吸うので差し込みにならない（4.9）。
-- `%property` の綴りの大小: 今の `%` の名前と同じく大小を区別する（`%Property[…]` は今の扱い）。【仮定】Open Questions 8。
+- `%property` の綴りの大小: 今の `%` の名前と同じく大小を区別する（`%Property[…]` は今の扱い）。SSP の実測（2026-11-28）でも `%Property[baseware.name]`・`%PROPERTY[baseware.name]` は展開されず綴りのまま出た。
 
 **Contracts**: Service [x]
 ```rust
@@ -512,7 +512,7 @@ pub(crate) const SET_EFFECTIVE_FULL_KEYS: &[(&str, &str)];
 - 先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）は正典に SET の定めが無いので、フルキーの形を持たない（そのフルキーは根の行で「書けない正準の語彙」のまま）。【仮定】Open Questions 4。
 - 先送りの 1 行（窓の重なり順のプロパティ）は載せない（その追跡 spec の持ち物。`crates/areka-placement/src/zorder_property_deferral_tests.rs` の全ソースの走査が見張る＝sylphya のソースにその語を書かない）。
 - 可視性を `pub(crate)` にするのは、使うのが `keytable.rs` だけだから。`crates/areka-placement` の「`vocab/` の公開 const の名簿」の試験は `pub const` だけを数えるので変わらない。
-- 括弧の中や区切りの名前の綴りは、実装の段で ukadoc の `list_propertysystem` の見出しで引き直して固定する（2026-11-28 は ukadoc の窓口が応答しなかった）。
+- 括弧の中や区切りの名前の綴りは、実装の最初のタスクで ukadoc の `list_propertysystem` の見出しを逐語で引いてから表を固める（関門）。2026-11-28 は ukadoc の窓口が応答せず、英訳の写し（`https://ukagakadreamteam.github.io/ukadoc/manual/list_propertysystem.html`・古い版）で `currentghost.mousecursor`〔.text/.wait/.hand/.grip/.arrow〕・`currentghost.balloon.mousecursor`〔.text/.wait/.arrow〕・`currentghost.scope(ID).surface.num`・`currentghost.scope(ID).seriko.defaultsurface`・`currentghost.seriko.cursor.scope(ID).mouse????list.index(ID2).path` と `…mouse????list(名前).path`・`currentghost.seriko.tooltip.scope(ID).textlist.index(ID2).text` と `…textlist(名前).text` の形だけ確かめた。サウンド・`sticky-window`・`bind.menu`・`animation.num`・`shelllist(…).menu` はその版に載っていない。
 
 #### KeyTableJudgement
 
@@ -619,7 +619,7 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 - **受け口**（`prop_set_script_sink_tests.rs`・偽の列）: 名前と値で 1 件積む・空の値を積む・余分な引数は 3 つ目までで積み `debug!`・名前なし／空／空白だけ／値なしは積まず `warn!` 1 件・`\![set,zorder,…]`・`\![get,property,…]`・`areka.prop.set` は積まない・列が止まっていれば `error!`（1.1・1.7・2.5〜2.7・5.3・8.1）。
 - **列**（`prop_write_queue_tests.rs`・偽の書く口）: 4 つの結果それぞれの記録の水準と件数（`Refused` は列の側の `warn!` 0 件）・3 件を積むと書く口が積んだ順に呼ばれる・遅い書く口でも `enqueue` はすぐ返る（待たない）・`settle` は前に積んだ書きが済むまで返らない・送信端が全部落ちると残りを片づけて抜ける（1.6・2.1〜2.4・3.1〜3.3・8.1）。
 - **源の充填**（`sylphya_wiring_property_tests.rs`・本物の sylphya）: 自由な名前を `Kvs::set` で書いた後、`%property[My.Flag]` の台本で源を呼ぶと写しに値、無い名前・読めない名前は空、`\![get,property]` の受け口（`PropGetCueSink`）が同じ名前で返す値と一致、翻訳用と再生用の源が同じ値（4.2・4.3・4.8）。
-- **書いて読み返す**（`runtime_property_set_tests.rs`・本物の実行系と sylphya・`TickerMode::Disabled`）: 台本 A の `\![set,property,my.flag,v]` の後、台本 B の `%property[MY.FLAG]` と `\![get,property,OnX,my.flag]` が `v`。同じ台本の中の `%property[my.flag]` は書く前の値。台本 A を `\![set,property]` に達する前に打ち切ると書かれない。同じ名前を 2 回書くと後の値。書く口を遅くした列でも B の値は A の書きの後（1.2・1.3・3.2・3.3・4.6・8.2）。
+- **書いて読み返す**（`runtime_property_set_tests.rs`・本物の実行系と sylphya・`TickerMode::Disabled`）: 台本 A の `\![set,property,my.flag,v]` の後、台本 B の `%property[MY.FLAG]` と `\![get,property,OnX,my.flag]` が `v`。同じ台本の中の `%property[my.flag]` は書く前の値。台本 A を `\![set,property]` に達する前に打ち切ると書かれない。同じ名前を 2 回書くと後の値。書く口を遅くした列でも B の値は A の書きの後（1.2・1.3・3.2・3.3・4.6・8.2）。本番では `%property` の値はほとんど kanade の翻訳の前の展開で決まるので、読み返しは再生の源の道と翻訳の展開の道の両方を通す形で組む。
 - **受け取り手の表**: 見本の表に 1 行（`samples_cover_exactly_the_ledger_rows`）・`consumer_of("set", Some("property")) == Some(PropertySet)`・本体の合意の試験で runtime の 11 の受け口のどれにも届かない・受け口の試験で `PropGetCueSink`・`PropSetCueSink` が拾わない（6.1〜6.3）。
 - **既存の試験**: `%` の差し込み・`\![set,…]` の他の第 1 引数・`\![get,property]`・emo2 の実走の試験が緑のまま（5.1〜5.5・8.4）。
 
@@ -639,7 +639,7 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 5. **読めない名前の断りの理由**: 【仮定】新しい区分 `Refusal::Unreadable`（記録の文も別）。`mcp-set-property` の理由の写しの `match` に腕が 1 つ要る（後に着地する側が足す・その答えの文はその spec が決める）。代わりの案: 既存の `NotSettable` に寄せる（区分の意味が「書けない正準の語彙」とずれる）。
 6. **`property.toml` の SET 有効の 4 行の「書き込み」の文**: 【仮定】2.10 の直しで分かれ方が変わる 4 行（`currentghost.seriko.sticky-window`・`pause`・`playing`・`position`）を本 spec で直す（7.2 に名前は無いが、直さないと台帳が実装と食い違う）。
 7. **受け取り手の表の担当の種類**: 【仮定】新しい種類 `PropertySet`（`PropertyWrite` は `areka.prop.set` の別の受け口の担当）。
-8. **`%property` の綴りの大小**: 【仮定】今の `%` の名前と同じく大小を区別する（`%Property[x]` は差し込みにしない）。SSP は名前の中の大小だけを測った。
+8. **`%property` の綴りの大小**: 決まり（SSP の実測で `%Property[…]`・`%PROPERTY[…]` は綴りのまま＝大小を区別する）。
 9. **8.1 の「MCP の `set_property` の口でも同じ結果」の試験の置き場**: 【仮定】本 spec は両方の口が通る `Kvs::set`（本物の番人・ゴーストの層・同じ問い手）と `rule_of` の区分で確かめ、`mcp-set-property` が先に着地していれば本体の MCP の処理を通す試験を本体の `runtime_tests/` の新しいファイルに足す。後に着地するのが `mcp-set-property` なら、その spec の本番の道の試験にフルキーと読めない名前の 2 例を足してもらう（同じウェーブの調整）。
 
 - **リスク**: フルキーの形の綴り（`????` の 4 語・`char*`・`sound` の族の頭）は調査台帳と briefing から導いた。ukadoc の見出しで引き直すまでは綴りの取りこぼしがありうる（実装の段で引き直す）。
