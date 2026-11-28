@@ -157,3 +157,8 @@
 - dispatcher が panic で落ちるとトークの join が抜け、トークが持つ受け口の写しが残るあいだ列の join が待つ（通常はトークが自ら終わる）。上限つきの待ちは無い
 - 範囲外: `doc/ukadoc-coverage/ledger/property.toml` の全行が引く `crates/areka-sylphya/src/actor.rs:302-307`・`374-379` は今の行（433・439 付近）からずれている（main でも同じ）。完了の棚卸で起票する
 - 8.2 の記録: `areka-parsers` 615・`areka-sakura` 189・`areka-sylphya` 307・`areka-ghost` 327・`areka-runtime` 1140・`areka-placement` 1105・`ukadoc-survey` 641 が緑、`cargo fmt --check` と clippy は緑（警告は本 spec の差分の外だけ）。`cargo test -p areka --bins` は 1 回目に `spine_harness_boots_scripted_ghost_and_reaches_attach_ready` がゴーストの畳みの 30 秒の待ちで赤、単独 3 回と全体の回し直しで緑（1264 件）。emo2 の実走は `/kiro-validate-impl` の全体テストで確かめる
+- 完了時にその場で解決: `property.toml` が引く番人の警告の行を `actor.rs:429-434`・`435-440` へ直した（`0a3697846`）
+- 完了時にその場で解決: main の取り込みで食い違った `roadmap-draft.md` の `[briefs].count` を `[[spec]]` の 71 行へ合わせた（`abccf4a41`）
+- 完了時に取り下げ: `legacy_q_title_end` の二乗の走査は起きない。`]` を探すのは引数 1 つの閉じたタグの後だけで、見つかれば探した所を食べ、見つからなければ後のタグがすべて閉じなしの `Raw` になって探しに戻らない（20 万回の繰り返しで 0.2〜0.4 秒）
+- 完了時に直さない: dispatcher の panic で書きの列の join が待つ件は、ほかの役の join もどれも上限を持たない今の畳み方と同じ扱い
+- 完了時の記録: 8.2 で一度だけ赤になった `spine_harness_boots_scripted_ghost_and_reaches_attach_ready` は、その後の単独 3 回・`--bins` の回し直し・最終検証の全体テストで緑。再現しないので起票しない
