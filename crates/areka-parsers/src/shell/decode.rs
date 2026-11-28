@@ -168,6 +168,7 @@ fn dispatch_block(
             collisions: decode_collisions(body, reading),
             animations: decode_animations(body, reading),
         });
+        decode_surface_names(shell, body);
     }
 
     // 未知ブロック（未対応ヘッダ）は何も積まない。
@@ -687,6 +688,34 @@ fn decode_alias_block(
         // 値は欄 1 の `[id,...]` だけ。角括弧の無い `6,2106,2206` の 2 つ目より後は読まないので崩れに積む。
         for extra in fields.iter().skip(2) {
             reading.unreadable(extra);
+        }
+    }
+}
+
+/// surface ブレスの本体の `name,定義名` を、最後に積んだ面の面の名前として積む。
+///
+/// 指す番号は見出しの最初の `Single` か `Range` の始まり（除外は数えない）。無ければ積まない。
+fn decode_surface_names(shell: &mut Shell, body: &[Vec<String>]) {
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#name_2c_5b9a_7fa9_540d:1
+    let Some(id) = shell.surfaces.last().and_then(|surface| {
+        surface.targets.iter().find_map(|target| match *target {
+            AppendTarget::Single(id) | AppendTarget::Range { start: id, .. } => Some(id),
+            _ => None,
+        })
+    }) else {
+        return;
+    };
+    for fields in body {
+        match fields.as_slice() {
+            [key, name, ..] if key == "name" && !name.is_empty() => {
+                shell.definitions.push(DefRef::Alias(shell.aliases.len()));
+                shell.aliases.push(SurfaceAlias {
+                    key: AliasKey::new(name.clone()),
+                    ids: vec![id],
+                    owner: AliasOwner::SurfaceName,
+                });
+            }
+            _ => {}
         }
     }
 }

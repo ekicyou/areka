@@ -1,6 +1,6 @@
 //! 別名のブレス（`sakura.`・`kero.`・`char<N>.` の `surface.alias`）の持ち主つきの写像。
 
-use super::{AliasKey, AliasOwner, SurfaceAlias, alias_owner, decode, lex};
+use super::{AliasKey, AliasOwner, DefRef, SurfaceAlias, alias_owner, decode, lex};
 
 /// 数値キー alias（`6,[2106,2206]`）→ キー "6"（不透明）＋ ids [2106,2206]。
 #[test]
@@ -156,4 +156,56 @@ fn alias_owner_maps_heading_to_character() {
     ] {
         assert_eq!(alias_owner(head), None, "{head}");
     }
+}
+
+fn surface_names(input: &str) -> Vec<(String, Vec<u32>)> {
+    decode(lex(input))
+        .aliases
+        .into_iter()
+        .filter(|alias| alias.owner == AliasOwner::SurfaceName)
+        .map(|alias| (alias.key.as_str().to_string(), alias.ids))
+        .collect()
+}
+
+/// surface ブレスの `name,通常` は面の名前として見出しの番号を持ち、面の定義の直後に並ぶ。
+#[test]
+fn surface_name_line_is_a_surface_name_right_after_its_surface() {
+    let shell = decode(lex("surface0\n{\nname,通常\n}\nsurface1\n{\n}\n"));
+    assert_eq!(
+        shell.aliases,
+        vec![SurfaceAlias {
+            key: AliasKey::new("通常".to_string()),
+            ids: vec![0],
+            owner: AliasOwner::SurfaceName,
+        }]
+    );
+    assert_eq!(
+        shell.definitions,
+        vec![DefRef::Surface(0), DefRef::Alias(0), DefRef::Surface(1)]
+    );
+}
+
+/// 見出しが複数の番号なら最初の番号（除外は数えない）。
+#[test]
+fn surface_name_points_at_first_heading_number() {
+    assert_eq!(
+        surface_names("surface10,20\n{\nname,a\n}\n"),
+        vec![("a".to_string(), vec![10])]
+    );
+    assert_eq!(
+        surface_names("surface0-5\n{\nname,b\n}\n"),
+        vec![("b".to_string(), vec![0])]
+    );
+    assert_eq!(
+        surface_names("surface!3,7\n{\nname,c\n}\n"),
+        vec![("c".to_string(), vec![7])]
+    );
+}
+
+/// 番号を指さない見出し・`surface.append`・空の定義名の `name` は積まない。
+#[test]
+fn surface_name_without_heading_number_or_in_append_is_not_read() {
+    assert!(surface_names("surface!3\n{\nname,c\n}\n").is_empty());
+    assert!(surface_names("surface.append0\n{\nname,d\n}\n").is_empty());
+    assert!(surface_names("surface0\n{\nname,\n}\n").is_empty());
 }
