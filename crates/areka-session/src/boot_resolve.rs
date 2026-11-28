@@ -140,7 +140,7 @@ pub(crate) struct BalloonInputs<'a> {
 }
 
 /// 格納フォルダの列を記録の値へ（`; ` でつなぐ・根 1 つならその綴りそのまま）。
-fn joined(stores: &[PathBuf]) -> String {
+pub(crate) fn joined(stores: &[PathBuf]) -> String {
     stores
         .iter()
         .map(|s| s.display().to_string())
