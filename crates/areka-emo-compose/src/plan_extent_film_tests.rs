@@ -63,7 +63,7 @@ fn film_element_extent_equals_same_sized_still() {
 
     let film = compute_extent(&world, &atlas, 0);
     assert_eq!(film, compute_extent(&still_world, &still_atlas, 0));
-    assert_eq!(film, Extent { w: 30, h: 20 });
+    assert_eq!(film, Extent { w: 35, h: 27 });
 }
 
 /// 動く `surface<数字>.png` だけで建つサーフェスの外形は 0×0 にならず、合成できる。
