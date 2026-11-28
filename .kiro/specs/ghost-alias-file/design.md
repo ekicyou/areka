@@ -613,7 +613,7 @@ pub(crate) fn advance_state(
 - 公開の型が変わる所（`SurfaceAlias` の欄・`alias_snapshot()` の型・`resolve` と `resolve_surface` の引数・`SurfaceKeyResolver`）はコンパイルが呼び手を全部示す。段に分けず、1 つの変更の中で呼び手を直す（どの段でも 3 つの道の答えが食い違わない）。
 - 同じウェーブで重なるファイルは、2026-11-28 に相手の 3 つのセッションと合意した（どちらが先に着地してもよく、後に着地する側が取り込んで型を合わせる。相手は本 spec の行を直さない）。
   - `balloon-text-visual-tree`: emo-text の `actor.rs` の `SurfaceKeyResolver` と `lookahead.rs`（と `lookahead*_tests.rs`・`actor_lookahead_shapes_tests.rs`）を動かさない・消さない・移さない。`actor.rs`・`actor_test_support.rs`・`actor_box_tests.rs`・`tests/box_attach_test.rs` は別の行を触る見込み（隣の行の取り込みは要る）。着地は本 spec が先の見込み。
-  - `draw-methods-blend`: `log_firing_tests.rs` は 216〜223 行目だけを直し、264 行目の前後は触らない（行の位置がずれるだけ）。`lib.rs` は今は触る予定が無い（触るなら知らせが来る）。
+  - `draw-methods-blend`: `log_firing_tests.rs` は 216〜223 行目だけを直し、264 行目の前後は触らない（行の位置がずれるだけ）。設計の結果、emo-compose の `lib.rs` の再公開の 1 行に `CompositeRule` を、parsers の `shell/mod.rs` の 75 行目の再公開の 1 行に `D2D_ELEMENT_WORDS` を足す（本 spec の足す行とは別の行・`pub use world::{…}` の行と `decode.rs`・`model.rs` には触れない）。
   - `extent-element-offset`: `plan_test_support.rs` に触らない。外形のテストは `FoldSnapshot`・`snapshot_world` を使わない（0 件）。
   - 後に着地する側の取り込みは、タスクの最後に独立の 1 つとして置く（取り込み・型合わせ・相手のテストを含む全体の確かめ）。
 
