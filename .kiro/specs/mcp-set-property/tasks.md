@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. MCP の受け口の土台
+- [x] 1. MCP の受け口の土台
 - [x] 1.1 (P) 共通の引数の検査が、欄の決まった値の並び（`enum`）に照らして値を確かめるようにする
   - 必須・型・配列の要素の型の検査の後に、決まった値のどれとも JSON の値として等しくない値を、決まった形の理由の文（`argument <名前> must be one of <値, …>`）で断る
   - 理由の文が `failed to deserialize parameters:` で始まらず、`null` と省略は今のまま調べない
@@ -10,7 +10,7 @@
   - _Dispatch: standard — 検査の新しい分岐と理由の文の組み立て_
   - _Requirements: 2.1, 2.2_
 
-- [ ] 1.2 (P) `set_property` の定義・層の名前・型の付いた引数・help の 1 行を、独自のツールの新しい部品として用意する
+- [x] 1.2 (P) `set_property` の定義・層の名前・型の付いた引数・help の 1 行を、独自のツールの新しい部品として用意する
   - 定義の文字列は設計の文案どおり（説明の英文・`property_name`・`value`・`layer` の決まった値の並び 4 つ・`ghost_name`・必須は 2 つ）にし、`get_property` と同じ欄の説明の文をそろえる
   - 部品は定義の文字列・層の 4 つの名前・型の付いた引数・help の 1 行までを持ち、独自のツールの表の部品の宣言（`pub mod`）を 1 行足す。詰め替えの口・型の付いた呼び出しの変種とその名前・表の 2 行目は 3.1 で足す（変種を先に足すと本体の振り分けの網羅が崩れるため）
   - 表に載るまでの間の使われない警告は 3.1 で消える
@@ -102,3 +102,4 @@
 
 ## Implementation Notes
 - 並走の property-query-channels（11-28 設計承認）から: 読めない名前は `rule_of(KEY_TABLE, 名前).by_name` が `ByName::Refused(Refusal::Unreadable)`（新しい変種・表の外の行 `UNREADABLE_ROW`）を返す。答えの写しでは既存の「理由が引けない」（`NG:this property cannot be written by name`）に当て、文書の答えの表は変えない。写しの match の腕と、本体の `runtime_tests/` に足す「MCP の口でも同じ結果」の試験（フルキーの運行の値・読めない名前・括弧の中に `.` がある名前）は、両 spec のうち後に着地する側が足す。`parse_dotted` は括弧の外の `.` だけで区切る形に直る。
+- 1.2 で `tools/set_property.rs` の `DEFINITION`・`SUMMARY_JA` は使われない警告を避けるため一時的に `pub const`。3.1 で `OWN_TABLE` に載せるときに設計どおり `pub(super)` へ戻す。

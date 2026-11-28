@@ -20,6 +20,7 @@ pub mod get_status;
 pub mod raise_event;
 pub mod reload;
 pub mod sakurascript;
+pub mod set_property;
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
