@@ -140,18 +140,35 @@ fn shell_text() -> String {
     s
 }
 
-struct Scene {
-    world: EmoWorld,
-    atlas: AtlasTable,
+pub(crate) struct Scene {
+    pub(crate) world: EmoWorld,
+    pub(crate) atlas: AtlasTable,
     renderer: OffscreenRenderer,
 }
 
 impl Scene {
-    fn new() -> Scene {
-        let shell = parse(&shell_text());
+    pub(crate) fn new() -> Scene {
+        let faces = [
+            (100, "blue60.png"),
+            (101, "bluekey.png"),
+            (102, "blue60_10.png"),
+            (103, "blue10.png"),
+            (104, "base.png"),
+            (105, "green_r.png"),
+        ];
+        Scene::build(&shell_text(), pictures(), &faces)
+    }
+
+    /// `pictures` は (名, 幅, 高さ, 乗算済み BGRA, α の有無)。`faces` は 1 枚の絵だけの面（番号, 絵）。
+    pub(crate) fn build(
+        text: &str,
+        pictures: Vec<(&'static str, u32, u32, Vec<u8>, bool)>,
+        faces: &[(u32, &'static str)],
+    ) -> Scene {
+        let shell = parse(text);
         let base = Path::new(BASE);
         let mut dec = MemoryDecoder::new();
-        for (name, w, h, bgra, has_alpha) in pictures() {
+        for (name, w, h, bgra, has_alpha) in pictures {
             let image = DecodedImage {
                 width: w,
                 height: h,
@@ -167,15 +184,7 @@ impl Scene {
             s.elements
                 .retain(|e| element_kind(&e.path) == ElementKind::Image);
         }
-        let faces = [
-            (100, "blue60.png"),
-            (101, "bluekey.png"),
-            (102, "blue60_10.png"),
-            (103, "blue10.png"),
-            (104, "base.png"),
-            (105, "green_r.png"),
-        ];
-        for (id, file) in faces {
+        for &(id, file) in faces {
             surfaces.push(surface(id, vec![elem(file, 0, 0)]));
         }
         let set = SurfaceSet {
@@ -198,7 +207,7 @@ impl Scene {
         }
     }
 
-    fn draw(&mut self, surface: u32, binds: &BindSet) -> ComposedSurface {
+    pub(crate) fn draw(&mut self, surface: u32, binds: &BindSet) -> ComposedSurface {
         self.renderer
             .render(
                 &self.world,
@@ -211,12 +220,12 @@ impl Scene {
     }
 }
 
-fn px(s: &ComposedSurface, x: u32) -> Px {
+pub(crate) fn px(s: &ComposedSurface, x: u32) -> Px {
     let at = (5 * s.stride() + x * 4) as usize;
     s.bytes()[at..at + 4].try_into().unwrap()
 }
 
-fn assert_px(what: &str, got: Px, want: Px) {
+pub(crate) fn assert_px(what: &str, got: Px, want: Px) {
     assert!(
         got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1),
         "{what}: 描いた {got:?}・期待 {want:?}（BGRA 乗算済み）"

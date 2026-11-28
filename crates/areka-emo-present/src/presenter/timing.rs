@@ -321,13 +321,14 @@ fn hash_frame(frame: &PatternFrame, hasher: &mut Fnv1a) {
     std::mem::discriminant(&frame.method).hash(hasher);
     // `Blend` は**内側の `BlendMode` が意味を分ける**ため判別子だけでは足りない
     // （`Blend(Multiply)` と `Blend(Screen)` が同一値になる系統的衝突＝異なりキー数を
-    // 過少に見積もる向き）。`BlendKind` も `#[non_exhaustive]` ゆえ判別子で混ぜ、
-    // 直交軸の `fast` を併せて流す。
+    // 過少に見積もる向き）。ブレンドの種類は判別子で混ぜ、
+    // `SOURCE_ATOP` で閉じるかを併せて流す。
     match &frame.method {
         ComposeMethod::Blend(mode) => {
             std::mem::discriminant(&mode.kind).hash(hasher);
-            mode.fast.hash(hasher);
+            mode.source_atop.hash(hasher);
         }
+        ComposeMethod::Composite(rule) => std::mem::discriminant(rule).hash(hasher),
         // 未知のメソッドも名前が意味を分ける（同じ理由で判別子だけでは足りない）。
         ComposeMethod::Unknown(name) => name.hash(hasher),
         _ => {}

@@ -30,7 +30,7 @@
 
 use super::*;
 
-use areka_emo_compose::{BlendKind, BlendMode, ComposeMethod, PatternFrame};
+use areka_emo_compose::{BlendKind, BlendMode, ComposeMethod, CompositeRule, PatternFrame};
 
 // ── 捕捉窓（硬化機構は共有 crate に 1 箇所だけ） ────────────────────────────────────
 
@@ -374,12 +374,12 @@ fn compose_key_hash_is_stable_and_separates_every_key_element() {
         compose_key_hash(1000, &binds, &blend_screen),
         "Blend の内側ブレンド種別差（Multiply / Screen）が key_hash に現れていない"
     );
-    let blend_multiply_fast =
-        with_method(ComposeMethod::Blend(BlendMode::fast(BlendKind::Multiply)));
+    let blend_multiply_atop =
+        with_method(ComposeMethod::Blend(BlendMode::atop(BlendKind::Multiply)));
     assert_ne!(
         compose_key_hash(1000, &binds, &blend_multiply),
-        compose_key_hash(1000, &binds, &blend_multiply_fast),
-        "Blend の -fast 変種差が key_hash に現れていない"
+        compose_key_hash(1000, &binds, &blend_multiply_atop),
+        "Blend の SOURCE_ATOP の組の差が key_hash に現れていない"
     );
 }
 
@@ -515,4 +515,30 @@ fn compose_key_hash_separates_unknown_methods_by_name() {
         key("future"),
         "同じ名前の未知のメソッドで鍵が揺れる"
     );
+}
+
+/// 重ね方 13 のコマは規則ごとに鍵が分かれる——全部が 1 つの鍵に潰れると、perf の行の異なり鍵の数を
+/// 少なく数える（`Blend` の内側と同じ穴）。
+#[test]
+fn compose_key_hash_separates_composite_rules() {
+    let key = |rule: CompositeRule| {
+        let mut pattern = PatternState::default();
+        pattern.set(
+            5,
+            PatternFrame {
+                surface_id: 20,
+                method: ComposeMethod::Composite(rule),
+                x: 0,
+                y: 0,
+            },
+        );
+        compose_key_hash(1000, &BindSet::from_ids([1]), &pattern)
+    };
+    assert_ne!(
+        key(CompositeRule::Xor),
+        key(CompositeRule::Plus),
+        "規則の違う重ね方のコマが同じ鍵"
+    );
+    let keys: std::collections::HashSet<u64> = CompositeRule::ALL.iter().map(|&r| key(r)).collect();
+    assert_eq!(keys.len(), CompositeRule::ALL.len());
 }

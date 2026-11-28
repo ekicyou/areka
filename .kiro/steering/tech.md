@@ -116,7 +116,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 ### Required Tools
 - Rust 2024 Edition
-- Windows 10 1903 以降／Windows 11（Windows.UI.Composition 対応・ブレンドの口 `ID2D1DeviceContext6::BlendImage` が要る。1903 より前ではブレンドだけが `SOURCE_OVER` で描かれる）
+- Windows 10 1903 以降／Windows 11（Windows.UI.Composition 対応・ブレンドの口 `ID2D1DeviceContext6::BlendImage` が要る。1903 より前では、`-source-atop` の語は `SOURCE_ATOP` で、それ以外のブレンドは `SOURCE_OVER` で描かれる）
 - Visual Studio Build Tools（Windows SDKが必要）
 - `cargo-deny`・`cargo-about`（全体テストの `-License` の段）
 - Python 3.11 以上（全体テストの段 `perf loop selftest`）
