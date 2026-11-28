@@ -337,7 +337,9 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 | Requirements | 3.1, 5.1, 5.4, 5.5 |
 
 **Responsibilities & Constraints**
-- World の NonSend `WriteQueue(mpsc::Sender<Job>)`。最初の `set_property` が積むときに起こす（名前 `mcp-set-property` のスレッド）。以後は同じ 1 本に積む。
+- 前例は `crates/areka/src/roots/edit.rs` の `queue_change_log`（遅れて起こす 1 本の FIFO のスレッド・1 件ごとの `catch_unwind`・送れなければ起こし直す・1 件ごとに `areka_actor::CarriedLog::here()` を持たせスレッドの中で `enter()`）。本 spec はこの型に倣い、置き場だけを静的な `Mutex` でなく World の NonSend にする（`close` で外すため）。
+- World の NonSend `WriteQueue(mpsc::Sender<(CarriedLog, Job)>)`。最初の `set_property` が積むときに起こす（名前 `mcp-set-property` のスレッド）。以後は同じ 1 本に積む。
+- 仕事ごとに積んだ時の記録の行き先（`CarriedLog::here()`）を持たせ、スレッドの中で `enter()` してから走らせる。`Kvs::set` の中で sylphya が残す記録（番人が止まっていたときの warn など）は書きのスレッドで出るので、こうしないと積んだ側の記録の流れ（試験の記録の捕まえ方を含む）に載らない。
 - 仕事の型は `Box<dyn FnOnce() + Send>`。本番の仕事は「`kvs.set(scope, &name, &value)` を呼び、結果を送り手で返す（受け手が居なければ捨てる）」だけ。型を閉じた形にしないのは、試験が書きの列を塞ぐ仕事を先に積めるようにするため（5.5・5.6・8.5 の決定論）。
 - スレッドの体は受け口を順に読み、1 件ごとに `catch_unwind` で走らせる（1 件の panic で列が止まらない。panic した仕事の送り手は落ち、覗く関数が `error!` で答える）。
 - 起こせないとき: `error!` を 1 件残し、その呼び出しを `NG:failed to write the property` で答える。次の呼び出しでもう一度起こす。
@@ -350,7 +352,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 type Job = Box<dyn FnOnce() + Send>;
 
 /// World の NonSend。最初の積み込みで起こす。
-struct WriteQueue(mpsc::Sender<Job>);
+struct WriteQueue(mpsc::Sender<(areka_actor::CarriedLog, Job)>);
 
 /// 書きの列へ 1 件積む（無ければ起こす）。起こせない・積めないときは error! を 1 件残して Err。
 /// handle と、列を塞ぐ仕事を先に積む試験（子のモジュール）が同じ口を通る。
@@ -440,7 +442,9 @@ fn answer(
 
 ## Testing Strategy
 
-試験はどれも兄弟のファイルに置き、名前に spec の名や要件の番号を書かない。本番の鍵の表で起こせる結果は本番の道で、起こせない結果（控えた・断りの理由のうち表の改めで分かれ方が変わりうるもの）は写しの関数で確かめる。
+試験はどれも兄弟のファイルに置き、名前に spec の名や要件の番号を書かない。
+
+書きのスレッドを待つ決まった点: 確かめたい仕事を積んだ後に、同じ `push` で合図の仕事（`mpsc` で 1 件送るだけ）を積み、試験は合図を期限付きで待ってから `drain`（覗く関数）を 1 度呼ぶ。列は FIFO なので、合図が届いた時点で前の書きは終わっている。眠りや回数で待たない。本番の鍵の表で起こせる結果は本番の道で、起こせない結果（控えた・断りの理由のうち表の改めで分かれ方が変わりうるもの）は写しの関数で確かめる。
 
 ### 断りの例の選び方
 - 本番の道の「断った」は、`property-query-channels` の鍵の表の改めの前後どちらでも分かれ方が変わらない名前だけを使う: `surface.num`（運行の命令）・`areka.boot.count`（決まった書き手だけ）。期待の理由は試験の中で `keytable::rule_of(KEY_TABLE, 名前)` から導いて写しに通し、表の中身を試験に写さない。
@@ -459,9 +463,9 @@ fn answer(
 ### Integration Tests（本体・`crates/areka/src/mcp/set_property_tests.rs`）
 1. 写しの表: `WriteOutcome` の 4 変種（`Failed` は 3 つの理由すべて・`Refused` は理由 3 つと理由なし）× 層 4 つの答えが、`doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表の行と本文・`isError` で一致する（3.3〜3.6・3.9）。`Withheld` のときだけ `mcp_set_property_withheld` の warn がちょうど 1 件、ほかは MCP の側の記録 0 件（3.5〜3.7）。
 2. 実行系が無い（空の World）: `NG:Property system is not available` と warn `mcp_set_property_unavailable` 1 件・何も積まない（2.8）。
-3. 本物の実行系（`switch_rig`・`wire_app_memory` で app の層の置き場を試験ごとに分ける）: 自由な鍵を `ghost` へ書くと `OK:written to the ghost layer`、続く `get_property` が書いた値（4.1）。空の値を書くと `get_property` が空の値（2.5）。`app` と `ghost` に同じ名前で違う値を書くと読み返しは `ghost` の値で、`app` への答えは `app` の層のまま（4.4）。`surface.num`・`areka.boot.count` は期待の理由（`rule_of` から導く）の `NG:` で、sylphya の warn が全体で 1 件・値は変わらない（3.4・3.7）。番人を止めてから書くと `NG:failed to write the property`（3.5）。
+3. 本物の実行系（`switch_rig`・`wire_app_memory` で app の層の置き場を試験ごとに分ける）: 自由な鍵を `ghost` へ書くと `OK:written to the ghost layer`、続く `get_property` が書いた値（4.1）。空の値を書くと `get_property` が空の値（2.5）。`app` と `ghost` に同じ名前で違う値を書くと読み返しは `ghost` の値で、`app` への答えは `app` の層のまま（4.4）。`surface.num`・`areka.boot.count` は期待の理由（`rule_of` から導く）の `NG:` で、sylphya の warn が全体で 1 件・値は変わらない（3.4・3.7）。番人を止めてから書くと `NG:failed to write the property` で、書きのスレッドで出た sylphya の warn が積んだ側の記録の流れにちょうど 1 件・MCP の側の記録は 0 件（3.5）。どの場合も結果は上の合図で待ってから覗く。
 4. 見え方と寿命: `ghost` と `app` に書いた後、本物の切り替え（台本の `\![change,ghost,B]`・`dump_surface_tests.rs` と同じ形）で B に替えると、B の宛先の `get_property` は `app` の値を返し `ghost` の値は返さない（4.2・4.3）。再読み込み（`rebuild_runtime_in_place`）の後は `ghost` の値が消え `app` の値が残る（4.6）。
-5. 待たないことと順（書きの列を塞ぐ仕事を先に積む）: 塞いでいる間に `set_property` を 2 件（同じ名前に `1`・`2`）積み、その間に `get_property` を `dispatch` で呼ぶとその場で答える（5.1）。放すと 2 件とも `OK:written…` で、読み返しは `2`（5.5）。答えは放した後の最初の覗きで届く（5.2）。
+5. 待たないことと順（書きの列を塞ぐ仕事を先に積む）: 塞いでいる間に `set_property` を 2 件（同じ名前に `1`・`2`）積み、その間に `get_property` を `dispatch` で呼ぶとその場で答える（5.1）。放してから合図を待つと、2 件とも `OK:written…` で、読み返しは `2`（5.5）。答えは合図の後の最初の覗きで届く（5.2）。
 6. 替わり: 塞いでいる間に本物の切り替えを通すと、`NG:Specified ghost is not active` と `isError` 真・`[mcp]` の ERROR 0 件（5.6）。
 7. 終了の途中: 塞いでいる間に `close` すると、預けた `ReplyTo` が答えずに落ちる（`Pending` は答えを受けず、橋の `bridge::call` が `NG:areka is shutting down` と答える道。橋の側の文は今の `bridge_tests.rs` が固定している）。`close` の後に置き場に書きの列が無い（5.4）。
 
