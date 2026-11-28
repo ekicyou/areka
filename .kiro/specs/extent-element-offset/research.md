@@ -375,6 +375,8 @@ fn probe_every_sample_surface_extent() {
 | テスト | 前 | 後 | 数えるようになった element定義 |
 |---|---|---|---|
 | `crates/areka-emo-compose/src/plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still` | 30×20 | 35×27 | `element1` の動く絵 `film.apng`（比べる相手は同じ寸法の `still.png`）30×20 の X,Y＝(5,7) |
+| `crates/areka-emo-present/src/shell_target_base_image_tests.rs` の `case_b_empty_layer_zero_merges_the_image_underneath`（面 0・土台の画像 `surface0.png` 4×12） | 6×12 | 8×12 | `element1` の `parts.png` 6×6 の X,Y＝(2,3)。幅は 2+6＝8 で `element1` から、高さは画像の 12 のまま（3+6＝9 より大きい）。「幅は `element1` から・高さは画像から」の主張は保てる |
+| `crates/areka-emo-present/src/shell_target_base_image_tests.rs` の `append_reaches_a_surface_that_exists_only_as_an_image`（面 5・土台の画像 `surface5.png` 4×4） | 6×6 | 9×9 | `surface.append5` で足した `element1` の `parts.png` 6×6 の X,Y＝(3,3)。画像だけの 4×4 から伸びることで追記が届いたことを示す主張は保てる |
 
 - 期待値は動かないが描く中身が変わるもの: `crates/areka/tests/offline_dump_exe_test/dump_success_test.rs` の検体の面 1（`element1,overlay,red.png,16,0`）。今は面の外形が土台の幅までで赤が切られ、直した後は赤が描かれる。テストは PNG の大きさ（24×8）だけを見るので緑のまま。書き換えない（本 spec の境界の外）。
 - 全体テストで動いたほかの期待値は、この表に行を足してから書き換える。

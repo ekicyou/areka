@@ -703,7 +703,6 @@ pub(super) fn build_balloon() -> (EmoWorld, AtlasTable) {
         },
     ];
     let mut dec = MemoryDecoder::new();
-    // 外形は element の原寸で決まる（置いた X は足さない）ので、8×4 の全透明の枠を敷いて横に並べる。
     dec.insert(
         Path::new(BALLOON_BASE).join("frame.png"),
         8,
