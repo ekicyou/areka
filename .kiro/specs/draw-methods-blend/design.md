@@ -356,7 +356,7 @@ pub(crate) fn is_known_name(name: &str) -> bool;     // 表に在るか（Auto �
 - 表は不変の静的な値。合成のたびに引かれる `is_implemented_name` は確保しない（今の約束のまま）。
 
 **Implementation Notes**
-- 名前と正規の名: `ComposeMethod` の今の重ね方の語の腕は「書かれた語の意味」の層として名を保つ。合成の規則を指す型（`CompositeRule`・`BlendKind`・`BlendMode`・計画の `Mix`）と記録・台帳・文書は正規の名で語る（1.2・設計の討議の議題 6）。
+- 名前と正規の名: `ComposeMethod` の今の重ね方の語の腕は「書かれた語の意味」の層として名を保つ。合成の規則を指す型（`CompositeRule`・`BlendKind`・`BlendMode`・計画の `Mix`）と記録・台帳・文書は正規の名で語る（1.2・設計の討議で決めたこと 6）。
 - ファイルの頭の説明（「`blend-*` 群と `auto` は口だけ」）・`BlendKind` の「19 種」の説明を今の働きに直す（10.3）。
 - 余地（5.4）: 自前の効果を足すときは `ComposeMethod` と `Mix` に腕を 1 本ずつ足し、表に行を足すだけで、今の腕・表の形・門の形は変えない（`#[non_exhaustive]` の `ComposeMethod` は下流の網羅 match を持たない）。
 
@@ -560,7 +560,7 @@ pub(super) fn reads_destination(commands: &[DrawCommand]) -> bool;
 - `draw_methods_composite_warp_tests.rs`: 重ね方 13 種の 6 点と範囲の外（2.1・2.2・9.2）。今の重ね方の語の別名と正規の名が同じ画素（`overlay`＝`d2d-source-over` ほか 6 組・`replace` と D2D の `BOUNDED_SOURCE_COPY` を直に描いた答えの一致＝2.3）。入れ子の面をブレンドと `-source-atop` の語で指したときの画素（6.3・9.5）。最初の element が `-source-atop` の語・`d2d-source-atop`・`d2d-source-in` のときに写す（6.4・9.5）。コマ（pattern定義）と着せ替えで同じ語が同じ規則で描かれる（3.7・6.2）。
 - `emit_read_tests.rs`（wintf）: `BlendAtop` の答え・層の中（不透明度・図形の切り抜き・近道のまとめ）・描き先を読む件の無い層の今との一致（4.1・6.6）。
 - `composite_read_damage_tests.rs`（wintf）: `BlendAtop` の件・`DISSOLVE` の件・範囲の外へ効く重ね方（`SOURCE_IN`・`SOURCE_COPY`）の件・不透明度の層／図形の切り抜きの層／近道のまとめの中の `BlendAtop` の件・`BlendAtop` で重ねるまとめの件で、範囲だけの描き直しと全部の描き直しがバイト一致（8.4・9.3）。`reads_destination` が入れ子のまとめの中身を数えないことは純粋なテストで固める。
-- 今の画素を保つことの檻（2.3・6.6）: 完了 `draw-methods-canon` の `draw_methods_warp_tests.rs` の期待は変えず、そのまま今の重ね方の語の画素の檻にする（別名と正規の名の一致は同じ `Mix` へ写るので檻にならない）。`replace` は拡大 1.0・1.25・1.5 で「今の `SOURCE_COPY`＋範囲の切り抜き」と「`BOUNDED_SOURCE_COPY`＋範囲の切り抜き」を描き比べ、バイトで一致することを固める（設計の決め 5）。
+- 今の画素を保つことの檻（2.3・6.6）: 完了 `draw-methods-canon` の `draw_methods_warp_tests.rs` の期待は変えず、そのまま今の重ね方の語の画素の檻にする（別名と正規の名の一致は同じ `Mix` へ写るので檻にならない）。`replace` は拡大 1.0・1.25・1.5 で「今の `SOURCE_COPY`＋範囲の切り抜き」と「`BOUNDED_SOURCE_COPY`＋範囲の切り抜き」を描き比べ、バイトで一致することを固める（設計の討議で決めたこと 5）。
 - 記録: `shell_target_element_base_tests.rs` で `blend-multiply`・`d2d-multiply` の行は描けない描画メソッドの `warn!` が 0、光る語の行は 1 行 1 件。`plan_issues_tests.rs` で描ける語の面を何度組んでも warn 0（7.1・7.2・9.7）。
 
 ### 書き直す今のテスト（9.6・research.md §2.7）
@@ -585,11 +585,13 @@ pub(super) fn reads_destination(commands: &[DrawCommand]) -> bool;
 - `-source-atop` の語 1 件ごとに、R の大きさの GPU の写し 1 回・作業用の DC の `BeginDraw`/`EndDraw` 1 回・命令の束の流し出し 1 回が増える。作業用の絵は実体と大きさが同じ間は使い回す（`GroupWork` の控え）。範囲だけの描き直しでは R を描く矩形と交わる件だけが描かれる（`emit_within` の今の間引き）。
 - 層の振り分けは、描き先を読む件を中に持つ層だけに効く（無い列の手順と性能は今のまま）。
 
-## 設計の討議へ渡す事項
+## 設計の討議で決めたこと
 
-1. `-source-atop` を wintf の「描き先を読む」描き方で作る（道 B）か、計画がベースの項を写し直してまとめを `SOURCE_ATOP` で閉じる（道 A）か。本書は道 B（1 項 1 節・element ごとの行列の変換で崩れない・自前の効果の 2 入力の余地と同じ道）。
-2. wintf の腕の形: `BlendAtop(D2D1_BLEND_MODE)`（本書）か、閉じる重ね方も持つ `BlendClosed { blend, close }` か。
-3. 層の中で描き先を読む件: 不透明度の層・図形の切り抜きの層も作業用の絵で描いて答えを守る（本書）か、areka が作らない形として `error!` を残して落とすか。
-4. `d2d-dissolve` の擬似乱数の座標: 描き先の画素の座標と仮定する。範囲だけの描き直しのバイト一致が崩れたら、`DISSOLVE` の件も描き先を読む描き方（R の作業用の絵の上で混ぜて範囲の中を写す）へ回す。
-5. `replace` を D2D の `BOUNDED_SOURCE_COPY` の値で描き、範囲の切り抜きの節も残す（本書）か、今の `SOURCE_COPY`＋切り抜きのままか。
-6. `ComposeMethod` の今の重ね方の語の腕（`Overlay` ほか）の名を保ち、規則の型だけを正規の名にする（本書）。あわせて `BlendMode` の欄を `source_atop` に改めるため emo-present の `presenter/timing.rs`（ウェーブの表の外・同じウェーブの兄弟の持ち分ではない）を 2 行直す。
+2026-11-28 の設計の討議で、6 件とも推奨のとおりに決めた。
+
+1. **`-source-atop` は wintf の「描き先を読む」描き方で作る（道 B）**: 計画は 1 項 1 節のままで、ベースの絵の作り方を知らない。描き先の写しは物理の画素の格子で取るので、element ごとの行列の変換が入っても式が崩れない。自前の効果（2 入力）も同じ道に乗る。道 A（計画がベースの項を写し直してまとめを `SOURCE_ATOP` で閉じる）は採らない。
+2. **wintf の腕は `MixMode::BlendAtop(D2D1_BLEND_MODE)`**: 要件が要るのは `SOURCE_ATOP` で閉じる形だけ。自前の効果を足すときは腕を 1 本足し、今の腕は変えない。一般の形 `BlendClosed { blend, close }` は採らない。
+3. **不透明度の層・図形の切り抜きの層の中の描き先を読む件も、作業用の絵で描いて同じ答えを守る**: 「層の中では同じ層で先に描いた画素に効く」は wintf の公開の口の約束で、図形の切り抜きの層は `element-clipping-option` の着地で areka の計画からも出る。
+4. **`d2d-dissolve` の擬似乱数の座標は描き先の画素の座標と仮定する**: 範囲だけの描き直しのバイト一致（`composite_read_damage_tests.rs`）で確かめ、崩れたら `DISSOLVE` の件も描き先を読む描き方（R の作業用の絵の上で混ぜて範囲の中を写す）へ回す。
+5. **`replace` は、拡大 1.0・1.25・1.5 で今の `SOURCE_COPY`＋範囲の切り抜きとバイトで一致すれば、D2D の `BOUNDED_SOURCE_COPY` の値で描く（範囲の切り抜きの節も残す）**: 一致しなければ今の `SOURCE_COPY`＋切り抜きのまま描き、`replace` を `d2d-bounded-source-copy` の別名から外す。そのときは要件の決め 2 に戻って開発者に報告する。
+6. **`ComposeMethod` の今の重ね方の語の腕（`Overlay` ほか）は名を保ち、規則を指す型（`CompositeRule`・`BlendKind`・`BlendMode`・`Mix`）だけを正規の名にする**: 腕は「書かれた語の意味」の層で、描く答えに関わらない seriko・runtime・compose の使い手まで名の付け替えを届かせない。`BlendMode` の欄を `source_atop` に改めるため、emo-present の `presenter/timing.rs` と `timing_tests.rs` を直す。
