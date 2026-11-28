@@ -129,7 +129,7 @@
   - _Dispatch: standard — 本物の検体を使う統合の檻_
   - _Requirements: 3.4, 3.5, 3.6, 3.7, 5.1, 5.3, 5.4, 5.6, 7.1, 7.2_
 
-- [ ] 8. 網羅台帳と互換の方針の文書を直す
+- [x] 8. 網羅台帳と互換の方針の文書を直す
   - 別名の行の注記から本体の綴りが無い・`alias.txt` を読む道が無いの 2 つと、それを受ける段を外し、先頭固定は残す（状態は変えない）
   - `name,定義名` の行を満たした状態・担当 `ghost-alias-file`・§8 の決めへ改める
   - シェルのページの行の注記から `alias.txt` を外す（状態は変えない）
@@ -158,3 +158,4 @@
 
 - 1.1: `CueCommand::ShowSurface { id }` を足した後、areka-emo-text は網羅の match 2 か所（`actor.rs` の全域クリアを要さない並び・`state.rs` の消費しない並び）でコンパイルできない。タスク 5 が直すまで、emo-text に依る crate（seriko・sakura・runtime ほか）の `cargo test -p` はビルドで止まる。seriko の `actor.rs`・`looper_trigger.rs` は catch-all で黙って飛ばすので 4.3 で受け手を足す。
 - 7.2: `cargo test -p areka --bins` を並列で回すと `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が 1 度赤になり、単独では緑（本 spec の触る所と無関係・範囲外の揺れとして完了の棚卸へ）。
+- 8: `doc/ukadoc-coverage/roadmap-draft.md` の `[briefs] count` を 69→70 に上げた。同じウェーブの `draw-methods-blend` も `[[spec]]` を足すので、後から着地する側が数え直す。

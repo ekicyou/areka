@@ -6007,9 +6007,8 @@ priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_alias_block と shell::parse_alias_ids がこの形の行を名前と順序付きの番号の並びとして値にし、areka-emo-compose の world が別名の表として持ち、areka-seriko の resolve が `\\s[名前]` の名前を面の番号へ写す。受け取る道はある。
-正典どおりでないところが 3 つある。⑴ 番号を複数書いたとき、正典はその中から毎回どれかを選ぶと定めるが、areka-seriko の resolve::SurfaceResolver は並びの先頭を固定で返す（決定論を優先した作りである）。同じ名前を書いても、いつも同じ 1 枚しか出ない。⑵ 塊の名前として areka が振り分けるのは相方側の綴りだけで、本体側の綴り（`sakura.surface.alias`）とキャラクタ番号で指す綴りは crates のどの Rust ファイルにも出てこない——本体側に別名を書いたゴーストは、その別名が丸ごと落ちる。⑶ 正典は別名を専用のファイル（`alias.txt`）に分けて書くこともできると定めるが、その綴りも crates のどこにも無く、読む道が無い。
-⑵ と ⑶ はどちらも記録を残さない。⑵ は areka-parsers の shell::dispatch_block が未知の塊として吸収するだけである。areka-parsers の shell モジュールには記録の呼び出しが 1 つも無いので、落としたことはどこにも残らない。
+壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_alias_block と shell::parse_alias_ids がこの形の行を名前と順序付きの番号の並びとして値にし、持ち主（キャラクターの番号か面の名前）を `AliasOwner` で見分け、areka-emo-compose の `SurfaceKeys` がキャラクターごとの別名の表として持ち、areka-seriko の `SurfaceResolver::resolve` が `\\s[名前]` の名前を面の番号へ写す。受け取る道はある。本体側の綴り（`sakura.surface.alias`）とキャラクタ番号で指す綴りも、シェルのフォルダの `alias.txt` も、同じ道で読む。
+正典どおりでないところが 1 つある。番号を複数書いたとき、正典はその中から毎回どれかを選ぶと定めるが、areka-seriko の `SurfaceResolver::resolve` は並びの先頭を固定で返す（決定論を優先した作りである）。同じ名前を書いても、いつも同じ 1 枚しか出ない。
 2 つの表を当たったが、この食い違いを引き受ける行はどちらにも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。適合の対象としたゴーストが相方側の綴りしか使わないので、いままで表に出ていない。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に別名の透過（名前は解釈せず不透明に扱う）を挙げている。
 束: 絵の重ね合わせの行・読む経路が無い（先に要る仕組み: emo の合成器）。束の順位: 18——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7299,18 +7298,17 @@ note = """
 """
 
 [entry."ukadoc:descript_shell_surfaces:name_2c_5b9a_7fa9_540d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.8.24"
-owner = ""
+owner = "ghost-alias-file"
 priority = "A18"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka-parsers の shell::decode_surface_body が値にするのは重ね合わせ・当たり判定・アニメーションの行だけで、この行はどの走査にも拾われない。
-areka-parsers の shell モジュールには記録の呼び出しが 1 つも無いので、落としたことはどこにも残らない。
-サーフェスを番号ではなく定義名で名指しする道が無い。名前で面を選ぶ仕掛け（別名の表）は同じページの別の項目が受け持つが、そちらも正典どおりではない。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。
+areka-parsers の shell::decode::decode_surface_names が surface ブレスの `name,定義名` を面の名前の別名（持ち主は `AliasOwner::SurfaceName`・番号は見出しの最初の番号）として値にし、areka-emo-compose の `SurfaceKeys` が持ち、areka-seriko の `SurfaceResolver::resolve` が `\\s[定義名]` の名前を面の番号へ写す。
+正典が黙っている所の決めごと（どのキャラクターからも引ける・キャラクターの別名が勝つ・同じ定義名は後に読んだ面・数字の定義名は数字の別名と同じ順・見出しが複数の番号なら最初の番号）は doc/COMPAT_ARCHITECTURE.md の §8「シェルの面の別名」に登記してある。
 同じ綴りの項目がゴースト・バルーン・シェル・ヘッドライン・インストール指示・プラグイン・プロパティ・SHIORI の資源にもあるが、いずれも別の項目である。
-この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
 束: 作者の手控えと書式の宣言・読む経路が無い（先に要る仕組み: シェルの定義ファイルの転記層）。束の順位: 52——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -8254,7 +8252,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:manual_translator" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::SURFACES_TXT が指す 1 つの surfaces.txt と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵までで、分割された追加ファイル・alias.txt・surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::SURFACES_TXT が指す 1 つの surfaces.txt と、シェルのフォルダ直下の alias.txt（別名だけ）と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵までで、分割された追加ファイル・surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
 担当は空。ページ 1 枚をまとめて指すこの粒度を引き受ける spec は無い（担当が決まるのは、このページが並べるファイルのうち、descript.txt と surfaces.txt の中の個々の欄であって、ページ全体ではない）。担当の割り当ては areka-P0-ukadoc-coverage-roadmap に委ねる。
 関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページは shell/master に置くファイルを並べる途中で、メニュー用の画像については「オーナードローメニュー」のページ、makoto.dll については「トランスレータ」のページと、同じものをゴースト側にも置けるという話で「ゴースト」のページを名指しで指している。その先をすべて関連に置いた。「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
 areka が受け取るのに正典に項目の見出しが無い語が 2 つある——surface.append と kero.surface.alias。どちらも areka-parsers の shell::decode::dispatch_block がブロックの種別として見分けている。2026-09-05 に正典の今の版を直に読んで確かめたところ、surface.append は surfaces.txt のページの節の見出しと説明の文に、kero.surface.alias は同じページの説明の文だけに現れ、どちらも項目の見出しにはなっていない。このページ（シェル）にはどちらの綴りも 1 度も現れず、ここが触れているのは旧仕様の alias.txt が surfaces.txt に統合されたことだけで、綴りが違う。見出しごとに取り出した写しにはこの 2 語がどこにも入っていないので、カタログにも id が無く、この 2 語に対応する行を台帳に作ることはできない。
