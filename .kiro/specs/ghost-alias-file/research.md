@@ -288,3 +288,82 @@ emo2 の作者の注記（`dic/actors.pasta` 43 行目「alias解決により SS
 ## 次の段
 
 要件の討議（`/kiro-requirements-discussion ghost-alias-file`）で 7 の議題を決め、SSP の測り（2.3）の結果で仮定の要件を確かめてから、`/kiro-design ghost-alias-file` へ進む。
+
+---
+
+## 10. 設計の段の調べと決め（2026-11-28・`/kiro-spec-design -y`）
+
+### 10.1 調べの種類と使った指針
+
+- 種類: 軽い調べ（今の仕組みを広げる・新しい外部クレートなし・Web の調べなし）。
+- 使ったもの: スキル `kiro-spec-design` の `rules/`（design-principles・design-discovery-light・design-synthesis・design-review-gate）、テンプレート `.kiro/settings/templates/specs/{design,research}.md`、steering の `roadmap.md`（C29 の行と約束 ⑴〜⑺）・`logging.md`。コードの調べは本文の grep と、期待が動くテストの洗い出しを読むだけの下請け（Explore）1 つ。
+
+### 10.2 新しく測った事実
+
+- emo2 の `kero.surface.alias` は数字の鍵 0〜10・100〜109・200〜210 と日本語の名前を持つ。面は 0・10・1000〜1801・2100〜2110・2200〜2210 がある（100〜109・200〜210 の面は無い）。`descript.txt` に `defaultsurface` の行は無い（相方は番号 10 で起動）。相方の `\1\s[1]`〜`\1\s[9]` も、今の「無い面」から別名の面（2201 など）に変わる。
+- emo2 の台本は本体（むらさき）が名前の `\s[…]` を使わない（`murasaki1000.lua` の `\s[1000]`）。数字の `\s[…]` も辞書に無い。
+- 文字の層の閉包の型を変えると、emo-text で触るのは `src/actor.rs` 204（型）・`src/lookahead.rs` 30・35・118・180・231・閉包を書くテスト 6 ファイル（`actor_test_support.rs` 384・`actor_box_tests.rs` 65・`actor_lookahead_shapes_tests.rs` 390・`lookahead_tests.rs` 59・107・137・586・673・728・`tests/box_attach_test.rs` 94・`tests/shell_balloon_fixture_test.rs` 80）。`set_box_layout` を呼ぶほかのテストは `fake_resolver()` を使うので触らない。
+- emo-compose の `plan_test_support.rs`（`fresh_world`・`FoldSnapshot`）と `log_firing_tests.rs`（`resolve_alias("nope")`）が `AliasMap` と `resolve_alias` を使う。前者は `extent-element-offset` が触らないと約束したファイル、後者は `draw-methods-blend` の触るファイル。
+- `ShellIssue::message()` の文は「surfaces.txt の…」で固定。`alias.txt` の崩れを記録するにはファイルの名前を渡す口が要る。
+- キャラクターの接頭の見分け（`sakura.`＝0・`kero.`＝1・`char{N}.`＝N は 2 以上）は parsers の `package/resolve_bind.rs` の `split_scope` に既にある。
+- どっとさくらは `sample-ghost-kit` に登記済み（`dot_sakura`・バルーン `bottle`・華和梨 32 ビット）。実機の道は `real-run-kit` の `Launch::Sample`。MCP の `dump_surface` の答えに「scope N, surface M」が載る。
+
+### 10.3 期待が動くテスト（6.2 の 3 の答え）
+
+| ファイル:行 | テスト | 今 → 後 |
+|---|---|---|
+| `crates/areka-seriko/tests/regression.rs` 127〜151 | `emo2_alias_single_and_multi_classification` | 本体の `通常` の `Show{0,2100}` が消える |
+| `crates/areka-seriko/tests/regression.rs` 171〜207 | `cue_sequence_emits_expected` | 本体の `静観` が消え、相方 `10` が 10 → 2110 |
+| `crates/areka-seriko/src/resolve.rs` 227〜257 | `resolves_with_real_emo2_snapshot` | 相方 `0` が 0 → 2100・本体の名前は解けない |
+| `crates/areka-runtime/src/assets_tests.rs` 117〜131 | `build_boot_assets_from_emo2_fixture` | 話し手 `1` で同じ値 |
+| `crates/areka/src/runtime_tests/spine_conformance_script.rs` 762〜767 | 撫での段（`spine_conformance_lap_tests.rs` 503） | `\1\s[10]` の面 10 → 2110 |
+
+前提が外れるもの: `regression.rs` 31 `idempotent_repeat_surface_no_reemit`・`world.rs` 441 `alias_snapshot_matches_resolve_alias`。動かないもの: emo2 を起こす切替のテスト（窓の大きさ・順・数だけ・相方の 2110 は 10 と同じ 336x400）、実機のテスト（順と位置だけ）、手書きの表のテスト（数字の鍵が無い）。
+
+### 10.4 設計の決め（6.1・7 の 4・5・9・10・12）
+
+#### 決め: 文字の層の閉包に話し手を渡す（7 の 4）
+- **Context**: 5.1（3 つの道で同じ答え）。文字の層の閉包 `Fn(&str)` は話し手を知らない。
+- **Alternatives**: ⑴ 閉包を `Fn(&ActorKey, &str)` にする ⑵ 案 C（本 spec では本体の表で渡し、`balloon-text-visual-tree` の後に広げる） ⑶ キャラクターごとに閉包を渡す
+- **Selected**: ⑴。触るのは型の 1 行・`lookahead.rs` の 5 行・テストの閉包の引数だけ。
+- **Rationale**: ⑵ は本 spec の中で 5.1 を満たせず、文字の層と再生で答えが食い違う期間を作る。⑶ は `set_box_layout` の口と状態の持ち方を変え、触る所が増える。開発者の方針「並走の約束を理由に回避の形へ逃げない・膨らむなら他のセッションと調整」に沿う。
+- **Follow-up**: `balloon-text-visual-tree` との着地の順は進行役が調整する（design.md の Open Questions 1）。
+
+#### 決め: 持ち主は `SurfaceAlias` の欄で運ぶ（7 の 5）
+- **Alternatives**: ⑴ `SurfaceAlias { owner }`（字面が壊れるのは 7 ファイル・どれも本 spec の持ち場） ⑵ `DefRef` に種類を足す（字面は壊れない）
+- **Selected**: ⑴。
+- **Rationale**: 持ち主は別名の 1 件の性質で、定義の順の流れ（`DefRef`）の性質ではない。⑵ だと `Shell.aliases` を直に読む読み手が持ち主を見られず、今回直す「全部のキャラクターで 1 つの表」の崩れを型で防げない。
+
+#### 決め: 解く口（7 の 9・10）
+- `SurfaceResolver::new(aliases)` は形を保ち、「全キャラクター共通の名前の表」として受ける（`From<BTreeMap>` の `SurfaceKeys`）。今の支え（空の表と名前だけの表）の答えは変わらない。本番は `from_keys(SurfaceKeys)`。`new` を `impl Into<SurfaceKeys>` にする案は、`SurfaceResolver::new(BTreeMap::new())` の 25 か所余りで型の推論が効かなくなるおそれがあるので取らない。
+- スコープを受け取らない `resolve(key)` は残さず、`resolve(actor: &ActorKey, key)` にする。話し手は合図の世界では `ActorKey` で、数字への読み（`parse::<u32>`）を解決器の 1 か所に置く。strict と `check_script` の `u32` は `compile.rs` と同じ `scope.to_string()` で渡す。
+- `SkinLookup::resolve_surface(scope, key)` の引数を変える。既定の実装つきの口を足す案は、スコープを渡し忘れた実装が黙って共通の答えを返す道を残すので取らない（実装は本番 1・テスト 1）。
+- `alias_snapshot()` は名前を保ち、戻りを `SurfaceKeys` にする。中身をそのまま渡す呼び手（`ShellBoxAssets` の字面 4 か所）は直さずに済む。
+
+#### 決め: 表の型（`AliasMap(pub SurfaceKeys)`）
+- **Alternatives**: ⑴ `AliasMap` の中身を `SurfaceKeys` にする ⑵ `AliasMap` を相方の表の写しとして残し、全部の表を別の資源に持つ ⑶ `AliasMap` を面の名前の表にし、キャラクターの別名を別の資源に持つ
+- **Selected**: ⑴。
+- **Rationale**: ⑵ は同じ別名を 2 つの資源が持つ（隠れた共有）。⑶ は「別名の表」という名前が名前の表を指し、`plan_test_support.rs` の決定論の写しがキャラクターの別名を見なくなる。どちらも同じウェーブのファイル（`plan_test_support.rs`・`log_firing_tests.rs`）を避けるための回避の形で、方針により取らない。触るのは 2 つのファイルの 1 行ずつ。
+
+#### 決め: `alias.txt` が開けないとき（7 の 12）
+- `warn!` で続け、`surfaces.txt` の `error!`＋失敗との違いを §8 に書く（requirements 6.3 が既に挙げている）。
+
+#### その他の小さな決め
+- 解く規則は `SurfaceResolver::resolve` の 1 か所（`-1` → キャラクターの別名 → 面の名前 → 番号 → 解けない）。`SurfaceKeys` は getter だけを持ち、規則を持たない。
+- `alias.txt` の混ぜ方は 4.2 の ⑶（別名のブレスだけの入口 `parse_alias_file`）と ⑵ の差し込み（`Shell::prepend_aliases`）。崩れの文は `ShellIssue::message_in("alias.txt")`。
+- `char0.`・`char1.` の別名のブレスは読まない（bindgroup の `split_scope` と同じ規則・要件 2.5 は N≥2）。
+- `name` 行は plain の surface ブレスだけ。見出しの最初の番号は最初の `Single`／`Range` の始点（除外は数えない）。
+- 番号の並びが空の別名・名前は「無いもの」として次の段へ（Open Questions 3）。
+- 既定の面（descript の `defaultsurface`）に別名は当てない（範囲外・Open Questions 5）。
+
+### 10.5 合成の段（design-synthesis）
+
+- **一般化**: 「本体の綴り」「3 人目の綴り」「`alias.txt`」「`name`」はどれも「持ち主つきの名前 → 番号の並び」の 1 つの形で、読みは `SurfaceAlias { owner }`、表は `SurfaceKeys`、規則は `resolve` 1 つにまとまる。`alias.txt` を「別のファイルを読んで `Shell` の先頭へ混ぜる」形にしたので、`shell-surfaces-split-files` が同じ形を使える（口は広げるが、作りは今の要件の分だけ）。
+- **作るか借りるか**: 文字コード（`charset::decode`）・字句（`shell::lexer`）・接頭の見分け（`split_scope`）・実機（`real-run-kit`・`sample-ghost-kit`）は既存を使う。新しく作るのは `parse_alias_file`・`prepend_aliases`・`SurfaceKeys`・`merge_shell_alias_file` だけ。
+- **簡素化**: `SurfaceKeys` に規則を持たせない（規則の置き場を 1 つに）。`resolve_alias` は消さずに引数を足すだけ（消すと同じウェーブのテストを丸ごと消すことになる）。`SkinFacts::new` は形を保ち `from_keys` を足す（`actor_test_support.rs` ほかの支えを触らない）。
+
+### 10.6 危うさ
+
+- 同じウェーブの重なり（emo-text の `actor.rs` ほか・emo-compose の `log_firing_tests.rs`・`plan_test_support.rs`）— 着地の順を進行役が相手のセッションと決める。
+- emo2 の相方の面が変わる — 期待が動く 5 つのテストを直し、前提が外れる 2 つを相方へ移す。窓の大きさは変わらない（2110 は 336x400）。
+- どっとさくらの実機は 32 ビットの仲介に頼る — `real-run-kit` の `ensure_i686` が用意する。動かないときは静的な証跡（`assets_alias_tests.rs` の本物の検体）を先に置く。
