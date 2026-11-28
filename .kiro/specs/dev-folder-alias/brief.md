@@ -98,3 +98,7 @@
 - **見つけた穴・古くなった記述**:
   - バルーンを探す順が 3 段（エイリアス・ゴーストの中・置き場の並び）になり、エイリアスとゴーストの中のどちらを上にするかが決まっていない＝要件の議題（棚卸㉙から持ち越し。`balloons_for` は置き場の和 `list_balloons` を呼ぶので、和の先頭に混ぜると「ゴーストの中が上」になる）。
   - 本文 Problem の 2 つ目（起動の引数のパスは目録の外）は古い（`--ghost <パス>` は親を `RootMark::Temporary` の置き場として先頭に足す・棚卸㉘）。本文 15 行目の「着地の後は…前提」は今は事実。
+
+## `ghost-switch-balloon-fallback` からの申し送り
+- `boot_config::resolve_balloon_for_ghost` の `Err(NoBalloon)` が、新しい最後の段 `resolve_balloon_or_last_resort` の唯一の入口になった（切り替えは今のバルーン `BalloonRoute::Kept`、起動は既定のゴーストのバルーン `BalloonRoute::DefaultGhost`）。候補の集め方を変えて `NoBalloon` を返す条件が変わるなら、`boot_config_last_resort_tests.rs` と `ghost_switch_last_resort_tests.rs` を見直す論点になる。
+- 最後の段の経路は前回のバルーンを書かない（`BalloonRoute::writes_memory`）。参照: completed/ghost-switch-balloon-fallback の design.md「Revalidation Triggers」。
