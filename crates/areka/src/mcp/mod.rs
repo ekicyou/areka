@@ -17,6 +17,7 @@ mod get_status;
 mod raise_event;
 mod reload;
 mod sakurascript;
+mod set_property;
 
 use std::sync::mpsc::Receiver;
 

@@ -20,7 +20,7 @@
   - _Requirements: 1.4, 1.5, 1.7_
 
 - [ ] 2. 本体の書きの処理
-- [ ] 2.1 結果から答えへの写しと、その正本の答えの表を作る
+- [x] 2.1 結果から答えへの写しと、その正本の答えの表を作る
   - 本体の新しい部品のファイルとその兄弟の試験のファイルをこのタスクで作り、本体の MCP の部品の並びに宣言を足す（振り分けの腕は 3.1）
   - `doc/ssp-mcp/areka-tools.md` に `set_property` の節を新しく足し、答えの表（書けた・断った 3 種と理由が引けない場合・書けなかった・控えた・実行系が無い・引数の誤り・宛先の誤り・時間切れ・終了の途中・ゴーストが替わった）を印で挟んで置き、層ごとの寿命と見え方・重ねて読むことと読み返し・書ける名前と覚える名前は鍵の表が決めること・途中で起きること 3 つ・SSP との違いを書く
   - 書きの結果 4 つと断りの理由を答えの文と失敗の印へ写し、断った後にだけ公開の鍵の表を引き直して理由を読む（判断はしない）
@@ -103,3 +103,5 @@
 ## Implementation Notes
 - 並走の property-query-channels（11-28 設計承認）から: 読めない名前は `rule_of(KEY_TABLE, 名前).by_name` が `ByName::Refused(Refusal::Unreadable)`（新しい変種・表の外の行 `UNREADABLE_ROW`）を返す。答えの写しでは既存の「理由が引けない」（`NG:this property cannot be written by name`）に当て、文書の答えの表は変えない。写しの match の腕と、本体の `runtime_tests/` に足す「MCP の口でも同じ結果」の試験（フルキーの運行の値・読めない名前・括弧の中に `.` がある名前）は、両 spec のうち後に着地する側が足す。`parse_dotted` は括弧の外の `.` だけで区切る形に直る。
 - 1.2 で `tools/set_property.rs` の `DEFINITION`・`SUMMARY_JA` は使われない警告を避けるため一時的に `pub const`。3.1 で `OWN_TABLE` に載せるときに設計どおり `pub(super)` へ戻す。
+- 2.1 の `answer_reading_the_table`・`refusal_of`・`answer` は 2.3 で使い始めるまで `#[cfg_attr(not(test), allow(dead_code))]`。2.3 で外す。`areka` はバイナリだけなので試験は `cargo test -p areka --bin areka mcp::set_property`。
+- 範囲外: rustc 1.100.1 で `cargo clippy -D warnings` が触っていないクレート（`areka-parsers/src/shell/decode.rs:245` の collapsible_if ほか、areka-emo-text・areka-placement・areka-runtime・areka-session）で落ちる。`tools/test-all.ps1` に clippy の段は無い。完了の棚卸で起票する。

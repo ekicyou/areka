@@ -304,3 +304,80 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | seriko の知らないシェル系の合図 | 到来しない守りの枝 |
 | 表示の層の装着前の宛先（`presenter/show.rs`） | 台本の誤りでない |
 | `\f` の値の誤り（`BadValue`） | `check_script` と同じく診ない |
+
+## ⑻ `set_property` の引数と結果
+
+名前を指定して、宛先のゴーストの値を 1 つ書く。`get_property` の対になる書きの口で、書いた値は `get_property` で読み返せる。書いてよい名前かどうかは areka の値の置き場（sylphya）の鍵の表が決め、MCP の側では名前で許したり断ったりしない。
+
+- **areka の根拠**: 定義・引数・層の名前は `crates/areka-mcp/src/tools/set_property.rs`、答えを作る処理は `crates/areka/src/mcp/set_property.rs`、書いてよいかの判断と断りの理由は `crates/areka-sylphya/src/keytable.rs`（`KEY_TABLE`・`rule_of`）と `crates/areka-sylphya/src/kvs.rs`（`Kvs::set`）。
+- **文面の正本**: 下の答えの表が正本で、`crates/areka/src/mcp/set_property.rs` の文はこれを写したもの。兄弟のテスト（`set_property_tests.rs`）がこの表を読み、写しの答えと突き合わせる。
+
+### 引数
+
+| 名前 | 型 | 必須 | 意味 |
+|---|---|---|---|
+| `property_name` | 文字列 | 必須 | 書く名前（`get_property` と同じ名前）。手直しせずに値の置き場へ渡す（空の文字列もそのまま渡し、その結果で答える） |
+| `value` | 文字列 | 必須 | 書く値。空の文字列は空の値として書く（値を消す操作にはしない） |
+| `layer` | 文字列 | 任意 | 書く層。`app`・`ghost`・`shell`・`balloon` のどれか。省くか `null` なら `ghost` |
+| `ghost_name` | 文字列 | 任意 | 宛先のゴースト（`get_property` と同じ意味）。省くと起動中の 1 体 |
+
+### 答えの文
+
+列「本文」の `<layer>` は書いた層の名前（`layer` の 4 つのどれか）。「断った」の理由は、値の置き場が断ったと分かった後に、公開の鍵の表（`rule_of`）を引き直して読む（判断ではなく説明）。
+
+<!-- set-property-answers:begin -->
+
+| 場合 | isError | 本文 |
+|---|---|---|
+| 書けた | false | `OK:written to the <layer> layer` |
+| 断った・運行の命令として予約された名前 | true | `NG:this property cannot be written by name (reserved as a runtime command)` |
+| 断った・areka の中の決まった書き手だけが書く名前 | true | `NG:this property cannot be written by name (only areka itself writes it)` |
+| 断った・書けない正準の語彙 | true | `NG:this property cannot be written by name (a canonical name that cannot be set)` |
+| 断った・理由が引けない | true | `NG:this property cannot be written by name` |
+| 書けなかった | true | `NG:failed to write the property` |
+| 控えた | true | `NG:areka is running read-only; nothing was written` |
+| 実行系が無い | true | `NG:Property system is not available` |
+| 引数の誤り | — | JSON-RPC の `-32602`（理由の文の例 `argument layer must be one of app, ghost, shell, balloon`） |
+| 宛先の誤り | true | `NG:Specified ghost is not active`・`NG:Cannot find active ghost from specified name`（⑴ と同じ） |
+| 時間切れ | true | `NG:areka did not respond within 10 seconds` |
+| 終了の途中 | true | `NG:areka is shutting down` |
+| ゴーストが替わった | true | `NG:Specified ghost is not active` |
+
+<!-- set-property-answers:end -->
+
+- **書けた**: 値が次の起動で残るかどうかは添えない（それは鍵の表の住み場所が決める）。
+- **断った**: 何も書かない。断った名前と問い手（宛先のゴーストの `shiori` のフォルダ）の分かる warn の記録が、値の置き場の側に全体でちょうど 1 件残る。MCP の側では重ねて記録しない。理由が引けない（値の置き場は断ったのに、鍵の表を引き直すと書ける名前になっている食い違い）ときだけ、MCP の側が error の記録を 1 件残す（`event = "mcp_set_property_reason_missing"`）。
+- **書けなかった**: 値の置き場の側が理由つきの記録（error か warn）を 1 件残すので、MCP の側では記録しない。
+- **控えた**: areka が読み取りだけで走っているので書かなかった。値の置き場の側は debug の記録しか残さないので、MCP の側が warn の記録を 1 件残す（`event = "mcp_set_property_withheld"`・欄 `ghost`・`property_name`・`layer`）。
+- **実行系が無い**: 宛先のゴーストに値の実行系が無い。warn の記録を 1 件残し、何も書かない。
+- **引数の誤り**: `property_name`・`value` が無い・型が文字列でない・`layer` が決まった値のどれでもないとき。areka の本体へ届かず、何も書かない。
+- **ゴーストが替わった**: 宛先を解いてから書きの結果が届くまでの間に、起動中のゴーストが替わった。「書けた」とは答えない。
+- 答えはどの場合も 1 回の呼び出しにちょうど 1 回。
+
+### 層ごとの寿命と見え方
+
+- `app`: すべてのゴーストから見える値。ゴーストを切り替えた後の `get_property` でも返り、areka を終えるまで残る。
+- `ghost`・`shell`・`balloon`: 宛先のゴーストの問い手の値。別のゴーストを宛先にした `get_property` の答えは変えない。宛先のゴーストの再読み込みか切り替えで消える。
+- 上の寿命は、今の鍵の表で名前で書ける名前（自由な名前・揮発の住み場所）のもの。
+
+### 重ねて読むことと読み返し
+
+`get_property` は層を重ねて読み、上の層（`balloon` → `shell` → `ghost` → `app` の順で前の層）の値が勝つ。書いた層より上の層に同じ名前の値があると、`get_property` は上の層の値を返す。`set_property` の答えは、そのときも書いた層を示したまま。
+
+### 書ける名前と覚える名前
+
+どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前だけで、名前で書けて次の起動でも残る（覚える値のファイルに住む）名前は無い。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
+
+### 途中で起きること
+
+- **時間切れで答えた後も書かれうる**: 10 秒で `NG:areka did not respond within 10 seconds` と答えた後も、areka が受け取った書きはそのまま書く（取り消しの仕組みは無い）。
+- **同じゴーストの再読み込みの途中**: 再読み込みの前後で宛先は同じゴーストのままなので、「ゴーストが替わった」とは答えない。古い値の置き場が止まっていれば `NG:failed to write the property`、止まる前に書けば「書けた」と答えた値が再読み込みで消える（`ghost` などの層の寿命のとおり）。
+- **切り替えの途中の `app` の書き**: 切り替えが始まってから古い値の置き場が止まるまでの間に書きが走ると、`NG:Specified ghost is not active` と答えても `app` の層の値は書かれていることがある。
+
+### SSP との違い
+
+| 項目 | areka | SSP |
+|---|---|---|
+| `set_property` | 在る（areka 独自のツール） | 無い |
+| 書いてよい名前 | areka の値の置き場の鍵の表が決める。書けない名前は `NG:` と理由で答える | — |
+| 書いた値の読み返し | `get_property` で読み返せる（層を重ねて読む） | — |
