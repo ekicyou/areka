@@ -32,7 +32,7 @@ use dola::TimePoint;
 use super::top_calls::{StoppedAlways, run_top_calls};
 use super::{Playback, SlotPlayback, put_top_play};
 use crate::calls::CallOutcome;
-use crate::resolve::SurfaceResolver;
+use crate::resolve::{SurfaceResolver, SurfaceTarget};
 use crate::state::{ScopeStates, Slot};
 use crate::table::LoopAnimation;
 use crate::talk::{TalkFeed, TextRouting};
@@ -200,6 +200,10 @@ pub(super) fn observe_talk_cue(
     match &cue.command {
         CueCommand::Emote { key } => {
             let outcome = resolver.resolve(scope, key).for_text(&routing.surface_ids);
+            feed_of(feeds, scope).follow_surface(routing, outcome);
+        }
+        CueCommand::ShowSurface { id } => {
+            let outcome = SurfaceTarget::Show(*id).for_text(&routing.surface_ids);
             feed_of(feeds, scope).follow_surface(routing, outcome);
         }
         CueCommand::BalloonSurface { key } if TextRoute::is_box_key(key) => {

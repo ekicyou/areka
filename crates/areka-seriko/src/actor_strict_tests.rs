@@ -223,3 +223,54 @@ fn replace_swaps_facts_between_cues() {
         ])
     );
 }
+
+/// 解いた面の合図は別名 `10,[2110]` を通らずその番号の面を出し、strict は無い面を `SurfaceAbsent` と
+/// 判定する（解けないは起きない）。台本の `\s[10]` は同じ表で 2110 になる。
+#[test]
+fn shown_surface_cue_skips_the_alias_and_is_judged_by_its_number() {
+    let mut keys = SurfaceKeys::default();
+    keys.insert(
+        areka_parsers::shell::AliasOwner::Character(0),
+        "10".into(),
+        vec![2110],
+    );
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        SurfaceResolver::from_keys(keys.clone()),
+        crate::DefaultBinds::default(),
+        BindResolver::empty(),
+        cfg(AnimationTable::empty(), always_fire()),
+        out,
+    );
+    sink.set_facts(SkinFacts::from_keys(
+        keys,
+        BTreeMap::from([(0, BTreeSet::from([10, 2110]))]),
+        BTreeMap::new(),
+    ));
+    let (probe, got) = probe();
+    let shown = |id| cue(ms(0), "0", CueCommand::ShowSurface { id }, ms(0));
+    sink.emit_with(shown(10), &probe);
+    sink.emit_with(emote_cue(ms(0), "0", "10"), &probe);
+    sink.emit_with(shown(99999), &probe);
+    sink.close().unwrap();
+    handle.join().unwrap();
+    assert_eq!(
+        *got.lock().unwrap(),
+        names(&[DetectionPoint::SurfaceAbsent])
+    );
+    let ids: Vec<u32> = records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|c| match c {
+            DisplayCommand::Show { surface_id, .. } => Some(*surface_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        vec![10, 2110, 99999],
+        "判定は知らせるだけで合図は届ける"
+    );
+}
