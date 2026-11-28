@@ -16,7 +16,8 @@
 
 - ゴーストの descript.txt の `balloon` は「標準で使用するバルーン名。」、`default.balloon.path` は「標準で使用するバルーンの相対パス。」。どちらも既定値は「不明 | SSPバルーンか、ユーザーが設定した標準バルーン( on SSP)」（ https://ssp.shillest.net/ukadoc/manual/descript_ghost.html ・現在の置き場は https://ukatech.shillest.net/ukadoc-spec/descript_ghost.html ）。
 - シェルの descript.txt の `balloon` は、シェルを切り替えたときのバルーンの決まる順を書き、最後に「どれも指定がなければ、シェルを切り替えてもバルーンは変わらない。」と書く（ https://ssp.shillest.net/ukadoc/manual/descript_shell.html ・現在の置き場は https://ukatech.shillest.net/ukadoc-spec/descript_shell.html ）。
-- ゴーストを切り替えたときに、指定のバルーンが無い・候補が 1 つも無い場面の決め方は書いていない。SSP は自前のバルーンを必ず持つので、候補が 0 の場面そのものが SSP には無い。
+- 同じ項は、利用者が切り替えたバルーンの履歴について「標準や推奨に従って自動で切り替わっただけでは履歴にならず」と書く。決めたこと 3（最後の段で決まったときは前回のバルーンの記憶を書き換えない）はこれに合う。
+- ゴーストを切り替えたときに、指定のバルーンが無い・候補が 1 つも無い場面の決め方は書いていない（SSP のヘルプにも無い）。SSP は自前のバルーンを必ず持つので、候補が 0 の場面そのものが SSP には無い。
 - 完了 `areka-P0-ghost-inner-balloon` の SSP での実測（SSP 2.9）では、指定のバルーンが一覧に無いゴーストへ切り替えると、SSP は既定のバルーンを使い、記録に失敗を残さなかった。
 
 本仕様は、シェルの切り替えの「指定が無ければバルーンは変わらない」を、ゴーストの切り替えで候補が 0 のときにも当てはめる（下の「決めたこと」1）。
