@@ -111,6 +111,14 @@
 
 ### 4.5 ukadoc の読み（調べ直しが要る）
 
+- **2026-11-28 に ukadoc の MCP で引き直した（議題は変わらない）**: element定義・ベースサーフェス・`base`・シェルの作成の element合成編のどれにも、合成した絵の大きさ（外形）を定める文は無い。
+  - element定義（<https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#element-star>）: 「複数の画像を合成し、その合成結果をベースサーフェスとして一枚の画像のように扱う仕組み。」「element定義されたサーフェスをアニメーションパーツとして用いた場合も、一枚の画像のように振る舞う(SSP 2.3.53～。それ以前は未定義)。」
+  - ベースサーフェス（<https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_basesurface>）: 「element1以降の定義がある場合は、それらの上に積み重なる形で順次合成され、最終的な合成結果がベースサーフェスとして扱われる。」
+  - `base`（<https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#base>）: 「ベースサーフェスを新規レイヤで完全に置き換える。」「着せ替えおよびelementでは、baseメソッドは最初（element0、pattern0）にしか用いることができない。」＝置き換えの決まりで、大きさを element0 で切る文ではない。
+  - シェルの作成・element合成編（<https://ukatech.shillest.net/ukadoc-spec/dev_shell.html>）: 「最後の二つの数字は合成位置の指定です（x座標,y座標）。」「ベース画像に対してどれだけずらして合成するかを指定します。」
+  - 同じ element定義の項に `--scaling`（SSP 2.8.73～）と `--clipping`（SSP 2.8.15～）があり、置く範囲は平行移動だけではない。外形の規則を「描く命令が置く範囲」で書く要件 1.3 の形と合う。
+  - 大きさの決まりは ukadoc で読めないので、下の SSP の見え方の証拠で決める。
+
 - **SSP の見え方の証拠（要件の討議の前に確かめた）**: リポジトリの外の開発ゴースト「窓際のぱすたさん」（`ghost_dev` の `6c8ead9`・2026-10-19）の `surfaces.txt` に、作者が SSP の実機で見た結果として「透明な null.png（320×420）を右下に置いて同じ大きさにする（無いと 516×656 になり、窓とずれた）」と書いている。その版の surface1000 は element0 が `canvas.png`（516×656）を (0,0)、element1 が影 `part_pasta_shadow.png`（516×656）を (38,28) に置き、X,Y を足すと 554×684 になる。surface1001 は null.png を (234,264) に置いて 554×684 に揃えている。null.png が無ければ 516×656 で「窓とずれた」＝SSP は surface1000 を 554×684（element定義の X,Y を足した和集合）で出していた。今の版は `canvas.png` を 554×684 に広げたので、今のファイルでははみ出しが無い（2026-11-28 に SSP の `dump_surface` で surface1000 が 554×684 と確かめた）。SSP の版は控えていない。負の X,Y と、アニメーションのコマが SSP の窓を広げるかは測っていない。
 
 - ukadoc の MCP（`search_docs`）は 3 回とも「サーバーが応答しない」で、原文を取れなかった。brief の 2026-11-28 の再測定に書かれた要約（「element定義の項は外形（窓の大きさ）を定めていない」「element0 があると surface*.png の内容は捨てられ element0 で置き換わる」「合成結果を一枚の画像として扱う」「`base` は『ベースサーフェスを新規レイヤで完全に置き換える』」）は、本書では逐語で確かめていない。
