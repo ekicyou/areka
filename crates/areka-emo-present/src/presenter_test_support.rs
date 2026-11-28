@@ -35,8 +35,7 @@ use wintf::ecs::{Arrangement, GlobalArrangement, GraphicsCore, WucGraphicsResour
 /// テストは [`paint_screen`] で画面へ描いてから引く。
 ///
 /// `EmoPresenter` が本番で読むのは `GraphicsCore` だけになった（装着が純 ECS になり
-/// `Compositor` を要さない）。`WucGraphicsResource` は本番同様に載せたままにする——
-/// `presenter_hide_contract_tests.rs` がそこから compositor を読んで SpriteVisual を作るためである。
+/// `Compositor` を要さない）。`WucGraphicsResource` は本番同様に載せたままにする。
 pub(super) fn make_world_with_gpu() -> World {
     // 各テストは専用スレッドで走る。MTA を初期化（S_FALSE/RPC_E_CHANGED_MODE は無視）。
     unsafe {

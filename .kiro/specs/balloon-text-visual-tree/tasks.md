@@ -136,7 +136,7 @@
   - _Depends: 4.2, 5.1_
   - _Dispatch: standard — 読み出しの口の付け替えと待ちの扱い_
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
-- [ ] 6.2 (P) 隠す・見せるの檻を emo-text の本物の付けへ移す
+- [x] 6.2 (P) 隠す・見せるの檻を emo-text の本物の付けへ移す
   - emo-present の `presenter_hide_contract_tests.rs` を、差し込み口へ古い形を挿して写していた理由を記して取り下げ、同じ主張を emo-text の決定論の `tests/attach_wiring_test.rs` へ、本物の付け＋mount の `set_visible(false)` で「区画の部分木ごと隠れて当たらない」として移す
   - `frame_visibility_integration_tests.rs` の説明の文を新しい形に合わせる（振る舞いは変えない）
   - `tests/attach_wiring_test.rs` が緑で、`cargo test -p areka-emo-present` が緑
@@ -212,3 +212,4 @@
 - 矢印の無い印の持ち主は wintf が描画面を持たせない（DrawTree が空なら片付ける）ので、その読み戻しはずっと `Ok(None)`。6.1 の `dump_balloon` は、印に節が在って `Ok(None)` なら次のフレームで積み直し、節が無ければ印の重ねなしで答える（今の `.flatten()` は両方を「重ねなし」に寄せている）。`dump_balloon_gpu_tests` の赤 7 本は 6.1 まで（1 本は印の読み戻しで先に落ちる）。
 - 5.2 の後、本番で `SwapChainSurface` を作る所は 0（使い手はテストの `Rig::attach_legacy`・`attach_legacy_window_child`・`surface_window_child_tests.rs`・`surface_swapchain.rs` の中のテスト・`draw.rs` の見本だけ）。7.1 でまとめて消す。
 - 箱の持ち主はどれも `Name("emo-text-box-surface")` なので、本番の `wintf::damage` の行で箱どうしを見分けられない（振る舞いには影響なし・診断だけ）。完了の棚卸で扱う。
+- 6.2 の取り下げ: `presenter_hide_contract_tests.rs` の「描いた中身を持つ文字の層を隠す指令が覆う」主張は古い形（差し込み口へ `VisualGraphics` を挿す形）を写していたので取り下げ、`attach_wiring_test.rs::explicit_hide_covers_an_attached_text_region_and_show_restores_it` へ移した。ほかの 2 つの主張（隠す指令で 2 つの層が見えるから隠れるへ移る・指令を通した外部の組み立てで見える挿入と書き換えが無い）は emo-present に残した。

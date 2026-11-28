@@ -16,13 +16,13 @@ use dola::time::testing::ms;
 use support::present_at;
 use support::{
     build_target_assets, make_world_with_gpu, opaque_count, pump_until_idle, read_back,
-    show_surface,
+    render_frame, show_surface,
 };
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use areka_emo_present::{EmoPresenter, TargetId};
+use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_emo_text::actor::{TextLayerRuntime, TextSlotBinding, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::BalloonModel;
@@ -31,7 +31,11 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
 use log_capture_kit::{ExpectField, capture, expect_one};
-use wintf::ecs::{DPI, GraphicsCommandList, OwnSurface, VisualGraphics, Window};
+use wintf::ecs::layout::{hit_test, hit_test_entity};
+use wintf::ecs::{
+    DPI, GlobalArrangement, GraphicsCommandList, HitTest, HitTestMode, OwnSurface, PointF, Visual,
+    VisualGraphics, Window,
+};
 
 /// テスト用 cue（共有の間隔つき cue へ本ファイルの間隔を渡す）。
 fn cue(actor: &str, at: TimeSpan, command: CueCommand) -> TalkCue {
@@ -550,5 +554,114 @@ fn scale_refresh_logs_k_transition_and_reattach_physical_size() {
     assert!(
         !idle_events.iter().any(|e| e.message().contains(attach_msg)),
         "破棄が挟まらないフレームでは装着 info! は出ない（毎フレーム再生成の禁止）: {idle_events:?}"
+    );
+}
+
+// ══ 明示的な非表示指令は区画の部分木ごと隠し、再表示で戻る ══
+
+/// 装着済みの区画（文字を描いた状態）の中心の点（窓クライアント座標＝物理 px）。
+fn region_center(world: &World, slot: Entity) -> PointF {
+    let bounds = world
+        .get::<GlobalArrangement>(slot)
+        .expect("配置の伝播を回した後は差し込み口に GlobalArrangement がある")
+        .bounds;
+    PointF::new(
+        (bounds.left + bounds.right) / 2.0,
+        (bounds.top + bounds.bottom) / 2.0,
+    )
+}
+
+/// 文字を描いて装着した区画に対し、明示的な非表示指令は差し込み口を不可視・当たり判定停止にし
+/// （部分木ごと隠れて当たらない）、描いた内容も装着も壊さない。再表示で元どおり見えて当たる。
+///
+/// 非表示の直前に「見えていて当たる」ことを実の値で先に主張する。事後状態だけでは、元から
+/// 隠れていた区画でも同じになり、非表示が効いた証拠にならないため。
+#[test]
+fn explicit_hide_covers_an_attached_text_region_and_show_restores_it() {
+    let mut world = make_world_with_gpu();
+    let (mut presenter, window) = setup_target_with_dpis(&mut world, 96, 96, SCALED_NATIVE);
+    let target = TargetId(0);
+    let slot = presenter.text_slot_view(target).expect("view").slot();
+
+    let model = geo_model();
+    let sakura = ActorKey::from("0");
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.register_actor_view(
+        sakura.clone(),
+        &presenter.text_slot_view(target).unwrap(),
+        &model,
+    );
+    rt.apply_cue(&cue("0", ms(0), CueCommand::Text("アヒル".into())));
+    present_at(&mut rt, &mut world, ms(1000)).expect("装着フレーム");
+    let drawn = read_back(&rt, &mut world, &sakura);
+    assert!(opaque_count(&drawn) > 0, "前提: 区画に文字が描かれている");
+    assert!(
+        world.get::<OwnSurface>(slot).is_some() && world.get::<Children>(slot).is_some(),
+        "前提: 差し込み口が区画の持ち主として装着されている"
+    );
+
+    let point = region_center(&world, slot);
+    let slot_state = |world: &World| {
+        (
+            world.get::<Visual>(slot).expect("Visual").is_visible,
+            world
+                .get::<HitTest>(slot)
+                .expect("HitTest（明示付与が契約）")
+                .mode,
+        )
+    };
+    assert_eq!(
+        slot_state(&world),
+        (true, HitTestMode::Bounds),
+        "前提: 非表示の直前は見えていて当たる"
+    );
+    assert!(
+        hit_test_entity(&world, slot, point),
+        "前提: 区画の中心に当たる"
+    );
+    assert!(
+        hit_test(&world, window, point).is_some(),
+        "前提: 窓の当たり判定が区画の中心で何かに当たる"
+    );
+
+    presenter.apply(
+        &mut world,
+        PresentCommand::Hide {
+            target,
+            reply: None,
+        },
+    );
+    render_frame(&mut world);
+
+    assert_eq!(
+        slot_state(&world),
+        (false, HitTestMode::None),
+        "非表示指令で区画の持ち主が不可視かつ当たり判定停止になる（部分木ごと隠れる）"
+    );
+    assert!(
+        !hit_test_entity(&world, slot, point),
+        "隠れた区画に当たらない"
+    );
+    assert!(
+        hit_test(&world, window, point).is_none(),
+        "窓の下のどの節にも当たらない（文字だけ残って当たることがない）"
+    );
+    assert!(
+        world.get::<OwnSurface>(slot).is_some() && world.get::<Children>(slot).is_some(),
+        "非表示は区画の装着を壊さない"
+    );
+
+    show_surface(&mut presenter, &mut world, target);
+    render_frame(&mut world);
+    assert_eq!(
+        slot_state(&world),
+        (true, HitTestMode::Bounds),
+        "再表示で見えて当たる状態へ戻る"
+    );
+    assert!(hit_test_entity(&world, slot, point), "再表示で区画に当たる");
+    assert_eq!(
+        read_back(&rt, &mut world, &sakura),
+        drawn,
+        "非表示を挟んでも描いた内容は変わらない（再描画を要さない）"
     );
 }
