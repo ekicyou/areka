@@ -8,6 +8,7 @@ use super::*;
 use crate::looper::tests::{always_fire, cfg};
 use crate::output::MockSurfaceOutput;
 use crate::table::AnimationTable;
+use areka_emo_compose::SurfaceKeys;
 use areka_sakura::ActorKey;
 use dola::cue::{CueFinding, CueProbe, CueSink};
 use dola::time::testing::ms;
@@ -175,7 +176,7 @@ fn replace_swaps_facts_between_cues() {
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
         },
-        old.with_shells(BTreeMap::new(), shell_ids),
+        old.with_shells(SurfaceKeys::default(), shell_ids),
     ));
     sink.emit_with(emote_cue(ms(0), "0", "5"), &probe); // 新しいシェルに 5 は在る
     sink.emit_with(emote_cue(ms(0), "0", "笑顔"), &probe); // 新しい別名表に笑顔は無い

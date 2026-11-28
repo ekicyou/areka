@@ -3,6 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_compose::SurfaceKeys;
+use areka_parsers::shell::AliasOwner;
+
 use super::*;
 
 /// スコープ 0 の絵は 0・3・10、スコープ 1 は 10・11、別名 `笑顔` は 3。
@@ -65,5 +68,18 @@ fn facts_without_a_scope_do_not_answer_it() {
     assert_eq!(f.balloon_has(2, 0), None);
     assert_eq!(f.shell_has(0, 3), Some(true));
     assert_eq!(f.shell_has(1, 3), Some(false));
-    assert_eq!(f.resolve_surface("笑顔"), SurfaceTarget::Show(3));
+    assert_eq!(f.resolve_surface(0, "笑顔"), SurfaceTarget::Show(3));
+}
+
+#[test]
+fn resolve_surface_answers_per_scope() {
+    let mut keys = SurfaceKeys::default();
+    keys.insert(AliasOwner::Character(0), "9".to_string(), vec![7]);
+    keys.insert(AliasOwner::Character(1), "9".to_string(), vec![17]);
+    keys.insert(AliasOwner::SurfaceName, "笑顔".to_string(), vec![3]);
+    let f = SkinFacts::from_keys(keys, BTreeMap::new(), BTreeMap::new());
+    assert_eq!(f.resolve_surface(0, "9"), SurfaceTarget::Show(7));
+    assert_eq!(f.resolve_surface(1, "9"), SurfaceTarget::Show(17));
+    assert_eq!(f.resolve_surface(2, "9"), SurfaceTarget::Show(9));
+    assert_eq!(f.resolve_surface(1, "笑顔"), SurfaceTarget::Show(3));
 }
