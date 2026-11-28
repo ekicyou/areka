@@ -52,8 +52,7 @@ pub(crate) fn over_surface_limit((w, h): (u32, u32)) -> bool {
 /// `frame_now` はフレームの時刻（注入・実時間 sleep 不使用）。
 ///
 /// actor ごとに「リビール進行の解決（純粋）→ レイアウト決定（純粋）→ 文字の区画の行の節の同期
-/// （鍵の変わった行だけ記録・同じ巡の wintf の段が合成する）」を駆動する（箱の文字の面は自前の供給面へ
-/// 描いて変化ありのフレームだけ Present する）:
+/// （鍵の変わった行だけ記録・同じ巡の wintf の段が合成する）」を駆動する（箱の文字の面も同じ）:
 ///
 /// - **未解決 actor**（binding 未登録）: 状態は蓄積のみ・描画スキップ・次フレーム再試行
 ///   （actor ごと初回 `warn!`＋以降 `debug!`——frame の `Err` にはしない）。
@@ -293,8 +292,7 @@ fn present_actor(
             runtime.surface_failed.insert(place.clone(), attempt);
             return Ok(false);
         }
-        // 箱の面はシェルの窓の直接の子として、差し込み口の直後から element番号の大きい順に挿す
-        // （自前の供給面なので WUC の Compositor を要る）。
+        // 箱の面はシェルの窓の直接の子として、差し込み口の直後から element番号の大きい順に挿す。
         let child = match &place.place {
             TextPlace::Balloon => None,
             TextPlace::Box(_) => {
@@ -308,21 +306,7 @@ fn present_actor(
                         actor: actor.to_string(),
                     });
                 };
-                // 所有クローンで取り出し、以後の &mut World 装着と借用衝突しないようにする。
-                let Some(compositor) = world
-                    .get_resource::<WucGraphicsResource>()
-                    .and_then(|resource| resource.compositor().cloned())
-                else {
-                    error!(
-                        actor = %actor,
-                        "present_frame: WucGraphicsResource/Compositor 不在（箱の文字の面を生成できない）"
-                    );
-                    return Err(TextLayerError::Device {
-                        hresult: 0,
-                        context: "WucGraphicsResource::compositor",
-                    });
-                };
-                Some((index, compositor))
+                Some(index)
             }
         };
         if !world
@@ -349,12 +333,10 @@ fn present_actor(
                         None => {
                             TextSurface::attach(world, &binding, physical_size, physical_offset)
                         }
-                        Some((index, compositor)) => TextSurface::attach_window_child(
+                        Some(index) => TextSurface::attach_window_child(
                             world,
                             binding.window,
                             *index,
-                            compositor,
-                            core,
                             physical_size,
                             physical_offset,
                         ),
@@ -388,7 +370,7 @@ fn present_actor(
         );
     }
 
-    // ── リビール進行（純粋）→ レイアウト決定（純粋）→ 行の節の同期（箱は描画 → 提示） ──
+    // ── リビール進行（純粋）→ レイアウト決定（純粋）→ 行の節の同期 ──
     let Some(render) = runtime.surfaces.get_mut(place) else {
         // 直前の insert 直後に到達するため構造上起こらない——防御（panic 禁止・log-first）。
         error!(actor = %actor, "present_frame: 装着済み描画資源の引き当てに失敗（構造不変の破れ）");
@@ -561,9 +543,6 @@ fn present_actor(
                 &contract,
             );
             render.surface.set_hit_cells(world, cells);
-        }
-        if let Some(legacy) = render.surface.legacy_mut() {
-            legacy.present()?;
         }
     }
     render.frame_memo = Some(memo);

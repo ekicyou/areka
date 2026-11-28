@@ -5,16 +5,15 @@
 //! 印の面の `marker_surface` だけ。失敗は log-first（`tracing::error!`＋`Err`）で扱い panic しない。
 //!
 //! 普通のバルーンの区画は差し込み口の実体を wintf の描画面の持ち主にし、その子の送りの節の下へ行の節を置く。
-//! 描画面そのもの（寸・入れ物・WUC の描画面）は wintf が持つ。まだ描画の木へ移していない箱の文字の面は
-//! 自前のスワップチェーンの供給面（[`SwapChainSurface`]）を窓の子として持つ。
+//! 箱の文字の面はシェルの窓の子を描画面の持ち主にし、中の形は普通のバルーンと同じ。
+//! 描画面そのもの（寸・入れ物・WUC の描画面）は wintf が持つ。
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
-use windows::UI::Composition::Compositor;
 use wintf::ecs::{
-    Arrangement, GraphicsCore, HitTest, LayoutScale, Offset, OwnSurface, PendingSurfaceRead, Size,
-    Visual, WorldVisual, enqueue_surface_read,
+    Arrangement, HitTest, LayoutScale, Offset, OwnSurface, PendingSurfaceRead, Size, Visual,
+    WorldVisual, enqueue_surface_read,
 };
 
 use crate::TextLayerError;
@@ -25,6 +24,7 @@ use crate::viewbox_draw::nodes::LineNodes;
 #[path = "surface_swapchain.rs"]
 mod swapchain;
 pub use swapchain::SwapChainSurface;
+use swapchain::window_child::{HitMaskCache, despawn_box_owner};
 
 /// `windows_core::Error` を [`TextLayerError::Device`]（ログ＋`HRESULT`＋文脈）へ写像する
 /// クロージャ（log-first: `error!`＋`Err`・panic 禁止）。crate で 1 つ・場所は `context` で示す。
@@ -116,7 +116,10 @@ pub struct FixedOverlaySeam {}
 enum Kind {
     /// 差し込み口を描画面の持ち主にした区画（送りの節と行の節の同期の部品を持つ）。
     Slot(LineNodes),
-    /// 窓の子として挿した自前のスワップチェーンの供給面（箱の文字の面）。
+    /// シェルの窓の子の箱の文字の描画面の持ち主（送りの節と行の節・字の矩形の当たり）。
+    Box(LineNodes, HitMaskCache),
+    /// 窓の子として挿した自前のスワップチェーンの供給面（比べの古いテストだけが作る）。
+    #[cfg_attr(not(test), expect(dead_code))]
     WindowChild(SwapChainSurface),
 }
 
@@ -175,16 +178,7 @@ impl TextSurface {
             OwnSurface,
             physical_arrangement(physical_size, physical_offset),
         ));
-        let scroll = world
-            .spawn((
-                Name::new("emo-text-scroll"),
-                Visual::default(),
-                WorldVisual::PENDING,
-                Arrangement::default(),
-                HitTest::none(),
-                ChildOf(slot),
-            ))
-            .id();
+        let scroll = spawn_scroll_node(world, slot);
         world.flush();
         Ok(TextSurface {
             owner: slot,
@@ -194,13 +188,14 @@ impl TextSurface {
         })
     }
 
-    /// 箱の文字の面を、シェルの窓の `Children` の `index` 番目へ窓の子として挿す（[`SwapChainSurface::attach_window_child`]）。
-    pub fn attach_window_child(
+    /// 自前の供給面を窓の子として挿す古い形（比べの古いテストだけ）。
+    #[cfg(test)]
+    pub(crate) fn attach_legacy_window_child(
         world: &mut World,
         window: Entity,
         index: usize,
-        compositor: &Compositor,
-        core: &GraphicsCore,
+        compositor: &windows::UI::Composition::Compositor,
+        core: &wintf::ecs::GraphicsCore,
         physical_size: (u32, u32),
         physical_offset: (f32, f32),
     ) -> Result<TextSurface, TextLayerError> {
@@ -236,16 +231,20 @@ impl TextSurface {
         }
     }
 
-    /// 差し込み口の区画の寸を書き（差があるときだけ）、行の鍵を忘れて次の回に全部の行を記録し直させる。
-    /// 窓の子の供給面は寸を変えられないので何もしない。
+    /// 区画の寸を書き（差があるときだけ）、行の鍵を忘れて次の回に全部の行を記録し直させる（箱は当たりも
+    /// 焼き直させる）。自前の供給面は寸を変えられないので何もしない。
     pub(crate) fn set_size(&mut self, world: &mut World, physical_size: (u32, u32)) {
-        let Kind::Slot(lines) = &mut self.kind else {
-            return;
-        };
         if self.size == physical_size {
             return;
         }
-        lines.forget();
+        match &mut self.kind {
+            Kind::Slot(lines) => lines.forget(),
+            Kind::Box(lines, hit) => {
+                lines.forget();
+                hit.invalidate();
+            }
+            Kind::WindowChild(_) => return,
+        }
         if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner) {
             arrangement.size = Size {
                 width: physical_size.0 as f32,
@@ -255,19 +254,19 @@ impl TextSurface {
         self.size = physical_size;
     }
 
-    /// 送りの節（差し込み口の区画だけが持つ）。
+    /// 送りの節（自前の供給面は持たない）。
     #[cfg(test)]
     pub(crate) fn scroll_node(&self) -> Option<Entity> {
         match &self.kind {
-            Kind::Slot(lines) => Some(lines.scroll()),
+            Kind::Slot(lines) | Kind::Box(lines, _) => Some(lines.scroll()),
             Kind::WindowChild(_) => None,
         }
     }
 
-    /// 送りの節と行の節の同期の部品（差し込み口の区画だけ・箱の文字の面は `None`）。
+    /// 送りの節と行の節の同期の部品（自前の供給面は `None`）。
     pub(crate) fn lines_mut(&mut self) -> Option<&mut LineNodes> {
         match &mut self.kind {
-            Kind::Slot(lines) => Some(lines),
+            Kind::Slot(lines) | Kind::Box(lines, _) => Some(lines),
             Kind::WindowChild(_) => None,
         }
     }
@@ -282,11 +281,11 @@ impl TextSurface {
         self.size
     }
 
-    /// 自前の供給面へ描く道（箱の文字の面だけ・差し込み口の区画は `None`）。
+    /// 自前の供給面へ描く道（比べの古いテストの面だけ）。
     pub(crate) fn legacy_mut(&mut self) -> Option<&mut SwapChainSurface> {
         match &mut self.kind {
-            Kind::Slot(_) => None,
             Kind::WindowChild(legacy) => Some(legacy),
+            _ => None,
         }
     }
 
@@ -294,8 +293,8 @@ impl TextSurface {
     #[cfg(test)]
     pub(crate) fn legacy(&self) -> Option<&SwapChainSurface> {
         match &self.kind {
-            Kind::Slot(_) => None,
             Kind::WindowChild(legacy) => Some(legacy),
+            _ => None,
         }
     }
 
@@ -307,7 +306,7 @@ impl TextSurface {
         world: &World,
     ) -> Result<Option<PendingReadBack>, TextLayerError> {
         match &self.kind {
-            Kind::Slot(_) => begin_owner_read(world, self.owner),
+            Kind::Slot(_) | Kind::Box(..) => begin_owner_read(world, self.owner),
             Kind::WindowChild(legacy) => legacy.begin_read_back().map(Some),
         }
     }
@@ -315,17 +314,18 @@ impl TextSurface {
     /// 区画の画素を待って読む（BGRA 密配列・テストと例だけ）。まだ合成していなければ `error!`＋`Err`。
     pub fn read_back(&self, world: &World) -> Result<Vec<u8>, TextLayerError> {
         match &self.kind {
-            Kind::Slot(_) => read_owner(world, self.owner),
+            Kind::Slot(_) | Kind::Box(..) => read_owner(world, self.owner),
             Kind::WindowChild(legacy) => legacy.read_back(),
         }
     }
 
     /// 片付け: 差し込み口の区画は送りの節を部分木ごと消し、差し込み口から `OwnSurface` を外して `Arrangement` を
     /// 既定へ戻す（差し込み口の entity と窓の `Children` の並びは残る）。差し込み口が先に消えていれば
-    /// `warn!` して何もしない。窓の子の面は窓の子ごと消す。
+    /// `warn!` して何もしない。箱の文字の面は持ち主を部分木ごと消す。
     pub fn release(self, world: &mut World) {
         let lines = match self.kind {
             Kind::WindowChild(legacy) => return legacy.despawn_window_child(world),
+            Kind::Box(..) => return despawn_box_owner(world, self.owner),
             Kind::Slot(lines) => lines,
         };
         let Ok(mut slot) = world.get_entity_mut(self.owner) else {
@@ -345,8 +345,10 @@ impl TextSurface {
 
     /// 箱の文字の面の当たり判定を字の矩形の集まりへ合わせる（差し込み口の区画は何もしない）。
     pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
-        if let Kind::WindowChild(legacy) = &mut self.kind {
-            legacy.set_hit_cells(world, cells);
+        match &mut self.kind {
+            Kind::Box(_, hit) => hit.update(world, self.owner, self.size, cells),
+            Kind::WindowChild(legacy) => legacy.set_hit_cells(world, cells),
+            Kind::Slot(_) => {}
         }
     }
 
@@ -354,9 +356,24 @@ impl TextSurface {
     pub fn window_child(&self) -> Option<Entity> {
         match &self.kind {
             Kind::Slot(_) => None,
+            Kind::Box(..) => Some(self.owner),
             Kind::WindowChild(legacy) => legacy.window_child(),
         }
     }
+}
+
+/// 描画面の持ち主 `owner` の子に送りの節を 1 つ作る。
+fn spawn_scroll_node(world: &mut World, owner: Entity) -> Entity {
+    world
+        .spawn((
+            Name::new("emo-text-scroll"),
+            Visual::default(),
+            WorldVisual::PENDING,
+            Arrangement::default(),
+            HitTest::none(),
+            ChildOf(owner),
+        ))
+        .id()
 }
 
 #[cfg(test)]

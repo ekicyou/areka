@@ -128,7 +128,7 @@ impl Rig {
     /// （物理寸＝ceil(image × k)・offset (0,0)・見本と比べる檻だけ）。
     pub(crate) fn attach_legacy(&mut self, image_size: (u32, u32), k: f32) -> TextSurface {
         let (window, _slot) = spawn_reserved_slot(&mut self.world);
-        TextSurface::attach_window_child(
+        TextSurface::attach_legacy_window_child(
             &mut self.world,
             window,
             0,
@@ -137,7 +137,7 @@ impl Rig {
             physical(image_size, k),
             (0.0, 0.0),
         )
-        .expect("TextSurface::attach_window_child 失敗")
+        .expect("TextSurface::attach_legacy_window_child 失敗")
     }
 }
 

@@ -28,7 +28,7 @@ use super::{Pending, PendingReadBack, device_err, none_err, physical_arrangement
 use crate::TextLayerError;
 
 #[path = "surface_window_child.rs"]
-mod window_child;
+pub(super) mod window_child;
 use window_child::HitMaskCache;
 
 /// DEFAULT usage の B8G8R8A8 描画面テクスチャ（`sources` の 1 枚・D2D ターゲット兼）を

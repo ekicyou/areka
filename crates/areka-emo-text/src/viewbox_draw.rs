@@ -13,7 +13,7 @@
 //!
 //! 文字の区画（差し込み口）は「書式の確保 → 全住人の行 TextLayout の確保と実測インクはみ出しの収集 →
 //! 送りの位置・行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 → 送りの節と行の節の同期」
-//! （`viewbox_draw_record.rs`）で描き、写しと露出した帯の描きは wintf が行う。以下は箱の文字の面
+//! （`viewbox_draw_record.rs`）で描き、写しと露出した帯の描きは wintf が行う。以下は比べの古いテストの面
 //! （自前の供給面）の道。
 //!
 //! `render_styled`（`viewbox_draw_render.rs`）は「書式の確保 → 全住人の行 TextLayout の確保と実測
@@ -101,7 +101,7 @@ type FormatKey = (TextLook, WritingMode);
 
 /// 決定論観測用の描画統計（常時コンパイル・u64 加算のみ）。
 ///
-/// 文字の区画は行の記録の回数と行の節の足し消しを、箱の文字の面（自前の供給面）は
+/// 文字の区画は行の記録の回数と行の節の足し消しを、比べの古いテストの面（自前の供給面）は
 /// blit／`DrawTextLayout`／FullClear を数える（[`ViewboxExecutor::stats`]）。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawStats {

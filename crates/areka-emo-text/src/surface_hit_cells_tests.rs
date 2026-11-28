@@ -155,8 +155,12 @@ fn hit_mask_cache_skips_same_cells_and_reuses_the_spare() {
     assert_eq!(hit(&world, window, 65.0, 25.0), Some(box_entity));
     assert_eq!(hit(&world, window, 25.0, 25.0), None);
 
-    cache.update(&mut world, box_entity, BOX_SIZE, a);
+    cache.update(&mut world, box_entity, BOX_SIZE, a.clone());
     assert_eq!(live(&cache), first, "退いた 1 枚目を焼き直して使い回す");
     assert_eq!(hit(&world, window, 25.0, 25.0), Some(box_entity));
     assert_eq!(hit(&world, window, 65.0, 25.0), None);
+
+    cache.invalidate();
+    cache.update(&mut world, box_entity, BOX_SIZE, a);
+    assert_ne!(live(&cache), first, "寸が変わった後は同じ矩形でも焼き直す");
 }

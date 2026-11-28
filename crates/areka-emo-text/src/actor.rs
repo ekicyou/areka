@@ -818,3 +818,7 @@ mod inline_marker_tests;
 #[cfg(test)]
 #[path = "sink_probe_tests.rs"]
 mod sink_probe_tests;
+
+#[cfg(test)]
+#[path = "actor_box_tree_tests.rs"]
+mod box_tree_tests;

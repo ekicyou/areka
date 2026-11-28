@@ -119,7 +119,7 @@
   - 印のテストで、矢印の位置・大きさ・文字の区画より手前・α が 128 未満と矩形の外と矢印が無いときは当たらない・矢印の出入りが同じフレームに出る、が緑になる
   - _Dispatch: standard — 印の描き先と当たりの読み先を替え、呼び手を追随させる_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 7.2, 9.5_
-- [ ] 5.2 箱の文字の面をシェルの窓の子の描画面の持ち主にする
+- [x] 5.2 箱の文字の面をシェルの窓の子の描画面の持ち主にする
   - 箱の持ち主をシェルの窓の子として今の位置に挿し、子に送りの節を作って区画と同じ行の節の同期を使う。当たりは今の字の矩形のマスク（装着時は 0 個・同じ矩形なら作り直さない）のまま
   - 片付けは持ち主を部分木ごと消し、シェルの窓とほかの子を残す
   - `actor.rs`・`actor_box_tests.rs` の `SurfaceKeyResolver` と解き手の閉包の行は動かさない
@@ -210,3 +210,5 @@
 - 外した後も差し込み口の `DrawTree` が命令の列の複製を次の `update_draw_trees` まで持ち、実行部より後で放つ。WARP で色つきの字を描いた後の付け直し・外しを 8.2 か最終の確かめで通す。
 - 4.5 で `viewbox_scroll_test` は新しい `DrawStats`（記録・足し・消し・生成）で書き直し、名を `real_pump_scroll_records_only_the_entering_line_and_unchanged_frames_touch_nothing` に替えた。区画の描画面そのものが写しで済み露出した帯だけを描くこと（前の「dirty-only」の意味）は 8.1 の `wintf::damage` の行のテストで固める。例 `emo-text-layer` は実機で横書き・縦書きとも PASS（DPI 192・`__COMPAT_LAYER=DPIUNAWARE`）。
 - 矢印の無い印の持ち主は wintf が描画面を持たせない（DrawTree が空なら片付ける）ので、その読み戻しはずっと `Ok(None)`。6.1 の `dump_balloon` は、印に節が在って `Ok(None)` なら次のフレームで積み直し、節が無ければ印の重ねなしで答える（今の `.flatten()` は両方を「重ねなし」に寄せている）。`dump_balloon_gpu_tests` の赤 7 本は 6.1 まで（1 本は印の読み戻しで先に落ちる）。
+- 5.2 の後、本番で `SwapChainSurface` を作る所は 0（使い手はテストの `Rig::attach_legacy`・`attach_legacy_window_child`・`surface_window_child_tests.rs`・`surface_swapchain.rs` の中のテスト・`draw.rs` の見本だけ）。7.1 でまとめて消す。
+- 箱の持ち主はどれも `Name("emo-text-box-surface")` なので、本番の `wintf::damage` の行で箱どうしを見分けられない（振る舞いには影響なし・診断だけ）。完了の棚卸で扱う。

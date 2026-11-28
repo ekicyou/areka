@@ -413,8 +413,7 @@ mod release {
     use bevy_ecs::name::Name;
     use bevy_ecs::prelude::World;
     use log_capture_kit::capture;
-    use windows::UI::Composition::Compositor;
-    use wintf::ecs::{Arrangement, GraphicsCore, OwnSurface, Visual, WucGraphicsResource};
+    use wintf::ecs::{Arrangement, OwnSurface, Visual};
 
     use super::super::TextSlotBinding;
     use super::super::test_support::{add_child_slot, com_world, window_children};
@@ -432,19 +431,6 @@ mod release {
         let (mut world, window, slot) = com_world();
         let frame = add_child_slot(&mut world, window, "emo-surface");
         (world, window, slot, frame)
-    }
-
-    /// 装着の口は World と GraphicsCore を別々に借りるので、GraphicsCore は資源から抜いて渡す。
-    fn gpu(world: &mut World) -> (Compositor, GraphicsCore) {
-        let compositor = world
-            .resource::<WucGraphicsResource>()
-            .compositor()
-            .cloned()
-            .expect("Compositor");
-        let core = world
-            .remove_resource::<GraphicsCore>()
-            .expect("GraphicsCore");
-        (compositor, core)
     }
 
     /// 片付けで差し込み口から文字の層の部品（`OwnSurface`・配置の寸）と送りの節が外れ、差し込み口の
@@ -489,22 +475,12 @@ mod release {
         );
     }
 
-    /// 窓の子の面は窓の子ごと消える（差し込み口には触れない）。
+    /// 箱の文字の面は持ち主の部分木ごと消える（差し込み口には触れない）。
     #[test]
     fn releasing_a_window_child_surface_despawns_the_child() {
         let (mut world, window, slot, frame) = window_with_frame();
-        let (compositor, core) = gpu(&mut world);
-
-        let surface = TextSurface::attach_window_child(
-            &mut world,
-            window,
-            1,
-            &compositor,
-            &core,
-            (4, 3),
-            (0.0, 0.0),
-        )
-        .expect("窓の子の装着");
+        let surface = TextSurface::attach_window_child(&mut world, window, 1, (4, 3), (0.0, 0.0))
+            .expect("窓の子の装着");
         let child = surface.window_child().expect("窓の子");
         assert_eq!(window_children(&world, window), vec![slot, child, frame]);
 

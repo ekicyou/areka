@@ -436,6 +436,7 @@ mod tests {
         "actor_box.rs",
         "actor_box_present_tests.rs",
         "actor_box_sync_tests.rs",
+        "actor_box_tree_tests.rs",
         "actor_box_tests.rs",
         "actor_choice_contract_tests.rs",
         "actor_choice_settle_tests.rs",

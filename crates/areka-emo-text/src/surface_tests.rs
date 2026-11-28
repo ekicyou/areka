@@ -2,7 +2,7 @@
 
 use bevy_ecs::hierarchy::Children;
 use dola::time::testing::at_ms;
-use wintf::ecs::{GraphicsCommandList, Window};
+use wintf::ecs::{GraphicsCommandList, GraphicsCore, Window};
 
 use super::*;
 use crate::actor::test_support::{
