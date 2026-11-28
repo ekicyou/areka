@@ -17,10 +17,11 @@ use std::path::{Path, PathBuf};
 
 use areka_kanade::resources::{ResourceOutcome, ResourceSink};
 use areka_parsers::package::GhostNames;
+use areka_parsers::sakura::{property_var_name, property_var_names};
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sylphya::{
-    AskerContext, AskerId, ScopeRoots, SylphyaInit, SylphyaParts, SylphyaPublisher, SylphyaReader,
-    spawn_sylphya_with_failures,
+    AskerContext, AskerId, DottedResolution, ScopeRoots, SylphyaInit, SylphyaParts,
+    SylphyaPublisher, SylphyaReader, parse_dotted, spawn_sylphya_with_failures,
 };
 
 use crate::runtime::SystemVarSource;
@@ -189,7 +190,7 @@ pub fn make_username_resource_sink(publisher: SylphyaPublisher, asker: AskerId) 
 /// 値源優先・既定値唯一定義点）は無改変で、変わるのは **スナップショットの源**（sylphya の読み口）だけ。
 pub fn from_sylphya_provider(reader: SylphyaReader, asker: AskerId) -> SystemVarSource {
     let ctx = AskerContext { asker };
-    Box::new(move |_script: &str| {
+    Box::new(move |script: &str| {
         let raw = reader.talk_snapshot(&ctx);
         // talk 起動ごとに 1 回、スナップショットの源が sylphya 読み口であることを記録する
         // （この固定 target/メッセージは実機の確かめと単体テストが見る）。
@@ -199,7 +200,9 @@ pub fn from_sylphya_provider(reader: SylphyaReader, asker: AskerId) -> SystemVar
             count = raw.len(),
             "talk snapshot from sylphya reader"
         );
-        snapshot_from(raw)
+        let mut snapshot = snapshot_from(raw);
+        fill_property_vars(&reader, &ctx, script, &mut snapshot);
+        snapshot
     })
 }
 
@@ -209,7 +212,7 @@ pub fn from_sylphya_provider(reader: SylphyaReader, asker: AskerId) -> SystemVar
 /// なので、翻訳用はそれを出さず、別の記録「translate snapshot from sylphya reader」を出す。
 pub(crate) fn translate_snapshot_source(reader: SylphyaReader, asker: AskerId) -> SystemVarSource {
     let ctx = AskerContext { asker };
-    Box::new(move |_script: &str| {
+    Box::new(move |script: &str| {
         let raw = reader.talk_snapshot(&ctx);
         tracing::debug!(
             target: "areka_ghost",
@@ -217,8 +220,36 @@ pub(crate) fn translate_snapshot_source(reader: SylphyaReader, asker: AskerId) -
             count = raw.len(),
             "translate snapshot from sylphya reader"
         );
-        snapshot_from(raw)
+        let mut snapshot = snapshot_from(raw);
+        fill_property_vars(&reader, &ctx, script, &mut snapshot);
+        snapshot
     })
+}
+
+/// 台本の `%property[…]` の値を写しへ入れる（`\![get,property]` と同じ読み・同じ名前は 1 回だけ引く）。
+fn fill_property_vars(
+    reader: &SylphyaReader,
+    ctx: &AskerContext,
+    script: &str,
+    snapshot: &mut SystemVarSnapshot,
+) {
+    for spelling in property_var_names(script) {
+        let Some(name) = property_var_name(&spelling) else {
+            continue;
+        };
+        // resolve_dotted_str は読めない名前で warn! を出すので、自分で分けて debug! に留める。
+        let value = match parse_dotted(name) {
+            Ok(path) => match reader.resolve_dotted(ctx, &path) {
+                DottedResolution::Value(v) => v,
+                DottedResolution::NotFound => String::new(),
+            },
+            Err(error) => {
+                tracing::debug!(event = "property_var_unreadable", name, error = %error);
+                String::new()
+            }
+        };
+        snapshot.insert(spelling, value);
+    }
 }
 
 /// 読み口の写し（名前→値）を sakura の [`SystemVarSnapshot`] へ写す。
@@ -229,6 +260,10 @@ fn snapshot_from(raw: impl IntoIterator<Item = (String, String)>) -> SystemVarSn
     }
     snapshot
 }
+
+#[cfg(test)]
+#[path = "sylphya_wiring_property_tests.rs"]
+mod sylphya_wiring_property_tests;
 
 #[cfg(test)]
 mod tests {

@@ -80,7 +80,7 @@
   - _Dispatch: mechanical — 既存の受け口の雛形と設計の分かれ方の表どおり_
   - _Requirements: 1.1, 1.2, 1.7, 2.4, 2.5, 2.6, 2.7, 2.8, 2.12, 5.3, 6.3, 8.1_
 
-- [ ] 5. 写しの源が台本を受け取り、`%property[…]` の値を写しへ入れる
+- [x] 5. 写しの源が台本を受け取り、`%property[…]` の値を写しへ入れる
 - [x] 5.1 写しの源の形を「組む台本を受け取る」に変え、呼び手と試験の注入口を追随させる
   - 写しの源の型を、組む台本を受け取って写しを返す形にする。dispatcher はトークを起こすときに台本を渡し、翻訳の前の展開は展開する台本を渡す。源を分ける関数も追随する
   - 試験の注入口（`test_support`・`translate_wiring_tests`・`dispatcher_slot_tests`・`runtime_tests`・`tests/ghost/` の共通部・`real_pasta_online`・本体の `install/names_tests`）は閉包が台本の引数を受けるだけの直しにとどめ、振る舞いは変えない
@@ -88,7 +88,7 @@
   - _Dispatch: mechanical — 型の引数の追随だけ_
   - _Requirements: 4.8, 5.5_
 
-- [ ] 5.2 源が台本に出た `%property[…]` の名前だけを引いて写しへ入れる
+- [x] 5.2 源が台本に出た `%property[…]` の名前だけを引いて写しへ入れる
   - 再生用と翻訳用の 2 つの源が、台本から `%property[…]` の名前を拾い、名前ごとに 1 回だけ `\![get,property]` と同じ層を重ねた読みで引いて、`property[名前]` の綴りを鍵に写しへ入れる。値が無ければ空、名前として読めなければ空と `debug!`（`warn!` を出す読み口は使わない）
   - 台本に `%property[` が無ければ sylphya へ聞かない。写しは源の 1 回の呼び出しで作って返す。固定の記録「talk snapshot from sylphya reader」「translate snapshot from sylphya reader」の文と水準は変えない
   - 完了の姿: `sylphya_wiring_property_tests.rs`（本物の sylphya）で、自由な名前を書いた後の `%property[My.Flag]` が写しに値を持ち、無い名前・読めない名前が空、`\![get,property]` の受け口が同じ名前で返す値と一致し、再生用と翻訳用の源が同じ値を返すことが緑
