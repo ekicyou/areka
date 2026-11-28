@@ -223,7 +223,20 @@
 ### 8.4 検体の実測（実装の段で書く）
 
 - やり方: 一時の統合テスト `crates/areka-emo-present/tests/extent_sample_probe.rs`（コミットしない）を、直しの 1 行の前と後に `cargo test -p areka-emo-present --test extent_sample_probe -- --nocapture` で回し、`target\extent-element-offset\probe\{before,after}\` の TSV を比べる。対象は `vendors/sample_ghost/` に `.nar` のある全部のゴーストの全部のシェル。
-- 結果: （実装の段で、検体ごとに「変わる面の番号・前の外形・後の外形」か「変わる面は 0」を書く。測った commit と日も書く）
+- 結果: 直した後（2026-11-28・commit `ca8670bc4`）に同じ道具を `PROBE_PHASE=after` で回し、8 つの表を直す前の表と 1 行ずつ `diff` で比べた。どの表も差は 0 行だった。
+
+| 表 | 変わる面 | 前後の外形 |
+|---|---|---|
+| `emo2-master.tsv` | 変わる面は 0（59 面） | 前後で同じ |
+| `R_POST_and_KOMAINU-master.tsv` | 変わる面は 0（10 面） | 前後で同じ |
+| `konnoyayame-master.tsv` | 変わる面は 0（18 面） | 前後で同じ |
+| `claudia-master.tsv` | 変わる面は 0（25 面） | 前後で同じ |
+| `emily4-master.tsv` | 変わる面は 0（125 面） | 前後で同じ |
+| `dot_sakura-master.tsv` | 変わる面は 0（41 面） | 前後で同じ |
+| `dot_sakura-sakura100.tsv` | 変わる面は 0（39 面） | 前後で同じ |
+| `dot_sakura-sakura50.tsv` | 変わる面は 0（22 面） | 前後で同じ・失敗の 2 面（面 12・面 22 の `EmptyComposition`）も変わらず |
+
+- 後の表は `target\extent-element-offset\probe\after\` に置いた（コミットしない）。測り終えたので一時の統合テストは消した。
 
 #### 直す前（2026-11-28・commit `f43d41ea2`）
 
