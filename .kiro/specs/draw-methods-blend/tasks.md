@@ -160,3 +160,4 @@
 - `replace` は `BOUNDED_SOURCE_COPY`＋範囲の切り抜きで、今の `SOURCE_COPY`＋範囲の切り抜きと拡大 1.0・1.25・1.5 でバイト一致（WARP）。3.2 で `replace` を `BOUNDED_SOURCE_COPY` へ写す。
 - 範囲の外（`/kiro-complete` の棚卸へ）: 台帳 `ukadoc:descript_shell_surfaces:bind:1` は語彙のみだが `crates/areka-seriko/src/table.rs` では純 `bind` も `never` と同じ CallOnly で表に載る。`doc/ukadoc-coverage/briefing-assets.md` の「未知の記述の扱い」の節（`collisionex` を何も記録せず読み飛ばす・記録 3 つの数）が古いままの見込み。世代別対応表を作るスクリプトはリポジトリに無い。
 - 範囲の外（`/kiro-complete` の棚卸へ）: `dump_surface` は色が α を越える画素（`d2d-mask-invert` が作る）で画面と違う値を返す（`crates/areka/src/png_image.rs` の `unpremultiply` が色を α で頭打ちにし α0 で色を捨てる）。PNG の形の限りで応答の形は変えていない。
+- 完了時の棚卸: その場で解決 0 件・申し送り 1 件（`coverage-roadmap-refresh` の brief へ、世代別対応表・「未知の記述の扱い」の節・台帳の `bind:1` の 3 点）・起票 0 件。`dump_surface` が色が α を越える画素で画面と違う値を返す件は、乗算していない PNG では表せない形の限界で、`crates/areka/src/png_image.rs` の `unpremultiply` の説明に書いてあるので直さない。
