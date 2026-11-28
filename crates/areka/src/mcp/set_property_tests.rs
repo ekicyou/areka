@@ -116,6 +116,12 @@ fn cases() -> Vec<(
             Some("mcp_set_property_reason_missing"),
         ),
         (
+            WriteOutcome::Refused,
+            Some(Refusal::Unreadable),
+            "断った・理由が引けない",
+            None,
+        ),
+        (
             WriteOutcome::Withheld,
             None,
             "控えた",
@@ -203,7 +209,7 @@ fn the_withheld_warn_names_the_layer_it_would_have_written() {
 
 #[test]
 fn reads_the_refusal_reason_from_the_key_table_only_after_a_refusal() {
-    for name in ["surface.num", "areka.boot.count", "test.free_key"] {
+    for name in ["surface.num", "areka.boot.count", "a..b", "test.free_key"] {
         let ByName::Refused(reason) = rule_of(KEY_TABLE, name).by_name else {
             assert_eq!(refusal_of(name), None, "（{name}）");
             assert_eq!(

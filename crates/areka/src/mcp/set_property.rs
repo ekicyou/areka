@@ -95,6 +95,8 @@ fn answer_reading_the_table(
 }
 
 /// 書きの結果と断りの理由を答えの文にする。控えたときと理由が引けない断りのときだけ記録を 1 件残す。
+///
+/// 読めない名前の断りは理由の引けない断りと同じ文で答え、記録は残さない（sylphya が warn を 1 件出す）。
 fn answer(
     outcome: WriteOutcome,
     layer: Layer,
@@ -110,6 +112,7 @@ fn answer(
                     Refusal::RuntimeCommand => "reserved as a runtime command",
                     Refusal::FixedWriterOnly => "only areka itself writes it",
                     Refusal::NotSettable => "a canonical name that cannot be set",
+                    Refusal::Unreadable => return outcome::ng(REFUSED),
                 };
                 outcome::ng(format!("{REFUSED} ({why})"))
             }

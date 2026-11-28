@@ -252,3 +252,4 @@
 ## 申し送り（mcp-set-property）
 
 - 2026-11-28: `mcp-set-property` は main に未着地。MCP の断りの理由の写しに `Refusal::Unreadable` の腕を足して「理由が引けない」の答えに当てることと、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]` の両方の口を通す試験を足すことは、後に着地する `mcp-set-property` の仕事として同日にそのセッションへ知らせた
+- 2026-11-29: `mcp-set-property` が先に main へ着地した（PR#523）。後に着地する本 spec の持ち分として、MCP の断りの理由の写しに `Refusal::Unreadable` の腕（理由が引けない答え）を足し、本体の `runtime_tests/property_set_ports_tests.rs` に両方の口を通す試験を足した
