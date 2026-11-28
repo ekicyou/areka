@@ -163,6 +163,8 @@
 - 10 秒で時間切れと答えた後も、積んだ書きは行われる（文書に書く）。
 - 切り替えの途中の `app` の書きは、`NG:Specified ghost is not active` と答えても書かれていることがある（app の層はどのゴーストからも見える値）。
 
+> 設計の討議（2026-11-28）で 3 件とも推奨案で決まった: ⑴ 読めない名前の断りは鍵の表の答え（`rule_of` が理由を返す）として出すよう `property-query-channels` へ申し送り、理由が引けない食い違いは理由なしの文と `error!` 1 件 ⑵ 同じゴーストの再読み込み・時間切れの後の書き・切り替えの途中の `app` の書きは受け入れて文書に書く ⑶ 説明・指示文・理由の文・help の 1 行は design.md の文案のまま。
+
 ## 8. 次の段
 
 設計の確かめ（`/kiro-validate-design mcp-set-property`）と設計の討議（`/kiro-design-discussion mcp-set-property`）を経て、`/kiro-spec-tasks mcp-set-property` へ進む。

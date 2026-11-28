@@ -394,7 +394,7 @@ fn answer(
 | `Refused`・`RuntimeCommand` | true | `NG:this property cannot be written by name (reserved as a runtime command)` | MCP の側はなし（sylphya の warn 1 件） |
 | `Refused`・`FixedWriterOnly` | true | `NG:this property cannot be written by name (only areka itself writes it)` | 同上 |
 | `Refused`・`NotSettable` | true | `NG:this property cannot be written by name (a canonical name that cannot be set)` | 同上 |
-| `Refused`・理由が引けない | true | `NG:this property cannot be written by name` | 同上（仮定・OPEN QUESTION 1） |
+| `Refused`・理由が引けない（鍵の表と結果の食い違い） | true | `NG:this property cannot be written by name` | `error!(event = "mcp_set_property_reason_missing", ghost, property_name)` 1 件（食い違いを知らせる） |
 | `Failed(_)` | true | `NG:failed to write the property` | MCP の側はなし（sylphya が error か warn を 1 件） |
 | `Withheld` | true | `NG:areka is running read-only; nothing was written` | `warn!(event = "mcp_set_property_withheld", ghost, property_name, layer)` 1 件 |
 
@@ -405,7 +405,7 @@ fn answer(
 ### 文書
 
 #### Docs（`doc/ssp-mcp/areka-tools.md`・下流の brief）
-- ⑻ `set_property` の節: 引数（4 つ・`layer` の名前と既定 `ghost`）・答えの表（印で挟む・列は「場合」「isError」「本文」の 3 列。書けた・断った 3 種と理由が引けない場合・書けなかった・控えた・実行系が無い・引数の誤り〔`-32602`・理由の文の例〕・宛先の誤り・時間切れ・終了の途中・ゴーストが替わった）・層ごとの寿命と見え方（`app` はすべてのゴーストから見え areka を終えるまで残る・ほかの 3 つは宛先のゴーストの再読み込みか切り替えで消える）・重ねて読むことと読み返し（上の層が勝つ・答えは書いた層）・書ける名前と覚える名前は鍵の表が決めること（今は名前で書けて覚える名前は無い）・時間切れで答えた後も書かれうること・SSP との違い・根拠のファイル。
+- ⑻ `set_property` の節: 引数（4 つ・`layer` の名前と既定 `ghost`）・答えの表（印で挟む・列は「場合」「isError」「本文」の 3 列。書けた・断った 3 種と理由が引けない場合・書けなかった・控えた・実行系が無い・引数の誤り〔`-32602`・理由の文の例〕・宛先の誤り・時間切れ・終了の途中・ゴーストが替わった）・層ごとの寿命と見え方（`app` はすべてのゴーストから見え areka を終えるまで残る・ほかの 3 つは宛先のゴーストの再読み込みか切り替えで消える）・重ねて読むことと読み返し（上の層が勝つ・答えは書いた層）・書ける名前と覚える名前は鍵の表が決めること（今は名前で書けて覚える名前は無い）・時間切れで答えた後も書かれうること・同じゴーストの再読み込みの途中に「書けた」と答えた値は消えうること・切り替えの途中の `app` の書きは `NG:Specified ghost is not active` と答えても書かれていることがあること・SSP との違い・根拠のファイル。
 - 本数の行: 3 行目「今は `check_script` の 1 本」→ 2 本（`check_script`・`set_property`）。11 行目「今は 11 本で、11 本目が `check_script`」→ 12 本（11 本目 `check_script`・12 本目 `set_property`）。13 行目「11 本に無い名前も」→ 12 本、同じ行の「必須が無い・型が違う」に「決まった値のどれでもない」を足す。⑸ の表に `set_property` の行（在る・12 本目／無い）、158 行目を「独自のツールが増えても」「11 本目・12 本目が増えたことだけ」へ。⑹ の「本数（11 → 12）」は「本数（今の本数 → 1 つ増やす）」の一般の形へ。112 行目付近（`property-query-channels` の持ち場）には触らない。
 - brief（`shell-balloon-scale-setting`）: 16 行目の置き場を各層の `profile\areka\sylphya.sqlite` に、24 行目を「それまでは MCP の `set_property` で書く（表示倍率の鍵が名前で書けて次の起動でも効くには、その鍵を鍵の表で『名前で書いてよく、覚える値のファイルに住む』と定める）」に改める。4 行目の引用は残す（7.3）。
 
@@ -461,7 +461,7 @@ fn answer(
 1. `tools_own_socket_tests.rs`: `tools/list` が 12 本で 12 本目が `set_property` の定義そのもの。全部の引数がある呼び出しが型の付いた `ToolCall::SetProperty` として受け手に届く。`value` が無い・`layer` が数・`layer` が `"global"` の 3 つが `-32602` で受け手に届かない（8.2）。指示文が 4 文と字のまま一致。
 
 ### Integration Tests（本体・`crates/areka/src/mcp/set_property_tests.rs`）
-1. 写しの表: `WriteOutcome` の 4 変種（`Failed` は 3 つの理由すべて・`Refused` は理由 3 つと理由なし）× 層 4 つの答えが、`doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表の行と本文・`isError` で一致する（3.3〜3.6・3.9）。`Withheld` のときだけ `mcp_set_property_withheld` の warn がちょうど 1 件、ほかは MCP の側の記録 0 件（3.5〜3.7）。
+1. 写しの表: `WriteOutcome` の 4 変種（`Failed` は 3 つの理由すべて・`Refused` は理由 3 つと理由なし）× 層 4 つの答えが、`doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表の行と本文・`isError` で一致する（3.3〜3.6・3.9）。`Withheld` のときだけ `mcp_set_property_withheld` の warn がちょうど 1 件、理由が引けない断りのときだけ `mcp_set_property_reason_missing` の error がちょうど 1 件、ほかは MCP の側の記録 0 件（3.5〜3.7）。
 2. 実行系が無い（空の World）: `NG:Property system is not available` と warn `mcp_set_property_unavailable` 1 件・何も積まない（2.8）。
 3. 本物の実行系（`switch_rig`・`wire_app_memory` で app の層の置き場を試験ごとに分ける）: 自由な鍵を `ghost` へ書くと `OK:written to the ghost layer`、続く `get_property` が書いた値（4.1）。空の値を書くと `get_property` が空の値（2.5）。`app` と `ghost` に同じ名前で違う値を書くと読み返しは `ghost` の値で、`app` への答えは `app` の層のまま（4.4）。`surface.num`・`areka.boot.count` は期待の理由（`rule_of` から導く）の `NG:` で、sylphya の warn が全体で 1 件・値は変わらない（3.4・3.7）。番人を止めてから書くと `NG:failed to write the property` で、書きのスレッドで出た sylphya の warn が積んだ側の記録の流れにちょうど 1 件・MCP の側の記録は 0 件（3.5）。どの場合も結果は上の合図で待ってから覗く。
 4. 見え方と寿命: `ghost` と `app` に書いた後、本物の切り替え（台本の `\![change,ghost,B]`・`dump_surface_tests.rs` と同じ形）で B に替えると、B の宛先の `get_property` は `app` の値を返し `ghost` の値は返さない（4.2・4.3）。再読み込み（`rebuild_runtime_in_place`）の後は `ghost` の値が消え `app` の値が残る（4.6）。
@@ -481,7 +481,7 @@ fn answer(
 - 書きの列は 1 本のスレッドで、錠に当たった書き（最大約 1 秒）が続くと後ろの仕事が待つ。10 秒の上限に当たる数（10 件前後を一度に送る）は、人や AI が試す使い方では起きない想定。
 
 ## Risks
-- **時間切れの後の書き**: 10 秒で `NG:areka did not respond within 10 seconds` と答えた後も、積んだ仕事は書く。文書の ⑻ に書く（仮定・OPEN QUESTION 3）。
-- **同じゴーストの再読み込みの途中の書き**: `ActiveGhost` は再読み込みの前後で等しいので替わりとしては見つからない。古い番人が止まっていれば `NG:failed to write the property`、止まる前に書けば「書けた」の後に再読み込みで消える（ゴーストの層の揮発の寿命どおり）。仮定・OPEN QUESTION 2。
-- **切り替えの途中の `app` の書き**: 切り替えが始まってから古い番人が止まるまでの間に書きの仕事が走ると、`app` の層の値は書かれたまま、答えは `NG:Specified ghost is not active` になりうる。`app` の層はどのゴーストからも見える値なので害は小さい。
-- **`property-query-channels` の鍵の表の改め**: 読めない名前を書く前に断るようになると、`rule_of` が自由な鍵の行（書ける）を返す名前で「断った」が起きうる。そのときは理由なしの文で答える（OPEN QUESTION 1）。`Refusal` に変種が足されたら写しの `match` がコンパイルで止まる。
+- **時間切れの後の書き**: 10 秒で `NG:areka did not respond within 10 seconds` と答えた後も、積んだ仕事は書く。取り消しの仕組みは持たない（番人に届いた書きは取り消せない）。文書の ⑻ に書く。
+- **同じゴーストの再読み込みの途中の書き**: `ActiveGhost` は再読み込みの前後で等しいので替わりとしては見つからない。古い番人が止まっていれば `NG:failed to write the property`、止まる前に書けば「書けた」の後に再読み込みで消える（ゴーストの層の揮発の寿命どおり）。そのまま受け入れ、文書の ⑻ に書く。
+- **切り替えの途中の `app` の書き**: 切り替えが始まってから古い番人が止まるまでの間に書きの仕事が走ると、`app` の層の値は書かれたまま、答えは `NG:Specified ghost is not active` になりうる。`app` の層はどのゴーストからも見える値なので害は小さい。そのまま受け入れ、文書の ⑻ に書く。
+- **`property-query-channels` の鍵の表の改め**: 読めない名前を書く前に断る改めは、鍵の表の答え（`rule_of` が断る行と理由を返す）として出すよう、その spec へ申し送った。理由が新しい `Refusal` の変種になれば写しの `match` がコンパイルで止まり、答えの文を 1 行足す。それでも断ったのに理由が引けない場合は食い違いとして、理由なしの文で答え `error!` を 1 件残す。
