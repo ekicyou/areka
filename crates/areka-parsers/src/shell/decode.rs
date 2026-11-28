@@ -8,14 +8,14 @@
 //! 入口は `decode_token`（`parse_all` が字句の列を登場順に 1 つずつ渡す）。読む途中の状態
 //! （範囲の幅の合計・今の見出し・積んだ崩れ）は `Reading` が持つ。
 //! - 閉じたブレス（`Token::Brace`）は見出しで振り分ける。優先順位は
-//!   `descript` → `kero.surface.alias` → `surface.alias` → `surface.append*` → `surfaceNNN` → 未知。
+//!   `descript` → `surface.alias` → キャラクターの別名 → `surface.append*` → `surfaceNNN` → 未知。
 //!   alias／append は "surface" を含むので、`surfaceNNN` より**先**に判定する。
 //! - descriptブレスとトップレベル行（`Token::TopLevel`）からは `animation-sort`／`collision-sort`
 //!   だけを読む。charset・version など他の行は保持しない。
 //! - `surfaceNNN`・`surface.append*` は見出しの記述子（`N,M`・`N-M`・`!N`）を `parse_targets` で
 //!   展開せずに捕捉し、本体の element（`overlay`・`base`）・collision・animation を共有の
 //!   `decode_elements`・`decode_collisions`・`decode_animations` で読む。
-//! - `kero.surface.alias` は `KEY,[id,...]` を不透明キー＋順序付き ID へ写す（重複も保持）。
+//! - `sakura.`・`kero.`・`char<N>.` の `surface.alias` は `KEY,[id,...]` を持ち主つきの不透明キー＋順序付き ID へ写す（重複も保持）。
 //! - 読めない番号は 0 にせず飛ばして崩れ（`ShellIssue`）を積む。範囲の幅は
 //!   シェル全体の合計に上限 `RANGE_WIDTH_CAP` をかける。崩れの知らせ
 //!   （`Token::Unclosed`／`Token::Reopened`）は `parse_all` が写すので、ここでは読まない。
@@ -29,11 +29,12 @@ use std::collections::HashMap;
 use super::element_method_words::is_image_element_method;
 use super::lexer::{Token, heading_text};
 use super::model::{
-    AliasKey, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault, CollisionName,
-    CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions, ElementPath,
-    Interval, Pattern, RANGE_WIDTH_CAP, Shell, ShellIssue, SortOrder, Surface, SurfaceAlias,
-    SurfaceAppend,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
+    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,
+    ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell, ShellIssue, SortOrder, Surface,
+    SurfaceAlias, SurfaceAppend,
 };
+use crate::package::split_scope;
 
 /// 1 つのシェルを読む途中の状態: シェル全体の範囲の幅の合計・今のブレスの見出し・積んだ崩れ。
 #[derive(Default)]
@@ -121,7 +122,7 @@ pub(crate) fn decode_token(shell: &mut Shell, token: &Token, reading: &mut Readi
 
 /// ブレスの見出し（CSV フィールド列）でブロック種別を判定し振り分ける。
 ///
-/// 優先順位は `descript` → `kero.surface.alias` → `surface.alias` → `surface.append*` → `surfaceNNN` → 未知。
+/// 優先順位は `descript` → `surface.alias` → キャラクターの別名 → `surface.append*` → `surfaceNNN` → 未知。
 /// alias/append は "surface" を含むため plain `surfaceNNN` より先に判定する。
 fn dispatch_block(
     shell: &mut Shell,
@@ -138,12 +139,12 @@ fn dispatch_block(
         }
         return;
     }
-    if head == "kero.surface.alias" {
-        decode_alias_block(shell, body, reading);
+    if head == "surface.alias" {
+        // 正典の綴りは `sakura.`・`kero.`・`char*.` の 3 つだけ（`surface` の番号の無い surface も作らない）。
         return;
     }
-    if head == "surface.alias" {
-        // `sakura.surface.alias` と同じく読まない（`surface` の番号の無い surface を作らない）。
+    if let Some(owner) = alias_owner(head) {
+        decode_alias_block(shell, body, owner, reading);
         return;
     }
     if head.starts_with("surface.append") {
@@ -167,6 +168,7 @@ fn dispatch_block(
             collisions: decode_collisions(body, reading),
             animations: decode_animations(body, reading),
         });
+        decode_surface_names(shell, body);
     }
 
     // 未知ブロック（未対応ヘッダ）は何も積まない。
@@ -646,7 +648,17 @@ fn decode_sort_key(shell: &mut Shell, fields: &[String]) {
     }
 }
 
-/// `kero.surface.alias` ブロックの本体行群を `SurfaceAlias` 群へ decode し `shell.aliases` へ積む。
+/// 別名のブレスの見出しから持ち主を決める（`sakura.`＝0・`kero.`＝1・`char<N>.`＝N は 2 以上）。
+///
+/// 接頭の規則は bindgroup と同じ `split_scope`。接頭の無い `surface.alias` と `char0.`・`char1.` は `None`。
+pub(crate) fn alias_owner(head: &str) -> Option<AliasOwner> {
+    match split_scope(head)? {
+        (character, "surface.alias") => Some(AliasOwner::Character(character)),
+        _ => None,
+    }
+}
+
+/// 別名のブレスの本体行群を持ち主 `owner` の `SurfaceAlias` 群へ decode し `shell.aliases` へ積む。
 ///
 /// `KEY,[id,...]` は field[0]==KEY・field[1]=="[id,...]" として届く
 /// （`[...]` 内カンマは lexer が保護するため 1 フィールド）。
@@ -656,7 +668,12 @@ fn decode_sort_key(shell: &mut Shell, fields: &[String]) {
 ///   読めない項目は 0 にせず飛ばして崩れを積む。
 /// - **重複キーは潰さない**: 同一キーの複数出現を全保持する（衝突解決は下流）。
 /// - キー欠落は読み飛ばす。値欠落・空 `[]` は空 ids で保持する。
-fn decode_alias_block(shell: &mut Shell, body: &[Vec<String>], reading: &mut Reading) {
+fn decode_alias_block(
+    shell: &mut Shell,
+    body: &[Vec<String>],
+    owner: AliasOwner,
+    reading: &mut Reading,
+) {
     for fields in body {
         let key = match fields.first() {
             Some(k) => k,
@@ -666,10 +683,39 @@ fn decode_alias_block(shell: &mut Shell, body: &[Vec<String>], reading: &mut Rea
         shell.aliases.push(SurfaceAlias {
             key: AliasKey::new(key.clone()),
             ids: parse_alias_ids(fields.get(1).map(String::as_str).unwrap_or(""), reading),
+            owner,
         });
         // 値は欄 1 の `[id,...]` だけ。角括弧の無い `6,2106,2206` の 2 つ目より後は読まないので崩れに積む。
         for extra in fields.iter().skip(2) {
             reading.unreadable(extra);
+        }
+    }
+}
+
+/// surface ブレスの本体の `name,定義名` を、最後に積んだ面の面の名前として積む。
+///
+/// 指す番号は見出しの最初の `Single` か `Range` の始まり（除外は数えない）。無ければ積まない。
+fn decode_surface_names(shell: &mut Shell, body: &[Vec<String>]) {
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#name_2c_5b9a_7fa9_540d:1
+    let Some(id) = shell.surfaces.last().and_then(|surface| {
+        surface.targets.iter().find_map(|target| match *target {
+            AppendTarget::Single(id) | AppendTarget::Range { start: id, .. } => Some(id),
+            _ => None,
+        })
+    }) else {
+        return;
+    };
+    for fields in body {
+        match fields.as_slice() {
+            [key, name, ..] if key == "name" && !name.is_empty() => {
+                shell.definitions.push(DefRef::Alias(shell.aliases.len()));
+                shell.aliases.push(SurfaceAlias {
+                    key: AliasKey::new(name.clone()),
+                    ids: vec![id],
+                    owner: AliasOwner::SurfaceName,
+                });
+            }
+            _ => {}
         }
     }
 }

@@ -27,7 +27,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use areka_emo_compose::{BoxLayout, EmoWorld, FontFollow, fold_boxes};
-use areka_emo_text::actor::{SurfaceKeyResolver, TextLayerRuntime};
+use areka_emo_text::actor::{SurfaceKeyResolver, SurfaceRef, TextLayerRuntime};
 use areka_emo_text::look::TextLook;
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextItem, TextLayerConfig};
@@ -77,11 +77,12 @@ fn names(layout: &BoxLayout, surface: u32) -> Vec<&str> {
 }
 
 fn fake_resolver() -> SurfaceKeyResolver {
-    Box::new(|key: &str| match key {
-        "-1" => SurfaceKeyOutcome::Hide,
-        _ => key
+    Box::new(|_: &ActorKey, surface: SurfaceRef<'_>| match surface {
+        SurfaceRef::Key("-1") => SurfaceKeyOutcome::Hide,
+        SurfaceRef::Key(key) => key
             .parse()
             .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show),
+        SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
     })
 }
 

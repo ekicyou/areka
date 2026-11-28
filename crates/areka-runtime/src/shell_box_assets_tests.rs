@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use areka_emo_compose::{EmoWorld, box_index, fold_boxes};
+use areka_emo_text::actor::SurfaceRef;
 use areka_emo_text::state::SurfaceKeyOutcome;
 use areka_parsers::shell::{parse, parse_boxes};
+use areka_sakura::ActorKey;
 use areka_seriko::SurfaceResolver;
 
 use super::{ShellBoxAssets, box_font_search_dirs, resolve_for_text};
@@ -38,7 +40,12 @@ fn resolver_and_ids() -> (SurfaceResolver, BTreeSet<u32>) {
     assert_eq!(layout.placements(1000).len(), 1, "surface1000 は箱を持つ");
     let ids: BTreeSet<u32> = world.surface_ids().collect();
     assert_eq!(ids, BTreeSet::from([1000]), "シェルに在るのは 1000 だけ");
-    (SurfaceResolver::new(world.alias_snapshot()), ids)
+    (SurfaceResolver::from_keys(world.alias_snapshot()), ids)
+}
+
+/// 別名の表の持ち主（`kero.surface.alias`）の話し手。
+fn kero() -> ActorKey {
+    ActorKey::from("1")
 }
 
 #[test]
@@ -77,7 +84,7 @@ fn font_search_dirs_are_shell_then_ghost() {
 fn surface_in_shell_is_show() {
     let (resolver, ids) = resolver_and_ids();
     assert_eq!(
-        resolve_for_text(&resolver, &ids, "1000"),
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("1000")),
         SurfaceKeyOutcome::Show(1000)
     );
 }
@@ -86,7 +93,7 @@ fn surface_in_shell_is_show() {
 fn surface_missing_from_shell_is_unresolved() {
     let (resolver, ids) = resolver_and_ids();
     assert_eq!(
-        resolve_for_text(&resolver, &ids, "9999"),
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("9999")),
         SurfaceKeyOutcome::Unresolved
     );
 }
@@ -95,12 +102,12 @@ fn surface_missing_from_shell_is_unresolved() {
 fn alias_follows_its_first_id() {
     let (resolver, ids) = resolver_and_ids();
     assert_eq!(
-        resolve_for_text(&resolver, &ids, "egao"),
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("egao")),
         SurfaceKeyOutcome::Show(1000)
     );
     // 先頭が 9999（シェルに無い）なら、後ろに 1000 があっても解決できない（seriko と同じ先頭固定）。
     assert_eq!(
-        resolve_for_text(&resolver, &ids, "nai"),
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("nai")),
         SurfaceKeyOutcome::Unresolved
     );
 }
@@ -109,7 +116,7 @@ fn alias_follows_its_first_id() {
 fn minus_one_is_hide() {
     let (resolver, ids) = resolver_and_ids();
     assert_eq!(
-        resolve_for_text(&resolver, &ids, "-1"),
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("-1")),
         SurfaceKeyOutcome::Hide
     );
 }
@@ -119,9 +126,57 @@ fn unreadable_key_is_unresolved() {
     let (resolver, ids) = resolver_and_ids();
     for key in ["shiranai", "", "-2", "4294967296"] {
         assert_eq!(
-            resolve_for_text(&resolver, &ids, key),
+            resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key(key)),
             SurfaceKeyOutcome::Unresolved,
             "{key:?}"
         );
     }
+}
+
+#[test]
+fn alias_belongs_to_its_speaker() {
+    let (resolver, ids) = resolver_and_ids();
+    assert_eq!(
+        resolve_for_text(
+            &resolver,
+            &ids,
+            &ActorKey::from("0"),
+            SurfaceRef::Key("egao")
+        ),
+        SurfaceKeyOutcome::Unresolved,
+        "本体は相方の別名を引かない"
+    );
+}
+
+#[test]
+fn resolved_id_skips_the_alias_and_checks_the_shell() {
+    let world = EmoWorld::build(&parse(
+        "surface10
+{
+}
+surface20
+{
+}
+kero.surface.alias
+{
+10,[20]
+}
+",
+    ));
+    let resolver = SurfaceResolver::from_keys(world.alias_snapshot());
+    let ids: BTreeSet<u32> = world.surface_ids().collect();
+    assert_eq!(
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Key("10")),
+        SurfaceKeyOutcome::Show(20),
+        "台本の鍵は別名を通る"
+    );
+    assert_eq!(
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Id(10)),
+        SurfaceKeyOutcome::Show(10)
+    );
+    assert_eq!(
+        resolve_for_text(&resolver, &ids, &kero(), SurfaceRef::Id(30)),
+        SurfaceKeyOutcome::Unresolved,
+        "面の表に無い番号は解けない"
+    );
 }

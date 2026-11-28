@@ -32,7 +32,7 @@ fn two_roots(tmp: &TempPath) -> (PathBuf, PathBuf, BasewareRoots) {
     (top, low, roots)
 }
 
-fn resolved(roots: &BasewareRoots) -> ResolvedRoots {
+pub(super) fn resolved(roots: &BasewareRoots) -> ResolvedRoots {
     ResolvedRoots {
         roots: roots.clone(),
         origin: RootsOrigin::EnvVar,

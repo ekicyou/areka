@@ -9,9 +9,9 @@
 //!
 //! [`spawn_seriko`] は解決テーブル・静的 bind 集合・出力先を受け、独立スレッド上で
 //! [`areka_actor::run_inbox`] ループを回す。各発火は到着順（FIFO・単一スレッド）に
-//! `cue_target_of` で分類され、Shell 系 `Emote{key}` のみが「解決（[`SurfaceResolver`]）→
-//! 状態確定（[`ScopeStates::apply`]）→発行（[`emit_display`]）」の一本経路を通る。状態確定から
-//! 表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
+//! `cue_target_of` で分類され、Shell 系 `Emote{key}`（と別名を通さない `ShowSurface{id}`）が
+//! 「解決（[`SurfaceResolver`]）→状態確定（[`ScopeStates::apply`]）→発行（[`emit_display`]）」の
+//! 一本経路を通る。状態確定から表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
 //! 同じ発行点を使う。broadcast で seriko は全 cue を受け取るため、担当外
 //! （非 Shell）・純粋 Wait の受信は「正常な担当外受信」＝良性 `debug!`＋skip（action を無視し
 //! duration を honor）、名前形バルーン key（NameForm）は文字の層が読むので `debug!`＋skip、
@@ -51,7 +51,7 @@ use crate::bind::BindResolver;
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
-use crate::skin_facts::{SkinFacts, balloon_missing, surface_missing};
+use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
 use crate::table::AnimationTable;
 
@@ -293,6 +293,9 @@ fn judge(facts: &SkinFacts, cue: &TalkCue) -> Option<DetectionPoint> {
     let scope = cue.actor.as_str().parse::<u32>().ok()?;
     match &cue.command {
         CueCommand::Emote { key } => surface_missing(facts, scope, key),
+        CueCommand::ShowSurface { id } => {
+            (facts.shell_has(scope, *id) == Some(false)).then_some(DetectionPoint::SurfaceAbsent)
+        }
         CueCommand::BalloonSurface { key } => balloon_missing(facts, scope, key),
         _ => None,
     }
@@ -583,7 +586,7 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
 ///
 /// - [`SerikoMsg::Close`] → `Break`（正常終了）。
 /// - [`SerikoMsg::Cue`] → 演者側 relevance（`cue_target_of`・単一権威）で担当（Shell）を選別し、
-///   `Emote{key}`／`BalloonSurface` のみが解決層へ進む一本経路。担当外（非 Shell・純粋 Wait）は
+///   `Emote{key}`／`ShowSurface{id}`／`BalloonSurface` のみが解決層へ進む一本経路。担当外（非 Shell・純粋 Wait）は
 ///   良性 `debug!`＋skip（正常経路・duration honor）、破損入力は `warn!`/`error!`＋skip。常に `Continue`。
 ///   `cue_target_of == None` 枝の内側（Wait 判定より前）に `\![bind]` 名前自己選別分岐を持ち、
 ///   名前が `bind` か `bind-noevent` のキャリアだけを着せ替えの腕（`actor_bind.rs`）へ渡す。
@@ -773,10 +776,21 @@ fn dispatch_message<O: SurfaceOutput>(
         return ControlFlow::Continue(());
     }
 
-    // Shell 系の command 内訳。BalloonSurface は上で処理済みゆえ、ここへ来るのは Emote{key} のみ。
-    let key = match &cue.command {
-        CueCommand::Emote { key } => key,
-        // cue_target_of が Shell と分類する残りの variant は Emote のみ。
+    // Shell 系の command 内訳。BalloonSurface は上で処理済み。
+    let target = match &cue.command {
+        CueCommand::Emote { key } => {
+            let target = resolver.resolve(&cue.actor, key);
+            if target == SurfaceTarget::Unresolved {
+                tracing::error!(
+                    key = %key,
+                    scope = %cue.actor,
+                    "seriko: surface を解決できず読み飛ばす（未知 alias／範囲外など・R6.1）"
+                );
+                return ControlFlow::Continue(());
+            }
+            target
+        }
+        CueCommand::ShowSurface { id } => SurfaceTarget::Show(*id),
         // 万一新 variant が Shell 分類されたら記録して skip（panic しない）。
         other => {
             tracing::warn!(
@@ -787,16 +801,6 @@ fn dispatch_message<O: SurfaceOutput>(
         }
     };
 
-    // 解釈: Emote{key} を SurfaceTarget へ。Unresolved は error!＋skip（状態不変）。
-    let target = resolver.resolve(key);
-    if target == SurfaceTarget::Unresolved {
-        tracing::error!(
-            key = %key,
-            scope = %cue.actor,
-            "seriko: surface を解決できず読み飛ばす（未知 alias／範囲外など・R6.1）"
-        );
-        return ControlFlow::Continue(());
-    }
     states.note_text_surface(
         &cue.actor,
         target.for_text(&loop_runtime.text_routing().surface_ids),

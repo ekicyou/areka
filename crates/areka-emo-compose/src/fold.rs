@@ -30,7 +30,7 @@ use crate::world::{AliasMap, Records, SurfaceId, SurfaceIndex};
 /// （[`DefRef::Append`]）は展開後その時点で既にある id のみへ追記する（存在条件付き。
 /// 「既にある」は画像だけで存在する面を含む＝[`fold_append`]）。登場順で走査するため、append は「その時点までに積まれた状態」に対して効き、後続で
 /// 定義される surface へは遡及しない（前方参照なし）。alias（[`DefRef::Alias`]）は
-/// `AliasMap` へ収集し、同一キーは登場順で後勝ちとする。
+/// `AliasMap` へ持ち主ごとに収集し、同じ持ち主の同一キーは登場順で後勝ちとする。
 ///
 /// 欠落・不整合はパニックせず `warn` で観測可能化する。
 ///
@@ -68,7 +68,7 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
                 None => {}
             },
             DefRef::Alias(index) => match shell.aliases.get(index) {
-                Some(alias) => fold_alias(world, alias),
+                Some(alias) => fold_alias(world, alias, records),
                 None if records.emits() => {
                     // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
                     tracing::warn!(
@@ -406,17 +406,25 @@ fn has_base_image(world: &World, id: u32) -> bool {
         .is_some_and(|images| images.0.contains_key(&id))
 }
 
-/// `kero.surface.alias` の 1 エントリを `AliasMap` へ収集する。
+/// 別名か面の名前の 1 エントリを持ち主ごとに `AliasMap` へ収集する。
 ///
-/// alias キー → 順序付き数値 id リストを `BTreeMap` へ挿入する。`BTreeMap::insert` は同一キーで
-/// 上書きするため、登場順 single-pass 走査（[`fold_shell_with`]）と併せて重複キーは後勝ちで決定的に
+/// 登場順 single-pass 走査（[`fold_shell_with`]）と併せて、同じ持ち主の同じ鍵は後勝ちで決定的に
 /// なる。id リストはソート・重複除去せず記述順のまま複製する（alias の順序付き
 /// ターゲット列・BindSet の正規化とは別物）。
-fn fold_alias(world: &mut World, alias: &SurfaceAlias) {
-    world
-        .resource_mut::<AliasMap>()
-        .0
-        .insert(alias.key.as_str().to_string(), alias.ids.clone());
+fn fold_alias(world: &mut World, alias: &SurfaceAlias, records: Records) {
+    let inserted = world.resource_mut::<AliasMap>().0.insert(
+        alias.owner,
+        alias.key.as_str().to_string(),
+        alias.ids.clone(),
+    );
+    if !inserted && records.emits() {
+        tracing::warn!(
+            target: "areka_emo_compose",
+            owner = ?alias.owner,
+            key = alias.key.as_str(),
+            "未知の別名の持ち主: スキップ"
+        );
+    }
 }
 
 /// ターゲット記述子を記述順に展開し、除外指定（`!N`／`!a-b`）を減算した id 列を返す。
@@ -580,6 +588,10 @@ pub(crate) fn upsert_surface(
 #[cfg(test)]
 #[path = "fold_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fold_alias_tests.rs"]
+mod alias_tests;
 
 #[cfg(test)]
 #[path = "fold_merge_tests.rs"]

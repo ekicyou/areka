@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use areka_emo_atlas::{AlphaParams, AnimationLimits, AtlasTable, ElementDecoder, WicDecoderArm};
-use areka_emo_compose::EmoWorld;
+use areka_emo_compose::{EmoWorld, SurfaceKeys};
 use areka_emo_present::BalloonLoadError;
 use areka_emo_present::balloon::{
     build_balloon_target_from_faces_with_limits, load_balloon_use_self_alpha, resolve_balloon_faces,
@@ -366,9 +366,9 @@ pub fn build_shell_assets_with_limits(
 
     // `take_world` の 1 つ目は読み込みで組んだ面の表を受け取り、2 つ目から組み直す。EmoWorld は非 Clone・
     // 装着で move 消費ゆえ scope 数だけ要る。同じ `ShellTarget` から作るので内容は毎回同じで、resolver 用の
-    // alias スナップショットは scope 非依存ゆえ最初に組んだ World から一度だけ採る。
+    // 別名の表はキャラクターごとの表を全部持つので、どの World から採っても同じゆえ最初の World から一度だけ採る。
     let mut shells = Vec::with_capacity(scopes.len());
-    let mut resolver_snapshot: Option<BTreeMap<String, Vec<u32>>> = None;
+    let mut resolver_snapshot: Option<SurfaceKeys> = None;
     let mut surface_ids = BTreeSet::new();
     for &scope in scopes {
         let emo_world = target.take_world();
@@ -410,7 +410,7 @@ pub fn build_shell_assets_with_limits(
             },
         ),
     };
-    let resolver = SurfaceResolver::new(aliases);
+    let resolver = SurfaceResolver::from_keys(aliases);
     // カーソルはシェルのフォルダ → `ghost\master` の順でファイルを探す。
     let ghost_kv = read_kv_lenient(&model.shiori.dir.join(DESCRIPT_TXT));
     let cursors = build_shell_cursors(
@@ -560,3 +560,7 @@ mod shell_tests;
 #[cfg(test)]
 #[path = "assets_markers_tests.rs"]
 mod markers_tests;
+
+#[cfg(test)]
+#[path = "assets_alias_tests.rs"]
+mod alias_tests;

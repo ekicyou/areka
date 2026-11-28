@@ -11,6 +11,7 @@ use dola::TimePoint;
 use dola::cue::{CueCommand, CuePayload};
 use dola::time::testing::at_ms;
 
+use super::SurfaceRef;
 use super::box_sync_tests::layout;
 use super::lookahead_tests::{
     ANCHOR, Delivery, EMO2_BOOT_FINAL, EMO2_BOOT_TALK, NINE_WIDE, Rig, Stage, Talk, balloon_model,
@@ -387,7 +388,8 @@ fn a_preview_before_attaching_still_lays_out_on_the_full_text() {
                 LateStart::BoxLayout => rig.attach(actor, &budoux_model(), NINE_WIDE),
                 LateStart::Resolver => {
                     rig.attach(actor, &budoux_model(), NINE_WIDE);
-                    let never = Box::new(|_: &str| SurfaceKeyOutcome::Unresolved);
+                    let never =
+                        Box::new(|_: &ActorKey, _: SurfaceRef<'_>| SurfaceKeyOutcome::Unresolved);
                     let mut rt = rig.runtime.borrow_mut();
                     rt.set_box_layout(&mut rig.world, layout(), never, vec![]);
                 }

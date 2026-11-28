@@ -9,7 +9,7 @@
 //! |---|---|
 //! | `TimedSchedule<T>` | 起点と相対の時刻から、届いた項目を 1 件ずつ取り出す時刻の表（起点を置き直せる） |
 //! | `Due<T>` / `OriginNotice` | 時刻の表から取り出した 1 件・起点の知らせ |
-//! | `CueCommand` | データ系 12 バリアント演出コマンド |
+//! | `CueCommand` | データ系 13 バリアント演出コマンド |
 //! | `CuePayload` | CueSheet 記述時の統一型 |
 //! | `CueSheet` | 相対時刻コマンド列（演出台本） |
 //! | `ActorKey` / `CueTarget` / `Cue` | 演出ドメイン型 |

@@ -337,10 +337,27 @@ pub fn resolve_boot_with(
                 stores: &[],
             },
             pick,
+        )
+        .map_err(|NoBalloon { balloon_stores }| AlertScene::BalloonMissing {
+            balloon_stores,
+            reason: "",
+        }),
+        None => resolve_balloon_or_last_resort(
+            &resolved.roots,
+            &ghost.dir,
+            LastResort::DefaultGhost { booting: &ghost },
+            pick,
+        )
+        .map_err(
+            |BalloonUnresolved {
+                 balloon_stores,
+                 miss,
+             }| AlertScene::BalloonMissing {
+                balloon_stores,
+                reason: miss.as_str(),
+            },
         ),
-        None => resolve_balloon_for_ghost(&resolved.roots, &ghost.dir, pick),
-    }
-    .map_err(|NoBalloon { balloon_stores }| AlertScene::BalloonMissing { balloon_stores })?;
+    }?;
     tracing::info!(event = "balloon_resolved", route = ?balloon.route, dir = %balloon.dir.display(), "バルーンを決めました");
 
     let cfg = ConfigInputs {
@@ -453,6 +470,139 @@ pub fn resolve_balloon_for_ghost(
         },
         pick,
     )
+}
+
+/// 鎖で決まらなかったときの最後の段の入力。
+pub(crate) enum LastResort<'a> {
+    /// 切り替え: 切り替えの直前まで使っていたバルーン（`BootContext.current.balloon`）。
+    Kept(&'a crate::boot_resolve::BalloonDecision),
+    /// 起動: 起動するゴースト（既定のゴースト自身かを見るため）。
+    DefaultGhost {
+        booting: &'a crate::boot_resolve::GhostDecision,
+    },
+}
+
+/// 最後の段でも決まらなかった理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LastResortMiss {
+    /// 今のバルーンのフォルダに descript.txt が無い。
+    KeptMissing { dir: std::path::PathBuf },
+    /// 置き場に既定のゴーストが無い。
+    NoDefaultGhost,
+    /// 起動するゴーストが既定のゴースト自身。
+    BootingIsDefault,
+    /// 既定のゴーストのバルーンも決まらない。
+    DefaultGhostUnresolved,
+}
+
+impl LastResortMiss {
+    /// 記録に載せる理由の綴り。
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            Self::KeptMissing { .. } => "kept_balloon_missing",
+            Self::NoDefaultGhost => "no_default_ghost",
+            Self::BootingIsDefault => "booting_default_ghost",
+            Self::DefaultGhostUnresolved => "default_ghost_unresolved",
+        }
+    }
+}
+
+/// 最後の段でも決まらなかった（起こすゴーストの置き場の列と理由）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BalloonUnresolved {
+    pub balloon_stores: Vec<std::path::PathBuf>,
+    pub miss: LastResortMiss,
+}
+
+impl std::fmt::Display for BalloonUnresolved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.miss.as_str())?;
+        if let LastResortMiss::KeptMissing { dir } = &self.miss {
+            write!(f, " dir={}", dir.display())?;
+        }
+        write!(
+            f,
+            " balloon_store={}",
+            crate::boot_resolve::joined(&self.balloon_stores)
+        )
+    }
+}
+
+/// 1 ゴースト分のバルーンを [`resolve_balloon_for_ghost`] の段の並びで解き、候補が 0 のときだけ最後の段を見る。
+///
+/// 最後の段は候補の一覧に混ぜない。`Kept` は今のバルーンのフォルダに `descript.txt` がファイルとして
+/// 在ればその場所とフォルダ名のまま経路 `Kept` で返す（読めるかは窓を開く段が確かめる）。
+/// `DefaultGhost` は既定のゴーストを同じ鎖で解き、その答えを経路 `DefaultGhost` で返す。
+/// 起動するゴーストが既定のゴースト自身かは、フォルダ名を持てばフォルダ名で、持たなければ場所で比べる
+/// （目録のゴーストは書ける写しへ場所が移りうるし、位置の引数のゴーストは根の外に在りうる）。
+/// 最後の段で決まったときだけ warn `last_resort_balloon_used` を 1 件残し、決まらなかったときは
+/// 記録を残さず呼び手へ返す（呼び手がエラーの 1 件を持つ）。
+pub(crate) fn resolve_balloon_or_last_resort(
+    roots: &areka_ghost::BasewareRoots,
+    ghost_dir: &std::path::Path,
+    last: LastResort<'_>,
+    pick: fn(usize) -> usize,
+) -> Result<crate::boot_resolve::BalloonDecision, BalloonUnresolved> {
+    use crate::boot_resolve::{BalloonDecision, BalloonRoute, NoBalloon};
+
+    let balloon_stores = match resolve_balloon_for_ghost(roots, ghost_dir, pick) {
+        Ok(decision) => return Ok(decision),
+        Err(NoBalloon { balloon_stores }) => balloon_stores,
+    };
+    let decided = match last {
+        LastResort::Kept(current) => current
+            .dir
+            .join("descript.txt")
+            .is_file()
+            .then(|| BalloonDecision {
+                route: BalloonRoute::Kept,
+                dir: current.dir.clone(),
+                folder: current.folder.clone(),
+            })
+            .ok_or_else(|| LastResortMiss::KeptMissing {
+                dir: current.dir.clone(),
+            }),
+        LastResort::DefaultGhost { booting } => {
+            use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+            use areka_ghost::catalog_roots::{find_ghost, same_folder_name, same_root};
+            match find_ghost(roots, DEFAULT_GHOST_FOLDER) {
+                None => Err(LastResortMiss::NoDefaultGhost),
+                Some(default) => {
+                    let is_default = match &booting.folder {
+                        Some(folder) => same_folder_name(folder, DEFAULT_GHOST_FOLDER),
+                        None => same_root(&booting.dir, &default.dir),
+                    };
+                    if is_default {
+                        Err(LastResortMiss::BootingIsDefault)
+                    } else {
+                        resolve_balloon_for_ghost(roots, &default.dir, pick)
+                            .map(|d| BalloonDecision {
+                                route: BalloonRoute::DefaultGhost,
+                                ..d
+                            })
+                            .map_err(|_| LastResortMiss::DefaultGhostUnresolved)
+                    }
+                }
+            }
+        }
+    };
+    match decided {
+        Ok(decision) => {
+            tracing::warn!(
+                event = "last_resort_balloon_used",
+                ghost = %ghost_dir.display(),
+                route = ?decision.route,
+                dir = %decision.dir.display(),
+                balloon_store = %crate::boot_resolve::joined(&balloon_stores),
+                "起こすゴーストのバルーンの候補が無いので、最後の段のバルーンで起こします"
+            );
+            Ok(decision)
+        }
+        Err(miss) => Err(BalloonUnresolved {
+            balloon_stores,
+            miss,
+        }),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -609,6 +759,10 @@ mod balloon_tests;
 #[cfg(test)]
 #[path = "boot_config_roots_tests.rs"]
 mod roots_tests;
+
+#[cfg(test)]
+#[path = "boot_config_last_resort_tests.rs"]
+mod last_resort_tests;
 
 /// ghost 結線ヘルパの headless 単体テスト。
 ///

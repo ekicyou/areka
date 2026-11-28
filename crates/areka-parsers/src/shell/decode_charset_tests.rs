@@ -30,8 +30,8 @@
 
 use crate::charset::{DefaultEncoding, decode};
 use crate::shell::{
-    AliasKey, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape, DefRef,
-    DrawMethod, Element, ElementOptions, ElementPath, Shell, Surface, SurfaceAlias, parse,
+    AliasKey, AliasOwner, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape,
+    DefRef, DrawMethod, Element, ElementOptions, ElementPath, Shell, Surface, SurfaceAlias, parse,
 };
 
 // ---- 固定物 4 種（符号化器から導かない逐語のバイト列）-------------------------
@@ -152,6 +152,7 @@ fn expected_shell() -> Shell {
         aliases: vec![SurfaceAlias {
             key: AliasKey::new("せいかん".to_string()),
             ids: vec![10, 20],
+            owner: AliasOwner::Character(1),
         }],
         animation_sort: None,
         collision_sort: None,

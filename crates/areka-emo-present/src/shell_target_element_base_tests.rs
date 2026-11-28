@@ -377,18 +377,18 @@ fn undrawable_warning_repeats_once_per_load() {
     assert_eq!(twice, 2 * once, "読み込み 2 回でちょうど 2 倍");
 }
 
-/// `blend-*` と旧い別名の行は、見出しを展開せず 1 行 1 件の `warn!`（見出し・element番号・書かれた語）で、
+/// 描けない語の行は、見出しを展開せず 1 行 1 件の `warn!`（見出し・element番号・書かれた語）で、
 /// 読み込み 2 回でちょうど 2 倍。
 #[test]
-fn blend_line_warns_once_per_line_with_heading_element_and_written_word() {
+fn undrawable_line_warns_once_per_line_with_heading_element_and_written_word() {
     let text = concat!(
         "charset,UTF-8\n",
         "surface0-3\n{\n",
         "element0,base,body.png,0,0\n",
-        "element1,blend-multiply,face.png,1,1\n",
+        "element1,blend-add-glow,face.png,1,1\n",
         "}\n",
         "surface.append0-9\n{\n",
-        "element2,overlaymultiply,face.png,1,1\n",
+        "element2,blend-color-dodge-glow-fast,face.png,1,1\n",
         "}\n",
     );
     let undrawn_lines = |events: &[CapturedEvent]| -> Vec<String> {
@@ -401,17 +401,31 @@ fn blend_line_warns_once_per_line_with_heading_element_and_written_word() {
         undrawn_lines(&load_events(text, 1)),
         vec![
             format!(
-                "{UNDRAWN_WARN}|element=\"1\"|heading=\"surface0-3\"|method=\"blend-multiply\""
+                "{UNDRAWN_WARN}|element=\"1\"|heading=\"surface0-3\"|method=\"blend-add-glow\""
             ),
             format!(
-                "{UNDRAWN_WARN}|element=\"2\"|heading=\"surface.append0-9\"|method=\"overlaymultiply\""
+                "{UNDRAWN_WARN}|element=\"2\"|heading=\"surface.append0-9\"|method=\"blend-color-dodge-glow-fast\""
             ),
         ]
     );
     assert_eq!(undrawn_count(&load_events(text, 2)), 4);
 }
 
-/// 描ける重ね方の語の行は描けない行として記録しない。
+/// 光る語の行は 1 行 1 件の「描けない描画メソッド」の `warn!` になる。
+#[test]
+fn glow_word_row_warns_once_per_row() {
+    let text = concat!(
+        "charset,UTF-8\n",
+        "surface0\n{\n",
+        "element0,base,body.png,0,0\n",
+        "element1,blend-add-glow,face.png,1,1\n",
+        "element2,blend-add-glow-fast,face.png,1,1\n",
+        "}\n",
+    );
+    assert_eq!(undrawn_count(&load_events(text, 1)), 2);
+}
+
+/// 描ける語（重ね方の語・ブレンドと重ね方の正規の名・別名）の行は描けない行として記録しない。
 #[test]
 fn drawable_compose_words_warn_nothing() {
     let text = concat!(
@@ -424,6 +438,11 @@ fn drawable_compose_words_warn_nothing() {
         "element4,replace,face.png,1,1\n",
         "element5,asis,face.png,1,1\n",
         "element6,reduce,face.png,1,1\n",
+        "element7,blend-multiply,face.png,1,1\n",
+        "element8,d2d-multiply,face.png,1,1\n",
+        "element9,overlaymultiply,face.png,1,1\n",
+        "element10,d2d-xor,face.png,1,1\n",
+        "element11,d2d-screen-source-atop,face.png,1,1\n",
         "}\n",
     );
     assert_eq!(undrawn_count(&load_events(text, 1)), 0);

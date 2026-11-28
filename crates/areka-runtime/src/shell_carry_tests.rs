@@ -331,6 +331,7 @@ fn emitted_cues_fire_at_the_frame_time() {
         )],
     );
     assert_eq!(sink.0.len(), 2);
+    assert_eq!(sink.0[0].command, CueCommand::ShowSurface { id: 3 });
     for cue in &sink.0 {
         assert_eq!(cue.fire_time, frame_now);
         assert_eq!(cue.at, TimeSpan::ZERO);

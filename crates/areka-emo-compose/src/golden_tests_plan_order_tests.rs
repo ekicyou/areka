@@ -42,7 +42,7 @@ fn emo2_plan_matches_cpu_ops() {
             plan.items.iter().all(|i| matches!(
                 i,
                 PlanItem::Image {
-                    mix: Mix::SourceOver,
+                    mix: Mix::SOURCE_OVER,
                     range: None,
                     ..
                 }

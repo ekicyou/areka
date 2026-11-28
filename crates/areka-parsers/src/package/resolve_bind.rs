@@ -163,7 +163,7 @@ pub(super) fn read_bindgroup_defaults(
 
 /// キーの頭（`sakura.`＝0・`kero.`＝1・`char{N}.`＝N は 2 以上の数字だけ）からスコープ番号を決め、
 /// 残りを返す。どれでもないキー（`char0.`・`char1.` を含む）は `None`（読まない）。
-fn split_scope(key: &str) -> Option<(u32, &str)> {
+pub(crate) fn split_scope(key: &str) -> Option<(u32, &str)> {
     if let Some(rest) = key.strip_prefix(SAKURA_SCOPE_PREFIX) {
         return Some((0, rest));
     }

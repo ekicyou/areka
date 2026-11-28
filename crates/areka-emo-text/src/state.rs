@@ -607,7 +607,10 @@ impl TextLayerState {
             // variant 追加時にコンパイラが再検討を強制するため。整数の `BalloonSurface` は
             // seriko の担当。`Wait` の時間は envelope duration が担い上流が後続 cue の時刻へ
             // 焼き込み済みなので、ここで遅延を足してはならない（二重待ち）。
-            CueCommand::Emote { .. } | CueCommand::BalloonSurface { .. } | CueCommand::Wait => {
+            CueCommand::Emote { .. }
+            | CueCommand::ShowSurface { .. }
+            | CueCommand::BalloonSurface { .. }
+            | CueCommand::Wait => {
                 tracing::debug!(actor = %cue.actor, command = ?cue.command, "文字状態機械が消費しない cue を無視（上流 routing の対象外流入）");
             }
         }
