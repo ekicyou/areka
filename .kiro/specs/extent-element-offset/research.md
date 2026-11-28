@@ -243,6 +243,8 @@
 | `dot_sakura-sakura100.tsv` | 39 | 39 | 0 |
 | `dot_sakura-sakura50.tsv` | 22 | 20 | 2（面 12・面 22 が `EmptyComposition`） |
 
+- 敷き物の確かめ（2026-11-28・直す前）: 表示側の実 GPU テスト（`screen_offscreen_gpu_tests`）から透明の敷き物（`c.png` の element と atlas の行）だけを外すと、`container_equals_scaled_native_answer_without_seams_at_k125_on_real_gpu` が赤になった（「書き出しは原寸」の比べで外形が 9×12・期待 16×12）。k＝1 の 1 本と、コマ替えの 1 本は緑のまま。敷き物を戻すと 3 本とも緑。
+
 #### 道具の手順（4.1 で作り直すとき）
 
 1. 下の中身を `crates/areka-emo-present/tests/extent_sample_probe.rs` に置く（コミットしない・`git add` しない）。依存は emo-present の今の依存と dev-dependency（`areka-emo-atlas`・`areka-emo-compose`・`windows`・`sample-ghost-kit`）だけで、`Cargo.toml` は触らない。
