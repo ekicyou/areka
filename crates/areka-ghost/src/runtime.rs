@@ -736,10 +736,10 @@ pub fn boot_with_balloon(
         ),
         SystemVarWiring::Custom(src) => crate::translate_wiring::split_source(src),
     };
-    let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(ghost_layer_port(
-        sylphya_reader.clone(),
-        ghost_asker.clone(),
-    ));
+    let prop_write_port = ghost_layer_port(sylphya_reader.clone(), ghost_asker.clone());
+    #[cfg(test)]
+    let prop_write_port = property_set_tests::slowed_port(prop_write_port);
+    let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(prop_write_port);
     let translate_source = settled_source(prop_writes.clone(), translate_source);
     let system_var_source = settled_source(prop_writes.clone(), system_var_source);
     // 展開は写しの源から組み、MAKOTO は素通し。
@@ -827,6 +827,10 @@ pub fn boot_with_balloon(
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "runtime_property_set_tests.rs"]
+mod property_set_tests;
 
 #[cfg(test)]
 #[path = "runtime_origin_tests.rs"]
