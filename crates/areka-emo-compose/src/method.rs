@@ -262,7 +262,7 @@ pub(crate) fn is_known_name(name: &str) -> bool {
 
 #[cfg(test)]
 #[path = "method_words_tests.rs"]
-mod words_tests;
+mod method_words_tests;
 
 #[cfg(test)]
 mod tests {
