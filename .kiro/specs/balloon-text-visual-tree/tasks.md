@@ -30,9 +30,9 @@
   - _Boundary: wintf readback_
   - _Dispatch: standard — 今の文字の層の待たない読み戻しの道を wintf へ移す_
   - _Requirements: 3.8, 8.2, 8.3_
-- [ ] 2.2 (P) 閉じ方を依りうる項だけに掛け、写しの候補の対の取れない項を写した後に描く範囲へ足す
+- [x] 2.2 (P) 閉じ方を依りうる項だけに掛け、写しの候補の対の取れない項を写した後に描く範囲へ足す
   - `draw_content.rs` の末尾に印の部品 `DrawRangeIndependent` を足し、`builder.rs` の節の問い合わせから `command.rs` の `DrawItem` の欄へ運び、`diff.rs` で `DamageEntry.range_free` を「印あり・1:1（`linear` がビットで恒等・`origin` が整数）・`unbounded` でない・縮める `HIGH_QUALITY_CUBIC` でない・`DISSOLVE` の印ほか写しから外す印が無い」の全部で真にする（`id`・`shape` には入れない）
-  - `damage.rs` の閉じ方（描く矩形を交わる項で広げる規則）を、まとめと `range_free` でない件だけに掛ける。`scroll_check` の対の取れない項（足された・消えた・版の上がった項）を写しを捨てる理由にせず、前の項は範囲を写しの量だけずらしたもの、今の項は範囲を、`r_out` で切って写した後に描く範囲へ足す（その写しの `exposed_area` に数え、閉じ方を掛ける）。写しの先を覆えば写しを落とし、全面に届けば今どおり `full`。ほかの写さない条件と `wintf::damage` の行の欄は変えない
+  - `damage.rs` の閉じ方（描く矩形を交わる項で広げる規則）を、まとめと `range_free` でない件だけに掛ける。`scroll_check` の対の取れない項（足された・消えた・版の上がった項）を写しを捨てる理由にせず、前の項は範囲を写しの量だけずらしたもの、今の項は範囲を、写しの先 D で切って写した後に描く範囲へ足す（その写しの `exposed_area` に数え、閉じ方を掛ける）。写しの先を覆えば写しを落とし、全面に届けば今どおり `full`。ほかの写さない条件と `wintf::damage` の行の欄は変えない
   - 触る前に `draw-methods-blend` のセッションへ `draw_content.rs` の末尾・`builder.rs`・`command.rs`・`diff.rs` の触る行を伝えて確かめる。`range_free` は相手の `DISSOLVE` の印が立つ件で必ず偽にする
   - `damage_tests.rs`・`diff_tests.rs`・新しい `composite_damage_range_free_tests.rs`（WARP・バイト）に design の Testing Strategy「wintf の決まり」の件を足して緑にする。今の写しのテストで対の取れない項で写しを捨てることを固めていた所は、新しい答え（写しを残し範囲を足す）へ書き替える
   - `visual/draw/README.md` の「計画」「写し」の節の説明を新しい決まりに直す（README で重なる行が出たら後に着地する側がマージする）
@@ -191,3 +191,7 @@
   - _Depends: 6.1, 6.2, 7.2, 8.1, 8.2, 8.3_
   - _Dispatch: standard — 実機の手順と記録の確かめ_
   - _Requirements: 9.8, 10.1, 10.2, 10.3_
+
+## Implementation Notes
+- WARP で、色つきの字（`ENABLE_COLOR_FONT`）を記録した命令の列は、記録に使った DC を先に離すと再生・解放で d2d1.dll が 0xC0000005 で落ちる。行の命令の列を記録する DC は、その命令の列より長く生かす（3.3・4.3）。
+- `range_free` は `diff.rs` の `item_entry` の `&&` の並び。`draw-methods-blend` の `EntryKind::Draw { unscrollable }` が入ったら、後に着地する側が `&& !unscrollable` を 1 項と、偽になる `diff_tests` を 1 件足す。damage.rs の scroll_check の除外の確かめの行と damage_tests.rs の `EntryKind::Draw` の字面は向こうの枝が直す。

@@ -430,6 +430,7 @@ fn entry(id: u64) -> DamageEntry {
         exact: [1.0, 1.0, 4.0, 4.0],
         linear: [1.0, 0.0, 0.0, 1.0],
         origin: [1.0, 1.0],
+        range_free: false,
     }
 }
 

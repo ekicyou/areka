@@ -21,6 +21,7 @@ pub(crate) type NodeData = (
     Option<&'static VisualVersion>,
     Option<&'static Name>,
     Option<&'static VisualGroup>,
+    Has<DrawRangeIndependent>,
 );
 
 /// 組む木の枠。今の呼び出しは `Root`。
@@ -113,7 +114,7 @@ pub(crate) fn build(
         ),
     };
     if shift.is_none()
-        && let Ok((_, _, _, Some(c), version, _, _)) = nodes.get(root)
+        && let Ok((_, _, _, Some(c), version, _, _, independent)) = nodes.get(root)
     {
         out.push(draw_item(
             root,
@@ -121,6 +122,7 @@ pub(crate) fn build(
             c,
             Matrix3x2::identity(),
             c.local_aabb,
+            independent,
         ));
     }
     // 開いている切り抜き: (深さ, 閉じる命令, その下の有効な矩形)。
@@ -138,7 +140,8 @@ pub(crate) fn build(
             out.push(open.pop().unwrap().1);
         }
         let eff = open.last().map_or(viewport, |(.., e)| *e);
-        let Ok((visual, arrangement, world, content, version, name, group)) = nodes.get(entity)
+        let Ok((visual, arrangement, world, content, version, name, group, independent)) =
+            nodes.get(entity)
         else {
             error!(
                 root = %format_entity_name(root, root_name),
@@ -238,6 +241,7 @@ pub(crate) fn build(
                 c,
                 world.world_mat,
                 world.content_world_aabb,
+                independent,
             ));
         }
     }
@@ -253,6 +257,7 @@ fn draw_item(
     c: &VisualDrawContent,
     world_mat: Matrix3x2,
     world_aabb: Aabb,
+    range_independent: bool,
 ) -> DrawCommand {
     DrawCommand::Draw(DrawItem {
         hash: hash_draw(
@@ -269,6 +274,7 @@ fn draw_item(
         command_list: c.command_list.clone(),
         interpolation_mode: c.interpolation_mode,
         mix_mode: c.mix_mode,
+        range_independent,
     })
 }
 

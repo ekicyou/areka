@@ -111,6 +111,7 @@ fn draw(content: &VisualDrawContent, world_mat: Matrix3x2, mix: MixMode) -> Draw
         command_list: content.command_list.clone(),
         interpolation_mode: content.interpolation_mode,
         mix_mode: mix,
+        range_independent: false,
     })
 }
 

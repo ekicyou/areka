@@ -132,7 +132,7 @@ pub(crate) fn plan(input: &PlanInput<'_>) -> ComposePlan {
     // 根の命令の列を持つ描画面では写さない（下に何が描かれているか決められない）
     if !input.root_present {
         let mut take = |c: &Candidate| {
-            let Some((dx, dy, dst)) = scroll_check(prev, now, c, surface) else {
+            let Some((dx, dy, dst, lone)) = scroll_check(prev, now, c, surface) else {
                 return false;
             };
             let k = shifts.len();
@@ -141,9 +141,14 @@ pub(crate) fn plan(input: &PlanInput<'_>) -> ComposePlan {
                 // `dst` は描画面の中なので負でない
                 dst: (dst.left as u32, dst.top as u32),
             });
-            for band in bands(c.r_out, dst).into_iter().filter(|b| !b.is_empty()) {
-                rects.push(band);
-                band_of.push(Some(k));
+            // 版の上がった項は前と今の両方が同じ範囲を出す
+            let start = rects.len();
+            let lone = lone.into_iter().map(|r| r.intersect(dst));
+            for band in bands(c.r_out, dst).into_iter().chain(lone) {
+                if !band.is_empty() && !rects[start..].contains(&band) {
+                    rects.push(band);
+                    band_of.push(Some(k));
+                }
             }
             taken_prev[c.prev.clone()].fill(true);
             taken_now[c.now.clone()].fill(true);
@@ -207,8 +212,8 @@ pub(crate) fn plan(input: &PlanInput<'_>) -> ComposePlan {
         return ComposePlan::Full(FullReason::Undecidable);
     }
     // 絵を変形して描く件の答えは描く範囲（件の範囲 ∩ 切り抜き）で 1 段変わりうる（WARP で測った）ので、
-    // 描く矩形（写しの帯も）を交わる件とまとめの範囲で閉じる＝件とまとめを丸ごと描く。中身は見えないので
-    // 全部の件で閉じる
+    // 描く矩形（写しの帯も）を交わる件とまとめの範囲で閉じる＝件とまとめを丸ごと描く。中身は見えないので、
+    // 範囲に依らないと宣言された件のほかは全部の件で閉じる
     // shortcut: 1 つの矩形につき最悪 O(n²)、件が多くて重ければ範囲で引ける表にする
     for r in rects.iter_mut() {
         loop {
@@ -216,6 +221,7 @@ pub(crate) fn plan(input: &PlanInput<'_>) -> ComposePlan {
             for e in now
                 .iter()
                 .filter(|e| matches!(e.kind, EntryKind::Draw { .. } | EntryKind::Group { .. }))
+                .filter(|e| !e.range_free)
             {
                 if !e.bounds.intersect(grown).is_empty() {
                     grown = grown.union(e.bounds.intersect(surface));
@@ -382,13 +388,14 @@ fn covered(target: PxRect, rects: &[PxRect]) -> bool {
     rest.is_empty()
 }
 
-/// 候補を入れ物の中の写しで済ませてよいか（根の命令の列の条件は呼び手が見る）。よければ `(dx, dy)` と写しの先 `D`。
+/// 候補を入れ物の中の写しで済ませてよいか（根の命令の列の条件は呼び手が見る）。よければ `(dx, dy)` と写しの先 `D` と、
+/// 写した後に描き直す範囲（対の取れない前の項をずらした範囲と今の項の範囲。写しの先で切るのは呼び手）。
 fn scroll_check(
     prev: &[DamageEntry],
     now: &[DamageEntry],
     c: &Candidate,
     surface: PxRect,
-) -> Option<(i32, i32, PxRect)> {
+) -> Option<(i32, i32, PxRect, Vec<PxRect>)> {
     // まとめの 1 枚は局所の解像度で描いてから変換で重ねるので、物理の画素の写しと答えが揃わない
     let group = |e: &DamageEntry| matches!(e.kind, EntryKind::Group { .. });
     // 親の鎖に図形の切り抜きとまとめが無い（E の id が親の鎖を含むので、前の鎖も同じ）
@@ -454,16 +461,13 @@ fn scroll_check(
     }
     // |dx| < 幅なので i32 に収まる
     let (dx, dy) = (dx as i32, dy as i32);
-    // 対の取れない前の項は切り抜きの外へ出て、今の項は露出した帯に入っただけ
     let hits = |b: PxRect| !b.intersect(c.r_out).is_empty();
-    let mut lone_prev = sub_prev.iter().zip(&paired_prev).filter(|(_, p)| !**p);
-    if lone_prev.any(|(e, _)| hits(e.bounds.offset(dx, dy)))
-        || lone_now
-            .iter()
-            .any(|&j| hits(sub_now[j].bounds.offset(-dx, -dy)))
-    {
-        return None;
-    }
+    // 写しの先で前と違いうるのは、対の取れない前の項がずれて残る所と、対の取れない今の項が描かれる所だけ
+    let lone_prev = sub_prev.iter().zip(&paired_prev).filter(|(_, p)| !**p);
+    let lone: Vec<PxRect> = lone_prev
+        .map(|(e, _)| e.bounds.offset(dx, dy))
+        .chain(lone_now.iter().map(|&j| sub_now[j].bounds))
+        .collect();
     // 部分木の外で親の鎖でもない項は、下にも上にも重ならない
     let outside = |list: &[DamageEntry], sub: &Range<usize>, chain: &[usize]| {
         (0..list.len())
@@ -476,5 +480,5 @@ fn scroll_check(
     // 写しの先が空でない（元も先も描画面の中）
     let r_in = c.r_in.intersect(surface);
     let dst = r_in.intersect(r_in.offset(dx, dy));
-    (!dst.is_empty()).then_some((dx, dy, dst))
+    (!dst.is_empty()).then_some((dx, dy, dst, lone))
 }

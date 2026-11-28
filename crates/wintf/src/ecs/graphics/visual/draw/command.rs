@@ -47,6 +47,8 @@ pub struct DrawItem {
     pub command_list: ID2D1CommandList,
     pub interpolation_mode: D2D1_INTERPOLATION_MODE,
     pub mix_mode: MixMode,
+    /// 節が `DrawRangeIndependent` を持つ。
+    pub range_independent: bool,
 }
 
 /// 軸に沿う矩形の切り抜き。

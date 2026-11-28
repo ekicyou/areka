@@ -49,6 +49,7 @@ fn entry(id: u64, kind: EntryKind, b: PxRect) -> DamageEntry {
         exact: [b.left as f32, b.top as f32, b.right as f32, b.bottom as f32],
         linear: [1.0, 0.0, 0.0, 1.0],
         origin: [b.left as f32, b.top as f32],
+        range_free: false,
     }
 }
 
@@ -531,9 +532,27 @@ fn s6_non_source_over_item_falls_back() {
     assert_falls_back(&input(&prev, &now));
 }
 
+/// 写しを残し、写しの先 D (10,10)-(55,60) の中の `lone` を帯 (55,10)-(60,60) と同じく描き直す。
+fn assert_shift_redraws(i: &PlanInput<'_>, lone: PxRect) {
+    let p = partial(plan(i));
+    assert_eq!(
+        p.shifts,
+        vec![RegionShift {
+            src: rect(15, 10, 60, 60),
+            dst: (10, 10),
+        }],
+        "{p:?}"
+    );
+    assert_eq!(
+        p.rects,
+        vec![rect(55, 10, 60, 60), lone, rect(70, 70, 90, 80)]
+    );
+    assert_eq!(p.exposed_area, 5 * 50 + lone.area());
+}
+
 #[test]
-fn s7_unpaired_item_staying_inside_the_clip_falls_back() {
-    // 前にだけ在る件がずらしても切り抜きの中に残る
+fn s7_unpaired_item_inside_the_clip_keeps_shift_and_redraws_its_range() {
+    // 前にだけ在る件がずらしても切り抜きの中に残る: ずらした (25,45)-(45,55) を描き直す
     let (mut prev, now) = clip_case(rect(10, 10, 60, 60), -5.0, 0.0);
     prev[2].end = 6;
     prev[4].end = 5;
@@ -543,8 +562,8 @@ fn s7_unpaired_item_staying_inside_the_clip_falls_back() {
     );
     prev[0].end = 7;
     prev[6].end = 7;
-    assert_falls_back(&input(&prev, &now));
-    // 今にだけ在る件が露出した帯の外（写しの先）に入る
+    assert_shift_redraws(&input(&prev, &now), rect(25, 45, 45, 55));
+    // 今にだけ在る件が露出した帯の外（写しの先）に入る: 今の範囲を描き直す
     let (prev, mut now) = clip_case(rect(10, 10, 60, 60), -5.0, 0.0);
     now[2].end = 6;
     now.insert(
@@ -553,7 +572,7 @@ fn s7_unpaired_item_staying_inside_the_clip_falls_back() {
     );
     now[0].end = 7;
     now[6].end = 7;
-    assert_falls_back(&input(&prev, &now));
+    assert_shift_redraws(&input(&prev, &now), rect(30, 45, 50, 55));
 }
 
 #[test]
@@ -572,4 +591,156 @@ fn s9_empty_destination_falls_back() {
     assert!(p.shifts.is_empty(), "{p:?}");
     // E の中の件は描画面の外にしか描かないので、普通の範囲は外の描き換えだけ
     assert_eq!(p.rects, vec![rect(70, 70, 90, 80)]);
+}
+
+// ---- 範囲に依らない件と、写しの候補の中の対の取れない項 ----
+
+/// 今の位置 (0,10k)-(100,10k+14) の互いに重なる 8 行が、前の位置から 10 上へ送られた列（描画面の全面の候補）。
+fn rows(free: bool) -> (Vec<DamageEntry>, Vec<DamageEntry>) {
+    let now: Vec<DamageEntry> = (0..8)
+        .map(|k| DamageEntry {
+            range_free: free,
+            ..item(10 + k, rect(0, 10 * k as i32, 100, 10 * k as i32 + 14))
+        })
+        .collect();
+    let prev = now
+        .iter()
+        .map(|e| shifted(e, e.id + 100, 0.0, 10.0))
+        .collect();
+    (prev, now)
+}
+
+const ROWS_SHIFT: RegionShift = RegionShift {
+    src: PxRect {
+        left: 0,
+        top: 10,
+        right: 100,
+        bottom: 80,
+    },
+    dst: (0, 0),
+};
+const ROWS_BAND: PxRect = PxRect {
+    left: 0,
+    top: 70,
+    right: 100,
+    bottom: 80,
+};
+
+fn free_item(id: u64, b: PxRect) -> DamageEntry {
+    DamageEntry {
+        range_free: true,
+        ..item(id, b)
+    }
+}
+
+#[test]
+fn scroll_of_overlapping_range_free_items_copies_and_redraws_only_the_band() {
+    let (prev, now) = rows(true);
+    let p = partial(plan(&input(&prev, &now)));
+    assert_eq!(p.shifts, vec![ROWS_SHIFT]);
+    assert_eq!(p.rects, vec![ROWS_BAND]);
+    assert_eq!(p.shift_area, 100 * 70);
+    assert!(p.shift_area > 0);
+    assert_eq!(p.exposed_area, 100 * 10);
+    assert!(p.exposed_area < 100 * 80);
+    // 帯と交わる行 6・7 を描く
+    assert_eq!(p.items_redrawn, 2);
+}
+
+#[test]
+fn scroll_of_overlapping_range_dependent_items_closes_to_whole_surface() {
+    let (prev, now) = rows(false);
+    assert_eq!(
+        plan(&input(&prev, &now)),
+        ComposePlan::Full(FullReason::CoversSurface)
+    );
+}
+
+#[test]
+fn range_dependent_item_between_range_free_ones_grows_rect_only_to_itself() {
+    let (mut prev, mut now) = rows(true);
+    prev[6].range_free = false;
+    now[6].range_free = false;
+    let p = partial(plan(&input(&prev, &now)));
+    assert_eq!(p.shifts, vec![ROWS_SHIFT]);
+    // 帯 (0,70)-(100,80) が行 6 (0,60)-(100,74) まで広がり、行 5 (0,50)-(100,64) では広がらない
+    assert_eq!(p.rects, vec![rect(0, 60, 100, 80)]);
+    assert_eq!(p.exposed_area, 100 * 20);
+}
+
+#[test]
+fn scroll_with_added_item_over_destination_keeps_shift_and_redraws_its_range() {
+    let (prev, mut now) = rows(true);
+    now.push(free_item(50, rect(10, 65, 30, 75)));
+    let p = partial(plan(&input(&prev, &now)));
+    assert_eq!(p.shifts, vec![ROWS_SHIFT]);
+    // 帯の外の写しの先 (0,0)-(100,70) にかかる所だけを足す
+    assert_eq!(p.rects, vec![ROWS_BAND, rect(10, 65, 30, 70)]);
+    assert_eq!(p.exposed_area, 100 * 10 + 20 * 5);
+    assert_eq!(p.area, p.exposed_area);
+}
+
+#[test]
+fn scroll_with_removed_item_keeps_shift_and_redraws_its_shifted_range() {
+    let (mut prev, now) = rows(true);
+    prev.push(free_item(150, rect(10, 40, 30, 50)));
+    let p = partial(plan(&input(&prev, &now)));
+    assert_eq!(p.shifts, vec![ROWS_SHIFT]);
+    // 前の (10,40)-(30,50) がずれて残る (10,30)-(30,40)
+    assert_eq!(p.rects, vec![ROWS_BAND, rect(10, 30, 30, 40)]);
+    assert_eq!(p.exposed_area, 100 * 10 + 20 * 10);
+}
+
+#[test]
+fn scroll_with_one_or_two_version_bumps_keeps_shift_and_redraws_their_ranges() {
+    for bumped in [&[3usize][..], &[3, 4]] {
+        let (prev, mut now) = rows(true);
+        for &k in bumped {
+            now[k].shape += 1000;
+        }
+        let p = partial(plan(&input(&prev, &now)));
+        assert_eq!(p.shifts, vec![ROWS_SHIFT], "{bumped:?}");
+        // 前と今の両方が同じ今の範囲を出し、1 つにまとまる
+        let want: Vec<PxRect> = std::iter::once(ROWS_BAND)
+            .chain(bumped.iter().map(|&k| now[k].bounds))
+            .collect();
+        assert_eq!(p.rects, want, "{bumped:?}");
+        assert_eq!(
+            p.exposed_area,
+            want.iter().map(|r| r.area()).sum::<u64>(),
+            "{bumped:?}"
+        );
+    }
+}
+
+#[test]
+fn added_range_covering_destination_drops_the_shift() {
+    let (prev, mut now) = rows(true);
+    now.push(free_item(50, rect(0, 0, 100, 70)));
+    let p = partial(plan(&input(&prev, &now)));
+    assert!(p.shifts.is_empty(), "{p:?}");
+    assert_eq!(p.rects, vec![ROWS_BAND, rect(0, 0, 100, 70)]);
+    assert_eq!((p.shift_area, p.exposed_area), (0, 0));
+}
+
+#[test]
+fn added_range_closing_to_whole_surface_is_full_covers_surface() {
+    let (prev, mut now) = rows(true);
+    // 範囲に依りうる件が写しの先にかかると、閉じた矩形が全面に届く
+    now.push(item(50, rect(-5, -5, 200, 200)));
+    assert_eq!(
+        plan(&input(&prev, &now)),
+        ComposePlan::Full(FullReason::CoversSurface)
+    );
+}
+
+#[test]
+fn added_range_dependent_item_partly_over_destination_grows_to_whole_item_and_keeps_shift() {
+    let (prev, mut now) = rows(true);
+    now.push(item(50, rect(10, 65, 30, 75)));
+    let p = partial(plan(&input(&prev, &now)));
+    assert_eq!(p.shifts, vec![ROWS_SHIFT]);
+    // 写しの先の中の (10,65)-(30,70) も帯も、範囲に依りうる件 (10,65)-(30,75) を丸ごと含むまで広がる
+    assert_eq!(p.rects, vec![rect(0, 65, 100, 80), rect(10, 65, 30, 75)]);
+    assert_eq!(p.exposed_area, 100 * 15 + 20 * 10);
 }
