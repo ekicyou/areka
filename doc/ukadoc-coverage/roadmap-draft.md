@@ -632,7 +632,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 70
+count = 71
 snapshot_on = "2026-11-28"
 ```
 
