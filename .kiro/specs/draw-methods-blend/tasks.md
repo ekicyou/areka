@@ -134,7 +134,7 @@
   - _Dispatch: mechanical — 行ごとの文言と状態を設計が与える_
   - _Requirements: 5.3, 10.1_
 
-- [ ] 5.2 (P) §8 と steering の行を足し、起票済みの spec が PR に入ることを確かめる
+- [x] 5.2 (P) §8 と steering の行を足し、起票済みの spec が PR に入ることを確かめる
   - `doc/COMPAT_ARCHITECTURE.md` §8 に design.md の Docs の 9 つの決めを別々の行で足す（既にある行は変えない）
   - `.kiro/steering/tech.md` の 1903 より前の行に「`-source-atop` の語は `SOURCE_ATOP` で描く」を足す
   - `.kiro/specs/draw-methods-glow/brief.md` と roadmap の行が、このブランチの `main` との差分に在ることを確かめる
