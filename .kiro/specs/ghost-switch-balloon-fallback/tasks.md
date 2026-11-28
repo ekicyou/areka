@@ -82,7 +82,7 @@
   - _Dispatch: mechanical — 書き足す中身を要件と設計が与える_
   - _Requirements: 7.1, 7.2, 7.3_
 
-- [ ] 7. 全体の確かめ
+- [x] 7. 全体の確かめ
   - `cargo test -p areka-session` と、記憶の文面のテストを持つ `cargo test -p areka --bin areka session_tests` を回し緑を確かめる。今の鎖・口・記憶・告知のテストが書き換えなしで緑（決めた変更の 2 か所〔告知の場面を組む 2 か所〕を除く）
   - 触ったファイルの行数がどれも 1,000 行の内であること、`cargo fmt --check` と `cargo clippy -p areka-session --all-targets` が通ることを確かめる
   - 足したコメントとテストの注記が CLAUDE.md「## Comments」に沿うこと（spec 名・要件番号なし・各テストに `# 非空虚性`）を確かめる
