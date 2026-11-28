@@ -64,6 +64,7 @@
 5. The areka shall `\![set,property]` の書き込みを、ゴーストの層へ、名前で書く口（`mcp-set-property` と同じ口・同じ問い手）を通して行う（SSP のプロパティはゴーストごと。`mcp-set-property` の層を省いたときの既定もゴーストの層）。名前がどの住み場所（メモリー・速い住み場所・ファイル）に住み、次の起動へ残るかは鍵の表の決めに従い、本 spec では決めない。
 6. When 書き込みが「書けた」で終わったとき, the areka shall 名前と結果を `debug!` の記録に残す（値そのものは記録に載せない）。
 7. When 値の引数が空である（`\![set,property,プロパティ名,]`）とき, the areka shall 空の文字列を値として書く（正典の例が「空で書いて元に戻す」に使う形。SSP の実測でも空の値が書かれる）。
+8. The areka shall プロパティ名の括弧の中の `.`・`/`・`:` を区切りとして読まない（例 `currentghost.sound(bgm.wav).pause`。正典の要素名は「`\![sound,play,～]` などで指定したファイル名/パス/URLそのもの」）。書き・`\![get,property]`・`%property[…]` のどれでも同じ名前として読む。
 
 ### Requirement 2: 書けない名前と書けないとき
 
@@ -93,6 +94,7 @@
 1. While `\![set,property]` の書き込みの返事を待っているあいだ, the areka shall 台本の続きの再生・窓の描画・マウスとキーの応答を止めない。
 2. When 1 つの台本に `\![set,property]` が複数あるとき, the areka shall 台本に書かれた順に書く（同じ名前なら最後の値が残る）。
 3. When 台本 A の `\![set,property]` の書き込みが返事を待っているあいだに次の台本 B が組まれるとき, the areka shall 台本 B の `%property[…]` と `\![get,property,…]` に、A の書き込みの後の値を返す（見えないことがある形は許さない）。
+4. When 同じ台本の中で `\![set,property,プロパティ名,値]` の後に `\![get,property,…,プロパティ名]` が再生されるとき, the areka shall 書いた後の値（書けなかったなら書く前の値）を返す。その時しだいで古い値と新しい値が入れ替わる形は許さない。
 
 ### Requirement 4: `%property[名前]` を台詞へ差し込む
 

@@ -23,7 +23,6 @@
 - 運行の値（SET 有効の 25 項目）を書いたときに窓や音が変わること（届け先は値の側の spec が足す。本 spec の後も断られて記録が残るだけ）。
 - 鍵の表の行の追加・変更（どの名前をどの住み場所に住ませるか・書いてよい名前の範囲）。
 - `\![get,property]`（済み）・`\![embed,…]`・`.ext.*` の `property.get`／`property.set`・非スクリプトの同期読み・MCP の `set_property`・SSTP の受け口。
-- 同じ台本の中で `\![set,property]` の後に置いた `\![get,property]` が書いた値を返すこと（要件に無い。下の「Open Questions」には入れず `research.md` に記録）。
 
 ## Boundary Commitments
 
@@ -41,7 +40,7 @@
 - 番人（`guardian.rs`）・名前で書く口（`kvs.rs`）・読み口（`reader.rs`）の振る舞い。本 spec は `Kvs::set`・`resolve_dotted` を呼ぶだけ。
 - `mcp-set-property` の MCP の道具・本体の書きの列・答えの文（`crates/areka-mcp/`・`crates/areka/src/mcp/`・`doc/ssp-mcp/areka-tools.md`）。
 - kanade（`msg.rs`・`schedule/`・`actor.rs`・`translate.rs`）と host32。kanade の `ScriptExpander` の型は変えない。
-- `\![get,property]` の受け口 `PropGetCueSink` と、起動の記録の受け口 `PropSetCueSink`（`areka.prop.set`）の振る舞い。
+- `\![get,property]` の受け口 `PropGetCueSink` の返すイベント・Reference・`SenderType`（読む前に書きの列の `settle` を待つことだけを足す＝3.4）と、起動の記録の受け口 `PropSetCueSink`（`areka.prop.set`）の振る舞い。
 - 制限の表（`script_restriction`）の行。外から来た台本も同じに扱う（2.12）。
 
 ### Allowed Dependencies
@@ -150,6 +149,8 @@ crates/areka-sylphya/src/keytable_full_key_tests.rs  # 新: フルキーの運�
 - `crates/areka-ghost/src/{test_support,translate_wiring_tests,dispatcher_slot_tests,runtime_tests}.rs`・`crates/areka-ghost/tests/ghost/*.rs`（`common.rs` と `GhostHandles` を分解する 5 ファイル）・`crates/areka-ghost/tests/real_pasta_online.rs`・`crates/areka/src/install/names_tests.rs` — 源の閉包の引数（台本）と `GhostHandles` の新しい欄への追随だけ。
 - `crates/areka-sylphya/src/vocab/dotted.rs` — フルキーの形の表 `SET_EFFECTIVE_FULL_KEYS`（`pub(crate)`）を足す。`SET_EFFECTIVE`・`SOUND_PROP_NAMES` の説明文の「是正していない 2 点」と TODO を、是正した点と残した点の記述に改める。
 - `crates/areka-sylphya/src/keytable.rs` — `rule_of` の 1 段目にフルキーの形の当て方を足す。読めない名前は表の外の決まった行 `UNREADABLE_ROW`（住み場所なし・`Refused(Refusal::Unreadable)`）を返す。`Refusal::Unreadable`・`KeyMatch::Unreadable` を足す。`classify_set` は `Unreadable` を `NotSettable` へ写す。
+- `crates/areka-sylphya/src/key.rs` — `parse_dotted` が括弧の外の `.` だけで区切る（括弧の中の `.`・`/`・`:` は選択子の中身。正典の `currentghost.sound(要素名)` の要素名はファイル名/パス/URL そのもの＝1.8）。括弧の中を半角英字だけ小文字へ畳む今の決まりは変えない。兄弟の試験に `currentghost.sound(bgm.wav).pause`・`currentghost.sound(https://example.com/a.mp3).playing`・括弧の閉じ忘れ・括弧の後の字を足す。
+- `crates/areka-ghost/src/prop_get_sink.rs` — `PropGetCueSink` が書きの列の送信端を持ち、読む前に `settle` を呼ぶ（3.4）。`settle` が `Err` なら `error!(event = "property_get_settle_failed")` を残して読みに進む。返すイベント・Reference・`SenderType` は変えない。
 - `crates/areka-sylphya/src/actor.rs` — `warn_refused` に `Unreadable` の腕（文は新しく 1 つ）。`Set` の腕の写しに `Unreadable` を足す。`canonical_for_write` の説明文（名前で書く道では読めない名前は来ない）。
 - `crates/areka-sylphya/src/{keytable_tests,actor_tests}.rs` — 「読めない名前は自由な鍵（書ける）」の期待を「断る」へ改める。
 - `crates/areka-runtime/src/consumer_ledger.rs` — 担当の種類 `PropertySet` と行 `("set", Some("property"), PropertySet)`。
@@ -227,6 +228,7 @@ flowchart TD
 | 1.5 | ゴーストの層へ同じ口・同じ問い手 | PropWriteQueue（書く口の組み立て） | `reader.kvs(ghost_asker).set(PersistScope::Ghost, …)` | — |
 | 1.6 | 書けたら `debug!`（値は載せない） | PropWriteQueue | `property_set_written` | 分かれ道 |
 | 1.7 | 空の値を書く | ScriptPropSetCueSink | 第 3 引数 `""` | 分かれ道 |
+| 1.8 | 括弧の中の `.` を区切りにしない | sylphya `parse_dotted`（`key.rs`） | `parse_dotted` | — |
 | 2.1 | 書けない名前は書かずに `warn!` 1 件（sylphya と重ねない） | sylphya `warn_refused`・PropWriteQueue（`debug!` だけ） | `WriteOutcome::Refused` | 分かれ道 |
 | 2.2 | 運行の値は届け先が無い区分の `warn!` 1 件 | sylphya `warn_refused`（`RuntimeCommand`） | 同上 | 分かれ道 |
 | 2.3 | 控えたら `info!` | PropWriteQueue | `property_set_withheld` | 分かれ道 |
@@ -242,6 +244,7 @@ flowchart TD
 | 3.1 | 返事を待つあいだ再生・描画・入力を止めない | PropWriteQueue | 受け口は積むだけ | 書いて読み返す |
 | 3.2 | 書かれた順に書く | PropWriteQueue | 1 本のスレッドの FIFO | 書いて読み返す |
 | 3.3 | 返事待ちの書きの後の値を次の台本へ | PropWriteQueue・SourceSettle | `settle`（源の前） | 書いて読み返す |
+| 3.4 | 同じ台本の set の後の get は書いた後の値 | PropWriteQueue・`PropGetCueSink` | `settle`（get の読みの前） | 書いて読み返す |
 | 4.1 | `%property[` から最初の `]` までを 1 つの差し込みに | PropertyVarLexing | `scan_sysvar` | — |
 | 4.2 | `\![get,property]` と同じ値 | PropertyVarFill | `parse_dotted` → `resolve_dotted` | — |
 | 4.3 | 値が無ければ空・`debug!` | PropertyVarFill・PropertyVarResolve | 空の値・`property_var_unreadable`・sylphya の `dotted resolution not found` | — |
@@ -509,7 +512,7 @@ pub(crate) const SET_EFFECTIVE_FULL_KEYS: &[(&str, &str)];
 | `sakura.bind.menu`・`kero.bind.menu`・`char*.bind.menu` | `currentghost.sakura.bind.menu`・`currentghost.kero.bind.menu`・`currentghost.char*.bind.menu` |
 | `pause`・`playing`・`position` | `currentghost.sound.index(*).pause`・`currentghost.sound(*).pause` ほか同形（計 6） |
 
-- 先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）は正典に SET の定めが無いので、フルキーの形を持たない（そのフルキーは根の行で「書けない正準の語彙」のまま）。【仮定】Open Questions 4。
+- 先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）は正典に SET の定めが無いので、フルキーの形を持たない（そのフルキーは根の行で「書けない正準の語彙」のまま）。（設計の討議の決め 5）。
 - 先送りの 1 行（窓の重なり順のプロパティ）は載せない（その追跡 spec の持ち物。`crates/areka-placement/src/zorder_property_deferral_tests.rs` の全ソースの走査が見張る＝sylphya のソースにその語を書かない）。
 - 可視性を `pub(crate)` にするのは、使うのが `keytable.rs` だけだから。`crates/areka-placement` の「`vocab/` の公開 const の名簿」の試験は `pub const` だけを数えるので変わらない。
 - 括弧の中や区切りの名前の綴りは、実装の最初のタスクで ukadoc の `list_propertysystem` の見出しを逐語で引いてから表を固める（関門）。2026-11-28 は ukadoc の窓口が応答せず、英訳の写し（`https://ukagakadreamteam.github.io/ukadoc/manual/list_propertysystem.html`・古い版）で `currentghost.mousecursor`〔.text/.wait/.hand/.grip/.arrow〕・`currentghost.balloon.mousecursor`〔.text/.wait/.arrow〕・`currentghost.scope(ID).surface.num`・`currentghost.scope(ID).seriko.defaultsurface`・`currentghost.seriko.cursor.scope(ID).mouse????list.index(ID2).path` と `…mouse????list(名前).path`・`currentghost.seriko.tooltip.scope(ID).textlist.index(ID2).text` と `…textlist(名前).text` の形だけ確かめた。サウンド・`sticky-window`・`bind.menu`・`animation.num`・`shelllist(…).menu` はその版に載っていない。同じ日の後で ukadoc の窓口が戻り、原文で次を確かめた: `currentghost.sound(要素名).サウンドプロパティ名`・`currentghost.sound.index(ID).サウンドプロパティ名`（書けるのは `position`・`playing`・`pause`。要素名は「`\![sound,play,～]` などで指定したファイル名/パス/URLそのもの」＝括弧の中に `.`・`/`・`:` が入る）・`currentghost.seriko.sticky-window`・`currentghost.mousecursor`・`currentghost.seriko.cursor.scope(ID).mouse????list(当たり判定名).path`（`????` は `up`・`down`・`hover`・`wheel`）・`…mouse????list.index(ID2).path`・`currentghost.seriko.tooltip.scope(ID).textlist(当たり判定名).text`・`…textlist.index(ID2).text`・汎用の `menu`（`currentghost.shelllist` だけで有効）・`sakura.bind.menu`・`kero.bind.menu`・`char*.bind.menu`（`currentghost` だけで有効）。`surface.num`・`seriko.defaultsurface`・`animation.num`・`balloon.mousecursor` の族と、`bind.menu` がどの頭に付くかは、実装の最初のタスクで原文を逐語で引いて固める。
@@ -552,7 +555,7 @@ pub enum KeyMatch {
 pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当て方は上の順
 ```
 - Postconditions: 同じ名前なら `\![set,property]`・MCP の `set_property`・`SylphyaPublisher::set` のどれから来ても同じ行（同じ区分）になる（2.9）。
-- 2.10 の「葉の名前だけでなく」に従い、末尾形の完全一致と葉の行は残す（`surface.num`・`menu` は今のとおり運行の値、`myplugin.name` は今のとおり書けない正準の語彙）。【仮定】Open Questions 3。
+- 2.10 の「葉の名前だけでなく」に従い、末尾形の完全一致と葉の行は残す（`surface.num`・`menu` は今のとおり運行の値、`myplugin.name` は今のとおり書けない正準の語彙）。（設計の討議の決め 4）。
 
 **Implementation Notes**
 - 説明文の改め: `SOUND_PROP_NAMES` の「正典に根拠のない areka 固有の作り 2 点（記録のみ・是正していない）」と TODO を、「2 は是正した（フルキーの形の表を足した）・1 と末尾形の当て方は残した（理由）」の記述へ。`SET_EFFECTIVE` の「是正の予定は…TODO を参照」の文も同じく。`KeyMatch::SetEffective`・`KeyMatch::Free` の説明（「解けない名前」は Free でなくなる）・`rule_of` の説明（「解けない名前は自由な鍵」）を改める。
@@ -567,7 +570,7 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 | Intent | 受け取り手の表に `("set", Some("property"), PropertySet)` を登記する |
 | Requirements | 6.1, 6.2, 6.3 |
 
-- 担当の種類 `CommandConsumer::PropertySet` を足す（`areka_ghost` の `ScriptPropSetCueSink` が名前 `set` と第 1 引数 `property` で自己選別する・runtime の外の担当）。`PropertyWrite`（`areka.prop.set` の `PropSetCueSink`）と担当が違うので使い回さない。【仮定】Open Questions 7。
+- 担当の種類 `CommandConsumer::PropertySet` を足す（`areka_ghost` の `ScriptPropSetCueSink` が名前 `set` と第 1 引数 `property` で自己選別する・runtime の外の担当）。`PropertyWrite`（`areka.prop.set` の `PropSetCueSink`）と担当が違うので使い回さない。（設計の討議の決め 9）。
 - 行は `set` の他の選別子の行の並びに置く。`set` は全部選別子つきなので排他の決まり（同一名で選別子の有無を共存させない）に反しない。
 - 「誰も拾わない `\!`」の判定（`strict_judges`）は `consumer_of` を引くので、表に足せば 6.2 が成り立つ。
 
@@ -582,7 +585,7 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 
 - `sakura-script.toml`: `\![set,property,プロパティ名,値]` と `%property[プロパティ名]` を `implemented`。壊れ方とログ: 書けない名前は sylphya の `warn!` 1 件・控えたは `info!`・失敗は `error!`・引数の欠けは `warn!`・`%property` の値なしは空の文字列と `debug!`。`\![embed,…]` の持ち主を `sakura-embed-directive`。
 - `shiori.toml`: `list_shiori_event:property.get:1`・`property.set:1` の持ち主を `property-ipc-transport`、note の「経路そのものの判断は property-query-channels が持つ」を `property-ipc-transport` へ。
-- `property.toml`: サウンドの 18 行の「語彙表だけを触る spec: property-query-channels」を「…: areka-P0-sylphya-set-ledger」。2.10 で分かれ方が「受理＋警告＋非反映」から運行の値へ変わる 4 行（`currentghost.seriko.sticky-window`・`pause`・`playing`・`position`）の「書き込み」の文を、ほかの SET 有効の行と同じ「型シームの予約のみ・実書込なし」の形へ。【仮定】Open Questions 6。
+- `property.toml`: サウンドの 18 行の「語彙表だけを触る spec: property-query-channels」を「…: areka-P0-sylphya-set-ledger」。2.10 で分かれ方が「受理＋警告＋非反映」から運行の値へ変わる 4 行（`currentghost.seriko.sticky-window`・`pause`・`playing`・`position`）の「書き込み」の文を、ほかの SET 有効の行と同じ「型シームの予約のみ・実書込なし」の形へ。（設計の討議の決め 8）。
 - `doc/COMPAT_ARCHITECTURE.md` §8 に 1 行: 値が無い・読めない名前の `%property` は空の文字列（`debug!`）／`%property[]`・閉じなしは綴りのまま／値は台本を組む時点で決める（同じ台本の前の `\![set,property]` は映らない）／差し込んだ値はタグとして読み直さない（SSP は未測）／`\![set,property]` の名前なし・空・値なしは書かずに `warn!`・余分な引数は捨てる／書けない名前は書かずに sylphya の `warn!` 1 件・運行の値はフルキーでも末尾形でも断る・読めない名前は書く前に断る。根拠は「SSP の実測」の表と正典の沈黙。
 - `doc/ssp-mcp/areka-tools.md` には触らない（7.4）。
 
@@ -619,7 +622,7 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 - **受け口**（`prop_set_script_sink_tests.rs`・偽の列）: 名前と値で 1 件積む・空の値を積む・余分な引数は 3 つ目までで積み `debug!`・名前なし／空／空白だけ／値なしは積まず `warn!` 1 件・`\![set,zorder,…]`・`\![get,property,…]`・`areka.prop.set` は積まない・列が止まっていれば `error!`（1.1・1.7・2.5〜2.7・5.3・8.1）。
 - **列**（`prop_write_queue_tests.rs`・偽の書く口）: 4 つの結果それぞれの記録の水準と件数（`Refused` は列の側の `warn!` 0 件）・3 件を積むと書く口が積んだ順に呼ばれる・遅い書く口でも `enqueue` はすぐ返る（待たない）・`settle` は前に積んだ書きが済むまで返らない・送信端が全部落ちると残りを片づけて抜ける（1.6・2.1〜2.4・3.1〜3.3・8.1）。
 - **源の充填**（`sylphya_wiring_property_tests.rs`・本物の sylphya）: 自由な名前を `Kvs::set` で書いた後、`%property[My.Flag]` の台本で源を呼ぶと写しに値、無い名前・読めない名前は空、`\![get,property]` の受け口（`PropGetCueSink`）が同じ名前で返す値と一致、翻訳用と再生用の源が同じ値（4.2・4.3・4.8）。
-- **書いて読み返す**（`runtime_property_set_tests.rs`・本物の実行系と sylphya・`TickerMode::Disabled`）: 台本 A の `\![set,property,my.flag,v]` の後、台本 B の `%property[MY.FLAG]` と `\![get,property,OnX,my.flag]` が `v`。同じ台本の中の `%property[my.flag]` は書く前の値。台本 A を `\![set,property]` に達する前に打ち切ると書かれない。同じ名前を 2 回書くと後の値。書く口を遅くした列でも B の値は A の書きの後（1.2・1.3・3.2・3.3・4.6・8.2）。本番では `%property` の値はほとんど kanade の翻訳の前の展開で決まるので、読み返しは再生の源の道と翻訳の展開の道の両方を通す形で組む。
+- **書いて読み返す**（`runtime_property_set_tests.rs`・本物の実行系と sylphya・`TickerMode::Disabled`）: 台本 A の `\![set,property,my.flag,v]` の後、台本 B の `%property[MY.FLAG]` と `\![get,property,OnX,my.flag]` が `v`。同じ台本の中の `%property[my.flag]` は書く前の値。台本 A を `\![set,property]` に達する前に打ち切ると書かれない。同じ名前を 2 回書くと後の値。同じ台本の `\![set,property,my.flag,v]\![get,property,OnX,my.flag]` は、書く口を遅くした列でも `OnX` の `Reference0` が `v`（3.4）。`currentghost.sound(bgm.wav).pause` は書きでは運行の値で断られ、読みでも同じ名前として引かれる（1.8）。書く口を遅くした列でも B の値は A の書きの後（1.2・1.3・3.2・3.3・4.6・8.2）。本番では `%property` の値はほとんど kanade の翻訳の前の展開で決まるので、読み返しは再生の源の道と翻訳の展開の道の両方を通す形で組む。
 - **受け取り手の表**: 見本の表に 1 行（`samples_cover_exactly_the_ledger_rows`）・`consumer_of("set", Some("property")) == Some(PropertySet)`・本体の合意の試験で runtime の 11 の受け口のどれにも届かない・受け口の試験で `PropGetCueSink`・`PropSetCueSink` が拾わない（6.1〜6.3）。
 - **既存の試験**: `%` の差し込み・`\![set,…]` の他の第 1 引数・`\![get,property]`・emo2 の実走の試験が緑のまま（5.1〜5.5・8.4）。
 
@@ -628,19 +631,19 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow; // 当�
 - 待ち合わせ（`settle`）はトークの起こしごとと翻訳ごとに 1 回の往復。今の表では名前で書ける鍵はメモリーにしか住まないので、列が空なら往復だけ、積んでいてもメモリーの書きの返事まで。
 - `property_var_names` は台本を 1 回走査する（`scan` を分け合う）。台本に `%property[` が無ければ sylphya へは聞かない。大きな台本でも走査は 1 回で、値の引きは名前の数だけ。
 
-## Open Questions / Risks
+## 設計の討議の決め（2026-11-28・全議題を推奨案で確定）
 
-設計の討議で決める。各項は【仮定】の形で下書きに入れてある。
+1. **書き込みの待ち方**: 書きの列＋次の台本の前の待ち合わせ（`settle`）。トークのスレッドで待つ案は、名前で書ける鍵がファイルに住むと再生が止まる（3.1）。sylphya に「送るだけ」の口を足す案は、番人の読みがファイルの書きの列を待たないので 3.3 を守れない。
+2. **`%property` の値の源**: 源が台本を受け取り、出た名前だけを引いて写しに入れる（R2）。sakura は写しを読むだけ（I/O なし）のまま。
+3. **同じ台本の中の set の後の get**（検証の指摘 1）: `PropGetCueSink` が読む前に書きの列の `settle` を待つ（要件 3.4）。読みとイベントの送りはトークのスレッドのままで、同じトークの他のイベントとの順は変わらない。待つのは前に積んだ書きの返事だけ（get はもともと番人の返事を同期で待つ）。
+4. **末尾形の当て方と葉の行**: 残す（2.10 の「葉の名前だけでなく」・鍵の表の行を変えない）。`menu`・`surface.num` の単独は運行の値、`myplugin.name` は書けない正準の語彙のまま。
+5. **先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）**: フルキーの形を持たせない（正典に SET の定めが無い）。フルキーは書けない正準の語彙で断る。
+6. **読めない名前の断りの理由**（検証の指摘 2）: 新しい区分 `Refusal::Unreadable`。`rule_of(KEY_TABLE, 名前).by_name` が `Refused(Refusal::Unreadable)` を返すので、MCP の側が引き直しても理由が取れる（`mcp-set-property` の頼みどおり）。MCP の答えでは、もとからある「理由が引けない」の答え（`NG:this property cannot be written by name`）に当てる＝`doc/ssp-mcp/areka-tools.md` の答えの表は変わらない。後に着地する側が写しの `match` に腕を 1 つ足す。
+7. **括弧の中の `.`**（検証の指摘 3）: `parse_dotted` が括弧の外の `.` だけで区切る（要件 1.8・`key.rs`）。正典の要素名はファイル名/パス/URL そのもの。読み（`\![get,property]`・`%property[…]`）と書き（判定）が同じ名前で同じ区分になる。
+8. **`property.toml` の SET 有効の 4 行**（`sticky-window`・`pause`・`playing`・`position`）: 本 spec で直す。
+9. **受け取り手の表の担当の種類**: 新しい種類 `PropertySet`。
+10. **「MCP の口でも同じ結果」の試験の置き場**: 本 spec は両方の口が通る `Kvs::set` と `rule_of` の区分で確かめる。`mcp-set-property` と本 spec のうち後に着地する側が、本体の `runtime_tests/` に両方の口を通す試験（フルキーの運行の値・読めない名前・括弧の中に `.` のある名前）を足す。
+- **`%property` の綴りの大小**: 大小を区別する（SSP の実測）。
 
-1. **書き込みの待ち方**（7 の 2 の続き）: 【仮定】書きの列＋次の台本の前の待ち合わせ（上の設計）。代わりの案: ⒜ トークのスレッドで `Kvs::set` を待つ（小さいが、名前で書ける鍵がファイルに住むと最大約 1 秒その台本の続きの再生が止まり 3.1 に反する。1.5 で住み場所は本 spec が決めないので、今の表の偶然に頼る形になる）。⒝ sylphya に「送るだけ・返事は後で受ける」口を足す（3.3 は番人の順で保たれるが、番人の読みはファイルの書きの列を待たないので、ファイルに住む鍵では次の台本が書く前の値を見うる。sylphya の口の改めは 2.10・2.11 の外）。
-2. **`%property` の値の源**（7 の 6）: 【仮定】案 R2（源が台本を受け取り、出た名前だけを引いて写しに入れる。sakura は写しを読むだけのまま）。代わりの案 R1（写しに読みの関数を持たせる）は、sakura の「写しを参照するだけ・I/O なし」の約束が崩れ、組み立ての途中で番人へ聞くことになる。
-3. **末尾形の当て方と葉の行を残すか**: 【仮定】残す（2.10 の「葉の名前だけでなく」・鍵の表の行を変えない決め・`mcp-set-property` の試験が `surface.num` を運行の値として使う）。結果、`menu`・`surface.num` の単独は運行の値のまま、`myplugin.name` は書けない正準の語彙のまま（`SOUND_PROP_NAMES` の説明文の 1 点目は記録として残る）。代わりの案: 正典のフルキーだけで判定し、単独の末尾形と根の外の葉を自由な名前にする（書いてよい名前が広がり、`mcp-set-property` の試験の名前を替える必要が出る）。
-4. **先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）のフルキー**: 【仮定】フルキーの形を持たせない（正典に SET の定めが無い）。そのフルキーは書けない正準の語彙で断る。代わりの案: 末尾形と同じく運行の値として断る。
-5. **読めない名前の断りの理由**: 【仮定】新しい区分 `Refusal::Unreadable`（記録の文も別）。`mcp-set-property` の理由の写しの `match` に腕が 1 つ要る（後に着地する側が足す・その答えの文はその spec が決める）。代わりの案: 既存の `NotSettable` に寄せる（区分の意味が「書けない正準の語彙」とずれる）。
-6. **`property.toml` の SET 有効の 4 行の「書き込み」の文**: 【仮定】2.10 の直しで分かれ方が変わる 4 行（`currentghost.seriko.sticky-window`・`pause`・`playing`・`position`）を本 spec で直す（7.2 に名前は無いが、直さないと台帳が実装と食い違う）。
-7. **受け取り手の表の担当の種類**: 【仮定】新しい種類 `PropertySet`（`PropertyWrite` は `areka.prop.set` の別の受け口の担当）。
-8. **`%property` の綴りの大小**: 決まり（SSP の実測で `%Property[…]`・`%PROPERTY[…]` は綴りのまま＝大小を区別する）。
-9. **8.1 の「MCP の `set_property` の口でも同じ結果」の試験の置き場**: 【仮定】本 spec は両方の口が通る `Kvs::set`（本物の番人・ゴーストの層・同じ問い手）と `rule_of` の区分で確かめ、`mcp-set-property` が先に着地していれば本体の MCP の処理を通す試験を本体の `runtime_tests/` の新しいファイルに足す。後に着地するのが `mcp-set-property` なら、その spec の本番の道の試験にフルキーと読めない名前の 2 例を足してもらう（同じウェーブの調整）。
-
-- **リスク**: フルキーの形の綴り（`????` の 4 語・`char*`・`sound` の族の頭）は調査台帳と briefing から導いた。ukadoc の見出しで引き直すまでは綴りの取りこぼしがありうる（実装の段で引き直す）。
+- **リスク**: フルキーの形の綴りのうち、`surface.num`・`seriko.defaultsurface`・`animation.num`・`balloon.mousecursor` の族と `bind.menu` の頭は、実装の最初のタスクで ukadoc の原文を逐語で引いて固める（SetEffectiveFullKeys の注）。
 - **リスク**: 源の形の変更は試験の注入口（閉包）の 20 ほどのファイルに及ぶ。直しは引数を受けるだけで、振る舞いは変えない。
