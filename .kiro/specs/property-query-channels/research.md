@@ -248,3 +248,7 @@
 - `balloon.mousecursor` の族の 4 つは `currentghost.balloon.` の直下（`scope(ID)` の下ではない）。
 - `bind.menu` の 3 つは `currentghost.` の直下に付く。`menu` が「currentghost.shelllistのみ有効」と頭を `shelllist` まで書き分けているのに対し、`bind.menu` は「currentghostのみ有効」なので、`shelllist` の下でも `scope(ID)` の下でもない。
 - 以上で design.md の「SetEffectiveFullKeys」の表の綴りはそのまま固まる。表は `crates/areka-sylphya/src/vocab/dotted.rs` の `SET_EFFECTIVE_FULL_KEYS`（`seriko.cursor.path` の 8・`menu` の 3・サウンドの 6 を含め計 36 の形）。
+
+## 申し送り（mcp-set-property）
+
+- 2026-11-28: `mcp-set-property` は main に未着地。MCP の断りの理由の写しに `Refusal::Unreadable` の腕を足して「理由が引けない」の答えに当てることと、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]` の両方の口を通す試験を足すことは、後に着地する `mcp-set-property` の仕事として同日にそのセッションへ知らせた

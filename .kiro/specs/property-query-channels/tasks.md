@@ -133,7 +133,7 @@
   - _Requirements: 7.1, 7.2, 7.3, 7.4_
 
 - [ ] 8. 同じウェーブとの突き合わせと全体の確かめ
-- [ ] 8.1 `mcp-set-property` との合流を確かめ、後に着地する側の仕事を果たす
+- [x] 8.1 `mcp-set-property` との合流を確かめ、後に着地する側の仕事を果たす
   - `origin/main` を取り込み、`mcp-set-property` が着地済みかを確かめる。着地済みなら、MCP の断りの理由の写しに読めない名前の腕を足して、もとからある「理由が引けない」の答え（`NG:this property cannot be written by name`）に当て、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]` の両方の口を通す試験（フルキーの運行の値・読めない名前・括弧の中に `.` のある名前で同じ結果と同じ区分）を足す
   - 着地していなければ、これらは後に着地する `mcp-set-property` の仕事として、同じ日付で `mcp-set-property` のセッションへ知らせ、本 spec の `research.md` に申し送りを 1 行残す
   - 完了の姿: 着地済みなら本体の新しい試験が緑で `doc/ssp-mcp/areka-tools.md` の答えの表が変わっていない。着地前なら申し送りの 1 行と相手への知らせが残っている
