@@ -244,6 +244,7 @@ impl BalloonRoute {
 - 不変条件: `writes_memory` が偽の経路で `LastBalloon` の投函は 0 件。
 
 **Implementation Notes**
+- `crates/areka/src/session_tests/boot_resolve_mark_text_tests.rs` 83 行目は `last_used_recorded` の文面に「書きました」「書き換えました」が無いことを確かめている。書き直す文面と新しい `last_used_skipped_last_resort` の文面もこの 2 語を使わない。
 - `BalloonRoute` を網羅する `match` は本番に無い（`==` と Debug 表示だけ）ので、腕を足して壊れる場所は無い。`hooks.rs`・`areka-runtime/src/frame/switch.rs` の「`BalloonRoute` に腕を足さない」の注記は実行中の差し替えを `Memory` で表す話で、本仕様の後も正しいまま（触らない）。
 
 ### I/O の口
@@ -317,7 +318,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 ) -> Result<BalloonDecision, BalloonUnresolved>;
 ```
 - Preconditions: `roots` は起こすゴーストを解いたのと同じ並び。`pick` は本番では `pick_index`、テストでは注入。
-- Postconditions: `Ok` の経路は鎖の 7 経路か `Kept`／`DefaultGhost`。`Kept`／`DefaultGhost` のときだけ警告 `last_resort_balloon_used` がちょうど 1 件出ている。`Err` のとき、この口は `warn!`／`error!` を出していない（既定のゴーストの鎖の中の警告を除く）。
+- Postconditions: `Ok` の経路は鎖の 7 経路か `Kept`／`DefaultGhost`。`Kept`／`DefaultGhost` のときだけ警告 `last_resort_balloon_used` がちょうど 1 件出ている。`Err` のとき、この口は `warn!`／`error!` を出していない。起こすゴーストと既定のゴーストの鎖が `NoBalloon` の前に今出している警告（`last_balloon_not_found`・`descript_balloon_not_found`・`companion_balloon_not_found` など）は今のまま出し、最後の段の 1 件に数えない（4.1）。
 - Invariants: 今のバルーンも既定のゴーストのバルーンも、鎖の候補の一覧 `listed` には入らない。
 
 **記録の契約**
@@ -397,6 +398,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 4. 今のバルーンのフォルダに `descript.txt` が無い → `Err`・理由 `KeptMissing`・表示に理由とフォルダと置き場の列・この口の `warn!`／`error!` は 0 件（1.6・4.4）。
 5. 起動: 起動するゴーストの候補が 0・根に既定のゴーストが在り同梱のバルーンを中に持つ → 経路 `DefaultGhost`・既定のゴーストの中のバルーン・警告 1 件（`route=DefaultGhost`）（2.1・4.1）。既定のゴーストに候補が 2 つ以上ある場面では注入した `pick` の答えに決まる（5.6）。
 6. 起動の 3 つの理由: 既定のゴーストが無い（`NoDefaultGhost`）・起動するゴーストが既定のゴースト（`BootingIsDefault`・フォルダ名の比べと、`folder = None` での場所の比べの 2 本）・既定のゴーストも候補 0（`DefaultGhostUnresolved`）（2.2）。
+6a. 起こすゴーストの記憶が消えた根のバルーンを指し、候補が 0（`plant_last_balloon` と同じ形で記憶を置く）→ `last_balloon_not_found` 1 件と `last_resort_balloon_used` 1 件が別々に出る（鎖の警告は今のまま・最後の段の 1 件に数えない・4.1）。
 7. `resolve_boot_with`: 位置の引数でゴーストだけを渡した起動で候補 0 → 既定のゴーストのバルーンで決まり `balloon_resolved` がちょうど 1 件で `route=DefaultGhost`（2.1・4.2・4.3）。決まらない場面では `Err(AlertScene::BalloonMissing { balloon_stores })` が起動するゴーストの置き場の列を持ち、`boot_balloon_unresolved` がちょうど 1 件で `reason` を持つ（2.2・4.4）。位置の引数でバルーンを渡した起動は、候補 0 でも渡したバルーンの経路 `Argv` で最後の段の警告 0 件（2.4）。
 
 ### 記憶（`boot_resolve_last_used_tests.rs`）
