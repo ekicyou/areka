@@ -460,6 +460,7 @@ pub(crate) enum DrawMethod {
 - `draw_method`: `BlendAtop(b)` は `b` が 0〜25 なら DC6 の有無で `BlendAtop(b)` か `BlendUnavailable(SOURCE_ATOP)`、範囲の外は `OutOfRange`（範囲の確かめが先＝今の順）。`BlendUnavailable` の `error!` は今の 1 つの印（プロセスで 1 度）を共有する（7.4・7.5）。
 - 同一性: `builder.rs` の `hash_draw` と `diff.rs` の `hash_mix` に種類 `2u8` の腕を足す（重ね方・ブレンドと同じ数値でも別の鍵）。
 - 範囲だけの描き直し: `unbounded` は `draw_method` が `Image` で `SOURCE_OVER` でないときだけ真のまま。`BlendAtop` は R の外を変えないので範囲を持つ件（`item_bounds` の `SOURCE_OVER` と同じ範囲）として扱う（8.4）。
+- 全面の写し（`damage.rs` の `scroll_check`・前の画素を整数の差で写して描き直しを省く）: `Blend` と `BlendAtop` は今の `Blend` と同じく下の画素を読む件で、写しの候補から外さない。`DISSOLVE`（`Blend` と `BlendAtop` のどちらでも）は模様が描き先の座標で決まり、写して動かした画素と描き直した画素が一致しないので、写しの候補から外す。印は `diff.rs` の件の欄（`scroll_check` が見る `EntryKind::Draw` の欄）で付け、`damage.rs`（`balloon-text-visual-tree` が直す）には触らない形を先に取る。`damage.rs` に触らずに済まないと分かったら、実装の前にそのセッションと相談する。`composite_read_damage_tests.rs` に「`DISSOLVE` の件を含む部分木が整数で動いたとき、写しの道を取らず全部の描き直しとバイトで一致する」件を足す。
 - `world_visual.rs`・`promotion_shape.rs` は既定と比べるだけで変えない（`BlendAtop` の件とまとめは自動の昇格の候補にならず、親の描画面に描く）。
 
 #### ReadDestination（`emit_read.rs`）
