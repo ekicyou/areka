@@ -15,8 +15,9 @@
 - 「UKADOC Project シェル」（https://ssp.shillest.net/ukadoc/manual/descript_shell.html）: 「alias.txt 旧仕様。sakura(kero).aliasブレスを記述するためのテキストファイル。現在はsurfaces.txtに機能が統合されている。」
 - 「\s[ID番号]」（https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html）: 「surfaces.txtのsurface.aliasまたはnameで定義された文字列をIDの代わりに使用できる。」
 - 「name,定義名」（2.8.24・https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html）: 「サーフェスの名前。surface.aliasブレスと同様に扱われ、\s[]タグでIDの代わりに使用できる。」
+- 同じページの解説節「surface.aliasブレス記述例」（`doc/ukadoc-coverage/briefing-assets.md` 741 行目の写し）: 「相方側の設定はkero.surface.alias、char*.surface.alias（char*はSSPのみ）と書き変える」。記述例は `sakura.surface.alias`。＝綴りは `sakura.`・`kero.`・`char*.` の 3 つで、接頭の無い `surface.alias` は綴りとして書いていない。
 
-正典に書いていない点（別名の名前が数字のときの番号との順、`alias.txt` と `surfaces.txt` の両方にあるときの勝ち負け、3 人目からの綴り）は、brief の Approach どおり SSP で測って決める。測る前の本書の該当の基準は「仮定」と明記し、要件の討議の議題に回す。
+正典に書いていない点（別名の名前が数字のときの番号との順、`alias.txt` と `surfaces.txt` の両方にあるときの勝ち負け）は、brief の Approach どおり SSP で測って決める。測る前の本書の該当の基準は「仮定」と明記し、要件の討議の議題に回す。
 
 ## Boundary Context
 
@@ -32,7 +33,7 @@
   - ゴーストのフォルダの `ghost/master/alias.txt`（MAKOTO の `makoto,別名.dll` の付け替え）。担当は `makoto-dll-host`。置き場所も中身も違う別のファイルで、本 spec は開かない。
   - 番号を複数書いた別名で、毎回どれかを選ぶこと（正典は選ぶと定めるが、今の「並びの先頭を返す」決めを変えない）。
   - SSP 専用の分けた surfaces のファイル（`surfaces**.txt`）を読むこと。
-  - 3 人目からのキャラクターの窓を出すこと（`extra-character-windows` の持ち場）。本 spec は 3 人目からの別名の表を持つかどうかまで（議題 3）。
+  - 3 人目からのキャラクターの窓を出すこと（`extra-character-windows` の持ち場）。本 spec は 3 人目からのキャラクターの別名の表を持つところまで。
   - 面の絵の読み方・合成の決まり・面の切り替えの見え方。
   - 台本が無い面を指したときに既定の面を出すこと（`seriko-missing-surface-default` の持ち場）。
 - **Adjacent expectations**:
@@ -49,7 +50,7 @@
 
 1. When シェルを読み込み、そのシェルのフォルダ直下に `alias.txt` がある, the areka shall その中の別名のブレス（`sakura.surface.alias`・`kero.surface.alias`）を `surfaces.txt` の別名のブレスと同じ書き方として読み、そのシェルの別名に加える。
 2. Where シェルのフォルダに `alias.txt` が無い, the areka shall `surfaces.txt` の別名だけで面の指定を解き、`alias.txt` が無いことを異常として記録しない。
-3. The areka shall `alias.txt` の文字を、`surfaces.txt` と同じ文字コードの決まりで読む（仮定・議題 7）。
+3. The areka shall `alias.txt` の文字を、`surfaces.txt` と同じ文字コードの決まりで読む（`alias.txt` は surfaces.txt の別名のブレスを書くための旧仕様のファイルのため）。
 4. The areka shall `alias.txt` の中の別名のブレスでない記述から面の定義・面の絵の対応を作らない。
 5. If シェルのフォルダの `alias.txt` が開けない、または文字を読めない, the areka shall ファイルのパスと理由を warn の水準で記録し、シェルの読み込みを失敗にせず `surfaces.txt` の別名だけで続ける。
 6. When 同じキャラクターの同じ別名の名前を `alias.txt` と `surfaces.txt` の両方が定義する, the areka shall 毎回同じ一方を勝たせる。勝つのは SSP で測った側とし、測る前の仮定は「`surfaces.txt` が勝ち、名前ごとに混ぜる（片方にしか無い名前はどちらの名前も効く）」とする（議題 2）。
@@ -66,10 +67,10 @@
 2. When 台本が本体の面を別名の名前で指す, the areka shall 本体の別名だけを引き、相方の別名を引かない。
 3. When 台本が相方の面を別名の名前で指す, the areka shall 相方の別名だけを引き、本体の別名を引かない。
 4. When 本体と相方の別名に同じ名前があり、別の番号を指す, the areka shall 本体の指定は本体の番号へ、相方の指定は相方の番号へ解く。
-5. Where シェルが `char<N>.surface.alias`（N は 2 以上）の綴りで 3 人目からのキャラクターの別名を書く, the areka shall それをキャラクターの番号 N の別名として読む（仮定・SSP で測って決める・議題 3）。
+5. Where シェルが `char<N>.surface.alias`（N は 2 以上）の綴りで 3 人目からのキャラクターの別名を書く, the areka shall それをキャラクターの番号 N の別名として読む（正典の「char*.surface.alias（char*はSSPのみ）」）。
 6. When 台本が、そのキャラクターの別名が 1 つも無いキャラクターの面を名前で指す, the areka shall 他のキャラクターの別名を借りない（`name,定義名` は Requirement 4 のとおり引く）。
 7. When 同じキャラクターの別名の中で同じ名前が 2 度以上定義される, the areka shall 後に読んだ定義を毎回勝たせる（今の決めを保つ）。
-8. The areka shall 接頭の無い `surface.alias` のブレスを、今と同じく別名として読まない（仮定・議題 8）。
+8. The areka shall 接頭の無い `surface.alias` のブレスを、今と同じく別名として読まない（正典は綴りとして `sakura.`・`kero.`・`char*.` の 3 つだけを書く）。
 
 ### Requirement 3: 数字の別名と番号の順
 
@@ -92,10 +93,10 @@
 
 1. When surface ブレスに `name,定義名` があり、台本がその定義名で面を指す, the areka shall そのブレスの面の番号を出す。
 2. The areka shall `name,定義名` を、どのキャラクターの面の指定からも引ける名前として扱う（面の定義はキャラクターで分かれないため）。
-3. When 同じ文字列が、そのキャラクターの別名の名前と `name,定義名` の両方にある, the areka shall 毎回同じ一方を勝たせる。測る前の仮定は「キャラクターの別名が勝つ」とする（議題 6）。
-4. When 同じ定義名が 2 つ以上の面の `name` に書かれる, the areka shall 毎回同じ一方を出す。測る前の仮定は「後に読んだ面が勝つ」とする（議題 6）。
-5. When `name,定義名` の定義名が数字である, the areka shall 数字の別名と同じ順（Requirement 3）で解く（仮定・議題 6）。
-6. When 1 つの surface ブレスの見出しが複数の面の番号を指し、`name,定義名` を持つ, the areka shall 毎回同じ 1 つの番号へ解く。測る前の仮定は「見出しの並びで最初の番号」とする（議題 6）。
+3. When 同じ文字列が、そのキャラクターの別名の名前と `name,定義名` の両方にある, the areka shall 毎回同じ一方を勝たせる。測る前の仮定は「キャラクターの別名が勝つ」とする（議題 3）。
+4. When 同じ定義名が 2 つ以上の面の `name` に書かれる, the areka shall 毎回同じ一方を出す。測る前の仮定は「後に読んだ面が勝つ」とする（議題 3）。
+5. When `name,定義名` の定義名が数字である, the areka shall 数字の別名と同じ順（Requirement 3）で解く（仮定・議題 3）。
+6. When 1 つの surface ブレスの見出しが複数の面の番号を指し、`name,定義名` を持つ, the areka shall 毎回同じ 1 つの番号へ解く。測る前の仮定は「見出しの並びで最初の番号」とする（議題 3）。
 
 ### Requirement 5: 面の指定の解き方を全部の道でそろえる
 
@@ -117,8 +118,9 @@
 
 1. When 本 spec が着地する, the 網羅台帳 shall 別名の行（`*,[*]`）の注記から「本体側の綴りが無い」「`alias.txt` を読む道が無い」の 2 つを外し、「番号を複数書いても先頭だけ」は残す。
 2. When 本 spec が着地する, the 網羅台帳 shall `name,定義名` の行を、満たした状態と担当の spec へ改める。
-3. When 本 spec が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall SSP で測って決めた点（数字の別名と番号の順・`alias.txt` と `surfaces.txt` の勝ち負け・3 人目からの綴り）と、正典が沈黙する点の areka の決めを、本 spec の行として記す。
-4. The 網羅台帳と §8 の直し shall 本 spec の行だけに留め、同じウェーブの他の spec の行を書き換えない。
+3. When 本 spec が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall SSP で測って決めた点（数字の別名と番号の順・`alias.txt` と `surfaces.txt` の勝ち負け）と、正典が沈黙する点の areka の決めを、本 spec の行として記す。
+4. When 本 spec が着地する, the 網羅台帳 shall シェルのページの行（`UKADOC Project シェル`）の注記から「`alias.txt` を読む経路が無い」を外す（ページ全体を指す粒度の行なので状態は変えない）。
+5. The 網羅台帳と §8 の直し shall 本 spec の行だけに留め、同じウェーブの他の spec の行を書き換えない。
 
 ### Requirement 7: 決定論のテストと実機の確かめ
 
