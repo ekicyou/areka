@@ -65,7 +65,7 @@
   - _Dispatch: mechanical — 文案と期待の値を設計が与える_
   - _Requirements: 1.6, 2.1, 2.2, 8.1, 8.2_
 
-- [ ] 4. 本物の実行系での確かめ
+- [x] 4. 本物の実行系での確かめ
 - [x] 4.1 書いて読み返すこと・層の見え方と寿命・断りと失敗を本物の実行系で確かめる
   - 自由な名前を `ghost` へ書くと書けたの答えで、続く `get_property` が書いた値を返し、空の値は空の値として読み返せる
   - `app` と `ghost` に同じ名前で違う値を書くと読み返しは `ghost` の値で、`app` への答えは書いた層のまま
@@ -85,7 +85,7 @@
   - _Dispatch: standard — 塞ぐ仕事で順と替わりを決定論にする試験_
   - _Requirements: 5.1, 5.2, 5.4, 5.5, 5.6, 8.5_
 
-- [ ] 5. 文書の本数と下流の brief を改める
+- [x] 5. 文書の本数と下流の brief を改める
   - `doc/ssp-mcp/areka-tools.md` の独自のツールの本数を述べた箇所（3・11・13・153・158 行目と ⑹）を 12 本の形に改め、13 行目に「決まった値のどれでもない」を足し、⑸ の表に `set_property` の行を足す。`property-query-channels` の持ち場（112 行目付近）には触らない
   - `.kiro/specs/shell-balloon-scale-setting/brief.md` の置き場の行を各層の `profile\areka\sylphya.sqlite` に、手順の行を `set_property` で書く形と鍵の表の行を変える必要の注に改め、冒頭の出どころの引用は残す
   - 完了の状態: 両方の文書から「11 本」「`check_script` の 1 本」「`sylphya.toml` を手で書く」の記述が消え、逆斜線が 1 つのまま残っていることをバイトで確かめてある

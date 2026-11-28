@@ -1,6 +1,6 @@
 # areka 独自の MCP ツール（2026-10-10 時点）
 
-SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script` の 1 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
+SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property` の 2 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 
 - **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
@@ -8,12 +8,12 @@ SSP の MCP サーバに無く、areka だけが出すツールの約束の正�
 ## ⑴ 独自のツールとは
 
 - SSP に無い、areka だけのツール。名前に接頭辞は付けない（`check_script` のまま）。
-- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 11 本で、11 本目が `check_script`）。先頭の 10 本の定義と並びは SSP 2.9.05 の `tools/list`（[tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)）と同じのまま変えない。
+- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 12 本で、11 本目が `check_script`・12 本目が `set_property`）。先頭の 10 本の定義と並びは SSP 2.9.05 の `tools/list`（[tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)）と同じのまま変えない。
 - 引数の検査・`ghost_name` の解決・答えの待ちの上限・記録は、SSP と同じ 10 本と同じ規則で動く。
-  - 引数が `inputSchema` に合わない（必須が無い・型が違う）→ JSON-RPC の `-32602`。11 本に無い名前も `-32602`。
+  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。12 本に無い名前も `-32602`。
   - `ghost_name` を省くと起動中の 1 体が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
   - 10 秒のうちに答えが出なければ `NG:areka did not respond within 10 seconds`、終了の途中なら `NG:areka is shutting down`（どちらも `isError: true`）。
-- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
+- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
 
 ## ⑵ `check_script` の引数と結果
 
@@ -151,11 +151,12 @@ OK:4 diagnostics
 | 項目 | areka | SSP |
 |---|---|---|
 | `check_script` | 在る（`tools/list` の 11 本目） | 無い |
+| `set_property` | 在る（`tools/list` の 12 本目） | 無い |
 | 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![raise,…]` は `unknown_command`） | — |
 | 台本の誤りを知る方法 | 再生する前に `check_script` で知る。再生中の誤りは、`sakurascript`・`raise_event` の `strict` でエラーログへ残す（⑺） | `sakurascript` などの `strict` で、再生中の誤りをエラーログへ残す |
 | 種類の名前と文面 | ⑶ のとおり。strict の記録（⑺）も同じ名前と文面 | strict の記録は `[GHOST/Script] surface not found (99999) at position 2 : <その位置から台本の終わりまで>` の形で、areka と違う（⑺ の「SSP の strict との違い」） |
 
-- SSP と同じ 10 本の答えは、`check_script` が増えても変わらない（SSP 向けの道具からは、11 本目が増えたことだけが見える）。
+- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目・12 本目が増えたことだけが見える）。
 
 ## ⑹ あとからツールを 1 本足す手順
 
@@ -168,7 +169,7 @@ OK:4 diagnostics
 | 追記 | `crates/areka-mcp/src/tools/mod.rs` | `pub mod`・`ToolCall` の変種と `name` の腕・`OWN_TABLE` の 1 行（表の長さの数も 1 増やす） |
 | 追記 | `crates/areka/src/mcp/mod.rs` | `mod`・`dispatch` の腕 1 本（`ghost_name` を解決するなら `resolved!` を通す） |
 | 追記 | `crates/areka-mcp/src/handler.rs` | `INSTRUCTIONS` にツールの名前を足す |
-| 追記 | `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` | 本数（11 → 12）と名前の並び |
+| 追記 | `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` | 本数（今の本数 → 1 つ増やす）と名前の並び |
 | 追記 | `doc/ssp-mcp/areka-tools.md`（この文書） | ツールの節 |
 | 触らない | `TABLE`・`entrances`・`tools_tests.rs`・`tools_socket_tests.rs`・`registry.rs`・`bridge.rs`・`help.rs`・`dispatch.rs`・`server.rs` | — |
 
