@@ -1,6 +1,6 @@
 use areka_parsers::shell::{
-    AliasKey, Animation, AppendTarget, Collision, DefRef, Element, Interval, Shell, Surface,
-    SurfaceAlias,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, DefRef, Element, Interval, Shell,
+    Surface, SurfaceAlias,
 };
 use bevy_ecs::world::World;
 
@@ -23,6 +23,7 @@ fn resolve_alias<'w>(world: &'w World, key: &str) -> Option<&'w [u32]> {
 fn alias_def(key: &str, ids: Vec<u32>) -> SurfaceAlias {
     SurfaceAlias {
         key: AliasKey::new(key.to_string()),
+        owner: AliasOwner::Character(0),
         ids,
     }
 }
