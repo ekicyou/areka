@@ -491,6 +491,8 @@ mod tests {
         "viewbox_draw_nodes_tests.rs",
         "viewbox_draw_oracle_regression_tests.rs",
         "viewbox_draw_png_dump_tests.rs",
+        "viewbox_draw_record.rs",
+        "viewbox_draw_record_tests.rs",
         "viewbox_draw_render.rs",
         "viewbox_draw_scroll_retain_tests.rs",
         "viewbox_draw_test_support.rs",

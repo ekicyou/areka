@@ -78,6 +78,8 @@ mod decoration;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_plan.rs"]
 mod plan;
+#[path = "viewbox_draw_record.rs"]
+mod record;
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]
@@ -143,9 +145,14 @@ pub struct ViewboxExecutor {
     /// 描き先の bitmap（面のテクスチャごと・front/back の 2 枚まで・毎フレーム作り直さない）。
     /// テクスチャを握るので同じポインタが別の面に使い回されることは無い。面が作り直されると古い組は押し出される。
     targets: Vec<(ID3D11Texture2D, ID2D1Bitmap1)>,
+    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
+    dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// テスト観測用: 塗りブラシと描き先の bitmap を実際に作った回数。
     #[cfg(test)]
     created: (usize, usize),
+    /// テスト観測用: 丸の絵を実際に焼いた回数。
+    #[cfg(test)]
+    dots_baked: usize,
     /// 決定論観測統計（常時コンパイル・[`Self::stats`] で読む）。
     stats: DrawStats,
     /// Image/Surface 住人シームの warn 抑制フラグ（executor ごと初回のみ・planner の
@@ -212,8 +219,11 @@ impl ViewboxExecutor {
             marker_bitmap: None,
             solid_brushes: HashMap::new(),
             targets: Vec::new(),
+            dots: HashMap::new(),
             #[cfg(test)]
             created: (0, 0),
+            #[cfg(test)]
+            dots_baked: 0,
             stats: DrawStats::default(),
             seam_warned: false,
             #[cfg(test)]
@@ -280,7 +290,7 @@ impl ViewboxExecutor {
     /// （`actor.rs`）がこの口を Clear cue へ写像する。
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
-    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシの記憶を空にする
+    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
     /// （表の寿命を 1 つの台詞のあいだに揃える）。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
@@ -288,6 +298,7 @@ impl ViewboxExecutor {
         self.fonts.forget_talk();
         self.brushes.clear();
         self.solid_brushes.clear();
+        self.dots.clear();
     }
 
     /// 1 フレームの実行。戻り値＝変化有無（`true` なら呼び手が present する）。
@@ -386,6 +397,9 @@ mod oracle_regression_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_png_dump_tests.rs"]
 mod png_dump_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_record_tests.rs"]
+mod record_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_scroll_retain_tests.rs"]
 mod scroll_retain_tests;

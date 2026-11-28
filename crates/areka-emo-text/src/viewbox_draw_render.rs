@@ -28,7 +28,7 @@ use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
 use crate::actor::marker_bitmap;
 use crate::canvas::GlyphRunContent;
-use crate::canvas::{ContentCanvas, ResidentContent};
+use crate::canvas::{ContentCanvas, Resident, ResidentContent};
 use crate::draw::{ResolvedFont, create_d2d_target_bitmap, create_text_format};
 use crate::inline_marker::{
     CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell, line_text,
@@ -77,48 +77,8 @@ impl ViewboxExecutor {
         let creations_before = self.line_store.creations();
         let mut overhangs: Vec<LineOverhang> = Vec::with_capacity(canvas.residents.len());
         for (index, resident) in canvas.residents.iter().enumerate() {
-            let overhang = match &resident.content {
-                ResidentContent::GlyphRun(run) if !run.glyphs.is_empty() => {
-                    let text = line_text(&run.glyphs);
-                    self.line_layout_for(
-                        index,
-                        &text,
-                        run,
-                        &format,
-                        font,
-                        mode,
-                        styles,
-                        contract.scale,
-                    )?;
-                    self.line_store.overhang(index).unwrap_or_default()
-                }
-                // Choice 住人は内包 run を GlyphRun と同一経路で計測する。
-                ResidentContent::Choice(choice) if !choice.run.glyphs.is_empty() => {
-                    let text = line_text(&choice.run.glyphs);
-                    self.line_layout_for(
-                        index,
-                        &text,
-                        &choice.run,
-                        &format,
-                        font,
-                        mode,
-                        styles,
-                        contract.scale,
-                    )?;
-                    let measured = self.line_store.overhang(index).unwrap_or_default();
-                    // ハイライト帯は em ボックスの外へ出るので、帯の超過分までダーティ矩形を
-                    // 広げる（広げないと hover 解除フレームに塗りが残る）。
-                    expand_overhang_for_band(
-                        measured,
-                        choice.band_extent,
-                        choice.band_offset,
-                        choice.run.size,
-                        mode,
-                    )
-                }
-                // 空行/シーム住人は実インクを持たない＝はみ出し 0（em ボックス丈）。
-                _ => LineOverhang::default(),
-            };
+            let overhang =
+                self.line_overhang(index, resident, &format, font, mode, styles, contract.scale)?;
             overhangs.push(overhang);
         }
         self.stats.line_layout_creations += self.line_store.creations() - creations_before;
@@ -174,174 +134,20 @@ impl ViewboxExecutor {
                 let bound = (size.0 as f32 / k, size.1 as f32 / k);
                 let mut draws: Vec<(usize, LineDraw)> = Vec::new();
                 for &index in draw_lines {
-                    let resident = &canvas.residents[index];
-                    let (run, choice) = match &resident.content {
-                        ResidentContent::GlyphRun(run) => (run, None),
-                        ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
-                        seam @ (ResidentContent::Image(_) | ResidentContent::Surface(_)) => {
-                            // planner の draw_lines は GlyphRun/Choice のみゆえ通常不発の防御経路
-                            // （warn は executor ごと初回のみ・DrawExecutor と同規律）。
-                            if !self.seam_warned {
-                                self.seam_warned = true;
-                                warn!(
-                                    resident = ?seam,
-                                    "Image/Surface 住人は M1 型シームのため描画を skip する（実挙動なし）"
-                                );
-                            }
-                            continue;
-                        }
-                    };
-                    if run.glyphs.is_empty() {
-                        continue;
-                    }
-                    let text = line_text(&run.glyphs);
-                    let (layout, line) = self.line_layout_for(
+                    let pull = (index >= window.first_visible_line).then_some(bound);
+                    if let Some(draw) = self.line_draw(
                         index,
-                        &text,
-                        run,
+                        &canvas.residents[index],
                         &format,
                         font,
                         mode,
                         styles,
-                        contract.scale,
-                    )?;
-                    let (dx, dy) = resident.transform.offset();
-                    let origin = match mode {
-                        WritingMode::HorizontalTb => Vector2 {
-                            X: dx,
-                            Y: dy + block_offset,
-                        },
-                        WritingMode::VerticalRl | WritingMode::VerticalLr => Vector2 {
-                            X: dx + block_offset,
-                            Y: dy,
-                        },
-                    };
-
-                    // ── 色の焼き込み順（毎フレーム）: 全範囲の解除 → 装飾の色 → 重ね表示の色 ──
-                    // 色は `SetDrawingEffect` でキャッシュ層 TextLayout に残るため、フォント系
-                    // 項目（生成時 1 度）と違って毎フレーム焼き直す。
-                    if choice.is_some() {
-                        let full_len = text.encode_utf16().count() as u32;
-                        unsafe {
-                            layout.SetDrawingEffect(
-                                None::<&IUnknown>,
-                                DWRITE_TEXT_RANGE {
-                                    startPosition: 0,
-                                    length: full_len,
-                                },
-                            )
-                        }
-                        .map_err(device_err("SetDrawingEffect(reset None)"))?;
-                    }
-                    // 装飾の色（既定と異なる色の区間だけ）。Choice 行は直前で解除済みゆえ
-                    // `reset = false`——解除を二重に行わない。既定だけの行は呼ばない。
-                    if !line.default_only {
-                        apply_color_ranges(
-                            &layout,
-                            &line.runs,
-                            styles,
-                            &font.looks.default,
-                            &mut self.brushes,
-                            &self.dc,
-                            choice.is_none(),
-                        )?;
-                    }
-
-                    let hover = if let Some(choice) = choice
-                        && let Some(paint) = choice.highlight
-                    {
-                        let fill =
-                            self.solid_brush(color_f(paint.fill), "CreateSolidColorBrush(fill)")?;
-                        let text_brush =
-                            self.solid_brush(color_f(paint.text), "CreateSolidColorBrush(text)")?;
-                        let mut rects: Vec<D2D_RECT_F> = Vec::new();
-                        for seg in &choice.segments {
-                            if Some(seg.ordinal) != choice.hovered {
-                                continue;
-                            }
-                            // 帯は em ボックス丈（font.height）ではなく choice.band_extent
-                            // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
-                            // 上辺）から符号つきの寄せ choice.band_offset だけずらして置く
-                            // （縦書きの右から左は負＝帯は行矩形の左へ出る）。`derive_hit_rows` へ
-                            // 渡る 2 値と同一でヒット矩形と同座標系。
-                            rects.push(highlight_rect(
-                                seg.inline_range,
-                                (dx, dy),
-                                block_offset,
-                                choice.band_extent,
-                                choice.band_offset,
-                                mode,
-                            ));
-                            if let Some(range) = segment_text_range(&run.glyphs, seg.inline_range) {
-                                unsafe { layout.SetDrawingEffect(&text_brush, range) }
-                                    .map_err(device_err("SetDrawingEffect(text)"))?;
-                            }
-                        }
-                        Some(ChoiceHover { fill, rects })
-                    } else {
-                        None
-                    };
-
-                    // 下線: 色と重ね表示の効果を焼いた後に、下線の区間がある行だけ集める
-                    // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
-                    // 画素への寄せが字と同じベースラインを返す）。見える窓の行の線だけを面の
-                    // 物理寸 ÷ k の範囲へ寄せる（送りで面の外へ出た行は今と同じく端で切れる）。行の箱が
-                    // 丸ごと面の外の行の線は寄せない（`pull_inside` が行の箱で決める）。
-                    let strokes = if line.underlines.is_empty() {
-                        Vec::new()
-                    } else {
-                        // 行の em の箱（面の上・`resident_rect` と同じ箱）。
-                        let row = StrokeRect {
-                            left: origin.X,
-                            top: origin.Y,
-                            right: origin.X + run.size.0,
-                            bottom: origin.Y + run.size.1,
-                        };
-                        // 下線を集め損ねた行（記録の失敗でも戻しの失敗でも）は保持庫に残さない（次の
-                        // フレームで下線の立った行を引き当てて二重に描かない）。
-                        collect_underlines(&layout, &line.underlines, k, (origin.X, origin.Y))
-                            .inspect_err(|_| self.line_store.forget(index))?
-                            .into_iter()
-                            .map(|recorded| {
-                                let rect = stroke_rect(&recorded.raw, (0.0, 0.0));
-                                let rect = if index >= window.first_visible_line {
-                                    pull_inside(rect, row, mode, bound)
-                                } else {
-                                    rect
-                                };
-                                let rect = D2D_RECT_F {
-                                    left: rect.left,
-                                    top: rect.top,
-                                    right: rect.right,
-                                    bottom: rect.bottom,
-                                };
-                                (rect, recorded.brush)
-                            })
-                            .collect()
-                    };
-
-                    // 印: 目印の字ごとに 1 字分の枠を選択肢の帯と同じ式
-                    // （帯の太さは行の太さ・ずれ 0）で求め、丸か絵の塗りを組む。
-                    let markers = self.marker_paints(
-                        run,
-                        line.extent,
-                        font,
-                        styles,
-                        (dx, dy),
+                        k,
                         block_offset,
-                        mode,
-                    )?;
-
-                    draws.push((
-                        index,
-                        LineDraw {
-                            origin,
-                            layout,
-                            hover,
-                            strokes,
-                            markers,
-                        },
-                    ));
+                        pull,
+                    )? {
+                        draws.push((index, draw));
+                    }
                 }
 
                 let brush = self.solid_brush(color_f(font.color), "CreateSolidColorBrush")?;
@@ -455,6 +261,213 @@ impl ViewboxExecutor {
                 Ok(true)
             }
         }
+    }
+
+    /// 1 住人の行 TextLayout を確保し、行の箱からの実測のはみ出しを返す（選択肢の行は帯の超過分まで広げる）。
+    ///
+    /// 空行とシームの住人は実インクを持たないので 0。
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn line_overhang(
+        &mut self,
+        index: usize,
+        resident: &Resident,
+        format: &IDWriteTextFormat,
+        font: &ResolvedFont,
+        mode: WritingMode,
+        styles: &StyleTable,
+        k: f32,
+    ) -> Result<LineOverhang, TextLayerError> {
+        let (run, choice) = match &resident.content {
+            ResidentContent::GlyphRun(run) => (run, None),
+            ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
+            ResidentContent::Image(_) | ResidentContent::Surface(_) => {
+                return Ok(LineOverhang::default());
+            }
+        };
+        if run.glyphs.is_empty() {
+            return Ok(LineOverhang::default());
+        }
+        let text = line_text(&run.glyphs);
+        self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let measured = self.line_store.overhang(index).unwrap_or_default();
+        Ok(match choice {
+            // ハイライト帯は em ボックスの外へ出るので、帯の超過分まで広げる（広げないと hover 解除フレームに塗りが残る）。
+            Some(choice) => expand_overhang_for_band(
+                measured,
+                choice.band_extent,
+                choice.band_offset,
+                choice.run.size,
+                mode,
+            ),
+            None => measured,
+        })
+    }
+
+    /// 1 住人の描きの部品（原点・行 TextLayout・ホバー・下線・印）を組む。字を持たない住人は `None`。
+    ///
+    /// 原点は住人の平行移動にブロック軸の `block_offset` を足した所。`pull` が在れば下線をその範囲
+    /// （画像の画素）の内側へ寄せる。ブラシ生成と `SetDrawingEffect` の失敗は `error!`＋`Err`。
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn line_draw(
+        &mut self,
+        index: usize,
+        resident: &Resident,
+        format: &IDWriteTextFormat,
+        font: &ResolvedFont,
+        mode: WritingMode,
+        styles: &StyleTable,
+        k: f32,
+        block_offset: f32,
+        pull: Option<(f32, f32)>,
+    ) -> Result<Option<LineDraw>, TextLayerError> {
+        let (run, choice) = match &resident.content {
+            ResidentContent::GlyphRun(run) => (run, None),
+            ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
+            seam @ (ResidentContent::Image(_) | ResidentContent::Surface(_)) => {
+                // planner の draw_lines は GlyphRun/Choice のみゆえ通常不発の防御経路
+                // （warn は executor ごと初回のみ・DrawExecutor と同規律）。
+                if !self.seam_warned {
+                    self.seam_warned = true;
+                    warn!(
+                        resident = ?seam,
+                        "Image/Surface 住人は M1 型シームのため描画を skip する（実挙動なし）"
+                    );
+                }
+                return Ok(None);
+            }
+        };
+        if run.glyphs.is_empty() {
+            return Ok(None);
+        }
+        let text = line_text(&run.glyphs);
+        let (layout, line) =
+            self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let (dx, dy) = resident.transform.offset();
+        let origin = match mode {
+            WritingMode::HorizontalTb => Vector2 {
+                X: dx,
+                Y: dy + block_offset,
+            },
+            WritingMode::VerticalRl | WritingMode::VerticalLr => Vector2 {
+                X: dx + block_offset,
+                Y: dy,
+            },
+        };
+
+        // ── 色の焼き込み順（毎フレーム）: 全範囲の解除 → 装飾の色 → 重ね表示の色 ──
+        // 色は `SetDrawingEffect` でキャッシュ層 TextLayout に残るため、フォント系
+        // 項目（生成時 1 度）と違って毎フレーム焼き直す。
+        if choice.is_some() {
+            let full_len = text.encode_utf16().count() as u32;
+            unsafe {
+                layout.SetDrawingEffect(
+                    None::<&IUnknown>,
+                    DWRITE_TEXT_RANGE {
+                        startPosition: 0,
+                        length: full_len,
+                    },
+                )
+            }
+            .map_err(device_err("SetDrawingEffect(reset None)"))?;
+        }
+        // 装飾の色（既定と異なる色の区間だけ）。Choice 行は直前で解除済みゆえ
+        // `reset = false`——解除を二重に行わない。既定だけの行は呼ばない。
+        if !line.default_only {
+            apply_color_ranges(
+                &layout,
+                &line.runs,
+                styles,
+                &font.looks.default,
+                &mut self.brushes,
+                &self.dc,
+                choice.is_none(),
+            )?;
+        }
+
+        let hover = if let Some(choice) = choice
+            && let Some(paint) = choice.highlight
+        {
+            let fill = self.solid_brush(color_f(paint.fill), "CreateSolidColorBrush(fill)")?;
+            let text_brush =
+                self.solid_brush(color_f(paint.text), "CreateSolidColorBrush(text)")?;
+            let mut rects: Vec<D2D_RECT_F> = Vec::new();
+            for seg in &choice.segments {
+                if Some(seg.ordinal) != choice.hovered {
+                    continue;
+                }
+                // 帯は em ボックス丈（font.height）ではなく choice.band_extent
+                // （横書きは descent 込みの丈・縦書きは em）を、行矩形の左辺（横書きは
+                // 上辺）から符号つきの寄せ choice.band_offset だけずらして置く
+                // （縦書きの右から左は負＝帯は行矩形の左へ出る）。`derive_hit_rows` へ
+                // 渡る 2 値と同一でヒット矩形と同座標系。
+                rects.push(highlight_rect(
+                    seg.inline_range,
+                    (dx, dy),
+                    block_offset,
+                    choice.band_extent,
+                    choice.band_offset,
+                    mode,
+                ));
+                if let Some(range) = segment_text_range(&run.glyphs, seg.inline_range) {
+                    unsafe { layout.SetDrawingEffect(&text_brush, range) }
+                        .map_err(device_err("SetDrawingEffect(text)"))?;
+                }
+            }
+            Some(ChoiceHover { fill, rects })
+        } else {
+            None
+        };
+
+        // 下線: 色と重ね表示の効果を焼いた後に、下線の区間がある行だけ集める
+        // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
+        // 画素への寄せが字と同じベースラインを返す）。行の箱が丸ごと範囲の外の行の線は
+        // 寄せない（`pull_inside` が行の箱で決める）。
+        let strokes = if line.underlines.is_empty() {
+            Vec::new()
+        } else {
+            // 行の em の箱（面の上・`resident_rect` と同じ箱）。
+            let row = StrokeRect {
+                left: origin.X,
+                top: origin.Y,
+                right: origin.X + run.size.0,
+                bottom: origin.Y + run.size.1,
+            };
+            // 下線を集め損ねた行（記録の失敗でも戻しの失敗でも）は保持庫に残さない（次の
+            // フレームで下線の立った行を引き当てて二重に描かない）。
+            collect_underlines(&layout, &line.underlines, k, (origin.X, origin.Y))
+                .inspect_err(|_| self.line_store.forget(index))?
+                .into_iter()
+                .map(|recorded| {
+                    let rect = stroke_rect(&recorded.raw, (0.0, 0.0));
+                    let rect = match pull {
+                        Some(bound) => pull_inside(rect, row, mode, bound),
+                        None => rect,
+                    };
+                    let rect = D2D_RECT_F {
+                        left: rect.left,
+                        top: rect.top,
+                        right: rect.right,
+                        bottom: rect.bottom,
+                    };
+                    (rect, recorded.brush)
+                })
+                .collect()
+        };
+
+        // 印: 目印の字ごとに 1 字分の枠を選択肢の帯と同じ式
+        // （帯の太さは行の太さ・ずれ 0）で求め、丸か絵の塗りを組む。
+        let markers =
+            self.marker_paints(run, line.extent, font, styles, (dx, dy), block_offset, mode)?;
+        let text_brush = self.solid_brush(color_f(font.color), "CreateSolidColorBrush")?;
+
+        Ok(Some(LineDraw {
+            origin,
+            layout,
+            text_brush,
+            hover,
+            strokes,
+            markers,
+        }))
     }
 
     /// 1 行の行 TextLayout を装飾込みで確保する（はみ出し収集ループと描画資源の確定段が**同じ引数**で
@@ -605,7 +618,10 @@ impl ViewboxExecutor {
 
     /// 面のテクスチャ（back）を巻いた描き先の bitmap（同じテクスチャなら覚えたものを返す）。
     /// front/back の 2 枚を覚え、3 枚目（面の作り直し）は古い方を押し出す。
-    fn target_for(&mut self, tex: &ID3D11Texture2D) -> Result<ID2D1Bitmap1, TextLayerError> {
+    pub(super) fn target_for(
+        &mut self,
+        tex: &ID3D11Texture2D,
+    ) -> Result<ID2D1Bitmap1, TextLayerError> {
         if let Some((_, target)) = self.targets.iter().find(|(held, _)| held == tex) {
             return Ok(target.clone());
         }
@@ -643,7 +659,7 @@ impl ViewboxExecutor {
     /// 通るので、組み直したフレームが失敗しても次のフレームで全域を描き直す。
     /// `DrawExecutor::ensure_format` は鍵が `(FontKey, mode)` で行キャッシュを捨てるだけで、前の行を忘れさせる口を持たない（実運用は actor ごと固定なので通常発火せず、`debug!` に記録する）。
     /// **初回生成**（`self.format` が `None`）は前の行が元から「分からない」ので何も忘れさせない。
-    fn ensure_format(
+    pub(super) fn ensure_format(
         &mut self,
         font: &ResolvedFont,
         mode: WritingMode,
@@ -671,22 +687,24 @@ impl ViewboxExecutor {
 }
 
 /// 1 描画対象行の COM 描画資源（origin＋行 TextLayout＋Choice ハイライト資源）。
-struct LineDraw {
+pub(super) struct LineDraw {
     /// 描画原点（DrawExecutor と同一式・validrect-local 平行移動＋可視窓オフセット）。
-    origin: Vector2,
+    pub(super) origin: Vector2,
     /// 行 TextLayout（[`LineLayoutStore`](crate::draw::LineLayoutStore) 由来・効果は焼込済み）。
-    layout: IDWriteTextLayout,
+    pub(super) layout: IDWriteTextLayout,
+    /// 既定の文字色のブラシ（効果の無い字と、効果の無い下線を塗る）。
+    pub(super) text_brush: ID2D1SolidColorBrush,
     /// Choice 住人の hover 行のときのみ Some（GlyphRun・非 hover・NoMarker は None＝素描画）。
-    hover: Option<ChoiceHover>,
+    pub(super) hover: Option<ChoiceHover>,
     /// 塗る下線（画像の画素・寄せ済み）と、その区間の効果のブラシ（`None`＝既定の文字色）。
     /// 下線の区間の無い行は空。
-    strokes: Vec<(D2D_RECT_F, Option<ID2D1Brush>)>,
+    pub(super) strokes: Vec<(D2D_RECT_F, Option<ID2D1Brush>)>,
     /// 塗る印（目印の字ごと・印の無い行は空）。
-    markers: Vec<MarkerPaint>,
+    pub(super) markers: Vec<MarkerPaint>,
 }
 
 /// 印 1 つの塗り（画像の画素・合成スケール k の変換の下で塗る）。
-enum MarkerPaint {
+pub(super) enum MarkerPaint {
     /// 既定の丸（中心と半径・その字の文字色に不透明度を掛けたブラシ）。
     Dot(D2D1_ELLIPSE, ID2D1SolidColorBrush),
     /// 印の絵（置く矩形と D2D の絵）。
@@ -694,11 +712,11 @@ enum MarkerPaint {
 }
 
 /// hover セグメントの矩形塗り資源（文字色効果は layout へ焼込済みゆえ持たない）。
-struct ChoiceHover {
+pub(super) struct ChoiceHover {
     /// 矩形塗りブラシ（`HighlightPaint::fill`）。
-    fill: ID2D1SolidColorBrush,
+    pub(super) fill: ID2D1SolidColorBrush,
     /// hover セグメント矩形（image px・住人 transform＋block_offset 反映）。
-    rects: Vec<D2D_RECT_F>,
+    pub(super) rects: Vec<D2D_RECT_F>,
 }
 
 /// hover セグメント矩形を描画空間（image px・住人 transform＋block_offset 反映）で組む。
