@@ -25,6 +25,8 @@ mod emit_placement_tests;
 mod emit_promotion_tests;
 mod emit_read;
 #[cfg(test)]
+mod emit_read_layer_tests;
+#[cfg(test)]
 mod emit_read_tests;
 pub(crate) use emit::{GroupWork, emit, emit_within};
 #[cfg(test)]

@@ -3,7 +3,7 @@
 use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
-use super::emit_read::draw_blend_atop;
+use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
 use crate::ecs::graphics::visual::placement::invert;
 use crate::numerics::Aabb;
 use std::mem::ManuallyDrop;
@@ -73,11 +73,16 @@ pub(crate) struct GroupWork {
     created: u64,
 }
 
-/// 控えの用途。`BlendAtop` で重ねるまとめは同じ節で中身の絵と描き先の写しの両方を持つ。
+/// 控えの用途。`BlendAtop` で重ねるまとめは同じ節で中身の絵と描き先の写しの両方を持ち、切り抜かれた
+/// 半透明の節は不透明度の層と図形の切り抜きの層の中身を別々に持つ。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum WorkUse {
     Group,
     Copy,
+    /// 描き先を読む件を中に持つ不透明度の層の中身。
+    Opacity,
+    /// 描き先を読む件を中に持つ図形の切り抜きの層の中身。
+    Clip,
 }
 
 pub(super) struct WorkSlot {
@@ -156,6 +161,12 @@ impl GroupWork {
     pub(crate) fn len(&self) -> usize {
         self.slots.len()
     }
+
+    /// 用途 `use_` の控えを持つか。
+    #[cfg(test)]
+    pub(super) fn holds(&self, use_: WorkUse) -> bool {
+        self.slots.iter().any(|s| s.key.1 == use_)
+    }
 }
 
 /// 列 `commands` を `dc` へ画家の順に再生する。
@@ -177,6 +188,8 @@ impl GroupWork {
 ///   混ぜ方を `COPY` にする。降ろすとき覆いの割合で層と的を線形に補間するので、中の重ね方と
 ///   ブレンドは切り抜きの形に依らず下の画素に効き、外側は変わらない。基本の混ぜ方は
 ///   積む時点の値が効き、積んだ直後に `SOURCE_OVER` へ戻す（降ろす直前だけ `COPY` にすると誤る）。
+/// - 層を積んだ間に描き先の絵から何を読めるかは D2D の層の作り方次第なので、描き先を読む件を中に
+///   持つ不透明度の層・図形の切り抜きの層・近道のまとめは、層を使わず作業用の絵で描く（`emit_read`）。
 /// - `dc6` はブレンドの描き方（`BlendImage`）を持つ同じ DC。持たない DC なら `None`。
 ///   呼び手が合成の回に 1 度 `dc.cast()` して渡す。
 /// - 戻ってきたとき DC の変換は `root` に戻してある。D2D の描画の呼び出しは HRESULT を返さず、
@@ -218,7 +231,7 @@ pub(crate) fn emit_within(
     work.sweep();
 }
 
-fn play(
+pub(super) fn play(
     dc: &ID2D1DeviceContext,
     dc6: Option<&ID2D1DeviceContext6>,
     root: Matrix3x2,
@@ -235,8 +248,23 @@ fn play(
         if !is_pop(command) {
             index += 1;
         }
+        if matches!(
+            command,
+            DrawCommand::PushOpacity(_) | DrawCommand::PushClipGeometry(_)
+        ) {
+            let end = pair_end(commands, next);
+            let inner = &commands[next..end];
+            // SAFETY: 呼び手が `BeginDraw` の中で呼ぶ。描き先を読む件のある層はほかに積まずに描く。
+            if reads_destination(inner)
+                && unsafe { draw_layer_on_scratch(dc, dc6, root, command, inner, work) }
+            {
+                next = end + 1;
+                index += inner.iter().filter(|c| !is_pop(c)).count();
+                continue;
+            }
+        }
         if let DrawCommand::PushGroup(group) = command {
-            let inner = &commands[next..group_end(commands, next)];
+            let inner = &commands[next..pair_end(commands, next)];
             next += inner.len() + 1;
             index += inner.iter().filter(|c| !is_pop(c)).count();
             draw_group(dc, dc6, root, group, inner, work);
@@ -270,24 +298,7 @@ fn play(
                     dc.PushAxisAlignedClip(&clip.world_aabb.0, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
                 }
                 DrawCommand::PopClipRect => dc.PopAxisAlignedClip(),
-                DrawCommand::PushClipGeometry(clip) => {
-                    dc.SetTransform(&identity);
-                    // 積む時点の基本の混ぜ方が降ろすときに効く。
-                    dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
-                    let params = D2D1_LAYER_PARAMETERS1 {
-                        contentBounds: outward_physical(clip.world_aabb, root),
-                        geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
-                        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                        maskTransform: clip.world_mat * root,
-                        opacity: 1.0,
-                        opacityBrush: ManuallyDrop::new(None),
-                        layerOptions: D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND,
-                    };
-                    dc.PushLayer(&params, None::<&ID2D1Layer>);
-                    dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
-                    // 層が自分で AddRef する。ここで持った複製を返す。
-                    drop(ManuallyDrop::into_inner(params.geometricMask));
-                }
+                DrawCommand::PushClipGeometry(clip) => push_clip_geometry(dc, clip, root),
                 DrawCommand::PopClipGeometry => dc.PopLayer(),
                 DrawCommand::PushOpacity(layer) => {
                     dc.SetTransform(&identity);
@@ -312,6 +323,36 @@ fn play(
     unsafe { dc.SetTransform(&root) };
 }
 
+/// 図形の切り抜きの層を、DC の変換を恒等にして積む。
+///
+/// # Safety
+/// 呼び手が `dc` の `BeginDraw` の中で呼び、対の `PopLayer` を出す。
+pub(super) unsafe fn push_clip_geometry(
+    dc: &ID2D1DeviceContext,
+    clip: &ClipGeometry,
+    root: Matrix3x2,
+) {
+    let params = D2D1_LAYER_PARAMETERS1 {
+        contentBounds: outward_physical(clip.world_aabb, root),
+        geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
+        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+        maskTransform: clip.world_mat * root,
+        opacity: 1.0,
+        opacityBrush: ManuallyDrop::new(None),
+        layerOptions: D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND,
+    };
+    // SAFETY: 呼び手の約束（`BeginDraw` の中）。
+    unsafe {
+        dc.SetTransform(&Matrix3x2::identity());
+        // 積む時点の基本の混ぜ方が降ろすときに効く。
+        dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
+        dc.PushLayer(&params, None::<&ID2D1Layer>);
+        dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
+    }
+    // 層が自分で AddRef する。ここで持った複製を返す。
+    drop(ManuallyDrop::into_inner(params.geometricMask));
+}
+
 fn is_pop(command: &DrawCommand) -> bool {
     matches!(
         command,
@@ -322,15 +363,17 @@ fn is_pop(command: &DrawCommand) -> bool {
     )
 }
 
-/// `start` から始まる中身を閉じる `PopGroup` の位置（対が無ければ列の終わり）。
-fn group_end(commands: &[DrawCommand], start: usize) -> usize {
+/// `start` から始まる中身を閉じる Pop の位置（対が無ければ列の終わり）。push と pop は `build` が対で出す。
+pub(super) fn pair_end(commands: &[DrawCommand], start: usize) -> usize {
     let mut depth = 0usize;
     for (i, command) in commands.iter().enumerate().skip(start) {
-        match command {
-            DrawCommand::PushGroup(_) => depth += 1,
-            DrawCommand::PopGroup if depth == 0 => return i,
-            DrawCommand::PopGroup => depth -= 1,
-            _ => {}
+        if is_pop(command) {
+            if depth == 0 {
+                return i;
+            }
+            depth -= 1;
+        } else if !matches!(command, DrawCommand::Draw(_)) {
+            depth += 1;
         }
     }
     commands.len()
@@ -412,7 +455,7 @@ fn draw_group(
     let on_grid = (to_px.M11, to_px.M12, to_px.M21, to_px.M22) == (1.0, 0.0, 0.0, 1.0)
         && to_px.M31.fract() == 0.0
         && to_px.M32.fract() == 0.0;
-    if on_grid && group.mix == MixMode::default() {
+    if on_grid && group.mix == MixMode::default() && !reads_destination(inner) {
         let identity = Matrix3x2::identity();
         let params = D2D1_LAYER_PARAMETERS1 {
             contentBounds: outward_physical(group.world_aabb, root),
@@ -498,7 +541,7 @@ fn group_bitmap(
 }
 
 /// DIP の矩形を `root` で物理へ写し、整数へ外向きに丸める（層の写しを画素の格子に揃える）。
-fn outward_physical(world_aabb: Aabb, root: Matrix3x2) -> D2D_RECT_F {
+pub(super) fn outward_physical(world_aabb: Aabb, root: Matrix3x2) -> D2D_RECT_F {
     let b = world_aabb.transform(root).0;
     D2D_RECT_F {
         left: b.left.floor(),

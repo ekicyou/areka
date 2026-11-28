@@ -17,13 +17,13 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 
-const F: [u8; 4] = [204, 102, 51, 255];
-const B1: [u8; 4] = [179, 77, 153, 255];
-const B2: [u8; 4] = [102, 230, 77, 128];
-const W: u32 = 40;
-const H: u32 = 20;
+pub(super) const F: [u8; 4] = [204, 102, 51, 255];
+pub(super) const B1: [u8; 4] = [179, 77, 153, 255];
+pub(super) const B2: [u8; 4] = [102, 230, 77, 128];
+pub(super) const W: u32 = 40;
+pub(super) const H: u32 = 20;
 
-fn draw(content: &VisualDrawContent, world_mat: Matrix3x2, mix: MixMode) -> DrawCommand {
+pub(super) fn draw(content: &VisualDrawContent, world_mat: Matrix3x2, mix: MixMode) -> DrawCommand {
     DrawCommand::Draw(DrawItem {
         hash: 0,
         entity: Entity::PLACEHOLDER,
@@ -36,7 +36,7 @@ fn draw(content: &VisualDrawContent, world_mat: Matrix3x2, mix: MixMode) -> Draw
     })
 }
 
-fn under() -> Vec<DrawCommand> {
+pub(super) fn under() -> Vec<DrawCommand> {
     let id = Matrix3x2::identity();
     vec![
         draw(
@@ -52,11 +52,11 @@ fn under() -> Vec<DrawCommand> {
     ]
 }
 
-fn source() -> VisualDrawContent {
+pub(super) fn source() -> VisualDrawContent {
     solid(rect(4.0, 4.0, 36.0, 16.0), F)
 }
 
-fn with(
+pub(super) fn with(
     mut commands: Vec<DrawCommand>,
     more: impl IntoIterator<Item = DrawCommand>,
 ) -> Vec<DrawCommand> {
@@ -111,7 +111,7 @@ fn reference(
     })
 }
 
-fn all_near(what: &str, actual: &Pixels, expected: &Pixels) {
+pub(super) fn all_near(what: &str, actual: &Pixels, expected: &Pixels) {
     for y in 0..H {
         for x in 0..W {
             let (a, e) = (actual.at(x, y), expected.at(x, y));
