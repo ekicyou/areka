@@ -109,3 +109,4 @@
 - 2.3 の `handle` と 2.2 の `close` は 3.1 で配線するまで `#[cfg_attr(not(test), allow(dead_code))]`。3.1 で外す。2.3 の試験は `ToolCall::SetProperty` が無いので `GetActiveGhostList` の `ToolRequest` で返し口を作っている（3.1 で変種ができたら置き換えてよい）。
 - 範囲外: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が `mcp::` を並列で回したとき 1 回だけ赤（単独と続けて 4 回は緑）。空の World での目印のない有界の待ちが負荷に弱いもとからの性質とみる。完了の棚卸で扱う。
 - 11-28 追記: property-query-channels が先に着地する見込み。main に入ったら取り込み、`refusal_of` の `match` に `Refusal::Unreadable` → 「理由が引けない」の腕を足し、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]`（`crates/areka-ghost/src/prop_set_script_sink.rs`・`prop_write_queue.rs`）の両方の口で、フルキーの運行の値・読めない名前・括弧の中に `.` のある名前が同じ結果・同じ区分になる試験を足す（こちらの仕事）。
+- 最終検証 1 回目: 全体テストで `areka-mcp-bridge` の `exe_test` 2 本（5 秒の上限まわり）が赤。15 秒の止まりがあり負荷による揺れとみて、そのクレートだけ回し直して 10 本とも緑。

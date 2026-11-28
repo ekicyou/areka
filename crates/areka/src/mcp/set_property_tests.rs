@@ -355,6 +355,35 @@ fn answers_unavailable_with_one_warn_and_pushes_nothing_without_a_runtime() {
     assert!(world.get_non_send::<WriteQueue>().is_none());
 }
 
+/// 宛先が解けないときは解決の答えをその場で返し、書きの列を起こさない。
+#[test]
+fn an_unresolved_target_answers_at_once_and_pushes_nothing() {
+    use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
+    use crate::mcp::resolve::{CANNOT_FIND, NOT_ACTIVE};
+    let g = ghost();
+    let cases = [
+        (None, None, NOT_ACTIVE),
+        (None, Some("Emily/Phase4.5"), CANNOT_FIND),
+        (Some(&g), Some("Someone else"), CANNOT_FIND),
+    ];
+    for (active, ghost_name, want) in cases {
+        let mut world = World::new();
+        let (req, pending) = ToolRequest::new(ToolCall::SetProperty(Args {
+            ghost_name: ghost_name.map(str::to_owned),
+            ..args("test.key", "1")
+        }));
+        crate::mcp::dispatch(&mut world, active, req);
+        assert_eq!(
+            (
+                try_outcome(&pending),
+                world.get_non_send::<WriteQueue>().is_none()
+            ),
+            (Some(outcome::ng(want)), true),
+            "{ghost_name:?}"
+        );
+    }
+}
+
 #[test]
 fn a_pushed_call_answers_once_on_the_first_peek_after_the_signal() {
     use crate::mcp::kanade_fake_test_support::try_outcome;
@@ -563,6 +592,36 @@ mod real_runtime {
                 true
             ),
             "（書いた・読み返した・空の値を書いた・読み返した・降ろせた）"
+        );
+    }
+
+    #[test]
+    fn a_wrong_ghost_name_writes_nothing_to_the_running_ghost() {
+        let mut rig = rig_with(r"\0A\e");
+
+        let refused = try_outcome(&call(
+            &mut rig.world,
+            ToolCall::SetProperty(Args {
+                property_name: "test.wrong_target".to_string(),
+                value: "1".to_string(),
+                layer: Layer::Ghost,
+                ghost_name: Some("Someone else".to_string()),
+            }),
+        ));
+        let queue_absent = rig.world.get_non_send::<WriteQueue>().is_none();
+        settle(&mut rig.world);
+        let read = get(&mut rig.world, "test.wrong_target");
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (refused, queue_absent, read, down),
+            (
+                Some(outcome::ng(crate::mcp::resolve::CANNOT_FIND)),
+                true,
+                Some(outcome::ng(NOT_FOUND)),
+                true
+            ),
+            "（解決の答え・列は起きない・読み返し・降ろせた）"
         );
     }
 
