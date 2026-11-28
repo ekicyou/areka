@@ -87,7 +87,7 @@
   - _Dispatch: standard — 型の変更を空回しまで通す・同じウェーブとの合意の範囲_
   - _Requirements: 5.1, 5.6_
 
-- [ ] 6. シェルのフォルダの `alias.txt` を読み込みに混ぜる（areka-emo-present）
+- [x] 6. シェルのフォルダの `alias.txt` を読み込みに混ぜる（areka-emo-present）
 - [x] 6.1 読み込みの入口から `alias.txt` を読み、記録し、シェルに混ぜる
   - シェルのフォルダ直下の `alias.txt` だけを開き、`surfaces.txt` と同じ文字コードの決まりで読む
   - 無いときは記録しない。開けないときは path と理由を warn で 1 行残して続ける。崩れは重さどおりに `alias.txt` の名前で記録する。記録は採寸の読みでは出さない
@@ -97,7 +97,7 @@
   - _Depends: 2.3, 3.2_
   - _Dispatch: standard — 入出力と記録の枝を持つ新しい読み手_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.7, 1.8_
-- [ ] 6.2 `alias.txt` の検体と読み込みの檻を足す
+- [x] 6.2 `alias.txt` の検体と読み込みの檻を足す
   - `alias-only`・`both`・`ghost-level` の検体を置く
   - `alias.txt` だけの別名で本体 `9`→7・相方 `13`→11、両方にある同じ鍵は `surfaces.txt`・片方だけの鍵は両方、無いときは記録が 0 行、`ghost/master/alias.txt` だけでは入らない、Shift_JIS と `charset,UTF-8` の鍵が読める、別のシェルを読み直すとそのシェルの別名になる、の檻が通る
   - `alias.txt` がフォルダ（開けない）の写しをワークツリーの `target\` の下に作り、warn 1 行に path が載り、読み込みが成功し `surfaces.txt` の別名が効く檻が通る
