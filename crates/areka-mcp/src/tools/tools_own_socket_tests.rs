@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{
     ToolCall, all_entrances, check_script, dump_balloon, dump_surface, get_expression_table,
-    get_log, get_property, get_status, outcome, raise_event, reload, sakurascript,
+    get_log, get_property, get_status, outcome, raise_event, reload, sakurascript, set_property,
 };
 use crate::testkit::{
     LONG_WAIT, RECV_WAIT, Response, assert_invalid_params, assert_no_request, call_params,
@@ -18,11 +18,13 @@ use crate::testkit::{
 };
 
 /// `tools/list` は 12 本。先頭 10 本は保存した SSP の定義と配列ごと一致
-/// （並び・欄の過不足を 1 度に見る）、11 本目は `check_script` の定義そのもので、欄は 4 つだけ。
+/// （並び・欄の過不足を 1 度に見る）、11 本目は `check_script`・12 本目は `set_property` の定義そのもので、
+/// 欄は 4 つだけ。
 #[test]
-fn tools_list_is_ssp_ten_then_check_script() {
+fn tools_list_is_ssp_ten_then_check_script_then_set_property() {
     let saved = saved_list();
     let own: Value = serde_json::from_str(check_script::DEFINITION).expect("定義が JSON");
+    let twelfth: Value = serde_json::from_str(set_property::DEFINITION).expect("定義が JSON");
     let (registry, _rx) = all_entrances(LONG_WAIT);
     let (_server, addr) = serve(registry);
 
@@ -45,7 +47,72 @@ fn tools_list_is_ssp_ten_then_check_script() {
             "{path}"
         );
         assert_eq!(tools[10]["name"], "check_script", "{path}");
+        assert_eq!(tools[11], twelfth, "{path}");
+        assert_eq!(tools[11]["name"], "set_property", "{path}");
     }
+}
+
+/// 全部の引数がある `set_property` は、両方の経路で型の付いた `ToolCall::SetProperty` として
+/// 受け手へ届き、受け手の答えがそのまま応答になる。
+#[test]
+fn set_property_reaches_the_receiver_with_typed_args() {
+    let expected = ToolCall::SetProperty(set_property::Args {
+        property_name: "ghost.scale".to_owned(),
+        value: "50".to_owned(),
+        layer: set_property::Layer::Shell,
+        ghost_name: Some("emo".to_owned()),
+    });
+    let (registry, rx) = all_entrances(LONG_WAIT);
+    let (_server, addr) = serve(registry);
+    let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+    let receiver = thread::spawn(move || {
+        for request in rx.iter().take(2) {
+            let _ = seen_tx.send(request.call);
+            request.reply.send(outcome::ng("not implemented yet"));
+        }
+        rx
+    });
+
+    let params = call_params(
+        "set_property",
+        json!({ "property_name": "ghost.scale", "value": "50", "layer": "shell", "ghost_name": "emo" }),
+    );
+    for (path, response) in post_both(addr, "tools/call", Some(params)) {
+        let result = response.result();
+        let got = seen_rx.recv_timeout(RECV_WAIT).expect("受け手へ届いた");
+        assert_eq!(got, expected, "{path}");
+        assert_eq!(
+            result["content"],
+            json!([{ "type": "text", "text": "NG:not implemented yet" }]),
+            "{path}: {result}"
+        );
+        assert_eq!(result["isError"], true, "{path}: {result}");
+    }
+    let rx = receiver.join().expect("偽の受け手が panic しなかった");
+    assert_no_request(&rx);
+}
+
+/// `value` が無い・`layer` が数・`layer` が並びの外の `set_property` は `-32602`・受け手へ届かない。
+#[test]
+fn set_property_bad_arguments_are_invalid_params() {
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "set_property",
+        json!({ "property_name": "ghost.scale" }),
+        "missing required argument: value",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "set_property",
+        json!({ "property_name": "ghost.scale", "value": "1", "layer": 3 }),
+        "argument layer must be string",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "set_property",
+        json!({ "property_name": "ghost.scale", "value": "1", "layer": "user" }),
+        "argument layer must be one of app, ghost, shell, balloon",
+    );
 }
 
 /// 引数が全部ある `check_script` は、両方の経路で型の付いた `ToolCall::CheckScript` として
@@ -139,12 +206,12 @@ fn name_outside_twelve_is_invalid_params() {
     );
 }
 
-/// 消した後の指示文（定数を写さず、前の 3 文を字のまま書く）。
-const THREE_SENTENCES: &str = "This server controls areka, a desktop mascot (Ukagaka-compatible baseware) running on this machine. It exposes the same tools as the MCP server of SSP; call get_active_ghost_list first to get the ghost name for the ghost_name parameter. check_script is an areka-only tool that SSP does not have: it checks SakuraScript without playing it (the ghost does nothing), so use it before sakurascript.";
+/// 指示文（定数を写さず、4 文を字のまま書く）。
+const FOUR_SENTENCES: &str = "This server controls areka, a desktop mascot (Ukagaka-compatible baseware) running on this machine. It exposes the same tools as the MCP server of SSP; call get_active_ghost_list first to get the ghost name for the ghost_name parameter. check_script is an areka-only tool that SSP does not have: it checks SakuraScript without playing it (the ghost does nothing), so use it before sakurascript. set_property is another areka-only tool that SSP does not have: it writes a property value by name; areka decides which names can be written, and get_property reads the value back.";
 
 /// 指示文（旧式は `initialize`・無状態版は
-/// `server/discover`）は、`check_script` の案内と先に `get_active_ghost_list` の案内を含む 3 文と字のまま
-/// 一致する（「まだのツール」の 1 文は無い）。
+/// `server/discover`）は、`check_script` の案内と先に `get_active_ghost_list` の案内を含む 4 文と字のまま
+/// 一致する。
 #[test]
 fn instructions_name_check_script_and_keep_existing_guidance() {
     let (registry, _rx) = all_entrances(LONG_WAIT);
@@ -153,7 +220,7 @@ fn instructions_name_check_script_and_keep_existing_guidance() {
     let discover = post_stateless(addr, "server/discover", 2, json!({}));
     for (path, response) in [("旧式", initialize), ("無状態版", discover)] {
         let result = response.result();
-        assert_eq!(result["instructions"], THREE_SENTENCES, "{path}");
+        assert_eq!(result["instructions"], FOUR_SENTENCES, "{path}");
     }
 }
 
