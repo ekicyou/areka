@@ -47,6 +47,7 @@
   - _Depends: 2.2_
   - _Dispatch: standard, effort high — 宣言の根拠と設計の形を左右する測り_
   - _Requirements: 2.2, 2.3, 3.2, 3.3, 3.5_
+  - _Blocked: 実 GPU で既定の丸の印（FillEllipse）が整数の送りの前後で α が 1 段変わり、写しの後の画素が全部描いた答えと合わない（emo2 縦書き k=2.0）。入る行の節を末尾に足すと戻ってきた行の重なりの順が逆になる。設計へ戻す（research.md「測りの関門 4」）_
 
 - [ ] 3. 文字の区画の新しい部品（まだ結線しない）
 - [ ] 3.1 行の範囲・行の集まり・行の記録の鍵を純粋な側に置く
@@ -195,3 +196,4 @@
 ## Implementation Notes
 - WARP で、色つきの字（`ENABLE_COLOR_FONT`）を記録した命令の列は、記録に使った DC を先に離すと再生・解放で d2d1.dll が 0xC0000005 で落ちる。行の命令の列を記録する DC は、その命令の列より長く生かす（3.3・4.3）。
 - `range_free` は `diff.rs` の `item_entry` の `&&` の並び。`draw-methods-blend` の `EntryKind::Draw { unscrollable }` が入ったら、後に着地する側が `&& !unscrollable` を 1 項と、偽になる `diff_tests` を 1 件足す。damage.rs の scroll_check の除外の確かめの行と damage_tests.rs の `EntryKind::Draw` の字面は向こうの枝が直す。
+- `draw-methods-blend` の枝（42fea0d98）では damage.rs の除外の確かめが `let unscrollable = |e: &DamageEntry| match e.kind { EntryKind::Draw { unbounded, unscrollable } => unbounded || unscrollable, _ => false };` と `.any(|e| unscrollable(e) || group(e))` の形になり、damage_tests.rs の 4 つの字面は複数行に割れている。
