@@ -234,3 +234,7 @@ mod nesting_extent_tests;
 #[cfg(test)]
 #[path = "plan_extent_film_tests.rs"]
 mod film_tests;
+
+#[cfg(test)]
+#[path = "plan_extent_offset_tests.rs"]
+mod offset_tests;
