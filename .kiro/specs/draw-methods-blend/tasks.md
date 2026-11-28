@@ -57,7 +57,7 @@
   - _Dispatch: standard — 規則の型と、確保しない表引きの新しい語の表_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.6, 1.7, 5.1, 5.2, 5.4, 7.3, 10.3_
 
-- [ ] 2.2 (P) element定義の読み手に正規の名の 64 綴りを足す
+- [x] 2.2 (P) element定義の読み手に正規の名の 64 綴りを足す
   - 読み手の語の表に正規の名 64 綴りの表を足し、画像の element にする判定がそれを含む。比べ方は書かれた綴りの完全一致のまま。モジュールの再公開の 1 行（`shell/mod.rs` の 75 行目）に足す
   - ファイルの頭と判定の説明を今の働きに直す
   - 完了の姿: `element_method_words_tests.rs` で、64 綴りがどれも画像の element になり、綴りの数が 64、大文字の綴りと `d2d-dissolve-source-atop` が画像の element にならないことが緑（`cargo test -p areka-parsers`）
