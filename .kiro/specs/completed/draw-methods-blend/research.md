@@ -1,6 +1,6 @@
 # ギャップ分析: draw-methods-blend
 
-- 対象: `.kiro/specs/draw-methods-blend/requirements.md`（未承認の下書き）
+- 対象: `.kiro/specs/completed/draw-methods-blend/requirements.md`（未承認の下書き）
 - 測った木: worktree `claude/kiro-start-draw-methods-blend-0d840e`（main `b05e652f` の上・要件の下書きのコミット `89736f9c`）
 - 方針: 決めは出さず、事実・候補・研究の項目を並べる。推奨の根拠に作業の量を使わない。描画は GPU（D2D）だけを候補にする（CPU の合成は候補にしない）。今の絵の形（平行移動だけ）に合わせた仕組みを推さない（element ごとの行列の変換が近く入る）。外部クレートはフォークも `[patch]` もしない。
 

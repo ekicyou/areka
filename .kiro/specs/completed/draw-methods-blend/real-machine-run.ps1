@@ -18,7 +18,7 @@
   -Check   : 机は要らない。target\dmb6\run を real_machine.py check で照らし直す。
 
 .EXAMPLE
-  pwsh -NoProfile -File C:\home\maz\git\areka\.claude\worktrees\kiro-start-draw-methods-blend-0d840e\.kiro\specs\draw-methods-blend\real-machine-run.ps1 -Prepare
+  pwsh -NoProfile -File C:\home\maz\git\areka\.claude\worktrees\kiro-start-draw-methods-blend-0d840e\.kiro\specs\completed\draw-methods-blend\real-machine-run.ps1 -Prepare
 #>
 param(
     [switch]$Prepare,
