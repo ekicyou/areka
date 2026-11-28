@@ -1,7 +1,7 @@
 # Implementation Plan
 
 - [ ] 1. MCP の受け口の土台
-- [ ] 1.1 (P) 共通の引数の検査が、欄の決まった値の並び（`enum`）に照らして値を確かめるようにする
+- [x] 1.1 (P) 共通の引数の検査が、欄の決まった値の並び（`enum`）に照らして値を確かめるようにする
   - 必須・型・配列の要素の型の検査の後に、決まった値のどれとも JSON の値として等しくない値を、決まった形の理由の文（`argument <名前> must be one of <値, …>`）で断る
   - 理由の文が `failed to deserialize parameters:` で始まらず、`null` と省略は今のまま調べない
   - SSP と同じ 10 本と `check_script` の定義に決まった値の並びが 1 つも無いことを試験で固定し、11 本の答えが変わらないことを確かめる
@@ -99,3 +99,6 @@
   - _Depends: 3.2, 4.1_
   - _Dispatch: standard — 実機の起動と MCP の操作と記録_
   - _Requirements: 8.6_
+
+## Implementation Notes
+- 並走の property-query-channels（11-28 設計承認）から: 読めない名前は `rule_of(KEY_TABLE, 名前).by_name` が `ByName::Refused(Refusal::Unreadable)`（新しい変種・表の外の行 `UNREADABLE_ROW`）を返す。答えの写しでは既存の「理由が引けない」（`NG:this property cannot be written by name`）に当て、文書の答えの表は変えない。写しの match の腕と、本体の `runtime_tests/` に足す「MCP の口でも同じ結果」の試験（フルキーの運行の値・読めない名前・括弧の中に `.` がある名前）は、両 spec のうち後に着地する側が足す。`parse_dotted` は括弧の外の `.` だけで区切る形に直る。
