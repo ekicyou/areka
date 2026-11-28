@@ -16,7 +16,7 @@
 //! 既定値 [`DEFAULT_USERNAME`] は**唯一の定義点**であり、ghost の暫定 provider は
 //! これを re-use する（`%username` だけの偽ストアを二重定義しない）。
 
-use areka_parsers::sakura::{Instruction, parse, substitute_system_vars};
+use areka_parsers::sakura::{Instruction, parse, property_var_name, substitute_system_vars};
 use std::collections::BTreeMap;
 
 /// 名前→値の凍結スナップショット（プロパティシステム読み口の凍結像）。
@@ -58,6 +58,7 @@ pub enum ResolvedVar {
 /// - スナップショットに `name` の値あり → [`ResolvedVar::Text`]（値）。
 /// - スナップショットに無く、かつ M1 対応語彙（`username` のみ）→ [`ResolvedVar::Text`]
 ///   （[`DEFAULT_USERNAME`]）。
+/// - スナップショットに無く、名前が `property[…]` の綴り → 空の [`ResolvedVar::Text`]。
 /// - それ以外（M1 未対応名）→ [`ResolvedVar::PassThrough`]（`%{name}` のまま・記録付き）。
 ///
 /// OS のユーザー名などの外部環境を暗黙に読まない。tracing 記録は副作用のない
@@ -65,6 +66,13 @@ pub enum ResolvedVar {
 pub fn resolve_system_var(name: &str, vars: &SystemVarSnapshot) -> ResolvedVar {
     if let Some(value) = vars.get(name) {
         return ResolvedVar::Text(value.to_owned());
+    }
+    if property_var_name(name).is_some() {
+        tracing::debug!(
+            var = %name,
+            "property var absent from snapshot; expanding to empty"
+        );
+        return ResolvedVar::Text(String::new());
     }
     // M1 対応語彙は `username` のみ（他は源が着地した時点で just-in-time 実導出）。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_25username:1
@@ -150,6 +158,10 @@ fn join_texts(instructions: impl IntoIterator<Item = Instruction>) -> Vec<Instru
 #[cfg(test)]
 #[path = "sysvar_expand_tests.rs"]
 mod expand_tests;
+
+#[cfg(test)]
+#[path = "sysvar_property_tests.rs"]
+mod property_tests;
 
 #[cfg(test)]
 mod tests {
