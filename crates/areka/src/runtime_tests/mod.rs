@@ -32,3 +32,6 @@ mod zorder_wiring_tests;
 // 終了相（`ghost_quit_system`）の登録の形と、毎フレームの相が無い World での終了の 1 本。
 #[path = "frame_schedule_tests.rs"]
 mod frame_schedule_tests;
+// 名前で書く 2 つの口（MCP の `set_property` と台本の `\![set,property]`）を本体の MCP の受け口で並べる 1 本。
+#[path = "property_set_ports_tests.rs"]
+mod property_set_ports_tests;

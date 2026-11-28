@@ -143,6 +143,7 @@ fn s3_helper_liveness_detected_mid_scenario_drives_autonomous_fault_termination(
         down_relay: down_relay_handle,
         choice_wake_relay: _,
         ticker: _,
+        prop_writes: prop_writes_handle,
         sylphya: _,
     } = handles;
 
@@ -181,6 +182,8 @@ fn s3_helper_liveness_detected_mid_scenario_drives_autonomous_fault_termination(
         .expect("start-relay should terminate naturally once kanade's start_tx is dropped");
     join_bounded("down-relay natural termination", down_relay_handle)
         .expect("down-relay should terminate naturally once shiori's down_tx is dropped");
+    join_bounded("prop-write-queue natural termination", prop_writes_handle)
+        .expect("prop-write-queue should terminate once kanade and dispatcher are gone");
 
     // ---- sticky-once の間接証跡 ----
     // ShioriDown の発火自体は kanade inbox 側のイベントであり calls() には現れないが、

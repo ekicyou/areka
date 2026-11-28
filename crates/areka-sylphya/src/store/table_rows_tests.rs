@@ -13,7 +13,7 @@ fn sample_key(row: &KeyRow) -> Option<String> {
         KeyMatch::Root => "system.sample".to_owned(),
         KeyMatch::Leaf => "sample.name".to_owned(),
         KeyMatch::Free => "sample.free".to_owned(),
-        KeyMatch::SetEffective => return None,
+        KeyMatch::SetEffective | KeyMatch::Unreadable => return None,
     })
 }
 

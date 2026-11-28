@@ -12,7 +12,9 @@ use areka_kanade::KanadeMsg;
 use areka_kanade::sstp::validate_notify;
 use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
 use areka_sylphya::{AskerContext, AskerId, DottedResolution, SylphyaReader};
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
+
+use crate::prop_write_queue::PropWriteQueue;
 
 /// `\![get,property,…]` の運搬名。
 pub const PROP_GET_CUE_NAME: &str = "get";
@@ -28,15 +30,24 @@ pub struct PropGetCueSink {
     reader: SylphyaReader,
     asker: AskerContext,
     kanade: Sender<KanadeMsg>,
+    writes: PropWriteQueue,
 }
 
 impl PropGetCueSink {
-    /// その実行系の読み口・問い手（`ghost_asker_id`）・kanade の送出端から作る。
-    pub fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self {
+    /// その実行系の読み口・問い手（`ghost_asker_id`）・kanade の送出端・書きの列から作る。
+    ///
+    /// 値を読む前に、それまでに積まれた書きの列が済むのを待つ。
+    pub fn new(
+        reader: SylphyaReader,
+        asker: AskerId,
+        kanade: Sender<KanadeMsg>,
+        writes: PropWriteQueue,
+    ) -> Self {
         Self {
             reader,
             asker: AskerContext { asker },
             kanade,
+            writes,
         }
     }
 }
@@ -88,6 +99,13 @@ impl CueSink for PropGetCueSink {
                 "PropGetCueSink: プロパティ名が無いため送らない"
             );
             return;
+        }
+
+        if self.writes.settle().is_err() {
+            error!(
+                event = "property_get_settle_failed",
+                "PropGetCueSink: 書きの列が止まっているので待たずに読む"
+            );
         }
 
         // 無い値は空にして、名前との番号の対応を保つ。

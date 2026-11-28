@@ -490,7 +490,7 @@ fn system_vars_provider_is_invoked_and_frozen_per_talk_start() {
 
     let calls = Arc::new(AtomicUsize::new(0));
     let calls_for_provider = Arc::clone(&calls);
-    let provider: SystemVarSource = Box::new(move || {
+    let provider: SystemVarSource = Box::new(move |_script: &str| {
         let n = calls_for_provider.fetch_add(1, Ordering::SeqCst) + 1;
         let mut snapshot = SystemVarSnapshot::default();
         snapshot.insert("username", format!("user{n}"));

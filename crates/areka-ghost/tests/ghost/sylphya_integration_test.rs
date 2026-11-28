@@ -131,6 +131,7 @@ fn manual_teardown(parts: GhostParts) {
         down_relay: down_relay_handle,
         choice_wake_relay: _,
         ticker: _,
+        prop_writes: prop_writes_handle,
         sylphya: sylphya_handle,
     } = handles;
 
@@ -157,6 +158,9 @@ fn manual_teardown(parts: GhostParts) {
             down_relay_handle
                 .join()
                 .expect("down-relay should terminate naturally");
+            prop_writes_handle
+                .join()
+                .expect("prop-write-queue should terminate naturally");
             sylphya.close();
             sylphya_handle
                 .join()

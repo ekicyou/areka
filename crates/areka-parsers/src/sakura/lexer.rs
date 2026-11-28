@@ -162,6 +162,7 @@ fn scan(input: &str, emit: &mut dyn FnMut(Token, Range<usize>)) {
     let chars: Vec<(usize, char)> = input.char_indices().collect();
     // 添字 `k` の文字の開始バイト（末尾の次は入力の長さ）。
     let byte_at = |k: usize| chars.get(k).map_or(input.len(), |&(b, _)| b);
+    let last_close = chars.iter().rposition(|&(_, c)| c == ']');
     let mut i = 0;
 
     macro_rules! flush_text {
@@ -211,7 +212,7 @@ fn scan(input: &str, emit: &mut dyn FnMut(Token, Range<usize>)) {
             }
             '%' => {
                 flush_text!();
-                let (tok, next) = scan_sysvar(&chars, i);
+                let (tok, next) = scan_sysvar(&chars, i, last_close);
                 emit(tok, b..byte_at(next));
                 i = next;
             }
@@ -440,7 +441,8 @@ fn scan_bracket_args(chars: &[(usize, char)], j: usize) -> BracketScan {
 ///
 /// キーワードは英数字／アンダースコアを読み進める（続く非該当文字はテキストへ）。
 /// 英数字の名前が空で `%` の直後が `*` なら、`*` を名前に取る（`%*`）。
-fn scan_sysvar(chars: &[(usize, char)], i: usize) -> (Token, usize) {
+/// `last_close` は入力の最後の `]` の添字（閉じない `%property[` が続く台本でも走査を線形に保つ）。
+fn scan_sysvar(chars: &[(usize, char)], i: usize, last_close: Option<usize>) -> (Token, usize) {
     let start = i + 1;
     let mut j = start;
     while let Some(&(_, c)) = chars.get(j) {
@@ -454,7 +456,40 @@ fn scan_sysvar(chars: &[(usize, char)], i: usize) -> (Token, usize) {
         j += 1;
     }
     let keyword: String = chars[start..j].iter().map(|&(_, c)| c).collect();
+    if keyword == "property"
+        && matches!(chars.get(j), Some(&(_, '[')))
+        && last_close.is_some_and(|l| l > j)
+        && let Some(k) = chars[j + 1..].iter().position(|&(_, c)| c == ']')
+        && k > 0
+    {
+        let end = j + 1 + k + 1;
+        let spelled = chars[start..end].iter().map(|&(_, c)| c).collect();
+        return (Token::SysVar(spelled), end);
+    }
     (Token::SysVar(keyword), j)
+}
+
+/// 台本の %property[…] の SysVar の名前（`property[名前]` の綴り）を出た順・重複なしで返す。
+pub fn property_var_names(script: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    scan(script, &mut |tok, _| {
+        if let Token::SysVar(name) = tok
+            && property_var_name(&name).is_some()
+            && seen.insert(name.clone())
+        {
+            names.push(name);
+        }
+    });
+    names
+}
+
+/// `property[名前]` の綴りから名前を取り出す（それ以外は None）。
+pub fn property_var_name(sysvar_name: &str) -> Option<&str> {
+    sysvar_name
+        .strip_prefix("property[")?
+        .strip_suffix(']')
+        .filter(|name| !name.is_empty())
 }
 
 #[cfg(test)]
@@ -468,3 +503,7 @@ mod word_boundary_tests;
 #[cfg(test)]
 #[path = "lexer_substitute_tests.rs"]
 mod substitute_tests;
+
+#[cfg(test)]
+#[path = "lexer_property_var_tests.rs"]
+mod property_var_tests;

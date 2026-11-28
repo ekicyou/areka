@@ -330,7 +330,7 @@ pub fn apply(msg: &SylphyaMsg) -> Vec<Effect> {
                 let (asker, key, value) = (asker.clone(), key.clone(), value.clone());
                 vec![match refusal {
                     Refusal::RuntimeCommand => Effect::RuntimeCommandReserved { asker, key, value },
-                    Refusal::NotSettable | Refusal::FixedWriterOnly => {
+                    Refusal::NotSettable | Refusal::FixedWriterOnly | Refusal::Unreadable => {
                         Effect::NotSettable { asker, key, value }
                     }
                 }]
@@ -444,10 +444,16 @@ fn warn_refused(asker: &AskerId, key: &str, refusal: Refusal) {
             key,
             "SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"
         ),
+        Refusal::Unreadable => tracing::warn!(
+            target: LOG_TARGET,
+            asker,
+            key,
+            "SET on a name that cannot be read as a dotted name: warn and drop (no write)"
+        ),
     }
 }
 
-/// 名前で書く鍵を正準形へ（parse 不能は渡された綴りのままの自由な鍵として warn 記録）。
+/// 鍵を正準形へ（parse 不能は渡された綴りのまま warn 記録・名前で書く道は先に断るので決まった書き手の道のため）。
 fn canonical_for_write(asker: &AskerId, key: &str) -> String {
     match parse_dotted(key) {
         Ok(path) => path.to_canonical_string(),

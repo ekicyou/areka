@@ -131,6 +131,7 @@ fn into_parts_exposes_live_senders_and_all_handles_for_manual_teardown() {
         down_relay: down_relay_handle,
         choice_wake_relay,
         ticker: _,
+        prop_writes: prop_writes_handle,
         sylphya: sylphya_handle,
     } = handles;
     assert!(
@@ -168,6 +169,10 @@ fn into_parts_exposes_live_senders_and_all_handles_for_manual_teardown() {
             down_relay_handle
                 .join()
                 .expect("down-relay should terminate normally (natural disconnect)");
+
+            prop_writes_handle
+                .join()
+                .expect("prop-write-queue should terminate once kanade and dispatcher are gone");
 
             // sylphya 供給者停止＋join（shutdown() 最終段の手作業ミラー）。
             sylphya.close();
@@ -629,6 +634,7 @@ fn choice_wake_relay_exists_only_with_the_real_ticker() {
         down_relay: down_relay_handle,
         choice_wake_relay,
         ticker: ticker_handle,
+        prop_writes: prop_writes_handle,
         sylphya: sylphya_handle,
     } = handles;
     let choice_wake_relay =
@@ -673,6 +679,9 @@ fn choice_wake_relay_exists_only_with_the_real_ticker() {
             ticker_handle
                 .join()
                 .expect("ticker should terminate normally after Close");
+            prop_writes_handle
+                .join()
+                .expect("prop-write-queue should terminate normally");
             sylphya.close();
             sylphya_handle
                 .join()
@@ -694,4 +703,125 @@ fn shutdown_with_the_real_ticker_joins_the_choice_wake_relay() {
     options.ticker = TickerMode::Real(crate::ticker::TickerConfig::default());
     let runtime = boot(options).expect("boot (Real)");
     shutdown_bounded(runtime);
+}
+
+// ---- 書きの列の起こしと畳み ----
+
+/// 起動の挨拶に `\![set,property,my.flag,v]` の台本を返す偽の SHIORI。ほかは 204。
+struct SetPropertyShiori;
+
+impl ShioriBackend for SetPropertyShiori {
+    fn get(
+        &mut self,
+        id: &str,
+        _references: &[String],
+        _status: Option<&str>,
+    ) -> Result<Option<String>, shiori_host32_host::RequestError> {
+        Ok(matches!(id, "OnBoot" | "OnFirstBoot")
+            .then(|| r"\0\![set,property,my.flag,v]x\e".to_string()))
+    }
+
+    fn notify(
+        &mut self,
+        _id: &str,
+        _references: &[String],
+        _status: Option<&str>,
+    ) -> Result<(), shiori_host32_host::RequestError> {
+        Ok(())
+    }
+
+    fn unload(
+        &mut self,
+    ) -> Result<shiori_host32_host::ExitKind, shiori_host32_host::ShutdownError> {
+        Ok(shiori_host32_host::ExitKind::Clean)
+    }
+
+    fn status(&mut self) -> shiori_host32_host::HelperStatus {
+        shiori_host32_host::HelperStatus::Running
+    }
+}
+
+/// 台本の `\![set,property]` が書きの列へ積まれ、kanade・dispatcher を畳むと列のスレッドが
+/// 残りを書いて終わり、その値が sylphya を畳む前のゴーストの層にある。
+#[test]
+fn the_write_queue_drains_into_sylphya_once_kanade_and_dispatcher_are_gone() {
+    let temp = TempPath::new("ghost-runtime-write-queue-drains-before-sylphya-closes");
+    let root = temp.path().to_path_buf();
+    write_ghost(&root);
+
+    let recording = RecordingSink::new();
+    let records = recording.records();
+    let options = GhostBootOptions {
+        shiori: ShioriWiring::Custom(Box::new(|| {
+            Ok(Box::new(SetPropertyShiori) as Box<dyn ShioriBackend>)
+        })),
+        sinks: vec![Box::new(recording.clone()), Box::new(recording)],
+        ..fake_options(root)
+    };
+    let runtime = boot(options).expect("boot");
+    let asker = crate::sylphya_wiring::ghost_asker_id(&runtime.mount().shiori.dir);
+
+    // 書きの合図より後の `x` が届けば、書きはもう列に積まれている。
+    let mut now: i64 = 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let reached = records
+            .lock()
+            .expect("records mutex poisoned")
+            .iter()
+            .any(|cue| cue.command == areka_sakura::contract::CueCommand::Text("x".into()));
+        if reached {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "台本の x まで進まなかった"
+        );
+        runtime
+            .dispatcher()
+            .send(DispatcherMsg::Tick { now: at_ms(now) })
+            .expect("dispatcher alive");
+        now += 1;
+        std::thread::yield_now();
+    }
+
+    let GhostParts {
+        kanade,
+        dispatcher,
+        ticker: _,
+        sylphya,
+        sylphya_reader,
+        handles,
+    } = runtime.into_parts();
+    run_bounded(
+        "teardown in the shutdown order",
+        std::time::Duration::from_secs(10),
+        move || {
+            kanade
+                .send(KanadeMsg::ForceQuit {
+                    reason: areka_kanade::CloseReason::System,
+                })
+                .expect("kanade alive");
+            handles.kanade.join().expect("kanade join");
+            dispatcher
+                .send(DispatcherMsg::Close)
+                .expect("dispatcher alive");
+            handles.dispatcher.join().expect("dispatcher join");
+            handles
+                .prop_writes
+                .join()
+                .expect("prop-write-queue should end once kanade and dispatcher are gone");
+            assert_eq!(
+                sylphya_reader
+                    .kvs(asker)
+                    .get_in(PersistScope::Ghost, "my.flag"),
+                Some("v".to_string())
+            );
+            handles.shiori.join().expect("shiori join");
+            handles.start_relay.join().expect("start-relay join");
+            handles.down_relay.join().expect("down-relay join");
+            sylphya.close();
+            handles.sylphya.join().expect("sylphya join");
+        },
+    );
 }

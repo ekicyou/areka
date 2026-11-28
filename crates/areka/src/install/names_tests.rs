@@ -29,7 +29,7 @@ fn resolved(names: &LastInstallNames) -> (ResolvedVar, ResolvedVar) {
         .publisher
         .barrier_within(SPIN_WAIT)
         .expect("書き手は生きている");
-    let snapshot = from_sylphya_provider(parts.reader.clone(), asker)();
+    let snapshot = from_sylphya_provider(parts.reader.clone(), asker)("");
     parts.publisher.close();
     join_bounded("sylphya", parts.handle).expect("書き手は閉じて終わる");
     (

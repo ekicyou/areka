@@ -121,6 +121,7 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
             Some("property"),
             vec!["property", "OnX", "currentghost.scope(0).scaling"],
         ),
+        ("set", Some("property"), vec!["property", "名前", "値"]),
     ]
 }
 

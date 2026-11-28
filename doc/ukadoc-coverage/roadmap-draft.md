@@ -632,7 +632,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 70
+count = 71
 snapshot_on = "2026-11-28"
 ```
 
@@ -757,7 +757,7 @@ wave = "A4"
 name = "property-query-channels"
 stage = "C"
 bundle = "環境の照会"
-owner_count = 5
+owner_count = 2
 wave = "W14"
 
 [[spec]]
@@ -847,9 +847,16 @@ wave = "W13"
 [[spec]]
 name = "property-ipc-transport"
 none = true
-reason = "台帳 4 本の宛先の欄をこの名前で引いて 0 件。説明書の範囲は輸送路の実測と 32bit 側の実装で、正典の項目に当たる行を持たない"
-owner_count = 0
-wave = "W14"
+reason = "束はまだ割り当てていない。シオリのイベント一覧の property.get・property.set の 2 行（外部からのプロパティの照会を取り次ぐ往復の口）の宛先がこの名前"
+owner_count = 2
+wave = "いつか"
+
+[[spec]]
+name = "sakura-embed-directive"
+none = true
+reason = "束はまだ割り当てていない。さくらスクリプトの embed タグ（別のイベントの返す台詞をその場へ埋め込む）の 1 行の宛先がこの名前"
+owner_count = 1
+wave = "いつか（kanade の列の後）"
 
 [[spec]]
 name = "emo-text-canon-residue"

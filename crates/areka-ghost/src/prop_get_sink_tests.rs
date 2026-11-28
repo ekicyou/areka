@@ -4,6 +4,9 @@
 //! 受信端に届いた知らせ（`KanadeMsg::PropertyEvent`）と、捕捉した記録の段で振る舞いを固定する。
 
 use super::*;
+use crate::prop_write_queue::{
+    PropWritePort, PropWriteQueue, ghost_layer_port, spawn_prop_write_queue,
+};
 use crate::test_log_capture::{CapturedEvent, assert_logged_event, capture};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use areka_sylphya::fast::FastHome;
@@ -38,6 +41,19 @@ impl FastHome for ScaleHome {
 
 /// 点付きの値（`baseware.name`・速い住み場所の `currentghost.scope(*).scaling`）を持つ読み口と、受け口と受信端。
 fn rig() -> (SylphyaParts, PropGetCueSink, Receiver<KanadeMsg>) {
+    let (parts, sink, rx, _writes) = rig_with_port(None);
+    (parts, sink, rx)
+}
+
+type Rig = (
+    SylphyaParts,
+    PropGetCueSink,
+    Receiver<KanadeMsg>,
+    PropWriteQueue,
+);
+
+/// `port` が無ければ本番と同じ書く口で列を起こす。
+fn rig_with_port(port: Option<PropWritePort>) -> Rig {
     let parts = spawn_sylphya(SylphyaInit::new(
         ScopeRoots::default(),
         areka_sylphya::store::MemBackend::new(),
@@ -61,8 +77,15 @@ fn rig() -> (SylphyaParts, PropGetCueSink, Receiver<KanadeMsg>) {
         Arc::new(ScaleHome),
     );
     let (tx, rx) = mpsc::channel();
-    let sink = PropGetCueSink::new(parts.reader.clone(), AskerId::new(ASKER), tx);
-    (parts, sink, rx)
+    let port = port.unwrap_or_else(|| ghost_layer_port(parts.reader.clone(), AskerId::new(ASKER)));
+    let (writes, _handle) = spawn_prop_write_queue(port);
+    let sink = PropGetCueSink::new(
+        parts.reader.clone(),
+        AskerId::new(ASKER),
+        tx,
+        writes.clone(),
+    );
+    (parts, sink, rx, writes)
 }
 
 /// 受信端に届いた知らせを全部取り出す。
@@ -193,4 +216,63 @@ fn kanade_gone_warns_without_panic() {
     drop(rx);
     let events = capture(|| sink.emit(carrier("get", &["property", "OnX", "baseware.name"])));
     assert_logged_event(&events, Level::WARN, TARGET, "property_get_kanade_gone");
+}
+
+/// 遅い書く口の列に積んだ直後の読みは、書いた後の値を返す。
+#[test]
+fn read_after_enqueue_sees_the_written_value() {
+    let (gate_tx, gate) = mpsc::channel::<()>();
+    let (entered_tx, entered) = mpsc::channel::<()>();
+    let parts = spawn_sylphya(SylphyaInit::new(
+        ScopeRoots::default(),
+        areka_sylphya::store::MemBackend::new(),
+    ));
+    let kvs = parts.reader.kvs(AskerId::new(ASKER));
+    let port: PropWritePort = Box::new(move |name, value| {
+        entered_tx.send(()).unwrap();
+        gate.recv().unwrap();
+        kvs.set(PersistScope::Ghost, name, value)
+    });
+    let (writes, _handle) = spawn_prop_write_queue(port);
+    let (tx, rx) = mpsc::channel();
+    let mut sink = PropGetCueSink::new(
+        parts.reader.clone(),
+        AskerId::new(ASKER),
+        tx,
+        writes.clone(),
+    );
+    writes.enqueue("my.flag", "v").unwrap();
+    entered.recv().unwrap();
+
+    let reader = std::thread::spawn(move || {
+        sink.emit(carrier("get", &["property", "OnX", "my.flag"]));
+    });
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_millis(100))
+            .is_err()
+    );
+    gate_tx.send(()).unwrap();
+    reader.join().unwrap();
+    assert_eq!(
+        drained(&rx),
+        vec![("OnX".to_string(), vec!["v".to_string()])]
+    );
+}
+
+/// 列が止まっていても読みは返り、`error!` が 1 件残る。
+#[test]
+fn stopped_queue_still_reads_and_logs_one_error() {
+    let port: PropWritePort = Box::new(|_, _| panic!("書く口の中の panic"));
+    let (_parts, mut sink, rx, writes) = rig_with_port(Some(port));
+    writes.enqueue("a", "1").unwrap();
+    let events = capture(|| {
+        sink.emit(carrier("get", &["property", "OnX", "baseware.name"]));
+    });
+    assert_eq!(
+        drained(&rx),
+        vec![("OnX".to_string(), vec!["areka".to_string()])]
+    );
+    let errors = events.iter().filter(|e| e.level == Level::ERROR).count();
+    assert_eq!(errors, 1);
+    assert_logged_event(&events, Level::ERROR, TARGET, "property_get_settle_failed");
 }

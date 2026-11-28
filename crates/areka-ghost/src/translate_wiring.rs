@@ -13,7 +13,7 @@ use crate::runtime::SystemVarSource;
 
 /// 写しの源から展開の関数を組む（呼ばれるたびに写しを 1 回読む）。
 pub(crate) fn make_script_expander(source: SystemVarSource) -> ScriptExpander {
-    Box::new(move |script| areka_sakura::expand_system_vars(script, &source()))
+    Box::new(move |script| areka_sakura::expand_system_vars(script, &source(script)))
 }
 
 /// 注入された 1 つの源を、翻訳用と再生用の 2 つに分ける（同じ源を順に呼ぶ）。
@@ -24,8 +24,8 @@ pub(crate) fn split_source(source: SystemVarSource) -> (SystemVarSource, SystemV
     let translate = Arc::new(Mutex::new(source));
     let playback = Arc::clone(&translate);
     (
-        Box::new(move || read_shared(&translate)),
-        Box::new(move || read_shared(&playback)),
+        Box::new(move |script| read_shared(&translate, script)),
+        Box::new(move |script| read_shared(&playback, script)),
     )
 }
 
@@ -33,9 +33,9 @@ pub(crate) fn split_source(source: SystemVarSource) -> (SystemVarSource, SystemV
 ///
 /// 源が前の読みの途中で panic して排他が壊れていたら、記録を残して空の写しで進む
 /// （`username` は既定値になる・壊れた源の向こうは読まない）。
-fn read_shared(shared: &Mutex<SystemVarSource>) -> SystemVarSnapshot {
+fn read_shared(shared: &Mutex<SystemVarSource>, script: &str) -> SystemVarSnapshot {
     match shared.lock() {
-        Ok(source) => source(),
+        Ok(source) => source(script),
         Err(_) => {
             tracing::error!(
                 target: "areka_ghost",

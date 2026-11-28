@@ -307,19 +307,20 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_25property_5b_30d7_30ed_30d1_30c6_30a3_540d_5d:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
 owner = "property-query-channels"
 priority = "C10"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（%property[プロパティ名] が台詞にそのまま出る）。字句の scan_sysvar は英数字と下線しか名前に取らないので、名前は property で切れて角括弧の中は本文へ回る。画面に出る綴りは書いたとおりのまま変わらない。
-ログ: 出る（resolve_system_var の未対応名の腕の debug! 記録）。
+壊れ方: 値が無い名前・読めない名前は空の文字列になる（台詞には何も出ない）。%property[] と閉じ角括弧の無い綴りは書いたとおりのまま台詞に出る。値は台本を組む時点で決まるので、同じ台本の前にある \\![set,property,…] の書きは映らない。差し込んだ値はタグとして読み直さない。
+ログ: 値が無い・読めない名前は debug!（`property_var_unreadable`）。値そのものは記録に載せない。
 [群: 構文記録]
 [テーマ無し: プロパティの値を台詞へ差し込む配管で、利用者が失うのは差し込んだ先の中身であってこの綴りそのものではない]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは %property。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 [読み書き: 読み（指定したプロパティシステムの値をその場に展開する）。相手のプロパティ名は引数で決まり、正典本文が具体の名前を 1 つも挙げないので links に相手を書かない]
+実装: areka-parsers の字句が %property[名前] を 1 つのシステム変数として切り出し、areka-ghost の sylphya_wiring（fill_property_vars）が \\![get,property] と同じ層の順で sylphya から値を引く。書きの列に積まれた書きが済むのを待ってから読む。
 """
 
 [entry."ukadoc:list_sakura_script:_25screenheight:1"]
@@ -982,7 +983,7 @@ note = """
 [entry."ukadoc:list_sakura_script:_5c_21_5bembed_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1"]
 status = "vocabulary-only"
 introduced = ""
-owner = "property-query-channels"
+owner = "sakura-embed-directive"
 priority = "A14"
 values = []
 links = []
@@ -990,8 +991,8 @@ note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、別のイベントの返す台詞がその場に埋め込まれず、書いたつもりの本文が丸ごと現れない）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
 語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
-[裁定待ち: property-query-channels と sakura-time-directives が主張。名指しは channels から time-directives への一方向だけで、その名指しは層違いで非衝突と述べるだけで分担を決めていない。裁定案は「compile 側の allowlist は time-directives・Result 置換の実行時経路は property-query-channels」——案であって決定ではなく、決めるのは統合担当]
-[裁定（統合担当）: 裁定案を採る——台本を読む側の受理の一覧は sakura-time-directives、返ってきた結果でタグを置き換える実行時の経路は property-query-channels が持つ。この項目は 2 本の着地を要し、担当の欄 1 つには収まらない。上の「語彙の登記」が指す doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行は、この綴りを逐語で列挙したうえで M1 は非実導出（語彙保持＋縮退のみ）と定め、実導出を追跡 spec sakura-time-directives へ申し送っている。同 spec の brief は語彙表の C 群でこのタグを「タグ全体が SHIORI Result で置換され続行＝台本分割＋再調停が必要」と分類し、Scope In に allowlist の compile 追加解釈と lowering を挙げている。担当の欄に書いたのは property-query-channels——同 brief の Scope In が経路 4 として「\\![embed] の対」を逐語で自分の範囲と宣言しており、上の「壊れ方」が述べる「別のイベントの返す台詞がその場に埋め込まれない」の、返す側の配管を作るのがこの 1 本だからである。compile 側の実導出（台本分割・Barrier シーム・再調停）は sakura-time-directives に残る依存であり、統合ブリーフィングの申し送りの処分台帳に明記した]
+[裁定済み: sakura-time-directives と sakura-embed-directive で分ける。分け方は次の裁定の項のとおり]
+[裁定（統合担当）: 台本を読む側の受理の一覧は sakura-time-directives、イベントを走らせて返ってきた結果をタグの場所へ置く実行時の経路は sakura-embed-directive が持つ。この項目は 2 本の着地を要し、担当の欄 1 つには収まらない。上の「語彙の登記」が指す doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行は、この綴りを逐語で列挙したうえで M1 は非実導出（語彙保持＋縮退のみ）と定め、実導出を追跡 spec sakura-time-directives へ申し送っている。同 spec の brief は語彙表の C 群でこのタグを「タグ全体が SHIORI Result で置換され続行＝台本分割＋再調停が必要」と分類し、Scope In に allowlist の compile 追加解釈と lowering を挙げている。担当の欄に書いたのは sakura-embed-directive——.kiro/specs/sakura-embed-directive/brief.md の Scope In が「\\![embed] の台本の分割と待ち・kanade の再生中の往復・返事の差し込みと続きの再生・SenderType: embed」を自分の範囲と宣言しており、上の「壊れ方」が述べる「別のイベントの返す台詞がその場に埋め込まれない」の、返す側の配管を作るのがこの 1 本だからである。照会の経路と SenderType の運搬そのものは property-query-channels が持ち、同 brief の Scope Out と Out of Boundary がそう名指している。時間の指令の焼き込みは sakura-time-directives に残る]
 [テーマ無し: 別のイベントの台詞をその場へ差し込む配管で、失われるのは差し込まれる中身の側であり、テーマは差し込む先の項目が持つ]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![embed。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 [任意のイベント: 第 1 引数のイベント名がそのまま相手になり、その結果でタグ自身が置き換わる ので 1 つに定まらない]
@@ -3198,7 +3199,7 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "property-query-channels"
 priority = "C10"
@@ -3207,13 +3208,13 @@ links = [
   { kind = "queries", to = "ukadoc:list_propertysystem:currentghost.shelllist_28_30b7_30a7_30eb_540d_2f_30d1_30b9_29._6c4e_7528_30d7_30ed_30d1_30c6_30a3_540d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、プロパティへ値を書き込めず、書いたつもりの値がどこにも残らない）。
-ログ: 出る（重なりの受け口が名前と選択子の組まで見て担当外と判じ、他の受け口も名前だけで担当外に落として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 書けない名前（正典に書き換えの定めが無い・運行の値・読めない名前）は書かれず、値は残らない。名前なし・空・値なしの台本も書かれない。余分な引数は捨てて書く。台本の再生は止まらない。
+ログ: 名前なし `property_set_no_name`・値なし `property_set_no_value` は warn!、余分な引数 `property_set_extra_args` は debug!。書けない名前は書く前に sylphya が warn! を 1 件残す（列の側は `property_set_refused` の debug! だけ）。読み取りだけの走りで控えたときは `property_set_withheld` の info!、書けなかったときは `property_set_failed` の error!、書きの列が止まっていれば `property_set_queue_gone` の error!。書けたときは debug!（`property_set_written`）。値そのものは記録に載せない。
 [群: プロパティの照会と設定]
 [テーマ無し: 値を書き込むための配管で、利用者に見える差は書いた値を使う側に現れる]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 [読み書き: 書き（プロパティシステムへ値を入れる）。相手のプロパティ名は引数で決まるので 188 件のどれにでも向く。links に載せたのは正典本文の記述例が名指しする 1 件だけ]
+実装: areka-ghost の ScriptPropSetCueSink が名前と値を拾い、ゴーストごとの書きの列（prop_write_queue）へ積む。列が名前で sylphya のゴーストの層へ順に書く。\\![get,property] と %property は列の書きが済むのを待ってから読む。
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2cscaling_2c_500d_7387_5d:1"]

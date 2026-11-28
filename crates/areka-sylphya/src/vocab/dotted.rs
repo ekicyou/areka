@@ -94,8 +94,8 @@ pub const GENERIC_PROP_NAMES: &[&str] = &[
 /// 定めていない名前を登記している状態である（印が無く、族の頭の継承も無い＝areka の先取り）。
 /// この食い違いは記録するだけで解消していない。
 ///
-/// 正典に根拠のない作り（本表が末尾形で持たれ実キーと突き合わされないこと等）の記録と是正の予定は
-/// [`SOUND_PROP_NAMES`] の説明文と直前の TODO を参照。
+/// 本表は末尾形で持つ。正典のフルキーの形は [`SET_EFFECTIVE_FULL_KEYS`] に組で持ち、末尾形と
+/// どちらで当たっても運行の値になる（[`SOUND_PROP_NAMES`] の説明文を参照）。
 pub const SET_EFFECTIVE: &[(&str, SetSemantics)] = &[
     ("surface.num", SetSemantics::RuntimeCommand),
     ("animation.num", SetSemantics::RuntimeCommand),
@@ -131,6 +131,93 @@ pub const SET_EFFECTIVE: &[(&str, SetSemantics)] = &[
     ("position", SetSemantics::RuntimeCommand),
 ];
 
+/// 運行の値の正典のフルキーの形と、対応する [`SET_EFFECTIVE`] の項目。
+///
+/// 形は [`crate::pull::PullShape`] の文字（選択子は `(*)`）。区切りの名前 `char*` は `char` と
+/// 1 桁以上の数字に当たる。`seriko.cursor.name`・`seriko.tooltip.name` は正典に SET の定めが
+/// 無いので形を持たない。
+/// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html
+pub(crate) const SET_EFFECTIVE_FULL_KEYS: &[(&str, &str)] = &[
+    ("surface.num", "currentghost.scope(*).surface.num"),
+    ("animation.num", "currentghost.scope(*).animation.num"),
+    (
+        "seriko.defaultsurface",
+        "currentghost.scope(*).seriko.defaultsurface",
+    ),
+    ("mousecursor", "currentghost.mousecursor"),
+    ("mousecursor.text", "currentghost.mousecursor.text"),
+    ("mousecursor.wait", "currentghost.mousecursor.wait"),
+    ("mousecursor.hand", "currentghost.mousecursor.hand"),
+    ("mousecursor.grip", "currentghost.mousecursor.grip"),
+    ("mousecursor.arrow", "currentghost.mousecursor.arrow"),
+    ("balloon.mousecursor", "currentghost.balloon.mousecursor"),
+    (
+        "balloon.mousecursor.text",
+        "currentghost.balloon.mousecursor.text",
+    ),
+    (
+        "balloon.mousecursor.wait",
+        "currentghost.balloon.mousecursor.wait",
+    ),
+    (
+        "balloon.mousecursor.arrow",
+        "currentghost.balloon.mousecursor.arrow",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mouseuplist.index(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousedownlist.index(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousehoverlist.index(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousewheellist.index(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mouseuplist(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousedownlist(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousehoverlist(*).path",
+    ),
+    (
+        "seriko.cursor.path",
+        "currentghost.seriko.cursor.scope(*).mousewheellist(*).path",
+    ),
+    (
+        "seriko.tooltip.text",
+        "currentghost.seriko.tooltip.scope(*).textlist.index(*).text",
+    ),
+    (
+        "seriko.tooltip.text",
+        "currentghost.seriko.tooltip.scope(*).textlist(*).text",
+    ),
+    ("seriko.sticky-window", "currentghost.seriko.sticky-window"),
+    ("menu", "currentghost.shelllist.current.menu"),
+    ("menu", "currentghost.shelllist.index(*).menu"),
+    ("menu", "currentghost.shelllist(*).menu"),
+    ("sakura.bind.menu", "currentghost.sakura.bind.menu"),
+    ("kero.bind.menu", "currentghost.kero.bind.menu"),
+    ("char*.bind.menu", "currentghost.char*.bind.menu"),
+    ("pause", "currentghost.sound.index(*).pause"),
+    ("pause", "currentghost.sound(*).pause"),
+    ("playing", "currentghost.sound.index(*).playing"),
+    ("playing", "currentghost.sound(*).playing"),
+    ("position", "currentghost.sound.index(*).position"),
+    ("position", "currentghost.sound(*).position"),
+];
+
 /// 正典「サウンドプロパティ名」の葉 18（記録用・書き込みの仕分け `classify_set` は読まない）。
 ///
 /// 括弧を含まない 10 葉は SSP 2.8.72、`meta.` を伴う 8 葉は SSP 2.8.73。
@@ -146,20 +233,19 @@ pub const SET_EFFECTIVE: &[(&str, SetSemantics)] = &[
 /// 定めている。本表はサウンド族の記録なので汎用名の表からは引かない（汎用名の表の件数 17 は
 /// 動かさない）。`pause`・`playing`・`position` は [`SET_EFFECTIVE`] にも載るが本表からは外さない。
 ///
-/// ## 正典に根拠のない areka 固有の作り 2 点（記録のみ・是正していない）
+/// ## 正典に根拠のない areka 固有の作り（是正した点と残した点）
 ///
-/// 1. **葉の名前だけで正準語彙とみなす判定**: 書き込みの仕分け（`keytable.rs` の鍵の表の葉の行）は、キーの根が
-///    [`DOTTED_ROOTS`] に無くても、葉の名前が [`GENERIC_PROP_NAMES`] に
-///    載っていれば正準語彙（設定できない名前）とみなす。正典はどの葉も属する根の下でのみ定義して
-///    おり、葉の名前が単独で意味を持つ定めは無い。
-/// 2. **設定可能語彙が末尾形で持たれ実キーと突き合わされない**: [`SET_EFFECTIVE`] は末尾形で
-///    持たれているため、実際の書込キー（例 `currentghost.sound(要素名).pause`）とは一度も
-///    突き合わされない（既存の 21 項も含め全項目が同じ状態）。
-///
-/// 利用者から見える結果: 1 により、正典に無い名前（例 `myplugin.name`）への書き込みが、
-/// 自由な名前としての「保存して読み戻せる」から「受理して捨てる」へ変わり得る（葉の名前が
-/// 汎用名の表に載っているだけで扱いが切り替わる）。
-// TODO: `\![set,property,...]` の経路を開通させてフルキーを仕分けへ流すときに、上の 2 点を是正する。
+/// - **是正した点**: [`SET_EFFECTIVE`] が末尾形でしか持たれず、実際の書込キー
+///   （例 `currentghost.sound(要素名).pause`）と突き合わされなかった。正典のフルキーの形を
+///   [`SET_EFFECTIVE_FULL_KEYS`] に足し、書き込みの仕分けはフルキーでも運行の値と判定する。
+/// - **残した点 1（葉の名前だけで正準語彙とみなす判定）**: 書き込みの仕分け（`keytable.rs` の
+///   鍵の表の葉の行）は、キーの根が [`DOTTED_ROOTS`] に無くても、葉の名前が
+///   [`GENERIC_PROP_NAMES`] に載っていれば正準語彙（設定できない名前）とみなす。正典はどの葉も
+///   属する根の下でのみ定義しており、葉の名前が単独で意味を持つ定めは無い。利用者から見える
+///   結果として、正典に無い名前（例 `myplugin.name`）への書き込みは「受理して捨てる」になる。
+/// - **残した点 2（末尾形の当て方）**: `surface.num`・`menu` のような末尾形だけの名前も今のとおり
+///   運行の値と判定する。鍵の表の行を変えずに済み、末尾形で書く既存の呼び手と試験の分かれ方が
+///   変わらないため。
 pub const SOUND_PROP_NAMES: &[&str] = &[
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#duration:1
     "duration",
@@ -367,3 +453,7 @@ mod tests {
 #[cfg(test)]
 #[path = "dotted_set_ledger_tests.rs"]
 mod set_ledger_tests;
+
+#[cfg(test)]
+#[path = "dotted_full_keys_tests.rs"]
+mod full_keys_tests;

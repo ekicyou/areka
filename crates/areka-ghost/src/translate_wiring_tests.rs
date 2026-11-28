@@ -12,7 +12,7 @@ use tracing::Level;
 
 /// `username` に「太郎」を持つ写しを返す源（呼ばれた回数を `calls` に数える）。
 fn taro_source(calls: Arc<AtomicUsize>) -> SystemVarSource {
-    Box::new(move || {
+    Box::new(move |_script: &str| {
         calls.fetch_add(1, Ordering::SeqCst);
         let mut snapshot = SystemVarSnapshot::default();
         snapshot.insert("username", "太郎");
@@ -42,8 +42,8 @@ fn split_halves_return_the_same_snapshot() {
     let calls = Arc::new(AtomicUsize::new(0));
     let (translate, playback) = split_source(taro_source(Arc::clone(&calls)));
 
-    let a = translate();
-    let b = playback();
+    let a = translate("");
+    let b = playback("");
     assert_eq!(a.get("username"), Some("太郎"));
     assert_eq!(a, b, "翻訳用と再生用は同じ値を返す");
     assert_eq!(calls.load(Ordering::SeqCst), 2, "どちらも元の源を呼ぶ");
@@ -55,7 +55,7 @@ fn split_halves_return_the_same_snapshot() {
 fn poisoned_source_logs_and_yields_empty_snapshot() {
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&calls);
-    let source: SystemVarSource = Box::new(move || {
+    let source: SystemVarSource = Box::new(move |_script: &str| {
         if counted.fetch_add(1, Ordering::SeqCst) == 0 {
             panic!("源の 1 回目の読みで panic（排他を壊すため）");
         }
@@ -65,12 +65,12 @@ fn poisoned_source_logs_and_yields_empty_snapshot() {
     });
     let (translate, playback) = split_source(source);
     assert!(
-        catch_unwind(AssertUnwindSafe(translate)).is_err(),
+        catch_unwind(AssertUnwindSafe(|| translate(""))).is_err(),
         "1 回目の読みは panic する"
     );
 
     let mut snapshot = None;
-    let events = capture(|| snapshot = Some(playback()));
+    let events = capture(|| snapshot = Some(playback("")));
 
     assert_logged_event(
         &events,
@@ -112,11 +112,11 @@ fn translate_reader_matches_playback_without_its_fixed_log() {
     let playback = from_sylphya_provider(parts.reader.clone(), asker);
 
     let mut snapshot = None;
-    let events = capture(|| snapshot = Some(translate()));
+    let events = capture(|| snapshot = Some(translate("")));
 
     let snapshot = snapshot.expect("translate reader produced a snapshot");
     assert_eq!(snapshot.get("selfname"), Some("さくら"));
-    assert_eq!(snapshot, playback(), "翻訳用と再生用は同じ読み口の同じ値");
+    assert_eq!(snapshot, playback(""), "翻訳用と再生用は同じ読み口の同じ値");
     assert_logged(
         &events,
         Level::DEBUG,

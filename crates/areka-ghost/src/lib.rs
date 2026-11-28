@@ -15,6 +15,8 @@
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
+//! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
+//! - [`prop_write_queue`] — `\![set,property]` の書きを届いた順に書く書きの列。
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
 //! - [`shiori_inproc`] — x64 SHIORI DLL を同じプロセスに読む接続。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
@@ -32,7 +34,9 @@ pub mod catalog_roots;
 pub mod config;
 pub mod dispatcher;
 pub mod prop_get_sink;
+pub mod prop_set_script_sink;
 pub mod prop_sink;
+pub mod prop_write_queue;
 pub mod relay;
 pub mod runtime;
 pub mod shiori_inproc;
