@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::test_log_capture::{capture_events, label_of};
+use areka_sakura::contract::SystemVarSnapshot;
 use areka_sylphya::{
     PersistScope, ScopeRoots, SylphyaInit, WriteFailed, spawn_sylphya, store::MemBackend,
 };
@@ -240,5 +241,62 @@ fn ghost_layer_port_writes_ghost_layer_by_name() {
             .kvs(asker)
             .get_in(PersistScope::Ghost, "my.flag"),
         Some("v".to_string())
+    );
+}
+
+#[test]
+fn settled_source_calls_the_source_after_earlier_writes() {
+    let (gate_tx, gate) = mpsc::channel();
+    let (port, calls, entered) = gated_port(gate);
+    let (queue, handle) = spawn_prop_write_queue(port);
+    queue.enqueue("a", "1").unwrap();
+    entered.recv().unwrap();
+
+    let seen = calls.clone();
+    let (observed_tx, observed) = mpsc::channel();
+    let source = settled_source(
+        queue.clone(),
+        Box::new(move |_script: &str| {
+            observed_tx.send(seen.lock().unwrap().len()).unwrap();
+            SystemVarSnapshot::default()
+        }),
+    );
+    let caller = std::thread::spawn(move || {
+        source("");
+    });
+    assert!(
+        observed.recv_timeout(Duration::from_millis(100)).is_err(),
+        "前の書きが済む前に源が呼ばれた"
+    );
+
+    gate_tx.send(()).unwrap();
+    assert_eq!(observed.recv().unwrap(), 1);
+    caller.join().unwrap();
+    drop(queue);
+    handle.join().unwrap();
+}
+
+#[test]
+fn settled_source_still_reads_when_the_queue_is_gone() {
+    let port: PropWritePort = Box::new(|_, _| panic!("書く口の中の panic"));
+    let (queue, handle) = spawn_prop_write_queue(port);
+    queue.enqueue("a", "1").unwrap();
+    assert!(handle.join().is_err());
+
+    let (called_tx, called) = mpsc::channel();
+    let source = settled_source(
+        queue,
+        Box::new(move |_script: &str| {
+            called_tx.send(()).unwrap();
+            SystemVarSnapshot::default()
+        }),
+    );
+    let events = capture_events(|| {
+        source("");
+    });
+    assert!(called.try_recv().is_ok(), "列が止まっていても源は呼ばれる");
+    assert_eq!(
+        count_event(&events, Level::ERROR, "property_write_settle_failed"),
+        1
     );
 }

@@ -69,6 +69,7 @@ fn s2_connect_failure_drives_autonomous_kanade_termination_and_full_teardown() {
         down_relay: down_relay_handle,
         choice_wake_relay: _,
         ticker: _,
+        prop_writes: prop_writes_handle,
         sylphya: _,
     } = handles;
 
@@ -131,4 +132,6 @@ fn s2_connect_failure_drives_autonomous_kanade_termination_and_full_teardown() {
         .expect("start-relay should terminate naturally once kanade's start_tx is dropped");
     join_bounded("down-relay natural termination", down_relay_handle)
         .expect("down-relay should terminate naturally once shiori's down_tx is dropped");
+    join_bounded("prop-write-queue natural termination", prop_writes_handle)
+        .expect("prop-write-queue should terminate once kanade and dispatcher are gone");
 }

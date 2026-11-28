@@ -12,6 +12,8 @@ use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_acto
 use areka_sylphya::{AskerId, PersistScope, SylphyaReader, WriteOutcome};
 use tracing::{debug, error, info};
 
+use crate::runtime::SystemVarSource;
+
 /// 名前で書く口（本番は Kvs::set をゴーストの層で呼ぶ・試験は偽の口）。
 pub type PropWritePort = Box<dyn Fn(&str, &str) -> WriteOutcome + Send>;
 
@@ -100,6 +102,19 @@ fn record(name: &str, outcome: WriteOutcome) {
 pub fn ghost_layer_port(reader: SylphyaReader, asker: AskerId) -> PropWritePort {
     let kvs = reader.kvs(asker);
     Box::new(move |name, value| kvs.set(PersistScope::Ghost, name, value))
+}
+
+/// 源を呼ぶ前に列の待ち合わせを行う源を返す。
+pub(crate) fn settled_source(queue: PropWriteQueue, source: SystemVarSource) -> SystemVarSource {
+    Box::new(move |script| {
+        if queue.settle().is_err() {
+            error!(
+                event = "property_write_settle_failed",
+                "PropWriteQueue: 列が止まっているので待たずに読む"
+            );
+        }
+        source(script)
+    })
 }
 
 #[cfg(test)]

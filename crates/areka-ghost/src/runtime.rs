@@ -26,7 +26,9 @@ use areka_talk::EpilogueCommand;
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};
 use crate::prop_get_sink::PropGetCueSink;
+use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
+use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
 use crate::sink::BootCueSink;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
@@ -144,6 +146,7 @@ pub struct GhostRuntime {
     /// 選択待ちの起こしの中継（kanade → 刻み役・`TickerMode::Real` 時のみ `Some`）。
     choice_wake_relay_handle: Option<ActorHandle>,
     ticker_handle: Option<ActorHandle>,
+    prop_writes_handle: ActorHandle,
     /// sylphya（統一プロパティシステム）供給端。shutdown の `Close` 送出に使う。
     sylphya_publisher: SylphyaPublisher,
     /// sylphya 読み口（provider と同じ番人へ聞く）。
@@ -167,6 +170,8 @@ pub struct GhostHandles {
     pub choice_wake_relay: Option<ActorHandle>,
     /// `TickerMode::Real` 時のみ `Some`。
     pub ticker: Option<ActorHandle>,
+    /// `\![set,property]` の書きの列。送信端が全部落ちる kanade・dispatcher の後、sylphya の前に join する。
+    pub prop_writes: ActorHandle,
     /// sylphya アクターの join ハンドル（shutdown の最終段で join する）。
     pub sylphya: ActorHandle,
 }
@@ -314,9 +319,11 @@ impl GhostRuntime {
     /// 手順: `KanadeMsg::ForceQuit(reason)` 送出 → kanade join → `DispatcherMsg::Close`
     /// 送出 → dispatcher join → shiori join（kanade の終了系列が `ShioriMsg::Close` を送出済みなので
     /// 明示送出なし） → start-relay join → down-relay join →（ticker 起動時のみ）
-    /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join。relay は明示 Close を持たず
+    /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join → prop-write-queue join →
+    /// sylphya の barrier・close・join。relay は明示 Close を持たず
     /// 上流の停止で自然に終わる。起こしの中継は刻み役の送り端を持つが、kanade の停止で上流が先に
-    /// 落ちるので、刻み役の Close の前に join しても詰まらない。
+    /// 落ちるので、刻み役の Close の前に join しても詰まらない。書きの列は送信端を持つ kanade・
+    /// dispatcher が止まると残りを書いてから終わり、その書きは sylphya の止まる前に済む。
     ///
     /// 冪等: 各段の送出失敗（対象が既に自発停止済み。例えば quit talk 経由の kanade 自己終了）は
     /// `debug!` の上で次段へ進む。join の `Err`（panic）は `error!` の上で失敗集合へ収集し、
@@ -333,6 +340,7 @@ impl GhostRuntime {
             down_relay_handle,
             choice_wake_relay_handle,
             ticker_handle,
+            prop_writes_handle,
             sylphya_publisher,
             sylphya_reader: _,
             sylphya_handle,
@@ -409,6 +417,11 @@ impl GhostRuntime {
             failures.push(("ticker", err));
         }
 
+        if let Err(err) = prop_writes_handle.join() {
+            tracing::error!(target: "ghost-shutdown", stage = "prop-write-queue", error = %err, "prop-write-queue actor join failed");
+            failures.push(("prop-write-queue", err));
+        }
+
         // 供給者が全て止まった後に sylphya を畳む。停止済みへの再送は SylphyaPublisher が warn して
         // 縮退する。
         //
@@ -457,6 +470,7 @@ impl GhostRuntime {
             down_relay_handle,
             choice_wake_relay_handle,
             ticker_handle,
+            prop_writes_handle,
             sylphya_publisher,
             sylphya_reader,
             sylphya_handle,
@@ -478,6 +492,7 @@ impl GhostRuntime {
                 down_relay: down_relay_handle,
                 choice_wake_relay: choice_wake_relay_handle,
                 ticker: ticker_handle,
+                prop_writes: prop_writes_handle,
                 sylphya: sylphya_handle,
             },
         }
@@ -721,6 +736,12 @@ pub fn boot_with_balloon(
         ),
         SystemVarWiring::Custom(src) => crate::translate_wiring::split_source(src),
     };
+    let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(ghost_layer_port(
+        sylphya_reader.clone(),
+        ghost_asker.clone(),
+    ));
+    let translate_source = settled_source(prop_writes.clone(), translate_source);
+    let system_var_source = settled_source(prop_writes.clone(), system_var_source);
     // 展開は写しの源から組み、MAKOTO は素通し。
     let seams = TranslateSeams {
         expand: crate::translate_wiring::make_script_expander(translate_source),
@@ -746,6 +767,9 @@ pub fn boot_with_balloon(
         ghost_asker.clone(),
         kanade_tx.clone(),
     )));
+    options
+        .sinks
+        .push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
     let (dispatcher_tx, dispatcher_handle) =
         spawn_dispatcher(kanade_tx.clone(), options.sinks, system_var_source, strict);
 
@@ -790,6 +814,7 @@ pub fn boot_with_balloon(
         down_relay_handle,
         choice_wake_relay_handle,
         ticker_handle,
+        prop_writes_handle,
         sylphya_publisher,
         sylphya_reader,
         sylphya_handle,
