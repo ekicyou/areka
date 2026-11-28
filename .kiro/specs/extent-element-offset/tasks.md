@@ -74,6 +74,7 @@
 
 ## Implementation Notes
 
-- 範囲外: `cargo clippy -p areka-emo-compose --all-targets -- -D warnings` は依存先の `crates/areka-parsers/src/shell/decode.rs:245` の `clippy::collapsible_if`（新しい toolchain の指摘）で止まる。本 spec の差分の外（完了の棚卸で扱う）。
+- 範囲外: `cargo clippy -p areka-emo-compose --all-targets -- -D warnings` は依存先の `crates/areka-parsers/src/shell/decode.rs:245` の `clippy::collapsible_if`（新しい toolchain の指摘）で止まる。完了時に `clippy-199-lints` の brief.md へ申し送った（3 つの crate とその依存で同じ型の指摘が 14 件・`wintf` は 51 件）。
 - テストの組の「片方の軸だけはみ出す」の設計の値（40×5 を (0,3)・5×50 を (2,0)）は直しの有無で変わらないので、ずらした組（(3,3)→43×10・(2,4)→10×54）を同じテストに足した。
-- 範囲外: `crates/areka-emo-present/src/presenter_test_support.rs` の `build_balloon` の全透明の枠 `frame.png`（層 0）は、外形が X を数えるようになって要らなくなったが、`presenter_film_tests.rs`・`presenter_hit_picture_tests.rs` の層と答えが動くので残した（誤りになったコメントだけ消した）。
+- 完了時にその場で解決: `crates/areka-emo-present/src/presenter_test_support.rs` の `build_balloon` の全透明の枠 `frame.png` は、外形が X を数えるようになって要らなくなったので外した（外形は 8×4 のまま・`presenter` のテスト 236 本は緑）。
+- 完了時にその場で解決: 入れ子の `asis` の組で、黒の塗りの位置 (20,10) も確かめるようにした（今までは大きさ 14×12 だけ）。
