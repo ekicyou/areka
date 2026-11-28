@@ -138,6 +138,14 @@ const ALIASES: [(&str, &str); 9] = [
     ("overlaymultiply", "d2d-multiply-source-atop"),
 ];
 
+/// 入れ子の面を指す語。ブレンド 2 つと、ukadoc に無い重ね方 2 つ（`d2d-source-in` は範囲の外も消す）。
+const NEST_WORDS: [&str; 4] = [
+    "d2d-multiply",
+    "d2d-multiply-source-atop",
+    "d2d-xor",
+    "d2d-source-in",
+];
+
 const FIRST_WORDS: [&str; 4] = [
     "blend-multiply-fast",
     "d2d-multiply-source-atop",
@@ -204,10 +212,7 @@ fn rules_scene() -> Scene {
         NEST_SURFACE,
         &[("overlay", "new.png", 0), ("overlay", "new.png", 0)],
     );
-    for (k, word) in ["d2d-multiply", "d2d-multiply-source-atop"]
-        .iter()
-        .enumerate()
-    {
+    for (k, word) in NEST_WORDS.iter().enumerate() {
         text += &format!(
             "surface{}\n{{\nelement0,overlay,base.png,0,0\nelement1,{word},{NEST_SURFACE},0,0\n}}\n",
             NEST_SURFACE + 1 + k as u32
@@ -341,6 +346,25 @@ fn draw_methods_nested_surface_is_blended_as_one_picture_on_warp() {
         pts[3].fa = twice;
         for (x, p) in XS.into_iter().zip(pts) {
             assert_px(&format!("入れ子の {word} x={x}"), px(&got, x), formula(&p));
+        }
+    }
+}
+
+#[test]
+fn draw_methods_nested_surface_is_composited_as_one_picture_on_warp() {
+    let mut scene = rules_scene();
+    let half = F_HALF as f64 / 255.0;
+    let twice = 1.0 - (1.0 - half) * (1.0 - half);
+    let mut inputs = rule_inputs();
+    inputs[3].0 = unit4(premul(F, 255)).map(|v| v * twice);
+    for (k, rule) in [CompositeRule::Xor, CompositeRule::SourceIn]
+        .into_iter()
+        .enumerate()
+    {
+        let got = scene.draw(NEST_SURFACE + 3 + k as u32, &BindSet::default());
+        for (j, (x, (s, d))) in XS.into_iter().zip(inputs).enumerate() {
+            let what = format!("入れ子の d2d-{} x={x}", rule.name());
+            assert_px(&what, px(&got, x), rule_px(rule, s, d, j == 5));
         }
     }
 }

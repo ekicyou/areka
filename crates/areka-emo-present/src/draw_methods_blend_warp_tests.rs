@@ -13,6 +13,9 @@ pub(super) const B2_PREMUL: [u8; 3] = [51, 115, 39];
 pub(super) const B2_ALPHA: u8 = 128;
 /// 半透明な新規レイヤの α（F の各成分の乗算済みが割り切れ、straight へ戻して F に一致する値）。
 pub(super) const F_HALF: u8 = 130;
+/// 半透明な B2 の上に載せる半透明な新規レイヤの α。合成の α は 2 つの α について対称なので、
+/// 「40% と 50% で 70%」を F の量子化を避けた 100（39%）と B2 の 128（50%）で当てる。
+const F_FORTY: u8 = 100;
 
 /// 26 種の見本（BGRA・乗算済み）: `(F を不透明な B1 の上へ, F を B2 の上へ)`。wintf の
 /// `emit_blend_tests.rs` と同じ値（D2D の Blend effect の文書の式で手計算・F は不透明）。
@@ -52,6 +55,9 @@ pub(super) const XS: [u32; 6] = [5, 15, 25, 35, 45, 55];
 
 const BLEND_SURFACE: u32 = 10000;
 const ATOP_SURFACE: u32 = 11000;
+/// B2 の列（x=10〜20）にだけ α100 の F を載せる面。
+const BOTH_HALF_BLEND_SURFACE: u32 = 12000;
+const BOTH_HALF_ATOP_SURFACE: u32 = 13000;
 
 pub(super) fn columns(w: u32, cols: &[[u8; 4]]) -> Vec<u8> {
     (0..10)
@@ -83,16 +89,23 @@ fn scene() -> Scene {
             columns(50, &[f, f, f, premul(F, F_HALF), [0; 4]]),
             true,
         ),
+        ("half.png", 10, 10, columns(10, &[premul(F, F_FORTY)]), true),
     ];
     let mut text = String::from("charset,UTF-8\n");
     for (i, kind) in BlendKind::ALL.iter().enumerate() {
-        let mut words = vec![(BLEND_SURFACE, format!("d2d-{}", kind.name()))];
+        let blend = format!("d2d-{}", kind.name());
+        let mut words = vec![
+            (BLEND_SURFACE, blend.clone(), "new.png", 0),
+            (BOTH_HALF_BLEND_SURFACE, blend, "half.png", 10),
+        ];
         if *kind != BlendKind::Dissolve {
-            words.push((ATOP_SURFACE, format!("d2d-{}-source-atop", kind.name())));
+            let atop = format!("d2d-{}-source-atop", kind.name());
+            words.push((ATOP_SURFACE, atop.clone(), "new.png", 0));
+            words.push((BOTH_HALF_ATOP_SURFACE, atop, "half.png", 10));
         }
-        for (first, word) in words {
+        for (first, word, file, x) in words {
             text += &format!(
-                "surface{}\n{{\nelement0,overlay,base.png,0,0\nelement1,{word},new.png,0,0\n}}\n",
+                "surface{}\n{{\nelement0,overlay,base.png,0,0\nelement1,{word},{file},{x},0\n}}\n",
                 first + i as u32
             );
         }
@@ -164,7 +177,18 @@ pub(super) fn points(i: usize) -> [Point; 6] {
     ]
 }
 
-fn check(first: u32, formula: fn(&Point) -> [u8; 4], suffix: &str) {
+/// B2 の上の α100 の F（x=15）の入力。
+fn both_half_point(i: usize) -> Point {
+    let ba = B2_ALPHA as f64 / 255.0;
+    Point {
+        f: f_of(i).1,
+        fa: F_FORTY as f64 / 255.0,
+        b: unit(B2_PREMUL).map(|c| c / ba),
+        ba,
+    }
+}
+
+fn check(first: u32, both_half: u32, formula: fn(&Point) -> [u8; 4], suffix: &str) {
     let mut scene = scene();
     let mut drawn = 0;
     for (i, kind) in BlendKind::ALL.iter().enumerate() {
@@ -176,6 +200,9 @@ fn check(first: u32, formula: fn(&Point) -> [u8; 4], suffix: &str) {
             let what = format!("d2d-{}{suffix} x={x}", kind.name());
             assert_px(&what, px(&got, x), formula(&p));
         }
+        let got = scene.draw(both_half + i as u32, &BindSet::default());
+        let what = format!("d2d-{}{suffix} B2 の上の α{F_FORTY}", kind.name());
+        assert_px(&what, px(&got, 15), formula(&both_half_point(i)));
         drawn += 1;
     }
     assert_eq!(drawn, 25);
@@ -183,12 +210,12 @@ fn check(first: u32, formula: fn(&Point) -> [u8; 4], suffix: &str) {
 
 #[test]
 fn draw_methods_blend_words_follow_the_d2d_formula_on_warp() {
-    check(BLEND_SURFACE, basic, "");
+    check(BLEND_SURFACE, BOTH_HALF_BLEND_SURFACE, basic, "");
 }
 
 #[test]
 fn draw_methods_source_atop_words_follow_f2_on_warp() {
-    check(ATOP_SURFACE, f2, "-source-atop");
+    check(ATOP_SURFACE, BOTH_HALF_ATOP_SURFACE, f2, "-source-atop");
 }
 
 #[test]
