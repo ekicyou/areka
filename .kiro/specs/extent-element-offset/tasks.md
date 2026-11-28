@@ -18,7 +18,7 @@
   - _Requirements: 6.6_
 
 - [ ] 2. 外形が element定義の X,Y を数える
-- [ ] 2.1 画像と動く絵の子の寄与に element定義の X,Y を足す
+- [x] 2.1 画像と動く絵の子の寄与に element定義の X,Y を足す
   - 外形の算出で、element定義の X,Y を element の輪の頭で 1 度取り、子のサーフェスの枝と画像・動く絵の子の枝で共有し、画像と動く絵の子の右下をその X,Y だけずらして重ねる
   - 古い規則（X,Y を足さない）を書いた説明の文を新しい規則に合わせて直す。spec や要件の番号は書かない
   - 子のサーフェスの element定義・pattern定義の数え方、母集合、根の後始末、上限、失敗の分類は変えない。描く命令の側には触らない
@@ -71,3 +71,7 @@
   - _Depends: 2.2, 3.1, 3.2, 4.1_
   - _Dispatch: standard — 動いた期待値を見分けて理由を書く判断が要る_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.3, 5.4_
+
+## Implementation Notes
+
+- 範囲外: `cargo clippy -p areka-emo-compose --all-targets -- -D warnings` は依存先の `crates/areka-parsers/src/shell/decode.rs:245` の `clippy::collapsible_if`（新しい toolchain の指摘）で止まる。本 spec の差分の外（完了の棚卸で扱う）。
