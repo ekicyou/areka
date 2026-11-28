@@ -52,7 +52,7 @@
 2. Where シェルのフォルダに `alias.txt` が無い, the areka shall `surfaces.txt` の別名だけで面の指定を解き、`alias.txt` が無いことを異常として記録しない。
 3. The areka shall `alias.txt` の文字を、`surfaces.txt` と同じ文字コードの決まりで読む（`alias.txt` は surfaces.txt の別名のブレスを書くための旧仕様のファイルのため）。
 4. The areka shall `alias.txt` の中の別名のブレスでない記述から面の定義・面の絵の対応を作らない。
-5. If シェルのフォルダの `alias.txt` が開けない、または文字を読めない, the areka shall ファイルのパスと理由を warn の水準で記録し、シェルの読み込みを失敗にせず `surfaces.txt` の別名だけで続ける。
+5. If シェルのフォルダの `alias.txt` が開けない, the areka shall ファイルのパスと理由を warn の水準で記録し、シェルの読み込みを失敗にせず `surfaces.txt` の別名だけで続ける。読めないバイトは `surfaces.txt` と同じく置き換えて読み、記録しない（1.3 と同じ決まり）。
 6. When 同じキャラクターの同じ別名の名前を `alias.txt` と `surfaces.txt` の両方が定義する, the areka shall `surfaces.txt` の定義を毎回勝たせ、片方にしか無い名前はどちらの名前も効かせる（名前ごとに混ぜる）。正典が `alias.txt` を「旧仕様」「現在はsurfaces.txtに機能が統合されている」とするため。SSP の検体が無いので areka の決めとして §8 に記す。
 7. The areka shall ゴーストのフォルダの `ghost/master/alias.txt` を、面の別名の読みのために開かない。
 8. When 利用者がシェルを切り替える, the areka shall 切り替え先のシェルのフォルダの `alias.txt` と `surfaces.txt` の別名で、その後の面の指定を解く。
@@ -119,7 +119,7 @@
 
 1. When 本 spec が着地する, the 網羅台帳 shall 別名の行（`*,[*]`）の注記から「本体側の綴りが無い」「`alias.txt` を読む道が無い」の 2 つを外し、「番号を複数書いても先頭だけ」は残す。
 2. When 本 spec が着地する, the 網羅台帳 shall `name,定義名` の行を、満たした状態と担当の spec へ改める。
-3. When 本 spec が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall SSP で測って決めた点（数字の別名と番号の順・キャラクターごとの表・`alias.txt` を読むこと）と、正典が沈黙し検体で測れない点の areka の決め（`alias.txt` と `surfaces.txt` の勝ち負け・`name,定義名` の細目・鍵が `-1` の別名・`alias.txt` が読めないときは warn で続けること）を、本 spec の行として記す。
+3. When 本 spec が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall SSP で測って決めた点（数字の別名と番号の順・キャラクターごとの表・`alias.txt` を読むこと）と、正典が沈黙し検体で測れない点の areka の決め（`alias.txt` と `surfaces.txt` の勝ち負け・`name,定義名` の細目・鍵が `-1` の別名・`alias.txt` が開けないときは warn で続け、読めないバイトは記録しないこと）を、本 spec の行として記す。
 4. When 本 spec が着地する, the 網羅台帳 shall シェルのページの行（`UKADOC Project シェル`）の注記から「`alias.txt` を読む経路が無い」を外す（ページ全体を指す粒度の行なので状態は変えない）。
 5. The 網羅台帳と §8 の直し shall 本 spec の行だけに留め、同じウェーブの他の spec の行を書き換えない。
 
@@ -129,7 +129,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall 次の場合を決定論のテストで固定する: `alias.txt` だけに別名がある・`alias.txt` と `surfaces.txt` の両方にある（同じ名前と違う名前）・本体と相方で同じ名前が違う番号を指す・数字の名前の別名（その番号の面がある場合と無い場合）・`name,定義名`・`alias.txt` が無い・`alias.txt` が読めない・emo2 の相方の `\s[0]`・`\s[10]`。
+1. The areka shall 次の場合を決定論のテストで固定する: `alias.txt` だけに別名がある・`alias.txt` と `surfaces.txt` の両方にある（同じ名前と違う名前）・本体と相方で同じ名前が違う番号を指す・数字の名前の別名（その番号の面がある場合と無い場合）・`name,定義名`・`alias.txt` が無い・`alias.txt` が開けない・emo2 の相方の `\s[0]`・`\s[10]`。
 2. The areka shall 各テストで、別名を読まなかったら落ちることを確かめる形にする（別名の無いシェルでも通るだけのテストにしない）。
 3. When どっとさくらを実機で起動し、本体に `\s[9]` を指す台本を流す, the areka shall 本体に面 7 を出し、その証跡（areka の MCP の面の写しかログ）を残す。
 4. The 実機の確かめ shall 実機の根・検体・一時フォルダをワークツリーの `target\` の下だけに置く。

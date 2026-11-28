@@ -153,6 +153,8 @@ crates/areka/tests/
 - `src/actor.rs` — 791 行目の `resolver.resolve(key)` を `resolver.resolve(&cue.actor, key)` に（1 か所）。
 - `src/looper_trigger.rs` — 202 行目を `resolver.resolve(scope, key)` に（1 か所・`scope` は `&cue.actor`）。
 - `src/actor_strict_tests.rs` — `with_shells(BTreeMap::new(), …)` を `with_shells(SurfaceKeys::default(), …)` に（178 行目）。
+- `src/skin_facts_tests.rs` — 68 行目の `SkinLookup` の呼び方を `resolve_surface(scope, key)` に。
+- `src/settle.rs` — 変えない（空の名前の表の解決器で番号の合図を送るだけなので、別名を先に引く規則でも番号のまま）。
 - `tests/common/mod.rs` — 64 行目の `SurfaceResolver::new(snapshot)` を `from_keys(snapshot)` に。
 - `tests/regression.rs` — emo2 の本物の表で期待が動く 2 つと前提が外れる 1 つを直す（Testing Strategy の「期待が動くテスト」）。
 
@@ -531,6 +533,7 @@ pub(crate) fn advance_state(
 | `alias.txt` | シェルのフォルダ直下のものを読む | SSP の測り（どっとさくら `\0\s[9]`→7・`\1\s[13]`→11） |
 | `alias.txt` と `surfaces.txt` | 名前ごとに混ぜ、同じキャラクターの同じ名前は `surfaces.txt` が勝つ | 正典が `alias.txt` を旧仕様とする・検体が無い |
 | `alias.txt` が開けない | `warn!` を残して `surfaces.txt` の別名だけで続ける（`surfaces.txt` は開けないと `error!` で失敗） | 旧仕様の補いのファイルでシェルを止めない |
+| `alias.txt` の読めないバイト | `surfaces.txt` と同じく置き換えて読み、記録しない | `charset::decode` は失敗しない・`surfaces.txt` と同じ決まり（1.3） |
 | `name,定義名` | どのキャラクターからも引ける。キャラクターの別名が勝つ。同じ定義名は後に読んだ面。数字の定義名は数字の別名と同じ順。見出しが複数の番号なら最初の番号（除外は数えない） | 正典は「surface.aliasブレスと同様に扱われ」とだけ書く・検体が無い |
 | 鍵が `-1` の別名 | 見ない。`\s[-1]` は常に非表示 | SSP で `\s[-1]` が非表示・鍵 `-1` の検体は無い |
 | 番号の並びが空の別名・名前 | 無いものとして次へ進む（Open Questions 3） | 今の「空は解けない」を数字の指定へ広げる読み |
@@ -608,12 +611,16 @@ pub(crate) fn advance_state(
 ## Migration Strategy
 
 - 公開の型が変わる所（`SurfaceAlias` の欄・`alias_snapshot()` の型・`resolve` と `resolve_surface` の引数・`SurfaceKeyResolver`）はコンパイルが呼び手を全部示す。段に分けず、1 つの変更の中で呼び手を直す（どの段でも 3 つの道の答えが食い違わない）。
-- 同じウェーブで重なるファイル（emo-text の `actor.rs` ほか・emo-compose の `log_firing_tests.rs`・`plan_test_support.rs`）は、相手の spec のセッションと着地の順を決めてから触る（Open Questions 1）。
+- 同じウェーブで重なるファイルは、2026-11-28 に相手の 3 つのセッションと合意した（どちらが先に着地してもよく、後に着地する側が取り込んで型を合わせる。相手は本 spec の行を直さない）。
+  - `balloon-text-visual-tree`: emo-text の `actor.rs` の `SurfaceKeyResolver` と `lookahead.rs`（と `lookahead*_tests.rs`・`actor_lookahead_shapes_tests.rs`）を動かさない・消さない・移さない。`actor.rs`・`actor_test_support.rs`・`actor_box_tests.rs`・`tests/box_attach_test.rs` は別の行を触る見込み（隣の行の取り込みは要る）。着地は本 spec が先の見込み。
+  - `draw-methods-blend`: `log_firing_tests.rs` は 216〜223 行目だけを直し、264 行目の前後は触らない（行の位置がずれるだけ）。`lib.rs` は今は触る予定が無い（触るなら知らせが来る）。
+  - `extent-element-offset`: `plan_test_support.rs` に触らない。外形のテストは `FoldSnapshot`・`snapshot_world` を使わない（0 件）。
+  - 後に着地する側の取り込みは、タスクの最後に独立の 1 つとして置く（取り込み・型合わせ・相手のテストを含む全体の確かめ）。
 
 ## Open Questions
 
-1. **同じウェーブとの重なり**: 本設計は emo-text の `src/actor.rs`（204 行目の型の 1 行）・`src/lookahead.rs`・テストの閉包 6 ファイルと、emo-compose の `log_firing_tests.rs`（264 行目の 1 行）・`plan_test_support.rs`（`FoldSnapshot` の型の 1 行）に触る。`actor.rs` は `balloon-text-visual-tree` の席、`log_firing_tests.rs` は `draw-methods-blend` の触るファイル、`plan_test_support.rs` は `extent-element-offset` が触らないと約束したファイル。**仮定**: 本質の形（閉包に話し手を渡す・表を 1 つの型にする）で入れ、進行役が相手のセッションと着地の順（先に着いた方の上に乗せ直す）を決める。相手の着地を待つ場合も、本 spec の中で 5.1 を満たす（先送りの 2 段にはしない）。
-2. **`resolve_alias` の口**: 本番の呼び手は無く、テストだけが使う。**仮定**: `resolve_alias(character, key)`（そのキャラクターの別名だけ・未解決は `warn!`）に変えて残す。消す案は `log_firing_tests.rs` のテストを丸ごと消すことになり、重なりが大きくなる。
+1. **同じウェーブとの重なり**（2026-11-28 に合意済み・Migration Strategy）: 本設計は emo-text の `src/actor.rs`（204 行目の型の 1 行）・`src/lookahead.rs`・テストの閉包 6 ファイルと、emo-compose の `log_firing_tests.rs`（264 行目の 1 行）・`plan_test_support.rs`（`FoldSnapshot` の型の 1 行）に触る。`actor.rs` は `balloon-text-visual-tree` の席、`log_firing_tests.rs` は `draw-methods-blend` の触るファイル、`plan_test_support.rs` は `extent-element-offset` が触らないと約束したファイル。**仮定**: 本質の形（閉包に話し手を渡す・表を 1 つの型にする）で入れ、進行役が相手のセッションと着地の順（先に着いた方の上に乗せ直す）を決める。相手の着地を待つ場合も、本 spec の中で 5.1 を満たす（先送りの 2 段にはしない）。
+2. **`resolve_alias` の口**（確定）: 本番の呼び手は無く、テストだけが使う。**決め**: `resolve_alias(character, key)`（そのキャラクターの別名だけ・未解決は `warn!`）に変えて残す。消す案は `log_firing_tests.rs` のテストを丸ごと消すことになり、重なりが大きくなる。
 3. **番号の並びが空の別名（`5,[]`）**: 正典も SSP の測りも無い。**仮定**: 「無いもの」として次の段へ進む（数字の指定なら番号、名前なら面の名前か解けない）。今の「名前の空の別名は解けない」とは答えが同じ。
-4. **「文字を読めない」（1.5）**: `charset::decode` は読めないバイトを置き換えて必ず文字列を返すので、文字コードの失敗は起きない。**仮定**: 1.5 は開けない（I/O の失敗）だけを `warn!` にし、文字の置き換えは `surfaces.txt` と同じく記録しない（1.3 の「同じ決まり」）。
+4. **「文字を読めない」（1.5）**（確定・要件 1.5・7.1・6.3 を合わせた）: `charset::decode` は読めないバイトを置き換えて必ず文字列を返すので、文字コードの失敗は起きない。**決め**: 1.5 は開けない（I/O の失敗）だけを `warn!` にし、文字の置き換えは `surfaces.txt` と同じく記録しない（1.3 の「同じ決まり」）。
 5. **既定の面への別名**: descript の `*.seriko.defaultsurface` に SSP が別名を当てるかは測っていない。**仮定**: 範囲外（Non-Goals）のまま。emo2 の相方の既定の面は番号 10 のまま起動し、台本の `\1\s[10]` からは 2110 になる。
