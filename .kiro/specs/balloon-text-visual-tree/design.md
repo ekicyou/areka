@@ -241,6 +241,7 @@ sequenceDiagram
 | 2.5 | 字が足されただけは範囲だけ | LineRecorder・LineNodes | 行の記録の鍵 | 1 フレーム |
 | 2.6 | 縦書きと横書き | ScrollPlanner・LineNodes | 送りの軸（横書き＝縦・縦書き＝横） | — |
 | 2.7 | 自前の写し・入れ替え・計画を持たない | ScrollPlanner・ViewboxExecutor | `FramePlan`・`copy_front_to_back_shifted`・`flip`・`viewbox_draw_plan.rs` を消す | — |
+| 2.8 | 送りと行の変化が重なっても写し＋変わった行の範囲だけ | wintf 写しの広げ・LineNodes | `damage.rs` の全面の候補・行の記録の鍵 | 1 フレーム |
 | 3.1 | 答えは移した後の全部描いた画素 | テストの足場 | 新しく付けた区画の最初の合成（`Full(first)`）を答えにする | — |
 | 3.2 | スクロールの後＝全部描いた答え | テスト | `visual_tree_answer_test.rs` | — |
 | 3.3 | 範囲だけの後＝全部描いた答え | テスト | 同上 | — |
