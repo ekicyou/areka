@@ -1,6 +1,6 @@
 //! SSP 2.9.05 と同じ 10 本のツールの入口。
 //!
-//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script`）・
+//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script` と `set_property`）・
 //! 検査を通った呼び出し・登録表を組む受け口・中継へ渡す定義の列（[`all_specs`]）を置く。
 //! 各ツールの定義と引数の詰め替えはツールごとのファイルに持つ。
 
@@ -50,6 +50,8 @@ pub enum ToolCall {
     DumpBalloon(dump_balloon::Args),
     /// areka 独自のツール。
     CheckScript(check_script::Args),
+    /// areka 独自のツール。
+    SetProperty(set_property::Args),
 }
 
 impl ToolCall {
@@ -67,6 +69,7 @@ impl ToolCall {
             ToolCall::DumpSurface(_) => "dump_surface",
             ToolCall::DumpBalloon(_) => "dump_balloon",
             ToolCall::CheckScript(_) => "check_script",
+            ToolCall::SetProperty(_) => "set_property",
         }
     }
 }
@@ -96,11 +99,18 @@ pub(crate) const TABLE: [(&str, Parse); 10] = [
 
 /// areka 独自のツールの表（定義, 詰め替え, help に載せる日本語の 1 行）。SSP の 10 本の後に登録する
 /// 後続のツールはここへ 1 行足す。
-pub(crate) const OWN_TABLE: [(&str, Parse, &str); 1] = [(
-    check_script::DEFINITION,
-    check_script::parse,
-    check_script::SUMMARY_JA,
-)];
+pub(crate) const OWN_TABLE: [(&str, Parse, &str); 2] = [
+    (
+        check_script::DEFINITION,
+        check_script::parse,
+        check_script::SUMMARY_JA,
+    ),
+    (
+        set_property::DEFINITION,
+        set_property::parse,
+        set_property::SUMMARY_JA,
+    ),
+];
 
 /// 定義の文字列（MCP のツール定義 1 個ぶん）を `ToolSpec` にする。`name` と `inputSchema`（object）は必須。
 pub(crate) fn spec_from_definition(definition: &str) -> Result<ToolSpec, String> {

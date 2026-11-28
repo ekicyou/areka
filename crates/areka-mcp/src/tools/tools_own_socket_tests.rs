@@ -1,4 +1,4 @@
-//! 本番の 11 本の登録（[`all_entrances`]）の実ソケットのテスト（一覧・引数の検査・指示文・型つきの
+//! 本番の 12 本の登録（[`all_entrances`]）の実ソケットのテスト（一覧・引数の検査・指示文・型つきの
 //! 呼び出しの往復・待ちの間の `ping`）。
 //!
 //! `127.0.0.1` の空きポートだけを使い、ネットへは出ない。受け手はテストのスレッドの偽物。旧式（ヘッダも
@@ -17,7 +17,7 @@ use crate::testkit::{
     initialize_params, post_both, post_legacy, post_stateless, saved_list, serve,
 };
 
-/// `tools/list` は 11 本。先頭 10 本は保存した SSP の定義と配列ごと一致
+/// `tools/list` は 12 本。先頭 10 本は保存した SSP の定義と配列ごと一致
 /// （並び・欄の過不足を 1 度に見る）、11 本目は `check_script` の定義そのもので、欄は 4 つだけ。
 #[test]
 fn tools_list_is_ssp_ten_then_check_script() {
@@ -29,7 +29,7 @@ fn tools_list_is_ssp_ten_then_check_script() {
     for (path, response) in post_both(addr, "tools/list", None) {
         let result = response.result();
         let tools = result["tools"].as_array().expect("tools が配列");
-        assert_eq!(tools.len(), 11, "{path}: {result}");
+        assert_eq!(tools.len(), 12, "{path}: {result}");
         assert_eq!(json!(tools[..10]), saved["tools"], "{path}");
         assert_eq!(tools[10], own, "{path}");
         let mut keys: Vec<&str> = tools[10]
@@ -128,9 +128,9 @@ fn sakurascript_missing_script_and_string_strict_are_invalid_params() {
     );
 }
 
-/// 11 本のどれでもない名前は `-32602`・受け手へ届かない。
+/// 12 本のどれでもない名前は `-32602`・受け手へ届かない。
 #[test]
-fn name_outside_eleven_is_invalid_params() {
+fn name_outside_twelve_is_invalid_params() {
     assert_invalid_params(
         all_entrances(LONG_WAIT),
         "no_such_tool",
@@ -296,7 +296,7 @@ fn ping_answers_while_a_call_waits() {
         json!({})
     );
     let list = Response::result(&post_legacy(addr, "tools/list", 3, None));
-    assert_eq!(list["tools"].as_array().map(Vec::len), Some(11), "{list}");
+    assert_eq!(list["tools"].as_array().map(Vec::len), Some(12), "{list}");
     assert!(!caller.is_finished(), "返事を放す前に呼び出しが終わった");
 
     request.reply.send(outcome::ng("not implemented yet"));

@@ -68,7 +68,6 @@ fn push(world: &mut World, job: Job) -> Result<(), ()> {
 }
 
 /// 書きの列を外す。スレッドは今の仕事を終えてから抜け、ここでは待たない。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn close(world: &mut World) {
     world.remove_non_send::<WriteQueue>();
 }
@@ -141,7 +140,6 @@ fn answer(
 /// 宛先のゴースト自身の問い手の口で書く仕事を積み、結果は覗く関数で後から 1 回答える。
 ///
 /// UI スレッドでは書きの返事を待たない。名前と値は手直しせずに渡す。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
     let kvs = world
         .get_non_send::<GhostSlot>()

@@ -1,4 +1,4 @@
-//! `set_property` の入口の決定論テスト（定義・層の名前）。
+//! `set_property` の入口の決定論テスト（定義・層の名前・詰め替え）。
 
 use super::*;
 use crate::tools::spec_from_definition;
@@ -58,4 +58,43 @@ fn description_states_the_four_points() {
 #[test]
 fn summary_ja_has_no_html_special_characters() {
     assert!(!SUMMARY_JA.contains(['<', '>', '&']));
+}
+
+fn parsed(args: serde_json::Value) -> Args {
+    let serde_json::Value::Object(map) = args else {
+        panic!("object でない")
+    };
+    match parse(&map) {
+        ToolCall::SetProperty(args) => args,
+        other => panic!("SetProperty でない: {other:?}"),
+    }
+}
+
+#[test]
+fn parse_defaults_omitted_and_null_layer_to_ghost() {
+    let omitted = parsed(serde_json::json!({ "property_name": "a.b", "value": "" }));
+    assert_eq!(
+        omitted,
+        Args {
+            property_name: "a.b".into(),
+            value: String::new(),
+            layer: Layer::Ghost,
+            ghost_name: None,
+        }
+    );
+    let null = parsed(serde_json::json!({
+        "property_name": "a.b", "value": "v", "layer": null, "ghost_name": "g",
+    }));
+    assert_eq!(null.layer, Layer::Ghost);
+    assert_eq!(null.ghost_name.as_deref(), Some("g"));
+}
+
+#[test]
+fn parse_reads_each_layer_name() {
+    for layer in [Layer::App, Layer::Ghost, Layer::Shell, Layer::Balloon] {
+        let args = parsed(serde_json::json!({
+            "property_name": "p", "value": "v", "layer": layer.as_str(),
+        }));
+        assert_eq!(args.layer, layer);
+    }
 }
