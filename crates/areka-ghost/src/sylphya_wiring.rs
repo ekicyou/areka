@@ -226,6 +226,7 @@ pub(crate) fn translate_snapshot_source(reader: SylphyaReader, asker: AskerId) -
     })
 }
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_25property_5b_30d7_30ed_30d1_30c6_30a3_540d_5d:1
 /// 台本の `%property[…]` の値を写しへ入れる（`\![get,property]` と同じ読み・同じ名前は 1 回だけ引く）。
 fn fill_property_vars(
     reader: &SylphyaReader,

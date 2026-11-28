@@ -10,6 +10,7 @@ use tracing::{debug, error, warn};
 
 use crate::prop_write_queue::PropWriteQueue;
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cproperty_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_5024_5d:1
 /// `\![set,property,…]` の運搬名。
 pub const PROP_SET_SCRIPT_CUE_NAME: &str = "set";
 /// `\![set,property,…]` の選別子（第 1 引数）。

@@ -971,8 +971,8 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:302-307 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 所有: 語彙表の 1 行は areka-P0-sylphya-set-ledger（SET 有効群へ登記済み）。値の導出は currentghost-property-tree（seriko.* の一括所有・zorder を除く）。
 """
 
@@ -1217,7 +1217,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:error:1"]
@@ -1232,7 +1232,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:ghostlist.count:1"]
@@ -1522,7 +1522,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:index:1"]
@@ -1587,7 +1587,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:menu:1"]
@@ -1620,7 +1620,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.albumartist:1"]
@@ -1635,7 +1635,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.artist:1"]
@@ -1650,7 +1650,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.artwork:1"]
@@ -1665,7 +1665,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.genre:1"]
@@ -1680,7 +1680,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.title:1"]
@@ -1695,7 +1695,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.track:1"]
@@ -1710,7 +1710,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:meta.year:1"]
@@ -1725,7 +1725,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:name:1"]
@@ -1759,7 +1759,7 @@ note = """
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 見出しの重複: 見出し name は 2 つの id を持つ。この id はサウンドの要素葉の側で、本文が再生の対象をどう書いて指定したかを返すと述べ、2.8.72 で加わり、文書の並びでも char*.bind.menu の直後＝サウンドの葉の群の先頭に置かれている。もう 1 つは前置きを付けて使う汎用プロパティ名の葉。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。載るか載らないかは綴りの一致で決まるので、この id が指すのが 2.8.72 で加わったサウンドの要素葉であることとは別の話である。
 """
 
@@ -1792,7 +1792,7 @@ note = """
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
 見出しの重複: 見出し path は 2 つの id を持つ。この id はサウンドの要素葉の側で、本文が再生の対象の解決後の置き場所を返すと述べ、2.8.72 で加わり、文書の並びでもサウンドの葉の群の 2 番目に置かれている。もう 1 つは前置きを付けて使う汎用プロパティ名の葉。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 語彙表: 見出しそのものが areka 側の汎用プロパティ名 17 の 1 つとして文字どおり載っている（crates/areka-sylphya/src/vocab/dotted.rs:37 の GENERIC_PROP_NAMES）。載るか載らないかは綴りの一致で決まるので、この id が指すのが 2.8.72 で加わったサウンドの要素葉であることとは別の話である。
 """
 
@@ -1809,10 +1809,10 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:302-307 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:playing:1"]
@@ -1828,10 +1828,10 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:302-307 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:pluginlist.count:1"]
@@ -1919,10 +1919,10 @@ links = [
 ]
 note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
-書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
+ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:302-307 の警告 "SET on runtime-command vocab: reserved seam, not wired in M1 (no write)"〔target areka_sylphya::actor〕が出る。
+書き込み: 正典 SET有効（⒜印） / areka 型シームの予約のみ・実書込なし / 不一致（正典は設定が効くと定めるが areka は型を予約するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:preload:1"]
@@ -1937,7 +1937,7 @@ note = """
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:153-158 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:374-379 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 前置き: currentghost.sound の族の頭 2 本（index(ID) で位置を指す形・要素名で指す形）の下で使う。ルート枝は currentghost の 1 本で、要素ごとに項目を増やさない。
-語彙表だけを触る spec: property-query-channels
+語彙表だけを触る spec: areka-P0-sylphya-set-ledger
 """
 
 [entry."ukadoc:list_propertysystem:rateofuselist.index_28_9806_4f4d_29.bootminute:1"]

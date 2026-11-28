@@ -123,7 +123,7 @@
   - _Dispatch: standard — 実行系を通した決定論の試験を組む_
   - _Requirements: 1.1, 1.2, 1.3, 1.8, 3.2, 3.3, 3.4, 4.6, 8.2_
 
-- [ ] 7. 網羅台帳と互換の文書を本 spec の後の状態に合わせる
+- [x] 7. 網羅台帳と互換の文書を本 spec の後の状態に合わせる
   - `sakura-script.toml` の `\![set,property,…]`・`%property[…]` を実装済みにし、壊れ方とログを本 spec の後の働きに書き直す。`\![embed,…]` の持ち主を `sakura-embed-directive` へ
   - `shiori.toml` の `property.get`・`property.set` の 2 行の持ち主と note を `property-ipc-transport` へ。`property.toml` のサウンドの 18 行の注記を `areka-P0-sylphya-set-ledger` へ直し、分かれ方が変わる 4 行（`sticky-window`・`pause`・`playing`・`position`）の「書き込み」の文を他の SET 有効の行と同じ形へ
   - `doc/COMPAT_ARCHITECTURE.md` §8 に本 spec の決めを 1 行書く。`doc/ssp-mcp/areka-tools.md` には触らない
@@ -155,3 +155,4 @@
 - `areka` はバイナリだけのクレート。単体の試験は `cargo test -p areka --bins <名前の絞り>` で回す（`--lib` は無い・素の `cargo test -p areka` は実走の結合試験まで回す）
 - 自由な名前は鍵の表で `Home::Memory`（揮発）に住むので、畳んで起こし直すと読めない。書きの列の試験は畳む前に読み返す
 - dispatcher が panic で落ちるとトークの join が抜け、トークが持つ受け口の写しが残るあいだ列の join が待つ（通常はトークが自ら終わる）。上限つきの待ちは無い
+- 範囲外: `doc/ukadoc-coverage/ledger/property.toml` の全行が引く `crates/areka-sylphya/src/actor.rs:302-307`・`374-379` は今の行（433・439 付近）からずれている（main でも同じ）。完了の棚卸で起票する
