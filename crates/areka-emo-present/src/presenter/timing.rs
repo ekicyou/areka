@@ -328,6 +328,7 @@ fn hash_frame(frame: &PatternFrame, hasher: &mut Fnv1a) {
             std::mem::discriminant(&mode.kind).hash(hasher);
             mode.source_atop.hash(hasher);
         }
+        ComposeMethod::Composite(rule) => std::mem::discriminant(rule).hash(hasher),
         // 未知のメソッドも名前が意味を分ける（同じ理由で判別子だけでは足りない）。
         ComposeMethod::Unknown(name) => name.hash(hasher),
         _ => {}

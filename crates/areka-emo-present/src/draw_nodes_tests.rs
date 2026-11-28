@@ -38,6 +38,26 @@ fn each_mix_maps_to_its_node_mix_mode() {
     }
 }
 
+#[test]
+fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
+    let composite: Vec<i32> = CompositeRule::ALL
+        .iter()
+        .map(|&c| match mix_mode_of(Mix::Composite(c)) {
+            MixMode::Composite(m) => m.0,
+            other => panic!("{c:?}: {other:?}"),
+        })
+        .collect();
+    assert_eq!(composite, (0..13).collect::<Vec<i32>>());
+    let blend: Vec<i32> = BlendKind::ALL
+        .iter()
+        .map(|&k| match mix_mode_of(Mix::Blend(BlendMode::new(k))) {
+            MixMode::Blend(m) => m.0,
+            other => panic!("{k:?}: {other:?}"),
+        })
+        .collect();
+    assert_eq!(blend, (0..26).collect::<Vec<i32>>());
+}
+
 fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::Image {
         element: ElementId(element),
