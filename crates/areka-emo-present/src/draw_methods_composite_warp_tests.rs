@@ -1,6 +1,6 @@
 //! 重ね方の語の画素を、節を D2D の合成モードで直に組んで WARP で描き比べる檻。
 
-use areka_emo_compose::{BindSet, Composer, Mix, PatternState, PlanItem};
+use areka_emo_compose::{BindSet, Composer, CompositeRule, Mix, PatternState, PlanItem};
 use bevy_ecs::prelude::*;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY, D2D1_COMPOSITE_MODE_SOURCE_COPY,
@@ -24,7 +24,7 @@ const REPLACE_SURFACES: [(u32, Option<u32>); 6] = [
 
 const SCALES: [f32; 3] = [1.0, 1.25, 1.5];
 
-/// 計画を節へ写し、`SOURCE_COPY` の葉を `mode` に差し替えて拡大 `s` で描いた乗算済み BGRA。
+/// 計画を節へ写し、`BOUNDED_SOURCE_COPY` の葉を `mode` に差し替えて拡大 `s` で描いた乗算済み BGRA。
 fn draw_with(
     gpu: &mut GpuAtlas,
     plan: &areka_emo_compose::DrawPlan,
@@ -39,7 +39,7 @@ fn draw_with(
         .expect("節へ写す");
     let mut q = world.query::<&mut VisualDrawContent>();
     for mut c in q.iter_mut(&mut world) {
-        if c.mix_mode == MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_COPY) {
+        if c.mix_mode == MixMode::Composite(D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY) {
             c.mix_mode = MixMode::Composite(mode);
         }
     }
@@ -70,8 +70,13 @@ fn draw_methods_replace_equals_bounded_source_copy_with_range_clip_on_warp() {
         assert!(
             plan.items.iter().any(|i| matches!(
                 i,
-                PlanItem::Image { mix: Mix::Copy, .. }
-                    | PlanItem::GroupBegin { mix: Mix::Copy, .. }
+                PlanItem::Image {
+                    mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
+                    ..
+                } | PlanItem::GroupBegin {
+                    mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
+                    ..
+                }
             )),
             "面 {surface} は replace を持つ"
         );
@@ -82,7 +87,7 @@ fn draw_methods_replace_equals_bounded_source_copy_with_range_clip_on_warp() {
                 matches!(
                     i,
                     PlanItem::Image {
-                        mix: Mix::Copy,
+                        mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
                         range: Some(_),
                         ..
                     }

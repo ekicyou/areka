@@ -357,9 +357,9 @@ mod tests {
         }
     }
 
-    /// 今の重ね方の語の 7 つの意味が描ける。ブレンド 26 種（組も）・重ね方の正規の名・`auto`・未知は描かない。
+    /// 今の重ね方の語の 7 つの意味・ブレンド 26 種と組 25・重ね方 13 が描ける。`d2d-dissolve` の組・`auto`・未知は描かない。
     #[test]
-    fn seven_meanings_are_implemented() {
+    fn meanings_and_rules_are_implemented() {
         assert!(ComposeMethod::Overlay.is_implemented());
         assert!(ComposeMethod::OverlayFast.is_implemented());
         assert!(ComposeMethod::Interpolate.is_implemented());
@@ -370,16 +370,17 @@ mod tests {
 
         for k in BlendKind::ALL {
             assert!(
-                !ComposeMethod::Blend(BlendMode::new(k)).is_implemented(),
+                ComposeMethod::Blend(BlendMode::new(k)).is_implemented(),
                 "{k:?}"
             );
-            assert!(
-                !ComposeMethod::Blend(BlendMode::atop(k)).is_implemented(),
+            assert_eq!(
+                ComposeMethod::Blend(BlendMode::atop(k)).is_implemented(),
+                k != BlendKind::Dissolve,
                 "{k:?}"
             );
         }
         for c in CompositeRule::ALL {
-            assert!(!ComposeMethod::Composite(c).is_implemented(), "{c:?}");
+            assert!(ComposeMethod::Composite(c).is_implemented(), "{c:?}");
         }
         assert!(!ComposeMethod::Auto.is_implemented());
         assert!(!ComposeMethod::Unknown("future".into()).is_implemented());

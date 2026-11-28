@@ -47,7 +47,7 @@ fn assert_all_source_over(plan: &DrawPlan) {
             matches!(
                 item,
                 PlanItem::Image {
-                    mix: Mix::SourceOver,
+                    mix: Mix::SOURCE_OVER,
                     range: None,
                     ..
                 }

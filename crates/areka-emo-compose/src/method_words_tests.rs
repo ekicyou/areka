@@ -119,25 +119,12 @@ fn spellings_off_the_table_are_unknown() {
 }
 
 #[test]
-fn only_the_current_nine_spellings_are_drawable() {
-    let drawable: Vec<&str> = spellings()
-        .filter(|(w, _)| is_implemented_name(w))
+fn every_spelling_but_auto_is_drawable() {
+    let undrawable: Vec<&str> = spellings()
+        .filter(|(w, _)| !is_implemented_name(w))
         .map(|(w, _)| w)
         .collect();
-    assert_eq!(
-        drawable,
-        [
-            "overlay",
-            "add",
-            "bind",
-            "overlayfast",
-            "interpolate",
-            "replace",
-            "asis",
-            "base",
-            "reduce"
-        ]
-    );
+    assert_eq!(undrawable, ["auto"]);
 }
 
 #[test]

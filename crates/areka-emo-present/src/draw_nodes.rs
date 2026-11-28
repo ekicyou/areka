@@ -1,15 +1,13 @@
-//! 計画を描画の木の節へ写す部品と、重ね方から D2D の合成モードへの写し。
+//! 計画を描画の木の節へ写す部品と、計画の重ね方から節の混ぜ方への写し。
 
 use areka_emo_atlas::ElementId;
-use areka_emo_compose::{DrawPlan, IRect, Mix, PlanItem, Transform};
+use areka_emo_compose::{
+    BlendKind, BlendMode, CompositeRule, DrawPlan, IRect, Mix, PlanItem, Transform,
+};
 use bevy_ecs::component::{Component, Mutable};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_DESTINATION_OVER,
-    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
-    D2D1_COMPOSITE_MODE_SOURCE_OVER,
-};
+use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::{D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Device};
 use wintf::ecs::{
     Arrangement, ClipShape, HitTest, LayoutScale, MixMode, Offset, Size, Visual, VisualDrawContent,
@@ -20,14 +18,67 @@ use wintf::numerics::Aabb;
 use crate::command::PresentError;
 use crate::gpu_atlas::GpuAtlas;
 
-/// 重ね方 → D2D の合成モード（写しはこの 1 か所）。
-pub(crate) fn mix_mode_of(mix: Mix) -> D2D1_COMPOSITE_MODE {
+/// 計画の重ね方 → 節の混ぜ方（写しはこの 1 か所）。
+pub(crate) fn mix_mode_of(mix: Mix) -> MixMode {
     match mix {
-        Mix::SourceOver => D2D1_COMPOSITE_MODE_SOURCE_OVER,
-        Mix::SourceAtop => D2D1_COMPOSITE_MODE_SOURCE_ATOP,
-        Mix::DestinationOver => D2D1_COMPOSITE_MODE_DESTINATION_OVER,
-        Mix::Copy => D2D1_COMPOSITE_MODE_SOURCE_COPY,
-        Mix::DestinationIn => D2D1_COMPOSITE_MODE_DESTINATION_IN,
+        Mix::Composite(c) => MixMode::Composite(composite_mode(c)),
+        Mix::Blend(BlendMode {
+            kind,
+            source_atop: false,
+        }) => MixMode::Blend(blend_mode(kind)),
+        Mix::Blend(BlendMode {
+            kind,
+            source_atop: true,
+        }) => MixMode::BlendAtop(blend_mode(kind)),
+    }
+}
+
+fn composite_mode(c: CompositeRule) -> D2D1_COMPOSITE_MODE {
+    match c {
+        CompositeRule::SourceOver => D2D1_COMPOSITE_MODE_SOURCE_OVER,
+        CompositeRule::DestinationOver => D2D1_COMPOSITE_MODE_DESTINATION_OVER,
+        CompositeRule::SourceIn => D2D1_COMPOSITE_MODE_SOURCE_IN,
+        CompositeRule::DestinationIn => D2D1_COMPOSITE_MODE_DESTINATION_IN,
+        CompositeRule::SourceOut => D2D1_COMPOSITE_MODE_SOURCE_OUT,
+        CompositeRule::DestinationOut => D2D1_COMPOSITE_MODE_DESTINATION_OUT,
+        CompositeRule::SourceAtop => D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+        CompositeRule::DestinationAtop => D2D1_COMPOSITE_MODE_DESTINATION_ATOP,
+        CompositeRule::Xor => D2D1_COMPOSITE_MODE_XOR,
+        CompositeRule::Plus => D2D1_COMPOSITE_MODE_PLUS,
+        CompositeRule::SourceCopy => D2D1_COMPOSITE_MODE_SOURCE_COPY,
+        CompositeRule::BoundedSourceCopy => D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY,
+        CompositeRule::MaskInvert => D2D1_COMPOSITE_MODE_MASK_INVERT,
+    }
+}
+
+fn blend_mode(kind: BlendKind) -> D2D1_BLEND_MODE {
+    match kind {
+        BlendKind::Multiply => D2D1_BLEND_MODE_MULTIPLY,
+        BlendKind::Screen => D2D1_BLEND_MODE_SCREEN,
+        BlendKind::Darken => D2D1_BLEND_MODE_DARKEN,
+        BlendKind::Lighten => D2D1_BLEND_MODE_LIGHTEN,
+        BlendKind::Dissolve => D2D1_BLEND_MODE_DISSOLVE,
+        BlendKind::ColorBurn => D2D1_BLEND_MODE_COLOR_BURN,
+        BlendKind::LinearBurn => D2D1_BLEND_MODE_LINEAR_BURN,
+        BlendKind::DarkerColor => D2D1_BLEND_MODE_DARKER_COLOR,
+        BlendKind::LighterColor => D2D1_BLEND_MODE_LIGHTER_COLOR,
+        BlendKind::ColorDodge => D2D1_BLEND_MODE_COLOR_DODGE,
+        BlendKind::LinearDodge => D2D1_BLEND_MODE_LINEAR_DODGE,
+        BlendKind::Overlay => D2D1_BLEND_MODE_OVERLAY,
+        BlendKind::SoftLight => D2D1_BLEND_MODE_SOFT_LIGHT,
+        BlendKind::HardLight => D2D1_BLEND_MODE_HARD_LIGHT,
+        BlendKind::VividLight => D2D1_BLEND_MODE_VIVID_LIGHT,
+        BlendKind::LinearLight => D2D1_BLEND_MODE_LINEAR_LIGHT,
+        BlendKind::PinLight => D2D1_BLEND_MODE_PIN_LIGHT,
+        BlendKind::HardMix => D2D1_BLEND_MODE_HARD_MIX,
+        BlendKind::Difference => D2D1_BLEND_MODE_DIFFERENCE,
+        BlendKind::Exclusion => D2D1_BLEND_MODE_EXCLUSION,
+        BlendKind::Hue => D2D1_BLEND_MODE_HUE,
+        BlendKind::Saturation => D2D1_BLEND_MODE_SATURATION,
+        BlendKind::Color => D2D1_BLEND_MODE_COLOR,
+        BlendKind::Luminosity => D2D1_BLEND_MODE_LUMINOSITY,
+        BlendKind::Subtract => D2D1_BLEND_MODE_SUBTRACT,
+        BlendKind::Division => D2D1_BLEND_MODE_DIVISION,
     }
 }
 
@@ -283,12 +334,12 @@ fn image_parts(
     let leaf = gpu.leaf(element)?.clone();
     let size = gpu.original(element);
     let (x, y) = local(transform, range);
-    let content = VisualDrawContent::new_ex(
-        Aabb::new(0.0, 0.0, size.w as f32, size.h as f32),
-        leaf,
-        D2D1_INTERPOLATION_MODE_LINEAR,
-        mix_mode_of(mix),
-    );
+    let content = VisualDrawContent {
+        local_aabb: Aabb::new(0.0, 0.0, size.w as f32, size.h as f32),
+        command_list: leaf,
+        interpolation_mode: D2D1_INTERPOLATION_MODE_LINEAR,
+        mix_mode: mix_mode_of(mix),
+    };
     Ok((content, place(x, y, size.w, size.h)))
 }
 
@@ -304,7 +355,7 @@ fn fill_content(gpu: &mut GpuAtlas, rect: IRect) -> Result<VisualDrawContent, Pr
 
 fn group_of(mix: Mix) -> VisualGroup {
     VisualGroup {
-        mix: MixMode::Composite(mix_mode_of(mix)),
+        mix: mix_mode_of(mix),
     }
 }
 

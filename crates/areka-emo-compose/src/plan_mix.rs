@@ -1,8 +1,8 @@
 //! 命令の列と入れ子の印から計画の項を作る（最初の項の読み替え・`replace` の範囲・`asis` の別の絵・まとめ）。
 //!
-//! 層は面の根か、まとめの中。層の描くものが在る最初の項は透明の上に置くので `SourceOver` にする
-//! （`asis` は `asis` 用の絵のまま）。入れ子の面は、中に `SourceOver` でない項が在るか、指す語が
-//! `SourceOver` でないときだけまとめにし、ほかは `SourceOver` の結合則で答えが同じなので平らに並べる。
+//! 層は面の根か、まとめの中。層の描くものが在る最初の項は透明の上に置くので `SOURCE_OVER` にする
+//! （`asis` は `asis` 用の絵のまま）。入れ子の面は、中に `SOURCE_OVER` でない項が在るか、指す語が
+//! `SOURCE_OVER` でないときだけまとめにし、ほかは `SOURCE_OVER` の結合則で答えが同じなので平らに並べる。
 //! まとめの中の位置と範囲はまとめの左上から。
 
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use areka_emo_atlas::{AtlasTable, ElementId};
 
 use crate::atlas_bind::AsisPictures;
 use crate::draw_plan::{IRect, Mix, PlanItem, mix_of};
-use crate::method::ComposeMethod;
+use crate::method::{ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
 use crate::plan::BlitOp;
 use crate::world::EmoWorld;
@@ -21,7 +21,7 @@ use crate::world::EmoWorld;
 pub(crate) enum NestWord {
     Mix(Mix),
     Asis,
-    /// 土台を置き換える pattern定義の `base`（置き換えた先は `SourceOver` と同じに描く）。
+    /// 土台を置き換える pattern定義の `base`（置き換えた先は `SOURCE_OVER` と同じに描く）。
     Base,
 }
 
@@ -30,11 +30,14 @@ impl NestWord {
         match method {
             ComposeMethod::Asis => NestWord::Asis,
             ComposeMethod::Base => NestWord::Base,
-            // 描けない語で指された子の面は、語で外さず中身を `SourceOver` で平らに重ねる。
-            other => NestWord::Mix(mix_of(other).unwrap_or(Mix::SourceOver)),
+            // 描けない語（`auto`・未知の語・光る語）で指された子の面は、語で外さず中身を `SOURCE_OVER` で平らに重ねる。
+            other => NestWord::Mix(mix_of(other).unwrap_or(Mix::SOURCE_OVER)),
         }
     }
 }
+
+/// 範囲の切り抜きを付ける重ね方（`replace` の写し先・`d2d-source-copy` には付けない）。
+const COPY: Mix = Mix::Composite(CompositeRule::BoundedSourceCopy);
 
 /// 入れ子の段の開き・閉じ。`at` は印より前に積んだ命令の数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,11 +89,11 @@ fn events<'a>(ops: &'a [BlitOp], marks: &'a [Mark]) -> impl Iterator<Item = Even
 struct Inner {
     /// 描くものが在る。
     drawn: bool,
-    /// 平らに並べると層の答えが変わる項（`SourceOver` でない絵か、`SourceOver` でない語のまとめ）が在る。
+    /// 平らに並べると層の答えが変わる項（`SOURCE_OVER` でない絵か、`SOURCE_OVER` でない語のまとめ）が在る。
     not_over: bool,
 }
 
-/// 命令が描く絵と重ね方（`asis` で描くなら `asis` 用の絵を `SourceOver` で）。描けない語と置き場の
+/// 命令が描く絵と重ね方（`asis` で描くなら `asis` 用の絵を `SOURCE_OVER` で）。描けない語と置き場の
 /// 無い絵は `None`。
 type Picture = Option<(ElementId, Mix)>;
 
@@ -126,7 +129,7 @@ pub(crate) fn push_items(
                     continue;
                 };
                 if std::mem::take(&mut first) {
-                    mix = Mix::SourceOver;
+                    mix = Mix::SOURCE_OVER;
                 }
                 let (x, y) = op.transform.offset();
                 let (x, y) = (x.saturating_sub(origin.0), y.saturating_sub(origin.1));
@@ -135,7 +138,7 @@ pub(crate) fn push_items(
                     element,
                     transform: Transform::translate(x, y),
                     mix,
-                    range: (mix == Mix::Copy).then_some(IRect {
+                    range: (mix == COPY).then_some(IRect {
                         x,
                         y,
                         w: size.w,
@@ -164,16 +167,16 @@ pub(crate) fn push_items(
                 let begin = match word {
                     NestWord::Asis if has_rows(surface) => {
                         items.push(PlanItem::Fill { rect: outline });
-                        Some((Mix::SourceOver, None))
+                        Some((Mix::SOURCE_OVER, None))
                     }
                     NestWord::Asis | NestWord::Base => {
-                        inner[k].not_over.then_some((Mix::SourceOver, None))
+                        inner[k].not_over.then_some((Mix::SOURCE_OVER, None))
                     }
                     NestWord::Mix(_) if !inner[k].drawn => None,
                     NestWord::Mix(mix) => {
-                        let mix = if first { Mix::SourceOver } else { mix };
-                        (mix != Mix::SourceOver || inner[k].not_over)
-                            .then_some((mix, (mix == Mix::Copy).then_some(outline)))
+                        let mix = if first { Mix::SOURCE_OVER } else { mix };
+                        (mix != Mix::SOURCE_OVER || inner[k].not_over)
+                            .then_some((mix, (mix == COPY).then_some(outline)))
                     }
                 };
                 let nest = Nest {
@@ -239,7 +242,7 @@ fn walk(
         let fill = word == NestWord::Asis && has_rows(surface);
         inner[parent].drawn |= c.drawn || fill;
         inner[parent].not_over |=
-            c.drawn && matches!(word, NestWord::Mix(m) if m != Mix::SourceOver);
+            c.drawn && matches!(word, NestWord::Mix(m) if m != Mix::SOURCE_OVER);
     };
     for event in events(ops, marks) {
         match event {
@@ -256,7 +259,7 @@ fn walk(
                 };
                 let mut element = op.element;
                 if op.method == ComposeMethod::Asis || stack.last().is_some_and(|&k| asis_face(k)) {
-                    mix = Mix::SourceOver;
+                    mix = Mix::SOURCE_OVER;
                     match asis.get(&op.element) {
                         Some(&picture) => element = picture,
                         None => tracing::debug!(
@@ -272,7 +275,7 @@ fn walk(
                 pictures[i] = Some((element, mix));
                 if let Some(&top) = stack.last() {
                     inner[top].drawn = true;
-                    inner[top].not_over |= mix != Mix::SourceOver;
+                    inner[top].not_over |= mix != Mix::SOURCE_OVER;
                 }
             }
             Event::Mark(k, Mark::Open { .. }) => stack.push(k),

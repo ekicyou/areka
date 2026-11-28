@@ -225,7 +225,7 @@ fn unknown_word_without_a_target_is_undrawn_but_known_word_is_not() {
     assert_eq!(issues("auto"), vec![]);
 }
 
-/// 描けるようになった語（重ね方の語・`base`）の pattern定義は数えない。
+/// 描ける語（重ね方の語・`base`・ブレンドと重ね方の正規の名と別名）の pattern定義は数えない。
 #[test]
 fn drawable_pattern_words_are_not_issues() {
     for method in [
@@ -237,6 +237,10 @@ fn drawable_pattern_words_are_not_issues() {
         "asis",
         "reduce",
         "base",
+        "blend-multiply",
+        "d2d-multiply",
+        "d2d-xor",
+        "d2d-screen-source-atop",
     ] {
         let world = EmoWorld::build(&parse(&format!(
             "surface0\n{{\nelement0,overlay,base.png,0,0\n\
@@ -272,4 +276,36 @@ fn composing_blend_element_repeatedly_adds_no_warn() {
         logs.lines().any(|l| l.contains("level=DEBUG")),
         "描かない部品は debug に残る: {logs}"
     );
+}
+
+/// 描ける語（ブレンド・`-source-atop` の組・重ね方の正規の名）の部品を持つ面を何度組んでも warn は出ず、
+/// どの部品も計画に入る。
+#[test]
+fn composing_drawable_word_elements_repeatedly_adds_no_warn() {
+    let (world, atlas) = world_of(
+        "charset,UTF-8\r\nsurface0\r\n{\r\nelement0,overlay,base.png,0,0\r\n\
+         element1,blend-multiply,part.png,0,0\r\nelement2,d2d-screen-source-atop,part.png,0,0\r\n\
+         element3,d2d-xor,part.png,0,0\r\n}\r\n",
+    );
+    let binds = BindSet::from_ids([0]);
+    let pattern = PatternState::default();
+    let mut composer = Composer::new();
+    let mut plans = Vec::new();
+    let logs = capture_logs(|| {
+        for _ in 0..3 {
+            plans.push(
+                composer
+                    .plan(&world, &atlas, 0, &binds, &pattern)
+                    .expect("組める"),
+            );
+        }
+    });
+    assert!(
+        !logs.contains("level=WARN"),
+        "計画は warn を出さない: {logs}"
+    );
+    assert_eq!(shape_issues(&world), vec![]);
+    for plan in &plans {
+        assert_eq!(plan.items.len(), 4, "4 つの部品が計画に入る: {plan:?}");
+    }
 }
