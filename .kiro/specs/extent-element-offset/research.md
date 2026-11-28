@@ -197,3 +197,45 @@
 - 描画と当たりは GPU（D2D）が前提のまま。外形の算出は束縛のときの CPU の表で、絵の画素を CPU で扱う案ではない。
 - 行列の変換が後で入ることを前提に、規則の文を「描く命令が絵を置く範囲を外形が数える」で書く（平行移動に寄りかかる特別な仕組みを足さない）。
 - C29 の約束: 記録のテストは外形の兄弟の新しいファイルへ。`log_firing_tests.rs`・`plan_test_support.rs` に触らない。§8 は本 spec の行だけを足す（546 行目の古い名前 `flatten_extent` の直しは本 spec の行の外なので、直すなら議題にする）。
+
+## 8. 設計の段（2026-11-28・`/kiro-spec-design -y`）
+
+### 8.1 発見の種類と読んだもの
+
+- 発見の種類: **light**（既存の仕組みの延長。新しい依存・外部の API・新しい型は無い）。調べの下請けは出さず、主の文脈で `plan_extent.rs`・`plan.rs` の `push_static_element_ops`・`plan_test_support.rs` の支え・`plan_extent_film_tests.rs`・`screen_offscreen_gpu_tests.rs` の `build_assets`・`doc/COMPAT_ARCHITECTURE.md` §8 の表の形と 546 行目・C29 の約束（`roadmap.md`）・`sample-ghost-kit` と emo-present の公開の口（`load_shell_target`・`ShellTarget`）・emo-compose の `Composer::plan` を読んだ。
+- 使ったスキルの手引き: `kiro-spec-design`（`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`・`design-principles.md`）。ukadoc の原文は 4.5 節の引き直しをそのまま使い、新しく引いていない。
+
+### 8.2 合成（synthesis）の結果
+
+- **一般化**: 要件 2.1〜2.3 は「描く命令が絵を置く範囲を外形が数える」の 1 つの規則の 3 つの場合。画像と動く絵の子は同じ 1 行で数えており、入れ子の累積は `outline_walk::walk` が既に持つので、1 行の直しで 3 つが同時に満たされる。規則の文は平行移動に寄りかからない形で §8 に書き、コードは今の `offset()` を読む（行列の変換が入るときは命令・シェルの外形・当たりの取り込みと同じ所でまとめて外接矩形へ移る）。
+- **作るか使うか**: 新しく作るものは無い。走査・覚え・予算・失敗の分類（`EmptyComposition`・`ExtentTooLarge`）・テストの支えは全部今あるものを使う。検体の測り直しも、本番の読み込み（`load_shell_target`）と算出（`Composer::plan`）をそのまま回す。
+- **削ったもの**: 原点より左上で切る分の記録（裁定で不要）・新しい記録のテスト・`plan.rs` の説明の直し（既に「配置オフセット＋原寸」と書いてある）・完了 spec の文書への注記（§8 の行で足りる・OPEN QUESTION 4）・検体の測り直しの常設のテスト（OPEN QUESTION 1）。
+
+### 8.3 設計の決め
+
+- 直しは `compute_extent_limited` の画像と動く絵の子の 1 行に `element.transform.offset()` を渡すこと。X,Y は輪の頭で 1 度取り、子のサーフェスの枝と共有する。
+- 新しいテストのファイルは `plan_extent_offset_tests.rs`（`plan_extent.rs` から `#[path]` で宣言）。`plan_test_support.rs` は使うだけ・`FoldSnapshot` は使わない・`log_firing_tests.rs` に触らない。
+- 「命令の範囲 ⊆ 外形」の助けは `transform.is_translation()` を確かめてから `offset()`＋原寸を範囲とする。行列の変換が入ったときに黙って誤らず赤になる。
+- 敷き物の除去は `c.png` の element と絵の表の行と説明の句だけ。`l.png`・`r.png` の layer は変えない。直す前に外すと外形は 9×12 で赤、直した後は 16×12 で敷いていたときと同じ。
+- 期待値の書き換えは `plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still` の 1 か所（30×20 → 35×27）。ほかは全体テストで確かめ、動いたら下の 8.5 節に足してから書き換える。
+- §8 の行は「入れ子の `asis` の黒」の行の後に 1 行。上書きの記録は出典の欄に書く（`areka-P0-surface-element-nesting` の要件 7.1 を上書き・`areka-P0-emo-compose` の要件 6.5 は字面どおり）。
+
+### 8.4 検体の実測（実装の段で書く）
+
+- やり方: 一時の統合テスト `crates/areka-emo-present/tests/extent_sample_probe.rs`（コミットしない）を、直しの 1 行の前と後に `cargo test -p areka-emo-present --test extent_sample_probe -- --nocapture` で回し、`target\extent-element-offset\probe\{before,after}\` の TSV を比べる。対象は `vendors/sample_ghost/` に `.nar` のある全部のゴーストの全部のシェル。
+- 結果: （実装の段で、検体ごとに「変わる面の番号・前の外形・後の外形」か「変わる面は 0」を書く。測った commit と日も書く）
+
+### 8.5 期待値の書き換え（実装の段で書く）
+
+| テスト | 前 | 後 | 数えるようになった element定義 |
+|---|---|---|---|
+| `crates/areka-emo-compose/src/plan_extent_film_tests.rs` の `film_element_extent_equals_same_sized_still` | 30×20 | 35×27 | `element1` の動く絵 `film.apng`（比べる相手は同じ寸法の `still.png`）30×20 の X,Y＝(5,7) |
+
+- 全体テストで動いたほかの期待値は、この表に行を足してから書き換える。
+
+### 8.6 設計の討議へ渡す OPEN QUESTION
+
+1. 検体の測り直しの道具を残すか（仮定: 一時の統合テストでコミットしない・手順と結果を 8.4 節に書く）。
+2. §8 の 546 行目の古い名前 `flatten_extent`（仮定: 546 行目だけ `compute_extent_limited` に直す・emo-present のテストのコメント 3 か所は差分の外なので直さない）。
+3. §8 の行に書く SSP の版（仮定: `ghost_dev` の `6c8ead9`・2026-10-19 の作者の実機の結果・SSP の版は控えていない、と書く）。
+4. 上流の完了 spec の要件の上書きの記録の置き場（仮定: §8 の行の出典の欄だけ・完了 spec の文書は直さない）。
