@@ -46,7 +46,7 @@
 - **Adjacent expectations**:
   - 上流（どれも完了・決めはそのまま引き継ぐ）: `draw-methods-canon`（語を運ぶ読み手・「描けるか」の 1 か所・描く計画と描画の木の節・まとめの節・画面と同じ合成の答えを読むクリックの透過と当たり判定の名前と `dump_surface`・WARP の画素の檻）・`wintf-d2d-composite-rules`（節ごとの重ね方とブレンド 26 種の口・描画面ごとの入れ物・読み戻し）・`self-alpha-declaration`。
   - 下流: `animated-image-import`（`method.rs`・seriko の `table.rs` を後で触る）・`compose-f16-precision`（この仕様の後）。
-  - 同じウェーブ（C29）の約束: 新しい WARP の画素のテストのファイルは emo-present の `draw_nodes.rs` から宣言し、emo-present の `shell_target.rs` に触らない（`mount.rs` は `balloon-text-visual-tree` の持ち分なので触らない）。読み手（`crates/areka-parsers/`）に触らない。`log_firing_tests.rs` は直すが、`extent-element-offset` の記録のテストは別のファイル。seriko の `table.rs` はテストの期待 1 か所だけ。§8 と網羅台帳は別々の行だけ（許す重なり）。wintf に口を足すときは `visual/draw/`・`draw_content.rs` の中で閉じる（C29 でここを触るのはこの仕様だけ）。
+  - 同じウェーブ（C29）の約束: 新しい WARP の画素のテストのファイルは emo-present の `draw_nodes.rs` から宣言し、emo-present の `shell_target.rs` に触らない（`mount.rs` は `balloon-text-visual-tree` の持ち分なので触らない）。読み手（`crates/areka-parsers/`）に触らない。`log_firing_tests.rs` は直すが、`extent-element-offset` の記録のテストは別のファイル。seriko の `table.rs` はテストの期待 1 か所だけ。§8 と網羅台帳は別々の行だけ（許す重なり）。wintf に口を足すときは wintf の中で閉じる（C29 で wintf の描く中身を直すのはこの仕様だけ・`balloon-text-visual-tree` は wintf を使うだけで `visual/draw/`・`draw_content.rs` に触らない。口を足すと `MixMode` を見る所＝`draw/` の各ファイル・`promotion_shape.rs`・`world_visual.rs` まで届きうる）。
 
 ## Requirements
 
@@ -108,8 +108,8 @@
 
 1. When element定義の画像の行がブレンドの語で書かれているとき, the areka shall その element を、番号の順に直前までの合成の答えをベースレイヤにしてブレンドで合成する（完了 `draw-methods-canon` の Requirement 3.1 の決まり）。
 2. When 通常のアニメーションのコマ、または着せ替えの pattern がブレンドの語で書かれているとき, the areka shall そのコマまたは pattern を、完了 `draw-methods-canon` の Requirement 3.2・3.3 のベースレイヤの決まりのままブレンドで合成する。
-3. When ブレンドの語が入れ子の面（別のサーフェスの合成の答え）を指しているとき, the areka shall 入れ子の面の合成の答えを 1 枚の絵として、その絵をブレンドで合成する（今の「語で外さず中身を普通に重ねる」扱いから替える・正典「element合成の結果が一枚の画像のように扱われる」・仮定 7）。
-4. When 最初の element（ベースレイヤが空）がブレンドの語であるとき, the areka shall 新規レイヤを色と不透明度のままベースレイヤへ写す（`-fast` の語も描く・正典の「ほとんどのものが `base` と同義」と完了 `draw-methods-canon` の Requirement 3.4 に揃える・仮定 8）。
+3. When ブレンドの語が入れ子の面（別のサーフェスの合成の答え）を指しているとき, the areka shall 入れ子の面の合成の答えを 1 枚の絵として、その絵をブレンドで合成する（今の「語で外さず中身を普通に重ねる」扱いから替える・正典「element合成の結果が一枚の画像のように扱われる」と完了 `draw-methods-canon` の Requirement 2.7 の形に揃える）。
+4. When 最初の element（ベースレイヤが空）がブレンドの語であるとき, the areka shall 新規レイヤを色と不透明度のままベースレイヤへ写す（`-fast` の語も描く・正典の「ほとんどのものが `base` と同義」と、完了 `draw-methods-canon` が SSP の測りで `overlay-fast` を最初の element で描くと決めた Requirement 3.4 に揃える。正典は `-fast` の語を「`overlay-fast` と同じ」と書く）。
 5. The areka shall ブレンドの語で合成した部品について、ベースレイヤの外にはみ出す新規レイヤの扱いと、サーフェスの外形の求め方を今のまま変えない（外形は `extent-element-offset` の持ち分）。
 6. The areka shall 重ね方の語と `base` だけで書いたシェルの合成の答えを、この仕様の前と同じ画素に保つ。
 
@@ -122,7 +122,7 @@
 1. When この仕様で描けるようになったブレンドの語の element定義の行または pattern定義を読み込むとき, the areka shall その行について「描けない描画メソッド」の記録を出さない。
 2. When `blend-dither-fast` や種類の無い `blend-*` など、未知の語の行を読み込むとき, the areka shall 今と同じく読み込み 1 回につき 1 行 1 件、どのサーフェス・どの行・どの語かが分かる `warn!` を出し、その部品またはコマを描かず、読み込みを失敗にしない。
 3. The areka shall 「描けるか」の答えを、ブレンドの語についても語ごとの 1 か所から出し、読み込みの記録・合成・当たり判定・外形の求め方のどれも同じ答えを使う（完了 `draw-methods-canon` の Requirement 6.1）。
-4. If 動いている Windows がブレンドの描き方を持たない（Windows 10 1903 より前）, the areka shall ブレンドの部品を `-fast` でない語は `overlay`、`-fast` の語は `overlay-fast` と同じに描き、`error!` を 1 度だけ残し、panic にしない（今の wintf の扱いを `-fast` の語へ広げる・仮定 6）。
+4. If 動いている Windows がブレンドを描く口を持たないとき（今の wintf の `BlendImage` なら Windows 10 1903 より前）, the areka shall ブレンドの部品を `-fast` でない語は `overlay`、`-fast` の語は `overlay-fast` と同じに描き、`error!` を 1 度だけ残し、panic にしない（今の wintf の扱いを `-fast` の語へ広げる・仮定 6）。
 5. While 同じシェルを表示しているあいだ, the areka shall 合成のたびや `always` のアニメーションの周ごとに、ブレンドについての `warn!` 以上の記録を出し直さない。
 
 ### Requirement 7: 画面と同じ答えを読む働きと描き直し
@@ -147,7 +147,7 @@
 2. The areka shall 合成の答えの画素のテストを、CPU の描き手（WARP）で、色の各成分の許容差 1 で固定する（`tech.md` の Testing）。範囲だけの描き直しの一致（Requirement 7.4）はバイト単位で固定する。
 3. The areka shall ブレンドの語の 57 の綴り（新書式 55・旧い別名 2）がそれぞれ期待の種類と `-fast` の有無へ解け、`blend-dither-fast` と種類の無い `blend-*` が未知の語になることを、テストで固定する。
 4. The areka shall 入れ子の面をブレンドの語で指したときの画素（Requirement 5.3）と、最初の element がブレンドの語のときの画素（Requirement 5.4）を、テストで固定する。
-5. When 今のテストがブレンドの語を「描けない語の例」として使っているとき（計画の記録のテスト・語の表のテスト・seriko の `table.rs` の期待 1 か所ほか）, the areka shall その例を、この仕様の後も描けない語（`auto`・未知の語）に替えてテストの確かめる中身を保つか、ブレンドを描く答えの期待に直す。
+5. When 今のテストがブレンドの語を「描けない語の例」として使っているとき（emo-compose の `method.rs`・`draw_plan.rs`・`draw_plan_tests.rs`・`log_firing_tests.rs`・`plan_issues_tests.rs` の該当テスト・emo-present の `shell_target_element_base_tests.rs` の `blend-multiply` の行の `warn!` の期待・seriko の `table.rs` の期待 1 か所。一覧は `research.md` §2.7）, the areka shall その例を、この仕様の後も描けない語（`auto`・未知の語）に替えてテストの確かめる中身を保つか、ブレンドを描く答えの期待に直す。
 6. The areka shall ブレンドの語の行で「描けない描画メソッド」の記録が 0 件になり、未知の語の行で 1 行 1 件のまま出ること（Requirement 6.1・6.2）を、テストで固定する。
 
 ### Requirement 9: 台帳・文書・実機の確かめ
@@ -156,7 +156,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の `blend-*` の 55 行と旧い別名 2 行を、この仕様の後の働き（今の描く道＝計画 → 描画の木の節 → GPU）に合わせて書き直し、外れた CPU の転写（`blit::execute` ほか）の名指しを残さない。描かないと決めた語が残れば、その行を未対応と書く。
+1. The areka shall 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の `blend-*` の 55 行と旧い別名 2 行を、この仕様の後の働き（今の描く道＝計画 → 描画の木の節 → GPU）に合わせて書き直し、外れた CPU の転写（`plan::flatten_surface`・`blit::execute`・「`overlay` だけを実装済み」ほか）の名指しを残さない。描かないと決めた語が残れば、その行を未対応と書く。
 2. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、正典が式を書かない所と黙っている所の areka の決め（採った式の出どころ・`-fast` でない語の透明なベースレイヤの扱い・D2D に無い 3 種の描き方・入れ子の面と最初の element の扱い・ブレンドの描き方を持たない Windows の扱い）を行として足す。
 3. The areka shall ブレンドの種類の一覧と語の表の説明（「19 種」「描けるのは `overlay` だけ」「下流の `blit` 実行器」など、今の働きと合わない記述）を、この仕様の後の働きに合わせる。
 4. When ブレンドの語を書いたシェルを実機の areka で表示したとき, the areka shall 画面に出る絵と `dump_surface` の画素を、決定論のテストの見本と同じ見え方にし、読み込みのときのブレンドの語についての「描けない描画メソッド」の `warn!` を 0 件にする（確かめに使うシェルは仮定 10）。
@@ -165,7 +165,7 @@
 
 番号は本文の「仮定 n」。各項に、下書きで採った形（仮定）と、討議で決めること（議題）を書く。
 
-1. **語の表の範囲**: 仮定＝種類 28・`-fast` 27・旧い別名 2 の 57 綴りをちょうど読み、`blend-dither-fast` は element定義でも pattern定義でも未知の語にする（Requirement 1.4）。読み手の語の表は既に `blend-dither-fast` を含まないので、pattern定義の正規化の側（`blenddither` ＋ `fast`）でだけ弾く形が要る。議題＝無し（brief の Desired Outcome どおり）。確認だけ。
+1. **語の表の範囲**: 仮定＝種類 28・`-fast` 27・旧い別名 2 の 57 綴りをちょうど読み、`blend-dither-fast` は element定義でも pattern定義でも未知の語にする（Requirement 1.4）。読み手の語の表は既に `blend-dither-fast` を含まないので、pattern定義の正規化の側（`blenddither` ＋ `fast`）でだけ弾く形が要る（`research.md` §4.5）。**確定**（brief の Desired Outcome どおり・議題にしない）。
 2. **式の出どころ（brief の議題 2）**: 仮定＝D2D に当たる 25 種は、Direct2D のブレンドの効果の定義（`D2D1_BLEND_MODE`・Photoshop 相当の式）を採り、§8 に「種類ごとの式は D2D の定義に従う」と記す（`blend-add`＝Linear Dodge・`blend-subtract`＝Subtract・`blend-divide`＝Division ほか）。整数の丸めは GPU の描き方に任せ、テストは WARP の ±1 で固める（CPU の整数の道は 2026-10-15 に退いた）。議題＝この出どころでよいか。D2D の定義と SSP の画素が目に見えて違う種類があるかを、議題の前に SSP の MCP で測るか。
 3. **`-fast` でない語で、ベースレイヤが透明・半透明な所（brief の議題 3）**: 仮定＝正典が黙っているので、D2D のブレンドの効果（W3C の合成と同じ形）のまま、ベースが全透明な所は新規レイヤを `overlay` と同じに載せ、合成の後の不透明度と外形は `overlay` と同じにする（Requirement 2.2・2.4・2.5）。議題＝この形でよいか。SSP の振り分けが違えば（たとえばベースの透明な所に何も載らない）、SSP の MCP で測ったうえで正典の沈黙として §8 にどちらを採ったか記す。
 4. **D2D に無い 3 種（brief の議題 1・4）**: 仮定＝3 種とも描く（Requirement 4）。描き方は GPU の自前の効果（画素の式を持つ D2D のカスタムの効果）。
@@ -175,8 +175,8 @@
    - 議題＝描くか、描くならそれぞれの式（と出どころ）。自前の効果を作るなら設計の段は Fable（wintf に前例が無い・brief の「要件定義のモデル」）。
 5. **`-fast` の形（brief の「見つけた穴」）**: 仮定＝`-fast` の語は「ブレンドの答えをベースの不透明度で切り抜く」形で GPU で描く（Requirement 3）。今の wintf の描く中身のブレンドはふつうのブレンドだけで、ベースの α を保つ口が無い見込みなので、要れば wintf の `draw_content.rs`・`draw/emit.rs` に口を足す（範囲に含める・Boundary Context）。議題＝wintf に口を足すことでよいか（ウェーブの約束では C29 でここを触るのはこの仕様だけ）。どの組み合わせで描くかは設計の段。
 6. **wintf を触る範囲と、ブレンドの描き方を持たない Windows**: 仮定＝自前の効果（仮定 4）と `-fast` の口（仮定 5）は wintf に置く。ブレンドの描き方を持たない Windows（1903 より前）では、今の wintf の扱い（`SOURCE_OVER` で描き `error!` を 1 度）を保ち、`-fast` の語だけは外形を保つため `overlay-fast` と同じに描く（Requirement 6.4）。議題＝`-fast` の語の落とし先を `overlay-fast` にすることでよいか（今の wintf は `-fast` を知らないので、変えないなら `overlay` と同じに描かれ外形がはみ出す）。
-7. **入れ子の面を指すブレンドの語**: 仮定＝入れ子の面の合成の答えを 1 枚の絵としてブレンドで重ねる（Requirement 5.3）。今は描けない語で指された入れ子の面を語で外さず普通に重ねている（`plan_mix.rs` の `NestWord::of`）。議題＝無し（正典「一枚の画像のように扱われる」と完了 `draw-methods-canon` の Requirement 2.7 の形に揃える）。確認だけ。
-8. **最初の element がブレンドの語のとき**: 仮定＝`-fast` の語も含めて新規レイヤを色と不透明度のまま写す（Requirement 5.4）。完了 `draw-methods-canon` が `overlay-fast` を最初の element で描くと決めた形（同 Requirement 3.4・SSP の測り `research.md` §10.1）に揃える。議題＝`-fast` の語も同じ扱いでよいか（正典は「ほとんどのもの」とだけ書く）。
+7. **入れ子の面を指すブレンドの語**: 仮定＝入れ子の面の合成の答えを 1 枚の絵としてブレンドで重ねる（Requirement 5.3）。今は描けない語で指された入れ子の面を語で外さず普通に重ねている（`plan_mix.rs` の `NestWord::of`）。**確定**（正典「一枚の画像のように扱われる」と完了 `draw-methods-canon` の Requirement 2.7 の形に揃える・議題にしない。今の道では `mix_of` がブレンドを返せば入れ子はまとめの節になる＝`research.md` §4.7）。
+8. **最初の element がブレンドの語のとき**: 仮定＝`-fast` の語も含めて新規レイヤを色と不透明度のまま写す（Requirement 5.4）。完了 `draw-methods-canon` が `overlay-fast` を最初の element で描くと決めた形（同 Requirement 3.4・SSP の測り `research.md` §10.1）に揃える。**確定**（正典は `-fast` の語を「`overlay-fast` と同じ」と書き、その `overlay-fast` は完了 `draw-methods-canon` が SSP の測りで最初の element で描くと決めた＝同じ扱いに揃える・議題にしない）。
 9. **ukadoc の逐語の引き直し**: 要件の作成の時点で ukadoc の文書 MCP が応答せず、ukadoc の Web の頁も移転先が 404 だった。本文の正典の要点は brief の要約（ukadoc の文書 MCP で 57 件を引いたもの）に拠る。議題＝討議の前に ukadoc の MCP で `blend-*`・`-fast`・旧い別名・`blend-dither` の項を逐語で引き直し、要約と違う点があれば要件を直す（特に `-fast` の項の「外形は変わらず」の文と、`blend-*` が pattern定義（通常のアニメーション）でも使えると書いてあるか）。
 10. **実機の確かめに使うシェル**: 仮定＝検体（`vendors/sample_ghost/` の 7 体）に `blend-*` を書いたシェルがあればそれを使い、無ければ試験用のシェルをワークツリーの `target\` の下に作って areka で表示し、`dump_surface` で確かめる（Requirement 9.4）。議題＝検体に `blend-*` を使うシェルがあるか（設計の段で検体を調べる）、無いときに試験用のシェルで足りるか。SSP と見比べるか（見比べるなら SSP の MCP で同じシェルを撮る）。
-11. **規模**: 仮定＝分けない（brief の「分割の案: 無し（18 まで）」）。9〜13 タスク、D2D に無い 3 種を自前の効果で描くなら 14〜18。議題＝無し。
+11. **規模**: 仮定＝分けない（brief の「分割の案: 無し（18 まで）」）。9〜13 タスク、D2D に無い 3 種を自前の効果で描くなら 14〜18。**確定**（議題にしない）。
