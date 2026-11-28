@@ -139,7 +139,7 @@
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
 - [ ] 9. 同じウェーブの取り込みと実機の確かめ
-- [ ] 9.1 同じウェーブの先に着地した spec を取り込み、型を合わせて全体を確かめる
+- [x] 9.1 同じウェーブの先に着地した spec を取り込み、型を合わせて全体を確かめる
   - `balloon-text-visual-tree`・`draw-methods-blend`・`extent-element-offset` のうち main に着地したものを取り込み、重なる行（emo-text の閉包の型と先読み・`log_firing_tests`・`plan_test_support`・再公開の行）を本 spec の形に合わせる
   - 相手のテストを含む workspace 全体のビルドとテストが通る（取り込むものが無ければ、その旨を記録して閉じる）
   - _Depends: 7.3, 8_
@@ -159,3 +159,4 @@
 - 1.1: `CueCommand::ShowSurface { id }` を足した後、areka-emo-text は網羅の match 2 か所（`actor.rs` の全域クリアを要さない並び・`state.rs` の消費しない並び）でコンパイルできない。タスク 5 が直すまで、emo-text に依る crate（seriko・sakura・runtime ほか）の `cargo test -p` はビルドで止まる。seriko の `actor.rs`・`looper_trigger.rs` は catch-all で黙って飛ばすので 4.3 で受け手を足す。
 - 7.2: `cargo test -p areka --bins` を並列で回すと `session_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が 1 度赤になり、単独では緑（本 spec の触る所と無関係・範囲外の揺れとして完了の棚卸へ）。
 - 8: `doc/ukadoc-coverage/roadmap-draft.md` の `[briefs] count` を 69→70 に上げた。同じウェーブの `draw-methods-blend` も `[[spec]]` を足すので、後から着地する側が数え直す。
+- 9.1: main から `extent-element-offset`（#519）と `emo-balloon-merge-log-overlap`（#518）を取り込んだ（衝突は `roadmap.md` の数だけ・118 本）。`balloon-text-visual-tree`・`draw-methods-blend` はまだ main に無いので、後から着地する側が本 spec の型（`SurfaceKeys`・話し手つきの閉包・`ShowSurface`）に合わせる。
