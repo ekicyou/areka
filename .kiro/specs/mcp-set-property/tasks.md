@@ -66,7 +66,7 @@
   - _Requirements: 1.6, 2.1, 2.2, 8.1, 8.2_
 
 - [ ] 4. 本物の実行系での確かめ
-- [ ] 4.1 書いて読み返すこと・層の見え方と寿命・断りと失敗を本物の実行系で確かめる
+- [x] 4.1 書いて読み返すこと・層の見え方と寿命・断りと失敗を本物の実行系で確かめる
   - 自由な名前を `ghost` へ書くと書けたの答えで、続く `get_property` が書いた値を返し、空の値は空の値として読み返せる
   - `app` と `ghost` に同じ名前で違う値を書くと読み返しは `ghost` の値で、`app` への答えは書いた層のまま
   - 本物の切り替えの後、別のゴーストの宛先では `app` の値が見え `ghost` の値は見えず、再読み込みの後は `ghost` の値が消え `app` の値が残る
@@ -107,3 +107,4 @@
 - 範囲外: rustc 1.100.1 で `cargo clippy -D warnings` が触っていないクレート（`areka-parsers/src/shell/decode.rs:245` の collapsible_if ほか、areka-emo-text・areka-placement・areka-runtime・areka-session）で落ちる。`tools/test-all.ps1` に clippy の段は無い。完了の棚卸で起票する。
 - 2.2 の `push`・`close` も `#[cfg_attr(not(test), allow(dead_code))]`（2.3・3.1 で外す）。書きの列は panic した仕事を記録なしで飲み込むので、2.3 の覗く関数が `mcp_set_property_job_lost` の error を必ず出すこと。
 - 2.3 の `handle` と 2.2 の `close` は 3.1 で配線するまで `#[cfg_attr(not(test), allow(dead_code))]`。3.1 で外す。2.3 の試験は `ToolCall::SetProperty` が無いので `GetActiveGhostList` の `ToolRequest` で返し口を作っている（3.1 で変種ができたら置き換えてよい）。
+- 範囲外: `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が `mcp::` を並列で回したとき 1 回だけ赤（単独と続けて 4 回は緑）。空の World での目印のない有界の待ちが負荷に弱いもとからの性質とみる。完了の棚卸で扱う。

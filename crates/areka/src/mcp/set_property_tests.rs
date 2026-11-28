@@ -459,3 +459,273 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
         "（まだの覗き・消えた仕事の覗き・記録・降ろせた）"
     );
 }
+
+// ---- 本物の実行系で書いて読み返す ----
+
+mod real_runtime {
+    use areka_mcp::tools::{Pending, get_property};
+    use areka_session::ghost_session::{GhostSlot, RuntimeRebuild, rebuild_runtime_in_place};
+    use areka_session::ghost_switch::SwitchInFlight;
+    use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+    use wintf::ecs::widget::bitmap_source::WintfTaskPool;
+
+    use super::*;
+    use crate::mcp::kanade_fake_test_support::try_outcome;
+    use crate::sample_test_support::switch_rig;
+
+    const NOT_FOUND: &str = "Cannot find such property name.";
+
+    /// A と B を置き、app の層の置き場を試験ごとに分けて A を起こし、MCP の受け口を据えた土台。
+    fn rig_with(on_boot: &'static str) -> SwitchRig {
+        let fake = |on_boot: &'static str| {
+            FakeShiori::Scripted(Box::new(move || {
+                standard_script(on_boot).get("OnGhostChanged", Ok(None))
+            }))
+        };
+        let mut rig = switch_rig(vec![("A", fake(on_boot)), ("B", fake(r"\0B\e"))]);
+        rig.world.insert_resource(WintfTaskPool::with_threads(1));
+        rig.wire_app_memory();
+        rig.plant_boot_record("A");
+        rig.plant_boot_record("B");
+        rig.boot("A");
+        crate::mcp::install(&mut rig.world, mpsc::channel().1);
+        rig
+    }
+
+    fn call(world: &mut World, call: ToolCall) -> Pending {
+        let (req, pending) = ToolRequest::new(call);
+        let active = crate::mcp::resolve::active(world);
+        crate::mcp::dispatch(world, active.as_ref(), req);
+        pending
+    }
+
+    /// 書きの列に合図を積んで届くのを待ち、覗く関数を 1 度回す（列は FIFO なので前の書きは済んでいる）。
+    fn settle(world: &mut World) {
+        let (tx, rx) = mpsc::channel();
+        push(world, signal(&tx, 0)).expect("積める");
+        rx.recv_timeout(SPIN_WAIT).expect("合図が届く");
+        crate::mcp::drain(world);
+    }
+
+    fn set(world: &mut World, name: &str, value: &str, layer: Layer) -> Option<ToolOutcome> {
+        let pending = call(
+            world,
+            ToolCall::SetProperty(Args {
+                property_name: name.to_string(),
+                value: value.to_string(),
+                layer,
+                ghost_name: None,
+            }),
+        );
+        settle(world);
+        try_outcome(&pending)
+    }
+
+    fn get(world: &mut World, name: &str) -> Option<ToolOutcome> {
+        let pending = call(
+            world,
+            ToolCall::GetProperty(get_property::Args {
+                property_name: name.to_string(),
+                ghost_name: None,
+            }),
+        );
+        try_outcome(&pending)
+    }
+
+    fn written(layer: Layer) -> Option<ToolOutcome> {
+        Some(outcome::ok(&format!(
+            "written to the {} layer",
+            layer.as_str()
+        )))
+    }
+
+    #[test]
+    fn a_free_name_written_to_the_ghost_layer_reads_back_including_the_empty_value() {
+        let mut rig = rig_with(r"\0A\e");
+
+        let answers = [
+            set(&mut rig.world, "test.free_key", "書いた値", Layer::Ghost),
+            get(&mut rig.world, "test.free_key"),
+            set(&mut rig.world, "test.empty", "", Layer::Ghost),
+            get(&mut rig.world, "test.empty"),
+        ];
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (answers, down),
+            (
+                [
+                    written(Layer::Ghost),
+                    Some(outcome::value("書いた値")),
+                    written(Layer::Ghost),
+                    Some(outcome::value("")),
+                ],
+                true
+            ),
+            "（書いた・読み返した・空の値を書いた・読み返した・降ろせた）"
+        );
+    }
+
+    #[test]
+    fn the_ghost_layer_wins_the_read_and_the_app_answer_keeps_its_layer() {
+        let mut rig = rig_with(r"\0A\e");
+
+        let answers = [
+            set(&mut rig.world, "test.both", "ghost の値", Layer::Ghost),
+            set(&mut rig.world, "test.both", "app の値", Layer::App),
+            get(&mut rig.world, "test.both"),
+        ];
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (answers, down),
+            (
+                [
+                    written(Layer::Ghost),
+                    written(Layer::App),
+                    Some(outcome::value("ghost の値")),
+                ],
+                true
+            ),
+            "（ghost へ・app へ・読み返し・降ろせた）"
+        );
+    }
+
+    /// 台本の `\![change,ghost,B]` で本物の切り替えを通し、B の宛先では app の値だけが見える。
+    /// 続けて B を作り直すと、B の ghost の値は消え app の値は残る。
+    #[test]
+    fn app_values_outlive_a_switch_and_a_reload_while_ghost_values_do_not() {
+        let mut rig = rig_with(r"\0A\![change,ghost,B]\e");
+        let steady = rig.wait_steady();
+        let on_a = [
+            set(&mut rig.world, "test.app_only", "a", Layer::App),
+            set(&mut rig.world, "test.ghost_only", "g", Layer::Ghost),
+        ];
+
+        let switched = rig.pump_talking_until(|rig| {
+            rig.exit_requested()
+                || (!rig.calls("B").is_empty()
+                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+        });
+        let now = crate::mcp::resolve::active(&rig.world).and_then(|g| g.name);
+        let on_b = [
+            get(&mut rig.world, "test.app_only"),
+            get(&mut rig.world, "test.ghost_only"),
+            set(&mut rig.world, "test.ghost_only", "b", Layer::Ghost),
+            get(&mut rig.world, "test.ghost_only"),
+        ];
+
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, "B");
+        let after_reload = [
+            get(&mut rig.world, "test.app_only"),
+            get(&mut rig.world, "test.ghost_only"),
+        ];
+        let down = rig.shutdown();
+
+        assert!(matches!(rebuilt, RuntimeRebuild::Rebuilt), "{rebuilt:?}");
+        assert_eq!(
+            (steady, on_a, switched, now, on_b, after_reload, down),
+            (
+                true,
+                [written(Layer::App), written(Layer::Ghost)],
+                true,
+                Some("B".to_owned()),
+                [
+                    Some(outcome::value("a")),
+                    Some(outcome::ng(NOT_FOUND)),
+                    written(Layer::Ghost),
+                    Some(outcome::value("b")),
+                ],
+                [Some(outcome::value("a")), Some(outcome::ng(NOT_FOUND))],
+                true
+            ),
+            "（A の定常・A で書いた・B へ替わった・今のゴースト・B で読んで書いた・作り直した後・降ろせた）"
+        );
+    }
+
+    /// 番人は起こした時の捕捉の窓へ記録するので、起こす所から窓に入れて sylphya の warn を全体で数える。
+    #[test]
+    fn names_the_table_refuses_answer_its_reason_with_one_sylphya_warn_and_no_change() {
+        for name in ["surface.num", "areka.boot.count"] {
+            let ByName::Refused(reason) = rule_of(KEY_TABLE, name).by_name else {
+                panic!("鍵の表が {name} を断らない");
+            };
+            let ((mut rig, before, answered, after, label), events) = capture(|| {
+                let mut rig = rig_with(r"\0A\e");
+                let label =
+                    listed_value(&crate::mcp::resolve::active(&rig.world).expect("A が起きている"));
+                let before = get(&mut rig.world, name);
+                let answered = set(&mut rig.world, name, "9", Layer::Ghost);
+                let after = get(&mut rig.world, name);
+                (rig, before, answered, after, label)
+            });
+            let down = rig.shutdown();
+
+            let sylphya_warns = events
+                .iter()
+                .filter(|e| {
+                    e.level == tracing::Level::WARN
+                        && e.target.starts_with("areka_sylphya")
+                        && e.field_str("key") == Some(name)
+                })
+                .count();
+            let mcp_records = events
+                .iter()
+                .filter(|e| e.message().starts_with("[mcp]"))
+                .count();
+            assert_eq!(
+                (answered, after == before, sylphya_warns, mcp_records, down),
+                (
+                    Some(answer(
+                        WriteOutcome::Refused,
+                        Layer::Ghost,
+                        Some(reason),
+                        &label,
+                        name
+                    )),
+                    true,
+                    1,
+                    0,
+                    true
+                ),
+                "（{name} の答え・値が変わらない・sylphya の warn・[mcp] の記録・降ろせた）"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stopped_guardian_answers_failed_with_one_sylphya_record_in_the_pushers_log() {
+        let mut rig = rig_with(r"\0A\e");
+        rig.world
+            .get_non_send::<GhostSlot>()
+            .and_then(|slot| slot.0.as_ref())
+            .and_then(|session| session.runtime())
+            .expect("置き場に実行系がある")
+            .sylphya_publisher()
+            .close();
+
+        let (answered, events) =
+            capture(|| set(&mut rig.world, "test.free_key", "1", Layer::Ghost));
+        let down = rig.shutdown();
+
+        let sylphya: Vec<_> = events
+            .iter()
+            .filter(|e| e.target.starts_with("areka_sylphya"))
+            .map(|e| e.level)
+            .collect();
+        let mcp_records = events
+            .iter()
+            .filter(|e| e.message().starts_with("[mcp]"))
+            .count();
+        assert_eq!(
+            (answered, sylphya, mcp_records, down),
+            (
+                Some(outcome::ng("failed to write the property")),
+                vec![tracing::Level::WARN],
+                0,
+                true
+            ),
+            "（答え・書きのスレッドで出た sylphya の記録・[mcp] の記録・降ろせた）"
+        );
+    }
+}
