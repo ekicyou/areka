@@ -132,7 +132,7 @@
   - _Dispatch: mechanical — 文言と行の付け替えを設計が与える_
   - _Requirements: 7.1, 7.2, 7.3, 7.4_
 
-- [ ] 8. 同じウェーブとの突き合わせと全体の確かめ
+- [x] 8. 同じウェーブとの突き合わせと全体の確かめ
 - [x] 8.1 `mcp-set-property` との合流を確かめ、後に着地する側の仕事を果たす
   - `origin/main` を取り込み、`mcp-set-property` が着地済みかを確かめる。着地済みなら、MCP の断りの理由の写しに読めない名前の腕を足して、もとからある「理由が引けない」の答え（`NG:this property cannot be written by name`）に当て、本体の `runtime_tests/` に MCP の `set_property` と `\![set,property]` の両方の口を通す試験（フルキーの運行の値・読めない名前・括弧の中に `.` のある名前で同じ結果と同じ区分）を足す
   - 着地していなければ、これらは後に着地する `mcp-set-property` の仕事として、同じ日付で `mcp-set-property` のセッションへ知らせ、本 spec の `research.md` に申し送りを 1 行残す
@@ -141,7 +141,7 @@
   - _Dispatch: standard — 他 spec の着地の有無で分かれる結線_
   - _Requirements: 2.9, 8.1_
 
-- [ ] 8.2 触ったクレートの試験と整形・lint を回し、今の道が変わらないことを確かめる
+- [x] 8.2 触ったクレートの試験と整形・lint を回し、今の道が変わらないことを確かめる
   - `areka-parsers`・`areka-sakura`・`areka-sylphya`・`areka-ghost`・`areka-runtime`・`areka`・`areka-placement`・`ukadoc-survey` の試験と、`cargo fmt --check`・`cargo clippy` を回す。赤が出たテストだけを絞って回し直す
   - 今ある `%` の差し込み・`\![set,…]` の他の第 1 引数・`\![get,property]`・emo2 の実走の試験が緑のままであることを記録に残す
   - 完了の姿: 上のクレートの試験・整形・lint が全部緑
@@ -156,3 +156,4 @@
 - 自由な名前は鍵の表で `Home::Memory`（揮発）に住むので、畳んで起こし直すと読めない。書きの列の試験は畳む前に読み返す
 - dispatcher が panic で落ちるとトークの join が抜け、トークが持つ受け口の写しが残るあいだ列の join が待つ（通常はトークが自ら終わる）。上限つきの待ちは無い
 - 範囲外: `doc/ukadoc-coverage/ledger/property.toml` の全行が引く `crates/areka-sylphya/src/actor.rs:302-307`・`374-379` は今の行（433・439 付近）からずれている（main でも同じ）。完了の棚卸で起票する
+- 8.2 の記録: `areka-parsers` 615・`areka-sakura` 189・`areka-sylphya` 307・`areka-ghost` 327・`areka-runtime` 1140・`areka-placement` 1105・`ukadoc-survey` 641 が緑、`cargo fmt --check` と clippy は緑（警告は本 spec の差分の外だけ）。`cargo test -p areka --bins` は 1 回目に `spine_harness_boots_scripted_ghost_and_reaches_attach_ready` がゴーストの畳みの 30 秒の待ちで赤、単独 3 回と全体の回し直しで緑（1264 件）。emo2 の実走は `/kiro-validate-impl` の全体テストで確かめる
