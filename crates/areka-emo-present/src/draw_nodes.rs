@@ -341,3 +341,7 @@ pub(crate) fn place(x: i64, y: i64, w: u32, h: u32) -> Arrangement {
 #[cfg(test)]
 #[path = "draw_nodes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "draw_methods_composite_warp_tests.rs"]
+mod composite_warp_tests;

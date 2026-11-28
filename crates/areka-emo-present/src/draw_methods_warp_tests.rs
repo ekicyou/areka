@@ -140,14 +140,14 @@ fn shell_text() -> String {
     s
 }
 
-struct Scene {
-    world: EmoWorld,
-    atlas: AtlasTable,
+pub(crate) struct Scene {
+    pub(crate) world: EmoWorld,
+    pub(crate) atlas: AtlasTable,
     renderer: OffscreenRenderer,
 }
 
 impl Scene {
-    fn new() -> Scene {
+    pub(crate) fn new() -> Scene {
         let shell = parse(&shell_text());
         let base = Path::new(BASE);
         let mut dec = MemoryDecoder::new();

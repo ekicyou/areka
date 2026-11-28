@@ -74,7 +74,7 @@
   - _Requirements: 5.1, 7.2, 9.6, 9.7_
 
 - [ ] 3. 計画と節の写し（compose → present の統合）
-- [ ] 3.1 `replace` を `BOUNDED_SOURCE_COPY` で描けるかを画素で決める
+- [x] 3.1 `replace` を `BOUNDED_SOURCE_COPY` で描けるかを画素で決める
   - 新しい `draw_methods_composite_warp_tests.rs` を `draw_nodes.rs` の末尾から宣言し、節を wintf の混ぜ方の値で直に組んで（計画の形の変更 3.2 を待たない）、拡大 1.0・1.25・1.5 で「今の `SOURCE_COPY`＋範囲の切り抜き」と「`BOUNDED_SOURCE_COPY`＋範囲の切り抜き」を描き比べる
   - 一致しないときは、3.2 で `replace` を今の `SOURCE_COPY`＋切り抜きのまま写し、`d2d-bounded-source-copy` の別名から外す決めとして、実装を止めて開発者に報告する。報告には「`replace` と `d2d-source-copy` が同じ `SOURCE_COPY` の値になり、範囲の切り抜きを付けるかを値で分けられない（設計に無い区別が要る）」を書く（設計の討議で決めたこと 5・要件の決め 2）
   - 完了の姿: 3 つの拡大でバイト一致が緑（または報告が済み、3.2 の `replace` の写し先が決まっている）
@@ -157,3 +157,4 @@
 - 層の中で `GetTarget` を写すと、WARP では層の中身が返る（文書の約束は無い）。そのため層の振り分けは今の道と画素で区別できず、檻は「振り分けたときに作業用の絵を作る」数で見る。
 - `damage.rs` の外す件の判定（403〜407 行）を `unbounded: true` か `unscrollable: true` の `matches!` に直し、`damage_tests.rs` の 4 か所の字面に `unscrollable: false` を足すのは、この枝で入れる（`balloon-text-visual-tree` が 11-28 に承諾・行の単位で後着がマージ）。ウェーブの約束の `damage.rs`・`damage_tests.rs` 差分 0 行はこの 3 か所だけ例外。
 - `DISSOLVE` の模様は描き先の画素の座標で決まる（拡大 1.0・1.25 で範囲だけの描き直しと全部の描き直しがバイト一致）。描き先を読む描き方へ回す落とし先は要らなかった。
+- `replace` は `BOUNDED_SOURCE_COPY`＋範囲の切り抜きで、今の `SOURCE_COPY`＋範囲の切り抜きと拡大 1.0・1.25・1.5 でバイト一致（WARP）。3.2 で `replace` を `BOUNDED_SOURCE_COPY` へ写す。
