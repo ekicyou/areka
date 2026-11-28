@@ -17,6 +17,7 @@ mod get_status;
 mod raise_event;
 mod reload;
 mod sakurascript;
+mod set_property;
 
 use std::sync::mpsc::Receiver;
 
@@ -57,6 +58,7 @@ pub(crate) fn register(world: &mut World) {
 pub(crate) fn close(world: &mut World) {
     world.remove_non_send::<McpInbox>();
     world.remove_non_send::<McpLater>();
+    set_property::close(world);
 }
 
 /// 溜まった要求を全件取り出して振り分け、その後で預かった組を全件覗く（Input の系）。
@@ -105,6 +107,7 @@ pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request:
         ToolCall::DumpBalloon(args) => resolved!(dump_balloon, args, Omitted::UseActive),
         // areka 独自のツール。解決の規則は省略を起動中へ解く 7 本と同じ。
         ToolCall::CheckScript(args) => resolved!(check_script, args, Omitted::UseActive),
+        ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
         // `get_log` は解決しない。
         ToolCall::GetLog(args) => get_log::handle(active, args, reply),
     }

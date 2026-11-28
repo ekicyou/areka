@@ -148,3 +148,7 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 
 - `cargo clippy -p areka-parsers --all-targets -- -D warnings` が `crates/areka-parsers/src/shell/decode.rs:245`（`strip_prefix("collision")` の枝）の `clippy::collapsible_if` で止まり、依存する crate の厳しい clippy もそこで止まる。`areka-parsers`・`areka-emo-compose`・`areka-emo-present` とその依存を回すと同じ型の指摘が 14 件あり、`wintf` は 51 件で止まる。
 - 測り直しの最初のタスクで、上の範囲を列挙に入れる。
+
+## 申し送り（mcp-set-property より・2026-11-29）
+
+- ツールチェーンが rustc 1.100.1（2026-11-25）に上がり、`cargo clippy -p areka --all-targets -- -D warnings` は上流の `areka-parsers/src/shell/decode.rs:245`（`collapsible_if`）で止まる。`-D warnings` を外すと、ほかに `areka-emo-text`・`areka-placement`・`areka-runtime`・`areka-session` と本体の試験に警告が出る。本体の `mcp/get_status_tests.rs`（43・109 行）と `mcp/mcp_tests.rs`（258・274・284・320 行）には `ok().expect()` の指摘が出る。着手のときに 1.100 の lint で数え直す。

@@ -241,7 +241,7 @@ fn parse_fills_typed_args() {
     }
 }
 
-/// 11 本（SSP の 10 本と独自のツール）の詰め替えの結果の `ToolCall::name` が、その行の定義の名前と一致する。
+/// 12 本（SSP の 10 本と独自のツール）の詰め替えの結果の `ToolCall::name` が、その行の定義の名前と一致する。
 #[test]
 fn tool_call_name_matches_definition_for_every_row() {
     let full = json!({

@@ -141,6 +141,84 @@ fn empty_schema_accepts_anything() {
     );
 }
 
+/// `enum` の検査。並びの外は断り、並びの中・`null`・省略は通す。型の誤りが先に返る。
+#[test]
+fn enum_table() {
+    let s = obj(json!({
+        "properties": {
+            "layer": { "type": "string", "enum": ["app", "ghost", "shell", "balloon"] },
+            "mixed": { "enum": [1, true, "a", null] }
+        }
+    }));
+    let layer_reason = "argument layer must be one of app, ghost, shell, balloon";
+    let cases: Vec<(&str, Value, Result<(), String>)> = vec![
+        (
+            "並びの外",
+            json!({"layer": "system"}),
+            Err(layer_reason.to_owned()),
+        ),
+        (
+            "大文字は外",
+            json!({"layer": "Ghost"}),
+            Err(layer_reason.to_owned()),
+        ),
+        ("並びの中", json!({"layer": "shell"}), Ok(())),
+        ("null", json!({"layer": null}), Ok(())),
+        ("省略", json!({}), Ok(())),
+        (
+            "型の誤りが先",
+            json!({"layer": 1}),
+            Err("argument layer must be string".to_owned()),
+        ),
+        ("文字列でない並びの中", json!({"mixed": true}), Ok(())),
+        (
+            "文字列でない並びの外",
+            json!({"mixed": 2}),
+            Err("argument mixed must be one of 1, true, a, null".to_owned()),
+        ),
+    ];
+    for (label, args, want) in cases {
+        let got = check_arguments(&s, &obj(args));
+        if let Err(reason) = &got {
+            assert!(
+                !reason.starts_with("failed to deserialize parameters:"),
+                "{label}"
+            );
+        }
+        assert_eq!(got, want, "{label}");
+    }
+}
+
+/// SSP と同じ 10 本と `check_script` の定義に `enum` は無い（検査を足しても答えは変わらない）。
+#[test]
+fn eleven_definitions_have_no_enum() {
+    let mut schemas = table_schemas();
+    schemas.extend(
+        crate::tools::OWN_TABLE
+            .iter()
+            .map(|(definition, _, _)| {
+                let spec = crate::tools::spec_from_definition(definition).expect("定義が読める");
+                (spec.name, spec.input_schema)
+            })
+            .filter(|(name, _)| name == "check_script"),
+    );
+    assert_eq!(schemas.len(), 11);
+    let enums: Vec<String> = schemas
+        .iter()
+        .flat_map(|(tool, schema)| {
+            let props = schema.get("properties").and_then(Value::as_object);
+            props
+                .into_iter()
+                .flatten()
+                .filter(|(_, prop)| {
+                    prop.get("enum").is_some() || prop["items"].get("enum").is_some()
+                })
+                .map(move |(name, _)| format!("{tool}.{name}"))
+        })
+        .collect();
+    assert_eq!(enums, Vec::<String>::new());
+}
+
 /// `as_integer` の読み方。
 #[test]
 fn as_integer_table() {
