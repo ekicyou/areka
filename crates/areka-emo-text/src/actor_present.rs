@@ -571,10 +571,10 @@ fn present_actor(
     Ok(true)
 }
 
-/// 提示の最後: 出す矢印・絵・置き場・拡大率が前と違うときだけ印の面を描き直す（当たりの写しも
-/// 一緒に作り直す）。印の面は初めて矢印を出すときに、面の画像（箱は箱とシェルの画像の
+/// 提示の最後: 出す矢印・絵・置き場・拡大率が前と違うときだけ印の面の矢印の節を、文字の行と同じ
+/// 実行部の DC で記録し直す（当たりも一緒に合わせる）。印の面は初めて矢印を出すときに、面の画像（箱は箱とシェルの画像の
 /// 重なり）全体の物理寸で文字の面の直前に挿す。失敗は失敗源で `error!` 済み
-/// （その場所の矢印だけが出ない）。上限越えとその寸での作成の失敗は寸を覚え、同じ寸では試さない。
+/// （その場所の矢印だけが出ない）。上限越えは寸を覚え、同じ寸では試さない。
 fn present_markers(
     runtime: &mut TextLayerRuntime,
     world: &mut World,
@@ -632,16 +632,6 @@ fn present_markers(
                 context: "marker child index",
             });
         };
-        let Some(compositor) = world
-            .get_resource::<WucGraphicsResource>()
-            .and_then(|resource| resource.compositor().cloned())
-        else {
-            error!(actor = %place.actor, "印の面: WucGraphicsResource/Compositor 不在");
-            return Err(TextLayerError::Device {
-                hresult: 0,
-                context: "WucGraphicsResource::compositor",
-            });
-        };
         // 装置が無いか無効なのは一時の失敗: 覚えず、次の回に試し直す（文字の面と同じ）。
         if !world
             .get_resource::<GraphicsCore>()
@@ -657,34 +647,17 @@ fn present_markers(
             contract.to_physical(ImagePx(origin.0)).0,
             contract.to_physical(ImagePx(origin.1)).0,
         );
-        let mut surface_failed = false;
-        let markers = with_graphics_core(world, |world, core| {
-            MarkerSurface::attach_noting(
-                world,
-                (binding.window, index),
-                &compositor,
-                core,
-                physical_size,
-                physical_offset,
-                &mut surface_failed,
-            )
-        })
-        .inspect_err(|_| {
-            if let (true, Some(render)) = (surface_failed, runtime.surfaces.get_mut(place)) {
-                render.markers_failed = Some(attempt);
-            }
-        })?;
+        let markers =
+            MarkerSurface::attach(world, binding.window, index, physical_size, physical_offset)?;
         debug!(actor = %place.actor, place = ?place.place, ?physical_size, "印の面を文字の面の直前に挿した");
         if let Some(render) = runtime.surfaces.get_mut(place) {
             render.markers = Some(markers);
         }
     }
-    if let Some(markers) = runtime
-        .surfaces
-        .get_mut(place)
-        .and_then(|r| r.markers.as_mut())
+    if let Some(render) = runtime.surfaces.get_mut(place)
+        && let Some(markers) = render.markers.as_mut()
     {
-        markers.draw(world, shown, &contract)?;
+        markers.draw(world, render.executor.dc(), shown, &contract)?;
         debug!(
             actor = %place.actor,
             place = ?place.place,

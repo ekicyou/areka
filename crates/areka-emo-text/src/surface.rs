@@ -82,6 +82,27 @@ impl PendingReadBack {
     }
 }
 
+/// 描画面の持ち主 `owner` の入れ物の写しを積む（待たない）。まだ一度も合成されていなければ `Ok(None)`。
+pub(crate) fn begin_owner_read(
+    world: &World,
+    owner: Entity,
+) -> Result<Option<PendingReadBack>, TextLayerError> {
+    enqueue_surface_read(world, owner)
+        .map(|p| p.map(|p| PendingReadBack(Pending::Container(p))))
+        .map_err(quiet_err("enqueue_surface_read"))
+}
+
+/// 描画面の持ち主 `owner` の入れ物を待って読む。まだ合成していなければ `error!`＋`Err`。
+pub(crate) fn read_owner(world: &World, owner: Entity) -> Result<Vec<u8>, TextLayerError> {
+    match enqueue_surface_read(world, owner) {
+        Ok(Some(pending)) => pending
+            .finish()
+            .map_err(quiet_err("PendingSurfaceRead::finish")),
+        Ok(None) => Err(none_err("描画面がまだ合成されていない")),
+        Err(e) => Err(quiet_err("enqueue_surface_read")(e)),
+    }
+}
+
 /// `\_b --option=fixed` 固定層（スクロールに追従しない画像層）の置き場の**型シーム**（実挙動なし）。
 ///
 /// 固定の層を置くときは、区画の描画面の部分木の外、同じ窓の子として区画の持ち主の直前（印より奥）に置く。
@@ -114,7 +135,7 @@ pub struct TextSurface {
 }
 
 /// 物理 px 直接の `Arrangement`（拡大 1・寸＝物理寸・offset＝窓クライアント原点基準の物理 px）。
-fn physical_arrangement(size: (u32, u32), offset: (f32, f32)) -> Arrangement {
+pub(crate) fn physical_arrangement(size: (u32, u32), offset: (f32, f32)) -> Arrangement {
     Arrangement {
         offset: Offset {
             x: offset.0,
@@ -286,9 +307,7 @@ impl TextSurface {
         world: &World,
     ) -> Result<Option<PendingReadBack>, TextLayerError> {
         match &self.kind {
-            Kind::Slot(_) => enqueue_surface_read(world, self.owner)
-                .map(|p| p.map(|p| PendingReadBack(Pending::Container(p))))
-                .map_err(quiet_err("enqueue_surface_read")),
+            Kind::Slot(_) => begin_owner_read(world, self.owner),
             Kind::WindowChild(legacy) => legacy.begin_read_back().map(Some),
         }
     }
@@ -296,13 +315,7 @@ impl TextSurface {
     /// 区画の画素を待って読む（BGRA 密配列・テストと例だけ）。まだ合成していなければ `error!`＋`Err`。
     pub fn read_back(&self, world: &World) -> Result<Vec<u8>, TextLayerError> {
         match &self.kind {
-            Kind::Slot(_) => match enqueue_surface_read(world, self.owner) {
-                Ok(Some(pending)) => pending
-                    .finish()
-                    .map_err(quiet_err("PendingSurfaceRead::finish")),
-                Ok(None) => Err(none_err("区画の描画面がまだ合成されていない")),
-                Err(e) => Err(quiet_err("enqueue_surface_read")(e)),
-            },
+            Kind::Slot(_) => read_owner(world, self.owner),
             Kind::WindowChild(legacy) => legacy.read_back(),
         }
     }

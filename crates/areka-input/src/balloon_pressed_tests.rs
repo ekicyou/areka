@@ -20,6 +20,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, PointerState, dispatch_pointer_events};
+use wintf::ecs::world::{PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{Point, Window};
 
 use super::super::test_support::{
@@ -58,7 +59,7 @@ fn arrow() -> Arc<MarkerImage> {
 struct Rig {
     world: World,
     runtime: Rc<RefCell<TextLayerRuntime>>,
-    /// 印の面（窓の子）。押下の送り手にする。
+    /// 印の面の持ち主（窓の子）。押下の送り手にする。
     marker: Entity,
     flag_tx: mpsc::Sender<NoUserBreakSignal>,
     /// GPU の装置の許可。World の装置より後に返すので欄の最後。
@@ -83,7 +84,7 @@ fn rig() -> Rig {
     let marker = runtime
         .borrow()
         .marker_surface(&actor)
-        .and_then(|s| s.window_child())
+        .map(|s| s.owner())
         .expect("印の面");
     let window = world.get::<ChildOf>(marker).expect("窓の子").parent();
     world.entity_mut(window).insert((
@@ -91,6 +92,10 @@ fn rig() -> Rig {
         BalloonWindowMarker { scope: 0 },
         OnPointerPressed(on_balloon_pointer_pressed),
     ));
+    // 矢印の当たりは印の面の入れ物の α から読むので、wintf の段を回して合成しておく。
+    world.run_schedule(PostLayout);
+    world.run_schedule(PreRenderSurface);
+    world.run_schedule(RenderSurface);
     world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring(&mut world);
     let (flag_tx, flag_rx) = mpsc::channel();

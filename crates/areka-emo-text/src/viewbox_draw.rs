@@ -284,6 +284,11 @@ impl ViewboxExecutor {
         self.stats
     }
 
+    /// 行と印の命令の列を記録する実行部の DC（印の面が借りる）。
+    pub(crate) fn dc(&self) -> &ID2D1DeviceContext {
+        &self.dc
+    }
+
     /// スクロール量子化状態の読み口（内部 [`ScrollPlanner`] へ委譲）。
     ///
     /// 面に反映済みの whole-pixel スクロール（[`ScrollState::committed`]）を提示フレーム同期で

@@ -168,10 +168,9 @@ struct ActorRender {
     executor: ViewboxExecutor,
     /// 計測専用 probe 由来の実測 metrics（actor の font/mode に束縛）。
     metrics: DWriteMetrics,
-    /// 印の面（スクロールの矢印・窓の子として文字の面の直前）。矢印を出すまでは `None`。
+    /// 印の面の持ち主の取っ手（スクロールの矢印・窓の子として文字の面の直前）。矢印を出すまでは `None`。
     markers: Option<MarkerSurface>,
-    /// 作れなかった印の面の（物理寸, WUC の資源の変わった時刻）（上限越え・その寸での窓の子の作成の
-    /// 失敗＝入力で答えが決まる失敗だけ）。同じなら作り直さない（`actor_present.rs` の `present_markers`）。
+    /// 作らなかった印の面の（物理寸, WUC の資源の変わった時刻）（上限越え＝入力で答えが決まる失敗だけ）。同じなら作り直さない（`actor_present.rs` の `present_markers`）。
     markers_failed: Option<((u32, u32), Option<bevy_ecs::change_detection::Tick>)>,
     /// 前のフレームの配置の覚え（鍵と、行・区切り・帯・キャンバス・`actor_present.rs` の
     /// `FrameMemo`）。拡大率と装置の作り直しでは `ActorRender` ごと捨てるので、覚えも一緒に消える。

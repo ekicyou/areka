@@ -337,7 +337,7 @@ fn marker_surface_appears_once_the_device_is_valid_again() {
     present_frame(&mut rt, &mut world, at_ms(1001000)).expect("装置が戻った提示");
     let markers = rt.surfaces[&place].markers.as_ref();
     assert_eq!(
-        markers.map(|m| m.surface().size()),
+        markers.map(|m| m.size()),
         Some((200, 100)),
         "同じ寸で印の面ができる"
     );
@@ -424,7 +424,7 @@ font.height,40",
                 );
                 let markers = render.markers.as_ref().expect("矢印が出て印の面がある");
                 assert_eq!(
-                    markers.surface().size(),
+                    markers.size(),
                     physical(overlap, k),
                     "{axis}・k={k}・シェル {shell:?}: 印の面も重なりで切る"
                 );

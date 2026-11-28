@@ -110,7 +110,7 @@
   - _Requirements: 3.4, 3.5, 3.6, 8.5, 8.6, 9.1_
 
 - [ ] 5. 印の面と箱の文字の面を描画の木へ移す
-- [ ] 5.1 印の面を描画面の持ち主と矢印の節にし、当たりを入れ物の α から読む
+- [x] 5.1 印の面を描画面の持ち主と矢印の節にし、当たりを入れ物の α から読む
   - 印の持ち主を窓の直接の子として区画の持ち主の直前に挿し、出ている矢印 1 つにつき 1 つの節を今と同じ物理の矩形・`LINEAR` で記録する（出ている矢印と k が同じなら書かない）
   - 矢印が出ているときは `HitTest::surface_alpha()`、出ていないときは `HitTest::none()`。押下の振り分けは点を持ち主の物理ピクセルへ直し入れ物の α が 128 以上のときだけ矢印の種類を返す（読めなければ当たらない）。CPU のマスクは消す
   - `marker_at_point` に `&World` を足し、`marker_surface` の戻りを印の取っ手にする。上限を越えた寸は今の `error!` で作らない
@@ -209,3 +209,4 @@
 - 4.4 で `Rig::attach_legacy`（古い供給面）に残したテスト（7.1 で取り下げか移す）: `draw_oracle_tests`・`viewbox_draw_live_diff`・`viewbox_draw_oracle_regression`・`viewbox_draw_scroll_retain`・`viewbox_draw_png_dump` ほか `RenderPair` の使い手、`viewbox_draw_frame_render_tests`、`viewbox_draw_record_tests`、`decoration_tests::default_only_lines_issue_no_range_calls_and_keep_legacy_stats`、下線の失敗注入の 3 本と `shoot_d2d`。色つきの字を記録した木の側のテストは `Rig::keep` で実行部を世界より長く生かす。
 - 外した後も差し込み口の `DrawTree` が命令の列の複製を次の `update_draw_trees` まで持ち、実行部より後で放つ。WARP で色つきの字を描いた後の付け直し・外しを 8.2 か最終の確かめで通す。
 - 4.5 で `viewbox_scroll_test` は新しい `DrawStats`（記録・足し・消し・生成）で書き直し、名を `real_pump_scroll_records_only_the_entering_line_and_unchanged_frames_touch_nothing` に替えた。区画の描画面そのものが写しで済み露出した帯だけを描くこと（前の「dirty-only」の意味）は 8.1 の `wintf::damage` の行のテストで固める。例 `emo-text-layer` は実機で横書き・縦書きとも PASS（DPI 192・`__COMPAT_LAYER=DPIUNAWARE`）。
+- 矢印の無い印の持ち主は wintf が描画面を持たせない（DrawTree が空なら片付ける）ので、その読み戻しはずっと `Ok(None)`。6.1 の `dump_balloon` は、印に節が在って `Ok(None)` なら次のフレームで積み直し、節が無ければ印の重ねなしで答える（今の `.flatten()` は両方を「重ねなし」に寄せている）。`dump_balloon_gpu_tests` の赤 7 本は 6.1 まで（1 本は印の読み戻しで先に落ちる）。

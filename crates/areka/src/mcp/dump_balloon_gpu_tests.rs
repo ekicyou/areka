@@ -625,9 +625,12 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
     let text = text_surface(&gpu.rig.world, 0);
     let marker = {
         let runtime = gpu.rig.world.non_send::<RuntimeWiring>().runtime().borrow();
-        runtime
-            .marker_surface(&actor)
-            .map(|m| (m.size(), m.read_back().expect("印の面を読める")))
+        runtime.marker_surface(&actor).map(|m| {
+            (
+                m.size(),
+                m.read_back(&gpu.rig.world).expect("印の面を読める"),
+            )
+        })
     };
     let pending = gpu.dump_balloon(None);
     let answer = gpu.answer_of(&pending);

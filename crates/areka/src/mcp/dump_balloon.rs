@@ -97,10 +97,10 @@ fn answer(world: &World, args: &Args) -> Option<Step> {
     // 矢印が出ていれば印の面（バルーンの絵全体の物理寸・窓の原点）の写しも同じ時点で積む。
     let marker = match runtime
         .marker_surface(&ActorKey::from(scope.to_string()))
-        .map(|m| m.begin_read_back().map(|p| (p, m.size())))
+        .map(|m| m.begin_read_back(world).map(|p| p.map(|p| (p, m.size()))))
         .transpose()
     {
-        Ok(marker) => marker,
+        Ok(marker) => marker.flatten(),
         Err(e) => return failed(&e.to_string()),
     };
     let offset = (arrangement.offset.x, arrangement.offset.y);

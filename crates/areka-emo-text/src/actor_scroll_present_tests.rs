@@ -1,8 +1,8 @@
 //! 毎フレームの矢印の出し分けと当たりの写しの檻。
 //!
-//! 実 GPU で提示し、矢印が出ているかを公開の当たりの口（`marker_at_point`）で読む: 押し出された行の
-//! 有無が変わった次の提示で矢印が合うこと、モデルを替えると置き場が替わり古い印の面が窓の子から
-//! 消えること、α < 0.5 の画素で当たらないこと。箱の足りない番号の埋め方は純粋な引き当てで見る。
+//! 実 GPU で提示して wintf の段を回し、矢印が出ているかを公開の当たりの口（`marker_at_point`・
+//! 入れ物の α）で読む: 押し出された行の有無が変わった次の提示（同じ回の合成）で矢印が合うこと、
+//! モデルを替えると置き場が替わり古い印の面が窓の子から消えること、α < 0.5 の画素で当たらないこと。箱の足りない番号の埋め方は純粋な引き当てで見る。
 
 use dola::TimePoint;
 use dola::time::testing::ms;
@@ -14,13 +14,12 @@ use areka_parsers::balloon::{ArrowKeys, BalloonModel, MarkerCoord, MarkerPoint};
 use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
-use wintf::ecs::WucGraphicsResource;
 
 use super::box_sync_tests::{layout, select};
 use super::region_collapse_tests::model as parse_model;
 use super::scroll::placed_markers;
 use super::test_support::{
-    com_world, cue, geo_model, opaque_count, physical, read_back, window_children,
+    com_world, cue, geo_model, opaque_count, physical, read_back, render_frame, window_children,
 };
 use super::test_support::{emote, text};
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
@@ -99,10 +98,12 @@ fn runtime(slot: Entity, window: Entity, lines: usize) -> (TextLayerRuntime, Act
 const UP: (f32, f32) = (105.0, 17.0);
 const DOWN: (f32, f32) = (105.0, 27.0);
 
-fn shown(rt: &TextLayerRuntime, place: &PlaceKey) -> (bool, bool) {
+/// wintf の段を回して（同じ回の合成）上と下の矢印が当たるかを読む。
+fn shown(rt: &TextLayerRuntime, world: &mut World, place: &PlaceKey) -> (bool, bool) {
+    render_frame(world);
     (
-        rt.marker_at_point(place, UP) == Some(MarkerKind::Up),
-        rt.marker_at_point(place, DOWN) == Some(MarkerKind::Down),
+        rt.marker_at_point(world, place, UP) == Some(MarkerKind::Up),
+        rt.marker_at_point(world, place, DOWN) == Some(MarkerKind::Down),
     )
 }
 
@@ -114,7 +115,7 @@ fn arrows_follow_the_pushed_out_lines_on_the_next_present() {
     let (mut rt, actor) = runtime(slot, window, 1);
     let place = PlaceKey::balloon(&actor);
     present_frame(&mut rt, &mut world, DONE).expect("提示");
-    assert_eq!(shown(&rt, &place), (false, false));
+    assert_eq!(shown(&rt, &mut world, &place), (false, false));
     assert!(
         rt.marker_surface(&actor).is_none(),
         "矢印が無いうちは面を作らない"
@@ -126,23 +127,38 @@ fn arrows_follow_the_pushed_out_lines_on_the_next_present() {
         rt.apply_cue(&cue("0", at + ms(500), CueCommand::Text("い".into())));
     }
     present_frame(&mut rt, &mut world, DONE).expect("あふれの提示");
-    assert_eq!(shown(&rt, &place), (true, false), "古い側に隠れた行");
+    assert_eq!(
+        shown(&rt, &mut world, &place),
+        (true, false),
+        "古い側に隠れた行"
+    );
     let surface = rt.marker_surface(&actor).expect("印の面");
-    let child = surface.window_child().expect("窓の子");
-    assert_eq!(window_children(&world, window)[0], child, "文字の面の直前");
+    assert_eq!(
+        window_children(&world, window)[..2],
+        [surface.owner(), slot],
+        "文字の面の直前"
+    );
+    let nodes = surface.nodes().to_vec();
+    assert_eq!(nodes.len(), 1, "出ている矢印 1 つにつき 1 つの節");
+    present_frame(&mut rt, &mut world, DONE).expect("同じ矢印の提示");
+    assert_eq!(
+        rt.marker_surface(&actor).expect("印の面").nodes(),
+        nodes.as_slice(),
+        "出ている矢印と拡大率が同じなら書かない"
+    );
 
     rt.scroll_manual_at(&place, ScrollDir::Older, 2);
     assert_eq!(
-        shown(&rt, &place),
+        shown(&rt, &mut world, &place),
         (true, false),
         "送りだけでは描き直さない"
     );
     present_frame(&mut rt, &mut world, DONE).expect("手動の提示");
-    assert_eq!(shown(&rt, &place), (true, true));
+    assert_eq!(shown(&rt, &mut world, &place), (true, true));
 
     rt.scroll_manual_at(&place, ScrollDir::Newer, 2);
     present_frame(&mut rt, &mut world, DONE).expect("自動へ帰る提示");
-    assert_eq!(shown(&rt, &place), (true, false));
+    assert_eq!(shown(&rt, &mut world, &place), (true, false));
 }
 
 /// 当たりは矢印の絵の α ≥ 0.5 の画素だけ。矢印の外も当たらない。
@@ -152,26 +168,27 @@ fn transparent_arrow_pixels_and_outside_do_not_hit() {
     let (mut rt, actor) = runtime(slot, window, 8);
     let place = PlaceKey::balloon(&actor);
     present_frame(&mut rt, &mut world, DONE).expect("提示");
+    render_frame(&mut world);
     assert_eq!(
-        rt.marker_at_point(&place, (103.0, 17.0)),
+        rt.marker_at_point(&world, &place, (103.0, 17.0)),
         Some(MarkerKind::Up)
     );
     assert_eq!(
-        rt.marker_at_point(&place, (101.0, 17.0)),
+        rt.marker_at_point(&world, &place, (101.0, 17.0)),
         None,
         "α 100 の列"
     );
     assert_eq!(
-        rt.marker_at_point(&place, (111.0, 17.0)),
+        rt.marker_at_point(&world, &place, (111.0, 17.0)),
         None,
         "矢印の右の外"
     );
     assert_eq!(
-        rt.marker_at_point(&place, (105.0, 21.0)),
+        rt.marker_at_point(&world, &place, (105.0, 21.0)),
         None,
         "矢印の下の外"
     );
-    assert_eq!(rt.marker_at_point(&place, (-1.0, -1.0)), None);
+    assert_eq!(rt.marker_at_point(&world, &place, (-1.0, -1.0)), None);
 }
 
 /// 再追従でモデルの矢印の鍵が替わると、置き場が替わり、前の印の面は
@@ -182,10 +199,10 @@ fn model_change_moves_the_arrow_and_drops_the_old_marker_surface() {
     let (mut rt, actor) = runtime(slot, window, 8);
     let place = PlaceKey::balloon(&actor);
     present_frame(&mut rt, &mut world, DONE).expect("提示");
-    assert!(shown(&rt, &place).0);
+    assert!(shown(&rt, &mut world, &place).0);
     let old = rt
         .marker_surface(&actor)
-        .and_then(|s| s.window_child())
+        .map(|s| s.owner())
         .expect("古い印の面");
 
     let at = |x, y| MarkerPoint {
@@ -200,21 +217,25 @@ fn model_change_moves_the_arrow_and_drops_the_old_marker_surface() {
     assert!(rt.refresh_actor_binding(&actor, binding(slot, window), &model));
     assert_eq!(rt.layout_input[&place].markers.up, (4, 2));
     present_frame(&mut rt, &mut world, DONE).expect("作り直しの提示");
+    render_frame(&mut world);
 
     assert!(world.get_entity(old).is_err(), "古い印の面は消える");
     let new = rt
         .marker_surface(&actor)
-        .and_then(|s| s.window_child())
+        .map(|s| s.owner())
         .expect("新しい印の面");
     let children = window_children(&world, window);
     assert_eq!(children.iter().filter(|c| **c == new).count(), 1);
     assert!(!children.contains(&old));
     assert_eq!(
-        rt.marker_at_point(&place, UP),
+        rt.marker_at_point(&world, &place, UP),
         None,
         "前の置き場では当たらない"
     );
-    assert_eq!(rt.marker_at_point(&place, (9.0, 4.0)), Some(MarkerKind::Up));
+    assert_eq!(
+        rt.marker_at_point(&world, &place, (9.0, 4.0)),
+        Some(MarkerKind::Up)
+    );
 }
 
 /// 箱の矢印の足りない番号は、そのスコープの普通のバルーンの絵で埋める。出していない
@@ -302,7 +323,7 @@ fn collapse_drops_the_marker_surface_with_the_text_surface() {
     present_frame(&mut rt, &mut world, DONE).expect("提示");
     let marker = rt
         .marker_surface(&actor)
-        .and_then(|s| s.window_child())
+        .map(|s| s.owner())
         .expect("印の面");
 
     // 左 80・右 120 − 60＝60 で幅が負に潰れる。
@@ -317,11 +338,11 @@ fn collapse_drops_the_marker_surface_with_the_text_surface() {
     );
     assert!(!window_children(&world, window).contains(&marker));
     assert!(rt.marker_surface(&actor).is_none());
-    assert_eq!(rt.marker_at_point(&place, UP), None);
+    assert_eq!(rt.marker_at_point(&world, &place, UP), None);
 }
 
-/// 印の面だけが失敗しても（Compositor が無く挿せない）、箱は提示した場所に数えられ、文字の出ている
-/// 箱の写しに残る（その場所の矢印だけが出ない）。失敗は `present_frame` の `Err` で返る。
+/// 印の面だけが失敗しても（矢印の絵の寸とバイト列が合わず記録できない）、箱は提示した場所に数えられ、
+/// 文字の出ている箱の写しに残る（その場所の矢印だけが出ない）。失敗は `present_frame` の `Err` で返る。
 #[test]
 fn marker_failure_keeps_the_box_in_the_shown_copy() {
     let (mut world, window, slot) = com_world();
@@ -333,7 +354,18 @@ fn marker_failure_keeps_the_box_in_the_shown_copy() {
         super::test_support::fake_resolver(),
         vec![],
     );
-    rt.set_balloon_markers(actor.clone(), pair());
+    let broken = Arc::new(MarkerImage {
+        width: 4,
+        height: 4,
+        bgra: vec![255; 4],
+    });
+    rt.set_balloon_markers(
+        actor.clone(),
+        MarkerPair {
+            up: Some(Arc::clone(&broken)),
+            down: Some(broken),
+        },
+    );
     rt.apply_cue(&emote("0", "0"));
     rt.apply_cue(&select("0", "a"));
     rt.apply_cue(&text("0", "あ"));
@@ -342,7 +374,6 @@ fn marker_failure_keeps_the_box_in_the_shown_copy() {
     present_frame(&mut rt, &mut world, DONE).expect("あふれる前の提示");
     assert_eq!(rt.shown_boxes(&actor).len(), 1, "箱の文字が出ている前提");
 
-    world.remove_resource::<WucGraphicsResource>();
     for i in 0..8 {
         rt.apply_cue(&cue(
             "0",
@@ -363,8 +394,11 @@ fn marker_failure_keeps_the_box_in_the_shown_copy() {
     };
     assert!(rt.has_hidden_lines_at(&place), "あふれている前提");
     assert!(
-        rt.surfaces[&place].markers.is_none(),
-        "印の面は挿せていない"
+        rt.surfaces[&place]
+            .markers
+            .as_ref()
+            .is_some_and(|m| m.nodes().is_empty()),
+        "矢印の節は書けていない"
     );
 }
 

@@ -18,8 +18,10 @@ use areka_emo_text::scroll_marker::{
 };
 use areka_kanade::{KanadeMsg, MouseEventKind};
 use bevy_ecs::hierarchy::ChildOf;
+use bevy_ecs::schedule::Schedules;
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerState, WheelDelta};
-use wintf::ecs::{PhysicalPoint, Point};
+use wintf::ecs::world::{EcsWorld, FrameCount, PostLayout, PreRenderSurface, RenderSurface};
+use wintf::ecs::{FrameTime, PhysicalPoint, Point, SurfaceCreationStats};
 
 use areka_input::char_watch::char_watch_with;
 use areka_input::user_break::{UserBreakWiring, drain_no_user_break_signals};
@@ -114,10 +116,31 @@ fn talk_lines(lines: usize) -> Cage {
         );
         cage.frame();
     }
+    cage.compose();
     cage
 }
 
 impl Cage {
+    /// wintf の段（配置の伝搬 → 描画面の用意 → 描画面への描画）を 1 回回す。矢印の当たりは
+    /// 合成した印の面の入れ物の α から読むので、当たりを読む前に回す。檻の World は wintf の段を
+    /// 持たないので、初回に `EcsWorld` の段と、段の係が読む資源を入れる。
+    fn compose(&mut self) {
+        if !self.world.contains_resource::<Schedules>() {
+            let mut ecs = EcsWorld::new();
+            let donor = ecs.world_mut();
+            self.world
+                .insert_resource(donor.remove_resource::<Schedules>().expect("wintf の段"));
+            self.world.insert_resource(SurfaceCreationStats::default());
+            self.world.init_resource::<FrameCount>();
+            if !self.world.contains_resource::<FrameTime>() {
+                self.world.insert_resource(FrameTime(dola::TimePoint::ZERO));
+            }
+        }
+        self.world.run_schedule(PostLayout);
+        self.world.run_schedule(PreRenderSurface);
+        self.world.run_schedule(RenderSurface);
+    }
+
     /// 箱の四角の中で `kind` の矢印に当たる点（シェルの窓のクライアント物理 px）。
     fn arrow_point(&self, kind: MarkerKind) -> (i32, i32) {
         let place = talk_place(self);
@@ -125,7 +148,9 @@ impl Cage {
         let rect = rt.shown_boxes(&place.actor)[0].rect;
         (rect.top as i32..rect.bottom as i32)
             .flat_map(|y| (rect.left as i32..rect.right as i32).map(move |x| (x, y)))
-            .find(|&(x, y)| rt.marker_at_point(&place, (x as f32, y as f32)) == Some(kind))
+            .find(|&(x, y)| {
+                rt.marker_at_point(&self.world, &place, (x as f32, y as f32)) == Some(kind)
+            })
             .expect("前提: 箱に矢印が出ている")
     }
 
@@ -135,7 +160,10 @@ impl Cage {
         let rt = self.wiring().runtime().borrow();
         let rect = rt.shown_boxes(&place.actor)[0].rect;
         let at = (rect.left as i32 + 1, rect.top as i32 + 1);
-        assert_eq!(rt.marker_at_point(&place, (at.0 as f32, at.1 as f32)), None);
+        assert_eq!(
+            rt.marker_at_point(&self.world, &place, (at.0 as f32, at.1 as f32)),
+            None
+        );
         at
     }
 

@@ -84,7 +84,7 @@ pub(crate) fn on_balloon_pointer_pressed(
     // 話し終えた後だけ、矢印の当たり（α ≥ 0.5 の画素）を先に取る。当たれば送って押下を消費し、
     // 閉じる働き・選択肢やリンクの確定へ流さない。話している最中・当たらないなら今の流れへ。
     // 矢印かどうかは送り手の entity でなく押下の点で決める（不透明な絵の上では送り手は絵の entity）。
-    if finished_talking(world) && press_arrow(&runtime, &actor, (x, y), scope) {
+    if finished_talking(world) && press_arrow(world, &runtime, &actor, (x, y), scope) {
         return true;
     }
 
@@ -161,6 +161,7 @@ pub(crate) fn finished_talking(world: &World) -> bool {
 /// 押下の点（窓のクライアント物理 px）がそのスコープの普通のバルーンの矢印に当たれば、その向きへ
 /// [`ARROW_STEP_LINES`] 行送って `true`。当たらない（矢印が無い・透けた画素）なら `false`。
 fn press_arrow(
+    world: &World,
     runtime: &RefCell<TextLayerRuntime>,
     actor: &ActorKey,
     point: (f32, f32),
@@ -175,7 +176,7 @@ fn press_arrow(
         return false;
     };
     let place = PlaceKey::balloon(actor);
-    let Some(kind) = rt.marker_at_point(&place, point) else {
+    let Some(kind) = rt.marker_at_point(world, &place, point) else {
         return false;
     };
     let change = rt.scroll_manual_at(&place, kind.dir(), ARROW_STEP_LINES);
