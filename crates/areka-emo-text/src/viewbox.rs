@@ -338,8 +338,9 @@ pub const DIRTY_GUARD_IMG_PX: f32 = 1.0;
 /// `LineLayoutStore` が測定・キャッシュして数値で渡す）。行ボックスのブロック軸寸は行の丈
 /// （既定だけの行は `font_height`・装飾のある行は行内最大の em。`viewbox_draw_decoration.rs` の
 /// `block_extent`）に設定済みなので、その軸の
-/// overhang（横書き＝`top`/`bottom`・縦書き＝`left`/`right`）がそのまま箱からのはみ出しになる
-/// （行内軸は巨大な `PROBE_MAX_EXTENT` 箱ゆえ 0 に丸める）。
+/// overhang（横書き＝`top`/`bottom`・縦書き＝`left`/`right`）がそのまま箱からのはみ出しになる。
+/// 行内軸は、行の頭の側（横書き＝`left`・縦書き＝`top`）を箱の辺から、行の終わりの側（横書き＝
+/// `right`・縦書き＝`bottom`）を行の長さ（字の送りの和）から測る。
 ///
 /// 行間は 2px しかなく、はみ出しが行と行の隙間に収まるとは限らない。隣の行へ届いた分は、届いた先が
 /// 変化行なら [`ScrollPlanner::derive_dirty_with_overhangs`] の交差判定が隣の行も描画対象に含め、
@@ -418,6 +419,8 @@ pub(crate) struct CommittedLine {
 mod diff;
 #[cfg(test)]
 use diff::line_fingerprint;
+#[cfg_attr(not(test), expect(unused_imports))]
+pub(crate) use diff::{LineKey, LineSpec, PxRect, collect_lines, line_range};
 
 #[cfg(test)]
 #[path = "viewbox_axis_tests.rs"]
@@ -428,6 +431,9 @@ mod choice_marker_tests;
 #[cfg(test)]
 #[path = "viewbox_dirty_tests.rs"]
 mod dirty_tests;
+#[cfg(test)]
+#[path = "viewbox_line_range_tests.rs"]
+mod line_range_tests;
 #[cfg(test)]
 #[path = "viewbox_plan_commit_tests.rs"]
 mod plan_commit_tests;

@@ -12,6 +12,8 @@
 //! - 下線は行に焼かず areka が塗る。下線のある行は
 //!   [`line_layout_with_strokes`](LineLayoutStore::line_layout_with_strokes) の `decorate` が
 //!   線の行の箱からのはみ出しを返し、実測のはみ出しと欄ごとの大きい方で合わせて持つ。
+//! - はみ出しは行の箱の辺から測り、行の終わりの側（横書き＝右・縦書き＝下）だけは行の長さ
+//!   （字の送りの和）から測る。
 //! - 行送り軸の箱寸は呼び手が渡す `block_extent`。**既定だけの行は `font_height`**
 //!   （`ViewboxExecutor::line_layout_for` が [`line_layout`](LineLayoutStore::line_layout) へ
 //!   落とす）で、装飾のある行だけが行内最大 em（`viewbox_draw_decoration::block_extent`）に
@@ -30,7 +32,7 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use wintf::com::dwrite::DWriteTextLayoutExt;
 
-use super::{create_line_layout, device_err};
+use super::{PROBE_MAX_EXTENT, create_line_layout, device_err};
 use crate::TextLayerError;
 use crate::look::StyleId;
 use crate::viewbox::LineOverhang;
@@ -158,11 +160,7 @@ impl LineLayoutStore {
         let layout = create_line_layout(&self.factory, text, format, block_extent, mode)?;
         self.creations += 1;
         let strokes = decorate(&layout)?;
-        // 実測インクはみ出し（生成時 1 回・確定行は再計測しない）。行ボックスのブロック軸寸は
-        // block_extent（横＝max_height／縦＝max_width）ゆえ、その軸の overhang が em ボックスからの
-        // はみ出しを直接与える。行内軸は巨大 PROBE_MAX_EXTENT 箱ゆえ overhang は巨大負値＝`max(0.0)`
-        // で 0 に丸まる（resident_rect はブロック軸の overhang のみ使う）。
-        let measured = measure_line_overhang(&layout)?;
+        let measured = measure_line_overhang(&layout, mode)?;
         let overhang = LineOverhang {
             top: measured.top.max(strokes.top),
             bottom: measured.bottom.max(strokes.bottom),
@@ -209,20 +207,48 @@ impl LineLayoutStore {
 /// 行 TextLayout の実測インクはみ出し（[`LineOverhang`]・image px・全成分 ≥ 0）を返す。
 ///
 /// [`DWriteTextLayoutExt::get_overhang_metrics`]（`GetOverhangMetrics`）はレイアウトボックス各辺
-/// からのはみ出し（正＝外側・DIP）を返す。行ボックスのブロック軸寸が呼び手の渡した `block_extent`
-/// （既定だけの行は `font_height`・装飾のある行は行内最大 em。横＝`max_height`／縦＝`max_width`）に
-/// 設定済みゆえ、その軸の値が行ボックス下端/上端（縦は左右）からのはみ出しを
-/// 直接与える。行内軸は巨大 `PROBE_MAX_EXTENT` 箱ゆえ値は巨大負値＝`max(0.0)` で 0 に丸まる
-/// （`resident_rect` はブロック軸の overhang のみ使うため、これで正しくブロック軸だけが効く）。
-fn measure_line_overhang(layout: &IDWriteTextLayout) -> Result<LineOverhang, TextLayerError> {
+/// からのはみ出し（正＝外側・DIP）を返す。ブロック軸と行の頭の側は行の箱の辺そのものから測る。
+/// 行の終わりの側（横書き＝右・縦書き＝下）は箱が `PROBE_MAX_EXTENT` で遠く、1e6 の f32 の刻み
+/// （1/16 DIP）に埋もれるので、行の向きの箱寸を行の長さ（字の送りの和）より少し長くして測り直し、
+/// 行の長さからのはみ出しへ直して、箱寸を元へ戻す（折り返さない長さなので字の並びは変わらない）。
+fn measure_line_overhang(
+    layout: &IDWriteTextLayout,
+    mode: WritingMode,
+) -> Result<LineOverhang, TextLayerError> {
     let o = layout
         .get_overhang_metrics()
         .map_err(device_err("GetOverhangMetrics(line)"))?;
+    let len: f32 = layout
+        .get_cluster_metrics()
+        .map_err(device_err("GetClusterMetrics(line)"))?
+        .iter()
+        .map(|c| c.width)
+        .sum();
+    let probe_box = len.ceil() + 1.0;
+    let set_inline = |extent: f32| {
+        // SAFETY: この行の箱の行の向きの寸を変えるだけ（呼び手が持つ生きた COM の参照）。
+        unsafe {
+            match mode {
+                WritingMode::HorizontalTb => layout.SetMaxWidth(extent),
+                WritingMode::VerticalRl | WritingMode::VerticalLr => layout.SetMaxHeight(extent),
+            }
+        }
+        .map_err(device_err("SetMaxWidth/Height(line)"))
+    };
+    set_inline(probe_box)?;
+    let tight = layout.get_overhang_metrics();
+    set_inline(PROBE_MAX_EXTENT)?;
+    let tight = tight.map_err(device_err("GetOverhangMetrics(line end)"))?;
+    let end = |past_box: f32| (probe_box + past_box - len).max(0.0);
+    let (right, bottom) = match mode {
+        WritingMode::HorizontalTb => (end(tight.right), o.bottom),
+        WritingMode::VerticalRl | WritingMode::VerticalLr => (o.right, end(tight.bottom)),
+    };
     Ok(LineOverhang {
         top: o.top.max(0.0),
-        bottom: o.bottom.max(0.0),
+        bottom: bottom.max(0.0),
         left: o.left.max(0.0),
-        right: o.right.max(0.0),
+        right: right.max(0.0),
     })
 }
 

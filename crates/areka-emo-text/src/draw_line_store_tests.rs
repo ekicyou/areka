@@ -306,7 +306,8 @@ fn line_layout_produces_the_same_line_as_a_bare_factory_call() {
     )
     .expect("生成口の直呼びで行が組める");
     let expected_advances = advances(&reference);
-    let expected_overhang = super::measure_line_overhang(&reference).expect("はみ出しが測れる");
+    let expected_overhang = super::measure_line_overhang(&reference, WritingMode::HorizontalTb)
+        .expect("はみ出しが測れる");
 
     let produced = store
         .line_layout(0, LINE, &format, BLOCK_EXTENT, WritingMode::HorizontalTb)
@@ -848,5 +849,95 @@ fn per_character_measurements_match_the_vertical_line_clusters() {
             measured,
             "{mode:?}: 1 字ずつの計測と行の cluster の幅が食い違う"
         );
+    }
+}
+
+// ────────────────────────── §7 行の終わりの側のはみ出し
+
+/// 行の終わりの字を斜体にすると、墨が字の送りの外（横書き＝右・縦書き＝下）へ出る。その量が
+/// 行の長さの箱から測られ、行の範囲に入る。
+#[test]
+fn ink_past_the_end_of_the_row_is_measured_and_inside_the_row_range() {
+    use crate::canvas::{GlyphRunContent, RegionTransform, Resident, ResidentContent, TextEffects};
+    use crate::layout::PositionedGlyph;
+    use crate::viewbox::line_range;
+    use windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_ITALIC;
+
+    const TEXT: &str = "あf";
+    for mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+        let (factory, format) = factory_and_format_for(mode);
+        let mut store = LineLayoutStore::new(&factory);
+        let italic = |layout: &IDWriteTextLayout| {
+            let range = DWRITE_TEXT_RANGE {
+                startPosition: 1,
+                length: 1,
+            };
+            // SAFETY: 作ったばかりの行の 1 字の範囲へ書体の形を付けるだけ。
+            unsafe { layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range) }
+                .map_err(super::super::device_err("SetFontStyle(test)"))
+        };
+        let layout = store
+            .line_layout_decorated(
+                0,
+                TEXT,
+                &format,
+                BLOCK_EXTENT,
+                mode,
+                &[StyleId(0), StyleId(1)],
+                italic,
+            )
+            .expect("斜体の行が組める");
+        let overhang = store.overhang(0).expect("測ってある");
+        let end = match mode {
+            WritingMode::HorizontalTb => overhang.right,
+            _ => overhang.bottom,
+        };
+        assert!(end > 0.0, "{mode:?}: 行の終わりのはみ出し {overhang:?}");
+
+        let len: f32 = advances(&layout).iter().sum();
+        // 比べる答え: 箱の行の向きの寸を行の長さにした行で測った終わりの側。
+        let reference = create_line_layout(&factory, TEXT, &format, BLOCK_EXTENT, mode).unwrap();
+        italic(&reference).unwrap();
+        // SAFETY: 作ったばかりの行の箱の寸を変えるだけ。
+        let o = unsafe {
+            match mode {
+                WritingMode::HorizontalTb => reference.SetMaxWidth(len),
+                _ => reference.SetMaxHeight(len),
+            }
+            .unwrap();
+            reference.GetOverhangMetrics().unwrap()
+        };
+        let ink_end = len
+            + match mode {
+                WritingMode::HorizontalTb => o.right,
+                _ => o.bottom,
+            };
+        let glyphs = vec![PositionedGlyph {
+            text: TEXT.into(),
+            inline_pos: 0.0,
+            advance: len,
+            style: StyleId::DEFAULT,
+        }];
+        let size = match mode {
+            WritingMode::HorizontalTb => (len, BLOCK_EXTENT),
+            _ => (BLOCK_EXTENT, len),
+        };
+        let resident = Resident {
+            content: ResidentContent::GlyphRun(GlyphRunContent { glyphs, size }),
+            transform: RegionTransform::translation(0.0, 0.0),
+            effects: TextEffects::default(),
+        };
+        for k in [1.0, 1.25, 1.5, 2.0] {
+            let range = line_range(&resident, k, overhang).unwrap();
+            let range_end = match mode {
+                WritingMode::HorizontalTb => range.right,
+                _ => range.bottom,
+            };
+            assert!(
+                range_end as f32 >= ink_end * k,
+                "{mode:?} k={k}: 範囲の端 {range_end} < 墨の端 {}",
+                ink_end * k
+            );
+        }
     }
 }

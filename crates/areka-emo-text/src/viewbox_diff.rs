@@ -1,10 +1,10 @@
-//! viewbox の子: 描き直す範囲の導出（行指紋・逆向きの縮みの判定・露出帯と変化行からのダーティ矩形）。
+//! viewbox の子: 描き直す範囲の導出（行指紋・逆向きの縮みの判定・露出帯と変化行からのダーティ矩形）と、行の範囲・行の集まり・行の記録の鍵。
 
 use super::{
     CommittedLine, DIRTY_GUARD_IMG_PX, DirtyRect, FramePlan, LineOverhang, PhysicalRect,
-    ScrollPlanner,
+    ScrollPlanner, block_axis_vector,
 };
-use crate::canvas::{ContentCanvas, Resident, ResidentContent};
+use crate::canvas::{ContentCanvas, Resident, ResidentContent, TextEffects};
 use crate::layout::VisibleWindow;
 use crate::region::ScaleContract;
 use crate::writing::WritingMode;
@@ -492,8 +492,7 @@ fn resident_ink_rect(
     let k = contract.scale;
     // em ボックス（image px・validrect-local + block_offset）をブロック軸の実測はみ出し
     // （[`LineOverhang`]）だけ外側へ広げ、はみ出しインクをダーティに含める。行内軸は em 寸
-    // （run.size）のまま——行内はみ出し（イタリック右張り出し等）は tight box が要るため測らない
-    // （overhang.left/right は縦書きのブロック軸用）。
+    // （run.size）のまま（行内軸のはみ出しはこの汚れた矩形では使わない）。
     let (ix0, iy0, ix1, iy1) = match mode {
         WritingMode::HorizontalTb => {
             let (x0, y0) = (dx, dy + block_offset);
@@ -510,7 +509,7 @@ fn resident_ink_rect(
 /// ブロック軸のインクはみ出し量（両端の大きい方・image px）を返す（純粋）。
 ///
 /// 横書きはブロック軸が Y ゆえ `top`／`bottom`、縦書きは X ゆえ `left`／`right` を見る
-/// （行内軸のはみ出しは [`LineOverhang`] の定義どおり 0 に丸められている）。0 なら
+/// （行内軸のはみ出しは見ない）。0 なら
 /// その行のインクは em ボックスの外へ出ない＝スクロールアウトしても残滓を作らない。
 fn block_axis_overhang(overhang: LineOverhang, mode: WritingMode) -> f32 {
     match mode {
@@ -599,4 +598,125 @@ fn expand_guard_clamp(
         w: (x1 - x0) as u32,
         h: (y1 - y0) as u32,
     })
+}
+
+/// 行の範囲（送りを含まない区画の座標・整数の物理ピクセル・面で切らない）。
+// まだ結線しない（区画の描き先を描画の木へ替えるときに使い手が付く）。
+#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PxRect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+#[cfg_attr(not(test), expect(dead_code))]
+impl PxRect {
+    pub(crate) fn translate(self, dx: i32, dy: i32) -> PxRect {
+        PxRect {
+            left: self.left.saturating_add(dx),
+            top: self.top.saturating_add(dy),
+            right: self.right.saturating_add(dx),
+            bottom: self.bottom.saturating_add(dy),
+        }
+    }
+
+    fn meets(&self, surface_size: (u32, u32)) -> bool {
+        let (w, h) = (surface_size.0 as i64, surface_size.1 as i64);
+        (self.left as i64) < w && self.right > 0 && (self.top as i64) < h && self.bottom > 0
+    }
+}
+
+/// 行の記録の鍵（同じ鍵なら同じ命令の列になる）。
+///
+/// 字・書式・行の中の印・ホバーと帯・装飾は住人の中身ごと比べ、原点と k はビットで比べる。
+/// 書体や印の見た目など住人の外の入力が変わったときは、覚えた鍵を呼び手が全部忘れる。
+#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LineKey {
+    index: usize,
+    content: ResidentContent,
+    effects: TextEffects,
+    origin_bits: (u32, u32),
+    k_bits: u32,
+}
+
+#[cfg_attr(not(test), expect(dead_code))]
+impl LineKey {
+    pub(crate) fn new(index: usize, resident: &Resident, k: f32) -> LineKey {
+        let (dx, dy) = resident.transform.offset();
+        LineKey {
+            index,
+            content: resident.content.clone(),
+            effects: resident.effects,
+            origin_bits: (dx.to_bits(), dy.to_bits()),
+            k_bits: k.to_bits(),
+        }
+    }
+}
+
+/// 区画に置く 1 行（行の番号・記録の鍵・範囲）。
+#[cfg_attr(not(test), expect(dead_code))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LineSpec {
+    pub index: usize,
+    pub key: LineKey,
+    pub range: PxRect,
+}
+
+/// 行の範囲＝字の箱 ∪ 測ったはみ出し（下線・帯の広げを合わせた値）を ×k して外向きに丸めた矩形。
+///
+/// 守りの余白を足さず、面でも行の帯でも切らない（隣の行との重なりは許す）。字を持たない住人は `None`。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn line_range(resident: &Resident, k: f32, overhang: LineOverhang) -> Option<PxRect> {
+    let run = match &resident.content {
+        ResidentContent::GlyphRun(run) => run,
+        ResidentContent::Choice(choice) => &choice.run,
+        ResidentContent::Image(_) | ResidentContent::Surface(_) => return None,
+    };
+    if run.glyphs.is_empty() {
+        return None;
+    }
+    let (dx, dy) = resident.transform.offset();
+    let (w, h) = run.size;
+    let range = PxRect {
+        left: ((dx - overhang.left) * k).floor() as i32,
+        top: ((dy - overhang.top) * k).floor() as i32,
+        right: ((dx + w + overhang.right) * k).ceil() as i32,
+        bottom: ((dy + h + overhang.bottom) * k).ceil() as i32,
+    };
+    (range.right > range.left && range.bottom > range.top).then_some(range)
+}
+
+/// 送りの位置 `committed` で範囲が区画の描画面と交わる行を、行の番号の昇順に集める（純粋）。
+///
+/// `overhangs` は住人と 1:1（足りない行は 0）。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn collect_lines(
+    canvas: &ContentCanvas,
+    k: f32,
+    overhangs: &[LineOverhang],
+    committed: i32,
+    mode: WritingMode,
+    surface_size: (u32, u32),
+) -> Vec<LineSpec> {
+    let (sx, sy) = block_axis_vector(mode, committed);
+    canvas
+        .residents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, resident)| {
+            let overhang = overhangs.get(index).copied().unwrap_or_default();
+            let range = line_range(resident, k, overhang)?;
+            range
+                .translate(sx, sy)
+                .meets(surface_size)
+                .then(|| LineSpec {
+                    index,
+                    key: LineKey::new(index, resident, k),
+                    range,
+                })
+        })
+        .collect()
 }

@@ -77,7 +77,7 @@ graph TD
     W --> E[emo-surface 枠の描画面の持ち主]
     E --> G[emo-surface-group VisualGroup]
     M --> A1[矢印の節 VisualDrawContent]
-    S --> R[送りの節 WorldVisual offset は負の committed]
+    S --> R[送りの節 WorldVisual offset は block_axis_vector committed]
     R --> L1[行の節 0 VisualDrawContent NEAREST]
     R --> L2[行の節 1]
     R --> L3[行の節 n]
@@ -88,7 +88,7 @@ graph TD
 
 **決めたこと**
 - **区画の置き場（仮定 2）**: 差し込み口（`emo-surface` の兄弟・窓の直下）を、そのまま区画の描画面の持ち主にする（`OwnSurface` を足す）。理由: ⑴ 当たりと押下の泡立ちの道（区画の矩形で当たり、窓が受ける）が今と同じ実体のまま変わらない（1.8）、⑵ `emo-surface` の `Arrangement` は拡大 k を持つので、その子に置くと物理ピクセルで描くために 1/k の打ち消しが要る（1.3）、⑶ 箱の文字の面（シェルの窓の子）・印の面（窓の子）と同じ「窓の直接の子の描画面の持ち主」の形にそろう、⑷ 重なりの順を決める `marker_child_index`・`box_child_index` がそのまま使える（1.6・5.1）。brief の推す「描画面の持ち主の直下」は採らない。
-- **送りの置き方（形 2）**: 区画の持ち主の `Arrangement` は物理ピクセル・拡大 1 のまま。行の命令の列は記録の中で `scale(k)` を掛け、台詞の座標（送りを含まない真の位置）で描く。送りは送りの節の `Arrangement.offset` を「`committed` の符号を反した整数の物理ピクセル」に置くことだけで表す。行の節の `offset` は (0, 0) のまま動かさない。これで送りの差はどの拡大率でも整数になり（2.1・2.2）、行の節の版は中身が変わったときだけ上がる（写しの対が取れる）。端数は命令の列の中に閉じるので、行列の積の丸めで差が整数から外れない。
+- **送りの置き方（形 2）**: 区画の持ち主の `Arrangement` は物理ピクセル・拡大 1 のまま。行の命令の列は記録の中で `scale(k)` を掛け、台詞の座標（送りを含まない真の位置）で描く。送りは送りの節の `Arrangement.offset` を整数の物理ピクセルの `block_axis_vector(mode, committed)`（横書き＝(0, committed)・縦書き＝(committed, 0)。`committed` は `block_offset × k` を丸めた値で、横書きで送ると負）に置くことだけで表す。行の節の `offset` は (0, 0) のまま動かさない。これで送りの差はどの拡大率でも整数になり（2.1・2.2）、行の節の版は中身が変わったときだけ上がる（写しの対が取れる）。端数は命令の列の中に閉じるので、行列の積の丸めで差が整数から外れない。
 - **行の節の補間**: `D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR`。にじみの余白が 0 になる（LINEAR だと `ceil(2×k)` の余白が足される）。測りの関門 1 で、再生した画素が字・行の矩形の述語を満たし、範囲だけの描き直しと全部の描きがバイトで一致した（WARP・実 GPU・4 つの拡大率・両方の書き方・色つきの字・行の中の印の丸と絵）。行の中の印の絵は、命令の列の中で今と同じ `LINEAR` で描く。
 - **行の範囲**: 行の節の `local_aabb` は「行の字の箱 ∪ 測ったインクのはみ出し（`GetOverhangMetrics`・下線の線・選択肢の帯の広げ）」を `×k` して外向きに整数の物理ピクセルへ丸めた矩形。守りの余白 `DIRTY_GUARD_IMG_PX` は足さず、行の帯の切り抜きも持たせない（余白なし）。字の墨は切らない。範囲は隣の行と重なりうる（emo2 横書きは全部の隣どうしが 7〜13 px 重なる・測りの関門 1）。重なっても写しが効くのは、行の節が「描く範囲に依らない」を宣言し、wintf が宣言した件を閉じ方の鎖に入れないから（下の「wintf 写しの決まりと描く範囲に依らない宣言」）。範囲の外へ墨が出れば wintf の範囲だけの描き直しで欠け、3.3 のバイトの一致のテストが赤になる＝足りなさは黙らない。
 - **行の節の宣言**: 行の命令の列が「字形の走り（輪郭の字と、絵の形を持たない色つきの字）と塗り（ホバーの帯・下線）と既定の丸の印の絵（1:1 の置き）」だけなら、行の節に `DrawRangeIndependent` を付ける。絵を描く命令（行の中の印の絵・`LINEAR` を `scale(k)` の下で描く）を含む行と、行の字形の走りの書体の顔が絵の形の字形（PNG・JPEG・TIFF・α 掛けの BGRA）を持つ行には付けない（絵を変形して描く件の答えは描く範囲で変わりうると wintf が測っている）。付けない行は今どおり丸ごと描く単位になる。既定の丸の印は、端数の位相ごとに焼いた丸の絵を整数の物理ピクセルの位置へ 1:1 で置く（下の「既定の丸の印の絵」）。1:1 の置きは絵を変形して描く件に当たらないので、丸の印の行も宣言を付ける。
@@ -382,7 +382,7 @@ impl PendingReadBack {
 
 **Responsibilities & Constraints**
 - 入力は「行の集まり」（行の番号・行の記録の鍵・範囲 `PxRect`）と `committed`。鍵が前と同じ行は何も書かない。鍵が違う行と新しい行だけ、呼び手の記録の閉包で命令の列と宣言の真偽（`RecordedLine`）を受け取り、`VisualDrawContent::new_ex(range, list, NEAREST_NEIGHBOR, SOURCE_OVER)` を書き、宣言が真なら `DrawRangeIndependent` を付け、偽なら外す（中身と同じ回に書く）。集まりから外れた行の節は消す。新しい行の節は送りの節の子の、自分より行の番号の大きい最初の節の前へ挿す（無ければ末尾）。
-- 送りの節の `Arrangement.offset` は、横書きなら (0, −committed)、縦書きなら送りの向きに合わせた (±committed, 0)（今の `blit_vector` と同じ符号の取り方）。差があるときだけ書く。
+- 送りの節の `Arrangement.offset` は `block_axis_vector(mode, committed)`（横書き＝(0, committed)・縦書き＝(committed, 0)。今の `blit_vector` と同じ符号の取り方・横書きで送ると負）。差があるときだけ書く。
 - 行の節は `Visual`・`VisualDrawContent`・`Arrangement`（offset 0）・`HitTest::none()`・`ChildOf(送りの節)`、宣言する行だけ `DrawRangeIndependent`。
 - 記録の閉包が失敗したら、その回の残りを書かず、覚えている鍵を全部忘れて `Err` を返す（次のフレームで全部の行を記録し直す・7.5）。
 
@@ -403,7 +403,7 @@ impl LineNodes {
         lines: &[LineSpec],
         record: &mut dyn FnMut(usize) -> Result<RecordedLine, TextLayerError>,
     ) -> Result<SyncOutcome, TextLayerError>;
-    pub(crate) fn forget(&mut self); // 装置の替わりと失敗の後
+    pub(crate) fn forget(&mut self); // 装置の替わり・失敗の後・既定の書式や InlineMarkerLook の替わり
 }
 
 pub(crate) struct SyncOutcome { pub recorded: usize, pub spawned: usize, pub despawned: usize, pub moved: bool }
@@ -429,8 +429,8 @@ pub(crate) struct RecordedLine { pub list: ID2D1CommandList, pub range_independe
 - `record_line`: 文字の層の専用の DC で命令の列を作って的にし、`SetTransform(scale(k))` → ホバーの塗り → `DrawTextLayout(原点, 字の配置, 色, ENABLE_COLOR_FONT)` → 下線の塗り → 印（既定の丸の印は `SetTransform(恒等)` → 丸の絵を整数の物理ピクセルの矩形へ `NEAREST_NEIGHBOR` → `SetTransform(scale(k))`、行の中の印の絵は `LINEAR`）→ `EndDraw` → `Close`。原点は台詞の座標（送りを含まない）。透明の塗り（`Clear`）は記録しない（再生した所の下の画素を消すため）。丸の絵は命令の列を的にする前に焼く（同じ DC の的を替えるため）。
 - 丸の絵の覚え: 鍵は k・丸の中心の物理ピクセルの端数の位相（x・y・ビットそのもの）・半径・色。絵の矩形は「中心の整数の部分 − (⌈半径⌉+1)」を左上に、一辺 2(⌈半径⌉+1)+1 の物理ピクセル。覚えは `ViewboxExecutor` が持ち、装置の替わりで捨てる。
 - 宣言の真偽（`RecordedLine.range_independent`）: 行の中の印の絵を描かず（既定の丸の印の絵は 1:1 に置くので妨げない）、行の字形の走りのどの書体の顔も絵の形の字形を持たない（`IDWriteFontFace4::GetGlyphImageFormats` に PNG・JPEG・TIFF・α 掛けの BGRA が無い）ときだけ真。字形の走りは、下線の値を集める受け手（`viewbox_draw_underline.rs` の `DrawGlyphRun`）と同じ道で見る。顔の形が読めなければ偽（閉じる側に倒す）。
-- 行の範囲: 行の字の箱 ∪ 測ったはみ出し（`LineOverhang`・下線・帯の広げ）を ×k して外向きに整数の物理ピクセルへ丸め、送りを含まない座標で持つ。行の集まりの判定は、この範囲から `committed` を引いたものと区画の描画面の矩形の交わり。
-- 行の記録の鍵 `LineKey`: 今の `LineLayoutStore` の鍵（行の番号・字・書式の番号）＋装飾・ホバー・行の中の印・k・行の原点（台詞の座標）。どれかが違えば記録し直す。
+- 行の範囲: 行の字の箱 ∪ 測ったはみ出し（`LineOverhang`・下線・帯の広げ）を ×k して外向きに整数の物理ピクセルへ丸め、送りを含まない座標で持つ。行の集まりの判定は、この範囲を `block_axis_vector(mode, committed)` だけずらしたものが区画の描画面の矩形と交わるか。
+- 行の記録の鍵 `LineKey`: 行の番号・住人の中身（字・書式の番号・行の中の印・ホバーと帯の塗り）・行の装飾（`TextEffects`）・行の原点（台詞の座標）と k のビット。どれかが違えば記録し直す。住人の外の入力（既定の書式・`InlineMarkerLook`）は鍵に入れず、変わったら `LineNodes::forget` で鍵を全部忘れる。
 
 **Contracts**: Service [x]
 ```rust
@@ -585,7 +585,7 @@ impl PendingSurfaceRead {
 
 ### Logical Data Model
 - `LineSpec { index: usize, key: LineKey, range: PxRect }`（範囲は送りを含まない区画の座標・整数の物理ピクセル）。
-- `LineKey { layout: LineLayoutKey, decoration: DecorationKey, hover: Option<HoverKey>, markers: Vec<MarkerPaintKey>, k_bits: u32, origin_bits: (u32, u32) }`（浮動小数点はビットで比べる）。
+- `LineKey { index: usize, content: ResidentContent, effects: TextEffects, origin_bits: (u32, u32), k_bits: u32 }`（原点と k はビットで比べる。中身は住人の値の比べ）。
 
 ## Error Handling
 
