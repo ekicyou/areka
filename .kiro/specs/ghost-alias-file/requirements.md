@@ -32,7 +32,7 @@
 - **Out of scope**:
   - ゴーストのフォルダの `ghost/master/alias.txt`（MAKOTO の `makoto,別名.dll` の付け替え）。担当は `makoto-dll-host`。置き場所も中身も違う別のファイルで、本 spec は開かない。
   - 番号を複数書いた別名で、毎回どれかを選ぶこと（正典は選ぶと定めるが、今の「並びの先頭を返す」決めを変えない）。
-  - SSP 専用の分けた surfaces のファイル（`surfaces**.txt`）を読むこと。持ち主が無いので別の spec として起票する。
+  - SSP 専用の分けた surfaces のファイル（`surfaces**.txt`）を読むこと。持ち主が無いので `shell-surfaces-split-files` として起票した（2026-11-28）。
   - 3 人目からのキャラクターの窓を出すこと（`extra-character-windows` の持ち場）。本 spec は 3 人目からのキャラクターの別名の表を持つところまで。
   - 面の絵の読み方・合成の決まり・面の切り替えの見え方。
   - 台本が無い面を指したときに既定の面を出すこと（`seriko-missing-surface-default` の持ち場）。
