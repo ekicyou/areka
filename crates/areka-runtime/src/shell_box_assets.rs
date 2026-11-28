@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{AlphaParams, ElementDecoder};
-use areka_emo_compose::{BoxLayout, BoxName, box_index};
+use areka_emo_compose::{BoxLayout, BoxName, SurfaceKeys, box_index};
 use areka_emo_present::balloon_marker::{ARROW_FAMILY, MarkerPair, resolve_marker_pair};
-use areka_emo_text::actor::TextLayerRuntime;
+use areka_emo_text::actor::{SurfaceRef, TextLayerRuntime};
 use areka_emo_text::state::{SurfaceFallback, SurfaceKeyOutcome};
 use areka_sakura::ActorKey;
-use areka_seriko::{SurfaceResolver, TextRouting};
+use areka_seriko::{SurfaceResolver, SurfaceTarget, TextRouting};
 use bevy_ecs::world::World;
 
 /// 文字の層へ渡す箱の束（シェル 1 つぶん）。既定値は箱の無いシェル（空の表・探す場所なし）。
@@ -22,7 +22,7 @@ pub struct ShellBoxAssets {
     /// 箱の定義の表とサーフェス番号ごとの置き場所の表（`ShellTarget::boxes`）。
     pub layout: BoxLayout,
     /// 別名の写し（`EmoWorld::alias_snapshot`・seriko の解決器と同じ材料）。
-    pub aliases: BTreeMap<String, Vec<u32>>,
+    pub aliases: SurfaceKeys,
     /// 面の表に在るサーフェス番号（`EmoWorld::surface_ids`）。
     pub surface_ids: BTreeSet<u32>,
     /// 箱の `font.name` のフォントを探す場所の順（`box_font_search_dirs`）。
@@ -54,7 +54,7 @@ impl ShellBoxAssets {
             fallback_candidates,
             markers,
         } = self;
-        let resolver = SurfaceResolver::new(aliases);
+        let resolver = SurfaceResolver::from_keys(aliases);
         let fallback = SurfaceFallback {
             surface_ids: surface_ids.clone(),
             candidates: fallback_candidates,
@@ -62,7 +62,9 @@ impl ShellBoxAssets {
         runtime.set_box_layout(
             world,
             layout,
-            Box::new(move |key| resolve_for_text(&resolver, &surface_ids, key)),
+            Box::new(move |actor, surface| {
+                resolve_for_text(&resolver, &surface_ids, actor, surface)
+            }),
             font_dirs,
         );
         // シェルの切替で今の面が無いスコープを seriko と同じ戻り先へ替える。
@@ -123,14 +125,21 @@ pub(crate) fn box_font_search_dirs(shell_dir: &Path, ghost_dir: &Path) -> Vec<Pa
 
 /// `\s` の鍵を seriko と同じ解決で番号にし、今のシェルの面の表に無ければ「解決できない」にする。
 ///
+/// 解いた後の番号（`SurfaceRef::Id`）は別名を通さず面の表へ当てる。
+///
 /// 表示の層は面の表に無い番号へ切り替えられず前の表示を保つので、文字の層もそれに合わせて
 /// 何も変えない。記録は呼び手（seriko と文字の層）が出す。
 pub(crate) fn resolve_for_text(
     resolver: &SurfaceResolver,
     surface_ids: &BTreeSet<u32>,
-    key: &str,
+    actor: &ActorKey,
+    surface: SurfaceRef<'_>,
 ) -> SurfaceKeyOutcome {
-    resolver.resolve(key).for_text(surface_ids)
+    match surface {
+        SurfaceRef::Key(key) => resolver.resolve(actor, key),
+        SurfaceRef::Id(id) => SurfaceTarget::Show(id),
+    }
+    .for_text(surface_ids)
 }
 
 #[cfg(test)]

@@ -115,17 +115,17 @@ fn build_boot_assets_from_emo2_fixture() {
 
     // --- resolver: EmoWorld::alias_snapshot() 由来（emo2 実測 alias で決定論解決） ---
     assert_eq!(
-        boot.resolver.resolve("通常"),
+        boot.resolver.resolve(&ActorKey::from("1"), "通常"),
         SurfaceTarget::Show(2100),
         "単一候補 alias（emo2 実測）"
     );
     assert_eq!(
-        boot.resolver.resolve("静観"),
+        boot.resolver.resolve(&ActorKey::from("1"), "静観"),
         SurfaceTarget::Show(2106),
         "複数候補は先頭固定"
     );
     assert_eq!(
-        boot.resolver.resolve("-1"),
+        boot.resolver.resolve(&ActorKey::from("1"), "-1"),
         SurfaceTarget::Hide,
         "非表示センチネルは alias 非依存"
     );
