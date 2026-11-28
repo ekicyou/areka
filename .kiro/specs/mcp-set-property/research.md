@@ -123,6 +123,46 @@
 
 - 要件の討議から設計へ回した決め: 書きのスレッドの形（3 節の候補 A／B／C・続けての書きの順を保つ作り）、宛先を解いてから書くまでのゴーストの替わりの見つけ方、終了の途中の答えを `later` で受けるか。
 
-## 7. 次の段
+## 7. 設計の段の調べと決め（2026-11-28）
 
-要件の討議（`/kiro-requirements-discussion mcp-set-property`）で 5 節の項目を決め、要件を直してから `/kiro-design mcp-set-property` へ進む。
+- 調べの種類: 軽い調べ（今の仕組みへの足し）。新しい依存は無いので外の調べものはしていない。読んだもの: `crates/areka-mcp/src/{check.rs, handler.rs, tools/mod.rs, tools/check_script.rs, tools/get_property.rs, tools/bridge.rs, tools/outcome.rs}`・`crates/areka/src/mcp/{mod.rs, get_property.rs, check_script.rs, dump_surface.rs, resolve.rs, get_property_tests.rs, dump_surface_tests.rs}`・`crates/areka-sylphya/src/{kvs.rs, reader.rs, keytable.rs, actor.rs の plan_write と warn_refused, store/backend.rs}`・`doc/ssp-mcp/areka-tools.md`・`strict_judges_tests.rs` の印の読み方。使ったスキルは無い（設計の規則 `.claude/skills/kiro-spec-design/rules/` だけ）。
+- 同じウェーブの `property-query-channels` からの申し送り（11-28）: 向こうは sylphya の鍵の表の当て方を改める（運行の命令・正準の語彙を名前の全体で当てる＝`currentghost.shelllist(master).menu` などが「書けない正準の語彙」から「運行の命令」へ移る・`parse_dotted` で読めない名前を書く前に断る）。本 spec の設計への効き目: 本番の道の断りの試験は前後で変わらない名前（`surface.num`・`areka.boot.count`）だけを使い、期待の理由は試験の中で `rule_of` から導く。空の名前・読めない名前は sylphya に任せたまま「書けた」を固定しない。
+
+### 決め: 書きのスレッドの形（6 節の持ち越し）
+- 事実: `Kvs::set` は番人への送りと返事の待ちを 1 つの呼び出しの中で行う（`reader.rs` の `ask`）。送りだけを先にする公開の口は無い（sylphya は直さない）。番人は 1 本のスレッドで届いた順に処理し、`Close` で止まる（送り手が残っていても止まる）。
+- 候補 A（呼び出しごとのスレッド・`work_elsewhere`）は、2 本のスレッドが番人へ送る順が届いた順と限らないので要件 5.5 を満たせない。
+- 採った形: 候補 B（1 本の長生きのスレッド＝書きの列）に候補 C（結果を `mpsc` で返して `later` で受ける・写しを関数に分ける）を組む。書きの列が FIFO で 1 件ずつ終えてから次へ進むので、届いた順に番人へ届く。`later` で受けるので `close` で "shutting down" になる（要件 5.4）。
+- 書きの列の仕事の型を `Box<dyn FnOnce() + Send>` にした: 試験が列を塞ぐ仕事を先に積めると、順（5.5）・待たないこと（5.1）・替わり（5.6）・終了（5.4）を決定論で確かめられる。閉じた型にすると試験のための別の口が要る。
+- 起こすのは最初の積み込みのとき。`close` で外し、join はしない（UI スレッドで最大約 1 秒待つため）。1 件ごとに `catch_unwind`。
+
+### 決め: ゴーストの替わりの見つけ方（6 節の持ち越し）
+- `dump_surface` と同じく、覗く関数が毎フレーム `resolve::active` と積んだ時の `ActiveGhost` を比べ、違えば結果を待たずに `NG:Specified ghost is not active`。結果を受けた時だけ比べる形より早く答え、替わりの後に届いた「書けた」も答えに出ない。
+- 再読み込み（同じゴースト）は `ActiveGhost` が等しいので見つからない（Risks・OPEN QUESTION）。
+
+### 決め: `enum` の検査の文（6 節の持ち越し）
+- `argument <名前> must be one of <要素, …>`（文字列は引用符なし）。今の型の文（`argument <名前> must be <型>`）と同じ頭で、`failed to deserialize parameters:` の決まりと両立する。値の比べは JSON の値の等しさ（JSON Schema の `enum` の意味どおり・文字列に限らない）。
+
+### 決め: 答えの文の正本と試験（6 節の持ち越し）
+- `doc/ssp-mcp/areka-tools.md` に `set_property` の節（⑻）を足し、答えの表を `<!-- set-property-answers:begin -->`〜`:end -->` で挟む。本体の試験が `include_str!` で読み、写しの関数の答えと突き合わせる（`strict_judges_tests.rs` と同じ読み方）。
+
+### 決め: 断りの理由の文と、理由が引けないとき
+- 理由の文: 運行の命令＝`reserved as a runtime command`・決まった書き手だけ＝`only areka itself writes it`・書けない正準の語彙＝`a canonical name that cannot be set`。`Refusal` の網羅の `match` で写す。
+- 今の表では「断った」のとき `rule_of` は必ず断りの行を返す。`property-query-channels` が読めない名前を `plan_write` の手前で断るようにすると、`rule_of` が書ける行を返すのに「断った」になる名前がありうる。そのときは理由なしの `NG:this property cannot be written by name` で答える（仮定・設計の討議で確かめる）。
+
+### 決め: そのほか
+- `UNAVAILABLE` は `get_property.rs` の定数を `pub(super)` にして共有する（同じ文を 2 か所に書かない）。`get_property.rs` はウェーブの誰の持ち場でもない。
+- 層は `areka-mcp` の側の列挙 `Layer`（省略は `Ghost`）で持ち、`PersistScope` への写しは本体でする（`areka-mcp` は sylphya に依存しない）。
+- 試験の app の層: 置き場の口はプロセスに 1 つで、app の層の memdb は置き場の根で名が分かれる。本物の実行系の試験は `wire_app_memory` で試験ごとの根を渡す。
+
+### 合成の 3 つの見方
+- 一般化: 書きの列は「UI スレッドの外で、届いた順に 1 件ずつ仕事をする」形に開いた（仕事の型を閉じない）。今の使い手は `set_property` だけで、`\![set,property]`（`property-query-channels`）が返事を要する形になれば同じ列に乗れるが、本 spec はそのための口を足さない。
+- 作るか採るか: スレッドと FIFO は標準ライブラリの `std::thread` と `mpsc` で足りる。依存は足さない。
+- 簡素化: 写しは 1 つの関数（理由は引数で受ける）。書きの列の停止は送り手を落とすだけ。橋渡しは直さない（`all_specs()` と控えの置き換えが今のまま要件 6 を満たす）。
+
+### 危うさ
+- 10 秒で時間切れと答えた後も、積んだ書きは行われる（文書に書く）。
+- 切り替えの途中の `app` の書きは、`NG:Specified ghost is not active` と答えても書かれていることがある（app の層はどのゴーストからも見える値）。
+
+## 8. 次の段
+
+設計の確かめ（`/kiro-validate-design mcp-set-property`）と設計の討議（`/kiro-design-discussion mcp-set-property`）を経て、`/kiro-spec-tasks mcp-set-property` へ進む。
