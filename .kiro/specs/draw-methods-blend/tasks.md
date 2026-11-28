@@ -65,7 +65,7 @@
   - _Dispatch: mechanical — 兄弟の `BLEND_ELEMENT_WORDS` と同じ形の表と期待_
   - _Requirements: 1.4, 1.5, 1.7, 9.4, 10.3_
 
-- [ ] 2.3 「描けない語の例」に使うブレンドの語を、前後とも描けない光る語へ替える
+- [x] 2.3 「描けない語の例」に使うブレンドの語を、前後とも描けない光る語へ替える
   - `draw_plan_tests.rs` の `BLEND_ELEMENT_WORDS[0]`・`log_firing_tests.rs` の例（`Unknown("blend-add-glow")` へ）・`plan_issues_tests.rs` の例を光る語へ替え、確かめる中身（記録の数・水準・欄）は変えない
   - `shell_target_element_base_tests.rs` に光る語の行で「描けない描画メソッド」の `warn!` が 1 行 1 件の表明を足す（`blend-multiply` の行の反転は 3.2）
   - 完了の姿: 替えたテストが今のコードで緑（光る語は 3.2 の後も描けないので、3.2 で赤にならない）

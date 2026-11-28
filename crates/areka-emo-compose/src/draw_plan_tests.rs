@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use areka_parsers::shell::{BLEND_ELEMENT_WORDS, parse};
+use areka_parsers::shell::parse;
 
 use super::{Mix, PlanItem};
 use crate::bind::BindSet;
@@ -140,7 +140,7 @@ fn plan_keeps_the_pixel_limit_of_the_cpu_ops() {
 /// 描けない語（`blend-*`）の element は CPU の命令の列には残るが重ねないので、計画の項にしない。
 #[test]
 fn undrawable_element_is_not_a_plan_item() {
-    let word = BLEND_ELEMENT_WORDS[0];
+    let word = "blend-add-glow";
     let shell = shell_of(vec![surface(
         0,
         vec![

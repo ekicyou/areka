@@ -252,7 +252,7 @@ fn drawable_pattern_words_are_not_issues() {
 fn composing_blend_element_repeatedly_adds_no_warn() {
     let (world, atlas) = world_of(
         "charset,UTF-8\r\nsurface0\r\n{\r\nelement0,overlay,base.png,0,0\r\n\
-         element1,blend-multiply,part.png,0,0\r\n}\r\n",
+         element1,blend-add-glow,part.png,0,0\r\n}\r\n",
     );
     let binds = BindSet::from_ids([0]);
     let pattern = PatternState::default();

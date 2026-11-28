@@ -411,6 +411,20 @@ fn blend_line_warns_once_per_line_with_heading_element_and_written_word() {
     assert_eq!(undrawn_count(&load_events(text, 2)), 4);
 }
 
+/// 光る語の行は 1 行 1 件の「描けない描画メソッド」の `warn!` になる。
+#[test]
+fn glow_word_row_warns_once_per_row() {
+    let text = concat!(
+        "charset,UTF-8\n",
+        "surface0\n{\n",
+        "element0,base,body.png,0,0\n",
+        "element1,blend-add-glow,face.png,1,1\n",
+        "element2,blend-add-glow-fast,face.png,1,1\n",
+        "}\n",
+    );
+    assert_eq!(undrawn_count(&load_events(text, 1)), 2);
+}
+
 /// 描ける重ね方の語の行は描けない行として記録しない。
 #[test]
 fn drawable_compose_words_warn_nothing() {
