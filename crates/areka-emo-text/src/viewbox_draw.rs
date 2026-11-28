@@ -401,6 +401,9 @@ mod png_dump_tests;
 #[path = "viewbox_draw_record_tests.rs"]
 mod record_tests;
 #[cfg(test)]
+#[path = "viewbox_draw_rig_tests.rs"]
+mod rig_tests;
+#[cfg(test)]
 #[path = "viewbox_draw_scroll_retain_tests.rs"]
 mod scroll_retain_tests;
 #[cfg(test)]

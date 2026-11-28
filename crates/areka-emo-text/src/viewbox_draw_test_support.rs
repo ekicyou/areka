@@ -1,5 +1,8 @@
 use super::ViewboxExecutor;
-use crate::actor::test_support::{make_dispatcher_and_compositor, spawn_reserved_slot};
+use super::nodes::LineNodes;
+use crate::actor::test_support::{
+    ecs_world, make_dispatcher_and_compositor, physical, spawn_region_owner, spawn_reserved_slot,
+};
 use crate::actor::{ResolvedBalloonText, TextSlotBinding};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
@@ -18,12 +21,13 @@ use areka_parsers::balloon::{
 };
 use areka_sakura::cluster::{cluster_count, clusters};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
-use bevy_ecs::prelude::World;
+use bevy_ecs::prelude::{Entity, World};
 use sample_ghost_kit::SampleRoot;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use windows::UI::Composition::Compositor;
 use wintf::ecs::GraphicsCore;
+use wintf::ecs::world::EcsWorld;
 
 /// emo2 検体。`Drop` が複製を消すため、一時値にせずプロセス寿命で保持する。
 /// 保持を本ファイル 1 か所に束ねるので、複製も lib テストバイナリあたり 1 回で済む。
@@ -39,11 +43,23 @@ pub(super) fn emo2_balloon_root() -> PathBuf {
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
 /// 見本（`DrawExecutor`）の檻と viewbox の檻が同じものを使う。
+///
+/// 描画の木の道（[`Rig::region`]・[`Rig::tree_world`]）は、wintf の段を持つ別の世界とその世界の装置で描く。
+/// `core` と `world` は供給面（[`Rig::attach`]）の道だけが使い、木の道の命令の列は木の世界の
+/// `GraphicsCore` で記録する（装置が違う命令の列は描けない）。
 pub(crate) struct Rig {
+    // 木の世界の WUC の資源を dispatcher より先に落とす。
+    tree: Option<EcsWorld>,
     pub(crate) _dq: windows::System::DispatcherQueueController,
     pub(crate) compositor: Compositor,
     pub(crate) core: GraphicsCore,
     pub(crate) world: World,
+}
+
+/// 区画の持ち主と、その送りの節の下の行の節の同期の部品。
+pub(crate) struct Region {
+    pub(crate) owner: Entity,
+    pub(crate) nodes: LineNodes,
 }
 
 impl Rig {
@@ -51,10 +67,26 @@ impl Rig {
         let (_dq, compositor) = make_dispatcher_and_compositor();
         let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
         Rig {
+            tree: None,
             _dq,
             compositor,
             core,
             world: World::new(),
+        }
+    }
+
+    /// 描画の木の世界（装置と WUC の資源を入れた wintf の世界・初めて引いたときに作る）。
+    pub(crate) fn tree_world(&mut self) -> &mut World {
+        self.tree.get_or_insert_with(ecs_world).world_mut()
+    }
+
+    /// 木の世界に、物理寸 ceil(image × k) の区画の持ち主 `name` と送りの節を置く。
+    pub(crate) fn region(&mut self, name: &str, image_size: (u32, u32), k: f32) -> Region {
+        let (_, owner, scroll) =
+            spawn_region_owner(self.tree_world(), name, physical(image_size, k));
+        Region {
+            owner,
+            nodes: LineNodes::new(scroll),
         }
     }
 

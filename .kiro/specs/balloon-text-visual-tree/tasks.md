@@ -72,7 +72,7 @@
   - _Requirements: 1.1, 2.5, 3.2, 7.1_
 
 - [ ] 4. 文字の区画の描き先を描画の木へ入れ替える
-- [ ] 4.1 wintf の描画の係を回すテストの足場を作る
+- [x] 4.1 wintf の描画の係を回すテストの足場を作る
   - wintf の世界に装置・WUC・HWND の無い窓を入れ、文字の層の段の後に配置の伝搬・描画面の段を回す `render_frame`、`wintf::damage` の行を捕まえて持ち主で引く口と欄を読む口、`FrameTime` の差し込み、入れ物からの待つ読み戻しを、`actor_test_support.rs` と `tests/support/mod.rs` に置き、`viewbox_draw_test_support.rs` の Rig も同じ足場（区画の持ち主を作って行の節を描く形）へ移す（段の名と並びは wintf の `schedule_labels.rs` に合わせる）
   - `actor_test_support.rs` の解き手の閉包の行（`ghost-alias-file` の持ち場）は動かさない
   - 足場を使う小さなテストで、wintf の節 1 つを描いた描画面の行が捕まり入れ物から画素が読める、が緑になる
@@ -202,3 +202,4 @@
 - emo2 の既定の置き方では行の節も送りの節も自動で上がらない（LINEAR のぼかしの余白 2 px で面の外と判じられる）。上がった相を作るテストは、字下げして面の縁から離した最後の行で作る（research.md「測りの関門 2」・8.2）。
 - `LineNodes::sync` は記録の失敗で `Err` を返すだけで `error!` を出さない。失敗の `error!` は記録の閉包（3.3）か呼び手（4.3）で 1 行出す。
 - 記録の失敗の `error!` は `record_line`（`device_err`）が 1 行出す。4.3 の閉包は `Err` をそのまま `LineNodes::sync` へ渡し、記録し直さない。装置の替わりで実行部（記録の DC）を捨てる前に、その DC で記録した列を持つ行の節を捨てる（4.3）。
+- テストの足場の `render_frame` は `PostLayout → PreRenderSurface → RenderSurface` だけを回す（`Draw`・`Composition`・`GraphicsSetup` は回さない）。WUC の木を見るテスト（8.3）と装置の失いのテスト（4.3）は `Composition`・`GraphicsSetup` を明示して回す。`Rig` は 4.4 まで古い `core`/`world` を残す。木の側の命令の列は `tree_world().resource::<GraphicsCore>()` で記録する（`rig.core` で記録した列は描けない）。
