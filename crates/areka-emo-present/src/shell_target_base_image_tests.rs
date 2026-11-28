@@ -13,13 +13,13 @@
 //! | 面 | 宣言 | 画像 | 表 | 外形 |
 //! |---|---|---|---|---|
 //! | 1 | 無し | `surface1.png` 7×5 | ア | 7×5（画像の実寸） |
-//! | 0 | `element1` = `parts.png` 6×6 @(2,3) | `surface0.png` 4×12 | イ | 6×12（画像と `element1` を合わせた外形・画像が奥） |
+//! | 0 | `element1` = `parts.png` 6×6 @(2,3) | `surface0.png` 4×12 | イ | 8×12（画像と `element1` を合わせた外形・画像が奥） |
 //! | 2 | `element0` = `front.png` 3×3 @(0,0) | `surface2.png` 20×20 | ウ | 3×3（`element0` の実寸・画像は使わない） |
 //! | 3 | `collision0` のみ（層 0 個） | 無し | エ | `EmptyComposition` |
 //!
-//! イの 6×12 は幅が `element1` から・高さが画像から来る。外形は層ごとの**原寸**の軸ごとの最大で
-//! 決まり、層の位置は寄与しない（`compute_extent`・`crates/areka-emo-compose/src/plan_extent.rs`）
-//! ので、位置は画素の重なりを見るためだけに与えてある。
+//! イの 8×12 は幅が `element1` から（X 2＋幅 6）・高さが画像から来る。外形は層ごとの
+//! element定義の X,Y＋原寸の軸ごとの最大で決まる（`compute_extent`・
+//! `crates/areka-emo-compose/src/plan_extent.rs`）。
 //!
 //! ウの画像を**わざと大きく別の絵**にしてあるのが較正である。`apply_base_images` の
 //! 「層 0 が在れば使わない」の判定を外すと、面 2 の外形が 3×3 から 20×20 へ動いて
@@ -40,7 +40,7 @@ use log_capture_kit::capture;
 const SOLO: (u32, u32) = (7, 5);
 /// 面 0（イ）の画像の実寸。`element1` の絵とは縦横どちらもずれている。
 const BASE0: (u32, u32) = (4, 12);
-/// 面 0（イ）の `element1` の絵の実寸と位置（位置は画素の重なりを見るためだけに与える）。
+/// 面 0（イ）の `element1` の絵の実寸と位置。
 const PARTS: (u32, u32) = (6, 6);
 const PARTS_AT: (i64, i64) = (2, 3);
 /// 面 2（ウ）の `element0` の絵の実寸（外形はこれになる）。
@@ -171,7 +171,7 @@ fn case_a_image_only_surface_takes_the_image_extent() {
 /// 表イ: 層 0 の空いた面では、画像と `element1` を**合わせた**外形になり、
 /// 画像は最も奥（層 0）へ敷かれる。
 ///
-/// 外形 6×12 は画像だけ（4×12）でも `element1` だけ（6×6）でもない——幅は `element1` から、
+/// 外形 8×12 は画像だけ（4×12）でも `element1` だけ（(2,3) から 6×6）でもない——幅は `element1` から、
 /// 高さは画像から来るので、どちらか一方しか数えていなければこの値にならない。重なった位置の
 /// 画素が `element1` の色であることが、画像が奥に居ること（手前へ出ていないこと）を示す。
 #[test]
@@ -180,7 +180,10 @@ fn case_b_empty_layer_zero_merges_the_image_underneath() {
     let world = target.build_world();
 
     let composed = compose(&target, &world, 0).expect("面 0 は合成できる");
-    let expected = (BASE0.0.max(PARTS.0), BASE0.1.max(PARTS.1));
+    let expected = (
+        BASE0.0.max(PARTS_AT.0 as u32 + PARTS.0),
+        BASE0.1.max(PARTS_AT.1 as u32 + PARTS.1),
+    );
     assert_eq!(
         (composed.width(), composed.height()),
         expected,
@@ -284,7 +287,7 @@ fn every_image_is_either_used_or_shadowed_exactly_once() {
 
 /// `surface.append` は画像だけで存在する面にも効く（「既にある面」と数える）。
 ///
-/// 外形が画像（4×4）と追記した層（6×6）の軸ごとの最大になることが、追記が届いたことを示す。
+/// 外形が画像（4×4）と追記した層（(3,3) から 6×6）の軸ごとの最大になることが、追記が届いたことを示す。
 /// 層 0 が画像のままで、その画素が描かれていることが、追記が**画像を消していない**ことを示す。
 #[test]
 fn append_reaches_a_surface_that_exists_only_as_an_image() {
@@ -294,7 +297,10 @@ fn append_reaches_a_surface_that_exists_only_as_an_image() {
     let composed = compose(&target, &world, 5).expect("画像だけの面 5 も追記後に合成できる");
     assert_eq!(
         (composed.width(), composed.height()),
-        (APPENDEE.0.max(PARTS.0), APPENDEE.1.max(PARTS.1)),
+        (
+            APPENDEE.0.max(APPENDED_AT.0 as u32 + PARTS.0),
+            APPENDEE.1.max(APPENDED_AT.1 as u32 + PARTS.1),
+        ),
         "外形が追記した層まで伸びていない（画像だけの外形 4×4 のままなら追記が届いていない）"
     );
     assert_eq!(
