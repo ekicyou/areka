@@ -11,7 +11,7 @@
 ### Goals
 - バルーンの文字・印・箱の文字を、描画面の持ち主＋節の形で、今と同じ位置と重なりの順で描く（1.1〜1.9・4.1〜4.6・5.1〜5.5）。
 - 行を送るだけのフレームを、どの拡大率でも、横書きと縦書きで、区画の描画面の中の写し＋露出した帯の描きで済ませる（2.1〜2.7）。
-- 見え方の答えを「移した後の描画の木で全部描いた画素」に置き、写し・範囲だけの描き直しとのバイトの一致と、字の置き場所の述語を決定論のテストで固める（3.1〜3.8・9.1〜9.9）。
+- 見え方の答えを「移した後の描画の木で全部描いた画素」に置き、写し・範囲だけの描き直しとのバイトの一致と、字の置き場所の述語を決定論のテストで固める（3.1〜3.8・9.1〜9.8）。
 - `dump_balloon` を UI スレッドで待たない形のまま移す（8.1〜8.6）。
 
 ### Non-Goals
@@ -50,7 +50,7 @@
 - 区画の描画面の持ち主の実体（差し込み口の実体そのもの）と、その下の木の形（送りの節 1 つ＋行の節）→ フェード・切り抜き・行の中の絵の spec が文字に部品を掛ける場所。
 - `readback.rs` の新しい口の形 → `compose-f16-precision`（入れ物の画素の形が変わると読み戻しの写し先の形も変わる）。
 - 行の節の補間（`NEAREST_NEIGHBOR`）と行の範囲の決め方 → `balloon-inline-image`（行の中の絵が縮む絵の件の広げ方に当たる）。
-- wintf の写しの条件・自動の上げ下げの決まりの変更 → この spec の 2.2・3.8・9.8 のテスト。
+- wintf の写しの条件・自動の上げ下げの決まりの変更 → この spec の 2.2・3.8・9.7 のテスト。
 
 ## Architecture
 
@@ -134,12 +134,12 @@ crates/areka-emo-text/src/
 ├── lib.rs                      # 一覧（PURE_SOURCES・SOURCES_OUTSIDE_THE_PURE_SCAN）を足し引きに合わせる
 ├── actor_test_support.rs       # 変える: wintf の段を回す足場（render_frame）・入れ物からの read_back・damage の行の捕まえ
 ├── viewbox_draw_test_support.rs# 変える: Rig を同じ足場へ（区画の持ち主を作って行の節を描く）
-└── *_tests.rs（画素を読む約 20 本） # 変える: 読み先を入れ物へ。陳腐化は 9.6 の手順で取り下げ
+└── *_tests.rs（画素を読む約 20 本） # 変える: 読み先を入れ物へ。陳腐化は 9.6 の手順で取り下げ。`viewbox_draw_decoration_tests.rs`（966 行）は付け替えで 1,000 行を越えるなら目的ごとに分ける
 
 crates/areka-emo-text/tests/
 ├── support/mod.rs              # 変える: make_world_with_gpu を EcsWorld の足場へ・read_back を入れ物から
 ├── visual_tree_scroll_test.rs  # 新: 写し・露出した帯・何もしない・範囲だけ（2.2〜2.6・9.3）を emo2 と StayseeBalloon の見本・4 つの拡大率・両方の書き方で
-├── visual_tree_answer_test.rs  # 新: 写し・範囲だけ＝全部描いた答え（3.2・3.3・9.2）と上げ下げの両方の相（3.8・9.8）
+├── visual_tree_answer_test.rs  # 新: 写し・範囲だけ＝全部描いた答え（3.2・3.3・9.2）と上げ下げの両方の相（3.8・9.7）
 ├── visual_tree_surface_test.rs # 新: 実 GPU で WUC の木へ出ること（9.4）
 └── 画素を読む既存の 7 本        # 変える: 読み先を入れ物へ
 
@@ -152,6 +152,7 @@ crates/areka-emo-text/Cargo.toml                        # 変える: 28〜29 行
 - `crates/areka/src/mcp/dump_balloon_gpu_tests.rs`・`crates/areka/src/runtime_tests/spine_talk_close_tests.rs`・`crates/areka-runtime/src/same_script_test_support.rs` — `read_back(world)` の形へ（読む前に wintf の段を回す）。
 - `crates/areka-input/src/balloon_pressed.rs`・`crates/areka-input/src/shell_box_handler.rs` — `marker_at_point` に `&World` を渡す。
 - `crates/areka-input/src/balloon_pressed_tests.rs` — 印の窓の子を `marker_surface(..).owner()` で引く。
+- `crates/areka/src/runtime_tests/frame_shell_box_arrow_tests.rs` — `marker_at_point` に `&World` を渡す。
 
 ### 行の単位で共有するファイル（`ghost-alias-file` と同じウェーブ）
 - `crates/areka-emo-text/src/actor.rs`・`src/actor_test_support.rs`・`src/actor_box_tests.rs`・`tests/box_attach_test.rs` は、`ghost-alias-file` が `SurfaceKeyResolver`（`actor.rs` 204 行付近）とその解き手の閉包の行（`actor_test_support.rs` 384 行付近・`actor_box_tests.rs` 65 行付近・`box_attach_test.rs` 94 行付近）を変える。この spec はそれらの型・行・ファイルを動かさず・名前を替えず・消さず・分けない。描きと付けに関わるほかの行だけを変える。後に着地する側が行の単位でマージする。
@@ -270,14 +271,13 @@ sequenceDiagram
 | 9.4 | WUC の木へ出ることを実 GPU で | テスト | `visual_tree_surface_test.rs` | — |
 | 9.5 | 隠す・見せる・当たり・押下を決定論で | テスト | 既存のテストを新しい取っ手へ・`balloon_pressed_tests.rs` | — |
 | 9.6 | 陳腐化はファイルごとに理由を記して取り下げ | テスト | 上の「消える・取り下げるテストの見込み」 | — |
-| 9.8 | 時刻を差し込んで上げ下げの両方の相で | テスト | `FrameTime` の差し込み | — |
-| 9.9 | emo2 の実機で写しの行を残す | 実機の確かめ | `RUST_LOG=wintf::damage=debug` | — |
+| 9.7 | 時刻を差し込んで上げ下げの両方の相で | テスト | `FrameTime` の差し込み | — |
+| 9.8 | emo2 の実機で写しの行を残す | 実機の確かめ | `RUST_LOG=wintf::damage=debug` | — |
 | 10.1 | 1 ファイル 1,000 行以下 | 全部 | 足すより分ける・新しいテストのファイルは目的ごと | — |
 | 10.2 | 依存を足さない | 全部 | — | — |
 | 10.3 | 結線の入口と wintf の禁じた所を変えない | 全部 | `frame/` と `visual/draw/`・`draw_content.rs` に触らない | — |
 | 10.4 | 供給面の口を消し f16 の brief へ申し送る | wintf com・申し送り | `com/dxgi.rs`・`com/wuc.rs` | — |
 
-（requirements.md の Requirement 9 は 9.6 の次が 9.8 で、9.7 は無い。番号は requirements.md のまま使う。）
 
 ## Components and Interfaces
 
@@ -292,7 +292,7 @@ sequenceDiagram
 | FixedOverlaySeam | emo-text 型 | 固定の層の置き場の印 | 6.1・6.2 | なし | — |
 | PendingSurfaceRead（wintf） | wintf 読み戻し | 積む・待たずに覗く・待つ | 3.8・8.2・8.3・8.5 | D3D11・D2D（P0） | Service |
 | dump_balloon（変える） | areka 本体 | 読み出しの口の付け替え | 8.1〜8.4 | PendingSurfaceRead（P0） | — |
-| 描画の係の足場（テスト） | emo-text テスト | wintf の段を回して読む・行を捕まえる | 8.5・9.1〜9.8 | `EcsWorld`・`log-capture-kit`（P0） | — |
+| 描画の係の足場（テスト） | emo-text テスト | wintf の段を回して読む・行を捕まえる | 8.5・9.1〜9.7 | `EcsWorld`・`log-capture-kit`（P0） | — |
 
 ### emo-text 描き先
 
@@ -533,7 +533,7 @@ impl PendingSurfaceRead {
 - 縮退（写さない・範囲だけ・全部）は wintf の `wintf::damage` の行にだけ在り、文字の層は記録の無い縮退の道を持たない（7.6・2.3）。
 
 ### Monitoring
-- 確かめの記録は target `wintf::damage`（`mode`・`reason`・`shift_area`・`exposed_area`・`area`・`surface_area`）と `[surface_promotion]` の行。emo2 の実機では `RUST_LOG=wintf::damage=debug` を開ける（9.9）。
+- 確かめの記録は target `wintf::damage`（`mode`・`reason`・`shift_area`・`exposed_area`・`area`・`surface_area`）と `[surface_promotion]` の行。emo2 の実機では `RUST_LOG=wintf::damage=debug` を開ける（9.8）。
 
 ## Testing Strategy
 
@@ -545,7 +545,7 @@ impl PendingSurfaceRead {
 
 ### 結合（wintf の段を回す・同じ装置）
 - `visual_tree_scroll_test.rs`: emo2 のバルーンの見本と StayseeBalloon の見本で、横書き・縦書き × 1.0・1.25・1.5・2.0 について、送りだけのフレームの区画の行が `mode=partial`・`shift_area > 0`・`exposed_area < surface_area`（2.2・2.6・9.3）、変化なしは行が出ない（2.4）、字が足されたら `area < surface_area`（2.5）、位置だけの変化は行が出ないか `skip`（1.5）。
-- `visual_tree_answer_test.rs`: 1 回以上のスクロールの後と、字が足された・選択肢の飾りが変わった後の区画の画素が、新しく付けた区画の最初の合成とバイトで一致（3.2・3.3・3.5・9.2）。時刻を差し込み、行の節が上がった相と戻った相の両方で 2.2・3.2〜3.4・8.2 を確かめる（3.8・9.8）。
+- `visual_tree_answer_test.rs`: 1 回以上のスクロールの後と、字が足された・選択肢の飾りが変わった後の区画の画素が、新しく付けた区画の最初の合成とバイトで一致（3.2・3.3・3.5・9.2）。時刻を差し込み、行の節が上がった相と戻った相の両方で 2.2・3.2〜3.4・8.2 を確かめる（3.8・9.7）。
 - 置き場所の述語（3.4・9.1）: 今の述語のテスト（`draw_readback_test.rs`・`line_pitch_readback_test.rs`・`vertical_fixture_test.rs` ほか）を入れ物の読み戻しへ移し、述語を緩めない（8.5）。
 - 隠す・見せる・当たり・押下（1.7・1.8・4.3〜4.5・5.2・5.3・9.5）: 今のテストを新しい取っ手へ移す。`balloon_pressed_tests.rs` は印の持ち主の実体で窓を引く。
 - `dump_balloon_gpu_tests.rs`: 答えの文字と矢印の画素が `read_back(world)` と一致（8.2）。
@@ -554,13 +554,13 @@ impl PendingSurfaceRead {
 - `visual_tree_surface_test.rs`: 区画・印・箱の持ち主が `VisualGraphics` と有効な描画面を持ち、WUC の描画面の画素（`ICompositionDrawingSurfaceInterop2::CopySurface`）が入れ物の読み戻しと一致する（9.4）。
 
 ### 実機
-- emo2 を実機で起動し、長い台詞をスクロールさせて、文字・矢印・スクロールが出ることと、区画の持ち主の `wintf::damage` の行に `shift_area > 0` の回が在ることを記録から確かめる（9.9）。
+- emo2 を実機で起動し、長い台詞をスクロールさせて、文字・矢印・スクロールが出ることと、区画の持ち主の `wintf::damage` の行に `shift_area > 0` の回が在ることを記録から確かめる（9.8）。
 
 ### 測りの関門（最初のタスク）
 research.md §8 の測っていない項目のうち、この設計が頼る 3 つを、最初のタスクの使い捨ての測り（WARP と実 GPU・本線に残さない）で確かめ、答えをタスクの記録と research.md に残す。
 1. **命令の列の再生**: 行の命令の列を `NEAREST_NEIGHBOR` で再生した画素が、⑴ 字・行の矩形の述語（3.4）を 4 つの拡大率・両方の書き方・色つきの字・行の中の印で満たし、⑵ 範囲だけの描き直しと全部の描きでバイトで一致するか。決めること: 補間を `NEAREST_NEIGHBOR` のままにするか（満たさなければ、どの件で崩れるかを持って設計へ戻る）。
 2. **行の範囲の重なり**: emo2 と StayseeBalloon の見本で、守りの余白を足さない行の範囲が隣の行と重なるか。決めること: 重なる行があっても帯の広げが全面へ届かず `shift_area > 0` が残るか（届くなら 2.3 の欠陥として設計へ戻る）。
-3. **自動の上げ下げの当たり方**: emo2 の既定の字の間隔で最後の行の節が上がるか、速い送りで送りの節が上がるか、上がったときの区画の行（`shift_area`）と読み戻し。決めること: 9.8 のテストの相の作り方（下の OPEN QUESTION 3）。
+3. **自動の上げ下げの当たり方**: emo2 の既定の字の間隔で最後の行の節が上がるか、速い送りで送りの節が上がるか、上がったときの区画の行（`shift_area`）と読み戻し。決めること: 9.7 のテストの相の作り方（下の OPEN QUESTION 3）。
 
 ## Migration Strategy
 
@@ -584,8 +584,8 @@ flowchart LR
 
 1. **送りの節そのものの自動の上げ（仮定 9 の広げ）**: 送りの節は位置が変わるたびに更新として数えられるので、1 秒に 8 回を越える送りが続くと、部分木ごと自分の描画面へ上がりうる（収まらない行が在る間は `out_of_bounds` で上がらない）。上がった間は区画の描画面に項が無く、区画の行に `shift_area` は出ない。**仮定**: 行の節と同じく wintf の普通の働きとして受け入れ、2.2・2.3 の「送りだけのフレーム」は送りの節が節の相に在るフレームで判定する。測りの関門 3 で emo2 の速さで起きるかを測る。
 2. **区画の置き場（仮定 2）**: 差し込み口そのものを持ち主にした（brief の「描画面の持ち主の直下」は採らない）。**仮定**: 開発者の討議で覆らない。
-3. **9.8 の相の作り方**: 上がった相の答えは、同じ時刻の列で同じ行を上げた新しい区画と比べる。**仮定**: 測りの関門 3 の結果で足場の手順だけが変わり、設計の形は変わらない。
-4. **wintf の `com/mod.rs` の 1 行**: `com/dxgi.rs` を消すと `pub mod dxgi;` の 1 行が消える（要件の「wintf で触るのは `readback.rs`・`com/dxgi.rs`・`com/wuc.rs` だけ」の外の 1 行）。**仮定**: 消すことの帰結として許す（同じウェーブのほかの 7 本は `com/` に触らない）。
+3. **9.7 の相の作り方**: 上がった相の答えは、同じ時刻の列で同じ行を上げた新しい区画と比べる。**決め**: 測りの関門 3 の結果で足場の手順だけが変わり、設計の形は変わらない。
+4. **wintf の `com/mod.rs` の 1 行**: `com/dxgi.rs` を消すと `pub mod dxgi;` の 1 行が消える（要件の「wintf で触るのは `readback.rs`・`com/dxgi.rs`・`com/wuc.rs` だけ」の外の 1 行）。**決め**: 消すことの帰結として許す（同じウェーブのほかの 7 本は `com/` に触らない・requirements.md の Adjacent expectations にも書いた）。
 5. **公開の口の形**: `TextSurface`・`MarkerSurface` の名を残し、読む口に `&World` を足す。先進坑の `old_side.rs` は追わない。**仮定**: 別のワークスペースで本線の門の外なので壊れたままでよい。
 6. **行の範囲に守りの余白を足さない**: 墨が測ったはみ出しの外へ出る書体が在れば、範囲だけの描き直しで欠ける（3.3 のテストが赤になって見つかる）。**仮定**: `GetOverhangMetrics`＋下線・帯の広げで足りる（測りの関門 1・2）。
 

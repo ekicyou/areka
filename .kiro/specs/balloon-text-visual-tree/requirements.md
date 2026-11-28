@@ -44,7 +44,7 @@
   - `wintf-visual-damage-redraw` の比べ・範囲・写しの決まりそのもの（足りない所が見つかったら wintf 側の spec へ申し送る）。
   - バルーンの枠の絵（emo-compose の合成と emo-present の節への写し）。
 - **Adjacent expectations**:
-  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側だけで、`visual/draw/` と `draw_content.rs` には触らない（同じウェーブの `draw-methods-blend` が口を足しうる所）。wintf で触るのは、読み戻しの口を足す `readback.rs` と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs` だけ（同じウェーブのほかの 7 本はどれも触らない）。
+  - wintf の描画の木（`wintf-visual-tree`・`wintf-d2d-composite-rules`・`wintf-visual-damage-redraw`）は使う側だけで、`visual/draw/` と `draw_content.rs` には触らない（同じウェーブの `draw-methods-blend` が口を足しうる所）。wintf で触るのは、読み戻しの口を足す `readback.rs`（と兄弟のテスト）と、供給面の口を消す `com/dxgi.rs`・`com/wuc.rs`・`com/mod.rs` の `pub mod dxgi;` の 1 行だけ（同じウェーブのほかの 7 本はどれも触らない）。
   - areka-runtime の結線の入口（`crates/areka-runtime/src/frame/scale_text.rs` の `connect_balloon_text`・`text_slot_view` の形）を今のまま保つ。
   - emo-present に部品を足すときは `mount.rs` から宣言し、`lib.rs` に触らない。
   - 本体の `crates/areka/src/mcp/dump_balloon.rs` は触る（`instant-to-interrupt-ticks` とは同じウェーブに置かない）。
@@ -169,8 +169,8 @@
 4. The 文字の層 shall 文字の区画・印・箱の文字の描画面が画面（WUC の木）へ出ることを、実のハードウェア GPU のテストで確かめる（`tech.md` の Testing「入れ物を通した描画面が画面に出るかは実 GPU」）。
 5. The 文字の層 shall 隠す・見せる・当たり・押下の届き方（Requirement 1.7・1.8・4.3〜4.5・5.2・5.3）を決定論のテストで固定する。
 6. When 移したことで、今の文字の層の作り（自前のスワップチェーン・面の中の写し・役割の入れ替え・提示）だけを固めるテストが成り立たなくなったとき, the 開発者 shall そのテストを陳腐化として取り下げ、ファイルごとに理由を記し、同じ振る舞い（画素・描き方の量）を固める新しいテストを Requirement 9.1〜9.3 に置く。
-8. The 文字の層 shall 時刻を差し込む決定論のテストで、行の節が上がった状態と戻った状態の両方について、Requirement 2.2・3.2〜3.4・8.2 を固定する。
-9. When 適合ゴースト emo2 を実機で起動して長い台詞をスクロールさせたとき, the areka shall 文字・矢印・スクロールを今と同じに見せ、`wintf::damage` の行で文字の区画の描画面の写し（`shift_area` が 0 より大きい回）を記録に残す。
+7. The 文字の層 shall 時刻を差し込む決定論のテストで、行の節が上がった状態と戻った状態の両方について、Requirement 2.2・3.2〜3.4・8.2 を固定する。
+8. When 適合ゴースト emo2 を実機で起動して長い台詞をスクロールさせたとき, the areka shall 文字・矢印・スクロールを今と同じに見せ、`wintf::damage` の行で文字の区画の描画面の写し（`shift_area` が 0 より大きい回）を記録に残す。
 
 ### Requirement 10: 保守の制約
 
@@ -195,4 +195,4 @@
 6. **印の当たりの読み先**（決まり）: 印の描画面の入れ物の α を GPU から読む（`HitTest::surface_alpha()`・128 未満は当たらない）。押下の振り分けも同じ所から読む。拡大率が整数でないときの縁の画素の違いは欠陥としない。箱の文字の当たり（字の矩形の集まり）は絵の α でないので、今のマスクの形のまま残す。
 7. **`dump_balloon` の待たない読み出し**（決まり）: 今と同じく UI スレッドで待たない。wintf の `readback.rs` に「積む」口と「待たずに覗く」口を足す（ウェーブの約束で禁じた `visual/draw/`・`draw_content.rs` の外）。口の形は設計で決める。
 8. **分割しない**（決まり）: 4 つの面を全部この仕様で移す。一度切り出した spec を規模で後から分けない方針と、どれか 1 つでも自前のスワップチェーンに残すと Requirement 1.4・2.7 が満たせないことによる（Boundary Context の Out of scope）。
-9. **自動の上げ下げ**（決まり）: 文字の行の節は wintf の普通の節として上がり・戻る（1 秒に 8 回で上げ・3 秒静かなら戻す）。文字のために止める仕組みを足さない（止める口を wintf に作る・`VisualGroup` に入れる・行ごとに描画面を持たせる、はどれも写しを効かなくするか今の形に合わせすぎる）。読み戻しは上がった行も重ねて読み、バイトの一致は上げ下げの状態が同じものどうしで比べる（Requirement 3.8・8.2・9.8）。
+9. **自動の上げ下げ**（決まり）: 文字の行の節は wintf の普通の節として上がり・戻る（1 秒に 8 回で上げ・3 秒静かなら戻す）。文字のために止める仕組みを足さない（止める口を wintf に作る・`VisualGroup` に入れる・行ごとに描画面を持たせる、はどれも写しを効かなくするか今の形に合わせすぎる）。読み戻しは上がった行も重ねて読み、バイトの一致は上げ下げの状態が同じものどうしで比べる（Requirement 3.8・8.2・9.7）。
