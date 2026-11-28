@@ -3,7 +3,7 @@
 > 1〜3 は別々のクレートを触るので互いに並走できる。4 から先は `areka-ghost` の結線が続くので順に進める。試験は兄弟のファイルに置き、名前に spec 名や要件の番号を書かない。
 
 - [ ] 1. sylphya の鍵の表の判定を正典のフルキーと読めない名前で正す
-- [ ] 1.1 (P) 運行の値の正典のフルキーの形の表を、ukadoc の原文を逐語で引いて固める
+- [x] 1.1 (P) 運行の値の正典のフルキーの形の表を、ukadoc の原文を逐語で引いて固める
   - 最初に ukadoc の `list_propertysystem` の原文（ukadoc の MCP）で、`surface.num`・`seriko.defaultsurface`・`animation.num`・`balloon.mousecursor` の族の綴りと、`bind.menu` がどの頭（`currentghost` の直下か `scope(*)` の下か）に付くかを逐語で引き、URL と引用を `research.md` に書き足す（関門。引けなければ表を固めずに止まって報告する）
   - 引いた綴りで、`SET_EFFECTIVE` の項目ごとにフルキーの形（選択子は `(*)`・`char*` は 1 桁以上の数字）を組で持つ表を `pub(crate)` で足す。先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）と、先送りの窓の重なり順の 1 行は載せない（sylphya のソースにその語を書かない）
   - `SET_EFFECTIVE`・`SOUND_PROP_NAMES` の説明文の「是正していない 2 点」と TODO を、是正した点と残した点（末尾形の当て方を残す理由）の記述に改める
@@ -147,3 +147,6 @@
   - 完了の姿: 上のクレートの試験・整形・lint が全部緑
   - _Dispatch: mechanical — 既存の試験を回して緑を確かめる_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 8.4_
+
+## Implementation Notes
+- `parse_dotted` は `index(*)` を断るので、`SET_EFFECTIVE_FULL_KEYS` の文字列を `PullShape::parse` に通さない。1.4 の当て方は `PullShape::of(&path)` と表の文字列を比べ、`(*)` と `char*`（1 桁以上の数字）は手で当てる

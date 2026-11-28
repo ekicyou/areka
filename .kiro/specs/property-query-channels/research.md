@@ -228,3 +228,23 @@
 - `currentghost.sound(要素名).サウンドプロパティ名` の要素名は「`\![sound,play,～]` などで指定したファイル名/パス/URLそのもの」。括弧の中に `.` が入るのは正典どおりで、`parse_dotted` が括弧の中の `.` でも切るのは正典に反する（設計の議題 7 の根拠）。
 - サウンドの書き込みについての注（`sound.pause.note`）は、SSP では書き込みが非同期で、直後の読みに映らないことがあると書く。本 spec では運行の値は断るので、要件と設計は変わらない。
 - フルキーの綴りは design.md の「SetEffectiveFullKeys」の注に、確かめた範囲と残りを書いた。
+
+## 11. フルキーの形の関門（実装の最初のタスク・ukadoc の MCP で逐語で引いた）
+
+引いた先はすべて `https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html`（ukadoc の MCP の `url`。旧来の `https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html` と同じ文書）の見出しのアンカー。
+
+- `#currentghost.scope-ID-.surface.num`: 見出し「currentghost.scope(ID).surface.num」・本文「現在のゴーストのスコープIDのサーフェスID。設定も可能で\s[]タグと同じ挙動になる。」
+- `#currentghost.scope-ID-.animation.num`: 見出し「currentghost.scope(ID).animation.num」・本文の設定の段「設定時：指定したアニメーションIDを追加で実行する。」
+- `#currentghost.scope-ID-.seriko.defaultsurface`: 見出し「currentghost.scope(ID).seriko.defaultsurface」・本文「現在のゴーストのデフォルトサーフェス。設定も可能。」
+- `#currentghost.mousecursor`: 本文「以降currentghost.mousecursor / currentghost.balloon.mousecursor で始まるプロパティに共通：」「[SET有効]」
+- `#currentghost.balloon.mousecursor`・`#currentghost.balloon.mousecursor.text`・`#currentghost.balloon.mousecursor.wait`・`#currentghost.balloon.mousecursor.arrow`: 見出しはこの 4 つの綴りそのまま（`currentghost.balloon.` の直下。`scope(ID)` は付かない）。
+- `#sakura.bind.menu`・`#kero.bind.menu`・`#char-star-.bind.menu`（汎用プロパティ名の節）: 本文の頭はどれも「（currentghostのみ有効）」。
+- `#menu`（同じ節）: 本文の頭は「（currentghost.shelllistのみ有効）」。
+- `#currentghost`: 見出し「currentghost.汎用プロパティ名」（汎用プロパティ名は `currentghost.` の直下に付く）。
+
+読み:
+
+- 基本 3 項（`surface.num`・`animation.num`・`seriko.defaultsurface`）はどれも `currentghost.scope(ID).` の下。
+- `balloon.mousecursor` の族の 4 つは `currentghost.balloon.` の直下（`scope(ID)` の下ではない）。
+- `bind.menu` の 3 つは `currentghost.` の直下に付く。`menu` が「currentghost.shelllistのみ有効」と頭を `shelllist` まで書き分けているのに対し、`bind.menu` は「currentghostのみ有効」なので、`shelllist` の下でも `scope(ID)` の下でもない。
+- 以上で design.md の「SetEffectiveFullKeys」の表の綴りはそのまま固まる。表は `crates/areka-sylphya/src/vocab/dotted.rs` の `SET_EFFECTIVE_FULL_KEYS`（`seriko.cursor.path` の 8・`menu` の 3・サウンドの 6 を含め計 36 の形）。
