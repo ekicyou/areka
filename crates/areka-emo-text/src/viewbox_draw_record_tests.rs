@@ -1,11 +1,11 @@
-//! 1 行の命令の列の記録と、既定の丸の印の焼いた絵（実 GPU で再生して読み戻す）。
+//! 1 行の命令の列の記録と、既定の丸の印の焼いた絵（実 GPU の D2D の的へ再生して読み戻す）。
 
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList, ID2D1Image,
+    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_COLR,
@@ -17,15 +17,15 @@ use wintf::com::d2d::D2D1DeviceContextExt;
 
 use super::ViewboxExecutor;
 use super::render::LineDraw;
-use super::test_support::{Rig, glyph_items, layout_frame, live_diff_model_font};
+use super::test_support::{Rig, draw_offscreen, glyph_items, layout_frame, live_diff_model_font};
 use super::underline::has_bitmap_formats;
+use crate::actor::test_support::physical;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::inline_marker::{InlineMarkerLook, MARKER_GLYPH};
 use crate::layout::WrapPlan;
 use crate::look::StyleTable;
 use crate::region::TextRegion;
 use crate::state::TextLayerConfig;
-use crate::surface::TextSurface;
 use crate::viewbox::{PxRect, line_range};
 use crate::writing::WritingMode;
 
@@ -39,7 +39,7 @@ const PAD: i32 = 16;
 
 /// 1 行目の描きの部品と行の範囲（送りを含まない区画の座標）を、本番と同じ実測の送り幅で組む。
 fn first_line(
-    rig: &Rig,
+    rig: &mut Rig,
     exec: &mut ViewboxExecutor,
     mode: WritingMode,
     k: f32,
@@ -55,7 +55,7 @@ fn first_line(
     let region = TextRegion::resolve(&model, REGION, mode);
     let styles = StyleTable::default();
     let factory = rig
-        .core
+        .core()
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();
@@ -84,40 +84,30 @@ fn first_line(
     (draw, range)
 }
 
-/// 命令の列を恒等の変換・`NEAREST_NEIGHBOR` で `offset` に置いて面へ描き、読み戻す。
+/// 命令の列を恒等の変換・`NEAREST_NEIGHBOR` で `offset` に置いて `size` の D2D の的へ描き、読み戻す。
 fn replay(
     exec: &mut ViewboxExecutor,
-    surface: &mut TextSurface,
+    size: (u32, u32),
     list: &ID2D1CommandList,
     offset: (i32, i32),
 ) -> Vec<u8> {
-    let surface = surface.legacy_mut().expect("自前の供給面");
-    let target = exec.target_for(surface.back_tex()).expect("描き先");
-    // SAFETY: 生きている DC と描き先。描いた後に的を外す。
-    unsafe {
-        exec.dc.SetTarget(&target);
-        exec.dc.BeginDraw();
-    }
-    exec.dc.clear(None);
-    exec.dc.set_transform(&Matrix3x2::identity());
-    // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
-    unsafe {
-        exec.dc.DrawImage(
-            list,
-            Some(&Vector2 {
-                X: offset.0 as f32,
-                Y: offset.1 as f32,
-            }),
-            None,
-            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-            D2D1_COMPOSITE_MODE_SOURCE_OVER,
-        );
-        let end = exec.dc.EndDraw(None, None);
-        exec.dc.SetTarget(None::<&ID2D1Image>);
-        end.expect("EndDraw(再生)");
-    }
-    surface.flip();
-    surface.read_back().expect("read_back")
+    let dc = exec.dc.clone();
+    draw_offscreen(&dc, size, || {
+        dc.set_transform(&Matrix3x2::identity());
+        // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
+        unsafe {
+            dc.DrawImage(
+                list,
+                Some(&Vector2 {
+                    X: offset.0 as f32,
+                    Y: offset.1 as f32,
+                }),
+                None,
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                D2D1_COMPOSITE_MODE_SOURCE_OVER,
+            );
+        }
+    })
 }
 
 fn assert_on_surface(rect: PxRect, (w, h): (u32, u32)) {
@@ -141,10 +131,10 @@ fn recorded_ink_stays_inside_the_line_range_and_declares_range_independence() {
     let mut rig = Rig::new();
     for mode in MODES {
         for k in SCALES {
-            let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-            let mut surface = rig.attach_legacy(CANVAS, k);
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            let size = physical(CANVAS, k);
             let (draw, range) = first_line(
-                &rig,
+                &mut rig,
                 &mut exec,
                 mode,
                 k,
@@ -154,10 +144,10 @@ fn recorded_ink_stays_inside_the_line_range_and_declares_range_independence() {
             );
             let recorded = exec.record_line(&draw, k).expect("記録");
             assert!(recorded.range_independent, "{mode:?} k={k}: 宣言は真");
-            let px = replay(&mut exec, &mut surface, &recorded.list, (PAD, PAD));
-            let (w, _) = surface.size();
+            let px = replay(&mut exec, size, &recorded.list, (PAD, PAD));
+            let (w, _) = size;
             let inside = range.translate(PAD, PAD);
-            assert_on_surface(inside, surface.size());
+            assert_on_surface(inside, size);
             let mut ink = 0;
             for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
                 if p[3] == 0 {
@@ -178,15 +168,15 @@ fn recorded_ink_stays_inside_the_line_range_and_declares_range_independence() {
 /// 行の中の印の絵を描く行は宣言が偽。
 #[test]
 fn image_marker_line_does_not_declare_range_independence() {
-    let rig = Rig::new();
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut rig = Rig::new();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let green = Arc::new(MarkerImage {
         width: 4,
         height: 4,
         bgra: [0u8, 255, 0, 255].repeat(16),
     });
     let (draw, _) = first_line(
-        &rig,
+        &mut rig,
         &mut exec,
         WritingMode::HorizontalTb,
         1.5,
@@ -201,10 +191,10 @@ fn image_marker_line_does_not_declare_range_independence() {
 /// 同じ鍵の丸の絵は作り直さず、置く矩形は整数の物理ピクセルで一辺 2(⌈半径⌉+1)+1。
 #[test]
 fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
-    let rig = Rig::new();
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut rig = Rig::new();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let (draw, _) = first_line(
-        &rig,
+        &mut rig,
         &mut exec,
         WritingMode::HorizontalTb,
         1.25,
@@ -249,10 +239,10 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
     let mut rig = Rig::new();
     for mode in MODES {
         for k in SCALES {
-            let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-            let mut surface = rig.attach_legacy(CANVAS, k);
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            let size = physical(CANVAS, k);
             let (draw, range) = first_line(
-                &rig,
+                &mut rig,
                 &mut exec,
                 mode,
                 k,
@@ -261,7 +251,6 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
                 false,
             );
             let recorded = exec.record_line(&draw, k).expect("記録");
-            let size = surface.size();
             let shots: Vec<Vec<u8>> = [0, 37, 61]
                 .into_iter()
                 .map(|s| {
@@ -269,7 +258,7 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
                         WritingMode::HorizontalTb => (PAD, PAD + s),
                         _ => (PAD + s, PAD),
                     };
-                    let px = replay(&mut exec, &mut surface, &recorded.list, offset);
+                    let px = replay(&mut exec, size, &recorded.list, offset);
                     crop(&px, size, range.translate(offset.0, offset.1))
                 })
                 .collect();

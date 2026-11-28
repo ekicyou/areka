@@ -70,7 +70,7 @@ fn draw(
 }
 
 fn line_nodes(world: &World, surface: &TextSurface) -> Vec<Entity> {
-    let scroll = surface.scroll_node().expect("送りの節");
+    let scroll = surface.scroll_node();
     world
         .get::<Children>(scroll)
         .map(|c| c.iter().copied().collect())
@@ -139,7 +139,7 @@ fn scroll_only_frame_records_no_line_and_moves_the_scroll_node() {
         );
         let committed = exec.scroll_state().committed;
         assert_ne!(committed, 0);
-        let scroll = surface.scroll_node().expect("送りの節");
+        let scroll = surface.scroll_node();
         let offset = world.get::<Arrangement>(scroll).expect("配置").offset;
         let (x, y) = block_axis_vector(mode, committed);
         assert_eq!((offset.x, offset.y), (x as f32, y as f32), "{mode:?}");
@@ -178,7 +178,7 @@ fn unchanged_frame_writes_no_component_and_logs_no_region_damage() {
             "行の中身を書かない"
         );
     }
-    let scroll = surface.scroll_node().expect("送りの節");
+    let scroll = surface.scroll_node();
     assert!(
         !world
             .entity(scroll)

@@ -1,13 +1,13 @@
 use super::ViewboxExecutor;
 use super::nodes::LineNodes;
+use crate::actor::TextSlotBinding;
 use crate::actor::test_support::{
     ecs_world, make_dispatcher_and_compositor, physical, render_frame, spawn_region_owner,
     spawn_reserved_slot,
 };
-use crate::actor::{ResolvedBalloonText, TextSlotBinding};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
-use crate::draw::{DrawExecutor, FontCatalog, ResolvedFont};
+use crate::draw::{FontCatalog, ResolvedFont};
 use crate::layout::{
     GlyphMetrics, LayoutEngine, PositionedGlyph, PositionedLine, VisibleWindow, WrapPlan,
 };
@@ -24,41 +24,28 @@ use areka_parsers::balloon::{
 use areka_sakura::cluster::{cluster_count, clusters};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
 use bevy_ecs::prelude::{Entity, World};
-use sample_ghost_kit::SampleRoot;
-use std::path::PathBuf;
-use std::sync::LazyLock;
-use windows::UI::Composition::Compositor;
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1CommandList};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ,
+    ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::world::EcsWorld;
-
-/// emo2 検体。`Drop` が複製を消すため、一時値にせずプロセス寿命で保持する。
-/// 保持を本ファイル 1 か所に束ねるので、複製も lib テストバイナリあたり 1 回で済む。
-static EMO2: LazyLock<SampleRoot> =
-    LazyLock::new(|| SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体"));
-
-/// emo2 が同時にインストールするバルーンのフォルダ（自分でパスを継ぎ足さない）。
-pub(super) fn emo2_balloon_root() -> PathBuf {
-    EMO2.balloon("emo2-kakukaku")
-        .expect("emo2 の同梱バルーン")
-        .to_path_buf()
-}
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
 ///
 /// 区画（[`Rig::attach`]・[`Rig::region`]）は、wintf の段を持つ木の世界（[`Rig::tree_world`]）に置き、
 /// その世界の装置（[`Rig::core`]）で記録する（装置が違う命令の列は描けない）。
-/// `core` と `world` は見本（`DrawExecutor`）と比べる自前の供給面（[`Rig::attach_legacy`]）の道だけが使う。
 pub(crate) struct Rig {
     // 木の世界の WUC の資源を dispatcher より先に落とす。
     tree: Option<EcsWorld>,
     // 木の世界の命令の列を記録した実行部（記録の DC）は木の世界より後に落とす。
     kept: Vec<ViewboxExecutor>,
     pub(crate) _dq: windows::System::DispatcherQueueController,
-    pub(crate) compositor: Compositor,
-    pub(crate) core: GraphicsCore,
-    pub(crate) world: World,
 }
 
 /// 区画の持ち主と、その送りの節の下の行の節の同期の部品。
@@ -69,15 +56,11 @@ pub(crate) struct Region {
 
 impl Rig {
     pub(crate) fn new() -> Rig {
-        let (_dq, compositor) = make_dispatcher_and_compositor();
-        let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
+        let (_dq, _compositor) = make_dispatcher_and_compositor();
         Rig {
             tree: None,
             kept: Vec::new(),
             _dq,
-            compositor,
-            core,
-            world: World::new(),
         }
     }
 
@@ -123,22 +106,6 @@ impl Rig {
         render_frame(world);
         surface.read_back(world).expect("read_back 失敗")
     }
-
-    /// 窓を組み、image px 原寸と k から自前の供給面の TextSurface を窓の子として装着する
-    /// （物理寸＝ceil(image × k)・offset (0,0)・見本と比べる檻だけ）。
-    pub(crate) fn attach_legacy(&mut self, image_size: (u32, u32), k: f32) -> TextSurface {
-        let (window, _slot) = spawn_reserved_slot(&mut self.world);
-        TextSurface::attach_legacy_window_child(
-            &mut self.world,
-            window,
-            0,
-            &self.compositor,
-            &self.core,
-            physical(image_size, k),
-            (0.0, 0.0),
-        )
-        .expect("TextSurface::attach_legacy_window_child 失敗")
-    }
 }
 
 /// テスト用 BalloonModel（幾何のみ・origin (0,0)・font 高さ指定可・validrect 全域）。
@@ -159,8 +126,7 @@ pub(crate) fn geo_model(font_height: Option<u32>) -> BalloonModel {
 /// 明示すると宣言がそのまま用いられて面の左上から書き始まり、vertical_rl は列送りが −x ゆえ列が面外
 /// （負の x）へ描かれてしまう。そのため origin は None にして、未宣言時の縮退＝書字開始角
 /// （horizontal_tb/vertical_lr＝validrect 左上・vertical_rl＝右上）へ委ねる。
-/// 既定フォントは `name=None`＝ＭＳ ゴシック（非 default フォント/大サイズで AA こぼれガード
-/// `DIRTY_GUARD_IMG_PX` の実効性を byte 等価で検証するため）。
+/// 既定フォントは `name=None`＝ＭＳ ゴシック。
 pub(super) fn live_diff_model_font(name: Option<&str>, font_height: Option<u32>) -> BalloonModel {
     BalloonModel::new(
         WindowPosition::new(None, None),
@@ -221,7 +187,7 @@ pub(super) fn require_segoe_ui_emoji(fonts: &FontCatalog) {
 
 /// ブロック軸（行送り軸）方向のインク範囲 `(near, far)`（物理 px・両端含む・インクなしは `None`）。
 /// horizontal_tb＝y（上端〜下端）・vertical_rl/lr＝x（左端〜右端）——スクロールで content が
-/// 動く軸。k≠1.0 の許容差比較で oracle と viewbox のインク位置差を測る。
+/// 動く軸。k≠1.0 の許容差比較でインク位置差を測る。
 pub(super) fn block_axis_ink_span(
     bytes: &[u8],
     w: u32,
@@ -257,30 +223,6 @@ pub(super) fn block_axis_ink_span_in(
         }
     }
     lo.map(|l| (l, hi))
-}
-
-/// emo2 の同梱バルーン（`descript.txt`＋`balloons0s.txt`）を実ファイルから読み、balloon 画像
-/// 原寸（surface0＝400×224）で解いた文字の設定（Yu Gothic UI・validrect 320×122）。
-pub(super) fn emo2_balloon_text() -> ResolvedBalloonText {
-    let fixture_dir = emo2_balloon_root();
-    let read_dec = |name: &str| -> String {
-        let bytes = std::fs::read(fixture_dir.join(name))
-            .unwrap_or_else(|e| panic!("fixture {name} 読取失敗: {e}"));
-        areka_parsers::charset::decode(&bytes, areka_parsers::charset::DefaultEncoding::Utf8)
-    };
-    let model = areka_parsers::balloon::parse_str(
-        &read_dec("descript.txt"),
-        Some(&read_dec("balloons0s.txt")),
-    );
-    ResolvedBalloonText::resolve(&model, (400, 224))
-}
-
-/// 描画範囲（validrect）の寸を整数へ切り上げたもの（k=1 の供給面の物理寸）。
-pub(super) fn region_extent(region: &TextRegion) -> (u32, u32) {
-    (
-        (region.right() - region.left()).ceil() as u32,
-        (region.bottom() - region.top()).ceil() as u32,
-    )
 }
 
 /// example の共有の台本（行 1「おっはよー！」・行 2「めっちゃええ朝やん！」・行 3「今日もいくでー！」・
@@ -356,74 +298,96 @@ pub(super) fn state_frame(
     (visible, lines, canvas, window)
 }
 
-/// 見本（全域再描画の [`DrawExecutor`]・front へ焼く）と viewbox（ダーティ描画・back へ焼いて
-/// flip）を同じ寸の 2 面へ装着した対。どちらも read_back は front を読むので直接比べられる。
-pub(crate) struct RenderPair {
-    /// 見本の供給面。
-    pub(crate) oracle_surface: TextSurface,
-    /// viewbox の供給面。
-    pub(crate) viewbox_surface: TextSurface,
-    /// 比較専用の見本。
-    pub(crate) oracle: DrawExecutor,
-    /// 本番の実行部。
-    pub(crate) viewbox: ViewboxExecutor,
+/// 新しい区画と実行部へ 1 フレームだけ描いた画素（積み上げた区画の画素と比べる基準）。
+pub(crate) fn fresh_pixels(
+    rig: &mut Rig,
+    image: (u32, u32),
+    canvas: &ContentCanvas,
+    window: &VisibleWindow,
+    font: &ResolvedFont,
+    mode: WritingMode,
+    contract: &ScaleContract,
+) -> Vec<u8> {
+    let mut surface = rig.attach(image, contract.scale);
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    exec.render(
+        canvas,
+        window,
+        font,
+        mode,
+        contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("render 失敗");
+    let pixels = rig.read(&surface);
+    rig.keep(exec);
+    pixels
 }
 
-impl RenderPair {
-    /// `rig` へ同じ寸（ceil(image × k)）の 2 面を装着し、両実行部を作る。
-    pub(crate) fn attach(rig: &mut Rig, image: (u32, u32), k: f32) -> RenderPair {
-        RenderPair {
-            oracle_surface: rig.attach_legacy(image, k),
-            viewbox_surface: rig.attach_legacy(image, k),
-            oracle: DrawExecutor::new(&rig.core).expect("DrawExecutor::new 失敗"),
-            viewbox: ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗"),
-        }
+/// 物理寸 `size` の D2D の的へ、透明に消してから `draw` で描き、密な BGRA（幅×4 バイトの行）で
+/// 読み戻す。記録した命令の列の再生と、D2D の直描きとの対照に使う（区画も木も通さない）。
+pub(crate) fn draw_offscreen(
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+    draw: impl FnOnce(),
+) -> Vec<u8> {
+    let (w, h) = size;
+    let props = |options| D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+        bitmapOptions: options,
+        colorContext: std::mem::ManuallyDrop::new(None),
+    };
+    let extent = D2D_SIZE_U {
+        width: w,
+        height: h,
+    };
+    // SAFETY: 的の bitmap を作り、生きている DC の的にして 1 回の BeginDraw/EndDraw の間だけ描く。
+    // `props` は各呼び出しの間だけ生きれば足りる。
+    let target = unsafe {
+        dc.CreateBitmap(extent, None, 0, &props(D2D1_BITMAP_OPTIONS_TARGET))
+            .expect("target")
+    };
+    // SAFETY: 生きている DC に生きている的を設定して描き始め、`draw` の後で必ず EndDraw と的の解除を呼ぶ。
+    unsafe {
+        dc.SetTarget(&target);
+        dc.BeginDraw();
+        dc.Clear(None);
     }
+    draw();
+    // SAFETY: 直前の BeginDraw と対の EndDraw と、的の解除。
+    let end = unsafe { dc.EndDraw(None, None) };
+    unsafe { dc.SetTarget(None::<&ID2D1Image>) };
+    end.expect("EndDraw");
 
-    /// 同じ canvas・可視窓を両方へ描き、読み戻し `(見本, viewbox)` を返す。
-    pub(crate) fn render(
-        &mut self,
-        label: &str,
-        canvas: &ContentCanvas,
-        window: &VisibleWindow,
-        font: &ResolvedFont,
-        mode: WritingMode,
-        contract: &ScaleContract,
-    ) -> (Vec<u8>, Vec<u8>) {
-        self.oracle
-            .render(
-                canvas,
-                window,
-                font,
-                mode,
-                contract,
-                &mut self.oracle_surface,
+    // SAFETY: CPU 読み出し用の bitmap へ的を写し、`Map` が返す行の並び（pitch 以上の幅）を
+    // 幅×4 バイトずつ読んで `Unmap` する。写像は `Unmap` まで有効。
+    unsafe {
+        let cpu = dc
+            .CreateBitmap(
+                extent,
+                None,
+                0,
+                &props(D2D1_BITMAP_OPTIONS_CANNOT_DRAW | D2D1_BITMAP_OPTIONS_CPU_READ),
             )
-            .unwrap_or_else(|e| panic!("{label}: オラクル render 失敗: {e:?}"));
-        self.viewbox
-            .render(
-                canvas,
-                window,
-                font,
-                mode,
-                contract,
-                &mut self.viewbox_surface,
-                &mut World::new(),
-            )
-            .unwrap_or_else(|e| panic!("{label}: viewbox render 失敗: {e:?}"));
-        let ob = self
-            .oracle_surface
-            .legacy()
-            .expect("自前の供給面")
-            .read_back()
-            .unwrap_or_else(|e| panic!("{label}: オラクル read_back 失敗: {e:?}"));
-        let vb = self
-            .viewbox_surface
-            .legacy()
-            .expect("自前の供給面")
-            .read_back()
-            .unwrap_or_else(|e| panic!("{label}: viewbox read_back 失敗: {e:?}"));
-        (ob, vb)
+            .expect("cpu bitmap");
+        cpu.CopyFromBitmap(None, &target, None)
+            .expect("CopyFromBitmap");
+        let mapped = cpu.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+        let stride = w as usize * 4;
+        let mut dense = Vec::with_capacity(stride * h as usize);
+        for y in 0..h as usize {
+            let row =
+                std::slice::from_raw_parts(mapped.bits.add(y * mapped.pitch as usize), stride);
+            dense.extend_from_slice(row);
+        }
+        cpu.Unmap().expect("Unmap");
+        dense
     }
 }
 

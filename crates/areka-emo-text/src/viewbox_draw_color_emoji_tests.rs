@@ -50,9 +50,9 @@ fn model(color: FontColor) -> BalloonModel {
 
 /// 各テストの先頭: リグを作り、Segoe UI Emoji が引けることを判定する（無ければ理由つきで失敗）。
 fn rig_with_emoji_font() -> Rig {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let factory = rig
-        .core
+        .core()
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗");
     let fonts = FontCatalog::new(factory).expect("FontCatalog::new 失敗");
@@ -217,7 +217,7 @@ fn hovered_choice_keeps_emoji_own_colors() {
     let region = TextRegion::resolve(&model, IMAGE, mode);
     let contract = ScaleContract::new(1.0, None);
     let factory = rig
-        .core
+        .core()
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();

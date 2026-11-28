@@ -1,17 +1,13 @@
 //! 箱の文字の描画面の持ち主をシェルの窓の直接の子として挿す・消す口と、字の矩形の当たりのマスク。
-//!
-//! `surface_swapchain.rs` の子（`#[path]`）。比べの古いテストのために、自前の供給面を窓の子として挿す口も残る。
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::sync::Arc;
-use windows::UI::Composition::Compositor;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
-use wintf::ecs::{AlphaMaskResource, GraphicsCore, HitTest, OwnSurface, Visual, VisualGraphics};
+use wintf::ecs::{AlphaMaskResource, HitTest, OwnSurface, Visual};
 
-use super::super::{FixedOverlaySeam, Kind, TextSurface, spawn_scroll_node};
-use super::{SwapChainSurface, physical_arrangement};
+use super::{FixedOverlaySeam, Kind, TextSurface, physical_arrangement, spawn_scroll_node};
 use crate::TextLayerError;
 use crate::choice::HitRectPx;
 use crate::viewbox_draw::nodes::LineNodes;
@@ -178,83 +174,6 @@ impl TextSurface {
 pub(crate) fn despawn_box_owner(world: &mut World, owner: Entity) {
     if !world.despawn(owner) {
         tracing::warn!(?owner, "箱の文字の面の持ち主が既に居ない");
-    }
-}
-
-impl SwapChainSurface {
-    /// 箱の文字の面の装着（UI スレッド・`&mut World`）: 供給面を作り、
-    /// **シェルの窓の直接の子**の entity（`Visual`＋`VisualGraphics`＋物理 px の `Arrangement`＋
-    /// 字の矩形のマスクの当たり判定）として窓の `Children` の `index` 番目へ挿す（`index` が子の数を
-    /// 超えれば末尾）。
-    ///
-    /// 当たり判定は表示されている字の矩形の集まりで、装着の時は 0 個（何も受けない）。提示が
-    /// [`Self::set_hit_cells`] で入れ替える。届くかどうかはシェルの絵とこの矩形で決まる。
-    /// 面は透明で始まり、背景の絵を描かない。作った entity は面が持ち、
-    /// [`Self::despawn_window_child`] で消す。
-    pub fn attach_window_child(
-        world: &mut World,
-        window: Entity,
-        index: usize,
-        compositor: &Compositor,
-        core: &GraphicsCore,
-        physical_size: (u32, u32),
-        physical_offset: (f32, f32),
-    ) -> Result<SwapChainSurface, TextLayerError> {
-        if world.get_entity(window).is_err() {
-            tracing::error!(
-                ?window,
-                "シェルの窓の entity が World に存在しない（箱の文字の面を装着できない）"
-            );
-            return Err(TextLayerError::Device {
-                hresult: 0,
-                context: "shell window entity not found",
-            });
-        }
-        let (mut surface, wuc_visual) = Self::create(compositor, core, physical_size)?;
-        // 既に子である entity の並べ替え（bevy の `place`）は範囲外の位置で panic するので、
-        // 挿す前の子の数で切り詰める（超えれば末尾）。
-        let index = index.min(world.get::<Children>(window).map_or(0, |c| c.len()));
-        let child = world
-            .spawn((
-                Name::new("emo-text-box-surface"),
-                Visual::default(),
-                VisualGraphics::new(wuc_visual),
-                physical_arrangement(physical_size, physical_offset),
-                box_hit_components(physical_size),
-                ChildOf(window),
-            ))
-            .id();
-        world.entity_mut(window).insert_child(index, child);
-        world.flush();
-        surface.window_child = Some(child);
-        Ok(surface)
-    }
-
-    /// 窓の子の面の片付け: 窓の子の entity を消す（`ChildOf` により窓の `Children` からも外れる）。
-    pub fn despawn_window_child(self, world: &mut World) {
-        let Some(entity) = self.window_child else {
-            tracing::warn!("despawn_window_child: 窓の子を持たない面は消さない");
-            return;
-        };
-        if !world.despawn(entity) {
-            tracing::warn!(
-                ?entity,
-                "despawn_window_child: 箱の文字の面の entity が既に居ない"
-            );
-        }
-    }
-
-    /// 箱の文字の面の当たり判定を、表示されている字の矩形の集まり（面の左上を原点とする物理 px）へ
-    /// 合わせる。前に焼いた集まりと同じなら何もしない。
-    pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
-        if let Some(entity) = self.window_child {
-            self.hit_mask.update(world, entity, self.size, cells);
-        }
-    }
-
-    /// 窓の子として装着した面の entity。
-    pub fn window_child(&self) -> Option<Entity> {
-        self.window_child
     }
 }
 

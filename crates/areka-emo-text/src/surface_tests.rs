@@ -106,7 +106,7 @@ fn attached_region_subtree_is_only_the_scroll_node_and_its_line_nodes() {
         Some("emo-text-layer-slot")
     );
 
-    let scroll = surface.scroll_node().expect("送りの節");
+    let scroll = surface.scroll_node();
     assert_eq!(
         children(world, slot),
         vec![scroll],

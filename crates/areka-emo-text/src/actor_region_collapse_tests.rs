@@ -441,7 +441,7 @@ mod release {
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
 
         let surface = TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("装着");
-        let scroll = surface.scroll_node().expect("送りの節");
+        let scroll = surface.scroll_node();
         assert!(world.get::<OwnSurface>(slot).is_some());
 
         surface.release(&mut world);
@@ -469,10 +469,7 @@ mod release {
             vec![slot, frame],
             "付け直しても差し込み口は枠の面より手前"
         );
-        assert_eq!(
-            window_children(&world, slot),
-            vec![again.scroll_node().expect("新しい送りの節")]
-        );
+        assert_eq!(window_children(&world, slot), vec![again.scroll_node()]);
     }
 
     /// 箱の文字の面は持ち主の部分木ごと消える（差し込み口には触れない）。

@@ -683,11 +683,11 @@ fn at_prefix_offenders<'a>(sources: &[(&'a str, &str)]) -> Vec<&'a str> {
 /// `SetFontFamilyName`（[`DECORATION_SOURCES`]）。1 つでも見ない檻では違反が素通りする。
 #[test]
 fn at_prefixed_font_name_generation_is_absent_from_production_source() {
-    // 空振り防止: draw.rs には素の `@`（束縛パターン）が現に在る。`@` が 1 個も無いから
-    // 緑、という無意味な緑ではないことを先に示す。
+    // 空振り防止: 走査する入口の関数が draw.rs に現に在る。走査面が空だから緑、という
+    // 無意味な緑ではないことを先に示す。
     assert!(
-        draw_rs().contains('@'),
-        "draw.rs に `@` が 1 個も無い——この檻は空振りしている可能性がある"
+        draw_rs().contains("fn try_create_format("),
+        "draw.rs から家族名の入口 `try_create_format` が消えた——この檻は空振りしている可能性がある"
     );
     assert!(
         DECORATION_SOURCES[0].1.contains("SetFontFamilyName("),

@@ -1,18 +1,16 @@
 //! 箱の文字の面（シェルの窓の直接の子）の装着と片付けの檻。
 //!
-//! GPU/WUC は headless 実資源（`GraphicsCore::new`・`surface.rs` の既存テストと同じ方針）。
+//! World だけで組む（GPU を使わない）。
 
 use super::*;
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 
-use wintf::ecs::{Arrangement, GraphicsCommandList, HitTest, Visual};
+use wintf::ecs::{Arrangement, GraphicsCommandList, HitTest, OwnSurface, Visual};
 
 use crate::actor::TextSlotBinding;
-use crate::actor::test_support::{
-    make_dispatcher_and_compositor, spawn_reserved_slot, window_children,
-};
+use crate::actor::test_support::{spawn_reserved_slot, window_children};
 
 /// 窓と、その直接の子 2 つ（差し込み口・絵）を組む。返り値は (window, slot, picture)。
 fn spawn_window_with_slot_and_picture(world: &mut World) -> (Entity, Entity, Entity) {
@@ -25,25 +23,14 @@ fn spawn_window_with_slot_and_picture(world: &mut World) -> (Entity, Entity, Ent
 }
 
 /// 窓の子の面は、指定の並び位置（差し込み口の直後＝1）に挿さり、字の矩形 0 個のマスクの当たり判定を持ち、
-/// 物理 px の位置と大きさを持ち、透明で始まる。片付けると entity が消え、窓の子の並びから外れる。
+/// 物理 px の位置と大きさを持つ描画面の持ち主になる。片付けると entity が消え、窓の子の並びから外れる。
 #[test]
 fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanup() {
-    let (_dq, compositor) = make_dispatcher_and_compositor();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface = SwapChainSurface::attach_window_child(
-        &mut world,
-        window,
-        1,
-        &compositor,
-        &core,
-        (5, 4),
-        (12.0, 7.0),
-    )
-    .expect("attach_window_child 失敗");
+    let surface = TextSurface::attach_window_child(&mut world, window, 1, (5, 4), (12.0, 7.0))
+        .expect("attach_window_child 失敗");
     let child = surface
         .window_child()
         .expect("窓の子の面は自分の entity を持つ");
@@ -82,21 +69,15 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
     assert_eq!((arr.size.width, arr.size.height), (5.0, 4.0));
     assert_eq!((arr.offset.x, arr.offset.y), (12.0, 7.0));
     assert!(
-        world
-            .get::<VisualGraphics>(child)
-            .is_some_and(|vg| vg.is_valid()),
-        "自前 brush を装着した VisualGraphics を持つ"
+        world.get::<OwnSurface>(child).is_some(),
+        "描画面の持ち主（wintf が描画面を持たせる）"
     );
     assert!(
         world.get::<GraphicsCommandList>(child).is_none(),
         "GraphicsCommandList は持たない（背景の絵を描かない）"
     );
 
-    let bytes = surface.read_back().expect("read_back 失敗");
-    assert_eq!(bytes.len(), 5 * 4 * 4);
-    assert!(bytes.iter().all(|&b| b == 0), "窓の子の面は透明で始まる");
-
-    surface.despawn_window_child(&mut world);
+    surface.release(&mut world);
     assert!(
         world.get_entity(child).is_err(),
         "片付けで窓の子の entity が消える"
@@ -111,22 +92,11 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
 /// 並び位置が子の数を超えるときは末尾へ挿さる（`surface_window_child.rs` が子の数で切り詰める）。
 #[test]
 fn window_child_index_past_end_is_clamped_to_last() {
-    let (_dq, compositor) = make_dispatcher_and_compositor();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface = SwapChainSurface::attach_window_child(
-        &mut world,
-        window,
-        99,
-        &compositor,
-        &core,
-        (2, 2),
-        (0.0, 0.0),
-    )
-    .expect("attach_window_child 失敗");
+    let surface = TextSurface::attach_window_child(&mut world, window, 99, (2, 2), (0.0, 0.0))
+        .expect("attach_window_child 失敗");
     let child = surface.window_child().expect("entity を持つ");
     assert_eq!(window_children(&world, window), vec![slot, picture, child]);
 }
@@ -134,25 +104,14 @@ fn window_child_index_past_end_is_clamped_to_last() {
 /// 窓の entity が居ないときは panic せず `Device` の誤りを返し、子を作らない（log-first）。
 #[test]
 fn window_child_attach_fails_without_panic_when_window_missing() {
-    let (_dq, compositor) = make_dispatcher_and_compositor();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-
     let mut world = World::new();
     let window = world.spawn_empty().id();
     world.despawn(window);
     let before = world.query::<Entity>().iter(&world).count();
 
-    let err = SwapChainSurface::attach_window_child(
-        &mut world,
-        window,
-        0,
-        &compositor,
-        &core,
-        (2, 2),
-        (0.0, 0.0),
-    )
-    .err()
-    .expect("窓が居なければ Err");
+    let err = TextSurface::attach_window_child(&mut world, window, 0, (2, 2), (0.0, 0.0))
+        .err()
+        .expect("窓が居なければ Err");
     assert!(matches!(err, TextLayerError::Device { .. }), "{err:?}");
     assert_eq!(
         world.query::<Entity>().iter(&world).count(),

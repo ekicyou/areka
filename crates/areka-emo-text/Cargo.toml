@@ -25,9 +25,9 @@ areka-actor = { path = "../areka-actor" }
 # balloon model の正本（BalloonModel＋writing_mode 転記フィールド——design.md「依存方向（強制）」
 # areka-parsers → areka-emo-text・parser は転記に徹し解釈は本 crate writing.rs）。
 areka-parsers = { path = "../areka-parsers" }
-# COM 層（surface.rs）の供給面ヘルパ（com/dxgi::create_composition_swap_chain・
-# com/wuc::CompositorInteropExt）と ECS コンポーネント（VisualGraphics/Arrangement）・
-# GraphicsCore（design.md Allowed Dependencies。テキスト widget 系 system は実行時依存にしない）。
+# 描画面の持ち主の ECS コンポーネント（OwnSurface/Arrangement/Visual 系）・読み戻しの口
+# （enqueue_surface_read）・GraphicsCore（design.md Allowed Dependencies。
+# テキスト widget 系 system は実行時依存にしない）。
 wintf = { path = "../wintf" }
 # slot entity への装着（&mut World insert）・TextSlotBinding の Entity（design.md Allowed Dependencies）。
 bevy_ecs = { workspace = true }
@@ -36,8 +36,8 @@ bevy_ecs = { workspace = true }
 # のみを引く（同じ design.md の `features=["vendored-models"]` を CLI 非取込へ精緻化・`lib.rs` の budouy spike で確認済み）。
 # vendored-models＝既定日本語モデル同梱でネットワーク/ファイル I/O 不要（オフライン CI 整合・同じ spec の 8.1）。
 budouy = { version = "0.2.2", default-features = false, features = ["std", "vendored-models"] }
-# COM 層（surface.rs）は D3D11/DXGI 直呼び（CopyResource/Map/Present・IDXGISwapChain1 等）を要する。
-# workspace 既定へ `Win32_Graphics_Dxgi`（swap chain 本体の型）を上乗せする。
+# COM 層は的の bitmap の画素形式 `DXGI_FORMAT_B8G8R8A8_UNORM`（`Win32_Graphics_Dxgi_Common`）を使う。
+# workspace 既定へ `Win32_Graphics_Dxgi` を上乗せする。
 windows = { workspace = true, features = ["Win32_Graphics_Dxgi"] }
 # 下線を集める受け手（IDWriteTextRenderer）の `#[implement]`（spec: areka-P0-balloon-text-bugs 要件 3.2）。
 # 版は書かない＝ワークスペースのピン（`windows` と同じ 0.62 の系列）。0.100 系は互換が無いので取らない。

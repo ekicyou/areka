@@ -9,20 +9,16 @@ use bevy_ecs::world::World;
 use tracing::warn;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Bitmap1,
-    ID2D1Brush, ID2D1Image, ID2D1SolidColorBrush,
+    D2D1_ELLIPSE, ID2D1Bitmap1, ID2D1Brush, ID2D1SolidColorBrush,
 };
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_RANGE, IDWriteTextFormat, IDWriteTextLayout,
 };
 use windows::core::IUnknown;
-use windows_numerics::{Matrix3x2, Vector2};
+use windows_numerics::Vector2;
 use wintf::com::d2d::D2D1DeviceContextExt;
 
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles};
-use super::none_err;
-use super::plan::degrade_if_needed;
 use super::record::LineInput;
 use super::underline::collect_underlines;
 use super::{ViewboxExecutor, color_f, device_err};
@@ -30,7 +26,7 @@ use crate::TextLayerError;
 use crate::actor::marker_bitmap;
 use crate::canvas::GlyphRunContent;
 use crate::canvas::{ContentCanvas, Resident, ResidentContent};
-use crate::draw::{ResolvedFont, create_d2d_target_bitmap, create_text_format};
+use crate::draw::{ResolvedFont, create_text_format};
 use crate::inline_marker::{
     CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell, line_text,
 };
@@ -39,14 +35,13 @@ use crate::look::StyleTable;
 use crate::region::ScaleContract;
 use crate::surface::TextSurface;
 use crate::underline::{StrokeRect, pull_inside_at, stroke_overhang, stroke_rect};
-use crate::viewbox::{FramePlan, LineOverhang};
+use crate::viewbox::LineOverhang;
 use crate::writing::WritingMode;
 
 impl ViewboxExecutor {
-    /// 装飾入りの 1 フレームの実行（テストだけの入口 `render` の本体）。何か書いたら `true`。
+    /// 装飾入りの 1 フレームの実行。何か書いたら `true`。
     ///
     /// 文字の区画（差し込み口と箱）は行の範囲と集まりを決めて行の節を同期する（`sync_lines`・`world` へ書く）。
-    /// 計画・写し・役割の入れ替えは比べの古いテストの面（自前の供給面）だけが通る。
     ///
     /// `styles` は当該 actor の装飾の表で、既定の見た目は `font.looks.default`。番号 0 しか
     /// 使われていない行は区間が 1 つになり、既定の見た目が下線も打ち消し線も持たなければ
@@ -59,7 +54,7 @@ impl ViewboxExecutor {
     /// 内側へ寄せ、描画段で行の字の後に塗る。
     ///
     /// 範囲指定と描画基盤の呼び出しの失敗は `error!` を残して `Err` を返し、当該フレームを
-    /// 見送る（plan 未 commit・front 不変＝次フレーム再試行安全）。
+    /// 見送る（送りの位置は未確定＝次フレーム再試行安全）。
     #[allow(clippy::too_many_arguments)]
     pub fn render_styled(
         &mut self,
@@ -75,10 +70,9 @@ impl ViewboxExecutor {
         let size = surface.size();
         let format = self.ensure_format(font, mode)?;
 
-        // ── plan 前に全住人の行レイアウトを確保し**実測インクはみ出し**を集める ──
-        // 行レイアウトの生成はここで一括して起き、以降の描画ループは保持庫から引く。
-        // 実測はみ出し（[`LineOverhang`]）はダーティ矩形が em ボックス下端のはみ出しを
-        // 取りこぼさないための入力で、生成時に測った値を index 整列で集める。
+        // 全住人の行レイアウトを確保し**実測インクはみ出し**を集める。行レイアウトの生成は
+        // ここで一括して起き、以降の記録は保持庫から引く。実測はみ出し（[`LineOverhang`]）は
+        // 行の範囲が em ボックス下端のはみ出しを取りこぼさないための入力で、index 整列で集める。
         let creations_before = self.line_store.creations();
         let mut overhangs: Vec<LineOverhang> = Vec::with_capacity(canvas.residents.len());
         for (index, resident) in canvas.residents.iter().enumerate() {
@@ -88,202 +82,18 @@ impl ViewboxExecutor {
         }
         self.stats.line_layout_creations += self.line_store.creations() - creations_before;
 
-        if let Some(lines) = surface.lines_mut() {
-            let input = LineInput {
-                canvas,
-                window,
-                font,
-                mode,
-                contract,
-                size,
-                format: &format,
-                overhangs: &overhangs,
-                styles,
-            };
-            return self.sync_lines(&input, lines, world);
-        }
-        let surface = surface
-            .legacy_mut()
-            .ok_or_else(|| none_err("render_styled: 自前の供給面"))?;
-
-        // 消去の要求が立っていたフレームは、FullClear でも字を描く全域の Update でも 1 と数える。
-        let clearing = u64::from(self.planner.clear_pending());
-        let plan = self
-            .planner
-            .plan_with_overhangs(canvas, window, mode, contract, size, &overhangs);
-        // 縮退判定（正しさ優先）: 想定外不整合なら全域ダーティ Update へ差し替え（書式の組み直しは
-        // `ensure_format` が前の行を忘れさせるので、計画が元から全域の道を通る）。全域ダーティの
-        // 描く行は、はみ出し込みで面と重なる行だけゆえ overhangs を渡す。
-        let plan = degrade_if_needed(plan, canvas, window, mode, contract, size, &overhangs);
-
-        match &plan {
-            FramePlan::NoChange => Ok(false),
-
-            FramePlan::FullClear => {
-                let target = self.target_for(surface.back_tex())?;
-                unsafe { self.dc.SetTarget(&target) };
-                unsafe { self.dc.BeginDraw() };
-                self.dc.clear(None);
-                let end = unsafe { self.dc.EndDraw(None, None) };
-                unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
-                end.map_err(device_err("EndDraw(FullClear)"))?;
-
-                surface.flip();
-                self.planner.commit(canvas, window, mode, contract, &plan);
-                self.stats.full_clears += clearing;
-                Ok(true)
-            }
-
-            FramePlan::Update {
-                blit,
-                dirty,
-                draw_lines,
-            } => {
-                surface.copy_front_to_back_shifted(*blit);
-                if *blit != (0, 0) {
-                    self.stats.blits += 1;
-                }
-
-                // ── 描画資源の確定（可謬）: BeginDraw の前に済ませる ──
-                // 描画対象住人（draw_lines＝矩形ごとの交差行の和集合）の TextLayout・origin・
-                // Choice ハイライト資源を index 付きで組み、描画段が矩形ごとの行から引く。
-                // origin 式は DrawExecutor と同一（validrect-local 平行移動＋ブロック軸の可視窓
-                // オフセット）。ブラシ生成と `SetDrawingEffect` は失敗しうるのでこの区間で `?` 伝播する
-                // （失敗フレームは target 未設定のまま見送り＝再試行安全）。キャッシュ層の TextLayout を
-                // 汚さないため、全文字範囲へ `None` を必ず適用してから hover 範囲へ文字色効果を焼く。
-                let block_offset = window.block_offset;
-                let k = contract.scale;
-                // 下線を寄せる範囲＝面の物理寸 ÷ k（画像の画素）。
-                let bound = (size.0 as f32 / k, size.1 as f32 / k);
-                let mut draws: Vec<(usize, LineDraw)> = Vec::new();
-                for &index in draw_lines {
-                    let pull = (index >= window.first_visible_line).then_some((bound, 0.0));
-                    if let Some(draw) = self.line_draw(
-                        index,
-                        &canvas.residents[index],
-                        &format,
-                        font,
-                        mode,
-                        styles,
-                        k,
-                        block_offset,
-                        pull,
-                    )? {
-                        draws.push((index, draw));
-                    }
-                }
-
-                let brush = self.solid_brush(color_f(font.color), "CreateSolidColorBrush")?;
-                let target = self.target_for(surface.back_tex())?;
-
-                // ── 描画（ダーティ矩形限定）: この区間の D2D 呼び出しは戻り値が無く、
-                // 失敗は EndDraw に集約される。SetTarget は成否によらず必ず解除する。 ──
-                unsafe { self.dc.SetTarget(&target) };
-                unsafe { self.dc.BeginDraw() };
-                for dirty_rect in dirty {
-                    let rect = &dirty_rect.rect;
-                    self.dc.set_transform(&Matrix3x2 {
-                        M11: 1.0,
-                        M12: 0.0,
-                        M21: 0.0,
-                        M22: 1.0,
-                        M31: 0.0,
-                        M32: 0.0,
-                    });
-                    // ② ダーティ矩形へ描画範囲を限定（D2D 矩形範囲限定機構を直接用いる）。
-                    let clip = D2D_RECT_F {
-                        left: rect.x as f32,
-                        top: rect.y as f32,
-                        right: (rect.x + rect.w) as f32,
-                        bottom: (rect.y + rect.h) as f32,
-                    };
-                    unsafe {
-                        self.dc
-                            .PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED);
-                    }
-                    self.dc.clear(None);
-                    // ④ 合成スケールの適用（k はここだけ・レイアウト座標は image px）。
-                    self.dc.set_transform(&Matrix3x2 {
-                        M11: k,
-                        M12: 0.0,
-                        M21: 0.0,
-                        M22: k,
-                        M31: 0.0,
-                        M32: 0.0,
-                    });
-                    // ⑤ **この矩形と交差する行だけ**を描く（クリップにより描画結果は当該矩形内へ
-                    // 限定される）。交差しない行のインクはこの矩形の内側に 1 画素も無いので、
-                    // 描かなくても画素は変わらない。資源を組まなかった行
-                    // （空グリフ列・シーム住人）は引けないので飛ばす。
-                    // Choice hover 行は (a) セグメント矩形を塗り色で `FillRectangle` してから
-                    // (b) `DrawTextLayout`（効果範囲の文字だけが焼いた切替色で描かれる）。
-                    // `draws` は draw_lines の順（昇順）に積んだので二分探索で引く。
-                    for line in &dirty_rect.lines {
-                        let Ok(at) = draws.binary_search_by_key(line, |(i, _)| *i) else {
-                            continue;
-                        };
-                        let d = &draws[at].1;
-                        if let Some(hover) = &d.hover {
-                            for rect in &hover.rects {
-                                self.dc.fill_rectangle(rect, &hover.fill);
-                            }
-                        }
-                        self.dc.draw_text_layout(
-                            d.origin,
-                            &d.layout,
-                            &brush,
-                            self.text_draw_options(),
-                        );
-                        self.stats.draw_text_layout_calls += 1;
-                        // 下線は字の後に塗る（効果のブラシが無ければ既定の文字色）。
-                        for (rect, stroke) in &d.strokes {
-                            match stroke {
-                                Some(stroke) => self.dc.fill_rectangle(rect, stroke),
-                                None => self.dc.fill_rectangle(rect, &brush),
-                            }
-                        }
-                        // 印は下線と同じ段（字の後）に塗る。
-                        for marker in &d.markers {
-                            match marker {
-                                MarkerPaint::Dot(ellipse, fill) => {
-                                    self.dc.fill_ellipse(ellipse, fill)
-                                }
-                                MarkerPaint::Image(rect, bitmap) => self.dc.draw_bitmap(
-                                    bitmap,
-                                    Some(rect),
-                                    1.0,
-                                    D2D1_INTERPOLATION_MODE_LINEAR,
-                                    None,
-                                    None,
-                                ),
-                            }
-                        }
-                    }
-                    unsafe {
-                        self.dc.PopAxisAlignedClip();
-                    }
-                }
-                let end = unsafe { self.dc.EndDraw(None, None) };
-                unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
-                end.map_err(device_err("EndDraw"))?;
-
-                // テスト専用の失敗注入: EndDraw 後・flip/commit の**前**に失敗させ、
-                // 「失敗フレームは front 不変・planner 未 commit」の再試行安全を固定する。
-                // 実 COM 失敗を決定論的に再現できないための最小フック。
-                #[cfg(test)]
-                if self.fail_next_render {
-                    self.fail_next_render = false;
-                    return Err(none_err("injected render failure (test-only・G5)"));
-                }
-
-                // 面の役割交換 → 計画の確定（成功時のみ・失敗フレームは未 commit で再試行安全）。
-                // 行レイアウト生成の集計は plan 前のはみ出し収集ループで済み（ここでは再計上しない）。
-                surface.flip();
-                self.planner.commit(canvas, window, mode, contract, &plan);
-                self.stats.full_clears += clearing;
-                Ok(true)
-            }
-        }
+        let input = LineInput {
+            canvas,
+            window,
+            font,
+            mode,
+            contract,
+            size,
+            format: &format,
+            overhangs: &overhangs,
+            styles,
+        };
+        self.sync_lines(&input, surface.lines_mut(), world)
     }
 
     /// 1 住人の行 TextLayout を確保し、行の箱からの実測のはみ出しを返す（選択肢の行は帯の超過分まで広げる）。
@@ -348,8 +158,8 @@ impl ViewboxExecutor {
             ResidentContent::GlyphRun(run) => (run, None),
             ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
             seam @ (ResidentContent::Image(_) | ResidentContent::Surface(_)) => {
-                // planner の draw_lines は GlyphRun/Choice のみゆえ通常不発の防御経路
-                // （warn は executor ごと初回のみ・DrawExecutor と同規律）。
+                // 呼び手は GlyphRun/Choice の行だけを渡すので通常不発の防御経路
+                // （warn は executor ごと初回のみ）。
                 if !self.seam_warned {
                     self.seam_warned = true;
                     warn!(
@@ -635,31 +445,10 @@ impl ViewboxExecutor {
             .map_err(device_err(what))?;
         #[cfg(test)]
         {
-            self.created.0 += 1;
+            self.created += 1;
         }
         self.solid_brushes.insert(key, brush.clone());
         Ok(brush)
-    }
-
-    /// 面のテクスチャ（back）を巻いた描き先の bitmap（同じテクスチャなら覚えたものを返す）。
-    /// front/back の 2 枚を覚え、3 枚目（面の作り直し）は古い方を押し出す。
-    pub(super) fn target_for(
-        &mut self,
-        tex: &ID3D11Texture2D,
-    ) -> Result<ID2D1Bitmap1, TextLayerError> {
-        if let Some((_, target)) = self.targets.iter().find(|(held, _)| held == tex) {
-            return Ok(target.clone());
-        }
-        let target = create_d2d_target_bitmap(&self.dc, tex)?;
-        #[cfg(test)]
-        {
-            self.created.1 += 1;
-        }
-        if self.targets.len() == 2 {
-            self.targets.remove(0);
-        }
-        self.targets.push((tex.clone(), target.clone()));
-        Ok(target)
     }
 
     /// 印の絵の D2D の絵（同じ `Arc` なら覚えた結果を返す）。作れないときは `None`
@@ -678,12 +467,10 @@ impl ViewboxExecutor {
 
     /// 描画/計測共用 format の確保（[`create_text_format`] 経路・`FormatKey` 不変なら再利用）。
     ///
-    /// 既定の見た目（`FormatKey`）/方向の変更は行キャッシュの前提（同一 format で組んだ TextLayout）と committed
-    /// ピクセル（旧 format で描いた面）を崩すため、組み直すときは [`LineLayoutStore`](crate::draw::LineLayoutStore) を捨て、計画者に
-    /// 前の行を忘れさせる（[`crate::viewbox::ScrollPlanner::forget_prev`]）——次の計画は commit が成功するまで全域の道を
-    /// 通るので、組み直したフレームが失敗しても次のフレームで全域を描き直す。
-    /// `DrawExecutor::ensure_format` は鍵が `(FontKey, mode)` で行キャッシュを捨てるだけで、前の行を忘れさせる口を持たない（実運用は actor ごと固定なので通常発火せず、`debug!` に記録する）。
-    /// **初回生成**（`self.format` が `None`）は前の行が元から「分からない」ので何も忘れさせない。
+    /// 既定の見た目（`FormatKey`）/方向の変更は行キャッシュの前提（同一 format で組んだ TextLayout）を
+    /// 崩すため、組み直すときは [`LineLayoutStore`](crate::draw::LineLayoutStore) を捨てる。書体の入力の
+    /// 変化で覚えた行の鍵を忘れるのは `sync_lines` の側（実運用は actor ごと固定なので通常発火せず、
+    /// `debug!` に記録する）。
     pub(super) fn ensure_format(
         &mut self,
         font: &ResolvedFont,
@@ -699,12 +486,11 @@ impl ViewboxExecutor {
                 "既定の見た目/方向が変わったため format と行レイアウトキャッシュを組み直す"
             );
             self.line_store.clear();
-            self.planner.forget_prev();
             let format = create_text_format(&self.dwrite, &self.fonts.pick(font), mode)?;
             self.format = Some(((font.looks.default.clone(), mode), format.clone()));
             return Ok(format);
         }
-        // 初回生成（前の行は元から「分からない」）。
+        // 初回生成。
         let format = create_text_format(&self.dwrite, &self.fonts.pick(font), mode)?;
         self.format = Some(((font.looks.default.clone(), mode), format.clone()));
         Ok(format)
@@ -713,7 +499,7 @@ impl ViewboxExecutor {
 
 /// 1 描画対象行の COM 描画資源（origin＋行 TextLayout＋Choice ハイライト資源）。
 pub(super) struct LineDraw {
-    /// 描画原点（DrawExecutor と同一式・validrect-local 平行移動＋可視窓オフセット）。
+    /// 描画原点（validrect-local 平行移動＋可視窓オフセット）。
     pub(super) origin: Vector2,
     /// 行 TextLayout（[`LineLayoutStore`](crate::draw::LineLayoutStore) 由来・効果は焼込済み）。
     pub(super) layout: IDWriteTextLayout,
@@ -781,13 +567,13 @@ fn highlight_rect(
     }
 }
 
-/// Choice 住人のダーティ帯を **ハイライト帯の超過分**まで広げた [`LineOverhang`] を返す（純粋）。
+/// Choice 住人の行の範囲を **ハイライト帯の超過分**まで広げた [`LineOverhang`] を返す（純粋）。
 ///
-/// ダーティ矩形は行の em ボックス（`run_size` の行送りの軸＝行の中で最も大きい字の em・
-/// `resident_rect` と同じ丈）＋実測インクはみ出しで組まれる。ハイライト帯
+/// 行の範囲は行の em ボックス（`run_size` の行送りの軸＝行の中で最も大きい字の em）
+/// ＋実測インクはみ出しで組まれる。ハイライト帯
 /// （`band_extent`＝横書きは字の箱の丈（行送りで頭打ち）・縦書きは em）は行矩形のブロック軸近端から
 /// `band_offset` だけ寄せて置かれるので、遠端側の超過分は `band_offset + band_extent − 行の丈` になる。
-/// 寄せを数えないと帯の下（縦書きは右）がダーティ矩形の外へ落ち、hover 解除のフレームで塗りが消し残る。
+/// 寄せを数えないと帯の下（縦書きは右）が行の範囲の外へ落ち、hover 解除のフレームで塗りが消し残る。
 /// この超過分をブロック軸**遠端**（横書き＝`bottom`・縦書き＝`right`——[`highlight_rect`] が帯を
 /// 伸ばす向き）の下限として与え、実測インクはみ出しの方が大きければ実測値を保つ（`max`）。
 /// 縦書きの右から左は寄せが負（帯が行矩形の左へ出る）なので、`−band_offset` を**近端**（`left`）の

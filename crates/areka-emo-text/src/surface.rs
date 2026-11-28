@@ -1,7 +1,7 @@
 //! 文字の区画の描画面の持ち主の取っ手（付け外し・位置・寸・読み戻し）と、固定の層の置き場の印。
 //!
-//! **層規律**: COM 層——UI スレッド専有。`windows`（DXGI/WUC）を触るのは
-//! 本モジュール（子の `surface_swapchain`・`surface_window_child` を含む）と draw・viewbox_draw（それぞれの子を含む）・
+//! **層規律**: COM 層——UI スレッド専有。`windows`（D2D/DWrite）を触るのは
+//! 本モジュール（子の `surface_window_child` を含む）と draw・viewbox_draw（それぞれの子を含む）・
 //! 印の面の `marker_surface` だけ。失敗は log-first（`tracing::error!`＋`Err`）で扱い panic しない。
 //!
 //! 普通のバルーンの区画は差し込み口の実体を wintf の描画面の持ち主にし、その子の送りの節の下へ行の節を置く。
@@ -21,10 +21,9 @@ use crate::actor::TextSlotBinding;
 use crate::choice::HitRectPx;
 use crate::viewbox_draw::nodes::LineNodes;
 
-#[path = "surface_swapchain.rs"]
-mod swapchain;
-pub use swapchain::SwapChainSurface;
-use swapchain::window_child::{HitMaskCache, despawn_box_owner};
+#[path = "surface_window_child.rs"]
+mod window_child;
+use window_child::{HitMaskCache, despawn_box_owner};
 
 /// `windows_core::Error` を [`TextLayerError::Device`]（ログ＋`HRESULT`＋文脈）へ写像する
 /// クロージャ（log-first: `error!`＋`Err`・panic 禁止）。crate で 1 つ・場所は `context` で示す。
@@ -60,12 +59,7 @@ fn quiet_err(context: &'static str) -> impl FnOnce(windows::core::Error) -> Text
 }
 
 /// 待たない読み戻しの札（UI スレッド専有・`Map` を開いたまま持たない）。
-pub struct PendingReadBack(Pending);
-
-enum Pending {
-    Container(PendingSurfaceRead),
-    Staging(swapchain::PendingStaging),
-}
+pub struct PendingReadBack(PendingSurfaceRead);
 
 impl PendingReadBack {
     /// 待たずに読む（`Map(READ, DO_NOT_WAIT)`）。GPU がまだ使っていれば `Ok(None)`。読めたら
@@ -73,12 +67,9 @@ impl PendingReadBack {
     ///
     /// **記録を出さない**——失敗は [`TextLayerError::Device`] を返すだけで、記録は wintf か呼び手が 1 件だけ出す。
     pub fn try_finish(&self) -> Result<Option<Vec<u8>>, TextLayerError> {
-        match &self.0 {
-            Pending::Container(p) => p
-                .try_finish()
-                .map_err(quiet_err("PendingSurfaceRead::try_finish")),
-            Pending::Staging(p) => p.try_finish(),
-        }
+        self.0
+            .try_finish()
+            .map_err(quiet_err("PendingSurfaceRead::try_finish"))
     }
 }
 
@@ -88,7 +79,7 @@ pub(crate) fn begin_owner_read(
     owner: Entity,
 ) -> Result<Option<PendingReadBack>, TextLayerError> {
     enqueue_surface_read(world, owner)
-        .map(|p| p.map(|p| PendingReadBack(Pending::Container(p))))
+        .map(|p| p.map(PendingReadBack))
         .map_err(quiet_err("enqueue_surface_read"))
 }
 
@@ -118,9 +109,6 @@ enum Kind {
     Slot(LineNodes),
     /// シェルの窓の子の箱の文字の描画面の持ち主（送りの節と行の節・字の矩形の当たり）。
     Box(LineNodes, HitMaskCache),
-    /// 窓の子として挿した自前のスワップチェーンの供給面（比べの古いテストだけが作る）。
-    #[cfg_attr(not(test), expect(dead_code))]
-    WindowChild(SwapChainSurface),
 }
 
 /// 文字の区画の描画面の持ち主の取っ手（部品の付け外しと読み戻し）。
@@ -188,37 +176,6 @@ impl TextSurface {
         })
     }
 
-    /// 自前の供給面を窓の子として挿す古い形（比べの古いテストだけ）。
-    #[cfg(test)]
-    pub(crate) fn attach_legacy_window_child(
-        world: &mut World,
-        window: Entity,
-        index: usize,
-        compositor: &windows::UI::Composition::Compositor,
-        core: &wintf::ecs::GraphicsCore,
-        physical_size: (u32, u32),
-        physical_offset: (f32, f32),
-    ) -> Result<TextSurface, TextLayerError> {
-        let legacy = SwapChainSurface::attach_window_child(
-            world,
-            window,
-            index,
-            compositor,
-            core,
-            physical_size,
-            physical_offset,
-        )?;
-        let owner = legacy
-            .window_child()
-            .ok_or_else(|| none_err("attach_window_child: window child"))?;
-        Ok(TextSurface {
-            owner,
-            size: physical_size,
-            kind: Kind::WindowChild(legacy),
-            fixed_overlay: FixedOverlaySeam::default(),
-        })
-    }
-
     /// 区画の位置だけを書く（差があるときだけ・寸は変えない）。
     pub(crate) fn set_offset(&mut self, world: &mut World, physical_offset: (f32, f32)) {
         if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner)
@@ -232,7 +189,7 @@ impl TextSurface {
     }
 
     /// 区画の寸を書き（差があるときだけ）、行の鍵を忘れて次の回に全部の行を記録し直させる（箱は当たりも
-    /// 焼き直させる）。自前の供給面は寸を変えられないので何もしない。
+    /// 焼き直させる）。
     pub(crate) fn set_size(&mut self, world: &mut World, physical_size: (u32, u32)) {
         if self.size == physical_size {
             return;
@@ -243,7 +200,6 @@ impl TextSurface {
                 lines.forget();
                 hit.invalidate();
             }
-            Kind::WindowChild(_) => return,
         }
         if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner) {
             arrangement.size = Size {
@@ -254,20 +210,18 @@ impl TextSurface {
         self.size = physical_size;
     }
 
-    /// 送りの節（自前の供給面は持たない）。
+    /// 送りの節。
     #[cfg(test)]
-    pub(crate) fn scroll_node(&self) -> Option<Entity> {
+    pub(crate) fn scroll_node(&self) -> Entity {
         match &self.kind {
-            Kind::Slot(lines) | Kind::Box(lines, _) => Some(lines.scroll()),
-            Kind::WindowChild(_) => None,
+            Kind::Slot(lines) | Kind::Box(lines, _) => lines.scroll(),
         }
     }
 
-    /// 送りの節と行の節の同期の部品（自前の供給面は `None`）。
-    pub(crate) fn lines_mut(&mut self) -> Option<&mut LineNodes> {
+    /// 送りの節と行の節の同期の部品。
+    pub(crate) fn lines_mut(&mut self) -> &mut LineNodes {
         match &mut self.kind {
-            Kind::Slot(lines) | Kind::Box(lines, _) => Some(lines),
-            Kind::WindowChild(_) => None,
+            Kind::Slot(lines) | Kind::Box(lines, _) => lines,
         }
     }
 
@@ -281,42 +235,19 @@ impl TextSurface {
         self.size
     }
 
-    /// 自前の供給面へ描く道（比べの古いテストの面だけ）。
-    pub(crate) fn legacy_mut(&mut self) -> Option<&mut SwapChainSurface> {
-        match &mut self.kind {
-            Kind::WindowChild(legacy) => Some(legacy),
-            _ => None,
-        }
-    }
-
-    /// [`Self::legacy_mut`] の読むだけの口（比較専用オラクルとテスト）。
-    #[cfg(test)]
-    pub(crate) fn legacy(&self) -> Option<&SwapChainSurface> {
-        match &self.kind {
-            Kind::WindowChild(legacy) => Some(legacy),
-            _ => None,
-        }
-    }
-
     /// 区画の画素の写しを積む（待たない）。まだ一度も合成されていなければ `Ok(None)`。
     ///
-    /// **記録を出さない**——失敗の記録は wintf か供給面の呼び手が 1 度だけ残す。
+    /// **記録を出さない**——失敗の記録は wintf か呼び手が 1 度だけ残す。
     pub fn begin_read_back(
         &self,
         world: &World,
     ) -> Result<Option<PendingReadBack>, TextLayerError> {
-        match &self.kind {
-            Kind::Slot(_) | Kind::Box(..) => begin_owner_read(world, self.owner),
-            Kind::WindowChild(legacy) => legacy.begin_read_back().map(Some),
-        }
+        begin_owner_read(world, self.owner)
     }
 
     /// 区画の画素を待って読む（BGRA 密配列・テストと例だけ）。まだ合成していなければ `error!`＋`Err`。
     pub fn read_back(&self, world: &World) -> Result<Vec<u8>, TextLayerError> {
-        match &self.kind {
-            Kind::Slot(_) | Kind::Box(..) => read_owner(world, self.owner),
-            Kind::WindowChild(legacy) => legacy.read_back(),
-        }
+        read_owner(world, self.owner)
     }
 
     /// 片付け: 差し込み口の区画は送りの節を部分木ごと消し、差し込み口から `OwnSurface` を外して `Arrangement` を
@@ -324,7 +255,6 @@ impl TextSurface {
     /// `warn!` して何もしない。箱の文字の面は持ち主を部分木ごと消す。
     pub fn release(self, world: &mut World) {
         let lines = match self.kind {
-            Kind::WindowChild(legacy) => return legacy.despawn_window_child(world),
             Kind::Box(..) => return despawn_box_owner(world, self.owner),
             Kind::Slot(lines) => lines,
         };
@@ -347,7 +277,6 @@ impl TextSurface {
     pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
         match &mut self.kind {
             Kind::Box(_, hit) => hit.update(world, self.owner, self.size, cells),
-            Kind::WindowChild(legacy) => legacy.set_hit_cells(world, cells),
             Kind::Slot(_) => {}
         }
     }
@@ -357,7 +286,6 @@ impl TextSurface {
         match &self.kind {
             Kind::Slot(_) => None,
             Kind::Box(..) => Some(self.owner),
-            Kind::WindowChild(legacy) => legacy.window_child(),
         }
     }
 }

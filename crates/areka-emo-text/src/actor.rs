@@ -48,7 +48,7 @@ pub struct TextSlotBinding {
     /// 合成スケール k（`TextSlotView.scale` 由来・窓 DPI 由来で 1.0 とは限らない）。
     /// 不正値は構築時に [`ScaleContract`] の縮退規約（warn!＋1.0）で正規化済み。
     pub scale: f32,
-    /// バルーン surface の物理原寸（TextSurface/swapchain の物理化に使用）。
+    /// バルーン surface の物理原寸（TextSurface の物理化に使用）。
     pub surface_size: (u32, u32),
     /// 画像座標空間の原寸（負値=反対辺解決・`TextRegion::resolve` の入力）。
     ///
@@ -163,8 +163,7 @@ pub struct ChoiceHitRow {
 struct ActorRender {
     /// 文字の区画の描画面の持ち主の取っ手（初回のみ付ける）。
     surface: TextSurface,
-    /// viewbox ダーティ矩形スクロールの実行部（保持ピクセルの面内 blit ＋ ダーティ矩形限定描画・
-    /// 行 TextLayout キャッシュは actor の行 index に束縛）。
+    /// 行の命令の列の記録と節の同期の実行部（行 TextLayout キャッシュは actor の行 index に束縛）。
     executor: ViewboxExecutor,
     /// 計測専用 probe 由来の実測 metrics（actor の font/mode に束縛）。
     metrics: DWriteMetrics,
@@ -374,7 +373,7 @@ impl TextLayerRuntime {
     /// cue を actor 別の純粋状態機械へ適用する（UI ドレインの適用点・World に触れない）。
     ///
     /// `Clear`／`ClearAll` は描画実行部の全域リセット要求点でもある（planner 初期化＋確定行
-    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次フレームは `FramePlan::FullClear`）。
+    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次の同期が行の鍵を忘れて全部記録し直す）。
     /// 純粋状態（[`TextLayerState::apply_cue`]）を空にするだけでは既描画サーフェスに古いピクセルが
     /// 残るため、描画実行部にも同じ消去を伝える:
     ///
@@ -478,9 +477,9 @@ impl TextLayerRuntime {
 
     /// 装着済み actor の決定論観測統計（[`ViewboxExecutor::stats`]・未装着は `None`）。
     ///
-    /// example／統合テストがこの口から actor 別の [`DrawStats`]（blit・`DrawTextLayout` 実行回数・
-    /// 行 TextLayout 生成回数・FullClear 回数）を読み、「可視窓のみ移動フレームで確定 content の
-    /// 再描画が起きない」等を決定論的に観測する。
+    /// example／統合テストがこの口から actor 別の [`DrawStats`]（行の記録回数・行の節の足し消し・
+    /// 行 TextLayout 生成回数・消去回数）を読み、「可視窓のみ移動フレームで確定 content の
+    /// 再記録が起きない」等を決定論的に観測する。
     pub fn draw_stats(&self, actor: &ActorKey) -> Option<DrawStats> {
         self.surfaces
             .get(&PlaceKey::balloon(actor))

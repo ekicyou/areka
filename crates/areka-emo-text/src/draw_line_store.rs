@@ -1,8 +1,7 @@
 //! # draw_line_store — 行 TextLayout の生成・キャッシュ（COM 層・draw ファサードの子）
 //!
 //! [`LineLayoutStore`]（行 TextLayout の共有ストア）と、行の実測インクはみ出しを担う。
-//! 比較専用オラクル（親ファサードの `DrawExecutor`）と本番 `ViewboxExecutor` が**同一経路**で
-//! 行レイアウトを得るための型（親ファサード `draw.rs` の子）。生成規則と再利用の鍵は次のとおり。
+//! 本番 `ViewboxExecutor` が行レイアウトを得る経路（親ファサード `draw.rs` の子）。生成規則と再利用の鍵は次のとおり。
 //!
 //! - 再利用の鍵は**内容文字列＋装飾番号列**（装飾だけが変わった行を古い見た目の
 //!   まま再利用しない）。
@@ -42,7 +41,7 @@ use crate::writing::WritingMode;
 /// キャッシュ済みの行 TextLayout（行内容の正本文字列＋行内の装飾番号列＋実測インクはみ出しと
 /// 対で保持・**文字列と番号列がどちらも同じとき**だけ再利用）。`overhang` は生成時に一度だけ
 /// [`DWriteTextLayoutExt::get_overhang_metrics`] で実測（確定行は再計測しない）——
-/// ViewboxExecutor のダーティ矩形が em ボックス下端はみ出しを取りこぼさないための実測値。
+/// 行の範囲が em ボックス下端はみ出しを取りこぼさないための実測値。
 ///
 /// 番号列（`styles`）を鍵に含めるのは、装飾だけが変わった行を古い見た目のまま
 /// 再利用しないため。装飾を焼くのは生成時 1 度だけなので、焼いた後の見た目は番号列で一意に
@@ -70,9 +69,7 @@ struct CachedLineLayout {
 /// 生成物は生成口を直に呼んで組んだ行と同一。再利用の判定は内容文字列と装飾番号列の一致。
 /// UI スレッド専有（COM 層規律）。
 ///
-/// `pub(crate)`: [`DrawExecutor`]（front へ全域再描画）と `ViewboxExecutor`
-/// （back へダーティ描画・viewbox_draw.rs）が**同一経路**で行レイアウトを得るため
-/// crate 内へ公開する（生成規則・キー・破棄規律は不変）。
+/// `pub(crate)`: `ViewboxExecutor`（viewbox_draw.rs）が行レイアウトを得るため crate 内へ公開する。
 pub(crate) struct LineLayoutStore {
     /// 行 TextLayout 生成用 factory（probe/描画と同一の `IDWriteFactory2`）。
     factory: IDWriteFactory2,

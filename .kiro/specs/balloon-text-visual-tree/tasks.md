@@ -146,7 +146,7 @@
   - _Requirements: 1.7, 9.5, 9.6_
 
 - [ ] 7. 自前の作りと供給面の口を消す
-- [ ] 7.1 emo-text の自前のスワップチェーン・写し・計画・直描きの見本を消す
+- [x] 7.1 emo-text の自前のスワップチェーン・写し・計画・直描きの見本を消す
   - 使い手が 0 になったことを grep で確かめてから、自前のスワップチェーンの型・面の中の写し・役割の入れ替え・提示・汚れた矩形の計画と導出・守りの余白・縮退の判定（`viewbox_draw_plan.rs`）・直描きの見本（`DrawExecutor`）・CPU の印のマスクを消す
   - それだけを固めていたテスト（`draw_oracle_tests.rs`・`viewbox_dirty_tests.rs`・`viewbox_draw_oracle_regression_tests.rs`・`viewbox_draw_live_diff_tests.rs`・`viewbox_draw_scroll_retain_tests.rs`・`viewbox_plan_commit_tests.rs` の該当部分ほか）のうち、4.4 で取り下げずに残っていたものを、ファイルごとに理由と移した先の新しいテストの名前を記して取り下げる
   - `lib.rs` の一覧（純粋な一覧とその外の一覧）と `Cargo.toml` の供給面の説明の文を足し引きに合わせる
@@ -213,3 +213,13 @@
 - 5.2 の後、本番で `SwapChainSurface` を作る所は 0（使い手はテストの `Rig::attach_legacy`・`attach_legacy_window_child`・`surface_window_child_tests.rs`・`surface_swapchain.rs` の中のテスト・`draw.rs` の見本だけ）。7.1 でまとめて消す。
 - 箱の持ち主はどれも `Name("emo-text-box-surface")` なので、本番の `wintf::damage` の行で箱どうしを見分けられない（振る舞いには影響なし・診断だけ）。完了の棚卸で扱う。
 - 6.2 の取り下げ: `presenter_hide_contract_tests.rs` の「描いた中身を持つ文字の層を隠す指令が覆う」主張は古い形（差し込み口へ `VisualGraphics` を挿す形）を写していたので取り下げ、`attach_wiring_test.rs::explicit_hide_covers_an_attached_text_region_and_show_restores_it` へ移した。ほかの 2 つの主張（隠す指令で 2 つの層が見えるから隠れるへ移る・指令を通した外部の組み立てで見える挿入と書き換えが無い）は emo-present に残した。
+- 7.1 の取り下げ（ファイルごと・理由→同じ振る舞いを固める新しいテスト）:
+  - `draw_oracle_tests.rs`（`DrawExecutor` そのもの）→ `tests/draw_readback_test.rs`・`viewbox_draw_incremental_tests::within_line_shrink_stays_equal_to_a_fresh_draw`・`draw_line_store_tests`・`viewbox_draw_sync_tests::size_or_scale_change_records_every_line_again`・`actor_scroll_retain_tests::*`・`draw_catalog_tests`。probe の 3 本は `draw_probe_invariant_tests.rs` へ移した。`image_and_surface_seam_residents_warn_and_skip` は `viewbox_draw_frame_render_tests::image_and_surface_seam_residents_draw_nothing_and_do_not_fail` へ。
+  - `surface_swapchain.rs` の中のテスト（自前の写し・スワップチェーン・STAGING の読み戻し）→ `surface_tests.rs`・`actor_box_tree_tests.rs`・wintf の読み戻しのテスト。`surface_window_child_tests.rs` の 3 本は `TextSurface::attach_window_child` へ同じ名前で移した。
+  - `viewbox_dirty_tests.rs`（汚れた矩形の導出・露出の帯・守りの余白）→ `viewbox_line_range_tests::*`・`viewbox_draw_sync_tests` の送りだけ・字の追加・変化なしの 3 本。
+  - `viewbox_choice_marker_tests.rs`・`viewbox_style_fingerprint_tests.rs`（`line_fingerprint`・`CommittedLine`）→ `viewbox_line_range_tests::same_input_gives_the_same_key_and_each_input_changes_it`。
+  - `viewbox_plan_commit_tests.rs` の `plan`/`commit`/`FramePlan` を固めた 14 本 → 書き直した同ファイルの `commit_position_*` の 2 本と送りの 3 本・`viewbox_draw_frame_render_tests::request_clear_draws_same_frame_glyphs_and_counts_one_clear`・同期のテスト。`viewbox_axis_tests.rs` の `blit_vector` の 2 本 → `block_offset_maps_to_expected_axis_and_sign_per_writing_mode`。
+  - `viewbox_draw_live_diff_tests.rs`（見本との比べ）→ `viewbox_draw_incremental_tests::forward_and_backward_frames_match_a_fresh_draw`・`actor_scroll_retain_tests::*`・`viewbox_draw_sync_tests::scrolled_underlined_region_matches_a_fresh_full_draw`・`actor_box_tree_tests::box_scroll_only_frame_copies_and_matches_a_full_draw`・`viewbox_draw_color_emoji_tests::*`。`viewbox_draw_oracle_regression_tests.rs` → `viewbox_draw_incremental_tests` の 2 本・`viewbox_draw_frame_render_tests::typing_frames_reuse_the_default_brush`。`viewbox_draw_scroll_retain_tests.rs` → `actor_scroll_retain_tests` の 5 本。`viewbox_draw_png_dump_tests.rs`（見本との画像の書き出しだけ）は代わりなし。
+  - `viewbox_draw_frame_render_tests.rs` の古い計画のテスト → `viewbox_draw_sync_tests` の 3 本・下線の失敗注入の 2 本。`plan_inconsistency_*`・`degrade_full_domain_*` は消したコードだけを固めていた。
+  - 拡大率 × 書き方の組の画素の比べは 8.1・8.2 まで、行の節の同期の中の失敗の注入はどのテストも固めていない。
+- 完了の棚卸で扱う小さな残り: `viewbox_draw_render.rs` の Image/Surface の腕の warn-once（`seam_warned`）は届かない枝で、言うことと結果が食い違う（`return Ok(None)` にして欄を消す）。emo-text の `Cargo.toml` の `Win32_Graphics_Dxgi` の上乗せが要るかを確かめる。

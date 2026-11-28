@@ -22,12 +22,16 @@ use windows::core::{BOOL, HSTRING, IUnknown, Interface};
 use wintf::com::d2d::{D2D1DeviceContextExt, D2D1DeviceExt};
 use wintf::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
 
-use super::super::test_support::{Rig, default_and_decorated_strokes, live_diff_model_font};
+use super::super::test_support::{
+    Rig, default_and_decorated_strokes, draw_offscreen, live_diff_model_font,
+};
 use super::{FAIL_RECORDING, FAIL_RESTORE, collect_underlines};
 use crate::TextLayerError;
 use crate::draw::{ResolvedFont, create_text_format};
 use crate::underline::{ReadingAxis, stroke_rect};
 use crate::writing::WritingMode;
+use bevy_ecs::hierarchy::Children;
+use bevy_ecs::world::World;
 
 /// 実機の書体と大きさ（実機で見た Yu Gothic UI 28・既定の ＭＳ ゴシック 12・欧文の Segoe UI 16）。
 const FONTS: &[(&str, u32, &str)] = &[
@@ -202,9 +206,9 @@ fn a_failed_collection_still_restores_and_logs_an_error() {
 /// 既定の文字色の印（`None`）になる。
 #[test]
 fn drawing_effect_becomes_a_brush_or_the_default_color_marker() {
-    let rig = Rig::new();
+    let mut rig = Rig::new();
     let dc = rig
-        .core
+        .core()
         .d2d_device()
         .expect("D2D デバイス")
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
@@ -245,13 +249,12 @@ fn drawing_effect_becomes_a_brush_or_the_default_color_marker() {
 // ────────────────────────── §5 描く段: 集めるのに失敗したフレームは見送り、次のフレームで再試行
 
 /// 下線の行を描くフレームで集めるのに失敗すると、`error!` を残して `Err` を返し、そのフレームは
-/// 提示しない（面は前のまま）。次のフレームで再試行して塗る。変化の無いフレームは集めない
+/// 行の節を足さない（区画は前のまま）。次のフレームで再試行して塗る。変化の無いフレームは集めない
 /// （失敗を仕込んでも `Ok(false)`）。
 ///
-/// 失敗が当たるのは、最初に集める所＝行の生成のとき（行の保持庫・可謬・plan より前）の集めで
-/// ある（失敗した行は保持庫に入らないので、次のフレームで行の生成からやり直す）。Phase 1 で描く
-/// 行ごとに呼ぶ `collect_underlines(...)?` は、`apply_color_ranges` と同じ BeginDraw 前の `?` の
-/// 結線（失敗＝target 未設定のまま見送り）を使う。Phase 1 で戻すのに失敗した行の扱いは
+/// 失敗が当たるのは、最初に集める所＝行の生成のとき（行の保持庫・可謬・記録より前）の集めで
+/// ある（失敗した行は保持庫に入らないので、次のフレームで行の生成からやり直す）。記録で行ごとに呼ぶ
+/// `collect_underlines(...)?` で戻すのに失敗した行の扱いは
 /// `a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it` が確かめる。
 #[test]
 fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
@@ -262,7 +265,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
 
     let mut rig = Rig::new();
     let image = (60u32, 30u32);
-    let mut surface = rig.attach_legacy(image, 1.0);
+    let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(12)));
     let region = TextRegion::resolve(&geo_model(Some(12)), image, mode);
@@ -282,53 +285,42 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
             glyph.style = under;
         }
     }
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-    let mut render = |surface: &mut crate::surface::TextSurface| {
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let mut render = |surface: &mut crate::surface::TextSurface, world: &mut World| {
         exec.render_styled(
-            &canvas,
-            &window,
-            &font,
-            mode,
-            &contract,
-            surface,
-            &mut bevy_ecs::world::World::new(),
-            &styles,
+            &canvas, &window, &font, mode, &contract, surface, world, &styles,
         )
     };
 
     FAIL_RECORDING.set(true);
-    let (failed, counts) = log_capture_kit::count_levels(|| render(&mut surface));
+    let (failed, counts) = log_capture_kit::count_levels(|| render(&mut surface, rig.tree_world()));
     FAIL_RECORDING.set(false);
     assert!(
         matches!(failed, Err(TextLayerError::Device { .. })),
         "集めるのに失敗したフレームは Err"
     );
     assert!(counts.error >= 1, "error! が残る");
-    assert_eq!(
-        opaque_count(&surface.read_back(&rig.world).expect("read_back 失敗")),
-        0,
-        "失敗したフレームは提示しない（面は前のまま）"
+    let scroll = surface.scroll_node();
+    assert!(
+        rig.tree_world().get::<Children>(scroll).is_none(),
+        "失敗したフレームは行の節を足さない（区画は前のまま）"
     );
 
     assert!(
-        render(&mut surface).expect("次のフレームは再試行して描く"),
+        render(&mut surface, rig.tree_world()).expect("次のフレームは再試行して描く"),
         "描いた"
     );
-    let painted = surface.read_back(&rig.world).expect("read_back 失敗");
+    let painted = rig.read(&surface);
     assert!(opaque_count(&painted) > 0, "字と線が描かれた");
 
     FAIL_RECORDING.set(true);
-    let unchanged = render(&mut surface);
+    let unchanged = render(&mut surface, rig.tree_world());
     FAIL_RECORDING.set(false);
     assert!(
         matches!(unchanged, Ok(false)),
         "変化の無いフレームは集めない（失敗を仕込んでも Ok(false)）: {unchanged:?}"
     );
-    assert_eq!(
-        surface.read_back(&rig.world).expect("read_back 失敗"),
-        painted,
-        "面は変わらない"
-    );
+    assert_eq!(rig.read(&surface), painted, "面は変わらない");
 }
 
 /// Phase 1 で保持庫の行に下線を立てて集めた後、戻すのに失敗したフレームは、その行を
@@ -363,30 +355,25 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
             glyph.style = under;
         }
     }
-    let render = |exec: &mut ViewboxExecutor, surface: &mut crate::surface::TextSurface| {
+    let render = |exec: &mut ViewboxExecutor,
+                  surface: &mut crate::surface::TextSurface,
+                  world: &mut World| {
         exec.render_styled(
-            &canvas,
-            &window,
-            &font,
-            mode,
-            &contract,
-            surface,
-            &mut bevy_ecs::world::World::new(),
-            &styles,
+            &canvas, &window, &font, mode, &contract, surface, world, &styles,
         )
     };
-    let mut surface = rig.attach_legacy(image, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-    render(&mut exec, &mut surface).expect("1 フレーム目");
+    let mut surface = rig.attach(image, 1.0);
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    render(&mut exec, &mut surface, rig.tree_world()).expect("1 フレーム目");
     assert!(
         exec.line_store.overhang(0).is_some(),
         "前提: 行は保持庫にある"
     );
 
-    // 前の行を忘れさせて、保持庫の行を Phase 1 で引き当てる全域のフレームにする。
-    exec.planner.forget_prev();
+    // 覚えた行の鍵を忘れさせて、保持庫の行を記録で引き当てるフレームにする。
+    exec.forget_lines = true;
     FAIL_RESTORE.set(true);
-    let failed = render(&mut exec, &mut surface);
+    let failed = render(&mut exec, &mut surface, rig.tree_world());
     FAIL_RESTORE.set(false);
     assert!(failed.is_err(), "戻せなかったフレームは Err");
     assert!(
@@ -395,7 +382,7 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
     );
 
     let creations = exec.stats().line_layout_creations;
-    assert!(render(&mut exec, &mut surface).expect("次のフレーム"));
+    assert!(render(&mut exec, &mut surface, rig.tree_world()).expect("次のフレーム"));
     assert_eq!(
         exec.stats().line_layout_creations - creations,
         1,
@@ -408,8 +395,8 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
 /// 合格の幅: 各画素の各成分の差の上限（実装の前に決めた値・広げない）。
 const D2D_MATCH_TOLERANCE: u8 = 4;
 
-/// 1 枚を実 GPU で描いて読み戻す（拡大率 `k` の変換の下・面は `image`×k の物理寸）。
-/// 描き方は `render_styled` と同じ: 透明に消し、k の変換を掛けて描く。
+/// 1 枚を実 GPU で描いて読み戻す（拡大率 `k` の変換の下・的は `image`×k の物理寸の D2D の的）。
+/// 描き方は記録と同じ: 透明に消し、k の変換を掛けて描く。
 fn shoot_d2d(
     rig: &mut Rig,
     image: (u32, u32),
@@ -419,18 +406,15 @@ fn shoot_d2d(
         &windows::Win32::Graphics::Direct2D::ID2D1SolidColorBrush,
     ),
 ) -> Vec<u8> {
-    use windows::Win32::Graphics::Direct2D::ID2D1Image;
     use windows_numerics::Matrix3x2;
 
-    let mut attached = rig.attach_legacy(image, k);
-    let surface = attached.legacy_mut().expect("自前の供給面");
+    let (w, h) = crate::actor::test_support::physical(image, k);
     let dc = rig
-        .core
+        .core()
         .d2d_device()
         .expect("D2D デバイス")
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("D2D DC");
-    let target = crate::draw::create_d2d_target_bitmap(&dc, surface.back_tex()).expect("target");
     let black = D2D1_COLOR_F {
         r: 0.0,
         g: 0.0,
@@ -438,24 +422,17 @@ fn shoot_d2d(
         a: 1.0,
     };
     let brush = dc.create_solid_color_brush(&black, None).expect("ブラシ");
-    unsafe {
-        dc.SetTarget(&target);
-        dc.BeginDraw();
-    }
-    dc.clear(None);
-    dc.set_transform(&Matrix3x2 {
-        M11: k,
-        M12: 0.0,
-        M21: 0.0,
-        M22: k,
-        M31: 0.0,
-        M32: 0.0,
-    });
-    draw(&dc, &brush);
-    unsafe { dc.EndDraw(None, None) }.expect("EndDraw");
-    unsafe { dc.SetTarget(None::<&ID2D1Image>) };
-    surface.flip();
-    surface.read_back().expect("read_back")
+    draw_offscreen(&dc, (w, h), || {
+        dc.set_transform(&Matrix3x2 {
+            M11: k,
+            M12: 0.0,
+            M21: 0.0,
+            M22: k,
+            M31: 0.0,
+            M32: 0.0,
+        });
+        draw(&dc, &brush);
+    })
 }
 
 /// 縦書きの行の TextLayout（本番の行の保持庫と同じ寸＝行送りの軸は字の大きさ・行内の軸は果てなし）。

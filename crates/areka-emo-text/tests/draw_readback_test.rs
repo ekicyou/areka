@@ -14,8 +14,7 @@
 //!    二重適用＝面内で (36,46) へずれる変異を殺す）。インクの行矩形はみ出し（縦書きで
 //!    数 px 超え得る）は供給面クリップで validrect 内に閉じる。
 //!
-//! in-source の檻（`src/draw_oracle_tests.rs`）が **DrawExecutor 単体**（layout/canvas/render を
-//! テストが直結）で同種の述語を張るのに対し、本テストは結線層〜COM 層の**実配線**
+//! 本テストは結線層〜COM 層の**実配線**
 //! （`spawn_emo_text` の実 pump ドレイン・`present_frame` の装着/描画/提示）を通す。
 //!
 //! - GPU/WUC は headless 実資源（`GraphicsCore::new()`・attach_wiring_test と同じ）。時刻は

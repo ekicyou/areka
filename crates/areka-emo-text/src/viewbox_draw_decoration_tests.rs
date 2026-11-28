@@ -265,18 +265,18 @@ fn decorated_run_paints_only_its_own_glyphs() {
 }
 
 /// 既定だけの行は範囲指定・色の解除・ブラシ生成の**実回数が 0**で、描画統計と
-/// 行レイアウトの生成回数が装飾導入前の字義の値（2 行＝生成 2・描画 2・blit 0・全消去 0）と一致する。
+/// 行レイアウトの生成回数・行の記録回数が 2 行の字義の値（生成 2・記録 2・全消去 0）と一致する。
 ///
 /// 実回数は `RANGE_CALLS`／`RESET_CALLS`（発行のたびに 1 増やす素の勘定）で数える——保持庫の
 /// 要素数で数えると同じ鍵で作り直しても増えず恒真になる。
 #[test]
-fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
+fn default_only_lines_issue_no_range_calls_and_record_each_line_once() {
     RANGE_CALLS.with(|c| c.set(0));
     RESET_CALLS.with(|c| c.set(0));
 
     let mut rig = Rig::new();
     let image = (80u32, 40u32);
-    let mut surface = rig.attach_legacy(image, 1.0);
+    let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -287,7 +287,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
     items.extend(glyph_items("うえお"));
     let (canvas, window) = build(&items, &region, mode, 10.0);
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let changed = exec
         .render_styled(
             &canvas,
@@ -296,7 +296,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
             mode,
             &contract,
             &mut surface,
-            &mut rig.world,
+            rig.tree_world(),
             &StyleTable::default(),
         )
         .expect("render_styled 失敗");
@@ -304,20 +304,14 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
 
     let DrawStats {
         line_layout_creations,
-        draw_text_layout_calls,
-        blits,
+        line_records,
         full_clears,
         ..
     } = exec.stats();
     assert_eq!(
-        (
-            line_layout_creations,
-            draw_text_layout_calls,
-            blits,
-            full_clears
-        ),
-        (2, 2, 0, 0),
-        "既定だけの 2 行の初回フレームは「生成 2・描画 2・blit 0・全消去 0」（装飾導入前と同じ字義の値）"
+        (line_layout_creations, line_records, full_clears),
+        (2, 2, 0),
+        "既定だけの 2 行の初回フレームは「生成 2・記録 2・全消去 0」"
     );
     assert_eq!(
         RANGE_CALLS.with(|c| c.get()),
@@ -334,8 +328,8 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
     RANGE_CALLS.with(|c| c.set(0));
     let mut struck = font.clone();
     struck.looks.default.strike = true;
-    let mut surface = rig.attach_legacy(image, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut surface = rig.attach(image, 1.0);
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -343,7 +337,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
         mode,
         &contract,
         &mut surface,
-        &mut rig.world,
+        rig.tree_world(),
         &StyleTable::default(),
     )
     .expect("render_styled 失敗");
