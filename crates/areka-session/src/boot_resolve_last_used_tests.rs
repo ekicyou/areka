@@ -242,6 +242,56 @@ fn record_switched_writes_last_ghost() {
     assert_eq!(count_event(&events, "last_used_skipped_argv"), 0);
 }
 
+/// 最後の段の経路（フォルダ名の有無を問わない）: 前回のバルーンは書かず、シェルとゴーストは書く。
+///
+/// # 非空虚性
+/// 経路を `Memory` に替えると `LastBalloon` が書かれ、フォルダ名無しでは `last_used_folder_missing` が
+/// 出て赤になる。
+#[test]
+fn record_last_resort_routes_skip_balloon_but_keep_shell_and_ghost() {
+    let root = root();
+    let g = ghost_at(&root, GhostRoute::Memory, "g2");
+    let with_folder = |route| balloon_at(&root, route, "b1");
+    let without_folder = |route| BalloonDecision {
+        route,
+        dir: PathBuf::from("/dev/balloon"),
+        folder: None,
+    };
+    let cases = [
+        ("Kept+folder", with_folder(BalloonRoute::Kept)),
+        ("Kept-folder", without_folder(BalloonRoute::Kept)),
+        (
+            "DefaultGhost+folder",
+            with_folder(BalloonRoute::DefaultGhost),
+        ),
+        (
+            "DefaultGhost-folder",
+            without_folder(BalloonRoute::DefaultGhost),
+        ),
+    ];
+    for (label, b) in cases {
+        let (app, ghost_scope, events) = record_and_load(&g, &b, "alt");
+        assert_eq!(app, vec![entry(PersistKey::LastGhost, "g2")], "{label}");
+        assert_eq!(
+            ghost_scope,
+            vec![entry(PersistKey::LastShell, "alt")],
+            "{label}: 前回のバルーンを書いた"
+        );
+        assert_one_event(
+            &events,
+            "last_used_skipped_last_resort",
+            tracing::Level::INFO,
+        );
+        assert_eq!(
+            count_event(&events, "last_used_folder_missing"),
+            0,
+            "{label}"
+        );
+        assert_eq!(count_event(&events, "last_used_skipped_argv"), 0, "{label}");
+        assert_one_event(&events, "last_used_recorded", tracing::Level::INFO);
+    }
+}
+
 /// 起動中の印の往復: 書く → 読む → 消す（空文字＝無し）。最後のゴーストには触れない。
 #[test]
 fn session_mark_round_trip_and_clear() {

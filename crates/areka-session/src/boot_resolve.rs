@@ -1,7 +1,7 @@
 //! 起動解決の純粋な判断。
 //!
 //! 起動するゴースト（9 通り）とバルーン（8 分岐＝argv・記憶・descript・同梱・唯一・既定・
-//! 無作為・0）を「argv・記憶の値・ゴーストの descript の 2 鍵・同梱の名・列挙の素性」だけから
+//! 無作為・0。経路 `Kept`・`DefaultGhost` は鎖でなく `boot_config` の最後の段が作る）を「argv・記憶の値・ゴーストの descript の 2 鍵・同梱の名・列挙の素性」だけから
 //! 決める。判断は I/O・時計・乱数源を持たず、無作為は「候補数 → 添字」の関数を注入する
 //! （本番は [`pick_index`]）。列挙の並びは判断に使わない。ただ 1 点、descript の
 //! `balloon` に `name` が一致するバルーンが複数在るときだけ、列挙の並び（ゴーストの中が先、それぞれフォルダ名の昇順）で
@@ -60,6 +60,17 @@ pub enum BalloonRoute {
     Only,
     Default,
     Random,
+    /// 切替先の候補が 0 なので、切り替えの直前まで使っていたバルーンのまま起こした。
+    Kept,
+    /// 起動するゴーストの候補が 0 なので、既定のゴーストに決まるバルーンで起こした。
+    DefaultGhost,
+}
+
+impl BalloonRoute {
+    /// 前回のバルーンの記憶へ書く経路か（`Argv`・`Kept`・`DefaultGhost` は書かない）。
+    pub fn writes_memory(self) -> bool {
+        !matches!(self, Self::Argv | Self::Kept | Self::DefaultGhost)
+    }
 }
 
 /// 決まったゴースト（argv なら渡されたパスそのもの・それ以外は当たった和の項目の場所）。
@@ -638,7 +649,7 @@ pub struct LastUsed<'a> {
 }
 
 impl LastUsed<'_> {
-    /// App へ `LastGhost`（argv 以外のとき）、Ghost へ `LastBalloon`（argv 以外のとき）＋`LastShell`
+    /// App へ `LastGhost`（argv 以外のとき）、Ghost へ `LastBalloon`（[`BalloonRoute::writes_memory`] が真のときだけ＝argv と最後の段は書かない）＋`LastShell`
     /// （常に）を投函する。argv で決まった側は書かず info を残す。投函だけで待たない
     /// （反映は `GhostRuntime::shutdown` の barrier に任せる）。
     /// `areka.last.shell` は次の起動のシェルの決定（[`decide_boot_shell`]）が読む。
@@ -650,12 +661,19 @@ impl LastUsed<'_> {
             &self.ghost.dir,
             &self.ghost.folder,
         );
-        let balloon = remembered(
-            self.balloon.route == BalloonRoute::Argv,
-            "balloon",
-            &self.balloon.dir,
-            &self.balloon.folder,
-        );
+        let balloon = if self.balloon.route.writes_memory() {
+            remembered(false, "balloon", &self.balloon.dir, &self.balloon.folder)
+        } else if self.balloon.route == BalloonRoute::Argv {
+            remembered(true, "balloon", &self.balloon.dir, &self.balloon.folder)
+        } else {
+            tracing::info!(
+                event = "last_used_skipped_last_resort",
+                route = ?self.balloon.route,
+                dir = %self.balloon.dir.display(),
+                "[boot_resolve] 最後の段で決まったバルーンなので前回のバルーンの記憶は変えません"
+            );
+            None
+        };
         if let Some(folder) = ghost {
             publisher.persist_put(
                 PersistScope::App,
@@ -673,7 +691,7 @@ impl LastUsed<'_> {
             ghost = ghost.unwrap_or("-"),
             balloon = balloon.unwrap_or("-"),
             shell = self.shell_folder,
-            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv なので書いていない）"
+            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
         );
     }
 }
