@@ -27,7 +27,7 @@ pub mod error;
 pub use error::ComposeError;
 pub mod method;
 
-pub use method::{BlendKind, BlendMode, ComposeMethod};
+pub use method::{BlendKind, BlendMode, ComposeMethod, CompositeRule};
 pub mod draw_plan;
 pub use draw_plan::{DrawPlan, IRect, Mix, PlanItem};
 pub mod bind;

@@ -168,7 +168,13 @@ fn non_source_over_item_spreads_to_rect_clip_or_whole_surface() {
     let mat = Matrix3x2::translation(5.0, 5.0);
     let copy = MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_COPY);
     let a = item(1, mat, LINEAR, copy, &root(), (1.0, 1.0)).unwrap();
-    assert_eq!(a.kind, EntryKind::Draw { unbounded: true });
+    assert_eq!(
+        a.kind,
+        EntryKind::Draw {
+            unbounded: true,
+            unscrollable: false
+        }
+    );
     assert_eq!(a.bounds, r(0, 0, 200, 100));
     let c = layer(Layer::ClipRect, Aabb::new(1.5, 2.0, 40.0, 30.2), &root());
     let b = item(1, mat, LINEAR, copy, &root().inner(0, &c), (1.0, 1.0)).unwrap();
@@ -184,11 +190,23 @@ fn non_source_over_item_spreads_to_rect_clip_or_whole_surface() {
     // ブレンドと範囲の外の重ね方は SOURCE_OVER と同じく自分の範囲
     let blend = MixMode::Blend(D2D1_BLEND_MODE_MULTIPLY);
     let bl = item(1, mat, NEAREST, blend, &root(), (1.0, 1.0)).unwrap();
-    assert_eq!(bl.kind, EntryKind::Draw { unbounded: false });
+    assert_eq!(
+        bl.kind,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false
+        }
+    );
     assert_eq!(bl.bounds, r(5, 5, 15, 15));
     let oor = MixMode::Composite(D2D1_COMPOSITE_MODE(99));
     let o = item(1, mat, NEAREST, oor, &root(), (1.0, 1.0)).unwrap();
-    assert_eq!(o.kind, EntryKind::Draw { unbounded: false });
+    assert_eq!(
+        o.kind,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false
+        }
+    );
     assert_eq!(o.bounds, r(5, 5, 15, 15));
 }
 
@@ -202,7 +220,14 @@ fn downscaling_high_quality_cubic_spreads_like_non_source_over() {
     let in_c = root().inner(0, &c);
     for (scale, want) in [((0.8, 0.8), r(1, 2, 40, 31)), ((1.0, 0.5), r(1, 2, 40, 31))] {
         let a = item(1, mat, hqc, OVER, &in_c, scale).unwrap();
-        assert_eq!(a.kind, EntryKind::Draw { unbounded: true }, "{scale:?}");
+        assert_eq!(
+            a.kind,
+            EntryKind::Draw {
+                unbounded: true,
+                unscrollable: false
+            },
+            "{scale:?}"
+        );
         assert_eq!(a.bounds, want, "{scale:?}");
     }
     let a = item(1, mat, hqc, OVER, &root(), (0.8, 0.8)).unwrap();
@@ -222,12 +247,25 @@ fn downscaling_high_quality_cubic_spreads_like_non_source_over() {
         (turn, (1.25, 1.25)),
     ] {
         let a = item(1, m, hqc, OVER, &root(), s).unwrap();
-        assert_eq!(a.kind, EntryKind::Draw { unbounded: false }, "{s:?}");
+        assert_eq!(
+            a.kind,
+            EntryKind::Draw {
+                unbounded: false,
+                unscrollable: false
+            },
+            "{s:?}"
+        );
         assert_ne!(a.bounds, r(0, 0, 200, 100), "{s:?}");
     }
     // ほかの補間は縮めても自分の範囲
     let l = item(1, mat, LINEAR, OVER, &root(), (0.8, 0.8)).unwrap();
-    assert_eq!(l.kind, EntryKind::Draw { unbounded: false });
+    assert_eq!(
+        l.kind,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false
+        }
+    );
 }
 
 #[test]
@@ -473,7 +511,10 @@ fn e(id: u64) -> DamageEntry {
     DamageEntry {
         id,
         shape: 0,
-        kind: EntryKind::Draw { unbounded: false },
+        kind: EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false,
+        },
         parent: None,
         end: 0,
         bounds: PxRect::default(),

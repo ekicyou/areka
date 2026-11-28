@@ -79,7 +79,7 @@ mod pattern_word_tests;
 pub use alias_file::{AliasFile, parse_alias_file};
 pub use boxes::{BoxBrace, BoxDefinition, BoxElementLine, BoxSurfaceLines, parse_boxes};
 pub use cursor::{CursorBrace, parse_cursor_braces};
-pub use element_method_words::BLEND_ELEMENT_WORDS;
+pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,

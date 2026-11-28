@@ -154,3 +154,7 @@
 - ファイルの重なり（足す分）: `user-data-root`（`catalog.rs`・`boot_resolve.rs`・`boot_config.rs`）・`write-failure-notice`（`boot_resolve.rs`。触る関数は別＝起動中の印と記録）・`default-balloon-selfmade`（`boot_resolve.rs` の既定の名前の定数と、そのテスト）。
 - 優先度の区分: C。要件定義のモデル: Fable（どちらも変わらず）。
 - 見つけた穴・古くなった記述: なし。
+
+## `ghost-switch-balloon-fallback` からの申し送り
+- `boot_config::resolve_balloon_for_ghost` の `Err(NoBalloon)` が、新しい最後の段 `resolve_balloon_or_last_resort` の唯一の入口になった（切り替えは今のバルーン `BalloonRoute::Kept`、起動は既定のゴーストのバルーン `BalloonRoute::DefaultGhost`）。候補の集め方を変えて `NoBalloon` を返す条件が変わるなら、`boot_config_last_resort_tests.rs` と `ghost_switch_last_resort_tests.rs` を見直す論点になる。
+- 最後の段の経路は前回のバルーンを書かない（`BalloonRoute::writes_memory`）。参照: completed/ghost-switch-balloon-fallback の design.md「Revalidation Triggers」。

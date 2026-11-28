@@ -6,17 +6,56 @@ use bevy_ecs::hierarchy::Children;
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
 
 #[test]
-fn each_mix_maps_to_its_d2d_composite_mode() {
+fn each_mix_maps_to_its_node_mix_mode() {
     let table = [
-        (Mix::SourceOver, D2D1_COMPOSITE_MODE_SOURCE_OVER),
-        (Mix::SourceAtop, D2D1_COMPOSITE_MODE_SOURCE_ATOP),
-        (Mix::DestinationOver, D2D1_COMPOSITE_MODE_DESTINATION_OVER),
-        (Mix::Copy, D2D1_COMPOSITE_MODE_SOURCE_COPY),
-        (Mix::DestinationIn, D2D1_COMPOSITE_MODE_DESTINATION_IN),
+        (
+            Mix::SOURCE_OVER,
+            MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_OVER),
+        ),
+        (
+            Mix::Composite(CompositeRule::SourceAtop),
+            MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_ATOP),
+        ),
+        (
+            Mix::Composite(CompositeRule::SourceCopy),
+            MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_COPY),
+        ),
+        (
+            Mix::Composite(CompositeRule::BoundedSourceCopy),
+            MixMode::Composite(D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY),
+        ),
+        (
+            Mix::Blend(BlendMode::new(BlendKind::Multiply)),
+            MixMode::Blend(D2D1_BLEND_MODE_MULTIPLY),
+        ),
+        (
+            Mix::Blend(BlendMode::atop(BlendKind::Division)),
+            MixMode::BlendAtop(D2D1_BLEND_MODE_DIVISION),
+        ),
     ];
     for (mix, mode) in table {
-        assert_eq!(mix_mode_of(mix), mode, "{mix:?}");
+        assert_eq!(mix_mode_of(mix), mode, "{mix}");
     }
+}
+
+#[test]
+fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
+    let composite: Vec<i32> = CompositeRule::ALL
+        .iter()
+        .map(|&c| match mix_mode_of(Mix::Composite(c)) {
+            MixMode::Composite(m) => m.0,
+            other => panic!("{c:?}: {other:?}"),
+        })
+        .collect();
+    assert_eq!(composite, (0..13).collect::<Vec<i32>>());
+    let blend: Vec<i32> = BlendKind::ALL
+        .iter()
+        .map(|&k| match mix_mode_of(Mix::Blend(BlendMode::new(k))) {
+            MixMode::Blend(m) => m.0,
+            other => panic!("{k:?}: {other:?}"),
+        })
+        .collect();
+    assert_eq!(blend, (0..26).collect::<Vec<i32>>());
 }
 
 fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
@@ -33,7 +72,7 @@ fn copy_image(element: u32, x: i64, y: i64, (w, h): (u32, u32)) -> PlanItem {
     PlanItem::Image {
         element: ElementId(element),
         transform: Transform::translate(x, y),
-        mix: Mix::Copy,
+        mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
         range: Some(IRect { x, y, w, h }),
     }
 }
@@ -64,14 +103,19 @@ fn plan(items: Vec<PlanItem>) -> DrawPlan {
 /// 絵 2 つ・`replace`・黒の塗り・範囲つきのまとめ（中に絵）・範囲なしのまとめ（中に絵）。
 fn mixed_items() -> Vec<PlanItem> {
     vec![
-        image(0, 1, 2, Mix::SourceOver),
+        image(0, 1, 2, Mix::SOURCE_OVER),
         copy_image(1, 3, 4, (5, 5)),
         fill(6, 7, 8, 9),
-        group(10, 11, Mix::Copy, Some((12, 13))),
-        image(0, 2, 3, Mix::SourceAtop),
+        group(
+            10,
+            11,
+            Mix::Composite(CompositeRule::BoundedSourceCopy),
+            Some((12, 13)),
+        ),
+        image(0, 2, 3, Mix::Composite(CompositeRule::SourceAtop)),
         PlanItem::GroupEnd,
-        group(4, 5, Mix::DestinationIn, None),
-        image(1, 6, 7, Mix::DestinationOver),
+        group(4, 5, Mix::Composite(CompositeRule::DestinationIn), None),
+        image(1, 6, 7, Mix::Composite(CompositeRule::DestinationOver)),
         PlanItem::GroupEnd,
     ]
 }
@@ -186,7 +230,10 @@ fn items_map_to_nodes_in_draw_order_with_clips_and_groups() {
     assert_eq!(bed.size(clip1), (5.0, 5.0));
     assert_eq!(bed.parent(img1), clip1);
     assert_eq!(bed.offset(img1), (0.0, 0.0), "切り抜きの左上からの位置");
-    assert_eq!(bed.mix(img1), composite(D2D1_COMPOSITE_MODE_SOURCE_COPY));
+    assert_eq!(
+        bed.mix(img1),
+        composite(D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY)
+    );
 
     assert_eq!(bed.parent(fill2), root);
     assert_eq!(bed.offset(fill2), (6.0, 7.0));
@@ -198,7 +245,10 @@ fn items_map_to_nodes_in_draw_order_with_clips_and_groups() {
     assert_eq!(bed.size(clip3), (12.0, 13.0));
     assert_eq!(bed.parent(grp3), clip3);
     assert_eq!(bed.offset(grp3), (0.0, 0.0));
-    assert_eq!(bed.mix(grp3), composite(D2D1_COMPOSITE_MODE_SOURCE_COPY));
+    assert_eq!(
+        bed.mix(grp3),
+        composite(D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY)
+    );
     assert_eq!(bed.parent(img4), grp3, "まとめの中の絵はまとめの子");
     assert_eq!(bed.offset(img4), (2.0, 3.0), "まとめの左上からの位置のまま");
     assert_eq!(bed.mix(img4), composite(D2D1_COMPOSITE_MODE_SOURCE_ATOP));
@@ -272,11 +322,19 @@ fn changing_one_item_rewrites_only_its_node() {
 
     let cases: Vec<(usize, PlanItem, usize)> = vec![
         // (項の添字, 差し替える項, 替わる節の `order` の添字)
-        (0, image(1, 1, 2, Mix::SourceOver), 0),
-        (0, image(0, 9, 9, Mix::SourceOver), 0),
+        (0, image(1, 1, 2, Mix::SOURCE_OVER), 0),
+        (0, image(0, 9, 9, Mix::SOURCE_OVER), 0),
         (2, fill(6, 7, 1, 1), 3),
-        (4, image(0, 2, 3, Mix::DestinationIn), 6),
-        (6, group(4, 5, Mix::SourceAtop, None), 7),
+        (
+            4,
+            image(0, 2, 3, Mix::Composite(CompositeRule::DestinationIn)),
+            6,
+        ),
+        (
+            6,
+            group(4, 5, Mix::Composite(CompositeRule::SourceAtop), None),
+            7,
+        ),
     ];
     for (i, item, node) in cases {
         bed.sync(mixed_items());
@@ -319,7 +377,7 @@ fn changing_shape_rebuilds_from_that_item_and_removes_the_rest() {
     let before = bed.order();
     let mut items = mixed_items();
     // 塗り → 絵（種類が違う）。
-    items[2] = image(1, 6, 7, Mix::SourceOver);
+    items[2] = image(1, 6, 7, Mix::SOURCE_OVER);
 
     bed.sync(items);
 
@@ -348,7 +406,7 @@ fn changing_nesting_rebuilds_from_where_the_shape_differs() {
     let mut items = mixed_items();
     // まとめの中の絵の後ろで閉じず、次の絵も中に入れる。
     items.swap(5, 6);
-    items[5] = image(1, 0, 0, Mix::SourceOver);
+    items[5] = image(1, 0, 0, Mix::SOURCE_OVER);
     items[6] = PlanItem::GroupEnd;
     items.truncate(7);
 
