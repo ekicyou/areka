@@ -1,10 +1,16 @@
 //! 鎖で決まらなければ最後の段を見る口（`resolve_balloon_or_last_resort`）を実ファイルの根で踏む。
 //!
 //! 鎖の段の並びは `boot_resolve_balloon_tests.rs` が固定する。ここで見るのは、候補が 0 のときだけ
-//! 今のバルーンで決まること・決まらなかったときの理由と表示・記録の件数。
+//! 今のバルーンで決まること・決まらなかったときの理由と表示・記録の件数。起動の入口（`resolve_boot_with`）
+//! が位置の引数のバルーンが無い腕だけで最後の段を通ること。
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
-use crate::boot_config::{LastResort, LastResortMiss, resolve_balloon_or_last_resort};
+use super::roots_tests::resolved;
+use crate::alert::AlertScene;
+use crate::boot_config::{
+    LastResort, LastResortMiss, resolve_balloon_or_last_resort, resolve_boot_with,
+};
+use crate::boot_request::BootRequest;
 use crate::boot_resolve::boot_resolve_tests::{events_named, last, no_pick, put_ghost};
 use crate::boot_resolve::{
     BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
@@ -384,5 +390,105 @@ fn default_ghost_without_balloon_is_unresolved() {
         &b,
         LastResortMiss::DefaultGhostUnresolved,
         "default_ghost_unresolved",
+    );
+}
+
+/// 位置の引数で起動を解く（ゴーストは写さない）。
+fn boot_positional(
+    tmp: &TempPath,
+    roots: &BasewareRoots,
+    ghost: &Path,
+    balloon: Option<&Path>,
+) -> (
+    Result<crate::boot_config::BootResolved, AlertScene>,
+    Vec<CapturedEvent>,
+) {
+    let request = BootRequest {
+        positional_ghost: Some(ghost.to_path_buf()),
+        positional_balloon: balloon.map(Path::to_path_buf),
+        ..BootRequest::default()
+    };
+    let app_dir = tmp.child("app-profile");
+    capture(|| {
+        resolve_boot_with(
+            Ok(resolved(roots)),
+            &request,
+            None,
+            &app_dir,
+            no_pick,
+            |_, dir| dir.to_path_buf(),
+        )
+    })
+}
+
+/// 位置の引数でゴーストだけを渡した起動で候補が 0・根の既定のゴーストが中にバルーンを持つ →
+/// 既定のゴーストのバルーンで決まり、info `balloon_resolved` がちょうど 1 件で `route=DefaultGhost`。
+///
+/// # 非空虚性
+/// 起動の腕が最後の段を呼ばなければ `BalloonMissing` が返り `expect` で落ちる。決めた記録を
+/// 最後の段の中でも出せば 2 件で赤、経路を鎖のまま載せれば `route` で赤。
+#[test]
+fn boot_with_positional_ghost_falls_back_to_the_default_ghost_balloon() {
+    let tmp = TempPath::under_target("cfg-last-resort-boot-default");
+    let (roots, ghost) = empty_root(&tmp);
+    let (_, inner) = put_default_ghost(&tmp, &["inner"]);
+    let (got, events) = boot_positional(&tmp, &roots, &ghost, None);
+    let (cfg, _, balloon, _, _) = got.expect("決まる");
+    assert_eq!(
+        (balloon.route, &balloon.dir, &cfg.balloon_root),
+        (BalloonRoute::DefaultGhost, &inner[0], &inner[0])
+    );
+    let resolved = events_named(&events, "balloon_resolved");
+    assert_eq!(
+        (
+            resolved.len(),
+            resolved.first().and_then(|e| e.field("route"))
+        ),
+        (1, Some("DefaultGhost")),
+        "{events:?}"
+    );
+}
+
+/// 位置の引数でゴーストだけを渡した起動で、候補が 0 で既定のゴーストも無い → 告知の場面
+/// `BalloonMissing` が起動するゴーストの置き場の列と理由の綴りを持ち、起動の解決の中では `error!` が 0 件。
+///
+/// # 非空虚性
+/// 理由を載せなければ綴りの比べで、解決の中でエラーを残せば `error!` の件数で赤。
+#[test]
+fn boot_without_any_balloon_returns_the_scene_with_reason_and_no_error() {
+    let tmp = TempPath::under_target("cfg-last-resort-boot-miss");
+    let (roots, ghost) = empty_root(&tmp);
+    let (got, events) = boot_positional(&tmp, &roots, &ghost, None);
+    assert_eq!(
+        got.map(|_| ()),
+        Err(AlertScene::BalloonMissing {
+            balloon_stores: roots.balloon_stores(),
+            reason: "no_default_ghost",
+        })
+    );
+    assert!(
+        at_level(&events, tracing::Level::ERROR).is_empty(),
+        "{events:?}"
+    );
+}
+
+/// 位置の引数でバルーンも渡した起動は、候補が 0 で既定のゴーストが在っても渡したバルーンの経路 `Argv`
+/// で決まり、最後の段の警告は 0 件。
+///
+/// # 非空虚性
+/// バルーンを渡した腕まで最後の段へ替えれば、ゴーストの候補が 0 なので既定のゴーストのバルーンに
+/// 決まり経路で赤（警告も 1 件出る）。
+#[test]
+fn boot_with_positional_balloon_skips_the_last_resort() {
+    let tmp = TempPath::under_target("cfg-last-resort-boot-argv");
+    let (roots, ghost) = empty_root(&tmp);
+    put_default_ghost(&tmp, &["inner"]);
+    let given = put_balloon(&tmp.child("given"));
+    let (got, events) = boot_positional(&tmp, &roots, &ghost, Some(&given));
+    let (_, _, balloon, _, _) = got.expect("決まる");
+    assert_eq!((balloon.route, &balloon.dir), (BalloonRoute::Argv, &given));
+    assert!(
+        events_named(&events, "last_resort_balloon_used").is_empty(),
+        "{events:?}"
     );
 }

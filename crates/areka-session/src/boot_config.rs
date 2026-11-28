@@ -337,10 +337,27 @@ pub fn resolve_boot_with(
                 stores: &[],
             },
             pick,
+        )
+        .map_err(|NoBalloon { balloon_stores }| AlertScene::BalloonMissing {
+            balloon_stores,
+            reason: "",
+        }),
+        None => resolve_balloon_or_last_resort(
+            &resolved.roots,
+            &ghost.dir,
+            LastResort::DefaultGhost { booting: &ghost },
+            pick,
+        )
+        .map_err(
+            |BalloonUnresolved {
+                 balloon_stores,
+                 miss,
+             }| AlertScene::BalloonMissing {
+                balloon_stores,
+                reason: miss.as_str(),
+            },
         ),
-        None => resolve_balloon_for_ghost(&resolved.roots, &ghost.dir, pick),
-    }
-    .map_err(|NoBalloon { balloon_stores }| AlertScene::BalloonMissing { balloon_stores })?;
+    }?;
     tracing::info!(event = "balloon_resolved", route = ?balloon.route, dir = %balloon.dir.display(), "バルーンを決めました");
 
     let cfg = ConfigInputs {
