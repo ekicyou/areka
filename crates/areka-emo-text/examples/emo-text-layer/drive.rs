@@ -1,7 +1,7 @@
 use super::{
-    ActorKey, CueSink, DWriteMetrics, Demo, DrawStats, EXPOSURE_BAND_DRAW_BOUND, FrameTime,
-    GATE_KERO, GATE_SAKURA, GetAsyncKeyState, GetCursorPos, GlyphMetrics, GraphicsCore,
-    LayoutEngine, POINT, Rc, ResolvedBalloonText, T_CHECK, TargetId, TextLayerConfig,
+    ActorKey, CueSink, DWriteMetrics, Demo, DrawStats, FrameTime, GATE_KERO, GATE_SAKURA,
+    GetAsyncKeyState, GetCursorPos, GlyphMetrics, GraphicsCore, LayoutEngine, POINT, PostLayout,
+    PreRenderSurface, Rc, RenderSurface, ResolvedBalloonText, T_CHECK, TargetId, TextLayerConfig,
     TextSlotBinding, TimePoint, TimeSpan, VK_LBUTTON, Verdict, WATCHDOG, WindowHandle, WindowPos,
     World, WrapPlan, WritingMode, actor0, actor1, band_ink, block_extent, error, gpu_ready, info,
     inline_extent_first_band, opaque_count, present_frame, setup_abort, show_balloon,
@@ -331,6 +331,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
             return;
         }
     }
+    draw_text_regions(world);
 
     let rt = demo.runtime.borrow();
     // 失敗の原因（面が無いのか読み戻しが失敗したのか・HRESULT）を `fail` の文へ残す。
@@ -577,7 +578,7 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
     }
 }
 
-/// あふれ→スクロール区間の再描画レス（可視窓のみ移動＝ダーティ限定描画）と、
+/// あふれ→スクロール区間で入ってきた行だけを記録すること（残る行は送りの写しで済む）と、
 /// 内容・可視窓とも不変フレームの全増分 0 を、`draw_stats` のフレーム間増分で檻化する。
 /// `tests/viewbox_scroll_test.rs` の実 pump の檻をこの example へ写したもの。
 ///
@@ -586,11 +587,9 @@ fn run_checkpoint(demo: &mut Demo, world: &mut World, stage: usize, t_check: Tim
 fn observe_redraw_less_stats(demo: &mut Demo, world: &mut World) {
     let actor = actor0();
 
-    // draw_text_layout_calls の増分はダーティ矩形ごとの交差行数の和で計上される。末尾行が
-    // typewriter 途中だとその行がダーティを 1 枚増やして和が膨らむので、スクロールフレームの端点は
+    // 末尾行が typewriter 途中だとその行も記録し直されて増分が膨らむので、スクロールフレームの端点は
     // リビールのプラトー（可視グリフ数が一定＝行が完成し次行が未リビールの区間）の中心に採る。
-    // こうすると変化行は流入した完成行だけで、ダーティは（露出帯 ∪ その行 ∪ 送り出された行の残滓）に
-    // 限られ、確定行は面内 blit で保持される（横書き・縦書き共通）。
+    // こうすると記録し直す行は流入した完成行だけで、確定行は送りの写しで保持される（横書き・縦書き共通）。
     let plateaus = enumerate_reveal_plateaus(demo, &actor);
     // 完成プラトー＝次のプラトーで先頭可視行が 1 進むプラトー（末尾の行が完成している最後のプラトー）。
     // 改行は次の文字が来るまで行を開かない（改行遅延）ので、先頭可視行が進むのは次の行の最初の文字が
@@ -642,32 +641,15 @@ fn observe_redraw_less_stats(demo: &mut Demo, world: &mut World) {
     }
     let s_base = stats_of(demo, &actor);
 
-    // 条件 1（NoChange gating）: 同一注入時刻の再提示で全統計増分 0。全域再描画方式なら
-    // ここでも描き直して増分が出る。
+    // 条件 1: 同一注入時刻の再提示で全統計増分 0。全部を記録し直す形ならここでも記録して増分が出る。
     present_at(demo, world, complete[i0].t_mid);
     let s_idle = stats_of(demo, &actor);
-    {
-        let mut v = std::mem::take(&mut *world.resource_mut::<Verdict>());
-        v.check(
-            s_idle.draw_text_layout_calls == s_base.draw_text_layout_calls,
-            "C8: 内容・可視窓とも不変のフレームは DrawTextLayout 増分 0（NoChange gating）",
-        );
-        v.check(
-            s_idle.line_layout_creations == s_base.line_layout_creations,
-            "C8: 不変フレームは行レイアウト生成 増分 0",
-        );
-        v.check(
-            s_idle.blits == s_base.blits,
-            "C8: 不変フレームは面内 blit 増分 0",
-        );
-        v.check(
-            s_idle.full_clears == s_base.full_clears,
-            "C8: 不変フレームは FullClear 増分 0",
-        );
-        *world.resource_mut::<Verdict>() = v;
-    }
+    world.resource_mut::<Verdict>().check(
+        delta(&s_base, &s_idle) == (0, 0, 0, 0),
+        "C8: 内容・可視窓とも不変のフレームは行の記録・節の足し消し・行レイアウト生成の増分 0",
+    );
 
-    // 条件 2: 連続する 2 段の 1 行スクロールフレーム（P→P+1, P+1→P+2）の描画統計を測る。
+    // 条件 2: 連続する 2 段の 1 行スクロールフレーム（P→P+1, P+1→P+2）の統計を測る。
     present_at(demo, world, complete[i1].t_mid);
     let s1 = stats_of(demo, &actor);
     present_at(demo, world, complete[i2].t_mid);
@@ -675,25 +657,17 @@ fn observe_redraw_less_stats(demo: &mut Demo, world: &mut World) {
     let (_, fvl1, _) = reveal_probe(demo, &actor, complete[i1].t_mid);
     let (_, fvl2, _) = reveal_probe(demo, &actor, complete[i2].t_mid);
 
-    let draw1 = s1.draw_text_layout_calls - s_idle.draw_text_layout_calls;
-    let draw2 = s2.draw_text_layout_calls - s1.draw_text_layout_calls;
-    let create1 = s1.line_layout_creations - s_idle.line_layout_creations;
-    let create2 = s2.line_layout_creations - s1.line_layout_creations;
-    let blit1 = s1.blits - s_idle.blits;
-    let blit2 = s2.blits - s1.blits;
+    let step1 = delta(&s_idle, &s1);
+    let step2 = delta(&s1, &s2);
     info!(
         p = complete[i0].fvl,
         long_lines,
         fvl1,
         fvl2,
         visible_line_count,
-        draw1,
-        draw2,
-        create1,
-        create2,
-        blit1,
-        blit2,
-        "C8: スクロールフレームの DrawStats 増分（`areka-P0-emo-text-viewbox` R10.3 観測・可視窓のみ移動・2 段）"
+        ?step1,
+        ?step2,
+        "C8: スクロールフレームの DrawStats 増分（行の記録・節の足し・節の消し・行レイアウト生成・2 段）"
     );
 
     let mut v = std::mem::take(&mut *world.resource_mut::<Verdict>());
@@ -702,30 +676,32 @@ fn observe_redraw_less_stats(demo: &mut Demo, world: &mut World) {
         fvl1 == complete[i0].fvl + 1 && fvl2 == fvl1 + 1,
         "C8: 連続 2 段で可視窓が 1 行/列ずつ進む（あふれ→行単位スクロール）",
     );
-    // 可視窓が動いた証拠＝各段で面内 blit がちょうど 1 回（確定ピクセルを複製して保持）。
-    // 全域再描画方式は保持せず描き直すので blit 0。
+    // 各段で記録するのは流入した 1 行だけ。全部を記録し直す退行では可視行数ぶん増える。
     v.check(
-        blit1 == 1 && blit2 == 1,
-        "C8: 各スクロール段で面内 blit がちょうど 1 回（保持ピクセルを複製＝全域再描画は blit 0）",
+        step1.0 == 1 && step2.0 == 1,
+        "C8: 各スクロール段で記録するのは流入した 1 行だけ（残る行は送りの写し）",
     );
-    // スクロールフレームの DrawTextLayout 増分は可視窓の深さに依らず一定。確定行を蓄積再描画する
-    // 退行では深い段ほど増分が増える。
+    // 増分は可視窓の深さに依らず一定。確定行を蓄積して記録し直す退行では深い段ほど増える。
     v.check(
-        draw1 == draw2,
-        "C8: スクロール描画増分がスクロール深さに依らず一定（確定行を蓄積再描画しない）",
+        step1 == step2,
+        "C8: スクロールの増分がスクロール深さに依らず一定（確定行を蓄積して記録し直さない）",
     );
-    // 描画は露出帯＋境界の変化行＋残滓のダーティ矩形に限られ、talk 全体の行数まで伸びない小定数に収まる。
+    // 確定行は行 TextLayout を再生成しないので、各段の生成増分は流入した高々 1 行分。
     v.check(
-        draw1 <= EXPOSURE_BAND_DRAW_BOUND && draw2 <= EXPOSURE_BAND_DRAW_BOUND,
-        "C8: スクロール描画増分が露出帯＋境界行の tight bound 以下（ダーティ限定描画）",
-    );
-    // 確定行は行 TextLayout を再生成しない（面ピクセル＋blit＋行キャッシュが保持機構）ので、
-    // 各段の生成増分は流入した高々 1 行分（可視行数 vlc より小さい）。
-    v.check(
-        create1 <= 1 && create2 <= 1 && (create1 as usize) < visible_line_count,
+        step1.3 <= 1 && (step1.3 as usize) < visible_line_count,
         "C8: 確定行は行レイアウトを再生成しない（生成増分は流入 1 行分以下）",
     );
     *world.resource_mut::<Verdict>() = v;
+}
+
+/// 2 つの統計の増分（行の記録・節の足し・節の消し・行 TextLayout の生成）。
+fn delta(before: &DrawStats, after: &DrawStats) -> (u64, u64, u64, u64) {
+    (
+        after.line_records - before.line_records,
+        after.line_spawns - before.line_spawns,
+        after.line_despawns - before.line_despawns,
+        after.line_layout_creations - before.line_layout_creations,
+    )
 }
 
 /// リビールのプラトー（可視グリフ数が一定＝typewriter 非進行の区間）の代表点。
@@ -805,6 +781,16 @@ fn reveal_probe(demo: &Demo, actor: &ActorKey, t: TimeSpan) -> (usize, usize, us
         window.first_visible_line,
         lines.len() - window.first_visible_line,
     )
+}
+
+/// 文字の区画の入れ物へこの回の行の節を描く（wintf の配置の伝搬 → 描画面の用意 → 描画面への描画）。
+///
+/// 判定の読み戻しは `FrameFinalize` の中で `present_frame` の直後に読むので、この回の wintf の段は
+/// もう過ぎている。描かずに読むと入れ物は前の回の絵のまま（最初の回はまだ合成されていない）。
+fn draw_text_regions(world: &mut World) {
+    world.run_schedule(PostLayout);
+    world.run_schedule(PreRenderSurface);
+    world.run_schedule(RenderSurface);
 }
 
 /// 指定注入時刻で `present_frame` を回す（失敗は log-first で Verdict へ記録して継続）。

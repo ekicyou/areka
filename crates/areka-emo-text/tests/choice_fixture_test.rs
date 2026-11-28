@@ -241,7 +241,7 @@ fn real_font_menu_hover_render_dumps_png() {
     assert_eq!(rows.len(), MENU.len(), "4 選択肢＝4 ヒット行");
 
     let (w, h) = surface_size(&rt, &actor);
-    let base = read_back(&rt, &world, &actor);
+    let base = read_back(&rt, &mut world, &actor);
     assert!(
         opaque_count(&base) > 0,
         "実フォントで選択肢テキストが描画される（非退化）"
@@ -255,7 +255,7 @@ fn real_font_menu_hover_render_dumps_png() {
     // 4 画素上から見られる。
     rt.inject_choice_hover(&actor, Some(1));
     present_at(&mut rt, &mut world, ms(100000)).expect("hover 提示");
-    let hover = read_back(&rt, &world, &actor);
+    let hover = read_back(&rt, &mut world, &actor);
 
     // read_back は validrect-local なので、窓物理のヒット矩形から validrect 原点を差し引く。
     let region = TextRegion::resolve(&model, image, WritingMode::HorizontalTb);

@@ -22,8 +22,9 @@
 //!   常に注入（フレームの時刻）・実時間 sleep 不使用。
 //! - 横書きテストは実 `EmoPresenter` の公開経路（`text_slot_view` →
 //!   `register_actor_view`）で予約スロットへ到達する。
-//! - グリフ更新フレームは供給面の Present のみで完結する（World の entity 数
-//!   不変・`GraphicsCommandList` 不挿入＝バルーン surface 本体の再合成を強要しない）。
+//! - 字は区画の持ち主（予約スロット）の下の送りの節と行の節として描かれ、読み戻しは wintf の描画の係を
+//!   回した後の入れ物から読む。Clear で行の節は全部消え（装着直後と同じ entity 数）、`GraphicsCommandList`
+//!   は挿入しない（バルーン surface 本体の再合成を強要しない）。
 //! - 今の実挙動はテキスト描画のみ＝グリフ未リビール時（可視 0）と Clear 後に
 //!   インク源が存在しない（Image/Surface シーム住人の inert は `src/canvas.rs` の檻が正典・
 //!   本テストはその通し側の帰結「テキスト以外のインク源なし」を assert する）。
@@ -49,7 +50,7 @@ use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimeSpan};
 use bevy_ecs::prelude::World;
-use wintf::ecs::{Arrangement, DPI, GraphicsCommandList, VisualGraphics};
+use wintf::ecs::{Arrangement, DPI, GraphicsCommandList, VisualGraphics, Window};
 
 // ── 幾何定数（fixture 実測値系の非退化 validrect——負値=反対辺の実解決を通す） ──────────
 
@@ -157,7 +158,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
     // ── 実 EmoPresenter の公開経路（text_slot_view）で予約スロットへ到達する ──
     // 窓 entity には `DPI` component を明示的に載せる。不在だと `derive_scale` の縮退分岐
     // （error! ＋ k=1.0）を通り、縮退が正常経路になりすまして観測できない。
-    let window = world.spawn(DPI::from_dpi(96, 96)).id();
+    let window = world.spawn((Window::default(), DPI::from_dpi(96, 96))).id();
     let (emo_world, atlas) = build_target_assets(IMAGE.0, IMAGE.1, 0);
     let mut presenter = EmoPresenter::new();
     presenter
@@ -210,7 +211,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
     let entities_after_attach = world.entities().len();
     {
         let rt = runtime.borrow();
-        let bytes = read_back(&rt, &world, &actor);
+        let bytes = read_back(&rt, &mut world, &actor);
         assert!(
             bytes.iter().all(|&b| b == 0),
             "可視 0 グリフの供給面は全域透明（テキスト以外のインク源が無い・R8.5 通し側）"
@@ -219,7 +220,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         assert_validrect_containment(&rt, &actor, &world, slot);
         let vg = world
             .get::<VisualGraphics>(slot)
-            .expect("slot に VisualGraphics（emo 自前 brush）が装着される");
+            .expect("slot に VisualGraphics（区画の描画面）が装着される");
         assert!(vg.is_valid(), "装着された brush は有効");
         assert!(
             world.get::<GraphicsCommandList>(slot).is_none(),
@@ -233,7 +234,11 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, t).expect("リビール進行フレーム");
         drop(rt);
-        counts.push(opaque_count(&read_back(&runtime.borrow(), &world, &actor)));
+        counts.push(opaque_count(&read_back(
+            &runtime.borrow(),
+            &mut world,
+            &actor,
+        )));
     }
     for i in 1..counts.len() {
         assert!(
@@ -248,7 +253,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
     {
         let rt = runtime.borrow();
         let (min_x, min_y, _, _) =
-            ink_bounds(&read_back(&rt, &world, &actor), VR_SIZE.0).expect("インクが描かれる");
+            ink_bounds(&read_back(&rt, &mut world, &actor), VR_SIZE.0).expect("インクが描かれる");
         assert!(
             min_x < FONT_H && min_y < PITCH,
             "インクは書字開始角（validrect-local 原点側）から始まる: min=({min_x},{min_y})"
@@ -267,7 +272,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(5000)).expect("全リビール済みフレーム（3 行）");
         drop(rt);
-        read_back(&runtime.borrow(), &world, &actor)
+        read_back(&runtime.borrow(), &mut world, &actor)
     };
     assert!(
         opaque_count(&before) > counts[5],
@@ -279,7 +284,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         present_at(&mut rt, &mut world, ms(5000)).expect("同一時刻の再提示フレーム");
         drop(rt);
         assert_eq!(
-            read_back(&runtime.borrow(), &world, &actor),
+            read_back(&runtime.borrow(), &mut world, &actor),
             before,
             "同一入力→同一ピクセル（通し経路の決定論）"
         );
@@ -293,7 +298,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(10000)).expect("あふれ後フレーム");
         drop(rt);
-        read_back(&runtime.borrow(), &world, &actor)
+        read_back(&runtime.borrow(), &mut world, &actor)
     };
     assert!(
         opaque_count(&after) < opaque_count(&before),
@@ -316,7 +321,7 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         present_at(&mut rt, &mut world, ms(12000)).expect("Clear 後フレーム");
         drop(rt);
         let rt = runtime.borrow();
-        let bytes = read_back(&rt, &world, &actor);
+        let bytes = read_back(&rt, &mut world, &actor);
         assert_eq!(
             bytes.len(),
             (VR_SIZE.0 * VR_SIZE.1 * 4) as usize,
@@ -328,11 +333,11 @@ fn full_path_ink_monotonic_clear_transparent_and_contained_in_validrect() {
         );
     }
 
-    // ── 装着後の全フレーム（進行・スクロール・Clear）は Present のみで完結 ──
+    // ── Clear の後は行の節が残らない ──
     assert_eq!(
         world.entities().len(),
         entities_after_attach,
-        "グリフ更新フレームは World に entity を追加しない（供給面の提示のみ・R9.3）"
+        "Clear 後は行の節が全部消え、装着直後（送りの節だけ）と同じ entity 数へ戻る"
     );
     assert!(
         world.get::<GraphicsCommandList>(slot).is_none(),
@@ -378,7 +383,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(0)).expect("縦書き 1 グリフ目フレーム");
         drop(rt);
-        opaque_count(&read_back(&runtime.borrow(), &world, &actor))
+        opaque_count(&read_back(&runtime.borrow(), &mut world, &actor))
     };
     assert!(n1 > 0, "縦書き 1 グリフ目のインクが載る");
     // 書字開始角＝validrect 右上（軸読み替え正準表）: 列 0 は面の右端側
@@ -386,7 +391,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
     {
         let rt = runtime.borrow();
         let (min_x, min_y, _, _) =
-            ink_bounds(&read_back(&rt, &world, &actor), VR_SIZE.0).expect("インクあり");
+            ink_bounds(&read_back(&rt, &mut world, &actor), VR_SIZE.0).expect("インクあり");
         assert!(
             min_x >= VR_SIZE.0 - PITCH - FONT_H,
             "縦書きの列 0 は validrect-local 右端側から始まる（min_x={min_x}）"
@@ -402,7 +407,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(60)).expect("縦書き 2 グリフ目フレーム");
         drop(rt);
-        opaque_count(&read_back(&runtime.borrow(), &world, &actor))
+        opaque_count(&read_back(&runtime.borrow(), &mut world, &actor))
     };
     assert!(
         n2 > n1,
@@ -414,7 +419,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(10000)).expect("全リビール済みフレーム（8 列）");
         drop(rt);
-        read_back(&runtime.borrow(), &world, &actor)
+        read_back(&runtime.borrow(), &mut world, &actor)
     };
     assert!(opaque_count(&before) > n2, "8 列分のインクが載る");
     {
@@ -435,7 +440,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
         let mut rt = runtime.borrow_mut();
         present_at(&mut rt, &mut world, ms(20000)).expect("あふれ後フレーム（縦書き）");
         drop(rt);
-        read_back(&runtime.borrow(), &world, &actor)
+        read_back(&runtime.borrow(), &mut world, &actor)
     };
     assert!(
         opaque_count(&after) < opaque_count(&before),
@@ -456,7 +461,7 @@ fn vertical_rl_full_path_reveals_scrolls_horizontally_and_clears_within_validrec
     let mut rt = runtime.borrow_mut();
     present_at(&mut rt, &mut world, ms(22000)).expect("Clear 後フレーム（縦書き）");
     drop(rt);
-    let bytes = read_back(&runtime.borrow(), &world, &actor);
+    let bytes = read_back(&runtime.borrow(), &mut world, &actor);
     assert_eq!(bytes.len(), (VR_SIZE.0 * VR_SIZE.1 * 4) as usize);
     assert!(
         bytes.iter().all(|&b| b == 0),

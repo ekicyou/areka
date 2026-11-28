@@ -28,9 +28,10 @@ use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimeSpan};
 use bevy_ecs::entity::Entity;
+use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
 use log_capture_kit::{ExpectField, capture, expect_one};
-use wintf::ecs::{DPI, GraphicsCommandList, VisualGraphics};
+use wintf::ecs::{DPI, GraphicsCommandList, OwnSurface, VisualGraphics, Window};
 
 /// テスト用 cue（共有の間隔つき cue へ本ファイルの間隔を渡す）。
 fn cue(actor: &str, at: TimeSpan, command: CueCommand) -> TalkCue {
@@ -44,8 +45,8 @@ fn cue(actor: &str, at: TimeSpan, command: CueCommand) -> TalkCue {
 fn setup_two_targets(world: &mut World) -> (EmoPresenter, Entity, Entity) {
     // 窓 entity には `DPI` component を明示的に載せる。不在だと `derive_scale` の縮退分岐
     // （error! ＋ k=1.0）を通り、縮退が正常経路になりすまして観測できない。
-    let window0 = world.spawn(DPI::from_dpi(96, 96)).id();
-    let window1 = world.spawn(DPI::from_dpi(96, 96)).id();
+    let window0 = world.spawn((Window::default(), DPI::from_dpi(96, 96))).id();
+    let window1 = world.spawn((Window::default(), DPI::from_dpi(96, 96))).id();
 
     let (emo_world0, atlas0) = build_target_assets(140, 80, 0x11);
     let (emo_world1, atlas1) = build_target_assets(120, 60, 0x22);
@@ -96,7 +97,9 @@ fn setup_target_with_dpis(
     author_dpi: u16,
     native: (u32, u32),
 ) -> (EmoPresenter, Entity) {
-    let window = world.spawn(DPI::from_dpi(window_dpi, window_dpi)).id();
+    let window = world
+        .spawn((Window::default(), DPI::from_dpi(window_dpi, window_dpi)))
+        .id();
     let (emo_world, atlas) = build_target_assets(native.0, native.1, 0x33);
     let mut presenter = EmoPresenter::new();
     presenter.attach_target(TargetId(0), window, emo_world, atlas, author_dpi);
@@ -191,8 +194,8 @@ fn two_actors_are_routed_to_their_own_targets_and_draw_independently() {
 
     // 各供給面の readback 寸が対応 target のバルーン原寸（validrect 全域・k=1.0）と一致
     // ＝ actor→target の振り分けが原寸レベルで正しい。
-    let bytes0 = read_back(&rt, &world, &sakura);
-    let bytes1 = read_back(&rt, &world, &kero);
+    let bytes0 = read_back(&rt, &mut world, &sakura);
+    let bytes1 = read_back(&rt, &mut world, &kero);
     assert_eq!(
         bytes0.len(),
         (140 * 80 * 4) as usize,
@@ -212,7 +215,7 @@ fn two_actors_are_routed_to_their_own_targets_and_draw_independently() {
     for (name, slot) in [("slot0", view0.slot()), ("slot1", view1.slot())] {
         let vg = world
             .get::<VisualGraphics>(slot)
-            .unwrap_or_else(|| panic!("{name} に VisualGraphics（自前 brush）が装着される"));
+            .unwrap_or_else(|| panic!("{name} に VisualGraphics（区画の描画面）が装着される"));
         assert!(vg.is_valid(), "{name} の brush は有効");
         assert!(
             world.get::<GraphicsCommandList>(slot).is_none(),
@@ -228,13 +231,13 @@ fn two_actors_are_routed_to_their_own_targets_and_draw_independently() {
         present_at(&mut rt, &mut world, ms(2000)).expect("追記後フレーム");
     }
     let rt = runtime.borrow();
-    let ink0_after = opaque_count(&read_back(&rt, &world, &sakura));
+    let ink0_after = opaque_count(&read_back(&rt, &mut world, &sakura));
     assert!(
         ink0_after > ink0,
         "\\0 の追記でインクが増える: {ink0} -> {ink0_after}"
     );
     assert_eq!(
-        read_back(&rt, &world, &kero),
+        read_back(&rt, &mut world, &kero),
         bytes1,
         "\\0 の更新は \\1 の供給面へ波及しない（バイト同一＝独立描画）"
     );
@@ -268,7 +271,7 @@ fn single_actor_attaches_only_to_its_own_target() {
     assert!(!rt.is_attached(&kero), "発話しない \\1 は装着されない");
     assert!(rt.surface(&kero).is_none(), "\\1 の供給面は生成されない");
     assert!(
-        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &sakura)) > 0,
         "\\0 のテキストが自分のバルーンへ描画される"
     );
     assert!(
@@ -278,8 +281,13 @@ fn single_actor_attaches_only_to_its_own_target() {
         "\\0 のスロットには有効 brush が装着される"
     );
     assert!(
-        world.get::<VisualGraphics>(view1.slot()).is_none(),
-        "発話しない \\1 の target スロットは無改変（予約 seam のまま）"
+        world.get::<OwnSurface>(view0.slot()).is_some(),
+        "\\0 のスロットは区画の描画面の持ち主になる"
+    );
+    assert!(
+        world.get::<OwnSurface>(view1.slot()).is_none()
+            && world.get::<Children>(view1.slot()).is_none(),
+        "発話しない \\1 の target スロットは無改変（予約 seam のまま・描画面の持ち主にも送りの節の親にもならない）"
     );
 }
 
@@ -306,7 +314,7 @@ fn unregistered_actor_accumulates_without_disturbing_registered_actor() {
     assert!(rt.is_attached(&sakura), "結線済み \\0 は装着される");
     assert!(!rt.is_attached(&kero), "未結線 \\1 は装着されない");
     assert!(
-        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &sakura)) > 0,
         "\\0 の描画は未結線 actor の存在に乱されない"
     );
     let kero_state = rt
@@ -324,7 +332,7 @@ fn unregistered_actor_accumulates_without_disturbing_registered_actor() {
         "後追い結線の次フレームで \\1 も装着される"
     );
     assert!(
-        opaque_count(&read_back(&rt, &world, &kero)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &kero)) > 0,
         "蓄積されていた \\1 のテキストが自分のバルーンへ描画される"
     );
 }
@@ -391,7 +399,7 @@ fn from_view_reads_physical_size_so_image_space_stays_k_invariant() {
         "供給面は ceil(validrect 寸 × k)＝native の k 倍（旧実装では k に依らず native 相当へ潰れる）"
     );
     assert!(
-        opaque_count(&read_back(&rt, &world, &sakura)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &sakura)) > 0,
         "k=2 の供給面へ実際に文字が描かれる（寸だけ合って空表示、を排除）"
     );
 }

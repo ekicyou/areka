@@ -1,18 +1,18 @@
-//! 再描画レス・ダーティ限定描画の決定論カウント檻（実 pump 通し）。
+//! 送りの写しで済ませる行の記録の決定論カウント檻（実 pump 通し）。
 //!
 //! `register_actor` → `present_frame` → `draw_stats` の実配線で、フレーム間の [`DrawStats`] の増分を
 //! 検査する。時刻は常に注入（フレームの時刻）で実時間 sleep は使わない。`ViewboxExecutor` 単体の
-//! 露出帯限定描画の檻は `viewbox_draw` の子の `viewbox_draw_*_tests.rs` が持つ。
+//! 行の同期の檻は `viewbox_draw` の子の `viewbox_draw_sync_tests.rs` が持つ。
 //!
 //! 1. 内容・可視窓とも不変のフレームは全統計の増分が 0。
-//! 2. あふれてスクロールするフレームは `draw_text_layout_calls` の増分が可視行数より小さく、露出帯交差行の
-//!    上限以下。`line_layout_creations` の増分も可視行数より小さい（確定行は再生成されない）。
+//! 2. あふれてスクロールするフレームは、入ってきた 1 行だけを記録して節を 1 つ足し、出ていった 1 行の節を
+//!    1 つ消す。残る行は記録し直さず、行 TextLayout も作り直さない（増分は深さに依らず一定）。
 //!
-//! 全域再描画へ戻すと、スクロールフレームの増分が可視行数（8）になって条件 2 が落ち、不変フレームでも
-//! 描き直すので条件 1 も落ちる。
+//! 全部の行を記録し直す形へ戻すと、スクロールフレームの記録の増分が可視行数（8）になって条件 2 が落ち、
+//! 不変フレームでも記録し直すので条件 1 も落ちる。
 //!
 //! 幾何: 既定フォント（ＭＳ ゴシック 12px）の行送り 14（字の丈 12 ＋ 行間 2）・validrect＝画像全域
-//! （供給面 100×120）。行 i の下端 `i×14 + 12` ≤ 120 を満たす 8 行が可視で、行 8（下端 124）があふれて
+//! （区画 100×120）。行 i の下端 `i×14 + 12` ≤ 120 を満たす 8 行が可視で、行 8（下端 124）があふれて
 //! 1 行ぶん（block_offset −14）スクロールする。ブロック軸の行寸は `font_height` 由来で DirectWrite の
 //! 実測に依存しない。
 
@@ -51,9 +51,6 @@ const FONT_H: u32 = 12;
 const PITCH: u32 = 14;
 /// 充填フレームで並べる可視行数（あふれ前の上限）。行 7 の下端は 110 ≤ 120、行 8 は 124 > 120。
 const FILL_LINES: usize = 8;
-/// 露出帯交差行の上限。増分はダーティ矩形ごとの交差行数の和で数える。
-/// 実測 2（露出帯の矩形 ∩ 1 行 ＋ 変化行の矩形 ∩ 1 行）に 1 の余裕を見て 3。
-const EXPOSURE_BAND_DRAW_BOUND: u64 = 3;
 /// 全 emit グリフが可視な注入時刻（reveal 時刻は ≤ 500ms）。フレーム間差にリビール進行が混ざらない。
 const FULLY_REVEALED: TimeSpan = ms(100_000);
 /// 各行 1 グリフの相異なる全角文字。
@@ -105,12 +102,22 @@ fn stats(runtime: &Rc<RefCell<TextLayerRuntime>>, actor: &ActorKey) -> DrawStats
         .expect("装着済み actor の draw_stats は Some")
 }
 
-// ══ 実 pump 通し: 再描画レス・ダーティ限定描画のカウント檻 ══════════
+// ══ 実 pump 通し: 入ってきた行だけを記録するカウント檻 ══════════
 
-/// 不変のフレームは全統計増分 0（NoChange gating）、あふれてスクロールするフレームは描画増分が
-/// 露出帯交差行の上限以下で、確定行を再描画・再生成しない。
+/// 2 つの統計の増分（行の記録・節の足し・節の消し・行 TextLayout の生成）。
+fn delta(before: &DrawStats, after: &DrawStats) -> (u64, u64, u64, u64) {
+    (
+        after.line_records - before.line_records,
+        after.line_spawns - before.line_spawns,
+        after.line_despawns - before.line_despawns,
+        after.line_layout_creations - before.line_layout_creations,
+    )
+}
+
+/// 不変のフレームは全統計の増分 0、あふれて 1 行スクロールするフレームは入ってきた 1 行だけを記録して
+/// 節を 1 つ足し 1 つ消し、確定行を記録し直さない・作り直さない。
 #[test]
-fn real_pump_scroll_redraws_only_dirty_and_unchanged_frames_touch_nothing() {
+fn real_pump_scroll_records_only_the_entering_line_and_unchanged_frames_touch_nothing() {
     let mut world = make_world_with_gpu();
     let (window, slot) = spawn_reserved_slot(&mut world);
 
@@ -133,122 +140,54 @@ fn real_pump_scroll_redraws_only_dirty_and_unchanged_frames_touch_nothing() {
     }
     pump_until_idle();
 
-    // 初回装着＋全域ダーティ: 可視 8 行を全域再描画で描く（全域再描画に戻したときの行数の基準）。
+    // 初回装着: 可視 8 行をそれぞれ 1 度記録し、行の節を 8 つ足す。
     present(&runtime, &mut world, FULLY_REVEALED);
     let fill = stats(&runtime, &actor);
-    let visible_line_count = fill.draw_text_layout_calls;
+    let visible = FILL_LINES as u64;
     assert_eq!(
-        visible_line_count, FILL_LINES as u64,
-        "充填フレームは可視 {FILL_LINES} 行を全域ダーティで描く（可視行数 V の基準）: {fill:?}"
+        delta(&DrawStats::default(), &fill),
+        (visible, visible, 0, visible),
+        "充填フレームは可視 {FILL_LINES} 行を 1 度ずつ記録し、節を {FILL_LINES} 足す: {fill:?}"
     );
-    assert_eq!(
-        fill.blits, 0,
-        "初回全域ダーティは blit=(0,0)＝全面 CopyResource で blits を増やさない: {fill:?}"
-    );
-    assert_eq!(fill.full_clears, 0, "充填は FullClear を伴わない: {fill:?}");
 
     // ── 条件 1: 内容・可視窓とも不変（同一注入時刻・新規 cue なし）→ 全統計増分 0 ──
     present(&runtime, &mut world, FULLY_REVEALED);
-    let unchanged = stats(&runtime, &actor);
     assert_eq!(
-        unchanged.draw_text_layout_calls, fill.draw_text_layout_calls,
-        "NoChange フレームは DrawTextLayout を発生させない（増分 0）"
-    );
-    assert_eq!(
-        unchanged.line_layout_creations, fill.line_layout_creations,
-        "NoChange フレームは行レイアウト生成を発生させない（増分 0）"
-    );
-    assert_eq!(
-        unchanged.blits, fill.blits,
-        "NoChange フレームは面内 blit を発生させない（増分 0）"
-    );
-    assert_eq!(
-        unchanged.full_clears, fill.full_clears,
-        "NoChange フレームは FullClear を発生させない（増分 0）"
+        delta(&fill, &stats(&runtime, &actor)),
+        (0, 0, 0, 0),
+        "不変のフレームは記録も節の足し消しも行 TextLayout の生成もしない"
     );
 
     // ── 条件 2: 行 8 を追記して 1 行あふれさせる ──
-    let before_scroll = stats(&runtime, &actor);
-    emit_line(&mut sink, FILL_LINES);
-    pump_until_idle();
-    present(&runtime, &mut world, FULLY_REVEALED);
-    let after_scroll = stats(&runtime, &actor);
-
+    let mut scroll = |line: usize, world: &mut World| {
+        let before = stats(&runtime, &actor);
+        emit_line(&mut sink, line);
+        pump_until_idle();
+        present(&runtime, world, FULLY_REVEALED);
+        delta(&before, &stats(&runtime, &actor))
+    };
+    let first = scroll(FILL_LINES, &mut world);
     assert_eq!(
-        after_scroll.blits,
-        before_scroll.blits + 1,
-        "あふれ 1 行で面内 blit がちょうど 1 回発生する（可視窓が移動した決定論的証拠）"
-    );
-    assert_eq!(
-        after_scroll.full_clears, before_scroll.full_clears,
-        "スクロールは全域透明フラッシュ（FullClear）ではない"
-    );
-
-    let draw_delta = after_scroll.draw_text_layout_calls - before_scroll.draw_text_layout_calls;
-    let create_delta = after_scroll.line_layout_creations - before_scroll.line_layout_creations;
-
-    assert!(
-        draw_delta <= EXPOSURE_BAND_DRAW_BOUND,
-        "DrawTextLayout 増分 {draw_delta} は露出帯交差行の上限 {EXPOSURE_BAND_DRAW_BOUND} 以下（露出帯 ∪ 変化行に限定）"
-    );
-    assert!(
-        create_delta < visible_line_count,
-        "確定行は再生成されない: 行レイアウト生成増分 {create_delta} < 可視行数 {visible_line_count}"
+        first,
+        (1, 1, 1, 1),
+        "あふれ 1 行は入ってきた行だけを記録・生成し、節を 1 つ足して出ていった行の節を 1 つ消す（残る {} 行は送りの写しで済む）",
+        FILL_LINES - 1
     );
 
     // ── スクロール後も同一注入時刻の再提示で全統計増分 0 ──
+    let after_scroll = stats(&runtime, &actor);
     present(&runtime, &mut world, FULLY_REVEALED);
-    let after_idle = stats(&runtime, &actor);
     assert_eq!(
-        after_idle.draw_text_layout_calls, after_scroll.draw_text_layout_calls,
-        "スクロール後の不変フレームも DrawTextLayout 増分 0"
-    );
-    assert_eq!(
-        after_idle.line_layout_creations, after_scroll.line_layout_creations,
-        "スクロール後の不変フレームも行レイアウト生成 増分 0"
-    );
-    assert_eq!(
-        after_idle.blits, after_scroll.blits,
-        "スクロール後の不変フレームも blit 増分 0"
-    );
-    assert_eq!(
-        after_idle.full_clears, after_scroll.full_clears,
-        "スクロール後の不変フレームも FullClear 増分 0"
+        delta(&after_scroll, &stats(&runtime, &actor)),
+        (0, 0, 0, 0),
+        "スクロール後の不変フレームも全統計増分 0"
     );
 
-    // ── 2 度目のあふれでも同じ計上 ──
-    let before_scroll2 = stats(&runtime, &actor);
-    emit_line(&mut sink, FILL_LINES + 1);
-    pump_until_idle();
-    present(&runtime, &mut world, FULLY_REVEALED);
-    let after_scroll2 = stats(&runtime, &actor);
-
+    // ── 2 度目のあふれでも同じ計上（確定行を蓄積して記録し直すと深いほど増える） ──
+    let second = scroll(FILL_LINES + 1, &mut world);
     assert_eq!(
-        after_scroll2.blits,
-        before_scroll2.blits + 1,
-        "2 度目のあふれも面内 blit がちょうど 1 回"
-    );
-    let draw_delta2 = after_scroll2.draw_text_layout_calls - before_scroll2.draw_text_layout_calls;
-    let create_delta2 = after_scroll2.line_layout_creations - before_scroll2.line_layout_creations;
-    assert!(
-        draw_delta2 <= EXPOSURE_BAND_DRAW_BOUND,
-        "2 度目のスクロールも露出帯交差行に限定: {draw_delta2} ≤ {EXPOSURE_BAND_DRAW_BOUND}"
-    );
-    assert!(
-        create_delta2 < visible_line_count,
-        "2 度目も確定行は再生成されない: 生成増分 {create_delta2} < 可視行数 {visible_line_count}"
-    );
-
-    // 露出帯の上限 3 と `create_delta < visible_line_count` は可視 8 行のこの fixture 専用の数。
-    // 可視行数に依らない証拠は 2 つ: blit が +1（全域再描画は確定ピクセルを保持せず blit 0）と、
-    // 描画・生成の増分がスクロールの深さに依らず一定（確定行を蓄積再描画すると深いほど増える）。
-    assert_eq!(
-        draw_delta, draw_delta2,
-        "スクロール描画増分は深さに依らず一定＝確定行を蓄積再描画しない（fixture 非依存の再描画レス不変）: 1 度目 {draw_delta} / 2 度目 {draw_delta2}"
-    );
-    assert_eq!(
-        create_delta, create_delta2,
-        "確定行の再生成なしも深さに依らず一定（fixture 非依存）: 1 度目 {create_delta} / 2 度目 {create_delta2}"
+        second, first,
+        "スクロールの増分は深さに依らず一定: 1 度目 {first:?} / 2 度目 {second:?}"
     );
 
     sink.close();

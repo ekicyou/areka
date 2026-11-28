@@ -101,7 +101,7 @@
   - `cargo test -p areka-emo-text --lib` が緑で、どのファイルも 1,000 行以下
   - _Dispatch: standard — 読み先の付け替えと取り下げの見極め_
   - _Requirements: 3.6, 8.5, 9.6, 10.1_
-- [ ] 4.5 emo-text の結合のテストと例を入れ物の読み戻しへ移す
+- [x] 4.5 emo-text の結合のテストと例を入れ物の読み戻しへ移す
   - `tests/` の画素を読む 7 本（`draw_readback_test.rs`・`line_pitch_readback_test.rs`・`vertical_fixture_test.rs` ほか）を入れ物の読み戻しへ移し、字の置き場所の述語（墨が字・行の矩形に収まる・行と字の数）を横書きと縦書き・4 つの拡大率で当てる（足りない拡大率・書き方は足す）。述語は緩めない
   - `tests/box_attach_test.rs` の解き手の閉包の行は動かさない
   - 例 `examples/emo-text-layer` の判定の読み戻しを入れ物から読む形へ替え、組み立てて動くことを確かめる
@@ -208,3 +208,4 @@
 - 4.4 の取り下げ: `surface_swapchain.rs::fixed_overlay_seam_does_not_alter_readback`（自前のスワップチェーンの提示の重ね位置だけを固めていた）。同じ振る舞いは `surface_tests.rs::fixed_overlay_seam_is_type_only` と `surface_tests.rs::attached_region_subtree_is_only_the_scroll_node_and_its_line_nodes` が固める。
 - 4.4 で `Rig::attach_legacy`（古い供給面）に残したテスト（7.1 で取り下げか移す）: `draw_oracle_tests`・`viewbox_draw_live_diff`・`viewbox_draw_oracle_regression`・`viewbox_draw_scroll_retain`・`viewbox_draw_png_dump` ほか `RenderPair` の使い手、`viewbox_draw_frame_render_tests`、`viewbox_draw_record_tests`、`decoration_tests::default_only_lines_issue_no_range_calls_and_keep_legacy_stats`、下線の失敗注入の 3 本と `shoot_d2d`。色つきの字を記録した木の側のテストは `Rig::keep` で実行部を世界より長く生かす。
 - 外した後も差し込み口の `DrawTree` が命令の列の複製を次の `update_draw_trees` まで持ち、実行部より後で放つ。WARP で色つきの字を描いた後の付け直し・外しを 8.2 か最終の確かめで通す。
+- 4.5 で `viewbox_scroll_test` は新しい `DrawStats`（記録・足し・消し・生成）で書き直し、名を `real_pump_scroll_records_only_the_entering_line_and_unchanged_frames_touch_nothing` に替えた。区画の描画面そのものが写しで済み露出した帯だけを描くこと（前の「dirty-only」の意味）は 8.1 の `wintf::damage` の行のテストで固める。例 `emo-text-layer` は実機で横書き・縦書きとも PASS（DPI 192・`__COMPAT_LAYER=DPIUNAWARE`）。

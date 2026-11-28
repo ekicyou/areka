@@ -42,17 +42,10 @@ use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
 // ══ 実 GPU の World と予約スロット ═══════════════════════════════════════════════════════
 
-/// GraphicsCore ＋ WucGraphicsResource を実資源として載せた wintf World を組む。
-/// WUC は MTA のスレッドで動かす（本番 UI スレッドと同じ）。
+/// GraphicsCore ＋ WucGraphicsResource を実資源として載せ、wintf の段を持つ World を組む
+/// （[`render_frame`] で描画の係を回せる）。WUC は MTA のスレッドで動かす（本番 UI スレッドと同じ）。
 pub fn make_world_with_gpu() -> World {
-    fixture::init_com_for_this_thread();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-    let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
-    let mut world = World::new();
-    world.insert_resource(core);
-    world.insert_resource(wuc);
-    world
+    std::mem::take(make_ecs_world_with_gpu().world_mut())
 }
 
 // ══ wintf の描画の係を回す足場 ═══════════════════════════════════════════════════════════
@@ -164,10 +157,10 @@ pub fn read_container(world: &World, owner: Entity) -> Vec<u8> {
         .expect("読み戻しを待つ")
 }
 
-/// emo-present `VisualMount` の予約スロットを写した最小の形（窓の子で `Visual` だけを持つ。
+/// emo-present `VisualMount` の予約スロットを写した最小の形（HWND の無い窓の子で `Visual` だけを持つ。
 /// 本物が持つ `HitTest` は持たせない）。返り値は (window, slot)。
 pub fn spawn_reserved_slot(world: &mut World) -> (Entity, Entity) {
-    let window = world.spawn_empty().id();
+    let window = world.spawn(Window::default()).id();
     let slot = world
         .spawn((
             Name::new("emo-text-layer-slot"),
@@ -335,10 +328,11 @@ pub fn pump_until_idle() {
 
 // ══ 読み戻しと画素の数え上げ ═══════════════════════════════════════════════════════════
 
-/// 装着済み actor の供給面の読み戻し（premultiplied BGRA 密配列）。
-pub fn read_back(rt: &TextLayerRuntime, world: &World, actor: &ActorKey) -> Vec<u8> {
+/// 描画の係を 1 回回してから、装着済み actor の区画の入れ物を読み戻す（premultiplied BGRA 密配列）。
+pub fn read_back(rt: &TextLayerRuntime, world: &mut World, actor: &ActorKey) -> Vec<u8> {
+    render_frame(world);
     rt.surface(actor)
-        .expect("装着済み actor の供給面")
+        .expect("装着済み actor の区画")
         .read_back(world)
         .expect("read_back")
 }
