@@ -118,11 +118,11 @@ fn image_inside_asis_child_and_its_black_fill() {
         .items
         .iter()
         .filter_map(|item| match item {
-            PlanItem::Fill { rect } => Some((rect.w, rect.h)),
+            PlanItem::Fill { rect } => Some((rect.x, rect.y, rect.w, rect.h)),
             _ => None,
         })
         .collect();
-    assert_eq!(fills, [(14, 12)]);
+    assert_eq!(fills, [(20, 10, 14, 12)]);
 }
 
 #[test]
