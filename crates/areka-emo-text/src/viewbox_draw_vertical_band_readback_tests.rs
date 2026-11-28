@@ -115,11 +115,19 @@ fn vertical_band_case(
     let draw = |rig: &mut Rig, canvas: &ContentCanvas| -> (Vec<u8>, u32, u32, i32) {
         let mut surface = rig.attach(image, k);
         let (w, h) = surface.size();
-        let mut exec = ViewboxExecutor::new_shared(&rig.core, Rc::clone(fonts))
+        let mut exec = ViewboxExecutor::new_shared(rig.core(), Rc::clone(fonts))
             .expect("ViewboxExecutor::new_shared 失敗");
-        exec.render(canvas, &window, &font, mode, &contract, &mut surface)
-            .expect("縦書きの読み戻しの描画に失敗");
-        let px = surface.read_back(&rig.world).expect("read_back 失敗");
+        exec.render(
+            canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            rig.tree_world(),
+        )
+        .expect("縦書きの読み戻しの描画に失敗");
+        let px = rig.read(&surface);
         (px, w, h, exec.scroll_state().committed)
     };
 

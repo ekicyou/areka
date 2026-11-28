@@ -94,7 +94,7 @@
   - テストで、送りだけのフレームは行の記録が 0・中身の変化なしは部品を 1 つも書かず区画の描画面の行が出ない・字が足されたら最後の行だけ記録・寸か拡大率の変化で全部の行が記録し直される、が緑になる
   - _Dispatch: standard, effort high — フレームの流れと失敗の扱いを新しい部品へ組み替える_
   - _Requirements: 1.7, 1.9, 2.1, 2.4, 2.5, 7.1, 7.2, 7.3, 7.5, 7.6_
-- [ ] 4.4 emo-text の兄弟のテストの読み先を入れ物へ移し、陳腐化を取り下げる
+- [x] 4.4 emo-text の兄弟のテストの読み先を入れ物へ移し、陳腐化を取り下げる
   - `src/` の画素を読む兄弟のテスト（約 20 本）を、足場（4.1）で描いて入れ物から読む形へ移し、比べている相手（全部描いた答え・墨の数や範囲の述語）を緩めずに通す
   - 4.2・4.3 の後に組み立てか緑が成り立たなくなった兄弟のテストのうち、自前のスワップチェーン・面の中の写し・役割の入れ替え・提示・汚れた矩形の導出だけを固めていたものを、ファイルごとに理由と、同じ振る舞いを固める新しいテストの名前をタスクの記録に残して取り下げる（`fixed_overlay_seam_does_not_alter_readback` を含む）。消すコードがまだ在る間は緑のまま通るテストは、7.1 でコードと一緒に取り下げる
   - 1,000 行を越えるファイル（`viewbox_draw_decoration_tests.rs` ほか）は目的ごとに分ける
@@ -205,3 +205,6 @@
 - テストの足場の `render_frame` は `PostLayout → PreRenderSurface → RenderSurface` だけを回す（`Draw`・`Composition`・`GraphicsSetup` は回さない）。WUC の木を見るテスト（8.3）と装置の失いのテスト（4.3）は `Composition`・`GraphicsSetup` を明示して回す。`Rig` は 4.4 まで古い `core`/`world` を残す。木の側の命令の列は `tree_world().resource::<GraphicsCore>()` で記録する（`rig.core` で記録した列は描けない）。
 - 4.2 のつなぎ（4.3 で外す）: `render_styled` の区画の道は描かずに計画を確かめて `Ok(true)` を返す・`present_actor` が区画の付けでも WUC の Compositor を待つ・`set_offset`/`set_size`/`scroll_node` の `expect(dead_code)`。組み立ての窓で赤のテストは emo-text の lib 40・結合 30・areka-runtime 1（`receivers_follow_tests::a_preview_of_a_future_script_keeps_the_shown_glyphs_in_place`）。
 - 行の鍵には下線の寄せの効いた答え（`LineKey.pull`）が入り、行の保持庫は線を集めた拡大率で再利用を分ける。4.3 の後も古い `DrawStats` の欄（`blits` ほか）は箱の道と古いテストのために残る（7.1 で消す）。
+- 4.4 の取り下げ: `surface_swapchain.rs::fixed_overlay_seam_does_not_alter_readback`（自前のスワップチェーンの提示の重ね位置だけを固めていた）。同じ振る舞いは `surface_tests.rs::fixed_overlay_seam_is_type_only` と `surface_tests.rs::attached_region_subtree_is_only_the_scroll_node_and_its_line_nodes` が固める。
+- 4.4 で `Rig::attach_legacy`（古い供給面）に残したテスト（7.1 で取り下げか移す）: `draw_oracle_tests`・`viewbox_draw_live_diff`・`viewbox_draw_oracle_regression`・`viewbox_draw_scroll_retain`・`viewbox_draw_png_dump` ほか `RenderPair` の使い手、`viewbox_draw_frame_render_tests`、`viewbox_draw_record_tests`、`decoration_tests::default_only_lines_issue_no_range_calls_and_keep_legacy_stats`、下線の失敗注入の 3 本と `shoot_d2d`。色つきの字を記録した木の側のテストは `Rig::keep` で実行部を世界より長く生かす。
+- 外した後も差し込み口の `DrawTree` が命令の列の複製を次の `update_draw_trees` まで持ち、実行部より後で放つ。WARP で色つきの字を描いた後の付け直し・外しを 8.2 か最終の確かめで通す。

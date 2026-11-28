@@ -31,7 +31,7 @@ use windows::core::{BOOL, HSTRING};
 use wintf::com::dwrite::dwrite_create_factory;
 
 use super::test_support::box_layout;
-use super::test_support::{com_world, cue, physical, spawn_reserved_slot};
+use super::test_support::{com_world, cue, physical, render_frame, spawn_reserved_slot};
 use super::test_support::{emote, fake_resolver, first_box_key};
 use super::{TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::state::TextLayerConfig;
@@ -214,6 +214,7 @@ fn apply(rt: &mut TextLayerRuntime, script: &[CueCommand]) {
 
 fn present(rt: &mut TextLayerRuntime, world: &mut World) {
     present_frame(rt, world, LATE).expect("提示が Ok");
+    render_frame(world);
 }
 
 /// 台本を時刻の順に並べる（前の台詞を出し終えてから次の台詞が出始める＝最下行は最後に
@@ -279,6 +280,7 @@ fn shoot_frames_in(
     }
     for &t in frames {
         present_frame(&mut rt, world, t).expect("提示が Ok");
+        render_frame(world);
     }
     let surface = rt.surface(&actor).expect("装着済みの面");
     let (w, h) = surface.size();

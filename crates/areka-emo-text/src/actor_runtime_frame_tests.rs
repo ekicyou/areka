@@ -6,7 +6,7 @@ use std::rc::Rc;
 use areka_parsers::balloon::{Font, FontColor, Origin, ValidRect};
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TimePoint};
 use bevy_ecs::prelude::World;
-use wintf::ecs::{GraphicsCommandList, VisualGraphics};
+use wintf::ecs::{GraphicsCommandList, OwnSurface};
 
 use super::test_support::{
     balloon_model_of, capture_alive, com_world, cue, geo_model, level_count, opaque_count,
@@ -251,8 +251,8 @@ fn present_frame_reports_device_error_without_panic_when_resources_missing() {
 
 /// 観測可能な完了状態（後半）: 登録後の present_frame が予約スロットへ装着し、
 /// 注入時刻フレームごとに可視グリフ（非透明ピクセル）が進行する。装着は初回のみで、
-/// 以降のグリフ更新は供給面の提示のみ（World の構造変更なし・GraphicsCommandList
-/// 不挿入＝バルーン surface 本体の再合成を要求しない）。Clear 後は全透明へ戻る。
+/// 以降のグリフ更新は同じ行の節の記録し直しのみ（World の構造変更なし・差し込み口に
+/// GraphicsCommandList 不挿入＝差し込み口そのものは描かない）。Clear 後は全透明へ戻る。
 #[test]
 fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
     // 本番 UI スレッド（MTA）を再現（WucGraphicsResource::new は DQTAT_COM_NONE を使う
@@ -276,32 +276,32 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
     present_frame(&mut rt, &mut world, at_ms(0)).expect("装着フレーム");
     assert!(rt.is_attached(&actor), "登録後の再試行で装着される");
 
-    let vg = world
-        .get::<VisualGraphics>(slot)
-        .expect("slot に VisualGraphics（emo 自前 brush）が装着される");
-    assert!(vg.is_valid());
+    assert!(
+        world.get::<OwnSurface>(slot).is_some(),
+        "slot が区画の描画面の持ち主になる"
+    );
     assert!(
         world.get::<GraphicsCommandList>(slot).is_none(),
         "GraphicsCommandList は挿入しない（wintf 描画系と競合しない）"
     );
 
     // 注入時刻フレームごとの進行（reveal interval=50 ms 〔duration 由来〕・r=[0, 50, 100] ms）。
-    let read = |rt: &TextLayerRuntime, world: &World| -> usize {
+    let read = |rt: &TextLayerRuntime, world: &mut World| -> usize {
         opaque_count(&read_back(rt, world, &actor))
     };
-    let n1 = read(&rt, &world);
+    let n1 = read(&rt, &mut world);
     assert!(n1 > 0, "t=0ms で 1 グリフ目が可視（非透明ピクセルあり）");
 
     let entities_after_attach = world.entities().len();
     present_frame(&mut rt, &mut world, at_ms(60)).expect("フレーム t=60ms");
-    let n2 = read(&rt, &world);
+    let n2 = read(&rt, &mut world);
     assert!(
         n2 > n1,
         "t=60ms で 2 グリフ目まで可視（ピクセル単調増加）: {n1} -> {n2}"
     );
 
     present_frame(&mut rt, &mut world, at_ms(110)).expect("フレーム t=110ms");
-    let n3 = read(&rt, &world);
+    let n3 = read(&rt, &mut world);
     assert!(n3 > n2, "t=110ms で 3 グリフ目まで可視: {n2} -> {n3}");
 
     // 配置の覚え: 見える字が増えたフレームは作り直し、入力が同じフレームは作り直さない。
@@ -314,7 +314,7 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
         Some(rebuilds),
         "同じ入力は作り直さない"
     );
-    assert_eq!(read(&rt, &world), n3, "覚えた答えで描いても画素は同じ");
+    assert_eq!(read(&rt, &mut world), n3, "覚えた答えで描いても画素は同じ");
 
     assert_eq!(
         world.entities().len(),
@@ -328,7 +328,7 @@ fn present_frame_attaches_once_and_progresses_glyphs_per_injected_frame() {
 
     rt.apply_cue(&cue("0", ms(150), CueCommand::Clear));
     present_frame(&mut rt, &mut world, at_ms(200)).expect("Clear 後フレーム");
-    assert_eq!(read(&rt, &world), 0, "Clear 後の供給面は全域透明へ戻る");
+    assert_eq!(read(&rt, &mut world), 0, "Clear 後の供給面は全域透明へ戻る");
 }
 
 /// 観測可能な完了状態: 登録済み actor に対して present_frame 後の
@@ -360,8 +360,8 @@ fn draw_stats_readable_after_present_frame() {
         .draw_stats(&actor)
         .expect("装着済み actor の draw_stats は Some");
     assert!(
-        stats.draw_text_layout_calls >= 1,
-        "初回フレームで DrawTextLayout が計上される: {stats:?}"
+        stats.line_records >= 1,
+        "初回フレームで行の記録が計上される: {stats:?}"
     );
     assert!(
         stats.line_layout_creations >= 1,
@@ -373,10 +373,10 @@ fn draw_stats_readable_after_present_frame() {
     present_frame(&mut rt, &mut world, at_ms(60)).expect("フレーム t=60ms");
     let stats2 = rt.draw_stats(&actor).expect("draw_stats（t=60ms）");
     assert!(
-        stats2.draw_text_layout_calls > stats.draw_text_layout_calls,
-        "リビールが進んだフレームで描画呼び出しが増える: {} -> {}",
-        stats.draw_text_layout_calls,
-        stats2.draw_text_layout_calls
+        stats2.line_records > stats.line_records,
+        "リビールが進んだフレームで行の記録が増える: {} -> {}",
+        stats.line_records,
+        stats2.line_records
     );
 }
 
@@ -440,23 +440,23 @@ fn clear_all_clears_every_attached_actor_render_not_just_cue_actor() {
     );
 
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("装着＋描画フレーム");
-    let read = |rt: &TextLayerRuntime, a: &ActorKey, world: &World| -> usize {
+    let read = |rt: &TextLayerRuntime, a: &ActorKey, world: &mut World| -> usize {
         opaque_count(&read_back(rt, world, a))
     };
-    assert!(read(&rt, &sakura, &world) > 0, "actor 0 にインクが載る");
-    assert!(read(&rt, &kero, &world) > 0, "actor 1 にインクが載る");
+    assert!(read(&rt, &sakura, &mut world) > 0, "actor 0 にインクが載る");
+    assert!(read(&rt, &kero, &mut world) > 0, "actor 1 にインクが載る");
     let sakura_fc0 = rt.draw_stats(&sakura).expect("draw_stats(0)").full_clears;
     let kero_fc0 = rt.draw_stats(&kero).expect("draw_stats(1)").full_clears;
 
     rt.apply_cue(&cue("0", ms(11000), CueCommand::ClearAll));
     present_frame(&mut rt, &mut world, at_ms(12000)).expect("ClearAll 後フレーム");
     assert_eq!(
-        read(&rt, &sakura, &world),
+        read(&rt, &sakura, &mut world),
         0,
         "ClearAll は cue.actor（0）の供給面を全域透明へ戻す"
     );
     assert_eq!(
-        read(&rt, &kero, &world),
+        read(&rt, &kero, &mut world),
         0,
         "ClearAll は cue が名指ししない actor（1）の供給面も全域透明へ戻す（全 render クリア）"
     );

@@ -350,6 +350,7 @@ impl ViewboxExecutor {
     /// 照合面にもなっている。本番の入口ではないことを構造で示すため `#[cfg(test)]` で塞いである。
     /// `draw_oracle_tests.rs` の `.render(...)` は同名のオラクル `draw.rs::DrawExecutor` のもので、本関数ではない。
     #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         canvas: &ContentCanvas,
@@ -358,6 +359,7 @@ impl ViewboxExecutor {
         mode: WritingMode,
         contract: &ScaleContract,
         surface: &mut TextSurface,
+        world: &mut bevy_ecs::world::World,
     ) -> Result<bool, TextLayerError> {
         self.render_styled(
             canvas,
@@ -366,8 +368,7 @@ impl ViewboxExecutor {
             mode,
             contract,
             surface,
-            // 自前の供給面の道は世界に触れない。
-            &mut bevy_ecs::world::World::new(),
+            world,
             &StyleTable::default(),
         )
     }

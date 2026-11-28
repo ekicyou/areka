@@ -85,7 +85,7 @@ fn ink_min(bytes: &[u8], width: u32) -> Option<(u32, u32)> {
 fn render_grows_opaque_pixels_monotonically_and_clear_restores_transparency() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let factory = rig.core.dwrite_factory().expect("dwrite_factory").clone();
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
@@ -144,7 +144,7 @@ fn render_grows_opaque_pixels_monotonically_and_clear_restores_transparency() {
 fn render_is_full_redraw_without_residue() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let factory = rig.core.dwrite_factory().expect("dwrite_factory").clone();
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
@@ -202,7 +202,7 @@ fn render_is_full_redraw_without_residue() {
 fn confirmed_line_layouts_regenerate_only_on_clear() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let factory = rig.core.dwrite_factory().expect("dwrite_factory").clone();
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
@@ -294,7 +294,7 @@ fn scale_applies_exactly_once_at_draw_target() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
     let k = 2.0f32;
-    let mut surface = rig.attach(image, k);
+    let mut surface = rig.attach_legacy(image, k);
     assert_eq!(surface.size(), (240, 120), "物理寸 = ceil(image × k)");
     let factory = rig.core.dwrite_factory().expect("dwrite_factory").clone();
     let model = model_full((Some(20), Some(20)), (None, None), (None, None, None, None));
@@ -338,7 +338,7 @@ fn scale_applies_exactly_once_at_draw_target() {
 fn scroll_overflow_drops_oldest_line_via_full_redraw() {
     let mut rig = Rig::new();
     let image = (60u32, 40u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let factory = rig.core.dwrite_factory().expect("dwrite_factory").clone();
     // font 10 → pitch 12（字の丈 10 ＋ 行間 2）・行下端 10/22/34/46。validrect.bottom 40 に対し
     // 3 行目 34 ≤ 40 は収まり 4 行目 46 > 40 であふれる（あふれ後の行送り量は −12）。
@@ -418,7 +418,7 @@ fn scroll_overflow_drops_oldest_line_via_full_redraw() {
 fn image_and_surface_seam_residents_warn_and_skip() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
     let contract = ScaleContract::new(1.0, None);

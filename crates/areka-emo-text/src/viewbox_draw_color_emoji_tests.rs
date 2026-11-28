@@ -75,13 +75,23 @@ fn render_fresh(
     let contract = ScaleContract::new(1.0, None);
     let (canvas, window) = build(&glyph_items(text), &region, mode, FONT_PX as f32);
     let mut surface = rig.attach(IMAGE, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     if let Some(options) = options {
         exec.set_text_draw_options_for_test(options);
     }
-    exec.render(&canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("render 失敗");
-    surface.read_back(&rig.world).expect("read_back 失敗")
+    exec.render(
+        &canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("render 失敗");
+    let px = rig.read(&surface);
+    rig.keep(exec);
+    px
 }
 
 /// 既定の黒（`FontColor` の成分がすべて欠落＝0）。
@@ -261,7 +271,7 @@ fn hovered_choice_keeps_emoji_own_colors() {
     let white_bgra = [255u8, 255, 255, 255];
     let mut surface = rig.attach(IMAGE, 1.0);
     let (w, _) = surface.size();
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     let hover_canvas = make_choice(
         Some(HighlightPaint {
@@ -270,11 +280,17 @@ fn hovered_choice_keeps_emoji_own_colors() {
         }),
         Some(0),
     );
-    exec.render(&hover_canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("hover render 失敗");
-    let hovered = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover) 失敗");
+    exec.render(
+        &hover_canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("hover render 失敗");
+    let hovered = rig.read(&surface);
 
     exec.render(
         &make_choice(None, None),
@@ -283,11 +299,10 @@ fn hovered_choice_keeps_emoji_own_colors() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
     )
     .expect("hover 無し render 失敗");
-    let plain = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover 無し) 失敗");
+    let plain = rig.read(&surface);
 
     let is = |target: [u8; 4]| move |px: &[u8]| px == target;
     let white_in =
@@ -324,4 +339,5 @@ fn hovered_choice_keeps_emoji_own_colors() {
             "ホバー無しの「{name}」に白は無い"
         );
     }
+    rig.keep(exec);
 }

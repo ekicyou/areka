@@ -146,9 +146,9 @@ pub(crate) fn make_dispatcher_and_compositor() -> (DispatcherQueueController, Co
 
 /// emo-present `VisualMount` の予約スロットを写した最小の形（窓の子で `Visual` だけを持つ。
 /// 本物が持つ `HitTest` は持たせない）。
-/// 返り値は (window, slot)。
+/// 窓は HWND の無い `Window`。返り値は (window, slot)。
 pub(crate) fn spawn_reserved_slot(world: &mut World) -> (Entity, Entity) {
-    let window = world.spawn_empty().id();
+    let window = world.spawn(Window::default()).id();
     let slot = add_child_slot(world, window, "emo-text-layer-slot");
     (window, slot)
 }
@@ -251,13 +251,10 @@ pub(crate) fn choice_cue(
 
 /// 3 資源（GraphicsCore/WucGraphicsResource/予約スロット）を積んだ World を組む土台。
 /// 返り値は (world, window, slot)。COM は本番 UI スレッド（MTA）を再現する。
+/// 世界は wintf の段を持つ（[`render_frame`] で描画の係を回せる）。
 pub(crate) fn com_world() -> (World, Entity, Entity) {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-    }
-    let mut world = World::new();
+    let mut world = std::mem::take(ecs_world().world_mut());
     let (window, slot) = spawn_reserved_slot(&mut world);
-    insert_gpu(&mut world);
     (world, window, slot)
 }
 
@@ -286,8 +283,9 @@ pub(crate) fn physical(size: (u32, u32), k: f32) -> (u32, u32) {
     )
 }
 
-/// actor の供給面を読み戻す（BGRA 密配列）。
-pub(crate) fn read_back(rt: &TextLayerRuntime, world: &World, actor: &ActorKey) -> Vec<u8> {
+/// 描画の係を 1 回回してから actor の区画を読み戻す（BGRA 密配列）。
+pub(crate) fn read_back(rt: &TextLayerRuntime, world: &mut World, actor: &ActorKey) -> Vec<u8> {
+    render_frame(world);
     rt.surface(actor)
         .expect("供給面")
         .read_back(world)

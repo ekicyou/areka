@@ -146,7 +146,7 @@ fn drive_lap(k: f32, frame_period: TimeSpan, cues: &[TalkCue], t_end: TimeSpan) 
     for step in 1..=steps {
         let t = TimePoint::ZERO + frame_period.mul_div(step, 1);
         present_frame(&mut rt, &mut world, t).expect("提示フレーム");
-        let live = read_back(&rt, &world, &actor);
+        let live = read_back(&rt, &mut world, &actor);
         assert_eq!(
             live.len(),
             (w * h * 4) as usize,
@@ -179,7 +179,7 @@ fn drive_lap(k: f32, frame_period: TimeSpan, cues: &[TalkCue], t_end: TimeSpan) 
         "k={k}: 台本を通しで駆動した（実際 {checked} フレーム）"
     );
 
-    let last = read_back(&rt, &world, &actor);
+    let last = read_back(&rt, &mut world, &actor);
     assert!(
         count_px(&last, w, (0, 0, w, head_band), inked) > 0,
         "k={k}: 最終フレームの先頭可視行の帯 [0,{head_band}) にインクが在る\

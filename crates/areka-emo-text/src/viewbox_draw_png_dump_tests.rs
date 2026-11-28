@@ -398,7 +398,7 @@ fn diag_dump_budoux_wordwrap_pngs() {
         };
         let (lines, canvas, window) =
             layout_frame(&items, visible, region, mode, font.height, &metrics, wrap);
-        let mut surface = rig.attach(image, 1.0);
+        let mut surface = rig.attach_legacy(image, 1.0);
         let mut exec = DrawExecutor::new(&rig.core).expect("DrawExecutor");
         exec.render(&canvas, &window, font, mode, &contract, &mut surface)
             .expect("render");

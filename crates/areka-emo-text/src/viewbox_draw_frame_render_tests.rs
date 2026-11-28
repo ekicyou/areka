@@ -17,7 +17,7 @@ use crate::writing::WritingMode;
 fn initial_frame_renders_content() {
     let mut rig = Rig::new();
     let image = (80u32, 40u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -27,7 +27,15 @@ fn initial_frame_renders_content() {
     let items = glyph_items("■■");
     let (canvas, window) = build(&items, &region, mode, 10.0);
     let changed = exec
-        .render(&canvas, &window, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("render 失敗");
     assert!(
         changed,
@@ -57,7 +65,7 @@ fn initial_frame_renders_content() {
 fn unchanged_frame_is_nochange_no_blit_no_draw() {
     let mut rig = Rig::new();
     let image = (80u32, 40u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -66,12 +74,28 @@ fn unchanged_frame_is_nochange_no_blit_no_draw() {
 
     let items = glyph_items("■■");
     let (canvas, window) = build(&items, &region, mode, 10.0);
-    exec.render(&canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("初回 render 失敗");
+    exec.render(
+        &canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("初回 render 失敗");
     let after_first: DrawStats = exec.stats();
 
     let changed = exec
-        .render(&canvas, &window, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("再 render 失敗");
     assert!(
         !changed,
@@ -100,7 +124,7 @@ fn unchanged_frame_is_nochange_no_blit_no_draw() {
 fn visible_window_move_blits_and_redraws_only_exposure_band() {
     let mut rig = Rig::new();
     let image = (60u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -119,8 +143,16 @@ fn visible_window_move_blits_and_redraws_only_exposure_band() {
         first_visible_line: 0,
         block_offset: 0.0,
     };
-    exec.render(&canvas, &window_a, &font, mode, &contract, &mut surface)
-        .expect("frame A render 失敗");
+    exec.render(
+        &canvas,
+        &window_a,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("frame A render 失敗");
     let before = surface.read_back(&rig.world).expect("read_back(A) 失敗");
     let stats_a: DrawStats = exec.stats();
 
@@ -156,7 +188,15 @@ fn visible_window_move_blits_and_redraws_only_exposure_band() {
     );
 
     let changed = exec
-        .render(&canvas, &window_b, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas,
+            &window_b,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("frame B render 失敗");
     assert!(changed, "可視窓移動フレームは変化あり");
     let stats_b: DrawStats = exec.stats();
@@ -199,7 +239,7 @@ fn visible_window_move_blits_and_redraws_only_exposure_band() {
 fn catch_up_scroll_draws_sum_of_per_rect_lines_not_product() {
     let mut rig = Rig::new();
     let image = (60u32, 84u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -211,8 +251,16 @@ fn catch_up_scroll_draws_sum_of_per_rect_lines_not_product() {
     // 8 行目（94）からあふれる。frame A は 7 行（スクロールなし）。
     let chars_a = ["あ", "い", "う", "え", "お", "か", "き"];
     let (canvas_a, window_a) = build(&multiline_items(&chars_a), &region, mode, 10.0);
-    exec.render(&canvas_a, &window_a, &font, mode, &contract, &mut surface)
-        .expect("frame A render 失敗");
+    exec.render(
+        &canvas_a,
+        &window_a,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("frame A render 失敗");
     let stats_a: DrawStats = exec.stats();
 
     // frame B: 2 行が一挙に入り（追いつき）、途中の行 3 の字も変わる＝下端の組（露出帯と新規行 2 本は
@@ -247,7 +295,15 @@ fn catch_up_scroll_draws_sum_of_per_rect_lines_not_product() {
     );
 
     let changed = exec
-        .render(&canvas_b, &window_b, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas_b,
+            &window_b,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("frame B render 失敗");
     assert!(changed, "追いつきフレームは変化あり");
     let stats_b: DrawStats = exec.stats();
@@ -267,7 +323,7 @@ fn catch_up_scroll_draws_sum_of_per_rect_lines_not_product() {
 fn typewriter_progress_draws_only_current_line() {
     let mut rig = Rig::new();
     let image = (120u32, 60u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -279,15 +335,31 @@ fn typewriter_progress_draws_only_current_line() {
     items.push(TextItem::LineBreak { ratio: 1.0 });
     items.push(TextItem::glyph("■"));
     let (canvas_a, window_a) = build(&items, &region, mode, 10.0);
-    exec.render(&canvas_a, &window_a, &font, mode, &contract, &mut surface)
-        .expect("frame A render 失敗");
+    exec.render(
+        &canvas_a,
+        &window_a,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("frame A render 失敗");
     let stats_a: DrawStats = exec.stats();
 
     // 行1 が「■」→「■■」へ 1 グリフ進行（行0 は確定・不変）。
     items.push(TextItem::glyph("■"));
     let (canvas_b, window_b) = build(&items, &region, mode, 10.0);
     let changed = exec
-        .render(&canvas_b, &window_b, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas_b,
+            &window_b,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("frame B render 失敗");
     assert!(changed, "typewriter 進行フレームは変化あり");
     let stats_b: DrawStats = exec.stats();
@@ -385,7 +457,7 @@ fn request_clear_draws_same_frame_glyphs_and_counts_one_clear() {
 fn request_clear_forgets_brushes_and_advances_the_talk() {
     let mut rig = Rig::new();
     let image = (40u32, 20u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -434,7 +506,7 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
 fn font_change_forgets_prev_and_redraws_full_domain() {
     let mut rig = Rig::new();
     let image = (120u32, 120u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let contract = ScaleContract::new(1.0, None);
     let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
@@ -449,12 +521,28 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
     let (canvas_a, window_a) = build(&items, &region_a, mode, 10.0);
     let total = canvas_a.residents.len();
     assert_eq!(total, 3, "3 行の GlyphRun 住人（全住人再描画を数える台）");
-    exec.render(&canvas_a, &window_a, &font_a, mode, &contract, &mut surface)
-        .expect("font A render 失敗");
+    exec.render(
+        &canvas_a,
+        &window_a,
+        &font_a,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("font A render 失敗");
     // 対照: 同じ canvas・窓・font A をもう一度描くと、ふつうの差分は何も描かない。
     let before_control = exec.stats().draw_text_layout_calls;
-    exec.render(&canvas_a, &window_a, &font_a, mode, &contract, &mut surface)
-        .expect("font A 再 render 失敗");
+    exec.render(
+        &canvas_a,
+        &window_a,
+        &font_a,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("font A 再 render 失敗");
     let stats_a = exec.stats();
     assert_eq!(
         stats_a.draw_text_layout_calls, before_control,
@@ -465,7 +553,15 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
     // font B（高さ 14）へ変更（既定の見た目の大きさが変わり format/行キャッシュ組み直し）。
     let font_b = ResolvedFont::resolve(&geo_model(Some(14)));
     let changed = exec
-        .render(&canvas_a, &window_a, &font_b, mode, &contract, &mut surface)
+        .render(
+            &canvas_a,
+            &window_a,
+            &font_b,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("font B render 失敗");
     assert!(
         changed,
@@ -503,7 +599,7 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
 fn bold_or_italic_only_change_rebuilds_the_bound_format() {
     let mut rig = Rig::new();
     let image = (80u32, 40u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
     let contract = ScaleContract::new(1.0, None);
@@ -521,14 +617,30 @@ fn bold_or_italic_only_change_rebuilds_the_bound_format() {
         unsafe { (format.GetFontWeight(), format.GetFontStyle()) }
     };
 
-    exec.render(&canvas, &window, &font_a, mode, &contract, &mut surface)
-        .expect("font A render 失敗");
+    exec.render(
+        &canvas,
+        &window,
+        &font_a,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("font A render 失敗");
     let first = bound(&exec);
     let creations_a = exec.stats().line_layout_creations;
     let draws_a = exec.stats().draw_text_layout_calls;
 
     let changed = exec
-        .render(&canvas, &window, &font_b, mode, &contract, &mut surface)
+        .render(
+            &canvas,
+            &window,
+            &font_b,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("font B render 失敗");
     let second = bound(&exec);
     // 配置は同じなので、組み直しが前の行を忘れさせて初めて全域の道で描き直す。
@@ -647,7 +759,7 @@ fn plan_inconsistency_detects_out_of_range_and_oversize() {
 fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
     let mut rig = Rig::new();
     let image = (80u32, 40u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
@@ -657,8 +769,16 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
     // フレーム 1: content "■" を描き確定（front＝"■"）。
     let (canvas1, window1) = build(&glyph_items("■"), &region, mode, 10.0);
     assert!(
-        exec.render(&canvas1, &window1, &font, mode, &contract, &mut surface)
-            .expect("フレーム1 render 失敗"),
+        exec.render(
+            &canvas1,
+            &window1,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world
+        )
+        .expect("フレーム1 render 失敗"),
         "初回 content フレームは変化あり"
     );
     let r1 = surface.read_back(&rig.world).expect("read_back(frame1)");
@@ -669,7 +789,15 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
     let (canvas2, window2) = build(&glyph_items("■■"), &region, mode, 10.0);
     exec.inject_render_failure();
     let err = exec
-        .render(&canvas2, &window2, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas2,
+            &window2,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .err()
         .expect("失敗注入フレームは Err を返す（panic しない・log-first）");
     assert!(
@@ -688,7 +816,15 @@ fn device_failure_mid_render_is_retry_safe_front_unchanged_no_commit() {
     // フレーム 3: 失敗は解除済み（自動消費）。同一 content "■■" を再提示すると、planner が
     // 未 commit（prev_lines は依然 "■"）ゆえ Update を再計画し、今度は成功して front が更新される。
     let changed = exec
-        .render(&canvas2, &window2, &font, mode, &contract, &mut surface)
+        .render(
+            &canvas2,
+            &window2,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("フレーム3（再試行）render 失敗");
     assert!(
         changed,
@@ -723,19 +859,43 @@ fn a_failed_frame_after_a_format_rebuild_redraws_the_whole_surface_next() {
     let mut font_b = font_a.clone();
     font_b.looks.default.bold = true;
 
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-    exec.render(&canvas, &window, &font_a, mode, &contract, &mut surface)
-        .expect("font A render 失敗");
+    exec.render(
+        &canvas,
+        &window,
+        &font_a,
+        mode,
+        &contract,
+        &mut surface,
+        &mut rig.world,
+    )
+    .expect("font A render 失敗");
     exec.inject_render_failure();
     assert!(
-        exec.render(&canvas, &window, &font_b, mode, &contract, &mut surface)
-            .is_err(),
+        exec.render(
+            &canvas,
+            &window,
+            &font_b,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world
+        )
+        .is_err(),
         "組み直したフレームに失敗を注入する"
     );
     let draws = exec.stats().draw_text_layout_calls;
     let changed = exec
-        .render(&canvas, &window, &font_b, mode, &contract, &mut surface)
+        .render(
+            &canvas,
+            &window,
+            &font_b,
+            mode,
+            &contract,
+            &mut surface,
+            &mut rig.world,
+        )
         .expect("再試行 render 失敗");
     assert!(changed, "失敗の次のフレームは描き直す");
     assert_eq!(
@@ -745,7 +905,7 @@ fn a_failed_frame_after_a_format_rebuild_redraws_the_whole_surface_next() {
     );
     let retried = surface.read_back(&rig.world).expect("read_back(再試行)");
 
-    let mut fresh_surface = rig.attach(image, 1.0);
+    let mut fresh_surface = rig.attach_legacy(image, 1.0);
     let mut fresh = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
     fresh
         .render(
@@ -755,6 +915,7 @@ fn a_failed_frame_after_a_format_rebuild_redraws_the_whole_surface_next() {
             mode,
             &contract,
             &mut fresh_surface,
+            &mut rig.world,
         )
         .expect("新しい描き手の render 失敗");
     assert!(

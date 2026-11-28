@@ -13,7 +13,7 @@ use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::CapturedEvent;
-use wintf::ecs::{Arrangement, VisualGraphics};
+use wintf::ecs::OwnSurface;
 
 use super::region_collapse_tests::{
     COLLAPSED_BALLOON, HEALTHY_BALLOON, IMAGE, SHELL_COLLAPSED, SHELL_HEALTHY, SHELL_IMAGE, model,
@@ -82,13 +82,13 @@ fn a_collapsed_balloon_is_never_attached_and_the_neighbour_is_drawn() {
         !rt.is_attached(&small),
         "潰れた場所に面を作った（要件 2.1）"
     );
-    assert!(world.get::<VisualGraphics>(slot1).is_none());
+    assert!(world.get::<OwnSurface>(slot1).is_none());
     assert!(rt.choice_hit_rows(&small).is_empty());
     assert!(
         rt.is_attached(&other),
         "隣のスコープが装着されない（要件 2.6）"
     );
-    let bytes = read_back(&rt, &world, &other);
+    let bytes = read_back(&rt, &mut world, &other);
     assert!(opaque_count(&bytes) > 0, "隣のスコープの字が描かれない");
     assert_eq!(attach_messages(&events), 1, "装着は隣のスコープの 1 回だけ");
 }
@@ -105,14 +105,14 @@ fn collapsing_after_drawing_releases_the_surface_and_recovery_reattaches() {
     rt.apply_cue(&choice_cue("1", ms(0), "OnYes", "はい", &["r0"]));
     rt.register_actor_binding(actor.clone(), binding, &model(HEALTHY_BALLOON));
     present_frame(&mut rt, &mut world, at_ms(1000)).expect("描く");
-    assert!(world.get::<VisualGraphics>(slot).is_some(), "描いた前提");
+    assert!(world.get::<OwnSurface>(slot).is_some(), "描いた前提");
     assert!(!rt.choice_hit_rows(&actor).is_empty(), "当たり行がある前提");
 
     assert!(rt.refresh_actor_binding(&actor, binding, &model(COLLAPSED_BALLOON)));
     quiet(|| frames(&mut rt, &mut world));
     assert!(!rt.is_attached(&actor));
     assert!(
-        world.get::<VisualGraphics>(slot).is_none() && world.get::<Arrangement>(slot).is_none(),
+        world.get::<OwnSurface>(slot).is_none() && window_children(&world, slot).is_empty(),
         "前の字の部品が差し込み口に残っている（要件 2.9）"
     );
     assert!(
@@ -132,10 +132,11 @@ fn collapsing_after_drawing_releases_the_surface_and_recovery_reattaches() {
     );
     assert!(rt.is_attached(&actor));
     assert!(!rt.choice_hit_rows(&actor).is_empty(), "当たり行が戻る");
-    let vg = world.get::<VisualGraphics>(slot).expect("付け直しの絵");
-    assert!(
-        vg.parent_visual().is_none(),
-        "付け直しの絵は未同期＝visual_sync が Children の順に入れ直す"
+    assert!(world.get::<OwnSurface>(slot).is_some(), "付け直しの区画");
+    assert_eq!(
+        window_children(&world, slot).len(),
+        1,
+        "付け直した区画の子は送りの節 1 つ"
     );
     assert_eq!(
         window_children(&world, window),

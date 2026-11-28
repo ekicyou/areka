@@ -62,7 +62,7 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
     );
 
     let mut surface_glyph = rig.attach(image, 1.0);
-    let mut exec_glyph = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec_glyph = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec_glyph
         .render(
             &glyph_canvas,
@@ -71,12 +71,13 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
             mode,
             &contract,
             &mut surface_glyph,
+            rig.tree_world(),
         )
         .expect("GlyphRun render 失敗");
-    let bytes_glyph = surface_glyph.read_back(&rig.world).expect("read_back 失敗");
+    let bytes_glyph = rig.read(&surface_glyph);
 
     let mut surface_choice = rig.attach(image, 1.0);
-    let mut exec_choice = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec_choice = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec_choice
         .render(
             &choice_canvas,
@@ -85,11 +86,10 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
             mode,
             &contract,
             &mut surface_choice,
+            rig.tree_world(),
         )
         .expect("Choice render 失敗");
-    let bytes_choice = surface_choice
-        .read_back(&rig.world)
-        .expect("read_back 失敗");
+    let bytes_choice = rig.read(&surface_choice);
 
     assert!(
         opaque_count(&bytes_glyph) > 0,
@@ -116,7 +116,7 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
     let contract = ScaleContract::new(1.0, None);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     // 1 行「あい」（全角 2・font 10）＝グリフ位置 0/10・送り 10。GlyphRun canvas をベースに
     // 先頭グリフのみ選択肢セグメント（ordinal 0・inline_range (0,10)＝resident-local）にして
@@ -157,11 +157,17 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
         }),
         Some(0),
     );
-    exec.render(&hover_canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("hover render 失敗");
-    let hovered_px = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover) 失敗");
+    exec.render(
+        &hover_canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("hover render 失敗");
+    let hovered_px = rig.read(&surface);
 
     // セグメント帯（x 0..10）: 塗り画素あり＋白文字画素あり（矩形塗り＋文字色切替の双方）。
     let seg_fill = count_in_x_band(&hovered_px, w, 0, 10, |px| px == fill_bgra);
@@ -189,11 +195,17 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
 
     // ── frame 2: hover 解除（highlight=None・同一 executor＝行 TextLayout はキャッシュ再利用）。 ──
     let plain_canvas = make_choice(None, None);
-    exec.render(&plain_canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("hover 解除 render 失敗");
-    let plain_px = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover 解除) 失敗");
+    exec.render(
+        &plain_canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("hover 解除 render 失敗");
+    let plain_px = rig.read(&surface);
 
     // 塗り画素は全域ゼロ（塗りが残らない）・白文字も全域ゼロ（効果が全範囲 None へリセット
     // され既定黒へ戻る＝キャッシュ層 TextLayout を汚していない）。
@@ -234,7 +246,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
     let contract = ScaleContract::new(1.0, None);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     // 1 行「あい」（全角 2・font 10）。先頭グリフのみ選択肢セグメント（ordinal 0）にして
     // 帯の丈 12・寄せ 3 を焼く——帯は y3..15（em ボックス丈 10 の外へ 5 画素出る）。
@@ -262,11 +274,17 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
         }),
         Some(0),
     );
-    exec.render(&hover_canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("hover render 失敗");
-    let hovered_px = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover) 失敗");
+    exec.render(
+        &hover_canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("hover render 失敗");
+    let hovered_px = rig.read(&surface);
 
     let offset_rows = BAND_OFFSET as u32;
     for y in 0..offset_rows {
@@ -297,11 +315,17 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
 
     // ── frame 2: hover 解除（同一 executor＝キャッシュ再利用）。塗りは 1 画素も残らない。 ──
     let plain_canvas = make_choice(None, None);
-    exec.render(&plain_canvas, &window, &font, mode, &contract, &mut surface)
-        .expect("hover 解除 render 失敗");
-    let plain_px = surface
-        .read_back(&rig.world)
-        .expect("read_back(hover 解除) 失敗");
+    exec.render(
+        &plain_canvas,
+        &window,
+        &font,
+        mode,
+        &contract,
+        &mut surface,
+        rig.tree_world(),
+    )
+    .expect("hover 解除 render 失敗");
+    let plain_px = rig.read(&surface);
     let residue = count_in_x_band(&plain_px, w, 0, w, |px| px == fill_bgra);
     assert_eq!(
         residue, 0,
@@ -350,10 +374,18 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
             band_offset,
         });
         let mut surface = rig.attach(image, 1.0);
-        let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-        exec.render(&canvas, &window, &font, mode, &contract, &mut surface)
-            .expect("縦書き hover render 失敗");
-        surface.read_back(&rig.world).expect("read_back 失敗")
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+        exec.render(
+            &canvas,
+            &window,
+            &font,
+            mode,
+            &contract,
+            &mut surface,
+            rig.tree_world(),
+        )
+        .expect("縦書き hover render 失敗");
+        rig.read(&surface)
     };
 
     let (w, h) = (image.0, image.1);

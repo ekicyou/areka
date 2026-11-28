@@ -262,7 +262,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
 
     let mut rig = Rig::new();
     let image = (60u32, 30u32);
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(12)));
     let region = TextRegion::resolve(&geo_model(Some(12)), image, mode);
@@ -305,7 +305,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
     );
     assert!(counts.error >= 1, "error! が残る");
     assert_eq!(
-        opaque_count(&surface.read_back(&rig.world).expect("read_back")),
+        opaque_count(&surface.read_back(&rig.world).expect("read_back 失敗")),
         0,
         "失敗したフレームは提示しない（面は前のまま）"
     );
@@ -314,7 +314,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
         render(&mut surface).expect("次のフレームは再試行して描く"),
         "描いた"
     );
-    let painted = surface.read_back(&rig.world).expect("read_back");
+    let painted = surface.read_back(&rig.world).expect("read_back 失敗");
     assert!(opaque_count(&painted) > 0, "字と線が描かれた");
 
     FAIL_RECORDING.set(true);
@@ -325,7 +325,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
         "変化の無いフレームは集めない（失敗を仕込んでも Ok(false)）: {unchanged:?}"
     );
     assert_eq!(
-        surface.read_back(&rig.world).expect("read_back"),
+        surface.read_back(&rig.world).expect("read_back 失敗"),
         painted,
         "面は変わらない"
     );
@@ -375,7 +375,7 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
             &styles,
         )
     };
-    let mut surface = rig.attach(image, 1.0);
+    let mut surface = rig.attach_legacy(image, 1.0);
     let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
     render(&mut exec, &mut surface).expect("1 フレーム目");
     assert!(
@@ -422,7 +422,7 @@ fn shoot_d2d(
     use windows::Win32::Graphics::Direct2D::ID2D1Image;
     use windows_numerics::Matrix3x2;
 
-    let mut attached = rig.attach(image, k);
+    let mut attached = rig.attach_legacy(image, k);
     let surface = attached.legacy_mut().expect("自前の供給面");
     let dc = rig
         .core
@@ -645,7 +645,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
     );
 
     let mut surface = rig.attach(image, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &two,
         &two_window,
@@ -653,10 +653,11 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
         mode,
         &contract,
         &mut surface,
-        &mut rig.world,
+        rig.tree_world(),
         &styles,
     )
     .expect("2 行のフレーム");
+    rig.read(&surface);
     exec.render_styled(
         &three,
         &three_window,
@@ -664,14 +665,14 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
         mode,
         &contract,
         &mut surface,
-        &mut rig.world,
+        rig.tree_world(),
         &styles,
     )
     .expect("送ったフレーム");
-    let scrolled = surface.read_back(&rig.world).expect("read_back");
+    let scrolled = rig.read(&surface);
 
     let mut fresh_surface = rig.attach(image, 1.0);
-    let mut fresh = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut fresh = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     fresh
         .render_styled(
             &three,
@@ -680,11 +681,11 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
             mode,
             &contract,
             &mut fresh_surface,
-            &mut rig.world,
+            rig.tree_world(),
             &styles,
         )
         .expect("1 フレームで全部描く");
-    let one_frame = fresh_surface.read_back(&rig.world).expect("read_back");
+    let one_frame = rig.read(&fresh_surface);
 
     assert!(opaque_count(&one_frame) > 0, "前提: 字と線が描かれた");
     let rows_differ =

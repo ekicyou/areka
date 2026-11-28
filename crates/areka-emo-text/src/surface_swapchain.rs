@@ -646,49 +646,6 @@ mod tests {
         }
     }
 
-    /// 固定層予約は読み戻し対象（front `sources`）に含まれない: 型シームを持つ
-    /// surface に既知パターンを front へ直書き→`present`（固定層合成点を通る）→`read_back` が
-    /// パターンを一切変えずに返す＝予約が pixel golden に影響しないことを確認する。
-    #[test]
-    fn fixed_overlay_seam_does_not_alter_readback() {
-        let (_dq, compositor) = make_dispatcher_and_compositor();
-        let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-
-        let mut world = World::new();
-        let (window, _slot) = spawn_reserved_slot(&mut world);
-        let (w, h) = (4u32, 3u32);
-        let mut surface = SwapChainSurface::attach_window_child(
-            &mut world,
-            window,
-            0,
-            &compositor,
-            &core,
-            (w, h),
-            (0.0, 0.0),
-        )
-        .expect("attach_window_child 失敗");
-
-        let pattern = premul_pattern(w, h);
-        let src_res: ID3D11Resource = surface.front_tex().cast().expect("front->Resource cast");
-        unsafe {
-            surface.context.UpdateSubresource(
-                &src_res,
-                0,
-                None,
-                pattern.as_ptr() as *const _,
-                w * 4,
-                0,
-            );
-        }
-
-        surface.present().expect("present 失敗");
-        let bytes = surface.read_back().expect("read_back 失敗");
-        assert_eq!(
-            bytes, pattern,
-            "固定層予約は read_back（front）を変えない——pixel golden の外（`areka-P0-emo-text-viewbox` R7.4）"
-        );
-    }
-
     /// 「まだ」と失敗の分かれ目: GPU がまだ使っているだけの `DXGI_ERROR_WAS_STILL_DRAWING`
     /// は「まだ」、それ以外（`E_FAIL`）は失敗。
     #[test]

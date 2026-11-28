@@ -1,9 +1,10 @@
 use super::ViewboxExecutor;
 use super::nodes::LineNodes;
-use crate::actor::ResolvedBalloonText;
 use crate::actor::test_support::{
-    ecs_world, make_dispatcher_and_compositor, physical, spawn_region_owner, spawn_reserved_slot,
+    ecs_world, make_dispatcher_and_compositor, physical, render_frame, spawn_region_owner,
+    spawn_reserved_slot,
 };
+use crate::actor::{ResolvedBalloonText, TextSlotBinding};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
 use crate::draw::{DrawExecutor, FontCatalog, ResolvedFont};
@@ -45,14 +46,15 @@ pub(super) fn emo2_balloon_root() -> PathBuf {
 }
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
-/// 見本（`DrawExecutor`）の檻と viewbox の檻が同じものを使う。
 ///
-/// 描画の木の道（[`Rig::region`]・[`Rig::tree_world`]）は、wintf の段を持つ別の世界とその世界の装置で描く。
-/// `core` と `world` は供給面（[`Rig::attach`]）の道だけが使い、木の道の命令の列は木の世界の
-/// `GraphicsCore` で記録する（装置が違う命令の列は描けない）。
+/// 区画（[`Rig::attach`]・[`Rig::region`]）は、wintf の段を持つ木の世界（[`Rig::tree_world`]）に置き、
+/// その世界の装置（[`Rig::core`]）で記録する（装置が違う命令の列は描けない）。
+/// `core` と `world` は見本（`DrawExecutor`）と比べる自前の供給面（[`Rig::attach_legacy`]）の道だけが使う。
 pub(crate) struct Rig {
     // 木の世界の WUC の資源を dispatcher より先に落とす。
     tree: Option<EcsWorld>,
+    // 木の世界の命令の列を記録した実行部（記録の DC）は木の世界より後に落とす。
+    kept: Vec<ViewboxExecutor>,
     pub(crate) _dq: windows::System::DispatcherQueueController,
     pub(crate) compositor: Compositor,
     pub(crate) core: GraphicsCore,
@@ -71,6 +73,7 @@ impl Rig {
         let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
         Rig {
             tree: None,
+            kept: Vec::new(),
             _dq,
             compositor,
             core,
@@ -93,9 +96,37 @@ impl Rig {
         }
     }
 
-    /// 窓を組み、image px 原寸と k から自前の供給面の TextSurface を窓の子として装着する
+    /// 木の世界の装置。
+    pub(crate) fn core(&mut self) -> &GraphicsCore {
+        self.tree_world().resource::<GraphicsCore>()
+    }
+
+    /// 木の世界に窓と差し込み口を組み、image px 原寸と k から区画の TextSurface を付ける
     /// （物理寸＝ceil(image × k)・offset (0,0)）。
     pub(crate) fn attach(&mut self, image_size: (u32, u32), k: f32) -> TextSurface {
+        let world = self.tree_world();
+        let (window, slot) = spawn_reserved_slot(world);
+        let physical = physical(image_size, k);
+        let binding = TextSlotBinding::new(slot, window, k, physical, image_size);
+        TextSurface::attach(world, &binding, physical, (0.0, 0.0))
+            .expect("TextSurface::attach 失敗")
+    }
+
+    /// 木の世界の命令の列を記録した実行部を、木の世界が落ちるまで生かす。
+    pub(crate) fn keep(&mut self, exec: ViewboxExecutor) {
+        self.kept.push(exec);
+    }
+
+    /// 木の世界の描画の係を 1 回回し、区画の入れ物を読む（BGRA 密配列）。
+    pub(crate) fn read(&mut self, surface: &TextSurface) -> Vec<u8> {
+        let world = self.tree_world();
+        render_frame(world);
+        surface.read_back(world).expect("read_back 失敗")
+    }
+
+    /// 窓を組み、image px 原寸と k から自前の供給面の TextSurface を窓の子として装着する
+    /// （物理寸＝ceil(image × k)・offset (0,0)・見本と比べる檻だけ）。
+    pub(crate) fn attach_legacy(&mut self, image_size: (u32, u32), k: f32) -> TextSurface {
         let (window, _slot) = spawn_reserved_slot(&mut self.world);
         TextSurface::attach_window_child(
             &mut self.world,
@@ -342,8 +373,8 @@ impl RenderPair {
     /// `rig` へ同じ寸（ceil(image × k)）の 2 面を装着し、両実行部を作る。
     pub(crate) fn attach(rig: &mut Rig, image: (u32, u32), k: f32) -> RenderPair {
         RenderPair {
-            oracle_surface: rig.attach(image, k),
-            viewbox_surface: rig.attach(image, k),
+            oracle_surface: rig.attach_legacy(image, k),
+            viewbox_surface: rig.attach_legacy(image, k),
             oracle: DrawExecutor::new(&rig.core).expect("DrawExecutor::new 失敗"),
             viewbox: ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗"),
         }
@@ -377,6 +408,7 @@ impl RenderPair {
                 mode,
                 contract,
                 &mut self.viewbox_surface,
+                &mut World::new(),
             )
             .unwrap_or_else(|e| panic!("{label}: viewbox render 失敗: {e:?}"));
         let ob = self
@@ -538,7 +570,7 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
 
     let mut shoot = |canvas: &ContentCanvas, font: &ResolvedFont, styles: &StyleTable| {
         let mut surface = rig.attach(image, 1.0);
-        let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
         exec.render_styled(
             canvas,
             &window,
@@ -546,11 +578,11 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
             mode,
             &contract,
             &mut surface,
-            &mut rig.world,
+            rig.tree_world(),
             styles,
         )
         .expect("render_styled 失敗");
-        surface.read_back(&rig.world).expect("read_back 失敗")
+        rig.read(&surface)
     };
     [
         shoot(&plain, &stroked_font, &StyleTable::default()),

@@ -328,7 +328,7 @@ use log_capture_kit::capture;
 
 use super::box_sync_tests::{SHELL_IMAGE, layout, select};
 use super::test_support::{box_name, emote, fake_resolver};
-use super::test_support::{choice_cue, com_world};
+use super::test_support::{choice_cue, com_world, render_frame};
 use super::{ResolvedBalloonText, TextSlotBinding, present_frame};
 use crate::place::TextPlace;
 
@@ -345,7 +345,8 @@ fn settled_row_is_unpressable_and_unlit(
     world: &mut World,
     place: &PlaceKey,
 ) {
-    let read = |rt: &TextLayerRuntime, world: &World| {
+    let read = |rt: &TextLayerRuntime, world: &mut World| {
+        render_frame(world);
         rt.surface_at(place)
             .expect("供給面")
             .read_back(world)

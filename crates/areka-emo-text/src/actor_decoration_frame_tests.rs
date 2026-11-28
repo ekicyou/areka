@@ -11,7 +11,7 @@ use dola::TimePoint;
 use dola::time::testing::ms;
 use log_capture_kit::capture;
 
-use super::test_support::{com_world, cue, geo_model, opaque_count, text};
+use super::test_support::{com_world, cue, geo_model, opaque_count, render_frame, text};
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::state::TextLayerConfig;
 use crate::state::test_support::font;
@@ -45,6 +45,7 @@ fn run_script(script: &[TalkCue]) -> (Vec<u8>, (u32, u32)) {
         ResolvedBalloonText::resolve(&geo_model(), IMAGE),
     );
     present_frame(&mut rt, &mut world, SETTLED).expect("装着＋描画フレーム");
+    render_frame(&mut world);
 
     let surface = rt.surface(&actor).expect("装着済み actor の供給面");
     let size = surface.size();

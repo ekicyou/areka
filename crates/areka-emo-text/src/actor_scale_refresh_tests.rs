@@ -2,15 +2,18 @@ use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
 use areka_sakura::contract::{ActorKey, CueCommand};
+use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
+use wintf::ecs::OwnSurface;
+use wintf::ecs::world::GraphicsSetup;
 
 use super::test_support::{
     FONT_HEIGHT_ZERO, balloon_model_of, capture_checked, choice_cue, com_world, cue, geo_model,
-    insert_gpu, opaque_count, read_back, spawn_reserved_slot,
+    insert_gpu, opaque_count, read_back, spawn_reserved_slot, window_children,
 };
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
@@ -269,7 +272,7 @@ fn refresh_actor_scale_discards_render_and_preserves_reveal_state() {
         (240, 120),
         "供給面は新 k の物理寸 ceil(region×k) で再生成される（R8.2・旧寸の再利用禁止）"
     );
-    let bytes = read_back(&rt, &world, &actor);
+    let bytes = read_back(&rt, &mut world, &actor);
     assert!(
         opaque_count(&bytes) > 0,
         "保存済み状態から新 k で再描画される（空表示へ落ちない・R8.4 の前提）"
@@ -296,13 +299,13 @@ fn refresh_actor_scale_discards_render_and_preserves_reveal_state() {
     assert_eq!(
         (
             stats_after.line_layout_creations,
-            stats_after.full_clears,
-            stats_after.draw_text_layout_calls
+            stats_after.line_spawns,
+            stats_after.line_records
         ),
         (
             stats_before.line_layout_creations,
-            stats_before.full_clears,
-            stats_before.draw_text_layout_calls
+            stats_before.line_spawns,
+            stats_before.line_records
         ),
         "同値 k は描画実行部にも一切触れない（行 TextLayout キャッシュを捨てない）"
     );
@@ -577,12 +580,21 @@ fn font_height_zero_warns_once_per_resolve_not_per_refresh() {
     );
 }
 
+/// 差し込み口が区画の描画面の持ち主なら、その送りの節（付け直すたびに新しい entity になる）。
+fn region_scroll(world: &World, slot: Entity) -> Option<Entity> {
+    world.get::<OwnSurface>(slot)?;
+    match window_children(world, slot).as_slice() {
+        [scroll] => Some(*scroll),
+        other => panic!("区画の持ち主の子は送りの節 1 つ: {other:?}"),
+    }
+}
+
 /// 装置の作り直し: `GraphicsCore` の変化の印を見た
 /// `present_frame` は描き手を全部捨てて差し込み口から外し、装置が有効なら同じ回に作り直す。
 /// 無効な装置では作らず、作り直した装置の回に作る。印が立たない回は作り直さない。
 #[test]
 fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
-    use wintf::ecs::{GraphicsCore, VisualGraphics};
+    use wintf::ecs::GraphicsCore;
     let (mut world, window, slot) = com_world();
     let actor = ActorKey::from("0");
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
@@ -592,13 +604,9 @@ fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
         TextSlotBinding::new(slot, window, 1.0, (120, 60), (120, 60)),
         &geo_model(),
     );
-    let slot_visual = |world: &World| {
-        world
-            .get::<VisualGraphics>(slot)
-            .and_then(|v| v.visual().cloned())
-    };
+    let slot_visual = |world: &World| region_scroll(world, slot);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("初回提示（装着）");
-    let first = slot_visual(&world).expect("初回提示で差し込み口に見た目が付く");
+    let first = slot_visual(&world).expect("初回提示で差し込み口に区画が付く");
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("印の立たない回");
     assert_eq!(
         slot_visual(&world).as_ref(),
@@ -609,7 +617,7 @@ fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
     // 有効なまま作り直した装置（印が立つ）: 同じ回に新しい描き手を作る。
     insert_gpu(&mut world);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("作り直した装置の回");
-    let second = slot_visual(&world).expect("作り直した装置で差し込み口に見た目が付く");
+    let second = slot_visual(&world).expect("作り直した装置で差し込み口に区画が付く");
     assert_ne!(second, first, "古い装置の描き手を使い続けた");
 
     // 失った装置（無効にすると印が立つ）: 捨てて外し、無効な装置では作らない。
@@ -624,7 +632,8 @@ fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
     insert_gpu(&mut world);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("立ち直りの回");
     assert!(rt.is_attached(&actor), "作り直した装置の回に作り直さない");
-    let bytes = read_back(&rt, &world, &actor);
+    world.run_schedule(GraphicsSetup);
+    let bytes = read_back(&rt, &mut world, &actor);
     assert!(opaque_count(&bytes) > 0, "保存済みの状態から描き直さない");
 }
 
@@ -633,7 +642,6 @@ fn device_change_drops_renders_and_recreates_them_on_a_valid_core() {
 /// 印を読んで「変わっていない」とし、古い装置の描き手を使い続ける）。
 #[test]
 fn device_change_recreates_renders_of_every_text_layer_in_the_world() {
-    use wintf::ecs::VisualGraphics;
     let (mut world, window, slot) = com_world();
     let (window2, slot2) = spawn_reserved_slot(&mut world);
     let layer = |slot, window| {
@@ -648,11 +656,7 @@ fn device_change_recreates_renders_of_every_text_layer_in_the_world() {
     };
     let mut first = layer(slot, window);
     let mut later = layer(slot2, window2);
-    let visual = |world: &World, slot| {
-        world
-            .get::<VisualGraphics>(slot)
-            .and_then(|v| v.visual().cloned())
-    };
+    let visual = region_scroll;
     present_frame(&mut first, &mut world, at_ms(10000)).expect("先の層の初回提示");
     present_frame(&mut later, &mut world, at_ms(10000)).expect("後の層の初回提示");
     let before = (
@@ -676,7 +680,6 @@ fn device_change_recreates_renders_of_every_text_layer_in_the_world() {
 /// （k=1 で幅 9,000 の画像を 200% へ＝18,000）。
 #[test]
 fn refresh_to_an_over_limit_size_leaves_no_old_text_on_the_slot() {
-    use wintf::ecs::VisualGraphics;
     let (mut world, window, slot) = com_world();
     let actor = ActorKey::from("0");
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
@@ -688,11 +691,7 @@ fn refresh_to_an_over_limit_size_leaves_no_old_text_on_the_slot() {
         TextSlotBinding::new(slot, window, 1.0, wide, wide),
         &geo_model(),
     );
-    let slot_visual = |world: &World| {
-        world
-            .get::<VisualGraphics>(slot)
-            .and_then(|v| v.visual().cloned())
-    };
+    let slot_visual = |world: &World| region_scroll(world, slot);
     present_frame(&mut rt, &mut world, at_ms(10000)).expect("k=1 の提示");
     assert!(slot_visual(&world).is_some(), "k=1 では字の絵が付く");
     assert!(

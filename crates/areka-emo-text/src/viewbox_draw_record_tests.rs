@@ -142,7 +142,7 @@ fn recorded_ink_stays_inside_the_line_range_and_declares_range_independence() {
     for mode in MODES {
         for k in SCALES {
             let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-            let mut surface = rig.attach(CANVAS, k);
+            let mut surface = rig.attach_legacy(CANVAS, k);
             let (draw, range) = first_line(
                 &rig,
                 &mut exec,
@@ -250,7 +250,7 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
     for mode in MODES {
         for k in SCALES {
             let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
-            let mut surface = rig.attach(CANVAS, k);
+            let mut surface = rig.attach_legacy(CANVAS, k);
             let (draw, range) = first_line(
                 &rig,
                 &mut exec,
