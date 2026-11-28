@@ -728,4 +728,127 @@ mod real_runtime {
             "（答え・書きのスレッドで出た sylphya の記録・[mcp] の記録・降ろせた）"
         );
     }
+
+    /// 書きの列の先頭に放すまで待つ仕事を積み、放す口を返す。
+    fn block(world: &mut World) -> mpsc::Sender<()> {
+        let (gate_tx, gate_rx) = mpsc::channel::<()>();
+        push(
+            world,
+            Box::new(move || {
+                let _ = gate_rx.recv();
+            }),
+        )
+        .expect("積める");
+        gate_tx
+    }
+
+    fn set_call(world: &mut World, name: &str, value: &str) -> Pending {
+        call(
+            world,
+            ToolCall::SetProperty(Args {
+                property_name: name.to_string(),
+                value: value.to_string(),
+                layer: Layer::Ghost,
+                ghost_name: None,
+            }),
+        )
+    }
+
+    #[test]
+    fn a_blocked_queue_does_not_hold_the_read_and_writes_land_in_the_pushed_order() {
+        let mut rig = rig_with(r"\0A\e");
+        let gate = block(&mut rig.world);
+
+        let first = set_call(&mut rig.world, "test.order", "1");
+        let second = set_call(&mut rig.world, "test.order", "2");
+        let read_while_blocked = get(&mut rig.world, "test.order");
+        crate::mcp::drain(&mut rig.world);
+        let while_blocked = (try_outcome(&first), try_outcome(&second));
+
+        gate.send(()).expect("塞いだ仕事が待っている");
+        settle(&mut rig.world);
+        let after = (try_outcome(&first), try_outcome(&second));
+        let read_back = get(&mut rig.world, "test.order");
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (read_while_blocked, while_blocked, after, read_back, down),
+            (
+                Some(outcome::ng(NOT_FOUND)),
+                (None, None),
+                (written(Layer::Ghost), written(Layer::Ghost)),
+                Some(outcome::value("2")),
+                true
+            ),
+            "（塞いでいる間の読み・塞いでいる間の答え・合図の後の最初の覗き・読み返し・降ろせた）"
+        );
+    }
+
+    #[test]
+    fn a_switch_while_the_write_waits_answers_not_active_without_an_mcp_error() {
+        let mut rig = rig_with(r"\0A\![change,ghost,B]\e");
+        let steady = rig.wait_steady();
+        let gate = block(&mut rig.world);
+
+        let ((pending, held, switched), events) = capture(|| {
+            let pending = set_call(&mut rig.world, "test.switch", "1");
+            crate::mcp::drain(&mut rig.world);
+            let held = try_outcome(&pending);
+            let switched = rig.pump_talking_until(|rig| {
+                rig.exit_requested()
+                    || (!rig.calls("B").is_empty()
+                        && rig.world.get_non_send::<SwitchInFlight>().is_none())
+            });
+            crate::mcp::drain(&mut rig.world);
+            (pending, held, switched)
+        });
+        let answered = try_outcome(&pending);
+        gate.send(()).expect("塞いだ仕事が待っている");
+        settle(&mut rig.world);
+        let down = rig.shutdown();
+
+        let mcp_errors = events
+            .iter()
+            .filter(|e| e.level == tracing::Level::ERROR && e.message().starts_with("[mcp]"))
+            .count();
+        assert_eq!(
+            (steady, held, switched, answered, mcp_errors, down),
+            (
+                true,
+                None,
+                true,
+                Some(outcome::ng(resolve::NOT_ACTIVE)),
+                0,
+                true
+            ),
+            "（A の定常・塞いでいる間・B へ替わった・答え・[mcp] の ERROR・降ろせた）"
+        );
+        assert_eq!(
+            outcome::ng(resolve::NOT_ACTIVE).content,
+            vec![ToolContent::Text(
+                "NG:Specified ghost is not active".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn closing_while_the_write_waits_drops_the_reply_and_the_queue() {
+        let mut rig = rig_with(r"\0A\e");
+        let gate = block(&mut rig.world);
+
+        let pending = set_call(&mut rig.world, "test.closing", "1");
+        crate::mcp::drain(&mut rig.world);
+        let held = try_outcome(&pending);
+        crate::mcp::close(&mut rig.world);
+        let dropped = matches!(pending.try_answer(), Err(areka_actor::ReplyError::Dropped));
+        let queue_left = rig.world.get_non_send::<WriteQueue>().is_some();
+        gate.send(()).expect("塞いだ仕事が待っている");
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (held, dropped, queue_left, down),
+            (None, true, false, true),
+            "（塞いでいる間・答え口が落ちた・書きの列が残る・降ろせた）"
+        );
+    }
 }
