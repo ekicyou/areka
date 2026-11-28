@@ -18,7 +18,7 @@
 ### Non-Goals
 - 候補が 1 つ以上あるときの段の並びと中身（記憶・descript・同梱・唯一・既定・無作為）。
 - 既定のバルーンの中身・配布物の作り方・シェルに紐づくバルーン・推奨バルーン・UUID でのバルーンの指定。
-- 既定のゴーストへ戻す道そのもの（`switch_to_default`・`fatal`）と、起動を止める告知の文面と出し方（`alert.rs`）。
+- 既定のゴーストへ戻す道そのもの（`switch_to_default`・`fatal`）と、起動を止める告知の文面と出し方（`alert.rs` の `alert_text`・`raise`）。
 - 実行中に利用者がバルーンを選び直す道（メニュー・`\![change,balloon,…]`）。最後の段で起こしたゴーストのメニューのバルーン一覧の見え方も扱わない。
 
 ## Boundary Commitments
@@ -27,13 +27,13 @@
 - 候補が 0 のときの最後の段の判断と、その入力の集め方（今のバルーンのフォルダに `descript.txt` が在るか・既定のゴーストの引き当てと、そのゴーストの鎖の呼び出し）。
 - 最後の段の経路の語彙（`BalloonRoute::Kept`・`BalloonRoute::DefaultGhost`）と、決まらなかった理由の語彙（`LastResortMiss`）。
 - 最後の段で決まったときの記憶の扱い（`LastUsed::record` の「前回のバルーン」を書かない分岐）。
-- 最後の段の記録: 警告 `last_resort_balloon_used`（1 件）・起動の決まらなかった記録 `boot_balloon_unresolved`（1 件）・切り替えの `ghost_switch_boot_failed stage="balloon"` の `detail` に載せる理由。
+- 最後の段の記録: 警告 `last_resort_balloon_used`（1 件）・起動で決まらなかった理由を告知の場面 `AlertScene::BalloonMissing` の欄 `reason` に載せること（告知の `error!(event="alert")` の 1 件に出る）・切り替えの `ghost_switch_boot_failed stage="balloon"` の `detail` に載せる理由。
 - 上の振る舞いを固定する決定論のテストと、実機の試験 `startup_install_real_run.rs` の回避の撤去。
 - `doc/COMPAT_ARCHITECTURE.md` §8 の「起動時にバルーンを決める段の並び」の行への書き足し。
 
 ### Out of Boundary
 - 鎖 `boot_resolve::resolve_balloon` の段と入力 `BalloonInputs`、口 `resolve_balloon_for_ghost` の署名と中身（変えない）。
-- 告知の場面 `AlertScene::BalloonMissing` の形と文面、`alert::raise` の記録（変えない）。
+- 告知の文面（`alert_text`）と `alert::raise` の出し方・記録の数（変えない）。`AlertScene::BalloonMissing` には理由の欄 `reason` だけを足す。
 - `switch_to_default`・`fatal`・`take_down`・窓を開く段（`windows`）の失敗の道と記録（変えない）。フォルダは在るが読めないバルーンは今の段 `windows` の失敗のまま（1.8）。
 - 実行中のバルーンの差し替え（`hooks::set_current_balloon` は経路 `Memory` のまま）。
 - `areka-ghost` の目録（`find_ghost`・`balloons_for`・`scan_balloon_store`）の中身。
@@ -43,7 +43,7 @@
 - `crate::boot_config::resolve_balloon_for_ghost`（最後の段の中で既定のゴーストの鎖として再び呼ぶ）。
 - `areka_ghost::catalog_roots::{find_ghost, same_root}`・`areka_ghost::same_folder_name`。
 - 依存の向き: `ghost_switch` → `boot_config` → `boot_resolve` → `areka_ghost`。逆向き（`boot_resolve` が `boot_config` を引く・`boot_config` が `ghost_switch` を引く新しい参照）は作らない。新しい外部 crate は使わない。
-- 触ってよいファイル: `crates/areka-session/src/{ghost_switch,boot_config,boot_resolve}.rs` と兄弟のテストのファイル（新しい兄弟を含む）・`crates/areka/tests/startup_install_real_run.rs`・`doc/COMPAT_ARCHITECTURE.md` §8 の自分の行。
+- 触ってよいファイル: `crates/areka-session/src/{ghost_switch,boot_config,boot_resolve}.rs` と兄弟のテストのファイル（新しい兄弟・テストの土台 `ghost_switch_test_support.rs` を含む）・`crates/areka-session/src/alert.rs`（`AlertScene::BalloonMissing` の欄 1 つと文面を組む腕の `..` だけ）と `alert_tests.rs`（場面を組む 2 か所）・`crates/areka/tests/startup_install_real_run.rs`・`doc/COMPAT_ARCHITECTURE.md` §8 の自分の行。
 
 ### Revalidation Triggers
 - `BalloonRoute` の腕の名前・数が変わる（記録 `balloon_resolved`・`switch_balloon_resolved` の `route=` の綴りが変わる・読み手は `tools/package.ps1`〔`route=Companion` だけを読む〕と実機の試験）。
@@ -84,7 +84,7 @@ graph TB
 - 採る形: 鎖の外側の包み（研究の案 A）。最後の段は「候補の一覧から選ぶ」鎖の段ではなく、「候補が 0 のときに一覧の外から 1 つを持ってくる」別の決めであり、その入力（今のバルーンのフォルダが在るか・既定のゴーストの鎖の答え）はどれも I/O で、しかも候補が 0 のときにだけ要る。したがって I/O を持つ層（`boot_config.rs`）に置き、`NoBalloon` のときだけ読む。
 - 純粋な鎖へ段 8 を足す案（案 B）は採らない: 起動の側の材料（既定のゴーストの鎖の答え）を毎回先に作ると、候補があるときにも既定のゴーストの鎖の記録（`last_balloon_not_found` など）が出て 4.1 の「今のまま」に反し、遅らせるには閉包を渡すことになり鎖の純粋さが崩れる。決めたこと 1 の「候補の一覧には混ぜない」も、鎖の外に置けば構造で守られる。
 - 判断を純粋な関数に切り出す案（案 C）は採らない: 判断は I/O の答えの 2 通りの場合分けだけで、純粋な関数は同じ場合分けを書き直すだけになる。最後の段は実ファイルの根で固定する（`boot_config_balloon_tests.rs` と同じ層の型）。
-- 今の型を保つもの: `resolve_balloon_for_ghost` の署名（テスト 7 か所の呼び出しを動かさない）・`NoBalloon`・`BalloonInputs`・`AlertScene::BalloonMissing`。
+- 今の型を保つもの: `resolve_balloon_for_ghost` の署名（テスト 7 か所の呼び出しを動かさない）・`NoBalloon`・`BalloonInputs`。`AlertScene::BalloonMissing` は欄を 1 つ足すだけで、告知の文面は変えない。
 - steering との整合: 失敗の道は必ず記録（`warn!`／`error!`）・告知の窓を増やさない・テストは兄弟の `*_tests.rs`・実機の根は `target\` の下。
 
 ### Technology Stack
@@ -106,6 +106,9 @@ crates/areka-session/src/
 ├── boot_config.rs                          # 最後の段の口と語彙／resolve_boot_with の呼び出しの差し替え
 ├── boot_config_last_resort_tests.rs        # 新規: 最後の段の口と起動の最後の段を実ファイルの根で踏む
 ├── ghost_switch.rs                         # boot_into の呼び出しの差し替え＋新しい兄弟テストの接続宣言
+├── ghost_switch_test_support.rs            # バルーンの無い根を組む口（消さずに場面を作る）
+├── alert.rs                                # AlertScene::BalloonMissing に理由の欄
+├── alert_tests.rs                          # 場面を組む 2 か所に欄を足す
 └── ghost_switch_last_resort_tests.rs       # 新規: 本物の切り替えの経路で最後の段を踏む
 crates/areka/tests/
 └── startup_install_real_run.rs             # 1 本目の根への写しを外し、確かめを最後の段へ置き換える
@@ -115,13 +118,15 @@ doc/
 
 ### Modified Files
 - `crates/areka-session/src/boot_resolve.rs` — `BalloonRoute` に 2 つの腕（`Kept`・`DefaultGhost`）と「前回のバルーンを書く経路か」の問い（`BalloonRoute::writes_memory`）を足す。`LastUsed::record` は `Argv` のときの今の分岐（`last_used_skipped_argv`）を保ったまま、`Kept`・`DefaultGhost` のときも `LastBalloon` を書かず info `last_used_skipped_last_resort` を 1 件残す。`last_used_recorded` の文面の「- は argv なので」を最後の段も含む言い方にする。モジュールの冒頭の「8 分岐」の説明に、2 つの腕は鎖でなく `boot_config` の最後の段が作ることを書く。鎖 `resolve_balloon` は変えない。
-- `crates/areka-session/src/boot_config.rs` — 最後の段の口 `resolve_balloon_or_last_resort` と、入力 `LastResort`・失敗 `BalloonUnresolved`・理由 `LastResortMiss` を足す。`resolve_boot_with` の位置の引数のバルーンが無い腕を新しい口（`LastResort::DefaultGhost`）へ替え、決まらなければ `error!(boot_balloon_unresolved)` を 1 件残してから今と同じ `AlertScene::BalloonMissing { balloon_stores }` を返す。新しい兄弟テストの接続宣言を足す。
+- `crates/areka-session/src/boot_config.rs` — 最後の段の口 `resolve_balloon_or_last_resort` と、入力 `LastResort`・失敗 `BalloonUnresolved`・理由 `LastResortMiss` を足す。`resolve_boot_with` の位置の引数のバルーンが無い腕を新しい口（`LastResort::DefaultGhost`）へ替え、決まらなければ `AlertScene::BalloonMissing { balloon_stores, reason }`（`reason` は `LastResortMiss::as_str` の綴り）を返す。別の `error!` は足さない（告知の `error!(event="alert")` が場面ごと理由を載せる 1 件になる）。新しい兄弟テストの接続宣言を足す。
 - `crates/areka-session/src/ghost_switch.rs` — `boot_into` が文脈から `roots` と一緒に `current.balloon` の複製を取り、`resolve_balloon_for_ghost` の呼び出しを `resolve_balloon_or_last_resort(.., LastResort::Kept(&kept), pick_index)` へ替える。決まらなければ `failed("balloon", unresolved.to_string())`。置き場の列を組む今の数行は `BalloonUnresolved` の表示へ移る。新しい兄弟テストの接続宣言を足す。差分は呼び出しの周りと宣言だけで、行数は 968 行の前後に収まる。
 - `crates/areka-session/src/boot_resolve_last_used_tests.rs` — 2 つの腕で `LastBalloon` を書かず `LastShell`・`LastGhost` は書くことを足す。
 - `crates/areka/tests/startup_install_real_run.rs` — 1 本目の `SampleRoot::acquire(BALLOON)`・根への `copy_dir`・その注記を外し、確かめを「`balloon_resolved` に `route=DefaultGhost` と `emo2-kakukaku`」「`last_resort_balloon_used` に `route=DefaultGhost`・`emo2-kakukaku`・入れたゴーストのフォルダ名」へ置き換える。2 本目は写しを残し、写す理由（既定のゴーストが居ない空の根には最後の段が無い）を注記に書く。定数 `BALLOON` は 2 本目のために残す。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の「【上書き】起動時にバルーンを決める段の並びと、同梱の最初の 1 個」の行の振る舞い・根拠・判定のテスト・要件の欄に、本仕様の最後の段を書き足す（他の行に触らない）。
 
-`ghost_switch_test_support.rs` は変えない見込み。新しいテストの場面は、土台の公開の口（`SwitchRig::with`・`boot_with_balloon`・`add_ghost_balloon_copy`・`plant_boot_record`・`wait_steady`）と、兄弟テストの前例（`ghost_switch_balloon_tests.rs` の `remove_dir_all`）と同じ削除で組む。
+- `crates/areka-session/src/alert.rs` — `AlertScene::BalloonMissing` に `reason: &'static str`（最後の段でも決まらなかった理由の綴り）を足す。`alert_text` の腕は `BalloonMissing { balloon_stores, .. }` にして文面を変えない。`raise` は変えない（記録の `scene = ?scene` に理由が載る）。
+- `crates/areka-session/src/alert_tests.rs` — 場面を組む 2 か所（163・213 行目）に `reason` を足す。文面の期待は変えない。
+- `crates/areka-session/src/ghost_switch_test_support.rs` — バルーンの無い根を組む口を足す: ワークツリーの `target\` の下に新しい根を作り、根の `balloon\` を置かず、既定のゴースト `emo2` を中のバルーン抜きで写す（A・B と同じ `copy_ghost` の除外）。バルーンの複製の口（`add_balloon_copy`・`add_ghost_balloon_copy`）の写しの元は、根の `balloon\` でなく検体の同梱バルーン（`RigSample::bundled_balloon`）にする。土台の注記どおり、写した直後の木を移す・消す操作は使わない。今の口（`SwitchRig::new`・`with`）の組み方と、それを使う今のテストの場面は変えない。
 
 ## System Flows
 
@@ -144,7 +149,7 @@ flowchart TD
 
 - 最後の段は鎖が `NoBalloon` を返したときにだけ入る。候補が 1 つ以上なら今のまま（1.2・2.3）。
 - 切り替えの失敗（`KeptMissing`）は今の `failed("balloon", …)` の 1 件になり、`boot_into` が `false` を返す。切替先なら `switch_to_default` へ、既定のゴーストなら `fatal` へ（1.6・今の道のまま）。
-- 起動の失敗（3 つの理由）は `error!(boot_balloon_unresolved)` を 1 件残し、今の告知 `AlertScene::BalloonMissing` で起動を止める（2.2）。
+- 起動の失敗（3 つの理由）は理由を載せた告知の場面 `AlertScene::BalloonMissing` で起動を止める。告知の `error!` の 1 件に理由が載る（2.2・4.4）。
 - 起動の行でバルーンを渡したときは最後の段の口を通らない（2.4）。
 
 ## Requirements Traceability
@@ -170,7 +175,7 @@ flowchart TD
 | 4.1 | 警告 1 件（ゴースト・場所・代わり・置き場） | LastResortResolver | `warn!(last_resort_balloon_used)` | UseKept・UseDefault |
 | 4.2 | 決まった記録に経路 | RouteVocabulary | `route=Kept`／`route=DefaultGhost` | — |
 | 4.3 | 起動の「バルーンを決めました」は 1 件 | BootCallSite | `balloon_resolved` の 1 か所は変えない | — |
-| 4.4 | 決まらなければエラー 1 件・理由つき | LastResortResolver・SwitchCallSite・BootCallSite | `BalloonUnresolved`（表示）・`ghost_switch_boot_failed stage="balloon"`・`error!(boot_balloon_unresolved)` | 4 つの Miss |
+| 4.4 | 決まらなければエラー 1 件・理由つき | LastResortResolver・SwitchCallSite・BootCallSite | `BalloonUnresolved`（表示）・`ghost_switch_boot_failed stage="balloon"`・`AlertScene::BalloonMissing` の `reason`（告知の `error!`） | 4 つの Miss |
 | 4.5 | 新しい窓を出さない | BootCallSite・SwitchCallSite | 告知は今の `AlertScene::BalloonMissing` だけ | — |
 | 5.1 | 赤から始める切り替えのテスト | SwitchLastResortTests | `ghost_switch_last_resort_tests.rs` | — |
 | 5.2 | 1.3・1.4・1.5・1.6 をそれぞれ固定 | SwitchLastResortTests・LastResortTests | 同上・`boot_config_last_resort_tests.rs` | — |
@@ -261,7 +266,7 @@ impl BalloonRoute {
 - `Err(NoBalloon { balloon_stores })` のときだけ最後の段を見る。今のバルーンや既定のゴーストのバルーンを候補の一覧へ足すことはしない（決めたこと 1・1.4）。
 - `Kept(current)`: `current.dir` に `descript.txt` がファイルとして在れば、`BalloonDecision { route: Kept, dir: current.dir, folder: current.folder }` を返す。無ければ `KeptMissing { dir }`。読めるかどうか（面が組めるか）はここで確かめない（1.8・決めたこと 4）。
 - `DefaultGhost { booting }`: `find_ghost(roots, DEFAULT_GHOST_FOLDER)` が無ければ `NoDefaultGhost`。起動するゴーストが既定のゴースト自身なら `BootingIsDefault`。そうでなければ `resolve_balloon_for_ghost(roots, <既定のゴーストの場所>, pick)` を回し、`Ok(d)` なら `BalloonDecision { route: DefaultGhost, dir: d.dir, folder: d.folder }`、`Err` なら `DefaultGhostUnresolved`。既定のゴーストの鎖が出す記録（`last_balloon_not_found`・`ghost_balloon_hides_root` など）は今のまま出し、最後の段の 1 件に数えない（4.1）。
-- 「自身か」の比べ（前提 A3）: `booting.folder` が在れば `same_folder_name(folder, DEFAULT_GHOST_FOLDER)`、無い（起動の行の位置の引数でゴーストを渡した）ときは `same_root(&booting.dir, &<既定のゴーストの場所>)`。
+- 「自身か」の比べ（決めたこと 3）: `booting.folder` が在れば `same_folder_name(folder, DEFAULT_GHOST_FOLDER)`、無い（起動の行の位置の引数でゴーストを渡した）ときは `same_root(&booting.dir, &<既定のゴーストの場所>)`。
 - 最後の段で決まったときは、返す前に警告を 1 件だけ残す（4.1）。決まらなかったときは記録を残さず呼び手へ返す（呼び手がエラーの 1 件を持つ・4.4）。
 - 既定のゴーストのフォルダは読むだけで写さない（起こすのは起動するゴーストで、既定のゴーストではない）。
 
@@ -326,7 +331,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 | event | level | 出す所 | 欄 | 件数 |
 |-------|-------|--------|----|------|
 | `last_resort_balloon_used` | warn | LastResortResolver | `ghost`（起こすゴーストの場所）・`route`（`Kept`／`DefaultGhost`）・`dir`（使うバルーンの場所）・`balloon_store`（起こすゴーストの置き場の列・`; ` でつなぐ） | 最後の段で決まった 1 回の決めにつき 1 |
-| `boot_balloon_unresolved` | error | BootCallSite | `ghost`・`reason`（`LastResortMiss::as_str`）・`balloon_store` | 起動で決まらなかった 1 回につき 1 |
+| `alert`（今の行） | error | `alert::raise`（BootCallSite が渡す場面） | 今の欄。`scene = BalloonMissing { balloon_stores, reason }` | 起動で決まらなかった 1 回につき 1（新しい `error!` は足さない） |
 | `ghost_switch_boot_failed`（今の行） | error | SwitchCallSite | 今の欄。`stage="balloon"`・`detail` は `BalloonUnresolved` の表示（理由と置き場の列） | 切り替えで決まらなかった 1 回の起こしにつき 1 |
 | `last_used_skipped_last_resort` | info | `LastUsed::record` | `route`・`dir` | 記憶を書く 1 回につき 1 |
 
@@ -345,7 +350,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 **Responsibilities & Constraints**
 - `resolve_boot_with` の、位置の引数のバルーンが無い腕だけを `resolve_balloon_or_last_resort(&resolved.roots, &ghost.dir, LastResort::DefaultGhost { booting: &ghost }, pick)` に替える。位置の引数のバルーンが在る腕は今の `resolve_balloon`（段 1）のまま（2.4）。
 - 位置の引数でゴーストだけを渡した起動も同じ口を通る（2.1）。目録を読むのは最後の段に入ったときの `find_ghost` だけ（今「目録を読まない」とした隠れの記録 `log_hidden` は変えない）。
-- `Err(BalloonUnresolved)` なら `error!(boot_balloon_unresolved)` を 1 件残し、`AlertScene::BalloonMissing { balloon_stores }`（起動するゴーストの置き場の列）を返す。告知の文面と出し方は今のまま（2.2・4.5）。告知の側は今どおり `alert` の `error!` を 1 件出す（前提 A1）。
+- `Err(BalloonUnresolved)` なら `AlertScene::BalloonMissing { balloon_stores, reason }`（起動するゴーストの置き場の列と理由の綴り）を返す。告知の文面と出し方は今のまま（2.2・4.5）。決まらなかったことの `error!` は、告知の側が今どおり出す `alert` の 1 件だけ（決めたこと 1）。
 - `balloon_resolved`「バルーンを決めました」は今の 1 か所のまま、決めた後に 1 件（4.3）。経路は `route=DefaultGhost` で載る（4.2）。
 - 返す `BootResolved` の形は変えず、起動の手順（窓・SHIORI へのイベント・台本の再生・記憶の書き込み）は今のまま（2.5）。
 
@@ -380,12 +385,12 @@ pub(crate) fn resolve_balloon_or_last_resort(
 ### Error Strategy
 - 最後の段で決まった: 警告 1 件で続ける（劣化しても動く）。
 - 切り替えで決まらない: 今の段 `balloon` の失敗の 1 件（`detail` に理由）→ 既定のゴーストへ戻す（切替先）・致命（既定のゴースト）。
-- 起動で決まらない: `boot_balloon_unresolved` の 1 件 → 今の告知で起動を止める（ゴーストが居ないので台詞では告げられない・告知は今のまま）。
+- 起動で決まらない: 理由を載せた告知の `error!` の 1 件 → 今の告知で起動を止める（ゴーストが居ないので台詞では告げられない・告知は今のまま）。
 - フォルダは在るが読めないバルーン: 今の段 `windows` の失敗と記録のまま（本仕様の件数の約束に入れない）。
 - 黙って落ちる道は作らない: 最後の段の 4 つの理由はどれも呼び手の `error!` に載る。
 
 ### Monitoring
-- 実機のログで `last_resort_balloon_used`（どの代わりか）・`balloon_resolved`／`switch_balloon_resolved` の `route=Kept`／`route=DefaultGhost`・`boot_balloon_unresolved` の `reason`・`ghost_switch_boot_failed stage="balloon"` の `detail` を grep すれば、決まった理由と決まらなかった理由を追える。
+- 実機のログで `last_resort_balloon_used`（どの代わりか）・`balloon_resolved`／`switch_balloon_resolved` の `route=Kept`／`route=DefaultGhost`・`alert` の `scene` の `reason`・`ghost_switch_boot_failed stage="balloon"` の `detail` を grep すれば、決まった理由と決まらなかった理由を追える。
 
 ## Testing Strategy
 
@@ -399,7 +404,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 5. 起動: 起動するゴーストの候補が 0・根に既定のゴーストが在り同梱のバルーンを中に持つ → 経路 `DefaultGhost`・既定のゴーストの中のバルーン・警告 1 件（`route=DefaultGhost`）（2.1・4.1）。既定のゴーストに候補が 2 つ以上ある場面では注入した `pick` の答えに決まる（5.6）。
 6. 起動の 3 つの理由: 既定のゴーストが無い（`NoDefaultGhost`）・起動するゴーストが既定のゴースト（`BootingIsDefault`・フォルダ名の比べと、`folder = None` での場所の比べの 2 本）・既定のゴーストも候補 0（`DefaultGhostUnresolved`）（2.2）。
 6a. 起こすゴーストの記憶が消えた根のバルーンを指し、候補が 0（`plant_last_balloon` と同じ形で記憶を置く）→ `last_balloon_not_found` 1 件と `last_resort_balloon_used` 1 件が別々に出る（鎖の警告は今のまま・最後の段の 1 件に数えない・4.1）。
-7. `resolve_boot_with`: 位置の引数でゴーストだけを渡した起動で候補 0 → 既定のゴーストのバルーンで決まり `balloon_resolved` がちょうど 1 件で `route=DefaultGhost`（2.1・4.2・4.3）。決まらない場面では `Err(AlertScene::BalloonMissing { balloon_stores })` が起動するゴーストの置き場の列を持ち、`boot_balloon_unresolved` がちょうど 1 件で `reason` を持つ（2.2・4.4）。位置の引数でバルーンを渡した起動は、候補 0 でも渡したバルーンの経路 `Argv` で最後の段の警告 0 件（2.4）。
+7. `resolve_boot_with`: 位置の引数でゴーストだけを渡した起動で候補 0 → 既定のゴーストのバルーンで決まり `balloon_resolved` がちょうど 1 件で `route=DefaultGhost`（2.1・4.2・4.3）。決まらない場面では `Err(AlertScene::BalloonMissing { balloon_stores, reason })` が起動するゴーストの置き場の列と理由の綴りを持ち、`resolve_boot_with` の中では `error!` が 0 件（告知の `error!` は呼び手の `alert::raise` の 1 件だけになる）（2.2・4.4）。位置の引数でバルーンを渡した起動は、候補 0 でも渡したバルーンの経路 `Argv` で最後の段の警告 0 件（2.4）。
 
 ### 記憶（`boot_resolve_last_used_tests.rs`）
 8. 経路 `Kept`（`folder` 在り・無しの 2 通り）と `DefaultGhost` で `LastUsed::record` → Ghost スコープに `LastBalloon` が無く `LastShell` は在る・App スコープに `LastGhost` は在る・`last_used_skipped_last_resort` 1 件・`last_used_folder_missing` 0 件・`last_used_skipped_argv` 0 件（3.1・3.2）。
@@ -410,7 +415,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 11. 既定のゴーストへ戻すとき: B を `FakeShiori::WiringFail`（段 `boot` で落ちる）にし、根の `balloon\` と `ghost\emo2\balloon\` を空にする → emo2 が経路 `Kept`（切り替えを始める前の A のバルーン）で起き、致命にならない（1.5）。
 12. 今のバルーンのフォルダが無い: A が定常に着いた後で、起動の文脈の今のバルーンの場所を `descript.txt` の無い場所へ差し替え（動いている A の窓が握るファイルを消さないため）、根の `balloon\` を空にして B へ → `ghost_switch_boot_failed stage="balloon"` が 1 件で `detail` に `kept_balloon_missing`、続いて emo2 が中の同梱のバルーン（経路 `Companion`）で起きる（1.6・4.4）。
 
-9〜12 の場面づくりの順: 複製の元は根の `balloon\emo2-kakukaku` なので、A の中のバルーン・置き場の外のバルーンを写した後で根の `balloon\` を空にする。消すのはどのゴーストも使っていないフォルダだけ。
+9〜12 の場面づくり: 土台の「バルーンの無い根」の口で組む（根の `balloon\` が無く、`emo2` は中のバルーンを持たない）。A の中のバルーン・置き場の外のバルーンは検体の同梱バルーンから写す。どのテストも、写した直後の木を消して場面を作らない。9・10・12 は根に `emo2` の同梱バルーンを持たせたい場面ではないので同じ口でよい。12 の続き（既定のゴーストが経路 `Companion` で起きる）だけは `emo2` に中のバルーンが要るので、`add_ghost_balloon_copy("emo2", …)` で足してから切り替える。
 
 ### 今のテストを保つ（5.5）
 - `ghost_switch_balloon_tests.rs`（特に `switching_does_not_see_the_balloon_inside_the_previous_ghost`）・`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_resolve_balloon_tests.rs`・`boot_resolve_tests.rs`・`boot_resolve_last_used_tests.rs` の今のテストは書き換えずに緑のまま。最後の段を「今のバルーンを候補に混ぜる」形で入れると `switching_does_not_see_the_balloon_inside_the_previous_ghost` が赤になる。
@@ -422,8 +427,8 @@ pub(crate) fn resolve_balloon_or_last_resort(
 ## Supporting References
 - 研究と判断の記録: `.kiro/specs/ghost-switch-balloon-fallback/research.md`（ギャップ分析と、設計の段の判断）。
 
-## 前提と未決（設計の討議で扱う）
-- **前提 A1**: 起動で決まらないときの「エラー 1 件」は新しい `boot_balloon_unresolved` とし、告知の `alert` の `error!` は告知の記録として今のまま残す（起動を止めるときの `error!` は 2 行になる）。
-- **前提 A2**: 経路の腕は 2 つ（`Kept`・`DefaultGhost`）。
-- **前提 A3**: 起動の「既定のゴースト自身か」は、フォルダ名を持つゴーストではフォルダ名で、位置の引数のゴースト（フォルダ名なし）では場所で比べる。
-- **前提 A4**: 切り替えのテストで根の `balloon\` と既定のゴーストの中のバルーンを空にするのは、兄弟テストの前例と同じ `remove_dir_all` で行い、土台（`ghost_switch_test_support.rs`）は変えない。
+## 決めたこと（設計の討議で確定）
+1. 起動で決まらないときの「エラー 1 件」は告知の `error!(event="alert")` とし、理由は告知の場面 `AlertScene::BalloonMissing` の欄 `reason` に載せる。新しい `error!` は足さない。告知の文面は変えない。同じウェーブで `alert.rs` を触る spec は無い。
+2. 経路の腕は 2 つ（`Kept`・`DefaultGhost`）。どちらの代わりかが決まった記録の行だけで読める。
+3. 起動の「既定のゴースト自身か」は、フォルダ名を持つゴーストではフォルダ名で、位置の引数のゴースト（フォルダ名なし）では場所で比べる。目録のゴーストは書ける写しへ場所が移りうるので場所では比べられず、位置の引数のゴーストは根の外に在りうるので場所でしか見分けられない。
+4. 切り替えのテストの場面は、テストの土台に足す「バルーンの無い根」の口で組み、写した直後の木を消す操作に頼らない（土台の注記の決まりを守る）。

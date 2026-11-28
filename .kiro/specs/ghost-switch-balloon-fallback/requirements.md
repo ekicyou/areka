@@ -49,7 +49,7 @@
   - 完了 `areka-P0-ghost-inner-balloon`: 切り替えの候補に、切替前のゴーストのフォルダの中のバルーンは入れない。本仕様はこの決まりを変えない。最後の段で使うのは「今使っているバルーン」という 1 つのバルーンであって、候補の一覧を広げるのではない（決めたこと 1）。
   - 完了 `default-balloon-selfmade`: 既定のバルーンの名前と、配布物に入る場所はそのまま。
   - `tools/package.ps1`: 起動の記録「バルーンを決めました」の最初の行を読む。起動のこの行は 1 件のままにする。
-  - 同じウェーブ C29: 本仕様が触るのは `crates/areka-session/src/{ghost_switch,boot_config,boot_resolve}.rs` と兄弟のテストのファイル・`crates/areka/tests/startup_install_real_run.rs`・`doc/COMPAT_ARCHITECTURE.md` §8 の自分の行だけ。`ghost_switch.rs` は 968 行で上限の近くなので、足す処理は決め方の側に置き、`ghost_switch.rs` の差分は呼び出しの数行に抑える。
+  - 同じウェーブ C29: 本仕様が触るのは `crates/areka-session/src/{ghost_switch,boot_config,boot_resolve}.rs` と兄弟のテストのファイル・`crates/areka-session/src/alert.rs`（告知の場面に理由の欄を 1 つ足すだけ・文面は変えない）と `alert_tests.rs`・`crates/areka/tests/startup_install_real_run.rs`・`doc/COMPAT_ARCHITECTURE.md` §8 の自分の行だけ（同じウェーブで `alert.rs` を触る spec は無い）。`ghost_switch.rs` は 968 行で上限の近くなので、足す処理は決め方の側に置き、`ghost_switch.rs` の差分は呼び出しの数行に抑える。
   - 後のウェーブ: `instant-to-interrupt-ticks`（`ghost_switch.rs`）・`shiori4-api`（`boot_config.rs`）、版に縛らない `shell-companion-balloon`（`boot_config.rs`・`boot_resolve.rs`）・`dev-folder-alias`（`boot_resolve.rs`）は本仕様の着地の後に同じファイルを触る。
   - 下流 `install-before-boot`: 空の根から起こす。本仕様の後も、既定のゴーストが居ない空の根でバルーンが無ければ起動は止まる（要件 2 の 2 項）。
 
@@ -109,7 +109,7 @@
 1. When 要件 1 の 1 項・5 項、または要件 2 の 1 項の最後の段でバルーンが決まった, the areka shall 警告の記録を 1 回の決めにつき 1 件だけ残し、起こすゴースト・使ったバルーンの場所・どの代わり（今のバルーン／既定のゴーストのバルーン）か・探した置き場を載せる。起こすゴーストと既定のゴーストのバルーンを決める鎖が今出している記録（当たらなかった記憶・descript・同梱の警告など）は今のまま出し、この 1 件に数えない。
 2. When 最後の段でバルーンが決まった, the areka shall 決まったことの今の記録（起動の「バルーンを決めました」・切り替えの「切替先のバルーンが決まりました」）に、最後の段で決まったと分かる経路を載せる。
 3. The areka shall 起動の「バルーンを決めました」の行を、最後の段で決まったときも 1 回の起動につき 1 件のままにする。
-4. If 最後の段でも決まらなかった, then the areka shall エラーの記録を 1 回の決めにつき 1 件残し、探した置き場と、最後の段のバルーンが使えなかった理由（無い・既定のゴーストが無い・起動するゴーストが既定のゴースト自身である・既定のゴーストのバルーンも決まらない）を載せる。読めないバルーンの失敗は要件 1 の 8 項のとおり今の記録のままとし、この 1 件の約束に含めない。切り替えでは今の `ghost_switch_boot_failed stage="balloon"` の記録をこの 1 件とする。
+4. If 最後の段でも決まらなかった, then the areka shall エラーの記録を 1 回の決めにつき 1 件残し、探した置き場と、最後の段のバルーンが使えなかった理由（無い・既定のゴーストが無い・起動するゴーストが既定のゴースト自身である・既定のゴーストのバルーンも決まらない）を載せる。読めないバルーンの失敗は要件 1 の 8 項のとおり今の記録のままとし、この 1 件の約束に含めない。切り替えでは今の `ghost_switch_boot_failed stage="balloon"` の記録を、起動では今の告知の記録（`alert`）をこの 1 件とし、理由はその 1 件に載せる。
 5. The areka shall 本仕様で新しいメッセージボックスや告知の窓を出さない（切り替えの側は記録だけ・起動を止める告知は今のまま）。
 
 ### Requirement 5: 決定論のテスト
