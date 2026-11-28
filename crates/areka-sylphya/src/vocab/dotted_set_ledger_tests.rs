@@ -135,7 +135,7 @@ fn newly_registered_set_keys_are_runtime_command_reserved() {
     }
 }
 
-/// 記録用の 15 葉と実キー形 3 つの書込分類は変更前と同じで、18 葉と実キー形の参照はすべて見つからない。
+/// 記録用の 15 葉の書込分類は変更前と同じ・実キー形 3 つは書ける葉だけ運行の値で、18 葉と実キー形の参照はすべて見つからない。
 #[test]
 fn record_only_leaves_keep_their_previous_classification() {
     use crate::store::MemBackend;
@@ -161,9 +161,12 @@ fn record_only_leaves_keep_their_previous_classification() {
         // 設定できない正準語彙 2 件（葉が汎用名の表に載る）。
         ("name", SetClass::NotSettable),
         ("path", SetClass::NotSettable),
-        // 実キー形 3 件（根 `currentghost` による）。括弧の中に区切り文字を含む要素名は使わない。
-        ("currentghost.sound(bgm).pause", SetClass::NotSettable),
-        ("currentghost.sound.index(0).playing", SetClass::NotSettable),
+        // 実キー形 3 件。書ける葉のフルキーは運行の値、ほかは根 `currentghost` による。
+        ("currentghost.sound(bgm).pause", SetClass::RuntimeCommand),
+        (
+            "currentghost.sound.index(0).playing",
+            SetClass::RuntimeCommand,
+        ),
         ("currentghost.sound(bgm).meta.album", SetClass::NotSettable),
     ];
     for (key, class) in expected {

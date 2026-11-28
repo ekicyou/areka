@@ -2,7 +2,7 @@
 
 > 1〜3 は別々のクレートを触るので互いに並走できる。4 から先は `areka-ghost` の結線が続くので順に進める。試験は兄弟のファイルに置き、名前に spec 名や要件の番号を書かない。
 
-- [ ] 1. sylphya の鍵の表の判定を正典のフルキーと読めない名前で正す
+- [x] 1. sylphya の鍵の表の判定を正典のフルキーと読めない名前で正す
 - [x] 1.1 (P) 運行の値の正典のフルキーの形の表を、ukadoc の原文を逐語で引いて固める
   - 最初に ukadoc の `list_propertysystem` の原文（ukadoc の MCP）で、`surface.num`・`seriko.defaultsurface`・`animation.num`・`balloon.mousecursor` の族の綴りと、`bind.menu` がどの頭（`currentghost` の直下か `scope(*)` の下か）に付くかを逐語で引き、URL と引用を `research.md` に書き足す（関門。引けなければ表を固めずに止まって報告する）
   - 引いた綴りで、`SET_EFFECTIVE` の項目ごとにフルキーの形（選択子は `(*)`・`char*` は 1 桁以上の数字）を組で持つ表を `pub(crate)` で足す。先取りの 2 項（`seriko.cursor.name`・`seriko.tooltip.name`）と、先送りの窓の重なり順の 1 行は載せない（sylphya のソースにその語を書かない）
@@ -30,7 +30,7 @@
   - _Dispatch: mechanical — 変種と決まった行と記録の腕の形を設計が与える_
   - _Requirements: 2.1, 2.11_
 
-- [ ] 1.4 `rule_of` の 1 段目でフルキーの形も運行の値として当て、両方の書く口で確かめる
+- [x] 1.4 `rule_of` の 1 段目でフルキーの形も運行の値として当て、両方の書く口で確かめる
   - SET 有効群の当て方に「末尾形に大小を区別せず完全一致」に加えて「名前の形（`PullShape`）がフルキーの形の表のどれかに当たる」を足す。末尾形の当て方と葉の行は残す
   - `keytable_full_key_tests.rs` を足し、`currentghost.shelllist(master).menu`・`CurrentGhost.Sound(BGM).Pause`・`currentghost.scope(0).surface.num`・`currentghost.char2.bind.menu`・`currentghost.seriko.cursor.scope(0).mousedownlist(Head).path` が運行の値の断り、`surface.num`・`menu` が今のとおり運行の値、`currentghost.seriko.cursor.scope(0).mousedownlist(Head).name` が書けない正準の語彙、`myplugin.name` が今のとおりであることを確かめる（1.1 で引いた綴りに合わせて名前を選ぶ）
   - 同じ名前と読めない名前を、本物の番人に名前で書く口（ゴーストの層）と `SylphyaPublisher::set` の両方へ流し、どちらも書かれず、sylphya の `warn!` が名前ごとに 1 件で、断りの区分が同じであることを確かめる

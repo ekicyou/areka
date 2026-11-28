@@ -2,7 +2,9 @@
 
 use crate::key::parse_dotted;
 use crate::pull::PullShape;
-use crate::vocab::dotted::{DOTTED_ROOTS, GENERIC_PROP_NAMES, SET_EFFECTIVE};
+use crate::vocab::dotted::{
+    DOTTED_ROOTS, GENERIC_PROP_NAMES, SET_EFFECTIVE, SET_EFFECTIVE_FULL_KEYS,
+};
 
 /// SET 分類の 3 分岐。
 ///
@@ -54,7 +56,7 @@ pub enum Refusal {
 /// 行の見つけ方（[`rule_of`] はこの並びの順に当てる）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyMatch {
-    /// SET 有効群（[`SET_EFFECTIVE`]）に半角の英字の大小を区別せず完全一致。
+    /// SET 有効群（[`SET_EFFECTIVE`]）に半角の英字の大小を区別せず完全一致するか、名前の形がフルキーの形の表に当たる。
     SetEffective,
     /// 名前の形（選択子を `(*)` に寄せた正準の文字・[`PullShape`] と同じ作り方）。
     Shape(&'static str),
@@ -156,14 +158,16 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow {
     };
     let find = |pred: &dyn Fn(&KeyMatch) -> bool| table.iter().find(|row| pred(&row.matches));
 
-    if SET_EFFECTIVE
+    let shape = PullShape::of(&path);
+    let set_effective = SET_EFFECTIVE
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case(key))
-        && let Some(row) = find(&|m| *m == KeyMatch::SetEffective)
-    {
+        || SET_EFFECTIVE_FULL_KEYS
+            .iter()
+            .any(|(_, form)| fits_full_key(shape.as_str(), form));
+    if set_effective && let Some(row) = find(&|m| *m == KeyMatch::SetEffective) {
         return row;
     }
-    let shape = PullShape::of(&path);
     if let Some(row) = find(&|m| matches!(m, KeyMatch::Shape(s) if *s == shape.as_str())) {
         return row;
     }
@@ -182,6 +186,23 @@ pub fn rule_of(table: &'static [KeyRow], key: &str) -> &'static KeyRow {
         return row;
     }
     find(&|m| *m == KeyMatch::Free).unwrap_or(&FREE_ROW)
+}
+
+/// 名前の形がフルキーの形に当たるか（形の `char*` は `char` と 1 桁以上の数字に当たる）。
+fn fits_full_key(shape: &str, form: &str) -> bool {
+    let (mut shape, mut form) = (shape.split('.'), form.split('.'));
+    loop {
+        match (shape.next(), form.next()) {
+            (None, None) => return true,
+            (Some(s), Some(f)) if s == f || (f == "char*" && is_char_n(s)) => {}
+            _ => return false,
+        }
+    }
+}
+
+fn is_char_n(seg: &str) -> bool {
+    seg.strip_prefix("char")
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// 同じ形の行が 2 つ在る・形が解けない・自由な鍵の行が無い、を見つける。
@@ -227,3 +248,7 @@ pub fn classify_set(key: &str) -> SetClass {
 #[cfg(test)]
 #[path = "keytable_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "keytable_full_key_tests.rs"]
+mod full_key_tests;
