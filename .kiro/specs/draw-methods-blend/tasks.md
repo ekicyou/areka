@@ -7,7 +7,7 @@
 - 完了 `draw-methods-canon` の `draw_methods_warp_tests.rs` の期待は変えない（今の重ね方の語の画素の檻）。どのタスクの後も緑のまま。
 - 1 ファイル 1,000 行。越えそうなら兄弟のテストのファイルへ分ける。確かめは触った crate のテストに絞り、2 回目からは赤のテストだけ回す。
 
-- [ ] 1. wintf: 描き先を読む混ぜ方と、描き方の決め
+- [x] 1. wintf: 描き先を読む混ぜ方と、描き方の決め
 - [x] 1.1 (P) 混ぜ方に「ブレンドを `SOURCE_ATOP` で閉じる」腕を足し、描き方の決め・落とし先・同一性を広げる
   - 節の混ぜ方に `BlendAtop`（ブレンドの値つき）を、描き方の決めに `BlendAtop` と「ブレンドの口が無いときの落とし先（重ね方つき）」を足す。値が 0〜25 の外なら今のとおり範囲の外の扱いが先
   - ブレンドの口（DC6）が無い装置では、`Blend` は `SOURCE_OVER`・`BlendAtop` は `SOURCE_ATOP` で描き、`error!` は今の 1 つの印を共有してプロセスで 1 度だけ
@@ -44,7 +44,7 @@
   - _Dispatch: standard — 件の欄の印と、新しいバイト比較の檻_
   - _Requirements: 3.6, 8.4, 9.3_
 
-- [ ] 2. 語彙: 合成の規則と、別名を解く語の表
+- [x] 2. 語彙: 合成の規則と、別名を解く語の表
 - [x] 2.1 (P) 規則の型と、正規の名・別名を 1 か所で解く語の表を作る
   - 重ね方 13 種・ブレンド 26 種（D2D の列挙の順・D2D の名へ改める＝`Add`→`LinearDodge`・`Divide`→`Division` と 7 種を足す）と、ブレンドと `SOURCE_ATOP` の組の欄 `source_atop`（作り口は `new`・`atop`）を持つ。語の意味に重ね方の正規の名の腕を足す。今の重ね方の語の腕の名は保つ
   - 1 つの静的な表で綴りを 1 回だけ書く: 正規の名 64（`d2d-` ＋ 規則の名 ＋ 要れば `-source-atop`・`d2d-dissolve-source-atop` は作らない）・ukadoc の別名 53・今の重ね方の語 9 と `auto`。pattern定義の比べ方は今の正規化の規則を両側に当て、確保しない
@@ -73,7 +73,7 @@
   - _Dispatch: mechanical — 例の綴りを差し替えるだけで期待は変えない_
   - _Requirements: 5.1, 7.2, 9.6, 9.7_
 
-- [ ] 3. 計画と節の写し（compose → present の統合）
+- [x] 3. 計画と節の写し（compose → present の統合）
 - [x] 3.1 `replace` を `BOUNDED_SOURCE_COPY` で描けるかを画素で決める
   - 新しい `draw_methods_composite_warp_tests.rs` を `draw_nodes.rs` の末尾から宣言し、節を wintf の混ぜ方の値で直に組んで（計画の形の変更 3.2 を待たない）、拡大 1.0・1.25・1.5 で「今の `SOURCE_COPY`＋範囲の切り抜き」と「`BOUNDED_SOURCE_COPY`＋範囲の切り抜き」を描き比べる
   - 一致しないときは、3.2 で `replace` を今の `SOURCE_COPY`＋切り抜きのまま写し、`d2d-bounded-source-copy` の別名から外す決めとして、実装を止めて開発者に報告する。報告には「`replace` と `d2d-source-copy` が同じ `SOURCE_COPY` の値になり、範囲の切り抜きを付けるかを値で分けられない（設計に無い区別が要る）」を書く（設計の討議で決めたこと 5・要件の決め 2）
@@ -99,7 +99,7 @@
   - _Dispatch: mechanical — 期待の値と腕の形を設計が与える_
   - _Requirements: 2.1, 3.1, 5.4_
 
-- [ ] 4. 語ごとの画素と綴りの檻
+- [x] 4. 語ごとの画素と綴りの檻
 - [x] 4.1 ブレンド 26 種と `-source-atop` の 25 の画素を固める
   - 新しい `draw_methods_blend_warp_tests.rs` を `draw_nodes.rs` の末尾から宣言し、シェル（`surfaces.txt` の element定義）を画面の外の描き手で組む
   - 26 種と 25 のそれぞれで、ベース不透明・半透明・全透明、新規半透明・全透明、新規レイヤの範囲の外の 6 点を固める。見本の色は `emit_blend_tests.rs` と同じ値で、各種の `f(F, B)` はその見本から引き、α の式（D2D の基本の式と F2）はテストの中で計算する。比べ方は乗算済みの各成分 ±1
@@ -125,7 +125,7 @@
   - _Dispatch: mechanical — 期待の対応表を要件の Introduction と設計が与える_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 9.4_
 
-- [ ] 5. 台帳と文書
+- [x] 5. 台帳と文書
 - [x] 5.1 網羅台帳を今の働きと正規の名に合わせる
   - `assets.toml` の `blend-*` 55 行と旧い別名 2 行を、今の描く道（計画 → 描画の木の節 → GPU）と写る正規の名で書き直す。描ける 51 行は `implemented`、旧い別名 2 行は `alias` のまま本文を直す、光る 2 種の 4 行は描かないまま「D2D に無い ukadoc 独自の合成で、この仕様では描かない・描く spec は `draw-methods-glow`」
   - 今の重ね方の語の行（`overlay`・`overlay-fast`・`interpolate`・`replace`・`reduce`）に写る正規の名を足す。外れた CPU の転写の名指しを残さない
@@ -143,7 +143,7 @@
   - _Dispatch: mechanical — 行の中身を設計が与える_
   - _Requirements: 2.1, 3.1, 4.1, 5.3, 5.5, 10.2, 10.3_
 
-- [ ] 6. 実機で確かめる
+- [x] 6. 実機で確かめる
   - ワークツリーの `target\` の下に試験用のシェル（ブレンド・`-source-atop`・重ね方の代表と、入れ子・最初の element・着せ替え）を置き、実機の areka で表示する。SSP の環境は変えない
   - MCP の `dump_surface` の画素を WARP の見本と見比べ、`-source-atop` の語でベースの外形に切り抜かれた所・`d2d-dissolve` で載らなかった所でクリックが下の窓へ通り、当たり判定と食い違わないことを確かめる
   - 読み込みの記録で、描ける語についての「描けない描画メソッド」の `warn!` が 0 件、光る語の行が 1 行 1 件であることを確かめる
@@ -159,3 +159,4 @@
 - `DISSOLVE` の模様は描き先の画素の座標で決まる（拡大 1.0・1.25 で範囲だけの描き直しと全部の描き直しがバイト一致）。描き先を読む描き方へ回す落とし先は要らなかった。
 - `replace` は `BOUNDED_SOURCE_COPY`＋範囲の切り抜きで、今の `SOURCE_COPY`＋範囲の切り抜きと拡大 1.0・1.25・1.5 でバイト一致（WARP）。3.2 で `replace` を `BOUNDED_SOURCE_COPY` へ写す。
 - 範囲の外（`/kiro-complete` の棚卸へ）: 台帳 `ukadoc:descript_shell_surfaces:bind:1` は語彙のみだが `crates/areka-seriko/src/table.rs` では純 `bind` も `never` と同じ CallOnly で表に載る。`doc/ukadoc-coverage/briefing-assets.md` の「未知の記述の扱い」の節（`collisionex` を何も記録せず読み飛ばす・記録 3 つの数）が古いままの見込み。世代別対応表を作るスクリプトはリポジトリに無い。
+- 範囲の外（`/kiro-complete` の棚卸へ）: `dump_surface` は色が α を越える画素（`d2d-mask-invert` が作る）で画面と違う値を返す（`crates/areka/src/png_image.rs` の `unpremultiply` が色を α で頭打ちにし α0 で色を捨てる）。PNG の形の限りで応答の形は変えていない。

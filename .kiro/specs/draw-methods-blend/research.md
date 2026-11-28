@@ -339,3 +339,143 @@
 - **一般化**: `-source-atop` の組と、後で足す自前の効果は、どちらも「描き先と新規レイヤの 2 入力で混ぜて閉じる」形。wintf の描き先を読む描き方を 1 つ作り、その中の「混ぜる」段だけを差し替えられる形にする（実装は `BlendImage` だけ）。
 - **作るか使うか**: 式は D2D の組み込み（Blend の式・Porter-Duff の重ね方）を使う。自前の効果・CPU の合成・新しい依存は作らない／足さない。
 - **削ったもの**: 閉じる重ね方の一般の値（`BlendClosed`）・`VisualDrawContent` の新しい作り口（欄が公開なのでそのまま入れる）・`ComposeMethod` の今の腕の付け替え・道 A の測り（R5）。
+
+## 12. 実機の確かめ（2026-11-29・タスク 6・要件 8.1・8.2・8.3・10.4）
+
+### 12.1 走らせ方
+
+- **道具**: `real-machine-run.ps1`（根づくり・起動・撮り・クリック）と `real_machine.py`（試験のシェルを書く・見本と照らす）。どちらもこの spec のフォルダに置く。照らし直しは `real-machine-run.ps1 -Check` で、机は要らない。
+- **実行体**: `target\debug\areka.exe`（HEAD `38c69719a` で建てた）と、i686 の `shiori-host32-helper.exe`（PE の Machine が 0x14C）。
+- **根**: `target\dmb6\root`。検体 emo2 の写しで、作りは次のとおり。
+  - 辞書から `dispatch.pasta`・`hour.pasta` を外した。
+  - `boot.lua` は `\0\s[0]\1\s[-1]\e` だけを返し、ほかのイベントには黙る。
+  - シェルの写しの `surfaces.txt` に、試験の面 165 個を書き足した。
+  - `descript.txt` に `seriko.dpi,192` と、着せ替え `sakura.bindgroup40〜45` の既定を足した。
+  - SSP の環境には触れていない。
+- **倍率**: 主の画面は 192 dpi。`seriko.dpi,192` で k＝1 にした（記録 `k_shell_ratio=ScaleRatio { num: 1, den: 1 }`）。画面と `dump_surface` を画素どうしで比べられ、`d2d-dissolve` の模様も同じ座標で出るようにするため。
+- **環境変数**:
+  - `AREKA_ROOT`・`AREKA_PROFILE_DIR` は根の下（記憶は空）。
+  - `AREKA_MCP_PORT=47393`、`AREKA_NO_ALERT=1`、`NO_COLOR=1`、`AREKA_APP_SMOKE_EXIT_MS=600000`。`PASTA_DEBUG` は外した。
+  - `RUST_LOG=info,areka_emo_present=debug,areka_emo_compose=debug,areka_seriko=debug,wintf::ecs::clickthrough=trace,wintf::ecs::layout::hit_test=trace,wintf::ecs::pointer::nchittest_cache=trace`。
+  - 走らせる前に、9276 と 47393 を待ち受ける者は無かった。
+- **走らせた回**: 4 回。どれも exit=0。
+  - 全部の撮り（`-Run`）が 1 回。撮りと画面と読み込みの記録（12.3・12.4・12.6）はこの回のもの。
+    - この回は撮りと画面を撮り終えた後、クリックの 1 点目の後で止まった（カーソルを置き場 (-1208,1825) へ戻せず、`steps.txt` に `driver done ok=False`）。
+    - `dumps\`・`screen\`・`current\` の `13000.png` だけは、後の `-Clicks` の回（表の回）が書いたもの。
+  - クリックの面だけを出して 4 点を押す回（`-Clicks`）が 2 回。12.5 の表は、下の窓が前面に来ない形で押した回のもの。もう 1 回は下の窓が前面に来る形で、道具の側の取り違えが出た（12.5 の「下の窓の作り」）。
+  - OS の当たりの地図を撮る回（`-Probe`）が 1 回。
+
+### 12.2 試験の面
+
+- **ベースと新規レイヤ**: WARP の檻（`draw_methods_blend_warp_tests.rs`・`draw_methods_composite_warp_tests.rs`）と同じ入力。
+  - ベースは 60×10 で、10 幅の列が B1・B2（α128）・透明・B1・B1・B1。
+  - 新規レイヤは 50×10 で、F・F・F・α130 の F・透明。
+  - B2 の絵の値は、乗算の丸めが四捨五入でも切り捨てでも、乗算済み (51,115,39) になる straight の値 (102,230,78) にした。
+- **面の一覧**:
+  - ブレンド 26 種: 正規の名 `d2d-*` と ukadoc の別名 `blend-*` の両方。
+  - `-source-atop` の 25: `d2d-*-source-atop` と `blend-*-fast` の両方。
+  - 重ね方 13 種と、別名と正規の名の 9 組。
+  - 入れ子の面を `d2d-multiply`・`d2d-multiply-source-atop` で指す面。
+  - 最初の element の 4 語。
+  - コマと着せ替えの 6 語（element で書いた面と組にする）。
+  - はみ出しの 4 語。
+  - 光る語の行 2 つ: element定義 `blend-add-glow`（surface12800）と、pattern定義 `blend-color-dodge-glow-fast`（surface12801）。
+- **クリックの面 surface13000**（120×60・`collision0,0,0,120,60,Dmb`）:
+  - 左の 40 幅: 不透明のベース。
+  - x 40〜79: `d2d-multiply-source-atop` でベースの外形に切り抜かれる所。
+  - x 80〜119: 透明のベースの上に `d2d-dissolve`（α130 の F）を重ねた所。
+
+### 12.3 `dump_surface` と WARP の見本（要件 10.4）
+
+- **比べ方**: 面ごとに `dump_surface`（`surface` を指定）を撮り、y=5 の 6 点（x=5・15・25・35・45・55）を乗算済みに戻して、見本と各成分 ±1 で比べた。
+  - 見本は WARP の檻と同じ式で求めた（D2D の基本の式・F2・D2D の重ね方の式）。
+  - 別名と正規の名は、絵の全部の画素の一致で比べた。
+  - コマと着せ替えは、画面に出した後の今の絵（`surface` を指定しない撮り）を、element で書いた面と比べた。
+- **結果**:
+  - 578 の比べのうち 578 が一致した。最大の差は 1。
+  - `d2d-dissolve` は、2 回撮った絵がバイトで一致した。
+  - `blend-*` と `d2d-*`、`blend-*-fast` と `d2d-*-source-atop`、別名 9 組は、どれも全部の画素が一致した。
+- **`d2d-mask-invert` の 2 点**（x=15・25）: この 2 点だけは、`dump_surface` の絵が持てる形に直した見本で比べた。
+  - D2D の MASK_INVERT は、定義（色＝(1−D)·S＋(1−SA)·D、α＝DA）のとおり、色が α を越える画素を作る（x=15 の B が 163 で α が 128、x=25 は色 (204,102,51) で α が 0）。
+  - `dump_surface` の PNG は乗算を戻した RGBA で、`crates/areka/src/png_image.rs` の `unpremultiply` が色を `min(255, round(色×255÷α))` で頭打ちにし、α0 では色を捨てる。
+  - そのため撮りは、色を α で頭打ちにした値（x=15 は B が 128）と、全部 0（x=25）になる。見本をこの形に直すと一致した。
+  - 画面には WARP の見本どおりの値が出ている（12.4）。これは描き方の食い違いではなく、撮りの形の限り。
+- **はみ出し**: 4 語とも外形は 60×10 のままで、x=35 と x=45 は見本どおりだった。
+
+### 12.4 画面と `dump_surface`（要件 10.4）
+
+- **比べ方**:
+  - 面を `\0\s[番号]` で出し、本体の窓のすぐ下の z 順に、自分で起こしたマゼンタ一色の窓を同じ矩形で置いた。
+  - client の矩形を `tools\mouse-input.ps1 shot` で撮り、続けて今の絵を `dump_surface` で撮った。
+  - 今の絵をマゼンタの上に重ねた値と、撮った画面の画素を、各成分 ±1 で比べた。
+- **面**: 22 個を比べた。
+  - ブレンド・`-source-atop`・`d2d-dissolve`。
+  - `d2d-source-in`・`d2d-xor`。
+  - 入れ子の 2 つ、最初の element の 2 つ。
+  - コマ 6・着せ替え 6・クリックの面。
+- **結果**:
+  - 22 面とも、全部の画素が差 0 で一致した。
+  - `d2d-dissolve` の模様も、画面と撮りで同じだった（k＝1）。
+- **`d2d-mask-invert` のコマと着せ替え**（surface12502・12602）: x 10〜29 の列は、撮りの頭打ち（12.3）のため、今の絵では比べられない。
+  - そこで、WARP の見本（乗算済み）を DWM の重ね方（乗算済みの色＋マゼンタ×(1−α)）で重ねた値と比べた。
+  - 例: x=15 は (170,56,255)、x=25 は (255,102,255)。どちらも画面と一致した。
+  - ほかの列は今の絵と一致した。
+
+### 12.5 クリックの透過と当たり判定（要件 8.1・8.2）
+
+点は surface13000 の中の位置。画面の位置は client の左上 (2603,1644) からの位置で、押したのは `tools\mouse-input.ps1` の SendInput。「OS の宛先」は、押す直前にその点で `WindowFromPoint` が返した最上位の窓。
+
+| 点 | 位置 | 撮りの画素 | 動かした後の ex-style | OS の宛先 | 下の窓の押下 | 期待 | 答え |
+|---|---|---|---|---|---|---|---|
+| 不透明のベース | (20,30) | 不透明 | `0x280090`（透過なし） | 本体の窓 | 0 | 窓が受ける | 一致 |
+| `-source-atop` で切り抜かれた所 | (60,30) | α0（マゼンタ） | `0x2800B0`（`WS_EX_TRANSPARENT`） | 下の窓 | 1 | 下へ通る | 一致 |
+| `d2d-dissolve` で載らなかった所 | (82,5) | α0（マゼンタ） | `0x2800B0`（`WS_EX_TRANSPARENT`） | 下の窓 | 1 | 下へ通る | 一致 |
+| `d2d-dissolve` で載った所 | (84,5) | α255（F の色） | `0x280090`（透過なし） | 本体の窓 | 0 | 窓が受ける | 一致 |
+
+- **結果**: 4 点とも、areka の判定・OS の宛先・押下の届き先が一致した。
+- **不透明のベース**:
+  - `NCHITTEST cache miss … x=2623 y=1674 lresult=1 hit_entity=Some(52v0)` が出た。
+  - 当たりの名前は `[hit_region_client] … surface_x=20 surface_y=30 region=Some("Dmb")`。
+- **透けた 2 点**: 窓は `WS_EX_TRANSPARENT` になり（`clickthrough: ex-style トグル適用 … desired=Transparent`）、OS が直に下の窓へ渡した。下の窓の記録は `mousedown client=60,30` と `mousedown client=82,5` の 2 件だけ。
+- **`d2d-dissolve` で載った所**（4 点目）:
+  - この画素は 1 画素だけの載った点で、上下左右の 4 つの隣はどれも α0。
+  - カーソルが着いた時点で `desired=Opaque` に切り替わり、その 1ms 後に `NCHITTEST cache miss … x=2687 y=1649 lresult=1 hit_entity=Some(52v0)` が出た。
+  - 当たりの名前は `[hit_region_client] … surface_x=84 surface_y=5 region=Some("Dmb")`。
+- **2 つの判定の一致**（要件 8.2）:
+  - クリックの透過の機構（`wintf::ecs::clickthrough::controller` の `evaluate_targets`）と、`WM_NCHITTEST` の答え（`nchittest_cache.rs` の `cached_nchittest`）は、どちらも同じ `hit_test_in_window` を引く。
+  - 4 点とも、ex-style の切り替えと `NCHITTEST` の答えは同じ向きだった。
+- **OS の当たりの地図**（`-Probe` の回）: client の 120×60＝7,200 画素の全部で `WindowFromPoint` を引いた。
+  - 窓が透過なし（`0x280090`）の間は、7,200 画素の全部が本体の窓だった。α0 の画素も含む。カーソルが不透明のベースの上でも、孤立した 1 画素 (84,5) の上でも同じ。
+  - 窓が `WS_EX_TRANSPARENT`（`0x2800B0`）の間は、本体の窓は 0 画素で、全部が下の窓だった。
+  - OS の当たりは、窓の矩形と `WS_EX_TRANSPARENT` の有無だけで決まる。画素ごとの α を見て決めているのは、areka の切り替えだけ。
+- **孤立した 1 画素の押下**（`-Probe` の回）: 次の 4 つは、どれも本体の窓が受けた（下の窓の押下 0）。
+  - 孤立した 1 画素 (84,5) へ、不透明のベースから直に移って押した。
+  - 同じ画素へ、画面の隅の置き場から移って押した。
+  - 3×3 が全部載った所の真ん中 (86,7) を、置き場から移って押した。
+  - 不透明のベース (20,30) を、置き場から移って押した。
+- **下の窓の作り**: 道具が起こすマゼンタの窓は、押されても前面に来ない窓（`WS_EX_NOACTIVATE`、`WM_MOUSEACTIVATE` に `MA_NOACTIVATE`）にしてある。
+  - 前面に来る窓だと、2 点目の押下で下の窓が前面になり、最前面でない本体の窓より上の z 順へ上がる。その後の押下は、OS が areka に尋ねないまま下の窓へ渡す。
+  - その形で押した回では、4 点目（ex-style は透過なし）が下の窓に届き、押す前後の約 4 秒に本体の窓への `NCHITTEST` は 1 行も無かった。これは道具の窓の取り違えで、areka の判定の食い違いではない。
+  - その回は、押す前の OS の宛先も z 順も控えていない。下の窓が上がったことは直に記録したものではなく、本体の窓の ex-style に `WS_EX_TOPMOST` が無いことと、前面に来ない形で押した 1 回が 4 点とも一致したことからの推定。areka の判定が食い違っていないことは、上の記録（ex-style の切り替えと `NCHITTEST` の答え）のとおり。
+  - 道具は、押す前に OS の宛先を期待と比べ、違えば押さずに NG と控える。
+  - 道具が下の窓を置いた後の「本体のすぐ次の z 順か」の確かめ（`behind_next`）は、どの回も `False` だった。これは参考の値。下にあることは、画面の撮りがマゼンタに重ねた値と一致したこと（12.4）と、置き場にカーソルがある時の OS の当たりの地図（全部が下の窓）で分かる。
+- **`dissolve` の模様の数**: 載った所の 3×3 が全部 α255 の点は、x 81〜118・y 1〜58 の中に 3 か所しか無い。
+
+### 12.6 読み込みの記録（要件 8.3・7.1・7.2）
+
+- 1 回目の走行の記録（1,330 行）にある「描けない描画メソッド」の `warn!` は **2 件**で、光る語の行 1 行につき 1 件だった。
+  - `shell: areka が描けない描画メソッドの element定義を描かない heading="surface12800" element="1" method="blend-add-glow"`
+  - `shell: areka が描けない描画メソッドの pattern を描かない surface_id=12801 animation_id=50 pattern=0 method="blend-color-dodge-glow-fast"`
+- 描ける語の行（正規の名 64 綴りのうち試した語と、`blend-*` の別名）についての件数は **0 件**。
+- シェルは 1 回の読み込みで、光る語の行も 1 行 1 件だった。
+
+### 12.7 残す記録
+
+- 記録と画像は作業木の `target\dmb6\run\` に置いた。
+  - 記録: `run.log`・`run-clicks.log`・`steps.txt`・`steps-clicks.txt`・`clicks.txt`。
+  - 画像: `dumps\`（指定の撮り）・`current\`（今の絵）・`screen\`（画面の撮り）。
+  - 下の窓が前面に来る形で押した回の記録: `before-fix-clicks.txt`・`before-fix-run-clicks.log`・`before-fix-steps-clicks.txt`。
+- `-Probe` の回は `target\dmb6\run-probe\` に置いた。
+  - OS の当たりの地図: `osmap-on-base.txt`・`osmap-on-iso.txt`・`osmap-parked.txt`。
+  - 記録: `clicks.txt`・`run-clicks.log`・`steps-clicks.txt`。
+- これらは消えることがあるので、上の数が正本になる。
