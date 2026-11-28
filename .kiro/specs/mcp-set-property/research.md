@@ -119,6 +119,8 @@
 - 答えの文の正本を `doc/ssp-mcp/areka-tools.md` に置き、試験がその表を読む形（`strict_judges_tests.rs` の印の型）を `set_property` の節でも使うか。
 - 実機の確かめで使う「名前で書けない鍵」の例（`areka.boot.count`）が、実 emo2 の起動の後に `get_property` で値を返すこと（断りの前後で値が変わらないことを見るため）。
 
+- 要件の討議から設計へ回した決め: 書きのスレッドの形（3 節の候補 A／B／C・続けての書きの順を保つ作り）、宛先を解いてから書くまでのゴーストの替わりの見つけ方、終了の途中の答えを `later` で受けるか。
+
 ## 7. 次の段
 
 要件の討議（`/kiro-requirements-discussion mcp-set-property`）で 5 節の項目を決め、要件を直してから `/kiro-design mcp-set-property` へ進む。
