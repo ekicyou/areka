@@ -16,7 +16,7 @@ use super::test_support::{
     box_layout, box_name, capture_checked, cue, emote, fake_resolver, items_at,
     spawn_reserved_slot, text,
 };
-use super::{SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding};
+use super::{SurfaceKeyResolver, SurfaceRef, TextLayerRuntime, TextSlotBinding};
 use crate::draw::{DEFAULT_BALLOON_BACKGROUND, ResolvedFont};
 use crate::place::{PlaceKey, TextPlace};
 use crate::state::test_support::font;
@@ -62,7 +62,7 @@ element1,balloon,a,0,0
 
 /// 何を聞いても解決できない閉包（差し替えで閉包が入れ替わったかを見る）。
 fn never_resolver() -> SurfaceKeyResolver {
-    Box::new(|_: &str| SurfaceKeyOutcome::Unresolved)
+    Box::new(|_: &ActorKey, _: SurfaceRef<'_>| SurfaceKeyOutcome::Unresolved)
 }
 
 fn place(actor: &str, place: TextPlace) -> PlaceKey {

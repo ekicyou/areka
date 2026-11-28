@@ -30,6 +30,11 @@ fn cue_target_of_classifies_every_variant() {
         Some(CueTarget::Shell)
     );
 
+    assert_eq!(
+        cue_target_of(&CueCommand::ShowSurface { id: 2100 }),
+        Some(CueTarget::Shell)
+    );
+
     // Balloon 系（テキスト表現者・emo-text 行き）。
     assert_eq!(
         cue_target_of(&CueCommand::Text("hello".into())),

@@ -89,6 +89,7 @@ fn help_html_lists_own_tools_from_table() {
         );
     }
     assert!(section.contains("<code>check_script</code>"), "{html}");
+    assert!(section.contains("<code>set_property</code>"), "{html}");
 }
 
 /// Claude Desktop の節（見出しの次から、次の見出しの手前まで）。

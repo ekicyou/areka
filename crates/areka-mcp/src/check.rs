@@ -7,13 +7,15 @@ use serde_json::{Map, Value};
 /// 小数で書かれた整数を受ける上限（2^53。f64 が整数を正確に表せる範囲）。
 const MAX_EXACT_FLOAT_INTEGER: f64 = 9_007_199_254_740_992.0;
 
-/// 必須の欄 → 型 の順に調べ、最初に見つけた誤りの理由（英文）を返す。
+/// 必須の欄 → 型 → 決まった値 の順に調べ、最初に見つけた誤りの理由（英文）を返す。
 ///
 /// - 必須: `schema["required"]` の並び順に、`args` に無い・`null` の欄を `missing required argument: <名前>` で拒む。
 ///   `ghost_name` は調べない（欠落は名前の解決へ回す）。
 /// - 型: `schema["properties"]` の各欄のうち `null` でない値だけを調べ、違えば `argument <名前> must be <型>`。
 ///   `array` の `items.type` に要素が合わないときは `argument <名前> must be array of <型>`。
 ///   未知の `type` と `properties` に無い欄は見ない。
+/// - 決まった値: 型の後に、`enum` の並びのどれとも等しくない値を `argument <名前> must be one of <値, …>` で拒む。
+///   値は文字列なら引用符なしの中身、ほかは JSON の綴りで `, ` 区切り。
 /// - 理由の文は `failed to deserialize parameters:` で始めない（始めると rmcp が `isError` の結果へ変える）。
 pub(crate) fn check_arguments(
     schema: &Map<String, Value>,
@@ -34,10 +36,10 @@ pub(crate) fn check_arguments(
         let Some(value) = args.get(name).filter(|v| !v.is_null()) else {
             continue;
         };
-        let Some(ty) = prop.get("type").and_then(Value::as_str) else {
-            continue;
-        };
-        if matches_type(ty, value) == Some(false) {
+        let ty = prop.get("type").and_then(Value::as_str);
+        if let Some(ty) = ty
+            && matches_type(ty, value) == Some(false)
+        {
             return Err(format!("argument {name} must be {ty}"));
         }
         let item_ty = prop
@@ -50,6 +52,18 @@ pub(crate) fn check_arguments(
                 .any(|v| matches_type(item_ty, v) == Some(false))
         {
             return Err(format!("argument {name} must be array of {item_ty}"));
+        }
+        if let Some(allowed) = prop.get("enum").and_then(Value::as_array)
+            && !allowed.contains(value)
+        {
+            let list: Vec<String> = allowed
+                .iter()
+                .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+                .collect();
+            return Err(format!(
+                "argument {name} must be one of {}",
+                list.join(", ")
+            ));
         }
     }
     Ok(())

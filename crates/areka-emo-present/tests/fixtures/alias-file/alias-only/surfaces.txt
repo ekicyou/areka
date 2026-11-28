@@ -1,0 +1,13 @@
+charset,UTF-8
+surface0
+{
+element0,overlay,base.png,0,0
+}
+surface7
+{
+element0,overlay,base.png,0,0
+}
+surface11
+{
+element0,overlay,base.png,0,0
+}

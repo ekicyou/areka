@@ -13,12 +13,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_sakura::contract::{CueCommand, TalkCue};
+use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use tracing::{debug, warn};
 
+use crate::actor::SurfaceRef;
 use crate::place::{PlaceKey, TextPlace};
 use crate::segment::{SegmentPlan, segment_plan};
 use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState};
+
+/// 借りた形の `\s` の閉包（[`crate::actor::SurfaceKeyResolver`] の中身）。
+pub(crate) type ResolveSurface<'a> = dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome + 'a;
 
 /// 合図 1 つで状態を進める。`\s` は `resolve` で番号に解いて行き先へ渡し（閉包が無ければ読まない）、
 /// そのあと `state.apply_cue(cue)` を呼び、その答え（名前の形の `\b` の箱が無かったか）を返す。
@@ -27,14 +31,19 @@ use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState};
 /// 状態の外の話なので、ここでは扱わない（呼ぶ側の結線が持つ）。
 pub(crate) fn advance_state(
     state: &mut TextLayerState,
-    resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+    resolve: Option<&ResolveSurface<'_>>,
     cue: &TalkCue,
 ) -> bool {
-    if let CueCommand::Emote { key } = &cue.command {
+    let surface = match &cue.command {
+        CueCommand::Emote { key } => Some(SurfaceRef::Key(key)),
+        CueCommand::ShowSurface { id } => Some(SurfaceRef::Id(*id)),
+        _ => None,
+    };
+    if let Some(surface) = surface {
         match resolve {
-            Some(resolve) => state.route_surface(&cue.actor, resolve(key)),
+            Some(resolve) => state.route_surface(&cue.actor, resolve(&cue.actor, surface)),
             None => {
-                debug!(actor = %cue.actor, key, "解決の閉包が無い——\\s を読まない（行き先は普通のバルーン）")
+                debug!(actor = %cue.actor, ?surface, "解決の閉包が無い——\\s を読まない（行き先は普通のバルーン）")
             }
         }
     }
@@ -115,7 +124,7 @@ impl TalkLookahead {
     pub(crate) fn install(
         &mut self,
         state: &TextLayerState,
-        resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+        resolve: Option<&ResolveSurface<'_>>,
         upcoming: &[TalkCue],
     ) -> usize {
         // 持ち越し: 場所ごとに今の区間の全文と warn 済みの印だけを取り置く。
@@ -177,7 +186,7 @@ impl TalkLookahead {
     pub(crate) fn reinstall(
         &mut self,
         state: &TextLayerState,
-        resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+        resolve: Option<&ResolveSurface<'_>>,
     ) {
         // 列が無い（受け取っていない・捨てた）なら今ある全文のまま。
         let Some(upcoming) = self.upcoming.take() else {
@@ -228,7 +237,7 @@ impl TalkLookahead {
         mut copy: TextLayerState,
         mut counts: ClearCounts,
         mut added: BTreeSet<PlaceKey>,
-        resolve: Option<&dyn Fn(&str) -> SurfaceKeyOutcome>,
+        resolve: Option<&ResolveSurface<'_>>,
         cues: &[TalkCue],
     ) {
         let _span = tracing::debug_span!("rehearsal").entered();

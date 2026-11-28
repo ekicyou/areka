@@ -103,3 +103,8 @@
 - **変わった事実**: バルーンの押し込みを押し込みだけにしたので、`crates/areka-placement/src/follow/other_chars.rs` から `shown_char_rects`・`is_shown`・定数 `TEXT_BOX_SURFACE_NAME` が外れた。同時に `follow_other_chars_tests.rs` の `shown_char_rects` の檻も外れた。名前 `emo-text-box-surface` を字で書く所は、いまは `crates/areka-emo-text/src/surface_window_child.rs` の 1 か所だけ。
 - **見直しの論点**: 96 行「配置とのつながり（まだ開いた穴）」の前提（3 か所に字で書いてある・置き場や名前を変えると表示している窓の判定が黙って変わる）は無くなった。配置の側はもうこの名前を読まないので、箱の文字の面の名前と置き場は、配置とのつながりを気にせずに要件で決めてよい。
 - **参照先**: `.kiro/specs/completed/balloon-flip-ssp-review/design.md` の Revalidation Triggers と決めごと D1・D6。
+
+## 申し送り（ghost-alias-file より）
+- **変わった事実**: 文字の層の `\s` の閉包の型が `SurfaceKeyResolver = Box<dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome>` になった（`crates/areka-emo-text/src/actor.rs`）。`SurfaceRef` は台本の鍵 `Key(&str)` か解いた後の番号 `Id(u32)`。先読みと空回しの口（`lookahead.rs` の `install`・`reinstall`・`rehearse`）も同じ型を受ける。合図の種類に `dola::CueCommand::ShowSurface { id }`（シェルの読み直しの出し直し）が足され、emo-text の `actor.rs`（全域クリアを要さない種類の並び）と `state.rs`（文字状態機械が消費しない種類の並び）がそれを受ける。閉包を組む所は `crates/areka-runtime/src/shell_box_assets.rs` の `hand_to`（`resolve_for_text`）。
+- **見直しの論点**: 文字の層を描画の木へ移すとき、閉包の型・`SurfaceRef`・`ShowSurface` の並びを今の形のまま運ぶ（`ShowSurface` の番号は別名を通さない）。`actor.rs`・`lookahead.rs`・`state.rs` に触るなら、上の行を保つ。
+- **参照先**: `.kiro/specs/completed/ghost-alias-file/design.md` の「文字の層（TextClosure・areka-emo-text）」と CallSiteWiring。

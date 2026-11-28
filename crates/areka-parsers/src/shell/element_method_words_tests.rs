@@ -1,6 +1,9 @@
 //! element定義の描画メソッドの語の表の単体テスト。
 
-use super::{BLEND_ELEMENT_WORDS, BoxDefinition, parse, parse_boxes, parse_undrawn_elements};
+use super::{
+    BLEND_ELEMENT_WORDS, BoxDefinition, D2D_ELEMENT_WORDS, parse, parse_boxes,
+    parse_undrawn_elements,
+};
 
 const COMPOSE_WORDS: [&str; 8] = [
     "overlay",
@@ -86,4 +89,44 @@ fn uppercase_unknown_add_bind_auto_stay_undrawn() {
 #[test]
 fn balloon_goes_only_to_boxes() {
     assert_eq!(partition("balloon"), (0, 1, 0));
+}
+
+#[test]
+fn d2d_element_words_are_the_canonical_spellings() {
+    assert_eq!(D2D_ELEMENT_WORDS.len(), 13 + 26 + 25);
+    let mut sorted = D2D_ELEMENT_WORDS.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), D2D_ELEMENT_WORDS.len(), "綴りが重なっている");
+    for word in [
+        "d2d-source-over",
+        "d2d-mask-invert",
+        "d2d-multiply",
+        "d2d-dissolve",
+        "d2d-division",
+        "d2d-multiply-source-atop",
+        "d2d-division-source-atop",
+    ] {
+        assert!(D2D_ELEMENT_WORDS.contains(&word), "{word}");
+    }
+    assert!(!D2D_ELEMENT_WORDS.contains(&"d2d-dissolve-source-atop"));
+}
+
+#[test]
+fn every_d2d_word_is_an_image_element() {
+    for word in D2D_ELEMENT_WORDS {
+        assert_eq!(partition(word), (1, 0, 0), "{word}");
+    }
+}
+
+#[test]
+fn uppercase_d2d_and_dissolve_atop_stay_undrawn() {
+    for word in [
+        "D2D-xor",
+        "d2d-Xor",
+        "d2d-multiply-SOURCE-ATOP",
+        "d2d-dissolve-source-atop",
+    ] {
+        assert_eq!(partition(word), (0, 0, 1), "{word:?}");
+    }
 }

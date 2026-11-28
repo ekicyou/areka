@@ -237,6 +237,21 @@ impl RigSample {
             keep: Box::new(sample),
         }
     }
+
+    /// バルーンの無い新しい根（`target\` の下）に、検体の emo2 を中のバルーン抜きで写す。
+    #[cfg(test)]
+    pub(crate) fn without_balloons(sample: SampleRoot) -> Self {
+        let dir = temp_path_kit::TempPath::under_target("ghost-switch-no-balloon");
+        let mut rig = Self::of(sample);
+        copy_tree(
+            &rig.ghost,
+            &dir.path().join("ghost").join("emo2"),
+            Some(&rig.ghost.join("balloon")),
+        );
+        rig.root = dir.path().to_path_buf();
+        rig.keep = Box::new((rig.keep, dir));
+        rig
+    }
 }
 
 impl SwitchRig {
@@ -247,18 +262,30 @@ impl SwitchRig {
         Self::with(RigSample::of(sample), NO_BODY, scripts)
     }
 
+    /// 根にも emo2 の中にもバルーンの無い足場（[`RigSample::without_balloons`]・本体の無い系の登録）。
+    #[cfg(test)]
+    pub(crate) fn without_balloons(scripts: Vec<(&str, FakeShiori)>) -> Self {
+        let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
+        Self::assemble(RigSample::without_balloons(sample), NO_BODY, scripts)
+    }
+
     /// 根を組み、World を組み立てる（系の登録 1 回・作り口・終了の指示の受け口）。
     /// `scripts` はフォルダ名ごとの偽の SHIORI（無いフォルダを起こすと panic）。
     pub fn with(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
+        // 既定のバルーンは根の `balloon\` に置く（同梱はゴーストの中へ入る）。根へは写し、A／B の複製へは
+        // 持ち込まない。移す（rename）・消す（remove_dir）は
+        // 写した直後の木を他のプロセスが握っていると拒まれるので使わない。
+        let root = BasewareRoot::new(sample.root.clone());
+        copy_tree(&sample.bundled_balloon, &root.balloon_dir(BALLOON), None);
+        Self::assemble(sample, body, scripts)
+    }
+
+    fn assemble(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // SAFETY: 引数は有効な定数で、S_FALSE（既初期化）も RPC_E_CHANGED_MODE も戻り値ごと捨てる。呼んだスレッドの COM の状態以外に触れない。
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let root = BasewareRoot::new(sample.root.clone());
-        // 既定のバルーンは根の `balloon\` に置く（同梱はゴーストの中へ入る）。根へは写し、A／B の複製へは
-        // 持ち込まない。移す（rename）・消す（remove_dir）は
-        // 写した直後の木を他のプロセスが握っていると拒まれるので使わない。
-        copy_tree(&sample.bundled_balloon, &root.balloon_dir(BALLOON), None);
         let inner = sample.ghost.join("balloon");
         for folder in ["A", "B"] {
             copy_ghost(
@@ -434,7 +461,7 @@ impl SwitchRig {
     }
 
     fn copy_balloon_to(&self, to: &Path, name: &str) {
-        copy_tree(&self.root.balloon_dir(BALLOON), to, None);
+        copy_tree(&self.sample.bundled_balloon, to, None);
         rewrite_lines(&to.join("descript.txt"), |line| {
             if line.starts_with("name,") {
                 format!("name,{name}")
@@ -809,3 +836,7 @@ mod rig_wait_tests;
 #[cfg(test)]
 #[path = "ghost_switch_talk_clock_tests.rs"]
 mod talk_clock_tests;
+
+#[cfg(test)]
+#[path = "ghost_switch_rig_root_tests.rs"]
+mod rig_root_tests;

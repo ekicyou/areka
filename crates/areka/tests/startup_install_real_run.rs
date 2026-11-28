@@ -3,7 +3,7 @@
 //! `--install` は起動の前（根を解いた後・ゴーストを決める前）に入れる。
 //! - emo2 の居る根に `--install <写し> --option callghost,deletesource`: 入れたゴーストが起動中・
 //!   置き場に在る・写しが消えた・開始と終わり方と消去と callghost を選んだ記録・経路 `CallGhost`・
-//!   既定のバルーン。
+//!   最後の段で決まった既定のゴーストのバルーン（経路 `DefaultGhost`・`emo2-kakukaku`）。
 //! - 空の根（既定のバルーンだけ）に `--install <写し>`: 入れたゴーストが起動中・置き場に在る・
 //!   経路 `Only`・写しが残る。
 //!
@@ -30,6 +30,8 @@ const FOLDER: &str = "konnoyayame";
 const GHOST_NAME: &str = "はろーYAYAわーるど";
 /// 根に置く既定のバルーン（配布物の `balloon\` と同じ名前の検体）。
 const BALLOON: &str = "areka-balloon";
+/// emo2 が同梱するバルーンのフォルダ名。
+const DEFAULT_BALLOON: &str = "emo2-kakukaku";
 
 /// `target\` の下に書庫の写しを作る（写しの置き場の取っ手と写しの道）。
 fn archive_copy(dir: &str) -> (TempPath, PathBuf) {
@@ -54,14 +56,9 @@ fn has_line(out: &str, event: &str, fields: &[&str]) -> bool {
 fn install_option_installs_calls_ghost_and_deletes_source() {
     let (_copies, archive) = archive_copy("startup-install");
 
-    let balloon = SampleRoot::acquire(BALLOON).expect("areka-balloon は登記済みの検体");
-    let balloon_dir = balloon.folder().to_path_buf();
-
     let root: Arc<Mutex<Option<PathBuf>>> = Arc::default();
     let seen = Arc::clone(&root);
     let mut run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
-        // 根に emo2 を置き、配布物と同じく既定のバルーンを根の balloon\ へ写す（書庫のゴーストは
-        // バルーンを持たず、切り替えは根とそのゴーストの中のバルーンしか見ないため）。
         .launch(Launch::SampleRoot {
             name: "emo2".into(),
         })
@@ -73,9 +70,7 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
         .safety_exit(Duration::from_secs(90))
         .deadline(Duration::from_secs(90))
         .before_spawn(move |s| {
-            let root = s.root();
-            copy_dir(&balloon_dir, &root.join("balloon").join(BALLOON));
-            *seen.lock().unwrap() = Some(root.to_path_buf());
+            *seen.lock().unwrap() = Some(s.root().to_path_buf());
         })
         .spawn();
     let root = root
@@ -119,8 +114,14 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
         ("startup_source_deleted", &[NAR][..]),
         ("startup_callghost_chosen", &[FOLDER][..]),
         ("ghost_resolved", &["route=CallGhost", FOLDER][..]),
-        // 起こす先は emo2 の同梱バルーンでなく根の既定のバルーンを使う。
-        ("balloon_resolved", &[BALLOON][..]),
+        (
+            "balloon_resolved",
+            &["route=DefaultGhost", DEFAULT_BALLOON][..],
+        ),
+        (
+            "last_resort_balloon_used",
+            &["route=DefaultGhost", DEFAULT_BALLOON, FOLDER][..],
+        ),
     ] {
         assert!(
             has_line(&out, event, fields),
@@ -139,7 +140,7 @@ fn install_option_into_empty_root_boots_the_only_ghost() {
     let root: Arc<Mutex<Option<PathBuf>>> = Arc::default();
     let seen = Arc::clone(&root);
     let mut run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
-        // 空の根に既定のバルーンだけを置く（ゴーストは起動の前に入れる 1 体だけ）。
+        // 既定のゴーストが居ない空の根には最後の段が無いので、既定のバルーンを根へ写す。
         .launch(Launch::Empty)
         .arg("--install")
         .arg(&archive)

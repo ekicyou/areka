@@ -28,10 +28,11 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 
 use crate::app_exit::{ExitOrigin, WindowsClosed, close_windows_for_restart, quit_app};
 use crate::body_systems::BodySystems;
-use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost, resolve_balloon_for_ghost};
+use crate::boot_config::{
+    BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
+};
 use crate::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, NoBalloon, pick_index, running_name,
-    write_switch_drop,
+    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_name, write_switch_drop,
 };
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSlot, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
@@ -832,9 +833,11 @@ fn boot_into(
         false
     };
     // 作り口と文脈は同期の I/O の前に確かめる（無ければ何を解いても起こせない）。
-    let context = world.get_resource::<BootContext>().map(|c| c.roots.clone());
+    let context = world
+        .get_resource::<BootContext>()
+        .map(|c| (c.roots.clone(), c.current.balloon.clone()));
     let has_source = world.contains_non_send::<GhostBootInputsSource>();
-    let (Some(roots), true) = (context, has_source) else {
+    let (Some((roots, kept)), true) = (context, has_source) else {
         let reason = if has_source {
             "boot_context"
         } else {
@@ -847,15 +850,10 @@ fn boot_into(
         );
         return failed("no_context", reason.to_owned());
     };
-    let balloon = match resolve_balloon_for_ghost(&roots, &ghost.dir, pick_index) {
+    let last = LastResort::Kept(&kept);
+    let balloon = match resolve_balloon_or_last_resort(&roots, &ghost.dir, last, pick_index) {
         Ok(balloon) => balloon,
-        Err(NoBalloon { balloon_stores }) => {
-            let stores: Vec<String> = balloon_stores
-                .iter()
-                .map(|s| s.display().to_string())
-                .collect();
-            return failed("balloon", stores.join("; "));
-        }
+        Err(unresolved) => return failed("balloon", unresolved.to_string()),
     };
     tracing::info!(
         event = "switch_balloon_resolved",
@@ -966,3 +964,7 @@ mod drop_write_tests;
 #[cfg(test)]
 #[path = "ghost_switch_reload_tests.rs"]
 mod reload_tests;
+
+#[cfg(test)]
+#[path = "ghost_switch_last_resort_tests.rs"]
+mod last_resort_tests;

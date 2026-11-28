@@ -26,7 +26,7 @@ pub fn copy(presenter: &EmoPresenter, scopes: impl Iterator<Item = u32>) -> Skin
     let aliases = presenter
         .alias_snapshot(shell_target(0))
         .unwrap_or_default();
-    SkinFacts::new(aliases, shells, balloons)
+    SkinFacts::from_keys(aliases, shells, balloons)
 }
 
 /// 差し替えの荷物から差し替えの後の事実を組む。シェルは別名の表とシェルを、バルーンはバルーンだけを
@@ -35,7 +35,7 @@ pub(crate) fn swapped(presenter: &EmoPresenter, scopes: &[u32], built: &SwapBuil
     let now = copy(presenter, scopes.iter().copied());
     match built {
         SwapBuilt::Shell { assets, .. } => {
-            // 別名の表はスコープに依らない（`assets.rs` の解決器と同じく先頭の World から採る）。
+            // 別名の表はキャラクターごとの表を全部持つ（`assets.rs` の解決器と同じく先頭の World から採る）。
             let aliases = assets
                 .shells
                 .first()

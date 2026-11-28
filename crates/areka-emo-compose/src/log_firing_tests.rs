@@ -18,7 +18,7 @@ use areka_parsers::shell::{AppendTarget, DefRef, Interval};
 use std::path::Path;
 
 use crate::log_capture::capture_logs;
-use crate::method::{BlendKind, BlendMode, ComposeMethod};
+use crate::method::ComposeMethod;
 use crate::normalized::Transform;
 use crate::plan::BlitOp;
 use crate::plan_test_support::{
@@ -194,10 +194,10 @@ fn frameless_bind_random_skip_fires_debug_and_no_warn_error() {
 
 // ── 描けない語の debug（plan_mix.rs push_items）───────────────────────────────────
 
-/// 描けない語の命令（Auto/Unknown/Blend）は DEBUG（method＋element つき）を出して計画に入れない。
+/// 描けない語の命令（Auto/Unknown）は DEBUG（method＋element つき）を出して計画に入れない。
 ///
 /// 計画の項を作る口へ描けない語の命令を渡すと、method の Debug 値と element id を載せた DEBUG が
-/// 発火し、その命令は計画に入らない。3 種の描けない語で method フィールドの判別も突く。
+/// 発火し、その命令は計画に入らない。2 種の描けない語で method フィールドの判別も突く。
 #[test]
 fn undrawable_method_debug_fires_with_method_and_element() {
     let page = page_1px(200, 150, 100, 255);
@@ -216,10 +216,7 @@ fn undrawable_method_debug_fires_with_method_and_element() {
     let cases = [
         (ComposeMethod::Auto, "Auto"),
         (ComposeMethod::Unknown("x".into()), "Unknown"),
-        (
-            ComposeMethod::Blend(BlendMode::new(BlendKind::Multiply)),
-            "Blend",
-        ),
+        (ComposeMethod::Unknown("blend-add-glow".into()), "Unknown"),
     ];
     for (method, marker) in cases {
         let ops = vec![BlitOp {
@@ -261,7 +258,7 @@ fn unresolved_alias_warn_fires_with_key() {
 
     let mut result = Some(&[][..]);
     let logs = capture_logs(|| {
-        result = world.resolve_alias("nope");
+        result = world.resolve_alias(0, "nope");
     });
 
     // 副作用: 未解決は None（非パニック）。

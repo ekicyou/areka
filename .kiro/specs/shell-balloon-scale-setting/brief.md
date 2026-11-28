@@ -13,7 +13,7 @@
 - **k を読み戻して従うもの**（`app_scale` を入れれば自動で追従する）: wintf の `render_surface` の `SetTransform`（`crates/wintf/src/ecs/graphics/systems/render.rs:96-111`）・当たり判定（`presenter/hit.rs:46-60`）・バルーンの文字の層（`presenter/read.rs:100-113` → `ScaleContract` → `viewbox_draw.rs` の `SetTransform`）・`\![move]` の dx/dy（`emo2_boot/move_cue.rs:585`）。文字の配置と折り返しは作者の画像の px で行い、k は物理の面の大きさにだけ効く。
 - **DPI だけから k を自前で計算し直す場所**（同じ倍率を掛けないと食い違う）: `placement/mod.rs:330-362` の `build_measure_scaling`（起動時の窓の大きさの k₀・シェルとバルーン別）・`placement/reseed.rs:101-111`（`balloon.offsetx/y` と `windowposition`）・`placement/follow/offset_space.rs:224-252` の `rescale_follow_offset`（DPI の比だけを使う＝倍率の変化は追わない）。
 - **倍率が途中で変わったときに走り直す道が無い**: 計算し直しは `Changed<DPI>` だけが起こす（`emo2_boot/frame/dpi.rs:216-245` → `refresh_scale` → 窓の大きさ直し・バルーンのずれの直し・`chain_realign.rs`）。`ScalePolicy` は attach のときに決まり以後変わらない（`scale.rs:32`）。
-- **覚える場所**: sylphya の `PersistKey`（`crates/areka-sylphya/src/persist/mod.rs:123-157`）に `Ghost` の scope が在る（`<root>/sylphya.toml`）。倍率の鍵はまだ無い。
+- **覚える場所**: sylphya の `PersistKey`（`crates/areka-sylphya/src/persist/mod.rs:123-157`）に `Ghost` の scope が在り、各層の `profile\areka\sylphya.sqlite` に覚える。倍率の鍵はまだ無い。
 - **網羅台帳**: `currentghost.scope(ID).scaling`・`currentghost.balloon.scope(ID).scaling` は `vocabulary-only`（持ち主 `currentghost-property-tree`）。台帳 `property.toml:427` の注は、SSP の実効の倍率を「利用者がベースウェアで決める倍率 × surfaces.txt の `scaling` × タグの倍率」と書く＝本 spec の値はその最初の項。
 
 ## Desired Outcome
@@ -21,7 +21,7 @@
 - ゴーストごとに「表示倍率」（％）を覚え、シェルの描く倍率が **表示倍率 × DPI の倍率** になる（DPI 200%・表示倍率 200% なら 400%）。
 - バルーンは既定でシェルと同じ表示倍率で描く。「バルーンも連携する」を切ると、バルーンは DPI の倍率だけで描く（SSP の「バルーンも連携する」と同じ）。
 - 当たり判定・バルーンの文字・バルーンの位置のずれ（`balloon.offsetx/y`・`windowposition`）・キャラクターどうしの詰め・`\![move]` の量が、描いた大きさと食い違わない。
-- 設定の入口は**設定画面（windows-reactor 待ち）**。それまでは `sylphya.toml` の値を手で書いて起動すれば効く。ゴーストを切り替えると、切り替えた先のゴーストの表示倍率になる。
+- 設定の入口は**設定画面（windows-reactor 待ち）**。それまでは MCP の `set_property` で書く（表示倍率の鍵が名前で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める）。ゴーストを切り替えると、切り替えた先のゴーストの表示倍率になる。
 
 ## Approach
 

@@ -61,7 +61,7 @@ pub fn emo2_resolver() -> SurfaceResolver {
     let snapshot = world.alias_snapshot();
     // 非自明性: emo2 は alias を含む（空マップの vacuous pass を防ぐ）。
     assert!(!snapshot.is_empty(), "emo2 fixture は alias を含む");
-    SurfaceResolver::new(snapshot)
+    SurfaceResolver::from_keys(snapshot)
 }
 
 /// emo2 の bindgroup default の既定でオンの集合。

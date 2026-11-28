@@ -6,7 +6,7 @@
 //! 絵は計画を画面の外の描き手（`OffscreenRenderer`）で原寸に描く。どれも `&self` で、表示の状態・World を
 //! 変えない（書き出しの控えと頁の葉の控えだけを満たす）。描けないときだけ `error!` を残す。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use areka_emo_compose::DrawPlan;
 
@@ -97,7 +97,7 @@ impl EmoPresenter {
     /// target の別名の表（`surface.alias`）の写し。未登録の target は `None`。記録を出さない。
     ///
     /// target の `EmoWorld::alias_snapshot` をそのまま返す（再生の `SurfaceResolver` と同じ材料）。
-    pub fn alias_snapshot(&self, target: TargetId) -> Option<BTreeMap<String, Vec<u32>>> {
+    pub fn alias_snapshot(&self, target: TargetId) -> Option<areka_emo_compose::SurfaceKeys> {
         Some(self.targets.get(&target)?.emo_world.alias_snapshot())
     }
 

@@ -2,14 +2,18 @@
 //! ブレンドの答えの画素（WARP）。比べる点は境界から 2 画素以上離す。
 
 use super::super::{MixMode, VisualDrawContent};
+use super::builder::hash_draw;
 use super::command::*;
+use super::diff::{EntryKind, Parent, item_entry};
 use super::emit::{DrawMethod, draw_method, report_once};
 use super::emit_test_support::*;
 use crate::numerics::Aabb;
 use bevy_ecs::entity::Entity;
 use std::sync::atomic::AtomicBool;
 use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::{D2D1_ELLIPSE, ID2D1Geometry};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Geometry,
+};
 use windows::core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -48,9 +52,103 @@ fn blend_in_range_draws_blend_when_available() {
         );
         assert_eq!(
             draw_method(MixMode::Blend(mode), false),
-            DrawMethod::BlendUnavailable
+            DrawMethod::BlendUnavailable(D2D1_COMPOSITE_MODE_SOURCE_OVER)
         );
     }
+}
+
+#[test]
+fn blend_atop_in_range_falls_back_to_source_atop_without_blend() {
+    for b in [0, 25] {
+        let mode = D2D1_BLEND_MODE(b);
+        assert_eq!(
+            draw_method(MixMode::BlendAtop(mode), true),
+            DrawMethod::BlendAtop(mode)
+        );
+        assert_eq!(
+            draw_method(MixMode::BlendAtop(mode), false),
+            DrawMethod::BlendUnavailable(D2D1_COMPOSITE_MODE_SOURCE_ATOP)
+        );
+    }
+}
+
+#[test]
+fn blend_atop_out_of_range_is_checked_before_availability() {
+    for b in [-1, 26] {
+        for available in [true, false] {
+            assert_eq!(
+                draw_method(MixMode::BlendAtop(D2D1_BLEND_MODE(b)), available),
+                DrawMethod::OutOfRange
+            );
+        }
+    }
+}
+
+/// 重ね方・ブレンド・`BlendAtop` は同じ数値を持ち得る（`SOURCE_OVER` と `MULTIPLY` はどちらも 0）。
+#[test]
+fn mix_kinds_with_the_same_value_have_distinct_keys() {
+    let e = bevy_ecs::world::World::new().spawn_empty().id();
+    let m = Matrix3x2::identity();
+    let kinds = [
+        MixMode::Composite(D2D1_COMPOSITE_MODE(0)),
+        MixMode::Blend(D2D1_BLEND_MODE(0)),
+        MixMode::BlendAtop(D2D1_BLEND_MODE(0)),
+    ];
+    let draws = kinds.map(|mix| hash_draw(e, 1, D2D1_INTERPOLATION_MODE_LINEAR, mix, &m));
+    let shapes = kinds.map(|mix| {
+        let aabb = Aabb::new(0.0, 0.0, 10.0, 10.0);
+        item_entry(
+            0,
+            e,
+            1,
+            m,
+            aabb,
+            D2D1_INTERPOLATION_MODE_LINEAR,
+            mix,
+            (1.0, 1.0),
+            &Parent::default(),
+            (100, 100),
+        )
+        .unwrap()
+        .shape
+    });
+    for keys in [draws, shapes] {
+        assert_ne!(keys[0], keys[1]);
+        assert_ne!(keys[0], keys[2]);
+        assert_ne!(keys[1], keys[2]);
+    }
+}
+
+#[test]
+fn blend_atop_item_is_bounded_like_source_over() {
+    let e = bevy_ecs::world::World::new().spawn_empty().id();
+    let m = Matrix3x2::translation(5.0, 5.0);
+    let aabb = Aabb::new(0.0, 0.0, 10.0, 10.0).transform(m);
+    let entry = |mix| {
+        item_entry(
+            0,
+            e,
+            1,
+            m,
+            aabb,
+            D2D1_INTERPOLATION_MODE_LINEAR,
+            mix,
+            (1.0, 1.0),
+            &Parent::default(),
+            (100, 100),
+        )
+        .unwrap()
+    };
+    let over = entry(MixMode::default());
+    let atop = entry(MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY));
+    assert_eq!(
+        atop.kind,
+        EntryKind::Draw {
+            unbounded: false,
+            unscrollable: false
+        }
+    );
+    assert_eq!(atop.bounds, over.bounds);
 }
 
 #[test]

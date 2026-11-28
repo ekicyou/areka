@@ -51,8 +51,11 @@ pub enum AlertScene {
         ghost_stores: Vec<PathBuf>,
         argv: Option<PathBuf>,
     },
-    /// バルーンが無い。
-    BalloonMissing { balloon_stores: Vec<PathBuf> },
+    /// バルーンが無い。`reason` は最後の段でも決まらなかった理由の綴り。
+    BalloonMissing {
+        balloon_stores: Vec<PathBuf>,
+        reason: &'static str,
+    },
     /// 起動窓を開けない。`reason` は失敗の内容（`PlacementError` の表示）。
     StartupWindow { reason: String },
     /// SHIORI が動かなくなった（起動時か会話中かは載せない）。
@@ -186,7 +189,7 @@ pub(crate) fn alert_text(scene: &AlertScene) -> (String, String) {
             ghost_stores,
             GHOST_SHAPE,
         ),
-        AlertScene::BalloonMissing { balloon_stores } => store_lines(
+        AlertScene::BalloonMissing { balloon_stores, .. } => store_lines(
             "バルーンが見つかりません。".to_owned(),
             balloon_stores,
             BALLOON_SHAPE,

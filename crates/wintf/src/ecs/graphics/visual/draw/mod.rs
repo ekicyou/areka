@@ -23,6 +23,11 @@ mod emit_layer_tests;
 mod emit_placement_tests;
 #[cfg(test)]
 mod emit_promotion_tests;
+mod emit_read;
+#[cfg(test)]
+mod emit_read_layer_tests;
+#[cfg(test)]
+mod emit_read_tests;
 pub(crate) use emit::{GroupWork, emit, emit_within};
 #[cfg(test)]
 pub(crate) mod emit_test_support;

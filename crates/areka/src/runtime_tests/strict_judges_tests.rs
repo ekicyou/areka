@@ -156,7 +156,7 @@ element1,balloon,a,0,0
             let (layout, _) = fold_boxes(&parse_boxes(SHELL), &BTreeMap::new(), &world);
             ShellBoxAssets {
                 layout,
-                aliases: aliases(),
+                aliases: aliases().into(),
                 surface_ids: surface_ids(),
                 ..ShellBoxAssets::default()
             }

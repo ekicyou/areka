@@ -15,6 +15,7 @@ use bevy_ecs::world::World;
 use crate::base_image::{BaseImageReport, SurfaceImages};
 use crate::normalized::SurfaceMaster;
 use crate::pattern_word::{PatternWord, pattern_word};
+use crate::surface_keys::SurfaceKeys;
 
 /// surface 番号（entity のドメインキー・疎 id の明示）。
 ///
@@ -36,12 +37,11 @@ pub struct AtlasBinding(pub Vec<Option<areka_emo_atlas::ElementId>>);
 #[derive(Debug, Default, Resource)]
 pub struct SurfaceIndex(pub HashMap<u32, Entity>);
 
-/// `kero.surface.alias` の alias キー → 順序付き id リスト。
+/// キャラクターごとの別名と面の名前の表。
 ///
-/// 同一キーは後勝ち確定済み（fold が上書きする）。キーで決定的に
-/// 並ぶよう `BTreeMap` を用いる。
+/// 同じ持ち主の同じ鍵は後勝ち確定済み（fold が上書きする）。
 #[derive(Debug, Default, Resource)]
-pub struct AliasMap(pub BTreeMap<String, Vec<u32>>);
+pub struct AliasMap(pub SurfaceKeys);
 
 /// `animation-sort`／`collision-sort` の実効ソート順キー。
 ///
@@ -320,19 +320,23 @@ impl EmoWorld {
     /// alias 解決表を所有権ごと取り出す（`resolve_alias` と同一の `AliasMap` を複製）。
     ///
     /// 別スレッドで動く seriko アクターが所有する Send スナップショット（[`EmoWorld`] 自身は
-    /// `World`（bevy_ecs）を内包し `Send`／`Sync` を実装しないため move 不可）。追加のみで
-    /// 既存の借用ベース [`EmoWorld::resolve_alias`] は不変。二重定義せず [`AliasMap`] を直接
-    /// クローンするため、借用解決結果からドリフトしない。
-    pub fn alias_snapshot(&self) -> BTreeMap<String, Vec<u32>> {
+    /// `World`（bevy_ecs）を内包し `Send`／`Sync` を実装しないため move 不可）。二重定義せず
+    /// [`AliasMap`] を直接クローンするため、借用解決結果からドリフトしない。
+    pub fn alias_snapshot(&self) -> SurfaceKeys {
         self.world.resource::<AliasMap>().0.clone()
     }
 
-    /// alias 解決（未解決は warn ログ＋`None`）。
-    pub fn resolve_alias(&self, key: &str) -> Option<&[u32]> {
-        match self.world.resource::<AliasMap>().0.get(key) {
-            Some(ids) => Some(ids.as_slice()),
+    /// そのキャラクターの別名の解決（未解決は warn ログ＋`None`）。
+    pub fn resolve_alias(&self, character: u32, key: &str) -> Option<&[u32]> {
+        match self
+            .world
+            .resource::<AliasMap>()
+            .0
+            .character_alias(character, key)
+        {
+            Some(ids) => Some(ids),
             None => {
-                tracing::warn!(target: "areka_emo_compose", key, "alias キー未解決");
+                tracing::warn!(target: "areka_emo_compose", character, key, "alias キー未解決");
                 None
             }
         }
@@ -431,30 +435,28 @@ mod tests {
     #[test]
     fn resolve_missing_alias_returns_none() {
         let world = EmoWorld::build(&empty_shell());
-        assert_eq!(world.resolve_alias("nope"), None);
+        assert_eq!(world.resolve_alias(0, "nope"), None);
     }
 
-    /// `alias_snapshot()` が返す所有 `BTreeMap` は、同一 `EmoWorld` の全キーに対し
-    /// 借用ベース `resolve_alias(key)` と完全一致する（スナップショットが `AliasMap` から
-    /// 静かにドリフトしないための檻）。
+    /// `alias_snapshot()` の表は、キャラクターごとに借用ベース `resolve_alias(character, key)` と
+    /// 一致する（スナップショットが `AliasMap` から静かにドリフトしないための檻）。
     #[test]
     fn alias_snapshot_matches_resolve_alias() {
         let world = EmoWorld::build(&crate::sample_test_support::emo2_shell());
         let snap = world.alias_snapshot();
 
-        // 非自明性: emo2 は alias を含む（空マップの vacuous pass を防ぐ）。
+        // 非自明性: emo2 は alias を含む（空の表の vacuous pass を防ぐ）。
         assert!(!snap.is_empty(), "emo2 fixture は alias を含む");
-
-        // 全キーを走査（spot-check しない）: 各キーで借用解決結果と所有スナップショットが一致。
-        for (key, ids) in &snap {
-            let borrowed = world.resolve_alias(key).unwrap_or_else(|| {
-                panic!("スナップショットのキー `{key}` は resolve_alias でも解決する")
-            });
-            assert_eq!(
-                borrowed,
-                ids.as_slice(),
-                "キー `{key}` の借用解決結果と所有スナップショットが要素等価",
-            );
+        assert_eq!(snap, world.world.resource::<AliasMap>().0);
+        for character in [0, 1] {
+            for key in ["100", "通常"] {
+                assert_eq!(
+                    world.resolve_alias(character, key),
+                    snap.character_alias(character, key),
+                    "キャラクター {character} の `{key}`",
+                );
+            }
         }
+        assert!(snap.character_alias(1, "100").is_some());
     }
 }

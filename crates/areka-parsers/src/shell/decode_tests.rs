@@ -4,12 +4,12 @@
 //! element・collision・animation・append・alias の値化はそれぞれの子が確かめる。
 //! 期待値はリテラル直書き。
 
-use super::decode::decode;
+use super::decode::{alias_owner, decode};
 use super::lexer::lex;
 use super::model::{
-    AliasKey, Animation, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape,
-    DefRef, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, Shell, SortOrder,
-    Surface, SurfaceAlias,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionName,
+    CollisionShape, DefRef, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern,
+    Shell, SortOrder, Surface, SurfaceAlias,
 };
 
 #[cfg(test)]
