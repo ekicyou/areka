@@ -176,6 +176,9 @@
 9. SDR の白の明るさの取り方と通知（要件 7.4〜7.7）: 一次情報源（`DisplayInformation` の Advanced Color の情報・`DisplayConfigGetDeviceInfo` の SDR の白の明るさ・`IDXGIOutput6::GetDesc1` など）と、変わった時点の通知（`AdvancedColorInfoChanged`・`WM_DISPLAYCHANGE`・窓の画面の移り）。白の明るさを掛けるのを写しの効果の中で行うか（White level adjustment effect）。
 10. 明るさが変わったときの描き直しを、触らない約束の `systems/render.rs` に触れずに起こす道（描き直しの印を立てる所）。満たせないなら止めて報告する（要件の境界の節）。
 11. 描画面の形式と色の尺度を 1 か所で決める置き場所（要件 7.8）。将来の 3D のスワップチェーンが同じ値を引く形。
+12. 混ぜる尺度の鍵の名前（要件 8.1）と、読む所（シェルの descript.txt の鍵は今 emo-atlas の `alpha_params` の側で読まれている）。同じウェーブの `animated-image-import` が触る `areka-parsers` の `shell/{model,decode}.rs`・emo-atlas の `manifest.rs` と重なるかを確かめ、重なるなら触る順をそのセッションと相談する。
+13. `linear` のシェルの絵のガンマを外す所（要件 8.4）: 画像の頁は 8 ビットの sRGB のまま持つ（要件 8.9）ので、描くときに外す。D2D の色の管理の効果・sRGB のガンマの変換の効果・`_SRGB` の見方のどれで外すか、α 掛け済みの値をどう扱うか。触らない約束の `gpu_atlas.rs`・`draw_nodes.rs` に触れずに済むか（済まないなら止めて報告）。
+14. 混ぜる尺度を描画面の木へ届ける道（要件 8.7・8.8）と、着せ替えのときの描き直しの起こし方。
 
 ### 7.2 Research Needed（設計の最初に WARP で測る）
 
