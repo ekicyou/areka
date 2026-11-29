@@ -269,7 +269,7 @@ fn make_bitmap(
     make_bitmap_as(dc, w, h, options, data, DXGI_FORMAT_B8G8R8A8_UNORM)
 }
 
-fn make_bitmap_as(
+pub(crate) fn make_bitmap_as(
     dc: &ID2D1DeviceContext,
     w: u32,
     h: u32,
