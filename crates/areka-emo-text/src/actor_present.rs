@@ -485,6 +485,7 @@ fn present_actor(
         resolved.markers,
     );
 
+    render.executor.set_compose_mode(binding.compose);
     let changed = render.executor.render_styled(
         &memo.canvas,
         &window,

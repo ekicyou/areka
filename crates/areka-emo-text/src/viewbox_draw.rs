@@ -33,6 +33,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::DirectWrite::{IDWriteFactory2, IDWriteTextFormat};
 use wintf::com::d2d::D2D1DeviceExt;
 use wintf::ecs::GraphicsCore;
+use wintf::ecs::color::ComposeMode;
 
 use crate::TextLayerError;
 use crate::draw::{FontCatalog, LineLayoutStore, TEXT_DRAW_OPTIONS};
@@ -120,6 +121,8 @@ pub struct ViewboxExecutor {
     line_input: Option<(ResolvedFont, WritingMode)>,
     /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
     forget_lines: bool,
+    /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
+    compose: ComposeMode,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -185,6 +188,7 @@ impl ViewboxExecutor {
             dots: HashMap::new(),
             line_input: None,
             forget_lines: false,
+            compose: ComposeMode::U8,
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
@@ -215,6 +219,15 @@ impl ViewboxExecutor {
     #[cfg(test)]
     pub(crate) fn set_text_draw_options_for_test(&mut self, options: D2D1_DRAW_TEXT_OPTIONS) {
         self.text_draw_options = options;
+    }
+
+    /// 文字を焼く合成の色空間を替える（変われば焼いた絵を捨て、全部の行を焼き直す）。
+    pub fn set_compose_mode(&mut self, mode: ComposeMode) {
+        if self.compose != mode {
+            self.compose = mode;
+            self.dots.clear();
+            self.forget_lines = true;
+        }
     }
 
     /// 決定論観測口（テスト・example 双方が読む）。

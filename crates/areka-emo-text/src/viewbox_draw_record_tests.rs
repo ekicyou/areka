@@ -5,6 +5,7 @@ use std::sync::Arc;
 use areka_emo_present::balloon_marker::MarkerImage;
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
 use windows::Win32::Graphics::Direct2D::{
+    D2D1_BUFFER_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT, D2D1_BUFFER_PRECISION_UNKNOWN,
     D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList,
 };
 use windows::Win32::Graphics::DirectWrite::{
@@ -12,13 +13,19 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
     DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
 };
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
+};
 use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::ecs::color::ComposeMode;
 
 use super::ViewboxExecutor;
 use super::record::row_tiles;
 use super::render::LineDraw;
-use super::test_support::{Rig, draw_offscreen, glyph_items, layout_frame, live_diff_model_font};
+use super::test_support::{
+    Rig, draw_offscreen_in, glyph_items, layout_frame, live_diff_model_font,
+};
 use super::underline::has_bitmap_formats;
 use crate::actor::test_support::physical;
 use crate::draw::{DWriteMetrics, ResolvedFont};
@@ -110,8 +117,19 @@ fn replay(
     list: &ID2D1CommandList,
     offset: (i32, i32),
 ) -> Vec<u8> {
+    replay_in(exec, size, ComposeMode::U8, list, offset)
+}
+
+/// [`replay`] の的を合成の色空間 `mode` の形式にする（読み戻しは 8 ビットの BGRA）。
+fn replay_in(
+    exec: &mut ViewboxExecutor,
+    size: (u32, u32),
+    mode: ComposeMode,
+    list: &ID2D1CommandList,
+    offset: (i32, i32),
+) -> Vec<u8> {
     let dc = exec.dc.clone();
-    draw_offscreen(&dc, size, || {
+    draw_offscreen_in(&dc, size, mode, || {
         dc.set_transform(&Matrix3x2::translation(offset.0 as f32, offset.1 as f32));
         // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
         unsafe {
@@ -416,5 +434,85 @@ fn row_tiles_cover_the_range_exactly_within_the_maximum_size() {
         }
         let whole = (range.right - range.left) as i64 * (range.bottom - range.top) as i64;
         assert_eq!(area, whole, "{range:?}: 区切りが範囲を隙間なく覆う");
+    }
+}
+
+/// 焼く絵の形式と DC の精度は合成の色空間に従い（`U8` は 8 ビット・既定の精度、`F16` は f16・16 ビットの
+/// 浮動小数）、`F16` で焼いた行も f16 の的へ再生して読み戻すと墨が行の範囲に出る。替えれば丸の絵を焼き直す。
+#[test]
+fn bake_follows_the_compose_mode() {
+    const CASES: [(ComposeMode, DXGI_FORMAT, D2D1_BUFFER_PRECISION); 3] = [
+        (
+            ComposeMode::U8,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            D2D1_BUFFER_PRECISION_UNKNOWN,
+        ),
+        (
+            ComposeMode::F16,
+            DXGI_FORMAT_R16G16B16A16_FLOAT,
+            D2D1_BUFFER_PRECISION_16BPC_FLOAT,
+        ),
+        (
+            ComposeMode::U8,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            D2D1_BUFFER_PRECISION_UNKNOWN,
+        ),
+    ];
+    let k = 1.25;
+    let mut rig = Rig::new();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let (draw, range) = first_line(
+        &mut rig,
+        &mut exec,
+        WritingMode::HorizontalTb,
+        k,
+        &format!("{MARKER_GLYPH}あgj😀"),
+        InlineMarkerLook::Dot,
+        true,
+    );
+    let size = physical(CANVAS, k);
+    let ellipse = D2D1_ELLIPSE {
+        point: Vector2 { X: 10.3, Y: 7.7 },
+        radiusX: 5.0,
+        radiusY: 5.0,
+    };
+    for (mode, format, precision) in CASES {
+        exec.set_compose_mode(mode);
+        let before = exec.dots_baked;
+        let recorded = exec.record_line(&draw, range, k).expect("記録");
+        assert_eq!(
+            exec.dots_baked,
+            before + 1,
+            "{mode:?}: 替えた色空間で丸の絵を焼き直す"
+        );
+        // SAFETY: 生きている DC の設定を読むだけ。
+        let controls = unsafe { exec.dc.GetRenderingControls() };
+        assert_eq!(controls.bufferPrecision, precision, "{mode:?}: DC の精度");
+        let (_, dot) = exec
+            .dot_bitmap(&ellipse, &draw.text_brush, k)
+            .expect("丸の絵");
+        // SAFETY: 生きている絵の性質を読むだけ。
+        let baked = unsafe { dot.GetPixelFormat() }.format;
+        assert_eq!(baked, format, "{mode:?}: 焼く絵の形式");
+
+        let px = replay_in(&mut exec, size, mode, &recorded.list, (PAD, PAD));
+        let ink = |bytes: &[u8]| bytes.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+        assert!(
+            ink(&crop(&px, size, range.translate(PAD, PAD))),
+            "{mode:?}: 行の範囲に墨が出る"
+        );
+        let outside: Vec<u8> = px
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| {
+                let (x, y) = ((i % size.0 as usize) as i32, (i / size.0 as usize) as i32);
+                let r = range.translate(PAD, PAD);
+                !(r.left..r.right).contains(&x) || !(r.top..r.bottom).contains(&y)
+            })
+            .flat_map(|(_, p)| *p)
+            .collect();
+        assert!(!ink(&outside), "{mode:?}: 行の範囲の外に墨が出ない");
     }
 }

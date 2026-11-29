@@ -14,9 +14,9 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1Image, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
 
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use super::render::{LineDraw, MarkerPaint};
@@ -165,6 +165,7 @@ impl ViewboxExecutor {
         range: PxRect,
         k: f32,
     ) -> Result<RecordedLine, TextLayerError> {
+        prepare_dc(&self.dc, self.compose);
         let mut dots = Vec::new();
         for marker in &draw.markers {
             if let MarkerPaint::Dot(ellipse, fill) = marker {
@@ -237,8 +238,11 @@ impl ViewboxExecutor {
             height: (tile.bottom - tile.top) as u32,
         };
         // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-        let row = unsafe { self.dc.CreateBitmap(size, None, 0, &target_props()) }
-            .map_err(device_err("CreateBitmap(行の絵)"))?;
+        let row = unsafe {
+            self.dc
+                .CreateBitmap(size, None, 0, &target_props(self.compose))
+        }
+        .map_err(device_err("CreateBitmap(行の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
             self.dc.SetTarget(&row);
@@ -346,8 +350,11 @@ impl ViewboxExecutor {
             height: side as u32,
         };
         // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-        let bitmap = unsafe { self.dc.CreateBitmap(size, None, 0, &target_props()) }
-            .map_err(device_err("CreateBitmap(丸の印の絵)"))?;
+        let bitmap = unsafe {
+            self.dc
+                .CreateBitmap(size, None, 0, &target_props(self.compose))
+        }
+        .map_err(device_err("CreateBitmap(丸の印の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
             self.dc.SetTarget(&bitmap);
@@ -405,11 +412,11 @@ pub(super) fn row_tiles(range: PxRect, max: u32) -> Vec<PxRect> {
         .collect()
 }
 
-/// 焼く絵の性質（的にできる BGRA・α 掛け・96 DPI で絵の画素が物理ピクセルと 1:1）。
-fn target_props() -> D2D1_BITMAP_PROPERTIES1 {
+/// 焼く絵の性質（的にできる合成の色空間の形式・α 掛け・96 DPI で絵の画素が物理ピクセルと 1:1）。
+fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
     D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format: intermediate_format(mode),
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,

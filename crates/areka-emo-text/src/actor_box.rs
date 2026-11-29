@@ -399,7 +399,10 @@ impl TextLayerRuntime {
             contract.physical_extent(ImagePx(size.1 as f32)),
         );
         Some(DesiredBox {
-            binding: TextSlotBinding::new(shell.slot, shell.window, shell.scale, physical, size),
+            binding: TextSlotBinding {
+                compose: shell.compose,
+                ..TextSlotBinding::new(shell.slot, shell.window, shell.scale, physical, size)
+            },
             site,
             surface,
             surface_size: shell.image_size,

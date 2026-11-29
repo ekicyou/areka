@@ -1,6 +1,8 @@
 //! 読み取り専用の照会契約——text 層スロット view（`TextSlotView`）・物理寸・実適用 k・現サーフェス id・
 //! 表示画素の読み戻し。いずれも表示成立点で確定した値を返すのみで、表示状態を変更しない。
 
+use areka_emo_compose::ComposeMode;
+
 use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TargetId};
 
 /// 予約 text 層スロットへの読み取り専用の到達手段（emo-text-layer が消費する）。
@@ -25,6 +27,8 @@ pub struct TextSlotView {
     physical_size: (u32, u32),
     /// バルーン surface と同一の合成スケール k（**実適用値**）。
     scale: f32,
+    /// バルーンの世界の合成の色空間（文字を焼く絵の形式を決める）。
+    compose_mode: ComposeMode,
 }
 
 impl TextSlotView {
@@ -74,6 +78,11 @@ impl TextSlotView {
     pub fn scale(&self) -> f32 {
         self.scale
     }
+
+    /// バルーンの世界の合成の色空間。
+    pub fn compose_mode(&self) -> ComposeMode {
+        self.compose_mode
+    }
 }
 
 impl EmoPresenter {
@@ -101,6 +110,7 @@ impl EmoPresenter {
             // 物理寸は**丸め権威**で確定させる（`as_f32` 経由の掛け算は 1px 食い違う）。
             physical_size: applied.scaled_extent(surface_size.0, surface_size.1),
             scale: applied.as_f32(),
+            compose_mode: t.emo_world.compose_mode(),
         })
     }
 
