@@ -72,3 +72,14 @@
 - **優先度の区分**: A（見直しの指摘は全部直す方針の取り残し）。
 - **要件定義のモデル**: Opus。
 - **議題**: 件 1 の失敗の文から番号を消すだけにするか、文そのものを言い直すか。件 4 の降ろす所の関数の置き場。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: 待つ相手のうち `ghost-switch-balloon-fallback`・`balloon-text-visual-tree`・`sylphya-sqlite-kvs`・`balloon-script-offset-align` は着地した。残るのは `instant-to-interrupt-ticks`（`crates/areka-session/src/ghost_switch.rs`・`ghost_session_runtime.rs`＝件 4 の降ろす所の 2 か所）だけ。
+- **行の番号の動き**（中身は同じ）: `drain_resnap.rs` の記録の文は 575 行目（文の頭は同じ）・`ghost_session.rs` の 2 つの記録は 491・509 行目・`ghost_switch.rs` の `pub(crate) use` は 45 行目・降ろす所の時間の測りは `ghost_switch.rs` 800 行目と `ghost_session_runtime.rs` 110 行目・`boot_resolve_last_used_tests.rs` の `let _ = write_session_mark` は 327 行目（8 か所の数は同じ）。`ghost_switch.rs` は 970 行のまま。
+- **触るファイル**: 棚卸㊹の測りのとおり。件 2 のテストは兄弟のファイルに置けば `ghost_session.rs`（`shiori4-api` が触る）に触らずに済む。
+- **規模**: 6〜10 のまま。
+- **先に要るもの**: 働きの依存は無い。ファイルの上で `instant-to-interrupt-ticks` の着地の後。`areka-test-wait-wording` と同じウェーブに置かない。依存の追加・emo-text の新しいファイルは無い。
+- **優先度の区分**: A のまま。
+- **要件定義のモデル**: Opus のまま。
+- **分割の案**: なし。
+- **議題**: 棚卸㊹の測りのまま（件 1 は番号を消すだけか言い直すか・件 4 の降ろす所の関数の置き場）。

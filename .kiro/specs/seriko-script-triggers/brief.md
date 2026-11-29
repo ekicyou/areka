@@ -117,14 +117,12 @@
 ## 2026-10-30 `seriko-pattern-calls` の要件の議論からの申し送り（議題 2・開発者「承認」）
 - interval の `never` のアニメーションを「呼ばれるだけの相手」として seriko の表に載せる所（抽選はしない）は `seriko-pattern-calls`（要件 11）が持つ。この spec は同じ相手へ `\i[*]` の口を足すだけになる（`yen-e`・`animation*.name` はこの spec のまま）。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: ✅ `seriko-pattern-calls`（10-31）が `never` を「呼ばれるだけ」の相手（`LoopTrigger::CallOnly`）として seriko の表に載せ、pattern定義の `start` 系で始める道（`calls.rs`・`looper_calls.rs`・`parts_calls.rs`・`table_calls.rs`）を作った＝`\i[ID]` はこの始める道へ口を 1 つ足す形で済む見込み。台帳の `never` の行は `implemented`（持ち主 `seriko-pattern-calls`）になった＝この spec の台帳の行は 3 つ（`yen-e`・`animation*.name`・`\i[ID番号]`）。`\i` は今も `sakura/decode.rs` の素通しの腕、`\e` の腕（`compile.rs` 262 行目）は今も cue を出さない、`animation*.name` は今も読まない（型 `Animation` の欄は id・interval・patterns の 3 つ＝interval 行を書いたかの欄は 2026-11-06 に `audit-emo-compose` の完了で消えた）。
-- **受け手の表**: `consumer_ledger.rs` は 560 行・登記 43 行（✅ `shell-scale-linkage` が `(get,property)` を足した）＝本文 Current State・Constraints と棚卸㉓の「943 行・上限の近く」は古い。`\f`・`\j`・`\v` と同じく、`\i` と「台本の終わり」の知らせは表に行を足す（手書きの数 43→45 と見本 `consumer_ledger_agreement_tests.rs`）＝受け手の表に行を足す spec と 1 本ずつ（`balloon-communicatebox` と同じウェーブに置けない）。
-- **触るファイル**（行数）: `crates/areka-parsers/src/sakura/decode.rs`（543）・`crates/areka-sakura/src/compile.rs`（632）・`crates/areka/src/emo2_boot/consumer_ledger.rs`（560）と `consumer_ledger_tests.rs`（627）・`consumer_ledger_agreement_tests.rs`（428）・`crates/areka-parsers/src/shell/{model.rs 303, decode.rs 623}` か新しい転記のファイル・seriko の `table.rs`（929）・`actor.rs`（828）・`looper.rs`（**993＝上限ぎりぎり・足すなら兄弟へ**）・`trigger.rs`（193）・`looper_trigger.rs`（230）・`parts_trigger.rs`（136）・`looper_calls.rs`（215）・`parts_calls.rs`（190）・台帳 `assets.toml` 2 行・`sakura-script.toml` 1 行。emo-text・`Cargo.lock` には触らない。
-- **規模**: 7〜10 タスク（`never` の受け皿ができた分だけ下が 1 つ下がる）。
-- **先に要るもの**: 働きの上では無し（先頭）。ファイルの上では受け手の表を触る spec（`balloon-communicatebox` ほか `\!` の名前を足す列）・seriko の列（`seriko-trigger-lottery-gaps`・`seriko-interval-combinations`・`animated-image-import`）・台本の読み手と `compile.rs`（`range-choice-tag`・`talk-fast-forward` ほか）と同じウェーブに置かない。`seriko-trigger-lottery-gaps` が先だと `yen-e` の後始末が二度手間にならない（棚卸㉔のまま）。
-- **人の手・机**: 実機で `\i` を台詞の途中で送る確かめは MCP の `sakurascript`（✅ `mcp-kanade-tools`）で回せる。人の待ち・静かな机・前後の全体テストの比べは要らない。
-- **優先度の区分**: A のまま（開発者 10-05「口パクの `talk` が動かない」から切り出し元の区分を引き継ぐ）。
-- **要件定義のモデル**: **Opus に改める**。`\e` の知らせと再生を同じフレームで解くのは、今の汎用の運び手と ✅ `seriko-trigger-intervals` の「始めるなら何時に始まったことにするか」の形に乗るだけ＝時刻の新しい約束ではない。議題の 3 つ（`\i` が指せる相手・`\e` を書かずに終わった台本・名前の重なり）は正典の黙っている所の決めで、骨組みの分かれ道ではない。
-- **分割の案**: 無し。
-- **見つけた穴・古くなった記述**: 台帳 `doc/ukadoc-coverage/ledger/assets.toml` 7927 行目の `yen-e` の備考（7935〜7936 行目）は今も「認める語は 3 つ・動く語は 2 つ」と書く（今は 6 つ・8 つ＋`never` は呼ばれる相手）。`\e` の知らせを出す位置と、閉じ忘れたリンクを閉じる cue（`compile.rs` 441 行目・走査の終わりに足す）との前後は設計で決める（棚卸㉔のまま）。
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: 受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（403 行・登記 39 行）へ移った（本文の `emo2_boot/consumer_ledger.rs`・943 行は古い）。見本のテストは `crates/areka-runtime/src/consumer_ledger_{tests,agreement_tests}.rs` と本体の `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`。`property-query-channels` が表に `(set,property)` を足した。`ghost-alias-file`・`draw-methods-blend` が `shell/{model,decode}.rs` を書き換えたが、型 `Animation` の欄は今も id・interval・patterns の 3 つ＝`animation*.name` は今も読まない。`\i` の素通し（`sakura/decode.rs` 347 行目）・cue を出さない `\e` の腕（`compile.rs` 251 行目）・seriko の `yen-e` の扱いは変わっていない。
+- **触るファイル**（行数）: `areka-parsers/src/sakura/decode.rs`（490）・`areka-sakura/src/compile.rs`（588）・受け手の表と見本（上）・`areka-parsers/src/shell/{model.rs 457, decode.rs 771}` か新しい転記のファイル・seriko の `table.rs`（969＝足すなら兄弟へ）・`actor.rs`（879）・`looper.rs`（875）・`trigger.rs`（280）・`looper_trigger.rs`（298）・`parts_trigger.rs`（173）・`looper_calls.rs`（240）・`parts_calls.rs`（184）・台帳の 3 行。依存の追加・emo-text の新しいファイルは無い。
+- **規模**: 7〜10 のまま。
+- **先に要るもの**: 働きの上では無し（先頭）。同じウェーブに置けない相手は `animated-image-import`（`shell/{model,decode}.rs`・seriko の `table.rs`）・`element-clipping-option`（seriko の `table.rs`）・`seriko-trigger-lottery-gaps`・`seriko-interval-combinations`（seriko の列）・受け手の表に行を足す spec（`balloon-communicatebox` ほか）・台本の読み手と `compile.rs` を触る spec（`range-choice-tag`・`talk-fast-forward` ほか）。
+- **優先度の区分**: A のまま。
+- **要件定義のモデル**: Opus のまま（今の汎用の運び手と「始めるなら何時に始まったことにするか」の形に乗るだけ）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: 台帳 `assets.toml` の `yen-e` の行（7936 行目）の備考 7944〜7945 行目は今も「認める語は 3 つ・動く語は 2 つ」と書く。`\e` の知らせと、閉じ忘れたリンクを閉じる cue との前後は設計で決める。

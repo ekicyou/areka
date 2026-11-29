@@ -47,3 +47,13 @@
 ## Constraints
 - 実機の確かめは実の GPU と拡大率の違う実のモニタ 2 枚で、排他テストの机を取ってから行う。
 - 優先度の区分: B（描き直しの欠けの疑い・未見分け）。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: `balloon-text-visual-tree` がバルーンの文字の層を wintf の描画の木へ移し、寸か拡大率が変わったら同じフレームで全部の行を描き直す形にした。文字の描き直しの道は起票のときと変わった。2026-10-31 の見え方がまだ出るかを、まず撮り直して確かめる。
+- **触るファイル**: 見分けの結果しだい。拡大率の切替の入口は `crates/areka-runtime/src/frame/dpi.rs`・`frame/scale_notice.rs`・`frame/scale_text.rs`。直すなら emo の再表示（`areka-emo-present`・`areka-emo-text`）に及ぶ見込み。
+- **規模**: 見分けの前は決められない（S〜M のまま）。
+- **先に要るもの**: 働きの依存は無い。芯は 2 枚のモニタの実機での撮り分けで、排他テストの机が要る。
+- **優先度の区分**: B のまま（描き直しの欠けの疑い・まだ見分けていない）。
+- **要件定義のモデル**: Opus（見分けてから直すだけ・新しい決まりは作らない見込み）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: Boundary Candidates・Upstream の `emo2_boot/frame/dpi.rs` は今は `crates/areka-runtime/src/frame/dpi.rs`。`instant-to-interrupt-ticks` が `frame/scale_text.rs` を触る＝直しがそこに及ぶなら同じウェーブに置かない。

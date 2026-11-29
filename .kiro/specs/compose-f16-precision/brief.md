@@ -114,18 +114,6 @@
 - **色空間の見立て**: D2D は sRGB の印の無い形式（`B8G8R8A8_UNORM`）の値を変換せずに混ぜるので、途中を f16 にしてもガンマのまま混ぜる今の混ざり方を保てる見込み（上の議題 2 の答えの候補・着手のとき確かめる）。
 - **前提の追加**: `wintf-d2d-composite-rules`（自前の合成の入れ物）。議題 1（目的の読み替え）は「合成の精度まで含める」に寄った＝D2D の道なら同じ口で済む。
 
-## 2026-11-04 棚卸㉞の再測定（main `932406f9`）
-
-- 前提の変化: 8 ビットで固定している所（`crates/wintf/src/com/dxgi.rs` の `create_composition_swap_chain`・描画面の `ecs/graphics/systems/surface.rs`・文字の層の `crates/areka-emo-text/src/surface.rs`・合成の `crates/areka-emo-compose/src/blit.rs` の整数の SourceOver）は今もそのまま。11-01 から `crates/wintf/src/com/wuc.rs` が変わったのはテストの注釈だけ。起票の後に、CPU の合成の絵を読む口が 1 つ増えた＝窓を出さずに面を PNG に書く `crates/areka/src/offline_dump/render.rs`（`--offline-dump`）。CPU の合成の精度を広げる形を選ぶなら、`mcp/dump_surface.rs` と同じく直す相手になる。
-- 古くなった記述: Adjacent の `mcp-receiver-bugs` は着地済み。
-- 触るファイル: wintf の `com/dxgi.rs`・`com/wuc.rs`・`ecs/graphics/systems/{surface.rs, render.rs}`・`tests/graphics/surface_pixel_equivalence_test.rs`・`tests/com/d3d11_test.rs`、文字の層の `surface.rs`（995 行＝上限の近く・足すなら新しいファイルへ）・`draw.rs`（848 行）・読み戻しのテスト群、`crates/areka-emo-present/src/display.rs`・`display_gpu_tests.rs`、（形しだいで）`blit.rs`・`offline_dump/render.rs`・`crates/areka/src/mcp/dump_balloon.rs`・`emo2_boot/balloon_background.rs`・先進坑の `pilot-balloon-asset-swap/capture.rs`。
-- 規模: M〜L のまま（測りと引数化だけなら S〜M）。着手の最初の測りで決める。
-- 先に要るもの（見直しと crate 分け）: 直に重なる見直しは `audit-wintf-runtime`・`audit-wintf-graphics-world`・`audit-emo-text-state-actor`・`audit-emo-text-layout-draw`・`audit-emo-present`、合成の精度まで含めるなら `audit-emo-compose`。`audit-areka-install-update`（`dump_balloon.rs`）・`audit-emo2-boot-spine`（`balloon_background.rs`＝本体の crate 分けの `runtime-module-untangle`・`runtime-crate-split` も待つ）・`audit-pilot`（`capture.rs`）は、読み戻しを 8 ビットへ変えて返さない形を選んだときだけ重なる。ロードマップの `audit-emo-atlas`（画像を 16 ビットのまま読むのは範囲外）と `audit-wintf-layout-widget`（当たり判定は 8 ビットのまま）は直には重ならない（後者は `wintf-d2d-composite-rules` を通して先に済む）。
-- 働きの前提: `wintf-d2d-composite-rules`・`draw-methods-canon`（どちらもまだ）。
-- 優先度の区分: D（開発者「低優先度で起票」・据え置き）。
-- 要件定義のモデル: Opus（色空間と精度の決めは `wintf-d2d-composite-rules` の口の上に乗る。新しい口は作らない）。
-- 分割の案: 無し（測りの結果で取り下げもありうる）。
-
 ## 申し送り（draw-methods-canon より）
 
 - CPU の合成は外れた（`blit.rs`・`blit_rect.rs`・CPU の α マスクは無い）。上の「一番効く所は GPU ではなく CPU の合成」の前提は今の形に合わない。
@@ -137,3 +125,15 @@
 ## 申し送り（balloon-text-visual-tree より）
 
 - 文字の層の 8 ビットの描く的は無くなった。文字は wintf の描画の木（描画面）へ載り、自前のスワップチェーンと供給面を作る口（`crates/wintf/src/com/dxgi.rs` の `create_composition_swap_chain`・`com/wuc.rs` の `create_composition_surface_for_swap_chain`）も消えた。8 ビットで固定している所のうち、文字の層の `surface.rs` とこの 2 つの口は、精度を上げる直す相手から外れる（`surface.rs` の表と裏と読み戻し用のテクスチャ・`draw.rs` の `create_d2d_target_bitmap`・`copy_rows` も消えた）。文字の層の読み戻しは wintf の `readback.rs` の `enqueue_surface_read`／`PendingSurfaceRead` を通る。残るのは wintf の描画面と合成の層。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+
+- 前提の変化: 申し送り 2 本のとおり、CPU の合成（`blit.rs`）と、文字の層の自前のスワップチェーンと供給面の口（`crates/wintf/src/com/dxgi.rs`）は無くなった。上の Current State・Approach の 3 と 4・議題 1 は今の形に合わない。`crates/areka-emo-present/src/display.rs` は今は表示の段の失敗の注入点だけ（94 行）で、画素を載せる段ではない。前提にしていた `wintf-d2d-composite-rules`・`draw-methods-canon`・`draw-methods-blend` と見直しの spec は全部着地した。
+- 今 8 ビットで固定している所: wintf の描画面（`ecs/graphics/systems/surface.rs` の `CreateDrawingSurface`）・面ごとの合成の入れ物（`ecs/graphics/composite.rs` の `create_bitmap`・`render.rs` は BeginDraw の前にここへ合成する）・まとめの作業用の絵（`ecs/graphics/visual/draw/emit.rs`）・読み戻し（`ecs/graphics/readback.rs`）・文字を焼く絵（`crates/areka-emo-text/src/viewbox_draw_record.rs` の `target_props`）。D2D の途中の精度の設定（`SetRenderingControls`）は 0 件で、共有の描く口（device context）は `ecs/graphics/core.rs` が持つ。画像の頁（`gpu_atlas.rs`）は元の絵が 8 ビットなので直す相手でない見込み。当たりの ID の描き先 `id_target.rs` は 8 ビットのまま。
+- 触るファイル: wintf `ecs/graphics/{core.rs 337, composite.rs 490, readback.rs 514, systems/surface.rs 353, visual/draw/emit.rs 552}`・emo-text `viewbox_draw_record.rs` 420＋兄弟のテスト。読み戻しを 8 ビットへ変えて返せば、`render.rs`・MCP の `dump_surface.rs`・`dump_balloon.rs` は触らない。
+- 規模: 8〜12 タスク（CPU の合成と文字の層の入れ物が外れて狭くなった）。
+- 先に要るもの: 働きの上では無し（`instant-to-interrupt-ticks` を待つ理由は無い）。`instant-to-interrupt-ticks` と共有しうるのは `systems/render.rs`・`crates/areka/src/mcp/{dump_surface.rs, dump_balloon.rs}` だけで、上の形ならどれも触らない＝「この 3 つを触らない」約束で同じウェーブに置ける。`element-clipping-option`（emo-present の `draw_nodes.rs`・`gpu_atlas.rs`・合成・焼く側）・`animated-image-import`・`shiori4-api`・`background-result-tick-wake` とは重なり 0。依存の席と emo-text の席（新しいファイル）は使わない。
+- 優先度の区分: D（開発者「低優先度で起票」）。版の段は v0.2.0。
+- 要件定義のモデル: Opus（D2D の精度の設定と入れ物の形式を今ある口に足す形・新しい境界ではない）。
+- 分割の案: 無し（測りの結果で取り下げもありうる）。測りだけで終わる形を選ぶと「測ることが本体の spec はウェーブに並べない」に当たるので、要件の段で形を決める。
+- 見つけた穴・古くなった記述: `composite.rs` の 1 画素の読み（`[u8; 4]`）と全体の読み `read_all`（1 行＝幅×4 バイト）は入れ物を 8 ビットと決めている＝入れ物を f16 にするなら変換が要る（当たり判定の α の読みもここを通る）。形式を固定で見るテストのうち `tests/graphics/surface_pixel_equivalence_test.rs` は無くなった。
