@@ -63,3 +63,8 @@
 - 区分 A・ノベルゲーム基盤の段。
 
 > **pasta の取り決めとのすり合わせの決め**（正本は `doc/ideas/play-layer-folders-2026-11-28.md` の 2.10）: areka 向けの劇は `type,play` の `.nar`、SSP でも動かす台本は `type,ghost` の `.nar` で配る。`type,ghost` で配ったものも、areka では命令でウィンドウモードに入れば同じ演出が使える。利用者の設定（窓の形・全画面の許可・役者の差し替え）は areka が持ち、物語の状態（セーブデータ）は劇の SHIORI が持つ。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 05「舞台」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/05-stage.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 3 の前半）:
+> - 劇は起動したら始めからウィンドウモードで開く。開いた時点で 1920×1080 の比で黒く描き、最初の 1 本の頭の入る命令（`\![play,stage,1,幅,高さ]`）で仮想座標系を決める（窓は開き直さない）。
+> - 劇の中で `\![play,stage,0]` が届いたら、効かせずに記録する。劇を終える意味に読まない。
+> - 配布の形（`type,play` と `type,ghost`）と、areka の側にセーブの控えを作らないことは、上の「すり合わせの決め」のとおり。文字の速さは `sakura-time-directives`、`\![play,open,識別子]` は `play-open-directive` の持ち物。
