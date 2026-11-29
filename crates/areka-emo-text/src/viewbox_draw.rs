@@ -126,8 +126,6 @@ pub struct ViewboxExecutor {
     dots_baked: usize,
     /// 決定論観測統計（常時コンパイル・[`Self::stats`] で読む）。
     stats: DrawStats,
-    /// Image/Surface 住人シームの warn 抑制フラグ（executor ごと初回のみ・防御的経路）。
-    seam_warned: bool,
     /// テスト専用: 文字を描く描画オプション（既定は [`TEXT_DRAW_OPTIONS`]）。非テストビルドには
     /// この欄が無く、本番は定数そのものを渡す（[`Self::text_draw_options`]）。
     #[cfg(test)]
@@ -190,7 +188,6 @@ impl ViewboxExecutor {
             #[cfg(test)]
             dots_baked: 0,
             stats: DrawStats::default(),
-            seam_warned: false,
             #[cfg(test)]
             text_draw_options: TEXT_DRAW_OPTIONS,
         })

@@ -118,7 +118,7 @@ fn box_owner_is_a_window_child_surface_owner_with_a_scroll_node_in_element_order
         );
         assert_eq!(
             s.world.get::<Name>(o).map(|n| n.as_str()),
-            Some("emo-text-box-surface")
+            Some(format!("emo-text-box-surface:{name}").as_str())
         );
         assert_eq!(
             s.world.get::<HitTest>(o).copied(),
@@ -192,9 +192,6 @@ fn box_scroll_only_frame_copies_and_matches_a_full_draw() {
         s.rt.has_hidden_lines_at(&s.b),
         "8 行は箱 b からあふれる前提"
     );
-    // wintf の記録の行は持ち主の名前で引くので、箱 a の名前を分ける。
-    let a = owner(&s, &s.a);
-    s.world.entity_mut(a).insert(Name::new("box-a"));
     render_frame(&mut s.world);
     let b = owner(&s, &s.b);
 

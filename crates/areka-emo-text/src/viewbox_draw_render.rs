@@ -6,7 +6,6 @@ use std::sync::Arc;
 use areka_emo_present::balloon_marker::MarkerImage;
 use bevy_ecs::world::World;
 
-use tracing::warn;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ELLIPSE, ID2D1Bitmap1, ID2D1Brush, ID2D1SolidColorBrush,
@@ -157,18 +156,7 @@ impl ViewboxExecutor {
         let (run, choice) = match &resident.content {
             ResidentContent::GlyphRun(run) => (run, None),
             ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
-            seam @ (ResidentContent::Image(_) | ResidentContent::Surface(_)) => {
-                // 呼び手は GlyphRun/Choice の行だけを渡すので通常不発の防御経路
-                // （warn は executor ごと初回のみ）。
-                if !self.seam_warned {
-                    self.seam_warned = true;
-                    warn!(
-                        resident = ?seam,
-                        "Image/Surface 住人は M1 型シームのため描画を skip する（実挙動なし）"
-                    );
-                }
-                return Ok(None);
-            }
+            ResidentContent::Image(_) | ResidentContent::Surface(_) => return Ok(None),
         };
         if run.glyphs.is_empty() {
             return Ok(None);

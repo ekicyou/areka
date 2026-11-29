@@ -295,7 +295,7 @@ fn present_actor(
         // 箱の面はシェルの窓の直接の子として、差し込み口の直後から element番号の大きい順に挿す。
         let child = match &place.place {
             TextPlace::Balloon => None,
-            TextPlace::Box(_) => {
+            TextPlace::Box(name) => {
                 let children: Vec<bevy_ecs::entity::Entity> = world
                     .get::<Children>(binding.window)
                     .map(|c| c.iter().copied().collect())
@@ -306,7 +306,7 @@ fn present_actor(
                         actor: actor.to_string(),
                     });
                 };
-                Some(index)
+                Some((index, name.as_str()))
             }
         };
         if !world
@@ -333,9 +333,10 @@ fn present_actor(
                         None => {
                             TextSurface::attach(world, &binding, physical_size, physical_offset)
                         }
-                        Some(index) => TextSurface::attach_window_child(
+                        Some((index, box_name)) => TextSurface::attach_window_child(
                             world,
                             binding.window,
+                            box_name,
                             *index,
                             physical_size,
                             physical_offset,

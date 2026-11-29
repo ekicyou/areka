@@ -126,11 +126,14 @@ impl TextSurface {
     /// 箱の文字の描画面の持ち主を、シェルの窓の `Children` の `index` 番目へ窓の直接の子として挿し
     /// （`index` が子の数を超えれば末尾）、子に送りの節を 1 つ作る。
     ///
+    /// 持ち主の名前は `emo-text-box-surface:{box_name}`（`wintf::damage` の行で箱どうしを見分ける）。
+    ///
     /// 持ち主は物理 px の `Arrangement` と字の矩形のマスクの当たり（装着の時は 0 個＝何も受けない）を持つ。
     /// 提示が [`Self::set_hit_cells`] で字の矩形へ合わせ、[`Self::release`] が部分木ごと消す。
     pub fn attach_window_child(
         world: &mut World,
         window: Entity,
+        box_name: &str,
         index: usize,
         physical_size: (u32, u32),
         physical_offset: (f32, f32),
@@ -150,7 +153,7 @@ impl TextSurface {
         let index = index.min(world.get::<Children>(window).map_or(0, |c| c.len()));
         let owner = world
             .spawn((
-                Name::new("emo-text-box-surface"),
+                Name::new(format!("emo-text-box-surface:{box_name}")),
                 Visual::default(),
                 OwnSurface,
                 physical_arrangement(physical_size, physical_offset),

@@ -369,7 +369,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
         &dead,
         || {
             called = true;
-            TextSurface::attach_window_child(&mut world, window, 0, (4, 4), (0.0, 0.0))
+            TextSurface::attach_window_child(&mut world, window, "box", 0, (4, 4), (0.0, 0.0))
         },
         &resolved.font,
         resolved.mode,

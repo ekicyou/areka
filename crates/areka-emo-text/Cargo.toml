@@ -36,9 +36,7 @@ bevy_ecs = { workspace = true }
 # のみを引く（同じ design.md の `features=["vendored-models"]` を CLI 非取込へ精緻化・`lib.rs` の budouy spike で確認済み）。
 # vendored-models＝既定日本語モデル同梱でネットワーク/ファイル I/O 不要（オフライン CI 整合・同じ spec の 8.1）。
 budouy = { version = "0.2.2", default-features = false, features = ["std", "vendored-models"] }
-# COM 層は的の bitmap の画素形式 `DXGI_FORMAT_B8G8R8A8_UNORM`（`Win32_Graphics_Dxgi_Common`）を使う。
-# workspace 既定へ `Win32_Graphics_Dxgi` を上乗せする。
-windows = { workspace = true, features = ["Win32_Graphics_Dxgi"] }
+windows = { workspace = true }
 # 下線を集める受け手（IDWriteTextRenderer）の `#[implement]`（spec: areka-P0-balloon-text-bugs 要件 3.2）。
 # 版は書かない＝ワークスペースのピン（`windows` と同じ 0.62 の系列）。0.100 系は互換が無いので取らない。
 windows-core = { workspace = true }

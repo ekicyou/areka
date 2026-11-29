@@ -52,10 +52,19 @@ pub fn make_world_with_gpu() -> World {
 
 /// 装置と WUC の資源を入れた、wintf の段を持つ世界。
 pub fn make_ecs_world_with_gpu() -> EcsWorld {
+    make_ecs_world_with(GraphicsCore::new())
+}
+
+/// [`make_world_with_gpu`] の WARP の装置の版。
+pub fn make_world_with_warp() -> World {
+    std::mem::take(make_ecs_world_with(GraphicsCore::new_warp()).world_mut())
+}
+
+fn make_ecs_world_with(core: windows::core::Result<GraphicsCore>) -> EcsWorld {
     fixture::init_com_for_this_thread();
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
+    let core = core.expect("GraphicsCore の生成に失敗");
     let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device"))
         .expect("WucGraphicsResource::new 失敗");
     world.insert_resource(core);
