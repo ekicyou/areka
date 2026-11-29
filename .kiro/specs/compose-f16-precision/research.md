@@ -172,6 +172,10 @@
 5. 途中の精度の設定を置く所（各 DC を作る所／描く直前に入れ物の側で）と、案 A・B・C のどれで形式を 1 か所に集めるか。
 6. 精度の確かめの場面（α・枚数・途中の絵の段数・k=1.5 の重ね方）。8 ビットの見本が確かに 1 段より離れる場面を選ぶ（§4.3）。
 7. 今の画素の檻の見本が動いたときの計算し直しの手順（要件 5.2）。
+8. 描画面へ写す 1 回でガンマの値を scRGB の線形へ直す道（要件 7.2）: D2D の色の管理の効果（Color management effect）・sRGB のガンマの変換の効果・自前の効果のどれか。α 掛け済みのまま直すか、一度 α を外して直すか。
+9. SDR の白の明るさの取り方と通知（要件 7.4〜7.7）: 一次情報源（`DisplayInformation` の Advanced Color の情報・`DisplayConfigGetDeviceInfo` の SDR の白の明るさ・`IDXGIOutput6::GetDesc1` など）と、変わった時点の通知（`AdvancedColorInfoChanged`・`WM_DISPLAYCHANGE`・窓の画面の移り）。白の明るさを掛けるのを写しの効果の中で行うか（White level adjustment effect）。
+10. 明るさが変わったときの描き直しを、触らない約束の `systems/render.rs` に触れずに起こす道（描き直しの印を立てる所）。満たせないなら止めて報告する（要件の境界の節）。
+11. 描画面の形式と色の尺度を 1 か所で決める置き場所（要件 7.8）。将来の 3D のスワップチェーンが同じ値を引く形。
 
 ### 7.2 Research Needed（設計の最初に WARP で測る）
 
@@ -181,6 +185,10 @@
 - f16 の `CPU_READ|CANNOT_DRAW` の写し先が作れて `Map` できるか（§4.2 の A を取るとき）。
 - GPU の浮動小数→8 ビットの丸めと CPU の四捨五入の一致（WARP で全部の f16 の値を通して比べられる。実 GPU は実 GPU のテストで）。
 - Rust の `f16` の型が rustc 1.100.1 の安定版で使えるか（使えなければ自前の短い読み解きでよい）。
+- WUC の `CreateDrawingSurface` が `R16G16B16A16Float`・α 掛け済みを受けるか（DirectComposition の `CreateSurface` は `DXGI_FORMAT_R16G16B16A16_FLOAT` を受けると文書にある）と、DWM がそれを scRGB として読むこと（実 GPU で SDR と HDR の画面の両方）。
+- 窓が HDR と SDR の画面にまたがるときの見え方（DWM の扱い）。
+
+出どころ（要件の討議で引いたもの）: [high dynamic range（Win32）](https://learn.microsoft.com/windows/win32/direct3darticles/high-dynamic-range)・[IDCompositionDevice2::CreateSurface](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice2-createsurface)・[White level adjustment effect](https://learn.microsoft.com/en-ca/windows/win32/direct2d/white-level-adjustment-effect)・[HDR tone map effect](https://learn.microsoft.com/cs-cz/windows/win32/direct2d/hdr-tone-map-effect)。
 
 ## 8. 要件の下書き・ウェーブの約束とぶつかる所
 
