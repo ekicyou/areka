@@ -188,7 +188,7 @@
   - _Dispatch: standard, effort high — 時刻を差し込んで相を揃える比べ_
   - _Requirements: 2.8, 3.1, 3.2, 3.3, 3.5, 3.6, 3.8, 8.2, 9.2, 9.7_
   - _Result: D2D の字の描きは整数ずらしで画素がずれるだけにならない件を 3.4（字の行を絵に焼いて 1:1 で置く）で直し、関門 20 本とも緑_
-- [ ] 8.3 (P) 区画・印・箱の描画面が WUC の木へ出ることを実 GPU で確かめる
+- [x] 8.3 (P) 区画・印・箱の描画面が WUC の木へ出ることを実 GPU で確かめる
   - `tests/visual_tree_surface_test.rs` で、区画・印・箱の持ち主が有効な WUC の描画面を持ち、その画素が入れ物の読み戻しと一致することを実のハードウェア GPU で固める
   - テストが実 GPU で緑
   - _Boundary: emo-text tests/visual_tree_surface_test.rs_
