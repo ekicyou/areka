@@ -239,5 +239,5 @@ seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵�
 
 ### 8.3 要件の討議での決め（2026-11-29）
 
-- 待ち 0: SSP の「待ち 0 だけを 100ms」は採らない。正典 PNG 第 3 版 11.3.6.2 節（fcTL）「If the the value of the numerator is 0 the decoder should render the next frame as quickly as possible, though viewers may impose a reasonable lower bound.」に照らすと、待ち 1ms をそのまま通しつつ 0 だけを 100ms にするのは下限でもなく、0 を 1 より遅くする＝「できるだけ早く」に反する。動く WebP は正典（RIFF container の ANMF「Frame Duration」）が「the interpretation of the Frame Duration of 0 (and often <= 10) is defined by the implementation」とするので APNG と同じに扱う。直すのは経過 0 で 1 枚目を描くことだけ（要件 6）で、2.6 節の 6-1・6-2 の比べは設計の段に残る。
+- 待ち 0: 待ち 0 のコマは飛ばす（描かない）。正典 PNG 第 3 版 11.3.6.2 節（fcTL）は待ちを「the time to display the current frame」とし、待ち 0 では「the decoder should render the next frame as quickly as possible, though viewers may impose a reasonable lower bound.」とする。出しておく時間 0 のコマを見せる義務は無く、下限は許しであって義務でない。動く WebP は正典（RIFF container の ANMF「Frame Duration」）が「the interpretation of the Frame Duration of 0 (and often <= 10) is defined by the implementation」とするので APNG と同じに扱う。コマ飛ばしは絶対時刻に応じた絵を出す dola の流儀と同じ。SSP の「待ち 0 だけを 100ms」は SSP の選び方で採らず、§8 に違いを記す。今の areka（経過 0 で 2 枚目）は正典どおりで、2026-10-23 の件は不具合でないと決めた。2.6 節の 6-1・6-2 の直しは要らない（決まりをテストで固定するだけ）。
 - そのほかの議題は 8.2 節の測りどおり（外形だけは areka のほかの pattern定義と同じ範囲で数え、SSP との違いを §8 に書く）。
