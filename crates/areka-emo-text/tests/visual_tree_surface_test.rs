@@ -6,7 +6,7 @@
 //! - `VisualGraphics` が有効で、その見た目が窓の見た目の子として木に付いている。
 //! - `SurfaceGraphics` が有効な WUC の描画面を持ち、見た目（`SpriteVisual`）の刷毛がその描画面の刷毛。
 //! - WUC の描画面の画素（`ICompositionDrawingSurfaceInterop2::CopySurface` で読む・テストの確かめ方）が
-//!   入れ物の読み戻しとバイトで一致し、字か矢印の墨を持つ。
+//!   8 ビットへ戻すと入れ物の読み戻しと 1 段以内で、字か矢印の墨を持つ。
 
 #[path = "support/mod.rs"]
 mod support;
@@ -42,10 +42,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
     D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
 use windows::core::Interface;
+use wintf::ecs::color::{BlendSpace, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::world::Composition;
 use wintf::ecs::{DPI, GraphicsCore, SurfaceGraphics, VisualGraphics};
 
@@ -59,7 +59,7 @@ fn bitmap(
 ) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format: SURFACE_FORMAT.dxgi,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -72,7 +72,8 @@ fn bitmap(
     unsafe { dc.CreateBitmap(size, None, 0, &props) }.expect("CreateBitmap")
 }
 
-/// WUC の描画面を D2D のビットマップへ写し、行を幅×4 に詰めた BGRA で返す。
+/// WUC の描画面（scRGB の f16）を D2D のビットマップへ写し、8 ビットのガンマの値へ直して行を幅×4 に詰めた
+/// BGRA で返す（白の倍率 1.0 の描画面だけ）。
 fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
     let graphics = world
         .get::<SurfaceGraphics>(owner)
@@ -84,9 +85,7 @@ fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         .expect("ICompositionDrawingSurfaceInterop2");
     let size = graphics.size;
     let device = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
-    let row = size.0 as usize * 4;
-    let mut bytes = vec![0u8; row * size.1 as usize];
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * 高さ` バイトを指す。
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの高さの行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         let dc = device
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
@@ -103,16 +102,12 @@ fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
             .CopyFromBitmap(None, &target, None)
             .expect("CopyFromBitmap");
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
-        for y in 0..size.1 as usize {
-            std::ptr::copy_nonoverlapping(
-                mapped.bits.add(y * mapped.pitch as usize),
-                bytes.as_mut_ptr().add(y * row),
-                row,
-            );
-        }
+        let len = (size.1 as usize).saturating_sub(1) * mapped.pitch as usize + size.0 as usize * 8;
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let bytes = rows_to_bgra8(rows, mapped.pitch, size, BlendSpace::Linear);
         staging.Unmap().expect("Unmap");
+        bytes
     }
-    bytes
 }
 
 /// wintf の描画の段の後に `Composition` の段を回す（`error!` は 0）。
@@ -160,9 +155,13 @@ fn assert_on_wuc_tree(world: &World, window: Entity, owner: Entity, what: &str) 
     let wuc = read_wuc_surface(world, owner);
     let container = read_container(world, owner);
     assert_eq!(wuc.len(), (w * h * 4) as usize, "{what}: WUC の画素の長さ");
+    let far = wuc
+        .iter()
+        .zip(&container)
+        .position(|(w, c)| w.abs_diff(*c) > 1);
     assert!(
-        wuc == container,
-        "{what}: WUC の描画面の画素が入れ物の読み戻しと違う"
+        far.is_none(),
+        "{what}: WUC の描画面の画素が入れ物の読み戻しから 1 段より離れている（{far:?} バイト目）"
     );
     assert!(opaque_count(&wuc) > 0, "{what}: WUC の描画面に墨が無い");
 }

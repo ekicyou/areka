@@ -10,6 +10,7 @@ use super::builder::*;
 use super::command::DrawCommand;
 use super::emit::emit;
 use crate::com::d3d11::d3d11_create_device;
+use crate::ecs::graphics::color::{BlendSpace, rows_to_bgra8};
 use crate::numerics::Aabb;
 use bevy_ecs::system::SystemState;
 use std::mem::ManuallyDrop;
@@ -576,28 +577,17 @@ pub(crate) fn draw_to_pixels(
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
-    draw_to_pixels_as(
-        w,
-        h,
-        root_transform,
-        draw,
-        crate::ecs::graphics::color::INTERMEDIATE_FORMAT,
-    )
+    draw_to_pixels_as(w, h, root_transform, draw, BlendSpace::Srgb)
 }
 
-/// [`draw_to_pixels`] の的を今の描画面と同じ 8 ビットの形式にした形。
-pub(crate) fn draw_to_8bit_pixels(
+/// [`draw_to_pixels`] の的を描画面と同じ scRGB の線形の値として読み、8 ビットのガンマの値へ直す形。
+pub(crate) fn draw_to_linear_pixels(
     w: u32,
     h: u32,
+    root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
-    draw_to_pixels_as(
-        w,
-        h,
-        Matrix3x2::identity(),
-        draw,
-        DXGI_FORMAT_B8G8R8A8_UNORM,
-    )
+    draw_to_pixels_as(w, h, root_transform, draw, BlendSpace::Linear)
 }
 
 fn draw_to_pixels_as(
@@ -605,9 +595,9 @@ fn draw_to_pixels_as(
     h: u32,
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
-    format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+    blend: BlendSpace,
 ) -> Pixels {
-    use crate::ecs::graphics::color::{BlendSpace, rows_to_bgra8};
+    let format = crate::ecs::graphics::color::INTERMEDIATE_FORMAT;
     let dc = warp_dc();
     let target = make_bitmap_as(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None, format);
     let staging = make_bitmap_as(
@@ -618,12 +608,7 @@ fn draw_to_pixels_as(
         None,
         format,
     );
-    let texel = if format == DXGI_FORMAT_B8G8R8A8_UNORM {
-        4
-    } else {
-        8
-    };
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×`texel` バイト。
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         dc.SetTarget(&target);
         dc.BeginDraw();
@@ -634,16 +619,9 @@ fn draw_to_pixels_as(
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
-        let len = (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * texel;
+        let len = (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * 8;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let bytes = if texel == 4 {
-            rows.chunks(mapped.pitch as usize)
-                .flat_map(|row| &row[..w as usize * 4])
-                .copied()
-                .collect()
-        } else {
-            rows_to_bgra8(rows, mapped.pitch, (w, h), BlendSpace::Srgb)
-        };
+        let bytes = rows_to_bgra8(rows, mapped.pitch, (w, h), blend);
         staging.Unmap().unwrap();
         Pixels { width: w, bytes }
     }

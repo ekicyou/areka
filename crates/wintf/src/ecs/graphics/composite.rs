@@ -1,12 +1,15 @@
 //! 描画面ごとの入れ物。描画面 1 枚の合成の結果を持ち、合成と写しの
 //! 手順を持つ（WUC と ECS を知らない）。本番の係（`render_surface`）と WARP のテストが同じ手順を呼ぶ。
 
-use super::color::{INTERMEDIATE_FORMAT, SurfaceTone, rows_to_bgra8, to_bgra8};
+use super::color::{INTERMEDIATE_FORMAT, SurfaceTone, prepare_dc, rows_to_bgra8, to_bgra8};
+use super::color_effects::present_image;
 use super::damage::{ComposePlan, FullReason, PartialPlan, PlanInput, RegionShift, plan};
 use super::visual::{DamageEntry, DrawCommand, GroupWork, PxRect, emit, emit_within, entries};
+use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use tracing::error;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -43,11 +46,14 @@ pub(crate) struct SurfaceComposite {
     /// まとめの作業用の絵と DC（入れ物と同じ寿命・装置の失いで入れ物ごと捨てる）。
     group_work: GroupWork,
     tone: SurfaceTone,
+    /// 写しの効果を作れず、描画面の更新の範囲を透明のまま終えた。
+    present_lost: Cell<bool>,
 }
 
 // SAFETY: 入れ物と写し先とまとめの作業用の絵と DC は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列（GraphicsCore の装置）の
 // 資源で、同じ工場の系列への COM 呼び出しは D2D が内部で直列化する。写し先と控えは `Mutex` の中に置き、
-// 世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。
+// 世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印は UI スレッドの係の
+// 写し（`copy_to`・`copy_rect_to`）と読み（`presented`）でだけ触る。
 unsafe impl Send for SurfaceComposite {}
 unsafe impl Sync for SurfaceComposite {}
 
@@ -171,6 +177,7 @@ impl SurfaceComposite {
             presented: false,
             group_work: GroupWork::default(),
             tone: SurfaceTone::default(),
+            present_lost: Cell::new(false),
         })
     }
 
@@ -198,9 +205,9 @@ impl SurfaceComposite {
         (px.to_bits(), py.to_bits()) == (x.to_bits(), y.to_bits())
     }
 
-    /// 前の合成の入れ物を描画面へ写し終えたか（新しい入れ物は偽）。
+    /// 前の合成の入れ物を描画面へ写し終えたか（新しい入れ物と、写しを失った入れ物は偽）。
     pub(crate) fn presented(&self) -> bool {
-        self.presented
+        self.presented && !self.present_lost.get()
     }
 
     /// 合成か Skip・PresentOnly を終えた回に控えを置き換える。`composed` なら `presented` を偽にする。
@@ -378,10 +385,53 @@ impl SurfaceComposite {
         }
     }
 
-    /// `dst`（`BeginDraw` の中の DC）を透明に塗り、入れ物を整数の `offset` に `NEAREST_NEIGHBOR`・
-    /// `SOURCE_OVER` で 1 度描く。入れ物は読むだけ。失敗は `dst` の `EndDraw` に出る。
+    /// `dst`（`BeginDraw` の中の DC）を透明に塗り、入れ物を写しの効果の列に通して整数の `offset` に
+    /// `NEAREST_NEIGHBOR`・`SOURCE_OVER` で 1 度描く。入れ物は読むだけ。描く失敗は `dst` の `EndDraw` に出る。
     pub(crate) fn copy_to(&self, dst: &ID2D1DeviceContext, offset: POINT) {
-        self.draw_intermediate(dst, offset);
+        prepare_dc(dst);
+        // SAFETY: Windows API 境界。
+        unsafe {
+            dst.SetTransform(&Matrix3x2::identity());
+            dst.Clear(Some(&D2D1_COLOR_F::default()));
+        }
+        self.present(dst, offset, None);
+    }
+
+    /// 透明に塗った後の `dst` へ、入れ物（`src` があればその範囲）を写しの効果の列に通して `offset` へ描く。
+    /// 効果を作れなければ塗った透明のまま終え、写しを失った印を立てる。
+    fn present(&self, dst: &ID2D1DeviceContext, offset: POINT, src: Option<&D2D_RECT_F>) {
+        // shortcut: 写すたびに効果を作る、写しの時間が測りで目立ったら同じ装置の DC で使い回せるか確かめて入れ物に控える
+        match present_image(dst, &self.bitmap, self.tone) {
+            Ok(image) => {
+                // SAFETY: Windows API 境界。
+                unsafe {
+                    dst.DrawImage(
+                        &image,
+                        Some(&Vector2 {
+                            X: offset.x as f32,
+                            Y: offset.y as f32,
+                        }),
+                        src.map(|r| r as *const _),
+                        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                        D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                    );
+                }
+                self.present_lost.set(false);
+            }
+            Err(err) => self.lose_present(&err),
+        }
+    }
+
+    pub(super) fn lose_present(&self, err: &windows::core::Error) {
+        error!(
+            size = ?self.size,
+            generation = self.generation,
+            stage = "present_image",
+            error = ?err,
+            hresult = format_args!("0x{:08X}", err.code().0),
+            "copy to drawing surface failed: cleared to transparent"
+        );
+        self.present_lost.set(true);
     }
 
     /// [`Self::copy_to`] と同じ置き方で、色を変えずに描く（読み戻し用）。
@@ -404,14 +454,15 @@ impl SurfaceComposite {
     }
 
     /// `dst`（部分の矩形 `rect` で `BeginDraw` した DC）の `offset` から `rect` の大きさを透明に塗り、
-    /// 入れ物の `rect` を `offset` へ `NEAREST_NEIGHBOR`・`SOURCE_OVER` で 1 度描く。
-    /// `offset` は `rect` の左上が来る位置。入れ物は読むだけ。失敗は `dst` の `EndDraw` に出る。
+    /// 入れ物の `rect` を写しの効果の列に通して `offset` へ `NEAREST_NEIGHBOR`・`SOURCE_OVER` で 1 度描く。
+    /// `offset` は `rect` の左上が来る位置。入れ物は読むだけ。効果を作れないときは [`Self::copy_to`] と同じ。
     pub(crate) fn copy_rect_to(&self, dst: &ID2D1DeviceContext, rect: PxRect, offset: POINT) {
         let (x, y) = (offset.x as f32, offset.y as f32);
         let (w, h) = (
             (rect.right - rect.left) as f32,
             (rect.bottom - rect.top) as f32,
         );
+        prepare_dc(dst);
         // SAFETY: Windows API 境界。
         unsafe {
             dst.SetTransform(&Matrix3x2::identity());
@@ -426,20 +477,19 @@ impl SurfaceComposite {
                 D2D1_ANTIALIAS_MODE_ALIASED,
             );
             dst.Clear(Some(&D2D1_COLOR_F::default()));
-            dst.DrawImage(
-                &self.bitmap,
-                Some(&Vector2 { X: x, Y: y }),
-                Some(&D2D_RECT_F {
-                    left: rect.left as f32,
-                    top: rect.top as f32,
-                    right: rect.right as f32,
-                    bottom: rect.bottom as f32,
-                }),
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                D2D1_COMPOSITE_MODE_SOURCE_OVER,
-            );
-            dst.PopAxisAlignedClip();
         }
+        self.present(
+            dst,
+            offset,
+            Some(&D2D_RECT_F {
+                left: rect.left as f32,
+                top: rect.top as f32,
+                right: rect.right as f32,
+                bottom: rect.bottom as f32,
+            }),
+        );
+        // SAFETY: Windows API 境界。上で積んだ切り抜きを外す。
+        unsafe { dst.PopAxisAlignedClip() };
     }
 
     /// 1 画素（座標は呼び手が範囲の内と確かめ済み・世代は 1 以上）。`(x, y, 世代)` が控えと同じなら

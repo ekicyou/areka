@@ -18,11 +18,11 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
     D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
+use wintf::ecs::color::{BlendSpace, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::layout::{Arrangement, GlobalArrangement, Offset, Size as LayoutSize};
 use wintf::ecs::world::{EcsWorld, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
@@ -147,7 +147,7 @@ fn bitmap(
 ) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format: SURFACE_FORMAT.dxgi,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -160,7 +160,8 @@ fn bitmap(
     unsafe { dc.CreateBitmap(size, None, 0, &props) }.expect("CreateBitmap")
 }
 
-/// WUC の描画面を D2D のビットマップへ写し、行を幅×4 に詰めた BGRA で返す。
+/// WUC の描画面（scRGB の f16）を D2D のビットマップへ写し、8 ビットのガンマの値へ直して行を幅×4 に詰めた
+/// BGRA で返す（白の倍率 1.0 の描画面だけ）。
 pub(crate) fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
     let surface = world
         .get::<SurfaceGraphics>(owner)
@@ -171,9 +172,7 @@ pub(crate) fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         .expect("ICompositionDrawingSurfaceInterop2");
     let size = world.get::<SurfaceGraphics>(owner).unwrap().size;
     let device = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
-    let row = size.0 as usize * 4;
-    let mut bytes = vec![0u8; row * size.1 as usize];
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * 高さ` バイトを指す。
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの高さの行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         let dc = device
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
@@ -190,16 +189,12 @@ pub(crate) fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
             .CopyFromBitmap(None, &target, None)
             .expect("CopyFromBitmap");
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
-        for y in 0..size.1 as usize {
-            std::ptr::copy_nonoverlapping(
-                mapped.bits.add(y * mapped.pitch as usize),
-                bytes.as_mut_ptr().add(y * row),
-                row,
-            );
-        }
+        let len = (size.1 as usize).saturating_sub(1) * mapped.pitch as usize + size.0 as usize * 8;
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let bytes = rows_to_bgra8(rows, mapped.pitch, size, BlendSpace::Linear);
         staging.Unmap().expect("Unmap");
+        bytes
     }
-    bytes
 }
 
 fn near(actual: [u8; 4], expected: [u8; 4]) -> bool {
@@ -207,7 +202,7 @@ fn near(actual: [u8; 4], expected: [u8; 4]) -> bool {
 }
 
 /// ブレンドの節と不透明度 0.5 の節を含む木を描くと、`error!` が 0 で描き直しが続かず、
-/// WUC の描画面の画素が入れ物の画素とバイトで一致し、1 画素の読み戻しが答えの点の値を返す
+/// f16 で作られた WUC の描画面の画素を 8 ビットへ戻すと入れ物の画素と 1 段以内で、1 画素の読み戻しが答えの点の値を返す
 #[test]
 fn composite_reaches_wuc_surface_on_real_gpu() {
     crate::common::on_gpu_owner_thread(move || {
@@ -239,6 +234,13 @@ fn composite_reaches_wuc_surface_on_real_gpu() {
             .changed;
         assert!(dirty.get() < this_run.get(), "描き直しが続いている");
 
+        let drawing = world
+            .get::<SurfaceGraphics>(owner)
+            .unwrap()
+            .surface()
+            .expect("WUC surface");
+        assert_eq!(drawing.PixelFormat().unwrap(), SURFACE_FORMAT.wuc);
+        assert_eq!(drawing.AlphaMode().unwrap(), SURFACE_FORMAT.alpha);
         let wuc = read_wuc_surface(world, owner);
         let (image, outer, half, blended) = world
             .run_system_once(move |readback: SurfaceReadback| {
@@ -259,7 +261,7 @@ fn composite_reaches_wuc_surface_on_real_gpu() {
             panic!("入れ物を読めない: {image:?}");
         };
         assert_eq!((width, height), (SIZE, SIZE));
-        assert!(bytes == wuc, "WUC の描画面の画素が入れ物の画素と違う");
+        assert_near_all(&wuc, &bytes, width, "WUC の描画面と入れ物");
 
         // 赤だけ・赤に青 0.5・その上に黄の MULTIPLY（α 掛け済みの BGRA・±1）
         let expect = [
@@ -416,13 +418,33 @@ fn assert_same(got: &[u8], want: &[u8], width: u32, what: &str) {
     }
 }
 
+/// 描画面（scRGB を 8 ビットへ戻した値）と入れ物の読み戻しが全部の画素で ±1（違えば最初の画素の座標と値を出す）。
+fn assert_near_all(wuc: &[u8], composite: &[u8], width: u32, what: &str) {
+    assert_eq!(wuc.len(), composite.len(), "{what}: 大きさが違う");
+    let far = wuc
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(composite.as_chunks::<4>().0)
+        .position(|(&w, &c)| !near(w, c));
+    if let Some(px) = far {
+        let (x, y) = (px % width as usize, px / width as usize);
+        let at = px * 4;
+        panic!(
+            "{what}: ({x},{y}) が 1 段より離れている: {:?} 見本 {:?}",
+            &wuc[at..at + 4],
+            &composite[at..at + 4]
+        );
+    }
+}
+
 /// 同じ装置の描画面 2 枚で、範囲だけの道と初めから全部の道の答えをバイトで比べる。
 ///
 /// 1. 持ち主 A を `build` の形で全部で描いて写す。
 /// 2. A を `change` で変え、同じ回に B（`build` → `change` の形・作りたて）を足して描く。A は範囲だけの道
 ///    （`want_shift` なら平行移動の写しも）で、描画面へ写したのは全面より狭い範囲。B は全部。A と B の
 ///    入れ物と WUC の描画面の画素がバイトで一致する（A の写した範囲の外が前の写しのまま残らなければここで
-///    違う）。A の画面は 1 の画面から変わっている。
+///    違う）。A の WUC の描画面は A の入れ物と 1 段以内。A の画面は 1 の画面から変わっている。
 /// 3. A に描き直しの印だけを立てて描く。何もしない回で、入れ物と描画面の画素は前のまま。
 fn check_partial_matches_full(s: f32, build: Build, change: Change, want_shift: bool) {
     crate::common::on_gpu_owner_thread(move || {
@@ -460,7 +482,7 @@ fn check_partial_matches_full(s: f32, build: Build, change: Change, want_shift: 
         let a_bytes = composite_bytes(world, a);
         assert_same(&a_bytes, &composite_bytes(world, b), width, "入れ物");
         assert_same(&a_wuc, &read_wuc_surface(world, b), width, "WUC の描画面");
-        assert_same(&a_wuc, &a_bytes, width, "A の WUC の描画面と入れ物");
+        assert_near_all(&a_wuc, &a_bytes, width, "A の WUC の描画面と入れ物");
         assert!(a_wuc != before, "動かした節が画面に出ていない");
 
         world.increment_change_tick();

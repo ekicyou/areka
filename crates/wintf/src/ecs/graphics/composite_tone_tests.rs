@@ -2,8 +2,9 @@
 
 use super::color::{BlendSpace, INTERMEDIATE_FORMAT, SurfaceTone};
 use super::composite::SurfaceComposite;
+use super::visual::PxRect;
 use super::visual::emit_test_support::*;
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{E_FAIL, POINT};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::Matrix3x2;
 
@@ -91,23 +92,66 @@ fn white_scale_does_not_change_reads() {
 }
 
 #[test]
-fn copy_to_8bit_target_gives_todays_gamma_bytes() {
-    let comp = composed();
-    let copied = draw_to_8bit_pixels(8, 8, |dst| comp.copy_to(dst, POINT { x: 2, y: 3 }));
-    assert_eq!(copied.at(3, 4), [0, 128, 0, 128]);
-    assert_eq!(copied.at(4, 5), [0, 128, 0, 128]);
+fn copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes() {
+    let mut comp = composed();
+    let offset = POINT { x: 2, y: 3 };
+    let copied =
+        draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));
+    pixel_near(&copied, [0, 128, 0, 128], 3, 4);
+    pixel_near(&copied, [0, 128, 0, 128], 4, 5);
     assert_eq!(copied.at(2, 3), CLEAR);
     assert_eq!(copied.at(0, 0), CLEAR);
+    // 白の倍率 3 は色だけに掛かる（0.5 の緑が 1.5 になって 255 に切られ、α は 128 のまま）。
+    comp.set_tone(SurfaceTone {
+        blend: BlendSpace::Srgb,
+        white_scale: 3.0,
+    });
+    let raw = draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));
+    assert_eq!(raw.at(3, 4), [0, 255, 0, 128]);
+}
+
+#[test]
+fn copy_rect_to_writes_scrgb_inside_rect() {
+    let comp = composed();
+    let rect = PxRect {
+        left: 1,
+        top: 1,
+        right: 3,
+        bottom: 2,
+    };
+    let copied = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| {
+        comp.copy_rect_to(dst, rect, POINT { x: 5, y: 5 })
+    });
+    pixel_near(&copied, [0, 128, 0, 128], 5, 5);
+    pixel_near(&copied, [0, 128, 0, 128], 6, 5);
+    assert_eq!(copied.at(5, 6), CLEAR);
 }
 
 #[test]
 fn draw_intermediate_places_like_copy_to() {
     let comp = composed();
     let offset = POINT { x: 2, y: 3 };
-    let copied = draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));
+    let copied =
+        draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));
     let drawn = draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| {
         comp.draw_intermediate(dst, offset)
     });
-    assert_eq!(copied.bytes, drawn.bytes);
+    for y in 0..8 {
+        for x in 0..8 {
+            pixel_near(&copied, drawn.at(x, y), x, y);
+        }
+    }
     assert_eq!(drawn.at(3, 4), [0, 128, 0, 128]);
+}
+
+#[test]
+fn lost_present_keeps_presented_false_until_next_copy() {
+    let mut comp = composed();
+    comp.lose_present(&windows::core::Error::from(E_FAIL));
+    comp.mark_presented();
+    assert!(!comp.presented());
+    draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| {
+        comp.copy_to(dst, POINT::default())
+    });
+    assert!(comp.presented());
 }
