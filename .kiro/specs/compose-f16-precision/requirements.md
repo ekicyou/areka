@@ -10,7 +10,7 @@
 
 ## Introduction
 
-本仕様は、areka の描画（wintf の Direct2D の合成）を、f16 を土台にした形へ移す。f16 は 3D の描画とゲームで主流の形式で、線形の色の計算と HDR の明るさ（1.0 を超える値）を持てる。areka はこの形を、途中の精度を上げるためだけでなく、将来 3D の描画を受け入れる土台として採る。採るかどうかを測って決めるのではなく、f16 で差が出る場面を確かめの題にする。
+本仕様は、areka の描画（wintf の Direct2D の合成）を、f16 を土台にした形へ移す。f16 は 3D の描画とゲームで主流の形式で、線形の色の計算と HDR の明るさ（1.0 を超える値）を持てる。areka はこの形を、途中の精度を上げるためだけでなく、将来 3D の描画を受け入れる土台として採る。採るかどうかを測って決めるのではなく、f16 で差が出る場面を確かめの題にする。この仕様は最後まで実装してから問題点を見て、採るかどうかを決める（どうしようもない破綻が出たときだけ取り下げる）。途中の段で見つかった難しさは、取り下げの理由にせず、その段で解いて進める。
 
 色は二つの段で持つ。
 
@@ -53,7 +53,7 @@
   - 当たり判定の作り（閾値 128 の判定・抜き色と自前 α の 8 ビットの一致）。
   - 描画メソッドの追加そのもの。
   - ukadoc の語の意味を変えること・SSP の画面の実測を写すこと。
-- **同じウェーブとの約束（ファイルの境界）**: この仕様は、wintf の `crates/wintf/src/ecs/graphics/systems/render.rs`・本体の `crates/areka/src/mcp/dump_surface.rs`・`crates/areka/src/mcp/dump_balloon.rs`・emo-present の `crates/areka-emo-present/src/gpu_atlas.rs`・`crates/areka-emo-present/src/draw_nodes.rs` に触らない。どの `Cargo.toml` にも触らない（依存を足さない）。読み戻しは途中の入れ物を読み、8 ビットへ直して返すことで、これらの読み手の形を変えずに済ませる。SDR の白の明るさが変わったときの描き直し（Requirement 7）や、線形を宣言したシェルの絵のガンマを外す所（Requirement 8）を、これらのファイルに触らずに満たせないと設計で分かったときは、そこで止めて報告する。シェルの `descript.txt` を読む所が同じウェーブの `animated-image-import` の触るファイル（`areka-parsers` の `shell/{model,decode}.rs`・emo-atlas の `manifest.rs`）に重なるときは、触る順をそのセッションと相談する。
+- **同じウェーブとの約束（ファイルの境界）**: この仕様は、wintf の `crates/wintf/src/ecs/graphics/systems/render.rs`・本体の `crates/areka/src/mcp/dump_surface.rs`・`crates/areka/src/mcp/dump_balloon.rs`・emo-present の `crates/areka-emo-present/src/gpu_atlas.rs`・`crates/areka-emo-present/src/draw_nodes.rs` に触らない。どの `Cargo.toml` にも触らない（依存を足さない）。読み戻しは途中の入れ物を読み、8 ビットへ直して返すことで、これらの読み手の形を変えずに済ませる。SDR の白の明るさが変わったときの描き直し（Requirement 7）や、線形を宣言したシェルの絵のガンマを外す所（Requirement 8）を、これらのファイルに触らずに満たせないと設計で分かったときは、仕様を止めずに、触る順をそのファイルを触る spec のセッションと相談して進める。シェルの `descript.txt` を読む所が同じウェーブの `animated-image-import` の触るファイル（`areka-parsers` の `shell/{model,decode}.rs`・emo-atlas の `manifest.rs`）に重なるときは、触る順をそのセッションと相談する。
 - **Adjacent expectations**:
   - 合成の手順（何をどの重ね方で描くか）は、完了 `draw-methods-canon`・`draw-methods-blend`・`wintf-d2d-composite-rules` の決めのまま。この仕様は入れ物の精度と出口の色の尺度だけを変え、描く順・重ね方・描き直しの範囲の決め方を変えない。
   - フェードの spec（`text-reveal-fade`・`balloon-scroll-fade`・`element-animation-easing`）は、この仕様の後に、同じ口のまま精度の上がった途中の入れ物を使う。この仕様はフェードの働きを足さない。
