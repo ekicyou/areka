@@ -33,7 +33,7 @@
 - **シェルとバルーンに設計上の違いは無い**。面の種類で能力を仕切らない。
 - 置くだけで動く自動アニメーション（element定義の動く絵）はファイルの繰り返し回数を守るが、`import` は正典どおり回数を使わない。この違いは `doc/COMPAT_ARCHITECTURE.md` §8 に並べて書く。
 
-本文の語: 「`import` の pattern定義」は描画メソッドが `import` の pattern定義の行。「`import` の画像」はその行の欄 2 が名指しする画像ファイル。「取り込んだアニメーション」は `import` の pattern定義を含むアニメーション（`animation*` の 1 本）の、その pattern定義が描く絵の動き。「冒頭の待ち」は pattern定義のウエイト。「コマの待ち」は動く絵のファイルがコマごとに持つ待ち時間。「経過 0」はアニメーションが始まった瞬間（まだ時間が過ぎていない時点）。「合成の答え」はサーフェスを組んだ結果の絵（画面に出る絵）。「仮定」は brief から決めきれず討議で確かめる下書きの置き方で、末尾の「討議で確かめること」の番号を添える。
+本文の語: 「`import` の pattern定義」は描画メソッドが `import` の pattern定義の行。「`import` の画像」はその行の欄 2 が名指しする画像ファイル。「取り込んだアニメーション」は `import` の pattern定義を含むアニメーション（`animation*` の 1 本）の、その pattern定義が描く絵の動き。「冒頭の待ち」は pattern定義のウエイト。「コマの待ち」は動く絵のファイルがコマごとに持つ待ち時間。「経過 0」はアニメーションが始まった瞬間（まだ時間が過ぎていない時点）。「合成の答え」はサーフェスを組んだ結果の絵（画面に出る絵）。
 
 ## Boundary Context
 
@@ -49,7 +49,7 @@
   - 置くだけで動く自動アニメーションと interval `always` の仕組みそのもの（完了 `animated-image-playback`）。本仕様はその上に `import` を載せるだけで、自動アニメーションの見え方（繰り返し回数を守ることなど）を変えない。
   - interval の抽選の確率・間隔（`seriko-trigger-intervals` ほか）。
   - element定義のオプション（`--clipping` ほか・`element-clipping-option`）・描画メソッド `base`（完了 `element-base-method`）・ほかの描画メソッドの見え方（完了 `draw-methods-canon`・`draw-methods-blend`）。
-  - SERIKO 1.x の旧い書式（`seriko-legacy-pattern-format`）。旧い書式の `import` は旧い書式を読む spec の持ち分とする（仮定・討議 6）。
+  - SERIKO 1.x の旧い書式（`seriko-legacy-pattern-format`）。旧い書式の `import` は旧い書式を読む spec の持ち分とする。
   - 動く GIF を動かすこと（対応しない）。
 - **Adjacent expectations**:
   - 上流（どれも完了・決めはそのまま引き継ぐ）: `animated-image-decode`（動く絵の全コマの読み込みと 3 つの上限）・`animated-image-playback`（動く絵をコマの列の子へ分解し部品の時計で回す仕組み・経過 0 の絵・外形・時刻の決め）・`surface-element-nesting`（部品の入れ子と独立した時計）・`draw-methods-canon`（描けるかの 1 か所の門・描く計画・画面と同じ合成の答えを読むクリックの透過と `dump_surface`）・`extent-element-offset`（画像と動く絵の子の element の X,Y を外形に数える）。
@@ -78,7 +78,7 @@
 #### Acceptance Criteria
 
 1. The areka shall `import` の pattern定義だけが名指しする画像ファイル（element定義にも `surface*.png` にも現れないファイル）も読み込み、焼く。
-2. The areka shall `import` のファイル名を、element定義のファイル名と同じ規則で、シェルのフォルダの中のファイルへ解く（仮定・討議 5）。
+2. The areka shall `import` のファイル名を、element定義のファイル名と同じ規則で、シェルのフォルダの中のファイルへ解く（シェルのフォルダからの相対・同じ比べ方・シェルのフォルダの外を指す名と拡張子を省いた名も element定義と同じ扱い）。
 3. The areka shall `import` の画像に、読み込みの側の 3 つの上限（コマの枚数・絵 1 つの画素の量・シェルの合計の画素の量）を、element定義の動く絵と同じに効かせる。
 4. If `import` の画像が上限を超えるとき, the areka shall element定義の動く絵が上限を超えたときと同じ扱いと記録にする。
 5. When 同じ画像が複数の `import` の pattern定義や element定義から名指しされるとき, the areka shall その画像を 1 回だけ読み込み、焼く。
@@ -93,9 +93,9 @@
 2. When 取り込んだアニメーションが始まったとき, the areka shall 冒頭の待ちだけ待ってから 1 枚目のコマを表示し、以後はコマの待ちで次のコマへ進める。
 3. The areka shall 冒頭の待ちとコマの待ちを丸めず、画面の更新が遅れたときは過ぎた時間の分だけコマを進める（遅れた分を後へずらさない）。
 4. The areka shall 取り込んだアニメーションをいつ始め、繰り返すかを、そのアニメーションの interval だけで決め、`import` の画像のファイルが持つ繰り返し回数を使わない。
-5. While 取り込んだアニメーションの interval が `always` であるとき, the areka shall 最後のコマの後に頭（冒頭の待ちを含む）へ戻って終わりなく繰り返す。
+5. While 取り込んだアニメーションの interval が `always` であるとき, the areka shall 最後のコマの後に頭（冒頭の待ちを含む）へ戻って終わりなく繰り返し、1 周の長さを「冒頭の待ち＋全部のコマの待ち（最後のコマの待ちを含む）」とする（SSP 2.9.23 の測り・research.md 8 節と同じ）。
 6. When 取り込んだアニメーションの interval が `always` 以外の語（抽選の語・`bind`・`runonce`・台本やイベントから始める語など）であるとき, the areka shall きっかけ 1 回につき冒頭の待ちと全部のコマを 1 回再生し、次のきっかけを待つ。
-7. When 取り込んだアニメーションの再生が終わったとき, the areka shall その後の絵を、`import` でない pattern定義だけのアニメーションが終わったときと同じ規則で扱う（仮定・討議 3）。
+7. When 取り込んだアニメーションの再生が終わったとき, the areka shall その後の絵を、`import` でない pattern定義だけのアニメーションが終わったときと同じ規則で扱う（最後のコマを残し、`-1` の pattern定義に着いたら消す）。2 周目の冒頭の待ちの間と、次の pattern定義の待ちの間も、取り込んだ絵の最後のコマを残す。
 8. The areka shall 取り込んだアニメーションを、同じサーフェスのほかのアニメーションと並べて動かし、互いに止めない。
 9. When 同じ画像を element定義と `import` の pattern定義の両方で使うとき, the areka shall 2 つを別々の動きとして回し、一方の始まり・繰り返し回数・今のコマが他方に移らない。
 10. When 同じ画像を複数の `import` の pattern定義（別々のアニメーション）で使うとき, the areka shall それぞれを別々の動きとして回す。
@@ -107,11 +107,11 @@
 #### Acceptance Criteria
 
 1. The areka shall 取り込んだ絵のコマを、コマの左上が pattern定義の X,Y に来る位置に、`overlay` と同じ重ね方で描く。
-2. The areka shall 取り込んだ絵の重なりの順を、同じサーフェスのほかのアニメーションと同じ規則（アニメーションの番号の順）で決める（仮定・討議 4）。
-3. When 取り込んだアニメーションが冒頭の待ちの途中にある、またはまだ始まっていないとき, the areka shall そのアニメーションの絵を描かない（仮定・討議 3）。
+2. The areka shall 取り込んだ絵の重なりの順を、同じサーフェスのほかのアニメーションと同じ規則（アニメーションの番号の順）で決める。
+3. When 取り込んだアニメーションの 1 周目の冒頭の待ちの途中にある、またはまだ始まっていないとき, the areka shall そのアニメーションの絵を描かない。
 4. The areka shall 取り込んだ絵の入った合成の答えを、画面・`dump_surface`・書き出し（オフラインの面の書き出し）で同じ画素にし、窓が透けて見える所のクリックの透過も合成の答えに従わせる。
-5. The areka shall 取り込んだ絵をサーフェスの外形に数えるかどうかを設計で定め、§8 に記す（仮定・討議 2）。
-6. Where 面がバルーンの面であるとき, the areka shall `import` の pattern定義を、シェルの面と同じに読み、描く（面の種類で能力を仕切らない・仮定・討議 7）。
+5. The areka shall 取り込んだ絵のコマの原寸と X,Y を、ほかの pattern定義を外形に数えるのと同じ範囲（interval が `always` と `bind` のアニメーション）でサーフェスの外形に数え、SSP（取り込んだ絵を数えず、はみ出しを切る）との違いを §8 に記す。
+6. Where 面がバルーンの面であるとき, the areka shall `import` の pattern定義を、シェルの面と同じに読み、描く（面の種類で能力を仕切らない）。バルーンの作者が pattern定義を書く道は新しく作らない。
 
 ### Requirement 5: 静止画・無い画像・読めない画像・混在
 
@@ -120,10 +120,11 @@
 #### Acceptance Criteria
 
 1. If `import` のファイル名が指すファイルが無い、または画像として読めないとき, then the areka shall その pattern定義を描かず、サーフェスの番号・アニメーションの番号・ファイル名・理由を `warn!` で記録し、同じサーフェスのほかの絵とアニメーションは今までどおり描く。
-2. When `import` のファイル名が指す絵が静止画（動く GIF・1 枚へ縮められた絵を含む）であるとき, the areka shall その 1 枚を、冒頭の待ちと X,Y に従う 1 コマのアニメーションとして `overlay` で描き、その絵が動く絵として扱われなかったことを、その pattern定義ごとに `warn!` で 1 回記録する。
-3. The areka shall 1 つのアニメーションに `import` の pattern定義とほかの pattern定義が混ざっているときの振る舞いを設計で定め、§8 に記す。どう定めても、記録を残さずに pattern定義を捨てる経路は 0 本とする（仮定・討議 1）。
-4. The areka shall 1 つのアニメーションに `import` の pattern定義が 2 つ以上あるときの振る舞いを、混在と同じ所で定め、§8 に記す（仮定・討議 1）。
-5. The areka shall 同じ原因の記録を、合成のたびに繰り返さず、読み込みのときに 1 件 1 行で出す。
+2. If `import` のファイル名が指す絵が 1 枚だけの絵（動く絵でない画像）であるとき, then the areka shall その pattern定義を描かず、サーフェスの番号・アニメーションの番号・ファイル名と「動く絵でない」ことを `warn!` で記録する（SSP も描かずに Error を記録する・research.md 8 節）。
+3. When `import` のファイル名が指す絵が動く GIF であるとき, the areka shall その 1 枚目を、冒頭の待ちと X,Y に従う 1 コマのアニメーションとして `overlay` で描き、動く絵として扱わなかったことを、その pattern定義ごとに `warn!` で 1 回記録する（areka は動く GIF を動かさないので、SSP で動く絵が丸ごと消えないための埋め合わせ）。
+4. When 1 つのアニメーションに `import` の pattern定義とほかの pattern定義が混ざっているとき, the areka shall pattern定義を番号の順に 1 本の列として進め、`import` の pattern定義 1 つの長さを「冒頭の待ち＋取り込んだ絵の全部のコマの待ち」として数え、その後に次の pattern定義の待ちを数える。どの pattern定義も記録を残さずに捨てない。
+5. When 1 つのアニメーションに `import` の pattern定義が 2 つ以上あるとき, the areka shall 混在と同じに番号の順に 1 つずつ再生し、前の `import` が終わるまで次の `import` を始めない。
+6. The areka shall 同じ原因の記録を、合成のたびに繰り返さず、読み込みのときに 1 件 1 行で出す。
 
 ### Requirement 6: 1 枚目の待ちが 0 の動く絵の経過 0 のコマ
 
@@ -133,8 +134,9 @@
 
 1. When element定義に置いた動く絵の 1 枚目の待ちが 0 であるとき, the areka shall 経過 0 のとき 1 枚目のコマを描く（例: 「赤 0ms・緑 100ms・青 100ms」の APNG は、経過 0 で赤を描く）。
 2. When 取り込んだ動く絵の 1 枚目の待ちが 0 であるとき, the areka shall 冒頭の待ちが明けた時点で 1 枚目のコマを描く。
-3. The areka shall 手書きの `always`（`import` でない pattern定義だけの `always`）の経過 0 の絵を、この仕様の前から変えない（SSP も経過 0 で待ち 0 の pattern を出していない・仮定・討議 8）。
+3. The areka shall 手書きの `always`（`import` でない pattern定義だけの `always`）の経過 0 の絵を、この仕様の前から変えない（SSP も経過 0 で待ち 0 の pattern を出していない）。
 4. The areka shall 画面と書き出し（オフラインの面の書き出し）で、経過 0 の絵を同じにする。
+5. The areka shall 動く絵のコマの待ち 0 を、別の長さへ置き換えない。待ち 0 のコマは描いた後、次のコマへ時間を置かずに進む（APNG の正典 PNG 第 3 版 11.3.6.2 節「the decoder should render the next frame as quickly as possible」に従う。動く WebP は正典が「実装が定める」としているので APNG と同じに扱う）。SSP 2.9.23 は待ち 0 だけを 100ms として出す（待ち 1ms はそのまま・research.md 8 節）が、0 を 1 より遅くするのは正典の「できるだけ早く」にも「妥当な下限」にも当たらないため採らず、この違いを §8 に記す。
 
 ### Requirement 7: 互換の記録と網羅台帳
 
@@ -143,7 +145,7 @@
 #### Acceptance Criteria
 
 1. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、`import` が繰り返し回数を使わないことと、自動アニメーション（element定義の動く絵）が繰り返し回数を守ることを並べて記す。
-2. The areka shall §8 に、混在の振る舞い（Requirement 5.3・5.4）・外形の扱い（Requirement 4.5）・再生が終わった後の絵（Requirement 3.7）・動く GIF を動かさないこと・経過 0 の 1 枚目（Requirement 6）の決めを記す。
+2. The areka shall §8 に、混在と複数の `import` の進み方（Requirement 5.4・5.5）・外形の扱いと SSP との違い（Requirement 4.5）・再生が終わった後の絵（Requirement 3.7）・1 枚だけの絵と動く GIF の扱い（Requirement 5.2・5.3）・経過 0 の 1 枚目と待ち 0 を置き換えないことと SSP との違い（Requirement 6）の決めを記す。
 3. When この仕様が着地したとき, the areka shall 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の `import` の行を、着地後の実際の振る舞い（状態・持ち主・記録・動く GIF の注記）に合わせて書き直す。
 
 ### Requirement 8: 決定論のテスト
@@ -152,19 +154,13 @@
 
 #### Acceptance Criteria
 
-1. The areka shall Requirement 1〜6 の判断の分岐（`import` とほかの描画メソッドの読み分け・ファイル名が空・ファイルが無い・読めない・静止画・上限・混在・同じ画像の別々の動き・interval ごとの始まりと繰り返し・冒頭の待ち・遅れた更新・経過 0）を、それぞれ少なくとも 1 本の決定論のテストで固定する。
+1. The areka shall Requirement 1〜6 の判断の分岐（`import` とほかの描画メソッドの読み分け・ファイル名が空・ファイルが無い・読めない・1 枚だけの絵・動く GIF・上限・混在・複数の `import`・同じ画像の別々の動き・interval ごとの始まりと繰り返し・冒頭の待ち・周期・終わった後の絵・遅れた更新・経過 0・待ち 0）を、それぞれ少なくとも 1 本の決定論のテストで固定する。
 2. The areka shall 時間の進みのテストを、注入した時刻で動かし、実時間の待ちを使わない。
 3. The areka shall 取り込んだ絵の画素（X,Y の位置・`overlay` の重なり・経過 0 の 1 枚目）を、今の合成の画素のテストと同じ檻で固定する。
 4. The areka shall `import` を使わないシェルの合成の答えが、この仕様の前と同じ画素であることを、今のテストを通したまま保つ。
 
-## 討議で確かめること（仮定の一覧）
+## 討議で決まったこと
 
-1. **混在と複数の `import`**（Requirement 5.3・5.4）: 正典は黙っている。仮定＝1 つのアニメーションの pattern定義は番号の順に進み、`import` の pattern定義に来たら、その取り込んだ絵を冒頭の待ちの後に最後のコマまで再生してから次の pattern定義へ進む（ほかの案: `import` の pattern定義は同じアニメーションの中でも並列に動く・混在は `import` 以外を捨てて記録する）。
-2. **外形**（Requirement 4.5）: 仮定＝取り込んだ絵のコマの原寸と X,Y を、動く絵の子の element と同じ規則で外形に数える（`extent-element-offset` が画像と動く絵の子の X,Y を数えるようになったのに揃える）。
-3. **再生の前と後の絵**（Requirement 3.7・4.3）: 仮定＝冒頭の待ちの間とまだ始まっていない間は何も描かず、再生が終わった後は `import` でない pattern定義のアニメーションが終わったときと同じ規則（最後のコマを残すか消すかを今の規則に合わせる）。今の規則の実物は設計で確かめ、SSP と違うなら議題に戻す。
-4. **重なりの順**（Requirement 4.2）: 仮定＝取り込んだ絵は、そのアニメーションの層として、ほかのアニメーションと同じ番号の順で重なる。
-5. **ファイル名の解き方**（Requirement 2.2）: 仮定＝element定義のファイル名と同じ規則（シェルのフォルダからの相対・同じ大小の扱い・シェルのフォルダの外を指す名は element定義と同じ扱い）。拡張子を省いた名を受けるかは element定義に揃える。
-6. **SERIKO 1.x の旧い書式の `import`**（Boundary Context）: 仮定＝この仕様の範囲の外（`seriko-legacy-pattern-format` の持ち分）。
-7. **バルーンの面**（Requirement 4.6）: 仮定＝バルーンの面がシェルと同じ pattern定義の読み手を通る所では、`import` も同じに効く。通らない所（バルーンの面に pattern定義を書く道が無い所）は新しく道を作らない。
-8. **経過 0 の 1 枚目を手書きの `always` にも広げるか**（Requirement 6.3）: 仮定＝動く絵（element定義の動く絵と取り込んだ動く絵）だけを直し、手書きの `always` は今のまま（SSP の実測〔`areka-P0-offline-surface-dump` の research.md 10.1 節の面 2〕で SSP も出していないため）。
-9. **読み手の前提の食い違い**（Project Description）: 確かめ済み（ギャップ分析 2.1 節）。pattern定義の欄 2 の原文は `target` に入っており、名前は読み手の段で落ちていない。残る仕事は「`import` の画像として読む者がいない」ことと、番号 0 に化けた値がサーフェス 0 を指す辺として読まれる所（同 2.2 節）を止めること。読み手の形をどうするかは設計で決める。
+- 混在と複数の `import` の進み方・再生の前と後・`always` の周期・外形・1 枚だけの絵と動く GIF・重なりの順・ファイル名の解き方・旧い書式・バルーンの面は、本文の各要件に書いた形で確定した（根拠の SSP 2.9.23 の測りは research.md 8 節）。
+- SSP に合わせるのは、正典（ukadoc と、画像のファイル形式の仕様）に反しない所だけとする。待ち 0 のコマは SSP が 100ms として出すが、APNG の正典に反するので採らない（Requirement 6.5）。
+- 読み手の形（欄 2 の原文はすでに `target` に入っている・research.md 2.1 節）と、番号 0 に化けた値をサーフェス 0 と読む 5 か所（同 2.2 節）の止め方は設計で決める。

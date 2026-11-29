@@ -235,4 +235,9 @@ seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵�
 - 6.1 の 3（最後のコマの出しておく時間）: 入る（always の周期・runonce の長さ・次の pattern定義の始まりのどれにも）。
 - 討議 2（外形）: SSP は数えない（切れる）。
 - 要件 5.2（静止画）: SSP は描かずに Error を記録する。要件の下書き（1 コマとして描く）と違う。
-- 要件 6（経過 0）: SSP の振る舞いは「1 枚目を経過 0 で出す」より広く、**待ち 0 のコマはどれも 100ms 出す**。待ち 0 を 100ms に置き換えれば、経過 0 の 1 枚目も合成と seriko の 2 か所のずれも同じ一つの所で直る見込み（2.6 節の 6-1・6-2 は要らなくなる）。
+- 要件 6（経過 0）: SSP の振る舞いは「1 枚目を経過 0 で出す」より広く、**待ち 0 のコマはどれも 100ms 出す**。（ただし討議で採らないと決めた・8.3 節）。
+
+### 8.3 要件の討議での決め（2026-11-29）
+
+- 待ち 0: SSP の「待ち 0 だけを 100ms」は採らない。正典 PNG 第 3 版 11.3.6.2 節（fcTL）「If the the value of the numerator is 0 the decoder should render the next frame as quickly as possible, though viewers may impose a reasonable lower bound.」に照らすと、待ち 1ms をそのまま通しつつ 0 だけを 100ms にするのは下限でもなく、0 を 1 より遅くする＝「できるだけ早く」に反する。動く WebP は正典（RIFF container の ANMF「Frame Duration」）が「the interpretation of the Frame Duration of 0 (and often <= 10) is defined by the implementation」とするので APNG と同じに扱う。直すのは経過 0 で 1 枚目を描くことだけ（要件 6）で、2.6 節の 6-1・6-2 の比べは設計の段に残る。
+- そのほかの議題は 8.2 節の測りどおり（外形だけは areka のほかの pattern定義と同じ範囲で数え、SSP との違いを §8 に書く）。
