@@ -55,7 +55,7 @@
 
 ### Revalidation Triggers
 - `MsgTag` の番号・各札の枠・load-ack の値を変えたとき（② と `property-ipc-transport` が確かめ直す）。
-- `HostRequestSink` のメソッド・呼ばれるスレッド・上限時間（`QUERY_TIMEOUT`）を変えたとき（②）。
+- `HostRequestSink` のメソッド・呼ばれるスレッド・入れ子で呼ばれうる決まり・問い合わせの締め切りの決め方（`QUERY_TIMEOUT`・枠に載せる締め切り）を変えたとき（②）。
 - helper の置き場と名前の決まりを変えたとき（`tools/package.ps1`・`tools/test-all.ps1`・`tools/sync-i686-helper.ps1`・文書）。
 - shiori4 の版を 0.1 系の外へ上げたとき（二進互換と発見の順の確かめ直し）。
 - `ShioriConnection` の持ち物の並びを変えたとき（kanade の実 helper の試験）。
@@ -106,38 +106,42 @@ graph LR
 
 ### 止まらないことの根拠（往復の形）
 
-スレッドと「誰が誰を待つか」は次の 6 本だけ。どれも `SendMessageTimeoutW` の上限時間つき。
+スレッドと「誰が誰を待つか」は次の 7 本だけ。どれも上限時間つき（送りは `SendMessageTimeoutW`・スレッドの待ちは上限つきの待ち）。
 
 | 待つ側 → 待たれる側 | 札 | 上限 | 待たれる側が配れる理由 |
 |---|---|---|---|
 | A → M | LOAD／REQUEST／UNLOAD | 30s／60s／30s（今のまま） | M はメッセージの輪か、送りの待ちの中 |
 | M → A | RESPONSE（load-ack・unload-ack を含む） | 5s（今のまま） | A は自分の送りの待ちの中で、届いた送りを配る |
-| M → I | HOST_REQUEST | `QUERY_TIMEOUT`（10s） | I はいつも `GetMessage` の輪にいる |
-| I → M | HOST_RESPONSE | 5s | M は HOST_REQUEST の送りの待ちの中で、届いた送りを配る |
-| S → I | HOST_POST／HOST_LOG | 5s | I はいつも輪にいる |
-| M → S | unload のときの流し切り待ち | 2s | S は列を空にして合図を返すだけ |
+| M → I | HOST_REQUEST | 問い合わせの上限（製品は `QUERY_TIMEOUT`＝10s） | I はいつも `GetMessage` の輪にいる |
+| I → M | HOST_RESPONSE | 枠の締め切りまでの残り（締め切りを過ぎたら送らない） | M は HOST_REQUEST の送りの待ちの中で、届いた送りを配る |
+| S → I | HOST_POST／HOST_LOG | 問い合わせの上限＋5s（製品は 15s） | I はいつも輪にいる。I が 1 つの問い合わせに使う時間（締め切りまで）より長く待つ |
+| M → S | load-ack・unload-ack の前の流し切り待ち／`Uplink` を落とすときの待ち | 2s／1s | S は列を空にして合図を返すだけ。間に合わなければ M は列を閉じて先へ進む |
+| A → I | `HostInbox` を落とすときのスレッドの待ち | 5s | 過ぎたら A は error で記録して待つのをやめる |
 
 - **輪になるのは M と I の 1 組だけ**で、形は今の A と M の組（REQUEST の待ちの中で RESPONSE を受ける）と同じ。Windows は、送りの待ちに入っているスレッドへ届いた送り（キューを通らないメッセージ）を、その待ちの中で窓の手続きへ配る。今の RESPONSE の受け方が頼っているのと同じ働き。
-- **I は A も S も待たない**。I が待つのは受け側の口の戻りと、HOST_RESPONSE の送り（5s）だけ。受け側の口は「A（shiori アクター）とそれを待つ者を同期で待たない」ことを契約にする（`HostRequestSink` の節）。契約が破られても、M の送りが `QUERY_TIMEOUT` で戻り、SHIORI には 500 が返る＝止まり続けない。
+- **I は A も S も待たない**。I が待つのは受け側の口の戻りと、HOST_RESPONSE の送り（締め切りまで）だけ。受け側の口は「A（shiori アクター）とそれを待つ者を同期で待たない」ことを契約にする（`HostRequestSink` の節）。契約が破られても止まり続けない: M の送りは問い合わせの上限で戻って SHIORI に 500 が返り、S の送りも上限で戻り、接続を落とす A の待ち（`HostInbox` の `Drop`）も 5s で切り上げる。
 - **A は I も S も待たない**。A の往復の時間は、SHIORI が出した問い合わせの時間を含む（今の `REQUEST_TIMEOUT` の中に入る）。
 - **任意のスレッドからの post・log は誰も待たない**（列に積むだけ）。unload が実行中の post・log の戻りを待っても、M を待つ者がいないので互いに待たない（スレッド規約 4）。
 - **旗**: 新しい 4 つの札は全部、今の応答の向きの送り（`send_copydata_response`＝`SMTO_NORMAL`・上限時間だけ）で送る。M は SHIORI の呼び出しの間メッセージを取り出さず、I も受け側の口の中では取り出さないので、「応答なし」の打ち切り（`SMTO_ABORTIFHUNG`）はどちらの向きでも誤って切るだけになる。
-- **遅れた答え**: HOST_REQUEST には通し番号を付け、helper は待っている番号の答えだけを受け取る。I は受け側の口が `QUERY_TIMEOUT` を超えたら答えを送らずエラーで記録する。
+- **上限で戻った送りは取り消されない**: `SendMessageTimeoutW` が上限で戻っても、札は受け手の待ち行列に残り、受け手が手空きになった時に配られる。これを 3 つの決まりで受ける。
+  1. **締め切りを枠に載せる**: HOST_REQUEST の枠に、通し番号と締め切り（`GetTickCount64` の値＝機械全体で同じ時計。送った時刻＋問い合わせの上限−100ms）を載せる。I は、受け取った時点で締め切りを過ぎている問い合わせを受け側の口へ渡さず、warn で記録して捨てる。口が戻った時点で締め切りを過ぎていれば答えを送らず error で記録する。helper は待っている番号の答えだけを受け取る。締め切りは helper が決めて枠で運ぶので、親の側に「上限の定数」は要らず、helper の上限（試験で短くできる）と親の線がずれない。
+  2. **送りのスレッドの上限は問い合わせの上限より長い**（＋5s）。I が 1 つの問い合わせにかかりきりの間に出た post・log を、S が「失敗」と書いた後で届く、という食い違いを通常の道で起こさない。それでも上限で戻ったら、記録の文は「届いたか分からない（後で配られることがある）」にする。
+  3. **上限で戻った送りの枠と中身は解放しない**: 新しい 4 つの札は `send_copydata_detached` で送る。`COPYDATASTRUCT` と中身をヒープに置き、上限で戻ったときは解放せずに手放す（漏らす）。別のプロセスへの送りでは OS がもう写しているので害が無く、同じプロセスの中の送り（試験のプロセスで helper を回す道。WM_COPYDATA は写されずポインタがそのまま渡る）では、後から配られても読む先が生きている。漏れるのは上限で戻った送り 1 通ぶん（枠 1 つと中身）で、起きたら記録に残す。
 
 ### 順の約束
 
-- **G1**: 1 回の SHIORI の呼び出し（load・request・notify）の中の問い合わせは、SHIORI が出した順に 1 つずつ答えが返り、全部がその呼び出しの RESPONSE より前に終わる。
+- **G1**: 1 回の SHIORI の呼び出し（load・request・notify）の中の問い合わせは、SHIORI が出した順に 1 つずつ、答えか 500 が返り、全部がその呼び出しの RESPONSE より前に終わる。受け側の口が呼ばれるのは、その問い合わせの締め切りの前だけ（待ち行列で締め切りを過ぎた問い合わせは口へ渡らない＝「SHIORI に 500 を返した後で口が呼ばれる」は無い）。口が締め切りの前に呼ばれ、締め切りを過ぎて戻った場合だけは、SHIORI に 500 が返り、口の中の働きは済んでいることがある（口の契約の違反・error で記録）。
 - **G2**: post どうしは SHIORI が出した順（受け付けた順）で受け側の口に届く。同じスレッドが出した log どうしも出した順で届く。
 - **G3**: post と log の間の順・post／log と RESPONSE の間の順は約束しない（post は shiori4 の決まりで、出した呼び出しの外＝`pump` で届く。RESPONSE は A へ、post と log は I へ届き、スレッドが違う）。② はこの前提で書く。
-- **G4**: 親が同期の問い合わせに答えている間、A は必ず往復の待ちの中にいる（問い合わせは SHIORI の呼び出しの中でしか出ない＝shiori4 の芯が、呼び出しの外・別スレッドからの `host.request` を `SHIORI_E_WRONG_THREAD` で返す）。受け側の口は `ShioriBackend` を受け取らないので、新しい要求は送れない。
-- **G5**: UNLOAD の ack が A に届いた後、その helper から I へ札は来ない（ack の前に S を流し切る・未配送の post は捨てる）。
+- **G4**: 受け側の口の `request` が呼ばれる時点で、M はその問い合わせの送りの待ちの中にいて、SHIORI は呼び出しの中にいる（問い合わせは SHIORI の呼び出しの中でしか出ない＝shiori4 の芯が、呼び出しの外・別スレッドからの `host.request` を `SHIORI_E_WRONG_THREAD` で返す。口が呼ばれるのは締め切りの前だけ＝G1）。その間 A は往復の待ちの中にいる。受け側の口は `ShioriBackend` を受け取らないので、口から新しい要求は送れない。例外は A の往復そのものが上限（今の 60s）で戻った後で、このとき A は次の要求を送りうるが、helper は `in_dll_call` の間の REQUEST を SHIORI へ渡さず 500 で返す（今の決まり）＝その SHIORI が入れ子で呼ばれることは無い。
+- **G5**: 接続（`ShioriConnection`）を落とした後に、受け側の口が新しく呼ばれることは無い（`HostInbox` の `Drop` が止める印を立て、それより後に届いた札は口へ渡さない。落とす時点で口の中にいた呼び出し 1 つは、戻るまで続きうる）。通常の道では、helper は load-ack・unload-ack の前に送りの列を流し切るので、ack より後に札は届かない。ack の後にも札が届きうるのは 2 つの道だけ: ⒜ SHIORI の呼び出しの最中に UNLOAD が来た道（今の決まりで ack を先に返し、後始末は呼び出しが戻ってから。それまで SHIORI は問い合わせ・log を出せる）、⒝ 流し切りが上限に間に合わなかった道（列を閉じ、捨てた数を記録する。送りかけの 1 通は後で届きうる）。② は「unload の ack の後は来ない」を前提にせず、この G5 を前提にする。
 
 ### Technology Stack
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
 | SHIORI4 の ABI と芯 | `shiori4_abi`・`shiori4`・`shiori4_host` 0.1（crates.io） | helper の中で v4・v3 互換モードを読む・候補の並び・host-protocol の語の組み立て | 3 つとも `[workspace.dependencies]` に同じ版で書く。0.0.x を混ぜない |
-| DLL の開き方 | `shiori4_host::libloading`（0.8・再輸出）の Windows の型 | helper が今の旗で開いた取っ手を `GhostRuntime::from_library` へ渡す | `libloading` を直には依存に足さない。ISC を許可の表に足す |
+| DLL の開き方 | `shiori4_host::libloading`（0.8・再輸出）の Windows の型 | helper が今の旗で開いた取っ手を `GhostRuntime::from_library` へ渡す | `libloading` を直には依存に足さない。ISC を許可の表に足す。`os::windows::Library::from_raw`／`into_raw` は 0.8.9 に在り、取っ手の型は `isize`（`windows` クレートの `HMODULE` とは別の型）なので、`h.0 as isize`・`HMODULE(raw as *mut c_void)` の写しが要る |
 | 親と helper の通信 | WM_COPYDATA（`shiori-host32-ipc`） | 札 6〜9 と枠の足し | Windows だけ（範囲外の変更なし） |
 | 窓とメッセージの輪 | `wintf-winmsg-executor`（今のまま） | 受信スレッド I の窓 | 新しい依存なし |
 | 試験用の DLL | `shiori4::Ghost`・`shiori4::Adapter` | 起動・挨拶・終了と問い合わせ・post・log | 新しい crate |
@@ -150,7 +154,7 @@ graph LR
 crates/
 ├── shiori-host32-ipc/src/
 │   ├── lib.rs                  # MsgTag に 6〜9 を足す・frames の公開
-│   ├── frames.rs               # 新: 札の中身の枠（LoadAck・LoadParams・V4Call・V4Reply・HostQuery・HostReply・HostLogFrame）と QUERY_TIMEOUT
+│   ├── frames.rs               # 新: 札の中身の枠（LoadAck・LoadParams・V4Call・V4Reply・HostQuery・HostReply・HostLogFrame）と QUERY_TIMEOUT・上限で戻っても解放しない送り send_copydata_detached
 │   └── frames_tests.rs         # 新: 枠の組み立てと読みの往復・壊れた枠
 ├── shiori-host32-helper/
 │   ├── Cargo.toml              # [lib] と [[bin]] の 2 つ・shiori4_host を足す
@@ -194,15 +198,17 @@ crates/
 - `crates/shiori-host32-host/src/shiori3.rs` — `build_request` から「開始行と Charset の後のヘッダの並び」を関数に取り出し、v4 と共有する。応答のヘッダの読みも関数に取り出す。出るバイト列は変えない。
 - `crates/shiori-host32-host/src/shiori2.rs` — `ShioriVersion` に `Shiori4` を足す（`as_str` の腕）。型の置き場は動かさない。
 - `crates/shiori-host32-host/src/client.rs` — `encode_for`／`parse_for` に v4 の腕。冒頭の `//!` の「型シーム」節・`Shiori3Client` の doc の型シームの節・末尾の `// --- 型シーム` の 2 行を、今の道（kanade の窓口と helper の道・版で分かれる 2 か所）の言葉に書き直す。
+- `crates/shiori-host32-ipc/src/lib.rs` — `MsgTag` に 6〜9。中の試験 `framing_tests::msgtag_unknown_is_err` は 6 を「知らない札」に使っているので、値を 10 以上へ替える。
 - `crates/shiori-host32-host/src/error.rs` — `ShioriError::Abi { status: i32 }` を足す。
 - `crates/shiori-host32-host/src/process_host.rs` — i686 決め打ちの `classify_helper_image`・`report_helper_image`・`check_helper_image` と `process_host_image_tests.rs` を消す（機械の種類の確かめは `helper_select.rs` が起こす前に行い、合わなければ起こさない）。`spawn` の形は変えない。
 - `crates/shiori-host32-host/src/lib.rs` — 新しい型の公開。
 - `crates/areka-kanade/src/shiori/real.rs` — `ShioriConnection` に `host_inbox: Option<HostInbox>` を最後の持ち物として足す。ほかは触らない。
 - `crates/areka-kanade/tests/kanade/real_helper_test.rs` ほか `ShioriConnection` を組む試験 — 持ち物 1 つ分の追随。
-- `crates/areka-ghost/src/shiori_wiring.rs` — `real_connect` に選び分け・受信窓・load-ack の読み分け・v4／v3 互換モードの文字コードの固定を入れる。引数の形が変わるので、同じファイルの中の試験と `shiori_wiring_charset_tests.rs` を追随させる。
+- `crates/areka-ghost/src/shiori_wiring.rs` — `real_connect` に選び分け・受信窓・load-ack の読み分け・v4／v3 互換モードの文字コードの固定を入れる。引数の形と手順が変わるので、次を追随させる: 同じファイルの中の試験（`nonexistent_helper_exe_fails_via_spawn_step` は文「i686 helper の spawn に失敗」を見ている。選び分けが起こす前に helper の無いことを見つけるので、見る文と試験の名前を選び分けの失敗へ直す）・`shiori_wiring_charset_tests.rs`・`shiori_wiring_handshake_tests.rs`（`whoami.exe` を helper に、無い `whatever.dll` を渡している。選び分けが先に失敗して握手まで届かなくなるので、在る DLL の見出しと `HelperSet::explicit` で握手まで届く形に組み直す）・`shiori_wiring_version_tests.rs`（本番の本文の字面 `spawn(&helper_exe, &helper_dir,` と `probe_version(` の位置を読んでいる。`spawn` の字面は変わり、`probe_version` は従来の口の腕の中へ移るので、読む字面と順の決まりを直す）。
+- `crates/areka-ghost/tests/ghost/snapshot_capture_test.rs`・`crates/areka-ghost/tests/real_pasta_online.rs` — どちらも `real_connect(helper_exe, …)` を呼ぶ。`HelperSet::siblings_of` と既定の受け側を渡す形へ。
 - `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `HelperSet::siblings_of(&helper_exe)` と既定の受け側を渡す（受け側を組む 1 か所）。`helper_exe` の doc を「x86 の helper のパス」に直す。
 - `tools/package.ps1`・`tools/package.selftest.ps1` — 3 つの arch の helper の建て・両方の zip への同梱・機械の種類の表・許す実行ファイルの一覧。
-- `tools/test-all.ps1` — i686 の成果物に試験用の v4 DLL を足す・今の機械の arch の helper を明示のターゲットで建てる段を足す。`tools/sync-i686-helper.ps1` — 置き先・写し元・機械の種類を引数で受け、`areka.exe` の隣へ今の機械の arch の helper も置く。
+- `tools/test-all.ps1` — i686 の成果物に試験用の v4 DLL を足す・今の機械の arch の helper を明示のターゲットで建てる段を足す。`tools/sync-i686-helper.ps1` — 置き先・写し元・機械の種類を引数で受け、`areka.exe` の隣へ今の機械の arch の helper も置く。冒頭の説明が名指す `classify_helper_image`（本 spec で消える）を `helper_select::image_machine` に直す。
 - `README.md`・`dist/README.txt`・`doc/testing.md`・`crates/shiori-host32-host/README.md` — helper の名前と建て方の行。steering（`tech.md`・`structure.md`）は完了の段で追随する。
 
 ## System Flows
@@ -263,6 +269,7 @@ sequenceDiagram
 ```
 
 - 送りが失敗した・上限を超えた・番号の合う答えが無いときは、helper が `[helper]` の行に残し、SHIORI へ 500 を返す（host-protocol の「ホストの中の失敗」の決まり）。
+- HOST_REQUEST は締め切りを運ぶ。I は締め切りを過ぎた問い合わせを受け側の口へ渡さず、締め切りを過ぎた答えも送らない（「止まらないことの根拠」の「上限で戻った送りは取り消されない」）。
 
 ### post・log と終わり
 
@@ -281,8 +288,13 @@ sequenceDiagram
   A->>M: UNLOAD
   M->>M: post の受付を閉じる → GhostRuntime を落とす（unload）
   M->>S: 流し切り（残った post は捨てる・log は送る・2s まで）
+  Note over M,S: 間に合わなければ列を閉じ、捨てた数を記録する
+  M->>S: Uplink を落とす（S を終わらせる）
   M->>A: unload-ack
 ```
+
+- 流し切りは load-ack（成功でも失敗でも）と unload-ack の前に必ず行う。v4 の load の失敗の理由は SHIORI の log（HOST_LOG）でしか親に届かないので、ack 0 より前に送り切る。
+- SHIORI の呼び出しの最中に UNLOAD が来た道だけは、今の決まりのまま ack を先に返し、呼び出しが戻ってから同じ後始末（受付を閉じる → unload → 流し切り → `Uplink` を落とす）を行う（G5 の ⒜）。
 
 - `pump` は、自窓への `WM_NULL`（`wake`）を輪が受けたときと、REQUEST・LOAD の応答を送り終えたときに呼ぶ。SHIORI の呼び出しの中（`in_dll_call`）では呼ばない。
 
@@ -298,7 +310,7 @@ sequenceDiagram
 | 1.6 | 接尾辞なしの 32bit だけなら今どおり | helper_select・HelperSet | x86 の helper は今の名前と置き場 | 起動 |
 | 2.1 | 1 種類の exe・SHIORI 1 つに 1 プロセス | helper の lib と bin・ShioriEngine | `run` | 起動 |
 | 2.2 | 発見の順 | discover・ShioriEngine | `after_v4`・`after_v3`・`legacy_entry` | 起動 |
-| 2.3 | `shiori_get_api` を持つ DLL の失敗で戻らない | discover | `Step::Fail` | 起動 |
+| 2.3 | `shiori_get_api` を持つ DLL の失敗で戻らない | discover・window（load-ack の前の流し切り） | `Step::Fail`・失敗の理由の log を ack 0 より前に送り切る | 起動 |
 | 2.4 | x64・arm64 は v4 と v3 だけ | discover | `allowed_entries` | 起動 |
 | 2.5 | i686 は 4 つ全部 | discover | `allowed_entries` | 起動 |
 | 2.6 | v3 互換モードは 3.0 のテキストの道 | ShioriEngine::V3・real_connect | 版 `Shiori3`＋UTF-8 固定 | 起動 |
@@ -315,18 +327,18 @@ sequenceDiagram
 | 4.3 | load のパスの形 | real_connect の `helper_load_dir`・ShioriEngine | `from_library(lib, load_dir, host)` | 起動 |
 | 4.4 | 入れた直後に検体と試験用の DLL で確かめる | 試験 | 実機の起動の試験・`OnTestDir` | — |
 | 4.5 | 1 つの決まったスレッドから呼ぶ | window・ShioriEngine | M だけが engine を持つ | 往復 |
-| 5.1 | 同期の問い合わせを運び答えを返す | RelayHost・HostInbox | HOST_REQUEST／HOST_RESPONSE | 問い合わせ |
-| 5.2 | 応答を待つ間に受けて答える・止まらない | HostInbox（スレッド I） | 「止まらないことの根拠」 | 問い合わせ |
-| 5.3 | 答える間に新しい要求を送らない | HostRequestSink の形 | G4 | 問い合わせ |
-| 5.4 | post を非同期に・SHIORI は待たない | RelayHost・Uplink・HostInbox | HOST_POST | post・log |
-| 5.5 | log を運ぶ | RelayHost・Uplink・HostInbox | HOST_LOG | post・log |
+| 5.1 | 同期の問い合わせを運び答えを返す | RelayHost・HostInbox・frames | HOST_REQUEST（番号と締め切り）／HOST_RESPONSE | 問い合わせ |
+| 5.2 | 応答を待つ間に受けて答える・止まらない | HostInbox（スレッド I） | 「止まらないことの根拠」（7 本の待ち・全部に上限） | 問い合わせ |
+| 5.3 | 答える間に新しい要求を送らない | HostRequestSink の形・HostInbox（締め切り）・window（`in_dll_call`） | G1・G4 | 問い合わせ |
+| 5.4 | post を非同期に・SHIORI は待たない | RelayHost・Uplink・HostInbox | HOST_POST・`send_copydata_detached` | post・log |
+| 5.5 | log を運ぶ | RelayHost・Uplink・HostInbox | HOST_LOG・ack の前の流し切り | post・log |
 | 5.6 | 受け側の口を 1 か所 | host_sink・runtime.rs | `HostRequestSink` | — |
 | 5.7 | ② までの既定 | RejectingHostSink | 400＋拒否の理由・post と log の記録 | — |
 | 5.8 | 壊れた札・知らない札を捨てて記録 | HostInbox・window | `InboxAction::Ignore*` | — |
 | 5.9 | 3.0 と v3 互換モードには口を開かない | ShioriEngine・real_connect | 受信窓を捨てる・RelayHost は V4 だけ | 起動 |
-| 6.1 | 同じ順と待ち時間で unload | window・ShioriEngine::close | 今の `request_clean_shutdown` | 終わり |
-| 6.2 | 未配送の post を捨てる | Uplink・GhostRuntime の Drop | `close_posts` | 終わり |
-| 6.3 | 同じ強制終了と失敗の扱い | lifecycle・terminator（変えない） | 終了コード 3 | 終わり |
+| 6.1 | 同じ順と待ち時間で unload | window・ShioriEngine::close・Uplink・HostInbox | 今の `request_clean_shutdown`・流し切り 2s・`HostInbox` の `Drop` の待ち 5s（どれも今の ack の上限 30s の内側） | 終わり |
+| 6.2 | 未配送の post を捨てる | Uplink・GhostRuntime の Drop | `close_posts`・`flush` の `Dropped` | 終わり |
+| 6.3 | 同じ強制終了と失敗の扱い | lifecycle・terminator（変えない）・HostInbox | 終了コード 3・受け側の口が戻らなくても `Drop` は 5s で切り上げる | 終わり |
 | 6.4 | 応答を SHIORI を外した後に捨てても落ちない順 | ShioriEngine | 応答は写してから運ぶ | 終わり |
 | 7.1 | 3 つの arch で建てる | tools/package.ps1 | `HELPERS` の表 | — |
 | 7.2 | 両方の配布物に 3 つ | tools/package.ps1 | 同梱の一覧 | — |
@@ -340,9 +352,9 @@ sequenceDiagram
 | 9.3 | InProc・COM を消さない | — | `runtime.rs` の `InProc` の腕は触らない | — |
 | 9.4 | client.rs の注釈の書き直し | client | 注釈だけ | — |
 | 10.1 | 試験用の v4 DLL | shiori-host32-testdll-v4 | `shiori4::Ghost` | — |
-| 10.2 | helper の中身を試験のプロセスで | helper の lib | `run(HelperParams)` | — |
+| 10.2 | helper の中身を試験のプロセスで | helper の lib・frames | `run(HelperParams)`・`send_copydata_detached`（同じプロセスの中の遅れた配りでも読む先が生きている）・`run` が戻るときに `Uplink` を落とす | — |
 | 10.3 | 実プロセスで往復と受け側の口まで | shiori4_helper_e2e_test | 実際の helper | — |
-| 10.4 | 待つ間の問い合わせで止まらない | v4_inproc・e2e | `OnTestQuery` | 問い合わせ |
+| 10.4 | 待つ間の問い合わせで止まらない | v4_inproc・e2e | `OnTestQuery`・上限超え・締め切り切れの 3 本 | 問い合わせ |
 | 10.5 | DLL を読まない判定の試験 | helper_select_tests・discover_tests | 純粋な関数 | — |
 | 10.6 | 動かせない arch は機械の種類の確かめで足りる | tools/package.ps1 | arm64 の helper の機械の種類 | — |
 
@@ -350,17 +362,17 @@ sequenceDiagram
 
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
 |-----------|--------------|--------|--------------|--------------------------|-----------|
-| frames | ipc | 札の中身の枠の組み立てと読み | 2.7, 5.1, 5.4, 5.5, 5.8 | — | Service |
+| frames | ipc | 札の中身の枠の組み立てと読み・上限で戻っても解放しない送り | 2.7, 5.1, 5.3, 5.4, 5.5, 5.8, 10.2 | — | Service |
 | helper_select | host | DLL と helper の選び分け | 1.1〜1.6, 4.1, 7.4 | shiori4_host（P0） | Service |
 | HostRequestSink／RejectingHostSink | host | 本体の受け側の口と既定 | 5.3, 5.6, 5.7, 8.2 | shiori4_host::protocol（P0） | Service |
-| HostInbox | host | SHIORI からの札の受信窓とスレッド | 5.1, 5.2, 5.4, 5.5, 5.8 | frames（P0）・HostRequestSink（P0） | Service, State |
+| HostInbox | host | SHIORI からの札の受信窓とスレッド | 5.1, 5.2, 5.3, 5.4, 5.5, 5.8, 6.1, 6.3 | frames（P0）・HostRequestSink（P0） | Service, State |
 | shiori4（v4 の線の形） | host | v4 の要求と応答 | 3.1〜3.4 | shiori3（P0）・frames（P0） | Service |
 | client／ShioriVersion | host | 版で分かれる 2 か所に v4 を足す | 3.5, 9.4 | shiori4（P0） | Service |
 | real_connect | areka-ghost | 選び分けから接続までの結線 | 1.4, 2.6, 2.7, 3.6, 4.3, 5.9 | helper_select・HostInbox（P0） | Service |
 | discover | helper | 発見の順の純粋な判定 | 2.2〜2.5 | — | Service |
 | ShioriEngine | helper | 3 種類の口の持ち分け | 2.1, 2.6, 4.2, 4.3, 4.5, 6.1, 6.4 | shiori4_host（P0）・ShioriByteProxy（P0） | Service, State |
 | RelayHost | helper | SHIORI からの札の中継 | 5.1, 5.4, 5.5, 5.9 | Uplink・QuerySlot（P0） | Service |
-| Uplink | helper | 送りの列と送りのスレッド | 5.4, 5.5, 6.2 | frames（P0） | State |
+| Uplink | helper | 送りの列と送りのスレッド | 2.3, 5.4, 5.5, 6.1, 6.2, 10.2 | frames（P0） | State |
 | helper の窓と `run` | helper | 札の受け口・輪・試験の入口 | 2.1, 4.5, 6.1, 6.3, 10.2 | ShioriEngine（P0） | Service, State |
 | 試験用の v4 DLL | 試験 | 起動・挨拶・終了と札を出す働き | 10.1 | shiori4（P0） | — |
 | 配布と試験の道具 | tools | 3 つの arch の建て・同梱・確かめ | 7.1〜7.3, 8.3, 10.6 | — | Batch |
@@ -382,7 +394,7 @@ sequenceDiagram
 | 4 | Response（load-ack） | M → A | 1 バイト: 0 失敗・1 従来の口（`loadu`／`load`）・3 v3 互換モード・4 v4。unload-ack は今の `[1]` のまま |
 | 3 | Request（v4 のとき） | A → M | 先頭 1 バイトが呼び方（0＝request・1＝notify）、続きがヘッダ部分（UTF-8）。3.0・2.x・v3 互換モードのときは今のまま全文のバイト列 |
 | 4 | Response（v4 のとき） | M → A | 先頭 4 バイトが状態（i32 LE）、続きが応答の本文（バイト列のまま） |
-| 6 | HostRequest | M → I | 先頭 4 バイトが通し番号（u32 LE）、続きが要求の原文（UTF-8） |
+| 6 | HostRequest | M → I | 通し番号（u32 LE）・締め切り（u64 LE・`GetTickCount64` の値）・要求の原文（UTF-8） |
 | 7 | HostResponse | I → M | 通し番号（u32 LE）・状態（i32 LE）・本文（UTF-8） |
 | 8 | HostPost | S → I | post の原文（UTF-8） |
 | 9 | HostLog | S → I | 段階（i32 LE）・文（UTF-8） |
@@ -404,8 +416,8 @@ pub fn encode_v4_call(method: V4Method, headers: &str) -> Vec<u8>;
 pub fn decode_v4_call(frame: &[u8]) -> Result<(V4Method, &str), FrameError>;
 pub fn encode_v4_reply(status: i32, body: &[u8]) -> Vec<u8>;
 pub fn decode_v4_reply(frame: &[u8]) -> Result<(i32, &[u8]), FrameError>;
-pub fn encode_host_query(seq: u32, text: &str) -> Vec<u8>;
-pub fn decode_host_query(frame: &[u8]) -> Result<(u32, &str), FrameError>;
+pub fn encode_host_query(seq: u32, deadline_tick: u64, text: &str) -> Vec<u8>;
+pub fn decode_host_query(frame: &[u8]) -> Result<(u32, u64, &str), FrameError>;
 pub fn encode_host_reply(seq: u32, status: i32, body: &str) -> Vec<u8>;
 pub fn decode_host_reply(frame: &[u8]) -> Result<(u32, i32, &str), FrameError>;
 pub fn encode_host_log(level: i32, text: &str) -> Vec<u8>;
@@ -413,16 +425,30 @@ pub fn decode_host_log(frame: &[u8]) -> Result<(i32, &str), FrameError>;
 
 pub enum FrameError { TooShort { need: usize, actual: usize }, UnknownValue(u8), InvalidUtf8 }
 
-/// 同期の問い合わせ 1 つの上限（helper の送りの上限・親が答えを送るのをやめる線）。
+/// 同期の問い合わせ 1 つの上限の製品の値（helper が使う。親はこの定数を見ず、枠の締め切りに従う）。
 pub const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
+/// 枠の締め切りを、helper の送りの上限より手前に置く幅（親が先にやめる）。
+pub const QUERY_GUARD: Duration = Duration::from_millis(100);
+/// 純粋: 今の時刻（`GetTickCount64`）と上限から枠の締め切りを決める。
+pub fn query_deadline(now_tick: u64, timeout: Duration) -> u64;
+/// 純粋: 締め切りまでの残り。過ぎていれば None。
+pub fn remaining(now_tick: u64, deadline_tick: u64) -> Option<Duration>;
+
+/// 上限で戻っても枠と中身を解放しない送り（応答の向きの旗・新しい 4 つの札が使う）。
+/// `Err(IpcError::Timeout)` のとき、札は後で配られることがある。
+pub fn send_copydata_detached(
+    target: HWND, self_hwnd: HWND, tag: MsgTag, payload: Vec<u8>, timeout: Duration,
+) -> Result<(), IpcError>;
 ```
 - Preconditions: なし（純粋な関数）。
 - Postconditions: `decode(encode(x)) == x`。短い・知らない値・UTF-8 でない枠は `Err`（呼び手が記録して捨てる）。
 - Invariants: 境界を越えるのはバイト列だけ。数は全部リトルエンディアンの固定の幅。
+- `send_copydata_detached`: `COPYDATASTRUCT` と中身を 1 つのヒープの値にして送り、上限で戻ったとき（`ERROR_TIMEOUT`）だけ解放せずに手放す。ほかの戻り（成功・宛先の窓が無いなどの失敗）では解放する。今ある 5 つの札の送り（`send_copydata`・`send_copydata_response`）は変えない。
 
 **Implementation Notes**
 - `lib.rs` の `MsgTag::try_from_u32` に 6〜9 の腕を足す。親の `parent_window.rs` は今の `IgnoreKnown` の腕が新しい札をそのまま受けて記録するので、変えない。
 - `SendFlavor::Response` の doc を「相手が『応答なし』に見えても時間だけで待つ向き」に広げる（新しい 4 つの札が使う）。
+- 時計は `GetTickCount64`（機械全体で同じ値・プロセスをまたいで比べられる）。枠の関数は時刻を引数で受けるので、試験は時計を呼ばずに締め切りの前後を作れる。
 
 ### host（親の側）
 
@@ -447,10 +473,13 @@ pub enum ImageMachine { X86, X64, Arm64, Other(u16), NotPe }
 pub fn image_machine(dos_head: &[u8], pe_head: Option<[u8; 6]>) -> ImageMachine;
 pub fn read_image_machine(path: &Path) -> std::io::Result<ImageMachine>;
 
-/// 純粋: 候補の並び（上流へ委ねる）。
-pub fn dll_candidates(shiori_value: &str, host: HelperArch) -> Vec<String>;
-/// 純粋: 今の機械（host）でその arch のプロセスを起こせるか。
-pub const fn can_run(host: HelperArch, arch: HelperArch) -> bool;
+/// 純粋: 候補の並び（上流へ委ねる）。`host` は上流の `TargetArch`（X64・Arm64 だけ）。
+/// None（areka の本体を x86 で建てたとき。製品では建てない）なら、渡された名前 1 つだけを返す。
+pub fn dll_candidates(shiori_value: &str, host: Option<shiori4_host::TargetArch>) -> Vec<String>;
+/// 純粋: 今の機械（host）でその arch のプロセスを起こせるか（X64 は x86・x64、Arm64 は 3 つ全部、None は x86 だけ）。
+pub const fn can_run(host: Option<shiori4_host::TargetArch>, arch: HelperArch) -> bool;
+/// 今のプロセスの arch＝上流の `TargetArch::CURRENT`。x86 は「起こす helper の arch」（`HelperArch`）にだけ現れる。
+pub const HOST_ARCH: Option<shiori4_host::TargetArch> = shiori4_host::TargetArch::CURRENT;
 
 /// 3 つの arch の helper の置き場。
 pub struct HelperSet { /* x86・x64・arm64 の Option<PathBuf> */ }
@@ -516,8 +545,10 @@ pub trait HostRequestSink: Send + Sync + 'static {
 /// ② が着くまでの既定の受け側。
 pub struct RejectingHostSink;
 ```
-- Preconditions（実装する側＝② の義務）: どのメソッドも、shiori アクター（往復の待ちの中にいる）と、それを同期で待っている者を、同期で待たない。`request` は `QUERY_TIMEOUT` より十分短く戻る。`post`・`log` はすぐ戻る（後ろの札を待たせる）。
-- Postconditions: `request` の戻りはそのまま SHIORI へ返る。panic は受信スレッドが受け止め、500 を返して error で記録する。
+- Preconditions（実装する側＝② の義務）: どのメソッドも、shiori アクター（往復の待ちの中にいる）と、それを同期で待っている者を、同期で待たない。`request` は問い合わせの上限（製品は 10s）より十分短く戻る。`post`・`log` はすぐ戻る（後ろの札を待たせる）。
+- 呼ばれ方: 全部のメソッドが受信スレッド I の 1 本から呼ばれ、2 つのメソッドが同時に動くことは無い。ただし「1 つの札の扱いが終わってから次の札」ではない: I が `request` の答えを helper へ送っている間に、届いた post・log（と、前の問い合わせが上限で戻っていれば次の問い合わせ）の呼び出しが入れ子で走る。口は、`request` が戻った直後に別のメソッドが呼ばれても正しく動くこと（メソッドの中で取った錠や借りを、戻った後まで持たない）。
+- 接続を落とすとき、口の中にいる呼び出しは 5s まで待たれ、それでも戻らなければ待たれずに置いていかれる（`HostInbox` の `Drop`）。
+- Postconditions: `request` の戻りは、締め切りの前ならそのまま SHIORI へ返る（過ぎていれば捨てられ、SHIORI には helper が 500 を返している）。panic は受信スレッドが受け止め、500 を返して error で記録する。
 - Invariants: 口は `ShioriBackend` も窓も受け取らない＝口の中から SHIORI へ要求を送る道が型の上で無い（要件 5.3）。
 
 **RejectingHostSink の働き**（要件 5.7）
@@ -537,22 +568,27 @@ pub struct RejectingHostSink;
 **Responsibilities & Constraints**
 - `start` が専用のスレッドを起こし、そのスレッドで message-only の窓を作り、`MessageLoop::run` を回す。
 - 受けるのは `bind_helper` で伝えられた helper の窓からの HostRequest・HostPost・HostLog だけ。ほかの送り手・ほかの札・壊れた枠は warn で記録して捨てる（`event = "inbox_frame_ignored"`・理由つき）。往復の道には触れない。
-- HostRequest: 口の `request` を呼び、かかった時間が `QUERY_TIMEOUT` 以上なら答えを送らず error で記録する。そうでなければ HostResponse を helper の窓へ応答の向きで送る（上限 5s）。送りの失敗は error で記録する。
+- HostRequest: 枠の締め切りを今の時刻（`GetTickCount64`）と比べ、過ぎていれば口を呼ばずに warn で記録して捨てる（`event = "host_query_expired"`・番号・過ぎた時間）。過ぎていなければ口の `request` を呼び、戻った時点で締め切りを過ぎていれば答えを送らず error で記録する（`host_query_failed`・`reason = "overrun"`）。そうでなければ HostResponse を `send_copydata_detached` で helper の窓へ送る（上限は締め切りまでの残り）。送りの失敗と上限は error で記録する。親は上限の定数を持たず、枠の締め切りだけに従う。
 - HostPost・HostLog: 口の `post`・`log` を呼んで戻る。
+- 止める印が立った後に届いた札は、どれも口へ渡さない（debug で記録して捨てる）。
 
 ```rust
 pub struct HostInbox { /* スレッドの取っ手・窓の HWND（u32）・止める印 */ }
 impl HostInbox {
     pub fn start(sink: Arc<dyn HostRequestSink>) -> Result<Self, WindowCreationError>;
+    /// 試験用: 落とすときの待ちの上限を渡す（製品は `INBOX_STOP_TIMEOUT`＝5s）。
+    pub(crate) fn start_with(sink: Arc<dyn HostRequestSink>, stop_timeout: Duration)
+        -> Result<Self, WindowCreationError>;
     /// LOAD の中身に載せる受信窓の HWND。
     pub fn hwnd_u32(&self) -> u32;
     /// 札を受けてよい送り手（HELLO で確かめた helper の窓）を伝える。LOAD の前に呼ぶ。
     pub fn bind_helper(&self, helper_hwnd: u32);
 }
-impl Drop for HostInbox { /* 止める印を立て、自窓へ WM_NULL を置き、スレッドを待つ */ }
+impl Drop for HostInbox { /* 止める印を立て、自窓へ WM_NULL を置き、スレッドを 5s まで待つ */ }
 ```
-- State: 送り手の窓（`AtomicU32`・0＝まだ）と止める印（`AtomicBool`）。スレッドの中の状態は窓が持つ。
-- Concurrency: 口はスレッド I からだけ、1 つずつ呼ばれる。`Drop` の待ちは、口の契約（すぐ戻る・`QUERY_TIMEOUT` より短い）と答えの送りの上限（5s）で有界。接続の持ち物の並びで helper が先に落ちる（まだ生きていれば止められる）ので、落とす時点で I の送りは相手を失ってすぐ戻る。
+- State: 送り手の窓（`AtomicU32`・0＝まだ）と止める印（`AtomicBool`）、口への `Arc`。借りを要る状態（`RefCell`・錠）は持たない。
+- Concurrency: 口はスレッド I の 1 本からだけ呼ばれる。窓の手続きは入れ子で入る: I が HostResponse を送っている間（`SMTO_NORMAL` の待ちの中）、届いた送り（S の HostPost／HostLog・次の HostRequest）がその待ちの中で配られ、口の `post`・`log`・`request` が入れ子で呼ばれる。そのため、**窓の状態の借り（`RefCell` の借り・錠）を、相手のプロセスへの送りをまたいで持たない**（今の helper の `HelperShared::proxy` の注釈と同じ決まり）。I の窓の状態は原子的な値（送り手の窓・止める印）と口への `Arc` だけにして、借りそのものを作らない。
+- `Drop`: 止める印を立て、自窓へ `WM_NULL` を置き、スレッドが終わるのを **5s まで**待つ（スレッドの取っ手を上限つきで待つ）。過ぎたら error で記録して（`event = "host_inbox_stop_timeout"`）待つのをやめ、スレッドを置いていく（口が戻らない＝② の不具合でも、ゴーストの切り替えと終了は固まらない＝要件 6.1・6.3）。置いていかれたスレッドは、口が戻れば止める印を見て終わる。接続の持ち物の並びで helper が先に落ちる（まだ生きていれば止められる）ので、落とす時点で I が答えを送りかけていても、相手を失ってすぐ戻る。
 - 窓の手続きの分類は純粋な関数 `classify_inbox(dw_data, declared_len, data) -> InboxAction` に分け、窓なしで試験する（今の `classify_inbound` と同じ型）。
 
 #### shiori4（`crates/shiori-host32-host/src/shiori4.rs`）と client／ShioriVersion
@@ -693,7 +729,7 @@ impl shiori4_host::Host for RelayHost {
 /// 待っている問い合わせの番号と、届いた答えの受け皿（M の窓の手続きと RelayHost が共に持つ）。
 pub struct QuerySlot { /* Mutex<(Option<u32> 待っている番号, Option<(i32, String)> 答え)> */ }
 ```
-- `request`: 番号を 1 つ進めて受け皿に「待っている」と書く → HostRequest を受信窓へ応答の向きで送る（上限 `QUERY_TIMEOUT`）→ 戻ったら受け皿から答えを取る。送りの失敗・上限・答えなしは `[helper]` の行に残し、500 と空の本文を返す。錠は送りの前に放す（送りの待ちの中で窓の手続きが受け皿に書く）。
+- `request`: 番号を 1 つ進めて受け皿に「待っている」と書く → 締め切り（`frames::query_deadline(今の時刻, 問い合わせの上限)`）を載せた HostRequest を `send_copydata_detached` で受信窓へ送る（上限は `HelperParams::query_timeout`）→ 戻ったら受け皿から答えを取り、「待っている」を消す。送りの失敗・上限・答えなしは `[helper]` の行に残し、500 と空の本文を返す。錠は送りの前に放す（送りの待ちの中で窓の手続きが受け皿に書く）。
 - `on_post`: `post.into_parts()` の原文だけを使い、`Completer` は捨てる（完了は ② が普通の要求として送る）。
 - `accept_post` は上流の既定（全部受け付ける）のまま。
 - 受信窓が無い（LOAD に HWND が載っていない）とき: `request` は 500、post と log は `[helper]` の行に書く（黙って捨てない）。
@@ -708,19 +744,25 @@ pub struct QuerySlot { /* Mutex<(Option<u32> 待っている番号, Option<(i32,
 
 ```rust
 pub enum Outbound { Post(String), Log(i32, String) }
-pub struct Uplink { /* mpsc の送り口・スレッドの取っ手・post を閉じた印 */ }
+pub struct Uplink { /* mpsc の送り口・スレッドの取っ手・post を閉じた印・列を閉じた印 */ }
 impl Uplink {
-    pub fn start(self_hwnd: u32, inbox_hwnd: u32) -> Self;
+    /// `send_timeout` は 1 通の送りの上限（問い合わせの上限＋5s）。
+    pub fn start(self_hwnd: u32, inbox_hwnd: u32, send_timeout: Duration) -> Self;
     pub fn sender(&self) -> UplinkSender;        // Clone・Send・Sync。積むだけで待たない
     /// これより後、まだ送っていない post を捨てる（log は送る）。
     pub fn close_posts(&self);
-    /// 列が空になるまで待つ（上限つき）。間に合わなければ偽。
-    pub fn flush(&self, timeout: Duration) -> bool;
+    /// 今の時点で列に在るものを送り切るまで待つ（上限つき）。
+    /// 間に合わなければ列を閉じ（以後は積んでも送らない）、送らずに捨てた数を返す。
+    pub fn flush(&self, timeout: Duration) -> Result<(), Dropped>;
 }
+pub struct Dropped { pub count: usize }
+impl Drop for Uplink { /* 列を閉じ、S が終わるのを 1s まで待つ。過ぎたら [helper] の行に残して置いていく */ }
 ```
-- スレッド S は列から 1 つずつ取り、HostPost／HostLog を受信窓へ応答の向きで送る（上限 5s）。送りの失敗は `[helper]` の行に残して次へ進む（やり直さない）。
-- State: 列（順を保つ）・post を閉じた印（`AtomicBool`）。
-- unload: M が `close_posts` → `ShioriEngine::close`（芯がまだ pump していない post を捨てて unload）→ `flush(2s)` → unload-ack。SHIORI が unload の中で出した log はこの流し切りで届く。
+- スレッド S は列から 1 つずつ取り、HostPost／HostLog を `send_copydata_detached` で受信窓へ送る（上限 `send_timeout`）。やり直さない。記録は 2 つに分ける: 上限で戻ったら「届いたか分からない（後で配られることがある）」、ほかの失敗（宛先の窓が無いなど）は「送れなかった」。どちらも `[helper]` の行（標準エラー）に書き、送りの列には積まない。
+- State: 列（順を保つ）・post を閉じた印・列を閉じた印（どちらも `AtomicBool`）。
+- **流し切り**（`FLUSH_TIMEOUT`＝2s）は 3 か所で必ず行う: load-ack の前（成功でも失敗でも）・unload-ack の前・パニックの後の終わりの前。`Err(Dropped)` なら捨てた数を `[helper]` の行に残して先へ進む（ack を待たせ続けない）。
+- unload: M が `close_posts` → `ShioriEngine::close`（芯がまだ pump していない post を捨てて unload）→ `flush` → `Uplink` を落とす → unload-ack。SHIORI が unload の中で出した log はこの流し切りで届く。
+- **S の止め方**（`Drop` の契約）: 列を閉じ、S が終わるのを 1s まで待つ。S が送りの待ちの中にいて終わらなければ、`[helper]` の行に残して置いていく（S は今の 1 通の上限で必ず戻り、列が閉じているのを見て終わる。送りの枠と中身は `send_copydata_detached` が持つので、置いていっても読む先は生きている）。`Uplink` を落とすのは: unload の後始末・load が失敗したとき・load の結果が v3 互換モードか従来の口だったとき（口を開かないので要らない）・`run` が戻るとき（どの道でも。試験のプロセスで回したとき、`run` が戻った後は列が閉じているので、送りかけの 1 通のほかは何も送られない）。製品ではこの後すぐプロセスが終わる。
 
 #### helper の窓と `run`（`crates/shiori-host32-helper/src/window.rs`・`lib.rs`・`main.rs`）
 
@@ -744,12 +786,12 @@ pub fn run(params: HelperParams) -> i32;
 - `main.rs` は標準の取っ手の受け継ぎを落とし、引数と環境から `HelperParams` を作り、`std::process::exit(run(params))` するだけ。試験は試験のプロセスのスレッドで `run` を呼ぶ（製品の道では使わない＝要件 10.2）。
 - 窓の状態: `proxy: RefCell<Option<ShioriByteProxy>>` を `engine: RefCell<Option<ShioriEngine>>` に替え、`loaded: Cell<Option<LoadAck>>`・`query: Arc<QuerySlot>`・`uplink: RefCell<Option<Uplink>>` を足す。
 - 札ごとの腕:
-  - LOAD: 中身から受信窓を読む → `Uplink::start` と `RelayHost` を組む → `ShioriEngine::load` → ack（読んだ口の値）。もう読んであれば、読んだときの ack を返す（今の冪等のまま）。
+  - LOAD: 中身から受信窓を読む → `Uplink::start` と `RelayHost` を組む → `ShioriEngine::load` → `flush`（成功でも失敗でも。v4 の load の失敗の理由の log を ack 0 より前に送り切る）→ 読んだ口が v4 でなければ `Uplink` を落とす → ack（読んだ口の値）。もう読んであれば、読んだときの ack を返す（今の冪等のまま）。
   - REQUEST: 今のまま（`in_dll_call` の見張り・最中の REQUEST は 500）。v4 のとき最中の REQUEST へ返す 500 は v4 の枠にする。応答を送り終えたら `pump`。
   - HOST_RESPONSE（新）: `decode_host_reply` → 待っている番号と合えば受け皿へ、合わなければ `[helper]` の行に残して捨てる。相手へは何も送らない。
-  - UNLOAD: 今のまま（最中なら ack を先に返して後始末を後回し）。後始末は `close_posts` → `close` → `flush`。
-- 借りの決まり: `engine` は SHIORI の呼び出しの間、可変に借りたままになる（`GhostRuntime::request` は `&mut self`）。`in_dll_call` が立っている間、ほかの腕（入れ子で届いた LOAD・UNLOAD・REQUEST・輪の `pump`）は `engine` を借りない。
-- 終了コード: 0＝UNLOAD で終わった（今のまま）・2＝起動の失敗（今のまま）・**3＝SHIORI がパニックした**（`is_poisoned`）。パニックの後は、その応答を親へ返してから SHIORI を外して輪を抜ける。親は今の「helper が途中で落ちた」の道（`helper_exited`→`ShioriDown`）で扱う（要件 6.3・shiori4 の戻り値の決まり 2）。
+  - UNLOAD: 最中でなければ、後始末（`close_posts` → `close` → `flush` → `Uplink` を落とす）の後に ack。最中なら今のまま ack を先に返し、同じ後始末を呼び出しが戻ってから行う（G5 の ⒜）。
+- 借りの決まり: 送り（`send_copydata_detached`・`send_copydata_response`）をまたいで `uplink`・`engine` の借りを持たない（送りの待ちの中で窓の手続きが入れ子で入る）。`engine` は SHIORI の呼び出しの間、可変に借りたままになる（`GhostRuntime::request` は `&mut self`）。`in_dll_call` が立っている間、ほかの腕（入れ子で届いた LOAD・UNLOAD・REQUEST・輪の `pump`）は `engine` を借りない。
+- 終了コード: 0＝UNLOAD で終わった（今のまま）・2＝起動の失敗（今のまま）・**3＝SHIORI がパニックした**（`is_poisoned`）。パニックの後は、その応答を親へ返してから SHIORI を外し、流し切って `Uplink` を落とし、輪を抜ける。親は今の「helper が途中で落ちた」の道（`helper_exited`→`ShioriDown`）で扱う（要件 6.3・shiori4 の戻り値の決まり 2）。
 
 ### 試験
 
@@ -777,6 +819,7 @@ pub fn run(params: HelperParams) -> i32;
 | `OnTestPanic` | パニックする（終了コード 3 の道） |
 
 - load の中で log を 1 行出し、`host.request` を 1 回呼ぶ（load の中の問い合わせの道）。
+- 同じプロセスに 2 つ以上のインスタンスを持てる形にする（状態は全部 `Ghost` の値の中に持ち、static を使わない）。`engine_tests`・`v4_inproc` は 1 つの試験のプロセスの中で並んで同じ DLL を読む（上流の `Adapter` は 1 つの表から複数のインスタンスを作れる）。
 - 切り替え: DLL 自身のファイル名の幹が `_v3` で終われば `shiori_get_api(4)` は NULL（v3 互換モードだけ）、`_loadfail` で終われば v4 の load が失敗する。試験は同じ DLL を名前を変えて置く（環境変数は試験のプロセスの中で並んで走る試験どうしがぶつかるので使わない）。
 
 ## Data Models
@@ -798,14 +841,19 @@ pub fn run(params: HelperParams) -> i32;
 | v4 の応答が UTF-8 でない・枠が壊れている | 親の `shiori4::parse_response` | `error!`（`shiori_response_unreadable`）＋`ShioriError::Parse` |
 | 芯の負の状態（ABI のエラー） | helper → 親 | helper が `[helper]` の行・親は `ShioriError::Abi` |
 | SHIORI のパニック | helper | 応答を返した後に SHIORI を外して終了コード 3 → 親の `helper_exited` |
-| 問い合わせの送りの失敗・上限・答えなし | helper の `RelayHost::request` | `[helper]` の行＋SHIORI へ 500 |
-| 受け側の口が上限を超えた・panic した・答えを送れない | 親の HostInbox | `error!`（`host_query_failed`・理由つき）。上限超えは答えを送らない |
-| post・log の送りの失敗 | helper の Uplink | `[helper]` の行（標準エラー → 親の warn）・やり直さない |
+| 問い合わせの送りの失敗・上限・答えなし | helper の `RelayHost::request` | `[helper]` の行＋SHIORI へ 500。上限で戻った送りの枠は解放しない |
+| 問い合わせが締め切りを過ぎて届いた | 親の HostInbox | warn（`host_query_expired`）。受け側の口を呼ばない |
+| 受け側の口が締め切りを過ぎて戻った・panic した・答えを送れない | 親の HostInbox | `error!`（`host_query_failed`・理由つき）。締め切り過ぎは答えを送らない（口の中の働きは済んでいることがある） |
+| post・log の送りが上限で戻った | helper の Uplink | `[helper]` の行「届いたか分からない」（標準エラー → 親の warn）・やり直さない・枠は解放しない |
+| post・log を送れなかった（宛先の窓が無いなど） | helper の Uplink | `[helper]` の行「送れなかった」・やり直さない |
+| 流し切りが上限に間に合わない | helper の Uplink | 列を閉じ、捨てた数を `[helper]` の行に残して先へ進む |
+| 送りのスレッドが止まらない | helper の `Uplink` の `Drop` | 1s 待って `[helper]` の行に残し、置いていく |
+| 受け側の口が戻らず受信スレッドが止まらない | 親の `HostInbox` の `Drop` | 5s 待って `error!`（`host_inbox_stop_timeout`）・待つのをやめる |
 | 壊れた札・知らない札・ほかの送り手 | 親の HostInbox・helper の窓 | warn で記録して捨てる・往復は続く |
 | helper が終わらない・落ちた | 今の lifecycle・terminator | 今のまま |
 
 ### Monitoring
-- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_failed`／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
+- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
 - helper の行は今どおり標準エラー（親が warn で回す）。v4 の SHIORI の log はこの行に混ぜず、HostLog で運ぶ（段階を保つ・UTF-8 のまま届く）。
 - 消える記録: `helper_not_i686`（`helper_select` の `HelperMachineMismatch` が代わりに、起こす前の失敗として出す）。
 
@@ -816,22 +864,26 @@ pub fn run(params: HelperParams) -> i32;
 ### 純粋な判定（DLL もプロセスも使わない・要件 10.5）
 - `helper_select_tests`: `dll_candidates` が x64 で「`.x64.dll`→接尾辞なし」、arm64 で「`.arm64.dll`→`.x64.dll`→接尾辞なし」を返す（上流の表と同じ）。`image_machine` が 0x014c・0x8664・0xAA64・そのほか・`MZ` なし・短い見出しを分ける。`select` が、作った小さな PE の見出しのファイルで「在る最初の候補」「機械の種類から helper」「候補なし」「知らない機械の種類」「helper なし」「helper の機械の種類の違い」「x64 の機械での arm64」を返す。`HelperSet::siblings_of` の 3 つの名前。
 - `discover_tests`: `after_v4`・`after_v3`・`legacy_entry` の表の全部の組（`shiori_get_api` を持つ DLL の失敗で従来の口へ戻らない・x64 の許す口では従来の口が `NoAllowedEntry`・x86 では `loadu` が `load` より先）。
-- `frames_tests`: 各枠の往復・短い枠・知らない値・UTF-8 でない文。`MsgTag` の 6〜9。
+- `frames_tests`: 各枠の往復・短い枠・知らない値・UTF-8 でない文。`MsgTag` の 6〜9（今の `msgtag_unknown_is_err` の「知らない札」は 10 以上へ）。`query_deadline`・`remaining` が、渡した時刻で締め切りの前・ちょうど・後を分ける（時計を呼ばない）。
 - `shiori4_tests`: `build_request` の出力が、同じ入力の `shiori3::build_request` から開始行・`Charset` の行・終わりの空行を外したものと 1 バイトも違わない。`parse_response` の 200・204・400・500・`ErrorLevel`・負の状態・UTF-8 でない本文・短い枠。3.0 の今の檻（`shiori3_tests`・`shiori3_charset_tests`）が変えずに緑（要件 9.1）。
 - `host_sink_tests`: `RejectingHostSink::request` が 400 と上流の拒否の本文を返す・post と log が記録を 1 行ずつ残す（段階の写し）。
-- `host_inbox_tests`（窓なし）: `classify_inbox` が 6・8・9 を分け、ほかの札・壊れた枠・UTF-8 でない文を捨てる側に分ける。
+- `host_inbox_tests`（窓なし）: `classify_inbox` が 6・8・9 を分け、ほかの札・壊れた枠・UTF-8 でない文を捨てる側に分ける。締め切りを過ぎた問い合わせ（時刻を引数で渡す）が「口を呼ばずに捨てる」に分かれる。
+- `host_inbox_tests`（窓あり・同じ crate）: 戻らない受け側の口（合図が来るまで止まる）を呼ばせたまま `HostInbox` を落とすと、5s の上限（試験では短い上限を渡す入口を使う）で戻り、`host_inbox_stop_timeout` が 1 行出る。止める印の後に届いた札では口が呼ばれない。
 
 ### 試験のプロセスの中で回す（要件 10.2・10.4）
 - `engine_tests`（helper の crate・x64 の全体の試験と i686 の段の両方で走る）: 試験用の v4 DLL を `ShioriEngine::load` で読み、ack が v4・`OnBoot` の往復・notify・`OnTestBadUtf8` の本文がバイト列のまま返ること。名前を `_v3` にした写しで ack が v3 互換モード・全文の往復。`_loadfail` で失敗して従来の口へ進まないこと。今の機械の arch では従来の口だけの DLL（その arch で建てた `shiori-host32-testdll`。置き場は試験の道具が探し、無ければ建て方を書いて panic する）が失敗、x86 では `shiori.dll`・`shiori_loadu.dll` が今どおり読めること（要件 2.4・2.5）。
-- `uplink_tests`: 積んだ順に送られる・`close_posts` の後の post は送られず log は送られる・`flush` が上限で戻る。
+- `uplink_tests`: 積んだ順に送られる・`close_posts` の後の post は送られず log は送られる・受け手が止まっているとき `flush` が上限で戻って列を閉じ、捨てた数を返す・閉じた後に積んだものは送られない・`Uplink` を落とすと S が終わる（受け手が止まっていても 1s で戻る）・上限で戻った送りの後で受け手が配っても、読んだ中身が送ったものと同じ（同じプロセスの中・`send_copydata_detached`）。
 - `crates/shiori-host32-host/tests/v4_inproc.rs`: 親の窓＋`HostInbox`＋記録する受け側の口を作り、別のスレッドで `shiori_host32_helper::run` を回して、
-  - LOAD の中の問い合わせと log が受け側の口に届き、ack が v4。
+  - LOAD の中の問い合わせと log が受け側の口に届き、ack が v4。log は ack が返る前に口に届いている（流し切り）。
+  - `_loadfail` の写し: ack が 0 で返り、その前に SHIORI の失敗の理由の log が口に届いている。`run` を終わらせた後、S が残っていない。
   - `OnTestQuery`: 親が REQUEST の待ちの中にいる間に受け側の口が呼ばれ、答えが SHIORI の応答に入って返る。上限の中で終わる（止まらない）。
-  - 受け側の口がわざと helper の側の上限（`HelperParams::query_timeout` で短くする）を超えて寝る場合: SHIORI に 500 が返り、往復は終わり、遅れた答えは捨てられ、次の往復が通る。
+  - 上限超え: 受け側の口がわざと helper の側の上限（`HelperParams::query_timeout` で短くする）を超えて寝る場合、SHIORI に 500 が返り、往復は終わり、答えは送られず（`host_query_failed` の `overrun`）、次の往復が通る。
+  - 締め切り切れ: 受け側の口の `post` をわざと寝かせて I をふさぎ、その間に `OnTestQuery` を出す。SHIORI に 500 が返り、I が手空きになった後も口の `request` は 1 度も呼ばれず、`host_query_expired` が 1 行出る（上限で戻った後に札が配られる場合の試験）。
   - `OnTestPost`・`OnTestPostFromThread`・`OnTestLog`: 往復の外でも受け側の口に届く（親の A は取り出しを回さない）。post どうしの順。
-  - UNLOAD: unload の中の log が届き、ack の後に札が来ない。積んだまま UNLOAD した post は届かない。
+  - UNLOAD: unload の中の log が ack より前に届く。積んだまま UNLOAD した post は届かない。接続（`HostInbox`）を落とした後は口が呼ばれない。`run` が戻った後、S が残っていない。
   - `OnTestPanic`: 応答が返り、`run` が 3 で戻る。
   - helper の窓へ偽の HOST_RESPONSE（番号違い）・親の受信窓へ別の窓からの札を送っても、往復が続く（要件 5.8）。
+  - 試験の組み方の決まり: 今ある 5 つの札（REQUEST など）は枠と中身を送り手のスタックに持つので、同じプロセスの中で回す試験では、helper のスレッドが生きている間に A の往復を上限で見捨てない（上限は十分長く取り、止めるときは UNLOAD か helper のスレッドの終わりを待つ）。新しい 4 つの札はこの決まりに頼らない（`send_copydata_detached`）。
 
 ### 実際の helper のプロセス（要件 10.3・4.4・9.2）
 - `crates/areka-ghost/tests/ghost/shiori4_helper_e2e_test.rs`: 試験用の v4 DLL を `shiori_v4.x64.dll`（今の機械の arch の接尾辞）として置いたゴーストを、`real_connect`（`HelperSet::explicit`・記録する受け側の口）で起こし、起動〜挨拶〜終了、`OnTestDir` の値が渡した形のパス（絶対・区切り・末尾の区切り）、`OnTestQuery`・`OnTestPost`・`OnTestLog` が受け側の口まで届くこと、descript.txt に `shiori.forceencoding,Shift_JIS` を書いても UTF-8 で通り `charset_fixed_utf8` が出ること。
@@ -855,7 +907,7 @@ pub fn run(params: HelperParams) -> i32;
 
 ### Migration Strategy
 - データの移し替えは無い。配布物に実行ファイルが 2 つ増える（x64 と arm64 の helper）。今の `shiori-host32-helper.exe` の名前と置き場は変わらない。
-- 実装の順の縛り: 入れ子の問い合わせの往復（`v4_inproc` の `OnTestQuery` と上限超えの 2 本）を、受け側の口の先や選び分けより前に通す。ここが通らなければ往復の形を見直す（`research.md` の「一番の山」。設計の段では試作を動かしていない）。
+- 実装の順の縛り: 入れ子の問い合わせの往復（`v4_inproc` の `OnTestQuery`・上限超え・締め切り切れの 3 本）を、受け側の口の先や選び分けより前に通す。ここが通らなければ往復の形を見直す（`research.md` の「一番の山」。設計の段では試作を動かしていない）。
 - steering（`tech.md` の依存と全体の試験の段・`structure.md` の「i686 専用 helper」の行）は完了の段で追随させる。
 
 ## 仮定と未決の論点（設計討議へ）
@@ -864,7 +916,7 @@ pub fn run(params: HelperParams) -> i32;
 
 1. **helper の名前と置き場**: 仮定＝x86 は今の名前のまま、x64・arm64 は `.x64.exe`・`.arm64.exe` を隣に置く。別の形＝3 つとも接尾辞つきにそろえる。
 2. **使えない候補を飛ばすか**: 仮定＝要件 1.1・1.4 のとおり「在る最初の候補」が使えなければ失敗。別の形＝上流の配布の決まり 5 のとおり次の候補へ進む（要件の書き直しが要る）。
-3. **受け側の口を呼ぶスレッド**: 仮定＝専用の受信スレッド。別の形＝shiori アクターのスレッドの窓の手続きの中（post と log が手空きの間 500ms 遅れるか、kanade の待ち方を変える）。
-4. **同期の問い合わせの上限**: 仮定＝10 秒（要求の上限 60 秒・load の上限 30 秒の内側）。
+3. **受け側の口を呼ぶスレッド**: 仮定＝専用の受信スレッド（口のメソッドは同時には動かないが、答えを送っている間に次の札の呼び出しが入れ子で走る）。別の形＝shiori アクターのスレッドの窓の手続きの中（post と log が手空きの間 500ms 遅れるか、kanade の待ち方を変える）。
+4. **同期の問い合わせの上限**: 仮定＝10 秒（要求の上限 60 秒・load の上限 30 秒の内側）。決めるのは helper が使うこの 1 つの値だけで、親の線（枠の締め切り）と送りのスレッドの上限（＋5 秒）はこの値から決まる。
 5. **SHIORI がパニックしたときの扱い**: 仮定＝応答を返してから helper を終わらせ、今の「helper が落ちた」の道に乗せる。
 6. **`shiori3.rs` の `Method` の doc の「IShiori Get / Notify」の語**: 仮定＝要件 9.4 が名指す `client.rs` だけを直し、ここは触らない。

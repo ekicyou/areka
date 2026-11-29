@@ -235,11 +235,11 @@
   - helper が SHIORI の呼び出しの中から親へ送ると、helper のスレッドは送りの待ちに入り、その間に届いた送り（答え）を配れる。
   - 「応答なし」の打ち切りの旗（`SMTO_ABORTIFHUNG`）は、相手が自分の送りの待ちや長い処理の中にいると誤って切る。今の RESPONSE がこの旗を外しているのと同じ理由で、新しい 4 つの札も旗を外して送る必要がある。
   - 親の shiori アクターの窓で問い合わせを受ける形（ギャップ分析の D2 ⒜）でも止まらないが、受け側の口が窓の手続きの入れ子の中で動き、往復の外の札は 500ms 遅れる。
-- **Implications**: 受ける者を専用のスレッドに分ける（`design.md` の「止まらないことの根拠」）。待つ関係は 6 本・輪は helper のメインスレッドと受信スレッドの 1 組だけ・全部に上限時間。実装の最初に `v4_inproc` の 2 本（入れ子の問い合わせ・上限超え）を通す。
+- **Implications**: 受ける者を専用のスレッドに分ける（`design.md` の「止まらないことの根拠」）。待つ関係は 7 本・輪は helper のメインスレッドと受信スレッドの 1 組だけ・全部に上限時間。上限で戻った送りは取り消されず後で配られるので、締め切りを枠で運ぶ（§14 の 7）。実装の最初に `v4_inproc` の 3 本（入れ子の問い合わせ・上限超え・締め切り切れ）を通す。
 
 ### 10.2 `libloading` と `HMODULE` の行き来
 - **Sources Consulted**: 上流の `shiori4_host/src/lib.rs`（`GhostRuntime::from_library`・`FromLibraryError::into_parts`・`pub use libloading`）、`discover.rs`（`load_ghost_with`・`legacy`）、`v3.rs`（`V3Runtime::from_library`）、shiori4 の `Cargo.lock`（`libloading` 0.8.9）。
-- **Findings**: `shiori4_host` は `libloading` を再輸出している。`libloading` 0.8 の `os::windows::Library` は `from_raw(HMODULE)` と `into_raw()` を持ち、`libloading::Library` と互いに `From` で移れる（この 2 つの口は手元に `libloading` のソースが無く、覚えている形で書いた＝実装で確かめる）。`from_library` は `NotShiori4`・`Unsupported`・`InvalidPath` のときライブラリを返し、`LoadFailed` では返さない。
+- **Findings**: `shiori4_host` は `libloading` を再輸出している。`libloading` 0.8.9 の `os::windows::Library` は `from_raw(handle)`（unsafe）と `into_raw(self)` を持ち、`libloading::Library` と両向きの `From` で移れる（設計の検証が実物のソースで確かめた）。取っ手の型は `isize`（`type HMODULE = isize;`）で、`windows` クレートの `HMODULE`（ポインタを包んだ型）とは別の型＝`from_raw(h.0 as isize)`・`HMODULE(raw as *mut c_void)` の写しが要る。areka の `Cargo.lock` には今 `libloading` が無く、新しく入る。`from_library` は `NotShiori4`・`Unsupported`・`InvalidPath` のときライブラリを返し、`LoadFailed` では返さない。
 - **Implications**: helper は今の `load_library_quiet` で開いた取っ手を包んで渡し、従来の口と決まったら取っ手に戻して `ShioriByteProxy::from_module` に渡す。`libloading` を直には依存に足さない。
 
 ### 10.3 post・log の届く遅れ
@@ -272,7 +272,7 @@
 
 ## 12. 設計の決め（D1〜D15）
 
-- **D1 札の番号と形**: 問い合わせ 6・答え 7・post 8・log 9。load-ack は 0 失敗・1 従来の口・3 v3 互換モード・4 v4。LOAD の中身に受信窓の HWND（4 バイト）。問い合わせと答えに通し番号。v4 の要求は先頭 1 バイトが呼び方、応答は先頭 4 バイトが状態。全部 `shiori-host32-ipc` の `frames.rs` が正本。
+- **D1 札の番号と形**: 問い合わせ 6・答え 7・post 8・log 9。load-ack は 0 失敗・1 従来の口・3 v3 互換モード・4 v4。LOAD の中身に受信窓の HWND（4 バイト）。問い合わせと答えに通し番号、問い合わせには締め切り（`GetTickCount64` の値・8 バイト）。新しい 4 つの札は、上限で戻っても枠と中身を解放しない送り（`send_copydata_detached`）で送る。v4 の要求は先頭 1 バイトが呼び方、応答は先頭 4 バイトが状態。全部 `shiori-host32-ipc` の `frames.rs` が正本。
 - **D2 入れ子の往復**: 専用の受信スレッド（§11）。
 - **D3 受け側の口**: `shiori-host32-host` の `HostRequestSink`（`request`・`post`・`log`）。受信スレッドから呼ぶ。`ShioriBackend` を渡さない。組むのは `areka-ghost` の `runtime.rs` の 1 か所。
 - **D4 非同期の札**: helper の送りの列＋送りのスレッド → 親の受信スレッド。
@@ -284,8 +284,8 @@
 - **D10 名前と置き場**: x86 は今の名前、x64・arm64 は `.x64.exe`・`.arm64.exe` を隣に（未決の論点 1）。起動の設定は 1 本のパスのまま。
 - **D11 試験の形**: helper を lib と bin に分け `run(HelperParams)` を出す。試験用の v4 DLL は `shiori-host32-testdll-v4`（`shiori_v4.dll`）。
 - **D12 道具**: `package.ps1` に 3 つの arch の建てと表、`test-all.ps1` に試験用の v4 DLL（i686）と今の機械の arch の helper の明示の建て、`sync-i686-helper.ps1` を引数で arch を受ける形へ。
-- **D13 上限時間**: 問い合わせ 1 つ 10 秒（未決の論点 4）。答えの送り 5 秒・post と log の送り 5 秒・unload の流し切り 2 秒。要求 60 秒・load 30 秒・unload 30 秒は今のまま（問い合わせの時間を含む）。
-- **D14 終わらせ方**: UNLOAD で post の受付を閉じる → `GhostRuntime` を落とす → 流し切り → ack。最中の UNLOAD は今の後回しのまま。
+- **D13 上限時間**: 問い合わせ 1 つ 10 秒（未決の論点 4）。枠の締め切りはその 100ms 手前。答えの送りは締め切りまでの残り。post と log の送りは問い合わせの上限＋5 秒（15 秒）。load-ack・unload-ack の前の流し切り 2 秒。`Uplink` を落とす待ち 1 秒。`HostInbox` を落とす待ち 5 秒。要求 60 秒・load 30 秒・unload 30 秒は今のまま（問い合わせの時間を含む）。
+- **D14 終わらせ方**: UNLOAD で post の受付を閉じる → `GhostRuntime` を落とす → 流し切り（間に合わなければ列を閉じて捨てた数を記録）→ `Uplink` を落とす → ack。load-ack の前にも（成功でも失敗でも）流し切る。最中の UNLOAD は今の後回しのまま（ack が先）。親の `HostInbox` は落とすときにスレッドを 5 秒まで待ち、過ぎたら記録して置いていく。
 - **D15 x86 の上流の口**: `load_ghost_with` を使わないので当たらない（絶対パスは今の `load_dir.join(shiori_name)` が満たす）。
 
 ## 13. まとめ直し（synthesis）
@@ -297,9 +297,10 @@
 
 ## 14. 危うさと手当て
 
-1. **入れ子の往復を設計の段で動かしていない** — 根拠は今の本番の道が同じ働きに頼っていることと Win32 の決まり。実装の最初に `v4_inproc` の 2 本を通し、通らなければ D2 を見直す。
-2. **受け側の口が shiori アクターを待つと、問い合わせが上限まで止まる** — 口の契約に書き、② の設計で確かめる。破っても 10 秒で 500 が返る（止まり続けない）。
-3. **`libloading` の `HMODULE` と `windows` クレートの `HMODULE` の型の違い・`from_raw`／`into_raw` の実在** — 実装で確かめる。合わなければ `libloading` の `load_with_flags`（同じ旗を渡せる）へ替えられるが、その場合は「読む間だけエラーの窓を止める」が今の helper と同じかを確かめ直す。
+1. **入れ子の往復を設計の段で動かしていない** — 根拠は今の本番の道が同じ働きに頼っていることと Win32 の決まり。実装の最初に `v4_inproc` の 3 本を通し、通らなければ D2 を見直す。
+2. **受け側の口が shiori アクターを待つと、問い合わせが上限まで止まる** — 口の契約に書き、② の設計で確かめる。破っても 10 秒で 500 が返り、接続を落とす待ちも 5 秒で切り上げる（止まり続けない）。口が締め切りの前に呼ばれて締め切りの後に戻った場合だけは、SHIORI に 500 が返ったのに口の中の働きが済んでいることがある（error で記録・② は書き込みを締め切りより十分短く終える）。
+7. **上限で戻った送りは取り消されない**（設計の検証の論点 1）— 締め切りを枠に載せて親が締め切り切れを口へ渡さない・送りのスレッドの上限を問い合わせの上限より長くする・上限で戻った送りの枠と中身を解放しない、の 3 つで受ける。今ある 5 つの札の送りは変えないので、同じプロセスの中で回す試験では A の往復を上限で見捨てない組み方を決まりにする。
+3. **`libloading` の取っ手の型（`isize`）と `windows` クレートの `HMODULE` の型の違い** — 口の実在は確かめ済み（§10.2）。写しを 1 か所（`engine.rs`）に閉じる。
 4. **`ShioriConnection` を組む試験が持ち物 1 つ分ずれる** — 一覧を grep して全部に `host_inbox: None` を足す。
 5. **道具が端末へ出す文を別の道具が字面で読んでいる** — `sync-i686-helper.ps1` の文を変える前に読み手を探す。
 6. **helper の lib への切り出しで試験のファイルが動く** — `main_*_tests.rs` の 6 つは `git mv` で名前を変え、中身は変えない（i686 の 42 秒の檻は i686 の段だけ、の条件も保つ）。
@@ -321,11 +322,13 @@
    - 具体例: SHIORI が OnBoot の中で `getproperty` を出す。専用のスレッドなら、shiori アクターが応答を待ったまま、受信スレッドが sylphya に聞いて答える。
    - 選べる形: ⒜ 専用の受信スレッド（設計の仮定）。⒝ shiori アクターの窓の手続きの中。
    - 推奨: ⒜。往復の外の post・log を遅らせず、kanade の待ち方も今の窓の決まりも変えない。
+   - 設計の検証で足した決まり: 口のメソッドは同時には動かないが、受信スレッドが答えを送っている間に次の札の呼び出しが入れ子で走る。接続を落とすとき、口の中の呼び出しは 5 秒まで待たれ、戻らなければ置いていかれる。
 4. **同期の問い合わせの上限**
    - 背景: 親の要求の上限 60 秒・load の上限 30 秒の内側に収める。上流は「`host.request` は IPC を往復することがあり、遅くなりうる」と書くだけで数字は無い。
    - 具体例: ② の受け側が 10 秒を超えると、SHIORI に 500 が返る。
    - 選べる形: 5 秒・10 秒（設計の仮定）・30 秒（load の上限と同じ）。
    - 推奨: 10 秒。プロパティの読み書きには十分長く、1 回の要求の中で数回出しても 60 秒に収まる。
+   - 設計の検証で変わった所: 決める値は helper が使うこの 1 つだけになった。親は定数を持たず枠の締め切りに従い、送りのスレッドの上限（＋5 秒）もこの値から決まる。
 5. **SHIORI がパニックしたとき**
    - 背景: shiori4 の戻り値の決まり 2「SHIORI_E_PANIC ならホストはインスタンスを unload する」。芯はその後の要求を全部 SHIORI_E_PANIC で返す。
    - 具体例: v4 の SHIORI が OnMouseDoubleClick でパニックする。
@@ -341,3 +344,4 @@
 - 上流 shiori4（v0.1.1・ローカルの写し）: `shiori4_host/src/{lib,discover,dist,v3}.rs`・`shiori4/src/{lib,protocol}.rs`・`shiori4_abi/src/lib.rs`（状態の定数）・`doc/textbook/rules.md`（スレッド規約 2〜5・戻り値 2・配布の決まり 5）・`doc/host-protocol.md` 7.5。
 - areka: `crates/shiori-host32-{ipc,helper,host}/src/`・`crates/areka-kanade/src/shiori/real.rs`・`crates/areka-ghost/src/{shiori_wiring,runtime}.rs`・`tools/{package,test-all,sync-i686-helper}.ps1`・`deny.toml`・`about.toml`・`.kiro/steering/{roadmap,tech}.md`（ウェーブ C30 の約束）。
 - 手引き: `kiro-spec-design` の `design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。設計の検査（review gate）は 1 回の直しで通った（要件の番号 55 個が全部設計に在る・境界の 4 節・ファイルの計画・部品とファイルの対応）。
+- 設計の検証（`design-validation.md`）の 3 つの論点と 7 つの小さな点を、実物（`shiori-host32-ipc` の `send_copydata_with`・`read_copydata`、helper の `TriggerUnload` の腕、`areka-ghost` の `shiori_wiring_*_tests.rs`、`framing_tests::msgtag_unknown_is_err`、`tools/sync-i686-helper.ps1` の説明）と照らして確かめ、全部を design.md に入れた。
