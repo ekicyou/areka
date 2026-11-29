@@ -536,6 +536,13 @@ impl SurfaceComposite {
         unsafe { dst.PopAxisAlignedClip() };
     }
 
+    #[cfg(test)]
+    pub(crate) fn staging_format(&self) -> windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT {
+        let state = self.pixel.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: 生きている絵の形式を読むだけ。
+        unsafe { state.staging.GetPixelFormat() }.format
+    }
+
     /// 1 画素（座標は呼び手が範囲の内と確かめ済み・世代は 1 以上）。`(x, y, 世代)` が控えと同じなら
     /// GPU から読まない。`Map(READ)` は GPU が合成を終えるまで待つ。
     pub(crate) fn read_pixel(&self, x: u32, y: u32) -> windows::core::Result<[u8; 4]> {

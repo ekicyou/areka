@@ -47,6 +47,8 @@ mod composite_tone_tests;
 #[cfg(test)]
 mod damage_tests;
 #[cfg(test)]
+mod format_tests;
+#[cfg(test)]
 mod id_target_tests;
 #[cfg(test)]
 mod offscreen_tests;
