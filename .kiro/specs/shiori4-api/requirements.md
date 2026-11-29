@@ -3,7 +3,6 @@
 > 本文の実物の確認は **2026-11-29・本ブランチ**（main `5abebc96`）のもの。コードは「何の定義か」（型名・関数名＋ファイルパス）で指し、行番号では指さない。
 > SHIORI4 の ABI と host-protocol の語の正本は上流 `ekicyou/shiori4`（crates.io の `shiori4_abi`・`shiori4`・`shiori4_host`。最新は v0.1.1）。規約の正本は C ヘッダ `shiori4_abi/include/shiori4_abi.h` の冒頭と `shiori4_abi` の `//!`、その言い直しが `doc/textbook/rules.md`、語は `doc/host-protocol.md`、DLL の名前の決まりは `doc/textbook/distribution.md`。本書はそれらを写さず参照する。
 > 範囲は `brief.md` の「2026-11-29 棚卸㊻の分割」の ① だけ。② `shiori4-host-requests`・③ `shiori4-com-retire` へ移したものは扱わない。
-> 下書きで仮に置いた前提は【仮置き】と記し、末尾の「要件討議へ回す議題」に並べた。
 
 ## Project Description (Input)
 
@@ -51,6 +50,9 @@
   - 親と helper の間の通信を Windows 以外で動く形にすること。
   - MAKOTO（`makoto-dll-host`）・pasta の v4 対応（別リポジトリ）・SSP を動かして確かめること。
   - 同じプロセスで SHIORI を動かす製品の道（設定の項目も選ぶ道も作らない）。
+  - 上流の確かめの道具 `shiori4-testhost` を areka の CI に取り込むこと（上流の example で依存に足しても建たず、取り寄せは「テストは通信しない」に当たる。areka の試験は自前の試験用の v4 DLL と実際の helper で固める）。
+  - 従来の SHIORI/3.0 の書き出しの道を shiori4 の `LegacyRuntime` へ乗り換えること（全ゴーストの起動の道・依存の DLL の探し方・BOOL の読み方が変わるため、新しい道の追加と同時には変えない）。
+  - 最初の起動で SHIORI を読めなかったときに既定のゴーストへ戻して台詞で伝えること（版に依らない話のため別に起票する）。本 spec は今の失敗の道に乗る。
 - **Adjacent expectations**:
   - `shiori4-host-requests` は、本 spec が作る「本体の受け側へ渡す口」の上に中身を書く。本 spec はその口の形を ② が差し替えられる形で残す。
   - `property-ipc-transport` も IPC に札を足す。札の番号と問い合わせの形は本 spec が先に決め、後の方はそれを使う。
@@ -65,7 +67,7 @@
 1. When ゴーストを起動するとき, the areka shall descript.txt の `shiori` が指す名前から、shiori4 の名前の決まり（正本は shiori4）どおりに arch の接尾辞つきの候補を先に、接尾辞なしの名前を後に並べ、ゴーストの `ghost/master` に在る最初の候補を読む DLL に選ぶ。
 2. When arm64 の Windows で起動するとき, the areka shall arm64 の候補の次に x64 の候補を試し、そのあと接尾辞なしの名前を試す（areka は x64 の helper をエミュレーションで起こせるため）。
 3. When 読む DLL を選んだとき, the areka shall そのファイルのヘッダの機械の種類（x64・arm64・x86）で起こす helper の arch を決める（接尾辞なしの名前は x86 とも x64 とも在りうるため、名前では決めない）。
-4. If 候補のどれもゴーストのフォルダに無い、またはヘッダの機械の種類が x64・arm64・x86 のどれでもない、または合う arch の helper が配布物に無いとき, the areka shall helper を起こさずにそのゴーストを読めなかったゴーストとして扱い、理由（選んだファイル・機械の種類）を記録に残し、既定のゴーストの台詞で伝える（メッセージボックスは出さない）。
+4. If 候補のどれもゴーストのフォルダに無い、またはヘッダの機械の種類が x64・arm64・x86 のどれでもない、または合う arch の helper が配布物に無いとき, the areka shall helper を起こさずにそのゴーストを読めなかったゴーストとして扱い、理由（選んだファイル・機械の種類）を記録に残し、SHIORI を読めなかったときの今の失敗の道（最初の起動・切り替えのそれぞれ）に乗せる。
 5. The areka shall DLL を選ぶ・機械の種類を確かめるために、areka の本体のプロセスで DLL を読み込まない。
 6. While descript.txt の `shiori` が接尾辞なしの 32bit の DLL だけを指すとき, the areka shall 今までどおり i686 の helper でそれを読む（今ある検体のゴーストの起動の形を変えない）。
 
@@ -75,11 +77,12 @@
 #### Acceptance Criteria
 1. The areka shall SHIORI/3.0 と SHIORI4 の両方を 1 種類の helper の exe で受け持ち、SHIORI 1 つにつき helper のプロセスを 1 つ起こす。
 2. When helper が DLL を読んだとき, the areka shall shiori4 の発見の順（正本は shiori4）で試す＝`shiori_get_api` があれば v4、v4 を持たなければ v3 互換モード、`shiori_get_api` が無ければ `loadu`、それも無ければ `load` の書き出し。
-3. If `shiori_get_api` を持つ DLL の読み込みが失敗したとき, the areka shall SHIORI/3.0 の書き出しの口へ戻って読み直さず、そのゴーストを読めなかったゴーストとして扱い、記録に残し、既定のゴーストの台詞で伝える（`shiori_get_api` を持つ DLL は v4 だと名乗っているため）。
+3. If `shiori_get_api` を持つ DLL の読み込みが失敗したとき, the areka shall SHIORI/3.0 の書き出しの口へ戻って読み直さず、そのゴーストを読めなかったゴーストとして扱い、記録に残し、今の失敗の道に乗せる（`shiori_get_api` を持つ DLL は v4 だと名乗っているため）。
 4. Where helper が x64 または arm64 で動くとき, the areka shall v4 と v3 互換モードだけを読み、書き出しの口だけを持つ DLL は読めなかったゴーストとして扱う。
 5. Where helper が i686 で動くとき, the areka shall v4・v3 互換モード・`loadu`・`load` の 4 つ全部を読める。
 6. When v3 互換モードの DLL を読んだとき, the areka shall その要求と応答を SHIORI/3.0 の書き出しの DLL と同じ SHIORI/3.0 のテキストの道に乗せる（ゴーストから見た動きは書き出しの DLL と同じ）。v3 互換モードの SHIORI からベースウェアへの問い合わせは無い（ABI の外）。
-7. The areka shall shiori4 v0.0.2 以前で作った v4 の DLL のための互換の手当てを持たない（0.1.0 とは二進互換でない。検体と試験の DLL は 0.1.0 以降で作ったものだけを使う）。
+7. The areka shall v4・v3 互換モードの SHIORI には SHIORI/2.x かを見分ける版の問い合わせ（`GET Version`）を送らず、helper がどの口で読んだかを親へ知らせ、親はそれで版を決める（v3 互換モードの SHIORI は 2.x の要求に 400 を返す決まりのため）。従来の書き出しの DLL の版の見分けは今のまま。
+8. The areka shall shiori4 v0.0.2 以前で作った v4 の DLL のための互換の手当てを持たない（0.1.0 とは二進互換でない。検体と試験の DLL は 0.1.0 以降で作ったものだけを使う）。
 
 ### Requirement 3: v4 の要求と応答を SHIORI/3.0 の道と同じ意味で運ぶ
 **Objective:** As a ゴーストの作者, I want v4 の SHIORI が受けるイベントと Reference が SHIORI/3.0 の SHIORI と同じであること, so that SHIORI/3.0 で書いた辞書の作りをそのまま v4 へ移せる
@@ -87,9 +90,10 @@
 #### Acceptance Criteria
 1. When kanade がイベントを SHIORI へ送るとき, the areka shall v4 の DLL へも SHIORI/3.0 の DLL と同じイベント名・同じ Reference の並び・同じヘッダを送る。
 2. The areka shall v4 の要求を、SHIORI/3.0 の要求と同じ組み立てから開始行と `Charset` を外した形（shiori4 の v4 のペイロード＝SHIORI/3.0 のヘッダ部分そのもの・UTF-8 固定）で作る。SHIORI/3.0 の道の要求のバイト列は変えない。
-3. When v4 の SHIORI が応答を返したとき, the areka shall 戻り値の状態と応答のヘッダを SHIORI/3.0 の応答の状態と同じ意味で読み、ゴーストの動き（台本の再生・204 の無応答・失敗の扱い）を SHIORI/3.0 の DLL が同じ応答を返したときと同じにする。
-4. If v4 の応答が UTF-8 として読めないとき, the areka shall その応答を壊れた応答として扱い（台本を再生しない）、記録に残す。【仮置き・議題 5】
+3. When v4 の SHIORI が応答を返したとき, the areka shall 戻り値の状態と応答のヘッダを SHIORI/3.0 の応答の状態と同じ意味で読み、ゴーストの動き（台本の再生・204 の無応答・失敗の扱い）を SHIORI/3.0 の DLL が同じ応答を返したときと同じにする（文字コードの扱いは 3.4 と 3.6 を除く）。
+4. If v4 の応答が UTF-8 として読めないとき, the areka shall その応答を壊れた応答として扱い（読めない字を置き換えて再生しない）、エラーとして記録に残す。
 5. The areka shall v4 の DLL を kanade の SHIORI の共通の窓口（`ShioriBackend`）から、SHIORI/3.0 の helper の道と同じ形で使う（kanade に v4 のための分岐を足さない）。
+6. The areka shall v4・v3 互換モードの SHIORI への要求を、descript.txt の文字コードの指定（`shiori.encoding`・`shiori.forceencoding`）にかかわらず UTF-8 で送り、指定を使わなかったことを記録に残す（SSP 向けの 32bit の DLL と同じ descript.txt のまま同梱できるように）。
 
 ### Requirement 4: SHIORI を別プロセスで、SHIORI/3.0 の道と同じ環境で動かす
 **Objective:** As a Python などプロセス全体の状態を持つランタイムを抱えた SHIORI の作者, I want SHIORI がいつも専用のプロセスで、ゴーストのフォルダをカレントディレクトリにして動くこと, so that ベースウェアのプロセスの状態に左右されずに SHIORI を書ける
@@ -111,7 +115,7 @@
 4. When v4 の SHIORI が任意のスレッドから post（`host.post`）を出したとき, the areka shall それを親へ非同期に運び、本体の受け側へ渡す。SHIORI の処理は post の配送を待たない。
 5. When v4 の SHIORI が log（`host.log`）を出したとき, the areka shall それを親へ運び、本体の受け側へ渡す。
 6. The areka shall 本体の受け側へ渡す口を、`shiori4-host-requests` が中身を差し替えられる形で 1 か所に持つ。
-7. While `shiori4-host-requests` が受け側の中身を書いていないあいだ, the areka shall 同期の問い合わせには host-protocol の拒否の形（400＋`Reason: forbidden`）で答え、post は受け付けて捨てずに記録に残し、log は areka の記録に残す。どれも黙って捨てない。【仮置き・議題 1】
+7. While `shiori4-host-requests` が受け側の中身を書いていないあいだ, the areka shall 同期の問い合わせには host-protocol の拒否の形（400＋`Reason: forbidden`）で答え、post は受け付けて捨てずに記録に残し、log は areka の記録に残す。どれも黙って捨てない（post の完了はこのあいだ届かない）。
 8. If helper から届いた札が壊れている、または知らない札であるとき, the areka shall その札を捨てて記録に残し、SHIORI の要求と応答の道を止めない。
 9. The areka shall SHIORI/3.0 の書き出しの DLL と v3 互換モードの DLL には問い合わせ・post・log の口を開かない（ABI がホストを呼ぶ口を持たないため）。
 
@@ -121,7 +125,7 @@
 #### Acceptance Criteria
 1. When ゴーストを終わらせる・切り替えるとき, the areka shall v4 の SHIORI の `unload` を SHIORI/3.0 の道と同じ順と待ち時間の中で呼び、helper のプロセスを終わらせる。
 2. When `unload` を呼んだとき, the areka shall まだ配送していない post を捨てる（shiori4 の規約）。
-3. If helper が待ち時間の中で終わらない、または途中で落ちたとき, the areka shall SHIORI/3.0 の helper と同じ強制終了と失敗の扱い（記録・既定のゴーストの台詞）を行う。
+3. If helper が待ち時間の中で終わらない、または途中で落ちたとき, the areka shall SHIORI/3.0 の helper と同じ強制終了と失敗の扱いを行う。
 4. The areka shall v4 の SHIORI の応答を、helper の中で SHIORI を外した後に捨てても落ちない順で扱う（shiori4 0.1.0 以降では応答のメモリはホストが作るため、この順の縛りは無い）。
 
 ### Requirement 7: x64・arm64・i686 の helper を建てて配る
@@ -129,7 +133,7 @@
 
 #### Acceptance Criteria
 1. The areka shall helper を i686 に加えて x64 と arm64 でも建てる。
-2. The areka shall x64 版の配布物に x64 と i686 の helper を、arm64 版の配布物に arm64・x64・i686 の helper を入れる。【仮置き・議題 4】
+2. The areka shall x64 版と arm64 版のどちらの配布物にも、x64・arm64・i686 の 3 つの helper を入れる（建て方を 1 つにそろえるため。x64 版の arm64 の helper は使われないだけ）。
 3. When 配布物を作るとき, the areka shall 入れた helper それぞれのヘッダの機械の種類が名乗る arch と合うことを確かめ、合わなければ配布物を作らない。
 4. The areka shall 本体が arch ごとの helper を、配布物の中の決まった置き場と名前で見つける（置き場と名前は設計で決める）。
 
@@ -159,13 +163,5 @@
 3. The areka shall 実際の helper のプロセスと試験用の v4 DLL を使い、起動〜挨拶〜終了の往復と、同期の問い合わせ・post・log が本体の受け側の口まで届くことを試験で確かめる。
 4. The areka shall 親が SHIORI の応答を待つ間に同期の問い合わせが届いても止まらないことを試験で確かめる。
 5. The areka shall DLL の候補の並び・機械の種類から helper の arch を選ぶこと・発見の順の判定（v4・v3 互換モード・書き出し・読めない）を、DLL を読まずに試験で確かめる。
-6. Where 試験の機械で動かせない arch（x64 の機械での arm64 の helper）のとき, the areka shall 建てたものの機械の種類を確かめることで足り、実行の確かめは求めない。【仮置き・議題 6】
+6. Where 試験の機械で動かせない arch（x64 の機械での arm64 の helper）のとき, the areka shall 建てたものの機械の種類を確かめることで足り、実行の確かめは求めない。
 
-## 要件討議へ回す議題
-
-1. **② が着くまで、① の口に届いた問い合わせ・post・log をどう扱うか**（要件 5.7）。仮置き＝問い合わせは 400＋`Reason: forbidden`・post は受け付けて記録に残して捨てる・log は areka の記録に残す。
-2. **`shiori4-testhost` を areka の CI に取り込むか**。仮置き＝取り込まない（areka の試験は自前の試験用の v4 DLL と実際の helper で固める・要件 10）。
-3. **従来の SHIORI/3.0 の書き出しの道を shiori4 v0.1.1 の `LegacyRuntime` へ乗り換えるか**。brief の決定 4 は「`shiori3-legacy-host` が出た版で改めて決める」で、v0.1.1（2026-10-25）で出た。仮置き＝本 spec では乗り換えない（要件 9.1・Out of scope）。
-4. **配布物に入れる helper の組**（要件 7.2）。仮置き＝x64 版に x64＋i686、arm64 版に arm64＋x64＋i686。
-5. **v4 の応答が UTF-8 として読めないときの扱い**（要件 3.4）。仮置き＝壊れた応答として台本を再生せず記録に残す。
-6. **arm64 の helper の実行の確かめ**（要件 10.6）。仮置き＝x64 の機械では建てたものの機械の種類を確かめるだけで足りる。
