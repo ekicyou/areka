@@ -1,5 +1,4 @@
-//! 明示的な非表示指令（`PresentCommand::Hide` ＝ `\b[-1]` 相当）が枠の面と文字層の双方へ
-//! 及ぶことの検証。
+//! 明示的な非表示指令と外部所有の不可視構築を指令の入口から流したときの可視性の検証。
 //!
 //! `mount_visibility_tests.rs` は [`crate::mount::VisualMount::set_visible`] を直接呼ぶ形で契約を
 //! 固定している。本ファイルが足すのは**既存の指令の入口から流した場合**の主張である。
@@ -8,10 +7,7 @@
 //!    ポインタ判定無効へ**遷移**すること。事後状態だけを見る形は恒真になり得る——元から不可視の
 //!    target でも同じ事後状態になるため、非表示が効いた証拠にならない。ゆえに非表示の直前に
 //!    双方が可視であることを実 component 値で先に主張する。
-//! 2. 文字層スロットが**実際に描画内容を持つ**状態でも同じ非表示が及び、内容を壊さずに再表示で
-//!    双方が復帰すること。予約スロットへ内容（`VisualGraphics`）を挿す形は emo-text の
-//!    `TextSurface::attach`（`crates/areka-emo-text/src/surface.rs`）と同一である。
-//! 3. 外部所有の不可視構築を**指令経由**で行ったとき、1 回目は `Visual` が可視の値で挿入されず、
+//! 2. 外部所有の不可視構築を**指令経由**で行ったとき、1 回目は `Visual` が可視の値で挿入されず、
 //!    2 回目からは `Visual` が書き換えられないこと（同一フレーム内の往復も禁止）。装着 API を直接叩く
 //!    `mount_visibility_tests.rs` の検査は初期可視性を引数で渡すため、初期可視性を
 //!    `presenter/show.rs` が所有権から導出する側の往復は覆えない。
@@ -22,10 +18,7 @@ use std::sync::{Arc, Mutex};
 
 use bevy_ecs::prelude::{DetectChanges, Insert, On, Query};
 
-use windows::UI::Composition::Visual as WucVisual;
-use windows::core::Interface;
-
-use wintf::ecs::{HitTest, HitTestMode, Visual, VisualGraphics};
+use wintf::ecs::{HitTest, HitTestMode, Visual};
 
 use super::test_support::{
     build_target_assets, hide_ok, make_world_with_gpu, mount_entities, show_ok,
@@ -110,28 +103,6 @@ fn command_driven_target_after_first_show(salt: u8) -> (World, EmoPresenter, Tar
     (world, presenter, TargetId(0))
 }
 
-/// 予約スロットへ描画内容（`VisualGraphics`）を装着する（emo-text の
-/// `TextSurface::attach`（`crates/areka-emo-text/src/surface.rs`）と同じ形）。
-///
-/// 本 crate は emo-text へ依存できない（emo-text が本 crate に依存しており、逆向きは循環になる）
-/// ため、装着の形だけを同型に再現する。文字の**絵**は要らない——ここで問うのは「内容を持つ
-/// スロットにも非表示が及ぶか」であって描かれた画素の内容ではない。
-fn attach_content_to_slot(world: &mut World, slot: Entity) {
-    let compositor = world
-        .get_resource::<WucGraphicsResource>()
-        .and_then(|r| r.compositor().cloned())
-        .expect("テスト World には WucGraphicsResource がある");
-    let sprite = compositor
-        .CreateSpriteVisual()
-        .expect("CreateSpriteVisual 失敗");
-    let wuc_visual: WucVisual = sprite.cast().expect("SpriteVisual->Visual cast 失敗");
-    world
-        .entity_mut(slot)
-        .insert(VisualGraphics::new(wuc_visual));
-    // 挿入フックの遅延コマンドを確定させる（mount.rs / emo-text surface.rs と同じ規律）。
-    world.flush();
-}
-
 // ── ⑴ 指令経由の非表示が双方へ及ぶ─────────────────────────────
 
 /// 既存の明示的な非表示指令を指令の入口へ流すと、可視だった枠の面と
@@ -167,61 +138,7 @@ fn explicit_hide_command_transitions_both_layers_from_visible_to_hidden() {
     );
 }
 
-// ── ⑵ 内容を持つ文字層でも同じ（完了状態「文字が残らない」）───────────────────────────────
-
-/// 文字層スロットが**実際に描画内容を持つ**状態でも、明示的な非表示指令は
-/// スロットを不可視かつポインタ判定停止にする（枠だけ消えて文字が残らない）。
-///
-/// 併せて、非表示が内容そのものを破棄しないこと（再表示に再描画を要さない＝装着・表示記録・
-/// キャッシュを保持する既存契約と対）と、指令経由の再表示で双方が復帰することを見る。
-#[test]
-fn explicit_hide_command_covers_a_text_layer_that_holds_drawn_content() {
-    let (mut world, mut presenter, target) = command_driven_target_after_first_show(0x42);
-    let (_surface, slot) = mount_entities(&presenter, target);
-
-    attach_content_to_slot(&mut world, slot);
-    assert!(
-        world.get::<VisualGraphics>(slot).is_some(),
-        "前提: 文字層スロットへ描画内容が装着されている"
-    );
-    // 内容の装着は可視性を書き換えない（ここが崩れると以降の遷移の意味が変わる）。
-    assert_layers(
-        &world,
-        &presenter,
-        target,
-        Layers::Visible,
-        "文字層へ内容を装着した直後",
-    );
-
-    hide_ok(&mut presenter, &mut world, target);
-
-    assert_layers(
-        &world,
-        &presenter,
-        target,
-        Layers::Hidden,
-        "内容を持つ文字層への明示的な非表示指令の直後",
-    );
-    assert!(
-        world.get::<VisualGraphics>(slot).is_some(),
-        "非表示は文字層の内容そのものを破棄してはならない（再表示は再描画を要さない）"
-    );
-
-    show_ok(&mut presenter, &mut world, target, 1000);
-    assert_layers(
-        &world,
-        &presenter,
-        target,
-        Layers::Visible,
-        "再表示指令の直後",
-    );
-    assert!(
-        world.get::<VisualGraphics>(slot).is_some(),
-        "再表示で文字層の内容が失われている"
-    );
-}
-
-// ── ⑶ 指令経由の不可視構築は可視状態を経由しない───────────────────────
+// ── ⑵ 指令経由の不可視構築は可視状態を経由しない───────────────────────
 
 /// 外部所有の target へ**指令経由**で初回の表示を確立させたとき、枠の面・文字層
 /// スロットのいずれの `Visual` も可視の値で挿入されない。

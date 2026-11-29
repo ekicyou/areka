@@ -1,11 +1,10 @@
 //! # draw — DirectWrite/D2D 描画実行（COM 層・ファサード）
 //!
-//! `DrawExecutor`（可視窓の全域再描画・比較専用オラクル）とフォント解決・縦書きレシピの
-//! lift・書式生成を担う。役割ごとに 3 つの子モジュール（兄弟ファイル）へ分かれる:
+//! フォント解決・縦書きレシピの lift・書式生成を担う。役割ごとに 3 つの子モジュール（兄弟ファイル）へ分かれる:
 //!
 //! | ファイル | 担当 |
 //! |---|---|
-//! | `draw.rs`（本ファイル） | 既定値・[`ResolvedFont`]・[`DirectionRecipe`]・書式生成・TextLayout の唯一の生成口（[`create_line_layout`]・縦書きの列のレシピ）・D2D ターゲット bitmap・比較専用オラクル |
+//! | `draw.rs`（本ファイル） | 既定値・[`ResolvedFont`]・[`DirectionRecipe`]・書式生成・TextLayout の唯一の生成口（[`create_line_layout`]・縦書きの列のレシピ） |
 //! | `draw_metrics.rs` | [`DWriteMetrics`]（計測専用 probe layout・行ボックス比の実測） |
 //! | `draw_line_store.rs` | [`LineLayoutStore`]（行 TextLayout の生成・キャッシュ・インクはみ出しの実測） |
 //! | `draw_catalog.rs` | [`FontCatalog`]（フォント候補列→顔（家族・太さ・幅・斜体）の解決＝家族名、無ければ GDI の名前で引く・記憶・記録の 1 度化） |
@@ -49,23 +48,6 @@
 //!   既定の鍵以外の表と、既定の鍵の測れなかった字・複数のスカラーの字（クラスタ）は台詞の切れ目で
 //!   捨てる（[`DWriteMetrics`] の `sync_talk`）。
 //!
-//! ## 全域再描画オラクル（`#[cfg(test)]`）
-//!
-//! [`DrawExecutor`]: **比較専用の独立オラクル**（本番の描き手は `ViewboxExecutor`）。
-//! 可視窓の行を毎更新オフスクリーン D2D ターゲット（TextSurface の front＝`front_tex`）へ
-//! 透明 clear→全域再描画する（差分描画なし・SSP 忠実の確定裁定）:
-//!
-//! - **可視窓決定（純粋・layout.rs）と描画実行（本型）の分離**（シームの下半分）。
-//!   [`VisibleWindow`] の `first_visible_line`＋`block_offset` を消費するだけで、
-//!   スクロール判定は持たない。
-//! - **行 TextLayout キャッシュ**: 行内容が不変（確定行＝リビール完了行）なら再利用し、
-//!   リビール中の行のみ都度更新する。全破棄は [`DrawExecutor::clear_cache`]（Clear cue の
-//!   適用点）と、フォント/方向の変更で書式を組み直す `ensure_format` の 2 か所。
-//! - **スケール一点適用**: 描画ターゲットへの `SetTransform(scale(k))` 一点のみ
-//!   （k＝`ScaleContract::scale`）。レイアウト・行 TextLayout は image px（96 DPI 名目
-//!   ＝DIP と同一視）のままで、DPI API との二重適用は構造的に存在しない。
-//! - Image/Surface 住人（M1 型シーム）は `warn!`（executor ごと初回のみ）＋skip。
-//!
 //! ## probe/描画 一致 invariant
 //!
 //! probe（1 文字＝クラスタ 1 つごとの計測）と描画行 TextLayout の cluster advance の**同値** invariant は
@@ -75,21 +57,9 @@
 
 use areka_parsers::balloon::BalloonModel;
 use tracing::warn;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
-};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, ID2D1Bitmap1,
-    ID2D1DeviceContext,
+    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
 };
-// 比較専用オラクル [`DrawExecutor`]（`#[cfg(test)]`）専用の描画 API——本番 create_d2d_target_bitmap
-// が使う定義（上）と分けて cfg(test) に隔離する（非テストビルドの dead import を避ける）。
-#[cfg(test)]
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-#[cfg(test)]
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Image};
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FLOW_DIRECTION, DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT, DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM, DWRITE_FONT_FEATURE,
@@ -99,9 +69,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_RANGE, IDWriteFactory2,
     IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Dxgi::IDXGISurface;
-use windows::core::{HSTRING, Interface};
+use windows::core::HSTRING;
 use wintf::com::dwrite::DWriteFactoryExt;
 
 use crate::TextLayerError;
@@ -110,27 +78,7 @@ use crate::choice::ResolvedChoiceStyle;
 use crate::inline_marker::InlineMarkerLook;
 use crate::look::LookLayers;
 use crate::surface::device_err;
-#[cfg(test)]
-use crate::surface::none_err;
 use crate::writing::WritingMode;
-
-// 以下は比較専用オラクル [`DrawExecutor`]（`#[cfg(test)]`）だけが使う依存——本番経路
-// （ViewboxExecutor）は viewbox_draw.rs 側で自前に持つため、非テストビルドの dead import を
-// 避けるべく cfg(test) へ隔離する（オラクル隔離の一部）。
-#[cfg(test)]
-use crate::canvas::{ContentCanvas, ResidentContent};
-#[cfg(test)]
-use crate::layout::VisibleWindow;
-#[cfg(test)]
-use crate::region::ScaleContract;
-#[cfg(test)]
-use crate::surface::TextSurface;
-#[cfg(test)]
-use windows_numerics::{Matrix3x2, Vector2};
-#[cfg(test)]
-use wintf::com::d2d::{D2D1DeviceContextExt, D2D1DeviceExt};
-#[cfg(test)]
-use wintf::ecs::GraphicsCore;
 
 // ---------------------------------------------------------------------------
 // 子モジュール（役割ごとの兄弟ファイル）と再輸出
@@ -160,8 +108,7 @@ pub const DEFAULT_FONT_HEIGHT: f32 = crate::look::UKADOC_DEFAULT_FONT_HEIGHT;
 
 /// 文字を描くときの描画オプションの唯一の定義点（色つきの字形を出す）。
 ///
-/// 本番（`ViewboxExecutor::render_styled`）と照合用（`DrawExecutor::render`）が同じ値を渡すので、
-/// 両者の読み戻しのバイト等価はこの定数の上で成り立つ。指定フォントに無い絵文字は OS の代替
+/// 指定フォントに無い絵文字は OS の代替
 /// フォントの色つきの字形で出て、色つきの字形の版（COLR v0／v1）と、色つきの字形が無いときの
 /// 単色は OS に任せる（フォントの差し替えの規則・代替の表・自前の描き手は持たない）。
 /// 色つきの字形を持たない文字の画素はこのオプションで変わらない。
@@ -185,7 +132,7 @@ pub const PROBE_MAX_EXTENT: f32 = 1.0e6;
 /// [`ResolvedFont::resolve_with_background`] へそれを渡す。
 pub const DEFAULT_BALLOON_BACKGROUND: (u8, u8, u8) = (255, 255, 255);
 
-/// 解決済みフォント一式（`DrawExecutor::render` の `font` 引数）。
+/// 解決済みフォント一式（`ViewboxExecutor::render_styled` の `font` 引数）。
 ///
 /// balloon 定義の欠落成分を ukadoc 既定で埋めた「レイアウト生成に必要な設定一式」。
 /// [`resolve`](Self::resolve) だけが生成口（テストを除く）で、`height` は常に正値。
@@ -521,264 +468,6 @@ pub(crate) fn create_line_layout(
     Ok(layout)
 }
 
-/// 行 TextLayout の format 前提（既定の見た目のフォント鍵＝候補列・高さビット・太字・斜体と
-/// writing_mode）——書式を決める値すべて。変わるとキャッシュ済み行レイアウトの前提が崩れるため
-/// format と行キャッシュを組み直す（本番 `ViewboxExecutor` の `FormatKey` は既定の見た目の全項目を
-/// 持つ——こちらは毎フレーム全域を描き、線を行に焼かないので書式を決める値だけでよい）。
-///
-/// 比較専用オラクル [`DrawExecutor`] 専用——ゆえにオラクルと同じ `#[cfg(test)]` で保全する。
-#[cfg(test)]
-type FormatKey = (crate::look::FontKey, WritingMode);
-
-/// **比較専用の独立オラクル**（本番の描き手は `ViewboxExecutor`）。live-diff で viewbox と
-/// バイト比較するために全域再描画方式を `#[cfg(test)]` で持つ。render のロジック・origin 式は
-/// viewbox 都合で一切変えない——変えれば比較の意味を失う（オラクルの独立性）。
-///
-/// ContentCanvas の可視窓を DirectWrite/D2D で全域再描画する実行部。
-///
-/// 毎更新、TextSurface の front（`front_tex`・オフスクリーン D2D ターゲット）を透明 clear→
-/// 可視窓の行を描画する（差分描画なし）。スクロールも同経路（可視窓決定は純粋層の
-/// [`VisibleWindow`] が済ませている）。
-///
-/// - **行 TextLayout キャッシュ**: 確定行（内容不変）は再生成しない・リビール中の行のみ
-///   都度更新・全破棄は [`clear_cache`](Self::clear_cache)（Clear cue 適用点）と書式の組み直し
-///   （`ensure_format`）の 2 か所。
-/// - **スケール一点適用**: `SetTransform(scale(k))` を描画ターゲットへ一度だけ適用
-///   （k＝[`ScaleContract::scale`]・フォントサイズ/レイアウトは image px のまま）。
-/// - 失敗は log-first（`error!`＋`Err`・当該フレーム skip・次フレーム再試行）・panic 禁止。
-///
-/// UI スレッド専有（COM 層規律）。
-#[cfg(test)]
-pub struct DrawExecutor {
-    /// 行 TextLayout 生成用 factory（probe/描画と同一の `IDWriteFactory2`）。
-    dwrite: IDWriteFactory2,
-    /// 専用 D2D DC（wintf の共有 DC の描画状態を汚さない・ターゲットは render 中のみ設定）。
-    dc: ID2D1DeviceContext,
-    /// 描画/計測共用 format（[`create_text_format`] 経路・FormatKey 不変なら再利用）。
-    format: Option<(FormatKey, IDWriteTextFormat)>,
-    /// 行 TextLayout の生成・キャッシュストア（[`LineLayoutStore`]・両描画実行が同一経路で
-    /// 行レイアウトを得るための共有資産＝byte 等価の構造前提）。
-    line_store: LineLayoutStore,
-    /// 書体の台帳（本番の `ViewboxExecutor::ensure_format` と同じく `pick` で解いてから作る）。
-    fonts: FontCatalog,
-    /// Image/Surface 住人シームの warn 抑制フラグ（executor ごと初回のみ）。
-    seam_warned: bool,
-}
-
-#[cfg(test)]
-impl DrawExecutor {
-    /// `GraphicsCore` から描画実行部を生成する（DWrite factory＋専用 D2D DC）。
-    ///
-    /// デバイス未初期化（`GraphicsCore` 無効化後）は log-first で `Device` エラー。
-    pub fn new(core: &GraphicsCore) -> Result<DrawExecutor, TextLayerError> {
-        let dwrite = core
-            .dwrite_factory()
-            .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?
-            .clone();
-        let d2d = core
-            .d2d_device()
-            .ok_or_else(|| none_err("GraphicsCore::d2d_device"))?;
-        let dc = d2d
-            .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-            .map_err(device_err("CreateDeviceContext(DrawExecutor)"))?;
-        // 行キャッシュは共有ストアが持つ。store の factory は `dwrite` の別 clone
-        // （`ensure_format` が `dwrite` を使い続けるため本体にも保持する）。
-        let line_store = LineLayoutStore::new(&dwrite);
-        let fonts = FontCatalog::new(&dwrite)?;
-        Ok(DrawExecutor {
-            dwrite,
-            dc,
-            format: None,
-            line_store,
-            fonts,
-            seam_warned: false,
-        })
-    }
-
-    /// Clear cue の適用点: 行 TextLayout キャッシュを全破棄する
-    /// （破棄はこの口だけ・
-    /// 共有ストア [`LineLayoutStore::clear`] へ委譲）。
-    pub fn clear_cache(&mut self) {
-        self.line_store.clear();
-    }
-
-    /// 可視窓を全域再描画して TextSurface の front（`front_tex`）へ焼く
-    /// （失敗は `error!`＋`Err`・panic 禁止。提示（swapchain Present）は
-    /// [`TextSurface::present`] の領分——呼び手が本 render の後に呼ぶ）。
-    ///
-    /// 全域再描画の構造: 資源確定（可謬・BeginDraw 前）→ 透明 clear →
-    /// `SetTransform(scale(k))` 一点 → 可視窓の行を `DrawTextLayout` → EndDraw。
-    pub fn render(
-        &mut self,
-        canvas: &ContentCanvas,
-        window: &VisibleWindow,
-        font: &ResolvedFont,
-        mode: WritingMode,
-        contract: &ScaleContract,
-        surface: &mut TextSurface,
-    ) -> Result<(), TextLayerError> {
-        let format = self.ensure_format(font, mode)?;
-
-        // ── Phase 1（可謬）: 描画資源を BeginDraw の前に確定する ──
-        // 可視窓の行（first_visible_line 以降）の TextLayout と描画原点を組む。
-        // 原点＝住人の平行移動（validrect-local・image px）＋ブロック軸の可視窓オフセット
-        // （横書き＝y・縦書き＝x——軸読み替え正準表のスクロール方向）。
-        let mut draws: Vec<(Vector2, IDWriteTextLayout)> = Vec::new();
-        for (index, resident) in canvas
-            .residents
-            .iter()
-            .enumerate()
-            .skip(window.first_visible_line)
-        {
-            let run = match &resident.content {
-                ResidentContent::GlyphRun(run) => run,
-                // Choice 住人は内包 run を GlyphRun と同一の素描画で描く（比較オラクルは
-                // ハイライトを持たない＝byte 等価 golden が不変に保たれる）。
-                ResidentContent::Choice(choice) => &choice.run,
-                seam @ (ResidentContent::Image(_) | ResidentContent::Surface(_)) => {
-                    // M1 型シーム（Image/Surface）: warn（executor ごと初回のみ）＋skip。
-                    if !self.seam_warned {
-                        self.seam_warned = true;
-                        warn!(
-                            resident = ?seam,
-                            "Image/Surface 住人は M1 型シームのため描画を skip する（実挙動なし）"
-                        );
-                    }
-                    continue;
-                }
-            };
-            if run.glyphs.is_empty() {
-                continue;
-            }
-            let text = crate::inline_marker::line_text(&run.glyphs);
-            // 内容不変なら再利用・変化時のみ生成（規則は共有ストアに一元化・両描画実行の byte 等価前提）。
-            let layout = self
-                .line_store
-                .line_layout(index, &text, &format, font.height, mode)?;
-            let (dx, dy) = resident.transform.offset();
-            let origin = match mode {
-                WritingMode::HorizontalTb => Vector2 {
-                    X: dx,
-                    Y: dy + window.block_offset,
-                },
-                WritingMode::VerticalRl | WritingMode::VerticalLr => Vector2 {
-                    X: dx + window.block_offset,
-                    Y: dy,
-                },
-            };
-            draws.push((origin, layout));
-        }
-
-        let (r, g, b) = font.color;
-        let brush = self
-            .dc
-            .create_solid_color_brush(
-                &D2D1_COLOR_F {
-                    r: r as f32 / 255.0,
-                    g: g as f32 / 255.0,
-                    b: b as f32 / 255.0,
-                    a: 1.0,
-                },
-                None,
-            )
-            .map_err(device_err("CreateSolidColorBrush"))?;
-        let target = create_target_bitmap(&self.dc, surface)?;
-
-        // ── Phase 2（描画・全域再描画）: この区間の D2D 呼び出しは不可謬（戻り値なし）で、
-        // 失敗は EndDraw に集約される。SetTarget は成否によらず必ず解除する。 ──
-        unsafe { self.dc.SetTarget(&target) };
-        unsafe { self.dc.BeginDraw() };
-        self.dc.clear(None);
-        // スケール一点適用: k はここ（描画ターゲットの変換）だけ。レイアウト座標は image px。
-        self.dc.set_transform(&Matrix3x2 {
-            M11: contract.scale,
-            M12: 0.0,
-            M21: 0.0,
-            M22: contract.scale,
-            M31: 0.0,
-            M32: 0.0,
-        });
-        for (origin, layout) in &draws {
-            self.dc
-                .draw_text_layout(*origin, layout, &brush, TEXT_DRAW_OPTIONS);
-        }
-        let end = unsafe { self.dc.EndDraw(None, None) };
-        unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
-        end.map_err(device_err("EndDraw"))?;
-        Ok(())
-    }
-
-    /// 描画/計測共用 format の確保（[`create_text_format`] 経路・FormatKey 不変なら再利用）。
-    ///
-    /// フォント/方向の変更は行キャッシュの前提（同一 format で組んだ TextLayout）を崩す
-    /// ため組み直す——Clear とは別口の**正当性上の必然**（実運用は actor ごと固定のため
-    /// 通常経路では発火しない・`debug!` 記録）。
-    fn ensure_format(
-        &mut self,
-        font: &ResolvedFont,
-        mode: WritingMode,
-    ) -> Result<IDWriteTextFormat, TextLayerError> {
-        let key: FormatKey = (font.looks.default.font_key(), mode);
-        if let Some((cached_key, format)) = &self.format {
-            if *cached_key == key {
-                return Ok(format.clone());
-            }
-            tracing::debug!(
-                ?key,
-                "フォント/方向が変わったため format と行レイアウトキャッシュを組み直す"
-            );
-            self.line_store.clear();
-        }
-        let format = create_text_format(&self.dwrite, &self.fonts.pick(font), mode)?;
-        self.format = Some((key, format.clone()));
-        Ok(format)
-    }
-
-    /// テスト観測用: 行 TextLayout の累計生成回数（確定行キャッシュの檻・共有ストアの
-    /// 常時コンパイルカウンタを既存テストの usize 比較へ写す）。
-    fn line_layout_creations(&self) -> usize {
-        self.line_store.creations() as usize
-    }
-}
-
-/// 描画面テクスチャ（front/back のいずれか）を D2D ターゲット bitmap として巻く共有ヘルパ
-/// （B8G8R8A8 premultiplied・96 DPI 名目——スケールは `SetTransform` の一点のみ。描画面
-/// テクスチャは SHADER_RESOURCE bind を持たないため CANNOT_DRAW を併記する）。
-///
-/// [`DrawExecutor`]（front を巻く）と `ViewboxExecutor`（back を巻く・viewbox_draw.rs）が
-/// **同一 props** でターゲット bitmap を得ることで byte 等価の構造前提を共有する。
-pub(crate) fn create_d2d_target_bitmap(
-    dc: &ID2D1DeviceContext,
-    tex: &ID3D11Texture2D,
-) -> Result<ID2D1Bitmap1, TextLayerError> {
-    let dxgi_surface: IDXGISurface = tex
-        .cast()
-        .map_err(device_err("target tex->IDXGISurface cast"))?;
-    let props = D2D1_BITMAP_PROPERTIES1 {
-        pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-        },
-        dpiX: 96.0,
-        dpiY: 96.0,
-        bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-        colorContext: core::mem::ManuallyDrop::new(None),
-    };
-    unsafe { dc.CreateBitmapFromDxgiSurface(&dxgi_surface, Some(&props as *const _)) }
-        .map_err(device_err("CreateBitmapFromDxgiSurface"))
-}
-
-/// TextSurface の front（`front_tex`）を D2D ターゲット bitmap として巻く（比較専用オラクル
-/// [`DrawExecutor`] 専用・共有ヘルパ [`create_d2d_target_bitmap`] へ委譲——props・挙動は不変）。
-/// オラクルと同じ `#[cfg(test)]` で保全する（本番 `ViewboxExecutor` は back を巻く）。
-#[cfg(test)]
-fn create_target_bitmap(
-    dc: &ID2D1DeviceContext,
-    surface: &TextSurface,
-) -> Result<ID2D1Bitmap1, TextLayerError> {
-    create_d2d_target_bitmap(dc, surface.front_tex())
-}
-
 #[cfg(test)]
 #[path = "draw_test_support.rs"]
 pub(crate) mod test_support;
@@ -788,5 +477,5 @@ pub(crate) mod test_support;
 mod format_metrics_tests;
 
 #[cfg(test)]
-#[path = "draw_oracle_tests.rs"]
-mod oracle_tests;
+#[path = "draw_probe_invariant_tests.rs"]
+mod probe_invariant_tests;

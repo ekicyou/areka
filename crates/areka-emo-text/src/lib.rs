@@ -12,7 +12,7 @@
 //!    [`balloon_overrides`]／[`inline_marker`]／`lookahead`／`underline`）——
 //!    `windows` 系 crate 非依存の決定論檻。純粋層モジュールに `windows` の import が
 //!    現れたらレビューエラー（本 crate のテストでも構造検証する）。
-//! 2. **COM 層**（[`draw`]／[`surface`]／[`viewbox_draw`]）——DirectWrite/D2D/DXGI/WUC を
+//! 2. **COM 層**（[`draw`]／[`surface`]／[`viewbox_draw`]）——DirectWrite/D2D/WUC を
 //!    触る唯一の場所。UI スレッド専有。
 //! 3. **結線層**（[`sink`]／[`actor`]）——sakura からの cue 受信と UI 配送・フレーム提示。
 //!
@@ -302,22 +302,13 @@ mod tests {
             "layout_styled_tests.rs",
             include_str!("layout_styled_tests.rs"),
         ),
-        ("viewbox_draw_plan.rs", include_str!("viewbox_draw_plan.rs")),
-        (
-            "viewbox_style_fingerprint_tests.rs",
-            include_str!("viewbox_style_fingerprint_tests.rs"),
-        ),
         (
             "viewbox_axis_tests.rs",
             include_str!("viewbox_axis_tests.rs"),
         ),
         (
-            "viewbox_choice_marker_tests.rs",
-            include_str!("viewbox_choice_marker_tests.rs"),
-        ),
-        (
-            "viewbox_dirty_tests.rs",
-            include_str!("viewbox_dirty_tests.rs"),
+            "viewbox_line_range_tests.rs",
+            include_str!("viewbox_line_range_tests.rs"),
         ),
         (
             "viewbox_plan_commit_tests.rs",
@@ -432,6 +423,7 @@ mod tests {
         "actor_box.rs",
         "actor_box_present_tests.rs",
         "actor_box_sync_tests.rs",
+        "actor_box_tree_tests.rs",
         "actor_box_tests.rs",
         "actor_choice_contract_tests.rs",
         "actor_choice_settle_tests.rs",
@@ -460,9 +452,9 @@ mod tests {
         "draw_format_metrics_tests.rs",
         "draw_line_store.rs",
         "draw_line_store_tests.rs",
+        "draw_probe_invariant_tests.rs",
         "draw_metrics.rs",
         "draw_metrics_styled_tests.rs",
-        "draw_oracle_tests.rs",
         "draw_test_support.rs",
         "marker_surface.rs",
         "marker_surface_tests.rs",
@@ -471,6 +463,7 @@ mod tests {
         "sink_talk_end_tests.rs",
         "surface.rs",
         "surface_hit_cells_tests.rs",
+        "surface_tests.rs",
         "surface_window_child.rs",
         "surface_window_child_tests.rs",
         "viewbox_draw.rs",
@@ -480,13 +473,16 @@ mod tests {
         "viewbox_draw_decoration_face_tests.rs",
         "viewbox_draw_decoration_tests.rs",
         "viewbox_draw_frame_render_tests.rs",
+        "viewbox_draw_incremental_tests.rs",
         "viewbox_draw_inline_marker_tests.rs",
         "viewbox_draw_line_gap_band_tests.rs",
-        "viewbox_draw_live_diff_tests.rs",
-        "viewbox_draw_oracle_regression_tests.rs",
-        "viewbox_draw_png_dump_tests.rs",
+        "viewbox_draw_nodes.rs",
+        "viewbox_draw_nodes_tests.rs",
+        "viewbox_draw_record.rs",
+        "viewbox_draw_record_tests.rs",
         "viewbox_draw_render.rs",
-        "viewbox_draw_scroll_retain_tests.rs",
+        "viewbox_draw_rig_tests.rs",
+        "viewbox_draw_sync_tests.rs",
         "viewbox_draw_test_support.rs",
         "viewbox_draw_underline.rs",
         "viewbox_draw_underline_tests.rs",
@@ -499,7 +495,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 92, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 89, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

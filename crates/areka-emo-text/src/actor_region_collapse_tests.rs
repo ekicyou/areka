@@ -413,8 +413,7 @@ mod release {
     use bevy_ecs::name::Name;
     use bevy_ecs::prelude::World;
     use log_capture_kit::capture;
-    use windows::UI::Composition::Compositor;
-    use wintf::ecs::{Arrangement, GraphicsCore, Visual, VisualGraphics, WucGraphicsResource};
+    use wintf::ecs::{Arrangement, OwnSurface, Visual};
 
     use super::super::TextSlotBinding;
     use super::super::test_support::{add_child_slot, com_world, window_children};
@@ -434,84 +433,56 @@ mod release {
         (world, window, slot, frame)
     }
 
-    /// 装着の口は World と GraphicsCore を別々に借りるので、GraphicsCore は資源から抜いて渡す。
-    fn gpu(world: &mut World) -> (Compositor, GraphicsCore) {
-        let compositor = world
-            .resource::<WucGraphicsResource>()
-            .compositor()
-            .cloned()
-            .expect("Compositor");
-        let core = world
-            .remove_resource::<GraphicsCore>()
-            .expect("GraphicsCore");
-        (compositor, core)
-    }
-
-    /// 差し込み口の面を外すと文字の層の部品（`VisualGraphics`・`Arrangement`）が無くなり、差し込み口の
-    /// entity と並びは残る。付け直すと差し込み口は枠の面より手前のまま、未同期の絵として装着される
-    /// （`visual_sync` が `Children` の順に入れ直す印＝親の Visual がまだ無い）。
+    /// 片付けで差し込み口から文字の層の部品（`OwnSurface`・配置の寸）と送りの節が外れ、差し込み口の
+    /// entity と並びは残る。付け直すと差し込み口は枠の面より手前のまま、子は新しい送りの節だけになる。
     #[test]
-    fn releasing_the_slot_surface_strips_the_parts_and_reattach_returns_in_front_of_the_frame() {
+    fn release_detaches_the_region_and_reattach_restores_the_overlap_order() {
         let (mut world, window, slot, frame) = window_with_frame();
-        let (compositor, core) = gpu(&mut world);
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
 
-        let surface =
-            TextSurface::attach(&mut world, &binding, &compositor, &core, (4, 3), (2.0, 1.0))
-                .expect("装着");
-        assert!(world.get::<VisualGraphics>(slot).is_some());
+        let surface = TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("装着");
+        let scroll = surface.scroll_node();
+        assert!(world.get::<OwnSurface>(slot).is_some());
 
-        surface.release(&mut world, slot);
+        surface.release(&mut world);
         assert!(
-            world.get::<VisualGraphics>(slot).is_none(),
-            "片付けの後の差し込み口に文字の絵が残っている（要件 2.9）"
+            world.get::<OwnSurface>(slot).is_none(),
+            "片付けの後の差し込み口が描画面の持ち主のまま"
         );
-        assert!(
-            world.get::<Arrangement>(slot).is_none(),
-            "片付けの後の差し込み口に文字の配置が残っている"
+        let arrangement = world.get::<Arrangement>(slot).expect("配置");
+        assert_eq!(
+            (arrangement.size.width, arrangement.size.height),
+            (0.0, 0.0),
+            "片付けの後の差し込み口に文字の区画の寸が残っている"
         );
+        assert!(world.get_entity(scroll).is_err(), "送りの節が残っている");
         assert!(
             world.get::<Visual>(slot).is_some() && world.get::<Name>(slot).is_some(),
             "差し込み口そのもの（emo-present の領分）は残る"
         );
         assert_eq!(window_children(&world, window), vec![slot, frame]);
 
-        let _again =
-            TextSurface::attach(&mut world, &binding, &compositor, &core, (4, 3), (2.0, 1.0))
-                .expect("付け直し");
+        let again =
+            TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("付け直し");
         assert_eq!(
             window_children(&world, window),
             vec![slot, frame],
             "付け直しても差し込み口は枠の面より手前"
         );
-        let vg = world.get::<VisualGraphics>(slot).expect("付け直しの絵");
-        assert!(vg.is_valid());
-        assert!(
-            vg.parent_visual().is_none(),
-            "付け直しの絵は未同期＝visual_sync が Children の順に入れ直す"
-        );
+        assert_eq!(window_children(&world, slot), vec![again.scroll_node()]);
     }
 
-    /// 窓の子の面は窓の子ごと消える（差し込み口には触れない）。
+    /// 箱の文字の面は持ち主の部分木ごと消える（差し込み口には触れない）。
     #[test]
     fn releasing_a_window_child_surface_despawns_the_child() {
         let (mut world, window, slot, frame) = window_with_frame();
-        let (compositor, core) = gpu(&mut world);
-
-        let surface = TextSurface::attach_window_child(
-            &mut world,
-            window,
-            1,
-            &compositor,
-            &core,
-            (4, 3),
-            (0.0, 0.0),
-        )
-        .expect("窓の子の装着");
+        let surface =
+            TextSurface::attach_window_child(&mut world, window, "box", 1, (4, 3), (0.0, 0.0))
+                .expect("窓の子の装着");
         let child = surface.window_child().expect("窓の子");
         assert_eq!(window_children(&world, window), vec![slot, child, frame]);
 
-        surface.release(&mut world, slot);
+        surface.release(&mut world);
         assert!(world.get_entity(child).is_err(), "窓の子が消えていない");
         assert_eq!(window_children(&world, window), vec![slot, frame]);
         assert!(world.get_entity(slot).is_ok(), "差し込み口は残る");
@@ -521,14 +492,11 @@ mod release {
     #[test]
     fn releasing_into_a_missing_slot_warns_and_does_nothing() {
         let (mut world, window, slot, frame) = window_with_frame();
-        let (compositor, core) = gpu(&mut world);
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
-        let surface =
-            TextSurface::attach(&mut world, &binding, &compositor, &core, (4, 3), (2.0, 1.0))
-                .expect("装着");
+        let surface = TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("装着");
         world.despawn(slot);
 
-        let ((), events) = capture(|| surface.release(&mut world, slot));
+        let ((), events) = capture(|| surface.release(&mut world));
         let warns = events
             .iter()
             .filter(|e| e.level == tracing::Level::WARN)

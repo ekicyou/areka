@@ -1,6 +1,6 @@
 //! `dump_balloon` の処理——バルーンの背景と文字を重ねて PNG で返す。
 //!
-//! 入口は `dump_surface` と同じ（結線状態が無い → 窓が無い答え・装着の相がまだ → [`super::later`]）。
+//! 入口は `dump_surface` と同じ（結線状態が無い → 窓が無い答え・装着の相がまだ・文字か矢印の面がまだ合成されていない → [`super::later`]）。
 //! 背景はバルーンの対象の最後に表示した絵（隠していても残る）、文字は普通のバルーンの文字の面の写し、
 //! その上に矢印が出ていれば印の面の写し。
 //! 背景の写しと文字の面の写しの積み込みは UI スレッドで、写しの読み出しは後のフレームで待たずに覗き
@@ -15,6 +15,7 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::dump_balloon::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use areka_sakura::ActorKey;
+use bevy_ecs::hierarchy::Children;
 use bevy_ecs::world::World;
 use tracing::debug;
 use wintf::ecs::Arrangement;
@@ -89,18 +90,26 @@ fn answer(world: &World, args: &Args) -> Option<Step> {
         return failed("picture size mismatch");
     }
     // 呼び出しを受けた時点の文字の面の写しを積む。読み出しは後のフレームで覗く。
-    let pending = match surface.begin_read_back() {
-        Ok(pending) => pending,
+    let pending = match surface.begin_read_back(world) {
+        Ok(Some(pending)) => pending,
+        Ok(None) => return None,
         Err(e) => return failed(&e.to_string()),
     };
     // 矢印が出ていれば印の面（バルーンの絵全体の物理寸・窓の原点）の写しも同じ時点で積む。
+    // 矢印の節が無い印は wintf が描画面を持たせないので、読み戻しが無いのは「重ねなし」。
     let marker = match runtime
         .marker_surface(&ActorKey::from(scope.to_string()))
-        .map(|m| m.begin_read_back().map(|p| (p, m.size())))
-        .transpose()
+        .filter(|m| {
+            world
+                .get::<Children>(m.owner())
+                .is_some_and(|c| !c.is_empty())
+        })
+        .map(|m| (m.begin_read_back(world), m.size()))
     {
-        Ok(marker) => marker,
-        Err(e) => return failed(&e.to_string()),
+        None => None,
+        Some((Ok(Some(pending)), size)) => Some((pending, size)),
+        Some((Ok(None), _)) => return None,
+        Some((Err(e), _)) => return failed(&e.to_string()),
     };
     let offset = (arrangement.offset.x, arrangement.offset.y);
     Some(Step::Read(

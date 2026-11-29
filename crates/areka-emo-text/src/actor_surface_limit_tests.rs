@@ -90,7 +90,7 @@ fn large_validrect_surface_does_not_exceed_the_image() {
                 "{axis}・k={k}: 面は画像の寸で切る"
             );
             assert!(
-                opaque_count(&read_back(&rt, &actor)) > 0,
+                opaque_count(&read_back(&rt, &mut world, &actor)) > 0,
                 "{axis}・k={k}: 字は出る"
             );
         }
@@ -156,7 +156,7 @@ fn text_appears_once_resources_arrive_after_a_frame_without_them() {
     world.insert_resource(core);
     present_frame(&mut rt, &mut world, at_ms(1100)).expect("資源が入ったフレーム");
     assert!(
-        opaque_count(&read_back(&rt, &actor)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &actor)) > 0,
         "同じ入力で字が出る"
     );
 }
@@ -188,7 +188,10 @@ fn rows_of_a_validrect_larger_than_the_surface_draw_the_same_pixels_after_scroll
             let (cw, ch) = clipped.surface(&actor).expect("面").size();
             let fw = full.surface(&actor).expect("面").size().0;
             assert_eq!((cw, ch), physical(IMAGE, k));
-            let (a, b) = (read_back(&clipped, &actor), read_back(&full, &actor));
+            let (a, b) = (
+                read_back(&clipped, &mut world, &actor),
+                read_back(&full, &mut world, &actor),
+            );
             for y in 0..ch as usize {
                 let row = |px: &[u8], w: u32| px[y * w as usize * 4..][..cw as usize * 4].to_vec();
                 assert!(
@@ -201,7 +204,7 @@ fn rows_of_a_validrect_larger_than_the_surface_draw_the_same_pixels_after_scroll
         let committed = clipped.surfaces[&place].executor.scroll_state().committed;
         assert!(committed != 0, "k={k}: スクロールが起きている");
         assert!(
-            opaque_count(&read_back(&clipped, &actor)) > 0,
+            opaque_count(&read_back(&clipped, &mut world, &actor)) > 0,
             "k={k}: 送った後も字が見える"
         );
     }
@@ -230,7 +233,7 @@ fn text_appears_after_reregistering_on_a_new_slot_with_the_same_size() {
     );
     present_frame(&mut rt, &mut world, at_ms(1100)).expect("新しい差し込み口");
     assert!(
-        opaque_count(&read_back(&rt, &actor)) > 0,
+        opaque_count(&read_back(&rt, &mut world, &actor)) > 0,
         "同じ寸でも字が出る"
     );
 }
@@ -334,7 +337,7 @@ fn marker_surface_appears_once_the_device_is_valid_again() {
     present_frame(&mut rt, &mut world, at_ms(1001000)).expect("装置が戻った提示");
     let markers = rt.surfaces[&place].markers.as_ref();
     assert_eq!(
-        markers.map(|m| m.surface().size()),
+        markers.map(|m| m.size()),
         Some((200, 100)),
         "同じ寸で印の面ができる"
     );
@@ -421,7 +424,7 @@ font.height,40",
                 );
                 let markers = render.markers.as_ref().expect("矢印が出て印の面がある");
                 assert_eq!(
-                    markers.surface().size(),
+                    markers.size(),
                     physical(overlap, k),
                     "{axis}・k={k}・シェル {shell:?}: 印の面も重なりで切る"
                 );

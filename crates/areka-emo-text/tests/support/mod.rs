@@ -30,29 +30,146 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use log_capture_kit::{CapturedEvent, capture};
 use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
-use wintf::ecs::{GraphicsCore, Visual, WucGraphicsResource};
+use wintf::ecs::layout::Size as LayoutSize;
+use wintf::ecs::world::{EcsWorld, PostLayout, PreRenderSurface, RenderSurface};
+use wintf::ecs::{
+    Arrangement, FrameTime, GraphicsCore, HitTest, OwnSurface, Visual, Window, WorldVisual,
+    WucGraphicsResource, enqueue_surface_read,
+};
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
 // ══ 実 GPU の World と予約スロット ═══════════════════════════════════════════════════════
 
-/// GraphicsCore ＋ WucGraphicsResource を実資源として載せた wintf World を組む。
-/// WUC は MTA のスレッドで動かす（本番 UI スレッドと同じ）。
+/// GraphicsCore ＋ WucGraphicsResource を実資源として載せ、wintf の段を持つ World を組む
+/// （[`render_frame`] で描画の係を回せる）。WUC は MTA のスレッドで動かす（本番 UI スレッドと同じ）。
 pub fn make_world_with_gpu() -> World {
-    fixture::init_com_for_this_thread();
-    let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-    let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
-    let mut world = World::new();
-    world.insert_resource(core);
-    world.insert_resource(wuc);
-    world
+    std::mem::take(make_ecs_world_with_gpu().world_mut())
 }
 
-/// emo-present `VisualMount` の予約スロットを写した最小の形（窓の子で `Visual` だけを持つ。
+// ══ wintf の描画の係を回す足場 ═══════════════════════════════════════════════════════════
+
+/// 装置と WUC の資源を入れた、wintf の段を持つ世界。
+pub fn make_ecs_world_with_gpu() -> EcsWorld {
+    make_ecs_world_with(GraphicsCore::new())
+}
+
+/// [`make_world_with_gpu`] の WARP の装置の版。
+pub fn make_world_with_warp() -> World {
+    std::mem::take(make_ecs_world_with(GraphicsCore::new_warp()).world_mut())
+}
+
+fn make_ecs_world_with(core: windows::core::Result<GraphicsCore>) -> EcsWorld {
+    fixture::init_com_for_this_thread();
+    let mut ecs = EcsWorld::new();
+    let world = ecs.world_mut();
+    let core = core.expect("GraphicsCore の生成に失敗");
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device"))
+        .expect("WucGraphicsResource::new 失敗");
+    world.insert_resource(core);
+    world.insert_resource(wuc);
+    ecs
+}
+
+/// HWND の無い窓の下に、物理寸 `physical`（拡大 1）の区画の持ち主 `name` と送りの節を置く。
+/// 返り値は (窓, 持ち主, 送りの節)。
+pub fn spawn_region_owner(
+    world: &mut World,
+    name: &str,
+    physical: (u32, u32),
+) -> (Entity, Entity, Entity) {
+    let window = world.spawn(Window::default()).id();
+    let owner = world
+        .spawn((
+            Name::new(name.to_owned()),
+            Visual::default(),
+            OwnSurface,
+            Arrangement {
+                size: LayoutSize {
+                    width: physical.0 as f32,
+                    height: physical.1 as f32,
+                },
+                ..Default::default()
+            },
+            HitTest::none(),
+            ChildOf(window),
+        ))
+        .id();
+    let scroll = world
+        .spawn((
+            Name::new(format!("{name}-scroll")),
+            Visual::default(),
+            WorldVisual::PENDING,
+            Arrangement::default(),
+            HitTest::none(),
+            ChildOf(owner),
+        ))
+        .id();
+    world.flush();
+    (window, owner, scroll)
+}
+
+/// 文字の層の段の後の wintf の段（配置の伝搬 → 描画面の用意 → 描画面への描画）を 1 回回し、
+/// `error!` が 0 であることを確かめて記録を返す。
+pub fn render_frame(world: &mut World) -> Vec<CapturedEvent> {
+    world.increment_change_tick();
+    let ((), events) = capture(|| {
+        world.run_schedule(PostLayout);
+        world.run_schedule(PreRenderSurface);
+        world.run_schedule(RenderSurface);
+    });
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .collect();
+    assert!(errors.is_empty(), "描画の係が error を残した: {errors:?}");
+    events
+}
+
+/// 描画面の持ち主 `owner` のこの回の `wintf::damage` の行（出ていなければ `None`・2 行は誤り）。
+pub fn damage_row<'a>(
+    world: &World,
+    events: &'a [CapturedEvent],
+    owner: Entity,
+) -> Option<&'a CapturedEvent> {
+    // wintf の記録の `entity` の欄の綴り（名前があれば名前・無ければ `Entity(..)`）。
+    let label = world
+        .get::<Name>(owner)
+        .map_or_else(|| format!("Entity({owner:?})"), |n| n.to_string());
+    let mut rows = events
+        .iter()
+        .filter(|e| e.message() == "[render_surface] damage" && e.field("entity") == Some(&label));
+    let row = rows.next();
+    assert!(rows.next().is_none(), "{label} の記録の行が 2 行ある");
+    row
+}
+
+/// 記録の行の数の欄（`shift_area` など）。
+pub fn field(row: &CapturedEvent, name: &str) -> u64 {
+    row.field(name)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| panic!("記録の欄 {name} が数でない: {row:?}"))
+}
+
+/// 次のフレームの時刻を差し込む（自動の上げ下げの相を時刻で決める）。
+pub fn set_frame_time(world: &mut World, t: TimePoint) {
+    world.insert_resource(FrameTime(t));
+}
+
+/// 描画面の持ち主の入れ物を、上がった子孫を重ねて待って読む（BGRA 密配列）。
+pub fn read_container(world: &World, owner: Entity) -> Vec<u8> {
+    enqueue_surface_read(world, owner)
+        .expect("読み戻しを積む")
+        .expect("まだ合成していない")
+        .finish()
+        .expect("読み戻しを待つ")
+}
+
+/// emo-present `VisualMount` の予約スロットを写した最小の形（HWND の無い窓の子で `Visual` だけを持つ。
 /// 本物が持つ `HitTest` は持たせない）。返り値は (window, slot)。
 pub fn spawn_reserved_slot(world: &mut World) -> (Entity, Entity) {
-    let window = world.spawn_empty().id();
+    let window = world.spawn(Window::default()).id();
     let slot = world
         .spawn((
             Name::new("emo-text-layer-slot"),
@@ -220,11 +337,12 @@ pub fn pump_until_idle() {
 
 // ══ 読み戻しと画素の数え上げ ═══════════════════════════════════════════════════════════
 
-/// 装着済み actor の供給面の読み戻し（premultiplied BGRA 密配列）。
-pub fn read_back(rt: &TextLayerRuntime, actor: &ActorKey) -> Vec<u8> {
+/// 描画の係を 1 回回してから、装着済み actor の区画の入れ物を読み戻す（premultiplied BGRA 密配列）。
+pub fn read_back(rt: &TextLayerRuntime, world: &mut World, actor: &ActorKey) -> Vec<u8> {
+    render_frame(world);
     rt.surface(actor)
-        .expect("装着済み actor の供給面")
-        .read_back()
+        .expect("装着済み actor の区画")
+        .read_back(world)
         .expect("read_back")
 }
 
@@ -234,10 +352,10 @@ pub fn surface_size(rt: &TextLayerRuntime, actor: &ActorKey) -> (u32, u32) {
 }
 
 /// 提示済みの場所（箱など）の面の読み戻し。
-pub fn read_back_at(rt: &TextLayerRuntime, place: &PlaceKey) -> Vec<u8> {
+pub fn read_back_at(rt: &TextLayerRuntime, world: &World, place: &PlaceKey) -> Vec<u8> {
     rt.surface_at(place)
         .expect("提示済みの場所の面")
-        .read_back()
+        .read_back(world)
         .expect("read_back")
 }
 

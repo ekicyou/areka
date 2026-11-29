@@ -58,7 +58,7 @@ impl TextLayerRuntime {
             .collect();
         for key in &stale {
             if let Some(render) = self.surfaces.remove(key) {
-                render.discard(world, None);
+                render.discard(world);
             }
         }
         self.routing.retain(|k, _| !is_box(k));
@@ -494,7 +494,7 @@ impl TextLayerRuntime {
             boxes.retain(|b| b.name != *name);
         }
         if let Some(render) = self.surfaces.remove(key) {
-            render.discard(world, None);
+            render.discard(world);
         }
         debug!(actor = %key.actor, place = ?key.place, "箱の置き場所の登録を外した（文字は保つ）");
     }

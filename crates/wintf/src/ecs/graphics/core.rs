@@ -145,11 +145,20 @@ impl GraphicsCore {
         Self::create(mark_graphics_wake)
     }
 
+    /// WARP（ソフトウェアの D3D）の装置で作る。テストの世界で実 GPU の無い描画の経路を通すための口。
+    pub fn new_warp() -> Result<Self> {
+        Self::create_on(D3D_DRIVER_TYPE_WARP, mark_graphics_wake)
+    }
+
     /// `on_lost` は装置の失いの OS の知らせが鳴ったとき、スレッドプールから呼ばれる。
     fn create(on_lost: fn()) -> Result<Self> {
-        info!("[GraphicsCore] Initialization started");
+        Self::create_on(D3D_DRIVER_TYPE_HARDWARE, on_lost)
+    }
 
-        let d3d = create_device_3d()?;
+    fn create_on(driver: D3D_DRIVER_TYPE, on_lost: fn()) -> Result<Self> {
+        info!(?driver, "[GraphicsCore] Initialization started");
+
+        let d3d = create_device_3d(driver)?;
         let dxgi = d3d.cast()?;
         let d2d_factory = create_d2d_factory()?;
         // 公開する工場から装置を作る（D2D1CreateDevice は別の工場を新しく作ってしまう）。
@@ -267,7 +276,7 @@ fn create_d2d_factory() -> Result<ID2D1Factory1> {
     unsafe { D2D1CreateFactory::<ID2D1Factory1>(D2D1_FACTORY_TYPE_MULTI_THREADED, None) }
 }
 
-fn create_device_3d() -> Result<ID3D11Device> {
+fn create_device_3d(driver: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
     #[cfg(debug_assertions)]
     let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG;
 
@@ -277,7 +286,7 @@ fn create_device_3d() -> Result<ID3D11Device> {
     create_device_3d_with(flags, |flags| {
         d3d11_create_device(
             None,
-            D3D_DRIVER_TYPE_HARDWARE,
+            driver,
             HMODULE::default(),
             flags,
             None,

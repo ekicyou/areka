@@ -235,7 +235,7 @@ fn decorated_run_paints_only_its_own_glyphs() {
     let (styles, id) = table_with(&red, &font.looks.default);
     let canvas = decorate_first_glyph(&plain_canvas, id);
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -243,10 +243,11 @@ fn decorated_run_paints_only_its_own_glyphs() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled 失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = rig.read(&surface);
 
     assert!(
         count_red(&px, w, 0, 10) > 0,
@@ -264,12 +265,12 @@ fn decorated_run_paints_only_its_own_glyphs() {
 }
 
 /// 既定だけの行は範囲指定・色の解除・ブラシ生成の**実回数が 0**で、描画統計と
-/// 行レイアウトの生成回数が装飾導入前の字義の値（2 行＝生成 2・描画 2・blit 0・全消去 0）と一致する。
+/// 行レイアウトの生成回数・行の記録回数が 2 行の字義の値（生成 2・記録 2・全消去 0）と一致する。
 ///
 /// 実回数は `RANGE_CALLS`／`RESET_CALLS`（発行のたびに 1 増やす素の勘定）で数える——保持庫の
 /// 要素数で数えると同じ鍵で作り直しても増えず恒真になる。
 #[test]
-fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
+fn default_only_lines_issue_no_range_calls_and_record_each_line_once() {
     RANGE_CALLS.with(|c| c.set(0));
     RESET_CALLS.with(|c| c.set(0));
 
@@ -286,7 +287,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
     items.extend(glyph_items("うえお"));
     let (canvas, window) = build(&items, &region, mode, 10.0);
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let changed = exec
         .render_styled(
             &canvas,
@@ -295,6 +296,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
             mode,
             &contract,
             &mut surface,
+            rig.tree_world(),
             &StyleTable::default(),
         )
         .expect("render_styled 失敗");
@@ -302,19 +304,14 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
 
     let DrawStats {
         line_layout_creations,
-        draw_text_layout_calls,
-        blits,
+        line_records,
         full_clears,
+        ..
     } = exec.stats();
     assert_eq!(
-        (
-            line_layout_creations,
-            draw_text_layout_calls,
-            blits,
-            full_clears
-        ),
-        (2, 2, 0, 0),
-        "既定だけの 2 行の初回フレームは「生成 2・描画 2・blit 0・全消去 0」（装飾導入前と同じ字義の値）"
+        (line_layout_creations, line_records, full_clears),
+        (2, 2, 0),
+        "既定だけの 2 行の初回フレームは「生成 2・記録 2・全消去 0」"
     );
     assert_eq!(
         RANGE_CALLS.with(|c| c.get()),
@@ -332,7 +329,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
     let mut struck = font.clone();
     struck.looks.default.strike = true;
     let mut surface = rig.attach(image, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -340,6 +337,7 @@ fn default_only_lines_issue_no_range_calls_and_keep_legacy_stats() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &StyleTable::default(),
     )
     .expect("render_styled 失敗");
@@ -374,7 +372,7 @@ fn a_default_strike_line_with_one_strike_off_run_issues_two_range_calls() {
     let canvas = decorate_first_glyph(&plain, off);
 
     RANGE_CALLS.with(|c| c.set(0));
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -382,6 +380,7 @@ fn a_default_strike_line_with_one_strike_off_run_issues_two_range_calls() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled 失敗");
@@ -415,7 +414,7 @@ fn decorated_lines_actually_issue_range_calls() {
     let (styles, id) = table_with(&bold_red, &font.looks.default);
     let canvas = decorate_first_glyph(&plain_canvas, id);
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -423,6 +422,7 @@ fn decorated_lines_actually_issue_range_calls() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled 失敗");
@@ -490,7 +490,7 @@ fn hover_color_wins_over_decoration_color() {
         Some(0),
     );
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -498,10 +498,11 @@ fn hover_color_wins_over_decoration_color() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled 失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = rig.read(&surface);
 
     assert!(
         count_white(&px, w, 0, 10) > 0,
@@ -540,7 +541,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
     // ① 通常の行——装飾の色を焼く前に全範囲の解除を 1 回だけ発行する。
     RESET_CALLS.with(|c| c.set(0));
     let mut surface = rig.attach(image, 1.0);
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &decorated,
         &window,
@@ -548,6 +549,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled(GlyphRun) 失敗");
@@ -561,7 +563,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
     RESET_CALLS.with(|c| c.set(0));
     let choice = choice_canvas(&decorated, None, None);
     let mut surface2 = rig.attach(image, 1.0);
-    let mut exec2 = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec2 = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec2
         .render_styled(
             &choice,
@@ -570,6 +572,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
             mode,
             &contract,
             &mut surface2,
+            rig.tree_world(),
             &styles,
         )
         .expect("render_styled(Choice) 失敗");
@@ -771,7 +774,7 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
         run.glyphs[1].style = strike;
     }
 
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     exec.render_styled(
         &canvas,
         &window,
@@ -779,6 +782,7 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
         &styles,
     )
     .expect("render_styled 失敗");
@@ -829,7 +833,7 @@ fn an_underlined_line_overhang_covers_its_stroke() {
             run.size.1 = EXTENT;
         }
         let mut surface = rig.attach(image, 1.0);
-        let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
         exec.render_styled(
             &canvas,
             &window,
@@ -837,6 +841,7 @@ fn an_underlined_line_overhang_covers_its_stroke() {
             mode,
             &contract,
             &mut surface,
+            rig.tree_world(),
             &styles,
         )
         .expect("render_styled 失敗");
@@ -929,7 +934,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
         // 既定の字のブラシは `color`（`render_styled` が塗る色）——見た目と揃えないと色の段が赤にならない。
         changed.color = changed.looks.default.color;
         let mut surface = rig.attach(image, 1.0);
-        let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
         for font in [&plain, &changed] {
             exec.render_styled(
                 &canvas,
@@ -938,14 +943,15 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
                 mode,
                 &contract,
                 &mut surface,
+                rig.tree_world(),
                 &table,
             )
             .expect("render_styled 失敗");
         }
-        let reused = surface.read_back().expect("read_back 失敗");
+        let reused = rig.read(&surface);
 
         let mut fresh_surface = rig.attach(image, 1.0);
-        let mut fresh = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+        let mut fresh = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
         fresh
             .render_styled(
                 &canvas,
@@ -954,10 +960,11 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
                 mode,
                 &contract,
                 &mut fresh_surface,
+                rig.tree_world(),
                 &table,
             )
             .expect("render_styled 失敗");
-        let expected = fresh_surface.read_back().expect("read_back 失敗");
+        let expected = rig.read(&fresh_surface);
         assert!(
             reused == expected,
             "{name}: 既定の見た目だけを変えた 2 フレーム目が、新しい描き手の絵と違う"

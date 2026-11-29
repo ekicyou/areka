@@ -1,7 +1,8 @@
 //! 印の面（スクロールの矢印）の檻。
 //!
-//! 実 GPU（`com_world` の `GraphicsCore`・WUC の Compositor）で面を作り、窓の `Children` の並び・
-//! 描いた画素の読み戻し・拡大率 1.5 の位置と大きさ・当たりのマスク・押下の届き方を見る。
+//! 実 GPU（`com_world` の `GraphicsCore`）で印の持ち主を挿し、wintf の段を回して入れ物から読む: 窓の
+//! `Children` の並び・矢印の節の数・描いた画素・拡大率 1.5 の位置と大きさ・入れ物の α の当たり・
+//! 押下の届き方を見る。
 
 use dola::TimePoint;
 use std::sync::Arc;
@@ -12,14 +13,15 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
+use wintf::com::d2d::D2D1DeviceExt;
 use wintf::ecs::pointer::build_bubble_path;
-use wintf::ecs::widget::bitmap_source::AlphaMask;
-use wintf::ecs::{AlphaMaskResource, HitTest, PointF, WucGraphicsResource, hit_test_in_window};
+use wintf::ecs::{GraphicsCore, HitTest, OwnSurface, PointF, SurfaceGraphics, hit_test_in_window};
 
 use super::super::box_sync_tests::{layout, select};
 use super::super::test_support::{
-    arranged, com_world, emote, fake_resolver, geo_model, spawn_hit_window, spawn_picture, text,
-    window_children,
+    arranged, com_world, emote, fake_resolver, geo_model, read_container, render_frame,
+    spawn_picture, text, window_children,
 };
 use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use super::*;
@@ -47,8 +49,16 @@ fn placed(kind: MarkerKind, at: (i64, i64), image: &Arc<MarkerImage>) -> PlacedM
     }
 }
 
-/// World の資源（GraphicsCore・Compositor）で印の面を挿す（`present_frame` と同じ取り出し方・
-/// 装置の変化の印を立てない）。
+/// 世界の装置で矢印を記録する DC（本番の実行部の DC の代わり）。
+fn record_dc(world: &World) -> ID2D1DeviceContext {
+    world
+        .resource::<GraphicsCore>()
+        .d2d_device()
+        .expect("d2d_device")
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("CreateDeviceContext")
+}
+
 fn attach(
     world: &mut World,
     window: Entity,
@@ -56,34 +66,23 @@ fn attach(
     size: (u32, u32),
     offset: (f32, f32),
 ) -> MarkerSurface {
-    let compositor = world
-        .resource::<WucGraphicsResource>()
-        .compositor()
-        .cloned()
-        .expect("Compositor");
-    crate::actor::present::with_graphics_core(world, |world, core| {
-        MarkerSurface::attach(world, window, index, &compositor, core, size, offset)
-            .expect("MarkerSurface::attach")
-    })
+    MarkerSurface::attach(world, window, index, size, offset).expect("MarkerSurface::attach")
 }
 
-fn mask_of(world: &World, surface: &MarkerSurface) -> AlphaMask {
-    let entity = surface.surface().window_child().expect("窓の子");
-    world
-        .get::<AlphaMaskResource>(entity)
-        .and_then(AlphaMaskResource::mask)
-        .expect("面の大きさのマスクを持つ")
-        .clone()
+/// wintf の段を回して印の持ち主の入れ物を読む。
+fn container(world: &mut World, markers: &MarkerSurface) -> Vec<u8> {
+    render_frame(world);
+    read_container(world, markers.owner())
 }
 
 fn alpha_at(bytes: &[u8], width: u32, x: u32, y: u32) -> u8 {
     bytes[((y * width + x) * 4 + 3) as usize]
 }
 
-/// 普通のバルーン: 印の面は差し込み口（文字の面）の直前に挿さり、窓の直接の子・マスクの当たり判定・
-/// 面の大きさの空のマスク（何も受けない）を持つ。片付けると窓の子の並びから外れる。
+/// 普通のバルーン: 印の持ち主は差し込み口（文字の面）の直前に挿さる窓の直接の子で、描画面を持ち、
+/// 矢印が無いうちは何にも当たらない。片付けると窓の子の並びから外れる。
 #[test]
-fn balloon_marker_is_inserted_right_before_the_slot_with_an_empty_mask() {
+fn balloon_marker_is_inserted_right_before_the_slot_and_hits_nothing() {
     let (mut world, window, slot) = com_world();
     let picture = world.spawn(ChildOf(window)).id();
     world.flush();
@@ -105,35 +104,31 @@ fn balloon_marker_is_inserted_right_before_the_slot_with_an_empty_mask() {
     assert_eq!(index, 0);
 
     let markers = attach(&mut world, window, index, (200, 100), (0.0, 0.0));
-    let child = markers.surface().window_child().expect("窓の子");
+    let owner = markers.owner();
     assert_eq!(
         window_children(&world, window),
-        vec![child, slot, picture],
+        vec![owner, slot, picture],
         "印の面 → 文字の面 → 絵（先頭ほど手前）"
     );
     assert_eq!(
-        world.get::<ChildOf>(child).map(|c| c.parent()),
+        world.get::<ChildOf>(owner).map(|c| c.parent()),
         Some(window)
     );
     assert_eq!(
-        world.get::<Name>(child).map(|n| n.as_str()),
+        world.get::<Name>(owner).map(|n| n.as_str()),
         Some("emo-text-marker-surface")
     );
-    assert_eq!(
-        world.get::<HitTest>(child).copied(),
-        Some(HitTest::alpha_mask())
-    );
-    let mask = mask_of(&world, &markers);
-    assert_eq!((mask.width(), mask.height()), (200, 100));
-    assert!((0..100).all(|y| (0..200).all(|x| !mask.is_hit(x, y))));
-    assert_eq!(markers.surface().size(), (200, 100));
+    assert!(world.get::<OwnSurface>(owner).is_some(), "描画面の持ち主");
+    assert_eq!(world.get::<HitTest>(owner).copied(), Some(HitTest::none()));
+    assert!(markers.nodes().is_empty());
+    assert_eq!(markers.size(), (200, 100));
 
     markers.despawn(&mut world);
     assert_eq!(window_children(&world, window), vec![slot, picture]);
-    assert!(world.get_entity(child).is_err());
+    assert!(world.get_entity(owner).is_err());
 }
 
-/// 箱が複数: 印の面は各箱の文字の面の直前に挿さり、element番号の大きい順（b → a）が崩れない。
+/// 箱が複数: 印の持ち主は各箱の文字の面の直前に挿さり、element番号の大きい順（b → a）が崩れない。
 /// 箱の面を作り直す挿し位置は、手前の箱の文字の面と印の面の両方を数える。
 #[test]
 fn box_markers_keep_the_element_order_and_box_child_index_counts_them() {
@@ -174,7 +169,7 @@ fn box_markers_keep_the_element_order_and_box_child_index_counts_them() {
             .marker_child_index(&window_children(&world, window), k)
             .expect("箱の文字の面の位置");
         let m = attach(&mut world, window, index, (10, 10), (0.0, 0.0));
-        markers.push(m.surface().window_child().expect("窓の子"));
+        markers.push(m.owner());
         rt.surfaces.get_mut(k).expect("箱の面").markers = Some(m);
     }
     let (b_mark, a_mark) = (markers[0], markers[1]);
@@ -187,7 +182,7 @@ fn box_markers_keep_the_element_order_and_box_child_index_counts_them() {
     // 箱 a の面を外して作り直す: 挿し位置は b の文字の面と印の面の後ろ（3）。
     let render = rt.surfaces.remove(&a).expect("a の面");
     render.markers.expect("a の印").despawn(&mut world);
-    render.surface.despawn_window_child(&mut world);
+    render.surface.release(&mut world);
     let children = window_children(&world, window);
     assert_eq!(children, vec![slot, b_mark, b_text]);
     assert_eq!(rt.box_child_index(&children, &a), Some(3));
@@ -199,11 +194,12 @@ fn box_markers_keep_the_element_order_and_box_child_index_counts_them() {
     );
 }
 
-/// 描いた矢印の画素が読み戻しに出て、マスクは出ている矢印の α ≥ 0.5 の画素だけを持つ（拡大率 1）。
-/// 出す矢印を空にして描き直すと、面は透明・マスクは空に戻る。
+/// 描いた矢印は 1 つにつき 1 つの節で入れ物に出て、当たりは入れ物の α ≥ 128 の画素だけ（拡大率 1）。
+/// 出す矢印を空にして書き直すと、同じ回の合成で節と描画面が外れて何も当たらず、出し直すと同じ回に出る。
 #[test]
-fn drawn_arrow_shows_in_read_back_and_mask_holds_only_shown_opaque_pixels() {
+fn drawn_arrow_shows_in_the_container_and_hits_only_opaque_pixels() {
     let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     // 左の 1 列だけ α 100（< 0.5）、残りは α 200（≥ 0.5）。
     let mut bgra = [200u8; 4].repeat(4 * 3);
@@ -217,55 +213,74 @@ fn drawn_arrow_shows_in_read_back_and_mask_holds_only_shown_opaque_pixels() {
     });
     let scale = ScaleContract::new(1.0, None);
     markers
-        .draw(&mut world, &[placed(MarkerKind::Up, (2, 5), &up)], &scale)
+        .draw(
+            &mut world,
+            &dc,
+            &[placed(MarkerKind::Up, (2, 5), &up)],
+            &scale,
+        )
         .expect("描く");
+    assert_eq!(markers.nodes().len(), 1, "出ている矢印 1 つにつき 1 つの節");
+    assert_eq!(
+        world.get::<HitTest>(markers.owner()).copied(),
+        Some(HitTest::surface_alpha())
+    );
 
-    let bytes = markers.surface().read_back().expect("読み戻し");
+    let bytes = container(&mut world, &markers);
     assert_eq!(alpha_at(&bytes, 40, 3, 6), 200, "矢印の画素が出る");
     assert_eq!(alpha_at(&bytes, 40, 2, 5), 100);
     assert_eq!(alpha_at(&bytes, 40, 1, 5), 0, "矢印の外は透明");
+    assert_eq!(alpha_at(&bytes, 40, 30, 20), 0);
+
+    assert_eq!(markers.hit(&world, (3.5, 6.5)), Some(MarkerKind::Up));
+    assert_eq!(markers.hit(&world, (5.5, 7.5)), Some(MarkerKind::Up));
+    assert_eq!(markers.hit(&world, (2.5, 6.5)), None, "α < 128 の画素");
+    assert_eq!(markers.hit(&world, (6.5, 6.5)), None, "矢印の矩形の外");
+    assert_eq!(markers.hit(&world, (3.5, 8.5)), None, "矢印の矩形の外");
+
+    markers
+        .draw(&mut world, &dc, &[], &scale)
+        .expect("空で描く");
+    assert!(markers.nodes().is_empty(), "矢印の節が外れる");
     assert_eq!(
-        alpha_at(&bytes, 40, 30, 20),
-        0,
-        "出ていない下の矢印の所は透明"
+        world.get::<HitTest>(markers.owner()).copied(),
+        Some(HitTest::none()),
+        "矢印が無ければ何も当たらない"
     );
-
-    let mask = mask_of(&world, &markers);
-    assert!(mask.is_hit(3, 6) && mask.is_hit(5, 7));
-    assert!(!mask.is_hit(2, 6), "α < 0.5 の画素は当たらない");
-    assert!(!mask.is_hit(6, 6) && !mask.is_hit(3, 8), "矢印の外");
-    let hits = (0..30)
-        .flat_map(|y| (0..40).map(move |x| (x, y)))
-        .filter(|&(x, y)| mask.is_hit(x, y))
-        .count();
-    assert_eq!(hits, 3 * 3, "出ている矢印の不透明な画素だけ");
-
-    markers.draw(&mut world, &[], &scale).expect("空で描く");
+    render_frame(&mut world);
     assert!(
-        markers
-            .surface()
-            .read_back()
-            .expect("読み戻し")
-            .iter()
-            .skip(3)
-            .step_by(4)
-            .all(|&a| a == 0),
-        "空で描き直すと面は透明"
+        world
+            .get::<SurfaceGraphics>(markers.owner())
+            .is_some_and(|s| !s.is_valid()),
+        "同じ回の合成で描画面が外れ、何も映らない"
     );
-    let mask = mask_of(&world, &markers);
-    assert_eq!((mask.width(), mask.height()), (40, 30));
-    assert!((0..30).all(|y| (0..40).all(|x| !mask.is_hit(x, y))));
+    assert!(matches!(markers.begin_read_back(&world), Ok(None)));
+    assert_eq!(markers.hit(&world, (3.5, 6.5)), None, "矢印が無い");
+
+    let up = [placed(MarkerKind::Up, (2, 5), &up)];
+    markers
+        .draw(&mut world, &dc, &up, &scale)
+        .expect("出し直す");
+    let bytes = container(&mut world, &markers);
+    assert_eq!(
+        alpha_at(&bytes, 40, 3, 6),
+        200,
+        "出し直した同じ回の合成で出る"
+    );
+    assert_eq!(markers.hit(&world, (3.5, 6.5)), Some(MarkerKind::Up));
 }
 
-/// 寸とバイト列が合わない絵（4×4 に 4 バイト）は `Err`・面の画素も当たりも描いた記録も前のまま。
+/// 寸とバイト列が合わない絵（4×4 に 4 バイト）は `Err`・節も画素も当たりも描いた記録も前のまま。
 #[test]
 fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged() {
     let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     let scale = ScaleContract::new(1.0, None);
     let good = [placed(MarkerKind::Up, (2, 5), &solid(4, 3, 255))];
-    markers.draw(&mut world, &good, &scale).expect("描く");
-    let before = markers.surface().read_back().expect("読み戻し");
+    markers.draw(&mut world, &dc, &good, &scale).expect("描く");
+    let nodes = markers.nodes().to_vec();
+    let before = container(&mut world, &markers);
 
     let short = Arc::new(MarkerImage {
         width: 4,
@@ -274,20 +289,14 @@ fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged()
     });
     let bad = [placed(MarkerKind::Down, (20, 20), &short)];
     markers
-        .draw(&mut world, &bad, &scale)
+        .draw(&mut world, &dc, &bad, &scale)
         .expect_err("寸とバイト列が合わない絵は描かない");
 
-    assert_eq!(
-        markers.surface().read_back().expect("読み戻し"),
-        before,
-        "画素は前のまま"
-    );
+    assert_eq!(markers.nodes(), nodes.as_slice(), "節は前のまま");
+    assert_eq!(container(&mut world, &markers), before, "画素は前のまま");
     assert!(markers.is_drawn(&good, 1.0), "描いた記録は前のまま");
-    let mask = mask_of(&world, &markers);
-    assert!(
-        mask.is_hit(3, 6) && !mask.is_hit(21, 21),
-        "当たりは前のまま"
-    );
+    assert_eq!(markers.hit(&world, (3.5, 6.5)), Some(MarkerKind::Up));
+    assert_eq!(markers.hit(&world, (21.5, 21.5)), None, "当たりは前のまま");
 }
 
 /// 拡大率 1.5: 左上 (10, 6)・4×4 の矢印は物理 px の [15, 21) × [9, 15) に描かれ、当たりも同じ所。
@@ -295,12 +304,14 @@ fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged()
 #[test]
 fn scale_one_and_a_half_places_and_sizes_the_arrows() {
     let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (60, 40), (0.0, 0.0));
     let image = solid(4, 4, 255);
     let scale = ScaleContract::new(1.5, None);
     markers
         .draw(
             &mut world,
+            &dc,
             &[
                 placed(MarkerKind::Up, (10, 6), &image),
                 placed(MarkerKind::Down, (38, 24), &image),
@@ -308,8 +319,9 @@ fn scale_one_and_a_half_places_and_sizes_the_arrows() {
             &scale,
         )
         .expect("描く");
+    assert_eq!(markers.nodes().len(), 2);
 
-    let bytes = markers.surface().read_back().expect("読み戻し");
+    let bytes = container(&mut world, &markers);
     for (x, y) in [(15, 9), (20, 14), (17, 12)] {
         assert_eq!(alpha_at(&bytes, 60, x, y), 255, "({x},{y}) は矢印の内");
     }
@@ -320,10 +332,13 @@ fn scale_one_and_a_half_places_and_sizes_the_arrows() {
     assert_eq!(alpha_at(&bytes, 60, 59, 39), 255);
     assert_eq!(alpha_at(&bytes, 60, 56, 37), 0);
 
-    let mask = mask_of(&world, &markers);
     let hits: Vec<(u32, u32)> = (0..40)
         .flat_map(|y| (0..60).map(move |x| (x, y)))
-        .filter(|&(x, y)| mask.is_hit(x, y))
+        .filter(|&(x, y)| {
+            markers
+                .hit(&world, (x as f32 + 0.5, y as f32 + 0.5))
+                .is_some()
+        })
         .collect();
     let expected: Vec<(u32, u32)> = (0..40)
         .flat_map(|y| (0..60).map(move |x| (x, y)))
@@ -335,23 +350,26 @@ fn scale_one_and_a_half_places_and_sizes_the_arrows() {
     assert_eq!(hits, expected, "当たりは描いた所と同じ（面の端で切れる）");
 }
 
-/// 押下の届き方（押下の受け口の前提）: 印の面は窓の直接の子なので、泡立ちの道は「送り手 → 窓」で、
+/// 押下の届き方（押下の受け口の前提）: 印の持ち主は窓の直接の子なので、泡立ちの道は「送り手 → 窓」で、
 /// 押下は窓の `OnPointerPressed`（普通のバルーンはバルーンの窓・箱はシェルの窓）が受ける。wintf は
-/// 子を末尾から当てるので、矢印の下の絵が不透明ならその絵が送り手になり、絵が透けていれば印の面が
+/// 子を末尾から当てるので、矢印の下の絵が不透明ならその絵が送り手になり、絵が透けていれば印の持ち主が
 /// 送り手になる。矢印の透けた画素は（絵も透けていれば）何も受けない。
 #[test]
-fn press_on_the_marker_mask_bubbles_to_the_owning_window() {
-    let (mut world, _w, _slot) = com_world();
+fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
+    let (mut world, window, slot) = com_world();
     const WINDOW: (u32, u32) = (100, 50);
-    let window = spawn_hit_window(&mut world, WINDOW);
-    // 絵: x ≥ 50 が不透明。製品と同じく文字の面と印の面より後ろ（末尾）に並ぶ。
+    world.despawn(slot);
+    world
+        .entity_mut(window)
+        .insert((arranged(0.0, 0.0, WINDOW), HitTest::none()));
+    // 絵: x ≥ 50 が不透明。製品と同じく印の面より後ろ（末尾）に並ぶ。
     let picture = spawn_picture(&mut world, WINDOW, 50);
     world.entity_mut(picture).insert(ChildOf(window));
     world.flush();
 
+    let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, WINDOW, (0.0, 0.0));
-    let marker = markers.surface().window_child().expect("窓の子");
-    world.entity_mut(marker).insert(arranged(0.0, 0.0, WINDOW));
+    let marker = markers.owner();
     assert_eq!(window_children(&world, window), vec![marker, picture]);
     // 左の矢印は透けた絵の上、右の矢印は不透明な絵の上。左の矢印の 1 列目は透明（α 0）。
     let mut bgra = [255u8; 4].repeat(4 * 4);
@@ -366,6 +384,7 @@ fn press_on_the_marker_mask_bubbles_to_the_owning_window() {
     markers
         .draw(
             &mut world,
+            &dc,
             &[
                 placed(MarkerKind::Up, (10, 10), &left),
                 placed(MarkerKind::Down, (70, 10), &solid(4, 4, 255)),
@@ -373,12 +392,13 @@ fn press_on_the_marker_mask_bubbles_to_the_owning_window() {
             &ScaleContract::new(1.0, None),
         )
         .expect("描く");
+    render_frame(&mut world);
 
     let hit = |x: f32, y: f32| hit_test_in_window(&world, window, PointF::new(x, y));
     assert_eq!(
         hit(12.0, 12.0),
         Some(marker),
-        "透けた絵の上の矢印は印の面が受ける"
+        "透けた絵の上の矢印は印の持ち主が受ける"
     );
     assert_eq!(hit(10.0, 12.0), None, "矢印の透けた画素は通す");
     assert_eq!(
@@ -389,15 +409,15 @@ fn press_on_the_marker_mask_bubbles_to_the_owning_window() {
     assert_eq!(
         build_bubble_path(&world, marker),
         vec![marker, window],
-        "印の面の押下は持ち主の窓へ泡立つ"
+        "印の持ち主の押下は持ち主の窓へ泡立つ"
     );
     assert_eq!(build_bubble_path(&world, picture), vec![picture, window]);
 }
 
-/// `i32` の上限の近くの矢印でも、描く矩形の右端・下端があふれず、当たりとマスクの矩形
+/// `i32` の上限の近くの矢印でも、描く矩形の右端・下端があふれず、当たりの矩形
 /// （`marker_span` の始まりの床〜終わりの天井）と一致する。右端・下端を別々に見る。
 #[test]
-fn draw_rect_near_i32_max_matches_the_hit_and_mask_rect() {
+fn draw_rect_near_i32_max_matches_the_hit_rect() {
     let k = 1.0;
     let scale = ScaleContract::new(k, None);
     // f32 の刻みは上限の近くで 128〜256 なので、右端が左端と別の値になる寸にする。
@@ -413,24 +433,17 @@ fn draw_rect_near_i32_max_matches_the_hit_and_mask_rect() {
         let (x, y) = (span(at.0, 300), span(at.1, 300));
         assert!(rect.right > rect.left, "右端が左端より大きい: {at:?}");
         assert!(rect.bottom > rect.top, "下端が上端より大きい: {at:?}");
-        assert_eq!(
-            (rect.left, rect.right),
-            x,
-            "横は当たり・マスクと同じ: {at:?}"
-        );
-        assert_eq!(
-            (rect.top, rect.bottom),
-            y,
-            "縦は当たり・マスクと同じ: {at:?}"
-        );
+        assert_eq!((rect.left, rect.right), x, "横は当たりと同じ: {at:?}");
+        assert_eq!((rect.top, rect.bottom), y, "縦は当たりと同じ: {at:?}");
     }
 }
 
-/// 一辺が上限を越える絵の矢印は描かないので当たりにも入らない: その矩形の点は当たらず、矩形が重なる
+/// 一辺が上限を越える絵の矢印は描かないので節も当たりも持たない: その矩形の点は当たらず、矩形が重なる
 /// 描けた矢印の画素は、先に並ぶ大きすぎる矢印でなく描けた矢印に当たる。
 #[test]
 fn over_limit_arrow_is_not_hit_even_where_it_overlaps_a_drawn_arrow() {
     let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     let big = solid(super::super::present::MAX_SURFACE_SIDE + 1, 4, 255);
     let small = solid(4, 4, 255);
@@ -439,10 +452,16 @@ fn over_limit_arrow_is_not_hit_even_where_it_overlaps_a_drawn_arrow() {
         placed(MarkerKind::Up, (0, 0), &big),
         placed(MarkerKind::Down, (2, 0), &small),
     ];
-    markers.draw(&mut world, &shown, &scale).expect("描く");
-    assert_eq!(markers.hit((0.5, 1.5)), None, "大きすぎる矢印だけの点");
+    markers.draw(&mut world, &dc, &shown, &scale).expect("描く");
+    assert_eq!(markers.nodes().len(), 1, "描けた矢印だけが節になる");
+    render_frame(&mut world);
     assert_eq!(
-        markers.hit((3.5, 1.5)),
+        markers.hit(&world, (0.5, 1.5)),
+        None,
+        "大きすぎる矢印だけの点"
+    );
+    assert_eq!(
+        markers.hit(&world, (3.5, 1.5)),
         Some(MarkerKind::Down),
         "重なる点は描けた矢印"
     );

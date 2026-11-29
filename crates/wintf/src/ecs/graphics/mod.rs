@@ -25,6 +25,8 @@ pub use visual_manager::*;
 pub use wuc_resource::WucGraphicsResource;
 
 #[cfg(test)]
+mod composite_damage_range_free_tests;
+#[cfg(test)]
 mod composite_damage_tests;
 #[cfg(test)]
 mod composite_group_tests;

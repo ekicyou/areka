@@ -108,6 +108,7 @@ fn mix_kinds_with_the_same_value_have_distinct_keys() {
             (1.0, 1.0),
             &Parent::default(),
             (100, 100),
+            false,
         )
         .unwrap()
         .shape
@@ -136,6 +137,7 @@ fn blend_atop_item_is_bounded_like_source_over() {
             (1.0, 1.0),
             &Parent::default(),
             (100, 100),
+            false,
         )
         .unwrap()
     };
@@ -209,6 +211,7 @@ fn draw(content: &VisualDrawContent, world_mat: Matrix3x2, mix: MixMode) -> Draw
         command_list: content.command_list.clone(),
         interpolation_mode: content.interpolation_mode,
         mix_mode: mix,
+        range_independent: false,
     })
 }
 

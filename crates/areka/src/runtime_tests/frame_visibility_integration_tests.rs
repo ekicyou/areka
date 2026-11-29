@@ -380,8 +380,8 @@ fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible()
 
 /// 文字の配置先を接続した後も、文字スロットの可視状態は偽のままである。
 ///
-/// 文字層は最初の提示フレームで配置先 entity へ供給面を装着し、`VisualGraphics` と
-/// `Arrangement` を**挿入**する（`areka-emo-text/src/surface.rs` の `TextSurface::attach`）。`Visual` の既定は
+/// 文字層は最初の提示フレームで配置先 entity へ `OwnSurface` と `Arrangement` を**挿入**し、その子に
+/// 送りの節を作る（`areka-emo-text/src/surface.rs` の `TextSurface::attach`）。`Visual` の既定は
 /// 可視（`wintf/src/ecs/graphics/visual/mod.rs` の `impl Default for Visual`・`is_visible: true`）なので、
 /// この挿入がもし `Visual` まで含めば、装着で不可視に作った文字スロットが可視既定へ戻される。
 /// 枠だけが不可視で文字が画面に残る状態そのものであり、避けるべき形である。
@@ -389,7 +389,7 @@ fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible()
 /// # 可視コンテンツを生まない cue で観測する
 ///
 /// 可視グリフを生む cue を使うと同一フレームの可視性の相がバルーンを可視化してしまい、
-/// 「接続後も不可視」を観測できない。改行だけを流すと、文字層は配置先へ供給面を装着する一方で
+/// 「接続後も不可視」を観測できない。改行だけを流すと、文字層は配置先へ区画を装着する一方で
 /// 可視グリフ数は 0 のままとなり、装着と不可視が同時に成り立つフレームが作れる。
 #[test]
 fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
@@ -422,7 +422,7 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
     ));
     world.insert_resource(FrameTime(dola::time::testing::at_ms(1000)));
 
-    // フレーム 2: 文字層が配置先へ供給面を装着する。
+    // フレーム 2: 文字層が配置先へ区画を装着する。
     wiring = advance_frame(&mut world, wiring);
 
     assert!(

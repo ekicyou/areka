@@ -29,7 +29,9 @@ use dola::TimePoint;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 
-use super::test_support::{balloon, choice, com_world, cue, fake_resolver, geo_model, instant};
+use super::test_support::{
+    balloon, choice, com_world, cue, fake_resolver, geo_model, instant, render_frame,
+};
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::place::PlaceKey;
 use crate::state::TextLayerConfig;
@@ -95,6 +97,7 @@ impl Rig {
     /// 時刻 `at` の 1 フレームを回し、作り直しの回数の累計を返す。
     fn frame(&mut self, at: TimePoint) -> u32 {
         present_frame(&mut self.rt, &mut self.world, at).expect("フレーム");
+        render_frame(&mut self.world);
         self.rt
             .frame_rebuilds(&self.place)
             .expect("装着済みの描き手")
@@ -264,8 +267,8 @@ fn read_back_is_the_same_with_and_without_the_memo() {
             .frame_memo = None;
         dropped.frame(at);
         assert_eq!(
-            super::test_support::read_back(&kept.rt, &actor),
-            super::test_support::read_back(&dropped.rt, &actor),
+            super::test_support::read_back(&kept.rt, &mut kept.world, &actor),
+            super::test_support::read_back(&dropped.rt, &mut dropped.world, &actor),
             "t={at} hover={hover:?} で覚えの有無の画素が同じ"
         );
     }
@@ -351,8 +354,8 @@ fn read_back_is_the_same_with_and_without_the_break_memo() {
             .break_memo = Default::default();
         dropped.frame(at);
         assert_eq!(
-            super::test_support::read_back(&kept.rt, &actor),
-            super::test_support::read_back(&dropped.rt, &actor),
+            super::test_support::read_back(&kept.rt, &mut kept.world, &actor),
+            super::test_support::read_back(&dropped.rt, &mut dropped.world, &actor),
             "t={at} 手順 {step} で区切りの覚えの有無の画素が同じ"
         );
     }

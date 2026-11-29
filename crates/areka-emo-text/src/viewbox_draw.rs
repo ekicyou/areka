@@ -1,47 +1,23 @@
-//! # viewbox_draw — ViewboxExecutor（COM 層・plan 実行パイプライン）
+//! # viewbox_draw — ViewboxExecutor（COM 層・行の命令の列の記録と節の同期）
 //!
-//! [`ScrollPlanner`](crate::viewbox::ScrollPlanner)（純粋・計画）が返す
-//! [`FramePlan`](crate::viewbox::FramePlan) を 1 フレームの COM 実行へ落とす
-//! [`ViewboxExecutor`]。比較専用オラクル [`DrawExecutor`](crate::draw::DrawExecutor)（全域再描画）と
-//! 同じ画素を「保持ピクセルの面内 blit ＋ ダーティ矩形限定の D2D 描画」で出す本番の実行部である
-//! （viewbox 方式＝ダーティ矩形スクロール・`WM_PAINT` 規律の写し）。
+//! 文字の区画の 1 フレームを、行の命令の列の記録と送りの節・行の節の同期へ落とす [`ViewboxExecutor`]。
+//! 写しと露出した帯の描きは wintf が行い、本モジュールは描画面へ直に描かない。
 //!
 //! **層規律**: COM 層——UI スレッド専有。失敗は log-first（`tracing::error!`＋`Err`・当該フレーム
-//! skip＝**plan 未 commit**）で扱い panic しない。
+//! skip＝送りの位置は未確定）で扱い panic しない。
 //!
 //! ## 1 フレームの実行
 //!
-//! `render_styled`（`viewbox_draw_render.rs`）は「書式の確保 → 全住人の行 TextLayout の確保と実測
-//! インクはみ出しの収集 → 計画取得（[`ScrollPlanner::plan_with_overhangs`]）→ 縮退の判定（書式の
-//! 組み直し・想定外不整合なら全域）→ 保持ピクセルの面内 blit
-//! （[`TextSurface::copy_front_to_back_shifted`](crate::surface::TextSurface::copy_front_to_back_shifted)）→
-//! ダーティ矩形ごとの限定描画 → 面の役割交換
-//! （[`TextSurface::flip`](crate::surface::TextSurface::flip)）→ 計画の確定（[`ScrollPlanner::commit`]）」の
-//! 順で行い、変化有無（present 要否）を返す。[`FramePlan::NoChange`] は blit も描画も present も行わない
-//! （`Ok(false)`・全カウンタ増分 0）。
+//! 「書式の確保 → 全住人の行 TextLayout の確保と実測インクはみ出しの収集 → 送りの位置・行の範囲と
+//! 集まり → 鍵の変わった行だけ命令の列へ記録 → 送りの節と行の節の同期」
+//! （`viewbox_draw_render.rs`・`viewbox_draw_record.rs`）。
 //!
-//! ## ダーティ描画の正準列（byte 等価の要）
+//! ## 行の記録の正準列
 //!
-//! ダーティ矩形ごとに ①`SetTransform(identity)` → ②`PushAxisAlignedClip`（物理整数矩形・
-//! `ALIASED`）→ ③`Clear(None)`（透明・クリップ内のみ）→ ④`SetTransform(scale(k))`（この一点
-//! のみ）→ ⑤その矩形と交差する行だけを `DrawTextLayout`（origin は [`DrawExecutor`] と**同一式**）→
-//! ⑥`PopAxisAlignedClip`。恒等変換下で物理整数矩形へ描画範囲を限定してから透明化・合成スケール
-//! 適用・描画・範囲解除の順を守る（ダーティ限定は Direct2D の矩形範囲限定機構を直接用い、wintf の
-//! クリップ機構（`ClipShape`/`clip_sync_system`）には依存しない）。
-//!
-//! ## 保持機構は「描画面ピクセル＋blit」のみ
-//!
-//! 確定済み content 用に別途のビットマップキャッシュや描画コマンド列キャッシュ（グリフ bitmap／
-//! `ID2D1CommandList`）を設けない。行 TextLayout は [`LineLayoutStore`]（[`DrawExecutor`] と共有）を
-//! 経由し、確定行（内容不変）は再生成しない。
-//!
-//! ## 共有経路（byte 等価の構造前提）
-//!
-//! format（[`create_text_format`]＋再利用規律）・行 TextLayout（[`LineLayoutStore`]）・
-//! D2D ターゲット bitmap（[`create_d2d_target_bitmap`]・同一 props）・専用 D2D DC
-//! （`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`）を [`DrawExecutor`] と同一生成経路で用いる。origin 式・
-//! スケール一点適用・描画状態は既定のまま両者同一——比較専用オラクル（[`DrawExecutor`]）との
-//! byte 等価はこの構造共有に載る。
+//! `scale(k)` の下でホバーの塗り → 字 → 下線 → 印の順に記録する。行 TextLayout は
+//! [`LineLayoutStore`] 経由で、確定行（内容不変）は再生成しない。format（[`create_text_format`]＋
+//! 再利用規律）・専用 D2D DC（`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`）は wintf の共有 DC の描画状態を
+//! 汚さない。
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -54,7 +30,6 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS, ID2D1Bitmap1, ID2D1DeviceContext,
     ID2D1SolidColorBrush,
 };
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::DirectWrite::{IDWriteFactory2, IDWriteTextFormat};
 use wintf::com::d2d::D2D1DeviceExt;
 use wintf::ecs::GraphicsCore;
@@ -66,20 +41,25 @@ use crate::surface::{device_err, none_err};
 use crate::viewbox::{ScrollPlanner, ScrollState};
 use crate::writing::WritingMode;
 // `render`（テストだけの入口）の引数の型。
+use crate::draw::ResolvedFont;
 #[cfg(test)]
 use crate::{
-    canvas::ContentCanvas, draw::ResolvedFont, layout::VisibleWindow, look::StyleTable,
-    region::ScaleContract, surface::TextSurface,
+    canvas::ContentCanvas, layout::VisibleWindow, look::StyleTable, region::ScaleContract,
+    surface::TextSurface,
 };
 
 #[path = "viewbox_draw_decoration.rs"]
 mod decoration;
-#[path = "viewbox_draw_plan.rs"]
-mod plan;
+#[path = "viewbox_draw_nodes.rs"]
+pub(crate) mod nodes;
+#[path = "viewbox_draw_record.rs"]
+mod record;
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]
 mod underline;
+#[cfg(test)]
+pub(crate) use underline::FAIL_RECORDING;
 
 use decoration::BrushCache;
 
@@ -91,38 +71,34 @@ type FormatKey = (TextLook, WritingMode);
 
 /// 決定論観測用の描画統計（常時コンパイル・u64 加算のみ）。
 ///
-/// blit／`DrawTextLayout`／FullClear／行 TextLayout 生成の累計を提供し、「可視窓が変化しない
-/// 入力では blit・描画が発生しない」「可視窓のみ移動では保持ピクセルの複製と露出帯の描画だけが
-/// 発生する」を決定論に観測する読み口（[`ViewboxExecutor::stats`]）。
+/// 行の記録の回数と行の節の足し消しを数える（[`ViewboxExecutor::stats`]）。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawStats {
+    /// 行の命令の列の累計記録回数（送りだけのフレームでは増えない）。
+    pub line_records: u64,
+    /// 行の節の累計の足し数。
+    pub line_spawns: u64,
+    /// 行の節の累計の消し数。
+    pub line_despawns: u64,
     /// 行 TextLayout の累計生成回数（[`LineLayoutStore`] 経由・確定行は再生成しないことの檻）。
     pub line_layout_creations: u64,
-    /// `DrawTextLayout` の累計実行回数（**矩形ごとの交差行数の和**に限られることの檻——
-    /// 矩形の枚数 × 描画対象行数の積ではない）。
-    pub draw_text_layout_calls: u64,
-    /// 面内 blit（`copy_front_to_back_shifted` の blit≠0）の累計回数。
-    pub blits: u64,
-    /// 消去の要求が立っていたフレームの累計回数（FullClear と、消去と同じフレームで字を描く全域の
-    /// Update のどちらも 1 と数える）。
+    /// 消去の要求が立っていたフレームの累計回数。
     pub full_clears: u64,
 }
 
-/// [`FramePlan`] の COM 実行——blit 指示・ダーティ矩形限定の D2D 描画・FullClear・統計。
+/// 行の命令の列の記録と節の同期の実行部。
 ///
-/// `render_styled` が 1 フレーム（plan→blit→ダーティ描画→flip→commit）を実行し present 要否を返す。
-/// plan/commit の二相により、デバイス失敗フレームは未 commit のまま次フレームで再計画される
+/// `render_styled` が 1 フレーム（送りの位置の決定→行の記録→節の同期→位置の確定）を実行し、
+/// 変化有無を返す。デバイス失敗フレームは位置が未確定のまま次フレームで全部の行を記録し直す
 /// （再試行安全）。UI スレッド専有（COM 層規律）。
 pub struct ViewboxExecutor {
-    /// スクロール計画者（純粋・計画/commit 二相・committed 位置と行指紋を内部保持）。
+    /// 送りの位置の計画者（純粋・committed 位置と消去の要求を内部保持）。
     planner: ScrollPlanner,
-    /// 行 TextLayout の生成・キャッシュストア（[`DrawExecutor`](crate::draw::DrawExecutor) と
-    /// 同一型・確定行は再生成しない）。
+    /// 行 TextLayout の生成・キャッシュストア（確定行は再生成しない）。
     line_store: LineLayoutStore,
     /// 行 TextLayout 生成用 factory（format 組み直しに使い続けるため本体にも保持）。
     dwrite: IDWriteFactory2,
-    /// 専用 D2D DC（`DrawExecutor` と同一生成経路・`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`・
-    /// wintf の共有 DC の描画状態を汚さない・ターゲットは render 中のみ設定）。
+    /// 専用 D2D DC（`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`・wintf の共有 DC の描画状態を汚さない）。
     dc: ID2D1DeviceContext,
     /// 描画/計測共用 format（[`create_text_format`] 経路・`FormatKey` 不変なら再利用）。
     format: Option<(FormatKey, IDWriteTextFormat)>,
@@ -138,22 +114,20 @@ pub struct ViewboxExecutor {
     /// 作り直さない）。[`BrushCache`] と別の欄なのは、それを通すと範囲の呼び出しの勘定に
     /// 入り、既定だけの行で 0 件の檻が鳴るため。台詞の切れ目で空になる。
     solid_brushes: HashMap<[u32; 4], ID2D1SolidColorBrush>,
-    /// 描き先の bitmap（面のテクスチャごと・front/back の 2 枚まで・毎フレーム作り直さない）。
-    /// テクスチャを握るので同じポインタが別の面に使い回されることは無い。面が作り直されると古い組は押し出される。
-    targets: Vec<(ID3D11Texture2D, ID2D1Bitmap1)>,
-    /// テスト観測用: 塗りブラシと描き先の bitmap を実際に作った回数。
+    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
+    dots: HashMap<record::DotKey, ID2D1Bitmap1>,
+    /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
+    line_input: Option<(ResolvedFont, WritingMode)>,
+    /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
+    forget_lines: bool,
+    /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
-    created: (usize, usize),
+    created: usize,
+    /// テスト観測用: 丸の絵を実際に焼いた回数。
+    #[cfg(test)]
+    dots_baked: usize,
     /// 決定論観測統計（常時コンパイル・[`Self::stats`] で読む）。
     stats: DrawStats,
-    /// Image/Surface 住人シームの warn 抑制フラグ（executor ごと初回のみ・planner の
-    /// `draw_lines` は GlyphRun と Choice だけを返すため通常不発の防御的経路）。
-    seam_warned: bool,
-    /// テスト専用 fault-injection: true の間、次の Update フレームの EndDraw 後に
-    /// デバイス失敗を注入する（実 COM 失敗は決定論的に再現できないため）。flip/commit の
-    /// **前**に `Err` を返し、失敗フレームの再試行安全（front 不変・planner 未 commit）を檻化する。
-    #[cfg(test)]
-    fail_next_render: bool,
     /// テスト専用: 文字を描く描画オプション（既定は [`TEXT_DRAW_OPTIONS`]）。非テストビルドには
     /// この欄が無く、本番は定数そのものを渡す（[`Self::text_draw_options`]）。
     #[cfg(test)]
@@ -164,8 +138,7 @@ impl ViewboxExecutor {
     /// `GraphicsCore` から plan 実行部を生成する（DWrite factory＋専用 D2D DC＋
     /// [`LineLayoutStore`]＋[`ScrollPlanner`]）。
     ///
-    /// デバイス未初期化（`GraphicsCore` 無効化後）は log-first で `Device` エラー
-    /// （`DrawExecutor::new` と同一経路）。
+    /// デバイス未初期化（`GraphicsCore` 無効化後）は log-first で `Device` エラー。
     ///
     /// **本番は [`new_shared`](Self::new_shared) を使う**（`actor_decoration.rs::build_actor_render`
     /// が台帳を 1 つだけ作って計測器と共有する）。本関数の本番の呼び手は 0 で、
@@ -209,13 +182,14 @@ impl ViewboxExecutor {
             brushes: BrushCache::default(),
             marker_bitmap: None,
             solid_brushes: HashMap::new(),
-            targets: Vec::new(),
+            dots: HashMap::new(),
+            line_input: None,
+            forget_lines: false,
             #[cfg(test)]
-            created: (0, 0),
+            created: 0,
+            #[cfg(test)]
+            dots_baked: 0,
             stats: DrawStats::default(),
-            seam_warned: false,
-            #[cfg(test)]
-            fail_next_render: false,
             #[cfg(test)]
             text_draw_options: TEXT_DRAW_OPTIONS,
         })
@@ -243,16 +217,14 @@ impl ViewboxExecutor {
         self.text_draw_options = options;
     }
 
-    /// テスト専用: 次の Update フレームの EndDraw 後にデバイス失敗を 1 回注入する。
-    /// 次フレームで消費され自動解除される。
-    #[cfg(test)]
-    fn inject_render_failure(&mut self) {
-        self.fail_next_render = true;
-    }
-
     /// 決定論観測口（テスト・example 双方が読む）。
     pub fn stats(&self) -> DrawStats {
         self.stats
+    }
+
+    /// 行と印の命令の列を記録する実行部の DC（印の面が借りる）。
+    pub(crate) fn dc(&self) -> &ID2D1DeviceContext {
+        &self.dc
     }
 
     /// スクロール量子化状態の読み口（内部 [`ScrollPlanner`] へ委譲）。
@@ -270,15 +242,12 @@ impl ViewboxExecutor {
     /// 下線を集め損ねた 1 行（`collect_underlines` が記録でも戻しでも `Err` を返した行・
     /// `LineLayoutStore::forget`）だけ。
     ///
-    /// [`ScrollPlanner::request_clear`]（`clear_requested`＋committed/pos/prev_lines 初期化）と
-    /// [`LineLayoutStore::clear`] を呼ぶ。次フレームの [`Self::render_styled`] は、見える行が無ければ
-    /// [`FramePlan::FullClear`]（back を全域透明 Clear）、あれば全域の [`FramePlan::Update`]
-    /// （全面を消してから見える行を描く）で、消去と同じフレームで見える字も描く（透明のフラッシュを
-    /// 挟まない）。どちらも `full_clears` を 1 増やし、commit が要求を下ろす。actor 結線
+    /// [`ScrollPlanner::request_clear`] と [`LineLayoutStore::clear`] を呼び、次の同期が行の鍵を忘れて
+    /// 全部の行を記録し直す（同期の成功が消去の要求を下ろし、`full_clears` を 1 増やす）。actor 結線
     /// （`actor.rs`）がこの口を Clear cue へ写像する。
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
-    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシの記憶を空にする
+    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
     /// （表の寿命を 1 つの台詞のあいだに揃える）。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
@@ -286,39 +255,17 @@ impl ViewboxExecutor {
         self.fonts.forget_talk();
         self.brushes.clear();
         self.solid_brushes.clear();
+        self.dots.clear();
+        self.forget_lines = true;
     }
 
-    /// 1 フレームの実行。戻り値＝変化有無（`true` なら呼び手が present する）。
-    ///
-    /// - format 確保（`ensure_format`——フォント/方向不変なら再利用）。
-    /// - 全住人の行 TextLayout を確保して実測インクはみ出しを集め、`plan`
-    ///   （[`ScrollPlanner::plan_with_overhangs`]・状態不変・純粋）。
-    /// - [`FramePlan::NoChange`]: blit も描画も present も行わない（`Ok(false)`・stats 増分なし・
-    ///   commit 不要）。
-    /// - [`FramePlan::FullClear`]: back を全域透明 Clear（描画 0 件）→ flip → commit → `Ok(true)`
-    ///   （消去の要求中に見える行が無いときだけ・あれば全域の `Update` になる）。
-    /// - [`FramePlan::Update`]: 保持ピクセルの面内 blit → ダーティ矩形ごとの正準列（①〜⑥）で
-    ///   限定描画（各矩形は**その矩形と交差する行だけ**を描く）→ flip → commit → `Ok(true)`。
-    ///
-    /// **エラー縮退規律**: フォント/方向変更（`ensure_format` が format/行キャッシュを
-    /// 組み直したフレーム・計画者に前の行を忘れさせるので commit の成功まで続く）または `plan` の
-    /// 想定外不整合（[`plan::plan_inconsistency`]）を検知した場合、当該フレームを**全域ダーティ
-    /// Update**（`blit=(0,0)`・dirty=面全域・draw_lines=**可視窓の**
-    /// GlyphRun／Choice 住人のうち、はみ出し込みで面と重なる行）で描画する
-    /// （正しさ優先・1 フレームで全域再描画のオラクル `DrawExecutor::render` と同じ結果になる・
-    /// 透明フラッシュを起こす FullClear ではない）。フォント/方向変更は `debug!`・想定外不整合は
-    /// `warn!` を残す（記録の無い縮退を作らない）。縮退後の commit が prev_lines を張り直すため
-    /// 次フレームは正常導出へ復帰する。
-    ///
-    /// 失敗は log-first（`error!`＋`Err`・当該フレーム skip＝**plan 未 commit**・front 不変ゆえ
-    /// 表示は前フレームを保持・次フレーム再計画）。
+    /// テストだけの入口: 空の [`StyleTable`] を添えて [`Self::render_styled`] へ流す。
     ///
     /// **本番は [`render_styled`](Self::render_styled) を使う**（`actor_present.rs` が唯一の本番
-    /// 呼出点）。本関数は、装飾の表を持たない決定論テスト（`viewbox_draw_*_tests.rs`）が呼ぶ委譲の
-    /// 入口で、空の [`StyleTable`] を添えて `render_styled` へ流すだけなので、装飾なしの呼出列の
-    /// 照合面にもなっている。本番の入口ではないことを構造で示すため `#[cfg(test)]` で塞いである。
-    /// `draw_oracle_tests.rs` の `.render(...)` は同名のオラクル `draw.rs::DrawExecutor` のもので、本関数ではない。
+    /// 呼出点）。装飾の表を持たない決定論テストが呼ぶ委譲の入口で、本番の入口ではないことを
+    /// 構造で示すため `#[cfg(test)]` で塞いである。
     #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         canvas: &ContentCanvas,
@@ -327,6 +274,7 @@ impl ViewboxExecutor {
         mode: WritingMode,
         contract: &ScaleContract,
         surface: &mut TextSurface,
+        world: &mut bevy_ecs::world::World,
     ) -> Result<bool, TextLayerError> {
         self.render_styled(
             canvas,
@@ -335,6 +283,7 @@ impl ViewboxExecutor {
             mode,
             contract,
             surface,
+            world,
             &StyleTable::default(),
         )
     }
@@ -367,23 +316,27 @@ mod decoration_tests;
 #[path = "viewbox_draw_frame_render_tests.rs"]
 mod frame_render_tests;
 #[cfg(test)]
+#[path = "viewbox_draw_incremental_tests.rs"]
+mod incremental_tests;
+
+#[cfg(test)]
 #[path = "viewbox_draw_inline_marker_tests.rs"]
 mod inline_marker_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_line_gap_band_tests.rs"]
 mod line_gap_band_tests;
 #[cfg(test)]
-#[path = "viewbox_draw_live_diff_tests.rs"]
-mod live_diff_tests;
+#[path = "viewbox_draw_nodes_tests.rs"]
+mod nodes_tests;
 #[cfg(test)]
-#[path = "viewbox_draw_oracle_regression_tests.rs"]
-mod oracle_regression_tests;
+#[path = "viewbox_draw_record_tests.rs"]
+mod record_tests;
 #[cfg(test)]
-#[path = "viewbox_draw_png_dump_tests.rs"]
-mod png_dump_tests;
+#[path = "viewbox_draw_rig_tests.rs"]
+mod rig_tests;
 #[cfg(test)]
-#[path = "viewbox_draw_scroll_retain_tests.rs"]
-mod scroll_retain_tests;
+#[path = "viewbox_draw_sync_tests.rs"]
+mod sync_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_test_support.rs"]
 pub(crate) mod test_support;

@@ -403,7 +403,7 @@ impl TextLayerRuntime {
         }
         // 差し込み口の絵と窓の子は World を持つ次の提示の頭で外す（ここで落とすだけだと前の字が残る）。
         if let Some(render) = self.surfaces.remove(&place) {
-            self.retired_renders.push((render, current.slot));
+            self.retired_renders.push(render);
         }
         info!(
             actor = %actor,

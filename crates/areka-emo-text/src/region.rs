@@ -10,7 +10,7 @@
 //! - **画像座標空間（image px）**: descript_balloon の全座標（origin/wordwrappoint/
 //!   validrect）と `font.height` の単位。作者基準 DPI＝`descript_balloon.dpi`
 //!   （省略時 96・ukadoc 正典）。レイアウト決定はすべてこの空間で行う。
-//! - **物理座標空間（physical px）**: text_slot・swapchain・窓の単位。`物理 = 画像 × k`。
+//! - **物理座標空間（physical px）**: text_slot・窓の単位。`物理 = 画像 × k`。
 //!
 //! k（合成スケール）の共有点＝`TextSlotView.scale`（バルーン surface と同一の
 //! 合成スケール・**窓 DPI 由来ゆえ 1.0 とは限らない**）。k の算出は上流
@@ -48,7 +48,7 @@ use crate::writing::WritingMode;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImagePx(pub f32);
 
-/// 物理座標空間の値（text_slot・swapchain・窓の単位・`物理 = 画像 × k`）。
+/// 物理座標空間の値（text_slot・窓の単位・`物理 = 画像 × k`）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhysicalPx(pub f32);
 
@@ -60,7 +60,7 @@ pub struct PhysicalPx(pub f32);
 /// |---|---|
 /// | 画像→物理 | [`to_physical`](Self::to_physical)＝`画像 × k` |
 /// | 物理→画像 | [`to_image`](Self::to_image)＝`物理 / k` |
-/// | 物理寸（TextSurface/swapchain/Arrangement） | [`physical_extent`](Self::physical_extent)＝`ceil(寸 × k)` |
+/// | 物理寸（TextSurface/Arrangement） | [`physical_extent`](Self::physical_extent)＝`ceil(寸 × k)` |
 ///
 /// **image px 原寸はここでは導出しない**。原寸は emo-present が native 原寸として保持し
 /// （`TextSlotView::surface_size`）、`TextSlotBinding::from_view` がそのまま透過する。

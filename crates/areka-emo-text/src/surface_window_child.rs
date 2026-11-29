@@ -1,21 +1,16 @@
-//! # surface_window_child — 文字の面の片付けと、箱の文字の面（シェルの窓の直接の子）の装着・当たりのマスク
-//!
-//! `surface.rs` の子（`#[path]`）。供給面の生成は親の `TextSurface::create` を共有し、ここは
-//! 「窓の子として挿す・消す」「表示されている字の矩形で当たりのマスクを焼く」と、
-//! 差し込み口・窓の子のどちらの面も外す片付け `TextSurface::release`
-//! を持つ。
+//! 箱の文字の描画面の持ち主をシェルの窓の直接の子として挿す・消す口と、字の矩形の当たりのマスク。
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::sync::Arc;
-use windows::UI::Composition::Compositor;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
-use wintf::ecs::{AlphaMaskResource, Arrangement, GraphicsCore, HitTest, Visual, VisualGraphics};
+use wintf::ecs::{AlphaMaskResource, HitTest, OwnSurface, Visual};
 
-use super::{TextSurface, physical_arrangement};
+use super::{FixedOverlaySeam, Kind, TextSurface, physical_arrangement, spawn_scroll_node};
 use crate::TextLayerError;
 use crate::choice::HitRectPx;
+use crate::viewbox_draw::nodes::LineNodes;
 
 /// 字の矩形の集まり（面の左上を原点とする物理 px）を、面の大きさ `size` の当たりのマスクへ焼く。矩形 `[left, right) × [top, bottom)` を外側へ丸めた画素が内で、面の外は切る。
 /// マスクは面と同じ物理寸なので、wintf の bounds 相対の比例写像は 1:1 になる。
@@ -43,27 +38,32 @@ fn fill_hit_cells(px: &mut Vec<u8>, size: (u32, u32), cells: &[HitRectPx]) {
     }
 }
 
-/// 窓の子の当たりのマスクの覚え: 最後に焼いた字の矩形・画素の作業場・今のマスクと予備の
-/// 2 枚。矩形が変わるたびに、予備を単独で持てれば焼き直し、持てなければ新しく作る
+/// 窓の子の当たりのマスクの覚え: 最後に焼いた字の矩形（焼き直させるときは `None`）・画素の作業場・
+/// 今のマスクと予備の 2 枚。矩形が変わるたびに、予備を単独で持てれば焼き直し、持てなければ新しく作る
 /// （`areka-emo-present` の `presenter/budget.rs` の 2 枚を入れ替える形）。
 #[derive(Default)]
-pub(super) struct HitMaskCache {
-    cells: Vec<HitRectPx>,
+pub(crate) struct HitMaskCache {
+    cells: Option<Vec<HitRectPx>>,
     px: Vec<u8>,
     live: Option<Arc<AlphaMask>>,
     spare: Option<Arc<AlphaMask>>,
 }
 
 impl HitMaskCache {
+    /// 次の [`Self::update`] で同じ矩形でも焼き直させる（面の寸が変わったとき）。
+    pub(crate) fn invalidate(&mut self) {
+        self.cells = None;
+    }
+
     /// `entity` の当たりのマスクを字の矩形 `cells` へ合わせる。前に焼いた矩形と同じなら何もしない。
-    fn update(
+    pub(crate) fn update(
         &mut self,
         world: &mut World,
         entity: Entity,
         size: (u32, u32),
         cells: Vec<HitRectPx>,
     ) {
-        if self.cells == cells {
+        if self.cells.as_ref() == Some(&cells) {
             return;
         }
         let Some(mut res) = world.get_mut::<AlphaMaskResource>(entity) else {
@@ -90,7 +90,7 @@ impl HitMaskCache {
         };
         res.set_shared(next.clone());
         self.spare = self.live.replace(next);
-        self.cells = cells;
+        self.cells = Some(cells);
     }
 }
 
@@ -123,21 +123,18 @@ pub(crate) fn set_child_hit_cells(
 }
 
 impl TextSurface {
-    /// 箱の文字の面の装着（UI スレッド・`&mut World`）: 供給面を [`Self::attach`] と同じ手順で作り、
-    /// **シェルの窓の直接の子**の entity（`Visual`＋`VisualGraphics`＋物理 px の `Arrangement`＋
-    /// 字の矩形のマスクの当たり判定）として窓の `Children` の `index` 番目へ挿す（`index` が子の数を
-    /// 超えれば末尾）。
+    /// 箱の文字の描画面の持ち主を、シェルの窓の `Children` の `index` 番目へ窓の直接の子として挿し
+    /// （`index` が子の数を超えれば末尾）、子に送りの節を 1 つ作る。
     ///
-    /// 当たり判定は表示されている字の矩形の集まりで、装着の時は 0 個（何も受けない）。提示が
-    /// [`Self::set_hit_cells`] で入れ替える。届くかどうかはシェルの絵とこの矩形で決まる。
-    /// 面は透明で始まり、背景の絵を描かない。作った entity は面が持ち、
-    /// [`Self::despawn_window_child`] で消す。
+    /// 持ち主の名前は `emo-text-box-surface:{box_name}`（`wintf::damage` の行で箱どうしを見分ける）。
+    ///
+    /// 持ち主は物理 px の `Arrangement` と字の矩形のマスクの当たり（装着の時は 0 個＝何も受けない）を持つ。
+    /// 提示が [`Self::set_hit_cells`] で字の矩形へ合わせ、[`Self::release`] が部分木ごと消す。
     pub fn attach_window_child(
         world: &mut World,
         window: Entity,
+        box_name: &str,
         index: usize,
-        compositor: &Compositor,
-        core: &GraphicsCore,
         physical_size: (u32, u32),
         physical_offset: (f32, f32),
     ) -> Result<TextSurface, TextLayerError> {
@@ -151,76 +148,35 @@ impl TextSurface {
                 context: "shell window entity not found",
             });
         }
-        let (mut surface, wuc_visual) = Self::create(compositor, core, physical_size)?;
         // 既に子である entity の並べ替え（bevy の `place`）は範囲外の位置で panic するので、
         // 挿す前の子の数で切り詰める（超えれば末尾）。
         let index = index.min(world.get::<Children>(window).map_or(0, |c| c.len()));
-        let child = world
+        let owner = world
             .spawn((
-                Name::new("emo-text-box-surface"),
+                Name::new(format!("emo-text-box-surface:{box_name}")),
                 Visual::default(),
-                VisualGraphics::new(wuc_visual),
+                OwnSurface,
                 physical_arrangement(physical_size, physical_offset),
                 box_hit_components(physical_size),
                 ChildOf(window),
             ))
             .id();
-        world.entity_mut(window).insert_child(index, child);
+        world.entity_mut(window).insert_child(index, owner);
+        let scroll = spawn_scroll_node(world, owner);
         world.flush();
-        surface.window_child = Some(child);
-        Ok(surface)
+        Ok(TextSurface {
+            owner,
+            size: physical_size,
+            kind: Kind::Box(LineNodes::new(scroll), HitMaskCache::default()),
+            fixed_overlay: FixedOverlaySeam::default(),
+        })
     }
+}
 
-    /// 箱の文字の面の片付け: 窓の子の entity を消す（`ChildOf` により窓の `Children` からも外れる）。
-    /// 差し込み口へ装着した面（窓の子を持たない）に呼ぶのは呼び手の誤りで、`warn!` して何も消さない
-    /// （差し込み口の寿命は emo-present の領分）。
-    pub fn despawn_window_child(self, world: &mut World) {
-        let Some(entity) = self.window_child else {
-            tracing::warn!("despawn_window_child: 窓の子を持たない面（差し込み口の面）は消さない");
-            return;
-        };
-        if !world.despawn(entity) {
-            tracing::warn!(
-                ?entity,
-                "despawn_window_child: 箱の文字の面の entity が既に居ない"
-            );
-        }
-    }
-
-    /// 面の片付け（描いた後に描画範囲が潰れたとき）: 差し込み口へ装着した面は、差し込み口
-    /// `slot` から文字の層の部品（`VisualGraphics`・`Arrangement`）を外す。`VisualGraphics` の外しで
-    /// wintf が親の Visual から文字の絵を外し、差し込み口の entity と窓の `Children` の並びは残るので、
-    /// 付け直しの装着で wintf の `visual_sync` が `Children` の順（差し込み口が枠の面より手前）に入れ直す。
-    /// 窓の子の面は [`Self::despawn_window_child`] と同じに窓の子ごと消す（`slot` は読まない）。
-    /// 差し込み口が居なければ `warn!` して何もしない（差し込み口の寿命は emo-present の領分）。
-    pub fn release(self, world: &mut World, slot: Entity) {
-        if self.window_child.is_some() {
-            self.despawn_window_child(world);
-            return;
-        }
-        let Ok(mut entity) = world.get_entity_mut(slot) else {
-            tracing::warn!(
-                ?slot,
-                "release: 差し込み口の entity が居ない——文字の面を外せない"
-            );
-            return;
-        };
-        entity.remove::<(VisualGraphics, Arrangement)>();
-        world.flush();
-    }
-
-    /// 箱の文字の面の当たり判定を、表示されている字の矩形の集まり（面の左上を原点とする物理 px）へ
-    /// 合わせる。前に焼いた集まりと同じなら何もしない。差し込み口へ装着した面（窓の子を
-    /// 持たない）は何もしない（普通のバルーンの窓の当たり判定は emo-present の領分）。
-    pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
-        if let Some(entity) = self.window_child {
-            self.hit_mask.update(world, entity, self.size, cells);
-        }
-    }
-
-    /// 窓の子として装着した面の entity（差し込み口へ装着した面は `None`）。
-    pub fn window_child(&self) -> Option<Entity> {
-        self.window_child
+/// 箱の文字の描画面の持ち主を部分木ごと消す（`ChildOf` により窓の `Children` からも外れる）。
+pub(crate) fn despawn_box_owner(world: &mut World, owner: Entity) {
+    if !world.despawn(owner) {
+        tracing::warn!(?owner, "箱の文字の面の持ち主が既に居ない");
     }
 }
 

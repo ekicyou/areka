@@ -18,9 +18,9 @@ use crate::scroll_marker::{
     MarkerKind, MarkerShown, ResolvedMarkerPlacement, ScrollChange, ScrollDir, StopReason,
     WheelLines,
 };
-use crate::surface::TextSurface;
+use bevy_ecs::prelude::World;
 
-use super::{PlacedMarker, TextLayerRuntime};
+use super::{MarkerSurface, PlacedMarker, TextLayerRuntime};
 
 impl TextLayerRuntime {
     /// スコープの普通のバルーンの矢印の絵を入れ替える（面の切り替えが入れる）。
@@ -42,17 +42,28 @@ impl TextLayerRuntime {
         self.box_markers = markers;
     }
 
-    /// 点（窓のクライアント物理 px・選択肢の行と同じ空間）が、最後に提示した矢印の矩形の中で、
-    /// その画素が矢印の絵の α ≥ 0.5 なら矢印の種類。押下の振り分けは送り手でなく
-    /// この点の答えで決める。
-    pub fn marker_at_point(&self, place: &PlaceKey, client_px: (f32, f32)) -> Option<MarkerKind> {
-        self.surfaces.get(place)?.markers.as_ref()?.hit(client_px)
+    /// 点（窓のクライアント物理 px・選択肢の行と同じ空間）が、最後に書いた矢印の矩形の中で、
+    /// 印の面の入れ物のその画素の α ≥ 128 なら矢印の種類（読めなければ当たらない）。押下の振り分けは
+    /// 送り手でなくこの点の答えで決める。
+    pub fn marker_at_point(
+        &self,
+        world: &World,
+        place: &PlaceKey,
+        client_px: (f32, f32),
+    ) -> Option<MarkerKind> {
+        self.surfaces
+            .get(place)?
+            .markers
+            .as_ref()?
+            .hit(world, client_px)
     }
 
     /// 普通のバルーンの印の面（`dump_balloon` の写し）。矢印をまだ出していなければ `None`。
-    pub fn marker_surface(&self, actor: &ActorKey) -> Option<&TextSurface> {
-        let render = self.surfaces.get(&PlaceKey::balloon(actor))?;
-        Some(render.markers.as_ref()?.surface())
+    pub fn marker_surface(&self, actor: &ActorKey) -> Option<&MarkerSurface> {
+        self.surfaces
+            .get(&PlaceKey::balloon(actor))?
+            .markers
+            .as_ref()
     }
 
     /// 場所の手動の位置を `dir` の向きへ `lines` 行送る（矢印の押下）。

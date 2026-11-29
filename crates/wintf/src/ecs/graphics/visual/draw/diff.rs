@@ -106,6 +106,9 @@ pub(crate) struct DamageEntry {
     pub linear: [f32; 4],
     /// M31, M32（物理）。
     pub origin: [f32; 2],
+    /// 答えが描く範囲に依らない件（宣言あり・1:1・`SOURCE_OVER`・縮める `HIGH_QUALITY_CUBIC` でない）。
+    /// 範囲だけの描き直しは描く矩形をこの件の範囲まで広げない。`id`・`shape` には入れない。
+    pub range_free: bool,
 }
 
 /// 項を囲む層の鎖を外から内へ畳んだもの。根の直下は `Parent::default()`。
@@ -289,6 +292,7 @@ pub(crate) fn item_entry(
     scale: (f32, f32),
     parent: &Parent,
     surface: (u32, u32),
+    range_independent: bool,
 ) -> Option<DamageEntry> {
     let (exact, linear, origin) = physical(world_aabb, world_mat, scale)?;
     let bounds = item_bounds(exact, linear, interpolation, mix, parent, surface)?;
@@ -312,6 +316,12 @@ pub(crate) fn item_entry(
         exact,
         linear,
         origin,
+        range_free: range_independent
+            && matches!(draw_method(mix, true), DrawMethod::Image(c) if c == D2D1_COMPOSITE_MODE_SOURCE_OVER)
+            && !unscrollable(mix)
+            && !downscaling_hqc(linear, interpolation)
+            && linear.map(f32::to_bits) == [1.0f32, 0.0, 0.0, 1.0].map(f32::to_bits)
+            && origin.iter().all(|v| v.fract() == 0.0),
     })
 }
 
@@ -364,6 +374,7 @@ pub(crate) fn group_entry(
         exact,
         linear,
         origin,
+        range_free: false,
     })
 }
 
@@ -420,6 +431,7 @@ pub(crate) fn layer_entry(
         exact,
         linear,
         origin,
+        range_free: false,
     })
 }
 
@@ -451,6 +463,7 @@ pub(crate) fn entries(
                     scale,
                     &parent,
                     surface,
+                    i.range_independent,
                 )?;
                 e.end = index + 1;
                 out.push(e);

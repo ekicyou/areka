@@ -328,7 +328,7 @@ use log_capture_kit::capture;
 
 use super::box_sync_tests::{SHELL_IMAGE, layout, select};
 use super::test_support::{box_name, emote, fake_resolver};
-use super::test_support::{choice_cue, com_world};
+use super::test_support::{choice_cue, com_world, render_frame};
 use super::{ResolvedBalloonText, TextSlotBinding, present_frame};
 use crate::place::TextPlace;
 
@@ -345,10 +345,11 @@ fn settled_row_is_unpressable_and_unlit(
     world: &mut World,
     place: &PlaceKey,
 ) {
-    let read = |rt: &TextLayerRuntime| {
+    let read = |rt: &TextLayerRuntime, world: &mut World| {
+        render_frame(world);
         rt.surface_at(place)
             .expect("供給面")
-            .read_back()
+            .read_back(world)
             .expect("read_back")
     };
     present_frame(rt, world, LATE).expect("提示");
@@ -358,11 +359,11 @@ fn settled_row_is_unpressable_and_unlit(
         .find(|r| r.kind == SpanKind::Choice)
         .expect("前提: 選択肢の当たり行がある")
         .clone();
-    let plain = read(rt);
+    let plain = read(rt, world);
     rt.inject_choice_hover_at(place, Some(first.ordinal));
     present_frame(rt, world, LATE).expect("強調の提示");
     assert_ne!(
-        read(rt),
+        read(rt, world),
         plain,
         "前提: 済む前の強調は読み戻しを変える（比べが効く）"
     );
@@ -390,7 +391,7 @@ fn settled_row_is_unpressable_and_unlit(
         "済んだ行は当たり行から消える（要件 1.11）"
     );
     assert_eq!(
-        read(rt),
+        read(rt, world),
         plain,
         "済む前と後で強調なしの読み戻しが同じ（強調は済みで外れる・要件 1.10・1.12）"
     );
@@ -398,7 +399,7 @@ fn settled_row_is_unpressable_and_unlit(
     rt.inject_choice_hover_at(place, Some(first.ordinal));
     present_frame(rt, world, LATE).expect("済んだ行へ強調を入れた提示");
     assert_eq!(
-        read(rt),
+        read(rt, world),
         plain,
         "済んだ行に強調を入れても読み戻しは強調なしと同じ（要件 1.10）"
     );

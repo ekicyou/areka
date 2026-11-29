@@ -34,9 +34,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
-use wintf::ecs::{
-    AlphaMaskResource, Arrangement, DPI, GraphicsCommandList, HitTest, VisualGraphics,
-};
+use wintf::ecs::{AlphaMaskResource, Arrangement, DPI, HitTest, OwnSurface, VisualDrawContent};
 
 /// シェルの面の native 原寸（サーフェス 1000 の絵）。
 const SHELL_NATIVE: (u32, u32) = (200, 120);
@@ -71,7 +69,9 @@ element2,balloon,b,100,70
 /// シェルの target を拡大率 2 で表示確立まで組む（サーフェス 1000 ＝ 画素がすべて 0x80 の絵 1 枚・
 /// シェルの絵に相当）。返り値: (presenter, 窓)。
 fn setup_shell(world: &mut World) -> (EmoPresenter, Entity) {
-    let window = world.spawn(DPI::from_dpi(192, 192)).id();
+    let window = world
+        .spawn((DPI::from_dpi(192, 192), wintf::ecs::Window::default()))
+        .id();
     let (w, h) = SHELL_NATIVE;
     let (emo_world, atlas) = build_assets(w, h, vec![0x80; (w * h * 4) as usize]);
     let mut presenter = EmoPresenter::new();
@@ -228,14 +228,16 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
             "箱 {name}: 1 行だけの短い文字の下と右の字の無い所は受けない"
         );
         assert!(
-            world
-                .get::<VisualGraphics>(child)
-                .is_some_and(|vg| vg.is_valid()),
-            "箱 {name} の面に有効な brush"
+            world.get::<OwnSurface>(child).is_some(),
+            "箱 {name} の面は描画面の持ち主"
         );
+        let scroll = children(&world, child);
+        assert_eq!(scroll.len(), 1, "箱 {name} の子は送りの節だけ");
         assert!(
-            world.get::<GraphicsCommandList>(child).is_none(),
-            "箱 {name} の面は wintf の描画経路を持たない"
+            children(&world, scroll[0])
+                .iter()
+                .all(|line| world.get::<VisualDrawContent>(*line).is_some()),
+            "箱 {name} の送りの節の下は行の節"
         );
     }
 
@@ -261,7 +263,11 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
     );
 
     // ── 読み戻し: 箱ごとに文字が描かれ、背景は透明 ──
-    let (bytes_a, bytes_b) = (read_back_at(&rt, &box_a), read_back_at(&rt, &box_b));
+    support::render_frame(&mut world);
+    let (bytes_a, bytes_b) = (
+        read_back_at(&rt, &world, &box_a),
+        read_back_at(&rt, &world, &box_b),
+    );
     for (name, bytes, (w, h)) in [
         ("a", &bytes_a, rt.surface_at(&box_a).expect("a").size()),
         ("b", &bytes_b, rt.surface_at(&box_b).expect("b").size()),
@@ -289,6 +295,7 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
     );
     rt.apply_cue(&cue(CueCommand::Text("ふむふむ".into())));
     present_at(&mut rt, &mut world, ms(11_000)).expect("追記後フレーム");
+    support::render_frame(&mut world);
     assert!(
         mask_summary(&world, child_b).0 > inside_b,
         "b の追記で b の字の矩形が増える"
@@ -299,11 +306,11 @@ fn boxes_attach_as_window_children_in_element_order_and_draw_independently() {
         "b の追記は a の字の矩形を変えない"
     );
     assert!(
-        opaque_count(&read_back_at(&rt, &box_b)) > opaque_count(&bytes_b),
+        opaque_count(&read_back_at(&rt, &world, &box_b)) > opaque_count(&bytes_b),
         "b の追記で b のインクが増える"
     );
     assert_eq!(
-        read_back_at(&rt, &box_a),
+        read_back_at(&rt, &world, &box_a),
         bytes_a,
         "b の更新は a の面へ波及しない（バイト同一）"
     );

@@ -94,22 +94,36 @@ pub(crate) fn stroke_rect(raw: &UnderlineRaw, origin: (f32, f32)) -> StrokeRect 
 /// と面の外の行を見分けられない。
 /// 太さは保つ（太さが範囲より大きければ 0 の側に揃える）。行内の軸は動かさない。
 /// 収まっていれば同じ矩形を返す。`bound`＝面の物理寸 ÷ k（画像の画素・`(幅, 高さ)`）。
+#[cfg(test)]
 pub(crate) fn pull_inside(
     rect: StrokeRect,
     row: StrokeRect,
     mode: WritingMode,
     bound: (f32, f32),
 ) -> StrokeRect {
-    // 1 本の軸の [lo, hi] を [0, limit] の内側へ寄せる（長さは保つ）。行の箱 [row_lo, row_hi] が
+    pull_inside_at(rect, row, mode, bound, 0.0)
+}
+
+/// [`pull_inside`] の、矩形の座標から行送りの軸に `shift` だけ動いた所を面の原点とする形
+/// （面の範囲は矩形の座標で `[-shift, bound - shift]`）。
+pub(crate) fn pull_inside_at(
+    rect: StrokeRect,
+    row: StrokeRect,
+    mode: WritingMode,
+    bound: (f32, f32),
+    shift: f32,
+) -> StrokeRect {
+    // 1 本の軸の [lo, hi] を [near, near + limit] の内側へ寄せる（長さは保つ）。行の箱 [row_lo, row_hi] が
     // 丸ごと面の外なら寄せない。
+    let near = 0.0 - shift;
     let pull = |lo: f32, hi: f32, row_lo: f32, row_hi: f32, limit: f32| {
-        let len = hi - lo;
-        if row_lo >= limit || row_hi <= 0.0 {
+        let (len, far) = (hi - lo, near + limit);
+        if row_lo >= far || row_hi <= near {
             (lo, hi)
-        } else if len > limit || lo < 0.0 {
-            (0.0, len)
-        } else if hi > limit {
-            (limit - len, limit)
+        } else if len > limit || lo < near {
+            (near, near + len)
+        } else if hi > far {
+            (far - len, far)
         } else {
             (lo, hi)
         }
@@ -132,6 +146,49 @@ pub(crate) fn pull_inside(
             }
         }
     }
+}
+
+/// [`pull_inside_at`] が線を動かしうるときの面の範囲（行送りの軸の近い端と遠い端のビット）。動かさないと
+/// 分かるとき（線が無い・行の箱が丸ごと面の外・どの線も端から `slack` より内側）は `None`。
+///
+/// `strokes` は原点 (0, 0) で集めた線の矩形で、`origin` だけずらして見る。集めた原点と描く原点で
+/// 画素への寄せが食い違っても取りこぼさないよう、端から `slack` の内側にかかる線も動かしうるとみなす。
+pub(crate) fn pull_window(
+    strokes: &[StrokeRect],
+    origin: (f32, f32),
+    row: StrokeRect,
+    mode: WritingMode,
+    bound: (f32, f32),
+    shift: f32,
+    slack: f32,
+) -> Option<(u32, u32)> {
+    let horizontal = matches!(mode, WritingMode::HorizontalTb);
+    let block = |r: &StrokeRect| {
+        if horizontal {
+            (r.top, r.bottom)
+        } else {
+            (r.left, r.right)
+        }
+    };
+    let (o, limit) = if horizontal {
+        (origin.1, bound.1)
+    } else {
+        (origin.0, bound.0)
+    };
+    let near = 0.0 - shift;
+    let far = near + limit;
+    let (row_lo, row_hi) = block(&row);
+    if row_lo >= far || row_hi <= near {
+        return None;
+    }
+    strokes
+        .iter()
+        .any(|r| {
+            let (lo, hi) = block(r);
+            let (lo, hi) = (lo + o, hi + o);
+            hi - lo > limit || lo < near + slack || hi > far - slack
+        })
+        .then_some((near.to_bits(), far.to_bits()))
 }
 
 /// 行の箱（行送りの軸 `[0, extent]`・行の原点基準）から線がはみ出す量を、はみ出した側の欄に

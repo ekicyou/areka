@@ -1,6 +1,8 @@
 //! 下線の幾何の檻（決定論・GPU なし）。
 
-use super::{ReadingAxis, StrokeRect, UnderlineRaw, pull_inside, stroke_overhang, stroke_rect};
+use super::{
+    ReadingAxis, StrokeRect, UnderlineRaw, pull_inside, pull_window, stroke_overhang, stroke_rect,
+};
 use crate::viewbox::LineOverhang;
 use crate::writing::WritingMode;
 
@@ -272,5 +274,52 @@ fn overhang_is_zero_when_strokes_fit_or_are_absent() {
     assert_eq!(
         stroke_overhang(&[], WritingMode::VerticalRl, 25.0),
         LineOverhang::default()
+    );
+}
+
+#[test]
+fn pull_window_is_some_only_when_a_stroke_reaches_the_edges_of_a_row_on_the_surface() {
+    let h = WritingMode::HorizontalTb;
+    let stroke = [rect(0.0, 52.0, 100.0, 54.5)];
+    let row = rect(0.0, 50.0, 100.0, 98.0);
+    let bound = (200.0, 99.0);
+    let inside = pull_window(
+        &stroke,
+        (0.0, 0.0),
+        rect(0.0, 0.0, 100.0, 48.0),
+        h,
+        bound,
+        0.0,
+        1.0,
+    );
+    assert_eq!(inside, None, "面の内側の線");
+    let window = pull_window(&stroke, (0.0, 50.0), row, h, bound, 0.0, 1.0);
+    assert_eq!(
+        window,
+        Some((0.0f32.to_bits(), 99.0f32.to_bits())),
+        "面の下の端を越える線"
+    );
+    assert_eq!(
+        pull_window(&stroke, (0.0, 50.0), row, h, bound, -50.0, 1.0),
+        None,
+        "送った後は内側"
+    );
+    assert_eq!(
+        pull_window(
+            &stroke,
+            (0.0, 150.0),
+            rect(0.0, 150.0, 100.0, 198.0),
+            h,
+            bound,
+            0.0,
+            1.0
+        ),
+        None,
+        "行の箱が面の外"
+    );
+    assert_eq!(
+        pull_window(&[], (0.0, 50.0), row, h, bound, 0.0, 1.0),
+        None,
+        "線が無い"
     );
 }

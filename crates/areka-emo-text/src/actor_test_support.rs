@@ -25,10 +25,13 @@ use windows::Win32::System::WinRT::{DQTAT_COM_ASTA, DQTAT_COM_NONE};
 use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 use windows_numerics::Matrix3x2;
 use wintf::com::wuc::create_dispatcher_queue_controller;
+use wintf::ecs::layout::Size as LayoutSize;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
+use wintf::ecs::world::{EcsWorld, PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
-    AlphaMaskResource, GlobalArrangement, GraphicsCore, HitTest, Point, Rect, SizeI, Visual,
-    WindowPos, WucGraphicsResource,
+    AlphaMaskResource, Arrangement, FrameTime, GlobalArrangement, GraphicsCore, HitTest,
+    OwnSurface, Point, Rect, SizeI, Visual, Window, WindowPos, WorldVisual, WucGraphicsResource,
+    enqueue_surface_read,
 };
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
@@ -143,9 +146,9 @@ pub(crate) fn make_dispatcher_and_compositor() -> (DispatcherQueueController, Co
 
 /// emo-present `VisualMount` の予約スロットを写した最小の形（窓の子で `Visual` だけを持つ。
 /// 本物が持つ `HitTest` は持たせない）。
-/// 返り値は (window, slot)。
+/// 窓は HWND の無い `Window`。返り値は (window, slot)。
 pub(crate) fn spawn_reserved_slot(world: &mut World) -> (Entity, Entity) {
-    let window = world.spawn_empty().id();
+    let window = world.spawn(Window::default()).id();
     let slot = add_child_slot(world, window, "emo-text-layer-slot");
     (window, slot)
 }
@@ -248,13 +251,10 @@ pub(crate) fn choice_cue(
 
 /// 3 資源（GraphicsCore/WucGraphicsResource/予約スロット）を積んだ World を組む土台。
 /// 返り値は (world, window, slot)。COM は本番 UI スレッド（MTA）を再現する。
+/// 世界は wintf の段を持つ（[`render_frame`] で描画の係を回せる）。
 pub(crate) fn com_world() -> (World, Entity, Entity) {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-    }
-    let mut world = World::new();
+    let mut world = std::mem::take(ecs_world().world_mut());
     let (window, slot) = spawn_reserved_slot(&mut world);
-    insert_gpu(&mut world);
     (world, window, slot)
 }
 
@@ -283,12 +283,120 @@ pub(crate) fn physical(size: (u32, u32), k: f32) -> (u32, u32) {
     )
 }
 
-/// actor の供給面を読み戻す（BGRA 密配列）。
-pub(crate) fn read_back(rt: &TextLayerRuntime, actor: &ActorKey) -> Vec<u8> {
+/// 描画の係を 1 回回してから actor の区画を読み戻す（BGRA 密配列）。
+pub(crate) fn read_back(rt: &TextLayerRuntime, world: &mut World, actor: &ActorKey) -> Vec<u8> {
+    render_frame(world);
     rt.surface(actor)
         .expect("供給面")
-        .read_back()
+        .read_back(world)
         .expect("read_back")
+}
+
+// ── wintf の描画の係を回す足場 ──
+
+/// 装置と WUC の資源を入れた、wintf の段を持つ世界。
+pub(crate) fn ecs_world() -> EcsWorld {
+    // SAFETY: COM の MTA 初期化。既に初期化済みのスレッドでは失敗を返すだけ。
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    let mut ecs = EcsWorld::new();
+    insert_gpu(ecs.world_mut());
+    ecs
+}
+
+/// HWND の無い窓の下に、物理寸 `physical`（拡大 1）の区画の持ち主 `name` と送りの節を置く。
+/// 返り値は (窓, 持ち主, 送りの節)。
+pub(crate) fn spawn_region_owner(
+    world: &mut World,
+    name: &str,
+    physical: (u32, u32),
+) -> (Entity, Entity, Entity) {
+    let window = world.spawn(Window::default()).id();
+    let owner = world
+        .spawn((
+            Name::new(name.to_owned()),
+            Visual::default(),
+            OwnSurface,
+            Arrangement {
+                size: LayoutSize {
+                    width: physical.0 as f32,
+                    height: physical.1 as f32,
+                },
+                ..Default::default()
+            },
+            HitTest::none(),
+            ChildOf(window),
+        ))
+        .id();
+    let scroll = world
+        .spawn((
+            Name::new(format!("{name}-scroll")),
+            Visual::default(),
+            WorldVisual::PENDING,
+            Arrangement::default(),
+            HitTest::none(),
+            ChildOf(owner),
+        ))
+        .id();
+    world.flush();
+    (window, owner, scroll)
+}
+
+/// 文字の層の段の後の wintf の段（配置の伝搬 → 描画面の用意 → 描画面への描画）を 1 回回し、
+/// `error!` が 0 であることを確かめて記録を返す。
+pub(crate) fn render_frame(world: &mut World) -> Vec<CapturedEvent> {
+    world.increment_change_tick();
+    let ((), events) = capture(|| {
+        world.run_schedule(PostLayout);
+        world.run_schedule(PreRenderSurface);
+        world.run_schedule(RenderSurface);
+    });
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .collect();
+    assert!(errors.is_empty(), "描画の係が error を残した: {errors:?}");
+    events
+}
+
+/// 描画面の持ち主 `owner` のこの回の `wintf::damage` の行（出ていなければ `None`・2 行は誤り）。
+pub(crate) fn damage_row<'a>(
+    world: &World,
+    events: &'a [CapturedEvent],
+    owner: Entity,
+) -> Option<&'a CapturedEvent> {
+    // wintf の記録の `entity` の欄の綴り（名前があれば名前・無ければ `Entity(..)`）。
+    let label = world
+        .get::<Name>(owner)
+        .map_or_else(|| format!("Entity({owner:?})"), |n| n.to_string());
+    let mut rows = events
+        .iter()
+        .filter(|e| e.message() == "[render_surface] damage" && e.field("entity") == Some(&label));
+    let row = rows.next();
+    assert!(rows.next().is_none(), "{label} の記録の行が 2 行ある");
+    row
+}
+
+/// 記録の行の数の欄（`shift_area` など）。
+pub(crate) fn field(row: &CapturedEvent, name: &str) -> u64 {
+    row.field(name)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| panic!("記録の欄 {name} が数でない: {row:?}"))
+}
+
+/// 次のフレームの時刻を差し込む（自動の上げ下げの相を時刻で決める）。
+pub(crate) fn set_frame_time(world: &mut World, t: TimePoint) {
+    world.insert_resource(FrameTime(t));
+}
+
+/// 描画面の持ち主の入れ物を、上がった子孫を重ねて待って読む（BGRA 密配列）。
+pub(crate) fn read_container(world: &World, owner: Entity) -> Vec<u8> {
+    enqueue_surface_read(world, owner)
+        .expect("読み戻しを積む")
+        .expect("まだ合成していない")
+        .finish()
+        .expect("読み戻しを待つ")
 }
 
 // ── 画素の数え上げ ──

@@ -75,10 +75,6 @@ use areka_emo_compose::{
     BindSet, ComposeError, ComposedSurface, Composer, EmoWorld, PatternState, ScaleRatio,
 };
 use wintf::ecs::{DPI, GraphicsCore};
-// `WucGraphicsResource` の本番消費者は無い（装着が純 ECS になり `Compositor` を要さない）。テストが
-// `use super::*;` でここから拾うので、非 test ビルドでは `#[cfg(test)]` で畳む（抑止指示を足さない）。
-#[cfg(test)]
-use wintf::ecs::WucGraphicsResource;
 
 use crate::cache::ComposeCache;
 use crate::command::{PresentCommand, PresentError, PresentOutcome, TargetId};

@@ -260,7 +260,10 @@ fn canon_pitch_advance_and_ink_height_match_the_ruling() {
     let mut world = make_world_with_gpu();
     let (mut rt, actor) = make_runtime(&mut world);
     present_cues(&mut rt, &mut world, &[text_cue(INK_SAMPLE_CHAR)]);
-    let (bytes, (w, h)) = (read_back(&rt, &actor), surface_size(&rt, &actor));
+    let (bytes, (w, h)) = (
+        read_back(&rt, &mut world, &actor),
+        surface_size(&rt, &actor),
+    );
 
     let (top, bottom) = y_span_where(&bytes, w, 0, w, 0, h, is_ink)
         .expect("1 字を描いたのでインクが在る（無ければ描画が退化している）");
@@ -294,7 +297,10 @@ fn two_lines_ink_does_not_overlap_at_the_ruled_pitch() {
         &mut world,
         &[text_cue(LINE_TEXT), newline_cue(), text_cue(LINE_TEXT)],
     );
-    let (bytes, (w, h)) = (read_back(&rt, &actor), surface_size(&rt, &actor));
+    let (bytes, (w, h)) = (
+        read_back(&rt, &mut world, &actor),
+        surface_size(&rt, &actor),
+    );
 
     let runs = ink_runs(&bytes, w, 0, w, 0, h, is_ink);
     assert_eq!(
@@ -398,7 +404,10 @@ fn hover_band_centers_in_the_line_box_and_contains_choice_ink() {
     for (ordinal, (_, label)) in CHOICES.iter().enumerate() {
         rt.inject_choice_hover(&actor, Some(ordinal));
         present_at(&mut rt, &mut world, ms(100000)).expect("ホバー提示");
-        let (bytes, (w, h)) = (read_back(&rt, &actor), surface_size(&rt, &actor));
+        let (bytes, (w, h)) = (
+            read_back(&rt, &mut world, &actor),
+            surface_size(&rt, &actor),
+        );
 
         // 窓は帯の上端を基準に上下へ SCAN_MARGIN ずつ開ける（下端は次の行の帯の上端 ＋ SCAN_MARGIN）。
         // 帯は ordinal 0 が y4..33・ordinal 1 が y64..93。offset を 0 へ戻すと y0..29／y60..89 になって赤くなる。

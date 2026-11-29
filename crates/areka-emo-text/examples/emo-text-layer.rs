@@ -91,6 +91,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use wintf::WinApp;
 use wintf::ecs::layout::HitTest;
+use wintf::ecs::world::{PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
     FrameFinalize, FrameTime, GraphicsCore, Point, SizeI, Window, WindowHandle, WindowPos,
     WindowStyle, WucGraphicsResource,
@@ -136,9 +137,7 @@ mod verdict;
 use self::demo::{Demo, actor0, actor1, build_and_spawn};
 use self::drive::drive_demo_system;
 use self::fixture::{LINE1, LINE2, LINE3, load_balloon_model, shared_balloon_dir};
-use self::scenario::{
-    EXPOSURE_BAND_DRAW_BOUND, GATE_KERO, GATE_SAKURA, T_CHECK, WATCHDOG, stage_cues,
-};
+use self::scenario::{GATE_KERO, GATE_SAKURA, T_CHECK, WATCHDOG, stage_cues};
 use self::setup::{
     balloon_assets, balloon_model, balloon_size, create_balloon_window, decoder, gpu_ready,
     setup_abort, show_balloon,

@@ -262,6 +262,7 @@ fn draw_item(content: &VisualDrawContent, mix: MixMode) -> DrawCommand {
         command_list: content.command_list.clone(),
         interpolation_mode: content.interpolation_mode,
         mix_mode: mix,
+        range_independent: false,
     })
 }
 
@@ -571,6 +572,7 @@ fn entry(kind: super::diff::EntryKind, bounds: super::diff::PxRect) -> super::di
         exact: [0.0; 4],
         linear: [0.0; 4],
         origin: [0.0; 2],
+        range_free: false,
     }
 }
 

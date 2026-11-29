@@ -1,8 +1,7 @@
 //! # draw_line_store — 行 TextLayout の生成・キャッシュ（COM 層・draw ファサードの子）
 //!
 //! [`LineLayoutStore`]（行 TextLayout の共有ストア）と、行の実測インクはみ出しを担う。
-//! 比較専用オラクル（親ファサードの `DrawExecutor`）と本番 `ViewboxExecutor` が**同一経路**で
-//! 行レイアウトを得るための型（親ファサード `draw.rs` の子）。生成規則と再利用の鍵は次のとおり。
+//! 本番 `ViewboxExecutor` が行レイアウトを得る経路（親ファサード `draw.rs` の子）。生成規則と再利用の鍵は次のとおり。
 //!
 //! - 再利用の鍵は**内容文字列＋装飾番号列**（装飾だけが変わった行を古い見た目の
 //!   まま再利用しない）。
@@ -12,6 +11,8 @@
 //! - 下線は行に焼かず areka が塗る。下線のある行は
 //!   [`line_layout_with_strokes`](LineLayoutStore::line_layout_with_strokes) の `decorate` が
 //!   線の行の箱からのはみ出しを返し、実測のはみ出しと欄ごとの大きい方で合わせて持つ。
+//! - はみ出しは行の箱の辺から測り、行の終わりの側（横書き＝右・縦書き＝下）だけは行の長さ
+//!   （字の送りの和）から測る。
 //! - 行送り軸の箱寸は呼び手が渡す `block_extent`。**既定だけの行は `font_height`**
 //!   （`ViewboxExecutor::line_layout_for` が [`line_layout`](LineLayoutStore::line_layout) へ
 //!   落とす）で、装飾のある行だけが行内最大 em（`viewbox_draw_decoration::block_extent`）に
@@ -30,16 +31,17 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use wintf::com::dwrite::DWriteTextLayoutExt;
 
-use super::{create_line_layout, device_err};
+use super::{PROBE_MAX_EXTENT, create_line_layout, device_err};
 use crate::TextLayerError;
 use crate::look::StyleId;
+use crate::underline::StrokeRect;
 use crate::viewbox::LineOverhang;
 use crate::writing::WritingMode;
 
 /// キャッシュ済みの行 TextLayout（行内容の正本文字列＋行内の装飾番号列＋実測インクはみ出しと
 /// 対で保持・**文字列と番号列がどちらも同じとき**だけ再利用）。`overhang` は生成時に一度だけ
 /// [`DWriteTextLayoutExt::get_overhang_metrics`] で実測（確定行は再計測しない）——
-/// ViewboxExecutor のダーティ矩形が em ボックス下端はみ出しを取りこぼさないための実測値。
+/// 行の範囲が em ボックス下端はみ出しを取りこぼさないための実測値。
 ///
 /// 番号列（`styles`）を鍵に含めるのは、装飾だけが変わった行を古い見た目のまま
 /// 再利用しないため。装飾を焼くのは生成時 1 度だけなので、焼いた後の見た目は番号列で一意に
@@ -49,6 +51,10 @@ struct CachedLineLayout {
     styles: Vec<StyleId>,
     layout: IDWriteTextLayout,
     overhang: LineOverhang,
+    /// areka が塗る下線の矩形（原点 (0, 0) で集めた・画像の画素）。
+    strokes: Vec<StrokeRect>,
+    /// 線を集めた拡大率のビット（画素への寄せが拡大率で変わるので、違えば組み直す）。
+    scale_bits: u32,
 }
 
 /// 行 TextLayout の生成・キャッシュを担う共有ストア（複数の描画実行が**同一経路**で
@@ -63,9 +69,7 @@ struct CachedLineLayout {
 /// 生成物は生成口を直に呼んで組んだ行と同一。再利用の判定は内容文字列と装飾番号列の一致。
 /// UI スレッド専有（COM 層規律）。
 ///
-/// `pub(crate)`: [`DrawExecutor`]（front へ全域再描画）と `ViewboxExecutor`
-/// （back へダーティ描画・viewbox_draw.rs）が**同一経路**で行レイアウトを得るため
-/// crate 内へ公開する（生成規則・キー・破棄規律は不変）。
+/// `pub(crate)`: `ViewboxExecutor`（viewbox_draw.rs）が行レイアウトを得るため crate 内へ公開する。
 pub(crate) struct LineLayoutStore {
     /// 行 TextLayout 生成用 factory（probe/描画と同一の `IDWriteFactory2`）。
     factory: IDWriteFactory2,
@@ -127,17 +131,26 @@ impl LineLayoutStore {
         style_ids: &[StyleId],
         decorate: impl FnOnce(&IDWriteTextLayout) -> Result<(), TextLayerError>,
     ) -> Result<IDWriteTextLayout, TextLayerError> {
-        self.line_layout_with_strokes(index, text, format, block_extent, mode, style_ids, |l| {
-            decorate(l).map(|()| LineOverhang::default())
-        })
+        // 線を集めないので拡大率に依らない（1 で覚える）。
+        self.line_layout_with_strokes(
+            index,
+            text,
+            format,
+            block_extent,
+            mode,
+            style_ids,
+            1.0,
+            |l| decorate(l).map(|()| (LineOverhang::default(), Vec::new())),
+        )
     }
 
     /// 行 TextLayout の取得（装飾込み・`decorate` が線のはみ出しも返す形）。
     ///
     /// [`line_layout_decorated`](Self::line_layout_decorated) と同じ生成・再利用の規則で、
-    /// `decorate` は焼いた後に areka が塗る線（下線）の行の箱からのはみ出しを返す。下線は
+    /// `decorate` は焼いた後に areka が塗る線（下線）の行の箱からのはみ出しと、原点 (0, 0) の線の矩形を返す。下線は
     /// 行の TextLayout に焼かないので `GetOverhangMetrics` の実測に入らない——その分を
     /// 実測のはみ出しと**欄ごとの大きい方**で合わせて持つ（描き替えの範囲が線を取りこぼさない）。
+    /// 線は拡大率 `scale` で集めるので、再利用は `scale` も同じときだけ。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn line_layout_with_strokes(
         &mut self,
@@ -147,27 +160,27 @@ impl LineLayoutStore {
         block_extent: f32,
         mode: WritingMode,
         style_ids: &[StyleId],
-        decorate: impl FnOnce(&IDWriteTextLayout) -> Result<LineOverhang, TextLayerError>,
+        scale: f32,
+        decorate: impl FnOnce(
+            &IDWriteTextLayout,
+        ) -> Result<(LineOverhang, Vec<StrokeRect>), TextLayerError>,
     ) -> Result<IDWriteTextLayout, TextLayerError> {
         if let Some(cached) = self.cache.get(&index)
             && cached.text == text
             && cached.styles == style_ids
+            && cached.scale_bits == scale.to_bits()
         {
             return Ok(cached.layout.clone());
         }
         let layout = create_line_layout(&self.factory, text, format, block_extent, mode)?;
         self.creations += 1;
-        let strokes = decorate(&layout)?;
-        // 実測インクはみ出し（生成時 1 回・確定行は再計測しない）。行ボックスのブロック軸寸は
-        // block_extent（横＝max_height／縦＝max_width）ゆえ、その軸の overhang が em ボックスからの
-        // はみ出しを直接与える。行内軸は巨大 PROBE_MAX_EXTENT 箱ゆえ overhang は巨大負値＝`max(0.0)`
-        // で 0 に丸まる（resident_rect はブロック軸の overhang のみ使う）。
-        let measured = measure_line_overhang(&layout)?;
+        let (stroke_overhang, strokes) = decorate(&layout)?;
+        let measured = measure_line_overhang(&layout, mode)?;
         let overhang = LineOverhang {
-            top: measured.top.max(strokes.top),
-            bottom: measured.bottom.max(strokes.bottom),
-            left: measured.left.max(strokes.left),
-            right: measured.right.max(strokes.right),
+            top: measured.top.max(stroke_overhang.top),
+            bottom: measured.bottom.max(stroke_overhang.bottom),
+            left: measured.left.max(stroke_overhang.left),
+            right: measured.right.max(stroke_overhang.right),
         };
         self.cache.insert(
             index,
@@ -176,6 +189,8 @@ impl LineLayoutStore {
                 styles: style_ids.to_vec(),
                 layout: layout.clone(),
                 overhang,
+                strokes,
+                scale_bits: scale.to_bits(),
             },
         );
         Ok(layout)
@@ -185,6 +200,11 @@ impl LineLayoutStore {
     /// 未生成 index は `None`（呼び手は既定 0＝em ボックス丈として扱う）。
     pub(crate) fn overhang(&self, index: usize) -> Option<LineOverhang> {
         self.cache.get(&index).map(|c| c.overhang)
+    }
+
+    /// キャッシュ済み行の下線の矩形（原点 (0, 0)・線の無い行と未生成 index は空）。
+    pub(crate) fn strokes(&self, index: usize) -> &[StrokeRect] {
+        self.cache.get(&index).map_or(&[], |c| &c.strokes)
     }
 
     /// キャッシュを全破棄する（Clear cue の適用点・全部を捨てるのはこの口だけ）。
@@ -209,20 +229,48 @@ impl LineLayoutStore {
 /// 行 TextLayout の実測インクはみ出し（[`LineOverhang`]・image px・全成分 ≥ 0）を返す。
 ///
 /// [`DWriteTextLayoutExt::get_overhang_metrics`]（`GetOverhangMetrics`）はレイアウトボックス各辺
-/// からのはみ出し（正＝外側・DIP）を返す。行ボックスのブロック軸寸が呼び手の渡した `block_extent`
-/// （既定だけの行は `font_height`・装飾のある行は行内最大 em。横＝`max_height`／縦＝`max_width`）に
-/// 設定済みゆえ、その軸の値が行ボックス下端/上端（縦は左右）からのはみ出しを
-/// 直接与える。行内軸は巨大 `PROBE_MAX_EXTENT` 箱ゆえ値は巨大負値＝`max(0.0)` で 0 に丸まる
-/// （`resident_rect` はブロック軸の overhang のみ使うため、これで正しくブロック軸だけが効く）。
-fn measure_line_overhang(layout: &IDWriteTextLayout) -> Result<LineOverhang, TextLayerError> {
+/// からのはみ出し（正＝外側・DIP）を返す。ブロック軸と行の頭の側は行の箱の辺そのものから測る。
+/// 行の終わりの側（横書き＝右・縦書き＝下）は箱が `PROBE_MAX_EXTENT` で遠く、1e6 の f32 の刻み
+/// （1/16 DIP）に埋もれるので、行の向きの箱寸を行の長さ（字の送りの和）より少し長くして測り直し、
+/// 行の長さからのはみ出しへ直して、箱寸を元へ戻す（折り返さない長さなので字の並びは変わらない）。
+fn measure_line_overhang(
+    layout: &IDWriteTextLayout,
+    mode: WritingMode,
+) -> Result<LineOverhang, TextLayerError> {
     let o = layout
         .get_overhang_metrics()
         .map_err(device_err("GetOverhangMetrics(line)"))?;
+    let len: f32 = layout
+        .get_cluster_metrics()
+        .map_err(device_err("GetClusterMetrics(line)"))?
+        .iter()
+        .map(|c| c.width)
+        .sum();
+    let probe_box = len.ceil() + 1.0;
+    let set_inline = |extent: f32| {
+        // SAFETY: この行の箱の行の向きの寸を変えるだけ（呼び手が持つ生きた COM の参照）。
+        unsafe {
+            match mode {
+                WritingMode::HorizontalTb => layout.SetMaxWidth(extent),
+                WritingMode::VerticalRl | WritingMode::VerticalLr => layout.SetMaxHeight(extent),
+            }
+        }
+        .map_err(device_err("SetMaxWidth/Height(line)"))
+    };
+    set_inline(probe_box)?;
+    let tight = layout.get_overhang_metrics();
+    set_inline(PROBE_MAX_EXTENT)?;
+    let tight = tight.map_err(device_err("GetOverhangMetrics(line end)"))?;
+    let end = |past_box: f32| (probe_box + past_box - len).max(0.0);
+    let (right, bottom) = match mode {
+        WritingMode::HorizontalTb => (end(tight.right), o.bottom),
+        WritingMode::VerticalRl | WritingMode::VerticalLr => (o.right, end(tight.bottom)),
+    };
     Ok(LineOverhang {
         top: o.top.max(0.0),
-        bottom: o.bottom.max(0.0),
+        bottom: bottom.max(0.0),
         left: o.left.max(0.0),
-        right: o.right.max(0.0),
+        right: right.max(0.0),
     })
 }
 

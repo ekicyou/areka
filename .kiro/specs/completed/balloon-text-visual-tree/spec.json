@@ -1,0 +1,26 @@
+{
+  "feature_name": "balloon-text-visual-tree",
+  "created_at": "2026-11-28T08:08:42Z",
+  "updated_at": "2026-11-29T01:46:52Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-11-29T01:46:52Z"
+    }
+  },
+  "ready_for_implementation": true
+}

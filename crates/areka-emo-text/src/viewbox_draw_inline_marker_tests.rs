@@ -57,7 +57,7 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
         (dx + marker.inline_pos + marker.advance) as u32,
         (dy + window.block_offset + run.size.1) as u32,
     );
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     assert!(
         exec.render_styled(
             &canvas,
@@ -66,13 +66,14 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
             mode,
             &contract,
             &mut surface,
+            rig.tree_world(),
             &styles
         )
         .expect("描画"),
         "描いた"
     );
     let (w, _) = surface.size();
-    (surface.read_back().expect("read_back"), w, cell)
+    (rig.read(&surface), w, cell)
 }
 
 fn pixel(bytes: &[u8], w: u32, (x, y): (u32, u32)) -> [u8; 4] {
@@ -145,7 +146,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
             bgra: vec![255u8; 16_385 * 4],
         })
     };
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let mut frames = |look: &Arc<MarkerImage>, n: usize| {
         font.inline_marker = InlineMarkerLook::Image(Arc::clone(look));
         let ((), events) = capture(|| {
@@ -159,6 +160,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
                         mode,
                         &contract,
                         &mut surface,
+                        rig.tree_world(),
                         &styles
                     )
                     .expect("描画"),

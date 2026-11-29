@@ -215,7 +215,7 @@ pub(super) fn on_box_pointer_pressed(
     let at = (state.client_point.x as f32, state.client_point.y as f32);
     if state.left_down
         && finished_talking(world)
-        && press_box_arrow(&runtime, scope, point.hit.as_ref(), at)
+        && press_box_arrow(world, &runtime, scope, point.hit.as_ref(), at)
     {
         return true;
     }
@@ -225,6 +225,7 @@ pub(super) fn on_box_pointer_pressed(
 /// 点（シェルの窓のクライアント物理 px）が押された箱の矢印に当たれば、その向きへ
 /// [`ARROW_STEP_LINES`] 行送って `true`。箱の外・矢印が無い・透けた画素なら `false`。
 fn press_box_arrow(
+    world: &World,
     runtime: &RefCell<TextLayerRuntime>,
     scope: usize,
     hit: Option<&ShownBox>,
@@ -242,7 +243,7 @@ fn press_box_arrow(
         return false;
     };
     let place = box_place(scope, &hit.name);
-    let Some(kind) = rt.marker_at_point(&place, at) else {
+    let Some(kind) = rt.marker_at_point(world, &place, at) else {
         return false;
     };
     let change = rt.scroll_manual_at(&place, kind.dir(), ARROW_STEP_LINES);

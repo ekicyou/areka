@@ -51,17 +51,17 @@ pub(crate) fn over_surface_limit((w, h): (u32, u32)) -> bool {
 /// フレーム提示ステップ（毎フレーム UI スレッドで呼ぶ・example/emo2-boot が駆動）:
 /// `frame_now` はフレームの時刻（注入・実時間 sleep 不使用）。
 ///
-/// actor ごとに「リビール進行の解決（純粋）→ レイアウト決定（純粋）→ viewbox ダーティ矩形
-/// スクロール描画（COM）→ 変化ありのフレームだけ供給面を提示（Present のみ）」を駆動する:
+/// actor ごとに「リビール進行の解決（純粋）→ レイアウト決定（純粋）→ 文字の区画の行の節の同期
+/// （鍵の変わった行だけ記録・同じ巡の wintf の段が合成する）」を駆動する（箱の文字の面も同じ）:
 ///
 /// - **未解決 actor**（binding 未登録）: 状態は蓄積のみ・描画スキップ・次フレーム再試行
 ///   （actor ごと初回 `warn!`＋以降 `debug!`——frame の `Err` にはしない）。
-/// - **初回解決フレーム**: World 資源（[`GraphicsCore`]／[`WucGraphicsResource`]）から
-///   供給面/描画実行部を構築し予約スロットへ装着する（`ActorRender` 不在時のみ・`info!`）。
+/// - **初回解決フレーム**: World 資源（[`GraphicsCore`]・箱は [`WucGraphicsResource`] も）から
+///   区画/描画実行部を構築し予約スロットへ装着する（`ActorRender` 不在時のみ・`info!`）。
 ///   通常は actor ごと初回の 1 回だが、k 再追従（[`TextLayerRuntime::refresh_actor_scale`]）で
 ///   `ActorRender` を破棄した直後のフレームでも再発火する（新 k の物理寸で再生成）。
-/// - **装着済み actor のグリフ更新**: viewbox ダーティ矩形スクロール描画→（変化ありのフレームだけ）
-///   swapchain Present で完結し、バルーン surface 本体の再合成（emo-compose 再駆動）を要求しない。
+/// - **装着済み actor のグリフ更新**: 区画の位置と寸を合わせ、行の節の同期で完結し、バルーン surface
+///   本体の再合成（emo-compose 再駆動）を要求しない。
 /// - **描画範囲の潰れた場所**: 装着せず描かず記録もせず、残った描画資源は外して捨てる。
 ///   「提示した場所」に数えない（箱の写しに載せない）。ほかの場所の提示は続ける。
 /// - **デバイス失敗**: 失敗源で `error!` 済み（log-first）。当該 actor の当該フレーム提示を
@@ -72,8 +72,8 @@ pub fn present_frame(
     frame_now: dola::TimePoint,
 ) -> Result<(), TextLayerError> {
     // 再追従が捨てた描き手を差し込み口から外す（World はここで初めて持つ）。
-    for (render, slot) in std::mem::take(&mut runtime.retired_renders) {
-        render.discard(world, Some(slot));
+    for render in std::mem::take(&mut runtime.retired_renders) {
+        render.discard(world);
     }
     drop_renders_after_device_change(runtime, world);
     // 状態を持つ actor だけが提示対象（binding 登録済みでも cue が無ければ描くものがない）。
@@ -173,12 +173,7 @@ fn drop_renders_after_device_change(runtime: &mut TextLayerRuntime, world: &mut 
         let Some(render) = runtime.surfaces.remove(&place) else {
             continue;
         };
-        let slot = runtime.routing.get(&place).map(|binding| binding.slot);
-        if slot.is_none() {
-            // 結線の無い場所は差し込み口が分からない: 窓の子（箱の面）だけは外して残さない。
-            debug!(actor = %place.actor, "装置の変化: 結線の無い場所の描き手を捨てた");
-        }
-        render.discard(world, slot);
+        render.discard(world);
     }
 }
 
@@ -234,7 +229,7 @@ fn present_actor(
     // 当たり行の写しも外す。記録は登録口が状態の変わり目に 1 回だけ出す。
     if region.is_collapsed() || clip.0 <= region.left() || clip.1 <= region.top() {
         if let Some(render) = runtime.surfaces.remove(place) {
-            render.discard(world, Some(binding.slot));
+            render.discard(world);
         }
         runtime.choice_snapshot.remove(place);
         return Ok(false);
@@ -244,21 +239,33 @@ fn present_actor(
     // 場所の左上の窓の中の位置（image px）: 箱は置き場所の (X,Y)、普通のバルーンは (0,0)。
     let origin = runtime.box_origin(place);
 
+    // 物理寸＝ceil(切った validrect 寸 × k)・offset＝validrect 原点 × k（DPI/スケール契約）。
+    let physical_size = (
+        contract.physical_extent(ImagePx(clip.0 - region.left())),
+        contract.physical_extent(ImagePx(clip.1 - region.top())),
+    );
+    // 箱の面は `(箱の X + 領域の左, 箱の Y + 領域の上) × k`（シェルの窓の中の位置）。
+    let physical_offset = (
+        contract.to_physical(ImagePx(origin.0 + region.left())).0,
+        contract.to_physical(ImagePx(origin.1 + region.top())).0,
+    );
+    // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。
+    if let Some(render) = runtime.surfaces.get_mut(place) {
+        if over_surface_limit(physical_size) {
+            if let Some(render) = runtime.surfaces.remove(place) {
+                render.discard(world);
+            }
+        } else {
+            render.surface.set_offset(world, physical_offset);
+            render.surface.set_size(world, physical_size);
+        }
+    }
+
     // ── 初回解決フレーム: World 資源から描画資源を構築し予約スロットへ装着（初回のみ） ──
     if !runtime.surfaces.contains_key(place) {
         // 描き手が無い＝前の字は映っていない。面を作れずに戻っても当たり行が残らないよう外す
         // （装着できればこの回は全部を描き直し、写しも作り直す）。
         runtime.choice_snapshot.remove(place);
-        // 物理寸＝ceil(切った validrect 寸 × k)・offset＝validrect 原点 × k（DPI/スケール契約）。
-        let physical_size = (
-            contract.physical_extent(ImagePx(clip.0 - region.left())),
-            contract.physical_extent(ImagePx(clip.1 - region.top())),
-        );
-        // 箱の面は `(箱の X + 領域の左, 箱の Y + 領域の上) × k`（シェルの窓の中の位置）。
-        let physical_offset = (
-            contract.to_physical(ImagePx(origin.0 + region.left())).0,
-            contract.to_physical(ImagePx(origin.1 + region.top())).0,
-        );
         // 入力で答えの決まる失敗（上限越え・その寸での装着の失敗）は、寸・位置・WUC の資源・結線
         // （差し込み口と窓）が変わるまで試さない（記録は 1 回）。資源が無いだけの失敗は覚えず毎フレーム試し直す。
         let wuc = world.get_resource_change_ticks::<WucGraphicsResource>();
@@ -286,9 +293,9 @@ fn present_actor(
             return Ok(false);
         }
         // 箱の面はシェルの窓の直接の子として、差し込み口の直後から element番号の大きい順に挿す。
-        let child_index = match &place.place {
+        let child = match &place.place {
             TextPlace::Balloon => None,
-            TextPlace::Box(_) => {
+            TextPlace::Box(name) => {
                 let children: Vec<bevy_ecs::entity::Entity> = world
                     .get::<Children>(binding.window)
                     .map(|c| c.iter().copied().collect())
@@ -299,24 +306,8 @@ fn present_actor(
                         actor: actor.to_string(),
                     });
                 };
-                Some(index)
+                Some((index, name.as_str()))
             }
-        };
-
-        // Compositor は所有クローンで取り出し、以後の &mut World 装着と借用衝突しない
-        // ようにする（emo-present presenter.rs と同じ規律）。
-        let Some(compositor) = world
-            .get_resource::<WucGraphicsResource>()
-            .and_then(|resource| resource.compositor().cloned())
-        else {
-            error!(
-                actor = %actor,
-                "present_frame: WucGraphicsResource/Compositor 不在（供給面を生成できない）"
-            );
-            return Err(TextLayerError::Device {
-                hresult: 0,
-                context: "WucGraphicsResource::compositor",
-            });
         };
         if !world
             .get_resource::<GraphicsCore>()
@@ -338,21 +329,15 @@ fn present_actor(
             world,
             |world, core| -> Result<ActorRender, TextLayerError> {
                 let attach = || {
-                    match child_index {
-                        None => TextSurface::attach(
-                            world,
-                            &binding,
-                            &compositor,
-                            core,
-                            physical_size,
-                            physical_offset,
-                        ),
-                        Some(index) => TextSurface::attach_window_child(
+                    match &child {
+                        None => {
+                            TextSurface::attach(world, &binding, physical_size, physical_offset)
+                        }
+                        Some((index, box_name)) => TextSurface::attach_window_child(
                             world,
                             binding.window,
-                            index,
-                            &compositor,
-                            core,
+                            box_name,
+                            *index,
                             physical_size,
                             physical_offset,
                         ),
@@ -386,7 +371,7 @@ fn present_actor(
         );
     }
 
-    // ── リビール進行（純粋）→ レイアウト決定（純粋）→ viewbox ダーティ矩形描画 → 提示（Present のみ） ──
+    // ── リビール進行（純粋）→ レイアウト決定（純粋）→ 行の節の同期 ──
     let Some(render) = runtime.surfaces.get_mut(place) else {
         // 直前の insert 直後に到達するため構造上起こらない——防御（panic 禁止・log-first）。
         error!(actor = %actor, "present_frame: 装着済み描画資源の引き当てに失敗（構造不変の破れ）");
@@ -507,11 +492,10 @@ fn present_actor(
         resolved.mode,
         &contract,
         &mut render.surface,
+        world,
         actor_state.styles(),
     )?;
-    // 装着済み actor のグリフ更新は供給面の提示のみで完結（emo-compose 再駆動なし）。
-    // 変化ありのフレームだけ提示する（`FramePlan::NoChange` は blit も描画も present も省く——
-    // readback は front を読むため観測述語に影響しない）。
+    // 何も書かなかったフレームは当たりの写しも提示も省く。
     if changed {
         // ── ヒット行スナップショット更新（present 成功時のみ・表示と同一 lines/segments の単一導出） ──
         // committed は既存 visible_window→executor が確定した面反映済みスクロールをそのまま消費する
@@ -561,17 +545,16 @@ fn present_actor(
             );
             render.surface.set_hit_cells(world, cells);
         }
-        render.surface.present()?;
     }
     render.frame_memo = Some(memo);
     *marker_err = present_markers(runtime, world, place, &binding, origin, &shown).err();
     Ok(true)
 }
 
-/// 提示の最後: 出す矢印・絵・置き場・拡大率が前と違うときだけ印の面を描き直す（当たりの写しも
-/// 一緒に作り直す）。印の面は初めて矢印を出すときに、面の画像（箱は箱とシェルの画像の
+/// 提示の最後: 出す矢印・絵・置き場・拡大率が前と違うときだけ印の面の矢印の節を、文字の行と同じ
+/// 実行部の DC で記録し直す（当たりも一緒に合わせる）。印の面は初めて矢印を出すときに、面の画像（箱は箱とシェルの画像の
 /// 重なり）全体の物理寸で文字の面の直前に挿す。失敗は失敗源で `error!` 済み
-/// （その場所の矢印だけが出ない）。上限越えとその寸での作成の失敗は寸を覚え、同じ寸では試さない。
+/// （その場所の矢印だけが出ない）。上限越えは寸を覚え、同じ寸では試さない。
 fn present_markers(
     runtime: &mut TextLayerRuntime,
     world: &mut World,
@@ -629,16 +612,6 @@ fn present_markers(
                 context: "marker child index",
             });
         };
-        let Some(compositor) = world
-            .get_resource::<WucGraphicsResource>()
-            .and_then(|resource| resource.compositor().cloned())
-        else {
-            error!(actor = %place.actor, "印の面: WucGraphicsResource/Compositor 不在");
-            return Err(TextLayerError::Device {
-                hresult: 0,
-                context: "WucGraphicsResource::compositor",
-            });
-        };
         // 装置が無いか無効なのは一時の失敗: 覚えず、次の回に試し直す（文字の面と同じ）。
         if !world
             .get_resource::<GraphicsCore>()
@@ -654,34 +627,17 @@ fn present_markers(
             contract.to_physical(ImagePx(origin.0)).0,
             contract.to_physical(ImagePx(origin.1)).0,
         );
-        let mut surface_failed = false;
-        let markers = with_graphics_core(world, |world, core| {
-            MarkerSurface::attach_noting(
-                world,
-                (binding.window, index),
-                &compositor,
-                core,
-                physical_size,
-                physical_offset,
-                &mut surface_failed,
-            )
-        })
-        .inspect_err(|_| {
-            if let (true, Some(render)) = (surface_failed, runtime.surfaces.get_mut(place)) {
-                render.markers_failed = Some(attempt);
-            }
-        })?;
+        let markers =
+            MarkerSurface::attach(world, binding.window, index, physical_size, physical_offset)?;
         debug!(actor = %place.actor, place = ?place.place, ?physical_size, "印の面を文字の面の直前に挿した");
         if let Some(render) = runtime.surfaces.get_mut(place) {
             render.markers = Some(markers);
         }
     }
-    if let Some(markers) = runtime
-        .surfaces
-        .get_mut(place)
-        .and_then(|r| r.markers.as_mut())
+    if let Some(render) = runtime.surfaces.get_mut(place)
+        && let Some(markers) = render.markers.as_mut()
     {
-        markers.draw(world, shown, &contract)?;
+        markers.draw(world, render.executor.dc(), shown, &contract)?;
         debug!(
             actor = %place.actor,
             place = ?place.place,

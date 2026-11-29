@@ -129,7 +129,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
     // そこが消えずに残る。
     let mut surface = rig.attach(image, k);
     let (w, h) = surface.size();
-    let mut exec = ViewboxExecutor::new(&rig.core).expect("ViewboxExecutor::new 失敗");
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     for ordinal in HOVERS {
         exec.render(
@@ -139,6 +139,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
             mode,
             &contract,
             &mut surface,
+            rig.tree_world(),
         )
         .expect("乗せた描画に失敗");
         let committed = exec.scroll_state().committed;
@@ -148,7 +149,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
             ));
             return red;
         }
-        let px = surface.read_back().expect("read_back 失敗");
+        let px = rig.read(&surface);
         let row = hit_rows
             .iter()
             .find(|r| r.ordinal == ordinal)
@@ -197,9 +198,10 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
         mode,
         &contract,
         &mut surface,
+        rig.tree_world(),
     )
     .expect("解除の描画に失敗");
-    let px = surface.read_back().expect("read_back 失敗");
+    let px = rig.read(&surface);
     let residue = fill_pixels(&px, w, h);
     if !residue.is_empty() {
         red.push(format!(

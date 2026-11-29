@@ -473,7 +473,7 @@ pub fn glyph_cells(
 /// **セグメント空 → canvas を無変更で返す**（恒等・非退行）。
 ///
 /// `bands`（[`line_bands`] の出力・行ごとの [`LineBand`]）から当該行の 2 値を引いて Choice 住人へ
-/// 焼き込み、COM 層のハイライト矩形とダーティ帯がこの 2 値を読む——[`derive_hit_rows`] へ**同じ列**
+/// 焼き込み、COM 層のハイライト矩形と行の範囲の広げがこの 2 値を読む——[`derive_hit_rows`] へ**同じ列**
 /// を渡すことで描画帯とヒット帯の数値一致を呼び手 1 箇所で担保する。
 ///
 /// ## 座標系: 絶対 image px → resident-local（GlyphRunContent ローカル系）

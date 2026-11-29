@@ -6,8 +6,8 @@
 //! DirectWrite と D2D の決め方のまま）。
 //!
 //! - 受け手は `#[implement(IDWriteTextRenderer1)]`（縦書きの行は `IDWriteTextRenderer1` を持たない
-//!   受け手を `DWRITE_E_TEXTRENDERERINCOMPATIBLE` で断るため）。`DrawUnderline` だけを記録し、
-//!   字・打ち消し線・埋め込み物は何もしない。画素への寄せの問いには D2D の描画と同じ条件（拡大率 k の変換・
+//!   受け手を `DWRITE_E_TEXTRENDERERINCOMPATIBLE` で断るため）。`DrawUnderline` を記録し、
+//!   字は書体の顔が絵の形の字形を持つかだけを見る（[`draws_bitmap_glyphs`]）。打ち消し線・埋め込み物は何もしない。画素への寄せの問いには D2D の描画と同じ条件（拡大率 k の変換・
 //!   1 DIP＝1 画像画素・寄せは有効＝描画は `D2D1_DRAW_TEXT_OPTIONS_NO_SNAP` を使わない）を答える。
 //! - [`collect_underlines`] は区間に下線を立てて `IDWriteTextLayout::Draw` で集め、集めるのが
 //!   失敗しても区間の下線を立てる前の状態へ必ず戻す。失敗は `error!`＋`Err`（当該フレームを見送る）。
@@ -19,13 +19,15 @@ use std::rc::Rc;
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Graphics::Direct2D::ID2D1Brush;
 use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_JPEG, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
+    DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
     DWRITE_GLYPH_ORIENTATION_ANGLE, DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES,
     DWRITE_GLYPH_ORIENTATION_ANGLE_90_DEGREES, DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION,
     DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
-    DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, IDWriteInlineObject,
-    IDWritePixelSnapping_Impl, IDWriteTextLayout, IDWriteTextRenderer_Impl, IDWriteTextRenderer1,
-    IDWriteTextRenderer1_Impl,
+    DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, IDWriteFontFace4,
+    IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextLayout, IDWriteTextRenderer_Impl,
+    IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
 use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, implement};
 
@@ -68,6 +70,38 @@ pub(crate) fn collect_underlines(
     let recorded = collected?;
     restored?;
     Ok(recorded)
+}
+
+/// 行の字形の走りのどれかの書体の顔が絵の形の字形を持つ（か顔の形が読めない）とき真。
+///
+/// 下線を集めるのと同じ受け手で `IDWriteTextLayout::Draw` を 1 回通す（`scale`・`origin` は下線と同じ意味）。
+/// `Draw` の失敗は `error!`＋`Err`。
+pub(crate) fn draws_bitmap_glyphs(
+    layout: &IDWriteTextLayout,
+    scale: f32,
+    origin: (f32, f32),
+) -> Result<bool, TextLayerError> {
+    let bitmap_faces = Rc::new(Cell::new(false));
+    let renderer: IDWriteTextRenderer1 = UnderlineRecorder {
+        scale,
+        recorded: Rc::default(),
+        failure: Rc::default(),
+        bitmap_faces: Rc::clone(&bitmap_faces),
+    }
+    .into();
+    // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
+    unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
+        .map_err(device_err("IDWriteTextLayout::Draw(字形の顔の形を見る)"))?;
+    Ok(bitmap_faces.get())
+}
+
+/// 絵の形（PNG・JPEG・TIFF・α 掛けの BGRA）の字形を含む形の組か。
+pub(crate) fn has_bitmap_formats(formats: DWRITE_GLYPH_IMAGE_FORMATS) -> bool {
+    let bitmaps = DWRITE_GLYPH_IMAGE_FORMATS_PNG.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8.0;
+    formats.0 & bitmaps != 0
 }
 
 /// 区間の中の下線の有無を、切れ目ごとの `(有無, 区間)` として `out` へ足す。
@@ -117,6 +151,7 @@ fn set_and_draw(
         scale,
         recorded: Rc::clone(&recorded),
         failure: Rc::clone(&failure),
+        bitmap_faces: Rc::default(),
     }
     .into();
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
@@ -161,9 +196,24 @@ struct UnderlineRecorder {
     recorded: Rc<RefCell<Vec<RecordedUnderline>>>,
     /// 記録の失敗（呼び手と共有・`Draw` が伝えないため）。
     failure: Rc<Cell<Option<HRESULT>>>,
+    /// 字形の走りの書体の顔のどれかが絵の形の字形を持つ（か形が読めない）とき真。
+    bitmap_faces: Rc<Cell<bool>>,
 }
 
 impl UnderlineRecorder {
+    /// 字形の走りの書体の顔が絵の形の字形を持つか（顔の形が読めなければ持つ側に倒す）を覚える。
+    fn note_face(&self, run: *const DWRITE_GLYPH_RUN) {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す字形の走り（null は弾く）。
+        let face = unsafe { run.as_ref() }.and_then(|run| run.fontFace.as_ref());
+        let formats = face
+            .and_then(|face| face.cast::<IDWriteFontFace4>().ok())
+            // SAFETY: 生きている顔の、引数を取らない問い合わせ。
+            .map(|face| unsafe { face.GetGlyphImageFormats2() });
+        if formats.is_none_or(has_bitmap_formats) {
+            self.bitmap_faces.set(true);
+        }
+    }
+
     /// `DrawUnderline` の値を線の材料へ写す。
     fn record(
         &self,
@@ -274,10 +324,11 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         _x: f32,
         _y: f32,
         _mode: DWRITE_MEASURING_MODE,
-        _run: *const DWRITE_GLYPH_RUN,
+        run: *const DWRITE_GLYPH_RUN,
         _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _effect: Ref<IUnknown>,
     ) -> windows_core::Result<()> {
+        self.note_face(run);
         Ok(())
     }
 
@@ -334,10 +385,11 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         _y: f32,
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _mode: DWRITE_MEASURING_MODE,
-        _run: *const DWRITE_GLYPH_RUN,
+        run: *const DWRITE_GLYPH_RUN,
         _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _effect: Ref<IUnknown>,
     ) -> windows_core::Result<()> {
+        self.note_face(run);
         Ok(())
     }
 
@@ -391,8 +443,8 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
 
 #[cfg(test)]
 thread_local! {
-    /// 真のとき受け手の `DrawUnderline` が失敗する（失敗しても戻すことの檻だけが使う）。
-    static FAIL_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 真のとき受け手の `DrawUnderline` が失敗する（下線を集める失敗の檻だけが使う）。
+    pub(crate) static FAIL_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 真のとき戻しが区間の下線を戻さずに失敗する（戻せなかった行を保持庫から外す檻だけが使う）。
     static FAIL_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

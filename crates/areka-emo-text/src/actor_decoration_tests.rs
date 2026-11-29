@@ -350,23 +350,15 @@ fn unknown_cursor_style_warns_once_naming_the_value() {
 
 /// 描き手の組み立てが失敗すれば、面を付ける閉包は呼ばれず、窓の子の entity は増えない
 /// （面を付けるのは書体・計測器・描き手が全部通った後）。組み立ては無効にした `GraphicsCore` で
-/// 落とし、閉包は生きた装置で本物の窓の子の面を付ける——先に呼べば子が 1 つ増えて赤になる。
+/// 落とし、閉包は本物の窓の子の面を付ける——先に呼べば子が 1 つ増えて赤になる。
 #[test]
 fn failing_build_never_attaches_and_leaves_no_window_child() {
     use super::decoration::build_actor_render;
     use super::test_support::{com_world, geo_model, window_children};
     use crate::surface::TextSurface;
-    use wintf::ecs::{GraphicsCore, WucGraphicsResource};
+    use wintf::ecs::GraphicsCore;
 
     let (mut world, window, _slot) = com_world();
-    let compositor = world
-        .resource::<WucGraphicsResource>()
-        .compositor()
-        .cloned()
-        .expect("compositor");
-    let live = world
-        .remove_resource::<GraphicsCore>()
-        .expect("GraphicsCore");
     let mut dead = GraphicsCore::new().expect("GraphicsCore::new 失敗");
     dead.invalidate();
     let before = window_children(&world, window);
@@ -377,15 +369,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
         &dead,
         || {
             called = true;
-            TextSurface::attach_window_child(
-                &mut world,
-                window,
-                0,
-                &compositor,
-                &live,
-                (4, 4),
-                (0.0, 0.0),
-            )
+            TextSurface::attach_window_child(&mut world, window, "box", 0, (4, 4), (0.0, 0.0))
         },
         &resolved.font,
         resolved.mode,

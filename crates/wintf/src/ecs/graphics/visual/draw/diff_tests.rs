@@ -103,7 +103,32 @@ fn item(
         scale,
         parent,
         SURFACE,
+        false,
     )
+}
+
+/// 原点の 10×10 の中身を `mat` で置いた、範囲に依らない宣言の在る件の `range_free`。
+fn declared(
+    mat: Matrix3x2,
+    interp: D2D1_INTERPOLATION_MODE,
+    mix: MixMode,
+    scale: (f32, f32),
+) -> bool {
+    let aabb = Aabb::new(0.0, 0.0, 10.0, 10.0).transform(mat);
+    let e = item_entry(
+        7,
+        entity(1),
+        1,
+        mat,
+        aabb,
+        interp,
+        mix,
+        scale,
+        &root(),
+        SURFACE,
+        true,
+    );
+    e.unwrap().range_free
 }
 
 fn layer(l: Layer, aabb: Aabb, parent: &Parent) -> DamageEntry {
@@ -521,6 +546,7 @@ fn e(id: u64) -> DamageEntry {
         exact: [0.0; 4],
         linear: [1.0, 0.0, 0.0, 1.0],
         origin: [0.0; 2],
+        range_free: false,
     }
 }
 
@@ -638,4 +664,78 @@ fn diff_same_input_gives_same_answer() {
         assert!(v.windows(2).all(|w| w[0] < w[1]));
     }
     assert!(a.kept.windows(2).all(|w| w[0].1 < w[1].1));
+}
+
+// ---- 範囲に依らない件 ----
+
+#[test]
+fn range_free_needs_declaration_one_to_one_and_source_over() {
+    let at = Matrix3x2::translation(5.0, 5.0);
+    let one = (1.0, 1.0);
+    let hqc = D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
+    assert!(declared(at, NEAREST, OVER, one));
+    assert!(declared(at, LINEAR, OVER, one));
+    assert!(declared(at, hqc, OVER, one));
+    // 宣言なし
+    let plain = item(7, at, NEAREST, OVER, &root(), one).unwrap();
+    assert!(!plain.range_free);
+    // 線形の部分が恒等でない（描画面の拡大・節の拡大）
+    assert!(!declared(at, NEAREST, OVER, (1.25, 1.25)));
+    assert!(!declared(
+        Matrix3x2::scale(2.0, 1.0) * at,
+        NEAREST,
+        OVER,
+        one
+    ));
+    // 平行移動が物理ピクセルの整数でない
+    assert!(!declared(
+        Matrix3x2::translation(5.5, 5.0),
+        NEAREST,
+        OVER,
+        one
+    ));
+    // `SOURCE_OVER` でない重ね方・ブレンド・範囲の外の値・縮める HIGH_QUALITY_CUBIC
+    let copy = MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_COPY);
+    assert!(!declared(at, NEAREST, copy, one));
+    let multiply = MixMode::Blend(D2D1_BLEND_MODE_MULTIPLY);
+    assert!(!declared(at, NEAREST, multiply, one));
+    let out_of_range = MixMode::Composite(D2D1_COMPOSITE_MODE(99));
+    assert!(!declared(at, NEAREST, out_of_range, one));
+    assert!(!declared(at, hqc, OVER, (0.5, 0.5)));
+}
+
+#[test]
+fn declared_dissolve_item_is_not_range_free() {
+    let at = Matrix3x2::translation(5.0, 5.0);
+    for mix in [
+        MixMode::Blend(D2D1_BLEND_MODE_DISSOLVE),
+        MixMode::BlendAtop(D2D1_BLEND_MODE_DISSOLVE),
+    ] {
+        assert!(!declared(at, NEAREST, mix, (1.0, 1.0)));
+    }
+}
+
+#[test]
+fn range_free_is_not_part_of_id_or_shape() {
+    let at = Matrix3x2::translation(5.0, 5.0);
+    let aabb = Aabb::new(0.0, 0.0, 10.0, 10.0).transform(at);
+    let entry = |independent| {
+        item_entry(
+            7,
+            entity(1),
+            1,
+            at,
+            aabb,
+            NEAREST,
+            OVER,
+            (1.0, 1.0),
+            &root(),
+            SURFACE,
+            independent,
+        )
+        .unwrap()
+    };
+    let (a, b) = (entry(true), entry(false));
+    assert!(a.range_free && !b.range_free);
+    assert_eq!((a.id, a.shape), (b.id, b.shape));
 }

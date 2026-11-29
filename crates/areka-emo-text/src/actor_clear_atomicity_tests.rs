@@ -1,4 +1,5 @@
 use areka_sakura::contract::{ActorKey, CueCommand};
+use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 
@@ -57,13 +58,15 @@ fn clear_resets_hover_and_invalidates_hit_rows_atomically_no_stale_highlight() {
     assert_eq!(rows[0].id, "OnA", "新選択肢のみ（前選択肢は残らない・5.3）");
     assert_eq!(rows[1].id, "OnB");
 
-    let read = |rt: &TextLayerRuntime| -> usize { opaque_count(&read_back(rt, &actor)) };
-    let after_new = read(&rt);
+    let read = |rt: &TextLayerRuntime, world: &mut World| -> usize {
+        opaque_count(&read_back(rt, world, &actor))
+    };
+    let after_new = read(&rt, &mut world);
     // Clear が hover を既に None にしていれば再提示は NoChange。古い hover が残っていれば
     // 再提示で剥がれて画素が減る。
     rt.inject_choice_hover(&actor, None);
     present_frame(&mut rt, &mut world, at_ms(20000)).expect("None 再提示");
-    let after_none = read(&rt);
+    let after_none = read(&rt, &mut world);
     assert_eq!(
         after_new, after_none,
         "Clear が hover を None へリセット済み＝新選択肢に stale ハイライトが載らない（5.4）"
@@ -126,7 +129,9 @@ fn clear_all_resets_hover_and_hit_rows_for_every_actor() {
     rt.apply_cue(&choice_cue("0", ms(13000), "N0", "あか", &["a"]));
     rt.apply_cue(&choice_cue("1", ms(13000), "N1", "あお", &["b"]));
     present_frame(&mut rt, &mut world, at_ms(20000)).expect("新選択肢提示");
-    let read = |rt: &TextLayerRuntime, a: &ActorKey| -> usize { opaque_count(&read_back(rt, a)) };
+    let read = |rt: &TextLayerRuntime, a: &ActorKey, world: &mut World| -> usize {
+        opaque_count(&read_back(rt, world, a))
+    };
     assert_eq!(
         rt.choice_hit_rows(&a0).len(),
         1,
@@ -137,18 +142,18 @@ fn clear_all_resets_hover_and_hit_rows_for_every_actor() {
         1,
         "actor1 新選択肢ヒット行 1"
     );
-    let after_new_0 = read(&rt, &a0);
-    let after_new_1 = read(&rt, &a1);
+    let after_new_0 = read(&rt, &a0, &mut world);
+    let after_new_1 = read(&rt, &a1, &mut world);
     rt.inject_choice_hover(&a0, None);
     rt.inject_choice_hover(&a1, None);
     present_frame(&mut rt, &mut world, at_ms(20000)).expect("None 再提示");
     assert_eq!(
-        read(&rt, &a0),
+        read(&rt, &a0, &mut world),
         after_new_0,
         "ClearAll が actor0 の hover を None へリセット済み＝stale ハイライト無し（5.4）"
     );
     assert_eq!(
-        read(&rt, &a1),
+        read(&rt, &a1, &mut world),
         after_new_1,
         "ClearAll が名指ししない actor1 の hover も None へリセット済み＝stale ハイライト無し（5.4）"
     );
@@ -185,7 +190,7 @@ fn clear_fullclear_pixels_vanish_with_empty_hit_rows_same_frame_atomic() {
             (y0, y1)
         })
         .collect();
-    let base_bytes = read_back(&rt, &actor);
+    let base_bytes = read_back(&rt, &mut world, &actor);
     for (i, &(y0, y1)) in bands.iter().enumerate() {
         assert!(
             count_px(&base_bytes, width, (0, y0, width, y1), inked) > 0,
@@ -197,7 +202,7 @@ fn clear_fullclear_pixels_vanish_with_empty_hit_rows_same_frame_atomic() {
     present_frame(&mut rt, &mut world, at_ms(12000)).expect("FullClear フレーム提示");
 
     // FullClear は描画 0 件の全域リセットなので、供給面は全域透明（選択肢行の帯のインクも消える）。
-    let cleared_bytes = read_back(&rt, &actor);
+    let cleared_bytes = read_back(&rt, &mut world, &actor);
     assert_eq!(
         opaque_count(&cleared_bytes),
         0,
@@ -243,13 +248,13 @@ fn new_talk_clearall_then_new_choice_set_retains_only_new_set_atomic() {
         rt.choice_active(&actor),
         "集合1 提示後は choice_active=true"
     );
-    let old_bytes = read_back(&rt, &actor);
+    let old_bytes = read_back(&rt, &mut world, &actor);
     assert!(opaque_count(&old_bytes) > 0, "集合1 は画素が描かれる");
 
     rt.apply_cue(&cue("0", ms(11000), CueCommand::ClearAll));
 
     present_frame(&mut rt, &mut world, at_ms(12000)).expect("FullClear フレーム提示");
-    let cleared_bytes = read_back(&rt, &actor);
+    let cleared_bytes = read_back(&rt, &mut world, &actor);
     assert_eq!(
         opaque_count(&cleared_bytes),
         0,
@@ -272,7 +277,7 @@ fn new_talk_clearall_then_new_choice_set_retains_only_new_set_atomic() {
         "集合2 提示後は choice_active=true"
     );
 
-    let new_bytes = read_back(&rt, &actor);
+    let new_bytes = read_back(&rt, &mut world, &actor);
     for (i, r) in new_rows.iter().enumerate() {
         let (_, y0, _, y1) = row_px(r);
         assert!(
