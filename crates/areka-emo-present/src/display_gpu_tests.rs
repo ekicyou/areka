@@ -11,7 +11,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1ColorContext, ID2D1DeviceContext,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM};
 use windows_numerics::Matrix3x2;
 use wintf::com::d2d::D2D1DeviceContextExt;
 use wintf::ecs::GraphicsCommandList;
@@ -23,9 +23,20 @@ pub(crate) fn make_bitmap(
     h: u32,
     options: D2D1_BITMAP_OPTIONS,
 ) -> ID2D1Bitmap1 {
+    make_bitmap_as(dc, w, h, options, DXGI_FORMAT_B8G8R8A8_UNORM)
+}
+
+/// [`make_bitmap`] の形式を選べる形。
+pub(crate) fn make_bitmap_as(
+    dc: &ID2D1DeviceContext,
+    w: u32,
+    h: u32,
+    options: D2D1_BITMAP_OPTIONS,
+    format: DXGI_FORMAT,
+) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,

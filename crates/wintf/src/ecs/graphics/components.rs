@@ -6,6 +6,7 @@ use bevy_ecs::world::DeferredWorld;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionSurfaceBrush, Visual};
 
+use super::color::SurfaceTone;
 use super::composite::SurfaceComposite;
 use super::damage::FullReason;
 
@@ -199,6 +200,8 @@ pub struct SurfaceGraphics {
     composed_before: bool,
     /// 入れ物の α が読めないと `error!` を残したか（読めない間に 1 回だけ）。`&World` の当たり判定から書く。
     pub(crate) alpha_unreadable_reported: AtomicBool,
+    /// 作った入れ物へ写す尺度と白の倍率。
+    tone: SurfaceTone,
 }
 
 // SAFETY 条件: WindowGraphics と同様。CompositionDrawingSurface / CompositionSurfaceBrush への
@@ -221,17 +224,31 @@ impl SurfaceGraphics {
             composite: None,
             composed_before: false,
             alpha_unreadable_reported: AtomicBool::new(false),
+            tone: SurfaceTone::default(),
         }
     }
 
-    /// 入れ物を作る回に呼ぶ: 初めてなら `First`、前に持ったことがあれば `Recreated`
+    /// 入れ物を作る回に呼ぶ: 初めてなら `First`、前に持ったことがあれば `Recreated`。
+    /// 作りたての入れ物があれば描画面の尺度と白の倍率を写す（その回の写しから効く）。
     pub(crate) fn note_composite_created(&mut self) -> FullReason {
+        if let Some(c) = self.composite.as_mut() {
+            c.set_tone(self.tone);
+        }
         let before = std::mem::replace(&mut self.composed_before, true);
         if before {
             FullReason::Recreated
         } else {
             FullReason::First
         }
+    }
+
+    pub(crate) fn tone(&self) -> SurfaceTone {
+        self.tone
+    }
+
+    /// 次に作る入れ物の尺度と白の倍率（今の入れ物は呼び手が替えるか捨てる）。
+    pub(crate) fn set_tone(&mut self, tone: SurfaceTone) {
+        self.tone = tone;
     }
 
     /// 入れ物への参照を取得（まだ合成していない・放した後は `None`）

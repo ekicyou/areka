@@ -40,6 +40,8 @@ mod composite_scroll_tests;
 #[cfg(test)]
 mod composite_tests;
 #[cfg(test)]
+mod composite_tone_tests;
+#[cfg(test)]
 mod damage_tests;
 #[cfg(test)]
 mod id_target_tests;

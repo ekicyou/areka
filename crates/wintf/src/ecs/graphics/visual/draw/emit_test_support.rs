@@ -263,9 +263,20 @@ fn make_bitmap(
     options: D2D1_BITMAP_OPTIONS,
     data: Option<&Pixels>,
 ) -> ID2D1Bitmap1 {
+    make_bitmap_as(dc, w, h, options, data, DXGI_FORMAT_B8G8R8A8_UNORM)
+}
+
+fn make_bitmap_as(
+    dc: &ID2D1DeviceContext,
+    w: u32,
+    h: u32,
+    options: D2D1_BITMAP_OPTIONS,
+    data: Option<&Pixels>,
+    format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -565,18 +576,54 @@ pub(crate) fn draw_to_pixels(
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
+    draw_to_pixels_as(
+        w,
+        h,
+        root_transform,
+        draw,
+        crate::ecs::graphics::color::INTERMEDIATE_FORMAT,
+    )
+}
+
+/// [`draw_to_pixels`] の的を今の描画面と同じ 8 ビットの形式にした形。
+pub(crate) fn draw_to_8bit_pixels(
+    w: u32,
+    h: u32,
+    draw: impl FnOnce(&ID2D1DeviceContext),
+) -> Pixels {
+    draw_to_pixels_as(
+        w,
+        h,
+        Matrix3x2::identity(),
+        draw,
+        DXGI_FORMAT_B8G8R8A8_UNORM,
+    )
+}
+
+fn draw_to_pixels_as(
+    w: u32,
+    h: u32,
+    root_transform: Matrix3x2,
+    draw: impl FnOnce(&ID2D1DeviceContext),
+    format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+) -> Pixels {
+    use crate::ecs::graphics::color::{BlendSpace, rows_to_bgra8};
     let dc = warp_dc();
-    let target = make_bitmap(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None);
-    let staging = make_bitmap(
+    let target = make_bitmap_as(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None, format);
+    let staging = make_bitmap_as(
         &dc,
         w,
         h,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         None,
+        format,
     );
-    let row = (w as usize) * 4;
-    let mut bytes = vec![0u8; row * h as usize];
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * h` バイトを指す。
+    let texel = if format == DXGI_FORMAT_B8G8R8A8_UNORM {
+        4
+    } else {
+        8
+    };
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×`texel` バイト。
     unsafe {
         dc.SetTarget(&target);
         dc.BeginDraw();
@@ -587,14 +634,17 @@ pub(crate) fn draw_to_pixels(
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
-        for y in 0..h as usize {
-            std::ptr::copy_nonoverlapping(
-                mapped.bits.add(y * mapped.pitch as usize),
-                bytes.as_mut_ptr().add(y * row),
-                row,
-            );
-        }
+        let len = (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * texel;
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let bytes = if texel == 4 {
+            rows.chunks(mapped.pitch as usize)
+                .flat_map(|row| &row[..w as usize * 4])
+                .copied()
+                .collect()
+        } else {
+            rows_to_bgra8(rows, mapped.pitch, (w, h), BlendSpace::Srgb)
+        };
         staging.Unmap().unwrap();
+        Pixels { width: w, bytes }
     }
-    Pixels { width: w, bytes }
 }

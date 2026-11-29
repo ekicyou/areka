@@ -2,7 +2,7 @@
 //!
 //! 入れ物は wintf の `SurfaceReadback::read_all` で全体を読む。比べる相手は 3 つ:
 //! - k＝1: 最後に出した絵の書き出し（`last_shown`）とバイト一致。
-//! - k＝1.25: 書き出しの原寸の答えを、同じ装置で 1 枚の絵として k 倍・`LINEAR`・`SOURCE_OVER` で
+//! - k＝1.25: 書き出しの原寸の答えを、同じ装置で途中の入れ物の形式の 1 枚の絵として k 倍・`LINEAR`・`SOURCE_OVER` で
 //!   透明の的へ描いた絵とバイト一致（原寸のまとめの節が中を原寸で描いてから拡大していること）。
 //!   隣り合う 2 つの element の境（物理で画素の格子に乗らない）に α の落ち込みが無い。
 //! - コマ替え: 同じ面・同じコマを新しい presenter で 1 回だけ出した入れ物とバイト一致。
@@ -13,13 +13,15 @@ use areka_parsers::shell::Element;
 use bevy_ecs::system::SystemState;
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_MAP_OPTIONS_READ,
 };
 use windows_numerics::Matrix3x2;
+use wintf::ecs::color::{BlendSpace, INTERMEDIATE_FORMAT, prepare_dc, rows_to_bgra8};
 use wintf::ecs::{AlphaRead, SurfaceImage, SurfaceReadback, surface_alpha_at};
 
-use crate::display::gpu_tests::{make_bitmap, read_target};
+use crate::display::gpu_tests::{make_bitmap, make_bitmap_as};
 
 use super::test_support::{
     bake_world, elem, gradient, gradient_with_alpha, make_world_with_gpu, mount_entities,
@@ -132,8 +134,9 @@ fn last_shown(presenter: &EmoPresenter) -> (u32, u32, Vec<u8>) {
     (p.width(), p.height(), p.bytes().to_vec())
 }
 
-/// 原寸の答えを画面と同じ装置で 1 枚の絵にし、透明の `size` の的へ `scale(k)`・`LINEAR`・`SOURCE_OVER`
-/// で描いて読む（原寸のまとめの節が作業用の絵を親へ重ねるのと同じ描き方）。
+/// 原寸の答えを画面と同じ装置で途中の入れ物の形式の絵に描き（まとめの作業用の絵と同じ値）、透明の `size` の
+/// 同じ形式の的へ `scale(k)`・`LINEAR`・`SOURCE_OVER` で描いて、入れ物の読みと同じく 1 回だけ 8 ビットへ直す
+/// （原寸のまとめの節が作業用の絵を親へ重ねるのと同じ描き方）。
 fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32, u32)) -> Vec<u8> {
     let (nw, nh, bytes) = native;
     let device = world
@@ -144,13 +147,46 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
     // SAFETY: Windows API 境界。生きている装置から DC を作るだけ。
     let dc = unsafe { device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE) }
         .expect("DC を作れない");
+    prepare_dc(&dc);
     let source = make_bitmap(&dc, *nw, *nh, D2D1_BITMAP_OPTIONS_NONE);
-    let target = make_bitmap(&dc, size.0, size.1, D2D1_BITMAP_OPTIONS_TARGET);
+    let work = make_bitmap_as(
+        &dc,
+        *nw,
+        *nh,
+        D2D1_BITMAP_OPTIONS_TARGET,
+        INTERMEDIATE_FORMAT,
+    );
+    let target = make_bitmap_as(
+        &dc,
+        size.0,
+        size.1,
+        D2D1_BITMAP_OPTIONS_TARGET,
+        INTERMEDIATE_FORMAT,
+    );
+    let staging = make_bitmap_as(
+        &dc,
+        size.0,
+        size.1,
+        D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        INTERMEDIATE_FORMAT,
+    );
     // SAFETY: Windows API 境界。`bytes` は `nw*4` バイトの行が `nh` 行。`BeginDraw`／`EndDraw` はこの中で対になる。
+    // `Map(READ)` の `bits` は `pitch` 刻みの `size.1` 行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         source
             .CopyFromMemory(None, bytes.as_ptr().cast(), nw * 4)
             .expect("原寸の絵を上げられない");
+        dc.SetTarget(&work);
+        dc.BeginDraw();
+        dc.Clear(None);
+        dc.DrawImage(
+            &source,
+            None,
+            None,
+            D2D1_INTERPOLATION_MODE_LINEAR,
+            D2D1_COMPOSITE_MODE_SOURCE_OVER,
+        );
+        dc.EndDraw(None, None).expect("EndDraw（原寸）");
         dc.SetTarget(&target);
         dc.BeginDraw();
         dc.Clear(None);
@@ -160,15 +196,24 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
             ..Matrix3x2::identity()
         });
         dc.DrawImage(
-            &source,
+            &work,
             None,
             None,
             D2D1_INTERPOLATION_MODE_LINEAR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         );
-        dc.EndDraw(None, None).expect("EndDraw");
+        dc.EndDraw(None, None).expect("EndDraw（k 倍）");
+        dc.SetTarget(None);
+        staging
+            .CopyFromBitmap(None, &target, None)
+            .expect("的を写せない");
+        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map(READ)");
+        let len = (size.1 as usize - 1) * mapped.pitch as usize + size.0 as usize * 8;
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let out = rows_to_bgra8(rows, mapped.pitch, size, BlendSpace::Srgb);
+        staging.Unmap().expect("Unmap");
+        out
     }
-    read_target(&dc, &target, size.0, size.1)
 }
 
 fn rebuilds(presenter: &EmoPresenter) -> u64 {

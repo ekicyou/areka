@@ -1,6 +1,7 @@
 //! 描画面ごとの入れ物。描画面 1 枚の合成の結果を持ち、合成と写しの
 //! 手順を持つ（WUC と ECS を知らない）。本番の係（`render_surface`）と WARP のテストが同じ手順を呼ぶ。
 
+use super::color::{INTERMEDIATE_FORMAT, SurfaceTone, rows_to_bgra8, to_bgra8};
 use super::damage::{ComposePlan, FullReason, PartialPlan, PlanInput, RegionShift, plan};
 use super::visual::{DamageEntry, DrawCommand, GroupWork, PxRect, emit, emit_within, entries};
 use std::mem::ManuallyDrop;
@@ -9,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -17,11 +18,11 @@ use windows_numerics::{Matrix3x2, Vector2};
 struct PixelReadState {
     /// 1×1 の `CPU_READ | CANNOT_DRAW` の写し先。
     staging: ID2D1Bitmap1,
-    /// 最後に GPU から読んだ `(x, y, generation, 値)`。
+    /// 最後に GPU から読んで 8 ビットへ直した `(x, y, generation, 値)`。
     last: Option<(u32, u32, u64, [u8; 4])>,
 }
 
-/// 描画面 1 枚の入れ物（描画面と同じ物理ピクセルの大きさ・8 ビット BGRA・α 掛け済み・96 DPI）。
+/// 描画面 1 枚の入れ物（描画面と同じ物理ピクセルの大きさ・f16 の RGBA・α 掛け済み・96 DPI）。
 pub(crate) struct SurfaceComposite {
     bitmap: ID2D1Bitmap1,
     size: (u32, u32),
@@ -41,6 +42,7 @@ pub(crate) struct SurfaceComposite {
     presented: bool,
     /// まとめの作業用の絵と DC（入れ物と同じ寿命・装置の失いで入れ物ごと捨てる）。
     group_work: GroupWork,
+    tone: SurfaceTone,
 }
 
 // SAFETY: 入れ物と写し先とまとめの作業用の絵と DC は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列（GraphicsCore の装置）の
@@ -147,16 +149,11 @@ pub(crate) fn compose_planned(
 impl SurfaceComposite {
     /// `dc` で入れ物と 1×1 の写し先を作る。
     pub(crate) fn new(dc: &ID2D1DeviceContext, size: (u32, u32)) -> windows::core::Result<Self> {
-        let bitmap = create_bitmap(
-            dc,
-            size,
-            DXGI_FORMAT_B8G8R8A8_UNORM,
-            D2D1_BITMAP_OPTIONS_TARGET,
-        )?;
+        let bitmap = create_bitmap(dc, size, INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_TARGET)?;
         let staging = create_bitmap(
             dc,
             (1, 1),
-            DXGI_FORMAT_B8G8R8A8_UNORM,
+            INTERMEDIATE_FORMAT,
             D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         )?;
         Ok(Self {
@@ -173,6 +170,7 @@ impl SurfaceComposite {
             prev_scale: (0.0, 0.0),
             presented: false,
             group_work: GroupWork::default(),
+            tone: SurfaceTone::default(),
         })
     }
 
@@ -224,6 +222,20 @@ impl SurfaceComposite {
     /// 入れ物を描画面へ写し終えた印を付ける。
     pub(crate) fn mark_presented(&mut self) {
         self.presented = true;
+    }
+
+    pub(crate) fn tone(&self) -> SurfaceTone {
+        self.tone
+    }
+
+    /// 尺度が変わるときは呼ばず入れ物を捨てる（尺度の違う値を混ぜない）。
+    pub(crate) fn set_tone(&mut self, tone: SurfaceTone) {
+        self.tone = tone;
+    }
+
+    /// 合成し直さずに次の回で写し直す（白の倍率だけが変わったとき）。
+    pub(crate) fn request_present(&mut self) {
+        self.presented = false;
     }
 
     /// 入れ物を透明に塗り、根の命令の列を `SOURCE_OVER` で、木の列を `emit` で描く。
@@ -348,12 +360,7 @@ impl SurfaceComposite {
         let src = shift.src;
         // 計画の写しは描画面の中（負でない・空でない）。
         let size = ((src.right - src.left) as u32, (src.bottom - src.top) as u32);
-        let work = create_bitmap(
-            dc,
-            size,
-            DXGI_FORMAT_B8G8R8A8_UNORM,
-            D2D1_BITMAP_OPTIONS_NONE,
-        )?;
+        let work = create_bitmap(dc, size, INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_NONE)?;
         let src_rect = D2D_RECT_U {
             left: src.left as u32,
             top: src.top as u32,
@@ -374,6 +381,11 @@ impl SurfaceComposite {
     /// `dst`（`BeginDraw` の中の DC）を透明に塗り、入れ物を整数の `offset` に `NEAREST_NEIGHBOR`・
     /// `SOURCE_OVER` で 1 度描く。入れ物は読むだけ。失敗は `dst` の `EndDraw` に出る。
     pub(crate) fn copy_to(&self, dst: &ID2D1DeviceContext, offset: POINT) {
+        self.draw_intermediate(dst, offset);
+    }
+
+    /// [`Self::copy_to`] と同じ置き方で、色を変えずに描く（読み戻し用）。
+    pub(crate) fn draw_intermediate(&self, dst: &ID2D1DeviceContext, offset: POINT) {
         // SAFETY: Windows API 境界。
         unsafe {
             dst.SetTransform(&Matrix3x2::identity());
@@ -446,49 +458,54 @@ impl SurfaceComposite {
             right: x + 1,
             bottom: y + 1,
         };
-        // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも 4 バイトを指す。
+        // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも f16 の 4 成分（8 バイト）を指す。
         let value = unsafe {
             state
                 .staging
                 .CopyFromBitmap(None, &self.bitmap, Some(&src))?;
             let mapped = state.staging.Map(D2D1_MAP_OPTIONS_READ)?;
-            let value = *(mapped.bits as *const [u8; 4]);
+            let pixel = (mapped.bits as *const [u16; 4]).read_unaligned();
             state.staging.Unmap()?;
-            value
+            to_bgra8(pixel, self.tone.blend)
         };
         self.gpu_reads.fetch_add(1, Ordering::Relaxed);
         state.last = Some((x, y, self.generation, value));
         Ok(value)
     }
 
-    /// 全体（1 行＝幅×4 バイトに詰めた BGRA）。写し先は `device` の新しい DC で作って捨てる
+    /// 全体（1 行＝幅×4 バイトに詰めた BGRA のガンマの値）。写し先は `device` の新しい DC で作って捨てる
     /// （共有の DC と 1 画素の写し先に触らないので錠を要らない）。
     pub(crate) fn read_all(&self, device: &ID2D1Device) -> windows::core::Result<Vec<u8>> {
         let (width, height) = self.size;
-        let row = width as usize * 4;
-        let mut bytes = vec![0u8; row * height as usize];
-        // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * height` バイトを指す。
+        // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `height` 行を指し、
+        // 最後の行は少なくとも幅×8 バイト。
         unsafe {
             let dc = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             super::color::prepare_dc(&dc);
             let staging = create_bitmap(
                 &dc,
                 self.size,
-                DXGI_FORMAT_B8G8R8A8_UNORM,
+                INTERMEDIATE_FORMAT,
                 D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             )?;
             staging.CopyFromBitmap(None, &self.bitmap, None)?;
             let mapped = staging.Map(D2D1_MAP_OPTIONS_READ)?;
-            for y in 0..height as usize {
-                std::ptr::copy_nonoverlapping(
-                    mapped.bits.add(y * mapped.pitch as usize),
-                    bytes.as_mut_ptr().add(y * row),
-                    row,
-                );
-            }
+            let rows: &[u8] = match height {
+                0 => &[],
+                h => std::slice::from_raw_parts(
+                    mapped.bits,
+                    (h as usize - 1) * mapped.pitch as usize + width as usize * 8,
+                ),
+            };
+            let bytes = rows_to_bgra8(rows, mapped.pitch, self.size, self.tone.blend);
             staging.Unmap()?;
+            Ok(bytes)
         }
-        Ok(bytes)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bitmap(&self) -> &ID2D1Bitmap1 {
+        &self.bitmap
     }
 
     #[cfg(test)]
