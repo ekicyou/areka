@@ -20,7 +20,7 @@ use areka_sakura::sysvar::DEFAULT_USERNAME;
 /// 充填した凍結スナップショットを毎回新規構築して返すクロージャ。`GhostBootOptions.system_vars`
 /// へは `SystemVarWiring::Custom(test_system_vars())` として渡す。
 pub fn test_system_vars() -> SystemVarSource {
-    Box::new(|| {
+    Box::new(|_script: &str| {
         let mut snapshot = SystemVarSnapshot::default();
         snapshot.insert("username", DEFAULT_USERNAME);
         snapshot

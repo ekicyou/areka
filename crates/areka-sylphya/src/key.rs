@@ -15,10 +15,10 @@
 //!
 //! ## パーサ規則
 //!
-//! `.` で分割し、各セグメントは末尾に `(...)` を 1 つ持ち得る。括弧内容が全て数字なら
-//! [`Selector::ByIndex`]、そうでなければ [`Selector::ByName`]。ただし名 `index` のセグメントは
-//! 括弧内容が数値必須（非数値 → [`KeyParseError::BadIndex`]）。括弧内に `.` を含む名前は
-//! 非対応（単純分割が優先）。
+//! 括弧の外の `.` で分割し、各セグメントは末尾に `(...)` を 1 つ持ち得る（括弧の中の `.`・`/`・`:`
+//! は選択子の中身）。括弧内容が全て数字なら [`Selector::ByIndex`]、そうでなければ
+//! [`Selector::ByName`]。ただし名 `index` のセグメントは括弧内容が数値必須
+//! （非数値 → [`KeyParseError::BadIndex`]）。
 
 /// 点付き key の正準表現（セレクタ 5 形を完全収容）。
 ///
@@ -114,8 +114,17 @@ pub fn parse_dotted(input: &str) -> Result<PropPath, KeyParseError> {
     if input.is_empty() {
         return Err(KeyParseError::Empty);
     }
+    let mut depth = 0usize;
+    let raws = input.split(|c| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        c == '.' && depth == 0
+    });
     let mut segs = Vec::new();
-    for (at, raw) in input.split('.').enumerate() {
+    for (at, raw) in raws.enumerate() {
         segs.push(parse_seg(raw, at)?);
     }
     Ok(PropPath { segs })
@@ -171,6 +180,10 @@ fn parse_seg(seg: &str, at: usize) -> Result<PathSeg, KeyParseError> {
 #[cfg(test)]
 #[path = "key_case_fold_tests.rs"]
 mod case_fold_tests;
+
+#[cfg(test)]
+#[path = "key_paren_dot_tests.rs"]
+mod paren_dot_tests;
 
 #[cfg(test)]
 mod tests {

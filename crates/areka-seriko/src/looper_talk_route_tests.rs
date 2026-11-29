@@ -177,6 +177,38 @@ fn surface_cue_moves_the_glyphs_to_their_own_place() {
     assert_eq!(rig.started(), Some(at_ms(1050)), "3 字目は 1050");
 }
 
+/// 解いた面の合図 `ShowSurface { id: 0 }` は別名 `0,[10]` を通らず面 0（普通のバルーン）へ行き先を替える:
+/// 「うえお」は塊の頭から 1000・1050・1100 に並び、3 字目は 1050。別名を通すか読み捨てれば行き先は
+/// `fuda` のまま「い」に続き、3 字目は 1100 になる。
+#[test]
+fn shown_surface_cue_moves_the_glyphs_without_the_alias() {
+    let mut rig = Rig::shown(SURFACES, 10);
+    let mut keys = areka_emo_compose::SurfaceKeys::default();
+    keys.insert(
+        areka_parsers::shell::AliasOwner::Character(0),
+        "0".into(),
+        vec![10],
+    );
+    rig.resolver = SurfaceResolver::from_keys(keys);
+    rig.hear(1000, surface("10"));
+    rig.hear(1000, text(ms(0), "0", "あい"));
+    rig.hear(
+        1000,
+        cue(
+            TimeSpan::ZERO,
+            "0",
+            CueCommand::ShowSurface { id: 0 },
+            TimeSpan::ZERO,
+        ),
+    );
+    rig.hear(1000, text(ms(0), "0", "うえお"));
+
+    rig.tick(1040);
+    assert_eq!(rig.started(), None, "2 字（1000・1000）ではまだ");
+    rig.tick(1060);
+    assert_eq!(rig.started(), Some(at_ms(1050)), "3 字目は 1050");
+}
+
 /// 面 10 で `\b[kami]` は行き先を 2 つ目の箱へ替える: `fuda` の「あい」（1000・1050）に続く「うえお」は
 /// `kami` の頭から 1000・1050・1100 に並び、3 字目は 1050。無い名前の `\b[nai]` は行き先を変えず、
 /// 記録も出さない。

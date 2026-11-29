@@ -1,0 +1,10 @@
+charset,UTF-8
+sakura.surface.alias
+{
+9,[8]
+片方,[8]
+}
+kero.surface.alias
+{
+13,[11]
+}

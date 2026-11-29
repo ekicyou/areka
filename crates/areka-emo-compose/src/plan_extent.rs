@@ -24,9 +24,9 @@ pub(crate) const MAX_AREA: u64 = 1 << 25;
 ///
 /// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always` animation の描くコマ**（`always` と
 /// 純 `bind` は全部の pattern・`bind+random` は番号の最も小さい 1 つ・`binds` に含まれるか否かに関係なく全部）。
-/// 各層 element の「累積配置オフセット＋原寸（[`AtlasEntry::original`]）」の和集合を、原点 (0,0)
-/// 固定・負オフセット分は原点でクリップして取る。`extent = (max_x, max_y)`、
-/// 各層で `max_x = max(max_x, max(0, offset_x + original.w))`・同様に `max_y`。**`placement: None`
+/// 各層 element の「累積配置オフセット（入れ子の面の X,Y に element 自身の X,Y を足したもの）＋原寸
+/// （[`AtlasEntry::original`]）」の和集合を、原点 (0,0) 固定・負オフセット分は原点でクリップして取る。
+/// `extent = (max_x, max_y)`、各層で `max_x = max(max_x, max(0, offset_x + original.w))`・同様に `max_y`。**`placement: None`
 /// （全透明）の element も原寸は既知ゆえ外形へ寄与する**。
 ///
 /// これにより **bind のオン/オフでサイズが変わらない**（同一 surface へ異なる `BindSet` を渡しても
@@ -109,7 +109,7 @@ impl Outline for (i64, i64) {
 /// 集合に依存しない静的量」の実装核心である。
 ///
 /// 各静的 element については `AtlasBinding` が `Some(ElementId)` のもののみ、`atlas.entry(id).original`
-/// を「累積オフセット＋原寸」として外形へ寄与させる（未束縛 None は原寸不明ゆえ寄与しない）。
+/// を「累積オフセット＋element 自身の X,Y＋原寸」として外形へ寄与させる（未束縛 None は原寸不明ゆえ寄与しない）。
 /// `placement` が None でも `original` は既知ゆえ寄与する（ops ではスキップされる層も外形は数える）。
 ///
 /// element定義の子（[`ElementKind::Surface`]）は element定義の X,Y を足して入る。コマ（[`PatternState`]）は見ないので、部品のアニメーションでも外形は動かない。
@@ -136,11 +136,11 @@ pub(crate) fn compute_extent_limited(
             let (master, binding) = surface_and_binding(world, surface)?;
             let mut max = None;
             for (i, element) in master.elements.iter().enumerate() {
+                let (ex, ey) = element.transform.offset();
                 // element定義の子: 位置を足して子へ入る。範囲を
                 // 超える数・先祖は黙って飛ばし（記録は命令の経路の debug! が合成 1 回につき 1 度出す）、
                 // 面の表に無い子は入った先で何も足さない。
                 if let ElementKind::Surface(child) = element.kind {
-                    let (ex, ey) = element.transform.offset();
                     stack.push(Step::Enter {
                         surface: child,
                         x: ex,
@@ -163,9 +163,8 @@ pub(crate) fn compute_extent_limited(
                 let Some((w, h)) = original else {
                     continue;
                 };
-                // 段の原点＋原寸を数える（今までどおり element の X,Y は足さない）。負オフセットは根で原点に
-                // クリップする（外形は (0,0) を左上に固定・負方向はみ出しは転写時クリップ）。
-                Outline::merge(&mut max, Some((w as i64, h as i64)), 0, 0);
+                // 負オフセットは根で原点にクリップする（外形は (0,0) を左上に固定・負方向はみ出しは転写時クリップ）。
+                Outline::merge(&mut max, Some((w as i64, h as i64)), ex, ey);
             }
 
             // **全** bind animation を母集合として辿る（有効/非有効を問わない）。
@@ -235,3 +234,7 @@ mod nesting_extent_tests;
 #[cfg(test)]
 #[path = "plan_extent_film_tests.rs"]
 mod film_tests;
+
+#[cfg(test)]
+#[path = "plan_extent_offset_tests.rs"]
+mod offset_tests;

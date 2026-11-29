@@ -10,6 +10,9 @@ pub enum MixMode {
     Composite(D2D1_COMPOSITE_MODE),
     /// `ID2D1DeviceContext6::BlendImage` のブレンド（26 種・`MULTIPLY`〜`DIVISION`）。
     Blend(D2D1_BLEND_MODE),
+    /// 下の画素とこのブレンドで混ぜた答えを、下の画素へ `SOURCE_ATOP` で閉じる。
+    /// 合成の後の α は下の画素のまま。描く時点の下の画素（同じ層の中で先に描いた画素）を読む。
+    BlendAtop(D2D1_BLEND_MODE),
 }
 
 impl Default for MixMode {

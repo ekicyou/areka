@@ -47,7 +47,7 @@ mod parse_tests;
 #[cfg(test)]
 mod validation_tests;
 
-pub use lexer::substitute_system_vars;
+pub use lexer::{property_var_name, property_var_names, substitute_system_vars};
 pub use model::{
     Anchor, CharCodeDrop, Choice, Instruction, JUMP_TAG_CARRIER, MARKER_COMMAND, NewLineRatio,
     RAISE_TAG_CARRIER, Read, ReadNote, SurfaceArg,

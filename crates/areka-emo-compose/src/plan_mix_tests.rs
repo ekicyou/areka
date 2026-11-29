@@ -12,6 +12,7 @@ use areka_parsers::shell::parse;
 use crate::bind::BindSet;
 use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem};
 use crate::method::ComposeMethod;
+use crate::method::{BlendKind, BlendMode, CompositeRule};
 use crate::normalized::Transform;
 use crate::pattern::{PatternFrame, PatternState};
 use crate::plan_test_support::{
@@ -164,14 +165,65 @@ fn element_words_map_to_mixes_with_first_as_source_over() {
     assert_eq!(
         s.still(0),
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            s.img("b.png", 1, 0, Mix::SourceAtop),
-            s.img("c.png", 2, 0, Mix::DestinationOver),
-            image(s.id("r.png"), 5, 6, Mix::Copy, Some(rect(5, 6, 4, 4))),
-            s.img("d.png", 0, 1, Mix::DestinationIn),
-            image(s.asis("k.png"), 1, 1, Mix::SourceOver, None),
-            s.img("e.png", 2, 2, Mix::SourceOver),
-            s.img("a.png", 3, 3, Mix::SourceOver),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("b.png", 1, 0, Mix::Composite(CompositeRule::SourceAtop)),
+            s.img(
+                "c.png",
+                2,
+                0,
+                Mix::Composite(CompositeRule::DestinationOver)
+            ),
+            image(
+                s.id("r.png"),
+                5,
+                6,
+                Mix::Composite(CompositeRule::BoundedSourceCopy),
+                Some(rect(5, 6, 4, 4))
+            ),
+            s.img("d.png", 0, 1, Mix::Composite(CompositeRule::DestinationIn)),
+            image(s.asis("k.png"), 1, 1, Mix::SOURCE_OVER, None),
+            s.img("e.png", 2, 2, Mix::SOURCE_OVER),
+            s.img("a.png", 3, 3, Mix::SOURCE_OVER),
+        ]
+    );
+}
+
+/// 正規の名の行もその規則で並び、範囲の切り抜きは `d2d-bounded-source-copy` だけに付く。
+#[test]
+fn canonical_words_map_to_their_rules_and_only_bounded_copy_is_ranged() {
+    let s = Scene::new(
+        "charset,UTF-8\nsurface0\n{\n\
+         element0,overlay,a.png,0,0\n\
+         element1,d2d-source-copy,r.png,1,1\n\
+         element2,d2d-bounded-source-copy,r.png,2,2\n\
+         element3,blend-multiply,b.png,0,0\n\
+         element4,d2d-screen-source-atop,b.png,0,0\n\
+         }\n",
+    );
+    assert_eq!(
+        s.still(0),
+        [
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("r.png", 1, 1, Mix::Composite(CompositeRule::SourceCopy)),
+            image(
+                s.id("r.png"),
+                2,
+                2,
+                Mix::Composite(CompositeRule::BoundedSourceCopy),
+                Some(rect(2, 2, 4, 4))
+            ),
+            s.img(
+                "b.png",
+                0,
+                0,
+                Mix::Blend(BlendMode::new(BlendKind::Multiply))
+            ),
+            s.img(
+                "b.png",
+                0,
+                0,
+                Mix::Blend(BlendMode::atop(BlendKind::Screen))
+            ),
         ]
     );
 }
@@ -183,15 +235,21 @@ fn first_item_skips_missing_and_transparent_pictures() {
     assert_eq!(
         s.still(1),
         [
-            s.img("d.png", 0, 0, Mix::SourceOver),
-            s.img("d.png", 1, 1, Mix::DestinationIn),
+            s.img("d.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("d.png", 1, 1, Mix::Composite(CompositeRule::DestinationIn)),
         ]
     );
     assert_eq!(
         s.still(2),
         [
-            s.img("r.png", 0, 0, Mix::SourceOver),
-            image(s.id("r.png"), 1, 1, Mix::Copy, Some(rect(1, 1, 4, 4))),
+            s.img("r.png", 0, 0, Mix::SOURCE_OVER),
+            image(
+                s.id("r.png"),
+                1,
+                1,
+                Mix::Composite(CompositeRule::BoundedSourceCopy),
+                Some(rect(1, 1, 4, 4))
+            ),
         ]
     );
 }
@@ -203,8 +261,8 @@ fn first_asis_keeps_the_asis_picture() {
     assert_eq!(
         s.still(3),
         [
-            image(s.asis("k.png"), 0, 0, Mix::SourceOver, None),
-            s.img("a.png", 0, 0, Mix::SourceOver),
+            image(s.asis("k.png"), 0, 0, Mix::SOURCE_OVER, None),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
         ]
     );
 }
@@ -238,25 +296,25 @@ fn animation_frames_group_by_word_and_contents_in_id_order() {
     assert_eq!(
         plan.items,
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            s.img("c.png", 1, 2, Mix::SourceOver),
-            group(3, 4, Mix::DestinationIn),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("c.png", 1, 2, Mix::SOURCE_OVER),
+            group(3, 4, Mix::Composite(CompositeRule::DestinationIn)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
-            group(2, 2, Mix::SourceOver),
-            s.img("c.png", 0, 0, Mix::SourceOver),
-            s.img("d.png", 1, 1, Mix::DestinationIn),
+            group(2, 2, Mix::SOURCE_OVER),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("d.png", 1, 1, Mix::Composite(CompositeRule::DestinationIn)),
             PlanItem::GroupEnd,
-            group(0, 0, Mix::SourceAtop),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            group(0, 0, Mix::Composite(CompositeRule::SourceAtop)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::Fill {
                 rect: rect(4, 4, outline.w, outline.h)
             },
-            group(4, 4, Mix::SourceOver),
-            s.img("e.png", 1, 1, Mix::SourceOver),
+            group(4, 4, Mix::SOURCE_OVER),
+            s.img("e.png", 1, 1, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
-            image(s.asis("p100.png"), 5, 5, Mix::SourceOver, None),
+            image(s.asis("p100.png"), 5, 5, Mix::SOURCE_OVER, None),
         ]
     );
 }
@@ -273,9 +331,9 @@ fn first_frame_on_an_empty_surface_is_source_over() {
     assert_eq!(
         plan.items,
         [
-            s.img("c.png", 1, 1, Mix::SourceOver),
-            group(2, 2, Mix::DestinationIn),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            s.img("c.png", 1, 1, Mix::SOURCE_OVER),
+            group(2, 2, Mix::Composite(CompositeRule::DestinationIn)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
         ]
     );
@@ -300,17 +358,17 @@ fn groups_nest_and_positions_are_group_relative() {
     assert_eq!(
         plan.items,
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            group(3, 3, Mix::DestinationIn),
-            s.img("c.png", 0, 0, Mix::SourceOver),
-            group(2, 2, Mix::DestinationOver),
-            s.img("d.png", 0, 0, Mix::SourceOver),
-            s.img("e.png", 1, 0, Mix::SourceOver),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            group(3, 3, Mix::Composite(CompositeRule::DestinationIn)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
+            group(2, 2, Mix::Composite(CompositeRule::DestinationOver)),
+            s.img("d.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("e.png", 1, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupEnd,
-            group(3, 1, Mix::SourceOver),
-            s.img("e.png", 0, 0, Mix::SourceOver),
-            s.img("d.png", 1, 1, Mix::DestinationIn),
+            group(3, 1, Mix::SOURCE_OVER),
+            s.img("e.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("d.png", 1, 1, Mix::Composite(CompositeRule::DestinationIn)),
             PlanItem::GroupEnd,
         ]
     );
@@ -343,22 +401,22 @@ fn dressup_patterns_follow_the_same_rules() {
     assert_eq!(
         plan.items,
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            group(1, 1, Mix::DestinationIn),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            group(1, 1, Mix::Composite(CompositeRule::DestinationIn)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupBegin {
                 transform: Transform::translate(2, 2),
-                mix: Mix::Copy,
+                mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
                 range: Some(rect(2, 2, 4, 4)),
             },
-            s.img("r.png", 0, 0, Mix::SourceOver),
+            s.img("r.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
-            image(s.asis("p100.png"), 3, 3, Mix::SourceOver, None),
-            group(0, 0, Mix::SourceAtop),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            image(s.asis("p100.png"), 3, 3, Mix::SOURCE_OVER, None),
+            group(0, 0, Mix::Composite(CompositeRule::SourceAtop)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
-            s.img("c.png", 4, 4, Mix::SourceOver),
+            s.img("c.png", 4, 4, Mix::SOURCE_OVER),
         ]
     );
 }
@@ -371,9 +429,9 @@ fn first_dressup_pattern_is_copied_onto_the_base() {
     assert_eq!(
         plan.items,
         [
-            s.img("c.png", 0, 0, Mix::SourceOver),
-            group(1, 1, Mix::DestinationOver),
-            s.img("c.png", 0, 0, Mix::SourceOver),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
+            group(1, 1, Mix::Composite(CompositeRule::DestinationOver)),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
         ]
     );
@@ -435,11 +493,11 @@ fn a_nest_holding_a_non_source_over_nest_is_grouped() {
     assert_eq!(
         s.still(62),
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            group(1, 1, Mix::SourceOver),
-            s.img("c.png", 0, 0, Mix::SourceOver),
-            group(0, 0, Mix::DestinationIn),
-            s.img("e.png", 1, 1, Mix::SourceOver),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            group(1, 1, Mix::SOURCE_OVER),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
+            group(0, 0, Mix::Composite(CompositeRule::DestinationIn)),
+            s.img("e.png", 1, 1, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupEnd,
         ]
@@ -456,12 +514,12 @@ fn a_nest_holding_only_the_asis_black_is_drawn() {
     assert_eq!(
         s.plan(0, &BindSet::default(), &pattern).items,
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            group(1, 1, Mix::DestinationIn),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            group(1, 1, Mix::Composite(CompositeRule::DestinationIn)),
             PlanItem::Fill {
                 rect: rect(0, 0, outline.w, outline.h)
             },
-            group(0, 0, Mix::SourceOver),
+            group(0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupEnd,
         ]
@@ -475,8 +533,8 @@ fn asis_draws_pictures_that_are_fully_transparent_in_the_normal_form() {
     assert_eq!(
         s.still(90),
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            image(s.asis("t.png"), 1, 1, Mix::SourceOver, None),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            image(s.asis("t.png"), 1, 1, Mix::SOURCE_OVER, None),
         ]
     );
     let mut pattern = PatternState::default();
@@ -484,8 +542,8 @@ fn asis_draws_pictures_that_are_fully_transparent_in_the_normal_form() {
     assert_eq!(
         s.plan(0, &BindSet::default(), &pattern).items,
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            image(s.asis("t101.png"), 2, 2, Mix::SourceOver, None),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            image(s.asis("t101.png"), 2, 2, Mix::SOURCE_OVER, None),
         ]
     );
 }
@@ -502,8 +560,8 @@ fn asis_film_draws_the_asis_picture_of_the_current_frame() {
     assert_eq!(
         s.still(91),
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            image(frames[1], 0, 0, Mix::SourceOver, None),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            image(frames[1], 0, 0, Mix::SOURCE_OVER, None),
         ]
     );
 }
@@ -515,8 +573,8 @@ fn asis_element_row_pointing_to_a_face_draws_its_asis_picture() {
     assert_eq!(
         s.still(92),
         [
-            s.img("a.png", 0, 0, Mix::SourceOver),
-            image(s.asis("p100.png"), 1, 1, Mix::SourceOver, None),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            image(s.asis("p100.png"), 1, 1, Mix::SOURCE_OVER, None),
         ]
     );
 }
@@ -545,5 +603,5 @@ element0,overlay,b.png,0,0
 ";
     let s = Scene::new(&text);
     let items = s.still(0);
-    assert_eq!(items, vec![s.img("a.png", 0, 0, Mix::SourceOver); 64]);
+    assert_eq!(items, vec![s.img("a.png", 0, 0, Mix::SOURCE_OVER); 64]);
 }

@@ -129,6 +129,7 @@ smile,[0,1,2]
         aliases: vec![SurfaceAlias {
             key: super::model::AliasKey::new("smile".to_string()),
             ids: vec![0, 1, 2],
+            owner: super::model::AliasOwner::Character(1),
         }],
         animation_sort: None,
         collision_sort: None,
@@ -184,4 +185,19 @@ element1,replace,y.png,0,0
         }]
     );
     assert_eq!(text.shell, parse(input));
+}
+
+/// 崩れの文は崩れの出たファイルの名前を差し込め、名前を渡さない文は `surfaces.txt` を名指す。
+#[test]
+fn issue_message_names_the_file_it_came_from() {
+    let issue = ShellIssue::UnclosedAtEnd {
+        heading: "sakura.surface.alias".into(),
+        line: 3,
+    };
+    assert_eq!(
+        issue.message_in("alias.txt"),
+        "shell: alias.txt の 3 行目のブレス `sakura.surface.alias` が終わりまで閉じていないので中身を読まない"
+    );
+    assert_eq!(issue.message(), issue.message_in("surfaces.txt"));
+    assert!(issue.message().contains("surfaces.txt"));
 }

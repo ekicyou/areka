@@ -375,6 +375,7 @@ pub(crate) fn hash_draw(
     match mix {
         MixMode::Composite(c) => (0u8, c.0).hash(&mut state),
         MixMode::Blend(b) => (1u8, b.0).hash(&mut state),
+        MixMode::BlendAtop(b) => (2u8, b.0).hash(&mut state),
     }
     world.calc_hash(&mut state);
     state.finish()

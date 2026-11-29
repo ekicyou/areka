@@ -203,7 +203,7 @@
 # - **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events.rs` の
 #   `ALLOWED_EVENT_IDS`、引く側は `crates/areka-kanade/src/schedule/resources.rs` の
 #   `ALLOWED_RESOURCE_IDS`（`username` 1 件だけ）。`property.get`／`property.set` の担当は
-#   `property-query-channels`。
+#   `property-ipc-transport`。
 # - **共通 `note`**:
 #
 #   ```
@@ -8195,7 +8195,7 @@ SHIORI から値を引く項目ではない。
 [entry."ukadoc:list_shiori_event:property.get:1"]
 status = "absent"
 introduced = "2.7.85"
-owner = "property-query-channels"
+owner = "property-ipc-transport"
 priority = "D4"
 values = []
 links = [
@@ -8217,17 +8217,17 @@ note = """
 扱いの違い: この行は同じ群の他の 23 件と性格が違う。他の 23 件はベースウェアが場面に応じて一方向に
 知らせるか、ベースウェアが値を引くかのどちらかだが、この 2 件は外部からのプロパティの照会
 （activeghostlist(ゴースト名／パス／ID).ext）を起点として、ベースウェアがゴーストへ取り次ぐ往復の
-経路である。経路そのものの判断は property-query-channels が持つので、この行は owner に
+経路である。経路そのものの判断は property-ipc-transport が持つので、この行は owner に
 その spec の名前を書くだけとし、判断を上書きしない。
 テーマ: 付けない。要件 7.4 がテーマを付けない既定とする群である。外部からの拡張プロパティの照会を
 ベースウェアがゴーストへ取り次ぐ往復の口であって、無いと利用者がゴーストの何を失うかに areka の側か
-ら答えられないため。経路そのものの判断は property-query-channels が持つ。
+ら答えられないため。経路そのものの判断は property-ipc-transport が持つ。
 """
 
 [entry."ukadoc:list_shiori_event:property.set:1"]
 status = "absent"
 introduced = "2.7.85"
-owner = "property-query-channels"
+owner = "property-ipc-transport"
 priority = "D4"
 values = []
 links = [
@@ -8250,11 +8250,11 @@ note = """
 扱いの違い: この行は同じ群の他の 23 件と性格が違う。他の 23 件はベースウェアが場面に応じて一方向に
 知らせるか、ベースウェアが値を引くかのどちらかだが、この 2 件は外部からのプロパティの照会
 （activeghostlist(ゴースト名／パス／ID).ext）を起点として、ベースウェアがゴーストへ取り次ぐ往復の
-経路である。経路そのものの判断は property-query-channels が持つので、この行は owner に
+経路である。経路そのものの判断は property-ipc-transport が持つので、この行は owner に
 その spec の名前を書くだけとし、判断を上書きしない。
 テーマ: 付けない。要件 7.4 がテーマを付けない既定とする群である。外部からの拡張プロパティの照会を
 ベースウェアがゴーストへ取り次ぐ往復の口であって、無いと利用者がゴーストの何を失うかに areka の側か
-ら答えられないため。経路そのものの判断は property-query-channels が持つ。
+ら答えられないため。経路そのものの判断は property-ipc-transport が持つ。
 """
 
 [entry."ukadoc:list_shiori_event:rateofusegraph:1"]

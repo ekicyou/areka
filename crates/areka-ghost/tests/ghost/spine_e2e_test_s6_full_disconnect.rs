@@ -75,6 +75,7 @@ fn s6_full_disconnect_staged_teardown_terminates_all_five_actors_within_bound() 
         down_relay: down_relay_handle,
         choice_wake_relay: _,
         ticker: _,
+        prop_writes: prop_writes_handle,
         sylphya: _,
     } = handles;
 
@@ -137,4 +138,10 @@ fn s6_full_disconnect_staged_teardown_terminates_all_five_actors_within_bound() 
         "start-relay should terminate naturally once kanade's internally-held start_tx is \
          dropped as a consequence of kanade's actor thread exiting in step ②",
     );
+
+    join_bounded(
+        "③ prop-write-queue natural termination once kanade and dispatcher are gone",
+        prop_writes_handle,
+    )
+    .expect("prop-write-queue should terminate once every holder of its sender has exited");
 }

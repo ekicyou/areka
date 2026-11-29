@@ -16,7 +16,7 @@ use areka_session::ghost_session::GhostSlot;
 /// 値が無い・名前の書式が読めないときの本文（SSP と同じ）。
 const NOT_FOUND: &str = "Cannot find such property name.";
 /// 置き場に実行系が無いときの本文（areka 独自）。
-const UNAVAILABLE: &str = "Property system is not available";
+pub(super) const UNAVAILABLE: &str = "Property system is not available";
 
 /// 置き場の実行系から読み、返る前にちょうど 1 回答える。
 ///

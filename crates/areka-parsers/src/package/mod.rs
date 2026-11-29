@@ -23,6 +23,7 @@ mod model;
 mod resolve_tests;
 
 mod resolve_bind;
+pub(crate) use resolve_bind::split_scope;
 #[cfg(test)]
 mod resolve_bind_tests;
 

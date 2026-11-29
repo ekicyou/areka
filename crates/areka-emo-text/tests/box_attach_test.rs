@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use areka_emo_compose::{BoxLayout, EmoWorld, fold_boxes};
 use areka_emo_present::{EmoPresenter, TargetId};
-use areka_emo_text::actor::{SurfaceKeyResolver, TextLayerRuntime};
+use areka_emo_text::actor::{SurfaceKeyResolver, SurfaceRef, TextLayerRuntime};
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextLayerConfig};
 use areka_parsers::shell::{parse, parse_boxes};
@@ -91,9 +91,11 @@ fn layout() -> BoxLayout {
 
 /// 偽の閉包: 数字ならその番号を表示。
 fn resolver() -> SurfaceKeyResolver {
-    Box::new(|key: &str| {
-        key.parse()
-            .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show)
+    Box::new(|_: &ActorKey, surface: SurfaceRef<'_>| match surface {
+        SurfaceRef::Key(key) => key
+            .parse()
+            .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show),
+        SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
     })
 }
 

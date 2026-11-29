@@ -143,6 +143,9 @@ pub enum CommandConsumer {
     ///
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bget_2cproperty_2c_30a4_30d9_30f3_30c8_540d_2c_30d7_30ed_30d1_30c6_30a3_540d_2c_30d7_30ed_30d1_30c6_30a3_540d_2c:1
     PropertyRead,
+    /// プロパティの書き込み `\![set,property,名前,値]` の担当（runtime の外の担当で、名前 `set` と
+    /// 第 1 引数 `property` で選別する）。
+    PropertySet,
     /// バルーンの寿命の受け口の担当消費者
     /// （[`BalloonLifecycleSink`](super::talk_lifecycle::BalloonLifecycleSink)）。名前だけでは
     /// 決まらず、第 1 引数が `balloontimeout` の `set` の出現だけを担当する（時間切れまでの待ち時間の
@@ -380,8 +383,9 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ),
         (areka_seriko::BIND_NOEVENT_COMMAND, None, Seriko),
         (areka_parsers::sakura::MARKER_COMMAND, None, TextLayer),
-        // プロパティの読み。受け口は runtime の外（areka_ghost）。
+        // プロパティの読み書き。受け口は runtime の外（areka_ghost）。
         ("get", Some("property"), PropertyRead),
+        ("set", Some("property"), PropertySet),
     ]
 };
 

@@ -299,7 +299,7 @@
 
 **sakura（parsers）**
 - **64. Raw と CharCodeDropped の字は元の綴りでなく、おおよその組み直し**（`sakura/decode.rs:533-539`・`:166-169`・`:200-201`・`:519-522`、`model.rs:77`「`raw` はタグの元の綴り」）。`\_u[]` → `\_u`、`\i["a,b"]` → `\i[a,b]`（2 引数に見える）、末尾の 1 字の `\` → `Raw("\\\\")`（原因＝`lexer.rs:201` が `Bare("\\")` と `\` 込みで持つ）。読むのは記録だけ（`compile.rs:410-414`・`:427`）。直し＝末尾の `\` は `Bare(String::new())`、doc を「おおよそ」に（または範囲で原文を切る）。
-- **65. 呼び手が 1 つずつの包みが 3 つ**（`sakura/decode.rs:491-498` `decode_passthrough_tag`・`:519-522` `decode_passthrough_bare`・`:527-530` `decode_passthrough_raw`、名は古いタスク「タスク 4.2 のシーム」から）。直し＝畳み込む（`decode_passthrough_bang` は呼び手 3 つなので残す。`.kiro/specs/property-query-channels/brief.md:25` はそれだけを名指す）。
+- **65. 呼び手が 1 つずつの包みが 3 つ**（`sakura/decode.rs:491-498` `decode_passthrough_tag`・`:519-522` `decode_passthrough_bare`・`:527-530` `decode_passthrough_raw`、名は古いタスク「タスク 4.2 のシーム」から）。直し＝畳み込む（`decode_passthrough_bang` は呼び手 3 つなので残す。`.kiro/specs/completed/property-query-channels/brief.md:25` はそれだけを名指す）。
 - **66. 字句の段が決して出さない形への守りの腕と、そこへ届くために手で字句を作るテスト**（`sakura/decode.rs:236-241`・`parse_noted_tests.rs:286-296`）。直し＝`Token::Shorthand.word` を 3 値の列挙にすれば消せる。残す 3 種: ①の気配（`decode.rs:236`「対象外の短縮語…への防御…`Raw` に留める」）。
 - **67. テストのモジュールの見出しが中身と合わない**（`sakura/decode_tests.rs:9`「ここでは検証しない」なのに `:318-556` で確かめる、`lexer_tests.rs:11-12` も同じ）。直し＝見出しを直す。
 

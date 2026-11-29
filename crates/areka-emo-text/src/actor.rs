@@ -191,11 +191,20 @@ impl ActorRender {
     }
 }
 
-/// `\s` の鍵を今のシェルで解決する閉包（結線が渡す・文字の層は seriko の型を名指ししない）。
+/// `\s` の鍵を、話し手のキャラクターの別名で今のシェルに解く閉包（結線が渡す）。
 ///
-/// 中身は結線の純関数（`resolve_for_text`）で、今のシェルの面の表に無い番号は
-/// [`SurfaceKeyOutcome::Unresolved`] を返す。
-pub type SurfaceKeyResolver = Box<dyn Fn(&str) -> SurfaceKeyOutcome>;
+/// 文字の層は seriko の型を名指ししない。中身は結線の純関数（`resolve_for_text`）で、
+/// 今のシェルの面の表に無い番号は [`SurfaceKeyOutcome::Unresolved`] を返す。
+pub type SurfaceKeyResolver = Box<dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome>;
+
+/// 閉包へ渡す面の指定（台本の `\s` の鍵か、解いた後の番号）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceRef<'a> {
+    /// 台本の `\s` の鍵。
+    Key(&'a str),
+    /// 別名を解いた後の面の番号。
+    Id(u32),
+}
 
 /// UI スレッド所有の集約ルート。
 ///
@@ -418,6 +427,7 @@ impl TextLayerRuntime {
             // 他コマンドは全域クリアを要さない。`Cursor` の warn-once は純粋層 `state.apply_cue` が担い、
             // `\s` の行き先への受け渡しは下段の `advance_state` が担う。
             CueCommand::Emote { .. }
+            | CueCommand::ShowSurface { .. }
             | CueCommand::Text(_)
             | CueCommand::Choice { .. }
             | CueCommand::Custom { .. }

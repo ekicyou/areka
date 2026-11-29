@@ -38,8 +38,7 @@ const CELL_Y: i64 = 2;
 const SEAM_X: u32 = 7;
 
 /// 下の面（左半分は不透明・右半分は透明と半透明の混ざり）とコマの面（四隅が透明・縁が半透明）、
-/// 隣り合う 2 つの element の面（外形は element の位置を足さないので、全透明の原寸の絵を最初に敷く。
-/// 左は不透明・右は左寄りが不透明で右寄りに半透明と透明が混ざる）。
+/// 隣り合う 2 つの element の面（左は不透明・右は左寄りが不透明で右寄りに半透明と透明が混ざる）。
 fn build_assets() -> (EmoWorld, AtlasTable) {
     let (bw, bh) = BASE_SIZE;
     let (cw, ch) = CELL_SIZE;
@@ -71,7 +70,6 @@ fn build_assets() -> (EmoWorld, AtlasTable) {
             surface(
                 SEAM_ID,
                 vec![
-                    elem("c.png", 0, 0),
                     Element {
                         layer: 1,
                         ..elem("l.png", 0, 0)
@@ -86,7 +84,6 @@ fn build_assets() -> (EmoWorld, AtlasTable) {
         vec![
             ("p.png", bw, bh, base),
             ("q.png", cw, ch, cell),
-            ("c.png", bw, bh, vec![0; (bw * bh * 4) as usize]),
             ("l.png", SEAM_X, bh, left),
             ("r.png", right_w, bh, right),
         ],

@@ -44,7 +44,7 @@ animation5.pattern0,overlay,50,0,0,0
 }
 ";
 
-const OVER: NestWord = NestWord::Mix(Mix::SourceOver);
+const OVER: NestWord = NestWord::Mix(Mix::SOURCE_OVER);
 
 fn world() -> EmoWorld {
     EmoWorld::build(&parse(SHELL))

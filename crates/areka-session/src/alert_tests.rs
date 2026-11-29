@@ -162,6 +162,7 @@ fn balloon_missing_lists_every_balloon_store() {
     let [a, b] = two_roots().map(|r| r.join("balloon"));
     let scene = AlertScene::BalloonMissing {
         balloon_stores: vec![a.clone(), b.clone()],
+        reason: "no_default_ghost",
     };
     let expected = format!(
         "バルーンが見つかりません。\n\
@@ -212,6 +213,7 @@ fn startup_scenes_keep_the_startup_title() {
         },
         AlertScene::BalloonMissing {
             balloon_stores: vec![abs("root").join("balloon")],
+            reason: "no_default_ghost",
         },
         AlertScene::StartupWindow {
             reason: "x".to_owned(),

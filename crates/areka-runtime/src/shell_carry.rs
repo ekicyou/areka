@@ -342,17 +342,11 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
     emit_shows(&mut sink, frame_now, shows);
 }
 
-/// 出す面ごとに `\s[面]` と同じ合図（起点はフレームの時刻・at 0・長さ 0）を送る（出さないものは送らない）。
+/// 出す面ごとに解いた面を出す合図（起点はフレームの時刻・at 0・長さ 0）を送る（出さないものは送らない）。
 pub(crate) fn emit_shows(sink: &mut impl CueSink, origin: TimePoint, shows: &[(u32, CarriedShow)]) {
     for &(scope, show) in shows {
         if let Some(id) = show.surface() {
-            sink.emit(cue(
-                origin,
-                scope,
-                CueCommand::Emote {
-                    key: id.to_string(),
-                },
-            ));
+            sink.emit(cue(origin, scope, CueCommand::ShowSurface { id }));
         }
     }
 }

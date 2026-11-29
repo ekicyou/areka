@@ -18,9 +18,9 @@
 //! - alias:     `KEY,[id,...]` → `SurfaceAlias { key(opaque), ids }`・重複キーは全保持。
 
 use super::model::{
-    AliasKey, Animation, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape,
-    DefRef, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, Shell, Surface,
-    SurfaceAlias, SurfaceAppend,
+    AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionName,
+    CollisionShape, DefRef, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern,
+    Shell, Surface, SurfaceAlias, SurfaceAppend,
 };
 use super::parse;
 
@@ -246,14 +246,17 @@ kero.surface.alias
             SurfaceAlias {
                 key: AliasKey::new("6".to_string()),
                 ids: vec![2106, 2206],
+                owner: AliasOwner::Character(1),
             },
             SurfaceAlias {
                 key: AliasKey::new("静観".to_string()),
                 ids: vec![10, 11],
+                owner: AliasOwner::Character(1),
             },
             SurfaceAlias {
                 key: AliasKey::new("6".to_string()),
                 ids: vec![3106, 3206],
+                owner: AliasOwner::Character(1),
             },
         ],
         // sort キーは本断片に無いため未指定。

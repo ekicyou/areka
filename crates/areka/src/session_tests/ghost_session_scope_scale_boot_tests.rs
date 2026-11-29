@@ -79,7 +79,13 @@ fn ghost_path(rig: &SwitchRig) -> Vec<(String, Vec<String>)> {
     publisher.set(asker.clone(), OWN_KEY.to_owned(), "A".to_owned());
     publisher.barrier().expect("sylphya が生きている");
     let (tx, rx) = mpsc::channel();
-    let mut sink = PropGetCueSink::new(runtime.sylphya_reader().clone(), asker, tx);
+    let (writes, _) = areka_ghost::prop_write_queue::spawn_prop_write_queue(
+        areka_ghost::prop_write_queue::ghost_layer_port(
+            runtime.sylphya_reader().clone(),
+            asker.clone(),
+        ),
+    );
+    let mut sink = PropGetCueSink::new(runtime.sylphya_reader().clone(), asker, tx, writes);
     let tokens: Vec<&str> = ["property", "OnScaleProbe"]
         .into_iter()
         .chain(NAMES)

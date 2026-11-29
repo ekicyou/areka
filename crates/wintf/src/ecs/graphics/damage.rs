@@ -406,12 +406,17 @@ fn scroll_check(
         return None;
     }
     let (sub_prev, sub_now) = (&prev[c.prev.clone()], &now[c.now.clone()]);
-    // `SOURCE_OVER` でない重ね方の件とまとめが無い
-    let unbounded = EntryKind::Draw { unbounded: true };
+    let unscrollable = |e: &DamageEntry| match e.kind {
+        EntryKind::Draw {
+            unbounded,
+            unscrollable,
+        } => unbounded || unscrollable,
+        _ => false,
+    };
     if sub_prev
         .iter()
         .chain(sub_now)
-        .any(|e| e.kind == unbounded || group(e))
+        .any(|e| unscrollable(e) || group(e))
     {
         return None;
     }

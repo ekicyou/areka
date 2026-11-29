@@ -9,7 +9,7 @@
 
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, ComposedSurface, Composer, EmoWorld, PatternState};
-use areka_parsers::shell::{AliasKey, DefRef, Shell, SurfaceAlias};
+use areka_parsers::shell::{AliasKey, AliasOwner, DefRef, Shell, SurfaceAlias};
 use bevy_ecs::world::World;
 use tracing::Level;
 
@@ -33,6 +33,8 @@ const BIND: u32 = 2000;
 const ALIAS_ONLY: u32 = 7000;
 /// どこにも無い番号。
 const ABSENT: u32 = 9999;
+/// 別名の表の持ち主（相方）。
+const KERO: u32 = 1;
 
 /// surface 1000（4×3 全不透明・着せ替え 2000 が surface 5000 を (0,0) に重ねる）と surface 5000
 /// （1×1 白）に、別名の表 `7000 → [1000]` を足したシェルの `(EmoWorld, AtlasTable)`。
@@ -53,6 +55,7 @@ fn build_assets() -> (EmoWorld, AtlasTable) {
         surfaces,
         appends: Vec::new(),
         aliases: vec![SurfaceAlias {
+            owner: AliasOwner::Character(KERO),
             key: AliasKey::new(ALIAS_ONLY.to_string()),
             ids: vec![BASE],
         }],
@@ -249,7 +252,7 @@ fn has_surface_is_true_only_for_raw_ids() {
         .get(&SHOWN)
         .expect("登録済み target")
         .emo_world
-        .resolve_alias(&ALIAS_ONLY.to_string());
+        .resolve_alias(KERO, &ALIAS_ONLY.to_string());
     assert_eq!(alias, Some(&[BASE][..]), "前提: 番号 7000 は別名の表に在る");
 
     assert_eq!(presenter.has_surface(SHOWN, BASE), Some(true));
@@ -374,14 +377,13 @@ fn alias_snapshot_and_surface_ids_copy_the_built_assets() {
     });
     let (aliases, ids, no_aliases, no_ids) = copies;
 
-    assert_eq!(
-        aliases,
-        Some(std::collections::BTreeMap::from([(
-            ALIAS_ONLY.to_string(),
-            vec![BASE]
-        )])),
-        "別名の表は組んだ資産どおり"
+    let mut expected = areka_emo_compose::SurfaceKeys::default();
+    expected.insert(
+        AliasOwner::Character(KERO),
+        ALIAS_ONLY.to_string(),
+        vec![BASE],
     );
+    assert_eq!(aliases, Some(expected), "別名の表は組んだ資産どおり");
     assert_eq!(
         ids,
         Some(std::collections::BTreeSet::from([BASE, PART])),

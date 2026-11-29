@@ -247,11 +247,14 @@ mod scope_rect {
         let (tx, rx) = mpsc::channel();
         {
             let runtime = runtime_of(&rig.world);
-            let mut sink = PropGetCueSink::new(
-                runtime.sylphya_reader().clone(),
-                ghost_asker_id(&runtime.mount().shiori.dir),
-                tx,
+            let asker = ghost_asker_id(&runtime.mount().shiori.dir);
+            let (writes, _) = areka_ghost::prop_write_queue::spawn_prop_write_queue(
+                areka_ghost::prop_write_queue::ghost_layer_port(
+                    runtime.sylphya_reader().clone(),
+                    asker.clone(),
+                ),
             );
+            let mut sink = PropGetCueSink::new(runtime.sylphya_reader().clone(), asker, tx, writes);
             let tokens: Vec<&str> = ["property", "OnRectProbe"]
                 .into_iter()
                 .chain(NAMES)

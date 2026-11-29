@@ -687,7 +687,6 @@ pub(super) fn build_balloon() -> (EmoWorld, AtlasTable) {
         Surface {
             targets: vec![areka_parsers::shell::AppendTarget::Single(0)],
             elements: vec![
-                balloon_element(0, "frame.png", 0),
                 balloon_element(1, "fin.png", 0),
                 balloon_element(2, "end.png", 4),
             ],
@@ -702,15 +701,6 @@ pub(super) fn build_balloon() -> (EmoWorld, AtlasTable) {
         },
     ];
     let mut dec = MemoryDecoder::new();
-    // 外形は element の原寸で決まる（置いた X は足さない）ので、8×4 の全透明の枠を敷いて横に並べる。
-    dec.insert(
-        Path::new(BALLOON_BASE).join("frame.png"),
-        8,
-        4,
-        32,
-        vec![0; 128],
-        true,
-    );
     film(
         &mut dec,
         "fin.png",

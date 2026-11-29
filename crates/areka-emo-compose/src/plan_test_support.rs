@@ -702,13 +702,10 @@ pub(crate) fn component_of<T: Component>(world: &World, id: u32) -> Option<&T> {
 ///
 /// (1) surface id 昇順（`SurfaceIndex` のキーを整列＝`EmoWorld::surface_ids` と同じ決定的順）に
 /// `(id, SurfaceMaster)` を集める。`SurfaceMaster` は `PartialEq`（element/collision/animation の
-/// 深い等価）。(2) alias は `AliasMap`（`BTreeMap`＝キー順が決定的）を丸ごと複製する。
-/// この2値が等しければ、公開クエリ（`surface(id)`／`resolve_alias(key)`／`surface_ids()`）越しに
+/// 深い等価）。(2) alias は `AliasMap`（`SurfaceKeys`＝キー順が決定的）を丸ごと複製する。
+/// この2値が等しければ、公開クエリ（`surface(id)`／`resolve_alias(character, key)`／`surface_ids()`）越しに
 /// 観測できる内容がバイト等価であることを意味する。
-pub(crate) type FoldSnapshot = (
-    Vec<(u32, SurfaceMaster)>,
-    std::collections::BTreeMap<String, Vec<u32>>,
-);
+pub(crate) type FoldSnapshot = (Vec<(u32, SurfaceMaster)>, crate::surface_keys::SurfaceKeys);
 
 /// 素の `World`（`fold_shell_with` 直呼び）から決定性比較用スナップショットを抽出する。
 pub(crate) fn snapshot_world(world: &World) -> FoldSnapshot {
@@ -726,7 +723,6 @@ pub(crate) fn snapshot_world(world: &World) -> FoldSnapshot {
             )
         })
         .collect();
-    // alias は BTreeMap ゆえ複製すればキー順まで決定的。
     let aliases = world.resource::<AliasMap>().0.clone();
     (surfaces, aliases)
 }

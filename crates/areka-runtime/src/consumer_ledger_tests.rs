@@ -286,6 +286,10 @@ fn canonical_builds_without_duplicate() {
         ledger.consumer_of("get", Some("property")),
         Some(CommandConsumer::PropertyRead)
     );
+    assert_eq!(
+        ledger.consumer_of("set", Some("property")),
+        Some(CommandConsumer::PropertySet)
+    );
 
     // 正準台帳の全行が共存する下でも一意性は保たれる: 既登記の組 bind の再登記は Duplicate で
     // 検出される。

@@ -629,7 +629,7 @@ fn resolve_origin_component(
 | 5.5（`\f[align]`／`\f[valign]`／下線の縦書き写像・SC1 の継承） | `.kiro/specs/areka-P0-text-decoration-canon/brief.md`（59 行） | ✅ | ✅ :20（align／valign／underline を核 17 項目として列挙）・:21／:33／:59（SC1 は bvc 裁定を継承し再審議しない） |
 | 5.5（矢印の縦書き再解釈） | `.kiro/specs/balloon-canon-residue/brief.md`（75 行） | ✅ | ✅ :11 の項目 1 に「追加軸（2026-08-27・bvc 討議 5 から登記）」として `arrow0`／`arrow1` の右／左再解釈が第 3 軸で追記済み |
 | 7.5（`.vertical` の導出規則を bvc 参照で収載・balloon.scope 族 19 項目の全列挙） | `.kiro/specs/currentghost-property-tree/brief.md`（59 行） | ✅ | ✅ :24（導出規則を bvc Requirement 2／7／9 参照で収載）・:23（17 リーフ＋`balloon.汎用`＋`balloon.count`＝19 項目を全列挙） |
-| 7.3（照会経路） | `.kiro/specs/property-query-channels/brief.md`（76 行） | ✅ | ✅ :14-22 に正典 6 経路を表で列挙 |
+| 7.3（照会経路） | `.kiro/specs/completed/property-query-channels/brief.md`（76 行） | ✅ | ✅ :14-22 に正典 6 経路を表で列挙 |
 | 8.4（同族の実導出の着地先） | `currentghost-property-tree`（同上） | ✅ | ✅ 上記 :23 の 19 項目に `validwidth`／`validheight`／`lines` および `.initial` 変種が含まれる |
 
 **再検証の記録（2026-08-28〜29・タスク 6.1 ＝着手時／DD8 前半）**

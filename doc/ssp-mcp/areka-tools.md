@@ -1,6 +1,6 @@
 # areka 独自の MCP ツール（2026-10-10 時点）
 
-SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script` の 1 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
+SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property` の 2 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 
 - **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
@@ -8,12 +8,12 @@ SSP の MCP サーバに無く、areka だけが出すツールの約束の正�
 ## ⑴ 独自のツールとは
 
 - SSP に無い、areka だけのツール。名前に接頭辞は付けない（`check_script` のまま）。
-- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 11 本で、11 本目が `check_script`）。先頭の 10 本の定義と並びは SSP 2.9.05 の `tools/list`（[tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)）と同じのまま変えない。
+- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 12 本で、11 本目が `check_script`・12 本目が `set_property`）。先頭の 10 本の定義と並びは SSP 2.9.05 の `tools/list`（[tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)）と同じのまま変えない。
 - 引数の検査・`ghost_name` の解決・答えの待ちの上限・記録は、SSP と同じ 10 本と同じ規則で動く。
-  - 引数が `inputSchema` に合わない（必須が無い・型が違う）→ JSON-RPC の `-32602`。11 本に無い名前も `-32602`。
+  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。12 本に無い名前も `-32602`。
   - `ghost_name` を省くと起動中の 1 体が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
   - 10 秒のうちに答えが出なければ `NG:areka did not respond within 10 seconds`、終了の途中なら `NG:areka is shutting down`（どちらも `isError: true`）。
-- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
+- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
 
 ## ⑵ `check_script` の引数と結果
 
@@ -151,11 +151,12 @@ OK:4 diagnostics
 | 項目 | areka | SSP |
 |---|---|---|
 | `check_script` | 在る（`tools/list` の 11 本目） | 無い |
+| `set_property` | 在る（`tools/list` の 12 本目） | 無い |
 | 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![raise,…]` は `unknown_command`） | — |
 | 台本の誤りを知る方法 | 再生する前に `check_script` で知る。再生中の誤りは、`sakurascript`・`raise_event` の `strict` でエラーログへ残す（⑺） | `sakurascript` などの `strict` で、再生中の誤りをエラーログへ残す |
 | 種類の名前と文面 | ⑶ のとおり。strict の記録（⑺）も同じ名前と文面 | strict の記録は `[GHOST/Script] surface not found (99999) at position 2 : <その位置から台本の終わりまで>` の形で、areka と違う（⑺ の「SSP の strict との違い」） |
 
-- SSP と同じ 10 本の答えは、`check_script` が増えても変わらない（SSP 向けの道具からは、11 本目が増えたことだけが見える）。
+- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目・12 本目が増えたことだけが見える）。
 
 ## ⑹ あとからツールを 1 本足す手順
 
@@ -168,7 +169,7 @@ OK:4 diagnostics
 | 追記 | `crates/areka-mcp/src/tools/mod.rs` | `pub mod`・`ToolCall` の変種と `name` の腕・`OWN_TABLE` の 1 行（表の長さの数も 1 増やす） |
 | 追記 | `crates/areka/src/mcp/mod.rs` | `mod`・`dispatch` の腕 1 本（`ghost_name` を解決するなら `resolved!` を通す） |
 | 追記 | `crates/areka-mcp/src/handler.rs` | `INSTRUCTIONS` にツールの名前を足す |
-| 追記 | `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` | 本数（11 → 12）と名前の並び |
+| 追記 | `crates/areka-mcp/src/tools/tools_own_tests.rs`・`tools_own_socket_tests.rs` | 本数（今の本数 → 1 つ増やす）と名前の並び |
 | 追記 | `doc/ssp-mcp/areka-tools.md`（この文書） | ツールの節 |
 | 触らない | `TABLE`・`entrances`・`tools_tests.rs`・`tools_socket_tests.rs`・`registry.rs`・`bridge.rs`・`help.rs`・`dispatch.rs`・`server.rs` | — |
 
@@ -304,3 +305,80 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | seriko の知らないシェル系の合図 | 到来しない守りの枝 |
 | 表示の層の装着前の宛先（`presenter/show.rs`） | 台本の誤りでない |
 | `\f` の値の誤り（`BadValue`） | `check_script` と同じく診ない |
+
+## ⑻ `set_property` の引数と結果
+
+名前を指定して、宛先のゴーストの値を 1 つ書く。`get_property` の対になる書きの口で、書いた値は `get_property` で読み返せる。書いてよい名前かどうかは areka の値の置き場（sylphya）の鍵の表が決め、MCP の側では名前で許したり断ったりしない。
+
+- **areka の根拠**: 定義・引数・層の名前は `crates/areka-mcp/src/tools/set_property.rs`、答えを作る処理は `crates/areka/src/mcp/set_property.rs`、書いてよいかの判断と断りの理由は `crates/areka-sylphya/src/keytable.rs`（`KEY_TABLE`・`rule_of`）と `crates/areka-sylphya/src/kvs.rs`（`Kvs::set`）。
+- **文面の正本**: 下の答えの表が正本で、`crates/areka/src/mcp/set_property.rs` の文はこれを写したもの。兄弟のテスト（`set_property_tests.rs`）がこの表を読み、写しの答えと突き合わせる。
+
+### 引数
+
+| 名前 | 型 | 必須 | 意味 |
+|---|---|---|---|
+| `property_name` | 文字列 | 必須 | 書く名前（`get_property` と同じ名前）。手直しせずに値の置き場へ渡す（空の文字列もそのまま渡し、その結果で答える） |
+| `value` | 文字列 | 必須 | 書く値。空の文字列は空の値として書く（値を消す操作にはしない） |
+| `layer` | 文字列 | 任意 | 書く層。`app`・`ghost`・`shell`・`balloon` のどれか。省くか `null` なら `ghost` |
+| `ghost_name` | 文字列 | 任意 | 宛先のゴースト（`get_property` と同じ意味）。省くと起動中の 1 体 |
+
+### 答えの文
+
+列「本文」の `<layer>` は書いた層の名前（`layer` の 4 つのどれか）。「断った」の理由は、値の置き場が断ったと分かった後に、公開の鍵の表（`rule_of`）を引き直して読む（判断ではなく説明）。
+
+<!-- set-property-answers:begin -->
+
+| 場合 | isError | 本文 |
+|---|---|---|
+| 書けた | false | `OK:written to the <layer> layer` |
+| 断った・運行の命令として予約された名前 | true | `NG:this property cannot be written by name (reserved as a runtime command)` |
+| 断った・areka の中の決まった書き手だけが書く名前 | true | `NG:this property cannot be written by name (only areka itself writes it)` |
+| 断った・書けない正準の語彙 | true | `NG:this property cannot be written by name (a canonical name that cannot be set)` |
+| 断った・理由が引けない | true | `NG:this property cannot be written by name` |
+| 書けなかった | true | `NG:failed to write the property` |
+| 控えた | true | `NG:areka is running read-only; nothing was written` |
+| 実行系が無い | true | `NG:Property system is not available` |
+| 引数の誤り | — | JSON-RPC の `-32602`（理由の文の例 `argument layer must be one of app, ghost, shell, balloon`） |
+| 宛先の誤り | true | `NG:Specified ghost is not active`・`NG:Cannot find active ghost from specified name`（⑴ と同じ） |
+| 時間切れ | true | `NG:areka did not respond within 10 seconds` |
+| 終了の途中 | true | `NG:areka is shutting down` |
+| ゴーストが替わった | true | `NG:Specified ghost is not active` |
+
+<!-- set-property-answers:end -->
+
+- **書けた**: 値が次の起動で残るかどうかは添えない（それは鍵の表の住み場所が決める）。
+- **断った**: 何も書かない。断った名前と問い手（宛先のゴーストの `shiori` のフォルダ）の分かる warn の記録が、値の置き場の側に全体でちょうど 1 件残る。MCP の側では重ねて記録しない。理由が引けない（値の置き場は断ったのに、鍵の表を引き直すと書ける名前になっている食い違い）ときだけ、MCP の側が error の記録を 1 件残す（`event = "mcp_set_property_reason_missing"`）。
+- **書けなかった**: 値の置き場の側が理由つきの記録（error か warn）を 1 件残すので、MCP の側では記録しない。
+- **控えた**: areka が読み取りだけで走っているので書かなかった。値の置き場の側は debug の記録しか残さないので、MCP の側が warn の記録を 1 件残す（`event = "mcp_set_property_withheld"`・欄 `ghost`・`property_name`・`layer`）。
+- **実行系が無い**: 宛先のゴーストに値の実行系が無い。warn の記録を 1 件残し、何も書かない。
+- **引数の誤り**: `property_name`・`value` が無い・型が文字列でない・`layer` が決まった値のどれでもないとき。areka の本体へ届かず、何も書かない。
+- **ゴーストが替わった**: 宛先を解いてから書きの結果が届くまでの間に、起動中のゴーストが替わった。「書けた」とは答えない。
+- 答えはどの場合も 1 回の呼び出しにちょうど 1 回。
+
+### 層ごとの寿命と見え方
+
+- `app`: すべてのゴーストから見える値。ゴーストを切り替えた後の `get_property` でも返り、areka を終えるまで残る。
+- `ghost`・`shell`・`balloon`: 宛先のゴーストの問い手の値。別のゴーストを宛先にした `get_property` の答えは変えない。宛先のゴーストの再読み込みか切り替えで消える。
+- 上の寿命は、今の鍵の表で名前で書ける名前（自由な名前・揮発の住み場所）のもの。
+
+### 重ねて読むことと読み返し
+
+`get_property` は層を重ねて読み、上の層（`balloon` → `shell` → `ghost` → `app` の順で前の層）の値が勝つ。書いた層より上の層に同じ名前の値があると、`get_property` は上の層の値を返す。`set_property` の答えは、そのときも書いた層を示したまま。
+
+### 書ける名前と覚える名前
+
+どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前だけで、名前で書けて次の起動でも残る（覚える値のファイルに住む）名前は無い。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
+
+### 途中で起きること
+
+- **時間切れで答えた後も書かれうる**: 10 秒で `NG:areka did not respond within 10 seconds` と答えた後も、areka が受け取った書きはそのまま書く（取り消しの仕組みは無い）。
+- **同じゴーストの再読み込みの途中**: 再読み込みの前後で宛先は同じゴーストのままなので、「ゴーストが替わった」とは答えない。古い値の置き場が止まっていれば `NG:failed to write the property`、止まる前に書けば「書けた」と答えた値が再読み込みで消える（`ghost` などの層の寿命のとおり）。
+- **切り替えの途中の `app` の書き**: 切り替えが始まってから古い値の置き場が止まるまでの間に書きが走ると、`NG:Specified ghost is not active` と答えても `app` の層の値は書かれていることがある。
+
+### SSP との違い
+
+| 項目 | areka | SSP |
+|---|---|---|
+| `set_property` | 在る（areka 独自のツール） | 無い |
+| 書いてよい名前 | areka の値の置き場の鍵の表が決める。書けない名前は `NG:` と理由で答える | — |
+| 書いた値の読み返し | `get_property` で読み返せる（層を重ねて読む） | — |

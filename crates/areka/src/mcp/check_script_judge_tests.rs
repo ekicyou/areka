@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use areka_parsers::sakura::parse_noted;
 use areka_runtime::strict_judges::ArekaStrictJudges;
+use areka_sakura::ActorKey;
 use areka_sakura::strict::{
     MSG_ANCHOR_REOPENED, MSG_ANCHOR_STRAY_CLOSE, MSG_ANCHOR_UNCLOSED, MSG_CHAR_CODE_DROPPED,
     MSG_DEFAULTED, MSG_IGNORED, MSG_MISSING_BALLOON, MSG_MISSING_SURFACE, MSG_UNCLOSED,
@@ -31,8 +32,9 @@ fn has(table: &[(u32, &[u32])], scope: u32, id: u32) -> Option<bool> {
 }
 
 impl SkinLookup for Table {
-    fn resolve_surface(&self, key: &str) -> SurfaceTarget {
-        self.resolver.resolve(key)
+    fn resolve_surface(&self, scope: u32, key: &str) -> SurfaceTarget {
+        self.resolver
+            .resolve(&ActorKey::from(scope.to_string()), key)
     }
     fn shell_has(&self, scope: u32, surface_id: u32) -> Option<bool> {
         has(self.shells, scope, surface_id)

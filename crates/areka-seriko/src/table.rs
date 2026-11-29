@@ -849,7 +849,7 @@ mod tests {
         // 駆動判定は 7 つの意味（下流 method ゲートの土台）。
         assert!(frames[0].method.is_implemented());
         assert!(frames[1].method.is_implemented());
-        assert!(!frames[2].method.is_implemented());
+        assert!(frames[2].method.is_implemented());
         assert!(frames[3].method.is_implemented());
         assert!(!frames[4].method.is_implemented());
     }

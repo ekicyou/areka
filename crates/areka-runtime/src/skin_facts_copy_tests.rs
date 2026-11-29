@@ -118,8 +118,8 @@ fn shell_swap_takes_payload_shells_and_keeps_balloons() {
         assert_eq!(facts.balloon_has(scope, 10), Some(false));
     }
     assert_eq!(facts.shell_has(2, 10), None, "窓の無いスコープは入れない");
-    assert_eq!(facts.resolve_surface("新"), SurfaceTarget::Show(11));
-    assert_eq!(facts.resolve_surface("今"), SurfaceTarget::Unresolved);
+    assert_eq!(facts.resolve_surface(1, "新"), SurfaceTarget::Show(11));
+    assert_eq!(facts.resolve_surface(1, "今"), SurfaceTarget::Unresolved);
 }
 
 /// バルーンの差し替え: 窓を持つスコープだけに荷物のバルーンが入り、シェルと別名表は今のまま。
@@ -134,5 +134,5 @@ fn balloon_swap_takes_payload_balloons_and_keeps_shells() {
         assert_eq!(facts.shell_has(scope, 5), Some(false));
     }
     assert_eq!(facts.balloon_has(2, 5), None, "窓の無いスコープは入れない");
-    assert_eq!(facts.resolve_surface("今"), SurfaceTarget::Show(2));
+    assert_eq!(facts.resolve_surface(1, "今"), SurfaceTarget::Show(2));
 }
