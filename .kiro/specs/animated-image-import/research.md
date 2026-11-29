@@ -1,0 +1,195 @@
+# ギャップ分析: animated-image-import
+
+- 対象: `.kiro/specs/animated-image-import/requirements.md`（要件 1〜8・討議 1〜9）
+- 測った main: `1e955df31`（棚卸㊻ `5abebc96` の上・spec の初期化のみ）
+- 手段: コードの読み（Grep／Read）。外部の依存は増えない見込みなので外部の調べはしていない。SSP の実測はしていない（下の「調べが要ること」に挙げる）。
+
+## 1. 要約
+
+- **読み手の形は変えなくてよい**。`Pattern.target` が欄 2 の原文を持っている（`import,foo.png,100,10,20` なら `target = "foo.png"`・待ち 100・X 10・Y 20 が今でも正しく入る）。`Pattern` を直書きする 22 ファイルは触らずに済む。直すのは「`import` の行の `surface_id` が 0 に化け、サーフェス 0 を指す辺として読まれている」所で、ここは `PatternWord` に 1 語足すだけで閉じられる見込み。
+- **今は黙って間違っている所がある**。`import` は 8 語のどれでもない（`PatternWord::Draw`）ので、`surface_id = 0` がサーフェス 0 を指す辺として 5 か所で読まれる（外形・循環の記録・ぶら下がりの記録・bind 専用の絵の判定・見える部品）。`always` か `bind` の animation に `import` があると、サーフェス 0 の大きさが外形に入る。
+- **動く絵の再生は element定義の側にしか無い**。`film.rs` の `decompose` は element定義の画像だけを子にする。`import` が使う時計・コマ・経過 0 の絵は、「子を指すコマ」にするか（A 案）、「コマの列へ広げる」か（B 案）を設計で選ぶ。B 案は interval・`always`・繰り返し回数を使わないこと・終わった後の絵・同じ画像の別々の動きを、今の animation の仕組みだけで満たせる。
+- **経過 0 のバグ（要件 6）は 2 か所で決まっている**。合成の `FilmSheet::rest`（`film.rs` の `sheet_of`）と、seriko の `always_visible(…, 0)`（`parts.rs` の `write_always`）。片方だけ直すと、0 より後で 100ms 未満の間も赤が残る。
+- 規模 M（10〜13 タスク）・危険度 中。触るファイルは brief の 2026-11-29 の節とほぼ同じ。`table.rs`（969 行）と `plan.rs`（882 行）は 1,000 行の上限に近い。
+
+## 2. 今の状態（確かめた事実）
+
+### 2.1 読み手（`crates/areka-parsers/src/shell/`）
+
+- `model.rs` 166〜183 行: `Pattern { index, method, surface_id: i64, target: String, wait, x, y }`。`target` の doc は「欄 2 の原文…8 語の相手の欄として下流が読む」。
+- `decode.rs` 449〜458 行: `pattern_target(fields)` が欄 2 の原文と、待ちを読む欄の位置（`tail`）を返す。欄 2 が `(` で始まり `)` を含まないときだけ継ぎ直すので、`import` のファイル名は `(` で始まらない限りそのまま `target` に入り、`tail = 3`。`surface_id` は `field_i64(fields, 2)` で、数でなければ 0（`decode.rs` 367〜372 行）。
+- ファイル名の比べ方: element定義の `ElementPath` も原文をそのまま持つ（`model.rs` 107 行・`decode.rs` 197 行）。atlas の鍵は `(SetId, rel_path)` の原文の一致（`atlas_bind.rs` 51〜52 行の `atlas.resolve(set, rel_path)`）。`import` の `target` を同じ文字列で渡せば、element定義と同じ規則になる（討議 5）。
+- 描画メソッドの語の比べ方の正本は `pattern_word.rs`（`canonical_method_name`・`same_canonical`・`pattern_word`）。8 語以外は `PatternWord::Draw`。
+
+### 2.2 `surface_id = 0` が辺として漏れる所（今の黙った誤り）
+
+`pattern_word(...) != PatternWord::Draw` で「欄 2 がサーフェスでない語」を外す門は次の 5 か所。どれも `import` を通してしまう。
+
+| 場所 | 今の振る舞い |
+|---|---|
+| `areka-emo-compose/src/plan_extent.rs` 202 行 | `always`・`bind` の animation の `import` の行が、サーフェス 0 を (X,Y) に置いたものとして外形に入る |
+| `areka-emo-compose/src/nesting.rs` 456 行 `pattern_edge` | サーフェス 0 への辺として循環の検査（`plan_issues.rs`）に入る。サーフェス 0 から戻る辺があると「循環」と記録される（ただし `UndrawnPattern` と同じ pattern なら 1 行に寄せられる） |
+| `areka-emo-compose/src/world.rs` 205 行 `dangling_pattern_targets` | サーフェス 0 が無いシェルでは「無い先を指す」と数える |
+| `areka-emo-atlas/src/manifest.rs` 97 行 `bind_only_paths` | サーフェス 0 が「bind でない animation から参照された」と数え、bind 専用の絵の判定を変える |
+| `areka-seriko/src/table_calls.rs` 55 行 `loop_frame` | `surface_id: 0`・`method: Unknown("import")` のコマを作る（描けない語なので描かれないが、表の上ではサーフェス 0 を指すコマ） |
+
+`plan_issues.rs` 74〜77 行の `undrawn` は `!is_implemented_name && edge.is_some()` で真になり、`shell_target.rs` 689〜699 行が「描けない描画メソッドの pattern を描かない」を `warn!` で出す（要件 1.6 で消す記録）。
+
+### 2.3 焼く一覧（`crates/areka-emo-atlas/src/manifest.rs`）
+
+- `ManifestDeriver::derive`（40〜68 行）は全部の面の `element.path` だけを鍵にする。`import` の `target` は載らない＝焼かれない。
+- 焼く側（`bake_with_limits`）は鍵ごとに画像を読み、動く絵ならコマを全部焼き、3 つの上限を効かせる（`animated-image-decode`）。`import` の画像を鍵に足せば、上限と「1 回だけ読む」（要件 2.3〜2.5）は今の仕組みのまま効く見込み。ただし上限を超えたときの記録が「どの element定義か」を前提にした文言なら、`import` の行（サーフェス・animation・pattern）を足す必要がある（下の調べ 6）。
+- バルーンも同じ `SurfaceSet` を通る（2.7）。
+
+### 2.4 動く絵の再生の今の道（c の答え）
+
+- 分解: `crates/areka-emo-compose/src/film.rs` の `decompose`（`EmoWorld::bind_atlas` の束縛の直後・`world.rs` 263〜266 行）。`ElementKind::Image` に束縛された絵で `atlas.animation(id)` が `Some` のものだけを `FilmSheet` にし、その element を `ElementKind::Film(FilmId)` に替える。`FilmId` は親の絵の `ElementId` の値＝**画像 1 つにつき鍵 1 つ**。
+- 表: `crates/areka-seriko/src/table.rs` 393〜436 行が、子 1 つにつき `LoopAnimation { id: 0, trigger: Always { period, laps: sheet.laps }, frames }` を作る。コマは `LoopFrame { surface_id: -1, picture: Some(絵), wait: 前のコマの待ち }`。
+- 時計: `PartClocks`（`parts.rs`）の鍵 `PartKey::Film(FilmId)`。子が見えるかは `NestTable::visible_parts` の `films`。
+- 欄と合成: `PatternState::set_film`（`pattern.rs`）→ `Cell::Picture` → `plan_always.rs` の `film_op` が `BlitOp` 1 つにする（`plan.rs` 275〜281 行・element定義の X,Y と描画メソッド）。合成は GPU（D2D）の描く計画にそのまま乗る。
+- 外形: `plan_extent.rs` 172〜181 行が、子は `FilmSheet::original` を element定義の X,Y に足して数える（`extent-element-offset` の着地後）。pattern定義の行は「指したサーフェスへ入る」だけで、絵を直接数える道は無い。
+- **`import` が今の道をそのまま使える所と使えない所**:
+  - 使える: 焼いた動く絵のコマ（atlas の `Animation`）・`BlitOp` で絵を置くこと・`overlay` の合成・画面／`dump_surface`／書き出しが同じ計画を読むこと（要件 4.4）。
+  - 使えない: 子の鍵が画像 1 つにつき 1 つ（同じ画像の element定義と `import` が同じ時計になる＝要件 3.9 に反する）・子の時計はファイルの回数を持つ（要件 3.4 に反する）・子は「置くだけで動く」`always` で、interval で始まらない（要件 3.6 に反する）・冒頭の待ちの置き場所が無い。
+
+### 2.5 ふつうの animation の終わりと始まる前（b の答え）
+
+- 一番上の再生は `looper.rs` の `put_top_play`（235〜298 行）、部品は `parts.rs` の同じ形。判定は `timeline.rs` の `frame_at`。
+  - **始まる前・最初の待ちの途中**（`FrameStatus::Pending`）: 欄を外す（`new_pattern.remove`）＝その animation の絵は描かれず、ベースが見える。
+  - **最後のコマに着いた**（`-1` で終わらない・`FinishedResidual`）: 最後のコマを欄に**残す**（「末尾残留」・再生だけ捨てて抽選に戻る）。次のきっかけで始め直すと、最初の待ちの間は欄が外れる（`Pending`）。
+  - **`-1` のコマに着いた**（`Stopped`）: 欄を外してベースへ戻る。
+- `always` は `always_at`（`timeline.rs` 193〜221 行）: 1 周目の最初の待ちの前は何も出さず、2 周目からは前の周の最後のコマを残す。欄が空（`Cell::Rest`）のときは合成が定義から経過 0 の pattern を描く（`plan_always.rs` の `always_rest_target`・`nesting.rs` の `rest_pattern`）。
+- 要件 3.7・4.3 との関係: 「始まる前と冒頭の待ちの間は描かない」は今の `Pending` と同じ。「終わった後」を今の規則に揃えると、**取り込んだ絵の最後のコマが残り続ける**（`-1` を書けば消える）。SSP がそうするかは測っていない（調べ 1）。
+
+### 2.6 経過 0 のコマ（d の答え）
+
+- 子のコマの待ちは「前のコマの出しておく時間」: `[0, d0, d1, …]`（`film.rs` 156 行・`table.rs` 395〜397 行）。「赤 0ms・緑 100ms・青 100ms」なら `[0, 0, 100]`。
+- 合成の側: `film.rs` の `sheet_of` が `rest: rest_index(waits)`（`nesting.rs` 63〜65 行「頭から続く待ち 0 のうち最後」）＝ 1（緑）。`plan_always.rs` の `film_op` は欄が空なら `frames[rest]` を描く。書き出し（欄が空）も同じ道。
+- seriko の側: `parts.rs` 232〜243 行の `write_always` が `always_visible(…, 0)` を「経過 0 の答え」とし、今の答えがそれと同じなら欄に載せない。`current_frame_index` は「待ち 0 のコマは同じ時刻を共有し後ろが勝つ」ので、経過 0 の答えも 1（緑）。
+- **2 か所は揃って直す必要がある**。合成の `rest` だけを 0（赤）にすると、seriko は経過 0 より後で 100ms 未満の間も「緑＝経過 0 の答えと同じ」と見て欄に載せず、合成が赤を描き続ける。手書きの `always`（`always_rest_target`）は `rest_pattern` が同じ「後ろが勝つ」規則なので、子だけを直すなら子の側の経過 0 の求め方を分ける形になる（要件 6.3・討議 8）。
+- 経過 0 より後（0 < t < 100ms）に SSP が赤を出し続けるか緑へ進むかは測っていない（調べ 2）。
+
+### 2.7 バルーンの面（e の答え）
+
+- バルーンは `areka-emo-present/src/balloon.rs` の `synthetic_surfaces_txt`（601〜610 行）が `surface{ID}` に `element0,overlay,{ファイル名},0,0` だけを書いた文を作り、同じ `areka_parsers::shell::parse` → `bake` → `EmoWorld::build` → `bind_atlas` を通る。seriko の表も同じ型（`looper_balloon_tests.rs`）。
+- **pattern定義の読み手・合成・seriko はシェルと同じ道**なので、`import` を足せばバルーンにも同じに効く。ただしバルーンの作者が pattern定義を書く道は今は無い（合成した文に animation の行が無い）。要件 4.6 の「通らない所は新しく道を作らない」（討議 7）と食い違いは無い。
+
+### 2.8 その他の土台
+
+- 描けるかの門: `method.rs` の `ComposeMethod::from_name` は `import` を `Unknown` にする（270〜278 行）。`is_implemented_name` も偽。
+- 網羅台帳: `doc/ukadoc-coverage/ledger/assets.toml` 7098 行の `import` の行は `status = "absent"`・`owner = ""`。
+- `doc/COMPAT_ARCHITECTURE.md` §8 は 124 行から。`import` の行は無い。
+- 行数: `table.rs` 969（中のテストを兄弟へ出す約束）・`plan.rs` 882・`nesting.rs` 530・`method.rs` 547・`manifest.rs` 478・`pattern_word.rs` 75・`table_calls.rs` 232・`plan_always.rs` 94。
+
+## 3. 要件と今の資産の対応
+
+| 要件 | 今の資産 | ギャップ |
+|---|---|---|
+| 1.1 欄 2 を文字列のまま | `Pattern.target` | 無し（読み手は保っている）。**Constraint**: `surface_id = 0` を辺として読む 5 か所を止める |
+| 1.2 待ち・X・Y | `pattern_target` の `tail` | 無し |
+| 1.3 ほかの語は不変 | `PatternWord` の門 | 無し（語を足しても 8 語の読みは変わらない） |
+| 1.4 欄 2 が空 | — | **Missing**: 記録と飛ばし |
+| 1.5 語の比べ方 | `canonical_method_name` | 無し（`pattern_word` に足せば同じ規則） |
+| 1.6 「描けない」記録を出さない | `plan_issues.rs` の `undrawn` | **Missing**: `import` を描ける語として門に通す |
+| 2.1 `import` だけの画像を焼く | `ManifestDeriver::derive` | **Missing**: pattern定義の `target` を鍵に足す |
+| 2.2 ファイル名の解き方 | `atlas.resolve(set, rel_path)` | 無し（同じ原文の一致を使う）。束縛の表（`(面, animation, pattern) → ElementId`）が **Missing** |
+| 2.3〜2.5 上限・1 回だけ | bake の上限・鍵の重複排除 | 記録の文言が element定義前提か **Unknown**（調べ 6） |
+| 3.1 全コマと待ち | atlas の `Animation` | 無し（読める） |
+| 3.2〜3.3 冒頭の待ち・丸めない・遅れの追いつき | `frame_at`・`always_at`（経過からの純関数） | 冒頭の待ちの置き場所が **Missing**（A 案は pattern の側・B 案は先頭のコマの待ち） |
+| 3.4〜3.6 interval だけで決める・回数を使わない | animation の引き金（`LoopTrigger`） | A 案では子の時計を interval に従わせる仕組みが **Missing**。B 案では今の引き金そのまま |
+| 3.7 終わった後 | `FinishedResidual`（最後のコマを残す） | SSP の振る舞いが **Unknown**（調べ 1） |
+| 3.8 並べて動かす | animation ごとの欄 | 無し |
+| 3.9〜3.10 同じ画像を別々に | `FilmId`＝画像 1 つに 1 つ | A 案では鍵の拡張が **Missing**。B 案では animation ごとの再生なので要らない |
+| 4.1 X,Y・`overlay` | `BlitOp`・`Transform::translate` | コマが絵を指す道（一番上と部品の両方の欄）が **Missing** |
+| 4.2 重なりの順 | `push_bind_layer` の animation-sort | 無し（animation の欄として合流すれば同じ規則） |
+| 4.3 始まる前は描かない | `Pending` → 欄を外す | 無し（ただし `always` の経過 0 は定義から描くので、`import` の行の経過 0 の絵を合成が描けるかは **Missing**） |
+| 4.4 画面・`dump_surface`・書き出し・クリックの透過 | 同じ描く計画を読む | 無し（計画に入れば揃う） |
+| 4.5 外形 | `plan_extent.rs` | **Missing**: `import` の行を絵の原寸＋X,Y で数える腕（討議 2） |
+| 4.6 バルーン | 同じ読み手・合成 | 無し（2.7） |
+| 5.1 無い・読めない | bake の誤り・束縛が `None` | **Missing**: 行ごとの `warn!`（面・animation・ファイル名・理由） |
+| 5.2 静止画 | `atlas.animation(id) == None` | **Missing**: 1 コマとして描く道と記録 |
+| 5.3〜5.4 混在・複数 | — | **Missing**（討議 1。B 案なら「番号の順に進む」が自然に出る） |
+| 5.5 読み込みのとき 1 回 | seriko の表を作るときの記録・`shape_issues` | 無し（同じ所で出せる） |
+| 6.1〜6.4 経過 0 の 1 枚目 | `FilmSheet::rest`・`write_always` | **Missing**: 2 か所を揃えて直す（2.6）。経過 0 より後の SSP の振る舞いが **Unknown**（調べ 2） |
+| 7.1〜7.3 §8・台帳 | §8 の表・`assets.toml` 7098 行 | 書き足し |
+| 8.1〜8.4 決定論のテスト | 注入の時刻・画素の檻（`plan_*_tests`・`film_tests`） | 足すだけ |
+
+## 4. 実装の道の案
+
+### A 案: 「子を指すコマ」（brief の申し送りの形）
+
+`import` の行を「動く絵の子を指すコマ」にし、子の時計・欄・経過 0・外形を `animated-image-playback` の仕組みで回す。
+
+- 足す所: `PatternWord` に `Import`・`PatternFrame`／`LoopFrame` に「子を指す」先・`PartKey::Film` の鍵に「どの (面, animation, pattern) が取り込んだか」を足す・`FilmSheet` を `import` 用に回数なしで作る・`NestTable::visible_parts` にコマから子への辺・`push_direct` のコマの腕・外形の腕・冒頭の待ちを pattern の側で持つ・子の時計を interval のきっかけで始めて 1 回で終える仕組み（`always` でない子）。
+- ✅ element定義の動く絵と同じ「子」という 1 つの形にそろう。部品の入れ子の中でも同じ。
+- ❌ 子の時計は今「置くだけで動く `always`」しか無く、interval（抽選・`runonce`・`bind`・台本から）で始まり 1 回で終わる子の時計は新しい。親の animation の再生と子の時計の 2 つの時計を揃える必要がある（冒頭の待ち・終わった後の絵・`-1`）。
+- ❌ 鍵の拡張は `PartKey` の利用者（`parts.rs`・`nesting.rs`・`pattern.rs`）に広がる。部品の組み直し `rebuild` が 2 段（`parts_trigger_tests.rs`）なので、どちらの段で子の時計を作るかも決める。
+
+### B 案: 「コマの列へ広げる」
+
+seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵のコマの数だけの `LoopFrame { picture: Some(絵), wait: … , x, y, method: Overlay }` に広げる（先頭のコマの待ち＝冒頭の待ち、2 枚目からはファイルのコマの待ち）。animation そのものの引き金・再生・欄で回す。
+
+- 足す所: `PatternWord` に `Import`・`table.rs`（または兄弟のファイル）で `import` の行を広げる腕（`loop_frame` は 1 行 1 コマなので、広げる口を別にする）・一番上と部品の欄で「絵を指すコマ」を運べるようにする（`PatternFrame` か欄の型に絵の番号の先を足す。部品の側は `write` が既に `picture` を見ている）・`push_direct` で絵の `BlitOp` を置く腕・`always` の経過 0 を定義から描く所（`always_rest_target`）が `import` の行を絵として描ける腕・外形の腕・束縛の表（`(面, animation, pattern) → ElementId` と絵のコマの列）。
+- ✅ interval・`always` の繰り返し・ファイルの回数を使わないこと・始まる前と終わった後の絵・`-1`・遅れの追いつき・抽選の対象から外す所が、**今の animation の仕組みのまま**効く（要件 3.2〜3.10 の多くが新しい仕組み無しで満たせる）。
+- ✅ 同じ画像を element定義と `import` で使っても、片方は子の時計・片方は animation の再生なので最初から別々（鍵を広げなくてよい）。
+- ✅ 混在と複数の `import`（討議 1）の仮定「番号の順に進み、取り込んだ絵を最後まで再生してから次へ」が、広げたコマの順として自然に出る。
+- ❌ 最後のコマの「出しておく時間」の置き場所が無い（コマ i の待ちは次のコマが持つ）。`always` の周期・次の pattern定義の始まり・`FinishedResidual` までの時間に最後のコマの待ちを入れるかは決めが要る（調べ 3）。
+- ❌ 合成が定義から描く経過 0（`always` の `Cell::Rest`）は seriko の表を見ないので、合成の側にも同じ広げ方（束縛の表）が要る。広げ方を 2 か所で持たないよう、束縛のときに 1 度だけ作った列を両方が引く形にする必要がある。
+- ❌ コマの数が多い動く絵では `LoopFrame` が増える（上限 `animated-image-decode` のコマの枚数に縛られるので青天井ではない）。
+
+### C 案: 混ぜる
+
+- 時間の進みは B 案（animation の再生）、絵の選び方は A 案の `FilmSheet` を `import` 用にも作って引く（コマの絵の番号と待ちの列を 1 つの定義から引く）。経過 0 のバグの直し（要件 6）は `FilmSheet` の経過 0 の求め方として A・B どちらでも同じ所。
+- ✅ 広げた列の正本を 1 つ（`FilmSheet` 相当）に置け、合成と seriko が同じ列を引ける。
+- ❌ `FilmSheet` の意味（「置くだけで動く子」）が広がるので、型を分けるか名前を変えるかを決める。
+
+### 経過 0 の直し（要件 6）の案（A・B・C 共通）
+
+- 6-1: 子の経過 0 を「最初のコマ」に固定する値を、`FilmSheet` と seriko の表の子の `LoopAnimation` の両方に持たせ、`write_always` の「経過 0 の答え」を子ではその値で比べる。手書きの `always` は `rest_pattern` のまま（要件 6.3）。
+- 6-2: 子のコマの待ちの並べ方を変える（例: 1 枚目の待ちが 0 のとき、経過 0 の答えを 1 枚目にする特別な見方を `always_at` に足す）。手書きの `always` と同じ関数を通るので、子だけに効かせる条件が要る。
+- どちらも、経過 0 より後（0 < t < 2 枚目の始まり）に何を出すか（調べ 2）で形が変わる。
+
+## 5. 規模と危険度
+
+- **規模: M**（10〜13 タスク）。読み手は語 1 つ・焼く一覧は鍵の追加・合成は絵を指すコマの腕と外形の腕・seriko は広げる腕か子の時計・経過 0 の直し・記録・§8・台帳・テスト。brief の見立て 10〜14 と合う。
+- **危険度: 中**。前例（`animated-image-playback` の子の仕組み）があり外部の依存は増えないが、時計の持ち方（A 案）か欄の型の拡張（B 案）がシェル全体の合成の鍵（`PatternState` は合成の覚えの鍵 `ComposeKey` の一部）に触れる。`import` を使わないシェルの画素が変わらないこと（要件 8.4）は今のテストが守る。
+
+## 6. 設計の段への申し送り
+
+### 6.1 決めること（議題の候補）
+
+1. **時間の進みの形**: A 案（子を指すコマ）・B 案（コマの列へ広げる）・C 案（広げる列の正本を子の定義に置く）のどれか。
+2. **`surface_id = 0` の漏れの止め方**: `PatternWord` に `Import` を足して 5 か所の門を 1 か所の正本で閉じるか、門ごとに `import` を外すか。前者なら `Pattern` の形は変わらず、`table_calls.rs` などの網羅の `match` に腕を 1 つ足すだけ（コンパイラが漏れを知らせる）。
+3. **最後のコマの出しておく時間**: 取り込んだ絵の最後のコマの待ちを、次の pattern定義・`always` の周期・終わりまでの時間に入れるか（ukadoc は黙っている）。
+4. **終わった後の絵**（討議 3）: 今の規則（最後のコマを残す・`-1` で消える）に揃えるか、取り込んだ絵は終わったら消すか。SSP の実測で決める。
+5. **経過 0 の直し方**（要件 6）: 6-1（子だけの経過 0 の値を両側に持つ）か 6-2（`always_at` に子だけの見方を足す）か。経過 0 より後の絵を SSP に合わせる。
+6. **欄の型の広げ方**: 一番上の欄（`PatternFrame`）にも「絵を指すコマ」を足すか、絵を指すコマは部品の欄（`Cell::Picture`）の形に寄せるか。`ComposeKey` の等価判定は同じ規則で保つ。
+7. **束縛の表の置き場所**: `(面, animation, pattern) → 絵のコマの列` を束縛のとき（`bind_atlas`）に 1 度だけ作り、合成（経過 0・外形）と seriko の表が同じ列を引くか。
+8. **静止画・壊れたコマ・待ちの合計が 0 の動く絵の扱い**: 静止画は 1 コマ（要件 5.2）。`film.rs` の `check` の `BrokenFrames`・`ZeroTotalDelay` に当たる絵を `import` でどう扱うか（1 枚目の静止画として描くか、描かずに記録か）。
+9. **外形**（討議 2）: 取り込んだ絵の原寸＋X,Y を、`always` と `bind` の animation だけ数えるか（今の pattern定義と同じ母集合）、どの interval でも数えるか。
+10. **記録の場所と文言**: 欄 2 が空（要件 1.4）・無い・読めない（5.1）・静止画（5.2）・上限（2.4）を、`shape_issues` の 1 行に寄せるか、seriko の表を作るときに出すか。どちらも読み込みのとき 1 回（5.5）。
+
+### 6.2 調べが要ること（Research Needed）
+
+1. SSP で `import` の animation が終わった後（`-1` が無い）に最後のコマが残るか消えるか（SSP の MCP で `dump_surface`）。
+2. SSP で 1 枚目の待ちが 0 の動く絵（element定義と `import`）の、経過 0 より後・2 枚目の始まりより前の絵。
+3. SSP で `import` の最後のコマの待ちの後に次の pattern定義が来るか（混在のとき）、`always` の周期に最後のコマの待ちが入るか。
+4. SSP で `import` の絵がサーフェスの大きさ（窓の大きさ）に入るか。
+5. SSP で混在・複数の `import` を含む animation の進み方（討議 1 の仮定の確かめ）。
+6. bake の上限を超えたとき・読めなかったときの今の記録の文言が element定義を前提にしているか（`areka-emo-atlas` の `BakeError` と呼び手の `warn!`）。`import` の行の情報（サーフェス・animation・pattern）を添える口があるか。
+7. 部品の組み直し `rebuild` の 2 段のどちらで `import` の時計（A 案）や広げた列（B 案）を作るか（`parts_trigger_tests.rs`）。
+
+### 6.3 触る見込みのファイル
+
+- 読み手: `crates/areka-parsers/src/shell/pattern_word.rs`（語 1 つ）。`model.rs`・`decode.rs` は doc の直しだけの見込み（`target` の doc に `import` を書く）。
+- 焼く一覧: `crates/areka-emo-atlas/src/manifest.rs`（`derive` に pattern定義の鍵・`bind_only_paths` は語の追加で自然に外れる）。
+- 合成: `crates/areka-emo-compose/src/{method.rs, plan.rs, plan_extent.rs, plan_always.rs, plan_issues.rs, nesting.rs, pattern.rs, film.rs, world.rs, atlas_bind.rs}`（案により一部）。
+- seriko: `crates/areka-seriko/src/{table.rs, table_calls.rs, parts.rs, looper_calls.rs, timeline.rs}`（案により一部・`table.rs` は中のテストを先に兄弟へ出す）。
+- 読み込みの入口の記録: `crates/areka-emo-present/src/shell_target.rs`（`import` の行の記録を足す場合）。
+- 文書: `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/assets.toml` 7098 行。
+- 表示の側（`draw_nodes.rs`）は触らない見込み（絵は `BlitOp` 1 つで計画に入る・GPU の描く道のまま）。
+
+## 7. 次の段
+
+- 要件の討議で 6.1 の 1・2・4・5 と討議 1〜9 を確かめる。SSP の振る舞いで決まる項（調べ 1〜5）は、議題に出す前に SSP の MCP で測る。
+- 要件が決まったら `/kiro-design animated-image-import` で設計へ進む。
