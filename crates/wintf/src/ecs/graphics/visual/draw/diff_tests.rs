@@ -705,6 +705,17 @@ fn range_free_needs_declaration_one_to_one_and_source_over() {
 }
 
 #[test]
+fn declared_dissolve_item_is_not_range_free() {
+    let at = Matrix3x2::translation(5.0, 5.0);
+    for mix in [
+        MixMode::Blend(D2D1_BLEND_MODE_DISSOLVE),
+        MixMode::BlendAtop(D2D1_BLEND_MODE_DISSOLVE),
+    ] {
+        assert!(!declared(at, NEAREST, mix, (1.0, 1.0)));
+    }
+}
+
+#[test]
 fn range_free_is_not_part_of_id_or_shape() {
     let at = Matrix3x2::translation(5.0, 5.0);
     let aabb = Aabb::new(0.0, 0.0, 10.0, 10.0).transform(at);

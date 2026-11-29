@@ -19,7 +19,7 @@ use areka_emo_compose::{BoxLayout, EmoWorld, fold_boxes};
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_emo_present::{EmoPresenter, TargetId};
 use areka_emo_text::actor::{
-    ResolvedBalloonText, SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding,
+    ResolvedBalloonText, SurfaceKeyResolver, SurfaceRef, TextLayerRuntime, TextSlotBinding,
 };
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextLayerConfig};
@@ -273,9 +273,11 @@ fn box_surface_reaches_the_wuc_tree_on_real_gpu() {
         actor: ActorKey::from("0"),
         place: TextPlace::Box(name),
     };
-    let resolver: SurfaceKeyResolver = Box::new(|key: &str| {
-        key.parse()
-            .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show)
+    let resolver: SurfaceKeyResolver = Box::new(|_, surface| match surface {
+        SurfaceRef::Key(key) => key
+            .parse()
+            .map_or(SurfaceKeyOutcome::Unresolved, SurfaceKeyOutcome::Show),
+        SurfaceRef::Id(id) => SurfaceKeyOutcome::Show(id),
     });
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     rt.set_box_layout(&mut world, layout, resolver, vec![]);

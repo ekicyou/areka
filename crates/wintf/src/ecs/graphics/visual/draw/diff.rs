@@ -318,6 +318,7 @@ pub(crate) fn item_entry(
         origin,
         range_free: range_independent
             && matches!(draw_method(mix, true), DrawMethod::Image(c) if c == D2D1_COMPOSITE_MODE_SOURCE_OVER)
+            && !unscrollable(mix)
             && !downscaling_hqc(linear, interpolation)
             && linear.map(f32::to_bits) == [1.0f32, 0.0, 0.0, 1.0].map(f32::to_bits)
             && origin.iter().all(|v| v.fract() == 0.0),
