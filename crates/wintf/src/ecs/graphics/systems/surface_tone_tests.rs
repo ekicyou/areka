@@ -2,13 +2,29 @@ use super::*;
 use crate::com::display_config::MonitorOutput;
 use crate::ecs::App;
 use crate::ecs::graphics::color::ComposeMode;
+use crate::ecs::graphics::composite::SurfaceComposite;
+use crate::ecs::graphics::visual::emit_test_support::{solid, warp_dc};
 use crate::ecs::graphics::{SurfaceGraphics, SurfaceGraphicsDirty};
 use crate::ecs::window::WindowHandle;
 use bevy_ecs::prelude::*;
 use log_capture_kit::count_levels;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use windows::Win32::Foundation::{E_FAIL, HWND};
+use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use windows_numerics::Matrix3x2;
+
+#[derive(Resource, Default)]
+struct Redraws(Vec<Entity>);
+
+fn collect_redraws(
+    changed: Query<Entity, Changed<SurfaceGraphicsDirty>>,
+    out: Option<ResMut<Redraws>>,
+) {
+    if let Some(mut out) = out {
+        out.0 = changed.iter().collect();
+    }
+}
 
 fn schedule() -> Schedule {
     let mut s = Schedule::default();
@@ -19,6 +35,7 @@ fn schedule() -> Schedule {
             update_output_white,
             resolve_surface_tone,
             retry_lost_present,
+            collect_redraws,
         )
             .chain(),
     );
@@ -130,4 +147,167 @@ fn unreadable_output_warns_and_draws_with_one() {
         world.get::<OutputMonitor>(window).map(|o| o.white_scale),
         Some(1.0)
     );
+}
+
+fn container() -> SurfaceComposite {
+    let dc = warp_dc();
+    let mut comp = SurfaceComposite::new(&dc, (4, 4)).expect("入れ物");
+    let list = solid(
+        D2D_RECT_F {
+            left: 1.0,
+            top: 1.0,
+            right: 3.0,
+            bottom: 3.0,
+        },
+        [0, 255, 0, 255],
+    )
+    .command_list;
+    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+        .expect("合成");
+    comp.mark_presented();
+    comp
+}
+
+fn with_container() -> (SurfaceGraphics, SurfaceGraphicsDirty) {
+    let mut s = SurfaceGraphics::default();
+    *s.composite_slot() = Some(container());
+    (s, SurfaceGraphicsDirty::default())
+}
+
+fn settled(world: &mut World) -> Schedule {
+    world.insert_resource(Redraws::default());
+    let mut s = schedule();
+    s.run(world);
+    s
+}
+
+fn redraws(world: &World) -> Vec<Entity> {
+    world.resource::<Redraws>().0.clone()
+}
+
+fn has_container(world: &World, e: Entity) -> bool {
+    world
+        .get::<SurfaceGraphics>(e)
+        .unwrap()
+        .composite()
+        .is_some()
+}
+
+#[test]
+fn compose_mode_change_drops_containers_of_root_and_descendants_and_requests_redraw() {
+    let mut world = World::new();
+    let root = world.spawn((ComposeMode::U8, with_container())).id();
+    let child = world.spawn((with_container(), ChildOf(root))).id();
+    let other = world.spawn(with_container()).id();
+    let mut s = settled(&mut world);
+
+    world.entity_mut(root).insert(ComposeMode::F16);
+    s.run(&mut world);
+
+    for e in [root, child] {
+        assert!(!has_container(&world, e));
+        assert_eq!(tone(&world, e).mode, ComposeMode::F16);
+        assert!(redraws(&world).contains(&e));
+    }
+    assert!(has_container(&world, other), "付けていない木は触らない");
+    assert!(!redraws(&world).contains(&other));
+}
+
+#[test]
+fn white_scale_change_keeps_container_unpresented_and_requests_redraw() {
+    let mut world = World::new();
+    let window = world
+        .spawn((
+            WindowHandle {
+                hwnd: HWND::default(),
+            },
+            OutputMonitor {
+                hmonitor: 1,
+                white_scale: 1.0,
+            },
+        ))
+        .id();
+    let owner = world.spawn((with_container(), ChildOf(window))).id();
+    let mut s = settled(&mut world);
+    let kept = world
+        .get::<SurfaceGraphics>(owner)
+        .unwrap()
+        .composite()
+        .unwrap();
+    assert!(kept.presented());
+    let bitmap = kept.bitmap().clone();
+
+    world.get_mut::<OutputMonitor>(window).unwrap().white_scale = 2.0;
+    s.run(&mut world);
+
+    let c = world
+        .get::<SurfaceGraphics>(owner)
+        .unwrap()
+        .composite()
+        .unwrap();
+    assert!(!c.presented());
+    assert_eq!(c.generation(), 1, "合成し直さない");
+    assert_eq!(c.bitmap(), &bitmap);
+    assert_eq!(c.tone().white_scale, 2.0);
+    assert!(redraws(&world).contains(&owner));
+}
+
+#[test]
+fn lost_present_requests_redraw_on_next_run_only_while_flagged() {
+    let mut world = World::new();
+    let owner = world.spawn(with_container()).id();
+    let mut s = settled(&mut world);
+    s.run(&mut world);
+    assert!(redraws(&world).is_empty());
+
+    world
+        .get::<SurfaceGraphics>(owner)
+        .unwrap()
+        .composite()
+        .unwrap()
+        .lose_present(&windows::core::Error::from(E_FAIL));
+    s.run(&mut world);
+    assert_eq!(redraws(&world), vec![owner]);
+}
+
+static NITS: AtomicU32 = AtomicU32::new(80);
+
+#[test]
+fn monitor_move_rereads_white_scale_and_logs_only_when_it_changed() {
+    let mut world = World::new();
+    world.insert_resource(App::new());
+    NITS.store(80, Ordering::SeqCst);
+    let calls = probe(&mut world, || {
+        Ok(MonitorOutput {
+            hdr: true,
+            sdr_white_nits: NITS.load(Ordering::SeqCst) as f32,
+        })
+    });
+    let window = world
+        .spawn(WindowHandle {
+            hwnd: HWND::default(),
+        })
+        .id();
+    let owner = world.spawn((with_container(), ChildOf(window))).id();
+    let mut s = settled(&mut world);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    world.resource::<App>().mark_output_tone_stale();
+    let ((), counts) = count_levels(|| s.run(&mut world));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(counts.info, 0, "倍率が同じなら info は出ない");
+
+    NITS.store(160, Ordering::SeqCst);
+    world.resource::<App>().mark_output_tone_stale();
+    let ((), counts) = count_levels(|| s.run(&mut world));
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(counts.info, 1);
+    assert_eq!(tone(&world, owner).white_scale, 2.0);
+    let c = world
+        .get::<SurfaceGraphics>(owner)
+        .unwrap()
+        .composite()
+        .unwrap();
+    assert!(!c.presented());
+    assert!(redraws(&world).contains(&owner));
 }
