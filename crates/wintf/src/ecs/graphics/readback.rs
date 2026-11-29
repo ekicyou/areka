@@ -25,6 +25,10 @@ use windows_numerics::Vector2;
 #[path = "readback_pending_tests.rs"]
 mod pending_tests;
 
+#[cfg(test)]
+#[path = "readback_f16_tests.rs"]
+mod readback_f16_tests;
+
 /// 1 画素の答え。透明の画素 `Pixel([0, 0, 0, 0])` と「画素なし」「読めない」を区別できる。
 ///
 /// 閾値を持たない（当たりかどうかは使い手が値で決める）。
