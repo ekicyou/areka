@@ -1,7 +1,7 @@
 //! 待たない全体の読み戻し（`enqueue_surface_read`）。実 GPU の装置で合成した入れ物を読む。
 
 use super::*;
-use crate::ecs::graphics::color::SurfaceTone;
+use crate::ecs::graphics::color::{SurfaceTone, linear_to_srgb};
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
@@ -113,7 +113,24 @@ fn compose(
 }
 
 fn surface(gpu: &Gpu, size: (u32, u32), fills: &[(D2D_RECT_F, D2D1_COLOR_F)]) -> SurfaceGraphics {
+    surface_in(gpu, size, fills, ComposeMode::U8)
+}
+
+/// 合成の色空間 `mode` の入れ物で `fills` を合成した描画面。
+fn surface_in(
+    gpu: &Gpu,
+    size: (u32, u32),
+    fills: &[(D2D_RECT_F, D2D1_COLOR_F)],
+    mode: ComposeMode,
+) -> SurfaceGraphics {
     let mut sg = blank(gpu, size);
+    let mut comp = SurfaceComposite::new(&gpu.dc, size).expect("入れ物");
+    comp.set_tone(SurfaceTone {
+        mode,
+        white_scale: 1.0,
+    })
+    .expect("合成の色空間の入れ物");
+    *sg.composite_slot() = Some(comp);
     compose(&gpu.dc, &mut sg, fills);
     sg
 }
@@ -278,9 +295,9 @@ fn promoted_descendant_overlay_matches_single_surface() {
 }
 
 #[test]
-fn promoted_descendant_is_stacked_before_rounding() {
-    // 8 ビットで層ごとに丸めてから重ねると赤は 252×(1-3/255)≈249、f16 のまま重ねて 1 回だけ丸めると
-    // 0.99×0.99×255≈250。1 枚に塗った描画面の読みとバイトで同じであること。
+fn promoted_descendant_is_stacked_in_the_compose_mode() {
+    // 赤 α=0.99 の上に黒 α=0.01 を重ねる。U8 は描くたびに 8 ビットへ丸め（252 → 249）、
+    // F16 は線形の値のまま重ねて読みで 1 回だけ丸める。どちらも 1 枚に塗った描画面の読みとバイトで同じ。
     const DEEP: D2D1_COLOR_F = D2D1_COLOR_F {
         r: 1.0,
         g: 0.0,
@@ -294,34 +311,48 @@ fn promoted_descendant_is_stacked_before_rounding() {
         a: 0.01,
     };
     let gpu = gpu();
-    let parent = surface(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), DEEP)]);
-    let child = surface(&gpu, (4, 4), &[(rect(0.0, 0.0, 4.0, 4.0), FAINT)]);
-    let whole = surface(
-        &gpu,
-        SIZE,
-        &[
-            (rect(0.0, 0.0, 8.0, 8.0), DEEP),
-            (rect(4.0, 0.0, 8.0, 4.0), FAINT),
-        ],
-    );
+    let scenes = [ComposeMode::U8, ComposeMode::F16].map(|mode| {
+        let parent = surface_in(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), DEEP)], mode);
+        let child = surface_in(&gpu, (4, 4), &[(rect(0.0, 0.0, 4.0, 4.0), FAINT)], mode);
+        let whole = surface_in(
+            &gpu,
+            SIZE,
+            &[
+                (rect(0.0, 0.0, 8.0, 8.0), DEEP),
+                (rect(4.0, 0.0, 8.0, 4.0), FAINT),
+            ],
+            mode,
+        );
+        (mode, parent, child, whole)
+    });
     let mut world = World::new();
     world.insert_resource(gpu.core);
-    let owner = world.spawn(parent).id();
-    world.spawn((
-        ChildOf(owner),
-        child,
-        SurfacePlacement(PlacementKind::Auto {
-            origin_px: (4, 0),
-            size_px: (4, 4),
-        }),
-        AutoPromotion::in_phase(Phase::Active),
-    ));
-    let single = world.spawn(whole).id();
-
-    let got = poll(&enqueue_surface_read(&world, owner).unwrap().unwrap());
-    let want = read_all(&mut world, single);
-    assert_eq!(at(&want, SIZE.0, 5, 1)[2], 250);
-    assert_eq!(got, want);
+    let mut answers = Vec::new();
+    for (mode, parent, child, whole) in scenes {
+        let owner = world.spawn(parent).id();
+        world.spawn((
+            ChildOf(owner),
+            child,
+            SurfacePlacement(PlacementKind::Auto {
+                origin_px: (4, 0),
+                size_px: (4, 4),
+            }),
+            AutoPromotion::in_phase(Phase::Active),
+        ));
+        let single = world.spawn(whole).id();
+        let got = poll(&enqueue_surface_read(&world, owner).unwrap().unwrap());
+        assert_eq!(got, read_all(&mut world, single), "{mode:?}");
+        answers.push(at(&got, SIZE.0, 5, 1)[2]);
+    }
+    let (r8, r16) = (answers[0], answers[1]);
+    assert_eq!(r8, 249, "U8 は描くたびに 8 ビットへ丸める");
+    let (c, a) = (DEEP.a * (1.0 - FAINT.a), DEEP.a + FAINT.a * (1.0 - DEEP.a));
+    let exact = (linear_to_srgb(c / a) * a * 255.0).round() as u8;
+    assert!(r16.abs_diff(exact) <= 1, "F16: got={r16} exact={exact}");
+    assert!(
+        r16.abs_diff(r8) > 1,
+        "F16={r16} が U8={r8} の丸めのつながりを避けていない"
+    );
 }
 
 #[test]

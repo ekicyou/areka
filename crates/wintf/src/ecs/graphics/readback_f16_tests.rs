@@ -1,4 +1,4 @@
-//! f16 の入れ物の 3 つの読み（1 画素・全体・待たない全体）の一致・控え・白の倍率への無関係（WARP）。
+//! 両方の合成の色空間の入れ物の 3 つの読み（1 画素・全体・待たない全体）の一致・控え・白の倍率への無関係（WARP）。
 
 use super::*;
 use crate::ecs::graphics::WucGraphicsResource;
@@ -150,14 +150,48 @@ fn three_reads_agree_on_every_pixel_in_both_compose_modes() {
 
 #[test]
 fn second_read_of_same_pixel_and_generation_skips_the_gpu() {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let (world, owner) = scene(mode);
+        let comp = comp(&world, owner);
+        let first = comp.read_pixel(3, 2).unwrap();
+        let reads = comp.gpu_reads();
+        assert_eq!(comp.read_pixel(3, 2).unwrap(), first, "{mode:?}");
+        assert_eq!(comp.gpu_reads(), reads, "{mode:?}");
+        comp.read_pixel(4, 2).unwrap();
+        assert_eq!(comp.gpu_reads(), reads + 1, "{mode:?}");
+    }
+}
+
+#[test]
+fn u8_reads_return_the_container_bytes_as_is() {
     let (world, owner) = scene(ComposeMode::U8);
     let comp = comp(&world, owner);
-    let first = comp.read_pixel(3, 2).unwrap();
-    let reads = comp.gpu_reads();
-    assert_eq!(comp.read_pixel(3, 2).unwrap(), first);
-    assert_eq!(comp.gpu_reads(), reads);
-    comp.read_pixel(4, 2).unwrap();
-    assert_eq!(comp.gpu_reads(), reads + 1);
+    let device = world.resource::<GraphicsCore>().d2d_device().unwrap();
+    let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+    // SAFETY: Windows API 境界。新しい DC の写し先へ入れ物を写して読むだけ。`bits` は `pitch` 刻みの `h` 行。
+    let raw = unsafe {
+        let dc = device
+            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+            .unwrap();
+        let staging = create_bitmap(
+            &dc,
+            SIZE,
+            intermediate_format(ComposeMode::U8),
+            D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        )
+        .unwrap();
+        staging.CopyFromBitmap(None, comp.bitmap(), None).unwrap();
+        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        let pitch = mapped.pitch as usize;
+        let rows = std::slice::from_raw_parts(mapped.bits, (h - 1) * pitch + w * 4);
+        let raw: Vec<u8> = (0..h)
+            .flat_map(|y| rows[y * pitch..y * pitch + w * 4].iter().copied())
+            .collect();
+        staging.Unmap().unwrap();
+        raw
+    };
+    assert!(raw.chunks(4).any(|p| p[3] != 0 && p[3] != 255));
+    assert_eq!(three_reads(&world, owner), raw);
 }
 
 #[test]
