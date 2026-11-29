@@ -221,7 +221,7 @@
   - _Depends: 8.1, 8.6_
   - _Dispatch: standard — 形式の引き方の置き換えと、合成の色空間を焼く口まで渡す配線_
   - _Requirements: 1.3, 1.4, 1.5, 2.4, 5.1_
-- [ ] 8.10 数で与える色を筆を作る所で合成の色空間へ入れる
+- [x] 8.10 数で与える色を筆を作る所で合成の色空間へ入れる
   - 最初に、数の色を筆や色にする所（emo-text の文字・影・飾り、emo-present の塗り、wintf の widget の筆の口のうちゴーストの木の節を描くもの）を `CreateSolidColorBrush` と `D2D1_COLOR_F` で引いて一覧にする。当たりの ID の描き先は通さない
   - どの所も 8.1 の筆の色の口を 1 回だけ通す（色を値として運ぶ所では sRGB のまま・シェルとバルーンの素材の色空間に依らない）
   - `F16` で #808080 の文字（字の中の不透明な画素）と塗りが読み戻しで 128（±1）に戻り、`U8` では今の答えのままであることのテストが緑
@@ -286,3 +286,4 @@
 - 8.6: シェルは `ShellTarget::set_compose_mode` で合成の色空間を受ける（読み込みの口の引数ではない）。8.7 は assets.rs と offline_dump/mod.rs の読み込みの直後に呼び、その道を通るテストで確かめる。8.4: `SurfaceGraphics::set_tone` を統合テストのため一時に pub にした。8.11 で根の `ComposeMode` を付ける形へテストを替え pub(crate) に戻す。
 - 8.8: 呼ぶ所は EmoWorld から LeafTone を引くが、根の wintf ComposeMode は 8.13 まで付かない。F16 を宣言したゴーストは 8.13 まで U8 の入れ物にガンマを外した葉を描く（暗く出る）。8.13 で表示と画面の外の根に同時に付ける。
 - 8.9: 数の色が合成の色空間に依るようになったら（8.10）、ViewboxExecutor::set_compose_mode は solid_brushes と brushes の控えも捨てる。
+- 8.10: emo-present の gpu_atlas の塗り（black_fill_with）は色の欄の無い固定の黒の下地で、brush_color を通しても両方の合成の色空間で黒のままなので通さない。Fill が色を持つようになったら通す。wintf の widget の筆はゴーストの木で使われないので通さない。

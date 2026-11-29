@@ -16,6 +16,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::IUnknown;
 use windows_numerics::Vector2;
 use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::ecs::color::brush_color;
 
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles};
 use super::record::LineInput;
@@ -429,7 +430,7 @@ impl ViewboxExecutor {
         }
         let brush = self
             .dc
-            .create_solid_color_brush(&color, None)
+            .create_solid_color_brush(&brush_color(color, self.compose), None)
             .map_err(device_err(what))?;
         #[cfg(test)]
         {

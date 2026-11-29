@@ -221,11 +221,13 @@ impl ViewboxExecutor {
         self.text_draw_options = options;
     }
 
-    /// 文字を焼く合成の色空間を替える（変われば焼いた絵を捨て、全部の行を焼き直す）。
+    /// 文字を焼く合成の色空間を替える（変われば焼いた絵と筆を捨て、全部の行を焼き直す）。
     pub fn set_compose_mode(&mut self, mode: ComposeMode) {
         if self.compose != mode {
             self.compose = mode;
             self.dots.clear();
+            self.solid_brushes.clear();
+            self.brushes.set_mode(mode);
             self.forget_lines = true;
         }
     }
