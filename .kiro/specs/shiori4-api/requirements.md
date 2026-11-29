@@ -64,12 +64,13 @@
 **Objective:** As a ゴーストの作者, I want SSP 向けの 32bit の `pasta.dll` を残したまま `pasta.x64.dll`・`pasta.arm64.dll` を同梱できること, so that 同じゴーストを SSP と areka の両方で、areka では手元の CPU に合う SHIORI で動かせる
 
 #### Acceptance Criteria
-1. When ゴーストを起動するとき, the areka shall descript.txt の `shiori` が指す名前から、shiori4 の名前の決まり（正本は shiori4）どおりに arch の接尾辞つきの候補を先に、接尾辞なしの名前を後に並べ、ゴーストの `ghost/master` に在る最初の候補を読む DLL に選ぶ。
+1. When ゴーストを起動するとき, the areka shall descript.txt の `shiori` が指す名前から、shiori4 の名前の決まり（正本は shiori4）どおりに arch の接尾辞つきの候補を先に、接尾辞なしの名前を後に並べ、ゴーストの `ghost/master` に在って今の機械で動かせる最初の候補を読む DLL に選ぶ（shiori4 の配布の決まりどおり、使えない候補は 1.7 で飛ばす）。
 2. When arm64 の Windows で起動するとき, the areka shall arm64 の候補の次に x64 の候補を試し、そのあと接尾辞なしの名前を試す（areka は x64 の helper をエミュレーションで起こせるため）。
 3. When 読む DLL を選んだとき, the areka shall そのファイルのヘッダの機械の種類（x64・arm64・x86）で起こす helper の arch を決める（接尾辞なしの名前は x86 とも x64 とも在りうるため、名前では決めない）。
-4. If 候補のどれもゴーストのフォルダに無い、またはヘッダの機械の種類が x64・arm64・x86 のどれでもない、または合う arch の helper が配布物に無いとき, the areka shall helper を起こさずにそのゴーストを読めなかったゴーストとして扱い、理由（選んだファイル・機械の種類）を記録に残し、SHIORI を読めなかったときの今の失敗の道（最初の起動・切り替えのそれぞれ）に乗せる。
+4. If 使える候補が 1 つも無い（どれもゴーストのフォルダに無い、または在る候補を全部 1.7 で飛ばした）、または選んだ DLL に合う arch の helper が配布物に無いとき, the areka shall helper を起こさずにそのゴーストを読めなかったゴーストとして扱い、理由（試した候補・飛ばした候補とその機械の種類・無かった helper）を記録に残し、SHIORI を読めなかったときの今の失敗の道（最初の起動・切り替えのそれぞれ）に乗せる。
 5. The areka shall DLL を選ぶ・機械の種類を確かめるために、areka の本体のプロセスで DLL を読み込まない。
 6. While descript.txt の `shiori` が接尾辞なしの 32bit の DLL だけを指すとき, the areka shall 今までどおり i686 の helper でそれを読む（今ある検体のゴーストの起動の形を変えない）。
+7. If ゴーストのフォルダに在る候補のヘッダが読めない、またはその機械の種類が x64・arm64・x86 のどれでもない、または今の機械で動かせない種類（x64 の機械での arm64）であるとき, the areka shall その候補を飛ばしたこと（ファイル・機械の種類）を警告として記録に残し、次の候補へ進む（shiori4 の配布の決まり。正本は shiori4）。
 
 ### Requirement 2: 1 つの helper で SHIORI の版を読み分ける
 **Objective:** As a ゴーストの作者, I want v4・v3 互換モード・従来の SHIORI/3.0 のどれで書いた DLL も同じ descript.txt の書き方で読まれること, so that 版ごとに別の設定を書かずに済む
@@ -152,7 +153,7 @@
 1. The areka shall SHIORI/3.0 の書き出しの DLL の要求と応答の運び方・文字コードの扱い（Charset での切り替え・forceencoding・`&#NNNN;`）・`load` のバイト列を変えない。
 2. When 本 spec の変更を入れたとき, the areka shall 今ある検体のゴースト（emo2 ほか、その時点の検体）が今までどおり起動し、挨拶し、終わることを確かめる。
 3. The areka shall `ShioriWiring::InProc`・COM の面・試験用の COM の DLL とその試験を消さずに残す（撤去は `shiori4-com-retire`）。
-4. The areka shall `crates/shiori-host32-host/src/client.rs` の、`IShiori` への写像を述べる注釈と要件の番号を名指す注釈を、今の道（kanade の窓口と helper の道）の言葉に書き直す。
+4. The areka shall `crates/shiori-host32-host/src/client.rs` の、`IShiori` への写像を述べる注釈と要件の番号を名指す注釈、および `crates/shiori-host32-host/src/shiori3.rs` の `Method` の説明に残る `IShiori` の語を、今の道（kanade の窓口と helper の道）の言葉に書き直す。
 
 ### Requirement 10: 決定論の試験で固定する
 **Objective:** As a areka の開発者, I want v4 の読み込みの道が実際の DLL とプロセスの境目を越えて試験で固まっていること, so that ② と ③ がこの道の上に安心して乗れる

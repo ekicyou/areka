@@ -254,11 +254,11 @@
 ### 10.5 開発の `target/debug` の helper の名前
 - **Sources Consulted**: `tools/sync-i686-helper.ps1`・`tools/test-all.ps1`・`tools/package.ps1`・`crates/areka-ghost/tests/ghost/common.rs`（`resolve_helper_exe`）・`crates/areka-session/src/boot_config.rs`（`default_helper_exe_path`）・`tools/perf/` の道具・`README.md`・`dist/README.txt`・`doc/testing.md`。
 - **Findings**: 全体の建ては `target/debug/shiori-host32-helper.exe` に今の機械の arch の helper を作り、最後の段が i686 版で上書きする。上書きの後は cargo が「建て直しは要らない」と見るので、このファイルを x64 の helper として当てにできない。今の名前 `shiori-host32-helper.exe` は道具と文書の 10 か所あまりが字面で持つ。
-- **Implications**: 試験と開発が使う今の機械の arch の helper は、i686 と同じく明示のターゲットで建てた置き場（`target/<ターゲット>/debug`）から取る。名前は未決の論点 1。
+- **Implications**: 試験と開発が使う helper は、どの arch も明示のターゲットで建てた置き場（`target/<ターゲット>/debug`）から取る。本体が探す名前は 3 つとも接尾辞つきにし、cargo の出力の名前（接尾辞なし）は cargo の置き場の中だけに残す＝道具が cargo の出力を上書きする所が無くなる（§12 の D10）。
 
 ### 10.6 `client.rs` の外の `IShiori` の語
 - **Findings**: `crates/shiori-host32-host/src/shiori3.rs` の `Method` の doc に「IShiori Get / Notify の wire 表現」が 1 行ある。要件 9.4 は `client.rs` を名指す。
-- **Implications**: 未決の論点 6。
+- **Implications**: 同じファイルを別の理由で触るので、この 1 行も直す（要件 9.4 に入れた）。
 
 ## 11. 比べた形
 
@@ -280,11 +280,11 @@
 - **D6 v4 の `ShioriBackend`**: `ShioriVersion::Shiori4` を足し `encode_for`／`parse_for` で分ける。型の置き場（`shiori2.rs`）は動かさない（動かしても働きが変わらない）。
 - **D7 v4 の応答の運び**: 状態を数のまま前に置く枠。helper が「SHIORI/3.0 200 OK」の行を作って付ける形は取らない（v4 の状態は戻り値で、負の値＝ABI のエラーがある。行に直すと helper が状態の読み替えを持つことになる）。
 - **D8 読み分け**: helper が今の旗で開き、`from_library` の順を自分で組む。順の判定は純粋な関数（`discover.rs`）。
-- **D9 機械の種類**: areka の読み手 1 つ（`helper_select::image_machine`）。helper の実行ファイルの確かめも同じ読み手で、起こす前に行う。
-- **D10 名前と置き場**: x86 は今の名前、x64・arm64 は `.x64.exe`・`.arm64.exe` を隣に（未決の論点 1）。起動の設定は 1 本のパスのまま。
+- **D9 機械の種類**: areka の読み手 1 つ（`helper_select::image_machine`）。helper の実行ファイルの確かめも同じ読み手で、起こす前に行う。在る候補のうち、ヘッダを読めない・機械の種類を知らない・今の機械で動かせないものは warn で記録して飛ばし、次の候補へ進む（上流の配布の決まり 5 と同じ）。使える候補が無いときだけ失敗。
+- **D10 名前と置き場**: 3 つとも接尾辞つき（`shiori-host32-helper.x86.exe`・`.x64.exe`・`.arm64.exe`）を `areka.exe` の隣に置く。接尾辞なしの名前の helper は配布物に入れず、本体も探さない。起動の設定は「helper を置いたフォルダ」1 つを運ぶ（`BootConfig.helper_dir`・`ShioriWiring::Helper { helper_dir }`）。名前の決まりは `HelperSet::in_dir` の 1 か所。開発では、どの arch も明示のターゲットで建て、`tools/sync-helpers.ps1` が接尾辞つきの名前で隣へ写す。
 - **D11 試験の形**: helper を lib と bin に分け `run(HelperParams)` を出す。試験用の v4 DLL は `shiori-host32-testdll-v4`（`shiori_v4.dll`）。
 - **D12 道具**: `package.ps1` に 3 つの arch の建てと表、`test-all.ps1` に試験用の v4 DLL（i686）と今の機械の arch の helper の明示の建て、`sync-i686-helper.ps1` を引数で arch を受ける形へ。
-- **D13 上限時間**: 問い合わせ 1 つ 10 秒（未決の論点 4）。枠の締め切りはその 100ms 手前。答えの送りは締め切りまでの残り。post と log の送りは問い合わせの上限＋5 秒（15 秒）。load-ack・unload-ack の前の流し切り 2 秒。`Uplink` を落とす待ち 1 秒。`HostInbox` を落とす待ち 5 秒。要求 60 秒・load 30 秒・unload 30 秒は今のまま（問い合わせの時間を含む）。
+- **D13 上限時間**: 問い合わせ 1 つ 10 秒。枠の締め切りはその 100ms 手前。答えの送りは締め切りまでの残り。post と log の送りは問い合わせの上限＋5 秒（15 秒）。load-ack・unload-ack の前の流し切り 2 秒。`Uplink` を落とす待ち 1 秒。`HostInbox` を落とす待ち 5 秒。要求 60 秒・load 30 秒・unload 30 秒は今のまま（問い合わせの時間を含む）。
 - **D14 終わらせ方**: UNLOAD で post の受付を閉じる → `GhostRuntime` を落とす → 流し切り（間に合わなければ列を閉じて捨てた数を記録）→ `Uplink` を落とす → ack。load-ack の前にも（成功でも失敗でも）流し切る。最中の UNLOAD は今の後回しのまま（ack が先）。親の `HostInbox` は落とすときにスレッドを 5 秒まで待ち、過ぎたら記録して置いていく。
 - **D15 x86 の上流の口**: `load_ghost_with` を使わないので当たらない（絶対パスは今の `load_dir.join(shiori_name)` が満たす）。
 
@@ -293,7 +293,7 @@
 - **広げて 1 つにしたもの**: 機械の種類の読み手（DLL と helper の実行ファイルで 1 つ）。ヘッダの並びの組み立てとヘッダの読み（3.0 と v4 で 1 つ）。札の中身の枠（親と helper で 1 つ・`property-ipc-transport` も使える形）。
 - **作らずに使うもの**: 候補の並び（`shiori_file_candidates`）・v4 と v3 互換モードの読み込みと post の列と unload の順（`GhostRuntime`・`V3Runtime`）・拒否の応答の組み立て（`protocol::rejection_response`）・ライブラリの型（`libloading` の再輸出）。
 - **自分で持つものと理由**: 発見の順の判定（上流の `load_ghost_with` は開き方を選べない）・機械の種類の読み手（上流は x86 と値を返さない）。
-- **削ったもの**: `spawn` の中の i686 決め打ちの確かめ（選び分けが起こす前に確かめるので二重になる）。起動の設定へ新しい型を通すこと（1 本のパスから 3 つの名前を決められる）。親 → helper の完了の札（要件の Boundary）。v4 の応答を 3.0 の全文へ組み直す層。
+- **削ったもの**: `spawn` の中の i686 決め打ちの確かめ（選び分けが起こす前に確かめるので二重になる）。親 → helper の完了の札（要件の Boundary）。v4 の応答を 3.0 の全文へ組み直す層。
 
 ## 14. 危うさと手当て
 
@@ -305,39 +305,14 @@
 5. **道具が端末へ出す文を別の道具が字面で読んでいる** — `sync-i686-helper.ps1` の文を変える前に読み手を探す。
 6. **helper の lib への切り出しで試験のファイルが動く** — `main_*_tests.rs` の 6 つは `git mv` で名前を変え、中身は変えない（i686 の 42 秒の檻は i686 の段だけ、の条件も保つ）。
 
-## 15. 未決の論点（設計討議へ）
+## 15. 討議で決まったこと
 
-1. **helper の名前と置き場**
-   - 背景: cargo は建てる先に依らず実行ファイルの名前が 1 つ。今は `shiori-host32-helper.exe` が i686 版で、道具と文書がこの名前を字面で持つ。開発の `target/debug` では全体の建てが同じ名前で今の機械の arch 版を作り、最後の段が i686 版で上書きする。
-   - 具体例: x64 の zip の中身が `areka.exe`・`shiori-host32-helper.exe`（i686）・`shiori-host32-helper.x64.exe`・`shiori-host32-helper.arm64.exe` になる。
-   - 選べる形: ⒜ x86 は今の名前のまま、x64・arm64 に接尾辞（設計の仮定）。⒝ 3 つとも接尾辞つき（`.x86.exe`・`.x64.exe`・`.arm64.exe`）にそろえ、接尾辞なしの名前を使わない。
-   - 推奨: ⒜。接尾辞なし＝32bit は shiori4 の DLL の名前と同じ形で、今の名前を持つ道具（`tools/perf` を含む）と文書がそのまま正しい。上書きの罠は、試験と開発が明示のターゲットの置き場から取る形で当たらなくなる。⒝ は名前の意味がそろうが、名前を持つ全部の道具と文書を同時に直す。
-2. **使えない候補を飛ばすか**
-   - 背景: 要件 1.1 は「在る最初の候補を選ぶ」、1.4 は「機械の種類が合わなければ失敗」。上流の配布の決まり 5 は「機械の種類をヘッダで確かめ、合わなければ次の候補へ」。
-   - 具体例: x64 の機械で、`pasta.x64.dll` が誤って arm64 で建っていて、`pasta.dll`（32bit）も在る。要件どおりなら失敗、上流の決まりどおりなら `pasta.dll` を i686 の helper で読む。
-   - 選べる形: ⒜ 要件のまま（失敗して記録・設計の仮定）。⒝ 今の機械で動かせない・機械の種類が x64／arm64／x86 でない候補は warn で記録して次の候補へ（要件 1.1・1.4 を書き直す）。
-   - 推奨: ⒝。名前の決まりの正本は shiori4 で、同じ配布物が上流の決まりに沿う別のベースウェアでは動くのに areka では失敗する、という違いを作らない。`select` の中の 1 か所の違いで、ほかの設計は変わらない。
-3. **受け側の口を呼ぶスレッド**
-   - 背景: §11 の表。② の中身（sylphya への読み書き・kanade への SEND）は、この口が呼ばれるスレッドの上で始まる。
-   - 具体例: SHIORI が OnBoot の中で `getproperty` を出す。専用のスレッドなら、shiori アクターが応答を待ったまま、受信スレッドが sylphya に聞いて答える。
-   - 選べる形: ⒜ 専用の受信スレッド（設計の仮定）。⒝ shiori アクターの窓の手続きの中。
-   - 推奨: ⒜。往復の外の post・log を遅らせず、kanade の待ち方も今の窓の決まりも変えない。
-   - 設計の検証で足した決まり: 口のメソッドは同時には動かないが、受信スレッドが答えを送っている間に次の札の呼び出しが入れ子で走る。接続を落とすとき、口の中の呼び出しは 5 秒まで待たれ、戻らなければ置いていかれる。
-4. **同期の問い合わせの上限**
-   - 背景: 親の要求の上限 60 秒・load の上限 30 秒の内側に収める。上流は「`host.request` は IPC を往復することがあり、遅くなりうる」と書くだけで数字は無い。
-   - 具体例: ② の受け側が 10 秒を超えると、SHIORI に 500 が返る。
-   - 選べる形: 5 秒・10 秒（設計の仮定）・30 秒（load の上限と同じ）。
-   - 推奨: 10 秒。プロパティの読み書きには十分長く、1 回の要求の中で数回出しても 60 秒に収まる。
-   - 設計の検証で変わった所: 決める値は helper が使うこの 1 つだけになった。親は定数を持たず枠の締め切りに従い、送りのスレッドの上限（＋5 秒）もこの値から決まる。
-5. **SHIORI がパニックしたとき**
-   - 背景: shiori4 の戻り値の決まり 2「SHIORI_E_PANIC ならホストはインスタンスを unload する」。芯はその後の要求を全部 SHIORI_E_PANIC で返す。
-   - 具体例: v4 の SHIORI が OnMouseDoubleClick でパニックする。
-   - 選べる形: ⒜ その応答を返してから helper が SHIORI を外して終わり、親は今の「helper が落ちた」の道（`ShioriDown`）で扱う（設計の仮定）。⒝ helper は生かし、以後の要求を全部エラーで返す。
-   - 推奨: ⒜。SHIORI/3.0 の DLL が落ちたときと同じ扱いになり、kanade に新しい道を足さない。
-6. **`shiori3.rs` の `Method` の doc の語**
-   - 背景: §10.6。
-   - 選べる形: ⒜ 触らない（設計の仮定・③ か後の掃除に残す）。⒝ 本 spec で 1 行を直す（`shiori3.rs` は別の理由で触る）。
-   - 推奨: ⒝。同じファイルを触る機会で、古い語を残す理由が無い。要件 9.4 の範囲に 1 行足す。
+1. **helper の名前と置き場**: 3 つとも arch の接尾辞つき（`.x86.exe`・`.x64.exe`・`.arm64.exe`）で `areka.exe` の隣。接尾辞なしの名前の helper は配布物にも本体の探し先にも無い。名前を字面で持つ道具（`tools/package*.ps1`・`tools/test-all.ps1`・`tools/sync-helpers.ps1`・`tools/perf`）・試験の窓口（`real-run-kit`）・文書・起動の設定（フォルダを運ぶ形）を同時に直す。追随するファイルの一覧は `design.md` の Modified Files。
+2. **使えない候補は飛ばす**: 上流の配布の決まりのとおり、ヘッダを読めない・機械の種類を知らない・今の機械で動かせない候補は警告で記録して次の候補へ進む。使える候補が 1 つも無いときだけ失敗（要件 1.1・1.4・1.7）。選んだ候補に合う helper が無いのは配布物の欠けなので、飛ばさず失敗。
+3. **受け側の口は専用の受信スレッドから呼ぶ**: 口のメソッドは同時には動かないが、受信スレッドが答えを送っている間に次の札の呼び出しが入れ子で走る。口は shiori アクターとそれを待つ者を同期で待たない。接続を落とすとき、口の中の呼び出しは 5 秒まで待たれ、戻らなければ置いていかれる。これらは `shiori4-host-requests` の義務として `HostRequestSink` の契約に書いた。
+4. **同期の問い合わせの上限は 10 秒**: helper が使う 1 つの値。親は枠の締め切り（その 100ms 手前）に従い、送りのスレッドの上限は 15 秒。
+5. **SHIORI がパニックしたとき**: その応答を親へ返してから SHIORI を外し、helper は終了コード 3 で終わる。親は「helper が落ちた」の道（`ShioriDown`）で扱う。
+6. **`shiori3.rs` の `Method` の説明の `IShiori` の語**: 本 spec で直す（要件 9.4）。
 
 ## 16. 読んだもの・使った手引き
 

@@ -33,7 +33,7 @@
 - 親と helper の間の札の規約（`MsgTag` の 6〜9・LOAD の中身・load-ack の値・v4 の要求と応答の枠）。`property-ipc-transport` はこの番号と枠を使う。
 - helper の中の読み分け（発見の順・arch ごとに許す口）と、v4・v3 互換モードの SHIORI を回す働き、SHIORI からの札を親へ運ぶ働き。
 - 親の側の「SHIORI からの札の受信窓」（専用スレッド）と、本体の受け側の口の型 `HostRequestSink`、② が着くまでの既定の受け側。
-- DLL の候補・機械の種類・helper の選び分け（純粋な関数と、それを呼ぶ結線）。helper の置き場と名前の決まり。
+- DLL の候補・機械の種類・helper の選び分け（純粋な関数と、それを呼ぶ結線）。helper の置き場と名前の決まりと、それを本体へ渡す起動の設定の形（helper のフォルダ 1 つ）。開発の `target` の下で各 arch の helper を建てて置く道具。
 - v4 の要求の組み立てと応答の読み（`ShioriVersion::Shiori4`）。
 - x64・arm64・i686 の helper の建て方と配布物への同梱、その機械の種類の確かめ。
 - 試験用の v4 DLL と、helper の中身を試験のプロセスで回す入口。
@@ -43,7 +43,6 @@
 - kanade の `ShioriBackend` の形と `run_shiori_loop`（触らない）。`ShioriConnection` に持ち物を 1 つ足すだけ。
 - SHIORI/3.0 の書き出しの DLL の開き方・呼び方（`ShioriByteProxy` の働きは変えず、開いた取っ手を受け取る入口だけ足す）。
 - `crates/shiori-abi/`・`crates/shiori4-testdll/`・`shiori_inproc*.rs`（消さない・触らない）。
-- 起動の設定（`areka-session` の `BootConfig.helper_exe`・`default_helper_exe_path`）の形。1 本のパスのまま使う。
 
 ### Allowed Dependencies
 - `shiori4_abi`・`shiori4`・`shiori4_host`（crates.io・0.1 系・ワークスペースで 1 か所にピン）。フォークも `[patch]` もしない。
@@ -56,7 +55,7 @@
 ### Revalidation Triggers
 - `MsgTag` の番号・各札の枠・load-ack の値を変えたとき（② と `property-ipc-transport` が確かめ直す）。
 - `HostRequestSink` のメソッド・呼ばれるスレッド・入れ子で呼ばれうる決まり・問い合わせの締め切りの決め方（`QUERY_TIMEOUT`・枠に載せる締め切り）を変えたとき（②）。
-- helper の置き場と名前の決まりを変えたとき（`tools/package.ps1`・`tools/test-all.ps1`・`tools/sync-i686-helper.ps1`・文書）。
+- helper の置き場と名前の決まりを変えたとき（`HelperSet::in_dir`・`tools/package.ps1`・`tools/test-all.ps1`・`tools/sync-helpers.ps1`・`tools/perf`・`real-run-kit`・文書）。
 - shiori4 の版を 0.1 系の外へ上げたとき（二進互換と発見の順の確かめ直し）。
 - `ShioriConnection` の持ち物の並びを変えたとき（kanade の実 helper の試験）。
 
@@ -68,6 +67,7 @@
 - 親の shiori アクターは手空きの間 `IDLE_INTERVAL`（500ms）ごとにしかメッセージを取り出さない（`run_shiori_loop`）。往復の外で helper が親のこの窓へ送ると、最大 500ms 待たされる。
 - 版ごとの組み立てと読みは `client.rs` の `encode_for`／`parse_for` の 2 か所だけで分かれる。kanade は `ShioriConnection.version` を渡すだけ。
 - helper の機械の種類の確かめ（`process_host.rs` の `classify_helper_image`）は i686 決め打ちで、合わなくても記録だけして起こす。
+- helper の実行ファイルは `areka.exe` の隣の決まった名前 1 つで、起動の設定（`BootConfig.helper_exe`・`default_helper_exe_path`）は 1 本のパスを運ぶ。開発の `target/debug` では、全体の建てが同じ名前で今の機械の arch 版を作り、道具（`tools/sync-i686-helper.ps1`・`real-run-kit`）が i686 版で上書きする。上書きの後は cargo が建て直しは要らないと見るので、そのファイルの中身は名前から分からない。
 
 ### Architecture Pattern & Boundary Map
 
@@ -205,11 +205,21 @@ crates/
 - `crates/areka-kanade/src/shiori/real.rs` — `ShioriConnection` に `host_inbox: Option<HostInbox>` を最後の持ち物として足す。ほかは触らない。
 - `crates/areka-kanade/tests/kanade/real_helper_test.rs` ほか `ShioriConnection` を組む試験 — 持ち物 1 つ分の追随。
 - `crates/areka-ghost/src/shiori_wiring.rs` — `real_connect` に選び分け・受信窓・load-ack の読み分け・v4／v3 互換モードの文字コードの固定を入れる。引数の形と手順が変わるので、次を追随させる: 同じファイルの中の試験（`nonexistent_helper_exe_fails_via_spawn_step` は文「i686 helper の spawn に失敗」を見ている。選び分けが起こす前に helper の無いことを見つけるので、見る文と試験の名前を選び分けの失敗へ直す）・`shiori_wiring_charset_tests.rs`・`shiori_wiring_handshake_tests.rs`（`whoami.exe` を helper に、無い `whatever.dll` を渡している。選び分けが先に失敗して握手まで届かなくなるので、在る DLL の見出しと `HelperSet::explicit` で握手まで届く形に組み直す）・`shiori_wiring_version_tests.rs`（本番の本文の字面 `spawn(&helper_exe, &helper_dir,` と `probe_version(` の位置を読んでいる。`spawn` の字面は変わり、`probe_version` は従来の口の腕の中へ移るので、読む字面と順の決まりを直す）。
-- `crates/areka-ghost/tests/ghost/snapshot_capture_test.rs`・`crates/areka-ghost/tests/real_pasta_online.rs` — どちらも `real_connect(helper_exe, …)` を呼ぶ。`HelperSet::siblings_of` と既定の受け側を渡す形へ。
-- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `HelperSet::siblings_of(&helper_exe)` と既定の受け側を渡す（受け側を組む 1 か所）。`helper_exe` の doc を「x86 の helper のパス」に直す。
-- `tools/package.ps1`・`tools/package.selftest.ps1` — 3 つの arch の helper の建て・両方の zip への同梱・機械の種類の表・許す実行ファイルの一覧。
-- `tools/test-all.ps1` — i686 の成果物に試験用の v4 DLL を足す・今の機械の arch の helper を明示のターゲットで建てる段を足す。`tools/sync-i686-helper.ps1` — 置き先・写し元・機械の種類を引数で受け、`areka.exe` の隣へ今の機械の arch の helper も置く。冒頭の説明が名指す `classify_helper_image`（本 spec で消える）を `helper_select::image_machine` に直す。
-- `README.md`・`dist/README.txt`・`doc/testing.md`・`crates/shiori-host32-host/README.md` — helper の名前と建て方の行。steering（`tech.md`・`structure.md`）は完了の段で追随する。
+- `crates/areka-ghost/tests/ghost/snapshot_capture_test.rs`・`crates/areka-ghost/tests/real_pasta_online.rs` — どちらも `real_connect(helper_exe, …)` を呼ぶ。`HelperSet::explicit`（cargo が建てた置き場）と既定の受け側を渡す形へ。
+- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper { helper_exe }` を `ShioriWiring::Helper { helper_dir }`（helper を置いたフォルダ）に替え、その腕で `HelperSet::in_dir(&helper_dir)` と既定の受け側を渡す（受け側を組む 1 か所）。
+- `crates/shiori-host32-host/src/shiori3.rs` の `Method` の説明 — 「IShiori Get / Notify の wire 表現」の語を今の道の言葉に直す（要件 9.4）。
+- `tools/package.ps1`・`tools/package.selftest.ps1` — 3 つの arch の helper を建て、接尾辞つきの名前で両方の zip に入れる。機械の種類の表・許す実行ファイルの一覧・zip の中身の検査から接尾辞なしの名前を外す。
+- `tools/test-all.ps1` — i686 の成果物に試験用の v4 DLL を足す・今の機械の arch の helper を明示のターゲットで建てる段を足す・最後の段の名前と呼ぶ道具を替える。
+- `tools/sync-i686-helper.ps1` → **`tools/sync-helpers.ps1` に名前を変えて作り直す**（下の「開発の置き方」）。冒頭の説明が名指す `classify_helper_image`（本 spec で消える）を `helper_select::image_machine` に直す。自分の検査（`-SelfTest`）も追随させる。
+
+**helper の名前を接尾辞つきにそろえることの追随**（接尾辞なしの名前 `shiori-host32-helper.exe` を字面で持つ所・起動の設定の `helper_exe` を持つ所の全部）:
+- 本体の設定: `crates/areka-session/src/boot_config.rs`（`BootConfig.helper_exe` → `helper_dir`・`default_helper_exe_path` → `default_helper_dir`・`ghost_boot_options`／`shiori_wiring_for` の引数）・`crates/areka-session/src/ghost_session.rs`・`crates/areka/src/main.rs`・`crates/areka-runtime/src/lib.rs`（説明の行）・`crates/shiori-host32-host/src/process_host.rs`（説明の行）。
+- 実機の試験の窓口: `crates/real-run-kit/src/i686.rs`（`areka.exe` の隣へ揃える先の名前を `shiori-host32-helper.x86.exe` に。写し元は cargo が建てた名前のまま）。
+- 設定の名前の追随だけの試験（`helper_exe` → `helper_dir`・偽の値はフォルダに）: `crates/areka-session/src/{boot_config_ghost_wiring_tests,ghost_switch_fallback_tests,ghost_switch_test_support,reload_test_support,runtime_boot_tests}.rs`・`crates/areka/src/main_session_mark_tests.rs`・`crates/areka/src/menu/{roots_frame_tests,update_frame_tests}.rs`・`crates/areka/src/runtime_tests/frame/{switch_finish_tests,window_state_tests}.rs`・`crates/areka/src/session_tests/{boot_config_module_policy_tests,ghost_session_strict_tests,ghost_session_switch_tests,session_end_tests,shell_balloon_switch_tests}.rs`・`crates/areka-runtime/src/wire_tests.rs`。
+- helper の場所を探す試験の道具と説明: `crates/areka-ghost/tests/ghost.rs`・`crates/areka-ghost/tests/ghost/{common,real_pasta_test}.rs`（`resolve_helper_exe` を、cargo が建てた置き場から `HelperSet::explicit` を返す形へ）・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`（説明の中の置き方の手順）・`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`（説明の行）。
+- 道具: `tools/perf/invoke-perf-run.ps1`（実行体の隣の helper の名前）・`tools/perf/perf-loop.measure.ps1`（`MEASURE_HELPER_EXE`。cargo が建てる名前と、隣へ置く名前の 2 つに分ける）・`tools/perf/perf-loop.ps1`（説明の `bin-A` の中身）・`tools/perf/README.md`。端末へ出す文を別の道具が字面で読んでいないかを先に確かめる。
+- 文書: `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/shiori-host32-host/README.md`・`.claude/skills/kiro-complete/SKILL.md`（全体の試験の段の名前の一覧）。steering（`tech.md`・`structure.md`）は完了の段で追随する。
+- 変えないもの: 過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`）。cargo が建てた置き場のパス（`target/<ターゲット>/{debug,release}/shiori-host32-helper.exe`）だけを持つ試験（`crates/areka-kanade/tests/kanade/real_helper_test.rs`・`crates/shiori-host32-host/tests/` の下）は名前の追随が要らない。
 
 ## System Flows
 
@@ -220,8 +230,8 @@ sequenceDiagram
   participant A as 親 A（real_connect）
   participant I as 親 I（HostInbox）
   participant M as helper M
-  A->>A: select（候補の並び→在る最初の候補→機械の種類→helper）
-  Note over A: 失敗なら helper を起こさず Err（理由を error で記録）
+  A->>A: select（候補の並び→使える最初の候補→機械の種類→helper）
+  Note over A: 飛ばした候補は warn で記録。使える候補が無ければ helper を起こさず Err（理由を error で記録）
   A->>I: HostInbox::start（受け側の口を渡す）
   A->>M: spawn（選んだ helper・選んだ DLL の名前）
   M->>A: HELLO
@@ -302,12 +312,13 @@ sequenceDiagram
 
 | Requirement | Summary | Components | Interfaces | Flows |
 |-------------|---------|------------|------------|-------|
-| 1.1 | 接尾辞つきの候補を先に・在る最初の候補 | helper_select | `dll_candidates`・`select` | 起動 |
+| 1.1 | 接尾辞つきの候補を先に・使える最初の候補 | helper_select | `dll_candidates`・`select` | 起動 |
 | 1.2 | arm64 では arm64 → x64 → 接尾辞なし | helper_select | `dll_candidates`（`can_spawn_x64 = true`） | 起動 |
 | 1.3 | ヘッダの機械の種類で helper を決める | helper_select | `image_machine`・`HelperArch` | 起動 |
-| 1.4 | 無い・合わない・helper が無いなら起こさず記録して失敗 | helper_select・real_connect | `SelectError` | 起動 |
+| 1.4 | 使える候補が無い・helper が無いなら起こさず記録して失敗 | helper_select・real_connect | `SelectError`・`shiori_dll_unselectable` | 起動 |
 | 1.5 | 本体で DLL を読み込まない | helper_select | ファイルの先頭を読むだけ | 起動 |
-| 1.6 | 接尾辞なしの 32bit だけなら今どおり | helper_select・HelperSet | x86 の helper は今の名前と置き場 | 起動 |
+| 1.6 | 接尾辞なしの 32bit だけなら今どおり | helper_select・HelperSet | 機械の種類 x86 → x86 の helper（同じ実行ファイル・同じ起こし方） | 起動 |
+| 1.7 | 読めない・知らない・動かせない候補を警告で記録して飛ばす | helper_select・real_connect | `Skipped`・`shiori_dll_candidate_skipped` | 起動 |
 | 2.1 | 1 種類の exe・SHIORI 1 つに 1 プロセス | helper の lib と bin・ShioriEngine | `run` | 起動 |
 | 2.2 | 発見の順 | discover・ShioriEngine | `after_v4`・`after_v3`・`legacy_entry` | 起動 |
 | 2.3 | `shiori_get_api` を持つ DLL の失敗で戻らない | discover・window（load-ack の前の流し切り） | `Step::Fail`・失敗の理由の log を ack 0 より前に送り切る | 起動 |
@@ -343,14 +354,14 @@ sequenceDiagram
 | 7.1 | 3 つの arch で建てる | tools/package.ps1 | `HELPERS` の表 | — |
 | 7.2 | 両方の配布物に 3 つ | tools/package.ps1 | 同梱の一覧 | — |
 | 7.3 | 機械の種類が合わなければ作らない | tools/package.ps1 | `check static linking`・zip の検査 | — |
-| 7.4 | 決まった置き場と名前 | HelperSet | `siblings_of` | — |
+| 7.4 | 決まった置き場と名前 | HelperSet・起動の設定 | `HelperSet::in_dir`・`BootConfig.helper_dir` | — |
 | 8.1 | 3 クレートを同じ版で 1 か所 | 根の Cargo.toml | `[workspace.dependencies]` | — |
 | 8.2 | 語を写さず正本を参照 | host_sink・shiori4・helper_select | `shiori4_host::protocol`・`shiori_file_candidates` | — |
 | 8.3 | ライセンスの表記と許可の表 | deny.toml・about.toml・THIRD-PARTY-NOTICES.md | `ISC` | — |
 | 9.1 | 3.0 の道のバイト列を変えない | shiori3・shiori_proxy | 今の檻の試験が緑のまま | — |
 | 9.2 | 検体のゴーストが今までどおり | 試験 | 実機の起動の試験 | — |
 | 9.3 | InProc・COM を消さない | — | `runtime.rs` の `InProc` の腕は触らない | — |
-| 9.4 | client.rs の注釈の書き直し | client | 注釈だけ | — |
+| 9.4 | client.rs の注釈と shiori3.rs の `Method` の説明の書き直し | client・shiori3 | 注釈だけ | — |
 | 10.1 | 試験用の v4 DLL | shiori-host32-testdll-v4 | `shiori4::Ghost` | — |
 | 10.2 | helper の中身を試験のプロセスで | helper の lib・frames | `run(HelperParams)`・`send_copydata_detached`（同じプロセスの中の遅れた配りでも読む先が生きている）・`run` が戻るときに `Uplink` を落とす | — |
 | 10.3 | 実プロセスで往復と受け側の口まで | shiori4_helper_e2e_test | 実際の helper | — |
@@ -363,12 +374,12 @@ sequenceDiagram
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
 |-----------|--------------|--------|--------------|--------------------------|-----------|
 | frames | ipc | 札の中身の枠の組み立てと読み・上限で戻っても解放しない送り | 2.7, 5.1, 5.3, 5.4, 5.5, 5.8, 10.2 | — | Service |
-| helper_select | host | DLL と helper の選び分け | 1.1〜1.6, 4.1, 7.4 | shiori4_host（P0） | Service |
+| helper_select | host | DLL と helper の選び分け | 1.1〜1.7, 4.1, 7.4 | shiori4_host（P0） | Service |
 | HostRequestSink／RejectingHostSink | host | 本体の受け側の口と既定 | 5.3, 5.6, 5.7, 8.2 | shiori4_host::protocol（P0） | Service |
 | HostInbox | host | SHIORI からの札の受信窓とスレッド | 5.1, 5.2, 5.3, 5.4, 5.5, 5.8, 6.1, 6.3 | frames（P0）・HostRequestSink（P0） | Service, State |
 | shiori4（v4 の線の形） | host | v4 の要求と応答 | 3.1〜3.4 | shiori3（P0）・frames（P0） | Service |
 | client／ShioriVersion | host | 版で分かれる 2 か所に v4 を足す | 3.5, 9.4 | shiori4（P0） | Service |
-| real_connect | areka-ghost | 選び分けから接続までの結線 | 1.4, 2.6, 2.7, 3.6, 4.3, 5.9 | helper_select・HostInbox（P0） | Service |
+| real_connect | areka-ghost | 選び分けから接続までの結線 | 1.4, 1.7, 2.6, 2.7, 3.6, 4.3, 5.9 | helper_select・HostInbox（P0） | Service |
 | discover | helper | 発見の順の純粋な判定 | 2.2〜2.5 | — | Service |
 | ShioriEngine | helper | 3 種類の口の持ち分け | 2.1, 2.6, 4.2, 4.3, 4.5, 6.1, 6.4 | shiori4_host（P0）・ShioriByteProxy（P0） | Service, State |
 | RelayHost | helper | SHIORI からの札の中継 | 5.1, 5.4, 5.5, 5.9 | Uplink・QuerySlot（P0） | Service |
@@ -457,7 +468,7 @@ pub fn send_copydata_detached(
 | Field | Detail |
 |-------|--------|
 | Intent | descript.txt の `shiori` の値から、読む DLL と起こす helper を決める |
-| Requirements | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 4.1, 7.4 |
+| Requirements | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 4.1, 7.4 |
 
 **Responsibilities & Constraints**
 - 候補の並びは上流の `shiori4_host::shiori_file_candidates(name, TargetOs::Windows, 今のプロセスの arch, true)` をそのまま使う（名前の決まりを自分で書かない）。
@@ -484,42 +495,73 @@ pub const HOST_ARCH: Option<shiori4_host::TargetArch> = shiori4_host::TargetArch
 /// 3 つの arch の helper の置き場。
 pub struct HelperSet { /* x86・x64・arm64 の Option<PathBuf> */ }
 impl HelperSet {
-    /// 配布と開発の決まり: x86 は渡されたパスそのまま、x64・arm64 は同じフォルダの
-    /// `<幹>.x64.exe`・`<幹>.arm64.exe`。
-    pub fn siblings_of(x86_helper: &Path) -> Self;
-    /// 試験用: 置き場を 1 つずつ渡す。
+    /// 配布と開発の決まり: フォルダの中の `shiori-host32-helper.<arch>.exe`（arch は x86・x64・arm64）。
+    pub fn in_dir(helper_dir: &Path) -> Self;
+    /// arch ごとのファイル名（決まりの 1 か所）。
+    pub const fn file_name(arch: HelperArch) -> &'static str;
+    /// 試験用: 置き場を 1 つずつ渡す（cargo が建てた置き場をそのまま指す）。
     pub fn explicit(x86: Option<PathBuf>, x64: Option<PathBuf>, arm64: Option<PathBuf>) -> Self;
     pub fn path_for(&self, arch: HelperArch) -> Option<&Path>;
 }
 
-pub struct Selection { pub dll_name: String, pub arch: HelperArch, pub helper_exe: PathBuf }
+/// 飛ばした候補 1 つ。
+pub struct Skipped { pub file: PathBuf, pub why: SkipReason }
+pub enum SkipReason {
+    /// ヘッダを読めない（開けない・途中で切れている）。
+    Unreadable(String),
+    /// 機械の種類が x86・x64・arm64 のどれでもない（PE でないを含む）。
+    UnsupportedMachine(ImageMachine),
+    /// 今の機械で起こせない arch（x64 の機械での arm64）。
+    CannotRunHere(HelperArch),
+}
+
+pub struct Selection {
+    pub dll_name: String,
+    pub arch: HelperArch,
+    pub helper_exe: PathBuf,
+    /// 選んだ候補より前に飛ばした候補（呼び手が warn で記録する）。
+    pub skipped: Vec<Skipped>,
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum SelectError {
-    NoCandidate { tried: Vec<String> },
-    Unreadable { file: PathBuf, error: std::io::Error },
-    UnsupportedMachine { file: PathBuf, machine: ImageMachine },
-    CannotRunHere { file: PathBuf, arch: HelperArch },
-    HelperMissing { file: PathBuf, arch: HelperArch, helper: Option<PathBuf> },
-    HelperMachineMismatch { helper: PathBuf, expected: HelperArch, actual: ImageMachine },
+    /// 使える候補が 1 つも無い（どれも無い・在るものは全部飛ばした）。
+    NoUsableCandidate { tried: Vec<String>, skipped: Vec<Skipped> },
+    /// 選んだ DLL に合う arch の helper が置き場に無い。
+    HelperMissing { file: PathBuf, arch: HelperArch, helper: Option<PathBuf>, skipped: Vec<Skipped> },
+    /// helper の実行ファイルの機械の種類が名前の arch と合わない。
+    HelperMachineMismatch { helper: PathBuf, expected: HelperArch, actual: ImageMachine, skipped: Vec<Skipped> },
 }
 
 pub fn select(master_dir: &Path, shiori_value: &str, helpers: &HelperSet)
     -> Result<Selection, SelectError>;
 ```
 - Preconditions: `master_dir` はゴーストの `ghost/master`。
-- Postconditions: `Ok` なら `dll_name` は `master_dir` に在り、`helper_exe` は在って機械の種類が `arch` と合う。`Err` は 1 件ごとに理由（選んだファイル・機械の種類・helper のパス）を持つ。
-- Invariants: 選ぶのは「在る最初の候補」1 つ。その候補が使えなければ失敗で、次の候補へは進まない（要件 1.1・1.4 のとおり。上流の配布の決まり 5 との違いは「仮定と未決の論点」の 2）。
+- Postconditions: `Ok` なら `dll_name` は `master_dir` に在り、その機械の種類は今の機械で動かせ、`helper_exe` は在って機械の種類が `arch` と合う。`Ok` も `Err` も、飛ばした候補とその理由を全部持つ。`select` 自身は記録を出さない（呼び手の `real_connect` が、飛ばした候補 1 つにつき warn を 1 行、失敗に error を 1 行出す）。
+- 候補の扱い（上流の配布の決まりと同じ）: 並びの順に 1 つずつ見る。フォルダに無い → 次へ（記録しない）。在るがヘッダを読めない・機械の種類が x86／x64／arm64 のどれでもない・今の機械で起こせない arch → **飛ばして次へ**（`Skipped` に積む）。使える最初の候補で決める。
+- 使える候補が決まった後、その arch の helper が置き場に無い・機械の種類が合わないのは配布物の欠けなので、次の候補へは進まず失敗にする。
+- Invariants: DLL も helper も開かない（ファイルの先頭を読むだけ）。
 
-**helper の置き場と名前**（要件 7.4）: 配布物でも開発の `target/debug` でも `areka.exe` の隣。
+**helper の置き場と名前**（要件 7.4）: 配布物でも開発の `target/debug` でも `areka.exe` の隣。3 つとも arch の接尾辞を持ち、接尾辞なしの名前の helper は配布物に入れず、本体も探さない。
 
 | arch | 名前 |
 |---|---|
-| x86（i686） | `shiori-host32-helper.exe`（今のまま） |
+| x86（i686） | `shiori-host32-helper.x86.exe` |
 | x64 | `shiori-host32-helper.x64.exe` |
 | arm64 | `shiori-host32-helper.arm64.exe` |
 
-接尾辞なし＝32bit・`.x64`・`.arm64` は、shiori4 の DLL の接尾辞と同じ形。起動の設定は今の 1 本のパス（x86 の helper）のままで、ほかの 2 つは `siblings_of` が決める。
+**起動の設定の形**: 決まった名前が 1 つではなくなるので、設定が運ぶのは「helper を置いたフォルダ」1 つにする。
+- `areka-session` の `BootConfig.helper_exe: PathBuf` → `BootConfig.helper_dir: PathBuf`。`default_helper_exe_path()` → `default_helper_dir()`（起動した exe の本当の場所の親フォルダ）。
+- `areka-ghost` の `ShioriWiring::Helper { helper_exe }` → `ShioriWiring::Helper { helper_dir }`。名前の決まりは `HelperSet::in_dir`／`HelperSet::file_name` の 1 か所だけが持ち、設定の層はファイル名を知らない。
+- 置き場を 1 つずつ指したい試験は `ShioriWiring::Custom(real_connect(HelperSet::explicit(..), ..))` を使う（今ある `Custom` の入口）。
+
+**開発の置き方**（上書きの罠を作りの上で無くす）:
+- cargo が建てる実行ファイルの名前は建てる先に依らず `shiori-host32-helper.exe` の 1 つで、これは変えられない。この名前は **cargo の出力の置き場（`target/<ターゲット>/{debug,release}/`）の中だけ**に現れ、本体は探さず、配布物にも入らない。
+- arch ごとの helper は、明示のターゲットで建てる（`cargo build -p shiori-host32-helper --target i686-pc-windows-msvc`・今の機械の arch は `--target x86_64-pc-windows-msvc` か `aarch64-pc-windows-msvc`）。出力は `target/<ターゲット>/debug/shiori-host32-helper.exe`。
+- `tools/sync-helpers.ps1`（`tools/sync-i686-helper.ps1` を名前を変えて作り直す）が、建ててある arch の出力を `target/debug/shiori-host32-helper.<arch>.exe` へ写し、写した先の機械の種類が名前の arch と合うことを確かめて合否を返す。写すのは、置き先が無い・大きさか更新の時刻が写し元と違うときだけ。x86 と今の機械の arch は必ず要り（無ければ不合格）、ほかは建ててあれば置く。
+- 全体の建てが作る `target/debug/shiori-host32-helper.exe`（今の機械の arch）は、誰も読まず、誰も上書きしない。道具が cargo の出力を別の arch で置き換えることが無くなるので、「名前は同じだが中身が違う・cargo は建て直しが要らないと見る」が起きる所が無い。
+- 実機の試験の窓口（`real-run-kit`）は今どおり、立てるたびに i686 の出力を `areka.exe` の隣へ揃えるが、揃える先の名前を `shiori-host32-helper.x86.exe` にする（cargo の出力には触れない）。
+- 試験は `areka.exe` の隣の写しを使わず、cargo の出力の置き場を `HelperSet::explicit` で直に指す。
 
 #### HostRequestSink／RejectingHostSink（`crates/shiori-host32-host/src/host_sink.rs`）
 
@@ -621,11 +663,11 @@ pub fn parse_response(frame: &[u8]) -> Result<ParsedResponse, ShioriError>;
 | Field | Detail |
 |-------|--------|
 | Intent | 選び分けから接続の成立までを、今の手順に足す |
-| Requirements | 1.4, 2.6, 2.7, 3.6, 4.3, 5.9 |
+| Requirements | 1.4, 1.7, 2.6, 2.7, 3.6, 4.3, 5.9 |
 
 ```rust
 pub fn real_connect(
-    helpers: HelperSet,
+    helpers: HelperSet,   // 製品は HelperSet::in_dir(&helper_dir)
     shiori: ShioriMount,
     default_encoding: DefaultEncoding,
     sink: Arc<dyn HostRequestSink>,
@@ -633,9 +675,9 @@ pub fn real_connect(
 ```
 手順（太字が足す所）:
 1. `shiori.file` が無ければ今どおり失敗。`helper_load_dir` で load のパスを整える（今のまま＝絶対・OS の区切り・末尾に区切り）。
-2. **`helper_select::select(&load_dir, &file, &helpers)`**。`Err` なら `error!`（`target: "ghost-boot"`・`event = "shiori_dll_unselectable"`・理由の欄）を出して `Err(String)` を返す。窓もプロセスも作らない。
+2. **`helper_select::select(&load_dir, &file, &helpers)`**。飛ばした候補 1 つにつき `warn!`（`target: "ghost-boot"`・`event = "shiori_dll_candidate_skipped"`・ファイル・機械の種類・理由）を出す（`Ok` でも `Err` でも）。`Err` なら `error!`（`event = "shiori_dll_unselectable"`・試した候補・無かった helper）を出して `Err(String)` を返す。窓もプロセスも作らない。
 3. 親の窓を作る。**`HostInbox::start(sink)`**。
-4. `spawn(&selection.helper_exe, &helper_dir, &selection.dll_name, parent_hwnd)`・HELLO。**`inbox.bind_helper(helper_hwnd)`**。
+4. `spawn(&selection.helper_exe, <1 で整えた load のパス>, &selection.dll_name, parent_hwnd)`・HELLO。**`inbox.bind_helper(helper_hwnd)`**。
 5. LOAD を **`encode_load_params(Some(inbox.hwnd_u32()))`** で送り、ack を **`LoadAck::from_frame`** で読む。
 6. ack で分かれる:
    - `V4`: 版 `Shiori4`・交渉の状態を `CharsetNegotiator::new(Charset::UTF_8, true)` に置き換える・受信窓を接続が持つ。
@@ -835,7 +877,8 @@ pub fn run(params: HelperParams) -> i32;
 
 | 失敗 | どこで分かるか | 扱い |
 |---|---|---|
-| 候補が無い・機械の種類が合わない・helper が無い／合わない | `select` | `error!`（`shiori_dll_unselectable`）＋`Err` → 今の `ShioriDown` の道（最初の起動はダイアログ・切り替えは既定へ戻る） |
+| 候補のヘッダを読めない・機械の種類を知らない・今の機械で動かせない | `select` | その候補を飛ばし `warn!`（`shiori_dll_candidate_skipped`）・次の候補へ |
+| 使える候補が 1 つも無い・helper が無い／合わない | `select` | `error!`（`shiori_dll_unselectable`）＋`Err` → 今の `ShioriDown` の道（最初の起動はダイアログ・切り替えは既定へ戻る） |
 | `shiori_get_api` を持つ DLL の load の失敗 | helper の `ShioriEngine::load` | `[helper]` の行＋ack 0 → 親は `Err`。v4 の理由は SHIORI の log（HostLog）でも届く |
 | x64・arm64 の helper で従来の口だけの DLL | discover | 同上（`NoAllowedEntry`） |
 | v4 の応答が UTF-8 でない・枠が壊れている | 親の `shiori4::parse_response` | `error!`（`shiori_response_unreadable`）＋`ShioriError::Parse` |
@@ -853,7 +896,7 @@ pub fn run(params: HelperParams) -> i32;
 | helper が終わらない・落ちた | 今の lifecycle・terminator | 今のまま |
 
 ### Monitoring
-- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
+- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_candidate_skipped`・`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
 - helper の行は今どおり標準エラー（親が warn で回す）。v4 の SHIORI の log はこの行に混ぜず、HostLog で運ぶ（段階を保つ・UTF-8 のまま届く）。
 - 消える記録: `helper_not_i686`（`helper_select` の `HelperMachineMismatch` が代わりに、起こす前の失敗として出す）。
 
@@ -862,7 +905,7 @@ pub fn run(params: HelperParams) -> i32;
 試験の根と一時フォルダはワークツリーの `target/` の下だけ。実際のプロセスと DLL を使う試験は偽物に替えない。
 
 ### 純粋な判定（DLL もプロセスも使わない・要件 10.5）
-- `helper_select_tests`: `dll_candidates` が x64 で「`.x64.dll`→接尾辞なし」、arm64 で「`.arm64.dll`→`.x64.dll`→接尾辞なし」を返す（上流の表と同じ）。`image_machine` が 0x014c・0x8664・0xAA64・そのほか・`MZ` なし・短い見出しを分ける。`select` が、作った小さな PE の見出しのファイルで「在る最初の候補」「機械の種類から helper」「候補なし」「知らない機械の種類」「helper なし」「helper の機械の種類の違い」「x64 の機械での arm64」を返す。`HelperSet::siblings_of` の 3 つの名前。
+- `helper_select_tests`: `dll_candidates` が x64 で「`.x64.dll`→接尾辞なし」、arm64 で「`.arm64.dll`→`.x64.dll`→接尾辞なし」を返す（上流の表と同じ）。`image_machine` が 0x014c・0x8664・0xAA64・そのほか・`MZ` なし・短い見出しを分ける。`select` が、作った小さな PE の見出しのファイルで次を返す: 接尾辞つきと接尾辞なしの両方が使えるなら接尾辞つき／機械の種類から helper の arch／候補がどれも無ければ `NoUsableCandidate`／知らない機械の種類・PE でない・途中で切れたファイル・x64 の機械での arm64 の候補は飛ばして次の候補を選び、`skipped` に理由つきで載る／在る候補を全部飛ばしたら `NoUsableCandidate`（`skipped` つき）／使える候補の helper が無い・helper の機械の種類が違うときは次の候補へ進まず失敗。`HelperSet::in_dir` の 3 つの名前（接尾辞なしの名前を返さない）。
 - `discover_tests`: `after_v4`・`after_v3`・`legacy_entry` の表の全部の組（`shiori_get_api` を持つ DLL の失敗で従来の口へ戻らない・x64 の許す口では従来の口が `NoAllowedEntry`・x86 では `loadu` が `load` より先）。
 - `frames_tests`: 各枠の往復・短い枠・知らない値・UTF-8 でない文。`MsgTag` の 6〜9（今の `msgtag_unknown_is_err` の「知らない札」は 10 以上へ）。`query_deadline`・`remaining` が、渡した時刻で締め切りの前・ちょうど・後を分ける（時計を呼ばない）。
 - `shiori4_tests`: `build_request` の出力が、同じ入力の `shiori3::build_request` から開始行・`Charset` の行・終わりの空行を外したものと 1 バイトも違わない。`parse_response` の 200・204・400・500・`ErrorLevel`・負の状態・UTF-8 でない本文・短い枠。3.0 の今の檻（`shiori3_tests`・`shiori3_charset_tests`）が変えずに緑（要件 9.1）。
@@ -888,11 +931,13 @@ pub fn run(params: HelperParams) -> i32;
 ### 実際の helper のプロセス（要件 10.3・4.4・9.2）
 - `crates/areka-ghost/tests/ghost/shiori4_helper_e2e_test.rs`: 試験用の v4 DLL を `shiori_v4.x64.dll`（今の機械の arch の接尾辞）として置いたゴーストを、`real_connect`（`HelperSet::explicit`・記録する受け側の口）で起こし、起動〜挨拶〜終了、`OnTestDir` の値が渡した形のパス（絶対・区切り・末尾の区切り）、`OnTestQuery`・`OnTestPost`・`OnTestLog` が受け側の口まで届くこと、descript.txt に `shiori.forceencoding,Shift_JIS` を書いても UTF-8 で通り `charset_fixed_utf8` が出ること。
 - 同じ試験の i686 の組: i686 で建てた試験用の v4 DLL を接尾辞なしで置き、i686 の helper が選ばれて v4 で読めること（要件 1.3・2.5）。接尾辞つきと接尾辞なしの両方を置いたとき接尾辞つきが選ばれること。
-- helper の場所: x86 は今どおり `target/i686-pc-windows-msvc/{debug,release}`、今の機械の arch は `target/<今の機械のターゲット>/{debug,release}`（明示のターゲットで建てたもの。無ければ建て方を書いて panic する＝今の i686 と同じ決まり）。全体の建ての `target/debug/shiori-host32-helper.exe` は、道具が i686 版で上書きするので試験は使わない。
-- 今ある試験がそのまま緑: kanade の `real_helper_test.rs`（i686 の helper と偽の DLL）・`areka` の実機の起動の試験（emo2 ほか検体・起動・挨拶・終了）・`shiori_inproc*`（要件 9.2・9.3）。
+- 飛ばす道の実機の組: 今の機械の arch の接尾辞つきの名前に壊れたファイル（PE でない）を置き、接尾辞なしに i686 の v4 DLL を置くと、`shiori_dll_candidate_skipped` が 1 行出て i686 の helper で起動する（要件 1.7）。
+- helper の場所: x86 は `target/i686-pc-windows-msvc/{debug,release}`、今の機械の arch は `target/<今の機械のターゲット>/{debug,release}`（どちらも明示のターゲットで建てた cargo の出力。無ければ建て方を書いて panic する）。`HelperSet::explicit` で直に指し、`areka.exe` の隣の写しは使わない。
+- 今ある試験が緑のまま: kanade の `real_helper_test.rs`（i686 の helper と偽の DLL）・`areka` の実機の起動の試験（emo2 ほか検体・起動・挨拶・終了。窓口が `areka.exe` の隣へ `shiori-host32-helper.x86.exe` を揃える）・`shiori_inproc*`（要件 9.2・9.3）。
+- 起動の設定: `default_helper_dir` が起動した exe の親フォルダを返す・`shiori_wiring_for` が「読む」で `Helper { helper_dir }` を返す（今の `boot_config_ghost_wiring_tests`・`boot_config_module_policy_tests` を追随させる）。
 
 ### 配布（要件 7.3・10.6）
-- `tools/package.ps1` の `check static linking` と zip の検査が、3 つの helper それぞれの機械の種類（0x014c・0x8664・0xAA64）を照らし、合わなければ止まる。arm64 の helper は起こさない（機械の種類だけ）。`tools/package.selftest.ps1` の表を追随させる。
+- `tools/package.ps1` の `check static linking` と zip の検査が、3 つの helper（`.x86.exe`・`.x64.exe`・`.arm64.exe`）それぞれの機械の種類（0x014c・0x8664・0xAA64）を照らし、合わなければ止まる。接尾辞なしの名前の helper が zip に在れば止まる（許す実行ファイルの一覧に無い）。arm64 の helper は起こさない（機械の種類だけ）。`tools/package.selftest.ps1` の表を追随させる。
 
 ## Optional Sections
 
@@ -906,17 +951,7 @@ pub fn run(params: HelperParams) -> i32;
 - 同期の問い合わせ 1 つは、プロセスをまたぐ送りが 2 回（行きと答え）。測って決める的は置かない（shiori4 の規約が「遅くなりうる」と書く範囲）。
 
 ### Migration Strategy
-- データの移し替えは無い。配布物に実行ファイルが 2 つ増える（x64 と arm64 の helper）。今の `shiori-host32-helper.exe` の名前と置き場は変わらない。
+- データの移し替えは無い。配布物の helper は 1 つ（接尾辞なし）から 3 つ（`.x86.exe`・`.x64.exe`・`.arm64.exe`）になり、接尾辞なしの名前の helper は入らなくなる。前の版の上へ上書きで入れた場合に残る古い `shiori-host32-helper.exe` は、本体が探さないので使われない。
+- 開発の作業場: 前の道具が `target/debug/shiori-host32-helper.exe` を i686 版で上書きしたままの作業場でも、本体と試験はそのファイルを読まないので害が無い。
 - 実装の順の縛り: 入れ子の問い合わせの往復（`v4_inproc` の `OnTestQuery`・上限超え・締め切り切れの 3 本）を、受け側の口の先や選び分けより前に通す。ここが通らなければ往復の形を見直す（`research.md` の「一番の山」。設計の段では試作を動かしていない）。
 - steering（`tech.md` の依存と全体の試験の段・`structure.md` の「i686 専用 helper」の行）は完了の段で追随させる。
-
-## 仮定と未決の論点（設計討議へ）
-
-設計は下の仮定で最後まで書いた。答えで形が変わるものだけを挙げる（詳しい背景と選べる形は `research.md` の「未決の論点」）。
-
-1. **helper の名前と置き場**: 仮定＝x86 は今の名前のまま、x64・arm64 は `.x64.exe`・`.arm64.exe` を隣に置く。別の形＝3 つとも接尾辞つきにそろえる。
-2. **使えない候補を飛ばすか**: 仮定＝要件 1.1・1.4 のとおり「在る最初の候補」が使えなければ失敗。別の形＝上流の配布の決まり 5 のとおり次の候補へ進む（要件の書き直しが要る）。
-3. **受け側の口を呼ぶスレッド**: 仮定＝専用の受信スレッド（口のメソッドは同時には動かないが、答えを送っている間に次の札の呼び出しが入れ子で走る）。別の形＝shiori アクターのスレッドの窓の手続きの中（post と log が手空きの間 500ms 遅れるか、kanade の待ち方を変える）。
-4. **同期の問い合わせの上限**: 仮定＝10 秒（要求の上限 60 秒・load の上限 30 秒の内側）。決めるのは helper が使うこの 1 つの値だけで、親の線（枠の締め切り）と送りのスレッドの上限（＋5 秒）はこの値から決まる。
-5. **SHIORI がパニックしたときの扱い**: 仮定＝応答を返してから helper を終わらせ、今の「helper が落ちた」の道に乗せる。
-6. **`shiori3.rs` の `Method` の doc の「IShiori Get / Notify」の語**: 仮定＝要件 9.4 が名指す `client.rs` だけを直し、ここは触らない。
