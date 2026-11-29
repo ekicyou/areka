@@ -382,7 +382,7 @@ pub(crate) fn linear_leaf(dc: &ID2D1DeviceContext, image: &ID2D1Image, matrix: M
 
 **実装メモ**
 - 統合: `present_image` は `copy_to`／`copy_rect_to` が `DrawImage(effect の出力, offset, src_rect, NEAREST_NEIGHBOR, SOURCE_OVER)` で描く。効果はその DC の上で写すたびに作る（WUC の DC は回ごとに受け取るため。`shortcut: 写すたびに効果を作る、写しの時間が測りで目立ったら同じ装置の DC で使い回せるか確かめて入れ物に控える`）。
-- 失敗: `copy_to` は値を返さない（`render.rs` の口）。効果を作れないときは `error!`（面の名前・段・HRESULT）を残し、描画面を透明のまま終え、入れ物の「写しを失った」印を立てる。`presented()` はこの印が立っていれば偽を返し、次の描く回に写し直す（黙って捨てない）。
+- 失敗: `copy_to` は値を返さない（`render.rs` の口）。効果を作れないときは `error!`（面の名前・段・HRESULT）を残し、`BeginDraw` で受けた更新の範囲を透明で `Clear` してから終え（`BeginDraw` の後の範囲の中身は決まっていないため）、入れ物の「写しを失った」印（`Cell<bool>`）を立てる。`presented()` はこの印が立っていれば偽を返す。`render.rs` は `Changed<SurfaceGraphicsDirty>` でしか動かず、自分では描き直しを頼まないので、`surface_tone.rs` の係（`retry_lost_present`）が次の回に印の立った入れ物の `SurfaceGraphicsDirty` を変え、写し直しを起こす（黙って捨てない・透明のまま残さない）。この道は `surface_tone_tests.rs` で確かめる。
 - 危険: BEST の品質は機能レベル 10_0 以上と浮動小数の途中を要る。満たさない装置では描く回に断られ、今の描く失敗の道に入る。
 
 #### SurfaceComposite の変更（`composite.rs`）
@@ -462,6 +462,7 @@ impl SurfaceComposite {
 - 尺度の解決（`resolve_blend_space`）: `Added<SurfaceGraphics>` か、祖先の `Changed<BlendSpace>` のある描画面について、自分から根へ上って最初に見つかる `BlendSpace`（無ければ `Srgb`）を `SurfaceGraphics.tone.blend` に書く。自動で上げた子孫も根の値を受ける（ひとつの木で混ぜない・8.8）。入れ物があり尺度が違うときは入れ物を捨て、`SurfaceGraphicsDirty` を変える（全部描き直す）。
 - 白の倍率（`update_output_white`）: 窓に `OutputMonitor { hmonitor, white_scale }` を持たせる。窓ができたとき、または `App` の「出口の明るさを読み直す」印が立ったとき、窓の `MonitorFromWindow` から `display_config::read` で読み、`white_scale(hdr, nits)` を出す。前と違えば、その窓の下の描画面の `SurfaceGraphics.tone.white_scale` と入れ物の `set_tone` を替え、`request_present` と `SurfaceGraphicsDirty` を変える（合成し直さず写しだけ）。
 - 読めないとき: `warn!`（窓・HMONITOR・HRESULT）を残し、`white_scale = 1.0` で描き続ける（7.7）。
+- 写し直し（`retry_lost_present`）: 写しを失った印の立った入れ物を持つ描画面の `SurfaceGraphicsDirty` を変える（`copy_to` の失敗の後の写し直し・1.8・7.2）。
 - 並び: `PreRenderSurface` で `deferred_surface_creation_system` の後、`RenderSurface` の前。作った回の入れ物は `note_composite_created` が `SurfaceGraphics.tone` を写すので、最初の回から正しい（1 フレーム遅らせない）。
 
 **イベント**
@@ -549,7 +550,7 @@ pub(crate) fn read_blend_space(shell_dir: &Path, descript: Option<&str>) -> arek
 |---|---|---|
 | f16 の入れ物・作業用の絵・焼く絵・描画面を作れない | 今の作る口の失敗の道（`render.rs` の `STAGE_CREATE`・`GroupWork` の `error!`・文字の `device_err`・`deferred_surface_creation_system` の失敗）。8 ビットへ替える分かれ道は書かない（1.8） | 今の `error!` |
 | D2D の精度・BEST の品質を装置が受けない | 描く回（`EndDraw`）に断られ、今の描く失敗の道 | 今の `error!` |
-| 写しの効果の列を作れない | 描画面を透明のまま終え、写しを失った印で次の回に写し直す | `error!`（面・段・HRESULT） |
+| 写しの効果の列を作れない | 更新の範囲を透明で `Clear` して終え、写しを失った印を立てる。`surface_tone` の係が次の回に `SurfaceGraphicsDirty` を変えて写し直す | `error!`（面・段・HRESULT） |
 | linear の節の効果を作れない | `emit` の今の節の失敗と同じ（その回の合成を `Err` にして入れ物を捨てる） | `error!` |
 | f16 の写し先を作れない・`Map` できない | `read_pixel`／`read_all`／`finish` が `Err`（今の読み戻しの失敗の道） | 今の `error!` |
 | SDR の白・HDR を読めない | `white_scale = 1.0` で描き続ける（7.7） | `warn!` |
@@ -607,6 +608,6 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
 
 1. **`Win32_Devices_Display` の機能を workspace の `Cargo.toml` に足す**（要件の約束「どの `Cargo.toml` にも触らない」にかかる）。SDR の白の明るさを読む OS の口（`DisplayConfigGetDeviceInfo`）は今の windows の機能に無い。足すのは機能の 1 語で、crate も `Cargo.lock` も増えない。**触る順を、同じウェーブで workspace の `Cargo.toml` を触る `shiori4-api` のセッションと相談して進める。** 前提（下書き）: `shiori4-api` の `Cargo.toml` の変更が着地した後に 1 語を足す。
 2. **SDR の白の明るさの滑り棒を動かしたときの通知**: Win32 の通知は文書に無い（HDR の入り切りは `WM_DISPLAYCHANGE` が届くと第三者の報告がある）。前提（下書き）: `WM_DISPLAYCHANGE`・`WM_SETTINGCHANGE`・画面の移りで読み直す。実装の最初の段で、実機の HDR の画面で滑り棒を動かしたときに届く通知を測る。どれも届かないときは、Windows 11 22621 からの `DisplayInformation`（`IDisplayInformationStaticsInterop::GetForWindow` の `AdvancedColorInfoChanged`・`Graphics_Display` の機能と interop の口の宣言が要る）を通知の源に足す形を開発者に示す。
-3. **`doc/COMPAT_ARCHITECTURE.md` の §8 の行**: 同じウェーブの `animated-image-import` も §8 に行を足す。ファイルの約束の外だが、両方の枝が同じ表に足すので、着地の順を `animated-image-import` のセッションと相談する。前提（下書き）: 後に着地する側が rebase で行を並べる。
+3. **`doc/COMPAT_ARCHITECTURE.md` の §8 の行**（決め済み）: 同じウェーブの `animated-image-import` も §8 に行を足すが、§8 の表の末尾への追記はウェーブの約束で許す重なり。後に着地する側が rebase で行を並べる。
 4. **鍵の名前 `areka.blendspace`**: areka 専用の descript の鍵の頭の決まりは今無い（`writing_mode`・`font.follow` は頭なし）。前提（下書き）: ukadoc の `カテゴリ.名前` の形に倣い、areka 専用が名前で分かる `areka.blendspace`。値は `srgb`／`linear`。
-5. **研究の残り（WARP と実機で最初に測る）**: R1 新しい DC の既定の精度と `PushLayer` の層の途中の精度（`prepare_dc` を掛けたうえで場面 B を層の中で作って確かめる）。R2 単位の変換で命令の列の頁の画素が 1 対 1 で並ぶか（`linear` の補間の順）。R3 f16 の的での文字のぼかし。R4 白の効果の性質の組が倍率 `white_scale` を出すか。R5 f16 の `CPU_READ` の写し先。R6 効果を WUC の DC で作って描けるか。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU のテストで）。どれも、測りの結果で変わるのはこの設計の中の手段だけで、要件の働きは変わらない。
+5. **研究の残り（WARP と実機で最初に測る）**: R1 新しい DC の既定の精度と `PushLayer` の層の途中の精度（`prepare_dc` を掛けたうえで場面 B を層の中で作って確かめる）。R2 単位の変換で命令の列の頁の画素が 1 対 1 で並ぶか（`linear` の補間の順）。R3 f16 の的での文字のぼかし。R4 白の効果の性質の組が倍率 `white_scale` を出すか。R5 f16 の `CPU_READ` の写し先。R6 効果を WUC の DC で作って描けるか。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU のテストで）。どれも、測りの結果で変わるのはこの設計の中の手段だけで、要件の働きは変わらない。タスクではこれらの測りを最初の段に置き、測りの結果を research.md に書いてから、それに頼る部品を作る。
