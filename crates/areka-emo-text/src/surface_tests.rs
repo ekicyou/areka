@@ -2,7 +2,8 @@
 
 use bevy_ecs::hierarchy::Children;
 use dola::time::testing::at_ms;
-use wintf::ecs::{GraphicsCommandList, GraphicsCore, Window};
+use wintf::ecs::pointer::{OnPointerPressed, Phase, PointerState, dispatch_pointer_events};
+use wintf::ecs::{GlobalArrangement, GraphicsCommandList, GraphicsCore, PointF, Window, hit_test};
 
 use super::*;
 use crate::actor::test_support::{
@@ -122,6 +123,61 @@ fn attached_region_subtree_is_only_the_scroll_node_and_its_line_nodes() {
     assert!(
         px.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
         "行の墨が読める"
+    );
+}
+
+/// 押下を受けた窓の手の記録（送り手, 受けた entity）。
+#[derive(Resource, Default)]
+struct Pressed(Vec<(Entity, Entity)>);
+
+fn record_bubble(
+    world: &mut World,
+    sender: Entity,
+    entity: Entity,
+    ev: &Phase<PointerState>,
+) -> bool {
+    if matches!(ev, Phase::Bubble(_)) {
+        world.resource_mut::<Pressed>().0.push((sender, entity));
+    }
+    false
+}
+
+/// 区画の中の点は差し込み口に当たり（送りの節・行の節には当たらない）、押下は差し込み口から
+/// 窓の押下の手へ泡立って届く。
+#[test]
+fn press_inside_the_region_hits_the_slot_and_bubbles_to_the_window() {
+    let mut ecs = ecs_world();
+    let world = ecs.world_mut();
+    let (slot, surface) = attach_with_one_line(world);
+    let window = world.get::<ChildOf>(slot).expect("窓の子").parent();
+    let lines = children(world, surface.scroll_node());
+    assert_eq!(lines.len(), 1, "行の節が 1 つ在る");
+
+    let bounds = world
+        .get::<GlobalArrangement>(slot)
+        .expect("全体の配置")
+        .bounds;
+    let x = bounds.left + FILL.left as f32 + 1.0;
+    let y = bounds.top + FILL.top as f32 + 1.0;
+    assert_eq!(
+        hit_test(world, window, PointF::new(x, y)),
+        Some(slot),
+        "行の墨の上でも当たるのは差し込み口"
+    );
+
+    world.init_resource::<Pressed>();
+    world
+        .entity_mut(window)
+        .insert(OnPointerPressed(record_bubble));
+    world.entity_mut(slot).insert(PointerState {
+        left_down: true,
+        ..Default::default()
+    });
+    dispatch_pointer_events(world);
+    assert_eq!(
+        world.resource::<Pressed>().0,
+        vec![(slot, window)],
+        "押下は差し込み口から窓の手へ泡立つ"
     );
 }
 
