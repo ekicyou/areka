@@ -167,7 +167,7 @@ fn finish_matches_read_all_byte_for_byte() {
 }
 
 #[test]
-fn finish_converts_by_the_base_blend_space() {
+fn finish_converts_by_the_base_compose_mode() {
     let gpu = gpu();
     let dim = D2D1_COLOR_F {
         r: 0.5,
@@ -181,7 +181,7 @@ fn finish_converts_by_the_base_blend_space() {
     world.insert_resource(gpu.core);
     let srgb = world.spawn(srgb).id();
     sg.composite_slot().as_mut().unwrap().set_tone(SurfaceTone {
-        blend: BlendSpace::Linear,
+        mode: ComposeMode::F16,
         white_scale: 1.0,
     });
     let linear = world.spawn(sg).id();

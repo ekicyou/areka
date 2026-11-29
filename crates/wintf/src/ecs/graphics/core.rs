@@ -165,7 +165,7 @@ impl GraphicsCore {
         let d2d = unsafe { d2d_factory.CreateDevice(&dxgi)? };
 
         let d2d_device_context = d2d.create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-        super::color::prepare_dc(&d2d_device_context);
+        super::color::prepare_dc(&d2d_device_context, super::color::ComposeMode::F16);
         debug!("[GraphicsCore] Global DeviceContext created");
 
         let dwrite_factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)?;

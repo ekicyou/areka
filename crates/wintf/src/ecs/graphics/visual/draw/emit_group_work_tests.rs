@@ -139,7 +139,7 @@ fn work_bitmap_is_remade_on_device_change() {
         let target = crate::ecs::graphics::composite::create_bitmap(
             &dc,
             (16, 16),
-            crate::ecs::graphics::color::INTERMEDIATE_FORMAT,
+            crate::ecs::graphics::composite::INTERIM_FORMAT,
             D2D1_BITMAP_OPTIONS_TARGET,
         )
         .unwrap();

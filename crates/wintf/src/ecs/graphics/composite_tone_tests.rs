@@ -1,6 +1,7 @@
 //! 入れ物の形式・尺度と白の倍率・色を変えない描き・8 ビットへの直し（WARP）。
 
-use super::color::{BlendSpace, INTERMEDIATE_FORMAT, SurfaceTone};
+use super::color::{ComposeMode, SurfaceTone};
+use super::composite::INTERIM_FORMAT;
 use super::composite::SurfaceComposite;
 use super::visual::PxRect;
 use super::visual::emit_test_support::*;
@@ -32,7 +33,7 @@ fn container_is_intermediate_format() {
     let comp = composed();
     // SAFETY: 生きている絵の形式を読むだけ。
     let format = unsafe { comp.bitmap().GetPixelFormat() }.format;
-    assert_eq!(format, INTERMEDIATE_FORMAT);
+    assert_eq!(format, INTERIM_FORMAT);
 }
 
 #[test]
@@ -64,7 +65,7 @@ fn tone_defaults_to_srgb_and_follows_set_tone() {
     let mut comp = composed();
     assert_eq!(comp.tone(), SurfaceTone::default());
     let tone = SurfaceTone {
-        blend: BlendSpace::Linear,
+        mode: ComposeMode::F16,
         white_scale: 2.5,
     };
     comp.set_tone(tone);
@@ -85,7 +86,7 @@ fn white_scale_does_not_change_reads() {
     let mut comp = composed();
     let before = comp.read_all(warp_device()).unwrap();
     comp.set_tone(SurfaceTone {
-        blend: BlendSpace::Srgb,
+        mode: ComposeMode::U8,
         white_scale: 3.0,
     });
     assert_eq!(comp.read_all(warp_device()).unwrap(), before);
@@ -103,7 +104,7 @@ fn copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes() {
     assert_eq!(copied.at(0, 0), CLEAR);
     // 白の倍率 3 は色だけに掛かる（0.5 の緑が 1.5 になって 255 に切られ、α は 128 のまま）。
     comp.set_tone(SurfaceTone {
-        blend: BlendSpace::Srgb,
+        mode: ComposeMode::U8,
         white_scale: 3.0,
     });
     let raw = draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));

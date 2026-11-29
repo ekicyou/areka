@@ -4,7 +4,8 @@ use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
 use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
-use crate::ecs::graphics::color::{INTERMEDIATE_FORMAT, prepare_dc};
+use crate::ecs::graphics::color::{ComposeMode, prepare_dc};
+use crate::ecs::graphics::composite::INTERIM_FORMAT;
 use crate::ecs::graphics::visual::placement::invert;
 use crate::numerics::Aabb;
 use std::mem::ManuallyDrop;
@@ -122,7 +123,7 @@ impl GroupWork {
         }
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
-                format: INTERMEDIATE_FORMAT,
+                format: INTERIM_FORMAT,
                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
             },
             dpiX: 96.0,
@@ -133,7 +134,7 @@ impl GroupWork {
         // SAFETY: Windows API 境界。生きている装置から DC と絵を作るだけ。
         let (work, bitmap) = unsafe {
             let work = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-            prepare_dc(&work);
+            prepare_dc(&work, ComposeMode::F16);
             let bitmap = work.CreateBitmap(size, None, 0, &props)?;
             (work, bitmap)
         };

@@ -1,7 +1,7 @@
 //! 描画面ごとの入れ物。描画面 1 枚の合成の結果を持ち、合成と写しの
 //! 手順を持つ（WUC と ECS を知らない）。本番の係（`render_surface`）と WARP のテストが同じ手順を呼ぶ。
 
-use super::color::{INTERMEDIATE_FORMAT, SurfaceTone, prepare_dc, rows_to_bgra8, to_bgra8};
+use super::color::{ComposeMode, SurfaceTone, intermediate_format, prepare_dc, to_bgra8};
 use super::color_effects::present_image;
 use super::damage::{ComposePlan, FullReason, PartialPlan, PlanInput, RegionShift, plan};
 use super::visual::{DamageEntry, DrawCommand, GroupWork, PxRect, emit, emit_within, entries};
@@ -16,6 +16,45 @@ use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
+
+// shortcut: 入れ物はどの合成の色空間でも f16 で、U8 はガンマの値を持つ。形式を合成の色空間から引くようになったら消す。
+pub(crate) const INTERIM_FORMAT: DXGI_FORMAT = intermediate_format(ComposeMode::F16);
+
+// shortcut: INTERIM_FORMAT の入れ物の 1 画素を読む。U8 は f16 のガンマの値を丸めるだけ。読み戻しを合成の色空間で分けたら消す。
+pub(crate) fn interim_to_bgra8(pixel: [u16; 4], mode: ComposeMode) -> [u8; 4] {
+    match mode {
+        ComposeMode::F16 => to_bgra8(pixel),
+        ComposeMode::U8 => {
+            let byte =
+                |bits: u16| (super::color::f16_to_f32(bits).clamp(0.0, 1.0) * 255.0).round() as u8;
+            [
+                byte(pixel[2]),
+                byte(pixel[1]),
+                byte(pixel[0]),
+                byte(pixel[3]),
+            ]
+        }
+    }
+}
+
+// shortcut: INTERIM_FORMAT の行を 1 行＝幅×4 バイトへ詰める。読み戻しを合成の色空間で分けたら消す。
+pub(crate) fn interim_rows_to_bgra8(
+    mapped: &[u8],
+    pitch: u32,
+    size: (u32, u32),
+    mode: ComposeMode,
+) -> Vec<u8> {
+    let (w, h) = (size.0 as usize, size.1 as usize);
+    mapped
+        .chunks(pitch as usize)
+        .take(h)
+        .flat_map(|row| row[..w * 8].as_chunks::<8>().0)
+        .flat_map(|px| {
+            let c = |i: usize| u16::from_le_bytes([px[i], px[i + 1]]);
+            interim_to_bgra8([c(0), c(2), c(4), c(6)], mode)
+        })
+        .collect()
+}
 
 /// 1 画素の読み戻しの写し先と控え（同じ錠の中に置く）。
 struct PixelReadState {
@@ -155,11 +194,11 @@ pub(crate) fn compose_planned(
 impl SurfaceComposite {
     /// `dc` で入れ物と 1×1 の写し先を作る。
     pub(crate) fn new(dc: &ID2D1DeviceContext, size: (u32, u32)) -> windows::core::Result<Self> {
-        let bitmap = create_bitmap(dc, size, INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_TARGET)?;
+        let bitmap = create_bitmap(dc, size, INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET)?;
         let staging = create_bitmap(
             dc,
             (1, 1),
-            INTERMEDIATE_FORMAT,
+            INTERIM_FORMAT,
             D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         )?;
         Ok(Self {
@@ -367,7 +406,7 @@ impl SurfaceComposite {
         let src = shift.src;
         // 計画の写しは描画面の中（負でない・空でない）。
         let size = ((src.right - src.left) as u32, (src.bottom - src.top) as u32);
-        let work = create_bitmap(dc, size, INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_NONE)?;
+        let work = create_bitmap(dc, size, INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_NONE)?;
         let src_rect = D2D_RECT_U {
             left: src.left as u32,
             top: src.top as u32,
@@ -388,7 +427,7 @@ impl SurfaceComposite {
     /// `dst`（`BeginDraw` の中の DC）を透明に塗り、入れ物を写しの効果の列に通して整数の `offset` に
     /// `NEAREST_NEIGHBOR`・`SOURCE_OVER` で 1 度描く。入れ物は読むだけ。描く失敗は `dst` の `EndDraw` に出る。
     pub(crate) fn copy_to(&self, dst: &ID2D1DeviceContext, offset: POINT) {
-        prepare_dc(dst);
+        prepare_dc(dst, ComposeMode::F16);
         // SAFETY: Windows API 境界。
         unsafe {
             dst.SetTransform(&Matrix3x2::identity());
@@ -462,7 +501,7 @@ impl SurfaceComposite {
             (rect.right - rect.left) as f32,
             (rect.bottom - rect.top) as f32,
         );
-        prepare_dc(dst);
+        prepare_dc(dst, ComposeMode::F16);
         // SAFETY: Windows API 境界。
         unsafe {
             dst.SetTransform(&Matrix3x2::identity());
@@ -516,7 +555,7 @@ impl SurfaceComposite {
             let mapped = state.staging.Map(D2D1_MAP_OPTIONS_READ)?;
             let pixel = (mapped.bits as *const [u16; 4]).read_unaligned();
             state.staging.Unmap()?;
-            to_bgra8(pixel, self.tone.blend)
+            interim_to_bgra8(pixel, self.tone.mode)
         };
         self.gpu_reads.fetch_add(1, Ordering::Relaxed);
         state.last = Some((x, y, self.generation, value));
@@ -531,11 +570,11 @@ impl SurfaceComposite {
         // 最後の行は少なくとも幅×8 バイト。
         unsafe {
             let dc = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-            super::color::prepare_dc(&dc);
+            prepare_dc(&dc, ComposeMode::F16);
             let staging = create_bitmap(
                 &dc,
                 self.size,
-                INTERMEDIATE_FORMAT,
+                INTERIM_FORMAT,
                 D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             )?;
             staging.CopyFromBitmap(None, &self.bitmap, None)?;
@@ -547,7 +586,7 @@ impl SurfaceComposite {
                     (h as usize - 1) * mapped.pitch as usize + width as usize * 8,
                 ),
             };
-            let bytes = rows_to_bgra8(rows, mapped.pitch, self.size, self.tone.blend);
+            let bytes = interim_rows_to_bgra8(rows, mapped.pitch, self.size, self.tone.mode);
             staging.Unmap()?;
             Ok(bytes)
         }

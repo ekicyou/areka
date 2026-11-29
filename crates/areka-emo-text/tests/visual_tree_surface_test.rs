@@ -45,7 +45,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
 use windows::core::Interface;
-use wintf::ecs::color::{BlendSpace, SURFACE_FORMAT, rows_to_bgra8};
+use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::world::Composition;
 use wintf::ecs::{DPI, GraphicsCore, SurfaceGraphics, VisualGraphics};
 
@@ -104,7 +104,7 @@ fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
         let len = (size.1 as usize).saturating_sub(1) * mapped.pitch as usize + size.0 as usize * 8;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let bytes = rows_to_bgra8(rows, mapped.pitch, size, BlendSpace::Linear);
+        let bytes = rows_to_bgra8(rows, mapped.pitch, size, ComposeMode::F16);
         staging.Unmap().expect("Unmap");
         bytes
     }

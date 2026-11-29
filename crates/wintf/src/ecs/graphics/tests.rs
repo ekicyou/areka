@@ -202,7 +202,7 @@ mod surface_composite_lifetime_tests {
     // 作りたての入れ物は、作った回のうちに描画面の尺度と白の倍率を持つ。
     #[test]
     fn note_composite_created_copies_tone_to_new_composite() {
-        use crate::ecs::graphics::color::{BlendSpace, SurfaceTone};
+        use crate::ecs::graphics::color::{ComposeMode, SurfaceTone};
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
@@ -211,7 +211,7 @@ mod surface_composite_lifetime_tests {
             WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WucGraphicsResource");
         let (s1, b1) = make_surface(&resource, 16, 16);
         let tone = SurfaceTone {
-            blend: BlendSpace::Linear,
+            mode: ComposeMode::F16,
             white_scale: 2.5,
         };
 

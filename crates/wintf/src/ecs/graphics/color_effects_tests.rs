@@ -1,11 +1,10 @@
 //! 写しの効果の列とガンマを外す列を、全 256 段で color.rs の計算と比べる（WARP）。
 
 use super::color::{
-    BlendSpace, INTERMEDIATE_FORMAT, SurfaceTone, f16_to_f32, linear_to_srgb, prepare_dc,
-    srgb_to_linear,
+    ComposeMode, SurfaceTone, f16_to_f32, linear_to_srgb, prepare_dc, srgb_to_linear,
 };
 use super::color_effects::{degamma_image, present_image};
-use super::composite::create_bitmap;
+use super::composite::{INTERIM_FORMAT, create_bitmap};
 use super::visual::emit_test_support::warp_dc;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
@@ -26,7 +25,7 @@ fn f16_ulp(v: f32) -> f32 {
 
 /// 画素 x にガンマの値 x/255 を α 掛け済みで置いた 256×1 の f16 の絵と、置かれた値。
 fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) {
-    let strip = create_bitmap(dc, (W, 1), INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
+    let strip = create_bitmap(dc, (W, 1), INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
     // SAFETY: Windows API 境界。dc と strip は生きている。
     unsafe {
         dc.SetTarget(&strip);
@@ -63,12 +62,11 @@ fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) 
 
 /// 絵を 256×1 の f16 の的へそのまま描き、画素を f32 で読む。
 fn draw_and_read(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Vec<[f32; 4]> {
-    let target =
-        create_bitmap(dc, (W, 1), INTERMEDIATE_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
+    let target = create_bitmap(dc, (W, 1), INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
     let staging = create_bitmap(
         dc,
         (W, 1),
-        INTERMEDIATE_FORMAT,
+        INTERIM_FORMAT,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     )
     .unwrap();
@@ -102,7 +100,7 @@ fn draw_and_read(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Vec<[f32; 4]> {
 
 fn new_dc() -> ID2D1DeviceContext {
     let dc = warp_dc();
-    prepare_dc(&dc);
+    prepare_dc(&dc, ComposeMode::F16);
     dc
 }
 
@@ -145,22 +143,22 @@ fn assert_steps_within_abs(
     assert!(max <= bound, "{name}: max abs diff {max} > {bound}");
 }
 
-fn present_strip(blend: BlendSpace, white_scale: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
+fn present_strip(mode: ComposeMode, white_scale: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
     let dc = new_dc();
     let (strip, input) = gamma_strip(&dc, 1.0);
-    let out = present_image(&dc, &strip, SurfaceTone { blend, white_scale }).expect("写しの列");
+    let out = present_image(&dc, &strip, SurfaceTone { mode, white_scale }).expect("写しの列");
     (input, draw_and_read(&dc, &out))
 }
 
 #[test]
 fn srgb_present_scale_one_round_trips_steps_within_abs_bound() {
-    let (input, got) = present_strip(BlendSpace::Srgb, 1.0);
+    let (input, got) = present_strip(ComposeMode::U8, 1.0);
     assert_steps_within_abs("srgb_present_scale_one", &input, &got, 1.0, 1.0, 1e-3);
 }
 
 #[test]
 fn srgb_present_scale_three_round_trips_steps_within_abs_bound() {
-    let (input, got) = present_strip(BlendSpace::Srgb, 3.0);
+    let (input, got) = present_strip(ComposeMode::U8, 3.0);
     assert_steps_within_abs(
         "srgb_present_scale_three",
         &input,
@@ -173,7 +171,7 @@ fn srgb_present_scale_three_round_trips_steps_within_abs_bound() {
 
 #[test]
 fn linear_present_only_scales_white_within_one_ulp() {
-    let (input, got) = present_strip(BlendSpace::Linear, 3.0);
+    let (input, got) = present_strip(ComposeMode::F16, 3.0);
     assert_within_ulp(&got, |x| input[x] * 3.0);
 }
 

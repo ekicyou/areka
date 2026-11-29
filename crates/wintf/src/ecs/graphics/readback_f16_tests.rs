@@ -134,13 +134,13 @@ fn three_reads(world: &World, owner: Entity) -> Vec<u8> {
 
 fn linear(white_scale: f32) -> SurfaceTone {
     SurfaceTone {
-        blend: BlendSpace::Linear,
+        mode: ComposeMode::F16,
         white_scale,
     }
 }
 
 #[test]
-fn three_reads_agree_on_every_pixel_in_both_blend_spaces() {
+fn three_reads_agree_on_every_pixel_in_both_compose_modes() {
     let (mut world, owner) = scene();
     let srgb = three_reads(&world, owner);
     // 半透明どうしの重なりが非自明な値を持つ（読みの経路の取り違えが値に出る）。
@@ -164,12 +164,12 @@ fn second_read_of_same_pixel_and_generation_skips_the_gpu() {
 #[test]
 fn white_scale_does_not_change_any_read() {
     let (mut world, owner) = scene();
-    for blend in [BlendSpace::Srgb, BlendSpace::Linear] {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
         set_tone(
             &mut world,
             owner,
             SurfaceTone {
-                blend,
+                mode,
                 white_scale: 1.0,
             },
         );
@@ -178,10 +178,10 @@ fn white_scale_does_not_change_any_read() {
             &mut world,
             owner,
             SurfaceTone {
-                blend,
+                mode,
                 white_scale: 3.5,
             },
         );
-        assert_eq!(three_reads(&world, owner), base, "{blend:?}");
+        assert_eq!(three_reads(&world, owner), base, "{mode:?}");
     }
 }

@@ -69,66 +69,78 @@ fn f16_representative_values_decode() {
 }
 
 #[test]
-fn srgb_bytes_written_as_f16_come_back_unchanged() {
-    for v in 0..=255u8 {
-        let h = byte_in_f16(v);
-        let a = byte_in_f16(255 - v);
-        assert_eq!(
-            to_bgra8(
-                [h, byte_in_f16(v / 2), byte_in_f16(v / 3), a],
-                BlendSpace::Srgb
-            ),
-            [v / 3, v / 2, v, 255 - v]
-        );
-    }
-}
-
-#[test]
-fn srgb_clamps_out_of_range_values() {
-    let over = f32_to_f16(1.5);
-    let under = f32_to_f16(-0.25);
+fn intermediate_format_is_8bit_for_u8_and_f16_for_f16() {
+    use windows::Win32::Graphics::Dxgi::Common::{
+        DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
+    };
     assert_eq!(
-        to_bgra8([over, under, 0, f32_to_f16(1.0)], BlendSpace::Srgb),
-        [0, 0, 255, 255]
+        intermediate_format(ComposeMode::U8),
+        DXGI_FORMAT_B8G8R8A8_UNORM
+    );
+    assert_eq!(
+        intermediate_format(ComposeMode::F16),
+        DXGI_FORMAT_R16G16B16A16_FLOAT
     );
 }
 
 #[test]
-fn linear_regammas_before_rounding_and_keeps_alpha() {
+fn f16_regammas_before_rounding() {
     for v in 0..=255u8 {
         let lin = f32_to_f16(srgb_to_linear(v as f32 / 255.0));
-        let out = to_bgra8([lin, lin, lin, f32_to_f16(1.0)], BlendSpace::Linear);
-        assert_eq!(out, [v, v, v, 255], "step {v}");
-    }
-    for a in 0..=255u8 {
-        let px = [f32_to_f16(0.1), 0, 0, byte_in_f16(a)];
         assert_eq!(
-            to_bgra8(px, BlendSpace::Linear)[3],
-            to_bgra8(px, BlendSpace::Srgb)[3]
+            to_bgra8([lin, lin, lin, f32_to_f16(1.0)]),
+            [v, v, v, 255],
+            "step {v}"
         );
-        assert_eq!(to_bgra8(px, BlendSpace::Linear)[3], a);
     }
 }
 
 #[test]
-fn linear_keeps_premultiplied_relation() {
+fn f16_alpha_is_round_alpha_whatever_the_colour() {
+    for a in 0..=255u8 {
+        for c in [0.0, 0.1, 0.5, 1.0, 2.0] {
+            let px = [f32_to_f16(c), f32_to_f16(c), 0, byte_in_f16(a)];
+            assert_eq!(to_bgra8(px)[3], a, "alpha {a} colour {c}");
+        }
+    }
+}
+
+#[test]
+fn f16_keeps_premultiplied_relation() {
     let a = 0.5;
     let c = srgb_to_linear(0.4) * a;
-    let out = to_bgra8([f32_to_f16(c), 0, 0, f32_to_f16(a)], BlendSpace::Linear);
+    let out = to_bgra8([f32_to_f16(c), 0, 0, f32_to_f16(a)]);
     assert_eq!(out, [0, 0, (0.4f32 * a * 255.0).round() as u8, 128]);
-    assert_eq!(
-        to_bgra8([f32_to_f16(0.3), 0, 0, 0], BlendSpace::Linear),
-        [0, 0, 0, 0]
-    );
+    assert_eq!(to_bgra8([f32_to_f16(0.3), 0, 0, 0]), [0, 0, 0, 0]);
 }
 
 #[test]
-fn rows_pack_to_width_times_four_and_skip_pitch_padding() {
+fn u8_rows_pack_bytes_unchanged_and_skip_pitch_padding() {
+    let pitch = 3 * 4 + 5;
+    let mut mapped = vec![0xeeu8; pitch * 2];
+    for row in 0..2 {
+        for col in 0..3 {
+            let off = row * pitch + col * 4;
+            let v = (row * 3 + col) as u8;
+            mapped[off..off + 4].copy_from_slice(&[v, v + 40, v + 80, v + 120]);
+        }
+    }
+    let out = rows_to_bgra8(&mapped, pitch as u32, (3, 2), ComposeMode::U8);
+    assert_eq!(out.len(), 3 * 2 * 4);
+    for i in 0..6u8 {
+        let i4 = i as usize * 4;
+        assert_eq!(&out[i4..i4 + 4], &[i, i + 40, i + 80, i + 120]);
+    }
+}
+
+#[test]
+fn f16_rows_pack_to_width_times_four_and_skip_pitch_padding() {
     let pitch = 3 * 8 + 5;
     let mut mapped = vec![0xeeu8; pitch * 2];
-    let px = |r: u8, a: u8| {
+    let px = |v: u8| {
+        let lin = f32_to_f16(srgb_to_linear(v as f32 / 255.0));
         let mut b = Vec::new();
-        for c in [byte_in_f16(r), 0, 0, byte_in_f16(a)] {
+        for c in [lin, 0, 0, f32_to_f16(1.0)] {
             b.extend_from_slice(&c.to_le_bytes());
         }
         b
@@ -136,10 +148,10 @@ fn rows_pack_to_width_times_four_and_skip_pitch_padding() {
     for row in 0..2 {
         for col in 0..3 {
             let off = row * pitch + col * 8;
-            mapped[off..off + 8].copy_from_slice(&px((row * 3 + col) as u8 * 10, 255));
+            mapped[off..off + 8].copy_from_slice(&px((row * 3 + col) as u8 * 10));
         }
     }
-    let out = rows_to_bgra8(&mapped, pitch as u32, (3, 2), BlendSpace::Srgb);
+    let out = rows_to_bgra8(&mapped, pitch as u32, (3, 2), ComposeMode::F16);
     assert_eq!(out.len(), 3 * 2 * 4);
     for i in 0..6 {
         assert_eq!(&out[i * 4..i * 4 + 4], &[0, 0, i as u8 * 10, 255]);
@@ -147,16 +159,37 @@ fn rows_pack_to_width_times_four_and_skip_pitch_padding() {
 }
 
 #[test]
-fn defaults_are_srgb_at_white_one() {
-    assert_eq!(BlendSpace::default(), BlendSpace::Srgb);
+fn brush_color_is_as_is_for_u8_and_linear_rgb_for_f16() {
+    use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
+    let srgb = D2D1_COLOR_F {
+        r: 0.5,
+        g: 0.25,
+        b: 1.0,
+        a: 0.3,
+    };
+    assert_eq!(brush_color(srgb, ComposeMode::U8), srgb);
+    assert_eq!(
+        brush_color(srgb, ComposeMode::F16),
+        D2D1_COLOR_F {
+            r: srgb_to_linear(0.5),
+            g: srgb_to_linear(0.25),
+            b: srgb_to_linear(1.0),
+            a: 0.3,
+        }
+    );
+}
+
+#[test]
+fn defaults_are_u8_at_white_one() {
+    assert_eq!(ComposeMode::default(), ComposeMode::U8);
     assert_eq!(
         SurfaceTone::default(),
         SurfaceTone {
-            blend: BlendSpace::Srgb,
+            mode: ComposeMode::U8,
             white_scale: 1.0
         }
     );
     assert_eq!(SCENE_WHITE_NITS, 80.0);
-    assert_eq!(crate::ecs::color::INTERMEDIATE_FORMAT, INTERMEDIATE_FORMAT);
-    let _: fn(&_) = crate::ecs::color::prepare_dc;
+    assert_eq!(crate::ecs::ComposeMode::default(), ComposeMode::U8);
+    let _: fn(&_, ComposeMode) = crate::ecs::color::prepare_dc;
 }

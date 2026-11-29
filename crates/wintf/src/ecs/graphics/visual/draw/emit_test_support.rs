@@ -10,7 +10,8 @@ use super::builder::*;
 use super::command::DrawCommand;
 use super::emit::emit;
 use crate::com::d3d11::d3d11_create_device;
-use crate::ecs::graphics::color::{BlendSpace, rows_to_bgra8};
+use crate::ecs::graphics::color::ComposeMode;
+use crate::ecs::graphics::composite::interim_rows_to_bgra8;
 use crate::numerics::Aabb;
 use bevy_ecs::system::SystemState;
 use std::mem::ManuallyDrop;
@@ -577,7 +578,7 @@ pub(crate) fn draw_to_pixels(
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
-    draw_to_pixels_as(w, h, root_transform, draw, BlendSpace::Srgb)
+    draw_to_pixels_as(w, h, root_transform, draw, ComposeMode::U8)
 }
 
 /// [`draw_to_pixels`] の的を描画面と同じ scRGB の線形の値として読み、8 ビットのガンマの値へ直す形。
@@ -587,7 +588,7 @@ pub(crate) fn draw_to_linear_pixels(
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
-    draw_to_pixels_as(w, h, root_transform, draw, BlendSpace::Linear)
+    draw_to_pixels_as(w, h, root_transform, draw, ComposeMode::F16)
 }
 
 fn draw_to_pixels_as(
@@ -595,9 +596,9 @@ fn draw_to_pixels_as(
     h: u32,
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
-    blend: BlendSpace,
+    mode: ComposeMode,
 ) -> Pixels {
-    let format = crate::ecs::graphics::color::INTERMEDIATE_FORMAT;
+    let format = crate::ecs::graphics::composite::INTERIM_FORMAT;
     let dc = warp_dc();
     let target = make_bitmap_as(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None, format);
     let staging = make_bitmap_as(
@@ -621,7 +622,7 @@ fn draw_to_pixels_as(
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
         let len = (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * 8;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let bytes = rows_to_bgra8(rows, mapped.pitch, (w, h), blend);
+        let bytes = interim_rows_to_bgra8(rows, mapped.pitch, (w, h), mode);
         staging.Unmap().unwrap();
         Pixels { width: w, bytes }
     }

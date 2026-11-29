@@ -1,22 +1,22 @@
 //! 写しの色の変換と、元の絵のガンマを外す D2D の効果の列。
 
-use super::color::{BlendSpace, SCENE_WHITE_NITS, SurfaceTone};
+use super::color::{ComposeMode, SCENE_WHITE_NITS, SurfaceTone};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
 };
 use windows::core::{Interface, Result};
 
-/// 描画面へ写す絵（Srgb ならガンマを外して白の倍率を掛け、Linear なら白の倍率だけ）。
+/// 描画面へ写す絵（U8 ならガンマを外して白の倍率を掛け、F16 なら白の倍率だけ）。
 pub(crate) fn present_image(
     dc: &ID2D1DeviceContext,
     source: &ID2D1Bitmap1,
     tone: SurfaceTone,
 ) -> Result<ID2D1Image> {
     let source: ID2D1Image = source.cast()?;
-    let linear = match tone.blend {
-        BlendSpace::Srgb => degamma_image(dc, &source)?,
-        BlendSpace::Linear => source,
+    let linear = match tone.mode {
+        ComposeMode::U8 => degamma_image(dc, &source)?,
+        ComposeMode::F16 => source,
     };
     // SAFETY: Windows API 境界。dc と linear は生きている。
     unsafe {
