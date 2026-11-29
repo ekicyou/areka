@@ -84,7 +84,9 @@ fn reference(
             let copy = crate::ecs::graphics::composite::create_bitmap(
                 dc,
                 (W, H),
-                crate::ecs::graphics::composite::INTERIM_FORMAT,
+                crate::ecs::graphics::color::intermediate_format(
+                    crate::ecs::graphics::color::ComposeMode::U8,
+                ),
                 D2D1_BITMAP_OPTIONS_TARGET,
             )
             .unwrap();

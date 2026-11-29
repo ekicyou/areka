@@ -29,6 +29,14 @@ pub const fn intermediate_format(mode: ComposeMode) -> DXGI_FORMAT {
     }
 }
 
+/// 合成の色空間の途中の入れ物の 1 画素のバイト数。
+pub const fn pixel_bytes(mode: ComposeMode) -> usize {
+    match mode {
+        ComposeMode::U8 => 4,
+        ComposeMode::F16 => 8,
+    }
+}
+
 /// 当たりの ID の描き先の形式（8 ビット）。
 pub const ID_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 

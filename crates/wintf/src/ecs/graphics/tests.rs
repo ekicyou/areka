@@ -222,5 +222,11 @@ mod surface_composite_lifetime_tests {
         assert_eq!(sg.composite().unwrap().tone(), SurfaceTone::default());
         sg.note_composite_created();
         assert_eq!(sg.composite().unwrap().tone(), tone);
+        // SAFETY: 生きている絵の形式を読むだけ。
+        let format = unsafe { sg.composite().unwrap().bitmap().GetPixelFormat() }.format;
+        assert_eq!(
+            format,
+            crate::ecs::graphics::color::intermediate_format(ComposeMode::F16)
+        );
     }
 }

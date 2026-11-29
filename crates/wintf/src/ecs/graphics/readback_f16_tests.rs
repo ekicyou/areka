@@ -20,8 +20,8 @@ fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
     }
 }
 
-/// 半透明の赤の上に半透明の緑を重ねた 8×8 の描画面を持つ世界と持ち主。
-fn scene() -> (World, Entity) {
+/// 合成の色空間 `mode` の入れ物に、半透明の赤の上に半透明の緑を重ねた 8×8 の描画面を持つ世界と持ち主。
+fn scene(mode: ComposeMode) -> (World, Entity) {
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -84,6 +84,11 @@ fn scene() -> (World, Entity) {
         .expect("brush");
     let mut sg = SurfaceGraphics::new(drawing, brush, SIZE);
     let mut comp = SurfaceComposite::new(&dc, SIZE).expect("入れ物");
+    comp.set_tone(SurfaceTone {
+        mode,
+        white_scale: 1.0,
+    })
+    .expect("合成の色空間の入れ物");
     comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
         .expect("合成");
     *sg.composite_slot() = Some(comp);
@@ -108,7 +113,8 @@ fn set_tone(world: &mut World, owner: Entity, tone: SurfaceTone) {
         .composite_slot()
         .as_mut()
         .unwrap()
-        .set_tone(tone);
+        .set_tone(tone)
+        .unwrap();
 }
 
 /// 3 つの読みを全画素で突き合わせ、全体の読みを返す。
@@ -132,26 +138,19 @@ fn three_reads(world: &World, owner: Entity) -> Vec<u8> {
     all
 }
 
-fn linear(white_scale: f32) -> SurfaceTone {
-    SurfaceTone {
-        mode: ComposeMode::F16,
-        white_scale,
-    }
-}
-
 #[test]
 fn three_reads_agree_on_every_pixel_in_both_compose_modes() {
-    let (mut world, owner) = scene();
+    let (world, owner) = scene(ComposeMode::U8);
     let srgb = three_reads(&world, owner);
     // 半透明どうしの重なりが非自明な値を持つ（読みの経路の取り違えが値に出る）。
     assert!(srgb.chunks(4).any(|p| p[3] != 0 && p[3] != 255));
-    set_tone(&mut world, owner, linear(1.0));
+    let (world, owner) = scene(ComposeMode::F16);
     assert_ne!(three_reads(&world, owner), srgb, "混ぜる空間が読みに効く");
 }
 
 #[test]
 fn second_read_of_same_pixel_and_generation_skips_the_gpu() {
-    let (world, owner) = scene();
+    let (world, owner) = scene(ComposeMode::U8);
     let comp = comp(&world, owner);
     let first = comp.read_pixel(3, 2).unwrap();
     let reads = comp.gpu_reads();
@@ -163,16 +162,8 @@ fn second_read_of_same_pixel_and_generation_skips_the_gpu() {
 
 #[test]
 fn white_scale_does_not_change_any_read() {
-    let (mut world, owner) = scene();
     for mode in [ComposeMode::U8, ComposeMode::F16] {
-        set_tone(
-            &mut world,
-            owner,
-            SurfaceTone {
-                mode,
-                white_scale: 1.0,
-            },
-        );
+        let (mut world, owner) = scene(mode);
         let base = three_reads(&world, owner);
         set_tone(
             &mut world,

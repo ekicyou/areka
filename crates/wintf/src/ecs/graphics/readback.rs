@@ -1,8 +1,8 @@
 //! 読み戻しの公開の口。使い手が描画面の持ち主の実体と座標で、最後に
 //! 合成し終えた入れ物の画素を読む。係を持たず（呼ばれたときだけ読む）、閾値を持たない。
 
-use super::color::{ComposeMode, prepare_dc};
-use super::composite::{INTERIM_FORMAT, SurfaceComposite, create_bitmap, interim_rows_to_bgra8};
+use super::color::{ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8};
+use super::composite::{SurfaceComposite, create_bitmap};
 use super::core::is_device_lost;
 use super::systems::format_entity_name;
 use super::{AutoPromotion, GraphicsCore, Phase, PlacementKind, SurfaceGraphics, SurfacePlacement};
@@ -16,7 +16,7 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGISurface};
 use windows::core::Interface;
 use windows_numerics::Vector2;
@@ -345,8 +345,11 @@ fn enqueue_in(
     owner: Entity,
     name: Option<&Name>,
 ) -> windows::core::Result<PendingSurfaceRead> {
+    let mode = base.tone().mode;
+    let format = intermediate_format(mode);
     let target_tex = texture(
         d3d,
+        format,
         size,
         D3D11_USAGE_DEFAULT,
         (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
@@ -354,6 +357,7 @@ fn enqueue_in(
     )?;
     let staging = texture(
         d3d,
+        format,
         size,
         D3D11_USAGE_STAGING,
         0,
@@ -362,10 +366,10 @@ fn enqueue_in(
     // SAFETY: Windows API 境界。新しい DC と写し先だけを使い、入れ物は読むだけ。
     unsafe {
         let dc = d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-        prepare_dc(&dc, ComposeMode::F16);
+        prepare_dc(&dc, mode);
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
-                format: INTERIM_FORMAT,
+                format,
                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
             },
             dpiX: 96.0,
@@ -378,7 +382,7 @@ fn enqueue_in(
         // draw_intermediate は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
         let mut temps = Vec::with_capacity(layers.len());
         for (comp, at) in layers {
-            let temp = create_bitmap(&dc, comp.size(), INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET)?;
+            let temp = create_bitmap(&dc, comp.size(), format, D2D1_BITMAP_OPTIONS_TARGET)?;
             dc.SetTarget(&temp);
             dc.BeginDraw();
             comp.draw_intermediate(&dc, POINT::default());
@@ -410,7 +414,7 @@ fn enqueue_in(
             context,
             device: d3d.clone(),
             size,
-            mode: base.tone().mode,
+            mode,
             entity: format_entity_name(owner, name),
         })
     }
@@ -418,6 +422,7 @@ fn enqueue_in(
 
 fn texture(
     d3d: &ID3D11Device,
+    format: DXGI_FORMAT,
     (width, height): (u32, u32),
     usage: D3D11_USAGE,
     bind: u32,
@@ -428,7 +433,7 @@ fn texture(
         Height: height,
         MipLevels: 1,
         ArraySize: 1,
-        Format: INTERIM_FORMAT,
+        Format: format,
         SampleDesc: DXGI_SAMPLE_DESC {
             Count: 1,
             Quality: 0,
@@ -478,7 +483,7 @@ impl PendingSurfaceRead {
             return Err(err);
         }
         let (width, height) = self.size;
-        let row = width as usize * 8;
+        let row = width as usize * pixel_bytes(self.mode);
         let pitch = mapped.RowPitch as usize;
         let bytes = (pitch >= row).then(|| {
             let len = match height as usize {
@@ -487,7 +492,7 @@ impl PendingSurfaceRead {
             };
             // SAFETY: 開いた写像は `RowPitch` 刻みの `height` 行で、`RowPitch >= row`。
             let rows = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, len) };
-            interim_rows_to_bgra8(rows, mapped.RowPitch, self.size, self.mode)
+            rows_to_bgra8(rows, mapped.RowPitch, self.size, self.mode)
         });
         // SAFETY: 直前の Map が成功した写し先を閉じる。
         unsafe { self.context.Unmap(&self.staging, 0) };

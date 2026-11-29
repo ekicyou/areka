@@ -18,27 +18,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_MAP_OPTIONS_READ,
 };
 use windows_numerics::Matrix3x2;
-use wintf::ecs::color::{ComposeMode, f16_to_f32, intermediate_format, prepare_dc};
+use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8};
 use wintf::ecs::{AlphaRead, SurfaceImage, SurfaceReadback, surface_alpha_at};
 
 use crate::display::gpu_tests::{make_bitmap, make_bitmap_as};
-
-// shortcut: wintf の入れ物と同じく f16 にガンマの値を持つ形を真似る。入れ物の形式を合成の色空間から引くようになったら合わせる。
-const INTERIM_FORMAT: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT =
-    intermediate_format(ComposeMode::F16);
-
-fn interim_rows_to_bgra8(mapped: &[u8], pitch: u32, (w, h): (u32, u32)) -> Vec<u8> {
-    let byte = |px: &[u8; 8], i: usize| {
-        let v = f16_to_f32(u16::from_le_bytes([px[i], px[i + 1]]));
-        (v.clamp(0.0, 1.0) * 255.0).round() as u8
-    };
-    mapped
-        .chunks(pitch as usize)
-        .take(h as usize)
-        .flat_map(|row| row[..w as usize * 8].as_chunks::<8>().0)
-        .flat_map(|px| [byte(px, 4), byte(px, 2), byte(px, 0), byte(px, 6)])
-        .collect()
-}
 
 use super::test_support::{
     bake_world, elem, gradient, gradient_with_alpha, make_world_with_gpu, mount_entities,
@@ -164,25 +147,21 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
     // SAFETY: Windows API 境界。生きている装置から DC を作るだけ。
     let dc = unsafe { device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE) }
         .expect("DC を作れない");
-    prepare_dc(&dc, ComposeMode::F16);
+    let mode = ComposeMode::U8;
+    let format = intermediate_format(mode);
+    prepare_dc(&dc, mode);
     let source = make_bitmap(&dc, *nw, *nh, D2D1_BITMAP_OPTIONS_NONE);
-    let work = make_bitmap_as(&dc, *nw, *nh, D2D1_BITMAP_OPTIONS_TARGET, INTERIM_FORMAT);
-    let target = make_bitmap_as(
-        &dc,
-        size.0,
-        size.1,
-        D2D1_BITMAP_OPTIONS_TARGET,
-        INTERIM_FORMAT,
-    );
+    let work = make_bitmap_as(&dc, *nw, *nh, D2D1_BITMAP_OPTIONS_TARGET, format);
+    let target = make_bitmap_as(&dc, size.0, size.1, D2D1_BITMAP_OPTIONS_TARGET, format);
     let staging = make_bitmap_as(
         &dc,
         size.0,
         size.1,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-        INTERIM_FORMAT,
+        format,
     );
     // SAFETY: Windows API 境界。`bytes` は `nw*4` バイトの行が `nh` 行。`BeginDraw`／`EndDraw` はこの中で対になる。
-    // `Map(READ)` の `bits` は `pitch` 刻みの `size.1` 行を指し、最後の行は少なくとも幅×8 バイト。
+    // `Map(READ)` の `bits` は `pitch` 刻みの `size.1` 行を指し、最後の行は少なくとも幅×1 画素のバイト。
     unsafe {
         source
             .CopyFromMemory(None, bytes.as_ptr().cast(), nw * 4)
@@ -219,9 +198,10 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
             .CopyFromBitmap(None, &target, None)
             .expect("的を写せない");
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map(READ)");
-        let len = (size.1 as usize - 1) * mapped.pitch as usize + size.0 as usize * 8;
+        let len =
+            (size.1 as usize - 1) * mapped.pitch as usize + size.0 as usize * pixel_bytes(mode);
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let out = interim_rows_to_bgra8(rows, mapped.pitch, size);
+        let out = rows_to_bgra8(rows, mapped.pitch, size, mode);
         staging.Unmap().expect("Unmap");
         out
     }

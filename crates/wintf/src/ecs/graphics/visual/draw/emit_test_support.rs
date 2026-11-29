@@ -10,8 +10,9 @@ use super::builder::*;
 use super::command::DrawCommand;
 use super::emit::emit;
 use crate::com::d3d11::d3d11_create_device;
-use crate::ecs::graphics::color::ComposeMode;
-use crate::ecs::graphics::composite::interim_rows_to_bgra8;
+use crate::ecs::graphics::color::{
+    ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8,
+};
 use crate::numerics::Aabb;
 use bevy_ecs::system::SystemState;
 use std::mem::ManuallyDrop;
@@ -598,8 +599,9 @@ fn draw_to_pixels_as(
     draw: impl FnOnce(&ID2D1DeviceContext),
     mode: ComposeMode,
 ) -> Pixels {
-    let format = crate::ecs::graphics::composite::INTERIM_FORMAT;
+    let format = intermediate_format(mode);
     let dc = warp_dc();
+    prepare_dc(&dc, mode);
     let target = make_bitmap_as(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None, format);
     let staging = make_bitmap_as(
         &dc,
@@ -609,7 +611,7 @@ fn draw_to_pixels_as(
         None,
         format,
     );
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×8 バイト。
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×1 画素のバイト。
     unsafe {
         dc.SetTarget(&target);
         dc.BeginDraw();
@@ -620,9 +622,10 @@ fn draw_to_pixels_as(
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
-        let len = (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * 8;
+        let len =
+            (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * pixel_bytes(mode);
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let bytes = interim_rows_to_bgra8(rows, mapped.pitch, (w, h), mode);
+        let bytes = rows_to_bgra8(rows, mapped.pitch, (w, h), mode);
         staging.Unmap().unwrap();
         Pixels { width: w, bytes }
     }

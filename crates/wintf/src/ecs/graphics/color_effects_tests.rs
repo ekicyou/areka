@@ -1,10 +1,11 @@
 //! 写しの効果の列とガンマを外す列を、全 256 段で color.rs の計算と比べる（WARP）。
 
 use super::color::{
-    ComposeMode, SurfaceTone, f16_to_f32, linear_to_srgb, prepare_dc, srgb_to_linear,
+    ComposeMode, SurfaceTone, f16_to_f32, intermediate_format, linear_to_srgb, prepare_dc,
+    srgb_to_linear,
 };
 use super::color_effects::{degamma_image, present_image};
-use super::composite::{INTERIM_FORMAT, create_bitmap};
+use super::composite::create_bitmap;
 use super::visual::emit_test_support::warp_dc;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
@@ -13,6 +14,8 @@ use windows::Win32::Graphics::Direct2D::*;
 use windows::core::Interface;
 
 const W: u32 = 256;
+const F16_FORMAT: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT =
+    intermediate_format(ComposeMode::F16);
 
 fn f16_ulp(v: f32) -> f32 {
     let v = v.abs();
@@ -25,7 +28,7 @@ fn f16_ulp(v: f32) -> f32 {
 
 /// 画素 x にガンマの値 x/255 を α 掛け済みで置いた 256×1 の f16 の絵と、置かれた値。
 fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) {
-    let strip = create_bitmap(dc, (W, 1), INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
+    let strip = create_bitmap(dc, (W, 1), F16_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
     // SAFETY: Windows API 境界。dc と strip は生きている。
     unsafe {
         dc.SetTarget(&strip);
@@ -62,11 +65,11 @@ fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) 
 
 /// 絵を 256×1 の f16 の的へそのまま描き、画素を f32 で読む。
 fn draw_and_read(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Vec<[f32; 4]> {
-    let target = create_bitmap(dc, (W, 1), INTERIM_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
+    let target = create_bitmap(dc, (W, 1), F16_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
     let staging = create_bitmap(
         dc,
         (W, 1),
-        INTERIM_FORMAT,
+        F16_FORMAT,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     )
     .unwrap();

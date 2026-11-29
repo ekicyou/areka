@@ -1,7 +1,6 @@
 //! 入れ物の形式・尺度と白の倍率・色を変えない描き・8 ビットへの直し（WARP）。
 
-use super::color::{ComposeMode, SurfaceTone};
-use super::composite::INTERIM_FORMAT;
+use super::color::{ComposeMode, SurfaceTone, intermediate_format};
 use super::composite::SurfaceComposite;
 use super::visual::PxRect;
 use super::visual::emit_test_support::*;
@@ -28,12 +27,56 @@ fn composed() -> SurfaceComposite {
     comp
 }
 
-#[test]
-fn container_is_intermediate_format() {
-    let comp = composed();
+fn format_of(comp: &SurfaceComposite) -> windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT {
     // SAFETY: 生きている絵の形式を読むだけ。
-    let format = unsafe { comp.bitmap().GetPixelFormat() }.format;
-    assert_eq!(format, INTERIM_FORMAT);
+    unsafe { comp.bitmap().GetPixelFormat() }.format
+}
+
+#[test]
+fn container_is_u8_intermediate_format_by_default() {
+    assert_eq!(format_of(&composed()), intermediate_format(ComposeMode::U8));
+}
+
+#[test]
+fn set_tone_f16_remakes_container_and_group_work_in_f16_before_composing() {
+    let mut comp = composed();
+    comp.set_tone(SurfaceTone {
+        mode: ComposeMode::F16,
+        white_scale: 1.0,
+    })
+    .unwrap();
+    assert_eq!(format_of(&comp), intermediate_format(ComposeMode::F16));
+    assert_eq!(comp.group_work().mode(), ComposeMode::F16);
+    assert_eq!(comp.generation(), 0, "作り直した入れ物はまだ合成していない");
+    assert!(comp.prev_entries().is_none());
+    let dc = warp_dc();
+    let list = solid(
+        D2D_RECT_F {
+            left: 1.0,
+            top: 1.0,
+            right: 3.0,
+            bottom: 3.0,
+        },
+        [0, 255, 0, 255],
+    )
+    .command_list;
+    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+        .expect("合成");
+    assert_eq!(comp.read_pixel(1, 1).unwrap(), [0, 255, 0, 255]);
+    assert_eq!(comp.read_pixel(0, 0).unwrap(), CLEAR);
+}
+
+#[test]
+fn set_tone_with_same_mode_keeps_container() {
+    let mut comp = composed();
+    let before = comp.bitmap().clone();
+    comp.set_tone(SurfaceTone {
+        mode: ComposeMode::U8,
+        white_scale: 2.0,
+    })
+    .unwrap();
+    assert_eq!(comp.bitmap(), &before);
+    assert_eq!(comp.generation(), 1);
 }
 
 #[test]
@@ -68,7 +111,7 @@ fn tone_defaults_to_srgb_and_follows_set_tone() {
         mode: ComposeMode::F16,
         white_scale: 2.5,
     };
-    comp.set_tone(tone);
+    comp.set_tone(tone).unwrap();
     assert_eq!(comp.tone(), tone);
 }
 
@@ -88,7 +131,8 @@ fn white_scale_does_not_change_reads() {
     comp.set_tone(SurfaceTone {
         mode: ComposeMode::U8,
         white_scale: 3.0,
-    });
+    })
+    .unwrap();
     assert_eq!(comp.read_all(warp_device()).unwrap(), before);
 }
 
@@ -106,7 +150,8 @@ fn copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes() {
     comp.set_tone(SurfaceTone {
         mode: ComposeMode::U8,
         white_scale: 3.0,
-    });
+    })
+    .unwrap();
     let raw = draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, offset));
     assert_eq!(raw.at(3, 4), [0, 255, 0, 128]);
 }

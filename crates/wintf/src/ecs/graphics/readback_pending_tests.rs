@@ -180,10 +180,15 @@ fn finish_converts_by_the_base_compose_mode() {
     let mut world = World::new();
     world.insert_resource(gpu.core);
     let srgb = world.spawn(srgb).id();
-    sg.composite_slot().as_mut().unwrap().set_tone(SurfaceTone {
-        mode: ComposeMode::F16,
-        white_scale: 1.0,
-    });
+    sg.composite_slot()
+        .as_mut()
+        .unwrap()
+        .set_tone(SurfaceTone {
+            mode: ComposeMode::F16,
+            white_scale: 1.0,
+        })
+        .unwrap();
+    compose(&gpu.dc, &mut sg, &[(rect(0.0, 0.0, 8.0, 8.0), dim)]);
     let linear = world.spawn(sg).id();
     let got = poll(&enqueue_surface_read(&world, linear).unwrap().unwrap());
     assert_eq!(got, read_all(&mut world, linear));

@@ -231,8 +231,17 @@ impl SurfaceGraphics {
     /// 入れ物を作る回に呼ぶ: 初めてなら `First`、前に持ったことがあれば `Recreated`。
     /// 作りたての入れ物があれば描画面の尺度と白の倍率を写す（その回の写しから効く）。
     pub(crate) fn note_composite_created(&mut self) -> FullReason {
-        if let Some(c) = self.composite.as_mut() {
-            c.set_tone(self.tone);
+        if let Some(c) = self.composite.as_mut()
+            && let Err(err) = c.set_tone(self.tone)
+        {
+            tracing::error!(
+                size = ?self.size,
+                mode = ?self.tone.mode,
+                error = ?err,
+                hresult = format_args!("0x{:08X}", err.code().0),
+                "composite container could not be recreated in the compose mode: dropped"
+            );
+            self.composite = None;
         }
         let before = std::mem::replace(&mut self.composed_before, true);
         if before {
