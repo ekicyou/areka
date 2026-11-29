@@ -241,3 +241,52 @@ seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵�
 
 - 待ち 0: 待ち 0 のコマは飛ばす（描かない）。正典 PNG 第 3 版 11.3.6.2 節（fcTL）は待ちを「the time to display the current frame」とし、待ち 0 では「the decoder should render the next frame as quickly as possible, though viewers may impose a reasonable lower bound.」とする。出しておく時間 0 のコマを見せる義務は無く、下限は許しであって義務でない。動く WebP は正典（RIFF container の ANMF「Frame Duration」）が「the interpretation of the Frame Duration of 0 (and often <= 10) is defined by the implementation」とするので APNG と同じに扱う。コマ飛ばしは絶対時刻に応じた絵を出す dola の流儀と同じ。SSP の「待ち 0 だけを 100ms」は SSP の選び方で採らず、§8 に違いを記す。今の areka（経過 0 で 2 枚目）は正典どおりで、2026-10-23 の件は不具合でないと決めた。2.6 節の 6-1・6-2 の直しは要らない（決まりをテストで固定するだけ）。
 - そのほかの議題は 8.2 節の測りどおり（外形だけは areka のほかの pattern定義と同じ範囲で数え、SSP との違いを §8 に書く）。
+
+## 9. 設計の段の調べと決め（2026-11-29）
+
+- 調べの種類: 既存の仕組みの拡張（軽い調べ）。外部の依存は増えない（Web の調べはしていない）。使ったスキルの手引き: `kiro-spec-design` の `rules/design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。
+- 読んだコード: `pattern_word.rs`・`model.rs`・`decode.rs`（読み手）、`manifest.rs`・`table.rs`・`animated.rs`・`lib.rs`・`decode.rs`・`decode/sniff.rs`（焼く側）、`world.rs`・`atlas_bind.rs`・`film.rs`・`nesting.rs`・`pattern.rs`・`plan.rs`・`plan_always.rs`・`plan_extent.rs`・`plan_issues.rs`・`bind_steps.rs`（合成）、`table.rs`・`table_calls.rs`・`timeline.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`（seriko）、`shell_target.rs`・`presenter/timing.rs`（emo-present）。
+
+### 9.1 確かめた事実（2 章に足すもの）
+
+- `LoopFrame` はすでに `picture: Option<u32>` を持つ（動く絵の子のコマ・`surface_id: -1`）。ただし `timeline::stop_frame` は `act == Draw && surface_id < 0` で止めるので、絵を指すコマを `always` 以外の再生（`frame_at`）に通すと止まる。動く絵の子は `always_at` だけを通るので今は表に出ない。
+- 欄（`PatternState`）の一番上と部品の欄は `PatternFrame`（サーフェスの番号）しか運べない。`Cell::Picture` は動く絵の子の欄だけで位置を持たない。`pattern_frame` の呼び手は 3 か所（`looper_calls.rs` の `put_visible`・`put_top_always`、`parts.rs` の `write`）。
+- `check_calls`（8 語の検査）は、表のコマの添字を pattern定義の位置で引いて書き換える（純 `bind` の呼び出しの語を `Inert` にする）。コマの列を広げるのはこの検査の後でないと添字がずれる。`check_calls` の `_ if is_bind(a)` の腕は、`Import` の腕が無いと純 `bind` の中の `import` に「呼び出しと move は何もしない」の記録を出してしまう。
+- 読み込みの入口の `shape_issues` は束縛の前の面の表（`probe`）で数えるので、束縛でしか分からない `import` の事実（焼けたか・動く絵か）は載せられない。束縛の後の事実を記録するのは seriko の表（動く絵の子の `FilmSkip` の前例）。
+- 焼く側は動く GIF を見分けない（`sniff` は APNG・WebP だけ・GIF は WIC が 1 枚目を読む）。上限越え・読めないコマの動く絵は 1 枚へ縮めて焼き、記録はパスつきの `warn!` 1 行（element定義を名指ししない）。今の索引表からは「1 枚の絵」と「1 枚へ縮めた動く絵」を分けられない。
+- `rest_pattern` を直に呼ぶのは `NestTable::from_world` の `always_rest` と `plan_always.rs` の `always_rest_target` の 2 か所。`import` を含む `always` では、書いたままの pattern定義から求めた経過 0 は誤る（例: `import`（待ち 0・コマの待ち 100…）の後に待ち 0 の `overlay` があると、今の規則は `overlay` を経過 0 にするが、展開した列では取り込んだ絵の 1 枚目）。
+- emo-present の `presenter/timing.rs` は `Cell` を網羅で `match` する（perf の鍵）。
+- C30 の同じウェーブの 2 本（`shiori4-api`・`compose-f16-precision`）は、上の触るファイルのどれにも触らない（ウェーブの表の約束 ⑴〜⑸）。
+
+### 9.2 案の比べ（6.1 の 1・6・7 の答え）
+
+| 案 | 形 | 良い所 | 悪い所 | 結論 |
+|---|---|---|---|---|
+| A 子を指すコマ | `import` の行を動く絵の子にし、子の時計で回す | element定義の動く絵と 1 つの形 | interval で始まり 1 回で終わる子の時計・親の再生との 2 つの時計の揃え・`PartKey` の鍵の拡張が要る | 採らない |
+| B コマの列へ広げる（seriko だけ） | 再生表で `import` の行を絵のコマの列へ広げる | interval・`always`・回数を使わない・終わった後・同じ画像の別々の動きが今の仕組みのまま | 合成の経過 0・外形・オフラインの書き出しが seriko の表を見られない | 単独では足りない |
+| C 束縛で解き、再生表で広げる | 合成の `ImportTable` が絵のコマの列の正本、seriko がそれを広げる | B の良い所に加え、合成（経過 0・外形）と seriko が同じ列を引く | 経過 0 の答えの規則が合成と seriko に 1 つずつ（`rest_index` と同じ前例・突き合わせのテスト） | **採る** |
+
+### 9.3 決め
+
+- **語**: `PatternWord::Import` を足すだけで、5 か所の辺の漏れと「描けない描画メソッド」の記録が 1 か所の正本で閉じる（6.1 の 2）。`Pattern` の形は変えない。
+- **最後のコマを出しておく時間**（6.1 の 3・SSP の測り 8.1）: 最後のコマと同じ絵の印のコマを 1 枚足して animation の長さに入れる。`LoopTrigger`・`frame_at`・`always_at` は変えない。
+- **欄**（6.1 の 6）: `Slot::Import(ImportFrame)` と `Cell::Imported` を足す。`PatternFrame` の形は変えない（サーフェスを指すコマと位置つきの絵のコマは別の欄の中身）。
+- **束縛の表**（6.1 の 7）: `ImportTable` を `bind_atlas` の中で、子への分解の後・外形の前に 1 度だけ作る。経過 0 の答え（`ImportRest`）もそこで求めて持つ（合成のたびに並べ直さない）。
+- **1 枚の絵と動く GIF**（6.1 の 8・要件 5.2・5.3・2.4）: 索引表に `StillOrigin`（`AnimatedGif`・`Reduced`）を足し、デコードの口に `probe_animated_gif` を足す。壊れたコマ・待ちの合計 0 は `film::check` を使い、element定義と同じく 1 枚目を 1 コマで描く。
+- **外形**（6.1 の 9）: 今の pattern定義の母集合（`always`・`bind`）で、取り込んだ絵の原寸を X,Y に数える。
+- **記録の場所**（6.1 の 10）: seriko の表を作るときに 1 件 1 行。
+- **経過 0 の直し**（6.1 の 5）: 直さない（8.3 の決め）。待ち 0 のコマを飛ばすことを element定義と取り込んだ絵の両方のテストで固定する。
+- **部品の組み直しの段**（6.2 の 7）: C 案は新しい時計を作らないので問いにならない。
+
+### 9.4 合成の見方（design-synthesis）
+
+- 一般化: 「絵を直接指すコマ」は動く絵の子と `import` の 2 つの使い手を持つ。`LoopFrame::picture` を両方が使い、`stop_frame` を「絵を指すコマは止めない」に直す。
+- 作るか使うか: 動く絵の検査は `film::check`、焼く道・上限・重複排除は今の `bake`、時間の進みは今の animation の再生を使う。新しく作るのは束縛の表と展開の 2 つだけ。
+- 削ったもの: 子の時計の拡張（A 案）・`PartKey` の鍵の拡張・`ComposeMethod` への `import` の追加・`Pattern` の形の変更・読み込みの入口の記録の変更。
+
+### 9.5 危険と手当て
+
+- `check_calls` の添字のずれ → 展開は検査の後に固定し、テストで純 `bind` の中の `import` を確かめる。
+- 経過 0 の答えの規則が 2 つ → 合成の `ImportRest` と seriko の `always_visible(…, 0)` を同じ検体で突き合わせるテスト。
+- `plan.rs`（882 行）・`looper.rs`（875 行）・`parts.rs`（847 行）が上限の近く → 足す腕は `plan_always.rs`・`table_import.rs` へ寄せ、呼び手は 1〜数行にする。`table.rs` は中のテストを先に兄弟へ出す。
+- `import` を使わないシェルの画素 → 今の画素のテスト一式と、`import` の無い表で `ImportTable` が空であることのテスト。
