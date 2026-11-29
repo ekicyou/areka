@@ -1,6 +1,7 @@
 //! 読み戻しの公開の口。使い手が描画面の持ち主の実体と座標で、最後に
 //! 合成し終えた入れ物の画素を読む。係を持たず（呼ばれたときだけ読む）、閾値を持たない。
 
+use super::color::{BlendSpace, INTERMEDIATE_FORMAT, rows_to_bgra8};
 use super::composite::{SurfaceComposite, create_bitmap};
 use super::core::is_device_lost;
 use super::systems::format_entity_name;
@@ -15,7 +16,7 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGISurface};
 use windows::core::Interface;
 use windows_numerics::Vector2;
@@ -249,6 +250,7 @@ pub struct PendingSurfaceRead {
     context: ID3D11DeviceContext,
     device: ID3D11Device,
     size: (u32, u32),
+    blend: BlendSpace,
     entity: String,
 }
 
@@ -359,7 +361,7 @@ fn enqueue_in(
         super::color::prepare_dc(&dc);
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                format: INTERMEDIATE_FORMAT,
                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
             },
             dpiX: 96.0,
@@ -369,24 +371,24 @@ fn enqueue_in(
         };
         let target =
             dc.CreateBitmapFromDxgiSurface(&target_tex.cast::<IDXGISurface>()?, Some(&props))?;
-        // copy_to は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
+        // draw_intermediate は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
         let mut temps = Vec::with_capacity(layers.len());
         for (comp, at) in layers {
             let temp = create_bitmap(
                 &dc,
                 comp.size(),
-                DXGI_FORMAT_B8G8R8A8_UNORM,
+                INTERMEDIATE_FORMAT,
                 D2D1_BITMAP_OPTIONS_TARGET,
             )?;
             dc.SetTarget(&temp);
             dc.BeginDraw();
-            comp.copy_to(&dc, POINT::default());
+            comp.draw_intermediate(&dc, POINT::default());
             dc.EndDraw(None, None)?;
             temps.push((temp, *at));
         }
         dc.SetTarget(&target);
         dc.BeginDraw();
-        base.copy_to(&dc, POINT::default());
+        base.draw_intermediate(&dc, POINT::default());
         for (temp, (x, y)) in &temps {
             dc.DrawImage(
                 temp,
@@ -409,6 +411,7 @@ fn enqueue_in(
             context,
             device: d3d.clone(),
             size,
+            blend: base.tone().blend,
             entity: format_entity_name(owner, name),
         })
     }
@@ -426,7 +429,7 @@ fn texture(
         Height: height,
         MipLevels: 1,
         ArraySize: 1,
-        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        Format: INTERMEDIATE_FORMAT,
         SampleDesc: DXGI_SAMPLE_DESC {
             Count: 1,
             Quality: 0,
@@ -476,21 +479,16 @@ impl PendingSurfaceRead {
             return Err(err);
         }
         let (width, height) = self.size;
-        let row = width as usize * 4;
+        let row = width as usize * 8;
         let pitch = mapped.RowPitch as usize;
         let bytes = (pitch >= row).then(|| {
-            let mut bytes = vec![0u8; row * height as usize];
-            for y in 0..height as usize {
-                // SAFETY: 開いた写像は少なくとも `RowPitch * height` バイトで、`RowPitch >= row`。
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        (mapped.pData as *const u8).add(y * pitch),
-                        bytes.as_mut_ptr().add(y * row),
-                        row,
-                    );
-                }
-            }
-            bytes
+            let len = match height as usize {
+                0 => 0,
+                h => (h - 1) * pitch + row,
+            };
+            // SAFETY: 開いた写像は `RowPitch` 刻みの `height` 行で、`RowPitch >= row`。
+            let rows = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, len) };
+            rows_to_bgra8(rows, mapped.RowPitch, self.size, self.blend)
         });
         // SAFETY: 直前の Map が成功した写し先を閉じる。
         unsafe { self.context.Unmap(&self.staging, 0) };

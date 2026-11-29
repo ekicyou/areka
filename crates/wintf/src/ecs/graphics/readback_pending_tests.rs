@@ -1,6 +1,7 @@
 //! 待たない全体の読み戻し（`enqueue_surface_read`）。実 GPU の装置で合成した入れ物を読む。
 
 use super::*;
+use crate::ecs::graphics::color::SurfaceTone;
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
@@ -166,6 +167,33 @@ fn finish_matches_read_all_byte_for_byte() {
 }
 
 #[test]
+fn finish_converts_by_the_base_blend_space() {
+    let gpu = gpu();
+    let dim = D2D1_COLOR_F {
+        r: 0.5,
+        g: 0.0,
+        b: 0.0,
+        a: 0.5,
+    };
+    let srgb = surface(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), dim)]);
+    let mut sg = surface(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), dim)]);
+    let mut world = World::new();
+    world.insert_resource(gpu.core);
+    let srgb = world.spawn(srgb).id();
+    sg.composite_slot().as_mut().unwrap().set_tone(SurfaceTone {
+        blend: BlendSpace::Linear,
+        white_scale: 1.0,
+    });
+    let linear = world.spawn(sg).id();
+    let got = poll(&enqueue_surface_read(&world, linear).unwrap().unwrap());
+    assert_eq!(got, read_all(&mut world, linear));
+    assert_ne!(
+        at(&got, SIZE.0, 0, 0),
+        at(&read_all(&mut world, srgb), SIZE.0, 0, 0)
+    );
+}
+
+#[test]
 fn try_finish_answers_as_of_enqueue_after_none() {
     let gpu = gpu();
     let sg = surface(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), RED)]);
@@ -242,6 +270,53 @@ fn promoted_descendant_overlay_matches_single_surface() {
         at(&alone, SIZE.0, 5, 1),
         "子を重ねていない"
     );
+}
+
+#[test]
+fn promoted_descendant_is_stacked_before_rounding() {
+    // 8 ビットで層ごとに丸めてから重ねると赤は 252×(1-3/255)≈249、f16 のまま重ねて 1 回だけ丸めると
+    // 0.99×0.99×255≈250。1 枚に塗った描画面の読みとバイトで同じであること。
+    const DEEP: D2D1_COLOR_F = D2D1_COLOR_F {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.99,
+    };
+    const FAINT: D2D1_COLOR_F = D2D1_COLOR_F {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.01,
+    };
+    let gpu = gpu();
+    let parent = surface(&gpu, SIZE, &[(rect(0.0, 0.0, 8.0, 8.0), DEEP)]);
+    let child = surface(&gpu, (4, 4), &[(rect(0.0, 0.0, 4.0, 4.0), FAINT)]);
+    let whole = surface(
+        &gpu,
+        SIZE,
+        &[
+            (rect(0.0, 0.0, 8.0, 8.0), DEEP),
+            (rect(4.0, 0.0, 8.0, 4.0), FAINT),
+        ],
+    );
+    let mut world = World::new();
+    world.insert_resource(gpu.core);
+    let owner = world.spawn(parent).id();
+    world.spawn((
+        ChildOf(owner),
+        child,
+        SurfacePlacement(PlacementKind::Auto {
+            origin_px: (4, 0),
+            size_px: (4, 4),
+        }),
+        AutoPromotion::in_phase(Phase::Active),
+    ));
+    let single = world.spawn(whole).id();
+
+    let got = poll(&enqueue_surface_read(&world, owner).unwrap().unwrap());
+    let want = read_all(&mut world, single);
+    assert_eq!(at(&want, SIZE.0, 5, 1)[2], 250);
+    assert_eq!(got, want);
 }
 
 #[test]
