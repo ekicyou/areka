@@ -1,0 +1,198 @@
+# ギャップ分析: compose-f16-precision
+
+- 分析日: 2026-11-29（ブランチ `claude/kiro-start-compose-f16-precision-c0800a`・基点 main `5abebc96`）
+- 入力: `requirements.md`（未承認の下書き）・`brief.md`（「2026-11-29 棚卸㊻の再測定」の節が正本）・steering（product / tech / structure）
+- 方法: コードの実物を Grep／Read で読み、windows-rs 0.62.2 の型の有無を登録簿のソースで確かめ、D2D の公式文書を 2 本読んだ。数の見積もりは手元の計算（Python）で出した。
+
+## 1. 分析の要約
+
+- **要件は、ウェーブで触らない約束のファイル（`systems/render.rs`・`mcp/dump_surface.rs`・`mcp/dump_balloon.rs`・`gpu_atlas.rs`・`draw_nodes.rs`・どの `Cargo.toml`）に触らずに実現できる見込み**。`render.rs` は `SurfaceComposite::new(&shared_dc, size)` と `copy_to`／`copy_rect_to` を呼ぶだけで、形式を知らない。要る型（`SetRenderingControls`・`D2D1_RENDERING_CONTROLS`・`D2D1_BUFFER_PRECISION_16BPC_FLOAT`・`DXGI_FORMAT_R16G16B16A16_FLOAT`・`IsDxgiFormatSupported`）は、今の windows 0.62.2 の有効な機能の中に全部ある。
+- **見落としやすい所が 3 つある**: (1) `composite.rs` の `create_bitmap` は当たりの ID の描き先（`id_target.rs`）と読み戻し（`readback.rs`）も使っている。中の形式を f16 に替えるだけだと ID の描き先まで f16 になる（要件 5.7・6.2 に反する）。(2) 描き先の画素を読む描き方（`emit_read.rs`）は、描き先を作業用の絵へ `CopyFromBitmap` で写す。この写しは形式が同じでないと断られる（既存のテスト `replay_rgba` がそれを確かめている）。作業用の絵の形式は描き先と揃える必要がある。(3) 画面の外で描く口（`offscreen.rs` の `render_tree_offscreen`）も `SurfaceComposite` を使い、MCP の `dump_surface` と `--offline-dump` はここを通る。
+- **要件 4.4（読み戻しと描画面のバイトの一致）は、読み戻しで 8 ビットへ直す場所しだい**。CPU で直す形は装置の丸め方と一致する保証が無い（WARP では確かめられるが実 GPU の丸めは仕様上ゆとりがある・見立て）。GPU で描画面へ写すのと同じ描き方（`copy_to`）で 8 ビットの絵へ描いてから読む形は、作りの上で一致するが、読み戻し用の 8 ビットの絵が増える（要件 6.1 の「写しの入れ物を新しく足さない」の読み方にかかる）。
+- **要件 3 の例の数では、8 ビットの見本が「1 段より離れる」場面にならない所がある**（要件 3.4 と食い違う）。手元の計算では、α=10/255 を 8 枚重ねたときの 8 ビットの答えは 71、正確な値（1 回だけ丸め）は 70 で、ずれは 1 段にとどまる。不透明度を変えて 1 回だけ描く場面（要件 3.2）は、8 ビットの的でも丸めが 1 回なので、ずれは 1 段を超えない。題の場面は設計で選び直す必要がある（§4.3）。
+- 規模は M、危険度は中。D2D の内部の途中の精度の既定値・層（`PushLayer`）の途中の形式・f16 の的での文字のぼかしの濃さは文書に書かれておらず、設計の最初に WARP で測る必要がある。
+
+## 2. 今の形（コードの実物）
+
+### 2.1 8 ビットで固定している所
+
+| 所 | ファイルと場所 | 今の形 | この spec での扱い |
+|---|---|---|---|
+| 描画面ごとの合成の入れ物 | `crates/wintf/src/ecs/graphics/composite.rs` `create_bitmap`（61 行〜）・`SurfaceComposite::new`（148 行〜） | `B8G8R8A8_UNORM`・α 掛け済み・`TARGET`。1×1 の写し先（`CPU_READ|CANNOT_DRAW`）も同じ関数 | f16 へ（要件 1.1） |
+| 平行移動の写しの作業用の絵 | `composite.rs` `shift`（340 行〜） | `create_bitmap(..., NONE)` を呼び出しの中だけ持つ。`CopyFromBitmap` で往復 | 入れ物と同じ形式でないと写せない＝f16 になる |
+| まとめの作業用の絵と DC | `crates/wintf/src/ecs/graphics/visual/draw/emit.rs` `GroupWork::take`（109 行〜） | 自前の `D2D1_BITMAP_PROPERTIES1`（`B8G8R8A8_UNORM`）と、装置から作る別の DC（`CreateDeviceContext`）。用途は `WorkUse::Group`（まとめ）と `WorkUse::Copy`（描き先を読む描き方） | f16 へ（要件 1.2）。別の DC にも途中の精度の設定が要る（要件 1.4） |
+| 描き先を読む描き方 | `visual/draw/emit_read.rs` `copy_area`（206 行〜） | 描き先（入れ物）の一部を `WorkUse::Copy` の絵へ `CopyFromBitmap` | 形式が同じでないと断られる。作業用の絵の形式を描き先に揃える必要 |
+| 文字を焼く絵 | `crates/areka-emo-text/src/viewbox_draw_record.rs` `target_props`（409 行〜）・`bake_tile`・`dot_bitmap` | `B8G8R8A8_UNORM`・`TARGET`。DC は `viewbox_draw.rs` 172 行で装置から作る自前の DC | f16 へ（要件 1.3）。自前の DC にも途中の精度の設定（要件 1.4） |
+| 共有の描く口 | `crates/wintf/src/ecs/graphics/core.rs` `create_on`（158 行〜） | `d2d.create_device_context(NONE)`。`SetRenderingControls` は 0 件 | ここで途中の精度を設定すれば、装置を失って作り直すときも同じ道を通る（要件 1.7） |
+| 読み戻し（1 画素・全体） | `composite.rs` `read_pixel`（423 行〜）・`read_all`（454 行〜） | 1×1／全体の写し先へ `CopyFromBitmap` し、`*(bits as *const [u8;4])`・1 行＝幅×4 バイトで読む | 8 ビットへ直して返す（要件 4.1・4.2） |
+| 読み戻し（積んで後で受け取る） | `crates/wintf/src/ecs/graphics/readback.rs` `enqueue_in`（333 行〜） | 8 ビットの D3D11 のテクスチャを的にし、入れ物を `copy_to`（GPU の `DrawImage`）で描いてから写す。上げた子孫は `create_bitmap` の一時の絵へ写してから重ねる | 基の入れ物は GPU が 8 ビットへ直す＝今のままで要件 4.3 を満たす見込み。一時の絵の形式は選ぶ（§4.2） |
+| 画面の外で描く口 | `crates/wintf/src/ecs/graphics/offscreen.rs` `render`（82 行〜） | 自前の DC で `SurfaceComposite::new`→`compose`→`read_all` | `SurfaceComposite` が f16 になれば一緒に替わる。この DC にも途中の精度の設定が要る |
+
+### 2.2 8 ビットのまま残す所（この spec の外）
+
+- 描画面: `systems/surface.rs` 196 行 `CreateDrawingSurface(..., B8G8R8A8UIntNormalized, Premultiplied)`（要件の範囲外・仮定 3）。
+- 当たりの ID の描き先: `id_target.rs`。本体は `A8_UNORM`（228 行〜の自前の性質）だが、**的の絵と写し先は `composite::create_bitmap` を呼んでいる**（264 行・270 行・406 行）。ID のテストの足場 `id_target_tests.rs` 32 行も同じ。
+- 画像の頁: emo-present の `gpu_atlas.rs` 307 行（触らない約束）。印の絵 `areka-emo-text/src/marker_surface.rs` 350 行・ビットマップの部品 `wintf/src/ecs/widget/bitmap_source/systems.rs` 184 行も元の絵の入れ物で、精度を上げる相手でない。
+- 当たり判定の α: `readback.rs` `surface_alpha_at`／`over`（8 ビット・四捨五入）と、`HitTest::surface_alpha()` の閾値 128（`marker_surface.rs` 225 行ほか）。読み戻しが 8 ビットを返せば今のまま。
+
+### 2.3 読み手（今の形を前提にしているもの）
+
+- `read_pixel` → `pixel_in` → `SurfaceReadback::read_pixel`・`surface_alpha_at`（当たり判定）。
+- `read_all` → `image_in` → `SurfaceReadback::read_all`、および `render_tree_offscreen` → emo-present `offscreen.rs` の `OffscreenRenderer` → 表示の写し（`presenter/snapshot.rs`）・MCP の `dump_surface`・`--offline-dump`・WARP の画素の檻（`draw_methods_*_warp_tests.rs`）。
+- `enqueue_surface_read` → emo-text `surface.rs` 81・88 行 → MCP の `dump_balloon`。
+- どれも `Vec<u8>`／`[u8; 4]` の形で受ける。**wintf の中で 8 ビットへ直して返せば、触らない約束のファイルの読み手は形が変わらない**（brief の見立てどおり）。
+
+### 2.4 形式を確かめているテストの実物
+
+- 途中の入れ物の形式を `GetPixelFormat` などで直接 assert しているテストは **0 件**（Grep で確かめた。`GetPixelFormat` の出現は WIC の読み込みだけ）。brief が挙げた `tests/graphics/surface_pixel_equivalence_test.rs` は無い。
+- テストの足場は自前の 8 ビットの的を作って `emit` を描かせ、自前の写し先で読む形が多い（`visual/draw/emit_test_support.rs` 173・266 行・`emit_group_work_tests.rs` 139 行・`emit_read_tests.rs` 84 行、emo-present `display_gpu_tests.rs`、emo-text `viewbox_draw_test_support.rs` 379 行）。これらは製品の入れ物の形式に依らないので、ほとんどはそのまま通る見込み。
+- **例外**: `emit_read_tests.rs` の描き先を読む描き方のテストは、8 ビットの的と作業用の絵の形式が同じであることに乗っている（`replay_rgba` は形式が違うと写しが断られることを確かめている）。作業用の絵を固定で f16 にすると、8 ビットの的で描くテストは写しが断られる道へ落ちる（§4.1）。
+- 描画面そのものを読む足場はある: `wintf/tests/graphics/composite_systems_test.rs` の `read_wuc_surface`（`CopySurface` で WUC の描画面を読む）。`surface_embedding_test.rs`・emo-text `tests/visual_tree_surface_test.rs` も使う。要件 4.4 の「読み戻し＝描画面のバイト」をこれで確かめられる。
+- 画素の檻: emo-present `draw_methods_warp_tests.rs`（`assert_px` は ±1）・`draw_methods_blend_warp_tests.rs`・`draw_methods_composite_warp_tests.rs`、wintf の `emit_*_tests.rs` 群。要件 5.1・5.2 の確かめ直しの相手。
+- 文書: `wintf/src/ecs/graphics/visual/draw/README.md` 51 行（作業用の絵が `B8G8R8A8`）・122 行（ID の描き先）・`composite.rs` 24 行の doc（「8 ビット BGRA」）は直しの相手。
+
+## 3. 要件ごとの対応と穴
+
+| 要件 | 今ある物 | 穴の種類 | メモ |
+|---|---|---|---|
+| 1.1 合成の入れ物を f16 | `create_bitmap`・`SurfaceComposite::new` | Missing / Constraint | `create_bitmap` を ID の描き先と共用している（§2.2）。形式を引数にするか、入れ物用の別の関数を作る |
+| 1.2 まとめの作業用の絵を f16 | `GroupWork::take` | Missing / Constraint | `WorkUse::Copy` の写しは描き先と同じ形式が要る（§4.1） |
+| 1.3 文字を焼く絵を f16 | `target_props` | Missing | 焼いた絵は命令の列（`ID2D1CommandList`）経由で入れ物へ描かれる。f16 の絵を命令の列に入れる働きは D2D の普通の使い方 |
+| 1.4 D2D の内部の途中を f16 | なし（`SetRenderingControls` 0 件） | Missing / Unknown | DC は 1 つでない: 共有の DC（`core.rs`）・まとめの作業用の DC（`emit.rs`）・文字の DC（`viewbox_draw.rs`）・画面の外の DC（`offscreen.rs`）・読み戻しの DC（`readback.rs`・`composite.rs` `read_all`）。途中の精度は DC ごとの設定。どこで設定するか（作る所ごとか、描く直前に入れ物の側で設定するか）は設計で決める。層（`PushLayer`）の途中の形式がこの設定に従うかは文書に無い（Research Needed） |
+| 1.5 いつも同じ精度 | — | なし | 条件の分かれ道を作らなければ満たす |
+| 1.6 丸めは写す 1 回だけ | `copy_to`／`copy_rect_to`（`DrawImage` `NEAREST_NEIGHBOR` `SOURCE_OVER`・透明に塗った上） | なし | 透明の上の `SOURCE_OVER` は元の値そのまま→8 ビットの的へ書くときに 1 回だけ丸まる。`render.rs` は変えずに済む |
+| 1.7 装置の失いの後も f16 | `GraphicsCore::create_on`・入れ物の作り直しの道 | なし | 精度の設定と形式を作る所に置けば、同じ道で作り直される |
+| 1.8 f16 を作れないときは今と同じ失敗 | `render.rs` の `STAGE_CREATE` の記録・`GroupWork` の `error!`・文字の `device_err` | なし | 作る関数が `Err` を返せば今の道に乗る。黙って 8 ビットへ替える分かれ道を書かないこと |
+| 2.1・2.2 ガンマのまま混ぜる | D2D の `UNORM` の値 | Unknown（低） | D3D の決まりでは、`_SRGB` の付かない形式は読み書きで色の変換をしない（`UNORM` の 200 は 200/255 の数として読まれ、`FLOAT` へはその数のまま入る）。D2D の色の管理の効果（`ColorManagement`）を使わず、絵に `colorContext` を付けない今の形なら、混ぜ方は変わらない見込み。文字のぼかし（下）だけ別に確かめる |
+| 2.3・2.4 不透明・丸めが起きない重ね方はバイトで同じ | — | なし（計算で確かめた） | 8 ビットの値 v を f16 に入れたときの誤差は v の 0.124 段以下（f16 の有効桁 11 ビット）。8 ビットへ戻すと必ず v に戻る（装置の丸めのゆとりを入れても 0.5 段に届かない） |
+| 2.5 半透明は正確な値から 1 段以内 | — | なし（見立て） | f16 は 0.5 付近で 1/2048 刻み＝0.12 段。32 回重ねても積もる誤差は 1 段より十分小さい見込み |
+| 2.6 対応表に行を足さない | — | なし | — |
+| 3.1〜3.6 精度の確かめ | 画素の檻の足場（`OffscreenRenderer::warp`・`emit_test_support`） | Constraint | **例の数では 8 ビットの見本が 1 段より離れない場面がある**（§4.3） |
+| 4.1・4.2 1 画素・全体を 8 ビットで | `read_pixel`・`read_all` | Missing | f16 の絵を読むには、写し先も f16（`CopyFromBitmap` は形式を変えない）にして CPU で直すか、GPU で 8 ビットの絵へ描いてから読む（§4.2） |
+| 4.3 積んで後で受け取る読み | `enqueue_in` | ほぼなし | 基の入れ物は既に GPU で 8 ビットの的へ描いている。上げた子孫の一時の絵の形式だけ選ぶ（§4.2） |
+| 4.4 読み戻し＝描画面のバイト | `read_wuc_surface`（確かめの足場） | Unknown | §4.2。実 GPU での一致を確かめられるのは実 GPU のテストだけ（tech.md の Testing の決まり） |
+| 4.5 α の閾値と `1-(1-a)(1-b)` は 8 ビット | `readback.rs` `over` | なし | 読み戻しが 8 ビットを返せば今のまま |
+| 4.6 控え | `PixelReadState.last` | なし | 控えの値は直した後の `[u8; 4]` のまま持てる |
+| 4.7 MCP の画像の形 | `dump_surface` は `read_all`（画面の外の口）、`dump_balloon` は `enqueue_surface_read` | なし | どちらも wintf の中で 8 ビットへ直れば触らない約束のファイルを直さない |
+| 5.1〜5.4 今の檻を保つ | 画素の檻・差分の描き直しのバイト一致・上げ下げの一致 | Unknown | 精度が上がると、今の 8 ビットで丸まっていた見本から 1 段ずれる画素が出うる。どの檻が動くかは走らせて初めて分かる（要件 5.2 で見本を計算し直す） |
+| 5.5 形式を固定で確かめるテストを直す | — | Constraint | 直接 assert しているテストは 0 件（§2.4）。「直す相手」は実際には描き先を読む描き方のテストの的の形式と、文書の記述。新しく足す形式の確かめ（要件 6.3）が主になる |
+| 5.6 WARP と実 GPU の分け方 | tech.md Testing | なし | — |
+| 5.7 ID の描き先は完全一致 | `id_target.rs` | Constraint | `create_bitmap` を替えるときに ID の描き先を巻き込まないこと |
+| 6.1 入れ物の数を増やさない | — | Constraint | 平行移動の写しの作業用の絵・1×1 の写し先は今もある（形式が替わるだけ）。§4.2 の GPU で直す形は読み戻し用の 8 ビットの絵を足す |
+| 6.2 大きくなるのは途中の入れ物だけ | — | Constraint | `create_bitmap` の共用（ID の描き先）と、読み戻しの写し先（f16 にすると 1 画素 8 バイト）の扱い |
+| 6.3 形式を読むテスト | — | Missing | `ID2D1Bitmap1::GetPixelFormat` で読める。描画面は WUC の `DirectXPixelFormat` |
+
+## 4. 設計で決める所の材料
+
+### 4.1 作業用の絵の形式の決め方（`GroupWork`）
+
+- **A. いつも f16 に固定**: 製品の描き先はいつも f16 の入れ物か f16 の作業用の絵なので、製品では描き先を読む描き方の写しが通る。8 ビットの的で描く今のテスト（`emit_read_tests.rs` ほか）は写しが断られる道（`ReadStage::Copy` の `error!`）へ落ちるので、テストの的を f16 に直す必要がある。
+- **B. 描き先の形式に揃える**（`dc.GetTarget()` の `GetPixelFormat` を読んで同じ形式で作る）: 製品では結果として f16。8 ビットの的で描くテストはそのまま通る。`WorkUse::Group` のまとめは描き先と形式が違っても描けるので、揃える必要があるのは `WorkUse::Copy` だけ。要件 1.5（いつも同じ精度）は「製品の描き先がいつも f16」で満たす読み方になる。控えの作り直しの条件（装置か大きさが違う）に形式を足すことになる。
+
+### 4.2 読み戻しで 8 ビットへ直す場所
+
+- **A. CPU で直す**: 1×1 と全体の写し先を f16 にし（`CopyFromBitmap` は形式を変えないので同じ形式が要る）、`Map` した 8 バイト／画素の f16 を CPU で 0〜1 の数にして 255 倍し、丸めて `u8` にする。新しい GPU の絵は足さない（写し先は今もある・1 画素 8 バイトになる）。弱み: 描画面へ写すときの 8 ビットへの丸めは GPU の出力の段が行う。D3D の数の変換の決まりは浮動小数→`UNORM` に小さなゆとり（見立てでは 0.6 ULP）を許すので、ちょうど中間に近い値で CPU の丸めと 1 段違う装置がありうる（見立て・Research Needed）。WARP では一致を確かめられるが、実 GPU の一致は機種しだい。Rust の f16 の型が今の道具（rustc 1.100.1）で使えるかは確かめていない。使えなくても、f16 のビットを読み解く短い関数で足りる（依存は足さない）。
+- **B. GPU で直す**: 入れ物を `copy_to`／`copy_rect_to` と同じ描き方で 8 ビットの絵へ描き、それを 8 ビットの写し先へ写して読む。描画面へ写すのと同じ装置・同じ描き方なので、作りの上でバイトが一致する（`enqueue_in` は既にこの形）。弱み: 1 画素の読みに 1×1 の 8 ビットの的が、全体の読みに全体の大きさの 8 ビットの的が増える（全体の読みは今も呼び出しごとに写し先を作って捨てている）。要件 6.1 の「写しの入れ物を新しく足さない」が読み戻しの絵まで含むなら当たる。1 画素の読みは当たり判定のたびに走りうるので、描く 1 回が増える。
+- **C. 混ぜる**: 1 画素（当たり判定）は A、全体（MCP・テスト）は B、など。読み方によって同じ画素の値が 2 通りになりうるので、要件 4.4 の確かめを両方に置く必要がある。
+- 積んで後で受け取る読み（`enqueue_in`）の上げた子孫の一時の絵: 8 ビットのままにすると、画面（DWM が 8 ビットの描画面どうしを重ねる）に近い。f16 にすると子孫を重ねる 1 回の丸めが減るが、画面と 1 段違いうる。どちらにしても `create_bitmap` の共用の扱いと一緒に決める。
+
+### 4.3 精度の確かめ（要件 3）の場面の選び方
+
+手元で、同じ α 掛け済みの色 c・α a を n 枚 `SOURCE_OVER` で重ねたときの、毎回 8 ビットへ丸める値と、実数で計算して最後に 1 回だけ丸めた値を比べた（丸めは四捨五入）。
+
+| c・a（/255） | 枚数 | 毎回丸める | 正確な値（実数） | 1 回だけ丸め | ずれ |
+|---|---|---|---|---|---|
+| 10・10 | 8 | 71 | 69.84 | 70 | 1 |
+| 10・10 | 16 | 121 | 120.55 | 121 | 0 |
+| 5・5 | 16 | 70 | 69.25 | 69 | 1 |
+| 3・3 | 16 | 47 | 43.99 | 44 | **3** |
+| 1・1 | 32 | 32 | 30.13 | 30 | **2** |
+| 20・20 | 8 | 121 | 122.33 | 122 | 1 |
+
+- 要件 3.1 の例（α=10/255・8 枚）では、8 ビットの見本のずれは 1 段にとどまり、要件 3.4（「1 段より離れる画素を持つ」）を満たさない。α をもっと小さくする（3/255 で 16 枚、1/255 で 32 枚など）と 2〜3 段離れる。
+- 要件 3.2（不透明度を 1/255 刻みで変えて同じ部品を 1 回描く）は、8 ビットの的でも丸めは 1 回なので、ずれは 1 段を超えない。途中の絵を通す場面（不透明度の層の中で半透明を重ねる・まとめの作業用の絵を不透明度つきで親へ描く・その上にさらに重ねる）にしないと、8 ビットの見本が離れない。手元の計算では、8 ビットの途中の絵を 1 枚だけ通して不透明度をかける形（内容を丸めてから背景と混ぜる）でも、1/255〜254/255 の全部の段で 1 段を超えるずれは 0 件だった。丸めが 3 回以上つながる場面が要る。
+- 要件 3.3（k=1.5）も、補間して 1 回描くだけなら丸めは 1 回。重ねる枚数を足す場面にする必要がある。k=1.5 の補間の重み（0.5・0.25 など）は 2 の累乗の分数なので、正確な値は計算で出せる。
+- 要件の数は「例えば」なので、場面の数（α・枚数・途中の絵の段数）は設計で決め直せる。要件の文の例の数を直すかどうかは要件の討議で扱う。
+
+### 4.4 D2D の内部の途中の精度（要件 1.4）
+
+- 公式の文書（`D2D1_RENDERING_CONTROLS`）: `bufferPrecision` は「効果や変換が精度を決めていないときの途中の入れ物の既定の精度」。DC の設定が `UNKNOWN` のときは「変換の出力の精度は入力のうち最も高い精度」になる。
+- DC を作ったときの既定値（`UNKNOWN` か `8BPC_UNORM` か）は文書に書かれていない。既定が `UNKNOWN` なら、入れ物と焼いた絵を f16 にするだけで効果の途中も f16 になり、設定は念のためになる。既定が 8 ビットなら設定が要る。`GetRenderingControls` を WARP で呼べば分かる（Research Needed）。
+- 層（`PushLayer`：不透明度の層・図形の切り抜き・まとめの平行移動の形）の途中の形式が、的の形式に従うか、この設定に従うかも文書に無い（Research Needed）。8 ビットの見本が離れる場面（§4.3）を層の中で作れば、測りで分かる。
+- 画像の頁（8 ビット）を `LINEAR` で拡大して f16 の的へ描くときの補間の重みの細かさは装置しだい（WARP と実 GPU で違いうる）。要件 3.3 の正確な値は WARP での確かめに限る。
+
+### 4.5 文字のぼかし（要件 2.1・5.1）
+
+- 透明の的では D2D の文字はグレースケールのぼかしになる（公式の文書「Supported Pixel Formats and Alpha Modes」）。グレースケールのぼかしの濃さの補正（ガンマ・コントラストの強め）が、f16 の的で 8 ビットの的と同じに効くかは文書に無い（Research Needed）。同じ字を 8 ビットの絵と f16 の絵へ焼き、8 ビットへ直して比べれば測れる。今の文字の檻（emo-text の読み戻しのテスト群）の見本が動くかどうかもここで分かる。
+
+### 4.6 装置の対応
+
+- D2D の DC は Windows 8 から `R16G16B16A16_FLOAT` の的を受ける（公式の文書。`IsDxgiFormatSupported` で確かめられる）。D3D の機能レベル 10_0 以上では f16 の描き先と混ぜる働きは必須。今の装置の作り（`d3d11_create_device` に機能レベルの列を渡さない＝11_0 から下を試す）でも、WARP と今の実 GPU は 11_0 以上になる見込み。機能レベル 9 台の装置だけ f16 の的が作れない恐れがあり、そのときは要件 1.8 の失敗の道に入る。
+- `CPU_READ` の f16 の写し先を D2D が作れるかは文書で確かめていない（Research Needed・§4.2 の A を取るときだけ要る）。
+
+### 4.7 メモリ
+
+- f16 は 1 画素 8 バイト（今の倍）。描画面 1 枚につき、今は描画面（4）＋合成の入れ物（4）＝8 バイト／画素、f16 では 4＋8＝12 バイト／画素（1.5 倍）。例: 物理 600×900 のキャラクターの面は 4.3 MB → 6.5 MB。まとめの作業用の絵（使う節だけ・節の範囲の大きさ）と文字の行の絵・丸の印の絵も倍。置き場はどれも GPU の側。
+- 平行移動の写しの作業用の絵と全体の読みの写し先は呼び出しの間だけ持つ（形式が替わると一時に倍）。
+
+## 5. 実装の道の選択肢
+
+### 案 A: 今の関数を広げる
+
+- `composite.rs` の `create_bitmap` に形式の引数を足し（または入れ物用の関数を足し）、呼び手（`composite.rs`・`readback.rs`・`id_target.rs`・`id_target_tests.rs`・テストの足場）で形式を明示する。`GroupWork::take`・`target_props` の形式を f16 へ。精度の設定は各 DC を作る所（`core.rs`・`emit.rs`・`viewbox_draw.rs`・`offscreen.rs`）に置く。読み戻しは `read_pixel`／`read_all` の中で 8 ビットへ直す。
+- 良い所: 今の層と口の形がそのまま。触らない約束のファイルを触らない。
+- 弱い所: 形式と精度の設定が 5〜6 か所に散る。どこか 1 か所の書き漏れが 8 ビットの途中の絵を残す（形式を読むテストで捕まえる必要）。
+
+### 案 B: 途中の形式を 1 か所にまとめる
+
+- wintf の graphics に「途中の入れ物の形式」と「DC に精度を設定する」小さな口を 1 か所置き、wintf の各所と emo-text（`viewbox_draw.rs`・`viewbox_draw_record.rs`）がそれを使う。emo-text は wintf の公開の口を通す。
+- 良い所: 形式と精度が 1 か所で決まり、要件 1.5 と 6.3 の確かめが 1 か所を見ればよい。
+- 弱い所: wintf の公開の口が 1 つ増える（emo-text が使うため）。
+
+### 案 C: 混ぜる
+
+- wintf の中は案 B の 1 か所の口、emo-text は自分の焼く絵の性質の中で同じ形式を直に書く（公開の口を増やさない）。形式の一致は形式を読むテストで固める。
+- 良い所: 公開の口を増やさない。弱い所: 同じ決めが 2 か所に書かれる。
+
+どの案でも、読み戻しの直し方（§4.2）と作業用の絵の形式の決め方（§4.1）は別に選ぶ。
+
+## 6. 規模と危険度
+
+- **規模: M**（3〜7 日）。直す所は brief の見立てどおり 5〜6 ファイル＋テスト。新しい境界は無いが、DC が複数あること・`create_bitmap` の共用・描き先を読む描き方の形式の一致・精度の確かめの場面の作り直しがある。
+- **危険度: 中**。D2D の内部の途中の精度の既定値・層の途中の形式・f16 の的での文字のぼかしは文書に無く、測ってから決める必要がある。実 GPU での読み戻しと描画面のバイトの一致（要件 4.4）は、直す場所（§4.2）しだいで機種に依る恐れがある。
+
+## 7. 設計の段へ渡すこと
+
+### 7.1 設計で決めること（候補）
+
+1. `create_bitmap` の共用の解き方（形式を引数にする／入れ物用の関数を足す）。当たりの ID の描き先を 8 ビットのまま守る形。
+2. 作業用の絵の形式: いつも f16（テストの的を直す）か、描き先の形式に揃えるか（§4.1）。
+3. 読み戻しで 8 ビットへ直す場所: CPU／GPU／混ぜる（§4.2）。要件 4.4 と 6.1 の両方をどう満たすか。
+4. 積んで後で受け取る読みの上げた子孫の一時の絵の形式（8 ビットで画面に寄せるか、f16 か）。
+5. 途中の精度の設定を置く所（各 DC を作る所／描く直前に入れ物の側で）と、案 A・B・C のどれで形式を 1 か所に集めるか。
+6. 精度の確かめの場面（α・枚数・途中の絵の段数・k=1.5 の重ね方）。8 ビットの見本が確かに 1 段より離れる場面を選ぶ（§4.3）。
+7. 今の画素の檻の見本が動いたときの計算し直しの手順（要件 5.2）。
+
+### 7.2 Research Needed（設計の最初に WARP で測る）
+
+- 新しく作った DC の `GetRenderingControls` の既定の `bufferPrecision`。
+- 層（`PushLayer` の不透明度・図形の切り抜き）と効果（`BlendImage` を含む）の途中の形式が、f16 の的と精度の設定でどうなるか（8 ビットで離れる場面を層の中に作って測る）。
+- f16 の的でのグレースケールの文字のぼかしが、8 ビットの的と 1 段以内で同じか。
+- f16 の `CPU_READ|CANNOT_DRAW` の写し先が作れて `Map` できるか（§4.2 の A を取るとき）。
+- GPU の浮動小数→8 ビットの丸めと CPU の四捨五入の一致（WARP で全部の f16 の値を通して比べられる。実 GPU は実 GPU のテストで）。
+- Rust の `f16` の型が rustc 1.100.1 の安定版で使えるか（使えなければ自前の短い読み解きでよい）。
+
+## 8. 要件の下書き・ウェーブの約束とぶつかる所
+
+1. **要件 3.1 の例の数と要件 3.4**: α=10/255 を 8 枚では、8 ビットの見本のずれが 1 段にとどまり、3.4 の「1 段より離れる」を満たさない（§4.3 の表）。
+2. **要件 3.2 と要件 3.4**: 不透明度を変えて 1 回描く場面は、8 ビットの的でも丸めが 1 回なので、8 ビットの見本が 1 段より離れない。途中の絵を何段も通す場面にしないと 3.4 を満たせない。要件 3.3 も、補間して 1 回描くだけなら同じ。
+3. **要件 4.4 と要件 6.1**: 作りの上でバイトの一致を保証する GPU で直す形（§4.2 の B）は読み戻し用の 8 ビットの絵を足す。6.1 の「写しの入れ物を新しく足さない」が読み戻しの絵まで含むかで、取れる形が変わる。CPU で直す形は 6.1 に当たらないが、実 GPU での一致は機種の丸めしだい（見立て）。
+4. **要件 5.5 の前提**: 「途中の入れ物の形式を 8 ビットに固定して確かめているテスト」は今 0 件（§2.4）。直す相手は、実際には描き先を読む描き方のテストの的の形式（§4.1 の A を取るとき）と文書の記述になる。
+5. **要件 5.7・6.2 と `create_bitmap` の共用**: 入れ物の形式を `create_bitmap` の中で替えるだけだと当たりの ID の描き先の的と写し先まで f16 になる。`id_target.rs`（触らない約束の外・この spec の範囲外の所）の呼び出しを直す必要が出うる。ファイルの約束には当たらない。
+6. **ウェーブの約束（ファイルの境界）**: 触らない約束のファイル（`systems/render.rs`・`mcp/dump_surface.rs`・`mcp/dump_balloon.rs`・`gpu_atlas.rs`・`draw_nodes.rs`・どの `Cargo.toml`）を越えないと満たせない要件は見つからなかった。`render.rs` は `SurfaceComposite::new` の引数と `copy_to`／`copy_rect_to` の形を変えなければ触らずに済む。要る windows-rs の型は今の機能（`Win32_Graphics_Direct2D_Common`・`Win32_Graphics_Dxgi_Common`）に含まれ、`Cargo.toml` の機能を足す必要は無い。f16 の読み解きのために依存を足す必要も無い。
+
+## 9. 出どころ
+
+- [D2D1_RENDERING_CONTROLS (d2d1_1.h)](https://learn.microsoft.com/en-us/windows/win32/api/d2d1_1/ns-d2d1_1-d2d1_rendering_controls) — 途中の精度の既定と、`UNKNOWN` のとき入力の最も高い精度になること。
+- [Supported Pixel Formats and Alpha Modes](https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes) — DC が `R16G16B16A16_FLOAT` を受けること・`IsDxgiFormatSupported`・透明の的での文字はグレースケール。
+- windows 0.62.2 のソース（`C:\rust\cargo\registry\src\index.crates.io-*\windows-0.62.2`）: `ID2D1DeviceContext::SetRenderingControls`（Direct2D/mod.rs 4958 行）・`IsDxgiFormatSupported`（4904 行）・`D2D1_RENDERING_CONTROLS`（1656 行）・`D2D1_BUFFER_PRECISION_16BPC_FLOAT`（403 行）・`DXGI_FORMAT_R16G16B16A16_FLOAT`（Dxgi/Common/mod.rs 100 行）。
