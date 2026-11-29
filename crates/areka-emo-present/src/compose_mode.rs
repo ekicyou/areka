@@ -49,6 +49,14 @@ pub(crate) fn read_compose_mode_with(
     }
 }
 
+/// emo の合成の色空間を、描画面の木の根に付ける wintf の値にする。
+pub fn root_compose_mode(mode: ComposeMode) -> wintf::ecs::color::ComposeMode {
+    match mode {
+        ComposeMode::U8 => wintf::ecs::color::ComposeMode::U8,
+        ComposeMode::F16 => wintf::ecs::color::ComposeMode::F16,
+    }
+}
+
 #[cfg(test)]
 #[path = "compose_mode_tests.rs"]
 mod tests;

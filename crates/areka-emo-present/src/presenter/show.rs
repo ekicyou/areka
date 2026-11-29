@@ -5,6 +5,7 @@ use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{DrawPlan, PlanItem};
 use wintf::ecs::window::transition_diag;
 
+use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::DrawNodes;
 use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
@@ -232,7 +233,9 @@ impl EmoPresenter {
             // 保証する。導出をここで行う（装着側の既定に委ねない）のは、可視性の所有者を知っているのが
             // この層だけだから。
             let initially_visible = matches!(target.ownership, VisibilityOwnership::CommandDriven);
-            let mount = VisualMount::attach(world, window, native, scale, initially_visible);
+            let compose = root_compose_mode(target.emo_world.compose_mode());
+            let mount =
+                VisualMount::attach(world, window, native, scale, compose, initially_visible);
             target.nodes = Some(DrawNodes::new(mount.group()));
             target.mount = Some(mount);
         }

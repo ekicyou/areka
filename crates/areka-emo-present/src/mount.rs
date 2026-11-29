@@ -50,6 +50,7 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 
 use areka_emo_compose::ScaleRatio;
+use wintf::ecs::color::ComposeMode;
 use wintf::ecs::{
     Arrangement, HitTest, LayoutScale, MixMode, Offset, OwnSurface, Size, Visual, VisualGroup,
 };
@@ -165,6 +166,7 @@ impl VisualMount {
     /// （純 ECS・失敗経路なし）。
     ///
     /// `native` は表示中エントリの原寸、`k` は実適用の拡大率（[`logical_arrangement`] へ渡す）。
+    /// `compose` は surface entity（描画面の木の根）にだけ付ける合成の色空間。
     /// `VisualGraphics` は入れない——`Visual::on_add` の連鎖挿入に委ねる。
     ///
     /// `initially_visible` が `false` なら surface entity・text-layer slot の**双方**を最初から不可視
@@ -175,6 +177,7 @@ impl VisualMount {
         window: Entity,
         native: (u32, u32),
         k: ScaleRatio,
+        compose: ComposeMode,
         initially_visible: bool,
     ) -> Self {
         // text-layer slot を先に追加する: Children 先頭 ＝ 最上（描画で前面）。
@@ -193,6 +196,7 @@ impl VisualMount {
                 Self::visual_for(initially_visible),
                 logical_arrangement(native, k),
                 OwnSurface,
+                compose,
                 Self::surface_hit_test(initially_visible),
                 ChildOf(window),
             ))
