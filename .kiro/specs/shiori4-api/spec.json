@@ -1,16 +1,16 @@
 {
   "feature_name": "shiori4-api",
   "created_at": "2026-11-29T00:00:00+09:00",
-  "updated_at": "2026-11-29T12:00:00+09:00",
+  "updated_at": "2026-11-29T18:30:00+09:00",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
