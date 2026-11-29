@@ -379,3 +379,18 @@
   - タスク 5.2 への申し送り: windows 0.62.2 に `IDisplayInformationStaticsInterop` の型が無いので、IID `7449121C-382B-4705-8DA7-A795BA482013` で自分で宣言する。窓のスレッドに `DispatcherQueue` が要る。
 - 足した語: workspace の `Cargo.toml` の windows の機能の行に `Graphics_Display` と `Win32_Devices_Display` の 2 語を足した。依存の crate は増えず、`Cargo.lock` は変わらない（`git diff --stat Cargo.lock` が空）。`cargo check -p wintf` は通る。
 - `shiori4-api` との相談の結果: `shiori4-api` は root の `Cargo.toml` の windows の機能の行を触らない。後で `[workspace.dependencies]` に 3 行と `members` に 1 行を足し、こちらの後に着地する。こちらは語をそのまま足し、後に着地する側が rebase する。
+
+### 12.10 SDR の白と HDR の読み（実機・2026-11-29）
+
+- 手順: `wintf::com::display_config::read` を、`EnumDisplayMonitors` で数えたすべての画面の HMONITOR で呼び、`--nocapture` で値を出した（窓は立てない一時のテスト・測り終えて消した）。
+- 結果:
+
+| 画面 | `read` の値 | 前に読んだ値（PowerShell の P/Invoke・§12.9 の測りの DisplayConfig） |
+|---|---|---|
+| 内蔵の OLED（`\.\DISPLAY1`） | hdr=true・SDR の白 80 nit | enabled=1（HDR 入りのとき）・80 nit |
+| 17MT70（`\.\DISPLAY2`） | hdr=false・SDR の白 80 nit | supported=1・enabled=0・80 nit |
+
+- 見たこと: 測った時点で内蔵の画面は HDR が入っていた（§12.9 の測りの後に切ったと聞いていたが、この読みでは入りと出た）。そのため HDR 入りの画面と HDR の無い画面の両方を `read` で読めた。どちらの値も §12.9 の DisplayConfig と WinRT の値（HDR 入りで kind 2・80 nit、外の画面で kind 0・80 nit）と合う。
+- 断り: 設定画面の表示とは、この読みの時点では見比べていない。設定画面との突き合わせは §12.9 の測り（開発者が設定画面で HDR を入り切りし、そのときの DisplayConfig の値）による。
+- 主画面での `read` が `Ok` で白が正の有限の値になること、無効な HMONITOR で `Err` になることは、wintf の常のテストで確かめる。
+- 読んだ時点の内蔵の画面の HDR が入りだったのは、開発者が §12.9 の測りの後に設定画面で入れ直していたため（開発者に確かめた）。`read` の値は設定画面の状態と合う。
