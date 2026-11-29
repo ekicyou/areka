@@ -26,8 +26,7 @@ areka-actor = { path = "../areka-actor" }
 # areka-parsers → areka-emo-text・parser は転記に徹し解釈は本 crate writing.rs）。
 areka-parsers = { path = "../areka-parsers" }
 # 描画面の持ち主の ECS コンポーネント（OwnSurface/Arrangement/Visual 系）・読み戻しの口
-# （enqueue_surface_read）・GraphicsCore（design.md Allowed Dependencies。
-# テキスト widget 系 system は実行時依存にしない）。
+# （enqueue_surface_read）・GraphicsCore（テキスト widget 系 system は実行時依存にしない）。
 wintf = { path = "../wintf" }
 # slot entity への装着（&mut World insert）・TextSlotBinding の Entity（design.md Allowed Dependencies）。
 bevy_ecs = { workspace = true }

@@ -31,6 +31,7 @@
 - wintf の `readback.rs` の新しい口（`enqueue_surface_read`・`PendingSurfaceRead`）の形と振る舞い。
 - wintf の範囲だけの描き直しと写しの決まりの変更（下の「wintf 写しの決まりと描く範囲に依らない宣言」）: `damage.rs` の閉じ方（描く矩形を交わる項で広げる規則）を「答えが描く範囲に依りうる項」だけに掛けることと、写しの候補の中の対の取れない項を写しを捨てる理由にせず写した後に描く範囲へ足すこと。そのための宣言の道として、節の印の部品 `DrawRangeIndependent`（`draw_content.rs` の末尾に足す）・`visual/draw/builder.rs` の問い合わせ・`visual/draw/command.rs` の `DrawItem` の欄・`visual/draw/diff.rs` の `DamageEntry.range_free` の決め。決定論のテスト（`damage_tests.rs`・`diff_tests.rs`・新しい `composite_damage_range_free_tests.rs`）と `visual/draw/README.md` の「計画」「写し」の節の説明の直し。
 - 文字の画素を読むテストの足場（wintf の描画の係を回して入れ物から読む形）と、写し・範囲だけ・何もしないの描き方を `wintf::damage` の行で確かめるテスト。
+- wintf の `GraphicsCore::new_warp()`（テストの世界を WARP の装置で作る口・本番の装置の選び方は実 GPU のまま変えない）。
 
 ### Out of Boundary
 - wintf の `composite.rs`・`promotion*.rs` の中身（使うだけ）。`visual/draw/` と `draw_content.rs` は宣言の道の数行（上の Owns）だけを足し、ほかの比べ・範囲・描きの決まりは変えない。同じウェーブの `draw-methods-blend` は `draw_content.rs`・`visual/draw/` を持ち、`diff.rs` の件の欄に写しから外す `DISSOLVE` の印を足す。この spec の宣言は印の部品を末尾に足し、`DrawItem`・`DamageEntry` に欄を 1 つずつ足すだけで、既存の行と相手の印の意味を変えない（`range_free` は相手の印が立つ件で必ず偽）。行の単位で後に着地する側がマージする（設計の承認の後、相手のセッションへ触る行を伝えて確かめる）。
