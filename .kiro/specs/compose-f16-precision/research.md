@@ -352,3 +352,30 @@
   - 実 GPU の Color management 効果の線形の値の差（倍率 1 で 1.384e-3）は、WARP（§12.6 の 4.79e-4）より大きく、§12.6 で決めた上限 `1e-3 × white_scale` を越える。それでも 8 ビットへ戻した段は 1 段以内に収まる。
 - 推し量ったこと（画面では確かめていない）: DWM が f16 の描画面を scRGB（1.0＝80 nit）として読み、SDR の画面では線形の値を sRGB のガンマへ直して出す、という点は文書による。画面に出た色は測っておらず、上の「SDR の画面での見え」は読み戻した値に `linear_to_srgb` を掛けて求めたもの。
 - 選ぶ手段: 設計どおり、描画面は `R16G16B16A16Float`・`Premultiplied` で作り、SDR の画面では白の倍率を 1.0 にする。実 GPU のテスト（`composite_systems_test.rs` の `read_wuc_surface`）は、f16 の描画面を読んで `linear_to_srgb` で 8 ビットへ戻した値を ±1 段で比べる。線形の値の絶対差の上限は WARP のテストにだけ置き、実 GPU のテストには置かない（装置で効果の近似の粗さが違う）。
+
+### 12.9 R8 HDR・明るさ・画面の移りで窓に届く通知（実機・2026-11-29）
+
+- 手順: 窓が受ける通知を記録する一時の測りの道具（ワークツリーの `target\` の下の使い捨ての Cargo プロジェクト・測り終えて消した）で、普通の最上位の窓を 1 枚立てた。`WM_DISPLAYCHANGE`・`WM_SETTINGCHANGE`（wParam と lParam の文字列）・`WM_DPICHANGED`・`WM_THEMECHANGED`・`WM_DWMCOLORIZATIONCOLORCHANGED`・`WM_DWMCOMPOSITIONCHANGED`・`WM_SYSCOLORCHANGE`・`WM_DEVICECHANGE`・`WM_POWERBROADCAST`、`WM_WINDOWPOSCHANGED` で窓の HMONITOR が変わったときを記録した。あわせて `IDisplayInformationStaticsInterop::GetForWindow` で取った `DisplayInformation` の `AdvancedColorInfoChanged` も記録した。各行で、窓のある画面の `QueryDisplayConfig`＋`DisplayConfigGetDeviceInfo`（Advanced Color の状態・SDR の白）を読み直して添えた。開発者が実機（Windows 11 build 26300）で HDR の入り切り・明るさの上げ下げ・窓の画面の移りを行った。
+- 結果（見たもの）:
+
+| 操作 | 画面 | 届いた通知 | 届いた時点の DisplayConfig | WinRT の値 |
+|---|---|---|---|---|
+| HDR を入れる | 内蔵の OLED（`\.\DISPLAY1`） | `WM_DISPLAYCHANGE`、26 ms 後に `AdvancedColorInfoChanged` | enabled=1・SDR の白 80 nit（どちらの通知の時点でも新しい値） | kind 0→2（HDR）・80 nit |
+| 明るさを上げ下げ | 内蔵の OLED（HDR 入り） | `AdvancedColorInfoChanged` だけ（HDR 入りの間に 19 回・HDR を切った後にも 1 回）。`WM_*` は 1 つも届かない | enabled=1・SDR の白 80 nit のまま | kind 2・80 nit のまま |
+| 窓を外の画面へ移す | 内蔵 → 17MT70（`\.\DISPLAY2`） | `WM_DPICHANGED`、`WM_WINDOWPOSCHANGED`（HMONITOR が変わる）、`AdvancedColorInfoChanged` | DISPLAY2: supported=1・enabled=0・80 nit | kind 0 |
+| 窓を戻す | 17MT70 → 内蔵 | 同じ 3 つ | DISPLAY1: enabled=1・80 nit | kind 2 |
+| HDR を切る | 内蔵の OLED | `AdvancedColorInfoChanged`、177 ms 後に `WM_DISPLAYCHANGE` | enabled=0（どちらの時点でも新しい値） | kind 2→0 |
+
+- `WM_SETTINGCHANGE`・`WM_THEMECHANGED`・`WM_DWMCOLORIZATIONCOLORCHANGED` などはどの操作でも届かなかった。
+- `GetForWindow` は Win32 の窓で通った。ただし通知を受けるには、その窓のスレッドに `DispatcherQueue`（`CreateDispatcherQueueController`・`DQTYPE_THREAD_CURRENT`）を置いた。
+- windows 0.62.2 には `IDisplayInformationStaticsInterop` の型が無い。測りでは IID `7449121C-382B-4705-8DA7-A795BA482013` で自分で宣言した（IInspectable の 3 つの枠の後に `GetForWindow`・`GetForMonitor`）。
+
+- 分かったこと:
+  - 見たこと: HDR の入り切りは `WM_DISPLAYCHANGE` でも `AdvancedColorInfoChanged` でも届き、どちらの時点でも DisplayConfig は新しい値になっていた。届く順は入れたときと切ったときで逆だった。画面の移りは `WM_DPICHANGED`・`WM_WINDOWPOSCHANGED` と `AdvancedColorInfoChanged` で届いた。明るさの変化は `AdvancedColorInfoChanged` でしか届かなかった。
+  - 断り 1（内蔵の画面）: 内蔵の OLED には「SDR の内容の明るさ」の滑り棒が別に無く、画面の明るさの調整がその役を兼ねる。明るさを動かしても SDR の白は DisplayConfig・WinRT のどちらでも 80 nit のまま変わらなかった。この画面では明るさが SDR の白の値に表れない。
+  - 断り 2（外の画面の滑り棒は測れていない）: 外の 17MT70 は DisplayConfig で supported=1・enabled=0 と出るが、設定画面に HDR の切り替えが出ない。外の画面の「SDR の内容の明るさ」の滑り棒は測れていない。
+  - 推し量ったこと（測っていない）: 外の HDR の画面の SDR の白の滑り棒でも、明るさのときと同じく `WM_*` は届かず `AdvancedColorInfoChanged` で届く、と見る。根拠は、同じ種類の設定の変化で `WM_*` が 1 つも届かなかったことと、WinRT の通知が SDR の白の明るさ（`SdrWhiteLevelInNits`）を含む色の情報の変化を知らせる口であること。
+- 選ぶ手段: 設計の「通知の源（決め済み）」のうち「どれも届かなければ」の側を採る。明るさの変化が `WM_DISPLAYCHANGE`・`WM_SETTINGCHANGE`・画面の移りのどれでも届かなかったため。`WM_DISPLAYCHANGE`・`WM_DPICHANGED`・画面の移りでの読み直しに加えて、Windows 11 22621 からは `DisplayInformation` の `AdvancedColorInfoChanged` を通知の源に足す。
+  - タスク 5.2 への申し送り: windows 0.62.2 に `IDisplayInformationStaticsInterop` の型が無いので、IID `7449121C-382B-4705-8DA7-A795BA482013` で自分で宣言する。窓のスレッドに `DispatcherQueue` が要る。
+- 足した語: workspace の `Cargo.toml` の windows の機能の行に `Graphics_Display` と `Win32_Devices_Display` の 2 語を足した。依存の crate は増えず、`Cargo.lock` は変わらない（`git diff --stat Cargo.lock` が空）。`cargo check -p wintf` は通る。
+- `shiori4-api` との相談の結果: `shiori4-api` は root の `Cargo.toml` の windows の機能の行を触らない。後で `[workspace.dependencies]` に 3 行と `members` に 1 行を足し、こちらの後に着地する。こちらは語をそのまま足し、後に着地する側が rebase する。
