@@ -227,6 +227,11 @@ impl SurfaceComposite {
         self.presented && !self.present_lost.get()
     }
 
+    /// 前の写しで効果を作れず、描画面を透明のまま終えたか。
+    pub(crate) fn present_lost(&self) -> bool {
+        self.present_lost.get()
+    }
+
     /// 合成か Skip・PresentOnly を終えた回に控えを置き換える。`composed` なら `presented` を偽にする。
     pub(crate) fn remember(
         &mut self,

@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
-use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, SurfaceTone, rows_to_bgra8};
+use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::layout::{Arrangement, GlobalArrangement, Offset, Size as LayoutSize};
 use wintf::ecs::world::{EcsWorld, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
@@ -289,15 +289,9 @@ fn f16_composite_reaches_wuc_surface_on_real_gpu() {
     crate::common::on_gpu_owner_thread(move || {
         let (mut ecs, owner) = setup();
         let world = ecs.world_mut();
+        world.entity_mut(owner).insert(ComposeMode::F16);
         let ((), counts) = count_levels(|| {
             world.run_schedule(PreRenderSurface);
-            world
-                .get_mut::<SurfaceGraphics>(owner)
-                .expect("SurfaceGraphics")
-                .set_tone(SurfaceTone {
-                    mode: ComposeMode::F16,
-                    white_scale: 1.0,
-                });
             world.run_schedule(RenderSurface);
         });
         assert_eq!(counts.error, 0, "描画の係が error を残した");

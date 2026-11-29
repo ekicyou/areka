@@ -278,6 +278,10 @@ pub(super) fn WM_WINDOWPOSCHANGED(
 /// 窓のある画面を記録し、別の画面へ移ったら出口の明るさを読み直す印を立てる。
 /// 初めて記録した窓には画面の Advanced Color の変化の通知の購読を付ける。
 fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd: HWND) {
+    // 消した後に遅れて届いた通知で、消えた窓の記録と購読を作らない。
+    if world.get_entity(entity).is_err() {
+        return;
+    }
     // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルには NULL を返す。
     let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) };
     if monitor.is_invalid() {
