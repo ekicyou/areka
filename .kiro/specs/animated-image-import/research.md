@@ -290,3 +290,9 @@ seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵�
 - 経過 0 の答えの規則が 2 つ → 合成の `ImportRest` と seriko の `always_visible(…, 0)` を同じ検体で突き合わせるテスト。
 - `plan.rs`（882 行）・`looper.rs`（875 行）・`parts.rs`（847 行）が上限の近く → 足す腕は `plan_always.rs`・`table_import.rs` へ寄せ、呼び手は 1〜数行にする。`table.rs` は中のテストを先に兄弟へ出す。
 - `import` を使わないシェルの画素 → 今の画素のテスト一式と、`import` の無い表で `ImportTable` が空であることのテスト。
+
+### 8.4 着せ替え（`bind`）の中の `import`（設計の討議の前の測り・2026-11-29）
+
+- 検体 `g_bind`（`sakura.bindgroup0.default,1`）。面 0〜5 は `animation0.interval,bind`＋`animation0.pattern0,import,anim.png,100,8,0`、T＝0・50・150・250・350・1000。面 6 は対照で `bind`＋`overlay,104,0,8,0`。面 7 は `bind` に `overlay,104` と `import` を並べ、T＝250。
+- 結果: 面 0〜5 は、どの T でも右半分が灰（取り込んだ絵は描かれない）。面 6 は黄（着せ替えそのものは効いている）。面 7 は黄だけ（`import` の行は重ならない）。記録は何も出ない。
+- 読み: SSP は着せ替えの中の `import` を、着せ替えの絵としても動く絵としても描かない。正典は、着せ替えの中の `import` について何も書いていない。

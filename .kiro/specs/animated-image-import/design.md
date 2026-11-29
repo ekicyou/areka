@@ -151,6 +151,7 @@ crates/
 │   ├── decode/sniff_tests.rs    # GIF の見分けのテスト（足す）
 │   └── bake_still_origin_tests.rs  # 新規: StillOrigin の決定論のテスト
 ├── areka-emo-compose/src/
+│   ├── pattern_word.rs          # call_targets に Import の腕（呼ぶ相手の無い語）
 │   ├── import.rs                # 新規: ImportTable・ImportSheet・ImportIssue・ImportRest・bind_imports
 │   ├── import_tests.rs          # 新規: 束縛の分岐（空・焼けていない・1 枚・GIF・上限・壊れたコマ・経過 0）
 │   ├── lib.rs                   # mod import と再公開
@@ -169,7 +170,8 @@ crates/
 │   ├── table_import.rs          # 新規: import の行をコマの列へ広げる・import の記録
 │   ├── table_import_tests.rs    # 新規: 展開の分岐（混在・複数・最後のコマ・待ち 0・空）
 │   ├── table_calls.rs           # loop_frame と check_calls に Import の腕
-│   ├── timeline.rs              # stop_frame は絵を指すコマを止めない
+│   ├── timeline.rs              # is_stop_frame（止めるコマの判定の 1 本）・stop_frame が使う
+│   ├── calls.rs                 # next_due が is_stop_frame を使う
 │   ├── looper.rs                # pattern_frame を put_frame（絵を指すコマは取り込んだ絵の欄へ）に替える
 │   ├── looper_calls.rs          # put_visible・put_top_always が put_frame を使う
 │   ├── parts.rs                 # write・retain_cells が取り込んだ絵の欄を運ぶ
@@ -194,7 +196,7 @@ doc/
 - `crates/areka-emo-compose/src/world.rs` — `bind_atlas` の順を「束縛 → 子への分解 → `import::bind_imports` → 外形」にし、`import_table()` を足す。
 - `crates/areka-emo-compose/src/pattern.rs`・`nesting.rs`・`plan.rs`・`plan_always.rs`・`plan_extent.rs`・`bind_steps.rs` — 下の Components の契約どおり。
 - `crates/areka-seriko/src/table.rs` — 573 行目からの `mod tests` を `table_tests.rs` へそのまま移す（中身を変えない・先にこれだけのコミット）。その後で、`check_calls` の後に `table_import::expand` を呼ぶ 1 行と、子の行の後に `table_import::warn_issues` を呼ぶ 1 行を足す。
-- `crates/areka-seriko/src/table_calls.rs`・`timeline.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`・`lib_test_support.rs` — 下の Components の契約どおり。
+- `crates/areka-seriko/src/table_calls.rs`・`timeline.rs`・`calls.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`・`lib_test_support.rs` — 下の Components の契約どおり。
 - `crates/areka-emo-present/src/presenter/timing.rs` — `Cell::Imported` を混ぜる腕。
 - `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/assets.toml` — Requirement 7 の行。
 
@@ -372,7 +374,7 @@ pub enum PatternWord {
 
 **Implementation Notes**
 
-- Integration: `PatternWord` を網羅で `match` する 2 か所（seriko の `table_calls.rs` の `loop_frame`・`check_calls`）はコンパイラが知らせる。`bind_steps.rs` は `_ => None` で着せ替えの手順に入れない（取り込んだ絵は始まる前に描かない＝4.3）。
+- Integration: `PatternWord` を網羅で `match` する 3 か所（seriko の `table_calls.rs` の `loop_frame`・`check_calls`、compose の `pattern_word.rs` の `call_targets`）はコンパイラが知らせる。`call_targets` の `Import` の腕は空の相手（呼ぶ相手の無い語）を返す。`bind_steps.rs` は `_ => None` で着せ替えの手順に入れない（取り込んだ絵は始まる前に描かない＝4.3）。
 - Validation: 大文字・`-`・`_` 混じり（`Import`・`im-port`）も `Import`、`imports` は `Draw`。
 - Risks: 無し（語の追加だけ）。
 
@@ -676,7 +678,8 @@ impl Level<'_> {
 
 - Trigger: `AnimationTable::from_world_and_films` が面ごとの表を作り、`check_calls` を通した直後に 1 度。
 - Input / validation: 表の各 animation のコマは pattern定義の番号の昇順に 1 対 1 で並んでいる（`loop_frame` の `Import` の腕は「冒頭の待ちを持つ働きのコマ」を置く）。`world.import_table().has_imports(surface, animation)` が真の animation だけを触る。
-- Output: 上の「再生表での展開」の表のとおりに置き換えたコマの列。`always` の周期は置き換えた後の `total_wait`（印のコマを含む）で作り直す。周期が 0 なら今の縮退ガードの `warn!` で採らない。
+- Output: 上の「再生表での展開」の表のとおりに置き換えたコマの列。
+- 周期の判定の置き場所: 今の `table.rs` は `check_calls` より前（340〜355 行）で、展開する前のコマの列の待ちの合計が 0 の `always` を `warn!` して落とす。これでは冒頭の待ちが 0 の `import`（`import,anim.png,0,0,0`）を含む `always` が展開まで届かない。待ちの合計 0 の判定と `LoopTrigger::Always` を作る所は、展開の後の 1 か所へ移し、置き換えた後の `total_wait`（印のコマを含む）で決める。周期が 0 なら今の縮退ガードと同じ `warn!` で採らない。`import` を含まない animation の答えは今と同じ（判定の材料が同じコマの列なので）。
 - 記録: `warn_issues(world)` が `ImportTable::issues` を 1 件 1 行の `warn!` にする（`surface_id`・`animation_id`・`pattern`・`path`・`reason`）。文言の例: 欄 2 が空「seriko table: import のファイル名が無いので描かない」、焼けていない「seriko table: import の画像が無いか読めないので描かない」、1 枚だけ「seriko table: import の画像が動く絵でないので描かない」、1 枚目だけ「seriko table: import の画像を動く絵として扱えないので 1 枚目を 1 コマで描く」。表を作るのは読み込みにつき 1 度なので、刻みや合成のたびには出ない（5.6）。
 - Idempotency: 同じ `EmoWorld` から作る表は毎回同じ。
 
@@ -692,6 +695,7 @@ pub(crate) fn warn_issues(world: &EmoWorld);
 - Integration: 引き金・抽選・`runonce`／`periodic`／`talk`・`-1`・`FinishedResidual`・遅れの追いつき・抽選の対象から外す 2 か所は animation の今の仕組みのまま効く（3.3〜3.8）。`laps` は手書きの `always` と同じ `None`（3.4）。部品の組み直しの段は触らない（`import` は新しい時計を作らない）。
 - Validation: `table_import_tests.rs` が混在・複数・1 コマ・飛ばす・印のコマ・待ち 0・周期を、`looper_import_tests.rs` が注入の時刻で interval ごとの進みを固定する。
 - Risks: 8 語の検査（`check_calls`）はコマの添字を pattern定義の位置で引くので、展開は必ずその後に置く（順を変えると添字がずれる）。
+- `check_calls` の腕の順: `PatternWord::Import` の腕は `_ if is_bind(a)` の腕より前に置く。後ろに置くと、純 `bind` の中の `import` が誤った `warn!` と一緒に働きのコマにされる。
 
 #### FrameWriter（`looper.rs`・`looper_calls.rs`・`parts.rs`・`timeline.rs`）
 
@@ -710,7 +714,7 @@ pub(crate) fn put_frame(pattern: &mut PatternState, part: Option<u32>, animation
 
 - `pattern_frame` の呼び手 3 か所（`looper_calls.rs` の `put_visible`・`put_top_always`、`parts.rs` の `write` の `PartKey::Surface` の腕）を `put_frame` に替える。`PartKey::Film` の腕は今のまま `set_film`。
 - `retain_cells` は `Cell::Imported` を残すものに数える。
-- `timeline::stop_frame` は `f.act == FrameAct::Draw && f.picture.is_none() && f.surface_id < 0` で止めるコマを探す（絵を指すコマの `surface_id: -1` は止めない）。動く絵の子は `always_at` だけを通るので今の答えは変わらない。
+- 「止めるコマ」の判定は 1 つの関数 `is_stop_frame(f: &LoopFrame) -> bool`（`f.act == FrameAct::Draw && f.picture.is_none() && f.surface_id < 0`）にまとめ、`timeline::stop_frame` と `calls.rs` の `next_due`（今は `FrameAct::Draw if f.surface_id < 0 && !repeats => break`）の両方から呼ぶ。絵を指すコマの `surface_id: -1` は止めない。`next_due` が絵を指すコマで数えるのを打ち切ると、`always` 以外の animation で後ろの `start`・`stop`・`move` などが記録も無く捨てられる（5.4 に反する）。動く絵の子は `always_at` だけを通るので今の答えは変わらない。
 
 ### doc
 
@@ -770,7 +774,7 @@ graph LR
 - `ManifestDeriver::derive` が `import` だけが名指しする画像を鍵に足し、element定義と同じファイル名を 1 つの鍵にし、欄 2 が空の行を足さない（2.1・2.2・2.5）。
 - `sniff::is_animated_gif` が 2 コマの GIF を真、1 コマの GIF・PNG・切れた GIF を偽にする（5.3）。`bake` が上限越えの APNG に `Reduced`、2 コマの GIF に `AnimatedGif` を付け、1 枚の PNG に付けない（2.4・5.2・5.3）。
 - `bind_imports` の 9 つの枝（空・焼けていない・動く絵・壊れたコマ・待ちの合計 0・GIF・`Reduced`・1 枚の絵・同じ画像を 2 行で使う）と `ImportRest` の求め方（冒頭の待ち 0／100・1 枚目の待ち 0・混在の先頭が `import`）（1.4・3.1・5.1〜5.3）。
-- `table_import::expand` の展開（冒頭の待ち・印のコマ・1 コマ・飛ばす行・混在・複数の `import`・周期＝冒頭の待ち＋全部のコマの待ち）と、`ImportRest` と `always_visible(…, 0)` の突き合わせ（3.2・3.5・5.4・5.5）。`stop_frame` が絵を指すコマで止まらない。
+- `table_import::expand` の展開（冒頭の待ち・印のコマ・1 コマ・飛ばす行・混在・複数の `import`・周期＝冒頭の待ち＋全部のコマの待ち）と、`ImportRest` と `always_visible(…, 0)` の突き合わせ（3.2・3.5・5.4・5.5）。`stop_frame` と `next_due` が絵を指すコマで止まらない（`always` 以外の animation で `import` の後ろの `start` が捨てられない）。冒頭の待ち 0 の `import` だけの `always` が落ちずに回る。純 `bind` の中の `import` が `bind` の腕の `warn!` を出さない。
 
 ### Integration Tests
 
