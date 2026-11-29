@@ -58,6 +58,8 @@ mod record;
 mod render;
 #[path = "viewbox_draw_underline.rs"]
 mod underline;
+#[cfg(test)]
+pub(crate) use underline::FAIL_RECORDING;
 
 use decoration::BrushCache;
 

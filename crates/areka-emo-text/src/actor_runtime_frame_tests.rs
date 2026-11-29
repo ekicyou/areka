@@ -476,3 +476,60 @@ fn clear_all_clears_every_attached_actor_render_not_just_cue_actor() {
         "ClearAll は名指しされない actor（1）の描画実行部にも FullClear を起こす（request_clear が全 render へ届いた証跡）"
     );
 }
+
+/// 1 つの actor の行の記録が失敗したフレームは、その actor だけを見送り（`error!` 1 行・`Err`・
+/// panic しない）、同じフレームのほかの actor は描く。次のフレームで失敗した actor も描く。
+#[test]
+fn a_record_failure_skips_only_that_actor_and_the_next_frame_draws_it() {
+    use crate::viewbox_draw::FAIL_RECORDING;
+    use areka_sakura::contract::FONT_TAG_CARRIER;
+
+    let (mut world, window0, slot0) = com_world();
+    let (window1, slot1) = spawn_reserved_slot(&mut world);
+    let underlined = ActorKey::from("0");
+    let plain = ActorKey::from("1");
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let font = |on: &str| {
+        CueCommand::command_carrier(FONT_TAG_CARRIER, vec!["underline".into(), on.into()])
+    };
+    rt.apply_cue(&cue("0", ms(0), font("1")));
+    rt.apply_cue(&cue("0", ms(0), CueCommand::Text("アヒル".into())));
+    rt.apply_cue(&cue("0", ms(0), font("0")));
+    rt.apply_cue(&cue("1", ms(0), CueCommand::Text("けろ".into())));
+    let image = (120u32, 60u32);
+    for (actor, slot, window) in [(&underlined, slot0, window0), (&plain, slot1, window1)] {
+        rt.register_actor(
+            actor.clone(),
+            TextSlotBinding::new(slot, window, 1.0, image, image),
+            ResolvedBalloonText::resolve(&geo_model(), image),
+        );
+    }
+
+    FAIL_RECORDING.set(true);
+    let (failed, _warns, errors) =
+        with_log_cage(|| present_frame(&mut rt, &mut world, at_ms(10_000)));
+    FAIL_RECORDING.set(false);
+    assert!(
+        matches!(failed, Err(crate::TextLayerError::Device { .. })),
+        "記録の失敗はそのフレームの Err: {failed:?}"
+    );
+    assert_eq!(errors, 1, "error! は失敗した所の 1 行だけ");
+    let ink = |rt: &TextLayerRuntime, world: &mut World, actor: &ActorKey| {
+        opaque_count(&read_back(rt, world, actor))
+    };
+    assert_eq!(
+        ink(&rt, &mut world, &underlined),
+        0,
+        "失敗した actor は見送る"
+    );
+    assert!(
+        ink(&rt, &mut world, &plain) > 0,
+        "ほかの actor は同じフレームに描く"
+    );
+
+    present_frame(&mut rt, &mut world, at_ms(10_100)).expect("次のフレームは作り直す");
+    assert!(
+        ink(&rt, &mut world, &underlined) > 0,
+        "失敗した actor も次のフレームで描く"
+    );
+}

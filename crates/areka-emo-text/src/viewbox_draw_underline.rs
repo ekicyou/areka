@@ -443,8 +443,8 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
 
 #[cfg(test)]
 thread_local! {
-    /// 真のとき受け手の `DrawUnderline` が失敗する（失敗しても戻すことの檻だけが使う）。
-    static FAIL_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 真のとき受け手の `DrawUnderline` が失敗する（下線を集める失敗の檻だけが使う）。
+    pub(crate) static FAIL_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 真のとき戻しが区間の下線を戻さずに失敗する（戻せなかった行を保持庫から外す檻だけが使う）。
     static FAIL_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
