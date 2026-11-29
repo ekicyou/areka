@@ -1,5 +1,6 @@
 mod clip;
 pub mod color;
+pub mod color_effects;
 mod command_list;
 mod components;
 pub(crate) mod composite;
@@ -25,6 +26,8 @@ pub use visual::*;
 pub use visual_manager::*;
 pub use wuc_resource::WucGraphicsResource;
 
+#[cfg(test)]
+mod color_effects_tests;
 #[cfg(test)]
 mod color_tests;
 #[cfg(test)]
