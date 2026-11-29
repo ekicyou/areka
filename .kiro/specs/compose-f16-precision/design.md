@@ -503,10 +503,10 @@ pub fn read(monitor: HMONITOR) -> windows::core::Result<MonitorOutput>;
 
 ```rust
 pub(crate) const BLEND_SPACE_KEY: &str = "areka.blendspace";
-pub(crate) fn read_blend_space(shell_dir: &Path, descript: Option<&str>) -> areka_emo_compose::BlendSpace;
+pub(crate) fn read_blend_space(shell_dir: &Path, descript: Option<&str>, records: LoadRecords) -> areka_emo_compose::BlendSpace;
 ```
 
-- 値は前後の空白を除いて ASCII の大文字小文字を区別せずに `srgb`／`linear` と比べる。鍵が無ければ `Srgb`（記録なし）。どちらでもなければ `warn!`（鍵・値・シェルのフォルダ）を残して `Srgb`（8.3）。
+- 値は前後の空白を除いて ASCII の大文字小文字を区別せずに `srgb`／`linear` と比べる。鍵が無ければ `Srgb`（記録なし）。どちらでもなければ `warn!`（鍵・値・シェルのフォルダ）を残して `Srgb`（8.3）。記録を出さない読み込み（`LoadRecords::Quiet`）では `warn!` も出さない（戻り値は同じ）。
 - `self_alpha.rs` と同じく fs に触らない（`shell_target.rs` が読んだ本文を受ける）。`parse_kv` は `areka-parsers` の `kv/parse.rs`（`shell/{model,decode}.rs` は surfaces.txt の読みで、触らない）。
 - 鍵の名前は ukadoc の `descript.txt` の `カテゴリ.名前` の形（`seriko.use_self_alpha` など）に倣い、areka 専用であることが名前で分かるよう `areka.` を頭に置く（決め済み。後の areka 専用の鍵もこの頭に揃える）。
 

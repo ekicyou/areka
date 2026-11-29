@@ -29,8 +29,8 @@ use areka_emo_atlas::{
 };
 use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
-    BaseImageReport, BoxIssue, BoxLayout, BoxReport, ElementKind, EmoWorld, NestIssue, NestReport,
-    ShapeIssue, element_kind, fold_boxes, shape_issues,
+    BaseImageReport, BlendSpace, BoxIssue, BoxLayout, BoxReport, ElementKind, EmoWorld, NestIssue,
+    NestReport, ShapeIssue, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::shell::{
@@ -186,6 +186,8 @@ pub struct ShellTarget {
     cursor_braces: Vec<CursorBrace>,
     /// 透過の宣言（面の絵を焼いたのと同じ値・箱の矢印の絵も同じ扱いで読む）。
     use_self_alpha: UseSelfAlpha,
+    /// 面を混ぜる尺度（シェルの `areka.blendspace`・組む面の表すべてに載せる）。
+    blend_space: BlendSpace,
     /// 読み込みで組んだ面の表（atlas は未装着・[`ShellTarget::take_world`] が 1 度だけ渡す）。
     world: Option<EmoWorld>,
     /// `region` の画像のマスクの集まり（組む面の表すべてが同じ実体を分け合う）。
@@ -209,6 +211,7 @@ impl std::fmt::Debug for ShellTarget {
             .field("ignored_pna", &self.ignored_pna)
             .field("cursor_braces", &self.cursor_braces)
             .field("use_self_alpha", &self.use_self_alpha)
+            .field("blend_space", &self.blend_space)
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
             .finish()
@@ -248,6 +251,7 @@ impl ShellTarget {
         let mut world = EmoWorld::build_with_images_quiet(&self.shell, &self.images);
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
+        world.set_blend_space(self.blend_space);
         world
     }
 
@@ -409,6 +413,7 @@ fn load_shell_target_with(
         descript.as_deref(),
         records,
     );
+    let blend_space = crate::blend_space::read_blend_space(shell_dir, descript.as_deref(), records);
 
     let mut target = build_core(
         shell,
@@ -421,6 +426,10 @@ fn load_shell_target_with(
         limits,
     );
     target.cursor_braces = cursor_braces;
+    target.blend_space = blend_space;
+    if let Some(world) = target.world.as_mut() {
+        world.set_blend_space(blend_space);
+    }
 
     if records.emits() {
         for issue in &issues {
@@ -618,6 +627,7 @@ fn build_core(
         ignored_pna: baked.ignored_pna,
         cursor_braces: Vec::new(),
         use_self_alpha,
+        blend_space: BlendSpace::default(),
         world: Some(probe),
         region_masks,
     }

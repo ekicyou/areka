@@ -74,6 +74,19 @@ struct SharedRegionMasks(std::sync::Arc<crate::hit_mask::RegionMasks>);
 /// `SurfaceIndex` と entity 集合は常に一対一。
 pub struct EmoWorld {
     world: World,
+    blend_space: BlendSpace,
+}
+
+/// 面を混ぜる尺度（シェルの `areka.blendspace`・既定は `Srgb`）。
+///
+/// emo-present が wintf の同名の値へ写す（本 crate は wintf を知らない）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum BlendSpace {
+    /// ガンマのかかった値のまま混ぜる。
+    #[default]
+    Srgb,
+    /// ガンマを外した線形の値で混ぜる。
+    Linear,
 }
 
 /// 面の表を組む段の記録を出すかどうか（中身は同じ 1 本）。クレートの中だけで使う。面の表のリソースにも置き、
@@ -132,7 +145,10 @@ impl EmoWorld {
         world.insert_resource(SurfaceImages(images.clone()));
         world.insert_resource(records);
 
-        let mut emo = EmoWorld { world };
+        let mut emo = EmoWorld {
+            world,
+            blend_space: BlendSpace::default(),
+        };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
         emo.world.insert_resource(report);
@@ -359,6 +375,16 @@ impl EmoWorld {
             .resource::<ShellSettings>()
             .collision_sort
             .clone()
+    }
+
+    /// 面を混ぜる尺度（載せていなければ `Srgb`）。
+    pub fn blend_space(&self) -> BlendSpace {
+        self.blend_space
+    }
+
+    /// 面を混ぜる尺度を載せる。
+    pub fn set_blend_space(&mut self, blend_space: BlendSpace) {
+        self.blend_space = blend_space;
     }
 
     /// `region` のマスクの集まりを共有の参照で載せる（同じ実体を複数の面の表で分け合う）。

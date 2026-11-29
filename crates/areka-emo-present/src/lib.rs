@@ -35,6 +35,8 @@ pub mod balloon;
 pub mod balloon_definitions;
 /// 印の族（スクロールの矢印・クリック待ち）の表と名前の連鎖、番号ごとの絵の選び（`balloon_marker`）。
 pub mod balloon_marker;
+/// 混ぜる尺度の宣言の読み（`read_blend_space`）。シェルの descript.txt の本文から `areka.blendspace` を読む。
+pub(crate) mod blend_space;
 pub(crate) mod cache;
 pub mod command;
 /// 表示の段の装置の失敗の注入点（`DisplayFault`・テストビルドでだけ実体を持つ）。

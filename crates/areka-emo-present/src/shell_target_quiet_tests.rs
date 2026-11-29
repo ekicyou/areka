@@ -2,7 +2,7 @@
 //!
 //! 見ているのは 3 つ——⑴ 読み込みの記録を出す検体（重複・入れ子・箱・相手の無いコマ・`.pna`・
 //! 画像だけ・descript が読めない）で、出す入口はその記録を出し、出さない入口は読み込みの記録
-//! （宛先 `shell_target`・`self_alpha`）を 0 行にする ⑵ 戻りの [`ShellTarget`] が両入口で等しい
+//! （宛先 `shell_target`・`self_alpha`・`blend_space`）を 0 行にする ⑵ 戻りの [`ShellTarget`] が両入口で等しい
 //! ⑶ 読み込みを `Err` で終える 3 つの失敗は、出さない入口でも `error!` を 1 行だけ出す。
 //!
 //! 出す入口の記録の中身（文言・欄・数）は `shell_target_load_tests.rs`・
@@ -20,10 +20,11 @@ use super::test_support::{
 use crate::balloon::test_support::count_message;
 use log_capture_kit::capture;
 
-/// 読み込みの記録の宛先（シェルの権威と、透過の宣言の記録）。
-const LOAD_TARGETS: [&str; 2] = [
+/// 読み込みの記録の宛先（シェルの権威と、透過の宣言と混ぜる尺度の宣言の記録）。
+const LOAD_TARGETS: [&str; 3] = [
     "areka_emo_present::shell_target",
     "areka_emo_present::self_alpha",
+    "areka_emo_present::blend_space",
 ];
 
 /// 読み込みの記録だけを集める（面の表の構築・焼く段の既存の記録は数えない）。
@@ -144,6 +145,24 @@ fn image_only_and_no_descript_are_silent_and_equal() {
     std::fs::File::create(dir.child("surface0.png")).expect("プレースホルダ作成");
     let dec = decoder_with(dir.path(), &["surface0.png"]);
     assert_quiet_matches_emit(dir.path(), &dec, &["画像だけで", "descript.txt が読めない"]);
+}
+
+/// 混ぜる尺度の知らない値の `warn!`（宛先 `blend_space`）。
+#[test]
+fn unknown_blend_space_is_silent_and_equal() {
+    let dir = TempPath::new("shell-quiet-unknown-blend-space");
+    std::fs::write(
+        dir.child("surfaces.txt"),
+        "charset,UTF-8\nsurface0\n{\nelement0,overlay,base.png,0,0\n}\n",
+    )
+    .expect("記述ファイル作成");
+    std::fs::write(
+        dir.child("descript.txt"),
+        "charset,UTF-8\nareka.blendspace,scrgb\n",
+    )
+    .expect("descript.txt 作成");
+    let dec = decoder_with(dir.path(), &["base.png"]);
+    assert_quiet_matches_emit(dir.path(), &dec, &["混ぜる尺度"]);
 }
 
 /// 出さない入口で読み、`Err` が返ることと、読み込みの記録が `needle` を含む `error!` 1 行だけで
