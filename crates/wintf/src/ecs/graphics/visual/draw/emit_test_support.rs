@@ -592,7 +592,8 @@ pub(crate) fn draw_to_linear_pixels(
     draw_to_pixels_as(w, h, root_transform, draw, ComposeMode::F16)
 }
 
-fn draw_to_pixels_as(
+/// [`draw_to_pixels`] の的と写し先を合成の色空間 `mode` の形式で作り、読みを 8 ビットのガンマの値へ直す形。
+pub(crate) fn draw_to_pixels_as(
     w: u32,
     h: u32,
     root_transform: Matrix3x2,

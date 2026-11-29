@@ -257,7 +257,7 @@ fn two_rects_crossing_a_fractional_group_at_1_25_match_full_bytes() {
     assert!(comp.group_work().created() > 0, "較正: 作業用の絵の道");
     assert_same(
         &got,
-        &full_bytes(size, s, None, &now),
+        &full_bytes(super::color::ComposeMode::U8, size, s, None, &now),
         size,
         "離れた 2 つの矩形",
     );
