@@ -504,6 +504,7 @@ pub(crate) fn read_asset_space(dir: &Path, descript: Option<&str>, records: Load
 
 - `EmoWorld` の欄: `compose_mode()`／`asset_space()` と設定の口（既定 `U8`／`Srgb`）。今の `blend_space` の欄を置き換える。
 - シェルとバルーンの読み込みの口は、ゴーストの `ComposeMode` を受けて、作るどの `EmoWorld` にも載せる（1 回読んだ値を配るだけ・ひとつのゴーストで混ざらない・8.3）。
+- 合成の色空間はゴーストの単位の値で、ゴーストを起こす・読み込み直す（`\![reload,ghost]`）ときに読む。シェル・バルーンの切り替えと `\![reload,descript,ghost]` は読み直さず、その値を使い回す（8.3・8.4）。
 - `presenter/show.rs` が `VisualMount::attach` に `EmoWorld` の合成の色空間を渡し、`mount.rs` が `emo-surface` の束に wintf の `ComposeMode` を入れる。シェルの木もバルーンの木も同じ（8.3）。窓の entity には付けない。着せ替え・読み込み直しは `emo-surface` を作り直すので、新しい根は最初から新しい値を持つ（8.4・8.12）。
 - `OffscreenRenderer::render_plan` は `EmoWorld` の 2 つの値を受け、使い捨ての根に `ComposeMode` を付け、`LeafTone` で節を組む。MCP の `dump_surface.rs`・`dump_balloon.rs` はこの道の先にあり、触らない（4.9）。
 

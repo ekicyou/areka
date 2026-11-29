@@ -28,6 +28,8 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 
 use super::BootWiringError;
 use super::assets::{BalloonAssets, ShellAssets, build_balloon_assets, build_shell_assets};
+/// 合成の色空間（切り替えの依頼が運ぶ値・emo-compose を直に持たない層が名指す）。
+pub use areka_emo_compose::ComposeMode;
 use areka_placement::PlacementError;
 use areka_placement::descript_window_keys::read_default_surfaces;
 use areka_placement::load_scope_windowpositions;
@@ -41,14 +43,18 @@ use areka_placement::source::{
 pub enum SwitchBuildRequest {
     /// シェル: ゴーストの根と、`shell/` の下のフォルダ名（目録に在る名前だけを渡す＝
     /// `resolve_with_shell` は名前を検査しない）、走っているバルーンのフォルダ（配置の値の
-    /// `windowposition` と作者の DPI をここで読む）。
+    /// `windowposition` と作者の DPI をここで読む）、走っているゴーストの合成の色空間。
     Shell {
         ghost_root: PathBuf,
         folder: String,
         balloon_dir: PathBuf,
+        compose_mode: ComposeMode,
     },
-    /// バルーン: バルーンのフォルダ。
-    Balloon { dir: PathBuf },
+    /// バルーン: バルーンのフォルダと、走っているゴーストの合成の色空間。
+    Balloon {
+        dir: PathBuf,
+        compose_mode: ComposeMode,
+    },
 }
 
 impl SwitchBuildRequest {
@@ -66,7 +72,7 @@ impl SwitchBuildRequest {
             Self::Shell {
                 ghost_root, folder, ..
             } => ghost_root.join("shell").join(folder).display().to_string(),
-            Self::Balloon { dir } => dir.display().to_string(),
+            Self::Balloon { dir, .. } => dir.display().to_string(),
         }
     }
 }
@@ -179,8 +185,11 @@ pub(crate) fn build_swap(request: &SwitchBuildRequest) -> Result<SwapBuilt, Swit
             ghost_root,
             folder,
             balloon_dir,
-        } => build_shell(ghost_root, folder, balloon_dir, &scopes),
-        SwitchBuildRequest::Balloon { dir } => build_balloon(dir, &scopes),
+            compose_mode,
+        } => build_shell(ghost_root, folder, balloon_dir, *compose_mode, &scopes),
+        SwitchBuildRequest::Balloon { dir, compose_mode } => {
+            build_balloon(dir, *compose_mode, &scopes)
+        }
     };
     match &result {
         Ok(_) => info!(
@@ -208,6 +217,7 @@ fn build_shell(
     ghost_root: &Path,
     folder: &str,
     balloon_dir: &Path,
+    compose_mode: ComposeMode,
     scopes: &[u32],
 ) -> Result<SwapBuilt, SwitchBuildError> {
     let source = load_descript_source_for_shell(ghost_root, Some(folder))?;
@@ -220,6 +230,7 @@ fn build_shell(
         scopes,
         source.shell_author_dpi(),
         &default_surfaces,
+        compose_mode,
         &decoder,
     )?;
     // 起動は落ちた絵を読み飛ばして続けるが、切替では空の窓へ差し替えず元の表示のまま失敗にする。
@@ -243,10 +254,20 @@ fn build_shell(
     })
 }
 
-/// バルーン: 資産（作者の DPI は新しいバルーンの `dpi`）。
-fn build_balloon(dir: &Path, scopes: &[u32]) -> Result<SwapBuilt, SwitchBuildError> {
+/// バルーン: 資産（作者の DPI は新しいバルーンの `dpi`・合成の色空間は走っているゴーストの値）。
+fn build_balloon(
+    dir: &Path,
+    compose_mode: ComposeMode,
+    scopes: &[u32],
+) -> Result<SwapBuilt, SwitchBuildError> {
     let decoder = WicDecoderArm::new().map_err(BootWiringError::Decoder)?;
-    let assets = build_balloon_assets(dir, scopes, load_balloon_author_dpi(dir), &decoder)?;
+    let assets = build_balloon_assets(
+        dir,
+        scopes,
+        load_balloon_author_dpi(dir),
+        compose_mode,
+        &decoder,
+    )?;
     Ok(SwapBuilt::Balloon { assets })
 }
 

@@ -123,6 +123,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
+use areka_emo_compose::ComposeMode;
 use areka_emo_present::shell_target::ShellLoadError;
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
@@ -292,6 +293,8 @@ pub struct RuntimeOutcome {
     /// 受け口の送出端の束（実行系を組み直すたびに複製して sink を組む・不成立時 `None`）。
     /// 持ち主は `GhostSession` で、降ろす最初の段で落とす。
     pub sources: Option<CueSinkSources>,
+    /// 起動で読んだゴーストの合成の色空間（シェル・バルーンの切り替えはこの値で作り直す・不成立時は既定）。
+    pub compose_mode: ComposeMode,
 }
 
 /// `wire_runtime` の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
@@ -337,6 +340,7 @@ fn build_boot_assets_for(
     author_dpi: AuthorDpi,
     shell: Option<&str>,
     default_surfaces: &DefaultSurfaces,
+    compose_mode: ComposeMode,
 ) -> Result<BootAssets, BootWiringError> {
     build_boot_assets_with_shell(
         ghost_root,
@@ -346,6 +350,7 @@ fn build_boot_assets_for(
         author_dpi.balloon,
         shell,
         default_surfaces,
+        compose_mode,
     )
 }
 
@@ -445,6 +450,7 @@ pub fn wire_runtime(
             loop_ticker: None,
             seriko_sink: None,
             sources: None,
+            compose_mode: ComposeMode::default(),
         }
     }
 
@@ -453,6 +459,7 @@ pub fn wire_runtime(
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
     // `shell` は配置の準備が決めた起動のシェル（`areka-session` の `ghost_session::BootShellChoice`）で、実行系の起動にも同じ値を渡す。
+    let compose_mode = assets::read_ghost_compose_mode(&inputs.ghost_root);
     let assets = match build_boot_assets_for(
         &inputs.ghost_root,
         &inputs.balloon_root,
@@ -460,6 +467,7 @@ pub fn wire_runtime(
         author_dpi,
         shell,
         default_surfaces,
+        compose_mode,
     ) {
         Ok(assets) => assets,
         Err(err) => {
@@ -651,6 +659,7 @@ pub fn wire_runtime(
         loop_ticker: Some(loop_ticker_stop),
         seriko_sink: Some(session_sink),
         sources: Some(sources),
+        compose_mode,
     }
 }
 

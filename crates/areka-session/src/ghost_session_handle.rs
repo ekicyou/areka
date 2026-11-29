@@ -43,6 +43,11 @@ impl GhostSession {
         self.ghost.as_ref().map(|r| r.sylphya_publisher())
     }
 
+    /// 起動で読んだ合成の色空間（シェル・バルーンの切り替えはこの値で作り直す）。
+    pub fn compose_mode(&self) -> areka_runtime::switch_assets::ComposeMode {
+        self.compose_mode
+    }
+
     /// 今のシェルのフォルダ名（実行系のマウントの末尾）。実行系が無ければ `None`。
     pub fn current_shell_folder(&self) -> Option<String> {
         let dir = &self.ghost.as_ref()?.mount().shell.dir;
@@ -134,6 +139,7 @@ impl GhostSession {
             kanade,
             ghost_dir,
             logsink_fallback: false,
+            compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
             memory_publisher_for_test: None,
         }
     }

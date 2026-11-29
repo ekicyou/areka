@@ -67,6 +67,7 @@ fn context(kanade: mpsc::Sender<KanadeMsg>) -> SwitchContext {
         current_shell: None,
         current_balloon: None,
         balloon_dir: PathBuf::from("balloon"),
+        compose_mode: areka_emo_compose::ComposeMode::F16,
     }
 }
 
@@ -118,6 +119,35 @@ fn a_failed_gap_request_starts_no_build() {
             (SkinVerdict::Accepted, 0, 1, true),
         ),
         "(判定, 送れなかった行, 組み立ての回数, 印) が 送れない・送れる の順で違う"
+    );
+}
+
+/// シェルとバルーンの組み立ての依頼は、どちらも文脈に写したゴーストの合成の色空間を運ぶ。
+#[test]
+fn both_skin_kinds_carry_the_ghosts_compose_mode() {
+    let carried = |kind: SkinKind| {
+        let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+        let mut seen = None;
+        accept_skin_with(
+            &mut World::new(),
+            &context(tx),
+            kind,
+            candidate(),
+            None,
+            |request| {
+                seen = Some(match request {
+                    SwitchBuildRequest::Shell { compose_mode, .. }
+                    | SwitchBuildRequest::Balloon { compose_mode, .. } => compose_mode,
+                });
+                mpsc::channel().1
+            },
+        );
+        seen
+    };
+    let f16 = Some(areka_emo_compose::ComposeMode::F16);
+    assert_eq!(
+        (carried(SkinKind::Shell), carried(SkinKind::Balloon)),
+        (f16, f16)
     );
 }
 

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use areka_emo_atlas::{AlphaParams, AnimationLimits, AtlasTable, ElementDecoder, WicDecoderArm};
-use areka_emo_compose::{EmoWorld, SurfaceKeys};
+use areka_emo_compose::{ComposeMode, EmoWorld, SurfaceKeys};
 use areka_emo_present::BalloonLoadError;
 use areka_emo_present::balloon::{
     build_balloon_target_from_faces_with_limits, load_balloon_declarations, resolve_balloon_faces,
@@ -19,12 +19,13 @@ use areka_emo_present::balloon::{
 use areka_emo_present::balloon_definitions::{
     ScopeBalloonDefinitions, load_scope_balloon_definitions,
 };
+use areka_emo_present::compose_mode::read_compose_mode;
 use areka_emo_present::shell_target::load_shell_target_with_limits;
-use areka_parsers::charset::DefaultEncoding;
-use areka_parsers::package::resolve_with_shell;
+use areka_parsers::charset::{DefaultEncoding, decode};
+use areka_parsers::package::{resolve_with_shell, shiori_dir};
 use areka_sakura::ActorKey;
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, SurfaceResolver};
-use tracing::error;
+use tracing::{error, warn};
 
 use super::BootWiringError;
 use super::balloon_background;
@@ -221,6 +222,7 @@ pub fn build_boot_assets(
         balloon_author_dpi,
         None,
         &DefaultSurfaces::builtin(),
+        read_ghost_compose_mode(ghost_root),
     )
 }
 
@@ -230,7 +232,9 @@ pub fn build_boot_assets(
 /// （`seriko.defaultsurfacedirectoryname`、無ければ `master`）のシェルを読む。中身は
 /// [`build_shell_assets`] と [`build_balloon_assets`] を続けて呼んで 1 つに束ねるだけである。
 /// 名前は検査しない（`resolve_with_shell` の契約どおり・目録に在る名前だけを渡すのは呼び手の責務）。
+/// `compose_mode` は呼び手がゴーストの descript から 1 度だけ読んだ値で、シェルとバルーンの両方に載せる。
 /// 事前条件・事後条件・失敗は [`build_boot_assets`] と同じ。
+#[allow(clippy::too_many_arguments)]
 pub fn build_boot_assets_with_shell(
     ghost_root: &Path,
     balloon_root: &Path,
@@ -239,6 +243,7 @@ pub fn build_boot_assets_with_shell(
     balloon_author_dpi: u16,
     shell: Option<&str>,
     default_surfaces: &DefaultSurfaces,
+    compose_mode: ComposeMode,
 ) -> Result<BootAssets, BootWiringError> {
     // COM 初期化済みスレッドが前提。
     let decoder = WicDecoderArm::new().map_err(BootWiringError::Decoder)?;
@@ -248,9 +253,16 @@ pub fn build_boot_assets_with_shell(
         scopes,
         shell_author_dpi,
         default_surfaces,
+        compose_mode,
         &decoder,
     )?;
-    let balloon_assets = build_balloon_assets(balloon_root, scopes, balloon_author_dpi, &decoder)?;
+    let balloon_assets = build_balloon_assets(
+        balloon_root,
+        scopes,
+        balloon_author_dpi,
+        compose_mode,
+        &decoder,
+    )?;
     Ok(BootAssets {
         shells: shell_assets.shells,
         balloons: balloon_assets.balloons,
@@ -310,13 +322,15 @@ pub struct BalloonAssets {
 /// シェルの側だけの資産を作る（[`build_boot_assets`] のシェルの半分）。
 ///
 /// `shell` が `Some(名)` なら `shell/<名>/`、`None` なら既定の解決のシェルを読む
-/// （`resolve_with_shell`）。失敗の種類は [`build_boot_assets`] のシェルの側と同じ。
+/// （`resolve_with_shell`）。`compose_mode` は走っているゴーストの合成の色空間（ここでは読まない）。
+/// 失敗の種類は [`build_boot_assets`] のシェルの側と同じ。
 pub fn build_shell_assets(
     ghost_root: &Path,
     shell: Option<&str>,
     scopes: &[u32],
     author_dpi: u16,
     default_surfaces: &DefaultSurfaces,
+    compose_mode: ComposeMode,
     decoder: &impl ElementDecoder,
 ) -> Result<ShellAssets, BootWiringError> {
     build_shell_assets_with_limits(
@@ -325,18 +339,21 @@ pub fn build_shell_assets(
         scopes,
         author_dpi,
         default_surfaces,
+        compose_mode,
         decoder,
         AnimationLimits::from_env(),
     )
 }
 
 /// [`build_shell_assets`] の動く絵の上限を外から渡す版（環境変数に左右されないテストのため）。
+#[allow(clippy::too_many_arguments)]
 pub fn build_shell_assets_with_limits(
     ghost_root: &Path,
     shell: Option<&str>,
     scopes: &[u32],
     author_dpi: u16,
     default_surfaces: &DefaultSurfaces,
+    compose_mode: ComposeMode,
     decoder: &impl ElementDecoder,
     limits: AnimationLimits,
 ) -> Result<ShellAssets, BootWiringError> {
@@ -361,6 +378,7 @@ pub fn build_shell_assets_with_limits(
     // 採寸（`areka_placement::measure`）も同じ入口を通るので、「番号 → 面の画像」の対応・土台の絵・
     // 透過の扱いが表示と採寸で食い違わない。
     let mut target = load_shell_target_with_limits(&shell_dir, decoder, limits)?;
+    target.set_compose_mode(compose_mode);
     let atlas = target.atlas().clone();
     let bake_failures = target.bake_errors().iter().map(|e| e.to_string()).collect();
 
@@ -443,6 +461,24 @@ pub fn build_shell_assets_with_limits(
     })
 }
 
+/// ゴーストの根の `ghost/master/descript.txt` から合成の色空間を読む（読めなければ `warn!` と `U8`）。
+pub fn read_ghost_compose_mode(ghost_root: &Path) -> ComposeMode {
+    let ghost_master = shiori_dir(ghost_root);
+    read_compose_mode(&ghost_master, read_ghost_descript(&ghost_master).as_deref())
+}
+
+/// ゴーストの descript.txt の本文（charset に従って読む）。読めなければ `warn!` を残して `None`。
+fn read_ghost_descript(ghost_master_dir: &Path) -> Option<String> {
+    let path = ghost_master_dir.join(DESCRIPT_TXT);
+    match std::fs::read(&path) {
+        Ok(bytes) => Some(decode(&bytes, DefaultEncoding::Ansi)),
+        Err(err) => {
+            warn!(path = %path.display(), error = %err, "descript の読み取りに失敗（空 KV で継続）");
+            None
+        }
+    }
+}
+
 /// バルーンの側だけの資産を作る（[`build_boot_assets`] のバルーンの半分）。
 ///
 /// 失敗の種類は [`build_boot_assets`] のバルーンの側と同じ（[`BootWiringError::Balloon`]）。
@@ -450,12 +486,14 @@ pub fn build_balloon_assets(
     balloon_root: &Path,
     scopes: &[u32],
     author_dpi: u16,
+    compose_mode: ComposeMode,
     decoder: &impl ElementDecoder,
 ) -> Result<BalloonAssets, BootWiringError> {
     build_balloon_assets_with_limits(
         balloon_root,
         scopes,
         author_dpi,
+        compose_mode,
         decoder,
         AnimationLimits::from_env(),
     )
@@ -466,6 +504,7 @@ pub fn build_balloon_assets_with_limits(
     balloon_root: &Path,
     scopes: &[u32],
     author_dpi: u16,
+    compose_mode: ComposeMode,
     decoder: &impl ElementDecoder,
     limits: AnimationLimits,
 ) -> Result<BalloonAssets, BootWiringError> {
@@ -493,7 +532,7 @@ pub fn build_balloon_assets_with_limits(
             decoder,
             &faces,
             declarations,
-            areka_emo_compose::ComposeMode::U8,
+            compose_mode,
             limits,
         )?;
         // 面 0 必在は `resolve_balloon_faces` が施行済みなので先頭は必ず存在する。万一の不在は
@@ -567,3 +606,7 @@ mod markers_tests;
 #[cfg(test)]
 #[path = "assets_alias_tests.rs"]
 mod alias_tests;
+
+#[cfg(test)]
+#[path = "assets_compose_tests.rs"]
+mod compose_tests;

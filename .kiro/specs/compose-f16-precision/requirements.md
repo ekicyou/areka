@@ -187,7 +187,7 @@ areka 専用の鍵を使うゴースト・シェル・バルーンは SSP を相
 1. The areka shall ゴーストの `descript.txt`（`ghost/master/descript.txt`）の areka 専用の鍵 `areka.compose` で、そのゴーストの合成の色空間を `u8` か `f16` で宣言できるようにする。
 2. If `areka.compose` の値が `u8`・`f16` のどちらでもない, the areka shall `warn!` に鍵・値・ゴーストのフォルダを記録し、そのゴーストを `u8` として扱う。
 3. The areka の描画 shall ゴーストの合成の色空間を、そのゴーストのすべての描画面の木（シェルの面・バルーン）と、そのゴーストの面を画面の外で描く道（MCP の画像出力・表示の写し・オフラインの書き出し）に届け、ひとつのゴーストの中で合成の色空間を混ぜない。
-4. When ゴーストを起こしたとき、または読み込み直したとき, the areka shall そのゴーストの `descript.txt` から合成の色空間を読み直し、そのゴーストのすべての描画面の木を、読んだ合成の色空間で描き直す。
+4. When ゴーストを起こしたとき、またはゴーストを読み込み直したとき（`![reload,ghost]`。シェル・バルーンの切り替えと `![reload,descript,ghost]` は起こしたときの値を使い回す）, the areka shall そのゴーストの `descript.txt` から合成の色空間を読み直し、そのゴーストのすべての描画面の木を、読んだ合成の色空間で描き直す。
 5. The areka shall シェルの `descript.txt` とバルーンの `descript.txt` の areka 専用の鍵 `areka.colorspace` で、その絵の素材の色空間を `srgb`（ガンマの値）か `linear`（線形の値）で宣言できるようにする。シェルとバルーンは同じ決まりで扱う。
 6. If シェルかバルーンの `descript.txt` に `areka.colorspace` が無い, the areka shall その絵を `srgb` として扱う。
 7. If `areka.colorspace` の値が `srgb`・`linear` のどちらでもない, the areka shall `warn!` に鍵・値・シェルかバルーンのフォルダを記録し、その絵を `srgb` として扱う。
