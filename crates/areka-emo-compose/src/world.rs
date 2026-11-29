@@ -74,18 +74,29 @@ struct SharedRegionMasks(std::sync::Arc<crate::hit_mask::RegionMasks>);
 /// `SurfaceIndex` と entity 集合は常に一対一。
 pub struct EmoWorld {
     world: World,
-    blend_space: BlendSpace,
+    compose_mode: ComposeMode,
+    asset_space: AssetColorSpace,
 }
 
-/// 面を混ぜる尺度（シェルの `areka.blendspace`・既定は `Srgb`）。
+/// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
 ///
 /// emo-present が wintf の同名の値へ写す（本 crate は wintf を知らない）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum BlendSpace {
-    /// ガンマのかかった値のまま混ぜる。
+pub enum ComposeMode {
+    /// 1 色 8 ビット・ガンマの値のまま混ぜる。
+    #[default]
+    U8,
+    /// 1 色 16 ビットの浮動小数・線形の値で混ぜる。
+    F16,
+}
+
+/// 絵の素材の色空間（シェルとバルーンの `areka.colorspace`・既定は `Srgb`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AssetColorSpace {
+    /// 画素はガンマの値。
     #[default]
     Srgb,
-    /// ガンマを外した線形の値で混ぜる。
+    /// 画素は線形の値。
     Linear,
 }
 
@@ -147,7 +158,8 @@ impl EmoWorld {
 
         let mut emo = EmoWorld {
             world,
-            blend_space: BlendSpace::default(),
+            compose_mode: ComposeMode::default(),
+            asset_space: AssetColorSpace::default(),
         };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
@@ -377,14 +389,24 @@ impl EmoWorld {
             .clone()
     }
 
-    /// 面を混ぜる尺度（載せていなければ `Srgb`）。
-    pub fn blend_space(&self) -> BlendSpace {
-        self.blend_space
+    /// 合成の色空間（載せていなければ `U8`）。
+    pub fn compose_mode(&self) -> ComposeMode {
+        self.compose_mode
     }
 
-    /// 面を混ぜる尺度を載せる。
-    pub fn set_blend_space(&mut self, blend_space: BlendSpace) {
-        self.blend_space = blend_space;
+    /// 合成の色空間を載せる。
+    pub fn set_compose_mode(&mut self, compose_mode: ComposeMode) {
+        self.compose_mode = compose_mode;
+    }
+
+    /// 絵の素材の色空間（載せていなければ `Srgb`）。
+    pub fn asset_space(&self) -> AssetColorSpace {
+        self.asset_space
+    }
+
+    /// 絵の素材の色空間を載せる。
+    pub fn set_asset_space(&mut self, asset_space: AssetColorSpace) {
+        self.asset_space = asset_space;
     }
 
     /// `region` のマスクの集まりを共有の参照で載せる（同じ実体を複数の面の表で分け合う）。

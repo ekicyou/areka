@@ -293,7 +293,12 @@ fn build_and_spawn(world: &mut World) {
         }
 
         if let Some(balloon_e) = windows.balloon_window(scope) {
-            match build_balloon_target(&balloon_dir, &decoder, scope_u32) {
+            match build_balloon_target(
+                &balloon_dir,
+                &decoder,
+                scope_u32,
+                areka_emo_compose::ComposeMode::U8,
+            ) {
                 Ok((b_world, b_table)) => pending.push(PendingTarget {
                     target: TargetId(scope_u32 * 2 + 1),
                     window: balloon_e,

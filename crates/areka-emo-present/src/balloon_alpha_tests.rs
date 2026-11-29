@@ -30,7 +30,10 @@ fn descript_declaration_is_not_overridden_by_face_settings() {
     dir.write("balloons0s.txt", "charset,UTF-8\nuse_self_alpha,1\n");
     dir.touch("balloons0.png");
 
-    assert_eq!(load_balloon_use_self_alpha(dir.path()), UseSelfAlpha::Off);
+    assert_eq!(
+        load_balloon_declarations(dir.path()).use_self_alpha,
+        UseSelfAlpha::Off
+    );
 }
 
 /// シェルのキー（`seriko.use_self_alpha`）だけを書いたバルーンは宣言なし。
@@ -43,7 +46,7 @@ fn shell_key_alone_is_undeclared() {
     );
 
     assert_eq!(
-        load_balloon_use_self_alpha(dir.path()),
+        load_balloon_declarations(dir.path()).use_self_alpha,
         UseSelfAlpha::Undeclared
     );
 }
@@ -57,8 +60,8 @@ fn pna_files_are_counted_once_in_one_warn() {
     dir.touch("balloons0.pna");
     dir.touch("ARROW0.PNA");
 
-    let (got, events) = capture(|| load_balloon_use_self_alpha(dir.path()));
-    assert_eq!(got, UseSelfAlpha::On);
+    let (got, events) = capture(|| load_balloon_declarations(dir.path()));
+    assert_eq!(got.use_self_alpha, UseSelfAlpha::On);
     let warns = pna_warns(&events);
     assert_eq!(warns.len(), 1, ".pna の warn! は 1 行: {events:?}");
     assert_eq!(
@@ -76,7 +79,7 @@ fn no_pna_no_warn() {
     dir.write("descript.txt", "charset,UTF-8\nuse_self_alpha,1\n");
     dir.touch("balloons0.png");
 
-    let (_, events) = capture(|| load_balloon_use_self_alpha(dir.path()));
+    let (_, events) = capture(|| load_balloon_declarations(dir.path()));
     assert!(pna_warns(&events).is_empty(), "{events:?}");
 }
 
@@ -95,9 +98,14 @@ fn full_keeps_the_top_left_color_of_an_alphaless_face() {
         file_name: "balloons0.png".to_string(),
     }];
 
-    let placement_of = |use_self_alpha| {
-        let Ok((_, table)) = build_balloon_target_from_faces(dir, &dec, &faces, use_self_alpha)
-        else {
+    let placement_of = |use_self_alpha: UseSelfAlpha| {
+        let Ok((_, table)) = build_balloon_target_from_faces(
+            dir,
+            &dec,
+            &faces,
+            use_self_alpha.into(),
+            areka_emo_compose::ComposeMode::U8,
+        ) else {
             panic!("{use_self_alpha:?} で組み立てに失敗");
         };
         let id = table

@@ -14,7 +14,7 @@ use areka_emo_atlas::{AlphaParams, AnimationLimits, AtlasTable, ElementDecoder, 
 use areka_emo_compose::{EmoWorld, SurfaceKeys};
 use areka_emo_present::BalloonLoadError;
 use areka_emo_present::balloon::{
-    build_balloon_target_from_faces_with_limits, load_balloon_use_self_alpha, resolve_balloon_faces,
+    build_balloon_target_from_faces_with_limits, load_balloon_declarations, resolve_balloon_faces,
 };
 use areka_emo_present::balloon_definitions::{
     ScopeBalloonDefinitions, load_scope_balloon_definitions,
@@ -484,15 +484,16 @@ pub fn build_balloon_assets_with_limits(
         || balloon_root.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    // 透過の宣言はバルーン 1 つにつき 1 回だけ読む（記録をスコープの数だけ出さない）。
-    let use_self_alpha = load_balloon_use_self_alpha(balloon_root);
+    // 基層の宣言はバルーン 1 つにつき 1 回だけ読む（記録をスコープの数だけ出さない）。
+    let declarations = load_balloon_declarations(balloon_root);
     for &scope in scopes {
         let faces = resolve_balloon_faces(balloon_root, scope)?;
         let (emo_world, atlas) = build_balloon_target_from_faces_with_limits(
             balloon_root,
             decoder,
             &faces,
-            use_self_alpha,
+            declarations,
+            areka_emo_compose::ComposeMode::U8,
             limits,
         )?;
         // 面 0 必在は `resolve_balloon_faces` が施行済みなので先頭は必ず存在する。万一の不在は
@@ -514,7 +515,9 @@ pub fn build_balloon_assets_with_limits(
             scope,
             &faces,
             decoder,
-            AlphaParams { use_self_alpha },
+            AlphaParams {
+                use_self_alpha: declarations.use_self_alpha,
+            },
         );
         // 無効表示の混色の相手＝面 0 の原点画素。採れないときは白＋`debug!`。
         let background_color = balloon_background::face_origin_color(&atlas, &face0.file_name);

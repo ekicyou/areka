@@ -1,8 +1,8 @@
-//! 記録を出さない入口 [`resolve_balloon_faces_quiet`]・[`load_balloon_use_self_alpha_quiet`] の檻。
+//! 記録を出さない入口 [`resolve_balloon_faces_quiet`]・[`load_balloon_declarations_quiet`] の檻。
 //!
 //! 見ているのは 3 つ——⑴ 読み込みの記録を出す検体（相方側の系列を持たず縮退するバルーン・
 //! `.pna` を持つバルーン・descript が読めないバルーン）で、出す入口はその記録を出し、出さない
-//! 入口は読み込みの記録（宛先 `balloon`・`self_alpha`）を 0 行にする ⑵ 戻り値が両入口で等しい
+//! 入口は読み込みの記録（宛先 `balloon`・`self_alpha`・`asset_space`）を 0 行にする ⑵ 戻り値が両入口で等しい
 //! ⑶ 読み込みを `Err` で終える失敗（面 0 が無い・フォルダが無い）は、出さない入口でも `error!` を
 //! 1 行だけ出す。
 //!
@@ -14,10 +14,11 @@ use super::*;
 use super::test_support::{CapturedEvent, TempDir, count_message};
 use log_capture_kit::capture;
 
-/// 読み込みの記録の宛先（バルーンの権威と、透過の宣言の記録）。
-const LOAD_TARGETS: [&str; 2] = [
+/// 読み込みの記録の宛先（バルーンの権威と、透過の宣言と素材の色空間の宣言の記録）。
+const LOAD_TARGETS: [&str; 3] = [
     "areka_emo_present::balloon",
     "areka_emo_present::self_alpha",
+    "areka_emo_present::asset_space",
 ];
 
 /// 読み込みの記録だけを集める。
@@ -58,8 +59,8 @@ fn assert_resolve_quiet_matches_emit(dir: &Path, scope: u32, needle: &str) {
 
 /// 透過の宣言の読みを両入口で行い、戻り値が等しく、出さない入口の記録が 0 行であることを確かめる。
 fn assert_alpha_quiet_matches_emit(dir: &Path, needle: &str) {
-    let (emit, emit_events) = capture(|| load_balloon_use_self_alpha(dir));
-    let (quiet, quiet_events) = capture(|| load_balloon_use_self_alpha_quiet(dir));
+    let (emit, emit_events) = capture(|| load_balloon_declarations(dir));
+    let (quiet, quiet_events) = capture(|| load_balloon_declarations_quiet(dir));
     assert_silenced(&emit_events, &quiet_events, needle);
     assert_eq!(quiet, emit, "戻り値が両入口で違う");
 }
@@ -93,6 +94,15 @@ fn unreadable_descript_alpha_is_silent_and_equal() {
     let dir = TempDir::new();
     dir.touch("balloons0.png");
     assert_alpha_quiet_matches_emit(dir.path(), "descript.txt");
+}
+
+/// 素材の色空間が知らない値のバルーン: 出さない入口は `warn!` を出さない。
+#[test]
+fn unknown_asset_space_is_silent_and_equal() {
+    let dir = TempDir::new();
+    dir.write("descript.txt", "charset,UTF-8\nareka.colorspace,scrgb\n");
+    dir.touch("balloons0.png");
+    assert_alpha_quiet_matches_emit(dir.path(), "素材の色空間");
 }
 
 /// 出さない入口の読み込みの記録が `needle` を含む `error!` 1 行だけであることを確かめる。
@@ -130,9 +140,9 @@ fn quiet_missing_folder_still_records_the_error() {
         "{result:?}"
     );
 
-    let (alpha, events) = capture(|| load_balloon_use_self_alpha_quiet(&missing));
+    let (alpha, events) = capture(|| load_balloon_declarations_quiet(&missing));
     assert_single_error(&events, "走査に失敗");
-    assert_eq!(alpha, UseSelfAlpha::Undeclared);
+    assert_eq!(alpha.use_self_alpha, UseSelfAlpha::Undeclared);
 }
 
 /// 焼く段（`areka_emo_atlas`）の抜き色の記録の文言。
@@ -181,12 +191,24 @@ fn quiet_faces_build_silences_key_color_and_is_equal() {
     );
 
     let (emit, emit_events) = capture(|| {
-        build_balloon_target_from_faces(dir.path(), &dec, &faces, UseSelfAlpha::Off)
-            .expect("出す入口で組める")
+        build_balloon_target_from_faces(
+            dir.path(),
+            &dec,
+            &faces,
+            UseSelfAlpha::Off.into(),
+            areka_emo_compose::ComposeMode::U8,
+        )
+        .expect("出す入口で組める")
     });
     let (quiet, quiet_events) = capture(|| {
-        build_balloon_target_from_faces_quiet(dir.path(), &dec, &faces, UseSelfAlpha::Off)
-            .expect("出さない入口で組める")
+        build_balloon_target_from_faces_quiet(
+            dir.path(),
+            &dec,
+            &faces,
+            UseSelfAlpha::Off.into(),
+            areka_emo_compose::ComposeMode::U8,
+        )
+        .expect("出さない入口で組める")
     });
 
     assert_eq!(count_message(&emit_events, KEY_COLOR), 1, "{emit_events:?}");
@@ -213,7 +235,13 @@ fn quiet_faces_build_still_records_the_bake_failure() {
     let dec = areka_emo_atlas::MemoryDecoder::new();
 
     let (result, events) = capture(|| {
-        build_balloon_target_from_faces_quiet(dir.path(), &dec, &faces, UseSelfAlpha::Off)
+        build_balloon_target_from_faces_quiet(
+            dir.path(),
+            &dec,
+            &faces,
+            UseSelfAlpha::Off.into(),
+            areka_emo_compose::ComposeMode::U8,
+        )
     });
     let failures: Vec<&CapturedEvent> = events
         .iter()

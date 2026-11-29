@@ -51,7 +51,8 @@ pub use pattern::{Cell, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
 pub use world::{
-    AliasMap, AtlasBinding, BlendSpace, EmoWorld, ShellSettings, SurfaceId, SurfaceIndex,
+    AliasMap, AssetColorSpace, AtlasBinding, ComposeMode, EmoWorld, ShellSettings, SurfaceId,
+    SurfaceIndex,
 };
 pub mod atlas_bind;
 pub mod base_image;

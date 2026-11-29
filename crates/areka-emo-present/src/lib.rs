@@ -26,6 +26,8 @@
 //! 提示統括（[`presenter`]）を備える。
 //! [`presenter::EmoPresenter`] が上流部品を束ね、[`command::PresentCommand`] を UI スレッド上で適用する。
 
+/// 素材の色空間の宣言の読み（`read_asset_space`）。シェルとバルーンの descript.txt の本文から `areka.colorspace` を読む。
+pub(crate) mod asset_space;
 /// scope 別バルーン系列解決の**単一権威**であり、解決した面画像を **シェルと同一の**
 /// compose/present 経路へ載せる入力適合層。面 ID 単位の連鎖探索（`resolve_balloon_faces`）・scope 別バルーン定義の
 /// 2 層マージ（`load_scope_balloon_model`）を公開し、`build_balloon_target` が
@@ -35,10 +37,10 @@ pub mod balloon;
 pub mod balloon_definitions;
 /// 印の族（スクロールの矢印・クリック待ち）の表と名前の連鎖、番号ごとの絵の選び（`balloon_marker`）。
 pub mod balloon_marker;
-/// 混ぜる尺度の宣言の読み（`read_blend_space`）。シェルの descript.txt の本文から `areka.blendspace` を読む。
-pub(crate) mod blend_space;
 pub(crate) mod cache;
 pub mod command;
+/// 合成の色空間の宣言の読み（`read_compose_mode`）。ゴーストの descript.txt の本文から `areka.compose` を読む。
+pub mod compose_mode;
 /// 表示の段の装置の失敗の注入点（`DisplayFault`・テストビルドでだけ実体を持つ）。
 pub(crate) mod display;
 /// 計画を描画の木の節へ写す部品と、重ね方 → D2D の合成モードの写し（`mix_mode_of`）。
