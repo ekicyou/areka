@@ -384,7 +384,7 @@ pub fn degamma_image(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Result<ID2D
 - 研究の R2（改め）: ガンマを外した列を k=1.5 と任意の 2 次元の変換の下で描いたとき、補間が線形の値の上で起きる（D2D が変換を効果の手前へ押し下げて元のガンマの値を拾わない）ことを WARP で、線形の値で計算した見本と比べて確かめる。押し下げが起きると分かったら、`linear` の木の節だけ、emit が世界の変換を単位にして 2D affine transform の効果で節の変換を掛ける形に替える（ガンマを外すのは同じく頁の手前の 1 回）。
 
 - 事前条件: `dc` は `ID2D1DeviceContext5` に cast できる（color context を DXGI の色空間から作る）。cast できない・効果を作れないときは `Err`。
-- 白の効果の性質（`InputWhiteLevel`・`OutputWhiteLevel`）は、出力が入力の `white_scale` 倍になる組で設定する（`Input = 80`・`Output = 80 × white_scale` を前提に、`color_effects_tests` で倍率を確かめる・研究の R4）。
+- 白の効果の性質（`InputWhiteLevel`・`OutputWhiteLevel`）は、出力が入力の `white_scale` 倍になる組で設定する（出力＝入力×`InputWhiteLevel`÷`OutputWhiteLevel` と測れたので `Input = 80 × white_scale`・`Output = 80`。`color_effects_tests` で倍率を確かめる・研究の R4）。
 - 不変: 色を直すのはこの列だけ。途中の入れ物どうしの写しはこの列を通さない。
 
 **実装メモ**
