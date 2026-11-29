@@ -291,6 +291,27 @@ seriko の表を作るときに、`import` の行 1 つを、焼いた動く絵�
 - `plan.rs`（882 行）・`looper.rs`（875 行）・`parts.rs`（847 行）が上限の近く → 足す腕は `plan_always.rs`・`table_import.rs` へ寄せ、呼び手は 1〜数行にする。`table.rs` は中のテストを先に兄弟へ出す。
 - `import` を使わないシェルの画素 → 今の画素のテスト一式と、`import` の無い表で `ImportTable` が空であることのテスト。
 
+### 9.6 時間の持ち主の比べ（設計の討議・2026-11-29）
+
+動く絵は「部品の入れ子」の上に組んである（数の名の element＝入れ子の面、動く絵＝自動で定義される子 `PartKey::Film`・見えた時刻に生まれる部品の時計）。`import` にもこの子の道（A' 案: `import` の行が子を指し、鍵を（面, animation, pattern の書いた位置）へ広げ、`laps: None`、冒頭の待ちを子の列の先頭に置く）を使うかを、展開の道（C 案）と比べた。作業の量は比べの材料にしていない。
+
+| 場面 | A' 子の時計 | C 展開した列（animation の時計） | 結論 |
+|---|---|---|---|
+| 番号の順に進む再生（`always`・抽選・`runonce`・`periodic`・`talk`・呼ばれた着せ替え） | 子の時刻は「親が始まった時刻＋前の行の待ちの和」で決まる。子の時計を足すと、親の始まり・抽選の始め直し・`-1`・`stop`・遅れた刻みの追いつき・終わった後に残すコマのどれでも、親に揃え続ける 2 つ目の正本になる | 時刻の正本は animation の時計 1 つ。`import` の行は親が見せるコマそのもの | **C**（子の時刻は親の経過から引き算で決まり、独立した状態ではない） |
+| 止まった重ね（純 `bind` の着せ替え・有効でコマが無い間） | 親は時計を持たない。動くものに自分の時計を持たせる＝element定義の動く絵の子と同じ形 | 親に時計が無いので列を回す者がいない。着せ替えに時計を持たせて番号の順に進めると、全部の段を同時に重ねる着せ替えの意味が変わる | **A'**（取り込んだ絵の子） |
+
+- `PartKey::Film` をそのまま使わない理由（どれも要件が求める違い）: 鍵が絵 1 つに 1 つ（3.10・3.11 は行ごと）・ファイルの回数を守る（3.4）・冒頭の待ちが無い（3.2）・終わりなしの時計は見えない間も残る（3.6 は見えた時刻から数え直す）。仕組み（`PartClocks`・`always` の門・`rebuild`・見える子の列・絵を指す欄・`BlitOp`）は同じものを使い、違いは鍵 `PartKey::Import(ImportKey)` と「その鍵の時計は見えなくなったら捨てる」だけに置く。
+- 確かめたコード: `bind_steps.rs`（純 `bind` だけが手順を持ち全部の段を同時に積む・`BindSteps` は `EmoWorld::build` で `bind_atlas` より前に作る）、`plan.rs` の `push_bind_layer`・`push_direct`（有効でコマの無い着せ替えだけ手順を積む・コマが在れば置き換える）、`nesting.rs` の `visible_parts` の ②（`binds.contains(id) && frame_of(id).is_none()`）と `visible_films`、`parts.rs` の `rebuild`・`always_start`・`drop_transient_where`（回数つきと 3 語だけ捨てる・終わりなしは残す）・`drop_unseen_transient`・`moving_visible`、`parts_refresh.rs`（出来事の時刻で `rebuild` を通す）、`table.rs`（純 `bind` は `LoopTrigger::CallOnly`・動く絵の子の表は `PartKey::Film` の `always`）、`table_calls.rs` の `check_calls`（`_ if is_bind(a)` が呼び出しの語を働きのコマにする）。
+
+### 9.7 設計の討議の決め（2026-11-29）
+
+- 根拠は正典（ukadoc の `import` の項・PNG 第 3 版 11.3.6.2 節の fcTL・WebP の RIFF container の ANMF）と、動く絵を入れた動機から導くあるべき姿だけ。8 節の SSP の測りは §8 に違いを記す材料（8.5）。9.3 の「最後のコマを出しておく時間」の根拠は SSP の測りでなく、APNG の待ちが「そのコマを出しておく時間」であること。
+- 着せ替えの中の `import`（要件 3.6）: 9.6 の A'。`BindStep::Import`・`NestTable::visible_imports`・`PartKey::Import`・子の欄・seriko の子の表（`row_frames` を展開と共有・周期 0 の行は作らない）。経過 0 の答えは「冒頭の待ちが 0 より大きければ何も描かない・0 なら待ちが 0 でない最初のコマ」。9.3 の「着せ替えの静的な手順には入れない」は改めた。
+- 1 枚だけの絵（要件 5.2）: 1 コマで描き記録しない。`StillOrigin`・`NotAnimated`・atlas の `animated.rs` の変更は要らなくなり、動く GIF の事実（`is_animated_gif`）だけを残す（9.3 の「1 枚の絵と動く GIF」を改めた）。
+- 混在と複数の `import`: 番号の順の 1 本の列のまま（SERIKO の pattern定義は行ごとの「出す前に待つ時間」を数えて進む列・`import` の欄 3 も同じ待ち・「並列で動作」はほかのアニメーション定義と並ぶことと読む）。
+- `check_calls` の `Import` の腕は `_ if is_bind(a)` より前のまま。純 `bind` の中の `import` は呼ばれた再生で展開した列として描く。
+- 要件の隙間: 着せ替え（止まった重ね）の中に `import` が 2 つ以上、または `import` とほかの行が在るときの進み方は、要件 5.4・5.5 と 3.6 を同時に満たせない。設計は「止まった重ねの中では各行が同時の段・`import` の行はそれぞれ見えた時刻から回る」で書き、要件への 1 文の追記を残る問いにした（design.md「決めたことと残る問い」）。
+
 ### 8.4 着せ替え（`bind`）の中の `import`（設計の討議の前の測り・2026-11-29）
 
 - 検体 `g_bind`（`sakura.bindgroup0.default,1`）。面 0〜5 は `animation0.interval,bind`＋`animation0.pattern0,import,anim.png,100,8,0`、T＝0・50・150・250・350・1000。面 6 は対照で `bind`＋`overlay,104,0,8,0`。面 7 は `bind` に `overlay,104` と `import` を並べ、T＝250。
