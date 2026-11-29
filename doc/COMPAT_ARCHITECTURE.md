@@ -497,6 +497,8 @@ ukadoc が沈黙/曖昧な箇所を areka 裁量で決定した記録（§2 沈�
 | 光る 2 種（`blend-add-glow`・`blend-color-dodge-glow` と `-fast` 付き） | **描かない**。語は読み、その部品またはコマは描かず、読み込み 1 回につき 1 行 1 件の `warn!` を残す。読み込みは失敗にしない | 自前の効果（shader）の登録が要り、この仕組みの外。描く spec は `draw-methods-glow` | draw-methods-blend |
 | 入れ子の面と最初の element | 入れ子の面は 1 枚の絵として規則で重ねる。**最初の element は、正規の名も別名も写す**（重ねる相手が無い） | ベースの無い最初の絵に重ね方を効かせると、ブレンドの種類で消えたり色が変わったりして作者の意図から外れる | draw-methods-blend |
 | ブレンドの口を持たない Windows（`ID2D1DeviceContext6` が無い） | `-source-atop` でない語は `d2d-source-over`、`-source-atop` の語は `d2d-source-atop` で描く。記録（`error!`）はプロセスで 1 度だけ残す（語によらず同じ印を使う） | ブレンドの口が無い環境でも、描き先の透明度を守る語（`-source-atop`）の意味を保つ。tech.md の動作環境の行と同じ | draw-methods-blend |
+| `areka.compose`（ゴーストの `descript.txt` の areka 専用の鍵・`u8`／`f16`） | 合成の途中の入れ物をどの色空間の形式で持つかを選ぶ。`u8`＝8 ビットのガンマの値（既定・鍵が無いのも同じ）、`f16`＝f16 の線形の値。知らない値は `u8` で読み、`warn!` を残す。描画面はどちらでも f16 の scRGB で、HDR の画面でも白は SDR の白の明るさで写す。読み戻し・当たり判定・MCP の画像出力はどちらでも 8 ビットの値で返す。SSP はこの鍵を読まず、ガンマの 8 ビットのまま混ぜる（SSP との互換の欠けとして扱わない） | ukadoc に無い areka だけの鍵。SSP の混ぜ方（ガンマのまま）を既定に残し、重ねても半透明でも縞やにじみを積もらせたくないゴーストだけが選ぶ | compose-f16-precision |
+| `areka.colorspace`（シェルとバルーンの `descript.txt` の areka 専用の鍵・`srgb`／`linear`） | そのシェル・バルーンの素材の画素の色空間。素材は読み込みの一番手前で 1 回だけ合成の色空間へ直す。知らない値は `srgb` で読み、`warn!` を残す。書き手が数で与える色（さくらスクリプト・設定の色）はこの鍵に依らずいつも sRGB として受ける。SSP はこの鍵を読まない（SSP との互換の欠けとして扱わない） | ukadoc に無い areka だけの鍵。数の色まで素材の色空間に従わせると同じ台本がシェルごとに色を変えるので、鍵は画像の画素だけを表す | compose-f16-precision |
 
 ### シェルの面の別名（正典は数字の別名の順・キャラクターの分け方・alias.txt と surfaces.txt の重なり・name の細目に沈黙）
 

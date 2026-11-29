@@ -257,7 +257,7 @@
   - _Depends: 8.9, 8.13_
   - _Dispatch: mechanical — 期待値を設計が与えるテスト_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.7, 5.5, 5.7, 6.2, 6.3_
-- [ ] 8.15 2 つの鍵と形式の記録を文書に反映する
+- [x] 8.15 2 つの鍵と形式の記録を文書に反映する
   - `doc/COMPAT_ARCHITECTURE.md` の §8 の表の末尾に `areka.compose`（ゴースト・`u8`／`f16`）と `areka.colorspace`（シェルとバルーン・`srgb`／`linear`）を areka 専用の鍵として足す（SSP はガンマのまま混ぜるが互換の欠けとして扱わない・数の色はいつも sRGB）
   - wintf の描画の README と合成の入れ物の doc の形式の記述を、途中の入れ物は合成の色空間の形式・描画面はいつも f16 の scRGB・ID の描き先は 8 ビット・読み戻しは 8 ビットで返す、の形に直している
   - _Dispatch: mechanical — 文言を設計と要件が与える文書の追記_
