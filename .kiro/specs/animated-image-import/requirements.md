@@ -125,7 +125,8 @@
 3. When `import` のファイル名が指す絵が動く GIF であるとき, the areka shall その 1 枚目を、冒頭の待ちと X,Y に従う 1 コマのアニメーションとして `overlay` で描き、動く絵として扱わなかったことを、その pattern定義ごとに `warn!` で 1 回記録する（ファイルが示す動きを areka が動かさないことを作者に知らせる）。
 4. When 1 つのアニメーションに `import` の pattern定義とほかの pattern定義が混ざっているとき, the areka shall pattern定義を番号の順に 1 本の列として進め、`import` の pattern定義 1 つの長さを「冒頭の待ち＋取り込んだ絵の全部のコマの待ち」として数え、その後に次の pattern定義の待ちを数える。どの pattern定義も記録を残さずに捨てない。
 5. When 1 つのアニメーションに `import` の pattern定義が 2 つ以上あるとき, the areka shall 混在と同じに番号の順に 1 つずつ再生し、前の `import` が終わるまで次の `import` を始めない。
-6. The areka shall 同じ原因の記録を、合成のたびに繰り返さず、読み込みのときに 1 件 1 行で出す。
+6. While アニメーションが台本やイベントから呼ばれずに着ている着せ替え（interval が `bind` で、再生中のコマを持たないもの）であるとき, the areka shall 4 と 5 の「番号の順に 1 本の列として進む」を当てず、どの pattern定義も同時に重なる着せ替えの層とし、`import` の pattern定義はそれぞれ 3.6 のとおり見えた時刻から自分で回す（4 と 5 は、順に進む再生＝`always`・抽選の語・`runonce` ほか・呼ばれて再生する着せ替えに当てる）。
+7. The areka shall 同じ原因の記録を、合成のたびに繰り返さず、読み込みのときに 1 件 1 行で出す。
 
 ### Requirement 6: 待ち 0 のコマ
 

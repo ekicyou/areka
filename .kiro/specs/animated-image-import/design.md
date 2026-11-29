@@ -375,7 +375,8 @@ stateDiagram-v2
 | 5.3 | 動く GIF は 1 枚目を 1 コマ・記録 | GifProbe・AnimatedGifFact・ImportBinder | `is_animated_gif`・`FirstFrameOnly(AnimatedGif)` | 解き方 |
 | 5.4 | 混在は番号の順の 1 本の列 | TableImport | 印のコマ（最後のコマの待ちを次の pattern定義の前に置く） | 展開 |
 | 5.5 | 複数の `import` は 1 つずつ | TableImport | 同上 | 展開 |
-| 5.6 | 記録は読み込みのとき 1 件 1 行 | TableImport | `warn_issues`（表を作るとき） | 読み込み |
+| 5.6 | 止まった着せ替えの中は同時に重なる層・`import` はそれぞれ見えた時刻から回る | BindImportStep・ImportChildClock | `BindStep::Import`・`PartKey::Import` | — |
+| 5.7 | 記録は読み込みのとき 1 件 1 行 | TableImport | `warn_issues`（表を作るとき） | 読み込み |
 | 6.1 | 待ち 0 は 0 のまま | TableImport・既存の子の表 | 待ちを置き換えない | 展開 |
 | 6.2 | 経過から求め、待ち 0 のコマは飛ばす | 既存の `current_frame_index`・AlwaysRest | 後ろが勝つ | 状態 |
 | 6.3 | element定義と取り込んだ絵の両方 | ZeroDelayTests | 子の表・展開の表 | — |
@@ -401,11 +402,11 @@ stateDiagram-v2
 | ImportBinder | compose | `import` の行を絵のコマの列へ解く | 1.1, 1.4, 2.2, 2.4, 3.1, 4.6, 5.1, 5.2, 5.3 | AtlasTable (P0)・`film::check` (P1) | Service, State |
 | AlwaysRest | compose | `always` の経過 0 の答えの 1 本 | 4.3, 4.4, 6.2, 6.4, 6.5 | ImportBinder (P0) | Service |
 | ImportCell | compose | 位置つきの絵の欄と取り込んだ絵の子の欄 | 4.1, 3.6 | — | State |
-| BindImportStep | compose | 着せ替えの中の `import` の段・見える子の列 | 3.6, 4.2, 4.4 | ImportBinder (P0)・BindSteps (P0)・NestTable (P0) | Service |
+| BindImportStep | compose | 着せ替えの中の `import` の段・見える子の列 | 3.6, 4.2, 4.4, 5.6 | ImportBinder (P0)・BindSteps (P0)・NestTable (P0) | Service |
 | PlanImport | compose | 取り込んだ絵を `BlitOp` にする | 3.6, 4.1, 4.2, 4.4 | ImportCell (P0)・AlwaysRest (P0) | Service |
 | ExtentImport | compose | 取り込んだ絵を外形に数える | 4.5 | ImportBinder (P0) | Service |
-| TableImport | seriko | `import` の行をコマの列へ広げ、子の表を作り、記録を出す | 1.2, 1.4, 3.1〜3.11, 4.3, 5.1, 5.4, 5.5, 5.6, 6.1 | ImportBinder (P0)・`check_calls` (P0) | Batch |
-| ImportChildClock | seriko | 取り込んだ絵の子の時計（見えた時刻に生まれ、見えなくなったら捨てる） | 3.3, 3.4, 3.6, 3.9〜3.11, 4.3 | TableImport (P0)・BindImportStep (P0)・`PartClocks` (P0) | State |
+| TableImport | seriko | `import` の行をコマの列へ広げ、子の表を作り、記録を出す | 1.2, 1.4, 3.1〜3.11, 4.3, 5.1, 5.4, 5.5, 5.7, 6.1 | ImportBinder (P0)・`check_calls` (P0) | Batch |
+| ImportChildClock | seriko | 取り込んだ絵の子の時計（見えた時刻に生まれ、見えなくなったら捨てる） | 3.3, 3.4, 3.6, 3.9〜3.11, 4.3, 5.6 | TableImport (P0)・BindImportStep (P0)・`PartClocks` (P0) | State |
 | FrameWriter | seriko | 絵を指すコマを欄へ書く | 3.2, 3.8, 4.1 | ImportCell (P0) | Service |
 | CompatDoc・LedgerRow | doc | 決めの記録 | 4.5, 6.6, 7.1, 7.2, 7.3 | — | — |
 
@@ -797,7 +798,7 @@ impl NestTable {
 | Field | Detail |
 |-------|--------|
 | Intent | 再生表で `import` の行をコマの列へ広げ、取り込んだ絵の子の表を作り、`import` の記録を 1 件 1 行で出す |
-| Requirements | 1.2, 1.4, 3.1〜3.11, 4.3, 5.1, 5.4, 5.5, 5.6, 6.1 |
+| Requirements | 1.2, 1.4, 3.1〜3.11, 4.3, 5.1, 5.4, 5.5, 5.7, 6.1 |
 
 ##### Batch / Job Contract
 
@@ -806,7 +807,7 @@ impl NestTable {
 - Output: 上の「再生表での展開」の表のとおりに置き換えたコマの列。
 - 周期の判定の置き場所: 今の `table.rs` は `check_calls` より前（340〜355 行）で、展開する前のコマの列の待ちの合計が 0 の `always` を `warn!` して落とす。これでは冒頭の待ちが 0 の `import`（`import,anim.png,0,0,0`）を含む `always` が展開まで届かない。待ちの合計 0 の判定と `LoopTrigger::Always` を作る所は、展開の後の 1 か所へ移し、置き換えた後の `total_wait`（印のコマを含む）で決める。周期が 0 なら今の縮退ガードと同じ `warn!` で採らない。`import` を含まない animation の答えは今と同じ（判定の材料が同じコマの列なので）。
 - 取り込んだ絵の子の表: `child_animations(world)` が `ImportTable::children` の行ごとに、`row_frames`（x・y は 0・位置は着せ替えの段が持つ）の列と `LoopTrigger::Always { period: total_wait(列), laps: None }` の `LoopAnimation { id: 0, .. }` を作る（動く絵の子の表と同じ形・鍵は `ImportKey`）。周期が 0 の行は作らない（止まった絵・合成が `child_rest` を描く・記録しない）。`AnimationTable::part_animations(PartKey::Import(key))` がこれを返し、`has_animated_parts` は子の表が空でなければ真。
-- 記録: `warn_issues(world)` が `ImportTable::issues` を 1 件 1 行の `warn!` にする（`surface_id`・`animation_id`・`pattern`・`path`・`reason`）。文言の例: 欄 2 が空「seriko table: import のファイル名が無いので描かない」、焼けていない「seriko table: import の画像が無いか読めないので描かない」、1 枚目だけ「seriko table: import の画像を動く絵として扱えないので 1 枚目を 1 コマで描く」（理由に GIF・コマの並びの壊れ・待ちの合計 0）。1 枚だけの絵は `issues` に載らない（5.2）。表を作るのは読み込みにつき 1 度なので、刻みや合成のたびには出ない（5.6）。着せ替えの中の行も同じ `issues` から 1 回だけ出す（展開と子の表で 2 度出さない）。
+- 記録: `warn_issues(world)` が `ImportTable::issues` を 1 件 1 行の `warn!` にする（`surface_id`・`animation_id`・`pattern`・`path`・`reason`）。文言の例: 欄 2 が空「seriko table: import のファイル名が無いので描かない」、焼けていない「seriko table: import の画像が無いか読めないので描かない」、1 枚目だけ「seriko table: import の画像を動く絵として扱えないので 1 枚目を 1 コマで描く」（理由に GIF・コマの並びの壊れ・待ちの合計 0）。1 枚だけの絵は `issues` に載らない（5.2）。表を作るのは読み込みにつき 1 度なので、刻みや合成のたびには出ない（5.7）。着せ替えの中の行も同じ `issues` から 1 回だけ出す（展開と子の表で 2 度出さない）。
 - Idempotency: 同じ `EmoWorld` から作る表は毎回同じ。
 
 ```rust
@@ -963,10 +964,10 @@ graph LR
 - 着せ替えの中の `import` は取り込んだ絵の子（見えた時刻に生まれる部品の時計）で回す。
 - 触るファイルのうち C30 のウェーブの表に無いもの（atlas の `decode*`・`table.rs`・`lib.rs`、compose の `world.rs`・`lib.rs`・`bind_steps.rs`・`nesting.rs`、seriko の `table_calls.rs`・`timeline.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`・`parts_refresh.rs`・`lib_test_support.rs`、emo-present の `presenter/timing.rs`）は、同じウェーブの 2 本（`shiori4-api`・`compose-f16-precision`）のどれも触らない。
 
-残る問い（答えで作業が変わるもの）:
+- 止まった重ね（有効でコマの無い着せ替え）の中では、各行は着せ替えの 1 つの段で、`import` の行はそれぞれ見えた時刻から自分の周期で回る（ほかの段は今のまま同時に描く）。番号の順に 1 本の列として進むのは、順に進む再生（`always`・抽選・`runonce` ほか・呼ばれて再生する着せ替え）だけ（要件 5.4・5.5）。
+- 冒頭の待ち 0 の 1 枚だけの絵しか持たない `always`（`import,still.png,0,X,Y` だけ）は周期が 0 になり、今の縮退ガードが時計を作らず `warn!` を 1 行出す。この記録は絵についてではなく、待ちの合計が 0 の `always` という animation の書き方についての今の記録で、手書きの `always` と同じ扱いにそろえる（要件 5.2 の「記録しない」とは別の事柄）。絵は合成が経過 0 の答えとして描き続ける。着せ替えの中の同じ行は子を作らず記録もしない。
 
-1. **着せ替えの中の複数の行の進み方**（要件の隙間）: 要件 5.4・5.5 は「1 つのアニメーションの中の `import` とほかの行・複数の `import` は番号の順に 1 本の列として進む」とし、着せ替えを除いていない。一方、純 `bind` の着せ替えは今、全部の段を同時に重ねる止まった重ねで（`import` の無い段は時間を持たない）、要件 3.6 は着せ替えの中の `import` を「見えた時刻から」数えるとする。2 つを同時に満たす読み方は無い（2 つ目の `import` を 1 つ目の後に始めると、終わりなく回る 1 つ目が終わらないので 2 つ目は始まらない）。**推奨**: 止まった重ね（有効でコマの無い着せ替え）の中では、各行は着せ替えの 1 つの段で、`import` の行はそれぞれ見えた時刻から自分の周期で回る（ほかの段は今のまま同時に描く）。5.4・5.5 は番号の順に進む再生（`always`・抽選・`runonce` ほか・呼ばれて再生する着せ替え）に当てる。本設計はこの推奨で書いた。要件 5.4・5.5 にこの区切りの 1 文を足す必要がある。
-2. **冒頭の待ち 0 の 1 枚だけの絵しか持たない `always`**（`import,still.png,0,X,Y` だけ）: 周期が 0 になり、今の縮退ガード（手書きの `always` で待ちの合計が 0 のものと同じ）が時計を作らず `warn!` を 1 行出す。絵は合成が経過 0 の答えとして描き続けるので見え方は正しいが、要件 5.2 の「記録は出さない」と字面で当たる。**推奨**: ガードと記録は今のまま（記録は 1 枚だけの絵についてではなく、待ちの合計が 0 の `always` という animation の書き方についての既存の記録で、手書きの `always` と同じ扱いにそろえる）。着せ替えの中の同じ行は子を作らず記録もしない（作者の書いた animation の周期ではないため）。
+残る問い: なし。
 
 ## Supporting References
 
