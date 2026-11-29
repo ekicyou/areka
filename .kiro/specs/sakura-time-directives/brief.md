@@ -141,3 +141,5 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 > **2026-11-19 `/kiro-discovery`**: D 群（時間つきの `\![move]`・`\![set,scaling]`・`\![set,alpha]`）は新しい spec `window-timed-directives` が引き取った（消費する者＝台本「席替え」）。網羅台帳で本 spec が持ち主のままの `\![set,alpha]`・`\![set,scaling]` の行は、同 spec の着手のときに付け替える。
 
 > **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: ⑴ `\_q` は優先度が高い。ノベルゲームを出す頃には動いているようにする（開発者「\_qは割と優先度高い」）。「いつか」の段から出す（段と列は次の棚卸で反映）。⑵ `\_q` は「さくらスクリプトそのものの再生方法の道具」で、高速再生のためではない（開発者）。高速再生は、命令で入切する状態になった。⑶ `talk-fast-forward` と同じ「高速再生基盤」の上の道具として、同じ時期に順に作る。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 01「再生の制御」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/01-playback-control.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正）: 正典の `\_q` を意味を変えずに受けること。文字の速さは SHIORI が正典の `\![set,balloonwait,倍率]` で表す（新しい命令は作らない）ので、`balloonwait` を受けること。`\![play,fastmode,0]` の置き場（最初の字より前）は `play` の命令の側（`talk-fast-forward`）の持ち物で、この spec には入れない。

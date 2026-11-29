@@ -68,3 +68,5 @@
 - 規模の見立て: S（4〜5 タスク）。Opus。
 - 既定の動きを変えない（開発者 2026-11-20「ukadoc既存の動作に影響が出る決定は許容できない」）。`OnKeyPress` に答えないゴーストでは、何も起きない。
 - 失敗を黙って捨てない。メッセージボックスは出さない。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 06「正典の拾い残し」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/06-canon-leftovers.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 1）: キーが押されたら正典の `OnKeyPress` を送る。Alt+Enter も areka が自分で切り替えずに送る。ただし、ウィンドウモードの全画面から窓へ戻るために areka が自分で使うキーを持つなら、そのキーは送る決まりの例外にする（どのキーかは `fullscreen-consent` と合わせて決める）。右クリックのメニューは差し替えず、いつものメニュー（終了・ゴーストの切り替え）のままにする。
