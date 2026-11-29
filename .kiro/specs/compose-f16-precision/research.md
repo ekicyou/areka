@@ -248,3 +248,9 @@
 ### 10.5 残る測り（実装の最初の段）
 
 - R1 新しい DC の既定の精度・`PushLayer` の層の精度（WARP）。R2 単位の変換で頁の画素が 1 対 1 で並ぶか（WARP）。R3 f16 の的での文字のぼかし（WARP）。R4 白の効果の性質の組と倍率（WARP）。R5 f16 の `CPU_READ` の写し先（WARP）。R6 効果を WUC の DC で作って描けるか（実 GPU）。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU）。R8 SDR の白の滑り棒で届く通知（実機の HDR の画面）。
+
+## 11. 設計の討議で決めたこと
+
+1. **`Cargo.toml` の windows の機能の語**: タスクの最初に、実機の HDR の画面で SDR の白の明るさの滑り棒を動かしたときに届く通知を測り、足す語（`Win32_Devices_Display` だけか、`Graphics_Display` も要るか）を決める。workspace の `Cargo.toml` を触る `shiori4-api` のセッションとは 1 回だけ相談する。Windows 11 22621 より古い Windows では `DisplayInformation` の通知を使わず、`WM_DISPLAYCHANGE`・`WM_SETTINGCHANGE`・画面の移りで読み直す（滑り棒の変化は次の通知で写る・描画は止まらない）。
+2. **`linear` のガンマを外す所**: 頁から等倍で記録した `leaf` の手前の 1 回（`gpu_atlas.rs` の `linear_leaf`・`draw_nodes.rs` が `Linear` の木の節に載せる）。節の置き場所・拡大・将来の要素ごとの変換は、その後に線形の値の上で 1 回だけ掛かる。前の案（節を単位の変換で描いてから変換の効果を掛ける）は、命令の列の中身が頁と 1 対 1 で並ぶ今の形に頼るので採らない。`gpu_atlas.rs`・`draw_nodes.rs` はウェーブの約束で触らないとしていたが、約束の相手は次のウェーブ以降の spec で、今のウェーブで走っている兄弟は触らない。roadmap の約束の行は着地のときに直す。
+3. **鍵の名前**: `areka.blendspace`（値は `srgb`／`linear`）。後の areka 専用の鍵も `areka.` の頭に揃える。

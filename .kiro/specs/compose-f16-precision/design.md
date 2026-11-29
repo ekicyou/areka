@@ -45,7 +45,7 @@
 ### Allowed Dependencies
 
 - windows 0.62.2 の今の機能（`Win32_Graphics_Direct2D`〔`Direct2D_Common` が含む〕・`Win32_Graphics_Dxgi_Common`・`Graphics_DirectX`・`UI_Composition`）。D2D の組み込みの効果 `CLSID_D2D1ColorManagement`・`CLSID_D2D1WhiteLevelAdjustment`・`CLSID_D2D12DAffineTransform` と `ID2D1DeviceContext5::CreateColorContextFromDxgiColorSpace`。
-- 追加で要る機能は 1 つ: `Win32_Devices_Display`（`DisplayConfigGetDeviceInfo` の SDR の白の明るさと Advanced Color の状態）。**workspace の `Cargo.toml` の windows の機能の行に 1 語を足す（依存の crate は増えず `Cargo.lock` は変わらない）。ウェーブの約束で触らないとした `Cargo.toml` にかかるので、触る順をそのファイルを触る同じウェーブの `shiori4-api` のセッションと相談して進める**（OPEN QUESTION 1）。
+- 追加で要る機能は 1 つ: `Win32_Devices_Display`（`DisplayConfigGetDeviceInfo` の SDR の白の明るさと Advanced Color の状態）。**workspace の `Cargo.toml` の windows の機能の行に語を足す（依存の crate は増えず `Cargo.lock` は変わらない）。ウェーブの約束で触らないとした `Cargo.toml` にかかるので、タスクの最初に滑り棒の通知を実機で測って足す語（`Win32_Devices_Display` だけか、`Graphics_Display` も要るか）を決め、そのうえで workspace の `Cargo.toml` を触る同じウェーブの `shiori4-api` のセッションと 1 回だけ相談して触る順を決める**（決め済み・下の「通知の源」）。
 - 依存の向き: `areka` / `areka-runtime` → `areka-emo-present` → `areka-emo-compose`・`areka-emo-text` → `wintf`。wintf は emo の crate を知らない。混ぜる尺度は emo-compose の値として運び、emo-present が wintf の `BlendSpace` へ写す。
 
 ### Revalidation Triggers
@@ -118,7 +118,7 @@ graph TB
 | 白の倍率 | D2D の White level adjustment 効果 | HDR の画面で SDR の白の明るさ÷80 nit を掛ける | Windows 10 1809 から |
 | 拡大 | D2D の 2D affine transform 効果 | `linear` の木で、ガンマを外した後に拡大する | Windows 8 から |
 | 画面 | WUC `CreateDrawingSurface(R16G16B16A16Float, Premultiplied)` | f16 scRGB の描画面 | DWM は f16 の面を scRGB（1.0＝80 nit）として読む。DWM は 8 ビットの面にしか SDR の白を自動で掛けない |
-| 明るさの読み | `QueryDisplayConfig`＋`DisplayConfigGetDeviceInfo`（SDR の白・Advanced Color の状態） | 窓のある画面の SDR の白の明るさと HDR かどうか | `Win32_Devices_Display` の機能が要る（OPEN QUESTION 1） |
+| 明るさの読み | `QueryDisplayConfig`＋`DisplayConfigGetDeviceInfo`（SDR の白・Advanced Color の状態） | 窓のある画面の SDR の白の明るさと HDR かどうか | `Win32_Devices_Display` の機能が要る（`Cargo.toml` の 1 回の相談） |
 
 ## File Structure Plan
 
@@ -174,9 +174,13 @@ emo の側:
 - `crates/areka/src/offline_dump/render.rs` — `render_plan` に `ShellTarget` の尺度を渡す。
 - `crates/areka-emo-text/src/viewbox_draw_record.rs` — `target_props` の形式を `wintf::ecs::color::INTERMEDIATE_FORMAT` に。
 - `crates/areka-emo-text/src/viewbox_draw.rs` — 自前の DC に `prepare_dc`。
-- `doc/COMPAT_ARCHITECTURE.md` — §8 に `areka.blendspace` の行（OPEN QUESTION 3）。
+- `crates/areka-emo-present/src/gpu_atlas.rs` — 頁の絵（`leaf`＝頁から等倍で記録した命令の列）の隣に、ガンマを外した列（`linear_leaf(element)`＝`leaf` を Color management の効果に通して等倍で記録した列）を作って控える口。`fill` の塗りも同じ形の口（`linear_fill`）。
+- `crates/areka-emo-present/src/draw_nodes.rs` — `sync` が混ぜる尺度を受け、`Linear` のときだけ `image_parts`・`fill_content` が `linear_leaf`／`linear_fill` を節の `command_list` に載せる。
+- `doc/COMPAT_ARCHITECTURE.md` — §8 に `areka.blendspace` の行（許す重なり）。
 
-触らないファイル（ウェーブの約束）: `crates/wintf/src/ecs/graphics/systems/render.rs`・`crates/areka/src/mcp/dump_surface.rs`・`crates/areka/src/mcp/dump_balloon.rs`・`crates/areka-emo-present/src/gpu_atlas.rs`・`crates/areka-emo-present/src/draw_nodes.rs`・`crates/areka-parsers/src/shell/{model,decode}.rs`・`crates/areka-emo-atlas/src/manifest.rs`。`Cargo.toml` は OPEN QUESTION 1 の 1 行だけ（相談の後）。
+触らないファイル（ウェーブの約束）: `crates/wintf/src/ecs/graphics/systems/render.rs`・`crates/areka/src/mcp/dump_surface.rs`・`crates/areka/src/mcp/dump_balloon.rs`・`crates/areka-parsers/src/shell/{model,decode}.rs`・`crates/areka-emo-atlas/src/manifest.rs`。`Cargo.toml` は windows の機能の語だけ（相談の後）。
+
+ウェーブの約束で触らないとしていた `gpu_atlas.rs`・`draw_nodes.rs` は、`linear` のガンマを外す所として触る。約束の相手は次のウェーブ以降の spec（`element-clipping-option`）で、今のウェーブで走っている `shiori4-api`・`animated-image-import` はどちらも触らないので、走っている兄弟とは重ならない。`.kiro/steering/roadmap.md` の約束の行は、この spec の着地（`/kiro-complete`）のときに直す。
 
 ## System Flows
 
@@ -279,12 +283,12 @@ graph TB
 | 8.1 | シェルの鍵で宣言 | emo-present `blend_space` | `read_blend_space` | 着せ替え |
 | 8.2 | 宣言なしは srgb | `blend_space` | — | — |
 | 8.3 | 知らない値は warn と srgb | `blend_space` | — | エラー処理 |
-| 8.4 | linear は節の絵のガンマを外して線形で混ぜる | emit・color_effects 節の列 | `draw_image` | 描く |
+| 8.4 | linear は節の絵のガンマを外して線形で混ぜる | gpu_atlas `linear_leaf`・draw_nodes・color_effects `degamma_image` | `degamma_image` | 描く |
 | 8.5 | linear はガンマを直さず写す | color_effects 写しの列 | `copy_to` | 写す |
 | 8.6 | linear の読み戻しはガンマをかけて 1 回丸め | color `to_bgra8` | `to_bgra8` | 読む |
 | 8.7 | 着せ替えで描き直す | mount（作り直し）・surface_tone | — | 着せ替え |
 | 8.8 | 尺度は描画面の木ごと・バルーンは srgb | visual `BlendSpace`・surface_tone | — | 着せ替え |
-| 8.9 | 画像の頁は 8 ビット sRGB のまま | emit が描くときに外す・頁は触らない | — | 描く |
+| 8.9 | 画像の頁は 8 ビット sRGB のまま | 頁は今のまま・ガンマを外した列は頁から等倍で記録した命令の列 | — | 描く |
 | 8.10 | 対応表に記録 | `doc/COMPAT_ARCHITECTURE.md` | — | — |
 | 8.11 | linear の場面の確かめ | `emit_linear_tests` | — | テスト |
 | 8.12 | 鍵の読みと届きのテスト | `blend_space_tests` | — | テスト |
@@ -296,10 +300,11 @@ graph TB
 | color | wintf graphics | 形式・色の尺度・変換・8 ビットへの直し・精度の設定 | 1.4, 1.5, 1.7, 2.3, 2.4, 4.4, 6.2, 7.8, 7.9, 8.6 | windows（P0） | Service, State |
 | color_effects | wintf graphics | 写しの効果の列・linear の節の列 | 1.6, 7.2, 7.3, 7.4, 8.4, 8.5 | color（P0）・D2D の効果（P0） | Service |
 | SurfaceComposite の変更 | wintf graphics | f16 の入れ物・tone を持って写す・読み戻しを直す | 1.1, 1.6, 1.8, 4.1〜4.8, 6.1 | color・color_effects（P0） | Service, State |
-| GroupWork と emit の変更 | wintf draw | f16 の作業用の絵・linear の節の絵 | 1.2, 1.4, 2.1, 2.2, 8.4 | color・color_effects（P0） | Service |
+| GroupWork と emit の変更 | wintf draw | f16 の作業用の絵 | 1.2, 1.4, 2.1, 2.2 | color（P0） | Service |
+| linear の頁の列 | emo-present gpu_atlas・draw_nodes | ガンマを外した列を記録して linear の木の節に載せる | 8.4, 8.9 | wintf `degamma_image`（P0） | Service |
 | readback の変更 | wintf graphics | 積んで後で受け取る読みを f16 で | 4.3, 4.4, 4.7 | color（P0） | Batch |
 | surface_tone | wintf systems | 尺度を根から描画面へ・白の変化で写し直し | 7.3〜7.7, 8.7, 8.8 | display_config（P0）・app の印（P1） | State, Event |
-| display_config | wintf com | 画面の SDR の白と HDR かどうかを読む | 7.4, 7.7 | `Win32_Devices_Display`（P0・OPEN QUESTION 1） | Service |
+| display_config | wintf com | 画面の SDR の白と HDR かどうかを読む | 7.4, 7.7 | `Win32_Devices_Display`（P0） | Service |
 | blend_space（emo-present） | emo-present | 鍵を読む | 8.1, 8.2, 8.3, 8.12 | areka-parsers `parse_kv`（P2） | Service |
 | 尺度の運び | emo-compose・emo-present | `EmoWorld` から emo-surface の根へ | 8.7, 8.8 | wintf `BlendSpace`（P0） | State |
 | 文字を焼く絵の変更 | emo-text | f16 の焼く絵・DC の精度 | 1.3, 1.4 | wintf color（P0） | — |
@@ -370,11 +375,13 @@ pub fn prepare_dc(dc: &ID2D1DeviceContext);               // SetRenderingControl
 /// Linear なら WhiteLevelAdjustment だけ。white_scale が 1.0 のときも同じ列を通す（分かれ道を作らない）。
 pub(crate) fn present_image(dc: &ID2D1DeviceContext, source: &ID2D1Bitmap1, tone: SurfaceTone) -> Result<ID2D1Image>;
 
-/// linear の木の節の絵: ColorManagement(G22_P709 → G10_P709・BEST・PREMULTIPLIED) → 2D affine transform(matrix, interpolation)。
-/// 呼び手は世界の変換を単位にして描き、終わったら戻す（補間をガンマを外した後に行うため）。
-pub(crate) fn linear_leaf(dc: &ID2D1DeviceContext, image: &ID2D1Image, matrix: Matrix3x2,
-                          interpolation: D2D1_INTERPOLATION_MODE) -> Result<ID2D1Image>;
+/// 元の絵のガンマを外した絵: ColorManagement(G22_P709 → G10_P709・BEST・PREMULTIPLIED)。
+/// emo-present の gpu_atlas が、頁から等倍で記録した leaf をこれに通して linear 用の列を記録する（公開の口）。
+pub fn degamma_image(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Result<ID2D1Image>;
 ```
+
+- ガンマを外すのは、頁の画素を拾う一番手前（頁から等倍で記録した `leaf`）の 1 回だけ。節の置き場所・拡大・将来の要素ごとの変換は、その後に線形の値の上で 1 回だけ掛かる（今の描画の形に合わせた仕組みにしない）。
+- 研究の R2（改め）: ガンマを外した列を k=1.5 と任意の 2 次元の変換の下で描いたとき、補間が線形の値の上で起きる（D2D が変換を効果の手前へ押し下げて元のガンマの値を拾わない）ことを WARP で、線形の値で計算した見本と比べて確かめる。押し下げが起きると分かったら、`linear` の木の節だけ、emit が世界の変換を単位にして 2D affine transform の効果で節の変換を掛ける形に替える（ガンマを外すのは同じく頁の手前の 1 回）。
 
 - 事前条件: `dc` は `ID2D1DeviceContext5` に cast できる（color context を DXGI の色空間から作る）。cast できない・効果を作れないときは `Err`。
 - 白の効果の性質（`InputWhiteLevel`・`OutputWhiteLevel`）は、出力が入力の `white_scale` 倍になる組で設定する（`Input = 80`・`Output = 80 × white_scale` を前提に、`color_effects_tests` で倍率を確かめる・研究の R4）。
@@ -412,7 +419,6 @@ impl SurfaceComposite {
 ```
 
 - 状態: `tone`（既定 `{Srgb, 1.0}`）・写しを失った印。`note_composite_created` が作りたての入れ物へ `SurfaceGraphics.tone` を写す。
-- `compose`／`compose_partial` は `group_work.set_blend(tone.blend)` を渡してから `emit` を呼ぶ（`emit` の引数は変えない）。
 - 入れ物の数: 入れ物 1 枚と 1×1 の写し先は今のまま（形式だけ f16）。平行移動の作業用の絵と全体の読みの写し先は今どおり呼び出しの間だけ（6.1）。
 - 控え: `PixelReadState.last` は直した後の `[u8; 4]` を `(x, y, generation)` で持つ（4.6）。
 - 白の倍率は `copy_to` の中だけで掛かる。読み戻しは掛けない（4.8）。
@@ -425,15 +431,14 @@ impl SurfaceComposite {
 
 | 項 | 中身 |
 |---|---|
-| 役 | 作業用の絵を f16 で作り、`linear` の木では節の絵のガンマを外してから描く |
-| 要件 | 1.2, 1.4, 2.1, 2.2, 8.4, 8.9 |
+| 役 | 作業用の絵を f16 で作る |
+| 要件 | 1.2, 1.4, 2.1, 2.2 |
 
 - `GroupWork::take` は `INTERMEDIATE_FORMAT` で絵を作り、作った DC に `prepare_dc` を掛ける。形式はいつも f16（描き先の形式に合わせる分かれ道を作らない・1.5）。描き先を読む描き方（`copy_area` の `CopyFromBitmap`）は、製品の描き先がいつも f16 なので通る。テストの足場の自前の的も f16 にする（5.5）。
-- `GroupWork` は `blend: BlendSpace` を持つ（`set_blend`）。`draw_image` の `Draw` の節で、`Linear` のときだけ: 今の世界の変換 M を読み、単位の変換にして `color_effects::linear_leaf(dc, &item.command_list, M, item.interpolation_mode)` を今と同じ重ね方（`SOURCE_OVER`・`BlendImage`・`draw_blend_atop`）で描き、M に戻す。`Srgb` は今のまま。
-- まとめの絵・層・描き先を読む描き方は値をそのまま運ぶ（`linear` の木では線形の値・`srgb` の木ではガンマの値）。色の変換は節の絵の入口だけ（8.4）。画像の頁は命令の列の中の 8 ビットの絵のまま（8.9）。
+- emit は混ぜる尺度で分かれ道を持たない。`linear` の木では、節の `command_list` が最初からガンマを外した列（emo-present の `draw_nodes.rs` が載せる）なので、今と同じ重ね方（`SOURCE_OVER`・`BlendImage`・`draw_blend_atop`）で描けば線形の値で混ざる（8.4）。研究の R2 で押し下げが分かったときだけ、`linear` の木の節に変換の効果を通す分かれ道を足す。
+- まとめの絵・層・描き先を読む描き方は値をそのまま運ぶ（`linear` の木では線形の値・`srgb` の木ではガンマの値）。画像の頁は 8 ビットの sRGB のまま（8.9）。
 
 **実装メモ**
-- 研究の R2: 単位の変換で命令の列を描いたとき、頁の画素が 1 対 1 で並ぶこと（補間が起きないこと）を WARP で確かめる。並ばない面があれば `emit_linear_tests` の k=1 の場面が落ちて分かる。
 - `emit.rs` は 552 行。分かれ道は `draw_image` の中の数行で済み、列は `color_effects.rs` に置く。
 
 #### readback の変更（`readback.rs`）
@@ -467,7 +472,7 @@ impl SurfaceComposite {
 
 **イベント**
 - 受ける通知: `WM_DISPLAYCHANGE`（HDR の入り切り・画面の構成）、`WM_SETTINGCHANGE`、`WM_WINDOWPOSCHANGED` で `MonitorFromWindow` が前と違う（別の画面へ移った・7.6）。どれも `App` の印を立てるだけ。印は `surface_tone` が読んで下ろす（`detect_display_change_system` の印とは別の印）。
-- SDR の白の明るさの滑り棒を動かしたときに届く通知は文書に無い（OPEN QUESTION 2）。
+- 通知の源（決め済み）: SDR の白の明るさの滑り棒を動かしたときに届く通知は文書に無い。タスクの最初に、実機の HDR の画面で滑り棒を動かしたときに届く通知を測る。上の 3 つのどれかが届けばそれで足り、`Win32_Devices_Display` の 1 語だけを足す。どれも届かなければ、Windows 11 22621 からの `DisplayInformation`（`IDisplayInformationStaticsInterop::GetForWindow` の `AdvancedColorInfoChanged`）を通知の源に足し、`Graphics_Display` の語も同じ 1 回の相談で足す。22621 より古い Windows では `DisplayInformation` の通知を使わず、上の 3 つの通知で読み直す形にとどめる（滑り棒の変化は次にそのどれかが届いたときに写る・描画は止まらない）。その道に入ったことを `info!` で 1 回残す。
 
 #### display_config（`com/display_config.rs`）
 
@@ -485,7 +490,7 @@ pub fn read(monitor: HMONITOR) -> windows::core::Result<MonitorOutput>;
 
 - 中身: `GetMonitorInfoW` の `szDevice` と `QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS)` の経路の `DISPLAYCONFIG_SOURCE_DEVICE_NAME.viewGdiDeviceName` を突き合わせ、その経路の対象に `DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO`（HDR が入っているか）と `DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL`（`SDRWhiteLevel / 1000 × 80` nit）を読む。
 - 一次情報源は OS の表示の構成（DWM が SDR の内容に使う値と同じ所）。DXGI の出力（`IDXGIOutput6`）は使わない（HDR かどうかしか分からず、2 つの道になる）。
-- 依存: windows の `Win32_Devices_Display` の機能（OPEN QUESTION 1）。
+- 依存: windows の `Win32_Devices_Display` の機能（`Cargo.toml` の 1 回の相談）。
 
 ### emo の側
 
@@ -503,7 +508,7 @@ pub(crate) fn read_blend_space(shell_dir: &Path, descript: Option<&str>) -> arek
 
 - 値は前後の空白を除いて ASCII の大文字小文字を区別せずに `srgb`／`linear` と比べる。鍵が無ければ `Srgb`（記録なし）。どちらでもなければ `warn!`（鍵・値・シェルのフォルダ）を残して `Srgb`（8.3）。
 - `self_alpha.rs` と同じく fs に触らない（`shell_target.rs` が読んだ本文を受ける）。`parse_kv` は `areka-parsers` の `kv/parse.rs`（`shell/{model,decode}.rs` は surfaces.txt の読みで、触らない）。
-- 鍵の名前は ukadoc の `descript.txt` の `カテゴリ.名前` の形（`seriko.use_self_alpha` など）に倣い、areka 専用であることが名前で分かるよう `areka.` を頭に置く（OPEN QUESTION 4）。
+- 鍵の名前は ukadoc の `descript.txt` の `カテゴリ.名前` の形（`seriko.use_self_alpha` など）に倣い、areka 専用であることが名前で分かるよう `areka.` を頭に置く（決め済み。後の areka 専用の鍵もこの頭に揃える）。
 
 #### 尺度の運び（emo-compose `world.rs`・emo-present `shell_target.rs`・`presenter/show.rs`・`mount.rs`・`offscreen.rs`・`presenter/snapshot.rs`・本体 `offline_dump/render.rs`）
 
@@ -516,6 +521,7 @@ pub(crate) fn read_blend_space(shell_dir: &Path, descript: Option<&str>) -> arek
 - `presenter/show.rs` が `VisualMount::attach` に `EmoWorld` の尺度を渡し、`mount.rs` が `emo-surface` の束に wintf の `BlendSpace` を入れる。着せ替えは `emo-surface` を作り直すので、新しい根は最初から新しい尺度を持つ（8.7）。
 - `OffscreenRenderer::render_plan` は尺度を受けて使い捨ての根に付ける。`presenter/snapshot.rs` は target の `EmoWorld` の尺度を渡し、`offline_dump/render.rs` は `ShellTarget` の尺度を渡す。MCP の `dump_surface.rs` はこの道の先にあり、触らない（4.7）。
 - 窓の entity には付けない（窓の下の文字の描画面は別の根で、シェルの面だけを `linear` にする）。
+- 描く計画を wintf の節にする所（`draw_nodes.rs` の `sync` を呼ぶ presenter と画面の外の道）は `EmoWorld` の尺度を `sync` に渡す。`Linear` のとき `draw_nodes.rs` は `gpu_atlas.rs` の `linear_leaf`／`linear_fill` を節に載せる（頁は 8 ビットのまま・ガンマを外した列は頁ごとの控えに足すだけ）。
 
 #### 文字を焼く絵の変更（emo-text `viewbox_draw_record.rs`・`viewbox_draw.rs`）
 
@@ -578,8 +584,8 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
   - 場面 B（3.2）: 不透明度 o=k/255（k=1〜254 の全段）の列。各段で、場面 A の 16 枚を入れ子のまとめ（作業用の絵）に描き、そのまとめを不透明度 o で親へ描き、上にさらに同じ部品を 4 枚重ねる（丸めが 3 回以上つながる）。
   - 場面 C（3.3）: k=1.5 で c=a=3/255 の部品を 16 枚重ねる。正確な値は k=1.5 の補間の重み（0.5・0.25 など 2 の累乗の分数）で実数で計算する。
   - 8 ビットで描く道は製品のコードに置かない（見本はテストの中の計算だけ・3.4）。
-- `emit_linear_tests.rs`（8.11）: 場面 A〜C を `BlendSpace::Linear` の根で描き、正確な値（線形の値で実数で計算し、最後に 1 回だけガンマをかけて丸めた値）から 1 段以内であることと、同じ場面の `Srgb` の答えと違う画素があることを確かめる。k=1 の不透明な部品が元の画素とバイトで同じこと（R2 の確かめ）。
-- `color_effects_tests.rs`（7.2・7.9）: 全 256 段のガンマの値の帯を f16 の的に描き、`present_image` を f16 の的へ描いて読み、`srgb_to_linear(v) × white_scale` と比べる（white_scale は 1.0 と 3.0）。許容差は f16 の 1 ULP の幅で、テストの中で計算して出す。`linear_leaf` が k=1 で `srgb_to_linear` と同じ値を出すこと。
+- `emit_linear_tests.rs`（8.11）: 場面 A〜C を `BlendSpace::Linear` の根で描き、正確な値（線形の値で実数で計算し、最後に 1 回だけガンマをかけて丸めた値）から 1 段以内であることと、同じ場面の `Srgb` の答えと違う画素があることを確かめる。k=1 の不透明な部品が元の画素とバイトで同じこと。節に k=1.5 と回転を含む 2 次元の変換を掛けた場面で、補間が線形の値の上で 1 回だけ起きる（線形の値で計算した見本から 1 段以内・研究の R2）。
+- `color_effects_tests.rs`（7.2・7.9）: 全 256 段のガンマの値の帯を f16 の的に描き、`present_image` を f16 の的へ描いて読み、`srgb_to_linear(v) × white_scale` と比べる（white_scale は 1.0 と 3.0）。許容差は f16 の 1 ULP の幅で、テストの中で計算して出す。`degamma_image` が全 256 段で `srgb_to_linear` と同じ値を出すこと。
 - 今の檻（5.1〜5.4）: emo-present の `draw_methods_warp_tests.rs`・`draw_methods_blend_warp_tests.rs`・`draw_methods_composite_warp_tests.rs`、wintf の `emit_*_tests.rs` を許容差 ±1 のまま回す。1 段より離れる画素が出た見本は、許容差を広げず、正確な値から計算し直す（5.2）。差分の描き直しと全部描いた答えのバイトの一致・上げ下げの一致は今の許容差のまま。
 - `readback_f16_tests.rs`（4.1〜4.4・4.6・4.8）: 同じ入れ物を 1 画素・全体・積んで後で受け取る読みで読み、全部の画素で同じ値。同じ座標・同じ世代の 2 回目の 1 画素の読みが GPU を読まない（`gpu_reads` が増えない）。`white_scale` を変えても読み戻しの値が同じ。
 - `format_tests.rs`（6.3・1.1〜1.3・1.7・5.7）: 入れ物・1×1 の写し先・作業用の絵・文字を焼く絵が `R16G16B16A16_FLOAT`、当たりの ID の描き先が今の 8 ビットの形式（`GetPixelFormat` で読む）。WARP の `GraphicsCore` を作り直した後も同じ（1.7）。画像の頁の形式は emo-present の既存の頁の口から読み、8 ビットであること（6.2）。
@@ -591,7 +597,7 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
 
 ### 実機（開発者の画面）
 
-- HDR を入れた画面での見え方（白が SDR の白の明るさで出る）と、HDR の入り切り・画面をまたぐ移動・SDR の白の滑り棒で `info!` の 1 行が出て描き直されること（7.4〜7.6）。滑り棒の通知は OPEN QUESTION 2 の測りと一緒に行う。
+- HDR を入れた画面での見え方（白が SDR の白の明るさで出る）と、HDR の入り切り・画面をまたぐ移動・SDR の白の滑り棒で `info!` の 1 行が出て描き直されること（7.4〜7.6）。滑り棒の通知はタスクの最初の測りと一緒に行う。
 
 ## Performance & Scalability
 
@@ -606,8 +612,8 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
 
 ## Open Questions / Risks
 
-1. **`Win32_Devices_Display` の機能を workspace の `Cargo.toml` に足す**（要件の約束「どの `Cargo.toml` にも触らない」にかかる）。SDR の白の明るさを読む OS の口（`DisplayConfigGetDeviceInfo`）は今の windows の機能に無い。足すのは機能の 1 語で、crate も `Cargo.lock` も増えない。**触る順を、同じウェーブで workspace の `Cargo.toml` を触る `shiori4-api` のセッションと相談して進める。** 前提（下書き）: `shiori4-api` の `Cargo.toml` の変更が着地した後に 1 語を足す。
-2. **SDR の白の明るさの滑り棒を動かしたときの通知**: Win32 の通知は文書に無い（HDR の入り切りは `WM_DISPLAYCHANGE` が届くと第三者の報告がある）。前提（下書き）: `WM_DISPLAYCHANGE`・`WM_SETTINGCHANGE`・画面の移りで読み直す。実装の最初の段で、実機の HDR の画面で滑り棒を動かしたときに届く通知を測る。どれも届かないときは、Windows 11 22621 からの `DisplayInformation`（`IDisplayInformationStaticsInterop::GetForWindow` の `AdvancedColorInfoChanged`・`Graphics_Display` の機能と interop の口の宣言が要る）を通知の源に足す形を開発者に示す。
-3. **`doc/COMPAT_ARCHITECTURE.md` の §8 の行**（決め済み）: 同じウェーブの `animated-image-import` も §8 に行を足すが、§8 の表の末尾への追記はウェーブの約束で許す重なり。後に着地する側が rebase で行を並べる。
-4. **鍵の名前 `areka.blendspace`**: areka 専用の descript の鍵の頭の決まりは今無い（`writing_mode`・`font.follow` は頭なし）。前提（下書き）: ukadoc の `カテゴリ.名前` の形に倣い、areka 専用が名前で分かる `areka.blendspace`。値は `srgb`／`linear`。
-5. **研究の残り（WARP と実機で最初に測る）**: R1 新しい DC の既定の精度と `PushLayer` の層の途中の精度（`prepare_dc` を掛けたうえで場面 B を層の中で作って確かめる）。R2 単位の変換で命令の列の頁の画素が 1 対 1 で並ぶか（`linear` の補間の順）。R3 f16 の的での文字のぼかし。R4 白の効果の性質の組が倍率 `white_scale` を出すか。R5 f16 の `CPU_READ` の写し先。R6 効果を WUC の DC で作って描けるか。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU のテストで）。どれも、測りの結果で変わるのはこの設計の中の手段だけで、要件の働きは変わらない。タスクではこれらの測りを最初の段に置き、測りの結果を research.md に書いてから、それに頼る部品を作る。
+1. **`Cargo.toml` の windows の機能の語**（決め済み）: タスクの最初に滑り棒の通知を実機で測って足す語を決め、workspace の `Cargo.toml` を触る `shiori4-api` のセッションと 1 回だけ相談して触る順を決める。22621 より古い Windows の振る舞いは「通知の源」のとおり。
+2. **`linear` のガンマを外す所**（決め済み）: 頁から等倍で記録した `leaf` の手前（`gpu_atlas.rs` の `linear_leaf`・`draw_nodes.rs` が載せる）。触らないとしていた 2 つのファイルを触るが、今のウェーブで走っている兄弟は触らない。roadmap の約束の行は着地のときに直す。
+3. **`doc/COMPAT_ARCHITECTURE.md` の §8 の行**（決め済み）: §8 の表の末尾への追記はウェーブの約束で許す重なり。後に着地する側が rebase で行を並べる。
+4. **鍵の名前**（決め済み）: `areka.blendspace`・値は `srgb`／`linear`。
+5. **研究の残り（WARP と実機で最初に測る）**: R1 新しい DC の既定の精度と `PushLayer` の層の途中の精度（`prepare_dc` を掛けたうえで場面 B を層の中で作って確かめる）。R2 ガンマを外した列を変換の下で描いたとき、補間が線形の値の上で起きるか。R3 f16 の的での文字のぼかし。R4 白の効果の性質の組が倍率 `white_scale` を出すか。R5 f16 の `CPU_READ` の写し先。R6 効果を WUC の DC で作って描けるか。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU のテストで）。R8 滑り棒を動かしたときに届く通知（実機の HDR の画面）。どれも、測りの結果で変わるのはこの設計の中の手段だけで、要件の働きは変わらない。タスクではこれらの測りを最初の段に置き、測りの結果を research.md に書いてから、それに頼る部品を作る。
