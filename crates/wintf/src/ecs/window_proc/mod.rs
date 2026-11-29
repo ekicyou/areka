@@ -52,6 +52,7 @@ pub(crate) fn dispatch_window_message(
         WM_ENDSESSION => lifecycle::WM_ENDSESSION(world, entity, hwnd, wparam, lparam),
         WM_WINDOWPOSCHANGED => window_pos::WM_WINDOWPOSCHANGED(world, entity, hwnd, wparam, lparam),
         WM_DISPLAYCHANGE => lifecycle::WM_DISPLAYCHANGE(world, entity, hwnd, wparam, lparam),
+        WM_SETTINGCHANGE => lifecycle::WM_SETTINGCHANGE(world, entity, hwnd, wparam, lparam),
         WM_DPICHANGED => window_pos::WM_DPICHANGED(world, entity, hwnd, wparam, lparam),
         // マウスメッセージ
         WM_SETCURSOR => mouse_move::WM_SETCURSOR(world, entity, hwnd, wparam, lparam),
