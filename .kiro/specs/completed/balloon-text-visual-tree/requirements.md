@@ -6,7 +6,7 @@
 - **今の状態**: `wintf-visual-damage-redraw` が描画の木の側に同じ仕組み（範囲だけの描き直しと平行移動の写し・記録は target `wintf::damage` の 1 行）を入れたので、同じことを 2 か所で持っている。文字の層が描画の木の外にあるので、描画の木の働き（不透明度の層・混ぜ方・切り抜き・変形・入れ物の読み戻し）が文字には効かない。シェルの絵は `draw-methods-canon` で描画の木へ移り、バルーンの窓の装着（`crates/areka-emo-present/src/mount.rs`）は「描画面の持ち主（`emo-surface`）＋原寸のまとめの節（`VisualGroup`）＋文字の差し込み口（`emo-text-layer-slot`）」になった。文字の層の描き先は今も `surface.rs` の `TextSurface`（自前のスワップチェーン・D3D11 の面 2 枚）で、印の面（`marker_surface.rs`・スクロールの矢印）と箱の文字の面（`surface_window_child.rs`・シェルの窓の直接の子）も同じ作りを共有する。wintf の `create_composition_swap_chain` の本番の使い手は `surface.rs` だけである。
 - **変えたいこと**: バルーンの文字を wintf の描画の木の節として描き、文字の層の自前のスワップチェーンを無くす。文字の区画は自分の描画面を持ち、スクロールはその描画面の中で `wintf-visual-damage-redraw` の平行移動の写しで済ませ、露出した帯だけを描く。見た目の答えは移した後の描画の木で全部描いた画素に置き、写し・範囲だけの描き直しがそれとバイトで一致することと、字が正しい所に置かれることを決定論のテストで固める。
 
-（出どころ: `.kiro/specs/balloon-text-visual-tree/brief.md`。最新の測りは同 brief の「2026-11-28 棚卸㊺の再測定」の節と「申し送り（balloon-flip-ssp-review より）」の節。）
+（出どころ: `.kiro/specs/completed/balloon-text-visual-tree/brief.md`。最新の測りは同 brief の「2026-11-28 棚卸㊺の再測定」の節と「申し送り（balloon-flip-ssp-review より）」の節。）
 
 ## Introduction
 
