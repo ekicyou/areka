@@ -16,6 +16,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::d2d::D2D1DeviceContextExt;
 
 use super::ViewboxExecutor;
+use super::record::row_tiles;
 use super::render::LineDraw;
 use super::test_support::{Rig, draw_offscreen, glyph_items, layout_frame, live_diff_model_font};
 use super::underline::has_bitmap_formats;
@@ -47,6 +48,19 @@ fn first_line(
     look: InlineMarkerLook,
     underline: bool,
 ) -> (LineDraw, PxRect) {
+    all_lines(rig, exec, mode, k, text, look, underline).swap_remove(0)
+}
+
+/// 全部の行の描きの部品と行の範囲（送りを含まない区画の座標）を、本番と同じ実測の送り幅で組む。
+fn all_lines(
+    rig: &mut Rig,
+    exec: &mut ViewboxExecutor,
+    mode: WritingMode,
+    k: f32,
+    text: &str,
+    look: InlineMarkerLook,
+    underline: bool,
+) -> Vec<(LineDraw, PxRect)> {
     // 書き始めを書字の角に委ねる（縦書きの右から左の列が区画の内側に来る）。
     let model = live_diff_model_font(None, Some(20));
     let mut font = ResolvedFont::resolve(&model);
@@ -71,20 +85,25 @@ fn first_line(
         &metrics,
         WrapPlan::CharByChar,
     );
-    let resident = &canvas.residents[0];
     let format = exec.ensure_format(&font, mode).expect("書式");
-    let overhang = exec
-        .line_overhang(0, resident, &format, &font, mode, &styles, k)
-        .expect("はみ出し");
-    let draw = exec
-        .line_draw(0, resident, &format, &font, mode, &styles, k, 0.0, None)
-        .expect("描きの部品")
-        .expect("字のある行");
-    let range = line_range(resident, k, overhang).expect("行の範囲");
-    (draw, range)
+    canvas
+        .residents
+        .iter()
+        .enumerate()
+        .map(|(index, resident)| {
+            let overhang = exec
+                .line_overhang(index, resident, &format, &font, mode, &styles, k)
+                .expect("はみ出し");
+            let draw = exec
+                .line_draw(index, resident, &format, &font, mode, &styles, k, 0.0, None)
+                .expect("描きの部品")
+                .expect("字のある行");
+            (draw, line_range(resident, k, overhang).expect("行の範囲"))
+        })
+        .collect()
 }
 
-/// 命令の列を恒等の変換・`NEAREST_NEIGHBOR` で `offset` に置いて `size` の D2D の的へ描き、読み戻す。
+/// 命令の列を wintf と同じく `offset` の平行移動の変換・`NEAREST_NEIGHBOR` で `size` の D2D の的へ描き、読み戻す。
 fn replay(
     exec: &mut ViewboxExecutor,
     size: (u32, u32),
@@ -93,15 +112,12 @@ fn replay(
 ) -> Vec<u8> {
     let dc = exec.dc.clone();
     draw_offscreen(&dc, size, || {
-        dc.set_transform(&Matrix3x2::identity());
+        dc.set_transform(&Matrix3x2::translation(offset.0 as f32, offset.1 as f32));
         // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
         unsafe {
             dc.DrawImage(
                 list,
-                Some(&Vector2 {
-                    X: offset.0 as f32,
-                    Y: offset.1 as f32,
-                }),
+                None,
                 None,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                 D2D1_COMPOSITE_MODE_SOURCE_OVER,
@@ -142,7 +158,7 @@ fn recorded_ink_stays_inside_the_line_range_and_declares_range_independence() {
                 InlineMarkerLook::Dot,
                 true,
             );
-            let recorded = exec.record_line(&draw, k).expect("記録");
+            let recorded = exec.record_line(&draw, range, k).expect("記録");
             assert!(recorded.range_independent, "{mode:?} k={k}: 宣言は真");
             let px = replay(&mut exec, size, &recorded.list, (PAD, PAD));
             let (w, _) = size;
@@ -175,7 +191,7 @@ fn image_marker_line_does_not_declare_range_independence() {
         height: 4,
         bgra: [0u8, 255, 0, 255].repeat(16),
     });
-    let (draw, _) = first_line(
+    let (draw, range) = first_line(
         &mut rig,
         &mut exec,
         WritingMode::HorizontalTb,
@@ -184,7 +200,7 @@ fn image_marker_line_does_not_declare_range_independence() {
         InlineMarkerLook::Image(green),
         false,
     );
-    let recorded = exec.record_line(&draw, 1.5).expect("記録");
+    let recorded = exec.record_line(&draw, range, 1.5).expect("記録");
     assert!(!recorded.range_independent, "印の絵の行は宣言しない");
 }
 
@@ -193,7 +209,7 @@ fn image_marker_line_does_not_declare_range_independence() {
 fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
     let mut rig = Rig::new();
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
-    let (draw, _) = first_line(
+    let (draw, range) = first_line(
         &mut rig,
         &mut exec,
         WritingMode::HorizontalTb,
@@ -202,8 +218,8 @@ fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
         InlineMarkerLook::Dot,
         false,
     );
-    let _first = exec.record_line(&draw, 1.25).expect("記録");
-    let _second = exec.record_line(&draw, 1.25).expect("記録");
+    let _first = exec.record_line(&draw, range, 1.25).expect("記録");
+    let _second = exec.record_line(&draw, range, 1.25).expect("記録");
     assert_eq!(exec.dots_baked, 1, "同じ行を 2 回記録しても丸の絵は 1 枚");
 
     let brush = draw.text_brush.clone();
@@ -250,7 +266,7 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
                 InlineMarkerLook::Dot,
                 false,
             );
-            let recorded = exec.record_line(&draw, k).expect("記録");
+            let recorded = exec.record_line(&draw, range, k).expect("記録");
             let shots: Vec<Vec<u8>> = [0, 37, 61]
                 .into_iter()
                 .map(|s| {
@@ -270,6 +286,52 @@ fn dot_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
                 shots.iter().all(|s| *s == shots[0]),
                 "{mode:?} k={k}: 送りの位置で画素が変わらない"
             );
+        }
+    }
+}
+
+/// 字・下線・色つきの字の行を送りの位置（整数の物理ピクセル）を変えて再生した画素は、どの位置でもバイトで一致する。
+#[test]
+fn text_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
+    let mut rig = Rig::new();
+    for mode in MODES {
+        for k in SCALES {
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            let size = physical(CANVAS, k);
+            let lines = all_lines(
+                &mut rig,
+                &mut exec,
+                mode,
+                k,
+                "まだ続くよまだ続くgj😀まだまだ続く続く続く",
+                InlineMarkerLook::Dot,
+                true,
+            );
+            assert!(lines.len() > 2, "何行かに折れる");
+            for (line, (draw, range)) in lines.iter().enumerate() {
+                let recorded = exec.record_line(draw, *range, k).expect("記録");
+                let shots: Vec<Vec<u8>> = [0, 1, 18, 37, 61, 105, 123]
+                    .into_iter()
+                    .map(|s| {
+                        let offset = match mode {
+                            WritingMode::HorizontalTb => (PAD, PAD + s),
+                            _ => (PAD + s, PAD),
+                        };
+                        let px = replay(&mut exec, size, &recorded.list, offset);
+                        crop(&px, size, range.translate(offset.0, offset.1))
+                    })
+                    .collect();
+                assert!(
+                    shots[0].as_chunks::<4>().0.iter().any(|p| p[3] != 0),
+                    "墨が出た"
+                );
+                for (i, shot) in shots.iter().enumerate() {
+                    assert!(
+                        *shot == shots[0],
+                        "{mode:?} k={k} 行 {line}: {i} 番目の送りの位置で画素が変わらない"
+                    );
+                }
+            }
         }
     }
 }
@@ -295,4 +357,64 @@ fn only_bitmap_glyph_formats_block_the_declaration() {
     assert!(has_bitmap_formats(formats(&[
         DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8
     ])));
+}
+
+/// 行の範囲の区切りは、どの辺も最大の寸以下で、範囲を重ならず隙間なく覆う。
+#[test]
+fn row_tiles_cover_the_range_exactly_within_the_maximum_size() {
+    let rect = |left, top, right, bottom| PxRect {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    let exact = rect(-3, 5, 16_381, 40);
+    assert_eq!(
+        row_tiles(exact, 16_384),
+        vec![exact],
+        "ちょうど最大なら 1 枚"
+    );
+    assert_eq!(
+        row_tiles(rect(-3, 5, 16_382, 40), 16_384),
+        vec![rect(-3, 5, 16_381, 40), rect(16_381, 5, 16_382, 40)],
+        "最大＋1 なら 2 枚"
+    );
+    for (range, max) in [
+        (rect(-7, -2, 30, 11), 8),
+        (rect(0, 0, 9, 25), 4),
+        (rect(5, 5, 6, 6), 1),
+        (rect(-20_000, 3, 20_001, 40_000), 16_384),
+    ] {
+        let tiles = row_tiles(range, max);
+        let mut area = 0i64;
+        for (i, t) in tiles.iter().enumerate() {
+            assert!(
+                t.right > t.left && t.bottom > t.top,
+                "{range:?}: 空の区切り {t:?}"
+            );
+            assert!(
+                (t.right - t.left) as u32 <= max && (t.bottom - t.top) as u32 <= max,
+                "{range:?}: {t:?} が最大 {max} を越える"
+            );
+            assert!(
+                t.left >= range.left
+                    && t.top >= range.top
+                    && t.right <= range.right
+                    && t.bottom <= range.bottom,
+                "{range:?}: {t:?} が範囲の外"
+            );
+            for u in &tiles[i + 1..] {
+                assert!(
+                    t.right <= u.left
+                        || u.right <= t.left
+                        || t.bottom <= u.top
+                        || u.bottom <= t.top,
+                    "{range:?}: {t:?} と {u:?} が重なる"
+                );
+            }
+            area += (t.right - t.left) as i64 * (t.bottom - t.top) as i64;
+        }
+        let whole = (range.right - range.left) as i64 * (range.bottom - range.top) as i64;
+        assert_eq!(area, whole, "{range:?}: 区切りが範囲を隙間なく覆う");
+    }
 }

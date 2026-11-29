@@ -1,5 +1,5 @@
 //! viewbox_draw の子: 文字の区画の 1 フレーム（行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 →
-//! 送りの節と行の節の同期）と、既定の丸の印の焼いた絵の覚え。
+//! 送りの節と行の節の同期）と、行の絵と既定の丸の印の焼いた絵。
 
 use std::mem::ManuallyDrop;
 
@@ -29,7 +29,7 @@ use crate::layout::VisibleWindow;
 use crate::look::StyleTable;
 use crate::region::ScaleContract;
 use crate::underline::{StrokeRect, pull_window};
-use crate::viewbox::{LineOverhang, block_axis_vector, collect_lines};
+use crate::viewbox::{LineOverhang, PxRect, block_axis_vector, collect_lines};
 use crate::writing::WritingMode;
 
 /// 文字の区画の 1 フレームの入力（`render_styled` が確かめた書式と、住人と 1:1 の実測のはみ出し）。
@@ -132,7 +132,12 @@ impl ViewboxExecutor {
                         pull,
                     )?
                     .ok_or_else(|| none_err("sync_lines: 字のある行の描きの部品"))?;
-                self.record_line(&draw, k)
+                let range = specs
+                    .iter()
+                    .find(|spec| spec.index == index)
+                    .map(|spec| spec.range)
+                    .ok_or_else(|| none_err("sync_lines: 記録する行の範囲"))?;
+                self.record_line(&draw, range, k)
             },
         )?;
         self.planner.commit_position(target);
@@ -143,18 +148,21 @@ impl ViewboxExecutor {
         Ok(outcome != SyncOutcome::default())
     }
 
-    /// 1 行の描きを閉じた命令の列へ記録し、描く範囲に依らない宣言の真偽を添える。
+    /// 1 行の描きを行の範囲の絵に焼き、それを 1:1 で置く閉じた命令の列と、描く範囲に依らない宣言の真偽を返す。
     ///
-    /// `scale(k)` の下でホバーの塗り → 字 → 下線 → 印の順に記録する。透明の塗りは記録しない。
-    /// 既定の丸の印は焼いた絵を恒等の変換で整数の物理ピクセルへ 1:1 に置く（絵は的を命令の列へ
-    /// 替える前に焼く）。宣言は、行の中の印の絵を描かず、字形の走りの書体の顔が絵の形の字形を
-    /// 持たないときだけ真。失敗は起きた所で `error!` を 1 行残して `Err`。
+    /// 行の範囲 `range`（整数の物理ピクセル）を装置の絵の最大の寸以下の区切り（[`row_tiles`]）に分け、
+    /// 区切りごとの絵を [`Self::bake_tile`] で焼く。命令の列の中では変換を恒等に戻し、どの絵も区切りの
+    /// 矩形へ `NEAREST_NEIGHBOR` で置く（D2D の字の描きは整数の平行移動の下で画素が同じだけずれるとは
+    /// 限らないので、送りの位置に依らない画素を絵で作る）。宣言は、行の中の
+    /// 印の絵を描かず、字形の走りの書体の顔が絵の形の字形を持たないときだけ真。失敗は起きた所で
+    /// `error!` を 1 行残して `Err`。
     ///
     /// 命令の列は、記録に使ったこの実行部の DC より先に捨てる（WARP では色つきの字を記録した列を
     /// DC の後に再生・解放すると d2d1.dll が落ちる）。
     pub(super) fn record_line(
         &mut self,
         draw: &LineDraw,
+        range: PxRect,
         k: f32,
     ) -> Result<RecordedLine, TextLayerError> {
         let mut dots = Vec::new();
@@ -169,6 +177,13 @@ impl ViewboxExecutor {
             .any(|m| matches!(m, MarkerPaint::Image(..)));
         let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.X, draw.origin.Y))?;
 
+        // SAFETY: 生きている DC の値を読むだけ。
+        let max = unsafe { self.dc.GetMaximumBitmapSize() };
+        let mut tiles = Vec::new();
+        for tile in row_tiles(range, max) {
+            tiles.push((tile, self.bake_tile(draw, &dots, tile, k)?));
+        }
+
         // SAFETY: 生きている DC から命令の列を作るだけ。
         let list = unsafe { self.dc.CreateCommandList() }
             .map_err(device_err("CreateCommandList(行の記録)"))?;
@@ -177,9 +192,66 @@ impl ViewboxExecutor {
             self.dc.SetTarget(&list);
             self.dc.BeginDraw();
         }
+        self.dc.set_transform(&Matrix3x2::identity());
+        for (tile, bitmap) in &tiles {
+            self.dc.draw_bitmap(
+                bitmap,
+                Some(&D2D_RECT_F {
+                    left: tile.left as f32,
+                    top: tile.top as f32,
+                    right: tile.right as f32,
+                    bottom: tile.bottom as f32,
+                }),
+                1.0,
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                None,
+                None,
+            );
+        }
+        // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
+        let end = unsafe { self.dc.EndDraw(None, None) };
+        // SAFETY: 的を外すだけ。
+        unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
+        end.map_err(device_err("EndDraw(行の記録)"))?;
+        // SAFETY: 記録を終えた命令の列を閉じるだけ。
+        unsafe { list.Close() }.map_err(device_err("Close(行の記録)"))?;
+        Ok(RecordedLine {
+            list,
+            range_independent: !has_image && !bitmap_faces,
+        })
+    }
+
+    /// 行の範囲の区切り `tile` の絵を焼く。
+    ///
+    /// `scale(k)` に区切りの左上の整数の平行移動を足した変換の下で、ホバーの塗り → 字 → 下線 → 印の順に
+    /// 焼く（字の位相は物理ピクセルの端数そのまま）。既定の丸の印は焼いた丸の絵 `dots` を 1:1 に置く。
+    fn bake_tile(
+        &mut self,
+        draw: &LineDraw,
+        dots: &[(D2D_RECT_F, ID2D1Bitmap1)],
+        tile: PxRect,
+        k: f32,
+    ) -> Result<ID2D1Bitmap1, TextLayerError> {
+        let size = D2D_SIZE_U {
+            width: (tile.right - tile.left) as u32,
+            height: (tile.bottom - tile.top) as u32,
+        };
+        // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
+        let row = unsafe { self.dc.CreateBitmap(size, None, 0, &target_props()) }
+            .map_err(device_err("CreateBitmap(行の絵)"))?;
+        // SAFETY: 的は直後の EndDraw の後に必ず外す。
+        unsafe {
+            self.dc.SetTarget(&row);
+            self.dc.BeginDraw();
+        }
+        self.dc.clear(None);
+        let (left, top) = (-tile.left as f32, -tile.top as f32);
+        let shift = Matrix3x2::translation(left, top);
         let scale = Matrix3x2 {
             M11: k,
             M22: k,
+            M31: left,
+            M32: top,
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
@@ -207,7 +279,7 @@ impl ViewboxExecutor {
                     let Some((rect, bitmap)) = dots.next() else {
                         continue;
                     };
-                    self.dc.set_transform(&Matrix3x2::identity());
+                    self.dc.set_transform(&shift);
                     self.dc.draw_bitmap(
                         bitmap,
                         Some(rect),
@@ -232,13 +304,8 @@ impl ViewboxExecutor {
         let end = unsafe { self.dc.EndDraw(None, None) };
         // SAFETY: 的を外すだけ。
         unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
-        end.map_err(device_err("EndDraw(行の記録)"))?;
-        // SAFETY: 記録を終えた命令の列を閉じるだけ。
-        unsafe { list.Close() }.map_err(device_err("Close(行の記録)"))?;
-        Ok(RecordedLine {
-            list,
-            range_independent: !has_image && !bitmap_faces,
-        })
+        end.map_err(device_err("EndDraw(行の絵)"))?;
+        Ok(row)
     }
 
     /// 丸の絵と、それを 1:1 で置く整数の物理ピクセルの矩形（同じ鍵なら覚えた絵を返す）。
@@ -274,22 +341,12 @@ impl ViewboxExecutor {
         if let Some(bitmap) = self.dots.get(&key) {
             return Ok((rect, bitmap.clone()));
         }
-        let props = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            colorContext: ManuallyDrop::new(None),
-        };
         let size = D2D_SIZE_U {
             width: side as u32,
             height: side as u32,
         };
-        // SAFETY: 中身を渡さない（null）で作る。props は呼び出しの間だけ生きる。
-        let bitmap = unsafe { self.dc.CreateBitmap(size, None, 0, &props) }
+        // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
+        let bitmap = unsafe { self.dc.CreateBitmap(size, None, 0, &target_props()) }
             .map_err(device_err("CreateBitmap(丸の印の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
@@ -318,5 +375,46 @@ impl ViewboxExecutor {
         }
         self.dots.insert(key, bitmap.clone());
         Ok((rect, bitmap))
+    }
+}
+
+/// 行の範囲を、どの辺も `max` 物理ピクセル以下の区切りへ重ならずに隙間なく分ける（行の順・左上から）。
+pub(super) fn row_tiles(range: PxRect, max: u32) -> Vec<PxRect> {
+    let step = max.max(1) as i64;
+    let cuts = |from: i32, to: i32| {
+        let mut cuts = Vec::new();
+        let mut at = from as i64;
+        while at < to as i64 {
+            let end = (at + step).min(to as i64);
+            cuts.push((at as i32, end as i32));
+            at = end;
+        }
+        cuts
+    };
+    let columns = cuts(range.left, range.right);
+    cuts(range.top, range.bottom)
+        .into_iter()
+        .flat_map(|(top, bottom)| {
+            columns.iter().map(move |&(left, right)| PxRect {
+                left,
+                top,
+                right,
+                bottom,
+            })
+        })
+        .collect()
+}
+
+/// 焼く絵の性質（的にできる BGRA・α 掛け・96 DPI で絵の画素が物理ピクセルと 1:1）。
+fn target_props() -> D2D1_BITMAP_PROPERTIES1 {
+    D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+        bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+        colorContext: ManuallyDrop::new(None),
     }
 }
