@@ -1,10 +1,10 @@
-//! 写しの効果の列とガンマを外す列を、全 256 段で color.rs の計算と比べる（WARP）。
+//! 写しの効果の列とガンマを外す・かける列を、全 256 段で color.rs の計算と比べる（WARP）。
 
 use super::color::{
     ComposeMode, SurfaceTone, f16_to_f32, intermediate_format, linear_to_srgb, prepare_dc,
     srgb_to_linear,
 };
-use super::color_effects::{degamma_image, present_image};
+use super::color_effects::{degamma_image, present_image, regamma_image};
 use super::composite::create_bitmap;
 use super::visual::emit_test_support::warp_dc;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -28,6 +28,15 @@ fn f16_ulp(v: f32) -> f32 {
 
 /// 画素 x にガンマの値 x/255 を α 掛け済みで置いた 256×1 の f16 の絵と、置かれた値。
 fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) {
+    value_strip(dc, alpha, |x| x as f32 / 255.0)
+}
+
+/// 画素 x に value(x) を α 掛け済みで置いた 256×1 の f16 の絵と、置かれた値。
+fn value_strip(
+    dc: &ID2D1DeviceContext,
+    alpha: f32,
+    value: impl Fn(u32) -> f32,
+) -> (ID2D1Bitmap1, Vec<f32>) {
     let strip = create_bitmap(dc, (W, 1), F16_FORMAT, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
     // SAFETY: Windows API 境界。dc と strip は生きている。
     unsafe {
@@ -35,7 +44,7 @@ fn gamma_strip(dc: &ID2D1DeviceContext, alpha: f32) -> (ID2D1Bitmap1, Vec<f32>) 
         dc.BeginDraw();
         dc.Clear(Some(&D2D1_COLOR_F::default()));
         for x in 0..W {
-            let v = x as f32 / 255.0;
+            let v = value(x);
             let brush = dc
                 .CreateSolidColorBrush(
                     &D2D1_COLOR_F {
@@ -196,4 +205,40 @@ fn degamma_round_trips_steps_within_abs_bound() {
 fn degamma_keeps_premultiplied_half_alpha_band() {
     let (input, got) = degamma_strip(0.5);
     assert_steps_within_abs("degamma_half_alpha", &input, &got, 0.5, 1.0, 1e-3 * 0.5);
+}
+
+/// 線形の値 srgb_to_linear(x/255) にガンマをかけ、α で割って 8 ビットへ丸めた値が、
+/// 置いた f16 の値の CPU の linear_to_srgb の丸めから 1 段以内で、α は変わらない。
+fn assert_regamma_within_one_step(input: &[f32], got: &[[f32; 4]], alpha: f32) {
+    for (x, p) in got.iter().enumerate() {
+        let cpu = (linear_to_srgb(input[x] / alpha).clamp(0.0, 1.0) * 255.0).round();
+        for (c, &v) in p[..3].iter().enumerate() {
+            let gpu = ((v / alpha).clamp(0.0, 1.0) * 255.0).round();
+            assert!(
+                (gpu - cpu).abs() <= 1.0,
+                "x={x} c={c}: gpu {gpu} cpu {cpu} (got {v})"
+            );
+        }
+        assert_eq!(p[3], alpha, "x={x} α");
+    }
+}
+
+fn regamma_strip(alpha: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
+    let dc = new_dc();
+    let (strip, input) = value_strip(&dc, alpha, |x| srgb_to_linear(x as f32 / 255.0));
+    let image: ID2D1Image = strip.cast().unwrap();
+    let out = regamma_image(&dc, &image).expect("ガンマをかける列");
+    (input, draw_and_read(&dc, &out))
+}
+
+#[test]
+fn regamma_rounds_within_one_step_of_cpu() {
+    let (input, got) = regamma_strip(1.0);
+    assert_regamma_within_one_step(&input, &got, 1.0);
+}
+
+#[test]
+fn regamma_keeps_premultiplied_half_alpha_band() {
+    let (input, got) = regamma_strip(0.5);
+    assert_regamma_within_one_step(&input, &got, 0.5);
 }

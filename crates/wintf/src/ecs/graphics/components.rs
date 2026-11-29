@@ -256,7 +256,7 @@ impl SurfaceGraphics {
     }
 
     /// 次に作る入れ物の尺度と白の倍率（今の入れ物は呼び手が替えるか捨てる）。
-    pub(crate) fn set_tone(&mut self, tone: SurfaceTone) {
+    pub fn set_tone(&mut self, tone: SurfaceTone) {
         self.tone = tone;
     }
 

@@ -1,4 +1,4 @@
-//! 入れ物を通した描画面の実 GPU のテストと、差分の描き直しの範囲だけの道と全部の道の一致。
+//! 入れ物（U8・F16）を通した描画面の実 GPU のテストと、差分の描き直しの範囲だけの道と全部の道の一致。
 //!
 //! 本物の登録（`EcsWorld` の `PreRenderSurface` と `RenderSurface`）を実の装置と WUC の資源で回す。
 //! 窓は HWND の無い `Window` の部品だけ（画面に出さない）。WUC の描画面の画素は
@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
-use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, rows_to_bgra8};
+use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, SurfaceTone, rows_to_bgra8};
 use wintf::ecs::layout::{Arrangement, GlobalArrangement, Offset, Size as LayoutSize};
 use wintf::ecs::world::{EcsWorld, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
@@ -278,6 +278,44 @@ fn composite_reaches_wuc_surface_on_real_gpu() {
                 "答えの点の値が違う: {px:?} 見本 {expected:?}"
             );
         }
+        world.clear_entities();
+    });
+}
+
+/// `F16` の入れ物を写した WUC の描画面を 8 ビットへ戻すと入れ物の読み戻しと 1 段以内で、
+/// 赤に青 0.5 の画素は線形で混ぜた値になる
+#[test]
+fn f16_composite_reaches_wuc_surface_on_real_gpu() {
+    crate::common::on_gpu_owner_thread(move || {
+        let (mut ecs, owner) = setup();
+        let world = ecs.world_mut();
+        let ((), counts) = count_levels(|| {
+            world.run_schedule(PreRenderSurface);
+            world
+                .get_mut::<SurfaceGraphics>(owner)
+                .expect("SurfaceGraphics")
+                .set_tone(SurfaceTone {
+                    mode: ComposeMode::F16,
+                    white_scale: 1.0,
+                });
+            world.run_schedule(RenderSurface);
+        });
+        assert_eq!(counts.error, 0, "描画の係が error を残した");
+        let wuc = read_wuc_surface(world, owner);
+        let (image, half) = world
+            .run_system_once(move |readback: SurfaceReadback| {
+                (readback.read_all(owner), readback.read_pixel(owner, 10, 10))
+            })
+            .unwrap();
+        let SurfaceImage::Pixels { width, bytes, .. } = image else {
+            panic!("入れ物を読めない: {image:?}");
+        };
+        assert_near_all(&wuc, &bytes, width, "F16 の WUC の描画面と入れ物");
+        let PixelRead::Pixel(px) = half else {
+            panic!("1 画素を読めない: {half:?}");
+        };
+        // 線形の 0.5 にガンマをかけた 188（ガンマの値で混ぜると 128）
+        assert!(near(px, [188, 0, 188, 255]), "線形で混ぜていない: {px:?}");
         world.clear_entities();
     });
 }

@@ -1,9 +1,10 @@
-//! 写しの色の変換と、元の絵のガンマを外す D2D の効果の列。
+//! 写しの色の変換と、ガンマを外す・かける D2D の効果の列。
 
 use super::color::{ComposeMode, SCENE_WHITE_NITS, SurfaceTone};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+    DXGI_COLOR_SPACE_TYPE,
 };
 use windows::core::{Interface, Result};
 
@@ -39,13 +40,35 @@ pub(crate) fn present_image(
 
 /// 元の絵の sRGB のガンマを外して線形の値にした絵（α 掛け済み・品質 BEST）。
 pub fn degamma_image(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Result<ID2D1Image> {
+    color_managed(
+        dc,
+        image,
+        DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+        DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709,
+    )
+}
+
+/// 線形の値に sRGB のガンマをかけた絵（α 掛け済み・品質 BEST）。
+pub fn regamma_image(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Result<ID2D1Image> {
+    color_managed(
+        dc,
+        image,
+        DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709,
+        DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+    )
+}
+
+fn color_managed(
+    dc: &ID2D1DeviceContext,
+    image: &ID2D1Image,
+    from: DXGI_COLOR_SPACE_TYPE,
+    to: DXGI_COLOR_SPACE_TYPE,
+) -> Result<ID2D1Image> {
     let dc5: ID2D1DeviceContext5 = dc.cast()?;
     // SAFETY: Windows API 境界。dc5 と image は生きていて、SetValue は色の文脈を自分で AddRef する。
     unsafe {
-        let src =
-            dc5.CreateColorContextFromDxgiColorSpace(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709)?;
-        let dst =
-            dc5.CreateColorContextFromDxgiColorSpace(DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709)?;
+        let src = dc5.CreateColorContextFromDxgiColorSpace(from)?;
+        let dst = dc5.CreateColorContextFromDxgiColorSpace(to)?;
         let cm = dc.CreateEffect(&CLSID_D2D1ColorManagement)?;
         cm.SetInput(0, image, false);
         set_color_context(&cm, D2D1_COLORMANAGEMENT_PROP_SOURCE_COLOR_CONTEXT.0, &src)?;
