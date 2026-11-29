@@ -316,3 +316,39 @@
   - 白の明るさを掛ける効果だけの列（`linear` の写し）は、見本と f16 の 1 ULP の幅の中で一致する。
 - 分かったこと: WARP の Color management 効果は計算ではなく表で近似していて、f16 の 1 ULP の幅には入らない。
 - 選ぶ手段: ガンマの値から直す列は、8 ビットへ戻した全段の一致（要件 7.9）と、見本からの絶対差の上限 `1e-3 × white_scale`（α 0.5 の帯は `5e-4`）で確かめる。線形だけの列は f16 の 1 ULP で確かめる。
+
+### 12.7 R6 効果を WUC の `BeginDraw` の DC で作って描けるか（実 GPU・2026-11-29）
+
+- 手順: 実の装置（`GraphicsCore::new`）と `WucGraphicsResource` で、`CreateDrawingSurface(256×2, R16G16B16A16Float, Premultiplied)` の描画面を作る。別の DC（`prepare_dc` 済み）で 256×2 の f16 の帯（行 0 は α 1、行 1 は α 0.5。画素 x のガンマの値は x/255）を作る。描画面の `BeginDraw(None)` で受けた DC に `prepare_dc` を掛け、その DC で `present_image`（srgb・倍率 1.0 と 3.0）を作り、受けた位置のずれへ `DrawImage(NEAREST_NEIGHBOR, SOURCE_OVER)` で描いて `EndDraw` する（案 A）。比べとして、効果を別の DC で f16 の絵へ描いてからその絵を `BeginDraw` の DC へ写す形（案 B）も回した。測りのコードは wintf の中の一時のテストで回し、結果を写してから消した。
+- 結果（見たもの）:
+  - 案 A: 効果（Color management 効果・White level adjustment 効果）を `BeginDraw` の DC の上で作れ、描けて、`EndDraw` は成功した。倍率 1.0 と 3.0 の両方で通った。
+  - `BeginDraw` の DC は `ID2D1DeviceContext5` に cast できる（`CreateColorContextFromDxgiColorSpace` が使える）。
+  - `BeginDraw` の DC の `bufferPrecision` は、最初の回が `UNKNOWN`（0）・タイル 1024×1024。2 回目と 3 回目の `BeginDraw` では `prepare_dc` を掛ける前から `16BPC_FLOAT`（4）だった。
+  - 位置のずれは (1, 2)・(259, 2)・(517, 2) で、3 つの描画面は同じ atlas に横に並べて置かれていた。
+  - 案 B も通り、読んだ値は案 A と同じ数字だった（§12.8 の表）。
+- 分かったこと: WUC は `BeginDraw` で同じ DC を使い回し、前の回の `SetRenderingControls` の設定が残る（推し量り: 2 回目以降の値が 4 だったことから）。毎回 `prepare_dc` を掛けても害は無く、掛けなかった回にも前の設定が残りうるので、掛ける回と掛けない回で精度が揺れないよう毎回掛ける。
+- 選ぶ手段: 設計どおり、`copy_to`／`copy_rect_to` は `BeginDraw` の DC の上で写すたびに効果の列を作って描き、その DC に `prepare_dc` を掛ける。案 B（f16 の入れ物の側で効果を描いてから写す）は、`BeginDraw` の DC で効果を作れない装置が見つかったときの代わりの道として残す。
+
+### 12.8 R7 f16 の描画面が scRGB として読まれ、SDR の画面で今と 1 段以内か（実 GPU・2026-11-29）
+
+- 手順: §12.7 の描画面を `ICompositionDrawingSurfaceInterop2::CopySurface` で f16 の絵（`TARGET`）へ写し、f16 の `CPU_READ | CANNOT_DRAW` の絵へ `CopyFromBitmap` して `Map(READ)` で読んだ。今の形として、`B8G8R8A8UIntNormalized` の描画面に同じ帯の 8 ビットの版をそのまま描き、8 ビットの絵へ写して読んだ。比べたのは次の 2 つ。
+  - 線形の値: 見本 `srgb_to_linear(x/255) × α × 倍率` との絶対差。
+  - SDR の画面での見え: 読んだ値を倍率と α で割って `linear_to_srgb` に通し、α を掛けて 8 ビットへ丸めた段。これを 8 ビットの描画面の段と、`round(x × α)` と比べた。
+- 結果:
+
+| 手段 | 倍率 | α | 線形の値の見本からの差の最大 | 値の最大 | 8 ビットの描画面との段の差 | `round(x×α)` との段の差 | α のずれ |
+|---|---|---|---|---|---|---|---|
+| A | 1 | 1 | 1.384e-3 | 1.0000 | 0 | 0 | 0 |
+| A | 1 | 0.5 | 6.918e-4 | 0.5000 | 1 | 1 | 0 |
+| A | 3 | 1 | 4.639e-3（倍率で割って 1.55e-3） | 3.0000 | 0 | 0 | 0 |
+| A | 3 | 0.5 | 2.320e-3 | 1.5000 | 1 | 1 | 0 |
+| B | 1 | 1 | 1.384e-3 | 1.0000 | 0 | 0 | 0 |
+| B | 1 | 0.5 | 6.918e-4 | 0.5000 | 1 | 1 | 0 |
+
+- 見たもの:
+  - 描画面の形式は `R16G16B16A16Float`・`Premultiplied`（`PixelFormat`・`AlphaMode` で読んだ）。8 ビットの描画面は `B8G8R8A8UIntNormalized`。
+  - 描画面に入っている値は α 掛け済みの線形の値（scRGB の値の帯）で、倍率 3 では 3.0 まで切られずに入る。α は 1 と 0.5 のまま。
+  - 8 ビットへ戻すと、α 1 の帯は全 256 段が 8 ビットの描画面とバイトで同じ。α 0.5 の帯は最大 1 段。8 ビットの描画面自身も `round(x × 0.5)` から 1 段ずれる所があり、同じ幅に収まる。
+  - 実 GPU の Color management 効果の線形の値の差（倍率 1 で 1.384e-3）は、WARP（§12.6 の 4.79e-4）より大きく、§12.6 で決めた上限 `1e-3 × white_scale` を越える。それでも 8 ビットへ戻した段は 1 段以内に収まる。
+- 推し量ったこと（画面では確かめていない）: DWM が f16 の描画面を scRGB（1.0＝80 nit）として読み、SDR の画面では線形の値を sRGB のガンマへ直して出す、という点は文書による。画面に出た色は測っておらず、上の「SDR の画面での見え」は読み戻した値に `linear_to_srgb` を掛けて求めたもの。
+- 選ぶ手段: 設計どおり、描画面は `R16G16B16A16Float`・`Premultiplied` で作り、SDR の画面では白の倍率を 1.0 にする。実 GPU のテスト（`composite_systems_test.rs` の `read_wuc_surface`）は、f16 の描画面を読んで `linear_to_srgb` で 8 ビットへ戻した値を ±1 段で比べる。線形の値の絶対差の上限は WARP のテストにだけ置き、実 GPU のテストには置かない（装置で効果の近似の粗さが違う）。

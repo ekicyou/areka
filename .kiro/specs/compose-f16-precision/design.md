@@ -585,7 +585,7 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
   - 場面 C（3.3）: k=1.5 で c=a=3/255 の部品を 16 枚重ねる。正確な値は k=1.5 の補間の重み（0.5・0.25 など 2 の累乗の分数）で実数で計算する。
   - 8 ビットで描く道は製品のコードに置かない（見本はテストの中の計算だけ・3.4）。
 - `emit_linear_tests.rs`（8.11）: 場面 A〜C を `BlendSpace::Linear` の根で描き、正確な値（線形の値で実数で計算し、最後に 1 回だけガンマをかけて丸めた値）から 1 段以内であることと、同じ場面の `Srgb` の答えと違う画素があることを確かめる。k=1 の不透明な部品が元の画素とバイトで同じこと。節に k=1.5 と回転を含む 2 次元の変換を掛けた場面で、補間が線形の値の上で 1 回だけ起きる（線形の値で計算した見本から 1 段以内・研究の R2）。
-- `color_effects_tests.rs`（7.2・7.9）: 全 256 段のガンマの値の帯を f16 の的に描き、`present_image` を f16 の的へ描いて読み、`srgb_to_linear(v) × white_scale` と比べる（white_scale は 1.0 と 3.0）。ガンマの値から直す列（srgb の写し・`degamma_image`）は、8 ビットへ戻すと全 256 段が元の段とバイトで同じこと（7.9）と、線形の値×倍率からの絶対差の上限（`1e-3 × white_scale`）で確かめ、α 掛け済みの帯（α=0.5）を `degamma_image` に通して α が 0.5 のままで色が `srgb_to_linear × 0.5` に近いことも確かめる。WARP の Color management 効果は表で近似するため f16 の 1 ULP より粗い（research.md §12.6）。線形だけの列（`linear` の写し）の許容差は f16 の 1 ULP の幅で、テストの中で計算して出す。
+- `color_effects_tests.rs`（7.2・7.9）: 全 256 段のガンマの値の帯を f16 の的に描き、`present_image` を f16 の的へ描いて読み、`srgb_to_linear(v) × white_scale` と比べる（white_scale は 1.0 と 3.0）。ガンマの値から直す列（srgb の写し・`degamma_image`）は、8 ビットへ戻すと全 256 段が元の段とバイトで同じこと（7.9）と、WARP で線形の値×倍率からの絶対差の上限（`1e-3 × white_scale`）で確かめ、α 掛け済みの帯（α=0.5）を `degamma_image` に通して α が 0.5 のままで色が `srgb_to_linear × 0.5` に近いことも確かめる。WARP の Color management 効果は表で近似するため f16 の 1 ULP より粗い（research.md §12.6）。線形だけの列（`linear` の写し）の許容差は f16 の 1 ULP の幅で、テストの中で計算して出す。
 - 今の檻（5.1〜5.4）: emo-present の `draw_methods_warp_tests.rs`・`draw_methods_blend_warp_tests.rs`・`draw_methods_composite_warp_tests.rs`、wintf の `emit_*_tests.rs` を許容差 ±1 のまま回す。1 段より離れる画素が出た見本は、許容差を広げず、正確な値から計算し直す（5.2）。差分の描き直しと全部描いた答えのバイトの一致・上げ下げの一致は今の許容差のまま。
 - `readback_f16_tests.rs`（4.1〜4.4・4.6・4.8）: 同じ入れ物を 1 画素・全体・積んで後で受け取る読みで読み、全部の画素で同じ値。同じ座標・同じ世代の 2 回目の 1 画素の読みが GPU を読まない（`gpu_reads` が増えない）。`white_scale` を変えても読み戻しの値が同じ。
 - `format_tests.rs`（6.3・1.1〜1.3・1.7・5.7）: 入れ物・1×1 の写し先・作業用の絵・文字を焼く絵が `R16G16B16A16_FLOAT`、当たりの ID の描き先が今の 8 ビットの形式（`GetPixelFormat` で読む）。WARP の `GraphicsCore` を作り直した後も同じ（1.7）。画像の頁の形式は emo-present の既存の頁の口から読み、8 ビットであること（6.2）。
@@ -593,7 +593,7 @@ GPU のテストの置き場は tech.md の Testing のとおり: 合成の答�
 
 ### 実 GPU
 
-- `crates/wintf/tests/graphics/composite_systems_test.rs`（7.1・7.3・7.10）: 描画面が `R16G16B16A16Float` で作られ、`read_wuc_surface` を f16 の絵へ `CopySurface` して読む形に直し、読んだ scRGB の値を `linear_to_srgb` で 8 ビットに戻すと、同じ面の読み戻しの値と 1 段以内（SDR の画面の白＝1.0）。
+- `crates/wintf/tests/graphics/composite_systems_test.rs`（7.1・7.3・7.10）: 描画面が `R16G16B16A16Float` で作られ、`read_wuc_surface` を f16 の絵へ `CopySurface` して読む形に直し、読んだ scRGB の値を `linear_to_srgb` で 8 ビットに戻すと、同じ面の読み戻しの値と 1 段以内（SDR の画面の白＝1.0）。線形の値の絶対差の上限は置かない（実 GPU の効果は WARP より粗い・research.md §12.8）。
 
 ### 実機（開発者の画面）
 
