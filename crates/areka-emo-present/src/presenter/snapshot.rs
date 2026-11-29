@@ -16,19 +16,20 @@ use super::{
     TargetId,
 };
 use crate::cache::CacheEntry;
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 use crate::offscreen::{OffscreenRenderer, hardware_device};
 
 impl PresentTarget {
     /// 計画を画面の外で原寸に描く。頁の控えがまだ無ければ新しい hardware の装置で作って控える
     /// （最初の表示が画面の装置で作り直す）。描けなければ `error!` を残して理由を返す。
     fn draw_offscreen(&self, target: TargetId, plan: &DrawPlan) -> Result<ComposedSurface, String> {
+        let tone = LeafTone::of(self.emo_world.asset_space(), self.emo_world.compose_mode());
         let mut gpu = self.gpu.borrow_mut();
         let drawn = match gpu.as_mut() {
-            Some(gpu) => OffscreenRenderer::render_plan(gpu, plan),
+            Some(gpu) => OffscreenRenderer::render_plan(gpu, plan, tone),
             None => hardware_device()
                 .and_then(|device| GpuAtlas::new(&device, &self.atlas))
-                .and_then(|fresh| OffscreenRenderer::render_plan(gpu.insert(fresh), plan)),
+                .and_then(|fresh| OffscreenRenderer::render_plan(gpu.insert(fresh), plan, tone)),
         };
         drawn.map_err(|e| {
             tracing::error!(

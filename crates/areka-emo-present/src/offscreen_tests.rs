@@ -149,7 +149,8 @@ fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
         extent: Extent { w: max + 1, h: 1 },
         items: Vec::new(),
     };
-    let err = OffscreenRenderer::render_plan(&mut gpu, &plan).expect_err("描けない大きさ");
+    let err = OffscreenRenderer::render_plan(&mut gpu, &plan, LeafTone::AsIs)
+        .expect_err("描けない大きさ");
     assert!(
         matches!(
             err,

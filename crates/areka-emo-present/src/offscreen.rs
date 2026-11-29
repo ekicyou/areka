@@ -11,7 +11,7 @@ use wintf::ecs::{GraphicsCore, Visual, render_tree_offscreen, warp_d2d_device};
 
 use crate::command::{PresentError, device_err};
 use crate::draw_nodes::{DrawNodes, place};
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
 /// 画面の外の描き手。`--offline-dump`・WARP のテスト・書き出しの共通の入口。
 pub struct OffscreenRenderer {
@@ -56,18 +56,20 @@ impl OffscreenRenderer {
             self.gpu = Some(GpuAtlas::new(&self.device, atlas)?);
         }
         let gpu = self.gpu.as_mut().expect("直前に用意した");
-        Self::render_plan(gpu, &plan)
+        let tone = LeafTone::of(world.asset_space(), world.compose_mode());
+        Self::render_plan(gpu, &plan, tone)
     }
 
-    /// `gpu` の装置で計画を原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
+    /// `gpu` の装置で計画を、葉を `tone` で直して原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
     pub(crate) fn render_plan(
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
+        tone: LeafTone,
     ) -> Result<ComposedSurface, PresentError> {
         let (w, h) = (plan.extent.w, plan.extent.h);
         let mut world = World::new();
         let root = world.spawn((Visual::default(), place(0, 0, w, h))).id();
-        DrawNodes::new(root).sync(&mut world, gpu, plan)?;
+        DrawNodes::new(root).sync(&mut world, gpu, plan, tone)?;
         let device = gpu.device().clone();
         let image = render_tree_offscreen(&device, &mut world, root, (w, h), Matrix3x2::identity())
             .map_err(|e| ComposeError::Render {

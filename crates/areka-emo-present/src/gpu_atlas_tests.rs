@@ -342,3 +342,97 @@ fn leaf_of_a_picture_outside_its_page_is_empty_and_warns() {
         );
     }
 }
+
+/// 8 ビットのガンマの値 `v` を線形の値にして 8 ビットへ丸めた段。
+pub(crate) fn linear_step(v: u8) -> u8 {
+    (wintf::ecs::color::srgb_to_linear(v as f32 / 255.0) * 255.0).round() as u8
+}
+
+/// 8 ビットの線形の値 `v` にガンマをかけて 8 ビットへ丸めた段。
+pub(crate) fn gamma_step(v: u8) -> u8 {
+    (wintf::ecs::color::linear_to_srgb(v as f32 / 255.0) * 255.0).round() as u8
+}
+
+/// `bytes` の r・g・b を `step` で写した列（α はそのまま）。
+pub(crate) fn map_rgb(bytes: &[u8], step: fn(u8) -> u8) -> Vec<u8> {
+    bytes
+        .chunks(4)
+        .flat_map(|p| [step(p[0]), step(p[1]), step(p[2]), p[3]])
+        .collect()
+}
+
+pub(crate) fn assert_within_one(got: &[u8], want: &[u8], what: &str) {
+    assert_eq!(got.len(), want.len(), "{what}");
+    for (i, (g, w)) in got.iter().zip(want).enumerate() {
+        assert!(g.abs_diff(*w) <= 1, "{what}: byte {i}: got {g} want {w}");
+    }
+}
+
+#[test]
+fn leaf_tone_follows_the_asset_and_compose_pair() {
+    use areka_emo_compose::ComposeMode;
+    let table = [
+        (AssetColorSpace::Srgb, ComposeMode::U8, LeafTone::AsIs),
+        (AssetColorSpace::Srgb, ComposeMode::F16, LeafTone::Degamma),
+        (AssetColorSpace::Linear, ComposeMode::U8, LeafTone::Regamma),
+        (AssetColorSpace::Linear, ComposeMode::F16, LeafTone::AsIs),
+    ];
+    for (asset, mode, want) in table {
+        assert_eq!(LeafTone::of(asset, mode), want, "{asset:?} {mode:?}");
+    }
+}
+
+#[test]
+fn toned_leaves_are_recorded_once_and_leave_the_page_unchanged() {
+    let mut gpu = GpuAtlas::new(&warp(), &two_picture_atlas()).expect("GpuAtlas");
+    let device = gpu.device().clone();
+    let plain = gpu.leaf(ElementId(1)).expect("葉").clone();
+    let before = read_back(&device, &plain, 5, 5);
+
+    let as_is = gpu
+        .toned_leaf(ElementId(1), LeafTone::AsIs)
+        .expect("葉")
+        .as_raw();
+    assert_eq!(as_is, plain.as_raw(), "そのままは元の葉");
+    let mut raws = Vec::new();
+    for tone in [LeafTone::Degamma, LeafTone::Regamma] {
+        let first = gpu.toned_leaf(ElementId(1), tone).expect("葉").as_raw();
+        let second = gpu.toned_leaf(ElementId(1), tone).expect("葉").as_raw();
+        assert_eq!(first, second, "{tone:?}: 2 度目は控えを返す");
+        raws.push(first);
+    }
+    assert!(
+        raws[0] != raws[1] && !raws.contains(&plain.as_raw()),
+        "直し方ごとに別の列"
+    );
+    assert_eq!(gpu.uploads(), 1, "頁を上げ直さない");
+    // SAFETY: Windows API 境界。生きている頁の形式を読むだけ。
+    let format = unsafe { gpu.pages[0].GetPixelFormat() }.format;
+    assert_eq!(format, DXGI_FORMAT_B8G8R8A8_UNORM, "頁は 8 ビットのまま");
+    let after = read_back(&device, gpu.leaf(ElementId(1)).expect("葉"), 5, 5);
+    assert_eq!(after, before, "元の葉の答えは変わらない");
+}
+
+#[test]
+fn toned_leaves_read_back_at_one_to_one() {
+    let mut gpu = GpuAtlas::new(&warp(), &two_picture_atlas()).expect("GpuAtlas");
+    let device = gpu.device().clone();
+    let uv = Rect {
+        x: 3,
+        y: 1,
+        w: 3,
+        h: 3,
+    };
+    let page = expected_leaf(5, 5, uv, 2, 0);
+    let read = |gpu: &mut GpuAtlas, tone| {
+        let list = gpu.toned_leaf(ElementId(1), tone).expect("葉").clone();
+        read_back(&device, &list, 5, 5)
+    };
+    assert_eq!(read(&mut gpu, LeafTone::AsIs), page, "そのままは頁の値");
+    let degamma = read(&mut gpu, LeafTone::Degamma);
+    assert_ne!(degamma, page);
+    assert_within_one(&degamma, &map_rgb(&page, linear_step), "Degamma");
+    let regamma = read(&mut gpu, LeafTone::Regamma);
+    assert_ne!(regamma, page);
+    assert_within_one(&regamma, &map_rgb(&page, gamma_step), "Regamma");
+}

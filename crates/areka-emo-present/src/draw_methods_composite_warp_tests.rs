@@ -12,7 +12,7 @@ use crate::draw_nodes::blend_warp_tests::{
     B1, B2_ALPHA, B2_PREMUL, F, F_HALF, Point, XS, basic, columns, f2, points, premul,
 };
 use crate::draw_nodes::{DrawNodes, place};
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 use crate::offscreen::draw_methods_warp_tests::{Scene, assert_px, px};
 
 /// `replace` の面（番号）と着せ替え。全域・範囲・コマ・着せ替え（最初の element の `replace` は新しい層に読み替わるので外す）。
@@ -38,7 +38,7 @@ fn draw_with(
     let mut world = World::new();
     let root = world.spawn((Visual::default(), place(0, 0, w, h))).id();
     DrawNodes::new(root)
-        .sync(&mut world, gpu, plan)
+        .sync(&mut world, gpu, plan, LeafTone::AsIs)
         .expect("節へ写す");
     let mut q = world.query::<&mut VisualDrawContent>();
     for mut c in q.iter_mut(&mut world) {

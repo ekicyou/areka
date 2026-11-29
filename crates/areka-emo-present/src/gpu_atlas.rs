@@ -3,20 +3,23 @@
 use std::mem::ManuallyDrop;
 
 use areka_emo_atlas::{AtlasTable, ElementId};
-use areka_emo_compose::{DrawPlan, IRect, PlanItem};
+use areka_emo_compose::{AssetColorSpace, ComposeMode, DrawPlan, IRect, PlanItem};
 
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
     D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Bitmap1, ID2D1ColorContext, ID2D1CommandList, ID2D1Device,
-    ID2D1DeviceContext,
+    ID2D1DeviceContext, ID2D1Image,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 
 use wintf::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt, D2D1DeviceExt};
+use wintf::ecs::color_effects::{degamma_image, regamma_image};
 
 use crate::command::{PresentError, device_err};
 use crate::display::{DisplayFault, fault_point};
@@ -24,10 +27,31 @@ use crate::display::{DisplayFault, fault_point};
 /// 前に記録した同じ対象の装置の失敗の原因（`device_err` へそのまま渡す）。
 type Repeat = Option<(&'static str, i32)>;
 
+/// 葉を合成の色空間へ入れる直し方（素材の色空間と合成の色空間の組から決まる）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LeafTone {
+    #[default]
+    AsIs,
+    Degamma,
+    Regamma,
+}
+
+impl LeafTone {
+    /// 素材の色空間 `asset` の頁を合成の色空間 `mode` の入れ物へ描く直し方。
+    pub(crate) fn of(asset: AssetColorSpace, mode: ComposeMode) -> Self {
+        match (asset, mode) {
+            (AssetColorSpace::Srgb, ComposeMode::U8)
+            | (AssetColorSpace::Linear, ComposeMode::F16) => Self::AsIs,
+            (AssetColorSpace::Srgb, ComposeMode::F16) => Self::Degamma,
+            (AssetColorSpace::Linear, ComposeMode::U8) => Self::Regamma,
+        }
+    }
+}
+
 /// 装置ごとのアトラスの頁の GPU の絵と、絵ごとの葉の命令の列。
 ///
-/// 頁は作るときに 1 度だけ上げ、葉は初めて引かれたときに 1 度だけ記録する。装置が替わったら
-/// 捨てて作り直す。
+/// 頁は作るときに 1 度だけ上げ、葉は初めて引かれたときに 1 度だけ記録する。直した葉は、その直し方で
+/// 初めて引かれたときだけ記録する（頁は 8 ビットのまま）。装置が替わったら捨てて作り直す。
 pub(crate) struct GpuAtlas {
     device: ID2D1Device,
     dc: ID2D1DeviceContext,
@@ -35,6 +59,8 @@ pub(crate) struct GpuAtlas {
     pages: Vec<ID2D1Bitmap1>,
     leaves: Vec<Option<ID2D1CommandList>>,
     fills: Vec<((u32, u32), ID2D1CommandList)>,
+    /// `[Degamma, Regamma]` の葉。
+    toned: Vec<[Option<ID2D1CommandList>; 2]>,
     #[cfg(test)]
     uploads: u32,
     #[cfg(test)]
@@ -73,22 +99,38 @@ impl GpuAtlas {
             pages,
             leaves: vec![None; atlas.len()],
             fills: Vec::new(),
+            toned: vec![[None, None]; atlas.len()],
             #[cfg(test)]
             recordings: 0,
         })
     }
 
     /// 絵 `element` を、頁の絵の区画から縁の位置・原寸へ描く閉じた命令の列。
+    #[cfg(test)]
     pub(crate) fn leaf(&mut self, element: ElementId) -> Result<&ID2D1CommandList, PresentError> {
         self.leaf_with(element, None)
     }
 
+    /// [`Self::leaf`] を `tone` で直した列。
+    pub(crate) fn toned_leaf(
+        &mut self,
+        element: ElementId,
+        tone: LeafTone,
+    ) -> Result<&ID2D1CommandList, PresentError> {
+        self.toned_leaf_with(element, tone, None)
+    }
+
     /// 計画の絵と黒の塗りの葉を前もって全部記録する（節を触る前に、失敗し得る記録を済ませる）。
-    pub(crate) fn prepare(&mut self, plan: &DrawPlan, repeat: Repeat) -> Result<(), PresentError> {
+    pub(crate) fn prepare(
+        &mut self,
+        plan: &DrawPlan,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<(), PresentError> {
         for item in &plan.items {
             match *item {
                 PlanItem::Image { element, .. } => {
-                    self.leaf_with(element, repeat)?;
+                    self.toned_leaf_with(element, tone, repeat)?;
                 }
                 PlanItem::Fill { rect } => {
                     self.fill_with((rect.w, rect.h), repeat)?;
@@ -102,6 +144,61 @@ impl GpuAtlas {
     /// 原点から `size` の矩形を黒の不透明で塗る葉（大きさごとに 1 度だけ記録する）。
     pub(crate) fn fill(&mut self, size: (u32, u32)) -> Result<&ID2D1CommandList, PresentError> {
         self.fill_with(size, None)
+    }
+
+    fn toned_leaf_with(
+        &mut self,
+        element: ElementId,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<&ID2D1CommandList, PresentError> {
+        let k = match tone {
+            LeafTone::AsIs => return self.leaf_with(element, repeat),
+            LeafTone::Degamma => 0,
+            LeafTone::Regamma => 1,
+        };
+        let slot = element.0 as usize;
+        if self.toned[slot][k].is_none() {
+            let leaf = self.leaf_with(element, repeat)?.clone();
+            let list = self.retone(&leaf, tone, repeat)?;
+            self.toned[slot][k] = Some(list);
+        }
+        Ok(self.toned[slot][k].as_ref().expect("直前に控えた"))
+    }
+
+    /// `list` を `tone` の効果に通して等倍で記録した列。
+    fn retone(
+        &self,
+        list: &ID2D1CommandList,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<ID2D1CommandList, PresentError> {
+        let regamma = tone == LeafTone::Regamma;
+        let context = if regamma {
+            "regamma_image(atlas)"
+        } else {
+            "degamma_image(atlas)"
+        };
+        let image: ID2D1Image = list.cast().map_err(device_err(context, repeat))?;
+        let toned = if regamma {
+            regamma_image(&self.dc, &image)
+        } else {
+            degamma_image(&self.dc, &image)
+        }
+        .map_err(device_err(context, repeat))?;
+        self.record(repeat, |dc| {
+            // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
+            unsafe {
+                dc.DrawImage(
+                    &toned,
+                    None,
+                    None,
+                    D2D1_INTERPOLATION_MODE_LINEAR,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                );
+            }
+            Ok(())
+        })
     }
 
     fn fill_with(
