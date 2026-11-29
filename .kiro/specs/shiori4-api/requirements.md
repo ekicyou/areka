@@ -44,7 +44,7 @@
   - 試験用の v4 DLL と、helper の中身を試験のプロセスの中で回す道。
   - `crates/shiori-host32-host/src/client.rs` の `IShiori` への写像を述べる古い注釈の書き直し。
 - **Out of scope**:
-  - 問い合わせ・post・log に答える中身（`getproperty`／`setproperty` → sylphya の `Kvs::set`・`rule_of`、post の `SEND`／`NOTIFY` → kanade、log → tracing）、kanade の待ちの列（`nobreak` の SEND・OnHostComplete の応答）、再生の終わりで出す完了、post から起きた要求に付ける `SenderType: internal`・`SecurityLevel: local`（すべて `shiori4-host-requests`）。
+  - 問い合わせ・post・log に答える中身（`getproperty`／`setproperty` → sylphya の `Kvs::set`・`rule_of`、post の `SEND`／`NOTIFY` → kanade、log → tracing）、kanade の待ちの列（`nobreak` の SEND・OnHostComplete の応答）、再生の終わりで出す完了、post から起きた要求に付ける `SenderType: internal`・`SecurityLevel: local`（すべて `shiori4-host-requests`）。post の完了（OnHostComplete）は ② が普通の要求として送るので、本 spec は親から helper への完了の札を足さない。
   - COM の面（`crates/shiori-abi/`）・試験用の COM の DLL（`crates/shiori4-testdll/`）・`shiori_inproc*.rs`・`ShioriWiring::InProc` とその試験の撤去、封筒 `doc/shiori/fragments/_shared.toml` の書き換え、`doc/COMPAT_ARCHITECTURE.md` §5 と roadmap の技術の要約の書き直し（すべて `shiori4-com-retire`）。本 spec はそれらを消さない。
   - SHIORI4 の ABI と host-protocol の中身を決めること（正本は shiori4）。
   - SHIORI/3.0 の書き出しの DLL の要求と応答の運び方（変えない）。32bit の SHIORI/3.0 の道のプロパティの輸送（`property-ipc-transport`）。
@@ -96,7 +96,7 @@
 
 #### Acceptance Criteria
 1. The areka shall v4・v3 互換モードの DLL も helper のプロセスで読み、areka の本体のプロセスでは SHIORI の DLL を読まない（同じプロセスで動かす製品の道・設定の項目を作らない）。
-2. The areka shall v4 の helper のプロセスを SHIORI/3.0 の helper と同じ環境で起こす＝カレントディレクトリはゴーストの `ghost/master`・親のプロセスが終われば一緒に終わる・同じ終わらせ方。
+2. The areka shall v4 の helper のプロセスを SHIORI/3.0 の helper と同じ環境で起こす＝カレントディレクトリはゴーストの `ghost/master`・親のプロセスが終われば一緒に終わる・同じ終わらせ方・SHIORI の DLL が依存する DLL を同じ順で探す（DLL の置き場を先に探す）。
 3. When helper が v4・v3 互換モードの DLL の `load` を呼ぶとき, the areka shall フォルダのパスを「絶対パス・OS の区切り・末尾に区切りあり・UTF-8」の形で渡す（shiori4 の abi-conventions の決まり）。
 4. When v4 の道の `load` のパスの形を入れた直後, the areka shall 今ある検体のゴースト（その時点の検体・SHIORI/3.0 の道）が今までどおり起動することと、試験用の v4 DLL が渡された形のパスを受け取ることを確かめる。
 5. The areka shall helper の中で、SHIORI を呼ぶのを 1 つの決まったスレッドからだけ行う（shiori4 のスレッドの規約）。
@@ -139,7 +139,7 @@
 #### Acceptance Criteria
 1. The areka shall shiori4 の 3 クレート（`shiori4_abi`・`shiori4`・`shiori4_host`）を同じ版（0.1 系）で使い、版をワークスペースの 1 か所に持つ。0.0.x を混ぜない。
 2. The areka shall SHIORI4 の ABI・host-protocol・DLL の名前の決まりの語を areka の文書へ写さず、shiori4 の正本を参照する。
-3. The areka shall shiori4 の 3 クレートの追加に伴う第三者のライセンスの表記を配布物の表記に追随させる。
+3. The areka shall shiori4 の 3 クレートの追加に伴う第三者のライセンスの表記を配布物の表記に追随させ、ライセンスの検査と表記の生成が許すライセンスの表に、新しく入る依存のライセンス（shiori4_host が引く `libloading` の ISC）を足す。
 
 ### Requirement 9: 今ある道を壊さない
 **Objective:** As a 利用者, I want 今動いている SHIORI/3.0 のゴーストが本 spec の後も同じように動くこと, so that 読み込みの道の追加で今のゴーストが壊れない
