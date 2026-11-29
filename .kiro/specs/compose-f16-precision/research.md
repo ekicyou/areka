@@ -207,3 +207,44 @@
 - [D2D1_RENDERING_CONTROLS (d2d1_1.h)](https://learn.microsoft.com/en-us/windows/win32/api/d2d1_1/ns-d2d1_1-d2d1_rendering_controls) — 途中の精度の既定と、`UNKNOWN` のとき入力の最も高い精度になること。
 - [Supported Pixel Formats and Alpha Modes](https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes) — DC が `R16G16B16A16_FLOAT` を受けること・`IsDxgiFormatSupported`・透明の的での文字はグレースケール。
 - windows 0.62.2 のソース（`C:\rust\cargo\registry\src\index.crates.io-*\windows-0.62.2`）: `ID2D1DeviceContext::SetRenderingControls`（Direct2D/mod.rs 4958 行）・`IsDxgiFormatSupported`（4904 行）・`D2D1_RENDERING_CONTROLS`（1656 行）・`D2D1_BUFFER_PRECISION_16BPC_FLOAT`（403 行）・`DXGI_FORMAT_R16G16B16A16_FLOAT`（Dxgi/Common/mod.rs 100 行）。
+
+## 10. 設計の段の調べと決め（2026-11-29・`/kiro-spec-design -y`）
+
+- 調べの種類: light（今ある口を広げる形）。ただし色の変換と HDR の明るさは外の文書を読んだ。サブエージェント 3 本（wintf の描く道・シェルの descript と描画面の木・Microsoft Learn）。使ったスキルの決まり: `kiro-spec-design` の design-principles・discovery-light・synthesis・review-gate。
+
+### 10.1 コードの実物で分かったこと
+
+- `render.rs` は `SurfaceComposite::new(&shared_dc, size)` の直後に `SurfaceGraphics::note_composite_created()` を呼ぶ。これは wintf の持ち物なので、作りたての入れ物へ尺度と白の倍率を写せる＝`render.rs` に触らず、作った回から正しく描ける（1 フレーム遅らせない）。
+- 描き直しの合図は `Changed<SurfaceGraphicsDirty>` だけ。`damage::plan` は `presented` が偽なら写しだけ（PresentOnly）を返す＝白だけが変わったときは `presented` を偽にして写し直せる。尺度が変わったときは入れ物を捨てれば全部描き直す。
+- `copy_to` は `enqueue_in` の読み戻しも使っている。写しに色の変換を入れるので、読み戻しには色を変えない別の口（`draw_intermediate`）が要る。
+- `GroupWork::take` は `create_bitmap` を使わずに自前で `B8G8R8A8_UNORM` を書いている。形式の書き漏れを防ぐため、形式は `color.rs` の定数だけを引く。
+- シェルの `descript.txt` は emo-present の `shell_target.rs`（390〜411 行）が自分で読んで `seriko.use_self_alpha` を取っている。`areka-parsers` の `shell/{model,decode}.rs` は surfaces.txt の読みで、emo-atlas の `manifest.rs` も descript を読まない＝`animated-image-import` の持ち場に触らずに鍵を読める。
+- 着せ替えは `emo-surface`（描画面の木の根）を作り直す（`replace.rs`→`show.rs`→`mount.rs`）。根に component を付ければ、新しい根は最初から新しい尺度を持つ。窓の entity には文字の描画面（別の根）もぶら下がるので、窓には付けない。
+- `EmoWorld` は `shell_target.rs` で作られ、presenter の target が持ち、画面の外の写し（`snapshot.rs`）もそこから描く＝尺度を `EmoWorld` の欄に載せれば、`author_dpi` のように runtime を通して運ぶ道を作らずに済む。
+- windows 0.62.2 の今の機能で、`CLSID_D2D1ColorManagement`・`CLSID_D2D1WhiteLevelAdjustment`・`CreateColorContextFromDxgiColorSpace`・`DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709`・`DirectXPixelFormat::R16G16B16A16Float`・`IDXGIOutput6` は使える。`DisplayConfigGetDeviceInfo`（`Win32_Devices_Display`）と `DisplayInformation`（`Graphics_Display`）は機能が無い。`IDisplayInformationStaticsInterop` は 0.62.2 に無い。
+- wintf は `WM_DISPLAYCHANGE` を `App::mark_display_change()` で受けている。`WM_SETTINGCHANGE` の受け手は無い。`MonitorFromWindow` は wintf で使っていない。
+
+### 10.2 外の文書で分かったこと
+
+- DWM は HDR のとき f16 の scRGB（線形・1.0＝80 nit）で重ねる。DWM が SDR の白の明るさを自分で掛けるのは 8 ビットの面だけで、f16 の面の SDR の内容はアプリが SDR の白÷80 を掛ける（[White level adjustment effect](https://learn.microsoft.com/en-us/windows/win32/direct2d/white-level-adjustment-effect)・[high dynamic range](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range)）。SDR の画面では f16 の面は [0,1] に切られる。
+- `DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709` は sRGB の区分の式（線形の区間＋2.4 乗）で実装する前提（[DXGI_COLOR_SPACE_TYPE](https://learn.microsoft.com/en-us/windows/win32/api/dxgicommon/ne-dxgicommon-dxgi_color_space_type)）。DXGI の色空間の color context は Color management 効果の BEST でだけ使える（[CreateColorContextFromDxgiColorSpace](https://learn.microsoft.com/en-us/windows/win32/api/d2d1_3/nf-d2d1_3-id2d1devicecontext5-createcolorcontextfromdxgicolorspace)）。BEST は機能レベル 10_0 以上と浮動小数の途中が要る（[Color management effect](https://learn.microsoft.com/en-us/windows/win32/direct2d/color-management)）。
+- SDR の白の明るさは `DisplayConfigGetDeviceInfo` の `DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL`（`SDRWhiteLevel / 1000 × 80` nit・[DISPLAYCONFIG_SDR_WHITE_LEVEL](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-displayconfig_sdr_white_level)）。
+- Win32 には Advanced Color の変化を受ける仕組みが無いと HDR の文書は書く（毎フレーム `IsCurrent` を見る案は採らない）。`DisplayInformation::GetForWindow` の `AdvancedColorInfoChanged` は Windows 11 22621 から（[GetForWindow](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.display.interop/nf-windows-graphics-display-interop-idisplayinformationstaticsinterop-getforwindow)）。SDR の白の滑り棒の通知は公式の文書に無い。
+- D2D の `_SRGB` の絵を描くときに線形へ直すかは文書に無い（ガンマを外す道に使わない）。`bufferPrecision` が `UNKNOWN` のときの途中は入力の最も高い精度、入力が無いときは的の精度（[Precision and clipping in effect graphs](https://learn.microsoft.com/en-us/windows/win32/direct2d/precision-and-clipping-in-effect-graphs)）。新しい DC の既定値と層の精度は文書に無い。
+
+### 10.3 決め（synthesis）
+
+- **一般化**: 形式・色の尺度・変換を `color.rs` の 1 か所にまとめた。描画面の `SURFACE_FORMAT` は将来の 3D のスワップチェーンが引く値と同じ（要件 7.8）。読み戻しの 3 つの読みは同じ `to_bgra8` を通す（要件 4.4）。
+- **作るか使うか**: 色の変換は D2D の組み込みの効果（Color management・White level adjustment・2D affine transform）を使い、自前の shader は作らない（shader の道具と組み込みの手間が要り、公式の HDR の手本も同じ効果の列を使う）。読み戻しの 8 ビットへの直しは CPU の短い関数（読み手が CPU で受ける値で、GPU で 8 ビットの絵へ描く形は読み戻し用の 8 ビットの絵と 2 つ目の丸め方を足す）。f16 の読み解きは依存を足さずに書く。
+- **簡単にした所**: 作業用の絵の形式は描き先に合わせず、いつも f16（分かれ道を作らない・テストの的を f16 に直す）。白の効果は SDR でも倍率 1.0 で通す（列を 1 つにする）。HDR かどうかと SDR の白は同じ OS の口（DisplayConfig）から読み、DXGI の出力を使わない。尺度は runtime を通さず `EmoWorld` の欄で運ぶ。
+- **採らなかった形**: 読み戻しを GPU で 8 ビットの絵へ描いてから読む形（研究 §4.2 の B・要件 4.4 が「途中の入れ物を 1 回だけ丸めた値」に決まったので CPU で直す A が一次）。窓の entity に尺度を付ける形（窓の下の文字の描画面まで `linear` になる）。`linear` の節の絵を `_SRGB` の見方で読む形（文書に無い・画像の頁を触る）。毎フレーム `IsCurrent` を見る形（プッシュの決まりに反する）。
+
+### 10.4 ウェーブの約束との突き合わせ
+
+- 触らない約束のファイル（`render.rs`・`mcp/dump_surface.rs`・`mcp/dump_balloon.rs`・`gpu_atlas.rs`・`draw_nodes.rs`）は触らずに済む。`animated-image-import` の `shell/{model,decode}.rs`・`manifest.rs` も触らない。
+- **越える所は 1 つ**: workspace の `Cargo.toml` に windows の機能 `Win32_Devices_Display` を足す（SDR の白の明るさを読む口が要る）。crate は増えず `Cargo.lock` は変わらない。同じウェーブで workspace の `Cargo.toml` を触る `shiori4-api` のセッションと触る順を相談する（設計の OPEN QUESTION 1）。
+- `doc/COMPAT_ARCHITECTURE.md` の §8 は `animated-image-import` も行を足す（約束の外・着地の順の相談・OPEN QUESTION 3）。
+
+### 10.5 残る測り（実装の最初の段）
+
+- R1 新しい DC の既定の精度・`PushLayer` の層の精度（WARP）。R2 単位の変換で頁の画素が 1 対 1 で並ぶか（WARP）。R3 f16 の的での文字のぼかし（WARP）。R4 白の効果の性質の組と倍率（WARP）。R5 f16 の `CPU_READ` の写し先（WARP）。R6 効果を WUC の DC で作って描けるか（実 GPU）。R7 DWM が f16 の描画面を scRGB として読み、SDR の画面で今と 1 段以内か（実 GPU）。R8 SDR の白の滑り棒で届く通知（実機の HDR の画面）。

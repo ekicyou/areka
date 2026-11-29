@@ -1,16 +1,16 @@
 {
   "feature_name": "compose-f16-precision",
   "created_at": "2026-11-29T08:11:49Z",
-  "updated_at": "2026-11-29T08:11:49Z",
+  "updated_at": "2026-11-29T09:11:16Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
