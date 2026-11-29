@@ -85,20 +85,16 @@
 - 鍵（名前）は今のフォルダ名と同じ扱いにする。新しい見分けの鍵は作らない。
 - 段: その他。規模の見込み M（8〜12）。
 
-## 2026-10-31 棚卸㉜の再測定（main d374f901）
-- **前提の変化**: 棚卸㉙の後に `readonly-mode`（10-24）と `default-balloon-selfmade` が着地し、v0.1.0 で重なる相手は `popup-menu-shell-look`（`package/resolve_shell.rs`・裁定待ち）だけになった。`readonly-mode` は、更新を断ってゴーストへ知らせる形を `crates/areka/src/update/readonly_refusal.rs` に入れた（成否の欄が空の `OnUpdateResultEx` → `OnUpdateResult`）＝エイリアスのゴーストの更新を断るときの知らせ方の前例。要件の議題「ukadoc の更新の失敗イベントから選ぶ」は、この形に寄せるかの 1 件に縮む。`install-before-boot`（10-31）の起動前のインストールも `install/destination.rs` の `install_into` を通る＝書き込みを断る分岐をそこに置けば起動前の道にも効く。
-- **触るファイル**: `crates/areka-ghost/src/catalog_roots.rs`（307 行・`union` 223 行目・`balloons_for` 156 行目）・`catalog.rs`（487・`RootMark` 34 行目・`scan_shells` 193 行目）・`crates/areka/src/roots/mod.rs`（54）と新しい読み手・`crates/areka-sylphya/src/persist/{mod,format}.rs`（496・595）・`crates/areka/src/install/destination.rs`（215・`running_root` 68 行目）・`update/desk.rs`（706）か `update/readonly_refusal.rs` の隣・シェルの場所を組む 3 か所（`scan_shells`・`crates/areka/src/boot_resolve.rs` の `decide_boot_shell` 416 行目・`crates/areka-parsers/src/package/resolve_shell.rs` 29 行目の `SHELL_ROOT`）・`Temporary` の守りの 5 か所（印を並べるとき）・`dist/README.txt`（自分の行）。1,000 行に近いものは無い。
-- **規模**: 10〜14 タスクのまま。
-- **先に要るもの**: 働きの上では無し（置き場の列で前に居た `user-data-root` は着地済み＝列の先頭）。人の手・静かな机・前後の全体テストの比べ・依存の追加・emo-text の新しいファイルは要らない。
-- **重なり**: `shell-scale-linkage` とは 0。v0.1.0 では `popup-menu-shell-look`（`resolve_shell.rs`）だけ。版に縛らない列では `config-parse-diagnostics`（`catalog.rs`・`package/`）。余力の枠の `multi-ghost-runtime` とは `persist/`・`roots/`・`boot_resolve.rs`。
-- **版の席**: 見立ての上限 14 が空き席の上限 10 を超える＝v0.1.0 の間は隙間に入れない。
-- **優先度の区分**: A（開発者「特定のディレクトリを、特定 ID のゴースト・シェル・バルーンとしてエイリアス出来たら便利」）。
-- **要件定義のモデル**: Opus（今ある口の手前に段を 1 枚足すだけ・隠す形〔`balloons_for` の `Hidden`〕・書かない守り〔`Temporary`〕・更新を断る形〔`readonly_refusal.rs`〕の前例が在る）。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**:
-  - バルーンを探す順が 3 段（エイリアス・ゴーストの中・置き場の並び）になり、エイリアスとゴーストの中のどちらを上にするかが決まっていない＝要件の議題（棚卸㉙から持ち越し。`balloons_for` は置き場の和 `list_balloons` を呼ぶので、和の先頭に混ぜると「ゴーストの中が上」になる）。
-  - 本文 Problem の 2 つ目（起動の引数のパスは目録の外）は古い（`--ghost <パス>` は親を `RootMark::Temporary` の置き場として先頭に足す・棚卸㉘）。本文 15 行目の「着地の後は…前提」は今は事実。
-
 ## `ghost-switch-balloon-fallback` からの申し送り
 - `boot_config::resolve_balloon_for_ghost` の `Err(NoBalloon)` が、新しい最後の段 `resolve_balloon_or_last_resort` の唯一の入口になった（切り替えは今のバルーン `BalloonRoute::Kept`、起動は既定のゴーストのバルーン `BalloonRoute::DefaultGhost`）。候補の集め方を変えて `NoBalloon` を返す条件が変わるなら、`boot_config_last_resort_tests.rs` と `ghost_switch_last_resort_tests.rs` を見直す論点になる。
 - 最後の段の経路は前回のバルーンを書かない（`BalloonRoute::writes_memory`）。参照: completed/ghost-switch-balloon-fallback の design.md「Revalidation Triggers」。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: 起動と置き場の解決は `crates/areka-session` へ移った（`boot_resolve.rs` 774 行・`decide_boot_shell` 424 行目・`roots/{mod,resolve}.rs`）。本文と前の測りの `crates/areka/src/boot_resolve.rs`・`crates/areka/src/roots/mod.rs` は古い。App の記憶は `sylphya-sqlite-kvs` で sqlite へ移り、`sylphya.toml` は層を初めて使うときに一度だけ取り込む形になった（`crates/areka-sylphya/src/store/import.rs`）。手で書く道は `mcp-set-property` の `set_property` になった＝Desired Outcome 4 の「`sylphya.toml` に手で書く」は、鍵の表に行を足して `set_property` と環境変数で書く形へ読み替える（要件の議題）。`ghost-alias-file` はシェルの `alias.txt`（面の別名）を読む仕組みで、この spec の「エイリアス」とは別もの＝要件では語を分ける。
+- **触るファイル**: `crates/areka-ghost/src/catalog_roots.rs`（301・`balloons_for` 156・`union` 221 行目）・`catalog.rs`（499・`RootMark` 33・`scan_shells` 192 行目）・`crates/areka-session/src/{roots/mod.rs, roots/resolve.rs, boot_resolve.rs}`・`crates/areka-sylphya/src/store/import.rs` と鍵の表・`crates/areka/src/install/destination.rs`（216・`running_root` 68 行目）・`update/desk.rs`（739）か `update/readonly_refusal.rs`（51）の隣・`crates/areka-parsers/src/package/resolve_shell.rs`（211・`SHELL_ROOT` 27 行目）・`dist/README.txt`（自分の行）。1,000 行に近いものは無い。
+- **規模**: 10〜14 のまま。
+- **先に要るもの**: 働きの依存は無い（先頭）。重なり: `shiori4-api`（`resolve_shell.rs`・起動の結線に触れるなら `crates/areka-session/src/{boot_config,ghost_session}.rs`）・`config-parse-diagnostics`（`catalog.rs`・`package/`）・`multi-ghost-runtime`・`master-folder-resolve`（置き場の探し方）。依存の追加・emo-text の新しいファイル・人の手・静かな机は要らない。
+- **優先度の区分**: A のまま。
+- **要件定義のモデル**: Opus のまま（隠す形・書かない守り・更新を断る形の前例が在る）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: バルーンを探す順が 3 段（エイリアス・ゴーストの中・置き場の並び）になり、エイリアスとゴーストの中のどちらを上にするかが決まっていない＝要件の議題。本文 Problem の 2 つ目（起動の引数のパスは目録の外）は古い（`--ghost <パス>` は親を `RootMark::Temporary` の置き場として先頭に足す）。

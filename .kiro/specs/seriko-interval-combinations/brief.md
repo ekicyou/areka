@@ -111,13 +111,12 @@
 
 - `bind+random` の着せ替えは、再生していないあいだ pattern0 を静的に描かない（件 26・閉じた目が残った件）。この決まりは今 `crates/areka-emo-compose/src/bind_steps.rs` の `push_bind_contribution` が `Interval::BindRandom` だけを見て当てている（main に入った `seriko-pattern-calls` が同じ決めを取り込んだ）。議題 1 で `bind+runonce`・`bind+periodic` などを新しい `Interval` の値として採るなら、その値にも「再生していないあいだ pattern0 を描くか」を決めて同じ所へ足す（SSP で測って決める）。黙って純 `bind` と同じ扱いにすると、2 コマ目以降の絵が静的に残る形の取りこぼしになりうる。
 
-## 2026-11-16 棚卸㊳の再測定（main 715f5819）
-- **前提の変化**: 棚卸㉛の後に `audit-seriko`（PR#427）・`audit-parsers-sakura`（#428）・`audit-emo-compose`（#430）・`audit-emo-atlas`（#451）が触るファイルを直した。`looper.rs` 993→896・`parts.rs` 973→850 で行の余裕は戻り、`table.rs` は 929→969。棚卸㊲の後（C20）には触るファイルの変化は無い。
-- **古くなった位置**: `bind+random` の着せ替えが再生していないあいだ pattern0 を静的に描かない決まりは、今は `bind_steps.rs` でなく `nesting.rs` 162 行目（`Interval::BindRandom { .. }`・欄を持つ形になった）。`bind_steps.rs` は純 `bind` だけを見る。読み手の `normalize_interval` は `crates/areka-parsers/src/shell/decode.rs` 453 行目、`is_always_interval` は `nesting.rs` 57 行目、`is_bind_interval` は `plan.rs` 788 行目。
-- **触るファイル**: 合成の `plan.rs`（844）・`nesting.rs`（530）・`plan_always.rs`（92）・`plan_extent.rs`（240）・`bind_steps.rs`（180）と兄弟のテスト、seriko の `table.rs`（969）・`parts.rs`（850）・`looper.rs`（896）と兄弟のテスト。数値つきの組み合わせを採るなら `shell/decode.rs`（680）とそのテスト。台帳 `assets.toml` の `always:1` の行・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **規模**: 5〜8 タスク（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。
-- **先に要るもの**: 働きの依存は無い。シェルの element の列で `extent-element-offset`・`animated-image-import`・`collisionex-regions`（v0.2.0）の後。同じウェーブに置かない相手は `seriko-script-triggers`・`seriko-trigger-lottery-gaps`・`seriko-talk-clock-fidelity`（seriko の 3 ファイル）・`draw-methods-canon`・`element-clipping-option`（`plan.rs`）。合成の `plan.rs`・`nesting.rs`・`plan_always.rs` は v0.2.0 の描画メソッドの作り直し（`draw-methods-canon`）が触る＝v0.2.0 の間は版に縛らない列から挟まない。新しい組み合わせで「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめが残る。
-- **優先度の区分**: A のまま（開発者 10-05「口パクの `talk` が動かない」）。
-- **要件定義のモデル**: Opus のまま（棚卸㉛の理由のとおり）。
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: 列で前に居た `extent-element-offset`（`plan_extent.rs`）・`draw-methods-canon`・`draw-methods-blend`（`plan.rs` ほか）・`collisionex-regions`・`seriko-talk-clock-fidelity` は着地した。`plan.rs` は 844→882 行、`shell/decode.rs` は 680→771 行（`ghost-alias-file`・`draw-methods-blend`）。位置は `normalize_interval` が `decode.rs` 514 行目、`is_bind_interval` が `plan.rs` 826 行目（`is_always_interval` は `nesting.rs` 57 行目、`bind+random` の決まりは `nesting.rs` 162 行目のまま）。
+- **触るファイル**: 合成の `plan.rs`（882）・`nesting.rs`（530）・`plan_always.rs`（94）・`plan_extent.rs`（240）・`bind_steps.rs`（191）と兄弟のテスト、seriko の `table.rs`（969）・`parts.rs`（847）・`looper.rs`（875）と兄弟のテスト。数値つきの組み合わせを採るなら `shell/decode.rs`（771）。台帳 `assets.toml` の `always:1` の行・`doc/COMPAT_ARCHITECTURE.md` §8。依存の追加・emo-text の新しいファイルは無い。
+- **規模**: 5〜8 のまま（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。
+- **先に要るもの**: 働きの依存は無い（先頭）。同じウェーブに置けない相手は `animated-image-import`（seriko の `table.rs`・`parts.rs`、合成の `nesting.rs`・`plan_extent.rs`）・`element-clipping-option`（seriko の `table.rs`、合成の `plan.rs`・`plan_extent.rs`）・`seriko-script-triggers`・`seriko-trigger-lottery-gaps`（seriko の列）。合成の 4 ファイルは v0.2.0 の改造（合成と描画の道）の中＝v0.2.0 の間は挟まない。新しい組み合わせで「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめが残る。
+- **優先度の区分**: A のまま。
+- **要件定義のモデル**: Opus のまま。
 - **分割の案**: なし。
-- **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6092 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考の「駆動する 3 つの語」「2 語だけ」も残る（台帳で 9 か所）。
+- **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6091 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考（7076〜7077・7707〜7708・7944〜7945 行目）の「駆動する 3 つの語」「2 語だけ」も残る。

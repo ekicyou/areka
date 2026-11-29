@@ -4627,3 +4627,120 @@ Opus
 7. **空き 2 席は空けたまま**（版に縛らない割り込みの条件を満たすものが無い）: 割り込みの上限は C28 で一番大きい `sylphya-sqlite-kvs` の下限の 20 タスク。`doc-compat-architecture-rename` は `doc/COMPAT_ARCHITECTURE.md` に行を足す spec（`draw-methods-canon`・`balloon-script-offset-align`）と並べられない。`dev-folder-alias`・`shell-companion-balloon`・`config-parse-diagnostics` は `sylphya-sqlite-kvs` と（`boot_resolve.rs`・`areka-ghost` の `runtime.rs`）、kanade の `msg.rs`・`schedule/` に触るもの（MCP の 3 本・`balloon-break-position`・`dressup-change-events`）は `talk-script-metadata` と重なる。文字とバルーンの後続は `balloon-text-visual-tree` の作り直しを待つ。`clippy-199-lints`・`background-result-tick-wake` は wintf と dola に触る。ほかは棚卸㊴〜㊸で外した理由（静かな机か実機が要る・頭でない・上限を越える）が、この差分で動いていない。
 8. **その先の C29〜C31 を組み直した**（「その先のウェーブ」）: C29＝`balloon-text-visual-tree`・`ghost-switch-balloon-fallback`・`mcp-set-property`・`draw-methods-blend`・`ghost-alias-file`／C30＝`instant-to-interrupt-ticks`・`element-clipping-option`／C31＝`compose-f16-precision`・`shiori4-api`。v0.2.0 の着地は、移行の本体と保留の `tick-gate-adoption` を数えずに約 4 ウェーブ（C28〜C31）。見込みの 3 ウェーブの中に `/release` は来ない。**モデル**: Fable は `sylphya-sqlite-kvs` の 1 本（何人もの書き手が 1 つのファイルへ書く順序と待ちの保証を新しく設計する）。`draw-methods-canon` は Opus へ下げた（CPU か GPU かの分かれ目は GPU に決まり、節ごとの合成の決まりと GPU の当たり判定の前例が着地している＝新しい境界も並行の設計も無い）。
 9. **開発者の決め**: ⑴ windows-rs の移行は、上流の 0.101 系の crates.io への公開を待ち、出てから全部のクレートを一気に入れ替える（段階の移行はしない＝案 A・案 B はどちらも取らない・移す動機の一つは、areka から windows-reactor を使えることをはっきりさせること）。先進坑の判定の欄は、公開の版で記録を確かめ直すときに埋める。 ⑵ v0.2.0 を待たせる版の外の spec は v0.2.0 で済ませる＝`extent-element-offset`・`animated-image-import`（`element-clipping-option` が待つ）・`property-query-channels`（`shiori4-api` が待つ許可の表）・`background-result-tick-wake`（`tick-gate-adoption` が待つ）の 4 本を v0.2.0 へ移した（v0.2.0 は 20 本・C29〜C31 の見込みに入れた）。 ⑶ `talk-anchor-interrupt-ticks` のフォルダを消した。 ⑷ `crates-io.yml` に時間の上限を足した。 ⑸ 根の `scratch_expect.bak` を消した。本体の `menu/shortcut.rs` を見直しの範囲に入れるかの件は、見直しが全部着地したので閉じた。
+
+## 2026-11-29 棚卸㊻退避（`roadmap.md` から逐語で移した・main `23083eb1`）
+
+### 旧「ウェーブ編成」の節（表・開始コマンド・その先のウェーブ）
+
+## ウェーブ編成（着手順の正本・2026-11-28 棚卸㊺）
+
+> 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 5 つだけ＝表の末尾への追記（`doc/COMPAT_ARCHITECTURE.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**。文書だけの段は置かない。
+> **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 8 本**取る。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
+> **版の段が最上位の物差し（2026-10-15 開発者・`/kiro-discovery`「版の段」・2026-10-16 改め）**: **今の版（まだ公開していない最も若い版）が残っているあいだ、後の版の spec はウェーブに入れない**（2026-10-16 開発者「ゴールが近いので他の版の割り込みは避けて」）。空いた席に入れてよいのは「版に縛らない」列のうち、今の版の着地までのウェーブ数を増やさないものだけ（同日・開発者「版に含めてもよいが、その場合、0.0.3 の着地（ウェーブ数）が増えることのないように」）＝先頭で、今の版の spec と触るファイルが重ならず、今の版が使う 1 本だけの席を取らず、見立ての上限がそのウェーブで一番大きい今の版の spec の下限以下で、人や外の待ちも、静かな机も、前後の全体テストの比べも要らないもの（判定の正本は `/kiro-next` のスキルの「Version gate」）。迷ったら席は空けておく。今の版の中は上の並び順の決まりで並べ、先頭を全部取ってから、空いた席を版に縛らない列の先頭（同じ並び順）で埋める。版に縛らない列の後続は待つ相手が着地してから・v0.2.0 の間は改造に触れないものだけ（「版の段」の注意）。
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C29 は空き・見込みの C30 は `instant-to-interrupt-ticks`（時刻の型を使う 7 つの crate に `dola` を足す）・C31 は空き ⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C29 は `balloon-text-visual-tree`・見込みの C30・C31 は空き。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C29**（8 本・v0.2.0 7 本＋割り込み 1 本・Fable 0・Opus 8） | ① ✅ `balloon-text-visual-tree`（11-29 着地）（A・16〜20・バルーンの文字の層を描画の木へ移す・emo-text の席・ぶら下がる＝`instant-to-interrupt-ticks`・`compose-f16-precision`）② ✅ `draw-methods-blend`（11-29 着地）（A・9〜13・`blend-*` の描画メソッドを D2D で描く・ぶら下がる＝`animated-image-import`・`compose-f16-precision`）③ ✅ `ghost-alias-file`（11-29 着地）（B・6〜10・シェルのフォルダの `alias.txt` を読む・ぶら下がる＝`animated-image-import`・`element-clipping-option`）④ ✅ `extent-element-offset`（11-28 着地）（B・3〜6・外形が element定義の X,Y を数える・ぶら下がる＝`animated-image-import`・`element-clipping-option`）⑤ ✅ `ghost-switch-balloon-fallback`（11-29 着地）（B・3〜6・切替先にも置き場にもバルーンが無くても今のバルーンで続ける・ぶら下がる＝`instant-to-interrupt-ticks`・`shiori4-api`）⑥ ✅ `mcp-set-property`（11-29 着地）（A・4〜7・MCP の `set_property` で KVS に名前で書く）⑦ ✅ `property-query-channels`（11-29 着地）（C・7〜10・`\![set,property]`・`%property[…]`・ぶら下がる＝`shiori4-api`）⑧ 割り込み ✅ `emo-balloon-merge-log-overlap`（11-28 着地）（C・3〜5・バルーンの 2 層マージの記録が 2 行ずつ出る残り・版に縛らない） | 下の塊 | 触るファイル＝① emo-text の `src/{surface,surface_window_child,marker_surface,actor_present,actor_scroll,draw,actor,lib}.rs`・`src/viewbox_draw*.rs`（`viewbox_draw_decoration_tests.rs` 966 行＝上限の近く）・`tests/{support/mod,attach_wiring_test}.rs`・`examples/emo-text-layer/drive.rs`・emo-present の `mount.rs`・`crates/areka-runtime/src/frame/{attach,wiring,drain_resnap}.rs` とその兄弟のテスト・本体の `mcp/dump_balloon.rs`・`runtime_tests/frame_attach_carry_tests.rs` ② emo-compose の `{method,draw_plan,plan_mix}.rs` とそのテスト・`log_firing_tests.rs`・emo-present の `draw_nodes.rs`（新しい WARP のテストのファイル）・`shell_target_element_base_tests.rs`・seriko の `table.rs`（969 行・期待の 1 か所）・網羅台帳の 57 行（要れば wintf の `draw_content.rs`・`draw/emit.rs`） ③ `crates/areka-parsers/src/shell/{decode,model}.rs` とその兄弟のテスト・emo-present の `shell_target.rs`（941 行＝呼び口だけ）・emo-compose の `{world,fold}.rs`・seriko の `{resolve,skin_facts}.rs`・`crates/areka-runtime/src/{assets,shell_box_assets}.rs` ④ emo-compose の `plan_extent.rs` とそのテスト 3 本（期待が動けば `golden_tests_frame_extent_tests.rs`・emo-present の `shell_target_emo2_tests.rs`・areka-placement の `measure_*_tests`）・emo-present の `screen_offscreen_gpu_tests.rs` ⑤ `crates/areka-session/src/{ghost_switch,boot_config,boot_resolve}.rs`（`ghost_switch.rs` 968 行＝足す分は解く側へ）とその兄弟のテスト・本体の `tests/startup_install_real_run.rs` ⑥ `crates/areka-mcp/src/tools/`（新しい `set_property.rs`・`mod.rs`・`tools_own_tests.rs`）・`crates/areka-mcp/src/handler.rs`・本体の `mcp/`（新しい `set_property.rs`・`mod.rs`）・`doc/ssp-mcp/areka-tools.md`（自前の道具の節） ⑦ `crates/areka-parsers/src/sakura/lexer.rs`（要れば `sakura/decode.rs`）・`crates/areka-sakura/src/{sysvar,compile}.rs`・`crates/areka-ghost/src/{sylphya_wiring,lib,runtime}.rs`＋新しい書き手のファイル・`crates/areka-runtime/src/{consumer_ledger,consumer_ledger_test_support}.rs`・本体の `runtime_tests/consumer_ledger_agreement_tests.rs` ⑧ emo-present の `balloon.rs`・`crates/areka-placement/src/lib.rs`（呼び出しの 1 か所）・新しい兄弟のテスト。**同じウェーブの約束**: ⑴ `balloon-text-visual-tree` は `crates/areka-runtime/src/frame/scale_text.rs` の入口を今のまま保ち、wintf は使うだけ（`visual/draw/`・`draw_content.rs` に触らない）。emo-present に足す部品は `mount.rs` から宣言し、`lib.rs` に触らない。 ⑵ `draw-methods-blend` は新しいテストのファイルを `draw_nodes.rs` から宣言し、`shell_target.rs` に触らない。 ⑶ `ghost-alias-file` は `SurfaceResolver::new(aliases)` の形を保ち（キャラクターごとの表は別の口で渡す＝支えの 6 か所に触らない）、`alias.txt` の読み手は `shell_target.rs` の兄弟の新しいファイルに置く。 ⑷ `extent-element-offset` は記録のテストを `plan_extent.rs` の兄弟の新しいファイルに置き、`log_firing_tests.rs` と `plan_test_support.rs` に触らない。 ⑸ `mcp-set-property` と `property-query-channels` は `crates/areka-sylphya/` を直さず呼ぶだけで、名前で書く道は同じ `Kvs::set` にそろえる。`doc/ssp-mcp/areka-tools.md` は別々の節だけ。 ⑹ 割り込みの `emo-balloon-merge-log-overlap` は案 1 で進め、`crates/areka-runtime/src/assets.rs`・`crates/areka-session/src/ghost_session.rs`・emo-text の `tests/support/mod.rs` に触らない（要件の段で案 2 に決めたら、そこで止めて `ghost-alias-file` の着地の後へ回す）。 ⑺ `doc/COMPAT_ARCHITECTURE.md` §8 と網羅台帳は別々の行だけ（許す重なり）。 |
+| **次のウェーブの候補**（次の棚卸で組む） | **今の版は v0.2.0**（7 本・まだ公開していない）。C29 の後の見込みは下の「その先のウェーブ」（C30・C31）。C31 の後に残るのは保留の `tick-gate-adoption` と、まだ起票していない windows-rs の移行の本体（上流の 0.101 系の crates.io への公開待ち・crates.io の `windows` は 0.62.2 のまま）＝見込みに `/release` は来ない。移行の本体と `tick-gate-adoption` を数えない v0.2.0 の着地は**約 3 ウェーブ（C29〜C31 の見込み）**。C29 には v0.2.0 の先頭 7 本が全部入った。入らない v0.2.0 は 6 本＝`instant-to-interrupt-ticks`（`balloon-text-visual-tree` と本体の `mcp/dump_balloon.rs`、`ghost-switch-balloon-fallback` と `crates/areka-session/src/ghost_switch.rs`・約束で消せない）・`animated-image-import`（`extent-element-offset` と `plan_extent.rs`、`draw-methods-blend` と emo-compose の `method.rs`・seriko の `table.rs`、`ghost-alias-file` と `shell/{model,decode}.rs`）・`element-clipping-option`・`compose-f16-precision`・`shiori4-api`・`background-result-tick-wake`（どれも C29・C30 の spec の後）。空いた 1 席に `emo-balloon-merge-log-overlap` を入れた（「棚卸㊺の裁定」の 6）。待ちの突き合わせは各 brief の最新の「再測定」の節 | — | — |
+| **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal`・`pasta-idle-surface-cost-measure`（2026-11-14 `wintf-visual-damage-redraw` の完了の棚卸で起票・同 spec の着地の後）／外の待ち＝`winget-release-automation`（winget-pkgs の手提出 PR 450070〔v0.0.2〕が取り込まれたら席の空きに挟む）／余力の枠＝`multi-ghost-runtime` → `ghost-call`（v0.1.0 は公開した＝行き先は開発者の決め・history「2026-11-06 棚卸㉟退避」の旧「棚卸㉞の裁定」の 9） | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
+| **保留** | `tick-gate-adoption` | — | 「長い試行はしない」と両立する短い A/B の測り方を先に組む。計測を汚すので他と並べない |
+
+**C29 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C29 8本（v0.2.0 7本＋割り込み 1本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start balloon-text-visual-tree
+/kiro-start draw-methods-blend
+/kiro-start ghost-alias-file
+/kiro-start extent-element-offset
+/kiro-start ghost-switch-balloon-fallback
+/kiro-start mcp-set-property
+/kiro-start property-query-channels
+
+【割り込み（版に縛らない・v0.2.0 の着地を遅らせない）】
+Opus
+/kiro-start emo-balloon-merge-log-overlap
+```
+
+### その先のウェーブ（2026-11-28 の見込み）
+
+見込みは次の棚卸で測り直す（C29 が全部着地したと置いて組んだ・v0.2.0 の spec だけで組んだ＝割り込みはその棚卸で選ぶ。windows-rs の移行の本体はまだ起票していないので入れていない）。C30・C31 の 6 本は前の測りのまま運んだ（重なりは次の棚卸で測り直す）。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C30（見込み・2 本） | `instant-to-interrupt-ticks`・`animated-image-import` | C29 の全部の着地（`instant-to-interrupt-ticks` は 12 の crate の 43 ファイルに触り、`balloon-text-visual-tree`〔本体の `mcp/dump_balloon.rs`〕・`ghost-switch-balloon-fallback`〔`ghost_switch.rs`〕と同じファイルを持つ・`Cargo.lock` の席を使う。`animated-image-import` は `extent-element-offset`〔`plan_extent.rs`〕・`draw-methods-blend`〔`method.rs`・seriko の `table.rs`〕・`ghost-alias-file`〔`shell/{model,decode}.rs`〕の後） | どれも Opus |
+| C31（見込み・4 本） | `compose-f16-precision`・`element-clipping-option`・`shiori4-api`・`background-result-tick-wake` | C30 の全部の着地（`compose-f16-precision` は `balloon-text-visual-tree`・`draw-methods-blend`・`instant-to-interrupt-ticks`、`element-clipping-option` は `extent-element-offset`・`animated-image-import`・`ghost-alias-file`、`shiori4-api` は `property-query-channels`〔台本の入口の順〕・`ghost-switch-balloon-fallback`〔`boot_config.rs`〕・`instant-to-interrupt-ticks`、`background-result-tick-wake` は `instant-to-interrupt-ticks` の後）。`shiori4-api` は 20 タスクを越える見込み（要件の段で切る）。`compose-f16-precision` と `element-clipping-option` は表示の側で重なりうる＝溢れたら C32 へ | どれも Opus |
+
+C31 の後も v0.2.0 は `tick-gate-adoption`（保留・`background-result-tick-wake` の後）と windows-rs の移行の本体（上流の 0.101 系の crates.io への公開を待って起票し、全部のクレートを一気に入れ替える）が残る。spec が 0 本になったら `/update` → `/release 0.2.0`。`doc-compat-architecture-rename` は、`doc/COMPAT_ARCHITECTURE.md` に行を足す spec と同じウェーブに置けない（C29 は `draw-methods-blend`・`ghost-alias-file`・`extent-element-offset`・`property-query-channels` が §8 に行を足す）。
+
+```
+Wave C30（見込み）2本（v0.2.0 2本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start instant-to-interrupt-ticks
+/kiro-start animated-image-import
+```
+
+```
+Wave C31（見込み）4本（v0.2.0 4本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start compose-f16-precision
+/kiro-start element-clipping-option
+/kiro-start shiori4-api
+/kiro-start background-result-tick-wake
+```
+
+
+### 旧「版の段」の行（分割で 2 本を足す前）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.2.0** | wintf・dola の基幹の整備と windows-rs の移行（`windows-text` の採用まで）。windows-rs の移行の本体は、上流の 0.101 系が crates.io に公開されてから起票し、全部のクレートを一気に入れ替える（0.62 と 0.101 を混ぜて段階で移すことはしない・移す動機の一つは、areka から windows-reactor を使えることをはっきりさせること・6〜8 本の見込み・最後は `areka-emo-text` の `windows-text` の採用＝`emo-text-windows-text`・`windows` クレートをやめて `windows-bindgen` の束縛へ移る・起票まで数に入れない）。移行は公開の版に乗るので、crates.io へ出すクレートが git の依存を持つことは無い。**公開の前の最後**に、開発者が `/update`（依存のクレートの更新）を打ち、その PR を squash で統合してから `/release 0.2.0`（spec は起こさない＝手順はスキル `/update` が持つ・`/kiro-next` は spec が 0 本になったときの開始コマンドを `/update` → `/release 0.2.0` の順に出す） | `animated-image-import`（`import` の画像を名前を保って読む・切り抜きのオプションの spec の前）・`compose-f16-precision`・`instant-to-interrupt-ticks`（残りの「今」の読み取りを割り込み時刻の時計へ替える）→ `background-result-tick-wake`（背景の結果で起床の旗を立てる・`tick-gate-adoption` の前）・`tick-gate-adoption`（保留のまま・短い A/B の測り方をここで組む）・`element-clipping-option`（D2D の切り抜きで描く形にそろえる） → `shiori4-api`（COM の作りかけを消し、SHIORI4 を C ABI の `ekicyou/shiori4` へ完全に移す・shiori4 v0.1.0 の `host-protocol` に合わせる）＝**7 本** |
+
+- **数**: 2＋3＋7＋4＋11＋9＋1＋33＋10＋33 ＝ **113**（台帳の brief を持つ spec の数と一致）
+
+### 旧「直列の列」の行（書き換える前）
+
+| **host32-host** | `crates/shiori-host32-host/src/{shiori3.rs, client.rs}`・`crates/areka-ghost/src/{runtime.rs, shiori_inproc.rs}`・kanade の `shiori/real.rs` | ✅ `script-security-level`（`SenderType`・`SecurityLevel` の運搬の持ち主＝棚卸㉒・10-23 着地）→ `mcp-shiori-query`（`X-MCP-PassThru-*`）→ `makoto-dll-host`（新規 `makoto.rs`・`runtime.rs`・`Cargo.lock`）→ `makoto-reload-directives` → `property-ipc-transport`（輸送を作るときだけ）。`property-query-channels` は運搬を `script-security-level` に寄せて列から外れた |
+
+  - **列に居なかった spec の置き場**: ✅ `emily-ghost-verification`（10-18 着地・`areka-nar` の `plan.rs`・`install/judge.rs`・検体の登録＝どの列とも重ならない。見つけた崩れは 1 件ずつ `/kiro-discovery` で起票）・`dpi-realign-remembered-chain`（`placement/` と `emo2_boot/frame/{dpi,drain_resnap}.rs`＝`emo2_boot` の結線の列のファイルには触らない）・✅ `ssp-bts-salvage`（10-10 着地・文書だけ）・`shiori4-api`（host32-host の列の最後）・`seriko-trigger-lottery-gaps`（2026-10-11 に seriko のバグ 2 本と `seriko-rebuild-hidden-lottery` をまとめた・✅ `seriko-trigger-intervals`〔10-10 着地〕の後・`seriko-talk-clock-fidelity` より先）・`test-roots-under-target`（入口の差し替えなら `temp-path-kit` だけ）・`dev-helper-x64-clobber`（`tools/test-all.ps1`）・✅ `actor-thread-log-capture`（10-31 着地）（`areka-actor`）・`perf-tools-console-encoding`（`tools/perf/`）・`impl-watch`（新しいクレート＝`Cargo.lock` の席）・`elevated-drop-filter`（棚卸㉓で起票・`placement/spawn.rs`）・`check-script-arg-checks`（棚卸㉓で起票・`mcp/check_script_judge.rs` と `emo2_boot/{change_cue,switch_cue,readme_cue}.rs`＝`check_script_judge.rs` を触る spec は互いに直列）。
+
+- **v0.2.0 の残りで同じファイルを触る組**（同じウェーブに置かない・矢印は取る順）: C29 の 8 本は約束つきで重なり 0（ウェーブの表）。✅ `ghost-switch-balloon-fallback`（11-29 着地）→ `shiori4-api`（`crates/areka-session/src/boot_config.rs`）。`instant-to-interrupt-ticks` は ✅ `balloon-text-visual-tree`（11-29 着地・本体の `mcp/dump_balloon.rs`）・`ghost-switch-balloon-fallback`（`crates/areka-session/src/ghost_switch.rs`＝968 行・足す分は別のファイルへ）の後で、`tick-gate-adoption`・`background-result-tick-wake`（wintf の `tick_wake.rs`・`world/mod.rs`・`tick_bridge.rs`）と `compose-f16-precision`（本体の `mcp/dump_surface.rs`・`dump_balloon.rs`）の前。`seriko-trigger-lottery-gaps` は seriko の `trigger.rs` を ✅ `seriko-talk-clock-fidelity` の後に触る（働きの依存は無い）。
+
+
+### 旧「spec 台帳」の行（書き換える前）
+
+| `shiori4-api`（**10-10 起票**・開発者「SHIORI4 の API 整備の spec はあるか・どこかの段階で着手しないといけない」・**10-23 書き直し**＝開発者「COM で作ろうかと原案を出していたインターフェースを、クロスプラットフォームを見据え C ABI でアクセスできるように仕様調整した」・区分 C・**版は v0.2.0**＝10-23 開発者「dolaなどの基幹部分大整備と同じタイミングで」） | その他・区分 C | SHIORI4 の正本は COM の `IShiori` から別リポジトリ `ekicyou/shiori4` の **C ABI**（`shiori4_abi`・`shiori4`・`shiori4_host`・crates.io 0.1.0〔2026-10-24 公開・2026-11-04 現在の最新は 0.1.1＝`shiori3-legacy-host`・`shiori2-helpers` を足した版・0.0.x と二進互換でない＝応答をホストが作る `copy_from_slice`。`shiori4_host` の芯が引き受けるので計画は変わらない〕）へ移った。areka はホスト側として `shiori4_host` を使い、経路を「kanade → `ShioriBackend` → helper のプロセス → SHIORI/3.0／SHIORI4」に並べる（10-10 の方針を引き継ぐ）。**SHIORI の実体はどの版でも別プロセス**（10-23 開発者「SHIORIの実体は別プロセスで動かすこと」＝SHIORI3 のブリッジと同じ環境・カレントディレクトリやプロセス全体の状態を持つランタイムの都合・`ShioriWiring::InProc` は無くなる）。v4 のペイロードは SHIORI/3.0 のヘッダ部分そのもの。すること＝helper の v4 の読み方（中継の `Host`・x64／arm64／i686 の helper）・IPC の札の追加（同期の問い合わせ・post・log）・本体の受け側（`getproperty`／`setproperty` → sylphya・post の `SEND`／`NOTIFY` → kanade の口）・descript.txt からの v4 DLL の選び分け・`load` のパスの形・自前の COM の面（`shiori-abi`・`shiori4-testdll`）と JSON-RPC の封筒の撤去（10-23 開発者「COM-SHIORI の作りかけは排除し shiori4 に完全移行」）・COMPAT §5 の書き直し。host-protocol と abi-conventions の語は 10-23 に shiori4・pasta との 3 者会談ですべて合意（割れなし・正本は shiori4 の作業ブランチ `claude/abi-host-protocol` の 2 本の brief） | 20 タスクを超える見込み（要件で切る） | 直列の列「host32-host」の後ろ（`shiori3.rs`・`client.rs`・`process_host.rs`・`shiori-host32-helper`・`shiori-host32-ipc`・`shiori_inproc.rs`・`shiori_wiring.rs`・`runtime.rs`・kanade の `shiori/real.rs`）。v4 の道のプロパティはこの spec、32bit の SHIORI/3.0 の道は `property-ipc-transport`（10-23 に分けた・どちらも IPC に札を足すので先に着手した方が形を決める）。許可の表を決める `property-query-channels` の後 | 実装がある程度整備されてから（開発者）＋shiori4 の `host-protocol` が入った版の公開（2026-10-24 に v0.1.0 で満たされた） | − |
+| `instant-to-interrupt-ticks`（**10-15 起票**・`/kiro-discovery`・開発者「低優先度」・「時刻の土台」の 3 本目） | 据え置き・区分 D | 残りの「今」の読み取り（wintf の刻みの締め切り・入力・ドラッグ・ツールチップ、areka の締め切りと計測、`areka-emo-present`・`shiori-host32-host`・`areka-nar`）を割り込み時刻の時計へ替え、clippy の `disallowed_methods` の番人で別の時計（`Instant::now`・`SystemTime::now`・`GetTickCount64`・`QueryPerformanceCounter`）を止める。暦の時刻が要る所だけ名指しで許す | M（12〜16） | v0.2.0・ほぼ 1 本だけのウェーブで（12 の crate の 43 ファイル・依存の席を使う＝時刻の型を使う 7 つの crate に `dola` を足す）。`balloon-text-visual-tree`・`ghost-switch-balloon-fallback`・`talk-thread-count-growth`・`sylphya-sqlite-kvs` の後・`tick-gate-adoption`・`background-result-tick-wake`・`compose-f16-precision` の前 | ✅ `dola-interrupt-ticks` | − |
+| `compose-f16-precision`（**10-15 起票**・開発者「wintfで利用しているスワップチェーンあるいはオフラインバッファについて、u8からf16精度のバッファにして、合成精度を強化したい」「低優先度で起票」） | 据え置き・区分 D | 途中の入れ物を 1 色 8 ビットから f16 にして合成の精度を上げる。**丸めが積もるのは GPU でなく CPU の合成**（`areka-emo-compose` の u8 の SourceOver）＝GPU の入れ物だけを替えても効き目は文字の層と拡大縮小だけ。合成の精度は `draw-methods-canon` の「合成をどこで行うか」と一緒に決める。色空間（f16 は DWM が線形で読む）と、先に測って差が見えなければ取り下げるかは brief の議題 | M〜L（測りと引数化だけなら S〜M） | — | `wintf-d2d-composite-rules`（自前の合成の入れ物）・`draw-methods-canon`（10-15 に合成は D2D の道に決まった） | − |
+| `element-clipping-option`（**10-05 起票**・`animated-image-decode` のタスク 6.3＝要件 9.3） | 優先・区分 C | element定義の `--clipping,左,上,右,下` で矩形だけを描く・付けた element定義では動く絵として読まない（正典 C2）・オプションの並びを読み手で転記（`--alpha`・`--source`・`--scaling` の描画は範囲外） | M（11〜15） | シェルの element の列（`element-base-method`・`animated-image-playback`・`extent-element-offset`・`animated-image-import` の後） | `animated-image-decode`・`surface-element-nesting`・`element-base-method` | − |
+| `background-result-tick-wake`（**10-17 起票**・`user-data-root` の完了時の棚卸・タスク 4.2 の点検の議題） | その他・区分 C | 背景のスレッドの結果（`user-data-root` の切り替えの写し `switch_copy.rs`・切り替えの資産の組み立て `switch_assets.rs`・kanade の切り替えの知らせ `change_cue.rs` ほか・着手時に洗い出す）が起床の旗（`tick_wake::mark`）を立てず、tick の門を入れた形では次に誰かが旗を立てた回か心拍（`TICK_HEARTBEAT_FRAMES` 30 コマ）で拾われる＝切り替えの写しの後のゴーストの立ち上げが最大 30 コマ遅れうる。「時刻は正確に扱う」に合わせ、送る側で旗を立てるかを背景の結果の全部でそろえ、旗を立てるファイルを `tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に載せる。今の既定（門は切）では遅れは出ない | S〜M（5〜9） | v0.2.0（`tick-gate-adoption` が待つ・`crates/areka/src/emo2_boot/` の送り口・`tick_gate_config_producers_tests.rs`。旗の種類を wintf の `tick_wake.rs` に足す形なら `instant-to-interrupt-ticks` と直列）。`tick-gate-adoption` とは同じ時に走らせず、その前に着地させる。`switch_assets.rs` は `emo2_boot` の結線の列（`extra-character-windows`・`mcp-reload`）と同じウェーブに置かない | ✅ `user-data-root`（10-17 完了） | − |
+
+### 旧「直接修正候補」の冒頭の注
+
+> **2026-11-28 棚卸㊺で直した**（どれも動きを変えない・説明と数だけ）: ⑴ emo-compose の `method.rs` の頭の説明（描ける語は `overlay` だけ・消えた `blit` の実行器）と `is_implemented` の説明の「CPU の転写」の文。 ⑵ emo-compose の `scale.rs` の頭の説明が名指す消えた `blit.rs`。 ⑶ `doc/ssp-mcp/areka-tools.md` の拾う組の数（「今 23 組」＝表は 45 組ほど・数を外した）。 ⑷ 直列の列の、着地した spec の名指しと読み手の鎖の順・`property-query-channels` の列（kanade から外れた）。 ⑸ 「版の段」の v0.2.0 の行から着地した 6 本を外した・台帳の区分の数・測り直した行の規模と並び。
+>
+> **直さずに各 spec へ渡したもの**: 網羅台帳の `owner` のずれ 3 行は `property-query-channels`。測り直した 8 本の brief の古い記述と穴は、各 brief の「棚卸㊺の再測定」の節。
+>
+> **2026-11-27 棚卸㊹で直したもの・渡したもの**の全文は history「2026-11-28 棚卸㊺退避」の旧「直接修正候補」節。それより前は、そこから辿る。
+
+### 旧「棚卸㊺の裁定」の節
+
+## 棚卸㊺の裁定（2026-11-28・main `7a590832`・開発者指示＝`/kiro-next` の定めどおり）
+
+> 棚卸㊹（11-27・main `ccd790fc`）の後、C28 の 6 本（PR#509〜PR#514）が 11-28 に全部着地した。ほかに main へ入ったのは棚卸㊹の決めの PR#508 だけ。動いている spec は 0 本（`element-animation-easing`・`shell-balloon-scale-setting` の枝は古い起票だけの枝）。今の版は v0.2.0（まだ公開していない・14 本）。
+
+1. **測り直した範囲**: 速い道（C28 が全部着地・前の棚卸が C29〜C31 を見込んでいた・v0.2.0 の決めは動いていない）。見込みの C29 の 7 本を 2 つのサブエージェントで測り直した（どれも brief に「2026-11-28 棚卸㊺の再測定」の節）。空いた 1 席のために、割り込みの候補の `emo-balloon-merge-log-overlap` を進行役が測り直した（同じ節）。C30・C31 の 6 本は前の測りのまま運んだ。
+2. **残り物の仕分け**: 道具（`leftovers.py`）の出力は 273 行で、進行役が読んだ。着地した 6 本の申し送りは、どれも完了の棚卸で持ち主の brief へ渡してあった（`draw-methods-blend`〔網羅台帳の 57 行〕・`element-clipping-option`・`extent-element-offset`・`compose-f16-precision`・`element-animation-easing`・`clippy-199-lints`・`balloon-font-file`・`balloon-inline-image`・`sound-canon-tags`・`tasktray-ghost-icon`）。持ち主のいない新しい件は 0。着地した 6 本の古い `.kiro/specs/<名前>/` のパスの名指しは 0。`image-webp` は 0.2.4 のまま（git の取り込みを残す）。差分で触った `.rs` で 950 行を越えるのは `follow/window_move.rs`（上限の例外）・seriko の `table.rs`（969）・`crates/areka-session/src/ghost_switch.rs`（968）・wintf の `composite_damage_tests.rs`（992）。
+3. **分割 0 本・起票 0 本**: 測り直した 8 本はどれも 20 タスクの内（`balloon-text-visual-tree` は 16〜20・越えたら箱の文字の面と印の面を後へ出す案を brief に持つ）。
+4. **見立てが動いたもの**: `property-query-channels` は M（11〜14）から S〜M（7〜10）へ。`\![get,property]` の道は ✅ `shell-scale-linkage` が作っていて、残りは台本の書き手・`%property[…]`・台帳の行。kanade にはもう触らない（kanade の進行の列から外した）。`mcp-set-property` は書く道が `SylphyaReader::kvs` → `Kvs::set` だと分かった（brief の名指しは古い・UI スレッドの外で待つ・読み取り専用の走りの答えは要件の議題）。`draw-methods-blend` は CPU の転写が消えたので、D2D の `BlendImage` の上に組む（`-fast` の 27 形が下地の α を保つなら wintf に口が要りうる＝要件で確かめる）。
+5. **ウェーブ C29 を 8 本で組んだ**（v0.2.0 7 本＋割り込み 1 本・Fable 0・Opus 8）: v0.2.0 の先頭 7 本が全部入った（待つ相手は C28 で全部着地した）。重なりは約束 7 つで 0（ウェーブの表）。emo-text の席は `balloon-text-visual-tree`、`Cargo.lock` の席は空き。
+6. **割り込みの 1 本＝`emo-balloon-merge-log-overlap`**（区分 C・3〜5）: 先頭で、案 1 なら触るのは emo-present の `balloon.rs` と `crates/areka-placement/src/lib.rs` の呼び出し 1 か所と新しいテストだけで、C29 の 7 本と重ならない。上限 5 は C29 で一番大きい `balloon-text-visual-tree` の下限 16 の下。静かな机・実機・依存の追加・人の待ちは要らない。v0.2.0 の改造（描画の道・dola・当たり判定）にも触れない（バルーンの descript を読む段の記録だけ）。ほかの割り込みの候補を外した理由: sakura の読み手を触る `balloon-break-position`、`consumer_ledger.rs` を触る `dressup-change-events`・`seriko-script-triggers` は `property-query-channels` と、MCP の 3 本は `mcp-set-property`（`crates/areka-mcp/src/tools/mod.rs`・本体の `mcp/mod.rs`）と、`dev-folder-alias`・`shell-companion-balloon` は `ghost-switch-balloon-fallback`（`boot_resolve.rs`・`boot_config.rs`）と、`config-parse-diagnostics` は `ghost-alias-file`（`shell/decode.rs`）と重なる。`areka-test-wait-wording` は `balloon-text-visual-tree` の frame のテストと重なりうる（迷ったら入れない）。文字とバルーンの後続は `balloon-text-visual-tree` を待つ。`doc-compat-architecture-rename` は §8 に行を足す 4 本と並べられない。ほかは棚卸㊴〜㊹で外した理由（静かな机か実機が要る・頭でない・上限を越える）が、この差分で動いていない。
+7. **その先の C30・C31 を組み直した**（「その先のウェーブ」）: C30＝`instant-to-interrupt-ticks`・`animated-image-import`／C31＝`compose-f16-precision`・`element-clipping-option`・`shiori4-api`・`background-result-tick-wake`。v0.2.0 の着地は、移行の本体と保留の `tick-gate-adoption` を数えずに約 3 ウェーブ（C29〜C31）。見込みに `/release` は来ない。**モデル**: Fable は 0 本。いちばん近いのは `draw-methods-blend`（`-fast` の形に D2D の自前の効果を作るなら wintf に前例が無い）だが、それを選ぶかは設計の段の分かれ目で、要件定義は Opus で足りる。`property-query-channels` は前に Fable の候補だったが、行き来の道・`SenderType`・任意の名前のイベントが揃っていて当たらない。
+8. **直したもの**: 「直接修正候補」の注。網羅台帳の `owner` のずれ（`shiori.toml` の `property.get`・`property.set` の行は `property-ipc-transport`、`sakura-script.toml` の `\![embed]` の行は `sakura-embed-directive` が持ち主のはず）は、`roadmap-draft.md` の数と一緒に動かすので、`property-query-channels` の要件の段で直す（同 brief の再測定の節）。
+9. **開発者に決めてほしいこと**: なし。windows-rs の移行の本体は、上流の 0.101 系の公開を待つまま。
+

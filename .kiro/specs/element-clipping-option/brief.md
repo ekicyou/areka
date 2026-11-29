@@ -69,17 +69,6 @@
 2. 同じ画像を切り抜き違いで使うときのアトラスの持ち方（鍵に矩形を足すか、1 枚を載せて描く側で切るか）。
 3. 当たり判定（collision）とビューボックスの広がりは、切り抜き後の大きさで決まるか。
 
-## 2026-11-04 棚卸㉞の再測定（main `932406f9`）
-
-- 前提の変化: 2026-10-16 に v0.2.0 へ戻すと決まり（roadmap の「版をまたぐ依存の確かめ」）、`--clipping` は D2D の節の切り抜き（`wintf-visual-tree` の `VisualClip`）で描く形にそろえる。emo の合成を節の木へ移すのは `draw-methods-canon` なので、**順は `draw-methods-canon` → この spec**（`wintf-visual-tree` の brief の Downstream と同じ。シェルの element の列の「この spec → `draw-methods-canon`」は CPU の道のときの順で古い）。Approach の「合成の側で切る」は節の切り抜きと読む。読み手（`decode_elements` は 5 つの欄だけ読みオプションを黙って捨てる）・アトラスの鍵 `AtlasKey`（組の番号, 相対パス）・動く絵の分かれ目 2 段（焼く入口 `bake_with_limits`〔`crates/areka-emo-atlas/src/lib.rs`〕と分解 `decompose`〔`crates/areka-emo-compose/src/film.rs`〕）は今の main でも起票の読みのまま。
-- 触るファイル: `crates/areka-parsers/src/shell/{model.rs, decode.rs}`（303・623 行）・`crates/areka-emo-atlas/src/{manifest.rs, lib.rs}`（563・875 行・鍵を広げるなら `table.rs`）と `emo2_golden.rs`・`crates/areka-emo-compose/src/{fold,normalized,atlas_bind,film,plan,plan_extent}.rs`・節の切り抜きを置く emo の表示の側（`crates/areka-emo-present/`・`draw-methods-canon` の設計で決まる）・台帳 `assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。`Element` に欄を自分で足すなら直書きの 44 ファイル（6 クレート）も。
-- 規模: 11〜15 タスクのまま（`draw-methods-canon` がオプションの欄を先に足していれば 10〜14、自分で 44 ファイルを直すなら 12〜16）。
-- 先に要るもの: `wintf-d2d-composite-rules`・`draw-methods-canon`。働きでは `extent-element-offset`（外形に element の X,Y を数えるかの裁定の上に載る）が要るが、今どの版にも入っていない（「v0.1.0 から外した 5 本」）＝v0.2.0 へ入れて前に置くか、この spec が外形の扱いを自分で決めるかを決める。同じ 5 本の `animated-image-import`（読み手・`manifest.rs`・`plan.rs`・`film.rs`）も同じ。見直しは台帳の `audit-emo-compose`・`audit-emo-atlas`・`audit-parsers-sakura` に、表示の側の分で `audit-emo-present` を足す。`Element` の欄を自分で足すなら `audit-emo-text-state-actor`・`audit-emo2-boot-spine`・`audit-placement-core` と本体の crate 分け（`placement-crate-split`・`runtime-module-untangle`・`runtime-crate-split`）も。同じウェーブに置けない相手＝`draw-methods-canon`・`draw-methods-blend`・`collisionex-regions`（読み手）。
-- 優先度の区分: C（正典の拾い残し）。
-- 要件定義のモデル: Opus（鍵を広げるのも節の切り抜きも今ある口に足す形＝新しい境界ではない）。
-- 分割の案: 無し。
-- 見つけた穴・古くなった記述（前の再測定の節から持ち越し）: 同じ画像を「切り抜きあり」と「なし」で使うと片方は動き片方は止まる＝鍵を分ける形が要る（議題 2）。Constraints の「読み手と `manifest.rs` は `surface-element-nesting` と共有」は古い（今の相手は上の spec たち）。外形の計算は `plan.rs` でなく `plan_extent.rs`。
-
 ## 申し送り（wintf-visual-damage-redraw より・2026-11-14）
 
 - **層の命令に欄が増えた**（`crates/wintf/src/ecs/graphics/visual/draw/command.rs`）: `ClipRect`・`ClipGeometry`・`OpacityLayer` が `entity`（層を積んだ節）と `version`（その節の `VisualVersion`・無ければ 0）を持つ。差分の描き直しの比べの同一性の鍵は、親の層の鎖を含む。`--clipping` を節の切り抜きで描くとき、描く列を自分で組むならこの欄を埋める。欄の変更は `.kiro/specs/completed/wintf-visual-damage-redraw/design.md` の Revalidation Triggers に載る。
@@ -92,3 +81,14 @@
 - wintf の節で同じ節に積む順は「不透明度 → まとめ（`VisualGroup`）→ 切り抜き」。
 - 未決: 切り抜きを計画の項の範囲で表すか、別の項にするかは、この spec の要件と設計で決める。
 - 参照: `.kiro/specs/completed/draw-methods-canon/design.md` の「DrawPlan」「DrawNodes」「VisualGroup（まとめの節）」、`.kiro/specs/completed/draw-methods-canon/research.md` §15.2。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+
+- 前提の変化: `draw-methods-canon`・`extent-element-offset`・`draw-methods-blend` が着地した。読み手の `Element.options`（座標の後ろの欄の原文）が在るので、`Element` に欄を足して直書きのファイルを直す仕事は要らない。外形（`plan_extent.rs`）は element の X,Y を数えるようになった（切り抜いた後の大きさで数えるかは議題 3 のまま）。アトラスの鍵 `AtlasKey`（`crates/areka-emo-atlas/src/table.rs`）は（組, 相対パス, `PictureKind`〔`Normal`・`Asis`〕）になり、同じ絵から別の絵を作り分ける前例が在る（議題 2 の答えの候補）。計画の `PlanItem::Image.range` と表示の `crates/areka-emo-present/src/draw_nodes.rs` の切り抜きの節は今も在る。絵の葉は `gpu_atlas.rs` の `leaf` が element ごとに命令の列で記録するので、元の絵の矩形を切る置き場の候補はここにもある。
+- 触るファイル: 焼く側 `crates/areka-emo-atlas/src/{manifest.rs 478, lib.rs 373, table.rs 398, emo2_golden.rs 133}`・合成 `crates/areka-emo-compose/src/{film.rs 178, plan.rs 882, plan_extent.rs 240, draw_plan.rs 208, atlas_bind.rs 234}`（`fold.rs`・`normalized.rs` は形しだい）・表示 `crates/areka-emo-present/src/{draw_nodes.rs 402, gpu_atlas.rs 342}`・オプションを読む所（読み手に足すなら `crates/areka-parsers/src/shell/` の新しいファイル）・台帳 `assets.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。`plan.rs` は上限に近い。
+- 規模: 9〜13 タスク（欄を足す直しが要らなくなった分だけ下げた）。
+- 先に要るもの: 働きの上では無し。ファイルの順で `animated-image-import`（`manifest.rs`・`film.rs`・`plan.rs`・`plan_extent.rs`）の後。`compose-f16-precision`（wintf の入れ物と文字を焼く絵）・`instant-to-interrupt-ticks`・`shiori4-api`・`background-result-tick-wake` とは重なり 0。依存の席と emo-text の席は使わない。
+- 優先度の区分: C（正典の拾い残し）。
+- 要件定義のモデル: Opus（鍵の作り分けにも切り抜きの節にも前例が在る）。
+- 分割の案: 無し。
+- 見つけた穴・古くなった記述: 同じ画像を「切り抜きあり」と「なし」で使うと片方は動き片方は止まる＝鍵を分ける形が要る（議題 2）。Current State の「`AtlasKey` は（組の番号, 相対パス）」と Constraints の「読み手と `manifest.rs` は `surface-element-nesting` と共有」は古い。外形の計算は `plan.rs` でなく `plan_extent.rs`。

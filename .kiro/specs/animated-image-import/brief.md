@@ -102,45 +102,6 @@ SERIKO の pattern定義の描画メソッド `import`（`animation*.pattern*,im
   - **同じ画像を element定義と `import` の両方で使うとき**: 子の鍵は画像 1 つにつき 1 つ（`FilmId`＝親の絵の番号・`animated-image-playback` の要件 3.4 のため）なので、時計も欄も 1 つになり、2 つは同じコマで揃ってしまう。`import` は始まりも回数も違うので、`import` の子は別の鍵（例: `PartKey::Film` に「どの pattern が取り込んだか」を足す）にする。鍵を広げるのは `import` の側の仕事である。
 
 
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: `animated-image-playback`（10-07）が着地し、待つものが無くなった。上の「繰り返しと分解の仕組みの形」は今の main と一致（`FilmSheet`・`PartKey::Film`・`LoopFrame` の `picture`・`Cell::Picture`）。`import` の行は今も読み手でファイル名が 0 に化け、記録が出ない。合成の語の表（`crates/areka-emo-compose/src/method.rs`）は `import` を知らず、未知の語として警告する。
-- 触るファイル: `crates/areka-parsers/src/shell/{model.rs, decode.rs}`（pattern がファイル名を運ぶ）・`crates/areka-emo-atlas/src/manifest.rs`（焼く一覧）・`crates/areka-emo-compose/src/{plan,plan_extent,nesting,pattern,film,method}.rs`・`crates/areka-seriko/src/{table.rs, parts.rs}`（コマの指す先・`import` の子の別の鍵・冒頭の待ち）・台帳 `assets.toml` の 1 行・`doc/COMPAT_ARCHITECTURE.md` §8。型 `Pattern` の直書きは約 20 ファイル。
-- 規模: 10〜14 タスク（6〜9 から上振れ＝seriko の表と時計の鍵・外形まで及ぶと分かった）。切らない。
-- 先に要るもの: 働きの上では無し。ファイルの重なり＝`seriko-trigger-intervals`（読み手の 2 ファイル・seriko の `table.rs`・`parts.rs`）・`collisionex-regions`（読み手の 2 ファイル）・`extent-element-offset`（`plan_extent.rs`）・`element-clipping-option`・`draw-methods-canon`（読み手・`plan.rs`・`method.rs`）。`placement-measure-bake-once`・`present-emit-tail-latency` とは重なり 0。
-- 優先度の区分: A（「動く画像」は開発者の依頼 10-01 で、`import` は開発者が確定した範囲の中）。
-- 要件定義のモデル: Fable（正典の読みと、読み手・焼く一覧・合成・seriko にまたがる形の選び方）。
-- 分割の案: 無し（一度切り出した spec）。
-- 見つけた穴・古くなった記述:
-  - 「Out of Boundary: seriko の表と時計」は申し送りと食い違う。`import` のコマの指す先と別の鍵は seriko の `table.rs`・`parts.rs` に要る。
-  - Constraints の触るファイルに `nesting.rs`・`pattern.rs`・`film.rs`・`plan_extent.rs`・seriko が無い。「想定 6〜9」は上の規模で読み替える。
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化: `seriko-trigger-intervals`（10-10）で seriko の形が変わった。繰り返しの表 `table.rs` は 779 → 900 行、部品の `parts.rs` は 625 → 893 行。引き金の型 `LoopTrigger` は 6 腕になり、部品の組み直し `rebuild` は 2 段になった（1 段目＝今までの評価、2 段目＝見えると決まった部品だけが `runonce`・`periodic`・`talk` の判定を受ける）。読み手（`shell/model.rs` 295 行・`decode.rs` 594 行）は interval の語が増えただけで、pattern がファイル名を運ばないのは同じ。合成（`crates/areka-emo-compose`）と焼く側（`crates/areka-emo-atlas`）は変更 0。
-- 触るファイル: 棚卸㉓のまま。ただし seriko の `table.rs`・`parts.rs` には足す余裕がほぼ無い（上限 1,000 行）。`import` の子の鍵とコマの指す先は兄弟のファイルへ置くか、先に `table.rs` の中に在るテスト（ファイルの後ろの約 350 行）を兄弟のファイルへ出す。型 `Pattern` を直書きするファイルは 22。
-- 規模: 10〜14 タスクのまま（置き場を作る分も幅の中）。
-- 先に要るもの: 働きの上では無し。ファイルの重なり（棚卸㉓の節の「`seriko-trigger-intervals`」を読み替える）:
-  - 読み手の 2 ファイル: `collisionex-regions`・`element-clipping-option`・`draw-methods-canon`・`seriko-script-triggers`・`config-parse-diagnostics`。
-  - `plan_extent.rs`: `extent-element-offset`・`element-clipping-option`・`seriko-interval-combinations`。`plan.rs`・`nesting.rs`: `draw-methods-canon`・`seriko-interval-combinations`・`element-clipping-option`。
-  - seriko の `table.rs`・`parts.rs`: `seriko-trigger-lottery-gaps`・`seriko-interval-combinations`・`seriko-script-triggers`（`table.rs`）。
-  - 重なり 0: `seriko-talk-clock-fidelity`・`balloon-canon-residue`・`balloon-webp-names`（あちらが触るのは絵の読み手のフォルダ `decode/` だけ）。
-- 優先度の区分: A のまま。
-- 要件定義のモデル: Fable のまま。
-- 見つけた穴・古くなった記述: `rebuild` が 2 段になったので、`import` の子の時計をどちらの段で作るかを設計で確かめる（「見えると決まった部品だけが 3 語の引き金を受ける」の約束は `parts_trigger_tests.rs` が固定している）。
-
-## 2026-10-16 棚卸㉕の再測定（main `12801f6d`）
-- 前提の変化: 版の段で v0.1.0（「黙って壊れる」＝止めると困る後続）。読み手・焼く一覧・合成・seriko は棚卸㉔から変更 0。pattern の番号の欄 `surface_id` は今も整数（`crates/areka-parsers/src/shell/model.rs` 162 行目）で、合成の語の表 `method.rs` は `import` を知らない。
-- `collisionex-regions` が v0.2.0 へ移ったので、読み手 `shell/{model,decode}.rs` の鎖でこの spec の前に居る未完了はもう無い。v0.1.0 の中で待つのは `extent-element-offset`（`plan_extent.rs`）だけ＝確かめた。roadmap の「直列の列」のシェルの element の列と読み手の鎖は「`collisionex-regions` → `animated-image-import`」の順のまま＝ファイルの順として入れ替える（`animated-image-import` → `collisionex-regions`）。
-- 触るファイル: 棚卸㉓のまま（`shell/model.rs` 295・`decode.rs` 594・`crates/areka-emo-atlas/src/manifest.rs` 352・合成の `plan.rs` 703・`plan_extent.rs` 198・`nesting.rs` 418・`pattern.rs` 324・`film.rs` 177・`method.rs` 415・seriko の `table.rs` **900**・`parts.rs` **893**・台帳 `assets.toml` の 1 行・COMPAT §8）。型 `Pattern` を直書きするファイルは 22。`table.rs` は 547 行目からの中のテスト（約 354 行）を先に兄弟のファイルへ出す。
-- 規模: 10〜14 タスク（変わらず）。
-- 先に要るもの: `extent-element-offset`（ファイルの順）。働きの上では無し。
-- 同じウェーブに置けない相手: `extent-element-offset`（`plan_extent.rs`）・`seriko-trigger-lottery-gaps`（seriko の `table.rs`・`parts.rs`）。ほかの v0.0.3・v0.1.0 とは 0（`balloon-webp-names` は絵の読み手の `decode` だけ、`placement-measure-bake-once` は `crates/areka` の採寸と起動）。
-- 優先度の区分: A（「動く画像」は開発者の依頼・`import` はその範囲）。
-- 要件定義のモデル: **Opus に改める**（棚卸㉔は Fable）。読み手・焼く一覧・合成・seriko にまたがるが、形は `animated-image-playback` の子の仕組み（`FilmSheet`・`PartKey::Film`・`Cell::Picture`）が前例で、足す 3 か所まで本文の「仕組みの形」に書いてある。
-- 分割の案: 無し（一度切り出した spec）。
-- 見つけた穴・古くなった記述: 上の roadmap の列の順。本文の Out of Boundary「seriko の表と時計」と Constraints の触るファイルの欠けは棚卸㉓の指摘のまま。
-
 ## 2026-10-23 足した件: 1 枚目の待ちが 0 の動く絵の経過 0 のコマ（`areka-P0-offline-surface-dump` の完了の棚卸から）
 
 - 出どころ: `areka-P0-offline-surface-dump` の要件の討議 1（「画面の側のずれとして起票する」と開発者が決めた件）。測りは `.kiro/specs/completed/areka-P0-offline-surface-dump/research.md` の 2.9 節・10.1 節・10.2 節。
@@ -148,3 +109,14 @@ SERIKO の pattern定義の描画メソッド `import`（`animation*.pattern*,im
 - 場所: `crates/areka-emo-compose/src/plan_always.rs` の `push_film_op`。欄が空（`Cell::Rest`）のとき `FilmSheet::rest`（1 枚目の待ちが 0 なら次のコマ）を描く。経過 0 の絵の決め方は `nesting.rs` の `rest_index`・`rest_pattern` と同じ道で、この brief の本文「繰り返しと分解の仕組みの形」の「経過 0」の項が触る所と同じ。
 - 区分: バグ（B）。この brief の `import` とは別に、件として先に直してよい（触るファイルが同じなので、spec を分けず 1 本にまとめた）。
 - 決めること: 待ち 0 の 1 枚目を経過 0 で出すのを動く絵の子だけにするか、手書きの `always`（`always_rest_target`）でも同じにするか。手書きの `always` は 10.1 節の面 2 で SSP も「出ていない」ので、今のままが SSP と同じ。
+
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+
+- 前提の変化: 待っていた 3 本（`extent-element-offset`・`draw-methods-blend`・`ghost-alias-file`）が着地した。外形（`crates/areka-emo-compose/src/plan_extent.rs`）は画像と動く絵の子の element の X,Y を数えるようになった（`import` のコマの X,Y を外形に数えるかは設計で決める）。合成の語の表 `method.rs` は重ね方とブレンドの語で書き直されたが、`import` は今も知らない語のまま。pattern の番号の欄 `surface_id` は今も整数（`crates/areka-parsers/src/shell/model.rs` 174 行目・`decode.rs` 454 行目）で、ファイル名は 0 に化ける。動く絵の子を置く関数は `push_film_op` から `crates/areka-emo-compose/src/plan_always.rs` の `film_op` へ名前が変わった（本文と 10-23 の件の名前を読み替える）。合成は計画（`draw_plan.rs` の `DrawPlan`）を表示の側の `draw_nodes.rs` が節にする形で、`import` の絵も絵の項 1 つで置ける見込み＝表示の側は触らない見込み。
+- 触るファイル: 読み手 `shell/{model.rs 457, decode.rs 771}`・焼く一覧 `crates/areka-emo-atlas/src/manifest.rs` 478・合成 `crates/areka-emo-compose/src/{plan.rs 882, plan_extent.rs 240, nesting.rs 530, pattern.rs 293, film.rs 178, method.rs 547, plan_always.rs 94}`・seriko `crates/areka-seriko/src/{table.rs 969, parts.rs 847}`・台帳 `assets.toml` の 1 行・`doc/COMPAT_ARCHITECTURE.md` §8。`table.rs` は 573 行目からの中のテスト（約 396 行）を先に兄弟のファイルへ出す。`plan.rs` も上限に近い。型 `Pattern` を直書きするファイルは約 20。
+- 規模: 10〜14 タスク（変わらず）。
+- 先に要るもの: 働きの上でも、ファイルの順でも無し。v0.2.0 で同じウェーブに置けない相手は `element-clipping-option`（`manifest.rs`・`film.rs`・`plan.rs`・`plan_extent.rs`）だけ。`instant-to-interrupt-ticks`（触る crate に読み手・合成・焼く側・seriko が無く、この spec の crate には「今」の読み取りが 0）・`compose-f16-precision`・`shiori4-api`・`background-result-tick-wake` とは重なり 0。依存の席と emo-text の席は使わない。
+- 優先度の区分: A（「動く画像」は開発者の依頼・`import` はその範囲）。
+- 要件定義のモデル: Opus（`animated-image-playback` の子の仕組みが前例・足す 3 か所は本文の「仕組みの形」に在る）。
+- 分割の案: 無し（一度切り出した spec）。
+- 見つけた穴・古くなった記述: 本文の Out of Boundary「seriko の表と時計」は申し送りと食い違う（`import` のコマの指す先と別の鍵は seriko の `table.rs`・`parts.rs` に要る）。Constraints の触るファイルに `nesting.rs`・`pattern.rs`・`film.rs`・`plan_extent.rs`・`plan_always.rs`・seriko が無い。「想定 6〜9」は上の規模で読み替える。部品の組み直し `rebuild` は 2 段なので、`import` の子の時計をどちらの段で作るかを設計で確かめる（`parts_trigger_tests.rs` が固定している）。`crates/areka-seriko/src/table.rs` 111 行目の注釈「合成の実駆動は `Overlay` のみ」は古い。

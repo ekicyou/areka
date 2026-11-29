@@ -108,7 +108,7 @@ pub struct LoopFrame {
     pub surface_id: i64,
     /// 絵を直接指すコマなら絵の番号（動く絵の子だけ）。作者の pattern定義のコマは `None`。
     pub picture: Option<u32>,
-    /// 描画メソッド（完全語彙）。合成の実駆動は `Overlay` のみ（下流 method ゲートが選別）。
+    /// 描画メソッド（完全語彙）。描けるかどうかは下流 method ゲートが選別する。
     pub method: ComposeMethod,
     /// コマの働き（描くコマか働きのコマか）。働きのコマは
     /// 描く面を持たない（`method` は記録なしの `Unknown`・`picture` は `None`）。

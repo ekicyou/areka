@@ -171,17 +171,53 @@ areka のセッション（SHIORI4:areka）が、ベースウェアの実装者�
 - 要件定義のモデル: Opus（10-10 の見立ては Fable だったが、重ねるか並べるか・中身の形式という判断の山が shiori4 側の合意で片づいた。決定 3 で増えた IPC の入れ子の往復は、今の helper の道の形を広げるもの）。
 - **WM_COPYDATA は同期の送り**なので、helper → 親の問い合わせは、親が Request の応答を待っている間に届く。親の待ち方がそれを受けて答えられる形でないと、互いに待って止まる。設計の段で最初に確かめる。
 
-## 2026-11-04 棚卸㉞の再測定（main `932406f9`）
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
 
-- **前提の変化**: 着手の条件の「shiori4 の `host-protocol` が入った版の公開」は満たされたまま。shiori4 は 10-25 に v0.1.1 を出した（手元の shiori4 の写しのタグ `v0.1.1`・`c988bc1`。crates.io での公開はこの測りでは見ていない）。v0.1.1 で、上の文で「v0.1.0 では未着手」とした `shiori3-legacy-host`（x86 の Windows で従来の SHIORI/3.0 の DLL を読む口）と `shiori2-helpers`（SHIORI/2.x の要求の組み立てと版の見分け）が入った＝決定 4 の「従来の道の乗り換えは `shiori3-legacy-host` が出た版で改めて決める」は要件の段の議題になる。areka の依存にはまだ shiori4 が無い（`Cargo.toml` に無い）＝足すと `Cargo.lock` を書き換える単独の席。areka の側は前回から動いていない（本番は今も helper に固定＝`crates/areka/src/boot_config.rs`・`emo2_boot/mod.rs`）。
-- **触るファイル**: brief のとおり。1,000 行に近いもの＝`shiori-host32-host/src/client.rs` 954・`areka/src/main.rs` 986・`areka-ghost/src/runtime_tests.rs` 993・kanade の `schedule/steady.rs` 973・`areka/src/ghost_session.rs` 943。超えているもの＝`areka-ghost/tests/ghost/inproc_e2e_test.rs` 1160（撤去で消える見込み）。kanade の `msg.rs` 586・`actor.rs` 852・`schedule/mod.rs` 680 は 900 を下回った。
-- **規模**: 20 タスクを超える見込みのまま（下の分割の案）。
-- **先に要るもの（見直しと crate 分けを含む）**: 見直しの spec の後＝`audit-shiori-host32`（helper・IPC・host・`shiori-abi`・`shiori4-testdll`）・`audit-ghost-catalog`（`areka-ghost` の `runtime.rs`・`shiori_wiring.rs`・`shiori_inproc.rs`）・`audit-kanade`（`shiori/real.rs`・`schedule/sstp.rs`・待ちの列）・`audit-areka-app`（`boot_config.rs`・`ghost_session.rs`・`shiori_host.rs`・`main.rs`）・`audit-emo2-boot-spine`（`emo2_boot/mod.rs`）・`audit-sylphya-actor`（プロパティの受け側）・`load` のパスの形で触るなら `audit-parsers-sakura`（`areka-parsers/src/package/resolve_shell.rs`）。crate 分けは `runtime-module-untangle`・`runtime-crate-split`（`emo2_boot/mod.rs`）と `session-module-gather`・`session-crate-split`（`ghost_session.rs`・`boot_config.rs`）の後。働きの上では、直列の列「host32-host」の残り（`mcp-shiori-query` → `makoto-dll-host` → `makoto-reload-directives` → `property-ipc-transport`）と `property-query-channels` の後のまま。
-- **優先度の区分**: C（開発者が 10-10 に区分 C と決めた）。
-- **要件定義のモデル**: Opus。ただし下の ② は、kanade に今は無い台本の待ちの列と、その終わりの順の約束を新しく決める（「この合意で areka が引き受ける仕事」の「待ちの列を作る」）ので Fable の候補。
-- **分割の案**（要件の段で切る候補の 3 つを、この順の直列で）: ① `shiori4-api`（名前を残す）＝v4 の helper と IPC の札・`shiori4_host` への依存・x64／arm64／i686 の helper の建て方・descript.txt からの選び分け・v4 の `load` のパス・テスト用の v4 DLL（`shiori-host32-helper/src/`・`shiori-host32-ipc/src/lib.rs`・`shiori-host32-host/src/{client,process_host,shiori3,request_headers}.rs`・`areka-ghost/src/{runtime,shiori_wiring}.rs`・kanade の `shiori/real.rs`・`Cargo.toml`・`Cargo.lock`）。② `shiori4-host-requests`＝本体の受け側（プロパティ → sylphya・post の SEND／NOTIFY → kanade・log）と待ちの列と完了の知らせ（crates/areka の受け側・`areka-sylphya`・kanade の `schedule/sstp.rs`・`msg.rs`・`actor.rs`）。③ `shiori4-com-retire`＝COM の面とテスト用の COM の DLL と同じプロセスの道の撤去・封筒と `doc/COMPAT_ARCHITECTURE.md` の 5 節と roadmap の技術の要約（`crates/shiori-abi/`・`crates/shiori4-testdll/`・`areka/src/shiori_host.rs`・`areka-ghost/src/shiori_inproc.rs` と `tests/ghost/inproc_e2e_test.rs`・`doc/shiori/fragments/_shared.toml`）。
-- **見つけた穴・古くなった記述**: 「v0.1.0 では未着手」（Current State・決定 4・Upstream）は v0.1.1 で古い。Constraints の 1,000 行の数は上の数に置き換わる。`audit-shiori-host32` は、この spec が消す `crates/shiori-abi/` と `crates/shiori4-testdll/` を受け持ちに入れたまま＝見直しの手をむだにしないよう、その spec の要件の段で外すか決める。
+- **前提の変化**: 先に要るとしていた見直しと crate 分け（`audit-shiori-host32`・`audit-ghost-catalog`・`audit-kanade`・`audit-areka-app`・`audit-emo2-boot-spine`・`audit-sylphya-actor`・`audit-parsers-sakura`・`runtime-crate-split`・`session-crate-split`）は全部着地した。起動の設定は `crates/areka-session/src/boot_config.rs`（775 行・本番は今も `Helper { helper_exe }`）、ゴーストの起動は `crates/areka-session/src/ghost_session.rs`（641 行）、`ShioriWiring` の受け渡しは `crates/areka-runtime/src/lib.rs` へ移った。`property-query-channels` が着地し、名前で書く道は sylphya の `Kvs::set`（`crates/areka-sylphya/src/kvs.rs`）と鍵の表 `rule_of`（`keytable.rs`）の判定・結果の 4 区分 `WriteOutcome` にそろった＝この spec の `setproperty` も同じ口を呼ぶ（「許可の表」は別に作らない）。台本の `%property[…]` は台本を組む時点で値を決める流れで、台本の入口を触るときはそれを保つ。`ghost-switch-balloon-fallback` が `boot_config.rs` を変えたが、SHIORI の結線の行は動いていない。shiori4 の最新は v0.1.1（`c988bc1`・`shiori3-legacy-host`・`shiori2-helpers` 入り）のまま。kanade にはまだ待ちの列が無い。
+- **触るファイル**（1,000 行に近いもの）: `areka-ghost/tests/ghost/inproc_e2e_test.rs` 963（撤去で消える）・kanade の `schedule/steady.rs` 926。ほかは下がった＝`shiori-host32-host/src/client.rs` 421・本体の `main.rs` 624・`areka-ghost/src/runtime_tests.rs` 827・`runtime.rs` 857・kanade の `actor.rs` 873。前回の一覧に無かった `shiori-host32-host/src/parent_window.rs`（463 行・親の窓が helper からの札を受ける所＝v4 の問い合わせ・post・log の札を受けるならここ）も触る。
+- **規模**: 20 タスクを超える見込みのまま（25〜32＝①12〜15・②8〜11・③4〜6）。まだ一度も切っていない。
+- **先に要るもの**: 働きの上では無い（`property-query-channels`・`ghost-switch-balloon-fallback` は着地・`instant-to-interrupt-ticks` を働きで待つ所は無い）。`instant-to-interrupt-ticks` とは `parent_window.rs` と `Cargo.lock` の席で重なる＝同じウェーブに置けないだけで、取る順はどちらが先でもよい。直列の列「host32-host」の残り（`mcp-shiori-query`・`makoto-dll-host`・`makoto-reload-directives`・`property-ipc-transport`）はファイルの順だけで働きの待ちは無い＝v0.2.0 のこの spec を列の先頭へ出してよい。
+- **同じウェーブに置けない相手**（v0.2.0）: `instant-to-interrupt-ticks`（上のとおり）。`animated-image-import`・`compose-f16-precision`・`element-clipping-option`・`background-result-tick-wake` とは重ならない（③が `doc/COMPAT_ARCHITECTURE.md` の §5 を書き直すのは §8 の追記と別の節）。
+- **席**: `Cargo.lock` の席を使う（shiori4 の 3 クレートを足す・③は `shiori-abi`・`shiori4-testdll` を外す）。emo-text の席は使わない。
+- **優先度の区分**: C（開発者が 10-10 に区分 C と決めた）。版は v0.2.0。
+- **要件定義のモデル**: ①・③は Opus（helper の道の形を広げるだけ・撤去）。②は Fable＝kanade に今は無い台本の待ちの列（`nobreak` の SEND と OnHostComplete の応答）と、その再生の終わりで出す完了の順を新しく決める（順の約束を新しく設計する、に当たる）。切らずに 1 本で進めるなら Fable。
+- **分割の案**（この順の直列・切るのは初めて）: ① `shiori4-api`（名前を残す）＝`shiori4_host` への依存・v4 の helper（中継の `Host`・`GhostRuntime` の置き場）・IPC の札（同期の問い合わせとその答え・post・log）・x64／arm64／i686 の helper の建て方・descript.txt からの選び分け（arch の接尾辞・PE ヘッダ・`shiori_get_api`）・v4 の `load` のパス・テスト用の v4 DLL（`crates/shiori-host32-helper/src/`・`crates/shiori-host32-ipc/src/lib.rs`・`crates/shiori-host32-host/src/{client,process_host,parent_window,shiori3,request_headers}.rs`・`crates/areka-ghost/src/{runtime,shiori_wiring}.rs`・kanade の `shiori/real.rs`・`Cargo.toml`・`Cargo.lock`）。② `shiori4-host-requests`＝本体の受け側（`getproperty`／`setproperty` → `Kvs`・post の `SEND`／`NOTIFY` → kanade・log → tracing）と待ちの列と完了の知らせ（本体の受け側・kanade の `schedule/{sstp,mod,steady}.rs`・`msg.rs`・`actor.rs`）。③ `shiori4-com-retire`＝COM の面とテスト用の COM の DLL と `ShioriWiring::InProc` の撤去・封筒の書き換え・`doc/COMPAT_ARCHITECTURE.md` §5 と roadmap の技術の要約（`crates/shiori-abi/`・`crates/shiori4-testdll/`・`crates/areka-ghost/src/{shiori_inproc.rs, shiori_inproc_host_tests.rs}`・`tests/ghost/{inproc_e2e_test,inproc_fixture}.rs`・`doc/shiori/fragments/_shared.toml`）。③は①・②と働きの待ちが無いので先に取ってもよいが、①・③は `Cargo.lock` の席と `areka-ghost/src/runtime.rs` で重なる＝同じウェーブに置かない。
+- **見つけた穴・古くなった記述**: Current State の `crates/areka/src/{boot_config,ghost_session}.rs`・`emo2_boot/mod.rs` の道は上の置き場へ移った。`load` のパスの `…\ghost/master` は今は `resolve_shell.rs` の `ghost_root.join("ghost").join("master")`（区切りはそろった・末尾の区切りの形は v4 の道で決める）。Scope の「古くなった注釈の掃除」のうち本体の `main.rs` には `IShiori` の注釈がもう無い（残りは `shiori_inproc.rs` と `client.rs` の 34・73・75・274 行）。Approach・Desired Outcome の「`property-query-channels` の表」は sylphya の鍵の表のこと。「v0.1.0 では未着手」（Current State・決定 4・Upstream）は v0.1.1 で古い。`audit-shiori-host32` の受け持ちの件は、その spec が着地して片づいた。
 
 ## 申し送り（runtime-crate-split より）
 
 - `cargo check --workspace --all-targets` に `shiori-abi` の manifest の警告「unused dependency `windows`」（`crates/shiori-abi/Cargo.toml` の `[dependencies.windows]`・features `Win32_System_Com`）が 1 件出ている。#225（`areka-P0-crates-io-publish`）の頃からある。この spec が `shiori-abi` を撤去するときに一緒に消える見込みなので、別には直していない。撤去を待たずに直すなら、`Win32_System_Com` の機能が `windows-core` の `implement` ほかの組み立てに要るかを先に確かめる。
+
+## 2026-11-29 棚卸㊻の分割
+
+20 タスクを超える見込み（25〜32）なので、3 本の直列に切った（切るのは初めて）。順は ① `shiori4-api` → ② `shiori4-host-requests` → ③ `shiori4-com-retire`。この節の後の要件の段は、① の範囲だけを扱う。上の節の Scope・Boundary Candidates のうち ②・③ へ移したものは、それぞれの brief が正本。
+
+### ① `shiori4-api`（この spec・名前を残す）
+- **In**:
+  - `shiori4_host` への依存（ワークスペースのピン `0.1`・3 クレートとも同じ版）。
+  - helper の v4 の読み方: 中継の `Host`（受けたものを IPC で親へ運ぶだけ・wake は helper のメッセージの輪へ「pump して」を積む）と、`GhostRuntime` を helper の専用スレッドに置くこと。テストのときだけ同じプロセスで回すための、helper の中身のライブラリへの切り出し（決定 3）。
+  - IPC の札の追加（helper → 親の同期の問い合わせとその答え・post・log）と、親の側で Request の応答を待つ間に問い合わせを受ける仕組み（答える間に親から SHIORI を呼び返さない）。WM_COPYDATA の同期の送りで互いに待って止まらないかは、設計の段で最初に確かめる（Constraints のとおり）。
+  - 親が受けた問い合わせ・post・log を本体の受け側へ渡す口。答える中身は ② が書く。
+  - x64・arm64・i686 の helper の建て方（arm64 版の配布物にも x64 と i686 の helper を入れる）。
+  - descript.txt の `shiori` からの選び分け（arch の接尾辞つきの名前から探す＝決定 5・選んだファイルのヘッダの機械の種類で helper の arch を決める・`shiori_get_api` の有無と発見の順＝決定 4）。
+  - `ShioriBackend` の v4 版と、要求の組み立て器を v3（helper）と v4 で共有する整理（v4 は開始行と Charset を外す）。
+  - v4 の道の `load` のパスの形（abi-conventions の論点 6・決定 6。変えた直後に検体のゴーストで起動を確かめる）。
+  - テスト用の v4 DLL（`shiori4` 0.1 の `shiori4::Ghost` で作る・決定 1）。
+  - `crates/shiori-host32-host/src/client.rs` の「`IShiori` への写像点」の注釈の掃除（34・73・75・274 行）。
+- **Out（② へ移した）**: 本体の受け側の中身（`getproperty`／`setproperty` → sylphya の `Kvs::set`・`rule_of`、post の `SEND`／`NOTIFY` → kanade、log → tracing）・kanade の待ちの列（`nobreak` の SEND と OnHostComplete の応答の台本）・再生の終わりで出す完了（`completed`／`interrupted`・204）・post から起きた要求に付ける `SenderType: internal`・`SecurityLevel: local`。
+- **Out（③ へ移した）**: COM の面（`crates/shiori-abi/`）とテスト用の COM の DLL（`crates/shiori4-testdll/`）と `IShioriHost` の実装（`shiori_inproc.rs` の `InProcHost`）と `ShioriWiring::InProc` の道の撤去・封筒（`doc/shiori/fragments/_shared.toml`）の書き換え・`doc/COMPAT_ARCHITECTURE.md` §5 と roadmap の技術の要約の書き直し・上の「申し送り（runtime-crate-split より）」の `windows` の警告。
+- **触るファイル**: `crates/shiori-host32-helper/src/`（`main.rs`・`shiori_proxy.rs` ほか）・`crates/shiori-host32-ipc/src/lib.rs`（603 行）・`crates/shiori-host32-host/src/{client 421, process_host 591, parent_window 463, shiori3 357, request_headers 70}.rs`・`crates/areka-ghost/src/{runtime 857, shiori_wiring 401}.rs`・kanade の `shiori/real.rs`（561 行）・helper の `Cargo.toml` とワークスペースの `Cargo.toml`・`Cargo.lock`。テスト用の v4 DLL は新しい crate。
+- **規模**: 12〜15。
+- **要件定義のモデル**: Opus（helper の道の形を広げるもの）。
+- **議題の候補**: ② が着くまでの間、① の口に届いた問い合わせ・post をどう扱うか（host-protocol の拒否の形で断る／log に残すだけ）。`shiori4-testhost` を areka の CI に取り込むか（上の「v0.1.0 の二進互換でない変更と areka への帰結」のとおり）。
+
+### ② `shiori4-host-requests`（新しい spec）
+SHIORI からベースウェアへの問い合わせに答える本体の受け側と、kanade の待ちの列と完了の知らせ。規模 8〜11。要件定義のモデルは Fable（kanade に今は無い台本の待ちの列と、その再生の終わりで出す完了の順を新しく決める）。触るファイルは本体の受け側と kanade の `schedule/{sstp,mod,steady}.rs`・`msg.rs`・`actor.rs`。① の札と受け口の上に乗る（働きの待ち）。詳しくは `.kiro/specs/shiori4-host-requests/brief.md`。
+
+### ③ `shiori4-com-retire`（新しい spec）
+COM の作りかけの道（`crates/shiori-abi/`・`crates/shiori4-testdll/`・`shiori_inproc*.rs`・`ShioriWiring::InProc`・InProc のテスト）の撤去と、封筒・COMPAT §5・roadmap の技術の要約の書き直し。規模 4〜6。要件定義のモデルは Opus。詳しくは `.kiro/specs/shiori4-com-retire/brief.md`。
+
+### 順の理由
+- ② は ① の札と、親が受けたものを渡す口の上に乗る＝① の後。
+- ③ は ①・② を働きの上では待たないが、① とは `Cargo.lock` の席と `crates/areka-ghost/src/runtime.rs`（`ShioriWiring` の列挙と結線）で重なる＝同じウェーブに置かない。消すテストが固めていた「実際の DLL の境目を越える起動〜挨拶〜終了」は ① のテスト用の v4 DLL の道で固まってから消すので、① の後が無駄が無い。
+- ③ と ② は kanade のファイルでは重ならない。重なるのは、② の受け側を `crates/areka-ghost` に置いて `runtime.rs`・`lib.rs` で結線する場合と、受け側の crate に `shiori4`（語の解析）の依存を足して `Cargo.lock` を触る場合。どちらも ② の設計で決まるので、列の順どおり ② の後に置く。② の受け側が `areka-ghost` の外で `Cargo.lock` も触らないと決まったら、③ を ② と同じウェーブに置いてよい。

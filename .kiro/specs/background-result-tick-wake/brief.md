@@ -75,13 +75,14 @@
 
 C（バグでない持ち越し。今の既定〔門は切〕では遅れは出ず、門を入れる前に片づけておくもの）。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: ✅ `shell-scale-linkage`（11-01 着地）は旗の見張り `crates/areka/src/tick_gate_config_producers_tests.rs`（279 行・`AREKA_PRODUCERS` は 8 行のまま）に行を足さず、`tick_wake::mark` を呼ぶファイルも増やさなかった（d374f901 からの差分で 0）＝棚卸㉜で分からなかった点は「重ならない」で決着した。同 spec が足した `crates/areka-ghost/src/prop_get_sink.rs` と `emo2_boot/frame/scale_notice.rs` は kanade へ送る側で、ECS の刻みで拾う背景の結果ではない＝一覧に入らない。候補の送る側（`emo2_boot/{switch_copy 131,switch_assets 257,change_cue 119,switch_cue 123,reload_cue 106}.rs`・`install/desk.rs` 592・`install/worker.rs` 279・`crates/areka/src/mcp/mod.rs` 152・`crates/areka-mcp/src/server.rs` 211）と `tick_wake.rs` 375・`tick_gate.rs` 222 は動いていない。
-- **触るファイル**: 棚卸㉜のまま（上の送る側のうち一覧で対象と決めたもの・MCP の受け口・`tick_gate_config_producers_tests.rs`・旗の種類を足すなら `tick_wake.rs`）。
-- **規模**: 6〜10 のまま。
-- **先に要るもの**: 働きの上では無い（先頭）。v0.1.0 の `balloon-communicatebox` とは送る側のファイルで重ならない。ただし向こうが入力欄の結果を ECS の刻みで拾って旗を立てる新しいファイルを足すと、`AREKA_PRODUCERS`（長さを `[…; 8]` と書く表）に行を足す＝同じウェーブに置くなら、向こうの触るファイルが決まってから照らす。同じウェーブに置けない相手は棚卸㉜のまま（`multi-ghost-runtime`・`mcp-shiori-query`・`mcp-user-response`・`check-script-arg-checks`・`makoto-reload-directives`・`tick_wake.rs` を触るなら `instant-to-interrupt-ticks`）。
-- **机・待ち**: 静かな机・前後の全体テストの比べ・長い負荷の走行・人の待ち・依存の追加は要らない。`areka-test-binary-stability` を測っている間は着地させない。
-- **優先度の区分**: C のまま。
-- **要件定義のモデル**: Opus のまま（今ある旗と、送る側で旗を立てる先例に乗る）。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: 本文の「ほかの候補」に MCP の受け口と読み直しの知らせ（`emo2_boot/reload_cue.rs`・`reload.rs`）が無い（棚卸㉘で見つけた・本文は直していない）。本文の `AREKA_PRODUCERS`「今 7 行」は 8 行。
+## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+- **前提の変化**: crate 分けで送る側の置き場が動いた＝切り替えの写し `crates/areka-session/src/switch_copy.rs`（129 行）、切り替えの資産と知らせ `crates/areka-runtime/src/{switch_assets 255,change_cue 122,switch_cue 121,reload_cue 105}.rs`。本文の `emo2_boot/` の道は古い。ほかの候補に更新の机 `crates/areka/src/update/{desk 739,worker 318}.rs`（`mpsc` で結果を返す）が増えた。`install/desk.rs` は 701 行・`install/worker.rs` は 458 行。旗の見張り `tick_gate_config_producers_tests.rs` は 327 行・`AREKA_PRODUCERS` は 9 行（`[…; 9]`）で、本体・emo-text・実行系・入力・`areka-session`・`areka-placement` の 6 つの `src` を歩く。`tick_wake.rs` 358 行・`tick_gate.rs` 216 行。C29 の着地で送る側は動いていない（MCP の `set_property` は本体の `mcp/mod.rs` に 3 行足しただけ＝今の MCP の受け口に乗る）。
+- **触るファイル**: 上の送る側のうち一覧で対象と決めたもの・MCP の受け口（本体の `mcp/mod.rs`・`crates/areka-mcp/src/server.rs`）・`tick_gate_config_producers_tests.rs`・旗の種類を足すなら wintf の `tick_wake.rs`。
+- **規模**: 6〜10 のまま（候補が 2 つ増えた分は一覧の 1 タスクに入る）。
+- **先に要るもの**: 働きの上では無い。
+- **同じウェーブに置けない相手**: `instant-to-interrupt-ticks`＝旗の形に関わらず `crates/areka-runtime/src/switch_assets.rs`（174 行の `Instant::now`）と本体の `install/worker.rs`（326 行）を両方が触る＝同じウェーブに置けない（取る順は `instant-to-interrupt-ticks` → この spec のまま）。`tick-gate-adoption` とは同じ時に走らせず、その前に着地させる。ほかの v0.2.0（`animated-image-import`・`compose-f16-precision`・`element-clipping-option`・`shiori4-api`）とは重ならない。版の外は前回のまま（`multi-ghost-runtime`・`mcp-shiori-query`・`mcp-user-response`・`check-script-arg-checks`・`makoto-reload-directives`・`extra-character-windows`・`mcp-reload`）。
+- **席**: `Cargo.lock` の席も emo-text の席も使わない。静かな机・長い負荷の走行・人の待ちは要らない。
+- **優先度の区分**: C（バグでない持ち越し・今の既定〔門は切〕では遅れは出ない）。
+- **要件定義のモデル**: Opus（今ある旗と、送る側で旗を立てる先例に乗る）。
+- **分割の案**: 無し。
+- **見つけた穴・古くなった記述**: Current State の `emo2_boot/` の道と行数、`AREKA_PRODUCERS`「今 7 行」（今は 9 行）が古い。「ほかの候補」に MCP の受け口・読み直しの知らせ（`reload_cue.rs`）・更新の机（`update/desk.rs`・`update/worker.rs`）が無い。
