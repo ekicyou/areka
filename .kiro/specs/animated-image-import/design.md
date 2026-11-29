@@ -198,6 +198,7 @@ crates/
 │   ├── calls.rs                 # next_due が is_stop_frame を使う
 │   ├── looper.rs                # pattern_frame を put_frame（絵を指すコマは取り込んだ絵の欄へ）に替える
 │   ├── looper_calls.rs          # put_visible・put_top_always が put_frame を使う
+│   ├── state.rs                 # drop_residual_frames が holds で読む（取り込んだ絵のコマも外す）
 │   ├── parts.rs                 # write・retain_cells・rebuild・見えなくなった子の時計を捨てる・moving_visible・Label
 │   ├── parts_refresh.rs         # rebuild と drop_unseen_transient に見える子の列を渡す
 │   ├── lib_test_support.rs      # Cell の腕・子の欄の読み
@@ -221,7 +222,7 @@ doc/
 - `crates/areka-emo-compose/src/world.rs` — `bind_atlas` の順を「束縛 → 子への分解 → `import::bind_imports` → 外形」にし、`import_table()` を足す。
 - `crates/areka-emo-compose/src/pattern.rs`・`nesting.rs`・`plan.rs`・`plan_always.rs`・`plan_extent.rs`・`bind_steps.rs` — 下の Components の契約どおり。
 - `crates/areka-seriko/src/table.rs` — 573 行目からの `mod tests` を `table_tests.rs` へそのまま移す（中身を変えない・先にこれだけのコミット）。その後で、`check_calls` の後に `table_import::expand` を呼ぶ 1 行、動く絵の子の後に `table_import::child_animations` で取り込んだ絵の子の表を作る 1 行、`table_import::warn_issues` を呼ぶ 1 行を足し、`part_animations` に `PartKey::Import` の腕、`has_animated_parts` に子の表が空でないことを足す。
-- `crates/areka-seriko/src/table_calls.rs`・`timeline.rs`・`calls.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`・`parts_refresh.rs`・`lib_test_support.rs` — 下の Components の契約どおり。
+- `crates/areka-seriko/src/table_calls.rs`・`timeline.rs`・`calls.rs`・`state.rs`・`looper.rs`・`looper_calls.rs`・`parts.rs`・`parts_refresh.rs`・`lib_test_support.rs` — 下の Components の契約どおり。
 - `crates/areka-emo-present/src/presenter/timing.rs` — `Cell::Imported` を混ぜる腕。
 - `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/assets.toml` — Requirement 7 の行。
 
@@ -805,7 +806,7 @@ impl NestTable {
 - Trigger: `AnimationTable::from_world_and_films` が面ごとの表を作り、`check_calls` を通した直後に 1 度。
 - Input / validation: 表の各 animation のコマは pattern定義の番号の昇順に 1 対 1 で並んでいる（`loop_frame` の `Import` の腕は「冒頭の待ちを持つ働きのコマ」を置く）。`world.import_table().has_imports(surface, animation)` が真の animation だけを触る。
 - Output: 上の「再生表での展開」の表のとおりに置き換えたコマの列。
-- 周期の判定の置き場所: 今の `table.rs` は `check_calls` より前（340〜355 行）で、展開する前のコマの列の待ちの合計が 0 の `always` を `warn!` して落とす。これでは冒頭の待ちが 0 の `import`（`import,anim.png,0,0,0`）を含む `always` が展開まで届かない。待ちの合計 0 の判定と `LoopTrigger::Always` を作る所は、展開の後の 1 か所へ移し、置き換えた後の `total_wait`（印のコマを含む）で決める。周期が 0 なら今の縮退ガードと同じ `warn!` で採らない。`import` を含まない animation の答えは今と同じ（判定の材料が同じコマの列なので）。
+- 周期の判定の置き場所: 今の `table.rs` は `check_calls` より前（340〜355 行）で、展開する前のコマの列の待ちの合計が 0 の `always` を `warn!` して落とす。これでは冒頭の待ちが 0 の `import`（`import,anim.png,0,0,0`）を含む `always` が展開まで届かない。待ちの合計 0 の判定と `LoopTrigger::Always` を作る所は、展開の後の 1 か所へ移し、置き換えた後の `total_wait`（印のコマを含む）で決める。周期が 0 なら今の縮退ガードと同じ `warn!` で採らない。`import` を含まない animation の答えは今と同じ（判定の材料が同じコマの列なので）。判定の関数は 1 本にし、`import` を含まない animation は今の位置（`check_calls` の前）で、`import` を含む animation は展開の後で呼ぶ。こうしないと、`import` の無いシェルでも採らない `always` について `check_calls` の `warn!` が新しく出て、記録が今と変わる。
 - 取り込んだ絵の子の表: `child_animations(world)` が `ImportTable::children` の行ごとに、`row_frames`（x・y は 0・位置は着せ替えの段が持つ）の列と `LoopTrigger::Always { period: total_wait(列), laps: None }` の `LoopAnimation { id: 0, .. }` を作る（動く絵の子の表と同じ形・鍵は `ImportKey`）。周期が 0 の行は作らない（止まった絵・合成が `child_rest` を描く・記録しない）。`AnimationTable::part_animations(PartKey::Import(key))` がこれを返し、`has_animated_parts` は子の表が空でなければ真。
 - 記録: `warn_issues(world)` が `ImportTable::issues` を 1 件 1 行の `warn!` にする（`surface_id`・`animation_id`・`pattern`・`path`・`reason`）。文言の例: 欄 2 が空「seriko table: import のファイル名が無いので描かない」、焼けていない「seriko table: import の画像が無いか読めないので描かない」、1 枚目だけ「seriko table: import の画像を動く絵として扱えないので 1 枚目を 1 コマで描く」（理由に GIF・コマの並びの壊れ・待ちの合計 0）。1 枚だけの絵は `issues` に載らない（5.2）。表を作るのは読み込みにつき 1 度なので、刻みや合成のたびには出ない（5.7）。着せ替えの中の行も同じ `issues` から 1 回だけ出す（展開と子の表で 2 度出さない）。
 - Idempotency: 同じ `EmoWorld` から作る表は毎回同じ。
@@ -839,7 +840,7 @@ pub(crate) fn warn_issues(world: &EmoWorld);
 
 - `rebuild` の終わり（動く絵の子を評価した後）に `nest.visible_imports(surface_id, visible, binds, pattern, imports)` で見える子を求め、昇順に `step(Phase::Evaluate, PartKey::Import(key), pattern)` を回す。子の animation は `always` なので、評価の中の `Gate::Always` の腕が時計を（無ければ）評価の時刻で作り、`place` → `write_always` が答えを子の欄へ書く（動く絵の子と同じ道・1 段目だけ）。`PartClocks` の作業用の列に `imports: Vec<ImportKey>` を足して使い回す。
 - `write` の `PartKey::Import(key)` の腕は、絵を指すコマなら `pattern.set_import_child(key, picture)`。`retain_cells` は子の欄を運び、`rebuild` の見えない部品を外す所では子の欄も外す（後で評価し直す）。
-- 見えなくなったら捨てる: `drop_transient_where` の「捨てる時計」に `PartKey::Import(_)` の時計を回数や引き金に依らず含め、`drop_unseen_transient` の「見えている」に `imports` の列を足す。`drop_hidden`（面が隠れた）・`close`（窓が閉じた）も同じ関数を通るので、子の時計を捨てる。捨てたら `debug!`（「seriko: part 着せ替えの取り込んだ絵の時計を捨てた」）。動く絵の子と手書きの `always` の終わりなしの時計は今のまま残す。
+- 見えなくなったら捨てる: `drop_transient_where` の「捨てる時計」に `PartKey::Import(_)` の時計を回数や引き金に依らず含め（この判定は `laps`・`is_word` の分岐より前に置く。後ろに置くと「回数の無い時計は残す」の腕で残ってしまう）、`drop_unseen_transient` の「見えている」に `imports` の列を足す。`drop_hidden`（面が隠れた）・`close`（窓が閉じた）も同じ関数を通るので、子の時計を捨てる。捨てたら `debug!`（「seriko: part 着せ替えの取り込んだ絵の時計を捨てた」）。動く絵の子と手書きの `always` の終わりなしの時計は今のまま残す。
 - `refresh`（面の切り替え・着せ替えの変化の直後）も `rebuild` と `drop_unseen_transient` を通るので、着せ替えが見えた出来事の時刻に子の時計が生まれる（次の刻みまで遅らせない）。
 - `moving_visible` は、見える子のうち子の表に animation を持つものが在れば真（`visible_films` と同じ形の 1 行）。`Label` は `import:{surface}/{animation}/{position}`。
 
@@ -866,6 +867,7 @@ pub(crate) fn put_frame(pattern: &mut PatternState, part: Option<u32>, animation
 
 - `pattern_frame` の呼び手 3 か所（`looper_calls.rs` の `put_visible`・`put_top_always`、`parts.rs` の `write` の `PartKey::Surface` の腕）を `put_frame` に替える。`PartKey::Film` の腕は今のまま `set_film`。
 - `retain_cells` は `Cell::Imported` を残すものに数える。
+- 一番上の欄を読む呼び手のうち、「この animation がコマを持つか」を見る所は `get()` でなく `PatternState::holds(None, id)` で読む（`get()` は `Slot::Import` を返さない）。該当は `crates/areka-seriko/src/state.rs` の `drop_residual_frames`（着せ替えを外したときに残ったコマを外す所）。ここを `get()` のままにすると、呼ばれて再生した純 `bind` が `import` の行で終わって最後のコマを残した後に `\![bind,…,0]` で外しても、その絵が面が替わるまで描かれ続け、`holds` が真のままなので着け直しても子が見えない。ほかの呼び手（`nesting.rs` の見える部品の辺・`plan.rs` の合流と着せ替えの段・`bind_steps.rs`・`presenter/timing.rs`）は、上の各部品の契約に替え方を書いた。
 - 「止めるコマ」の判定は 1 つの関数 `is_stop_frame(f: &LoopFrame) -> bool`（`f.act == FrameAct::Draw && f.picture.is_none() && f.surface_id < 0`）にまとめ、`timeline::stop_frame` と `calls.rs` の `next_due`（今は `FrameAct::Draw if f.surface_id < 0 && !repeats => break`）の両方から呼ぶ。絵を指すコマの `surface_id: -1` は止めない。`next_due` が絵を指すコマで数えるのを打ち切ると、`always` 以外の animation で後ろの `start`・`stop`・`move` などが記録も無く捨てられる（5.4 に反する）。動く絵の子は `always_at` だけを通るので今の答えは変わらない。
 
 ### doc
@@ -936,6 +938,7 @@ graph LR
 - 混在 `import,anim.png,100,8,0`・`overlay,104,100,8,0` が 250→緑・450→青（取り込んだ絵の長さ 400 の後、次の pattern定義の待ち 100 の間は最後のコマ）・550→黄、複数の `import` は 2 つ目が 1 つ目の後（5.4・5.5）。
 - 同じ画像を element定義と `import` で使い、子の時計と animation の再生が別々のコマを出す（3.10）。別々の animation の 2 つの `import` が別々に進む（3.11）。
 - `parts_bind_import_tests.rs`（注入の時刻）: 純 `bind` の `import,anim.png,100,8,0` を着せた時刻 T0 から T0＋50→何も無し・＋150→赤・＋350→青・＋450→青・＋550→赤。外した刻みから描かず、T1 に着け直すと T1＋50→何も無し・T1＋150→赤（数え直し）。面を隠して戻しても戻った時刻から。着せ替えが変わった出来事の `refresh` で、同じ時刻の欄が経過 0 の答えになる（1 フレーム遅れない）。呼ばれて再生している間は子の時計が無い（3.6・3.7）。部品の面の中の着せ替えでも同じ。
+- 呼ばれて再生した純 `bind` が `import` の行で終わり最後のコマを残した後、着せ替えを外すと欄が外れて描かれなくなり、着け直すとその時刻から子が回る（`drop_residual_frames` が `holds` で読む）。
 - 部品の面（element定義で置いたサーフェス）の中の `import` が部品の欄に載り、同じ画素で描かれる。
 
 ### Pixel Tests（`plan_import_tests.rs`・`film_zero_delay_tests.rs`）
