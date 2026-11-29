@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM};
 use windows::core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -61,11 +61,12 @@ impl std::fmt::Debug for SurfaceComposite {
 pub(crate) fn create_bitmap(
     dc: &ID2D1DeviceContext,
     (width, height): (u32, u32),
+    format: DXGI_FORMAT,
     options: D2D1_BITMAP_OPTIONS,
 ) -> windows::core::Result<ID2D1Bitmap1> {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -146,10 +147,16 @@ pub(crate) fn compose_planned(
 impl SurfaceComposite {
     /// `dc` で入れ物と 1×1 の写し先を作る。
     pub(crate) fn new(dc: &ID2D1DeviceContext, size: (u32, u32)) -> windows::core::Result<Self> {
-        let bitmap = create_bitmap(dc, size, D2D1_BITMAP_OPTIONS_TARGET)?;
+        let bitmap = create_bitmap(
+            dc,
+            size,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            D2D1_BITMAP_OPTIONS_TARGET,
+        )?;
         let staging = create_bitmap(
             dc,
             (1, 1),
+            DXGI_FORMAT_B8G8R8A8_UNORM,
             D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         )?;
         Ok(Self {
@@ -341,7 +348,12 @@ impl SurfaceComposite {
         let src = shift.src;
         // 計画の写しは描画面の中（負でない・空でない）。
         let size = ((src.right - src.left) as u32, (src.bottom - src.top) as u32);
-        let work = create_bitmap(dc, size, D2D1_BITMAP_OPTIONS_NONE)?;
+        let work = create_bitmap(
+            dc,
+            size,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            D2D1_BITMAP_OPTIONS_NONE,
+        )?;
         let src_rect = D2D_RECT_U {
             left: src.left as u32,
             top: src.top as u32,
@@ -458,9 +470,11 @@ impl SurfaceComposite {
         // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * height` バイトを指す。
         unsafe {
             let dc = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            super::color::prepare_dc(&dc);
             let staging = create_bitmap(
                 &dc,
                 self.size,
+                DXGI_FORMAT_B8G8R8A8_UNORM,
                 D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             )?;
             staging.CopyFromBitmap(None, &self.bitmap, None)?;

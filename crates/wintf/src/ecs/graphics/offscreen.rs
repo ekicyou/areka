@@ -93,6 +93,7 @@ fn render(
             device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?,
         )
     };
+    super::color::prepare_dc(&dc);
     let commands = offscreen_tree_commands(world, root, &factory)?;
     let mut composite = SurfaceComposite::new(&dc, size)?;
     composite.compose(&dc, root_transform, None, &commands)?;

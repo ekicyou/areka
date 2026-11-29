@@ -356,6 +356,7 @@ fn enqueue_in(
     // SAFETY: Windows API 境界。新しい DC と写し先だけを使い、入れ物は読むだけ。
     unsafe {
         let dc = d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+        super::color::prepare_dc(&dc);
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -371,7 +372,12 @@ fn enqueue_in(
         // copy_to は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
         let mut temps = Vec::with_capacity(layers.len());
         for (comp, at) in layers {
-            let temp = create_bitmap(&dc, comp.size(), D2D1_BITMAP_OPTIONS_TARGET)?;
+            let temp = create_bitmap(
+                &dc,
+                comp.size(),
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                D2D1_BITMAP_OPTIONS_TARGET,
+            )?;
             dc.SetTarget(&temp);
             dc.BeginDraw();
             comp.copy_to(&dc, POINT::default());

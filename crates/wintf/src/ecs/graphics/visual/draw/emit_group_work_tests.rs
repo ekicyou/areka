@@ -139,6 +139,7 @@ fn work_bitmap_is_remade_on_device_change() {
         let target = crate::ecs::graphics::composite::create_bitmap(
             &dc,
             (16, 16),
+            windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
             D2D1_BITMAP_OPTIONS_TARGET,
         )
         .unwrap();
