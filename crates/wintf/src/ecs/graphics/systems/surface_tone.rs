@@ -68,9 +68,19 @@ pub fn update_output_white(
             }
         };
         let previous = current.as_ref().map_or(1.0, |c| c.white_scale);
-        if scale != previous
-            && let Ok(out) = &read
-        {
+        let changed = scale != previous;
+        if let Ok(out) = &read {
+            debug!(
+                window = %window,
+                hmonitor = format_args!("0x{:X}", hmonitor),
+                hdr = out.hdr,
+                sdr_white_nits = out.sdr_white_nits,
+                white_scale = scale,
+                changed,
+                "output white re-read"
+            );
+        }
+        if changed && let Ok(out) = &read {
             info!(
                 window = %window,
                 hmonitor = format_args!("0x{:X}", hmonitor),

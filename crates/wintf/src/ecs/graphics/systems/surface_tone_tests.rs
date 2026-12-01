@@ -7,7 +7,7 @@ use crate::ecs::graphics::visual::emit_test_support::{solid, warp_dc};
 use crate::ecs::graphics::{SurfaceGraphics, SurfaceGraphicsDirty};
 use crate::ecs::window::WindowHandle;
 use bevy_ecs::prelude::*;
-use log_capture_kit::count_levels;
+use log_capture_kit::{ExpectField, capture, count_levels, expect_one};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use windows::Win32::Foundation::{E_FAIL, HWND};
@@ -293,15 +293,27 @@ fn monitor_move_rereads_white_scale_and_logs_only_when_it_changed() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
     world.resource::<App>().mark_output_tone_stale();
-    let ((), counts) = count_levels(|| s.run(&mut world));
+    let ((), events) = capture(|| s.run(&mut world));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert_eq!(counts.info, 0, "倍率が同じなら info は出ない");
+    assert!(
+        events.iter().all(|e| e.level != tracing::Level::INFO),
+        "倍率が同じなら info は出ない: {events:?}"
+    );
+    let reread = expect_one(&events, "output white re-read");
+    assert_eq!(reread.level, tracing::Level::DEBUG);
+    assert_eq!(reread.expect_field("changed"), "false");
+    assert_eq!(reread.expect_field("white_scale"), "1.0");
+    assert_eq!(reread.expect_field("hdr"), "true");
 
     NITS.store(160, Ordering::SeqCst);
     world.resource::<App>().mark_output_tone_stale();
-    let ((), counts) = count_levels(|| s.run(&mut world));
+    let ((), events) = capture(|| s.run(&mut world));
     assert_eq!(calls.load(Ordering::SeqCst), 3);
-    assert_eq!(counts.info, 1);
+    let infos = events.iter().filter(|e| e.level == tracing::Level::INFO);
+    assert_eq!(infos.count(), 1, "{events:?}");
+    let reread = expect_one(&events, "output white re-read");
+    assert_eq!(reread.level, tracing::Level::DEBUG);
+    assert_eq!(reread.expect_field("changed"), "true");
     assert_eq!(tone(&world, owner).white_scale, 2.0);
     let c = world
         .get::<SurfaceGraphics>(owner)
