@@ -22,6 +22,7 @@ const NATIVE: (u32, u32) = (400, 224);
 
 fn image() -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 2,
         height: 1,
         bgra: vec![1, 2, 3, 255, 4, 5, 6, 255],
@@ -31,6 +32,7 @@ fn image() -> Arc<MarkerImage> {
 /// [`image`] と中身の違う絵（スコープを取り違えたら比較が赤になる）。
 fn other_image() -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 1,
         height: 1,
         bgra: vec![9, 9, 9, 255],

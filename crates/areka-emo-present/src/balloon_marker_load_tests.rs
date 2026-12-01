@@ -28,7 +28,15 @@ fn resolve(
     dec: &MemoryDecoder,
 ) -> (MarkerPair, Vec<CapturedEvent>) {
     log_capture_kit::capture(|| {
-        resolve_marker_pair(&[dir.path()], &ARROW_FAMILY, scope, explicit, dec, ALPHA)
+        resolve_marker_pair(
+            &[dir.path()],
+            &ARROW_FAMILY,
+            scope,
+            explicit,
+            dec,
+            ALPHA,
+            Default::default(),
+        )
     })
 }
 
@@ -150,7 +158,15 @@ fn missing_dir_warns_once_and_returns_default_pair() {
     let dec = MemoryDecoder::new();
 
     let (pair, events) = log_capture_kit::capture(|| {
-        resolve_marker_pair(&[missing.as_path()], &ARROW_FAMILY, 0, None, &dec, ALPHA)
+        resolve_marker_pair(
+            &[missing.as_path()],
+            &ARROW_FAMILY,
+            0,
+            None,
+            &dec,
+            ALPHA,
+            Default::default(),
+        )
     });
 
     assert_eq!(pair, MarkerPair::default());
@@ -180,6 +196,7 @@ fn dirs_are_searched_in_order_per_number() {
         None,
         &dec,
         ALPHA,
+        Default::default(),
     );
 
     assert_eq!(size(&pair.up), Some((2, 2)), "先のフォルダの旧名が勝つ");
@@ -219,6 +236,7 @@ fn resolve_single(
             explicit,
             dec,
             ALPHA,
+            Default::default(),
         )
     })
 }
@@ -295,6 +313,7 @@ fn single_marker_dirs_are_searched_in_order() {
         None,
         &dec,
         ALPHA,
+        Default::default(),
     );
     assert_eq!(size(&got.image), Some((2, 2)));
 }

@@ -449,7 +449,7 @@ impl ViewboxExecutor {
         {
             return bitmap.clone();
         }
-        let bitmap = marker_bitmap(&self.dc, image).ok();
+        let bitmap = marker_bitmap(&self.dc, image, self.compose).ok();
         self.marker_bitmap = Some((Arc::clone(image), bitmap.clone()));
         bitmap
     }

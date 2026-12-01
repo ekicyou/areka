@@ -29,7 +29,7 @@ type Repeat = Option<(&'static str, i32)>;
 
 /// 葉を合成の色空間へ入れる直し方（素材の色空間と合成の色空間の組から決まる）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum LeafTone {
+pub enum LeafTone {
     #[default]
     AsIs,
     Degamma,
@@ -37,6 +37,31 @@ pub(crate) enum LeafTone {
 }
 
 impl LeafTone {
+    /// [`LeafTone::of`] の、描画面の根の値を受ける口。
+    pub fn of_root(asset: AssetColorSpace, mode: wintf::ecs::color::ComposeMode) -> Self {
+        use wintf::ecs::color::ComposeMode as Root;
+        Self::of(
+            asset,
+            match mode {
+                Root::U8 => ComposeMode::U8,
+                Root::F16 => ComposeMode::F16,
+            },
+        )
+    }
+
+    /// `image` をこの直し方の効果に通した絵（`AsIs` は同じ絵）。
+    pub fn image(
+        self,
+        dc: &ID2D1DeviceContext,
+        image: &ID2D1Image,
+    ) -> windows::core::Result<ID2D1Image> {
+        match self {
+            Self::AsIs => Ok(image.clone()),
+            Self::Degamma => degamma_image(dc, image),
+            Self::Regamma => regamma_image(dc, image),
+        }
+    }
+
     /// 素材の色空間 `asset` の頁を合成の色空間 `mode` の入れ物へ描く直し方。
     pub(crate) fn of(asset: AssetColorSpace, mode: ComposeMode) -> Self {
         match (asset, mode) {
@@ -173,19 +198,14 @@ impl GpuAtlas {
         tone: LeafTone,
         repeat: Repeat,
     ) -> Result<ID2D1CommandList, PresentError> {
-        let regamma = tone == LeafTone::Regamma;
-        let context = if regamma {
-            "regamma_image(atlas)"
-        } else {
-            "degamma_image(atlas)"
+        let context = match tone {
+            LeafTone::Regamma => "regamma_image(atlas)",
+            _ => "degamma_image(atlas)",
         };
         let image: ID2D1Image = list.cast().map_err(device_err(context, repeat))?;
-        let toned = if regamma {
-            regamma_image(&self.dc, &image)
-        } else {
-            degamma_image(&self.dc, &image)
-        }
-        .map_err(device_err(context, repeat))?;
+        let toned = tone
+            .image(&self.dc, &image)
+            .map_err(device_err(context, repeat))?;
         self.record(repeat, |dc| {
             // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
             unsafe {

@@ -228,6 +228,7 @@ fn image_marker_line_does_not_declare_range_independence() {
     let mut rig = Rig::new();
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let green = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra: [0u8, 255, 0, 255].repeat(16),

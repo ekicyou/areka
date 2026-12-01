@@ -259,6 +259,11 @@ impl ShellTarget {
         world
     }
 
+    /// 読んだシェルの素材の色空間。
+    pub fn asset_space(&self) -> AssetColorSpace {
+        self.asset_space
+    }
+
     /// ゴーストの合成の色空間を受け、これから渡す面の表すべてに載せる（受けるまでは `U8`）。
     pub fn set_compose_mode(&mut self, compose_mode: ComposeMode) {
         self.compose_mode = compose_mode;

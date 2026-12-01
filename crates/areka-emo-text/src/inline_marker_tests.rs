@@ -73,6 +73,7 @@ fn large_image_shrinks_keeping_aspect_ratio() {
 fn look_defaults_to_dot_and_compares_images() {
     assert_eq!(InlineMarkerLook::default(), InlineMarkerLook::Dot);
     let img = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 1,
         height: 1,
         bgra: vec![0, 0, 0, 255],

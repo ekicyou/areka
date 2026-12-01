@@ -251,7 +251,7 @@ impl SurfaceGraphics {
         }
     }
 
-    pub(crate) fn tone(&self) -> SurfaceTone {
+    pub fn tone(&self) -> SurfaceTone {
         self.tone
     }
 

@@ -268,6 +268,7 @@ element1,balloon,big,{},{}
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     rt.set_box_layout(world, layout, fake_resolver(), vec![]);
     let dot = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra: vec![255; 64],
@@ -470,6 +471,7 @@ fn over_limit_arrow_image_logs_once_in_ten_frames() {
     let (mut world, _, _) = com_world();
     let (mut rt, place) = box_runtime(&mut world, "size,200,100", 40);
     let big = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: MAX_SURFACE_SIDE + 1,
         height: 4,
         bgra: vec![255; (MAX_SURFACE_SIDE as usize + 1) * 16],

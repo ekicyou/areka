@@ -1,0 +1,516 @@
+//! 行の字を `F16` の的へ描く受け手（単色の字は的へ直に・色つきの字形は sRGB の絵として取り込む）。
+//!
+//! 色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの透明な絵へ描き、
+//! ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
+
+use std::cell::RefCell;
+use std::mem::ManuallyDrop;
+
+use windows::Win32::Foundation::{DWRITE_E_NOCOLOR, E_INVALIDARG};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_PIXEL_FORMAT,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext, ID2D1DeviceContext4, ID2D1DeviceContext7,
+    ID2D1Image, ID2D1SolidColorBrush, ID2D1SvgGlyphStyle,
+};
+use windows::Win32::Graphics::DirectWrite::*;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows_core::{BOOL, IUnknown, Interface, Ref, Result, implement};
+use windows_numerics::{Matrix3x2, Vector2};
+use wintf::ecs::color::linear_to_srgb;
+use wintf::ecs::color_effects::degamma_image;
+
+const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
+    DWRITE_GLYPH_IMAGE_FORMATS_PNG.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8.0,
+);
+const COLOR_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
+    DWRITE_GLYPH_IMAGE_FORMATS_COLR.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_SVG.0
+        | BITMAP_FORMATS.0,
+);
+/// どの口でも頼める形（塗りの木を頼めるのは `IDWriteFactory8` だけ）。
+const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
+    DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_CFF.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_COLR.0
+        | DWRITE_GLYPH_IMAGE_FORMATS_SVG.0
+        | BITMAP_FORMATS.0,
+);
+
+/// 行の的と、開いている色つきの字形の続きの絵（`None` なら的へ直に描いている）。
+struct Painter {
+    dc: ID2D1DeviceContext4,
+    factory: IDWriteFactory4,
+    analyzer: IDWriteTextAnalyzer2,
+    /// 塗りの木（COLRv1）を描ける口（Windows 11 22H2 から・無ければ COLRv0 の層で描く）。
+    paint: Option<(IDWriteFactory8, ID2D1DeviceContext7)>,
+    row: ID2D1Bitmap1,
+    world: Matrix3x2,
+    brush: ID2D1SolidColorBrush,
+    art: RefCell<Option<ID2D1Bitmap1>>,
+}
+
+/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く。
+pub(super) fn draw_layout(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    row: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+) -> Result<()> {
+    let painter = std::rc::Rc::new(Painter {
+        dc: dc.cast()?,
+        factory: factory.cast()?,
+        // SAFETY: 生きている工場から作るだけ。
+        analyzer: unsafe { factory.CreateTextAnalyzer()? }.cast()?,
+        paint: factory.cast().ok().zip(dc.cast().ok()),
+        row: row.clone(),
+        world,
+        brush: brush.clone(),
+        art: RefCell::default(),
+    });
+    let renderer: IDWriteTextRenderer1 = ArtRenderer(painter.clone()).into();
+    // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
+    let drawn = unsafe { layout.Draw(None, &renderer, origin.X, origin.Y) };
+    // 失敗しても的と変換を戻す。
+    let closed = painter.to_row();
+    drawn.and(closed)
+}
+
+impl Painter {
+    /// 開いている続きの絵を、ガンマを外して的へ重ねて閉じる。
+    fn to_row(&self) -> Result<()> {
+        let Some(art) = self.art.take() else {
+            return Ok(());
+        };
+        // SAFETY: 描いている最中の DC の的と変換を替える。
+        unsafe {
+            self.dc.SetTarget(&self.row);
+            self.dc.SetTransform(&Matrix3x2::identity());
+        }
+        let image = art
+            .cast::<ID2D1Image>()
+            .and_then(|art| degamma_image(&self.dc, &art));
+        if let Ok(image) = &image {
+            // SAFETY: 描いている最中の DC へ、生きている効果の出力を 1:1 に描く。
+            unsafe {
+                self.dc.DrawImage(
+                    image,
+                    None,
+                    None,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                );
+            }
+        }
+        // SAFETY: 描いている最中の DC の変換を戻す。
+        unsafe { self.dc.SetTransform(&self.world) };
+        image.map(drop)
+    }
+
+    /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
+    fn to_art(&self) -> Result<()> {
+        if self.art.borrow().is_some() {
+            return Ok(());
+        }
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+            colorContext: ManuallyDrop::new(None),
+        };
+        // SAFETY: 生きている絵と同じ寸の透明な絵を作って的にする。
+        unsafe {
+            let size = self.row.GetPixelSize();
+            let art = self.dc.CreateBitmap(size, None, 0, &props)?;
+            self.dc.SetTarget(&art);
+            self.dc.Clear(None);
+            *self.art.borrow_mut() = Some(art);
+        }
+        Ok(())
+    }
+
+    /// 区間の効果の筆（無ければ既定の字の筆）。
+    fn brush(&self, effect: Ref<IUnknown>) -> ID2D1Brush {
+        match effect.as_ref().and_then(|e| e.cast::<ID2D1Brush>().ok()) {
+            Some(brush) => brush,
+            None => self.brush.clone().into(),
+        }
+    }
+
+    /// 絵へ描くときの字の筆（線形の筆の色を sRGB へ戻す）。
+    fn srgb_brush(&self, brush: &ID2D1Brush) -> Result<ID2D1Brush> {
+        let brush: ID2D1SolidColorBrush = brush.cast()?;
+        // SAFETY: 生きている筆の色を読み、呼び出しの間だけ借りる色で筆を作る。
+        unsafe {
+            let c = brush.GetColor();
+            let srgb = D2D1_COLOR_F {
+                r: linear_to_srgb(c.r),
+                g: linear_to_srgb(c.g),
+                b: linear_to_srgb(c.b),
+                a: c.a,
+            };
+            Ok(self.dc.CreateSolidColorBrush(&srgb, None)?.into())
+        }
+    }
+
+    /// 走りや線を縦書きの向きへ回す変換。
+    fn turned(
+        &self,
+        origin: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        sideways: bool,
+    ) -> Result<Matrix3x2> {
+        if angle == DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES && !sideways {
+            return Ok(self.world);
+        }
+        let mut m = DWRITE_MATRIX::default();
+        // SAFETY: 生きている解析器が、生きている行列へ書くだけ。
+        unsafe {
+            self.analyzer
+                .GetGlyphOrientationTransform(angle, sideways, origin.X, origin.Y, &mut m)?;
+        }
+        let turn = Matrix3x2 {
+            M11: m.m11,
+            M12: m.m12,
+            M21: m.m21,
+            M22: m.m22,
+            M31: m.dx,
+            M32: m.dy,
+        };
+        Ok(turn * self.world)
+    }
+
+    /// 走りを色つきの字形の部分へ分ける（色つきの字形が無ければ `DWRITE_E_NOCOLOR`）。
+    fn translate(
+        &self,
+        origin: Vector2,
+        run: *const DWRITE_GLYPH_RUN,
+        description: Option<*const DWRITE_GLYPH_RUN_DESCRIPTION>,
+        mode: DWRITE_MEASURING_MODE,
+    ) -> Result<IDWriteColorGlyphRunEnumerator1> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走りを、その間だけ使う。
+        unsafe {
+            match &self.paint {
+                Some((factory, dc)) => {
+                    let formats = DESIRED_FORMATS | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE;
+                    let level = dc.GetPaintFeatureLevel();
+                    factory.TranslateColorGlyphRun(
+                        origin,
+                        run,
+                        description,
+                        formats,
+                        level,
+                        mode,
+                        None,
+                        0,
+                    )
+                }
+                None => self.factory.TranslateColorGlyphRun(
+                    origin,
+                    run,
+                    description,
+                    DESIRED_FORMATS,
+                    mode,
+                    None,
+                    0,
+                ),
+            }
+        }
+    }
+
+    fn glyph_run(
+        &self,
+        origin: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        mode: DWRITE_MEASURING_MODE,
+        run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走り（null は弾く）。
+        let sideways = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?.isSideways;
+        let turned = self.turned(origin, angle, sideways.as_bool())?;
+        let description = (!description.is_null()).then_some(description);
+        let colors = self.translate(origin, run, description, mode);
+        match colors {
+            Err(e) if e.code() == DWRITE_E_NOCOLOR => {
+                self.to_row()?;
+                // SAFETY: 描いている最中の DC と、生きている走りと筆。
+                unsafe {
+                    self.dc.SetTransform(&turned);
+                    self.dc.DrawGlyphRun(origin, run, description, brush, mode);
+                }
+            }
+            Err(e) => return Err(e),
+            Ok(runs) => {
+                // SAFETY: 列挙を進めるだけ。
+                while unsafe { runs.MoveNext()? }.as_bool() {
+                    // SAFETY: 今の走りは次の `MoveNext` まで生きている。
+                    let part = unsafe { &*runs.GetCurrentRun()? };
+                    self.color_part(part, brush, &turned)?;
+                }
+            }
+        }
+        // SAFETY: 描いている最中の DC の変換を戻す。
+        unsafe { self.dc.SetTransform(&self.world) };
+        Ok(())
+    }
+
+    /// 色つきの字形の 1 部分を絵へ描く（書体の中の単色の字は的へ直に描く）。
+    fn color_part(
+        &self,
+        part: &DWRITE_COLOR_GLYPH_RUN1,
+        brush: &ID2D1Brush,
+        turned: &Matrix3x2,
+    ) -> Result<()> {
+        const FOREGROUND: u16 = 0xFFFF;
+        let (format, mode, base) = (part.glyphImageFormat, part.measuringMode, &part.Base);
+        let at = Vector2 {
+            X: base.baselineOriginX,
+            Y: base.baselineOriginY,
+        };
+        let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format.0 & formats.0 != 0;
+        let brush = if has(COLOR_FORMATS) {
+            self.to_art()?;
+            self.srgb_brush(brush)?
+        } else {
+            self.to_row()?;
+            brush.clone()
+        };
+        // SAFETY: 描いている最中の DC と、列挙が次へ進むまで生きている走り。
+        unsafe {
+            self.dc.SetTransform(turned);
+            if has(BITMAP_FORMATS) {
+                let snap = D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT;
+                self.dc
+                    .DrawColorBitmapGlyphRun(format, at, &base.glyphRun, mode, snap);
+            } else if has(DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE)
+                && let Some((_, dc)) = &self.paint
+            {
+                dc.DrawPaintGlyphRun(at, &base.glyphRun, &brush, 0, mode);
+            } else if has(DWRITE_GLYPH_IMAGE_FORMATS_SVG) {
+                let style = None::<&ID2D1SvgGlyphStyle>;
+                self.dc
+                    .DrawSvgGlyphRun(at, &base.glyphRun, &brush, style, 0, mode);
+            } else {
+                let fill = if has(COLOR_FORMATS) && base.paletteIndex != FOREGROUND {
+                    let c = &base.runColor;
+                    let color = D2D1_COLOR_F {
+                        r: c.r,
+                        g: c.g,
+                        b: c.b,
+                        a: c.a,
+                    };
+                    self.dc.CreateSolidColorBrush(&color, None)?.into()
+                } else {
+                    brush
+                };
+                let description = base.glyphRunDescription.cast_const();
+                let description = (!description.is_null()).then_some(description);
+                self.dc
+                    .DrawGlyphRun(at, &base.glyphRun, description, &fill, mode);
+            }
+        }
+        Ok(())
+    }
+
+    fn strikethrough(
+        &self,
+        origin: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        line: *const DWRITE_STRIKETHROUGH,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
+        let line = unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
+        self.to_row()?;
+        let left = match line.readingDirection {
+            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT => origin.X - line.width,
+            _ => origin.X,
+        };
+        let top = origin.Y + line.offset;
+        let rect = D2D_RECT_F {
+            left,
+            top,
+            right: left + line.width,
+            bottom: top + line.thickness,
+        };
+        let turned = self.turned(origin, angle, false)?;
+        // SAFETY: 描いている最中の DC へ、生きている筆で塗り、変換を戻す。
+        unsafe {
+            self.dc.SetTransform(&turned);
+            self.dc.FillRectangle(&rect, brush);
+            self.dc.SetTransform(&self.world);
+        }
+        Ok(())
+    }
+}
+
+/// 行の字形の走りと打ち消し線を順に [`Painter`] へ渡す受け手（`Draw` の 1 回の間だけ生きる）。
+#[implement(IDWriteTextRenderer1)]
+struct ArtRenderer(std::rc::Rc<Painter>);
+
+impl IDWritePixelSnapping_Impl for ArtRenderer_Impl {
+    fn IsPixelSnappingDisabled(&self, _context: *const core::ffi::c_void) -> Result<BOOL> {
+        // D2D の描画は NO_SNAP を使わない＝寄せは有効。
+        Ok(BOOL(0))
+    }
+
+    fn GetCurrentTransform(
+        &self,
+        _context: *const core::ffi::c_void,
+        transform: *mut DWRITE_MATRIX,
+    ) -> Result<()> {
+        if transform.is_null() {
+            return Err(E_INVALIDARG.into());
+        }
+        let w = &self.0.world;
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe {
+            transform.write(DWRITE_MATRIX {
+                m11: w.M11,
+                m12: w.M12,
+                m21: w.M21,
+                m22: w.M22,
+                dx: w.M31,
+                dy: w.M32,
+            })
+        };
+        Ok(())
+    }
+
+    fn GetPixelsPerDip(&self, _context: *const core::ffi::c_void) -> Result<f32> {
+        Ok(1.0)
+    }
+}
+
+impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
+    fn DrawGlyphRun(
+        &self,
+        _context: *const core::ffi::c_void,
+        x: f32,
+        y: f32,
+        mode: DWRITE_MEASURING_MODE,
+        run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
+        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+        self.0.glyph_run(at, angle, mode, run, description, &brush)
+    }
+
+    /// 下線は行の TextLayout に焼かない。
+    fn DrawUnderline(
+        &self,
+        _context: *const core::ffi::c_void,
+        _x: f32,
+        _y: f32,
+        _underline: *const DWRITE_UNDERLINE,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn DrawStrikethrough(
+        &self,
+        _context: *const core::ffi::c_void,
+        x: f32,
+        y: f32,
+        line: *const DWRITE_STRIKETHROUGH,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
+        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+        self.0.strikethrough(at, angle, line, &brush)
+    }
+
+    /// 埋め込み物は使わない。
+    fn DrawInlineObject(
+        &self,
+        _context: *const core::ffi::c_void,
+        _x: f32,
+        _y: f32,
+        _object: Ref<IDWriteInlineObject>,
+        _sideways: BOOL,
+        _right_to_left: BOOL,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
+    fn DrawGlyphRun(
+        &self,
+        _context: *const core::ffi::c_void,
+        x: f32,
+        y: f32,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        mode: DWRITE_MEASURING_MODE,
+        run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+        self.0.glyph_run(at, angle, mode, run, description, &brush)
+    }
+
+    fn DrawUnderline(
+        &self,
+        _context: *const core::ffi::c_void,
+        _x: f32,
+        _y: f32,
+        _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        _underline: *const DWRITE_UNDERLINE,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn DrawStrikethrough(
+        &self,
+        _context: *const core::ffi::c_void,
+        x: f32,
+        y: f32,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        line: *const DWRITE_STRIKETHROUGH,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+        self.0.strikethrough(at, angle, line, &brush)
+    }
+
+    fn DrawInlineObject(
+        &self,
+        _context: *const core::ffi::c_void,
+        _x: f32,
+        _y: f32,
+        _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        _object: Ref<IDWriteInlineObject>,
+        _sideways: BOOL,
+        _right_to_left: BOOL,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "viewbox_draw_glyphs_tests.rs"]
+mod tests;

@@ -51,6 +51,8 @@ use crate::{
 
 #[path = "viewbox_draw_decoration.rs"]
 mod decoration;
+#[path = "viewbox_draw_glyphs.rs"]
+mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
 pub(crate) mod nodes;
 #[path = "viewbox_draw_record.rs"]
@@ -226,6 +228,7 @@ impl ViewboxExecutor {
         if self.compose != mode {
             self.compose = mode;
             self.dots.clear();
+            self.marker_bitmap = None;
             self.solid_brushes.clear();
             self.brushes.set_mode(mode);
             self.forget_lines = true;

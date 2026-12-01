@@ -417,7 +417,7 @@ pub fn build_shell_assets_with_limits(
                 (ActorKey::from(scope.to_string()), candidates)
             })
             .collect(),
-        // 箱の矢印の絵は面の絵と同じ透過の宣言で読む。
+        // 箱の矢印の絵は面の絵と同じ透過と素材の色空間の宣言で読む。
         markers: resolve_box_markers(
             target.boxes(),
             scopes,
@@ -426,6 +426,7 @@ pub fn build_shell_assets_with_limits(
             AlphaParams {
                 use_self_alpha: target.use_self_alpha(),
             },
+            target.asset_space(),
         ),
     };
     let resolver = SurfaceResolver::from_keys(aliases);

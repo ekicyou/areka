@@ -172,6 +172,7 @@ const IMAGE: (u32, u32) = (120, 40);
 /// 10×5 の不透明な矢印。
 fn arrow() -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 10,
         height: 5,
         bgra: [255u8; 4].repeat(10 * 5),

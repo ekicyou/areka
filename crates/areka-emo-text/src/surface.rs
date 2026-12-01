@@ -11,6 +11,7 @@
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use wintf::ecs::color::ComposeMode;
 use wintf::ecs::{
     Arrangement, HitTest, LayoutScale, Offset, OwnSurface, PendingSurfaceRead, Size, Visual,
     WorldVisual, enqueue_surface_read,
@@ -120,6 +121,8 @@ pub struct TextSurface {
     owner: Entity,
     /// 区画の物理寸（物理 px＝`ceil(validrect 寸 × k)`）。
     size: (u32, u32),
+    /// 描画面の合成の色空間（この値で行を焼く）。
+    compose: ComposeMode,
     kind: Kind,
     #[allow(dead_code)]
     fixed_overlay: FixedOverlaySeam,
@@ -141,7 +144,7 @@ pub(crate) fn physical_arrangement(size: (u32, u32), offset: (f32, f32)) -> Arra
 }
 
 impl TextSurface {
-    /// 差し込み口 `binding.slot` に `OwnSurface` と物理 px の `Arrangement` を足し、子に送りの節を 1 つ作る。
+    /// 差し込み口 `binding.slot` に `OwnSurface`・合成の色空間・物理 px の `Arrangement` を足し、子に送りの節を 1 つ作る。
     ///
     /// - `physical_size`: `ceil(validrect 寸 × k)`（上限は呼び手が確かめた後）
     /// - `physical_offset`: validrect 原点 × k（窓クライアント原点基準の物理 px）
@@ -164,6 +167,7 @@ impl TextSurface {
         };
         entity.insert((
             OwnSurface,
+            binding.compose,
             physical_arrangement(physical_size, physical_offset),
         ));
         let scroll = spawn_scroll_node(world, slot);
@@ -171,6 +175,7 @@ impl TextSurface {
         Ok(TextSurface {
             owner: slot,
             size: physical_size,
+            compose: binding.compose,
             kind: Kind::Slot(LineNodes::new(scroll)),
             fixed_overlay: FixedOverlaySeam::default(),
         })
@@ -230,6 +235,11 @@ impl TextSurface {
         self.owner
     }
 
+    /// 描画面の合成の色空間。
+    pub(crate) fn compose(&self) -> ComposeMode {
+        self.compose
+    }
+
     /// 区画の物理寸。
     pub fn size(&self) -> (u32, u32) {
         self.size
@@ -250,7 +260,7 @@ impl TextSurface {
         read_owner(world, self.owner)
     }
 
-    /// 片付け: 差し込み口の区画は送りの節を部分木ごと消し、差し込み口から `OwnSurface` を外して `Arrangement` を
+    /// 片付け: 差し込み口の区画は送りの節を部分木ごと消し、差し込み口から `OwnSurface` と合成の色空間を外して `Arrangement` を
     /// 既定へ戻す（差し込み口の entity と窓の `Children` の並びは残る）。差し込み口が先に消えていれば
     /// `warn!` して何もしない。箱の文字の面は持ち主を部分木ごと消す。
     pub fn release(self, world: &mut World) {
@@ -265,7 +275,7 @@ impl TextSurface {
             );
             return;
         };
-        slot.remove::<OwnSurface>();
+        slot.remove::<(OwnSurface, ComposeMode)>();
         slot.insert(Arrangement::default());
         if let Ok(scroll) = world.get_entity_mut(lines.scroll()) {
             scroll.despawn();

@@ -6,7 +6,7 @@
 
 **使う人**: ゴーストの作者と利用者（宣言の無いゴーストは今と同じ・`f16` を選んだゴーストは重ねても半透明でも縞やにじみが積もらない・HDR の画面でも白が SDR の白の明るさで出る）。当たり判定・MCP の画像出力・テストの読み手は、今と同じ 8 ビット BGRA の値を受け取る。areka 向けの作者は、ゴーストの `descript.txt` の `areka.compose` で合成の色空間を、シェルとバルーンの `descript.txt` の `areka.colorspace` で絵の素材の色空間（`AssetColorSpace`＝`Srgb`／`Linear`）を宣言できる。
 
-**変わること**: 途中の入れ物の形式と D2D の途中の精度は、wintf の `color.rs` の「合成の色空間から形式を引く」1 つの関数で決まる。合成の色空間は wintf の Visual の根（emo-surface）に付く component で、そのゴーストのシェルの木とバルーンの木の根に同じ値が付く。素材の色空間は、読み込みの一番手前（`gpu_atlas` が頁から等倍で記録する leaf）で 1 回だけ合成の色空間へ直す。描画面へ写す 1 回に色の変換（`U8` ならガンマの値→線形、どちらも白の倍率）を入れ、読み戻しは `U8` ならそのまま、`F16` ならガンマをかけて 8 ビットへ直して返す。合成の手順（描く順・重ね方・描き直しの範囲）は変えない。
+**変わること**: 途中の入れ物の形式と D2D の途中の精度は、wintf の `color.rs` の「合成の色空間から形式を引く」1 つの関数で決まる。合成の色空間は wintf の描画面の木の根に付く component で、emo-surface と、その兄弟の文字の根（文字の差し込み口・箱の文字・矢印の印の面）のどれにも、そのゴーストの同じ値が付く。素材の色空間は、読み込みの一番手前（`gpu_atlas` が頁から等倍で記録する leaf）で 1 回だけ合成の色空間へ直す。描画面へ写す 1 回に色の変換（`U8` ならガンマの値→線形、どちらも白の倍率）を入れ、読み戻しは `U8` ならそのまま、`F16` ならガンマをかけて 8 ビットへ直して返す。合成の手順（描く順・重ね方・描き直しの範囲）は変えない。
 
 **この形を選んだ理由（測りから）**: research.md §12.3・§12.11 で、f16 の的では D2D が字の覆いを線形の的として補正し、ガンマの値を入れても線形の色を入れても焼いた α が最大 70 段ずれ、描画の設定でも戻せないと分かった。この補正は線形の値で混ぜることを前提にしていると読める。f16 にガンマの値を入れて今の見え方を保つ形は、D2D の決まり（f16＝scRGB）に反し、α のずれがそのまま字の太さに出る（§12.13 で太さの比は k=1.5 で白い字 0.82・黒い字 1.22）。線形の値で混ぜる形は、字の色と背景によって太くも細くもなる（§12.13。`U8` に近い組と遠い組があり、最大の差は 21 組のうち 12 組でガンマの値の形の方が小さい）ので、`U8` に近いことは理由にせず、D2D の決まりに沿うことを理由にする。そこで既定は今の 8 ビットの道を残してバイトで同じにし、f16 は D2D の決まりどおり線形の値だけを持つ拡張の道として、ゴーストが選ぶ形にした。
 
@@ -68,7 +68,7 @@
 - `render.rs` は形式を知らない。`SurfaceComposite::new` の形を変えずに形式を決めるため、`note_composite_created` が `SurfaceGraphics.tone` の合成の色空間を見て、形式が違えば入れ物を作り直させる（下の「作る回の形式」）。
 - `CopyFromBitmap`（`shift`・`copy_area`・`read_pixel`・`read_all`）は形式が同じ絵の間でしか通らない。`DrawImage` は形式をまたいで描ける。
 - 共有の DC（`core.rs`）はゴーストをまたいで共有される。`SetRenderingControls` の設定は DC に残る（research.md §12.7 で WUC の `BeginDraw` の DC にも残ると見た）。そのため精度の設定は DC を作るときの 1 回ではなく、描く回の始めに合成の色空間で掛ける。
-- 描画面の木: `OwnSurface` を持つ Visual（emo-present の `mount.rs` が作る `emo-surface`）が根。自動で上げた子孫は根の `update_draw_trees` の中で組まれ、別の描画面になる。バルーンは別の窓の下の別の木。
+- 描画面の木: `OwnSurface` を持つ Visual（emo-present の `mount.rs` が作る `emo-surface` と、emo-text が窓の下に置く文字の差し込み口・箱の文字・矢印の印の面）が根。自動で上げた子孫は根の `update_draw_trees` の中で組まれ、別の描画面になる。バルーンは別の窓の下の別の木。
 
 ### Architecture Pattern & Boundary Map
 
@@ -505,14 +505,17 @@ pub(crate) fn read_asset_space(dir: &Path, descript: Option<&str>, records: Load
 - `EmoWorld` の欄: `compose_mode()`／`asset_space()` と設定の口（既定 `U8`／`Srgb`）。今の `blend_space` の欄を置き換える。
 - シェルとバルーンの読み込みの口は、ゴーストの `ComposeMode` を受けて、作るどの `EmoWorld` にも載せる（1 回読んだ値を配るだけ・ひとつのゴーストで混ざらない・8.3）。
 - 合成の色空間はゴーストの単位の値で、ゴーストを起こす・読み込み直す（`\![reload,ghost]`）ときに読む。シェル・バルーンの切り替えと `\![reload,descript,ghost]` は読み直さず、その値を使い回す（8.3・8.4）。
-- `presenter/show.rs` が `VisualMount::attach` に `EmoWorld` の合成の色空間を渡し、`mount.rs` が `emo-surface` の束に wintf の `ComposeMode` を入れる。シェルの木もバルーンの木も同じ（8.3）。窓の entity には付けない。着せ替え・読み込み直しは `emo-surface` を作り直すので、新しい根は最初から新しい値を持つ（8.4・8.12）。
+- `presenter/show.rs` が `VisualMount::attach` に `EmoWorld` の合成の色空間を渡し、`mount.rs` が `emo-surface` の束に wintf の `ComposeMode` を入れる。シェルの木もバルーンの木も同じ（8.3）。窓の entity と、emo-present が作る空の差し込み口には付けない。着せ替え・読み込み直しは `emo-surface` を作り直すので、新しい根は最初から新しい値を持つ（8.4・8.12）。
+- 文字の根（差し込み口 `emo-text-layer-slot`・箱の文字 `emo-text-box-surface:*`・矢印の印の面 `emo-text-marker-surface`）は `emo-surface` の兄弟で、その値を継がない。emo-text が装着するとき、文字を焼くのと同じ値（`TextSlotBinding.compose`）を根に付ける。`TextSurface`／`MarkerSurface` は付けた値を控え、行と矢印はその値で焼く。装着先の値が変わったら描き手（文字の面と印の面）ごと作り直す。外すときは差し込み口からこの値も外す。
 - `OffscreenRenderer::render_plan` は `EmoWorld` の 2 つの値を受け、使い捨ての根に `ComposeMode` を付け、`LeafTone` で節を組む。MCP の `dump_surface.rs`・`dump_balloon.rs` はこの道の先にあり、触らない（4.9）。
 
 #### 素材の直し（`gpu_atlas.rs`・`draw_nodes.rs`）
 
 ```rust
-pub(crate) enum LeafTone { AsIs, Degamma, Regamma }
+pub enum LeafTone { AsIs, Degamma, Regamma }
 impl LeafTone {
+    pub fn of_root(asset: AssetColorSpace, mode: wintf::ecs::color::ComposeMode) -> Self;
+    pub fn image(self, dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Result<ID2D1Image>; // 効果に通した絵
     pub(crate) fn of(asset: AssetColorSpace, mode: ComposeMode) -> Self; // (Srgb,U8)→AsIs (Srgb,F16)→Degamma (Linear,U8)→Regamma (Linear,F16)→AsIs
 }
 ```
@@ -528,7 +531,11 @@ impl LeafTone {
 - `target_props` の形式を `intermediate_format(mode)` で引き、自前の DC に `prepare_dc(dc, mode)`（1.3・1.4）。`mode` はバルーンの `EmoWorld` の合成の色空間を、文字を焼く口へ渡す。
 - `U8`: 形式・設定・筆の色とも今のまま（今の文字とバイトで同じ・2.4）。
 - `F16`: 筆の色を `color::brush_color` に通した色（各成分 `srgb_to_linear`・α そのまま）にする（f16 は線形の値だけ・1.9・8.10）。字の覆いの濃さは D2D が f16 の的に焼く形のまま（research.md §12.11 の案 3。§12.3 の形と比べて α のずれは小さくならない。線形の値で混ぜ終えた字の太さは `U8` と違い、向きと大きさは字の色と背景で変わる（§12.13）。これを拡張の道の見え方として受け入れる）。
+- 矢印の絵と行の中の印の絵は、絵を持つフォルダ（バルーンの絵はバルーン・箱の絵はシェル、箱に足りずにバルーンから借りた絵はバルーン）の `areka.colorspace` を `MarkerImage.asset` に持つ。`marker_bitmap` が `LeafTone::of_root(asset, mode)` の直しを 1 回通し、合成の色空間の形式の絵にして置く（`AsIs` は読んだ 8 ビットの絵のまま）。効果の途中は f16 の精度で計算する。直しの表は `LeafTone` の 1 つだけ。
 - 文字だけを別の形式で焼く分かれ道を持たない（「選ばなかった形」の 3 つ目）。
+- 色つきの字形は、書体が持つ sRGB の絵として扱う（`viewbox_draw_glyphs.rs`）。`F16` の行は `DrawTextLayout` の代わりに受け手（`IDWriteTextRenderer1`）で字形の走りを順に描く。単色の字と打ち消し線は f16 の行の絵へ直に描く（`DrawTextLayout` とバイトで同じ）。色つきの字形（COLRv0・COLRv1・SVG・PNG ほかの絵の形）は、続きごとに行の絵と同じ寸の 8 ビットの透明な絵へ描き、`degamma_image` を通して f16 の行の絵へ重ねる。単色の字と色つきの字形の重なりは走りの順のまま。COLR の前景色の層（`0xFFFF`）と SVG の既定の色は、線形の筆の色を sRGB へ戻して描く。
+- 分かれ道になるもの・ならないもの: 文字は、色つきの字形のある行も無い行も、`F16` では f16 で焼き、持つ行の絵も f16 のまま（文字の別の形式ではない）。8 ビットの絵は焼く間だけの取り込みの元で、`gpu_atlas` の頁や矢印の絵と同じ「素材」の扱い。`U8` は `DrawTextLayout` のまま（受け手を通らない）。
+- 塗りの木（COLRv1）は `IDWriteFactory8`・`ID2D1DeviceContext7` のある OS（Windows 11 22H2 から）だけで描き、無い OS は COLRv0 の層で描く。受け手が失敗したら行の記録の失敗（`error!`・次のフレームで記録し直し）。
 
 #### 数の色（`color::brush_color` を通す所）
 
@@ -546,7 +553,7 @@ impl LeafTone {
 
 ### Domain Model
 
-- `ComposeMode`（wintf）: 描画面の木の根の component。`U8`（既定）／`F16`。根から上げた子孫まで同じ値。ひとつのゴーストのシェルの木とバルーンの木の根に同じ値。
+- `ComposeMode`（wintf）: 描画面の木の根の component。`U8`（既定）／`F16`。根から上げた子孫まで同じ値。ひとつのゴーストのシェルの木・バルーンの木・文字の根（差し込み口・箱の文字・印の面）に同じ値。
 - `SurfaceTone`（wintf）: 描画面ごとの `{ mode, white_scale }`。`SurfaceGraphics` が持ち、作った入れ物へ写す。
 - `OutputMonitor`（wintf）: 窓の component。今の HMONITOR と白の倍率。
 - `ComposeMode`・`AssetColorSpace`（emo-compose）: `EmoWorld` の欄。emo-present が `ComposeMode` を wintf の値へ写し、2 つから `LeafTone` を決める（emo-compose は wintf を知らない）。
