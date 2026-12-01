@@ -56,6 +56,8 @@ struct Painter {
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
     art: RefCell<Option<ID2D1Bitmap1>>,
+    /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
+    failure: RefCell<Option<windows_core::Error>>,
 }
 
 /// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く。
@@ -78,16 +80,30 @@ pub(super) fn draw_layout(
         world,
         brush: brush.clone(),
         art: RefCell::default(),
+        failure: RefCell::default(),
     });
     let renderer: IDWriteTextRenderer1 = ArtRenderer(painter.clone()).into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     let drawn = unsafe { layout.Draw(None, &renderer, origin.X, origin.Y) };
     // 失敗しても的と変換を戻す。
     let closed = painter.to_row();
-    drawn.and(closed)
+    // SAFETY: 描いている最中の DC の変換を戻す。
+    unsafe { painter.dc.SetTransform(&world) };
+    match painter.failure.take() {
+        Some(e) => Err(e),
+        None => drawn.and(closed),
+    }
 }
 
 impl Painter {
+    /// 失敗を覚えてから返す。
+    fn noted(&self, result: Result<()>) -> Result<()> {
+        if let Err(e) = &result {
+            self.failure.borrow_mut().get_or_insert_with(|| e.clone());
+        }
+        result
+    }
+
     /// 開いている続きの絵を、ガンマを外して的へ重ねて閉じる。
     fn to_row(&self) -> Result<()> {
         let Some(art) = self.art.take() else {
@@ -266,6 +282,10 @@ impl Painter {
                 }
             }
         }
+        #[cfg(test)]
+        if FAIL_RUN.get() {
+            return Err(E_INVALIDARG.into());
+        }
         // SAFETY: 描いている最中の DC の変換を戻す。
         unsafe { self.dc.SetTransform(&self.world) };
         Ok(())
@@ -339,10 +359,7 @@ impl Painter {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
         let line = unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
         self.to_row()?;
-        let left = match line.readingDirection {
-            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT => origin.X - line.width,
-            _ => origin.X,
-        };
+        let left = origin.X;
         let top = origin.Y + line.offset;
         let rect = D2D_RECT_F {
             left,
@@ -412,7 +429,8 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
     ) -> Result<()> {
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
         let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.glyph_run(at, angle, mode, run, description, &brush)
+        let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
+        self.0.noted(drawn)
     }
 
     /// 下線は行の TextLayout に焼かない。
@@ -437,7 +455,7 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
     ) -> Result<()> {
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
         let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.strikethrough(at, angle, line, &brush)
+        self.0.noted(self.0.strikethrough(at, angle, line, &brush))
     }
 
     /// 埋め込み物は使わない。
@@ -468,7 +486,8 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         effect: Ref<IUnknown>,
     ) -> Result<()> {
         let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.glyph_run(at, angle, mode, run, description, &brush)
+        let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
+        self.0.noted(drawn)
     }
 
     fn DrawUnderline(
@@ -493,7 +512,7 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         effect: Ref<IUnknown>,
     ) -> Result<()> {
         let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.strikethrough(at, angle, line, &brush)
+        self.0.noted(self.0.strikethrough(at, angle, line, &brush))
     }
 
     fn DrawInlineObject(
@@ -509,6 +528,12 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
     ) -> Result<()> {
         Ok(())
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// 真のとき走りを描いた直後（変換を戻す前）に失敗する。
+    static FAIL_RUN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]

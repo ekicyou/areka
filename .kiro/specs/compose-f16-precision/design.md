@@ -197,6 +197,10 @@ emo の側:
 - `areka-emo-present/src/offscreen.rs`・`presenter/snapshot.rs` — `render_plan` が `EmoWorld` の 2 つの値を受け、使い捨ての根に `ComposeMode` を付け、`LeafTone` で節を組む。
 - `areka-emo-present/src/lib.rs` — `compose_mode`・`asset_space` の宣言（`blend_space` を外す）。
 - `areka-emo-text/src/viewbox_draw_record.rs`・`viewbox_draw.rs` — 文字を焼く絵の形式を `intermediate_format(mode)` で引き、DC に `prepare_dc(dc, mode)`。`F16` のときは筆の色を `srgb_to_linear` で線形の値にする。
+- `areka-emo-text/src/viewbox_draw_glyphs.rs`（新） — `F16` の行の字を走りの順に描く受け手（単色は f16 へ直に・色つきの字形は絵として取り込む）。テストは `viewbox_draw_glyphs_tests.rs`（WARP）。
+- `areka-emo-text/src/surface.rs`・`surface_window_child.rs`・`marker_surface.rs`・`actor_present.rs` — 文字の根に合成の色空間を付けて控え、違えば描き手ごと作り直す。`marker_bitmap` が `LeafTone` を通す。
+- `areka-emo-text/tests/compose_tone_test.rs`（新） — 本番の装着の道で、窓の下の描画面の色空間と、字・矢印・印・色つきの字形の画素（WARP）。
+- `areka-emo-present/src/balloon_marker.rs`・`balloon_definitions.rs`、`areka-runtime/src/shell_box_assets.rs`・`assets.rs` — 印の絵に、持ち主の `areka.colorspace` を持たせる（`MarkerImage.asset`）。
 - ゴーストを起こす・読み込み直す・着せ替える所（`areka-session` の起動の準備・本体の `offline_dump`・MCP の解決の手前）— ゴーストの `ghost/master/descript.txt` から `compose_mode::read_compose_mode` を呼び、シェルとバルーンの読み込みの口へ渡す。触らない `mcp/dump_surface.rs`・`mcp/dump_balloon.rs` はこの道の先にあり、渡された `EmoWorld` を使うだけ。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 に `areka.compose` と `areka.colorspace` の行。
 
@@ -232,7 +236,7 @@ sequenceDiagram
 ### 作る回の形式
 
 - `render.rs` は `SurfaceComposite::new(&dc, size)` を呼ぶだけで合成の色空間を渡さない。`new` は既定の `U8` で作る。`note_composite_created` が `SurfaceGraphics.tone` を写すとき、`tone.mode` が `F16` なら、同じ呼び出しの中で入れ物と 1×1 の写し先を `F16` の形式で作り直す（`compose_planned` の前なので、作った回から正しい形式で描く・1 フレーム遅らせない）。作り直しに失敗したときは今の作る口の失敗の道（`error!` と入れ物を捨てる・1.8）。
-- 合成の色空間が変わる（ゴーストを読み込み直す）ときは、emo-surface の木ごと作り直されるので、入れ物は新しい値で作られる。`surface_tone` が根の値の変化を見つけたときも入れ物を捨てて全部描き直す（違う尺度の値を混ぜない）。
+- 合成の色空間が変わる（ゴーストを読み込み直す）ときは、emo-surface の木ごと作り直されるので、入れ物は新しい値で作られる。文字の根（差し込み口・箱の文字・印の面）は、装着先の値が控えた値と違えば emo-text が文字の面と印の面を描き手ごと作り直す。`surface_tone` が根の値の変化を見つけたときも入れ物を捨てて全部描き直す（違う尺度の値を混ぜない）。
 
 ### 明るさの変化と読み込み直し
 
@@ -534,8 +538,8 @@ impl LeafTone {
 - 矢印の絵と行の中の印の絵は、絵を持つフォルダ（バルーンの絵はバルーン・箱の絵はシェル、箱に足りずにバルーンから借りた絵はバルーン）の `areka.colorspace` を `MarkerImage.asset` に持つ。`marker_bitmap` が `LeafTone::of_root(asset, mode)` の直しを 1 回通し、合成の色空間の形式の絵にして置く（`AsIs` は読んだ 8 ビットの絵のまま）。効果の途中は f16 の精度で計算する。直しの表は `LeafTone` の 1 つだけ。
 - 文字だけを別の形式で焼く分かれ道を持たない（「選ばなかった形」の 3 つ目）。
 - 色つきの字形は、書体が持つ sRGB の絵として扱う（`viewbox_draw_glyphs.rs`）。`F16` の行は `DrawTextLayout` の代わりに受け手（`IDWriteTextRenderer1`）で字形の走りを順に描く。単色の字と打ち消し線は f16 の行の絵へ直に描く（`DrawTextLayout` とバイトで同じ）。色つきの字形（COLRv0・COLRv1・SVG・PNG ほかの絵の形）は、続きごとに行の絵と同じ寸の 8 ビットの透明な絵へ描き、`degamma_image` を通して f16 の行の絵へ重ねる。単色の字と色つきの字形の重なりは走りの順のまま。COLR の前景色の層（`0xFFFF`）と SVG の既定の色は、線形の筆の色を sRGB へ戻して描く。
-- 分かれ道になるもの・ならないもの: 文字は、色つきの字形のある行も無い行も、`F16` では f16 で焼き、持つ行の絵も f16 のまま（文字の別の形式ではない）。8 ビットの絵は焼く間だけの取り込みの元で、`gpu_atlas` の頁や矢印の絵と同じ「素材」の扱い。`U8` は `DrawTextLayout` のまま（受け手を通らない）。
-- 塗りの木（COLRv1）は `IDWriteFactory8`・`ID2D1DeviceContext7` のある OS（Windows 11 22H2 から）だけで描き、無い OS は COLRv0 の層で描く。受け手が失敗したら行の記録の失敗（`error!`・次のフレームで記録し直し）。
+- 分かれ道になるもの・ならないもの: 文字は、色つきの字形のある行も無い行も、`F16` では f16 で焼き、持つ行の絵も f16 のまま（文字の別の形式ではない）。8 ビットの絵は焼く間だけの取り込みの元で、`gpu_atlas` の頁や矢印の絵と同じ「素材」の扱い（1.6 が 8 ビットへ丸めるなと言う途中の入れ物ではない。読み込みの一番手前の 1 回の直しに当たり、取り込んだ後は f16 のまま）。`U8` は `DrawTextLayout` のまま（受け手を通らない）。
+- 塗りの木（COLRv1）は `IDWriteFactory8`・`ID2D1DeviceContext7` のある OS（Windows 11 22H2 から）だけで描き、無い OS は COLRv0 の層で描く。SVG と PNG ほかの絵の形の字形、`IDWriteFactory8` の無い OS は静的な証跡（呼ぶ口と分かれ道の読み）だけで、実物では描いていない（COLRv0 の層の道は口を使わない形にして WARP で描いた）。受け手が失敗したら行の記録の失敗（`error!`・次のフレームで記録し直し）。
 
 #### 数の色（`color::brush_color` を通す所）
 

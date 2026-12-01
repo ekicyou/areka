@@ -238,6 +238,7 @@ fn monochrome_lines_match_the_direct_draw_byte_for_byte() {
         (w!("MS Gothic"), "あgjAー、（x）"),
         (w!("Yu Gothic UI"), "あg「A」ー"),
         (w!("Segoe UI"), "Wafj AV \u{633}\u{644}\u{627}\u{645}"),
+        (w!("Segoe UI"), "\u{633}\u{644}\u{627}\u{645}"),
     ];
     for k in SCALES {
         for vertical in [false, true] {
@@ -358,7 +359,7 @@ fn run_pixels(
     b: &Bench,
     font: PCWSTR,
     c: char,
-    draw: impl FnOnce(&Painter, DWRITE_GLYPH_RUN),
+    draw: impl FnOnce(&Painter, &DWRITE_GLYPH_RUN),
 ) -> Vec<[u8; 4]> {
     let (mut fonts, mut index, mut exists, mut glyph) = (None, 0, BOOL(0), 0u16);
     // SAFETY: 書体の集まりから顔と字形の番号を引くだけ。書き込み先は呼び出しの間生きている。
@@ -398,8 +399,9 @@ fn run_pixels(
             world: Matrix3x2::identity(),
             brush: b.brush(TEXT, ComposeMode::F16),
             art: RefCell::default(),
+            failure: RefCell::default(),
         };
-        draw(&painter, run.clone());
+        draw(&painter, &run);
         painter.to_row().expect("閉じる");
     });
     // SAFETY: 持ち主の走りの顔を 1 度だけ落とす。
@@ -416,9 +418,9 @@ const AT: Vector2 = Vector2 { X: 20.0, Y: 100.0 };
 fn the_foreground_layer_uses_the_srgb_text_color() {
     let b = Bench::new();
     let px = run_pixels(&b, w!("MS Gothic"), '■', |painter, run| {
-        let part = DWRITE_COLOR_GLYPH_RUN1 {
+        let mut part = DWRITE_COLOR_GLYPH_RUN1 {
             Base: DWRITE_COLOR_GLYPH_RUN {
-                glyphRun: run,
+                glyphRun: run.clone(),
                 baselineOriginX: AT.X,
                 baselineOriginY: AT.Y,
                 paletteIndex: 0xFFFF,
@@ -431,6 +433,8 @@ fn the_foreground_layer_uses_the_srgb_text_color() {
         painter
             .color_part(&part, &brush, &Matrix3x2::identity())
             .expect("層");
+        // SAFETY: 写した走りの顔を 1 度だけ落とす。
+        unsafe { ManuallyDrop::drop(&mut part.Base.glyphRun.fontFace) };
     });
     let inside = interior(&px);
     assert!(inside.len() > 200, "内側が在る");
@@ -449,9 +453,9 @@ fn color_layers_keep_their_art_color_without_the_paint_tree() {
         let (brush, none) = (painter.brush.clone().into(), std::ptr::null());
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
         painter
-            .glyph_run(AT, angle, mode, &run, none, &brush)
+            .glyph_run(AT, angle, mode, run, none, &brush)
             .expect("描く");
-        art.set(vec![painter.translate(AT, &run, None, mode).expect("層")]);
+        art.set(vec![painter.translate(AT, run, None, mode).expect("層")]);
     });
     let layers = art.take().swap_remove(0);
     let want = b.raw_target(ComposeMode::U8, Matrix3x2::identity(), |_| {
@@ -502,4 +506,83 @@ fn the_transform_and_target_are_restored_after_a_line_ending_with_art() {
     assert_eq!(now, world);
     let same = |a: &ID2D1Image| a.cast::<IUnknown>().ok() == row.cast::<IUnknown>().ok();
     assert!(target.is_some_and(|t| same(&t)), "的は行の絵");
+}
+
+/// 走りの途中で失敗しても、DC の変換と的は呼び手の置いたまま。
+#[test]
+fn a_failed_run_still_restores_the_transform_and_target() {
+    let b = Bench::new();
+    let (world, brush) = (scaled(2.0, -1.0), b.brush(TEXT, ComposeMode::F16));
+    for text in ["漢", FACE] {
+        let layout = b.layout(w!("MS Gothic"), text, true);
+        let mut after = None;
+        b.raw_target(ComposeMode::F16, world, |row| {
+            let at = Vector2 { X: 3.3, Y: 2.6 };
+            FAIL_RUN.set(true);
+            let drawn = draw_layout(&b.dc, &b.factory, row, &layout, at, &brush, world);
+            FAIL_RUN.set(false);
+            let mut now = Matrix3x2::default();
+            // SAFETY: 生きている DC の変換と的を読むだけ。
+            let target = unsafe {
+                b.dc.GetTransform(&mut now);
+                b.dc.GetTarget()
+            };
+            after = Some((drawn, now, target.ok(), row.clone()));
+        });
+        let (drawn, now, target, row) = after.expect("描いた");
+        assert!(drawn.is_err(), "{text}: 失敗が返る");
+        assert_eq!(now, world, "{text}");
+        let same = |a: &ID2D1Image| a.cast::<IUnknown>().ok() == row.cast::<IUnknown>().ok();
+        assert!(target.is_some_and(|t| same(&t)), "{text}: 的は行の絵");
+    }
+}
+
+/// 右から左の走りの中の色つきの字形と、その上の区間の色と打ち消し線は、`U8` の直描きと 1 段以内
+/// （線の縁の混ぜの出る 2 行までを除く）。
+#[test]
+fn art_in_a_right_to_left_line_and_under_decorations_matches_the_u8_draw() {
+    let b = Bench::new();
+    let text = "\u{633}\u{1f600}\u{645}";
+    let struck = DWRITE_TEXT_RANGE {
+        startPosition: 1,
+        length: 2,
+    };
+    for (rtl, decorated) in [(true, false), (false, true), (true, true)] {
+        let layout = b.layout(w!("Segoe UI"), text, false);
+        if rtl {
+            // SAFETY: 生きている行の向きを替えるだけ。
+            unsafe { layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT) }
+                .expect("向き");
+            // SAFETY: 生きている行の幅を替えるだけ（右寄せの行を的に収める）。
+            unsafe { layout.SetMaxWidth(140.0) }.expect("幅");
+        }
+        let draw = |mode, by| {
+            if decorated {
+                let brush = b.brush(EFFECT, mode);
+                // SAFETY: 生きている行へ効果と線を付けるだけ。
+                unsafe {
+                    layout.SetDrawingEffect(&brush, struck).expect("効果");
+                    layout.SetStrikethrough(true, struck).expect("線");
+                }
+            }
+            b.pixels(&layout, mode, by, scaled(2.0, -1.0))
+        };
+        let u8_art = draw(ComposeMode::U8, By::D2d);
+        let f16 = draw(ComposeMode::F16, By::Renderer);
+        let what = format!("右から左={rtl} 飾り={decorated}");
+        let effect = |p: &&[u8; 4]| far(p, &[26, 77, 179, 255]) <= 1;
+        let opaque = |p: &[u8; 4]| p[3] == 255;
+        assert!(u8_art.iter().filter(|p| opaque(p)).count() > 500, "{what}");
+        if decorated {
+            let lines = f16.iter().filter(effect).count();
+            assert!(lines > 20, "{what}: 線の色 {lines}");
+        }
+        let mut rows: Vec<usize> = (u8_art.iter().zip(&f16).enumerate())
+            .filter(|(_, (u, f))| opaque(u) && opaque(f) && far(u, f) > 1)
+            .map(|(i, _)| i / SIZE.0 as usize)
+            .collect();
+        rows.dedup();
+        let allowed = if decorated { 2 } else { 0 };
+        assert!(rows.len() <= allowed, "{what}: 外れた画素の行 {rows:?}");
+    }
 }

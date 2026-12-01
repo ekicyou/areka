@@ -251,6 +251,7 @@ impl SurfaceGraphics {
         }
     }
 
+    /// 今の合成の色空間と白の倍率。
     pub fn tone(&self) -> SurfaceTone {
         self.tone
     }

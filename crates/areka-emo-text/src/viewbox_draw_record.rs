@@ -314,8 +314,9 @@ impl ViewboxExecutor {
         let end = unsafe { self.dc.EndDraw(None, None) };
         // SAFETY: 的を外すだけ。
         unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
-        text.map_err(device_err("字形の走りの描き(行の絵)"))?;
-        end.map_err(device_err("EndDraw(行の絵)"))?;
+        let text = text.map_err(device_err("字形の走りの描き(行の絵)"));
+        let end = end.map_err(device_err("EndDraw(行の絵)"));
+        text.and(end)?;
         Ok(row)
     }
 
