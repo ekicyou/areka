@@ -4,7 +4,7 @@
 //! [`EmoWorld::bind_imports_with`]（`bind_atlas` の取り込んだ絵の段と同じ規則）で解く。
 
 use areka_emo_compose::import::ImportRest;
-use areka_emo_compose::{EmoWorld, ImportFrame, ImportSheet};
+use areka_emo_compose::{EmoWorld, FirstFrameReason, ImportFrame, ImportKey, ImportSheet, PartKey};
 use dola::TimeSpan;
 use dola::time::testing::ms;
 use log_capture_kit::{LineFormat, capture_lines};
@@ -25,6 +25,7 @@ fn sheet_of(path: &str) -> Option<ImportSheet> {
         "anim.png" => (ANIM, &[100, 200]),
         "still.png" => (STILL, &[0]),
         "zero.png" => (ZERO, &[0, 100, 0]),
+        "gif.gif" | "broken.png" => (STILL, &[0]),
         _ => return None,
     };
     Some(ImportSheet {
@@ -39,7 +40,14 @@ fn sheet_of(path: &str) -> Option<ImportSheet> {
 fn world_of(animations: &str) -> EmoWorld {
     let text = format!("surface0\n{{\nelement0,overlay,body.png,0,0\n{animations}}}\n");
     let mut world = EmoWorld::build(&areka_parsers::shell::parse(&text));
-    world.bind_imports_with(|path| sheet_of(path).map(|s| (s, None)));
+    world.bind_imports_with(|path| {
+        let reason = match path {
+            "gif.gif" => Some(FirstFrameReason::AnimatedGif),
+            "broken.png" => Some(FirstFrameReason::BrokenFrames),
+            _ => None,
+        };
+        sheet_of(path).map(|s| (s, reason))
+    });
     world
 }
 
@@ -350,5 +358,104 @@ fn compose_rest_matches_seriko_at_elapsed_zero() {
     for (id, want) in expected {
         assert_eq!(compose_rest(&world, id), want, "合成 animation{id}");
         assert_eq!(seriko_rest(&table, id), want, "seriko animation{id}");
+    }
+}
+
+fn child_key(animation: u32, position: usize) -> PartKey {
+    PartKey::Import(ImportKey {
+        surface: 0,
+        animation,
+        position,
+    })
+}
+
+/// 着せ替えの中の行の子は、展開と同じ列（位置は着せ替えの段が持つので 0）の終わりなしの `always`。
+#[test]
+fn child_frames_are_the_expansion_frames_at_the_origin() {
+    let world = world_of(
+        "animation2.interval,bind
+         animation2.pattern0,overlay,5,0,0,0
+         animation2.pattern1,import,anim.png,50,3,4
+",
+    );
+    let (table, logs) = build(&world);
+    let expanded: Vec<LoopFrame> = animation(&table, 2).frames[1..]
+        .iter()
+        .map(|f| LoopFrame {
+            x: 0,
+            y: 0,
+            ..f.clone()
+        })
+        .collect();
+    let children = table.part_animations(child_key(2, 1));
+    assert_eq!(children.len(), 1);
+    assert_eq!(children[0].id, 0);
+    assert_eq!(children[0].frames, expanded);
+    assert_eq!(children[0].trigger, always(ms(350)));
+    assert!(table.has_animated_parts());
+    assert!(table.is_continuous());
+    assert!(warns(&logs).is_empty(), "{logs:#?}");
+}
+
+/// 待ちの合計が 0 の子（止まった絵）は行を作らず、記録もしない。
+#[test]
+fn child_with_zero_period_is_not_built() {
+    let world = world_of(
+        "animation2.interval,bind
+         animation2.pattern0,import,still.png,0,0,0
+",
+    );
+    let (table, logs) = build(&world);
+    assert!(table.part_animations(child_key(2, 0)).is_empty());
+    assert!(!table.has_animated_parts());
+    assert!(warns(&logs).is_empty(), "{logs:#?}");
+}
+
+/// 記録の要る行は 1 件 1 行（面・animation・pattern・パス・理由）。1 枚だけの絵は出さない。
+#[test]
+fn each_issue_is_one_warn_line_and_single_picture_is_silent() {
+    let world = world_of(
+        "animation1.interval,random,2
+         animation1.pattern0,import,,10,0,0
+         animation1.pattern1,import,missing.png,10,0,0
+         animation1.pattern2,import,gif.gif,10,0,0
+         animation1.pattern3,import,broken.png,10,0,0
+         animation1.pattern4,import,still.png,10,0,0
+",
+    );
+    let (_, logs) = build(&world);
+    let w = warns(&logs);
+    assert_eq!(w.len(), 4, "{logs:#?}");
+    for (line, (pattern, path, reason)) in w.iter().zip([
+        (0, "", "EmptyName"),
+        (1, "missing.png", "NotBaked"),
+        (2, "gif.gif", "AnimatedGif"),
+        (3, "broken.png", "BrokenFrames"),
+    ]) {
+        for field in [
+            "surface_id=0".to_string(),
+            "animation_id=1".to_string(),
+            format!("pattern={pattern}"),
+            format!("path=\"{path}\""),
+            reason.to_string(),
+        ] {
+            assert!(line.contains(&field), "{field} が無い: {line}");
+        }
+    }
+    assert_eq!(count(&logs, "still.png"), 0, "{logs:#?}");
+}
+
+/// 着せ替えの中の行も記録は 1 回だけ（展開と子の表で 2 度出さない）。作り直せばまた 1 回。
+#[test]
+fn issue_in_dress_up_is_logged_once_per_build() {
+    let world = world_of(
+        "animation2.interval,bind
+         animation2.pattern0,import,gif.gif,10,0,0
+",
+    );
+    for _ in 0..2 {
+        let (table, logs) = build(&world);
+        let _ = table.part_animations(child_key(2, 0));
+        assert_eq!(count(&logs, "gif.gif"), 1, "{logs:#?}");
     }
 }

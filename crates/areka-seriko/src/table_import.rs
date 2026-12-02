@@ -1,11 +1,15 @@
 //! 再生表の `import` の行を取り込んだ絵のコマの列へ広げる。
 //!
 //! 絵のコマの列は合成の取り込んだ絵の表（[`EmoWorld::import_table`]）が正本で、ここはそれを時間の並び
-//! （[`LoopFrame`] の列）にするだけ。
+//! （[`LoopFrame`] の列）にするだけ。着せ替えの中の行の子の表も同じ列から作る。記録の要る行は表を作るときに
+//! 1 件 1 行で出す。
 
 use std::collections::BTreeMap;
 
-use areka_emo_compose::{ComposeMethod, EmoWorld, ImportKey, ImportUse, PatternWord, pattern_word};
+use areka_emo_compose::{
+    ComposeMethod, EmoWorld, FirstFrameReason, ImportIssueKind, ImportKey, ImportSheet, ImportUse,
+    PatternWord, pattern_word,
+};
 use areka_parsers::shell::{Animation, Pattern};
 use dola::TimeSpan;
 
@@ -34,12 +38,16 @@ pub(crate) fn row_frames(world: &EmoWorld, key: ImportKey, pattern: &Pattern) ->
     let Some(sheet) = sheet else {
         return vec![crate::table_calls::loop_frame(pattern)];
     };
+    sheet_frames(sheet, pattern.wait, pattern.x, pattern.y)
+}
+
+fn sheet_frames(sheet: &ImportSheet, first_wait: u32, x: i64, y: i64) -> Vec<LoopFrame> {
     let marker = sheet
         .frames
         .last()
         .copied()
         .filter(|_| sheet.delays_ms.last().is_some_and(|&d| d > 0));
-    let waits = std::iter::once(pattern.wait)
+    let waits = std::iter::once(first_wait)
         .chain(sheet.delays_ms.iter().copied())
         .map(TimeSpan::from_millis);
     sheet
@@ -54,10 +62,57 @@ pub(crate) fn row_frames(world: &EmoWorld, key: ImportKey, pattern: &Pattern) ->
             method: ComposeMethod::Overlay,
             act: FrameAct::Draw,
             wait,
-            x: pattern.x,
-            y: pattern.y,
+            x,
+            y,
         })
         .collect()
+}
+
+/// 着せ替えの中の行の子の表（行ごとに [`row_frames`] と同じ列・位置 0・終わりなしの `always`）。
+///
+/// 待ちの合計が 0 の行は作らない（止まった絵は合成が経過 0 の答えで描く）。
+pub(crate) fn child_animations(world: &EmoWorld) -> BTreeMap<ImportKey, LoopAnimation> {
+    let imports = world.import_table();
+    imports
+        .children()
+        .filter_map(|(key, child)| {
+            let frames = sheet_frames(imports.sheet(child.sheet)?, child.wait_ms, 0, 0);
+            let period = frames.iter().fold(TimeSpan::ZERO, |sum, f| sum + f.wait);
+            (period > TimeSpan::ZERO).then(|| {
+                (
+                    key,
+                    LoopAnimation {
+                        id: 0,
+                        trigger: LoopTrigger::Always { period, laps: None },
+                        frames,
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
+/// 取り込んだ絵の表の記録の要る行を 1 件 1 行の `warn!` にする（表を作るときに 1 度だけ呼ぶ）。
+pub(crate) fn warn_issues(world: &EmoWorld) {
+    for issue in world.import_table().issues() {
+        let message = match issue.kind {
+            ImportIssueKind::EmptyName => "seriko table: import のファイル名が無いので描かない",
+            ImportIssueKind::NotBaked => "seriko table: import の画像が無いか読めないので描かない",
+            ImportIssueKind::FirstFrameOnly(
+                FirstFrameReason::AnimatedGif
+                | FirstFrameReason::BrokenFrames
+                | FirstFrameReason::ZeroTotalDelay,
+            ) => "seriko table: import の画像を動く絵として扱えないので 1 枚目を 1 コマで描く",
+        };
+        tracing::warn!(
+            surface_id = issue.key.surface,
+            animation_id = issue.key.animation,
+            pattern = issue.pattern,
+            path = issue.path.as_str(),
+            reason = ?issue.kind,
+            "{message}"
+        );
+    }
 }
 
 /// 面ごとの表の `import` の行の位置のコマを [`row_frames`] の列で置き換え、`import` を含む `always` の

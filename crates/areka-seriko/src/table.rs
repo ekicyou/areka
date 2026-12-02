@@ -39,7 +39,8 @@
 //! 1 本（animation の番号 0・周期と回数はファイルの値・コマは絵を指す）採る。鍵は
 //! [`PartKey::Film`] なので作者のサーフェスの番号とは当たらない。分解しなかった絵
 //! （[`EmoWorld::film_skips`]）は 1 件ごとに相対パスと理由を `warn!` で 1 回出す。記録は表を作る
-//! ときだけで、刻みごとの記録は無い。
+//! ときだけで、刻みごとの記録は無い。着せ替えの中の取り込んだ絵の行の子（[`PartKey::Import`]）も同じ
+//! 形の `always` を 1 本ずつ持つ（`table_import.rs`）。
 //!
 //! # method 解決
 //!
@@ -56,7 +57,8 @@ use std::num::NonZeroU32;
 use dola::TimeSpan;
 
 use areka_emo_compose::{
-    ComposeMethod, EmoWorld, FilmId, FilmSheet, FilmSkip, NestTable, PartKey, is_always_interval,
+    ComposeMethod, EmoWorld, FilmId, FilmSheet, FilmSkip, ImportKey, NestTable, PartKey,
+    is_always_interval,
 };
 
 pub use crate::table_calls::FrameAct;
@@ -153,6 +155,8 @@ pub struct AnimationTable {
     animations: BTreeMap<u32, Vec<LoopAnimation>>,
     /// 動く絵の子 → その `always` 1 本。
     films: BTreeMap<FilmId, LoopAnimation>,
+    /// 着せ替えの中の取り込んだ絵の行の子 → その `always` 1 本。
+    imports: BTreeMap<ImportKey, LoopAnimation>,
     nest: NestTable,
     has_animated_parts: bool,
     /// `always` を 1 本以上採ったか（手書き・子のどちらでも）。
@@ -459,6 +463,8 @@ impl AnimationTable {
                 "seriko table: 動く絵を分解しないので動かさない（1 枚目の静止画・要件 2.5・8.2）"
             );
         }
+        let imports = crate::table_import::child_animations(world);
+        crate::table_import::warn_issues(world);
 
         // 部品になりうるサーフェス: 参照の表の子・着せ替えの pattern0 の先・`always` の経過 0 の先と、
         // 採った animation のコマが指す 0 以上の番号（描画メソッドでは絞らない。広めに取っても
@@ -487,7 +493,8 @@ impl AnimationTable {
                 .get(&id)
                 .is_some_and(|a| a.iter().any(LoopAnimation::moves_by_itself))
         }) || rows()
-            .any(|p| p.films.iter().any(|f| films.contains_key(f)));
+            .any(|p| p.films.iter().any(|f| films.contains_key(f)))
+            || !imports.is_empty();
         let has_always = !films.is_empty()
             || table
                 .values()
@@ -508,6 +515,7 @@ impl AnimationTable {
         AnimationTable {
             animations: table,
             films,
+            imports,
             nest,
             has_animated_parts,
             has_always,
@@ -528,7 +536,7 @@ impl AnimationTable {
         match part {
             PartKey::Surface(id) => self.animations(id),
             PartKey::Film(film) => self.films.get(&film).map_or(&[][..], std::slice::from_ref),
-            PartKey::Import(_) => &[],
+            PartKey::Import(key) => self.imports.get(&key).map_or(&[][..], std::slice::from_ref),
         }
     }
 
