@@ -149,7 +149,7 @@
   - _Dispatch: mechanical — 設計が期待値を与えるテスト_
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 8.1, 8.3_
 
-- [ ] 6.3 (P) 互換の記録に `import` の行を足す
+- [x] 6.3 (P) 互換の記録に `import` の行を足す
   - `doc/COMPAT_ARCHITECTURE.md` §8 に、設計の挙げる 7 点（回数を使わない／element定義は守るを並べて・混在と複数の列・外形と SSP の切り・終わった後の絵・1 枚だけの絵と動く GIF・着せ替えの中の `import`・待ち 0 を飛ばすことと SSP の 100ms）を `import` の行として足す。SSP の振る舞いは違いとして書き、根拠にしない
   - 完了の状態: §8 に 7 点が載り、ほかの行は変わっていない
   - _Boundary: CompatDoc_

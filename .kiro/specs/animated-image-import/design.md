@@ -874,7 +874,7 @@ pub(crate) fn put_frame(pattern: &mut PatternState, part: Option<u32>, animation
 
 #### CompatDoc・LedgerRow
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 に `import` の行を足す: ①`import` はファイルの繰り返し回数を使わず interval だけで回る／element定義の動く絵は回数を守る（並べて書く・7.1）②混在と複数の `import` は番号の順の 1 本の列・`import` 1 つの長さは冒頭の待ち＋全部のコマの待ち（最後のコマを含む）③外形に数える（SSP は数えず切る）④終わった後・2 周目の冒頭の待ち・次の pattern定義の待ちの間は最後のコマを残す ⑤1 枚だけの絵は冒頭の待ちの後に 1 コマで描き記録しない（正典 PNG の acTL の無い PNG はコマ 1 枚の絵・SSP は描かずに Error を記録する）・動く GIF は 1 枚目を 1 コマで描いて記録（SSP は動かす）⑥着せ替えの中の `import` は、着ている間、見えた時刻から終わりなく回し、外したら描かず、着け直したらその時刻から数え直す（SSP は描かない）⑦待ち 0 のコマは描かずに飛ばす（正典 PNG 第 3 版 11.3.6.2 節・SSP 2.9.23 は待ち 0 のコマだけを 100ms 出す）（7.2・6.6）。SSP の振る舞いは research.md 8 節の測りから書き、どれも areka の決めの根拠にはしない。
+- `doc/COMPAT_ARCHITECTURE.md` §8 に `import` の行を足す: ①`import` はファイルの繰り返し回数を使わず interval だけで回る／element定義の動く絵は回数を守る（並べて書く・7.1）②混在と複数の `import` は番号の順の 1 本の列・`import` 1 つの長さは冒頭の待ち＋全部のコマの待ち（最後のコマを含む）③外形に数える（SSP は数えず切る）④終わった後・2 周目の冒頭の待ち・次の pattern定義の待ちの間は最後のコマを残す ⑤1 枚だけの絵は冒頭の待ちの後に 1 コマで描き記録しない（正典 PNG の acTL の無い PNG はコマ 1 枚の絵・SSP は描かずに Error を記録する）・動く GIF は 1 枚目を 1 コマで描いて記録（SSP は測っていない）⑥着せ替えの中の `import` は、着ている間、見えた時刻から終わりなく回し、外したら描かず、着け直したらその時刻から数え直す（SSP は描かない）⑦待ち 0 のコマは描かずに飛ばす（正典 PNG 第 3 版 11.3.6.2 節・SSP 2.9.23 は待ち 0 のコマだけを 100ms 出す）（7.2・6.6）。SSP の振る舞いは research.md 8 節の測りから書き、どれも areka の決めの根拠にはしない。
 - 網羅台帳 `assets.toml` の `import` の行: `status` を着地後の実際の振る舞い（描く）に、`owner` を `animated-image-import` に、備考に記録と動く GIF の注記を書く（7.3）。
 
 ## Data Models
