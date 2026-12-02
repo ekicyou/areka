@@ -198,3 +198,16 @@ pub(crate) fn film_picture(pattern: &PatternState, film: FilmId) -> Option<u32> 
         other => panic!("子の欄に {other:?}"),
     }
 }
+
+/// 取り込んだ絵 `picture` を位置 `x`,`y` に置く絵を指すコマ（`surface_id` は `-1`）。
+pub(crate) fn picture_frame(picture: u32, wait: TimeSpan, x: i64, y: i64) -> LoopFrame {
+    LoopFrame {
+        surface_id: -1,
+        picture: Some(picture),
+        method: ComposeMethod::Overlay,
+        act: FrameAct::Draw,
+        wait,
+        x,
+        y,
+    }
+}

@@ -158,9 +158,12 @@ pub(crate) fn current_frame_index(frames: &[LoopFrame], elapsed: TimeSpan) -> Op
 /// 通らない（途中の `-1` の先へ進む）。
 pub(crate) fn stop_frame(frames: &[LoopFrame], i: usize) -> Option<usize> {
     let end = frames.len().min(i.saturating_add(1));
-    frames[..end]
-        .iter()
-        .position(|f| f.act == FrameAct::Draw && f.surface_id < 0)
+    frames[..end].iter().position(is_stop_frame)
+}
+
+/// 再生を止めるコマか（負の番号の描くコマ・絵を指すコマは `surface_id` が負でも止めない）。
+pub(crate) fn is_stop_frame(f: &LoopFrame) -> bool {
+    f.act == FrameAct::Draw && f.picture.is_none() && f.surface_id < 0
 }
 
 /// `i` 以下で最後の描くコマ（無ければ `None`＝欄を外す）。

@@ -41,7 +41,7 @@ use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
 use crate::calls::CallOutcome;
-use crate::looper::{log_play_end, pattern_frame};
+use crate::looper::{log_play_end, put_frame};
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{
@@ -517,7 +517,7 @@ fn progress(
     }
 }
 
-/// コマ `i` を部品 `part` の欄へ書く（絵を指すコマは動く絵の子の欄へ）。働きのコマなら `i` 以下で
+/// コマ `i` を部品 `part` の欄へ書く（動く絵の子と取り込んだ絵の子は子の欄へ）。働きのコマなら `i` 以下で
 /// 最後の描くコマを書き、無ければ欄を外す。
 fn write(pattern: &mut PatternState, part: PartKey, anim: &LoopAnimation, i: usize) {
     let Some(f) = visible_frame(&anim.frames, i).and_then(|d| anim.frames.get(d)) else {
@@ -525,7 +525,7 @@ fn write(pattern: &mut PatternState, part: PartKey, anim: &LoopAnimation, i: usi
         return;
     };
     match part {
-        PartKey::Surface(id) => pattern.set_part(id, anim.id, pattern_frame(f)),
+        PartKey::Surface(id) => put_frame(pattern, Some(id), anim.id, f),
         PartKey::Film(film) => {
             if let Some(picture) = f.picture {
                 pattern.set_film(film, picture);
