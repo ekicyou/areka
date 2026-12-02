@@ -12,6 +12,7 @@ use areka_emo_atlas::{
 use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
 
 use super::*;
+use crate::pattern::ImportFrame;
 use crate::plan_test_support::{
     bound_world, elem, insert_film_2x2, shell_of, solid, surface_with_anims,
 };
@@ -403,4 +404,245 @@ fn shell_without_import_has_an_empty_table() {
     let (world, _) = bind(surfaces, &decoder_with_body());
     let table = world.import_table();
     assert!(table.rows.is_empty() && table.sheets.is_empty() && table.issues().is_empty());
+}
+
+fn import_waiting(index: u32, target: &str, wait: u32) -> Pattern {
+    Pattern {
+        wait,
+        ..import_row(index, target)
+    }
+}
+
+fn overlay_waiting(index: u32, surface_id: i64, wait: u32) -> Pattern {
+    Pattern {
+        wait,
+        ..overlay_row(index, surface_id)
+    }
+}
+
+fn bind_anim(id: u32, patterns: Vec<Pattern>) -> Animation {
+    Animation {
+        interval: Interval::Bind,
+        ..anim(id, patterns)
+    }
+}
+
+fn picture(table: &ImportTable, parent: u32, k: usize) -> ImportRest {
+    ImportRest::Picture(ImportFrame {
+        picture: table.sheet(parent).unwrap().frames[k],
+        x: 3,
+        y: 4,
+    })
+}
+
+fn film_decoder(delays: &[u32]) -> MemoryDecoder {
+    let mut dec = decoder_with_body();
+    insert_film_2x2(&mut dec, path("anim.png"), delays, None);
+    dec
+}
+
+/// 面 0 の animation 1（`always`）の経過 0 の答え。
+fn rest_of(dec: &MemoryDecoder, patterns: Vec<Pattern>) -> (Option<ImportRest>, EmoWorld, u32) {
+    let (world, atlas) = bind(face(vec![anim(1, patterns)]), dec);
+    let parent = atlas.resolve(SetId(0), "anim.png").map_or(0, |p| p.0);
+    (world.import_table().rest(0, 1), world, parent)
+}
+
+#[test]
+fn rest_is_nothing_while_the_leading_wait_is_positive() {
+    let (rest, ..) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_waiting(0, "anim.png", 100)],
+    );
+    assert_eq!(rest, Some(ImportRest::Nothing));
+}
+
+#[test]
+fn rest_with_zero_leading_wait_is_the_first_frame() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_waiting(0, "anim.png", 0)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 0)));
+}
+
+#[test]
+fn rest_follows_zero_delay_frames_to_the_last_of_them() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[0, 0, 70]),
+        vec![import_waiting(0, "anim.png", 0)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 2)));
+}
+
+#[test]
+fn rest_stops_at_the_first_frame_with_a_delay() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[100, 0, 70]),
+        vec![import_waiting(0, "anim.png", 0)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 0)));
+}
+
+#[test]
+fn rest_mixes_patterns_and_imports_in_written_order() {
+    let dec = film_decoder(&[0, 100]);
+    let mut still_dec = decoder_with_body();
+    still(&mut still_dec, "anim.png");
+    let (rest, ..) = rest_of(
+        &still_dec,
+        vec![
+            import_waiting(0, "anim.png", 0),
+            overlay_waiting(1, 5, 0),
+            overlay_waiting(2, 6, 50),
+        ],
+    );
+    assert_eq!(
+        rest,
+        Some(ImportRest::Pattern(1)),
+        "1 コマの import の後ろの待ち 0 の pattern が最後の候補"
+    );
+
+    let (rest, world, parent) = rest_of(
+        &dec,
+        vec![overlay_waiting(0, 5, 0), import_waiting(1, "anim.png", 0)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 1)));
+
+    let (rest, ..) = rest_of(
+        &dec,
+        vec![overlay_waiting(0, 5, 0), import_waiting(1, "anim.png", 100)],
+    );
+    assert_eq!(
+        rest,
+        Some(ImportRest::Pattern(0)),
+        "待ちのある import は止める"
+    );
+}
+
+#[test]
+fn rest_orders_by_pattern_number_before_position() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[0, 100]),
+        vec![import_waiting(2, "anim.png", 0), overlay_waiting(1, 5, 0)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 1)));
+}
+
+#[test]
+fn rest_skips_a_skipped_import_without_changing_the_candidate() {
+    let dec = decoder_with_body();
+    let (rest, ..) = rest_of(
+        &dec,
+        vec![
+            overlay_waiting(0, 5, 0),
+            import_waiting(1, "missing.png", 0),
+        ],
+    );
+    assert_eq!(rest, Some(ImportRest::Pattern(0)));
+
+    let (rest, ..) = rest_of(&dec, vec![import_waiting(0, "missing.png", 0)]);
+    assert_eq!(rest, Some(ImportRest::Nothing));
+}
+
+#[test]
+fn rest_stops_at_a_skipped_import_with_a_leading_wait() {
+    let dec = decoder_with_body();
+    let (rest, ..) = rest_of(
+        &dec,
+        vec![
+            overlay_waiting(0, 5, 0),
+            import_waiting(1, "missing.png", 100),
+            overlay_waiting(2, 6, 0),
+        ],
+    );
+    assert_eq!(rest, Some(ImportRest::Pattern(0)));
+}
+
+#[test]
+fn rest_is_only_for_always_animations_with_an_import() {
+    let (world, _) = bind(
+        face(vec![
+            anim(1, vec![overlay_waiting(0, 5, 0)]),
+            bind_anim(2, vec![import_waiting(0, "anim.png", 0)]),
+        ]),
+        &film_decoder(&[100]),
+    );
+    let table = world.import_table();
+    assert_eq!((table.rest(0, 1), table.rest(0, 2)), (None, None));
+}
+
+fn children_of(dec: &MemoryDecoder, patterns: Vec<Pattern>) -> (EmoWorld, u32) {
+    let (world, atlas) = bind(face(vec![bind_anim(1, patterns)]), dec);
+    (
+        world,
+        atlas.resolve(SetId(0), "anim.png").map_or(0, |p| p.0),
+    )
+}
+
+#[test]
+fn child_with_a_leading_wait_has_no_rest_picture() {
+    let (world, parent) = children_of(
+        &film_decoder(&[0, 100]),
+        vec![import_waiting(0, "anim.png", 100)],
+    );
+    let table = world.import_table();
+    assert_eq!(
+        table.child(key(0, 1, 0)),
+        Some(ImportChild {
+            sheet: parent,
+            wait_ms: 100,
+            rest: None,
+        })
+    );
+}
+
+#[test]
+fn child_without_a_leading_wait_rests_on_the_first_frame_with_a_delay() {
+    let (world, parent) = children_of(
+        &film_decoder(&[0, 100, 70]),
+        vec![import_waiting(0, "anim.png", 0)],
+    );
+    let table = world.import_table();
+    assert_eq!(
+        table.child(key(0, 1, 0)),
+        Some(ImportChild {
+            sheet: parent,
+            wait_ms: 0,
+            rest: Some(table.sheet(parent).unwrap().frames[1]),
+        })
+    );
+}
+
+#[test]
+fn child_of_a_one_frame_sheet_rests_on_frame_one() {
+    let mut dec = decoder_with_body();
+    still(&mut dec, "anim.png");
+    let (world, parent) = children_of(&dec, vec![import_waiting(0, "anim.png", 0)]);
+    assert_eq!(
+        world.import_table().child(key(0, 1, 0)).unwrap().rest,
+        Some(parent)
+    );
+}
+
+#[test]
+fn children_cover_only_sheet_rows_of_pure_bind_animations() {
+    let anims = vec![
+        bind_anim(
+            1,
+            vec![
+                overlay_waiting(0, 5, 0),
+                import_waiting(1, "missing.png", 0),
+                import_waiting(2, "anim.png", 0),
+            ],
+        ),
+        anim(2, vec![import_waiting(0, "anim.png", 0)]),
+        Animation {
+            interval: Interval::BindRandom { k: 1 },
+            ..anim(3, vec![import_waiting(0, "anim.png", 0)])
+        },
+    ];
+    let (world, _) = bind(face(anims), &film_decoder(&[100]));
+    let keys: Vec<_> = world.import_table().children().map(|(k, _)| k).collect();
+    assert_eq!(keys, [key(0, 1, 2)]);
 }

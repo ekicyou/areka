@@ -9,11 +9,14 @@
 use std::collections::BTreeMap;
 
 use areka_emo_atlas::{AtlasTable, ElementId, SetId};
+use areka_parsers::shell::{Animation, Interval};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
 use crate::film::{FilmSkipReason, check};
+use crate::nesting::is_always_interval;
 use crate::normalized::SurfaceMaster;
+use crate::pattern::ImportFrame;
 use crate::pattern_word::{PatternWord, pattern_word};
 
 /// `import` の行の位置（面の番号, animation の番号, animation の中の書いた位置）。
@@ -78,11 +81,35 @@ pub enum ImportUse {
     Skipped,
 }
 
+/// `import` を含む `always` の経過 0 の答え。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportRest {
+    /// 何も描かない（1 周目の冒頭の待ち・描くコマがまだ無い）。
+    Nothing,
+    /// animation の中の書いた位置の pattern定義（今までの経過 0 の pattern と同じ扱い）。
+    Pattern(usize),
+    /// 取り込んだ絵のコマ。
+    Picture(ImportFrame),
+}
+
+/// 純 `bind` の着せ替えの中の `import` の行 1 つの子の定義。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportChild {
+    /// `sheets` の親の絵の番号。
+    pub sheet: u32,
+    /// 冒頭の待ち（pattern定義の欄 3・ミリ秒）。
+    pub wait_ms: u32,
+    /// 経過 0 に描く絵の番号（冒頭の待ちが 0 より大きければ `None`）。
+    pub rest: Option<u32>,
+}
+
 /// 面の表 1 つぶんの取り込んだ絵（`import` の行が無ければ空）。
 #[derive(Debug, Default, Resource)]
 pub struct ImportTable {
     pub(crate) rows: BTreeMap<ImportKey, ImportUse>,
     pub(crate) sheets: BTreeMap<u32, ImportSheet>,
+    pub(crate) rests: BTreeMap<(u32, u32), ImportRest>,
+    pub(crate) children: BTreeMap<ImportKey, ImportChild>,
     /// 面の番号 → animation の書いた順 → pattern の書いた順。
     pub(crate) issues: Vec<ImportIssue>,
 }
@@ -90,6 +117,8 @@ pub struct ImportTable {
 pub(crate) static EMPTY_TABLE: ImportTable = ImportTable {
     rows: BTreeMap::new(),
     sheets: BTreeMap::new(),
+    rests: BTreeMap::new(),
+    children: BTreeMap::new(),
     issues: Vec::new(),
 };
 
@@ -102,6 +131,21 @@ impl ImportTable {
     /// 親の絵 `parent` の絵のコマの列。
     pub fn sheet(&self, parent: u32) -> Option<&ImportSheet> {
         self.sheets.get(&parent)
+    }
+
+    /// `import` を含む `always` の animation の経過 0 の答え。
+    pub fn rest(&self, surface: u32, animation: u32) -> Option<ImportRest> {
+        self.rests.get(&(surface, animation)).copied()
+    }
+
+    /// 着せ替えの中の行の子（`Sheet` の行だけ・`Skipped` は `None`）。
+    pub fn child(&self, key: ImportKey) -> Option<ImportChild> {
+        self.children.get(&key).copied()
+    }
+
+    /// 着せ替えの中の行の子の全部（鍵の昇順）。
+    pub fn children(&self) -> impl Iterator<Item = (ImportKey, ImportChild)> + '_ {
+        self.children.iter().map(|(k, c)| (*k, *c))
     }
 
     /// 記録の要る行。
@@ -158,9 +202,77 @@ pub(crate) fn bind_imports(world: &mut World, atlas: &AtlasTable, set: SetId) {
                     });
                 }
             }
+            bind_answers(&mut table, master.id, animation);
         }
     }
     world.insert_resource(table);
+}
+
+/// `import` を含む animation の、`always` の経過 0 の答えと純 `bind` の行の子の定義を表へ足す。
+fn bind_answers(table: &mut ImportTable, surface: u32, animation: &Animation) {
+    let is_import =
+        |p: &areka_parsers::shell::Pattern| pattern_word(p.method.as_str()) == PatternWord::Import;
+    if !animation.patterns.iter().any(is_import) {
+        return;
+    }
+    let sheet_at = |table: &ImportTable, position: usize| {
+        let key = ImportKey {
+            surface,
+            animation: animation.id,
+            position,
+        };
+        match table.rows.get(&key) {
+            Some(ImportUse::Sheet(parent)) => Some((key, *parent)),
+            _ => None,
+        }
+    };
+    if is_always_interval(&animation.interval) {
+        // 時刻 0 のあいだ最後の候補を更新し、待ちのある行で止める（番号, 書いた位置の順）。
+        let mut order: Vec<usize> = (0..animation.patterns.len()).collect();
+        order.sort_by_key(|&i| (animation.patterns[i].index, i));
+        let mut rest = ImportRest::Nothing;
+        'walk: for i in order {
+            let pattern = &animation.patterns[i];
+            if pattern.wait > 0 {
+                break;
+            }
+            if !is_import(pattern) {
+                rest = ImportRest::Pattern(i);
+            } else if let Some((_, parent)) = sheet_at(table, i) {
+                let sheet = &table.sheets[&parent];
+                for (&picture, &delay) in sheet.frames.iter().zip(&sheet.delays_ms) {
+                    rest = ImportRest::Picture(ImportFrame {
+                        picture,
+                        x: pattern.x,
+                        y: pattern.y,
+                    });
+                    if delay > 0 {
+                        break 'walk;
+                    }
+                }
+            }
+        }
+        table.rests.insert((surface, animation.id), rest);
+    } else if matches!(animation.interval, Interval::Bind) {
+        for (i, pattern) in animation.patterns.iter().enumerate() {
+            let Some((key, parent)) = sheet_at(table, i) else {
+                continue;
+            };
+            let sheet = &table.sheets[&parent];
+            let rest = (pattern.wait == 0).then(|| {
+                let moving = sheet.delays_ms.iter().position(|&d| d > 0).unwrap_or(0);
+                sheet.frames[moving]
+            });
+            table.children.insert(
+                key,
+                ImportChild {
+                    sheet: parent,
+                    wait_ms: pattern.wait,
+                    rest,
+                },
+            );
+        }
+    }
 }
 
 /// 動く絵として扱えない理由（動く絵で検査に落ちた・動く GIF）。1 枚だけの絵と 1 枚へ縮めた動く絵は `None`。
