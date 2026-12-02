@@ -15,9 +15,9 @@ use areka_parsers::shell::{Animation, ElementPath, Interval, Pattern};
 use crate::bind::BindSet;
 use crate::bind_steps::BindStep;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
-use crate::import::ImportKey;
+use crate::import::{ImportKey, ImportRest};
 use crate::method::is_implemented_name;
-use crate::pattern::{Cell, PatternState};
+use crate::pattern::{Cell, ImportFrame, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::plan::is_bind_interval;
 use crate::world::{EmoWorld, Records};
@@ -69,7 +69,7 @@ pub fn rest_index(waits_ms: impl Iterator<Item = u32>) -> Option<usize> {
 
 /// animation の経過 0 の pattern（pattern の番号の昇順・同じ番号は書いた順に並べ、待ちに
 /// [`rest_index`] を当てたのと同じ答え）。先頭から待つなら `None`。番号が負・描画メソッドが動くかは
-/// 呼び手が見る。合成のたびに呼ばれるので並べた写しは作らず、「最初に待つ pattern より前で最後の
+/// 呼び手が見る（呼ぶのは [`always_rest`] だけ）。合成のたびに呼ばれるので並べた写しは作らず、「最初に待つ pattern より前で最後の
 /// pattern」を 2 度なめて引く。
 pub(crate) fn rest_pattern(anim: &Animation) -> Option<&Pattern> {
     // 並べる鍵（番号, 書いた位置）。
@@ -83,6 +83,29 @@ pub(crate) fn rest_pattern(anim: &Animation) -> Option<&Pattern> {
         .filter(|e| first_wait.is_none_or(|k| key(e) < k))
         .max_by_key(key)
         .map(|(_, p)| p)
+}
+
+/// `always` の animation の経過 0 に描くもの。
+pub(crate) enum RestTarget<'a> {
+    /// pattern定義（番号が負・描画メソッドが動くかは呼び手が見る）。
+    Pattern(&'a Pattern),
+    /// 取り込んだ絵のコマ。
+    Picture(ImportFrame),
+}
+
+/// `always` の animation `anim`（面 `surface`）の経過 0 に描くもの。`import` を含む animation は
+/// 束縛のときに求めた取り込んだ絵の表の答え、含まない animation は [`rest_pattern`]。
+pub(crate) fn always_rest<'a>(
+    world: &EmoWorld,
+    surface: u32,
+    anim: &'a Animation,
+) -> Option<RestTarget<'a>> {
+    match world.import_table().rest(surface, anim.id) {
+        None => rest_pattern(anim).map(RestTarget::Pattern),
+        Some(ImportRest::Nothing) => None,
+        Some(ImportRest::Pattern(i)) => anim.patterns.get(i).map(RestTarget::Pattern),
+        Some(ImportRest::Picture(frame)) => Some(RestTarget::Picture(frame)),
+    }
 }
 
 /// 欄が空でなく、全部が半角の数字（0〜9）なら番号として読む。`0100` は 100。
@@ -195,10 +218,12 @@ impl NestTable {
                 .animations
                 .iter()
                 .filter(|a| is_always_interval(&a.interval))
-                .filter_map(|a| {
-                    let p = rest_pattern(a).filter(|p| is_implemented_name(p.method.as_str()))?;
-                    let target = u32::try_from(p.surface_id).ok()?;
-                    enterable.contains(&target).then_some((a.id, target))
+                .filter_map(|a| match always_rest(world, id, a)? {
+                    RestTarget::Pattern(p) if is_implemented_name(p.method.as_str()) => {
+                        let target = u32::try_from(p.surface_id).ok()?;
+                        enterable.contains(&target).then_some((a.id, target))
+                    }
+                    _ => None,
                 })
                 .collect();
             always_rest.sort_unstable();

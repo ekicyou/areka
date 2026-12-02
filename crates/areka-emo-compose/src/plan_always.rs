@@ -3,16 +3,17 @@
 //! - 動く絵の子（[`ElementKind::Film`](crate::nesting::ElementKind::Film)）は element を持たず、今の
 //!   コマの絵 1 枚だけを、置いた element の位置・描画メソッドで命令にする（下に何も敷かない）。
 //! - `always` の animation は、欄が「載っていない」なら経過 0 の pattern を描き、「消えている」なら
-//!   何も描かない（[`always_rest_target`]）。経過 0 の求め方は [`rest_pattern`] の 1 本だけ。
+//!   何も描かない（[`always_rest_target`]）。経過 0 の求め方は [`always_rest`] の 1 本だけ。
+//! - 取り込んだ絵のコマは段の位置＋ X,Y に `overlay` で置く（[`import_op`]）。
 
 use areka_emo_atlas::{AtlasTable, ElementId};
-use areka_parsers::shell::{Animation, Pattern};
+use areka_parsers::shell::Animation;
 
 use crate::atlas_bind::asis_picture;
 use crate::method::{ComposeMethod, is_implemented_name};
-use crate::nesting::{FilmId, PartKey, rest_pattern};
+use crate::nesting::{FilmId, PartKey, RestTarget, always_rest};
 use crate::normalized::Transform;
-use crate::pattern::{Cell, PatternState};
+use crate::pattern::{Cell, ImportFrame, PatternState};
 use crate::plan::BlitOp;
 use crate::world::EmoWorld;
 
@@ -61,17 +62,49 @@ pub(crate) fn film_op(
     })
 }
 
-/// `always` の animation `anim` の欄が `cell` のとき、経過 0 として描く pattern。「載っていない」で、
-/// 経過 0 の pattern が在り、番号が u32 に収まり・描画メソッドが動くときだけ `Some`（見える部品の辺と同じ）。
+/// 取り込んだ絵のコマ `frame` を段の位置 `offset`＋コマの X,Y に `overlay` で置く命令。全透明の絵は命令に
+/// しない。絵の番号が表の外なら（起きないはず）描かずに `debug!`。
+pub(crate) fn import_op(
+    atlas: &AtlasTable,
+    frame: ImportFrame,
+    offset: (i64, i64),
+) -> Option<BlitOp> {
+    if frame.picture as usize >= atlas.len() {
+        tracing::debug!(
+            target: "areka_emo_compose",
+            picture = frame.picture,
+            "取り込んだ絵のコマの絵の番号が表に無い: 描かない"
+        );
+        return None;
+    }
+    let element = ElementId(frame.picture);
+    atlas.entry(element).placement.as_ref()?;
+    Some(BlitOp {
+        element,
+        transform: Transform::translate(
+            offset.0.saturating_add(frame.x),
+            offset.1.saturating_add(frame.y),
+        ),
+        method: ComposeMethod::Overlay,
+    })
+}
+
+/// `always` の animation `anim`（面 `surface_id`）の欄が `cell` のとき、経過 0 として描くもの。
+/// 「載っていない」ときだけ `Some`。pattern定義は番号が u32 に収まり・描画メソッドが動くときだけ
+/// （見える部品の辺と同じ）。
 pub(crate) fn always_rest_target<'a>(
+    world: &EmoWorld,
     anim: &'a Animation,
     cell: Cell<'_>,
     surface_id: u32,
-) -> Option<&'a Pattern> {
+) -> Option<RestTarget<'a>> {
     if cell != Cell::Rest {
         return None;
     }
-    let p = rest_pattern(anim)?;
+    let p = match always_rest(world, surface_id, anim)? {
+        RestTarget::Pattern(p) => p,
+        picture @ RestTarget::Picture(_) => return Some(picture),
+    };
     // 負の番号（何も描かない）と u32 に収まらない番号は、見える部品の辺と同じく先が無い。
     if u32::try_from(p.surface_id).is_err() {
         return None;
@@ -86,9 +119,13 @@ pub(crate) fn always_rest_target<'a>(
         );
         return None;
     }
-    Some(p)
+    Some(RestTarget::Pattern(p))
 }
 
 #[cfg(test)]
 #[path = "plan_always_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan_import_tests.rs"]
+mod import_tests;
