@@ -14,7 +14,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 
 ## Tasks
 
-- [ ] 1. 土台（依存・道具の読み手の確かめ・試験用の v4 DLL）
+- [x] 1. 土台（依存・道具の読み手の確かめ・試験用の v4 DLL）
 - [x] 1.1 shiori4 の 3 クレートをワークスペースの依存に足し、ライセンスの表記を追随させる
   - 根の `Cargo.toml` の `[workspace.dependencies]` に `shiori4_abi`・`shiori4`・`shiori4_host` を同じ 0.1 系の版で 1 か所に書く。helper と host の `Cargo.toml` に `shiori4_host` を `workspace = true` で足す（`libloading` は直に足さない・フォークも `[patch]` もしない）
   - `deny.toml`・`about.toml` の許すライセンスに `ISC` を足し、`THIRD-PARTY-NOTICES.md` を作り直す
@@ -28,7 +28,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Boundary: tools_
   - _Dispatch: mechanical — 読むだけの確かめで、探す字面と範囲を設計が与える_
   - _Requirements: 7.4_
-- [ ] 1.3 試験用の v4 DLL の crate を作り、x64 と i686 で建てる
+- [x] 1.3 試験用の v4 DLL の crate を作り、x64 と i686 で建てる
   - 新しい crate `shiori-host32-testdll-v4`（lib 名 `shiori_v4`・`crate-type = ["cdylib", "rlib"]`）を `members` に足す。`shiori4::Ghost`・`shiori4::Adapter` で作り、`shiori_get_api` は自分で書き出す
   - イベントの働き（`OnBoot`・`OnFirstBoot`・`OnClose`・`OnTestDir`・`OnTestQuery`・`OnTestPost`・`OnTestPostFromThread`・`OnTestLog`・`OnTestBadUtf8`・`OnTestPanic`・ほかは 204）と、load の中で log を 1 行・`host.request` を 1 回出す働きを設計の表のとおりに持たせる
   - DLL 自身のファイル名の幹が `_v3` なら `shiori_get_api(4)` は NULL、`_loadfail` なら v4 の load が失敗する。状態は全部 `Ghost` の値に持ち static を使わない（同じプロセスで 2 つ以上を読める）
@@ -262,3 +262,8 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: 全体テストが緑で、検体のゴーストの実機の起動の記録（起動・挨拶・終了）が残り、COM の面の差分が 0 件
   - _Dispatch: standard — 全体と実機の回帰を確かめ、赤があれば根を直す_
   - _Requirements: 4.4, 9.1, 9.2, 9.3_
+
+## Implementation Notes
+
+- 試験用の v4 DLL の名前の切り替えは `Path::file_stem` の末尾で見る。`_v3`・`_loadfail` の写しは arch の接尾辞を付けず `shiori_v4_v3.dll`・`shiori_v4_loadfail.dll` の形で置く（`shiori_v4_v3.x64.dll` は切り替わらない）。`OnTestQuery` の `Value` は `shiori_v4::query_value` の形（`"<状態> <本文>"`・CR/LF は 2 文字へ逃がす）で照らす。
+- `OnTestPostFromThread` のスレッドは join しない。unload 直後の FreeLibrary で揺れたら `TestGhost` に JoinHandle を持たせて Drop で join する。

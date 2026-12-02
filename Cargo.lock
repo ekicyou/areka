@@ -2206,6 +2206,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "shiori-host32-testdll-v4"
+version = "0.1.0"
+dependencies = [
+ "shiori4",
+ "windows",
+]
+
+[[package]]
 name = "shiori4"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

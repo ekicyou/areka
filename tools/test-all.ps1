@@ -70,7 +70,7 @@ function TestStep([string]$Name, [scriptblock]$Command) {
 Step 'sample fetch' { pwsh -NoProfile -File tools/sample-fetch.ps1 }
 $fetchFailed = $results['sample fetch'].Code -ne 0
 Step 'add i686 target' { rustup target add $i686 }
-Step 'build i686 artifacts' { cargo build -p shiori-host32-helper -p shiori-host32-testdll -p shiori-host32-testdll-loadu --target $i686 }
+Step 'build i686 artifacts' { cargo build -p shiori-host32-helper -p shiori-host32-testdll -p shiori-host32-testdll-loadu -p shiori-host32-testdll-v4 --target $i686 }
 if ($Format) { Step 'cargo fmt (format)' { cargo fmt --all } }
 Step 'fmt --check' { cargo fmt --all -- --check }
 TestStep 'x64 workspace tests' { cargo test --workspace --no-fail-fast -j 4 }
