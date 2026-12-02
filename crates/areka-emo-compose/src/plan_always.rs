@@ -10,11 +10,12 @@ use areka_emo_atlas::{AtlasTable, ElementId};
 use areka_parsers::shell::Animation;
 
 use crate::atlas_bind::asis_picture;
+use crate::import::ImportKey;
 use crate::method::{ComposeMethod, is_implemented_name};
 use crate::nesting::{FilmId, PartKey, RestTarget, always_rest};
 use crate::normalized::Transform;
 use crate::pattern::{Cell, ImportFrame, PatternState};
-use crate::plan::BlitOp;
+use crate::plan::{BlitOp, Level};
 use crate::world::EmoWorld;
 
 /// 動く絵の子 `film` の今のコマを 1 枚の命令にする。欄が「載っていない」なら経過 0 のコマ、
@@ -89,6 +90,39 @@ pub(crate) fn import_op(
     })
 }
 
+/// 着せ替えの段 `BindStep::Import { key, x, y }` の命令: 子の欄が絵ならその絵、欄が空なら子の経過 0 の絵を
+/// 段の位置＋ (x, y) に `overlay` で置く。子の無い行（飛ばした行）とどちらの絵も無いときは命令にしない。
+pub(crate) fn import_child_op(level: &Level<'_>, key: ImportKey, x: i64, y: i64) -> Option<BlitOp> {
+    let table = level.world.import_table();
+    let child = table.child(key)?;
+    let picture = match level.pattern.cell(Some(PartKey::Import(key)), 0) {
+        Cell::Picture(p)
+            if table
+                .sheet(child.sheet)
+                .is_some_and(|s| s.frames.contains(&p)) =>
+        {
+            p
+        }
+        Cell::Picture(p) => {
+            tracing::debug!(
+                target: "areka_emo_compose",
+                surface = key.surface,
+                animation = key.animation,
+                position = key.position,
+                picture = p,
+                "欄の絵の番号が取り込んだ絵の子のコマに無い: 経過 0 のコマを描く"
+            );
+            child.rest?
+        }
+        _ => child.rest?,
+    };
+    import_op(
+        level.atlas,
+        ImportFrame { picture, x, y },
+        (level.offset_x, level.offset_y),
+    )
+}
+
 /// `always` の animation `anim`（面 `surface_id`）の欄が `cell` のとき、経過 0 として描くもの。
 /// 「載っていない」ときだけ `Some`。pattern定義は番号が u32 に収まり・描画メソッドが動くときだけ
 /// （見える部品の辺と同じ）。
@@ -129,3 +163,7 @@ mod tests;
 #[cfg(test)]
 #[path = "plan_import_tests.rs"]
 mod import_tests;
+
+#[cfg(test)]
+#[path = "plan_bind_import_tests.rs"]
+mod bind_import_tests;

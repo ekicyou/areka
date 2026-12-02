@@ -18,9 +18,9 @@ use crate::world::EmoWorld;
 const BASE: &str = "shell";
 const STILLS: &[&str] = &["body.png", "a.png", "part.png"];
 /// コマ 0 は全面不透明・1 は不透明・2 は全透明。待ちは 0・100・100。
-const FILM: &str = "film.apng";
+pub(super) const FILM: &str = "film.apng";
 /// 2×2 の単色 2 コマ（待ち 100・100）。
-const RGB: &str = "rgb.apng";
+pub(super) const RGB: &str = "rgb.apng";
 
 fn film_frames() -> Vec<AnimationFrame> {
     let transparent = areka_emo_atlas::DecodedImage {
@@ -37,7 +37,7 @@ fn film_frames() -> Vec<AnimationFrame> {
         .collect()
 }
 
-fn build(text: &str) -> (EmoWorld, AtlasTable) {
+pub(super) fn build(text: &str) -> (EmoWorld, AtlasTable) {
     let mut dec = MemoryDecoder::default();
     insert_stills(
         &mut dec,
@@ -56,7 +56,7 @@ fn build(text: &str) -> (EmoWorld, AtlasTable) {
 }
 
 /// 動く絵 `rel` の k 枚目のコマの絵の番号。
-fn picture(atlas: &AtlasTable, rel: &str, k: usize) -> u32 {
+pub(super) fn picture(atlas: &AtlasTable, rel: &str, k: usize) -> u32 {
     let parent = atlas.resolve(SetId(0), rel).expect("焼いてある");
     atlas.animation(parent).expect("動く絵").frames[k].0
 }
@@ -93,7 +93,7 @@ fn ops(
     ops_with(world, atlas, top, &BindSet::default(), pattern)
 }
 
-fn ops_with(
+pub(super) fn ops_with(
     world: &EmoWorld,
     atlas: &AtlasTable,
     top: u32,
@@ -110,11 +110,11 @@ fn ops_with(
         .collect()
 }
 
-fn op(name: &str, x: i64, y: i64) -> (String, i64, i64) {
+pub(super) fn op(name: &str, x: i64, y: i64) -> (String, i64, i64) {
     (name.to_string(), x, y)
 }
 
-fn at(picture: u32, x: i64, y: i64) -> ImportFrame {
+pub(super) fn at(picture: u32, x: i64, y: i64) -> ImportFrame {
     ImportFrame { picture, x, y }
 }
 

@@ -124,9 +124,9 @@ pub fn element_kind(path: &ElementPath) -> ElementKind {
 
 /// サーフェスごとの静的な参照。面の表から 1 度作る不変の値（Send・seriko が写しを持つ）。
 ///
-/// `children`・`bind_targets`・`bind_random_ids`・`films`・`always_rest` のどれかが空でない番号だけを載せる
-/// （載せる条件はこの 1 か所）。入れ子も着せ替えの種類の animation も動く絵の子も `always` の経過 0 の
-/// 先も無いシェルでは空。
+/// `children`・`bind_targets`・`bind_random_ids`・`films`・`always_rest`・`bind_imports` のどれかが空でない
+/// 番号だけを載せる（載せる条件はこの 1 か所）。入れ子も着せ替えの種類の animation も動く絵の子も
+/// `always` の経過 0 の先も着せ替えの中の取り込んだ絵の子も無いシェルでは空。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NestTable {
     surfaces: BTreeMap<u32, SurfaceParts>,
@@ -150,6 +150,8 @@ pub struct SurfaceParts {
     /// `always` の animation の経過 0 の pattern が指すサーフェス（animation の番号, 番号）。
     /// 経過 0 の pattern が在り・番号が 0 以上・描画メソッドが動くものだけ。animation の番号の昇順。
     pub always_rest: Vec<(u32, u32)>,
+    /// 純 `bind` の手順の `import` の段のうち、取り込んだ絵の子を持つもの（昇順）。
+    pub bind_imports: Vec<ImportKey>,
 }
 
 impl NestTable {
@@ -180,6 +182,7 @@ impl NestTable {
                 .collect();
             let mut bind_random_ids: Vec<u32> = Vec::new();
             let mut bind_targets: Vec<(u32, u32)> = Vec::new();
+            let mut bind_imports: Vec<ImportKey> = Vec::new();
             for anim in master
                 .animations
                 .iter()
@@ -197,12 +200,23 @@ impl NestTable {
                         _ => None,
                     },
                 ));
+                bind_imports.extend(world.bind_steps(id, anim.id).iter().filter_map(
+                    |s| match *s {
+                        BindStep::Import { key, .. }
+                            if world.import_table().child(key).is_some() =>
+                        {
+                            Some(key)
+                        }
+                        _ => None,
+                    },
+                ));
             }
             // 同じ番号の animation は畳み込みで 1 つ（先勝ち）。並びだけを番号の昇順へ揃える
             // （bind_random_ids は visible_parts が二分探索で引く）。
             bind_random_ids.sort_unstable();
             bind_targets.sort_unstable();
             bind_targets.dedup();
+            bind_imports.sort_unstable();
             let mut films: Vec<FilmId> = master
                 .elements
                 .iter()
@@ -233,6 +247,7 @@ impl NestTable {
                 bind_random_ids,
                 films,
                 always_rest,
+                bind_imports,
             };
             if row != SurfaceParts::default() {
                 surfaces.insert(id, row);
@@ -298,13 +313,7 @@ impl NestTable {
     ) {
         let is_top = surface == top;
         let parts = self.parts(surface);
-        let frame_of = |id: u32| {
-            if is_top {
-                pattern.get(id)
-            } else {
-                pattern.part_get(surface, id)
-            }
-        };
+        let key = (!is_top).then_some(PartKey::Surface(surface));
         if let Some(p) = parts {
             // ① element定義の子。
             for &child in &p.children {
@@ -312,12 +321,11 @@ impl NestTable {
             }
             // ② 有効な着せ替えの描くコマ（コマが在ればコマが置き換える＝③で数える）。
             for &(id, target) in &p.bind_targets {
-                if binds.contains(id) && frame_of(id).is_none() {
+                if binds.contains(id) && !pattern.holds(key, id) {
                     Self::enter(target, top, out, seen);
                 }
             }
             // ②' `always` の経過 0（欄が「載っていない」ときだけ）。
-            let key = (!is_top).then_some(PartKey::Surface(surface));
             for &(id, target) in &p.always_rest {
                 if pattern.cell(key, id) == Cell::Rest {
                     Self::enter(target, top, out, seen);
@@ -350,6 +358,33 @@ impl NestTable {
             if let Some(p) = self.parts(s) {
                 out.extend_from_slice(&p.films);
             }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    /// 一番上と見える部品 `parts` の、見えている着せ替えの中の取り込んだ絵の子を昇順・重複なしで `out` へ入れる
+    /// （`out` は先に空にする）。着せ替えが有効で、その段の欄にその着せ替えのコマが無い（手順を描く）ものだけ。
+    pub fn visible_imports(
+        &self,
+        top: u32,
+        parts: &[u32],
+        binds: &BindSet,
+        pattern: &PatternState,
+        out: &mut Vec<ImportKey>,
+    ) {
+        out.clear();
+        for s in std::iter::once(top).chain(parts.iter().copied()) {
+            let Some(p) = self.parts(s) else {
+                continue;
+            };
+            let level = (s != top).then_some(PartKey::Surface(s));
+            out.extend(
+                p.bind_imports
+                    .iter()
+                    .copied()
+                    .filter(|k| binds.contains(k.animation) && !pattern.holds(level, k.animation)),
+            );
         }
         out.sort_unstable();
         out.dedup();
