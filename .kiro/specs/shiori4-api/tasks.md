@@ -62,7 +62,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: `cargo test -p shiori-host32-helper`（x64）と `--target i686-pc-windows-msvc` の両方で、移した試験が同じ表明のまま緑。建った `shiori-host32-helper.exe` の振る舞い（kanade の `real_helper_test.rs`）が変わらない
   - _Dispatch: mechanical — 移す先と入口の形を設計が与え、働きは変えない_
   - _Requirements: 2.1, 10.2_
-- [ ] 3.2 発見の順を DLL を読まない純粋な判定にする
+- [x] 3.2 発見の順を DLL を読まない純粋な判定にする
   - `discover.rs` に `allowed_entries`（x86 は 4 つ全部・ほかは V4 と V3）・`Tried`・`Step`・`FailReason`・`after_v4`・`after_v3`・`legacy_entry` を置く（上流の `load_ghost_with` と同じ表）
   - 3.1 が作った `lib.rs` に `mod discover;` を足す（`lib.rs` を触るので 3.1 の後・(P) にしない）
   - `discover_tests.rs` で表の全部の組を確かめる: `shiori_get_api` を持つ DLL の失敗で従来の口へ戻らない・x64 の許す口では従来の口が `NoAllowedEntry`・x86 では `loadu` が `load` より先

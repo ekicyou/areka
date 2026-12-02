@@ -4,6 +4,7 @@
 //! 親とは WM_COPYDATA だけでつながり、`shiori-host32-host` へは依存しない。
 
 // unsafe な FFI は `shiori_proxy` と各モジュールの境界に集約する。
+mod discover;
 mod log;
 mod shiori_proxy;
 mod window;
