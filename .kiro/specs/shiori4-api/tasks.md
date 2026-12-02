@@ -141,6 +141,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 3.7, 4.2_
   - _Dispatch: standard, effort high — 設計の往復の形を実際の窓とスレッドで確かめる関門_
   - _Requirements: 5.1, 5.2, 5.3, 10.2, 10.4_
+  - _Blocked: 締め切り切れの 1 本が設計の往復の形では通らない。受信スレッドが配り始める前に上限が来た HOST_REQUEST は OS が取り消し、受信窓へ一度も配られないので `host_query_expired` が出ない（設計の「上限で戻った送りは取り消されない」が実測と食い違う）。入れ子と上限超えは緑。設計の段の判断待ち_
 - [ ] 5.2 試験のプロセスの中の往復の残りを固める
   - `v4_inproc.rs` に足す: LOAD の中の問い合わせと log が口に届き ack が v4（log は ack より前に届く）・`_loadfail` で ack 0 の前に失敗の理由の log が届き、`run` の後に S が残らない・`OnTestPost`・`OnTestPostFromThread`・`OnTestLog` が往復の外でも届く（A は取り出しを回さない）・post どうしの順
   - UNLOAD: unload の中の log が ack より前に届く・積んだまま UNLOAD した post は届かない・`HostInbox` を落とした後は口が呼ばれない・`run` の後に S が残らない。`OnTestPanic` で応答が返り `run` が 3 で戻る。helper の窓へ番号違いの HOST_RESPONSE・受信窓へ別の窓からの札を送っても往復が続く
