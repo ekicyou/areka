@@ -1,0 +1,62 @@
+# Brief: areka-test-parallel-flakes
+
+> 2026-12-03 起票（`animated-image-import` の完了の全体テスト〔PR#530・コミット `100e0fda6`〕で見つけた 2 件・`/kiro-discovery` の Path C）。どちらも `crates/areka` のテストなので 1 本にまとめた。
+
+- 優先度の区分: B（テストの揺れ。製品の振る舞いの誤りは見つかっていない）。
+
+## Problem
+
+全体テスト（`tools/test-all.ps1` の `x64 workspace tests`）で、ほかのテストと並べて回したときだけ赤になるテストがある。完了の手順は、触っていないクレートの赤を調べて回し直すことに時間を使い、開発者は赤の意味を読み分けられない。また実機のテストが同じゴーストを 2 つ同時に画面へ出すので、見ている開発者には areka がバルーンを倍に出したように見えた。
+
+## Current State
+
+- **件 1**: `crates/areka/src/session_tests/readonly_sites_tests.rs` の `every_write_kind_is_withheld_under_the_guard` が、全体テストの中で 1 回赤になった。
+  - 赤の文: `読み取りだけで守れなかった書き込み: ["置き場の並び（App・BasewareRoots）: 読み返し "" ≠ 期待 "<target\nar-samples\work\…>|<target\test-roots\areka-readonly-sites-picked-…\present>""]`（[readonly_sites_tests.rs:424](../../../crates/areka/src/session_tests/readonly_sites_tests.rs)）。
+  - 同じテストを `cargo test -p areka --bin areka readonly_sites_tests` で単独で回すと緑だった（4.7 秒）。
+  - 読み返しが空＝鍵が無い形。「置き場の並び」の判定は 2 か所あり（起動中の投函と、降ろした後の直の書き込み `crate::roots::add_root`）、どちらで外れたかは赤の文から分からない。
+  - 期待の値は `areka_session::roots::encode_memory` に `user_root::exe_dir()` を渡して作る。並べて回したときに変わりうるもの（同じ置き場を読み書きするほかのテスト・書き込みの投函の済みの待ち `publisher.barrier()` の後に来る書き込み・exe の置き場の値）が候補。原因は調べていない。
+- **件 2**: `crates/areka/tests/startup_install_real_run.rs` の 2 本（`install_option_installs_calls_ghost_and_deletes_source`・`install_option_into_empty_root_boots_the_only_ghost`）は、どちらも同じ書庫 `konnoyayame.nar` を入れて本物の areka を起動する。cargo は同じ実行ファイルの中のテストを並べて回すので、紺野ややめが 2 人同時に起き、同じ起動の台詞が 2 組のバルーン（emo2 の根の既定のバルーンと、空の根に置いた `areka-balloon`）に同時に出る。
+  - どちらのテストも緑。`call_until("get_active_ghost_list", …)` のつなぎ先は走りごとに中継の `scan` で名乗りを確かめた `Link`（`crates/real-run-kit/src/mcp.rs`）なので、相手の areka の答えで通ることは無い。
+  - ほかの実機のテストの実行ファイル（`smoke_boot_loop_exit` の 5 本など）も中のテストを並べて回している。並べること自体が誤りかどうかは決まっていない。
+
+## Desired Outcome
+
+- 件 1: 原因を突き止め、並べて回しても単独で回しても同じ結果になる。製品の側の誤り（読み取りだけの守りが書き込みを漏らす・書き込みが済む前に読める）だったら製品を直し、テストの側の共有の状態だったらテストを直す。どちらだったかを記録する。
+- 件 2: 同じゴーストを同時に 2 つ起こす形をやめるか、今の形のままにするかを決める。やめるなら、2 本の所要時間（今は並べて 27.8 秒）がどれだけ延びるかを示す。
+
+## Approach
+
+1. 件 1 は再現から始める。全体テストと同じ `-j 4` の並びで `areka` のテストの実行ファイルを何度か回し、赤の出る組み合わせを絞る。赤の文に、どちらの判定か（投函か直か）と期待の値の中身が出るようにしてから回す。
+2. 原因に合わせて直し、直す前に赤になる決定論のテストを 1 本添える（並びに頼らない形で再現できる場合）。
+3. 件 2 は、同じ実行ファイルの 2 本を順に回す形（共有の錠・1 本へ合わせる など）と今のままの形を比べて、要件の討議で決める。
+
+## Scope
+
+- **In**: 件 1 の原因の特定と直し。件 2 の決めと、変えるならその直し。
+- **Out**: ほかの揺れるテスト（`areka-test-wait-wording` の待ちの文言・`real-run-kit` の `fake_mcp_test` の一度だけの赤など）。実機のテスト全体の並べ方の方針を変えること。
+
+## Boundary Candidates
+
+- 置き場の並び（`BasewareRoots`）の書き込みと読み返し（`areka-session` の `roots`・本体の `crate::roots`・テストの `read_back`）。
+- 実機の `--install` のテスト（`startup_install_real_run.rs`）の回し方。
+
+## Out of Boundary
+
+- 読み取りだけの守り（`WithholdGuard`）の決まりそのものを変えること（件 1 の原因がそこだと分かったときだけ、直す範囲を要件で決める）。
+- `real-run-kit` の作り。
+
+## Upstream / Downstream
+
+- **Upstream**: ✅ `startup-install-option`・✅ `install-before-boot`（件 2 のテストを作った）。読み取りだけの守りの完了 spec（`readonly_sites_tests.rs` を作ったもの）。
+- **Downstream**: なし。全体テストの赤が減るので、完了の手順の回し直しが減る。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `areka-test-wait-wording`（同じ `crates/areka` のテストを触る＝同じウェーブに置かない）。
+
+## Constraints
+
+- 揺れるテストの手当ては、テストの本質を外さない（期待を緩める・再試行で通すは取らない）。
+- 高負荷の再現は何度も回さない。2 回目からは赤の出たテストだけに絞る。再現の走行は排他テストの机を取って行う。
+- 実機・一時フォルダはワークツリーの `target\` の下だけ。
