@@ -206,10 +206,27 @@ impl ShioriByteProxy {
     ///
     /// Preconditions: 呼出は helper UI スレッド（WndProc）上。
     pub fn load(dll_path: &Path, load_dir: &Path) -> Result<Self, ProxyError> {
-        // --- 手順 1: LoadLibraryExW ---
-        let wide = HSTRING::from(dll_path.as_os_str());
-        let module = load_library_quiet(&wide).map_err(ProxyError::LoadLibraryFailed)?;
+        let module = Self::open(dll_path)?;
+        Self::from_module(module, load_dir)
+    }
 
+    /// 手順 1: `dll_path`（絶対パス）を OS の窓を出さずに開き、モジュールハンドルを返す。
+    ///
+    /// 返したハンドルの所有は呼び手へ移る。[`ShioriByteProxy::from_module`] へ渡せば以後はそちらが
+    /// 面倒を見る。渡さないなら呼び手が `FreeLibrary` する。失敗→[`ProxyError::LoadLibraryFailed`]。
+    pub fn open(dll_path: &Path) -> Result<HMODULE, ProxyError> {
+        let wide = HSTRING::from(dll_path.as_os_str());
+        load_library_quiet(&wide).map_err(ProxyError::LoadLibraryFailed)
+    }
+
+    /// 開いたモジュールハンドルから、手順 2〜5 を行って load 済みの `Self` を返す。
+    ///
+    /// `module` の所有は渡した時点でこの関数へ移る。成功すれば `Self` が持ち、後始末（`close`・Drop）で
+    /// `unload` → `FreeLibrary` する。失敗（解決／符号化／確保／入口の呼出）なら **この関数が
+    /// `FreeLibrary` してから** `Err` を返すので、呼び手は失敗後に `module` を解放しない（二重解放になる）。
+    ///
+    /// Preconditions: `module` は [`ShioriByteProxy::open`] が返した有効なハンドルで、まだ解放されていない。
+    pub fn from_module(module: HMODULE, load_dir: &Path) -> Result<Self, ProxyError> {
         // --- 手順 2: エクスポート解決（無装飾名）---
         // 初期化の入口を任意で引いてから `unload`・`request` を必須で引く。この順なので、何も持たない
         // DLL の最初の失敗は `EntryNotFound("load")` になる。

@@ -69,7 +69,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: `cargo test -p shiori-host32-helper discover` が緑で、表の全部の組が表明されている
   - _Dispatch: mechanical — 判定の表と関数の形を設計が与える_
   - _Requirements: 2.2, 2.3, 2.4, 2.5, 10.5_
-- [ ] 3.3 (P) 書き出しの DLL の開き方を「開く」と「開いた取っ手から作る」に割る
+- [x] 3.3 (P) 書き出しの DLL の開き方を「開く」と「開いた取っ手から作る」に割る
   - `ShioriByteProxy::open(dll_path) -> Result<HMODULE, ProxyError>`（今の `load_library_quiet` の旗とエラーの窓を止める働きのまま）と `ShioriByteProxy::from_module(module, load_dir)` に割り、`load` は 2 つを続けて呼ぶだけにする
   - 3.1 の後（モジュールの宣言が `lib.rs` に移った後）に行う。触るのは `shiori_proxy.rs` だけで、3.2 とは並べられる
   - 完了の姿: `shiori_proxy_tests.rs`・`shiori_proxy_loadu_tests.rs`（i686 の段）が変えずに緑。`load` に渡るバイト列と BOOL の読み方が変わらない
