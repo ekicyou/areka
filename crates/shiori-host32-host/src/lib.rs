@@ -30,6 +30,8 @@ extern crate self as shiori_host32_host;
 pub mod charset;
 pub mod client;
 pub mod error;
+/// DLL と helper の選び分け（機械の種類の読み手・候補の並び・helper の置き場）。
+pub mod helper_select;
 /// SHIORI からの札の受信窓（`HostInbox`）。
 pub mod host_inbox;
 /// 本体の受け側の口（`HostRequestSink`）と既定の受け側（`RejectingHostSink`）。

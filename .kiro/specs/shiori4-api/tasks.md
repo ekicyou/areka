@@ -166,7 +166,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 8.2, 9.4_
 
 - [ ] 7. DLL と helper の選び分け
-- [ ] 7.1 機械の種類の読み手・候補の並び・helper の置き場の決まりを作る
+- [x] 7.1 機械の種類の読み手・候補の並び・helper の置き場の決まりを作る
   - `helper_select.rs` に `HelperArch`・`ImageMachine`・`image_machine`（純粋）・`read_image_machine`（`e_lfanew` の先は seek して読む）・`dll_candidates`（上流の `shiori_file_candidates` をそのまま使う・`None` なら渡された名前 1 つ）・`can_run`・`HOST_ARCH` を置く
   - `HelperSet`（`in_dir`・`file_name`・`explicit`・`path_for`）を置き、名前の決まり（`shiori-host32-helper.x86.exe`・`.x64.exe`・`.arm64.exe`）をこの 1 か所だけが持つ
   - 完了の姿: `helper_select_tests.rs` で、x64 の並び「`.x64.dll`→接尾辞なし」・arm64 の並び「`.arm64.dll`→`.x64.dll`→接尾辞なし」・`image_machine` の 0x014c・0x8664・0xAA64・そのほか・`MZ` なし・短い見出し・`HelperSet::in_dir` の 3 つの名前（接尾辞なしを返さない）・`can_run` の表が緑
