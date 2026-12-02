@@ -175,7 +175,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 5.1, 6.2_
   - _Dispatch: mechanical — 型・関数の形と名前の表を設計が与える_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 7.4, 8.2, 10.5_
-- [ ] 7.2 descript.txt の `shiori` から読む DLL と helper を選ぶ
+- [x] 7.2 descript.txt の `shiori` から読む DLL と helper を選ぶ
   - `Skipped`・`SkipReason`・`Selection`・`SelectError`（`NoUsableCandidate`・`HelperMissing`・`HelperMachineMismatch`）と `select(master_dir, shiori_value, helpers)` を置く。並びの順に見て、無い候補は記録せず次へ、ヘッダを読めない・知らない機械の種類・今の機械で起こせない候補は `Skipped` に積んで次へ。使える最初の候補で決め、その arch の helper が無い・合わないときは次へ進まず失敗。`select` 自身は記録を出さない。DLL も helper も開かない
   - 試験は小さな PE の見出しのファイルを `target\` の下の一時フォルダに作って確かめる: 接尾辞つきと接尾辞なしの両方が使えるなら接尾辞つき・機械の種類から helper の arch・候補がどれも無ければ `NoUsableCandidate`・知らない機械の種類／PE でない／途中で切れた／x64 の機械での arm64 は飛ばして次を選び理由つきで `skipped` に載る・全部飛ばしたら `NoUsableCandidate`（`skipped` つき）・helper が無い／機械の種類が違うときは次へ進まず失敗・接尾辞なしの x86 の DLL だけなら x86 の helper
   - 完了の姿: `cargo test -p shiori-host32-host helper_select` が緑で、上の組が全部表明されている

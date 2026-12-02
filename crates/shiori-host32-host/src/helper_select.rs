@@ -44,14 +44,24 @@ pub fn image_machine(dos_head: &[u8], pe_head: Option<[u8; 6]>) -> ImageMachine 
 pub fn read_image_machine(path: &Path) -> std::io::Result<ImageMachine> {
     let mut file = File::open(path)?;
     let mut dos = [0u8; 0x40];
-    if read_up_to(&mut file, &mut dos)? < dos.len() {
+    let dos_len = read_up_to(&mut file, &mut dos)?;
+    if !dos.starts_with(b"MZ") {
         return Ok(ImageMachine::NotPe);
+    }
+    if dos_len < dos.len() {
+        return Err(truncated());
     }
     let e_lfanew = u32::from_le_bytes([dos[0x3C], dos[0x3D], dos[0x3E], dos[0x3F]]);
     file.seek(SeekFrom::Start(u64::from(e_lfanew)))?;
     let mut pe = [0u8; 6];
-    let pe_head = (read_up_to(&mut file, &mut pe)? == pe.len()).then_some(pe);
-    Ok(image_machine(&dos, pe_head))
+    if read_up_to(&mut file, &mut pe)? < pe.len() {
+        return Err(truncated());
+    }
+    Ok(image_machine(&dos, Some(pe)))
+}
+
+fn truncated() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "PE header is truncated")
 }
 
 fn read_up_to(file: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -129,6 +139,142 @@ impl HelperSet {
             HelperArch::Arm64 => &self.arm64,
         }
         .as_deref()
+    }
+}
+
+/// 飛ばした候補 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub file: PathBuf,
+    pub why: SkipReason,
+}
+
+/// 候補を飛ばした理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkipReason {
+    /// ヘッダを読めない（開けない・途中で切れている）。
+    Unreadable(String),
+    /// 機械の種類が x86・x64・arm64 のどれでもない（PE でないを含む）。
+    UnsupportedMachine(ImageMachine),
+    /// 今の機械で起こせない arch（x64 の機械での arm64）。
+    CannotRunHere(HelperArch),
+}
+
+/// 選んだ DLL と helper。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection {
+    pub dll_name: String,
+    pub arch: HelperArch,
+    pub helper_exe: PathBuf,
+    /// 選んだ候補より前に飛ばした候補。
+    pub skipped: Vec<Skipped>,
+}
+
+/// DLL と helper を選べなかった理由。
+#[derive(thiserror::Error, Debug)]
+pub enum SelectError {
+    /// 使える候補が 1 つも無い（どれも無い・在るものは全部飛ばした）。
+    #[error("no usable SHIORI DLL among {tried:?} (skipped {skipped:?})")]
+    NoUsableCandidate {
+        tried: Vec<String>,
+        skipped: Vec<Skipped>,
+    },
+    /// 選んだ DLL に合う arch の helper が置き場に無い。
+    #[error("helper for {arch:?} not found at {helper:?} (dll {file:?})")]
+    HelperMissing {
+        file: PathBuf,
+        arch: HelperArch,
+        helper: Option<PathBuf>,
+        skipped: Vec<Skipped>,
+    },
+    /// helper の実行ファイルの機械の種類が名前の arch と合わない。
+    #[error("helper {helper:?} is {actual:?}, expected {expected:?}")]
+    HelperMachineMismatch {
+        helper: PathBuf,
+        expected: HelperArch,
+        actual: ImageMachine,
+        skipped: Vec<Skipped>,
+    },
+}
+
+/// `master_dir` の中から読む DLL と起こす helper を選ぶ（ファイルの先頭を読むだけ・記録は出さない）。
+pub fn select(
+    master_dir: &Path,
+    shiori_value: &str,
+    helpers: &HelperSet,
+) -> Result<Selection, SelectError> {
+    select_for(HOST_ARCH, master_dir, shiori_value, helpers)
+}
+
+fn select_for(
+    host: Option<TargetArch>,
+    master_dir: &Path,
+    shiori_value: &str,
+    helpers: &HelperSet,
+) -> Result<Selection, SelectError> {
+    let tried = dll_candidates(shiori_value, host);
+    let mut skipped = Vec::new();
+    for name in &tried {
+        let file = master_dir.join(name);
+        let machine = match read_image_machine(&file) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                skipped.push(Skipped {
+                    file,
+                    why: SkipReason::Unreadable(e.to_string()),
+                });
+                continue;
+            }
+        };
+        let Some(arch) = helper_arch(machine) else {
+            skipped.push(Skipped {
+                file,
+                why: SkipReason::UnsupportedMachine(machine),
+            });
+            continue;
+        };
+        if !can_run(host, arch) {
+            skipped.push(Skipped {
+                file,
+                why: SkipReason::CannotRunHere(arch),
+            });
+            continue;
+        }
+        let helper = helpers.path_for(arch).map(Path::to_path_buf);
+        let Some(helper_exe) = helper.clone().filter(|p| p.is_file()) else {
+            return Err(SelectError::HelperMissing {
+                file,
+                arch,
+                helper,
+                skipped,
+            });
+        };
+        let actual = read_image_machine(&helper_exe).unwrap_or(ImageMachine::NotPe);
+        if helper_arch(actual) != Some(arch) {
+            return Err(SelectError::HelperMachineMismatch {
+                helper: helper_exe,
+                expected: arch,
+                actual,
+                skipped,
+            });
+        }
+        return Ok(Selection {
+            dll_name: name.clone(),
+            arch,
+            helper_exe,
+            skipped,
+        });
+    }
+    Err(SelectError::NoUsableCandidate { tried, skipped })
+}
+
+fn helper_arch(machine: ImageMachine) -> Option<HelperArch> {
+    match machine {
+        ImageMachine::X86 => Some(HelperArch::X86),
+        ImageMachine::X64 => Some(HelperArch::X64),
+        ImageMachine::Arm64 => Some(HelperArch::Arm64),
+        ImageMachine::Other(_) | ImageMachine::NotPe => None,
     }
 }
 
