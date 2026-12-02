@@ -76,7 +76,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Boundary: shiori_proxy_
   - _Dispatch: mechanical — 割り方を設計が与え、働きは変えない_
   - _Requirements: 4.2, 9.1_
-- [ ] 3.4 post と log の送りの列と送りのスレッドを作る
+- [x] 3.4 post と log の送りの列と送りのスレッドを作る
   - `uplink.rs` に `Outbound`・`Uplink`（`start`・`sender`・`close_posts`・`flush`・`Drop`）・`UplinkSender`・`Dropped` を置く。スレッド S は列から 1 つずつ取り、HostPost／HostLog を `send_copydata_detached` で受信窓へ送る（上限は問い合わせの上限＋5s・やり直さない）
   - 記録は `[helper]` の行で 2 つに分ける: 上限で戻った「届いたか分からない」・ほかの失敗の「送れなかった」。`flush` は上限に間に合わなければ列を閉じて捨てた数を返す。`Drop` は列を閉じ、S を 1s まで待ち、過ぎたら記録して置いていく
   - `uplink_tests.rs`: 積んだ順に送られる・`close_posts` の後の post は送られず log は送られる・受け手が止まっているとき `flush` が上限で戻って捨てた数を返す・閉じた後に積んだものは送られない・受け手が止まっていても `Drop` が 1s で戻る・上限で戻った送りの後で受け手が配っても中身が同じ
@@ -268,3 +268,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 試験用の v4 DLL の名前の切り替えは `Path::file_stem` の末尾で見る。`_v3`・`_loadfail` の写しは arch の接尾辞を付けず `shiori_v4_v3.dll`・`shiori_v4_loadfail.dll` の形で置く（`shiori_v4_v3.x64.dll` は切り替わらない）。`OnTestQuery` の `Value` は `shiori_v4::query_value` の形（`"<状態> <本文>"`・CR/LF は 2 文字へ逃がす）で照らす。
 - `OnTestPostFromThread` のスレッドは join しない。unload 直後の FreeLibrary で揺れたら `TestGhost` に JoinHandle を持たせて Drop で join する。
 - 別スレッドへの `SendMessageTimeoutW` が上限で戻ったとき、受け手がまだ配り始めていなければ OS が取り消し、後から配られない（実測）。後から読まれるのは上限の時点で受け手の手続きが始まっていた場合だけ。「上限で戻った送りの後で受け手が配っても中身が同じ」の試験は、受け手を手続きの中で止め、送りの上限をスレッドの立ち上がりの揺れより十分長く（1s）取って組む（`send_timeout_tests.rs` の `DETACHED_SEND_TIMEOUT`）。design.md の該当の記述（125 行付近）はこの事実と食い違う。
+- `Uplink::start` の送りの上限は呼び手が渡す。3.5／3.7 で配線するとき「問い合わせの上限＋5s」を渡すこと。

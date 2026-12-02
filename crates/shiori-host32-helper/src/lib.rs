@@ -7,6 +7,7 @@
 mod discover;
 mod log;
 mod shiori_proxy;
+mod uplink;
 mod window;
 
 #[cfg(test)]
