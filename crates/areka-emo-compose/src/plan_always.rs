@@ -167,3 +167,7 @@ mod import_tests;
 #[cfg(test)]
 #[path = "plan_bind_import_tests.rs"]
 mod bind_import_tests;
+
+#[cfg(test)]
+#[path = "film_zero_delay_tests.rs"]
+mod zero_delay_tests;

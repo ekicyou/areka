@@ -901,3 +901,6 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "looper_trigger_tests.rs"]
 mod trigger_tests;
+#[cfg(test)]
+#[path = "zero_delay_tests.rs"]
+mod zero_delay_tests;
