@@ -15,7 +15,8 @@ use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Brush};
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_LINE_METRICS, DWRITE_TEXT_RANGE,
+    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_HIT_TEST_METRICS,
+    DWRITE_LINE_METRICS, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_RANGE,
     IDWriteFactory2, IDWriteTextFormat, IDWriteTextLayout,
 };
 use windows::core::{BOOL, HSTRING, IUnknown, Interface};
@@ -155,6 +156,34 @@ fn horizontal_stroke_top_is_the_baseline_and_thickness_is_the_fonts_value() {
             );
         }
     }
+}
+
+/// 右から左の行の線は、DirectWrite が字を置いた範囲（`HitTestTextRange`）と左右の端が一致する。
+#[test]
+fn right_to_left_stroke_spans_the_hit_test_range_of_the_text() {
+    let factory = factory();
+    let text = "\u{633}\u{644}\u{627}\u{645}";
+    let (_format, layout) = layout(&factory, "Segoe UI", 16, text);
+    unsafe { layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT) }.expect("向き");
+    let length = text.encode_utf16().count() as u32;
+    let mut hit = [DWRITE_HIT_TEST_METRICS::default(); 4];
+    let mut count = 0;
+    unsafe { layout.HitTestTextRange(0, length, 0.0, 0.0, Some(&mut hit), &mut count) }
+        .expect("HitTestTextRange");
+    assert_eq!(count, 1, "1 つの範囲");
+    let (left, right) = (hit[0].left, hit[0].left + hit[0].width);
+
+    let recorded =
+        collect_underlines(&layout, &[range(0, length)], 1.0, (0.0, 0.0)).expect("集められる");
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].raw.reading, ReadingAxis::RightToLeft);
+    let rect = stroke_rect(&recorded[0].raw, (0.0, 0.0));
+    assert!(
+        (rect.left - left).abs() < 0.5 && (rect.right - right).abs() < 0.5,
+        "線 {}..{} が字の範囲 {left}..{right} と一致",
+        rect.left,
+        rect.right
+    );
 }
 
 // ────────────────────────── §2 集めた後に区間の下線が戻る
