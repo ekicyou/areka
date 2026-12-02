@@ -861,6 +861,7 @@ pub fn run(params: HelperParams) -> i32;
 | `OnTestPanic` | パニックする（終了コード 3 の道） |
 
 - load の中で log を 1 行出し、`host.request` を 1 回呼ぶ（load の中の問い合わせの道）。
+- unload（Drop）の中で log を 1 行出す（unload の中の log の道）。
 - 同じプロセスに 2 つ以上のインスタンスを持てる形にする（状態は全部 `Ghost` の値の中に持ち、static を使わない）。`engine_tests`・`v4_inproc` は 1 つの試験のプロセスの中で並んで同じ DLL を読む（上流の `Adapter` は 1 つの表から複数のインスタンスを作れる）。
 - 切り替え: DLL 自身のファイル名の幹が `_v3` で終われば `shiori_get_api(4)` は NULL（v3 互換モードだけ）、`_loadfail` で終われば v4 の load が失敗する。試験は同じ DLL を名前を変えて置く（環境変数は試験のプロセスの中で並んで走る試験どうしがぶつかるので使わない）。
 

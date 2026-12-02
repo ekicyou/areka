@@ -181,6 +181,14 @@ impl Ghost for TestGhost {
     }
 }
 
+impl Drop for TestGhost {
+    fn drop(&mut self) {
+        if let Some(h) = &self.host {
+            h.log(SHIORI_LOG_INFO, "shiori_v4: unload");
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;

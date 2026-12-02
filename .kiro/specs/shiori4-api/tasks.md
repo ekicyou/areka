@@ -129,7 +129,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard — 専用スレッドの窓と締め切りの扱いを設計の契約から組む_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.8, 6.1, 6.3_
 
-- [ ] 5. 往復の形の関門（入れ子の問い合わせが止まらないことを先に確かめる）
+- [x] 5. 往復の形の関門（入れ子の問い合わせが止まらないことを先に確かめる）
 - [x] 5.1 入れ子の問い合わせ・上限超え・締め切り切れの 3 本を通す
   - host の `Cargo.toml` の dev に helper の lib と試験用の v4 DLL を足し、`crates/shiori-host32-host/tests/v4_inproc.rs` を作る: 親の窓（`ParentMessageWindow`）＋`HostInbox`＋記録する受け側の口を作り、別のスレッドで `shiori_host32_helper::run` を回す。v4 の要求は `frames::encode_v4_call` で組む
   - 入れ子: `OnTestQuery` で、親が REQUEST の待ちの中にいる間に口の `request` が呼ばれ、答えが SHIORI の応答に入って返り、上限の中で終わる
@@ -141,7 +141,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 3.7, 4.2_
   - _Dispatch: standard, effort high — 設計の往復の形を実際の窓とスレッドで確かめる関門_
   - _Requirements: 5.1, 5.2, 5.3, 10.2, 10.4_
-- [ ] 5.2 試験のプロセスの中の往復の残りを固める
+- [x] 5.2 試験のプロセスの中の往復の残りを固める
   - `v4_inproc.rs` に足す: LOAD の中の問い合わせと log が口に届き ack が v4（log は ack より前に届く）・`_loadfail` で ack 0 の前に失敗の理由の log が届き、`run` の後に S が残らない・`OnTestPost`・`OnTestPostFromThread`・`OnTestLog` が往復の外でも届く（A は取り出しを回さない）・post どうしの順
   - UNLOAD: unload の中の log が ack より前に届く・積んだまま UNLOAD した post は届かない・`HostInbox` を落とした後は口が呼ばれない・`run` の後に S が残らない。`OnTestPanic` で応答が返り `run` が 3 で戻る。helper の窓へ番号違いの HOST_RESPONSE・受信窓へ別の窓からの札を送っても往復が続く
   - 完了の姿: `cargo test -p shiori-host32-host --test v4_inproc` が全部緑
@@ -271,3 +271,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - `Uplink::start` の送りの上限は呼び手が渡す。3.5／3.7 で配線するとき「問い合わせの上限＋5s」を渡すこと。
 - 3.7 の LOAD の腕では `EngineLoadError` の Open／Legacy の失敗を `[helper]` の行に残す（engine は Discover の失敗だけを行に書く）。`tools/test-all.ps1` に段 `build x64 test dll` を足したので、8.3 で段を足すときは見出しの番号を振り直し、kiro-complete の段の一覧も合わせる。
 - 3.7 の後、emo2 の `pasta.dll`（`shiori_get_api` を持つ）は v3 互換モードで読まれ ack 3 を返す。親が ack 3／4 を読む 8.2 までは、kanade の `real_helper_test`（`HOST32_PASTA_DLL` つき）と emo2 の実機の起動が `ack [1] を返さなかった: [3]` で赤になる（設計どおりの途中の状態）。この 2 つの確かめは 8.2 の完了の姿（排他テストの机で 1 回ずつ）と 10.2 へ移した。
+- v4_inproc の unload の試験は、試験側の post のふさぎ（1.5s）と helper の流し切りの上限（2s）の差に頼っている。揺れたらまずここを見る。panic の応答は helper が作る 500 ではなく shiori4 が返す `SHIORI_E_PANIC`（-3）で、親が読むのは 6.2

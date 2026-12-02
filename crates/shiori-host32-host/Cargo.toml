@@ -41,3 +41,8 @@ log-capture-kit = { path = "../log-capture-kit" }
 # 試験のプロセスの中で helper を回し、試験用の v4 DLL を読ませる（tests/v4_inproc.rs）。
 shiori-host32-helper = { path = "../shiori-host32-helper" }
 shiori-host32-testdll-v4 = { path = "../shiori-host32-testdll-v4" }
+# 試験のプロセスの中で、helper の送りのスレッドが `run` の後に残らないことをスレッドの一覧で見る。
+windows = { workspace = true, features = [
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }
