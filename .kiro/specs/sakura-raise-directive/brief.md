@@ -66,3 +66,7 @@
 - 規模の見立て: S〜M（5〜7 タスク）。Opus。
 - 意味は ukadoc から輸入する。ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか・返事が届くまでの見え方・外から来た台本の `\![raise]`）は、議題にする前に SSP の MCP で測る。
 - 失敗を黙って捨てない。メッセージボックスは出さない。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 01「再生の制御」・06「正典の拾い残し」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/01-playback-control.md ・ https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/06-canon-leftovers.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・フェーズ 1）:
+> - 足すこと: 正典の `\![raise,…]` に書いた名前を正典のまま送る。取り決めのイベントは全部 GET で送る。続きの命令（`\![play,next,…]`）と目印（`\![play,mark,…]`）に書いたイベントも、`\![raise]` と同じ道で、許可したイベントの一覧（`ALLOWED_EVENT_IDS`）に依らず、書かれた名前のまま送り、r0 から Reference0 へ載せる。固定のイベント名（`OnPlayNext`・`OnPlayRollback` など）を areka に覚えさせない。正典の `\x`・`\![raise]` の意味を変えない。
+> - 注記: 依頼書 06 の「正典の `basewareversion` で版を知らせる」は、areka がもう OnBoot の後に NOTIFY で送っている（Reference0＝版・Reference1＝`areka`）。新しい口は求められておらず、今のまま送り続ければよい。

@@ -1,0 +1,111 @@
+# Brief: windows-rs-migration
+
+> 起票: 2026-12-01（`/kiro-discovery`）。windows-rs の移行の本体。区分 A。版は v0.2.0。決まったことの出どころは `roadmap.md` の「windows-rs の移行」の節、土台の実測は先進坑 `completed/pilot-windows-rs-next` の一次記録 `crates/pilot/examples/pilot-windows-rs-next/README.md`。
+>
+> 印の意味: **【決まり】**＝開発者が決めた。**【推す】**＝案で、要件の討議で決める。
+
+## Problem
+areka は Windows の API をアンブレラの `windows` クレート 0.62 で呼んでいる。上流は 0.101（2026-11-30 に crates.io へ公開）で、アンブレラを避けて `windows-core` と `windows-bindgen` の束縛を使う形へ移った。`windows-text`（縦書き）も `windows-reactor` も `windows-core` 0.101 の上に在るので、0.62 のままではどちらも使えない。
+
+アンブレラをやめると、「どのクレートから見ても `ID2D1Device` は同じ Rust の型」という約束が無くなる。束縛はクレートごとに別の型を作るので、クレートの境界で何を渡すかを areka が決める必要がある。
+
+## Current State
+2026-12-01 の調べ（main `5335ed23`・上流はタグ `101`＝`ac9f713f`）。着手のときに測り直すこと。
+
+### 公開版 0.101.0 で先進坑を組み直した結果
+先進坑の写しの依存を `=0.101.0` に替えて組んだ（写しは消した）。
+
+- 通ったもの: 共有の束縛（墨の画素 858）・束縛の形（722・どちらも先進坑の記録と同じ）・WinRT の合成の撮りの試験・COM の実装（SHIORI の応答と `IDWriteTextRenderer1`）・`windows-text` の縦書きの試験 15 本のうち 14 本。i686 と aarch64 は `q1-winmsg`・`q3-default`・`q6-com` の `cargo check` まで。
+- 通らなかった 1 本は、借りている今の側（`areka-emo-text`・`wintf`）の描画の道が 11-17 の後に変わり、先進坑の呼び方では描画面が合成されないため。**新旧の画素の比べは公開版では取り直していない。**
+- 先進坑の記録に無い、公開版で要る直し:
+  1. `.flat()` と `.minimal()` が無くなり、既定が flat かつ minimal。先進坑の「既定の形」は `.full()`、名前空間つきは `.modules()`。
+  2. COM の実装に `'static + Send + Sync` が必須。`RefCell`・`Rc` を持つ受け手は組めない。本線で当たる物＝`crates/areka-emo-text/src/viewbox_draw_underline.rs` の `UnderlineRecorder`（`Rc<Cell<bool>>`）と試験の `draw_line_store_tests.rs` の `GlyphRecorder`（`RefCell`）。SHIORI の側は `shiori4-com-retire` で消える見込み。
+  3. 短い名前 `ICompositionTarget` が 2 つに当たる。`Windows.UI.Composition.ICompositionTarget` と書く。
+  4. 合成の束縛に `windows-future` の依存が要る。
+  5. `.sys()` が `PCSTR` を出すので、手書きの別名は要らない。
+
+### アンブレラを外せるか
+- 本線が使う名前 820 個（字面で拾った・`crates/pilot` を除く）のうち 800 個が 0.101 のメタデータに在る。残り 20 個は、0.62 が独自に付けたフラグの包み型 13・bindgen が作る `_Impl` 3・定数 4（`PROCESS_SYNCHRONIZE`・`THREAD_SYNCHRONIZE`・`WINHTTP_INTERNET_SCHEME_HTTP`・同 `_HTTPS`）。名前だけの照合で、引数の形と定数の値は見ていない。
+- 出荷する exe には `areka` → `human-panic` 2.0.8 → `sysinfo` 0.38 → `windows` 0.62 の道が残る。`sysinfo` は最新の 0.40.5 と master も `windows` を `>=0.62, <0.63` に縛る。`human-panic` は 2.0.8 が最新。本体の使い手は `crates/areka/src/main.rs:86` の 1 行、ほかは wintf の例 7 本。
+- `crates/pilot`（ワークスペースの一員）も `windows` と `windows-core` を直に引く。
+- 残ってよいもの: `windows-sys` 0.61（tokio・bevy ほか）・`windows-link` 0.2。`iana-time-zone` の `windows-core` 0.62 は `Cargo.lock` に載るだけで、x64 の通常の木には入らない。
+
+### 境界を越える型
+字面で数えた、公開の口の署名に現れる数（型を追った数ではない）。
+
+- COM: `wintf` 61（受け手は主に `areka-emo-text` 30 ファイル・`areka-emo-present` 9 ファイル）・`areka-emo-text` 10・`shiori-abi` 4（自前の型）。`areka-placement`・`areka-input`・`areka-session`・`areka-update` ほかは 0。
+- COM でない型: `wintf` 98（`HWND` 41・`Matrix3x2` 12・`RECT` 11 ほか）・`shiori-host32-ipc` 9・`wintf-winmsg-executor` 8。
+- 別々の束縛を持つ 2 クレートを組んで試した結果（実 GPU・画面の外）: `as_interface()` は安全で、QueryInterface も AddRef も無く、IID が違えばコンパイルエラー。`.clone()` で所有に移せ、作った束縛と別の束縛で呼べる。そのまま渡すと型エラー。検査は IID だけで、vtable の並びは見ない。両側が同じ版の `windows-core` であることが条件（0.62 と 0.101 の間は型エラー）。
+- `as_interface` が効かないもの: `HWND`（束縛ごとに別の `*mut HWND__`。`.cast()` は違う取っ手でも通る）・構造体（`D2D_RECT_F` ほか）・COM を埋めた構造体（`DWRITE_GLYPH_RUN` の `fontFace`）。`Matrix3x2`・`HRESULT`・`Error` は共通クレートの型なので無傷。
+- **`Send`／`Sync`**: 0.62 は D2D・DirectWrite・D3D11 の型に `Send` を付けていた（調べた 9 型すべて）。0.101 の束縛は付けない（`ID2D1Device` で断られるのを確かめ、試した束縛で付いていたのは WinRT の型）。自動の `Send` に頼る Component は組めなくなる。少なくとも `crates/wintf/src/ecs/widget/text/typewriter/mod.rs` の、`IDWriteTextLayout` を持つ Component が該当する見込み。全数は未調査。
+- `wintf`・`wintf-winmsg-executor`・`dola` は `publish = true`。crates.io で `wintf` に依存するのは `areka`（名前の確保だけ）の 1 つ。
+
+## Desired Outcome
+- areka の API 呼び出しが `windows-core` 0.101 と `windows-bindgen` の束縛に移り、動きは変わらない（今の試験がすべて緑）。
+- クレートの境界で何を渡すかが決まり、型に現れている。
+- `windows-text` と `windows-reactor` を使える状態になる。
+
+## Approach
+
+### 束縛の境界 【決まり】
+1. **描画の一族は 1 つの共有の束縛を持つ**。`wintf`・`areka-emo-text`・`areka-emo-present` と、描画の型に触る `areka-runtime`・本体の少数の箇所。名前は `wintf-bindings` のような形（仮）で、`wintf` の公開 API の一部になるので `wintf` と一緒に crates.io へ公開する。一族の中では変換が要らない。
+2. **それ以外のクレートは自分だけの束縛を持つ**。`dola`・`wintf-winmsg-executor`・`shiori-host32-*`・`areka-update` ほか。公開の口に束縛の型を出さず、`HWND` は包み型（`wintf` の `WindowHandle`）か `*mut c_void` で渡す。
+3. **一族の外との境界は `as_interface`**。`windows-text` はこれで繋ぐ。reactor は `IUnknown` と生の `HWND` の口なので束縛を共有しない。
+4. **境界に COM を足さない**。`areka-placement`・`areka-input`・`areka-session` の 0 を保ち、値か自前の型で渡す。
+
+採らなかったもの: 全クレートで 1 つの束縛（アンブレラの自作になり、フィルターの 1 行で全部が組み直しになる）・全クレートが個別に持つ（先進坑の 2 クレートで 71 の型が重なった・描画の一族に合わない）。
+
+### 要件で縛ること 【決まりから出ること】
+コンパイルエラーにならずに壊れるのは次の 2 つなので、要件に入れる。
+
+- `HWND` の `.cast()`: 使う場所を決めて狭くする。
+- `unsafe impl Send`／`Sync`: 自前の Component に 1 つずつ不変条件を書いて付ける。**束縛の型にまとめて付けない**（D2D のコンテキストのような、スレッド安全でない物まで通る）。
+
+### ほかの決まり 【決まり】
+- 行き先は「`windows` クレートを使わない」。WinRT の側も `windows-bindgen` で作り、`windows-composition` へは乗り換えない。
+- 0.62 と 0.101 を本線で混ぜて段階で移すことはしない。全部のクレートを一気に入れ替える。
+- `windows-text` の採用は `emo-text-windows-text`（移行の後）。
+
+## Scope
+- **In**: 共有の束縛のクレートと公開の段への組み込み・全クレートの書き換え（本番と試験）・`windows` 0.62 の依存の撤去・`Send`／`Sync` の手当て・`THIRD-PARTY-NOTICES.md` と `tech.md` の更新・先進坑の記録と `REWRITE_TABLE.md` のうち公開版で変わった所の確かめ。
+- **Out**: 下の「Out of Boundary」。
+
+## Boundary Candidates
+- 共有の束縛のクレートと、境界・公開の形（最初に決める）。
+- `wintf-winmsg-executor`・`dola`。
+- `wintf`（書き換えの半分強）。
+- 文字と描画（`areka-emo-text`・`areka-emo-present`・`areka-emo-atlas`）。
+- SHIORI の helper の側（i686 を含む）。
+- 残りのクレートと試験の道具。
+- `windows` 0.62 を外す締め。
+
+## Out of Boundary
+- `areka-emo-text` の `windows-text` の採用（`emo-text-windows-text`）。
+- `windows-reactor` の採用、座標を指定するメニューやツールチップ。
+- 描画・文字・窓の動きを変えること。
+- 上流のフォークや `[patch]`。
+
+## Upstream / Downstream
+- **Upstream**: ✅ `pilot-windows-rs-next`。`shiori4-com-retire`（後に置くと、SHIORI の `#[implement]` の書き換えが要らなくなる）。
+- **Downstream**: `emo-text-windows-text`（未起票）・windows-reactor 待ちの spec 群。
+
+## Existing Spec Touchpoints
+- **Extends**: なし。
+- **Adjacent**: v0.2.0 の残りの spec のほぼ全部（`wintf` だけで `windows` の型に触るファイルが約 250）。**ほかの spec と同じウェーブに置けない。** `Cargo.lock` の席も使う。
+
+## 要件の議題
+1. **spec と PR の切り方**。「混ぜない」の決まりの下で 6〜8 本に分けて 1 本ずつ `main` へ入れると、途中は混ざる。【推す】この spec 1 本・PR 1 本で入れ替え、分けた単位はタスクの群にする（`roadmap.md` の「6〜8 本」はこの決めで改める）。
+2. **いつ始めるか**。【推す】C32（`shiori4-com-retire` まで）の後に、単独のウェーブで。
+3. **完了の条件**。【推す】次の 3 つを全部: A＝`crates/` の `Cargo.toml` と `.rs` に `windows` 0.62 が無い／B＝`cargo tree -p areka -e normal -i windows` が空（`human-panic` を外す）／C＝`Cargo.lock` に `windows` 0.62 が無い（`crates/pilot` の扱いを含む）。
+4. **`human-panic` の代わり**（3 の B を採るとき）。異常終了の報告書に何をどこへ書くか。利用者に見える。
+5. **束縛の生成**。`build.rs` で毎回出すか、生成物をコミットするか。上流は公開するライブラリにはコミットを勧めている。公開する `wintf` の一族と、しない物で分けるか。
+6. **束縛の形**。先進坑が推した形は公開版の `.full()` に当たる。公開版の既定（minimal）で測り直すか。
+7. **先進坑の「判定」の欄**（開発者が下す）。
+
+## Constraints
+- 束縛には `WaitForSingleObject` と `THREAD_SYNCHRONIZE` の値を持たせる（スレッド名簿が終わったスレッドを見分ける・`crates/wintf/src/api.rs` の `thread_has_exited` と `duplicate_current_thread_handle`）。`THREAD_SYNCHRONIZE` は 0.101 のメタデータに無い。
+- 書き換えの量の見込みは先進坑の記録の「刻み方の案と規模の見立て」（出荷する本番 944 記号・出現 5,496 回、試験まで含めて 1,210 記号・11,828 回）。main は 11-17 から動いている。
+- 実装係のモデルは、対応表があれば安いものでも回る見込み（先進坑の問い 10・指示に `cargo test` が組めることを入れる）。
+- 次に `windows-core` の系列を上げるときも、全クレートで一斉になる。
+- 画素の比べは実 GPU で行う。
+- **優先度**: 区分 A・v0.2.0。

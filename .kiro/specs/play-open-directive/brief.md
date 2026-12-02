@@ -50,3 +50,5 @@
 
 - 正典のタグの意味を変えない（areka だけの命令として足す）。
 - 区分 A・ノベルゲーム基盤の段・入口 ①〜③ の後。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 07「劇を開く」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/07-play-open.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 には要らない・フェーズ 3 の後半）: 命令の形は `\![play,open,識別子]`（areka だけの命令）。どのゴーストがどの劇を開いてよいかは areka が決める（この spec の許諾）。取りやめること: 仮の形 `\![open,play,識別子]`（正典の `\![open,…]` の名前空間に areka の意味を足さないため）。
