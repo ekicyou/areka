@@ -124,8 +124,8 @@ fn real_connect_spawns_with_the_shaped_dir_and_labels_from_the_original() {
         .find("helper_load_dir(&load_dir)")
         .expect("元のパスを整える");
     let spawned = body
-        .find("spawn(&helper_exe, &helper_dir,")
-        .expect("整えたパスで helper を起こす");
+        .find("&selection.helper_exe,\n            &helper_dir,")
+        .expect("選んだ helper を整えたパスで起こす");
     assert!(shaped < spawned, "整えてから起こす");
     assert!(
         body.contains("ghost_label(&load_dir)"),
@@ -138,8 +138,9 @@ fn real_connect_spawns_with_the_shaped_dir_and_labels_from_the_original() {
 /// 接続の値は中継が無いと組めないので（先例
 /// `the_connection_receives_the_already_decided_negotiator` と同じ理由）、本番ファイルの
 /// 本文で固定する: 確かめの呼び出しは 1 回だけ、`real_connect` の接続ごとの閉包の中の
-/// LOAD の後かつ接続を組む前にある。閉包の外（`real_connect` を呼んだ時点）で確かめたり
-/// 記録したりすると、読み直しで確かめ直さなくなるので赤になる。
+/// LOAD の ack が従来の口を指す腕の中かつ接続を組む前にある。閉包の外（`real_connect` を呼んだ時点）で
+/// 確かめたり記録したりすると、読み直しで確かめ直さなくなるので赤になる。v4・v3 互換の口の腕へ
+/// 確かめが漏れても赤になる。
 #[test]
 fn the_probe_runs_once_inside_the_closure_after_load_before_the_connection() {
     const SOURCE: &str = include_str!("shiori_wiring.rs");
@@ -171,7 +172,17 @@ fn the_probe_runs_once_inside_the_closure_after_load_before_the_connection() {
         "版を閉包の外で決めない（接続ごとに確かめ直す・要件 2.3）"
     );
     let load = body.find("MsgTag::Load").expect("閉包の中に LOAD がある");
+    let legacy_arm = body
+        .find("LoadAck::Legacy | LoadAck::Failed =>")
+        .expect("従来の口の腕がある");
     let probe = body.find(PROBE).expect("閉包の中に確かめがある");
+    assert!(legacy_arm < probe, "確かめは従来の口の腕の中");
+    for other in ["LoadAck::V4 =>", "LoadAck::V3Compat =>"] {
+        assert!(
+            body.find(other).expect("shiori4 の口の腕がある") < legacy_arm,
+            "{other} の腕は確かめの前で閉じる"
+        );
+    }
     let record = body.find("record_version(").expect("閉包の中で記録する");
     let connection = body
         .find("ShioriConnection {")
@@ -181,4 +192,35 @@ fn the_probe_runs_once_inside_the_closure_after_load_before_the_connection() {
         probe < record && record < connection,
         "記録して版を接続へ渡す"
     );
+}
+
+/// 接続の段の順: 選び分け（失敗なら窓もプロセスも作らない）→ 親の窓と受信窓 → helper を起こす →
+/// 握手 → 受信窓を helper に縛る → 受信窓を載せた LOAD → load-ack で口を分ける → 版の確かめ。
+#[test]
+fn real_connect_selects_before_any_window_then_handshakes_then_checks_the_version() {
+    const SOURCE: &str = include_str!("shiori_wiring.rs");
+    let fn_start = SOURCE
+        .find("pub fn real_connect(")
+        .expect("real_connect がある");
+    let body = &SOURCE[fn_start..];
+    let steps = [
+        "helper_select::select(",
+        "return Err(format!(\"SHIORI DLL と helper を選べない",
+        "ParentMessageWindow::create()",
+        "HostInbox::start(sink)",
+        "spawn(\n",
+        "pump_until_hello_or(",
+        "inbox.bind_helper(",
+        "encode_load_params(Some(inbox.hwnd_u32()))",
+        "LoadAck::from_frame(",
+        "probe_version(",
+        "ShioriConnection {",
+    ];
+    let at: Vec<usize> = steps
+        .iter()
+        .map(|step| body.find(step).unwrap_or_else(|| panic!("{step:?} が無い")))
+        .collect();
+    for (pair, step) in at.windows(2).zip(steps.windows(2)) {
+        assert!(pair[0] < pair[1], "{:?} は {:?} より前", step[0], step[1]);
+    }
 }

@@ -195,7 +195,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 4.2_
   - _Dispatch: mechanical — 持ち物 1 つの足しと組む所の追随_
   - _Requirements: 3.5, 5.6_
-- [ ] 8.2 `real_connect` に選び分け・受信窓・load-ack の読み分け・文字コードの固定を入れる
+- [x] 8.2 `real_connect` に選び分け・受信窓・load-ack の読み分け・文字コードの固定を入れる
   - `real_connect(helpers: HelperSet, shiori, default_encoding, sink)` にし、設計の手順 1〜7 を入れる: `select` → 飛ばした候補ごとに warn（`shiori_dll_candidate_skipped`）・失敗に error（`shiori_dll_unselectable`）で窓もプロセスも作らない → 親の窓 → `HostInbox::start` → `spawn`（選んだ helper と DLL の名前）・HELLO → `bind_helper` → `encode_load_params(Some(..))` の LOAD → `LoadAck::from_frame` で分ける（V4＝版 `Shiori4`・UTF-8 固定・受信窓を接続が持つ／V3Compat＝版 `Shiori3`・UTF-8 固定・受信窓を捨てる／Legacy＝今の `probe_version`・受信窓を捨てる／Failed・読めない＝今の文の `Err`）→ info の `charset_fixed_utf8`・`shiori_entry_resolved`
   - `crates/areka-ghost/src/runtime.rs` の `ShioriWiring::Helper { helper_exe }` の腕は、この段では `HelperSet::explicit(Some(helper_exe), None, None)` と `Arc::new(RejectingHostSink)` を渡す（製品の動きは今と同じ x86 の helper 1 つ・8.4 でフォルダの形へ替える）
   - 追随: 同じファイルの中の試験（`nonexistent_helper_exe_fails_via_spawn_step` は見る文と名前を選び分けの失敗へ）・`shiori_wiring_charset_tests.rs`・`shiori_wiring_handshake_tests.rs`（在る DLL の見出しと `HelperSet::explicit` で握手まで届く形へ）・`shiori_wiring_version_tests.rs`（読む字面と順の決まり）・`crates/areka-ghost/tests/ghost/snapshot_capture_test.rs`・`crates/areka-ghost/tests/real_pasta_online.rs`・`crates/areka-ghost/tests/ghost.rs`・`tests/ghost/{common,real_pasta_test}.rs`（`resolve_helper_exe` を cargo が建てた置き場からの `HelperSet::explicit` に）
@@ -274,3 +274,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - v4_inproc の unload の試験は、試験側の post のふさぎ（1.5s）と helper の流し切りの上限（2s）の差に頼っている。揺れたらまずここを見る。panic の応答は helper が作る 500 ではなく shiori4 が返す `SHIORI_E_PANIC`（-3）で、親が読むのは 6.2
 - 6.2 の後、`client.rs` の `parse_for` は `ShioriError::Abi`（v4 の負の状態）でも `shiori_response_unreadable` を error で書く（共通の `inspect_err`）。8.2 で v4 の道をつなぐときに、Abi は別の記録にするか Parse だけに絞る
 - 8.1 の後、ワークスペースの `shiori4_abi` の直の依存を外した（どの crate も直には使わず「使っていない依存」の警告になる。版は `shiori4_host` 0.1.1 が Cargo.lock で固める）。clippy 1.100 の `-D warnings` は main にもともとある `areka-parsers` の `collapsible_if` と kanade の試験の `doc_nested_refdefs` で赤になる（全体テストには clippy の段が無い）。`shiori_wiring.rs` の `real_connect` の doc の構造体の例が古いので 8.2 で直す
+- 8.2 の後、kanade の `real_helper_test` と ghost の `real_pasta_test`（emo2 の pasta.dll）は排他テストの机で 1 回ずつ緑（3.7 からの赤が解けた）。どちらも ack と版の記録を出さないので、通った道（V3Compat）は「前は ack 3 で赤・今は緑」で読む

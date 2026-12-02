@@ -9,18 +9,21 @@
 //! host-32 の語彙・IPC・プロトコルは変更せず消費のみ行う。
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use areka_kanade::{ShioriBackend, ShioriConnection};
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::ShioriMount;
+use shiori_host32_host::helper_select::{self, HelperSet, SelectError, Skipped};
 use shiori_host32_host::process_host::LOAD_ACK_TIMEOUT;
 use shiori_host32_host::{
-    Charset, CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, ParentMessageWindow,
-    RequestError, Shiori3Client, ShioriVersion, ShutdownError, VersionVerdict, poll_exit_kind,
-    spawn,
+    Charset, CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox,
+    HostRequestSink, ParentMessageWindow, RequestError, Shiori3Client, ShioriVersion,
+    ShutdownError, VersionVerdict, poll_exit_kind, spawn,
 };
 use shiori_host32_ipc::MsgTag;
+use shiori_host32_ipc::frames::{LoadAck, encode_load_params};
 
 /// ハンドシェイク（HELLO 受領）の上限時間。
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -103,40 +106,41 @@ pub(crate) fn initial_charset(shiori: &ShioriMount, default: DefaultEncoding) ->
 
 /// 本番 connect クロージャを構成する（実行は shiori アクタースレッド上・一度だけ）。
 ///
-/// 接続手順（`areka-kanade` の `real_helper_test.rs::connect_real_helper` と同じ手順）:
+/// 接続手順:
 /// 1. `shiori.file` が `None` なら DLL ファイル名が未解決＝即座に接続失敗（`Err`）。
-///    ウィンドウ生成・プロセス起動のいずれも試みない（推測しない）。
-/// 2. `ParentMessageWindow::create()` で親 message-only 窓を生成する（`!Send`・
-///    呼び出しスレッド＝shiori アクタースレッド上で実行される前提）。
-/// 3. `spawn(helper_exe, helper_dir, shiori_name, parent_hwnd)` で i686 helper を起動する
-///    （`helper_dir` は [`helper_load_dir`] で決定 6 の形に整えた `load_dir`）。
-///    直後に `expect_helper_pid(helper.pid())` で HELLO の送り手を子に縛る（指摘 38）。
-/// 4. `pump_until_hello_or(HANDSHAKE_TIMEOUT)` で HELLO 受領（ハンドシェイク完了）を観測する。
-/// 5. `send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)` で LOAD を発行し ack `[1]` を確認する。
-/// 6. 版の確かめを 1 往復し、[`record_version`] で記録して決めた版を接続へ渡す
-///    （確かめの失敗は 3.0 とみなすだけで、接続を失敗にしない）。
+/// 2. [`helper_select::select`] で読む DLL と起こす helper を選ぶ。飛ばした候補ごとに warn、
+///    選べなければ error を書いて、窓もプロセスも作らずに失敗する。
+/// 3. 親 message-only 窓と、helper からの問い合わせを受ける [`HostInbox`] を作る。
+/// 4. 選んだ helper を `spawn` し（読み込みのフォルダは [`helper_load_dir`] で整えた形）、HELLO を
+///    待ってその窓を受信窓に縛る。
+/// 5. 受信窓の HWND を載せた LOAD を送り、load-ack で口を分ける: v4 は版 `Shiori4`・UTF-8 固定で
+///    受信窓を接続が持つ、v3 互換は版 `Shiori3`・UTF-8 固定で受信窓を捨てる、従来の口は版の
+///    確かめを 1 往復して受信窓を捨てる、失敗・読めない ack は `Err`。
 ///
-/// いずれかの段で失敗すれば `Err(String)`（呼び出し側で `ShioriDown` へ写る）。成功時は
-/// `Box<dyn ShioriBackend>`（実体は `ShioriConnection { window, helper, negotiator }`）を返す。
+/// 成功時は `Box<dyn ShioriBackend>`（実体は
+/// `ShioriConnection { window, helper, negotiator, version, host_inbox }`）を返す。
+/// 失敗は `Err(String)`（呼び出し側で `ShioriDown` へ写る）。
 ///
 /// # 初期の文字コード
 /// 初期値の決定（[`initial_charset`]）は**クロージャを返す前に**、つまり `real_connect` を呼んだスレッド上で
 /// 同期に行う。起動ログが呼出スレッドの同期発火しか捕捉できないことと、接続に失敗しても決定と根拠が
-/// 記録に残ることが理由。決めた交渉状態はクロージャへ move され、接続成立時に `ShioriConnection` の持ち物になる。
+/// 記録に残ることが理由。決めた交渉状態はクロージャへ move され、従来の口の接続成立時に
+/// `ShioriConnection` の持ち物になる。
 ///
 /// 交渉状態はこの呼び出しごとに新しく作られるので、ゴーストを起動し直す（SHIORI を load し直す）たびに
 /// descript 由来の初期値へ戻り、前回セッションの採用結果は引き継がれない。
 pub fn real_connect(
-    helper_exe: PathBuf,
+    helpers: HelperSet,
     shiori: ShioriMount,
     default_encoding: DefaultEncoding,
+    sink: Arc<dyn HostRequestSink>,
 ) -> impl FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send + 'static {
     // クロージャを返す前に同期で決める（接続の成否に依らず記録が残る・ログが捕捉できる）。
     let negotiator = initial_charset(&shiori, default_encoding);
 
     move || {
         // `file` が None なら推測せず即座に失敗する。
-        let Some(shiori_name) = shiori.file else {
+        let Some(shiori_value) = shiori.file else {
             return Err(format!(
                 "SHIORI DLL のファイル名が未解決のため接続できません（dir={}）",
                 shiori.dir.display()
@@ -150,52 +154,109 @@ pub fn real_connect(
                 load_dir.display()
             )
         })?;
+        let ghost = ghost_label(&load_dir);
 
-        // 2. 親 message-only 窓（!Send・アクタースレッド上で生成される）。
+        let selection = match helper_select::select(&load_dir, &shiori_value, &helpers) {
+            Ok(selection) => {
+                warn_skipped(&selection.skipped);
+                selection
+            }
+            Err(error) => {
+                warn_skipped(skipped_of(&error));
+                tracing::error!(
+                    target: LOG_TARGET,
+                    event = "shiori_dll_unselectable",
+                    ghost,
+                    shiori = shiori_value,
+                    reason = %error,
+                    "読める SHIORI DLL と起こせる helper を選べない"
+                );
+                return Err(format!("SHIORI DLL と helper を選べない: {error}"));
+            }
+        };
+
         let window = ParentMessageWindow::create()
             .map_err(|e| format!("親 message-only 窓生成に失敗: {e}"))?;
         let parent_hwnd = window.hwnd_u32();
+        let inbox = HostInbox::start(sink).map_err(|e| format!("受信窓の生成に失敗: {e:?}"))?;
 
-        // 3. i686 helper を spawn（cwd=helper_dir）。
-        let mut helper = spawn(&helper_exe, &helper_dir, &shiori_name, parent_hwnd)
-            .map_err(|e| format!("i686 helper の spawn に失敗: {e}"))?;
-        // HELLO の送り手をこの子に縛る。ポンプの後に呼ぶと確かめが飛ぶので必ずここ（指摘 38）。
+        let mut helper = spawn(
+            &selection.helper_exe,
+            &helper_dir,
+            &selection.dll_name,
+            parent_hwnd,
+        )
+        .map_err(|e| format!("helper の spawn に失敗: {e}"))?;
+        // HELLO の送り手をこの子に縛る。ポンプの後に呼ぶと確かめが飛ぶので必ずここ。
         window.expect_helper_pid(helper.pid());
 
-        // 4. HELLO 受領＝ハンドシェイク完了を観測（上限時間内に来なければ失敗）。
-        let helper_hwnd = window.pump_until_hello_or(HANDSHAKE_TIMEOUT);
-        if helper_hwnd.is_none() {
-            // すぐ終わった helper（引数の誤り・x64 の helper など）なら終わり方を添える（指摘 35）。
+        let Some(helper_hwnd) = window.pump_until_hello_or(HANDSHAKE_TIMEOUT) else {
+            // すぐ終わった helper（引数の誤りなど）なら終わり方を添える。
             let exit = poll_exit_kind(&mut helper)
                 .map(|kind| format!("・helper は終わり方 {kind:?} で終わった"))
                 .unwrap_or_default();
             return Err(format!(
                 "上限時間内に helper から HELLO を受領できなかった（ハンドシェイク未完{exit}）"
             ));
-        }
+        };
+        inbox.bind_helper(helper_hwnd);
 
-        // 5. LOAD 先行（helper 内に proxy を確立＝REQUEST の構造的前提）→ ack[1] を確認。
+        // LOAD 先行（helper 内に SHIORI を確立＝REQUEST の構造的前提）。
         let load_ack = window
-            .send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)
+            .send_request(
+                MsgTag::Load,
+                &encode_load_params(Some(inbox.hwnd_u32())),
+                LOAD_ACK_TIMEOUT,
+            )
             .map_err(|e| format!("LOAD の send_request が失敗（ack 未達）: {e}"))?;
-        if load_ack != vec![1u8] {
-            return Err(format!(
-                "SHIORI の LOAD が成功 ack [1] を返さなかった（proxy 未確立）: {load_ack:?}"
-            ));
-        }
+        let ack = match LoadAck::from_frame(&load_ack) {
+            Ok(LoadAck::Failed) | Err(_) => {
+                return Err(format!(
+                    "SHIORI の LOAD が成功 ack を返さなかった（SHIORI 未確立）: {load_ack:?}"
+                ));
+            }
+            Ok(ack) => ack,
+        };
 
-        // 6. 版の確かめ（SSP と同じ GET Version の 1 往復）。読み込みのたびにこの閉包が
-        //    走るので、読み直しで確かめ直す。失敗しても 3.0 とみなして接続は続ける。
-        let mut negotiator = negotiator;
-        let verdict = Shiori3Client::new(&window, &mut negotiator).probe_version();
-        let version = record_version(&ghost_label(&load_dir), verdict);
+        let (version, host_inbox, entry, negotiator) = match ack {
+            LoadAck::V4 => (ShioriVersion::Shiori4, Some(inbox), "shiori4", fixed_utf8()),
+            LoadAck::V3Compat => (
+                ShioriVersion::Shiori3,
+                None,
+                "shiori4_v3compat",
+                fixed_utf8(),
+            ),
+            LoadAck::Legacy | LoadAck::Failed => {
+                drop(inbox);
+                // 版の確かめ（SSP と同じ GET Version の 1 往復）。失敗しても 3.0 とみなして続ける。
+                let mut negotiator = negotiator;
+                let verdict = Shiori3Client::new(&window, &mut negotiator).probe_version();
+                (record_version(&ghost, verdict), None, "legacy", negotiator)
+            }
+        };
+        if ack != LoadAck::Legacy {
+            note_charset_fixed_utf8(
+                shiori.encoding.as_deref(),
+                shiori.force_encoding.as_deref(),
+                entry,
+            );
+        }
+        tracing::info!(
+            target: LOG_TARGET,
+            event = "shiori_entry_resolved",
+            ghost,
+            dll = selection.dll_name,
+            helper_arch = ?selection.arch,
+            entry,
+            "SHIORI の読んだ口を決めた"
+        );
 
         Ok(Box::new(ShioriConnection {
             window,
             helper: HelperLifecycle::new(helper),
-            // 起動時に決めた初期値（この `real_connect` 呼び出しに 1 つ）。
+            // 従来の口では起動時に決めた初期値（この `real_connect` 呼び出しに 1 つ）。
             //
-            // 宣言を持たない UTF-8 のゴースト（emo2 の pasta）では初期値が既定の Shift_JIS になり、
+            // 宣言を持たない UTF-8 のゴーストでは初期値が既定の Shift_JIS になり、
             // 採用が起きるまでに `Charset: Shift_JIS` を名乗る要求が 3 本ある（片道イベントの応答は
             // 採用の根拠に用いないため）。並びは `areka-kanade` の `schedule/boot.rs` の発行点で決まる:
             // 0. この閉包の中の版の確かめ（`GET Version`）。応答は採用に回さない。
@@ -209,9 +270,50 @@ pub fn real_connect(
             // ここは決めた値を渡すだけ。
             negotiator,
             version,
-            host_inbox: None,
+            host_inbox,
         }) as Box<dyn ShioriBackend>)
     }
+}
+
+/// shiori4 の口が話す文字コード（UTF-8 に固定・応答の `Charset` に従わない）。
+fn fixed_utf8() -> CharsetNegotiator {
+    CharsetNegotiator::new(Charset::UTF_8, true)
+}
+
+/// 飛ばした候補を 1 つにつき 1 行 warn で書く。
+fn warn_skipped(skipped: &[Skipped]) {
+    for s in skipped {
+        tracing::warn!(
+            target: LOG_TARGET,
+            event = "shiori_dll_candidate_skipped",
+            file = %s.file.display(),
+            reason = ?s.why,
+            "SHIORI DLL の候補を飛ばした"
+        );
+    }
+}
+
+fn skipped_of(error: &SelectError) -> &[Skipped] {
+    match error {
+        SelectError::NoUsableCandidate { skipped, .. }
+        | SelectError::HelperMissing { skipped, .. }
+        | SelectError::HelperMachineMismatch { skipped, .. } => skipped,
+    }
+}
+
+/// UTF-8 に固めた口で、descript の文字コードの宣言を使わなかったことを 1 行書く（宣言が無ければ書かない）。
+fn note_charset_fixed_utf8(encoding: Option<&str>, force_encoding: Option<&str>, entry: &str) {
+    if encoding.is_none() && force_encoding.is_none() {
+        return;
+    }
+    tracing::info!(
+        target: LOG_TARGET,
+        event = "charset_fixed_utf8",
+        encoding,
+        forceencoding = force_encoding,
+        entry,
+        "SHIORI の口が UTF-8 に固定なので descript の文字コードの宣言を使わない"
+    );
 }
 
 /// 版の確かめの結果を 1 行記録し、話す版を返す。
@@ -320,6 +422,8 @@ mod tests {
     use areka_parsers::charset::DefaultEncoding;
     use temp_path_kit::TempPath;
 
+    use shiori_host32_host::RejectingHostSink;
+
     use super::*;
 
     /// `ghost/master/descript.txt` に `shiori,<name>` 行が有れば `file: Some(name)`、
@@ -329,22 +433,29 @@ mod tests {
         crate::test_support::shiori_mount("ghost-shiori-wiring", &descript)
     }
 
-    /// `shiori.file` が `None`（DLL ファイル名未解決）なら、ウィンドウ生成やプロセス起動を一切試みずに
-    /// 即座に接続失敗となる。
-    ///
-    /// `helper_exe` も意図的に存在しないパスにし、誤って spawn まで進んでも別のエラーに化けて通らないよう、
-    /// エラーメッセージがファイル名未解決由来であることまで確認する。
+    fn no_helpers() -> HelperSet {
+        HelperSet::explicit(None, None, None)
+    }
+
+    fn rejecting_sink() -> Arc<dyn HostRequestSink> {
+        Arc::new(RejectingHostSink)
+    }
+
+    /// `shiori.file` が `None`（DLL ファイル名未解決）なら、選び分けにも進まず即座に接続失敗となる。
     #[test]
     fn missing_shiori_file_fails_immediately_without_spawning() {
-        let helper_exe = PathBuf::from("Z:\\definitely\\does\\not\\exist\\helper.exe");
         let (_temp, shiori) = build_shiori_mount(None);
         assert_eq!(
             shiori.file, None,
             "fixture は shiori 行なし＝file:None のはず"
         );
 
-        let connect = real_connect(helper_exe, shiori, DefaultEncoding::Ansi);
-        let result = connect();
+        let result = real_connect(
+            no_helpers(),
+            shiori,
+            DefaultEncoding::Ansi,
+            rejecting_sink(),
+        )();
 
         match result {
             Err(err) => assert!(
@@ -355,33 +466,66 @@ mod tests {
         }
     }
 
-    /// `helper_exe` が実在しないパスの場合、実際の接続手続き（窓生成→spawn）を通しつつ、
-    /// spawn 段で自然に失敗する（i686 helper／pasta DLL は一切不要）。
-    ///
-    /// `ParentMessageWindow::create()` 自体は Win32 の窓生成のみで helper の実在に依存しない
-    /// ため成功し得るが、後続の `spawn(..)` は存在しないファイルの起動を試みて即座に
-    /// I/O エラーを返す（`Command::spawn` は同期・timeout を待たない）ため、本テストは
-    /// 数秒以内に bounded に完了する。
+    /// 使える DLL が無ければ、選び分けの段で窓もプロセスも作らずに失敗する。飛ばした候補ごとに
+    /// warn を 1 行、失敗に error を 1 行書く。
     #[test]
-    fn nonexistent_helper_exe_fails_via_spawn_step() {
-        let helper_exe = PathBuf::from("Z:\\definitely\\does\\not\\exist\\helper.exe");
+    fn unselectable_dll_fails_at_selection_with_skip_warnings() {
         let (_temp, shiori) = build_shiori_mount(Some("whatever.dll"));
-        assert_eq!(
-            shiori.file,
-            Some("whatever.dll".to_string()),
-            "fixture は shiori 行あり＝file:Some のはず"
-        );
-
-        let connect = real_connect(helper_exe, shiori, DefaultEncoding::Ansi);
-        let result = connect();
-
-        match result {
-            Err(e) => assert!(
-                e.contains("i686 helper の spawn に失敗"),
-                "spawn の段で落ちるはず: {e}"
-            ),
-            Ok(_) => panic!("存在しない helper_exe への spawn は失敗するはず"),
+        let suffixed = helper_select::dll_candidates("whatever.dll", helper_select::HOST_ARCH)
+            .into_iter()
+            .find(|name| name != "whatever.dll");
+        if let Some(name) = &suffixed {
+            std::fs::write(shiori.dir.join(name), b"not a dll").expect("候補を置ける");
         }
+
+        let mut result = None;
+        let events = crate::test_log_capture::capture_events(|| {
+            result = Some(real_connect(
+                no_helpers(),
+                shiori,
+                DefaultEncoding::Ansi,
+                rejecting_sink(),
+            )());
+        });
+
+        match result.expect("閉包を呼んだ") {
+            Err(e) => assert!(
+                e.contains("SHIORI DLL と helper を選べない"),
+                "選び分けの段で落ちるはず: {e}"
+            ),
+            Ok(_) => panic!("使える DLL が無ければ失敗するはず"),
+        }
+        let count = |name: &str, level: tracing::Level| {
+            events
+                .iter()
+                .filter(|e| {
+                    e.target == LOG_TARGET && e.level == level && e.field_str("event") == Some(name)
+                })
+                .count()
+        };
+        assert_eq!(
+            count("shiori_dll_candidate_skipped", tracing::Level::WARN),
+            usize::from(suffixed.is_some())
+        );
+        assert_eq!(count("shiori_dll_unselectable", tracing::Level::ERROR), 1);
+    }
+
+    /// descript の文字コードの宣言は、UTF-8 に固めた口では使わなかったことを 1 行書く。
+    /// 宣言が無ければ書かない。
+    #[test]
+    fn fixed_utf8_notes_the_unused_declarations_only_when_present() {
+        let events = crate::test_log_capture::capture_events(|| {
+            note_charset_fixed_utf8(Some("Shift_JIS"), None, "shiori4");
+            note_charset_fixed_utf8(None, None, "shiori4");
+        });
+        let hits: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("charset_fixed_utf8"))
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].level, tracing::Level::INFO);
+        assert_eq!(hits[0].field_str("encoding"), Some("Shift_JIS"));
+        assert_eq!(hits[0].field_str("entry"), Some("shiori4"));
     }
 }
 

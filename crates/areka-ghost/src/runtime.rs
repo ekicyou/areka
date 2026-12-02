@@ -22,6 +22,8 @@ use areka_sylphya::{
     SylphyaReader,
 };
 use areka_talk::EpilogueCommand;
+use shiori_host32_host::RejectingHostSink;
+use shiori_host32_host::helper_select::HelperSet;
 
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};
@@ -700,9 +702,10 @@ pub fn boot_with_balloon(
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
             ShioriWiring::Helper { helper_exe } => Box::new(crate::shiori_wiring::real_connect(
-                helper_exe,
+                HelperSet::explicit(Some(helper_exe), None, None),
                 mount.shiori.clone(),
                 options.default_encoding,
+                Arc::new(RejectingHostSink),
             )),
             ShioriWiring::Custom(connect) => connect,
             ShioriWiring::InProc => {

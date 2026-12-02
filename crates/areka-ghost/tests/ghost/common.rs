@@ -4,7 +4,7 @@
 //!
 //! - [`test_system_vars`]: 退役した `areka_ghost::default_system_vars()`の代役。
 //!   既存 e2e テストの既定 username 前提を [`areka_ghost::SystemVarWiring::Custom`] の直接注入で保つ。
-//! - [`resolve_helper_exe`]: 実 pasta のテストが使う i686 helper の探し。
+//! - [`resolve_helper_exe`]／[`resolve_helpers`]: 実 pasta のテストが使う i686 helper の探し。
 //! - [`run_bounded`]／[`run_bounded_shutdown`]: 宙吊りを括る有界の実行と正規の終了。
 
 use std::path::PathBuf;
@@ -15,6 +15,7 @@ use areka_ghost::{GhostRuntime, SystemVarSource};
 use areka_kanade::CloseReason;
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sakura::sysvar::DEFAULT_USERNAME;
+use shiori_host32_host::helper_select::HelperSet;
 
 /// 退役した `default_system_vars()` と同一挙動: `{"username": DEFAULT_USERNAME}` のみを
 /// 充填した凍結スナップショットを毎回新規構築して返すクロージャ。`GhostBootOptions.system_vars`
@@ -59,6 +60,11 @@ pub fn resolve_helper_exe() -> Result<PathBuf, String> {
          cargo build -p shiori-host32-helper --target i686-pc-windows-msvc",
         target_base.display()
     ))
+}
+
+/// [`resolve_helper_exe`] の i686 helper だけを置き場に持つ [`HelperSet`]（`real_connect` へ直に渡す試験用）。
+pub fn resolve_helpers() -> Result<HelperSet, String> {
+    Ok(HelperSet::explicit(Some(resolve_helper_exe()?), None, None))
 }
 
 /// `f` を別スレッドで走らせ、`timeout` 以内に終わればその値を返す。閉包が panic したら

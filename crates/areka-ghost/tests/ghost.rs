@@ -5,7 +5,7 @@
 // `spine_e2e_test.rs` は `ScriptedShioriBackend`/`RecordingSink` を定義し、boot〜close の各シナリオ（S1〜S7）の
 // `#[test]` は子モジュール `spine_e2e_test_s*.rs` に置く。`real_pasta_test.rs`（env ゲート実 pasta 追験）は
 // `spine_e2e_test` の `RecordingSink` を再利用する（`crate::spine_e2e_test::RecordingSink`）。
-// `common` はテスト支援モジュール（i686 helper の解決 `resolve_helper_exe`・有界実行
+// `common` はテスト支援モジュール（i686 helper の解決 `resolve_helper_exe`／`resolve_helpers`・有界実行
 // `run_bounded`／`run_bounded_shutdown`・システム変数 `test_system_vars`）。
 #[path = "ghost/common.rs"]
 mod common;

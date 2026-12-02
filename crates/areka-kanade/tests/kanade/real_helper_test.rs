@@ -28,6 +28,7 @@ use areka_kanade::{
 use shiori_host32_host::process_host::LOAD_ACK_TIMEOUT;
 use shiori_host32_host::{Charset, CharsetNegotiator, HelperLifecycle, ParentMessageWindow, spawn};
 use shiori_host32_ipc::MsgTag;
+use shiori_host32_ipc::frames::LoadAck;
 
 use super::common::{DEFAULT_TIMEOUT, QuitPolicy, join_bounded, spawn_mock_sakura};
 
@@ -80,7 +81,8 @@ fn resolve_helper_exe() -> Result<PathBuf, String> {
 /// 1. `ParentMessageWindow::create()` で親 message-only 窓を生成。
 /// 2. `spawn(helper_exe, load_dir, shiori_name, parent_hwnd)` で i686 helper を起動。
 /// 3. `pump_until_hello_or(HANDSHAKE_TIMEOUT)` で HELLO 受領を観測。
-/// 4. `send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)` で LOAD を先行発行し ack `[1]` を確認。
+/// 4. `send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)` で LOAD を先行発行し、ack が従来の口（`[1]`）か
+///    v3 互換の口（`[3]`・UTF-8 固定）であることを確認。
 ///
 /// いずれかの段で失敗すれば `Err(String)`（ShioriDown へ写る）。成功時は `Box<dyn ShioriBackend>`
 /// （実体は `ShioriConnection`）を返す。`HelperLifecycle` の drop で子プロセスが片付く。
@@ -113,19 +115,22 @@ fn connect_real_helper(
     let load_ack = window
         .send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)
         .map_err(|e| format!("LOAD の send_request が失敗（ack 未達）: {e}"))?;
-    if load_ack != vec![1u8] {
-        return Err(format!(
-            "実 pasta の LOAD が成功 ack [1] を返さなかった（proxy 未確立）: {load_ack:?}"
-        ));
-    }
+    let forced_utf8 = match LoadAck::from_frame(&load_ack) {
+        Ok(LoadAck::Legacy) => false,
+        Ok(LoadAck::V3Compat) => true,
+        _ => {
+            return Err(format!(
+                "実 pasta の LOAD が 3.0 で話せる ack（[1]・[3]）を返さなかった: {load_ack:?}"
+            ));
+        }
+    };
 
     Ok(Box::new(ShioriConnection {
         window,
         helper: HelperLifecycle::new(helper),
-        // 採取フィクスチャ側も本番の接続手続き（`areka-ghost` の `shiori_wiring`）と同じ初期値を
-        // 置く（UTF-8 始まり・強制なし）。以後の文字コードは相手の応答の `Charset` ヘッダ次第で、
-        // ヘッダが無いか `UTF-8` を名乗る限り UTF-8 のまま変わらない。
-        negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
+        // UTF-8 始まり。従来の口では以後の文字コードは相手の応答の `Charset` ヘッダ次第で、
+        // ヘッダが無いか `UTF-8` を名乗る限り UTF-8 のまま変わらない。v3 互換の口は UTF-8 に固定。
+        negotiator: CharsetNegotiator::new(Charset::UTF_8, forced_utf8),
         version: shiori_host32_host::ShioriVersion::Shiori3,
         host_inbox: None,
     }))

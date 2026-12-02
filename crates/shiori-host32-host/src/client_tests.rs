@@ -590,3 +590,29 @@ fn an_unreadable_response_is_logged_as_error() {
         );
     }
 }
+
+/// v4 の負の状態は helper が記録するので、親は読めない応答の行を書かずに `Abi` で返す。
+/// 同じ版の壊れた枠は読めない応答の行を書く（陽性対照）。
+#[test]
+fn a_v4_abi_error_is_not_logged_as_unreadable() {
+    let req = a_request(Method::Get, "OnBoot", Charset::UTF_8);
+    let unreadable_lines = |resp: &[u8]| {
+        let mut negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+        let (result, events) = log_capture_kit::capture(|| {
+            parse_for(ShioriVersion::Shiori4, &mut negotiator, &req, resp, false)
+        });
+        let count = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("shiori_response_unreadable"))
+            .count();
+        (result, count)
+    };
+
+    let (result, count) = unreadable_lines(&shiori_host32_ipc::frames::encode_v4_reply(-3, b""));
+    assert!(matches!(result, Err(ShioriError::Abi { status: -3 })));
+    assert_eq!(count, 0);
+
+    let (result, count) = unreadable_lines(b"\x01");
+    assert!(matches!(result, Err(ShioriError::Parse)));
+    assert_eq!(count, 1);
+}

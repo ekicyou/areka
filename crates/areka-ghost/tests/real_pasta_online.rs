@@ -50,8 +50,9 @@ use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package;
 use sample_ghost_kit::SampleRoot;
+use shiori_host32_host::RejectingHostSink;
 
-use crate::common::{resolve_helper_exe, run_bounded_shutdown};
+use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::recorder::{
     BoxedBackend, ExchangeKind, ExchangeOutcome, ExchangeRecord, Recorder, RecorderHandle,
 };
@@ -127,7 +128,7 @@ fn emo2_does_not_start_chatting_while_online() {
         dll_path.is_file(),
         "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
-    let helper_exe = resolve_helper_exe().expect("i686 helper exe の解決に失敗");
+    let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
 
     // 起動記録の無い新品の emo2（辞書込み）に、指定の DLL を持ち込む。
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -142,7 +143,12 @@ fn emo2_does_not_start_chatting_while_online() {
         .expect("emo2 の複製はマウント解決を通るはず");
     let slot: Arc<Mutex<Option<RecorderHandle>>> = Arc::new(Mutex::new(None));
     let slot2 = Arc::clone(&slot);
-    let connect = real_connect(helper_exe, mount.shiori, DefaultEncoding::Ansi);
+    let connect = real_connect(
+        helpers,
+        mount.shiori,
+        DefaultEncoding::Ansi,
+        Arc::new(RejectingHostSink),
+    );
     let wiring = ShioriWiring::Custom(Box::new(move || {
         let (recorder, handle) = Recorder::new(BoxedBackend(connect()?));
         *slot2.lock().expect("recorder handle slot poisoned") = Some(handle);

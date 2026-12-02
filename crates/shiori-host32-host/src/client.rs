@@ -316,7 +316,11 @@ fn parse_for(
         }
         ShioriVersion::Shiori4 => shiori4::parse_response(resp),
     }
-    .inspect_err(|_| {
+    .inspect_err(|e| {
+        // v4 の負の状態は helper がすでに記録している。
+        if !matches!(e, ShioriError::Parse) {
+            return;
+        }
         let line = resp
             .split(|&b| b == b'\r' || b == b'\n')
             .next()

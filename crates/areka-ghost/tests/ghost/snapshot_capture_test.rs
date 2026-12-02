@@ -7,7 +7,7 @@
 //!
 //! # 採取フロー
 //! 検体 `emo2` の使い捨ての複製に実 pasta DLL を持ち込み（`real_pasta_test.rs` と同じ形）→
-//! `ShioriWiring::Custom(Recorder(real_connect(helper_exe, mount.shiori, DefaultEncoding::Ansi)))`
+//! `ShioriWiring::Custom(Recorder(real_connect(helpers, mount.shiori, DefaultEncoding::Ansi, sink)))`
 //! で boot→talk→close
 //! を一周（実時間可・本ハーネスは決定論を要求されない）→ 記録から **GET 交信の ID ごと初出**
 //! を取り、`Value(s)`→`SHIORI/3.0 200 OK`＋`Charset: UTF-8`＋`Value: <s>` の正準 envelope、
@@ -96,8 +96,9 @@ use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package;
 use sample_ghost_kit::SampleRoot;
+use shiori_host32_host::RejectingHostSink;
 
-use crate::common::{resolve_helper_exe, run_bounded_shutdown};
+use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::real_pasta_test::{OBSERVE_TIMEOUT, SHUTDOWN_BOUND, wait_for_a_cue};
 use crate::recorder::{BoxedBackend, Recorder, RecorderHandle};
 use crate::spine_e2e_test::RecordingSink;
@@ -136,7 +137,7 @@ fn capture_real_pasta_snapshots() {
         dll_path.is_file(),
         "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
-    let helper_exe = resolve_helper_exe().expect("i686 helper exe の解決に失敗");
+    let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
     let out_path = PathBuf::from(&out_dir);
     std::fs::create_dir_all(&out_path)
         .expect("AREKA_SNAPSHOT_OUT ディレクトリを作成できませんでした");
@@ -159,7 +160,12 @@ fn capture_real_pasta_snapshots() {
     let slot2 = Arc::clone(&handle_slot);
     // SHIORI 通信の既定も**本番と同じ** `Ansi`（＝Shift_JIS）を渡す。ここを UTF-8 にすると
     // 本番と違う最初の要求を採ってしまう。
-    let connect = real_connect(helper_exe, mount.shiori, DefaultEncoding::Ansi);
+    let connect = real_connect(
+        helpers,
+        mount.shiori,
+        DefaultEncoding::Ansi,
+        Arc::new(RejectingHostSink),
+    );
     let wiring = ShioriWiring::Custom(Box::new(move || {
         // 実 pasta backend を確立（shiori アクタースレッド上で helper spawn＋LOAD）。
         let inner = connect()?;
