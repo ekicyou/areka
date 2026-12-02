@@ -111,7 +111,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 2.1, 2.3, 2.7, 4.4, 4.5, 5.8, 6.1, 6.2, 6.3, 9.2_
 
 - [ ] 4. 親の受け側の口と受信窓
-- [ ] 4.1 (P) 本体の受け側の口と既定の受け側を作る
+- [x] 4.1 (P) 本体の受け側の口と既定の受け側を作る
   - `host_sink.rs` に `HostAnswer`・`HostRequestSink`（`request`・`post`・`log`・`Send + Sync + 'static`）・`RejectingHostSink` を置き、口の型に `ShioriBackend` も kanade の型も持ち込まない。呼ばれ方（受信スレッド 1 本・入れ子で呼ばれうる・shiori アクターを同期で待たない）を trait の doc に書く
   - `RejectingHostSink`: `request` は `shiori4_host::protocol::rejection_response(Some(REASON_FORBIDDEN))` の状態と本文（debug で 1 行）・`post` は warn 1 行（`event = "host_post_unhandled"`）・`log` は段階を写して 1 行（`target: "shiori4-host"`・1→error・2→warn・3→info・4→debug・ほかは info）
   - 完了の姿: `host_sink_tests.rs` で 400 と上流の拒否の本文・post と log の記録 1 行ずつと段階の写しが表明され、`cargo test -p shiori-host32-host host_sink` が緑。3 の helper の中身と並べて進められる
