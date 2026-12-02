@@ -85,7 +85,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 2.2_
   - _Dispatch: standard — 列とスレッドと上限つきの流し切りを設計の契約から組む_
   - _Requirements: 5.4, 5.5, 6.2, 10.2_
-- [ ] 3.5 SHIORI からの札を親へ運ぶ Host の実装を作る
+- [x] 3.5 SHIORI からの札を親へ運ぶ Host の実装を作る
   - `relay_host.rs` に `RelayHost`（`shiori4_host::Host` の実装: `name`＝`"areka"`・`request`・`on_post`・`log`・`wake`）と `QuerySlot` を置く
   - `request`: 番号を進めて受け皿に「待っている」と書き、錠を放してから、締め切り（`query_deadline`）を載せた HostRequest を `send_copydata_detached` で受信窓へ送り（上限は `HelperParams::query_timeout`）、戻ったら番号の合う答えを取る。送りの失敗・上限・答えなしは `[helper]` の行に残して 500 と空の本文
   - `on_post` は原文だけを送りの列へ積み `Completer` は捨てる。`log` は列へ積む。`wake` は自窓へ `WM_NULL` を置く。受信窓が無いとき `request` は 500、post と log は `[helper]` の行に書く

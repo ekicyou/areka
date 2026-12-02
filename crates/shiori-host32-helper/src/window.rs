@@ -54,7 +54,7 @@ fn log_response_send_failure(what: &str, e: &IpcError) {
 
 /// 自窓へ `PostMessageW(WM_NULL)` を置き、メッセージループを起こす。
 /// 置けなければ `[helper]` の行で書いて偽を返す。
-fn wake_self(hwnd: HWND) -> bool {
+pub(crate) fn wake_self(hwnd: HWND) -> bool {
     // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。失敗は Err で返る。
     match unsafe { PostMessageW(Some(hwnd), 0, WPARAM(0), LPARAM(0)) } {
         Ok(()) => true,

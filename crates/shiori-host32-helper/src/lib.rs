@@ -6,6 +6,7 @@
 // unsafe な FFI は `shiori_proxy` と各モジュールの境界に集約する。
 mod discover;
 mod log;
+mod relay_host;
 mod shiori_proxy;
 mod uplink;
 mod window;
