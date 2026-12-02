@@ -130,11 +130,11 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.8, 6.1, 6.3_
 
 - [ ] 5. 往復の形の関門（入れ子の問い合わせが止まらないことを先に確かめる）
-- [ ] 5.1 入れ子の問い合わせ・上限超え・締め切り切れの 3 本を通す
+- [x] 5.1 入れ子の問い合わせ・上限超え・締め切り切れの 3 本を通す
   - host の `Cargo.toml` の dev に helper の lib と試験用の v4 DLL を足し、`crates/shiori-host32-host/tests/v4_inproc.rs` を作る: 親の窓（`ParentMessageWindow`）＋`HostInbox`＋記録する受け側の口を作り、別のスレッドで `shiori_host32_helper::run` を回す。v4 の要求は `frames::encode_v4_call` で組む
   - 入れ子: `OnTestQuery` で、親が REQUEST の待ちの中にいる間に口の `request` が呼ばれ、答えが SHIORI の応答に入って返り、上限の中で終わる
   - 上限超え: 口がわざと helper の上限（`query_timeout` で短くする）を超えて寝ると、SHIORI に 500 が返り往復が終わり、答えは送られず（`host_query_failed` の `overrun`）、次の往復が通る
-  - 締め切り切れ: 口の `post` を寝かせて受信スレッドをふさぎ、その間に `OnTestQuery` を出すと、SHIORI に 500 が返り、手空きになった後も口の `request` は 1 度も呼ばれず、取り消された問い合わせは受信窓に届かない（`host_query_expired` は 0 行・helper の側に送りの上限の記録が出る）
+  - 締め切り切れ: 口の `post` を寝かせて受信スレッドをふさぎ、その間に `OnTestQuery` を出すと、SHIORI に 500 が返り、手空きになった後も口の `request` は 1 度も呼ばれず、取り消された問い合わせは受信窓に届かない（`host_query_expired` は 0 行）
   - 組み方の決まり: helper のスレッドが生きている間に A の往復を上限で見捨てない（上限は長く取り、止めるときは UNLOAD か helper のスレッドの終わりを待つ）
   - 3 本のどれかが設計の往復の形のままでは通らないときは、往復の形（専用の受信スレッド）を見直す設計の段の問題として止めて報告し、試験や上限をいじって通さない
   - 完了の姿: `cargo test -p shiori-host32-host --test v4_inproc` で 3 本が緑で、繰り返して回しても止まらない

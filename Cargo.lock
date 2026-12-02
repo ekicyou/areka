@@ -2176,7 +2176,9 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "log-capture-kit",
+ "shiori-host32-helper",
  "shiori-host32-ipc",
+ "shiori-host32-testdll-v4",
  "shiori4_host",
  "thiserror",
  "tracing",
