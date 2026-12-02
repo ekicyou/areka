@@ -165,7 +165,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard — v4 の枠を今の判定の流れへつなぐ新しい腕_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 8.2, 9.4_
 
-- [ ] 7. DLL と helper の選び分け
+- [x] 7. DLL と helper の選び分け
 - [x] 7.1 機械の種類の読み手・候補の並び・helper の置き場の決まりを作る
   - `helper_select.rs` に `HelperArch`・`ImageMachine`・`image_machine`（純粋）・`read_image_machine`（`e_lfanew` の先は seek して読む）・`dll_candidates`（上流の `shiori_file_candidates` をそのまま使う・`None` なら渡された名前 1 つ）・`can_run`・`HOST_ARCH` を置く
   - `HelperSet`（`in_dir`・`file_name`・`explicit`・`path_for`）を置き、名前の決まり（`shiori-host32-helper.x86.exe`・`.x64.exe`・`.arm64.exe`）をこの 1 か所だけが持つ
@@ -181,7 +181,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: `cargo test -p shiori-host32-host helper_select` が緑で、上の組が全部表明されている
   - _Dispatch: standard — 候補を順に見て飛ばし・決める新しい判定_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 4.1, 10.5_
-- [ ] 7.3 helper の起こし方から i686 決め打ちの機械の種類の確かめを消す
+- [x] 7.3 helper の起こし方から i686 決め打ちの機械の種類の確かめを消す
   - `process_host.rs` の `classify_helper_image`・`report_helper_image`・`check_helper_image` と `process_host_image_tests.rs` を消す（起こす前の確かめは `select` が持つ）。`spawn` の形は変えない
   - 完了の姿: `cargo test -p shiori-host32-host` が緑で、`git grep -n "classify_helper_image\|helper_not_i686" crates/` が 0 件（道具の説明の行は 8.3 で直す）
   - _Dispatch: mechanical — 消す範囲を設計が与える_
