@@ -863,6 +863,9 @@ mod film_count_tests;
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;
 #[cfg(test)]
+#[path = "looper_import_tests.rs"]
+mod import_tests;
+#[cfg(test)]
 #[path = "looper_mouth_tests.rs"]
 mod mouth_tests;
 #[cfg(test)]
