@@ -127,7 +127,7 @@
   - _Dispatch: standard, effort high — 時計の生まれる時刻と捨てる順が要_
   - _Requirements: 3.3, 3.4, 3.6, 3.9, 3.10, 3.11, 4.3, 5.6, 8.2_
 
-- [ ] 6. 結合と検証
+- [x] 6. 結合と検証
 - [x] 6.1 注入の時刻で interval ごとの `import` の進みを固定する
   - `always` の `import,anim.png,100,8,0`（赤・緑・青 各 100ms）が 50 何も無し・150 赤・250 緑・350 青・450 青・550 赤
   - `runonce` は 2000 で青を残す・`random` は 1 回再生して次の抽選を待つ・`-1` で消える・刻みが 1 周分遅れても経過の時刻のコマ
@@ -163,7 +163,7 @@
   - _Dispatch: mechanical — 1 行の書き直し_
   - _Requirements: 7.3_
 
-- [ ] 6.5 回帰の確かめ
+- [x] 6.5 回帰の確かめ
   - 触った 5 クレート（parsers・atlas・compose・seriko・emo-present）のテストを全部回し、`import` を使わないシェルの今の画素と記録のテストが通ることを確かめる
   - 完了の状態: 5 クレートのテストが緑で、`Cargo.toml` に差分が無い
   - _Depends: 6.1, 6.2_
