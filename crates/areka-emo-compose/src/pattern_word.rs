@@ -31,7 +31,7 @@ pub fn call_targets(word: PatternWord, target: &str) -> Result<Box<[u32]>, Unrea
                 .unwrap_or(target);
             inner.split([',', '.']).map(number).collect()
         }
-        PatternWord::Draw | PatternWord::Move => Err(UnreadableTarget),
+        PatternWord::Draw | PatternWord::Move | PatternWord::Import => Err(UnreadableTarget),
     }
 }
 
