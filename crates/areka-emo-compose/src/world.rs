@@ -299,6 +299,21 @@ impl EmoWorld {
             .unwrap_or(&crate::import::EMPTY_TABLE)
     }
 
+    /// `import` の行を、欄 2 のパスから絵のコマの列を引く答えで解く（[`EmoWorld::bind_atlas`] の取り込んだ絵の段と
+    /// 同じ規則・アトラスを持たない層のテストが表を組む入口）。
+    #[doc(hidden)]
+    pub fn bind_imports_with(
+        &mut self,
+        resolve: impl FnMut(
+            &str,
+        ) -> Option<(
+            crate::import::ImportSheet,
+            Option<crate::import::FirstFrameReason>,
+        )>,
+    ) {
+        crate::import::bind_imports_by(&mut self.world, resolve);
+    }
+
     /// 分解しなかった動く絵と理由（相対パスの昇順）。
     pub fn film_skips(&self) -> &[crate::film::FilmSkip] {
         self.world

@@ -98,7 +98,7 @@
   - _Dispatch: standard — 書き手と判定を 1 本にまとめ直す_
   - _Requirements: 3.2, 3.8, 4.1, 5.4_
 
-- [ ] 5.2 再生表で `import` の行をコマの列へ広げる
+- [x] 5.2 再生表で `import` の行をコマの列へ広げる
   - 行 1 つのコマの列を作る唯一の関数を作る: 全部のコマ（1 枚目の待ち＝冒頭の待ち・k 枚目の待ち＝k−1 枚目のコマの待ち・最後のコマの待ちが 0 より大きければ同じ絵の印のコマ）／1 コマ（冒頭の待ちの 1 枚）／飛ばす行（冒頭の待ちを持つ働きのコマ）。待ちは置き換えない
   - 8 語の検査の後に 1 度、`import` を含む animation の行の位置のコマを置き換える（順を変えると添字がずれる）
   - テストは新しい兄弟のファイル `table_import_tests.rs` に置く（5.3 も同じファイルに足す）
@@ -176,3 +176,4 @@
 - 2.2 のレビュー: 焼く一覧の `PatternWord::Import` の絞り込みを固定するテスト（`overlay` の行は鍵を足さない）が無い。最終検証で拾う
 - 3.3 の直しで seriko の `retain_cells` は取り込んだ絵のコマ（部品の欄の `Cell::Imported`）と取り込んだ絵の子の欄を先に残すようにした。5.1 の「欄を残す処理は取り込んだ絵のコマも残す」は済み。5.1 は実の書き手の道で残ることのテストだけ足す
 - 4.3 のレビュー: `bind+random` の `import` の行（最も小さい番号だけ数える）を固定するテストが無い。最終検証で拾う
+- 5.2: seriko のテストが atlas なしで取り込んだ絵の表を作れるよう、compose に `#[doc(hidden)] EmoWorld::bind_imports_with(resolve)` を足した（本番の `bind_imports` も同じ `bind_imports_by` を通る）。`ImportTable::has_imports` は作らず seriko は `pattern_word == Import` を直に読む

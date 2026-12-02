@@ -168,6 +168,25 @@ pub(crate) fn total_wait(frames: &[LoopFrame]) -> TimeSpan {
     frames.iter().fold(TimeSpan::ZERO, |sum, f| sum + f.wait)
 }
 
+/// 手書きの `always` の引き金（周期はコマの待ちの合計）。合計 0 は止まらない繰り返しになるので採らず
+/// `warn!` を出す（絵は合成が経過 0 として描く）。
+pub(crate) fn always_trigger(
+    surface_id: u32,
+    animation_id: u32,
+    frames: &[LoopFrame],
+) -> Option<LoopTrigger> {
+    let period = total_wait(frames);
+    if period == TimeSpan::ZERO {
+        tracing::warn!(
+            surface_id,
+            animation_id,
+            "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま・要件 4.6）"
+        );
+        return None;
+    }
+    Some(LoopTrigger::Always { period, laps: None })
+}
+
 /// `talk`／`periodic` の数値が正の整数として読めなかった animation を採らない記録（表を組むときに
 /// 1 回・`vocab` は元の綴り）。
 fn warn_invalid_number(surface_id: u32, animation_id: u32, vocab: &str) {
@@ -339,20 +358,15 @@ impl AnimationTable {
 
                 let trigger = match trigger {
                     Some(t) => t,
-                    None => {
-                        // 待ち時間の合計が 0 の `always` は止まらない繰り返しになるので採らない
-                        // （絵は合成が経過 0 として描く）。
-                        let period = total_wait(&frames);
-                        if period == TimeSpan::ZERO {
-                            tracing::warn!(
-                                surface_id,
-                                animation_id = anim.id,
-                                "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま・要件 4.6）"
-                            );
-                            continue;
-                        }
-                        LoopTrigger::Always { period, laps: None }
-                    }
+                    // 周期は `import` の行を広げた後に決める（`table_import::expand`）。
+                    None if crate::table_import::has_import(anim) => LoopTrigger::Always {
+                        period: TimeSpan::ZERO,
+                        laps: None,
+                    },
+                    None => match always_trigger(surface_id, anim.id, &frames) {
+                        Some(t) => t,
+                        None => continue,
+                    },
                 };
 
                 // 3 語を採ったことを語と数値つきで 1 回残す（数値は書かれたまま・`runonce` は数値なし）。
@@ -387,6 +401,8 @@ impl AnimationTable {
 
         // 8 語の誤りを読み込みのときに 1 度だけ記録する。
         crate::table_calls::check_calls(world, &mut table);
+        // 8 語の検査はコマを pattern定義の位置で引くので、行を広げるのはその後。
+        crate::table_import::expand(world, &mut table);
 
         // 動く絵の子: 子 1 つにつき `always` を 1 本（animation の番号 0）。pattern i の待ちはコマ i−1 の
         // 待ち時間（pattern 0 は 0）、周期はコマの待ち時間の合計、回数はファイルの値。

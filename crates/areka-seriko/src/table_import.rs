@@ -1,0 +1,116 @@
+//! 再生表の `import` の行を取り込んだ絵のコマの列へ広げる。
+//!
+//! 絵のコマの列は合成の取り込んだ絵の表（[`EmoWorld::import_table`]）が正本で、ここはそれを時間の並び
+//! （[`LoopFrame`] の列）にするだけ。
+
+use std::collections::BTreeMap;
+
+use areka_emo_compose::{ComposeMethod, EmoWorld, ImportKey, ImportUse, PatternWord, pattern_word};
+use areka_parsers::shell::{Animation, Pattern};
+use dola::TimeSpan;
+
+use crate::table::{FrameAct, LoopAnimation, LoopFrame, LoopTrigger, always_trigger};
+
+fn is_import(p: &Pattern) -> bool {
+    pattern_word(p.method.as_str()) == PatternWord::Import
+}
+
+/// `import` の行を 1 つでも含む animation か。
+pub(crate) fn has_import(a: &Animation) -> bool {
+    a.patterns.iter().any(is_import)
+}
+
+/// `import` の行 1 つのコマの列（再生表の展開と取り込んだ絵の子の列の唯一の作り方）。
+///
+/// 1 枚目の待ちは冒頭の待ち、k 枚目の待ちは k−1 枚目のコマの待ち。最後のコマの待ちが 0 より大きければ、
+/// 同じ絵のコマをその待ちで 1 枚足す（最後のコマもその待ちの間出しておく）。待ちは置き換えない。
+/// 描かない行は冒頭の待ちを持つ働きのコマ 1 枚。
+pub(crate) fn row_frames(world: &EmoWorld, key: ImportKey, pattern: &Pattern) -> Vec<LoopFrame> {
+    let imports = world.import_table();
+    let sheet = match imports.row(key) {
+        Some(ImportUse::Sheet(parent)) => imports.sheet(parent),
+        Some(ImportUse::Skipped) | None => None,
+    };
+    let Some(sheet) = sheet else {
+        return vec![crate::table_calls::loop_frame(pattern)];
+    };
+    let marker = sheet
+        .frames
+        .last()
+        .copied()
+        .filter(|_| sheet.delays_ms.last().is_some_and(|&d| d > 0));
+    let waits = std::iter::once(pattern.wait)
+        .chain(sheet.delays_ms.iter().copied())
+        .map(TimeSpan::from_millis);
+    sheet
+        .frames
+        .iter()
+        .copied()
+        .chain(marker)
+        .zip(waits)
+        .map(|(picture, wait)| LoopFrame {
+            surface_id: -1,
+            picture: Some(picture),
+            method: ComposeMethod::Overlay,
+            act: FrameAct::Draw,
+            wait,
+            x: pattern.x,
+            y: pattern.y,
+        })
+        .collect()
+}
+
+/// 面ごとの表の `import` の行の位置のコマを [`row_frames`] の列で置き換え、`import` を含む `always` の
+/// 周期を置き換えた後の待ちの合計で決める（合計 0 なら採らない）。
+pub(crate) fn expand(world: &EmoWorld, table: &mut BTreeMap<u32, Vec<LoopAnimation>>) {
+    for (&surface, animations) in table.iter_mut() {
+        let Some(master) = world.surface(surface) else {
+            continue;
+        };
+        animations.retain_mut(|l| {
+            let Some(a) = master
+                .animations
+                .iter()
+                .find(|a| a.id == l.id)
+                .filter(|a| has_import(a))
+            else {
+                return true;
+            };
+            // 表のコマは pattern の番号の昇順に 1 対 1 で並ぶ（table.rs と同じ安定な並べ方）。
+            let mut order: Vec<(usize, &Pattern)> = a.patterns.iter().enumerate().collect();
+            order.sort_by_key(|(_, p)| p.index);
+            debug_assert_eq!(order.len(), l.frames.len());
+            let frames = std::mem::take(&mut l.frames);
+            l.frames = order
+                .into_iter()
+                .zip(frames)
+                .flat_map(|((position, p), f)| {
+                    if is_import(p) {
+                        let key = ImportKey {
+                            surface,
+                            animation: a.id,
+                            position,
+                        };
+                        row_frames(world, key, p)
+                    } else {
+                        vec![f]
+                    }
+                })
+                .collect();
+            if !matches!(l.trigger, LoopTrigger::Always { .. }) {
+                return true;
+            }
+            match always_trigger(surface, l.id, &l.frames) {
+                Some(trigger) => {
+                    l.trigger = trigger;
+                    true
+                }
+                None => false,
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "table_import_tests.rs"]
+mod tests;
