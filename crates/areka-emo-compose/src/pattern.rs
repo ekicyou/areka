@@ -75,6 +75,17 @@ pub enum Cell<'a> {
     Blank,
 }
 
+/// 取り込んだ絵のコマ 1 枚（描き方は `overlay`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ImportFrame {
+    /// 絵の番号（`ElementId` の値）。
+    pub picture: u32,
+    /// コマの左上の X（段の位置からのずれ）。
+    pub x: i64,
+    /// コマの左上の Y。
+    pub y: i64,
+}
+
 /// pattern の現在コマ 1 枚。表示中 surface のアニメに属する transient な合成寄与。
 ///
 /// `surface_id` は常に 0 以上（負値センチネル `-1` 等は評価器が停止／非駆動として解決済みで、

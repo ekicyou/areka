@@ -246,7 +246,7 @@ impl EmoWorld {
     /// [`AtlasBinding`] を各 entity へ挿入する。未解決 element はパニックせず `debug!`＋`None`（脱落は読み込みの入口が error で 1 度出している）。
     /// 束縛後の compose 経路に `resolve` は現れない（毎フレーム O(1) の `entry` 引き）。
     ///
-    /// 束縛の次に動く絵を子へ分解する（[`crate::film`]）。**同じ面の表に呼ぶのは
+    /// 束縛の次に動く絵を子へ分解し（[`crate::film`]）、`import` の行を絵のコマの列へ解く（[`crate::import`]）。**同じ面の表に呼ぶのは
     /// 1 度だけ**（2 度目は画像でなくなった element を束縛し直さず、子の定義が古いアトラスのまま
     /// 残る）。
     ///
@@ -262,6 +262,7 @@ impl EmoWorld {
         );
         crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
+        crate::import::bind_imports(&mut self.world, atlas, set);
         let extents = crate::plan::build_extents(self, atlas);
         self.world.insert_resource(extents);
     }
@@ -289,6 +290,13 @@ impl EmoWorld {
             .get_resource::<crate::film::FilmSheets>()
             .into_iter()
             .flat_map(|f| f.sheets.values())
+    }
+
+    /// 取り込んだ絵の表（[`EmoWorld::bind_atlas`] の前・`import` の無いシェルでは空の表）。
+    pub fn import_table(&self) -> &crate::import::ImportTable {
+        self.world
+            .get_resource::<crate::import::ImportTable>()
+            .unwrap_or(&crate::import::EMPTY_TABLE)
     }
 
     /// 分解しなかった動く絵と理由（相対パスの昇順）。
