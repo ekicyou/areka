@@ -632,7 +632,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 71
+count = 72
 snapshot_on = "2026-11-28"
 ```
 
@@ -1172,6 +1172,13 @@ stage = "A"
 bundle = "シェル定義の転記"
 owner_count = 1
 wave = "C29-③"
+
+[[spec]]
+name = "animated-image-import"
+stage = "A"
+bundle = "絵の重ね方"
+owner_count = 1
+wave = "C30-②"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
