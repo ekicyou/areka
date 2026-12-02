@@ -264,10 +264,16 @@ impl IdTarget {
         let staging = create_bitmap(
             dc,
             (1, 1),
+            super::color::ID_FORMAT,
             D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         )?;
         Ok(Self {
-            bitmap: create_bitmap(dc, size, D2D1_BITMAP_OPTIONS_TARGET)?,
+            bitmap: create_bitmap(
+                dc,
+                size,
+                super::color::ID_FORMAT,
+                D2D1_BITMAP_OPTIONS_TARGET,
+            )?,
             size,
             generation: 0,
             pixel: Mutex::new(PixelReadState {
@@ -403,7 +409,13 @@ impl IdTarget {
     #[cfg(test)]
     pub(crate) fn break_staging(&self, dc: &ID2D1DeviceContext) {
         let mut state = self.pixel.lock().unwrap();
-        state.staging = create_bitmap(dc, (1, 1), D2D1_BITMAP_OPTIONS_NONE).unwrap();
+        state.staging = create_bitmap(
+            dc,
+            (1, 1),
+            super::color::ID_FORMAT,
+            D2D1_BITMAP_OPTIONS_NONE,
+        )
+        .unwrap();
     }
 
     #[cfg(test)]

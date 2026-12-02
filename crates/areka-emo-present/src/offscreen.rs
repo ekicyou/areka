@@ -2,7 +2,8 @@
 
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{
-    BindSet, ComposeError, ComposedSurface, Composer, DrawPlan, EmoWorld, PatternState,
+    AssetColorSpace, BindSet, ComposeError, ComposeMode, ComposedSurface, Composer, DrawPlan,
+    EmoWorld, PatternState,
 };
 use bevy_ecs::prelude::*;
 use windows::Win32::Graphics::Direct2D::ID2D1Device;
@@ -10,8 +11,9 @@ use windows_numerics::Matrix3x2;
 use wintf::ecs::{GraphicsCore, Visual, render_tree_offscreen, warp_d2d_device};
 
 use crate::command::{PresentError, device_err};
+use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::{DrawNodes, place};
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
 /// 画面の外の描き手。`--offline-dump`・WARP のテスト・書き出しの共通の入口。
 pub struct OffscreenRenderer {
@@ -56,18 +58,26 @@ impl OffscreenRenderer {
             self.gpu = Some(GpuAtlas::new(&self.device, atlas)?);
         }
         let gpu = self.gpu.as_mut().expect("直前に用意した");
-        Self::render_plan(gpu, &plan)
+        Self::render_plan(gpu, &plan, world.compose_mode(), world.asset_space())
     }
 
-    /// `gpu` の装置で計画を原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
+    /// `gpu` の装置で計画を、合成の色空間 `compose` の入れ物に、葉を素材の色空間 `asset` から直して原寸に描く。描けなければ `ComposeError::Render`（`error!` は描く口が残す）。
     pub(crate) fn render_plan(
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
+        compose: ComposeMode,
+        asset: AssetColorSpace,
     ) -> Result<ComposedSurface, PresentError> {
         let (w, h) = (plan.extent.w, plan.extent.h);
         let mut world = World::new();
-        let root = world.spawn((Visual::default(), place(0, 0, w, h))).id();
-        DrawNodes::new(root).sync(&mut world, gpu, plan)?;
+        let root = world
+            .spawn((
+                Visual::default(),
+                place(0, 0, w, h),
+                root_compose_mode(compose),
+            ))
+            .id();
+        DrawNodes::new(root).sync(&mut world, gpu, plan, LeafTone::of(asset, compose))?;
         let device = gpu.device().clone();
         let image = render_tree_offscreen(&device, &mut world, root, (w, h), Matrix3x2::identity())
             .map_err(|e| ComposeError::Render {

@@ -114,7 +114,7 @@ fn build_assets(
     kakukaku_dir: &Path,
 ) -> Result<Assets, String> {
     let build = |name: &str, dir: &Path| {
-        build_balloon_target(dir, decoder, 0)
+        build_balloon_target(dir, decoder, 0, areka_emo_compose::ComposeMode::U8)
             .map_err(|e| format!("{name} の資産の構築に失敗（{}）: {e}", dir.display()))
     };
     // 画面と同じ hardware の装置で描く（画面の写しと同じ画素から標本点を選ぶため）。
@@ -293,7 +293,7 @@ fn boot_and_run() -> Result<ExitReason, String> {
         let mut v = vec![first];
         while v.len() < need {
             v.push(
-                build_balloon_target(dir, &decoder, 0)
+                build_balloon_target(dir, &decoder, 0, areka_emo_compose::ComposeMode::U8)
                     .map_err(|e| format!("{name} の資産（作り置き）の構築に失敗: {e}"))?,
             );
         }

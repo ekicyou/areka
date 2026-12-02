@@ -590,6 +590,7 @@ const TALL_WORDS: usize = 16;
 /// 8×6 の不透明な矢印（乗算済み BGRA の赤）。
 fn red_arrow() -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 8,
         height: 6,
         bgra: [0, 0, 255, 255].repeat(8 * 6),

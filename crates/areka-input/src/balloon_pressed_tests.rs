@@ -49,6 +49,7 @@ fn arrow() -> Arc<MarkerImage> {
         bgra[y * 40..y * 40 + 8].copy_from_slice(&[100; 8]);
     }
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 10,
         height: 5,
         bgra,

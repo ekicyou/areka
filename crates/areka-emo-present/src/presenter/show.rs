@@ -5,8 +5,9 @@ use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{DrawPlan, PlanItem};
 use wintf::ecs::window::transition_diag;
 
+use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::DrawNodes;
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
 use super::scale_change::{AppliedScale, ScaleChange};
 use super::timing::{EmitContext, FrameTiming, Stage, compose_key_hash};
@@ -180,11 +181,16 @@ impl EmoPresenter {
         } else {
             target.budget.planned()
         };
+        let tone = LeafTone::of(
+            target.emo_world.asset_space(),
+            target.emo_world.compose_mode(),
+        );
         prepare_gpu(
             world,
             target.gpu.get_mut(),
             &target.atlas,
             plan,
+            tone,
             cache_hit,
             target_id,
             &mut target.failure_note,
@@ -227,7 +233,9 @@ impl EmoPresenter {
             // 保証する。導出をここで行う（装着側の既定に委ねない）のは、可視性の所有者を知っているのが
             // この層だけだから。
             let initially_visible = matches!(target.ownership, VisibilityOwnership::CommandDriven);
-            let mount = VisualMount::attach(world, window, native, scale, initially_visible);
+            let compose = root_compose_mode(target.emo_world.compose_mode());
+            let mount =
+                VisualMount::attach(world, window, native, scale, compose, initially_visible);
             target.nodes = Some(DrawNodes::new(mount.group()));
             target.mount = Some(mount);
         }
@@ -276,7 +284,7 @@ impl EmoPresenter {
         // 節: 同じ位置の項が等しければ触らない（同一エントリの再適用で版を上げない）。葉は上で記録済み。
         let gpu = target.gpu.get_mut().as_mut().expect("直前に用意した");
         let nodes = target.nodes.as_mut().expect("装着と一緒に作る");
-        let rebuilt = nodes.sync(world, gpu, &entry.plan)?;
+        let rebuilt = nodes.sync(world, gpu, &entry.plan, tone)?;
         target.budget.note_rebuilds(rebuilt);
         let plan_items = u32::try_from(entry.plan.items.len()).unwrap_or(u32::MAX);
         let plan_groups = entry
@@ -420,11 +428,13 @@ impl EmoPresenter {
 /// 装置が無いとき、合成メモに当たった適用は控えの葉のまま節を写す（その計画の葉はその控えで記録
 /// 済み）。外れた適用は表示を記録できない。
 /// `note` は同じ原因の装置の失敗の続きを `debug!` にまとめる控え（失敗の原因を書き、成立点が空にする）。
+#[allow(clippy::too_many_arguments)]
 fn prepare_gpu(
     world: &mut World,
     gpu: &mut Option<GpuAtlas>,
     atlas: &AtlasTable,
     plan: &DrawPlan,
+    tone: LeafTone,
     cache_hit: bool,
     target_id: TargetId,
     note: &mut Option<(&'static str, i32)>,
@@ -464,10 +474,14 @@ fn prepare_gpu(
         e
     };
     if let Some(gpu) = gpu.as_mut().filter(|g| *g.device() == device) {
-        return gpu.prepare(plan, repeat).map_err(|e| remember(note, e));
+        return gpu
+            .prepare(plan, tone, repeat)
+            .map_err(|e| remember(note, e));
     }
     let mut fresh = GpuAtlas::new_with(&device, atlas, repeat).map_err(|e| remember(note, e))?;
-    fresh.prepare(plan, repeat).map_err(|e| remember(note, e))?;
+    fresh
+        .prepare(plan, tone, repeat)
+        .map_err(|e| remember(note, e))?;
     *gpu = Some(fresh);
     Ok(())
 }

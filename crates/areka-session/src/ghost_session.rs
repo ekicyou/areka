@@ -428,6 +428,9 @@ pub struct GhostSession {
     /// 窓への結線が成立せず LogSink の起動へ倒れた単位か（倒れた先の成否を問わない・生涯で不変）。
     /// 結線ありの腕・切替の経路・テスト用の組み立ては偽。
     logsink_fallback: bool,
+    /// 起動で読んだ合成の色空間（シェル・バルーンの切り替えが使う・`areka.compose` の読み直しは
+    /// ゴーストを起こし直すときだけ）。
+    compose_mode: areka_runtime::switch_assets::ComposeMode,
 }
 
 /// ゴーストごとの結線と状態の載せ替え。
@@ -525,6 +528,7 @@ pub fn boot_ghost(
         sinks: None,
         ghost_dir: ghost_root,
         logsink_fallback: true,
+        compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     }
@@ -611,6 +615,7 @@ fn boot_wired(
         sinks: outcome.sources,
         ghost_dir,
         logsink_fallback: false,
+        compose_mode: outcome.compose_mode,
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     })

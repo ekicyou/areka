@@ -22,6 +22,8 @@ mod emit_layer_tests;
 #[cfg(test)]
 mod emit_placement_tests;
 #[cfg(test)]
+mod emit_precision_tests;
+#[cfg(test)]
 mod emit_promotion_tests;
 mod emit_read;
 #[cfg(test)]

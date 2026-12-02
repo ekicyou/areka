@@ -35,6 +35,7 @@ const LATE: TimePoint = TimePoint::MAX;
 /// 塗りつぶしの絵（乗算済み BGRA・α は `alpha`・色は白）。
 fn solid(w: u32, h: u32, alpha: u8) -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: w,
         height: h,
         bgra: [alpha, alpha, alpha, alpha].repeat((w * h) as usize),
@@ -66,7 +67,8 @@ fn attach(
     size: (u32, u32),
     offset: (f32, f32),
 ) -> MarkerSurface {
-    MarkerSurface::attach(world, window, index, size, offset).expect("MarkerSurface::attach")
+    MarkerSurface::attach(world, window, ComposeMode::U8, index, size, offset)
+        .expect("MarkerSurface::attach")
 }
 
 /// wintf の段を回して印の持ち主の入れ物を読む。
@@ -207,6 +209,7 @@ fn drawn_arrow_shows_in_the_container_and_hits_only_opaque_pixels() {
         bgra[y * 16..y * 16 + 4].copy_from_slice(&[100; 4]);
     }
     let up = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 3,
         bgra,
@@ -283,6 +286,7 @@ fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged()
     let before = container(&mut world, &markers);
 
     let short = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra: vec![255; 4],
@@ -377,6 +381,7 @@ fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
         bgra[y * 16..y * 16 + 4].copy_from_slice(&[0; 4]);
     }
     let left = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra,

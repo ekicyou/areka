@@ -104,6 +104,7 @@ fn dot_marker_fills_the_cell_center_and_leaves_the_corner_bare() {
 #[test]
 fn image_marker_is_drawn_at_the_cell_center() {
     let green = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra: [0u8, 255, 0, 255].repeat(16),
@@ -141,6 +142,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
     );
     let too_wide = || {
         Arc::new(MarkerImage {
+            asset: Default::default(),
             width: 16_385,
             height: 1,
             bgra: vec![255u8; 16_385 * 4],

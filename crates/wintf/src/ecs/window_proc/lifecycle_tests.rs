@@ -215,3 +215,35 @@ fn wm_queryendsession_is_left_to_default_procedure() {
     assert_eq!(send(&world, hooked, WM_QUERYENDSESSION, 0), None);
     assert!(session_end_calls(&world).is_empty());
 }
+
+fn output_tone_stale_after(message: u32) -> bool {
+    let world = Rc::new(RefCell::new(EcsWorld::new()));
+    let entity = world.borrow_mut().world_mut().spawn_empty().id();
+    let msg = WindowMessage {
+        hwnd: HWND(std::ptr::null_mut()),
+        msg: message,
+        wparam: WPARAM(0),
+        lparam: LPARAM(0),
+    };
+    dispatch_window_message(&world, entity, &msg);
+    world
+        .borrow_mut()
+        .world_mut()
+        .resource_mut::<crate::ecs::App>()
+        .take_output_tone_stale()
+}
+
+#[test]
+fn display_and_setting_changes_mark_output_tone_stale() {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_DISPLAYCHANGE, WM_SETTINGCHANGE};
+    assert!(output_tone_stale_after(WM_DISPLAYCHANGE));
+    assert!(output_tone_stale_after(WM_SETTINGCHANGE));
+}
+
+#[test]
+fn unrelated_messages_leave_output_tone_alone() {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_PAINT, WM_USER};
+    for m in [WM_ERASEBKGND, WM_PAINT, WM_USER] {
+        assert!(!output_tone_stale_after(m), "{m:#x}");
+    }
+}

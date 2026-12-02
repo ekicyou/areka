@@ -206,7 +206,13 @@ fn load_balloon() -> (EmoWorld, AtlasTable) {
     let dir = fixture("balloon");
     let faces = resolve_balloon_faces(&dir, 0).expect("面 0 は解決できる");
     let arm = WicDecoderArm::new().expect("WIC の工場が作れる");
-    let Ok(pair) = build_balloon_target_from_faces(&dir, &arm, &faces, UseSelfAlpha::On) else {
+    let Ok(pair) = build_balloon_target_from_faces(
+        &dir,
+        &arm,
+        &faces,
+        UseSelfAlpha::On.into(),
+        areka_emo_compose::ComposeMode::U8,
+    ) else {
         panic!("バルーンの面は焼ける");
     };
     pair

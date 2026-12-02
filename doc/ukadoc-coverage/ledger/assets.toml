@@ -2392,7 +2392,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差（`.pna` を使わない・宣言の無いバルーンを areka 独自の決まりで描く）。記録: あり（読めない値は値つきの `warn!`・採った扱いはバルーン 1 つにつき `info!` で 1 行・`.pna` の数は `warn!`）。
-areka はバルーンのフォルダ直下の descript.txt のこの欄を、バルーン 1 つにつき 1 回読む。面ごとの balloons*s.txt などに書いた `use_self_alpha` は見ない。読む場所は areka-emo-present の balloon::load_balloon_use_self_alpha で、値の読み取りは同じクレートの self_alpha::read_use_self_alpha を通る（シェルの `seriko.use_self_alpha` と同じ読み手）。値は前後の空白を除き、英字の大小を区別せずに比べる。
+areka はバルーンのフォルダ直下の descript.txt のこの欄を、バルーン 1 つにつき 1 回読む。面ごとの balloons*s.txt などに書いた `use_self_alpha` は見ない。読む場所は areka-emo-present の balloon::load_balloon_declarations（記録を出さない読みは balloon::load_balloon_declarations_quiet）で、値の読み取りは同じクレートの self_alpha::read_use_self_alpha を通る（シェルの `seriko.use_self_alpha` と同じ読み手）。値は前後の空白を除き、英字の大小を区別せずに比べる。
 描き分けは 4 通りで、扱いを決めるのは areka-emo-atlas の normalize::Normalizer::plan の 1 か所である。`1`／`true` は絵の α を使い、α の無い絵は左上 1 画素と同じ色を抜く。`full` は絵の α を使い、α の無い絵は全面を不透明にする（抜かない）。`0` は α を捨てて全面を不透明にしてから左上の色を抜く。宣言が無い（行が無い・値が読めない）ときは絵の中身を見て、α が 255 未満の画素が 1 つでもあれば α を使い、無ければ左上の色を抜く。
 正典どおりでない残りが 2 つあるので、状態は縮退である。⑴ `.pna` は使わない。添えてあっても `.pna` が無いときと同じに描き、フォルダ直下の `.pna` の数（areka が読まない絵に添えた物も含む）を `warn!` で残す（開発者方針）。⑵ 宣言が無いときの決まりは areka 独自である。正典の既定は `0` だが、areka は α を持つ絵を α どおりに描くことを先にした（開発者裁定 2026-10-05）。宣言が書いてあるときは正典どおりに描き分ける。
 この扱いは doc/COMPAT_ARCHITECTURE.md の §8「沈黙ルール対応表」のバルーンの透過の行に、シェルとバルーンで共通の決まりとして登記してある。

@@ -52,9 +52,11 @@ version = "0.62"
 features = [
     "Foundation",
     "Graphics_DirectX",
+    "Graphics_Display",
     "System",
     "UI_Composition",
     "UI_Composition_Desktop",
+    "Win32_Devices_Display",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",

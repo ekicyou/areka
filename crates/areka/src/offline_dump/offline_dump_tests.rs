@@ -377,6 +377,7 @@ fn each_scope_dumps_its_own_default_binds_and_dump_bind() {
         &[0, 1, 2, 3],
         96,
         &areka_placement::DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
         &decoder,
     ) else {
         panic!("画面の資産を組める");

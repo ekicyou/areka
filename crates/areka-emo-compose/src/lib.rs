@@ -54,7 +54,10 @@ pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
 pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
-pub use world::{AliasMap, AtlasBinding, EmoWorld, ShellSettings, SurfaceId, SurfaceIndex};
+pub use world::{
+    AliasMap, AssetColorSpace, AtlasBinding, ComposeMode, EmoWorld, ShellSettings, SurfaceId,
+    SurfaceIndex,
+};
 pub mod atlas_bind;
 pub mod base_image;
 mod base_surface;

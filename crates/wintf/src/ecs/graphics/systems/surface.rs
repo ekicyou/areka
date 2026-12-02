@@ -1,4 +1,5 @@
 use super::init::{calculate_surface_size_from_global_arrangement, format_entity_name};
+use crate::ecs::graphics::color::SURFACE_FORMAT;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
     AutoPromotion, DrawTree, GraphicsCommandList, GraphicsCore, OwnSurface, Phase,
@@ -10,7 +11,6 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, trace, warn};
 use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Composition::{CompositionBrush, SpriteVisual};
 use windows::core::Interface;
 
@@ -187,14 +187,13 @@ pub fn deferred_surface_creation_system(
             );
         }
 
-        // Surface作成（B8G8R8A8・Premultiplied）。
         let surface_res = graphics_device.CreateDrawingSurface(
             Size {
                 Width: width as f32,
                 Height: height as f32,
             },
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            DirectXAlphaMode::Premultiplied,
+            SURFACE_FORMAT.wuc,
+            SURFACE_FORMAT.alpha,
         );
 
         match surface_res {

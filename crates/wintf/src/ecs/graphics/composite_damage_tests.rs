@@ -1,6 +1,7 @@
 //! 範囲だけの描き直しの答え（WARP）。範囲だけで合成した入れ物と、全部合成した入れ物が
-//! バイトで一致する。
+//! 合成の色空間 `U8` と `F16` のどちらでもバイトで一致する。
 
+use super::color::{ComposeMode, SurfaceTone};
 use super::composite::{SurfaceComposite, compose_or_drop, compose_planned};
 use super::damage::{ComposePlan, FullReason, PartialPlan, RegionShift};
 use super::visual::emit_test_support::*;
@@ -9,7 +10,6 @@ use crate::ecs::ClipShape;
 use crate::numerics::Transform2D;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use std::f32::consts::FRAC_PI_2;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::Matrix3x2;
@@ -383,15 +383,31 @@ pub(super) fn rotated(rad: f32) -> VisualTransform {
     })
 }
 
-/// `size`×`size` の入れ物へ全部で合成した答え。
+/// 合成の色空間 `mode` の `size`×`size` の入れ物。
+pub(super) fn composite_in(
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+    mode: ComposeMode,
+) -> SurfaceComposite {
+    let mut comp = SurfaceComposite::new(dc, size).unwrap();
+    comp.set_tone(SurfaceTone {
+        mode,
+        ..SurfaceTone::default()
+    })
+    .unwrap();
+    comp
+}
+
+/// 合成の色空間 `mode` の `size`×`size` の入れ物へ全部で合成した答え。
 pub(super) fn full_bytes(
+    mode: ComposeMode,
     size: u32,
     s: f32,
     list: Option<&ID2D1CommandList>,
     commands: &[DrawCommand],
 ) -> Vec<u8> {
     let dc = warp_dc();
-    let mut comp = SurfaceComposite::new(&dc, (size, size)).unwrap();
+    let mut comp = composite_in(&dc, (size, size), mode);
     comp.compose(&dc, scale(s), list, commands).unwrap();
     comp.read_all(warp_device()).unwrap()
 }
@@ -426,15 +442,18 @@ pub(super) type Change = fn(&mut World, &[Entity]);
 /// `setup` で組んだ木を全部で合成し、`steps` の各回に木を変えて本番と同じ `compose_planned` で合成する。
 /// 毎回、計画が `Want` の形で、入れ物が今の列で全部合成した答えとバイトで一致する。範囲だけの回は世代が
 /// 1 上がり・絵が変わり・描く矩形と写しの先の外が前の答えのまま。何もしない回は世代と画素が
-/// 変わらない。拡大は `scales` の各値。変化の覚えを持ち続けるので、変えない節の版は上がらない。
-/// 根の命令の列も持つ（`with_root`）と、範囲だけの回は `Full(Undecidable)` になる。
+/// 変わらない。拡大は `scales` の各値、合成の色空間は `U8` と `F16`。変化の覚えを持ち続けるので、
+/// 変えない節の版は上がらない。根の命令の列も持つ（`with_root`）と、範囲だけの回は `Full(Undecidable)` になる。
 pub(super) fn check_frames(
     scales: &[f32],
     with_root: bool,
     setup: &dyn Fn(&mut World, Entity) -> Vec<Entity>,
     steps: &[(&str, Want, Change)],
 ) {
-    for &s in scales {
+    let runs = [ComposeMode::U8, ComposeMode::F16]
+        .into_iter()
+        .flat_map(|mode| scales.iter().map(move |&s| (mode, s)));
+    for (mode, s) in runs {
         let mut world = World::new();
         let root = world
             .spawn((Visual::default(), at(0.0, 0.0, SIDE, SIDE)))
@@ -446,12 +465,12 @@ pub(super) fn check_frames(
         let mut frames = TreeFrames::new(&mut world);
         let dc = warp_dc();
         let size = (SIDE * s).ceil() as u32;
-        let mut slot = Some(SurfaceComposite::new(&dc, (size, size)).unwrap());
+        let mut slot = Some(composite_in(&dc, (size, size), mode));
         let commands = frames.commands(&mut world, root, None);
         planned(&dc, &mut slot, Some(FullReason::First), s, list, &commands);
         slot.as_mut().unwrap().mark_presented();
         for &(what, want, change) in steps {
-            let at = format!("拡大 {s}・根の列 {with_root}・{what}");
+            let at = format!("{mode:?}・拡大 {s}・根の列 {with_root}・{what}");
             change(&mut world, &nodes);
             let commands = frames.commands(&mut world, root, None);
             let comp = slot.as_ref().unwrap();
@@ -506,7 +525,7 @@ pub(super) fn check_frames(
                 }
                 _ => panic!("{at}: 計画が {want:?} でない: {p:?}"),
             }
-            assert_same(&got, &full_bytes(size, s, list, &commands), size, &at);
+            assert_same(&got, &full_bytes(mode, size, s, list, &commands), size, &at);
             comp.mark_presented();
         }
     }
@@ -920,73 +939,8 @@ fn planned_full_reasons_match_full_bytes() {
             "{i} 回目: 項にできない回だけ控えが空"
         );
         let got = comp.read_all(warp_device()).unwrap();
-        let want_bytes = full_bytes(size, s, Some(list), &commands);
+        let want_bytes = full_bytes(ComposeMode::U8, size, s, Some(list), &commands);
         assert_same(&got, &want_bytes, size, &format!("{i} 回目"));
         comp.mark_presented();
     }
-}
-
-/// 絵を変形して描く件は描く範囲で D2D の答えが 1 段変わりうるので、描く矩形は交わる件を丸ごと含む。
-/// 矩形が件の縁を切る（A を動かす）・件の中に在る（B の上の件を動かす）の両方を、変形と補間の組ごとに。
-#[test]
-fn bitmap_items_transformed_and_moved_match_full_bytes() {
-    const MOVES: [(&str, Change); 2] = [
-        ("絵 A を小数の位置へ動かす", |w, n| {
-            w.entity_mut(n[1]).insert(at(7.75, 6.5, 8.0, 8.0));
-        }),
-        ("絵 B の上の小さい件を動かす", |w, n| {
-            w.entity_mut(n[3]).insert(at(19.5, 17.25, 3.0, 3.0));
-        }),
-    ];
-    let t = |sx: f32, sy: f32, rotation: f32| Transform2D {
-        scale: windows_numerics::Vector2 { X: sx, Y: sy },
-        rotation,
-        anchor: windows_numerics::Vector2 { X: 4.0, Y: 4.0 },
-        ..Transform2D::identity()
-    };
-    let hqc = D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
-    let transforms = [
-        t(1.25, 1.25, 0.0),
-        t(1.0, 1.0, 0.5),
-        t(1.0, 1.0, FRAC_PI_2),
-        t(0.5, 1.6, 0.0),
-    ];
-    for (k, tr) in transforms.into_iter().enumerate() {
-        for mode in [
-            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-            D2D1_INTERPOLATION_MODE_LINEAR,
-            D2D1_INTERPOLATION_MODE_CUBIC,
-            D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR,
-            D2D1_INTERPOLATION_MODE_ANISOTROPIC,
-            hqc,
-        ] {
-            // 縮める HIGH_QUALITY_CUBIC は WARP では全部の合成どうしも揃わない（下の 0.6 倍で全部へ倒す）
-            if k == 3 && mode == hqc {
-                continue;
-            }
-            let names = MOVES.map(|(m, _)| format!("{k} 番目の変形・{mode:?}・{m}"));
-            let steps: Vec<_> = (0..2)
-                .map(|i| (&*names[i], Want::Partial, MOVES[i].1))
-                .collect();
-            check_frames(BOTH, false, &|w, r| checker_pair(w, r, tr, mode, 8), &steps);
-        }
-    }
-    // 縮める HIGH_QUALITY_CUBIC の件は全面まで広がる
-    let shrink = t(0.6, 0.6, 0.0);
-    let steps = MOVES.map(|(m, c)| (m, Want::Full(FullReason::CoversSurface), c));
-    check_frames(
-        BOTH,
-        false,
-        &|w, r| checker_pair(w, r, shrink, hqc, 8),
-        &steps,
-    );
-    // 中身の中で縮める HIGH_QUALITY_CUBIC（16×16 の絵を 8×8 へ・外の変形は恒等）
-    let one = t(1.0, 1.0, 0.0);
-    let steps = MOVES.map(|(m, c)| (m, Want::Partial, c));
-    check_frames(
-        BOTH,
-        false,
-        &|w, r| checker_pair(w, r, one, hqc, 16),
-        &steps,
-    );
 }

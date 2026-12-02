@@ -74,6 +74,30 @@ struct SharedRegionMasks(std::sync::Arc<crate::hit_mask::RegionMasks>);
 /// `SurfaceIndex` と entity 集合は常に一対一。
 pub struct EmoWorld {
     world: World,
+    compose_mode: ComposeMode,
+    asset_space: AssetColorSpace,
+}
+
+/// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
+///
+/// emo-present が wintf の同名の値へ写す（本 crate は wintf を知らない）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ComposeMode {
+    /// 1 色 8 ビット・ガンマの値のまま混ぜる。
+    #[default]
+    U8,
+    /// 1 色 16 ビットの浮動小数・線形の値で混ぜる。
+    F16,
+}
+
+/// 絵の素材の色空間（シェルとバルーンの `areka.colorspace`・既定は `Srgb`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AssetColorSpace {
+    /// 画素はガンマの値。
+    #[default]
+    Srgb,
+    /// 画素は線形の値。
+    Linear,
 }
 
 /// 面の表を組む段の記録を出すかどうか（中身は同じ 1 本）。クレートの中だけで使う。面の表のリソースにも置き、
@@ -132,7 +156,11 @@ impl EmoWorld {
         world.insert_resource(SurfaceImages(images.clone()));
         world.insert_resource(records);
 
-        let mut emo = EmoWorld { world };
+        let mut emo = EmoWorld {
+            world,
+            compose_mode: ComposeMode::default(),
+            asset_space: AssetColorSpace::default(),
+        };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
         emo.world.insert_resource(report);
@@ -382,6 +410,26 @@ impl EmoWorld {
             .resource::<ShellSettings>()
             .collision_sort
             .clone()
+    }
+
+    /// 合成の色空間（載せていなければ `U8`）。
+    pub fn compose_mode(&self) -> ComposeMode {
+        self.compose_mode
+    }
+
+    /// 合成の色空間を載せる。
+    pub fn set_compose_mode(&mut self, compose_mode: ComposeMode) {
+        self.compose_mode = compose_mode;
+    }
+
+    /// 絵の素材の色空間（載せていなければ `Srgb`）。
+    pub fn asset_space(&self) -> AssetColorSpace {
+        self.asset_space
+    }
+
+    /// 絵の素材の色空間を載せる。
+    pub fn set_asset_space(&mut self, asset_space: AssetColorSpace) {
+        self.asset_space = asset_space;
     }
 
     /// `region` のマスクの集まりを共有の参照で載せる（同じ実体を複数の面の表で分け合う）。

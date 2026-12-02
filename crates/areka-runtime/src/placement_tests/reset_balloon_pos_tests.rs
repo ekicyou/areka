@@ -378,6 +378,7 @@ fn boot_basis_and_switch_basis_give_the_same_positions() {
         ghost_root: emo2_root(),
         folder: "master".to_string(),
         balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     })
     .unwrap_or_else(|e| panic!("同じシェルの資産づくりは成功する: {e:?}"));
     let SwapBuilt::Shell {

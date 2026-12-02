@@ -31,6 +31,7 @@ pub(super) fn attach_fixture_with_visibility(
         window,
         (w, h),
         ScaleRatio::ONE,
+        ComposeMode::U8,
         initially_visible,
     );
 
@@ -53,7 +54,7 @@ pub(super) fn attach_fixture_under_window(
     let mut world = World::new();
     let window = world.spawn(wintf::ecs::Window::default()).id();
     world.flush();
-    let mount = VisualMount::attach(&mut world, window, (w, h), k, true);
+    let mount = VisualMount::attach(&mut world, window, (w, h), k, ComposeMode::U8, true);
 
     (world, window, mount)
 }
