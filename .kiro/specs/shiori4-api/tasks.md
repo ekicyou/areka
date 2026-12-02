@@ -38,7 +38,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard — 上流の高水準層で働きと名前による切り替えを組む新しい crate_
   - _Requirements: 2.8, 3.4, 4.4, 10.1_
 
-- [ ] 2. 親と helper の間の札の枠
+- [x] 2. 親と helper の間の札の枠
 - [x] 2.1 札 6〜9 と札の中身の枠・締め切りの純粋な関数を作る
   - `shiori-host32-ipc` の `MsgTag` に HostRequest 6・HostResponse 7・HostPost 8・HostLog 9 を足し、`try_from_u32` の腕を足す。中の試験 `msgtag_unknown_is_err` の「知らない札」の値を 10 以上へ替える
   - 新しい `frames.rs` に設計の表どおりの枠（`LoadAck`・`V4Method`・LOAD の中身・v4 の要求と応答・問い合わせと答え・log）の組み立てと読み、`FrameError`、`QUERY_TIMEOUT`・`QUERY_GUARD`・`query_deadline`・`remaining` を置く。数は全部リトルエンディアンの固定の幅
@@ -46,7 +46,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: `cargo test -p shiori-host32-ipc` が緑で、`decode(encode(x)) == x` と壊れた枠の `Err` が全部の枠で表明されている。今ある 5 つの札の送りは変わらない
   - _Dispatch: mechanical — 札の番号と枠の形・関数の形を設計が与える_
   - _Requirements: 2.7, 5.1, 5.4, 5.5, 5.8_
-- [ ] 2.2 上限で戻っても枠と中身を解放しない送りを作る
+- [x] 2.2 上限で戻っても枠と中身を解放しない送りを作る
   - `send_copydata_detached` を作る: `COPYDATASTRUCT` と中身を 1 つのヒープの値にして応答の向きの旗（`SMTO_NORMAL`・上限時間だけ）で送り、`ERROR_TIMEOUT` のときだけ解放せずに手放す。ほかの戻りでは解放する
   - `SendFlavor::Response` の doc を「相手が応答なしに見えても時間だけで待つ向き」に広げる。今の `send_copydata`・`send_copydata_response` は変えない
   - 本番ソースの同期の送信の見張り（`crates/log-capture-kit/tests/sync_send_guard_test.rs` の `ALLOWED_SYNC_SENDS`）が緑のままであること。送信の字面が新しいファイルや回数で増えるなら、表に理由つきで載せる
@@ -267,3 +267,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 
 - 試験用の v4 DLL の名前の切り替えは `Path::file_stem` の末尾で見る。`_v3`・`_loadfail` の写しは arch の接尾辞を付けず `shiori_v4_v3.dll`・`shiori_v4_loadfail.dll` の形で置く（`shiori_v4_v3.x64.dll` は切り替わらない）。`OnTestQuery` の `Value` は `shiori_v4::query_value` の形（`"<状態> <本文>"`・CR/LF は 2 文字へ逃がす）で照らす。
 - `OnTestPostFromThread` のスレッドは join しない。unload 直後の FreeLibrary で揺れたら `TestGhost` に JoinHandle を持たせて Drop で join する。
+- 別スレッドへの `SendMessageTimeoutW` が上限で戻ったとき、受け手がまだ配り始めていなければ OS が取り消し、後から配られない（実測）。後から読まれるのは上限の時点で受け手の手続きが始まっていた場合だけ。「上限で戻った送りの後で受け手が配っても中身が同じ」の試験は、受け手を手続きの中で止め、送りの上限をスレッドの立ち上がりの揺れより十分長く（1s）取って組む（`send_timeout_tests.rs` の `DETACHED_SEND_TIMEOUT`）。design.md の該当の記述（125 行付近）はこの事実と食い違う。

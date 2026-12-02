@@ -5,6 +5,11 @@
 
 use core::time::Duration;
 
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+
+use crate::{IpcError, MsgTag, SendFlavor, send_cds};
+
 /// 枠の読みの失敗（呼び手が記録して捨てる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameError {
@@ -160,4 +165,29 @@ pub fn remaining(now_tick: u64, deadline_tick: u64) -> Option<Duration> {
         .checked_sub(now_tick)
         .filter(|d| *d > 0)
         .map(Duration::from_millis)
+}
+
+/// 上限で戻っても枠と中身を解放しない送り（応答の向きの旗・上限時間だけで待つ）。
+///
+/// `Err(IpcError::Timeout)` のとき、受け手の手続きは送りが戻った後もまだ中身を読むことがある
+/// （同じプロセスの中では WM_COPYDATA は写されずポインタがそのまま渡る）。そのときだけ枠と
+/// 中身を手放して読む先を生かす（漏れるのはその 1 通ぶん）。ほかの戻りでは解放する。
+pub fn send_copydata_detached(
+    target: HWND,
+    self_hwnd: HWND,
+    tag: MsgTag,
+    payload: Vec<u8>,
+    timeout: Duration,
+) -> Result<(), IpcError> {
+    let cds = COPYDATASTRUCT {
+        dwData: tag.as_u32() as usize,
+        cbData: payload.len() as u32,
+        lpData: payload.as_ptr() as *mut core::ffi::c_void,
+    };
+    let held = Box::new((cds, payload));
+    let result = send_cds(SendFlavor::Response, target, self_hwnd, &held.0, timeout);
+    if matches!(result, Err(IpcError::Timeout)) {
+        Box::leak(held);
+    }
+    result
 }

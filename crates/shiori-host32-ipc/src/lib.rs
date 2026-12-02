@@ -279,8 +279,10 @@ fn timeout_millis(timeout: Duration) -> u32 {
 pub enum SendFlavor {
     /// 要求方向（ホスト → helper）。相手はメッセージループを常時回している。
     Request,
-    /// 応答方向（helper → ホスト）。相手は自分の `SendMessageTimeoutW` の中でこの応答を
-    /// 待っており、待っている間はメッセージを取り出さない。
+    /// 相手が「応答なし」に見えても時間だけで待つ向き。応答方向（helper → ホスト）の
+    /// 相手は自分の `SendMessageTimeoutW` の中でこの応答を待っており、待っている間は
+    /// メッセージを取り出さない。親と helper が互いに送り合う札（問い合わせ・答え・post・log）
+    /// も、受け手が呼び出しの間メッセージを取り出さないことがあるのでこの向きで送る。
     Response,
 }
 
@@ -376,20 +378,34 @@ fn send_copydata_with(
         cbData: payload.len() as u32,
         lpData: payload.as_ptr() as *mut core::ffi::c_void,
     };
+    send_cds(flavor, target, self_hwnd, &cds, timeout)
+}
+
+/// 組んだ `COPYDATASTRUCT` を WM_COPYDATA として送り、戻り 0 を [`IpcError`] に写す。
+///
+/// # 前提
+/// `cds` の `lpData` は `cbData` バイト読めること（送りの間）。
+fn send_cds(
+    flavor: SendFlavor,
+    target: HWND,
+    self_hwnd: HWND,
+    cds: &COPYDATASTRUCT,
+    timeout: Duration,
+) -> Result<(), IpcError> {
     let timeout_ms = timeout_millis(timeout);
 
     let mut result: usize = 0;
     // 戻り 0 のとき SendMessageTimeoutW は last error を必ずしも設定しないので、前の値を消しておく。
     // SAFETY: スレッド局所のエラー値を書くだけ。
     unsafe { SetLastError(ERROR_SUCCESS) };
-    // SAFETY: target は有効 HWND 前提。&cds は本呼び出し中生存し、その lpData が指す
+    // SAFETY: target は有効 HWND 前提。cds は本呼び出し中生存し、その lpData が指す
     // payload も同期送信中生存する。timeout_ms により無期限ブロックしない。
     let ret: LRESULT = unsafe {
         SendMessageTimeoutW(
             target,
             WM_COPYDATA,
             WPARAM(self_hwnd.0 as usize),
-            LPARAM(&cds as *const COPYDATASTRUCT as isize),
+            LPARAM(cds as *const COPYDATASTRUCT as isize),
             send_flags(flavor),
             timeout_ms,
             Some(&mut result as *mut usize),
