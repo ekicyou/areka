@@ -244,24 +244,24 @@ fn decode_collisions(body: &[Vec<String>], reading: &mut Reading) -> Vec<Collisi
                 }
                 Err(fault) => reading.collision_ex(fields, fault),
             }
-        } else if let Some(rest) = key.strip_prefix("collision") {
-            if rest.chars().all(|c| c.is_ascii_digit()) {
-                // 番号の無い・桁あふれの番号は飛ばす。
-                let Ok(index) = rest.parse::<u32>() else {
-                    reading.unreadable(key);
-                    continue;
-                };
-                collisions.push(Collision {
-                    index,
-                    shape: CollisionShape::Rect(CollisionBounds {
-                        left: field_i64(fields, 1),
-                        top: field_i64(fields, 2),
-                        right: field_i64(fields, 3),
-                        bottom: field_i64(fields, 4),
-                    }),
-                    name: CollisionName::new(field_string(fields, 5)),
-                });
-            }
+        } else if let Some(rest) = key.strip_prefix("collision")
+            && rest.chars().all(|c| c.is_ascii_digit())
+        {
+            // 番号の無い・桁あふれの番号は飛ばす。
+            let Ok(index) = rest.parse::<u32>() else {
+                reading.unreadable(key);
+                continue;
+            };
+            collisions.push(Collision {
+                index,
+                shape: CollisionShape::Rect(CollisionBounds {
+                    left: field_i64(fields, 1),
+                    top: field_i64(fields, 2),
+                    right: field_i64(fields, 3),
+                    bottom: field_i64(fields, 4),
+                }),
+                name: CollisionName::new(field_string(fields, 5)),
+            });
         }
     }
 

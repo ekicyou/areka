@@ -172,7 +172,7 @@
 
 ## Implementation Notes
 
-- clippy -D warnings は今のツールチェーンで areka-parsers の既存の指摘（`shell/decode.rs` の collapsible_if）で止まる。この spec の門にしない（test-all.ps1 にも clippy の段は無い）
+- clippy -D warnings は今のツールチェーンで areka-parsers の既存の指摘（`shell/decode.rs` の collapsible_if）で止まる。この spec の門にしない（test-all.ps1 にも clippy の段は無い）。完了時にその場で解決（if を let の連鎖にまとめた・振る舞いは同じ）
 - 2.2 のレビュー: 焼く一覧の `PatternWord::Import` の絞り込みを固定するテスト（`overlay` の行は鍵を足さない）が無い。最終検証で足した（`non_import_row_with_a_name_adds_no_key`）
 - 3.3 の直しで seriko の `retain_cells` は取り込んだ絵のコマ（部品の欄の `Cell::Imported`）と取り込んだ絵の子の欄を先に残すようにした。5.1 の「欄を残す処理は取り込んだ絵のコマも残す」は済み。5.1 は実の書き手の道で残ることのテストだけ足す
 - 4.3 のレビュー: `bind+random` の `import` の行（最も小さい番号だけ数える）を固定するテストが無い。最終検証で足した（`bind_random_import_counts_only_when_lowest_numbered`）
