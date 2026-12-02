@@ -97,10 +97,7 @@ impl TextSlotBinding {
     /// `surface_size` に native を入れると表示寸の記録が k に追随しなくなる。
     pub fn from_view(view: &TextSlotView) -> Self {
         TextSlotBinding {
-            compose: match view.compose_mode() {
-                areka_emo_compose::ComposeMode::U8 => ComposeMode::U8,
-                areka_emo_compose::ComposeMode::F16 => ComposeMode::F16,
-            },
+            compose: areka_emo_present::compose_mode::root_compose_mode(view.compose_mode()),
             ..TextSlotBinding::new(
                 view.slot(),
                 view.window(),

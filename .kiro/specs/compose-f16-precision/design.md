@@ -51,7 +51,7 @@
 
 - windows 0.62.2 の今の機能（`Win32_Graphics_Direct2D`〔`Direct2D_Common` が含む〕・`Win32_Graphics_Dxgi_Common`・`Graphics_DirectX`・`UI_Composition`）。D2D の組み込みの効果 `CLSID_D2D1ColorManagement`・`CLSID_D2D1WhiteLevelAdjustment` と `ID2D1DeviceContext5::CreateColorContextFromDxgiColorSpace`。
 - 足した機能の語: `Win32_Devices_Display`（`DisplayConfigGetDeviceInfo`）と `Graphics_Display`（`DisplayInformation` の `AdvancedColorInfoChanged`）。workspace の `Cargo.toml` の windows の機能の行に足し済み（依存の crate は増えず `Cargo.lock` は変わらない・research.md §12.9）。
-- 依存の向き: `areka` / `areka-session` / `areka-runtime` → `areka-emo-present` → `areka-emo-compose`・`areka-emo-text` → `wintf`。wintf は emo の crate を知らない。合成の色空間と素材の色空間は emo-compose の値として `EmoWorld` で運び、emo-present が合成の色空間を wintf の `ComposeMode` へ写す。
+- 依存の向き（`Cargo.toml` の実際の辺）: `areka` / `areka-session` / `areka-runtime` → `areka-emo-text` → `areka-emo-present` → `areka-emo-compose`。`areka-emo-present` と `areka-emo-text` はそれぞれ `wintf` に直に依存する。`areka-emo-present` は `areka-emo-text` を知らない。wintf は emo の crate を知らない。合成の色空間と素材の色空間は emo-compose の値として `EmoWorld` で運び、emo-present が合成の色空間を wintf の `ComposeMode` へ写す。
 
 ### Revalidation Triggers
 
@@ -149,12 +149,17 @@ graph TB
 crates/wintf/src/
 ├── com/
 │   ├── display_config.rs        # 済: HMONITOR から SDR の白の明るさ(nit)と HDR かどうかを読む
+│   ├── display_config_tests.rs
 │   └── display_info.rs          # 5.2: IDisplayInformationStaticsInterop の自前の宣言と AdvancedColorInfoChanged の受け
+├── ecs/window_proc/
+│   └── lifecycle_tests.rs       # 新: 出口の明るさを読み直す印の答え
 └── ecs/graphics/
     ├── color.rs                 # 済→直す: ComposeMode・形式を引く関数・SurfaceTone{mode, white_scale}・変換・8 ビットへの直し・prepare_dc(mode)
     ├── color_tests.rs
     ├── color_effects.rs         # 済→直す: 写しの列を ComposeMode で・degamma_image と regamma_image
     ├── color_effects_tests.rs
+    ├── composite_damage_bitmap_tests.rs # 新: composite_damage_tests.rs から分けた、絵の件の変形と補間の答え
+    ├── composite_tone_tests.rs  # 新: 合成の色空間ごとの入れ物の答え
     ├── format_tests.rs          # 新: 合成の色空間ごとの形式・描画面・ID の描き先を読む
     ├── readback_f16_tests.rs    # 済→直す: 両方の合成の色空間で 3 つの読みが同じ値・控え・HDR に依らない
     ├── systems/
@@ -166,14 +171,19 @@ crates/areka-emo-present/src/
 ├── compose_mode.rs              # 新: ゴーストの descript.txt の areka.compose を読む
 ├── compose_mode_tests.rs
 ├── asset_space.rs               # blend_space.rs を置き換える: シェルとバルーンの descript.txt の areka.colorspace を読む
-└── asset_space_tests.rs
+├── asset_space_tests.rs
+├── draw_nodes_tone_tests.rs     # 新: 素材の直し（LeafTone）ごとの節の答え
+└── presenter_compose_mode_tests.rs # 新: presenter が合成の色空間を根へ付ける答え
+crates/areka-runtime/src/
+└── assets_compose_tests.rs      # 新: 印の絵が持ち主の areka.colorspace を持つ答え
+crates/areka/src/offline_dump/
+└── offline_dump_compose_tests.rs # 新: 書き出しが合成の色空間を渡す答え
 ```
 
 ### Modified Files
 
 wintf:
 - `ecs/graphics/mod.rs` — 公開（`color` の定数・`ComposeMode`・`intermediate_format`・`prepare_dc`・`degamma_image`／`regamma_image`）。`BlendSpace` の公開を外す。
-- `ecs/graphics/core.rs` — 共有の DC を作るときの `prepare_dc` を外し、描く回の始めに掛ける形へ（`U8` は今と同じ既定のまま）。
 - `ecs/graphics/composite.rs` — `SurfaceComposite` が `tone.mode` で入れ物・1×1 と全体の写し先・平行移動の作業用の絵の形式を引く。`compose`／`compose_partial` の始めに `prepare_dc(dc, mode)`。`copy_to`／`copy_rect_to` は `present_image(mode, white_scale)` を通す。`read_pixel`／`read_all` は `U8` なら 8 ビットをそのまま、`F16` なら `to_bgra8` で直す。
 - `ecs/graphics/components.rs` — `SurfaceGraphics.tone` の合成の色空間と、作りたての入れ物の形式が違えば作り直させる（下の「作る回の形式」）。
 - `ecs/graphics/visual/draw/emit.rs` — `GroupWork::take` が描き先の入れ物の合成の色空間で形式を引き、作った DC に `prepare_dc(dc, mode)`。
@@ -201,7 +211,7 @@ emo の側:
 - `areka-emo-text/src/surface.rs`・`surface_window_child.rs`・`marker_surface.rs`・`actor_present.rs` — 文字の根に合成の色空間を付けて控え、違えば描き手ごと作り直す。`marker_bitmap` が `LeafTone` を通す。
 - `areka-emo-text/tests/compose_tone_test.rs`（新） — 本番の装着の道で、窓の下の描画面の色空間と、字・矢印・印・色つきの字形の画素（WARP）。
 - `areka-emo-present/src/balloon_marker.rs`・`balloon_definitions.rs`、`areka-runtime/src/shell_box_assets.rs`・`assets.rs` — 印の絵に、持ち主の `areka.colorspace` を持たせる（`MarkerImage.asset`）。
-- ゴーストを起こす・読み込み直す・着せ替える所（`areka-session` の起動の準備・本体の `offline_dump`・MCP の解決の手前）— ゴーストの `ghost/master/descript.txt` から `compose_mode::read_compose_mode` を呼び、シェルとバルーンの読み込みの口へ渡す。触らない `mcp/dump_surface.rs`・`mcp/dump_balloon.rs` はこの道の先にあり、渡された `EmoWorld` を使うだけ。
+- ゴーストを起こす・読み込み直す・着せ替える所（`areka-session` の起動の準備・本体の `offline_dump/mod.rs`・MCP の解決の手前）— ゴーストの `ghost/master/descript.txt` から `compose_mode::read_compose_mode` を呼び、シェルとバルーンの読み込みの口へ渡す。触らない `mcp/dump_surface.rs`・`mcp/dump_balloon.rs` はこの道の先にあり、渡された `EmoWorld` を使うだけ。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 に `areka.compose` と `areka.colorspace` の行。
 
 触らないファイル（ウェーブの約束）: `crates/wintf/src/ecs/graphics/systems/render.rs`・`crates/areka/src/mcp/dump_surface.rs`・`crates/areka/src/mcp/dump_balloon.rs`・`crates/areka-parsers/src/shell/{model,decode}.rs`・`crates/areka-emo-atlas/src/manifest.rs`。`gpu_atlas.rs`・`draw_nodes.rs` は素材の色空間の直しの所としてだけ触る（今のウェーブで走っている兄弟は触らない）。`.kiro/steering/roadmap.md` の約束の行は着地（`/kiro-complete`）のときに直す。
@@ -537,7 +547,7 @@ impl LeafTone {
 - `F16`: 筆の色を `color::brush_color` に通した色（各成分 `srgb_to_linear`・α そのまま）にする（f16 は線形の値だけ・1.9・8.10）。字の覆いの濃さは D2D が f16 の的に焼く形のまま（research.md §12.11 の案 3。§12.3 の形と比べて α のずれは小さくならない。線形の値で混ぜ終えた字の太さは `U8` と違い、向きと大きさは字の色と背景で変わる（§12.13）。これを拡張の道の見え方として受け入れる）。
 - 矢印の絵と行の中の印の絵は、絵を持つフォルダ（バルーンの絵はバルーン・箱の絵はシェル、箱に足りずにバルーンから借りた絵はバルーン）の `areka.colorspace` を `MarkerImage.asset` に持つ。`marker_bitmap` が `LeafTone::of_root(asset, mode)` の直しを 1 回通し、合成の色空間の形式の絵にして置く（`AsIs` は読んだ 8 ビットの絵のまま）。効果の途中は f16 の精度で計算する。直しの表は `LeafTone` の 1 つだけ。
 - 文字だけを別の形式で焼く分かれ道を持たない（「選ばなかった形」の 3 つ目）。
-- 色つきの字形は、書体が持つ sRGB の絵として扱う（`viewbox_draw_glyphs.rs`）。`F16` の行は `DrawTextLayout` の代わりに受け手（`IDWriteTextRenderer1`）で字形の走りを順に描く。単色の字と打ち消し線は f16 の行の絵へ直に描く（`DrawTextLayout` とバイトで同じ）。色つきの字形（COLRv0・COLRv1・SVG・PNG ほかの絵の形）は、続きごとに行の絵と同じ寸の 8 ビットの透明な絵へ描き、`degamma_image` を通して f16 の行の絵へ重ねる。単色の字と色つきの字形の重なりは走りの順のまま。COLR の前景色の層（`0xFFFF`）と SVG の既定の色は、線形の筆の色を sRGB へ戻して描く。
+- 色つきの字形は、書体が持つ sRGB の絵として扱う（`viewbox_draw_glyphs.rs`）。合成の色空間が `F16` で、かつ色つきの字の描画が有効（`D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT`）な行だけ、`DrawTextLayout` の代わりに受け手（`IDWriteTextRenderer1`）で字形の走りを順に描く。それ以外（`U8`、または色つきの字の描画が無効）は今の `DrawTextLayout` のまま。単色の字と打ち消し線は f16 の行の絵へ直に描く（`DrawTextLayout` とバイトで同じ）。色つきの字形（COLRv0・COLRv1・SVG・PNG ほかの絵の形）は、続きごとに行の絵と同じ寸の 8 ビットの透明な絵へ描き、`degamma_image` を通して f16 の行の絵へ重ねる。単色の字と色つきの字形の重なりは走りの順のまま。COLR の前景色の層（`0xFFFF`）と SVG の既定の色は、線形の筆の色を sRGB へ戻して描く。
 - 分かれ道になるもの・ならないもの: 文字は、色つきの字形のある行も無い行も、`F16` では f16 で焼き、持つ行の絵も f16 のまま（文字の別の形式ではない）。8 ビットの絵は焼く間だけの取り込みの元で、`gpu_atlas` の頁や矢印の絵と同じ「素材」の扱い（1.6 が 8 ビットへ丸めるなと言う途中の入れ物ではない。読み込みの一番手前の 1 回の直しに当たり、取り込んだ後は f16 のまま）。`U8` は `DrawTextLayout` のまま（受け手を通らない）。
 - 塗りの木（COLRv1）は `IDWriteFactory8`・`ID2D1DeviceContext7` のある OS（Windows 11 22H2 から）だけで描き、無い OS は COLRv0 の層で描く。SVG と PNG ほかの絵の形の字形、`IDWriteFactory8` の無い OS は静的な証跡（呼ぶ口と分かれ道の読み）だけで、実物では描いていない（COLRv0 の層の道は口を使わない形にして WARP で描いた）。受け手が失敗したら行の記録の失敗（`error!`・次のフレームで記録し直し）。
 

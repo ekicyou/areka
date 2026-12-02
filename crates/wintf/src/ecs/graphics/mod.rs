@@ -31,6 +31,8 @@ mod color_effects_tests;
 #[cfg(test)]
 mod color_tests;
 #[cfg(test)]
+mod composite_damage_bitmap_tests;
+#[cfg(test)]
 mod composite_damage_range_free_tests;
 #[cfg(test)]
 mod composite_damage_tests;

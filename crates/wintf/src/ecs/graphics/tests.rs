@@ -203,6 +203,7 @@ mod surface_composite_lifetime_tests {
     #[test]
     fn note_composite_created_copies_tone_to_new_composite() {
         use crate::ecs::graphics::color::{ComposeMode, SurfaceTone};
+        // SAFETY: スレッドの COM 初期化だけ。S_FALSE / RPC_E_CHANGED_MODE は無視してよい。
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
