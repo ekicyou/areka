@@ -55,7 +55,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 5.4, 10.2_
 
 - [ ] 3. helper の中身（読み分け・中継・送りの列・窓）
-- [ ] 3.1 helper を lib と bin に分け、試験のプロセスから回せる入口を出す
+- [x] 3.1 helper を lib と bin に分け、試験のプロセスから回せる入口を出す
   - `shiori-host32-helper` の `Cargo.toml` を `[lib]` と `[[bin]]`（bin の名前は今の `shiori-host32-helper` のまま）の 2 つにする
   - `lib.rs` に `HelperParams`（`parent_hwnd`・`load_dir`・`shiori_name`・`query_timeout`）と `run(HelperParams) -> i32` を置く。`main.rs` は標準の取っ手の受け継ぎを落とし、引数と環境から `HelperParams` を作って `std::process::exit(run(params))` するだけにする
   - `helper_log` を `log.rs` へ、`HelperShared`・`handle_message`・`HelperMessageWindow` を `window.rs` へ移す。`main_*_tests.rs` の 6 つは `git mv` で `window_*_tests.rs` 等へ名前を変え、中身は変えない（i686 だけの檻の条件も保つ）

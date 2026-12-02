@@ -28,3 +28,11 @@ features = [
     # 始めに標準の取っ手を SHIORI の子へ受け継がせない（`main.rs` の `disinherit_std_handles`）
     "Win32_System_Console",
 ]
+
+[lib]
+name = "shiori_host32_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shiori-host32-helper"
+path = "src/main.rs"
