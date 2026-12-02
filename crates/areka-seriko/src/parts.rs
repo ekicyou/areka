@@ -6,14 +6,14 @@
 //!
 //! 時計の入れ物の鍵は (スコープ, 面の種類)、中の鍵は ([`PartKey`], animation の番号)。element定義の子も
 //! pattern定義の先も同じ鍵を使うので、同じ番号は 1 つの時計で揃って動く。評価する部品は見える部品と、
-//! 一番上と見える部品に置かれた動く絵の子（[`areka_emo_compose::NestTable::visible_films`]）。見えない
-//! 部品には触らない（抽選・進行・欄への書き込みのどれもしない）。`Playing` は開始の時刻を
+//! 一番上と見える部品に置かれた動く絵の子（[`areka_emo_compose::NestTable::visible_films`]）と、見えている
+//! 着せ替えの中の取り込んだ絵の子（[`areka_emo_compose::NestTable::visible_imports`]）。見えない部品には触らない（抽選・進行・欄への書き込みのどれもしない）。`Playing` は開始の時刻を
 //! 持ち続けるので、見えなかった間も進んでいた扱いになり、戻った刻みに経過から今のコマが決まる。
 //!
-//! `always`（手書きと動く絵の子）は抽選せず乱数も引かない。時計が無ければ評価の時刻で生まれ、
-//! [`always_at`] の答えを欄へ書く（経過 0 と同じなら載せない）。回数つき（`laps` が在る）の時計は、
-//! 評価のとき見えていなければ捨てる（次に見えたら頭から）。面が隠れたときは
-//! [`PartClocks::drop_hidden`] で入れ物 1 つの回数つきの時計を全部捨てる。終わりなしの時計は捨てない。
+//! `always`（手書き・動く絵の子・取り込んだ絵の子）は抽選せず乱数も引かない。時計が無ければ評価の時刻で
+//! 生まれ、[`always_at`] の答えを欄へ書く（経過 0 と同じなら載せない）。回数つき（`laps` が在る）の時計と
+//! 取り込んだ絵の子の時計は、評価のとき見えていなければ捨てる（次に見えたら頭から）。面が隠れたときは
+//! [`PartClocks::drop_hidden`] で入れ物 1 つのそれらを全部捨てる。ほかの終わりなしの時計は捨てない。
 //!
 //! `runonce`・`periodic`・`talk` も抽選せず乱数も引かない。評価は 2 段: 2 段目が「見えると決まった
 //! 部品」に引き金の状態（[`Armed`]）を構えて判定し、構えてあった（前の評価の終わりに見えていた）
@@ -36,7 +36,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU32;
 
-use areka_emo_compose::{BindSet, Cell, FilmId, ImportFrame, PartKey, PatternFrame, PatternState};
+use areka_emo_compose::{
+    BindSet, Cell, FilmId, ImportFrame, ImportKey, PartKey, PatternFrame, PatternState,
+};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
@@ -122,6 +124,8 @@ pub(crate) struct PartClocks {
     visible: Vec<u32>,
     /// `visible_films` の作業用の列（使い回す）。
     films: Vec<FilmId>,
+    /// `visible_imports` の作業用の列（使い回す）。
+    imports: Vec<ImportKey>,
     /// その刻みで評価した部品の番号（昇順・使い回す）。
     evaluated: Vec<u32>,
     /// 部品 1 つの animation を番号の昇順に回すための添字の列（使い回す）。
@@ -187,8 +191,9 @@ fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
     }
 }
 
-/// 入れ物 1 つの「見えなくなったら捨てる時計」（回数つきの `always` と 3 語）のうち、`drop(部品)` が
-/// 真のものを捨てる（捨てたら `debug!`）。抽選の時計と終わりなしの `always` の時計は残す。
+/// 入れ物 1 つの「見えなくなったら捨てる時計」（回数つきの `always`・3 語・取り込んだ絵の子）のうち、
+/// `drop(部品)` が真のものを捨てる（捨てたら `debug!`）。抽選の時計と、取り込んだ絵の子でない終わりなしの
+/// `always` の時計は残す。
 fn drop_transient_where(
     clocks: &mut BTreeMap<ClockKey, PartAnim>,
     table: &AnimationTable,
@@ -199,6 +204,17 @@ fn drop_transient_where(
     clocks.retain(|&(part, id), _| {
         if !drop(part) {
             return true;
+        }
+        // 子は終わりなしの `always` でも捨てる種類なので、回数の有無の分岐より前で決める。
+        if let PartKey::Import(_) = part {
+            tracing::debug!(
+                scope = scope.as_str(),
+                slot = ?slot,
+                part = %Label(part),
+                animation_id = id,
+                "seriko: part 着せ替えの取り込んだ絵の時計を捨てた"
+            );
+            return false;
         }
         let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id) else {
             return true;
@@ -283,8 +299,8 @@ fn always_start(
     Some(at)
 }
 
-/// 回数つきの時計と 3 語の時計のうち、今の絵（見える部品 `visible`・見える子 `films`）に見えていない
-/// ものを捨てる（次に見えたら頭から）。見えなくなった部品の引き金の状態も捨てる
+/// 回数つきの時計・3 語の時計・取り込んだ絵の子の時計のうち、今の絵（見える部品 `visible`・見える子
+/// `films`・`imports`）に見えていないものを捨てる（次に見えたら頭から）。見えなくなった部品の引き金の状態も捨てる
 /// （再び見えた刻みが新しい起点）。
 fn drop_unseen_transient(
     container: &mut Container,
@@ -293,11 +309,12 @@ fn drop_unseen_transient(
     slot: Slot,
     visible: &[u32],
     films: &[FilmId],
+    imports: &[ImportKey],
 ) {
     let seen = |part: PartKey| match part {
         PartKey::Surface(id) => visible.binary_search(&id).is_ok(),
         PartKey::Film(film) => films.binary_search(&film).is_ok(),
-        PartKey::Import(_) => false,
+        PartKey::Import(key) => imports.binary_search(&key).is_ok(),
     };
     drop_transient_where(&mut container.clocks, table, scope, slot, |part| {
         !seen(part)
@@ -305,7 +322,7 @@ fn drop_unseen_transient(
     container.armed.retain(|&part, _| seen(part));
 }
 
-/// 窓が閉じた: 回数つきの時計と 3 語の時計を全部捨て、引き金の状態を隠す（閉じている間は回数つきの
+/// 窓が閉じた: 回数つきの時計・3 語の時計・取り込んだ絵の子の時計を全部捨て、引き金の状態を隠す（閉じている間は回数つきの
 /// 時計が無く、欄は経過 0 へ戻る。3 語は閉じている間は鳴らず、開いた時刻が `periodic` の新しい起点に
 /// なる。`runonce` の 1 回は使い済みのまま）。
 fn close(container: &mut Container, table: &AnimationTable, scope: &ActorKey, slot: Slot) {
@@ -387,8 +404,9 @@ fn retain_cells(pattern: &mut PatternState, keep: impl Fn(PartKey, u32) -> bool)
 /// 次に、同じ刻みの後の回で見えなくなった部品（着せ替えのコマが pattern0 を置き換えた先など）の
 /// コマを欄から外す。見えない部品の辺は `visible_parts` がたどらないので、外しても `visible` は
 /// 変わらない（部品の欄の番号は `visible` に含まれる）。最後に、一番上と
-/// 見える部品に置かれた動く絵の子を番号の昇順に 1 段目の `step` へ渡す（子は element を持たないので
-/// 見える部品を増やさない）。終わったとき `visible`・`films` は今の絵の見える部品・見える子。
+/// 見える部品に置かれた動く絵の子を番号の昇順に、続けて見えている着せ替えの中の取り込んだ絵の子を
+/// 昇順に 1 段目の `step` へ渡す（子は element を持たないので見える部品を増やさない）。終わったとき
+/// `visible`・`films`・`imports` は今の絵の見える部品・見える子。
 #[allow(clippy::too_many_arguments)]
 fn rebuild(
     table: &AnimationTable,
@@ -398,6 +416,7 @@ fn rebuild(
     visible: &mut Vec<u32>,
     evaluated: &mut Vec<u32>,
     films: &mut Vec<FilmId>,
+    imports: &mut Vec<ImportKey>,
     mut step: impl FnMut(Phase, PartKey, &mut PatternState) -> bool,
 ) {
     pattern.clear_parts();
@@ -445,6 +464,10 @@ fn rebuild(
     nest.visible_films(surface_id, visible, films);
     for &film in films.iter() {
         step(Phase::Evaluate, PartKey::Film(film), pattern);
+    }
+    nest.visible_imports(surface_id, visible, binds, pattern, imports);
+    for &key in imports.iter() {
+        step(Phase::Evaluate, PartKey::Import(key), pattern);
     }
 }
 
@@ -570,6 +593,7 @@ impl PartClocks {
             warned_negative,
             visible,
             films,
+            imports,
             evaluated,
             order,
         } = self;
@@ -737,15 +761,15 @@ impl PartClocks {
         };
 
         rebuild(
-            table, surface_id, binds, pattern, visible, evaluated, films, step,
+            table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
         );
 
-        drop_unseen_transient(container, table, scope, slot, visible, films);
+        drop_unseen_transient(container, table, scope, slot, visible, films, imports);
         shift
     }
 
-    /// 一番上の再生が無い刻みで部品の経路を通すか: `pattern` の絵に見える部品か見える動く絵の子に、
-    /// 動く animation を持つものが在るか（作業用の列を使い回す）。
+    /// 一番上の再生が無い刻みで部品の経路を通すか: `pattern` の絵に見える部品か見える子（動く絵・
+    /// 取り込んだ絵）に、動く animation を持つものが在るか（作業用の列を使い回す）。
     ///
     /// 保持している部品の欄に載る番号は見える部品に含まれ（不変条件）、
     /// 欄のコマはその部品の animation のコマなので、「部品の欄が空でない」もこの判定に含まれる。
@@ -767,9 +791,17 @@ impl PartClocks {
             return true;
         }
         nest.visible_films(surface_id, &self.visible, &mut self.films);
-        self.films
+        if self
+            .films
             .iter()
             .any(|&f| !table.part_animations(PartKey::Film(f)).is_empty())
+        {
+            return true;
+        }
+        nest.visible_imports(surface_id, &self.visible, binds, pattern, &mut self.imports);
+        self.imports
+            .iter()
+            .any(|&k| !table.part_animations(PartKey::Import(k)).is_empty())
     }
 
     /// `scope` の `slot` の面の回数つきの時計を全部捨てる（終わりなしは残す）。3 語の時計も
@@ -781,7 +813,7 @@ impl PartClocks {
         }
     }
 
-    /// 面が隠れた（`\s[-1]`・`\b[-1]`）: `scope` の `slot` の面の回数つきの時計と 3 語の時計を全部捨て、
+    /// 面が隠れた（`\s[-1]`・`\b[-1]`）: `scope` の `slot` の面の回数つきの時計・3 語の時計・取り込んだ絵の子の時計を全部捨て、
     /// 引き金の状態も捨てる（面が戻ったら、見えた部品はその時刻から数え直し、`runonce` はもう 1 回
     /// 鳴る）。抽選の時計と終わりなしの時計は
     /// 残す。呼ぶのは面が隠れた後の `LoopRuntime::refresh`。
@@ -869,3 +901,7 @@ mod refresh_tests;
 #[cfg(test)]
 #[path = "parts_trigger_talk_tests.rs"]
 mod trigger_talk_tests;
+
+#[cfg(test)]
+#[path = "parts_bind_import_tests.rs"]
+mod bind_import_tests;
