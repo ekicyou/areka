@@ -442,3 +442,22 @@ fn then_prefers_the_later_shift_and_next_on_a_tie() {
         at(at_ms(100), 1)
     );
 }
+
+/// 絵を指すコマ（`surface_id` は `-1`）は止めるコマでないので、後ろの `start` を捨てない。
+#[test]
+fn start_after_a_picture_frame_is_not_dropped() {
+    let table = [
+        anim(
+            0,
+            RANDOM,
+            vec![
+                crate::test_support::picture_frame(7, ms(100), 0, 0),
+                start(&[1], false),
+            ],
+        ),
+        anim(1, LoopTrigger::CallOnly, vec![draw(20, ms(0))]),
+    ];
+    let mut p = plays(&[(0, 0)]);
+    run(&table, &mut p, 300);
+    assert_eq!(p.playing(1), Some((at_ms(100), Some(at_ms(300)))));
+}

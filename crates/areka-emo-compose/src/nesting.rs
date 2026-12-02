@@ -15,8 +15,9 @@ use areka_parsers::shell::{Animation, ElementPath, Interval, Pattern};
 use crate::bind::BindSet;
 use crate::bind_steps::BindStep;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
+use crate::import::{ImportKey, ImportRest};
 use crate::method::is_implemented_name;
-use crate::pattern::{Cell, PatternState};
+use crate::pattern::{Cell, ImportFrame, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::plan::is_bind_interval;
 use crate::world::{EmoWorld, Records};
@@ -50,6 +51,8 @@ pub enum PartKey {
     Surface(u32),
     /// 動く絵から作った子。
     Film(FilmId),
+    /// 着せ替えの中の `import` の行から作った子（行ごとに 1 つ）。
+    Import(ImportKey),
 }
 
 /// interval が `always` の単独（小文字の完全一致）か。`bind+always` などの組み合わせ・大文字・
@@ -66,7 +69,7 @@ pub fn rest_index(waits_ms: impl Iterator<Item = u32>) -> Option<usize> {
 
 /// animation の経過 0 の pattern（pattern の番号の昇順・同じ番号は書いた順に並べ、待ちに
 /// [`rest_index`] を当てたのと同じ答え）。先頭から待つなら `None`。番号が負・描画メソッドが動くかは
-/// 呼び手が見る。合成のたびに呼ばれるので並べた写しは作らず、「最初に待つ pattern より前で最後の
+/// 呼び手が見る（呼ぶのは [`always_rest`] だけ）。合成のたびに呼ばれるので並べた写しは作らず、「最初に待つ pattern より前で最後の
 /// pattern」を 2 度なめて引く。
 pub(crate) fn rest_pattern(anim: &Animation) -> Option<&Pattern> {
     // 並べる鍵（番号, 書いた位置）。
@@ -80,6 +83,29 @@ pub(crate) fn rest_pattern(anim: &Animation) -> Option<&Pattern> {
         .filter(|e| first_wait.is_none_or(|k| key(e) < k))
         .max_by_key(key)
         .map(|(_, p)| p)
+}
+
+/// `always` の animation の経過 0 に描くもの。
+pub(crate) enum RestTarget<'a> {
+    /// pattern定義（番号が負・描画メソッドが動くかは呼び手が見る）。
+    Pattern(&'a Pattern),
+    /// 取り込んだ絵のコマ。
+    Picture(ImportFrame),
+}
+
+/// `always` の animation `anim`（面 `surface`）の経過 0 に描くもの。`import` を含む animation は
+/// 束縛のときに求めた取り込んだ絵の表の答え、含まない animation は [`rest_pattern`]。
+pub(crate) fn always_rest<'a>(
+    world: &EmoWorld,
+    surface: u32,
+    anim: &'a Animation,
+) -> Option<RestTarget<'a>> {
+    match world.import_table().rest(surface, anim.id) {
+        None => rest_pattern(anim).map(RestTarget::Pattern),
+        Some(ImportRest::Nothing) => None,
+        Some(ImportRest::Pattern(i)) => anim.patterns.get(i).map(RestTarget::Pattern),
+        Some(ImportRest::Picture(frame)) => Some(RestTarget::Picture(frame)),
+    }
 }
 
 /// 欄が空でなく、全部が半角の数字（0〜9）なら番号として読む。`0100` は 100。
@@ -98,9 +124,9 @@ pub fn element_kind(path: &ElementPath) -> ElementKind {
 
 /// サーフェスごとの静的な参照。面の表から 1 度作る不変の値（Send・seriko が写しを持つ）。
 ///
-/// `children`・`bind_targets`・`bind_random_ids`・`films`・`always_rest` のどれかが空でない番号だけを載せる
-/// （載せる条件はこの 1 か所）。入れ子も着せ替えの種類の animation も動く絵の子も `always` の経過 0 の
-/// 先も無いシェルでは空。
+/// `children`・`bind_targets`・`bind_random_ids`・`films`・`always_rest`・`bind_imports` のどれかが空でない
+/// 番号だけを載せる（載せる条件はこの 1 か所）。入れ子も着せ替えの種類の animation も動く絵の子も
+/// `always` の経過 0 の先も着せ替えの中の取り込んだ絵の子も無いシェルでは空。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NestTable {
     surfaces: BTreeMap<u32, SurfaceParts>,
@@ -124,6 +150,8 @@ pub struct SurfaceParts {
     /// `always` の animation の経過 0 の pattern が指すサーフェス（animation の番号, 番号）。
     /// 経過 0 の pattern が在り・番号が 0 以上・描画メソッドが動くものだけ。animation の番号の昇順。
     pub always_rest: Vec<(u32, u32)>,
+    /// 純 `bind` の手順の `import` の段のうち、取り込んだ絵の子を持つもの（昇順）。
+    pub bind_imports: Vec<ImportKey>,
 }
 
 impl NestTable {
@@ -154,6 +182,7 @@ impl NestTable {
                 .collect();
             let mut bind_random_ids: Vec<u32> = Vec::new();
             let mut bind_targets: Vec<(u32, u32)> = Vec::new();
+            let mut bind_imports: Vec<ImportKey> = Vec::new();
             for anim in master
                 .animations
                 .iter()
@@ -171,12 +200,23 @@ impl NestTable {
                         _ => None,
                     },
                 ));
+                bind_imports.extend(world.bind_steps(id, anim.id).iter().filter_map(
+                    |s| match *s {
+                        BindStep::Import { key, .. }
+                            if world.import_table().child(key).is_some() =>
+                        {
+                            Some(key)
+                        }
+                        _ => None,
+                    },
+                ));
             }
             // 同じ番号の animation は畳み込みで 1 つ（先勝ち）。並びだけを番号の昇順へ揃える
             // （bind_random_ids は visible_parts が二分探索で引く）。
             bind_random_ids.sort_unstable();
             bind_targets.sort_unstable();
             bind_targets.dedup();
+            bind_imports.sort_unstable();
             let mut films: Vec<FilmId> = master
                 .elements
                 .iter()
@@ -192,10 +232,12 @@ impl NestTable {
                 .animations
                 .iter()
                 .filter(|a| is_always_interval(&a.interval))
-                .filter_map(|a| {
-                    let p = rest_pattern(a).filter(|p| is_implemented_name(p.method.as_str()))?;
-                    let target = u32::try_from(p.surface_id).ok()?;
-                    enterable.contains(&target).then_some((a.id, target))
+                .filter_map(|a| match always_rest(world, id, a)? {
+                    RestTarget::Pattern(p) if is_implemented_name(p.method.as_str()) => {
+                        let target = u32::try_from(p.surface_id).ok()?;
+                        enterable.contains(&target).then_some((a.id, target))
+                    }
+                    _ => None,
                 })
                 .collect();
             always_rest.sort_unstable();
@@ -205,6 +247,7 @@ impl NestTable {
                 bind_random_ids,
                 films,
                 always_rest,
+                bind_imports,
             };
             if row != SurfaceParts::default() {
                 surfaces.insert(id, row);
@@ -270,13 +313,7 @@ impl NestTable {
     ) {
         let is_top = surface == top;
         let parts = self.parts(surface);
-        let frame_of = |id: u32| {
-            if is_top {
-                pattern.get(id)
-            } else {
-                pattern.part_get(surface, id)
-            }
-        };
+        let key = (!is_top).then_some(PartKey::Surface(surface));
         if let Some(p) = parts {
             // ① element定義の子。
             for &child in &p.children {
@@ -284,12 +321,11 @@ impl NestTable {
             }
             // ② 有効な着せ替えの描くコマ（コマが在ればコマが置き換える＝③で数える）。
             for &(id, target) in &p.bind_targets {
-                if binds.contains(id) && frame_of(id).is_none() {
+                if binds.contains(id) && !pattern.holds(key, id) {
                     Self::enter(target, top, out, seen);
                 }
             }
             // ②' `always` の経過 0（欄が「載っていない」ときだけ）。
-            let key = (!is_top).then_some(PartKey::Surface(surface));
             for &(id, target) in &p.always_rest {
                 if pattern.cell(key, id) == Cell::Rest {
                     Self::enter(target, top, out, seen);
@@ -322,6 +358,33 @@ impl NestTable {
             if let Some(p) = self.parts(s) {
                 out.extend_from_slice(&p.films);
             }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    /// 一番上と見える部品 `parts` の、見えている着せ替えの中の取り込んだ絵の子を昇順・重複なしで `out` へ入れる
+    /// （`out` は先に空にする）。着せ替えが有効で、その段の欄にその着せ替えのコマが無い（手順を描く）ものだけ。
+    pub fn visible_imports(
+        &self,
+        top: u32,
+        parts: &[u32],
+        binds: &BindSet,
+        pattern: &PatternState,
+        out: &mut Vec<ImportKey>,
+    ) {
+        out.clear();
+        for s in std::iter::once(top).chain(parts.iter().copied()) {
+            let Some(p) = self.parts(s) else {
+                continue;
+            };
+            let level = (s != top).then_some(PartKey::Surface(s));
+            out.extend(
+                p.bind_imports
+                    .iter()
+                    .copied()
+                    .filter(|k| binds.contains(k.animation) && !pattern.holds(level, k.animation)),
+            );
         }
         out.sort_unstable();
         out.dedup();

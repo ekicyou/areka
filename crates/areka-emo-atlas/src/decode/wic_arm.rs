@@ -156,6 +156,10 @@ impl ElementDecoder for WicDecoderArm {
         sniff::sniff(&mut BufReader::new(file))
     }
 
+    fn probe_animated_gif(&self, path: &Path) -> bool {
+        File::open(path).is_ok_and(|file| sniff::is_animated_gif(&mut BufReader::new(file)))
+    }
+
     fn decode_frames(
         &self,
         path: &Path,

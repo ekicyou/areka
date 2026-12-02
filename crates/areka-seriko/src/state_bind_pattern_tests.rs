@@ -709,7 +709,7 @@ fn residual_frame_removal_emits_info_marker() {
 /// 1402 の保持コマを**現に持つ** scope0 の排他置換も走らせ、除去痕跡がちょうど 1 行出ることを
 /// 同時に主張する——捕捉が空でも通ってしまう恒真の檻にしないため。あわせて状態側（scope1 の
 /// pattern が手つかず）でも反証し、ログ経路が壊れても判別能力が残るようにする。ID 単位の在庫
-/// 確認（`drop_residual_frames` の `pattern.get(id).is_none()` → `continue`）を落とす変異では、
+/// 確認（`drop_residual_frames` の `!pattern.holds(None, id)` → `continue`）を落とす変異では、
 /// コマを持たない scope1 側にも痕跡が出て 2 行になり、この檻が赤になる。
 #[test]
 fn no_removal_log_when_dropped_id_has_no_residual_frame() {
@@ -779,5 +779,31 @@ fn shown_slots_enumerates_only_shown_shell_and_balloon() {
     assert!(
         !shown.iter().any(|(scope, _, _)| *scope == s1),
         "Hidden の scope1 は列挙されない"
+    );
+}
+
+/// 呼ばれた純 `bind` が残した取り込んだ絵のコマも、着せ替えから外れたら欄から外す。
+#[test]
+fn dropped_bind_clears_a_residual_imported_frame() {
+    use areka_emo_compose::{Cell, ImportFrame};
+    let mut states = ScopeStates::new(crate::DefaultBinds::uniform(BindSet::from_ids([1402])));
+    let s = ActorKey::from("0");
+    states.apply(&s, SurfaceTarget::Show(2100));
+    let mut held = PatternState::default();
+    held.set_import(
+        1402,
+        ImportFrame {
+            picture: 7,
+            x: 0,
+            y: 0,
+        },
+    );
+    states.commit_pattern(&s, Slot::Shell, held);
+
+    states.apply_bind_exclusive(&s, &[1400, 1401, 1402, 1403], 1400);
+
+    assert_eq!(
+        states.current_pattern(&s, Slot::Shell).cell(None, 1402),
+        Cell::Rest
     );
 }

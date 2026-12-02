@@ -38,10 +38,10 @@ use crate::bind::BindSet;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::error::ComposeError;
 use crate::method::ComposeMethod;
-use crate::nesting::{ElementKind, PartKey, is_always_interval};
+use crate::nesting::{ElementKind, PartKey, RestTarget, is_always_interval};
 use crate::normalized::{SurfaceMaster, Transform};
-use crate::pattern::{PatternFrame, PatternState};
-use crate::plan_always::{always_rest_target, film_op};
+use crate::pattern::{Cell, PatternState};
+use crate::plan_always::{always_rest_target, film_op, import_op};
 use crate::plan_mix::{Mark, NestWord};
 use crate::world::{AtlasBinding, EmoWorld, Records, SurfaceIndex};
 
@@ -527,22 +527,11 @@ pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
             })
             .map(|a| a.id),
     );
-    let pattern = level.pattern;
-    // 段の種類で読む欄だけを回す（使わない欄を全部なめない）。
-    let frames = (level
-        .is_top_level
-        .then(|| pattern.iter())
-        .into_iter()
-        .flatten())
-    .chain(
-        (!level.is_top_level)
-            .then(|| pattern.part(surface_id))
-            .into_iter()
-            .flatten(),
-    );
-    // 現在コマの id を合流（有効な着せ替えでも `always` でもない id も含む）。上で入れた id と重なったものは
-    // 整列の後に 1 つへ畳む（上で入れた id は有効な着せ替えか `always` なので、下の門は通る）。
-    for (id, _frame) in frames {
+    // 段の欄にコマ（サーフェスを指すコマか取り込んだ絵のコマ）を持つ id を合流（有効な着せ替えでも
+    // `always` でもない id も含む）。上で入れた id と重なったものは整列の後に 1 つへ畳む（上で入れた
+    // id は有効な着せ替えか `always` なので、下の門は通る）。
+    let part = (!level.is_top_level).then_some(surface_id);
+    for id in level.pattern.drawn_ids(part) {
         // 最後の砦: `bind+random` のコマは bind 集合に属するときだけ
         // 合流する。純 `bind` のコマは呼ばれて始まったものだけなので、無効でも合流する。bind に属さないアニメは無条件で合流する。
         if is_bind_random_animation(master, &s.anims, id) && !level.binds.contains(id) {
@@ -604,13 +593,14 @@ pub(crate) struct Level<'a> {
 }
 
 impl Level<'_> {
-    /// この段の animation `id` の今のコマ（一番上は今までの欄、部品の段は部品の欄）。
-    pub(crate) fn frame(&self, id: u32) -> Option<&PatternFrame> {
-        if self.is_top_level {
-            self.pattern.get(id)
-        } else {
-            self.pattern.part_get(self.surface_id, id)
-        }
+    /// この段の欄の鍵（一番上は `None`、部品の段は部品の欄）。
+    pub(crate) fn part_key(&self) -> Option<PartKey> {
+        (!self.is_top_level).then_some(PartKey::Surface(self.surface_id))
+    }
+
+    /// この段の animation `id` の欄の読み。
+    pub(crate) fn cell(&self, id: u32) -> Cell<'_> {
+        self.pattern.cell(self.part_key(), id)
     }
 
     /// 面 `surface` をこの段の位置＋ (x, y) に、語 `word` で置く部品の段へ入る積み荷。
@@ -636,7 +626,13 @@ pub(crate) fn push_direct(
     id: u32,
 ) -> bool {
     let surface_id = level.surface_id;
-    if let Some(frame) = level.frame(id) {
+    let offset = (level.offset_x, level.offset_y);
+    let cell = level.cell(id);
+    if let Cell::Imported(frame) = cell {
+        steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
+        return false;
+    }
+    if let Cell::Frame(frame) = cell {
         if frame.method.is_implemented() {
             // 描ける語: frame.surface_id へ (x,y) 累積で入る（循環は取り出すときの visited 判定）。
             let word = NestWord::of(&frame.method);
@@ -659,10 +655,15 @@ pub(crate) fn push_direct(
         return false;
     };
     if is_always_interval(&anim.interval) {
-        let key = (!level.is_top_level).then_some(PartKey::Surface(surface_id));
-        if let Some(p) = always_rest_target(anim, level.pattern.cell(key, id), surface_id) {
-            let word = NestWord::of(&ComposeMethod::from_name(p.method.as_str()));
-            steps.push(level.enter(p.surface_id as u32, p.x, p.y, word));
+        match always_rest_target(level.world, anim, cell, surface_id) {
+            Some(RestTarget::Pattern(p)) => {
+                let word = NestWord::of(&ComposeMethod::from_name(p.method.as_str()));
+                steps.push(level.enter(p.surface_id as u32, p.x, p.y, word));
+            }
+            Some(RestTarget::Picture(frame)) => {
+                steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
+            }
+            None => {}
         }
         return false;
     }

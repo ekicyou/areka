@@ -138,7 +138,7 @@ impl Rig {
             .into_iter()
             .map(|part| match part {
                 PartKey::Surface(id) => id,
-                PartKey::Film(_) => unreachable!("動く絵の子は 3 語を持たない"),
+                PartKey::Film(_) | PartKey::Import(_) => unreachable!("子は 3 語を持たない"),
             })
             .collect()
     }

@@ -117,3 +117,14 @@ fn unmultiplied_animation_answers_only_what_was_registered() {
     let frames = dec.decode_frames_unmultiplied(&path, info(2)).unwrap();
     assert_eq!(frames.frames.len(), 2);
 }
+
+/// 動く GIF の問い: 登録したパスだけ true・既定の読み手は false。
+#[test]
+fn probe_animated_gif_reflects_registration() {
+    let gif = Path::new("shell/anim.gif");
+    let mut dec = MemoryDecoder::new();
+    assert!(!dec.probe_animated_gif(gif));
+    dec.insert_animated_gif(gif);
+    assert!(dec.probe_animated_gif(gif));
+    assert!(!dec.probe_animated_gif(Path::new("shell/still.gif")));
+}

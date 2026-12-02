@@ -8,7 +8,7 @@
 //! 頁バッファは `AtlasPage{ bytes: Arc<[u8]>, width, height, stride }`
 //! （premultiplied BGRA・stride 明示）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// ランタイムキー＝密 index（ECS エンティティ ID と同じ発想）。
@@ -129,6 +129,8 @@ pub struct AtlasTable {
     pages: Arc<[AtlasPage]>,
     /// 動く絵の親の `ElementId`→コマの並び（静止画と 2 枚目以降のコマは載らない）。
     animations: Arc<HashMap<ElementId, Animation>>,
+    /// コマが 2 枚以上の GIF を 1 枚目だけで焼いた絵。
+    animated_gifs: Arc<HashSet<ElementId>>,
 }
 
 impl AtlasTable {
@@ -194,7 +196,19 @@ impl AtlasTable {
             resolve: Arc::new(resolve),
             pages: pages.into(),
             animations: Arc::new(animations.into_iter().collect()),
+            animated_gifs: Arc::default(),
         }
+    }
+
+    /// 動く GIF の絵の番号を足す（`bake` の入口・テストの入口）。
+    pub fn with_animated_gifs(mut self, ids: Vec<ElementId>) -> Self {
+        Arc::make_mut(&mut self.animated_gifs).extend(ids);
+        self
+    }
+
+    /// 【構築時のみ】コマが 2 枚以上の GIF を 1 枚目だけで焼いた絵か（areka は動く GIF を動かさない）。
+    pub fn is_animated_gif(&self, id: ElementId) -> bool {
+        self.animated_gifs.contains(&id)
     }
 
     /// 【ランタイム】`id` が動く絵の親なら `Some`。静止画と 2 枚目以降のコマの `id` には

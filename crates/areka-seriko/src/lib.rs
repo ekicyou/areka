@@ -40,6 +40,8 @@ mod skin_facts;
 mod state;
 mod table;
 mod table_calls;
+// 再生表の `import` の行の展開。
+mod table_import;
 // 文字が現れる時刻の写し。使うのは一番上の面の配線。
 mod talk;
 mod timeline;

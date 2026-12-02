@@ -14,6 +14,10 @@ fn words_are_compared_like_compose_methods() {
         ("parallel_Stop", PatternWord::ParallelStop),
         ("\tInsert", PatternWord::Insert),
         ("Mo-ve", PatternWord::Move),
+        ("import", PatternWord::Import),
+        ("Import", PatternWord::Import),
+        (" im_port ", PatternWord::Import),
+        ("IM-PORT", PatternWord::Import),
     ];
     for (method, want) in cases {
         assert_eq!(pattern_word(method), want, "{method:?}");
@@ -24,7 +28,7 @@ fn words_are_compared_like_compose_methods() {
 #[test]
 fn other_words_are_draw() {
     for method in [
-        "overlay", "bind", "add", "base", "reduce", "starts", "", "blink",
+        "overlay", "bind", "add", "base", "reduce", "starts", "", "blink", "imports",
     ] {
         assert_eq!(pattern_word(method), PatternWord::Draw, "{method:?}");
     }

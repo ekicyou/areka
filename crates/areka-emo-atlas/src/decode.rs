@@ -153,6 +153,11 @@ pub trait ElementDecoder {
         None
     }
 
+    /// コマが 2 枚以上の GIF か（見出しのブロックだけを読む）。既定は false（動く GIF と見分けない）。
+    fn probe_animated_gif(&self, _path: &Path) -> bool {
+        false
+    }
+
     /// 動く絵の全コマを読む。`info` は `probe_animation` が返した見出し（読むのは
     /// `info.frame_count` 枚まで）。`Ok` ならコマは `info.frame_count` 枚ちょうどで、全コマ
     /// `info` と同じ寸法・同じ `has_alpha`。1 コマでも読めなければ `Err`。
@@ -225,6 +230,7 @@ pub struct MemoryDecoder {
     corrupt: HashMap<PathBuf, String>,
     pnas: HashSet<PathBuf>,
     animated: HashMap<PathBuf, AnimatedEntry>,
+    animated_gifs: HashSet<PathBuf>,
     unmultiplied: HashMap<PathBuf, DecodedImage>,
     /// パス→乗算しない（動きの 1 枚目の答え, 全コマの答え）。
     animated_unmultiplied: HashMap<PathBuf, UnmultipliedFrames>,
@@ -266,6 +272,11 @@ impl MemoryDecoder {
     /// パスに同名 `.pna` が在るものとして登録する。`probe_pna` が true を返す。
     pub fn insert_pna(&mut self, path: impl Into<PathBuf>) {
         self.pnas.insert(path.into());
+    }
+
+    /// パスを動く GIF として登録する。`probe_animated_gif` が true を返す（`decode` の答えは別に登録する）。
+    pub fn insert_animated_gif(&mut self, path: impl Into<PathBuf>) {
+        self.animated_gifs.insert(path.into());
     }
 
     /// 動く絵として登録する。`probe_animation` は `info` を返す。`frames` が `Err` なら
@@ -343,6 +354,10 @@ impl ElementDecoder for MemoryDecoder {
 
     fn probe_pna(&self, path: &Path) -> bool {
         self.pnas.contains(path)
+    }
+
+    fn probe_animated_gif(&self, path: &Path) -> bool {
+        self.animated_gifs.contains(path)
     }
 
     fn probe_animation(&self, path: &Path) -> Option<AnimationInfo> {
