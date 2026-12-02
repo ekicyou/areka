@@ -188,7 +188,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 1.3, 7.4_
 
 - [ ] 8. 結線（選び分けから接続まで・起動の設定）
-- [ ] 8.1 kanade の接続に受信窓を最後の持ち物として持たせる
+- [x] 8.1 kanade の接続に受信窓を最後の持ち物として持たせる
   - `crates/areka-kanade/src/shiori/real.rs` の `ShioriConnection` に `pub host_inbox: Option<HostInbox>` を最後の持ち物として足す。`ShioriBackend` の実装は 1 行も変えない
   - `ShioriConnection` を組む所（`shiori_wiring.rs`・`shiori_wiring_version_tests.rs`・`real_resource_mark_tests.rs`・`tests/kanade/{common/common_window_actor,idle_pump_test,real_helper_test}.rs`）に `host_inbox: None` を足す
   - 完了の姿: `cargo test -p areka-kanade -p areka-ghost` が緑で、`ShioriBackend` の実装の差分が 0 行
@@ -273,3 +273,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 3.7 の後、emo2 の `pasta.dll`（`shiori_get_api` を持つ）は v3 互換モードで読まれ ack 3 を返す。親が ack 3／4 を読む 8.2 までは、kanade の `real_helper_test`（`HOST32_PASTA_DLL` つき）と emo2 の実機の起動が `ack [1] を返さなかった: [3]` で赤になる（設計どおりの途中の状態）。この 2 つの確かめは 8.2 の完了の姿（排他テストの机で 1 回ずつ）と 10.2 へ移した。
 - v4_inproc の unload の試験は、試験側の post のふさぎ（1.5s）と helper の流し切りの上限（2s）の差に頼っている。揺れたらまずここを見る。panic の応答は helper が作る 500 ではなく shiori4 が返す `SHIORI_E_PANIC`（-3）で、親が読むのは 6.2
 - 6.2 の後、`client.rs` の `parse_for` は `ShioriError::Abi`（v4 の負の状態）でも `shiori_response_unreadable` を error で書く（共通の `inspect_err`）。8.2 で v4 の道をつなぐときに、Abi は別の記録にするか Parse だけに絞る
+- 8.1 の後、ワークスペースの `shiori4_abi` の直の依存を外した（どの crate も直には使わず「使っていない依存」の警告になる。版は `shiori4_host` 0.1.1 が Cargo.lock で固める）。clippy 1.100 の `-D warnings` は main にもともとある `areka-parsers` の `collapsible_if` と kanade の試験の `doc_nested_refdefs` で赤になる（全体テストには clippy の段が無い）。`shiori_wiring.rs` の `real_connect` の doc の構造体の例が古いので 8.2 で直す

@@ -127,6 +127,7 @@ fn connect_real_helper(
         // ヘッダが無いか `UTF-8` を名乗る限り UTF-8 のまま変わらない。
         negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
         version: shiori_host32_host::ShioriVersion::Shiori3,
+        host_inbox: None,
     }))
 }
 

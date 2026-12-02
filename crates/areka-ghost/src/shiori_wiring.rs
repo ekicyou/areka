@@ -209,6 +209,7 @@ pub fn real_connect(
             // ここは決めた値を渡すだけ。
             negotiator,
             version,
+            host_inbox: None,
         }) as Box<dyn ShioriBackend>)
     }
 }

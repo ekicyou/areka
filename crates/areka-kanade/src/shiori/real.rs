@@ -25,8 +25,8 @@ use std::time::Duration;
 
 use areka_actor::{ActorHandle, spawn_actor};
 use shiori_host32_host::{
-    CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, ParentMessageWindow, RequestError,
-    RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
+    CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
+    RequestError, RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
@@ -58,6 +58,8 @@ pub struct ShioriConnection {
     /// 読み込みの直後に結線が確かめて決めた SHIORI の版（接続と同寿命・要求のたびに確かめ
     /// 直さない）。読み直しは新しい接続を作るので前の版は残らない。
     pub version: ShioriVersion,
+    /// SHIORI からの札の受信窓（宣言順の drop で最後に落ちる＝他の持ち物より長生きする。置き換えるときは最後尾を守る）。
+    pub host_inbox: Option<HostInbox>,
 }
 
 /// `ShioriMsg` dispatch の背後にある呼出面（本番＝[`ShioriConnection`]・テスト＝scripted fake）。
