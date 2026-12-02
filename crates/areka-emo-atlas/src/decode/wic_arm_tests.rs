@@ -158,3 +158,13 @@ fn decode_reads_side_at_max() {
         assert_eq!(img.bgra.len(), 16_384 * 4);
     });
 }
+
+/// 動く GIF の問いは見出しの見分けを包む: 2 コマの GIF は true・APNG と無いファイルは false。
+#[test]
+fn probe_animated_gif_reads_the_header() {
+    with_arm(|arm| {
+        assert!(arm.probe_animated_gif(&sample("two_frames.gif")));
+        assert!(!arm.probe_animated_gif(&sample("basic.apng")));
+        assert!(!arm.probe_animated_gif(&sample("does_not_exist_xyz.gif")));
+    });
+}
