@@ -512,6 +512,7 @@ impl AnimationTable {
         match part {
             PartKey::Surface(id) => self.animations(id),
             PartKey::Film(film) => self.films.get(&film).map_or(&[][..], std::slice::from_ref),
+            PartKey::Import(_) => &[],
         }
     }
 

@@ -694,6 +694,33 @@ pub(super) fn cell_of(p: &PatternState, part: u32) -> Option<Option<u32>> {
         Cell::Rest => None,
         Cell::Frame(f) => Some(Some(f.surface_id)),
         Cell::Blank => Some(None),
-        Cell::Picture(_) => unreachable!("作者のサーフェスの部品は絵を指さない"),
+        Cell::Picture(_) | Cell::Imported(_) => {
+            unreachable!("作者のサーフェスの部品は絵を指さない")
+        }
     }
+}
+
+#[test]
+fn unwrite_of_a_surface_part_keeps_import_cells() {
+    use areka_emo_compose::{ImportFrame, ImportKey};
+    let child = ImportKey {
+        surface: 10,
+        animation: 3,
+        position: 1,
+    };
+    let frame = ImportFrame {
+        picture: 7,
+        x: 2,
+        y: 4,
+    };
+    let mut p = PatternState::default();
+    p.set_part(10, 0, overlay(20));
+    p.set_part_import(11, 0, frame);
+    p.set_import_child(child, 42);
+
+    super::unwrite(&mut p, PartKey::Surface(10), 0);
+
+    assert_eq!(cell_of(&p, 10), None);
+    assert_eq!(p.cell(Some(PartKey::Surface(11)), 0), Cell::Imported(frame));
+    assert_eq!(p.cell(Some(PartKey::Import(child)), 0), Cell::Picture(42));
 }

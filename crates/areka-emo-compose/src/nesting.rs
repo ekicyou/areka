@@ -15,6 +15,7 @@ use areka_parsers::shell::{Animation, ElementPath, Interval, Pattern};
 use crate::bind::BindSet;
 use crate::bind_steps::BindStep;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
+use crate::import::ImportKey;
 use crate::method::is_implemented_name;
 use crate::pattern::{Cell, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
@@ -50,6 +51,8 @@ pub enum PartKey {
     Surface(u32),
     /// 動く絵から作った子。
     Film(FilmId),
+    /// 着せ替えの中の `import` の行から作った子（行ごとに 1 つ）。
+    Import(ImportKey),
 }
 
 /// interval が `always` の単独（小文字の完全一致）か。`bind+always` などの組み合わせ・大文字・

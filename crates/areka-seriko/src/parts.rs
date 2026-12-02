@@ -36,7 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU32;
 
-use areka_emo_compose::{BindSet, Cell, FilmId, PartKey, PatternFrame, PatternState};
+use areka_emo_compose::{BindSet, Cell, FilmId, ImportFrame, PartKey, PatternFrame, PatternState};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
@@ -92,7 +92,8 @@ struct Container {
 /// スコープ → 面の種類の 2 段で持つのは、刻みごとにスコープの名前を写さずに引くため。
 type Containers = HashMap<ActorKey, HashMap<Slot, Container>>;
 
-/// 記録の欄 `part` に部品を書く形（作者のサーフェスは番号だけ・動く絵の子は `film:番号`）。
+/// 記録の欄 `part` に部品を書く形（作者のサーフェスは番号だけ・動く絵の子は `film:番号`・取り込んだ
+/// 絵の子は `import:面/animation/位置`）。
 struct Label(PartKey);
 
 impl std::fmt::Display for Label {
@@ -100,6 +101,11 @@ impl std::fmt::Display for Label {
         match self.0 {
             PartKey::Surface(id) => write!(f, "{id}"),
             PartKey::Film(FilmId(id)) => write!(f, "film:{id}"),
+            PartKey::Import(key) => write!(
+                f,
+                "import:{}/{}/{}",
+                key.surface, key.animation, key.position
+            ),
         }
     }
 }
@@ -291,6 +297,7 @@ fn drop_unseen_transient(
     let seen = |part: PartKey| match part {
         PartKey::Surface(id) => visible.binary_search(&id).is_ok(),
         PartKey::Film(film) => films.binary_search(&film).is_ok(),
+        PartKey::Import(_) => false,
     };
     drop_transient_where(&mut container.clocks, table, scope, slot, |part| {
         !seen(part)
@@ -324,11 +331,13 @@ enum Phase {
     Trigger,
 }
 
-/// 部品の欄と動く絵の子の欄のうち、`keep(部品, animation の番号)` が偽のものを外す（コマと「消えて
-/// いる」の両方を残す。欄 1 つを外す口が無いので、全部を消して残すものを置き直す）。
+/// 部品の欄・動く絵の子の欄・取り込んだ絵の子の欄のうち、`keep(部品, animation の番号)` が偽のものを
+/// 外す（サーフェスを指すコマ・取り込んだ絵のコマ・「消えている」・子の絵を残す。欄 1 つを外す口が
+/// 無いので、全部を消して残すものを置き直す）。
 fn retain_cells(pattern: &mut PatternState, keep: impl Fn(PartKey, u32) -> bool) {
     enum Kept {
         Frame(PatternFrame),
+        Imported(ImportFrame),
         Blank,
         Picture(u32),
     }
@@ -339,6 +348,7 @@ fn retain_cells(pattern: &mut PatternState, keep: impl Fn(PartKey, u32) -> bool)
             let cell = match cell {
                 Cell::Frame(f) => Kept::Frame(f.clone()),
                 Cell::Blank => Kept::Blank,
+                Cell::Imported(f) => Kept::Imported(f),
                 Cell::Picture(picture) => Kept::Picture(picture),
                 Cell::Rest => return None,
             };
@@ -349,9 +359,18 @@ fn retain_cells(pattern: &mut PatternState, keep: impl Fn(PartKey, u32) -> bool)
     for (key, id, cell) in kept {
         match (key, cell) {
             (PartKey::Surface(p), Kept::Frame(f)) => pattern.set_part(p, id, f),
+            (PartKey::Surface(p), Kept::Imported(f)) => pattern.set_part_import(p, id, f),
             (PartKey::Surface(p), Kept::Blank) => pattern.set_part_blank(p, id),
             (PartKey::Film(film), Kept::Picture(picture)) => pattern.set_film(film, picture),
-            _ => {}
+            (PartKey::Import(key), Kept::Picture(picture)) => {
+                pattern.set_import_child(key, picture)
+            }
+            // `cells` は子の欄を絵としてだけ、部品の欄を絵以外としてだけ返す。
+            (PartKey::Surface(_), Kept::Picture(_))
+            | (
+                PartKey::Film(_) | PartKey::Import(_),
+                Kept::Frame(_) | Kept::Imported(_) | Kept::Blank,
+            ) => {}
         }
     }
 }
@@ -419,7 +438,7 @@ fn rebuild(
     if evaluated.len() > visible.len() {
         retain_cells(pattern, |key, _| match key {
             PartKey::Surface(p) => visible.binary_search(&p).is_ok(),
-            PartKey::Film(_) => false,
+            PartKey::Film(_) | PartKey::Import(_) => false,
         });
     }
 
@@ -510,6 +529,11 @@ fn write(pattern: &mut PatternState, part: PartKey, anim: &LoopAnimation, i: usi
         PartKey::Film(film) => {
             if let Some(picture) = f.picture {
                 pattern.set_film(film, picture);
+            }
+        }
+        PartKey::Import(key) => {
+            if let Some(picture) = f.picture {
+                pattern.set_import_child(key, picture);
             }
         }
     }

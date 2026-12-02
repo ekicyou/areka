@@ -390,7 +390,8 @@ fn compose_key_hash_is_stable_and_separates_every_key_element() {
 /// 同じ値に固定する——前の run の perf の行と異なりキー数を比べられるようにするため。
 #[test]
 fn compose_key_hash_mixes_part_film_and_blank_cells_and_keeps_top_only_keys() {
-    use areka_emo_compose::FilmId;
+    use areka_emo_compose::import::ImportKey;
+    use areka_emo_compose::{FilmId, ImportFrame};
 
     let frame = |surface_id: u32| PatternFrame {
         surface_id,
@@ -480,6 +481,46 @@ fn compose_key_hash_mixes_part_film_and_blank_cells_and_keeps_top_only_keys() {
         with(&|p| p.set_part_blank(40, 0)),
         part_a,
         "部品の「消えている」とコマの違いが鍵に現れていない"
+    );
+
+    // ⑷ 取り込んだ絵のコマと取り込んだ絵の子の欄だけが違う。
+    let pic = |picture, x| ImportFrame { picture, x, y: 0 };
+    let import_a = with(&|p| p.set_import(9, pic(3, 0)));
+    assert_ne!(
+        import_a,
+        compose_key_hash(1000, &binds, &top_only),
+        "取り込んだ絵のコマの有無が鍵に現れていない"
+    );
+    assert_ne!(
+        import_a,
+        with(&|p| p.set_import(9, pic(4, 0))),
+        "取り込んだ絵の番号違いが鍵に現れていない"
+    );
+    assert_ne!(
+        import_a,
+        with(&|p| p.set_import(9, pic(3, 1))),
+        "取り込んだ絵の位置違いが鍵に現れていない"
+    );
+    assert_ne!(
+        with(&|p| p.set_part_import(40, 0, pic(3, 0))),
+        compose_key_hash(1000, &binds, &top_only),
+        "部品の取り込んだ絵のコマが鍵に現れていない"
+    );
+    let key = |position| ImportKey {
+        surface: 1000,
+        animation: 9,
+        position,
+    };
+    let child_a = with(&|p| p.set_import_child(key(0), 3));
+    assert_ne!(
+        child_a,
+        compose_key_hash(1000, &binds, &top_only),
+        "取り込んだ絵の子の欄の有無が鍵に現れていない"
+    );
+    assert_ne!(
+        child_a,
+        with(&|p| p.set_import_child(key(1), 3)),
+        "取り込んだ絵の子の鍵違いが鍵に現れていない"
     );
 }
 

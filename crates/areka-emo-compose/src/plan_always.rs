@@ -48,7 +48,7 @@ pub(crate) fn film_op(
             rest
         }
         Cell::Blank => return None,
-        Cell::Rest | Cell::Frame(_) => rest,
+        Cell::Rest | Cell::Frame(_) | Cell::Imported(_) => rest,
     };
     let element = ElementId(picture);
     if atlas.entry(element).placement.is_none() && asis_picture(world.world(), element).is_none() {
