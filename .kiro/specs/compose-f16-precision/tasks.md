@@ -287,3 +287,6 @@
 - 8.8: 呼ぶ所は EmoWorld から LeafTone を引くが、根の wintf ComposeMode は 8.13 まで付かない。F16 を宣言したゴーストは 8.13 まで U8 の入れ物にガンマを外した葉を描く（暗く出る）。8.13 で表示と画面の外の根に同時に付ける。
 - 8.9: 数の色が合成の色空間に依るようになったら（8.10）、ViewboxExecutor::set_compose_mode は solid_brushes と brushes の控えも捨てる。
 - 8.10: emo-present の gpu_atlas の塗り（black_fill_with）は色の欄の無い固定の黒の下地で、brush_color を通しても両方の合成の色空間で黒のままなので通さない。Fill が色を持つようになったら通す。wintf の widget の筆はゴーストの木で使われないので通さない。
+- 完了時にその場で解決: 右から左の行の下線が字の左へ幅だけずれていた（`underline.rs` の `stroke_rect`・打ち消し線と同じ直し・u8 でも同じ）。DirectWrite の当たりの範囲と比べるテストを添えた（94c82f168）。
+- 完了の棚卸で直さないと決めたもの: `areka-session` の fallback 起動の `compose_mode` が既定の U8 なのは、fallback の単位に `seriko_sink` が無く着せ替えの道が値を読まないので影響が無い。`display_config.rs` の `QueryDisplayConfig` の聞き直しに上限が無いのは、Microsoft の文書の形（構成が変わり続ける間だけ回る）。`sync-i686-helper.ps1` が中身の違う i686 の helper を置き替えないのは `areka-P0-dev-helper-x64-clobber` の設計の決め（何度回しても同じ）で、helper を作り直すと x64 の作り直しで置き先が x64 に戻ってから写る。
+- 完了の棚卸で起票: `hdr-active-color-mode`（ACM の SDR の画面で advancedColorEnabled を HDR と読む疑い・新しい OS の口の定義と実機の確かめが要る）。
