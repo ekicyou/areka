@@ -18,7 +18,13 @@ fn request_with_empty_payload_carries_empty_request_bytes() {
 
 #[test]
 fn known_nonrequest_tags_are_ignored() {
-    for tag in [MsgTag::Hello, MsgTag::Response] {
+    for tag in [
+        MsgTag::Hello,
+        MsgTag::Response,
+        MsgTag::HostRequest,
+        MsgTag::HostPost,
+        MsgTag::HostLog,
+    ] {
         let raw = tag.as_u32() as usize;
         let action = classify_inbound(raw, 0, Vec::new());
         assert_eq!(action, InboundAction::IgnoreKnown(tag));
@@ -40,22 +46,34 @@ fn unload_classifies_to_trigger_unload() {
 
 #[test]
 fn new_helper_shared_defaults_quit_requested_false() {
-    let s = HelperShared::new(0, PathBuf::new(), String::new());
+    let s = HelperShared::new(
+        0,
+        PathBuf::new(),
+        String::new(),
+        shiori_host32_ipc::frames::QUERY_TIMEOUT,
+    );
     assert!(!s.quit_requested.get());
     assert_eq!(s.unloads_handled.get(), 0);
 }
 
 #[test]
-fn load_classifies_to_trigger_load() {
+fn load_classifies_to_trigger_load_with_its_payload() {
     let raw = MsgTag::Load.as_u32() as usize;
 
     let action = classify_inbound(raw, 0, Vec::new());
-    assert_eq!(action, InboundAction::TriggerLoad);
+    assert_eq!(action, InboundAction::TriggerLoad(Vec::new()));
 
-    // wire でパスを運ばないので、ペイロードは無視される。
-    let payload = b"C:\\ghost\\master\\ignored-path";
+    let payload = 0x1234_5678u32.to_le_bytes();
     let action = classify_inbound(raw, payload.len(), payload.to_vec());
-    assert_eq!(action, InboundAction::TriggerLoad);
+    assert_eq!(action, InboundAction::TriggerLoad(payload.to_vec()));
+}
+
+#[test]
+fn host_response_classifies_with_its_payload() {
+    let raw = MsgTag::HostResponse.as_u32() as usize;
+    let payload = b"reply-frame";
+    let action = classify_inbound(raw, payload.len(), payload.to_vec());
+    assert_eq!(action, InboundAction::HostResponse(payload.to_vec()));
 }
 
 #[test]

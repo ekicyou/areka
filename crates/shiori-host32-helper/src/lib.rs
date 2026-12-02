@@ -41,6 +41,7 @@ pub fn run(params: HelperParams) -> i32 {
         params.parent_hwnd,
         params.load_dir,
         params.shiori_name,
+        params.query_timeout,
     ) {
         Ok(w) => w,
         Err(e) => {
@@ -49,16 +50,16 @@ pub fn run(params: HelperParams) -> i32 {
         }
     };
 
-    // 終了は UNLOAD の腕が quit_requested を立てて自窓を起こし、このフィルタが `msg_loop.quit()` する道で行う。
-    // proxy は UNLOAD の道で close 済み（ループを抜けるのはその後だけ）で、`win` の Drop が後始末するのは
-    // UNLOAD を経ない道だけ。
+    // 終了は UNLOAD の腕（またはパニックの後の REQUEST の腕）が quit_requested を立てて自窓を起こし、
+    // このフィルタが `msg_loop.quit()` する道で行う。SHIORI と送りの列はその腕で外し済みで、`win` の Drop が
+    // 後始末するのはそれを経ない道だけ。
     MessageLoop::run(|msg_loop, _msg| {
         if win.quit_requested() {
             msg_loop.quit();
         }
         FilterResult::Forward
     });
-    0
+    win.exit_code()
 }
 
 /// 引数と環境から `HelperParams` を作る。欠落は `[helper]` の行で書いて `None`（呼び手が exit(2)）。

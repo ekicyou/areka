@@ -205,6 +205,7 @@ impl ShioriByteProxy {
     /// 返す（半構築を残さない）。
     ///
     /// Preconditions: 呼出は helper UI スレッド（WndProc）上。
+    #[cfg(test)]
     pub fn load(dll_path: &Path, load_dir: &Path) -> Result<Self, ProxyError> {
         let module = Self::open(dll_path)?;
         Self::from_module(module, load_dir)

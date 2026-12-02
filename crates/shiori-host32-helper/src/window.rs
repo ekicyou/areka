@@ -1,23 +1,27 @@
 //! helper の窓（HelperMessageWindow）と札の受け口（handle_message）。
 
+use crate::engine::{EngineLoadError, ShioriEngine};
 use crate::log::helper_log;
 #[cfg(test)]
 use crate::log::take_helper_log;
-use crate::shiori_proxy::{self, ShioriByteProxy};
+use crate::relay_host::{QuerySlot, RelayHost};
+use crate::uplink::Uplink;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(all(test, target_arch = "x86"))]
 use crate::disinherit_std_handles;
+use shiori_host32_ipc::frames::{self, LoadAck};
 use shiori_host32_ipc::{
     FramingError, IpcError, MsgTag, copydata_payload, encode_hwnd_le, hwnd_from_u32, read_copydata,
     send_copydata, send_copydata_response,
 };
 use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_COPYDATA};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_COPYDATA, WM_NULL};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 #[cfg(test)]
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
@@ -27,11 +31,17 @@ use wintf_winmsg_executor::{FilterResult, MessageLoop};
 /// ハングした peer でも上限時間で戻るための上限。RESPONSE 返送は同期送出で即完了するので短めで足りる。
 const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// load-ack の 1 byte: 成功（DLL ロード＋3 解決＋`load`→true）。`MsgTag::Response` で厳密 1 byte 返す。
-const LOAD_ACK_OK: u8 = 1;
-/// load-ack の 1 byte: 失敗（DLL 不在・エクスポート欠落・`load`→false などあらゆる `ProxyError`）。
-/// helper は生き続ける。
-const LOAD_ACK_FAIL: u8 = 0;
+/// unload-ack の 1 byte（unload を済ませて終わりに入った）。
+const UNLOAD_ACK: u8 = 1;
+
+/// 送りの列の流し切りの上限。
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// post・log の 1 通の送りの上限が、問い合わせの上限より長い分。
+const UPLINK_MARGIN: Duration = Duration::from_secs(5);
+
+/// SHIORI がパニックした後に輪を抜けるときの終了コード。
+const EXIT_POISONED: i32 = 3;
 
 /// REQUEST を駆動できなかったとき RESPONSE で返す、識別可能なエラーバイト列。
 ///
@@ -73,15 +83,16 @@ pub(crate) fn wake_self(hwnd: HWND) -> bool {
 /// 副作用（送出・カウンタ更新）は WndProc が行う。
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum InboundAction {
-    /// `Request` を受領。request バイト列を運ぶだけで、proxy の駆動は `handle_message` の `Reply` の腕が行う。
+    /// `Request` を受領。request バイト列を運ぶだけで、SHIORI の駆動は `handle_message` の `Reply` の腕が行う。
     Reply(Vec<u8>),
-    /// `Load` を受領＝SHIORI ロードのトリガ。wire でパスを運ばない（パスは arg/env の `load_dir`）ので、
-    /// ペイロードの有無を問わずこの動作になる。
-    TriggerLoad,
+    /// `Load` を受領＝SHIORI ロードのトリガ。中身は受信窓の HWND（パスは arg/env の `load_dir`）。
+    TriggerLoad(Vec<u8>),
+    /// `HostResponse` を受領＝問い合わせへの答え。
+    HostResponse(Vec<u8>),
     /// `Unload` を受領＝正規の正常終了経路のトリガ。ペイロードの有無を問わずこの動作になる。
     /// DLL の呼び出しの最中に来たときは ack `[1]` を先に返し、`close` 以降は呼び出しが戻ってから行う。
     TriggerUnload,
-    /// framing 上は正当だが helper が応答しないタグ（`Hello`/`Response`）。crash させず記録のみ。
+    /// framing 上は正当だが helper が応答しないタグ（`Hello`/`Response`/親へ向かう札）。crash させず記録のみ。
     IgnoreKnown(MsgTag),
     /// 未知タグ・長さ不整合などの不正フレーム。crash させず記録のみで、上位へ渡さない。
     IgnoreBad(FramingError),
@@ -93,19 +104,11 @@ fn classify_inbound(dw_data: usize, declared_len: usize, data: Vec<u8>) -> Inbou
     // `copydata_payload` は渡したバイト列をそのまま返すので、受け取った Vec を写さずに渡す。
     match copydata_payload(dw_data, declared_len, &data).map(|(tag, _)| tag) {
         Ok(MsgTag::Request) => InboundAction::Reply(data),
-        Ok(MsgTag::Load) => InboundAction::TriggerLoad,
+        Ok(MsgTag::Load) => InboundAction::TriggerLoad(data),
+        Ok(MsgTag::HostResponse) => InboundAction::HostResponse(data),
         Ok(MsgTag::Unload) => InboundAction::TriggerUnload,
         Ok(tag) => InboundAction::IgnoreKnown(tag),
         Err(err) => InboundAction::IgnoreBad(err),
-    }
-}
-
-/// `ShioriByteProxy::load` の結果を load-ack 1 byte へ写す純関数。
-/// 既確立のときの冪等 ack `[1]` は呼び手の WndProc が別に決める。
-fn load_result_to_ack<T>(result: &Result<T, shiori_proxy::ProxyError>) -> u8 {
-    match result {
-        Ok(_) => LOAD_ACK_OK,
-        Err(_) => LOAD_ACK_FAIL,
     }
 }
 
@@ -120,10 +123,19 @@ struct HelperShared {
     load_dir: PathBuf,
     /// SHIORI 名（arg3/`HOST32_SHIORI_NAME`）。descript.txt を解釈せずそのまま使う。
     shiori_name: String,
-    /// 常設の proxy。確立後の再 LOAD は `load` を呼び直さず ack `[1]` を返す。
-    /// 再入規律: この borrow を送出関数（`send_copydata` / `send_copydata_response`。ブロッキング SMTO で
-    /// WndProc が再入しうる）越しに保持しない（`BorrowMutError` の panic を避ける）。
-    proxy: RefCell<Option<ShioriByteProxy>>,
+    /// 同期の問い合わせ 1 つの上限（`RelayHost` と送りの列へ渡す）。
+    query_timeout: Duration,
+    /// 読んだ SHIORI。再入規律: この borrow を送出関数（ブロッキング SMTO で WndProc が再入しうる）越しに
+    /// 保持しない。SHIORI の呼び出しの間だけは可変に借りたままで、その間は `in_dll_call` が立っている。
+    engine: RefCell<Option<ShioriEngine>>,
+    /// 読んだ口の ack。確立後の再 LOAD は読み直さずこれを返す。
+    loaded: Cell<Option<LoadAck>>,
+    /// 待っている問い合わせの番号と答えの受け皿（`RelayHost` と共に持つ）。
+    query: Arc<QuerySlot>,
+    /// v4 のときだけ持つ post・log の送りの列。借りを送りの越しに持たない。
+    uplink: RefCell<Option<Uplink>>,
+    /// `run` が返す終了コード。
+    exit_code: Cell<i32>,
     /// 観測カウンタ: 送出した HELLO 数。
     hellos_sent: Cell<u64>,
     /// 観測カウンタ: 受領した REQUEST 数。
@@ -142,8 +154,8 @@ struct HelperShared {
     quit_requested: Cell<bool>,
     /// UNLOAD 観測カウンタ: `TriggerUnload` 受領数。
     unloads_handled: Cell<u64>,
-    /// DLL を呼んでいる最中か。立っている間の REQUEST は 500、UNLOAD は後回し
-    /// （DLL を入れ子に呼ばず、`proxy` の借りも衝突させない）。
+    /// DLL を呼んでいる最中か。立っている間の REQUEST は 500、UNLOAD は後回し、`pump` は呼ばない
+    /// （DLL を入れ子に呼ばず、`engine` の借りも衝突させない）。
     in_dll_call: Cell<bool>,
     /// DLL の呼び出しの最中に UNLOAD が来た印。呼び出しが戻ったら遅れた応答を送らずに後始末する。
     unload_pending: Cell<bool>,
@@ -166,12 +178,22 @@ impl Drop for InDllCall<'_> {
 }
 
 impl HelperShared {
-    fn new(parent_hwnd: u32, load_dir: PathBuf, shiori_name: String) -> Self {
+    fn new(
+        parent_hwnd: u32,
+        load_dir: PathBuf,
+        shiori_name: String,
+        query_timeout: Duration,
+    ) -> Self {
         Self {
             parent_hwnd,
             load_dir,
             shiori_name,
-            proxy: RefCell::new(None),
+            query_timeout,
+            engine: RefCell::new(None),
+            loaded: Cell::new(None),
+            query: Arc::default(),
+            uplink: RefCell::new(None),
+            exit_code: Cell::new(0),
             hellos_sent: Cell::new(0),
             requests_handled: Cell::new(0),
             responses_sent: Cell::new(0),
@@ -187,23 +209,54 @@ impl HelperShared {
     }
 }
 
-/// UNLOAD の後始末: proxy を `close`（unload → FreeLibrary）してから終了要求を立てる。`close` の失敗は
-/// 行で書き、返事は [1] のまま。
-/// `quit_requested` は後始末が済んでから立てる（DLL のモーダルな窓のループの中で回しを止めない）。
-fn close_and_request_quit(s: &HelperShared) {
-    let taken = s.proxy.borrow_mut().take();
-    if let Some(Err(e)) = taken.map(ShioriByteProxy::close) {
+/// 送りの列を上限まで流し切る。間に合わなければ捨てた数を行に残して先へ進む。
+fn flush(uplink: &Uplink) {
+    if let Err(dropped) = uplink.flush(FLUSH_TIMEOUT) {
         helper_log(&format!(
-            "[helper] UNLOAD の後始末に失敗（観測・ack[1] のまま）: {e:?}"
+            "[helper] 送りの列の流し切りが {FLUSH_TIMEOUT:?} に間に合わず {} 通を捨てた",
+            dropped.count
         ));
     }
+}
+
+/// SHIORI を外し、送りの列を流し切って落とす。`discard_posts` なら先に post の受付を閉じる。
+fn release(s: &HelperShared, discard_posts: bool) {
+    let uplink = s.uplink.borrow_mut().take();
+    if discard_posts && let Some(u) = &uplink {
+        u.close_posts();
+    }
+    let engine = s.engine.borrow_mut().take();
+    if let Some(engine) = engine {
+        engine.close();
+    }
+    if let Some(u) = &uplink {
+        flush(u);
+    }
+}
+
+/// UNLOAD の後始末: SHIORI を外してから終了要求を立てる。返事は [1] のまま。
+/// `quit_requested` は後始末が済んでから立てる（DLL のモーダルな窓のループの中で回しを止めない）。
+fn close_and_request_quit(s: &HelperShared) {
+    release(s, true);
     s.quit_requested.set(true);
+}
+
+/// 受け付け済みの post を流す。SHIORI の呼び出しの最中は呼ばない。
+fn pump(s: &HelperShared) {
+    if s.in_dll_call.get() {
+        return;
+    }
+    if let Some(engine) = s.engine.borrow_mut().as_mut() {
+        let _call = InDllCall::enter(&s.in_dll_call);
+        engine.pump();
+    }
 }
 
 /// DLL の呼び出しが戻ったとき、最中に来た UNLOAD があれば後始末して真を返す（呼び手は遅れた応答を
 /// 送らない・host はもう待っていない）。ack [1] は UNLOAD の受領のときに返し済み。
+/// まだ外側の呼び出しの最中（入れ子の腕）なら何もしない。後始末は外側が戻ってから行う。
 fn finish_deferred_unload(s: &HelperShared, self_hwnd: HWND, late: &str) -> bool {
-    if !s.unload_pending.get() {
+    if !s.unload_pending.get() || s.in_dll_call.get() {
         return false;
     }
     helper_log(&format!(
@@ -214,9 +267,87 @@ fn finish_deferred_unload(s: &HelperShared, self_hwnd: HWND, late: &str) -> bool
     true
 }
 
+/// 読んだ口に合わせた 500（v4 なら v4 の枠）。
+fn error_response(s: &HelperShared) -> Vec<u8> {
+    if s.loaded.get() == Some(LoadAck::V4) {
+        frames::encode_v4_reply(500, &[])
+    } else {
+        REQUEST_ERROR_RESPONSE.to_vec()
+    }
+}
+
+/// 応答を親へ返す。応答方向なのでハング打ち切りの旗を付けず上限時間のみ。
+fn send_response(s: &HelperShared, self_hwnd: HWND, what: &str, payload: &[u8]) -> bool {
+    match send_copydata_response(
+        hwnd_from_u32(s.parent_hwnd),
+        self_hwnd,
+        MsgTag::Response,
+        payload,
+        REPLY_TIMEOUT,
+    ) {
+        Ok(()) => true,
+        Err(e) => {
+            log_response_send_failure(what, &e);
+            false
+        }
+    }
+}
+
+/// LOAD の腕: 受信窓を読み、送りの列と `RelayHost` を組んで SHIORI を読み、流し切ってから読んだ口を返す。
+/// 送りの列は v4 のときだけ残す。
+fn load(s: &HelperShared, self_hwnd: HWND, payload: &[u8]) -> LoadAck {
+    let inbox = frames::decode_load_params(payload).ok().flatten();
+    if inbox.is_none() && !payload.is_empty() {
+        helper_log(&format!(
+            "[helper] LOAD に受信窓が無い（中身 {} バイト）: 問い合わせは 500・post と log はこの行に残す",
+            payload.len()
+        ));
+    }
+    let self_u32 = u32::from_le_bytes(encode_hwnd_le(self_hwnd));
+    let uplink = inbox.map(|h| Uplink::start(self_u32, h, s.query_timeout + UPLINK_MARGIN));
+    let relay = RelayHost::new(
+        self_u32,
+        inbox,
+        Arc::clone(&s.query),
+        uplink.as_ref().map(Uplink::sender),
+        s.query_timeout,
+    );
+    // 絶対 DLL パス（DLL 検索パスの曖昧さを避ける）。
+    let dll_path = s.load_dir.join(&s.shiori_name);
+    let result = {
+        let _call = InDllCall::enter(&s.in_dll_call);
+        ShioriEngine::load(&dll_path, &s.load_dir, relay)
+    };
+    let ack = match result {
+        Ok((engine, ack)) => {
+            *s.engine.borrow_mut() = Some(engine);
+            s.loaded.set(Some(ack));
+            ack
+        }
+        Err(e) => {
+            // Discover の失敗は engine が書いている。
+            if !matches!(e, EngineLoadError::Discover(_)) {
+                helper_log(&format!("[helper] LOAD 失敗（ack 0）: {e:?}"));
+            }
+            LoadAck::Failed
+        }
+    };
+    if let Some(u) = &uplink {
+        flush(u);
+    }
+    if ack == LoadAck::V4 {
+        *s.uplink.borrow_mut() = uplink;
+    }
+    ack
+}
+
 /// WndProc 本体。RESPONSE の宛先は起動時に決まった `parent_hwnd`、送信元は `self_hwnd`。
 /// 1 通返したらそれ以上の跨プロセス `SendMessage` は発行しない（循環待ちを作らない）。
 fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Option<LRESULT> {
+    if msg.msg == WM_NULL {
+        pump(s);
+        return None;
+    }
     if msg.msg != WM_COPYDATA {
         return None; // None を返すと lib が DefWindowProc へ回す。
     }
@@ -230,108 +361,96 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
 
     match classify_inbound(dw_data, declared_len, payload) {
         InboundAction::Reply(request_bytes) => {
-            // 再入規律: `s.proxy` の borrow は同期の FFI `proxy.request` の間は持ってよいが、
-            // RESPONSE 返送（ブロッキング SMTO で WndProc が再入しうる）へは持ち越さない。
             s.requests_handled.set(s.requests_handled.get() + 1);
 
             // DLL の呼び出しの最中（DLL が helper の窓へ送り返した）なら DLL を入れ子に呼ばず 500。
+            // ここでは `engine` を借りない（最中は外側の呼び出しが可変に借りている）。
             let response_bytes: Vec<u8> = if s.in_dll_call.get() {
                 helper_log(
                     "[helper] DLL の呼び出しの最中に REQUEST を受領（DLL を入れ子に呼ばず 500 返送）",
                 );
-                REQUEST_ERROR_RESPONSE.to_vec()
+                error_response(s)
             } else {
-                let guard = s.proxy.borrow();
-                match guard.as_ref() {
-                    Some(proxy) => {
-                        let result = {
-                            let _call = InDllCall::enter(&s.in_dll_call);
-                            proxy.request(&request_bytes)
-                        };
-                        match result {
-                            Ok(bytes) => bytes,
-                            Err(e) => {
-                                helper_log(&format!(
-                                    "[helper] REQUEST 駆動失敗（観測・500 返送）: {e:?}"
-                                ));
-                                REQUEST_ERROR_RESPONSE.to_vec()
-                            }
-                        }
+                let mut guard = s.engine.borrow_mut();
+                match guard.as_mut() {
+                    Some(engine) => {
+                        let _call = InDllCall::enter(&s.in_dll_call);
+                        engine.request(&request_bytes)
                     }
                     None => {
-                        // Load-before-Request は構造的な不変でここへは来ないが、来ても crash させない。
                         helper_log(
-                            "[helper] proxy 未確立で REQUEST 受領（観測・500 返送）: Load-before-Request 不変違反",
+                            "[helper] SHIORI 未確立で REQUEST 受領（観測・500 返送）: Load-before-Request 不変違反",
                         );
-                        REQUEST_ERROR_RESPONSE.to_vec()
+                        error_response(s)
                     }
                 }
             }; // borrow はここで落ちる。以降の送出は borrow を持たない。
+            let poisoned = !s.in_dll_call.get()
+                && s.engine
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(ShioriEngine::is_poisoned);
+            if poisoned {
+                s.exit_code.set(EXIT_POISONED);
+            }
             if finish_deferred_unload(s, self_hwnd, "RESPONSE") {
                 return Some(LRESULT(0));
             }
 
-            // 応答方向なので `send_copydata_response`（ハング打ち切りの旗を付けず上限時間のみ）。
-            let target = hwnd_from_u32(s.parent_hwnd);
-            match send_copydata_response(
-                target,
-                self_hwnd,
-                MsgTag::Response,
-                &response_bytes,
-                REPLY_TIMEOUT,
-            ) {
-                Ok(()) => s.responses_sent.set(s.responses_sent.get() + 1),
-                Err(e) => log_response_send_failure("RESPONSE", &e),
+            if send_response(s, self_hwnd, "RESPONSE", &response_bytes) {
+                s.responses_sent.set(s.responses_sent.get() + 1);
+            }
+            if poisoned {
+                helper_log(
+                    "[helper] SHIORI がパニックした: 応答を返した後に外し、終了コード 3 で終わる",
+                );
+                release(s, false);
+                s.quit_requested.set(true);
+                wake_self(self_hwnd);
+            } else {
+                pump(s);
             }
         }
-        InboundAction::TriggerLoad => {
-            // 再入規律: `s.proxy` の borrow は短命スコープに閉じ、ack 送出（ブロッキング SMTO で WndProc が
-            // 再入しうる）の時には生かしておかない（再入 LOAD の `BorrowMutError` を避ける）。
+        InboundAction::TriggerLoad(load_payload) => {
             s.loads_attempted.set(s.loads_attempted.get() + 1);
 
-            let already = s.proxy.borrow().is_some();
-
-            let ack: u8 = if already {
-                LOAD_ACK_OK
-            } else {
-                // 絶対 DLL パス（DLL 検索パスの曖昧さを避ける）。
-                let dll_path = s.load_dir.join(&s.shiori_name);
-                let result = {
-                    let _call = InDllCall::enter(&s.in_dll_call);
-                    ShioriByteProxy::load(&dll_path, &s.load_dir)
-                };
-                let ack = load_result_to_ack(&result);
-                match result {
-                    Ok(proxy) => {
-                        *s.proxy.borrow_mut() = Some(proxy);
-                    }
-                    Err(e) => {
-                        helper_log(&format!("[helper] LOAD 失敗（観測・ack[0]）: {e:?}"));
-                    }
+            let ack = match s.loaded.get() {
+                Some(ack) => ack,
+                None if s.in_dll_call.get() => {
+                    helper_log(
+                        "[helper] DLL の呼び出しの最中に LOAD を受領（入れ子に読まず ack 0）",
+                    );
+                    LoadAck::Failed
                 }
-                ack
+                None => load(s, self_hwnd, &load_payload),
             };
-            // 最中に UNLOAD が来ていれば、読めた proxy をそのまま閉じ、遅れた ack は送らない。
+            // 最中に UNLOAD が来ていれば、読めた SHIORI をそのまま外し、遅れた ack は送らない。
             if finish_deferred_unload(s, self_hwnd, "load-ack") {
                 return Some(LRESULT(0));
             }
 
-            if ack == LOAD_ACK_OK {
-                s.load_acks_ok.set(s.load_acks_ok.get() + 1);
-            } else {
+            if ack == LoadAck::Failed {
                 s.load_acks_fail.set(s.load_acks_fail.get() + 1);
+            } else {
+                s.load_acks_ok.set(s.load_acks_ok.get() + 1);
             }
-            let target = hwnd_from_u32(s.parent_hwnd);
-            // 応答方向なのでハング打ち切りの旗なし。送出失敗は行に残すだけ（親は timeout で検出する）。
-            if let Err(e) =
-                send_copydata_response(target, self_hwnd, MsgTag::Response, &[ack], REPLY_TIMEOUT)
-            {
-                log_response_send_failure("load-ack", &e);
-            }
+            // 送出失敗は行に残すだけ（親は timeout で検出する）。
+            send_response(s, self_hwnd, "load-ack", &[ack.as_byte()]);
+            pump(s);
         }
+        InboundAction::HostResponse(frame) => match frames::decode_host_reply(&frame) {
+            Ok((seq, status, body)) => {
+                if !s.query.deliver(seq, status, body) {
+                    helper_log(&format!(
+                        "[helper] 待っていない番号 {seq} の HostResponse を捨てた"
+                    ));
+                }
+            }
+            Err(e) => helper_log(&format!("[helper] 壊れた HostResponse を捨てた: {e:?}")),
+        },
         InboundAction::TriggerUnload => {
             s.unloads_handled.set(s.unloads_handled.get() + 1);
-            // DLL の呼び出しの最中なら proxy に触れず（借りの衝突の元を無くす）印だけ立て、後始末は
+            // DLL の呼び出しの最中なら `engine` に触れず（借りの衝突の元を無くす）印だけ立て、後始末は
             // 呼び出しが戻ってから。返事 [1] は先に返す（host は [1] の後に終わりを待つ）。
             let deferred = s.in_dll_call.get();
             if deferred {
@@ -343,16 +462,7 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
                 close_and_request_quit(s);
             }
             // ack[1]＝unload 完了・終了系列に入った。送出失敗は行に残すだけ（親は ack timeout で検出する）。
-            let target = hwnd_from_u32(s.parent_hwnd);
-            if let Err(e) = send_copydata_response(
-                target,
-                self_hwnd,
-                MsgTag::Response,
-                &[LOAD_ACK_OK],
-                REPLY_TIMEOUT,
-            ) {
-                log_response_send_failure("unload-ack", &e);
-            }
+            send_response(s, self_hwnd, "unload-ack", &[UNLOAD_ACK]);
             // posted メッセージで MessageLoop を起こす（sent-message はフィルタに現れない）。
             // 後回しのときは終了要求がまだ無いので、後始末の側で起こす。
             if !deferred {
@@ -382,8 +492,9 @@ impl HelperMessageWindow {
         parent_hwnd: u32,
         load_dir: PathBuf,
         shiori_name: String,
+        query_timeout: Duration,
     ) -> Result<Self, String> {
-        let shared = HelperShared::new(parent_hwnd, load_dir, shiori_name);
+        let shared = HelperShared::new(parent_hwnd, load_dir, shiori_name, query_timeout);
         // Fn（非 FnMut）なので `new` を使う。
         let window = Window::new(
             WindowType::MessageOnly,
@@ -419,6 +530,11 @@ impl HelperMessageWindow {
         self.window.state().quit_requested.get()
     }
 
+    /// `run` が返す終了コード（SHIORI がパニックした後は 3）。
+    pub(crate) fn exit_code(&self) -> i32 {
+        self.window.state().exit_code.get()
+    }
+
     /// 自窓 HWND（loopback セルフテストからの観測用）。
     #[cfg(test)]
     fn hwnd(&self) -> HWND {
@@ -449,3 +565,7 @@ mod loopback_tests;
 #[cfg(all(test, target_arch = "x86"))]
 #[path = "window_response_flavor_hung_cage_tests.rs"]
 mod response_flavor_hung_cage_tests;
+
+#[cfg(test)]
+#[path = "window_v4_tests.rs"]
+mod v4_tests;

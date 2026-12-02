@@ -1,10 +1,11 @@
 //! 試験用の v4 DLL と従来の口の偽の DLL を `ShioriEngine` で直に読む試験（x64 と i686 の両方で走る）。
 
 use super::*;
-use crate::proxy_test_support::TestRoot;
+#[cfg(not(target_arch = "x86"))]
+use crate::proxy_test_support::native_legacy_testdll;
+use crate::proxy_test_support::{TestRoot, v4_copy};
 use crate::relay_host::QuerySlot;
 use shiori_host32_ipc::frames::{V4Method, decode_v4_reply, encode_v4_call};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,15 +17,6 @@ fn relay() -> RelayHost {
         None,
         Duration::from_millis(100),
     )
-}
-
-/// 新しい根へ試験用の v4 DLL を `file_name` で写す。返り値は（根、写した DLL、末尾に区切りを足した根の文字列）。
-fn v4_copy(tag: &str, file_name: &str) -> (TestRoot, PathBuf, String) {
-    let root = TestRoot::new(tag);
-    let dll = root.path().join(file_name);
-    std::fs::copy(shiori_v4::locate_built_dll(), &dll).expect("copy shiori_v4.dll into load_dir");
-    let dir = format!("{}\\", root.path().display());
-    (root, dll, dir)
 }
 
 fn load_v4(tag: &str) -> (TestRoot, ShioriEngine, String) {
@@ -130,23 +122,6 @@ fn v4_load_failure_does_not_fall_back_to_the_legacy_entries() {
         Err(e) => panic!("expected LoadFailed, got {e:?}"),
         Ok((_, ack)) => panic!("_loadfail loaded as {ack:?}"),
     }
-}
-
-/// 今の機械の arch で建てた従来の口だけの偽の DLL（`shiori.dll`）。無ければ建て方を書いて panic する。
-#[cfg(not(target_arch = "x86"))]
-fn native_legacy_testdll() -> PathBuf {
-    let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..\\..\\target");
-    ["debug", "release"]
-        .iter()
-        .map(|profile| target.join(profile).join("shiori.dll"))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| {
-            panic!(
-                "shiori.dll for this machine's arch not found under {}. Build it first: \
-                 `cargo build -p shiori-host32-testdll`",
-                target.display()
-            )
-        })
 }
 
 #[cfg(not(target_arch = "x86"))]

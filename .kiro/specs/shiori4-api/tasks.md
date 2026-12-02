@@ -54,7 +54,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard — 上限で戻ったときだけ持ち主を手放す新しい送りの枝を組む_
   - _Requirements: 5.4, 10.2_
 
-- [ ] 3. helper の中身（読み分け・中継・送りの列・窓）
+- [x] 3. helper の中身（読み分け・中継・送りの列・窓）
 - [x] 3.1 helper を lib と bin に分け、試験のプロセスから回せる入口を出す
   - `shiori-host32-helper` の `Cargo.toml` を `[lib]` と `[[bin]]`（bin の名前は今の `shiori-host32-helper` のまま）の 2 つにする
   - `lib.rs` に `HelperParams`（`parent_hwnd`・`load_dir`・`shiori_name`・`query_timeout`）と `run(HelperParams) -> i32` を置く。`main.rs` は標準の取っ手の受け継ぎを落とし、引数と環境から `HelperParams` を作って `std::process::exit(run(params))` するだけにする
@@ -100,7 +100,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 1.3_
   - _Dispatch: standard — 3 種類の口の持ち分けと取っ手の受け渡しを組む_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 4.1, 4.2, 4.3, 4.4, 4.5, 6.4_
-- [ ] 3.7 helper の窓の札ごとの腕を v4 の道に広げる
+- [x] 3.7 helper の窓の札ごとの腕を v4 の道に広げる
   - 窓の状態の `proxy` を `engine: RefCell<Option<ShioriEngine>>` に替え、`loaded: Cell<Option<LoadAck>>`・`query: Arc<QuerySlot>`・`uplink: RefCell<Option<Uplink>>` を足す
   - LOAD: 中身から受信窓を読む → `Uplink::start` と `RelayHost` → `ShioriEngine::load` → `flush`（成功でも失敗でも）→ v4 でなければ `Uplink` を落とす → 読んだ口の ack。読んだ後の LOAD は読んだときの ack（冪等）。ほかの長さの中身は受信窓なしとして `[helper]` の行に残す
   - REQUEST は今の `in_dll_call` の見張りのまま（最中の REQUEST へ返す 500 は v4 なら v4 の枠）・応答を送り終えたら `pump`。HOST_RESPONSE（新）は番号が合えば受け皿へ、合わなければ記録して捨て、相手へは送らない。`WM_NULL` を受けたら `pump`（`in_dll_call` の間は呼ばない）
@@ -270,3 +270,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 別スレッドへの `SendMessageTimeoutW` が上限で戻ったとき、受け手がまだ配り始めていなければ OS が取り消し、後から配られない（実測）。後から読まれるのは上限の時点で受け手の手続きが始まっていた場合だけ。「上限で戻った送りの後で受け手が配っても中身が同じ」の試験は、受け手を手続きの中で止め、送りの上限をスレッドの立ち上がりの揺れより十分長く（1s）取って組む（`send_timeout_tests.rs` の `DETACHED_SEND_TIMEOUT`）。design.md の該当の記述（125 行付近）はこの事実と食い違う。
 - `Uplink::start` の送りの上限は呼び手が渡す。3.5／3.7 で配線するとき「問い合わせの上限＋5s」を渡すこと。
 - 3.7 の LOAD の腕では `EngineLoadError` の Open／Legacy の失敗を `[helper]` の行に残す（engine は Discover の失敗だけを行に書く）。`tools/test-all.ps1` に段 `build x64 test dll` を足したので、8.3 で段を足すときは見出しの番号を振り直し、kiro-complete の段の一覧も合わせる。
+- 3.7 の後、emo2 の `pasta.dll`（`shiori_get_api` を持つ）は v3 互換モードで読まれ ack 3 を返す。親が ack 3／4 を読む 8.2 までは、kanade の `real_helper_test`（`HOST32_PASTA_DLL` つき）と emo2 の実機の起動が `ack [1] を返さなかった: [3]` で赤になる（設計どおりの途中の状態）。この 2 つの確かめは 8.2 の完了の姿（排他テストの机で 1 回ずつ）と 10.2 へ移した。

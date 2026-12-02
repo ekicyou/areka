@@ -130,3 +130,29 @@ pub(crate) fn resolve_loadu_testdll() -> PathBuf {
         target_root.display()
     );
 }
+
+/// 新しい根へ試験用の v4 DLL を `file_name` で写す。返り値は（根、写した DLL、末尾に区切りを足した根の文字列）。
+pub(crate) fn v4_copy(tag: &str, file_name: &str) -> (TestRoot, PathBuf, String) {
+    let root = TestRoot::new(tag);
+    let dll = root.path().join(file_name);
+    std::fs::copy(shiori_v4::locate_built_dll(), &dll).expect("copy shiori_v4.dll into load_dir");
+    let dir = format!("{}\\", root.path().display());
+    (root, dll, dir)
+}
+
+/// 今の機械の arch で建てた従来の口だけの偽の DLL（`shiori.dll`）。無ければ建て方を書いて panic する。
+#[cfg(not(target_arch = "x86"))]
+pub(crate) fn native_legacy_testdll() -> PathBuf {
+    let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..\\..\\target");
+    ["debug", "release"]
+        .iter()
+        .map(|profile| target.join(profile).join("shiori.dll"))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "shiori.dll for this machine's arch not found under {}. Build it first: \
+                 `cargo build -p shiori-host32-testdll`",
+                target.display()
+            )
+        })
+}
