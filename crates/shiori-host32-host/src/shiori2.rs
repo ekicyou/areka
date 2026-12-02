@@ -16,15 +16,18 @@ pub enum ShioriVersion {
     Shiori3,
     /// SHIORI/2.x の書き方で話す（細かい版は区別しない）。
     Shiori2,
+    /// SHIORI4 の枠で話す（文字コードは UTF-8 固定）。
+    Shiori4,
 }
 
 impl ShioriVersion {
-    /// 記録に書く綴り（"SHIORI/3.0"／"SHIORI/2.x"）。
+    /// 記録に書く綴り（"SHIORI/3.0"／"SHIORI/2.x"／"SHIORI4"）。
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             ShioriVersion::Shiori3 => "SHIORI/3.0",
             ShioriVersion::Shiori2 => "SHIORI/2.x",
+            ShioriVersion::Shiori4 => "SHIORI4",
         }
     }
 }

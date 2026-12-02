@@ -63,6 +63,12 @@ pub enum ShioriError {
         /// `ErrorDescription` ヘッダ（存在する場合）。
         error_description: Option<String>,
     },
+    /// SHIORI4 の呼び出しが負の状態を返した（`SHIORI_E_*`・例: SHIORI の中の panic）。
+    #[error("SHIORI4 ABI error status {status}")]
+    Abi {
+        /// 呼び出しの戻り値の状態（負）。
+        status: i32,
+    },
 }
 
 /// `Status` の表示に添える ` (ErrorLevel: x, ErrorDescription: y)`（どちらも無ければ空）。

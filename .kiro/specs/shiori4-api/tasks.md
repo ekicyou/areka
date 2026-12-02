@@ -148,7 +148,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard — 設計が並べた試験の組を実際の窓とスレッドで組む_
   - _Requirements: 2.3, 5.4, 5.5, 5.8, 6.1, 6.2, 6.3, 10.2_
 
-- [ ] 6. 親の v4 の線の形
+- [x] 6. 親の v4 の線の形
 - [x] 6.1 (P) SHIORI/3.0 の要求の組み立てと応答の読みから共有の部分を取り出す
   - `shiori3.rs` の `build_request` から開始行と Charset の後のヘッダの並びを `push_header_lines` に、応答のヘッダの読みを `read_header_fields` に取り出す。出るバイト列は変えない
   - `Method` の説明に残る `IShiori` の語を、今の道（kanade の窓口と helper の道）の言葉に書き直す
@@ -156,7 +156,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Boundary: shiori3_
   - _Dispatch: mechanical — 取り出す範囲と書き直しの向きを設計が与え、バイト列は変えない_
   - _Requirements: 3.1, 9.1, 9.4_
-- [ ] 6.2 v4 の要求の組み立てと応答の読みを足し、版で分かれる 2 か所に腕を足す
+- [x] 6.2 v4 の要求の組み立てと応答の読みを足し、版で分かれる 2 か所に腕を足す
   - `shiori4.rs` に `build_request`（呼び方 1 バイト＋`push_header_lines` の結果・`charset` は見ない・`replaced` は 0）と `parse_response`（短い・状態が `u16` に入らない・UTF-8 でない → `ShioriError::Parse`、負 → `ShioriError::Abi { status }`、ほかは `read_header_fields(.., "Value")` で `ParsedResponse`）を置く
   - `crates/shiori-host32-host/src/shiori2.rs` の `ShioriVersion` に `Shiori4`（`as_str` は `"SHIORI4"`）、`error.rs` に `ShioriError::Abi { status: i32 }` を足し、`client.rs` の `encode_for`／`parse_for` に腕を 1 つずつ足す
   - `client.rs` の冒頭の「型シーム」の節・`Shiori3Client` の doc の同じ節・末尾の 2 行を消し、「版で分かれるのは `encode_for`／`parse_for` の 2 か所で、v4 は `shiori4.rs` の枠を使う。kanade は `ShioriBackend` 越しに版を知らずに呼ぶ」と書く（要件の番号の注釈も消す）
@@ -272,3 +272,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 3.7 の LOAD の腕では `EngineLoadError` の Open／Legacy の失敗を `[helper]` の行に残す（engine は Discover の失敗だけを行に書く）。`tools/test-all.ps1` に段 `build x64 test dll` を足したので、8.3 で段を足すときは見出しの番号を振り直し、kiro-complete の段の一覧も合わせる。
 - 3.7 の後、emo2 の `pasta.dll`（`shiori_get_api` を持つ）は v3 互換モードで読まれ ack 3 を返す。親が ack 3／4 を読む 8.2 までは、kanade の `real_helper_test`（`HOST32_PASTA_DLL` つき）と emo2 の実機の起動が `ack [1] を返さなかった: [3]` で赤になる（設計どおりの途中の状態）。この 2 つの確かめは 8.2 の完了の姿（排他テストの机で 1 回ずつ）と 10.2 へ移した。
 - v4_inproc の unload の試験は、試験側の post のふさぎ（1.5s）と helper の流し切りの上限（2s）の差に頼っている。揺れたらまずここを見る。panic の応答は helper が作る 500 ではなく shiori4 が返す `SHIORI_E_PANIC`（-3）で、親が読むのは 6.2
+- 6.2 の後、`client.rs` の `parse_for` は `ShioriError::Abi`（v4 の負の状態）でも `shiori_response_unreadable` を error で書く（共通の `inspect_err`）。8.2 で v4 の道をつなぐときに、Abi は別の記録にするか Parse だけに絞る

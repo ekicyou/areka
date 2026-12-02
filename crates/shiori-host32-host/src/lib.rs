@@ -43,6 +43,7 @@ pub mod process_host;
 pub mod request_headers;
 pub mod shiori2;
 pub mod shiori3;
+pub mod shiori4;
 /// `Child` を持たないスレッドから helper を終わらせる取っ手（`TerminateProcess` の呼び出しをここへまとめる）。
 mod terminator;
 

@@ -30,11 +30,9 @@
 //! あり、下流 `kanade` が channel で結果を別スレッドへ渡せる。同期ブロッキングは
 //! 許容される（`SMTO_ABORTIFHUNG` ＋ 実効 timeout で有限復帰）。
 //!
-//! # 型シーム（実装しない）
-//! IShiori（`IShiori::Get(HSTRING)→HSTRING`）への写像点は doc ＋ コメント署名で示すに留め、
-//! 実装しない。`SHIORI_S_PENDING`（遅延応答）も塞がず型シームとする。HSTRING⇄バイト
-//! 変換はプロセス境界を跨がない（HGLOBAL=32bit ローカル・HSTRING=x64 ローカル）。
-//! 詳細は [`Shiori3Client`] の型シーム節を参照。
+//! # 版で分かれる所
+//! 版で分かれるのは `encode_for`／`parse_for` の 2 か所で、v4 は `shiori4.rs` の枠を使う。
+//! kanade は `ShioriBackend` 越しに版を知らずに呼ぶ。
 //!
 //! # 失敗経路のログ規律
 //! 失敗は握り潰さず必ず `Err(RequestError::..)` として surface する。transport／parse の
@@ -52,6 +50,7 @@ use crate::process_host::request_timeout_from_env;
 use crate::request_headers::{RequestHeaders, ValueReply, request_of};
 use crate::shiori2::{self, ShioriVersion, VersionVerdict};
 use crate::shiori3::{Method, ParsedResponse, ShioriRequest, build_request, parse_response};
+use crate::shiori4;
 
 /// 送出ヘッダ `Sender` の既定値。
 ///
@@ -68,15 +67,6 @@ const DEFAULT_SENDER: &str = "areka";
 /// # 借用と `!Send`
 /// `&'a ParentMessageWindow` を借用する。窓は `!Send` ゆえ client も `!Send`（専用スレッド駆動
 /// 前提）。ただし `get`／`notify` の引数・戻り値はすべて `Send`。
-///
-/// # 型シーム（実装しない）
-/// IShiori への写像点は下記コメント署名で示すのみ（実装しない）:
-/// ```text
-/// // --- 型シーム（実装しない・要件 4.6）: IShiori::Get への写像点を型で示す ---
-/// // fn onto_ishiori_get(input: &HSTRING) -> Result<GetOutcome, HRESULT>;  // seam only
-/// //   - HSTRING⇄バイト変換はプロセス境界を跨がない（HGLOBAL=32bit ローカル・HSTRING=x64 ローカル）。
-/// //   - SHIORI_S_PENDING（遅延応答）は塞がず型シームに留める。
-/// ```
 pub struct Shiori3Client<'a> {
     /// HELLO ハンドシェイク済みの親メッセージ窓（送信経路）。窓所有スレッド上で借用する。
     window: &'a ParentMessageWindow,
@@ -270,9 +260,6 @@ impl<'a> Shiori3Client<'a> {
             None => Duration::MAX,
         }
     }
-
-    // --- 型シーム（実装しない）: IShiori::Get への写像点を型で示す ---
-    // fn onto_ishiori_get(input: &HSTRING) -> Result<GetOutcome, HRESULT>;  // seam only
 }
 
 /// 1 往復の**前半**: 版の符号化器で要求を組み、置換を記録する。
@@ -300,6 +287,7 @@ fn encode_for(
             };
             encoded
         }
+        ShioriVersion::Shiori4 => shiori4::build_request(req),
     };
     negotiator.note_request(req.id, encoded.replaced);
     Some(encoded.bytes)
@@ -326,6 +314,7 @@ fn parse_for(
         ShioriVersion::Shiori2 => {
             shiori2::parse_response(resp, policy, req.method, req.id, is_resource)
         }
+        ShioriVersion::Shiori4 => shiori4::parse_response(resp),
     }
     .inspect_err(|_| {
         let line = resp
