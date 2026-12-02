@@ -10,6 +10,7 @@
 //! - 写し: [`copy_testdll_into_unique_target_dir`]。新しい根へ偽の DLL を `shiori.dll` として写す。
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// ワークスペースのルート（`CARGO_MANIFEST_DIR` = `crates/shiori-host32-helper` の 2 つ上）。
@@ -98,4 +99,34 @@ pub(crate) fn copy_testdll_into_unique_target_dir(name: &str) -> (TestRoot, Path
     let dll = root.path().join("shiori.dll");
     std::fs::copy(resolve_testdll(), &dll).expect("copy shiori.dll into load_dir");
     (root, dll)
+}
+
+/// `shiori_loadu.dll` を読むテスト同士の直列化（記録の env がプロセス全体で 1 つのため。汚染ロックは無視して継続）。
+pub(crate) static LOADU_SERIAL: Mutex<()> = Mutex::new(());
+
+/// 2 本目の偽 DLL `shiori_loadu.dll` の所在。env `HOST32_TESTDLL_LOADU_DLL` → i686 の debug／release
+/// 成果物 → 無ければ先ビルドの命令を書いて panic（黙って飛ばさない）。
+pub(crate) fn resolve_loadu_testdll() -> PathBuf {
+    if let Ok(p) = std::env::var("HOST32_TESTDLL_LOADU_DLL") {
+        let path = PathBuf::from(p);
+        assert!(
+            path.is_file(),
+            "HOST32_TESTDLL_LOADU_DLL={} が実ファイルでない",
+            path.display()
+        );
+        return path;
+    }
+    let target_root = i686_target_base();
+    for profile in ["debug", "release"] {
+        let candidate = target_root.join(profile).join("shiori_loadu.dll");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    panic!(
+        "shiori_loadu.dll が見つからない。まず PowerShell で \
+         `cargo build -p shiori-host32-testdll-loadu --target i686-pc-windows-msvc` を実行するか、\
+         env HOST32_TESTDLL_LOADU_DLL に絶対パスを設定すること。探索した base: {}",
+        target_root.display()
+    );
 }

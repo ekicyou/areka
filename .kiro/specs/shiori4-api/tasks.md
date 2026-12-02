@@ -92,7 +92,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: 窓を使う小さな試験か `QuerySlot` の試験で、番号の合わない答えを捨てる・答えなしで 500 になる・受信窓なしで 500 と記録になることが表明され、`cargo test -p shiori-host32-helper relay` が緑
   - _Dispatch: standard — 上流の Host の契約を中継の働きで満たす_
   - _Requirements: 5.1, 5.4, 5.5, 5.9_
-- [ ] 3.6 読んだ口ごとの SHIORI を 1 つの型で持つエンジンを作る
+- [x] 3.6 読んだ口ごとの SHIORI を 1 つの型で持つエンジンを作る
   - `engine.rs` に `ShioriEngine`（`V4`・`V3`・`Legacy`）と `load`・`request`・`pump`・`is_poisoned`・`close` を置く。`ShioriByteProxy::open` で開いた取っ手を `libloading` の Windows の型で包み、`GhostRuntime::from_library` → `V3Runtime::from_library` の順に渡し、判定は `discover` に従う。従来の口なら `into_raw` で取っ手に戻して `from_module` に渡す（2 回開かない）。取っ手の型の写しはこのファイルだけに閉じる
   - `load_dir` は `Path` のまま `from_library` に渡す。`request` は V4 で `decode_v4_call` → request／notify → `encode_v4_reply`（負の状態はその状態と空の本文・壊れた枠は 500）、V3 で全文の往復、Legacy は今のまま。応答は呼び出しの中で `Vec<u8>` に写す。V3・Legacy では `RelayHost` を作らない
   - helper の `Cargo.toml` の dev に試験用の v4 DLL を足し、`engine_tests.rs`（x64 と i686 の段の両方で走る）で: ack が v4・`OnBoot` の往復・notify・`OnTestBadUtf8` の本文がバイト列のまま・`OnTestDir` が渡した形のパス（絶対・区切り・末尾の区切り）・`_v3` の写しで v3 互換モード・`_loadfail` で失敗して従来の口へ進まない・今の機械の arch で従来の口だけの DLL が失敗・x86 で `shiori.dll`・`shiori_loadu.dll` が今どおり読める
@@ -269,3 +269,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - `OnTestPostFromThread` のスレッドは join しない。unload 直後の FreeLibrary で揺れたら `TestGhost` に JoinHandle を持たせて Drop で join する。
 - 別スレッドへの `SendMessageTimeoutW` が上限で戻ったとき、受け手がまだ配り始めていなければ OS が取り消し、後から配られない（実測）。後から読まれるのは上限の時点で受け手の手続きが始まっていた場合だけ。「上限で戻った送りの後で受け手が配っても中身が同じ」の試験は、受け手を手続きの中で止め、送りの上限をスレッドの立ち上がりの揺れより十分長く（1s）取って組む（`send_timeout_tests.rs` の `DETACHED_SEND_TIMEOUT`）。design.md の該当の記述（125 行付近）はこの事実と食い違う。
 - `Uplink::start` の送りの上限は呼び手が渡す。3.5／3.7 で配線するとき「問い合わせの上限＋5s」を渡すこと。
+- 3.7 の LOAD の腕では `EngineLoadError` の Open／Legacy の失敗を `[helper]` の行に残す（engine は Discover の失敗だけを行に書く）。`tools/test-all.ps1` に段 `build x64 test dll` を足したので、8.3 で段を足すときは見出しの番号を振り直し、kiro-complete の段の一覧も合わせる。

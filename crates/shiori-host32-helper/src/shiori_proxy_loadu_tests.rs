@@ -6,9 +6,8 @@
 //! 群 D（i686 限定）: 2 本目の偽 DLL `shiori_loadu.dll` を実際に読む 2 本。
 
 use super::*;
-use crate::proxy_test_support::{TestRoot, i686_target_base};
+use crate::proxy_test_support::{LOADU_SERIAL, TestRoot, resolve_loadu_testdll};
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 // ---------------------------------------------------------------------
 // 群 A: 入口の選択の判断表 4 行（x64 常時）
@@ -156,42 +155,12 @@ fn init_entry_name_is_fixed_word() {
 // 群 D: 2 本目の偽 DLL を i686 で実際に読む
 // ---------------------------------------------------------------------
 // env `HOST32_TESTDLL_LOADU_*` はプロセス global。`mod tests` の fixture の env とは重ならないので
-// `TESTDLL_SERIAL` とは共用せず、群 D の 2 本だけを自前の mutex で直列化する。
-
-/// 群 D の直列化（汚染ロックは無視して継続）。
-static LOADU_SERIAL: Mutex<()> = Mutex::new(());
+// `TESTDLL_SERIAL` とは共用せず、`shiori_loadu.dll` を読むテストだけを `LOADU_SERIAL` で直列化する。
 
 /// 記録ファイルのパスを fixture へ渡す env（テスト専用）。
 const ENV_LOADU_RECORD: &str = "HOST32_TESTDLL_LOADU_RECORD";
 /// `loadu` の偽返却を注入する env（テスト専用）。
 const ENV_LOADU_FAIL: &str = "HOST32_TESTDLL_LOADU_FAIL";
-
-/// 2 本目の偽 DLL `shiori_loadu.dll` の所在。env `HOST32_TESTDLL_LOADU_DLL` → i686 の debug／release
-/// 成果物 → 無ければ先ビルドの命令を書いて panic（黙って飛ばさない）。
-fn resolve_loadu_testdll() -> PathBuf {
-    if let Ok(p) = std::env::var("HOST32_TESTDLL_LOADU_DLL") {
-        let path = PathBuf::from(p);
-        assert!(
-            path.is_file(),
-            "HOST32_TESTDLL_LOADU_DLL={} が実ファイルでない",
-            path.display()
-        );
-        return path;
-    }
-    let target_root = i686_target_base();
-    for profile in ["debug", "release"] {
-        let candidate = target_root.join(profile).join("shiori_loadu.dll");
-        if candidate.is_file() {
-            return candidate;
-        }
-    }
-    panic!(
-        "shiori_loadu.dll が見つからない。まず PowerShell で \
-         `cargo build -p shiori-host32-testdll-loadu --target i686-pc-windows-msvc` を実行するか、\
-         env HOST32_TESTDLL_LOADU_DLL に絶対パスを設定すること。探索した base: {}",
-        target_root.display()
-    );
-}
 
 /// 既定コードページ（CP932 等）に無い字 `😀` を名前に含むテストの根を `load_dir` として作り、記録と偽返却の
 /// env を設定して `ShioriByteProxy::load` を 1 回呼ぶ。戻りは (load の結果の Ok/Err, 記録の中身, load_dir)。

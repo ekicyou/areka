@@ -14,6 +14,9 @@ shiori-host32-ipc = { path = "../shiori-host32-ipc" }
 wintf-winmsg-executor = { workspace = true }
 shiori4_host = { workspace = true }
 
+[dev-dependencies]
+shiori-host32-testdll-v4 = { path = "../shiori-host32-testdll-v4" }
+
 [dependencies.windows]
 workspace = true
 features = [

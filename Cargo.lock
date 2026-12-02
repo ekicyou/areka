@@ -2164,6 +2164,7 @@ name = "shiori-host32-helper"
 version = "0.1.0"
 dependencies = [
  "shiori-host32-ipc",
+ "shiori-host32-testdll-v4",
  "shiori4_host",
  "windows",
  "wintf-winmsg-executor",

@@ -37,7 +37,7 @@ const LOAD_ACK_FAIL: u8 = 0;
 ///
 /// echo でも空でもなく error status の SHIORI/3.0 応答にして、host の codec が SHIORI エラーと
 /// 読めるようにする。新しい `MsgTag` は足さない。
-const REQUEST_ERROR_RESPONSE: &[u8] = b"SHIORI/3.0 500 Internal Server Error\r\n\r\n";
+pub(crate) const REQUEST_ERROR_RESPONSE: &[u8] = b"SHIORI/3.0 500 Internal Server Error\r\n\r\n";
 
 /// 応答（`MsgTag::Response`）の送出の失敗を、生の last error と一緒に行へ残す。
 ///
