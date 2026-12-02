@@ -170,9 +170,9 @@ pub struct Pattern {
     pub index: u32,
     /// 描画メソッド（method）の原文（意味解釈は下流・`DrawMethod` 参照）。
     pub method: DrawMethod,
-    /// 参照 surface ID。負値はレイヤクリア/停止センチネル（下流解釈）。
+    /// 参照 surface ID。負値はレイヤクリア/停止センチネル（下流解釈）。`import` では欄 2 を読まない（0）。
     pub surface_id: i64,
-    /// 欄 2 の原文（`(` で始まる並びは `)` まで継ぎ直した原文）。8 語の相手の欄として下流が読む。
+    /// 欄 2 の原文（`(` で始まる並びは `)` まで継ぎ直した原文）。8 語の相手の欄として下流が読む。`import` では画像のファイル名。
     pub target: String,
     /// WAIT（ミリ秒・値保持のみ）。
     pub wait: u32,

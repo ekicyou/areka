@@ -35,7 +35,11 @@ mod bind_steps;
 mod budget;
 pub mod composed;
 pub mod film;
+pub mod import;
 pub use film::{FilmSheet, FilmSheets, FilmSkip, FilmSkipReason};
+pub use import::{
+    FirstFrameReason, ImportIssue, ImportIssueKind, ImportKey, ImportSheet, ImportTable, ImportUse,
+};
 pub mod nesting;
 pub mod normalized;
 pub mod pattern;
@@ -47,7 +51,7 @@ pub use nesting::{
     is_always_interval, rest_index,
 };
 pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
-pub use pattern::{Cell, PatternFrame, PatternState};
+pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
 pub use world::{

@@ -308,6 +308,7 @@ pub(super) fn compose_key_hash(surface_id: u32, binds: &BindSet, pattern: &Patte
             match cell {
                 Cell::Frame(frame) => hash_frame(frame, &mut hasher),
                 Cell::Picture(picture) => picture.hash(&mut hasher),
+                Cell::Imported(frame) => frame.hash(&mut hasher),
                 Cell::Rest | Cell::Blank => {}
             }
         }

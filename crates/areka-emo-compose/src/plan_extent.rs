@@ -4,6 +4,7 @@ use areka_emo_atlas::AtlasTable;
 use areka_parsers::shell::{Animation, Interval};
 
 use super::{Extent, is_bind_interval, surface_and_binding};
+use crate::import::{ImportKey, ImportUse};
 use crate::nesting::{ElementKind, is_always_interval};
 use crate::outline_walk::{Memo, Outline, Scratch, Step, walk};
 use crate::pattern_word::{PatternWord, pattern_word};
@@ -185,13 +186,36 @@ pub(crate) fn compute_extent_limited(
                 // `bind+random` は今のまま番号の最も小さい 1 つ（pattern0 の無い再生のコマも大きさに数える）。
                 let all =
                     is_always_interval(&anim.interval) || matches!(anim.interval, Interval::Bind);
-                let patterns = if all {
-                    &anim.patterns[..]
-                } else {
-                    let pattern0 = anim.patterns.iter().min_by_key(|p| p.index);
-                    pattern0.map_or(&[][..], std::slice::from_ref)
-                };
-                for pattern in patterns {
+                let mut patterns: Vec<_> = anim.patterns.iter().enumerate().collect();
+                if !all {
+                    patterns.retain(|(i, _)| {
+                        anim.patterns
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, p)| p.index)
+                            .is_some_and(|(j, _)| j == *i)
+                    });
+                }
+                for (position, pattern) in patterns {
+                    if pattern_word(pattern.method.as_str()) == PatternWord::Import {
+                        let key = ImportKey {
+                            surface,
+                            animation: anim.id,
+                            position,
+                        };
+                        if let Some(ImportUse::Sheet(parent)) = world.import_table().row(key)
+                            && let Some(sheet) = world.import_table().sheet(parent)
+                        {
+                            let (w, h) = sheet.original;
+                            Outline::merge(
+                                &mut max,
+                                Some((w as i64, h as i64)),
+                                pattern.x,
+                                pattern.y,
+                            );
+                        }
+                        continue;
+                    }
                     // センチネル（非描画）は外形に寄与しない（ops 経路と一致）。欄 2 が animation の
                     // 番号になる 7 語（`start` 等）の先は面ではなく、`move` はサーフェスの番号を無視する
                     // （ukadoc）ので数えない（8 語のどれでもない語だけが面を描く）。
@@ -238,3 +262,7 @@ mod film_tests;
 #[cfg(test)]
 #[path = "plan_extent_offset_tests.rs"]
 mod offset_tests;
+
+#[cfg(test)]
+#[path = "plan_extent_import_tests.rs"]
+mod import_tests;

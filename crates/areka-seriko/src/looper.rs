@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use areka_emo_compose::{BindSet, PatternFrame, PatternState};
+use areka_emo_compose::{BindSet, ImportFrame, PatternFrame, PatternState};
 use areka_sakura::{ActorKey, TalkCue};
 use dola::cue::OriginNotice;
 use dola::{TimePoint, TimeSpan};
@@ -157,16 +157,38 @@ pub(crate) struct LoopRuntime {
     shifts: Shifts,
 }
 
-/// 表の描くコマ 1 枚を合成へ渡すコマにする（一番上と部品で共有）。
+/// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
+/// サーフェスを指すコマは今までの欄。
 ///
 /// 一番上も部品も描くコマ（[`crate::timeline::visible_frame`] の答え・`always` は
 /// [`crate::timeline::always_visible`] の答え）だけを渡す（働きのコマの `surface_id` は絵でない）。
-pub(crate) fn pattern_frame(f: &LoopFrame) -> PatternFrame {
-    PatternFrame {
+pub(crate) fn put_frame(
+    pattern: &mut PatternState,
+    part: Option<u32>,
+    animation_id: u32,
+    f: &LoopFrame,
+) {
+    if let Some(picture) = f.picture {
+        let frame = ImportFrame {
+            picture,
+            x: f.x,
+            y: f.y,
+        };
+        match part {
+            None => pattern.set_import(animation_id, frame),
+            Some(p) => pattern.set_part_import(p, animation_id, frame),
+        }
+        return;
+    }
+    let frame = PatternFrame {
         surface_id: f.surface_id as u32,
         method: f.method.clone(),
         x: f.x,
         y: f.y,
+    };
+    match part {
+        None => pattern.set(animation_id, frame),
+        Some(p) => pattern.set_part(p, animation_id, frame),
     }
 }
 
@@ -838,6 +860,12 @@ mod calls_tests;
 #[path = "looper_film_count_tests.rs"]
 mod film_count_tests;
 #[cfg(test)]
+#[path = "looper_import_frame_tests.rs"]
+mod import_frame_tests;
+#[cfg(test)]
+#[path = "looper_import_tests.rs"]
+mod import_tests;
+#[cfg(test)]
 #[path = "looper_mouth_tests.rs"]
 mod mouth_tests;
 #[cfg(test)]
@@ -873,3 +901,6 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "looper_trigger_tests.rs"]
 mod trigger_tests;
+#[cfg(test)]
+#[path = "zero_delay_tests.rs"]
+mod zero_delay_tests;
