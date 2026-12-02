@@ -44,6 +44,14 @@ pub enum MsgTag {
     Response = 4,
     /// 親 → helper: SHIORI DLL のアンロードと正常終了の要求（ペイロードなし・helper が ack を返す）。
     Unload = 5,
+    /// 親 → 受信窓: SHIORI からの同期の問い合わせ（通し番号・締め切り・原文）。
+    HostRequest = 6,
+    /// 受信窓 → 親: 問い合わせへの答え（通し番号・状態・本文）。
+    HostResponse = 7,
+    /// helper → 受信窓: SHIORI の post の原文。
+    HostPost = 8,
+    /// helper → 受信窓: SHIORI の log（段階・文）。
+    HostLog = 9,
 }
 
 impl MsgTag {
@@ -64,6 +72,10 @@ impl MsgTag {
             3 => Ok(MsgTag::Request),
             4 => Ok(MsgTag::Response),
             5 => Ok(MsgTag::Unload),
+            6 => Ok(MsgTag::HostRequest),
+            7 => Ok(MsgTag::HostResponse),
+            8 => Ok(MsgTag::HostPost),
+            9 => Ok(MsgTag::HostLog),
             other => Err(other),
         }
     }
@@ -421,6 +433,11 @@ pub fn send_request(
     slot.take().ok_or(IpcError::Timeout)
 }
 
+pub mod frames;
+
+#[cfg(test)]
+mod frames_tests;
+
 #[cfg(test)]
 mod send_timeout_tests;
 
@@ -487,12 +504,16 @@ mod slot_error_tests {
 mod framing_tests {
     use super::*;
 
-    const ALL_TAGS: [MsgTag; 5] = [
+    const ALL_TAGS: [MsgTag; 9] = [
         MsgTag::Hello,
         MsgTag::Load,
         MsgTag::Request,
         MsgTag::Response,
         MsgTag::Unload,
+        MsgTag::HostRequest,
+        MsgTag::HostResponse,
+        MsgTag::HostPost,
+        MsgTag::HostLog,
     ];
 
     #[test]
@@ -513,7 +534,7 @@ mod framing_tests {
 
     #[test]
     fn msgtag_unknown_is_err() {
-        for raw in [0u32, 6u32, 0xFFFF_FFFF] {
+        for raw in [0u32, 10u32, 0xFFFF_FFFF] {
             assert_eq!(MsgTag::try_from_u32(raw), Err(raw));
         }
     }
@@ -547,7 +568,7 @@ mod framing_tests {
     #[test]
     fn framing_rejects_unknown_tag() {
         let payload: &[u8] = b"";
-        assert!(copydata_payload(6usize, payload.len(), payload).is_err());
+        assert!(copydata_payload(10usize, payload.len(), payload).is_err());
     }
 
     #[test]

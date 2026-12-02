@@ -39,7 +39,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 2.8, 3.4, 4.4, 10.1_
 
 - [ ] 2. 親と helper の間の札の枠
-- [ ] 2.1 札 6〜9 と札の中身の枠・締め切りの純粋な関数を作る
+- [x] 2.1 札 6〜9 と札の中身の枠・締め切りの純粋な関数を作る
   - `shiori-host32-ipc` の `MsgTag` に HostRequest 6・HostResponse 7・HostPost 8・HostLog 9 を足し、`try_from_u32` の腕を足す。中の試験 `msgtag_unknown_is_err` の「知らない札」の値を 10 以上へ替える
   - 新しい `frames.rs` に設計の表どおりの枠（`LoadAck`・`V4Method`・LOAD の中身・v4 の要求と応答・問い合わせと答え・log）の組み立てと読み、`FrameError`、`QUERY_TIMEOUT`・`QUERY_GUARD`・`query_deadline`・`remaining` を置く。数は全部リトルエンディアンの固定の幅
   - `frames_tests.rs` で各枠の往復・短い枠・知らない値・UTF-8 でない文・締め切りの前／ちょうど／後（時刻は引数で渡し時計を呼ばない）を確かめる
