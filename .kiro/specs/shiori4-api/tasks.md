@@ -21,7 +21,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - 完了の姿: `cargo tree -p shiori-host32-helper -i shiori4_host` が 0.1 系の 1 つだけを示し 0.0.x が無い。`cargo deny check licenses` と表記の生成が通り、`THIRD-PARTY-NOTICES.md` に shiori4 の 3 つと `libloading` が載る。`cargo build -p shiori-host32-helper -p shiori-host32-host` が通る
   - _Dispatch: mechanical — 依存の行とライセンスの表の足しを設計が与える_
   - _Requirements: 2.8, 8.1, 8.3_
-- [ ] 1.2 (P) helper の名前と端末の文を字面で読む道具を、名前を変える前に洗い出す
+- [x] 1.2 (P) helper の名前と端末の文を字面で読む道具を、名前を変える前に洗い出す
   - `tools/perf/*.ps1`・`tools/sync-i686-helper.ps1`・`tools/package*.ps1`・`tools/test-all.ps1` が出す端末の文と helper の名前（`shiori-host32-helper.exe`・`MEASURE_HELPER_EXE` など）を、別の `.ps1` が字面で読んでいないかを、`u{XXXX}` の逃がしを解いたうえで grep して確かめる
   - 読み手が在れば、その行（ファイル・読む字面）を 8.3・9.1〜9.3 の直しの対象として、`research.md` の末尾に節「実装の段の確かめ: 道具の文の読み手」を足して一覧で残す。無ければ同じ節に「0 件」と、探した字面と範囲を書く
   - 完了の姿: `research.md` の上の節に読み手の一覧（または 0 件と探した範囲）が在り、8.3・9 の各タスクがそれを前提に直せる。コードは変えない

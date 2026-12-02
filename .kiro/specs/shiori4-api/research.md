@@ -320,3 +320,76 @@
 - areka: `crates/shiori-host32-{ipc,helper,host}/src/`・`crates/areka-kanade/src/shiori/real.rs`・`crates/areka-ghost/src/{shiori_wiring,runtime}.rs`・`tools/{package,test-all,sync-i686-helper}.ps1`・`deny.toml`・`about.toml`・`.kiro/steering/{roadmap,tech}.md`（ウェーブ C30 の約束）。
 - 手引き: `kiro-spec-design` の `design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。設計の検査（review gate）は 1 回の直しで通った（要件の番号 55 個が全部設計に在る・境界の 4 節・ファイルの計画・部品とファイルの対応）。
 - 設計の検証（`design-validation.md`）の 3 つの論点と 7 つの小さな点を、実物（`shiori-host32-ipc` の `send_copydata_with`・`read_copydata`、helper の `TriggerUnload` の腕、`areka-ghost` の `shiori_wiring_*_tests.rs`、`framing_tests::msgtag_unknown_is_err`、`tools/sync-i686-helper.ps1` の説明）と照らして確かめ、全部を design.md に入れた。
+
+## 17. 実装の段の確かめ: 道具の文の読み手
+
+タスク 1.2 の結果。コードは変えていない。探した範囲は `tools/**/*.ps1`・`tools/**/*.py`・`.claude/skills/**`（`SKILL.md`・`procedure.md`・テンプレート・`.ps1`）・`.claude/agents`・`.claude/commands`・`.github/workflows`・`doc`。`` `u{XXXX} ``・`[char]0x..` の逃がしは全 `.ps1` を解いた写しでも照合した（逃がしを使う行は 13 ファイルあるが、どれも日本語の見出し・注釈で、helper・i686・`shiori-host32` を含む行は 0 件。つまり読み手を隠す逃がしは無い）。
+
+探した字面: `shiori-host32-helper`（`.exe` つき・なし）・`MEASURE_HELPER_EXE`・`MEASURE_HELPER_PACKAGE`・`MEASURE_HELPER_TARGET`・`helper.exe`・`placed i686 helper`・`helper is i686`・`cannot place i686 helper`・`helper beside areka.exe`・`i686 helper sync check`・`build i686 artifacts`・`build i686 helper`・`i686 tests (host-32)`・`add i686 target`・`helper=`・`helper_sha256`・`shiori_helper_present`・`32bit SHIORI helper`・`a run without the helper`。
+
+較正: 既知の読み手（kiro-complete が `test-all.ps1` の段名を字面で読む）が下の A-1 として実際に見つかる。検索は 0 件を返す道具ではない。
+
+### 結論
+
+別の道具が端末の文を正規表現・`Select-String`・`-match` で読む読み手は、**「別の `.ps1` が他の道具の端末の文を読む」型では 0 件**。読み手は次の 3 種で、どれも直し先が決まっている。
+
+- 段名・文を文字どおり書き写す文書（スキル・docs）: A・D
+- 書き手と同じ `.ps1` が自分の出力を読む自己検査: B・C
+- 名前を字面で持つだけの別の `.ps1`（出力は読まない）: E
+
+### A. 8.3（sync の道具・`test-all.ps1` の段）が直す先
+
+| 読み手（ファイル:行） | 字面 | 読む対象 |
+| --- | --- | --- |
+| A-1 `.claude/skills/kiro-complete/SKILL.md:436` | 段名 `build i686 artifacts`・`i686 tests (host-32)`・`i686 helper sync check`・`i686 helper beside areka.exe`（ほか全段の一覧。目で読む文書で、機械は読まない） | `tools/test-all.ps1` の `Step`／`TestStep` の名前（73・82・87・100 行） |
+| A-2 `.claude/skills/kiro-complete/SKILL.md:503` | 段名 `build i686 artifacts` | 同上（赤のときの手当ての案内） |
+| A-3 `tools/test-all.ps1:19・29` | 冒頭の段の一覧の文（`sync-i686-helper.ps1`・「隣の helper を i686 版に揃える」） | 書き手と同じファイル |
+| A-4 `tools/sync-i686-helper.ps1:3・6・14-17` | 使い方の文と出力の一覧（`placed i686 helper: ` など 5 文） | 同じファイル。道具の名前を変えるなら test-all の段名・`-SelfTest` の呼び出しも揃える |
+| A-5 `tools/sync-i686-helper.ps1:129・137・143・149・156・164-165` | `StartsWith('helper is i686: ')`（129）・`StartsWith('placed i686 helper: ')`（137・143）・`StartsWith('cannot place i686 helper: source missing or not i686: ')`（149・156）・`StartsWith('cannot place i686 helper: ')` と `EndsWith('(is areka.exe running?)')`（164-165）（自己検査の `Judge` 6 件） | 同じ道具の自分の出力（書き手は同じファイルの 83 行ほか・一覧は 14-17 行） |
+| A-6 `doc/pasta-real-run.md:78` | `helper is i686: ...`・`placed i686 helper: ...`・`sync exit=0` | `sync-i686-helper.ps1` の出力（目で読む文書。これは 9.3 の docs でもある） |
+
+`.ps1` が `sync-i686-helper.ps1` の出力を読む箇所はない。呼ぶ側 `test-all.ps1:87・100` は終了コードだけで判定する（文は読まない）。8.3 は文を変えるなら A-5 の 6 件（129-165 行の `StartsWith`／`EndsWith`）と A-4 の一覧を同時に直し、段名を変えるなら A-1・A-2 を同じ変更で直す。
+
+`StartsWith`・`EndsWith`・`-match`・`-like`・`Select-String`・`Contains`・`-Pattern` と helper・i686・host32 の語が同じ行に並ぶ箇所を `tools`・`.claude`・`.github`・`doc` で引き直した結果は、上の A-5・B-2・B-1・B-4・B-5 と `perf-loop.selftest.ps1:362` だけ。362 の `shared helpers` は perf の道具の共通関数の語で、helper の実行体とは別物（読み手ではない）。
+
+### B. 9.1（`tools/perf`）が直す先
+
+| 読み手（ファイル:行） | 字面 | 読む対象 |
+| --- | --- | --- |
+| B-1 `tools/perf/perf-loop.measure.ps1:346` | `^\s*shiori_helper_present\s*=\s*(\S+)\s*$` | `invoke-perf-run.ps1:699` が `run-meta.txt` へ書く鍵（別ファイル間の読み書き。鍵名を変えるなら両方） |
+| B-2 `tools/perf/perf-loop.build.ps1:74` | `-Pattern '^helper=missing$'` | 同じ `build.ps1:248` が `BUILD.txt` へ書く `helper=` の行 |
+| B-3 `tools/perf/perf-loop.build.ps1:267・270` | `$map['helper']` で `BUILD.txt` の `helper` の値を読み戻し（267）、`-eq 'missing'` で A と B を比べる（270）。271 は止めるときの文を組むだけ | 同上 |
+| B-4 `tools/perf/perf-loop.selftest2.ps1:671` | `-match 'could not rebuild the 32bit SHIORI helper'` | `perf-loop.build.ps1:102` の警告文 |
+| B-5 `tools/perf/perf-loop.selftest2.ps1:644` | `"helper=missing`n"`・`"helper_sha256=-`n"` | `BUILD.txt` の中身 |
+| B-6 `tools/perf/perf-loop.selftest.ps1:607・616` | `shiori_helper_present = True`・`shiori_helper_present = true` | B-1 の読み取りの入力の例 |
+| B-7 `tools/perf/perf-loop.measure.ps1:71-73`・`perf-loop.build.ps1:23・63・101・223・249`・`perf-loop.selftest.ps1:635-659`・`perf-loop.selftest2.ps1:635-670` | `MEASURE_HELPER_EXE`（`'shiori-host32-helper.exe'`）・`MEASURE_HELPER_PACKAGE`・`MEASURE_HELPER_TARGET` | 値の定義は `measure.ps1:71-73` の 1 か所で、ほかは変数で引く（名前を字面で持つのは定義だけ） |
+| B-8 `tools/perf/invoke-perf-run.ps1:665` | `Join-Path $workingDir 'shiori-host32-helper.exe'` | 実行体の隣の helper の有無の判定（名前を字面で持つ。`MEASURE_HELPER_EXE` を使っていない別の持ち方） |
+| B-9 `tools/perf/README.md:241・873` | `shiori_helper_present`・`shiori-host32-helper.exe` の語 | 書き写した文書 |
+| B-10 `tools/perf/perf-loop.ps1:35` | 使い方の文の `bin-A/{areka.exe, areka.pdb, shiori-host32-helper.exe, BUILD.txt}` | 文書 |
+
+端末の文のうち B-4 だけが「別の読み手」で、他は `run-meta.txt`・`BUILD.txt` の鍵と値。helper の名前を接尾辞つき（`.x86.exe`）にするなら、`MEASURE_HELPER_EXE`（B-7）と B-8 の 2 か所の名前の持ち方を 1 つに寄せるのが本筋。`run-meta.txt` の `shiori_helper_present` と `BUILD.txt` の `helper=` の鍵名は、名前を変えるときだけ B-1〜B-6 を同時に直す（鍵名はそのままにしても読み手は壊れない）。
+
+### C. 9.2（`tools/package*.ps1`）が直す先
+
+| 読み手（ファイル:行） | 字面 | 読む対象 |
+| --- | --- | --- |
+| C-1 `tools/package.ps1:147・359・366・383` | `'shiori-host32-helper.exe'`（許可する実行体・必須の中身・最上位の並び・機械の種類の表） | 梱包の検査が成果物の名前を字面で持つ |
+| C-2 `tools/package.ps1:561・577・586・629` | `$OUT_DIR/$I686/release/shiori-host32-helper.exe`・段名 `build i686 helper` | 書き手の側。3 arch に増やすときに作り直す対象 |
+| C-3 `tools/package.selftest.ps1:112` | `'shiori-host32-helper.exe' = $x86` | 偽の梱包の中身の鍵 |
+
+段名 `build i686 helper`（`package.ps1:577`）を字面で読む別の道具・スキル・ワークフローは 0 件（`.claude/skills/release/procedure.md` は道具の引数と終了コードしか読まず、段名・出力文は読まない。`.github/workflows` に helper の語は 0 件）。
+
+### D. 9.3（文書）が直す先
+
+A-6・B-9・B-10 のほか、`.claude/skills/kiro-complete/SKILL.md` の 436・503 行は 8.3 の段名変更と同時に直す（A-1・A-2）。`doc/archive/discussion-260702-m1-roadmap.md` は過去の記録で、読み手ではない（直さない）。
+
+### E. 出力を読まずに名前だけを持つ `.ps1`（直しの漏れ防止）
+
+`tools/app-icon.ps1`・`cursor-art.ps1`・`load-flake.ps1`・`mouse-input.ps1`・`tool-common.ps1` は `helper` の語を含むが、`shiori-host32-helper`・`MEASURE_HELPER*`・`i686` の字面は 0 件（別の意味の語）。`tools/encoding-check.ps1:575` は `test-all.ps1` の関数 `Step` の本体を読むが、段名・helper の語は読まない。
+
+### 後続タスクへの申し送り
+
+- 8.3: 段名を変えるなら A-1・A-2 を同じ変更で。出力の文を変えるなら A-5（`sync-i686-helper.ps1:129-165` の自己検査 6 件すべて: 129・137・143・149・156・164-165 の `StartsWith`／`EndsWith`）と A-4（一覧）を同時に。`.ps1` の呼び出し側は文を読まないので、他の道具は壊れない。
+- 9.1: B-1〜B-6 は鍵名・警告文を変えるときだけ同時に直す。名前の持ち方は `MEASURE_HELPER_EXE`（B-7）と `invoke-perf-run.ps1:665`（B-8）の 2 系統あるので、接尾辞つきの名前にするときは両方を直す。
+- 9.2: C-1〜C-3 を同時に。段名を読む別の読み手は無い。
+- 9.3: A-6・B-9・B-10・D を直す。
