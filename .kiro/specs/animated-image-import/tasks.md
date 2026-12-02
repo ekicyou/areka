@@ -169,3 +169,8 @@
   - _Depends: 6.1, 6.2_
   - _Dispatch: mechanical — テストを回して確かめるだけ_
   - _Requirements: 8.1, 8.4_
+
+## Implementation Notes
+
+- clippy -D warnings は今のツールチェーンで areka-parsers の既存の指摘（`shell/decode.rs` の collapsible_if）で止まる。この spec の門にしない（test-all.ps1 にも clippy の段は無い）
+- 2.2 のレビュー: 焼く一覧の `PatternWord::Import` の絞り込みを固定するテスト（`overlay` の行は鍵を足さない）が無い。最終検証で拾う
