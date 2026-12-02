@@ -1561,6 +1561,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
+
+[[package]]
 name = "libsqlite3-sys"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2154,6 +2164,7 @@ name = "shiori-host32-helper"
 version = "0.1.0"
 dependencies = [
  "shiori-host32-ipc",
+ "shiori4_host",
  "windows",
  "wintf-winmsg-executor",
 ]
@@ -2165,6 +2176,7 @@ dependencies = [
  "encoding_rs",
  "log-capture-kit",
  "shiori-host32-ipc",
+ "shiori4_host",
  "thiserror",
  "tracing",
  "windows",
@@ -2194,11 +2206,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "shiori4"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37c423de848a31511cb3ef11fa4e9045c74c9575c8cb0e54067b4db33348b100"
+dependencies = [
+ "shiori4_abi",
+]
+
+[[package]]
 name = "shiori4-testdll"
 version = "0.1.0"
 dependencies = [
  "shiori-abi",
  "windows-core",
+]
+
+[[package]]
+name = "shiori4_abi"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48c389c5bcd6cc54f621fae39ba50f576915c5fdd96053417eb2e7b270de0ae0"
+
+[[package]]
+name = "shiori4_host"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "267f9eaba3fe27ad3c1cfbe6406d1a532e10d0500e5105a0353a49777bff7d81"
+dependencies = [
+ "libloading",
+ "shiori4",
 ]
 
 [[package]]

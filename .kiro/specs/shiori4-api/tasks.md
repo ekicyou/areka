@@ -15,7 +15,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 ## Tasks
 
 - [ ] 1. 土台（依存・道具の読み手の確かめ・試験用の v4 DLL）
-- [ ] 1.1 shiori4 の 3 クレートをワークスペースの依存に足し、ライセンスの表記を追随させる
+- [x] 1.1 shiori4 の 3 クレートをワークスペースの依存に足し、ライセンスの表記を追随させる
   - 根の `Cargo.toml` の `[workspace.dependencies]` に `shiori4_abi`・`shiori4`・`shiori4_host` を同じ 0.1 系の版で 1 か所に書く。helper と host の `Cargo.toml` に `shiori4_host` を `workspace = true` で足す（`libloading` は直に足さない・フォークも `[patch]` もしない）
   - `deny.toml`・`about.toml` の許すライセンスに `ISC` を足し、`THIRD-PARTY-NOTICES.md` を作り直す
   - 完了の姿: `cargo tree -p shiori-host32-helper -i shiori4_host` が 0.1 系の 1 つだけを示し 0.0.x が無い。`cargo deny check licenses` と表記の生成が通り、`THIRD-PARTY-NOTICES.md` に shiori4 の 3 つと `libloading` が載る。`cargo build -p shiori-host32-helper -p shiori-host32-host` が通る

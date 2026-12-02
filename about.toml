@@ -22,4 +22,5 @@ accepted = [
     "0BSD",
     "BSD-3-Clause",
     "Unicode-3.0",
+    "ISC",
 ]

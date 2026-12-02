@@ -32,6 +32,7 @@ allow = [
     "0BSD",
     "BSD-3-Clause",   # encoding_rs の AND 側で必須
     "Unicode-3.0",    # unicode-ident の AND 側で必須
+    "ISC",            # libloading（shiori4_host の依存）
 ]
 
 [advisories]

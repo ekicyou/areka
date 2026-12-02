@@ -12,6 +12,7 @@ repository.workspace = true
 [dependencies]
 shiori-host32-ipc = { path = "../shiori-host32-ipc" }
 wintf-winmsg-executor = { workspace = true }
+shiori4_host = { workspace = true }
 
 [dependencies.windows]
 workspace = true

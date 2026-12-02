@@ -13,6 +13,7 @@ repository.workspace = true
 shiori-host32-ipc = { path = "../shiori-host32-ipc" }
 encoding_rs = { workspace = true }
 wintf-winmsg-executor = { workspace = true }
+shiori4_host = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
