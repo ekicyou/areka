@@ -30,6 +30,8 @@ extern crate self as shiori_host32_host;
 pub mod charset;
 pub mod client;
 pub mod error;
+/// SHIORI からの札の受信窓（`HostInbox`）。
+pub mod host_inbox;
 /// 本体の受け側の口（`HostRequestSink`）と既定の受け側（`RejectingHostSink`）。
 pub mod host_sink;
 /// helper 孤児化防止（Job Object・KILL_ON_JOB_CLOSE）。Job Object の呼び出しをここへまとめる。
@@ -47,6 +49,7 @@ mod terminator;
 pub use charset::{Charset, CharsetNegotiator, CharsetPolicy, LabelError};
 pub use client::{Shiori3Client, map_get_reply};
 pub use error::{HandshakeError, RequestError, ShioriError, SpawnError};
+pub use host_inbox::{HostInbox, INBOX_STOP_TIMEOUT};
 pub use host_sink::{HostAnswer, HostRequestSink, RejectingHostSink};
 pub use lifecycle::{HelperLifecycle, HelperStatus, ShutdownError};
 pub use parent_window::{ParentMessageWindow, SendError, WindowCreationError};

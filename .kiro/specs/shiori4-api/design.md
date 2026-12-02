@@ -896,7 +896,7 @@ pub fn run(params: HelperParams) -> i32;
 | helper が終わらない・落ちた | 今の lifecycle・terminator | 今のまま |
 
 ### Monitoring
-- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_candidate_skipped`・`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
+- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_candidate_skipped`・`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`・`host_sink_panicked`（受け側の口の post・log の panic）／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
 - helper の行は今どおり標準エラー（親が warn で回す）。v4 の SHIORI の log はこの行に混ぜず、HostLog で運ぶ（段階を保つ・UTF-8 のまま届く）。
 - 消える記録: `helper_not_i686`（`helper_select` の `HelperMachineMismatch` が代わりに、起こす前の失敗として出す）。
 

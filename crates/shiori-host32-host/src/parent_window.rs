@@ -439,7 +439,7 @@ impl ParentMessageWindow {
 /// [`crate::HandshakeError`] とは別の失敗クラスである。
 #[derive(thiserror::Error, Debug)]
 #[error("failed to create parent message-only window: {0}")]
-pub struct WindowCreationError(String);
+pub struct WindowCreationError(pub(crate) String);
 
 /// 送信パス [`ParentMessageWindow::send_request`] の失敗。
 ///

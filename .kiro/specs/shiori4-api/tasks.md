@@ -110,7 +110,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: standard, effort high — 入れ子で入る窓の手続きと借りの決まりを守って腕を広げる_
   - _Requirements: 2.1, 2.3, 2.7, 4.4, 4.5, 5.8, 6.1, 6.2, 6.3, 9.2_
 
-- [ ] 4. 親の受け側の口と受信窓
+- [x] 4. 親の受け側の口と受信窓
 - [x] 4.1 (P) 本体の受け側の口と既定の受け側を作る
   - `host_sink.rs` に `HostAnswer`・`HostRequestSink`（`request`・`post`・`log`・`Send + Sync + 'static`）・`RejectingHostSink` を置き、口の型に `ShioriBackend` も kanade の型も持ち込まない。呼ばれ方（受信スレッド 1 本・入れ子で呼ばれうる・shiori アクターを同期で待たない）を trait の doc に書く
   - `RejectingHostSink`: `request` は `shiori4_host::protocol::rejection_response(Some(REASON_FORBIDDEN))` の状態と本文（debug で 1 行）・`post` は warn 1 行（`event = "host_post_unhandled"`）・`log` は段階を写して 1 行（`target: "shiori4-host"`・1→error・2→warn・3→info・4→debug・ほかは info）
@@ -119,7 +119,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 1.1_
   - _Dispatch: mechanical — 型と既定の働き・記録の字面を設計が与える_
   - _Requirements: 5.3, 5.6, 5.7, 8.2_
-- [ ] 4.2 SHIORI からの札を往復と切り離して受ける受信窓を作る
+- [x] 4.2 SHIORI からの札を往復と切り離して受ける受信窓を作る
   - `host_inbox.rs` に `HostInbox`（`start`・`start_with`・`hwnd_u32`・`bind_helper`・`Drop`）を置く。専用のスレッドで message-only の窓を作り `MessageLoop::run` を回す。状態は原子的な値（送り手の窓・止める印）と口への `Arc` だけ
   - 窓の手続きの分類を純粋な `classify_inbox(dw_data, declared_len, data) -> InboxAction` に分ける。束ねた helper の窓からの 6・8・9 だけを受け、ほかの送り手・札・壊れた枠は warn（`inbox_frame_ignored`）で捨てる
   - HostRequest: 締め切りを過ぎていれば口を呼ばず warn（`host_query_expired`）。口が戻った時点で過ぎていれば答えを送らず error（`host_query_failed`・`overrun`）。そうでなければ HostResponse を `send_copydata_detached` で締め切りまでの残りを上限に送る。口の panic は受け止めて 500 と error。止める印の後の札は debug で捨てる

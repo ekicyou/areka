@@ -30,6 +30,8 @@ features = [
     "Win32_Security",
     # helper の標準エラーの行を ANSI コードページで読む（MultiByteToWideChar(CP_ACP)・process_host.rs）。
     "Win32_Globalization",
+    # 受信窓が問い合わせの締め切りを今の時刻と比べる（GetTickCount64・host_inbox.rs）。
+    "Win32_System_SystemInformation",
 ]
 
 [dev-dependencies]
