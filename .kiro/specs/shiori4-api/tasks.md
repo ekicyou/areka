@@ -149,7 +149,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 2.3, 5.4, 5.5, 5.8, 6.1, 6.2, 6.3, 10.2_
 
 - [ ] 6. 親の v4 の線の形
-- [ ] 6.1 (P) SHIORI/3.0 の要求の組み立てと応答の読みから共有の部分を取り出す
+- [x] 6.1 (P) SHIORI/3.0 の要求の組み立てと応答の読みから共有の部分を取り出す
   - `shiori3.rs` の `build_request` から開始行と Charset の後のヘッダの並びを `push_header_lines` に、応答のヘッダの読みを `read_header_fields` に取り出す。出るバイト列は変えない
   - `Method` の説明に残る `IShiori` の語を、今の道（kanade の窓口と helper の道）の言葉に書き直す
   - 完了の姿: `shiori3_tests`・`shiori3_charset_tests` が変えずに緑で、`git grep -n "IShiori" crates/shiori-host32-host/src/shiori3.rs` が 0 件

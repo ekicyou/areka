@@ -15,7 +15,7 @@
 //! - **単一差替点**: `Sender` は `ShioriRequest.headers.sender` の値をそのまま書く。ハードコードした
 //!   `"SSP"` 等の詐称はしない（呼び手が `"areka"` を渡す）。
 
-/// SHIORI/3.0 request の request line 種別（IShiori Get / Notify の wire 表現）。
+/// SHIORI/3.0 request の request line 種別（kanade の gateway と helper の道が渡す Get / Notify の wire 表現）。
 ///
 /// - [`Method::Get`] — 応答を要するイベント（`GET SHIORI/3.0`）。
 /// - [`Method::Notify`] — 片道通知イベント（`NOTIFY SHIORI/3.0`）。
@@ -100,6 +100,20 @@ pub fn build_request(req: &ShioriRequest) -> EncodedRequest {
     out.push_str("Charset: ");
     out.push_str(req.charset.name());
     out.push_str("\r\n");
+    push_header_lines(&mut out, req);
+    // 空行終端（末尾 "\r\n\r\n"）。
+    out.push_str("\r\n");
+
+    // 全文を 1 本の経路で符号化する。UTF-8 では `Cow::Borrowed` が返るので `into_owned` の複製 1 回で済む。
+    let (bytes, replaced) = req.charset.encode(&out);
+    EncodedRequest {
+        bytes: bytes.into_owned(),
+        replaced,
+    }
+}
+
+/// `SecurityLevel` から `Reference` までのヘッダ行を `out` へ足す（開始行・`Charset`・終わりの空行は持たない）。
+pub(crate) fn push_header_lines(out: &mut String, req: &ShioriRequest<'_>) {
     // 追加のヘッダは `Status`・`ID` より前に、この順で値を解釈せず verbatim に書く。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#SecurityLevel:1
     out.push_str("SecurityLevel: ");
@@ -128,16 +142,7 @@ pub fn build_request(req: &ShioriRequest) -> EncodedRequest {
     out.push_str("ID: ");
     out.push_str(req.id);
     out.push_str("\r\n");
-    push_references(&mut out, req.references);
-    // 空行終端（末尾 "\r\n\r\n"）。
-    out.push_str("\r\n");
-
-    // 全文を 1 本の経路で符号化する。UTF-8 では `Cow::Borrowed` が返るので `into_owned` の複製 1 回で済む。
-    let (bytes, replaced) = req.charset.encode(&out);
-    EncodedRequest {
-        bytes: bytes.into_owned(),
-        replaced,
-    }
+    push_references(out, req.references);
 }
 
 /// `Reference0..N` の行を `out` へ足す（0 起点連番）。2.x の組み立ても使う。
@@ -300,31 +305,12 @@ pub(crate) fn parse_response_with(
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#_30b9_30c6_30fc_30bf_30b9_30b3_30fc_30c9:1
     let status = parse_status_code(status_line).ok_or(ShioriError::Parse)?;
 
-    let mut value = None;
-    let mut error_level = None;
-    let mut error_description = None;
-    let mut security_level = None;
-
-    for line in lines {
-        let Some((name, val)) = line.split_once(':') else {
-            continue;
-        };
-        let name = name.trim_matches(HEADER_BLANKS);
-        if name.eq_ignore_ascii_case(value_header) {
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#Value:1
-            value = Some(val.trim_start_matches(HEADER_BLANKS).to_string());
-        } else if name.eq_ignore_ascii_case("ErrorLevel") {
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#ErrorLevel_20_5bSSP_62e1_5f35_5d:1
-            error_level = Some(val.trim_matches(HEADER_BLANKS).to_string());
-        } else if name.eq_ignore_ascii_case("ErrorDescription") {
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#ErrorDescription_20_5bSSP_62e1_5f35_5d:1
-            error_description = Some(val.trim_matches(HEADER_BLANKS).to_string());
-        } else if name.eq_ignore_ascii_case("SecurityLevel") {
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#SecurityLevel_20_5bSSP_62e1_5f35_5d:1
-            security_level = Some(val.trim_matches(HEADER_BLANKS).to_string());
-        }
-        // 未知ヘッダは読み飛ばす。`Charset` は復号前に `scan_charset_header` が拾い済みなので腕を持たない。
-    }
+    let HeaderFields {
+        value,
+        error_level,
+        error_description,
+        security_level,
+    } = read_header_fields(lines, value_header);
 
     Ok(ParsedResponse {
         status,
@@ -335,6 +321,44 @@ pub(crate) fn parse_response_with(
         decode_had_errors,
         security_level,
     })
+}
+
+/// 応答のヘッダ行から読む欄（状態の行は含まない）。
+#[derive(Debug, Default)]
+pub(crate) struct HeaderFields {
+    pub(crate) value: Option<String>,
+    pub(crate) error_level: Option<String>,
+    pub(crate) error_description: Option<String>,
+    pub(crate) security_level: Option<String>,
+}
+
+/// 状態の行より後ろのヘッダ行から値・`ErrorLevel`・`ErrorDescription`・`SecurityLevel` を読む。
+pub(crate) fn read_header_fields<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    value_header: &str,
+) -> HeaderFields {
+    let mut fields = HeaderFields::default();
+    for line in lines {
+        let Some((name, val)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim_matches(HEADER_BLANKS);
+        if name.eq_ignore_ascii_case(value_header) {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#Value:1
+            fields.value = Some(val.trim_start_matches(HEADER_BLANKS).to_string());
+        } else if name.eq_ignore_ascii_case("ErrorLevel") {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#ErrorLevel_20_5bSSP_62e1_5f35_5d:1
+            fields.error_level = Some(val.trim_matches(HEADER_BLANKS).to_string());
+        } else if name.eq_ignore_ascii_case("ErrorDescription") {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#ErrorDescription_20_5bSSP_62e1_5f35_5d:1
+            fields.error_description = Some(val.trim_matches(HEADER_BLANKS).to_string());
+        } else if name.eq_ignore_ascii_case("SecurityLevel") {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_shiori3.html#SecurityLevel_20_5bSSP_62e1_5f35_5d:1
+            fields.security_level = Some(val.trim_matches(HEADER_BLANKS).to_string());
+        }
+        // 未知ヘッダは読み飛ばす。`Charset` は復号前に `scan_charset_header` が拾い済みなので腕を持たない。
+    }
+    fields
 }
 
 /// status 行 `SHIORI/3.0 <code> <reason>` から数値ステータスコードを抽出する。
