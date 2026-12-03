@@ -5,8 +5,9 @@
 
 use super::translate::{self, ScriptSource};
 use super::{Action, Phase, State, events};
+use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{KanadeConfig, ShioriOutcome};
-use crate::request_origin::RequestOrigin;
+use crate::request_origin::{RequestOrigin, SenderName};
 use crate::talk::{ScriptOrigin, TalkSender};
 
 /// SSTP SEND のトークの `ActiveTalk::origin`（記録用）。
@@ -20,6 +21,70 @@ pub(crate) const SAKURASCRIPT_TOOL: &str = "sakurascript";
 /// MCP の `raise_event` が頼むイベントの応答の送り手の名。
 pub(crate) const RAISE_EVENT_TOOL: &str = "raise_event";
 
+/// 外からの台本・イベントを頼んだ者。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SstpAsk {
+    /// 要求と台本の出どころ。
+    pub origin: RequestOrigin,
+    /// 始めるトークの送り手の名札。
+    pub sender: TalkSender,
+    pub strict: Option<bool>,
+    /// 真なら今のトークを切らずに列へ入れる。
+    #[allow(dead_code)]
+    pub nobreak: bool,
+    /// 真なら翻訳に通さない。
+    #[allow(dead_code)]
+    pub notranslate: bool,
+    /// 結果の知らせの宛て（`Tag` 付きの post だけ）。
+    #[allow(dead_code)]
+    pub ticket: Option<PostTicket>,
+}
+
+impl SstpAsk {
+    /// MCP の `sakurascript` の頼み。
+    pub(crate) fn mcp_send(strict: Option<bool>) -> Self {
+        Self {
+            origin: RequestOrigin::MCP_SEND_TRANSLATE,
+            sender: TalkSender::Tool(SAKURASCRIPT_TOOL.into()),
+            strict,
+            nobreak: false,
+            notranslate: false,
+            ticket: None,
+        }
+    }
+
+    /// MCP の `raise_event` の頼み。
+    pub(crate) fn mcp_notify(strict: Option<bool>) -> Self {
+        Self {
+            origin: RequestOrigin::MCP_NOTIFY,
+            sender: TalkSender::Tool(RAISE_EVENT_TOOL.into()),
+            strict,
+            nobreak: false,
+            notranslate: false,
+            ticket: None,
+        }
+    }
+
+    /// SHIORI の post の頼み（`Tag` があれば控えを持つ）。
+    #[allow(dead_code)]
+    pub(crate) fn post(options: PostOptions, tag: Option<String>, command: &str) -> Self {
+        Self {
+            origin: RequestOrigin {
+                sender: SenderName::Areka,
+                origin: ScriptOrigin::HOST_POST,
+            },
+            sender: TalkSender::Runner,
+            strict: options.strict.then_some(true),
+            nobreak: options.nobreak,
+            notranslate: options.notranslate,
+            ticket: tag.map(|tag| PostTicket {
+                command: command.into(),
+                tag,
+            }),
+        }
+    }
+}
+
 /// 受け付けた台本の再生の開始に strict の印を立てる（真のときだけ・翻訳は台本と出どころだけを替える）。
 fn mark_strict(start: &mut Action, strict: Option<bool>) {
     if let Action::StartTalk(start) = start {
@@ -28,9 +93,9 @@ fn mark_strict(start: &mut Action, strict: Option<bool>) {
 }
 
 /// 受け付けた台本の再生の開始に送り手（道具）を書く。
-fn mark_sender(start: &mut Action, tool: &str) {
+fn mark_sender(start: &mut Action, sender: &TalkSender) {
     if let Action::StartTalk(start) = start {
-        start.meta.sender = TalkSender::Tool(tool.into());
+        start.meta.sender = sender.clone();
     }
 }
 
@@ -54,11 +119,7 @@ pub(crate) fn accepts(state: &State) -> bool {
 /// 1 件）、選択肢の帳簿を消し、共通の手で採番・枠の差し替え（古い番号を控えへ）をし、再生の開始に
 /// strict の印を立て、翻訳へ預ける（0 文字なら預けずに再生の開始をそのまま返す）。旧トークの
 /// 後始末は定常の置き換えと同じく dispatcher と [`super::balloon_events::settle`] に任せる。
-pub(super) fn on_send(
-    mut state: State,
-    script: String,
-    strict: Option<bool>,
-) -> (State, Vec<Action>) {
+pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Action>) {
     if !accepts(&state) {
         tracing::debug!(target: "kanade", event = "sstp_not_accepted", kind = "send", phase = super::phase_label(&state.phase), "普段の状態でない——外からの台本を受け付けない");
         return (state, Vec::new());
@@ -71,22 +132,18 @@ pub(super) fn on_send(
         tracing::info!(target: "kanade", event = "sstp_send_line_breaks_removed", removed, "外からの台本の CR・LF・NUL を取り除いた");
     }
     super::clear_choice_ledger(&mut state, "sstp_send");
-    let (talk_id, mut start) = super::start_talk(
-        &mut state,
-        SEND_ORIGIN,
-        script.clone(),
-        ScriptOrigin::MCP_SEND,
-    );
-    mark_strict(&mut start, strict);
-    mark_sender(&mut start, SAKURASCRIPT_TOOL);
-    tracing::info!(target: "kanade", event = "sstp_send_started", talk_id = talk_id.0, strict = ?strict, "外からの台本を新しいトークとして始める");
+    let (talk_id, mut start) =
+        super::start_talk(&mut state, SEND_ORIGIN, script.clone(), ask.origin.origin);
+    mark_strict(&mut start, ask.strict);
+    mark_sender(&mut start, &ask.sender);
+    tracing::info!(target: "kanade", event = "sstp_send_started", talk_id = talk_id.0, strict = ?ask.strict, "外からの台本を新しいトークとして始める");
     if script.is_empty() {
         return (state, vec![start]);
     }
     let actions = translate::defer(
         &mut state,
         talk_id,
-        ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE),
+        ScriptSource::SstpSend(ask.origin),
         script,
         vec![start],
     );
@@ -94,9 +151,9 @@ pub(super) fn on_send(
 }
 
 /// 任意の名前の GET の応答待ちの控え（[`State::sstp_notify`]）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NotifyStage {
-    pub strict: Option<bool>,
+    pub ask: SstpAsk,
 }
 
 /// `Input::SstpNotify` の腕。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）だけで空の一括。
@@ -108,7 +165,7 @@ pub(super) fn on_notify(
     mut state: State,
     event: String,
     references: Vec<String>,
-    strict: Option<bool>,
+    ask: SstpAsk,
 ) -> (State, Vec<Action>) {
     if !accepts(&state) {
         tracing::debug!(target: "kanade", event = "sstp_not_accepted", kind = "notify", phase = super::phase_label(&state.phase), "普段の状態でない——外から頼まれたイベントを受け付けない");
@@ -118,14 +175,10 @@ pub(super) fn on_notify(
         tracing::warn!(target: "kanade", event = "sstp_notify_invalid", error = ?error, name = ?event, reference_count = references.len(), "外から頼まれたイベントの名前か Reference が検査を破っている——送らない");
         return (state, Vec::new());
     }
-    state.sstp_notify = Some(NotifyStage { strict });
+    let origin = ask.origin;
+    state.sstp_notify = Some(NotifyStage { ask });
     tracing::debug!(target: "kanade", event = "sstp_notify_sent", name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
-    let call = events::sstp_notify(
-        event,
-        references,
-        crate::request_origin::RequestOrigin::MCP_NOTIFY,
-        &state.snapshot(),
-    );
+    let call = events::sstp_notify(event, references, origin, &state.snapshot());
     (state, vec![Action::ShioriRequest(call)])
 }
 
@@ -142,7 +195,7 @@ pub(super) fn on_notify_reply(
     origin: &'static str,
     config: &KanadeConfig,
 ) -> (State, Vec<Action>) {
-    let Some(NotifyStage { strict }) = state.sstp_notify.take() else {
+    let Some(NotifyStage { ask }) = state.sstp_notify.take() else {
         return super::on_shiori_reply(state, outcome, origin, config);
     };
     if !matches!(state.phase, Phase::Steady { .. }) {
@@ -152,10 +205,10 @@ pub(super) fn on_notify_reply(
         ShioriOutcome::Value(script, _) if super::has_script(&script) => {
             super::clear_choice_ledger(&mut state, "sstp_notify");
             let (talk_id, mut start) =
-                super::start_talk(&mut state, NOTIFY_ORIGIN, script, ScriptOrigin::MCP_NOTIFY);
-            mark_strict(&mut start, strict);
-            mark_sender(&mut start, RAISE_EVENT_TOOL);
-            tracing::info!(target: "kanade", event = "sstp_notify_talk", talk_id = talk_id.0, strict = ?strict, "外から頼まれたイベントの台本を新しいトークとして始める");
+                super::start_talk(&mut state, NOTIFY_ORIGIN, script, ask.origin.origin);
+            mark_strict(&mut start, ask.strict);
+            mark_sender(&mut start, &ask.sender);
+            tracing::info!(target: "kanade", event = "sstp_notify_talk", talk_id = talk_id.0, strict = ?ask.strict, "外から頼まれたイベントの台本を新しいトークとして始める");
             (state, vec![start])
         }
         ShioriOutcome::Value(_, _) | ShioriOutcome::NoContent => {

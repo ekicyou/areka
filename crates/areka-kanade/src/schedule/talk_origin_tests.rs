@@ -66,7 +66,7 @@ fn notify_talk(reply_level: SecurityLevel) -> (ScriptOrigin, Vec<CapturedEvent>)
         Input::SstpNotify {
             event: "OnTest".to_string(),
             references: Vec::new(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
         },
         reply(reply_level, NOTIFY_ORIGIN),
         translated(SecurityLevel::Local),
@@ -100,7 +100,7 @@ fn external_script_talk_is_mcp_send() {
     let (actions, ev) = run(vec![
         Input::SstpSend {
             script: SCRIPT.to_string(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
         },
         translated(SecurityLevel::Local),
     ]);

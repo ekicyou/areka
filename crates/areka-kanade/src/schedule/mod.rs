@@ -310,13 +310,13 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
 
         Input::BalloonTimeout { talk_id } => balloon_events::on_timeout_notice(state, talk_id),
 
-        Input::SstpSend { script, strict } => sstp::on_send(state, script, strict),
+        Input::SstpSend { script, ask } => sstp::on_send(state, script, ask),
 
         Input::SstpNotify {
             event,
             references,
-            strict,
-        } => sstp::on_notify(state, event, references, strict),
+            ask,
+        } => sstp::on_notify(state, event, references, ask),
 
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
 

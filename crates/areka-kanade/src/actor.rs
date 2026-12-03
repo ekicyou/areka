@@ -206,7 +206,10 @@ pub fn spawn_kanade_translating(
                 } => {
                     let accepted = crate::schedule::sstp::accepts(&state);
                     sstp_reply = Some(SstpReply::Send { reply, accepted });
-                    Input::SstpSend { script, strict }
+                    Input::SstpSend {
+                        script,
+                        ask: crate::schedule::sstp::SstpAsk::mcp_send(strict),
+                    }
                 }
                 KanadeMsg::SstpNotify {
                     event,
@@ -219,7 +222,7 @@ pub fn spawn_kanade_translating(
                     Input::SstpNotify {
                         event,
                         references,
-                        strict,
+                        ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict),
                     }
                 }
                 KanadeMsg::PropertyEvent { id, references } => {

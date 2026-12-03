@@ -101,16 +101,16 @@ pub(crate) enum Input {
     /// 外からの台本（MCP の `sakurascript`・殻 → 運行表）。判断は [`sstp::on_send`] が持つ。
     SstpSend {
         script: String,
-        /// 呼び手の strict（真・偽・省略）。始めたトークの番号と結んで控える。
-        strict: Option<bool>,
+        /// 頼んだ者（strict・出どころ・送り手など）。
+        ask: sstp::SstpAsk,
     },
     /// 外から頼まれたイベント（MCP の `raise_event`・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
     SstpNotify {
         event: String,
         /// 渡された Reference の列（補わない・そのまま送る）。
         references: Vec<String>,
-        /// 呼び手の strict（真・偽・省略）。返った台本のトークの番号と結んで控える。
-        strict: Option<bool>,
+        /// 頼んだ者（strict・出どころ・送り手など）。
+        ask: sstp::SstpAsk,
     },
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。判断は [`change::on_property_event`] が持つ。
     PropertyEvent {

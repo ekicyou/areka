@@ -12,7 +12,6 @@
 use super::translate::{Replied, ScriptSource};
 use super::{Action, Input, State};
 use crate::msg::KanadeConfig;
-use crate::request_origin::RequestOrigin;
 
 /// 取り決めの target（`crates/areka-session/src/log_history.rs` の `TARGET_SCRIPT` はこの定数を使う）。
 pub const TARGET: &str = "areka::log::script";
@@ -39,7 +38,7 @@ pub(super) fn source_of(state: &State, input: &Input, replied: &Replied) -> Opti
     match input {
         Input::ShioriReply { .. } => replied.talk_source(),
         Input::TranslateDone(_) => state.translate.as_ref().map(|wait| wait.source.clone()),
-        Input::SstpSend { .. } => Some(ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE)),
+        Input::SstpSend { ask, .. } => Some(ScriptSource::SstpSend(ask.origin)),
         _ => None,
     }
 }

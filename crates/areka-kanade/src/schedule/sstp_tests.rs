@@ -123,7 +123,7 @@ fn on_translate_sstp_has_reference0_and_reference1_only() {
 fn send(script: &str, strict: Option<bool>) -> Input {
     Input::SstpSend {
         script: script.to_string(),
-        strict,
+        ask: crate::schedule::sstp::SstpAsk::mcp_send(strict),
     }
 }
 
@@ -273,7 +273,7 @@ fn own_talks_after_a_strict_send_are_not_strict() {
         Input::SstpNotify {
             event: "OnAiTalk".to_string(),
             references: Vec::new(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
         },
         &cfg,
     );

@@ -56,7 +56,7 @@
   - _Dispatch: standard — 翻訳の出口の規則の切り出しは既存の順を崩さない注意が要る_
   - _Requirements: 11.3, 13.2_
 
-- [ ] 2.3 外からの台本・イベントの入力に「頼んだ者」を持たせる
+- [x] 2.3 外からの台本・イベントの入力に「頼んだ者」を持たせる
   - 頼んだ者の値（出どころ・送り手の名札・strict・`nobreak`・`notranslate`・完了の控え）と、MCP の 2 つの入口と post 用の作り方を足す
   - 外からの台本・イベントの入力が頼んだ者を持つ。NOTIFY の応答待ちの控えが頼んだ者を持つ（`Tag` 付きの不正な post の入力は、振り分けが入力を網羅で受けるので腕と一緒に 4.1 で足す）
   - SEND・NOTIFY・NOTIFY の応答の腕は、出どころ・送り手・strict をこれまでの固定値でなく頼んだ者から読む（この段階では `nobreak`・`notranslate`・控えの枝はまだ作らない）
@@ -248,3 +248,4 @@
 ## Implementation Notes
 - 作業木に i686 の helper が建っていないと、`areka-shiori-client` の e2e と `process_host::stderr_tests`、`areka-ghost` の `--test ghost` の `shiori4_helper_e2e_test` が赤になる（`cargo build -p areka-shiori-host --target i686-pc-windows-msvc` が先）。crate の試験は `--lib` と該当の試験ターゲットで確かめる。
 - `cargo clippy -p areka-kanade --all-targets` は触っていない `tests/kanade/common/mod.rs:13` の `doc_nested_refdefs` で赤（この spec の前から在る）。clippy は `--lib --tests` で確かめる。完了の棚卸で扱う。
+- `mark_sender` の doc（「送り手（道具）」）と `Input::SstpSend`・`SstpNotify` の doc の頭は MCP だけを名指ししている。post の腕が入る 4.x で直す。

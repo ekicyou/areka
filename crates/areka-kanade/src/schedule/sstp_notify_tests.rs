@@ -26,7 +26,7 @@ fn notify(event: &str, refs: &[&str], strict: Option<bool>) -> Input {
     Input::SstpNotify {
         event: event.to_string(),
         references: strings(refs),
-        strict,
+        ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict),
     }
 }
 
@@ -65,7 +65,12 @@ fn notify_then_reply(
     let cfg = config();
     let (state, actions) = step(state, notify(event, refs, strict), &cfg);
     assert_single_get(&actions, event, refs);
-    assert_eq!(state.sstp_notify, Some(NotifyStage { strict }));
+    assert_eq!(
+        state.sstp_notify,
+        Some(NotifyStage {
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict)
+        })
+    );
     let (state, actions) = step(state, reply(outcome), &cfg);
     assert!(
         state.sstp_notify.is_none(),
@@ -313,7 +318,7 @@ fn notify_is_accepted_after_the_boot_greeting() {
     assert_eq!(
         s.sstp_notify,
         Some(NotifyStage {
-            strict: Some(false)
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(Some(false))
         })
     );
 }
