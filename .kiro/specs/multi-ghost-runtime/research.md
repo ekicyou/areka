@@ -211,6 +211,7 @@
 ## 5. 調べが要るもの（設計の前・設計の段）
 
 - **R1 SSP の `get_active_ghost_list` の複数体の形**（行の区切り・順）。`doc/ssp-mcp/survey.md` は未確認と書く。測るには SSP でゴーストを呼ぶ操作が要る（開発者の許可）。
+  - 2026-12-04 要件ディスカッションで測った（requirements.md の確定事項 9・10）: 起きた順の 1 体 1 行・`ghost_name` を省くと最も後に起きたゴースト。残り＝改行の字と末尾の改行・手前の窓で宛先が替わるか。
 - **R2 配置の一度きりの資源の棚卸**: `ChainFinalized`（`resource_added` で走る系）・`DefaultPlacementBasis`・`RestoredPositionsClamped`・`StickyGroupLedger`・`BalloonLockLedger`・`ChainRealignPending`・`CharDragSession`・`BalloonSyncScaleState`・`ScopeRectWiring`・`LastInstalledShell`／`LastInstalledBalloon`・`CharCursors`・`WindowsEpoch` を、ゴーストごとか全体かに分ける。どれを席へ移すかで `areka-placement` の読み手（`chain_realign.rs`・`chain_rule.rs`・`follow/*`・`persist_save.rs`・`reset_pos.rs`・`script_balloon.rs` ほか）の範囲が決まる。
 - **R3 App の範囲の書き手が 2 つの sylphya になる**: 2 体目の sylphya も App の範囲の置き場を持つ。2 体目は `LastGhost`・`LastRunning` を書かない（要件 2.6）が、ほかに App の範囲を書く道（`BootCount`・`BasewareRoots`・MCP の `set_property`・降ろす時の書き出し）が 2 体目から走るかを確かめる。走るなら同じファイルを 2 つの actor が読んで直して書く競合になる（集める仕事は `multi-ghost-closing` の持ち物だが、本 spec の 2 体目が起こしうるかは本 spec で判定が要る）。
 - **R4 pasta のゴーストのデバッグの口**: pasta のゴーストは 127.0.0.1:9276 を握るので、pasta のゴーストを 2 体起こすと 2 体目の LOAD が落ちる。実機の確かめの 2 体目は pasta でないゴーストを選ぶか、落ちる枝（要件 1.5）の確かめとして使う。
