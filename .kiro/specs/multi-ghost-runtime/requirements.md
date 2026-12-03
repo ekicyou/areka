@@ -126,7 +126,7 @@
 **Objective:** As a MCP の利用者（開発者と AI）, I want `get_active_ghost_list` が動いている全員を返し、`ghost_name` で宛先を選べること, so that 複数のゴーストのどれにでも台本やイベントを送れる
 
 #### Acceptance Criteria
-1. When `get_active_ghost_list` が呼ばれたとき, the areka shall 動いている全部のゴーストの一覧に出す値を、1 体 1 行で起きた順に返し、最後の行の後に改行を付けない（SSP 2026-12-04 の測り: 先に起きたゴーストが 1 行目）。
+1. When `get_active_ghost_list` が呼ばれたとき, the areka shall 動いている全部のゴーストの一覧に出す値を、1 体 1 行で起きた順に返し、行の区切りを CRLF とし、最後の行の後に改行を付けない（SSP 2026-12-04 の測り: 先に起きたゴーストが 1 行目・生の応答の本文は `窓際のぱすたさんDEBUG\r\nEmily/Phase4.5`）。
 2. While 1 体だけが動いている間, the areka shall `get_active_ghost_list` に今と同じ本文（1 行・末尾の改行なし）を返す。
 3. When MCP の道具に `ghost_name` が渡されたとき, the areka shall 名前（`name`）・本体側名（`sakura.name`）・ルートフォルダのフルパスで、動いている全部のゴーストから宛先を解き、そのゴーストの kanade・窓・プロパティにだけ働く。
 4. If `ghost_name` がどの動いているゴーストにも当たらないとき, the areka shall 今と同じ失敗の本文（`NG:Cannot find active ghost from specified name`）を返す。
@@ -171,6 +171,6 @@
 6. **2 体以上が動いている間のゴーストの切り替え**: `multi-ghost-closing` が着地するまで断って記録し、どのゴーストも降ろさない。（要件 6.7）
 7. **2 体以上が動いている間の終了でほかのゴーストへ届くもの**: 今の強制終了の道で降ろす＝`OnClose` の通知が届き、台詞は待たない。全部の席の SHIORI を降ろす。`OnCloseAll` と全員の挨拶の順は `multi-ghost-closing`。（要件 7.2・7.3）
 8. **記録の欄**: 本体の側の記録に席の識別子とゴーストの名前を載せる。kanade・SHIORI・プロパティのスレッドの記録は今のゴーストの名前の欄のまま。（要件 1.3）
-9. **SSP の測り（2026-12-04・SSP の MCP）**: 「窓際のぱすたさんDEBUG」が動いている所へ `\![call,ghost,Emily/Phase4.5]` で 2 体目を呼んだ。`get_active_ghost_list` は起きた順の 2 行（ぱすたさん → Emily）。改行の字（CRLF か LF か）と最後の行の後の改行の有無は道具の表示では見分けられないので、設計の段で生の応答を確かめ、要件 8.1 の字面を合わせる（SSP のほかの道具の行区切りは `\r\n`）。（要件 8.1）
-10. **`ghost_name` を省いたときの宛先**: SSP の測りで、省いたときの `get_property currentghost.name`・`get_status` は後から呼んだ Emily に当たった（`ghost_name` にぱすたさんを渡すとぱすたさん）。よって一覧の先頭でなく、最も後に起きたゴーストを宛先にする。利用者が窓を触ったときに宛先が替わるか（SSP の「今のゴースト」が手前の窓で決まるか）は測れていないので、設計の前に測る。（要件 8.5）
+9. **SSP の測り（2026-12-04・SSP の MCP）**: 「窓際のぱすたさんDEBUG」が動いている所へ `\![call,ghost,Emily/Phase4.5]` で 2 体目を呼んだ。`get_active_ghost_list` は起きた順の 2 行（ぱすたさん → Emily）。設計の段の初め（同日）に SSP の HTTP の口 `127.0.0.1:9801/api/mcp/v1` へ直に当てて生の応答を見た＝行の区切りは CRLF・最後の行の後に改行なし（要件 8.1 に反映）。（要件 8.1）
+10. **`ghost_name` を省いたときの宛先**: SSP の測りで、省いたときの `get_property currentghost.name`・`get_status` は後から呼んだ Emily に当たった（`ghost_name` にぱすたさんを渡すとぱすたさん）。よって一覧の先頭でなく、最も後に起きたゴーストを宛先にする。1 体目へ台本を送っても省いたときの宛先は替わらなかった（同日）。利用者が窓をクリックしたときに替わるか（SSP の「今のゴースト」が手前の窓で決まるか）は画面の操作が要るので、まだ測っていない（設計の議題）。（要件 8.5）
 11. **測りの副産物**（`multi-ghost-closing` への申し送り）: SSP では、2 体が動いている間に 1 体へ `\-` を送ると、そのゴーストだけが止まり、もう 1 体は動き続けた。
