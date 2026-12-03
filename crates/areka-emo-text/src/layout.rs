@@ -437,6 +437,10 @@ impl LayoutEngine {
     /// 送り出されて最新の 1 行だけが残る。冒頭に空きの無い入力では
     /// `near(&lines[0])` が描画範囲の開始側に等しく、値は旧規則（スキップした行の位置差）と
     /// 一致する。全行超過でも最新行へ飽和する（最新行は常に可視・行を失わない）。
+    /// 横書きはその後、最新行の字のインクの下端（[`PositionedLine::ink_overhang`]）が
+    /// validrect.bottom を越えた分だけ窓全体を上へ寄せる。寄せると先頭可視行のインクの上端
+    /// （[`PositionedLine::ink_top_inset`]）が validrect.top より上に出るときは、寄せずに 1 行先へ
+    /// 進めてそこで寄せ直す。
     /// 失敗経路なし（全入力で値を返す純関数）。
     pub fn visible_window(
         lines: &[PositionedLine],
@@ -458,30 +462,75 @@ impl LayoutEngine {
             WritingMode::VerticalLr => (|l| l.rect.left, |l| l.rect.right, region.right()),
         };
         let last_far = far(last);
-        if last_far <= boundary {
-            // あふれ非発火（境界ちょうどは「超えていない」——正準表は > 判定）。
-            return VisibleWindow {
-                first_visible_line: 0,
-                block_offset: 0.0,
-            };
-        }
-        let origin = Self::block_origin(region, mode);
-        // 行単位スクロール: 最新行が収まる最小スキップ数を探す（全行超過は最新行へ飽和）。
-        let first_visible_line = lines
-            .iter()
-            .position(|line| last_far - (near(line) - origin) <= boundary)
-            .unwrap_or(lines.len() - 1);
-        let block_offset = Self::block_offset_at(&lines[first_visible_line], region, mode);
-        tracing::debug!(
-            ?mode,
-            first_visible_line,
-            block_offset,
-            total_lines = lines.len(),
-            "あふれ発火——スクロール可視窓を決定した（行単位・即時）"
-        );
+        // 境界ちょうどは「超えていない」——正準表は > 判定。
+        let (first_visible_line, block_offset) = if last_far <= boundary {
+            (0, 0.0)
+        } else {
+            let origin = Self::block_origin(region, mode);
+            // 行単位スクロール: 最新行が収まる最小スキップ数を探す（全行超過は最新行へ飽和）。
+            let first_visible_line = lines
+                .iter()
+                .position(|line| last_far - (near(line) - origin) <= boundary)
+                .unwrap_or(lines.len() - 1);
+            let block_offset = Self::block_offset_at(&lines[first_visible_line], region, mode);
+            tracing::debug!(
+                ?mode,
+                first_visible_line,
+                block_offset,
+                total_lines = lines.len(),
+                "あふれ発火——スクロール可視窓を決定した（行単位・即時）"
+            );
+            (first_visible_line, block_offset)
+        };
+        let (first_visible_line, block_offset) = if mode == WritingMode::HorizontalTb {
+            Self::slide_ink_inside(lines, region, (first_visible_line, block_offset))
+        } else {
+            (first_visible_line, block_offset)
+        };
         VisibleWindow {
             first_visible_line,
             block_offset,
+        }
+    }
+
+    /// 横書きの見える窓を、最下行の字のインクが下の境界を越えた分だけ上へ寄せる。
+    /// 寄せると先頭の行の字のインクの上端が上の境界より上に出るなら、寄せずに 1 行先へ進めて
+    /// その位置で寄せ直す。進める行が無ければ寄せない窓を返す。
+    fn slide_ink_inside(
+        lines: &[PositionedLine],
+        region: &TextRegion,
+        mut window: (usize, f32),
+    ) -> (usize, f32) {
+        let Some(last) = lines.last() else {
+            return window;
+        };
+        loop {
+            let (first, offset) = window;
+            // インクの下がりの分までに留める: 行の矩形がもう越えている飽和の窓を、行の矩形の分まで
+            // 寄せ直さない（既定の計測器では下がりが 0 で、窓は 1 ビットも変わらない）。
+            let need = (last.rect.bottom + last.ink_overhang + offset - region.bottom())
+                .min(last.ink_overhang)
+                .max(0.0);
+            if need <= 0.0 {
+                return window;
+            }
+            let top = &lines[first];
+            if top.rect.top + top.ink_top_inset + offset - need >= region.top() {
+                tracing::debug!(
+                    first_visible_line = first,
+                    slide = need,
+                    "最下行のインクが境界を越えた——見える窓を上へ寄せた"
+                );
+                return (first, offset - need);
+            }
+            let next = first + 1;
+            if next >= lines.len() {
+                return window;
+            }
+            window = (
+                next,
+                Self::block_offset_at(&lines[next], region, WritingMode::HorizontalTb),
+            );
         }
     }
 

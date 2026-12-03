@@ -553,3 +553,241 @@ fn ink_is_queried_with_the_same_look_as_the_advance() {
     );
     assert_eq!(ink_fields(&lines), vec![(0.0, 0.0), (3.0, 2.5)]);
 }
+
+/// 字のインクの上端が em の上端から 4 下にある計測器。`g` は基線より 3 下まで、`j` は 14 下まで
+/// インクを持ち、`^` はインクの上端が浅い（1 下）。
+struct Inked;
+
+impl super::GlyphMetrics for Inked {
+    fn advance(&self, text: &str, font_height: f32) -> f32 {
+        super::FixedMetrics.advance(text, font_height)
+    }
+
+    fn line_pitch(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_pitch(font_height)
+    }
+
+    fn line_box_height(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_box_height(font_height)
+    }
+
+    fn horizontal_ink(&self, text: &str, font_height: f32) -> super::GlyphInk {
+        let (ink_top, below) = match text {
+            "g" => (4.0, 3.0),
+            "j" => (4.0, 14.0),
+            "^" => (1.0, 0.0),
+            _ => (4.0, 0.0),
+        };
+        super::GlyphInk {
+            baseline: font_height,
+            ink_top,
+            ink_bottom: font_height + below,
+        }
+    }
+}
+
+/// 3 行ちょうどが収まる境界（上端 0・下端 `bottom`）の横書きの領域。
+fn three_line_region(bottom: i32) -> TextRegion {
+    TextRegion::resolve(
+        &model_rect(
+            (Some(0), Some(0)),
+            (Some(0), Some(bottom), Some(0), Some(400)),
+        ),
+        IMAGE,
+        WritingMode::HorizontalTb,
+    )
+}
+
+fn window_of(text_lines: &[&str], region: &TextRegion) -> VisibleWindow {
+    let lines = lines_with(text_lines, WritingMode::HorizontalTb, &Inked);
+    LayoutEngine::visible_window(&lines, region, WritingMode::HorizontalTb)
+}
+
+/// 最下行のインクが境界を 3 越え、最上行のインクの上端に 4 の余地があれば、見える窓全体を 3 上へ寄せる。
+#[test]
+fn bottom_row_ink_past_the_boundary_slides_the_whole_window_up() {
+    let region = three_line_region(34);
+    assert_eq!(
+        window_of(&["あ", "あ", "g"], &region),
+        VisibleWindow {
+            first_visible_line: 0,
+            block_offset: -3.0
+        }
+    );
+    // 行の矩形であふれて 1 行送った窓にも、インクの分の寄せを足す。
+    assert_eq!(
+        window_of(&["あ", "あ", "あ", "g"], &region),
+        VisibleWindow {
+            first_visible_line: 1,
+            block_offset: -15.0
+        }
+    );
+}
+
+/// 寄せると最上行の浅いインクの上端が境界の上に出るなら、寄せずに 1 行送る。
+#[test]
+fn slide_that_would_push_the_top_row_ink_out_advances_one_line_instead() {
+    let region = three_line_region(34);
+    assert_eq!(
+        window_of(&["^", "あ", "g"], &region),
+        VisibleWindow {
+            first_visible_line: 1,
+            block_offset: -12.0
+        }
+    );
+}
+
+/// 1 行送った位置でもインクが境界を越えるなら、その位置の最上行の余地で寄せ直す。
+#[test]
+fn after_advancing_the_slide_is_measured_again_at_the_new_position() {
+    let region = three_line_region(34);
+    // `j` の下端は 34 + 14 = 48。行 0 の `^` は余地 1 で寄せきれず、行 1 へ送ると 48 − 12 = 36 で
+    // まだ 2 越える。行 1 の `あ` の余地 4 で寄せる。
+    assert_eq!(
+        window_of(&["^", "あ", "j"], &region),
+        VisibleWindow {
+            first_visible_line: 1,
+            block_offset: -14.0
+        }
+    );
+}
+
+/// インクが境界の内側か境界ちょうどなら、寄せも送りも起きない。
+#[test]
+fn ink_inside_or_on_the_boundary_neither_slides_nor_advances() {
+    let unchanged = VisibleWindow {
+        first_visible_line: 0,
+        block_offset: 0.0,
+    };
+    assert_eq!(window_of(&["あ", "g"], &three_line_region(34)), unchanged);
+    assert_eq!(
+        window_of(&["g", "あ", "あ"], &three_line_region(34)),
+        unchanged
+    );
+    assert_eq!(
+        window_of(&["あ", "あ", "g"], &three_line_region(37)),
+        unchanged,
+        "インクの下端 37 が境界 37 ちょうど"
+    );
+}
+
+/// 既定の計測器では、同じ台詞でも今の数え方の窓のまま。
+#[test]
+fn default_metrics_keep_the_line_rect_window() {
+    let region = three_line_region(34);
+    for (text, expected) in [
+        (&["あ", "あ", "g"][..], (0, 0.0)),
+        (&["^", "あ", "j"][..], (0, 0.0)),
+        (&["あ", "あ", "あ", "g"][..], (1, -12.0)),
+    ] {
+        let lines = lines_with(text, WritingMode::HorizontalTb, &super::FixedMetrics);
+        assert_eq!(
+            LayoutEngine::visible_window(&lines, &region, WritingMode::HorizontalTb),
+            VisibleWindow {
+                first_visible_line: expected.0,
+                block_offset: expected.1
+            },
+            "{text:?}"
+        );
+    }
+}
+
+/// 縦書きの 2 方向はインクの欄が在っても窓を変えない。
+#[test]
+fn vertical_windows_ignore_the_ink_fields() {
+    for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+        let region = TextRegion::resolve(
+            &model_rect((None, None), (Some(0), Some(224), Some(366), Some(400))),
+            IMAGE,
+            mode,
+        );
+        let mut lines = super::test_support::layout_all(&broken_lines(3), &region, mode, 10.0);
+        let before = LayoutEngine::visible_window(&lines, &region, mode);
+        for line in &mut lines {
+            line.ink_overhang = 50.0;
+            line.ink_top_inset = 0.0;
+        }
+        assert_eq!(
+            LayoutEngine::visible_window(&lines, &region, mode),
+            before,
+            "{mode:?}"
+        );
+    }
+}
+
+/// 寄せた量は送りの量に入り、字の当たりの位置も同じ量だけ上へ動く。
+#[test]
+fn slide_moves_the_glyph_hit_cells_by_the_same_amount() {
+    use crate::choice::glyph_cells;
+    use crate::region::ScaleContract;
+    use crate::viewbox::ScrollPlanner;
+
+    let region = three_line_region(34);
+    let lines = lines_with(&["あ", "あ", "g"], WritingMode::HorizontalTb, &Inked);
+    let window = LayoutEngine::visible_window(&lines, &region, WritingMode::HorizontalTb);
+    for k in [1.0, 2.0] {
+        let contract = ScaleContract::new(k, None);
+        let committed = ScrollPlanner::new()
+            .resolve_position(window.block_offset, &contract)
+            .committed;
+        let slid = glyph_cells(
+            &lines,
+            &[],
+            WritingMode::HorizontalTb,
+            &region,
+            committed,
+            &contract,
+        );
+        let still = glyph_cells(
+            &lines,
+            &[],
+            WritingMode::HorizontalTb,
+            &region,
+            0,
+            &contract,
+        );
+        assert_eq!(slid.len(), 3);
+        for (s, u) in slid.iter().zip(&still) {
+            assert_eq!(s.top - u.top, -3.0 * k, "k={k}");
+            assert_eq!(s.left, u.left);
+        }
+    }
+}
+
+/// 寄せは自動の追従の窓にだけ入る。手動の送りの位置は行の上端で決め、新しい側の端まで戻ると
+/// 自動の窓（寄せた窓）に戻る。
+#[test]
+fn manual_scroll_positions_are_not_slid_and_returning_to_auto_restores_the_slide() {
+    use crate::scroll_marker::{PlaceScroll, ScrollDir, window_for};
+
+    let region = three_line_region(34);
+    let at = |first_visible_line, block_offset| VisibleWindow {
+        first_visible_line,
+        block_offset,
+    };
+
+    let lines = lines_with(&["あ", "あ", "あ", "g"], WritingMode::HorizontalTb, &Inked);
+    let mut scroll = PlaceScroll::default();
+    let mode = WritingMode::HorizontalTb;
+    assert_eq!(
+        window_for(&lines, &region, mode, &mut scroll).0,
+        at(1, -15.0)
+    );
+    scroll.step(ScrollDir::Older, 2);
+    assert_eq!(window_for(&lines, &region, mode, &mut scroll).0, at(0, 0.0));
+    scroll.step(ScrollDir::Newer, 2);
+    assert_eq!(
+        window_for(&lines, &region, mode, &mut scroll).0,
+        at(1, -15.0)
+    );
+
+    // 寄せきれず 1 行送った台詞では、その 1 つ手前の手動の位置は寄せない（最下行のインクは欠ける）。
+    let lines = lines_with(&["^", "あ", "g"], mode, &Inked);
+    let mut scroll = PlaceScroll::default();
+    assert_eq!(
+        window_for(&lines, &region, mode, &mut scroll).0,
+        at(1, -12.0)
+    );
+    scroll.step(ScrollDir::Older, 1);
+    assert_eq!(window_for(&lines, &region, mode, &mut scroll).0, at(0, 0.0));
+}
