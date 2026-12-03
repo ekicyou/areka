@@ -53,7 +53,7 @@
 ### Allowed Dependencies
 
 - `areka-ghost` → `areka-shiori-client`（`HostRequestSink`・公開し直した `host_protocol`）・`areka-sylphya`（読みと書きの口）・`areka-kanade`（`KanadeMsg`・`HostPost`・`sstp::validate_notify`）。どれも今ある依存。
-- `areka-kanade` → `areka-talk`（`ScriptOrigin`）。**`areka-shiori-client`・`areka-sylphya`・`shiori4_host` を引かない**（今のまま）。
+- `areka-kanade` → `areka-talk`（`ScriptOrigin`）。`areka-shiori-client` への依存は今どおり `shiori/real.rs` に閉じる（`Cargo.toml` に今も在る）。**運行表（`schedule/`）と `host_post` は `areka-shiori-client` を引かない。kanade は `areka-sylphya` を引かない**（今のまま）。
 - `areka-shiori-client` → `shiori4_host`（今ある依存）。`shiori4_host::protocol` を `host_protocol` の名で公開し直す。
 - 運行表の中の向き: `crate::host_post`（型）← `schedule::sstp` ← `schedule::wait_queue` ← `schedule::host_complete` ← `schedule::post_settle` ← `schedule::step`。逆向きに引かない。
 
@@ -133,7 +133,7 @@ graph TB
 - **列と完了は `step` の出口の規則**として足す。腕は「列へ入れる」「完了を控える」だけを行い、取り出し・送出・終了との前後は規則が決める。
 - **守る今の形**: 殻の一括の実行・送出の檻（`refuse_unless_allowed`）・`ShioriCall` の形・出どころを `EventId` から導く規則・翻訳の出口の規則・`accepts` の判定。
 - **足す部品の理由**: `WaitQueue`（待たせる所が無い）・`CompleteState`（完了を覚える所が無い）・`post_settle`（4 つの規則の順を 1 か所に書く）・`GhostHostSink`（受け側の中身）・`host_post_parse`（語の読み・純粋）。
-- **steering との整合**: kanade は sylphya と shiori-client を引かない。v4 だけの語（`Tag`・結果の `Status`）は、線の組み立てでは汎用の「追加のヘッダ」の席に入る。1,000 行に近いファイル（`steady.rs`・`events.rs`・`actor.rs`・`runtime.rs`）へは数行しか足さず、中身は新しい兄弟ファイルに置く。
+- **steering との整合**: kanade は sylphya を引かず、shiori-client に触れるのは今どおり `shiori/real.rs` だけ。v4 だけの語（`Tag`・結果の `Status`）は、線の組み立てでは汎用の「追加のヘッダ」の席に入る。1,000 行に近いファイル（`steady.rs`・`events.rs`・`actor.rs`・`runtime.rs`）へは数行しか足さず、中身は新しい兄弟ファイルに置く。
 
 ### Technology Stack
 
@@ -184,7 +184,7 @@ crates/areka-ghost/tests/ghost/
 - `crates/areka-kanade/src/schedule/translate.rs` — `ScriptSource::SstpSend` が出どころを持つ。`after` の後半を `note_last_round_trip` に切り出す。`capture` に「翻訳しない印のトークは預けない」を足す。
 - `crates/areka-kanade/src/schedule/events.rs` — `sstp_notify`・`on_translate_sstp` が出どころを引数で受ける（数行）。
 - `crates/areka-kanade/src/schedule/script_log.rs` — 列から始めたトークの表示の語の素を受ける。
-- `crates/areka-kanade/src/actor.rs` — MCP の 2 つの腕が `SstpAsk` を詰める。`KanadeMsg::HostPost` の腕（1〜2 行）。往復の名札に `HostComplete`。
+- `crates/areka-kanade/src/actor.rs` — MCP の 2 つの腕が `SstpAsk` を詰める。`KanadeMsg::HostPost` の腕（1〜2 行）。往復の名札と送出の檻の網羅の `match` に `HostComplete` の腕。
 - `crates/areka-kanade/src/actor_translate.rs` — `on_translate_sstp` へ出どころを渡す。
 - `crates/areka-kanade/src/shiori/real.rs` — `RequestHeaders` に `id.extra_headers()` を詰める。
 - `crates/areka-kanade/src/lib.rs` — `pub mod host_post`。
@@ -437,6 +437,7 @@ sequenceDiagram
 pub struct GhostHostSink { /* reader: SylphyaReader, asker: AskerContext, kvs: Kvs, kanade: Mutex<Sender<KanadeMsg>> */ }
 
 impl GhostHostSink {
+    /// 書き口 `kvs` は `reader.kvs(asker)` で作る（引数に取らない）。
     pub fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self;
 }
 impl HostRequestSink for GhostHostSink { /* request / post / log */ }
@@ -521,7 +522,7 @@ pub(crate) struct PostTicket { pub command: String, pub tag: String }
 ```
 
 - `KanadeMsg::HostPost(HostPost)` は返信端を持たない。殻の腕は `actor_host_post::input_of` で入力へ写すだけで、返事の控え（`SstpReply`）を作らない。
-- 完了の語の定数（`COMPLETE_EVENT = "OnHostComplete"`・`HEADER_TAG`・`HEADER_STATUS`・`OUTCOME_COMPLETED`・`OUTCOME_INTERRUPTED`）は `pub` で置く。kanade は `shiori4_host` を引かないので、綴りが上流の定数と同じことは、両方が見える `areka-ghost` の試験で固定する。
+- 完了の語の定数（`COMPLETE_EVENT = "OnHostComplete"`・`HEADER_TAG`・`HEADER_STATUS`・`OUTCOME_COMPLETED`・`OUTCOME_INTERRUPTED`）は `pub` で置く（運行表が `areka-shiori-client` を引かないため、値は kanade が持つ）。綴りが上流の定数と同じことは、kanade の `shiori/real.rs` の兄弟の試験で `areka_shiori_client::host_protocol` の定数と照らして固定する。
 
 #### sstp の腕と `SstpAsk`
 
@@ -780,7 +781,9 @@ stateDiagram-v2
     Lost --> [*]
 ```
 
-204 と `interrupted` の分かれ目は `Queued` から `Playing` へ移ったか（＝`start_talk` を通ったか）で決まる。翻訳の往復の失敗で画面に出なかったトークも `interrupted`。
+204 と `interrupted` の分かれ目は `Queued` から `Playing` へ移ったか（＝`start_talk` を通ったか）で決まる。翻訳の往復の失敗で画面に出なかったトークも `interrupted`。選択肢を出したまま時間切れで閉じたトークも、最後まで流れていないので `interrupted`。
+
+起動の指示の前（`Idle`）に強制終了したときも、規則 ⑵ は控えた完了を SHIORI へ送る（SHIORI は load 済みで、post を出した本人である）。
 
 ## Error Handling
 
@@ -832,7 +835,7 @@ stateDiagram-v2
 - `GhostHostSink::request`: 上の答えの表の全行を、偽の読み口・書き口で。`WriteOutcome` の 4 つの形 → 204／400＋`forbidden`／500（1.1〜1.8・2.1〜2.6・3.1・3.3）。断り・失敗の記録に値が載らない（3.5・12.4）。
 - `complete_call`: 6 つの `PostResult` の追加のヘッダ・Reference・状態の `Status` が無いこと（9.2〜9.8）。`Tag` が一字も変わらない（空・空白・全角を含む）。
 - `push_header_lines`: `extra` が `ID` の直後に並ぶ・空なら今と同じバイト列（9.2・11.4・13.3）。
-- 完了の語の定数が `host_protocol` の定数と同じ綴り（`areka-ghost` の試験）。
+- 完了の語の定数が `host_protocol` の定数と同じ綴り（kanade の `shiori/real.rs` の兄弟の試験）。
 
 ### Integration Tests（運行表の `step` の列）
 
