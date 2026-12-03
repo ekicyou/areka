@@ -6,7 +6,7 @@
   1. sample fetch: URL の行の検体の取り寄せ（tools/sample-fetch.ps1 を別のプロセスで・通信するのはこの段だけ）。
      失敗したら cargo test を回す段（7・10）を skipped (sample fetch failed) として回さない（ほかの段は回す）
   2. i686 ターゲットの導入（入っていれば何もしない）
-  3. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の host32 e2e が spawn／load する
+  3. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
   4. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
   5. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
   6. cargo fmt --check（-Format のときは先に cargo fmt --all で整形する）

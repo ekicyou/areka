@@ -14,7 +14,7 @@ areka を管理者として起動すると、ふつうの権限で動いてい�
 - **配布物の説明には既に書いてある**: `dist/README.txt` の「既知の制限」に「管理者として起動した areka へは、ふつうの権限のエクスプローラから .nar を落としても届きません（ふつうに起動した areka へは届きます）」の 1 行がある。
 - 窓の番号（HWND）が手に入る場所は同じ `spawn.rs` にある: 窓ができた瞬間（`Added<WindowHandle>`）にクリックの透過の見張りへ登録する処理 `register_ghost_windows_click_through`。手当てを入れるなら、ここと同じ形で 1 回だけ呼べる。
 - 手当ての中身（覚え書き）: 窓ごとに `ChangeWindowMessageFilterEx` で `WM_DROPFILES`・`WM_COPYDATA`・`0x0049` の 3 つのメッセージを通す。3 つとも要るのか、`WM_DROPFILES` と `0x0049` だけで足りるのかは、areka の窓では確かめていない。
-- `WM_COPYDATA` は areka の中で別の用途に使っている: 32 ビットの SHIORI を動かす補助プログラムとのやり取り（受けるのは `crates/shiori-host32-host/src/parent_window.rs` の専用の窓）。キャラクターの窓は `WM_COPYDATA` を処理していない。
+- `WM_COPYDATA` は areka の中で別の用途に使っている: 32 ビットの SHIORI を動かす補助プログラムとのやり取り（受けるのは `crates/areka-shiori-client/src/parent_window.rs` の専用の窓）。キャラクターの窓は `WM_COPYDATA` を処理していない。
 - areka が自分の権限を調べるコードは製品には無い（先進坑の `crates/pilot/examples/pilot-dropfiles-on-wuc-window/` に `IsUserAnAdmin` の例があるだけ）。
 
 ## Desired Outcome

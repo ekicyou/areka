@@ -53,7 +53,7 @@ sample-ghost-kit = { path = "../sample-ghost-kit" }
 # [dependencies] へは決して置かない。
 temp-path-kit = { path = "../temp-path-kit" }
 # 決定論 spine テスト（spine）の台本の SHIORI が実装する ShioriBackend トレイトの戻り値型
-# （RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する。areka-kanade はこれら host32 型を
+# （RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する。areka-kanade はこれら areka-shiori-client 型を
 # re-export しないため直接 dev-dep とする（既に areka-ghost/areka-kanade 経由で推移ビルド済み・新規外部依存ではない）。
 areka-shiori-client = { path = "../areka-shiori-client" }
 # テストの実行ファイルの落ちの報告の本体。テスト専用の leaf で、[dependencies] へは置かない（test-support の任意の依存と同じ crate）。

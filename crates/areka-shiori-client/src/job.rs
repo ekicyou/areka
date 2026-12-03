@@ -1,7 +1,7 @@
 //! host-32 helper の孤児化防止（Windows Job Object・KILL_ON_JOB_CLOSE）。
 //!
 //! helper（i686 別プロセス）の常駐 lifecycle——親からの UNLOAD による**正規の正常終了**——は
-//! 下流 `host32-lifecycle` の領分であり、helper 側には親死亡検知が無い（`main` は
+//! ライフサイクル（`lifecycle.rs`）の領分であり、helper 側には親死亡検知が無い（`main` は
 //! `quit_requested`＝UNLOAD 受領でしか終了しない）。そのため親（host を内包する areka プロセス）が
 //! UNLOAD を送らずに終了する経路——プロセス crash・SHIORI **LOAD 失敗後の高速 teardown**・
 //! smoke exit 等——では helper が message loop を回し続けて **孤児化**する。

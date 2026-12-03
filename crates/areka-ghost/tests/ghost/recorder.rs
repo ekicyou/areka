@@ -220,7 +220,7 @@ impl<B: ShioriBackend> ShioriBackend for Recorder<B> {
         self.inner.status()
     }
 
-    // 保守の機会と解く手も素通し（既定の本体のままだと host32 の窓の汲み出しと外からの解除が落ちる）。
+    // 保守の機会と解く手も素通し（既定の本体のままだと areka-shiori-client の窓の汲み出しと外からの解除が落ちる）。
     fn on_idle(&mut self) {
         self.inner.on_idle();
     }

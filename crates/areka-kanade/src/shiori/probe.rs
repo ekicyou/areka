@@ -16,7 +16,7 @@
 //! 「打ち切った」かどうかは、SHIORI の往復が返したエラーの種類でなく、この部品の結果
 //! （[`ShioriCut`]）で決める（補助プロセスを終わらせた往復は kanade には期限切れと同じ形で見える）。
 //!
-//! host32 の型は持たない（host32 を import してよいのは `real.rs` だけ）。環境変数は読まない。
+//! areka-shiori-client の型は持たない（areka-shiori-client を import してよいのは `real.rs` だけ）。環境変数は読まない。
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};

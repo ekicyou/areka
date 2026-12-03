@@ -11,7 +11,7 @@ use real_run_kit::RealRun;
 /// 偽の子を手順つきで立てる指定（32bit の仲介は揃えない）。
 pub fn fake(steps: &str) -> RealRun {
     RealRun::new(env!("CARGO_BIN_EXE_real-run-fake-areka"))
-        .without_host32_helper()
+        .without_shiori_host()
         .env("REAL_RUN_FAKE_STEPS", steps)
 }
 

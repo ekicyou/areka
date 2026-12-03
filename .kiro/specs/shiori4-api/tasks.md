@@ -221,7 +221,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: mechanical — 名前の付け替えと追随の一覧を設計が与える_
   - _Requirements: 5.6, 7.4_
 
-- [ ] 9. 性能の道具・配布・文書の追随
+- [x] 9. 性能の道具・配布・文書の追随
 - [x] 9.1 (P) 性能の道具を接尾辞つきの helper の名前に合わせる
   - `tools/perf/invoke-perf-run.ps1`（実行体の隣の helper の名前）・`tools/perf/perf-loop.measure.ps1`（`MEASURE_HELPER_EXE` を cargo が建てる名前と隣へ置く名前の 2 つに分ける）・`tools/perf/perf-loop.ps1`（説明の `bin-A` の中身）・`tools/perf/README.md` を直す。1.2 の読み手の一覧に載った字面は読み手と同時に直す
   - 完了の姿: `git grep -n "shiori-host32-helper.exe" tools/perf` が cargo の出力を指す行だけになり、道具の自分の検査があれば合格する
@@ -245,12 +245,12 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 9.1, 9.2_
   - _Dispatch: standard — crate と実行ファイルの名前の付け替えをワークスペース・道具・試験・配布へ一度に通す_
   - _Requirements: 7.1, 7.4_
-- [ ] 9.4 文書・説明の行・残りの `host32` の語を新しい名前に合わせる
+- [x] 9.4 文書・説明の行・残りの `host32` の語を新しい名前に合わせる
   - `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/areka-shiori-client/README.md`・`tools/perf/README.md`・`crates/pilot/examples/pilot-windows-rs-next/README.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ideas/` の下と、試験の説明の行（`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`）を直す。`doc/pasta-real-run.md` が載せる `tools\sync-i686-helper.ps1` のコマンドも `tools\sync-helpers.ps1` に直す
   - 名前は `areka-shiori-host.<arch>.exe`（cargo の出力は `areka-shiori-host.exe`）と新しい crate 名で書く
   - 設計の表の外に残る `host32` の語も `areka-shiori` の系に付け替える: real-run-kit の `without_host32_helper`・試験用 DLL の応答の文 `host32 request roundtrip ok`・窓のクラス名 `areka-host32-hung-cage-*`・kanade と client の説明の行・`.claude/skills/kiro-complete/SKILL.md` の残り。動いている（completed でない）spec の `brief.md`・`.kiro/steering/roadmap.md` の触るファイルの列の古い crate 名も直す
-  - 変えないもの: 過去の記録（`doc/release-notes/`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`・`doc/archive/`・`.kiro/specs/completed/`・`.kiro/steering/roadmap-history.md`）と、完了した spec の名前 `audit-shiori-host32`
-  - 完了の姿: `git grep -n -i -e "host32" -e "sync-i686-helper" -- ':!.kiro/specs/completed' ':!.kiro/steering/roadmap-history.md' ':!doc/release-notes' ':!doc/v0.1.0-gate-real-run.md' ':!doc/roadmap-overview-2026-10-16.html' ':!doc/archive' ':!.kiro/specs/shiori4-api'` の当たりが `audit-shiori-host32` の名前だけ。`cargo check --workspace --all-targets` と触った crate の試験が緑
+  - 変えないもの: 過去の記録（`doc/release-notes/`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`・`doc/archive/`・`.kiro/specs/completed/`・`.kiro/steering/roadmap-history.md`）と、フォルダや記憶のファイルを指す名前（完了した spec の `audit-shiori-host32`・`areka-P0-host32-{ipc,lifecycle,request,shiori-load,testdll-marker-race,window-thread-pump}` とその短い形 `host32-*`・記憶の `areka-host32-is-bolt-on-no-special-casing-in-kanade`）。コードのコメントが spec の名前を指している所は、spec の名前でなくコードを指す文に直す
+  - 完了の姿: `git grep -h -o -i -E '[A-Za-z0-9_-]*host32[A-Za-z0-9_-]*' -- ':!.kiro/specs/completed' ':!.kiro/steering/roadmap-history.md' ':!doc/release-notes' ':!doc/v0.1.0-gate-real-run.md' ':!doc/roadmap-overview-2026-10-16.html' ':!doc/archive' ':!.kiro/specs/shiori4-api' | sort -u` が上の許す名前だけを出し（語の単位で見る）、`sync-i686-helper` の当たりが 0 件。`cargo check --workspace --all-targets` と触った crate の試験が緑
   - _Depends: 9.3_
   - _Dispatch: mechanical — 書き直す場所と言葉を設計が与える_
   - _Requirements: 7.4, 8.2_

@@ -75,7 +75,7 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// 代替手段とする）。
 ///
 /// 命名根拠: `AREKA_` 名前空間で OS 共有 env との衝突を回避し、`SHIORI_` で対象概念を
-/// 自己説明する（内部コードネーム `host32` は本番 env 名に用いない）。
+/// 自己説明する（env 名は crate 名に結び付けない）。
 pub const REQUEST_TIMEOUT_ENV: &str = "AREKA_SHIORI_REQUEST_TIMEOUT_MS";
 
 /// env 値文字列から実効 request timeout を解決する**決定的な純関数**。

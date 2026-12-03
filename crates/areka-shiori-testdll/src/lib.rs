@@ -37,10 +37,10 @@ pub const TEST_NOTIFY_ID: &str = "OnTestNotify";
 
 /// GET(`OnTestValue`) への固定 200 応答。
 ///
-/// `Value` 本体はさくらスクリプトリテラル `\0\s[0]host32 request roundtrip ok\e`
+/// `Value` 本体はさくらスクリプトリテラル `\0\s[0]shiori host request roundtrip ok\e`
 /// （バックスラッシュは通常 ASCII バイト）。emo2=UTF-8 固定ゆえ非 UTF-8 を混ぜない。
 const RESP_GET_200: &[u8] =
-    b"SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: \\0\\s[0]host32 request roundtrip ok\\e\r\n\r\n";
+    b"SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: \\0\\s[0]shiori host request roundtrip ok\\e\r\n\r\n";
 
 /// NOTIFY(`OnTestNotify`) への固定 204 応答。
 const RESP_NOTIFY_204: &[u8] = b"SHIORI/3.0 204 No Content\r\n\r\n";
@@ -396,7 +396,7 @@ mod tests {
             "expected 200 status, got: {text:?}"
         );
         assert!(
-            text.contains("Value: \\0\\s[0]host32 request roundtrip ok\\e"),
+            text.contains("Value: \\0\\s[0]shiori host request roundtrip ok\\e"),
             "expected fixed Value line, got: {text:?}"
         );
     }

@@ -266,7 +266,7 @@ fn testdll_request_roundtrip_get_and_notify() {
         "expected 200 OK, got: {get_text:?}"
     );
     assert!(
-        get_text.contains("Value: \\0\\s[0]host32 request roundtrip ok\\e"),
+        get_text.contains("Value: \\0\\s[0]shiori host request roundtrip ok\\e"),
         "expected fixed Value line, got: {get_text:?}"
     );
 

@@ -3,7 +3,7 @@
 //! ことを構造で固定する。
 //!
 //! 接続（[`super::ShioriConnection`]）は窓と中継が無いと組めないので、往復を回して確かめる代わりに
-//! 実装の本文を読む（先例: host32 の `the_one_way_event_body_contains_no_adoption_path`）。
+//! 実装の本文を読む（先例: areka-shiori-client の `the_one_way_event_body_contains_no_adoption_path`）。
 
 /// 改行の綴り（CRLF／LF）に依存しないよう CR を落とした `real.rs` の本文。
 fn source() -> String {

@@ -159,7 +159,7 @@ fn create_message_window(
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class,
-            w!("host32-hung-cage"),
+            w!("areka-shiori-hung-cage"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -202,7 +202,7 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     // --- helper 役スレッド（常時メッセージループ）を起こし、その窓 HWND をワイヤ値で受け取る ---
     let (tx, rx) = mpsc::channel::<u32>();
     let helper_thread = std::thread::spawn(move || {
-        let hwnd = create_message_window(w!("areka-host32-hung-cage-helper"), helper_wnd_proc);
+        let hwnd = create_message_window(w!("areka-shiori-hung-cage-helper"), helper_wnd_proc);
         tx.send(u32::from_le_bytes(encode_hwnd_le(hwnd)))
             .expect("helper 役の HWND 送出に失敗した");
         // SAFETY: Win32 境界。WM_QUIT が来るまでメッセージを取り出して配る。
@@ -225,7 +225,7 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     );
 
     // --- ホスト役＝このスレッド。窓を作るが GetMessage は 1 度も呼ばない（本番のアクターと同型）---
-    let host_hwnd = create_message_window(w!("areka-host32-hung-cage-host"), host_wnd_proc);
+    let host_hwnd = create_message_window(w!("areka-shiori-hung-cage-host"), host_wnd_proc);
     HOST_HWND_WIRE.store(
         u32::from_le_bytes(encode_hwnd_le(host_hwnd)),
         Ordering::SeqCst,

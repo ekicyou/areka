@@ -5,7 +5,7 @@
 
 ## 動機（なぜ掘るか）
 
-- 対応する本坑 spec: **`areka-P0-host32-*` 群**（この先進坑が gate する被依存先）
+- 対応する本坑 spec: **下の 4 本**（この先進坑が gate する被依存先）
   - `areka-P0-host32-ipc`（x64↔32bit helper ＋ handshake/lifecycle）
   - `areka-P0-host32-shiori-load`（`LoadLibrary` ＋ `load`/`unload`/`request` 解決）
   - `areka-P0-host32-request`（SHIORI/3.0 build ＋ marshal ＋ Value ＋ charset）

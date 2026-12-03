@@ -15,7 +15,7 @@
   - 刻みの診断: `TickStart`・`tick_diag.rs`・`transition_diag.rs`。
   - 入力と UI: ポインタの標本の時刻（`ecs/pointer/types/mod.rs`・`window_proc/mouse_move.rs`）・ドラッグ（`drag/state/mod.rs`・`drag/dispatch.rs`）・ツールチップの遅れ（`ecs/tooltip/mod.rs`・`system.rs`）。
 - **areka**: 吹き出しの表示の締め切り（`emo2_boot/balloon_visibility_phase.rs`）・メニューの引き金（`menu/trigger.rs`）・終了の待ち（`exit_wait.rs`）・計測とログの所要時間（`frame.rs`・`ghost_switch.rs`・`switch_assets.rs`・`mcp/dump_*.rs`・`perf_thread_report.rs`・`session_end.rs`・`main.rs`）。
-- **そのほか**: `areka-emo-present` の `presenter/timing.rs`（所要時間）・`shiori-host32-host` のプロセスの待ちの締め切り（`job.rs`・`lifecycle.rs`・`parent_window.rs`・`process_host.rs`）・`areka-nar` の `install.rs`。
+- **そのほか**: `areka-emo-present` の `presenter/timing.rs`（所要時間）・`areka-shiori-client` のプロセスの待ちの締め切り（`job.rs`・`lifecycle.rs`・`parent_window.rs`・`process_host.rs`）・`areka-nar` の `install.rs`。
 - 表示の周期の待ちは `DwmFlush()`（専用のスレッド）。DXGI／DirectComposition のフレームの統計・`WM_TIMER`・待ち可能なタイマーは使っていない。
 - テストの決定論の口: `decide_tick_with(now)`・`tick_wake::take(now)`・`spine_wait::wait_until_with(Instant::now, sleep, …)`。
 - 「今」を読む関数を絞る機械の番人は無い（ワークスペースに `clippy.toml` が無い）。
@@ -38,11 +38,11 @@
 **要件の段で決める議題**:
 
 1. 所要時間のログ（計測と診断）も割り込み時刻へ寄せるか。寄せると、眠りを挟んだ所要時間から眠りの分が消える（計測としてはむしろ正しい）。
-2. 32bit の補助プロセス（`shiori-host32-helper`／`host`）も同じ番人に入れるか。同じ関数は 32bit でも呼べる（Windows 10 から）。
+2. 32bit の補助プロセス（`areka-shiori-host`／`areka-shiori-client`）も同じ番人に入れるか。同じ関数は 32bit でも呼べる（Windows 10 から）。
 
 ## Scope
 
-- **In**: wintf・areka・`areka-emo-present`・`shiori-host32-host`・`areka-nar` の本番のコードの「今」の読み取りを割り込み時刻の時計へ。締め切りの型の付け替え。clippy の番人と許す所の一覧。`tech.md`（時計は 1 本の決まり）。
+- **In**: wintf・areka・`areka-emo-present`・`areka-shiori-client`・`areka-nar` の本番のコードの「今」の読み取りを割り込み時刻の時計へ。締め切りの型の付け替え。clippy の番人と許す所の一覧。`tech.md`（時計は 1 本の決まり）。
 - **Out**: dola の型と時計そのもの（`dola-interrupt-ticks`）。ghost の刻み・kanade・seriko の時計（✅ `dola-interrupt-ticks` が替えた）。暦の時刻（`GetLocalTime`・tracing の日時・作業フォルダの名前）。刻みを起こす仕組みの変更（`tick-gate-adoption`）。アプリの外の道具。
 
 ## Boundary Candidates
@@ -79,16 +79,16 @@
 
 ## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
 
-- **前提の変化**: 同じファイルを持っていた `balloon-text-visual-tree`（本体の `mcp/dump_balloon.rs`）と `ghost-switch-balloon-fallback`（`ghost_switch.rs`・`boot_resolve.rs`）は着地した。どちらも「今」の読み取りには手を付けていない（`dump_balloon.rs` の 203 行・`ghost_switch.rs` の 800 行の `Instant::now()` はそのまま・`boot_resolve.rs` には読み取りが無い）。`areka-emo-present` は描画メソッドの spec で `dola` を引くようになった＝`dola` を足す crate は 6 つ（`areka-actor`・`areka-input`〔今はテストの依存だけ〕・`areka-nar`・`areka-sylphya`・`areka-user-data`・`shiori-host32-host`）。sylphya の書き込みの再試行の締め切りは `persist/io.rs` から `store/backend.rs` へ移った（sqlite の KVS への移し替え）。`clippy.toml` はまだ無い。
-- **触るファイル**（本番のもの・44 ファイル・12 の crate）: wintf 16（前回のまま・`ecs/window/command.rs` 945 行＝上限の近く）。`crates/areka-runtime/src/` 7＝前回の 6 に `spine_wait.rs`（719 行・`wait_until` などが `Instant::now` を読む＝前回の数え漏れ）を足す。`crates/areka-session/src/` 4（`ghost_switch.rs` 970 行＝上限の近く・足す分は別のファイルへ）。本体 8（前回のまま・`main.rs` は 624 行）。`areka-input` 2。そのほか各 1＝`areka-actor/src/reply.rs`・`areka-emo-present/src/presenter/timing.rs`・`areka-kanade/src/shiori/probe.rs`・`areka-nar/src/install.rs`・`areka-sylphya/src/store/backend.rs`・`areka-user-data/src/copy.rs`・`shiori-host32-host/src/parent_window.rs`。ほかに新しい `clippy.toml`・6 つの `Cargo.toml`・`Cargo.lock`・`tech.md`。`shiori-host32-host` の `job.rs`・`lifecycle.rs` と本体の `install/fetch_url.rs`（暦の時刻）は相手でない。
+- **前提の変化**: 同じファイルを持っていた `balloon-text-visual-tree`（本体の `mcp/dump_balloon.rs`）と `ghost-switch-balloon-fallback`（`ghost_switch.rs`・`boot_resolve.rs`）は着地した。どちらも「今」の読み取りには手を付けていない（`dump_balloon.rs` の 203 行・`ghost_switch.rs` の 800 行の `Instant::now()` はそのまま・`boot_resolve.rs` には読み取りが無い）。`areka-emo-present` は描画メソッドの spec で `dola` を引くようになった＝`dola` を足す crate は 6 つ（`areka-actor`・`areka-input`〔今はテストの依存だけ〕・`areka-nar`・`areka-sylphya`・`areka-user-data`・`areka-shiori-client`）。sylphya の書き込みの再試行の締め切りは `persist/io.rs` から `store/backend.rs` へ移った（sqlite の KVS への移し替え）。`clippy.toml` はまだ無い。
+- **触るファイル**（本番のもの・44 ファイル・12 の crate）: wintf 16（前回のまま・`ecs/window/command.rs` 945 行＝上限の近く）。`crates/areka-runtime/src/` 7＝前回の 6 に `spine_wait.rs`（719 行・`wait_until` などが `Instant::now` を読む＝前回の数え漏れ）を足す。`crates/areka-session/src/` 4（`ghost_switch.rs` 970 行＝上限の近く・足す分は別のファイルへ）。本体 8（前回のまま・`main.rs` は 624 行）。`areka-input` 2。そのほか各 1＝`areka-actor/src/reply.rs`・`areka-emo-present/src/presenter/timing.rs`・`areka-kanade/src/shiori/probe.rs`・`areka-nar/src/install.rs`・`areka-sylphya/src/store/backend.rs`・`areka-user-data/src/copy.rs`・`areka-shiori-client/src/parent_window.rs`。ほかに新しい `clippy.toml`・6 つの `Cargo.toml`・`Cargo.lock`・`tech.md`。`areka-shiori-client` の `job.rs`・`lifecycle.rs` と本体の `install/fetch_url.rs`（暦の時刻）は相手でない。
 - **規模**: 13〜17 タスク。20 を超えないので切らない。
 - **先に要るもの**: 無い（働きの前提も、同じファイルを持つ未完了の先行も無い）。
-- **同じウェーブに置けない相手**（v0.2.0）: `background-result-tick-wake`（`crates/areka-runtime/src/switch_assets.rs`・本体の `install/worker.rs` は旗の形に関わらず重なる・旗を `tick_wake.rs` に足すならそれも）、`compose-f16-precision`（wintf の `ecs/graphics/systems/render.rs`・形しだいで `mcp/dump_balloon.rs`）、`shiori4-api`（`shiori-host32-host/src/parent_window.rs`＝v4 の札を受ける窓・`Cargo.lock` の席）。`animated-image-import`・`element-clipping-option` とは重ならない。版の外は前回のまま（`tick-gate-adoption`・`menu/trigger.rs` の `link-context-copy`・`menu-thumbnail-preview`、`exit_wait.rs` の `install-live-target-hazards`、ツールチップの `shell-tooltip`・`mouse-hover-event`、ドラッグの `window-snap`、`present-emit-tail-latency`）。
+- **同じウェーブに置けない相手**（v0.2.0）: `background-result-tick-wake`（`crates/areka-runtime/src/switch_assets.rs`・本体の `install/worker.rs` は旗の形に関わらず重なる・旗を `tick_wake.rs` に足すならそれも）、`compose-f16-precision`（wintf の `ecs/graphics/systems/render.rs`・形しだいで `mcp/dump_balloon.rs`）、`shiori4-api`（`areka-shiori-client/src/parent_window.rs`＝v4 の札を受ける窓・`Cargo.lock` の席）。`animated-image-import`・`element-clipping-option` とは重ならない。版の外は前回のまま（`tick-gate-adoption`・`menu/trigger.rs` の `link-context-copy`・`menu-thumbnail-preview`、`exit_wait.rs` の `install-live-target-hazards`、ツールチップの `shell-tooltip`・`mouse-hover-event`、ドラッグの `window-snap`、`present-emit-tail-latency`）。
 - **席**: `Cargo.lock` の席を使う（6 つの crate に `dola`）。emo-text に新しいファイルは足さない。
 - **優先度の区分**: D（開発者「低優先度」・据え置き）。版は v0.2.0。
 - **要件定義のモデル**: Opus（付け替えが主・時計と型は前例どおり）。
 - **分割の案**: 無し。
-- **見つけた穴・古くなった記述**: Current State の一覧の `emo2_boot/` の道は全部 `crates/areka-runtime/src/` と `crates/areka-session/src/` へ移った。`ecs/pointer/`・`mouse_move.rs`・`com/wuc.rs`・helper の `shiori_proxy.rs`・`shiori-host32-host` の `job.rs`・`lifecycle.rs`・`process_host.rs`（今はテストの中だけ）は付け替えの相手から外れた。Approach の「テストの決定論の口」の `spine_wait::wait_until_with` は今は `crates/areka-runtime/src/spine_wait.rs`。最下層の `areka-sylphya` と 32 ビットの補助の側に `dola`（serde・rand・interpolation を連れてくる）を持ち込むか、時刻の型だけを小さい crate へ分けるかは、要件の段の議題のまま。
+- **見つけた穴・古くなった記述**: Current State の一覧の `emo2_boot/` の道は全部 `crates/areka-runtime/src/` と `crates/areka-session/src/` へ移った。`ecs/pointer/`・`mouse_move.rs`・`com/wuc.rs`・helper の `shiori_proxy.rs`・`areka-shiori-client` の `job.rs`・`lifecycle.rs`・`process_host.rs`（今はテストの中だけ）は付け替えの相手から外れた。Approach の「テストの決定論の口」の `spine_wait::wait_until_with` は今は `crates/areka-runtime/src/spine_wait.rs`。最下層の `areka-sylphya` と 32 ビットの補助の側に `dola`（serde・rand・interpolation を連れてくる）を持ち込むか、時刻の型だけを小さい crate へ分けるかは、要件の段の議題のまま。
 
 ## 申し送り（talk-thread-count-growth より）
 

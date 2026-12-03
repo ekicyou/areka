@@ -192,7 +192,7 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
             "proxy 駆動 GET は testdll の固定 200 応答を返す（R4.7・Observable）: {text:?}"
         );
         assert!(
-            text.contains("Value: \\0\\s[0]host32 request roundtrip ok\\e"),
+            text.contains("Value: \\0\\s[0]shiori host request roundtrip ok\\e"),
             "proxy 駆動 GET の固定 Value 行（echo ではない・R4.7）: {text:?}"
         );
         assert_ne!(

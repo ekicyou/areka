@@ -82,7 +82,7 @@ const REAL_RUN_ENV: &str = "AREKA_EMO2_REAL_RUN";
 //
 // ## 前提
 // - 実表示のある実機で行う（開発機の主モニタの既定は 200%）。
-// - 実 pasta helper（`areka-shiori-host.exe`）を実バイナリ隣へ配置する（本ファイル冒頭 doc 参照）。
+// - 実 pasta helper（`areka-shiori-host.x86.exe`）を実バイナリ隣へ配置する（本ファイル冒頭 doc 参照）。
 //
 // ## 目視チェックリスト（4 点・全て満たして初めてサインオフ）
 //   1. **実サーフェス表示位置**: 起動だけで emo2 の実サーフェス（立ち絵）が既定位置に表示される

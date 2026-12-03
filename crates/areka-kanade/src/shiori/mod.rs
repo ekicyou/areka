@@ -5,7 +5,7 @@
 //! `HelperLifecycle`）を専有スレッドで包み、公開呼出面 [`real::ShioriBackend`] 越しに
 //! dispatch する——`spawn_shiori_actor` の connect closure が `Box<dyn ShioriBackend>` を返す
 //! 形へ一般化されているため、mock（テスト／観測ハーネス側）は同一 trait を実装した scripted
-//! fake を**型レベルで差し替え可能**である。host32 型
+//! fake を**型レベルで差し替え可能**である。areka-shiori-client 型
 //! （`Shiori3Client` / `RequestError` / `ParentMessageWindow` / `HelperLifecycle`）を import して
 //! よいのは [`real`] モジュール**のみ**である。
 //!

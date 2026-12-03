@@ -52,7 +52,7 @@ use common::{TestRoot, handshake, resolve_helper_exe, resolve_testdll};
 ///
 /// さくらスクリプトリテラル（バックスラッシュは通常 ASCII バイト）。raw 文字列で literal backslash を保つ。
 /// host テストクレートは testdll へ依存しないため契約値をここへハードコードする。
-const EXPECTED_GET_VALUE: &str = r"\0\s[0]host32 request roundtrip ok\e";
+const EXPECTED_GET_VALUE: &str = r"\0\s[0]shiori host request roundtrip ok\e";
 
 /// GET request の `ID`（testdll `TEST_GET_ID` と一致・ハードコード・イベント意味論を持たないダミー ID）。
 const TEST_GET_ID: &str = "OnTestValue";

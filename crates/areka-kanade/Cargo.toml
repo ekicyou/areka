@@ -21,7 +21,7 @@ thiserror = { workspace = true }
 # テストの時刻の組み立て（`dola::time::testing` の `at_ms`・`ms`・`delta_ms`）を使う。
 dola = { path = "../dola", features = ["test-support"] }
 # shiori/real.rs のテストと結合テスト 2 本（idle_pump_test・real_helper_test）が IPC の型を
-# 組み立てるための workspace path dep（本体 import は areka-shiori-client 経由・host32 境界は real.rs に閉じる）。
+# 組み立てるための workspace path dep（本体 import は areka-shiori-client 経由・areka-shiori-client 境界は real.rs に閉じる）。
 areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、

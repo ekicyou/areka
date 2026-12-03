@@ -6,7 +6,7 @@
 //! 追験する（常時 `cargo test --workspace`（x64）緑化の前提とせず、x86/i686 成果物への常時依存を課さない
 //! opt-in gate）。
 //!
-//! # env-gate（既存 host32 E2E／`crates/areka-kanade/tests/kanade/real_helper_test.rs` の慣行の踏襲）
+//! # env-gate（既存 areka-shiori-client E2E／`crates/areka-kanade/tests/kanade/real_helper_test.rs` の慣行の踏襲）
 //! `AREKA_SHIORI_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip（`return`）。
 //! 設定済みだが DLL 不在なら明示 fail（silent skip を認めない）。helper exe は
 //! `AREKA_SHIORI_HOST_EXE` 優先→ワークスペース
@@ -77,7 +77,7 @@ pub(crate) fn wait_for_a_cue(
 /// 実 32bit helper＋実 pasta 越しに ghost 結線層の `boot`〜`shutdown` 一周を追験する。
 #[test]
 fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
-    // --- env `AREKA_SHIORI_PASTA_DLL` 未設定＝任意 gate ゆえ silent skip（既存 host32 E2E／
+    // --- env `AREKA_SHIORI_PASTA_DLL` 未設定＝任意 gate ゆえ silent skip（既存 areka-shiori-client E2E／
     //     kanade 自身の real_helper_test.rs と同じ語法）---
     // 空・空白だけの値は未設定と同じに skip する（snapshot_capture_test と同じ扱い）。
     let Some(pasta_dll) = std::env::var("AREKA_SHIORI_PASTA_DLL")

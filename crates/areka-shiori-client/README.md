@@ -1,6 +1,6 @@
 # host-32 IPC transport（`areka-P0-host32-ipc`）
 
-x64/arm64 親プロセスから 32bit（i686）の SHIORI DLL を使うための、親と i686 helper プロセスの
+x64/arm64 親プロセスから SHIORI DLL（x86・x64・arm64）を使うための、親と DLL の arch ごとの helper プロセスの
 組み。WM_COPYDATA の transport に加え、SHIORI DLL のロード（helper）・SHIORI/3.0 と 2.x の
 組み立てと解析・文字コードの交渉（host）・helper の寿命（正常終了・強制終了・孤児化防止）を持つ。
 
@@ -21,9 +21,9 @@ x64/arm64 親プロセスから 32bit（i686）の SHIORI DLL を使うための
 
 | クレート | ターゲット | 役割 |
 |---|---|---|
-| `shiori-host32-ipc` | x64 / arm64 / i686（全ターゲット可搬） | **proto**：`MsgTag`・framing・HWND u32 LE 符号化・`ResponseSlot`・`send_copydata`/`send_request`・`IpcError`。凍結する WM_COPYDATA ワイヤ規約の単一ソース。 |
-| `shiori-host32-host` | x64 / arm64（ネイティブ） | **host**：`ProcessHost`（spawn/生存監視）・`ParentMessageWindow`（HELLO 記録・RESPONSE 再入受領・送信パス `send_request`）・`HelperLifecycle`（正常終了・強制終了）・`Shiori3Client`（SHIORI/3.0 と 2.x の往復・文字コードの交渉）。 |
-| `shiori-host32-helper` | i686 のみ | **helper**：`HelperMessageWindow`（HELLO 送出・LOAD／REQUEST／UNLOAD 受領）・`ShioriByteProxy`（SHIORI DLL のロードと呼び出し）。 |
+| `areka-shiori-host-ipc` | x64 / arm64 / i686（全ターゲット可搬） | **proto**：`MsgTag`・framing・HWND u32 LE 符号化・`ResponseSlot`・`send_copydata`/`send_request`・`IpcError`。凍結する WM_COPYDATA ワイヤ規約の単一ソース。 |
+| `areka-shiori-client` | x64 / arm64（ネイティブ） | **host**：`ProcessHost`（spawn/生存監視）・`ParentMessageWindow`（HELLO 記録・RESPONSE 再入受領・送信パス `send_request`）・`HelperLifecycle`（正常終了・強制終了）・`Shiori3Client`（SHIORI/3.0 と 2.x の往復・文字コードの交渉）。 |
+| `areka-shiori-host` | i686 / x64 / arm64（arch ごとに建て、areka.exe の隣へ `areka-shiori-host.<arch>.exe` として置く） | **helper**：`HelperMessageWindow`（HELLO 送出・LOAD／REQUEST／UNLOAD 受領）・`ShioriByteProxy`（SHIORI DLL のロードと呼び出し）。 |
 
 `-host` / `-helper` は `-ipc` を **一方向依存**する。host↔helper 間のコード依存は無く、
 プロセス境界で WM_COPYDATA のみが跨ぐ。ターゲット分離は `cfg` でなく crate 境界で担保される。
@@ -55,25 +55,25 @@ i686 は x86 の MSVC ツールセットで足りる。
 
 ```powershell
 # ① i686 helper と testdll を先にビルド（統合テストが spawn/load する成果物を用意）
-cargo build -p shiori-host32-helper  --target i686-pc-windows-msvc
-cargo build -p shiori-host32-testdll --target i686-pc-windows-msvc
-cargo build -p shiori-host32-testdll-loadu --target i686-pc-windows-msvc
+cargo build -p areka-shiori-host  --target i686-pc-windows-msvc
+cargo build -p areka-shiori-testdll --target i686-pc-windows-msvc
+cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc
 
 # ② host 側テスト（単体 ＋ 統合）。統合テストは ① の成果物を要する
-cargo test -p shiori-host32-host
+cargo test -p areka-shiori-client
 
 #    個別に走らせる場合:
-cargo test -p shiori-host32-host --test shiori_load_e2e     # LOAD 往復（proxy 確立 ack）
-cargo test -p shiori-host32-host --test shiori_request_e2e  # request 往復（GET Value / NOTIFY 204）
-cargo test -p shiori-host32-host --test error_paths         # エラー経路（要件 2.5/3.4/5.x）
+cargo test -p areka-shiori-client --test shiori_load_e2e     # LOAD 往復（proxy 確立 ack）
+cargo test -p areka-shiori-client --test shiori_request_e2e  # request 往復（GET Value / NOTIFY 204）
+cargo test -p areka-shiori-client --test error_paths         # エラー経路（要件 2.5/3.4/5.x）
 
 # ③ i686 でしか走らないテスト（ipc の 32bit 可搬性・要件 7.2/7.3 に加え、helper の proxy・
 #    loopback・再入・固まった窓のテスト。合わせて約 42 秒）
-cargo test -p shiori-host32-helper -p shiori-host32-ipc --target i686-pc-windows-msvc
+cargo test -p areka-shiori-host -p areka-shiori-host-ipc --target i686-pc-windows-msvc
 ```
 
 統合テストは helper exe を
-`target/i686-pc-windows-msvc/{debug,release}/shiori-host32-helper.exe` から自動探索する。
+`target/i686-pc-windows-msvc/{debug,release}/areka-shiori-host.exe` から自動探索する。
 別の場所に置いた場合は env `AREKA_SHIORI_HOST_EXE` で exe パスを明示できる。helper 未ビルドの
 場合はテストが「先に i686 helper をビルドせよ」という明確な panic で fail する
 （無言スキップで緑を偽装しない）。
@@ -83,15 +83,15 @@ cargo test -p shiori-host32-helper -p shiori-host32-ipc --target i686-pc-windows
 依存グラフに **`shiori-abi`／pasta 系／pilot** が現れないことを確認する。
 
 ```powershell
-cargo tree -p shiori-host32-ipc
-cargo tree -p shiori-host32-host
-cargo tree -p shiori-host32-helper --target i686-pc-windows-msvc
+cargo tree -p areka-shiori-host-ipc
+cargo tree -p areka-shiori-client
+cargo tree -p areka-shiori-host --target i686-pc-windows-msvc
 ```
 
 直接の依存は次のとおりで、`shiori-abi`・pasta・pilot は現れない。
 
-- `shiori-host32-ipc`: `windows` / `thiserror`
-- `shiori-host32-host`: `shiori-host32-ipc` / `encoding_rs` / `wintf-winmsg-executor` / `thiserror` / `tracing` / `windows`
-- `shiori-host32-helper`: `shiori-host32-ipc` / `wintf-winmsg-executor` / `windows`
+- `areka-shiori-host-ipc`: `windows` / `thiserror`
+- `areka-shiori-client`: `areka-shiori-host-ipc` / `encoding_rs` / `wintf-winmsg-executor` / `thiserror` / `tracing` / `windows`
+- `areka-shiori-host`: `areka-shiori-host-ipc` / `wintf-winmsg-executor` / `windows`
 
 SHIORI DLL を読むのは helper（`LoadLibraryExW`）だけで、host は DLL を読まない。

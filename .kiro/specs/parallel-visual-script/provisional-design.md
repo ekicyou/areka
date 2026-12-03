@@ -90,7 +90,7 @@
 
 - 台本を始める所は `crates/areka-kanade/src/schedule/mod.rs:127-145` の `start_talk` 1 つで、呼び手は 7 か所（`steady.rs:402`・`:615`・`:795`・`:814`、`sstp.rs:62`・`:137`、`steady_choice_script.rs:52`）。番号を取り（`:115-120`）、枠を上書きし、`Action::StartTalk` を返す。
 - 置き換えるかの判断は `schedule/events.rs:308-313` の `value_replaces_active_talk`。
-- kanade は台本の読み手に依存していない（`crates/areka-kanade/Cargo.toml` の依存は `areka-actor`・`areka-talk`・`shiori-host32-host`・`tracing`・`thiserror`）。
+- kanade は台本の読み手に依存していない（`crates/areka-kanade/Cargo.toml` の依存は `areka-actor`・`areka-talk`・`areka-shiori-client`・`tracing`・`thiserror`）。
 - kanade から再生の側への指示は `TalkCommand`（`crates/areka-talk/src/lib.rs:77-90`）。1 本の線を通り、順が保たれる約束である（同 `:67-76`）。
 
 ### 行数（1 ファイル 1,000 行の上限）

@@ -79,7 +79,7 @@ fn resolve_helper_exe() -> Result<PathBuf, String> {
 
 /// 実 helper への接続手順（spawn→HELLO pump→LOAD）を実行し接続済み [`ShioriConnection`] を返す。
 ///
-/// 手順は既存 host32 E2E（`shiori_request_e2e::request_e2e_real_pasta_optional`）と同じ:
+/// 手順は既存 areka-shiori-client E2E（`shiori_request_e2e::request_e2e_real_pasta_optional`）と同じ:
 /// 1. `ParentMessageWindow::create()` で親 message-only 窓を生成。
 /// 2. `spawn(helper_exe, load_dir, shiori_name, parent_hwnd)` で i686 helper を起動。
 /// 3. `pump_until_hello_or(HANDSHAKE_TIMEOUT)` で HELLO 受領を観測。

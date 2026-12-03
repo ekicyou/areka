@@ -89,7 +89,7 @@ fn status_detail(level: &Option<String>, description: &Option<String>) -> String
 /// wire timeout・SHIORI エラー応答・helper 死活の一態様である
 /// transport 送出失敗・未ハンドシェイクを、単一の不透明エラーへ
 /// 潰さずに区別保持する。helper の**処分判断**は本語彙に含めず
-/// `host32-lifecycle`（[`crate::ExitKind`]）へ委ねる。本 API は `Ipc`（送出失敗）で
+/// ライフサイクル（`lifecycle.rs`・[`crate::ExitKind`]）へ委ねる。本 API は `Ipc`（送出失敗）で
 /// 「helper 応答不能」を区別可能に surface するに留める。
 ///
 /// **写像の注意**: [`IpcError::Timeout`] は `Timeout` へ、それ以外の [`IpcError`]

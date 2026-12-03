@@ -9,7 +9,7 @@
 //! 検証フロー（Load-before-Request 構造不変条件）:
 //! - ① 親窓 `create()` → helper spawn → HELLO pump でハンドシェイク完了を観測。
 //! - ② **LOAD 先行**（helper 内に proxy を確立＝REQUEST の構造的前提）→ ack `[1]` を assert。
-//!   （`Shiori3Client` は LOAD しない＝LOAD は host32-shiori-load の領分ゆえ、ここで明示発行する。）
+//!   （`Shiori3Client` は LOAD しない＝LOAD は helper の `shiori_proxy` の領分ゆえ、ここで明示発行する。）
 //! - ③ **GET** `client.get("OnTestValue", &[])` → `Ok(Some(固定 Value))` を assert。これが証明するのは
 //!   (a) request が正しく組めた（GET＋`ID: OnTestValue` が fixture へ到達・誤組立なら 400→`Err`）、
 //!   (b) Value 抽出が働く、(c) HGLOBAL 所有権往復が二重解放なく完了した（さもなくばテストプロセス abort）。
@@ -51,7 +51,7 @@ use common::{TestRoot, handshake, resolve_helper_exe, resolve_testdll};
 ///
 /// さくらスクリプトリテラル（バックスラッシュは通常 ASCII バイト）。raw 文字列で literal backslash を保つ。
 /// host テストクレートは testdll へ依存しないため契約値をここへハードコードする。
-const EXPECTED_GET_VALUE: &str = r"\0\s[0]host32 request roundtrip ok\e";
+const EXPECTED_GET_VALUE: &str = r"\0\s[0]shiori host request roundtrip ok\e";
 
 /// GET request の `ID`（testdll `TEST_GET_ID` と一致・ハードコード）。
 const TEST_GET_ID: &str = "OnTestValue";
@@ -89,7 +89,7 @@ fn request_e2e_get_value_and_notify_discard() {
     );
 
     // --- LOAD 先行（helper 内に proxy を確立しないと REQUEST は成立しない）。
-    //     Shiori3Client は LOAD しない（LOAD は host32-shiori-load の領分）ため、ここで明示発行する ---
+    //     Shiori3Client は LOAD しない（LOAD は helper の `shiori_proxy` の領分）ため、ここで明示発行する ---
     let load_ack = parent
         .send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)
         .expect("LOAD の send_request が失敗（ack 未達・proxy 未確立では REQUEST 不能）");

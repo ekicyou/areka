@@ -2,7 +2,7 @@
 //! ／[`TalkCommand`] / [`ChoiceWaiting`]）。
 //!
 //! kanade（③運行）と sakura（④再生）の間で交わす talk 起動〜完了契約の唯一の物理定義。
-//! `dola::time` の型と `std` のみに依存する（`areka-actor` 型・host32 型・エンジン知識を持ち込まない）。
+//! `dola::time` の型と `std` のみに依存する（`areka-actor` 型・areka-shiori-client 型・エンジン知識を持ち込まない）。
 //!
 //! 中断理由（[`TalkEndReason`]）は通常終了・quit・中断の 3 値。選択待ちバリアの解決指示は
 //! [`TalkCommand`]（再生層の正規入力経路）で運び、選択待ち成立の事実と表示完了時刻は

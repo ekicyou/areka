@@ -34,7 +34,7 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 字面で数えた、公開の口の署名に現れる数（型を追った数ではない）。
 
 - COM: `wintf` 61（受け手は主に `areka-emo-text` 30 ファイル・`areka-emo-present` 9 ファイル）・`areka-emo-text` 10・`shiori-abi` 4（自前の型）。`areka-placement`・`areka-input`・`areka-session`・`areka-update` ほかは 0。
-- COM でない型: `wintf` 98（`HWND` 41・`Matrix3x2` 12・`RECT` 11 ほか）・`shiori-host32-ipc` 9・`wintf-winmsg-executor` 8。
+- COM でない型: `wintf` 98（`HWND` 41・`Matrix3x2` 12・`RECT` 11 ほか）・`areka-shiori-host-ipc` 9・`wintf-winmsg-executor` 8。
 - 別々の束縛を持つ 2 クレートを組んで試した結果（実 GPU・画面の外）: `as_interface()` は安全で、QueryInterface も AddRef も無く、IID が違えばコンパイルエラー。`.clone()` で所有に移せ、作った束縛と別の束縛で呼べる。そのまま渡すと型エラー。検査は IID だけで、vtable の並びは見ない。両側が同じ版の `windows-core` であることが条件（0.62 と 0.101 の間は型エラー）。
 - `as_interface` が効かないもの: `HWND`（束縛ごとに別の `*mut HWND__`。`.cast()` は違う取っ手でも通る）・構造体（`D2D_RECT_F` ほか）・COM を埋めた構造体（`DWRITE_GLYPH_RUN` の `fontFace`）。`Matrix3x2`・`HRESULT`・`Error` は共通クレートの型なので無傷。
 - **`Send`／`Sync`**: 0.62 は D2D・DirectWrite・D3D11 の型に `Send` を付けていた（調べた 9 型すべて）。0.101 の束縛は付けない（`ID2D1Device` で断られるのを確かめ、試した束縛で付いていたのは WinRT の型）。自動の `Send` に頼る Component は組めなくなる。少なくとも `crates/wintf/src/ecs/widget/text/typewriter/mod.rs` の、`IDWriteTextLayout` を持つ Component が該当する見込み。全数は未調査。
@@ -49,7 +49,7 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 
 ### 束縛の境界 【決まり】
 1. **描画の一族は 1 つの共有の束縛を持つ**。`wintf`・`areka-emo-text`・`areka-emo-present` と、描画の型に触る `areka-runtime`・本体の少数の箇所。名前は `wintf-bindings` のような形（仮）で、`wintf` の公開 API の一部になるので `wintf` と一緒に crates.io へ公開する。一族の中では変換が要らない。
-2. **それ以外のクレートは自分だけの束縛を持つ**。`dola`・`wintf-winmsg-executor`・`shiori-host32-*`・`areka-update` ほか。公開の口に束縛の型を出さず、`HWND` は包み型（`wintf` の `WindowHandle`）か `*mut c_void` で渡す。
+2. **それ以外のクレートは自分だけの束縛を持つ**。`dola`・`wintf-winmsg-executor`・`areka-shiori-*`・`areka-update` ほか。公開の口に束縛の型を出さず、`HWND` は包み型（`wintf` の `WindowHandle`）か `*mut c_void` で渡す。
 3. **一族の外との境界は `as_interface`**。`windows-text` はこれで繋ぐ。reactor は `IUnknown` と生の `HWND` の口なので束縛を共有しない。
 4. **境界に COM を足さない**。`areka-placement`・`areka-input`・`areka-session` の 0 を保ち、値か自前の型で渡す。
 

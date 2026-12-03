@@ -17,7 +17,7 @@
 //! 符号化したバイト列は helper・IPC へそのまま渡す（解釈を挟まない）。
 //!
 //! # GET/NOTIFY の合流
-//! GET と NOTIFY は host32 wire 上で単一 request 経路（同一 codec build ＋ 同一
+//! GET と NOTIFY は `areka-shiori-host-ipc` の wire 上で単一 request 経路（同一 codec build ＋ 同一
 //! `send_request(MsgTag::Request, ..)`）へ合流する。相違は **request line**（`GET` /
 //! `NOTIFY SHIORI/3.0`＝`Method`）と、**応答 `Value` を呼び手へ返すか否か**のみ。wire tag は
 //! 両者とも [`MsgTag::Request`] であり、NOTIFY 専用の wire tag は設けない。

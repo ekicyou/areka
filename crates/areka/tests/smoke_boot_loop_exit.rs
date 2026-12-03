@@ -20,7 +20,7 @@
 //! 窓口は全方向で `AREKA_NO_ALERT=1`（告知のモーダルで
 //! 締切まで止まらない）・`NO_COLOR=1`（`route=Only` を ANSI に分断されずに照合する）を渡し、開発者の
 //! 根・記憶の置き場を持ち込まず、記憶の置き場は回の置き場（`target\` の下）に取る。i686 の
-//! `areka-shiori-host.exe` も窓口が `areka.exe` の隣へ揃える。そのうえで ①② は
+//! `areka-shiori-host.x86.exe` も窓口が `areka.exe` の隣へ揃える。そのうえで ①② は
 //! 「SHIORI が動かなくなりました」の行が 0 件＝SHIORI の失敗で終わっていないことも見る。
 //!
 //! モニタ 0 台（headless）では ①② の起動窓の準備が `PlacementError::Monitor` で失敗し、
