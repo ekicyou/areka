@@ -4,6 +4,7 @@
 //! テストは `super::State` などのまま参照できる。兄弟のモジュールの型は `super::` から引く。
 
 use super::host_complete::CompleteState;
+use super::wait_queue::WaitQueue;
 use super::{
     anchor, balloon_events, change, events, mouse_events, resources, sstp, talk_active_of,
     talk_gap, translate,
@@ -261,6 +262,9 @@ pub(crate) struct State {
     /// `Tag` 付きの post の完了の帳簿。ゴーストごとに新品。
     #[allow(dead_code)]
     pub completes: CompleteState,
+    /// 再生を待つ台本の列。ゴーストごとに新品。
+    #[allow(dead_code)]
+    pub waits: WaitQueue,
 }
 
 impl State {
@@ -288,6 +292,7 @@ impl State {
             reply_source: None,
             sstp_notify: None,
             completes: CompleteState::default(),
+            waits: WaitQueue::default(),
         }
     }
 

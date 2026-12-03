@@ -74,7 +74,7 @@
   - _Dispatch: mechanical — 期待値を設計の表が与えている_
   - _Requirements: 9.2, 9.10, 9.11, 10.1, 12.4_
 
-- [ ] 3.2 待ちの列を作る
+- [x] 3.2 待ちの列を作る
   - 待つ台本 1 つ（台本・記録用の綴り・下げた後の出どころ・送り手・strict・翻訳の出どころか「通さない」・控え）と、上限の無い入れた順の列（最後へ入れる・全部捨てて控えを返す・空か）を運行表の状態に足す
   - 先頭を 1 つ取り出して新しいトークとして始める関数: トークを始め、strict と送り手の印を付け、控えが在れば再生中の控えへ置き、翻訳に通す台本で空でなければ翻訳へ預ける（翻訳は取り出した時に 1 回だけ）。取り出した台本は戻さない
   - 置いた（列の長さ）・始めた（トークの番号・残り）・捨てた（理由・件数）を `kanade` の記録に info で残し、本文を載せない
@@ -249,3 +249,4 @@
 - 作業木に i686 の helper が建っていないと、`areka-shiori-client` の e2e と `process_host::stderr_tests`、`areka-ghost` の `--test ghost` の `shiori4_helper_e2e_test` が赤になる（`cargo build -p areka-shiori-host --target i686-pc-windows-msvc` が先）。crate の試験は `--lib` と該当の試験ターゲットで確かめる。
 - `cargo clippy -p areka-kanade --all-targets` は触っていない `tests/kanade/common/mod.rs:13` の `doc_nested_refdefs` で赤（この spec の前から在る）。clippy は `--lib --tests` で確かめる。完了の棚卸で扱う。
 - `mark_sender` の doc（「送り手（道具）」）と `Input::SstpSend`・`SstpNotify` の doc の頭は MCP だけを名指ししている。post の腕が入る 4.x で直す。
+- 待つ台本 `Waiting` は設計の `translate: Option<ScriptSource>` でなく `source: ScriptSource`＋`translate: bool` を持つ（`start_next` が設計どおり `ScriptSource` を返し、列から始めたトークの記録の語がすぐ始める道と揃うため）。入れる側は SEND＝`SstpSend(ask.origin)`、NOTIFY の応答＝`Event(元のイベント)`、`OnHostComplete` の応答＝`Event(控えた元のイベント)`・`translate=true`、ほかは `translate = !notranslate`。完了時に design.md へ 1 行足す。

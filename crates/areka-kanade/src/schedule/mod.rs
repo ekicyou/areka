@@ -72,6 +72,9 @@ pub(crate) mod translate_test_support;
 /// 運行表の型の塊（同じ名前で見せる）。
 mod types;
 pub(crate) mod user_break;
+/// 待ちの列（再生を待つ台本と、その並び・取り出し・捨て）。
+#[allow(dead_code)]
+pub(crate) mod wait_queue;
 
 pub(crate) use types::{
     Action, ActiveTalk, CascadeNext, ChoicePhase, ChoiceState, Input, Phase, State, TermCause,
