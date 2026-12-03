@@ -212,7 +212,7 @@ areka のセッション（SHIORI4:areka）が、ベースウェアの実装者�
 - **議題の候補**: ② が着くまでの間、① の口に届いた問い合わせ・post をどう扱うか（host-protocol の拒否の形で断る／log に残すだけ）。`shiori4-testhost` を areka の CI に取り込むか（上の「v0.1.0 の二進互換でない変更と areka への帰結」のとおり）。
 
 ### ② `shiori4-host-requests`（新しい spec）
-SHIORI からベースウェアへの問い合わせに答える本体の受け側と、kanade の待ちの列と完了の知らせ。規模 8〜11。要件定義のモデルは Fable（kanade に今は無い台本の待ちの列と、その再生の終わりで出す完了の順を新しく決める）。触るファイルは本体の受け側と kanade の `schedule/{sstp,mod,steady}.rs`・`msg.rs`・`actor.rs`。① の札と受け口の上に乗る（働きの待ち）。詳しくは `.kiro/specs/shiori4-host-requests/brief.md`。
+SHIORI からベースウェアへの問い合わせに答える本体の受け側と、kanade の待ちの列と完了の知らせ。規模 8〜11。要件定義のモデルは Fable（kanade に今は無い台本の待ちの列と、その再生の終わりで出す完了の順を新しく決める）。触るファイルは本体の受け側と kanade の `schedule/{sstp,mod,steady}.rs`・`msg.rs`・`actor.rs`。① の札と受け口の上に乗る（働きの待ち）。詳しくは `.kiro/specs/completed/shiori4-host-requests/brief.md`。
 
 ### ③ `shiori4-com-retire`（新しい spec）
 COM の作りかけの道（`crates/shiori-abi/`・`crates/shiori4-testdll/`・`shiori_inproc*.rs`・`ShioriWiring::InProc`・InProc のテスト）の撤去と、封筒・COMPAT §5・roadmap の技術の要約の書き直し。規模 4〜6。要件定義のモデルは Opus。詳しくは `.kiro/specs/shiori4-com-retire/brief.md`。

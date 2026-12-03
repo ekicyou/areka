@@ -38,7 +38,7 @@ pub(super) fn source_of(state: &State, input: &Input, replied: &Replied) -> Opti
     match input {
         Input::ShioriReply { .. } => replied.talk_source(),
         Input::TranslateDone(_) => state.translate.as_ref().map(|wait| wait.source.clone()),
-        Input::SstpSend { .. } => Some(ScriptSource::SstpSend),
+        Input::SstpSend { ask, .. } => Some(ScriptSource::SstpSend(ask.origin)),
         _ => None,
     }
 }
@@ -53,7 +53,7 @@ pub(super) fn record(config: &KanadeConfig, actions: &[Action], source: Option<&
         {
             let label = label.get_or_insert_with(|| match source {
                 Some(ScriptSource::Event(event)) => event_label(event.id.as_str()),
-                Some(ScriptSource::SstpSend) => SSTP_SEND_LABEL.to_string(),
+                Some(ScriptSource::SstpSend(_)) => SSTP_SEND_LABEL.to_string(),
                 None => PLAIN_LABEL.to_string(),
             });
             emit(&config.ghost_name, label, &start.script);

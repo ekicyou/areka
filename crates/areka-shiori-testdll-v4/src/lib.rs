@@ -8,8 +8,9 @@ use std::path::Path;
 
 use shiori4::protocol::{HEADER_VALUE, HeaderWriter, Headers, getproperty_request};
 use shiori4::{
-    Adapter, Ghost, SHIORI_500_INTERNAL_SERVER_ERROR, SHIORI_ABI_VERSION, SHIORI_ABI_VERSION_3,
-    SHIORI_LOG_ERROR, SHIORI_LOG_INFO, ShioriApi, ShioriHostHandle, ShioriResponse, ShioriStatus,
+    Adapter, Ghost, SHIORI_204_NO_CONTENT, SHIORI_500_INTERNAL_SERVER_ERROR, SHIORI_ABI_VERSION,
+    SHIORI_ABI_VERSION_3, SHIORI_LOG_ERROR, SHIORI_LOG_INFO, ShioriApi, ShioriHostHandle,
+    ShioriResponse, ShioriStatus,
 };
 
 mod locate;
@@ -146,18 +147,22 @@ impl Ghost for TestGhost {
     fn request(&mut self, req: &str) -> ShioriResponse {
         let h = Headers::parse(req);
         let r0 = h.reference(0).unwrap_or("");
+        let raw = (0..)
+            .map_while(|n| h.reference(n))
+            .collect::<Vec<_>>()
+            .join("\r\n");
         match (h.id().unwrap_or(""), &self.host) {
             ("OnBoot" | "OnFirstBoot", _) => value(GREETING),
             ("OnClose", _) => value(FAREWELL),
             ("OnTestDir", _) => value(&self.dir),
             ("OnTestBadUtf8", _) => ShioriResponse::ok(&b"Value: \xff\xfe\r\n"[..]),
             ("OnTestPanic", _) => panic!("shiori_v4: OnTestPanic"),
-            ("OnTestQuery", Some(host)) => match host.request_str(r0) {
+            ("OnTestQuery", Some(host)) => match host.request_str(&raw) {
                 Ok(r) => value(&query_value(r.status, r.body.as_slice())),
                 Err(e) => value(&format!("abi error {e}")),
             },
             ("OnTestPost", Some(host)) => {
-                host.poster().post_str(r0);
+                host.poster().post_str(&raw);
                 ShioriResponse::no_content()
             }
             ("OnTestPostFromThread", Some(host)) => {
@@ -176,8 +181,31 @@ impl Ghost for TestGhost {
                 host.log(SHIORI_LOG_INFO, r0);
                 ShioriResponse::no_content()
             }
+            ("OnHostComplete", Some(host)) => {
+                let copied = h
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {v}"))
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                host.log(
+                    SHIORI_LOG_INFO,
+                    &format!("shiori_v4: host complete {copied}"),
+                );
+                ShioriResponse::no_content()
+            }
             _ => ShioriResponse::no_content(),
         }
+    }
+
+    fn notify(&mut self, req: &str) -> ShioriStatus {
+        if let Some(host) = &self.host {
+            let id = Headers::parse(req).id().unwrap_or("").to_owned();
+            host.log(
+                SHIORI_LOG_INFO,
+                &format!("shiori_v4: notify {id} dir={}", self.dir),
+            );
+        }
+        SHIORI_204_NO_CONTENT
     }
 }
 

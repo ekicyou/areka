@@ -313,6 +313,8 @@ pub enum KanadeMsg {
         strict: Option<bool>,
         reply: areka_actor::ReplySender<crate::sstp::SstpNotifyOutcome>,
     },
+    /// SHIORI からの post（返信端なし）。殻は入力へ写すだけで返事を送らない。
+    HostPost(crate::host_post::HostPost),
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。定常でだけ送る。
     /// 名前と Reference は運行表の腕が `sstp::validate_notify` で検査し、破れていれば送らない。
     PropertyEvent {
@@ -359,14 +361,16 @@ pub enum EventId {
     Static(&'static str),
     /// 作者が ID に書いた任意の名前（選択肢・アンカー）のイベント（逐語・カテゴリ規則で検証）。
     Choice(String),
-    /// 外から頼まれた任意の名前（`schedule::events::sstp_notify` だけが作る・逐語）。
-    Sstp(String),
+    /// 外から頼まれた任意の名前と、頼んだ者の出どころ（`schedule::events::sstp_notify` だけが作る・逐語）。
+    Sstp(String, crate::request_origin::RequestOrigin),
     /// 翻訳の要求（`OnTranslate`）。元の要求の出どころを抱える（`schedule::events` の
     /// `on_translate`・`on_translate_sstp` だけが作る）。受理の判定・欠番の印・記録の名札は
     /// `Static("OnTranslate")` と同じに扱う。
     Translate(crate::request_origin::RequestOrigin),
     /// `\![get,property]` の返しのイベント（`schedule::events::property_event` だけが作る・逐語）。
     Property(String),
+    /// post の完了の知らせ（`OnHostComplete`）。`ID` の直後に書く追加のヘッダ（名前と値）を運ぶ。
+    HostComplete(Vec<(String, String)>),
 }
 
 impl EventId {
@@ -375,9 +379,18 @@ impl EventId {
         match self {
             EventId::Static(id) => id,
             EventId::Choice(name) => name.as_str(),
-            EventId::Sstp(name) => name.as_str(),
+            EventId::Sstp(name, _) => name.as_str(),
             EventId::Translate(_) => "OnTranslate",
             EventId::Property(name) => name.as_str(),
+            EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+        }
+    }
+
+    /// `ID` の直後に書く追加のヘッダ（[`EventId::HostComplete`] のほかは空）。
+    pub fn extra_headers(&self) -> &[(String, String)] {
+        match self {
+            EventId::HostComplete(extra) => extra,
+            _ => &[],
         }
     }
 }

@@ -3,13 +3,17 @@
 //! 翻訳の行動を台詞そのままで入れ直して続きを返す [`pass_translate`] のほか、状態・一括・設定の
 //! 下ごしらえと見比べの道具を置く。
 
+use super::host_complete::{Completion, PostResult};
 use super::log_capture::{CapturedEvent, assert_not_logged, capture, logged_once};
 use super::sstp::BOOT_GREETING_ORIGIN;
 use super::{
     Action, ActiveTalk, Input, Phase, State, TermCause, current_talk_id, phase_label, step,
 };
 use crate::change::{ChangeOrigin, ChangeRequest, ChangeTarget};
-use crate::msg::{ChoiceInput, KanadeConfig, ShioriCall, ShioriOutcome};
+use crate::host_post::{
+    HEADER_STATUS, HEADER_TAG, OUTCOME_COMPLETED, OUTCOME_INTERRUPTED, PostTicket,
+};
+use crate::msg::{ChoiceInput, EventId, KanadeConfig, ShioriCall, ShioriOutcome};
 use crate::talk::TalkId;
 use dola::time::testing::at_ms;
 use tracing::Level;
@@ -264,4 +268,59 @@ pub(crate) fn assert_no_choice_events_follow(state: State, cfg: &KanadeConfig) {
         Some("no_choice_wait"),
         "選択待ちが無いので棄却される（残った帳簿との番号の食い違いではない）"
     );
+}
+
+/// 一括の `OnHostComplete` の GET から、送った完了を読み戻す。
+fn sent_completion(action: &Action) -> Option<Completion> {
+    let Action::ShioriRequest(ShioriCall::Get {
+        id: id @ EventId::HostComplete(_),
+        references,
+        ..
+    }) = action
+    else {
+        return None;
+    };
+    let header = |name: &str| {
+        id.extra_headers()
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+            .expect("完了の知らせのヘッダ")
+    };
+    let result = match (
+        header(HEADER_STATUS).as_str(),
+        references.get(1).map(String::as_str),
+    ) {
+        ("200", Some(OUTCOME_COMPLETED)) => PostResult::Completed,
+        ("200", Some(OUTCOME_INTERRUPTED)) => PostResult::Interrupted,
+        ("200", None) => PostResult::Answered,
+        ("204", None) => PostResult::Dropped,
+        ("400", None) => PostResult::Invalid,
+        ("500", None) => PostResult::Failed,
+        other => panic!("知らない完了の形: {other:?}"),
+    };
+    Some(Completion {
+        ticket: PostTicket {
+            command: references[0].clone(),
+            tag: header(HEADER_TAG),
+        },
+        result,
+    })
+}
+
+/// 決まった完了を決まった順に: 一括で送ったものが先、まだ控えに在るものが後。
+pub(crate) fn decided_completions(state: &State, actions: &[Action]) -> Vec<Completion> {
+    actions
+        .iter()
+        .filter_map(sent_completion)
+        .chain(state.completes.pending.iter().cloned())
+        .collect()
+}
+
+/// 一括から `OnHostComplete` の GET を除いた残り。
+pub(crate) fn other_than_completions(actions: &[Action]) -> Vec<&Action> {
+    actions
+        .iter()
+        .filter(|action| sent_completion(action).is_none())
+        .collect()
 }

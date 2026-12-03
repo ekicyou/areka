@@ -93,3 +93,6 @@
 - **要件定義のモデル**: Fable のまま（時刻の新しい約束＝区切りの後ろの時刻の付け替えと、UI から ghost のスレッドへ渡したクリックとダブルクリックの判定の順。前例が無い）。
 - **分割の案**: 棚卸㉜の前半（早送り＋件 A）／後半（`click-wait-tag`（仮）・`\x` と `clickwaitmarker.*`）の線は、基盤の向きで切り直す（上の 11-20 の決め⑴）。切り方は基盤の要件の段で決める。
 - **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/talk_clock.rs`・`input_events/` のパスと、上の件 A の `crates/areka/src/input_events/user_break.rs` は古い（今は `crates/areka-input/src/user_break.rs`・`prev_press_selected` は 268 行目あたり）。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
+
+## 2026-12-03 `shiori4-host-requests` の要件討議からの申し送り
+- `\x` で待っているトークは「まだ終わっていない」として扱う。`shiori4-host-requests` の待ちの列は、トークの終わり（`TalkDone`）で先頭を出し、`Tag` 付きの post の完了（`OnHostComplete` の `completed`）も同じ時に出すので、`\x` の待ちの間は `TalkDone` を出さないこと（受け皿は dola の `BarrierKind::WaitForInput`）。

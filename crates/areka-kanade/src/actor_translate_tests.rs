@@ -283,7 +283,7 @@ fn absent_marker_from_outside_is_replaced_on_existing_send_path() {
 fn sstp_send_source_uses_sstp_send_owned_reference1() {
     let observed = run_from(
         ShioriOutcome::Value("翻訳後".to_string(), areka_talk::SecurityLevel::Local),
-        ScriptSource::SstpSend,
+        ScriptSource::SstpSend(crate::request_origin::RequestOrigin::MCP_SEND_TRANSLATE),
     );
     let (id, references, status) = received_get(observed.received);
     assert_eq!(id, "OnTranslate");

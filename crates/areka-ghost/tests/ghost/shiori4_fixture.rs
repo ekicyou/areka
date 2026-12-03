@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{self, ShioriMount};
-use areka_shiori_client::helper_select::HelperSet;
+use areka_shiori_client::helper_select::{HelperArch, HelperSet};
 use temp_path_kit::TempPath;
 
 pub const I686_TRIPLE: &str = "i686-pc-windows-msvc";
@@ -125,6 +125,22 @@ impl V4Ghost {
     pub fn place_bytes(&self, name: &str, bytes: &[u8]) -> &Self {
         std::fs::write(self.master().join(name), bytes).expect("write candidate bytes");
         self
+    }
+
+    /// [`helpers`] の helper を本番の名前で 1 つのフォルダへ並べ、そのフォルダを返す（`HelperSet::in_dir` 用）。
+    pub fn helper_dir(&self) -> PathBuf {
+        let dir = self.root().join("helpers");
+        std::fs::create_dir_all(&dir).expect("create helpers");
+        let set = helpers();
+        for arch in [HelperArch::X86, HelperArch::X64, HelperArch::Arm64] {
+            if let Some(built) = set.path_for(arch) {
+                let to = dir.join(HelperSet::file_name(arch));
+                std::fs::copy(built, &to).unwrap_or_else(|e| {
+                    panic!("{} -> {} に失敗: {e}", built.display(), to.display())
+                });
+            }
+        }
+        dir
     }
 
     /// 本番と同じマウント解決を通した `shiori` の部分。

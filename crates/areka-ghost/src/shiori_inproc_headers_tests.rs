@@ -15,6 +15,7 @@ fn build_input_equals_request_of_bytes() {
         security_origin: "null",
         sender: "MCP",
         sender_type: "external,sstp",
+        extra: &[],
     };
     let references = ["0".to_owned(), "あ".to_owned()];
     for (method, status) in [

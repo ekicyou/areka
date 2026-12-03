@@ -1,12 +1,32 @@
 //! 本体の受け側の口（`HostRequestSink`）と、受け側が着くまでの既定（`RejectingHostSink`）。
 
 use shiori4_host::protocol::{self, REASON_FORBIDDEN};
+use shiori4_host::{SHIORI_LOG_DEBUG, SHIORI_LOG_ERROR, SHIORI_LOG_WARN, ShioriResponse};
 
 /// 同期の問い合わせの答え（状態は SHIORI/3.0 の状態コード・本文はヘッダ部分の UTF-8）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostAnswer {
     pub status: i32,
     pub body: String,
+}
+
+impl From<ShioriResponse> for HostAnswer {
+    fn from(response: ShioriResponse) -> Self {
+        Self {
+            status: response.status,
+            body: response.body.to_str_lossy().into_owned(),
+        }
+    }
+}
+
+/// SHIORI の log の段階を本体の記録（tracing）へ写して 1 行出す。
+pub fn log_to_tracing(level: i32, message: &str) {
+    match level {
+        SHIORI_LOG_ERROR => tracing::error!(target: "shiori4-host", "{message}"),
+        SHIORI_LOG_WARN => tracing::warn!(target: "shiori4-host", "{message}"),
+        SHIORI_LOG_DEBUG => tracing::debug!(target: "shiori4-host", "{message}"),
+        _ => tracing::info!(target: "shiori4-host", "{message}"),
+    }
 }
 
 /// 本体の受け側の口（SHIORI からの問い合わせ・post・log の行き先）。
@@ -38,10 +58,7 @@ impl HostRequestSink for RejectingHostSink {
             request,
             "no receiver for the host request"
         );
-        HostAnswer {
-            status: response.status,
-            body: response.body.to_str_lossy().into_owned(),
-        }
+        response.into()
     }
 
     fn post(&self, message: String) {
@@ -54,12 +71,7 @@ impl HostRequestSink for RejectingHostSink {
     }
 
     fn log(&self, level: i32, message: &str) {
-        match level {
-            1 => tracing::error!(target: "shiori4-host", "{message}"),
-            2 => tracing::warn!(target: "shiori4-host", "{message}"),
-            4 => tracing::debug!(target: "shiori4-host", "{message}"),
-            _ => tracing::info!(target: "shiori4-host", "{message}"),
-        }
+        log_to_tracing(level, message);
     }
 }
 

@@ -486,7 +486,7 @@ mod s6_full_disconnect;
 
 #[cfg(test)]
 #[path = "spine_e2e_test_global_log_probe.rs"]
-mod global_log_probe;
+pub(crate) mod global_log_probe;
 
 #[cfg(test)]
 #[path = "spine_e2e_test_s7_second_boot_record_present.rs"]

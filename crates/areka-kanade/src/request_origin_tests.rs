@@ -35,12 +35,65 @@ fn areka_events_are_areka_internal_local() {
 #[test]
 fn raise_event_is_mcp_external_sstp() {
     // 表の 2 行目: MCP の raise_event。
-    let id = EventId::Sstp("OnInstallCompleteEx".to_string());
+    let id = EventId::Sstp("OnInstallCompleteEx".to_string(), RequestOrigin::MCP_NOTIFY);
     assert_eq!(
         RequestOrigin::of_event(&id).wire(),
         row("local", "MCP", "external,sstp")
     );
 }
+
+#[test]
+fn external_event_takes_the_requester_origin() {
+    let id = EventId::Sstp("OnX".to_string(), HOST_POST);
+    assert_eq!(RequestOrigin::of_event(&id), HOST_POST);
+    assert_eq!(
+        RequestOrigin::of_event(&id).wire(),
+        row("local", "areka", "internal")
+    );
+}
+
+#[test]
+fn host_complete_is_areka_ghost() {
+    let id = EventId::HostComplete(vec![("Tag".to_string(), "t".to_string())]);
+    assert_eq!(id.as_str(), "OnHostComplete");
+    assert_eq!(
+        RequestOrigin::of_event(&id),
+        RequestOrigin {
+            sender: SenderName::Areka,
+            origin: ScriptOrigin::GHOST,
+        }
+    );
+    assert_eq!(
+        RequestOrigin::of_event(&id).wire(),
+        row("local", "areka", "internal")
+    );
+}
+
+#[test]
+fn only_host_complete_carries_extra_headers() {
+    let extra = vec![
+        ("Tag".to_string(), "t".to_string()),
+        ("Status".to_string(), "200".to_string()),
+    ];
+    assert_eq!(
+        EventId::HostComplete(extra.clone()).extra_headers(),
+        extra.as_slice()
+    );
+    for id in [
+        EventId::Static("OnBoot"),
+        EventId::Choice("OnMyChoice".to_string()),
+        EventId::Sstp("OnX".to_string(), HOST_POST),
+        EventId::Translate(RequestOrigin::MCP_SEND_TRANSLATE),
+        EventId::Property("OnP".to_string()),
+    ] {
+        assert!(id.extra_headers().is_empty(), "{id:?}");
+    }
+}
+
+const HOST_POST: RequestOrigin = RequestOrigin {
+    sender: SenderName::Areka,
+    origin: ScriptOrigin::HOST_POST,
+};
 
 #[test]
 fn sakurascript_translate_is_mcp_internal() {
@@ -72,7 +125,7 @@ fn ghost_reply_translate_is_areka_internal() {
 #[test]
 fn raise_event_reply_translate_is_areka_external_sstp() {
     // 表の 5 行目: raise_event の応答の OnTranslate。
-    let source = EventId::Sstp("OnInstallCompleteEx".to_string());
+    let source = EventId::Sstp("OnInstallCompleteEx".to_string(), RequestOrigin::MCP_NOTIFY);
     let id = EventId::Translate(RequestOrigin::for_translated(&source));
     assert_eq!(
         RequestOrigin::of_event(&id).wire(),
@@ -104,7 +157,7 @@ fn base_origins_of_the_five_categories() {
         ScriptOrigin::GHOST
     );
     assert_eq!(
-        RequestOrigin::base_of(&EventId::Sstp("OnX".to_string())),
+        RequestOrigin::base_of(&EventId::Sstp("OnX".to_string(), RequestOrigin::MCP_NOTIFY)),
         ScriptOrigin::MCP_NOTIFY
     );
     assert_eq!(
