@@ -1,16 +1,16 @@
 {
   "feature_name": "shiori4-host-requests",
   "created_at": "2026-12-03T05:28:46Z",
-  "updated_at": "2026-12-03T05:28:46Z",
+  "updated_at": "2026-12-03T06:13:00Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
