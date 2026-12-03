@@ -26,23 +26,23 @@ impl LoopRuntime {
     /// シェルの表の差し替え。
     ///
     /// 全 scope のシェル slot の再生中のループを捨て、次の抽選から新しい表で始め直す。
-    /// 残留コマ（PatternState）の消去は [`ScopeStates::rebase_shell`] の責務。門が閉から開へ替わったら
+    /// 残留コマ（PatternState）の消去は [`crate::state::ScopeStates::rebase_shell`] の責務。門が閉から開へ替わったら
     /// 真を返す（呼び手が [`LoopRuntime::seed_talk_routes`] を呼ぶ）。
     pub(crate) fn replace_shell_table(&mut self, table: AnimationTable) -> bool {
         self.config.shell_table = table;
         self.forget_slot_kind(Slot::Shell)
     }
 
-    /// `scope` の `slot` の面の回数つきの時計を全部捨てる（窓が閉じた知らせ・新しい出番）。表が無ければ何もしない。
-    pub(crate) fn drop_finite(&mut self, scope: &ActorKey, slot: Slot) {
-        let table = match slot {
-            Slot::Shell => &self.config.shell_table,
-            Slot::Balloon => match self.config.balloon_tables.get(scope) {
-                Some(table) => table,
-                None => return,
-            },
-        };
-        self.parts.drop_finite(scope, slot, table);
+    /// 窓の新しい出番: 一番上の引き金の状態を隠し、部品は窓が閉じたのと同じ（回数つきと取り込んだ絵の子の
+    /// 時計を捨て、3 語の時計は残し、引き金の状態を隠す）。続く `refresh` が開いた窓で起点を置き直す。
+    pub(crate) fn on_new_stage(&mut self, scope: &ActorKey) {
+        let key = (scope.clone(), Slot::Balloon);
+        if let Some(armed) = self.armed.get_mut(&key) {
+            armed.hide();
+        }
+        if let Some(table) = self.config.balloon_tables.get(scope) {
+            self.parts.drop_finite(scope, Slot::Balloon, table);
+        }
     }
 
     /// バルーンの表の差し替え。

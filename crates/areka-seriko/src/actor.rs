@@ -510,8 +510,8 @@ fn rebased(
 
 /// 窓の知らせ。
 ///
-/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、回数つきの時計を捨てる
-/// （閉じた知らせを見ていなくても新しい出番は始め直し）②`note_stage` ③`refresh`（閉じた知らせなら
+/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、閉じて開いたのと同じに扱う
+/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage` ③`refresh`（閉じた知らせなら
 /// ここで回数つきを捨てる＝[`LoopRuntime::refresh`] の閉じた窓の決まり）④返った指令を出す。発行はどれも [`emit_display`] から（出口は 1 つ）。
 fn on_stage<O: SurfaceOutput>(
     states: &mut ScopeStates,
@@ -531,7 +531,7 @@ fn on_stage<O: SurfaceOutput>(
                 generation: *generation,
             },
         );
-        loop_runtime.drop_finite(scope, Slot::Balloon);
+        loop_runtime.on_new_stage(scope);
     }
     states.note_stage(&note);
     if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {

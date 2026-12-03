@@ -10,7 +10,7 @@ use crate::looper::parts_emo2_tests::emo2_shell_table;
 use crate::looper::tests::{always_fire, cfg};
 use crate::output::{DisplayCommand, MockSurfaceOutput};
 use crate::parts::film_tests::{ENDLESS, ONCE, table as film_table};
-use crate::test_support::{film_picture, scope};
+use crate::test_support::{film_picture, part_frames, scope, table_of};
 use areka_emo_compose::{BindSet, FilmId};
 use areka_sakura::CueCommand;
 use dola::time::testing::{at_ms, ms};
@@ -263,5 +263,52 @@ fn send_stage_carries_the_given_time_and_logs_debug_after_the_actor_is_gone() {
     assert!(
         logs.contains("level=DEBUG") && logs.contains("窓の知らせを配送できず破棄した"),
         "{logs}"
+    );
+}
+
+/// 一番上の面 1 が子 100 を置き、一番上と子のそれぞれに `runonce`（animation 0＝201／101 を 100ms で `-1`）と
+/// `periodic,1`（animation 1＝211／111 を 100ms で `-1`）を書いたバルーンの表。
+const WORDS: &str = "surface1\n{\nelement0,overlay,100,0,0\nanimation0.interval,runonce\nanimation0.pattern0,overlay,201,0,0,0\nanimation0.pattern1,overlay,-1,100,0,0\nanimation1.interval,periodic,1\nanimation1.pattern0,overlay,211,0,0,0\nanimation1.pattern1,overlay,-1,100,0,0\n}\nsurface100\n{\nanimation0.interval,runonce\nanimation0.pattern0,overlay,101,0,0,0\nanimation0.pattern1,overlay,-1,100,0,0\nanimation1.interval,periodic,1\nanimation1.pattern0,overlay,111,0,0,0\nanimation1.pattern1,overlay,-1,100,0,0\n}\n";
+
+/// (animation の番号, コマの番号) の列。
+type Cells = Vec<(u32, u32)>;
+
+/// 最後の `ShowBalloon` の一番上の欄と子 100 の欄。
+fn words(cmds: &[DisplayCommand]) -> (Cells, Cells) {
+    let Some(DisplayCommand::ShowBalloon { pattern, .. }) = cmds.last() else {
+        panic!("ShowBalloon を期待: {cmds:?}");
+    };
+    (top_frames(pattern), part_frames(pattern, 100))
+}
+
+/// 閉じた知らせなしの新しい出番は「閉じて開いた」と同じ: 一番上でも部品でも、知らせの時刻 1500 が
+/// `periodic` の新しい起点になり（前の起点 1000 からの 2000 では鳴らない）、`runonce` は鳴り直さない。
+#[test]
+fn new_stage_without_close_restarts_periodic_at_the_note_time_on_top_and_parts() {
+    let mut rig = Rig::with_config(SerikoLoopConfig {
+        shell_table: AnimationTable::empty(),
+        balloon_tables: BTreeMap::from([(scope(), table_of(WORDS))]),
+        rng: always_fire(),
+        pick_rng: crate::seeded_rng(0),
+        text_routing: crate::TextRouting::default(),
+    });
+    assert_eq!(
+        words(&rig.send(stage(true, 1, at_ms(1000)))),
+        (vec![(0, 201)], vec![(0, 101)]),
+        "前提: 最初の出番で `runonce` が鳴る"
+    );
+    rig.tick(at_ms(1200));
+
+    assert_eq!(rig.send(stage(true, 2, at_ms(1500))), vec![ack(2)]);
+    assert!(rig.tick(at_ms(1550)).is_empty(), "`runonce` は鳴り直さない");
+    let cmds = rig.tick(at_ms(2050));
+    assert!(
+        cmds.is_empty(),
+        "前の起点 1000 からの 2000 では鳴らない: {cmds:?}"
+    );
+    assert_eq!(
+        words(&rig.tick(at_ms(2550))),
+        (vec![(1, 211)], vec![(1, 111)]),
+        "知らせの時刻 1500 から 1 秒の 2500 で鳴る"
     );
 }
