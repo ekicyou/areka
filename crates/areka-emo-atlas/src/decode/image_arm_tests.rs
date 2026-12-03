@@ -6,7 +6,7 @@
 
 use std::num::NonZeroU32;
 
-use super::{delay_ms, premultiply, read_first_frame, read_frames};
+use super::{delay_ms, premultiply, read_first_frame, read_frames, read_still_webp};
 use crate::decode::{AnimatedImage, AnimationInfo, DecodedImage};
 use crate::table::LoopCount;
 use crate::test_support::{animated_sample as sample, info, pixel};
@@ -358,4 +358,89 @@ fn unmultiplied_read_keeps_the_colour_of_transparent_pixels() {
         0,
         "premultiplied f1",
     );
+}
+
+// ---- 動かない WebP ----
+
+fn still(name: &str, premultiplied: bool) -> DecodedImage {
+    read_still_webp(&sample(name), premultiplied)
+        .unwrap_or_else(|| panic!("{name} is WebP"))
+        .unwrap_or_else(|e| panic!("{name} should decode: {e}"))
+}
+
+#[test]
+fn still_webp_reader_ignores_non_webp_contents() {
+    // 名前が .png でも .webp でも、中身が WebP でなければ見ない
+    for name in [
+        "still_alpha.png",
+        "basic.apng",
+        "two_frames.gif",
+        "no_such_file.webp",
+    ] {
+        assert!(read_still_webp(&sample(name), true).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn still_alpha_webp_has_alpha_and_both_multiplications() {
+    let img = still("still_alpha.webp", true);
+    assert_eq!((img.width, img.height, img.stride), (8, 8, 32));
+    assert_eq!(img.bgra.len(), 8 * 32);
+    assert!(img.has_alpha);
+    assert_px(&img, 0, 0, RED, 0, "premultiplied");
+    assert_px(&img, 7, 0, [0, 128, 0, 128], 0, "premultiplied");
+    assert_px(&img, 7, 7, CLEAR, 0, "premultiplied");
+
+    let straight = still("still_alpha.webp", false);
+    assert!(straight.has_alpha);
+    assert_px(&straight, 0, 0, RED, 0, "straight");
+    assert_px(&straight, 7, 0, [0, 255, 0, 128], 0, "straight");
+    assert_px(&straight, 7, 7, CLEAR, 0, "straight");
+}
+
+#[test]
+fn still_rgb_webp_has_no_alpha_and_is_opaque() {
+    let img = still("still_rgb.webp", true);
+    assert!(!img.has_alpha);
+    assert!(img.bgra.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
+    assert_px(&img, 0, 0, WHITE, 0, "rgb");
+    assert_px(&img, 7, 7, BLUE, 0, "rgb");
+}
+
+#[test]
+fn animated_webp_gives_its_first_frame() {
+    let img = still("single.webp", true);
+    assert_eq!((img.width, img.height), (8, 8));
+    assert_px(&img, 0, 0, RED, 0, "single");
+    let first = read_first_frame(&sample("alpha.webp"), info(3), true).unwrap();
+    assert!(same(&still("alpha.webp", true), &first));
+}
+
+#[test]
+fn still_webp_over_max_side_is_refused_before_reading() {
+    // VP8X の画面の寸法だけが上限を越え、中身の VP8L は見出しだけ。読む前に断れば文は上限の文になる
+    let over = crate::decode::MAX_SIDE + 1;
+    let mut vp8x = vec![0u8; 4];
+    vp8x.extend_from_slice(&(over - 1).to_le_bytes()[..3]);
+    vp8x.extend_from_slice(&[0, 0, 0]);
+    let vp8l = [0x2f, 0, 0, 0, 0, 0];
+    let mut body = b"WEBP".to_vec();
+    for (kind, data, len) in [(b"VP8X", &vp8x[..], 10u32), (b"VP8L", &vp8l[..], 5)] {
+        body.extend_from_slice(kind);
+        body.extend_from_slice(&len.to_le_bytes());
+        body.extend_from_slice(data);
+    }
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&body);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "../../target/oversize_header_{}.webp",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    let answer = read_still_webp(&path, true);
+    let _ = std::fs::remove_file(&path);
+    let err = answer.expect("WebP").unwrap_err();
+    assert_eq!(err, crate::decode::pixel_len(over, 1).unwrap_err());
 }
