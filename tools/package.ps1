@@ -9,7 +9,7 @@
     target/package/areka-{版}-{arch}.zip.sha256  「SHA256（16 進 64 字）・空白 2 つ・zip のファイル名」の 1 行
                                                   （sha256sum -c でそのまま検証できる形）
     {arch} は CPU 種別で x64 と arm64（-Arch で選ぶ・既定は x64）。補助 exe は x86・x64・arm64 の 3 つ
-    （shiori-host32-helper.{x86,x64,arm64}.exe）をどちらの zip にも入れる。pasta.dll はどちらの zip でも
+    （areka-shiori-host.{x86,x64,arm64}.exe）をどちらの zip にも入れる。pasta.dll はどちらの zip でも
     32 ビット（i686）のまま。arm64 の補助 exe は起こさず機械種別だけを確かめる。CI はこの 2 つの名前をこの置き場から拾う。
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
@@ -47,7 +47,7 @@
     SCRIPT_VERSION                  本スクリプトの版（BUILD-INFO.txt の script= に書く）
     OUT_DIR              = target/package  cargo の --target-dir・stage・zip・.sha256・-Check の既定の展開先（check-*）の置き場
     ARCHS                           CPU 種別ごとのビルドのターゲットと機械種別（x64・arm64）
-    HELPERS                         補助 exe の arch ごとのターゲットと機械種別（x86・x64・arm64。pasta.dll は x86 の機械種別）
+    HELPERS                         補助 exe の arch ごとのターゲットと機械種別と zip の中の名前（x86・x64・arm64。pasta.dll は x86 の機械種別）
     REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  後片付けで展開した木を消す再試行の回数と間隔（秒）
     SMOKE_EXIT_MS        = 10000    -Check の有界の自動終了（ミリ秒・-SmokeExitMs で上書き）
     WATCHDOG_MARGIN_SEC  = 60       自動終了の予定から番犬が子を止めるまでの猶予（秒）
@@ -133,13 +133,13 @@ $ARCHS = [ordered]@{
     x64   = @{ Target = 'x86_64-pc-windows-msvc'; Machine = 0x8664 }
     arm64 = @{ Target = 'aarch64-pc-windows-msvc'; Machine = 0xAA64 }
 }
-# 補助 exe は 3 つの arch を全部、どの CPU 種別の zip にも入れる（名前は shiori-host32-helper.<キー>.exe）。pasta.dll は x86
+# 補助 exe は 3 つの arch を全部、どの CPU 種別の zip にも入れる（名前は Name の列）。pasta.dll は x86
 $HELPERS = [ordered]@{
-    x86   = @{ Target = 'i686-pc-windows-msvc'; Machine = 0x014c }
-    x64   = @{ Target = 'x86_64-pc-windows-msvc'; Machine = 0x8664 }
-    arm64 = @{ Target = 'aarch64-pc-windows-msvc'; Machine = 0xAA64 }
+    x86   = @{ Target = 'i686-pc-windows-msvc'; Machine = 0x014c; Name = 'areka-shiori-host.x86.exe' }
+    x64   = @{ Target = 'x86_64-pc-windows-msvc'; Machine = 0x8664; Name = 'areka-shiori-host.x64.exe' }
+    arm64 = @{ Target = 'aarch64-pc-windows-msvc'; Machine = 0xAA64; Name = 'areka-shiori-host.arm64.exe' }
 }
-$HELPER_NAMES         = @($HELPERS.Keys | ForEach-Object { "shiori-host32-helper.$_.exe" })
+$HELPER_NAMES         = @($HELPERS.Values | ForEach-Object Name)
 $REMOVE_RETRY         = 5
 $REMOVE_RETRY_WAIT_SEC = 1
 $SMOKE_EXIT_MS        = 10000   # 2026-09-26 実測: 挨拶はゲートから約 2.1 秒（release・展開直後の初回起動）。余裕 5 倍
@@ -386,7 +386,7 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
         $ALLOWED_EXECUTABLES | Where-Object { $execs -cnotcontains $_ } | ForEach-Object { $bad.Add("4 executable missing: $_") }
         # 5. PE の機種・6. 依存 DLL（本体・中継・helper だけ）
         $machines = [ordered]@{ 'areka.exe' = $ARCHS[$Arch].Machine; 'areka-mcp-bridge.exe' = $ARCHS[$Arch].Machine }
-        foreach ($h in $HELPERS.Keys) { $machines["shiori-host32-helper.$h.exe"] = $HELPERS[$h].Machine }
+        foreach ($h in $HELPERS.Keys) { $machines[$HELPERS[$h].Name] = $HELPERS[$h].Machine }
         $machines['ghost/emo2/ghost/master/pasta.dll'] = $HELPERS['x86'].Machine
         $guiExes = @('areka.exe', 'areka-mcp-bridge.exe')   # 窓の作りを判定する exe（helper と pasta.dll は入れない）
         foreach ($n in $machines.Keys) {
@@ -564,7 +564,7 @@ Step 'preflight' {
 
 # cargo の出力は接尾辞なしの名前。組み立てで接尾辞つきの名前へ写す
 $script:HelperExes = [ordered]@{}
-foreach ($h in $HELPERS.Keys) { $script:HelperExes[$h] = "$OUT_DIR/$($HELPERS[$h].Target)/release/shiori-host32-helper.exe" }
+foreach ($h in $HELPERS.Keys) { $script:HelperExes[$h] = "$OUT_DIR/$($HELPERS[$h].Target)/release/areka-shiori-host.exe" }
 $script:Notices = "$OUT_DIR/THIRD-PARTY-NOTICES.md"
 # 開発者のシェルの値に継ぎ足さない（-C target-cpu=native 等が混ざると開発機でしか動かない exe になる）
 $script:RustFlags = '-C target-feature=+crt-static'
@@ -580,7 +580,7 @@ Set-EnvTemp 'CARGO_ENCODED_RUSTFLAGS' $null
 Set-EnvTemp 'CARGO_BUILD_RUSTFLAGS' $null
 foreach ($h in $HELPERS.Keys) {
     $t = $HELPERS[$h].Target
-    Step "build $h helper" { cargo build --locked --release -p shiori-host32-helper --target $t --target-dir $OUT_DIR }
+    Step "build $h helper" { cargo build --locked --release -p areka-shiori-host --target $t --target-dir $OUT_DIR }
 }
 foreach ($a in $script:BuildArchs) {
     $t = $ARCHS[$a].Target
@@ -634,7 +634,7 @@ foreach ($a in $script:BuildArchs) {
         # 配布物の 11 項目だけ（完了 alpha-package の設計「zip の中身」に以後の spec が足した分を含む。写す元が無ければ Copy-Item が throw）。areka.exe と areka-mcp-bridge.exe だけ CPU 種別ごと
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka.exe" -Destination $stage
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka-mcp-bridge.exe" -Destination $stage
-        foreach ($h in $HELPERS.Keys) { Copy-Item -LiteralPath $script:HelperExes[$h] -Destination "$stage/shiori-host32-helper.$h.exe" }
+        foreach ($h in $HELPERS.Keys) { Copy-Item -LiteralPath $script:HelperExes[$h] -Destination "$stage/$($HELPERS[$h].Name)" }
         Copy-Item -LiteralPath $script:GhostDir -Destination "$stage/ghost/emo2" -Recurse
         Copy-Item -LiteralPath $script:KakukakuDir -Destination "$stage/balloon/emo2-kakukaku" -Recurse
         Copy-Item -LiteralPath $script:StayseeDir -Destination "$stage/balloon/StayseeBalloon" -Recurse

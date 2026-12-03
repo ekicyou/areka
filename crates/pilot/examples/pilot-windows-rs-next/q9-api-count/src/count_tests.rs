@@ -77,7 +77,7 @@ fn test_code_by_path() {
 #[test]
 fn crate_marks() {
     assert!(!is_test_tool("wintf"));
-    assert!(!is_test_tool("shiori-host32-helper"));
+    assert!(!is_test_tool("areka-shiori-host"));
     assert!(is_test_tool("real-run-kit"));
     assert!(is_test_tool("shiori4-testdll"));
     assert!(is_test_tool("surface-compare"));

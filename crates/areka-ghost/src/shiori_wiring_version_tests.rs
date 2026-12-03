@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
+use areka_shiori_client::{ShioriVersion, VersionVerdict};
 use log_capture_kit::CapturedEvent;
-use shiori_host32_host::{ShioriVersion, VersionVerdict};
 use tracing::Level;
 
 use super::{ghost_label, helper_load_dir, record_version};

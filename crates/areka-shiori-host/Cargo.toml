@@ -1,0 +1,43 @@
+[package]
+name = "areka-shiori-host"
+workspace = "../.."
+description = "host-32 i686 helper binary (HelperMessageWindow / SHIORI DLL proxy)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # 配布の zip に入れる 32 ビットの補助 exe
+repository.workspace = true
+
+[dependencies]
+areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
+wintf-winmsg-executor = { workspace = true }
+shiori4_host = { workspace = true }
+
+[dev-dependencies]
+areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_System_DataExchange",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_Globalization",
+    # DLL を読むときだけ OS の「正しくないイメージ」等の窓を止める（`shiori_proxy.rs` の `load_library_quiet`）
+    "Win32_System_Diagnostics_Debug",
+    # 始めに標準の取っ手を SHIORI の子へ受け継がせない（`main.rs` の `disinherit_std_handles`）
+    "Win32_System_Console",
+    # 問い合わせの締め切りの時刻（`relay_host.rs`）
+    "Win32_System_SystemInformation",
+]
+
+[lib]
+name = "areka_shiori_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "areka-shiori-host"
+path = "src/main.rs"

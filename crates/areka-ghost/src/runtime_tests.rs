@@ -716,7 +716,7 @@ impl ShioriBackend for SetPropertyShiori {
         id: &str,
         _references: &[String],
         _status: Option<&str>,
-    ) -> Result<Option<String>, shiori_host32_host::RequestError> {
+    ) -> Result<Option<String>, areka_shiori_client::RequestError> {
         Ok(matches!(id, "OnBoot" | "OnFirstBoot")
             .then(|| r"\0\![set,property,my.flag,v]x\e".to_string()))
     }
@@ -726,18 +726,18 @@ impl ShioriBackend for SetPropertyShiori {
         _id: &str,
         _references: &[String],
         _status: Option<&str>,
-    ) -> Result<(), shiori_host32_host::RequestError> {
+    ) -> Result<(), areka_shiori_client::RequestError> {
         Ok(())
     }
 
     fn unload(
         &mut self,
-    ) -> Result<shiori_host32_host::ExitKind, shiori_host32_host::ShutdownError> {
-        Ok(shiori_host32_host::ExitKind::Clean)
+    ) -> Result<areka_shiori_client::ExitKind, areka_shiori_client::ShutdownError> {
+        Ok(areka_shiori_client::ExitKind::Clean)
     }
 
-    fn status(&mut self) -> shiori_host32_host::HelperStatus {
-        shiori_host32_host::HelperStatus::Running
+    fn status(&mut self) -> areka_shiori_client::HelperStatus {
+        areka_shiori_client::HelperStatus::Running
     }
 }
 

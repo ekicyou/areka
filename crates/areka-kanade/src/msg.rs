@@ -11,7 +11,7 @@
 //! `thiserror`（[`ShioriFailure`] の導出）と、クレート内の語彙
 //! （[`crate::talk`]・[`crate::change`]・[`crate::online`]・[`crate::status`]・
 //! [`crate::sstp`]・[`crate::anchor_input`]・[`crate::request_origin`]・
-//! `schedule::resources::ResourceOutcome`）だけである。`shiori-host32-host`（`RequestError` 等）は一切 import しない
+//! `schedule::resources::ResourceOutcome`）だけである。`areka-shiori-client`（`RequestError` 等）は一切 import しない
 //! ——[`ShioriFailure`] は host32 非依存の**再表現**（`String` 保持）であり
 //! `RequestError` の re-export ではない。host32 型は `shiori/real.rs` に
 //! 封じ込め、この境界型は差し替え可能な mock/real の共通面となる。

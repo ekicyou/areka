@@ -15,8 +15,8 @@
 //! 時刻は注入 Tick だけが進める（待ちの休みの決まりは `areka-runtime` の `spine_wait.rs`）。
 
 use areka_kanade::KanadeMsg;
+use areka_shiori_client::ExitKind;
 use bevy_ecs::prelude::With;
-use shiori_host32_host::ExitKind;
 
 use super::test_support::boot_finished;
 use super::{

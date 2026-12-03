@@ -17,8 +17,8 @@ use areka_kanade::{
     CancelReason, ChangeHandoff, ChangeOrigin, KanadeMsg, KanadeNotice, KanadeStopCause,
     KanadeStopped, TalkDone, TalkEndReason, TalkId,
 };
+use areka_shiori_client::ExitKind;
 use log_capture_kit::capture;
-use shiori_host32_host::ExitKind;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;

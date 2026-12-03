@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::ShioriMount;
+use areka_shiori_client::helper_select::HelperSet;
+use areka_shiori_client::{Charset, CharsetPolicy, HostRequestSink, RejectingHostSink};
 use log_capture_kit::CapturedEvent;
-use shiori_host32_host::helper_select::HelperSet;
-use shiori_host32_host::{Charset, CharsetPolicy, HostRequestSink, RejectingHostSink};
 use temp_path_kit::TempPath;
 use tracing::Level;
 

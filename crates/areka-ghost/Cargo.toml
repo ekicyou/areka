@@ -20,8 +20,8 @@ dola = { path = "../dola" }
 # ghost boot が起動・結線する。ghost は sylphya の上位層であり許容される path dep（新規外部依存なし）。
 areka-sylphya = { path = "../areka-sylphya" }
 areka-parsers = { path = "../areka-parsers" }
-shiori-host32-host = { path = "../shiori-host32-host" }
-shiori-host32-ipc = { path = "../shiori-host32-ipc" }
+areka-shiori-client = { path = "../areka-shiori-client" }
+areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
 # task 2.1（InProcLibrary）: shiori_factory 解決結果を IShioriFactory へ move-out するための
 # COM ABI 面（IShioriFactory）。workspace path crate であり「新規外部依存なし」に抵触しない。
 shiori-abi = { path = "../shiori-abi" }

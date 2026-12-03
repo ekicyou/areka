@@ -32,7 +32,7 @@ perf-loop.ps1 — 自走改善ループの 1 入口（10 サブコマンド）
   measure-baseline  run.log／cpu.csv／run-meta.txt／quiet-before.txt／quiet-after.txt／
                     verdict.txt
   rank-run          上と同じ 5 つ＋sampling.txt＋rank.txt（段③が使えれば dump.txt も）
-  prepare-ab        bin-A/{areka.exe, areka.pdb, shiori-host32-helper.x86.exe, BUILD.txt}
+  prepare-ab        bin-A/{areka.exe, areka.pdb, areka-shiori-host.x86.exe, BUILD.txt}
   measure-ab        bin-B/…＋A1／B1／A2／B2 の各走行＋compare.txt／compare.json
   followup          followup/{run.log, probe.log, followup.txt, followup-verdict.txt}
   final             <build>/ ごとに走行 5 つ＋verdict.txt（spec の results へも写す）

@@ -15,15 +15,15 @@ use std::time::Duration;
 use areka_kanade::{ShioriBackend, ShioriConnection};
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::ShioriMount;
-use shiori_host32_host::helper_select::{self, HelperSet, SelectError, Skipped};
-use shiori_host32_host::process_host::LOAD_ACK_TIMEOUT;
-use shiori_host32_host::{
+use areka_shiori_client::helper_select::{self, HelperSet, SelectError, Skipped};
+use areka_shiori_client::process_host::LOAD_ACK_TIMEOUT;
+use areka_shiori_client::{
     Charset, CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox,
     HostRequestSink, ParentMessageWindow, RequestError, Shiori3Client, ShioriVersion,
     ShutdownError, VersionVerdict, poll_exit_kind, spawn,
 };
-use shiori_host32_ipc::MsgTag;
-use shiori_host32_ipc::frames::{LoadAck, encode_load_params};
+use areka_shiori_host_ipc::MsgTag;
+use areka_shiori_host_ipc::frames::{LoadAck, encode_load_params};
 
 /// ハンドシェイク（HELLO 受領）の上限時間。
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -422,7 +422,7 @@ mod tests {
     use areka_parsers::charset::DefaultEncoding;
     use temp_path_kit::TempPath;
 
-    use shiori_host32_host::RejectingHostSink;
+    use areka_shiori_client::RejectingHostSink;
 
     use super::*;
 

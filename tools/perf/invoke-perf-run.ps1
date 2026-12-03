@@ -662,7 +662,7 @@ if ($AutoQuiet) {
 # =============================================================================
 $exeItem      = Get-Item -LiteralPath $exePath
 $workingDir   = Split-Path -Parent $exePath
-$helperPath   = Join-Path $workingDir 'shiori-host32-helper.x86.exe'
+$helperPath   = Join-Path $workingDir 'areka-shiori-host.x86.exe'
 $helperExists = Test-Path -LiteralPath $helperPath -PathType Leaf
 $profileDir   = if ($env:AREKA_PROFILE_DIR) { $env:AREKA_PROFILE_DIR } else { Join-Path $workingDir (Join-Path 'profile' 'areka') }
 $instanceName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)

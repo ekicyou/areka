@@ -237,7 +237,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 8.4_
   - _Dispatch: standard — 3 つの arch の建てと機械の種類の照らしを配布の道具に足す_
   - _Requirements: 7.1, 7.2, 7.3, 10.6_
-- [ ] 9.3 crate と helper の実行ファイルの名前を `areka-shiori-` にそろえる
+- [x] 9.3 crate と helper の実行ファイルの名前を `areka-shiori-` にそろえる
   - 設計の「crate と実行ファイルの名前を `areka-shiori-` にそろえる」の表どおりに、6 つの crate を `git mv` で移して名前を変え（`Cargo.toml` の `[workspace]`・各 crate の `name`／依存／`[lib]`・`[[bin]]`）、Rust の `use shiori_host32_*` と記録の target `shiori-host32` を全部追随させる。`HelperSet` の名前の決まりを `areka-shiori-host.x86.exe`・`.x64.exe`・`.arm64.exe` にする。DLL の出力名（`shiori.dll`・`shiori_loadu.dll`・`shiori_v4.dll`）と `shiori-abi`・`shiori4-testdll` は変えない
   - `cargo -p shiori-host32-*` を呼ぶ所（`tools/test-all.ps1`・`tools/package.ps1`・`tools/perf`・`tools/sync-helpers.ps1`・`.claude/skills/kiro-complete/SKILL.md`・steering）と `deny.toml`／`about.toml`／`THIRD-PARTY-NOTICES.md`（作り直し）・CI の定義があれば追随させる
   - 名前を字面で持つ所を全部追随させる: `real-run-kit`（写し元と隣へ置く名前）・`tools/sync-helpers.ps1`・`tools/test-all.ps1`・`tools/package.ps1`／`package.selftest.ps1`・`tools/perf`（`MEASURE_HELPER_BUILT_EXE`／`MEASURE_HELPER_EXE`・`invoke-perf-run.ps1`）・cargo の出力の置き場を探す試験の道具（`resolve_helper_exe` の各所・kanade の `real_helper_test.rs`・`shiori-host32-host/tests/common`・pilot の example）・それらの試験と自分の検査

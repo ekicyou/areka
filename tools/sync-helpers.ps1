@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  明示のターゲットで建てた arch ごとの helper を target\debug\shiori-host32-helper.<arch>.exe へ写し、写した先の機械の種類が名前の arch と合うかで合否を返す。
+  明示のターゲットで建てた arch ごとの helper を target\debug\areka-shiori-host.<arch>.exe へ写し、写した先の機械の種類が名前の arch と合うかで合否を返す。
 
 .DESCRIPTION
   全体テスト（tools/test-all.ps1）の最後の段 `helpers beside areka.exe` から別のプロセスで呼ぶ。
@@ -8,8 +8,8 @@
   例外は本文を出さず、型の名前と HResult の 16 進だけを出す（本文は日本語に訳されて出ることがあるため）。
 
     （引数なし） [-TargetDir <path>] [-HostArch x64|arm64]
-        arch ごとに写し元 <TargetDir>\<ターゲット>\debug\shiori-host32-helper.exe を
-        置き先 <TargetDir>\debug\shiori-host32-helper.<arch>.exe へ写す。
+        arch ごとに写し元 <TargetDir>\<ターゲット>\debug\areka-shiori-host.exe を
+        置き先 <TargetDir>\debug\areka-shiori-host.<arch>.exe へ写す。
           x86   i686-pc-windows-msvc      0x014C
           x64   x86_64-pc-windows-msvc    0x8664
           arm64 aarch64-pc-windows-msvc   0xAA64
@@ -37,7 +37,7 @@
           8 dest locked         → 1・*.tmp が残らない
         作業場は終わりに消す。終了コード: 0 通った／1 落ちた判定が在る
 
-  機械の種類の読み（Get-PeMachine）は shiori-host32-host の helper_select::image_machine と同じ規則:
+  機械の種類の読み（Get-PeMachine）は areka-shiori-client の helper_select::image_machine と同じ規則:
   先頭の MZ・e_lfanew の先の PE\0\0・続く 2 バイトの機械の種類。無い・短い・読めないは PE でない。
 
 .EXAMPLE
@@ -90,8 +90,8 @@ if (-not $SelfTest) {
     if ($failed) { 'cannot place helper: unsupported machine arch: {0}' -f [Runtime.InteropServices.RuntimeInformation]::OSArchitecture }
     foreach ($arch in $arches.Keys) {
         $a = $arches[$arch]
-        $src = Join-Path $base "$($a.Triple)\debug\shiori-host32-helper.exe"
-        $dest = Join-Path $base "debug\shiori-host32-helper.$arch.exe"
+        $src = Join-Path $base "$($a.Triple)\debug\areka-shiori-host.exe"
+        $dest = Join-Path $base "debug\areka-shiori-host.$arch.exe"
         if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
             if ($arch -eq 'x86' -or $arch -eq $HostArch) { "cannot place helper: $arch not built: $src"; $failed = $true }
             else { "skipped helper (not built): $arch $src" }
@@ -147,8 +147,8 @@ function New-FakePe([string]$Path, [uint16]$Machine, [byte]$Tag = 0) {
     [IO.File]::WriteAllBytes($Path, $b)
 }
 
-function Src([string]$Dir, [string]$Arch) { Join-Path $Dir "$($arches[$Arch].Triple)\debug\shiori-host32-helper.exe" }
-function Dst([string]$Dir, [string]$Arch) { Join-Path $Dir "debug\shiori-host32-helper.$Arch.exe" }
+function Src([string]$Dir, [string]$Arch) { Join-Path $Dir "$($arches[$Arch].Triple)\debug\areka-shiori-host.exe" }
+function Dst([string]$Dir, [string]$Arch) { Join-Path $Dir "debug\areka-shiori-host.$Arch.exe" }
 function Tag([string]$Path) { [IO.File]::ReadAllBytes($Path)[0x46] }
 
 # 本体を別のプロセスで回し、終了コードと全部の行を返す（今の機械は x64 として回す）
@@ -169,7 +169,7 @@ try {
     # 1 置き先が無い → 0・x86 と x64 が置かれ、cargo の出力は変わらない・arm64 は飛ばす
     $d = $dirs[0]
     New-Built $d x86, x64
-    $cargoOut = Join-Path $d 'debug\shiori-host32-helper.exe'
+    $cargoOut = Join-Path $d 'debug\areka-shiori-host.exe'
     New-FakePe $cargoOut 0x8664 9
     $r = Invoke-Sync $d
     Judge '1 dest missing' ($r.Code -eq 0 -and $r.Text.Contains('placed helper: x86 ') -and $r.Text.Contains('placed helper: x64 ') -and

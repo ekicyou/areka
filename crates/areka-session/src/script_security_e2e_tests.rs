@@ -9,7 +9,7 @@ use super::*;
 use crate::ghost_switch_test_support::standard_script;
 use areka_kanade::ShioriUnblock;
 use areka_runtime::user_break_cue::NoUserBreakSignal;
-use shiori_host32_host::{
+use areka_shiori_client::{
     ExitKind, HelperStatus, RequestError, RequestHeaders, ShutdownError, ValueReply,
 };
 

@@ -16,7 +16,7 @@
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::{ShioriBackend, ShioriUnblock};
-use shiori_host32_host::{
+use areka_shiori_client::{
     ExitKind, HelperStatus, RequestError, RequestHeaders, ShutdownError, ValueReply,
 };
 
@@ -299,7 +299,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use areka_kanade::ShioriBackend;
-    use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+    use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
     /// 応答を事前登録して呼出順に払い出す最小 fake backend（駆動対象の一例）。
     struct FakeBackend {

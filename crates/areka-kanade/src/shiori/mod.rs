@@ -1,7 +1,7 @@
 //! 統合層: shiori アクター境界——`ShioriMsg` を受理する相手方の実体。
 //!
 //! 本モジュールは kanade の [`ShioriMsg`](crate::msg::ShioriMsg) 境界の**受理側**を実装する。
-//! real（[`real`]）は既存 SHIORI 出口 API（`shiori-host32-host` の `Shiori3Client`／
+//! real（[`real`]）は既存 SHIORI 出口 API（`areka-shiori-client` の `Shiori3Client`／
 //! `HelperLifecycle`）を専有スレッドで包み、公開呼出面 [`real::ShioriBackend`] 越しに
 //! dispatch する——`spawn_shiori_actor` の connect closure が `Box<dyn ShioriBackend>` を返す
 //! 形へ一般化されているため、mock（テスト／観測ハーネス側）は同一 trait を実装した scripted

@@ -105,6 +105,7 @@ dependencies = [
  "areka-sakura",
  "areka-seriko",
  "areka-session",
+ "areka-shiori-client",
  "areka-sylphya",
  "areka-update",
  "areka-user-data",
@@ -116,7 +117,6 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "real-run-kit",
  "sample-ghost-kit",
- "shiori-host32-host",
  "temp-path-kit",
  "thiserror",
  "tracing",
@@ -216,14 +216,14 @@ dependencies = [
  "areka-kanade",
  "areka-parsers",
  "areka-sakura",
+ "areka-shiori-client",
+ "areka-shiori-host-ipc",
  "areka-sylphya",
  "areka-talk",
  "dola",
  "log-capture-kit",
  "sample-ghost-kit",
  "shiori-abi",
- "shiori-host32-host",
- "shiori-host32-ipc",
  "shiori4-testdll",
  "temp-path-kit",
  "thiserror",
@@ -273,11 +273,11 @@ name = "areka-kanade"
 version = "0.1.0"
 dependencies = [
  "areka-actor",
+ "areka-shiori-client",
+ "areka-shiori-host-ipc",
  "areka-talk",
  "dola",
  "log-capture-kit",
- "shiori-host32-host",
- "shiori-host32-ipc",
  "thiserror",
  "tracing",
 ]
@@ -381,6 +381,7 @@ dependencies = [
  "areka-placement",
  "areka-sakura",
  "areka-seriko",
+ "areka-shiori-client",
  "areka-sylphya",
  "async-io",
  "bevy_ecs",
@@ -389,7 +390,6 @@ dependencies = [
  "image",
  "log-capture-kit",
  "sample-ghost-kit",
- "shiori-host32-host",
  "temp-path-kit",
  "thiserror",
  "tracing",
@@ -441,6 +441,7 @@ dependencies = [
  "areka-runtime",
  "areka-sakura",
  "areka-seriko",
+ "areka-shiori-client",
  "areka-sylphya",
  "areka-user-data",
  "async-io",
@@ -449,13 +450,69 @@ dependencies = [
  "log-capture-kit",
  "rusqlite",
  "sample-ghost-kit",
- "shiori-host32-host",
  "temp-path-kit",
  "thiserror",
  "tracing",
  "tracing-subscriber",
  "windows",
  "wintf",
+]
+
+[[package]]
+name = "areka-shiori-client"
+version = "0.1.0"
+dependencies = [
+ "areka-shiori-host",
+ "areka-shiori-host-ipc",
+ "areka-shiori-testdll-v4",
+ "encoding_rs",
+ "log-capture-kit",
+ "shiori4_host",
+ "thiserror",
+ "tracing",
+ "windows",
+ "wintf-winmsg-executor",
+]
+
+[[package]]
+name = "areka-shiori-host"
+version = "0.1.0"
+dependencies = [
+ "areka-shiori-host-ipc",
+ "areka-shiori-testdll-v4",
+ "shiori4_host",
+ "windows",
+ "wintf-winmsg-executor",
+]
+
+[[package]]
+name = "areka-shiori-host-ipc"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "windows",
+]
+
+[[package]]
+name = "areka-shiori-testdll"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
+name = "areka-shiori-testdll-loadu"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
+name = "areka-shiori-testdll-v4"
+version = "0.1.0"
+dependencies = [
+ "shiori4",
+ "windows",
 ]
 
 [[package]]
@@ -2157,63 +2214,6 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
  "windows-core",
-]
-
-[[package]]
-name = "shiori-host32-helper"
-version = "0.1.0"
-dependencies = [
- "shiori-host32-ipc",
- "shiori-host32-testdll-v4",
- "shiori4_host",
- "windows",
- "wintf-winmsg-executor",
-]
-
-[[package]]
-name = "shiori-host32-host"
-version = "0.1.0"
-dependencies = [
- "encoding_rs",
- "log-capture-kit",
- "shiori-host32-helper",
- "shiori-host32-ipc",
- "shiori-host32-testdll-v4",
- "shiori4_host",
- "thiserror",
- "tracing",
- "windows",
- "wintf-winmsg-executor",
-]
-
-[[package]]
-name = "shiori-host32-ipc"
-version = "0.1.0"
-dependencies = [
- "thiserror",
- "windows",
-]
-
-[[package]]
-name = "shiori-host32-testdll"
-version = "0.1.0"
-dependencies = [
- "windows",
-]
-
-[[package]]
-name = "shiori-host32-testdll-loadu"
-version = "0.1.0"
-dependencies = [
- "windows",
-]
-
-[[package]]
-name = "shiori-host32-testdll-v4"
-version = "0.1.0"
-dependencies = [
- "shiori4",
- "windows",
 ]
 
 [[package]]

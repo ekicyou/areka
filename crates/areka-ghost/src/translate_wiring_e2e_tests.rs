@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::ShioriBackend;
 use areka_sakura::contract::{CueCommand, CuePayload, CueSink, SystemVarSnapshot, TalkCue};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use dola::time::testing::at_ms;
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
 use crate::dispatcher::DispatcherMsg;
 use crate::runtime::{GhostBootOptions, ShioriWiring, SystemVarWiring, boot};

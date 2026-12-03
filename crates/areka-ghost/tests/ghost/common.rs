@@ -15,7 +15,7 @@ use areka_ghost::{GhostRuntime, SystemVarSource};
 use areka_kanade::CloseReason;
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sakura::sysvar::DEFAULT_USERNAME;
-use shiori_host32_host::helper_select::HelperSet;
+use areka_shiori_client::helper_select::HelperSet;
 
 /// 退役した `default_system_vars()` と同一挙動: `{"username": DEFAULT_USERNAME}` のみを
 /// 充填した凍結スナップショットを毎回新規構築して返すクロージャ。`GhostBootOptions.system_vars`
@@ -28,16 +28,16 @@ pub fn test_system_vars() -> SystemVarSource {
     })
 }
 
-/// i686 helper 実行ファイルのパスを解決する（env `HOST32_HELPER_EXE` 最優先 → ワークスペース
-/// `target/i686-pc-windows-msvc/{debug,release}/shiori-host32-helper.exe`）。
+/// i686 helper 実行ファイルのパスを解決する（env `AREKA_SHIORI_HOST_EXE` 最優先 → ワークスペース
+/// `target/i686-pc-windows-msvc/{debug,release}/areka-shiori-host.exe`）。
 pub fn resolve_helper_exe() -> Result<PathBuf, String> {
-    if let Ok(explicit) = std::env::var("HOST32_HELPER_EXE") {
+    if let Ok(explicit) = std::env::var("AREKA_SHIORI_HOST_EXE") {
         let p = PathBuf::from(&explicit);
         if p.is_file() {
             return Ok(p);
         }
         return Err(format!(
-            "HOST32_HELPER_EXE={explicit:?} が指すファイルが存在しません（i686 helper を先にビルド）"
+            "AREKA_SHIORI_HOST_EXE={explicit:?} が指すファイルが存在しません（i686 helper を先にビルド）"
         ));
     }
     // CARGO_MANIFEST_DIR = crates/areka-ghost → 2 つ上がワークスペースルート。
@@ -49,15 +49,15 @@ pub fn resolve_helper_exe() -> Result<PathBuf, String> {
         .unwrap_or_else(|| manifest_dir.clone());
     let target_base = workspace_root.join("target").join("i686-pc-windows-msvc");
     for profile in ["debug", "release"] {
-        let candidate = target_base.join(profile).join("shiori-host32-helper.exe");
+        let candidate = target_base.join(profile).join("areka-shiori-host.exe");
         if candidate.is_file() {
             return Ok(candidate);
         }
     }
     Err(format!(
-        "i686 helper exe が見つかりません（探索先: {}\\{{debug,release}}\\shiori-host32-helper.exe）。\
+        "i686 helper exe が見つかりません（探索先: {}\\{{debug,release}}\\areka-shiori-host.exe）。\
          PowerShell で先に i686 helper をビルドしてください: \
-         cargo build -p shiori-host32-helper --target i686-pc-windows-msvc",
+         cargo build -p areka-shiori-host --target i686-pc-windows-msvc",
         target_base.display()
     ))
 }

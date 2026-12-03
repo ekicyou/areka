@@ -17,13 +17,13 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{GhostNames, MountError, MountModel, resolve_with_shell};
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sakura::strict::StrictJudges;
+use areka_shiori_client::RejectingHostSink;
+use areka_shiori_client::helper_select::HelperSet;
 use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, PersistKey, PersistScope, SylphyaPublisher,
     SylphyaReader,
 };
 use areka_talk::EpilogueCommand;
-use shiori_host32_host::RejectingHostSink;
-use shiori_host32_host::helper_select::HelperSet;
 
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};

@@ -8,7 +8,7 @@
   2. i686 ターゲットの導入（入っていれば何もしない）
   3. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の host32 e2e が spawn／load する
   4. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
-  5. 今の機械の arch の偽 DLL（shiori-host32-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
+  5. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
   6. cargo fmt --check（-Format のときは先に cargo fmt --all で整形する）
   7. x64 のワークスペース全テスト（--no-fail-fast・-j 4＝ページング不足 os error 1455 の回避）
   8. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
@@ -28,7 +28,7 @@
   22. cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   23. perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで・いちばん長いので最後）
   24. -License のときだけ cargo deny check と cargo about generate（テストと同時に回すと rustc がメモリ不足で落ちるので最後に直列で）
-  25. 最後の段: 明示のターゲットで建てた helper を target\debug\shiori-host32-helper.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
+  25. 最後の段: 明示のターゲットで建てた helper を target\debug\areka-shiori-host.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
   段が赤でも止めずに最後まで回し、段ごとの合否を一覧にして、1 つでも赤なら終了コード 1 で終わる。
   一覧には検査したコミットと、始めた時点の未コミットの変更の件数も出す（「直近の緑」で再実行を省けるかの証拠）。
 
@@ -73,9 +73,9 @@ function TestStep([string]$Name, [scriptblock]$Command) {
 Step 'sample fetch' { pwsh -NoProfile -File tools/sample-fetch.ps1 }
 $fetchFailed = $results['sample fetch'].Code -ne 0
 Step 'add i686 target' { rustup target add $i686 }
-Step 'build i686 artifacts' { cargo build -p shiori-host32-helper -p shiori-host32-testdll -p shiori-host32-testdll-loadu -p shiori-host32-testdll-v4 --target $i686 }
-Step 'build host-arch helper' { cargo build -p shiori-host32-helper --target $hostTarget }
-Step 'build x64 test dll' { cargo build -p shiori-host32-testdll }
+Step 'build i686 artifacts' { cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 --target $i686 }
+Step 'build host-arch helper' { cargo build -p areka-shiori-host --target $hostTarget }
+Step 'build x64 test dll' { cargo build -p areka-shiori-testdll }
 if ($Format) { Step 'cargo fmt (format)' { cargo fmt --all } }
 Step 'fmt --check' { cargo fmt --all -- --check }
 TestStep 'x64 workspace tests' { cargo test --workspace --no-fail-fast -j 4 }
@@ -84,7 +84,7 @@ Step 'dola non-windows check' {
     rustup target add x86_64-unknown-linux-gnu
     if ($LASTEXITCODE -eq 0) { cargo check -p dola --features toml --target x86_64-unknown-linux-gnu -j 4 }
 }
-TestStep 'i686 tests (host-32)' { cargo test -p shiori-host32-helper -p shiori-host32-ipc --target $i686 --no-fail-fast }
+TestStep 'i686 tests (host-32)' { cargo test -p areka-shiori-host -p areka-shiori-host-ipc --target $i686 --no-fail-fast }
 Step 'crates.io pre-publish check (package only)' { pwsh -NoProfile -File tools/crates-io.ps1 }
 Step 'encoding check' { pwsh -NoProfile -File tools/encoding-check.ps1 }
 Step 'release notes check' { pwsh -NoProfile -File tools/release-notes.ps1 -SelfTest }

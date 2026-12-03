@@ -1,7 +1,7 @@
 //! 同じプロセスの経路の要求の組み立てと応答のレベル。
 
 use super::*;
-use shiori_host32_host::{ValueReply, request_of};
+use areka_shiori_client::{ValueReply, request_of};
 
 /// `S_OK`（即時応答）の HRESULT。
 const S_OK: HRESULT = HRESULT(0);

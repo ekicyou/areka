@@ -1,0 +1,196 @@
+//! 実プロセス LOAD E2E。
+//!
+//! **実 i686 helper プロセス**を spawn し、**実 i686 testdll（`shiori.dll`）**を
+//! `LoadLibraryExW` させて **LOAD の成否 ack を跨プロセスで観測**する。3 ケースを 1 つの
+//! `#[test]` 関数に集約し、各ケースで親 message-only 窓を新規 `create()`→使用→明示 `drop` する。
+//!
+//! 検証系列:
+//! - ① 成功 ack `[1]`（testdll を `load_dir\shiori.dll` へコピー・cwd=load_dir 慣習）
+//! - ② env `AREKA_SHIORI_TESTDLL_LOAD_FAIL=1` 強制失敗 ack `[0]`（testdll の `load`→false）
+//! - ③ DLL 不在（空 load_dir）ack `[0]`（`LoadLibraryExW` 失敗）
+//! - ④ 各失敗後の helper 生存（`poll_exit_kind`→`None`）
+//!
+//! LOAD ack 待機は推奨既定 timeout `LOAD_ACK_TIMEOUT`（親 per-call・凍結 timeout 機構は不変）。
+//!
+//! ## 実 pasta 追験（⑤・任意）
+//! env `AREKA_SHIORI_PASTA_DLL`（DLL フルパス）が設定されている場合のみ、実 pasta を追加検証する
+//! （load_dir=親 dir・shiori_name=ファイル名・**指定 DLL 不在なら明示 fail**）。
+//! 未設定なら silent に skip（CI 必須ゲートにしない）。testdll/helper とは扱いが異なる
+//! （testdll/helper 不在は panic、pasta env 未設定は任意ゆえ skip）。
+//!
+//! ## testdll / helper の所在解決（無言スキップで緑を偽装しない）
+//! env override 最優先 → `CARGO_MANIFEST_DIR` から `target/i686-pc-windows-msvc/{debug,release}/`
+//! を探索 → 不在は**明確な panic**（i686 未ビルドの指摘）。
+//!
+//! ## 実行前提（PowerShell・Git Bash 不可・2 段ビルド→x64 test）
+//! ```powershell
+//! cargo build -p areka-shiori-testdll --target i686-pc-windows-msvc
+//! cargo build -p areka-shiori-host  --target i686-pc-windows-msvc
+//! cargo test  -p areka-shiori-client    --test shiori_load_e2e
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use areka_shiori_client::process_host::LOAD_ACK_TIMEOUT;
+use areka_shiori_client::{ParentMessageWindow, poll_exit_kind, spawn};
+use areka_shiori_host_ipc::MsgTag;
+
+mod common;
+use common::{TestRoot, handshake, resolve_helper_exe, resolve_testdll};
+
+/// 1 ケース分の LOAD 往復を実行し、observed ack バイト列を返す。
+///
+/// - `load_dir`: helper は `load_dir\shiori.dll` を絶対パスで読む（作業フォルダも load_dir）。呼び出し側が testdll コピー／空 dir を用意する。
+/// - `shiori_name`: 解決する DLL 名（成功/env 失敗は `"shiori.dll"`・不在ケースも同名で不在）。
+/// - `set_load_fail`: `true` なら spawn 前に env `AREKA_SHIORI_TESTDLL_LOAD_FAIL=1` を set し、
+///   spawn 後に即 remove する（子は生成時 env スナップショットを継承・親 global env 汚染を最小化）。
+fn run_load_case(
+    helper_exe: &Path,
+    load_dir: &Path,
+    shiori_name: &str,
+    set_load_fail: bool,
+) -> Vec<u8> {
+    let parent = ParentMessageWindow::create().expect("親 message-only 窓生成に失敗");
+    let parent_hwnd = parent.hwnd_u32();
+
+    // env は spawn 直前に set・spawn 直後に remove（子は生成時スナップショットを保持）。
+    if set_load_fail {
+        // SAFETY: edition 2024 の set_var は unsafe。この binary の 2 つのテストは並行に走るが、
+        // env を書くのはこの枝だけで、std の set_var・Command::spawn は std の env の錠で互いに
+        // 待つ（他方が起こす helper にこの値が写っても、読むのは testdll だけ）。spawn 前 set→
+        // spawn 後 remove の窓を最小化している。
+        unsafe {
+            std::env::set_var("AREKA_SHIORI_TESTDLL_LOAD_FAIL", "1");
+        }
+    }
+
+    let mut handle = spawn(helper_exe, load_dir, shiori_name, parent_hwnd)
+        .expect("i686 helper の spawn に失敗（helper exe を確認）");
+
+    if set_load_fail {
+        // 子は既に env スナップショットを継承済み。親 global env を即クリーンアップ。
+        // SAFETY: 上記 set と同じ根拠。
+        unsafe {
+            std::env::remove_var("AREKA_SHIORI_TESTDLL_LOAD_FAIL");
+        }
+    }
+
+    let helper_hwnd = handshake(&parent, handle.pid());
+    assert!(
+        helper_hwnd.is_some(),
+        "上限時間内に helper から HELLO を受領できなかった（ハンドシェイク未完・helper 起動を確認）"
+    );
+
+    let ack = parent
+        .send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)
+        .expect("LOAD の send_request が失敗（ack 未達・要件 5.2/5.3）");
+
+    // --- LOAD 後（成功・失敗いずれも）helper は生存継続（no-crash）---
+    assert!(
+        poll_exit_kind(&mut handle).is_none(),
+        "LOAD 後も helper は稼働中である（クラッシュしていない・要件 6.4）"
+    );
+
+    drop(handle);
+    drop(parent);
+
+    ack
+}
+
+/// 実プロセス LOAD E2E: 成功 ack[1]／env 強制失敗 ack[0]／DLL 不在 ack[0]＋各失敗後の生存。
+///
+/// PRIMARY 構造: 3 ケースを 1 関数内で逐次実行し、各ケースで親窓を新規 create→使用→明示 drop する。
+///
+/// bounded: pump は HANDSHAKE_TIMEOUT、send_request は LOAD_ACK_TIMEOUT＋SMTO_ABORTIFHUNG で
+/// 必ず有限復帰するため、テスト全体もハングしない。
+#[test]
+fn load_e2e_success_fail_survival() {
+    let helper_exe = resolve_helper_exe();
+    let testdll = resolve_testdll();
+
+    // --- ケース① 成功 ack[1]（testdll を load_dir\shiori.dll へコピー・cwd=load_dir 検証）---
+    {
+        let root = TestRoot::new("load-e2e-ok");
+        let load_dir = root.path();
+        let dll_path = load_dir.join("shiori.dll");
+        std::fs::copy(&testdll, &dll_path).expect("testdll を load_dir へコピーできない");
+
+        let ack = run_load_case(&helper_exe, load_dir, "shiori.dll", false);
+        assert_eq!(
+            ack,
+            vec![1u8],
+            "ケース①: 成功 LOAD は ack [1] を返す（要件 5.3/7.3）"
+        );
+    }
+
+    // --- ケース② env 強制失敗 ack[0]（testdll の load→false）---
+    {
+        let root = TestRoot::new("load-e2e-fail");
+        let load_dir = root.path();
+        let dll_path = load_dir.join("shiori.dll");
+        std::fs::copy(&testdll, &dll_path).expect("testdll を load_dir へコピーできない");
+
+        // set_load_fail=true: spawn 前に AREKA_SHIORI_TESTDLL_LOAD_FAIL=1 を set→spawn 後 remove。
+        let ack = run_load_case(&helper_exe, load_dir, "shiori.dll", true);
+        assert_eq!(
+            ack,
+            vec![0u8],
+            "ケース②: env 強制失敗（load→false）は ack [0] を返す（要件 6.3/7.3）"
+        );
+    }
+
+    // --- ケース③ DLL 不在 ack[0]（空 load_dir・LoadLibraryExW 失敗）---
+    {
+        let root = TestRoot::new("load-e2e-absent");
+        let load_dir = root.path();
+        // shiori.dll を置かない＝LoadLibraryExW が失敗する。
+
+        let ack = run_load_case(&helper_exe, load_dir, "shiori.dll", false);
+        assert_eq!(
+            ack,
+            vec![0u8],
+            "ケース③: DLL 不在（LoadLibraryExW 失敗）は ack [0] を返す（要件 6.1）"
+        );
+    }
+}
+
+/// ⑤ 実 pasta 追験（任意・env `AREKA_SHIORI_PASTA_DLL` 設定時のみ）。
+///
+/// env 値＝DLL フルパス・load_dir＝その親 dir・shiori_name＝ファイル名で実 pasta を LOAD し、
+/// ack `[1]` を検証する。**指定 DLL が不在なら明示 fail**。env 未設定なら silent skip
+/// （CI 必須ゲートにしない）。testdll/helper 不在は panic だが、pasta は任意ゆえ skip で扱いが異なる。
+#[test]
+fn load_e2e_real_pasta_optional() {
+    let Ok(pasta_dll) = std::env::var("AREKA_SHIORI_PASTA_DLL") else {
+        // 未設定＝任意 gate ゆえ skip（silent）。testdll/helper とは扱いが異なる。
+        eprintln!(
+            "AREKA_SHIORI_PASTA_DLL 未設定のため実 pasta 追験を skip（任意 gate・R7.6）。\
+             実 pasta を検証するには env に pasta DLL のフルパスを設定してください。"
+        );
+        return;
+    };
+
+    let dll_path = PathBuf::from(&pasta_dll);
+    assert!(
+        dll_path.is_file(),
+        "AREKA_SHIORI_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail・R7.4/7.5）"
+    );
+
+    let helper_exe = resolve_helper_exe();
+    let load_dir = dll_path
+        .parent()
+        .expect("AREKA_SHIORI_PASTA_DLL に親 dir がない")
+        .to_path_buf();
+    let shiori_name = dll_path
+        .file_name()
+        .expect("AREKA_SHIORI_PASTA_DLL にファイル名がない")
+        .to_string_lossy()
+        .into_owned();
+
+    let ack = run_load_case(&helper_exe, &load_dir, &shiori_name, false);
+    assert_eq!(
+        ack,
+        vec![1u8],
+        "実 pasta LOAD は ack [1] を返す（load_dir=親 dir・shiori_name=ファイル名・R7.4/7.5）"
+    );
+}

@@ -54,7 +54,7 @@
 //! ## 2.2 実行体の隣の 32bit helper のアーキテクチャを確かめる
 //!
 //! areka はゴーストの SHIORI を、**自分の実行体と同じフォルダに置かれた**
-//! `shiori-host32-helper.exe` 経由で読み込む（`crates/areka-session/src/boot_config.rs` の
+//! `areka-shiori-host.exe` 経由で読み込む（`crates/areka-session/src/boot_config.rs` の
 //! `default_helper_dir`——起動した exe の本当の場所（`exe_location`）の親フォルダを返し、ファイル名は `HelperSet::in_dir` が決めるだけで
 //! あり、別の場所を指させる環境変数は無い）。この helper は **32bit（i686）でなければ
 //! ならない**。
@@ -67,12 +67,12 @@
 //! [helper] LOAD 失敗（観測・ack[0]）: LoadLibraryFailed(... HRESULT(0x800700C1), "%1 は有効な Win32 アプリケーションではありません。")
 //! ```
 //!
-//! 正しい成果物は `target/i686-pc-windows-msvc/debug/shiori-host32-helper.exe` である
+//! 正しい成果物は `target/i686-pc-windows-msvc/debug/areka-shiori-host.exe` である
 //! （作り方は下記 1 行目）。**採取のたびに、これを実行体の隣へ上書きしてから起動する。**
 //!
 //! ```text
-//! cargo build -p shiori-host32-helper --target i686-pc-windows-msvc
-//! Copy-Item "<リポジトリの絶対パス>\target\i686-pc-windows-msvc\debug\shiori-host32-helper.exe" "<リポジトリの絶対パス>\target\debug\shiori-host32-helper.exe" -Force
+//! cargo build -p areka-shiori-host --target i686-pc-windows-msvc
+//! Copy-Item "<リポジトリの絶対パス>\target\i686-pc-windows-msvc\debug\areka-shiori-host.exe" "<リポジトリの絶対パス>\target\debug\areka-shiori-host.exe" -Force
 //! ```
 //!
 //! 上書きできたかは、**置いた実行ファイルの中身**（PE ヘッダの machine 欄）で確かめる。
@@ -81,7 +81,7 @@
 //! **そのまま採取してはならない**。
 //!
 //! ```text
-//! $HELPER = "<リポジトリの絶対パス>\target\debug\shiori-host32-helper.exe"
+//! $HELPER = "<リポジトリの絶対パス>\target\debug\areka-shiori-host.exe"
 //! $fs = [IO.File]::OpenRead($HELPER); $br = New-Object IO.BinaryReader($fs)
 //! $fs.Position = 0x3C; $pe = $br.ReadInt32(); $fs.Position = $pe + 4
 //! '{0:X4}' -f $br.ReadUInt16()

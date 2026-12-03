@@ -1,0 +1,657 @@
+use super::*;
+use crate::proxy_test_support::copy_testdll_into_unique_target_dir;
+use areka_shiori_host_ipc::frames::{LoadAck, QUERY_TIMEOUT};
+use std::rc::Rc;
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+
+const LEGACY_ACK: u8 = LoadAck::Legacy.as_byte();
+
+/// 受けた HELLO の helper HWND・RESPONSE の数・最後の RESPONSE・届いた順の全 RESPONSE。
+pub(super) type ParentRecord = (
+    Rc<Cell<Option<u32>>>,
+    Rc<Cell<u64>>,
+    Rc<RefCell<Vec<u8>>>,
+    Rc<RefCell<Vec<Vec<u8>>>>,
+);
+
+/// stand-in parent（HELLO / RESPONSE の受け皿）。受けたものを [`ParentRecord`] に記録する。
+pub(super) fn stand_in_parent() -> (Window<()>, ParentRecord) {
+    let record: ParentRecord = Default::default();
+    let (hello_helper_hwnd, responses, last_response, all_responses) = record.clone();
+    let parent = Window::new(
+        WindowType::MessageOnly,
+        (),
+        move |_state: Pin<&()>, msg: WindowMessage| -> Option<LRESULT> {
+            if msg.msg != WM_COPYDATA {
+                return None;
+            }
+            // SAFETY: WM_COPYDATA 契約。
+            if let Some((dw, len, payload)) = unsafe { read_copydata(msg.lparam) } {
+                match copydata_payload(dw, len, &payload) {
+                    Ok((MsgTag::Hello, p)) if p.len() == 4 => {
+                        let bytes = [p[0], p[1], p[2], p[3]];
+                        hello_helper_hwnd.set(Some(areka_shiori_host_ipc::decode_hwnd_le(bytes)));
+                    }
+                    Ok((MsgTag::Response, p)) => {
+                        responses.set(responses.get() + 1);
+                        *last_response.borrow_mut() = p.to_vec();
+                        all_responses.borrow_mut().push(p.to_vec());
+                    }
+                    _ => {}
+                }
+            }
+            Some(LRESULT(0))
+        },
+    )
+    .expect("stand-in parent 窓生成に失敗");
+    (parent, record)
+}
+
+/// 1 組の窓で HELLO 送出・未確立 REQUEST→500・LOAD・proxy 駆動 REQUEST(GET/NOTIFY)・UNLOAD・
+/// 不正フレーム記録・bounded 生存を確かめる。
+///
+/// 窓は stand-in parent ＋ helper の 2 つ。有限個のメッセージを PostMessage で撒いた後に必ず抜ける。
+#[test]
+#[cfg_attr(
+    not(target_arch = "x86"),
+    ignore = "i686 専用: 32bit testdll(shiori.dll) を load するため x64 では BAD_EXE_FORMAT。`cargo test -p areka-shiori-host --target i686-pc-windows-msvc` で実行"
+)]
+fn loopback_hello_request_proxy_driven_and_bounded_loop() {
+    // --- stand-in parent ---
+    let (parent, (hello_helper_hwnd, responses, last_response, _)) = stand_in_parent();
+    let parent_hwnd_u32 = u32::from_le_bytes(encode_hwnd_le(parent.hwnd()));
+
+    // --- helper 窓生成（HELLO は create 内で親へ送る）---
+    // 根は helper より先に作るので、helper の後に消える。
+    let (root, _) = copy_testdll_into_unique_target_dir("loop");
+    let load_dir = root.path().to_path_buf();
+
+    let helper = HelperMessageWindow::create(
+        parent_hwnd_u32,
+        load_dir.clone(),
+        "shiori.dll".to_string(),
+        QUERY_TIMEOUT,
+    )
+    .expect("HelperMessageWindow 生成に失敗");
+    let helper_hwnd_u32 = u32::from_le_bytes(encode_hwnd_le(helper.hwnd()));
+
+    assert_eq!(
+        hello_helper_hwnd.get(),
+        Some(helper_hwnd_u32),
+        "親が HELLO を復号一致で受領する（要件 3.1）"
+    );
+    assert_eq!(helper.shared().hellos_sent.get(), 1);
+
+    // --- 未確立 REQUEST（LOAD 前）は crash せず 500 を返す ---
+    let pre_load_req =
+        b"GET SHIORI/3.0\r\nCharset: UTF-8\r\nSender: areka\r\nID: OnTestValue\r\n\r\n";
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Request,
+        pre_load_req,
+        REPLY_TIMEOUT,
+    )
+    .expect("未確立 REQUEST 送出に失敗");
+
+    assert_eq!(
+        helper.shared().requests_handled.get(),
+        1,
+        "WndProc が未確立 REQUEST も処理する（crash しない・R3.1）"
+    );
+    assert_eq!(
+        helper.shared().responses_sent.get(),
+        1,
+        "未確立 REQUEST にも RESPONSE を 1 通返す（無応答でない・R3.1）"
+    );
+    assert_eq!(
+        responses.get(),
+        1,
+        "親が未確立 REQUEST の RESPONSE を受領する"
+    );
+    {
+        let text =
+            String::from_utf8(last_response.borrow().clone()).expect("500 RESPONSE は UTF-8");
+        assert!(
+            text.contains("SHIORI/3.0 500 Internal Server Error"),
+            "未確立 proxy では識別可能な 500 を返す（echo ではない・R3.1）: {text:?}"
+        );
+        assert_ne!(
+            last_response.borrow().as_slice(),
+            &pre_load_req[..],
+            "RESPONSE は request の echo ではない（proxy 駆動結果／エラー）"
+        );
+    }
+
+    // --- LOAD: 未確立なので proxy を確立して ack[1] ---
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Load,
+        &[],
+        REPLY_TIMEOUT,
+    )
+    .expect("LOAD 送出に失敗");
+
+    assert_eq!(
+        helper.shared().loads_attempted.get(),
+        1,
+        "WndProc が LOAD トリガを受領する（要件 4.1）"
+    );
+    assert_eq!(
+        helper.shared().load_acks_ok.get(),
+        1,
+        "初回 LOAD は proxy 確立成功で ack[1] を送出する（要件 5.1/6.4）"
+    );
+    assert_eq!(
+        helper.shared().load_acks_fail.get(),
+        0,
+        "成功 LOAD で ack[0] は送出しない"
+    );
+    assert!(
+        helper.shared().engine.borrow().is_some(),
+        "確立成功した proxy が常設保持される（要件 4.3）"
+    );
+    assert_eq!(
+        responses.get(),
+        2,
+        "親が LOAD ack を 1 通受領する（未確立 REQUEST 500 と合わせ 2）"
+    );
+    assert_eq!(
+        &*last_response.borrow(),
+        &[LEGACY_ACK],
+        "LOAD ack は厳密 1 byte [1]（成功・要件 5.1）"
+    );
+
+    // --- proxy 駆動 REQUEST(GET): testdll の固定 200 応答が返る ---
+    let get_req = b"GET SHIORI/3.0\r\nCharset: UTF-8\r\nSender: areka\r\nID: OnTestValue\r\n\r\n";
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Request,
+        get_req,
+        REPLY_TIMEOUT,
+    )
+    .expect("proxy 駆動 GET REQUEST 送出に失敗");
+
+    assert_eq!(
+        helper.shared().requests_handled.get(),
+        2,
+        "WndProc が proxy 駆動 GET REQUEST を処理する（要件 4.7）"
+    );
+    assert_eq!(
+        responses.get(),
+        3,
+        "親が proxy 駆動 GET の RESPONSE を受領する（計 3）"
+    );
+    {
+        let text =
+            String::from_utf8(last_response.borrow().clone()).expect("GET RESPONSE は UTF-8");
+        assert!(
+            text.contains("SHIORI/3.0 200 OK"),
+            "proxy 駆動 GET は testdll の固定 200 応答を返す（R4.7・Observable）: {text:?}"
+        );
+        assert!(
+            text.contains("Value: \\0\\s[0]host32 request roundtrip ok\\e"),
+            "proxy 駆動 GET の固定 Value 行（echo ではない・R4.7）: {text:?}"
+        );
+        assert_ne!(
+            last_response.borrow().as_slice(),
+            &get_req[..],
+            "RESPONSE は request の echo ではない（proxy 駆動 SHIORI/3.0 応答）"
+        );
+    }
+
+    // --- proxy 駆動 REQUEST(NOTIFY): GET と同じ道で DLL の 204 をそのまま返す（破棄は host 側）---
+    let notify_req =
+        b"NOTIFY SHIORI/3.0\r\nCharset: UTF-8\r\nSender: areka\r\nID: OnTestNotify\r\n\r\n";
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Request,
+        notify_req,
+        REPLY_TIMEOUT,
+    )
+    .expect("proxy 駆動 NOTIFY REQUEST 送出に失敗");
+
+    assert_eq!(
+        helper.shared().requests_handled.get(),
+        3,
+        "WndProc が proxy 駆動 NOTIFY REQUEST も同経路で処理する（R4.8）"
+    );
+    assert_eq!(
+        responses.get(),
+        4,
+        "親が proxy 駆動 NOTIFY の RESPONSE を受領する（計 4）"
+    );
+    {
+        let text =
+            String::from_utf8(last_response.borrow().clone()).expect("NOTIFY RESPONSE は UTF-8");
+        assert!(
+            text.contains("SHIORI/3.0 204 No Content"),
+            "proxy 駆動 NOTIFY は testdll の固定 204 応答を返す（helper は GET と同一駆動・R4.8）: {text:?}"
+        );
+    }
+
+    // --- 冪等の再 LOAD: `load` を呼び直さず ack[1] ---
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Load,
+        &[],
+        REPLY_TIMEOUT,
+    )
+    .expect("再 LOAD 送出に失敗");
+
+    assert_eq!(
+        helper.shared().loads_attempted.get(),
+        2,
+        "再 LOAD も TriggerLoad として受領する"
+    );
+    assert_eq!(
+        helper.shared().load_acks_ok.get(),
+        2,
+        "確立済み再 LOAD は load 再呼出なしで ack[1] を冪等返送する（R2.4）"
+    );
+    assert_eq!(
+        helper.shared().load_acks_fail.get(),
+        0,
+        "冪等 LOAD でも ack[0] は送出しない"
+    );
+    assert_eq!(
+        responses.get(),
+        5,
+        "親が冪等 LOAD ack を追加 1 通受領する（計 5）"
+    );
+    assert_eq!(
+        &*last_response.borrow(),
+        &[LEGACY_ACK],
+        "冪等 LOAD ack も厳密 1 byte [1]（R2.4）"
+    );
+
+    // --- UNLOAD: proxy を close して quit_requested を立て、ack[1] を返す ---
+    // 以降は proxy が閉じているので、proxy 確立を前提とする REQUEST は置かない。
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Unload,
+        &[],
+        REPLY_TIMEOUT,
+    )
+    .expect("UNLOAD 送出に失敗");
+
+    assert_eq!(
+        helper.shared().unloads_handled.get(),
+        1,
+        "WndProc が UNLOAD トリガを受領する（R5.6）"
+    );
+    assert!(
+        helper.shared().quit_requested.get(),
+        "UNLOAD 受領で終了要求フラグが立つ（R5.6・正規正常終了経路）"
+    );
+    assert!(
+        helper.shared().engine.borrow().is_none(),
+        "UNLOAD で proxy を take→close し未確立へ戻す（unload 実行・R5.1）"
+    );
+    assert_eq!(
+        responses.get(),
+        6,
+        "親が UNLOAD ack を追加 1 通受領する（proxy close 後・ループ終了前・計 6）"
+    );
+    assert_eq!(
+        &*last_response.borrow(),
+        &[UNLOAD_ACK],
+        "UNLOAD ack は既存 LOAD ack と同型の厳密 1 byte [1]（新契約を発明しない・R5.1）"
+    );
+    // 終了要求でループが抜け exit(0) に至ることの守りは、main の本物のフィルタを通す
+    // `lifecycle_cyclic_e2e` の `ExitKind::Clean` の検査（ここで写しのフィルタを回しても守りにならない）。
+
+    // --- 不正フレーム: 未知タグ 0xFF は crash せず記録のみ ---
+    {
+        let payload: &[u8] = b"";
+        let cds = COPYDATASTRUCT {
+            dwData: 0xFFusize,
+            cbData: 0,
+            lpData: payload.as_ptr() as *mut core::ffi::c_void,
+        };
+        // SAFETY: helper.hwnd() は有効。&cds は本呼び出し中生存。
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
+                helper.hwnd(),
+                WM_COPYDATA,
+                Some(windows::Win32::Foundation::WPARAM(parent.hwnd().0 as usize)),
+                Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
+            );
+        }
+    }
+    assert_eq!(
+        helper.shared().bad_frames.get(),
+        1,
+        "不正フレームは crash させず記録のみ（要件 2.5）"
+    );
+    // 未確立 REQUEST 500(1)＋LOAD ack(2)＋GET(3)＋NOTIFY(4)＋冪等 LOAD ack(5)＋UNLOAD ack(6) の計 6 のまま。
+    assert_eq!(
+        responses.get(),
+        6,
+        "不正フレームに応答しない（無応答・計 6 のまま）"
+    );
+
+    // --- bounded ループ生存: 有限個の WM_NULL を撒いてから quit し、必ず抜ける（無クラッシュ）---
+    let pumped = Rc::new(Cell::new(0u32));
+    const PUMP_N: u32 = 8;
+    // SAFETY: helper.hwnd() は有効。WM_NULL(0) は無害な起こし用メッセージ。
+    for _ in 0..PUMP_N {
+        unsafe {
+            let _ = PostMessageW(
+                Some(helper.hwnd()),
+                0, // WM_NULL
+                windows::Win32::Foundation::WPARAM(0),
+                LPARAM(0),
+            );
+        }
+    }
+    {
+        let pumped = pumped.clone();
+        MessageLoop::run(move |msg_loop, _msg| {
+            pumped.set(pumped.get() + 1);
+            if pumped.get() >= PUMP_N {
+                msg_loop.quit();
+            }
+            FilterResult::Forward
+        });
+    }
+    assert!(
+        pumped.get() >= PUMP_N,
+        "bounded ループが有限回で必ず抜ける（無限ループでない・要件 6.3）"
+    );
+
+    // proxy は UNLOAD の close で解放済みなので、helper の Drop は窓だけ。
+    drop(helper);
+    drop(parent);
+    drop(root);
+}
+
+/// helper が始めに標準の取っ手から受け継ぎの印を落とす。
+///
+/// 自分の標準エラーの取っ手に受け継ぎの印を立ててから `disinherit_std_handles()` を呼び、印が落ちた
+/// ことを `GetHandleInformation` で見る。印は取っ手ごとの値で、
+/// この crate で取っ手の印を触るテストはこの 1 本だけなので並走のテストと競らない。終わりに元の印へ戻す。
+#[test]
+#[cfg(target_arch = "x86")]
+fn std_handles_are_not_inherited() {
+    use windows::Win32::Foundation::{
+        GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation,
+    };
+    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+
+    fn flags(h: HANDLE) -> u32 {
+        let mut f = 0u32;
+        // SAFETY: Win32 境界。生きている標準エラーの取っ手の印を読むだけ。
+        unsafe { GetHandleInformation(h, &mut f) }.expect("GetHandleInformation に失敗");
+        f
+    }
+
+    // SAFETY: Win32 境界。自分の標準エラーの取っ手を取るだけ。
+    let h = unsafe { GetStdHandle(STD_ERROR_HANDLE) }.expect("GetStdHandle に失敗");
+    assert!(
+        !h.is_invalid() && !h.0.is_null(),
+        "テストのプロセスに標準エラーの取っ手が無い"
+    );
+    let original = flags(h);
+    // SAFETY: Win32 境界。自分の取っ手の受け継ぎの印を立てるだけ。
+    unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
+        .expect("受け継ぎの印を立てられない");
+    assert_ne!(flags(h) & HANDLE_FLAG_INHERIT.0, 0, "前提: 印が立っている");
+
+    disinherit_std_handles();
+    let after = flags(h);
+
+    // SAFETY: Win32 境界。元の印へ戻す。
+    unsafe {
+        SetHandleInformation(
+            h,
+            HANDLE_FLAG_INHERIT.0,
+            HANDLE_FLAGS(original & HANDLE_FLAG_INHERIT.0),
+        )
+    }
+    .expect("元の印へ戻せない");
+    assert_eq!(
+        after & HANDLE_FLAG_INHERIT.0,
+        0,
+        "disinherit_std_handles の後も標準エラーに受け継ぎの印が残っている"
+    );
+}
+
+/// `[helper]` で始まり `needle` を含む行が記録にあるか。
+fn assert_logged(log: &[String], needle: &str) {
+    assert!(
+        log.iter()
+            .any(|l| l.starts_with("[helper]") && l.contains(needle)),
+        "`{needle}` を含む [helper] の行が無い: {log:?}"
+    );
+}
+
+/// `unload` が偽でも UNLOAD の返事は [1] のままで、失敗は `[helper]` の行に残る。
+/// 偽の DLL を自分だけのフォルダへ写して読み、印の環境変数は差さないので錠は取らない。
+#[test]
+#[cfg(target_arch = "x86")]
+fn unload_ack_stays_one_when_unload_returns_false() {
+    let (parent, (_, responses, last_response, _)) = stand_in_parent();
+    let parent_hwnd_u32 = u32::from_le_bytes(encode_hwnd_le(parent.hwnd()));
+    let (root, _) = copy_testdll_into_unique_target_dir("unload-false");
+    let helper = HelperMessageWindow::create(
+        parent_hwnd_u32,
+        root.path().to_path_buf(),
+        "shiori.dll".to_string(),
+        QUERY_TIMEOUT,
+    )
+    .expect("HelperMessageWindow 生成に失敗");
+    let send = |tag: MsgTag, payload: &[u8]| {
+        send_copydata(helper.hwnd(), parent.hwnd(), tag, payload, REPLY_TIMEOUT)
+            .unwrap_or_else(|e| panic!("{tag:?} の送出に失敗: {e:?}"));
+    };
+
+    send(MsgTag::Load, &[]);
+    assert_eq!(&*last_response.borrow(), &[LEGACY_ACK], "LOAD は成功する");
+    send(
+        MsgTag::Request,
+        b"NOTIFY SHIORI/3.0\r\nCharset: UTF-8\r\nID: OnTestUnloadFalse\r\n\r\n",
+    );
+    assert!(
+        last_response.borrow().starts_with(b"SHIORI/3.0 204"),
+        "OnTestUnloadFalse は 204"
+    );
+
+    take_helper_log();
+    send(MsgTag::Unload, &[]);
+    assert_eq!(responses.get(), 3, "UNLOAD の返事が 1 通届く");
+    assert_eq!(
+        &*last_response.borrow(),
+        &[UNLOAD_ACK],
+        "unload が偽でも UNLOAD の返事は [1]（要件 10.11）"
+    );
+    assert!(helper.shared().engine.borrow().is_none());
+    assert_logged(&take_helper_log(), "UnloadReturnedFalse");
+
+    drop(helper);
+    drop(parent);
+    drop(root);
+}
+
+/// 自窓を起こす `PostMessageW` が失敗したら偽を返し、`[helper]` の行に残す。
+/// 壊した窓の値を渡して失敗させる。
+#[test]
+fn wake_self_logs_a_post_failure() {
+    let gone = Window::new(
+        WindowType::MessageOnly,
+        (),
+        |_state: Pin<&()>, _msg: WindowMessage| -> Option<LRESULT> { None },
+    )
+    .expect("窓生成に失敗");
+    let hwnd = gone.hwnd();
+    drop(gone);
+
+    take_helper_log();
+    assert!(!wake_self(hwnd), "壊した窓へは起こしのメッセージを置けない");
+    assert_logged(&take_helper_log(), "PostMessageW");
+}
+
+/// `lparam` が空の `WM_COPYDATA` は不正なメッセージとして数え、`[helper]` の行に残す。
+#[test]
+fn an_empty_copydata_is_counted_as_bad() {
+    let s = HelperShared::new(0, PathBuf::new(), String::new(), QUERY_TIMEOUT);
+    let msg = WindowMessage {
+        hwnd: HWND::default(),
+        msg: WM_COPYDATA,
+        wparam: WPARAM(0),
+        lparam: LPARAM(0),
+    };
+
+    take_helper_log();
+    assert_eq!(handle_message(&s, HWND::default(), &msg), Some(LRESULT(0)));
+    assert_eq!(s.bad_frames.get(), 1, "空の lparam は不正なメッセージ");
+    assert_logged(&take_helper_log(), "lparam");
+}
+
+/// `OnTestNull` で DLL が null の応答を返しても、折り返しの REQUEST の腕は 500 を返す。
+/// 偽の DLL を自分だけのフォルダへ写して読み、印の環境変数は差さないので錠は取らない。
+#[test]
+#[cfg(target_arch = "x86")]
+fn a_null_response_answers_500() {
+    let (parent, (_, _, last_response, _)) = stand_in_parent();
+    let parent_hwnd_u32 = u32::from_le_bytes(encode_hwnd_le(parent.hwnd()));
+    let (root, _) = copy_testdll_into_unique_target_dir("null-500");
+    let helper = HelperMessageWindow::create(
+        parent_hwnd_u32,
+        root.path().to_path_buf(),
+        "shiori.dll".to_string(),
+        QUERY_TIMEOUT,
+    )
+    .expect("HelperMessageWindow 生成に失敗");
+    let send = |tag: MsgTag, payload: &[u8]| {
+        send_copydata(helper.hwnd(), parent.hwnd(), tag, payload, REPLY_TIMEOUT)
+            .unwrap_or_else(|e| panic!("{tag:?} の送出に失敗: {e:?}"));
+    };
+
+    send(MsgTag::Load, &[]);
+    assert_eq!(&*last_response.borrow(), &[LEGACY_ACK], "LOAD は成功する");
+    send(
+        MsgTag::Request,
+        b"GET SHIORI/3.0\r\nCharset: UTF-8\r\nID: OnTestNull\r\n\r\n",
+    );
+    assert_eq!(
+        &*last_response.borrow(),
+        REQUEST_ERROR_RESPONSE,
+        "null の応答は 500"
+    );
+
+    drop(helper);
+    drop(parent);
+    drop(root);
+}
+
+/// 再入の場: testdll を読んだ helper へ `OnTestReenter` を送り、DLL の `request` の中から
+/// helper の窓へ `tag`（3＝REQUEST・5＝UNLOAD）の空の `WM_COPYDATA` を送り返させる。
+/// 返すのはテストの根・helper（この順で受ければ panic でも helper が先に消える）・親に届いた全 RESPONSE（LOAD の ack を含む）・
+/// REQUEST を送った後の `[helper]` の行。
+#[cfg(target_arch = "x86")]
+fn reenter(
+    name: &str,
+    tag: MsgTag,
+) -> (
+    crate::proxy_test_support::TestRoot,
+    HelperMessageWindow,
+    Vec<Vec<u8>>,
+    Vec<String>,
+) {
+    let (parent, (_, _, _, all_responses)) = stand_in_parent();
+    let parent_hwnd_u32 = u32::from_le_bytes(encode_hwnd_le(parent.hwnd()));
+    let (root, _) = copy_testdll_into_unique_target_dir(name);
+    let helper = HelperMessageWindow::create(
+        parent_hwnd_u32,
+        root.path().to_path_buf(),
+        "shiori.dll".to_string(),
+        QUERY_TIMEOUT,
+    )
+    .expect("HelperMessageWindow 生成に失敗");
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Load,
+        &[],
+        REPLY_TIMEOUT,
+    )
+    .expect("LOAD の送出に失敗");
+    take_helper_log();
+    let req = format!(
+        "GET SHIORI/3.0\r\nCharset: UTF-8\r\nID: OnTestReenter\r\nReference0: {}\r\nReference1: {}\r\n\r\n",
+        helper.hwnd().0 as usize,
+        tag as usize
+    );
+    send_copydata(
+        helper.hwnd(),
+        parent.hwnd(),
+        MsgTag::Request,
+        req.as_bytes(),
+        REPLY_TIMEOUT,
+    )
+    .expect("REQUEST の送出に失敗");
+    let log = take_helper_log();
+    let all = all_responses.borrow().clone();
+    drop(parent);
+    (root, helper, all, log)
+}
+
+/// DLL の呼び出しの最中の REQUEST は DLL を入れ子に呼ばずに 500、外の呼び出しは 204 のまま。
+#[test]
+#[cfg(target_arch = "x86")]
+fn request_during_a_dll_call_gets_500() {
+    let (root, helper, all, log) = reenter("reenter-request", MsgTag::Request);
+    let all: Vec<String> = all
+        .iter()
+        .map(|r| String::from_utf8_lossy(r).into_owned())
+        .collect();
+    assert_eq!(
+        all.len(),
+        3,
+        "LOAD の ack・最中の 500・外の応答の 3 通: {all:?}"
+    );
+    assert_eq!(all[0].as_bytes(), [LEGACY_ACK], "LOAD の ack");
+    assert_eq!(
+        all[1].as_bytes(),
+        REQUEST_ERROR_RESPONSE,
+        "最中の REQUEST は 500"
+    );
+    assert!(
+        all[2].starts_with("SHIORI/3.0 204"),
+        "外の REQUEST は 204: {all:?}"
+    );
+    assert_logged(&log, "最中に REQUEST");
+    assert!(!helper.shared().in_dll_call.get(), "戻った後は印が下りる");
+    assert!(helper.shared().engine.borrow().is_some(), "proxy は残る");
+    drop(helper);
+    drop(root);
+}
+
+/// DLL の呼び出しの最中の UNLOAD は ack [1] を先に返し、戻った後に遅れた応答を送らずに
+/// 後始末（`close` → 終了要求）を行う。
+#[test]
+#[cfg(target_arch = "x86")]
+fn unload_during_a_dll_call_defers_the_unload() {
+    let (root, helper, all, log) = reenter("reenter-unload", MsgTag::Unload);
+    assert_eq!(
+        all,
+        vec![vec![LEGACY_ACK], vec![UNLOAD_ACK]],
+        "LOAD の ack と UNLOAD の ack [1] だけで、遅れた RESPONSE は届かない"
+    );
+    assert_logged(&log, "最中に UNLOAD");
+    assert_logged(&log, "遅れた RESPONSE は送らない");
+    assert_eq!(helper.shared().unloads_handled.get(), 1);
+    assert!(helper.shared().engine.borrow().is_none(), "proxy は閉じた");
+    assert!(
+        helper.shared().quit_requested.get(),
+        "後始末の後に終了要求が立つ"
+    );
+    drop(helper);
+    drop(root);
+}

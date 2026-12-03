@@ -35,8 +35,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use areka_kanade::{CloseReason, ShioriBusy, ShioriCut, ShioriProbe, WaitBudget};
+use areka_shiori_client::{ExitKind, RequestError};
 use log_capture_kit::capture;
-use shiori_host32_host::{ExitKind, RequestError};
 
 use super::test_support::{event_field, on_close_ref0};
 use super::{SESSION_END_SHIORI_LIMIT, end_session_within};

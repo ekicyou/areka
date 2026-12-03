@@ -26,13 +26,13 @@ use areka_ghost::{BasewareRoot, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, CloseReason, KanadeNotice};
 #[cfg(test)]
 use areka_kanade::{ShioriBackend, ShioriUnblock};
+use areka_shiori_client::ExitKind;
+#[cfg(test)]
+use areka_shiori_client::{HelperStatus, RequestError, ShutdownError};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 #[cfg(test)]
 use sample_ghost_kit::SampleRoot;
-use shiori_host32_host::ExitKind;
-#[cfg(test)]
-use shiori_host32_host::{HelperStatus, RequestError, ShutdownError};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 use wintf::ecs::Input;

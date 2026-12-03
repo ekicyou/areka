@@ -1,6 +1,6 @@
 //! SHIORI/3.0 リクエスト解析と応答分類の純粋ロジック。
 //!
-//! `IShiori::Get` が駆動する 2 段の純関数（i686 `shiori-host32-testdll` の
+//! `IShiori::Get` が駆動する 2 段の純関数（i686 `areka-shiori-testdll` の
 //! `parse_request`／`select_response` の x64/COM 版）:
 //!
 //! 1. [`parse_request`] — 受領 SHIORI/3.0 テキストから **request line の別（GET/NOTIFY/その他）**と

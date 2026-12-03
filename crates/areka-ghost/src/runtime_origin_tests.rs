@@ -7,9 +7,9 @@ use super::*;
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::ChangedFrom;
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistScope, ScopeRoots, save_scope};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use crate::test_support::{

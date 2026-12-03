@@ -13,7 +13,7 @@ repository.workspace = true
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
 # 切替の足場が runtime の台本の SHIORI（spine）と偽の SHIORI の戻り値の型を使う。番人の crate は連鎖させない。
 # 倍率の読み手の支えが表示層の型を使う。
-test-support = ["dep:shiori-host32-host", "dep:areka-emo-present", "areka-runtime/test-support"]
+test-support = ["dep:areka-shiori-client", "dep:areka-emo-present", "areka-runtime/test-support"]
 
 [dependencies]
 # 窓・ECS の土台と描画の型（集めた層の系と窓の結線が名指す）。
@@ -36,7 +36,7 @@ areka-placement = { path = "../areka-placement" }
 areka-runtime = { path = "../areka-runtime" }
 areka-input = { path = "../areka-input" }
 # 偽の SHIORI の戻り値の型（test-support でだけ付く・切替の足場が使う）。
-shiori-host32-host = { path = "../shiori-host32-host", optional = true }
+areka-shiori-client = { path = "../areka-shiori-client", optional = true }
 bevy_ecs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -62,7 +62,7 @@ temp-path-kit = { path = "../temp-path-kit" }
 # log-capture-kit と同じく [dependencies] へは決して置かない。
 sample-ghost-kit = { path = "../sample-ghost-kit" }
 # 集めた層のテストが偽の SHIORI の戻り値の型を名前で引く（本番の表では optional・テストでは常に付ける）。
-shiori-host32-host = { path = "../shiori-host32-host" }
+areka-shiori-client = { path = "../areka-shiori-client" }
 # 表示層の倍率の型（テストと支えが名指す）。
 areka-emo-present = { path = "../areka-emo-present" }
 # テストの World に置く文字層・合成・さくらスクリプトの型（本番の表には要らない・ワークスペースの中）。

@@ -111,7 +111,7 @@ $checks = [ordered]@{
         $txt = [Text.Encoding]::ASCII.GetBytes('x')
         $e = [ordered]@{
             'areka.exe' = $gui; 'areka-mcp-bridge.exe' = $gui
-            'shiori-host32-helper.x86.exe' = $x86; 'shiori-host32-helper.x64.exe' = $gui; 'shiori-host32-helper.arm64.exe' = $a64
+            'areka-shiori-host.x86.exe' = $x86; 'areka-shiori-host.x64.exe' = $gui; 'areka-shiori-host.arm64.exe' = $a64
             'ghost/emo2/ghost/master/pasta.dll' = $x86; 'ghost/emo2/ghost/master/descript.txt' = $txt; 'ghost/emo2/install.txt' = $txt
             'ghost/emo2/readme.txt' = (Read-NarEntry 'readme.txt'); 'ghost/emo2/shell/master/readme.txt' = (Read-NarEntry 'shell/master/readme.txt')
             'balloon/emo2-kakukaku/descript.txt' = $txt; 'balloon/StayseeBalloon/descript.txt' = $txt; 'balloon/areka-balloon/descript.txt' = $txt
@@ -138,12 +138,12 @@ $checks = [ordered]@{
         $m = [ordered]@{} + $e; $m['areka.exe'] = New-Pe 0x014c $true @('KERNEL32.dll')
         $r = & $judge 'machine' $m
         Assert ($r -clike '5 wrong machine: areka.exe is 0x014c *') "machine: $r"
-        $m = [ordered]@{} + $e; $m['shiori-host32-helper.x64.exe'] = $a64; $m['shiori-host32-helper.arm64.exe'] = $gui
+        $m = [ordered]@{} + $e; $m['areka-shiori-host.x64.exe'] = $a64; $m['areka-shiori-host.arm64.exe'] = $gui
         $r = & $judge 'helper machine' $m
-        Assert ($r -ceq '5 wrong machine: shiori-host32-helper.x64.exe is 0xaa64 (expected 0x8664) | 5 wrong machine: shiori-host32-helper.arm64.exe is 0x8664 (expected 0xaa64)') "helper machine: $r"
-        $m = [ordered]@{} + $e; $m['shiori-host32-helper.exe'] = $x86
+        Assert ($r -ceq '5 wrong machine: areka-shiori-host.x64.exe is 0xaa64 (expected 0x8664) | 5 wrong machine: areka-shiori-host.arm64.exe is 0x8664 (expected 0xaa64)') "helper machine: $r"
+        $m = [ordered]@{} + $e; $m['areka-shiori-host.exe'] = $x86
         $r = & $judge 'suffixless helper' $m
-        Assert ($r -ceq '2 entry not in the allow list: shiori-host32-helper.exe | 4 executable not in the allow list: shiori-host32-helper.exe') "suffixless helper: $r"
+        Assert ($r -ceq '2 entry not in the allow list: areka-shiori-host.exe | 4 executable not in the allow list: areka-shiori-host.exe') "suffixless helper: $r"
     }
     'args'                     = {
         $bad = [ordered]@{

@@ -62,8 +62,8 @@ use bevy_ecs::world::World;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use crate::sample_test_support::acquire_emo2;
+use areka_shiori_client::ExitKind;
 use sample_ghost_kit::SampleRoot;
-use shiori_host32_host::ExitKind;
 use wintf::ecs::{DPI, Point, WindowPos};
 use wintf::executor::JoinHandle;
 

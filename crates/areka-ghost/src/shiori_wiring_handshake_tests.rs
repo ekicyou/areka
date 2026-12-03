@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use areka_parsers::charset::DefaultEncoding;
-use shiori_host32_host::RejectingHostSink;
-use shiori_host32_host::helper_select::HelperSet;
+use areka_shiori_client::RejectingHostSink;
+use areka_shiori_client::helper_select::HelperSet;
 
 use super::real_connect;
 

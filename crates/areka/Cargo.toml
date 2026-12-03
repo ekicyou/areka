@@ -70,7 +70,7 @@ areka-user-data = { path = "../areka-user-data" }
 # examples のログの初期化。
 tracing-subscriber = { workspace = true }
 # ShioriBackend の戻り値型（RequestError/ExitKind/ShutdownError/HelperStatus）を名前で参照する背骨の足場と、台本の SHIORI で起動を組むテスト。areka-kanade はこれらを re-export しない。
-shiori-host32-host = { path = "../shiori-host32-host" }
+areka-shiori-client = { path = "../areka-shiori-client" }
 # ログ捕捉テストの硬化機構。テスト専用・[dependencies] へは置かない。
 log-capture-kit = { path = "../log-capture-kit" }
 # テスト用一時パスをプロセス間で一意に組み立てる窓口。テスト専用・[dependencies] へは置かない。

@@ -1,5 +1,5 @@
 //! real shiori アクター: 既存 SHIORI 出口 API
-//! （`shiori-host32-host` の [`Shiori3Client`]）を専有スレッドで包む。
+//! （`areka-shiori-client` の [`Shiori3Client`]）を専有スレッドで包む。
 //!
 //! **本ファイルは areka-kanade 内で host32 型（[`Shiori3Client`] / [`RequestError`] /
 //! [`ParentMessageWindow`] / [`HelperLifecycle`]）を import してよい唯一の場所である**。
@@ -24,7 +24,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use areka_actor::{ActorHandle, spawn_actor};
-use shiori_host32_host::{
+use areka_shiori_client::{
     CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
     RequestError, RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
 };
@@ -36,7 +36,7 @@ use crate::schedule::resources::is_allowed_resource_id;
 
 /// Reference の欠番の印（線の層の定義をそのまま再輸出する）。host32 の名前を運行表（`schedule/events.rs`）と
 /// kanade の殻（`actor.rs`）が直接 import しないよう、境界の内側の名前として出す（`OnTranslate` の Reference1）。
-pub use shiori_host32_host::shiori3::ABSENT_REFERENCE;
+pub use areka_shiori_client::shiori3::ABSENT_REFERENCE;
 
 /// 接続済み SHIORI 一式（`!Send` 資材はスレッド内で connect が生成する）。
 ///

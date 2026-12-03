@@ -17,7 +17,7 @@
 //!
 //! ## PROVISIONAL マーカー
 //! 実採取前の暫定応答はカスタムヘッダ `X-Areka-Snapshot: PROVISIONAL` を帯同していた
-//! （`shiori-host32-host` の `parse_response` は未知ヘッダを無視するのでワイヤ上は無害）。
+//! （`areka-shiori-client` の `parse_response` は未知ヘッダを無視するのでワイヤ上は無害）。
 //! 全スナップショットが [`PROVISIONAL_MARKER`] を**帯同しない**ことが実採取完了の機械的証左となる。
 #![allow(dead_code)]
 

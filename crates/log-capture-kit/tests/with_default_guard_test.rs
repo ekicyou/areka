@@ -177,7 +177,7 @@ const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
          全スレッド捕捉が要る）",
     ),
     (
-        "crates/shiori-host32-host/tests/v4_inproc.rs",
+        "crates/areka-shiori-client/tests/v4_inproc.rs",
         "同上（問い合わせの締め切りの記録 host_query_failed・host_query_expired は受信窓の\
          専用スレッドで出るため全スレッド捕捉が要る）",
     ),

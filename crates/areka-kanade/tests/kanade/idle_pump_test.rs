@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::shiori::real::IDLE_INTERVAL;
 use areka_kanade::{KanadeMsg, ShioriBackend, ShioriConnection, ShioriMsg};
-use shiori_host32_host::process_host::spawn_command;
-use shiori_host32_host::{
+use areka_shiori_client::process_host::spawn_command;
+use areka_shiori_client::{
     Charset, CharsetNegotiator, HelperLifecycle, HelperStatus, ParentMessageWindow,
 };
-use shiori_host32_ipc::{MsgTag, hwnd_from_u32, send_copydata, send_copydata_response};
+use areka_shiori_host_ipc::{MsgTag, hwnd_from_u32, send_copydata, send_copydata_response};
 
 use super::common::{DEFAULT_TIMEOUT, join_bounded, spawn_window_actor};
 
@@ -82,7 +82,7 @@ fn sync_send_to_idle_window_returns_within_bound() {
 }
 
 /// 遅いテストの各段の待ち（要求を 1 通も送らない時間）。スレッドが応答なしと見なされる 14 秒を
-/// 確実に超える最小の切りの良い値（`shiori-host32-helper` の同型テストと同値）。
+/// 確実に超える最小の切りの良い値（`areka-shiori-host` の同型テストと同値）。
 const SLOW_IDLE: Duration = Duration::from_secs(20);
 /// 遅いテストの同期送出の上限（helper 本体の `REPLY_TIMEOUT` と同値）。
 const SLOW_SEND_BOUND: Duration = Duration::from_secs(5);
@@ -185,7 +185,7 @@ fn the_real_connection_offers_an_unblock_handle_that_ends_the_helper() {
         window,
         helper: HelperLifecycle::new(handle),
         negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
-        version: shiori_host32_host::ShioriVersion::Shiori3,
+        version: areka_shiori_client::ShioriVersion::Shiori3,
         host_inbox: None,
     };
     assert_eq!(

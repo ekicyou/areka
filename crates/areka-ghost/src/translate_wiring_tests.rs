@@ -142,7 +142,7 @@ fn translate_reader_matches_playback_without_its_fixed_log() {
 
 use crate::runtime::{GhostBootOptions, ShioriWiring, SystemVarWiring, boot};
 use areka_kanade::ShioriBackend;
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use std::sync::mpsc::{Sender, channel};
 
 /// 挨拶に `%usernameさん` を返し、`OnTranslate` の Reference0 を `seen` へ送る偽の SHIORI

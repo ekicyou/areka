@@ -11,7 +11,7 @@
 //! 有効にするのは環境変数 `AREKA_STAY_ON_TOP_REAL_RUN`（空でない値）。未設定なら即 return する。
 //! 画面が使えない（スクリーンセーバー・入力先の窓が無い）ときは areka を起こす前に、オンの前に他のアプリの
 //! 窓がゴーストの窓より手前に来ないときはその場で、無効な走りとして止める。
-//! 先に要るもの: 32bit の仲介 `cargo build --manifest-path <絶対パス>\Cargo.toml -p shiori-host32-helper --target i686-pc-windows-msvc`。
+//! 先に要るもの: 32bit の仲介 `cargo build --manifest-path <絶対パス>\Cargo.toml -p areka-shiori-host --target i686-pc-windows-msvc`。
 //!
 //! 根・記憶の置き場・記録はすべて `target\sot-signoff\` の下。根は emo2 の複製に、シェルの写し `copy`
 //! （名 `copy`）と、ゴーストの写し `ghost\emo2b`（名 `emo2b`・切り替えの先）を足して作る。

@@ -7,13 +7,13 @@
 //! `online` が漏れる。
 //!
 //! # env ゲート（`tests/ghost/real_pasta_test.rs` と同じ語法）
-//! `HOST32_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip。設定済みだが DLL 不在なら
-//! 明示 fail。helper exe は `HOST32_HELPER_EXE` 優先→`target/i686-pc-windows-msvc/{debug,release}`。
+//! `AREKA_SHIORI_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip。設定済みだが DLL 不在なら
+//! 明示 fail。helper exe は `AREKA_SHIORI_HOST_EXE` 優先→`target/i686-pc-windows-msvc/{debug,release}`。
 //!
 //! # フィクスチャ
 //! pasta は辞書（`dic/`）・`scripts/`・`pasta.toml` を `ghost/master` から読むので、DLL 単体の
 //! フィクスチャでは応答できない。検体 `emo2` の使い捨ての複製（`sample-ghost-kit`・置き場は
-//! `target\` の下で短いパス）を根にし、その `ghost/master/pasta.dll` を `HOST32_PASTA_DLL` で
+//! `target\` の下で短いパス）を根にし、その `ghost/master/pasta.dll` を `AREKA_SHIORI_PASTA_DLL` で
 //! 上書きする。
 //!
 //! # 雑談の間隔の出どころ
@@ -49,8 +49,8 @@ use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, b
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package;
+use areka_shiori_client::RejectingHostSink;
 use sample_ghost_kit::SampleRoot;
-use shiori_host32_host::RejectingHostSink;
 
 use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::recorder::{
@@ -114,19 +114,19 @@ fn wait_records(
 #[test]
 fn emo2_does_not_start_chatting_while_online() {
     // 空・空白だけの値は未設定と同じに skip する（snapshot_capture_test と同じ扱い）。
-    let Some(pasta_dll) = std::env::var("HOST32_PASTA_DLL")
+    let Some(pasta_dll) = std::env::var("AREKA_SHIORI_PASTA_DLL")
         .ok()
         .filter(|v| !v.trim().is_empty())
     else {
         eprintln!(
-            "HOST32_PASTA_DLL 未設定（または空）のため実 pasta の online 追験を skip（任意 gate・要件 8.4）。"
+            "AREKA_SHIORI_PASTA_DLL 未設定（または空）のため実 pasta の online 追験を skip（任意 gate・要件 8.4）。"
         );
         return;
     };
     let dll_path = PathBuf::from(&pasta_dll);
     assert!(
         dll_path.is_file(),
-        "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
+        "AREKA_SHIORI_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
     let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
 
@@ -137,7 +137,7 @@ fn emo2_does_not_start_chatting_while_online() {
         &dll_path,
         ghost_root.join("ghost").join("master").join("pasta.dll"),
     )
-    .expect("HOST32_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
+    .expect("AREKA_SHIORI_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
 
     let mount = package::resolve_with_shell(&ghost_root, DefaultEncoding::Ansi, None)
         .expect("emo2 の複製はマウント解決を通るはず");

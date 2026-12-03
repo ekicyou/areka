@@ -20,7 +20,7 @@
 //! 窓口は全方向で `AREKA_NO_ALERT=1`（告知のモーダルで
 //! 締切まで止まらない）・`NO_COLOR=1`（`route=Only` を ANSI に分断されずに照合する）を渡し、開発者の
 //! 根・記憶の置き場を持ち込まず、記憶の置き場は回の置き場（`target\` の下）に取る。i686 の
-//! `shiori-host32-helper.exe` も窓口が `areka.exe` の隣へ揃える。そのうえで ①② は
+//! `areka-shiori-host.exe` も窓口が `areka.exe` の隣へ揃える。そのうえで ①② は
 //! 「SHIORI が動かなくなりました」の行が 0 件＝SHIORI の失敗で終わっていないことも見る。
 //!
 //! モニタ 0 台（headless）では ①② の起動窓の準備が `PlacementError::Monitor` で失敗し、
@@ -214,7 +214,7 @@ fn empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
 }
 
 /// ④ 失敗方向: emo2 の複製の SHIORI を検証用 DLL（`shiori_loadu.dll`）へ差し替え、
-/// `HOST32_TESTDLL_LOADU_FAIL=1` で `loadu` を偽にして起動する。自動終了（20 秒）より先に
+/// `AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` を偽にして起動する。自動終了（20 秒）より先に
 /// 「接続できなかった」が起き、告知は抑止のうえ記録だけ残して **非 0** で終わる。
 #[test]
 fn fault_direction_shiori_connect_failure_exits_nonzero_with_one_alert() {
@@ -234,12 +234,12 @@ fn fault_direction_shiori_connect_failure_exits_nonzero_with_one_alert() {
             .expect("descript.txt の差し替え");
             staged.ensure_i686(
                 "shiori_loadu.dll",
-                "HOST32_TESTDLL_LOADU_DLL",
-                "shiori-host32-testdll-loadu",
+                "AREKA_SHIORI_TESTDLL_LOADU_DLL",
+                "areka-shiori-testdll-loadu",
                 &master,
             );
         })
-        .env("HOST32_TESTDLL_LOADU_FAIL", "1")
+        .env("AREKA_SHIORI_TESTDLL_LOADU_FAIL", "1")
         // 失敗（数秒）を自動終了より先に起こす。窓口の締切 120 秒の内側。
         .safety_exit(Duration::from_secs(20));
     let (ended, all) = run_to_exit(spec);

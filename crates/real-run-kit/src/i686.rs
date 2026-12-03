@@ -21,10 +21,10 @@ pub(crate) struct I686Spec<'a> {
 
 /// 32bit の仲介の定め。`areka.exe` の隣へ揃える。
 pub(crate) const HELPER: I686Spec<'static> = I686Spec {
-    file_name: "shiori-host32-helper.exe",
-    dest_name: "shiori-host32-helper.x86.exe",
-    env_var: "HOST32_HELPER_EXE",
-    package: "shiori-host32-helper",
+    file_name: "areka-shiori-host.exe",
+    dest_name: "areka-shiori-host.x86.exe",
+    env_var: "AREKA_SHIORI_HOST_EXE",
+    package: "areka-shiori-host",
 };
 
 /// PE の頭の機械の種類が i386（`0x014c`）か。読めない・短いは偽。先頭の 0x400 バイトだけ読む。

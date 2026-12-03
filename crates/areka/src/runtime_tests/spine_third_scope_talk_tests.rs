@@ -25,7 +25,7 @@ use std::cell::{Cell, RefCell};
 
 use areka_kanade::{KanadeMsg, KanadeStopCause};
 use areka_sakura::TalkId;
-use shiori_host32_host::ExitKind;
+use areka_shiori_client::ExitKind;
 
 use super::{
     CloseReason, GhostWindows, LoopDriver, PresentCommand, Progress, RecordedCall,
