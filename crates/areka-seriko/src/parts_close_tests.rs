@@ -200,8 +200,8 @@ fn table_replacement_logs_each_playing_part_clock() {
     }
 }
 
-/// この評価で鳴らした 3 語の時計を見えないまま捨てたら、停止の記録に「絵に出さずに捨てた」を足す。
-/// 鳴らしていない時計には足さない。
+/// この評価で鳴らした 3 語の時計を見えないまま捨てたら、停止の記録の代わりに「絵に出さずに捨てた」を
+/// 1 行だけ出す。鳴らしていない時計は停止の記録のまま。
 #[test]
 fn fired_word_clock_dropped_unseen_logs_unshown() {
     let rig = start_all();
@@ -229,7 +229,7 @@ fn fired_word_clock_dropped_unseen_logs_unshown() {
     .into_iter()
     .filter(|l| l.contains("停止（") || l.contains("絵に出さずに"))
     .collect();
-    assert_eq!(lines.len(), 3, "{lines:#?}");
+    assert_eq!(lines.len(), 2, "{lines:#?}");
     assert_stop(
         &lines[0],
         "INFO",
@@ -238,12 +238,6 @@ fn fired_word_clock_dropped_unseen_logs_unshown() {
     );
     assert_stop(
         &lines[1],
-        "INFO",
-        "seriko: part 停止（見えなくなって捨てた）",
-        1,
-    );
-    assert_stop(
-        &lines[2],
         "DEBUG",
         "seriko: part 停止（見えなくなって捨てた）",
         2,

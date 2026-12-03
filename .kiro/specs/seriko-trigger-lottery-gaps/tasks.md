@@ -123,7 +123,7 @@
 
 - [x] 4.2 部品の欄の時計を終える・置き換える・外す所のすべてで控えに足し、入れ物に前の評価の時刻を持たせる
   - 部品の再生の進行（末尾に着いた・負の番号で止まった）、部品の抽選の発火、着せ替えの門が閉じて時計を外す所、窓の閉じが捨てる回数つきの `always`、部品の引き金の発火、部品の呼び出しの始め・止め、の全部が控えに足す
-  - 入れ物に前の評価の時刻を持たせ、刻みの終わりと面に入る・表の差し替えの作り直しの終わりにだけ進める（一番上の再生を進めない作り直しでは進めない）。作り直しの種類を部品の作り直しへ渡す
+  - 入れ物に前の評価の時刻を持たせ、刻みの終わりと面に入る・表の差し替えの作り直しの終わりにだけ進める（一番上の欄を全部は入れ替えない作り直しでは進めない）。作り直しの種類を部品の作り直しへ渡す
   - 部品の側の所ごとに、時計を終える・止める・置き換えると控えに 1 件残ることを確かめる小さなテストを足す
   - 完了の姿: 設計の控えの所の表の部品の側の所が全部控えに足し、その所ごとのテストと seriko の既存のテストが緑
   - _Dispatch: standard — 部品の側の控えと前の評価の時刻の管理_
@@ -230,11 +230,11 @@
 - 起点の `CellClocks` は `clock(level: Option<PartKey>, animation) -> Option<CellClock>` と `history() -> &CellHistory`。時計の無い欄は「載っていない」と読むので、一番上の再生が無く末尾のコマを保っている欄は `None` でなく `Holding { frame_index }` を返すこと。時計を置き換える所は全部控えに足すこと（4.1〜4.3）（2.2）
 - `looper_stage.rs` の `replace_shell_table` の文書の `[`ScopeStates::rebase_shell`]` は子モジュールでは名前が通らない。次に触るタスク（3.3）で `crate::state::ScopeStates` の完全な道に直す（3.1）
 - 窓の知らせの面の変化の停止の記録は 3.5 のテストでは `any` で `always` の行だけを見ている。3.6 で行の数まで固定し、余分な行（終えた `runonce` など）が出ないことを確かめる（3.5）
-- 【裁定待ち】`LoopRuntime::refresh`（looper_refresh.rs）は一番上の 3 語の再生中の欄を今の時刻へ進めない（D5 の「一番上の再生を進めない作り直し」）。部品は `now` まで進めるので、刻みが遅れたまま開き直す・新しい出番が来ると、その 1 回の ShowBalloon だけ一番上が前のコマを出し、部品と食い違う（閉じて開いた・閉じた知らせなしの新しい出番の両方で再現。次の刻みで揃う）。要件 3.1・3.6 と設計 D5 の食い違い。3.6 のテストは開く直前に刻みを置いてこの場面を避けている（3.6）
+- 【解決済み・最終の確かめで直した】`LoopRuntime::refresh`（looper_refresh.rs）は一番上の 3 語の再生中の欄を今の時刻へ進めない（D5 の「一番上の再生を進めない作り直し」）。部品は `now` まで進めるので、刻みが遅れたまま開き直す・新しい出番が来ると、その 1 回の ShowBalloon だけ一番上が前のコマを出し、部品と食い違う（閉じて開いた・閉じた知らせなしの新しい出番の両方で再現。次の刻みで揃う）。要件 3.1・3.6 と設計 D5 の食い違い。3.6 のテストは開く直前に刻みを置いてこの場面を避けていた → 刻みの進行を `advance_top_plays` へ出し、`refresh` も `now` で同じ処理を通すよう直した。避けの刻みは外した（3.6・最終の確かめ）
 - 窓の知らせで面 1 を見せているスコープへ最初の `\b[1]` が来ると、明示の最初の表示として `runonce` が鳴り直す（`ScopeStates::apply_balloon` の従来の振る舞い。要件 7.2 の「指し直し」には当たらない）。望まないなら新しい要件（3.6）
 - 抽選の乱数のテスト（3.6）は回数だけを見て、並びは見ていない（3.6）
 - 控えは `LoopRuntime.histories: HashMap<(ActorKey, Slot), CellHistory>`。刻みの頭で全部、`refresh` の頭でその入れ物を空ける。読むのは `histories.get(&key)`。一番上の時計は looper_calls.rs の `top_clock`（末尾で保つ欄は `Holding`）（4.1）
-- 着せ替えの外れ（`apply_bind` の `drop_residual_frames`）は出来事の時刻に一番上の欄を消すが、`BindRandom` の再生は次の刻みまで残り、控えは刻みの `now` で足す。[出来事の時刻, now) で控えは再生・欄は空と食い違う。4.2〜4.4 で一番上の `CellClocks` を組むときに見直す（4.1）
+- 着せ替えの外れ（`apply_bind` の `drop_residual_frames`）は出来事の時刻に一番上の欄を消すが、`BindRandom` の再生は次の刻みまで残り、控えは刻みの `now` で足す。[出来事の時刻, now) で控えは再生・欄は空と食い違っていた → 最終の確かめで `refresh` が一番上の再生を `now` まで進める形にしたので、着せ替えの外れの作り直しがその時刻で止める（4.1・最終の確かめ）
 - 入れ物の前の評価の時刻は `Container.evaluated_at`（刻みの終わりで `now`、面に入った作り直しの終わりで `at`）。面に入ったかは `LoopRuntime.entered_faces`（`on_surface_changed` で入れ、`refresh` の頭で取る）。5.2 の表の差し替えも作り直しの前に `entered_faces` へ入れる（4.2）
 - 下限は設計 D5 のとおり: 面に入った作り直し（`entered`）と表の差し替えは出来事の時刻 `at`、それ以外の作り直し（`catch_up`・着せ替え・窓の知らせの `refresh`・新しい出番）は `min(evaluated_at, at)`（無ければ `at`。遅れて処理した出来事は `at` が前の評価より早い）、刻みは `evaluated_at.unwrap_or(now)`。新しい出番の `close` は控えに足さないが、続く `refresh` の `follow(open, at)` が部品を `at` で現すので起点の計算には頼らない（4.2 の覚えを 4.4 の確かめで改めた）（4.2・4.4）
 - 部品の走査は `parts_walk::rebuild(table, surface_id, binds, pattern, scratch: &mut WalkScratch, step)`。`OriginInputs`・`part_clocks`・`Phase::Trigger { origin }` は 4.4 で足す。4.3 では経路を通る既存のテストの期待値は 1 本も変わらなかった（4.7 の総点検の起点）（4.3）
@@ -250,3 +250,4 @@
 - 【8 の確かめ】seriko 757・emo-compose 566・areka 本体 1291 の全テストが緑。areka-runtime は 1149 緑・2 赤で、赤は基準 `e576d40d7^` でも赤の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` だけ。clippy は seriko（既知 2 種を許可した形）と emo-compose が警告 0。runtime と本体は触ったファイルの `switch_tests.rs` に `type_complexity` が 2 件（226・312 行目、今回の差分の外で以前からある）。`cargo fmt --all -- --check` は緑（8）
 - 【8 の行数】基準からの差分にある .rs はすべて 1,000 行以下。大きい順に `looper.rs` 957・`parts.rs` 945・`actor.rs` 925・`switch_tests.rs` 869・`nesting_visible_tests.rs` 847（8）
 - 【8 の文字の確かめ】差分の追加行に作業文書の語（`.kiro`・spec 名・「要件」「タスク」・D 番号・R 番号）は 0 件。触ったファイルに 0x08 のバイトは 0 個で、`\b[`・`\s[` はすべて逆斜線（0x5C）＋文字（8）
+- 【最終の確かめの直し】(1) `LoopRuntime::refresh` は刻みと共通の `advance_top_plays` で一番上の再生を `now` のコマまで進める（`evaluated_at` と下限の規則は変えない）。期待値を変えたテスト: `bind_target_first_seen_at_a_later_tick_starts_at_the_bind_time` を `bind_target_uncovered_by_a_call_ended_before_the_bind_cue_starts_at_the_bind_time` に改め、前提（合図の作り直しで止まった呼び出しのコマが残る＝直した 1 フレームの遅れそのもの）を外した。起点 150 は同じ。(2) 鳴らしたのに絵に出さず捨てた部品の時計は記録 1 行だけ（`fired_word_clock_dropped_unseen_logs_unshown` は 3→2 行）（最終の確かめ）

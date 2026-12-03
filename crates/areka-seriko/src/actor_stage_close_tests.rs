@@ -102,6 +102,7 @@ fn run_ticks(rig: &mut ActorRig, times: &[i64]) -> Ticks {
 const AFTER_OPEN: [i64; 6] = [3350, 3450, 3550, 5250, 5350, 5450];
 
 /// 窓を 3300 で開き直した後の刻みの列。1000 の最初の出番・1600 の閉じた知らせ（`close` のとき）を挟む。
+/// 開く前の最後の刻みは 3050（3000 に鳴った `periodic` は 3100 に `-1` で止まっている）。
 fn reopen_run(close: bool) -> (Ticks, Ticks) {
     let mut rig = rig_with(&on_top_and_part(WORDS), always_fire());
     rig.send(note(true, 1, 1, at_ms(1000)));
@@ -110,7 +111,6 @@ fn reopen_run(close: bool) -> (Ticks, Ticks) {
         rig.send(note(false, 1, 1, at_ms(1600)));
     }
     let closed = run_ticks(&mut rig, &[2000, 3050]);
-    rig.tick(at_ms(3250));
     let cmds = rig.send(note(true, 1, 2, at_ms(3300)));
     let (top, part) = shown(&cmds).expect("開いた直後の絵");
     assert_eq!(top, part, "開いた直後: 一番上と部品が一致する");
@@ -196,6 +196,39 @@ fn runonce_reaching_the_tail_while_closed_holds_the_tail_after_reopen() {
             (vec![(0, 203)], vec![(0, 203)]),
             "末尾のコマが出ている"
         );
+    }
+}
+
+/// 閉じている間に刻みが無くても、開いた最初の絵で一番上も部品も末尾のコマ 203 を出す。末尾の記録は
+/// 一番上で 1 行だけ（開いたときに出し、続く刻みでは出さない）。
+#[test]
+fn runonce_tail_reached_without_a_tick_while_closed_shows_on_the_reopen() {
+    for close in [true, false] {
+        let mut rig = rig_with(&on_top_and_part(TAIL), always_fire());
+        rig.send(note(true, 1, 1, at_ms(1000)));
+        assert_eq!(
+            run_ticks(&mut rig, &[1050]),
+            vec![(1050, None)],
+            "close={close}"
+        );
+        if close {
+            rig.send(note(false, 1, 1, at_ms(1060)));
+        }
+        let mut cmds = vec![];
+        let lines: Vec<String> = capture_logs(|| {
+            cmds = rig.send(note(true, 1, 2, at_ms(1600)));
+            run_ticks(&mut rig, &[1700, 2000]);
+        })
+        .into_iter()
+        .filter(|l| l.contains("seriko: loop 末尾残留"))
+        .collect();
+        assert_eq!(
+            shown(&cmds),
+            Some((vec![(0, 203)], vec![(0, 203)])),
+            "close={close}"
+        );
+        assert_eq!(lines.len(), 1, "close={close}: {lines:#?}");
+        assert!(lines[0].contains("animation_id=0"), "{}", lines[0]);
     }
 }
 

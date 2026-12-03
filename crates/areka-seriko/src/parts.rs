@@ -373,12 +373,14 @@ fn drop_unseen_transient(
         PartKey::Import(key) => walk.imports.binary_search(&key).is_ok(),
     };
     // 走査では評価した部品が見える部品なので、ここを通るのは走査の形が崩れたときだけ。
+    // 記録はこの 1 行だけ（下の捨て方の停止の記録を重ねない）。
     for &(part, id) in fired {
         if !seen(part)
             && container.clocks.contains_key(&(part, id))
             && let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id)
         {
             log_part_unshown(scope, slot, part, id, &anim.trigger);
+            container.clocks.remove(&(part, id));
         }
     }
     drop_transient_where(

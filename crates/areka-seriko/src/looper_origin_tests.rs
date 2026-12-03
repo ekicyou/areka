@@ -239,10 +239,11 @@ fn bind_target_first_seen_by_the_bind_cue_starts_at_the_bind_time() {
     }
 }
 
-/// ②: 合図の作り直しの時は前の再生のコマ（200）が欄に残っていて、着せ替えの先 100 が次の刻みで初めて見えても、
-/// 起点は再生が止まった時刻（100）でなく、着せ替えが有効になった時刻（150）。
+/// ②: 直前の刻み（60）では呼ばれた再生のコマ 200 が欄に在り、その再生は合図の前（100）に止まっている。合図の
+/// 作り直しは欄を合図の時刻のコマへ進めるので、着せ替えの先 100 はその作り直しで見え、起点は再生が止まった
+/// 時刻（100）でなく、着せ替えが有効になった時刻（150）。
 #[test]
-fn bind_target_first_seen_at_a_later_tick_starts_at_the_bind_time() {
+fn bind_target_uncovered_by_a_call_ended_before_the_bind_cue_starts_at_the_bind_time() {
     let (mut rt, mut states) = runtime(
         "animation5.interval,bind
 animation5.pattern0,overlay,100,0,0,0
@@ -257,11 +258,5 @@ animation6.pattern0,start,5
     rt.on_tick(at_ms(60), &mut states);
     assert_eq!(part_clock(&rt, Slot::Shell, 100, 2), None);
     bind_on(&mut rt, &mut states, at_ms(150));
-    assert_eq!(
-        part_clock(&rt, Slot::Shell, 100, 2),
-        None,
-        "前提: 合図の作り直しでは 200 が残っていて 100 は見えない"
-    );
-    rt.on_tick(at_ms(250), &mut states);
     assert_origin(&mut rt, &mut states, 100, at_ms(150));
 }
