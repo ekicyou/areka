@@ -115,7 +115,7 @@ fn quadrant(n: u32, x: u32, y: u32) -> Px {
     }
 }
 
-/// 400×400 の `q.png` を `--clipping` で (100,100) に置いた土台なしの面（SSP の面 1・2 と左上のはみ出し）。
+/// 400×400 の `q.png` を `--clipping` で (100,100) に置いた土台なしの面（矩形が絵の中・右下へのはみ出し・左上へのはみ出し）。
 fn quadrant_scene() -> Scene {
     let text = "charset,UTF-8\n\
         surface1\n{\nelement0,overlay,q.png,100,100,--clipping,100,100,300,300\n}\n\
@@ -152,7 +152,7 @@ fn assert_only_inside(
 }
 
 #[test]
-fn clipped_quadrants_appear_only_inside_the_rect_at_ssp_surface_1_positions_on_warp() {
+fn clipped_quadrants_keep_their_image_positions_inside_the_rect_on_warp() {
     let scene = quadrant_scene();
     let mut gpu = gpu_of(&scene);
     let got = draw(&scene, &mut gpu, 1, 1.0);
