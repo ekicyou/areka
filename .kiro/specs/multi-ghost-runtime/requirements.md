@@ -27,6 +27,7 @@
   - MCP の `get_active_ghost_list` が全員を返すことと、`ghost_name` による宛先の解決。
   - `\![move]` の基準に書かれた他のゴーストの本体側名を、走っているゴーストの窓へ解くこと（`move-canon` の申し送り）。
   - 1 体だけ動かす今の使い方の互換。
+  - アプリが終わるときに全部の席を降ろす繰り返し（今「1 体を降ろす」所を席の数だけ回すこと。降ろす順と握手と `OnCloseAll` の決めは `multi-ghost-closing`）。
 - **Out of scope**:
   - 1 体だけの終了（`OnClose`）・`OnCloseAll`・最後の 1 体／すべて終了／OS のシャットダウンの順・ほぼ同時の終了の決め方（`multi-ghost-closing`）。
   - 席ごとのゴーストの切り替え（2 体以上が動いている間の `\![change,ghost]`・メニューのゴーストの切り替えで、その席だけを入れ替えること）（`multi-ghost-closing`）。
@@ -64,7 +65,7 @@
 3. Where 検査用の入口が決定論テストから使われるとき, the areka shall 実際の窓や外部のプロセスに頼らずに 2 体目の席を組めるようにする。
 4. Where 検査用の入口が実機の確かめから使われるとき, the areka shall 実行ファイルを起動する操作だけで 2 体目を起こせるようにする（**仮定**: 起動の引数など、利用者向けの文書に載せない形。形は設計の段。→ 未決事項 2）。
 5. When 検査用の入口で 2 体目を起こしたとき, the areka shall そのゴーストへ、1 体目の起動と同じ起動のイベント（`OnBoot` ほか）を同じ順で送る（**仮定**: 呼ばれたときのイベント `OnGhostCalled` ほかは `ghost-call` の持ち物。→ 未決事項 3）。
-6. When 検査用の入口で 2 体目を起こしたとき, the areka shall App の範囲の記憶（最後に使ったゴースト `areka.last.ghost`・起動中の印 `areka.last.running`）を 2 体目の起動で書き換えない（並びの記憶は `multi-ghost-closing` が持つ）。
+6. When 検査用の入口で 2 体目を起こしたとき, the areka shall App の範囲の記憶（最後に使ったゴースト `areka.last.ghost`・起動中の印 `areka.last.running`）を 2 体目の起動で書き換えない（並びの記憶は `multi-ghost-closing` が持つ）。そのゴーストの範囲の記憶（最後に使ったシェル・バルーン）は 2 体目でも今どおり書く。
 7. If 検査用の入口で指定されたゴーストが見つからない・読めないとき, the areka shall 起こさずに理由を記録し、動いているゴーストを変えない。
 
 ### Requirement 3: 窓と重なりの順のゴーストごとの区別
@@ -104,7 +105,7 @@
 
 #### Acceptance Criteria
 1. When あるゴーストの kanade が止まった・切り替えを取り消した・落ち着いたと知らせたとき, the areka shall その知らせを送り主のゴーストの席にだけ当てる。
-2. If 知らせの送り主の席がもう無いとき（席を降ろした後に届いた知らせ）, the areka shall ほかのゴーストの席に当てずに捨て、捨てたことを記録する。
+2. When 席を降ろすとき, the areka shall その席あてにまだ捌いていない知らせが残っていれば、ほかのゴーストの席に当てずに捨て、捨てたことを記録する。
 3. The areka shall 知らせの送り主の区別を、知らせが届いた順に頼らず付ける。
 4. When あるゴーストがシェルやバルーンの切り替え（`\![change,shell]`・`\![change,balloon]`・メニュー）を求めたとき, the areka shall そのゴーストの窓とバルーンだけを切り替え、ほかのゴーストを変えない。
 5. When あるゴーストの読み直し（`\![reload,…]`・MCP の `reload`）が求められたとき, the areka shall そのゴーストの SHIORI・シェル・バルーン・ゴーストだけを読み直し、ほかのゴーストの台本・窓・SHIORI を変えない。
