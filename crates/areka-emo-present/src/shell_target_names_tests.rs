@@ -135,3 +135,29 @@ fn selection_is_independent_of_input_order() {
         "番号は数値の昇順（辞書順ではない）"
     );
 }
+
+/// 面の画像は `.png` だけで、`.webp` は大小を問わず採らない（同じ番号に `.png` があればそちらだけ）。
+#[test]
+fn webp_names_are_never_adopted_as_surface_images() {
+    for name in ["surface0.webp", "SURFACE1.WEBP"] {
+        let selection = select_surface_images(&[name]);
+        assert!(
+            selection.images.is_empty()
+                && selection.duplicates.is_empty()
+                && selection.overflow.is_empty(),
+            "{name} は面の画像にも重複にも桁溢れにも数えない: {:?}",
+            selection.images
+        );
+    }
+
+    let selection = select_surface_images(&["surface0.webp", "surface0.png"]);
+    assert_eq!(
+        selection.images.into_iter().collect::<Vec<_>>(),
+        vec![(0, "surface0.png".to_string())],
+        ".png だけを採る"
+    );
+    assert!(
+        selection.duplicates.is_empty(),
+        ".webp は重複として捨てた扱いにもしない"
+    );
+}
