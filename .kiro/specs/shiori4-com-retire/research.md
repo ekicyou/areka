@@ -174,3 +174,37 @@
 4. **要件 7.7 と `.kiro/steering/roadmap.md`**: 例外に roadmap.md が無いが、ウェーブ表・台帳・席の表・注（108・112・184・255・325・352 行）と制約の行（477 行）が消える名を持つ。7.1 は技術の要約（478 行）だけを対象にしていて、477 行と 184 行を拾わない（議題 6）。
 5. **要件 7.3・7.4 の並びが足りない**: 2.4 の表の「要件に挙がっていない」行（`request_headers.rs`・`charset.rs`・`spine_e2e_test.rs`・`shiori.toml` の 16095 行・`doc/shiori/README.md`・`crates/pilot/README.md`）。7.7 の検索語は「同じプロセス」「in-proc」の言い回しを拾わないので、検索 0 件でも残る（議題 7）。
 6. **要件 3.6 の仮定と「消すもの」の並び**: I1・I2 を差し替え口で引き継ぐと、`inproc_fixture.rs` のうち emo2 のシェルでゴーストを組む部分が残る（名前を変えて移す）。Introduction の表・「今ある土台」の「消すもの」・brief の「消す `tests/ghost/inproc_fixture.rs`」は「一部を移す」に合わせる必要がある（議題 4）。
+
+## 8. 設計の段の調べと決め（2026-12-04）
+
+### 8.1 要約
+- **Feature**: `shiori4-com-retire`
+- **Discovery Scope**: Extension（既存の作りからの撤去）。light の調べ（統合の口・既存の形・残る試験の在り処）。外の新しい依存は無いので外部の調べはしていない。
+- **Key Findings**:
+  - I1・I2 の後継は、`ShioriWiring::Custom` に spine の `ScriptedShioriBackend` を渡すだけで組める。spine の fixture は descript の `shiori,dummy.dll` で DLL を置かずにマウントを解いている＝emo2 の共有ゴーストも DLL を置かなくてよい。`Recorder<B: ShioriBackend>` は総称なので `BoxedBackend` も要らない。
+  - 凍結した `OnFirstBoot.txt` は `crates/shiori4-testdll/.gitattributes` の `snapshots/*.txt -text` で CRLF のまま登録されている。根の `.gitattributes` は `* text=auto eol=lf` なので、新しい置き場にも `-text` を置かないと移しで中身のバイトが変わる。
+  - ukadoc-survey は台帳の `note` を読んで書き戻すだけで、判定にも出力にも使わない（`crates/ukadoc-survey/src/ledger/{read,write}.rs` のほかに `note` の使い手なし）。消すファイルに `ukadoc:` の URL の行は無い＝証拠の索引も変わらない。
+  - 要件 7.7 の検索の語 `in-proc` を部分一致で探すと、退く道と無関係な `in-process`（`tech.md` 88 行・`crates/areka/src/runtime_tests/spine.rs`・`tools/perf/`）に当たる。語として探す（`in-proc([^e]|$)`）。その形で当たるのに要件 7.3・7.4 の並びに無いのは `doc/emo2-conformance-scope.md` 11 行・`roadmap.md` 478 行（括弧書きの `IShiori`）・1530 行（`IShioriHost`）。
+  - kanade の `probe.rs` の `shiori_unblock_unavailable` の文「（接続前か InProc）」は記録の文。試験（`probe_tests.rs`）は event 名だけを見て、`tools/` もこの文を読まない。
+
+### 8.2 決め
+- **偽の SHIORI**: 新しい再生の偽物は足さず `ScriptedShioriBackend` を使う（2.6 の案の前者）。台本に無い呼び出しは panic で見つかる。台本と I2 の期待の列が同じ呼び出しを二度書く欠点は、試すのが kanade の系列の順と演出への写りなので受け入れる（設計討議の議題）。
+- **`inproc_fixture.rs` の分け方**: `emo2_greeting_fixture.rs` へ移し、DLL の locate・配置・DLL の鮮度・locate の試験を落とす。凍結した応答の読み口（`FROZEN_ONFIRSTBOOT`・`frozen_onfirstboot_value`）と `PROVISIONAL` の印の試験を同じファイルに置く（「emo2 の初回起動の挨拶の資料」で 1 つの役目）。試験は `emo2_greeting_e2e_test.rs`。名前は `emo2_greeting` の共通の頭で 1 語の検索で引ける形。共有の根は `areka_emo2_greeting_ghost_shared`。
+- **凍結ファイルの置き場**: `crates/areka-ghost/tests/ghost/snapshots/OnFirstBoot.txt`＋同じフォルダの `.gitattributes`（`*.txt -text`）。`snapshot_capture_test.rs` には、`reconstruct_envelope` の Value の出力が凍結ファイルと一致する純関数の試験を 1 本足し、注釈の主張を試験で照らす。
+- **`_shared.toml` の冒頭の注**: 手で書き換えるので「do not hand-edit」を手で保守する旨へ直す。`_manifest.toml` と目録を述べる `doc/anchor-compat.md`・`doc/choice-cascade-compat.md` の「生成物」の記述は、本 spec が触らない目録の話なので変えない（設計討議の議題）。
+- **`map_get_reply`・`request_of` の `pub`**: 出し方は変えず説明だけ直す（要件 8.4 に寄せる）。
+- **`boot()` から `Helper` の腕で DLL の欠落を通す e2e**: 足さない。`real_connect` の閉包・選び分け・helper の単位の試験と spine の S2 の組み合わせで固まる（設計討議の議題）。
+
+### 8.3 合成（synthesis）
+- **一般化**: 無し。消す仕事で、新しい口を作らない。
+- **作るか採るか**: 偽の SHIORI・交信の記録・演出の記録・有界の合流・検体の引き当ては、`areka-ghost` の試験のバイナリに今ある道具をそのまま採る。新しい依存のクレートは足さない。
+- **簡素化**: 移す試験から I3 と DLL の部分（locate・鮮度の mtime）を落とす。凍結ファイルの CRLF の正規化の関数は持たず、読む側を行末に依らない形（`str::lines`・LF へそろえて比べる）にする。
+
+### 8.4 参照したスキルと規律
+- `kiro-spec-design` の規則（design-principles・discovery-light・synthesis・review-gate）。コード片はプロジェクトの `CLAUDE.md` の `## Comments`（spec 名・要件番号を書かない・経緯を書かない・`pub` の 1 行目は日本語 1 行）に従う。
+
+### 8.5 危険と手当て
+- `areka-ghost` の 4 依存の外し忘れ → `cargo check`／`clippy` の警告の比べで見つかる。
+- 移しで emo2 のシェルを組む部分を落とす → I1・I2 の後継が赤で見つかる。
+- 凍結ファイルの行末の変化 → 新しい置き場の `.gitattributes` と、行末に依らない読み。
+- 台帳の `note` の手直しの書式 → 全体の試験の ukadoc-survey の段で台帳の読み書きを確かめる。
