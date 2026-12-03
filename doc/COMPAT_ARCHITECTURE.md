@@ -594,7 +594,7 @@ ukadoc は、element定義と `surface*.png` に動く絵を置くと SERIKO 定
 
 ### element定義の `--clipping`（正典は端の扱い・不正な値・重複などの細部に沈黙し、動く絵は正典と違えて動かす）
 
-ukadoc は element定義のオプション `--clipping,左,上,右,下` を「左、上、右、下で指定された矩形部分のみを描画する。これを使用するとアニメーション読み込みは無効となる」と書く（[element*](https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#element-star)）。矩形の右・下の端を含むか、画像の外へはみ出す矩形、左 ≥ 右、欄の不足、数でない値、`--clipping` の重複、入れ子の面への指定には触れない。areka は次を定めた。SSP の測り（2026-12-03・SSP 2.9 系の `dump_surface` で画素を読んだ。表は `.kiro/specs/element-clipping-option/research.md` §8）に合わせた所はその旨を書く。切り抜いた動く絵を動かすこと（下の項）のほかは、どれも正典に反しない。
+ukadoc は element定義のオプション `--clipping,左,上,右,下` を「左、上、右、下で指定された矩形部分のみを描画する。これを使用するとアニメーション読み込みは無効となる」と書く（[element*](https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#element-star)）。矩形の右・下の端を含むか、画像の外へはみ出す矩形、左 ≥ 右、欄の不足、数でない値、`--clipping` の重複、入れ子の面への指定には触れない。areka は次を定めた。SSP の測り（2026-12-03・SSP 2.9 系の `dump_surface` で画素を読んだ。表は `.kiro/specs/completed/element-clipping-option/research.md` §8）に合わせた所はその旨を書く。切り抜いた動く絵を動かすこと（下の項）のほかは、どれも正典に反しない。
 
 - **置き方と端**（SSP に合わせた）: 切り抜きの矩形の左上の画素（画像の座標で（左, 上））を element定義の X・Y に置く。矩形は左・上の端を含み、右・下の端を含まない（幅＝右−左・高さ＝下−上）。
 - **読めない値**（SSP に合わせた）: 欄が 4 つに足りないときは `--clipping` を書かれていないものとして画像の全体を描く。数として読めない値は 0 として読む。どちらも `warn!` を 1 件出す（SSP は欄の不足を Error、数でない値を Warning として記録する）。欄の前後の空白は切る。
