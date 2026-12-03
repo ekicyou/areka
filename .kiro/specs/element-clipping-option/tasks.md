@@ -90,7 +90,7 @@
 
 - [ ] 4. 表示: 切り抜いた絵の葉を矩形の外を出さずに記録する
 
-- [ ] 4.1 拡大の下の縁の WARP の檻を先に立て、切り抜いた絵の葉を Crop 効果で記録する
+- [x] 4.1 拡大の下の縁の WARP の檻を先に立て、切り抜いた絵の葉を Crop 効果で記録する
   - 切り抜いた絵（コマを含む）の葉だけを、頁の絵を入れた Crop 効果（矩形＝`uv_rect`・縁は柔らかい）の出力を位置をずらして描く形で記録する。ほかの絵は今の形のまま。効果を作れないときは今の記録の失敗と同じく `Err` を返す
   - 檻を先に書く: 矩形の外の隣を純な緑・中を純な赤にした絵を 1.25・1.5 で描き緑の成分の画素が 0（対照: 切り抜き無しで緑が在る）、拡大 1.0 で同じ大きさの画像ファイルを置いた答えとバイトで一致（`overlay`・`reduce`・`replace`・`asis`・`blend-multiply`）、F16 の色空間でも同じ檻を 1 つ
   - 檻が拡大で赤なら、切り抜いた絵ごとに GPU の `CopyFromBitmap` で透明の余白つきの専用のビットマップを作る形へ替え、差と理由を `research.md` に記す。1.0 のバイト一致だけが崩れるなら位置と色の一致へ落として記す（CPU で画素を切り出す形は採らない）
@@ -135,3 +135,4 @@
 - 2.1: `lib.rs` の `mod clip;` に `cfg_attr(not(test), expect(dead_code, ...))` が付いている。2.3 で焼く段へつないだら外す。
 - 2.2: `AtlasTable::with_clips` は登記済みの動く絵のコマを `views` に含めるので、`with_frames` の後に呼ぶ。
 - 2.3: `append_views` はまだ `animations` の引数と `ClipViews` の返り値を持たない（索引の Vec を返す）。2.4 が足す。`(親, 矩形)` ごとの push のループの中で 0 番のコマの直後に 1 番以降のコマを差し込む。
+- 4.1: 範囲外: 新しい clippy（rust-1.100 版）で `cargo clippy -p areka-emo-present --all-targets -- -D warnings` が触っていないファイル（依存の wintf の too_many_arguments・type_complexity、present の balloon_target_tests.rs・mount_extent_tests.rs・presenter_budget_equivalence_tests.rs・shell_target_template_tests.rs）で赤。本仕様の差分は 0 件。F16 の檻は Crop 前の道でも緑（F16 は葉を 1.0 で中間の面に描いてから拡大するため）で、描けることと外の色が出ないことを固定する役。
