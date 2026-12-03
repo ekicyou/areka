@@ -83,7 +83,7 @@
   - _Dispatch: standard — 新しい状態と始め方の分岐を書く_
   - _Requirements: 7.2, 7.3, 7.6, 7.10, 7.11, 12.2, 12.4_
 
-- [ ] 3.3 `OnHostComplete` の応答を受ける腕を作る
+- [x] 3.3 `OnHostComplete` の応答を受ける腕を作る
   - 応答待ちの控えが在るときの SHIORI の応答を、振り分けがほかの応答の腕より先に受け、控えを必ず取り出す
   - 空でない台本・生きている相: 応答のレベルで下げたゴーストの出どころ・送り手は Runner・翻訳は元のイベントの出どころで、控え無しの待つ台本として列の最後へ入れる（今のトークを置き換えない）
   - 空でない台本・生きていない相: 再生せずに捨てて記録。空・204: 何もしない。輸送路の失敗: 送れなかった 1 件を warn に残し、今どおり故障の遷移へ
@@ -250,3 +250,4 @@
 - `cargo clippy -p areka-kanade --all-targets` は触っていない `tests/kanade/common/mod.rs:13` の `doc_nested_refdefs` で赤（この spec の前から在る）。clippy は `--lib --tests` で確かめる。完了の棚卸で扱う。
 - `mark_sender` の doc（「送り手（道具）」）と `Input::SstpSend`・`SstpNotify` の doc の頭は MCP だけを名指ししている。post の腕が入る 4.x で直す。
 - 待つ台本 `Waiting` は設計の `translate: Option<ScriptSource>` でなく `source: ScriptSource`＋`translate: bool` を持つ（`start_next` が設計どおり `ScriptSource` を返し、列から始めたトークの記録の語がすぐ始める道と揃うため）。入れる側は SEND＝`SstpSend(ask.origin)`、NOTIFY の応答＝`Event(元のイベント)`、`OnHostComplete` の応答＝`Event(控えた元のイベント)`・`translate=true`、ほかは `translate = !notranslate`。完了時に design.md へ 1 行足す。
+- 生きていない相で捨てた `OnHostComplete` の応答の台本の記録 `host_complete_reply_dropped`（info）は design の Monitoring の表に無い。完了時に表へ 1 行足す。

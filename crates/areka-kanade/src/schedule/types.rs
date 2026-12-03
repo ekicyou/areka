@@ -260,10 +260,8 @@ pub(crate) struct State {
     /// 往復は殻の 1 つの一括の中で閉じるので、知らせの切れ目では常に `None`。
     pub sstp_notify: Option<sstp::NotifyStage>,
     /// `Tag` 付きの post の完了の帳簿。ゴーストごとに新品。
-    #[allow(dead_code)]
     pub completes: CompleteState,
     /// 再生を待つ台本の列。ゴーストごとに新品。
-    #[allow(dead_code)]
     pub waits: WaitQueue,
 }
 

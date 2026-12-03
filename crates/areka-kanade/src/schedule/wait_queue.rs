@@ -50,6 +50,11 @@ impl WaitQueue {
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+
+    #[cfg(test)]
+    pub(crate) fn entries(&self) -> impl Iterator<Item = &Waiting> {
+        self.entries.iter()
+    }
 }
 
 /// 列の先頭を取り出して新しいトークとして始める。返すのは一括と、始めたトークの出どころ。

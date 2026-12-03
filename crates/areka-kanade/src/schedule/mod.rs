@@ -44,7 +44,6 @@ pub(crate) mod close;
 /// クレート公開面への露出は [`crate::events`] ファサード経由（`lib.rs` 参照）。
 pub mod events;
 /// 完了の帳簿（`Tag` 付きの post の結果と `OnHostComplete` の要求）。
-#[allow(dead_code)]
 pub(crate) mod host_complete;
 /// テスト専用のログ捕捉ヘルパ（捕捉窓と表明）。
 #[cfg(test)]
@@ -203,6 +202,9 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
 
         // ShioriReply: Unload 完了・呼出失敗（Failed）の横断判定を先に行い、
         // それ以外は応答待ちフェーズへ委譲する。origin は応答の出所。
+        Input::ShioriReply { outcome, origin } if state.completes.awaiting.is_some() => {
+            host_complete::on_complete_reply(state, outcome, origin, config)
+        }
         // 任意の名前の GET の応答待ちの控えが在れば、通常の応答の処理より先に sstp::on_notify_reply が
         // 控えを取り出す（失敗などは向こうから on_shiori_reply へ戻る）。
         Input::ShioriReply { outcome, origin } if state.sstp_notify.is_some() => {
@@ -395,6 +397,27 @@ fn phase_label(phase: &Phase) -> &'static str {
         Phase::ChangeCloseTalkWait { .. } => "ChangeCloseTalkWait",
         Phase::Unloading { .. } => "Unloading",
         Phase::Stopped => "Stopped",
+    }
+}
+
+/// 待つ台本を受けて再生できる相（ここから出た時が終了・切り替えの手順の始まり）。
+fn is_live_phase(phase: &Phase) -> bool {
+    match phase {
+        Phase::Idle
+        | Phase::BootInit
+        | Phase::BootPrefetch
+        | Phase::BootType
+        | Phase::BootMain
+        | Phase::BootVersion { .. }
+        | Phase::Steady { .. } => true,
+        Phase::ClosePending
+        | Phase::CloseTalkWait { .. }
+        | Phase::ChangePending
+        | Phase::ChangeTalkWait { .. }
+        | Phase::ChangeClosePending
+        | Phase::ChangeCloseTalkWait { .. }
+        | Phase::Unloading { .. }
+        | Phase::Stopped => false,
     }
 }
 
