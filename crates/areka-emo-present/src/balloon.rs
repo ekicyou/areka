@@ -31,10 +31,9 @@ use areka_emo_compose::{AssetColorSpace, ComposeMode, EmoWorld};
 use areka_parsers::balloon::BalloonModel;
 use areka_parsers::charset::{DefaultEncoding, decode};
 
+use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
 
-/// 面画像の拡張子（小文字比較）。シェル側の面画像（`surface{ID}.png`）も同じで、判定 [`face_digits_of`] ごと共有する。
-const FRAME_SUFFIX: &str = ".png";
 /// バルーンの読み込みの失敗（原因ごと・[`crate::shell_target::ShellLoadError`] と同じ形）。
 ///
 /// どの変位も、返す前に権威の側が真因を `error!` で記録している。
@@ -226,32 +225,14 @@ impl ResolvedFace {
     }
 }
 
-/// `{prefix}{数字列}.png`（大小無視）なら数字列そのものを返す。面でなければ `None`。
-///
-/// 判定は厳密 3 段——接頭辞の完全一致 strip（大小無視）・`.png` の strip・残余の全数字化（空でなく、
-/// すべて ASCII 数字）。接頭辞が完全一致なので、`balloonc0.png`（入力ウィンドウ用）を `balloonk` の面と
-/// 誤認しない。3 段目を `u32::parse` 任せにせず全数字を検査するのは、`parse` が符号
-/// （`balloons+0.png` の `+0`）を受理するため。
-///
-/// 数でなく数字列を返すのは、シェル側の面画像判定（[`crate::shell_target::select_surface_images`]・
-/// 接頭辞 `surface`）と同じ 3 段を共有するため。シェル側は `u32` に収まらない数字列を「桁溢れ」として
-/// 別に数える必要があり、数へ畳むとその区別が付かない。
-pub(crate) fn face_digits_of(prefix: &str, name: &str) -> Option<String> {
-    let lower = name.to_ascii_lowercase();
-    let digits = lower
-        .strip_prefix(prefix.to_ascii_lowercase().as_str())?
-        .strip_suffix(FRAME_SUFFIX)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    Some(digits.to_string())
-}
-
 /// `{prefix}{ID}.png`（大小無視）なら面 ID を返す。バルーン面でなければ `None`。
 ///
 /// [`face_digits_of`] の数字列を 10 進数として読むだけ（先頭の 0 は無視）。`u32` に収まらない数字列は面と認めない。
 fn face_id_of(prefix: &str, name: &str) -> Option<u32> {
-    face_digits_of(prefix, name)?.parse::<u32>().ok()
+    face_digits_of(prefix, name, PNG_ONLY)?
+        .0
+        .parse::<u32>()
+        .ok()
 }
 
 /// ファイル名リストと接頭辞連鎖から採用面列を決める純核（fs 非依存）。

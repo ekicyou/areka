@@ -4,7 +4,7 @@
 //! （旧名 `arrow`／`clickwait` が最後）。descript の名前の鍵（`arrow.filename` など）で書かれた
 //! 名前は連鎖の先頭に置く。番号 `0`（上・縦書きでは右）と `1`（下・縦書きでは左）は、それぞれ
 //! 別に連鎖の先頭から辿る。名前の判定はバルーンの面と同じ
-//! `face_digits_of`（大小無視・`.png`・全数字）を共有する。
+//! `image_name::face_digits_of`（大小無視・拡張子の並び・全数字）を共有する。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -13,7 +13,8 @@ use std::sync::Arc;
 use areka_emo_atlas::{AlphaParams, ElementDecoder, Normalizer};
 use areka_emo_compose::AssetColorSpace;
 
-use crate::balloon::{SeriesFamily, SeriesPrefix, face_digits_of, prefix_chain};
+use crate::balloon::{SeriesFamily, SeriesPrefix, prefix_chain};
+use crate::image_name::{PNG_ONLY, face_digits_of};
 
 /// スクロールの矢印の族（`arrowp{n}def`・`arrows`／`arrowk`・旧名 `arrow` が最後）。
 pub const ARROW_FAMILY: SeriesFamily = SeriesFamily {
@@ -87,7 +88,8 @@ pub(crate) fn select_marker_names<S: AsRef<str>>(names: &[S], chain: &MarkerChai
     for name in names {
         let name = name.as_ref();
         for (index, (prefix, _)) in candidates.iter().enumerate() {
-            let Some(number) = face_digits_of(prefix, name).and_then(|d| d.parse::<u32>().ok())
+            let Some(number) =
+                face_digits_of(prefix, name, PNG_ONLY).and_then(|(d, _)| d.parse::<u32>().ok())
             else {
                 continue;
             };
