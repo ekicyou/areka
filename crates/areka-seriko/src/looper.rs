@@ -947,5 +947,8 @@ pub(crate) mod tests;
 #[path = "looper_trigger_tests.rs"]
 mod trigger_tests;
 #[cfg(test)]
+#[path = "looper_walk_scan_tests.rs"]
+mod walk_scan_tests;
+#[cfg(test)]
 #[path = "zero_delay_tests.rs"]
 mod zero_delay_tests;
