@@ -204,8 +204,8 @@
 #### Acceptance Criteria
 
 1. When 面の表から入れ子の報告と形の誤りを集めるとき, the emo-compose shall 循環の判定の手間を、面と辺の数に比例する程度に抑える（組ごとに鎖をたどり直さない）。
-2. The emo-compose shall 本要件の変更で、広がりの予算に収まる表について、報告する循環・無い番号・形の誤りの中身と並びを変えない（`walk_limits_tests.rs` の深い鎖の検体 `ring_of`・`RING_LAST` の答えを含む。予算が尽きる表での打ち切り方は設計の段で決める）。
-3. If 広がりの予算が尽きる場合, then the emo-compose shall 今と同じく `error!` を報告 1 つにつき 1 度だけ出し、黙って打ち切らない。
+2. The emo-compose shall 本要件の変更で、今の組ごとの予算に収まる表について、報告する循環・無い番号・形の誤りの中身と並びを変えない（`walk_limits_tests.rs` の深い鎖の検体 `ring_of`・`RING_LAST` の答えを含む）。
+3. The emo-compose shall 循環の判定に広がりの予算を掛けず、面と辺の数に比例する手間で必ず終える（予算で打ち切って循環の報告を落とす場面を作らない。合成・外形・持ち込みの走査の予算は変えない）。
 4. The emo-compose shall 鎖を今の検体より長くしても答えが変わらず通ること、手間が鎖の長さに比例することを決定論のテストで固定する。
 5. The 本 spec shall 本要件を本 spec の中で扱う（別の spec へ切り出さない。規模の見込みは 17〜23 タスク＝規模 L）。
 
