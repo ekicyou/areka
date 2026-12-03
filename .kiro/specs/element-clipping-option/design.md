@@ -37,14 +37,15 @@
 - 切り抜いた絵のエントリの葉の記録（`gpu_atlas.rs` の Crop 効果の分岐）。
 - 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の `element*` の行の注記と、`doc/COMPAT_ARCHITECTURE.md` §8 の 1 節と既存の 1 行の書き改め。
 
+- `surface.append*`ブレスの画像の element定義を焼く一覧へ入れること（AppendBake・`shell_target.rs` の焼く一覧を組む数行）。今は `surface*`ブレスの絵だけが焼かれ、`surface.append*`ブレスにだけ出る画像は描かれない既存の穴で、`surface.append*`ブレスの `--clipping` も切り抜いた絵が作られず消える。根から直す（設計の討議の決め 2）。
+
 ### Out of Boundary
 
 - 描く計画（`plan.rs`・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`draw_plan.rs`・`plan_always.rs`）と表示の節（`draw_nodes.rs` の本体）の形。切り抜いた絵は束縛した `ElementId` を通して今の形のまま流れる。
 - 動く絵の分解（`film.rs`）と `import`（`import.rs`）。切り抜いた動く絵は 0 番のコマの切り抜いた絵が自分の `animation` を持つので、`decompose` の今の `atlas.animation(束縛した番号)` で分解される。`import` は `atlas.resolve`（親）で引くので切り抜かずに動く。
 - 動く絵の読み込み（`animated.rs`）。上限の判定・全コマの読み・1 枚へ縮める道は今のまま。
-- 読み込みの入口 `crates/areka-emo-present/src/shell_target.rs`（今ある `issues` の繰り返しが 1 回 1 件で出す。触らない）。
+- 読み込みの入口 `crates/areka-emo-present/src/shell_target.rs` の記録の繰り返し（今ある `issues` の繰り返しが 1 回 1 件で出す。触らない）。焼く一覧を組む数行だけは本仕様が触る（AppendBake・This Spec Owns）。
 - `crates/areka-emo-compose/src/nesting.rs`・`plan_issues.rs`・seriko の `table.rs`（並走の `seriko-trigger-lottery-gaps` の持ち物）。
-- `surface.append*` の行の絵を焼く一覧へ入れること（今の入口は `surface*` の行の絵だけを焼く。OPEN QUESTION 2）。
 - 当たり判定（`collision*`・`collisionex*`）の範囲。
 
 ### Allowed Dependencies
@@ -135,12 +136,13 @@ crates/areka-emo-present/src/
 - `crates/areka-emo-compose/src/atlas_bind.rs` — `clip` が在れば `atlas.clipped` で切り抜いた絵のエントリへ束縛し、`asis` 用の切り抜いた絵を `AsisPictures` へ足す（テストの登録）。
 - `crates/areka-emo-present/src/gpu_atlas.rs` — `leaf_with` で `is_clipped_view` の絵だけ Crop 効果で記録する（459 行 → 約 490 行）。
 - `crates/areka-emo-present/src/draw_nodes.rs` — `clip_warp_tests.rs` の登録だけ（2 行）。
+- `crates/areka-emo-present/src/shell_target.rs` — 焼く一覧 `surfaces` に、`shell.appends` の画像の element定義（数字だけの入れ子の面は今の `retain` と同じ規則で外す）を、焼く一覧用の `Surface` に写して足す（AppendBake・数行）。`manifest.rs` は相対パスで重複を除くので、`surface*` と同じ画像は鍵も番号も変わらない。
 - `doc/ukadoc-coverage/ledger/assets.toml` — `element*` の行の注記。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 に 1 節・「動く絵と `always` の再生」の節の `--clipping` の行を書き改める。
 
 brief の「2026-12-03 棚卸㊼の再測定」の触るファイルの一覧より多いファイル（parsers の `model.rs`・`decode.rs`・`mod.rs`、compose の `normalized.rs`・`fold.rs`・`base_image.rs`）は、どれも C31 のほかの 5 本が触らない（設計の検証 `design-validation.md` で確かめた）。
 
-触らないファイル（並走の約束と形の必然）: `plan.rs`（883 行）・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`plan_always.rs`・`draw_plan.rs`・`film.rs`・`import.rs`・`nesting.rs`・`plan_issues.rs`・atlas の `animated.rs`・`manifest.rs`・`emo2_golden.rs`・`shell_target.rs`・seriko の `table.rs`。
+触らないファイル（並走の約束と形の必然）: `plan.rs`（883 行）・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`plan_always.rs`・`draw_plan.rs`・`film.rs`・`import.rs`・`nesting.rs`・`plan_issues.rs`・atlas の `animated.rs`・`manifest.rs`・`emo2_golden.rs`・seriko の `table.rs`。`shell_target.rs` は焼く一覧を組む数行（608〜620 行のあたり）だけを触り、記録の繰り返しは触らない（並走の `balloon-webp-names` も同じファイルを触るので、触る行をそのセッションへ知らせて調整する）。
 
 ## System Flows
 
@@ -203,7 +205,7 @@ sequenceDiagram
 | 6.1 | 映さないオプションの warn | OptionReader・ElementOptionIssue | `ElementOptionFault::NotDrawn` | 読み |
 | 6.2 | 入れ子の面の `--clipping` は使わず warn | ElementOptionIssue・ClipShift | `NestedSurface`・`clip` は画像だけ | 読み・畳み込み |
 | 6.3 | 記録しても描画を止めない | 全部 | 崩れは値・焼くと束縛は続ける | — |
-| 7.1 | オプション無しはバイトで同じ | 全部 | 切り抜いた絵のエントリ 0 件・ずれ 0 | — |
+| 7.1 | オプション無しはバイトで同じ（append だけの画像は描かれる例外） | 全部・AppendBake | 切り抜いた絵のエントリ 0 件・ずれ 0 | — |
 | 7.2 | 決定論のテスト | テスト 4 本 | — | — |
 | 7.3 | 合成の答えの画素で確かめる | `clip_warp_tests.rs` | WARP | 表示 |
 | 7.4 | 対照つきの記録の捕捉 | `clip_tests.rs` | atlas の `log_capture` | 焼く |
@@ -360,7 +362,7 @@ pub enum ElementOptionFault {
 - 記録（`Records::Emit` のときだけ・焼くのは読み込みにつき 1 回）:
   - 交わりが空の使い場所ごとに `warn!`（`dir`＝組の基準のフォルダ・`heading`・`element`・`clip`・`image_w`・`image_h`・文言は「surfaces.txt の…切り抜きの矩形が画像と重ならないので描かない」）（3.6）。動く絵でも `I` はどのコマも同じなので、使い場所ごとに 1 件（コマごとには出さない）。
   - 親が焼けていない（読めずに脱落した）使い場所は何もしない（脱落は既に `error!` で記録される）。
-- 見出しの組み立て: `AppendTarget` は `#[non_exhaustive]` なので、知らない形は `Debug` の綴りで書く枝を持つ（`Single`→`N`・`Range`→`a-b`・`Exclude`→`!N`・`ExcludeRange`→`!a-b`）。原文の空白は再現しない（OPEN QUESTION 3）。
+- 見出しの組み立て: `AppendTarget` は `#[non_exhaustive]` なので、知らない形は `Debug` の綴りで書く枝を持つ（`Single`→`N`・`Range`→`a-b`・`Exclude`→`!N`・`ExcludeRange`→`!a-b`）。原文の空白は再現しない（設計の討議の決め 4）。
 
 **Contracts**: Service [x]
 
@@ -465,7 +467,7 @@ pub struct NormalizedElement {
 
 **Responsibilities & Constraints**
 
-- `bind_atlas` の画像の枝: 親 `id = atlas.resolve(set, path)` を引いた後、`clip` が在れば `atlas.clipped(id, clip)` を束縛にする。`None`（空の矩形・重ならない・`surface.append*` の行だけの矩形）なら束縛は `None` で、`debug!`（「切り抜いた絵が無い・読み込みで記録済み」）を残す。
+- `bind_atlas` の画像の枝: 親 `id = atlas.resolve(set, path)` を引いた後、`clip` が在れば `atlas.clipped(id, clip)` を束縛にする。`None`（空の矩形・重ならない）なら束縛は `None` で、`debug!`（「切り抜いた絵が無い・読み込みで記録済み」）を残す。
 - `asis` 用の絵: `atlas.resolve_asis(set, path)` が在れば `atlas.clipped(asis_id, clip)` を引き、`AsisPictures` に `切り抜いた絵 → asis 用の切り抜いた絵` を足す。両方が `animation` を持つときは、今の親の前例と同じく、コマの切り抜いた絵どうしを `zip` で対応に足す（片方が 1 枚へ縮んでいれば足さない・今の前例のまま）。
 - 束縛が切り抜いた絵のエントリなので、計画（`original` と `placement`）・外形（`original`）・`replace` の範囲（`original`）・画素の数え（`plan_cap.rs`）は今の形のまま「1 枚の元画像」として扱う（3.3・3.4・5.1）。束縛が `None` の element定義は描かれず外形に数えない（5.2）。
 - 切り抜いた動く絵: 束縛の後に走る `film::decompose`（`film.rs`・触らない）は `atlas.animation(束縛した番号)` を引くので、0 番のコマの切り抜いた絵の `Animation` を見つけ、その element定義を子（`FilmId` は切り抜いた絵の番号）へ替える。子の原寸は切り抜いた絵の `original`、コマは切り抜いた絵の番号の列、待ち時間と繰り返し回数は親の写しなので、切り抜いた絵が元の動く絵と同じ順と待ち時間で動く（4.1）。
@@ -534,7 +536,7 @@ graph LR
 | 画像と重ならない（3.6） | 描かない・外形に数えない | `warn!` 使い場所ごとに 1 件 | 焼く段（`Records::Emit`） |
 | 切り抜いた動く絵のコマが矩形と重ならない（4.6） | 全透明のコマとして順と待ち時間を保つ | なし（動く絵の透明なコマは正当な 1 コマ・今の前例） | — |
 | 動く絵が上限で 1 枚へ縮んだ（4.7） | 縮めた 1 枚を切り抜いた静止画 | 既存の `bake: 動く絵が上限を超えたので 1 枚だけ読みます` の `warn!` | 焼く段（既存） |
-| 切り抜いた動く絵を分解しない（待ち時間の合計 0 など・親と同じ答え） | 0 番のコマの切り抜いた絵の静止画 | 既存の seriko の分解しなかった絵の `warn!`（OPEN QUESTION 4） | seriko の表（既存） |
+| 切り抜いた動く絵を分解しない（待ち時間の合計 0 など・親と同じ答え） | 0 番のコマの切り抜いた絵の静止画 | 既存の seriko の分解しなかった絵の `warn!`（設計の討議の決め 5） | seriko の表（既存） |
 | 親が焼けていない | 描かない | 既存の脱落の `error!` | 入口（既存） |
 | 束縛で切り抜いた絵が無い | 描かない | `debug!`（記録済みの再掲） | 束縛 |
 | Crop 効果を作れない | その葉の記録を失敗にする | 既存の `device_err` | 表示 |
@@ -594,9 +596,18 @@ graph LR
 
 - **Crop 効果と `DrawBitmap` の等倍の答え**: 3.3 の檻は、切り抜いた絵（Crop 効果の道）と、同じ大きさの画像ファイル（`DrawBitmap` の道）の答えを拡大 1.0 でバイトで比べる。整数の位置の等倍ではどちらも画素の写しになる見込みだが、効果の道が途中の面を挟んで丸めが変わるときは、檻を「3.1・3.2 の画素の位置と色の一致」へ落とし、差を `research.md` に記す（実装の最初のタスクで WARP で確かめる）。
 - **合成の色空間 F16**: 直した葉（`toned_leaf`）は葉の command list を効果に通すので、Crop 効果を含む葉も同じ道を通る。F16 の WARP の檻を 1 つ足して確かめる。
-- **`surface.append*` の行だけの `--clipping`**: 焼く一覧は入口が `surface*` の行から作るので、切り抜いた絵のエントリが作られず描かれない（OPEN QUESTION 2）。
+- **拡大の下の縁（Crop 効果）**: 葉は 96 DPI の command list に記録され、拡大は wintf の Visual の描画でかかる。D2D が世界の変換を入力の頁の絵の側で当てると、LINEAR の補間で矩形の外の画素が混ざってから Crop が切るので、`D2D1_BORDER_MODE_SOFT` でも縁に外の色が残るおそれがある（設計の検証の重大な指摘 1）。手当て: 表示の最初のタスクで WARP の檻（1.25・1.5 の拡大で矩形の外の色が 0・対照つき、1.0 で同じ大きさの画像ファイルとバイトで一致、動く絵はコマごと）を先に立てる。檻が赤なら、切り抜いた絵ごとに GPU の `CopyFromBitmap` で透明の余白つきの専用のビットマップを作る形へ替え、差と理由を `research.md` に記す（CPU で画素を切り出す形は採らない）。
 
-## Open Questions（設計の討議へ）
+## 設計の討議の決め（2026-12-03・開発者が承認）
+
+1. **拡大の下の縁**: Risks の「拡大の下の縁（Crop 効果）」のとおり、WARP の檻を先に立て、赤なら GPU の専用ビットマップへ替える。
+2. **`surface.append*`ブレス**: 焼く一覧に `surface.append*`ブレスの画像の element定義を足す（AppendBake・`shell_target.rs` の数行）。`surface.append*`ブレスの `--clipping` も切り抜いて描き、`surface.append*`ブレスにだけ出る画像が描かれない既存の穴も一緒に直す。要件 7.1 に「`surface.append*`ブレスにだけ出る画像は描かれるようになる」例外を足した。並走の `balloon-webp-names` へ触る行を知らせて調整する。
+3. **最後の `--clipping` の値が足りないとき**: 足りない `--clipping` は書かれていないもの（2.4）として扱い、その前の 4 つそろった `--clipping` を使い、足りない方に `ClipTooFew` を出す。`ClipRepeated` は 4 つそろった `--clipping` が 2 つ以上のときだけ出す。SSP では測っていない（`research.md` に記す）。
+4. **焼く段の記録（3.6）の見出し**: 面の記述子から `surface0,1` の形に組み立て、ファイルは文言の `surfaces.txt` と組の基準のフォルダ（`dir`）で示す。原文の空白は再現しない。
+5. **分解されない切り抜いた動く絵の `warn!` が子ごとに出ること**: 受け入れる（子 1 つに 1 件・黙る道は無い）。`film.rs` でまとめる案と、切り抜いた動く絵の `Animation` を登記しない案は採らない。
+
+### 決めの前の記録（Open Questions）
+
 
 1. **最後の `--clipping` の値が足りないとき**。仮定: 足りない `--clipping` は書かれていないもの（2.4）なので、その前の 4 つそろった `--clipping` を使い、足りない方に `ClipTooFew` を出す。2.6 の `ClipRepeated` は 4 つそろった `--clipping` が 2 つ以上のときだけ出す。SSP では測っていない。
 2. **`surface.append*` の行の `--clipping`**。今の入口（`shell_target.rs`・触らない）は `surface*` の行の絵だけを焼く一覧に渡すので、`surface.append*` だけに在る絵は切り抜きの有無にかかわらず焼かれない（既存の穴）。仮定: 本仕様の境界の外とし、切り抜いた絵のエントリは焼く一覧に在る行からだけ作る。`surface.append*` だけに在る `(絵, 矩形)` の element定義は束縛で `debug!` を残して描かない。焼く一覧に `surface.append*` の行を足す直しは別に起票する（`/kiro-discovery`）。
