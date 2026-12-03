@@ -54,6 +54,9 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **interpolation** (0.3.0): イージング・補間計算の基盤（`easing.rs`, `runtime/interpolator/`）
 - **rand** (0.10): アニメーション系の乱数生成
 - **windows** (0.62・`cfg(windows)` のときだけ・`Win32_System_WindowsProgramming`): `time/clock.rs` の `dola::now()`（`QueryUnbiasedInterruptTimePrecise`＝眠りの間を数えない 100ns 刻みの時刻・本番の「今」を読む唯一の入口）。ターゲット限定の依存にして、dola のほかの部分（時刻・長さ・符号つきの差の型、作者の単位からの変換、直列化）はプラットフォーム非依存に保つ
+- **時計の入口の決まり**: dola の時刻の「今」は `dola::now()` からだけ読む。`QueryUnbiasedInterruptTimePrecise` とその系統（`QueryUnbiasedInterruptTime`・`QueryInterruptTime`・`QueryInterruptTimePrecise`）を呼ぶのは `crates/dola/src/time/clock.rs` だけ。機械の検査は置かず、この決まりで守る
+- **刻みの締め切りの預け方**: 刻みを起こす仕組み（`wintf` の `ecs/world/tick_wake.rs`）は締め切りを dola の時刻で預かる。dola の締め切りは `arm_deadline(TimePoint)` でそのまま預け、dola と関係ない呼び手は `arm_after(Duration)`（今からの長さ）で預ける。判定の「今」は `dola::now()`（`take(TimePoint)` には偽の「今」を差し込める）
+- **dola と関係ない時刻**: 入力の時刻・所要時間のログ・刻みの診断・終わりやメニューの待ち・SHIORI の待ちの予算・IPC の `GetTickCount64`・暦の時刻は今の時計（`Instant`・`GetTickCount64`・`SystemTime` など）のままでよい
 - **thiserror**（ワークスペースの版）: `TimeRangeError`・`TimeParseError` などの誤りの型
 - **機能 `test-support`**（既定は無効）: `dola::time::testing`（テスト用の時刻の組み立て）と `dola::cue::test_support` を開く。使う側は `[dev-dependencies]` からだけ有効にする（本番のコードと examples は使わない）
 - **dola を引く crate**: `wintf`・`areka-sakura`・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-talk`・`areka-ghost`・`areka-runtime`・`areka-session`・`areka` は dola を本番の依存（`[dependencies]`）で引き、刻み・締め切り・台本の時刻を dola の型（`TimePoint`・`TimeSpan`・`TimeDelta`）で持つ。`areka-input` は `[dev-dependencies]` でだけ引き、型は `areka_sakura::contract` の再輸出で名指す。時刻を組み立てるテストのある crate は `[dev-dependencies]` で `test-support` を引く（`areka-session` は `areka-runtime` の機能 `test-support` を通して得る）
