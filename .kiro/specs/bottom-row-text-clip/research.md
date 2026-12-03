@@ -308,3 +308,11 @@ ukadoc は validrect を「テキスト描画範囲」「テキストを描画�
 較正（変異）: `underline.rs` の `pull_inside_at` の `hi > far` の枝を `(lo, hi)`（寄せない）に替えると、3 本とも赤になった（普通のバルーンと箱は拡大率 1.0 で違う行の帯 (120, 120)・期待 (119, 120)、1 字ずつの檻は拡大率 1.5 で (180, 181)・期待 (179, 181)）。`underline.rs` は元に戻し、差分が無いことを確かめた。
 
 **足した檻**: `sliding_the_window_moves_glyphs_choice_hits_bands_and_underlines_together`（実 GPU・面の高さ 122・2 行目が選択肢・最下行に作者の下線）。最下行が仮名（寄せない）と `たgy`（はみ出し 4.80）の 2 つの台詞を比べ、字の上端・選択肢の当たりの上端・選択肢の帯（hover）・下線がどれも同じ量（はみ出し×拡大率・画素への寄せの 1 画素の内）だけ上へ動くことを確かめる。測った値: 拡大率 1.0 で 5 画素、1.5 で 7 画素（字・帯・下線・当たりとも同じ）。
+
+## 15. 右から左の横書きの下線と D2D 自身の下線の突き合わせ（実 GPU・実装の 3.6）
+
+- **檻**: `viewbox_draw_underline_tests.rs` の `right_to_left_paragraph_strokes_match_d2d_own_underline_drawing`（右から左の段落のアラビア文字）と `right_to_left_span_in_a_left_to_right_paragraph_matches_d2d_own_underline_drawing`（左から右の段落 `ab ＋アラビア文字 4 字＋ cd` のアラビア文字の区間だけに下線）。書体は Segoe UI 16・Arial 20（どちらも Windows の標準でアラビア文字の字形を持つ）、拡大率 1.0／1.25／1.5、原点 (10, 10)・(10.3, 10.7)。
+- **比べ方**: areka の塗り方（`collect_underlines` → `stroke_rect` → 字の後に `FillRectangle`）の矩形を行送りの軸で DirectWrite の `offset` だけ下げ（「線の上端＝ベースライン」の決めを戻す）、D2D 自身の下線（`SetUnderline` を焼いた `DrawTextLayout`）と、覆う画素の範囲が同じ・各成分の差 4/255 以下で比べる。ずれたら線のインクの外接の範囲の差を行内の軸・行送りの軸ごとに失敗の文に出す。
+- **結果**: 直さずに全部の組で一致した（下線の矩形を決める処理は変えていない）。行内の軸（`left = x`・`right = x + width`＝「右から左でも DirectWrite が渡す原点は線の左端」）は D2D と同じ画素を覆う。
+- **較正**: `offset` だけ下げるのを外すと両方の檻が赤になり、失敗の文は「行内の軸 (0, 0)・行送りの軸 (-1, -1)」（Segoe UI 16・拡大率 1.0 で areka の線が D2D の線より 1 装置画素上）を出した＝檻は行送りの軸の 1 画素のずれを捕まえる。
+- **(b) 右から左は届くか**: 届く。左から右の段落の中のアラビア文字の区間でも、DirectWrite は `DrawUnderline` の `readingDirection` に `RIGHT_TO_LEFT` を渡す（双方向の並べ替えの区間の向き・全部の組で `RightToLeft`）。本番は横書きの段落を左から右だけで作る（`DirectionRecipe`）が、台詞にアラビア文字などが混じれば `stroke_rect` の右から左の腕に本番で届く。檻はこの向きも固定する。

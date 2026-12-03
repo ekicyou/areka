@@ -10,6 +10,7 @@
 //! | §6 | 縦書き（2 方向・3 書体・拡大率 1.0／1.25／1.5・整数でない原点）の areka の塗り方（集める → `stroke_rect` → 字の後に `FillRectangle`）が、D2D 自身の下線（`SetUnderline` を焼いた `DrawTextLayout`）と、覆う画素の範囲が同じ・各画素の各成分の差 4/255 以下で一致する |
 //! | §7 | 既定の見た目が下線つきのバルーンでは、飾りの無い行にも線が出る＝全部の字に下線を積んだ行とバイトで一致し、線の無い行とは違う |
 //! | §8 | 線を面の内側へ寄せた最下行の後に 1 行送ったフレームが、同じ中身を 1 フレームで全部描いた面とバイトで一致する（寄せた線が送られて字の下に残らない・実 GPU） |
+//! | §9 | 右から左の横書き（右から左の段落のアラビア文字・左から右の段落の中のアラビア文字の区間）の areka の塗り方を `offset` だけ下げると、D2D 自身の下線と覆う画素の範囲が同じ・各成分の差 4/255 以下で一致する（実 GPU） |
 
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Brush};
@@ -699,5 +700,158 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
     assert!(
         rows_differ.is_empty(),
         "送ったフレームは 1 フレームで全部描いた面と一致する（食い違う行の y: {rows_differ:?}）"
+    );
+}
+
+// ────────────────────────── §9 右から左の横書きは D2D 自身の下線と一致する（実 GPU）
+
+/// 横書きの行の TextLayout（行内の軸は `width`・段落の向きは `rtl` で選ぶ）。
+fn bidi_layout(
+    factory: &IDWriteFactory2,
+    name: &str,
+    height: u32,
+    text: &str,
+    width: f32,
+    rtl: bool,
+) -> IDWriteTextLayout {
+    let (_format, layout) = layout(factory, name, height, text);
+    unsafe {
+        layout.SetMaxWidth(width).expect("SetMaxWidth");
+        if rtl {
+            layout
+                .SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+                .expect("向き");
+        }
+    }
+    layout
+}
+
+/// 線のインクの外接の範囲（x 範囲, y 範囲・装置画素）。
+type InkBounds = ((u32, u32), (u32, u32));
+
+/// 覆う画素（α が 0 でない画素）のうち、`base` で覆われていない画素の外接の範囲（x 範囲, y 範囲）。
+fn ink_bounds(bytes: &[u8], base: &[u8], width: u32) -> Option<InkBounds> {
+    let covered = |b: &[u8], i: usize| b[i * 4 + 3] != 0;
+    (0..bytes.len() / 4)
+        .filter(|&i| covered(bytes, i) && !covered(base, i))
+        .map(|i| (i as u32 % width, i as u32 / width))
+        .fold(None, |acc, (x, y)| {
+            let ((x0, x1), (y0, y1)) = acc.unwrap_or(((x, x), (y, y)));
+            Some(((x0.min(x), x1.max(x)), (y0.min(y), y1.max(y))))
+        })
+}
+
+/// 区間 `under` に下線を引いた行を、D2D 自身の下線と areka の塗り方（集める → `stroke_rect` →
+/// 行送りの軸で `offset` だけ下げて `FillRectangle`）とで描き比べる。areka は線の上端を
+/// ベースラインに置くので、`offset` だけ下げた位置が D2D の線の位置になる。返すのは集めた線の向き。
+fn rtl_strokes_match_d2d(
+    rig: &mut Rig,
+    text: &str,
+    under: DWRITE_TEXT_RANGE,
+    rtl: bool,
+) -> Vec<ReadingAxis> {
+    use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+    use windows_numerics::Vector2;
+
+    let factory = factory();
+    let image = (240u32, 60u32);
+    let mut readings = Vec::new();
+    for (name, height) in [("Segoe UI", 16u32), ("Arial", 20)] {
+        for k in [1.0f32, 1.25, 1.5] {
+            for origin in [(10.0f32, 10.0f32), (10.3, 10.7)] {
+                let what = format!("{name} {height} k={k} 原点 {origin:?} 右から左の段落 {rtl}");
+                let at = Vector2 {
+                    X: origin.0,
+                    Y: origin.1,
+                };
+                let make = || bidi_layout(&factory, name, height, text, 200.0, rtl);
+                let reference = shoot_d2d(rig, image, k, |dc, brush| {
+                    let layout = make();
+                    unsafe { layout.SetUnderline(true, under) }.expect("SetUnderline");
+                    dc.draw_text_layout(at, &layout, brush, crate::draw::TEXT_DRAW_OPTIONS);
+                });
+                let painted = shoot_d2d(rig, image, k, |dc, brush| {
+                    let layout = make();
+                    let recorded =
+                        collect_underlines(&layout, &[under], k, origin).expect("集められる");
+                    assert!(!recorded.is_empty(), "{what}: 線が集まる");
+                    dc.draw_text_layout(at, &layout, brush, crate::draw::TEXT_DRAW_OPTIONS);
+                    for r in &recorded {
+                        readings.push(r.raw.reading);
+                        let s = stroke_rect(&r.raw);
+                        let rect = D2D_RECT_F {
+                            left: s.left,
+                            top: s.top + r.raw.offset,
+                            right: s.right,
+                            bottom: s.bottom + r.raw.offset,
+                        };
+                        dc.fill_rectangle(&rect, brush);
+                    }
+                });
+                let glyphs_only = shoot_d2d(rig, image, k, |dc, brush| {
+                    dc.draw_text_layout(at, &make(), brush, crate::draw::TEXT_DRAW_OPTIONS);
+                });
+                assert_ne!(reference, glyphs_only, "{what}: D2D が下線を描いた（前提）");
+
+                let covered = |bytes: &[u8]| -> Vec<bool> {
+                    bytes.as_chunks::<4>().0.iter().map(|p| p[3] != 0).collect()
+                };
+                let mismatched = covered(&reference)
+                    .iter()
+                    .zip(&covered(&painted))
+                    .filter(|(a, b)| a != b)
+                    .count();
+                let worst = reference
+                    .iter()
+                    .zip(&painted)
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max()
+                    .unwrap_or(0);
+                if mismatched != 0 || worst > D2D_MATCH_TOLERANCE {
+                    let w = crate::actor::test_support::physical(image, k).0;
+                    let d2d = ink_bounds(&reference, &glyphs_only, w);
+                    let ours = ink_bounds(&painted, &glyphs_only, w);
+                    let axis = |pick: fn(InkBounds) -> (u32, u32)| {
+                        d2d.zip(ours).map(|(a, b)| {
+                            let (a, b) = (pick(a), pick(b));
+                            (b.0 as i64 - a.0 as i64, b.1 as i64 - a.1 as i64)
+                        })
+                    };
+                    panic!(
+                        "{what}: D2D 自身の下線と一致しない（覆う範囲の食い違い {mismatched} 画素・\
+                         成分の差の最大 {worst}/255・合格は 0 画素かつ {D2D_MATCH_TOLERANCE}/255 以下）。\
+                         線のインクの装置画素のずれ（areka − D2D・始まり, 終わり）: 行内の軸 {:?}・行送りの軸 {:?}\
+                         （D2D {d2d:?}・areka {ours:?}）",
+                        axis(|b| b.0),
+                        axis(|b| b.1),
+                    );
+                }
+            }
+        }
+    }
+    readings
+}
+
+/// 右から左の段落のアラビア文字の下線は、`offset` だけ下げると D2D 自身の下線と一致する。
+#[test]
+fn right_to_left_paragraph_strokes_match_d2d_own_underline_drawing() {
+    let text = "\u{633}\u{644}\u{627}\u{645} \u{639}\u{644}\u{64a}\u{643}\u{645}";
+    let length = text.encode_utf16().count() as u32;
+    let readings = rtl_strokes_match_d2d(&mut Rig::new(), text, range(0, length), true);
+    assert!(
+        readings.iter().all(|&r| r == ReadingAxis::RightToLeft),
+        "右から左の段落の線は右から左: {readings:?}"
+    );
+}
+
+/// 左から右の段落の中のアラビア文字の区間の下線は、`offset` だけ下げると D2D 自身の下線と一致する。
+/// 区間の向き（右から左）は段落が左から右でも `DrawUnderline` に届く。
+#[test]
+fn right_to_left_span_in_a_left_to_right_paragraph_matches_d2d_own_underline_drawing() {
+    let text = "ab \u{633}\u{644}\u{627}\u{645} cd";
+    let readings = rtl_strokes_match_d2d(&mut Rig::new(), text, range(3, 4), false);
+    assert!(
+        readings.iter().all(|&r| r == ReadingAxis::RightToLeft),
+        "左から右の段落の中の右から左の区間の線の向き: {readings:?}"
     );
 }
