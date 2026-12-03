@@ -610,7 +610,7 @@ fn build_core(
         targets: append.targets.clone(),
         elements: append.elements.clone(),
         collisions: Vec::new(),
-        animations: Vec::new(),
+        animations: append.animations.clone(),
     }));
     for surface in &mut surfaces {
         surface

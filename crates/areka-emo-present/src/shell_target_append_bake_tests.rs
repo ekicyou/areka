@@ -6,7 +6,7 @@ use super::*;
 
 use std::path::PathBuf;
 
-use areka_emo_atlas::MemoryDecoder;
+use areka_emo_atlas::{DecodedImage, MemoryDecoder};
 use areka_emo_compose::{BindSet, PatternState};
 use areka_parsers::shell::parse;
 
@@ -24,6 +24,14 @@ fn bake(text: &str) -> ShellTarget {
     let mut dec = MemoryDecoder::new();
     insert_solid(&mut dec, &dir, "base.png", (20, 20), BASE);
     insert_solid(&mut dec, &dir, "part.png", (10, 10), PART);
+    let part = DecodedImage {
+        width: 10,
+        height: 10,
+        stride: 40,
+        bgra: PART.repeat(100),
+        has_alpha: true,
+    };
+    dec.insert_unmultiplied(dir.join("part.png"), part);
     let no_files: [&str; 0] = [];
     build_shell_target(
         parse(text),
@@ -112,4 +120,63 @@ fn nested_surface_row_in_append_brace_is_not_baked() {
         "{:?}",
         target.bake_errors()
     );
+}
+
+#[test]
+fn asis_picture_named_only_by_an_append_brace_pattern_is_baked() {
+    let plain = format!(
+        "{BASE_ONLY}surface1
+{{
+element0,overlay,part.png,0,0
+}}
+"
+    );
+    let alone = bake(&plain);
+    let with_pattern = bake(&format!(
+        "{plain}surface.append0
+{{
+         animation6.interval,never
+         animation6.pattern0,asis,1,0,0,0
+}}
+"
+    ));
+
+    assert!(
+        with_pattern.bake_errors().is_empty(),
+        "{:?}",
+        with_pattern.bake_errors()
+    );
+    assert!(alone.atlas().resolve_asis(SetId(0), "part.png").is_none());
+    assert!(
+        with_pattern
+            .atlas()
+            .resolve_asis(SetId(0), "part.png")
+            .is_some()
+    );
+    for name in ["base.png", "part.png"] {
+        assert_eq!(
+            with_pattern.atlas().resolve(SetId(0), name),
+            alone.atlas().resolve(SetId(0), name),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn image_named_only_by_an_append_brace_import_is_baked() {
+    let target = bake(&format!(
+        "{BASE_ONLY}surface.append0
+{{
+         animation5.interval,never
+         animation5.pattern0,import,part.png,0,0,0
+}}
+"
+    ));
+
+    assert!(
+        target.bake_errors().is_empty(),
+        "{:?}",
+        target.bake_errors()
+    );
+    assert!(target.atlas().resolve(SetId(0), "part.png").is_some());
 }
