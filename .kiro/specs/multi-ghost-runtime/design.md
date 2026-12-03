@@ -69,7 +69,7 @@
 
 ### Existing Architecture Analysis
 
-- **1 体前提の置き場が広い**: `GhostSlot`（本番 15 ファイル）・`RuntimeWiring`（本番 16 ファイル 20 か所）・`GhostWindows`（本番 31 ファイル）・`BootContext.current`（本番 20 ファイル）・`SessionHooks`（10 本の `fn(&World)`）・配置の台帳（`ChainFinalized` ほか 12 種）・wintf の `ZOrderChainPlan { chain: Option<ChainPlan> }`。どれも起動ごとに `insert_*` で置き換わる＝2 体目を今の道で起こすと 1 体目を上書きする。
+- **1 体前提の置き場が広い**: `GhostSlot`（本番 15 ファイル）・`RuntimeWiring`（本番 16 ファイル 20 か所）・`GhostWindows`（本番 26 ファイル）・`BootContext.current`（本番 20 ファイル）・`SessionHooks`（10 本の `fn(&World)`）・配置の台帳（`ChainFinalized` ほか 12 種）・wintf の `ZOrderChainPlan { chain: Option<ChainPlan> }`。どれも起動ごとに `insert_*` で置き換わる＝2 体目を今の道で起こすと 1 体目を上書きする。
 - **型の制約**: `RuntimeWiring`（`Rc<RefCell<…>>`・`EmoPresenter`）・`MouseWiring`（`Box<dyn FnMut>`）・受信端（`Receiver` は `!Sync`）は `Send + Sync` でないので Component にも Resource にもできない。Entity と座標だけの窓の側の値は Component にできる。
 - **使える型**: `frame_system` は `RuntimeWiring` を取り出して相を回し戻す形（席の数だけ回せる）。入力のハンドラは wintf の窓ごとの手続き `fn(&mut World, …, entity, …)` で、触られた窓の entity を受け取る（窓の印から席を引ける）。`MouseWiring` の押下・出入り・ホイールは窓の entity が鍵で、`CharCursors` も entity が鍵（席に分けなくてよい）。kanade・SHIORI・sylphya・seriko・loop ticker・時刻のイベントは起動ごとに作られ、もうゴーストごとに独立している（要件 1.7・5.4 は今の作りで満たす）。
 - **知らせの送り口は `runtime.rs` の外で作れる**: `Sender<KanadeNotice>` は `main.rs` が 1 本作り、`GhostBootInputs.kanade_stop` → `boot_ghost`／`boot_ghost_strict` → `wire_runtime` → `runtime_boot::boot_runtime` → `boot_with_balloon` と渡るだけ。
@@ -156,6 +156,8 @@ graph TB
 | `crates/wintf/src/ecs/window/zorder_chain_apply.rs`（897） | ファサード（問い合わせの型・系・鍵ごとの回し・`nudge_round`）に、`zorder_chain_apply_exec.rs`（命令の実行・離れる窓の切り離し・帳簿の区間）・`zorder_chain_apply_pair.rs`（組の結び目の外しと戻し）・`zorder_chain_apply_nudge.rs`（後押しと順の測り）・`zorder_chain_apply_os.rs`（`hwnd_of` と OS の口 6 本）を `#[path]` の子として | 約 360／250／170／75／110 行。`zorder_chain_apply_tests.rs` の `include_str!` の構造テストは兄弟ファイルも走査し、差し替えの目印を `_os.rs` へ移す |
 
 伸びる見込みで 1,000 行に近いファイル（`spawn.rs` 791・`drain_resnap.rs` 784・`boot_config.rs` 775・`reload.rs` 758・`frame/switch.rs` 747・`update/desk.rs` 739・`install/desk.rs` 701）には新しい手続きを足さず、席を引く処理は下の新しいファイルに置く。`ghost_switch_test_support.rs`（842）にも足さず、2 体の支えは新しいファイルに置く。各タスクの終わりで `file_length_guard_test.rs` を回し、例外表には足さない。
+- `crates/areka-placement/src/follow/window_move.rs`（1,177 行・行数の見張りの例外表 `OVER_LIMIT_ALLOWED` に載る既存の例外）は伸ばさない。`GhostWindows` を読む 2 か所（795 行の既定位置の追跡・986 行のバルーンの上限の関門）を、席を引く形にするときに兄弟のファイル（`window_move_default_pos.rs`・`window_move_balloon_limit.rs`）へ出す。その結果 1,000 行以下になったら、見張りの試験は例外表に載ったまま 1,000 行以下のファイルを赤にするので、表から外し件数 `OVER_LIMIT_ALLOWED_COUNT` を 1 つ減らす（表に足すのではない）。
+- `spawn.rs`（791）は窓の印の席と on_remove の hook の書き換えだけにし、閉包が席の entity に状態を付ける手続き・ハンドラを新しい席の窓にだけ付ける絞りは `seat_windows.rs` に置く。
 
 ### 新しいファイル
 
@@ -168,7 +170,9 @@ crates/wintf/src/ecs/window/
 crates/areka-placement/src/
 ├── seat.rs                          # GhostSeatId・GhostSeat・GhostSeatIndex・GhostSeatNames・GhostSeatMap<T>・GhostSeatForgetters・seat_scope・seat_entity
 ├── seat_tests.rs                    # 席の表・印からの引き・消し漏れの試験
-├── seat_windows.rs                  # 席の entity の窓の側の状態の引き口（seat_windows/seat_windows_mut ほか）と席ごとの閉じた回数
+├── seat_windows.rs                  # 席の entity の窓の側の状態の引き口（seat_windows/seat_windows_mut ほか）・席ごとの閉じた回数・閉包が席の entity に状態を付ける手続き・ハンドラの席の絞り
+├── follow/window_move_default_pos.rs     # window_move.rs から出す既定位置の追跡（席を引く形）
+├── follow/window_move_balloon_limit.rs   # window_move.rs から出すバルーンの上限の関門（席を引く形）
 ├── scope_windowposition.rs          # 分割（上表）
 └── balloon_offset_scale.rs          # 分割（上表）
 crates/areka-runtime/src/
@@ -202,7 +206,7 @@ crates/areka/src/
 - wintf の鎖の試験 11 ファイルの組み立て — 鍵つきの形へ（試験の意図は変えない・組み立ての補助を 1 つ置く）。`zorder_chain_tests.rs` の記録の数の固定は、足した記録の分だけ数え直す。
 
 **areka-placement**
-- `spawn.rs` — `GhostWindowMarker { seat }`・on_remove の hook が席の entity の `GhostWindows` から落とす・窓を作る閉包が席の entity に状態を付ける・ハンドラは新しい席の窓にだけ付ける。
+- `spawn.rs` — `GhostWindowMarker { seat }`・on_remove の hook が席の entity の `GhostWindows` から落とす。閉包が席の entity に状態を付ける手続きとハンドラの席の絞りは `seat_windows.rs` から呼ぶ（`spawn.rs` に手続きを足さない）。
 - `chain_finalize.rs`・`chain_realign.rs`・`chain_rule.rs`・`follow/*`（特に `sticky_follow.rs` の相手の窓をスコープ番号で探す 2 か所）・`balloon_lock.rs`・`sticky_group_ledger.rs`・`persist_save.rs`・`reset_pos.rs`・`reset_balloon_pos.rs`・`script_balloon.rs`・`face_windowposition.rs`・`reseed.rs`・`window_move.rs`・`work_area_clamp.rs`・`script_alignment.rs`・`balloon_syncscale.rs`・`keyword_base.rs`・`transition_diag.rs` — Resource の読みを席の entity の Component の読みへ、席の識別子を引数に。
 - `zorder_chain_compose.rs` — `publish_chain_plan(world, seat, Option<ChainPlan>)`。
 - `follow/work_area.rs` — モニタの写しは無いときだけ入れる。
@@ -522,7 +526,7 @@ pub fn quit_app(world: &mut World, origin: ExitOrigin);
 **Implementation Notes**
 - Integration: 窓を作る閉包は `(seat, epoch)` を捕まえ、走るときに席の entity が無い・回数が違えば `ghost_windows_stale` を記録して何もしない（今の記録の語を保ち、`seat` の欄を足す）。
 - Validation: 2 体の World で A の切り替えの閉じ・開き直しの間に B の窓の数と位置と B の閉包が変わらないこと。
-- Risks: `GhostWindows` の読み手は 31 ファイルに及ぶ。読みの形は `seat_windows(world, seat) -> Option<&GhostWindows>` の 1 つに揃え、Resource の読みを残さない（残ると型の誤りで組み立たないので漏れは出ない）。
+- Risks: `GhostWindows` の読み手は本番 26 ファイルに及ぶ。読みの形は `seat_windows(world, seat) -> Option<&GhostWindows>` の 1 つに揃え、Resource の読みを残さない（残ると型の誤りで組み立たないので漏れは出ない）。
 
 ### wintf（鍵つきの複数の鎖）
 
@@ -539,7 +543,8 @@ pub fn quit_app(world: &mut World, origin: ExitOrigin);
 - 1 巡の順: ⑴ 離れる窓の切り離し（全体で 1 回）→ ⑵ 全部の鍵の切り離し → ⑶ 組の結び目の操作（全体で 1 回・「どれかの鎖が外す」で判定）→ ⑷ 全部の鍵の付け → ⑸ 動いた鍵ごとの後押し。「切り離しを全部、付けを後」は鎖をまたいで保つ。
 - 同じ窓が 2 つの鍵に現れたら、小さい鍵が勝つ（純粋な関数で決め、負けた側の付けを外したことを記録する）。areka の席は窓を共有しないので本番では起きない。
 - 後押し（`nudge_command`）は自分の鎖の窓だけを名指しし、`SWP_NOACTIVATE` を保つ。鎖をまたいだ前後は OS の窓の順のまま。
-- `dirty` と「持ち越しを告げた」は鍵ごと。
+- `dirty` と「持ち越しを告げた」（`carry_announced`）は鍵ごと。全体の `dirty` は鍵ごとの `dirty` の論理和として扱う（どれかの鍵が動けば適用の系が走る）。
+- 後押しの取りこぼしを防ぐ: ある巡に鍵 A の鎖を外し、鍵 B の鎖が残っているとき、A で結び直した組（キャラクターとバルーン）はどの鎖の `members` にも無い。どの鎖の `members` にも無い結び直した組は、組ごとに後押しする（鍵 B の後押しに任せない）。
 
 **Contracts**: Service [x] / State [x]
 
@@ -602,7 +607,7 @@ pub struct SessionHooks {
     pub skin_phase_ended: fn(&mut World, GhostSeatId),
 }
 ```
-（型名の欄は今の型のまま。変えるのは席の引数だけ。）
+（上の塊の型名は略記。型は今の `crates/areka-runtime/src/session_hooks.rs` のまま正とし、変えるのは席の引数 `GhostSeatId` を足すことだけ。）
 
 **Implementation Notes**
 - Validation: 2 体の World で A に長い台本を再生させたまま、B の時刻のイベントと SERIKO の刻みが進むこと。B の `\![set,windowstate,stayontop]` が A の窓の状態を変えないこと。DPI の変化の知らせで両方の席の窓が追従すること。
@@ -672,7 +677,7 @@ pub fn resolve_other_ghost_base(world: &World, mover: GhostSeatId, sakura_name: 
 - `GhostSeats`（NonSend・`GhostSeatMap<GhostSession>` の名前つきの包み）が席ごとの `GhostSession` を持つ。`GhostSession` は知らせの受信端・席の識別子を持つ。
 - 席の entity に `GhostSeatCurrent(CurrentGhost)`（今のゴースト・シェル・バルーンの決め）と `GhostSeatOrigin`（`Startup`／`TestEntry`）を付ける。`BootContext.current` は「起動の決め」として最初の席の作りでだけ読み、ほかの読み手（20 ファイル）は席の `GhostSeatCurrent` を読む（仮定・未決事項 2）。
 - 同じゴーストの判定はゴーストのフォルダの比べ（MCP の `same_path` と同じ正規化・大小を区別しない）。
-- 席の識別子は 1 体のときのゴーストの切り替えで保つ（席を降ろさず、中の `GhostSession` と窓を入れ替える。仮定・未決事項 3）。
+- 席の識別子は 1 体のときのゴーストの切り替えで保つ（席を降ろさず、中の `GhostSession` と窓を入れ替える。仮定・未決事項 3）。ゴーストの切り替えと descript の読み直しで、席の `GhostSeatNames`（名前・本体側名）を書き直す（記録の欄・MCP・`\![move]` が新しい名前を読む）。
 - App の範囲の記憶（`areka.last.ghost`・`areka.last.running`・`BasewareRoots`）を書くのは由来が `Startup` の席だけ。`TestEntry` の席の起動・読み直し・作り直し（`record_last_used_at_boot`・`record_steady_memory`・`write_switch_drop`）は App の範囲を書かず、Ghost の範囲は書く。
 
 **Contracts**: Service [x] / State [x]
@@ -702,7 +707,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 ```
 
 **Implementation Notes**
-- Integration: `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` が起動ごとに `channel::<KanadeNotice>()` を作り、送り口を `boot_with_balloon` へ渡す道に乗せ、受信端を `GhostSession` に入れる。`GhostBootInputs.kanade_stop` と `install_boot_context` の送り口の引数・`main.rs` の channel は使い道が無くなるので外す（未決事項 1・ウェーブの約束の試験ファイルに 1 か所触る）。
+- Integration: `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` が起動ごとに `channel::<KanadeNotice>()` を作り（作り直し＝読み直しで kanade を作り直すときも新しい channel を作り、古い受信端は切り替えと同じく汲み切ってから捨て、残りを 6.2 の記録で残す）、送り口を `boot_with_balloon` へ渡す道に乗せ、受信端を `GhostSession` に入れる。`GhostBootInputs.kanade_stop` と `install_boot_context` の送り口の引数・`main.rs` の channel は使い道が無くなるので外す（未決事項 1・ウェーブの約束の試験ファイルに 1 か所触る）。
 - Validation: 席を 2 つ据えて 1 つ降ろす・同じフォルダを断る・`TestEntry` の席の起動と読み直しで App の範囲の書き込みが 0 で Ghost の範囲は書かれる（偽の publisher で数える）。
 - Risks: `GhostSlot(Some(` の組み立て 51 か所（40 ファイル）。組み立ての補助 `seat_for_test(world, session)` 1 つへ寄せてから型を変える（10.2）。
 
@@ -757,6 +762,8 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 - 順: 終了を起こした席（`QuitSeat`）を先に、残りを起きた順に。起こした席の kanade は握手で止まっているので、今の降ろし方がそのまま当たる。ほかの席は `GhostSession::shutdown_within(reason, budget)`＝今の強制終了の道（`OnClose` の NOTIFY が届き、台詞は待たない）。席ごとに降ろしたことを `info!`（`seat`・`ghost`・理由）で記録する。
 - 期限: OS のセッションの終了の 3 秒は 1 つの `WaitBudget`（同じ始まり）を順に渡す。先に `ForceQuit` を全部へ送ってから待つ形は取らない（`GhostRuntime::shutdown` が送り直し、降ろし途中の kanade が `OnClose` を 2 度送るため）。
 - 席の `SwitchInFlight` は全部の席から外す（今の 1 つを外す所の繰り返し）。`discard_for_exit` も席を回す。
+- `main::after_run` の段の形（今の 1 体の順を保つ）: ⑴ `after_run` が席の表から、降ろす順（`QuitSeat` → 残りを起きた順）に並べた `GhostSession` の列を取り出し、`AfterRun` に持たせる。⑵ 今と同じ `finish_after_run` の閉包の中で、その列を `shutdown_all_seats` で降ろす。⑶ 成否 `down_ok` は全部の席の成否の論理積。⑷ 起動中の印の始末 `settle_session_mark` は、全部の席を降ろした後に 1 回だけ、⑶ の成否で行う（1 席でも降ろしに失敗したら印を消さない）。⑸ `logsink_fallback` と告知に使うゴーストの名前は、由来が `Startup` の席から読む。
+- 1 席の World でこの順が今と同じこと（降ろす → 成否 → 印の始末の順・成否の値・読む名前）を `main_finish_after_run_tests`・`main_session_mark_tests` の今の試験で固定したまま通す（意図を変えない書き直しだけ）。
 - ほかの席の理由: 終了を起こした理由の種類と同じ（利用者の終了なら `CloseReason::User { scope: 0 }`、OS の終わりなら `System`。仮定・未決事項 4）。
 
 **Contracts**: Batch [x]
