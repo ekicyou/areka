@@ -115,7 +115,7 @@
   - _Requirements: 4.4, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 9.6, 9.7, 12.2_
 
 - [ ] 5. 出口の規則（post_settle）
-- [ ] 5.1 入口の控えと規則 ⑴ を作り、`step` の並びに組み込む
+- [x] 5.1 入口の控えと規則 ⑴ を作り、`step` の並びに組み込む
   - `route` の前に控えを取る: 再生中の控えを状態から取り出す・入口で生きている相だったか・入力がトークの終わり（最後まで・Quit）ならその番号
   - 規則 ⑴: 控えが在り、入力がそのトークの終わりなら `completed`。そうでなく今の枠のトークがその番号でなければ `interrupted`。どちらでもなければ控えを戻す。決まった結果を `host_complete_decided` で記録
   - `step` の並びを設計の順にする: 入口の控えは翻訳の控えの後、出口の規則は翻訳の出口の規則の後、その後に最後の往復の控えの書き直し（2.2 で切り出したもの）と送り手の名札の打刻を動かす
@@ -253,3 +253,4 @@
 - 生きていない相で捨てた `OnHostComplete` の応答の台本の記録 `host_complete_reply_dropped`（info）は design の Monitoring の表に無い。完了時に表へ 1 行足す。
 - 結果を決める補助は `CompleteState::decide(ticket, result)`（`host_complete_decided` を info で残して `pending` へ入れる）。規則 ⑴ もこれを使う。5.1 の試験で、`Tag` 付きのトークを別の `Tag` 付きのトークが置き換えたとき古い控えが `interrupted` になることを固定する。
 - NOTIFY の応答待ちの控え `NotifyStage` は設計の `{ ask }` に加えて送った GET の `source: SourceEvent` を持つ（`translate::before` が `route` の前に応答の出どころを取り出すので、`nobreak` の列の出どころは控えに持つ）。debug の `translate_skipped_notranslate` は Monitoring の表に無い。完了時に design.md へ足す。
+- `step` は私的な `step_with(state, input, config, settle)` へ委ね、`post_settle_idle_tests` が規則を素通しにした版と見比べる。5.3 で `settle` の返り値を `(Vec<Action>, Option<ScriptSource>)` に変えるとき、関数ポインタの型と試験の `without_rules` も直す。`Before::live` の allow は 5.2 で外す。

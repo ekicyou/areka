@@ -13,7 +13,6 @@ use crate::talk::{ScriptOrigin, TalkId, TalkSender};
 use std::collections::VecDeque;
 
 /// `Tag` 付きの post の結果。
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PostResult {
     Completed,

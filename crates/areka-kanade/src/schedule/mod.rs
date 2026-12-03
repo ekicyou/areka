@@ -50,6 +50,8 @@ pub(crate) mod host_complete;
 pub(crate) mod log_capture;
 /// マウスの解放・ホイール・出入りの受理と、クリックの段の列。
 pub(crate) mod mouse_events;
+/// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
+mod post_settle;
 /// SHIORI Resource 照会の許可集合（イベント檻とは別族）。例外として `pub`。
 /// submit ガードはイベント許可 ∨ リソース許可で判定する（`crate::actor` の egress チョークポイント）。
 pub mod resources;
@@ -164,19 +166,31 @@ pub(in crate::schedule) fn start_talk(
 /// 「横断遷移を先に判定 → 該当しなければフェーズ分岐」である。
 ///
 /// どの入力でも、遷移の前後で元のイベントの控えと翻訳の出口の規則（[`translate::before`]・
-/// [`translate::after`]・[`translate::note_last_round_trip`]）を扱い、遷移の後に台詞の切れ目の見極め（[`talk_gap::observe`]）を 1 回だけ走らせる
-/// （見張りが無ければ何もしない）。
-pub(crate) fn step(mut state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
+/// [`translate::after`]・[`translate::note_last_round_trip`]）と post の出口の規則（`post_settle`）を扱い、
+/// 遷移の後に台詞の切れ目の見極め（[`talk_gap::observe`]）を 1 回だけ走らせる（見張りが無ければ何もしない）。
+pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
+    step_with(state, input, config, post_settle::settle)
+}
+
+/// 出口の規則を差し替えられる [`step`] の本体（規則の有無で結果を見比べる試験が使う）。
+fn step_with(
+    mut state: State,
+    input: Input,
+    config: &KanadeConfig,
+    settle: fn(&mut State, post_settle::Before, Vec<Action>) -> Vec<Action>,
+) -> (State, Vec<Action>) {
     let marked_reply = talk_gap::marked_reply(&state, &input);
     let replied = translate::before(&mut state, &input);
+    let entry = post_settle::before(&mut state, &input);
     // この入力で始まるトークの出どころ（script 種別のログの表示の語の素・入力が消費される前に控える）。
     let talk_source = script_log::source_of(&state, &input, &replied);
     let reply_origin = replied.reply_origin();
     let (mut state, actions) = route(state, input, config);
-    let mut actions = talk_origin::stamp(reply_origin, actions);
-    talk_meta::stamp_runner(config, &mut actions);
+    let actions = talk_origin::stamp(reply_origin, actions);
     let actions = translate::after(&mut state, replied, actions);
+    let mut actions = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
+    talk_meta::stamp_runner(config, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
     balloon_events::settle(&mut state, &actions);
     script_log::record(config, &actions, talk_source.as_ref());
