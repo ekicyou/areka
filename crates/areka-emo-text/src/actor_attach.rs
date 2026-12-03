@@ -156,6 +156,7 @@ impl TextLayerRuntime {
         let label = self.balloon_label_of(&actor);
         warn_coarse_wrap_threshold(&label, &resolved, previous);
         decoration::warn_ignored_origin(&label, &resolved, previous);
+        decoration::warn_clipped_near_edges(&label, &resolved, previous);
         self.note_region_collapse(&place, &label, &resolved);
         // 2 層（既定・無効表示・選択肢文字色）を純粋状態へ差し込む唯一の点。
         // 装着も再追従もここへ合流するので、`\f[default]`／`\f[disable]` の戻し先は

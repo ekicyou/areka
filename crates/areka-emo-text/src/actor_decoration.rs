@@ -137,6 +137,37 @@ pub(super) fn warn_ignored_origin(
     }
 }
 
+/// 画像の外へ解けて 0 に切った近い辺（`validrect.left`・`validrect.top`）を、値が新しく決まった
+/// ときだけ辺ごとに 1 件の `warn!` で知らせる。件数の規則は [`warn_ignored_origin`] と同じ
+/// （`previous` が同じ領域なら書かない）。切る前の解決値は [`TextRegion::clipped_near`] が運ぶ。
+pub(super) fn warn_clipped_near_edges(
+    balloon: &str,
+    resolved: &ResolvedBalloonText,
+    previous: Option<TextRegion>,
+) {
+    let region = resolved.region;
+    if previous == Some(region) {
+        return;
+    }
+    let (clipped_left, clipped_top) = region.clipped_near();
+    let (image_width, image_height) = region.image_size();
+    for (key, clipped) in [
+        ("validrect.left", clipped_left),
+        ("validrect.top", clipped_top),
+    ] {
+        let Some(resolved) = clipped else { continue };
+        warn!(
+            balloon,
+            key,
+            resolved,
+            clipped = 0.0_f32,
+            image_width,
+            image_height,
+            "validrect の近い辺が画像の外に解けた——画像の端（0）に切って使う"
+        );
+    }
+}
+
 /// 選択肢の飾りの縮退（`cursor.blendmethod` の ROP 系・`cursor.style` の下線系）と、正典の 4 つの
 /// どれでもない `cursor.style`（既定の square で描く）を、置き場ごとに値が決まったときだけ `warn!` で
 /// 知らせる。

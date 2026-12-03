@@ -124,12 +124,12 @@ if ($Prepare) {
     Push-Location $wt
     try {
         cargo build -p areka --bin areka -j 4; if ($LASTEXITCODE) { throw "areka のビルドが失敗 ($LASTEXITCODE)" }
-        cargo build -p shiori-host32-helper --target i686-pc-windows-msvc -j 4; if ($LASTEXITCODE) { throw "helper のビルドが失敗 ($LASTEXITCODE)" }
+        cargo build -p areka-shiori-host --target i686-pc-windows-msvc -j 4; if ($LASTEXITCODE) { throw "helper のビルドが失敗 ($LASTEXITCODE)" }
         $printed = cargo run -q -p sample-ghost-kit --bin nar-sample-path -- emo2
         if ($LASTEXITCODE) { throw "nar-sample-path が失敗 ($LASTEXITCODE)" }
     } finally { Pop-Location }
     $manual = ($printed | Where-Object { $_ -like 'root=*' }) -replace '^root=', ''
-    $helper = Join-Path $wt 'target\i686-pc-windows-msvc\debug\shiori-host32-helper.exe'
+    $helper = Join-Path $wt 'target\i686-pc-windows-msvc\debug\areka-shiori-host.exe'
     if ((Machine $helper) -ne '014C') { throw "helper が 32bit でない: $helper" }
     foreach ($name in 'root', 'root-box', 'root-tate') {
         $root = Join-Path $base $name
@@ -137,13 +137,13 @@ if ($Prepare) {
         Get-ChildItem -Force $root | Remove-Item -Recurse -Force
         Copy-Item -Recurse (Join-Path $manual '*') $root
         Copy-Item (Join-Path $wt 'target\debug\areka.exe') $root
-        Copy-Item $helper $root
+        Copy-Item $helper (Join-Path $root 'areka-shiori-host.x86.exe')
         foreach ($f in 'dispatch.pasta', 'hour.pasta') { Remove-Item (Join-Path $root "ghost\emo2\ghost\master\dic\$f") }
         # 件 2: 余白（validrect の 36〜56 px）より小さい 8×8 のバルーンの面（\b[20]）を足す＝実機の再現の形
         Add-Type -AssemblyName System.Drawing
         $bmp = [Drawing.Bitmap]::new(8, 8); $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.Dispose()
         $bmp.Save((Join-Path $root 'balloon\emo2-kakukaku\balloons20.png'), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-        "prepared $root (areka=$(Machine (Join-Path $root 'areka.exe')) helper=$(Machine (Join-Path $root 'shiori-host32-helper.exe')))"
+        "prepared $root (areka=$(Machine (Join-Path $root 'areka.exe')) helper=$(Machine (Join-Path $root 'areka-shiori-host.x86.exe')))"
     }
     $surfaces = Join-Path $base 'root-box\ghost\emo2\shell\master\surfaces.txt'
     [IO.File]::AppendAllText($surfaces, (("`r`n" + $boxBraces.Trim() + "`r`n") -replace "(?<!`r)`n", "`r`n"), $utf8)

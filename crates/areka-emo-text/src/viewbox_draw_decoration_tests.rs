@@ -873,7 +873,7 @@ fn an_underlined_line_overhang_covers_its_stroke() {
         super::underline::collect_underlines(&layout, &line.underlines, 1.0, (0.0, 0.0))
             .expect("集められる")
             .iter()
-            .map(|r| crate::underline::stroke_rect(&r.raw, (0.0, 0.0)))
+            .map(|r| crate::underline::stroke_rect(&r.raw))
             .collect();
     assert!(!strokes.is_empty(), "前提: 線が 1 本以上ある");
     let stroke_below = strokes.iter().map(|s| s.bottom).fold(f32::MIN, f32::max) - EXTENT;

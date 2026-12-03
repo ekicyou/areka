@@ -4,8 +4,9 @@
 //!
 //! | 檻 | 内容 |
 //! |---|---|
-//! | 実機の形 | 面の高さ 122・Yu Gothic UI 28 画素・4 行の最下行の作者の下線とアンカーの下線が面の中に途切れなく見える（拡大率 1.0・1.25・1.5） |
-//! | 収まらない形 | 面の高さ 119 では線が面の下端の内側に寄せて塗られる |
+//! | 実機の形 | 面の高さ 122・Yu Gothic UI 28 画素・4 行の仮名の最下行の作者の下線とアンカーの下線が面の中に途切れなく見える（拡大率 1.0・1.25・1.5） |
+//! | 収まらない形 | 最下行が `H` で面の高さ 121（字のインクは面の中・線の下端は面の外）では線が面の下端の内側に寄せて塗られる |
+//! | 寄せ | 最下行の字が面の下へはみ出して見える窓が全体を上へ寄せると、字・選択肢の当たりと帯・下線が同じ量だけ動く |
 //! | 字を変えない | 作者の下線の行で、読み戻しが下線の無い台詞と違うのは線の帯（太さ分の行）の線の右端までだけ（帯の行の線の右横も同じ） |
 //! | ベースライン | 行の原点×拡大率が整数画素でない行でも、線の上端が字（`H`）の下端の直下の装置の画素 |
 //! | 打ち消し線 | 打ち消し線の画素は下線を足しても変わらない |
@@ -34,22 +35,30 @@ use super::test_support::box_layout;
 use super::test_support::{com_world, cue, physical, render_frame, spawn_reserved_slot};
 use super::test_support::{emote, fake_resolver, first_box_key};
 use super::{TextLayerRuntime, TextSlotBinding, present_frame};
+use crate::draw::{DWriteMetrics, ResolvedFont};
+use crate::layout::{GlyphInk, GlyphMetrics};
 use crate::state::TextLayerConfig;
+use crate::writing::WritingMode;
 
 /// 実機の書体。
 const FONT: &str = "Yu Gothic UI";
 /// 実機の字の大きさ（image px）。
 const FONT_HEIGHT: f32 = 28.0;
-/// 実機の文字の面（validrect ちょうど・高さ 122）。4 行目の行の箱の下端 90＋28＝118 で 4 行入る。
+/// 実機の文字の面（validrect ちょうど・高さ 122）。4 行目の行の箱の下端 90＋28＝118 で 4 行入り、
+/// 仮名の最下行のインクも線も面の中（見える窓は寄せない・[`assert_real_shape_premise`]）。
 const REAL: (u32, u32) = (240, 122);
-/// 収まらない形: 4 行目の行の箱（下端 118）は入るが、ベースラインの直下の線は面の外へ出る高さ。
-const SHORT: (u32, u32) = (240, 119);
+/// 収まらない形: 最下行の `H` のインクは面の中（見える窓は寄せない）だが、ベースラインの直下の線は
+/// 面の外へ出る高さ（[`assert_short_shape_premise`]）。
+const SHORT: (u32, u32) = (240, 121);
 /// 4 行目の行の上端（行送り 30 の実機の値・image px）。
 const BOTTOM_LINE_TOP: f32 = 90.0;
 /// 行送り（実機の値・image px）。
 const PITCH: f32 = 30.0;
 /// 確かめる拡大率。
 const SCALES: [f32; 3] = [1.0, 1.25, 1.5];
+/// 収まらない形で、寄せた線と寄せない線の上端の行が違う拡大率。1.25 では面の物理の下端（152）と
+/// 寄せない線の下端（約 152.05）がほぼ同じで、寄せても上端の行が変わらない。
+const PULL_SCALES: [f32; 2] = [1.0, 1.5];
 /// 全部の字が見えている時刻。
 const LATE: TimePoint = TimePoint::MAX;
 /// インクとみなす α の下限（`decoration_readback_test` と同じ二値化）。
@@ -68,7 +77,7 @@ font.height,28
 }
 balloon.short
 {
-size,240,119
+size,240,121
 font.name,Yu Gothic UI
 font.height,28
 }
@@ -169,6 +178,20 @@ fn script(lines: &[&str], mark: Mark, marked: impl Fn(usize) -> bool) -> Vec<Cue
 /// 最下行だけに印を付けた 4 行の台詞。
 fn bottom(mark: Mark) -> Vec<CueCommand> {
     script(&LINES, mark, |i| i == LINES.len() - 1)
+}
+
+/// 収まらない形の台詞: 最下行だけに印を付けた `H` の 4 行（インクの下端≒ベースライン）。
+fn bottom_h(mark: Mark) -> Vec<CueCommand> {
+    script(&H_LINES, mark, |i| i == H_LINES.len() - 1)
+}
+
+/// 面 `image` の形の台詞（収まらない形は `H`・それ以外は仮名）。
+fn bottom_for(image: (u32, u32), mark: Mark) -> Vec<CueCommand> {
+    if image == SHORT {
+        bottom_h(mark)
+    } else {
+        bottom(mark)
+    }
 }
 
 /// 読み戻した面（premultiplied BGRA 密配列＋物理寸）。
@@ -390,6 +413,73 @@ fn underline_thickness() -> f32 {
     f32::from(metrics.underlineThickness) * FONT_HEIGHT / f32::from(metrics.designUnitsPerEm)
 }
 
+/// 本番の計測器（Yu Gothic UI 28）で `text` を測った基線とインクの上端・下端（行の上端から・image px）。
+fn ink(text: &str) -> GlyphInk {
+    let factory: IDWriteFactory2 =
+        dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let font = ResolvedFont::resolve(&parse_str(BALLOON, None));
+    DWriteMetrics::new(
+        &factory,
+        &font,
+        WritingMode::HorizontalTb,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics 生成")
+    .horizontal_ink(text, FONT_HEIGHT)
+}
+
+/// 実機の形の前提: 仮名の最下行のインクの下端も、ベースラインから引く線の下端も面の中
+/// （見える窓は寄せず、線も寄せない）。
+fn assert_real_shape_premise() {
+    let kana = ink(LINES[3]);
+    let ink_bottom = BOTTOM_LINE_TOP + kana.ink_bottom;
+    let stroke_bottom = BOTTOM_LINE_TOP + kana.baseline + underline_thickness();
+    let edge = REAL.1 as f32;
+    assert!(
+        ink_bottom <= edge && stroke_bottom <= edge,
+        "前提: 実機の形の最下行のインクの下端 {ink_bottom:.2} と線の下端 {stroke_bottom:.2} が面の下端 {edge} の内側"
+    );
+}
+
+/// 収まらない形の前提: 最下行の `H` のインクの下端 ≦ 面の下端 ＜ ベースラインから引く線の下端
+/// （見える窓は寄せず、線だけが面の外へ出る）。[`PULL_SCALES`] では、寄せない線の上端の行と寄せた線の
+/// 上端の行（[`pulled_top`]）が違う（寄せが効いたかを上端の行で見分けられる）。
+fn assert_short_shape_premise() {
+    let h = ink(H_LINES[3]);
+    let ink_bottom = BOTTOM_LINE_TOP + h.ink_bottom;
+    let stroke_bottom = BOTTOM_LINE_TOP + h.baseline + underline_thickness();
+    let edge = SHORT.1 as f32;
+    assert!(
+        ink_bottom <= edge && edge < stroke_bottom,
+        "前提: `H` のインクの下端 {ink_bottom:.2} ≦ 面の下端 {edge} ＜ 線の下端 {stroke_bottom:.2}"
+    );
+    for k in PULL_SCALES {
+        let unpulled = ((BOTTOM_LINE_TOP + h.baseline) * k).floor() as u32;
+        assert_ne!(
+            unpulled,
+            pulled_top(k),
+            "前提: k={k} で寄せない線と寄せた線の上端の行が同じ"
+        );
+    }
+}
+
+/// 収まらない形で面の物理の下端の内側へ寄せた線 `[下端 − 太さ×k, 下端]` の上端の行（物理）。
+fn pulled_top(k: f32) -> u32 {
+    (physical(SHORT, k).1 as f32 - underline_thickness() * k).floor() as u32
+}
+
+/// 収まらない形の作者の下線が寄せた位置: 下線の無い台詞と違う行（線の帯・半端な濃さの行を含む）が
+/// [`pulled_top`] から面の下端の画素まで（太さは保たれる）で、帯の外の字の画素は同じ。
+/// 線の行の述語（α の二値化）では、寄せた線の半端な上端の行と寄せない線を見分けられない。
+fn assert_pulled_stroke(plain: &Shot, styled: &Shot, k: f32, what: &str) {
+    assert_bottom_stroke_visible(plain, styled, k, what);
+    assert_eq!(
+        assert_only_the_stroke_differs(plain, styled, k, what),
+        (pulled_top(k), styled.h - 1),
+        "{what}: 線が面の下端の内側へ寄せた位置に塗られていない"
+    );
+}
+
 /// 最下行の線が面の中に途切れなく見えることを確かめ、線の帯（物理の行）を返す。
 ///
 /// 線の行＝最下行の字の列の左右端の全部がインクの行（字の行は字の間に隙間があるので当たらない）。
@@ -454,6 +544,7 @@ fn the_same_script_paints_the_same_pixels_twice() {
 /// 外で下線の無い台詞と 1 画素も違わない。
 #[test]
 fn real_machine_shape_bottom_row_underlines_are_inside_the_surface() {
+    assert_real_shape_premise();
     for k in SCALES {
         let plain = shoot_balloon(REAL, k, &bottom(Mark::Plain));
         let author = shoot_balloon(REAL, k, &bottom(Mark::Author));
@@ -469,26 +560,15 @@ fn real_machine_shape_bottom_row_underlines_are_inside_the_surface() {
     }
 }
 
-/// 線が面に収まらない形（面の高さ 119）では、線が面の下端の内側に寄せて塗られる。
-/// 4 行目の行の箱は面に入るので、行の数は変わらない（字の画素は線の帯の外で同じ）。
+/// 線が面に収まらない形（最下行が `H`・面の高さ 121）では、線が面の下端の内側に寄せて塗られる。
+/// 最下行のインクは面に入るので、見える窓は寄せも送りもしない（字の画素は線の帯の外で同じ）。
 #[test]
 fn a_stroke_that_does_not_fit_is_painted_inside_the_bottom_edge() {
-    let t = underline_thickness();
+    assert_short_shape_premise();
     for k in SCALES {
-        let plain = shoot_balloon(SHORT, k, &bottom(Mark::Plain));
-        let author = shoot_balloon(SHORT, k, &bottom(Mark::Author));
-        let (s0, s1) = assert_bottom_stroke_visible(&plain, &author, k, &format!("k={k}"));
-        assert_eq!(
-            s1,
-            author.h - 1,
-            "k={k}: 寄せた線は面の下端の画素まで塗られる"
-        );
-        assert!(
-            s1 + 1 - s0 >= (t * k).floor() as u32,
-            "k={k}: 寄せた線の太さ（{} 行）が保たれていない（太さ {t}）",
-            s1 + 1 - s0
-        );
-        assert_only_the_stroke_differs(&plain, &author, k, &format!("k={k}"));
+        let plain = shoot_balloon(SHORT, k, &bottom_h(Mark::Plain));
+        let author = shoot_balloon(SHORT, k, &bottom_h(Mark::Author));
+        assert_pulled_stroke(&plain, &author, k, &format!("k={k}"));
     }
 }
 
@@ -555,6 +635,8 @@ fn strikethrough_pixels_are_unchanged_by_the_painted_underline() {
 /// 見え、収まらない形では面の下端の内側に寄せて塗られる。
 #[test]
 fn box_text_surfaces_paint_the_bottom_row_underline_inside_the_surface() {
+    assert_real_shape_premise();
+    assert_short_shape_premise();
     for k in SCALES {
         let plain = shoot_box(0, k, &bottom(Mark::Plain));
         let author = shoot_box(0, k, &bottom(Mark::Author));
@@ -568,15 +650,14 @@ fn box_text_surfaces_paint_the_bottom_row_underline_inside_the_surface() {
         let anchor = shoot_box(0, k, &bottom(Mark::Anchor));
         assert_bottom_stroke_visible(&plain, &anchor, k, &format!("箱 アンカー k={k}"));
 
-        let plain = shoot_box(1, k, &bottom(Mark::Plain));
-        let author = shoot_box(1, k, &bottom(Mark::Author));
+        let plain = shoot_box(1, k, &bottom_h(Mark::Plain));
+        let author = shoot_box(1, k, &bottom_h(Mark::Author));
         assert_eq!(
             (author.w, author.h),
             physical(SHORT, k),
             "箱の面の寸（前提）"
         );
-        let (_, s1) = assert_bottom_stroke_visible(&plain, &author, k, &format!("箱 寄せ k={k}"));
-        assert_eq!(s1, author.h - 1, "箱 k={k}: 寄せた線は面の下端の画素まで");
+        assert_pulled_stroke(&plain, &author, k, &format!("箱 寄せ k={k}"));
     }
 }
 
@@ -586,17 +667,21 @@ fn box_text_surfaces_paint_the_bottom_row_underline_inside_the_surface() {
 /// 描き替えの範囲の外に出た線の画素が塗られずに残る。行の原点×拡大率が整数画素でない拡大率
 /// （1.25・1.5）で、寄せない形（実機の形）と寄せる形（収まらない形）の両方を確かめる。
 /// 行の描き替えの範囲（字の箱＋実測のはみ出し＋ガード 1 image px）が線を覆うので、違いは出ない。
+/// 収まらない形の作者の下線では、1 フレームで描いた面の線が寄せた位置にあることも確かめる（寄せが効かないまま
+/// 両方の面が同じでも緑にならない）。
 /// 較正: 描き替えの範囲のはみ出しを 0 にする欠陥を仕込むと、k=1.25 の実機の形で線の行（150・151）
 /// だけが違って赤になる（この檻は範囲の外に出た線を見逃さない）。
 #[test]
 fn revealing_the_bottom_row_frame_by_frame_paints_the_same_pixels_as_one_frame() {
     /// 1 フレームの刻み（1 字の出る間隔と同じ）。
     const STEP: TimeSpan = ms(50);
+    assert_real_shape_premise();
+    assert_short_shape_premise();
     for k in [1.25, 1.5] {
         for image in [REAL, SHORT] {
             for mark in [Mark::Author, Mark::Anchor] {
                 let what = format!("k={k} 面 {image:?} {mark:?}");
-                let (cues, end) = timed(&bottom(mark));
+                let (cues, end) = timed(&bottom_for(image, mark));
                 let frames: Vec<TimePoint> = (1..=end
                     .as_ticks()
                     .unsigned_abs()
@@ -605,6 +690,10 @@ fn revealing_the_bottom_row_frame_by_frame_paints_the_same_pixels_as_one_frame()
                     .map(|i| TimePoint::ZERO + STEP.mul_div(i, 1))
                     .collect();
                 let whole = shoot_frames(image, k, &cues, &[LATE]);
+                if image == SHORT && matches!(mark, Mark::Author) {
+                    let plain = shoot_balloon(SHORT, k, &bottom_h(Mark::Plain));
+                    assert_pulled_stroke(&plain, &whole, k, &what);
+                }
                 // 較正: 最下行の途中の時刻の面は最後の面と違う（最下行が何フレームかに分けて出る）。
                 let midway = shoot_frames(
                     image,
@@ -626,6 +715,103 @@ fn revealing_the_bottom_row_frame_by_frame_paints_the_same_pixels_as_one_frame()
                     diff_rows(&whole, &progressive)
                 );
             }
+        }
+    }
+}
+
+// ──────────────────────────── 寄せ
+
+/// 寄せの檻の面: 字・2 行目の選択肢の帯・最下行の下線の位置と、選択肢の当たりの上端（物理 px）。
+struct SlidShot {
+    glyph_top: u32,
+    band_top: u32,
+    stroke_top: u32,
+    hit_top: f32,
+}
+
+/// 実機の形の普通のバルーンへ、2 行目が選択肢・最下行が `last` の 4 行を流して提示する。
+/// 下線（最下行の作者の下線）と強調（選択肢の hover）を足した面と足さない面の違いで位置を読む。
+fn shoot_slid(k: f32, last: &str) -> SlidShot {
+    let lines = [LINES[0], LINES[1], LINES[2], last];
+    let shot = |mark: Mark, hover: bool| {
+        let mut commands = script(&lines, mark, |i| i == 3);
+        commands[2] = CueCommand::Choice {
+            id: "OnPick".to_owned(),
+            text: LINES[1].to_owned(),
+            references: Vec::new(),
+        };
+        with_slot(|world, (window, slot)| {
+            let actor = ActorKey::from("0");
+            let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+            rt.register_actor_binding(
+                actor.clone(),
+                TextSlotBinding::new(slot, window, k, physical(REAL, k), REAL),
+                &parse_str(BALLOON, None),
+            );
+            apply(&mut rt, &commands);
+            if hover {
+                rt.inject_choice_hover(&actor, Some(0));
+            }
+            present(&mut rt, world);
+            let rows = rt.choice_hit_rows(&actor);
+            assert_eq!(rows.len(), 1, "k={k} {last}: 選択肢の当たりが 1 行（前提）");
+            let hit_top = rows[0].rect.top;
+            let surface = rt.surface(&actor).expect("装着済みの面");
+            let (w, h) = surface.size();
+            let shot = Shot {
+                bytes: surface.read_back(world).expect("read_back"),
+                w,
+                h,
+            };
+            (shot, hit_top)
+        })
+    };
+    let (plain, hit_top) = shot(Mark::Plain, false);
+    let (author, _) = shot(Mark::Author, false);
+    let (hovered, _) = shot(Mark::Plain, true);
+    let glyph_top = (0..plain.h)
+        .find(|&y| (0..plain.w).any(|x| plain.is_ink(x, y)))
+        .expect("字がある");
+    SlidShot {
+        glyph_top,
+        band_top: diff_rows(&plain, &hovered)[0],
+        stroke_top: band(&diff_rows(&plain, &author), &format!("k={k} {last} 下線")).0,
+        hit_top,
+    }
+}
+
+/// 最下行の字の下の部分が面の下へはみ出すと、見える窓は全体をはみ出した分だけ上へ寄せる。
+/// そのとき字・選択肢の当たり・選択肢の帯・下線は、寄せない台詞（最下行が仮名）と比べて
+/// 同じ量（はみ出した量×拡大率を装置の画素へ切り上げた量）だけ上へ動く。
+#[test]
+fn sliding_the_window_moves_glyphs_choice_hits_bands_and_underlines_together() {
+    const DESCENDING: &str = "たgy";
+    assert_real_shape_premise();
+    let overshoot = BOTTOM_LINE_TOP + ink(DESCENDING).ink_bottom - REAL.1 as f32;
+    assert!(
+        overshoot > 0.0,
+        "前提: `{DESCENDING}` の最下行が面の下へはみ出す（{overshoot:.2}）"
+    );
+    for k in [1.0, 1.5] {
+        let still = shoot_slid(k, LINES[3]);
+        let slid = shoot_slid(k, DESCENDING);
+        let hit = still.hit_top - slid.hit_top;
+        assert_eq!(
+            hit,
+            (overshoot * k).ceil(),
+            "k={k}: 当たりの寄せ {hit:.2} がはみ出した量 {:.2} の切り上げと違う",
+            overshoot * k
+        );
+        for (what, a, b) in [
+            ("字", still.glyph_top, slid.glyph_top),
+            ("選択肢の帯", still.band_top, slid.band_top),
+            ("下線", still.stroke_top, slid.stroke_top),
+        ] {
+            let moved = a as f32 - b as f32;
+            assert!(
+                (moved - hit).abs() <= 1.0,
+                "k={k}: {what}の寄せ {moved}（{a}→{b}）が当たりの寄せ {hit:.2} と違う"
+            );
         }
     }
 }

@@ -13,7 +13,7 @@ use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::CapturedEvent;
-use wintf::ecs::OwnSurface;
+use wintf::ecs::{Arrangement, OwnSurface};
 
 use super::region_collapse_tests::{
     COLLAPSED_BALLOON, HEALTHY_BALLOON, IMAGE, SHELL_COLLAPSED, SHELL_HEALTHY, SHELL_IMAGE, model,
@@ -23,6 +23,7 @@ use super::test_support::{
     first_box_key, geo_model, opaque_count, read_back, text, window_children,
 };
 use super::{TextLayerRuntime, TextSlotBinding, present_frame};
+use crate::place::PlaceKey;
 use crate::state::TextLayerConfig;
 
 /// 装着の記録の文（1 文字も変えない）。
@@ -203,4 +204,105 @@ fn a_collapsed_box_is_not_drawn_nor_shown_and_recovery_reattaches() {
     );
     assert!(rt.surface_at(&first_box_key(&rt)).is_some());
     assert_eq!(rt.shown_boxes(&scope0).len(), 1);
+}
+
+/// 描いた actor を登録の口で別の差し込み口へ付け替えて提示すると、古い差し込み口に文字の部品が残らず
+/// 新しい差し込み口に描かれ、作り直しの `warn!` が 1 件だけ出る。次の提示では繰り返さない。
+#[test]
+fn rebinding_a_drawn_actor_to_another_slot_moves_the_text() {
+    let (mut world, window, old) = com_world();
+    let new = add_child_slot(&mut world, window, "emo-text-layer-slot-1");
+    let actor = ActorKey::from("1");
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.apply_cue(&cue("1", ms(0), CueCommand::Text("あいう".into())));
+    rt.register_actor_binding(
+        actor.clone(),
+        TextSlotBinding::new(old, window, 1.0, IMAGE, IMAGE),
+        &model(HEALTHY_BALLOON),
+    );
+    present_frame(&mut rt, &mut world, at_ms(1000)).expect("描く");
+    assert!(world.get::<OwnSurface>(old).is_some(), "描いた前提");
+
+    let resolved = rt.layout_input[&PlaceKey::balloon(&actor)].clone();
+    rt.register_actor(
+        actor.clone(),
+        TextSlotBinding::new(new, window, 1.0, IMAGE, IMAGE),
+        resolved,
+    );
+    let (_, events) = capture_checked(|| {
+        present_frame(&mut rt, &mut world, at_ms(2000)).expect("付け替えた次の提示");
+    });
+    let warns: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN)
+        .collect();
+    assert_eq!(warns.len(), 1, "作り直しの警告は 1 件: {events:?}");
+    assert_eq!(
+        warns[0].field("old_slot"),
+        Some(format!("{old:?}").as_str())
+    );
+    assert_eq!(
+        warns[0].field("new_slot"),
+        Some(format!("{new:?}").as_str())
+    );
+    assert!(
+        world.get::<OwnSurface>(old).is_none() && window_children(&world, old).is_empty(),
+        "古い差し込み口に前の字の部品が残っている"
+    );
+    assert!(
+        world.get::<OwnSurface>(new).is_some(),
+        "新しい差し込み口に付かない"
+    );
+    let bytes = read_back(&rt, &mut world, &actor);
+    assert!(opaque_count(&bytes) > 0, "新しい差し込み口に字が描かれない");
+
+    quiet(|| {
+        present_frame(&mut rt, &mut world, at_ms(3000)).expect("次の提示");
+    });
+}
+
+/// 近い辺（左・上）が画像の外へ解けるバルーンは、文字の面の位置と面の中の選択肢の当たり行の矩形が、
+/// 切った値（0）から作られて互いに一致する。同じ領域を 0 で書いたバルーンと位置も矩形も同じ。
+#[test]
+fn near_edges_outside_the_image_place_the_surface_and_hit_rows_from_the_clipped_zero() {
+    const OUTSIDE: &str =
+        "validrect.left,-130\nvalidrect.top,-100\nvalidrect.right,-10\nvalidrect.bottom,-10\n";
+    const AT_ZERO: &str =
+        "validrect.left,0\nvalidrect.top,0\nvalidrect.right,-10\nvalidrect.bottom,-10\n";
+    let draw = |source: &str| {
+        let (mut world, window, slot) = com_world();
+        let actor = ActorKey::from("1");
+        let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+        rt.apply_cue(&choice_cue("1", ms(0), "OnYes", "はい", &["r0"]));
+        rt.register_actor_binding(
+            actor.clone(),
+            TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE),
+            &model(source),
+        );
+        present_frame(&mut rt, &mut world, at_ms(5000)).expect("描く");
+        let arrangement = world.get::<Arrangement>(slot).expect("配置");
+        let placed = (
+            (arrangement.offset.x, arrangement.offset.y),
+            (arrangement.size.width, arrangement.size.height),
+        );
+        (placed, rt.choice_hit_rows(&actor).to_vec())
+    };
+
+    let (placed, rows) = draw(OUTSIDE);
+
+    assert_eq!(
+        placed,
+        ((0.0, 0.0), (90.0, 70.0)),
+        "面の位置と寸が切った値でない"
+    );
+    assert!(!rows.is_empty(), "当たり行がある前提");
+    assert!(
+        rows.iter().all(|r| r.rect.left >= 0.0 && r.rect.top >= 0.0),
+        "当たり行が面の外（画像の外）へ出ている: {rows:?}"
+    );
+    assert_eq!(
+        (placed, rows),
+        draw(AT_ZERO),
+        "0 で書いた領域と面も当たりも違う"
+    );
 }

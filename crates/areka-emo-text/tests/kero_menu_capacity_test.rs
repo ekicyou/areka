@@ -571,3 +571,70 @@ fn legacy_pitch_metrics_reproduces_the_dropped_first_line() {
         "正典の行送り（30）ではスクロールしない"
     );
 }
+
+// ══ テスト 6: 最下行のインクの越えを、最上行の余地で受けて 1 行も送らない ═══
+
+/// 解いた実物のバルーンへ `rows` 行（最上行は日本語の台詞・最下行は `bottom`）を実経路で並べ、
+/// 行列と見える窓と最下行のインクの越え・最上行の余地を返す。
+fn window_with_bottom(
+    overlay: &str,
+    image: (u32, u32),
+    rows: usize,
+    bottom: &str,
+) -> (
+    Vec<PositionedLine>,
+    areka_emo_text::layout::VisibleWindow,
+    f32,
+    f32,
+) {
+    let model = merged_model(overlay);
+    let resolved = ResolvedBalloonText::resolve(&model, image);
+    assert_real_font_present();
+    let body = format!("{}{bottom}", "今日はいい天気\n".repeat(rows - 1));
+    let lines = support::fixture::lay_out(&resolved, &support::fixture::glyph_items(&body));
+    assert_eq!(lines.len(), rows, "{rows} 行に並ぶ");
+    let window = LayoutEngine::visible_window(&lines, &resolved.region, resolved.mode);
+    let last = &lines[rows - 1];
+    let overshoot = last.rect.bottom + last.ink_overhang - resolved.region.bottom();
+    let room = lines[0].rect.top + lines[0].ink_top_inset - resolved.region.top();
+    (lines, window, overshoot, room)
+}
+
+/// 本体側 4 行・相方側 3 行は、`g`・`y` の最下行でも先頭の行を送らず、窓全体を上へ寄せるだけで済む。
+/// 仮名だけの最下行は寄せもしない。
+#[test]
+fn bottom_row_ink_overshoot_slides_without_advancing_on_shipped_balloons() {
+    for (side, overlay, image, rows) in [
+        ("本体側", SAKURA_OVERLAY, SAKURA_IMAGE_SIZE, 4),
+        ("相方側", KERO_OVERLAY, KERO_IMAGE_SIZE, 3),
+    ] {
+        let (_, kana, kana_over, _) = window_with_bottom(overlay, image, rows, "あいうえお");
+        assert_eq!(
+            (kana.first_visible_line, kana.block_offset),
+            (0, 0.0),
+            "{side}: 仮名だけの最下行は送りも寄せもしない（越え {kana_over:+.2}）"
+        );
+
+        let (lines, gy, over, room) = window_with_bottom(overlay, image, rows, "gy");
+        println!(
+            "[{side}] 越え {over:+.2}・最上行の余地 {room:.2}・先頭可視行 {}・オフセット {}・行の上端 {:?}",
+            gy.first_visible_line,
+            gy.block_offset,
+            line_tops(&lines)
+        );
+        assert!(
+            over > 0.0,
+            "{side}: g・y の最下行は領域の下端を越える（越え {over:+.2}）"
+        );
+        assert_eq!(
+            gy.first_visible_line, 0,
+            "{side}: 先頭の行を送らない（越え {over:+.2}・余地 {room:.2}・オフセット {}）",
+            gy.block_offset
+        );
+        assert_eq!(
+            gy.block_offset,
+            -over.ceil(),
+            "{side}: 窓全体を越えの分（拡大率 1.0 の画素へ切り上げ）だけ上へ寄せる（越え {over:+.2}）"
+        );
+    }
+}

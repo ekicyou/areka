@@ -2428,6 +2428,7 @@ note = """
 areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の region と areka-emo-present の balloon が文字を置ける範囲の 4 辺として使う。
 担当 spec は areka-P0-balloon-parse——同 spec の brief はモデル化する欄を `windowposition`・`origin`・`wordwrappoint`・`validrect`・`font` 系と名前で数え上げており、その並びに `validrect` が入っている。
 束: 吹き出しの中の文字の置き場所・正典どおりに動く（先に要る仕組み: バルーンの文字描画）。束の順位: 64——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+画像の外へ解けたとき（マイナス座標を画像の右下からの相対で解いた結果が負になるなど）は、画像の端（0）に切って使う。切ったときは areka-emo-text の `warn_clipped_near_edges` が辺ごとに `warn!` を 1 件出す（キー・解けた値・画像の大きさ）。
 """
 
 [entry."ukadoc:descript_balloon:validrect.right_2c_5ea7_6a19_20_2a1:1"]
@@ -2456,6 +2457,7 @@ note = """
 areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の region と areka-emo-present の balloon が文字を置ける範囲の 4 辺として使う。
 担当 spec は areka-P0-balloon-parse——同 spec の brief はモデル化する欄を `windowposition`・`origin`・`wordwrappoint`・`validrect`・`font` 系と名前で数え上げており、その並びに `validrect` が入っている。
 束: 吹き出しの中の文字の置き場所・正典どおりに動く（先に要る仕組み: バルーンの文字描画）。束の順位: 64——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+画像の外へ解けたとき（マイナス座標を画像の右下からの相対で解いた結果が負になるなど）は、画像の端（0）に切って使う。切ったときは areka-emo-text の `warn_clipped_near_edges` が辺ごとに `warn!` を 1 件出す（キー・解けた値・画像の大きさ）。
 """
 
 [entry."ukadoc:descript_balloon:vertical_2c0_2f1:1"]

@@ -102,7 +102,7 @@ use areka_sakura::contract::ActorKey;
 
 use crate::cursor_tag::{CursorAxis, CursorBasis, CursorWarnGuard};
 use crate::look::{GlyphStyles, StyleId, TextLook};
-use crate::region::TextRegion;
+use crate::region::{ImagePx, PhysicalPx, ScaleContract, TextRegion};
 use crate::segment::SegmentPlan;
 use crate::state::{TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
@@ -119,7 +119,7 @@ mod styled;
 mod scan;
 
 use line_ops::{resolve_cursor_component, segment_advance_sum};
-use styled::{LineHeights, glyph_style_advance, line_pitch_of};
+use styled::{LineHeights, fill_line_ink, glyph_style_advance, line_pitch_of};
 
 /// グリフ送りの注入点（metrics 依存の唯一の口）。
 ///
@@ -188,6 +188,33 @@ pub trait GlyphMetrics {
     fn horizontal_char_box_top(&self, _font_height: f32) -> f32 {
         0.0
     }
+
+    /// 横書きの字（クラスタ 1 つ）の基線・インクの上端・インクの下端（行の箱の上端から・image px）。
+    ///
+    /// 既定の答えはインク 0（基線とインクの下端は em の箱の下端・インクの上端は箱の上端）。
+    fn horizontal_ink(&self, _text: &str, font_height: f32) -> GlyphInk {
+        GlyphInk {
+            baseline: font_height,
+            ink_top: 0.0,
+            ink_bottom: font_height,
+        }
+    }
+
+    /// 見た目込みの横書きの字の基線とインクの上端・下端（既定は大きさだけ見て [`GlyphMetrics::horizontal_ink`] へ委ねる）。
+    fn horizontal_ink_styled(&self, text: &str, look: &TextLook) -> GlyphInk {
+        self.horizontal_ink(text, look.height)
+    }
+}
+
+/// 横書きの字 1 つを単独の行に置いたときの基線とインクの上端・下端（行の箱の上端から・image px）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlyphInk {
+    /// 行の箱の上端から基線まで。
+    pub baseline: f32,
+    /// 行の箱の上端からインクの上端まで。
+    pub ink_top: f32,
+    /// 行の箱の上端からインクの下端まで。
+    pub ink_bottom: f32,
 }
 
 /// [`GlyphMetrics::vertical_em_box_left`] の既定の実装の式（列の箱の真ん中に em の箱を置く・
@@ -277,6 +304,10 @@ pub struct PositionedLine {
     pub rect: LineRect,
     /// 行内のグリフ列（行内軸位置の昇順・配置は空の行を出さないので空でない）。
     pub glyphs: Vec<PositionedGlyph>,
+    /// 字のインクの下端が行矩形の下端より外にある量（0 以上・縦書きは 0）。
+    pub ink_overhang: f32,
+    /// 行矩形の上端から字のインクの上端までの量（0 以上・縦書きは 0）。
+    pub ink_top_inset: f32,
 }
 
 /// スクロール可視窓（先頭可視行＋ブロック軸オフセット）。
@@ -406,11 +437,28 @@ impl LayoutEngine {
     /// 送り出されて最新の 1 行だけが残る。冒頭に空きの無い入力では
     /// `near(&lines[0])` が描画範囲の開始側に等しく、値は旧規則（スキップした行の位置差）と
     /// 一致する。全行超過でも最新行へ飽和する（最新行は常に可視・行を失わない）。
+    /// 横書きはその後、最新行の字のインクの下端（[`PositionedLine::ink_overhang`]）が
+    /// validrect.bottom を越えた分だけ窓全体を上へ寄せる。寄せると先頭可視行のインクの上端
+    /// （[`PositionedLine::ink_top_inset`]）が validrect.top より上に出るときは、寄せずに 1 行先へ
+    /// 進めてそこで寄せ直す。寄せは拡大率 1.0 の装置の画素へ切り上げる（拡大率を渡すのは
+    /// [`visible_window_scaled`](Self::visible_window_scaled)）。
     /// 失敗経路なし（全入力で値を返す純関数）。
     pub fn visible_window(
         lines: &[PositionedLine],
         region: &TextRegion,
         mode: WritingMode,
+    ) -> VisibleWindow {
+        Self::visible_window_scaled(lines, region, mode, &ScaleContract::new(1.0, None))
+    }
+
+    /// 拡大率 `contract` で描くときの見える窓（[`visible_window`](Self::visible_window) と同じ決め方）。
+    /// 最下行のインクの寄せは、描く段が送りの量を装置の画素へ丸めて確定しても戻らないよう、寄せた
+    /// 位置を装置の画素の境へ上向きに切り上げ、最上行のインクの上端の確かめもその切り上げた量で行う。
+    pub fn visible_window_scaled(
+        lines: &[PositionedLine],
+        region: &TextRegion,
+        mode: WritingMode,
+        contract: &ScaleContract,
     ) -> VisibleWindow {
         let Some(last) = lines.last() else {
             return VisibleWindow {
@@ -427,30 +475,80 @@ impl LayoutEngine {
             WritingMode::VerticalLr => (|l| l.rect.left, |l| l.rect.right, region.right()),
         };
         let last_far = far(last);
-        if last_far <= boundary {
-            // あふれ非発火（境界ちょうどは「超えていない」——正準表は > 判定）。
-            return VisibleWindow {
-                first_visible_line: 0,
-                block_offset: 0.0,
-            };
-        }
-        let origin = Self::block_origin(region, mode);
-        // 行単位スクロール: 最新行が収まる最小スキップ数を探す（全行超過は最新行へ飽和）。
-        let first_visible_line = lines
-            .iter()
-            .position(|line| last_far - (near(line) - origin) <= boundary)
-            .unwrap_or(lines.len() - 1);
-        let block_offset = Self::block_offset_at(&lines[first_visible_line], region, mode);
-        tracing::debug!(
-            ?mode,
-            first_visible_line,
-            block_offset,
-            total_lines = lines.len(),
-            "あふれ発火——スクロール可視窓を決定した（行単位・即時）"
-        );
+        // 境界ちょうどは「超えていない」——正準表は > 判定。
+        let (first_visible_line, block_offset) = if last_far <= boundary {
+            (0, 0.0)
+        } else {
+            let origin = Self::block_origin(region, mode);
+            // 行単位スクロール: 最新行が収まる最小スキップ数を探す（全行超過は最新行へ飽和）。
+            let first_visible_line = lines
+                .iter()
+                .position(|line| last_far - (near(line) - origin) <= boundary)
+                .unwrap_or(lines.len() - 1);
+            let block_offset = Self::block_offset_at(&lines[first_visible_line], region, mode);
+            tracing::debug!(
+                ?mode,
+                first_visible_line,
+                block_offset,
+                total_lines = lines.len(),
+                "あふれ発火——スクロール可視窓を決定した（行単位・即時）"
+            );
+            (first_visible_line, block_offset)
+        };
+        let (first_visible_line, block_offset) = if mode == WritingMode::HorizontalTb {
+            Self::slide_ink_inside(lines, region, contract, (first_visible_line, block_offset))
+        } else {
+            (first_visible_line, block_offset)
+        };
         VisibleWindow {
             first_visible_line,
             block_offset,
+        }
+    }
+
+    /// 横書きの見える窓を、最下行の字のインクが下の境界を越えた分だけ上へ寄せる（装置の画素へ切り上げる）。
+    /// 寄せると先頭の行の字のインクの上端が上の境界より上に出るなら、寄せずに 1 行先へ進めて
+    /// その位置で寄せ直す。進める行が無ければ寄せない窓を返す。
+    fn slide_ink_inside(
+        lines: &[PositionedLine],
+        region: &TextRegion,
+        contract: &ScaleContract,
+        mut window: (usize, f32),
+    ) -> (usize, f32) {
+        let Some(last) = lines.last() else {
+            return window;
+        };
+        loop {
+            let (first, offset) = window;
+            // インクの下がりの分までに留める: 行の矩形がもう越えている飽和の窓を、行の矩形の分まで
+            // 寄せ直さない（既定の計測器では下がりが 0 で、窓は 1 ビットも変わらない）。
+            let need = (last.rect.bottom + last.ink_overhang + offset - region.bottom())
+                .min(last.ink_overhang)
+                .max(0.0);
+            if need <= 0.0 {
+                return window;
+            }
+            // 描く段は送りの量を装置の画素へ丸めて確定する（`ScrollPlanner::resolve_position`）ので、
+            // 端数のままだと丸めが寄せを戻して字の下の部分が欠ける。
+            let device = contract.to_physical(ImagePx(offset - need)).0.floor();
+            let slid = contract.to_image(PhysicalPx(device)).0;
+            let top = &lines[first];
+            if top.rect.top + top.ink_top_inset + slid >= region.top() {
+                tracing::debug!(
+                    first_visible_line = first,
+                    slide = offset - slid,
+                    "最下行のインクが境界を越えた——見える窓を上へ寄せた"
+                );
+                return (first, slid);
+            }
+            let next = first + 1;
+            if next >= lines.len() {
+                return window;
+            }
+            window = (
+                next,
+                Self::block_offset_at(&lines[next], region, WritingMode::HorizontalTb),
+            );
         }
     }
 

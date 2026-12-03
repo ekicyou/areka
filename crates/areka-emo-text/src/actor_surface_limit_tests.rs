@@ -63,7 +63,7 @@ fn runtime(
     rt.register_actor(
         ActorKey::from("0"),
         TextSlotBinding::new(slot, window, k, physical(image, k), image),
-        ResolvedBalloonText::resolve(model, IMAGE),
+        ResolvedBalloonText::resolve(model, image),
     );
     rt
 }
@@ -102,14 +102,15 @@ fn over_limit_surface_logs_once_in_ten_frames() {
     let (mut world, _, _) = com_world();
     let actor = ActorKey::from("0");
     let cues = [cue("0", ms(0), CueCommand::Text("あ".into()))];
-    // 一辺が x だけ越える・y だけ越える・一辺は内で面積だけ越える（左と上へ大きく負の validrect）。
+    // 一辺が x だけ越える・y だけ越える・一辺は内で面積だけ越える画像（面は画像で切るので画像の大きさが面の上限）。
     let cases = [
-        ("x", ValidRect::new(None, None, Some(-100_000), None)),
-        ("y", ValidRect::new(Some(-100_000), None, None, None)),
-        ("area", ValidRect::new(Some(-6000), None, Some(-6000), None)),
+        ("x", (20_000, 100)),
+        ("y", (100, 20_000)),
+        ("area", (6000, 6000)),
     ];
-    for (name, vr) in &cases {
-        let mut rt = runtime(&mut world, &cues, &model(*vr, None), IMAGE, 1.0);
+    for (name, image) in &cases {
+        let vr = ValidRect::new(None, None, None, None);
+        let mut rt = runtime(&mut world, &cues, &model(vr, None), *image, 1.0);
         let (results, events) = capture(|| {
             (0..10)
                 .map(|i| present_frame(&mut rt, &mut world, at_ms(1000 + 100 * i)))
@@ -440,8 +441,8 @@ font.height,40",
 fn remembered_surface_failure_is_retried_after_wuc_or_device_recreation() {
     let (mut world, _, _) = com_world();
     let cues = [cue("0", ms(0), CueCommand::Text("あ".into()))];
-    let vr = ValidRect::new(None, None, Some(-100_000), None);
-    let mut rt = runtime(&mut world, &cues, &model(vr, None), IMAGE, 1.0);
+    let vr = ValidRect::new(None, None, None, None);
+    let mut rt = runtime(&mut world, &cues, &model(vr, None), (20_000, 100), 1.0);
     let mut count = |world: &mut bevy_ecs::prelude::World| {
         let (_, events) = capture_alive(|| {
             for i in 0..3 {

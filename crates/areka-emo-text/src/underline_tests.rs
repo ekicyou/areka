@@ -30,20 +30,14 @@ fn rect(left: f32, top: f32, right: f32, bottom: f32) -> StrokeRect {
 /// 横書き（左から右）: 上端＝ベースライン（offset は使わない）・原点から右へ幅・太さのまま。
 #[test]
 fn horizontal_ltr_top_sits_on_the_baseline_and_runs_right() {
-    let r = stroke_rect(
-        &raw(ReadingAxis::LeftToRight, (5.0, 24.0), 3.5),
-        (10.0, 100.0),
-    );
+    let r = stroke_rect(&raw(ReadingAxis::LeftToRight, (15.0, 124.0), 3.5));
     assert_eq!(r, rect(15.0, 124.0, 95.0, 126.0));
 }
 
 /// 横書き（右から左）: 上端＝ベースライン・原点は線の左端で、右へ幅。
 #[test]
 fn horizontal_rtl_top_sits_on_the_baseline_and_runs_right_from_the_origin() {
-    let r = stroke_rect(
-        &raw(ReadingAxis::RightToLeft, (10.0, 24.0), 3.5),
-        (10.0, 100.0),
-    );
+    let r = stroke_rect(&raw(ReadingAxis::RightToLeft, (20.0, 124.0), 3.5));
     assert_eq!(r, rect(20.0, 124.0, 100.0, 126.0));
 }
 
@@ -51,10 +45,7 @@ fn horizontal_rtl_top_sits_on_the_baseline_and_runs_right_from_the_origin() {
 #[test]
 fn horizontal_ignores_offset_for_every_line() {
     for offset in [-4.0, 0.0, 2.25, 7.0] {
-        let r = stroke_rect(
-            &raw(ReadingAxis::LeftToRight, (0.0, 30.0), offset),
-            (0.0, 0.0),
-        );
+        let r = stroke_rect(&raw(ReadingAxis::LeftToRight, (0.0, 30.0), offset));
         assert_eq!(r.top, 30.0, "offset {offset}");
         assert_eq!(r.bottom, 32.0, "offset {offset}");
     }
@@ -65,16 +56,10 @@ fn horizontal_ignores_offset_for_every_line() {
 /// 幅は原点から下へ伸びる。offset は使う（位置は DirectWrite のまま）。
 #[test]
 fn vertical_rotates_dwrite_geometry_clockwise() {
-    let r = stroke_rect(
-        &raw(ReadingAxis::TopToBottom, (14.0, 3.0), 3.5),
-        (100.0, 10.0),
-    );
+    let r = stroke_rect(&raw(ReadingAxis::TopToBottom, (114.0, 13.0), 3.5));
     assert_eq!(r, rect(108.5, 13.0, 110.5, 93.0));
     // offset が負（字の右側）でも同じ写し方。
-    let r = stroke_rect(
-        &raw(ReadingAxis::TopToBottom, (14.0, 3.0), -6.0),
-        (100.0, 10.0),
-    );
+    let r = stroke_rect(&raw(ReadingAxis::TopToBottom, (114.0, 13.0), -6.0));
     assert_eq!(r, rect(118.0, 13.0, 120.0, 93.0));
 }
 

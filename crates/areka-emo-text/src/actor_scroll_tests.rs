@@ -16,6 +16,7 @@ use super::test_support::{choice_cue, com_world, cue, geo_model};
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::layout::{FixedMetrics, VisibleWindow};
 use crate::place::PlaceKey;
+use crate::region::ScaleContract;
 use crate::scroll_marker::{
     PlaceScroll, ScrollChange, ScrollDir, StopReason, WheelLines, marker_visibility, window_for,
 };
@@ -90,7 +91,13 @@ fn manual_scroll() -> PlaceScroll {
         .arrange_for_test(&place, &FixedMetrics, DONE)
         .expect("行の列");
     let mut s = PlaceScroll::default();
-    window_for(&lines, &resolved.region, resolved.mode, &mut s);
+    window_for(
+        &lines,
+        &resolved.region,
+        resolved.mode,
+        &mut s,
+        &ScaleContract::new(1.0, None),
+    );
     assert_eq!(s.step(ScrollDir::Older, 2), ScrollChange::Started);
     s
 }

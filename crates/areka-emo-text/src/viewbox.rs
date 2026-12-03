@@ -24,6 +24,8 @@
 //!   丸めは `f32::round`（round half away from zero）→ `as i32`。
 //! - 不変条件 `|committed − pos| ≤ 0.5`（`|pos| ≤ i32::MAX` の間・越えると `as i32` が飽和する）。
 //!   k=1.0 では行 pitch が整数（`ceil` 由来）ゆえ行単位 `block_offset` が整数で `committed == pos`。
+//!   最下行のインクの寄せ（[`LayoutEngine::visible_window_scaled`](crate::layout::LayoutEngine::visible_window_scaled)）は
+//!   寄せた位置を装置の画素の境に置くので、この丸めで寄せが戻ることはない。
 //!
 //! ## 座標契約点／補間シーム
 //!

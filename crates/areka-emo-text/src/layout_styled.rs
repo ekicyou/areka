@@ -14,7 +14,7 @@ use crate::region::TextRegion;
 use crate::state::TextItem;
 use crate::writing::WritingMode;
 
-use super::{GlyphMetrics, LayoutEngine, PositionedLine, WrapPlan};
+use super::{GlyphInk, GlyphMetrics, LayoutEngine, PositionedLine, WrapPlan};
 
 impl LayoutEngine {
     /// 装飾（グリフ序数 → 見た目）つきの配置。装飾を持つ台本の唯一の入口で、
@@ -77,6 +77,49 @@ pub(super) fn glyph_style_advance(
                 (id, metrics.advance_styled(text, look), look.height)
             }
         },
+    }
+}
+
+/// 1 文字ぶんのインク。見た目の引き方は [`glyph_style_advance`] と同じ。
+fn glyph_style_ink(
+    text: &str,
+    ordinal: usize,
+    font_height: f32,
+    metrics: &dyn GlyphMetrics,
+    styles: Option<&GlyphStyles<'_>>,
+) -> GlyphInk {
+    let text = crate::inline_marker::stand_in(text);
+    match styles {
+        Some(s) if s.id_of(ordinal) != StyleId::DEFAULT => {
+            metrics.horizontal_ink_styled(text, s.look_of(ordinal))
+        }
+        _ => metrics.horizontal_ink(text, font_height),
+    }
+}
+
+/// 横書きの行ごとに [`PositionedLine::ink_overhang`] と [`PositionedLine::ink_top_inset`] を埋める。
+///
+/// 字ごとの模型: 行の基線＝字の基線の最大、下がり＝字の「インクの下端−基線」の最大、
+/// 上がり＝字の「基線−インクの上端」の最大。
+pub(super) fn fill_line_ink(
+    lines: &mut [PositionedLine],
+    font_height: f32,
+    metrics: &dyn GlyphMetrics,
+    styles: Option<&GlyphStyles<'_>>,
+) {
+    let mut ordinal = 0;
+    for line in lines {
+        let (mut baseline, mut descent, mut rise) = (f32::MIN, f32::MIN, f32::MIN);
+        for glyph in &line.glyphs {
+            let ink = glyph_style_ink(&glyph.text, ordinal, font_height, metrics, styles);
+            ordinal += 1;
+            baseline = baseline.max(ink.baseline);
+            descent = descent.max(ink.ink_bottom - ink.baseline);
+            rise = rise.max(ink.baseline - ink.ink_top);
+        }
+        let height = line.rect.bottom - line.rect.top;
+        line.ink_overhang = (baseline + descent - height).max(0.0);
+        line.ink_top_inset = (baseline - rise).max(0.0);
     }
 }
 

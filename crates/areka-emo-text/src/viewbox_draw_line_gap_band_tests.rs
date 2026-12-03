@@ -22,7 +22,9 @@ use crate::draw::{
     DWriteMetrics, FontCatalog, ResolvedFont, create_line_layout, create_text_format,
     measure_font_metrics,
 };
-use crate::layout::{FixedMetrics, GlyphMetrics, LayoutEngine, WrapPlan};
+use crate::layout::{
+    FixedMetrics, GlyphMetrics, LayoutEngine, PositionedLine, VisibleWindow, WrapPlan,
+};
 use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
@@ -524,4 +526,325 @@ fn line_gap_metrics_band_follows_the_big_glyph_of_the_line() {
         diff.abs() <= 1.0,
         "帯 {band:?} の中心と em 40 の字の箱の中心の差 {diff:+.3} が 1 image px を超える"
     );
+}
+
+/// 実の計測器（GPU なし）: Yu Gothic UI 28 の字ごとのインク。`g`・`y` はインクの下端が em の箱の
+/// 下端（行の箱の上端から em）より下・仮名は下がりが `g`・`y` より小さい・空白はインクの上端と下端が
+/// 基線・下線の有無で答えが変わらない（既定の見た目と、試験用書式を通る太字の見た目の両方）。
+#[test]
+fn real_metrics_read_glyph_ink_from_the_probe_layout() {
+    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let em = 28.0;
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(28));
+    let font = ResolvedFont::resolve(&model);
+    let metrics = DWriteMetrics::new(
+        &factory,
+        &font,
+        WritingMode::HorizontalTb,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics 生成");
+    let ink = |text: &str| {
+        let ink = metrics.horizontal_ink(text, em);
+        println!("[Yu Gothic UI 28] {text:?} {ink:?}");
+        ink
+    };
+    let descent = |text: &str| {
+        let i = ink(text);
+        i.ink_bottom - i.baseline
+    };
+    for text in ["g", "y"] {
+        let i = ink(text);
+        assert!(
+            i.ink_bottom > em && i.ink_bottom > i.baseline && i.ink_top < i.baseline,
+            "{text:?} のインクの下端は em の箱の下端 {em} と基線より下: {i:?}"
+        );
+    }
+    for kana in ["あ", "の", "ア"] {
+        assert!(
+            descent(kana) < descent("g").min(descent("y")),
+            "{kana:?} の下がり {} は g・y より小さい",
+            descent(kana)
+        );
+    }
+    let space = ink(" ");
+    assert_eq!(
+        (space.ink_top, space.ink_bottom),
+        (space.baseline, space.baseline),
+        "空白はインクが無い: {space:?}"
+    );
+    let plain = font.looks.default.clone();
+    let bold = TextLook {
+        bold: true,
+        ..plain.clone()
+    };
+    for look in [plain, bold] {
+        let underlined = TextLook {
+            underline: true,
+            ..look.clone()
+        };
+        for text in ["g", "あ"] {
+            assert_eq!(
+                metrics.horizontal_ink_styled(text, &underlined),
+                metrics.horizontal_ink_styled(text, &look),
+                "{text:?} bold={}: 下線の有無でインクの答えが変わらない",
+                look.bold
+            );
+        }
+    }
+    assert_eq!(
+        metrics.horizontal_ink_styled("g", &font.looks.default),
+        metrics.horizontal_ink("g", em),
+        "既定の見た目は horizontal_ink と同じ経路"
+    );
+}
+
+/// 最下行の欠けの測りの字の大きさ（Yu Gothic UI・image px）。
+const CLIP_EM: f32 = 28.0;
+/// 本体側の面 0 に相当する文字の領域（image px・4 行）。
+const MAIN_AREA: (u32, u32) = (320, 122);
+/// 相方側のメニューの文字の領域（image px・3 行）。
+const PARTNER_AREA: (u32, u32) = (216, 93);
+/// 対照の面を下へ高くする量（image px）。
+const CONTROL_EXTRA: u32 = 16;
+/// 最下行より上の行（最上行は日本語の台詞）。
+const UPPER_ROWS: [&str; 3] = ["今日はいい天気", "ですね", "明日も"];
+
+/// `UPPER_ROWS` の先頭 `rows - 1` 行の下に `bottom` を置いた台詞の字の列と、最下行の字の序数の始まり。
+fn rows_with_bottom(rows: usize, bottom: &str) -> (Vec<TextItem>, usize) {
+    let mut items = Vec::new();
+    let mut glyphs = 0;
+    for row in UPPER_ROWS.iter().take(rows - 1) {
+        let row_items = glyph_items(row);
+        glyphs += row_items.len();
+        items.extend(row_items);
+        items.push(TextItem::LineBreak { ratio: 1.0 });
+    }
+    items.extend(glyph_items(bottom));
+    (items, glyphs)
+}
+
+/// 行 `y_from..h` の画素のうち、どれかの成分が 4/255 を越える画素の数（`skip` の行は数えない）。
+fn ink_pixels_below(px: &[u8], w: u32, h: u32, y_from: u32, skip: &[u32]) -> usize {
+    (y_from..h)
+        .filter(|y| !skip.contains(y))
+        .map(|y| {
+            let row = &px[(y * w * 4) as usize..((y + 1) * w * 4) as usize];
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p.iter().any(|&c| c > 4))
+                .count()
+        })
+        .sum()
+}
+
+/// 実 GPU: 本体側の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0〜3.0）で、
+/// 最下行が (a) 下線の区間の中の `gy`、(b) 下線の無い `gyjpq`、(c) 仮名だけ、(d) 漢字だけ、
+/// (e) 句読点 `。」）` の台詞を、描く拡大率の見える窓で描き、
+/// 同じ窓で面を下へ 16 画素高くした対照のうち、面の下端より下に出た字の画素を欠けた画素として数える
+/// （(a) は対照の下線の行を除く）。見える窓は最下行のインクの越えだけ全体を上へ寄せるので、どの台詞も
+/// 欠けた画素は 0 で、(c) 以外の字の下の部分は面の下端のすぐ上で塗られる。寄せを装置の画素へ
+/// 切り上げないと、拡大率 2.5・3.0 の (a)(b) は送りの量の丸めが寄せを戻して欠ける。下線の有無で行の位置と
+/// 見える窓は変わらず、面の寸は文字の領域のまま。
+#[test]
+fn bottom_row_ink_is_drawn_inside_the_text_area() {
+    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let mut rig = Rig::new();
+    let mode = WritingMode::HorizontalTb;
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(CLIP_EM as u32));
+    let font = ResolvedFont::resolve(&model);
+    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
+        .expect("DWriteMetrics 生成");
+    let region = TextRegion::resolve(&model, MAIN_AREA, mode);
+    let control = (MAIN_AREA.0, MAIN_AREA.1 + CONTROL_EXTRA);
+    let default = font.looks.default.clone();
+    let mut table = StyleTable::default();
+    let under = table.intern(
+        &TextLook {
+            underline: true,
+            ..default.clone()
+        },
+        &default,
+    );
+    // (台詞の名, 最下行, 最下行の中の下線の区間, 最下行に字の下の部分があるか)
+    let cases: [(&str, &str, std::ops::Range<usize>, bool); 5] = [
+        ("(a) 下線の区間の gy", "あのgyです", 1..5, true),
+        ("(b) 下線の無い gyjpq", "あのgyjpq", 0..0, true),
+        ("(c) 仮名だけ", "かなだけです", 0..0, false),
+        ("(d) 漢字だけ", "今日本当東京", 0..0, true),
+        ("(e) 句読点", "了解。」）", 0..0, true),
+    ];
+    let mut red = Vec::new();
+    for k in [1.0f32, 1.25, 1.5, 2.0, 2.5, 3.0] {
+        let contract = ScaleContract::new(k, None);
+        let mut draw = |canvas: &ContentCanvas, window: &VisibleWindow, size: (u32, u32)| {
+            let mut surface = rig.attach(size, k);
+            let (w, h) = surface.size();
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            exec.render_styled(
+                canvas,
+                window,
+                &font,
+                mode,
+                &contract,
+                &mut surface,
+                rig.tree_world(),
+                &table,
+            )
+            .expect("横書きの描画に失敗");
+            (rig.read(&surface), w, h)
+        };
+        for (name, bottom, span, descends) in &cases {
+            let (items, start) = rows_with_bottom(4, bottom);
+            let glyphs = start + glyph_items(bottom).len();
+            let ids: Vec<StyleId> = (0..glyphs)
+                .map(|i| {
+                    if span.contains(&(i.wrapping_sub(start))) {
+                        under
+                    } else {
+                        StyleId::DEFAULT
+                    }
+                })
+                .collect();
+            let styles = GlyphStyles {
+                table: &table,
+                ids: &ids,
+                default: &default,
+            };
+            let plain_ids = vec![StyleId::DEFAULT; glyphs];
+            let plain_styles = GlyphStyles {
+                ids: &plain_ids,
+                ..styles
+            };
+            let lay = |styles| {
+                LayoutEngine::layout_styled(
+                    &items,
+                    glyphs,
+                    &region,
+                    mode,
+                    CLIP_EM,
+                    &metrics,
+                    WrapPlan::CharByChar,
+                    styles,
+                    &ActorKey::from("0"),
+                    &mut CursorWarnGuard::default(),
+                )
+            };
+            let lines = lay(styles);
+            let tag = format!("[k={k} {name}]");
+            assert_eq!(lines.len(), 4, "{tag} 4 行に並ぶ");
+            let window = LayoutEngine::visible_window_scaled(&lines, &region, mode, &contract);
+            let plain_lines = lay(plain_styles);
+            let place = |l: &PositionedLine| (l.rect, l.ink_overhang, l.ink_top_inset);
+            assert_eq!(
+                lines.iter().map(place).collect::<Vec<_>>(),
+                plain_lines.iter().map(place).collect::<Vec<_>>(),
+                "{tag} 下線の有無で行の位置が変わらない"
+            );
+            assert_eq!(
+                window,
+                LayoutEngine::visible_window_scaled(&plain_lines, &region, mode, &contract),
+                "{tag} 下線の有無で見える窓が変わらない"
+            );
+            let canvas = ContentCanvas::from_layout(&lines, &region, mode);
+            assert_eq!(
+                canvas.size,
+                (MAIN_AREA.0 as f32, MAIN_AREA.1 as f32),
+                "{tag} 面の寸は文字の領域のまま"
+            );
+            let (px, w, h) = draw(&canvas, &window, control);
+            let underline_rows = if span.is_empty() {
+                Vec::new()
+            } else {
+                let mut plain = canvas.clone();
+                for resident in &mut plain.residents {
+                    if let ResidentContent::GlyphRun(run) = &mut resident.content {
+                        run.glyphs
+                            .iter_mut()
+                            .for_each(|g| g.style = StyleId::DEFAULT);
+                    }
+                }
+                let (plain_px, _, _) = draw(&plain, &window, control);
+                let rows = super::test_support::diff_rows(&px, &plain_px, w, h);
+                assert!(!rows.is_empty(), "{tag} 前提: 対照に下線が描かれる");
+                rows
+            };
+            let area_bottom = (MAIN_AREA.1 as f32 * k).ceil() as u32;
+            let count = ink_pixels_below(&px, w, h, area_bottom, &underline_rows);
+            let band = (2.0 * k).ceil() as u32;
+            let near = ink_pixels_below(&px, w, area_bottom, area_bottom - band, &underline_rows);
+            let ink_bottom = block_axis_ink_span(&px, w, h, mode).map(|s| (s.1 + 1) as f32 / k);
+            let bottom_line = &lines[3];
+            let report = format!(
+                "{tag} 行の矩形の下端 {}・対照のインクの下端 {ink_bottom:?}・文字の領域の下端 {}・\
+                 欠けた画素 {count}・境界のすぐ上の画素 {near}・ink_overhang {:.3}・下線の行 {underline_rows:?}・送り {}",
+                bottom_line.rect.bottom,
+                region.bottom(),
+                bottom_line.ink_overhang,
+                window.block_offset,
+            );
+            println!("{report}");
+            if count > 0 || (*descends && near == 0) {
+                red.push(report);
+            }
+        }
+    }
+    assert!(
+        red.is_empty(),
+        "最下行の字（欠けた画素 0・(a)(b) は字の下の部分が面の下端のすぐ上に在る）が {} 件で外れた:\n{}",
+        red.len(),
+        red.join("\n")
+    );
+}
+
+/// 実の計測器（GPU なし）: Yu Gothic UI 28 の本体側（4 行）と相方側（3 行）で、最下行のインクが
+/// 文字の領域の下端を越える量と、最上行（日本語の台詞）のインクの上端の余地を測る。`g`・`y` を含む
+/// 最下行の越えは、どちらの面でも最上行の余地の内に収まる（全体を上へ寄せて 1 行も送らずに済む）。
+#[test]
+fn bottom_row_overshoot_fits_in_the_top_row_room_with_real_metrics() {
+    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let mode = WritingMode::HorizontalTb;
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(CLIP_EM as u32));
+    let font = ResolvedFont::resolve(&model);
+    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
+        .expect("DWriteMetrics 生成");
+    let bottoms = [
+        ("漢字だけ", "今日本当東京"),
+        ("句読点", "了解。」）"),
+        ("英大文字と数字", "ABC123XYZ"),
+        ("g・y", "gy"),
+    ];
+    for (side, area, rows) in [("本体側", MAIN_AREA, 4), ("相方側", PARTNER_AREA, 3)] {
+        let region = TextRegion::resolve(&model, area, mode);
+        for (name, bottom) in bottoms {
+            let (items, _) = rows_with_bottom(rows, bottom);
+            let lines = LayoutEngine::layout(
+                &items,
+                usize::MAX,
+                &region,
+                mode,
+                CLIP_EM,
+                &metrics,
+                WrapPlan::CharByChar,
+            );
+            assert_eq!(lines.len(), rows, "[{side} {name}] {rows} 行に並ぶ");
+            let last = &lines[rows - 1];
+            let overshoot = last.rect.bottom + last.ink_overhang - region.bottom();
+            let room = lines[0].rect.top + lines[0].ink_top_inset - region.top();
+            println!(
+                "[{side} {name}] 行の矩形の下端 {}・インクの下端 {:.2}・領域の下端 {}・越え {overshoot:+.2}・\
+                 最上行の余地 {room:.2}",
+                last.rect.bottom,
+                last.rect.bottom + last.ink_overhang,
+                region.bottom(),
+            );
+            if name == "g・y" {
+                assert!(
+                    overshoot > 0.0 && overshoot <= room,
+                    "[{side}] g・y の最下行の越え {overshoot:.2} が最上行の余地 {room:.2} に収まらない"
+                );
+            }
+        }
+    }
 }

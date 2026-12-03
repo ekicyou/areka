@@ -219,7 +219,8 @@ fn present_actor(
     };
 
     // 文字の面は画像（箱は箱とシェルの画像の重なり）の右と下で切る（外は窓に映らない）。左と上は
-    // 面の原点なので切らない（近い辺は上限が止める）。切って空なら潰れた場所と同じく描かない。
+    // 面の原点なので、ここでは切らない（領域の解決が画像の端 0 へ切り済み）。切って空なら潰れた場所と
+    // 同じく描かない。
     let region = &resolved.region;
     let lim = runtime.image_limit(place, &binding);
     let clip = (region.right().min(lim.0), region.bottom().min(lim.1));
@@ -250,9 +251,25 @@ fn present_actor(
         contract.to_physical(ImagePx(origin.1 + region.top())).0,
     );
     // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。合成の色空間が
-    // 違えば描き手ごと作り直す。
+    // 違うか、差し込み口が替わった（古い差し込み口に前の字を残さない）なら描き手ごと作り直す。
     if let Some(render) = runtime.surfaces.get_mut(place) {
-        if over_surface_limit(physical_size) || render.surface.compose() != binding.compose {
+        let moved = render
+            .surface
+            .slot_owner()
+            .filter(|&old| old != binding.slot);
+        if let Some(old) = moved {
+            warn!(
+                actor = %actor,
+                place = ?place.place,
+                old_slot = ?old,
+                new_slot = ?binding.slot,
+                "present_frame: 文字の区画の差し込み口が替わった——古い差し込み口から外して作り直す"
+            );
+        }
+        if moved.is_some()
+            || over_surface_limit(physical_size)
+            || render.surface.compose() != binding.compose
+        {
             if let Some(render) = runtime.surfaces.remove(place) {
                 render.discard(world);
             }
@@ -475,7 +492,13 @@ fn present_actor(
     if let Some(reason) = scroll_state.observe_visible(visible) {
         scroll::record(place, ScrollChange::Stopped(reason), "提示");
     }
-    let (window, reached) = window_for(&memo.lines, &resolved.region, resolved.mode, scroll_state);
+    let (window, reached) = window_for(
+        &memo.lines,
+        &resolved.region,
+        resolved.mode,
+        scroll_state,
+        &contract,
+    );
     if let Some(reason) = reached {
         scroll::record(place, ScrollChange::Stopped(reason), "提示");
     }
