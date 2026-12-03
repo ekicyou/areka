@@ -107,6 +107,8 @@ pub enum SerikoReplace {
     /// シェルの定義（別名表・静的な着せ替え・着せ替えの名前表・シェルのアニメ表）。
     Shell {
         epoch: u64,
+        /// 差し替えの相が依頼を渡したフレームの時刻。
+        at: TimePoint,
         resolver: SurfaceResolver,
         static_binds: crate::bind::DefaultBinds,
         bind_resolver: BindResolver,
@@ -119,17 +121,21 @@ pub enum SerikoReplace {
     /// バルーンの定義（スコープごとのバルーンのアニメ表）。
     Balloon {
         epoch: u64,
+        /// 差し替えの相が依頼を渡したフレームの時刻。
+        at: TimePoint,
         balloon_tables: BTreeMap<ActorKey, AnimationTable>,
     },
 }
 
-/// 表は大きいので種別と世代だけを出す（ログ用）。
+/// 表は大きいので種別と世代と時刻だけを出す（ログ用）。
 impl std::fmt::Debug for SerikoReplace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Shell { epoch, .. } => write!(f, "SerikoReplace::Shell {{ epoch: {epoch} }}"),
-            Self::Balloon { epoch, .. } => {
-                write!(f, "SerikoReplace::Balloon {{ epoch: {epoch} }}")
+            Self::Shell { epoch, at, .. } => {
+                write!(f, "SerikoReplace::Shell {{ epoch: {epoch}, at: {at} }}")
+            }
+            Self::Balloon { epoch, at, .. } => {
+                write!(f, "SerikoReplace::Balloon {{ epoch: {epoch}, at: {at} }}")
             }
         }
     }
@@ -382,6 +388,7 @@ where
                 let (epoch, kind, extra) = match *replace {
                     SerikoReplace::Shell {
                         epoch,
+                        at: _,
                         resolver: new_resolver,
                         static_binds,
                         bind_resolver: new_bind_resolver,
@@ -405,6 +412,7 @@ where
                     }
                     SerikoReplace::Balloon {
                         epoch,
+                        at: _,
                         balloon_tables,
                     } => {
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();

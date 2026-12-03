@@ -175,7 +175,7 @@
   - _Requirements: 2.6, 9.3_
 
 - [ ] 5. 表の差し替えの時刻を依頼で運ぶ
-- [ ] 5.1 差し替えの依頼に時刻の欄を足し、差し替えの相がフレームの時刻を載せる（runtime との結合）
+- [x] 5.1 差し替えの依頼に時刻の欄を足し、差し替えの相がフレームの時刻を載せる（runtime との結合）
   - 差し替えの依頼の両方の腕に時刻を足し、`Debug` は時代の番号と時刻を出す。seriko の受け口はこのタスクでは時刻を受け取るだけで、振る舞いは変えない
   - 差し替えの相の確定がフレームの時刻を読み、依頼を組む所へ渡して載せる。フレームの時刻が無ければ `skin_switch_failed`（理由 `no_frame_time`）の `error!` を出し、置き場の荷物を取り戻して取りやめる（ほかの失敗と同じ形・黙って時刻を作らない）
   - 差し替えの相のテストの呼び方と仕掛けにフレームの時刻を置く。待ちの段から確定を通すほかのテストのファイルと、seriko の差し替えのテストの依頼の組み方は、最初に検索で確かめて同じく直す
@@ -244,3 +244,4 @@
 - 表の差し替えの部品の時計の後始末は、今は `replace_shell_table`・`replace_balloon_tables` の中で古い表を `mem::replace` で取ってから `parts.clear(slot, 古い表)` を呼ぶ（`forget_slot_kind` からは外した）。5.2 で `stop_slot_kind` へ移す（4.5）
 - 【4.7 の総点検】経路を通る 11 本のうち 9 本（`actor::event_time_tests` の 4 本・`parts::always_tests` の 5 本）は基準 `e576d40d7^` からファイルが変わっていない。`parts::calls_tests::earlier_stop_does_not_hit_a_part_always_restarted_by_reshow` は手伝いの `switch` の引数を合わせただけ。引き直したのは `part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen_again` の 1 本（1210→1200・上の 4.4 の記録）（4.7）
 - 11 本の外で期待値が変わったのは 3.2 の 3 本だけ。`closed_window_silences_part_triggers_and_reopening_rebases_the_period`（None→`playing(2500)`）・`hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them`（新しい出番の後 None→`playing(2000)`）・`part_mouth_is_silent_while_the_balloon_window_is_closed`（None→`part_playing(1300)`）。どれも窓の閉じ・新しい出番で 3 語の時計を残す要件 3.1・3.2 による。ほかは引数の形合わせだけ。抽選の乱数の回数・並びの期待値が変わったテストは 0 本（4.7）
+- 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` は alpha.webp の画素の食い違いで赤。この spec の前の `e576d40d7^` でも同じく赤（この spec の変更によらない）。main で直っているかを完了の棚卸で確かめる（5.1）

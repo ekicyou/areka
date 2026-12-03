@@ -108,6 +108,7 @@ fn shell_replace_resets_the_shift_after_the_rebased() {
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 3,
+            at: at_ms(1000),
             resolver: SurfaceResolver::new(BTreeMap::new()),
             static_binds: no_binds(),
             bind_resolver: BindResolver::empty(),

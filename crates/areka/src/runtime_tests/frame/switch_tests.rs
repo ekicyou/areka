@@ -42,6 +42,9 @@ use areka_session::shell_balloon_switch::SkinKind;
 
 type BuildResult = Result<SwapBuilt, SwitchBuildError>;
 
+/// 土台の World のフレームの時刻。
+const FRAME_AT: dola::TimePoint = dola::time::testing::at_ms(1_000);
+
 struct Rig {
     world: World,
     wiring: RuntimeWiring,
@@ -70,6 +73,7 @@ fn rig(kind: SkinKind) -> Rig {
     );
     let (kanade_tx, kanade) = mpsc::channel();
     let mut world = World::new();
+    world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
     areka_session::hooks::install(&mut world);
     world.insert_non_send(GhostSlot(Some(
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
@@ -489,10 +493,16 @@ fn reached_after_assets_requests_one_replace_per_kind() {
         let epoch = placed.as_ref().map_or(0, |p| p.0);
         let warned = count(&second, "skin_switch_failed", Level::ERROR)
             + second.iter().filter(|e| e.level == Level::WARN).count();
+        let requested_at: Vec<Option<String>> = second
+            .iter()
+            .filter(|e| e.field_str("event") == Some("skin_switch_replace_sent"))
+            .map(|e| e.field("at").map(str::to_owned))
+            .collect();
         got.push((
             records(&first),
             waiting,
             warned,
+            requested_at,
             kanade,
             placed,
             held,
@@ -502,6 +512,7 @@ fn reached_after_assets_requests_one_replace_per_kind() {
             Vec::new(),
             Some("waiting"),
             0,
+            vec![Some(FRAME_AT.to_string())],
             Vec::new(),
             Some((epoch, vec![(0, dpi), (1, dpi)], vec![0, 1])),
             Some((epoch, vec![0, 1], Some(MarkedEnd::Completed))),
@@ -509,13 +520,13 @@ fn reached_after_assets_requests_one_replace_per_kind() {
         ));
     }
     assert_ne!(
-        got[0].4.as_ref().map(|p| p.0),
-        got[1].4.as_ref().map(|p| p.0),
+        got[0].5.as_ref().map(|p| p.0),
+        got[1].5.as_ref().map(|p| p.0),
         "世代は進む"
     );
     assert_eq!(
         got, want,
-        "(1 フレーム目の記録, 1 フレーム目の印, 警告と失敗, 便り, 置き場, 頼んだ段, seriko への差し替え)"
+        "(1 フレーム目の記録, 1 フレーム目の印, 警告と失敗, 依頼の時刻, 便り, 置き場, 頼んだ段, seriko への差し替え)"
     );
 }
 
@@ -602,6 +613,41 @@ fn bridge_gone_at_commit_drops_with_one_error() {
     );
 }
 
+/// フレームの時刻が無い世界では時刻を作らず、`error!(stage=seriko, reason=no_frame_time)` 1 件で
+/// 印を消す（置き場は空・seriko への差し替え 0）。
+#[test]
+fn no_frame_time_at_commit_drops_with_one_error() {
+    let mut got = Vec::new();
+    let mut want = Vec::new();
+    for (kind, built) in [
+        (SkinKind::Shell, shell_built()),
+        (SkinKind::Balloon, balloon_built()),
+    ] {
+        let mut rig = rig(kind);
+        rig.world.remove_resource::<wintf::ecs::FrameTime>();
+        deliver(&mut rig, Ok(built));
+        reply(&mut rig, TalkGap::Reached { marked: None });
+        let events = frame(&mut rig);
+        let seen = (records(&events), stage(&rig.world), slot(&rig));
+        got.push((kind, seen, replaces(rig)));
+        want.push((
+            kind,
+            (
+                rec(
+                    "skin_switch_failed",
+                    Level::ERROR,
+                    Some("no_frame_time"),
+                    Some("seriko"),
+                ),
+                None,
+                None,
+            ),
+            Vec::new(),
+        ));
+    }
+    assert_eq!(got, want, "(種別, (記録, 印, 置き場), 差し替え)");
+}
+
 /// seriko へ送れなければ `error!(stage=seriko)` 1 件で置き場を空にして印を消す。
 #[test]
 fn seriko_send_failure_empties_the_slot() {
@@ -657,7 +703,7 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
         ),
         (
             TalkGap::Reached { marked: None },
-            Vec::new(),
+            rec("skin_switch_replace_sent", Level::DEBUG, None, None),
             Some("committed"),
         ),
     ] {
@@ -808,7 +854,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         balloon,
         restored,
     };
-    let (_, replace, finish) = super::split(built, 1);
+    let (_, replace, finish) = super::split(built, 1, FRAME_AT);
     let areka_seriko::SerikoReplace::Shell { fallback, .. } = replace else {
         unreachable!("シェルの差し替えの命令")
     };

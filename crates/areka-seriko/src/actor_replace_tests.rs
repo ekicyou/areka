@@ -75,6 +75,7 @@ fn shell_replace_emits_one_rebased_with_same_surface_and_new_default_binds() {
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 7,
+            at: at_ms(1000),
             resolver: resolver_of("笑顔", 2200),
             static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([1500])),
             bind_resolver: BindResolver::empty(),
@@ -175,6 +176,7 @@ fn balloon_replace_keeps_shell_side_and_reports_balloon_surfaces() {
     assert!(sink.send_replace(
         SerikoReplace::Balloon {
             epoch: 9,
+            at: at_ms(1000),
             balloon_tables: BTreeMap::from([(ActorKey::from("0"), AnimationTable::empty())]),
         },
         no_facts()
@@ -236,6 +238,7 @@ fn balloon_replace_reports_unseen_scopes_from_new_tables_with_surface_zero() {
     assert!(sink.send_replace(
         SerikoReplace::Balloon {
             epoch: 3,
+            at: at_ms(0),
             balloon_tables: BTreeMap::from([
                 (ActorKey::from("0"), AnimationTable::empty()),
                 (ActorKey::from("1"), AnimationTable::empty()),
@@ -280,6 +283,7 @@ fn replace_reaching_handle_message_directly_logs_error_and_is_dropped() {
             &mut out,
             SerikoMsg::Replace(Box::new(SerikoReplace::Balloon {
                 epoch: 1,
+                at: at_ms(0),
                 balloon_tables: BTreeMap::new(),
             })),
         )
@@ -313,6 +317,7 @@ fn shell_replace_rebased_carries_fallback_surface_for_missing_current_surface() 
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 4,
+            at: at_ms(0),
             resolver: resolver_of("通常", 5),
             static_binds: crate::DefaultBinds::uniform(BindSet::default()),
             bind_resolver: BindResolver::empty(),
@@ -407,6 +412,7 @@ fn replace_after_actor_stopped_returns_false() {
     assert!(!sink.send_replace(
         SerikoReplace::Shell {
             epoch: 1,
+            at: at_ms(0),
             resolver: resolver_of("通常", 2100),
             static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([1100])),
             bind_resolver: BindResolver::empty(),
@@ -444,6 +450,7 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
         assert!(sink.send_replace(
             SerikoReplace::Shell {
                 epoch,
+                at: at_ms(0),
                 resolver: SurfaceResolver::new(BTreeMap::new()),
                 static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([])),
                 bind_resolver: BindResolver::empty(),
