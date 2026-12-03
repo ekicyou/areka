@@ -17,7 +17,6 @@ pub(crate) enum StopCause {
     /// 窓の知らせでバルーンの面の番号が替わった。
     StageFace,
     /// シェル・バルーンの表の差し替え。
-    #[allow(dead_code)]
     TableReplaced,
     /// 表に無い animation の再生を外した（防御）。
     NotInTable,
@@ -96,7 +95,6 @@ pub(crate) fn log_part_stop(
 }
 
 /// 部品の 3 語の再生を、鳴らしたのと同じ評価のうちに絵に出さず捨てた記録（`talk` は `debug!`・ほかは `info!`）。
-#[allow(dead_code)]
 pub(crate) fn log_part_unshown(
     scope: &ActorKey,
     slot: Slot,

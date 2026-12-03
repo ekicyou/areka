@@ -74,6 +74,7 @@ pub(super) fn fire_part_triggers<'a>(
     talk: Option<&TalkWindow<'_>>,
     pick: &mut LoopRng,
     history: &mut CellHistory,
+    fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let mut due: Vec<(TimePoint, &LoopAnimation)> = anims
         .iter()
@@ -132,6 +133,7 @@ pub(super) fn fire_part_triggers<'a>(
             );
         }
         log_fired(anim, started_at, scope, slot, Some(&Label(part)));
+        fired.insert(key);
         started.push(anim);
     }
     (started, outcome, called)
@@ -153,6 +155,7 @@ pub(super) fn judge_part<'a>(
     talk: Option<&TalkWindow<'_>>,
     pick: &mut LoopRng,
     history: &mut CellHistory,
+    fired: &mut BTreeSet<ClockKey>,
 ) -> Option<(Vec<&'a LoopAnimation>, CallOutcome)> {
     let state = arm_part(armed, anims, scope, slot, part, origin, open)?;
     let who = (scope, slot, part);
@@ -168,6 +171,7 @@ pub(super) fn judge_part<'a>(
         talk,
         pick,
         history,
+        fired,
     );
     if heads.is_empty() {
         return None;

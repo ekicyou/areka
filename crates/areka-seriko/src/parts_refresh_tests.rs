@@ -261,7 +261,7 @@ fn clear_drops_clocks_of_every_scope() {
     assert!(clocks.clock(&scope(), 100, 0).is_some());
     assert!(clocks.clock(&other, 100, 0).is_some());
 
-    clocks.clear(Slot::Shell);
+    clocks.clear(Slot::Shell, |_| Some(&table));
     assert_eq!(clocks.clock(&scope(), 100, 0), None);
     assert_eq!(clocks.clock(&other, 100, 0), None);
     assert!(
@@ -358,7 +358,7 @@ fn negative_id_other_than_minus_one_warns_once_per_scope_part_animation() {
     );
 
     // 捨てた後は初回に戻る。
-    clocks.clear(Slot::Shell);
+    clocks.clear(Slot::Shell, |_| Some(&table));
     let lines = capture_logs(|| {
         tick(
             &mut clocks,

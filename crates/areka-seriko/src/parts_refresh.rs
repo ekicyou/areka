@@ -57,7 +57,9 @@ impl PartClocks {
             warned_negative,
             walk,
             order,
+            fired,
         } = self;
+        fired.clear();
         let container = clocks
             .entry(scope.clone())
             .or_default()
@@ -134,6 +136,7 @@ impl PartClocks {
                     talk,
                     pick,
                     history,
+                    fired,
                 ) {
                     shift = shift.then(outcome);
                     heads = started;
@@ -173,6 +176,7 @@ impl PartClocks {
                     talk,
                     pick,
                     history,
+                    fired,
                 );
                 shift = shift.then(early);
             }
@@ -213,7 +217,7 @@ impl PartClocks {
         rebuild(
             table, surface_id, binds, pattern, walk, inputs, clocks, history, step,
         );
-        drop_unseen_transient(container, table, scope, slot, walk);
+        drop_unseen_transient(container, table, scope, slot, walk, fired);
         if entered {
             container.evaluated_at = Some(at);
         }

@@ -1,6 +1,8 @@
 //! 窓の閉じ・隠す・見えなくなったで部品の 3 語の時計をどう扱うかの檻。
 
-use areka_emo_compose::PatternState;
+use std::collections::BTreeSet;
+
+use areka_emo_compose::{PartKey, PatternState};
 use dola::time::testing::at_ms;
 
 use super::PartAnim;
@@ -176,4 +178,75 @@ fn unseen_part_drops_word_clocks_and_logs_each_playing_one() {
         "終わりなしの always"
     );
     assert!(rig.armed().is_empty());
+}
+
+/// 表の差し替えは再生中の時計を animation ごとに「表の差し替えで捨てた」と記録して捨てる（`talk`・
+/// `always` は `debug!`）。末尾で保っていたコマは記録しない。
+#[test]
+fn table_replacement_logs_each_playing_part_clock() {
+    let mut rig = start_all();
+    let lines: Vec<String> = capture_logs(|| rig.clocks.clear(Slot::Shell, |_| Some(&rig.table)))
+        .into_iter()
+        .filter(|l| l.contains("停止（"))
+        .collect();
+    let text = "seriko: part 停止（表の差し替えで捨てた）";
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    assert_stop(&lines[0], "INFO", text, 1);
+    assert_stop(&lines[1], "DEBUG", text, 2);
+    assert_stop(&lines[2], "INFO", text, 3);
+    assert_stop(&lines[3], "DEBUG", text, 4);
+    for id in 0..5 {
+        assert_eq!(rig.clock(100, id), None, "animation {id}");
+    }
+}
+
+/// この評価で鳴らした 3 語の時計を見えないまま捨てたら、停止の記録に「絵に出さずに捨てた」を足す。
+/// 鳴らしていない時計には足さない。
+#[test]
+fn fired_word_clock_dropped_unseen_logs_unshown() {
+    let rig = start_all();
+    let mut container = super::Container::default();
+    let fired = PartKey::Surface(100);
+    for id in [1, 2] {
+        container.clocks.insert(
+            (fired, id),
+            PartAnim::Playing {
+                started_at: at_ms(2000),
+                acts_through: None,
+            },
+        );
+    }
+    let lines: Vec<String> = capture_logs(|| {
+        super::drop_unseen_transient(
+            &mut container,
+            &rig.table,
+            &scope(),
+            Slot::Shell,
+            &super::part_walk::WalkScratch::default(),
+            &BTreeSet::from([(fired, 1)]),
+        )
+    })
+    .into_iter()
+    .filter(|l| l.contains("停止（") || l.contains("絵に出さずに"))
+    .collect();
+    assert_eq!(lines.len(), 3, "{lines:#?}");
+    assert_stop(
+        &lines[0],
+        "INFO",
+        "seriko: part 鳴らした再生を絵に出さずに捨てた",
+        1,
+    );
+    assert_stop(
+        &lines[1],
+        "INFO",
+        "seriko: part 停止（見えなくなって捨てた）",
+        1,
+    );
+    assert_stop(
+        &lines[2],
+        "DEBUG",
+        "seriko: part 停止（見えなくなって捨てた）",
+        2,
+    );
+    assert!(container.clocks.is_empty());
 }

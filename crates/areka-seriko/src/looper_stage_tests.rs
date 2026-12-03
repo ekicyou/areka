@@ -55,3 +55,43 @@ fn not_in_table_arm_logs_unknown_kind_stop_at_info() {
         "外した再生は残らない"
     );
 }
+
+/// 面 10 が子 100 を置き、100 の抽選（animation 0）が再生を続ける。
+const PART: &str = "surface10
+{
+element0,overlay,100,0,0
+}
+surface100
+{
+animation0.interval,random,1
+    animation0.pattern0,overlay,101,0,0,0
+    animation0.pattern1,overlay,102,5000,0,0
+}
+";
+
+#[test]
+fn shell_table_replacement_logs_playing_part_clock_with_the_old_table() {
+    let (rng, _) = counting_rng(&[0; 8]);
+    let mut rt = LoopRuntime::new(cfg(table_of(PART), rng));
+    let (mut states, _scope) = shown_shell(10);
+    rt.on_tick(at_ms(0), &mut states);
+    rt.on_tick(at_ms(1000), &mut states);
+
+    let lines: Vec<String> = capture_logs(|| {
+        rt.replace_shell_table(table_of("surface10\n{\n}\n"));
+    })
+    .into_iter()
+    .filter(|l| l.contains("part 停止"))
+    .collect();
+
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    let line = &lines[0];
+    assert!(line.starts_with("level=INFO "), "{line}");
+    assert!(
+        line.contains("message=seriko: part 停止（表の差し替えで捨てた） "),
+        "{line}"
+    );
+    for field in ["scope=\"0\"", "slot=Shell", "part=100", "animation_id=0"] {
+        assert!(line.contains(field), "{field} in {line}");
+    }
+}

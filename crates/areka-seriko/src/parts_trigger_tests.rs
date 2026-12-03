@@ -636,7 +636,7 @@ fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
         "periodic は現れた時刻から"
     );
 
-    rig.clocks.clear(Slot::Shell);
+    rig.clocks.clear(Slot::Shell, |_| Some(&rig.table));
     assert!(rig.armed().is_empty(), "表の差し替えで捨てる");
     assert_eq!(rig.clock(100, 1), None);
 }

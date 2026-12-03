@@ -44,7 +44,7 @@ use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
 use crate::state::Slot;
-use crate::stop_log::{StopCause, log_part_stop};
+use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{
     AlwaysView, FrameStatus, LoopRng, always_visible, current_frame_index, elapsed_since, frame_at,
@@ -158,6 +158,8 @@ pub(crate) struct PartClocks {
     walk: WalkScratch,
     /// 部品 1 つの animation を番号の昇順に回すための添字の列（使い回す）。
     order: Vec<usize>,
+    /// この評価で引き金が鳴らした 3 語の時計の鍵（評価の頭で空ける）。
+    fired: BTreeSet<ClockKey>,
 }
 
 /// 時計 1 本を `now` で見た答え（`advance` と `refresh` で共有）。
@@ -363,12 +365,22 @@ fn drop_unseen_transient(
     scope: &ActorKey,
     slot: Slot,
     walk: &WalkScratch,
+    fired: &BTreeSet<ClockKey>,
 ) {
     let seen = |part: PartKey| match part {
         PartKey::Surface(id) => walk.visible.binary_search(&id).is_ok(),
         PartKey::Film(film) => walk.films.binary_search(&film).is_ok(),
         PartKey::Import(key) => walk.imports.binary_search(&key).is_ok(),
     };
+    // 走査では評価した部品が見える部品なので、ここを通るのは走査の形が崩れたときだけ。
+    for &(part, id) in fired {
+        if !seen(part)
+            && container.clocks.contains_key(&(part, id))
+            && let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id)
+        {
+            log_part_unshown(scope, slot, part, id, &anim.trigger);
+        }
+    }
     drop_transient_where(
         &mut container.clocks,
         table,
@@ -547,7 +559,9 @@ impl PartClocks {
             warned_negative,
             walk,
             order,
+            fired,
         } = self;
+        fired.clear();
         // 名前を写すのは初めて見たスコープのときだけ（毎刻みの写しを避ける・型の doc を見よ）。
         let clocks = match clocks.get_mut(scope) {
             Some(clocks) => clocks,
@@ -597,6 +611,7 @@ impl PartClocks {
                     talk,
                     pick,
                     history,
+                    fired,
                 ) else {
                     return;
                 };
@@ -651,6 +666,7 @@ impl PartClocks {
                     talk,
                     pick,
                     history,
+                    fired,
                 );
                 shift = shift.then(early);
             }
@@ -730,7 +746,7 @@ impl PartClocks {
             table, surface_id, binds, pattern, walk, inputs, clocks, history, step,
         );
 
-        drop_unseen_transient(container, table, scope, slot, walk);
+        drop_unseen_transient(container, table, scope, slot, walk, fired);
         container.evaluated_at = Some(now);
         shift
     }
@@ -802,11 +818,32 @@ impl PartClocks {
     }
 
     /// 全スコープの `slot` の面の時計と、その面の負の番号の `warn!` の記録を捨てる（その面の種類の
-    /// 表の差し替え）。空になったスコープの
-    /// 入れ物も残さない。
-    pub(crate) fn clear(&mut self, slot: Slot) {
-        self.clocks.retain(|_, slots| {
-            slots.remove(&slot);
+    /// 表の差し替え）。再生中の時計は差し替える前の表 `table_of(スコープ)` で animation ごとに停止を
+    /// 記録する。空になったスコープの入れ物も残さない。
+    pub(crate) fn clear<'t>(
+        &mut self,
+        slot: Slot,
+        table_of: impl Fn(&ActorKey) -> Option<&'t AnimationTable>,
+    ) {
+        self.clocks.retain(|scope, slots| {
+            if let Some(container) = slots.remove(&slot)
+                && let Some(table) = table_of(scope)
+            {
+                for (&(part, id), clock) in &container.clocks {
+                    if let PartAnim::Playing { .. } = clock
+                        && let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id)
+                    {
+                        log_part_stop(
+                            StopCause::TableReplaced,
+                            scope,
+                            slot,
+                            part,
+                            id,
+                            &anim.trigger,
+                        );
+                    }
+                }
+            }
             !slots.is_empty()
         });
         self.warned_negative.retain(|(_, s, _)| *s != slot);

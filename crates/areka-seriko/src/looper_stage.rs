@@ -47,7 +47,8 @@ impl LoopRuntime {
     /// 残留コマ（PatternState）の消去は [`crate::state::ScopeStates::rebase_shell`] の責務。門が閉から開へ替わったら
     /// 真を返す（呼び手が [`LoopRuntime::seed_talk_routes`] を呼ぶ）。
     pub(crate) fn replace_shell_table(&mut self, table: AnimationTable) -> bool {
-        self.config.shell_table = table;
+        let old = std::mem::replace(&mut self.config.shell_table, table);
+        self.parts.clear(Slot::Shell, |_| Some(&old));
         self.forget_slot_kind(Slot::Shell)
     }
 
@@ -71,18 +72,18 @@ impl LoopRuntime {
         &mut self,
         tables: BTreeMap<ActorKey, AnimationTable>,
     ) -> bool {
-        self.config.balloon_tables = tables;
+        let old = std::mem::replace(&mut self.config.balloon_tables, tables);
+        self.parts.clear(Slot::Balloon, |scope| old.get(scope));
         self.forget_slot_kind(Slot::Balloon)
     }
 
-    /// 全 scope の `slot` 種の再生状態（一番上の `always` を含む）・引き金の状態・部品の時計・warn! 記録を捨てる
+    /// 全 scope の `slot` 種の再生状態（一番上の `always` を含む）・引き金の状態・warn! 記録を捨てる
     /// （表の差し替えの共通後段）。「どれかの表に `talk` が在るか」も組み直し、
     /// 無くなったら文字の時刻の列（字の行き先ごと）を捨てる。門が閉から開へ替わったら真を返す。
     fn forget_slot_kind(&mut self, slot: Slot) -> bool {
         self.playback.retain(|(_, s), _| *s != slot);
         self.armed.retain(|(_, s), _| *s != slot);
         self.warned_negative.retain(|(_, s, _)| *s != slot);
-        self.parts.clear(slot);
         if slot == Slot::Shell {
             self.binds_on.clear();
         }
