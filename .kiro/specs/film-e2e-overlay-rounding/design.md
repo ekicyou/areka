@@ -157,7 +157,8 @@ fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], what: &str) {
 ```
 
 - 48 か所の呼び出しから第 5 引数（`0` か `1`）を消す。複数行の呼び出し（`default_image_apng_starts_with_first_animation_frame`・`unmultiplied_read_keeps_the_colour_of_transparent_pixels` など）も同じ。
-- `//!` 4〜5 行目の「「重ねる」指定のコマの不透明な画素だけ色 ±1 を許す（`image-webp` の重ね算の丸め）。α と「重ねない」指定のコマは完全一致。」を消す。代わりの文は書かない（完全一致はコードで読める）。
+- `//!` 4 行目の後半（「「重ねる」指定のコマの不透明な画素だけ」）から 5 行目の終わり（「…α と「重ねない」指定のコマは完全一致。」）までを消し、4 行目は「…透明度の有無を判定する。」で終える。代わりの文は書かない（完全一致はコードで読める）。
+- `assert_px` の `///`（35 行目）の「`tol` は色だけに効く（α は完全一致）。」を消し、「決め手の画素。」だけにする。
 - 3.7: 設計の段で `alpha.webp`・`basic.apng` の重ねるコマを全部 ±0 にして回し、`alpha_webp_frames_delays_loop_and_pixels`・`basic_apng_frames_delays_loop_and_pixels` とも緑だった（一時的な書き換えは戻した）。`basic.apng` の許しを残す例外は要らない。
 
 ### ReadmeTable（`testdata/animated/README.md`）
