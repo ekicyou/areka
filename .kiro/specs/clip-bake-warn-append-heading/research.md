@@ -173,3 +173,8 @@ surfaces = shell.surfaces.clone()            // [0, n)
 - **一般化**: 見出しの頭の選びは「面がどのブレスの種類から来たか」の一般の問いだが、今の要件が要るのは `surface` と `surface.append` の 2 つだけ。範囲の項はこの 2 つを表すのに足り、種類を列挙する型は作らない。
 - **作るか採るか**: 標準の `std::ops::Range<usize>` を使う。新しい型・外のクレートは足さない。
 - **簡単にする**: 新しい部品・入口・関数は作らない。`heading` に頭の引数を 1 つ足し、`clip_uses` に比べを 1 つ足すだけ。`append_views`・`Records`・`BakeResult`・入口 3 つは触らない。
+
+## 11. 設計の討議の決め（2026-12-04・推奨どおり一括承認）
+
+- 自明な修正 3 件: 範囲は `extend` の前後の `surfaces.len()` から取る・記録のテストは `(heading, element)` の組で照らす・字面の件数は build_core のほか 20 か所（製品 1・テスト 19）。
+- 項は `appends: std::ops::Range<usize>`・空は字面の `0..0`（組み立ての関数は足さない）・テストは atlas 3 本＋present の通し 1 本。

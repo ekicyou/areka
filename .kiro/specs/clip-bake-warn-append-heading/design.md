@@ -240,9 +240,9 @@ fn heading(brace: &str, targets: &[AppendTarget]) -> String;
 ### 回帰（5.2・3.1・3.2）
 - 既存の `clip_tests.rs`（`no_overlapping_use_leaves_the_table_as_without_clipping`・`clipped_views_follow_…` ほか）・`shell_target_append_bake_tests.rs` の 2 本・`emo2_golden.rs`・`SurfaceSet` を組む各 crate のテストが、空の範囲を足しただけで緑のまま残ること。
 
-## Open Questions / Risks
+## Decisions / Risks
 
-- **OQ1（項の名前と形）**: `appends: std::ops::Range<usize>` で置いた。名前は `Shell.appends` と揃えた。別名（`append_range` 等）や別の型を望むなら討議で決める。
-- **OQ2（空の範囲の書き方）**: 20 か所の字面に `appends: 0..0` を書く形で置いた（`SurfaceSet` に組み立ての関数を足すと公開の入口が増え、`set()` 等の既存のテストの助け手と役が重なるため）。
-- **OQ3（テストの置き場）**: atlas の `clip_tests.rs` に 3 本、present の `shell_target_append_bake_tests.rs` に通しの 1 本で置いた。present の 1 本は `build_core` の範囲の値を固める唯一の檻なので外さない前提。
+- **決め 1（項の名前と型・2026-12-04 討議）**: `pub appends: std::ops::Range<usize>`。名前は `Shell.appends` と揃え、1 語の検索で一揃いを引ける。
+- **決め 2（空の範囲の書き方・同）**: 20 か所の字面に `appends: 0..0` を書く。組み立ての関数は足さない（公開の入口を増やさず、`set()` 等の既存のテストの助け手と役を重ねない）。範囲を変えるテストは `..set(…)` で範囲だけを上書きする。
+- **決め 3（テストの置き場・同）**: atlas の `clip_tests.rs` に 3 本、present の `shell_target_append_bake_tests.rs` に通しの 1 本。present の 1 本は `build_core` の範囲の値を固める唯一の檻なので外さない。
 - **Risk（同じウェーブ）**: 2026-12-04 の測りで、`multi-ghost-runtime`（ブランチ `claude/kiro-start-multi-ghost-runtime-b18f57` の brief・requirements・research）の触るファイルと、本 spec の「File Structure Plan」の 22 ファイルの重なりは 0（相手の一覧に emo 系の crate・`measure_first_frame_tests.rs`・`balloon_background_tests.rs` は無い）。並走中に相手が placement の `measure_first_frame_tests.rs`・runtime の `balloon_background_tests.rs`・emo 系に広がれば重なりうるので、タスクの段と実装の前に測り直す。
