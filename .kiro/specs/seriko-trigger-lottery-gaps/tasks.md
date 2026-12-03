@@ -251,3 +251,7 @@
 - 【8 の行数】基準からの差分にある .rs はすべて 1,000 行以下。大きい順に `looper.rs` 957・`parts.rs` 945・`actor.rs` 925・`switch_tests.rs` 869・`nesting_visible_tests.rs` 847（8）
 - 【8 の文字の確かめ】差分の追加行に作業文書の語（`.kiro`・spec 名・「要件」「タスク」・D 番号・R 番号）は 0 件。触ったファイルに 0x08 のバイトは 0 個で、`\b[`・`\s[` はすべて逆斜線（0x5C）＋文字（8）
 - 【最終の確かめの直し】(1) `LoopRuntime::refresh` は刻みと共通の `advance_top_plays` で一番上の再生を `now` のコマまで進める（`evaluated_at` と下限の規則は変えない）。期待値を変えたテスト: `bind_target_first_seen_at_a_later_tick_starts_at_the_bind_time` を `bind_target_uncovered_by_a_call_ended_before_the_bind_cue_starts_at_the_bind_time` に改め、前提（合図の作り直しで止まった呼び出しのコマが残る＝直した 1 フレームの遅れそのもの）を外した。起点 150 は同じ。(2) 鳴らしたのに絵に出さず捨てた部品の時計は記録 1 行だけ（`fired_word_clock_dropped_unseen_logs_unshown` は 3→2 行）（最終の確かめ）
+- 【完了時にその場で解決】バルーンの表の差し替えの腕に専用のテストを足した（依頼の時刻で `runonce` が鳴る・`stop_slot_kind(Slot::Balloon)` の停止の記録）（完了）
+- 【完了時にその場で解決】窓の知らせで抽選の乱数の並びも変わらないことを固定するテストを足した（`window_notes_do_not_change_the_lottery_draw_order`）（完了）
+- 【完了時に申し送り】`seriko-interval-combinations` の brief へ、辺の決まり・部品の走査・`advance_top_plays`・起点の形が変わったことを申し送った。clippy の既知の警告は `clippy-199-lints` が持つ。`film_playback_e2e_tests` の赤は `film-e2e-overlay-rounding` が持つ（main でも赤）（完了）
+- 【完了時に起票】`seriko-stage-face-first-cue`: 窓の知らせで見えている面と同じ番号の最初の `\b[n]` で `runonce` が鳴り直す件。方針の裁定が要る（例外: 直し方が複数あり開発者の裁定が要る）（完了）

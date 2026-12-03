@@ -120,3 +120,13 @@
 - **要件定義のモデル**: Opus のまま。
 - **分割の案**: なし。
 - **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6091 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考（7076〜7077・7707〜7708・7944〜7945 行目）の「駆動する 3 つの語」「2 語だけ」も残る。
+
+## 申し送り（seriko-trigger-lottery-gaps より）
+
+`seriko-trigger-lottery-gaps` が、この spec の前提にしていた次の形を変えた。要件・設計の前に読み直す（決めは本 spec に任せ、ここでは論点だけを渡す）。
+
+- 入れ子の辺の決まりは `crates/areka-emo-compose/src/nesting_step.rs` の `NestTable::edges_from` 1 か所になった（① element定義の子・② 有効な着せ替えの先・②' `always` の経過 0 の先・③ 欄のコマの先）。`visible_parts` はこの口と訪れた印だけで組む。`bind+always` を辺に足すならここ 1 か所を直す。
+- seriko の部品の組み直しは `crates/areka-seriko/src/parts_walk.rs` の親が先の 1 回の走査になった（見えると分かった未評価の部品のうち番号の最も小さいものから評価する）。見えない部品は評価しない。
+- 一番上の再生の進め方は `looper.rs` の `advance_top_plays` 1 か所になり、刻みと作り直し（`refresh`）の両方が通る。着せ替えの番人（`BindRandom` の門）もここにある。
+- 後から見えた部品の 3 語の起点は `origin.rs`（区間の頭）と `parts_walk.rs` の `edge_origin` が求める。② の辺は着せ替えが有効になった時刻（`LoopRuntime.binds_on`）を区間の頭の下限に取る。組み合わせの語で新しい辺の種類を足すなら、辺ごとの述語と起点の求め方も決める必要がある。
+- 参照: `.kiro/specs/completed/seriko-trigger-lottery-gaps/design.md` の D1〜D5・「部品と口」。
