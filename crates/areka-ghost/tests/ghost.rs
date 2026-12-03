@@ -9,6 +9,8 @@
 // `run_bounded`／`run_bounded_shutdown`・システム変数 `test_system_vars`）。
 #[path = "ghost/common.rs"]
 mod common;
+#[path = "ghost/emo2_greeting_e2e_test.rs"]
+mod emo2_greeting_e2e_test;
 #[path = "ghost/emo2_greeting_fixture.rs"]
 mod emo2_greeting_fixture;
 #[path = "ghost/real_pasta_test.rs"]
