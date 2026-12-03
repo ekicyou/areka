@@ -151,3 +151,9 @@ surfaces = shell.surfaces.clone()            // [0, n)
 3. 案 B を選ぶとき、記録の出どころ（target）を変えてよいか＝要件 2.4 を改めるか（要件の未決の問い 3）。
 4. 見出しの記述子の綴り（原文の見出しとの違い・`surface10,surface11` のような書き方・64 字の切り詰め）を本 spec で揃えるか、範囲外のままにするか（要件の未決の問い 2）。
 5. テストの置き場: atlas の `clip_tests.rs` だけで固めるか、present の `shell_target_append_bake_tests.rs` に `parse` からの通し（`surface5` と `surface.append5` が同じシェルにある場合）を 1 本足すか。
+
+## 9. 要件の討議の決め（2026-12-04・推奨どおり一括承認）
+
+1. 直し方は **案 A**。記録の持ち主（atlas）・target・文言・黙らせ方を変えない。§8 の 2・5 と §7 の Research Needed は設計の段で決める。
+2. 見出しは頭の `surface` と `surface.append` の別だけを直す。記述子の綴り（原文との違い・`surface10,surface11`・64 字）は範囲外。
+3. 決めは spec の文書にだけ残し、`doc/COMPAT_ARCHITECTURE.md` §8 には書かない（見出しの形は正典に関わらない）。
