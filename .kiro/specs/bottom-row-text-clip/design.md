@@ -239,7 +239,7 @@ sequenceDiagram
 - 配置（`layout_inner`）の終わりに、`mode == HorizontalTb` のときだけ、行ごとに `ink_overhang` を埋める。縦書きは 0 のまま（Requirement 8.1）。
 - 字ごとの見た目の引き方は `glyph_style_advance` と同じ: 番号列が無い経路と既定の番号の字は `horizontal_ink(text, font_height)`、それ以外は `horizontal_ink_styled(text, look)`。目印の字は `inline_marker::stand_in` で全角の空白として問う（送り幅と同じ）。
 - 行の組み合わせ（`line_ink_overhang`）: 行の字 g について `B = max(baseline_g)`・`D = max(ink_bottom_g − baseline_g)`、`ink_overhang = B + D − (rect.bottom − rect.top)`。基線は行の中で揃うので、行の字のインクの下端は「行の上端＋行の基線＋字の下がりの最大」。単一の見た目の行では DirectWrite の行の組み方と一致する。
-- `visible_window` の横書きの `far` を `rect.bottom + ink_overhang` にする。送りの量の式（`block_offset_at`）・`near`・縦書きの 2 方向は変えない（Requirement 2.5・8.1）。
+- `visible_window` の横書きの `far` を `rect.bottom + ink_overhang` にする。`ink_overhang` は 0 以上に切る（`far = max(rect.bottom, インクの下端)`＝変化は送りが増える向きだけ・設計の討議 2）。送りの量の式（`block_offset_at`）・`near`・縦書きの 2 方向は変えない（Requirement 2.5・8.1）。
 - 字の形・行の位置・面の寸に触れない（Requirement 2.3・2.5）。
 
 **Contracts**: Service [x] / State [x]
@@ -269,7 +269,7 @@ pub trait GlyphMetrics {
 pub struct PositionedLine {
     pub rect: LineRect,
     pub glyphs: Vec<PositionedGlyph>,
-    /// 行送りの軸の遠い側で、行の字のインクの端が行矩形の遠い辺からどれだけ外にあるか（image px・符号つき・内側は負）。
+    /// 行送りの軸の遠い側で、行の字のインクの端が行矩形の遠い辺からどれだけ外にあるか（image px・0 以上・内側は 0）。
     /// 横書きだけ測る（縦書きは 0）。
     pub ink_overhang: f32,
 }
@@ -474,10 +474,22 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 
 ## Open Questions / Risks
 
-1. **行の矩形は越えるがインクは収まる最下行**（ＭＳ ゴシックのようにインクが em の箱の中に収まる書体）: Requirement 2.1 のとおりインクだけで数えると、今は送っていた行を送らなくなり、見える行が 1 つ増える（Requirement 2.6 で許し・記録する）。Requirement 2.8 の「直しの前と同じ行の数」はこの場合だけ食い違う。**仮置き**: インクだけで数える（`far = rect.bottom + ink_overhang`・`ink_overhang` は負になりうる）。代わりに `max(rect.bottom, インクの下端)` とすれば今の送りは残るが、Requirement 2.1 の「行の矩形の下端でなく」から外れる。
-2. **相方側のメニュー 3 行**: 3 行目のインクの下端は仮名と漢字なら約 131（境界 133 の内側）の見込みで、送られない。実の計測器の檻で送られると分かったら、10 月のメニューの不具合と同じ見え方なので、期待値を書き換えずに止めて開発者へ報告する（**仮置き**: 送られない）。
-3. **見た目の違う字が混ざる行**（`\f[height]`・`\f[name]`）: 字ごとの試しから「行の基線＝字ごとの基線の最大・下がり＝字ごとの下がりの最大」で組む模型は、DirectWrite の既定の行間の組み方に沿うが、行の TextLayout を直に測るのではない。**仮置き**: 字ごとの模型を採る（新しい TextLayout を作らない・同じ台詞の中で測りが記憶に乗る）。行の TextLayout で正確に測るなら、配置の時点で装飾を焼いた行の TextLayout を作る口が要り、描く段の生成と二重になる。
-4. **箱の檻が `RuntimeWiring` 無しで回る形**（`shell_box_handler_tests.rs`）: 件 4 の記録を足すと、箱の選択肢の押下の檻のたびに `error!` が 1 件出る（記録を名前で数える檻なので赤にはならない）。**仮置き**: 箱の檻はそのままにする（入口の形は範囲外）。
+1. **［決定済み・設計の討議 2］行の矩形は越えるがインクは収まる最下行**（ＭＳ ゴシックのようにインクが em の箱の中に収まる書体）: Requirement 2.1 のとおりインクだけで数えると、今は送っていた行を送らなくなり、見える行が 1 つ増える（Requirement 2.6 で許し・記録する）。Requirement 2.8 の「直しの前と同じ行の数」はこの場合だけ食い違う。**仮置き**: インクだけで数える（`far = rect.bottom + ink_overhang`・`ink_overhang` は負になりうる）。代わりに `max(rect.bottom, インクの下端)` とすれば今の送りは残るが、Requirement 2.1 の「行の矩形の下端でなく」から外れる。
+2. **［決定済み・設計の討議 1／下の「討議で決めたこと」と research.md 13 節の測りが優先］相方側のメニュー 3 行**: 3 行目のインクの下端は仮名と漢字なら約 131（境界 133 の内側）の見込みで、送られない。実の計測器の檻で送られると分かったら、10 月のメニューの不具合と同じ見え方なので、期待値を書き換えずに止めて開発者へ報告する（**仮置き**: 送られない）。
+3. **［決定済み・設計の討議 4＝字ごとの模型］見た目の違う字が混ざる行**（`\f[height]`・`\f[name]`）: 字ごとの試しから「行の基線＝字ごとの基線の最大・下がり＝字ごとの下がりの最大」で組む模型は、DirectWrite の既定の行間の組み方に沿うが、行の TextLayout を直に測るのではない。**仮置き**: 字ごとの模型を採る（新しい TextLayout を作らない・同じ台詞の中で測りが記憶に乗る）。行の TextLayout で正確に測るなら、配置の時点で装飾を焼いた行の TextLayout を作る口が要り、描く段の生成と二重になる。
+4. **［決定済み・設計の討議 5＝そのまま］箱の檻が `RuntimeWiring` 無しで回る形**（`shell_box_handler_tests.rs`）: 件 4 の記録を足すと、箱の選択肢の押下の檻のたびに `error!` が 1 件出る（記録を名前で数える檻なので赤にはならない）。**仮置き**: 箱の檻はそのままにする（入口の形は範囲外）。
 5. Risk — アンチエイリアスの縁: インクは字の形の箱から測るので、縁の薄い画素が面の下端の 1 行に残りうる。欠けの檻は対照との差を 4/255 の許しで数え、赤になったら許しでなく数え方（下端の切り上げ）を議題に戻す。
 6. Risk — `actor_region_warn_tests.rs` は 887 行で、足す檻を約 60 行に抑える（1 ファイル 1,000 行の番人）。収まらなければ同じ題の兄弟（`actor_decoration_tests.rs`）へ置く。
 7. Risk — `viewbox_draw_underline_tests.rs`（703 行）と `viewbox_draw_line_gap_band_tests.rs`（527 行）も、檻を足すと 1,000 行の番人に近づく。タスクに足す行数の見積りを書き、越えるなら同じ題の兄弟の試験のファイル（今あるもの）へ分ける。
+
+## 設計の討議で決めたこと（2026-12-03・開発者「承認」）
+
+上の本文と食い違うときはこの節が優先する。
+
+1. **直す前の測りを最初のタスクにし、止まる条件を広げる**: 試験の 6（`kero_menu_capacity_test.rs`）と 8（BottomRowInkCage）に、最下行が漢字だけ・句読点（`。」）`）を含む・英大文字と数字だけの台詞を本体側と相方側の両方で足し、`DWriteMetrics::horizontal_ink` の実測値と境界との差を失敗の文に出す。`g`・`y` を持たない日本語の最下行で本体側の 4 行か相方側の 3 行が送られると分かったら、期待値を書き換えずに止めて開発者へ返す。**→ 討議の直後に測った（research.md 13 節）。漢字の 6 割以上で本体側の 4 行が送られる見込みで、止まる条件に当たった。件 1 の数え方は開発者の裁定待ち。**
+2. **数えは送りが増える向きだけ**: `ink_overhang` を 0 以上に切る（`far = max(rect.bottom, rect.top + インクの下端)`）。既定の書体のバルーンは 1 ビットも変わらない。Requirement 2.1 の文言をこれに合わせた。
+3. **下線を内側へ寄せる檻の作り直し**: `actor_underline_present_tests.rs` の寄せの檻は、最下行を `H_LINES`（インクの下端≒基線）にし、面の高さを「`H` のインクの下端 ≦ 面の下端 ＜ 下線の下端」となる値（実測の基線と線の太さから決める）にして、檻の頭でその前提を assert する。「実機の形」（122）は 1 の測りに従う。
+4. **見た目が混ざる行**: 字ごとの模型（行の基線＝字ごとの基線の最大・下がり＝字ごとの下がりの最大）を採る。
+5. **箱の檻**: `RuntimeWiring` 無しで回る形はそのまま（件 4 の `error!` が檻のたびに 1 件出るが、名前で数えるので赤にならない）。
+6. **件 6 の警告の回数**: `warn_ignored_origin` の前例どおり「前の解決値と違えば 1 回」。面を行き来して値が変われば再び出る。Requirement 7.2 の「同じ面で 1 回」はこの読みで満たす。
+7. **ウェーブの一覧**: 「ウェーブの一覧への書き足し」の節のファイルを roadmap の C31 の ⑥ の行に書き足した。
