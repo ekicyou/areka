@@ -2,7 +2,12 @@
 
 use areka_parsers::shell::{AppendTarget, ElementClip};
 
-use crate::{AtlasEntry, Placement, Point, Rect, Size, SurfaceSet};
+use std::collections::{BTreeSet, HashMap};
+
+use crate::{
+    AtlasEntry, AtlasKey, ElementId, PictureKind, Placement, Point, Records, Rect, SetId, Size,
+    SurfaceSet,
+};
 
 pub(crate) struct ClipUse<'a> {
     pub(crate) set: u32,
@@ -46,6 +51,68 @@ fn heading(targets: &[AppendTarget]) -> String {
         })
         .collect();
     format!("surface{}", descriptors.join(","))
+}
+
+/// 切り抜いた絵のエントリを `keys`・`entries` の末尾へ足し、`(親, 矩形) → 切り抜いた絵` を返す。
+///
+/// 番号は `(親の番号, 矩形)` の昇順に振る。画像と重ならない使い場所は作らず、`records` が出すときだけ
+/// 使い場所ごとに `warn!` を 1 件出す。親が焼けていない使い場所は何もしない。
+pub(crate) fn append_views(
+    sets: &[SurfaceSet<'_>],
+    uses: &[ClipUse<'_>],
+    keys: &mut Vec<AtlasKey>,
+    entries: &mut Vec<AtlasEntry>,
+    records: Records,
+) -> Vec<((ElementId, ElementClip), ElementId)> {
+    let mut parent_of: HashMap<&AtlasKey, ElementId> = HashMap::new();
+    for (i, key) in keys.iter().enumerate() {
+        parent_of.entry(key).or_insert(ElementId(i as u32));
+    }
+    let mut views: BTreeSet<(u32, ElementClip)> = BTreeSet::new();
+    for u in uses {
+        let parents: Vec<ElementId> = [PictureKind::Normal, PictureKind::Asis]
+            .into_iter()
+            .filter_map(|kind| {
+                let key = AtlasKey {
+                    set: SetId(u.set),
+                    rel_path: u.rel_path.to_owned(),
+                    kind,
+                };
+                parent_of.get(&key).copied()
+            })
+            .collect();
+        let Some(&first) = parents.first() else {
+            continue;
+        };
+        let image = entries[first.0 as usize].original;
+        if view_entry(&entries[first.0 as usize], u.clip).is_none() {
+            if records.emits() {
+                tracing::warn!(
+                    target: "areka_emo_atlas",
+                    dir = %sets[u.set as usize].base_dir.display(),
+                    heading = u.heading.as_str(),
+                    element = u.element,
+                    clip = ?u.clip,
+                    image_w = image.w,
+                    image_h = image.h,
+                    "bake: surfaces.txt の element定義の --clipping の矩形が画像と重ならないので描きません"
+                );
+            }
+            continue;
+        }
+        views.extend(parents.into_iter().map(|p| (p.0, u.clip)));
+    }
+    views
+        .into_iter()
+        .filter_map(|(parent, clip)| {
+            let parent = ElementId(parent);
+            let entry = view_entry(&entries[parent.0 as usize], clip)?;
+            let id = ElementId(keys.len() as u32);
+            keys.push(keys[parent.0 as usize].clone());
+            entries.push(entry);
+            Some(((parent, clip), id))
+        })
+        .collect()
 }
 
 /// 親のエントリを矩形で切り抜いたエントリ（頁の画素は親と共有）。画像と重ならなければ `None`。

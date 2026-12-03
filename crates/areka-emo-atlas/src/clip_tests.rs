@@ -190,3 +190,191 @@ fn uses_list_every_nonempty_rectangle_with_its_heading() {
         ]
     );
 }
+
+// ---- 焼く段 ----
+
+const BASE: &str = "shell/master";
+const NO_OVERLAP: &str =
+    "bake: surfaces.txt の element定義の --clipping の矩形が画像と重ならないので描きません";
+
+fn opaque(w: u32, h: u32) -> crate::test_support::ImageSpec {
+    let bgra = (0..w * h).flat_map(|i| [i as u8, 1, 2, 255]).collect();
+    (w, h, w * 4, bgra, true)
+}
+
+fn decoder() -> crate::MemoryDecoder {
+    use crate::test_support::{image, register, transparent_2x2};
+    let base = Path::new(BASE);
+    let mut dec = crate::MemoryDecoder::new();
+    register(&mut dec, base, "a.png", opaque(4, 4));
+    register(&mut dec, base, "b.png", opaque(4, 4));
+    register(&mut dec, base, "clear.png", transparent_2x2());
+    let (w, h, _, bgra, _) = opaque(4, 4);
+    let pixels: Vec<[u8; 4]> = bgra.chunks(4).map(|p| p.try_into().unwrap()).collect();
+    dec.insert_unmultiplied(base.join("a.png"), image(w, h, true, &pixels));
+    let frame = |v: u8| crate::AnimationFrame {
+        image: image(2, 2, true, &[[v, v, v, 255]; 4]),
+        delay_ms: 50,
+    };
+    dec.insert_animated(
+        base.join("anim.png"),
+        crate::AnimationInfo {
+            width: 2,
+            height: 2,
+            frame_count: 2,
+        },
+        Err("first frame is not used here".into()),
+        Ok(crate::AnimatedImage {
+            frames: vec![frame(10), frame(20)],
+            loop_count: crate::LoopCount::Infinite,
+        }),
+    );
+    dec
+}
+
+fn asis_clipped(layer: u32, path: &str, options: &str) -> areka_parsers::shell::Element {
+    let mut e = clipped(layer, path, options);
+    e.method = areka_parsers::shell::DrawMethod::new("asis".to_string());
+    e
+}
+
+fn bake_with(
+    surfaces: &[areka_parsers::shell::Surface],
+    entry: fn(
+        &[crate::SurfaceSet<'_>],
+        &crate::MemoryDecoder,
+        crate::PackConfig,
+    ) -> crate::BakeResult,
+) -> (crate::BakeResult, String) {
+    let base = Path::new(BASE);
+    let dec = decoder();
+    let sets = [set(surfaces, base)];
+    crate::log_capture::capture_logs(|| entry(&sets, &dec, crate::PackConfig::default()))
+}
+
+#[test]
+fn clipped_views_follow_the_frames_shared_per_picture_and_rectangle() {
+    use crate::{ElementId, PictureKind, SetId};
+    let shell = [
+        surface(
+            0,
+            vec![
+                clipped(0, "a.png", "--clipping,0,0,2,2"),
+                clipped(1, "b.png", "--clipping,1,1,3,3"),
+                elem(2, "anim.png"),
+                asis_clipped(3, "a.png", "--clipping,0,0,2,2"),
+            ],
+        ),
+        surface(
+            1,
+            vec![
+                clipped(0, "a.png", "--clipping,0,0,2,2"),
+                clipped(1, "a.png", "--clipping,2,2,4,4"),
+            ],
+        ),
+    ];
+    let (result, _) = bake_with(&shell, crate::bake);
+    let table = &result.table;
+    let a = table.resolve(SetId(0), "a.png").unwrap();
+    let anim = table.resolve(SetId(0), "anim.png").unwrap();
+    let b = table.resolve(SetId(0), "b.png").unwrap();
+    let a_asis = table.resolve_asis(SetId(0), "a.png").unwrap();
+    assert_eq!(
+        [a, anim, b, a_asis],
+        [ElementId(0), ElementId(1), ElementId(2), ElementId(3)]
+    );
+    assert_eq!(table.animation(anim).unwrap().frames, [anim, ElementId(4)]);
+
+    let expected = [
+        (a, clip(0, 0, 2, 2), 5),
+        (a, clip(2, 2, 4, 4), 6),
+        (b, clip(1, 1, 3, 3), 7),
+        (a_asis, clip(0, 0, 2, 2), 8),
+        (a_asis, clip(2, 2, 4, 4), 9),
+    ];
+    assert_eq!(table.len(), 10);
+    for (parent, rect, id) in expected {
+        let view = ElementId(id);
+        assert_eq!(
+            table.clipped(parent, rect),
+            Some(view),
+            "{parent:?} {rect:?}"
+        );
+        assert!(table.is_clipped_view(view));
+        assert_eq!(table.key(view), table.key(parent));
+        assert_eq!(
+            answer(table.entry(view)),
+            answer(&view_entry(table.entry(parent), rect).unwrap())
+        );
+    }
+    assert_eq!(table.key(ElementId(8)).kind, PictureKind::Asis);
+    assert!(!table.is_clipped_view(ElementId(4)));
+    assert_eq!(table.resolve(SetId(0), "a.png"), Some(a));
+}
+
+#[test]
+fn no_overlapping_use_leaves_the_table_as_without_clipping() {
+    let plain = [surface(0, vec![elem(0, "a.png"), elem(1, "anim.png")])];
+    let outside = [surface(
+        0,
+        vec![
+            clipped(0, "a.png", "--clipping,10,10,20,20"),
+            clipped(1, "anim.png", "--clipping,5,5,1,1"),
+            clipped(2, "missing.png", "--clipping,0,0,1,1"),
+        ],
+    )];
+    let (plain, _) = bake_with(&plain, crate::bake);
+    let (outside, _) = bake_with(&outside, crate::bake);
+    assert_eq!(
+        crate::test_support::dump(&outside.table),
+        crate::test_support::dump(&plain.table)
+    );
+}
+
+#[test]
+fn each_use_outside_the_image_warns_once_on_loads_that_record() {
+    use crate::test_support::CLEAR_WARN;
+    let shell = [
+        surface(
+            0,
+            vec![
+                clipped(0, "a.png", "--clipping,10,10,20,20"),
+                clipped(1, "a.png", "--clipping,0,0,2,2"),
+                elem(2, "clear.png"),
+                clipped(3, "missing.png", "--clipping,10,10,20,20"),
+            ],
+        ),
+        surface(5, vec![clipped(7, "a.png", "--clipping,10,10,20,20")]),
+    ];
+    let (_, out) = bake_with(&shell, crate::bake);
+    let lines: Vec<&str> = out.lines().filter(|l| l.contains(NO_OVERLAP)).collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    for (line, heading, element) in [(lines[0], "surface0", 0), (lines[1], "surface5", 7)] {
+        assert!(
+            line.starts_with("level=WARN target=areka_emo_atlas"),
+            "{line}"
+        );
+        for field in [
+            format!("dir={}", Path::new(BASE).display()),
+            format!("heading=\"{heading}\""),
+            format!("element={element}"),
+            "clip=ElementClip { left: 10, top: 10, right: 20, bottom: 20 }".to_string(),
+            "image_w=4".to_string(),
+            "image_h=4".to_string(),
+        ] {
+            assert!(line.contains(&field), "{field} in {line}");
+        }
+    }
+    assert_eq!(
+        out.lines().filter(|l| l.contains(CLEAR_WARN)).count(),
+        1,
+        "{out}"
+    );
+
+    let (_, quiet) = bake_with(&shell, crate::bake_quiet);
+    assert_eq!(
+        quiet.lines().filter(|l| l.contains(NO_OVERLAP)).count(),
+        0,
+        "{quiet}"
+    );
+}

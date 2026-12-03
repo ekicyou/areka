@@ -23,7 +23,6 @@
 mod animated;
 mod asis;
 mod bake;
-#[cfg_attr(not(test), expect(dead_code, reason = "焼く段へはまだつないでいない"))]
 mod clip;
 mod decode;
 mod error;
@@ -289,7 +288,7 @@ fn bake_core(
     let placement_of: std::collections::HashMap<ElementId, Placement> =
         placements.into_iter().collect();
 
-    let entries: Vec<AtlasEntry> = survivor_originals
+    let mut entries: Vec<AtlasEntry> = survivor_originals
         .into_iter()
         .enumerate()
         .map(|(final_idx, original)| AtlasEntry {
@@ -298,7 +297,16 @@ fn bake_core(
         })
         .collect();
 
+    let clips = clip::append_views(
+        sets,
+        &clip::clip_uses(sets),
+        &mut survivor_keys,
+        &mut entries,
+        records,
+    );
+
     let table = AtlasTable::with_frames(survivor_keys, entries, pages, animations)
+        .with_clips(clips)
         .with_animated_gifs(animated_gifs);
 
     BakeResult {
