@@ -179,3 +179,7 @@
 - 最終検証: `tools/test-all.ps1` の赤は areka-runtime の `film_playback_e2e_tests` 2 本（回し直しても同じ・この範囲で Cargo.lock も areka-runtime も不変＝main 側の image-webp の取り込みの変更が疑わしい）と wintf の GPU の画素比べ 6 本（回し直しで 1760 本すべて緑＝負荷の下の揺れ）。完了の全体テストで扱う
 - 完了の棚卸: `balloon-markers`・`balloon-scroll-fade`・`text-align-shadow-canon` の brief へ、`PositionedLine` の欄の追加・見える窓の寄せ（`visible_window_scaled`／`window_for` の拡大率の引数）・`stroke_rect` の原点の削除を申し送る
 - research.md の下線の寄せの檻の段（310 行付近）は切り上げの前の値（1.5 で 7 画素）のまま。今は ceil(はみ出し×k)＝1.0 で 5・1.5 で 8
+- 完了時にその場で解決: research.md の下線の寄せの檻の段に、切り上げ後の値（1.0 で 5・1.5 で 8 画素）を足した
+- 完了時にその場で解決: `completed/areka-P0-balloon-text-bugs/real-machine-run.ps1` が今の helper のパッケージ名 `areka-shiori-host` で組み、根へ `areka-shiori-host.x86.exe` として置く（本 spec の外）
+- 完了時に申し送り: `balloon-markers`・`balloon-scroll-fade`・`text-align-shadow-canon` の brief へ、見える窓の寄せ・`window_for` の拡大率の引数・`PositionedLine` の 2 つの欄・`stroke_rect` の原点の削除と、各 spec の見直しの論点を書いた（寄せない窓の送りの丸めの薄い縁は `balloon-scroll-fade` へ）
+- 完了時の確認: areka-runtime の `film_playback_e2e_tests` の赤は起票済みの `film-e2e-overlay-rounding` の担当

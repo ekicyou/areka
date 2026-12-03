@@ -173,3 +173,11 @@
 - **印の選びの鍵**: `balloon_marker.rs` の `select_marker_names` は（番号, 候補の位置, 拡張子の位置）、`select_single_marker_name` は候補ごとに（拡張子の位置, 名前）の最小を採る。オンライン・SSTP の印を同じ選びに載せるなら、族の表に行を足して `PNG_OR_WEBP` を渡せば `.webp` の名前と「同じ名前・番号なら `.png` が先」が付いてくる（族と呼び手は `balloon-webp-names` では足していない）。
 - **動く WebP の印の 1 枚読み**: 1 枚読み（`WicDecoderArm` の `decode`）で中身が WebP の絵を読むと `image` で読み、動く WebP は動きの 1 枚目になる。オンラインの印を 1 枚の動く絵として動かすなら、1 枚読みでなく動く絵の読み（`image_arm` の全コマ）を通す必要がある＝本 spec の議題。
 - 参照先: `.kiro/specs/completed/balloon-webp-names/design.md` の「ImageName」「MarkerSelect」「WicArmDispatch」の節。
+
+## 2026-12-03 `bottom-row-text-clip` からの申し送り
+
+- 見える窓（`crates/areka-emo-text/src/layout.rs` の `visible_window_scaled` と `slide_ink_inside`）は、横書きの最下行の字のインクが文字の領域の下端を越えた分だけ、見えている行をまとめて上へ寄せる。寄せた位置は描く拡大率の装置の画素の境へ切り上げる。寄せると最上行のインクが上端より上に出るときだけ 1 行送る。手動の送り（矢印）の位置には寄せを足さず、最後の位置（自動の窓へ戻る所）だけが寄せた窓になる。
+- `scroll_marker::window_for` は末尾に拡大率（`&ScaleContract`）を受ける。
+- `PositionedLine` に `ink_overhang`（インクの下端が行の矩形の下端より外にある量）と `ink_top_inset`（行の矩形の上端から字のインクの上端までの量）が増えた。どちらも横書きだけで、縦書きは 0。
+- 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
+- 見直しが要る論点: 送りの印（矢印）を出すかの判定と、印の位置の基準。寄せは送りの量（`block_offset`）に入るので、寄せた窓では最上行が少し上へずれている。
