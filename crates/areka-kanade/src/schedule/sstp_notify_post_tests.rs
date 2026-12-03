@@ -261,17 +261,25 @@ fn empty_or_no_content_reply_does_nothing_and_answers_200() {
     }
 }
 
-/// 輸送路の失敗は今どおり故障の遷移へ進み、控えが在れば 500。
+/// 輸送路の失敗は今どおり故障の遷移へ進み、控えが在れば 500 に決まるが、送れないので件数だけ残る。
 #[test]
 fn transport_failure_faults_and_records_500() {
-    let (state, actions) = notify_then_reply(
-        options(false, false),
-        true,
-        ShioriOutcome::Failed(ShioriFailure::Ipc("broken".into())),
-    );
+    let mut out = None;
+    let events = capture(|| {
+        out = Some(notify_then_reply(
+            options(false, false),
+            true,
+            ShioriOutcome::Failed(ShioriFailure::Ipc("broken".into())),
+        ))
+    });
+    let (state, actions) = out.unwrap();
     assert!(matches!(actions.as_slice(), [Action::ShioriUnload]));
     assert!(!super::super::is_live_phase(&state.phase));
-    assert_eq!(pending(&state), decided(PostResult::Failed));
+    let record = logged_once(&events, Level::INFO, "host_complete_decided");
+    assert_eq!(record.fields.get("status").map(String::as_str), Some("500"));
+    let record = logged_once(&events, Level::WARN, "host_complete_undelivered");
+    assert_eq!(record.fields.get("count").map(String::as_str), Some("1"));
+    assert!(pending(&state).is_empty());
 }
 
 /// 控えの無い post の NOTIFY は答えても結果を残さない。

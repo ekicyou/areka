@@ -71,7 +71,6 @@ impl CompleteState {
 }
 
 /// 完了 1 つの `OnHostComplete`（GET）。状態の `Status` 行は出さない。
-#[allow(dead_code)]
 pub(super) fn complete_call(completion: &Completion) -> ShioriCall {
     let mut references = vec![completion.ticket.command.clone()];
     references.extend(completion.result.outcome_word().map(str::to_string));

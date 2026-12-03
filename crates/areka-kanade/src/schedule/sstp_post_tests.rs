@@ -159,8 +159,17 @@ fn nobreak_send_outside_a_live_phase_is_dropped() {
             let (state, actions) = out.unwrap();
             assert!(actions.is_empty(), "{label}");
             assert!(queued(&state).is_empty(), "{label}: 列へ入れない");
-            let expected = if tagged { dropped() } else { Vec::new() };
-            assert_eq!(pending(&state), expected, "{label}");
+            let sendable = !matches!(state.phase, crate::schedule::Phase::Stopped);
+            let expected = if tagged && sendable {
+                dropped()
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                pending(&state),
+                expected,
+                "{label}: 停止後は送れないので残さない"
+            );
             let record = logged_once(&events, Level::INFO, "host_post_dropped");
             assert_eq!(
                 record.fields.get("tagged").map(String::as_str),

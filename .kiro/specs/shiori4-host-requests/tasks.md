@@ -125,7 +125,7 @@
   - _Dispatch: standard, effort high — 純粋な step の並びを動かし既存の順を崩さない注意が要る_
   - _Requirements: 8.2, 8.3, 9.3, 9.4, 13.1, 13.5_
 
-- [ ] 5.2 規則 ⑵ と ⑵′（終了・切り替えと送れない相）を作る
+- [x] 5.2 規則 ⑵ と ⑵′（終了・切り替えと送れない相）を作る
   - 規則 ⑵: 入口で生きている相・出口でそうでないとき、列を全部捨て（控えつきは 204 を完了の控えへ）、出口が SHIORI へ送れる相なら完了の控えを全部、一括の最初の往復の行動の直前へ GET として並べる（答えは殻が捨てる）
   - 規則 ⑵′: 出口がこの先も送れない相（原因が故障の降ろし・停止）で完了の控え・再生中の控え・列のどれかが残っていれば、毎回の `step` で全部捨てて送れなかった `Tag` の件数を warn に 1 件残す
   - 生きていない相に入った後に届いた待つ台本は、4.1・3.3 の枝で捨てられることを筋書きで確かめる
@@ -254,3 +254,4 @@
 - 結果を決める補助は `CompleteState::decide(ticket, result)`（`host_complete_decided` を info で残して `pending` へ入れる）。規則 ⑴ もこれを使う。5.1 の試験で、`Tag` 付きのトークを別の `Tag` 付きのトークが置き換えたとき古い控えが `interrupted` になることを固定する。
 - NOTIFY の応答待ちの控え `NotifyStage` は設計の `{ ask }` に加えて送った GET の `source: SourceEvent` を持つ（`translate::before` が `route` の前に応答の出どころを取り出すので、`nobreak` の列の出どころは控えに持つ）。debug の `translate_skipped_notranslate` は Monitoring の表に無い。完了時に design.md へ足す。
 - `step` は私的な `step_with(state, input, config, settle)` へ委ね、`post_settle_idle_tests` が規則を素通しにした版と見比べる。5.3 で `settle` の返り値を `(Vec<Action>, Option<ScriptSource>)` に変えるとき、関数ポインタの型と試験の `without_rules` も直す。`Before::live` の allow は 5.2 で外す。
+- 規則 ⑵ は故障の降ろしと `Stopped` を除く生きていない出口の相（`Unloading{Forced|Quit|CloseSilent}` を含む）で控えた完了を最初の往復の直前へ並べる（`never_sends`）。降ろしの途中で決まった完了は送らず、`Stopped` で ⑵′ が件数の warn を残す。規則 ⑷ は `Unloading` で送らない。完了の GET を送る記録は `send_completion`（`host_complete_sent`・debug）を使う。往復の無い一括で ⑵ が末尾へ足すと完了の答えが相の腕へ入れ直される罠がある（今の遷移には無い）。
