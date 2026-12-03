@@ -305,3 +305,73 @@
 6. `BootContext.current` を席へ移すか（メニュー・インストール・更新・切替の読み手 20 ファイル）、`BootContext` には根と置き場だけを残すか。
 7. 要件 7.3 の書き換え（6 章 1）と要件 1.3 の範囲（6 章 2）。
 8. 2 体以上での終了で全部の席を降ろす順（起きた順か逆か）と、OS のセッションの終了の期限を席でどう分けるか（期限は 1 つ・`shutdown_within` を順に呼ぶと後の席の持ち分が減る）。
+
+## 11. 設計の段の調べ（2026-12-04・`/kiro-design` の設計生成）
+
+- **Discovery Scope**: Complex Integration（既存の 1 体前提の置き場を N へ広げる・wintf に及ぶ）。外の新しいライブラリは無いので、調べは木の中のコードの読みだけ（下請け 4 本・読みだけ）。
+- **使った skill と案内**: `kiro-spec-design`（rules の design-principles・design-discovery-light（拡張として）・design-synthesis・design-review-gate）。ドメインの skill（pasta 系・comment-cleanup）は本設計の範囲外。
+
+### 11.1 調べの記録
+
+#### R7 wintf の鎖を複数にする（`zorder_chain.rs` 615・`zorder_chain_apply.rs` 897）
+- 帳簿 `CrossOwnerLink` は鍵を持たず、適用は「World の全部の帳簿」と 1 本の望む鎖を比べる。鍵ごとに今の手続きを素直に回すと、鍵 A の回しが鍵 B の結び目を全部外す（Teardown）。→ `CrossOwnerLink.key` を足し、比べを鍵で絞る。鍵が表から消えた帳簿は切り離せるので、鍵を外すのに墓標は要らない。
+- 組の結び目の外れの判定 `pair_released_by_chain(Option<&ChainPlan>, …)` は apply・establish・maintain・sink の 4 か所で 1 本の鎖を見る。1 本で見ると、B の鎖が外した組を A の回しが戻し、往復になる。→ 4 か所を「どれかの鎖が外す」で揃える。
+- 後押し（`nudge_command`）は自分の鎖の窓だけを名指しし `SWP_NOACTIVATE`。鎖をまたいでは干渉しない（B の窓が A の積みの間にあれば OS の順で押し出されるだけ・要件 3.3 の決めの範囲）。遅らせた窓の位置の束は apply では積まない（試験で固定済み）。
+- 同じ窓が 2 つの鍵に出ると、2 つ目の持ち主の書き込みが 1 つ目を黙って上書きする。席は窓を共有しないので本番では起きないが、wintf の側で小さい鍵が勝つ純粋な関数で決める。記録を足すと `zorder_chain_tests.rs` の記録の数の固定（7 debug／3 error）を数え直す。
+- 1 巡の順: 離れる窓の切り離し（全体 1 回）→ 全部の鍵の切り離し → 組の操作（全体 1 回）→ 全部の鍵の付け → 動いた鍵ごとの後押し。
+- 分割の案: ファサード＋`_exec`・`_pair`・`_nudge`・`_os` の 4 本（`#[path]` の子）。`zorder_chain_apply_tests.rs` の `include_str!` の構造テストは兄弟ファイルも走査し、差し替えの目印を `_os.rs` へ移す（直さないと赤か、何も確かめずに緑になる）。
+
+#### R2 配置の一度きりの資源 と R8 窓を作る閉包
+- 席ごとにするもの: `ChainFinalized`（`resource_added` で一度だけ走る判定し直しがある）・`ChainFinalizeStall`・`ChainRealignPending`・`DefaultPlacementBasis`・`BalloonSyncScaleState`・`RestoredPositionsClamped`・`StickyGroupLedger`・`BalloonLockLedger`・`ZOrderChainPlan`（鍵へ）・`ZOrderAbsentReports`・`ScopeRectWiring`・`WindowsEpoch`・`PersistWiring`・`ShellCursorAssets`・`BootShellChoice`・`GhostWindows`。
+- プロセスに 1 つでよいもの: モニタの写し 3 つ（窓を作る閉包は無いときだけ入れる）・`CharCursors`（窓の entity が鍵）・`LastInstalled*`・`BalloonHover`／`ShellBoxHover`・`CharDragSession`（ドラッグは 1 つ・席を持たせ閉じる席のときだけ消す）。
+- 全部の窓を回して他の席を触ってしまう所: `sticky_follow.rs` の相手の窓をスコープ番号で探す 2 か所（最も危ない）・`balloon_lock.rs`・`sticky_group_ledger.rs`・`balloon_visibility_phase.rs`・`shell_cursor_assets.rs`・ハンドラを付ける 5 つの手続き（2 体目の閉包が 1 体目の窓にも付け直す）。
+- 閉じた回数は `despawn_app_windows` だけが進め、`close_windows_for_restart`（切り替えの 2 か所）と `quit_app` から来る。席ごとにしないと、B の切り替えが A の窓を消し、A の作りかけの閉包も古い扱いで捨てる。読み直し（SHIORI だけ）は窓を閉じない。
+- `GhostWindows` の読み手は本番 31 ファイル。全部のスコープを回す読み手と 1 つのスコープを引く読み手があり、どちらも席の entity の Component の読みへ揃える。
+- `areka-placement/src/lib.rs`（915）は scope の windowposition（550〜779）とバルーンのずらしの作者倍率（449〜549）を外へ出せば約 585 行。
+
+#### 起動の道と知らせ・終わり（R3 を含む）
+- `GhostBootInputs`（`ghost_session.rs`）の `kanade_stop` は `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` の 3 か所でだけ使う。ここで起動ごとに channel を作れば `runtime.rs` は変えずに送り主が構造で決まる（`boot_with_balloon` は `Option<Sender<KanadeNotice>>` を受ける）。
+- 約束の試験ファイル 2 本が固定するもの: `boot_config_module_policy_tests.rs` は `install_boot_context(&mut world, ctx, tx, policy)` の 4 引数・`BootContext { roots, roots_origin, app_profile_dir, helper_dir, argv_session, current }` ほかの組み立て。`boot_config_ghost_wiring_tests.rs` は `boot_config` の起動の選択肢の関数だけで、知らせ・`GhostBootInputs`・`GhostSlot` に触れない。
+- 終わりの相 `run_ghost_quit_phase`（`ghost_quit.rs`）は `Update` の頭（`frame_system` の前）で走り、止まりの 1 件目で `quit_app`。FIFO の約束は「止まった kanade は止まりの後に何も出さない・切替先は汲み終えてから起こす」。`FirstExit` は席を持たない。
+- 降ろし方: `GhostSession::shutdown_impl` → `GhostRuntime::shutdown`（`ForceQuit` を送り join・止まっていれば無害）。先に全部へ `ForceQuit` を送ってから待つと、降ろし途中の kanade が `force_quit` に入り直して `OnClose` を 2 度送る。→ 席を順に `shutdown_within`、期限は 1 つの始まりを共有。
+- R3（App の範囲の書き手）: `LastGhost` は起動の `on_boot_ok` → `record_last_used_at_boot`・落ち着いたときの `record_steady_memory`・降ろした後の `write_switch_drop`（読み直しのゴースト・descript でも走る）。`LastRunning` は 1 体目の起動の前と同じ 3 か所。`BasewareRoots` は `roots/edit.rs` が置き場の publisher で書く。MCP の `set_property` の App の層は宛先のゴーストの actor が書く。書き込みは鍵ごとの SQLite の取引で待ち直しがあるので、2 つの actor が書いてもファイルは壊れない。`BootCount` は Ghost の範囲。→ 2 体目（由来 `TestEntry`）は App の範囲を書かない。
+- `BootContext.current` の読み手は本番 20 ファイル・書き手は 3 か所（起動・`boot_into`・`set_current_balloon`）。
+- `ghost_switch.rs`（970）の分け方: ファサード（型・`end_switch`）／`_entry`（受け口・求め・`reserved`・`accept_switch`）／`_notice`（止まり・知らせ・落ち着いた記憶）／`_boot`（`switch_to`・`take_down`・`boot_into`・`fatal`）。2 体以上の間のゴーストの切り替えを断る所は `request_ghost_switch_with` の `reserved` の直後（メニュー・台本・インストール・更新が全部通る・読み直しの道は `accept_switch` から入るので通らない）。
+
+#### 入力・メニュー・MCP・`\![move]`・記録（R5・R6 を含む）
+- 入力のハンドラは wintf の窓ごとの手続きで窓の entity を受ける。`MouseWiring.throttle`（スコープ鍵）・`BalloonWiring.hover`（スコープ鍵）・`BalloonHover`（スコープの集まり）は 2 体だと衝突する。押下・出入り・ホイール・`CharCursors` は entity 鍵で衝突しない。
+- メニューの `MenuContext` はスコープだけ・保留の問い合わせは 1 つ。印は `BootContext.current` と `GhostSlot` から読む。ドロップは entity を持つが、インストールの注文 `InstallOrder` は席を持たない。更新の注文はゴーストのフォルダの写しと kanade を持つ。
+- MCP: `active` は `GhostSlot` を読む 1 体前提。`ask_kanade`・`get_property`・`set_property`・`get_expression_table`・`check_script`・`dump_balloon`・`dump_surface` が単体の置き場を読む。`GhostSlot` を読む本番のファイルは本体 14・areka-session 8 前後。
+- R5（`\![move]` の基準の書き方）: 旧い位置の形（4 つ目）と `--base=` の新しい形は同じ `read_base` を通る。今は `/` で切らず、正典の語でも数でもない基準は全部 `OtherGhostBase` の記録とスコープ 0。→ 最後の `/` の後ろが数なら ID、でなければ全体を本体側名。
+- R6（記録の欄）: `get_log` の履歴の層は行そのものの欄だけを読み、span の欄を読まない。`ghost` の欄は台本と誤りの target でだけ読む。→ 行ごとの欄 `seat`・`ghost`。
+- 起動の引数は表で読む（`cli/parse.rs`）。`--help` は README を開くだけで本文を作らない。README と表を突き合わせる試験は無い。文書に載せない引数の前例は無く、近いのは試験用の環境変数（`AREKA_APP_SMOKE_EXIT_MS` ほか）。
+- 2 体の World の支え: `GhostSession::for_test`・`SwitchRig`（偽の SHIORI）・`RegionSource::Mock`・`MouseWiring::with_clock`・`MenuWiring::with_to_screen`。`GhostSlot(Some(` の組み立ては 51 か所・40 ファイル。
+
+### 11.2 形の比べ（設計の段の決め）
+
+| 案 | 中身 | 決め |
+|---|---|---|
+| A 席の表だけ | `!Send` も窓の側も全部 NonSend の表 | 採らない: `Added<ChainFinalized>` のような変化の検出が席ごとに効かない・席を降ろすときの消し漏れが増える |
+| B ECS の部品だけ | 全部を Component | 不可: `RuntimeWiring`（`Rc`）・`MouseWiring`（`Box<dyn FnMut>`）・受信端は Component にできない |
+| C 席の差し替え | 処理の前後で World の単体の置き場を入れ替える | 採らない: wintf のハンドラの前後に差し込む所が無い・入れ替え忘れが別の席を読む形で黙って出る |
+| D 組み合わせ | 窓の側＝席の entity の Component・`!Send`＝`GhostSeatMap<T>`・窓の印に席・席の識別子を引数で渡す | **採る** |
+| 現在値の cursor | `SessionHooks` は `fn(&World)` のまま、World に「今処理中の席」を置く | 採らない: C と同じ漏れ方（入口を 1 つ忘れると別の席）。`SessionHooks` に席の引数を足す |
+| N1 席ごとの channel | 起動ごとに channel・受信端は席 | **採る**（送り主が構造で決まる・同じ巡で捌ける・`runtime.rs` に触らない） |
+| N2 中継スレッド | 席ごとの channel → 中継 → 1 本 | 採らない: 同じ巡に届かないことがある（1 フレーム遅らせない決まり）・スレッドが増える |
+| Z1 鍵つきの複数の鎖 | wintf の `ZOrderChainPlan` を鍵ごと | **採る**（要件の確定事項 4） |
+| T1 起動の引数 | `--test-extra-ghost`（文書に載せない） | **採る**（要件の確定事項 2）・本番の関数 `boot_extra_seat` を試験と共有 |
+
+### 11.3 合成（design-synthesis）
+
+- **一般化**: 「1 つだけの置き場を N に」は 15 種の結線と 16 種の窓の側の状態で同じ問題。器を 2 つ（`GhostSeatMap<T>` と席の entity の Component）に絞り、型ごとの専用の表を作らない。消し方の登録 `GhostSeatForgetters` で、クレートをまたいだ器の掃除を 1 つの手順にする。鎖の鍵も席の識別子から作る（wintf は意味を知らない `u64`）。
+- **作るか借りるか**: bevy_ecs の Component・Added・hook と std の mpsc で足りる。外のクレートは足さない。
+- **簡素化**: 席の識別子は 1 つの型（`GhostSeatId`）で、窓の印・席の表・鎖の鍵・記録の欄・MCP の宛先・`\![move]` の解きの全部が同じ値を使う。「今処理中の席」の暗黙の現在値・中継スレッド・席ごとの World は作らない。席の識別子を Entity で代用しない（Entity の番号は使い回される）。
+
+### 11.4 危うさと手当て
+
+- 器の消し漏れ → `forget_seat` の試験と、各クレートの登録した消し方の数の固定。
+- 組の結び目の判定の 1 本の鎖の読み残り → 4 か所を `pair_released_by_any_chain` に揃え、2 つの鍵の往復が起きない試験。
+- 全部の窓を回す読み手の絞り漏れ → 2 体の World の漏れの試験（特に `sticky_follow.rs` の相手探し）。
+- 1 体の互換 → 組み立てを補助 1 つへ寄せてから型を変える・各段で全部のテストを緑。
+- 実機の確かめの道具が字面で読む記録の行 → 欄を足す前に `signoff-scan.ps1` と `tools/perf` の `.ps1` の読みを確かめる。
+- 実機で pasta のゴーストを 2 体起こすとデバッグの口（9276）で 2 体目が落ちる → 2 体目は pasta でないゴースト。
