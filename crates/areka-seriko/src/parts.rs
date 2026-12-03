@@ -939,3 +939,7 @@ mod close_tests;
 #[cfg(test)]
 #[path = "parts_walk_tests.rs"]
 mod walk_tests;
+
+#[cfg(test)]
+#[path = "parts_head_call_tests.rs"]
+mod head_call_tests;
