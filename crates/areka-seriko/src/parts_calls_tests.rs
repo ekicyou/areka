@@ -42,8 +42,14 @@ fn part_cell(states: &ScopeStates, id: u32) -> Option<u32> {
 
 /// 面を `sid` へ切り替える（アクターと同じ順・出来事の時刻は `at_ms`）。
 fn switch(rt: &mut LoopRuntime, states: &mut ScopeStates, sid: u32, at: TimePoint) {
+    let left = states.surface_of(&scope(), Slot::Shell).unwrap_or_default();
     states.apply(&scope(), SurfaceTarget::Show(sid));
-    rt.on_surface_changed(&scope(), Slot::Shell);
+    rt.on_surface_changed(
+        &scope(),
+        Slot::Shell,
+        left,
+        crate::stop_log::StopCause::SurfaceChanged,
+    );
     rt.refresh(&scope(), Slot::Shell, at, states);
 }
 

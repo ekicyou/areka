@@ -596,15 +596,7 @@ impl ScopeStates {
         self.pattern_states
             .insert((scope.clone(), slot), new.clone());
 
-        // バルーンの面は `stage_slots` と同じ番号（`\b` が無ければ知らせの面）。
-        let face = match slot {
-            Slot::Shell => match self.scopes.get(scope) {
-                Some(&ScopeState::Shown(sid)) => Some(sid),
-                Some(ScopeState::Hidden) | None => None,
-            },
-            Slot::Balloon => self.balloon_face(scope),
-        };
-        match face {
+        match self.surface_of(scope, slot) {
             Some(sid) => {
                 let cmd = match slot {
                     Slot::Shell => DisplayCommand::Show {
@@ -623,6 +615,19 @@ impl ScopeStates {
             }
             // 面の無い slot → 防御的非発行。
             None => PatternApplyOutcome::Unchanged,
+        }
+    }
+
+    /// `scope` の `slot` 側の今の面の番号（非表示・未知は `None`）。
+    ///
+    /// バルーンは [`ScopeStates::stage_slots`] と同じ番号（`\b` を受けていなければ知らせの面）。
+    pub(crate) fn surface_of(&self, scope: &ActorKey, slot: Slot) -> Option<u32> {
+        match slot {
+            Slot::Shell => match self.scopes.get(scope) {
+                Some(&ScopeState::Shown(sid)) => Some(sid),
+                Some(ScopeState::Hidden) | None => None,
+            },
+            Slot::Balloon => self.balloon_face(scope),
         }
     }
 

@@ -284,7 +284,7 @@ fn event_time_is_not_fed_into_tick_guard() {
 
     rt.on_tick(at_ms(400), &mut states);
     states.apply(&scope(), SurfaceTarget::Show(0));
-    rt.on_surface_changed(&scope(), Slot::Shell);
+    rt.on_surface_changed(&scope(), Slot::Shell, 0, StopCause::SurfaceChanged);
     rt.refresh(&scope(), Slot::Shell, at_ms(500), &mut states);
     assert_eq!(
         rt.last_seen,

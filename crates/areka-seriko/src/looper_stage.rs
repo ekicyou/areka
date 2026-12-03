@@ -6,19 +6,36 @@ use areka_sakura::ActorKey;
 
 use super::{LoopRuntime, any_talk};
 use crate::state::Slot;
+use crate::stop_log::{StopCause, log_top_stop};
 use crate::table::AnimationTable;
 
 impl LoopRuntime {
-    /// surface 切替／Hide 連動: 当該 (scope, slot) の再生状態と引き金の状態を全除去する（表示従属性）。
-    ///
-    /// ukadoc「そのサーフェスである間」＝再生とコマは表示中 surface に従属するため、面が変われば
-    /// 再生状態は破棄される。PatternState のクリアは ScopeStates 側 apply の責務（本メソッドは playback のみ）。
-    pub(crate) fn on_surface_changed(&mut self, scope: &ActorKey, slot: Slot) {
-        self.playback.remove(&(scope.clone(), slot));
+    /// 面を離れた（切り替え・隠す・窓の知らせの面の変化）: 離れた面 `left` の表で再生ごとに停止を記録し、
+    /// 再生・引き金の状態・負の番号の記録を捨てる。部品の時計は捨てない（次の評価が見えなくなった物を捨てる）。
+    pub(crate) fn on_surface_changed(
+        &mut self,
+        scope: &ActorKey,
+        slot: Slot,
+        left: u32,
+        cause: StopCause,
+    ) {
+        if let Some(plays) = self.playback.remove(&(scope.clone(), slot)) {
+            let table = match slot {
+                Slot::Shell => Some(&self.config.shell_table),
+                Slot::Balloon => self.config.balloon_tables.get(scope),
+            };
+            let anims = table.map_or(&[][..], |t| t.animations(left));
+            let mut ids: Vec<u32> = plays.into_keys().collect();
+            ids.sort_unstable();
+            for id in ids {
+                let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
+                log_top_stop(cause, scope, slot, id, trigger);
+            }
+        }
         // 引き金の状態も捨てる＝次の評価が「面に入った」として構え直す（同じ面の再指定・着せ替えは
         // ここへ来ないので構え直さない）。
         self.armed.remove(&(scope.clone(), slot));
-        // 残留 warn! 記録も当該 slot ぶんは無効化（新面での負 surface は再度 1 回 warn! されるべき）。
+        // 新しい面での負の番号は改めて 1 回 warn! する。
         self.warned_negative
             .retain(|(s, sl, _)| !(s == scope && *sl == slot));
     }

@@ -23,12 +23,13 @@ pub(super) fn switch(
     at: TimePoint,
 ) -> Option<DisplayCommand> {
     let _ = rt.catch_up(&scope(), Slot::Shell, at, states);
+    let left = states.surface_of(&scope(), Slot::Shell).unwrap_or_default();
     let outcome = states.apply(&scope(), target);
     rt.on_surface_shown(&scope(), Slot::Shell);
     let ApplyOutcome::Changed(cmd) = outcome else {
         return None;
     };
-    rt.on_surface_changed(&scope(), Slot::Shell);
+    rt.on_surface_changed(&scope(), Slot::Shell, left, StopCause::SurfaceChanged);
     Some(rt.refresh(&scope(), Slot::Shell, at, states).unwrap_or(cmd))
 }
 

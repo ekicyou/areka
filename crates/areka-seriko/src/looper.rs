@@ -39,6 +39,7 @@ use crate::output::DisplayCommand;
 use crate::parts::PartClocks;
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
+use crate::stop_log::{StopCause, log_top_stop};
 use crate::table::{AnimationTable, LoopAnimation, LoopFrame, LoopTrigger};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
@@ -682,6 +683,7 @@ impl LoopRuntime {
 
                 let Some(anim) = table.animations(*sid).iter().find(|a| a.id == anim_id) else {
                     // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
+                    log_top_stop(StopCause::NotInTable, scope, *slot, anim_id, None);
                     if let Some(pb) = playback.get_mut(&key) {
                         pb.remove(&anim_id);
                     }
@@ -823,6 +825,9 @@ mod progress_tests;
 #[cfg(test)]
 #[path = "looper_replace_tests.rs"]
 mod replace_tests;
+#[cfg(test)]
+#[path = "looper_stage_tests.rs"]
+mod stage_tests;
 #[cfg(test)]
 #[path = "looper_talk_part_tests.rs"]
 mod talk_part_tests;

@@ -121,9 +121,10 @@ fn emo2_normal_ticks_match_head_shows_and_rng_calls() {
     while now <= at_ms(RUN_MS) {
         if !switched && now > at_ms(SWITCH_MS) {
             // actor の Emote の扱い（apply が Changed なら発行し、その slot の再生を捨てる）と同じ手順。
+            let left = states.surface_of(&kero, Slot::Shell).unwrap_or_default();
             if let ApplyOutcome::Changed(cmd) = states.apply(&kero, SurfaceTarget::Show(2200)) {
                 lines.push(format!("switch {}", show_line(now, &cmd, &binds)));
-                rt.on_surface_changed(&kero, Slot::Shell);
+                rt.on_surface_changed(&kero, Slot::Shell, left, StopCause::SurfaceChanged);
             }
             switched = true;
         }

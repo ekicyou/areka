@@ -11,7 +11,6 @@ use crate::table::LoopTrigger;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StopCause {
     /// 面の切り替え（`\s[番号]`・`\b[番号]`）。
-    #[allow(dead_code)]
     SurfaceChanged,
     /// 面を隠した（`\s[-1]`・`\b[-1]`）。
     Hidden,
@@ -22,7 +21,6 @@ pub(crate) enum StopCause {
     #[allow(dead_code)]
     TableReplaced,
     /// 表に無い animation の再生を外した（防御）。
-    #[allow(dead_code)]
     NotInTable,
     /// 部品が見えなくなった。
     Unseen,
@@ -36,7 +34,6 @@ fn is_quiet(trigger: &LoopTrigger) -> bool {
 }
 
 /// 一番上の再生 1 本を止めた記録（`trigger` が `None` なら種類が分からない＝`info!`）。
-#[allow(dead_code)]
 pub(crate) fn log_top_stop(
     cause: StopCause,
     scope: &ActorKey,

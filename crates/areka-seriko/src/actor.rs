@@ -53,6 +53,7 @@ use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
+use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
 /// seriko が名前自己選別で消費するキャリアの命令名（`\![bind,...]`）。areka の受け取り手の台帳も
@@ -752,6 +753,7 @@ fn dispatch_message<O: SurfaceOutput>(
         // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
         let at = cue.fire_time;
         let caught = loop_runtime.catch_up(&cue.actor, Slot::Balloon, at, states);
+        let (left, cause) = leaving(states, &cue.actor, Slot::Balloon, &target);
         // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等）。
         let outcome = states.apply_balloon(&cue.actor, target);
         on_surface_shown(
@@ -765,7 +767,7 @@ fn dispatch_message<O: SurfaceOutput>(
         if let ApplyOutcome::Changed(command) = outcome {
             // バルーン面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
             // PatternState クリアは apply_balloon の責務、playback クリアはループ統括器の責務。
-            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon);
+            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon, left, cause);
             // 一番上の `always` を出来事の時刻で始めた絵が在ればそれを、無ければ apply の指令を 1 件だけ
             // 出す。
             let command = loop_runtime
@@ -809,6 +811,7 @@ fn dispatch_message<O: SurfaceOutput>(
     // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
     let at = cue.fire_time;
     let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
+    let (left, cause) = leaving(states, &cue.actor, Slot::Shell, &target);
     // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等ガード）。
     let outcome = states.apply(&cue.actor, target);
     on_surface_shown(
@@ -822,7 +825,7 @@ fn dispatch_message<O: SurfaceOutput>(
     if let ApplyOutcome::Changed(command) = outcome {
         // シェル面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
         // PatternState クリアは apply の責務、playback クリアはループ統括器の責務。部品の時計は捨てない。
-        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell);
+        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell, left, cause);
         // 部品のコマが在ればそれを載せた Show に差し替えて、切り替えの発行は 1 件だけ。
         let command = loop_runtime
             .refresh(&cue.actor, Slot::Shell, at, states)
@@ -831,6 +834,22 @@ fn dispatch_message<O: SurfaceOutput>(
     }
 
     ControlFlow::Continue(())
+}
+
+/// `target` へ替える前の面の番号と、離れる理由。
+fn leaving(
+    states: &ScopeStates,
+    scope: &ActorKey,
+    slot: Slot,
+    target: &SurfaceTarget,
+) -> (u32, StopCause) {
+    let cause = if *target == SurfaceTarget::Hide {
+        StopCause::Hidden
+    } else {
+        StopCause::SurfaceChanged
+    };
+    // 面が無かったなら捨てる再生も無く、番号は記録の表引きにしか使わない。
+    (states.surface_of(scope, slot).unwrap_or_default(), cause)
 }
 
 #[path = "actor_bind.rs"]
@@ -862,6 +881,9 @@ mod replace_tests;
 #[cfg(test)]
 #[path = "actor_stage_tests.rs"]
 mod stage_tests;
+#[cfg(test)]
+#[path = "actor_stop_log_tests.rs"]
+mod stop_log_tests;
 #[cfg(test)]
 #[path = "actor_strict_tests.rs"]
 mod strict_tests;
