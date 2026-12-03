@@ -191,3 +191,48 @@ ukadoc は validrect を「テキスト描画範囲」「テキストを描画�
 **最下行の字の下の部分（2026-12-03 測り）**: 開発者が SSP を えも2DEBUG＋emo2-kakukaku に切り替えた上で、MCP の `sakurascript` で 7 行の台詞（`\_q` で即時・各行に `gyjpq`）を送り、`dump_balloon` で撮った（拡大前の 400×224）。SSP は 4〜7 行目を見せ、7 行目の字の下の部分の暗い画素は y=168（validrect の下端）〜171 にあった（168:6・169:7・170:19・171:13 画素・x 36〜200）。欠けず、送りも起きない＝SSP は字のインクを validrect の外まで描く。ukadoc の「描画してよい範囲」と 09-05 の裁定（面は validrect ちょうど）に反するので写さず、違いを §8 に記す（Requirement 2.9）。画像はワークツリーの `target/brtc/ssp-gyjpq.png`（残さない）。
 
 **負に解ける近い辺**: 測っていない（負の validrect を持つバルーンを SSP に入れる必要があり、環境を変える）。推奨は ukadoc の読みから組んだ。
+
+## 12. 設計の段の調べと決め（2026-12-03・`/kiro-spec-design -y`）
+
+> 発見の種別: **light**（既存の文字の層の拡張・新しい依存なし・外部の調べ不要）。読んだ決まり: スキル `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、steering の `logging.md`・`structure.md`（1 ファイル 1,000 行の目安）・`roadmap.md`（C31 ⑥）。記憶の決まり（1 フレーム遅らせない・GPU の檻は実 GPU・あるべき姿で選ぶ・作業の量を推奨の根拠にしない）を当てた。
+
+### 12.1 追加で読んだこと
+
+- **`DWriteMetrics` の試しの TextLayout**（`draw_metrics.rs:319-353`）: 「計測鍵と字」ごとに 1 度、行と同じ生成口 `create_line_layout`（行送りの軸の箱＝その見た目の大きさ）で作り、送り幅だけを覚えている。同じ TextLayout から `GetLineMetrics` の基線と `GetOverhangMetrics().bottom` を読めば、字ごとのインクの下端が**新しい TextLayout を作らずに**手に入る。横書きの段落は `DirectionRecipe` が NEAR・既定の行間なので、基線は箱の丈に依らない（`draw.rs:270-310`・`:423-439`）。
+- **`visible_window` が使うのは最後の行の `far` だけ**（`layout.rs:410-455`）。送りの量の式は `near` と `far` の差なので、`far` をインクの下端に替えれば送りもインクが収まる最小になる。
+- **`PositionedLine` を字面で組む所は 4 か所**（`layout_scan.rs::finish_line`・`canvas.rs` の檻 2・`choice_test_support.rs`）。欄を足しても crate の外に字面の組みは無い。
+- **`GlyphMetrics` の実装は 9 つ**（本番 1・`FixedMetrics`・試験の偽 7）。新しい口に既定の実装（インク 0）を置けば全部そのまま通る。
+- **近い辺を引く所は全部 `TextRegion::left()`・`top()`**（`actor_present.rs`・`canvas.rs:336-347`・`choice.rs:308,383,425,527-528`）。解く所で切れば、この 3 ファイルは変えずに同じ値へそろう。
+- **警告の前例**: `warn_ignored_origin`（`actor_decoration.rs:110-138`）は `previous == Some(region)` で同じ値を黙らせ、登録口 `actor_attach.rs:157-158` と箱 `actor_box.rs:439-442`（`box_definition_warned` の門）から呼ばれる。
+- **件 2 の守りの口**: `TextSurface` は持ち主 `owner()` と種類（`Kind::Slot`／`Kind::Box`）を持つ（`surface.rs:108-121,234`）。差し込み口の区画だけを比べる口が 1 つあれば足りる。
+- **件 4 の檻の置き場**: `crates/areka-input/src/balloon_choice_settle_tests.rs`（`balloon.rs:429` で繋がる兄弟）。
+- **1 ファイル 1,000 行**: `viewbox_draw_line_gap_band_tests.rs` 527・`viewbox_draw_underline_tests.rs` 703・`actor_region_collapse_present_tests.rs` 206・`actor_region_warn_tests.rs` 887・`draw_format_metrics_tests.rs` 943・`draw_line_store_tests.rs` 943・`viewbox_draw_decoration_tests.rs` 973。上限の近い 3 つ（943・943・973）には檻を足さない。
+
+### 12.2 まとめ（synthesis）
+
+- **一般化**: 「最下行が収まるか」を行の欄（`ink_overhang`・行送りの軸の遠い側・符号つき）で表した。縦書きは今は 0 だが、同じ欄に入れれば同じ式で数えられる（口だけを一般にし、縦書きの実装はしない）。`text-ruby` が行送りを変えても欄は行ごとなので同じ口で済む。
+- **作るか使うか**: インクは DirectWrite の `GetOverhangMetrics`（字の形の箱）を使う。描く段の行の TextLayout の実測（`draw_line_store.rs`）は、描く段が見える窓の後で、しかも下線のはみ出しを合わせて持つので数えに使わない。
+- **削ったもの**: `visible_window` の引数を増やす形（呼び手 30 か所余りと `scroll_marker.rs` が変わる）は採らない。インクは配置の結果に載せ、見える窓の口は変えない。件 5 の「使い道を作る」は作らない。件 2 の守りに新しい覚えは持たない（区画の持ち主を問う口 1 つ）。
+
+### 12.3 決め
+
+| 議題（10 節） | 決め | 訳 |
+|---|---|---|
+| 1 どこで数えるか | 案 A（純粋層）。ただし `visible_window` の引数は変えず、配置が行に `ink_overhang` を載せる | 本番と純粋な檻（実の計測器を使う `kero_menu_capacity_test.rs` など）が同じ数え方を見張る・`scroll_marker.rs` に触らない |
+| 2 配置の時点でインクを知る手段 | 計測器へ字ごとの問い `horizontal_ink`／`horizontal_ink_styled` を足し、本番は送り幅と同じ試しの TextLayout から基線とインクの下端を読む。行は「基線の最大＋下がりの最大」で組む | 新しい TextLayout を作らない・1 フレーム遅れない・同じ台詞の中は記憶に乗る。見た目の混ざる行は模型（OPEN QUESTION 3） |
+| 3 期待値の変わる檻と対照 | 実 GPU の対照は「同じ見える窓で面を 16 画素高くした読み戻し」。欠けた画素＝対照の面の下端より下の字の画素（下線の行は除く）。直す前は赤で数を出す | 直す前の測り（Requirement 1）と直した後の確かめ（Requirement 2.7）が同じ檻になる |
+| 4 件 3 の行送りの軸 | areka の線を DirectWrite の `offset` だけ下げて D2D の線と画素で比べる。左から右の段落の中のアラビア文字の区間も描き、右から左が `DrawUnderline` に届くかを記録する | 「線の上端＝ベースライン」の決めを戻して比べる＝Requirement 4.4 |
+| 5 件 4 の檻 | `balloon_choice_settle_tests.rs` で `None` を渡す。箱の檻（`RuntimeWiring` 無し）はそのまま | 入口の形は範囲外（OPEN QUESTION 4） |
+| 6 件 6 の警告の置き場 | 純粋層が `clipped_near` を運び、登録口（`actor_attach.rs`・`actor_box.rs`）が `actor_decoration.rs::warn_clipped_near_edges` で値の変わり目に 1 回 | 前例（`warn_ignored_origin`）どおり・§8 の「毎フレームの解決関数に件数の出る記録を置かない」 |
+| 7 件 2 の守り | `TextSurface::slot_owner()` を足し、提示の「位置と寸だけを合わせる」枝で持ち主と `binding.slot` が違えば捨てて同じフレームで作り直す（`warn!` 1 回） | 呼び手の気配りに頼らない・1 フレーム遅れない |
+
+### 12.4 設計の討議へ回すこと
+
+1. 行の矩形は越えるがインクは収まる最下行（ＭＳ ゴシックのような書体）では、インクだけで数えると今の送りが無くなり見える行が増える（Requirement 2.8 の「直しの前と同じ行の数」と食い違う）。仮置き＝インクだけで数える。
+2. 相方側のメニュー 3 行が実の計測器で送られると分かったら、書き換えずに止めて報告する。仮置き＝送られない（3 行目のインクの下端は約 131・境界 133）。
+3. 見た目の混ざる行は字ごとの模型で組む（行の TextLayout を配置の時点で作らない）。
+4. 箱の檻は `RuntimeWiring` 無しのまま（件 4 の `error!` が檻のたびに出る）。
+
+### 12.5 要件の文の古い所（直すのは要件の持ち主）
+
+- Boundary Context の Adjacent expectations の「`text-ruby` は行送りを変える」は正しい。`text-typesetting` は brief と roadmap に「行の高さと行送りを変える」と古い記述が残る（4.3 節）。設計の Revalidation Triggers は `text-ruby` と見える窓の 3 本を相手にした。
