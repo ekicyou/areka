@@ -23,6 +23,8 @@
 mod animated;
 mod asis;
 mod bake;
+#[cfg_attr(not(test), expect(dead_code, reason = "焼く段へはまだつないでいない"))]
+mod clip;
 mod decode;
 mod error;
 mod limits;
