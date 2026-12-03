@@ -41,7 +41,13 @@ fn reply(outcome: ShioriOutcome) -> Input {
 fn assert_single_get(actions: &[Action], event: &str, refs: &[&str]) {
     match actions {
         [Action::ShioriRequest(ShioriCall::Get { id, references, .. })] => {
-            assert_eq!(id, &EventId::Sstp(event.to_string()));
+            assert_eq!(
+                id,
+                &EventId::Sstp(
+                    event.to_string(),
+                    crate::request_origin::RequestOrigin::MCP_NOTIFY
+                )
+            );
             assert_eq!(references, &strings(refs), "Reference は渡されたまま");
         }
         _ => panic!("任意の名前の GET 1 つのはず"),
@@ -114,7 +120,10 @@ fn unlisted_name_goes_out_verbatim_and_its_script_starts_a_talk() {
     assert_eq!(
         req.source,
         ScriptSource::Event(SourceEvent {
-            id: EventId::Sstp("OnNotListed_ほげ".to_string()),
+            id: EventId::Sstp(
+                "OnNotListed_ほげ".to_string(),
+                crate::request_origin::RequestOrigin::MCP_NOTIFY
+            ),
             references: strings(&["a", "", "0\u{1}1"]),
         })
     );

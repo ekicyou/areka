@@ -36,7 +36,7 @@
   - _Requirements: 4.1, 4.3, 9.2, 9.8_
 
 - [ ] 2. 出どころと入口の頼み手（kanade）
-- [ ] 2.1 post から起きた要求の出どころと `OnHostComplete` の要求の種類を足す
+- [x] 2.1 post から起きた要求の出どころと `OnHostComplete` の要求の種類を足す
   - `areka-talk` に post の入口を言う台本の出どころ（`internal`・Owned・`local`。中身は MCP の SEND と同じで名前だけ別）を足す
   - 外からのイベントの要求の種類が頼んだ者の出どころを持ち、出どころの導出はその値を使う。`OnHostComplete` の要求の種類（追加のヘッダの値を運ぶ）を足し、導出は areka＋ゴーストの出どころ（`internal`・`local`・`null`）を返す
   - 要求の種類から追加のヘッダを取り出す口を足し（`OnHostComplete` だけが空でない）、kanade の SHIORI の実行が要求の組み立ての席へ詰める

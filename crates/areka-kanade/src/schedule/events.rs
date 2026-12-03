@@ -817,17 +817,18 @@ pub fn on_translate(expanded: &str, source: &SourceEvent, status: ExecutionStatu
 /// SSTP SEND の台本の `OnTranslate` の Ref1（出所＝SSTP SEND・送り手が台本を持つ）。
 pub(crate) const REF1_SSTP_SEND_OWNED: &str = "sstp-send,owned";
 
-/// 外から頼まれた任意の名前の GET（`EventId::Sstp`・渡された Reference をそのまま）。
+/// 外から頼まれた任意の名前の GET（`EventId::Sstp`・渡された Reference をそのまま・頼んだ者の出どころ）。
 ///
 /// 許可表に在る名前でも Reference を補わない（0 個なら 0 個）。
 /// 本関数は `EventId::Sstp` を構成する唯一点である。
 pub(crate) fn sstp_notify(
     id: String,
     references: Vec<String>,
+    origin: crate::request_origin::RequestOrigin,
     snapshot: &ExecutionSnapshot,
 ) -> ShioriCall {
     ShioriCall::Get {
-        id: EventId::Sstp(id),
+        id: EventId::Sstp(id, origin),
         references,
         status: ExecutionStatus::derive(snapshot),
     }

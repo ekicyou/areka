@@ -137,10 +137,13 @@ use std::sync::{Arc, Mutex};
 
 /// 渡った入れ物の写し（Sender・SenderType・SecurityLevel・SecurityOrigin の順）。
 type Seen = (String, String, String, String);
+/// 渡った追加のヘッダの写し。
+type Extra = Vec<(String, String)>;
 
 /// ヘッダつきのメソッドを上書きし、渡った入れ物を記録して決めた生のレベルで答える偽物。
 struct HeaderRecorder {
     seen: Arc<Mutex<Vec<Seen>>>,
+    extras: Arc<Mutex<Vec<Extra>>>,
     reply_level: Option<String>,
 }
 
@@ -152,6 +155,7 @@ impl HeaderRecorder {
             headers.security_level.to_string(),
             headers.security_origin.to_string(),
         ));
+        self.extras.lock().unwrap().push(headers.extra.to_vec());
     }
 }
 
@@ -200,9 +204,19 @@ impl ShioriBackend for HeaderRecorder {
 
 /// SHIORI の回り役へ偽物を挿して 1 往復させ、渡った入れ物と結果を返す。
 fn via_worker(call: ShioriCall, reply_level: Option<&str>) -> (Vec<Seen>, ShioriOutcome) {
+    let (seen, _, outcome) = via_worker_with_extras(call, reply_level);
+    (seen, outcome)
+}
+
+fn via_worker_with_extras(
+    call: ShioriCall,
+    reply_level: Option<&str>,
+) -> (Vec<Seen>, Vec<Extra>, ShioriOutcome) {
     let seen = Arc::new(Mutex::new(Vec::new()));
+    let extras = Arc::new(Mutex::new(Vec::new()));
     let backend = HeaderRecorder {
         seen: Arc::clone(&seen),
+        extras: Arc::clone(&extras),
         reply_level: reply_level.map(str::to_string),
     };
     let (on_down, _on_down_rx) = mpsc::channel::<KanadeMsg>();
@@ -218,7 +232,8 @@ fn via_worker(call: ShioriCall, reply_level: Option<&str>) -> (Vec<Seen>, Shiori
     drop(tx);
     handle.join().expect("worker joins");
     let seen = seen.lock().unwrap().clone();
-    (seen, outcome)
+    let extras = extras.lock().unwrap().clone();
+    (seen, extras, outcome)
 }
 
 fn get(id: EventId) -> ShioriCall {
@@ -266,9 +281,21 @@ fn choice_category_passes_areka_internal() {
 #[test]
 fn raise_event_category_passes_mcp_external_sstp() {
     // MCP の raise_event: GET も NOTIFY も同じ入れ物。
-    let (got, _) = via_worker(get(EventId::Sstp("OnMcpEvent".to_string())), None);
+    let (got, _) = via_worker(
+        get(EventId::Sstp(
+            "OnMcpEvent".to_string(),
+            RequestOrigin::MCP_NOTIFY,
+        )),
+        None,
+    );
     assert_eq!(got, vec![seen("MCP", "external,sstp")]);
-    let (got, _) = via_worker(notify(EventId::Sstp("OnMcpEvent".to_string())), None);
+    let (got, _) = via_worker(
+        notify(EventId::Sstp(
+            "OnMcpEvent".to_string(),
+            RequestOrigin::MCP_NOTIFY,
+        )),
+        None,
+    );
     assert_eq!(got, vec![seen("MCP", "external,sstp")]);
 }
 
@@ -288,9 +315,47 @@ fn translate_category_passes_the_held_origin() {
     let (got, _) = via_worker(get(EventId::Translate(ghost)), None);
     assert_eq!(got, vec![seen("areka", "internal")]);
     // raise_event の応答の翻訳。
-    let raised = RequestOrigin::for_translated(&EventId::Sstp("OnMcpEvent".to_string()));
+    let raised = RequestOrigin::for_translated(&EventId::Sstp(
+        "OnMcpEvent".to_string(),
+        RequestOrigin::MCP_NOTIFY,
+    ));
     let (got, _) = via_worker(get(EventId::Translate(raised)), None);
     assert_eq!(got, vec![seen("areka", "external,sstp")]);
+}
+
+#[test]
+fn host_post_event_passes_areka_internal_local() {
+    let host_post = RequestOrigin {
+        sender: SenderName::Areka,
+        origin: ScriptOrigin::HOST_POST,
+    };
+    let (got, extras, _) =
+        via_worker_with_extras(get(EventId::Sstp("OnPosted".to_string(), host_post)), None);
+    assert_eq!(got, vec![seen("areka", "internal")]);
+    assert_eq!(extras, vec![Extra::new()]);
+}
+
+#[test]
+fn host_complete_passes_areka_internal_with_its_extra_headers() {
+    let extra = vec![
+        ("Tag".to_string(), "t 1".to_string()),
+        ("Status".to_string(), "200".to_string()),
+    ];
+    let (got, extras, _) = via_worker_with_extras(get(EventId::HostComplete(extra.clone())), None);
+    assert_eq!(got, vec![seen("areka", "internal")]);
+    assert_eq!(extras, vec![extra]);
+}
+
+#[test]
+fn raise_event_has_no_extra_headers() {
+    let (_, extras, _) = via_worker_with_extras(
+        get(EventId::Sstp(
+            "OnMcpEvent".to_string(),
+            RequestOrigin::MCP_NOTIFY,
+        )),
+        None,
+    );
+    assert_eq!(extras, vec![Extra::new()]);
 }
 
 fn level_of(outcome: ShioriOutcome) -> SecurityLevel {

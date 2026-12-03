@@ -100,6 +100,14 @@ fn constants_render_and_level() {
     assert_eq!(ScriptOrigin::MCP_NOTIFY.level, SecurityLevel::Local);
 }
 
+#[test]
+fn host_post_is_mcp_send_under_another_name() {
+    assert_eq!(ScriptOrigin::HOST_POST, ScriptOrigin::MCP_SEND);
+    assert_eq!(ScriptOrigin::HOST_POST.sender_type.render(), "internal");
+    assert_eq!(ScriptOrigin::HOST_POST.sstp, SstpKind::Owned);
+    assert_eq!(ScriptOrigin::HOST_POST.level, SecurityLevel::Local);
+}
+
 // ── 返しのイベントの出どころ──
 
 #[test]

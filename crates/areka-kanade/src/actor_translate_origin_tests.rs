@@ -73,7 +73,10 @@ fn ghost_reply_translate_carries_areka_internal() {
 #[test]
 fn raise_event_reply_translate_carries_areka_external_sstp() {
     // raise_event の応答の翻訳（Reference1 は今どおり欠番）。
-    let source = EventId::Sstp("OnInstallCompleteEx".to_string());
+    let source = EventId::Sstp(
+        "OnInstallCompleteEx".to_string(),
+        crate::request_origin::RequestOrigin::MCP_NOTIFY,
+    );
     let (id, references) = sent(reply_of(source.clone()));
     assert_eq!(
         id,

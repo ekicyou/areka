@@ -29,6 +29,7 @@ fn sstp_notify_is_a_get_with_the_given_references_verbatim() {
         match sstp_notify(
             "OnNotListed_ほげ".to_string(),
             strings(refs),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY,
             &ExecutionSnapshot::INACTIVE,
         ) {
             ShioriCall::Get {
@@ -36,7 +37,13 @@ fn sstp_notify_is_a_get_with_the_given_references_verbatim() {
                 references,
                 status,
             } => {
-                assert_eq!(id, EventId::Sstp("OnNotListed_ほげ".to_string()));
+                assert_eq!(
+                    id,
+                    EventId::Sstp(
+                        "OnNotListed_ほげ".to_string(),
+                        crate::request_origin::RequestOrigin::MCP_NOTIFY
+                    )
+                );
                 assert_eq!(references, strings(refs), "Reference={refs:?}");
                 assert_eq!(
                     status,
@@ -57,9 +64,20 @@ fn sstp_notify_does_not_pad_references_for_listed_names() {
         "OnChoiceSelect",
         "OnBoot",
     ] {
-        match sstp_notify(name.to_string(), Vec::new(), &ExecutionSnapshot::INACTIVE) {
+        match sstp_notify(
+            name.to_string(),
+            Vec::new(),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY,
+            &ExecutionSnapshot::INACTIVE,
+        ) {
             ShioriCall::Get { id, references, .. } => {
-                assert_eq!(id, EventId::Sstp(name.to_string()));
+                assert_eq!(
+                    id,
+                    EventId::Sstp(
+                        name.to_string(),
+                        crate::request_origin::RequestOrigin::MCP_NOTIFY
+                    )
+                );
                 assert!(references.is_empty(), "{name}: Reference を補わない");
             }
             ShioriCall::Notify { .. } => panic!("SstpNotify は GET で送る"),

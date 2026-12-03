@@ -51,7 +51,11 @@ fn event_id_as_str_is_verbatim_wire_form_for_every_category() {
         "OnMenuBack"
     );
     assert_eq!(
-        EventId::Sstp("UserDefined".to_string()).as_str(),
+        EventId::Sstp(
+            "UserDefined".to_string(),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY
+        )
+        .as_str(),
         "UserDefined"
     );
     assert_eq!(

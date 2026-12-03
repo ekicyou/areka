@@ -510,9 +510,10 @@ fn execute_batch(
                     ShioriCall::Get { id, .. } | ShioriCall::Notify { id, .. } => match id {
                         EventId::Static(s) => *s,
                         EventId::Choice(_) => "OnChoiceEvent",
-                        EventId::Sstp(_) => crate::schedule::sstp::NOTIFY_ORIGIN,
+                        EventId::Sstp(..) => crate::schedule::sstp::NOTIFY_ORIGIN,
                         EventId::Translate(_) => "OnTranslate",
                         EventId::Property(_) => crate::schedule::events::PROPERTY_EVENT_ORIGIN,
+                        EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
                     },
                 };
                 last_reply = Some((round_trip_request(shiori, call), origin));
@@ -712,10 +713,12 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             // 外から頼まれた名前（`Sstp`）と `\![get,property]` の返し（`Property`）: 入口・運行表の
             // 腕と同じ検査を満たすかだけで決める。許可の表とスケジューラ起源の恒久禁止は効かせない
             // （呼び手が 1 回ずつ頼むもの＝選択起源と同じ理屈）。
-            EventId::Sstp(name) | EventId::Property(name) => {
+            EventId::Sstp(name, _) | EventId::Property(name) => {
                 crate::sstp::validate_notify(name, references).is_ok()
             }
             EventId::Translate(_) => crate::schedule::events::is_allowed_event_id("OnTranslate"),
+            // 名前は固定なので許可の表を引かない。
+            EventId::HostComplete(_) => true,
         };
     if allowed {
         return None;

@@ -119,7 +119,12 @@ pub(super) fn on_notify(
     }
     state.sstp_notify = Some(NotifyStage { strict });
     tracing::debug!(target: "kanade", event = "sstp_notify_sent", name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
-    let call = events::sstp_notify(event, references, &state.snapshot());
+    let call = events::sstp_notify(
+        event,
+        references,
+        crate::request_origin::RequestOrigin::MCP_NOTIFY,
+        &state.snapshot(),
+    );
     (state, vec![Action::ShioriRequest(call)])
 }
 
