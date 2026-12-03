@@ -74,7 +74,6 @@ pub(crate) mod translate_test_support;
 mod types;
 pub(crate) mod user_break;
 /// 待ちの列（再生を待つ台本と、その並び・取り出し・捨て）。
-#[allow(dead_code)]
 pub(crate) mod wait_queue;
 
 pub(crate) use types::{
@@ -172,12 +171,19 @@ pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State,
     step_with(state, input, config, post_settle::settle)
 }
 
+/// 出口の規則（返すのは一括と、列から始めたトークの出どころ）。
+type Settle = fn(
+    &mut State,
+    post_settle::Before,
+    Vec<Action>,
+) -> (Vec<Action>, Option<translate::ScriptSource>);
+
 /// 出口の規則を差し替えられる [`step`] の本体（規則の有無で結果を見比べる試験が使う）。
 fn step_with(
     mut state: State,
     input: Input,
     config: &KanadeConfig,
-    settle: fn(&mut State, post_settle::Before, Vec<Action>) -> Vec<Action>,
+    settle: Settle,
 ) -> (State, Vec<Action>) {
     let marked_reply = talk_gap::marked_reply(&state, &input);
     let replied = translate::before(&mut state, &input);
@@ -188,12 +194,12 @@ fn step_with(
     let (mut state, actions) = route(state, input, config);
     let actions = talk_origin::stamp(reply_origin, actions);
     let actions = translate::after(&mut state, replied, actions);
-    let mut actions = settle(&mut state, entry, actions);
+    let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
     talk_meta::stamp_runner(config, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
     balloon_events::settle(&mut state, &actions);
-    script_log::record(config, &actions, talk_source.as_ref());
+    script_log::record(config, &actions, queued_source.or(talk_source).as_ref());
     (state, actions)
 }
 

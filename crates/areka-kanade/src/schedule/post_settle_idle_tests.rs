@@ -3,7 +3,7 @@
 //! 同じ入力の列を、規則を通す本物の `step` と、規則を素通しにした `step_with` の 2 本で流し、
 //! 毎回の状態の綴りと一括の綴りを見比べる。
 
-use super::super::translate::Translated;
+use super::super::translate::{ScriptSource, Translated};
 use super::super::translate_test_support::{CHOICE_ID, config, fingerprint, steady_none};
 use super::super::{Action, Input, State, current_talk_id, phase_label, step, step_with};
 use super::Before;
@@ -16,8 +16,12 @@ use dola::time::testing::at_ms;
 
 type Feed = Box<dyn Fn(&State) -> Input>;
 
-fn without_rules(_: &mut State, _: Before, actions: Vec<Action>) -> Vec<Action> {
-    actions
+fn without_rules(
+    _: &mut State,
+    _: Before,
+    actions: Vec<Action>,
+) -> (Vec<Action>, Option<ScriptSource>) {
+    (actions, None)
 }
 
 fn shape(action: &Action) -> String {

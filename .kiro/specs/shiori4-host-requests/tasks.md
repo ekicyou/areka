@@ -134,7 +134,7 @@
   - _Dispatch: standard, effort high — 相の出入りと往復の並べ替えを多数の終了の道で正しく扱う_
   - _Requirements: 7.8, 8.5, 9.5, 10.3, 10.4, 10.6, 12.3_
 
-- [ ] 5.3 規則 ⑶ と ⑷（列の先頭の再生と完了の送出）を作る
+- [x] 5.3 規則 ⑶ と ⑷（列の先頭の再生と完了の送出）を作る
   - 規則 ⑶: 一括に往復が無く、相が `Steady{talk: None}` で、終了や切り替えの要求を控えておらず、台詞の切れ目を待つ操作が無く、列が空でなければ、先頭を 1 つ始める（翻訳に通す台本は一括が翻訳の依頼 1 つになる）
   - **実装で確かめる**: 規則 ⑶ が台詞の切れ目を待つ操作（`AwaitTalkGap` の見張り `State::talk_gap`）をどの値で「待っている」と読むか。見張りが在る間（結果が決まって殻が取り出す前を含むか）を `talk_gap.rs` の `begin`・`observe`・`take_outcome` で確かめ、待つ操作が先に切れ目を使い、待ちが消えた後の `step` で列が続く形にする。読み方を試験で固定する
   - 規則 ⑷: ⑶ の後も一括に往復が無く、完了の控えが在り、SHIORI へ送れる相なら、先頭の 1 つを GET として一括の末尾へ足し、応答待ちの控えを置く（`host_complete_sent` を debug で記録）。起動の途中は持ち越す
@@ -255,3 +255,4 @@
 - NOTIFY の応答待ちの控え `NotifyStage` は設計の `{ ask }` に加えて送った GET の `source: SourceEvent` を持つ（`translate::before` が `route` の前に応答の出どころを取り出すので、`nobreak` の列の出どころは控えに持つ）。debug の `translate_skipped_notranslate` は Monitoring の表に無い。完了時に design.md へ足す。
 - `step` は私的な `step_with(state, input, config, settle)` へ委ね、`post_settle_idle_tests` が規則を素通しにした版と見比べる。5.3 で `settle` の返り値を `(Vec<Action>, Option<ScriptSource>)` に変えるとき、関数ポインタの型と試験の `without_rules` も直す。`Before::live` の allow は 5.2 で外す。
 - 規則 ⑵ は故障の降ろしと `Stopped` を除く生きていない出口の相（`Unloading{Forced|Quit|CloseSilent}` を含む）で控えた完了を最初の往復の直前へ並べる（`never_sends`）。降ろしの途中で決まった完了は送らず、`Stopped` で ⑵′ が件数の warn を残す。規則 ⑷ は `Unloading` で送らない。完了の GET を送る記録は `send_completion`（`host_complete_sent`・debug）を使う。往復の無い一括で ⑵ が末尾へ足すと完了の答えが相の腕へ入れ直される罠がある（今の遷移には無い）。
+- `on_complete_reply` の輸送路の失敗の腕は `on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。完了時に design.md の Monitoring へ足す。規則 ⑶ は `State::talk_gap` が在る間（結果が決まって殻が取り出す前を含む）列を始めない。試験の補助 `decided_completions`・`other_than_completions` は `translate_test_support.rs`。

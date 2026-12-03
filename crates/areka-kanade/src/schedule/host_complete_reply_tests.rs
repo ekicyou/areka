@@ -75,7 +75,7 @@ fn returned_script_joins_the_queue_without_replacing_the_current_talk() {
 
 #[test]
 fn external_reply_lowers_the_ghost_origin_and_records_it() {
-    let state = awaiting(steady(None));
+    let state = awaiting(steady(active(3, "OnSecondChange")));
     let (state, actions, events) = step_capturing(
         state,
         reply(ShioriOutcome::Value(

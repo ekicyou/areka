@@ -9,7 +9,9 @@ use crate::schedule::events::SourceEvent;
 use crate::schedule::host_complete::{Completion, PostResult};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
 use crate::schedule::translate::ScriptSource;
-use crate::schedule::translate_test_support::{active, config, steady, strings};
+use crate::schedule::translate_test_support::{
+    active, config, decided_completions, other_than_completions, steady, strings,
+};
 use crate::schedule::wait_queue::Waiting;
 use crate::schedule::{Action, Input, State, current_talk_id, step};
 use crate::talk::{ScriptOrigin, TalkId, TalkSender};
@@ -107,14 +109,14 @@ fn notify_not_accepted_is_dropped_with_204() {
         let input = post_notify("OnPostEvent", options(true, false), tagged);
         let events = capture(|| out = Some(step(state, input, &config())));
         let (state, actions) = out.unwrap();
-        assert!(actions.is_empty(), "送らない");
+        assert!(other_than_completions(&actions).is_empty(), "送らない");
         assert!(state.sstp_notify.is_none());
         let expected = if tagged {
             decided(PostResult::Dropped)
         } else {
             Vec::new()
         };
-        assert_eq!(pending(&state), expected);
+        assert_eq!(decided_completions(&state, &actions), expected);
         let record = logged_once(&events, Level::INFO, "host_post_dropped");
         assert_eq!(
             record.fields.get("command").map(String::as_str),
@@ -130,9 +132,12 @@ fn notify_breaking_the_check_is_not_sent_and_records_400() {
     let input = post_notify("", options(false, false), true);
     let events = capture(|| out = Some(step(steady(None), input, &config())));
     let (state, actions) = out.unwrap();
-    assert!(actions.is_empty());
+    assert!(other_than_completions(&actions).is_empty());
     assert!(state.sstp_notify.is_none());
-    assert_eq!(pending(&state), decided(PostResult::Invalid));
+    assert_eq!(
+        decided_completions(&state, &actions),
+        decided(PostResult::Invalid)
+    );
     logged_once(&events, Level::WARN, "sstp_notify_invalid");
 }
 
@@ -169,7 +174,7 @@ fn notranslate_reply_starts_without_translation() {
         true,
         script("\\h返事\\e", SecurityLevel::Local),
     );
-    match actions.as_slice() {
+    match other_than_completions(&actions).as_slice() {
         [Action::StartTalk(start)] => {
             assert_eq!(start.talk_id, TalkId(10));
             assert_eq!(start.script, "\\h返事\\e");
@@ -178,7 +183,10 @@ fn notranslate_reply_starts_without_translation() {
     }
     assert!(state.translate.is_none());
     assert_eq!(state.completes.no_translate, None, "印は 1 回だけ読む");
-    assert_eq!(pending(&state), decided(PostResult::Answered));
+    assert_eq!(
+        decided_completions(&state, &actions),
+        decided(PostResult::Answered)
+    );
 }
 
 /// 別のトークに残った翻訳しない印は、次の台詞の応答の翻訳を止めず、その歩で消える。
@@ -220,7 +228,10 @@ fn nobreak_reply_script_is_queued_with_the_lowered_origin() {
             ))
         });
         let (state, actions) = out.unwrap();
-        assert!(actions.is_empty(), "{level:?}: 割り込まない");
+        assert!(
+            other_than_completions(&actions).is_empty(),
+            "{level:?}: 割り込まない"
+        );
         assert_eq!(current_talk_id(&state.phase), Some(TalkId(9)));
         let waits: Vec<Waiting> = state.waits.entries().cloned().collect();
         assert_eq!(
@@ -237,7 +248,10 @@ fn nobreak_reply_script_is_queued_with_the_lowered_origin() {
             }],
             "{level:?}"
         );
-        assert_eq!(pending(&state), decided(PostResult::Answered));
+        assert_eq!(
+            decided_completions(&state, &actions),
+            decided(PostResult::Answered)
+        );
         if level == SecurityLevel::External {
             logged_once(&events, Level::INFO, "script_security_lowered");
         } else {
@@ -253,11 +267,15 @@ fn empty_or_no_content_reply_does_nothing_and_answers_200() {
         ("empty", script("", SecurityLevel::Local)),
         ("204", ShioriOutcome::NoContent),
     ] {
-        let (state, _) = notify_then_reply(options(false, false), true, outcome);
+        let (state, actions) = notify_then_reply(options(false, false), true, outcome);
         assert_eq!(current_talk_id(&state.phase), Some(TalkId(9)), "{label}");
         assert!(state.waits.is_empty(), "{label}");
         assert!(state.translate.is_none(), "{label}");
-        assert_eq!(pending(&state), decided(PostResult::Answered), "{label}");
+        assert_eq!(
+            decided_completions(&state, &actions),
+            decided(PostResult::Answered),
+            "{label}"
+        );
     }
 }
 

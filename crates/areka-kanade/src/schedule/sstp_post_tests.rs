@@ -8,7 +8,8 @@ use crate::schedule::host_complete::{Completion, PostResult};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
 use crate::schedule::translate::ScriptSource;
 use crate::schedule::translate_test_support::{
-    active, boot_until_greeting_playing, change_request, config, non_steady_states, steady,
+    active, boot_until_greeting_playing, change_request, config, decided_completions,
+    non_steady_states, other_than_completions, steady,
 };
 use crate::schedule::wait_queue::{Waiting, start_next};
 use crate::schedule::{Action, Input, State, current_talk_id, step};
@@ -100,17 +101,28 @@ fn nobreak_send_in_a_live_phase_is_queued_without_breaking_the_talk() {
                 post_send("\\h後\r\n\u{0}\\e", options(true, false, true), tagged),
                 &config(),
             );
-            assert!(actions.is_empty(), "{label}: 行動を返さない");
-            assert_eq!(
-                current_talk_id(&state.phase),
-                talk,
-                "{label}: 枠は変わらない"
-            );
-            assert_eq!(state.next_talk_id, next, "{label}: 採番しない");
+            // 枠が空の定常では、同じ step の出口で列の先頭（先に待っていた台本）が始まる。
+            let head_starts = label == "Steady{None}";
+            if head_starts {
+                assert!(matches!(actions.as_slice(), [Action::Translate(_)]));
+                assert_eq!(state.next_talk_id, next + 1, "{label}: 先頭を始める");
+            } else {
+                assert!(actions.is_empty(), "{label}: 行動を返さない");
+                assert_eq!(
+                    current_talk_id(&state.phase),
+                    talk,
+                    "{label}: 枠は変わらない"
+                );
+                assert_eq!(state.next_talk_id, next, "{label}: 採番しない");
+            }
             let waits = queued(&state);
-            assert_eq!(waits.len(), 2, "{label}: 最後へ足す");
             assert_eq!(
-                waits[1],
+                waits.len(),
+                if head_starts { 1 } else { 2 },
+                "{label}: 最後へ足す"
+            );
+            assert_eq!(
+                *waits.last().unwrap(),
                 Waiting {
                     script: "\\h後\\e".into(),
                     label: SEND_ORIGIN,
@@ -132,7 +144,7 @@ fn nobreak_send_in_a_live_phase_is_queued_without_breaking_the_talk() {
 #[test]
 fn nobreak_notranslate_send_is_queued_without_translation() {
     let (state, _) = step(
-        steady(None),
+        steady(active(9, "OnMouseDoubleClick")),
         post_send("\\h後\\e", options(true, true, false), false),
         &config(),
     );
@@ -157,7 +169,7 @@ fn nobreak_send_outside_a_live_phase_is_dropped() {
             let input = post_send("\\h後\\e", options(true, false, false), tagged);
             let events = capture(|| out = Some(step(state_of(label), input, &config())));
             let (state, actions) = out.unwrap();
-            assert!(actions.is_empty(), "{label}");
+            assert!(other_than_completions(&actions).is_empty(), "{label}");
             assert!(queued(&state).is_empty(), "{label}: 列へ入れない");
             let sendable = !matches!(state.phase, crate::schedule::Phase::Stopped);
             let expected = if tagged && sendable {
@@ -166,7 +178,7 @@ fn nobreak_send_outside_a_live_phase_is_dropped() {
                 Vec::new()
             };
             assert_eq!(
-                pending(&state),
+                decided_completions(&state, &actions),
                 expected,
                 "{label}: 停止後は送れないので残さない"
             );
@@ -236,9 +248,9 @@ fn breaking_send_not_accepted_is_dropped_with_204() {
         let input = post_send("\\h外\\e", options(false, false, false), true);
         let events = capture(|| out = Some(step(state, input, &cfg)));
         let (state, actions) = out.unwrap();
-        assert!(actions.is_empty(), "{label}");
+        assert!(other_than_completions(&actions).is_empty(), "{label}");
         assert!(queued(&state).is_empty(), "{label}");
-        assert_eq!(pending(&state), dropped(), "{label}");
+        assert_eq!(decided_completions(&state, &actions), dropped(), "{label}");
         logged_once(&events, Level::INFO, "host_post_dropped");
         logged_once(&events, Level::DEBUG, "sstp_not_accepted");
     }
@@ -263,11 +275,11 @@ fn mcp_send_not_accepted_leaves_no_post_records() {
 fn invalid_post_only_records_400() {
     let state = steady(active(9, "OnMouseDoubleClick"));
     let (state, actions) = step(state, Input::PostInvalid { ticket: ticket() }, &config());
-    assert!(actions.is_empty());
+    assert!(other_than_completions(&actions).is_empty());
     assert_eq!(current_talk_id(&state.phase), Some(TalkId(9)));
     assert!(queued(&state).is_empty());
     assert_eq!(
-        pending(&state),
+        decided_completions(&state, &actions),
         vec![Completion {
             ticket: ticket(),
             result: PostResult::Invalid,

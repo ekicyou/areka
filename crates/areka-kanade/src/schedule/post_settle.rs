@@ -1,8 +1,13 @@
 //! 運行表の post の出口の規則（`step` の入口の控えと、出口で通す規則の順の正本）。
 
+use super::events::SourceEvent;
 use super::host_complete::{Completion, PostResult, complete_call};
-use super::{Action, Input, Phase, State, TermCause, current_talk_id, is_live_phase, phase_label};
+use super::translate::ScriptSource;
+use super::{
+    Action, Input, Phase, State, TermCause, current_talk_id, is_live_phase, phase_label, wait_queue,
+};
 use crate::host_post::PostTicket;
+use crate::msg::ShioriCall;
 use crate::talk::{TalkEndReason, TalkId};
 
 /// `route` の前に取る控え。
@@ -32,14 +37,73 @@ pub(super) fn before(state: &mut State, input: &Input) -> Before {
     }
 }
 
-/// 翻訳の出口の規則の後に呼び、出口の規則を順に通す。
-pub(super) fn settle(state: &mut State, before: Before, mut actions: Vec<Action>) -> Vec<Action> {
+/// 翻訳の出口の規則の後に呼び、出口の規則を順に通す。返すのは一括と、列から始めたトークの出どころ。
+pub(super) fn settle(
+    state: &mut State,
+    before: Before,
+    mut actions: Vec<Action>,
+) -> (Vec<Action>, Option<ScriptSource>) {
     settle_playing(state, before.playing, before.ended);
     if before.live && !is_live_phase(&state.phase) {
         settle_shutdown(state, &mut actions);
     }
     drop_undeliverable(state);
-    actions
+    if actions.iter().any(is_round_trip) {
+        return (actions, None);
+    }
+    let started = start_queued(state, &mut actions);
+    if !actions.iter().any(is_round_trip) {
+        send_next_completion(state, &mut actions);
+    }
+    (actions, started)
+}
+
+/// 枠が空で、終了や切り替えの要求も台詞の切れ目を待つ操作も無ければ、列の先頭を始める。
+///
+/// 切れ目の見張りは結果が決まっても殻が取り出すまで残る。その間も始めないので、操作が先に切れ目を使う。
+fn start_queued(state: &mut State, actions: &mut Vec<Action>) -> Option<ScriptSource> {
+    if !matches!(state.phase, Phase::Steady { talk: None })
+        || state.pending_close.is_some()
+        || state.pending_change.is_some()
+        || state.talk_gap.is_some()
+    {
+        return None;
+    }
+    let (started, source) = wait_queue::start_next(state)?;
+    actions.extend(started);
+    Some(source)
+}
+
+/// SHIORI へ送れる相（`Boot*` の間は持ち越し、降ろす途中と停止後は送らない）。
+fn can_send(phase: &Phase) -> bool {
+    matches!(
+        phase,
+        Phase::Steady { .. }
+            | Phase::ClosePending
+            | Phase::CloseTalkWait { .. }
+            | Phase::ChangePending
+            | Phase::ChangeTalkWait { .. }
+            | Phase::ChangeClosePending
+            | Phase::ChangeCloseTalkWait { .. }
+    )
+}
+
+/// 完了の控えの先頭を 1 つ一括の末尾へ足し、その応答を待つ控えを置く。
+fn send_next_completion(state: &mut State, actions: &mut Vec<Action>) {
+    if !can_send(&state.phase) {
+        return;
+    }
+    let Some(completion) = state.completes.pending.pop_front() else {
+        return;
+    };
+    let action = send_completion(&completion);
+    if let Action::ShioriRequest(ShioriCall::Get { id, references, .. }) = &action {
+        state.completes.awaiting = Some(SourceEvent {
+            id: id.clone(),
+            references: references.clone(),
+        });
+    }
+    actions.push(action);
 }
 
 /// この先 SHIORI へ何も送れない相（故障で降ろす・停止後）。

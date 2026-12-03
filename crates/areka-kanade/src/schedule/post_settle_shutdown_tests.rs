@@ -4,7 +4,7 @@ use super::super::events::SourceEvent;
 use super::super::host_complete::{Completion, PostResult};
 use super::super::log_capture::{CapturedEvent, assert_not_logged, logged_once, step_capturing};
 use super::super::sstp::SstpAsk;
-use super::super::translate_test_support::{change_request, config, steady};
+use super::super::translate_test_support::{change_request, config, decided_completions, steady};
 use super::super::{Action, Input, Phase, State, TermCause, current_talk_id, step};
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{CloseReason, EventId, ShioriCall, ShioriDownKind, ShioriOutcome};
@@ -125,13 +125,14 @@ fn with(mut head: Vec<String>, tail: &[&str]) -> Vec<String> {
 }
 
 /// 終わった状態は列も完了の控えも空で、後から届いた待つ台本と NOTIFY は 204 になり列へ入らない。
+/// 204 は、終了の握手の相なら出口でその場で送り、降ろす途中なら持ち越す。
 fn assert_emptied_and_later_posts_dropped(s: State) {
     assert!(s.waits.is_empty(), "列は全部捨てた");
     assert!(s.completes.pending.is_empty(), "完了の控えは全部並べた");
     assert_eq!(s.completes.playing, None);
     assert_eq!(s.completes.awaiting, None, "並べた完了の答えは殻が捨てる");
+    let holds = matches!(s.phase, Phase::Unloading { .. });
     let (s, actions) = step(s, send(Some("t10"), true), &config());
-    assert!(actions.is_empty());
     assert!(s.waits.is_empty(), "生きていない相では列へ入れない");
     if matches!(
         s.phase,
@@ -139,15 +140,38 @@ fn assert_emptied_and_later_posts_dropped(s: State) {
             cause: TermCause::Fault(_)
         } | Phase::Stopped
     ) {
+        assert!(actions.is_empty());
         return;
     }
-    assert_eq!(
-        s.completes.pending.iter().cloned().collect::<Vec<_>>(),
-        vec![dropped("t10")]
-    );
-    let (s, _) = step(s, notify("t11"), &config());
+    let sent_t10 = if holds {
+        Vec::new()
+    } else {
+        vec![host_complete("t10", "204", &["SEND"])]
+    };
+    assert_eq!(shape(&actions), sent_t10);
+    assert_eq!(decided_completions(&s, &actions), vec![dropped("t10")]);
+    let s = if holds {
+        s
+    } else {
+        step(
+            s,
+            Input::ShioriReply {
+                outcome: ShioriOutcome::NoContent,
+                origin: "OnHostComplete",
+            },
+            &config(),
+        )
+        .0
+    };
+    let (s, actions) = step(s, notify("t11"), &config());
     assert!(s.waits.is_empty());
-    assert_eq!(s.completes.pending.len(), 2, "NOTIFY も 204");
+    let sent_t11 = if holds {
+        Vec::new()
+    } else {
+        vec![host_complete("t11", "204", &["NOTIFY"])]
+    };
+    assert_eq!(shape(&actions), sent_t11, "NOTIFY も 204");
+    assert_eq!(s.completes.pending.len(), if holds { 2 } else { 0 });
 }
 
 #[test]
@@ -366,4 +390,72 @@ fn completions_left_after_a_quit_unload_are_counted_when_stopped() {
     assert!(matches!(s.phase, Phase::Stopped));
     assert_undelivered_once(&events, "1");
     assert!(s.completes.pending.is_empty());
+}
+
+/// 送り出しの台詞を待つ相（`CloseTalkWait`・`ChangeTalkWait`）まで実の `step` で進める。
+fn talk_wait_states() -> Vec<(&'static str, State)> {
+    let cfg = config();
+    let enter = |s: State, input: Input, event: &str| {
+        let (s, actions) = step(s, input, &cfg);
+        assert_eq!(shape(&actions), [format!("Get({event})")]);
+        let (s, actions) = step(
+            s,
+            Input::ShioriReply {
+                outcome: ShioriOutcome::Value("\\h送り出し\\e".into(), SecurityLevel::Local),
+                origin: "test",
+            },
+            &cfg,
+        );
+        assert_eq!(shape(&actions), ["Translate"]);
+        step(
+            s,
+            Input::TranslateDone(Ok(super::super::translate::Translated::local(
+                "\\h送り出し\\e",
+            ))),
+            &cfg,
+        )
+        .0
+    };
+    let close = enter(
+        steady(None),
+        Input::CloseRequest {
+            reason: CloseReason::User { scope: 0 },
+        },
+        "OnClose",
+    );
+    assert!(matches!(close.phase, Phase::CloseTalkWait { .. }));
+    let change = enter(
+        steady(None),
+        Input::ChangeGhost(change_request()),
+        "OnGhostChanging",
+    );
+    assert!(matches!(change.phase, Phase::ChangeTalkWait { .. }));
+    vec![("CloseTalkWait", close), ("ChangeTalkWait", change)]
+}
+
+#[test]
+fn failed_completion_round_trip_during_a_talk_wait_warns_the_remaining_count() {
+    for (label, mut s) in talk_wait_states() {
+        // 先に決まって送る番を待つ完了（`t9`）の後に、`t10` の 204 が決まる。
+        s.completes.pending.push_back(dropped("t9"));
+        let (s, actions) = step(s, send(Some("t10"), false), &config());
+        assert_eq!(
+            shape(&actions),
+            [host_complete("t9", "204", &["SEND"])],
+            "{label}: 送れる相なので先頭を 1 つ送る"
+        );
+        assert_eq!(s.completes.pending.len(), 1, "{label}");
+        let (s, actions, events) = step_capturing(
+            s,
+            Input::ShioriReply {
+                outcome: ShioriOutcome::Failed(crate::msg::ShioriFailure::Ipc("test".into())),
+                origin: "OnHostComplete",
+            },
+            &config(),
+        );
+        assert_eq!(shape(&actions), ["Unload"], "{label}");
+        logged_once(&events, Level::WARN, "host_complete_failed");
+        assert_undelivered_once(&events, "1");
+        assert!(s.completes.pending.is_empty(), "{label}");
+    }
 }

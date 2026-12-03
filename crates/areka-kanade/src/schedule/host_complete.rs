@@ -7,7 +7,7 @@ use super::{Action, State};
 use crate::host_post::{
     HEADER_STATUS, HEADER_TAG, OUTCOME_COMPLETED, OUTCOME_INTERRUPTED, PostTicket,
 };
-use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriOutcome};
+use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 use crate::talk::{ScriptOrigin, TalkId, TalkSender};
 use std::collections::VecDeque;
@@ -116,9 +116,11 @@ pub(super) fn on_complete_reply(
             (state, Vec::new())
         }
         ShioriOutcome::Value(..) | ShioriOutcome::NoContent => (state, Vec::new()),
+        // 送り出しの台詞を待つ相は応答を待たない相なので、横断の腕に任せると故障へ進まない。
         ShioriOutcome::Failed(failure) => {
             tracing::warn!(target: "kanade", event = "host_complete_failed", count = 1, "OnHostComplete の往復が失敗した——送れなかった完了の件数");
-            super::on_shiori_reply(state, ShioriOutcome::Failed(failure), origin, config)
+            tracing::error!(target: "kanade", event = "shiori_failed", error = %failure, "SHIORI 呼出失敗——終了系列（Fault）へ");
+            super::to_unloading_fault(state, ShioriFault::from_failure(&failure))
         }
         outcome => super::on_shiori_reply(state, outcome, origin, config),
     }
