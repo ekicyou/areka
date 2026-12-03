@@ -1,0 +1,175 @@
+# ギャップ分析: bottom-row-text-clip
+
+> 2026-12-03・main `85f5cd9c` の上のワークツリー（`claude/kiro-start-bottom-row-text-clip-461b51`）で読んだ。行番号はこの時点のもの。実機（`areka.exe`）は回していない。
+
+## 1. 分析の要約
+
+- **件 1 の数え方の材料はもう揃っている**: 「行が収まるか」は `layout.rs:410` の `visible_window` が行の矩形（`rect.bottom`＝行の上端＋その行の em の最大値・`layout_scan.rs:491-496`）で数える。字の箱の下端（基線＋descent）は計測器の既存の口 `GlyphMetrics::horizontal_char_box_top`＋`line_box_height`（`layout.rs:139-190`・本番は `draw_metrics.rs:413-446` の実測の比）で、行の字ごとのインクは `draw_line_store.rs:231-263` の `GetOverhangMetrics` で既に測っている。新しい DirectWrite の呼び出しは要らない。
+- **件 1 の ㋐ は同梱のバルーンの見える行の数を変える**: 書体の descent で数えると（㋐-②）、emo2-kakukaku の本体側は 4 行→3 行、相方側は 3 行→2 行になる見込みで、相方側は `kero_menu_capacity_test.rs` が「メニューの先頭の選択肢が描かれない」不具合の再発を止めている形そのものに当たる。しかも本番の数え方を `actor_present.rs` の中で変えると、`visible_window` を直に呼ぶ純粋な檻（12 か所）は緑のまま本番と食い違う。
+- **件 2 は今のコードでは起きない**: 差し込み口の entity が描画資源の付いたまま替わる道は、再追従（`actor_attach.rs:323-415`）と箱の同期（`actor_box.rs:347-368`）でどれも資源を捨てるか退役させ、外すのは資源が覚えた持ち主（`surface.rs:263-284` の `self.owner`）。残るのは「公開の `register_actor` を装着済みの actor へ別の差し込み口で直に呼ぶ」形だけで、本番の呼び手は無い。
+- **件 3 は檻の置き場と突き合わせ方に決めが要る**: 右から左の横書きの線は、行内の軸だけを `HitTestTextRange` と比べる檻が既にある（`viewbox_draw_underline_tests.rs:162-185`・GPU 無し）。実 GPU で D2D 自身の下線と比べる縦書きの檻（同 `:493-588`）の兄弟に足すのが自然だが、横書きの線は `balloon-text-bugs` の決めで上端をベースラインに置く（D2D の `offset` を使わない）ので、行送りの軸は D2D の線と合わない。本番は右から左の段落を作らない（`draw.rs:293`）ので、右から左の腕に本番で届くかも未確認。
+- **ウェーブの約束（C31 ⑥ の触るファイルの一覧）から外れうるファイル**: `scroll_marker.rs`（件 1 で `visible_window` の口を変える場合）・`actor_attach.rs`／`actor_box.rs`／`actor_decoration.rs`（件 6 の警告を登録口に置く場合）・`viewbox_draw_underline_tests.rs`（件 3 の実 GPU の檻）・`viewbox_draw_decoration_tests.rs`（件 5 で引数を外す場合）・`draw_metrics.rs`／`draw_line_store.rs`（件 1 を字ごとのインクで数える場合）。同じ C31 の他の 5 本は emo-text に触らないので、実際にぶつかる相手は居ない（一覧に足す記録の扱いだけ）。
+
+## 2. 今のコードの姿
+
+### 2.1 件 1（最下行の字の下の部分の欠け）
+
+| 所 | 中身 |
+|---|---|
+| `layout.rs:410-455` `visible_window` | 横書きは `far = rect.bottom`・`boundary = region.bottom()`。`last_far <= boundary` なら送らない。送るときは `last_far - (near(line) - origin) <= boundary` を満たす最小の先頭行（`:439-442`）。純粋・計測器を受け取らない |
+| `layout_scan.rs:472-511` `finish_line` | 行の矩形の行送りの軸の丈は `line_height`＝その行の字の em の最大値（装飾が無ければ `font_height`）。descent も行間も入らない |
+| `actor_present.rs:225-245` | 文字の面は validrect（遠い辺は画像で切った `clip`）ちょうど。面の下端＝`clip.1 - region.top()` |
+| `actor_present.rs:478` | 本番の見える範囲は `scroll_marker::window_for` → `LayoutEngine::visible_window`（`scroll_marker.rs:220-226`）。`window_for` は手動の送りの位置と `page_lines` も同じ答えから作る |
+| `actor_present.rs:677-718` `arrange_lines` | 字の大きさは `resolved.font.height`（`ResolvedFont::height`・画像の画素）、計測器は `render.metrics`（`DWriteMetrics`・束縛した書体） |
+| `layout.rs:139-152` `line_box_height` | 字の箱の丈＝`ascent + descent`。Yu Gothic UI は 1.3301em（28 画素で 37.24）・ＭＳ ゴシックは 1.0em（`draw_metrics.rs:413-421` の注記） |
+| `layout.rs:179-190`・`draw_metrics.rs:443-446` `horizontal_char_box_top` | 字の箱の上端（基線 − ascent）の、行の矩形の上端からの量。書体の行間の無い書体は 0 |
+| `choice.rs:226-239` | 上の 2 つの口の今の本番の使い手（選択肢の強調の帯の厚みと置き場）だけ |
+| `draw_line_store.rs:231-263` | 行の TextLayout の `GetOverhangMetrics` で行の箱からのインクのはみ出しを実測（描く段・`visible_window` より後）。下線は行の TextLayout に焼かないので入らない（`:151`） |
+| `viewbox.rs:127-151` `LineOverhang` | 上の実測の写し。注記に「Yu Gothic UI 28px は descent 側へ実測 3px」 |
+
+**欠けの量の見立て（数で確かめる・実機の測りは Requirement 1）**: 本体側（面 0・validrect の上 46／下 168・Yu Gothic UI 28・行送り 30）は行の上端 46／76／106／136、行の矩形の下端 164 で 4 行目は「収まる」。基線は 136＋ascent 30.2≒166.2（`horizontal_char_box_top` は 0 の見込み）、字の箱の下端は 136＋37.24＝173.2 で、面の下端 168 から約 5 画素が欠ける。仮名だけの行のインクの下端は「行の箱＋3 画素」≒167 で 1 画素だけ内側に収まる見込み（`viewbox.rs` の注記の 3 画素を当てた推定）。
+
+**相方側（`kero_menu_capacity_test.rs:1-17`）**: 描画範囲 (24,40)-(240,133)・同じ書体と寸。3 行目の上端 100・行の矩形の下端 128。字の箱の下端は 100＋37.24＝137.2 で 133 を越える。この檻は 10 月の不具合（行送りの旧式で 3 行目が 133 をあふれ、メニューの先頭の選択肢が送り出された）の再発を止めるもので、`visible_window` を直に呼んで「送らない」を固定している。
+
+### 2.2 件 2（差し込み口の付け替え）
+
+| 道 | 差し込み口が替わるとき資源はどうなるか |
+|---|---|
+| 再追従 `refresh_actor_binding`（`actor_attach.rs:323-415`） | 判定の鍵は binding 全体（`slot`・`window` を含む・`:342`・`:370`）。替われば下の段へ落ち、潰れていなければ資源を `retired_renders` へ退役（`:405-407`）→ 次の提示の頭で `discard`（`actor_present.rs:75`）。潰れていれば資源を残し、同じフレームの提示の潰れの枝（`actor_present.rs:230-236`）が `discard` |
+| 箱の同期 `sync_boxes`（`actor_box.rs:347-368`） | `routing` の binding が違えば `unregister_box`（`:486-503`）で `discard` してから登録し直す |
+| 箱の表の差し替え `set_box_layout`（`actor_box.rs:45-75`） | 箱の資源を全部 `discard` |
+| 装置の作り直し（`actor_present.rs:145-178`） | 全部 `discard` |
+| 装着 `connect_balloon_text`（`areka-runtime/src/frame/attach.rs:452-475`） | 装着の相（`wiring.attached` で 1 回）か、装着で繋げなかった scope の後追い（`scale_text.rs:180-188`）だけ。どちらも描画資源がまだ無い |
+| `discard` の外し方（`actor.rs:193-198` → `surface.rs:263-284`） | 外すのは資源が覚えた `self.owner`。今の結線の写し（`binding.slot`）は使わない |
+
+**残る形**: `register_actor`（`actor_attach.rs:149-169`・`pub`）は `routing` を上書きするだけで資源に触れない。装着済みの actor へ別の差し込み口でこれを直に呼ぶと、提示の「付けた区画は位置と寸だけを合わせる」枝（`actor_present.rs:249-261`）が古い差し込み口へ描き続ける。本番の呼び手は `register_actor_view` 経由の装着 1 回だけで、ここへは来ない（呼び手は `register_actor_binding` → `finish_registration`・`actor_attach.rs:178-226`）。
+
+### 2.3 件 3・件 5（右から左の下線・`origin`）
+
+- `underline.rs:59-81` `stroke_rect`: 横書きは左から右も右から左も同じ腕で `left = x`・`right = x + width`（「右から左でも DirectWrite が渡す原点は線の左端」）。brief の「原点から左へ幅を伸ばして写す」は今のコードに当たらない（古い記述）。行送りの軸は上端＝ベースライン（`offset` を使わない）。
+- 檻: `underline_tests.rs:40-48`（純粋・右から左の写し）、`viewbox_draw_underline_tests.rs:162-185`（実 DirectWrite・アラビア文字を `SetReadingDirection(RIGHT_TO_LEFT)` で組み、線の左右の端が `HitTestTextRange` と 0.5 画素で合う・GPU 無し・行送りの軸は見ない）。実 GPU で D2D 自身の下線と画素で比べるのは縦書きだけ（`viewbox_draw_underline_tests.rs:493-588`・`shoot_d2d` `:429-466`・許し 4/255）。
+- 本番の段落の向き: `draw.rs:279-301` の `DirectionRecipe` は横書きに左から右だけを使う。右から左の読みの向きが `DrawUnderline` に届くのは、左から右の段落の中のアラビア文字などの区間で DirectWrite が `RIGHT_TO_LEFT` を渡す場合だけで、渡すかどうかはまだ確かめていない（下の「調べること」）。
+- `origin`: 本番の呼び手 2 か所（`viewbox_draw_render.rs:264`・`:345`）はどちらも `(0.0, 0.0)`。行の原点は `collect_underlines` の第 4 引数で `baseline_origin` に焼かれている（`:258`）。ほかの呼び手は檻だけ（`underline_tests.rs` の 5 か所は 0 でない原点を使う・`viewbox_draw_underline_tests.rs:141,180,537,649`・`viewbox_draw_decoration_tests.rs:876`）。
+- `underline_tests.rs` は `lib.rs:403` の `PURE_SOURCES` に載る＝`windows` を使えない。実 GPU の檻は純粋でないファイルに置くしかない。`viewbox_draw_render.rs` には自分の兄弟の試験のファイルが無い（試験は `viewbox_draw.rs:322-366` の `viewbox_draw_*_tests.rs` 群）。
+
+### 2.4 件 4（箱の押下の後の「済み」）
+
+- `crates/areka-input/src/balloon.rs:113-158` `dispatch_selection`: 送れた後 `if let Some(runtime) = runtime { settle_after_selection(...) }`（`:138-140`）。`None` は記録なしに進み、その後の `info!`（選択の記録）は今どおり出る。借用の失敗の側（`settle_after_selection` `:94-110`）は `error!(event = "balloon_runtime_borrow_failed", …)` を既に出す。
+- 呼び手: バルーン（`balloon_pressed.rs:133-139`）はいつも `Some`。箱（`shell_box_handler.rs:296-311` の `send_selection`）は `runtime_of(world)`（`:64-68`＝`RuntimeWiring` が無ければ `None`）。本番では押下の入口の写し（`read_point` `:71`）が同じ `runtime_of` を要るので、`None` のまま選択に届く道は無い。
+- **檻の側の注意**: `shell_box_handler_tests.rs:1-10` は「world に `RuntimeWiring` を置かない」形で箱の押下を確かめる。この形は件 4 の `None` の道そのもので、記録を足すと箱の選択肢の押下の檻（`:649-656` など）のたびに新しい記録が出る。今の檻は記録を名前で数える（`events_named`）ので赤にはならないが、「本番では通らない道」を檻が毎回通る形になる。アンカーの押下は済みにしない（`settle_after_selection` `:99-101` が `Choice` 以外を返す）ので、記録はアンカーでは出さないのが筋。
+- 記録の決まり（`logging.md`）: `error!`＝回復できない失敗、`warn!`＝回復できる失敗・縮退。近くの前例は借用の失敗の `error!`＋`event = "balloon_runtime_borrow_failed"`（構造の欄で `actor`）。
+
+### 2.5 件 6（validrect の近い辺）
+
+- `region.rs:236-245` `TextRegion::resolve`: 左と上は `resolve_or` → `resolve_coord`（`:372-375`・負は `extent + v`）。`validrect.left` が画像の幅より大きい負の値だと左が負になる（上も同じ）。遠い辺は `resolve_far_edge`（`:391-396`）で、画像で切るのは提示の側（`actor_present.rs:225-228` の `clip`）。
+- 書き始めの角（`region.rs:248-251`）・折り返し・`visible_window` の境界（縦書き右から左は `-region.left()`・`layout.rs:426`）・送りの原点（`region.start()`）はみな解いた値をそのまま使う。
+- 左上を引く所は全部 `TextRegion` の口を通る: `actor_present.rs:230,244-245,249-250`・`canvas.rs:336-337,346-347`・`choice.rs:308,383,425,527-528`（5 か所）。
+- 記録の前例: `origin` の範囲外の宣言は、純粋層が値を `TextRegion::ignored_origin`（`region.rs:333`）に載せ、登録口（`actor_attach.rs:156-161` と箱の `actor_box.rs:446-452`）が前の値と比べて `warn!` を 1 回（`actor_decoration.rs` の `warn_ignored_origin`）。§8 の行（`doc/COMPAT_ARCHITECTURE.md:200`）が「毎フレーム呼ばれる解決関数には件数の出る記録を置かない」と書く。
+
+## 3. 要件ごとの対応表
+
+| 要件 | 今ある物 | ギャップ | 種別 |
+|---|---|---|---|
+| R1.1〜1.3 実機の撮り直し・3 つの位置と欠けの量 | 実機の撮り方は `balloon-text-bugs` の `real-machine-signoff.md` 7.4。実 GPU の読み戻しの形（面の高さ 122・Yu Gothic UI 28・4 行）は `actor_underline_present_tests.rs` の「実機の形」に既にある | 実機の撮り直しは未実施。欠けの量は、面を validrect より高くした対照の読み戻しと比べれば実 GPU の檻の中でも測れる（字の下端の行と欠けた画素の数） | Missing |
+| R1.4 根は `target\` の下 | 決まりのとおり | — | Constraint |
+| R2.1 数え方（【仮置き】㋐） | `visible_window`・`GlyphMetrics` の 2 つの口・`GetOverhangMetrics` の実測 | 数え方の選びと、どこで数えるか（純粋層か提示か）。下の 4 節 | Unknown（議題） |
+| R2.2・2.7 欠けた画素 0 の檻 | 「実機の形」の檻の作り（`actor_underline_present_tests.rs`・771 行） | 最下行に `g`・`y` を置いた台詞で、字の下端が面の内側にあることの檻 | Missing |
+| R2.3 面を広げない | `actor_present.rs:225-245` | — | Constraint |
+| R2.4 下線の有無で行の位置・数を変えない | 下線は行の TextLayout に焼かず（`draw_line_store.rs:151`）、寄せは線だけ（`underline.rs:83-139`） | 字ごとのインクで数えるなら下線のインクを入れない形にする（今の実測は既に入れていない） | Constraint |
+| R2.5・2.6 行の数が変わる台詞の記録 | — | ㋐ では同梱のバルーンで変わる（2.1 節の見立て）。檻の期待値（下記）の書き換えも伴う | Missing |
+| R3 件 2 | 2.2 節 | 記録して閉じる根拠は揃った。守りを足すなら提示の枝に持ち主と差し込み口の突き合わせ | 閉じられる |
+| R4 件 3 | 2.3 節 | 実 GPU で D2D と比べる右から左の檻・行送りの軸の比べ方・本番で右から左の腕に届くか | Missing／Unknown |
+| R5 件 5 | 2.3 節 | 引数を外すと檻の 3 ファイル（うち 2 つは一覧の外）が変わる | Missing |
+| R6 件 4 | 2.4 節 | `None` の道の記録と、その檻。箱の檻の形（`RuntimeWiring` 無し）との噛み合わせ | Missing |
+| R7 件 6 | 2.5 節 | 近い辺の切り方の選び・どこで切るか・警告の置き場 | Unknown（議題） |
+| R8.1〜8.3 範囲と試験の置き方 | — | 一覧の外のファイル（1 節の最後の項） | Constraint |
+| R8.4 今の檻を緑に保つ | — | 件 1 ㋐ で期待値が変わる檻: `actor_underline_present_tests.rs` の「実機の形」（4 行が見える前提）・`kero_menu_capacity_test.rs`（3 行が送られない）・`scale_invariance_test.rs`・`pipeline_test.rs`・各 fixture の `wrapping.rs`（いずれも `visible_window` を直に呼ぶ） | Constraint |
+
+## 4. 件 1 の直し方の選び
+
+### 4.1 「塗りうる下端」の候補
+
+| | ① 行の字が実際に塗る下端 | ② 書体の descent（字の箱の下端） |
+|---|---|---|
+| 値 | 行の TextLayout の `GetOverhangMetrics().bottom`（行の箱からのはみ出し） | `rect.top + horizontal_char_box_top(em) + line_box_height(em)`（em＝その行の丈） |
+| 今の測り | 描く段（`draw_line_store.rs:231-263`）で測っている。`visible_window` より後 | 計測器の生成時に 1 度測った比（`draw_metrics.rs:150-200`）。配置の時点で使える |
+| 本体側 4 行 | 最下行に `g`・`y` があるときだけ送る（仮名だけなら 167≦168 で送らない見込み） | いつも送る（173.2＞168）＝見える行が 4→3 |
+| 相方側メニュー 3 行 | 3 行目に descent の字が無ければ送らない見込み | いつも送る（137.2＞133）＝先頭の選択肢が送り出される（10 月の不具合と同じ見え方） |
+| 字で行の数が揺れるか | 揺れる。1 字ずつ出す途中で最下行に `g` が届いた瞬間に 1 行送る | 揺れない（書体と寸だけで決まる） |
+| 装飾で寸の違う字の行 | 実測なので正しい | 束縛した書体の比を当てる近似（`\f[name]` で書体の違う字は外れうる） |
+| 足す仕事 | 配置の時点で最下行のインクを知る手段（計測器へ「行の文字列のインクの下端」を問う口を足すか、提示の中で最下行だけ試しの TextLayout を作る）。1 フレーム遅らせる形は取らない（開発者の決まり） | `visible_window` へ行ごとの下端を渡すか、提示の中で数え直す |
+
+### 4.2 ㋐ ㋑ ㋒ と、どこで数えるか
+
+**案 A（㋐・純粋層で数える）**: `visible_window` に「行の遠い側の下端」を問う引数（閉包か計測器）を足し、横書きの `far` をそれにする。送りの量の式（`block_offset_at`）は変えない。
+- 触る: `layout.rs`・`scroll_marker.rs:226`（一覧の外）・`actor_present.rs:478`・試験の呼び手（`layout_test_support.rs:203`・`viewbox_draw_test_support.rs:159,269`・`tests/` の 9 か所・example 2 か所）。
+- ✅ 純粋な檻（`kero_menu_capacity_test.rs` など）が本番と同じ数え方を見張り続ける。縦書きの将来の拡張も同じ口で済む。
+- ❌ 呼び手が多い。新しい引数を持たない形（今の関数を 0 の下端で残し、新しい関数を足す）にしても `scroll_marker.rs` は 1 行変わる。
+
+**案 B（㋐・提示の中で数える）**: `actor_present.rs` で、送りを決めるときだけ下端を descent の分だけ内側に寄せた描画範囲を `window_for` へ渡す（`region.rs` に「行送りの遠い辺だけを内側へ寄せた写し」を作る口を足す）。
+- 触る: `region.rs`・`actor_present.rs`（一覧の中だけ）。
+- ✅ ファイルが少ない。
+- ❌ 寄せる量が行ごとに違う（装飾で寸の違う行）と表せない＝②の束縛の書体の近似に限られる。純粋な檻は直に `visible_window` を呼ぶので、本番の数え方が変わっても緑のまま食い違う（`kero_menu_capacity_test.rs` が本番の回帰を捕まえなくなる）。
+
+**案 C（㋑・最下行を内側へ寄せる）**: 描く段で、面の下端を越える最下行だけを越えた分だけ上へずらす（下線の `pull_inside_at`〔`underline.rs:97-139`〕の字の行の版）。
+- 触る: `viewbox_draw_render.rs`（行の原点）・`canvas.rs`／`choice.rs`（当たりと強調の帯を同じ量だけずらす）・寄せの量を決める所。
+- ✅ 見える行の数は変わらない（相方側のメニューも 3 行のまま）。
+- ❌ 最下行の位置が字の有無と行の数で変わる（新しい行が届くと前の最下行が元の位置へ戻る）。1 つ上の行の descent と重なりうる（本体側で約 5 画素寄せると行間 2 画素を越えて上の行の字の下の部分に触れる）。送りの差分の描き直し（`viewbox_diff.rs`）と寄せが噛み合うかの確かめが要る。
+
+**案 D（㋒・今のままにして決まりとして記録する）**: コードは変えず、§8 に「最下行の字の箱は validrect の下端で切れうる」を登記し、檻で今の欠け方を固定する。
+- ✅ 見える行の数も位置も変わらない。
+- ❌ 利用者に見える欠け（`g`→`q`）が残る。
+
+### 4.3 `text-typesetting` との関係
+
+`text-typesetting` の brief は禁則・ぶら下げ・縦中横・字の向きで、行の高さと行送りを変えない（`.kiro/specs/text-typesetting/brief.md`）。行送りを変えるのは `text-ruby`（バルーンのキー `line_height`・行送りの持ち主を `ResolvedBalloonText` へ移す・`text-ruby/brief.md:52,71,91`）。`visible_window` を変える予定の spec は `balloon-scroll-fade`・`balloon-markers`・`text-align-shadow-canon`（各 brief）。要件の Boundary Context の「`text-typesetting` は行の高さと行送りを変える」は相手の取り違えで、相手は `text-ruby`（行送り）と上の 3 本（`visible_window`）になる。案 A の口を「行ごとの下端」で作れば、`line_height` が入っても同じ口で済む。
+
+## 5. 件 6 の直し方の選び
+
+**案 甲（解く所で切る）**: `region.rs` の `resolve` で `left = left.max(0)`・`top = top.max(0)`。全部の引き算が `TextRegion` の口を通るので、面の位置・面の中の座標・書き始めの角・縦書きの送りの境界が 1 か所でそろう。
+- 見た目: 画像の外に置かれていた字の頭（今は窓で切れて見えない）が画像の端から書き始められて見える。縦書き右から左で左が負のバルーンは、送りの境界が画像の左端になり、今は画像の外へ出て見えない列が送りで見えるようになる。
+- §8 の「縦書きで列が並ぶ範囲の上限＝`validrect.left`」の行（`COMPAT_ARCHITECTURE.md:203`）に「画像の外へ解けたときは画像の端」の但し書きが要る。
+
+**案 乙（面の側でだけ切る・配置は今のまま）**: 配置は負の値のまま、面の位置と面の中の座標の引き算だけを切った値（`max(0, …)`）にする。`region.rs` に「面の原点」の口を足し、`actor_present.rs`・`canvas.rs`・`choice.rs` の 5＋2＋4 か所をその口へ替える。
+- 見た目: 今と同じ（画像の外の字は描かない）。面が画像の外へはみ出さない。
+- ❌ 画像の外に置かれた字・行は見えないまま送られもしない（横書きで上が負なら最初の行が見えない）。引き算の口が 2 本（validrect の左上と面の原点）になり、取り違えの余地が増える。
+
+**案 丙（今のまま・記録だけ）**: 作者の誤りとして警告し、面がはみ出すのは窓が切るに任せる。
+
+**警告（R7.2）の置き場**: 前例どおりにするなら、純粋層が「切った」事実を `TextRegion` に載せ、登録口（`actor_attach.rs`・箱の `actor_box.rs`）が前の値と比べて 1 回だけ `warn!`＝一覧の外の 2〜3 ファイル。一覧の中だけで済ませるなら、提示（`actor_present.rs`）で場所ごとの覚え（`actor.rs` の `TextLayerRuntime` の欄・`collapsed_regions` と同じ形）を見て 1 回出す形になるが、§8 の「毎フレーム呼ばれる所に件数の出る記録を置かない」と前例の層の分け方からは外れる。
+
+## 6. 件 2〜5 の選び
+
+- **件 2**: (a) 根拠を記録して閉じる（2.2 節の表がそのまま根拠）。(b) 加えて、提示の「位置と寸だけを合わせる」枝で、差し込み口の区画（`Kind::Slot`）の持ち主が今の `binding.slot` と違えば捨てて作り直す 1 行の守りを足す（箱の区画の持ち主は箱の entity なので比べない）。(b) は `actor_present.rs` と `surface.rs`（種類を問う口）で済む。
+- **件 3**: (a) 縦書きの檻（`viewbox_draw_underline_tests.rs:493-588`）の兄弟として、左から右の段落の中のアラビア文字の行で、行内の軸の画素の範囲を D2D 自身の下線と比べ、行送りの軸は「上端＝ベースライン」の決めと比べる。(b) D2D の線を `offset` だけ戻して画素で丸ごと比べる。(c) 本番で右から左が `DrawUnderline` に届かないと分かれば、檻は今の `HitTestTextRange` の檻を実 GPU の画素の比べに上げるだけにし、届かない事実を記録する。どれも `viewbox_draw_underline_tests.rs`（703 行・一覧の外）に足すのが自然。一覧の中の兄弟（`underline_tests.rs`）は純粋層で使えない。
+- **件 5**: (a) 引数を外す（`underline.rs`・`viewbox_draw_render.rs` の 2 か所・檻の `underline_tests.rs`〔原点を足した値で期待している 5 か所を書き直す〕・`viewbox_draw_underline_tests.rs` の 4 か所・`viewbox_draw_decoration_tests.rs:876`）。(b) 引数を残して本番の使い道を作る（行の原点を `collect_underlines` へ渡さず `stroke_rect` で足す）——今の焼き方と二重になるだけで利点は見当たらない。
+- **件 4**: (a) `None` の枝に、`kind == Choice` のときだけ `error!`（`event` 名・`actor`・`box`・`scope`）を 1 行。(b) `warn!`。どちらも `balloon.rs` だけで済み、檻は `balloon_pressed_tests.rs:265-290` の形（`None` を渡す）で書ける。箱の檻が `RuntimeWiring` 無しで回る形（2.4 節）は、記録が出ても赤にならないが、「本番で通らない道を檻が毎回通る」ことは残る。
+
+## 7. 規模と危うさ
+
+| 件 | 規模 | 危うさ | 一言 |
+|---|---|---|---|
+| 件 1 | M（案 A＋檻と期待値の書き換え）／S（案 B・D） | 中 | 同梱のバルーンの見える行の数が変わりうる・相方側のメニューの不具合の形と重なる |
+| 件 2 | S（記録だけ）〜S（守りの 1 行） | 低 | 本番で起きない根拠は揃った |
+| 件 3＋件 5 | S | 中 | 本番で右から左に届くか未確認・行送りの軸の比べ方が決めに依る |
+| 件 4 | S | 低 | 1 行＋檻 1 本 |
+| 件 6 | S〜M | 中 | 案 甲は見た目と §8 の行が変わる・警告の置き場が一覧の外 |
+| 全体 | 7〜12 タスク（brief の見込みのとおり） | 中 | — |
+
+## 8. 設計へ持ち越す調べ（Research Needed）
+
+1. **本体側・相方側の欠けの量の実測**: 最下行が仮名だけ・`g`／`y` を含む・下線の区間の中の 3 通りで、字の下端と面の下端の差（Requirement 1）。実機に加え、実 GPU の檻で面を validrect より高くした対照と比べれば決定論で測れる。
+2. **相方側のメニュー 3 行の 3 行目の実際のインクの下端**（案 A の①で送られないことの確かめ）。
+3. **右から左の読みの向きが本番の左から右の段落で `DrawUnderline` に届くか**（アラビア文字・ヘブライ文字の区間で `readingDirection` に何が来るか）。檻の中で測れる。
+4. **SSP の見え方**: 最下行の字の下の部分を validrect の下端で切るのか、送るのか。近い辺が画像の外へ負に解ける validrect をどう描くか。測るなら SSP の MCP で（議題の前に。areka 専用でない正典の振る舞いの比べ）。
+5. 案 C を採る場合: 寄せた最下行と送りの差分の描き直し（`viewbox_diff.rs`）の噛み合わせ。
+
+## 9. 設計の段への勧め（決めは討議で）
+
+- 件 1 は、議題として「① 実際のインク か ② 書体の descent か」と「㋐ ㋑ ㋒」を、2.1 節と 4.1 節の数（本体側 4→3 行・相方側 3→2 行の見込み）を添えて出す。㋐ を採るなら、本番と純粋な檻が同じ数え方を見張れる案 A を軸に、`scroll_marker.rs` を一覧へ足す扱いを決める。
+- 件 2 は閉じられる。守りの 1 行を足すかだけを決める。
+- 件 3 は檻を `viewbox_draw_underline_tests.rs` に置く扱いと、行送りの軸の比べ方（ベースラインの決めか D2D の offset か）を決める。先に調べ 3 を済ませる。
+- 件 5 は外す（使い道の案が無い）。檻の 2 ファイルが一覧の外になる。
+- 件 4 は `error!`（前例の借用の失敗と同じ重さ）で、選択肢のときだけ。
+- 件 6 は案 甲／乙／丙を見た目の違い（画像の外の字が見えるようになるか）と §8 の行の但し書きを添えて出す。警告の置き場（登録口か提示か）も一緒に決める。
+- 要件の Boundary Context の「`text-typesetting` は行の高さと行送りを変える」は、相手を `text-ruby`（行送り）と `balloon-scroll-fade`・`balloon-markers`・`text-align-shadow-canon`（`visible_window`）に直すのがよい。brief の件 3 の「原点から左へ幅を伸ばして写す」も今のコードに当たらない。
