@@ -60,7 +60,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall element定義の座標（X・Y）より後ろの欄を、書かれた順と書かれた文字列のまま保ち、`--clipping` 以外のオプションも名前と値を落とさない。
+1. The areka shall element定義の座標（X・Y）より後ろの欄を、書かれた順と書かれた文字列（欄ごとに前後の空白を切った後の原文。surfaces.txt の字句の読みの決まりのまま）で保ち、`--clipping` 以外のオプションも名前と値を落とさない。
 2. The areka shall オプションの無い element定義の読み方と、読んだ結果を、この仕様の前から変えない。
 3. The areka shall オプションの名前（`--clipping` ほか）の比べ方を、element定義の描画メソッドの語の比べ方と同じ規則（大文字小文字を区別する完全一致）にする（仮定。討議に持ち越す点の 1）。
 
