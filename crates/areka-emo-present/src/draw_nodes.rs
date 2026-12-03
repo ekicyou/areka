@@ -412,3 +412,7 @@ mod composite_warp_tests;
 #[cfg(test)]
 #[path = "draw_methods_blend_warp_tests.rs"]
 mod blend_warp_tests;
+
+#[cfg(test)]
+#[path = "clip_warp_tests.rs"]
+mod clip_warp_tests;

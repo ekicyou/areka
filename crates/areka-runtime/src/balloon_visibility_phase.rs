@@ -25,13 +25,13 @@ use std::cell::{Ref, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, Instant};
 
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::{ShownBox, TextLayerRuntime};
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::scroll_marker::StopReason;
 use areka_kanade::KanadeMsg;
+use areka_sakura::held::HeldQueue;
 use areka_sakura::{ActorKey, TalkId};
 use bevy_ecs::prelude::{Entity, With};
 use bevy_ecs::world::World;
@@ -116,13 +116,13 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
     // 待っている限り**本相が走るたびに預け直す**。1 度預けて済ませると、後から預けられた
     // 別の期限に押し出されたときに黙って落ちる。
     match visibility_wake(frame_now, state.deadline, state.prev_suppressed) {
-        VisibilityWake::After(wait) => tick_wake::arm_deadline(Instant::now() + wait),
+        VisibilityWake::At(at) => tick_wake::arm_deadline(at),
         VisibilityWake::Now => tick_wake::mark(tick_wake::REARM),
         VisibilityWake::None => {}
     }
     // 列の頭の知らせが待つ時刻にも同じ枠で預ける（枠は早い方を残す）。
-    if let Some(wait) = head_wait(lifecycle_held, frame_now) {
-        tick_wake::arm_deadline(Instant::now() + wait.to_std().min(MAX_WAIT));
+    if let Some(at) = head_deadline(lifecycle_held, frame_now) {
+        tick_wake::arm_deadline(at);
     }
 
     let issued = issue_actions(
@@ -149,20 +149,20 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
 ///
 /// 待ち時間の値そのものに上限は無い。遠すぎる期限はここで切る——早く起きて預け直すだけで、
 /// 可視性の判断は 1 つも変わらない。
-const MAX_WAIT: Duration = Duration::from_secs(3600);
+const MAX_WAIT: TimeSpan = TimeSpan::from_millis(3_600_000);
 
 /// 待ち時間の起こし方（[`visibility_wake`] の答え）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum VisibilityWake {
-    /// まだ待ち時間が残っている——この長さだけ後に起こす。
-    After(Duration),
+    /// まだ待ち時間が残っている——この時刻に起こす。
+    At(TimePoint),
     /// 期限は既に来ていて抑止も無い——次の画面更新で見直す。
     Now,
     /// 計測していない——何も預けない。
     None,
 }
 
-/// 満了予定とフレームの時刻と抑止の有無から「次にいつ起きるか」を決める純判断（時計に触れない・引き算だけ）。
+/// 満了予定とフレームの時刻と抑止の有無から「次にいつ起きるか」を決める純判断（時計に触れない）。
 ///
 /// 計測が動いていない（フレームの時刻が無い・満了予定なし）フレームでは何も預けない——待つ相手が
 /// 居ないのに起きても、判断は同じ答えを返すだけである。
@@ -174,15 +174,22 @@ fn visibility_wake(
     let (Some(now), Some(deadline)) = (frame_now, deadline) else {
         return VisibilityWake::None;
     };
-    let remaining = deadline.span_since(now).filter(|r| *r > TimeSpan::ZERO);
-    if let Some(remaining) = remaining {
-        VisibilityWake::After(remaining.to_std().min(MAX_WAIT))
+    if deadline > now {
+        VisibilityWake::At(deadline.min(now + MAX_WAIT))
     } else if suppressed {
         // 抑止の解けはポインタとドラッグの入力か cue がフレームを起こし、そのフレームで計り直す。
         VisibilityWake::None
     } else {
         VisibilityWake::Now
     }
+}
+
+/// 列の頭の知らせが待つ時刻に起こす時刻（純判断・上限で切る）。待つ物が無いかフレームの時刻が無ければ `None`。
+fn head_deadline(
+    held: &HeldQueue<TalkLifecycleSignal>,
+    frame_now: Option<TimePoint>,
+) -> Option<TimePoint> {
+    Some(frame_now? + head_wait(held, frame_now)?.min(MAX_WAIT))
 }
 
 // ---------------------------------------------------------------------------

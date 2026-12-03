@@ -49,6 +49,8 @@ pub(crate) mod draw_nodes;
 pub(crate) mod gpu_atlas;
 /// 当たり判定の並び → ID の形の列（`hit_shapes`）と、`region` のマスクの控え（`HitMasks`）。
 pub(crate) mod hit_shapes;
+/// 名前から絵のファイルを探す決まり（`face_digits_of`・`plain_image_rank`・拡張子の並びの定数）。
+pub(crate) mod image_name;
 /// 読み込みの記録を出すかどうかの口（`LoadRecords`）。読み込みの権威の入口が記録の行を切り替える。
 pub(crate) mod load_records;
 /// 窓装着・text 層スロット予約・非表示切替（`VisualMount`）。`pub(crate)` 内部モジュール（公開 API ではない）。
@@ -66,7 +68,7 @@ pub(crate) mod self_alpha;
 /// シェルの読み込みの権威（`shell_target`）。シェルのフォルダから「焼いた絵＋面の表を必要な数だけ
 /// 組める値」（`ShellTarget`）を作る入口（`load_shell_target`・記録を黙らせた `load_shell_target_quiet`）と、
 /// fs を触らない核（`build_core`・テストは `build_shell_target` 経由）を持つ。「番号 → 面の画像」の
-/// 名前の判定（`select_surface_images`）は、バルーンの系列解決と同じ実装（`balloon::face_digits_of`）を
+/// 名前の判定（`select_surface_images`）は、バルーンの系列解決と同じ実装（`image_name::face_digits_of`）を
 /// 接頭辞 `surface` で共有する。
 pub mod shell_target;
 

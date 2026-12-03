@@ -235,7 +235,7 @@ fn pre_spec_faces(dir: &Path) -> Vec<(u32, String)> {
         .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
         .filter_map(|name| {
             let lower = name.to_ascii_lowercase();
-            let stem = lower.strip_prefix("balloons")?.strip_suffix(FRAME_SUFFIX)?;
+            let stem = lower.strip_prefix("balloons")?.strip_suffix(".png")?;
             stem.parse::<u32>().ok().map(|id| (id, name))
         })
         .collect();

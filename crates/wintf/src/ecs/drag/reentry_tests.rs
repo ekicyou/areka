@@ -8,8 +8,6 @@
 //! `DRAG_STATE` は `thread_local!` なので、各テストは休む状態へ戻してから始める。
 //! 捕捉の窓は空の `hwnd`（`SetCapture`／`ReleaseCapture` は実質何もしない）。
 
-use std::time::Instant;
-
 use bevy_ecs::prelude::Entity;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_SPACE};
@@ -235,9 +233,9 @@ fn handled_messages_raise_the_same_wake_bits_as_the_dispatch_table() {
     let release = ("release", message(WM_LBUTTONUP, 0, 0));
     for (case, msg) in cancel_kinds().into_iter().chain([release]) {
         start();
-        let _ = tick_wake::take(Instant::now());
+        let _ = tick_wake::take(dola::now());
         assert!(handle_message_while_world_busy(window(), &msg), "{case}");
-        let woke = tick_wake::take(Instant::now()).bits;
+        let woke = tick_wake::take(dola::now()).bits;
         let expected = tick_wake::wake_bits_for_message(msg.msg).bits();
         assert_eq!(woke & expected, expected, "{case}: 起床の旗: {woke:#x}");
     }

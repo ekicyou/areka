@@ -32,7 +32,6 @@ mod tests {
     use crate::ecs::drag::DraggingState;
     use crate::ecs::types::Point;
     use crate::ecs::world::tick_wake;
-    use std::time::Instant;
 
     /// 1 度回して、その巡で立った旗を読んで返す。
     fn run_once(with_dragging: bool) -> u32 {
@@ -47,9 +46,9 @@ mod tests {
         schedule.add_systems(rearm_tick_while_dragging);
 
         // 直前に残っている旗を落としてから回す（共有の実体なので必ず掃く）。
-        let _ = tick_wake::take(Instant::now());
+        let _ = tick_wake::take(dola::now());
         schedule.run(&mut world);
-        tick_wake::take(Instant::now()).bits
+        tick_wake::take(dola::now()).bits
     }
 
     #[test]
