@@ -60,7 +60,7 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
                                     if let Some(picture) =
                                         asis_id.and_then(|a| atlas.clipped(a, clip))
                                     {
-                                        asis.insert(view, picture);
+                                        pair_asis(&mut asis, atlas, view, picture);
                                     }
                                 }
                                 None => {
@@ -78,18 +78,7 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
                             return view;
                         }
                         if let Some(picture) = asis_id {
-                            asis.insert(id, picture);
-                            if let (Some(normal), Some(baked)) =
-                                (atlas.animation(id), atlas.animation(picture))
-                            {
-                                asis.extend(
-                                    normal
-                                        .frames
-                                        .iter()
-                                        .copied()
-                                        .zip(baked.frames.iter().copied()),
-                                );
-                            }
+                            pair_asis(&mut asis, atlas, id, picture);
                         }
                         Some(id)
                     }
@@ -116,9 +105,32 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
     world.insert_resource(AsisPictures(asis));
 }
 
+/// 絵 `id` を `asis` 用の絵 `picture` へ対応させ、両方が動く絵ならコマどうしも対応させる。
+fn pair_asis(
+    asis: &mut HashMap<ElementId, ElementId>,
+    atlas: &AtlasTable,
+    id: ElementId,
+    picture: ElementId,
+) {
+    asis.insert(id, picture);
+    if let (Some(normal), Some(baked)) = (atlas.animation(id), atlas.animation(picture)) {
+        asis.extend(
+            normal
+                .frames
+                .iter()
+                .copied()
+                .zip(baked.frames.iter().copied()),
+        );
+    }
+}
+
 #[cfg(test)]
 #[path = "atlas_bind_clip_tests.rs"]
 mod clip_tests;
+
+#[cfg(test)]
+#[path = "atlas_bind_clip_film_tests.rs"]
+mod clip_film_tests;
 
 #[cfg(test)]
 mod tests {
