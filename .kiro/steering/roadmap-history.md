@@ -4858,3 +4858,79 @@ Opus
 7. **その先の C31・C32 を組み直した**（「その先のウェーブ」）: C31＝`shiori4-host-requests`・`instant-to-interrupt-ticks`・`element-clipping-option`／C32＝`background-result-tick-wake`・`shiori4-com-retire`。v0.2.0 の着地は、移行の本体と保留の `tick-gate-adoption` を数えずに約 3 ウェーブ（C30〜C32）。見込みに `/release` は来ない。**モデル**: C30 の Fable は 0 本。いちばん近いのは `shiori4-api`（分ける前は Fable の見込み）だが、読み込みの道は今の helper の道を広げるだけで当たらない。Fable は C31 の `shiori4-host-requests`（kanade に今は無い待ちの列と完了の知らせの順を新しく決める）。
 8. **直したもの**: 「直接修正候補」の注。`client.rs` の `IShiori` の説明は `shiori4-api`、網羅台帳 `assets.toml` の古い注は seriko の 2 本へ渡した。
 9. **開発者に決めてほしいこと**: なし。windows-rs の移行の本体は、上流の 0.101 系の公開を待つまま（crates.io の `windows` は 0.62.2）。
+
+## 2026-12-03 棚卸㊼の組み直しの退避（`roadmap.md` から逐語で移した・main `d6673bea`）
+
+### 組み直す前の「ウェーブ編成」節
+
+## ウェーブ編成（着手順の正本・2026-12-03 棚卸㊼）
+
+> 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 5 つだけ＝表の末尾への追記（`doc/COMPAT_ARCHITECTURE.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**。文書だけの段は置かない。
+> **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 8 本**取る。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
+> **版の段が最上位の物差し（2026-10-15 開発者・`/kiro-discovery`「版の段」・2026-10-16 改め）**: **今の版（まだ公開していない最も若い版）が残っているあいだ、後の版の spec はウェーブに入れない**（2026-10-16 開発者「ゴールが近いので他の版の割り込みは避けて」）。空いた席に入れてよいのは「版に縛らない」列のうち、今の版の着地までのウェーブ数を増やさないものだけ（同日・開発者「版に含めてもよいが、その場合、0.0.3 の着地（ウェーブ数）が増えることのないように」）＝先頭で、今の版の spec と触るファイルが重ならず、今の版が使う 1 本だけの席を取らず、見立ての上限がそのウェーブで一番大きい今の版の spec の下限以下で、人や外の待ちも、静かな机も、前後の全体テストの比べも要らないもの（判定の正本は `/kiro-next` のスキルの「Version gate」）。迷ったら席は空けておく。今の版の中は上の並び順の決まりで並べ、先頭を全部取ってから、空いた席を版に縛らない列の先頭（同じ並び順）で埋める。版に縛らない列の後続は待つ相手が着地してから・v0.2.0 の間は改造に触れないものだけ（「版の段」の注意）。
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C31 は空き（`image-webp` の取り込みを外す直しは棚卸㊼の PR で済ませた）・見込みの C32 は空き・C33 は `instant-to-interrupt-ticks`（時刻の型を使う crate に `dola` を足す）・C34 は `windows-rs-boundary-prep`（human-panic を外す）。その後に `shiori4-com-retire`（`shiori-abi`・`shiori4-testdll` を workspace から外す）・`windows-rs-migration` が 1 本ずつ使う ⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C31・見込みの C32〜C34 は空き（`bottom-row-text-clip` は今のテストのファイルへ足す）。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C31**（4 本・v0.2.0 4 本・Fable 0・Opus 4） | ① `multi-ghost-runtime`（A・12〜15・席と区別＝`GhostSlot` を集まりにし、窓・結線・kanade の知らせに「どのゴーストか」を持たせる・棚卸㊼で 2 本に分けた前半・ぶら下がる＝`multi-ghost-closing`・`ghost-call`・`resident-ghost-rotation`・`play-package`・`play-open-directive`＝約 5）② `seriko-trigger-lottery-gaps`（B・11〜24＝件 2・3 をどちらも直すと 20 を越え、そのときは件 6〔emo-compose の `nesting.rs` の到達の計算〕を要件の段で切る・ぶら下がる＝`seriko-interval-combinations`・`seriko-script-triggers`〔版に縛らない〕）③ `balloon-webp-names`（A・4〜7・ぶら下がる＝`balloon-canon-residue`）④ `element-clipping-option`（C・9〜13・`animated-image-import` の着地でファイルの順の待ちが解けた・ぶら下がる 0） | 下の塊 | 触るファイル＝① areka-session の `ghost_session.rs`・`ghost_session_runtime.rs`・`ghost_switch.rs`（970 行＝最初に割る）・`shell_balloon_switch.rs`・`reload.rs`・`boot_config.rs`・`readme/opener.rs`、placement の `spawn.rs`・`persist.rs`・`persist_save.rs`・`lib.rs`、areka-runtime の `frame/wiring.rs`・`shell_carry.rs`、areka-input の `lib.rs`・`balloon.rs`、本体の `main.rs`・`menu/mod.rs`・`mcp/resolve.rs` ほか `GhostSlot` を読む 13 ファイル、kanade の `change.rs`・`msg.rs`、sylphya の `persist/mod.rs` ② seriko の `looper.rs`（906 行）・`parts.rs`（907 行）・`table.rs`・`actor.rs`・`trigger.rs`・`looper_trigger.rs`・`parts_trigger.rs`・`parts_refresh.rs`（900 行を越える 2 つは兄弟のファイルへ足す）・emo-compose の `nesting.rs`・`plan_issues.rs` ③ emo-present の `balloon.rs`・`balloon_marker.rs`・`shell_target.rs`、emo-atlas の `decode.rs`・`decode/image_arm.rs`・`decode/sniff.rs`・試験の `.webp` ④ emo-atlas の `manifest.rs`・`lib.rs`・`table.rs`・`emo2_golden.rs`、emo-compose の `film.rs`・`plan.rs`（883 行＝上限の近く）・`plan_extent.rs`・`draw_plan.rs`・`atlas_bind.rs`、emo-present の `draw_nodes.rs`・`gpu_atlas.rs`、網羅台帳の行・§8。**同じウェーブの約束**: ⑴ `element-clipping-option` は emo-compose の `nesting.rs` に触らない（`seriko-trigger-lottery-gaps` の件 6）。 ⑵ `balloon-webp-names` は `FRAME_SUFFIX` を呼び手ごとに渡す形で直し、`element-clipping-option` の emo-present の 2 ファイル（`draw_nodes.rs`・`gpu_atlas.rs`）と emo-atlas の `lib.rs`・`table.rs` に触らない。 ⑶ 依存を足す spec は無い（4 本とも `Cargo.toml` に触らない）。 ⑷ `doc/COMPAT_ARCHITECTURE.md` §8 と網羅台帳は別々の行だけ（許す重なり）。 |
+| **次のウェーブの候補**（次の棚卸で組む） | **今の版は v0.2.0**（14 本・まだ公開していない）。C31 の後の見込みは下の「その先のウェーブ」（C32〜C34）。入らない v0.2.0 の先頭は 4 本＝`shiori4-host-requests`（`multi-ghost-runtime` と kanade の `msg.rs`・`areka-ghost` の `runtime.rs`）・`instant-to-interrupt-ticks`（`multi-ghost-runtime` と `ghost_switch.rs`・`ghost_session_runtime.rs`・本体の `main.rs`・`switch_assets.rs`・`frame/switch.rs`）・`windows-rs-boundary-prep`（`multi-ghost-runtime` と本体の `main.rs` の human-panic の行）・`bottom-row-text-clip`（`multi-ghost-runtime` と areka-input の `balloon.rs`）。先頭でないもの＝`multi-ghost-closing`（前半の後）・`ghost-call`（後半の後）・`shiori4-com-retire`（`shiori4-host-requests` の後）・`background-result-tick-wake`（`instant-to-interrupt-ticks` の後）・`windows-rs-migration`（`shiori4-com-retire` と `windows-rs-boundary-prep` の後・単独）。空いた 4 席は空けた（割り込みの候補 6 本を測り直し、どれも当たらなかった＝「棚卸㊼の裁定」の 6）。保留の `tick-gate-adoption` を数えない v0.2.0 の着地は**約 6 ウェーブ（C31〜C36 の見込み）**。待ちの突き合わせは各 brief の最新の「再測定」の節 | — | — |
+| **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal`・`pasta-idle-surface-cost-measure`（2026-11-14 `wintf-visual-damage-redraw` の完了の棚卸で起票・同 spec の着地の後）／外の待ち＝`winget-release-automation`（winget-pkgs の手提出 PR 450070〔v0.0.2〕が取り込まれたら席の空きに挟む） | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
+| **保留** | `tick-gate-adoption` | — | 「長い試行はしない」と両立する短い A/B の測り方を先に組む。計測を汚すので他と並べない |
+
+**C31 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C31 4本（v0.2.0 4本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start multi-ghost-runtime
+/kiro-start seriko-trigger-lottery-gaps
+/kiro-start balloon-webp-names
+/kiro-start element-clipping-option
+```
+
+### その先のウェーブ（2026-12-03 の見込み）
+
+見込みは次の棚卸で測り直す（C31 が全部着地したと置いて組んだ・v0.2.0 の spec だけで組んだ＝割り込みはその棚卸で選ぶ）。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C32（見込み・2 本） | `multi-ghost-closing`・`bottom-row-text-clip` | C31 の全部の着地（`multi-ghost-closing` は `multi-ghost-runtime` の後、`bottom-row-text-clip` は `multi-ghost-runtime` と areka-input の `balloon.rs`）。`shiori4-host-requests`（kanade の `msg.rs`・`schedule/mod.rs`・`actor.rs`）・`instant-to-interrupt-ticks`（`session_end.rs`・`ghost_switch.rs`・`main.rs`）・`windows-rs-boundary-prep`（`main.rs`）は `multi-ghost-closing` と重なるので入らない | `multi-ghost-closing` は Fable（`OnCloseAll` → 各 `OnClose` → 全部の握手の順と、ほぼ同時の 2 つの終了のどちらが最後かを新しく決める）・`bottom-row-text-clip` は Opus |
+| C33（見込み・2 本） | `shiori4-host-requests`・`instant-to-interrupt-ticks` | C32 の全部の着地。`shiori4-host-requests` は `Cargo.lock` に触らない形で（shiori4 の型は areka-shiori-client から再輸出して使う）＝`Cargo.lock` の席は `instant-to-interrupt-ticks`。2 本の間のファイルの重なりは 0 | `shiori4-host-requests` は Fable（kanade の待ちの列と完了の知らせの順を新しく決める）・`instant-to-interrupt-ticks` は Opus |
+| C34（見込み・3 本） | `windows-rs-boundary-prep`・`ghost-call`・`background-result-tick-wake` | C33 の全部の着地（`windows-rs-boundary-prep` は `instant-to-interrupt-ticks` と `host_inbox.rs`・`relay_host.rs`・`frames.rs`・`window/command.rs`・`main.rs`・`Cargo.lock` の席、`ghost-call` は `multi-ghost-closing` の後で `shiori4-host-requests` と `areka-ghost` の `runtime.rs`、`background-result-tick-wake` は `instant-to-interrupt-ticks` の後）。`background-result-tick-wake` は `change_cue.rs` に触らない（`ghost-call` が使う） | どれも Opus |
+
+C34 の後も v0.2.0 は `shiori4-com-retire`（C35・`Cargo.lock` の席を `windows-rs-boundary-prep` と分け合う）・`windows-rs-migration`（C36・ほかの全部の spec とファイルが重なる＝単独）・保留の `tick-gate-adoption`（`background-result-tick-wake` の後）が残る＝見込みに `/release` は来ない。spec が 0 本になったら `/update` → `/release 0.2.0`。`doc-compat-architecture-rename` は、`doc/COMPAT_ARCHITECTURE.md` に行を足す・書き直す spec と同じウェーブに置けない（C31 は `element-clipping-option`・`seriko-trigger-lottery-gaps` が §8 に行を足し、C35 は `shiori4-com-retire` が §5 を書き直す）。
+
+```
+Wave C32（見込み）2本（v0.2.0 2本）
+【本来の次の版 v0.2.0】
+Fable
+/kiro-start multi-ghost-closing
+Opus
+/kiro-start bottom-row-text-clip
+```
+
+```
+Wave C33（見込み）2本（v0.2.0 2本）
+【本来の次の版 v0.2.0】
+Fable
+/kiro-start shiori4-host-requests
+Opus
+/kiro-start instant-to-interrupt-ticks
+```
+
+```
+Wave C34（見込み）3本（v0.2.0 3本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start windows-rs-boundary-prep
+/kiro-start ghost-call
+/kiro-start background-result-tick-wake
+```
+
+
+### 組み直す前の「棚卸㊼の裁定」の 5・7・9
+
+5. **ウェーブ C31 を 4 本で組んだ**（v0.2.0 4 本・Fable 0・Opus 4）: 先頭は `multi-ghost-runtime`（ぶら下がる約 5）・`seriko-trigger-lottery-gaps`（2・B）・`shiori4-host-requests`（2・C）・`instant-to-interrupt-ticks`（2・D）・`windows-rs-boundary-prep`（1・A）・`balloon-webp-names`（1・A）・`element-clipping-option`（0・C）・`bottom-row-text-clip`（0・B）。上から取り、`multi-ghost-runtime` と重なる 4 本（`shiori4-host-requests`・`instant-to-interrupt-ticks`・`windows-rs-boundary-prep`・`bottom-row-text-clip`）を外した。重なりは約束 4 つで 0（ウェーブの表）。`Cargo.lock` の席と emo-text の席は空き。
+7. **その先の C32〜C34 を組んだ**（「その先のウェーブ」）: C32＝`multi-ghost-closing`・`bottom-row-text-clip`／C33＝`shiori4-host-requests`・`instant-to-interrupt-ticks`／C34＝`windows-rs-boundary-prep`・`ghost-call`・`background-result-tick-wake`。その後に C35＝`shiori4-com-retire`・C36＝`windows-rs-migration`（単独）＝保留の `tick-gate-adoption` を数えずに約 6 ウェーブ。見込みに `/release` は来ない。**モデル**: C31 の Fable は 0 本。いちばん近いのは `multi-ghost-runtime` の前半だが、席の集まりと送り主の札は今の型の延長で、新しい順の保証は後半へ移したので当たらない。Fable は C32 の `multi-ghost-closing` と C33 の `shiori4-host-requests`。
+9. **開発者に決めてほしいこと**: 1 件（ウェーブは止めない）。並び順の決まりどおり、ぶら下がる数が一番多い `multi-ghost-runtime` を C31 に取ったので、`Cargo.lock` の席を使う 4 本（`instant-to-interrupt-ticks`・`windows-rs-boundary-prep`・`shiori4-com-retire`・`windows-rs-migration`）が C33〜C36 に 1 本ずつ並び、v0.2.0 の着地は約 6 ウェーブ。前の見込みどおり C31 に `shiori4-host-requests`・`instant-to-interrupt-ticks` を取り、`multi-ghost-runtime` を C32 へ回すと約 5 ウェーブになる（決まりを曲げる並べ方なので、選ぶなら開発者の言葉で）。
