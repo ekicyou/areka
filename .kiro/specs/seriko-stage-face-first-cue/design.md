@@ -28,7 +28,7 @@
 
 ### Out of Boundary
 - `note_stage`・`StageFace`・`BalloonWindow`・`balloon_face` の中身（読むだけで変えない）。
-- `actor.rs` の `\b` の経路・`on_stage`・`on_surface_shown`・`leaving`（振る舞いは変えない。`ApplyOutcome` の値で道が分かれるのをそのまま使う。`apply_balloon` を呼ぶ行のコメント 1 語だけを直す＝下の「実装の注意」）。
+- `actor.rs` の `\b` の経路・`on_stage`・`on_surface_shown`・`leaving`（振る舞いは変えない。`ApplyOutcome` の値で道が分かれるのをそのまま使う。要件 5.1 のとおりコメントも含めて触らない＝下の「実装の注意」）。
 - `LoopRuntime`（`looper*.rs`・`parts*.rs`）の構え直し・後始末・止めた記録の決まり。
 - `areka-runtime`・`areka-emo-present`・`areka` ほか、`crates/areka-seriko` の外の crate。完了した spec の文書。
 
@@ -87,7 +87,7 @@ flowchart TD
 - `crates/areka-seriko/src/actor_stage_close_tests.rs` — actor の経路のテストを足す（下の A1〜A3）。足した後も 1,000 行の目安の内（今 474 行・足す見込み 150 行前後）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の表に 1 行を足す。置き場所は「`\b[番号]` を受けていないスコープで、窓の知らせのバルーンの面の番号が替わったとき」の行の直後（同じウェーブの他の spec が表の末尾へ足す行と同じ位置で重ならないため）。
 
-`actor.rs` は振る舞いと行数を変えない（925 行のまま・`apply_balloon` を呼ぶ行のコメント 1 語だけを直す）。新しいファイルは作らない。
+`actor.rs` は触らない（差分 0 行・要件 5.1）。新しいファイルは作らない。
 
 ## System Flows
 
@@ -163,7 +163,7 @@ pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> Appl
 - 不変条件: 他のスコープの記録・欄・知らせの記録 `balloon_windows` に触らない。
 
 **実装の注意**
-- doc の前置きの段落の「状態が実際に変化したときだけ発行すべき `DisplayCommand` を `Changed` で返す」を「今の面が替わったときだけ…」に直す（場面では `\b` の記録が「無い」から `Shown(n)` へ変わるのに `Unchanged` を返すため、「状態」のままでは食い違う）。`actor.rs` の `apply_balloon` を呼ぶ行のコメント（「状態が実際に変化したときだけ単一発行点から発行する」）も「状態」を「今の面」へ 1 語だけ直す。
+- doc の前置きの段落の「状態が実際に変化したときだけ発行すべき `DisplayCommand` を `Changed` で返す」を「今の面が替わったときだけ…」に直す（場面では `\b` の記録が「無い」から `Shown(n)` へ変わるのに `Unchanged` を返すため、「状態」のままでは食い違う）。同じ `state.rs` の `ApplyOutcome` の doc の `Changed` の箇条（「状態が実際に変化した」）も「今の面が替わった」に直す（シェルの `apply` では状態と今の面が一致するので、シェルの意味は変わらない）。`actor.rs` の `apply_balloon` を呼ぶ行のコメント（「状態が実際に変化したときだけ…」）は `ApplyOutcome` の定義を指す語として読めるので、要件 5.1 に従い直さない。
 - doc コメントの箇条（「現状が既に `Shown(id)` → `Unchanged`」）を、「今の面（`\b` の記録が無ければ窓の知らせの面）が既に `id` → `\b` の記録だけ入れて `Unchanged`」に直す。公開の doc の 1 行目は今のまま。
 - 本文のコメントは、`Unchanged` なのに記録を入れる理由が読めないときだけ 1 行（続く知らせを `\b` を受けたスコープとして扱うため）。spec 名・要件の番号はコードにもテストの名前にも書かない。
 - `leaving` は `apply_balloon` の前に呼ばれ、場面でも `(n, SurfaceChanged)` を返すが、`Unchanged` の道では使われないので変えない。
