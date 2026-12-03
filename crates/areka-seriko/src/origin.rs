@@ -46,7 +46,7 @@ pub(crate) struct Replaced {
 
 /// 評価 1 回ぶんの控え（使い回す・評価の頭で空にする）。
 #[derive(Debug, Default)]
-pub(crate) struct CellHistory(Vec<Replaced>);
+pub(crate) struct CellHistory(pub(crate) Vec<Replaced>);
 
 impl CellHistory {
     /// 控えを 1 件足す（同じ欄の控えは時刻の順に足す）。

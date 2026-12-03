@@ -18,8 +18,8 @@ pub(crate) trait CallPlays {
     fn set_acts_through(&mut self, animation: u32, through: TimePoint);
     /// 開始の時刻 `at` で頭から始める（今の再生は置き換え、当て終えた印は無しに戻す）。
     fn start(&mut self, animation: u32, at: TimePoint);
-    /// 再生と欄を外す（`-1` と同じ）。`always` が真なら止めた `always` の印を付ける。
-    fn stop(&mut self, animation: u32, always: bool);
+    /// 時刻 `at` で再生と欄を外す（`-1` と同じ）。`always` が真なら止めた `always` の印を付ける。
+    fn stop(&mut self, animation: u32, always: bool, at: TimePoint);
     /// 再生中の animation の番号。
     fn playing_ids(&self) -> Vec<u32>;
 }
@@ -106,7 +106,7 @@ pub(crate) fn run_calls<'a>(
                     if plays.playing(target).is_some() {
                         let always = animation_of(target)
                             .is_some_and(|a| matches!(a.trigger, LoopTrigger::Always { .. }));
-                        plays.stop(target, always);
+                        plays.stop(target, always, at);
                     }
                 }
             }

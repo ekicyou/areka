@@ -19,6 +19,7 @@ use crate::bind::build_static_bindset;
 use crate::resolve::SurfaceTarget;
 use crate::state::ApplyOutcome;
 use areka_emo_compose::{ComposeMethod, PatternState};
+use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

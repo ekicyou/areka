@@ -31,10 +31,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use areka_emo_compose::{BindSet, ImportFrame, PatternFrame, PatternState};
 use areka_sakura::{ActorKey, TalkCue};
+use dola::TimePoint;
 use dola::cue::OriginNotice;
-use dola::{TimePoint, TimeSpan};
 
 use crate::calls::CallOutcome;
+use crate::origin::{CellClock, CellHistory};
 use crate::output::DisplayCommand;
 use crate::parts::PartClocks;
 use crate::resolve::SurfaceResolver;
@@ -60,7 +61,8 @@ use top_trigger::{
 #[path = "looper_calls.rs"]
 mod top_calls;
 use top_calls::{
-    Shifts, StoppedAlways, put_top_always, put_visible, run_top_calls, start_top_always,
+    Shifts, StoppedAlways, push_top, put_top_always, put_visible, run_top_calls, start_top_always,
+    top_clock,
 };
 
 // 台本の合図の後の作り直し（`refresh`）。
@@ -160,6 +162,8 @@ pub(crate) struct LoopRuntime {
     stopped_always: StoppedAlways,
     /// ずれの持ち主。
     shifts: Shifts,
+    /// 入れ物（スコープ×面の種類）ごとの、評価 1 回ぶんの一番上の時計の控え（評価の頭で空にする）。
+    histories: HashMap<(ActorKey, Slot), CellHistory>,
 }
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
@@ -251,18 +255,23 @@ macro_rules! log_play_end {
 }
 pub(crate) use log_play_end;
 
-/// 一番上の再生 1 本（`always` 以外）の経過 `elapsed` のコマを欄へ置く。終えていれば（負の番号で
-/// 止まった・末尾に着いた）再生を捨てて終わりを記録する。刻みの進行と、引き金が終えた再生を
-/// 入れ替えるとき（[`fire_top_triggers`]）の両方がここを通る。
+/// 一番上の再生 1 本（`always` 以外・`started_at` に始まった）の時刻 `at` のコマを欄へ置く。終えていれば
+/// （負の番号で止まった・末尾に着いた）再生を捨てて終わりを記録し、`history` に足す。刻みの進行と、
+/// 引き金が終えた再生を入れ替えるとき（[`fire_top_triggers`]）の両方がここを通る。
+#[allow(clippy::too_many_arguments)]
 fn put_top_play(
     new_pattern: &mut PatternState,
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
     key: &(ActorKey, Slot),
     anim: &LoopAnimation,
-    elapsed: TimeSpan,
+    started_at: TimePoint,
+    at: TimePoint,
+    history: &mut CellHistory,
 ) {
     let (scope, slot, anim_id) = (&key.0, key.1, anim.id);
+    let elapsed = elapsed_since(at, started_at);
+    let ended = Some(CellClock::Play { started_at });
     let is_talk = matches!(anim.trigger, LoopTrigger::Talk { .. });
     match frame_at(&anim.frames, elapsed) {
         // 先頭デッドライン未到達＝ベース露出。再発火時はここで残留コマが即時クリアされる。
@@ -280,6 +289,7 @@ fn put_top_play(
                 if let Some(pb) = playback.get_mut(key) {
                     pb.remove(&anim_id);
                 }
+                push_top(history, anim_id, ended, at);
                 log_play_end!(
                     is_talk,
                     scope = scope.as_str(),
@@ -313,6 +323,7 @@ fn put_top_play(
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
+            push_top(history, anim_id, ended, at);
             log_play_end!(
                 is_talk,
                 scope = scope.as_str(),
@@ -340,6 +351,7 @@ impl LoopRuntime {
             has_talk,
             stopped_always: StoppedAlways::new(),
             shifts: Shifts::default(),
+            histories: HashMap::new(),
         }
     }
 
@@ -459,8 +471,10 @@ impl LoopRuntime {
             feeds,
             stopped_always,
             shifts,
+            histories,
             ..
         } = self;
+        histories.values_mut().for_each(CellHistory::clear);
         let SerikoLoopConfig {
             shell_table,
             balloon_tables,
@@ -505,6 +519,7 @@ impl LoopRuntime {
             }
             // 残留（非再生アニメのコマ）を保つため現 PatternState から開始し、再生中アニメのみを更新する。
             let mut new_pattern = states.current_pattern(scope, *slot).clone();
+            let history = histories.entry(key.clone()).or_default();
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);
             let window = talk_window(bounds, &wall);
             // 一番上の 3 語は抽選を待たずに判定する（一番上に 3 語の在る面でだけ回す）。始まった再生は
@@ -523,6 +538,7 @@ impl LoopRuntime {
                     now,
                     window.as_ref(),
                     (stopped_always, all, pick_rng),
+                    history,
                 );
             }
             let (calls, _) = run_top_calls(
@@ -533,6 +549,7 @@ impl LoopRuntime {
                 table.animations(*sid),
                 now,
                 pick_rng,
+                history,
             );
             staged.push((Some(new_pattern), early.then(calls), bounds));
         }
@@ -588,6 +605,20 @@ impl LoopRuntime {
                     }
                     // (c) 1/N 抽選（ここで初めて乱数を消費）。
                     if should_fire(k, rng) {
+                        // 前の再生か末尾で保っているコマを置き換える（見る絵はこの刻みの作りかけ）。
+                        let pattern = stage
+                            .iter()
+                            .position(|(s, sl, ..)| s == scope && sl == slot)
+                            .and_then(|i| staged[i].0.as_ref())
+                            .unwrap_or_else(|| states.current_pattern(scope, *slot));
+                        let prev = playback.get(&key).and_then(|pb| pb.get(&anim.id));
+                        let prior = top_clock(table.animations(*sid), anim.id, prev, pattern);
+                        push_top(
+                            histories.entry(key.clone()).or_default(),
+                            anim.id,
+                            prior,
+                            now,
+                        );
                         playback.entry(key).or_default().insert(
                             anim.id,
                             Playback {
@@ -641,8 +672,18 @@ impl LoopRuntime {
             }
             // 一番上の `always` は抽選を待たず、再生が無ければこの刻みの時刻で始まる。
             // 窓が閉じている間は作らない。
+            let history = histories.entry(key.clone()).or_default();
             if has_always && *open {
-                start_top_always(playback, stopped_always, table, scope, *slot, *sid, now);
+                start_top_always(
+                    playback,
+                    stopped_always,
+                    table,
+                    scope,
+                    *slot,
+                    *sid,
+                    now,
+                    history,
+                );
             }
             // 再発火したアニメは playback を持つので下の進行で frame_at のみに従い更新される＝残留の即時クリア。
             let mut new_pattern =
@@ -661,6 +702,7 @@ impl LoopRuntime {
                 table.animations(*sid),
                 now,
                 pick_rng,
+                history,
             );
             let mut shift = early.then(calls);
 
@@ -678,22 +720,21 @@ impl LoopRuntime {
                 let Some(started_at) = started_at else {
                     continue;
                 };
-                // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
-                let elapsed = elapsed_since(now, started_at);
-
                 let Some(anim) = table.animations(*sid).iter().find(|a| a.id == anim_id) else {
                     // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
                     log_top_stop(StopCause::NotInTable, scope, *slot, anim_id, None);
                     if let Some(pb) = playback.get_mut(&key) {
                         pb.remove(&anim_id);
                     }
+                    push_top(history, anim_id, Some(CellClock::Play { started_at }), now);
                     new_pattern.remove(anim_id);
                     continue;
                 };
 
                 // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
                 if matches!(anim.trigger, LoopTrigger::Always { .. }) {
-                    put_top_always(&mut new_pattern, anim, elapsed);
+                    // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
+                    put_top_always(&mut new_pattern, anim, elapsed_since(now, started_at));
                     continue;
                 }
 
@@ -713,6 +754,7 @@ impl LoopRuntime {
                     if let Some(pb) = playback.get_mut(&key) {
                         pb.remove(&anim_id);
                     }
+                    push_top(history, anim_id, Some(CellClock::Play { started_at }), now);
                     tracing::info!(
                         scope = scope.as_str(),
                         slot = ?slot,
@@ -728,7 +770,9 @@ impl LoopRuntime {
                     warned_negative,
                     &key,
                     anim,
-                    elapsed,
+                    started_at,
+                    now,
+                    history,
                 );
             }
 
@@ -801,6 +845,9 @@ mod calls_tests;
 #[cfg(test)]
 #[path = "looper_film_count_tests.rs"]
 mod film_count_tests;
+#[cfg(test)]
+#[path = "looper_history_tests.rs"]
+mod history_tests;
 #[cfg(test)]
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;

@@ -70,7 +70,7 @@ impl CallPlays for PartPlays<'_> {
         );
     }
 
-    fn stop(&mut self, animation: u32, always: bool) {
+    fn stop(&mut self, animation: u32, always: bool, _at: TimePoint) {
         let key = (self.part, animation);
         self.clocks.remove(&key);
         unwrite(self.pattern, self.part, animation);

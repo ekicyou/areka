@@ -3,11 +3,12 @@
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::top_calls::{put_top_always, put_visible, run_top_calls, start_top_always};
+use super::top_calls::{push_top, put_top_always, put_visible, run_top_calls, start_top_always};
 use super::{
     LoopRuntime, SerikoLoopConfig, arm_slot, fire_top_triggers, glyph_wall, revealed_at,
     slot_binds, talk_window, top_kinds,
 };
+use crate::origin::CellClock;
 use crate::output::DisplayCommand;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
 use crate::table::LoopTrigger;
@@ -50,8 +51,11 @@ impl LoopRuntime {
             feeds,
             stopped_always,
             shifts,
+            histories,
             ..
         } = self;
+        let history = histories.entry((scope.clone(), slot)).or_default();
+        history.clear();
         let SerikoLoopConfig {
             shell_table,
             balloon_tables,
@@ -106,6 +110,7 @@ impl LoopRuntime {
                 at,
                 window.as_ref(),
                 (stopped_always, all, pick_rng),
+                history,
             );
             heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
             shift = early;
@@ -120,11 +125,21 @@ impl LoopRuntime {
             table.animations(sid),
             at,
             pick_rng,
+            history,
         );
         shift = shift.then(top);
         heads.extend(called);
         if open {
-            start_top_always(playback, stopped_always, table, scope, slot, sid, at);
+            start_top_always(
+                playback,
+                stopped_always,
+                table,
+                scope,
+                slot,
+                sid,
+                at,
+                history,
+            );
             // 置くのは `now` の絵なので、働きのコマも `now` まで当てる（遅れて処理した合図）。
             let (top, called) = run_top_calls(
                 playback,
@@ -134,6 +149,7 @@ impl LoopRuntime {
                 table.animations(sid),
                 now,
                 pick_rng,
+                history,
             );
             shift = shift.then(top);
             heads.extend(called);
@@ -153,6 +169,8 @@ impl LoopRuntime {
                     }
                     FrameStatus::Pending | FrameStatus::Stopped => {
                         pattern.remove(anim.id);
+                        let started_at = p.started_at;
+                        push_top(history, anim.id, Some(CellClock::Play { started_at }), now);
                     }
                 }
             }

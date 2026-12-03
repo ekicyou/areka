@@ -15,6 +15,7 @@ use dola::{TimePoint, TimeSpan};
 
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
+use crate::origin::{CellClock, CellHistory, CellView, Replaced};
 use crate::output::DisplayCommand;
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
@@ -91,7 +92,49 @@ struct TopPlays<'a> {
     pattern: &'a mut PatternState,
     stopped: &'a mut StoppedAlways,
     key: &'a (ActorKey, Slot),
+    anims: &'a [LoopAnimation],
+    history: &'a mut CellHistory,
     started: Vec<u32>,
+}
+
+/// 一番上の欄 `id` の今の時計。再生が無く末尾のコマを保っていれば `Holding`（`always` は保たない）。
+pub(super) fn top_clock(
+    anims: &[LoopAnimation],
+    id: u32,
+    play: Option<&Playback>,
+    pattern: &PatternState,
+) -> Option<CellClock> {
+    let anim = anims.iter().find(|a| a.id == id);
+    let always = anim.is_some_and(|a| matches!(a.trigger, LoopTrigger::Always { .. }));
+    match play {
+        Some(p) if always => Some(CellClock::Always {
+            started_at: p.started_at,
+        }),
+        Some(p) => Some(CellClock::Play {
+            started_at: p.started_at,
+        }),
+        None if always => None,
+        None => anim
+            .filter(|a| pattern.holds(None, a.id))
+            .and_then(|a| a.frames.len().checked_sub(1))
+            .map(|frame_index| CellClock::Holding { frame_index }),
+    }
+}
+
+/// 一番上の欄 `animation` の時計 `prior` を時刻 `at` で終えた・置き換えた・外した控えを足す。
+pub(super) fn push_top(
+    history: &mut CellHistory,
+    animation: u32,
+    prior: Option<CellClock>,
+    at: TimePoint,
+) {
+    history.push(Replaced {
+        level: None,
+        animation,
+        prior,
+        prior_view: CellView::Rest,
+        at,
+    });
 }
 
 impl CallPlays for TopPlays<'_> {
@@ -109,6 +152,13 @@ impl CallPlays for TopPlays<'_> {
     }
 
     fn start(&mut self, animation: u32, at: TimePoint) {
+        let prior = top_clock(
+            self.anims,
+            animation,
+            self.plays.get(&animation),
+            self.pattern,
+        );
+        push_top(self.history, animation, prior, at);
         self.plays.insert(
             animation,
             Playback {
@@ -128,7 +178,14 @@ impl CallPlays for TopPlays<'_> {
         );
     }
 
-    fn stop(&mut self, animation: u32, always: bool) {
+    fn stop(&mut self, animation: u32, always: bool, at: TimePoint) {
+        let prior = top_clock(
+            self.anims,
+            animation,
+            self.plays.get(&animation),
+            self.pattern,
+        );
+        push_top(self.history, animation, prior, at);
         self.plays.remove(&animation);
         self.pattern.remove(animation);
         if always {
@@ -150,7 +207,8 @@ impl CallPlays for TopPlays<'_> {
 }
 
 /// 一番上の面の段 `key` の働きのコマを `now` まで当てる。結果と、呼び出しで始まった animation の
-/// 番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ何もしない。
+/// 番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ何もしない。始め・止めは `history` に足す。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_top_calls(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     pattern: &mut PatternState,
@@ -159,6 +217,7 @@ pub(super) fn run_top_calls(
     anims: &[LoopAnimation],
     now: TimePoint,
     pick: &mut LoopRng,
+    history: &mut CellHistory,
 ) -> (CallOutcome, Vec<u32>) {
     let Some(plays) = playback.get_mut(key) else {
         return (CallOutcome::default(), Vec::new());
@@ -168,6 +227,8 @@ pub(super) fn run_top_calls(
         pattern,
         stopped,
         key,
+        anims,
+        history,
         started: Vec::new(),
     };
     let outcome = run_calls(&mut top, |id| anims.iter().find(|a| a.id == id), now, pick);
@@ -203,7 +264,8 @@ pub(super) fn put_top_always(pattern: &mut PatternState, anim: &LoopAnimation, e
 }
 
 /// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（乱数を引かない）。
-/// 呼び出しで止めた印のあるものは作らない。
+/// 呼び出しで止めた印のあるものは作らない。作った時計は `history` に足す。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     stopped: &StoppedAlways,
@@ -212,6 +274,7 @@ pub(super) fn start_top_always(
     slot: Slot,
     surface_id: u32,
     at: TimePoint,
+    history: &mut CellHistory,
 ) {
     for anim in table.animations(surface_id) {
         if !matches!(anim.trigger, LoopTrigger::Always { .. })
@@ -223,6 +286,7 @@ pub(super) fn start_top_always(
         if slot_playback.contains_key(&anim.id) {
             continue;
         }
+        push_top(history, anim.id, None, at);
         slot_playback.insert(
             anim.id,
             Playback {

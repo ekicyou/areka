@@ -29,9 +29,10 @@ use areka_parsers::sakura::MARKER_COMMAND;
 use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
 
-use super::top_calls::{StoppedAlways, run_top_calls};
+use super::top_calls::{StoppedAlways, push_top, run_top_calls, top_clock};
 use super::{Playback, SlotPlayback, put_top_play};
 use crate::calls::CallOutcome;
+use crate::origin::CellHistory;
 use crate::resolve::{SurfaceResolver, SurfaceTarget};
 use crate::state::{ScopeStates, Slot};
 use crate::table::LoopAnimation;
@@ -97,6 +98,8 @@ pub(super) fn arm_slot<'a>(
 /// 経路（隠れている・再生中・境目の前）は記録しない。始まった後の進み方は抽選の
 /// 再生と同じ（`playback` に入るだけ）。`talk` の開始は文字の到着ごとに起きうるので
 /// `debug!` に留める。
+///
+/// 終えた再生と、入れ替えた前の時計（無ければ末尾で保っているコマ）は `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fire_top_triggers<'a>(
     state: &mut Armed,
@@ -108,6 +111,7 @@ pub(super) fn fire_top_triggers<'a>(
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
     (stopped, all, pick): (&mut StoppedAlways, &[LoopAnimation], &mut LoopRng),
+    history: &mut CellHistory,
 ) -> (Vec<(&'a LoopAnimation, TimePoint)>, CallOutcome, Vec<u32>) {
     // 開始の時刻の順（同じ時刻は番号の順）に、その時刻までの働きのコマを当ててから決める（呼び出しが
     // 止めた・始めた再生を見て決める・時刻の順を崩さない）。
@@ -121,8 +125,9 @@ pub(super) fn fire_top_triggers<'a>(
     let mut fired = Vec::new();
     let (mut outcome, mut called) = (CallOutcome::default(), Vec::new());
     for (started_at, anim) in due {
-        let (early, started) =
-            run_top_calls(playback, pattern, stopped, key, all, started_at, pick);
+        let (early, started) = run_top_calls(
+            playback, pattern, stopped, key, all, started_at, pick, history,
+        );
         outcome = outcome.then(early);
         called.extend(started);
         let prev = playback.get(key).and_then(|pb| pb.get(&anim.id)).copied();
@@ -139,9 +144,21 @@ pub(super) fn fire_top_triggers<'a>(
         }
         if prev.is_none_or(|p| p.started_at != started_at) {
             if let Some(p) = prev {
-                let elapsed = elapsed_since(started_at, p.started_at);
-                put_top_play(pattern, playback, warned_negative, key, anim, elapsed);
+                let ended = p.started_at;
+                put_top_play(
+                    pattern,
+                    playback,
+                    warned_negative,
+                    key,
+                    anim,
+                    ended,
+                    started_at,
+                    history,
+                );
             }
+            let prev = playback.get(key).and_then(|pb| pb.get(&anim.id));
+            let prior = top_clock(all, anim.id, prev, pattern);
+            push_top(history, anim.id, prior, started_at);
             playback.entry(key.clone()).or_default().insert(
                 anim.id,
                 Playback {
