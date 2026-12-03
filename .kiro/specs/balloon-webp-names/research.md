@@ -149,3 +149,82 @@
 ### 並走の約束の点検（C31）
 - どの案も `crates/areka-emo-present/src/draw_nodes.rs`・`gpu_atlas.rs`、`crates/areka-emo-atlas/src/lib.rs`・`table.rs` に触らない（`image_arm` は `decode` の中の `mod` で、`lib.rs` の宣言は要らない）。
 - 触る見込み: emo-present の `balloon.rs`・`balloon_marker.rs`・`shell_target.rs`（と兄弟のテスト・`lib.rs` の文書の注釈 1 行は emo-present の `lib.rs` で、emo-atlas の `lib.rs` ではない）、emo-atlas の `decode/image_arm.rs`・`decode/wic_arm.rs`（＋兄弟のテスト・`decode.rs` の文書の注釈）、検体を作る例 `gen_animated_samples.rs`、新しい検体、`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・台帳。
+
+---
+
+# 設計の段の調べと決め（2026-12-03・`/kiro-spec-design -y`）
+
+## Summary
+- **Feature**: `balloon-webp-names`
+- **Discovery Scope**: Extension（既存の名前の判定と WIC の腕を延ばす・軽い発見の手順 `design-discovery-light`）。新しい依存 0・外の資料は手元の `image` 0.25.10・`image-webp` 0.2.5 のソースだけ。
+- **Key Findings**:
+  - 名前の決まりは `face_digits_of` 1 本に集まっていて、`.png` を手で書くのは `balloon_marker.rs` の 2 か所だけ。拡張子の並びを引数にし、選びの鍵に「並びの中の位置」を足せば、要件 2 の勝ち負けは `BTreeMap` の鍵の順（面の番号 → 連鎖の位置 → 拡張子の位置 → 名前）だけで決まる。
+  - 動かない絵の読みは本番では全部 `WicDecoderArm::read` を通る（焼きの `still()`・印の `load_marker_image`・当たり判定の `hit_mask.rs`・採寸の `measure_first_frame.rs`）。ここで中身が WebP なら `image_arm` へ回せば、要件 4.2 の全部の呼び手に 1 か所で効く。
+  - `shell_target.rs` は 973 行（900 を越えている）、`balloon.rs` は 867 行。どちらにも新しいコードを足さず、名前の決まりは新しい兄弟のモジュールへ移す。
+
+## Research Log
+
+### `image` の WebP の 1 枚読み（研究の項 3）
+- **Sources**: `image-0.25.10/src/codecs/webp/decoder.rs`（`ImageDecoder` の実装）・`src/images/dynimage.rs`（`DynamicImage::from_decoder` → `decoder_to_image`）。
+- **Findings**: `color_type()` は `image-webp` の `has_alpha()` を `Rgba8`／`Rgb8` に写すだけ。`read_image` は向き（EXIF の `Orientation`）も ICC も当てない（`orientation()`・`icc_profile()` は聞かれたときに返すだけ）。`decoder_to_image` も当てない。WIC の 1 枚読み（形式の変換器だけ・色の管理なし）と同じく、どちらも当てない。
+- **Implications**: 向きと色の扱いで WIC と食い違う所は無い。乗算は今の `image_arm::premultiply`（WIC と全 65,536 通り一致）を使う。
+
+### 動かない WebP の検体を作る道具
+- **Sources**: `crates/areka-emo-atlas/examples/common/riff.rs` の `encode_vp8l`（`WebPEncoder::new_lossless`）・`image-webp-0.2.5/src/lossless/encoder/mod.rs` 160〜181 行。
+- **Findings**: 可逆の書き手の出力はそれだけで「RIFF＋`VP8L` 1 チャンク」の動かない WebP。`Rgba8` なら `VP8L` の見出しの α の印が立ち、`Rgb8` なら立たない（`is_alpha` をそのまま 1 ビット書く）。
+- **Implications**: 旗あり・旗なしの動かない可逆 WebP を、新しい道具なしで `gen_animated_samples.rs` から作れる（同じ版なら同じバイト列）。非可逆（`VP8 `）は作れないが、要件は可逆だけを一致の対象にしている（研究の項 2 は設計に要らない＝説明書と互換の記録に「ずれ得る」と書くだけ）。
+
+### 旗なしの動かない WebP を WIC がどう返すか（研究の項 1）
+- **Findings**: 実測はしていない。設計の後は動かない WebP が WIC へ行かないので、areka の振る舞いを決めるのに要らない。説明書・互換の記録は「前の版では抜き色が効かず四角いまま出ることがあった」と、変わり得る形で書く（リポジトリと同梱の `.nar` の該当は 0 枚＝3 節）。
+
+### 試験の置き場
+- `crates/areka-emo-present/tests/fixtures/` は今 `alias-file/` だけ。バルーンの本物の読み手の試験は `shell_target_animated_fixture_tests.rs`（emo-compose の検体を相対で指す）の型がある。新しい検体は emo-present の下に新しいフォルダで置き、`animated-playback/balloon` には足さない（`film_playback_e2e_tests` の面の数を変えない）。
+- `samples_e2e_tests.rs` は「WIC の WebP の読み手が要る `single.webp` はここに入れない」と書く。読み手の振り分けの後は `single.webp` も拡張機能に依らないので入れられる。
+- `balloon_target_tests.rs` 238 行の神託 `pre_spec_faces` は `FRAME_SUFFIX` を直に使う。神託は「前の版の決まり」なので、定数を消すなら字面の `".png"` に置き換える。
+
+## Architecture Pattern Evaluation
+
+| Option | Description | Strengths | Risks / Limitations | Notes |
+|---|---|---|---|---|
+| E1 引数で渡す | `face_digits_of(prefix, name, exts)` が（数字列, 拡張子の位置）を返す。並びの定数を呼び手の側が渡す | 判定は 1 本のまま（要件 3.1）。シェルは `[".png"]` を渡すだけ。後の `balloon-markers` は印の選び（`select_marker_names`）を通るだけで `.webp` を拾う | 呼び手 4 か所の書き換え | **採る** |
+| E2 族の表に持たせる | `SeriesFamily` に `exts` の欄 | 族の行だけで決まる | `SeriesFamily` は `pub`・欄も `pub`。シェルの面は族を使わないので別の渡し方が残り、1 本にならない | 採らない |
+| E3 別の関数を足す | `face_digits_of` は据え置き、順位を返す関数を別に | 差分が最小 | 判定が 2 本になり要件 3.1 に反する | 採らない |
+| A `balloon.rs` の中で延ばす | 判定を `balloon.rs` に置いたまま | 移す差分が無い | 867 行＋足す分で 900 の近く。後続 2 本（`balloon-markers`・`balloon-canon-residue`）が同じファイルを触る | 採らない |
+| B 新しい兄弟のモジュール | `image_name.rs` へ判定と並びの定数を移す | 900 行の決まりを守る。後続が触る所が `balloon.rs` から外れる | 移す差分が少し増える | **採る** |
+| C 振り分けを `still()` に | `wic_arm.rs` に触らない | 並走の列に無いファイルを触らない | 印・当たり判定・採寸が WIC のまま＝要件 4.2 を満たさない | 採らない |
+
+## Design Decisions
+
+### Decision: 拡張子の並びは中身で名付けた 2 つの定数（`PNG_OR_WEBP`・`PNG_ONLY`）
+- **Context**: 要件 3.1 は「呼び手ごとに並びを分ける」。呼び手はバルーンの面・印の族・シェルの面の 3 種類だが、前の 2 つは同じ並び。
+- **Alternatives**: 呼び手の名前で 3 つの定数を持つ／2 つ。
+- **Selected**: 並びの中身で名付けた 2 つ。前ほど優先（`.png` が先）を並びの順で表す。バルーンの面と印は `PNG_OR_WEBP`、シェルの面は `PNG_ONLY`。
+- **Rationale**: 同じ中身の定数を 2 つ持つと片方だけ直される。並びの順が勝ち負けの順を兼ねるので、勝ち負けの決まりを別に持たない。
+- **Follow-up**: `balloon-markers` がオンライン・SSTP の族を足すとき、`select_marker_names` を通れば同じ並びになる。
+
+### Decision: 勝ち負けは選びの鍵の順だけで決める
+- **Selected**: バルーンの面は `(面の番号, 連鎖の位置, 拡張子の位置)`、印は `(番号, 候補の位置, 拡張子の位置)` を `BTreeMap` の鍵にし、同じ鍵の中は今までどおり辞書順最小。番号の無い印は候補ごとに `(拡張子の位置, 名前)` の最小。
+- **Rationale**: 連鎖が拡張子より先（2.3）・拡張子が大小より先（2.2）・同じ拡張子の中は辞書順（2.4）が、鍵の並びの順にそのまま一致する。
+
+### Decision: 動かない WebP の振り分けは `WicDecoderArm::read` の先頭
+- **Selected**: `image_arm::read_still_webp(path, premultiplied) -> Option<Result<DecodedImage, String>>`（先頭 12 バイトが WebP でなければ `None`）。`read` は不在の確かめの後にこれを呼び、`Some` ならその答えを返して WIC へ行かない。
+- **Rationale**: 本番の 1 枚読みの全部の呼び手に 1 か所で効く（要件 4.2）。壊れた WebP も `Some(Err)` で返り WIC へ回らない（要件 4.5）。`ElementDecoder` の約束（`decode` の意味）は変えない。
+- **Trade-offs**: 動かない絵 1 枚ごとに先頭 12 バイトを 1 回多く読む（`probe_animation` と同じ大きさ・WIC の全体の復号に比べて小さい）。`wic_arm.rs` はロードマップの C31 の列に無い（並走の衝突 0・後の `windows-rs-migration` はこの振り分けを残す）。
+
+### Decision: 検体
+- 動かない WebP の素の検体 3 つ（`still_alpha.webp`・同じ画素の `still_alpha.png`・旗なしの `still_rgb.webp`）を `gen_animated_samples.rs` で `testdata/animated/` へ書く。
+- バルーンの検体は新しいフォルダ `crates/areka-emo-present/tests/fixtures/webp-names/balloon/` に、素の検体のバイト列を写して置く。
+- `single.webp` と `still_alpha.webp` を `samples_e2e_tests.rs` へ入れる（シェルの element定義が `.webp` を名指す道を本物の読み手で通す・要件 4.6）。
+
+## 合成（design-synthesis）
+- **一般化**: 「名前から絵のファイルを探す」を 1 つの判定（接頭辞＋数字＋拡張子の並び）と、番号の無い名前の照らし（名前＋拡張子の並び）の 2 関数にまとめた。並びを引数にしたのはインターフェイスの一般化で、実装は 2 つの並びだけ。
+- **作るか採るか**: WebP の読み手は今の依存（`image` の `webp`）を採る。新しい依存 0。
+- **削り**: `sniff.rs`・`decode.rs` は触らない（`format_of` は今のままで足りる）。族の表（`SeriesFamily`）に欄を足さない。シェルのフォルダの箱の矢印（`areka-runtime/src/shell_box_assets.rs`）は印の選びを通るので触らない。
+
+## Risks & Mitigations
+- 先頭 12 バイトの読みが動かない絵 1 枚ごとに 1 回増える — 大きさは `probe_animation` の見出しの読みより小さい。測る必要が出たら `tools/perf` で見る。
+- `windows-rs-migration` が `wic_arm.rs` を書き直すとき振り分けを落とす — 境界節の「再確認の引き金」に書き、試験（WIC の腕で動かない WebP の答えが `image_arm` の答えと同じ）で縛る。
+- 台帳の印の行の備考に残る「.png だけ」の古い言い回し — 設計では日付つきの行を足すだけにし、書き換えるかは設計の討議の議題にする。
+
+## 参照したスキル
+- `kiro-spec-design`（手順・`rules/design-*.md`）。描画・UI の新しい部品は無いので、デザイン・アクセシビリティ系のスキルは使っていない。
