@@ -120,3 +120,6 @@
 - 1.2: steering `.kiro/steering/structure.md` に古い道 `balloon::face_digits_of` が残る（`image_name::face_digits_of` へ）。完了時に steering を合わせる。
 - 3.2: この PC の WIC は WebP を読めるので、wic_arm_webp_tests の (a)(b)(d) は振り分けが外れても緑のまま。振り分けを直に縛るのは壊れた WebP の失敗の文の一致（(c)）。
 - 最終検証: 全体テストで `areka-runtime` の `film_playback_e2e_tests` の 2 本（shell・balloon）が赤。`alpha.webp` の 2 番のコマが期待の (0,0,254)・(0,254,0) でなく (0,0,255)・(0,255,0)。main の `85f5cd9c8` でも同じ値で赤（この spec の外・前からある）。この spec は `areka-runtime` も期待の値も触らない。完了の棚卸で /kiro-discovery に起票する。
+- 完了時にその場で解決: steering `structure.md` の古い道 `balloon::face_digits_of` を `image_name::face_digits_of` へ直した（1 件）。
+- 完了時の申し送り: `balloon-markers` の brief.md に、名前の判定の置き場と形・印の選びの鍵・動く WebP の印の 1 枚読みを申し送った（1 件）。
+- 完了時の起票: `film-e2e-overlay-rounding`（`areka-runtime` の動く絵の結合テスト 2 本の赤・手順 3 の例外＝直し方が 2 通りあり裁定が要る）（1 件）。
