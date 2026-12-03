@@ -161,7 +161,7 @@
   - _Dispatch: mechanical — 文言を設計が与えている_
   - _Requirements: 2.9, 7.6_
 
-- [ ] 5.2 実機で emo2-kakukaku・拡大率 2.0 の最下行の `g`・`y` が欠けないことを撮って記録する
+- [x] 5.2 実機で emo2-kakukaku・拡大率 2.0 の最下行の `g`・`y` が欠けないことを撮って記録する
   - debug 版の `areka.exe` を、根・検体・一時フォルダをワークツリーの `target\` の下の絶対で短いパスに置いて起こし、emo2-kakukaku・拡大率 2.0 で最下行に `g`・`y` を置いた台詞を MCP の `dump_balloon` で撮る
   - 撮った絵で最下行の字の下の部分が欠けていないことを research.md に記録する。止めるプロセスは自分が起こしたものだけ
   - 完了の姿: 実機の撮った絵と記録が research.md にあり、欠けが無い
@@ -175,3 +175,4 @@
 - 範囲外: `cargo test -p areka-runtime` で `film_playback_e2e_tests` の 2 本（alpha.webp のコマの色の照合・film_playback_e2e_tests.rs:125）が赤。文字の層と関わらない。main でも赤かは未確認（完了の棚卸で確かめる）
 - 寄せた後、実の計測器で見える窓を呼ぶ既存の檻は 1 本も赤にならなかった（赤は直す前の実 GPU の欠けの檻だけ）
 - design.md の File Structure Plan（126 行目付近）に「g・y の最下行は 1 行送る」の古い記述が残る。討議 8（寄せ）が優先。完了の前に直す
+- 範囲外: `completed/areka-P0-balloon-text-bugs/real-machine-run.ps1` の `-Prepare` が今は無いパッケージ名 `shiori-host32-helper` を組もうとして失敗する（完了の棚卸で扱う）

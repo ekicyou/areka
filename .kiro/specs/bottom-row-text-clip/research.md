@@ -316,3 +316,22 @@ ukadoc は validrect を「テキスト描画範囲」「テキストを描画�
 - **結果**: 直さずに全部の組で一致した（下線の矩形を決める処理は変えていない）。行内の軸（`left = x`・`right = x + width`＝「右から左でも DirectWrite が渡す原点は線の左端」）は D2D と同じ画素を覆う。
 - **較正**: `offset` だけ下げるのを外すと両方の檻が赤になり、失敗の文は「行内の軸 (0, 0)・行送りの軸 (-1, -1)」（Segoe UI 16・拡大率 1.0 で areka の線が D2D の線より 1 装置画素上）を出した＝檻は行送りの軸の 1 画素のずれを捕まえる。
 - **(b) 右から左は届くか**: 届く。左から右の段落の中のアラビア文字の区間でも、DirectWrite は `DrawUnderline` の `readingDirection` に `RIGHT_TO_LEFT` を渡す（双方向の並べ替えの区間の向き・全部の組で `RightToLeft`）。本番は横書きの段落を左から右だけで作る（`DirectionRecipe`）が、台詞にアラビア文字などが混じれば `stroke_rect` の右から左の腕に本番で届く。檻はこの向きも固定する。
+
+## 16. 直した後の実機の撮り直し（実装の 5.2）
+
+- **走らせ方**: 2026-12-03 20:54 JST（ログは UTC の 11:54）。HEAD `8f175825e` の上で建てた debug 版 `target\debug\areka.exe`（補助は `areka-shiori-host` の x86・x64 を `tools/sync-helpers.ps1` で隣に置いた）。根は `target\brtc\root`（`nar-sample-path emo2` の検体の写し・辞書から `dispatch.pasta`・`hour.pasta` を外し、`boot.lua` を 2 本の台詞に差し替え）。道具は `target\brtc\run.ps1`（`balloon-text-bugs` の `real-machine-run.ps1` の Underline と同じ撮り方・`AREKA_MCP_PORT=39873`・`AREKA_APP_SMOKE_EXIT_MS=45000`）。コマンドは `pwsh -NoProfile -File C:\home\maz\git\areka\.claude\worktrees\kiro-start-bottom-row-text-clip-461b51\target\brtc\run.ps1`。pid 33844、自動終了・終了コード 0、ERROR 0 行。
+- **拡大率**: 起動の記録 `primary_dpi=192 … k_shell=2.0 k_balloon=2.0`。
+- **台詞と撮った絵**（トークの終わりの 1 秒後に areka 自身の MCP の `dump_balloon`・scope 0・400×224）:
+  - (a) 10 月と同じ 4 行（最下行「下線gyぁ アンカgyぁ」に作者の下線とアンカー）: `C:\home\maz\git\areka\.claude\worktrees\kiro-start-bottom-row-text-clip-461b51\target\brtc\dump-a-underline.png`
+  - (b) 14 節と同じ形（今日はいい天気／ですね／明日も／あのgyjpq・下線なし）: `C:\home\maz\git\areka\.claude\worktrees\kiro-start-bottom-row-text-clip-461b51\target\brtc\dump-b-gyjpq.png`
+- **測り**（画素を読んだ。暗い＝どれかの成分 128 未満。文字の領域の下端は y=168）:
+
+| 絵 | 最下行の `g` の縦の範囲 | 最下行の `y` の縦の範囲 | y=168 以降の字の画素（x 36〜289） | 比べる値 |
+|----|--------------------------|--------------------------|-----------------------------------|----------|
+| (a) | 147〜167（21 行） | 147〜167（21 行） | 0（x=36 の枠の 1 画素だけ） | 1 行目の `g`・`y` は 57〜77（21 行）＝同じ高さ |
+| (b) | 147〜167（21 行） | 147〜167（21 行） | 0（同上） | (a) の 1 行目と同じ 21 行 |
+
+- 最下行の `g`・`y`・`j`・`p`・`q` の字の下の部分は、y=165〜167 で丸く閉じている（167 行は半端な濃さの縁を含み、平らに切れた形ではない）。最下行の字の高さは、欠けない 1 行目の同じ字と同じ 21 行。
+- 全部の行が同じ量だけ上へ寄った: (a) の 1 行目の `g` の上端 57 と 4 行目の 147 の差は 90＝行送り 30×3。3 行目の作者の下線は 10 月の y=136 から y=131 へ、5 画素上がった（14 節の越え 4.80 を画素へ寄せた量）。最下行の字の下端は、10 月は要る 172 付近が 168 で切れていたのが、167 で字の形のまま終わる。1 行目のインクの上端は 48 前後で、文字の領域の上端 46 の内側。
+- **判定: 欠けは無い**。直す前は 14 節の実 GPU の檻で拡大率 2.0 の (a) 194・(b) 364 画素が欠け、10 月の実機の絵では最下行の `g` が `q`、`y` が `v` に見えた。直した後の実機では、どちらの台詞も最下行の字の下の部分が文字の領域の中に全部描かれ、4 行のまま送りも起きていない（Requirement 1.4）。根・検体・一時フォルダはすべて `target\brtc\` の下（Requirement 1.5）。
+- 範囲外の気付き: 完了 spec `completed/areka-P0-balloon-text-bugs/real-machine-run.ps1` の `-Prepare` は、今は無いパッケージ名 `shiori-host32-helper` を組もうとして失敗する（今は `areka-shiori-host` を `--target i686-pc-windows-msvc` で組み、`tools/sync-helpers.ps1` で置く）。本タスクでは直していない。
