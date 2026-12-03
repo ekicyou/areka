@@ -2,6 +2,7 @@
 //!
 //! `ElementDecoder` の既定実装。WIC で 1 枚目のコマを PBGRA（または BGRA）へ変換して読み、
 //! 変換前の形式の情報とパレットから α 有無を `DecodedImage` へ確定する。COM 依存は本モジュールに隔離する。
+//! 中身が WebP の 1 枚の絵は WIC でなく `image` で読む（名前の拡張子は見ない）。
 
 use std::fs::File;
 use std::io::BufReader;
@@ -100,6 +101,10 @@ impl WicDecoderArm {
             return Err(DecodeError::NotFound {
                 path: path.to_path_buf(),
             });
+        }
+        let premultiplied = *target == GUID_WICPixelFormat32bppPBGRA;
+        if let Some(answer) = image_arm::read_still_webp(path, premultiplied) {
+            return with_path(path, answer);
         }
         let (source, has_alpha) =
             self.open_source(path, target)
@@ -318,3 +323,7 @@ mod palette_tests;
 #[cfg(test)]
 #[path = "wic_arm_unmultiplied_tests.rs"]
 mod unmultiplied_tests;
+
+#[cfg(test)]
+#[path = "wic_arm_webp_tests.rs"]
+mod webp_tests;

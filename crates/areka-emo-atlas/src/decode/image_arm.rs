@@ -1,4 +1,4 @@
-//! `image` クレートで動く絵（APNG・WebP）の全コマ／動きの 1 枚目を読み、乗算済み（または乗算しない）BGRA へ直す。
+//! `image` クレートで動く絵と動かない WebP（APNG・WebP）の全コマ／1 枚目を読み、乗算済み（または乗算しない）BGRA へ直す。
 //! 本番のソースで `image` の型を綴る唯一のファイル。公開面には `image` の型を出さない
 //! （答えは `decode.rs` の型と `String` の失敗だけ）。
 //!
@@ -12,7 +12,7 @@ use std::path::Path;
 
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
-use image::{AnimationDecoder, Frame, Frames, ImageDecoder, RgbaImage};
+use image::{AnimationDecoder, DynamicImage, Frame, Frames, ImageDecoder, RgbaImage};
 
 use super::sniff::{Format, format_of};
 use super::{AnimatedImage, AnimationFrame, AnimationInfo, DecodedImage, pixel_len};
@@ -79,6 +79,35 @@ pub(crate) fn read_first_frame(
     to_bgra(frame, info, opened.has_alpha, premultiplied).map_err(|e| format!("frame 0: {e}"))
 }
 
+/// 中身が WebP なら 1 枚読む（動く WebP は動きの 1 枚目）。WebP でなければ（読めない・短いときも）`None`。
+/// 名前の拡張子は見ない。向き（EXIF）と ICC は当てない（WIC の 1 枚読みと同じ）。
+pub(crate) fn read_still_webp(
+    path: &Path,
+    premultiplied: bool,
+) -> Option<Result<DecodedImage, String>> {
+    let mut reader = BufReader::new(File::open(path).ok()?);
+    let mut head = [0u8; 12];
+    reader.read_exact(&mut head).ok()?;
+    if !matches!(format_of(&head), Some(Format::Webp)) {
+        return None;
+    }
+    Some(decode_still_webp(reader, premultiplied))
+}
+
+fn decode_still_webp(
+    mut reader: BufReader<File>,
+    premultiplied: bool,
+) -> Result<DecodedImage, String> {
+    reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let webp = WebPDecoder::new(reader).map_err(|e| e.to_string())?;
+    pixel_len(webp.dimensions().0, webp.dimensions().1)?;
+    let has_alpha = webp.color_type().has_alpha();
+    let rgba = DynamicImage::from_decoder(webp)
+        .map_err(|e| e.to_string())?
+        .into_rgba8();
+    Ok(into_bgra(rgba, has_alpha, premultiplied))
+}
+
 /// 先頭の署名で APNG・WebP の読み手を選んで開く。
 fn open(path: &Path) -> Result<Opened, String> {
     let mut reader = BufReader::new(File::open(path).map_err(|e| e.to_string())?);
@@ -133,6 +162,12 @@ fn to_bgra(
             info.width, info.height
         ));
     }
+    Ok(into_bgra(rgba, has_alpha, premultiplied))
+}
+
+/// 乗算していない RGBA を BGRA へ直す（`premultiplied` なら乗算する）。
+fn into_bgra(rgba: RgbaImage, has_alpha: bool, premultiplied: bool) -> DecodedImage {
+    let (width, height) = rgba.dimensions();
     let mut bgra = rgba.into_raw();
     for px in bgra.as_chunks_mut::<4>().0 {
         let [r, g, b, a] = *px;
@@ -142,13 +177,13 @@ fn to_bgra(
             [b, g, r, a]
         };
     }
-    Ok(DecodedImage {
+    DecodedImage {
         width,
         height,
         stride: width * 4,
         bgra,
         has_alpha,
-    })
+    }
 }
 
 /// 色を乗算する（`(c × a + 127) / 255`・WIC と全 65,536 通りで一致する式）。
