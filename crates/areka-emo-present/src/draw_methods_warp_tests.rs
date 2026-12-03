@@ -207,6 +207,14 @@ impl Scene {
         }
     }
 
+    pub(crate) fn from_parts(world: EmoWorld, atlas: AtlasTable) -> Scene {
+        Scene {
+            world,
+            atlas,
+            renderer: OffscreenRenderer::warp().expect("WARP の描き手"),
+        }
+    }
+
     pub(crate) fn draw(&mut self, surface: u32, binds: &BindSet) -> ComposedSurface {
         self.renderer
             .render(
