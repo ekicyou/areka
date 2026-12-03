@@ -525,3 +525,74 @@ fn line_gap_metrics_band_follows_the_big_glyph_of_the_line() {
         "帯 {band:?} の中心と em 40 の字の箱の中心の差 {diff:+.3} が 1 image px を超える"
     );
 }
+
+/// 実の計測器（GPU なし）: Yu Gothic UI 28 の字ごとのインク。`g`・`y` はインクの下端が em の箱の
+/// 下端（行の箱の上端から em）より下・仮名は下がりが `g`・`y` より小さい・空白はインクの上端と下端が
+/// 基線・下線の有無で答えが変わらない（既定の見た目と、試験用書式を通る太字の見た目の両方）。
+#[test]
+fn real_metrics_read_glyph_ink_from_the_probe_layout() {
+    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let em = 28.0;
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(28));
+    let font = ResolvedFont::resolve(&model);
+    let metrics = DWriteMetrics::new(
+        &factory,
+        &font,
+        WritingMode::HorizontalTb,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics 生成");
+    let ink = |text: &str| {
+        let ink = metrics.horizontal_ink(text, em);
+        println!("[Yu Gothic UI 28] {text:?} {ink:?}");
+        ink
+    };
+    let descent = |text: &str| {
+        let i = ink(text);
+        i.ink_bottom - i.baseline
+    };
+    for text in ["g", "y"] {
+        let i = ink(text);
+        assert!(
+            i.ink_bottom > em && i.ink_bottom > i.baseline && i.ink_top < i.baseline,
+            "{text:?} のインクの下端は em の箱の下端 {em} と基線より下: {i:?}"
+        );
+    }
+    for kana in ["あ", "の", "ア"] {
+        assert!(
+            descent(kana) < descent("g").min(descent("y")),
+            "{kana:?} の下がり {} は g・y より小さい",
+            descent(kana)
+        );
+    }
+    let space = ink(" ");
+    assert_eq!(
+        (space.ink_top, space.ink_bottom),
+        (space.baseline, space.baseline),
+        "空白はインクが無い: {space:?}"
+    );
+    let plain = font.looks.default.clone();
+    let bold = TextLook {
+        bold: true,
+        ..plain.clone()
+    };
+    for look in [plain, bold] {
+        let underlined = TextLook {
+            underline: true,
+            ..look.clone()
+        };
+        for text in ["g", "あ"] {
+            assert_eq!(
+                metrics.horizontal_ink_styled(text, &underlined),
+                metrics.horizontal_ink_styled(text, &look),
+                "{text:?} bold={}: 下線の有無でインクの答えが変わらない",
+                look.bold
+            );
+        }
+    }
+    assert_eq!(
+        metrics.horizontal_ink_styled("g", &font.looks.default),
+        metrics.horizontal_ink("g", em),
+        "既定の見た目は horizontal_ink と同じ経路"
+    );
+}
