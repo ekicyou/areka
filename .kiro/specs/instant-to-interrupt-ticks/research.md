@@ -61,7 +61,7 @@
 
 - **brief の一覧との違い**: brief の「wintf 16・`areka-runtime` 7」と比べて、実測は wintf 14・`areka-runtime` 6。`drag/systems.rs`・`clickthrough/monitor.rs` の `Instant` は `#[cfg(test)] mod tests` の中だけだった。`areka-actor/reply.rs`・`areka-shiori-client` の `job.rs`／`lifecycle.rs` も、テストのモジュールの中だけだった。`areka-emo-text/actor.rs`・`areka-sakura/lib.rs` は説明の文だけ。
 - **今、2 つの時計が混ざっている所**: `areka-input/char_watch.rs` は、差し込まれた `now_ms`（構築のときの `Instant` からの ms）と、新しく読んだ `Instant::now()` を足し合わせて締め切りを作っている。テストで偽の時計を入れると、2 つの物差しが混ざる。
-- **値として渡す形**（要件 7 の 6）が本番に実在する: `command.rs`×3・`window_pos.rs`・`render.rs` の `observe.then(Instant::now)`、`tick_bridge.rs` の `&mut Instant::now`。
+- **値として渡す形**（要件 7 の 7）が本番に実在する: `command.rs`×3・`window_pos.rs`・`render.rs` の `observe.then(Instant::now)`、`tick_bridge.rs` の `&mut Instant::now`。
 - **`#[cfg(test)]` が関数の中にある本番の関数**: `areka-nar/install.rs` の `rename_patiently` は、`patience` と `ON_RENAME_REFUSED` を文の単位の `#[cfg(test)]` で切り替える。`Instant::now()` の読み取り（739・742 行）は本番の側にある。
 
 ### 2.3 暦の時刻（要件 6 の許す所の候補）
@@ -74,7 +74,7 @@
 | `areka-nar/src/install.rs` 124 行 | `SystemTime::now()` | 作業フォルダを作り、残っている退避を保持するか決める（更新日時と比べる） |
 
 - tracing の日時は `tracing-subscriber` の中で読まれ、ワークスペースの源には現れない。`FormatTime`／`with_timer` の自作も無い。
-- `GetLocalTime` は要件 7 の 1 の番人の語の例に入っていない。暦の時計の口（`GetLocalTime`・`GetSystemTime*`・`SystemTime::now`）を番人の語に入れて一覧で許すのか、語から外すのかは決まっていない（§6 の 7）。
+- `GetLocalTime` は、この調べの時点では要件 7 の 1 の番人の語の例に入っていなかった（要件の議論で入れた）。暦の時計の口（`GetLocalTime`・`GetSystemTime*`・`SystemTime::now`）を番人の語に入れて一覧で許すのか、語から外すのかは決まっていない（§6 の 7）。
 
 ### 2.4 「待ちの部品」（`spine_wait.rs`）の実際の位置
 
@@ -102,7 +102,7 @@
 - ワークスペースの clippy は既存の指摘で赤（spec `clippy-199-lints`・未着手。その brief は「`test-all.ps1` に clippy の段を足すか」を議題として残している）。ツールチェーンは rustc／clippy 1.100.1。
 - 源の走査の番人の前例（`crates/log-capture-kit/tests/`）:
   - `workspace_scan/mod.rs`（789 行）: ファイルの列挙・コメントと文字列の除去（`strip_comments`）・左端をそろえる語の走査（`scan_tokens`）・許す所の表の照らし合わせ（`unlisted`・`stale_entries`・`allowed_paths_without`）・番人のファイル自身が語を逐語で書かない縛り（`files_that_must_not_spell_the_tokens`）。
-  - `temp_path_guard_test.rs`（563 行）: 語は `concat!` で 2 片から組む。表から 1 行外すとその 1 件だけ赤になる較正・表の全行に今も当たりがある較正・空振りでないことの較正。要件 7 の 4 と 5 は、この形がそのまま当たる。
+  - `temp_path_guard_test.rs`（563 行）: 語は `concat!` で 2 片から組む。表から 1 行外すとその 1 件だけ赤になる較正・表の全行に今も当たりがある較正・空振りでないことの較正。要件 7 の 5 と 5 は、この形がそのまま当たる。
   - `sync_send_guard_test.rs`（310 行）: `is_production_source`（`crates/<x>/src/` の下で、`tests`／`examples` の下でなく、`_tests.rs`／`_test_support.rs` でない）と、`inline_test_mod_lines`（ファイル直下の `#[cfg(test)]` の次の `mod x {` から、列 0 の `}` まで。rustfmt の形に頼る）。
   - `areka-nar/src/lib_tests.rs`: crate ごとの字面の見張り（`miniz_oxide::deflate` を綴らない）の前例。
 - 道具・テスト専用の crate の見分けは、各 `Cargo.toml` の `publish = false # 理由` の行に書いてある（「テストだけが使う道具」＝`crash-report-kit`・`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`temp-path-kit`。「開発の道具」＝`areka-impl-watch`・`surface-compare`。「試験用の DLL」×4。「調査の道具」＝`ukadoc-survey`。「試し掘りの場」＝`pilot`）。出荷するのは `areka-mcp-bridge`・`areka-shiori-host` と本体の部品。
@@ -175,15 +175,15 @@
 - **G-1 clippy の `disallowed_methods` を絞って回す段を `test-all.ps1` に足す**
   - 形の例: 根に `clippy.toml`（`std::time::Instant::now`・`std::time::Instant::elapsed`・`std::time::SystemTime::now`・`windows::Win32::System::SystemInformation::GetTickCount64` ほか）を置き、`cargo clippy --workspace --exclude <道具とテスト専用の crate> -- -A clippy::all -D clippy::disallowed_methods -D unfulfilled_lint_expectations` を新しい段で回す。許す所は `#[expect(clippy::disallowed_methods, reason = "暦の時刻…")]`。
   - ✅ 名前の解決で見つける＝名前を付け替えた輸入と値として渡す形を見つける（clippy の UI テスト `tests/ui-toml/toml_disallowed_methods/conf_disallowed_methods.rs` に、`let indirect: fn(..) = Regex::new;`・`.map(Regex::new)`・`use … as renamed` の当たりがある）。`cfg(test)`・`test-support`・`#[path]` で引くモジュールも、コンパイルの条件どおりに外れる（`--all-targets` を付けず、dev の依存の機能は有効にならない）。
-  - ✅ 古い許しは `#[expect]` が `unfulfilled_lint_expectations` で知らせる（要件 7 の 4）。
+  - ✅ 古い許しは `#[expect]` が `unfulfilled_lint_expectations` で知らせる（要件 7 の 5）。
   - ❌ 全体テストに段が 1 つ増え、clippy のためのビルド（check の形）が丸ごと 1 回走る（所要時間は測っていない＝Research Needed）。
-  - ❌ 要件 7 の 5（自己証明）は、わざと違反する小さな crate を `target\` の下に作って clippy を回し、赤になることを確かめる形になる。重い。
+  - ❌ 要件 7 の 6（自己証明）は、わざと違反する小さな crate を `target\` の下に作って clippy を回し、赤になることを確かめる形になる。重い。
   - ❌ 許す所の「一覧」が、各所の `#[expect]` へ散らばる（1 か所の表にならない）。
   - ❌ `-A clippy::all` で黙らせても、ツールチェーンの版が上がって clippy の構成の読み方が変わると、段が赤になりうる（`clippy-199-lints` の brief が挙げた心配と同じ種類）。`windows-rs-migration`（windows クレートを使わず bindgen へ）の後は、`GetTickCount64` などの道（パス）を書き直す必要がある。
   - ❌ `Instant` の**型**を欄や引数に持つ所（要件 1 の 4）は、`disallowed_methods` では見つからない。`disallowed_types` を一緒に使う必要がある。
 - **G-2 源の走査の番人を `log-capture-kit/tests/` に足す**（`temp_path_guard_test.rs` の型）
   - 語の候補: `Instant`（型も読み取りも 1 語で見つける。`use … as` の行・`observe.then(Instant::now)` も当たる）・`SystemTime`・`GetTickCount`・`QueryPerformanceCounter`・`QueryInterruptTime`・`QueryUnbiasedInterruptTime`（dola の `clock.rs` を一覧で許す）・`GetLocalTime`／`GetSystemTime`（暦。一覧で許す）。左端をそろえる `scan_tokens` で、`tokio::time::Instant` などのほかの crate の `Instant` も当たる。
-  - ✅ `cargo test --workspace` の中で回る＝今の全体テストの段に乗り、clippy の赤と無関係（要件 7 の 8）。表から外すと赤・表の全行に当たりがある・空振りでない、の較正は前例をそのまま使える（要件 7 の 4・5）。許す所の一覧が 1 つの `const` の表になる（要件 6 の 2）。
+  - ✅ `cargo test --workspace` の中で回る＝今の全体テストの段に乗り、clippy の赤と無関係（要件 7 の 9）。表から外すと赤・表の全行に当たりがある・空振りでない、の較正は前例をそのまま使える（要件 7 の 5・5）。許す所の一覧が 1 つの `const` の表になる（要件 6 の 2）。
   - ❌ 本番とテストの境を字面で推す: ファイルの名前の決まり（`_tests.rs`・`_test_support.rs`・`tests/`・`examples/`）と、`sync_send_guard_test.rs` の `inline_test_mod_lines`（rustfmt の形に頼る）が使える。ただし、名前の決まりに沿わない `test-support` のモジュール（`areka-runtime` の `spine.rs`→`spine_wait.rs`・`areka-ghost/src/test_support.rs`・`spine_hold_support.rs`）と、文の単位の `#[cfg(test)]` は字面では分からない。名指しの除外か、名前の付け替えが要る。
   - ❌ `use` の glob（`use std::time::*`）からの裸の `now()` などは見落とす（今の本番には 0 件）。
 - **G-3 両方**: 源の走査を全体テストの門にし、clippy の `clippy.toml` は開発者の手元とレビューの補助に置く（段には足さない）。費用は一番大きい。
@@ -200,13 +200,13 @@
 
 ## 6. 設計の段へ渡す議題（要件の議論で使う）
 
-1. **仮定 E の前提の訂正**: `spine_wait` はテストの支え（`cfg(any(test, feature = "test-support"))`）で、本番の呼び手は 0 件。替える（H-1）か、番人の外に置く（H-2）か。
-2. **番人の形（議題 4）**: G-1 clippy の絞った段／G-2 源の走査（全体テストの中）／G-3 両方。要件 7 の 4・5・8 と、要件 1 の 4（型を持つ所も残さない）を、どの形が素直に満たすか。
+1. **仮定 E の前提の訂正**（要件の議論で H-2 に決着＝テストの支えとして番人の外・時計も替えない）: `spine_wait` はテストの支え（`cfg(any(test, feature = "test-support"))`）で、本番の呼び手は 0 件。替える（H-1）か、番人の外に置く（H-2）か。
+2. **番人の形（議題 4）**: G-1 clippy の絞った段／G-2 源の走査（全体テストの中）／G-3 両方。要件 7 の 5・5・8 と、要件 1 の 4（型を持つ所も残さない）を、どの形が素直に満たすか。
 3. **最下層と helper の依存の形（議題 3・要件 5 の 8）**: D-1〜D-4。特に D-2（時刻だけの小さな crate を分け、dola が出し直す）は crates.io への公開と版上げの手順に触れる。D-3（ipc は単位だけ・時計は使う側）は、ipc の crate に依存を足さずに済む。
 4. **helper が時計を読む入口**: dola を引くか、`QueryUnbiasedInterruptTimePrecise` を直に呼んで番人の一覧で許すか（要件 1 の 1 の「`dola::now()` からだけ」との関係）。
 5. **dola に足りない変換をどこで組むか**: `Duration`→`TimeSpan`、「今からの経過」、ミリ秒・マイクロ秒の読み出し。dola に足す（公開の口が増える）か、使う側に小さな関数を置く（どの crate に置けば重複しないか）か。1,000 行の上限に近い 2 つのファイルの行の増え方にも効く。
 6. **`areka-input` の入力の時刻の持ち方**: 要件 3 の 1 のとおり `TimePoint` で持つ（使う所 18 と `with_clock` の口を書き換える）か、相対の ms の時計を dola の時計から作る形に留めるか。今の `char_watch.rs` の 2 つの時計の混ざり（§2.2）も一緒に解く。
-7. **暦の時計の口を番人の語に入れるか**: `GetLocalTime`・`GetSystemTime*`・`SystemTime::now` を語に入れて一覧で許す（一覧が 5 行になる）か、語から外すか。
+7. **暦の時計の口を番人の語に入れるか**（要件の議論で「語に入れて一覧で許す」に決着＝要件 6 の 2・要件 7 の 1）: `GetLocalTime`・`GetSystemTime*`・`SystemTime::now` を語に入れて一覧で許す（一覧が 5 行になる）か、語から外すか。
 8. **所要時間の値の型**: 計測の値を `std::time::Duration` のまま持ち、読み取りだけを dola にするか、`TimeSpan` へ替えるか（要件 1 の 2 は「今を読んだ値と締め切り」だけを言っている）。
 9. **wintf の公開の口の変更**: crates.io に出す wintf の、刻み・ドラッグの出来事・診断の口の型が変わる（0.x の版の中での壊す変更）。examples と `//!` の例の文の直しも範囲に入れる。
 10. **`tick_wake` の分解能**: 内部をナノ秒から 100ns へ替えると、epoch が要らなくなる。要件 2 の 4（同じ判定）を「100ns の物差しの上で同じ」と読んでよいか。
