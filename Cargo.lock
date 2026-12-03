@@ -218,6 +218,7 @@ dependencies = [
  "areka-sakura",
  "areka-shiori-client",
  "areka-shiori-host-ipc",
+ "areka-shiori-testdll-v4",
  "areka-sylphya",
  "areka-talk",
  "dola",

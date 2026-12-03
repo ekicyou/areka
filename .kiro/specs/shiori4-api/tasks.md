@@ -256,7 +256,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 7.4, 8.2_
 
 - [ ] 10. 実際の helper のプロセスでの確かめと回帰
-- [ ] 10.1 実際の helper と試験用の v4 DLL で起動〜挨拶〜終了と受け側の口までを確かめる
+- [x] 10.1 実際の helper と試験用の v4 DLL で起動〜挨拶〜終了と受け側の口までを確かめる
   - `crates/areka-ghost/tests/ghost/shiori4_fixture.rs`（試験用の v4 DLL を置いたゴーストの組み立てと、明示のターゲットで建てた helper の置き場を `HelperSet::explicit` で指す）と `shiori4_helper_e2e_test.rs` を作る。helper が無ければ建て方を書いて panic する
   - `crates/areka-ghost/Cargo.toml` の dev に `areka-shiori-testdll-v4` を足す（`locate_built_dll`・`DLL_FILE_NAME` を使う）
   - 今の機械の arch: 今の機械の arch の接尾辞つきの名前（x64 なら `shiori_v4.x64.dll`・arm64 なら `shiori_v4.arm64.dll`）で置き、`real_connect`（記録する受け側の口）で起動〜挨拶〜終了・`OnTestDir` が絶対・区切り・末尾の区切りの形・`OnTestQuery`・`OnTestPost`・`OnTestLog` が口まで届く・descript.txt に `shiori.forceencoding,Shift_JIS` があっても UTF-8 で通り `charset_fixed_utf8` が出る

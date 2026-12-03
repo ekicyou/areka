@@ -38,3 +38,10 @@ mod snapshot_capture_test;
 // (3) username=Value → 初回 talk スナップショット包含（barrier フェンス・レース非依存）を確かめる。
 #[path = "ghost/sylphya_integration_test.rs"]
 mod sylphya_integration_test;
+// `shiori4_fixture`（試験用の v4 DLL を置いたゴーストと、明示のターゲットで建てた helper の置き場）は
+// テスト支援モジュール。`shiori4_helper_e2e_test` が使う。
+#[path = "ghost/shiori4_fixture.rs"]
+mod shiori4_fixture;
+// `shiori4_helper_e2e_test`（実際の helper のプロセスと試験用の v4 DLL を `real_connect` で結ぶ e2e）。
+#[path = "ghost/shiori4_helper_e2e_test.rs"]
+mod shiori4_helper_e2e_test;

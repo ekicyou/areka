@@ -42,6 +42,8 @@ dola = { path = "../dola", features = ["test-support"] }
 # かつ `cargo test --workspace` が cdylib を deps へ uplift する build-order edge を張るための
 # workspace path dep（本体コードには持ち込まない・テスト限定）。
 shiori4-testdll = { path = "../shiori4-testdll" }
+# 実際の helper と結ぶ e2e が読む試験用の v4 DLL（locate_built_dll・DLL_FILE_NAME）。
+areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
