@@ -70,3 +70,6 @@
 > **pasta の取り決め（取り決めの版 1）からの依頼 01「再生の制御」・06「正典の拾い残し」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/01-playback-control.md ・ https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/06-canon-leftovers.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・フェーズ 1）:
 > - 足すこと: 正典の `\![raise,…]` に書いた名前を正典のまま送る。取り決めのイベントは全部 GET で送る。続きの命令（`\![play,next,…]`）と目印（`\![play,mark,…]`）に書いたイベントも、`\![raise]` と同じ道で、許可したイベントの一覧（`ALLOWED_EVENT_IDS`）に依らず、書かれた名前のまま送り、r0 から Reference0 へ載せる。固定のイベント名（`OnPlayNext`・`OnPlayRollback` など）を areka に覚えさせない。正典の `\x`・`\![raise]` の意味を変えない。
 > - 注記: 依頼書 06 の「正典の `basewareversion` で版を知らせる」は、areka がもう OnBoot の後に NOTIFY で送っている（Reference0＝版・Reference1＝`areka`）。新しい口は求められておらず、今のまま送り続ければよい。
+
+## 2026-12-03 `shiori4-host-requests` の要件討議からの申し送り
+- v4 の SHIORI が post の `SEND` で流した台本の中の `\![raise]` で起きたイベントには、`SenderType: internal,raise`・`SecurityLevel: local` を付ける（上流 shiori4 の host-protocol の決め）。台本の出どころは再生の層まで運ばれている（`StartTalk::origin`）ので、それを読んで札を決める。語の受け皿 `SenderWord::Raise` は `areka-talk` に定義だけ在る。
