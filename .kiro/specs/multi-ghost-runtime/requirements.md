@@ -38,7 +38,7 @@
   - ゴーストごとにプロセスや描画の世界（World）を分けること（brief の「採らない方向」）。
 - **Adjacent expectations**:
   - `multi-ghost-closing` は、本 spec の席の集まり・識別子・送り主の付いた知らせの上に、止まり方と記憶の並びを作る。本 spec は、それが乗れるよう、知らせをどのゴーストから来たかで数えられる形で受け取る。
-  - 同じウェーブの `shiori4-com-retire` との約束: 本 spec は `crates/areka-ghost/src/runtime.rs` と、テストのファイル `boot_config_ghost_wiring_tests.rs`（areka-session）・`session_tests/boot_config_module_policy_tests.rs`（本体）を変えない。kanade の知らせの送り主の区別は、ゴーストごとの送り口か、受ける側の中継で付ける。
+  - 同じウェーブの `shiori4-com-retire` との約束: 本 spec は `crates/areka-ghost/src/runtime.rs` と、テストのファイル `boot_config_ghost_wiring_tests.rs`（areka-session）を変えない。`session_tests/boot_config_module_policy_tests.rs`（本体）は、`install_boot_context` の呼び出しから使い道の無くなった送り口の引数を外すことと、`BootContext` の組み立ての欄の名前（`current` → `startup`）の 2 か所だけを変え、`shiori4-com-retire` の着地を取り込んでから直す（2026-12-04 に両セッションで合意・相手が変えるのは同じファイルの別の行）。kanade の知らせの送り主の区別は、ゴーストごとの送り口で付ける。
   - 劇（`play-package`）は後で同じ席の集まりに「1 体」として乗る。本 spec は劇を起こす入口を持たない。
   - SHIORI・kanade・sylphya・seriko は今も起動ごとに作られ、ゴーストごとに独立している。本 spec はそれを前提にし、作り方を変えない。
 
@@ -172,5 +172,5 @@
 7. **2 体以上が動いている間の終了でほかのゴーストへ届くもの**: 今の強制終了の道で降ろす＝`OnClose` の通知が届き、台詞は待たない。全部の席の SHIORI を降ろす。`OnCloseAll` と全員の挨拶の順は `multi-ghost-closing`。（要件 7.2・7.3）
 8. **記録の欄**: 本体の側の記録に席の識別子とゴーストの名前を載せる。kanade・SHIORI・プロパティのスレッドの記録は今のゴーストの名前の欄のまま。（要件 1.3）
 9. **SSP の測り（2026-12-04・SSP の MCP）**: 「窓際のぱすたさんDEBUG」が動いている所へ `\![call,ghost,Emily/Phase4.5]` で 2 体目を呼んだ。`get_active_ghost_list` は起きた順の 2 行（ぱすたさん → Emily）。設計の段の初め（同日）に SSP の HTTP の口 `127.0.0.1:9801/api/mcp/v1` へ直に当てて生の応答を見た＝行の区切りは CRLF・最後の行の後に改行なし（要件 8.1 に反映）。（要件 8.1）
-10. **`ghost_name` を省いたときの宛先**: SSP の測りで、省いたときの `get_property currentghost.name`・`get_status` は後から呼んだ Emily に当たった（`ghost_name` にぱすたさんを渡すとぱすたさん）。よって一覧の先頭でなく、最も後に起きたゴーストを宛先にする。1 体目へ台本を送っても省いたときの宛先は替わらなかった（同日）。利用者が窓をクリックしたときに替わるか（SSP の「今のゴースト」が手前の窓で決まるか）は画面の操作が要るので、まだ測っていない（設計の議題）。（要件 8.5）
+10. **`ghost_name` を省いたときの宛先**: SSP の測りで、省いたときの `get_property currentghost.name`・`get_status` は後から呼んだ Emily に当たった（`ghost_name` にぱすたさんを渡すとぱすたさん）。よって一覧の先頭でなく、最も後に起きたゴーストを宛先にする。1 体目へ台本を送っても省いたときの宛先は替わらなかった（同日）。設計の議論の後（同日）に、Emily を呼んだ状態でぱすたさんの \0 の窓を SendInput で 1 回左クリックしても、省いたときの宛先は Emily のままだった（SSP の窓は押しても手前の窓にならなかった）＝利用者のクリックでは替わらない。（要件 8.5）
 11. **測りの副産物**（`multi-ghost-closing` への申し送り）: SSP では、2 体が動いている間に 1 体へ `\-` を送ると、そのゴーストだけが止まり、もう 1 体は動き続けた。

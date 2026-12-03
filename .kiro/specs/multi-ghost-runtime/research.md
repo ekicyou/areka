@@ -375,3 +375,10 @@
 - 1 体の互換 → 組み立てを補助 1 つへ寄せてから型を変える・各段で全部のテストを緑。
 - 実機の確かめの道具が字面で読む記録の行 → 欄を足す前に `signoff-scan.ps1` と `tools/perf` の `.ps1` の読みを確かめる。
 - 実機で pasta のゴーストを 2 体起こすとデバッグの口（9276）で 2 体目が落ちる → 2 体目は pasta でないゴースト。
+
+## 12. 設計の議論の決め（2026-12-04・全議題を推奨案で確定）
+
+- 同じウェーブの約束: `boot_config_module_policy_tests.rs` は送り口の引数を外す 1 か所と `BootContext` の欄の名前の 1 か所だけを変え、`shiori4-com-retire` の着地の後に直す（両セッションで合意）。根拠: 使い道の無い送り口を残すと届かない口が残る。
+- `BootContext.current` → `BootContext.startup`（起動の決め）。根拠: 正本が席の `GhostSeatCurrent` に移り、名前と中身が合わなくなる。
+- 席の識別子はゴーストの切り替えで保つ・ほかの席の `OnClose` の理由は終了の理由と同じ種類・`--test-extra-ghost`・`TestEntry` の席の `set_property` は通す・記録の欄は `seat`／`ghost`。
+- SSP の測り（同日・排他テストの机を取って実施）: Emily を呼んだ状態でぱすたさんの \0 の窓を SendInput で 1 回左クリック（押す前に窓の下の pid が SSP であることを確かめた）。手前の窓は SSP に移らず、`ghost_name` を省いた `currentghost.name` は Emily のまま＝利用者のクリックでは省いた宛先は替わらない。

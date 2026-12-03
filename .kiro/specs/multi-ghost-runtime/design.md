@@ -45,7 +45,7 @@
 
 - 席ごとに止まる流れ（1 体の `OnClose`・`OnCloseAll`・最後の 1 体の判定）・席ごとの切り替え・App の範囲の記憶を UI のスレッド 1 か所へ集めること・記憶の並び・`OnBoot` の Reference6／7 をゴーストごとに出すこと（`multi-ghost-closing`）。本 spec は「どの席の終了でもアプリを終える」今の振る舞いを保つ。
 - kanade（`areka-kanade`）・SHIORI・sylphya・seriko の作り方と、そのスレッドの記録。
-- `crates/areka-ghost/src/runtime.rs`（同じウェーブの約束・本設計は触らない）。
+- `crates/areka-ghost/src/runtime.rs` と `crates/areka-session/src/boot_config_ghost_wiring_tests.rs`（同じウェーブの約束・本設計は触らない）。`crates/areka/src/session_tests/boot_config_module_policy_tests.rs` は 2 か所だけ変える（`install_boot_context` の送り口の引数を外す・`BootContext` の欄の名前 `current` → `startup`）。`shiori4-com-retire` の着地を取り込んでから直す（両セッションで合意済み・相手は同じファイルの別の行を変える）。
 - 利用者向けの入口（メニューの「他のゴーストを呼ぶ」・さくらスクリプト・README の記述）。
 - 劇を起こす入口（`play-package`）。
 
@@ -675,9 +675,9 @@ pub fn resolve_other_ghost_base(world: &World, mover: GhostSeatId, sakura_name: 
 
 **Responsibilities & Constraints**
 - `GhostSeats`（NonSend・`GhostSeatMap<GhostSession>` の名前つきの包み）が席ごとの `GhostSession` を持つ。`GhostSession` は知らせの受信端・席の識別子を持つ。
-- 席の entity に `GhostSeatCurrent(CurrentGhost)`（今のゴースト・シェル・バルーンの決め）と `GhostSeatOrigin`（`Startup`／`TestEntry`）を付ける。`BootContext.current` は「起動の決め」として最初の席の作りでだけ読み、ほかの読み手（20 ファイル）は席の `GhostSeatCurrent` を読む（仮定・未決事項 2）。
+- 席の entity に `GhostSeatCurrent(CurrentGhost)`（今のゴースト・シェル・バルーンの決め）と `GhostSeatOrigin`（`Startup`／`TestEntry`）を付ける。`BootContext.current` は名前を `BootContext.startup`（起動の決め＝引数と記憶から決めた最初の席の決め）に変え、最初の席の作りでだけ読む。ほかの読み手（20 ファイル）は席の `GhostSeatCurrent` を読み、切り替えと `set_current_balloon` は席の `GhostSeatCurrent` を書く（確定事項 2）。
 - 同じゴーストの判定はゴーストのフォルダの比べ（MCP の `same_path` と同じ正規化・大小を区別しない）。
-- 席の識別子は 1 体のときのゴーストの切り替えで保つ（席を降ろさず、中の `GhostSession` と窓を入れ替える。仮定・未決事項 3）。ゴーストの切り替えと descript の読み直しで、席の `GhostSeatNames`（名前・本体側名）を書き直す（記録の欄・MCP・`\![move]` が新しい名前を読む）。
+- 席の識別子は 1 体のときのゴーストの切り替えで保つ（席を降ろさず、中の `GhostSession` と窓を入れ替える。確定事項 3）。ゴーストの切り替えと descript の読み直しで、席の `GhostSeatNames`（名前・本体側名）を書き直す（記録の欄・MCP・`\![move]` が新しい名前を読む）。
 - App の範囲の記憶（`areka.last.ghost`・`areka.last.running`・`BasewareRoots`）を書くのは由来が `Startup` の席だけ。`TestEntry` の席の起動・読み直し・作り直し（`record_last_used_at_boot`・`record_steady_memory`・`write_switch_drop`）は App の範囲を書かず、Ghost の範囲は書く。
 
 **Contracts**: Service [x] / State [x]
@@ -707,7 +707,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 ```
 
 **Implementation Notes**
-- Integration: `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` が起動ごとに `channel::<KanadeNotice>()` を作り（作り直し＝読み直しで kanade を作り直すときも新しい channel を作り、古い受信端は切り替えと同じく汲み切ってから捨て、残りを 6.2 の記録で残す）、送り口を `boot_with_balloon` へ渡す道に乗せ、受信端を `GhostSession` に入れる。`GhostBootInputs.kanade_stop` と `install_boot_context` の送り口の引数・`main.rs` の channel は使い道が無くなるので外す（未決事項 1・ウェーブの約束の試験ファイルに 1 か所触る）。
+- Integration: `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` が起動ごとに `channel::<KanadeNotice>()` を作り（作り直し＝読み直しで kanade を作り直すときも新しい channel を作り、古い受信端は切り替えと同じく汲み切ってから捨て、残りを 6.2 の記録で残す）、送り口を `boot_with_balloon` へ渡す道に乗せ、受信端を `GhostSession` に入れる。`GhostBootInputs.kanade_stop`・`GhostBootInputs::production` の送り口の引数・`install_boot_context` の送り口の引数・`main.rs` の channel は使い道が無くなるので外す（確定事項 1）。
 - Validation: 席を 2 つ据えて 1 つ降ろす・同じフォルダを断る・`TestEntry` の席の起動と読み直しで App の範囲の書き込みが 0 で Ghost の範囲は書かれる（偽の publisher で数える）。
 - Risks: `GhostSlot(Some(` の組み立て 51 か所（40 ファイル）。組み立ての補助 `seat_for_test(world, session)` 1 つへ寄せてから型を変える（10.2）。
 
@@ -764,7 +764,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 - 席の `SwitchInFlight` は全部の席から外す（今の 1 つを外す所の繰り返し）。`discard_for_exit` も席を回す。
 - `main::after_run` の段の形（今の 1 体の順を保つ）: ⑴ `after_run` が席の表から、降ろす順（`QuitSeat` → 残りを起きた順）に並べた `GhostSession` の列を取り出し、`AfterRun` に持たせる。⑵ 今と同じ `finish_after_run` の閉包の中で、その列を `shutdown_all_seats` で降ろす。⑶ 成否 `down_ok` は全部の席の成否の論理積。⑷ 起動中の印の始末 `settle_session_mark` は、全部の席を降ろした後に 1 回だけ、⑶ の成否で行う（1 席でも降ろしに失敗したら印を消さない）。⑸ `logsink_fallback` と告知に使うゴーストの名前は、由来が `Startup` の席から読む。
 - 1 席の World でこの順が今と同じこと（降ろす → 成否 → 印の始末の順・成否の値・読む名前）を `main_finish_after_run_tests`・`main_session_mark_tests` の今の試験で固定したまま通す（意図を変えない書き直しだけ）。
-- ほかの席の理由: 終了を起こした理由の種類と同じ（利用者の終了なら `CloseReason::User { scope: 0 }`、OS の終わりなら `System`。仮定・未決事項 4）。
+- ほかの席の理由: 終了を起こした理由の種類と同じ（利用者の終了なら `CloseReason::User { scope: 0 }`、OS の終わりなら `System`。確定事項 4）。
 
 **Contracts**: Batch [x]
 - Trigger: `after_run`・`end_session_from`。
@@ -810,7 +810,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 - `cli/parse.rs` の表に `spec("test-extra-ghost", None, Arity::One, Kind::ExtraGhost)`。繰り返し可・`StartupOptions.extra_ghosts: Vec<PathBuf>`。
 - `--help` は README を開くだけで、README（`dist/README.txt`）にこの引数を書かない。
 - `main.rs` は 1 体目の起動（`boot_first_ghost`）の直後に `seat_extra_boot::boot_extras(world, &options.extra_ghosts)` を呼び、1 本ずつ `boot_extra_seat` へ渡す。1 体目が倒れ先（LogSink）で動いているときも呼ぶ（2 体目は 1 体目に依らない）。
-- 引数の名前に `test` を入れ、利用者向けの働きでないことを名前で示す（名前は仮定・未決事項 6）。
+- 引数の名前に `test` を入れ、利用者向けの働きでないことを名前で示す（確定事項 6）。
 
 **Implementation Notes**
 - Validation: `parse_tests.rs` に読みの行（1 本・2 本・値なし）。README に `test-extra-ghost` の語が無いことを試験で固定する。
@@ -870,7 +870,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 
 **Implementation Notes**
 - Validation: 純粋な判断の試験（`resolve_tests.rs` を広げる: 省略・名前・本体側名・パス・重なり・当たらない）と、2 体の World で `sakurascript` が `ghost_name` の席の偽の kanade にだけ届くこと。
-- 利用者が窓をクリックしたときに省いた宛先が替わるか（SSP で未測定）は、替わらない形で作る（仮定・未決事項 5）。
+- 利用者が窓をクリックしても省いた宛先は替わらない（SSP の測り・確定事項 5）。宛先は最も後に起きた席のまま。
 
 ### 横断
 
@@ -959,18 +959,18 @@ panic は使わない。メッセージボックスは出さない。
 
 各段の間は 1 体の World で今と同じに動く（席 1 つ）。2 体目が起きうるのは 10 の後。
 
-## Open Questions / Risks
+## Decisions / Risks
 
-（設計の議論の段で決める。下の「仮定」で設計を書いた。）
+（2026-12-04 の設計の議論で、全議題を推奨案で確定した。）
 
-1. **ウェーブの約束の試験ファイルに触る**: 席ごとの知らせの channel にすると、`main.rs` の process の channel・`install_boot_context` の送り口の引数・`GhostBootInputs.kanade_stop`・`GhostBootInputs::production` の送り口の引数は使い道が無くなる。あるべき形はこれを外すことで、そのとき `crates/areka/src/session_tests/boot_config_module_policy_tests.rs` の 74〜75 行（`let (tx, _rx) = channel(); install_boot_context(&mut world, ctx, tx, policy);`）の呼び方が変わる（送り口の引数を外す 1 か所）。仮定: 外す（触るのはこの 1 か所・`boot_config_ghost_wiring_tests.rs` と `runtime.rs` には触らない）。`shiori4-com-retire` のセッションと着地の順を合わせる。
-2. **`BootContext.current` の扱い**: 席ごとの `GhostSeatCurrent` を正本にすると、`BootContext.current` は「起動の決め」（引数と記憶から決めた最初の席の決め）としてだけ残る。外すと同じ試験ファイルの `BootContext { …, current }` の組み立てに触る。仮定: 「起動の決め」として残し、最初の席を作るときだけ読む（ほかの読み手 20 ファイルは席を読む・切り替えと `set_current_balloon` は席の `GhostSeatCurrent` を書く）。
-3. **席の識別子をゴーストの切り替えで保つか**: 仮定: 保つ（席は「場所」で、中のゴーストが替わる。`multi-ghost-closing` の席ごとの切り替えにそのまま乗る）。記録の `ghost` の欄は替わった後の名前になる。
-4. **アプリの終わりでほかの席へ渡す `OnClose` の理由**: 仮定: 終了を起こした理由の種類と同じ（利用者の終了 → `User { scope: 0 }`・OS の終わり → `System`）。
-5. **MCP の省いた宛先が窓のクリックで替わるか**（SSP で未測定・画面の操作が要る）: 仮定: 替わらない（最も後に起きた席のまま）。測って替わるなら、宛先を「最後に利用者が触った席」に替える分岐を足す。
-6. **検査用の起動の引数の名前と繰り返し**: 仮定: `--test-extra-ghost <ゴーストのフォルダ>`・繰り返し可・1 体目の起動の直後に順に起こす。
-7. **MCP の `set_property` の App の層を `TestEntry` の席が書くこと**: その席の sylphya を通して書く（SQLite の鍵ごとの書き込みで壊れはしない）。仮定: 今のまま通す（App の範囲の書き手を 1 か所へ集めるのは `multi-ghost-closing`）。
-8. **記録の欄の名前**: 仮定: `seat`・`ghost`。`ghost` は `get_log` の履歴が台本と誤りの target でだけ読む欄で、ほかの target に足しても絞り込みは変わらない。
-9. **規模**: ギャップ分析の XL のとおり、読み手が 3 クレート＋本体＋wintf に広い。見込みは約 28 タスク（brief の 12〜15 を上回る）。
+1. **ウェーブの約束の試験ファイルに触る**（確定: 外す）: 席ごとの知らせの channel にすると、`main.rs` の process の channel・`install_boot_context` の送り口の引数・`GhostBootInputs.kanade_stop`・`GhostBootInputs::production` の送り口の引数は使い道が無くなる。あるべき形はこれを外すことで、そのとき `crates/areka/src/session_tests/boot_config_module_policy_tests.rs` の 74〜75 行（`let (tx, _rx) = channel(); install_boot_context(&mut world, ctx, tx, policy);`）の呼び方が変わる（送り口の引数を外す 1 か所）。確定: 外す。`shiori4-com-retire` のセッションと合意済み（相手が変えるのは同じファイルの 36 行の 1 行だけで、74〜75 行と `BootContext` の字面には触らない）。相手の着地を取り込んでから直す。`boot_config_ghost_wiring_tests.rs` と `runtime.rs` には触らない。
+2. **`BootContext.current` の扱い**（確定: 名前を `startup` に変える）: 席ごとの `GhostSeatCurrent` を正本にすると、`BootContext.current` は「起動の決め」（引数と記憶から決めた最初の席の決め）としてだけ残る。外すと同じ試験ファイルの `BootContext { …, current }` の組み立てに触る。確定: 「起動の決め」として残し、中身と合わなくなる名前を `startup` に変える（名前は中身に合わせて変える取り決め）。最初の席を作るときだけ読む（ほかの読み手 20 ファイルは席を読む・切り替えと `set_current_balloon` は席の `GhostSeatCurrent` を書く）。同じ試験ファイルの `BootContext { …, current }` の組み立ても、相手の着地の後に `startup` へ直す（相手へ知らせ済み）。
+3. **席の識別子をゴーストの切り替えで保つか**: 確定: 保つ（席は「場所」で、中のゴーストが替わる。`multi-ghost-closing` の席ごとの切り替えにそのまま乗る）。記録の `ghost` の欄は替わった後の名前になる。
+4. **アプリの終わりでほかの席へ渡す `OnClose` の理由**: 確定: 終了を起こした理由の種類と同じ（利用者の終了 → `User { scope: 0 }`・OS の終わり → `System`）。
+5. **MCP の省いた宛先が窓のクリックで替わるか**: 確定: 替わらない（最も後に起きた席のまま）。2026-12-04 に SSP で測った（Emily を呼んだ状態でぱすたさんの窓を SendInput で左クリックしても、省いた宛先は Emily のまま）。
+6. **検査用の起動の引数の名前と繰り返し**: 確定: `--test-extra-ghost <ゴーストのフォルダ>`・繰り返し可・1 体目の起動の直後に順に起こす。
+7. **MCP の `set_property` の App の層を `TestEntry` の席が書くこと**: その席の sylphya を通して書く（SQLite の鍵ごとの書き込みで壊れはしない）。確定: 今のまま通す（App の範囲の書き手を 1 か所へ集めるのは `multi-ghost-closing`）。
+8. **記録の欄の名前**: 確定: `seat`・`ghost`（実機の確かめの道具 `signoff-scan.ps1`・`tools/perf` の `.ps1` が字面で読む行は、欄を足す前に読みの形を確かめる）。`ghost` は `get_log` の履歴が台本と誤りの target でだけ読む欄で、ほかの target に足しても絞り込みは変わらない。
+9. **規模**（知らせのみ）: ギャップ分析の XL のとおり、読み手が 3 クレート＋本体＋wintf に広い。見込みは約 28 タスク（brief の 12〜15 を上回る）。1 本の spec のまま進める。
 
 - **危うさ**: 席の器の消し漏れ（消し方の数の固定で防ぐ）・組の結び目の判定の 1 本の鎖の読み残り（4 か所を揃える）・全部の窓を回す読み手の絞り漏れ（`sticky_follow.rs` の相手探しが最も危ない・2 体の試験で捕まえる）・実機の確かめの道具が字面で読む行。
