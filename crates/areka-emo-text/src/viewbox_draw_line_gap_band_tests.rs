@@ -22,7 +22,9 @@ use crate::draw::{
     DWriteMetrics, FontCatalog, ResolvedFont, create_line_layout, create_text_format,
     measure_font_metrics,
 };
-use crate::layout::{FixedMetrics, GlyphMetrics, LayoutEngine, VisibleWindow, WrapPlan};
+use crate::layout::{
+    FixedMetrics, GlyphMetrics, LayoutEngine, PositionedLine, VisibleWindow, WrapPlan,
+};
 use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
@@ -640,9 +642,11 @@ fn ink_pixels_below(px: &[u8], w: u32, h: u32, y_from: u32, skip: &[u32]) -> usi
 /// 実 GPU: 本体側の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0 と 2.0）で、
 /// 最下行が (a) 下線の区間の中の `gy`、(b) 下線の無い `gyjpq`、(c) 仮名だけ、の台詞を今の見える窓で描き、
 /// 同じ窓で面を下へ 16 画素高くした対照のうち、面の下端より下に出た字の画素を欠けた画素として数える
-/// （(a) は対照の下線の行を除く）。今の見える窓は行の矩形で数えるので (a)(b) は欠け、(c) は欠けない。
+/// （(a) は対照の下線の行を除く）。見える窓は最下行のインクの越えだけ全体を上へ寄せるので、どの台詞も
+/// 欠けた画素は 0 で、(a)(b) の字の下の部分は面の下端のすぐ上で塗られる。下線の有無で行の位置と
+/// 見える窓は変わらず、面の寸は文字の領域のまま。
 #[test]
-fn bottom_row_ink_below_the_text_area_is_clipped_by_the_current_window() {
+fn bottom_row_ink_is_drawn_inside_the_text_area() {
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
     let mut rig = Rig::new();
     let mode = WritingMode::HorizontalTb;
@@ -661,7 +665,7 @@ fn bottom_row_ink_below_the_text_area_is_clipped_by_the_current_window() {
         },
         &default,
     );
-    // (台詞の名, 最下行, 最下行の中の下線の区間, 欠けるはずか)
+    // (台詞の名, 最下行, 最下行の中の下線の区間, 最下行に字の下の部分があるか)
     let cases: [(&str, &str, std::ops::Range<usize>, bool); 3] = [
         ("(a) 下線の区間の gy", "あのgyです", 1..5, true),
         ("(b) 下線の無い gyjpq", "あのgyjpq", 0..0, true),
@@ -687,7 +691,7 @@ fn bottom_row_ink_below_the_text_area_is_clipped_by_the_current_window() {
             .expect("横書きの描画に失敗");
             (rig.read(&surface), w, h)
         };
-        for (name, bottom, span, clipped) in &cases {
+        for (name, bottom, span, descends) in &cases {
             let (items, start) = rows_with_bottom(4, bottom);
             let glyphs = start + glyph_items(bottom).len();
             let ids: Vec<StyleId> = (0..glyphs)
@@ -704,22 +708,47 @@ fn bottom_row_ink_below_the_text_area_is_clipped_by_the_current_window() {
                 ids: &ids,
                 default: &default,
             };
-            let lines = LayoutEngine::layout_styled(
-                &items,
-                glyphs,
-                &region,
-                mode,
-                CLIP_EM,
-                &metrics,
-                WrapPlan::CharByChar,
-                styles,
-                &ActorKey::from("0"),
-                &mut CursorWarnGuard::default(),
-            );
+            let plain_ids = vec![StyleId::DEFAULT; glyphs];
+            let plain_styles = GlyphStyles {
+                ids: &plain_ids,
+                ..styles
+            };
+            let lay = |styles| {
+                LayoutEngine::layout_styled(
+                    &items,
+                    glyphs,
+                    &region,
+                    mode,
+                    CLIP_EM,
+                    &metrics,
+                    WrapPlan::CharByChar,
+                    styles,
+                    &ActorKey::from("0"),
+                    &mut CursorWarnGuard::default(),
+                )
+            };
+            let lines = lay(styles);
             let tag = format!("[k={k} {name}]");
             assert_eq!(lines.len(), 4, "{tag} 4 行に並ぶ");
             let window = LayoutEngine::visible_window(&lines, &region, mode);
+            let plain_lines = lay(plain_styles);
+            let place = |l: &PositionedLine| (l.rect, l.ink_overhang, l.ink_top_inset);
+            assert_eq!(
+                lines.iter().map(place).collect::<Vec<_>>(),
+                plain_lines.iter().map(place).collect::<Vec<_>>(),
+                "{tag} 下線の有無で行の位置が変わらない"
+            );
+            assert_eq!(
+                window,
+                LayoutEngine::visible_window(&plain_lines, &region, mode),
+                "{tag} 下線の有無で見える窓が変わらない"
+            );
             let canvas = ContentCanvas::from_layout(&lines, &region, mode);
+            assert_eq!(
+                canvas.size,
+                (MAIN_AREA.0 as f32, MAIN_AREA.1 as f32),
+                "{tag} 面の寸は文字の領域のまま"
+            );
             let (px, w, h) = draw(&canvas, &window, control);
             let underline_rows = if span.is_empty() {
                 Vec::new()
@@ -739,25 +768,27 @@ fn bottom_row_ink_below_the_text_area_is_clipped_by_the_current_window() {
             };
             let area_bottom = (MAIN_AREA.1 as f32 * k).ceil() as u32;
             let count = ink_pixels_below(&px, w, h, area_bottom, &underline_rows);
+            let band = (2.0 * k).ceil() as u32;
+            let near = ink_pixels_below(&px, w, area_bottom, area_bottom - band, &underline_rows);
             let ink_bottom = block_axis_ink_span(&px, w, h, mode).map(|s| (s.1 + 1) as f32 / k);
             let bottom_line = &lines[3];
             let report = format!(
                 "{tag} 行の矩形の下端 {}・対照のインクの下端 {ink_bottom:?}・文字の領域の下端 {}・\
-                 欠けた画素 {count}・ink_overhang {:.3}・下線の行 {underline_rows:?}・送り {}",
+                 欠けた画素 {count}・境界のすぐ上の画素 {near}・ink_overhang {:.3}・下線の行 {underline_rows:?}・送り {}",
                 bottom_line.rect.bottom,
                 region.bottom(),
                 bottom_line.ink_overhang,
                 window.block_offset,
             );
             println!("{report}");
-            if (count > 0) != *clipped {
+            if count > 0 || (*descends && near == 0) {
                 red.push(report);
             }
         }
     }
     assert!(
         red.is_empty(),
-        "最下行の欠け（(a)(b) は欠ける・(c) は欠けない）が {} 件で外れた:\n{}",
+        "最下行の字（欠けた画素 0・(a)(b) は字の下の部分が面の下端のすぐ上に在る）が {} 件で外れた:\n{}",
         red.len(),
         red.join("\n")
     );
