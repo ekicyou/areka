@@ -225,3 +225,71 @@
 
 - 要件の議論（`kiro-requirements-discussion`）で §6 の議題を決め、仮定 A〜F を確定する。
 - その後 `/kiro-design instant-to-interrupt-ticks`。
+
+## 9. 設計の段の調べ（design）
+
+### 要約
+
+- **調べの種類**: 既にある仕組みの拡張（light discovery）。新しい依存・外の資料は要らない。調べは本文の読み（`tick_wake.rs`・`world/mod.rs`・`tick_bridge.rs`・2 つの dola の相・4 つの dola と関係ない呼び手・テスト）と dola の公開の口の確かめ。
+- **使ったスキルと指針**: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、設計書と調べの記録のひな形（`.kiro/settings/templates/specs/`）。steering は `tech.md` の「dola クレート依存」の節。
+- **主な見つけたこと**:
+  - §2.1 の「`Duration` → `TimeSpan` の変換が無い」は誤り。dola の `time/convert.rs` に `impl TryFrom<Duration> for TimeSpan`（100ns より細かい端数は丸める・失敗は範囲の外だけ）が既にある。長さの口はこれを使い、dola に口を足さない。
+  - `tick_wake` に締め切りを預ける所は、dola の相が 3 か所（`balloon_visibility_phase.rs` 2・`scale_text.rs` 1）、dola と関係ない本番の呼び手が 3 か所（ツールチップ `system.rs` 1・`mod.rs` 1・`char_watch.rs` 1）、examples が 4 か所（`tooltip_demo.rs`）。`take`／`decide_tick` の本番の呼び手は `tick_bridge.rs` の 1 か所。テストで型の書き換えが要るのは 9 ファイル。
+  - `QueryUnbiasedInterruptTime*`／`QueryInterruptTime*` を呼ぶのは今も `crates/dola/src/time/clock.rs` だけ（要件 3.2 は既に満たされていて、守るのは決まりの文だけ）。
+  - `areka/src/tick_gate_config_producers_tests.rs` は 2 つの相の `tick_wake::arm_deadline(` の綴りを見張る。dola の相は `arm_deadline` のまま呼ぶので、見張りは直さない。
+  - `tooltip/mod.rs` の `//!` の例は ` ```no_run ` の文書のテストで、コンパイルされる。
+
+### 調べの記録
+
+#### `tick_wake` の締め切りの持ち方
+- **きっかけ**: 要件 1.1・1.5・4.1。
+- **見たもの**: `crates/wintf/src/ecs/world/tick_wake.rs`（358 行）・`tick_wake_tests.rs`（381 行）。
+- **わかったこと**: 締め切りは `AtomicU64` に `epoch: OnceLock<Instant>` からのナノ秒で持つ。基準点より前は 0（到来）・遠い先は番兵の 1 つ手前で頭打ち。`Wake` は素の構造体で、テストは自分の実体を作る。
+- **設計への効き**: `TimePoint` はプロセスをまたいで同じ物差しなので基準点が要らない。`AtomicI64` に 100ns の値をそのまま持ち、`NO_DEADLINE = i64::MAX`・預ける値は `i64::MAX - 1` で頭打ち。`fetch_min` は符号つきで比べるので、テストで作れる負の時刻も正しく並ぶ。
+
+#### dola の相の待ちの純判断
+- **きっかけ**: 要件 1.3・1.4・4.3。
+- **見たもの**: `balloon_visibility_phase.rs` の `visibility_wake`・`MAX_WAIT`（`Duration` 1 時間）、`balloon_visibility_held.rs` の `head_wait`（`Option<TimeSpan>`）、`frame/scale_text.rs` の `wake_after`（`Option<Duration>`・`MAX_WAKE_WAIT` 1 時間）とそのテスト（`balloon_visibility_phase_wake_tests.rs`・`frame_text_advance_tests.rs`・`frame_receiver_wake_tests.rs`）。
+- **わかったこと**: 純判断はフレームの時刻からの残りを出し、上限で切ってから `to_std()` で `Duration` にし、預ける所で `Instant::now()` に足している。
+- **設計への効き**: 純判断の答えを `TimeSpan` のまま返し（上限も `TimeSpan` の 1 時間）、預ける所はフレームの時刻に足す。上限で切らないとき、足した値は dola の締め切りそのもの。テストの期待は `Duration` → `TimeSpan` の書き換えだけで保てる。
+
+#### dola と関係ない呼び手
+- **きっかけ**: 要件 2.1〜2.4。
+- **見たもの**: ツールチップ `system.rs` の `apply_with`／`wake_at`（`Instant` の期限・過ぎていれば `now + RETRY`）、`mod.rs` の `wake_next_frame` と `//!` の例、`char_watch.rs`（ms の差し込みの時計と `Instant::now()` を足し合わせる）、`tooltip_demo.rs` の 4 か所。
+- **設計への効き**: ツールチップは `wake_at(at, now).saturating_duration_since(now)` を長さとして渡す（`wake_at` とそのテストは変えない）。`char_watch.rs` は `until_ms - now_ms` をそのまま長さで渡し、2 つの時計の混ざりが消える。すぐ起こす所は長さ 0。
+
+#### 共有の旗を読むテストの錠
+- **きっかけ**: 要件 4.4（偽の時刻で写し替えの遅れが無いことを示す）。
+- **わかったこと**: `areka-runtime` のテストで `tick_wake::take` を呼ぶのは `frame_receiver_wake_tests.rs` だけで、ファイルの中の `static WAKE` で直列にしている。付け替えの後は旗を掃く `take(dola::now())` が偽の小さな時刻の締め切りも倒すので、同じプロセスで共有の旗を読むテストが増えるなら同じ錠を取る必要がある。
+- **設計への効き**: 錠を `crate::frame::test_support`（`frame_test_support.rs`）へ移し、文字の層の相（I-1）と吹き出しの表示の相（I-2）のテストが同じ錠を取る。
+
+## 10. 設計の決め（design）
+
+### 決め: 締め切りは `AtomicI64` の 100ns の値・基準点なし
+- **選べた形**: (1) 今の `AtomicU64`＋`OnceLock` の基準点を `TimePoint` で持ち直す (2) `TimePoint::as_ticks()` をそのまま持つ。
+- **選んだ形**: (2)。基準点の確定・ナノ秒への割り算・基準点より前の丸めが消え、振る舞い（過去は到来・最も早い 1 つ・番兵の手前で頭打ち）は同じ。
+
+### 決め: 長さの口 `arm_after(Duration)` と、長さを締め切りへ直す 1 か所
+- **選べた形**: (1) 呼び手が `dola::now() + 長さ` を組む (2) `tick_wake` が長さを受け取り中で直す。
+- **選んだ形**: (2)（要件の議論の決め）。直しは非公開の純関数 `deadline_after(now, wait)` の 1 か所で、`TimeSpan::try_from` が失敗する長さは `TimeSpan::MAX` に張り付ける。`areka-input` の本番のコードは dola を引かずに済む。名前は `arm_deadline` と頭をそろえた（設計の議論で確かめる）。
+
+### 決め: dola の相の純判断は残りの長さ（`TimeSpan`）を返す
+- **選べた形**: (1) 純判断が絶対の時刻（`TimePoint`）を返す (2) 純判断は残りの長さを `TimeSpan` で返し、預ける所でフレームの時刻に足す。
+- **選んだ形**: (2)。テストの期待が型の書き換えだけで保てる（要件 4.3）。預ける値は (1) と同じ。設計の議論で確かめる。
+
+### 決め: `decide_tick` は「今」を引数で受け取る形を保つ
+- **選んだ形**: `decide_tick(now: TimePoint)`。本番の呼び手 `tick_one_frame` が `dola::now()` を渡す。判定の口と差し込み口（`decide_tick_with`）の分け方は今のまま。
+
+### 決め: 機械の検査は置かず、完了の確かめで grep の結果を記録する
+- 要件の議論の決めのとおり。`tech.md` の決まりの文で守る。
+
+### まとめ直し（synthesis）
+- **一般化**: 締め切りの入口を「dola の時刻」と「今からの長さ」の 2 つに分けると、10 か所の呼び手（examples を含む）が全部どちらかに当たる。dola と関係ない呼び手が自分の時計を持ったまま預けられるのは、長さが時計に依らないから。
+- **作るか使うか**: 時刻の型・時計・`Duration` からの変換は dola の既にある口を使う。新しい crate・新しい口は作らない。
+- **削ったもの**: dola への口の追加（`TryFrom<Duration>` が既にある）・`tick_wake` の基準点・呼び手ごとの変換の小関数・番人のテスト。
+
+### 危険と手当て
+- 分解能がナノ秒から 100ns へ変わる — 呼び手の締め切りは 100ns の倍数かミリ秒の長さで、要件 1.5 は 100ns の上での同じ判定を求める。100ns の境のテスト（U-3）で固定する。
+- 長さの口で預けた締め切りも眠りの間を数えなくなる — 要件 1.6 のとおり。ツールチップと文字入力の見張りの待ちは短く、眠りを挟むことが実質無い。
+- 共有の旗の上のテストが互いの締め切りを倒し合う — 錠を 1 つにまとめ、共有の旗の上では「含まれる」側だけを主張する。
+- `tick-gate-adoption`・`background-result-tick-wake`・`windows-rs-boundary-prep` と `tick_wake.rs` が重なる — 同じウェーブに置かない（roadmap の並びのとおり）。
