@@ -485,3 +485,66 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
         "1160 の刻みで口が鳴り始める: {recorded:?}"
     );
 }
+
+/// 面 0 の `runonce`: すぐ 201 → 400 ms で 202 → 400 ms で消える。
+const RUNONCE: &str = "surface0
+{
+animation0.interval,runonce
+    animation0.pattern0,overlay,201,0,0,0
+    animation0.pattern1,overlay,202,400,0,0
+    animation0.pattern2,overlay,-1,400,0,0
+}
+surface201
+{
+}
+surface202
+{
+}
+";
+
+/// シェルの差し替えの後の `runonce` は依頼の時刻 1000 で鳴る: 頭のコマは `Rebased` の直後に出て、
+/// 500 ms 空けた最初の刻み 1500 には 2 コマ目 202 が出ている。
+#[test]
+fn shell_replace_rings_runonce_at_the_request_time_however_late_the_first_tick_is() {
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        resolver_of("通常", 0),
+        crate::DefaultBinds::uniform(BindSet::default()),
+        BindResolver::empty(),
+        cfg(AnimationTable::empty(), always_fire()),
+        out,
+    );
+
+    CueSink::emit(&mut sink, emote_cue(ms(0), "0", "通常"));
+    sink.send_tick(at_ms(0));
+    assert!(sink.send_replace(
+        SerikoReplace::Shell {
+            epoch: 5,
+            at: at_ms(1000),
+            resolver: resolver_of("通常", 0),
+            static_binds: crate::DefaultBinds::uniform(BindSet::default()),
+            bind_resolver: BindResolver::empty(),
+            shell_table: crate::test_support::table_of(RUNONCE),
+            fallback: crate::ShellSurfaceFallback::default(),
+            text_routing: crate::TextRouting::default(),
+        },
+        no_facts()
+    ));
+    sink.send_tick(at_ms(1500));
+    sink.close().expect("Close を送れること");
+    handle.join().expect("Close で正常終了する");
+
+    let recorded = records.lock().expect("records mutex poisoned").clone();
+    let at = rebased_positions(&recorded);
+    assert_eq!(at.len(), 1, "Rebased はちょうど 1 件: {recorded:?}");
+    let after = &recorded[at[0] + 1..];
+    assert!(
+        after.first().is_some_and(|c| carries_frame(c, 201)),
+        "頭のコマは Rebased の直後: {recorded:?}"
+    );
+    assert!(
+        after.last().is_some_and(|c| carries_frame(c, 202)),
+        "1500 の刻みは依頼の時刻から 500 ms: {recorded:?}"
+    );
+}

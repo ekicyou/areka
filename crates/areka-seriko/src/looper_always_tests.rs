@@ -264,6 +264,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
     let clock = |rt: &LoopRuntime, slot| film_clock(rt, slot, ENDLESS);
     assert!(clock(&rt, Slot::Shell).is_some() && clock(&rt, Slot::Balloon).is_some());
 
+    rt.stop_slot_kind(Slot::Balloon, &states);
     rt.replace_balloon_tables(BTreeMap::from([(scope(), film_table())]));
     assert_eq!(
         clock(&rt, Slot::Balloon),
@@ -272,6 +273,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
     );
     assert!(clock(&rt, Slot::Shell).is_some(), "シェルの面の時計は残す");
 
+    rt.stop_slot_kind(Slot::Shell, &states);
     rt.replace_shell_table(film_table());
     assert_eq!(clock(&rt, Slot::Shell), None, "シェルの面の時計を捨てる");
 }
@@ -305,9 +307,9 @@ fn event_time_is_not_fed_into_tick_guard() {
     );
 }
 
-/// 一番上の `always` の再生は、表を差し替えた後は次の刻みの時刻で生まれる。
+/// 一番上の `always` の再生は、表を差し替えた後は依頼の時刻で生まれる。
 #[test]
-fn top_always_is_born_on_the_next_tick_after_a_table_replacement() {
+fn top_always_is_born_at_the_request_time_after_a_table_replacement() {
     let (rng, _probe) = counting_rng(&[]);
     let mut rt = LoopRuntime::new(cfg(table_of(TOP_ALWAYS), rng));
     let mut states = empty_states();
@@ -322,18 +324,19 @@ fn top_always_is_born_on_the_next_tick_after_a_table_replacement() {
     rt.on_tick(at_ms(1100), &mut states);
     assert_eq!(cell(&states, Slot::Shell, 0), Some(102), "1000 から 100ms");
 
-    // 表の差し替え: 再生を捨て、次の刻み 1150 で生まれ直す。
+    // 表の差し替え: 再生を捨て、依頼の時刻 1120 で生まれ直す。
+    rt.stop_slot_kind(Slot::Shell, &states);
+    assert!(rt.playback.is_empty(), "差し替えで再生を捨てる");
     states.rebase_shell(crate::DefaultBinds::uniform(BindSet::default()));
     rt.replace_shell_table(table_of(TOP_ALWAYS));
-    assert!(rt.playback.is_empty(), "差し替えで再生を捨てる");
-    rt.on_tick(at_ms(1150), &mut states);
+    rt.refresh_replaced(&scope(), Slot::Shell, at_ms(1120), &mut states);
     assert_eq!(
         cell(&states, Slot::Shell, 0),
         None,
-        "刻み 1150 で生まれる（経過 0）"
+        "依頼の時刻 1120 で生まれる（経過 0）"
     );
-    rt.on_tick(at_ms(1250), &mut states);
-    assert_eq!(cell(&states, Slot::Shell, 0), Some(102), "1150 から 100ms");
+    rt.on_tick(at_ms(1220), &mut states);
+    assert_eq!(cell(&states, Slot::Shell, 0), Some(102), "1120 から 100ms");
 }
 
 /// 境界の抽選の時点で `always` の再生がまだ無くても（境界を跨ぐ刻みの直前に表を差し替えた）、
@@ -352,6 +355,7 @@ fn always_draws_no_rng_even_when_unborn_at_the_boundary() {
         while now <= 9000 {
             if now % 1000 == 0 {
                 // 境界を跨ぐ刻みの直前に差し替える＝抽選の時点で `always` の再生が無い。
+                rt.stop_slot_kind(Slot::Shell, &states);
                 states.rebase_shell(crate::DefaultBinds::uniform(BindSet::default()));
                 rt.replace_shell_table(table_of(text));
             }

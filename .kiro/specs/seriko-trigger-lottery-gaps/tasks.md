@@ -183,7 +183,7 @@
   - _Dispatch: standard — crate をまたぐ結合（形は設計が与える）_
   - _Requirements: 6.2_
 
-- [ ] 5.2 seriko が差し替えの依頼の時刻で新しい表の面に入る
+- [x] 5.2 seriko が差し替えの依頼の時刻で新しい表の面に入る
   - 受け口は、古い表と今の面で一番上の再生と部品の時計を記録してから捨てる → 定義とスコープの状態を替える → 表を入れ替える → `Rebased` を出す → 合図に載せた面ごとに面を見せる扱いとその時刻での作り直し → 返った指令、の順に進む（D6）。一番上の停止の記録は表の差し替えの理由
   - 依頼の時刻を入れ物の前の評価の時刻にする。差し替えの受け口と表の差し替えの既存のテストの期待（作り直しの指令の数・構え直しの時刻）を直す
   - 完了の姿: 差し替えの後、依頼の時刻と最初の刻みの間を空けても `runonce` の開始の時刻が依頼の時刻になり、`Rebased` が面ごとの指令より先に出ることがテストで確かめられる。一番上と部品の「表の差し替えで捨てた」の記録を拾うテストが文言・欄・段を確かめて緑
@@ -245,3 +245,5 @@
 - 【4.7 の総点検】経路を通る 11 本のうち 9 本（`actor::event_time_tests` の 4 本・`parts::always_tests` の 5 本）は基準 `e576d40d7^` からファイルが変わっていない。`parts::calls_tests::earlier_stop_does_not_hit_a_part_always_restarted_by_reshow` は手伝いの `switch` の引数を合わせただけ。引き直したのは `part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen_again` の 1 本（1210→1200・上の 4.4 の記録）（4.7）
 - 11 本の外で期待値が変わったのは 3.2 の 3 本だけ。`closed_window_silences_part_triggers_and_reopening_rebases_the_period`（None→`playing(2500)`）・`hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them`（新しい出番の後 None→`playing(2000)`）・`part_mouth_is_silent_while_the_balloon_window_is_closed`（None→`part_playing(1300)`）。どれも窓の閉じ・新しい出番で 3 語の時計を残す要件 3.1・3.2 による。ほかは引数の形合わせだけ。抽選の乱数の回数・並びの期待値が変わったテストは 0 本（4.7）
 - 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` は alpha.webp の画素の食い違いで赤。この spec の前の `e576d40d7^` でも同じく赤（この spec の変更によらない）。main で直っているかを完了の棚卸で確かめる（5.1）
+- 表の差し替えは `stop_slot_kind`（古い表と今の面で記録して捨てる）→ 定義とスコープの状態 → `replace_*`（表と話す門だけ）→ `Rebased` → 面ごとに `on_surface_shown` と `refresh_replaced(at)`。`forget_slot_kind` は無くなった。期待値を引き直したのは `table_replacement_drops_trigger_state_and_rearms_at_the_request_time`（350→320・1350→1320）と `top_always_is_born_at_the_request_time_after_a_table_replacement`（1150→1120・1250→1220）。理由: 次の刻みでなく依頼の時刻で作り直す（5.2）
+- バルーンの腕（`SerikoReplace::Balloon` の `runonce` が依頼の時刻で鳴る・`stop_slot_kind(Slot::Balloon)` の停止の記録）には専用のテストが無い（シェルの腕と共通のコード。完了の棚卸で足すか決める）（5.2）

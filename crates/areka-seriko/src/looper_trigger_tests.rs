@@ -412,29 +412,31 @@ fn periodic_fires_once_when_a_tick_spans_two_laps() {
     assert_eq!(started(&rt, Slot::Shell, 1), Some(at_ms(3030)));
 }
 
-/// 表の差し替えで引き金の状態を捨て、次の刻みの時刻で構え直す。
+/// 表の差し替えで引き金の状態を捨て、依頼の時刻で構え直す（間を空けた最初の刻みの時刻ではない）。
 #[test]
-fn table_replacement_drops_trigger_state_and_rearms_on_the_next_tick() {
+fn table_replacement_drops_trigger_state_and_rearms_at_the_request_time() {
     let (mut rt, mut states) = shell_runtime(TRIGGERS);
     rt.on_tick(at_ms(0), &mut states);
     switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(10)).expect("Show");
     rt.on_tick(at_ms(300), &mut states);
     assert!(rt.armed.contains_key(&(scope(), Slot::Shell)), "前提");
 
+    rt.stop_slot_kind(Slot::Shell, &states);
+    assert!(rt.armed.is_empty(), "差し替えで捨てる");
     states.rebase_shell(crate::DefaultBinds::uniform(BindSet::default()));
     rt.replace_shell_table(table_of(TRIGGERS));
-    assert!(rt.armed.is_empty(), "差し替えで捨てる");
+    rt.refresh_replaced(&scope(), Slot::Shell, at_ms(320), &mut states);
 
     rt.on_tick(at_ms(350), &mut states);
     assert_eq!(
         started(&rt, Slot::Shell, 0),
-        Some(at_ms(350)),
-        "次の刻みで構え直す"
+        Some(at_ms(320)),
+        "依頼の時刻で構え直す"
     );
     rt.on_tick(at_ms(1360), &mut states);
     assert_eq!(
         started(&rt, Slot::Shell, 1),
-        Some(at_ms(1350)),
+        Some(at_ms(1320)),
         "構え直した時刻が起点"
     );
 }

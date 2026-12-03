@@ -383,12 +383,11 @@ where
                 return Ok(ControlFlow::Continue(()));
             }
             if let SerikoMsg::Replace(replace) = msg {
-                // 順序: 定義 → スコープの状態 → ループの表 → 合図 1 件。
                 // `extra` は合図に必ず載せるスコープ（バルーンは新しい表の鍵＝装着の全スコープ）。
-                let (epoch, kind, extra) = match *replace {
+                let (epoch, at, kind, extra) = match *replace {
                     SerikoReplace::Shell {
                         epoch,
-                        at: _,
+                        at,
                         resolver: new_resolver,
                         static_binds,
                         bind_resolver: new_bind_resolver,
@@ -396,6 +395,7 @@ where
                         fallback,
                         text_routing,
                     } => {
+                        loop_runtime.stop_slot_kind(Slot::Shell, &states);
                         resolver = new_resolver;
                         bind_resolver = new_bind_resolver;
                         states.rebase_shell(static_binds);
@@ -408,34 +408,44 @@ where
                             loop_runtime.seed_talk_routes(&states);
                         }
                         next_routing = Some((text_routing, fallback));
-                        (epoch, RebaseKind::Shell, Vec::new())
+                        (epoch, at, RebaseKind::Shell, Vec::new())
                     }
                     SerikoReplace::Balloon {
                         epoch,
-                        at: _,
+                        at,
                         balloon_tables,
                     } => {
+                        loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
                         if loop_runtime.replace_balloon_tables(balloon_tables) {
                             loop_runtime.seed_talk_routes(&states);
                         }
-                        (epoch, RebaseKind::Balloon, scopes)
+                        (epoch, at, RebaseKind::Balloon, scopes)
                     }
                 };
                 tracing::info!(epoch, ?kind, "seriko: 定義を差し替えた");
                 let command = rebased(epoch, kind, &states, extra);
-                // 差し替えも面を出す合図。
-                if let DisplayCommand::Rebased { shows, .. } = &command {
-                    let slot = match kind {
-                        RebaseKind::Shell => Slot::Shell,
-                        RebaseKind::Balloon => Slot::Balloon,
-                    };
-                    for show in shows {
-                        loop_runtime.on_surface_shown(&show.scope, slot);
+                let scopes: Vec<ActorKey> = match &command {
+                    DisplayCommand::Rebased { shows, .. } => {
+                        shows.iter().map(|show| show.scope.clone()).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                emit_display(&mut out, command);
+                // 差し替えも面を出す合図: 合図の後に、面ごとに依頼の時刻で新しい表の面に入る。
+                let slot = match kind {
+                    RebaseKind::Shell => Slot::Shell,
+                    RebaseKind::Balloon => Slot::Balloon,
+                };
+                for scope in &scopes {
+                    loop_runtime.on_surface_shown(scope, slot);
+                    if let Some(command) =
+                        loop_runtime.refresh_replaced(scope, slot, at, &mut states)
+                    {
+                        emit_display(&mut out, command);
                     }
                 }
-                emit_display(&mut out, command);
                 // 面を出したので戻したずれ（(0, 0)）を合図の後に出す。
                 for shift in loop_runtime.take_shifts() {
                     emit_display(&mut out, shift);

@@ -71,6 +71,7 @@ fn shell_table_replacement_discards_part_clocks_but_surface_switch_does_not() {
     assert_eq!(part_clock(&rt, Slot::Shell, 100, 0), playing(at_ms(1000)));
 
     // シェルの表の差し替え: 部品の時計を捨てる。
+    rt.stop_slot_kind(Slot::Shell, &states);
     states.rebase_shell(crate::DefaultBinds::uniform(BindSet::default()));
     rt.replace_shell_table(table_of(CHILD));
     assert!(rt.parts.is_empty(), "差し替えの後に部品の時計が空");

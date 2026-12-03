@@ -78,7 +78,7 @@ fn shell_table_replacement_logs_playing_part_clock_with_the_old_table() {
     rt.on_tick(at_ms(1000), &mut states);
 
     let lines: Vec<String> = capture_logs(|| {
-        rt.replace_shell_table(table_of("surface10\n{\n}\n"));
+        rt.stop_slot_kind(Slot::Shell, &states);
     })
     .into_iter()
     .filter(|l| l.contains("part 停止"))
@@ -94,4 +94,85 @@ fn shell_table_replacement_logs_playing_part_clock_with_the_old_table() {
     for field in ["scope=\"0\"", "slot=Shell", "part=100", "animation_id=0"] {
         assert!(line.contains(field), "{field} in {line}");
     }
+}
+
+/// 面 10 の一番上: animation0 は抽選（5000 ms 続く）、animation1 は `always`。
+const TOP: &str = "surface10
+{
+animation0.interval,random,1
+    animation0.pattern0,overlay,201,0,0,0
+    animation0.pattern1,overlay,202,5000,0,0
+animation1.interval,always
+    animation1.pattern0,overlay,203,0,0,0
+    animation1.pattern1,overlay,204,100,0,0
+}
+surface201
+{
+}
+surface202
+{
+}
+surface203
+{
+}
+surface204
+{
+}
+";
+
+#[test]
+fn shell_table_replacement_logs_playing_top_animations_with_the_old_table() {
+    let (rng, _) = counting_rng(&[0; 8]);
+    let mut rt = LoopRuntime::new(cfg(table_of(TOP), rng));
+    let (mut states, scope) = shown_shell(10);
+    rt.on_tick(at_ms(0), &mut states);
+    rt.on_tick(at_ms(1000), &mut states);
+
+    let lines: Vec<String> = capture_logs(|| {
+        rt.stop_slot_kind(Slot::Shell, &states);
+    })
+    .into_iter()
+    .filter(|l| l.contains("loop 停止"))
+    .collect();
+
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    for (line, level, id) in [
+        (&lines[0], "level=INFO ", "animation_id=0"),
+        (&lines[1], "level=DEBUG ", "animation_id=1"),
+    ] {
+        assert!(line.starts_with(level), "{line}");
+        assert!(
+            line.contains("message=seriko: loop 停止（表の差し替えで捨てた） "),
+            "{line}"
+        );
+        for field in ["scope=\"0\"", "slot=Shell", id] {
+            assert!(line.contains(field), "{field} in {line}");
+        }
+    }
+    assert!(
+        !rt.playback.contains_key(&(scope, Slot::Shell)),
+        "捨てた再生は残らない"
+    );
+}
+
+#[test]
+fn shell_table_replacement_rebuilds_at_the_request_time() {
+    let (rng, _) = counting_rng(&[0; 8]);
+    let mut rt = LoopRuntime::new(cfg(table_of(PART), rng));
+    let (mut states, scope) = shown_shell(10);
+    rt.on_tick(at_ms(0), &mut states);
+    rt.on_tick(at_ms(1000), &mut states);
+
+    rt.stop_slot_kind(Slot::Shell, &states);
+    states.rebase_shell(crate::DefaultBinds::uniform(
+        areka_emo_compose::BindSet::from_ids([]),
+    ));
+    rt.replace_shell_table(table_of(PART));
+    rt.refresh_replaced(&scope, Slot::Shell, at_ms(1200), &mut states);
+
+    assert_eq!(
+        rt.parts.evaluated_at(&scope, Slot::Shell),
+        Some(at_ms(1200)),
+        "前の評価の時刻は依頼の時刻"
+    );
 }

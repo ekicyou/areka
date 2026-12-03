@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 
 use areka_sakura::ActorKey;
+use dola::TimePoint;
 
 use super::{LoopRuntime, any_talk};
-use crate::state::Slot;
+use crate::output::DisplayCommand;
+use crate::state::{ScopeStates, Slot};
 use crate::stop_log::{StopCause, log_top_stop};
 use crate::table::AnimationTable;
 
@@ -41,15 +43,60 @@ impl LoopRuntime {
         self.entered_faces.insert((scope.clone(), slot));
     }
 
-    /// シェルの表の差し替え。
-    ///
-    /// 全 scope のシェル slot の再生中のループを捨て、次の抽選から新しい表で始め直す。
-    /// 残留コマ（PatternState）の消去は [`crate::state::ScopeStates::rebase_shell`] の責務。門が閉から開へ替わったら
-    /// 真を返す（呼び手が [`LoopRuntime::seed_talk_routes`] を呼ぶ）。
+    /// 表の差し替えの前段: `slot` 種の全スコープの一番上の再生と部品の時計を、今の表と `states` の今の面で
+    /// 記録してから捨てる。引き金の状態と負の番号の記録も捨てる。
+    pub(crate) fn stop_slot_kind(&mut self, slot: Slot, states: &ScopeStates) {
+        let mut stopped: Vec<(ActorKey, Vec<u32>)> = Vec::new();
+        self.playback.retain(|(scope, s), plays| {
+            if *s == slot {
+                stopped.push((scope.clone(), plays.keys().copied().collect()));
+            }
+            *s != slot
+        });
+        stopped.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        for (scope, mut ids) in stopped {
+            let table = match slot {
+                Slot::Shell => Some(&self.config.shell_table),
+                Slot::Balloon => self.config.balloon_tables.get(&scope),
+            };
+            let anims = table
+                .zip(states.surface_of(&scope, slot))
+                .map_or(&[][..], |(t, sid)| t.animations(sid));
+            ids.sort_unstable();
+            for id in ids {
+                let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
+                log_top_stop(StopCause::TableReplaced, &scope, slot, id, trigger);
+            }
+        }
+        let config = &self.config;
+        self.parts.clear(slot, |scope| match slot {
+            Slot::Shell => Some(&config.shell_table),
+            Slot::Balloon => config.balloon_tables.get(scope),
+        });
+        self.armed.retain(|(_, s), _| *s != slot);
+        self.warned_negative.retain(|(_, s, _)| *s != slot);
+        if slot == Slot::Shell {
+            self.binds_on.clear();
+        }
+    }
+
+    /// 表の差し替えの後に面を見せた: 面に入ったのと同じく、依頼の時刻 `at` で作り直す。
+    pub(crate) fn refresh_replaced(
+        &mut self,
+        scope: &ActorKey,
+        slot: Slot,
+        at: TimePoint,
+        states: &mut ScopeStates,
+    ) -> Option<DisplayCommand> {
+        self.entered_faces.insert((scope.clone(), slot));
+        self.refresh(scope, slot, at, states)
+    }
+
+    /// シェルの表を入れ替える（再生と引き金の状態は先に [`LoopRuntime::stop_slot_kind`] が捨てる）。
+    /// 門が閉から開へ替わったら真を返す（呼び手が [`LoopRuntime::seed_talk_routes`] を呼ぶ）。
     pub(crate) fn replace_shell_table(&mut self, table: AnimationTable) -> bool {
-        let old = std::mem::replace(&mut self.config.shell_table, table);
-        self.parts.clear(Slot::Shell, |_| Some(&old));
-        self.forget_slot_kind(Slot::Shell)
+        self.config.shell_table = table;
+        self.rebuild_talk_gate()
     }
 
     /// 窓の新しい出番: 一番上の引き金の状態を隠し、部品は窓が閉じたのと同じ（回数つきと取り込んだ絵の子の
@@ -64,29 +111,18 @@ impl LoopRuntime {
         }
     }
 
-    /// バルーンの表の差し替え。
-    ///
-    /// 全 scope のバルーン slot の再生中のループを捨て、次の抽選から新しい表で始め直す。
-    /// シェル側の再生は触らない。門が閉から開へ替わったら真を返す。
+    /// バルーンの表を入れ替える（シェル側は触らない）。門が閉から開へ替わったら真を返す。
     pub(crate) fn replace_balloon_tables(
         &mut self,
         tables: BTreeMap<ActorKey, AnimationTable>,
     ) -> bool {
-        let old = std::mem::replace(&mut self.config.balloon_tables, tables);
-        self.parts.clear(Slot::Balloon, |scope| old.get(scope));
-        self.forget_slot_kind(Slot::Balloon)
+        self.config.balloon_tables = tables;
+        self.rebuild_talk_gate()
     }
 
-    /// 全 scope の `slot` 種の再生状態（一番上の `always` を含む）・引き金の状態・warn! 記録を捨てる
-    /// （表の差し替えの共通後段）。「どれかの表に `talk` が在るか」も組み直し、
-    /// 無くなったら文字の時刻の列（字の行き先ごと）を捨てる。門が閉から開へ替わったら真を返す。
-    fn forget_slot_kind(&mut self, slot: Slot) -> bool {
-        self.playback.retain(|(_, s), _| *s != slot);
-        self.armed.retain(|(_, s), _| *s != slot);
-        self.warned_negative.retain(|(_, s, _)| *s != slot);
-        if slot == Slot::Shell {
-            self.binds_on.clear();
-        }
+    /// 「どれかの表に `talk` が在るか」を組み直し、無くなったら文字の時刻の列（字の行き先ごと）を捨てる。
+    /// 門が閉から開へ替わったら真を返す。
+    fn rebuild_talk_gate(&mut self) -> bool {
         let was_open = self.has_talk;
         self.has_talk = any_talk(&self.config);
         if !self.has_talk {

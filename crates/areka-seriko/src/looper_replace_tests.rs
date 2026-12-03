@@ -22,7 +22,8 @@ fn replace_shell_table_drops_playing_loop_and_restarts_from_new_table() {
     let c1 = rt.on_tick(at_ms(1000), &mut states); // 古い表で発火・先頭コマ 2106
     assert_eq!(pattern_of(&c1[0]).get(0).unwrap().surface_id, 2106);
 
-    // 差し替え（アクターの順: 状態 → 表）。
+    // 差し替え（アクターの順: 停止 → 状態 → 表）。
+    rt.stop_slot_kind(Slot::Shell, &states);
     states.rebase_shell(crate::DefaultBinds::uniform(BindSet::from_ids([])));
     let new = table_single(10, 0, Interval::Random { k: 4 }, &[(3000, 0)]);
     rt.replace_shell_table(new);
@@ -63,6 +64,7 @@ fn replace_balloon_tables_keeps_shell_loop() {
 
     // 新しいバルーンの表: 同じ scope・同じ面 20・同じ anim id 1 でコマだけが違う。古い再生が
     // 残っていれば、同じ id の新しいコマ 50 が 1200 の時点で出てしまう（再生を捨てたことの檻）。
+    rt.stop_slot_kind(Slot::Balloon, &states);
     states.rebase_balloon();
     let new_balloon = table_single(20, 1, Interval::Random { k: 4 }, &[(50, 0)]);
     rt.replace_balloon_tables(BTreeMap::from([(scope.clone(), new_balloon)]));
