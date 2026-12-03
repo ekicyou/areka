@@ -484,8 +484,11 @@ impl GhostRuntime {
             sylphya_handle,
             mount: _,
             shiori_probe: _,
-            host_sink: _,
+            host_sink,
         } = self;
+        if let Some(sink) = host_sink {
+            sink.close();
+        }
 
         GhostParts {
             kanade: kanade_tx,
