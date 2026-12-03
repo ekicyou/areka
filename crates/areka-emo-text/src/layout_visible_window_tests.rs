@@ -370,3 +370,186 @@ fn default_metrics_ink_is_zero_and_lines_carry_zero_ink_fields() {
         }
     }
 }
+
+/// `g` だけが基線より 3 下へインクを持ち、インクの上端が em の 4 分の 1 だけ下にある計測器。
+struct DescenderG;
+
+impl super::GlyphMetrics for DescenderG {
+    fn advance(&self, text: &str, font_height: f32) -> f32 {
+        super::FixedMetrics.advance(text, font_height)
+    }
+
+    fn line_pitch(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_pitch(font_height)
+    }
+
+    fn line_box_height(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_box_height(font_height)
+    }
+
+    fn horizontal_ink(&self, text: &str, font_height: f32) -> super::GlyphInk {
+        if text == "g" {
+            super::GlyphInk {
+                baseline: font_height,
+                ink_top: font_height / 4.0,
+                ink_bottom: font_height + 3.0,
+            }
+        } else {
+            super::FixedMetrics.horizontal_ink(text, font_height)
+        }
+    }
+}
+
+fn lines_with(
+    text_lines: &[&str],
+    mode: WritingMode,
+    metrics: &dyn super::GlyphMetrics,
+) -> Vec<super::PositionedLine> {
+    let mut items = Vec::new();
+    for (i, line) in text_lines.iter().enumerate() {
+        if i > 0 {
+            items.push(TextItem::LineBreak { ratio: 1.0 });
+        }
+        items.extend(areka_sakura::cluster::clusters(line).map(TextItem::glyph));
+    }
+    let visible = items
+        .iter()
+        .filter(|i| matches!(i, TextItem::Glyph { .. }))
+        .count();
+    let region = TextRegion::resolve(
+        &model_rect((Some(0), Some(0)), (Some(0), Some(400), Some(0), Some(400))),
+        IMAGE,
+        mode,
+    );
+    LayoutEngine::layout(
+        &items,
+        visible,
+        &region,
+        mode,
+        10.0,
+        metrics,
+        super::WrapPlan::CharByChar,
+    )
+}
+
+fn ink_fields(lines: &[super::PositionedLine]) -> Vec<(f32, f32)> {
+    lines
+        .iter()
+        .map(|l| (l.ink_overhang, l.ink_top_inset))
+        .collect()
+}
+
+/// 横書きの行のインクの欄は、行の基線と字ごとの下がり・インクの上端から組む。`g` を含む行だけ下へはみ出す。
+#[test]
+fn horizontal_lines_carry_the_ink_of_their_glyphs() {
+    let lines = lines_with(
+        &["あ", "g", "あ", "あg"],
+        WritingMode::HorizontalTb,
+        &DescenderG,
+    );
+    assert_eq!(
+        ink_fields(&lines),
+        vec![(0.0, 0.0), (3.0, 2.5), (0.0, 0.0), (3.0, 0.0)]
+    );
+}
+
+/// 既定の計測器ではインクの欄は全行 0。
+#[test]
+fn default_metrics_leave_every_line_without_ink() {
+    let lines = lines_with(
+        &["あ", "g", "あ", "あg"],
+        WritingMode::HorizontalTb,
+        &super::FixedMetrics,
+    );
+    assert!(ink_fields(&lines).iter().all(|&f| f == (0.0, 0.0)));
+}
+
+/// 縦書きの 2 方向ではインクの欄を埋めない。
+#[test]
+fn vertical_lines_leave_the_ink_fields_zero() {
+    for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+        let lines = lines_with(&["g", "あg"], mode, &DescenderG);
+        assert_eq!(lines.len(), 2, "{mode:?}");
+        assert!(
+            ink_fields(&lines).iter().all(|&f| f == (0.0, 0.0)),
+            "{mode:?}"
+        );
+    }
+}
+
+/// 太字の見た目でだけ `g` が下へはみ出す計測器（見た目なしの問いはインク 0）。
+struct BoldDescender;
+
+impl super::GlyphMetrics for BoldDescender {
+    fn advance(&self, text: &str, font_height: f32) -> f32 {
+        super::FixedMetrics.advance(text, font_height)
+    }
+
+    fn line_pitch(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_pitch(font_height)
+    }
+
+    fn line_box_height(&self, font_height: f32) -> f32 {
+        super::FixedMetrics.line_box_height(font_height)
+    }
+
+    fn horizontal_ink_styled(&self, text: &str, look: &crate::look::TextLook) -> super::GlyphInk {
+        if look.bold {
+            DescenderG.horizontal_ink(text, look.height)
+        } else {
+            self.horizontal_ink(text, look.height)
+        }
+    }
+}
+
+/// 字のインクは送り幅と同じ分け方で問う: 既定の番号の字は見た目なし、それ以外は見た目込み。
+#[test]
+fn ink_is_queried_with_the_same_look_as_the_advance() {
+    use super::GlyphMetrics;
+    use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
+
+    let region = TextRegion::resolve(
+        &model_rect((Some(0), Some(0)), (Some(0), Some(400), Some(0), Some(400))),
+        IMAGE,
+        WritingMode::HorizontalTb,
+    );
+    let default = TextLook {
+        height: 10.0,
+        ..TextLook::ukadoc_default()
+    };
+    let mut table = StyleTable::default();
+    let bold = table.intern(
+        &TextLook {
+            bold: true,
+            ..default.clone()
+        },
+        &default,
+    );
+    assert_ne!(bold, StyleId::DEFAULT);
+    assert_eq!(
+        BoldDescender.horizontal_ink_styled("g", &default),
+        BoldDescender.horizontal_ink("g", 10.0)
+    );
+    let ids = [StyleId::DEFAULT, bold];
+    let items = [
+        TextItem::glyph("g"),
+        TextItem::LineBreak { ratio: 1.0 },
+        TextItem::glyph("g"),
+    ];
+    let lines = LayoutEngine::layout_inner(
+        &items,
+        2,
+        &region,
+        WritingMode::HorizontalTb,
+        10.0,
+        &BoldDescender,
+        super::WrapPlan::CharByChar,
+        None,
+        Some(GlyphStyles {
+            table: &table,
+            ids: &ids,
+            default: &default,
+        }),
+    );
+    assert_eq!(ink_fields(&lines), vec![(0.0, 0.0), (3.0, 2.5)]);
+}

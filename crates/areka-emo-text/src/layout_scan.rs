@@ -3,7 +3,7 @@
 use super::{
     ActorKey, CursorAxis, CursorBasis, CursorWarnGuard, GlyphMetrics, GlyphStyles, LayoutEngine,
     LineHeights, LineRect, PositionedGlyph, PositionedLine, TextItem, TextRegion, WrapPlan,
-    WritingMode, glyph_style_advance, line_pitch_of, resolve_cursor_component,
+    WritingMode, fill_line_ink, glyph_style_advance, line_pitch_of, resolve_cursor_component,
 };
 use crate::cursor_tag::CursorDegrade;
 use crate::state::CursorCoord;
@@ -377,6 +377,14 @@ impl Scan<'_, '_> {
                 self.block_pos,
                 closing,
             ));
+        }
+        if self.mode == WritingMode::HorizontalTb {
+            fill_line_ink(
+                &mut self.lines,
+                self.font_height,
+                self.metrics,
+                self.styles.as_ref(),
+            );
         }
         self.lines
     }

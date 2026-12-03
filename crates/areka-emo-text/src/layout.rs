@@ -119,7 +119,7 @@ mod styled;
 mod scan;
 
 use line_ops::{resolve_cursor_component, segment_advance_sum};
-use styled::{LineHeights, glyph_style_advance, line_pitch_of};
+use styled::{LineHeights, fill_line_ink, glyph_style_advance, line_pitch_of};
 
 /// グリフ送りの注入点（metrics 依存の唯一の口）。
 ///
