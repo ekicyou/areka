@@ -28,7 +28,7 @@
 
 ### Out of Boundary
 - `note_stage`・`StageFace`・`BalloonWindow`・`balloon_face` の中身（読むだけで変えない）。
-- `actor.rs` の `\b` の経路・`on_stage`・`on_surface_shown`・`leaving`（変えない。`ApplyOutcome` の値で道が分かれるのをそのまま使う）。
+- `actor.rs` の `\b` の経路・`on_stage`・`on_surface_shown`・`leaving`（振る舞いは変えない。`ApplyOutcome` の値で道が分かれるのをそのまま使う。`apply_balloon` を呼ぶ行のコメント 1 語だけを直す＝下の「実装の注意」）。
 - `LoopRuntime`（`looper*.rs`・`parts*.rs`）の構え直し・後始末・止めた記録の決まり。
 - `areka-runtime`・`areka-emo-present`・`areka` ほか、`crates/areka-seriko` の外の crate。完了した spec の文書。
 
@@ -87,7 +87,7 @@ flowchart TD
 - `crates/areka-seriko/src/actor_stage_close_tests.rs` — actor の経路のテストを足す（下の A1〜A3）。足した後も 1,000 行の目安の内（今 474 行・足す見込み 150 行前後）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の表に 1 行を足す。置き場所は「`\b[番号]` を受けていないスコープで、窓の知らせのバルーンの面の番号が替わったとき」の行の直後（同じウェーブの他の spec が表の末尾へ足す行と同じ位置で重ならないため）。
 
-`actor.rs` には手を入れない（925 行のまま）。新しいファイルは作らない。
+`actor.rs` は振る舞いと行数を変えない（925 行のまま・`apply_balloon` を呼ぶ行のコメント 1 語だけを直す）。新しいファイルは作らない。
 
 ## System Flows
 
@@ -163,6 +163,7 @@ pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> Appl
 - 不変条件: 他のスコープの記録・欄・知らせの記録 `balloon_windows` に触らない。
 
 **実装の注意**
+- doc の前置きの段落の「状態が実際に変化したときだけ発行すべき `DisplayCommand` を `Changed` で返す」を「今の面が替わったときだけ…」に直す（場面では `\b` の記録が「無い」から `Shown(n)` へ変わるのに `Unchanged` を返すため、「状態」のままでは食い違う）。`actor.rs` の `apply_balloon` を呼ぶ行のコメント（「状態が実際に変化したときだけ単一発行点から発行する」）も「状態」を「今の面」へ 1 語だけ直す。
 - doc コメントの箇条（「現状が既に `Shown(id)` → `Unchanged`」）を、「今の面（`\b` の記録が無ければ窓の知らせの面）が既に `id` → `\b` の記録だけ入れて `Unchanged`」に直す。公開の doc の 1 行目は今のまま。
 - 本文のコメントは、`Unchanged` なのに記録を入れる理由が読めないときだけ 1 行（続く知らせを `\b` を受けたスコープとして扱うため）。spec 名・要件の番号はコードにもテストの名前にも書かない。
 - `leaving` は `apply_balloon` の前に呼ばれ、場面でも `(n, SurfaceChanged)` を返すが、`Unchanged` の道では使われないので変えない。
@@ -191,7 +192,7 @@ pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> Appl
 - **S3** 閉じた知らせ（`open: false`・面 3）の後の最初の `Show(3)` も `Unchanged`（要件 2.4）。
 
 ### actor の経路（`actor_stage_close_tests.rs`）
-- **A1** 場面（一番上と部品）: `on_top_and_part(WORDS)` の表で知らせ（開・面 1・1000）→ 刻み 1050〜1500 → 最初の `\b[1]`（1600）。確かめること: (a) 止めた記録の行（`stop_lines`）が 0 行、(b) `\b[1]` で出た `ShowBalloon` の欄（出なければ無いこと）と、その後の刻み（2000・3050・3150 など）の欄が、`\b[1]` の代わりに刻み 1600 を流しただけの双子の回と同じ（指し直しは `catch_up` の絵、つまりその時刻の刻みと同じ絵だけを出すので、「何も起きなかった回」と一致する。要件 2.1 の「出る表示の指令とコマも指し直しと同じ」をこれで固定する）、(c) `periodic,2` が起点 1000 から 2 秒の 3000 で鳴る（3050 の欄に `(1, 111)`。1600 で構え直していれば 3600 まで鳴らない）、(d) 1600 より後に `runonce` の頭のコマ 101 が出ない、(e) `run_ticks` が毎刻み一番上と部品の欄の一致を確かめる（要件 2.1・2.2・2.5・3.1）。
+- **A1** 場面（一番上と部品）: `on_top_and_part(WORDS)` の表で知らせ（開・面 1・1000）→ 刻み 1050〜1500 → 最初の `\b[1]`（1600）。確かめること: (a) 止めた記録の行（`stop_lines`）が 0 行、(b) `\b[1]` で出る指令は高々 1 件で、その欄は表から求めた 1600 の時点の明示の値（`catch_up` の絵）。その後の刻み（2000・3050・3150 など）の欄は、1600 に何も流さない双子の回と同じ（`catch_up` は `last_seen` も抽選の境も動かさないので、構え直していなければ後の刻みは何もしない回と一致する。要件 2.1 の「出る表示の指令とコマも指し直しと同じ」をこれで固定する）。主な判定は (a)(c)(d) の明示の値に置き、(b) の双子が一致しなければ比べる相手を替えずに原因を調べる、(c) `periodic,2` が起点 1000 から 2 秒の 3000 で鳴る（3050 の欄に `(1, 111)`。1600 で構え直していれば 3600 まで鳴らない）、(d) 1600 より後に `runonce` の頭のコマ 101 が出ない、(e) `run_ticks` が毎刻み一番上と部品の欄の一致を確かめる（要件 2.1・2.2・2.5・3.1）。
 - **A2** 知らせの前の最初の `\b[n]`: `FACES` の表で `\b[1]`（1000）の指令の一番上に `runonce` の頭 `(0, 401)` が出て、`periodic,1` が 2000 で鳴る（要件 1.1・3.2）。
 - **A3** 知らせと違う番号の最初の `\b[m]`: `on_face1()`（知らせで面 1・刻み 2150）→ 最初の `\b[2]`（2190）。止めた記録が 2 行（animation 1 と 2・`seriko: loop 停止（面の切り替えで捨てた）`・`slot=Balloon`）、指令の一番上は `(0, 501)`、`periodic` の起点が 2190（3190 の後の刻みで鳴る）（要件 1.2・3.2）。既存の `noted_face_change_logs_one_stop_per_playing_animation_and_restarts_at_the_note_time` と同じ足場で、出来事だけを `\b` に替えた形。
 
