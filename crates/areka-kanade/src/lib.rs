@@ -24,6 +24,7 @@
 pub mod actor;
 pub mod anchor_input;
 pub mod change;
+pub mod host_post;
 // 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。`actor.rs` を薄く保つための分室。
 mod actor_resources;
 // 殻の SSTP の 2 つの入口の返事（返事の控え・最初の往復の写し・返事の送り）。

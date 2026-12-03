@@ -562,3 +562,7 @@ mod headers_tests;
 #[cfg(test)]
 #[path = "real_resource_mark_tests.rs"]
 mod resource_mark_tests;
+
+#[cfg(test)]
+#[path = "real_host_post_tests.rs"]
+mod host_post_tests;

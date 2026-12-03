@@ -25,7 +25,7 @@
   - _Dispatch: mechanical — 公開し直しと既存の写しの切り出しだけ_
   - _Requirements: 12.1_
 
-- [ ] 1.3 kanade に post の入口の型と完了の語の定数を置く
+- [x] 1.3 kanade に post の入口の型と完了の語の定数を置く
   - post の効く 3 つの `Option`（`nobreak`・`notranslate`・`strict`）・読み終えた post（`Send`・`Notify`・`Tag` 付きの不正）・`Tag` 付きの post の控え（`Command` の値と `Tag`）を、設計の形どおりに kanade の公開モジュールとして置く
   - 完了の語の定数（イベント名 `OnHostComplete`・`Tag`・`Status` のヘッダ名・`completed`・`interrupted`）を kanade が自分で持つ（運行表は `areka-shiori-client` を引かない）
   - 定数の綴りが上流の定数と同じことを、`shiori/real.rs` の兄弟の試験で `areka_shiori_client::host_protocol` の定数と照らして固定する
