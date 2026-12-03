@@ -28,6 +28,8 @@ mod bind;
 mod calls;
 mod looper;
 mod output;
+// 後から見えた部品の起点と時計の控え。
+mod origin;
 // 部品の時計。持ち主は looper。
 mod parts;
 mod resolve;
