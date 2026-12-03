@@ -122,7 +122,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - Python 3.11 以上（全体テストの段 `perf loop selftest`）
 
 ### マルチアーキテクチャ・ターゲット（host-32 トラック）
-- 最終成果物は **x64＋arm64 ネイティブ両対応**、**i686 は 32bit SHIORI 駆動の helper のみ**（ターゲットは crate 境界で分離・`cfg` 分岐回避）
+- 最終成果物は **x64＋arm64 ネイティブ両対応**、**i686 は 32bit SHIORI 駆動の helper のみ**（helper 自身は x86・x64・arm64 の 3 つで建てて配布物に入れる）（ターゲットは crate 境界で分離・`cfg` 分岐回避）
 - rustup targets: `i686-pc-windows-msvc`（helper）／`aarch64-pc-windows-msvc`（arm64。VS2022 の `Microsoft.VisualStudio.Component.VC.Tools.ARM64` が必須＝無いと最終リンクのみ落ちる）
 - **arm64 の配布 zip**（`tools/package.ps1 -Arch arm64`）に要る道具: rustup の `aarch64-pc-windows-msvc` と VS の `Microsoft.VisualStudio.Component.VC.Tools.ARM64`。部品の有無は `vswhere.exe` に問う（置き場は `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe` で固定・PATH には載らない）。補助 exe（`areka-shiori-host`）は arm64 の zip でも i686 のまま
 - **クロスターゲットのビルドは必ず PowerShell で**実行（Git Bash は GNU coreutils の `link.exe` が MSVC link を遮蔽しリンクエラー）

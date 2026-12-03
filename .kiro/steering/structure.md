@@ -434,13 +434,14 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/shiori-abi/`
 **Purpose**: 脳（SHIORI）との**内部唯一 ABI**。`IShiori`/`IShioriHost` のカスタム COM 定義（HSTRING/UTF-16・IID 既定義）＋エルゴノミック変換層。UI 基盤（wintf）に依存させない最小依存クレート（下流 32bit ホスト/pasta が同 ABI を共有）。x64 native 脳は in-proc COM、過去互換は 32bit Rust ホスト（host-32）が IPC 越しに同 ABI を実装。
 
-### Host-32 Crates（32bit SHIORI ブリッジ・3クレート）
+### areka-shiori Crates（SHIORI DLL を別プロセスで抱えるブリッジ・3クレート＋試験用 DLL）
 **Location**: `/crates/areka-shiori-host-ipc/`・`/crates/areka-shiori-client/`・`/crates/areka-shiori-host/`
-**Purpose**: x64/arm64 の areka から 32bit SHIORI DLL（emo2 の `pasta.dll` 等）を駆動する過去互換ブリッジ（M1 ①shiori トラック・`areka-P0-host32-ipc` 2026-07-02 完了）。
+**Purpose**: x64/arm64 の areka から SHIORI DLL（emo2 の 32bit `pasta.dll`・x64／arm64 の DLL）を別プロセスの helper で駆動するブリッジ。descript.txt の `shiori` から接尾辞つきの DLL（`.x64.dll`・`.arm64.dll`）を先に選び、その機械の種類の helper（`areka-shiori-host.{x86,x64,arm64}.exe`・`HelperSet` が名前を持つ）で読む。`shiori_get_api` を持つ DLL は SHIORI4 の C ABI（v4）か v3 互換で読む（`shiori4-api` 2026-12-03 完了。M1 ①shiori トラック・`areka-P0-host32-ipc` 2026-07-02 完了）。
 **Pattern**（ターゲットを **crate 境界で分離**＝`cfg` 分岐回避）:
 - `areka-shiori-host-ipc` - プロトコル定義（bytes-over-wire・両側共有）
 - `areka-shiori-client` - x64＋arm64 側ホスト。`shiori2.rs` が SHIORI/2.x の書き方（読み込みの直後の版の確かめ・2.x の要求への組み替え・`Sentence`／`String` の答えの読み）を持ち、`Shiori3Client` が接続の版で書き方を選ぶ（`shiori2-protocol` 2026-10-24 完了・表は `doc/COMPAT_ARCHITECTURE.md` §8）
-- `areka-shiori-host` - **i686 専用** helper 実行体（`wintf-winmsg-executor` の message pump 上）
+- `areka-shiori-host` - helper 実行体（x86・x64・arm64 で建つ・`wintf-winmsg-executor` の message pump 上）。lib の `run` で試験のプロセスからも回せる
+- `areka-shiori-testdll`・`-loadu`・`-v4` - 試験用の SHIORI DLL（出力は `shiori.dll`・`shiori_loadu.dll`・`shiori_v4.dll`）
 - トランスポートは **WM_COPYDATA 一本化＋再入 RESPONSE**（named pipe 不要）。x64⟷x86 を跨ぐのは生バイト列のみ
 - 下流ユニット（shiori-load／request／lifecycle）はこの seam の上に増分
 
