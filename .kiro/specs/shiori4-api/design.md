@@ -212,6 +212,20 @@ crates/
 - `tools/test-all.ps1` — i686 の成果物に試験用の v4 DLL を足す・今の機械の arch の helper を明示のターゲットで建てる段を足す・最後の段の名前と呼ぶ道具を替える。
 - `tools/sync-i686-helper.ps1` → **`tools/sync-helpers.ps1` に名前を変えて作り直す**（下の「開発の置き方」）。冒頭の説明が名指す `classify_helper_image`（本 spec で消える）を `helper_select::image_machine` に直す。自分の検査（`-SelfTest`）も追随させる。
 
+**crate と実行ファイルの名前を `areka-shiori-` にそろえる**（32bit だけを指す `host32` の語を外し、`areka-shiori` の 1 語で一揃いを検索できるようにする）:
+
+| 前の名前 | 新しい名前 |
+|---|---|
+| crate `shiori-host32-helper`（bin `shiori-host32-helper`） | crate・bin とも `areka-shiori-host`（lib `areka_shiori_host`） |
+| crate `shiori-host32-ipc` | `areka-shiori-host-ipc` |
+| crate `shiori-host32-host`（親の側） | `areka-shiori-client` |
+| crate `shiori-host32-testdll`・`-testdll-loadu`・`-testdll-v4` | `areka-shiori-testdll`・`-testdll-loadu`・`-testdll-v4`（lib 名と DLL の出力名は変えない） |
+| 記録の target `shiori-host32` | `areka-shiori-host` |
+| 配布の helper `shiori-host32-helper.<arch>.exe` | `areka-shiori-host.<arch>.exe` |
+
+- フォルダは `git mv` で移す。`shiori-abi`・`shiori4-testdll`（COM の道）は対象の外で変えない。
+- 本文の以下の節が前の crate 名で書いている所は、この表で読み替える。
+
 **helper の名前を接尾辞つきにそろえることの追随**（接尾辞なしの名前 `shiori-host32-helper.exe` を字面で持つ所・起動の設定の `helper_exe` を持つ所の全部）:
 - 本体の設定: `crates/areka-session/src/boot_config.rs`（`BootConfig.helper_exe` → `helper_dir`・`default_helper_exe_path` → `default_helper_dir`・`ghost_boot_options`／`shiori_wiring_for` の引数）・`crates/areka-session/src/ghost_session.rs`・`crates/areka/src/main.rs`・`crates/areka-runtime/src/lib.rs`（説明の行）・`crates/shiori-host32-host/src/process_host.rs`（説明の行）。
 - 実機の試験の窓口: `crates/real-run-kit/src/i686.rs`（`areka.exe` の隣へ揃える先の名前を `areka-shiori-host.x86.exe` に。写し元は cargo が建てた名前のまま）。

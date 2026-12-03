@@ -237,17 +237,18 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 8.4_
   - _Dispatch: standard — 3 つの arch の建てと機械の種類の照らしを配布の道具に足す_
   - _Requirements: 7.1, 7.2, 7.3, 10.6_
-- [ ] 9.3 helper の実行ファイルの名前を `areka-shiori-host` に変える
-  - crate `shiori-host32-helper` の `[[bin]]` の名前を `areka-shiori-host` にし（cargo の出力は `areka-shiori-host.exe`）、`HelperSet` の名前の決まりを `areka-shiori-host.x86.exe`・`.x64.exe`・`.arm64.exe` にする。crate 名（`shiori-host32-*`）は変えない
+- [ ] 9.3 crate と helper の実行ファイルの名前を `areka-shiori-` にそろえる
+  - 設計の「crate と実行ファイルの名前を `areka-shiori-` にそろえる」の表どおりに、6 つの crate を `git mv` で移して名前を変え（`Cargo.toml` の `[workspace]`・各 crate の `name`／依存／`[lib]`・`[[bin]]`）、Rust の `use shiori_host32_*` と記録の target `shiori-host32` を全部追随させる。`HelperSet` の名前の決まりを `areka-shiori-host.x86.exe`・`.x64.exe`・`.arm64.exe` にする。DLL の出力名（`shiori.dll`・`shiori_loadu.dll`・`shiori_v4.dll`）と `shiori-abi`・`shiori4-testdll` は変えない
+  - `cargo -p shiori-host32-*` を呼ぶ所（`tools/test-all.ps1`・`tools/package.ps1`・`tools/perf`・`tools/sync-helpers.ps1`・`.claude/skills/kiro-complete/SKILL.md`・steering）と `deny.toml`／`about.toml`／`THIRD-PARTY-NOTICES.md`（作り直し）・CI の定義があれば追随させる
   - 名前を字面で持つ所を全部追随させる: `real-run-kit`（写し元と隣へ置く名前）・`tools/sync-helpers.ps1`・`tools/test-all.ps1`・`tools/package.ps1`／`package.selftest.ps1`・`tools/perf`（`MEASURE_HELPER_BUILT_EXE`／`MEASURE_HELPER_EXE`・`invoke-perf-run.ps1`）・cargo の出力の置き場を探す試験の道具（`resolve_helper_exe` の各所・kanade の `real_helper_test.rs`・`shiori-host32-host/tests/common`・pilot の example）・それらの試験と自分の検査
-  - 完了の姿: `git grep -n "shiori-host32-helper\.\|shiori-host32-helper\.exe" -- ':!.kiro' ':!doc/release-notes' ':!doc/v0.1.0-gate-real-run.md' ':!doc/roadmap-overview-2026-10-16.html'` が 0 件（文書は 9.4 の持ち場なので 9.4 の後に 0 件）。`cargo test -p shiori-host32-host -p shiori-host32-helper -p areka-ghost -p areka-session -p real-run-kit` が緑・`tools/sync-helpers.ps1 -SelfTest`・`tools/package.selftest.ps1`・`tools/perf/perf-loop.ps1 selftest` が合格し、`tools/sync-helpers.ps1` の実際の走りで `target\debug\areka-shiori-host.x86.exe` と今の機械の arch が置かれる
+  - 完了の姿: `git grep -n -i "shiori.host32" -- ':!.kiro' ':!doc' ':!README.md' ':!dist' '*.rs' '*.toml' '*.ps1' '.claude'` が 0 件（文書は 9.4 の持ち場）。`cargo check --workspace --all-targets` と `--target i686-pc-windows-msvc` の helper の建てが通り、`cargo test -p areka-shiori-client -p areka-shiori-host -p areka-shiori-host-ipc -p areka-ghost -p areka-kanade -p areka-session -p real-run-kit` が緑・`tools/sync-helpers.ps1 -SelfTest`・`tools/package.selftest.ps1`・`tools/perf/perf-loop.ps1 selftest` が合格し、`tools/sync-helpers.ps1` の実際の走りで `target\debug\areka-shiori-host.x86.exe` と今の機械の arch が置かれる
   - _Depends: 9.1, 9.2_
-  - _Dispatch: standard — 名前の付け替えを道具・試験・配布へ一度に通す_
+  - _Dispatch: standard — crate と実行ファイルの名前の付け替えをワークスペース・道具・試験・配布へ一度に通す_
   - _Requirements: 7.1, 7.4_
 - [ ] 9.4 (P) 文書と説明の行を接尾辞つきの helper の名前に合わせる
   - `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/shiori-host32-host/README.md` と、試験の説明の行（`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`）を直す。`doc/pasta-real-run.md` が載せる `tools\sync-i686-helper.ps1` のコマンドも `tools\sync-helpers.ps1` に直す。過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`）は変えない
-  - 名前は `areka-shiori-host.<arch>.exe`（cargo の出力は `areka-shiori-host.exe`）で書く
-  - 完了の姿: `git grep -n -e "shiori-host32-helper\." -e "sync-i686-helper" -- ':!tools' ':!.kiro'` の当たりが過去の記録（上の 3 つ）だけ
+  - 名前は `areka-shiori-host.<arch>.exe`（cargo の出力は `areka-shiori-host.exe`）と新しい crate 名で書く
+  - 完了の姿: `git grep -n -i -e "shiori.host32" -e "sync-i686-helper" -- ':!.kiro'` の当たりが過去の記録（上の 3 つ）だけ
   - _Boundary: 文書_
   - _Depends: 9.3_
   - _Dispatch: mechanical — 書き直す場所と言葉を設計が与える_
