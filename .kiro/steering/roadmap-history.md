@@ -4744,3 +4744,10 @@ Opus
 8. **直したもの**: 「直接修正候補」の注。網羅台帳の `owner` のずれ（`shiori.toml` の `property.get`・`property.set` の行は `property-ipc-transport`、`sakura-script.toml` の `\![embed]` の行は `sakura-embed-directive` が持ち主のはず）は、`roadmap-draft.md` の数と一緒に動かすので、`property-query-channels` の要件の段で直す（同 brief の再測定の節）。
 9. **開発者に決めてほしいこと**: なし。windows-rs の移行の本体は、上流の 0.101 系の公開を待つまま。
 
+
+## 2026-12-03 v0.1.0 の残りの 2 行を v0.2.0 へ吸収した退避（`roadmap.md` の「版の段」から逐語で移した）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.1.0 の余力の枠** | 版の門に数えない。手が空いたら取る | `multi-ghost-runtime`（設計の上の障害は無い＝ゴーストの部品はもうゴーストごとに作れ、止めているのは areka 本体の「1 つだけ」の置き場と、止まり方がアプリの終了へ流れること・24〜30 タスク・触るファイルが多い＝ほぼ単独で走る） → `ghost-call`＝**2 本** |
+| **v0.1.0 から外した 3 本** | v0.1.0 のゴールに当たらないもの。行き先は次の版を決めるときに決める | `seriko-trigger-lottery-gaps`（バグ・ぱすたの着せ替えのまばたきは今の作りで動く）・`bottom-row-text-clip`（バグ）・`balloon-webp-names`（自前の既定バルーンが絵を `.webp` で持つときの働きの前提）＝**3 本** |
