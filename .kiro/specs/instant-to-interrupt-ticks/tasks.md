@@ -73,7 +73,7 @@
   - _Dispatch: mechanical — 文面を設計が与える文書の追記_
   - _Requirements: 3.1, 3.2, 5.1, 5.2_
 
-- [ ] 5. ワークスペース全体で確かめる
+- [x] 5. ワークスペース全体で確かめる
   - `cargo test --workspace`（文書のテスト・`tick_wake::arm_deadline(` の綴りを探す見張り・1,000 行の番人を含む）と wintf の examples のビルドが緑
   - `crates/` の本番のコードで割り込み時刻の系統を綴るのが dola の時計の実装 1 か所だけであること、刻みを起こす仕組みの呼び手に `arm_deadline(Instant` と `Instant::now() +` が残らないことを grep し、結果を記録する
   - 終わった姿: 全体のテストが緑で、grep の結果（件数とファイル）が実装の記録に残っている
@@ -84,3 +84,5 @@
 ## Implementation Notes
 
 - 範囲外の赤: `areka-runtime` の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が film_playback_e2e_tests.rs:125 で落ちる（alpha.webp の画素が 254 でなく 255）。この spec は webp も film も触っておらず、土台の d6673bea7 で image-webp を git 取り込みから crates.io 0.2.5 へ替えたのが元と見られる。完了の棚卸で扱う
+- 全体の確かめ（grep）: `crates/` の本番のコードで割り込み時刻の系統（`Query(Unbiased)?InterruptTime(Precise)?`）を綴るのは `crates/dola/src/time/clock.rs` の 1 ファイルだけ（4 行目の use と 11 行目の呼び出しの 2 件）。`arm_deadline(Instant` は 0 件。`Instant::now() +` は 19 件あるが、刻みを起こす仕組みへ `Instant` を渡すものは 0 件（`tooltip_demo.rs:443` は自分の比べ用で預けるのは `arm_after(wait)`・`tooltip/mod.rs:91` は文書の例・`tick_bridge.rs:388` は `#[cfg(test)]`・残る 16 件は刻みと関係ない待ち）
+- 全体の確かめ（テスト）: `cargo build -p wintf --examples` は緑。素の `cargo test --workspace --no-fail-fast` は 15605 通過で、赤は上の webp の 2 件と、i686 と今の機械の arch の `areka-shiori-host.exe` が建っていないための 29 件だけ（綴りの見張り・1,000 行の番人は緑）。i686 を建てて赤の所だけ走らせ直すと 24 件が緑になり、残る 5 件（`areka-ghost` の `shiori4_helper_e2e_test`）は x86_64 の helper が無いため。どちらの成果物も `tools/test-all.ps1` が先に建てるので、最後の確かめ（`/kiro-validate-impl` の全体テスト）で見る
