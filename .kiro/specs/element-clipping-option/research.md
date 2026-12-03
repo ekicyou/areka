@@ -200,3 +200,28 @@
 - 合成の色空間 F16 の直した葉は Crop 効果を含む葉を効果に通す（WARP の檻を 1 つ足す）。
 - `surface.append*` の行だけの `--clipping` は焼く一覧に乗らない（既存の穴・OPEN QUESTION 3）。
 - 欄を `,` で分け直すので、`[`〜`]` の中の `,` を含む欄は 2 つに割れる（element定義のオプションにその書き方は無い）。
+
+## 10. 設計の討議: 切り抜いた動く絵を動かす（2026-12-03）
+
+### 10.1 決め
+
+- 開発者の決め（設計の討議・2026-12-03）: `--clipping` の element定義が動く絵（APNG・動く WebP）を指すときは、1 枚目で止めない。どのコマも同じ切り抜きの矩形で切り抜き、元の動く絵と同じコマの順と待ち時間で動かす。動く GIF は今までどおり 1 枚目だけ（切り抜いても静止画）。要件は 4.1〜4.7 と討議の結論 7 に書き直し済み。
+- 正典の読み: ukadoc の element定義の `--clipping` の項の「これを使用するとアニメーション読み込みは無効となる」は、SSP のつくりで切り抜きの道を通ると動く絵として読まれない、という結果の説明と読み、areka の要件とはしない。areka の側に動く絵を切り抜けない理由は無い。`doc/COMPAT_ARCHITECTURE.md` §8 に正典の文と理由を添えて登記する（要件 8.1・8.3・8.4）。
+
+### 10.2 コードで確かめたこと
+
+- 動く絵のコマはどれもアトラスの別のエントリで、自分の置き場を持つ（`crates/areka-emo-atlas/src/animated.rs` の `append_frames`・2 枚目以降のコマは親と同じ `AtlasKey` で表の末尾に並ぶ）。コマごとに切り詰めるので、`placement`（`trim_offset` を含む）はコマごとに違う。
+- どのコマも原寸が同じ: `animated::load` は全コマが見出しの寸法（`info.width`×`info.height`）と同じことを確かめ、違えば動く絵として読まずに 1 枚へ縮める。切り詰めの `original` は常に原画像の寸法（`trim.rs`）。ゆえに切り抜きの交わりと切り抜いた絵の `original` はどのコマも同じになる。
+- `AtlasTable::animation(id)` は `Animation { frames, delays_ms, loop_count }` を返し、`frames[0]` が親。`with_frames` は「2 枚以上・待ち時間と同じ数・0 番が親・表の内」を `assert!` する（`table.rs`）。
+- `film::decompose`（`crates/areka-emo-compose/src/film.rs` 80 行あたり）は束縛した番号で `atlas.animation(id)` を引き、`film::check` は「0 番が自分・どのコマの原寸も 0 番と同じ」を見る。切り抜いた絵の 0 番のコマに `Animation` を登記すれば、`film.rs` を変えずに切り抜いた動く絵が子（`FilmId` は切り抜いた絵の番号）として動く。
+- `import`（`import.rs`）は `atlas.resolve`（親）で引いて `animation(親)` を使うので、切り抜かずに動く（要件 4.4）。切り抜き無しの element定義も親へ束縛するので全体が動く（4.3）。
+- `asis`: `atlas_bind.rs` は通常の絵と `asis` 用の絵の両方が `animation` を持つとき、コマどうしを `zip` で `AsisPictures` に対応させる。切り抜いた絵も同じ形で対応させる。
+- 上限: 上限の判定は鍵ごとに元の動く絵で行われ、越えたら親は `animation` を持たない 1 枚になる。切り抜いた絵は画素を持たないので判定に効かない（要件 4.7）。
+- 表示のテストの道具は `presenter_test_support` の `set_film` で子のコマを選べる（WARP の檻でコマ 0・1 を描き分けられる）。
+
+### 10.3 設計で変えたこと
+
+- 「`--clipping` だけで使う動く絵のコマを読まない」部品（StillFrames: `still_paths`・`animated::load` の `frames` 引数・`Loaded::Stopped`・`stopped` の集合）と、4.6 の「動く絵を動かさない」`debug!` を外した。`animated.rs` は触らないファイルに戻した。設計の OPEN QUESTION 1（StillFrames を入れるか）は消し、残りを繰り上げた。
+- 切り抜いた絵を作る段（ClipViewBuilder）は、親が動く絵ならコマごとに同じ矩形で `view_entry` を当てたエントリを作り、0 番のコマの切り抜いた絵に親の待ち時間・繰り返し回数を写した `Animation` を登記する（`bake_core` が動く絵のコマの `Animation` に続けて `with_frames` へ渡す）。番号は動く絵のコマの後ろで、`(親, 矩形)` ごとに 0 番、続けて 1 番以降。矩形と重ならないコマは `placement = None` の全透明のコマで、順と待ち時間を保つ（要件 4.6）。
+- `is_clipped_view` はコマの切り抜いた絵も含み、表示はどのコマの葉も Crop 効果で記録する。
+- 新しい論点（設計の OPEN QUESTION 4）: 同じ動く絵を切り抜き無しと `--clipping` で使い、その動く絵が分解されない（待ち時間の合計 0 など）とき、seriko の分解しなかった絵の `warn!` が同じ相対パスで子ごとに出る。仮定は受け入れる（`film.rs`・seriko の `table.rs` は触らない）。
