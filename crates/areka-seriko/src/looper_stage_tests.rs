@@ -176,3 +176,49 @@ fn shell_table_replacement_rebuilds_at_the_request_time() {
         "前の評価の時刻は依頼の時刻"
     );
 }
+
+#[test]
+fn balloon_table_replacement_logs_playing_top_animations_with_the_old_table() {
+    let (rng, _) = counting_rng(&[0; 8]);
+    let mut rt = LoopRuntime::new(SerikoLoopConfig {
+        shell_table: AnimationTable::empty(),
+        balloon_tables: BTreeMap::from([(crate::test_support::scope(), table_of(TOP))]),
+        rng,
+        pick_rng: crate::seeded_rng(0),
+        text_routing: crate::TextRouting::default(),
+    });
+    let mut states = crate::test_support::empty_states();
+    states.apply_balloon(
+        &crate::test_support::scope(),
+        crate::SurfaceTarget::Show(10),
+    );
+    rt.on_tick(at_ms(0), &mut states);
+    rt.on_tick(at_ms(1000), &mut states);
+
+    let lines: Vec<String> = capture_logs(|| {
+        rt.stop_slot_kind(Slot::Balloon, &states);
+    })
+    .into_iter()
+    .filter(|l| l.contains("loop 停止"))
+    .collect();
+
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    for (line, level, id) in [
+        (&lines[0], "level=INFO ", "animation_id=0"),
+        (&lines[1], "level=DEBUG ", "animation_id=1"),
+    ] {
+        assert!(line.starts_with(level), "{line}");
+        assert!(
+            line.contains("message=seriko: loop 停止（表の差し替えで捨てた） "),
+            "{line}"
+        );
+        for field in ["scope=\"0\"", "slot=Balloon", id] {
+            assert!(line.contains(field), "{field} in {line}");
+        }
+    }
+    assert!(
+        !rt.playback
+            .contains_key(&(crate::test_support::scope(), Slot::Balloon)),
+        "捨てた再生は残らない"
+    );
+}
