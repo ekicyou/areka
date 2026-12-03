@@ -328,3 +328,45 @@ fn non_finite_pending_newline_keeps_block_offset_finite() {
         "3 行とも書き始めの位置＝あふれない"
     );
 }
+
+/// 既定の計測器は字のインクを em の箱いっぱいと答え、配置した行のインクの欄は横書きでも縦書きでも 0。
+#[test]
+fn default_metrics_ink_is_zero_and_lines_carry_zero_ink_fields() {
+    use super::{FixedMetrics, GlyphInk, GlyphMetrics};
+    use crate::look::TextLook;
+    use crate::region::TextRegion;
+    use crate::state::TextItem;
+
+    let ink = FixedMetrics.horizontal_ink("あ", 12.0);
+    assert_eq!(
+        ink,
+        GlyphInk {
+            baseline: 12.0,
+            ink_top: 0.0,
+            ink_bottom: 12.0
+        }
+    );
+    let look = TextLook {
+        height: 20.0,
+        ..TextLook::ukadoc_default()
+    };
+    assert_eq!(
+        FixedMetrics.horizontal_ink_styled("あ", &look),
+        FixedMetrics.horizontal_ink("あ", 20.0)
+    );
+
+    let items = [TextItem::glyph("あ"), TextItem::glyph("い")];
+    for mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+        let region = TextRegion::resolve(
+            &model_rect((Some(0), Some(0)), (Some(0), Some(34), Some(0), Some(400))),
+            IMAGE,
+            mode,
+        );
+        let lines = super::test_support::layout_all(&items, &region, mode, 10.0);
+        assert!(!lines.is_empty());
+        for line in &lines {
+            assert_eq!(line.ink_overhang, 0.0);
+            assert_eq!(line.ink_top_inset, 0.0);
+        }
+    }
+}

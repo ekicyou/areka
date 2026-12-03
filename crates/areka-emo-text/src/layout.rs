@@ -188,6 +188,33 @@ pub trait GlyphMetrics {
     fn horizontal_char_box_top(&self, _font_height: f32) -> f32 {
         0.0
     }
+
+    /// 横書きの字（クラスタ 1 つ）の基線・インクの上端・インクの下端（行の箱の上端から・image px）。
+    ///
+    /// 既定の答えはインク 0（基線とインクの下端は em の箱の下端・インクの上端は箱の上端）。
+    fn horizontal_ink(&self, _text: &str, font_height: f32) -> GlyphInk {
+        GlyphInk {
+            baseline: font_height,
+            ink_top: 0.0,
+            ink_bottom: font_height,
+        }
+    }
+
+    /// 見た目込みの横書きの字の基線とインクの上端・下端（既定は大きさだけ見て [`GlyphMetrics::horizontal_ink`] へ委ねる）。
+    fn horizontal_ink_styled(&self, text: &str, look: &TextLook) -> GlyphInk {
+        self.horizontal_ink(text, look.height)
+    }
+}
+
+/// 横書きの字 1 つを単独の行に置いたときの基線とインクの上端・下端（行の箱の上端から・image px）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlyphInk {
+    /// 行の箱の上端から基線まで。
+    pub baseline: f32,
+    /// 行の箱の上端からインクの上端まで。
+    pub ink_top: f32,
+    /// 行の箱の上端からインクの下端まで。
+    pub ink_bottom: f32,
 }
 
 /// [`GlyphMetrics::vertical_em_box_left`] の既定の実装の式（列の箱の真ん中に em の箱を置く・
@@ -277,6 +304,10 @@ pub struct PositionedLine {
     pub rect: LineRect,
     /// 行内のグリフ列（行内軸位置の昇順・配置は空の行を出さないので空でない）。
     pub glyphs: Vec<PositionedGlyph>,
+    /// 字のインクの下端が行矩形の下端より外にある量（0 以上・縦書きは 0）。
+    pub ink_overhang: f32,
+    /// 行矩形の上端から字のインクの上端までの量（0 以上・縦書きは 0）。
+    pub ink_top_inset: f32,
 }
 
 /// スクロール可視窓（先頭可視行＋ブロック軸オフセット）。

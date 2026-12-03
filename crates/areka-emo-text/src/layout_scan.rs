@@ -507,7 +507,12 @@ fn finish_line(
             bottom: inline_end,
         },
     };
-    PositionedLine { rect, glyphs }
+    PositionedLine {
+        rect,
+        glyphs,
+        ink_overhang: 0.0,
+        ink_top_inset: 0.0,
+    }
 }
 
 /// 行の遠辺は有限の範囲で頭打ちにする（位置が 3e38 で丈が 1e38 の行でも矩形を有限に保つ・

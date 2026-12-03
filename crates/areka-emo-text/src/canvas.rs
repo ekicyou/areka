@@ -550,6 +550,8 @@ mod tests {
                     advance: 12.0,
                     style: StyleId::DEFAULT,
                 }],
+                ink_overhang: 0.0,
+                ink_top_inset: 0.0,
             },
             PositionedLine {
                 rect: LineRect {
@@ -559,6 +561,8 @@ mod tests {
                     bottom: 27.0,
                 },
                 glyphs: vec![],
+                ink_overhang: 0.0,
+                ink_top_inset: 0.0,
             },
         ];
         let canvas = ContentCanvas::from_layout(&synthetic, &region, WritingMode::HorizontalTb);
