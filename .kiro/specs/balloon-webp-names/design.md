@@ -360,7 +360,7 @@ pub(crate) fn read_still_webp(path: &Path, premultiplied: bool) -> Option<Result
 - Invariants: 同じファイルからは同じ答え（状態を持たない）。
 
 **Implementation Notes**
-- Validation: `image_arm_tests.rs` に、`still_alpha.png` は `None`・`still_alpha.webp` は `has_alpha` 真・`still_rgb.webp` は `has_alpha` 偽で全部の α が 255・`single.webp` が読める・寸法の上限を越える見出しは確保せず `Err`、を置く。
+- Validation: `image_arm_tests.rs` に、`still_alpha.png` は `None`・`still_alpha.webp` は `has_alpha` 真・`still_rgb.webp` は `has_alpha` 偽で全部の α が 255・`single.webp` が読める・寸法の上限を越える見出しは確保せず `Err`（失敗の文が寸法の上限の文であることまで照らす。見出しの寸法だけを大きくした検体はチャンクの欠けで先に落ちることがあるので、上限の分岐を通ったことを文で確かめる）、を置く。
 - Risks: 非可逆の WebP は Windows の読み手と色が 1〜数段ずれ得る（検体は作れない・リポジトリ内の該当 0）。説明書と互換の記録に書く。
 
 #### WicArmDispatch（`WicDecoderArm::read`）
