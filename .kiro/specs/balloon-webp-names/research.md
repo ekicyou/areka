@@ -232,3 +232,11 @@
 ## 設計討議の決定（2026-12-03）
 
 全議題を推奨案で一括承認した（`design.md` の「設計討議の決定」）。`face_id_of` の戻りを変えて既存の照合を機械的に直す・台帳の印の行の古い言い回しはその場で直す・説明書は新しい節・`roadmap.md` の列は直さない。
+
+## 実装の後の数え直し（2026-12-03・タスク 6.1）
+
+3 節と同じ方法（`git ls-files` の全 7,476 ファイルと、追われている `.nar` 10 本の中身。名前は大小を区別せず照らし、`.png` の名前の絵は先頭 12 バイトの `RIFF....WEBP` で見分けて `VP8X` の動きの旗と `ANMF` の数で動く・動かないを分けた）で数え直した。
+
+- 新しく拾われる名前（`balloon*.webp`・`arrow*.webp`・`marker*.webp`）: **この spec の検体の外は 0**。この spec が置いた検体は `crates/areka-emo-present/tests/fixtures/webp-names/balloon/` の `balloons0.webp`・`balloons1.webp`・`BALLOONS2.WEBP`・`balloons3.webp` の 4 つ（`testdata/animated/` の新しい検体 `still_alpha.webp`・`still_rgb.webp` はどの名前にも当たらない）。
+- 名前が `.png` で中身が WebP の絵: 2 枚（`testdata/animated/webp_named.png`・`animated-playback/balloon/balloons1.png`）で、どちらも前からある動く絵（3 コマ）。**名前が `.png` で中身が動かない WebP の絵は 0 枚**。この spec の `still_alpha.png` と `webp-names/balloon/balloons2.png` は中身も PNG。
+- 3 節は `.nar` を 11 本と書いたが、今 git が追う `.nar` は `vendors/sample_ghost/` の 10 本で、その中の該当はどちらの項も 0。
