@@ -219,7 +219,8 @@ fn present_actor(
     };
 
     // 文字の面は画像（箱は箱とシェルの画像の重なり）の右と下で切る（外は窓に映らない）。左と上は
-    // 面の原点なので切らない（近い辺は上限が止める）。切って空なら潰れた場所と同じく描かない。
+    // 面の原点なので、ここでは切らない（領域の解決が画像の端 0 へ切り済み）。切って空なら潰れた場所と
+    // 同じく描かない。
     let region = &resolved.region;
     let lim = runtime.image_limit(place, &binding);
     let clip = (region.right().min(lim.0), region.bottom().min(lim.1));

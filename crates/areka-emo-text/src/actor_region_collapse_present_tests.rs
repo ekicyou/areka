@@ -13,7 +13,7 @@ use bevy_ecs::prelude::World;
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::CapturedEvent;
-use wintf::ecs::OwnSurface;
+use wintf::ecs::{Arrangement, OwnSurface};
 
 use super::region_collapse_tests::{
     COLLAPSED_BALLOON, HEALTHY_BALLOON, IMAGE, SHELL_COLLAPSED, SHELL_HEALTHY, SHELL_IMAGE, model,
@@ -259,4 +259,50 @@ fn rebinding_a_drawn_actor_to_another_slot_moves_the_text() {
     quiet(|| {
         present_frame(&mut rt, &mut world, at_ms(3000)).expect("次の提示");
     });
+}
+
+/// 近い辺（左・上）が画像の外へ解けるバルーンは、文字の面の位置と面の中の選択肢の当たり行の矩形が、
+/// 切った値（0）から作られて互いに一致する。同じ領域を 0 で書いたバルーンと位置も矩形も同じ。
+#[test]
+fn near_edges_outside_the_image_place_the_surface_and_hit_rows_from_the_clipped_zero() {
+    const OUTSIDE: &str =
+        "validrect.left,-130\nvalidrect.top,-100\nvalidrect.right,-10\nvalidrect.bottom,-10\n";
+    const AT_ZERO: &str =
+        "validrect.left,0\nvalidrect.top,0\nvalidrect.right,-10\nvalidrect.bottom,-10\n";
+    let draw = |source: &str| {
+        let (mut world, window, slot) = com_world();
+        let actor = ActorKey::from("1");
+        let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+        rt.apply_cue(&choice_cue("1", ms(0), "OnYes", "はい", &["r0"]));
+        rt.register_actor_binding(
+            actor.clone(),
+            TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE),
+            &model(source),
+        );
+        present_frame(&mut rt, &mut world, at_ms(5000)).expect("描く");
+        let arrangement = world.get::<Arrangement>(slot).expect("配置");
+        let placed = (
+            (arrangement.offset.x, arrangement.offset.y),
+            (arrangement.size.width, arrangement.size.height),
+        );
+        (placed, rt.choice_hit_rows(&actor).to_vec())
+    };
+
+    let (placed, rows) = draw(OUTSIDE);
+
+    assert_eq!(
+        placed,
+        ((0.0, 0.0), (90.0, 70.0)),
+        "面の位置と寸が切った値でない"
+    );
+    assert!(!rows.is_empty(), "当たり行がある前提");
+    assert!(
+        rows.iter().all(|r| r.rect.left >= 0.0 && r.rect.top >= 0.0),
+        "当たり行が面の外（画像の外）へ出ている: {rows:?}"
+    );
+    assert_eq!(
+        (placed, rows),
+        draw(AT_ZERO),
+        "0 で書いた領域と面も当たりも違う"
+    );
 }
