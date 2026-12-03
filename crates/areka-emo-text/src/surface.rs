@@ -291,6 +291,14 @@ impl TextSurface {
         }
     }
 
+    /// 差し込み口に付けた区画ならその差し込み口（箱の区画は `None`）。
+    pub(crate) fn slot_owner(&self) -> Option<Entity> {
+        match &self.kind {
+            Kind::Slot(_) => Some(self.owner),
+            Kind::Box(..) => None,
+        }
+    }
+
     /// 窓の子として装着した面の entity（差し込み口の区画は `None`）。
     pub fn window_child(&self) -> Option<Entity> {
         match &self.kind {

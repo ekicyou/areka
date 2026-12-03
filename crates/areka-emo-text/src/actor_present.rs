@@ -250,9 +250,25 @@ fn present_actor(
         contract.to_physical(ImagePx(origin.1 + region.top())).0,
     );
     // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。合成の色空間が
-    // 違えば描き手ごと作り直す。
+    // 違うか、差し込み口が替わった（古い差し込み口に前の字を残さない）なら描き手ごと作り直す。
     if let Some(render) = runtime.surfaces.get_mut(place) {
-        if over_surface_limit(physical_size) || render.surface.compose() != binding.compose {
+        let moved = render
+            .surface
+            .slot_owner()
+            .filter(|&old| old != binding.slot);
+        if let Some(old) = moved {
+            warn!(
+                actor = %actor,
+                place = ?place.place,
+                old_slot = ?old,
+                new_slot = ?binding.slot,
+                "present_frame: 文字の区画の差し込み口が替わった——古い差し込み口から外して作り直す"
+            );
+        }
+        if moved.is_some()
+            || over_surface_limit(physical_size)
+            || render.surface.compose() != binding.compose
+        {
             if let Some(render) = runtime.surfaces.remove(place) {
                 render.discard(world);
             }
