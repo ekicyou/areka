@@ -63,85 +63,6 @@
 
 ---
 
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 規模 M〜L（14〜19 タスク）。文字まわりの直列の列（`shell-balloon` の後）。
-- 合っていた点: `SeriesFamily`（emo-present の `balloon.rs`）は旧名の列を積める・パーサにこれらのキーは無い。既定バルーン（Staysee）には `arrow0/1.png`・`online0〜8.png`・`sstp.png`・`marker.png` が在り、`clickwait*` と数字の画像は無い。（2026-10-30 から既定は `areka-balloon`。`StayseeBalloon` は配布物に同梱する選べるバルーン。`areka-balloon` は `arrow0/1.png`・`sstp.png`・動く `online0.webp` を持ち、`marker.png`・`clickwait*`・数字の画像は無い）
-- **触るファイル**: `crates/areka-parsers/src/balloon/{model.rs 774, parse.rs}`（キーが多く 850 行を超えうる＝新しいファイルへ）・emo-present の `balloon.rs`・emo-text の `viewbox` 系・`layout` 系（`visible_window`）・`actor` 系・`state.rs`（`balloonnum`）・`crates/areka/src/input_events/` のバルーン（矢印のクリックとホイール）・通信のきっかけの配線（`emo2_boot/update_cue.rs` か `crates/areka/src/update/`）・台帳。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: L（16〜20 タスク）＝20 の直前。箱で出す分（下記）を足すと超えうる＝**要件の段で超えたら切る**。切り方: ①「矢印と手動スクロール（`arrow*`・矢印のクリック・ホイール）＋装飾の系列の土台（`SeriesFamily` の行・`clickwait` を含む）」M（10〜12）→ ②「通信中・数字・SSTP の印（`onlinemarker`・`number.*`／`\![set,balloonnum]`・`sstpmarker`／`sstpmessage` の表示だけ）」S〜M（7〜9）。①が先（`balloon-scroll-fade` は①だけを待てばよい）。
-- 前提の状態: `shell-balloon`（PR#227）着地済み＝満たす。
-- 崩れた前提／古くなった位置:
-  - 分割での移り先: 見える範囲の計算は `layout.rs` の `LayoutEngine::visible_window`、送りの計画は `viewbox.rs`（`ScrollPlanner` の前半）と `viewbox_diff.rs`（描き直す範囲）、描画は `viewbox_draw_render.rs`、1 コマの流れは `actor_present.rs`。矢印のクリックは `input_events/balloon_pressed.rs`、純関数の判定は `input_events/balloon.rs`（`hit_choice_row`・`click_selection` ほか）。
-  - **ホイールは入力の口から無い**（`balloon_pressed.rs` の doc に「wheel/keyboard は本 spec 未実装」）＝バルーン窓のホイールの受け口を新しく作る。
-  - **箱（シェル内バルーン）**: 箱の位置と大きさは `actor_box.rs`（`ShownBox`）が持ち、箱への押下は `input_events/shell_box_handler.rs` → `shell_box.rs` の `judge_box_click` を通る。箱の上の矢印のクリック・ホイールはこの道に足す。箱は描画を普通のバルーンと共有するので印の重ね方は 1 つで済むが、**印の画像（`arrow0.png` ほか）をどのフォルダから引くか**は箱では決まっていない（普通のバルーンはバルーンのフォルダ。箱はシェルのフォルダか、今のバルーンのフォルダか）。
-  - キーは今もパーサに無い（`areka-parsers/src/balloon/validation_tests.rs` が「accessor が無い」ことを記録している＝キーを足すとこの記録の意図を書き換える）。箱は `areka-emo-compose/src/boxes.rs` で同じ `balloon::parse` を通るので、キーを足せば `balloon.名前`ブレスにも自動で書ける。
-  - 通信のきっかけは `emo2_boot/update_cue.rs`（`UpdateCueSink`）と `crates/areka/src/update/`。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-parsers/src/balloon/{model.rs（774 行＝新しいファイルへ）, parse.rs, validation_tests.rs}`
-  - `crates/areka-emo-present/src/balloon.rs`（`SeriesFamily` の行）
-  - `crates/areka-emo-text/src/{layout.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, actor.rs, actor_present.rs, actor_box.rs, state.rs（`balloonnum`）}`＋新規（印の配置）＋`lib.rs`
-  - `crates/areka/src/input_events/{balloon.rs, balloon_pressed.rs, shell_box.rs, shell_box_handler.rs}`＋ホイールの新しい受け口
-  - `crates/areka/src/emo2_boot/update_cue.rs` か `crates/areka/src/update/`
-  - 検体（`clickwait*`・数字の画像は既定バルーンに無い）・`doc/ukadoc-coverage/ledger/assets.toml`
-- 議題（答えで作業が変わるものだけ）:
-  1. 箱の印の画像をどのフォルダから引くか（シェルのフォルダ／今のバルーンのフォルダ）。答えで系列の解決の入力が変わる。
-  2. 手動で戻している最中に新しい文字が来たときの扱い（最新へ戻すか、戻したままか）。`balloon-scroll-fade` の押し出しの判定にも効く。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: L（16〜20 タスク）。要件の段で 20 を超えたら㉑の切り方（① 矢印と手動スクロール＋装飾の系列の土台 → ② 通信中・数字・SSTP の印）で切る。
-- 前提の状態: 満たす（`shell-balloon`）。列の上では `talk-fast-forward` の後。`clickwait*` の系列は先に着地した方が作る（列の順なら `talk-fast-forward`）。
-- 崩れた前提／古くなった位置:
-  - **㉑の「箱への押下は `judge_box_click` を通る・ここに足す」は不正確**（C3 の前からこの形）。押下の結論（「シェルの操作／選択で使った／中断を禁じる区間／中断」の 4 値）の順を決めるのは `input_events/shell_box.rs` の `judge_box_press`、呼び手は `input_events/user_break.rs` の `on_box_press`。`judge_box_click` は選択肢の確定だけを返す。箱の矢印のクリックは `judge_box_press` に結論を足す＝**`user_break.rs` も触る**。
-  - **ホイール**: wintf の `PointerState` には 1 フレームだけ有効な `wheel`（`WheelDelta`・`ecs/pointer/systems.rs` が毎フレーム消す）が既にある。受け手の型（押下の `OnPointerPressed` のようなもの）は無く、areka はどこでも読んでいない。バルーン窓と箱の `PointerState.wheel` を毎フレーム読む仕組みを areka 側に足せば wintf は触らずに済む見込み（受け手の型を wintf に足すなら wintf も触る）。
-  - 印をどこで描くかの材料: MCP の `dump_balloon`（C3・`mcp-dump-images`）は背景の絵に**文字の面だけ**を重ねて返す（`mcp/dump_balloon_overlay.rs` の `overlay_text`）。印を文字の面の中に描けば写り、emo-present の別の絵で重ねると写らない（`talk-fast-forward` の印と同じ答えにする）。
-  - C3 は emo-text の `viewbox.rs`（注記だけ・460 行）と `actor.rs`・`actor_box.rs`（`shell-balloon-frame-align`）を書き換えた。Constraints の「`viewbox.rs` 871 行・`layout.rs` 977 行」は分割の前の数（今は `layout.rs` 489 行）。箱の四角は `actor_box.rs` の `shown_boxes`（C3 の後は「シェルの窓がいま表示している絵」に従う）。
-  - キーは今もパーサに無い・既定バルーンの画像の有無（`clickwait*` と数字の画像は無い）は㉑のまま。emo-present の `balloon.rs` の `SeriesFamily` は本体の系列だけで、注記に `arrows`→`arrow` の旧名の段の書き方がある。
-  - `lib.rs` は src の全部の `.rs`（テストの兄弟ファイルも）を一覧に載せないと赤（純粋の数は 71 で固定）＝印の配置の新しいファイルを足すと `lib.rs` を触る。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-parsers/src/balloon/{model.rs（774 行＝新しいファイルへ）, parse.rs, validation_tests.rs}`
-  - `crates/areka-emo-present/src/balloon.rs`（`SeriesFamily` の行）
-  - `crates/areka-emo-text/src/{layout.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, actor.rs, actor_present.rs, actor_box.rs, state.rs, lib.rs}`＋新規（印の配置）
-  - `crates/areka/src/input_events/{balloon.rs, balloon_pressed.rs, shell_box.rs, shell_box_handler.rs, user_break.rs}`＋ホイールの新しい受け口（`input_events/mod.rs` の結線に 1 行の見込み）
-  - `crates/areka/src/emo2_boot/update_cue.rs` か `crates/areka/src/update/`
-  - 印を文字の面の外で描くなら `crates/areka/src/mcp/dump_balloon*.rs`
-  - 検体・`doc/ukadoc-coverage/ledger/assets.toml`
-- 議題（答えで作業が変わるものだけ）: ㉑の 2 件のまま。⑶ 印を文字の面の中で描くか emo-present で重ねるか（`talk-fast-forward` が先に決めていればそれに従う）。
-- 見つけた穴: なし。軽微: ㉑の「`judge_box_click` に足す」の書き方と Constraints の古い行数（上記）。
-- 並走の判定（厳しめ）: `budoux-reveal-reflow`（`actor_present.rs`・`state.rs`）・`balloon-font-file`（`actor.rs`・`actor_box.rs`・`viewbox_draw_render.rs`）・`anchor-tag-canon`・`talk-fast-forward`・`text-typesetting`・`balloon-canon-residue`（emo-present の `balloon.rs`）とは重なる＝並べない。`balloon-lifecycle-events` とは重なり 0。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - バルーンの読み手（`crates/areka-parsers/src/balloon/`）・スクロールの計画（emo-text の `viewbox.rs`・`viewbox_diff.rs`）・描画（`viewbox_draw_render.rs`）・入力（`crates/areka/src/input_events/`）は C4 で 1 行も動いていない。emo-present の `balloon.rs` は `self-alpha-declaration` が透過の宣言の所だけを触り、系列の表 `SeriesFamily` は本体の系列だけのまま。棚卸㉒の位置はそのまま当たる。
-  - `budoux-reveal-reflow`（10-06 着地）で `actor_present.rs` の「区切り → 配置」が `arrange_lines` へ切り出された。手動で戻した位置は、その後ろの「見える範囲」（`layout.rs` の `LayoutEngine::visible_window`）に足す形で、先読みには触れない。
-  - `mcp-dump-images-residue`（10-06 着地）で emo-text の `surface.rs` が 995 行になった。印を文字の面の中で描く案でも `surface.rs` には足さない（新しいファイルへ）。
-  - `mcp-author-tools`（10-08 着地）で、台本の検査が `\!` の受け取り手の表に無い名前を「知らない命令」と答える。`\![set,balloonnum,…]` は表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行）に 1 行と、一致の検査（`consumer_ledger_agreement_tests.rs`）に見本が要る。
-  - `balloon-lifecycle-events`（10-08 着地）で、バルーンの時間切れはトークの終わりから数える（`emo2_boot/balloon_visibility*.rs`）。読み返すために手動で戻している最中に時間切れで隠れてよいかが新しい論点。
-- 触るファイル: 棚卸㉒の一覧に、受け取り手の表の 2 本を足す（時間切れを止めるなら `emo2_boot/balloon_visibility*.rs` も）。印の配置と読み手のキーは新しいファイル＝**emo-text にファイルを足す**（`lib.rs` の席を使う）。
-- 規模: 18〜22 タスク（棚卸㉒は 16〜20）。
-- 分割の案: 20 をまたぐ。要件の段で超えたら、棚卸㉑の境界で次の 2 本に切る（一度も切り出していない spec）。
-  - 前半 `balloon-markers`（矢印と手動スクロール・装飾の系列の土台・11〜13）: `balloon/{model,parse,validation_tests}.rs` と読み手の新しいファイル・emo-present の `balloon.rs`・emo-text の `layout.rs`・`viewbox.rs`・`viewbox_diff.rs`・`viewbox_draw_render.rs`・`actor.rs`・`actor_present.rs`・`actor_box.rs`・新しい印の配置・`lib.rs`・`input_events/{balloon,balloon_pressed,shell_box,shell_box_handler,user_break}.rs` とホイールの受け口。
-  - 後半（仮の名前 `balloon-status-markers`・通信中の印・数字・SSTP の印・7〜9）: 読み手の同じファイル・emo-text の `state.rs` と印の配置のファイル・`emo2_boot/update_cue.rs`・受け取り手の表の 2 本・台帳。`balloon-scroll-fade` は前半だけを待てばよい。
-- 先に要るもの: 働きの前提は満たした（`shell-balloon`）。列の順は `talk-fast-forward` の後（`shell_box.rs`・`user_break.rs`・emo-present の `balloon.rs` が重なる）。
-- 優先度の区分: A（開発者指示「未実装だった項目も、実装が必要な spec として今回の最終作成 spec に含めて」）。
-- 要件定義のモデル: Fable（箱の印の画像の引き先・手動で戻している最中の扱い・縦書きの矢印＝開発者に決めてもらう分かれ目が多い）。
-- 議題: 棚卸㉒の 3 件のまま。⑷（新）手動で戻している最中の時間切れを止めるか。
-- 見つけた穴・古くなった記述: コードの穴は無い。Constraints の行数（`viewbox.rs` 871・`layout.rs` 977）は今 460・502。
-
 ## 2026-10-10 `/kiro-discovery`（自前の既定バルーンと検体「どっとさくら」）からの申し送り
 
 - **議題を 1 つ足す＝オンラインの印を 1 枚の動く絵でも持てるようにする**。開発者の指示（2026-10-10「online0.png などのアニメは動画 webp などで実現する」）で、areka 自前の既定バルーン（`default-balloon-selfmade`）はオンラインの印を連番でなく 1 枚の動く WebP で持つ。正典は `onlinemarker.filename` の名前に 0 からの連番を足して読み、`onlinemarker.interval`（既定 500 ミリ秒・50 未満は不可）で切り替える。1 枚の動く絵（動く WebP・APNG）は areka の拡張になるので、決めること: 連番が 1 枚だけでその絵が動く絵のとき、こまの時間は絵の中の時間割りを使うか／`onlinemarker.interval` を書いたときどちらが勝つか／連番と動く絵が混ざったときの扱い。動く絵を読んで時刻どおりに回す仕組みは面の絵で着地済み（完了 `areka-P0-animated-image-playback`）。
@@ -181,3 +102,13 @@
 - `PositionedLine` に `ink_overhang`（インクの下端が行の矩形の下端より外にある量）と `ink_top_inset`（行の矩形の上端から字のインクの上端までの量）が増えた。どちらも横書きだけで、縦書きは 0。
 - 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
 - 見直しが要る論点: 送りの印（矢印）を出すかの判定と、印の位置の基準。寄せは送りの量（`block_offset`）に入るので、寄せた窓では最上行が少し上へずれている。
+
+## 2026-12-04 棚卸㊽の再測定（main 4e3bc523）
+- **前提の変化**: 前半の `balloon-scroll-arrows` は着地した（矢印のキーは `crates/areka-parsers/src/balloon/marker.rs`、印の絵の選びは emo-present の `balloon_marker.rs`〔`clickwait` の族もここ〕、矢印の絵は emo-text の `marker_surface.rs`、手動の送りは `scroll_marker.rs`）。入力は `crates/areka-input/src/` へ、`\!` の受け取り手の表は `crates/areka-runtime/src/consumer_ledger.rs` へ、`\![update…]` の受け口は `crates/areka/src/update/update_cue.rs` へ移った。`onlinemarker`・`sstpmarker`・`sstpmessage`・`balloonnum` のキーは今も読み手に無い。`bottom-row-text-clip` の寄せの論点は矢印の側の話で、本 spec の範囲には及ばない見込み。
+- **触るファイル**: 読み手の `balloon/marker.rs`（128）・`model.rs`（794）・`parse_tests.rs`（919）か新しいファイル、emo-present の `balloon_marker.rs`（400・族の表に行を足す）、emo-text の `marker_surface.rs`（430）・`state.rs`（719・`balloonnum`）と、数字と送り主の名前の字を描く新しいファイル（足すなら `lib.rs` の席）、受け取り手の表 `consumer_ledger.rs`（403）と一致の検査 `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`、通信の始まりと終わりの配線（本体の `update/` の `desk.rs`・`worker.rs` の見込み）、動く絵の印は `image_arm` の全コマの読みと時計、台帳 `assets.toml`。
+- **規模**: 8〜12（棚卸㉙の 7〜9 に、1 枚の動く絵のオンラインの印を時刻どおり回す分を足した）。
+- **先に要るもの**: 働きの前提は満たした（`balloon-scroll-arrows`・`balloon-webp-names`）。先頭ではない: 文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` → `text-typesetting` → `talk-fast-forward` の後。ファイルでも `talk-fast-forward`（`balloon_marker.rs`）・`text-typesetting`・`sstp-receive`（`consumer_ledger.rs`＝`\!` の名前を足す spec は互いに直列）と重なる。印を描く道と動く印の時計は v0.2.0 の改造（合成と描画の道・時刻）の中＝v0.2.0 の間は挟まない。SSP が `.webp` の名前の印を読むかを測ることと、実機の確かめが残る。
+- **優先度の区分**: A のまま（開発者の指示で起票）。
+- **要件定義のモデル**: Opus のまま。
+- **分割の案**: なし（棚卸㉙で切り出し済み）。
+- **見つけた穴・古くなった記述**: Problem の `arrow*` の行・Constraints の `viewbox.rs`／`layout.rs` の行は範囲の外（棚卸㉙の追記のとおり）。roadmap の spec の一覧（553 行目）は今も `arrow*` と手動スクロールを範囲に書き、依存は `areka-P0-shell-balloon` だけ。554 行目の `balloon-scroll-fade` の依存は `balloon-markers` のまま（正しくは着地済みの `balloon-scroll-arrows`）。927 行目の「印（矢印・オンライン・SSTP）と数字はまだ 1 つも出ない」は、矢印が出るようになったので古い。

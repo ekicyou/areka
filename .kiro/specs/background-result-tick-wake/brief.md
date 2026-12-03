@@ -75,18 +75,17 @@
 
 C（バグでない持ち越し。今の既定〔門は切〕では遅れは出ず、門を入れる前に片づけておくもの）。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- **前提の変化**: ✅ `compose-f16-precision` が `crates/areka-runtime/src/switch_assets.rs` の依頼に合成の色空間を足した（255 → 276 行・送る所は 146〜153 行の `std::thread::Builder` → `tx.send`・`Instant::now` は 180 行）。送る側の一覧は変わらない。✅ `shiori4-api` の受信のスレッド（`crates/areka-shiori-client/src/host_inbox.rs`）は結果を受け側の口へ渡すだけで、ECS の刻みで拾う結果は出さない＝対象でない。PR#533 で `multi-ghost-runtime` が版の外から v0.2.0 に入った。送る側の置き場は前回のまま＝`crates/areka-session/src/switch_copy.rs`（129 行）・`crates/areka-runtime/src/{switch_assets 276,change_cue 122,switch_cue 121,reload_cue 105}.rs`・更新の机 `crates/areka/src/update/{desk 739,worker 318}.rs`・`install/{desk 701,worker 458}.rs`。旗の見張り `tick_gate_config_producers_tests.rs` は 327 行・`AREKA_PRODUCERS` は 9 行。`tick_wake.rs` 358 行・`tick_gate.rs` 216 行。
-- **触るファイル**: 上の送る側のうち一覧で対象と決めたもの・MCP の受け口（本体の `mcp/mod.rs`・`crates/areka-mcp/src/server.rs`）・`tick_gate_config_producers_tests.rs`・旗の種類を足すなら wintf の `tick_wake.rs`。
-- **規模**: 6〜10 のまま。
-- **先に要るもの**: 働きの上では無い。
-- **同じウェーブに置けない相手**（v0.2.0）: `instant-to-interrupt-ticks`＝旗の形に関わらず `switch_assets.rs`（180 行の `Instant::now`）と本体の `install/worker.rs` を両方が触る（取る順は `instant-to-interrupt-ticks` → この spec のまま）。`multi-ghost-runtime`（`switch_copy.rs`・`switch_assets.rs` の照合が要る）。`tick-gate-adoption` とは同じ時に走らせず、その前に着地させる。`windows-rs-migration`（全部）。`ghost-call`（受け取り手を `change_cue.rs` に置くなら・この spec が `change_cue.rs` を対象にするなら重なる）。`shiori4-host-requests`・`shiori4-com-retire`・`element-clipping-option`・`seriko-trigger-lottery-gaps`・`bottom-row-text-clip`・`balloon-webp-names` とは重ならない。版の外は前回のまま（`mcp-shiori-query`・`mcp-user-response`・`check-script-arg-checks`・`makoto-reload-directives`・`extra-character-windows`・`mcp-reload`）。
-- **席**: `Cargo.lock` の席も emo-text の席も使わない。静かな机・長い負荷の走行・人の待ちは要らない。
-- **優先度の区分**: C（バグでない持ち越し・今の既定〔門は切〕では遅れは出ない）。
-- **要件定義のモデル**: Opus（今ある旗と、送る側で旗を立てる先例に乗る）。
-- **分割の案**: 無し。
-- **見つけた穴・古くなった記述**: Current State の `emo2_boot/` の道と行数、`AREKA_PRODUCERS`「今 7 行」（今は 9 行）が古い。「ほかの候補」に MCP の受け口・読み直しの知らせ（`reload_cue.rs`）・更新の机（`update/desk.rs`・`update/worker.rs`）が無い。
-
 ## 申し送り（instant-to-interrupt-ticks より）
 - **同じウェーブに置けない相手の記述が古い**: 上の「棚卸㊼の再測定」は `instant-to-interrupt-ticks` が `switch_assets.rs`（`Instant::now`）と本体の `install/worker.rs` を触るとしているが、その spec は要件の議論で範囲を刻みを起こす仕組み（wintf の `ecs/world/tick_wake.rs`）とその呼び手に絞り、どちらのファイルも触らずに着地した。重なりの判定は次の棚卸で測り直す。
 - **変わった口**: 刻みを起こす仕組みの口は `arm_deadline(dola::TimePoint)`・`arm_after(Duration)`・`take(dola::TimePoint)` になった（`EcsWorld::decide_tick` も `dola::TimePoint`）。旗を足すときは、この口と `tech.md` の「dola クレート依存」の節の決まり（dola の時刻の「今」は `dola::now()` からだけ読む）に合わせる。参照は `.kiro/specs/completed/instant-to-interrupt-ticks/design.md` の TickWake の節。
+
+## 2026-12-04 棚卸㊽の再測定（main 4e3bc523）
+- **前提の変化**: ✅ `instant-to-interrupt-ticks` が着地した（上の申し送り）。旗を立てる `tick_wake::mark(旗)` は変わらず、旗は `POINTER`〜`GRAPHICS` の 9 個（`tick_wake.rs` 354 行）。`switch_assets.rs`（180 行の `Instant::now`）と本体の `install/worker.rs` はあちらが触らずに残った＝あちらとの重なりは消え、働きの上で待つ相手も無い＝依存の木の先頭。
+- **送る側（今の場所）**: `crates/areka-session/src/switch_copy.rs` 129（58 行のスレッド → 61 行の送り）・`crates/areka-runtime/src/{switch_assets 276（146〜153 行）, change_cue 122（111 行）, switch_cue 121（108 行）, reload_cue 105（76 行）}.rs`・本体の `install/desk.rs` 701 の選ぶ画面のスレッド（289〜293 行の `spawn_pick`・`roots/desk.rs` も使う）・`install/worker.rs` 458（99・126・186 行）・`update/worker.rs` 318（307 行）・`update/desk.rs` 739 の kanade の返事（499 行の `try_recv`＝送る側は kanade の中なので、受ける側で立てるならここ）・MCP（送る口は `crates/areka-mcp/src/tools/bridge.rs` の `ToolRequest`。`areka-mcp` は wintf に依存しない＝送る側で立てるなら依存を足す〔`Cargo.lock` の席〕か、本体の `main.rs` 144 行の `all_entrances` から起こしの手を渡す〔`main.rs`〕）。見張り `tick_gate_config_producers_tests.rs` 327（`AREKA_PRODUCERS` 9 行）。旗を足すなら wintf の `tick_wake.rs`。
+- **規模**: 6〜10 のまま。
+- **先に要るもの**: 働きの上では無い。同じウェーブに置けない相手: `multi-ghost-runtime`（本体の `install/desk.rs`＝選ぶ画面の結果を対象にすると必ず・`update/desk.rs`＝受ける側で立てるとき・`main.rs`＝MCP の手を main から渡すとき。あちらは `GhostSlot` を読む 13 ファイルとしてこの 2 つを直す）・`tick-gate-adoption`（保留・この spec の後）・`ghost-call`（`change_cue.rs` を対象にするなら）・`windows-rs-migration`（全部）。`shiori4-com-retire` とは 0。`windows-rs-boundary-prep` とも 0（あちらの `Send`／`Sync` の数えが `tick_wake.rs` に及ばず、この spec が `Cargo.lock` を使わないかぎり）。
+- **席**: 使わない（MCP の送る口に wintf を足す形を選ぶと `Cargo.lock` の席を取る）。静かな机・長い負荷の走行・人の待ちは要らない。
+- **優先度の区分**: C（バグでない持ち越し・今の既定〔門は切〕では遅れは出ない）。
+- **要件定義のモデル**: Opus（今ある旗と、送る側で旗を立てる先例に乗る）。
+- **分割の案**: 無し。
+- **見つけた穴・古くなった記述**: Current State の `emo2_boot/` の道と行数、`AREKA_PRODUCERS`「今 7 行」（今は 9 行）、Existing Spec Touchpoints の `instant-to-interrupt-ticks`（据え置き）と `multi-ghost-runtime`（v0.1.0）が古い。MCP の送る口は `server.rs` でなく `tools/bridge.rs`。
