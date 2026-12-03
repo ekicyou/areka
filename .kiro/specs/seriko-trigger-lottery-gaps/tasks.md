@@ -215,7 +215,7 @@
   - _Dispatch: mechanical — 文案を設計が与える_
   - _Requirements: 1.5, 2.3, 6.3, 10.3, 11.1, 11.2, 11.3, 11.4, 11.5_
 
-- [ ] 8. 全体の確かめ
+- [x] 8. 全体の確かめ
   - seriko・emo-compose・runtime・本体の全テスト、clippy、整形を回す
   - 触った全ファイルが 1,000 行以下、コードのコメントに作業文書の番号が無い、`\b[番号]` などの逆斜線の逃がしがバイトで正しいことを確かめる
   - 完了の姿: 全部の検査が緑で、行数と文字の確かめの結果を記録に残している
@@ -247,3 +247,6 @@
 - 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` は alpha.webp の画素の食い違いで赤。この spec の前の `e576d40d7^` でも同じく赤（この spec の変更によらない）。main で直っているかを完了の棚卸で確かめる（5.1）
 - 表の差し替えは `stop_slot_kind`（古い表と今の面で記録して捨てる）→ 定義とスコープの状態 → `replace_*`（表と話す門だけ）→ `Rebased` → 面ごとに `on_surface_shown` と `refresh_replaced(at)`。`forget_slot_kind` は無くなった。期待値を引き直したのは `table_replacement_drops_trigger_state_and_rearms_at_the_request_time`（350→320・1350→1320）と `top_always_is_born_at_the_request_time_after_a_table_replacement`（1150→1120・1250→1220）。理由: 次の刻みでなく依頼の時刻で作り直す（5.2）
 - バルーンの腕（`SerikoReplace::Balloon` の `runonce` が依頼の時刻で鳴る・`stop_slot_kind(Slot::Balloon)` の停止の記録）には専用のテストが無い（シェルの腕と共通のコード。完了の棚卸で足すか決める）（5.2）
+- 【8 の確かめ】seriko 757・emo-compose 566・areka 本体 1291 の全テストが緑。areka-runtime は 1149 緑・2 赤で、赤は基準 `e576d40d7^` でも赤の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` だけ。clippy は seriko（既知 2 種を許可した形）と emo-compose が警告 0。runtime と本体は触ったファイルの `switch_tests.rs` に `type_complexity` が 2 件（226・312 行目、今回の差分の外で以前からある）。`cargo fmt --all -- --check` は緑（8）
+- 【8 の行数】基準からの差分にある .rs はすべて 1,000 行以下。大きい順に `looper.rs` 957・`parts.rs` 945・`actor.rs` 925・`switch_tests.rs` 869・`nesting_visible_tests.rs` 847（8）
+- 【8 の文字の確かめ】差分の追加行に作業文書の語（`.kiro`・spec 名・「要件」「タスク」・D 番号・R 番号）は 0 件。触ったファイルに 0x08 のバイトは 0 個で、`\b[`・`\s[` はすべて逆斜線（0x5C）＋文字（8）
