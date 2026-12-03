@@ -26,7 +26,7 @@
 ### This Spec Owns
 - `crates/areka-runtime/src/film_playback_e2e_tests.rs` の `alpha.webp` 2 番のコマの期待の値・その定数・`//!` の説明の該当行。
 - `crates/areka-emo-atlas/src/decode/image_arm_tests.rs` の `assert_px` の形（色の許しの引数を外す）と、その呼び出し全部・`//!` の「±1 を許す」の文。
-- `crates/areka-emo-atlas/src/testdata/animated/README.md` の `alpha.webp` の節の 1 番・2 番の行の色の値と、重ねる指定のコマの色の説明文（133 行目）。
+- `crates/areka-emo-atlas/src/testdata/animated/README.md` の `alpha.webp` の節の 1 番・2 番の行の色の値と、重ねる指定のコマの色の説明文（133 行目）、`basic.apng` の節の 66 行目「APNG の重ねるコマでは色のずれは出ない…」の文（消す）。
 - `.kiro/specs/film-e2e-overlay-rounding/research.md` の測定の記録（直す前の赤・読み手と合成の後の完全一致の値・判断の根拠）。
 
 ### Out of Boundary
@@ -34,7 +34,7 @@
 - `Cargo.toml`・`Cargo.lock`（一時的な戻しも含めて触らない）。
 - 検体のバイト列（`testdata/animated/*`・`areka-emo-compose/tests/fixtures/animated-playback/*`）と作り手 `gen_animated_samples.rs`。
 - `areka-emo-compose/tests/fixtures/animated-playback/README.md`（254 も「丸め」も書いていない）。
-- README の `alpha.webp` の節のうち色の値と 133 行目以外の記述（例: 1 番の行の「公開版 0.2.4 ではここに赤が残る」は前のコマの消し方の話で、重ねる指定のコマの色の話ではない。下の未決 1 を参照）。
+- README の `alpha.webp` の節のうち色の値と 133 行目以外の記述（例: 1 番の行の「公開版 0.2.4 ではここに赤が残る」は前のコマの消し方の話で、太字の画素が何を見張っているかの理由なので残す）。
 - 外のクレート（`image-webp`・`image`）の手直し・フォーク・`[patch]`。
 
 ### Allowed Dependencies
@@ -81,7 +81,7 @@ graph LR
 ### Modified Files
 - `crates/areka-runtime/src/film_playback_e2e_tests.rs` — `alpha.webp` 2 番の期待を 255 へ。定数 `BLUE_254`・`GREEN_254` とその `///` を消し、`GREEN` を足して `BLUE` を使い回す。`//!` 6 行目の値を (0,0,255)・(0,255,0) へ。
 - `crates/areka-emo-atlas/src/decode/image_arm_tests.rs` — `assert_px` から `tol` を外して完全一致だけにし、48 か所の呼び出しから許しの引数を消す。`//!` 4〜5 行目の「重ねる指定のコマの不透明な画素だけ色 ±1 を許す…」の文を消す。
-- `crates/areka-emo-atlas/src/testdata/animated/README.md` — `alpha.webp` の節の 1 番・2 番の行の 254 を 255 へ。133 行目を式の根拠の文へ。
+- `crates/areka-emo-atlas/src/testdata/animated/README.md` — `alpha.webp` の節の 1 番・2 番の行の 254 を 255 へ。133 行目を式の根拠の文へ。`basic.apng` の節の 66 行目の「色のずれは出ない」の文を消す。
 - `.kiro/specs/film-e2e-overlay-rounding/research.md` — 直す前の赤と、直した後の緑の記録を足す（実装の段）。
 
 新しいファイルは作らない。
@@ -163,7 +163,8 @@ fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], what: &str) {
 
 ### ReadmeTable（`testdata/animated/README.md`）
 
-- 130 行目（1 番）: `(4,1)・(5,1)・(7,7) 緑 (0,254,0,255)` → `(0,255,0,255)`。同じ行の「公開版 0.2.4 ではここに赤が残る」には触らない（未決 1）。
+- 66 行目（`basic.apng` の節）の「APNG の重ねるコマでは色のずれは出ない（緑・青とも 255 のまま）。」を消す。WebP の側の「ずれ」と対にした文で、直した後は無い「ずれ」を匂わせる経緯の名残になる。値は表に 255 で書いてある。
+- 130 行目（1 番）: `(4,1)・(5,1)・(7,7) 緑 (0,254,0,255)` → `(0,255,0,255)`。同じ行の「公開版 0.2.4 ではここに赤が残る」は残す（太字の画素が見張る退行の理由）。
 - 131 行目（2 番）: 青 `(0,0,254,255)` → `(0,0,255,255)`・緑 `(0,254,0,255)` → `(0,255,0,255)`。
 - 133 行目を次の文に替える（前の値・版の経緯は書かない・3.4）:
 
@@ -172,14 +173,15 @@ fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], what: &str) {
 ### ResearchLog（`research.md`）
 
 - 実装の段で、直す前に結合テスト 2 本を単独で回した赤の文と値を記録する（4.2）。
-- 直した後に 3 クレートのテストが緑だったことと、兄弟テストが ±0 で緑＝読み手が 255 を返していることを記録する（1.1）。合成の後の値は直す前の赤の文が完全一致の値（255）を出している。1 番のコマ（待ち時間 0）は合成の後に出ないので、合成の後の記録は 2 番だけになる。
+- 直した後に 3 クレートのテストが緑だったことを記録する。
+- 決め手の画素ごとの表（番・座標・読み手の値・合成の後の値）を数で書く（1.1）。読み手の値は兄弟テストが ±0 で緑だった画素の値、合成の後の値は直す前の赤の文の値（と直した後の緑）。1 番のコマ（待ち時間 0）は合成の後に出ないので、その欄は「出ないコマなので測れない」と明記する。次の版上げで比べる基準にする。
 
 ## 実装の手順
 
 1. 直す前に `cargo test -p areka-runtime --lib film_playback_e2e` を回し、2 本の赤の文と値を `research.md` に記録する（4.2・1.1）。
 2. 上の 3 ファイルを直す（3.1〜3.6）。
 3. `cargo test -p areka-emo-atlas`・`cargo test -p areka-emo-compose`・`cargo test -p areka-runtime` を回して緑を確かめる（4.5・4.1 の手前）。全体テスト（4.1）は `/kiro-complete` の 1 回で確かめる。
-4. 結果を `research.md` に記録する（1.1・1.5）。`git status` で製品のコード・`Cargo.toml`・`Cargo.lock`・検体に差分が無いことを確かめる（1.4・4.4）。
+4. 結果を `research.md` に記録する（1.1・1.5）。決め手の画素ごとの表（番・座標・読み手の値・合成の後の値・1 番の合成の後は「出ないコマなので測れない」）を数で書く。`git status` で製品のコード・`Cargo.toml`・`Cargo.lock`・検体に差分が無いことを確かめる（1.4・4.4）。
 
 ## Error Handling
 
@@ -193,7 +195,8 @@ fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], what: &str) {
 - **見張りとしての確かめ（4.3）**: 期待の値を 1 か所 254 に戻すと赤になり、赤の文に実際の値が出ることは、直す前の赤（逆向きの同じ状況）で確かめ済みとし、別のテストは足さない。
 - **回さないもの**: `d6673bea7` の前の組み直し（Non-Goals）。
 
-## 未決（設計の討議で決める）
+## 設計の討議で決めたこと（2026-12-04・全部推奨案で確定）
 
-1. **README 130 行目の「公開版 0.2.4 ではここに赤が残る」**: 前のコマの消し方の版の違いの記述で、重ねる指定のコマの色の話ではない。要件 3.4 の「版の違いの経緯は書かない」が色の説明に限るのか、`alpha.webp` の表全体に及ぶのかで、消すかどうかが分かれる。**仮定**: 色の説明に限ると読み、触らない。
-2. **README 66 行目（`basic.apng` の節）の「APNG の重ねるコマでは色のずれは出ない（緑・青とも 255 のまま）」**: WebP の側の「ずれ」と対にした文で、直した後も事実としては正しいが、対になる相手が無くなる。**仮定**: 正しい文なので触らない（要件 3.4 の範囲は `alpha.webp` の節）。
+1. README 130 行目の「公開版 0.2.4 ではここに赤が残る」は残す（前のコマの消し方の話で、太字の画素が見張る退行の理由）。
+2. README 66 行目（`basic.apng` の節）の「APNG の重ねるコマでは色のずれは出ない…」は消す（無い「ずれ」を匂わせる経緯の名残）。
+3. `research.md` に決め手の画素ごとの表（番・座標・読み手の値・合成の後の値）を数で書き、1 番の合成の後は「出ないコマなので測れない」と明記する。
