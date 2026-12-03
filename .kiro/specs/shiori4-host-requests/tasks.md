@@ -229,7 +229,7 @@
   - _Requirements: 1.1, 2.1, 2.7, 3.4, 5.1, 9.2, 9.3, 10.3, 11.2_
 
 - [ ] 8. 全体の検証
-- [ ] 8.1 筋書きを横断する約束を確かめる
+- [x] 8.1 筋書きを横断する約束を確かめる
   - 4〜5 の筋書きの全部で、`Tag` ごとの `OnHostComplete` の数がちょうど 1 で、`Tag` の無い post には出ないことを横断の試験で確かめる
   - post の NOTIFY・`OnHostComplete`・SEND の翻訳・NOTIFY の応答の翻訳の 4 つのヘッダを横断で確かめる
   - post の各行方（受け付けた・不正・捨てた・始めた・結果）の記録が `Command` と `tagged` を載せ、本文・値・`Tag` の値が info 以上に出ないことを `log-capture-kit` の捕捉で確かめる。post の SEND の割り込みで `OnBalloonBreak` が出ないことも確かめる
@@ -261,3 +261,4 @@
 - `areka-ghost` の `--test ghost` の shiori4 の e2e は、i686 の helper・x64 の helper（`--target x86_64-pc-windows-msvc`）・i686 の試験用 v4 DLL を先に建てる。SHIORI の読み直しとゴーストの切り替えは GhostRuntime を降ろして起こし直し、`spawn_kanade_translating` が `State::initial()` を作る（`areka-session` の `ghost_switch_reload_tests` で固定）。
 - 試験用 v4 DLL は `OnHostComplete` を受けると全ヘッダを `Name: value` を ` | ` でつないだ info の 1 行（`shiori_v4: host complete ...`）で log へ写す。x64 の `areka-shiori-host` の試験は旧の試験用 DLL（`cargo build -p areka-shiori-testdll`）を先に建てる。
 - 試験用 v4 DLL は NOTIFY を `notify` で受けて `shiori_v4: notify <ID> dir=<dir>` を log へ残す（終了の `OnClose` NOTIFY の到着を E2E が見るため）。`areka-shiori-client` の `helper_env_e2e` は i686 の旧の試験用 DLL（`cargo build -p areka-shiori-testdll --target i686-pc-windows-msvc`）が先に要る。
+- 横断の試験で、`sstp_send_started`・`sstp_notify_sent`・`sstp_notify_talk`・`sstp_notify_invalid`・`wait_queue_pushed`・`wait_queue_started` に `command`・`tagged` を足した（`Waiting` に記録だけの欄 `command`・`tagged`）。`wait_queue_purged` は設計どおり理由と件数だけ。本文の確かめは既存の台本の履歴（`areka::log::script`、全トークの本文を info で残す）を除く。完了時に design.md の Monitoring へ「purged は件数だけ・post ごとの追跡は pushed と decided で」と、台本の履歴が範囲外であることを足す。

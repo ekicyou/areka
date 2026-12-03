@@ -108,6 +108,8 @@ pub(super) fn on_complete_reply(
                     strict: false,
                     source: ScriptSource::Event(source),
                     translate: true,
+                    command: "",
+                    tagged: false,
                     ticket: None,
                 });
             } else {

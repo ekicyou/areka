@@ -20,6 +20,10 @@ pub(crate) struct Waiting {
     pub source: ScriptSource,
     /// 取り出した時に翻訳へ通すか。
     pub translate: bool,
+    /// post の `Command`（記録用・post でない台本は空）。
+    pub command: &'static str,
+    /// post に `Tag` が在ったか（記録用・答えを決めた NOTIFY の応答でも元の post のまま）。
+    pub tagged: bool,
     pub ticket: Option<PostTicket>,
 }
 
@@ -32,8 +36,9 @@ pub(crate) struct WaitQueue {
 impl WaitQueue {
     /// 列の最後へ入れる。
     pub(crate) fn push(&mut self, waiting: Waiting) {
+        let (command, tagged) = (waiting.command, waiting.tagged);
         self.entries.push_back(waiting);
-        tracing::info!(target: "kanade", event = "wait_queue_pushed", len = self.entries.len(), "待つ台本を列に置いた");
+        tracing::info!(target: "kanade", event = "wait_queue_pushed", command, tagged, len = self.entries.len(), "待つ台本を列に置いた");
     }
 
     /// 全部捨て、捨てた台本の控えを入れた順に返す。
@@ -69,7 +74,7 @@ pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource
     if let Some(ticket) = waiting.ticket {
         state.completes.playing = Some((talk_id, ticket));
     }
-    tracing::info!(target: "kanade", event = "wait_queue_started", talk_id = talk_id.0, remaining = state.waits.entries.len(), "列の先頭を新しいトークとして始める");
+    tracing::info!(target: "kanade", event = "wait_queue_started", command = waiting.command, tagged = waiting.tagged, talk_id = talk_id.0, remaining = state.waits.entries.len(), "列の先頭を新しいトークとして始める");
     let actions = if waiting.translate && !waiting.script.is_empty() {
         translate::defer(
             state,

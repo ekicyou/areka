@@ -94,6 +94,8 @@ fn nobreak_send_in_a_live_phase_is_queued_without_breaking_the_talk() {
                 strict: false,
                 source: ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE),
                 translate: true,
+                command: "",
+                tagged: false,
                 ticket: None,
             });
             let (state, actions) = step(
@@ -131,6 +133,8 @@ fn nobreak_send_in_a_live_phase_is_queued_without_breaking_the_talk() {
                     strict: true,
                     source: ScriptSource::SstpSend(POST_ORIGIN),
                     translate: true,
+                    command: "SEND",
+                    tagged,
                     ticket: tagged.then(ticket),
                 },
                 "{label}"

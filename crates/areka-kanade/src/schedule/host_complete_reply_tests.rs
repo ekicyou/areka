@@ -66,6 +66,8 @@ fn returned_script_joins_the_queue_without_replacing_the_current_talk() {
             strict: false,
             source: ScriptSource::Event(sent_source()),
             translate: true,
+            command: "",
+            tagged: false,
             ticket: None,
         }]
     );

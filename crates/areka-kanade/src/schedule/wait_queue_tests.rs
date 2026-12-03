@@ -29,6 +29,8 @@ fn waiting(script: &str, ticket: Option<PostTicket>) -> Waiting {
         strict: false,
         source: ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE),
         translate: false,
+        command: "SEND",
+        tagged: ticket.is_some(),
         ticket,
     }
 }

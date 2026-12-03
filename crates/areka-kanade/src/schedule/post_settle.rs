@@ -193,3 +193,7 @@ mod order_tests;
 #[cfg(test)]
 #[path = "post_settle_shutdown_tests.rs"]
 mod shutdown_tests;
+
+#[cfg(test)]
+#[path = "post_settle_invariant_tests.rs"]
+mod invariant_tests;

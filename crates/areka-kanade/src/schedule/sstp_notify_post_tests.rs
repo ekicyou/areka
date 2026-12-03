@@ -244,6 +244,8 @@ fn nobreak_reply_script_is_queued_with_the_lowered_origin() {
                 strict: false,
                 source: ScriptSource::Event(sent_event()),
                 translate: !notranslate,
+                command: "NOTIFY",
+                tagged: true,
                 ticket: None,
             }],
             "{level:?}"

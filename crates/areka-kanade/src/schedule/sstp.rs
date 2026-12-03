@@ -135,7 +135,7 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
         super::start_talk(&mut state, SEND_ORIGIN, script.clone(), ask.origin.origin);
     mark_strict(&mut start, ask.strict);
     mark_sender(&mut start, &ask.sender);
-    tracing::info!(target: "kanade", event = "sstp_send_started", talk_id = talk_id.0, strict = ?ask.strict, "外からの台本を新しいトークとして始める");
+    tracing::info!(target: "kanade", event = "sstp_send_started", command = "SEND", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, "外からの台本を新しいトークとして始める");
     if let Some(ticket) = ask.ticket {
         state.completes.playing = Some((talk_id, ticket));
     }
@@ -166,6 +166,8 @@ fn queue_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Act
         strict: ask.strict == Some(true),
         source: ScriptSource::SstpSend(ask.origin),
         translate: !ask.notranslate,
+        command: "SEND",
+        tagged: ask.ticket.is_some(),
         ticket: ask.ticket,
     });
     (state, Vec::new())
@@ -226,13 +228,13 @@ pub(super) fn on_notify(
         return (state, Vec::new());
     }
     if let Err(error) = crate::sstp::validate_notify(&event, &references) {
-        tracing::warn!(target: "kanade", event = "sstp_notify_invalid", error = ?error, name = ?event, reference_count = references.len(), "外から頼まれたイベントの名前か Reference が検査を破っている——送らない");
+        tracing::warn!(target: "kanade", event = "sstp_notify_invalid", command = "NOTIFY", tagged = ask.ticket.is_some(), error = ?error, name = ?event, reference_count = references.len(), "外から頼まれたイベントの名前か Reference が検査を破っている——送らない");
         if let Some(ticket) = ask.ticket {
             state.completes.decide(ticket, PostResult::Invalid);
         }
         return (state, Vec::new());
     }
-    tracing::debug!(target: "kanade", event = "sstp_notify_sent", name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
+    tracing::debug!(target: "kanade", event = "sstp_notify_sent", command = "NOTIFY", tagged = ask.ticket.is_some(), name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
     let call = events::sstp_notify(event, references, ask.origin, &state.snapshot());
     let ShioriCall::Get { id, references, .. } = &call else {
         unreachable!("events::sstp_notify は GET を組む")
@@ -283,6 +285,8 @@ pub(super) fn on_notify_reply(
                 strict: ask.strict == Some(true),
                 source: ScriptSource::Event(source),
                 translate: !ask.notranslate,
+                command: "NOTIFY",
+                tagged: ask.ticket.is_some(),
                 ticket: None,
             });
             (state, Vec::new())
@@ -293,7 +297,7 @@ pub(super) fn on_notify_reply(
                 super::start_talk(&mut state, NOTIFY_ORIGIN, script, ask.origin.origin);
             mark_strict(&mut start, ask.strict);
             mark_sender(&mut start, &ask.sender);
-            tracing::info!(target: "kanade", event = "sstp_notify_talk", talk_id = talk_id.0, strict = ?ask.strict, "外から頼まれたイベントの台本を新しいトークとして始める");
+            tracing::info!(target: "kanade", event = "sstp_notify_talk", command = "NOTIFY", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, "外から頼まれたイベントの台本を新しいトークとして始める");
             if ask.notranslate {
                 state.completes.no_translate = Some(talk_id);
             }
@@ -322,3 +326,7 @@ mod post_tests;
 #[cfg(test)]
 #[path = "sstp_notify_post_tests.rs"]
 mod notify_post_tests;
+
+#[cfg(test)]
+#[path = "sstp_origin_invariant_tests.rs"]
+mod origin_invariant_tests;
