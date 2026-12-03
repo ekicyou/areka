@@ -3474,8 +3474,8 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- image-webp 0.2.5
 - fdeflate 0.3.7
+- image-webp 0.2.5
 - image 0.25.10
 
 ```
