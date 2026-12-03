@@ -1,123 +1,123 @@
 //! parts の子: 親が先の部品の走査・欄を 1 つ外す関数。
 
-use areka_emo_compose::{
-    BindSet, Cell, FilmId, ImportFrame, ImportKey, PartKey, PatternFrame, PatternState,
-};
+use std::collections::BTreeSet;
+
+use areka_emo_compose::{BindSet, FilmId, ImportKey, NestTable, PartKey, PatternState};
 
 use super::Phase;
 use crate::table::AnimationTable;
 
-/// 部品の欄・動く絵の子の欄・取り込んだ絵の子の欄のうち、`keep(部品, animation の番号)` が偽のものを
-/// 外す（サーフェスを指すコマ・取り込んだ絵のコマ・「消えている」・子の絵を残す。欄 1 つを外す口が
-/// 無いので、全部を消して残すものを置き直す）。
-pub(super) fn retain_cells(pattern: &mut PatternState, keep: impl Fn(PartKey, u32) -> bool) {
-    enum Kept {
-        Frame(PatternFrame),
-        Imported(ImportFrame),
-        Blank,
-        Picture(u32),
-    }
-    let kept: Vec<(PartKey, u32, Kept)> = pattern
-        .cells()
-        .filter_map(|(key, id, cell)| {
-            let key = key.filter(|&key| keep(key, id))?;
-            let cell = match cell {
-                Cell::Frame(f) => Kept::Frame(f.clone()),
-                Cell::Blank => Kept::Blank,
-                Cell::Imported(f) => Kept::Imported(f),
-                Cell::Picture(picture) => Kept::Picture(picture),
-                Cell::Rest => return None,
-            };
-            Some((key, id, cell))
-        })
-        .collect();
-    pattern.clear_parts();
-    for (key, id, cell) in kept {
-        match (key, cell) {
-            (PartKey::Surface(p), Kept::Frame(f)) => pattern.set_part(p, id, f),
-            (PartKey::Surface(p), Kept::Imported(f)) => pattern.set_part_import(p, id, f),
-            (PartKey::Surface(p), Kept::Blank) => pattern.set_part_blank(p, id),
-            (PartKey::Film(film), Kept::Picture(picture)) => pattern.set_film(film, picture),
-            (PartKey::Import(key), Kept::Picture(picture)) => {
-                pattern.set_import_child(key, picture)
-            }
-            // `cells` は子の欄を絵としてだけ、部品の欄を絵以外としてだけ返す。
-            (PartKey::Surface(_), Kept::Picture(_))
-            | (
-                PartKey::Film(_) | PartKey::Import(_),
-                Kept::Frame(_) | Kept::Imported(_) | Kept::Blank,
-            ) => {}
+/// 部品の走査の作業用の入れ物（刻みごとの確保を避けて使い回す）。
+#[derive(Default)]
+pub(super) struct WalkScratch {
+    /// 見える部品（走査の終わりに昇順）。
+    pub(super) visible: Vec<u32>,
+    /// 見える動く絵の子（昇順）。
+    pub(super) films: Vec<FilmId>,
+    /// 見える取り込んだ絵の子（昇順）。
+    pub(super) imports: Vec<ImportKey>,
+    /// 見えると分かった部品（評価済みと未評価の両方）。
+    known: BTreeSet<u32>,
+    /// 見えると分かった未評価の部品（番号の昇順に取り出す）。
+    pending: BTreeSet<u32>,
+    /// element定義の子をたどる積み。
+    stack: Vec<u32>,
+    /// 最後の走査で `edges_from` を呼んだ回数。
+    #[cfg(test)]
+    pub(super) edge_calls: usize,
+}
+
+/// `target` と、その element定義の子を推移的に「見えると分かった」に入れる（一番上と既知の部品は入れない）。
+fn know(
+    nest: &NestTable,
+    top: u32,
+    target: u32,
+    known: &mut BTreeSet<u32>,
+    pending: &mut BTreeSet<u32>,
+    stack: &mut Vec<u32>,
+) {
+    stack.push(target);
+    while let Some(part) = stack.pop() {
+        if part == top || !known.insert(part) {
+            continue;
+        }
+        pending.insert(part);
+        if let Some(parts) = nest.parts(part) {
+            stack.extend_from_slice(&parts.children);
         }
     }
 }
 
-/// 部品の欄を空にし、見える部品が増えなくなるまで［求める → 未評価を番号の昇順に 1 段目の `step`］を
-/// 回す。評価済みの集合は増えるだけなので必ず止まる。
+/// 部品の欄を空にし、親を評価してからその欄で子への辺をたどる 1 回の走査で作り直す。
 ///
-/// 表に `runonce`・`periodic`・`talk` が在るときだけ、ここで 2 段目へ進む: 見えると決まった部品のうち、この評価で
-/// まだ判定していないものに 2 段目の `step` を回す。再生が始まったら（そのコマが別の部品を見せうる
-/// ので）1 段目へ戻り、新しく見えた部品を評価してから、その部品を判定する＝同じ評価のうちに子まで
-/// 出る。部品 1 つを 2 度判定しない（判定済みの集合も増えるだけなので必ず止まる）。1 段目の評価を
-/// 受けただけで見えると決まらなかった部品は、2 段目に来ない。
+/// 一番上の欄から辺の先を数え、見えると分かった未評価の部品のうち番号の最も小さいものから 1 つずつ
+/// 1 段目の `step` を回す。表に `runonce`・`periodic`・`talk` が在れば、続けてその部品に 2 段目の `step`
+/// を回す（構えてあった部品は呼び手が素通しする）。その後でその部品の評価を終えた欄から辺の先を数える
+/// ＝親のコマが置き換えた先は数えず、評価もしない。element定義の子は親が見えると分かった時に推移的に
+/// 入れる（親のコマに依らない）。各面の辺は 1 度だけ数える。
 ///
-/// 次に、同じ刻みの後の回で見えなくなった部品（着せ替えのコマが pattern0 を置き換えた先など）の
-/// コマを欄から外す。見えない部品の辺は `visible_parts` がたどらないので、外しても `visible` は
-/// 変わらない（部品の欄の番号は `visible` に含まれる）。最後に、一番上と
-/// 見える部品に置かれた動く絵の子を番号の昇順に、続けて見えている着せ替えの中の取り込んだ絵の子を
-/// 昇順に 1 段目の `step` へ渡す（子は element を持たないので見える部品を増やさない）。終わったとき
-/// `visible`・`films`・`imports` は今の絵の見える部品・見える子。
-#[allow(clippy::too_many_arguments)]
+/// 最後に、一番上と見える部品に置かれた動く絵の子を番号の昇順に、続けて見えている着せ替えの中の
+/// 取り込んだ絵の子を昇順に 1 段目の `step` へ渡す（子は element を持たないので見える部品を増やさない）。
+/// 終わったとき `scratch` の `visible`・`films`・`imports` は今の絵の見える部品・見える子。
 pub(super) fn rebuild(
     table: &AnimationTable,
     surface_id: u32,
     binds: &BindSet,
     pattern: &mut PatternState,
-    visible: &mut Vec<u32>,
-    evaluated: &mut Vec<u32>,
-    films: &mut Vec<FilmId>,
-    imports: &mut Vec<ImportKey>,
-    mut step: impl FnMut(Phase, PartKey, &mut PatternState) -> bool,
+    scratch: &mut WalkScratch,
+    mut step: impl FnMut(Phase, PartKey, &mut PatternState),
 ) {
     pattern.clear_parts();
-    evaluated.clear();
     let nest = table.nest_table();
-    // この評価で 2 段目を済ませた部品（昇順）。
-    let mut judged: Vec<u32> = Vec::new();
-    loop {
-        nest.visible_parts(surface_id, binds, pattern, visible);
-        let mut added = false;
-        for &part in visible.iter() {
-            let Err(at) = evaluated.binary_search(&part) else {
-                continue;
-            };
-            evaluated.insert(at, part);
-            added = true;
-            step(Phase::Evaluate, PartKey::Surface(part), pattern);
-        }
-        if added {
-            continue;
-        }
-        if !table.has_triggers() {
-            break;
-        }
-        let mut started = false;
-        for &part in visible.iter() {
-            let Err(at) = judged.binary_search(&part) else {
-                continue;
-            };
-            judged.insert(at, part);
-            started |= step(Phase::Trigger, PartKey::Surface(part), pattern);
-        }
-        if !started {
-            break;
-        }
+    let has_triggers = table.has_triggers();
+    scratch.known.clear();
+    scratch.pending.clear();
+    #[cfg(test)]
+    {
+        scratch.edge_calls = 0;
     }
-
-    if evaluated.len() > visible.len() {
-        retain_cells(pattern, |key, _| match key {
-            PartKey::Surface(p) => visible.binary_search(&p).is_ok(),
-            PartKey::Film(_) | PartKey::Import(_) => false,
+    let mut surface = surface_id;
+    loop {
+        #[cfg(test)]
+        {
+            scratch.edge_calls += 1;
+        }
+        nest.edges_from(surface, surface_id, binds, pattern, |target, _| {
+            know(
+                nest,
+                surface_id,
+                target,
+                &mut scratch.known,
+                &mut scratch.pending,
+                &mut scratch.stack,
+            )
         });
+        let Some(part) = scratch.pending.pop_first() else {
+            break;
+        };
+        step(Phase::Evaluate, PartKey::Surface(part), pattern);
+        if has_triggers {
+            step(Phase::Trigger, PartKey::Surface(part), pattern);
+        }
+        surface = part;
+    }
+    let WalkScratch {
+        visible,
+        films,
+        imports,
+        known,
+        ..
+    } = scratch;
+    visible.clear();
+    visible.extend(known.iter().copied());
+    #[cfg(test)]
+    {
+        let mut expected = Vec::new();
+        nest.visible_parts(surface_id, binds, pattern, &mut expected);
+        assert_eq!(
+            *visible, expected,
+            "走査で見えると分かった部品と、終えた欄の見える部品が食い違う"
+        );
     }
 
     nest.visible_films(surface_id, visible, films);
@@ -130,9 +130,7 @@ pub(super) fn rebuild(
     }
 }
 
-/// 部品 `part` の animation `id` の欄を「載っていない」へ戻す（載っていなければ何もしない）。
+/// 部品 `part` の animation `id` の欄を「載っていない」へ戻す（載っていなければ何もしない・ほかの欄は写さない）。
 pub(super) fn unwrite(pattern: &mut PatternState, part: PartKey, id: u32) {
-    if pattern.cell(Some(part), id) != Cell::Rest {
-        retain_cells(pattern, |key, cell_id| (key, cell_id) != (part, id));
-    }
+    pattern.remove_cell(Some(part), id);
 }

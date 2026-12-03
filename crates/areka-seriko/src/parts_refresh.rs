@@ -51,10 +51,7 @@ impl PartClocks {
         let PartClocks {
             clocks,
             warned_negative,
-            visible,
-            films,
-            imports,
-            evaluated,
+            walk,
             order,
         } = self;
         let container = clocks
@@ -107,7 +104,7 @@ impl PartClocks {
             if let Phase::Trigger = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if !judged_late {
-                    return false;
+                    return;
                 }
                 let who = (scope, slot, part);
                 let mut heads = Vec::new();
@@ -141,7 +138,7 @@ impl PartClocks {
                         put(clocks, pattern, part, anim, now);
                     }
                 }
-                return true;
+                return;
             }
             sort_by_id(anims, order);
             // 構えてあった部品の 3 語も刻みと同じく、出来事の時刻まで働きのコマと時刻の順に揃えて判定し、
@@ -197,12 +194,9 @@ impl PartClocks {
                     put(clocks, pattern, part, anim, now);
                 }
             }
-            false
         };
-        rebuild(
-            table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
-        );
-        drop_unseen_transient(container, table, scope, slot, visible, films, imports);
+        rebuild(table, surface_id, binds, pattern, walk, step);
+        drop_unseen_transient(container, table, scope, slot, walk);
         if entered {
             container.evaluated_at = Some(at);
         }

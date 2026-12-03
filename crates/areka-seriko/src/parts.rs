@@ -15,11 +15,11 @@
 //! 取り込んだ絵の子の時計は、評価のとき見えていなければ捨てる（次に見えたら頭から）。面が隠れたときは
 //! [`PartClocks::drop_hidden`] で入れ物 1 つのそれらを全部捨てる。ほかの終わりなしの時計は捨てない。
 //!
-//! `runonce`・`periodic`・`talk` も抽選せず乱数も引かない。評価は 2 段: 2 段目が「見えると決まった
-//! 部品」に引き金の状態（[`Armed`]）を構えて判定し、構えてあった（前の評価の終わりに見えていた）
+//! `runonce`・`periodic`・`talk` も抽選せず乱数も引かない。評価は 2 段: 新しく見えた部品はその 1 段目の
+//! 直後に 2 段目が引き金の状態（[`Armed`]）を構えて判定し、構えてあった（前の評価の終わりに見えていた）
 //! 部品は 1 段目が、働きのコマと開始の時刻の順に揃えて判定する（[`fire_part_triggers`]・遅れた
-//! 刻みでも止めや周を落とさない・一番上と同じ形）。鳴った再生のコマが別の部品を見せたら 1 段目へ
-//! 戻り、同じ刻みのうちに子のコマまで出す。見えなくなった部品の 3 語の時計と引き金の状態は捨てる
+//! 刻みでも止めや周を落とさない・一番上と同じ形）。部品の評価を終えた欄から子への辺をたどるので、
+//! 鳴った再生のコマが見せた部品も同じ刻みのうちに出る。見えなくなった部品の 3 語の時計と引き金の状態は捨てる
 //! （再び見えた刻みが新しい起点で、途中のコマから始まらない）。窓が閉じたら 3 語の時計は残して
 //! 引き金の状態を隠す。表に 3 語が無ければ 2 段目は呼ばず、引き金の状態は生まれない。部品は文字の
 //! 数えを持たない: `talk` は、刻みが渡す面の文字の窓を一番上と同じ判定に掛けて鳴る（後から見えた
@@ -36,7 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU32;
 
-use areka_emo_compose::{BindSet, FilmId, ImportKey, PartKey, PatternState};
+use areka_emo_compose::{BindSet, FilmId, PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
@@ -65,7 +65,7 @@ use part_calls::{place, run_part_calls};
 
 #[path = "parts_walk.rs"]
 mod part_walk;
-use part_walk::{rebuild, unwrite};
+use part_walk::{WalkScratch, rebuild, unwrite};
 
 /// animation 1 本の時計。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,14 +149,8 @@ pub(crate) struct PartClocks {
     /// `-1` 以外の負の番号の `warn!` を (スコープ, 面の種類, 部品, animation の番号) ごとに初回だけ
     /// 出した記録。
     warned_negative: HashSet<(ActorKey, Slot, ClockKey)>,
-    /// `visible_parts` の作業用の列（刻みごとの確保を避けて使い回す）。
-    visible: Vec<u32>,
-    /// `visible_films` の作業用の列（使い回す）。
-    films: Vec<FilmId>,
-    /// `visible_imports` の作業用の列（使い回す）。
-    imports: Vec<ImportKey>,
-    /// その刻みで評価した部品の番号（昇順・使い回す）。
-    evaluated: Vec<u32>,
+    /// 部品の走査の作業用の列（使い回す）。
+    walk: WalkScratch,
     /// 部品 1 つの animation を番号の昇順に回すための添字の列（使い回す）。
     order: Vec<usize>,
 }
@@ -355,22 +349,20 @@ fn always_start(
     Some(at)
 }
 
-/// 回数つきの時計・3 語の時計・取り込んだ絵の子の時計のうち、今の絵（見える部品 `visible`・見える子
-/// `films`・`imports`）に見えていないものを捨てる（次に見えたら頭から）。見えなくなった部品の引き金の状態も捨てる
+/// 回数つきの時計・3 語の時計・取り込んだ絵の子の時計のうち、今の絵（走査の答えの見える部品・見える子）に
+/// 見えていないものを捨てる（次に見えたら頭から）。見えなくなった部品の引き金の状態も捨てる
 /// （再び見えた刻みが新しい起点）。
 fn drop_unseen_transient(
     container: &mut Container,
     table: &AnimationTable,
     scope: &ActorKey,
     slot: Slot,
-    visible: &[u32],
-    films: &[FilmId],
-    imports: &[ImportKey],
+    walk: &WalkScratch,
 ) {
     let seen = |part: PartKey| match part {
-        PartKey::Surface(id) => visible.binary_search(&id).is_ok(),
-        PartKey::Film(film) => films.binary_search(&film).is_ok(),
-        PartKey::Import(key) => imports.binary_search(&key).is_ok(),
+        PartKey::Surface(id) => walk.visible.binary_search(&id).is_ok(),
+        PartKey::Film(film) => walk.films.binary_search(&film).is_ok(),
+        PartKey::Import(key) => walk.imports.binary_search(&key).is_ok(),
     };
     drop_transient_where(
         &mut container.clocks,
@@ -421,7 +413,7 @@ enum Phase {
     /// 動く絵の子に 1 回ずつ）。
     Evaluate,
     /// 2 段目: 見えると決まった部品を構え、`runonce`・`periodic`・`talk` を判定する（新しく見えた
-    /// 部品だけ）。再生が始まったら真。
+    /// 部品だけ・その部品の 1 段目の直後）。
     Trigger,
 }
 
@@ -545,10 +537,7 @@ impl PartClocks {
         let PartClocks {
             clocks,
             warned_negative,
-            visible,
-            films,
-            imports,
-            evaluated,
+            walk,
             order,
         } = self;
         // 名前を写すのは初めて見たスコープのときだけ（毎刻みの写しを避ける・型の doc を見よ）。
@@ -576,7 +565,7 @@ impl PartClocks {
             if let Phase::Trigger = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if armed.contains_key(&part) {
-                    return false;
+                    return;
                 }
                 let who = (scope, slot, part);
                 let Some((heads, outcome)) = judge_part(
@@ -592,7 +581,7 @@ impl PartClocks {
                     pick,
                     history,
                 ) else {
-                    return false;
+                    return;
                 };
                 shift = shift.then(outcome);
                 for anim in heads {
@@ -611,7 +600,7 @@ impl PartClocks {
                         history,
                     );
                 }
-                return true;
+                return;
             }
             sort_by_id(anims, order);
             // 着せ替えの種類で有効でないものは抽選せず、時計を消す。
@@ -718,14 +707,11 @@ impl PartClocks {
                     );
                 }
             }
-            false
         };
 
-        rebuild(
-            table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
-        );
+        rebuild(table, surface_id, binds, pattern, walk, step);
 
-        drop_unseen_transient(container, table, scope, slot, visible, films, imports);
+        drop_unseen_transient(container, table, scope, slot, walk);
         container.evaluated_at = Some(now);
         shift
     }
@@ -743,8 +729,9 @@ impl PartClocks {
         pattern: &PatternState,
     ) -> bool {
         let nest = table.nest_table();
-        nest.visible_parts(surface_id, binds, pattern, &mut self.visible);
-        if self.visible.iter().any(|&p| {
+        let walk = &mut self.walk;
+        nest.visible_parts(surface_id, binds, pattern, &mut walk.visible);
+        if walk.visible.iter().any(|&p| {
             table
                 .animations(p)
                 .iter()
@@ -752,16 +739,16 @@ impl PartClocks {
         }) {
             return true;
         }
-        nest.visible_films(surface_id, &self.visible, &mut self.films);
-        if self
+        nest.visible_films(surface_id, &walk.visible, &mut walk.films);
+        if walk
             .films
             .iter()
             .any(|&f| !table.part_animations(PartKey::Film(f)).is_empty())
         {
             return true;
         }
-        nest.visible_imports(surface_id, &self.visible, binds, pattern, &mut self.imports);
-        self.imports
+        nest.visible_imports(surface_id, &walk.visible, binds, pattern, &mut walk.imports);
+        walk.imports
             .iter()
             .any(|&k| !table.part_animations(PartKey::Import(k)).is_empty())
     }
@@ -843,6 +830,12 @@ impl PartClocks {
         self.clocks.get(scope)?.get(&slot)?.evaluated_at
     }
 
+    /// 最後の部品の走査で辺の口（`edges_from`）を呼んだ回数（テストの観測用）。
+    #[cfg(test)]
+    pub(crate) fn walk_edge_calls(&self) -> usize {
+        self.walk.edge_calls
+    }
+
     /// どのスコープ・面の種類にも入れ物が無いか（入れ物は `advance`・`refresh` が作る・テストの観測用）。
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
@@ -885,3 +878,7 @@ mod bind_import_tests;
 #[cfg(test)]
 #[path = "parts_close_tests.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "parts_walk_tests.rs"]
+mod walk_tests;

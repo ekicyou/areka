@@ -129,7 +129,7 @@
   - _Dispatch: standard — 部品の側の控えと前の評価の時刻の管理_
   - _Requirements: 6.1_
 
-- [ ] 4.3 部品の組み直しを、親を評価してからその欄で子への辺をたどる 1 回の走査に作り替える
+- [x] 4.3 部品の組み直しを、親を評価してからその欄で子への辺をたどる 1 回の走査に作り替える
   - 先に、外側のコマで見えない部品に `random` と `always` が在る検体（一番上の着せ替えのコマが pattern0 の先を置き換える）のテストを書き、今のコードで赤になる（乱数を引く・`always` の時計が生まれる）ことを確かめる
   - 部品の欄を空にし、一番上の辺の口から始め、見えると分かった未評価の部品のうち番号の最も小さいものから 1 つずつ評価する。部品が見えると分かったら element定義の子を推移的に同じ時に入れる（D1・D2）
   - 新しく見えた部品（構えていない・3 語を持つ・表に 3 語が在る）は、その部品の 1 段目の直後に 2 段目を受ける。部品の辺は評価を終えた欄で 1 度だけ数える。動く絵の子と取り込んだ絵の子は部品の走査の後に評価する
@@ -237,3 +237,4 @@
 - 着せ替えの外れ（`apply_bind` の `drop_residual_frames`）は出来事の時刻に一番上の欄を消すが、`BindRandom` の再生は次の刻みまで残り、控えは刻みの `now` で足す。[出来事の時刻, now) で控えは再生・欄は空と食い違う。4.2〜4.4 で一番上の `CellClocks` を組むときに見直す（4.1）
 - 入れ物の前の評価の時刻は `Container.evaluated_at`（刻みの終わりで `now`、面に入った作り直しの終わりで `at`）。面に入ったかは `LoopRuntime.entered_faces`（`on_surface_changed` で入れ、`refresh` の頭で取る）。5.2 の表の差し替えも作り直しの前に `entered_faces` へ入れる（4.2）
 - 新しい出番の `on_new_stage` → `drop_finite` → `close` は控えに足さない（続く `refresh` の頭で空けるため）。4.4 は出来事の作り直しの下限を出来事の時刻 `at`（設計の OriginInputs.floor）にすること。`evaluated_at` を使うと、その回数つき `always` に頼る部品の起点が早すぎる（4.2）
+- 部品の走査は `parts_walk::rebuild(table, surface_id, binds, pattern, scratch: &mut WalkScratch, step)`。`OriginInputs`・`part_clocks`・`Phase::Trigger { origin }` は 4.4 で足す。4.3 では経路を通る既存のテストの期待値は 1 本も変わらなかった（4.7 の総点検の起点）（4.3）
