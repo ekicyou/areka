@@ -78,3 +78,6 @@
 - 要件定義のモデル: Opus（10-15 の基準に当たる所が無い）。
 - 分割の案: 無し。
 - 見つけた穴・古くなった記述: 名前の判定 `face_digits_of` はバルーンの面だけでなく、印（`balloon_marker.rs` 90 行）とシェルの面（`shell_target.rs` 90 行・接頭辞 `surface`）も使う＝`FRAME_SUFFIX` に `.webp` を足すだけだとシェルの `surface0.webp` も拾う。議題 4（シェルの名前は範囲の外）を守るなら拡張子を呼び手ごとに渡す形が要る（入れるなら議題 4 を改める）。Current State の行数（`balloon.rs` 701・`decode.rs` 380）と Downstream の `default-balloon-selfmade`（PNG を選んで着地済み）は古い。
+
+## 申し送り（instant-to-interrupt-ticks より）
+- **件: film の E2E の 2 本が赤**: `areka-runtime` の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が `crates/areka-runtime/src/film_playback_e2e_tests.rs:125`（`alpha_frame`）で落ちる。`alpha.webp` の 2 番のコマの色が、定数 `BLUE_254`・`GREEN_254`（47・48 行の 254）でなく 255（`[0,0,255,255]`・`[0,255,0,255]`）で出る。棚卸㊼で `image-webp` を git の固定（rev `75f81091`）から crates.io の 0.2.5 へ戻した後から（`tools/test-all.ps1` の「x64 workspace tests」の赤はこの 2 本だけ）。見直す論点: 0.2.5 の復号の 255 が正しいのか（検体を作った道具の出す値・ほかの復号器の値と比べる）、テストの期待を 255 へ替えてよいのか、0.2.5 が固定の rev と違う復号をしているならそれを上流の差として扱うか。WebP の復号と試験の `.webp` を触るこの spec に預ける（開発者の判断で instant-to-interrupt-ticks の外の申し送り）。

@@ -5,7 +5,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Instant;
 
 use windows::Win32::UI::WindowsAndMessaging::{
     WM_ACTIVATE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
@@ -191,9 +190,9 @@ fn t07_reentrant_end_is_dispatched_on_the_first_dispatch_like_the_ordinary_path(
     // 再入: 旗を掃いてから渡し、扱いの後に旗が立っていることを見る。
     let rig = Rig::new();
     rig.start_drag();
-    let _ = tick_wake::take(Instant::now());
+    let _ = tick_wake::take(dola::now());
     rig.send_while_borrowed(CANCELMODE.msg, CANCELMODE.wparam, 0);
-    let woke = tick_wake::take(Instant::now());
+    let woke = tick_wake::take(dola::now());
 
     let first = rig.dispatch_ends().len();
     let second = rig.dispatch_ends().len();
@@ -272,7 +271,7 @@ fn t07b_deactivate_inside_a_real_tick_ends_on_the_next_tick() {
     }
 
     let rig = stashed_dragging_rig();
-    let _ = tick_wake::take(Instant::now());
+    let _ = tick_wake::take(dola::now());
     ARMED.with(|a| a.set(true));
 
     // 1 回目: 途中の UISetup から非活性化が入口へ届く（World は借用中＝再入）。
@@ -282,7 +281,7 @@ fn t07b_deactivate_inside_a_real_tick_ends_on_the_next_tick() {
         1,
         "テスト用システムが 1 回目の途中で入口を呼んだ"
     );
-    let woke = tick_wake::take(Instant::now());
+    let woke = tick_wake::take(dola::now());
     assert_eq!(
         first.len(),
         0,

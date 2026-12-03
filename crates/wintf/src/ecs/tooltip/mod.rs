@@ -87,12 +87,13 @@
 //! fn on_tooltip(world: &mut World, notice: &TooltipNotice) {
 //!     match notice {
 //!         TooltipNotice::TurnStarted(turn) => {
-//!             let ready_at = Instant::now() + Duration::from_secs(1);
+//!             let wait = Duration::from_secs(1);
+//!             let ready_at = Instant::now() + wait;
 //!             world.insert_resource(Pending(Some((turn.token, ready_at))));
 //!             // マウスが止まっていても、その時刻に画面更新が回るよう期限を預ける。出す番の間は
 //!             // 画面更新がおよそ 100 ミリ秒ごとに回るので、渡すのはその時刻から最大 100 ミリ秒ほど
 //!             // 遅れうる。
-//!             tick_wake::arm_deadline(ready_at);
+//!             tick_wake::arm_after(wait);
 //!         }
 //!         TooltipNotice::TurnEnded { token, .. } => {
 //!             // 文字が出来る前に終わった。待つのをやめる（やめずに渡しても StaleTurn が返るだけ）。
@@ -380,7 +381,7 @@ pub(crate) fn install(world: &mut World) {
 
 /// マウスが動かないままでも、次の画面更新で判定が回るよう期限を預ける。
 fn wake_next_frame() {
-    crate::ecs::world::tick_wake::arm_deadline(Instant::now());
+    crate::ecs::world::tick_wake::arm_after(std::time::Duration::ZERO);
 }
 
 #[cfg(test)]

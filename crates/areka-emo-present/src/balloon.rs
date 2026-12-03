@@ -31,10 +31,9 @@ use areka_emo_compose::{AssetColorSpace, ComposeMode, EmoWorld};
 use areka_parsers::balloon::BalloonModel;
 use areka_parsers::charset::{DefaultEncoding, decode};
 
+use crate::image_name::{PNG_OR_WEBP, face_digits_of};
 use crate::load_records::LoadRecords;
 
-/// 面画像の拡張子（小文字比較）。シェル側の面画像（`surface{ID}.png`）も同じで、判定 [`face_digits_of`] ごと共有する。
-const FRAME_SUFFIX: &str = ".png";
 /// バルーンの読み込みの失敗（原因ごと・[`crate::shell_target::ShellLoadError`] と同じ形）。
 ///
 /// どの変位も、返す前に権威の側が真因を `error!` で記録している。
@@ -203,7 +202,7 @@ pub(crate) fn prefix_chain(family: &SeriesFamily, scope: u32) -> Vec<SeriesPrefi
 /// 解決の一時値で、構築後に保持しない（上書きファイル名は本モジュールの規則でいつでも再導出できる）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedFace {
-    /// 面 ID（`{接頭辞}{ID}.png` の `{ID}` ＝ surface id）。
+    /// 面 ID（`{接頭辞}{ID}` の `{ID}` ＝ surface id。拡張子は `.png` / `.webp`）。
     pub surface_id: u32,
     /// 採用接頭辞（連鎖内で最初に画像が存在したもの）。
     pub prefix: String,
@@ -226,32 +225,12 @@ impl ResolvedFace {
     }
 }
 
-/// `{prefix}{数字列}.png`（大小無視）なら数字列そのものを返す。面でなければ `None`。
-///
-/// 判定は厳密 3 段——接頭辞の完全一致 strip（大小無視）・`.png` の strip・残余の全数字化（空でなく、
-/// すべて ASCII 数字）。接頭辞が完全一致なので、`balloonc0.png`（入力ウィンドウ用）を `balloonk` の面と
-/// 誤認しない。3 段目を `u32::parse` 任せにせず全数字を検査するのは、`parse` が符号
-/// （`balloons+0.png` の `+0`）を受理するため。
-///
-/// 数でなく数字列を返すのは、シェル側の面画像判定（[`crate::shell_target::select_surface_images`]・
-/// 接頭辞 `surface`）と同じ 3 段を共有するため。シェル側は `u32` に収まらない数字列を「桁溢れ」として
-/// 別に数える必要があり、数へ畳むとその区別が付かない。
-pub(crate) fn face_digits_of(prefix: &str, name: &str) -> Option<String> {
-    let lower = name.to_ascii_lowercase();
-    let digits = lower
-        .strip_prefix(prefix.to_ascii_lowercase().as_str())?
-        .strip_suffix(FRAME_SUFFIX)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    Some(digits.to_string())
-}
-
-/// `{prefix}{ID}.png`（大小無視）なら面 ID を返す。バルーン面でなければ `None`。
+/// `{prefix}{ID}.png` / `.webp`（大小無視）なら（面 ID, 拡張子の並びの添字）を返す。バルーン面でなければ `None`。
 ///
 /// [`face_digits_of`] の数字列を 10 進数として読むだけ（先頭の 0 は無視）。`u32` に収まらない数字列は面と認めない。
-fn face_id_of(prefix: &str, name: &str) -> Option<u32> {
-    face_digits_of(prefix, name)?.parse::<u32>().ok()
+fn face_id_of(prefix: &str, name: &str) -> Option<(u32, usize)> {
+    let (digits, ext) = face_digits_of(prefix, name, PNG_OR_WEBP)?;
+    Some((digits.parse::<u32>().ok()?, ext))
 }
 
 /// ファイル名リストと接頭辞連鎖から採用面列を決める純核（fs 非依存）。
@@ -264,23 +243,23 @@ fn face_id_of(prefix: &str, name: &str) -> Option<u32> {
 /// 連鎖の末尾は常に族の scope 0 旧名（`balloons`）なので、先頭側接頭辞の画像を 1 枚も含まないバルーンでは
 /// 全 scope が `balloons` 系列へ収束する。
 ///
-/// 戻りは surface id 昇順で、ディレクトリ走査順に依存しない。同一 (ID, 接頭辞) に大小違いの複数ファイルが
+/// 戻りは surface id 昇順で、ディレクトリ走査順に依存しない。同一 (ID, 接頭辞, 拡張子) に大小違いの複数ファイルが
 /// 併存する病的入力では、ファイル名の辞書順最小を採る。
 pub(crate) fn select_faces<S: AsRef<str>>(
     names: &[S],
     chain: &[SeriesPrefix],
 ) -> Vec<ResolvedFace> {
-    // (面 ID, 連鎖位置) → 実ファイル名。BTreeMap のキー順が「ID 昇順・連鎖先頭優先」と
-    // 一致するため、和の構築と ID 単位走査を 1 本の走査で両立できる。
-    let mut hits: BTreeMap<(u32, usize), String> = BTreeMap::new();
+    // (面 ID, 連鎖位置, 拡張子の添字) → 実ファイル名。BTreeMap のキー順が「ID 昇順・連鎖先頭優先・
+    // 拡張子の並び順」と一致するため、和の構築と ID 単位走査を 1 本の走査で両立できる。
+    let mut hits: BTreeMap<(u32, usize, usize), String> = BTreeMap::new();
     for name in names {
         let name = name.as_ref();
         // 1 つの名前が複数の接頭辞に一致し得る（族の旧名が入れ子な場合）ため全段を見る。
         for (index, candidate) in chain.iter().enumerate() {
-            let Some(id) = face_id_of(&candidate.prefix, name) else {
+            let Some((id, ext)) = face_id_of(&candidate.prefix, name) else {
                 continue;
             };
-            hits.entry((id, index))
+            hits.entry((id, index, ext))
                 .and_modify(|adopted| {
                     if name < adopted.as_str() {
                         *adopted = name.to_string();
@@ -291,7 +270,7 @@ pub(crate) fn select_faces<S: AsRef<str>>(
     }
 
     let mut faces: Vec<ResolvedFace> = Vec::new();
-    for ((surface_id, index), file_name) in hits {
+    for ((surface_id, index, _), file_name) in hits {
         if faces.last().is_some_and(|f| f.surface_id == surface_id) {
             continue;
         }
@@ -865,3 +844,6 @@ mod target_tests;
 #[cfg(test)]
 #[path = "balloon_test_support.rs"]
 pub(crate) mod test_support;
+#[cfg(test)]
+#[path = "balloon_webp_tests.rs"]
+mod webp_tests;
