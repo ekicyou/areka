@@ -20,7 +20,7 @@
 
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_present::balloon::{
-    build_balloon_target_from_faces, load_balloon_use_self_alpha, resolve_balloon_faces,
+    build_balloon_target_from_faces, load_balloon_declarations, resolve_balloon_faces,
 };
 
 use crate::support::fixture::{assert_three_alpha_kinds, census_face0, init_com_for_this_thread};
@@ -33,7 +33,7 @@ fn baked_face0_keeps_partial_alpha_for_both_scopes() {
     init_com_for_this_thread();
     let root = balloon_root();
     let decoder = WicDecoderArm::new().expect("WIC ファクトリを作れない（COM の初期化を確認）");
-    let use_self_alpha = load_balloon_use_self_alpha(&root);
+    let declarations = load_balloon_declarations(&root);
 
     for (scope, face0_file) in SCOPE_FACE0_FILES {
         let faces = resolve_balloon_faces(&root, scope)
@@ -48,11 +48,14 @@ fn baked_face0_keeps_partial_alpha_for_both_scopes() {
         );
 
         // 失敗すれば `error!` を出してから `Err` を返す実装なので、`Ok` が「失敗の記録 0 件」の判定である。
-        let (_world, table) =
-            build_balloon_target_from_faces(&root, &decoder, &faces, use_self_alpha)
-                .unwrap_or_else(|e| {
-                    panic!("scope {scope}: {} 面の焼き込みが失敗した: {e}", faces.len())
-                });
+        let (_world, table) = build_balloon_target_from_faces(
+            &root,
+            &decoder,
+            &faces,
+            declarations,
+            areka_emo_compose::ComposeMode::U8,
+        )
+        .unwrap_or_else(|e| panic!("scope {scope}: {} 面の焼き込みが失敗した: {e}", faces.len()));
 
         // `areka-balloon` の面 0 は縁まで割り当てられる（元の画像がそのまま残る）。
         let (w, h) = expected_png_size(face0_file);

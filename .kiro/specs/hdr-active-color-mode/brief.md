@@ -1,0 +1,49 @@
+# Brief: hdr-active-color-mode
+
+## Problem
+f16 の合成（`areka.compose,f16`）を選んだゴーストの利用者。自動の色の管理（ACM）が入った SDR の画面では、OS の Advanced Color の情報が「入っている」を返しうる。wintf はそれを「HDR」と読み、描画面の白の倍率（`white_scale`）を「SDR の白の明るさ ÷ 80」にしてしまう疑いがある。SDR の白の明るさが 80 nit でない値を返す機械では、ゴーストの絵の明るさが変わって見える。
+
+## Current State
+- `crates/wintf/src/com/display_config.rs` の `read` が `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO` のビット欄のビット 1（advancedColorEnabled）を `MonitorOutput.hdr` にしている。
+- `crates/wintf/src/ecs/graphics/color.rs` の `white_scale(hdr, sdr_white_nits)` は、`hdr` が真なら `sdr_white_nits / 80`、偽なら 1.0 を返す。
+- Windows 11 24H2 から、`DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2` の `activeColorMode`（SDR・WCG・HDR）で、画面がいま HDR で出しているかを分けて読める。advancedColorEnabled は ACM（WCG）でも立つことがあり、HDR かどうかの印としては曖昧。
+- `windows` 0.62.2 にはこの構造体と型の番号が無い（`Win32::Devices::Display` を探して 0 件）。
+- 開発の機械（Windows 11 build 26300）には ACM の入った SDR の画面が無い。内蔵の OLED は HDR を入り切りでき、外の 17MT70 は HDR も ACM も無い（`compose-f16-precision` の research.md §12.9・§12.10）。
+
+## Desired Outcome
+- 画面が HDR で出しているときだけ白の倍率を SDR の白の明るさに合わせ、ACM の SDR（WCG）と ふつうの SDR では 1.0 にする。
+- 新しい口の無い OS では今の読み（advancedColorEnabled）に倒す。
+- ACM の SDR の画面の実機で、倍率が 1.0 になることと見えを確かめる。
+
+## Approach
+`DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2` を自分の側に定義し（構造体と型の番号）、まずそれで `activeColorMode` を読む。断られたら（古い OS）今の `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO` に倒す。`hdr` は `activeColorMode == HDR` で決める。決め方は純な関数にして、決定論のテストで分かれ道を固定する。
+
+## Scope
+- **In**: `display_config.rs` の HDR かどうかの読み方・新しい口の定義・古い OS への倒し方・その決定論のテスト・ACM の SDR の実機の確かめ。
+- **Out**: 白の倍率の式（`white_scale`）・通知の源（`AdvancedColorInfoChanged`・`WM_DISPLAYCHANGE`）・u8 の道・HDR の内容の表示。
+
+## Boundary Candidates
+- OS の表示の構成から読む層（`com/display_config.rs`）
+- 読んだ値から白の倍率を決める層（`ecs/graphics/color.rs`・`systems/surface_tone.rs`）
+
+## Out of Boundary
+- 合成の色空間と素材の色空間の決まり（`compose-f16-precision` で決まった）
+- `windows` クレートの版上げ（`windows-rs-migration`）
+
+## Upstream / Downstream
+- **Upstream**: ✅ `compose-f16-precision`（白の倍率と画面の読み直しの仕組み）
+- **Downstream**: `windows-rs-migration`（束縛へ移るときに、ここで自分の側に置いた定義を束縛の物へ替える）
+
+## Existing Spec Touchpoints
+- **Extends**: なし（`compose-f16-precision` は完了済み）
+- **Adjacent**: `windows-rs-migration`（`com/display_config.rs` の `windows` の型を触る＝同じウェーブに並べない）
+
+## Constraints
+- 外部クレートはフォークも `[patch]` もしない。足りない定義は自分の側に置く。
+- 実機の確かめは ACM の入った SDR の画面が要る（開発者の機械に無ければ、借りるか開発者に頼む）。
+
+## 起票の記録
+- 出どころ: `compose-f16-precision` の完了の棚卸（実装の見直しで見つけた疑い・未測定）。
+- その場で直さなかった訳: 新しい OS の口の定義の取り込みと、ACM の SDR の画面での実機の確かめが要る（このブランチの数時間では確かめきれない）。
+- 優先度の区分: B（バグの疑い）。版の段: v0.3.0（新しく見つかった致命的でないバグは次の版）。
+- 規模: S（3〜5 タスク）。要件定義のモデル: Opus。

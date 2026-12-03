@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use areka_emo_atlas::UseSelfAlpha;
-use areka_emo_present::balloon::load_balloon_use_self_alpha;
+use areka_emo_present::balloon::load_balloon_declarations;
 use areka_emo_text::actor::ResolvedBalloonText;
 use areka_parsers::balloon::BalloonModel;
 use areka_parsers::kv::parse_kv;
@@ -211,9 +211,9 @@ fn production_loading_records_only_the_expected_fallbacks_and_models_the_declare
 #[test]
 fn use_self_alpha_is_declared_on() {
     let root = balloon_root();
-    let (use_self_alpha, events) = capture(|| load_balloon_use_self_alpha(&root));
+    let (declarations, events) = capture(|| load_balloon_declarations(&root));
     assert_eq!(
-        use_self_alpha,
+        declarations.use_self_alpha,
         UseSelfAlpha::On,
         "`use_self_alpha,1` のはず"
     );

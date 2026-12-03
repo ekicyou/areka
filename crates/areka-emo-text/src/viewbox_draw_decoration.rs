@@ -42,6 +42,7 @@ use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, ID2D1SolidColorBrus
 use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_RANGE, IDWriteTextLayout};
 use windows::core::{HSTRING, IUnknown};
 use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::ecs::color::{ComposeMode, brush_color};
 
 use super::{color_f, device_err};
 use crate::TextLayerError;
@@ -288,6 +289,7 @@ pub(crate) fn apply_color_ranges(
 #[derive(Default)]
 pub(crate) struct BrushCache {
     brushes: HashMap<(u8, u8, u8), ID2D1SolidColorBrush>,
+    mode: ComposeMode,
 }
 
 impl BrushCache {
@@ -302,10 +304,18 @@ impl BrushCache {
         }
         note_range_call();
         let brush = dc
-            .create_solid_color_brush(&color_f(rgb), None)
+            .create_solid_color_brush(&brush_color(color_f(rgb), self.mode), None)
             .map_err(device_err("CreateSolidColorBrush(装飾の色)"))?;
         self.brushes.insert(rgb, brush.clone());
         Ok(brush)
+    }
+
+    /// 筆の色を作る合成の色空間を替える（変われば覚えたブラシを捨てる）。
+    pub(super) fn set_mode(&mut self, mode: ComposeMode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.brushes.clear();
+        }
     }
 
     /// 覚えたブラシを全部捨てる（台詞の切れ目）。

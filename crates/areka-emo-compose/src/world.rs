@@ -74,6 +74,30 @@ struct SharedRegionMasks(std::sync::Arc<crate::hit_mask::RegionMasks>);
 /// `SurfaceIndex` と entity 集合は常に一対一。
 pub struct EmoWorld {
     world: World,
+    compose_mode: ComposeMode,
+    asset_space: AssetColorSpace,
+}
+
+/// 合成の色空間（ゴーストの `areka.compose`・既定は `U8`）。
+///
+/// emo-present が wintf の同名の値へ写す（本 crate は wintf を知らない）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ComposeMode {
+    /// 1 色 8 ビット・ガンマの値のまま混ぜる。
+    #[default]
+    U8,
+    /// 1 色 16 ビットの浮動小数・線形の値で混ぜる。
+    F16,
+}
+
+/// 絵の素材の色空間（シェルとバルーンの `areka.colorspace`・既定は `Srgb`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AssetColorSpace {
+    /// 画素はガンマの値。
+    #[default]
+    Srgb,
+    /// 画素は線形の値。
+    Linear,
 }
 
 /// 面の表を組む段の記録を出すかどうか（中身は同じ 1 本）。クレートの中だけで使う。面の表のリソースにも置き、
@@ -132,7 +156,11 @@ impl EmoWorld {
         world.insert_resource(SurfaceImages(images.clone()));
         world.insert_resource(records);
 
-        let mut emo = EmoWorld { world };
+        let mut emo = EmoWorld {
+            world,
+            compose_mode: ComposeMode::default(),
+            asset_space: AssetColorSpace::default(),
+        };
         emo.populate_from_shell(shell, records);
         let report = crate::base_image::apply_base_images(&mut emo.world, images, records);
         emo.world.insert_resource(report);
@@ -246,7 +274,7 @@ impl EmoWorld {
     /// [`AtlasBinding`] を各 entity へ挿入する。未解決 element はパニックせず `debug!`＋`None`（脱落は読み込みの入口が error で 1 度出している）。
     /// 束縛後の compose 経路に `resolve` は現れない（毎フレーム O(1) の `entry` 引き）。
     ///
-    /// 束縛の次に動く絵を子へ分解する（[`crate::film`]）。**同じ面の表に呼ぶのは
+    /// 束縛の次に動く絵を子へ分解し（[`crate::film`]）、`import` の行を絵のコマの列へ解く（[`crate::import`]）。**同じ面の表に呼ぶのは
     /// 1 度だけ**（2 度目は画像でなくなった element を束縛し直さず、子の定義が古いアトラスのまま
     /// 残る）。
     ///
@@ -262,6 +290,7 @@ impl EmoWorld {
         );
         crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
+        crate::import::bind_imports(&mut self.world, atlas, set);
         let extents = crate::plan::build_extents(self, atlas);
         self.world.insert_resource(extents);
     }
@@ -289,6 +318,28 @@ impl EmoWorld {
             .get_resource::<crate::film::FilmSheets>()
             .into_iter()
             .flat_map(|f| f.sheets.values())
+    }
+
+    /// 取り込んだ絵の表（[`EmoWorld::bind_atlas`] の前・`import` の無いシェルでは空の表）。
+    pub fn import_table(&self) -> &crate::import::ImportTable {
+        self.world
+            .get_resource::<crate::import::ImportTable>()
+            .unwrap_or(&crate::import::EMPTY_TABLE)
+    }
+
+    /// `import` の行を、欄 2 のパスから絵のコマの列を引く答えで解く（[`EmoWorld::bind_atlas`] の取り込んだ絵の段と
+    /// 同じ規則・アトラスを持たない層のテストが表を組む入口）。
+    #[doc(hidden)]
+    pub fn bind_imports_with(
+        &mut self,
+        resolve: impl FnMut(
+            &str,
+        ) -> Option<(
+            crate::import::ImportSheet,
+            Option<crate::import::FirstFrameReason>,
+        )>,
+    ) {
+        crate::import::bind_imports_by(&mut self.world, resolve);
     }
 
     /// 分解しなかった動く絵と理由（相対パスの昇順）。
@@ -359,6 +410,26 @@ impl EmoWorld {
             .resource::<ShellSettings>()
             .collision_sort
             .clone()
+    }
+
+    /// 合成の色空間（載せていなければ `U8`）。
+    pub fn compose_mode(&self) -> ComposeMode {
+        self.compose_mode
+    }
+
+    /// 合成の色空間を載せる。
+    pub fn set_compose_mode(&mut self, compose_mode: ComposeMode) {
+        self.compose_mode = compose_mode;
+    }
+
+    /// 絵の素材の色空間（載せていなければ `Srgb`）。
+    pub fn asset_space(&self) -> AssetColorSpace {
+        self.asset_space
+    }
+
+    /// 絵の素材の色空間を載せる。
+    pub fn set_asset_space(&mut self, asset_space: AssetColorSpace) {
+        self.asset_space = asset_space;
     }
 
     /// `region` のマスクの集まりを共有の参照で載せる（同じ実体を複数の面の表で分け合う）。

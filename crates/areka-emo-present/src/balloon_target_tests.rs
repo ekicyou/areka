@@ -76,7 +76,8 @@ fn build_balloon_target_enumerates_multiple_even_id_faces() {
     );
 
     let (world, table) =
-        build_balloon_target(dir.path(), &dec, 0).expect("偶数 id 2 面から Ok が返る");
+        build_balloon_target(dir.path(), &dec, 0, areka_emo_compose::ComposeMode::U8)
+            .expect("偶数 id 2 面から Ok が返る");
 
     // アトラスに 2 面が解決され placement を持つ（PNG α 尊重で焼かれる）。
     for rel in ["balloons0.png", "balloons2.png"] {
@@ -112,7 +113,7 @@ fn no_frames_returns_no_face0() {
     let dec = MemoryDecoder::new();
 
     // `(EmoWorld, AtlasTable)` は Debug 非実装ゆえ expect_err を使わず match で判定する。
-    match build_balloon_target(dir.path(), &dec, 0) {
+    match build_balloon_target(dir.path(), &dec, 0, areka_emo_compose::ComposeMode::U8) {
         Ok(_) => panic!("枠 0 枚なら Err のはず"),
         Err(err) => assert!(
             matches!(err, BalloonLoadError::NoFace0 { scope: 0, .. }),
@@ -129,7 +130,14 @@ fn empty_faces_return_empty_with_one_error() {
     let dec = MemoryDecoder::new();
 
     let (result, events) = log_capture_kit::capture(|| {
-        build_balloon_target_from_faces(dir.path(), &dec, &[], UseSelfAlpha::Off).map(|_| ())
+        build_balloon_target_from_faces(
+            dir.path(),
+            &dec,
+            &[],
+            UseSelfAlpha::Off.into(),
+            areka_emo_compose::ComposeMode::U8,
+        )
+        .map(|_| ())
     });
     let errors: Vec<_> = events
         .iter()
@@ -180,8 +188,13 @@ fn shrunk_animated_face_builds_and_shows_first_frame() {
         tier: ChainTier::Own,
         file_name: "balloons0.png".to_string(),
     }];
-    let Ok((world, table)) = build_balloon_target_from_faces(dir, &dec, &faces, UseSelfAlpha::On)
-    else {
+    let Ok((world, table)) = build_balloon_target_from_faces(
+        dir,
+        &dec,
+        &faces,
+        UseSelfAlpha::On.into(),
+        areka_emo_compose::ComposeMode::U8,
+    ) else {
         panic!("縮んだ動く絵の面でも組み立ては成功する（要件 6.6）");
     };
 
@@ -250,10 +263,15 @@ fn scope_digest(
         .iter()
         .map(|f| (f.surface_id, f.file_name.clone()))
         .collect();
-    // 本番と同じく、宣言は入口 `load_balloon_use_self_alpha` で読んで渡す。
-    let (world, table) =
-        build_balloon_target_from_faces(dir, dec, &faces, load_balloon_use_self_alpha(dir))
-            .expect("採用面列からの構築は成功する");
+    // 本番と同じく、宣言は入口 `load_balloon_declarations` で読んで渡す。
+    let (world, table) = build_balloon_target_from_faces(
+        dir,
+        dec,
+        &faces,
+        load_balloon_declarations(dir),
+        areka_emo_compose::ComposeMode::U8,
+    )
+    .expect("採用面列からの構築は成功する");
     let resident: Vec<u32> = (0..8u32)
         .filter(|id| world.surface(*id).is_some())
         .collect();
@@ -393,7 +411,8 @@ fn scope0_faces_and_target_match_pre_spec_enumeration_on_emo2_fixture() {
     );
 
     // 入口の `build_balloon_target` も scope をそのまま系列の解決へ渡す（scope 1 は相方側の面）。
-    let (world1, table1) = build_balloon_target(&dir, &dec, 1).expect("scope 1 から Ok が返る");
+    let (world1, table1) = build_balloon_target(&dir, &dec, 1, areka_emo_compose::ComposeMode::U8)
+        .expect("scope 1 から Ok が返る");
     assert!(
         table1.resolve(SetId(0), "balloonk0.png").is_some(),
         "scope 1 のアトラスは balloonk0.png を持つ"

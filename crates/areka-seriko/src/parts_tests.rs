@@ -694,6 +694,61 @@ pub(super) fn cell_of(p: &PatternState, part: u32) -> Option<Option<u32>> {
         Cell::Rest => None,
         Cell::Frame(f) => Some(Some(f.surface_id)),
         Cell::Blank => Some(None),
-        Cell::Picture(_) => unreachable!("作者のサーフェスの部品は絵を指さない"),
+        Cell::Picture(_) | Cell::Imported(_) => {
+            unreachable!("作者のサーフェスの部品は絵を指さない")
+        }
     }
+}
+
+#[test]
+fn unwrite_of_a_surface_part_keeps_import_cells() {
+    use areka_emo_compose::{ImportFrame, ImportKey};
+    let child = ImportKey {
+        surface: 10,
+        animation: 3,
+        position: 1,
+    };
+    let frame = ImportFrame {
+        picture: 7,
+        x: 2,
+        y: 4,
+    };
+    let mut p = PatternState::default();
+    p.set_part(10, 0, overlay(20));
+    p.set_part_import(11, 0, frame);
+    p.set_import_child(child, 42);
+
+    super::unwrite(&mut p, PartKey::Surface(10), 0);
+
+    assert_eq!(cell_of(&p, 10), None);
+    assert_eq!(p.cell(Some(PartKey::Surface(11)), 0), Cell::Imported(frame));
+    assert_eq!(p.cell(Some(PartKey::Import(child)), 0), Cell::Picture(42));
+}
+
+#[test]
+fn picture_frame_written_to_a_part_is_kept_when_another_part_is_unwritten() {
+    use crate::table::{LoopAnimation, LoopTrigger};
+    use crate::test_support::{draw_frame, picture_frame};
+    use areka_emo_compose::ImportFrame;
+    use dola::time::testing::ms;
+    let anim = LoopAnimation {
+        id: 0,
+        trigger: LoopTrigger::Random { k: 1 },
+        frames: vec![draw_frame(20, ms(0)), picture_frame(7, ms(100), 2, 4)],
+    };
+    let mut p = PatternState::default();
+    super::write(&mut p, PartKey::Surface(10), &anim, 0);
+    super::write(&mut p, PartKey::Surface(11), &anim, 1);
+
+    super::unwrite(&mut p, PartKey::Surface(10), 0);
+
+    assert_eq!(cell_of(&p, 10), None);
+    assert_eq!(
+        p.cell(Some(PartKey::Surface(11)), 0),
+        Cell::Imported(ImportFrame {
+            picture: 7,
+            x: 2,
+            y: 4
+        })
+    );
 }

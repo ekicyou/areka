@@ -29,8 +29,8 @@ use areka_emo_atlas::{
 };
 use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{
-    BaseImageReport, BoxIssue, BoxLayout, BoxReport, ElementKind, EmoWorld, NestIssue, NestReport,
-    ShapeIssue, element_kind, fold_boxes, shape_issues,
+    AssetColorSpace, BaseImageReport, BoxIssue, BoxLayout, BoxReport, ComposeMode, ElementKind,
+    EmoWorld, NestIssue, NestReport, ShapeIssue, element_kind, fold_boxes, shape_issues,
 };
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::shell::{
@@ -186,6 +186,10 @@ pub struct ShellTarget {
     cursor_braces: Vec<CursorBrace>,
     /// 透過の宣言（面の絵を焼いたのと同じ値・箱の矢印の絵も同じ扱いで読む）。
     use_self_alpha: UseSelfAlpha,
+    /// 絵の素材の色空間（シェルの `areka.colorspace`・組む面の表すべてに載せる）。
+    asset_space: AssetColorSpace,
+    /// ゴーストの合成の色空間（組む面の表すべてに載せる）。
+    compose_mode: ComposeMode,
     /// 読み込みで組んだ面の表（atlas は未装着・[`ShellTarget::take_world`] が 1 度だけ渡す）。
     world: Option<EmoWorld>,
     /// `region` の画像のマスクの集まり（組む面の表すべてが同じ実体を分け合う）。
@@ -209,6 +213,8 @@ impl std::fmt::Debug for ShellTarget {
             .field("ignored_pna", &self.ignored_pna)
             .field("cursor_braces", &self.cursor_braces)
             .field("use_self_alpha", &self.use_self_alpha)
+            .field("asset_space", &self.asset_space)
+            .field("compose_mode", &self.compose_mode)
             .field("world", &self.world.as_ref().map(|_| "EmoWorld"))
             .field("region_masks", &self.region_masks.unreadable())
             .finish()
@@ -248,7 +254,22 @@ impl ShellTarget {
         let mut world = EmoWorld::build_with_images_quiet(&self.shell, &self.images);
         world.bind_atlas(&self.atlas, SetId(0));
         world.set_region_masks(self.region_masks.clone());
+        world.set_asset_space(self.asset_space);
+        world.set_compose_mode(self.compose_mode);
         world
+    }
+
+    /// 読んだシェルの素材の色空間。
+    pub fn asset_space(&self) -> AssetColorSpace {
+        self.asset_space
+    }
+
+    /// ゴーストの合成の色空間を受け、これから渡す面の表すべてに載せる（受けるまでは `U8`）。
+    pub fn set_compose_mode(&mut self, compose_mode: ComposeMode) {
+        self.compose_mode = compose_mode;
+        if let Some(world) = self.world.as_mut() {
+            world.set_compose_mode(compose_mode);
+        }
     }
 
     /// 1 度目は読み込みで組んだ面の表に atlas を装着して渡す。2 度目からは [`ShellTarget::build_world`] と同じ。
@@ -409,6 +430,7 @@ fn load_shell_target_with(
         descript.as_deref(),
         records,
     );
+    let asset_space = crate::asset_space::read_asset_space(shell_dir, descript.as_deref(), records);
 
     let mut target = build_core(
         shell,
@@ -421,6 +443,10 @@ fn load_shell_target_with(
         limits,
     );
     target.cursor_braces = cursor_braces;
+    target.asset_space = asset_space;
+    if let Some(world) = target.world.as_mut() {
+        world.set_asset_space(asset_space);
+    }
 
     if records.emits() {
         for issue in &issues {
@@ -618,6 +644,8 @@ fn build_core(
         ignored_pna: baked.ignored_pna,
         cursor_braces: Vec::new(),
         use_self_alpha,
+        asset_space: AssetColorSpace::default(),
+        compose_mode: ComposeMode::default(),
         world: Some(probe),
         region_masks,
     }

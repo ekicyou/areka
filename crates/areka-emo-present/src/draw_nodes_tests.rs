@@ -141,7 +141,7 @@ impl Bed {
 
     fn sync(&mut self, items: Vec<PlanItem>) {
         self.nodes
-            .sync(&mut self.world, &mut self.gpu, &plan(items))
+            .sync(&mut self.world, &mut self.gpu, &plan(items), LeafTone::AsIs)
             .expect("写し");
     }
 

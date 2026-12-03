@@ -14,6 +14,7 @@ use areka_sakura::contract::ActorKey;
 use bevy_ecs::prelude::World;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
+use wintf::ecs::color::ComposeMode;
 
 use super::test_support::{
     ROP_FALLBACK_MESSAGE, balloon_model_of, capture_checked, spawn_reserved_slot,
@@ -369,7 +370,15 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
         &dead,
         || {
             called = true;
-            TextSurface::attach_window_child(&mut world, window, "box", 0, (4, 4), (0.0, 0.0))
+            TextSurface::attach_window_child(
+                &mut world,
+                window,
+                ComposeMode::U8,
+                "box",
+                0,
+                (4, 4),
+                (0.0, 0.0),
+            )
         },
         &resolved.font,
         resolved.mode,

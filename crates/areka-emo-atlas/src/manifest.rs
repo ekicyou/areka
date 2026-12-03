@@ -48,6 +48,14 @@ impl ManifestDeriver {
                 for element in &surface.elements {
                     keys.insert((set_id, element.path.as_str().to_string()));
                 }
+                for pattern in surface.animations.iter().flat_map(|a| &a.patterns) {
+                    if !pattern.target.is_empty()
+                        && areka_parsers::shell::pattern_word(pattern.method.as_str())
+                            == areka_parsers::shell::PatternWord::Import
+                    {
+                        keys.insert((set_id, pattern.target.clone()));
+                    }
+                }
             }
         }
 
@@ -476,3 +484,7 @@ mod tests {
         assert_eq!(surface_ids(&s), Vec::<i64>::new());
     }
 }
+
+#[cfg(test)]
+#[path = "manifest_import_tests.rs"]
+mod import_tests;

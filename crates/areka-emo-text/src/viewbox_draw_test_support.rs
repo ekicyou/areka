@@ -32,8 +32,8 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ,
     ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use wintf::ecs::GraphicsCore;
+use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, rows_to_bgra8};
 use wintf::ecs::world::EcsWorld;
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
@@ -332,10 +332,20 @@ pub(crate) fn draw_offscreen(
     size: (u32, u32),
     draw: impl FnOnce(),
 ) -> Vec<u8> {
+    draw_offscreen_in(dc, size, ComposeMode::U8, draw)
+}
+
+/// [`draw_offscreen`] の的を合成の色空間 `mode` の形式にし、読み戻しを 8 ビットの BGRA へ直す。
+pub(crate) fn draw_offscreen_in(
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+    mode: ComposeMode,
+    draw: impl FnOnce(),
+) -> Vec<u8> {
     let (w, h) = size;
     let props = |options| D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format: intermediate_format(mode),
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -365,8 +375,8 @@ pub(crate) fn draw_offscreen(
     unsafe { dc.SetTarget(None::<&ID2D1Image>) };
     end.expect("EndDraw");
 
-    // SAFETY: CPU 読み出し用の bitmap へ的を写し、`Map` が返す行の並び（pitch 以上の幅）を
-    // 幅×4 バイトずつ読んで `Unmap` する。写像は `Unmap` まで有効。
+    // SAFETY: CPU 読み出し用の bitmap へ的を写し、`Map` が返す行の並び（pitch 以上の幅・最後の行は
+    // 幅ぶんだけ）を読んで `Unmap` する。写像は `Unmap` まで有効。
     unsafe {
         let cpu = dc
             .CreateBitmap(
@@ -379,13 +389,10 @@ pub(crate) fn draw_offscreen(
         cpu.CopyFromBitmap(None, &target, None)
             .expect("CopyFromBitmap");
         let mapped = cpu.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
-        let stride = w as usize * 4;
-        let mut dense = Vec::with_capacity(stride * h as usize);
-        for y in 0..h as usize {
-            let row =
-                std::slice::from_raw_parts(mapped.bits.add(y * mapped.pitch as usize), stride);
-            dense.extend_from_slice(row);
-        }
+        let bpp = pixel_bytes(mode);
+        let len = mapped.pitch as usize * (h as usize).saturating_sub(1) + w as usize * bpp;
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let dense = rows_to_bgra8(rows, mapped.pitch, size, mode);
         cpu.Unmap().expect("Unmap");
         dense
     }

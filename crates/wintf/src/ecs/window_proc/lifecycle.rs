@@ -1,6 +1,6 @@
 //! ウィンドウライフサイクルおよびディスプレイ変更ハンドラ
 //!
-//! WM_ERASEBKGND, WM_PAINT, WM_CLOSE, WM_ENDSESSION, WM_DISPLAYCHANGE
+//! WM_ERASEBKGND, WM_PAINT, WM_CLOSE, WM_ENDSESSION, WM_DISPLAYCHANGE, WM_SETTINGCHANGE
 //!
 //! WM_NCCREATE / WM_NCDESTROY は扱わない。ウィンドウの生成・破棄はライブラリと `WindowRegistry` の
 //! drop 駆動が所管する。
@@ -202,7 +202,25 @@ pub(super) fn WM_DISPLAYCHANGE(
             .get_resource_mut::<crate::ecs::App>()
         {
             app.mark_display_change();
+            app.mark_output_tone_stale();
         }
+    }
+    None
+}
+
+/// WM_SETTINGCHANGE: 出口の明るさを読み直す印を立てる
+#[inline]
+pub(super) fn WM_SETTINGCHANGE(
+    world: &Rc<RefCell<EcsWorld>>,
+    _entity: Entity,
+    _hwnd: HWND,
+    _wparam: WPARAM,
+    _lparam: LPARAM,
+) -> HandlerResult {
+    if let Ok(w) = world.try_borrow()
+        && let Some(app) = w.world().get_resource::<crate::ecs::App>()
+    {
+        app.mark_output_tone_stale();
     }
     None
 }

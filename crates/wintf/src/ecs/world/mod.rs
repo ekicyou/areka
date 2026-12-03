@@ -319,6 +319,13 @@ impl EcsWorld {
                         .after(
                             crate::ecs::graphics::visual_manager::visual_resource_management_system,
                         ),
+                    (
+                        crate::ecs::graphics::update_output_white,
+                        crate::ecs::graphics::resolve_surface_tone,
+                        crate::ecs::graphics::retry_lost_present,
+                    )
+                        .chain()
+                        .after(crate::ecs::graphics::deferred_surface_creation_system),
                     crate::ecs::graphics::mark_dirty_surfaces
                         .after(crate::ecs::graphics::deferred_surface_creation_system),
                     crate::ecs::graphics::cleanup_surface_on_commandlist_removed

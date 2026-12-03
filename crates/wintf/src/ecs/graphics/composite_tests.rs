@@ -135,7 +135,14 @@ fn via_composite(
 }
 
 fn copy(comp: &SurfaceComposite) -> Pixels {
-    draw_to_pixels(DST, DST, scale(3.0), |dst| comp.copy_to(dst, OFFSET))
+    draw_to_linear_pixels(DST, DST, scale(3.0), |dst| comp.copy_to(dst, OFFSET))
+}
+
+/// 写しは scRGB を通るので、直接描いた絵とビットで比べるのは色を変えずに置く道。
+fn intermediate(comp: &SurfaceComposite) -> Pixels {
+    draw_to_pixels(DST, DST, scale(3.0), |dst| {
+        comp.draw_intermediate(dst, OFFSET)
+    })
 }
 
 /// 較正の前提: 絵が退化していない（不透明の画素と透明な画素が在る）。
@@ -153,7 +160,8 @@ fn root_list_only_matches_direct_at_scale_1_and_1_25() {
         let list = root_list();
         let want = direct(s, Some(&list), &[]);
         assert_not_degenerate(&want);
-        let (_, got) = via_composite(s, Some(&list), &[]);
+        let (comp, _) = via_composite(s, Some(&list), &[]);
+        let got = intermediate(&comp);
         assert!(got.bytes == want.bytes, "拡大 {s}: 根の列だけの絵が違う");
     }
 }
@@ -168,7 +176,8 @@ fn root_list_and_tree_match_direct_at_scale_1_and_1_25() {
         let list = root_list();
         let want = direct(s, Some(&list), &commands);
         assert_not_degenerate(&want);
-        let (_, got) = via_composite(s, Some(&list), &commands);
+        let (comp, _) = via_composite(s, Some(&list), &commands);
+        let got = intermediate(&comp);
         assert!(got.bytes == want.bytes, "拡大 {s}: 木を持つ絵が違う");
         // 根の列の後に木（根の緑の上に赤が乗る）。
         let at = |x: f32| (x * s) as u32;
@@ -214,7 +223,7 @@ fn copy_rect_to_keeps_outside_and_matches_full_copy_inside() {
         x: OFFSET.x + r.left,
         y: OFFSET.y + r.top,
     };
-    let got = draw_to_pixels(DST, DST, scale(3.0), |dst| unsafe {
+    let got = draw_to_linear_pixels(DST, DST, scale(3.0), |dst| unsafe {
         dst.Clear(Some(&D2D1_COLOR_F {
             r: 0.0,
             g: 0.0,

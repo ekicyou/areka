@@ -18,6 +18,7 @@
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
+use areka_emo_present::LeafTone;
 use areka_emo_present::balloon_marker::MarkerImage;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::{ChildOf, Children};
@@ -28,13 +29,15 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_INTERPOLATION_MODE_LINEAR,
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Bitmap1, ID2D1ColorContext, ID2D1CommandList,
-    ID2D1DeviceContext, ID2D1Image,
+    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Bitmap1,
+    ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
 use wintf::ecs::{
     AlphaRead, Arrangement, HitTest, OwnSurface, Visual, VisualDrawContent, surface_alpha_at,
 };
@@ -67,6 +70,8 @@ pub struct MarkerSurface {
     /// 最後に書けた拡大率（まだ書いていなければ `None`）。
     scale: Option<f32>,
     nodes: Vec<Entity>,
+    /// 描画面の合成の色空間（この値で矢印の絵を作る）。
+    compose: ComposeMode,
 }
 
 impl MarkerSurface {
@@ -76,6 +81,7 @@ impl MarkerSurface {
     pub fn attach(
         world: &mut World,
         window: Entity,
+        compose: ComposeMode,
         child_index: usize,
         physical_size: (u32, u32),
         physical_offset: (f32, f32),
@@ -98,6 +104,7 @@ impl MarkerSurface {
                 Name::new("emo-text-marker-surface"),
                 Visual::default(),
                 OwnSurface,
+                compose,
                 physical_arrangement(physical_size, physical_offset),
                 HitTest::none(),
                 ChildOf(window),
@@ -112,6 +119,7 @@ impl MarkerSurface {
             drawn: Vec::new(),
             scale: None,
             nodes: Vec::new(),
+            compose,
         })
     }
 
@@ -142,7 +150,7 @@ impl MarkerSurface {
             .filter(|m| image_fits(m))
             .map(|m| {
                 let dest = marker_draw_rect(m, scale);
-                let list = record_arrow(dc, &marker_bitmap(dc, &m.image)?, &dest)?;
+                let list = record_arrow(dc, &marker_bitmap(dc, &m.image, self.compose)?, &dest)?;
                 Ok(VisualDrawContent::new_ex(
                     Aabb::new(
                         dest.left.floor(),
@@ -325,10 +333,11 @@ fn marker_draw_rect(m: &PlacedMarker, scale: &ScaleContract) -> D2D_RECT_F {
 }
 
 /// 印の絵（矢印・行の中の印）を D2D のビットマップへ上げる（DC の DPI を与える・emo-present `display.rs` と同じ）。
-/// 失敗は `error!` を残して `Err`。
+/// 素材の色空間と合成の色空間の組から決まる直し（[`LeafTone`]）を通して返す（`dc` は描いている最中でないこと）。失敗は `error!` を残して `Err`。
 pub(crate) fn marker_bitmap(
     dc: &ID2D1DeviceContext,
     image: &MarkerImage,
+    mode: ComposeMode,
 ) -> Result<ID2D1Bitmap1, TextLayerError> {
     let (w, h) = (image.width, image.height);
     if w == 0 || h == 0 || image.bgra.len() < w as usize * h as usize * 4 {
@@ -356,7 +365,7 @@ pub(crate) fn marker_bitmap(
         colorContext: ManuallyDrop::new(None::<ID2D1ColorContext>),
     };
     // SAFETY: バイト列は直前で `w × h × 4` 以上と確かめた（D2D は内容を複製する）。
-    unsafe {
+    let source = unsafe {
         dc.CreateBitmap(
             D2D_SIZE_U {
                 width: w,
@@ -367,7 +376,53 @@ pub(crate) fn marker_bitmap(
             &props,
         )
     }
-    .map_err(device_err("CreateBitmap(marker)"))
+    .map_err(device_err("CreateBitmap(marker)"))?;
+    match LeafTone::of_root(image.asset, mode) {
+        LeafTone::AsIs => Ok(source),
+        tone => toned_bitmap(dc, &source, tone, mode, (w, h), props),
+    }
+}
+
+/// `source` に `tone` の効果を通した、合成の色空間の形式の絵。
+fn toned_bitmap(
+    dc: &ID2D1DeviceContext,
+    source: &ID2D1Bitmap1,
+    tone: LeafTone,
+    mode: ComposeMode,
+    (width, height): (u32, u32),
+    mut props: D2D1_BITMAP_PROPERTIES1,
+) -> Result<ID2D1Bitmap1, TextLayerError> {
+    props.pixelFormat.format = intermediate_format(mode);
+    props.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET;
+    let image: ID2D1Image = source.cast().map_err(device_err("ID2D1Image(marker)"))?;
+    let toned = tone
+        .image(dc, &image)
+        .map_err(device_err("LeafTone::image(marker)"))?;
+    // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
+    let target = unsafe { dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &props) }
+        .map_err(device_err("CreateBitmap(marker toned)"))?;
+    // 8 ビットの的へも、効果の途中は f16 の精度で計算する。
+    prepare_dc(dc, ComposeMode::F16);
+    dc.set_transform(&Matrix3x2::identity());
+    // SAFETY: 的は EndDraw の後に成否によらず外す。効果の出力は生きている。
+    let end = unsafe {
+        dc.SetTarget(&target);
+        dc.BeginDraw();
+        dc.Clear(None);
+        dc.DrawImage(
+            &toned,
+            None,
+            None,
+            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+            D2D1_COMPOSITE_MODE_SOURCE_OVER,
+        );
+        let end = dc.EndDraw(None, None);
+        dc.SetTarget(None::<&ID2D1Image>);
+        end
+    };
+    prepare_dc(dc, mode);
+    end.map_err(device_err("EndDraw(marker toned)"))?;
+    Ok(target)
 }
 
 #[cfg(test)]

@@ -198,4 +198,36 @@ mod surface_composite_lifetime_tests {
         sg.clear();
         assert_eq!(sg.note_composite_created(), FullReason::Recreated);
     }
+
+    // 作りたての入れ物は、作った回のうちに描画面の尺度と白の倍率を持つ。
+    #[test]
+    fn note_composite_created_copies_tone_to_new_composite() {
+        use crate::ecs::graphics::color::{ComposeMode, SurfaceTone};
+        // SAFETY: スレッドの COM 初期化だけ。S_FALSE / RPC_E_CHANGED_MODE は無視してよい。
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let core = GraphicsCore::new().expect("GraphicsCore作成失敗");
+        let resource =
+            WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WucGraphicsResource");
+        let (s1, b1) = make_surface(&resource, 16, 16);
+        let tone = SurfaceTone {
+            mode: ComposeMode::F16,
+            white_scale: 2.5,
+        };
+
+        let mut sg = SurfaceGraphics::new(s1, b1, (16, 16));
+        assert_eq!(sg.tone(), SurfaceTone::default());
+        sg.set_tone(tone);
+        fill_composite(&mut sg);
+        assert_eq!(sg.composite().unwrap().tone(), SurfaceTone::default());
+        sg.note_composite_created();
+        assert_eq!(sg.composite().unwrap().tone(), tone);
+        // SAFETY: 生きている絵の形式を読むだけ。
+        let format = unsafe { sg.composite().unwrap().bitmap().GetPixelFormat() }.format;
+        assert_eq!(
+            format,
+            crate::ecs::graphics::color::intermediate_format(ComposeMode::F16)
+        );
+    }
 }

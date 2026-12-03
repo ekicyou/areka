@@ -37,6 +37,7 @@ const DONE: TimePoint = TimePoint::MAX;
 /// 塗りつぶしの絵（乗算済み BGRA）。
 fn solid(w: u32, h: u32, alpha: u8) -> Arc<MarkerImage> {
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: w,
         height: h,
         bgra: [alpha; 4].repeat((w * h) as usize),
@@ -50,6 +51,7 @@ fn arrow() -> Arc<MarkerImage> {
         bgra[y * 40..y * 40 + 8].copy_from_slice(&[100; 8]);
     }
     Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 10,
         height: 5,
         bgra,
@@ -355,6 +357,7 @@ fn marker_failure_keeps_the_box_in_the_shown_copy() {
         vec![],
     );
     let broken = Arc::new(MarkerImage {
+        asset: Default::default(),
         width: 4,
         height: 4,
         bgra: vec![255; 4],

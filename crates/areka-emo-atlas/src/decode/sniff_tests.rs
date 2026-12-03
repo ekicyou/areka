@@ -289,3 +289,94 @@ fn webp_chunk_longer_than_rest_stops_with_what_was_counted() {
     huge(&mut body);
     assert_eq!(sniff_bytes(&riff(&body)), None);
 }
+
+// ---- 動く GIF ----
+
+use super::is_animated_gif;
+
+fn gif_bytes_animated(bytes: &[u8]) -> bool {
+    is_animated_gif(&mut Cursor::new(bytes))
+}
+
+/// 署名＋論理画面の記述（1×1・大域の色の表 2 色）。
+fn gif_head() -> Vec<u8> {
+    let mut out = b"GIF89a".to_vec();
+    out.extend_from_slice(&[1, 0, 1, 0, 0x80, 0, 0]);
+    out.extend_from_slice(&[0; 6]);
+    out
+}
+
+/// 待ちの拡張（0x21 0xF9）＋画像の記述（局所の色の表 4 色）＋LZW の副ブロック。
+fn gif_frame(out: &mut Vec<u8>) {
+    out.extend_from_slice(&[0x21, 0xF9, 4, 0, 10, 0, 0, 0]);
+    out.extend_from_slice(&[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x81]);
+    out.extend_from_slice(&[0; 12]);
+    out.extend_from_slice(&[2, 2, 0x44, 0x01, 0]);
+}
+
+fn gif_of(frames: usize) -> Vec<u8> {
+    let mut out = gif_head();
+    // 繰り返しの拡張（NETSCAPE2.0）は副ブロックが 2 つ。
+    out.extend_from_slice(&[0x21, 0xFF, 11]);
+    out.extend_from_slice(b"NETSCAPE2.0");
+    out.extend_from_slice(&[3, 1, 0, 0, 0]);
+    for _ in 0..frames {
+        gif_frame(&mut out);
+    }
+    out.push(0x3B);
+    out
+}
+
+#[test]
+fn gif_with_two_frames_is_animated() {
+    assert!(gif_bytes_animated(&gif_of(2)));
+    assert!(gif_bytes_animated(&gif_of(3)));
+    assert!(gif_bytes_animated(sample!("two_frames.gif")));
+}
+
+#[test]
+fn gif_with_one_frame_and_other_formats_are_not_animated() {
+    assert!(!gif_bytes_animated(&gif_of(1)));
+    assert!(!gif_bytes_animated(&gif_of(0)));
+    assert!(!gif_bytes_animated(sample!("basic.apng")));
+    assert!(!gif_bytes_animated(sample!("alpha.webp")));
+    assert!(!gif_bytes_animated(b""));
+}
+
+#[test]
+fn gif87a_is_read_like_gif89a() {
+    let mut bytes = gif_of(2);
+    bytes[..6].copy_from_slice(b"GIF87a");
+    assert!(gif_bytes_animated(&bytes));
+}
+
+/// 切れた・長さが残りを越える・知らない札では、そこまでに着いた画像の記述の数で答える。
+#[test]
+fn gif_stops_at_truncation_or_unknown_label_with_what_was_reached() {
+    let two = gif_of(2);
+    let second = two.len() - 28;
+    assert_eq!(two[second], 0x2C, "second image descriptor");
+
+    assert!(!gif_bytes_animated(&two[..second]), "cut before the 2nd");
+    assert!(
+        gif_bytes_animated(&two[..=second]),
+        "cut right after the 2nd"
+    );
+
+    let mut long_block = gif_of(1);
+    long_block.pop();
+    // 副ブロックの長さ 255 がファイルを越える
+    long_block.extend_from_slice(&[0x21, 0xFE, 255, 1, 2]);
+    gif_frame(&mut long_block);
+    assert!(!gif_bytes_animated(&long_block));
+
+    let mut unknown = gif_of(1);
+    unknown.pop();
+    unknown.push(0x99);
+    gif_frame(&mut unknown);
+    assert!(!gif_bytes_animated(&unknown));
+
+    let mut big_table = gif_head();
+    big_table[10] = 0x87; // 大域の色の表 256 色がファイルを越える
+    assert!(!gif_bytes_animated(&big_table));
+}

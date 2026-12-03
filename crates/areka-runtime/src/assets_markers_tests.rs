@@ -110,3 +110,60 @@ fn boot_assets_carry_face_definitions_and_box_arrow_images() {
         "面 1 は自分の設定ファイルを重ねたモデルと、その名前の絵"
     );
 }
+
+/// 箱の矢印はシェルの、バルーンの矢印と行の中の印はバルーンの `areka.colorspace` を持つ。
+#[test]
+fn marker_images_carry_the_color_space_of_the_folder_they_come_from() {
+    use areka_emo_compose::AssetColorSpace::{Linear, Srgb};
+    for (shell_space, balloon_space) in [(Linear, Srgb), (Srgb, Linear)] {
+        let root = TempPath::under_target("assets-markers-space");
+        let ghost = root.path().join("ghost").join("master");
+        let shell = root.path().join("shell").join("master");
+        let balloon = root.path().join("balloon");
+        for dir in [&ghost, &shell, &balloon] {
+            std::fs::create_dir_all(dir).expect("検体のフォルダ");
+        }
+        let descript = |space| match space {
+            Srgb => "charset,UTF-8\r\n",
+            Linear => "charset,UTF-8\r\nareka.colorspace,linear\r\n",
+        };
+        text(&ghost.join("descript.txt"), "charset,UTF-8\r\nname,g\r\n");
+        text(&shell.join("descript.txt"), descript(shell_space));
+        text(
+            &shell.join("surfaces.txt"),
+            "charset,UTF-8\r\nballoon.a\r\n{\r\nsize,100,50\r\n}\r\n\
+             surface0\r\n{\r\nelement0,overlay,base.png,0,0\r\n\
+             element1,balloon,a,0,0\r\n}\r\n",
+        );
+        text(&balloon.join("descript.txt"), descript(balloon_space));
+        png(&shell.join("base.png"), 8, 8);
+        png(&balloon.join("balloons0.png"), 20, 20);
+        for dir in [&shell, &balloon] {
+            png(&dir.join("arrow0.png"), 2, 2);
+            png(&dir.join("arrow1.png"), 2, 2);
+        }
+        png(&balloon.join("marker.png"), 3, 3);
+
+        let boot = match build_boot_assets(root.path(), &balloon, &[0], 96, 96) {
+            Ok(boot) => boot,
+            Err(e) => panic!("資産づくりは成功する: {e:?}"),
+        };
+        let (_, boxes) = boot.boxes.markers.iter().next().expect("スコープ 0");
+        let (_, pair) = boxes.iter().next().expect("箱 a");
+        let defs = &boot.balloons[0].definitions;
+        let face = &defs.face0().arrows;
+        let inline = defs.inline_marker_for_face(0);
+        let got = [&pair.up, &pair.down, &face.up, &face.down, &inline]
+            .map(|image| image.as_ref().expect("絵が読める").asset);
+        assert_eq!(
+            got,
+            [
+                shell_space,
+                shell_space,
+                balloon_space,
+                balloon_space,
+                balloon_space
+            ]
+        );
+    }
+}

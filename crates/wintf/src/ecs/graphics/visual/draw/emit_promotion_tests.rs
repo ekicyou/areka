@@ -9,8 +9,10 @@
 //!
 //! 上げ下げのフレーム: 本物の 1 回の判断（`run_round`）を回の列で回し、各回の画面
 //! （親の列と、上げた持ち主の描画面を WUC の重ねの写しで重ねた絵）を、本番の合成の道（`compose_planned`
-//! と `replay_transform` の根の変換の選び）で描いて、全部を節にした絵と比べる。
+//! と `replay_transform` の根の変換の選び）で描いて、全部を節にした絵と比べる。合成の色空間 `U8` と `F16` の両方で。
+//! `F16` の画面は WUC が scRGB の描画面を線形の値で重ねるのに合わせ、入れ物の f16 の絵を f16 の的へ重ねてから読む。
 
+use super::super::super::color::{ComposeMode, SurfaceTone};
 use super::super::super::composite::{SurfaceComposite, compose_planned};
 use super::super::super::damage::FullReason;
 use super::super::super::replay_transform;
@@ -28,10 +30,10 @@ use crate::numerics::Aabb;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::system::SystemState;
 use std::collections::HashSet;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-    D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
 };
 use windows_numerics::Matrix3x2;
 
@@ -209,9 +211,15 @@ fn composite_places_surface_at_integer_position_with_opacity() {
     pixel_near(&out, CLEAR, 1, 1);
 }
 
-/// 本番の合成の道で列を描画面の大きさ `size` の入れ物へ全部描き、読み戻す。根の変換は
-/// `replay_transform`（部分の列 `device_px` なら恒等・ほかは拡大 `s`）が選ぶ。
-fn compose_px(commands: Vec<DrawCommand>, device_px: bool, s: f32, size: (u32, u32)) -> Pixels {
+/// 本番の合成の道で列を描画面の大きさ `size` の合成の色空間 `mode` の入れ物へ全部描き、入れ物と読み戻しを返す。
+/// 根の変換は `replay_transform`（部分の列 `device_px` なら恒等・ほかは拡大 `s`）が選ぶ。
+fn compose_px(
+    commands: Vec<DrawCommand>,
+    device_px: bool,
+    s: f32,
+    size: (u32, u32),
+    mode: ComposeMode,
+) -> (SurfaceComposite, Pixels) {
     let global = GlobalArrangement {
         transform: Matrix3x2::scale(s, s),
         bounds: rect(0.0, 0.0, size.0 as f32, size.1 as f32).into(),
@@ -222,7 +230,13 @@ fn compose_px(commands: Vec<DrawCommand>, device_px: bool, s: f32, size: (u32, u
         device_px,
     };
     let dc = warp_dc();
-    let mut slot = Some(SurfaceComposite::new(&dc, size).expect("入れ物"));
+    let mut comp = SurfaceComposite::new(&dc, size).expect("入れ物");
+    comp.set_tone(SurfaceTone {
+        mode,
+        ..SurfaceTone::default()
+    })
+    .expect("合成の色空間");
+    let mut slot = Some(comp);
     let root_transform = replay_transform(&global, Some(&tree));
     compose_planned(
         &mut slot,
@@ -234,17 +248,56 @@ fn compose_px(commands: Vec<DrawCommand>, device_px: bool, s: f32, size: (u32, u
         size,
     )
     .expect("合成");
-    let bytes = slot.unwrap().read_all(warp_device()).expect("読み戻し");
-    Pixels {
+    let comp = slot.unwrap();
+    let bytes = comp.read_all(warp_device()).expect("読み戻し");
+    let px = Pixels {
         width: size.0,
         bytes,
+    };
+    (comp, px)
+}
+
+/// WUC の重ねの写し: `U8` は読み戻した 8 ビットの絵を、`F16` は入れ物の f16 の絵を f16 の的へ、整数の位置に前から順に重ねる。
+fn screen_of(
+    mode: ComposeMode,
+    side: u32,
+    layers: &[(&SurfaceComposite, &Pixels, (i32, i32))],
+) -> Pixels {
+    match mode {
+        ComposeMode::U8 => {
+            let layers: Vec<_> = layers.iter().map(|&(_, px, at)| (px, at, 1.0)).collect();
+            composite(side, side, &layers)
+        }
+        ComposeMode::F16 => draw_to_pixels_as(
+            side,
+            side,
+            Matrix3x2::identity(),
+            |dc| {
+                for &(comp, _, (x, y)) in layers {
+                    // SAFETY: Windows API 境界。同じ WARP の装置の絵を描くだけ。
+                    unsafe {
+                        dc.DrawImage(
+                            comp.bitmap(),
+                            Some(&windows_numerics::Vector2 {
+                                X: x as f32,
+                                Y: y as f32,
+                            }),
+                            None,
+                            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                            D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                        );
+                    }
+                }
+            },
+            mode,
+        ),
     }
 }
 
 /// 回の列: 0〜1.5 秒は 8 Hz で `p` を更新し、その後は落ち着かせる。各回、1 回の判断を回して画面を組み、
 /// 全部を節にした絵と ±1 で揃うことを確かめる。3 部品の出入りと描いた印は係の順を写す
 /// （判断の回の後に描画面の部品を入れ・外し、用意中の部分を描いた回に印を立てる）。
-fn assert_frames_match(s: f32) {
+fn assert_frames_match(s: f32, mode: ComposeMode) {
     let mut world = World::new();
     let (root, p) = tree(&mut world, solid_ellipse(8.0, 6.0, RED));
     let side = (ROOT_DIP * s).ceil() as u32;
@@ -260,7 +313,15 @@ fn assert_frames_match(s: f32) {
         viewport,
         &nodes(&full_scan.entries),
     );
-    let full = compose_px(all, false, s, (side, side));
+    if mode == ComposeMode::F16 {
+        let (_, u8_full) = compose_px(all.clone(), false, s, (side, side), ComposeMode::U8);
+        let (_, f16_full) = compose_px(all.clone(), false, s, (side, side), mode);
+        assert_ne!(
+            f16_full.bytes, u8_full.bytes,
+            "較正: F16 の根が U8 と同じ絵"
+        );
+    }
+    let (_, full) = compose_px(all, false, s, (side, side), mode);
 
     // WUC の資源は描画面より長く持つ。
     let mut resources = Vec::new();
@@ -293,8 +354,8 @@ fn assert_frames_match(s: f32) {
         let phase = world.get::<AutoPromotion>(p).unwrap().rule.phase();
 
         let host = frame_commands(&mut world, &root_frame, viewport, &plan.host_visited);
-        let parent = compose_px(host, false, s, (side, side));
-        let mut screen = vec![(&parent, (0, 0), 1.0)];
+        let (parent_comp, parent) = compose_px(host, false, s, (side, side), mode);
+        let mut screen = vec![(&parent_comp, &parent, (0, 0))];
         let mut owns = Vec::new();
         for seg in &plan.segments {
             let (w, h) = seg.origin.size_px;
@@ -306,23 +367,24 @@ fn assert_frames_match(s: f32) {
             };
             let vp = Aabb::new(0.0, 0.0, w as f32, h as f32);
             let cmds = frame_commands(&mut world, &frame, vp, &seg.visited);
-            owns.push((compose_px(cmds, true, s, (w, h)), seg.origin.px));
+            let (comp, px) = compose_px(cmds, true, s, (w, h), mode);
+            owns.push((comp, px, seg.origin.px));
         }
         if phase == Phase::Active {
             assert_ne!(
                 parent.bytes, full.bytes,
                 "回 {k}: 上げた部分木が親の列から抜けている"
             );
-            screen.extend(owns.iter().map(|(px, at)| (px, *at, 1.0)));
+            screen.extend(owns.iter().map(|(comp, px, at)| (comp, px, *at)));
         } else {
             // 用意中の描画面は WUC の木に繋がない（画面に出ない）。
             assert_eq!(parent.bytes, full.bytes, "回 {k}: 親の列に部分木が在る");
         }
-        let got = composite(side, side, &screen);
+        let got = screen_of(mode, side, &screen);
         let bad = mismatches(&full, &got);
         assert!(
             bad.is_empty(),
-            "拡大 {s} 回 {k}（{phase:?}）: ±1 を超える画素 {} 個（先頭 {:?}）",
+            "{mode:?} 拡大 {s} 回 {k}（{phase:?}）: ±1 を超える画素 {} 個（先頭 {:?}）",
             bad.len(),
             &bad[..bad.len().min(4)]
         );
@@ -356,13 +418,20 @@ fn assert_frames_match(s: f32) {
     assert_eq!(
         phases,
         [Phase::Node, Phase::Preparing, Phase::Active, Phase::Node],
-        "拡大 {s}: 上げて戻すまでを通った"
+        "{mode:?} 拡大 {s}: 上げて戻すまでを通った"
     );
 }
 
 #[test]
 fn promote_and_demote_frames_match_all_nodes_at_scale_1_and_1_25() {
     for s in [1.0, 1.25] {
-        assert_frames_match(s);
+        assert_frames_match(s, ComposeMode::U8);
+    }
+}
+
+#[test]
+fn promote_and_demote_frames_match_all_nodes_with_f16_root_at_scale_1_and_1_25() {
+    for s in [1.0, 1.25] {
+        assert_frames_match(s, ComposeMode::F16);
     }
 }

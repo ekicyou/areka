@@ -1,0 +1,154 @@
+//! 画面の SDR の白の明るさと HDR かどうかを OS の表示の構成から読む。
+
+use windows::Win32::Devices::Display::*;
+use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NOT_FOUND, WIN32_ERROR};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO, MONITORINFOEXW};
+use windows::core::{Error, HRESULT, Result};
+
+/// 画面の出口の明るさの情報。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MonitorOutput {
+    pub hdr: bool,
+    pub sdr_white_nits: f32,
+}
+
+/// HMONITOR の画面の HDR の状態と SDR の白の明るさ（nit）を読む。
+///
+/// 画面に合う有効な表示の経路が無いときは `ERROR_NOT_FOUND` の HRESULT を返す。
+pub fn read(monitor: HMONITOR) -> Result<MonitorOutput> {
+    let device = gdi_device_name(monitor)?;
+    for path in active_paths()? {
+        let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(),
+                path.sourceInfo.adapterId,
+                path.sourceInfo.id,
+            ),
+            ..Default::default()
+        };
+        // SAFETY: header は source 自身を指し、size はその構造体の大きさ。呼び出しの間 source は生きている。
+        check(unsafe { DisplayConfigGetDeviceInfo(&mut source.header) })?;
+        if !same_device_name(&source.viewGdiDeviceName, &device) {
+            continue;
+        }
+
+        let target = &path.targetInfo;
+        let mut color = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+                size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
+                target.adapterId,
+                target.id,
+            ),
+            ..Default::default()
+        };
+        // SAFETY: header は color 自身を指し、size はその構造体の大きさ。
+        check(unsafe { DisplayConfigGetDeviceInfo(&mut color.header) })?;
+
+        let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>(),
+                target.adapterId,
+                target.id,
+            ),
+            SDRWhiteLevel: 0,
+        };
+        // SAFETY: header は white 自身を指し、size はその構造体の大きさ。
+        check(unsafe { DisplayConfigGetDeviceInfo(&mut white.header) })?;
+
+        // SAFETY: 共用体の両方の枠は同じ u32 で、どちらで読んでも値は定まる。
+        let bits = unsafe { color.Anonymous.value };
+        return Ok(MonitorOutput {
+            hdr: advanced_color_enabled(bits),
+            sdr_white_nits: sdr_white_nits(white.SDRWhiteLevel),
+        });
+    }
+    Err(Error::from_hresult(HRESULT::from_win32(ERROR_NOT_FOUND.0)))
+}
+
+/// `SDRWhiteLevel`（80 nit を 1000 とする値）を nit へ直す。
+fn sdr_white_nits(level: u32) -> f32 {
+    level as f32 / 1000.0 * 80.0
+}
+
+/// Advanced Color の情報のビット欄から「入っている」（ビット 1）を取る。
+fn advanced_color_enabled(bits: u32) -> bool {
+    bits & 0b10 != 0
+}
+
+/// NUL で終わる UTF-16 の 2 つの装置名が同じか。
+fn same_device_name(a: &[u16], b: &[u16]) -> bool {
+    fn trim(s: &[u16]) -> &[u16] {
+        &s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]
+    }
+    trim(a) == trim(b)
+}
+
+fn gdi_device_name(monitor: HMONITOR) -> Result<[u16; 32]> {
+    let mut info = MONITORINFOEXW {
+        monitorInfo: MONITORINFO {
+            cbSize: size_of::<MONITORINFOEXW>() as u32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: cbSize が MONITORINFOEXW を示すので、OS は info の全体へ書いてよい。
+    if unsafe { GetMonitorInfoW(monitor, &mut info.monitorInfo) }.as_bool() {
+        Ok(info.szDevice)
+    } else {
+        Err(Error::from_thread())
+    }
+}
+
+fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>> {
+    loop {
+        let (mut n_paths, mut n_modes) = (0u32, 0u32);
+        // SAFETY: 2 つの出力の引数は生きている u32 を指す。
+        unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut n_paths, &mut n_modes) }
+            .ok()?;
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); n_paths as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); n_modes as usize];
+        // SAFETY: 配列の長さは渡した数と同じで、OS は数を書き戻す。
+        let status = unsafe {
+            QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut n_paths,
+                paths.as_mut_ptr(),
+                &mut n_modes,
+                modes.as_mut_ptr(),
+                None,
+            )
+        };
+        // 大きさを聞いた後に構成が変わると足りなくなる。聞き直す。
+        if status == ERROR_INSUFFICIENT_BUFFER {
+            continue;
+        }
+        status.ok()?;
+        paths.truncate(n_paths as usize);
+        return Ok(paths);
+    }
+}
+
+fn header(
+    r#type: DISPLAYCONFIG_DEVICE_INFO_TYPE,
+    size: usize,
+    adapter_id: windows::Win32::Foundation::LUID,
+    id: u32,
+) -> DISPLAYCONFIG_DEVICE_INFO_HEADER {
+    DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        r#type,
+        size: size as u32,
+        adapterId: adapter_id,
+        id,
+    }
+}
+
+fn check(code: i32) -> Result<()> {
+    WIN32_ERROR(code as u32).ok()
+}
+
+#[cfg(test)]
+#[path = "display_config_tests.rs"]
+mod tests;

@@ -65,16 +65,11 @@ pub(crate) fn stroke_rect(raw: &UnderlineRaw, origin: (f32, f32)) -> StrokeRect 
     let y = origin.1 + raw.baseline_origin.1;
     let t = raw.thickness;
     match raw.reading {
-        ReadingAxis::LeftToRight => StrokeRect {
+        // 右から左でも DirectWrite が渡す原点は線の左端。
+        ReadingAxis::LeftToRight | ReadingAxis::RightToLeft => StrokeRect {
             left: x,
             top: y,
             right: x + raw.width,
-            bottom: y + t,
-        },
-        ReadingAxis::RightToLeft => StrokeRect {
-            left: x - raw.width,
-            top: y,
-            right: x,
             bottom: y + t,
         },
         // 横書きの矩形 [0, width] × [offset, offset + t] を (u, v) → (−v, u) で回す。

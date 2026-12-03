@@ -19,6 +19,7 @@ use areka_parsers::balloon::BalloonModel;
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
 use tracing::debug;
+use wintf::ecs::color::ComposeMode;
 
 use crate::choice::ResolvedChoiceStyle;
 use crate::cursor_tag::CursorWarnGuard;
@@ -56,6 +57,8 @@ pub struct TextSlotBinding {
     /// （`TextSlotView::surface_size`・k 適用前）をそのまま透過する。
     /// `TextRegion::resolve` へ物理 px を渡してはならない。
     pub image_size: (u32, u32),
+    /// バルーンの世界の合成の色空間（文字を焼く絵の形式）。[`Self::new`] は `U8`。
+    pub compose: ComposeMode,
 }
 
 impl TextSlotBinding {
@@ -82,6 +85,7 @@ impl TextSlotBinding {
             scale: contract.scale,
             surface_size,
             image_size,
+            compose: ComposeMode::U8,
         }
     }
 
@@ -92,13 +96,16 @@ impl TextSlotBinding {
     /// 取り違えるとどちらの向きでも静かに壊れる——`image_size` に物理寸を入れると画像空間が k 倍に膨らみ、
     /// `surface_size` に native を入れると表示寸の記録が k に追随しなくなる。
     pub fn from_view(view: &TextSlotView) -> Self {
-        TextSlotBinding::new(
-            view.slot(),
-            view.window(),
-            view.scale(),
-            view.physical_size(),
-            view.surface_size(),
-        )
+        TextSlotBinding {
+            compose: areka_emo_present::compose_mode::root_compose_mode(view.compose_mode()),
+            ..TextSlotBinding::new(
+                view.slot(),
+                view.window(),
+                view.scale(),
+                view.physical_size(),
+                view.surface_size(),
+            )
+        }
     }
 }
 

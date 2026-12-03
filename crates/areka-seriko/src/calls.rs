@@ -6,7 +6,7 @@
 //! 時刻は丸めない（遅れた刻みでも、呼ばれた側は呼び出しの予定の時刻で始まる）。
 
 use crate::table::{FrameAct, LoopAnimation, LoopTrigger};
-use crate::timeline::LoopRng;
+use crate::timeline::{LoopRng, is_stop_frame};
 use dola::{TimePoint, TimeSpan};
 use std::collections::{BTreeSet, HashSet};
 
@@ -184,7 +184,7 @@ fn next_due(
     for (k, f) in anim.frames.iter().enumerate() {
         cum = cum + f.wait;
         match f.act {
-            FrameAct::Draw if f.surface_id < 0 && !repeats => break,
+            FrameAct::Draw if is_stop_frame(f) && !repeats => break,
             FrameAct::Draw | FrameAct::Inert => continue,
             _ => {}
         }

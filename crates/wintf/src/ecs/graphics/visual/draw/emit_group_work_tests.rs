@@ -2,6 +2,7 @@
 
 use super::super::*;
 use super::emit_test_support::*;
+use crate::ecs::graphics::color::{ComposeMode, intermediate_format, prepare_dc};
 use bevy_ecs::hierarchy::ChildOf;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -139,6 +140,7 @@ fn work_bitmap_is_remade_on_device_change() {
         let target = crate::ecs::graphics::composite::create_bitmap(
             &dc,
             (16, 16),
+            intermediate_format(ComposeMode::U8),
             D2D1_BITMAP_OPTIONS_TARGET,
         )
         .unwrap();
@@ -156,4 +158,35 @@ fn work_bitmap_is_remade_on_device_change() {
     // 別の装置の DC は呼ぶたびに別の装置（3 回とも違う）。
     assert_eq!(work.created(), 3);
     assert_eq!(work.len(), 1);
+}
+
+#[test]
+fn work_bitmap_takes_the_format_of_the_compose_mode() {
+    let mut world = World::new();
+    let (root, _, _) = anchored_group(&mut world, (4.0, 4.0, 8.0, 8.0));
+    let commands = tree_commands(&mut world, root, None);
+    let scale = Matrix3x2::scale(2.0, 2.0);
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let dc = warp_dc();
+        prepare_dc(&dc, mode);
+        let target = crate::ecs::graphics::composite::create_bitmap(
+            &dc,
+            (32, 32),
+            intermediate_format(mode),
+            D2D1_BITMAP_OPTIONS_TARGET,
+        )
+        .unwrap();
+        let mut work = GroupWork::new(mode);
+        // SAFETY: Windows API 境界。`BeginDraw` と `EndDraw` の対の中で描く。
+        let ended = unsafe {
+            dc.SetTarget(&target);
+            dc.BeginDraw();
+            super::emit(&dc, None, scale, &commands, &mut work);
+            let ended = dc.EndDraw(None, None);
+            dc.SetTarget(None);
+            ended
+        };
+        ended.expect("描ける");
+        assert_eq!(work.formats(), vec![intermediate_format(mode)], "{mode:?}");
+    }
 }

@@ -48,11 +48,11 @@
 - 中の重ね方とブレンドは、同じまとめの中で先に描いた画素にだけ効く（中の `DESTINATION_IN` は親の画素に届かない）。
 - 中は節の局所の座標（節の変換の前・1 DIP＝1 画素）の解像度で描く。拡大のある節では「原寸で描いてから拡大」になる。
 - 同じ節では外から、不透明度の層 → まとめ → 切り抜き。`mix` が `SOURCE_OVER` でなければ、1 枚は今の軸に沿う切り抜きまで透明で広がって重なる（描く中身の件と同じ）。
-- 描き方: `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら透明から始まる不透明度 1 の層。ほかは同じ装置の別の DC で作業用の絵（1 枚の範囲・`B8G8R8A8` 乗算済み・96 DPI）へ描き、`LINEAR` で親へ描く（`emit.rs`）。作業用の絵を作れなければ `error!` を残してまとめごと描かない。
+- 描き方: `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら透明から始まる不透明度 1 の層。ほかは同じ装置の別の DC で作業用の絵（1 枚の範囲・合成の色空間の形式［`u8`＝`B8G8R8A8`・`f16`＝`R16G16B16A16_FLOAT`］・乗算済み・96 DPI）へ描き、`LINEAR` で親へ描く（`emit.rs`）。作業用の絵を作れなければ `error!` を残してまとめごと描かない。
 - `VisualGroup` だけを外した回も描画の木を組み直す（`RemovedComponents` で拾う）。
 
 ## 画面の外の口
-`render_tree_offscreen(device, world, root, size, root_transform)`（`../../offscreen.rs`）は、根の下の木を描く係と同じ順（世界の節を満たす → 組む → 描く）で、透明に塗った `size` の的へ描き、乗算済み BGRA（`OffscreenImage`）で読み戻す。視野は根の `Arrangement.size`、`root_transform` は DIP → 物理。窓も WUC も要らない（使い捨ての `World` でよい）。失敗は `error!` を残して `Err`。装置は描画面の入れ物と同じ合成（`../../composite.rs`）を通るので、同じ装置なら画面の入れ物と答えがバイトで一致する。`warp_d2d_device()` はプロセスで 1 つの WARP の D2D の装置を返す（テストと窓を出さない書き出し向け）。
+`render_tree_offscreen(device, world, root, size, root_transform)`（`../../offscreen.rs`）は、根の下の木を描く係と同じ順（世界の節を満たす → 組む → 描く）で、透明に塗った `size` の的へ描き、乗算済みの 8 ビット BGRA（`OffscreenImage`）で読み戻す。途中の入れ物は合成の色空間（`u8`／`f16`）の形式、描画面はいつも f16 の scRGB で、読み戻しは `f16` でもガンマをかけた 8 ビットで返す。視野は根の `Arrangement.size`、`root_transform` は DIP → 物理。窓も WUC も要らない（使い捨ての `World` でよい）。失敗は `error!` を残して `Err`。装置は描画面の入れ物と同じ合成（`../../composite.rs`）を通るので、同じ装置なら画面の入れ物と答えがバイトで一致する。`warp_d2d_device()` はプロセスで 1 つの WARP の D2D の装置を返す（テストと窓を出さない書き出し向け）。
 
 ## 描画面の自動の上げ下げ
 更新が頻繁な節を wintf が自動で描画面の持ち主（自動の持ち主）へ上げ、落ち着いたら節へ戻す。判断は時刻を注入できる純粋な規則（`../promotion.rs`）、上げてよい形の見分けと自分の描画面の矩形の決めは `../promotion_shape.rs`、1 回の判断の配線は `../promotion_round.rs`。使い手は何も付けない（止める口も閾値の設定の口も無い）。上げ下げで画面の画素の答えは変わらない（全部を節にした形と、境界から離れた画素で 1 チャネルあたり ±1。WARP と実 GPU のテストで固めている）。
@@ -93,7 +93,7 @@
 当たり判定は今の作り（`GlobalArrangement`）のままで、`VisualTransform` を見ない。回転・拡大を含む `VisualTransform` を持つ持ち主は、見た目と当たりの領域がずれうる（平行移動だけならずれない）。この spec では直さない。
 
 ## 読み戻し
-`SurfaceReadback` は描画面ごとの入れ物を読む。自動で上げた部分木は自分の描画面の入れ物へ描かれ、親の描画面の読み戻しには載らない（上げ下げで親の読み戻しの画素が変わる）。今の使い手は wintf 自身のテスト（`readback_test`・`composite_systems_test`・`surface_embedding_test` ほか）だけで、上げ下げを確かめるテストは親と自分の描画面の両方を読んで答えを決める。
+`SurfaceReadback` は描画面ごとの入れ物を読む。値はいつも 8 ビットの BGRA で返す（入れ物が `f16` ならガンマをかけて直す）。自動で上げた部分木は自分の描画面の入れ物へ描かれ、親の描画面の読み戻しには載らない（上げ下げで親の読み戻しの画素が変わる）。今の使い手は wintf 自身のテスト（`readback_test`・`composite_systems_test`・`surface_embedding_test` ほか）だけで、上げ下げを確かめるテストは親と自分の描画面の両方を読んで答えを決める。
 
 ### 入れ物の α の当たり
 `surface_alpha_at(world, owner, x, y)`（`../../readback.rs`）は、描画面の持ち主の物理ピクセルの α を入れ物から 1 画素その場で読む（前のフレームの値も CPU の α の表も使わない）。答えは `AlphaRead`（`Alpha(a)`・`Outside`・`Unreadable`）。判定の順は `read_pixel` と同じで、同じ座標・同じ世代は控えが答える。持ち主の子孫に上げた形の自動の持ち主が在れば、その入れ物も原点 `origin_px` からの座標で読み、`1-(1-a)(1-b)` で重ねる（上げられる部分木は `SOURCE_OVER` だけ）。用意中の自動の持ち主（まだ親の描画面にも描かれている）と、手動の持ち主の下は重ねない。子孫の入れ物が読めなければ全体が `Unreadable`。
@@ -119,7 +119,7 @@
 `MAX_ID`（ID の上限・24 ビット）・`IdForm`（`Rect`・`Ellipse`・`Polygon`・`Mask { mask, left, top }`）・`IdShape`（`id` と `form`）・`IdRead`（`Id`・`Empty`・`Outside`・`Unreadable`）・`IdMask`・`IdMaskPictures`（`len`・`created`）・`IdTarget`（`new`・`paint`・`read`・`generation`）。
 
 ### 求め方
-`IdTarget::new(core, (w, h))` に大きさ（一辺 1〜16,384 の物理ピクセル）だけを渡す。どの描画面の大きさにも結ばない。装置（`GraphicsCore`）が無いか大きさが範囲外なら `Err`。形式は `B8G8R8A8_UNORM`・α 掛け済み・96 DPI。
+`IdTarget::new(core, (w, h))` に大きさ（一辺 1〜16,384 の物理ピクセル）だけを渡す。どの描画面の大きさにも結ばない。装置（`GraphicsCore`）が無いか大きさが範囲外なら `Err`。形式は合成の色空間に依らずいつも `B8G8R8A8_UNORM`（8 ビット）・α 掛け済み・96 DPI。
 
 ### 塗り方
 `paint(core, shapes, pictures)` は UI スレッドから呼ぶ。透明に消してから、列の順に上書きして塗る（後の形が先の形の上に載る）。

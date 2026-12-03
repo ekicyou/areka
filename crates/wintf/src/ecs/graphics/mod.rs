@@ -1,4 +1,6 @@
 mod clip;
+pub mod color;
+pub mod color_effects;
 mod command_list;
 mod components;
 pub(crate) mod composite;
@@ -25,6 +27,12 @@ pub use visual_manager::*;
 pub use wuc_resource::WucGraphicsResource;
 
 #[cfg(test)]
+mod color_effects_tests;
+#[cfg(test)]
+mod color_tests;
+#[cfg(test)]
+mod composite_damage_bitmap_tests;
+#[cfg(test)]
 mod composite_damage_range_free_tests;
 #[cfg(test)]
 mod composite_damage_tests;
@@ -37,7 +45,11 @@ mod composite_scroll_tests;
 #[cfg(test)]
 mod composite_tests;
 #[cfg(test)]
+mod composite_tone_tests;
+#[cfg(test)]
 mod damage_tests;
+#[cfg(test)]
+mod format_tests;
 #[cfg(test)]
 mod id_target_tests;
 #[cfg(test)]

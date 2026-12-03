@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::import::ImportKey;
 use crate::method::ComposeMethod;
 use crate::nesting::{FilmId, PartKey};
 
@@ -36,6 +37,8 @@ pub struct PatternState {
     parts: BTreeMap<u32, BTreeMap<u32, Slot>>,
     /// 動く絵の子 → 今のコマ（絵の番号）。子は animation を 1 本（番号 0）しか持たないので 1 子 1 欄。
     films: BTreeMap<FilmId, u32>,
+    /// 取り込んだ絵の子 → 今のコマ（絵の番号）。動く絵の子の欄と同じ形。
+    import_children: BTreeMap<ImportKey, u32>,
 }
 
 /// 欄 1 つに載るもの（載っていない＝経過 0 は「表に無い」で表す）。コマと「消えている」は同じ欄で
@@ -43,6 +46,7 @@ pub struct PatternState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Slot {
     Frame(PatternFrame),
+    Import(ImportFrame),
     Blank,
 }
 
@@ -50,13 +54,14 @@ impl Slot {
     fn frame(&self) -> Option<&PatternFrame> {
         match self {
             Slot::Frame(frame) => Some(frame),
-            Slot::Blank => None,
+            Slot::Import(_) | Slot::Blank => None,
         }
     }
 
     fn cell(&self) -> Cell<'_> {
         match self {
             Slot::Frame(frame) => Cell::Frame(frame),
+            Slot::Import(frame) => Cell::Imported(*frame),
             Slot::Blank => Cell::Blank,
         }
     }
@@ -69,10 +74,23 @@ pub enum Cell<'a> {
     Rest,
     /// サーフェスを指すコマ（今までのコマ）。
     Frame(&'a PatternFrame),
-    /// 絵を直接指すコマ（動く絵の子）。絵の番号。
+    /// 絵を直接指すコマ（動く絵の子・取り込んだ絵の子）。絵の番号。
     Picture(u32),
+    /// 取り込んだ絵のコマ。
+    Imported(ImportFrame),
     /// 消えている（`always` の途中の終わりのコマの後）。
     Blank,
+}
+
+/// 取り込んだ絵のコマ 1 枚（描き方は `overlay`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ImportFrame {
+    /// 絵の番号（`ElementId` の値）。
+    pub picture: u32,
+    /// コマの左上の X（段の位置からのずれ）。
+    pub x: i64,
+    /// コマの左上の Y。
+    pub y: i64,
 }
 
 /// pattern の現在コマ 1 枚。表示中 surface のアニメに属する transient な合成寄与。
@@ -96,12 +114,20 @@ impl PatternState {
     /// 全部の欄が「載っていない」（＝全部が経過 0・コマも「消えている」も子のコマも持たない）か。
     /// [`Default`] は真。
     pub fn is_empty(&self) -> bool {
-        self.frames.is_empty() && self.parts.is_empty() && self.films.is_empty()
+        self.frames.is_empty()
+            && self.parts.is_empty()
+            && self.films.is_empty()
+            && self.import_children.is_empty()
     }
 
     /// 指定 animation id の現在コマを設定する（同 id の既存コマ・「消えている」は置換＝現在コマ 1 枚）。
     pub fn set(&mut self, animation_id: u32, frame: PatternFrame) {
         self.frames.insert(animation_id, Slot::Frame(frame));
+    }
+
+    /// 一番上の animation の今のコマを取り込んだ絵のコマにする（同じ id の欄は置換）。
+    pub fn set_import(&mut self, animation_id: u32, frame: ImportFrame) {
+        self.frames.insert(animation_id, Slot::Import(frame));
     }
 
     /// 一番上の animation を「消えている」にする（同 id のコマは置換）。
@@ -138,6 +164,14 @@ impl PatternState {
             .insert(animation_id, Slot::Frame(frame));
     }
 
+    /// 部品 `surface_id` の animation の今のコマを取り込んだ絵のコマにする（同じ鍵の欄は置換）。
+    pub fn set_part_import(&mut self, surface_id: u32, animation_id: u32, frame: ImportFrame) {
+        self.parts
+            .entry(surface_id)
+            .or_default()
+            .insert(animation_id, Slot::Import(frame));
+    }
+
     /// 部品 `part` の animation を「消えている」にする（同じ鍵のコマは置換）。
     pub fn set_part_blank(&mut self, part: u32, animation_id: u32) {
         self.parts
@@ -146,11 +180,12 @@ impl PatternState {
             .insert(animation_id, Slot::Blank);
     }
 
-    /// 部品の欄（コマと「消えている」）と動く絵の子の欄を全部消す（一番上の欄は残す）。空の内側の表は
+    /// 部品の欄（コマと「消えている」）と動く絵の子・取り込んだ絵の子の欄を全部消す（一番上の欄は残す）。空の内側の表は
     /// 残らない。
     pub fn clear_parts(&mut self) {
         self.parts.clear();
         self.films.clear();
+        self.import_children.clear();
     }
 
     /// 部品 `surface_id` の animation `animation_id` の今のコマを引く（コマでなければ `None`）。
@@ -178,7 +213,35 @@ impl PatternState {
         self.films.remove(&film);
     }
 
-    /// 欄の読み。`part` が `None` なら一番上の欄。動く絵の子は animation 0 だけを持つので、他の番号は
+    /// 取り込んだ絵の子 `key` の今のコマ（絵の番号）を置く（同じ子の既存コマは置換）。
+    pub fn set_import_child(&mut self, key: ImportKey, picture: u32) {
+        self.import_children.insert(key, picture);
+    }
+
+    /// この段の欄にコマ（サーフェスを指すコマか取り込んだ絵のコマ）を持つ animation の番号（昇順）。
+    /// `part` が `None` なら一番上の欄。
+    pub fn drawn_ids(&self, part: Option<u32>) -> impl Iterator<Item = u32> + '_ {
+        let slots = match part {
+            None => Some(&self.frames),
+            Some(surface_id) => self.parts.get(&surface_id),
+        };
+        slots
+            .into_iter()
+            .flat_map(|slots| slots.iter())
+            .filter(|(_, slot)| !matches!(slot, Slot::Blank))
+            .map(|(&id, _)| id)
+    }
+
+    /// この段の animation `animation_id` の欄にコマ（サーフェスを指すコマか取り込んだ絵のコマ）が在るか。
+    /// 子の欄の絵はこの段のコマではないので偽。
+    pub fn holds(&self, part: Option<PartKey>, animation_id: u32) -> bool {
+        matches!(
+            self.cell(part, animation_id),
+            Cell::Frame(_) | Cell::Imported(_)
+        )
+    }
+
+    /// 欄の読み。`part` が `None` なら一番上の欄。動く絵の子と取り込んだ絵の子は animation 0 だけを持つので、他の番号は
     /// [`Cell::Rest`]。
     pub fn cell(&self, part: Option<PartKey>, animation_id: u32) -> Cell<'_> {
         let slot = match part {
@@ -193,12 +256,19 @@ impl PatternState {
                     _ => Cell::Rest,
                 };
             }
+            Some(PartKey::Import(key)) => {
+                return match self.import_children.get(&key) {
+                    Some(&picture) if animation_id == 0 => Cell::Picture(picture),
+                    _ => Cell::Rest,
+                };
+            }
         };
         slot.map_or(Cell::Rest, Slot::cell)
     }
 
     /// 「載っていない」以外の欄を全部、読むだけで走査する（表示層が回数つきの子の欄を外す・perf の
-    /// 鍵へ混ぜるのに使う）。順は一番上 → 部品（番号の昇順）→ 動く絵の子（番号の昇順）、各々
+    /// 鍵へ混ぜるのに使う）。順は一番上 → 部品（番号の昇順）→ 動く絵の子（番号の昇順）→ 取り込んだ絵の
+    /// 子（鍵の昇順）、各々
     /// animation の番号の昇順。子の animation の番号は 0。
     pub fn cells(&self) -> impl Iterator<Item = (Option<PartKey>, u32, Cell<'_>)> {
         let top = self
@@ -214,7 +284,11 @@ impl PatternState {
             .films
             .iter()
             .map(|(&film, &picture)| (Some(PartKey::Film(film)), 0, Cell::Picture(picture)));
-        top.chain(parts).chain(films)
+        let imports = self
+            .import_children
+            .iter()
+            .map(|(&key, &picture)| (Some(PartKey::Import(key)), 0, Cell::Picture(picture)));
+        top.chain(parts).chain(films).chain(imports)
     }
 }
 
@@ -225,6 +299,10 @@ mod parts_tests;
 #[cfg(test)]
 #[path = "pattern_cell_tests.rs"]
 mod cell_tests;
+
+#[cfg(test)]
+#[path = "pattern_import_tests.rs"]
+mod import_tests;
 
 #[cfg(test)]
 mod tests {

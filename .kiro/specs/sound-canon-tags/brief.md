@@ -80,3 +80,7 @@
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
+
+> **pasta の取り決め（取り決めの版 1）からの依頼 04「音」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/04-sound.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 1。出し直しの分だけ 3 の前半）:
+> - 足すこと: 音は正典の `\![sound,loop／play／stop,名前]` で受け、独自の鳴らす・止める命令は作らない。区分ごとの音量（曲・効果音・声）は SHIORI が掛け合わせて正典の音量で書くので、areka は区分を持たない。ループの曲の音量は `loop` の後の `\![sound,option,名前,--volume=値]` で決まり、**`loop` の直後の `option` は最初の音から効く**（開く途中に覚えた値を、鳴らし始める前に当てる）。出し直しの印 `\![play,again]` で、鳴っている途中の単発の音と声を止め、曲・環境の音（ループ）は止めない（`play` を待つのはこの 1 つだけ）。早送りと高速再生でも、鳴っている音は時間で進む。
+> - 注記: 依頼書の「同じ曲を打ち直さず、止める時は名前を付ける」は SHIORI の側が守る決まりで、areka の要件にはしない。曲のフェード（`\![play,sound,fade,…]`）はこの spec に入れず、`sound-fade-directive` が持つ。

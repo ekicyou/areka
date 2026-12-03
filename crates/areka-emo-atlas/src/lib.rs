@@ -128,6 +128,7 @@ fn bake_core(
     let mut used_pixels = 0u64;
     let mut ignored_pna = 0usize;
     let mut pending_frames: Vec<animated::PendingFrames> = Vec::new();
+    let mut animated_gifs: Vec<ElementId> = Vec::new();
 
     // 生存エントリ（デコードを通過）を manifest 順で密に積む。survivor_keys[final] が最終 ElementId(final)。
     // original は Empty も含め全生存で持ち、placed_items には Placed だけ入れる。
@@ -212,6 +213,9 @@ fn bake_core(
 
         let trim = Trimmer.trim(&normalized);
         let final_id = ElementId(survivor_keys.len() as u32);
+        if animation.is_none() && decoder.probe_animated_gif(&path) {
+            animated_gifs.push(final_id);
+        }
 
         let frames = animation.map(|(first_delay_ms, rest, loop_count)| {
             animated::PendingFrames::new(
@@ -292,7 +296,8 @@ fn bake_core(
         })
         .collect();
 
-    let table = AtlasTable::with_frames(survivor_keys, entries, pages, animations);
+    let table = AtlasTable::with_frames(survivor_keys, entries, pages, animations)
+        .with_animated_gifs(animated_gifs);
 
     BakeResult {
         table,
@@ -367,6 +372,9 @@ mod bake_entry_tests;
 
 #[cfg(test)]
 mod unmultiplied_bake_tests;
+
+#[cfg(test)]
+mod bake_animated_gif_tests;
 
 // 信用できない読み手の答えを焼きの段で断るテスト。
 #[cfg(test)]
