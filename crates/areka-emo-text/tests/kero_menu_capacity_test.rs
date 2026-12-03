@@ -631,10 +631,10 @@ fn bottom_row_ink_overshoot_slides_without_advancing_on_shipped_balloons() {
             "{side}: 先頭の行を送らない（越え {over:+.2}・余地 {room:.2}・オフセット {}）",
             gy.block_offset
         );
-        assert!(
-            gy.block_offset < 0.0 && gy.block_offset >= -over,
-            "{side}: 窓全体を越えの分だけ上へ寄せる（オフセット {}・越え {over:+.2}）",
-            gy.block_offset
+        assert_eq!(
+            gy.block_offset,
+            -over.ceil(),
+            "{side}: 窓全体を越えの分（拡大率 1.0 の画素へ切り上げ）だけ上へ寄せる（越え {over:+.2}）"
         );
     }
 }

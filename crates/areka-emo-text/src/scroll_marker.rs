@@ -18,7 +18,7 @@
 use areka_parsers::balloon::{ArrowKeys, MarkerCoord, MarkerPoint};
 
 use crate::layout::{LayoutEngine, PositionedLine, VisibleWindow};
-use crate::region::TextRegion;
+use crate::region::{ScaleContract, TextRegion};
 use crate::writing::WritingMode;
 
 /// 矢印のクリック 1 回で送る行数（SSP 2.9.26 で測った量）。
@@ -217,13 +217,15 @@ impl MarkerKind {
 /// いたら捨てる（捨てた理由を返す＝呼び手が `debug!` する）。手動の位置が在れば、その行から
 /// 自動と同じ式で範囲を作る（行 0 なら一番古い行が描画範囲の始まりに来る）。
 /// 同じフレームの [`PlaceScroll::observe_visible`] の**後**に呼ぶ（字が増えたフレームを自動で描く）。
+/// `contract` は描く拡大率（自動の窓の寄せを装置の画素へ切り上げる）。
 pub fn window_for(
     lines: &[PositionedLine],
     region: &TextRegion,
     mode: WritingMode,
     scroll: &mut PlaceScroll,
+    contract: &ScaleContract,
 ) -> (VisibleWindow, Option<StopReason>) {
-    let auto = LayoutEngine::visible_window(lines, region, mode);
+    let auto = LayoutEngine::visible_window_scaled(lines, region, mode, contract);
     scroll.auto_first = auto.first_visible_line;
     // shortcut: 自動の範囲（最新の行から収まる分）の行数を 1 画面とみなす。行の丈が揃わない台本では手動の位置の見えている数とずれうる。
     scroll.page_lines = lines.len() - auto.first_visible_line;

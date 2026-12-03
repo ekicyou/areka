@@ -639,11 +639,13 @@ fn ink_pixels_below(px: &[u8], w: u32, h: u32, y_from: u32, skip: &[u32]) -> usi
         .sum()
 }
 
-/// 実 GPU: 本体側の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0 と 2.0）で、
-/// 最下行が (a) 下線の区間の中の `gy`、(b) 下線の無い `gyjpq`、(c) 仮名だけ、の台詞を今の見える窓で描き、
+/// 実 GPU: 本体側の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0〜3.0）で、
+/// 最下行が (a) 下線の区間の中の `gy`、(b) 下線の無い `gyjpq`、(c) 仮名だけ、(d) 漢字だけ、
+/// (e) 句読点 `。」）` の台詞を、描く拡大率の見える窓で描き、
 /// 同じ窓で面を下へ 16 画素高くした対照のうち、面の下端より下に出た字の画素を欠けた画素として数える
 /// （(a) は対照の下線の行を除く）。見える窓は最下行のインクの越えだけ全体を上へ寄せるので、どの台詞も
-/// 欠けた画素は 0 で、(a)(b) の字の下の部分は面の下端のすぐ上で塗られる。下線の有無で行の位置と
+/// 欠けた画素は 0 で、(c) 以外の字の下の部分は面の下端のすぐ上で塗られる。寄せを装置の画素へ
+/// 切り上げないと、拡大率 2.5・3.0 の (a)(b) は送りの量の丸めが寄せを戻して欠ける。下線の有無で行の位置と
 /// 見える窓は変わらず、面の寸は文字の領域のまま。
 #[test]
 fn bottom_row_ink_is_drawn_inside_the_text_area() {
@@ -666,13 +668,15 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
         &default,
     );
     // (台詞の名, 最下行, 最下行の中の下線の区間, 最下行に字の下の部分があるか)
-    let cases: [(&str, &str, std::ops::Range<usize>, bool); 3] = [
+    let cases: [(&str, &str, std::ops::Range<usize>, bool); 5] = [
         ("(a) 下線の区間の gy", "あのgyです", 1..5, true),
         ("(b) 下線の無い gyjpq", "あのgyjpq", 0..0, true),
         ("(c) 仮名だけ", "かなだけです", 0..0, false),
+        ("(d) 漢字だけ", "今日本当東京", 0..0, true),
+        ("(e) 句読点", "了解。」）", 0..0, true),
     ];
     let mut red = Vec::new();
-    for k in [1.0f32, 2.0] {
+    for k in [1.0f32, 1.25, 1.5, 2.0, 2.5, 3.0] {
         let contract = ScaleContract::new(k, None);
         let mut draw = |canvas: &ContentCanvas, window: &VisibleWindow, size: (u32, u32)| {
             let mut surface = rig.attach(size, k);
@@ -730,7 +734,7 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
             let lines = lay(styles);
             let tag = format!("[k={k} {name}]");
             assert_eq!(lines.len(), 4, "{tag} 4 行に並ぶ");
-            let window = LayoutEngine::visible_window(&lines, &region, mode);
+            let window = LayoutEngine::visible_window_scaled(&lines, &region, mode, &contract);
             let plain_lines = lay(plain_styles);
             let place = |l: &PositionedLine| (l.rect, l.ink_overhang, l.ink_top_inset);
             assert_eq!(
@@ -740,7 +744,7 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
             );
             assert_eq!(
                 window,
-                LayoutEngine::visible_window(&plain_lines, &region, mode),
+                LayoutEngine::visible_window_scaled(&plain_lines, &region, mode, &contract),
                 "{tag} 下線の有無で見える窓が変わらない"
             );
             let canvas = ContentCanvas::from_layout(&lines, &region, mode);

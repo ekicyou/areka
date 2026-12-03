@@ -782,7 +782,7 @@ fn shoot_slid(k: f32, last: &str) -> SlidShot {
 
 /// 最下行の字の下の部分が面の下へはみ出すと、見える窓は全体をはみ出した分だけ上へ寄せる。
 /// そのとき字・選択肢の当たり・選択肢の帯・下線は、寄せない台詞（最下行が仮名）と比べて
-/// 同じ量（はみ出した量×拡大率・画素への寄せの 1 画素の内）だけ上へ動く。
+/// 同じ量（はみ出した量×拡大率を装置の画素へ切り上げた量）だけ上へ動く。
 #[test]
 fn sliding_the_window_moves_glyphs_choice_hits_bands_and_underlines_together() {
     const DESCENDING: &str = "たgy";
@@ -796,9 +796,10 @@ fn sliding_the_window_moves_glyphs_choice_hits_bands_and_underlines_together() {
         let still = shoot_slid(k, LINES[3]);
         let slid = shoot_slid(k, DESCENDING);
         let hit = still.hit_top - slid.hit_top;
-        assert!(
-            (hit - overshoot * k).abs() <= 1.0,
-            "k={k}: 当たりの寄せ {hit:.2} がはみ出した量 {:.2} と違う",
+        assert_eq!(
+            hit,
+            (overshoot * k).ceil(),
+            "k={k}: 当たりの寄せ {hit:.2} がはみ出した量 {:.2} の切り上げと違う",
             overshoot * k
         );
         for (what, a, b) in [

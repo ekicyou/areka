@@ -554,8 +554,8 @@ fn ink_is_queried_with_the_same_look_as_the_advance() {
     assert_eq!(ink_fields(&lines), vec![(0.0, 0.0), (3.0, 2.5)]);
 }
 
-/// 字のインクの上端が em の上端から 4 下にある計測器。`g` は基線より 3 下まで、`j` は 14 下まで
-/// インクを持ち、`^` はインクの上端が浅い（1 下）。
+/// 字のインクの上端が em の上端から 4 下にある計測器。`g` は基線より 3 下まで、`q` は 2.5 下まで、
+/// `j` は 14 下までインクを持ち、`^` と `~` はインクの上端が浅い（1 下・3 下）。
 struct Inked;
 
 impl super::GlyphMetrics for Inked {
@@ -574,8 +574,10 @@ impl super::GlyphMetrics for Inked {
     fn horizontal_ink(&self, text: &str, font_height: f32) -> super::GlyphInk {
         let (ink_top, below) = match text {
             "g" => (4.0, 3.0),
+            "q" => (4.0, 2.5),
             "j" => (4.0, 14.0),
             "^" => (1.0, 0.0),
+            "~" => (3.0, 0.0),
             _ => (4.0, 0.0),
         };
         super::GlyphInk {
@@ -621,6 +623,36 @@ fn bottom_row_ink_past_the_boundary_slides_the_whole_window_up() {
             first_visible_line: 1,
             block_offset: -15.0
         }
+    );
+}
+
+/// 端数の越えの寄せは描く拡大率の装置の画素へ切り上げ、最上行の余地もその切り上げた量で確かめる。
+#[test]
+fn slide_is_rounded_up_to_device_pixels_and_the_top_room_is_checked_with_that_amount() {
+    use crate::region::ScaleContract;
+
+    let region = three_line_region(34);
+    let lines = lines_with(&["~", "あ", "q"], WritingMode::HorizontalTb, &Inked);
+    let at = |k| {
+        LayoutEngine::visible_window_scaled(
+            &lines,
+            &region,
+            WritingMode::HorizontalTb,
+            &ScaleContract::new(k, None),
+        )
+    };
+    let window = |first_visible_line, block_offset| VisibleWindow {
+        first_visible_line,
+        block_offset,
+    };
+    // 越え 2.5・余地 3: 拡大率 1.0 は 3 画素、2.0 は 5 画素（2.5）寄せる。
+    assert_eq!(at(1.0), window(0, -3.0));
+    assert_eq!(at(2.0), window(0, -2.5));
+    // 1.25 は 3.125 画素を 4 画素（3.2）へ切り上げると余地 3 を越えるので、寄せずに 1 行送る。
+    assert_eq!(at(1.25), window(1, -12.0));
+    assert_eq!(
+        LayoutEngine::visible_window(&lines, &region, WritingMode::HorizontalTb),
+        at(1.0)
     );
 }
 
@@ -758,9 +790,11 @@ fn slide_moves_the_glyph_hit_cells_by_the_same_amount() {
 /// 自動の窓（寄せた窓）に戻る。
 #[test]
 fn manual_scroll_positions_are_not_slid_and_returning_to_auto_restores_the_slide() {
+    use crate::region::ScaleContract;
     use crate::scroll_marker::{PlaceScroll, ScrollDir, window_for};
 
     let region = three_line_region(34);
+    let unit = &ScaleContract::new(1.0, None);
     let at = |first_visible_line, block_offset| VisibleWindow {
         first_visible_line,
         block_offset,
@@ -770,14 +804,17 @@ fn manual_scroll_positions_are_not_slid_and_returning_to_auto_restores_the_slide
     let mut scroll = PlaceScroll::default();
     let mode = WritingMode::HorizontalTb;
     assert_eq!(
-        window_for(&lines, &region, mode, &mut scroll).0,
+        window_for(&lines, &region, mode, &mut scroll, unit).0,
         at(1, -15.0)
     );
     scroll.step(ScrollDir::Older, 2);
-    assert_eq!(window_for(&lines, &region, mode, &mut scroll).0, at(0, 0.0));
+    assert_eq!(
+        window_for(&lines, &region, mode, &mut scroll, unit).0,
+        at(0, 0.0)
+    );
     scroll.step(ScrollDir::Newer, 2);
     assert_eq!(
-        window_for(&lines, &region, mode, &mut scroll).0,
+        window_for(&lines, &region, mode, &mut scroll, unit).0,
         at(1, -15.0)
     );
 
@@ -785,9 +822,12 @@ fn manual_scroll_positions_are_not_slid_and_returning_to_auto_restores_the_slide
     let lines = lines_with(&["^", "あ", "g"], mode, &Inked);
     let mut scroll = PlaceScroll::default();
     assert_eq!(
-        window_for(&lines, &region, mode, &mut scroll).0,
+        window_for(&lines, &region, mode, &mut scroll, unit).0,
         at(1, -12.0)
     );
     scroll.step(ScrollDir::Older, 1);
-    assert_eq!(window_for(&lines, &region, mode, &mut scroll).0, at(0, 0.0));
+    assert_eq!(
+        window_for(&lines, &region, mode, &mut scroll, unit).0,
+        at(0, 0.0)
+    );
 }

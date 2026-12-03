@@ -6,7 +6,7 @@
 
 **Users**: バルーンの台詞を読む利用者（件 1・件 6）と、文字の層を保守する開発者（件 2〜5）。
 
-**Impact**: 横書きの「最下行が収まるか」の数え方を、行の矩形の下端から**その行の字が実際に塗るインクの下端**へ替える。インクは配置の時点で計測器（`GlyphMetrics`）が字ごとに答え、配置の結果（`PositionedLine`）に載る。見える窓（`LayoutEngine::visible_window`）の口と呼び手は変えない。validrect の左と上は解く所で画像の端（0）に切る。
+**Impact**: 横書きの見える窓は、今の数え（行の矩形の下端）で先頭の行と送りを決めた後、最下行の**字が実際に塗るインクの下端**が境界を越えた分だけ全体を上へ寄せる（寄せきれなければ 1 行送る）。インクは配置の時点で計測器（`GlyphMetrics`）が字ごとに答え、配置の結果（`PositionedLine`）に載る。寄せは描く拡大率の装置の画素へ切り上げるので、見える窓に拡大率を渡す口（`LayoutEngine::visible_window_scaled`・`scroll_marker::window_for` の `contract`）を足す。validrect の左と上は解く所で画像の端（0）に切る。
 
 ### Goals
 
@@ -28,7 +28,7 @@
 
 - 横書きの行の「インクの遠い側の量」（`PositionedLine::ink_overhang`）の定義と、それを配置で埋める仕組み。
 - `GlyphMetrics` の字ごとのインクの問い（`horizontal_ink`・`horizontal_ink_styled`）と、その本番の答え（`DWriteMetrics` の試しの TextLayout から読む）。
-- `visible_window` の横書きのあふれ判定を、行の矩形の下端からインクの下端へ替えること。
+- `visible_window` の横書きの寄せ（最下行のインクの下端が境界を越えた分だけ全体を上へ寄せる・装置の画素へ切り上げる）。
 - 付けた文字の区画の持ち主（差し込み口）と今の結線の突き合わせ（件 2 の守り）。
 - `underline::stroke_rect` の引数の形（`origin` を外す）。
 - 箱の押下の後に「済み」にできない道の記録（`areka-input` の `dispatch_selection`）。
@@ -87,7 +87,7 @@ graph TB
 ```
 
 **Architecture Integration**:
-- 選んだ形: **案 A（純粋層で数える）**。インクは配置の時点で計測器が答え、行の欄に載る。見える窓は欄を読むだけ。呼び手（本番の `window_for`・試験の 30 か所余り）は変えない。
+- 選んだ形: **案 A（純粋層で数える）**。インクは配置の時点で計測器が答え、行の欄に載る。見える窓は欄を読むだけ。寄せを装置の画素へ切り上げるため、本番の `window_for` は描く拡大率（`ScaleContract`）を受けて `visible_window_scaled` を呼ぶ。拡大率を持たない呼び手（試験の 30 か所余り）は今の `visible_window`（拡大率 1.0）のまま。
 - 境界: インクを測るのは COM 層の計測器だけ、組み合わせ（行ごとの最大）は純粋層、数えるのは見える窓だけ。
 - 守る今の形: 計測器の注入点の決まり（「metrics 依存の唯一の口」）・字ごとの計測の記憶（台詞の切れ目で捨てる規則）・見える窓の純関数（失敗経路なし）・警告は登録口で値の変わり目に 1 回（`warn_ignored_origin` の前例）。
 - 新しい物の訳: `GlyphInk`（字ごとの答えの型）・`PositionedLine::ink_overhang`（行ごとの答え）・`TextRegion::clipped_near`（切った事実を登録口へ運ぶ）・`TextSurface::slot_owner`（守りが持ち主を問う口）。どれも 1 つの要件のための最小の口。
@@ -105,7 +105,8 @@ graph TB
 
 ### Modified Files（本番）
 
-- `crates/areka-emo-text/src/layout.rs` — `GlyphInk` 型、`GlyphMetrics::horizontal_ink`・`horizontal_ink_styled`（既定の実装）、`PositionedLine::ink_overhang` 欄、`visible_window` の横書きの `far` を `rect.bottom + ink_overhang` にする。
+- `crates/areka-emo-text/src/layout.rs` — `GlyphInk` 型（`ink_top` を含む）、`GlyphMetrics::horizontal_ink`・`horizontal_ink_styled`（既定の実装）、`PositionedLine::ink_overhang`・`ink_top_inset` 欄、横書きの見える窓の寄せ（`slide_ink_inside`）と拡大率を受ける `visible_window_scaled`。
+- `crates/areka-emo-text/src/scroll_marker.rs` — `window_for` が描く拡大率（`&ScaleContract`）を受け、自動の窓を `visible_window_scaled` で決める。
 - `crates/areka-emo-text/src/layout_scan.rs` — `finish_line` が欄を 0 で作る。`layout_inner` の終わりで、横書きのときだけ行ごとにインクの量を埋める（後の 1 回の走査）。
 - `crates/areka-emo-text/src/layout_styled.rs` — `glyph_style_ink`（字 1 つの見た目を引いて問う・`glyph_style_advance` と同じ分け方）と `line_ink_overhang`（行ごとの組み合わせ）。
 - `crates/areka-emo-text/src/draw_metrics.rs` — `DWriteMetrics` の記憶の値を「送り幅」から「送り幅・基線・インクの下端」へ広げ、2 つの口を上書きする。
@@ -113,7 +114,7 @@ graph TB
 - `crates/areka-emo-text/src/actor_decoration.rs` — `warn_clipped_near_edges`（近い辺を切った作者向けの警告・`warn_ignored_origin` の隣）。
 - `crates/areka-emo-text/src/actor_attach.rs` — 登録口で `warn_clipped_near_edges` を呼ぶ（1 行）。
 - `crates/areka-emo-text/src/actor_box.rs` — 箱の登録で `warn_clipped_near_edges` を呼ぶ（1 行）。
-- `crates/areka-emo-text/src/actor_present.rs` — 付けた区画の持ち主が今の差し込み口と違えば捨てて作り直す守り（件 2）。面の切りの古くなる注記（「左と上は切らない」）を直す。
+- `crates/areka-emo-text/src/actor_present.rs` — 付けた区画の持ち主が今の差し込み口と違えば捨てて作り直す守り（件 2）。面の切りの古くなる注記（「左と上は切らない」）を直す。`window_for` へ描く拡大率を渡す。
 - `crates/areka-emo-text/src/surface.rs` — `TextSurface::slot_owner`（差し込み口の区画なら持ち主・箱なら `None`）。
 - `crates/areka-emo-text/src/underline.rs` — `stroke_rect` から `origin` を外す（件 5）。突き合わせで右から左がずれていれば同じ関数を直す（件 3・Requirement 4.3）。
 - `crates/areka-emo-text/src/viewbox_draw_render.rs` — `stroke_rect` の呼び手 2 か所。
@@ -123,7 +124,7 @@ graph TB
 
 - `crates/areka-emo-text/src/layout_visible_window_tests.rs` — インクで数える純粋な檻（偽の計測器）。
 - `crates/areka-emo-text/src/viewbox_draw_line_gap_band_tests.rs` — 件 1 の実 GPU の読み戻しの檻（面を高くした対照との比べ）・`DWriteMetrics` の字ごとのインクの実測・下線の有無で配置が同じこと。モジュールの頭の表に行を足す。
-- `crates/areka-emo-text/tests/kero_menu_capacity_test.rs` — 本体側（面 0・4 行）の実物の資産で、仮名だけの最下行は送らず `g`・`y` の最下行は 1 行送ること。相方側のメニュー 3 行が送られないことは今の檻が見張る。
+- `crates/areka-emo-text/tests/kero_menu_capacity_test.rs` — 本体側（面 0・4 行）と相方側（3 行）の実物の資産で、仮名だけの最下行は寄せも送りもせず、`g`・`y` の最下行は先頭の行を送らずに越えの分（拡大率 1.0 の画素へ切り上げ）だけ寄せること。
 - `crates/areka-emo-text/src/actor_underline_present_tests.rs` — 期待値の書き換え（Requirement 8.4・下の「期待値の変わる檻」）。
 - `crates/areka-emo-text/src/canvas.rs`（中の檻）・`crates/areka-emo-text/src/choice_test_support.rs` — `PositionedLine` の字面に欄を足す。
 - `crates/areka-emo-text/src/actor_region_collapse_present_tests.rs` — 件 2 の守りの檻・件 6 の面の位置と当たりの一致の檻。
@@ -137,7 +138,7 @@ graph TB
 
 ### Modified Files（文書）
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 — 新しい行「最下行の字の下の部分（descent）と validrect の下端」（SSP 2.9 系は外へ描いて送らない・areka はインクで数えて送る）。203 行の「縦書きで列が並ぶ範囲の上限＝`validrect.left`」に「画像の外へ解けたときは画像の端」の但し書き。
+- `doc/COMPAT_ARCHITECTURE.md` §8 — 新しい行「最下行の字の下の部分（descent）と validrect の下端」（SSP 2.9 系は外へ描いて送らない・areka は見えている行をまとめて上へ寄せ、寄せきれないときだけ 1 行送る）。203 行の「縦書きで列が並ぶ範囲の上限＝`validrect.left`」に「画像の外へ解けたときは画像の端」の但し書き。
 - `doc/ukadoc-coverage/ledger/assets.toml` — `validrect.left`・`validrect.top` の項の `note` の「記録」に、画像の外へ解けたときの `warn!` を書く（項の書き方の決まり「正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く」）。
 - `.kiro/steering/roadmap.md` C31 の ⑥ の行 — 一覧の外で触るファイル（下の「ウェーブの一覧への書き足し」）。設計の討議で一覧が決まった後に書き足す。
 
@@ -145,7 +146,7 @@ graph TB
 
 ### ウェーブの一覧への書き足し（C31 ⑥ の外で触る emo-text のファイル）
 
-`layout_scan.rs`・`layout_styled.rs`・`draw_metrics.rs`・`actor_decoration.rs`・`actor_attach.rs`・`actor_box.rs`、檻の `layout_visible_window_tests.rs`・`viewbox_draw_line_gap_band_tests.rs`・`viewbox_draw_underline_tests.rs`・`viewbox_draw_decoration_tests.rs`・`underline_tests.rs`・`region_tests.rs`・`actor_region_warn_tests.rs`・`actor_region_collapse_present_tests.rs`・`actor_underline_present_tests.rs`・`choice_test_support.rs`・`tests/kero_menu_capacity_test.rs`。同じ C31 の他の 5 本は emo-text に触らないので、重なりは 0（一覧に足す記録だけ）。`scroll_marker.rs` は触らない（見える窓の口を変えないため）。
+`layout_scan.rs`・`layout_styled.rs`・`draw_metrics.rs`・`actor_decoration.rs`・`actor_attach.rs`・`actor_box.rs`、檻の `layout_visible_window_tests.rs`・`viewbox_draw_line_gap_band_tests.rs`・`viewbox_draw_underline_tests.rs`・`viewbox_draw_decoration_tests.rs`・`underline_tests.rs`・`region_tests.rs`・`actor_region_warn_tests.rs`・`actor_region_collapse_present_tests.rs`・`actor_underline_present_tests.rs`・`choice_test_support.rs`・`tests/kero_menu_capacity_test.rs`。同じ C31 の他の 5 本は emo-text に触らないので、重なりは 0（一覧に足す記録だけ）。`scroll_marker.rs` は `window_for` に描く拡大率を渡す口を足す（寄せを装置の画素へ切り上げるため）。
 
 ## System Flows
 
@@ -177,7 +178,7 @@ sequenceDiagram
 | 1.3 | 下線の無い字で欠けないなら見立てを記録し直す | BottomRowInkCage | 手順 | 檻 |
 | 1.4 | 直した後に実機で撮る | Validation Hooks | MCP `dump_balloon` | 実機 |
 | 1.5 | 実機の根は `target\` の下 | Validation Hooks | 手順 | 実機 |
-| 2.1 | インクの下端で数え、収まらなければ送る | LineInkCount・DWriteInkProbe | `GlyphMetrics::horizontal_ink*`・`PositionedLine::ink_overhang`・`visible_window` | 配置→見える窓 |
+| 2.1 | インクの下端で数え、越えた分だけ寄せる（寄せきれなければ送る） | LineInkCount・DWriteInkProbe | `GlyphMetrics::horizontal_ink*`・`PositionedLine::ink_overhang`・`ink_top_inset`・`visible_window_scaled` | 配置→見える窓 |
 | 2.2 | 欠けた画素 0 | LineInkCount・BottomRowInkCage | 読み戻し | 檻 |
 | 2.3 | 面を広げない | LineInkCount（面に触れない） | `actor_present.rs` の面の寸は不変 | — |
 | 2.4 | 下線の有無で行の位置と数を変えない | DWriteInkProbe（試しに下線を焼かない）・BottomRowInkCage | 計測鍵に下線が入らない | 檻 |
@@ -215,7 +216,7 @@ sequenceDiagram
 
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |-----------|--------------|--------|--------------|------------------|-----------|
-| LineInkCount | 純粋層（配置・見える窓） | 行のインクの量を埋め、横書きのあふれをインクで数える | 2.1, 2.2, 2.3, 2.5, 2.8, 8.1 | GlyphMetrics (P0) | Service, State |
+| LineInkCount | 純粋層（配置・見える窓） | 行のインクの量を埋め、横書きの最下行のインクの越えの分だけ見える窓を寄せる | 2.1, 2.2, 2.3, 2.5, 2.8, 8.1 | GlyphMetrics (P0) | Service, State |
 | DWriteInkProbe | COM 層（計測器） | 字ごとの基線とインクの下端を試しの TextLayout から読む | 2.1, 2.4 | DirectWrite (P0) | Service |
 | SlotOwnerGuard | 提示（ECS） | 付けた区画の持ち主が今の差し込み口と違えば作り直す | 3.1, 3.2, 3.3 | TextSurface (P0) | State |
 | StrokeRectShape | COM 層の純粋な写し | `stroke_rect` から使われない引数を外す・右から左のずれがあれば直す | 4.3, 5.1, 5.2, 5.3 | — | Service |
@@ -231,15 +232,17 @@ sequenceDiagram
 
 | Field | Detail |
 |-------|--------|
-| Intent | 横書きの行ごとに「字のインクの下端が行の矩形の下端からどれだけ外か」を埋め、見える窓がそれで数える |
+| Intent | 横書きの行ごとに「字のインクの下端が行の矩形の下端からどれだけ外か」と「行の矩形の上端から字のインクの上端まで」を埋め、見える窓がそれで寄せる |
 | Requirements | 2.1, 2.2, 2.3, 2.5, 2.8, 8.1 |
-| Files | `layout.rs`・`layout_scan.rs`・`layout_styled.rs` |
+| Files | `layout.rs`・`layout_scan.rs`・`layout_styled.rs`・`scroll_marker.rs` |
 
 **Responsibilities & Constraints**
-- 配置（`layout_inner`）の終わりに、`mode == HorizontalTb` のときだけ、行ごとに `ink_overhang` を埋める。縦書きは 0 のまま（Requirement 8.1）。
+- 配置（`layout_inner`）の終わりに、`mode == HorizontalTb` のときだけ、行ごとに `ink_overhang` と `ink_top_inset` を埋める。縦書きは 0 のまま（Requirement 8.1）。
 - 字ごとの見た目の引き方は `glyph_style_advance` と同じ: 番号列が無い経路と既定の番号の字は `horizontal_ink(text, font_height)`、それ以外は `horizontal_ink_styled(text, look)`。目印の字は `inline_marker::stand_in` で全角の空白として問う（送り幅と同じ）。
-- 行の組み合わせ（`line_ink_overhang`）: 行の字 g について `B = max(baseline_g)`・`D = max(ink_bottom_g − baseline_g)`、`ink_overhang = B + D − (rect.bottom − rect.top)`。基線は行の中で揃うので、行の字のインクの下端は「行の上端＋行の基線＋字の下がりの最大」。単一の見た目の行では DirectWrite の行の組み方と一致する。
-- `visible_window` の横書きの `far` を `rect.bottom + ink_overhang` にする。`ink_overhang` は 0 以上に切る（`far = max(rect.bottom, インクの下端)`＝変化は送りが増える向きだけ・設計の討議 2）。送りの量の式（`block_offset_at`）・`near`・縦書きの 2 方向は変えない（Requirement 2.5・8.1）。
+- 行の組み合わせ（`line_ink_overhang`）: 行の字 g について `B = max(baseline_g)`・`D = max(ink_bottom_g − baseline_g)`、`ink_overhang = B + D − (rect.bottom − rect.top)`。基線は行の中で揃うので、行の字のインクの下端は「行の上端＋行の基線＋字の下がりの最大」。単一の見た目の行では DirectWrite の行の組み方と一致する。`ink_overhang` は 0 以上に切る（設計の討議 2）。`ink_top_inset = max(0, B − max(baseline_g − ink_top_g))`（行の矩形の上端から字のインクの上端まで）。
+- 見える窓（`visible_window_scaled`・`slide_ink_inside`）: (a) 今の数え（行の矩形の下端）で先頭の行と送りの量を決める。(b) 最後の行の `rect.bottom + ink_overhang` が境界を越えた量 `need`（`ink_overhang` を上限）だけ送りの量を負へ足し、その位置を描く拡大率の装置の画素へ上向きに切り上げる（`floor((送り − need) × k) ÷ k`）。描く段は送りの量を `round` で確定するので、端数のままだと丸めが寄せを戻す。(c) 切り上げた寄せで先頭の行の `rect.top + ink_top_inset` が境界の上端より上に出るなら、寄せずに 1 行先へ進め、その位置で (b) をやり直す。`need` が 0 以下なら窓はそのまま（既定の計測器の窓は 1 ビットも変わらない）。
+- `visible_window(lines, region, mode)` は拡大率 1.0 の `visible_window_scaled`。本番の `window_for` は描く拡大率を渡す。
+- 送りの量の式（`block_offset_at`）・`near`・縦書きの 2 方向・手動の送りの位置は変えない（Requirement 2.5・8.1）。
 - 字の形・行の位置・面の寸に触れない（Requirement 2.3・2.5）。
 
 **Contracts**: Service [x] / State [x]
@@ -251,14 +254,16 @@ sequenceDiagram
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlyphInk {
     pub baseline: f32,
+    /// 字のインクの上端（行の箱の上端から）。
+    pub ink_top: f32,
     pub ink_bottom: f32,
 }
 
 pub trait GlyphMetrics {
     // 既存の口は変えない。
-    /// 横書きの字の基線とインクの下端（既定＝基線もインクの下端も em の箱の下端＝今の数え方と同じ）。
+    /// 横書きの字の基線とインクの上端・下端（既定＝インクの上端は em の箱の上端、基線とインクの下端は em の箱の下端＝インク 0）。
     fn horizontal_ink(&self, _text: &str, font_height: f32) -> GlyphInk {
-        GlyphInk { baseline: font_height, ink_bottom: font_height }
+        GlyphInk { baseline: font_height, ink_top: 0.0, ink_bottom: font_height }
     }
     /// 見た目込みの横書きの字の基線とインクの下端（既定は大きさだけ見て `horizontal_ink` へ委ねる）。
     fn horizontal_ink_styled(&self, text: &str, look: &TextLook) -> GlyphInk {
@@ -272,18 +277,30 @@ pub struct PositionedLine {
     /// 行送りの軸の遠い側で、行の字のインクの端が行矩形の遠い辺からどれだけ外にあるか（image px・0 以上・内側は 0）。
     /// 横書きだけ測る（縦書きは 0）。
     pub ink_overhang: f32,
+    /// 行矩形の上端から字のインクの上端までの量（0 以上・横書きだけ・縦書きは 0）。
+    pub ink_top_inset: f32,
 }
+
+impl LayoutEngine {
+    /// 拡大率 1.0 の見える窓（`visible_window_scaled` に 1.0 を渡したのと同じ）。
+    pub fn visible_window(lines: &[PositionedLine], region: &TextRegion, mode: WritingMode) -> VisibleWindow;
+    /// 拡大率 `contract` で描くときの見える窓（寄せを装置の画素へ切り上げる）。
+    pub fn visible_window_scaled(lines: &[PositionedLine], region: &TextRegion, mode: WritingMode, contract: &ScaleContract) -> VisibleWindow;
+}
+
+// scroll_marker.rs
+pub fn window_for(lines: &[PositionedLine], region: &TextRegion, mode: WritingMode, scroll: &mut PlaceScroll, contract: &ScaleContract) -> (VisibleWindow, Option<StopReason>);
 ```
 
 - Preconditions: 計測器は配置と同じもの（本番は `render.metrics`）。
-- Postconditions: 既定の実装の計測器（`FixedMetrics` と試験の偽の計測器）では全行 `ink_overhang == 0`＝今の数え方と 1 ビットも違わない。
+- Postconditions: 既定の実装の計測器（`FixedMetrics` と試験の偽の計測器）では全行 `ink_overhang == 0`・`ink_top_inset == 0`＝今の窓と 1 ビットも違わない。寄せた窓の送りの量に描く拡大率 k を掛けた値は整数（描く段の `round` が寄せを戻さない）。
 - Invariants: `visible_window` は失敗経路を持たない純関数のまま。境界ちょうどは「超えていない」（`<=`）のまま。
 
 ##### State Management
 - `ink_overhang` は配置の結果の一部で、memo（`FrameMemo::lines`）と一緒に作り直される。別の覚えは持たない。
 
 **Implementation Notes**
-- Integration: `PositionedLine` を字面で組む所（`layout_scan.rs::finish_line`・`canvas.rs` の檻 2 か所・`choice_test_support.rs`）に `ink_overhang: 0.0` を足す。`scroll_marker.rs`・`actor_scroll.rs`・試験の `visible_window` の呼び手は変えない。
+- Integration: `PositionedLine` を字面で組む所（`layout_scan.rs::finish_line`・`canvas.rs` の檻 2 か所・`choice_test_support.rs`）に `ink_overhang: 0.0`・`ink_top_inset: 0.0` を足す。`window_for` の呼び手（本番の `actor_present.rs` と試験）は描く拡大率を渡す（試験は 1.0）。試験の `visible_window` の呼び手は変えない。
 - Validation: 純粋な檻（VisibleWindowInkCage）と、実の計測器を使う `kero_menu_capacity_test.rs` が本番と同じ数え方を見張る。
 - Risks: 見た目の違う字が混ざる行は「行の基線＝字ごとの基線の最大」の模型に依る（DirectWrite の既定の行間の組み方）。単一の見た目の行は一致する。混ざる行は OPEN QUESTION 3。
 
@@ -343,8 +360,8 @@ impl TextSurface {
 | Files | `draw_metrics.rs` |
 
 **Responsibilities & Constraints**
-- 記憶の値を `Option<f32>`（送り幅）から `Option<GlyphProbe>`（送り幅・基線・インクの下端）へ広げる。試しの TextLayout（`create_line_layout`・行送りの軸の箱＝その見た目の大きさ・方向のレシピ込み）を作った同じ時に、`GetLineMetrics` の 1 行目の `baseline` と、`GetOverhangMetrics().bottom`（箱の下辺から外へ正）を読み、`ink_bottom = 箱の丈 + bottom` とする。新しい TextLayout は作らない。
-- インクの無い字（空白など）は `ink_bottom = baseline` とする（インクの無い行が「収まる」に倒れないため）。空の箱の判定は実装で `GetOverhangMetrics` の返り値を確かめて決め、檻で固定する。
+- 記憶の値を `Option<f32>`（送り幅）から `Option<GlyphProbe>`（送り幅・基線・インクの上端と下端）へ広げる。試しの TextLayout（`create_line_layout`・行送りの軸の箱＝その見た目の大きさ・方向のレシピ込み）を作った同じ時に、`GetLineMetrics` の 1 行目の `baseline` と、`GetOverhangMetrics()` の `top`・`bottom`（箱の辺から外へ正）を読み、`ink_top = −top`・`ink_bottom = 箱の丈 + bottom` とする。新しい TextLayout は作らない。
+- インクの無い字（空白など）は `ink_top = ink_bottom = baseline` とする（インクの無い行が「収まる」に倒れないため）。空の箱の判定は実装で `GetOverhangMetrics` の返り値を確かめて決め、檻で固定する。
 - 試しの TextLayout には下線を焼かない・計測鍵（`FontKey`）に下線は入らない＝下線の有無でインクの答えは変わらない（Requirement 2.4）。
 - 既定の見た目は `advance` と同じ経路（束縛書式）を通る。測れなかったとき（記憶が `None`・書式が作れない）は既定の実装の値（インク 0）に縮退する。失敗の `error!` は試しの生成の所で既に 1 回出ている（ログの無い失敗の道を作らない）。
 - 台詞の切れ目の捨て方（`sync_talk`）は今の規則のまま値ごと捨てる。
@@ -354,6 +371,7 @@ impl TextSurface {
 struct GlyphProbe {
     advance: f32,
     baseline: f32,
+    ink_top: f32,
     ink_bottom: f32,
 }
 
@@ -424,7 +442,7 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 
 #### CompatDocs
 
-- §8 の新しい行（Requirement 2.9）: 沈黙＝ukadoc は validrect を「テキストを描画してよい範囲」とだけ書き、字の下の部分に黙る。areka の決め＝最下行が収まるかを行の字のインクの下端で数え、収まらなければ送る（面は validrect ちょうど）。SSP の測り（2026-12-03・えも2DEBUG＋emo2-kakukaku・7 行目の字の下の部分を y=168〜171 に描き、送らない）と、写さない理由（validrect の外へ描く・09-05 の裁定）。檻は関数名で指す。
+- §8 の新しい行（Requirement 2.9）: 沈黙＝ukadoc は validrect を「テキストを描画してよい範囲」とだけ書き、字の下の部分に黙る。areka の決め＝最下行の字のインクの下端が境界を越えた分だけ見えている行をまとめて上へ寄せ、寄せきれないときだけ 1 行送る（面は validrect ちょうど）。SSP の測り（2026-12-03・えも2DEBUG＋emo2-kakukaku・7 行目の字の下の部分を y=168〜171 に描き、送らない）と、写さない理由（validrect の外へ描く・09-05 の裁定）。檻は関数名で指す。
 - 203 行の但し書き（Requirement 7.6）: 「validrect が画像の外へ解けたときは画像の端（0）」。
 
 ## Data Models
@@ -446,7 +464,7 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 
 ### 純粋な檻（GPU 無し）
 
-1. `layout_visible_window_tests.rs`（VisibleWindowInkCage）: 偽の計測器で `g` だけ下がりを持たせ、(a) 最下行のインクが境界を越えれば最新行が収まる最小の送りになる（Requirement 2.1）、(b) インクが境界の内側なら送らない（Requirement 2.8）、(c) 既定の計測器では今の期待値のまま（`ink_overhang == 0`）、(d) 縦書き 2 方向は欄が 0 で今と同じ（Requirement 8.1）。
+1. `layout_visible_window_tests.rs`（VisibleWindowInkCage）: 偽の計測器で字ごとに下がりとインクの上端を持たせ、(a) 最下行のインクが境界を越えれば越えた分だけ全体を寄せる（`slide_ink_inside`・Requirement 2.1）、(a') 寄せると最上行のインクの上端が境界の上に出るなら 1 行送り、その位置で寄せ直す、(a'') 端数の越えの寄せは描く拡大率の装置の画素へ切り上げ、最上行の余地もその量で確かめる（`ink_top_inset`）、(b) インクが境界の内側なら寄せも送りもしない（Requirement 2.8）、(c) 既定の計測器では今の期待値のまま（`ink_overhang == 0`・`ink_top_inset == 0`）、(d) 縦書き 2 方向は欄が 0 で今と同じ（Requirement 8.1）、(e) 手動の送りの位置は寄せない。
 2. `region_tests.rs`: 左・上が画像の外へ解ける validrect で `left()`・`top()` が 0、書き始めの角と `origin` の範囲も切った値、`clipped_near` が切る前の値を持つ。画像の中の validrect では今と同じ（Requirement 7.1・7.4）。
 3. `actor_region_warn_tests.rs`: 近い辺を切ったバルーンの装着で `warn!` 1 件、同じ値の再追従で 0 件、箱は箱の名ごとに 1 件（Requirement 7.2）。
 4. `underline_tests.rs`: `stroke_rect(raw)` の新しい形で、今の 5 か所の期待値（原点を `baseline_origin` に足した値）が同じ矩形になる（Requirement 5.3）。
@@ -454,19 +472,19 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 
 ### 実の計測器の檻（DirectWrite・GPU 無し）
 
-6. `tests/kero_menu_capacity_test.rs`: 本体側（面 0・Yu Gothic UI 28・4 行）で、最下行が仮名だけなら送らず、`g`・`y` を含めば 1 行送る（Requirement 2.1・2.8）。相方側のメニュー 3 行が送られないことは今の檻が実の計測器のまま見張る。
+6. `tests/kero_menu_capacity_test.rs`: 本体側（面 0・Yu Gothic UI 28・4 行）と相方側（3 行）で、最下行が仮名だけなら寄せも送りもせず、`g`・`y` を含めば先頭の行を送らずに越えの分（拡大率 1.0 の画素へ切り上げ）だけ寄せる（Requirement 2.1・2.8）。相方側のメニュー 3 行が送られないことは今の檻が実の計測器のまま見張る。
 7. `viewbox_draw_line_gap_band_tests.rs`: `DWriteMetrics::horizontal_ink` が Yu Gothic UI 28 で `g`・`y` は em の箱の下端より下、仮名は下がりが小さい・空白は `ink_bottom == baseline`。同じ台詞を下線ありと無しで配置し、行（`rect`・`ink_overhang`）と見える窓が同じ（Requirement 2.4）。
 
 ### 実 GPU の読み戻しの檻
 
-8. `viewbox_draw_line_gap_band_tests.rs`（BottomRowInkCage・Requirement 1.1・1.2・1.3・2.2・2.7）: emo2-kakukaku の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0 と 2.0）で、最下行が (a) 下線の区間の中の `gy` を含む字、(b) 下線の無い `gyjpq`、(c) 仮名だけ、の 3 つの台詞を本番の数え（`visible_window`）で決めた見える窓で描き、同じ窓で面を下へ 16 画素高くした対照と比べる。欠けた画素＝対照で面の下端より下にある字の画素（(a) は対照の下線の矩形の行を除く）。期待は 3 つとも 0。直す前はこの檻が (a)(b) で赤になり、失敗の文に行の矩形の下端・対照のインクの下端・文字の領域の下端・欠けた画素の数を出す（Requirement 1.2 の記録はこの数を Implementation Notes に写す）。(c) が直す前から 0 であることも確かめる（Requirement 1.3）。
+8. `viewbox_draw_line_gap_band_tests.rs`（BottomRowInkCage・Requirement 1.1・1.2・1.3・2.2・2.7）: emo2-kakukaku の面 0 に相当する寸（文字の領域 320×122・Yu Gothic UI 28・拡大率 1.0・1.25・1.5・2.0・2.5・3.0）で、最下行が (a) 下線の区間の中の `gy` を含む字、(b) 下線の無い `gyjpq`、(c) 仮名だけ、(d) 漢字だけ、(e) 句読点 `。」）` の台詞を、描く拡大率の見える窓（`visible_window_scaled`）で描き、同じ窓で面を下へ 16 画素高くした対照と比べる。欠けた画素＝対照で面の下端より下にある字の画素（(a) は対照の下線の矩形の行を除く）。期待はどれも 0。直す前はこの檻が (a)(b) で赤になり、失敗の文に行の矩形の下端・対照のインクの下端・文字の領域の下端・欠けた画素の数を出す（Requirement 1.2 の記録はこの数を Implementation Notes に写す）。(c) が直す前から 0 であることも確かめる（Requirement 1.3）。
 9. `viewbox_draw_underline_tests.rs`（RtlUnderlineCage・Requirement 4.1・4.2・4.4）: 縦書きの檻と同じ `shoot_d2d` で、(a) 右から左の段落のアラビア文字、(b) 左から右の段落の中のアラビア文字の区間（本番の形）を、areka の塗り方（`collect_underlines` → `stroke_rect` → `FillRectangle`）と D2D 自身の下線（`SetUnderline` を焼いた `DrawTextLayout`）で描く。行内の軸は覆う画素の範囲が同じ、行送りの軸は areka の線を DirectWrite の `offset` だけ下げた位置で D2D の線と各成分 4/255 以下で一致（「線の上端＝ベースライン」の決めを戻して比べる）。ずれたら軸と量を失敗の文に出す。(b) で `DrawUnderline` に右から左が届くかを記録する。
 10. `actor_region_collapse_present_tests.rs`: (件 2・Requirement 3.3) 装着済みの actor へ別の差し込み口で `register_actor` を呼んで提示し、古い差し込み口に文字の区画が残らず、新しい差し込み口に描かれ、`warn!` が 1 件。(件 6・Requirement 7.5) 近い辺が画像の外へ解けるバルーンで、文字の面の位置（`set_offset` の値）と選択肢の当たりの行の矩形が切った値（0）から作られて一致する。
 
 ### 期待値の変わる檻（Requirement 8.4・2.6）
 
-- `actor_underline_present_tests.rs` の「実機の形」「収まらない形」「箱」: 最下行に字の下の部分を持つ字があれば今は 1 行送られる。檻の意図（最下行の下線が面の内側に途切れなく見える・収まらない線は内側に寄る）を保つよう、最下行の字を仮名だけにするか、送った後の位置で期待を書き直す。どちらにしたかと理由を Implementation Notes に書く。
-- `kero_menu_capacity_test.rs`・`scale_invariance_test.rs`・`pipeline_test.rs`・2 つの fixture の `wrapping.rs`: 実の計測器で `visible_window` を呼ぶので、最下行のインクで送りが変われば赤になる。変わった台詞（書体・寸・拡大率・何行）を Requirement 1 の記録に添え、期待を書き換える。相方側のメニューが送られるようになった場合は書き換えずに止めて報告する（OPEN QUESTION 2）。
+- 寄せで期待を書き換えた檻は無い（research.md 14.1 節）。実の計測器で `visible_window` を呼ぶ `kero_menu_capacity_test.rs`・2 つの fixture の `wrapping.rs` と、偽の計測器の `scale_invariance_test.rs`・`pipeline_test.rs` は期待のまま緑。見える行の数が変わった台詞も無い。
+- `actor_underline_present_tests.rs` の「収まらない形」（普通のバルーン・箱・1 字ずつ）は、最下行を `H_LINES` にし面の高さを 121 にして作り直した（設計の討議で決めたこと 3・research.md 14.1 節）。「実機の形」（122）は最下行が仮名で寄せないので期待のまま。
 
 ## Validation Hooks（実機）
 
@@ -486,7 +504,7 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 
 上の本文と食い違うときはこの節が優先する。
 
-1. **直す前の測りを最初のタスクにし、止まる条件を広げる**: 試験の 6（`kero_menu_capacity_test.rs`）と 8（BottomRowInkCage）に、最下行が漢字だけ・句読点（`。」）`）を含む・英大文字と数字だけの台詞を本体側と相方側の両方で足し、`DWriteMetrics::horizontal_ink` の実測値と境界との差を失敗の文に出す。`g`・`y` を持たない日本語の最下行で本体側の 4 行か相方側の 3 行が送られると分かったら、期待値を書き換えずに止めて開発者へ返す。**→ 討議の直後に測った（research.md 13 節）。漢字の 6 割以上で本体側の 4 行が送られる見込みで、止まる条件に当たった。件 1 の数え方は開発者の裁定待ち。**
+1. **直す前の測りを最初のタスクにし、止まる条件を広げる**: 試験の 6（`kero_menu_capacity_test.rs`）と 8（BottomRowInkCage）に、最下行が漢字だけ・句読点（`。」）`）を含む・英大文字と数字だけの台詞を本体側と相方側の両方で足し、`DWriteMetrics::horizontal_ink` の実測値と境界との差を失敗の文に出す。`g`・`y` を持たない日本語の最下行で本体側の 4 行か相方側の 3 行が送られると分かったら、期待値を書き換えずに止めて開発者へ返す。**→ 討議の直後に測った（research.md 13 節）。漢字の 6 割以上で本体側の 4 行が送られる見込みで、止まる条件に当たった。件 1 の直し方は 8 の寄せに決めた。**
 2. **数えは送りが増える向きだけ**: `ink_overhang` を 0 以上に切る（`far = max(rect.bottom, rect.top + インクの下端)`）。既定の書体のバルーンは 1 ビットも変わらない。Requirement 2.1 の文言をこれに合わせた。
 3. **下線を内側へ寄せる檻の作り直し**: `actor_underline_present_tests.rs` の寄せの檻は、最下行を `H_LINES`（インクの下端≒基線）にし、面の高さを「`H` のインクの下端 ≦ 面の下端 ＜ 下線の下端」となる値（実測の基線と線の太さから決める）にして、檻の頭でその前提を assert する。「実機の形」（122）は 1 の測りに従う。
 4. **見た目が混ざる行**: 字ごとの模型（行の基線＝字ごとの基線の最大・下がり＝字ごとの下がりの最大）を採る。

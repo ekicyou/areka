@@ -102,7 +102,7 @@ use areka_sakura::contract::ActorKey;
 
 use crate::cursor_tag::{CursorAxis, CursorBasis, CursorWarnGuard};
 use crate::look::{GlyphStyles, StyleId, TextLook};
-use crate::region::TextRegion;
+use crate::region::{ImagePx, PhysicalPx, ScaleContract, TextRegion};
 use crate::segment::SegmentPlan;
 use crate::state::{TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
@@ -440,12 +440,25 @@ impl LayoutEngine {
     /// 横書きはその後、最新行の字のインクの下端（[`PositionedLine::ink_overhang`]）が
     /// validrect.bottom を越えた分だけ窓全体を上へ寄せる。寄せると先頭可視行のインクの上端
     /// （[`PositionedLine::ink_top_inset`]）が validrect.top より上に出るときは、寄せずに 1 行先へ
-    /// 進めてそこで寄せ直す。
+    /// 進めてそこで寄せ直す。寄せは拡大率 1.0 の装置の画素へ切り上げる（拡大率を渡すのは
+    /// [`visible_window_scaled`](Self::visible_window_scaled)）。
     /// 失敗経路なし（全入力で値を返す純関数）。
     pub fn visible_window(
         lines: &[PositionedLine],
         region: &TextRegion,
         mode: WritingMode,
+    ) -> VisibleWindow {
+        Self::visible_window_scaled(lines, region, mode, &ScaleContract::new(1.0, None))
+    }
+
+    /// 拡大率 `contract` で描くときの見える窓（[`visible_window`](Self::visible_window) と同じ決め方）。
+    /// 最下行のインクの寄せは、描く段が送りの量を装置の画素へ丸めて確定しても戻らないよう、寄せた
+    /// 位置を装置の画素の境へ上向きに切り上げ、最上行のインクの上端の確かめもその切り上げた量で行う。
+    pub fn visible_window_scaled(
+        lines: &[PositionedLine],
+        region: &TextRegion,
+        mode: WritingMode,
+        contract: &ScaleContract,
     ) -> VisibleWindow {
         let Some(last) = lines.last() else {
             return VisibleWindow {
@@ -483,7 +496,7 @@ impl LayoutEngine {
             (first_visible_line, block_offset)
         };
         let (first_visible_line, block_offset) = if mode == WritingMode::HorizontalTb {
-            Self::slide_ink_inside(lines, region, (first_visible_line, block_offset))
+            Self::slide_ink_inside(lines, region, contract, (first_visible_line, block_offset))
         } else {
             (first_visible_line, block_offset)
         };
@@ -493,12 +506,13 @@ impl LayoutEngine {
         }
     }
 
-    /// 横書きの見える窓を、最下行の字のインクが下の境界を越えた分だけ上へ寄せる。
+    /// 横書きの見える窓を、最下行の字のインクが下の境界を越えた分だけ上へ寄せる（装置の画素へ切り上げる）。
     /// 寄せると先頭の行の字のインクの上端が上の境界より上に出るなら、寄せずに 1 行先へ進めて
     /// その位置で寄せ直す。進める行が無ければ寄せない窓を返す。
     fn slide_ink_inside(
         lines: &[PositionedLine],
         region: &TextRegion,
+        contract: &ScaleContract,
         mut window: (usize, f32),
     ) -> (usize, f32) {
         let Some(last) = lines.last() else {
@@ -514,14 +528,18 @@ impl LayoutEngine {
             if need <= 0.0 {
                 return window;
             }
+            // 描く段は送りの量を装置の画素へ丸めて確定する（`ScrollPlanner::resolve_position`）ので、
+            // 端数のままだと丸めが寄せを戻して字の下の部分が欠ける。
+            let device = contract.to_physical(ImagePx(offset - need)).0.floor();
+            let slid = contract.to_image(PhysicalPx(device)).0;
             let top = &lines[first];
-            if top.rect.top + top.ink_top_inset + offset - need >= region.top() {
+            if top.rect.top + top.ink_top_inset + slid >= region.top() {
                 tracing::debug!(
                     first_visible_line = first,
-                    slide = need,
+                    slide = offset - slid,
                     "最下行のインクが境界を越えた——見える窓を上へ寄せた"
                 );
-                return (first, offset - need);
+                return (first, slid);
             }
             let next = first + 1;
             if next >= lines.len() {

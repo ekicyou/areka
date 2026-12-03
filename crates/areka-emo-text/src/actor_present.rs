@@ -492,7 +492,13 @@ fn present_actor(
     if let Some(reason) = scroll_state.observe_visible(visible) {
         scroll::record(place, ScrollChange::Stopped(reason), "提示");
     }
-    let (window, reached) = window_for(&memo.lines, &resolved.region, resolved.mode, scroll_state);
+    let (window, reached) = window_for(
+        &memo.lines,
+        &resolved.region,
+        resolved.mode,
+        scroll_state,
+        &contract,
+    );
     if let Some(reason) = reached {
         scroll::record(place, ScrollChange::Stopped(reason), "提示");
     }
