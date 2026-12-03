@@ -14,7 +14,35 @@ fn internal_is_the_current_default() {
             security_origin: "null",
             sender: "areka",
             sender_type: "internal",
+            extra: &[],
         }
+    );
+}
+
+/// 追加の行は `ID` の直後・`Reference*` の前に、与えた順で解釈せず書かれる。
+#[test]
+fn extra_lines_follow_id_in_order() {
+    let extra = [
+        ("Tag".to_owned(), "t1".to_owned()),
+        ("Status".to_owned(), "done".to_owned()),
+    ];
+    let headers = RequestHeaders {
+        extra: &extra,
+        ..RequestHeaders::internal("areka")
+    };
+    assert_eq!(
+        build(None, headers),
+        "GET SHIORI/3.0\r\n\
+         Charset: UTF-8\r\n\
+         SecurityLevel: local\r\n\
+         SecurityOrigin: null\r\n\
+         Sender: areka\r\n\
+         SenderType: internal\r\n\
+         ID: OnSecondChange\r\n\
+         Tag: t1\r\n\
+         Status: done\r\n\
+         Reference0: 0\r\n\
+         \r\n"
     );
 }
 
@@ -41,6 +69,7 @@ fn headers_precede_status_and_id() {
         security_origin: "null",
         sender: "MCP",
         sender_type: "external,sstp",
+        extra: &[],
     };
     assert_eq!(
         build(Some("talking"), headers),
@@ -96,6 +125,7 @@ fn request_of_builds_the_same_bytes_as_the_hand_built_request() {
         security_origin: "null",
         sender: "MCP",
         sender_type: "external,sstp",
+        extra: &[],
     };
     let via = build_request(&request_of(
         Method::Notify,

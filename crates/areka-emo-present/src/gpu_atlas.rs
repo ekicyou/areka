@@ -6,17 +6,18 @@ use areka_emo_atlas::{AtlasTable, ElementId};
 use areka_emo_compose::{AssetColorSpace, ComposeMode, DrawPlan, IRect, PlanItem};
 
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BORDER_MODE_SOFT, D2D1_COLOR_F,
     D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Bitmap1, ID2D1ColorContext, ID2D1CommandList, ID2D1Device,
-    ID2D1DeviceContext, ID2D1Image,
+    CLSID_D2D1Crop, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_CROP_PROP_BORDER_MODE,
+    D2D1_CROP_PROP_RECT, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_PROPERTY_TYPE_ENUM, D2D1_PROPERTY_TYPE_VECTOR4, ID2D1Bitmap1, ID2D1ColorContext,
+    ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, ID2D1Image,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::Interface;
-use windows_numerics::Matrix3x2;
+use windows_numerics::{Matrix3x2, Vector2};
 
 use wintf::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt, D2D1DeviceExt};
 use wintf::ecs::color_effects::{degamma_image, regamma_image};
@@ -256,6 +257,7 @@ impl GpuAtlas {
                 .placement
                 .clone()
                 .filter(|p| self.page_holds(element, p));
+            let clipped = self.atlas.is_clipped_view(element);
             let list = self.record(repeat, |dc| {
                 let Some(p) = placement else {
                     return Ok(());
@@ -268,6 +270,27 @@ impl GpuAtlas {
                     bottom: (uv.y + uv.h) as f32,
                 };
                 let (x, y) = (p.trim_offset.x as f32, p.trim_offset.y as f32);
+                let page = &self.pages[p.page as usize];
+                if clipped {
+                    // `DrawBitmap` の元の矩形は拡大の下で矩形の外の隣の画素も補間に混ぜる。柔らかい縁の Crop は外を透明として補間する。
+                    let image =
+                        crop(dc, page, &src).map_err(device_err("CreateEffect(crop)", repeat))?;
+                    let at = Vector2 {
+                        X: x - src.left,
+                        Y: y - src.top,
+                    };
+                    // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
+                    unsafe {
+                        dc.DrawImage(
+                            &image,
+                            Some(&at),
+                            None,
+                            D2D1_INTERPOLATION_MODE_LINEAR,
+                            D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                        );
+                    }
+                    return Ok(());
+                }
                 let dest = D2D_RECT_F {
                     left: x,
                     top: y,
@@ -275,7 +298,7 @@ impl GpuAtlas {
                     bottom: y + uv.h as f32,
                 };
                 dc.draw_bitmap(
-                    &self.pages[p.page as usize],
+                    page,
                     Some(&dest),
                     1.0,
                     D2D1_INTERPOLATION_MODE_LINEAR,
@@ -411,6 +434,34 @@ impl GpuAtlas {
             .map_err(device_err("CommandList::Close(atlas)", repeat))?;
         fault_point(DisplayFault::Close, repeat)?;
         Ok(list)
+    }
+}
+
+/// 頁の絵 `page` の `rect` の外を透明とした Crop 効果の出力（座標は頁のまま）。
+fn crop(
+    dc: &ID2D1DeviceContext,
+    page: &ID2D1Bitmap1,
+    rect: &D2D_RECT_F,
+) -> windows::core::Result<ID2D1Image> {
+    let rect: Vec<u8> = [rect.left, rect.top, rect.right, rect.bottom]
+        .iter()
+        .flat_map(|v| v.to_ne_bytes())
+        .collect();
+    // SAFETY: Windows API 境界。dc と page は生きていて、値は呼び出しの間だけ借りる。
+    unsafe {
+        let effect = dc.CreateEffect(&CLSID_D2D1Crop)?;
+        effect.SetInput(0, page, false);
+        effect.SetValue(
+            D2D1_CROP_PROP_RECT.0 as u32,
+            D2D1_PROPERTY_TYPE_VECTOR4,
+            &rect,
+        )?;
+        effect.SetValue(
+            D2D1_CROP_PROP_BORDER_MODE.0 as u32,
+            D2D1_PROPERTY_TYPE_ENUM,
+            &(D2D1_BORDER_MODE_SOFT.0 as u32).to_ne_bytes(),
+        )?;
+        effect.GetOutput()
     }
 }
 

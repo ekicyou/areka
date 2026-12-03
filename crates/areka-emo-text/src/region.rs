@@ -187,6 +187,8 @@ pub struct TextRegion {
     /// 範囲外ゆえ無視した origin 宣言の解決値（x, y。範囲内の宣言と未宣言は `None`）。
     /// 作者へ知らせる警告は actor の登録口が書く——本層は値を運ぶだけである。
     ignored_origin: (Option<f32>, Option<f32>),
+    /// 画像の外へ解けたので 0 に切った左・上の切る前の解決値（画像の中に解けた辺は `None`）。
+    clipped_near: (Option<f32>, Option<f32>),
 }
 
 /// 行内軸の正準表（横書き＝`"x"`・縦書き 2 方向＝`"y"`）: 軸の名と、その軸に割り当てる値を
@@ -238,8 +240,8 @@ impl TextRegion {
 
         // ── validrect: 負値=反対辺基準の絶対値化（None は画像全域の辺へ） ──
         let vr = model.validrect();
-        let left = resolve_or(vr.left(), width, 0.0, "validrect.left");
-        let top = resolve_or(vr.top(), height, 0.0, "validrect.top");
+        let (left, clipped_left) = clip_near(resolve_or(vr.left(), width, 0.0, "validrect.left"));
+        let (top, clipped_top) = clip_near(resolve_or(vr.top(), height, 0.0, "validrect.top"));
         // 右辺・下辺だけは 0 も画像の端からの相対で読む（`resolve_far_edge`）。
         let right = resolve_far_edge(vr.right(), width, "validrect.right");
         let bottom = resolve_far_edge(vr.bottom(), height, "validrect.bottom");
@@ -285,6 +287,7 @@ impl TextRegion {
             inline_limit,
             image_size: (width, height),
             ignored_origin: (ignored_x, ignored_y),
+            clipped_near: (clipped_left, clipped_top),
         }
     }
 
@@ -334,6 +337,11 @@ impl TextRegion {
         self.ignored_origin
     }
 
+    /// 画像の外へ解けたので 0 に切った近い辺の解決値（左, 上。画像の中に解けた辺は `None`）——作者向けの警告を書く登録口専用。
+    pub(crate) fn clipped_near(&self) -> (Option<f32>, Option<f32>) {
+        self.clipped_near
+    }
+
     /// 折返し閾値（行内軸・image px。横書き＝x 値・縦書き＝y 値）。
     ///
     /// 意味は「**ここを超えたら折り返す**」折返しの基準であって、超えてはならない上限では
@@ -373,6 +381,11 @@ impl TextRegion {
 /// `extent + v`（右下辺からの相対）。
 fn resolve_coord(v: i32, extent: f32) -> f32 {
     if v >= 0 { v as f32 } else { extent + v as f32 }
+}
+
+/// 近い辺（左・上）を画像の端 0 へ切る。返値は（切った値, 切る前の値。切っていなければ `None`）。
+fn clip_near(v: f32) -> (f32, Option<f32>) {
+    if v < 0.0 { (0.0, Some(v)) } else { (v, None) }
 }
 
 /// `Option` 成分の解決: `Some` は負値=反対辺基準で解決・`None` は fallback へ縮退

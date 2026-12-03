@@ -21,7 +21,9 @@
 use super::*;
 
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use dola::time::testing::{at_ms, ms};
 
 use crate::ecs::world::TICK_WAKE_TEST_LOCK as GLOBAL_TEST_LOCK;
 
@@ -31,14 +33,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_USER, WM_WINDOWPOSCHANGED,
 };
 
-/// 合成時刻の基点。実時刻より十分に先へ置くことで、内部の基準時刻（プロセス開始時に
-/// 一度だけ確定する）より必ず後になり、飽和（基準時刻より前は 0 に丸める）に当たらない。
-fn base() -> Instant {
-    Instant::now() + Duration::from_secs(3600)
-}
-
-fn ms(n: u64) -> Duration {
-    Duration::from_millis(n)
+/// 合成時刻の基点。実時刻を読まないので、端の近くへ寄ることもない。
+fn base() -> TimePoint {
+    at_ms(3_600_000)
 }
 
 // ---------------------------------------------------------------- 旗のビット
@@ -272,10 +269,10 @@ fn a_pending_deadline_survives_a_take_that_is_too_early() {
 fn a_deadline_armed_before_the_reference_point_is_due_immediately() {
     let wake = Wake::new();
 
-    // 基準時刻より前の時刻は 0 に丸める（飽和）ので、必ず到来済みとして扱われる。
-    wake.arm_deadline(Instant::now() - Duration::from_secs(3600));
+    let now = base();
+    wake.arm_deadline(now - ms(3_600_000));
     assert!(
-        wake.take(Instant::now()).deadline_due,
+        wake.take(now).deadline_due,
         "過ぎた期限は次の読み取りで到来として出るはず"
     );
 }
@@ -289,6 +286,57 @@ fn a_deadline_alone_makes_the_snapshot_non_empty() {
     let snapshot = wake.take(base);
     assert_eq!(snapshot.bits, 0, "旗は立てていないはず");
     assert!(!snapshot.is_empty(), "期限の到来だけでも空ではないはず");
+}
+
+#[test]
+fn one_tick_before_the_deadline_is_not_due_and_the_deadline_itself_is() {
+    let wake = Wake::new();
+    let at = base();
+
+    wake.arm_deadline(at);
+    let one_tick_before = TimePoint::from_ticks(at.as_ticks() - 1);
+    assert!(
+        !wake.take(one_tick_before).deadline_due,
+        "100ns 手前では到来しないはず"
+    );
+    assert!(wake.take(at).deadline_due, "その時刻ちょうどで到来するはず");
+}
+
+#[test]
+fn deadline_after_adds_the_wait_to_now() {
+    let now = base();
+    assert_eq!(
+        deadline_after(now, Duration::from_millis(250)),
+        now + ms(250),
+        "長さ 250ms は今に 250ms を足した時刻になるはず"
+    );
+}
+
+#[test]
+fn deadline_after_a_zero_wait_is_now_itself() {
+    let now = base();
+    assert_eq!(
+        deadline_after(now, Duration::ZERO),
+        now,
+        "長さ 0 は今のまま"
+    );
+}
+
+#[test]
+fn deadline_after_the_maximum_wait_saturates_and_is_not_the_sentinel() {
+    let at = deadline_after(base(), Duration::MAX);
+    assert_eq!(at, TimePoint::MAX, "収まらない長さは端で止まるはず");
+
+    let wake = Wake::new();
+    wake.arm_deadline(at);
+    assert!(
+        !wake.take(base()).deadline_due,
+        "遠い先の期限は今は到来しないはず"
+    );
+    assert!(
+        wake.take(TimePoint::MAX).deadline_due,
+        "端で止めた期限は番兵と取り違えられず、残って最後に到来するはず"
+    );
 }
 
 // ------------------------------------------------------------------ 写像表

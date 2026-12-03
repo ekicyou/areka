@@ -19,8 +19,8 @@ use areka_runtime::spine::pump_until_idle;
 use areka_sakura::contract::{ActorKey, CueSink};
 use wintf::executor::JoinHandle;
 
-use super::settle_after_selection;
 use super::test_support::{anchor_cues, capture_logs, choice_cue, empty_runtime};
+use super::{BalloonWiring, ChoiceSelection, dispatch_selection, settle_after_selection};
 
 const ACTOR: &str = "0";
 
@@ -93,6 +93,72 @@ fn settle_after_selection_borrow_failure_logs_one_error_and_does_nothing() {
         rt.borrow().choice_active(&ActorKey::from(ACTOR)),
         "借りられなかったので済みにしていない"
     );
+}
+
+fn selection(kind: SpanKind) -> ChoiceSelection {
+    ChoiceSelection {
+        kind,
+        id: "OnYes".to_string(),
+        label: "はい".to_string(),
+        scope: 0,
+        references: Vec::new(),
+    }
+}
+
+/// 文字の層が無いまま選択肢を送ると `error!` が 1 行・選択の `info!` も出る。
+#[test]
+fn dispatching_a_choice_without_a_text_layer_logs_one_settle_skipped_error() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wiring = BalloonWiring::new(tx);
+
+    let logs = capture_logs(|| {
+        assert!(dispatch_selection(
+            &wiring,
+            None,
+            &balloon(),
+            selection(SpanKind::Choice)
+        ));
+    });
+
+    let errors: Vec<&String> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
+    assert_eq!(errors.len(), 1, "error が 1 行: {logs:?}");
+    assert!(
+        errors[0].contains("balloon_choice_settle_skipped"),
+        "{logs:?}"
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("level=INFO") && l.contains("choice_selected")),
+        "選択の info: {logs:?}"
+    );
+    assert!(rx.try_recv().is_ok(), "選択は送れている");
+}
+
+/// アンカーでは `error!` を出さず、アンカーの `info!` は出る。
+#[test]
+fn dispatching_an_anchor_without_a_text_layer_logs_no_error() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wiring = BalloonWiring::new(tx);
+
+    let logs = capture_logs(|| {
+        assert!(dispatch_selection(
+            &wiring,
+            None,
+            &balloon(),
+            selection(SpanKind::Anchor)
+        ));
+    });
+
+    assert!(
+        !logs.iter().any(|l| l.contains("level=ERROR")),
+        "error は 0 行: {logs:?}"
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("level=INFO") && l.contains("anchor_selected")),
+        "アンカーの info: {logs:?}"
+    );
+    assert!(rx.try_recv().is_ok(), "選択は送れている");
 }
 
 // =============================================================================

@@ -53,34 +53,7 @@ pub(super) fn spawn_rig(answer: Answer) -> Rig {
 
 /// 名前ごとに答えを選べる偽の shiori で本物の殻を起こす。
 pub(super) fn spawn_with(respond: Respond) -> Rig {
-    let (shiori_tx, shiori_rx) = mpsc::channel::<ShioriMsg>();
-    let (calls_tx, calls) = mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        while let Ok(msg) = shiori_rx.recv() {
-            match msg {
-                ShioriMsg::Request { call, reply } => {
-                    let (label, id, fallback) = match &call {
-                        ShioriCall::Get { id, .. } => {
-                            ("GET", id.as_str(), ShioriOutcome::NoContent)
-                        }
-                        ShioriCall::Notify { id, .. } => {
-                            ("NOTIFY", id.as_str(), ShioriOutcome::Notified)
-                        }
-                    };
-                    let _ = calls_tx.send(format!("{label} {id}"));
-                    let _ = reply.send(respond(id).unwrap_or(fallback));
-                }
-                ShioriMsg::Unload { reply } => {
-                    let _ = calls_tx.send("Unload".to_string());
-                    let _ = reply.send(ShioriOutcome::Unloaded);
-                }
-                ShioriMsg::Close => {
-                    let _ = calls_tx.send("Close".to_string());
-                    break;
-                }
-            }
-        }
-    });
+    let (shiori_tx, calls) = spawn_fake_shiori(respond);
     let (talk_tx, talks) = mpsc::channel::<TalkCommand>();
     let (notice_tx, notices) = mpsc::channel::<KanadeNotice>();
     let (kanade, handle) = spawn_kanade_with_stop_sink(
@@ -99,6 +72,54 @@ pub(super) fn spawn_with(respond: Respond) -> Rig {
     }
 }
 
+/// 偽の shiori のスレッドを立て、その送信端と呼び出しの要約の受信端を返す。
+pub(super) fn spawn_fake_shiori(respond: Respond) -> (Sender<ShioriMsg>, Receiver<String>) {
+    let (shiori_tx, shiori_rx) = mpsc::channel::<ShioriMsg>();
+    let (calls_tx, calls) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        while let Ok(msg) = shiori_rx.recv() {
+            match msg {
+                ShioriMsg::Request { call, reply } => {
+                    let (label, id, references, fallback) = match &call {
+                        ShioriCall::Get { id, references, .. } => {
+                            ("GET", id, references, ShioriOutcome::NoContent)
+                        }
+                        ShioriCall::Notify { id, references, .. } => {
+                            ("NOTIFY", id, references, ShioriOutcome::Notified)
+                        }
+                    };
+                    let _ = calls_tx.send(call_label(label, id, references));
+                    let _ = reply.send(respond(id.as_str()).unwrap_or(fallback));
+                }
+                ShioriMsg::Unload { reply } => {
+                    let _ = calls_tx.send("Unload".to_string());
+                    let _ = reply.send(ShioriOutcome::Unloaded);
+                }
+                ShioriMsg::Close => {
+                    let _ = calls_tx.send("Close".to_string());
+                    break;
+                }
+            }
+        }
+    });
+    (shiori_tx, calls)
+}
+
+/// 呼び出しの要約。追加のヘッダの在る呼び出し（`OnHostComplete`）は、どの完了かを見分けるため
+/// ヘッダの値と Reference も載せる。
+fn call_label(method: &str, id: &EventId, references: &[String]) -> String {
+    let extra: Vec<&str> = id
+        .extra_headers()
+        .iter()
+        .map(|(_, value)| value.as_str())
+        .collect();
+    if extra.is_empty() {
+        format!("{method} {id}")
+    } else {
+        format!("{method} {id} {} {references:?}", extra.join(" "))
+    }
+}
+
 /// 起動して定常の通知を受けるまで待ち、起動系列の呼び出しの記録を読み捨てる。
 pub(super) fn boot_to_steady(rig: &Rig) {
     rig.kanade.send(KanadeMsg::Boot).expect("kanade に届く");
@@ -111,7 +132,7 @@ pub(super) fn boot_to_steady(rig: &Rig) {
 }
 
 /// 返信端つきで `id` を送り、返事を受け取る。
-fn raise(rig: &Rig, id: &str, method: ShioriMethod) -> RaiseOutcome {
+pub(super) fn raise(rig: &Rig, id: &str, method: ShioriMethod) -> RaiseOutcome {
     let (reply, rx) = areka_actor::reply_channel::<RaiseOutcome>();
     rig.kanade
         .send(KanadeMsg::RaiseEvent {

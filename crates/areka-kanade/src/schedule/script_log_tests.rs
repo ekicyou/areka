@@ -206,7 +206,7 @@ fn sstp_send_is_logged_once_after_translate() {
             steady(None),
             Input::SstpSend {
                 script: "\\h外\\e".to_string(),
-                strict: None,
+                ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
             },
             &config(),
         );
@@ -232,7 +232,7 @@ fn sstp_notify_is_logged_once_as_the_event_name() {
             Input::SstpNotify {
                 event: "OnAiTalk".to_string(),
                 references: Vec::new(),
-                strict: Some(true),
+                ask: crate::schedule::sstp::SstpAsk::mcp_notify(Some(true)),
             },
             &config(),
         );
@@ -297,7 +297,7 @@ fn empty_script_talk_logs_nothing() {
             steady(None),
             Input::SstpSend {
                 script: String::new(),
-                strict: None,
+                ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
             },
             &config(),
         );

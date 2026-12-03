@@ -144,6 +144,11 @@ impl ScriptOrigin {
         level: SecurityLevel::Local,
     };
 
+    /// SHIORI の post（Owned SSTP 相当）: `internal`・Owned・`local`。
+    ///
+    /// 中身は [`ScriptOrigin::MCP_SEND`] と同じで、入口が違うので名前を分ける。
+    pub const HOST_POST: ScriptOrigin = ScriptOrigin::MCP_SEND;
+
     /// MCP の NOTIFY（Owned SSTP 相当）: `external,sstp`・Owned・`local`。
     pub const MCP_NOTIFY: ScriptOrigin = ScriptOrigin {
         sender_type: SenderType {

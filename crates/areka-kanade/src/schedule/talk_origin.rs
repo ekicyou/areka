@@ -29,6 +29,15 @@ pub(super) fn stamp(reply_origin: Option<ScriptOrigin>, mut actions: Vec<Action>
     actions
 }
 
+/// 列へ入る応答の台本の出どころ: `base` を応答のレベルで下げる（[`stamp`] と同じ式・同じ記録）。
+pub(super) fn lowered_for_queue(base: ScriptOrigin, level: SecurityLevel) -> ScriptOrigin {
+    let origin = base.lowered_by(level);
+    if origin.level == SecurityLevel::External && base.level != SecurityLevel::External {
+        tracing::info!(target: "kanade", event = "script_security_lowered", by = "response", "応答の SecurityLevel で列へ入る台本を外部扱いへ下げる");
+    }
+    origin
+}
+
 /// 選択肢の `script:` で始める台本の出どころと送り手: 最後に再生を始めたトークの控えが元のトーク
 /// （`prev_talk_id`）なら、その最終の出どころ（翻訳の後・外部扱いを含む）と送り手をそのまま写す。
 ///

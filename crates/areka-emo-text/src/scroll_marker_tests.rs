@@ -253,6 +253,11 @@ use crate::layout::{FixedMetrics, WrapPlan};
 use crate::state::TextItem;
 use areka_parsers::balloon::MarkerCoord;
 
+const UNIT: ScaleContract = ScaleContract {
+    scale: 1.0,
+    author_dpi: 96,
+};
+
 /// 書字方向ごとの描画範囲（validrect: top,bottom,left,right）。どれも 3 行ちょうどが収まる。
 fn region_of(mode: WritingMode) -> TextRegion {
     let rect = match mode {
@@ -320,7 +325,7 @@ fn visibility_follows_hidden_lines_in_every_writing_mode() {
 
         // 収まっている間は出さない。
         let fits = laid(3, mode, &region, 10.0);
-        let (w, _) = window_for(&fits, &region, mode, &mut s);
+        let (w, _) = window_for(&fits, &region, mode, &mut s, &UNIT);
         assert_eq!(
             marker_visibility(&w, &s),
             MarkerShown::default(),
@@ -330,7 +335,7 @@ fn visibility_follows_hidden_lines_in_every_writing_mode() {
         // 自動で押し出されたら arrow0 だけ。
         let lines = laid(6, mode, &region, 10.0);
         s.observe_visible(6);
-        let (w, _) = window_for(&lines, &region, mode, &mut s);
+        let (w, _) = window_for(&lines, &region, mode, &mut s, &UNIT);
         assert_eq!(w.first_visible_line, 3, "{mode:?}");
         let only_up = MarkerShown {
             up: true,
@@ -340,7 +345,7 @@ fn visibility_follows_hidden_lines_in_every_writing_mode() {
 
         // 戻している間は両方。
         s.step(ScrollDir::Older, ARROW_STEP_LINES);
-        let (w, _) = window_for(&lines, &region, mode, &mut s);
+        let (w, _) = window_for(&lines, &region, mode, &mut s, &UNIT);
         assert_eq!(w.first_visible_line, 1, "{mode:?}");
         assert_line_at_start(&lines, &region, mode, w);
         let both = MarkerShown {
@@ -351,7 +356,7 @@ fn visibility_follows_hidden_lines_in_every_writing_mode() {
 
         // 一番古い端（行 0）では arrow1 だけ。
         s.step(ScrollDir::Older, ARROW_STEP_LINES);
-        let (w, _) = window_for(&lines, &region, mode, &mut s);
+        let (w, _) = window_for(&lines, &region, mode, &mut s, &UNIT);
         assert_eq!(w.first_visible_line, 0, "{mode:?}");
         assert_eq!(w.block_offset, 0.0, "{mode:?}");
         let only_down = MarkerShown {
@@ -374,9 +379,9 @@ fn manual_window_uses_the_auto_formula_and_direction() {
         let region = region_of(mode);
         let lines = laid(6, mode, &region, 10.0);
         let mut s = PlaceScroll::default();
-        window_for(&lines, &region, mode, &mut s);
+        window_for(&lines, &region, mode, &mut s, &UNIT);
         s.step(ScrollDir::Older, ARROW_STEP_LINES);
-        let (w, stop) = window_for(&lines, &region, mode, &mut s);
+        let (w, stop) = window_for(&lines, &region, mode, &mut s, &UNIT);
         assert_eq!(stop, None);
         assert_eq!(
             w,
@@ -404,10 +409,10 @@ fn manual_line_zero_puts_oldest_line_at_region_start_even_after_leading_break() 
         WrapPlan::CharByChar,
     );
     let mut s = PlaceScroll::default();
-    let (auto, _) = window_for(&lines, &region, mode, &mut s);
+    let (auto, _) = window_for(&lines, &region, mode, &mut s, &UNIT);
     assert!(auto.first_visible_line >= 1);
     s.step(ScrollDir::Older, usize::MAX);
-    let (w, _) = window_for(&lines, &region, mode, &mut s);
+    let (w, _) = window_for(&lines, &region, mode, &mut s, &UNIT);
     assert_eq!(w.first_visible_line, 0);
     assert_line_at_start(&lines, &region, mode, w);
 }
@@ -421,10 +426,12 @@ fn text_growth_frame_draws_the_auto_window_without_delay() {
     let six = laid(6, mode, &region, 10.0);
     let mut s = PlaceScroll::default();
     s.observe_visible(6);
-    window_for(&six, &region, mode, &mut s);
+    window_for(&six, &region, mode, &mut s, &UNIT);
     s.step(ScrollDir::Older, ARROW_STEP_LINES);
     assert_eq!(
-        window_for(&six, &region, mode, &mut s).0.first_visible_line,
+        window_for(&six, &region, mode, &mut s, &UNIT)
+            .0
+            .first_visible_line,
         1
     );
 
@@ -432,7 +439,7 @@ fn text_growth_frame_draws_the_auto_window_without_delay() {
     let seven = laid(7, mode, &region, 10.0);
     let mut reversed = s.clone();
     assert_eq!(s.observe_visible(7), Some(StopReason::NewText));
-    let (w, stop) = window_for(&seven, &region, mode, &mut s);
+    let (w, stop) = window_for(&seven, &region, mode, &mut s, &UNIT);
     assert_eq!(stop, None);
     assert_eq!(w, LayoutEngine::visible_window(&seven, &region, mode));
     let only_up = MarkerShown {
@@ -442,7 +449,7 @@ fn text_growth_frame_draws_the_auto_window_without_delay() {
     assert_eq!(marker_visibility(&w, &s), only_up);
 
     // 逆の順は同じフレームを手動の位置で描いてしまう（だから順を固定する）。
-    let (late, _) = window_for(&seven, &region, mode, &mut reversed);
+    let (late, _) = window_for(&seven, &region, mode, &mut reversed, &UNIT);
     assert_eq!(late.first_visible_line, 1);
 }
 
@@ -453,12 +460,12 @@ fn manual_caught_up_by_auto_is_dropped() {
     let region = region_of(mode);
     let mut s = PlaceScroll::default();
     s.observe_visible(6);
-    window_for(&laid(6, mode, &region, 10.0), &region, mode, &mut s);
+    window_for(&laid(6, mode, &region, 10.0), &region, mode, &mut s, &UNIT);
     s.step(ScrollDir::Older, ARROW_STEP_LINES);
     // 字が減った（例: 描画範囲の替わりで並べ直した）だけでは手動を捨てない。
     let fewer = laid(4, mode, &region, 10.0);
     assert_eq!(s.observe_visible(4), None);
-    let (w, stop) = window_for(&fewer, &region, mode, &mut s);
+    let (w, stop) = window_for(&fewer, &region, mode, &mut s, &UNIT);
     assert_eq!(stop, Some(StopReason::ReachedAuto));
     assert_eq!(w, LayoutEngine::visible_window(&fewer, &region, mode));
     assert_eq!(s.manual, None);
@@ -471,10 +478,10 @@ fn manual_line_survives_relayout_after_scale_refollow() {
     let mode = WritingMode::HorizontalTb;
     let region = region_of(mode);
     let mut s = PlaceScroll::default();
-    window_for(&laid(6, mode, &region, 10.0), &region, mode, &mut s);
+    window_for(&laid(6, mode, &region, 10.0), &region, mode, &mut s, &UNIT);
     s.step(ScrollDir::Older, ARROW_STEP_LINES);
     let relaid = laid(6, mode, &region, 20.0);
-    let (w, stop) = window_for(&relaid, &region, mode, &mut s);
+    let (w, stop) = window_for(&relaid, &region, mode, &mut s, &UNIT);
     assert_eq!(stop, None);
     assert_eq!(w.first_visible_line, 1);
     assert_line_at_start(&relaid, &region, mode, w);

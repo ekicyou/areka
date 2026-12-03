@@ -338,3 +338,41 @@ fn image_size_is_the_balloon_image_not_the_validrect_or_origin() {
     // 本題: 画像原寸は渡された値のまま。
     assert_eq!(region.image_size(), (531.0, 289.0));
 }
+
+/// 左・上が画像の外へ解ける validrect は 0 に切られ、書き始めの角と origin の範囲は切った値から作られ、
+/// 切る前の解決値は `clipped_near` が運ぶ。
+#[test]
+fn validrect_near_edges_outside_image_clip_to_zero_and_carry_pre_clip_values() {
+    // image 400×224: left -500 → -100・top -300 → -76。origin.x -450 → -50（切る前の範囲には入る）。
+    let m = model_full(
+        (Some(-450), Some(10)),
+        (None, None),
+        (Some(-300), Some(-56), Some(-500), Some(-44)),
+    );
+    let h = TextRegion::resolve(&m, IMAGE, WritingMode::HorizontalTb);
+    assert_eq!((h.left(), h.top(), h.right(), h.bottom()), (0.0, 0.0, 356.0, 168.0));
+    assert_eq!(h.start(), (0.0, 10.0), "範囲外になった origin.x は書き始めの角");
+    assert_eq!(h.ignored_origin(), (Some(-50.0), None));
+    assert_eq!(h.clipped_near(), (Some(-100.0), Some(-76.0)));
+
+    let v = TextRegion::resolve(&m, IMAGE, WritingMode::VerticalRl);
+    assert_eq!(v.start(), (356.0, 10.0), "縦書き右から左の書き始めの角は右上");
+    assert_eq!(v.clipped_near(), (Some(-100.0), Some(-76.0)));
+
+    let only_top = model_full(
+        (None, None),
+        (None, None),
+        (Some(-300), Some(-56), Some(36), Some(-44)),
+    );
+    let t = TextRegion::resolve(&only_top, IMAGE, WritingMode::HorizontalTb);
+    assert_eq!((t.left(), t.top()), (36.0, 0.0));
+    assert_eq!(t.clipped_near(), (None, Some(-76.0)));
+}
+
+/// 画像の中へ解ける validrect は今と同じ値で、運ぶ値は無い。
+#[test]
+fn validrect_inside_image_is_unchanged_and_carries_nothing() {
+    let region = TextRegion::resolve(&fixture_model(), IMAGE, WritingMode::HorizontalTb);
+    assert_eq!((region.left(), region.top()), (36.0, 46.0));
+    assert_eq!(region.clipped_near(), (None, None));
+}

@@ -126,3 +126,11 @@
 - 要件定義のモデル: Fable（SC8 の裁定・寄せと 1 字ずつの表示の噛み合わせ）。
 - 議題: SC8（縦書きでのインデントの軸）。⑵（新）寄せを区間の全文の行幅で決めるか。
 - 見つけた穴・古くなった記述: コードの穴は無い。Constraints の編集集合にある `decode.rs` は実質は注記だけ。
+
+## 2026-12-03 `bottom-row-text-clip` からの申し送り
+
+- 見える窓（`crates/areka-emo-text/src/layout.rs` の `visible_window_scaled` と `slide_ink_inside`）は、横書きの最下行の字のインクが文字の領域の下端を越えた分だけ、見えている行をまとめて上へ寄せる。寄せた位置は描く拡大率の装置の画素の境へ切り上げる。寄せると最上行のインクが上端より上に出るときだけ 1 行送る。手動の送り（矢印）の位置には寄せを足さず、最後の位置（自動の窓へ戻る所）だけが寄せた窓になる。
+- `scroll_marker::window_for` は末尾に拡大率（`&ScaleContract`）を受ける。
+- `PositionedLine` に `ink_overhang`（インクの下端が行の矩形の下端より外にある量）と `ink_top_inset`（行の矩形の上端から字のインクの上端までの量）が増えた。どちらも横書きだけで、縦書きは 0。
+- 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
+- 見直しが要る論点: 影・縁取りのはみ出しを、最下行のインクの越え（`ink_overhang`）に含めるか。今の数えは字の形のはみ出しだけを見る。また、下線の矩形を決める処理 `stroke_rect(raw)` は原点の引数を持たない（行の原点は `collect_underlines` が `baseline_origin` に焼く）。

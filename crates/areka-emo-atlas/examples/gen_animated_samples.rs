@@ -1,7 +1,7 @@
 //! 動く絵の検体を作る。
 //!
 //! `cargo run -p areka-emo-atlas --example gen_animated_samples` で
-//! `src/testdata/animated/` に 12 個を書く。使うのは `image` と std だけ。
+//! `src/testdata/animated/` に 15 個を書く。使うのは `image` と std だけ。
 //! 同じ版の `image`・`image-webp` なら何度走らせても同じバイト列になる。
 //! 中身の説明は同じフォルダの `README.md`。
 //!
@@ -9,6 +9,7 @@
 //!   取り出して `acTL`・`fcTL`・`IDAT`・`fdAT` に包み直す（CRC は `common/png.rs`）。
 //! - WebP: `image` の可逆の書き手で 1 コマずつ作り、`VP8L` のチャンクを
 //!   `VP8X`・`ANIM`・`ANMF` に包む。
+//! - 動かない WebP: `image` の可逆の書き手の出力をそのまま置く。
 //! - GIF: 手書きのバイト列。
 
 use image::codecs::png::PngEncoder;
@@ -31,6 +32,7 @@ const GREEN: [u8; 4] = [0, 255, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 const WHITE: [u8; 4] = [255, 255, 255, 255];
+const HALF_GREEN: [u8; 4] = [0, 255, 0, 128];
 const CLEAR: [u8; 4] = [0, 0, 0, 0];
 
 /// w×h の RGBA を、座標から色を決める関数で塗る。
@@ -74,6 +76,15 @@ fn encode_png(pixels: &[u8], w: u32, h: u32, color: ExtendedColorType) -> (Vec<u
         pos += 12 + len;
     }
     (ihdr, idat)
+}
+
+/// `image` の PNG の書き手で静止画の PNG ファイルのバイト列を作る。
+fn png_file(pixels: &[u8], w: u32, h: u32, color: ExtendedColorType) -> Vec<u8> {
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png)
+        .write_image(pixels, w, h, color)
+        .expect("cannot encode PNG");
+    png
 }
 
 const APNG_DISPOSE_NONE: u8 = 0;
@@ -205,6 +216,16 @@ fn webp_full(pixels: Vec<u8>, duration_ms: u32, flags: u8) -> WebpFrame {
         duration_ms,
         flags,
     }
+}
+
+/// 動かない可逆の WebP（`RIFF` の中に `VP8L` が 1 つ）。
+fn still_webp(pixels: &[u8], color: ExtendedColorType) -> Vec<u8> {
+    let mut body = b"WEBP".to_vec();
+    body.extend_from_slice(&encode_vp8l(pixels, 8, 8, color));
+    let mut out = b"RIFF".to_vec();
+    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    out.extend_from_slice(&body);
+    out
 }
 
 /// 8×8 の動く WebP。`alpha` が偽ならコマは RGB で書き、`VP8X` の α の旗を立てない。
@@ -431,4 +452,16 @@ fn main() {
     );
 
     write("two_frames.gif", TWO_FRAMES_GIF);
+
+    let still_alpha = paint(8, 8, |x, y| match (x < 4, y < 2) {
+        (true, _) => RED,
+        (false, true) => HALF_GREEN,
+        _ => CLEAR,
+    });
+    write("still_alpha.webp", &still_webp(&still_alpha, rgba));
+    write("still_alpha.png", &png_file(&still_alpha, 8, 8, rgba));
+    write(
+        "still_rgb.webp",
+        &still_webp(&rgb(&left_half(WHITE, BLUE)), ExtendedColorType::Rgb8),
+    );
 }

@@ -146,6 +146,41 @@ fn shiori4_v4_ghost_boots_greets_and_shuts_down_through_the_real_helper() {
     run_bounded_shutdown("shiori4 v4 shutdown", SHUTDOWN_BOUND, runtime);
 }
 
+/// 本番の結線（`ShioriWiring::Helper`・本体の受け側）で起こしたゴーストが、普通の終了で上限の中に降りる。
+///
+/// # 非空虚性
+/// 受け側が持つ `down_tx` の複製を終了の手順で閉じないと、`down-relay` の join が戻らず上限で赤。
+#[test]
+fn shiori4_helper_wiring_with_the_ghost_host_sink_shuts_down_within_the_bound() {
+    let ghost = V4Ghost::new("shiori4-e2e-wiring", "");
+    ghost.place_dll(&host_v4_dll(), &suffixed_dll());
+
+    let text_sink = RecordingSink::new();
+    let records = text_sink.records();
+    let options = GhostBootOptions {
+        strict_judges: None,
+        ghost_root: ghost.root().to_path_buf(),
+        default_encoding: DefaultEncoding::Utf8,
+        shiori: ShioriWiring::Helper {
+            helper_dir: ghost.helper_dir(),
+        },
+        sinks: vec![Box::new(text_sink)],
+        system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
+        app_profile_dir: None,
+        ticker: TickerMode::Real(TickerConfig::default()),
+    };
+    let runtime = boot(options).expect("v4 のゴーストは本番の結線で起動する");
+
+    wait_until("挨拶の台詞が演出に届く", || {
+        records
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|cue| cue.command == CueCommand::Text("shiori_v4 hello".to_owned()))
+    });
+    run_bounded_shutdown("shiori4 helper wiring shutdown", SHUTDOWN_BOUND, runtime);
+}
+
 #[test]
 fn shiori4_host_arch_dll_passes_dir_and_reaches_the_sink_over_utf8_despite_forceencoding() {
     let ghost = V4Ghost::new("shiori4-e2e-host", "shiori.forceencoding,Shift_JIS\n");

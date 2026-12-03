@@ -142,9 +142,9 @@ fn explicit_name_heads_the_chain_for_every_scope() {
     );
 }
 
-/// 大小を区別せず照らし、`.png` だけを採る。実ファイル名は原形のまま。番号 0・1 以外は見ない。
+/// 大小を区別せず照らし、受け付ける拡張子の並びのものだけを採る。実ファイル名は原形のまま。番号 0・1 以外は見ない。
 #[test]
-fn case_insensitive_png_only_numbers_0_and_1() {
+fn case_insensitive_listed_exts_only_numbers_0_and_1() {
     assert_eq!(
         picked(&["ARROWS0.PNG", "Arrow1.Png"], &ARROW_FAMILY, 0, None),
         (s("ARROWS0.PNG"), s("Arrow1.Png"))
@@ -284,4 +284,72 @@ fn single_marker_name_prefers_explicit_and_ignores_numbered() {
         pick(&["Marker.PNG", "MARKER.png"], 0, None),
         s("MARKER.png")
     );
+}
+
+/// 矢印とクリック待ちは `.webp` も採り、同じ名前・番号に `.png` が並べば `.png` を採る。
+#[test]
+fn numbered_markers_accept_webp_and_prefer_png() {
+    assert_eq!(
+        picked(&["arrow0.webp"], &ARROW_FAMILY, 0, None),
+        (s("arrow0.webp"), None)
+    );
+    assert_eq!(
+        picked(&["ARROW0.WEBP", "arrow0.png"], &ARROW_FAMILY, 0, None),
+        (s("arrow0.png"), None)
+    );
+    assert_eq!(
+        picked(&["arrow0.png", "ARROW0.WEBP"], &ARROW_FAMILY, 0, None),
+        (s("arrow0.png"), None)
+    );
+    let got = select_marker_names(
+        &["myarrow0.webp", "arrow0.png"],
+        &marker_chain(&ARROW_FAMILY, 0, Some("myarrow")),
+    );
+    assert_eq!(
+        got.up,
+        Some(MarkerName {
+            file_name: "myarrow0.webp".to_string(),
+            prefix: "myarrow".to_string(),
+            explicit: true,
+        })
+    );
+    assert_eq!(
+        picked(&["clickwait0.webp"], &CLICKWAIT_FAMILY, 0, None),
+        (s("clickwait0.webp"), None)
+    );
+}
+
+/// 行の中の印も `.webp` を採り、同じ名前に `.png` が並べば `.png` を採る。
+#[test]
+fn single_marker_accepts_webp_and_prefers_png() {
+    let pick = |names: &[&str], explicit: Option<&str>| {
+        select_single_marker_name(names, &marker_chain(&MARKER_FAMILY, 0, explicit))
+    };
+    assert_eq!(pick(&["marker.webp"], None), s("marker.webp"));
+    assert_eq!(pick(&["MARKER.WEBP", "marker.png"], None), s("marker.png"));
+    assert_eq!(pick(&["marker.png", "MARKER.WEBP"], None), s("marker.png"));
+    assert_eq!(
+        pick(&["marker.png", "mymarker.webp"], Some("mymarker")),
+        s("mymarker.webp")
+    );
+}
+
+/// 書いた名前の `.webp` が在れば、無いことの印は立てない。
+#[test]
+fn single_marker_explicit_webp_is_not_missing() {
+    let dir = Path::new("balloon");
+    let listed = [(
+        dir,
+        vec!["mymarker.webp".to_string(), "marker.png".to_string()],
+    )];
+    let got = resolve_single_marker_listed(
+        &listed,
+        &MARKER_FAMILY,
+        0,
+        Some("mymarker"),
+        &areka_emo_atlas::MemoryDecoder::new(),
+        crate::balloon::test_support::ALPHA,
+        Default::default(),
+    );
+    assert!(!got.explicit_missing);
 }

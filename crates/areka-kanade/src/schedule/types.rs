@@ -3,6 +3,8 @@
 //! `mod.rs` が `pub(crate) use types::{…}` で同じ名前で見せるため、子のモジュールと
 //! テストは `super::State` などのまま参照できる。兄弟のモジュールの型は `super::` から引く。
 
+use super::host_complete::CompleteState;
+use super::wait_queue::WaitQueue;
 use super::{
     anchor, balloon_events, change, events, mouse_events, resources, sstp, talk_active_of,
     talk_gap, translate,
@@ -98,19 +100,23 @@ pub(crate) enum Input {
     BalloonTimeout {
         talk_id: TalkId,
     },
-    /// 外からの台本（MCP の `sakurascript`・殻 → 運行表）。判断は [`sstp::on_send`] が持つ。
+    /// 外からの台本（MCP の `sakurascript`・SHIORI の post の SEND・殻 → 運行表）。判断は [`sstp::on_send`] が持つ。
     SstpSend {
         script: String,
-        /// 呼び手の strict（真・偽・省略）。始めたトークの番号と結んで控える。
-        strict: Option<bool>,
+        /// 頼んだ者（strict・出どころ・送り手など）。
+        ask: sstp::SstpAsk,
     },
-    /// 外から頼まれたイベント（MCP の `raise_event`・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
+    /// 外から頼まれたイベント（MCP の `raise_event`・SHIORI の post の NOTIFY・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
     SstpNotify {
         event: String,
         /// 渡された Reference の列（補わない・そのまま送る）。
         references: Vec<String>,
-        /// 呼び手の strict（真・偽・省略）。返った台本のトークの番号と結んで控える。
-        strict: Option<bool>,
+        /// 頼んだ者（strict・出どころ・送り手など）。
+        ask: sstp::SstpAsk,
+    },
+    /// 不正だった `Tag` 付きの post（殻 → 運行表）。判断は [`sstp::on_post_invalid`] が持つ。
+    PostInvalid {
+        ticket: crate::host_post::PostTicket,
     },
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。判断は [`change::on_property_event`] が持つ。
     PropertyEvent {
@@ -257,6 +263,10 @@ pub(crate) struct State {
     ///
     /// 往復は殻の 1 つの一括の中で閉じるので、知らせの切れ目では常に `None`。
     pub sstp_notify: Option<sstp::NotifyStage>,
+    /// `Tag` 付きの post の完了の帳簿。ゴーストごとに新品。
+    pub completes: CompleteState,
+    /// 再生を待つ台本の列。ゴーストごとに新品。
+    pub waits: WaitQueue,
 }
 
 impl State {
@@ -283,6 +293,8 @@ impl State {
             translate: None,
             reply_source: None,
             sstp_notify: None,
+            completes: CompleteState::default(),
+            waits: WaitQueue::default(),
         }
     }
 

@@ -78,3 +78,9 @@
 - **優先度の区分**: C。
 - **要件定義のモデル**: Opus。ただし `shiori4-api` の待ちの列より先に着手し、`nobreak` の列を本 spec で作ることになったら、新しい順序の設計なので Fable。
 - **議題の候補**: ⑴ 番号の共有の形（同じ待ち受けで最初の行を見て振り分ける〔推奨・SSP と同じ〕／SSTP に別の番号）。⑵ `nobreak` を待ちの列が無いうちにどうするか（列を作る／`shiori4-api` を待つ）。⑶ 名指しの無い SSTP の宛先（今は 1 体＝そのゴースト。`multi-ghost-runtime` の後で決め直す）。⑷ DirectSSTP と FMO を別に起票するか。⑸ SSTP で届いた台詞が流れている最中のクリックで `OnSSTPBreak` を送るか（今の中断の決まりとの合わせ方）。
+
+## 申し送り（shiori4-host-requests より）
+
+- 待ちの列は `shiori4-host-requests` が作った（`crates/areka-kanade/src/schedule/wait_queue.rs` の `WaitQueue`・出口の規則 `schedule/post_settle.rs` の規則 ⑶ が先頭を 1 つずつ始める）。上の「`shiori4-api` が作る待ちの列」「`shiori4-api` の待ちの列」はこの列のこと。SSTP の `nobreak` は `SstpAsk { nobreak: true, .. }` を詰めれば同じ列に乗る（列は誰が入れたかを見ない）。議題 ⑵ と「要件定義のモデル」の Fable の条件は、列が在るので要らなくなった。
+- `drop_post` は post かどうかを `ask.origin.sender == Areka` で見分けている。SSTP の頼み手を足すときに見直す。
+- 参照: `.kiro/specs/completed/shiori4-host-requests/design.md` の「sstp の腕と `SstpAsk`」「WaitQueue」と「後の spec への申し送り」。

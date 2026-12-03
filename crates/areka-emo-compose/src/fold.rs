@@ -19,7 +19,7 @@ use bevy_ecs::world::World;
 
 use crate::base_image::SurfaceImages;
 use crate::method::ComposeMethod;
-use crate::nesting::element_kind;
+use crate::nesting::{ElementKind, element_kind};
 use crate::normalized::{NormalizedElement, SurfaceMaster, Transform};
 use crate::world::{AliasMap, Records, SurfaceId, SurfaceIndex};
 
@@ -550,12 +550,24 @@ fn normalize_element(element: &Element) -> NormalizedElement {
         ComposeMethod::Base => ComposeMethod::Overlay,
         other => other,
     };
+    let kind = element_kind(&element.path);
+    let clip = match kind {
+        ElementKind::Image => element.options.clipping(),
+        _ => None,
+    };
+    let (dx, dy) = clip.map_or((0, 0), |c| {
+        (
+            c.left.saturating_neg().max(0),
+            c.top.saturating_neg().max(0),
+        )
+    });
     NormalizedElement {
         layer: element.layer,
         path: element.path.clone(),
-        transform: Transform::translate(element.x, element.y),
+        transform: Transform::translate(element.x.saturating_add(dx), element.y.saturating_add(dy)),
         method,
-        kind: element_kind(&element.path),
+        kind,
+        clip,
     }
 }
 
@@ -588,6 +600,10 @@ pub(crate) fn upsert_surface(
 #[cfg(test)]
 #[path = "fold_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fold_clip_tests.rs"]
+mod clip_tests;
 
 #[cfg(test)]
 #[path = "fold_alias_tests.rs"]

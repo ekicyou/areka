@@ -4,7 +4,7 @@
 //! 必ず取り出し、空でない台本なら外からの台本と同じ掃除と採番で新しいトークを始める）を固定する。
 //! 返った台本の翻訳の Reference と strict の印もここで縛る。
 
-use super::{NOTIFY_ORIGIN, NotifyStage, RAISE_EVENT_TOOL, accepts};
+use super::{NOTIFY_ORIGIN, RAISE_EVENT_TOOL, accepts};
 use crate::msg::{CloseReason, EventId, ShioriCall, ShioriFailure, ShioriOutcome};
 use crate::schedule::events::{SourceEvent, on_translate};
 use crate::schedule::log_capture::{capture, logged_once};
@@ -26,7 +26,7 @@ fn notify(event: &str, refs: &[&str], strict: Option<bool>) -> Input {
     Input::SstpNotify {
         event: event.to_string(),
         references: strings(refs),
-        strict,
+        ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict),
     }
 }
 
@@ -41,7 +41,13 @@ fn reply(outcome: ShioriOutcome) -> Input {
 fn assert_single_get(actions: &[Action], event: &str, refs: &[&str]) {
     match actions {
         [Action::ShioriRequest(ShioriCall::Get { id, references, .. })] => {
-            assert_eq!(id, &EventId::Sstp(event.to_string()));
+            assert_eq!(
+                id,
+                &EventId::Sstp(
+                    event.to_string(),
+                    crate::request_origin::RequestOrigin::MCP_NOTIFY
+                )
+            );
             assert_eq!(references, &strings(refs), "Reference は渡されたまま");
         }
         _ => panic!("任意の名前の GET 1 つのはず"),
@@ -59,7 +65,10 @@ fn notify_then_reply(
     let cfg = config();
     let (state, actions) = step(state, notify(event, refs, strict), &cfg);
     assert_single_get(&actions, event, refs);
-    assert_eq!(state.sstp_notify, Some(NotifyStage { strict }));
+    assert_eq!(
+        state.sstp_notify.as_ref().map(|stage| &stage.ask),
+        Some(&crate::schedule::sstp::SstpAsk::mcp_notify(strict))
+    );
     let (state, actions) = step(state, reply(outcome), &cfg);
     assert!(
         state.sstp_notify.is_none(),
@@ -114,7 +123,10 @@ fn unlisted_name_goes_out_verbatim_and_its_script_starts_a_talk() {
     assert_eq!(
         req.source,
         ScriptSource::Event(SourceEvent {
-            id: EventId::Sstp("OnNotListed_ほげ".to_string()),
+            id: EventId::Sstp(
+                "OnNotListed_ほげ".to_string(),
+                crate::request_origin::RequestOrigin::MCP_NOTIFY
+            ),
             references: strings(&["a", "", "0\u{1}1"]),
         })
     );
@@ -302,10 +314,8 @@ fn notify_is_accepted_after_the_boot_greeting() {
     let (s, actions) = step(s, notify("OnAiTalk", &["r0"], Some(false)), &cfg);
     assert_single_get(&actions, "OnAiTalk", &["r0"]);
     assert_eq!(
-        s.sstp_notify,
-        Some(NotifyStage {
-            strict: Some(false)
-        })
+        s.sstp_notify.as_ref().map(|stage| &stage.ask),
+        Some(&crate::schedule::sstp::SstpAsk::mcp_notify(Some(false)))
     );
 }
 
@@ -358,7 +368,7 @@ fn failed_reply_takes_the_note_and_goes_to_on_shiori_reply() {
 fn translate_references_for_returned_script() {
     let build = |req: &TranslateRequest| match &req.source {
         ScriptSource::Event(event) => on_translate(&req.script, event, req.status.clone()),
-        ScriptSource::SstpSend => panic!("返った台本は元のイベントの出どころで預ける"),
+        ScriptSource::SstpSend(_) => panic!("返った台本は元のイベントの出どころで預ける"),
     };
     let refs_of = |call: ShioriCall| match call {
         ShioriCall::Get { id, references, .. } => {

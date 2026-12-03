@@ -254,13 +254,14 @@ fn map_error(err: RequestError) -> ShioriFailure {
     }
 }
 
-/// 4 つのヘッダの文字列を入れ物へ詰める（areka-shiori-client の型はこのファイルの中だけで使う）。
-fn headers_of(wire: &OriginWire) -> RequestHeaders<'_> {
+/// 4 つのヘッダの文字列と追加のヘッダを入れ物へ詰める（areka-shiori-client の型はこのファイルの中だけで使う）。
+fn headers_of<'a>(wire: &'a OriginWire, extra: &'a [(String, String)]) -> RequestHeaders<'a> {
     RequestHeaders {
         security_level: wire.security_level,
         security_origin: wire.security_origin,
         sender: wire.sender,
         sender_type: &wire.sender_type,
+        extra,
     }
 }
 
@@ -290,7 +291,7 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
                 id.as_str(),
                 &references,
                 status_wire.as_deref(),
-                &headers_of(&wire),
+                &headers_of(&wire, id.extra_headers()),
             ) {
                 Ok(Some(reply)) => {
                     let level = read_response_level(reply.security_level.as_deref(), id.as_str());
@@ -312,7 +313,7 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
                 id.as_str(),
                 &references,
                 status_wire.as_deref(),
-                &headers_of(&wire),
+                &headers_of(&wire, id.extra_headers()),
             ) {
                 Ok(()) => ShioriOutcome::Notified,
                 Err(e) => ShioriOutcome::Failed(map_error(e)),
@@ -561,3 +562,11 @@ mod headers_tests;
 #[cfg(test)]
 #[path = "real_resource_mark_tests.rs"]
 mod resource_mark_tests;
+
+#[cfg(test)]
+#[path = "real_host_post_tests.rs"]
+mod host_post_tests;
+
+#[cfg(test)]
+#[path = "real_shutdown_bound_tests.rs"]
+mod shutdown_bound_tests;

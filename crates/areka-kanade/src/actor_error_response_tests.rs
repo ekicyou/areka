@@ -115,7 +115,13 @@ pub(super) fn round_trip_recording(call: ShioriCall) -> (ShioriOutcome, Sent, Ve
 
 /// 外から頼まれた名前（`EventId::Sstp`）の GET。
 fn probe_sstp_call(event: &str, references: &[&str]) -> ShioriCall {
-    get(EventId::Sstp(event.to_string()), references)
+    get(
+        EventId::Sstp(
+            event.to_string(),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY,
+        ),
+        references,
+    )
 }
 
 /// 送出の檻の `EventId::Sstp` の受理: 検査を満たす名前は
@@ -181,4 +187,28 @@ fn sstp_origin_invalid_name_or_reference_is_not_sent_and_logs_error() {
             "{event:?}／{references:?} は取り除く前の生の値で断る（取り除きの WARN を出さない）"
         );
     }
+}
+
+/// 完了の知らせは名前が固定なので、許可の表に無くても送出の檻を通る。
+#[test]
+fn host_complete_passes_the_cage_without_the_allow_list() {
+    let call = get(
+        EventId::HostComplete(vec![("Tag".to_string(), "t".to_string())]),
+        &["SEND", "completed"],
+    );
+    let (outcome, sent, events) = round_trip_recording(call);
+    assert!(matches!(outcome, ShioriOutcome::NoContent));
+    assert_eq!(
+        sent,
+        Some((
+            "OnHostComplete".to_string(),
+            vec!["SEND".to_string(), "completed".to_string()]
+        ))
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| e.level == Level::WARN || e.level == Level::ERROR),
+        "{events:#?}"
+    );
 }

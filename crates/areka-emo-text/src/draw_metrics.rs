@@ -21,7 +21,7 @@ use std::sync::Arc;
 use tracing::warn;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_METRICS, DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory, IDWriteFactory2,
-    IDWriteFontCollection, IDWriteTextFormat,
+    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
 };
 use windows::core::{BOOL, HSTRING, Interface};
 use wintf::com::dwrite::DWriteTextLayoutExt;
@@ -31,7 +31,7 @@ use super::{
     device_err, try_create_format,
 };
 use crate::TextLayerError;
-use crate::layout::{FixedMetrics, GlyphMetrics, column_centred_em_box_left};
+use crate::layout::{FixedMetrics, GlyphInk, GlyphMetrics, column_centred_em_box_left};
 use crate::look::{FontKey, TextLook};
 use crate::state::TextLayerConfig;
 use crate::writing::WritingMode;
@@ -76,12 +76,12 @@ pub struct DWriteMetrics {
     /// 横書きの字の箱の上端の比（`(基線 − ascent) ÷ h`・生成時に 1 度だけ実測）。
     /// 縦書きに束縛した物と、測れなかった物は 0（字の箱の上端＝行矩形の上端）。
     horizontal_char_box_top_ratio: f32,
-    /// 「計測鍵 → 文字（クラスタ文字列）→ 送り幅」の 2 段の計測キャッシュ（`None`＝測れなかった・
+    /// 「計測鍵 → 文字（クラスタ文字列）→ 送り幅とインク」の 2 段の計測キャッシュ（`None`＝測れなかった・
     /// `error!` は 1 回で、台詞の切れ目まで試し直さない）。既定の見た目は
     /// [`default_key`](Self::default_key) の組で入る。内側の鍵を `Arc<str>` にして `&str` で引く
     /// （引くときに割り当てない）。既定の鍵以外と、既定の鍵の `None`・複数のスカラーの字（クラスタ）は
     /// 台詞の切れ目で捨てる（[`sync_talk`](Self::sync_talk)）。
-    cache: RefCell<HashMap<FontKey, HashMap<Arc<str>, Option<f32>>>>,
+    cache: RefCell<HashMap<FontKey, ProbesByText>>,
     /// 候補列の解決台帳（共有・警告の源を 1 つに保つ）。
     fonts: Rc<FontCatalog>,
     /// 束縛書式の顔（`fonts.pick(font)` の解決）——全滅の計測鍵はこの顔で測る。
@@ -266,7 +266,7 @@ impl DWriteMetrics {
         let mut cache = self.cache.borrow_mut();
         cache.retain(|key, _| *key == self.default_key);
         for by_text in cache.values_mut() {
-            by_text.retain(|text, advance| advance.is_some() && text.chars().nth(1).is_none());
+            by_text.retain(|text, probe| probe.is_some() && text.chars().nth(1).is_none());
         }
         self.seen_epoch.set(epoch);
     }
@@ -314,9 +314,9 @@ impl DWriteMetrics {
     /// 「計測鍵と文字」の組で記憶しながら、指定の書式で 1 文字（クラスタ 1 つ）を測る。
     ///
     /// 記憶に無ければ probe layout を作って測り、結果を入れる（失敗は
-    /// [`probe_advance`](Self::probe_advance) 内で `error!` 済みで `None` を覚える——縮退値は
+    /// [`probe`](Self::probe) 内で `error!` 済みで `None` を覚える——縮退値は
     /// 呼び手が決め、台詞の切れ目まで試し直さない）。引くときは割り当てず、入れるときだけ鍵を作る。
-    fn measure(&self, text: &str, key: &FontKey, format: &IDWriteTextFormat) -> Option<f32> {
+    fn measure(&self, text: &str, key: &FontKey, format: &IDWriteTextFormat) -> Option<GlyphProbe> {
         let cached = self
             .cache
             .borrow()
@@ -325,25 +325,34 @@ impl DWriteMetrics {
         if let Some(cached) = cached {
             return cached;
         }
-        let advance = self.probe_advance(text, format).ok();
+        let probe = self.probe(text, format).ok();
         self.cache
             .borrow_mut()
             .entry(key.clone())
             .or_default()
-            .insert(Arc::from(text), advance);
-        advance
+            .insert(Arc::from(text), probe);
+        probe
     }
 
     /// 1 文字（クラスタ 1 つ）全体の未折返し probe layout を指定の書式で、行と同じ生成口
-    /// （[`create_line_layout`]・縦書きは列のレシピ）で生成し、cluster metrics の width 合計を返す
-    /// （計測と行は同じ設定）。行送り軸の箱は書式の大きさ。
-    fn probe_advance(&self, text: &str, format: &IDWriteTextFormat) -> Result<f32, TextLayerError> {
+    /// （[`create_line_layout`]・縦書きは列のレシピ）で生成し、cluster metrics の width 合計と、
+    /// 横書きなら同じ layout から読んだインクを返す（計測と行は同じ設定）。行送り軸の箱は書式の大きさ。
+    fn probe(&self, text: &str, format: &IDWriteTextFormat) -> Result<GlyphProbe, TextLayerError> {
         let block_extent = unsafe { format.GetFontSize() };
         let layout = create_line_layout(&self.factory, text, format, block_extent, self.mode)?;
         let clusters = layout
             .get_cluster_metrics()
             .map_err(device_err("GetClusterMetrics(probe)"))?;
-        Ok(clusters.iter().map(|c| c.width).sum())
+        let ink = match self.mode {
+            WritingMode::HorizontalTb => probe_ink(&layout, block_extent)?,
+            WritingMode::VerticalRl | WritingMode::VerticalLr => {
+                FixedMetrics.horizontal_ink(text, block_extent)
+            }
+        };
+        Ok(GlyphProbe {
+            advance: clusters.iter().map(|c| c.width).sum(),
+            ink,
+        })
     }
 
     /// キャッシュ済みの成功した計測数（失敗の `None` は数えない。テスト観測用: 同じ「計測鍵と文字」の
@@ -357,7 +366,7 @@ impl DWriteMetrics {
             .borrow()
             .values()
             .flat_map(HashMap::values)
-            .filter(|advance| advance.is_some())
+            .filter(|probe| probe.is_some())
             .count()
     }
 }
@@ -380,9 +389,9 @@ impl GlyphMetrics for DWriteMetrics {
             );
         }
         self.sync_talk();
-        // 失敗は probe_advance 内で error! 済みで覚えてある（台詞の切れ目まで試し直さない）。
+        // 失敗は probe 内で error! 済みで覚えてある（台詞の切れ目まで試し直さない）。
         self.measure(text, &self.default_key, &self.format)
-            .unwrap_or_else(|| degraded_advance(text, self.font_height))
+            .map_or_else(|| degraded_advance(text, self.font_height), |p| p.advance)
     }
 
     /// 見た目込みの実測送り幅。
@@ -400,7 +409,28 @@ impl GlyphMetrics for DWriteMetrics {
         let key = look.font_key();
         self.probe_format_for(&key)
             .and_then(|format| self.measure(text, &key, &format))
-            .unwrap_or_else(|| degraded_advance(text, look.height))
+            .map_or_else(|| degraded_advance(text, look.height), |p| p.advance)
+    }
+
+    /// 送り幅と同じ probe layout から読んだ字の基線とインクの上端・下端（横書きに束縛した物だけ）。
+    ///
+    /// 縦書きに束縛した物・測れなかった字は既定の実装の答え（インク 0）。下線は計測鍵に入らない。
+    fn horizontal_ink(&self, text: &str, font_height: f32) -> GlyphInk {
+        self.sync_talk();
+        self.measure(text, &self.default_key, &self.format)
+            .map_or_else(|| FixedMetrics.horizontal_ink(text, font_height), |p| p.ink)
+    }
+
+    /// 見た目込みの字の基線とインクの上端・下端（経路は [`advance_styled`](Self::advance_styled) と同じ）。
+    fn horizontal_ink_styled(&self, text: &str, look: &TextLook) -> GlyphInk {
+        self.sync_talk();
+        if self.is_default_look(look) {
+            return self.horizontal_ink(text, look.height);
+        }
+        let key = look.font_key();
+        self.probe_format_for(&key)
+            .and_then(|format| self.measure(text, &key, &format))
+            .map_or_else(|| FixedMetrics.horizontal_ink(text, look.height), |p| p.ink)
     }
 
     /// 行送りピッチ＝正典式 `font_height + 行間`。式は [`TextLayerConfig::line_pitch`]
@@ -444,6 +474,43 @@ impl GlyphMetrics for DWriteMetrics {
     fn horizontal_char_box_top(&self, font_height: f32) -> f32 {
         self.horizontal_char_box_top_ratio * font_height
     }
+}
+
+type ProbesByText = HashMap<Arc<str>, Option<GlyphProbe>>;
+
+/// 字 1 つの probe layout から読んだ値（記憶の 1 件）。
+#[derive(Clone, Copy)]
+struct GlyphProbe {
+    advance: f32,
+    ink: GlyphInk,
+}
+
+/// 横書きの probe layout（行送りの軸の箱＝`box_height`）の 1 行目の基線と、はみ出しから出すインクの上端・下端。
+/// インクの無い字（DirectWrite ははみ出しの上 0・下 −箱の丈＝空の箱を返す）は上端も下端も基線に置く。
+fn probe_ink(layout: &IDWriteTextLayout, box_height: f32) -> Result<GlyphInk, TextLayerError> {
+    let mut lines = [DWRITE_LINE_METRICS::default(); 4];
+    let mut count = 0;
+    // SAFETY: lines は 4 要素の有効な書き込み先で、DirectWrite は count と Some の長さの内側だけに書く。
+    unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }
+        .map_err(device_err("GetLineMetrics(probe)"))?;
+    let baseline = lines[0].baseline;
+    let overhang = layout
+        .get_overhang_metrics()
+        .map_err(device_err("GetOverhangMetrics(probe)"))?;
+    let (ink_top, ink_bottom) = (-overhang.top, box_height + overhang.bottom);
+    Ok(if ink_bottom > ink_top {
+        GlyphInk {
+            baseline,
+            ink_top,
+            ink_bottom,
+        }
+    } else {
+        GlyphInk {
+            baseline,
+            ink_top: baseline,
+            ink_bottom: baseline,
+        }
+    })
 }
 
 /// 実測できないときの決定論の縮退送り幅（式は [`FixedMetrics`] の送り幅の 1 か所: ASCII だけの

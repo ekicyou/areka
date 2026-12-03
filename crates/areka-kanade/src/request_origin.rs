@@ -48,19 +48,21 @@ impl RequestOrigin {
         origin: ScriptOrigin::MCP_SEND,
     };
 
+    /// MCP の `raise_event` が頼むイベントの出どころ。
+    pub const MCP_NOTIFY: RequestOrigin = RequestOrigin {
+        sender: SenderName::Mcp,
+        origin: ScriptOrigin::MCP_NOTIFY,
+    };
+
     /// 送るイベントの要求の出どころ。
     pub fn of_event(id: &EventId) -> RequestOrigin {
         // 既定の腕を置かない（カテゴリが増えたらコンパイラに求めさせる）。
         match id {
-            EventId::Static(_) | EventId::Choice(_) => RequestOrigin {
+            EventId::Static(_) | EventId::Choice(_) | EventId::HostComplete(_) => RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::GHOST,
             },
-            EventId::Sstp(_) => RequestOrigin {
-                sender: SenderName::Mcp,
-                origin: ScriptOrigin::MCP_NOTIFY,
-            },
-            EventId::Translate(origin) => *origin,
+            EventId::Sstp(_, origin) | EventId::Translate(origin) => *origin,
             // `\![get,property]` の返しのイベント。
             EventId::Property(_) => RequestOrigin {
                 sender: SenderName::Areka,

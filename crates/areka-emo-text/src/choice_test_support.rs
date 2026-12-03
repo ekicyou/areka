@@ -50,6 +50,8 @@ pub(crate) fn line(rect: (f32, f32, f32, f32), glyphs: &[(f32, f32)]) -> Positio
                 style: StyleId::DEFAULT,
             })
             .collect(),
+        ink_overhang: 0.0,
+        ink_top_inset: 0.0,
     }
 }
 

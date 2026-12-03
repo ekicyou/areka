@@ -1,7 +1,6 @@
 //! 文字の層を進める相・文字層 k 追従フェーズ・text フェーズ（[`run_text_advance_phase`]・[`run_text_scale_phase`]・[`run_text_phase`] ほか）。
 
 use std::cell::RefCell;
-use std::time::{Duration, Instant};
 
 use bevy_ecs::world::World;
 use tracing::{debug, error, info, warn};
@@ -52,19 +51,17 @@ fn text_layer_free(runtime: &RefCell<TextLayerRuntime>, logged: &mut bool, phase
 }
 
 /// 桁外れに遠い起こしの頭打ち（1 時間・可視性の相と同じ）。起きた相が預け直すので、見える物は変わらない。
-const MAX_WAKE_WAIT: Duration = Duration::from_secs(3600);
+const MAX_WAKE_WAIT: TimeSpan = TimeSpan::from_millis(3_600_000);
 
-/// `at` に次のフレームを起こすまでの待ち（純判断）。`at` が `frame_now` 以前なら `None`（次の画面の更新で足りる）。
-pub(super) fn wake_after(at: TimePoint, frame_now: TimePoint) -> Option<Duration> {
-    at.span_since(frame_now)
-        .filter(|remaining| *remaining > TimeSpan::ZERO)
-        .map(|remaining| remaining.to_std().min(MAX_WAKE_WAIT))
+/// `at` に次のフレームを起こす時刻（純判断・上限で切る）。`at` が `frame_now` 以前なら `None`（次の画面の更新で足りる）。
+pub(super) fn wake_deadline(at: TimePoint, frame_now: TimePoint) -> Option<TimePoint> {
+    (at > frame_now).then(|| at.min(frame_now + MAX_WAKE_WAIT))
 }
 
 /// `at` に次のフレームを起こす予約を置く（預けられる期限は最も早い 1 つだけなので、相が走るたびに預け直す）。
 fn arm_wake_at(at: TimePoint, frame_now: TimePoint) {
-    match wake_after(at, frame_now) {
-        Some(wait) => tick_wake::arm_deadline(Instant::now() + wait),
+    match wake_deadline(at, frame_now) {
+        Some(deadline) => tick_wake::arm_deadline(deadline),
         None => tick_wake::mark(tick_wake::REARM),
     }
 }

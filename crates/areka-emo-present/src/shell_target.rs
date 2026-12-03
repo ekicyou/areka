@@ -7,7 +7,7 @@
 //! `select_surface_images` は `surface<数字>.png` というファイル名の慣習だけで置かれた絵を、
 //! その番号の面の画像として認める。`surfaces.txt` に `element` 行が 1 本も無いシェル
 //! （里々・YAYA の標準テンプレート）はこれにすべてを委ねる。名前の判定はバルーン側と同じ
-//! `crate::balloon::face_digits_of`（接頭辞 `surface`）。
+//! `crate::image_name::face_digits_of`（接頭辞 `surface`）。
 //!
 //! # 記録を出す場所
 //!
@@ -38,7 +38,7 @@ use areka_parsers::shell::{
     Shell, ShellText, Surface,
 };
 
-use crate::balloon::face_digits_of;
+use crate::image_name::{PNG_ONLY, face_digits_of};
 use crate::load_records::LoadRecords;
 
 /// シェルの面定義ファイル名（読むのは [`load_shell_target`] の 1 回だけ）。
@@ -87,7 +87,7 @@ pub(crate) fn select_surface_images<S: AsRef<str>>(names: &[S]) -> SurfaceImageS
 
     for name in names {
         let name = name.as_ref();
-        let Some(digits) = face_digits_of(SURFACE_PREFIX, name) else {
+        let Some((digits, _)) = face_digits_of(SURFACE_PREFIX, name, PNG_ONLY) else {
             continue;
         };
         match digits.parse::<u32>() {
@@ -606,6 +606,12 @@ fn build_core(
     // 数字だけの element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
     // その名前の絵を読みに行って脱落の `error!` になるので外す。
     let mut surfaces = shell.surfaces.clone();
+    surfaces.extend(shell.appends.iter().map(|append| Surface {
+        targets: append.targets.clone(),
+        elements: append.elements.clone(),
+        collisions: Vec::new(),
+        animations: append.animations.clone(),
+    }));
     for surface in &mut surfaces {
         surface
             .elements
@@ -971,3 +977,7 @@ mod shape_issues_tests;
 #[cfg(test)]
 #[path = "shell_target_quiet_tests.rs"]
 mod quiet_tests;
+
+#[cfg(test)]
+#[path = "shell_target_append_bake_tests.rs"]
+mod append_bake_tests;

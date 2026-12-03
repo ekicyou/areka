@@ -55,14 +55,14 @@ pub(crate) struct StrokeRect {
     pub bottom: f32,
 }
 
-/// 塗る矩形を決める（`origin`＝行の原点の面の上の位置）。
+/// 塗る矩形を決める（`raw.baseline_origin` は行の原点の面の上の位置）。
 ///
 /// 横書き（左から右・右から左）は上端をベースラインに置く（offset を使わない）。
 /// 縦書き（上から下）は DirectWrite の offset と太さのまま、D2D の既定の描き方と同じく
 /// ベースラインの原点の周りに時計回りに 90 度回す（横書きの「下」が縦書きの「左」になる）。
-pub(crate) fn stroke_rect(raw: &UnderlineRaw, origin: (f32, f32)) -> StrokeRect {
-    let x = origin.0 + raw.baseline_origin.0;
-    let y = origin.1 + raw.baseline_origin.1;
+pub(crate) fn stroke_rect(raw: &UnderlineRaw) -> StrokeRect {
+    let x = raw.baseline_origin.0;
+    let y = raw.baseline_origin.1;
     let t = raw.thickness;
     match raw.reading {
         // 右から左でも DirectWrite が渡す原点は線の左端。

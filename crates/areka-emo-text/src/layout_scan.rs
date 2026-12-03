@@ -3,7 +3,7 @@
 use super::{
     ActorKey, CursorAxis, CursorBasis, CursorWarnGuard, GlyphMetrics, GlyphStyles, LayoutEngine,
     LineHeights, LineRect, PositionedGlyph, PositionedLine, TextItem, TextRegion, WrapPlan,
-    WritingMode, glyph_style_advance, line_pitch_of, resolve_cursor_component,
+    WritingMode, fill_line_ink, glyph_style_advance, line_pitch_of, resolve_cursor_component,
 };
 use crate::cursor_tag::CursorDegrade;
 use crate::state::CursorCoord;
@@ -378,6 +378,14 @@ impl Scan<'_, '_> {
                 closing,
             ));
         }
+        if self.mode == WritingMode::HorizontalTb {
+            fill_line_ink(
+                &mut self.lines,
+                self.font_height,
+                self.metrics,
+                self.styles.as_ref(),
+            );
+        }
         self.lines
     }
 }
@@ -507,7 +515,12 @@ fn finish_line(
             bottom: inline_end,
         },
     };
-    PositionedLine { rect, glyphs }
+    PositionedLine {
+        rect,
+        glyphs,
+        ink_overhang: 0.0,
+        ink_top_inset: 0.0,
+    }
 }
 
 /// 行の遠辺は有限の範囲で頭打ちにする（位置が 3e38 で丈が 1e38 の行でも矩形を有限に保つ・

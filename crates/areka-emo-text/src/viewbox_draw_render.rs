@@ -261,7 +261,7 @@ impl ViewboxExecutor {
                 .inspect_err(|_| self.line_store.forget(index))?
                 .into_iter()
                 .map(|recorded| {
-                    let rect = stroke_rect(&recorded.raw, (0.0, 0.0));
+                    let rect = stroke_rect(&recorded.raw);
                     let rect = match pull {
                         Some((bound, shift)) => pull_inside_at(rect, row, mode, bound, shift),
                         None => rect,
@@ -342,7 +342,7 @@ impl ViewboxExecutor {
                 }
                 let strokes: Vec<_> = collect_underlines(l, &line.underlines, scale, (0.0, 0.0))?
                     .iter()
-                    .map(|r| stroke_rect(&r.raw, (0.0, 0.0)))
+                    .map(|r| stroke_rect(&r.raw))
                     .collect();
                 Ok((stroke_overhang(&strokes, mode, line.extent), strokes))
             },

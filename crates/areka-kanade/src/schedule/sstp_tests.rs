@@ -29,6 +29,7 @@ fn sstp_notify_is_a_get_with_the_given_references_verbatim() {
         match sstp_notify(
             "OnNotListed_ほげ".to_string(),
             strings(refs),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY,
             &ExecutionSnapshot::INACTIVE,
         ) {
             ShioriCall::Get {
@@ -36,7 +37,13 @@ fn sstp_notify_is_a_get_with_the_given_references_verbatim() {
                 references,
                 status,
             } => {
-                assert_eq!(id, EventId::Sstp("OnNotListed_ほげ".to_string()));
+                assert_eq!(
+                    id,
+                    EventId::Sstp(
+                        "OnNotListed_ほげ".to_string(),
+                        crate::request_origin::RequestOrigin::MCP_NOTIFY
+                    )
+                );
                 assert_eq!(references, strings(refs), "Reference={refs:?}");
                 assert_eq!(
                     status,
@@ -57,9 +64,20 @@ fn sstp_notify_does_not_pad_references_for_listed_names() {
         "OnChoiceSelect",
         "OnBoot",
     ] {
-        match sstp_notify(name.to_string(), Vec::new(), &ExecutionSnapshot::INACTIVE) {
+        match sstp_notify(
+            name.to_string(),
+            Vec::new(),
+            crate::request_origin::RequestOrigin::MCP_NOTIFY,
+            &ExecutionSnapshot::INACTIVE,
+        ) {
             ShioriCall::Get { id, references, .. } => {
-                assert_eq!(id, EventId::Sstp(name.to_string()));
+                assert_eq!(
+                    id,
+                    EventId::Sstp(
+                        name.to_string(),
+                        crate::request_origin::RequestOrigin::MCP_NOTIFY
+                    )
+                );
                 assert!(references.is_empty(), "{name}: Reference を補わない");
             }
             ShioriCall::Notify { .. } => panic!("SstpNotify は GET で送る"),
@@ -71,7 +89,11 @@ fn sstp_notify_does_not_pad_references_for_listed_names() {
 #[test]
 fn on_translate_sstp_has_reference0_and_reference1_only() {
     let status = ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE);
-    match on_translate_sstp("\\h外からの台本\\e", status.clone()) {
+    match on_translate_sstp(
+        "\\h外からの台本\\e",
+        crate::request_origin::RequestOrigin::MCP_SEND_TRANSLATE,
+        status.clone(),
+    ) {
         ShioriCall::Get {
             id,
             references,
@@ -101,7 +123,7 @@ fn on_translate_sstp_has_reference0_and_reference1_only() {
 fn send(script: &str, strict: Option<bool>) -> Input {
     Input::SstpSend {
         script: script.to_string(),
-        strict,
+        ask: crate::schedule::sstp::SstpAsk::mcp_send(strict),
     }
 }
 
@@ -126,7 +148,10 @@ fn assert_deferred(state: &State, actions: &[Action], talk_id: u64, script: &str
     match actions {
         [Action::Translate(req)] => {
             assert_eq!(req.script, script);
-            assert_eq!(req.source, ScriptSource::SstpSend);
+            assert_eq!(
+                req.source,
+                ScriptSource::SstpSend(crate::request_origin::RequestOrigin::MCP_SEND_TRANSLATE)
+            );
         }
         _ => panic!("翻訳の依頼 1 つのはず"),
     }
@@ -248,7 +273,7 @@ fn own_talks_after_a_strict_send_are_not_strict() {
         Input::SstpNotify {
             event: "OnAiTalk".to_string(),
             references: Vec::new(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
         },
         &cfg,
     );
