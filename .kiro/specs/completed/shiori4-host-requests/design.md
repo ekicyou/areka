@@ -155,31 +155,43 @@ graph TB
 crates/areka-kanade/src/
 ├── host_post.rs                     # 新: 入口の型（HostPost・PostOptions・PostTicket）と完了の語の定数
 ├── actor_host_post.rs               # 新: 殻の写し（KanadeMsg::HostPost → Input）
+├── actor_host_post_tests.rs         # 新: 殻の写しと post の受け箱
+├── actor_host_complete_tests.rs     # 新: 殻の一括の実行で OnHostComplete が並べた順に出る
+├── shiori/
+│   ├── real_host_post_tests.rs      # 新: 追加のヘッダと完了の語の綴り
+│   └── real_shutdown_bound_tests.rs # 新: 完了の控えが残っても終了が見張りの上限の内に終わる
 └── schedule/
     ├── wait_queue.rs                # 新: 待ちの列（Waiting・WaitQueue・入れる・捨てる・先頭を始める）
     ├── host_complete.rs             # 新: 完了の帳簿（結果・控え・送出・応答の腕・要求の組み立て）
     ├── post_settle.rs               # 新: step の入口の控えと出口の規則 4 つ（順の正本）
     ├── wait_queue_tests.rs          # 新: 列の単体
     ├── host_complete_tests.rs       # 新: 結果の決めと要求の形
+    ├── host_complete_reply_tests.rs # 新: OnHostComplete の応答の腕
     ├── post_settle_order_tests.rs   # 新: 順の筋書き（step の列で確かめる）
     ├── post_settle_shutdown_tests.rs# 新: 終了・切り替えとの前後
     ├── post_settle_idle_tests.rs    # 新: 列も完了も無いとき何も変えない
-    └── sstp_post_tests.rs           # 新: post の頼みで腕が分かれる所
+    ├── post_settle_invariant_tests.rs # 新: Tag ごとの完了がちょうど 1 つ
+    ├── sstp_post_tests.rs           # 新: post の頼みで腕が分かれる所（SEND）
+    ├── sstp_notify_post_tests.rs    # 新: post の NOTIFY の分かれ
+    └── sstp_origin_invariant_tests.rs # 新: MCP の頼みの出どころと行動の列が今と同じ
 crates/areka-ghost/src/
 ├── host_request_sink.rs             # 新: GhostHostSink（問い合わせの答え・post の受け渡し・log）
 ├── host_post_parse.rs               # 新: post の原文 → HostPost（純粋）
-├── host_request_sink_tests.rs       # 新
+├── host_request_sink_tests.rs       # 新: 問い合わせの答え
+├── host_request_sink_port_tests.rs  # 新: 受け側の口（post・log・送り口を閉じる）
 └── host_post_parse_tests.rs         # 新
 crates/areka-ghost/tests/ghost/
-└── shiori4_host_requests_e2e_test.rs# 新: 本物の helper と試験用 v4 DLL を通す
+└── shiori4_host_sink_e2e_test.rs    # 新: 本物の helper と試験用 v4 DLL を通す
 ```
+
+試験の置き場の追加: `crates/areka-session/src/ghost_switch_reload_tests.rs`（SHIORI の読み直しとゴーストの切り替えで列と控えが新品になる）。
 
 ### Modified Files
 
 - `crates/areka-kanade/src/msg.rs` — `KanadeMsg::HostPost(HostPost)` を足す。`EventId::Sstp` に頼んだ者の出どころ（`RequestOrigin`）を持たせる。`EventId::HostComplete(Vec<(String, String)>)` と `EventId::extra_headers` を足す。
 - `crates/areka-kanade/src/request_origin.rs` — `of_event` の腕（`Sstp` は持っている出どころ・`HostComplete` は areka＋`ScriptOrigin::GHOST`）。
 - `crates/areka-kanade/src/schedule/types.rs` — `Input::SstpSend`／`SstpNotify` に `ask: SstpAsk`。`Input::PostInvalid`。`State` に `waits`・`completes`。
-- `crates/areka-kanade/src/schedule/sstp.rs` — `SstpAsk`。`on_send`・`on_notify`・`on_notify_reply` が出どころ・送り手・`nobreak`・`notranslate`・控えを `ask` から読む。`NotifyStage` が `ask` を持つ。
+- `crates/areka-kanade/src/schedule/sstp.rs` — `SstpAsk`。`on_send`・`on_notify`・`on_notify_reply` が出どころ・送り手・`nobreak`・`notranslate`・控えを `ask` から読む。`NotifyStage` が `ask` と送った GET の `source` を持つ。
 - `crates/areka-kanade/src/schedule/mod.rs` — `step` に `post_settle::before`／`settle` を足し、`translate` の控えの書き直しを `settle` の後へ、`talk_meta::stamp_runner` を `settle` の後へ動かす。`route` に完了の応答の腕と `Input::PostInvalid` の腕。
 - `crates/areka-kanade/src/schedule/translate.rs` — `ScriptSource::SstpSend` が出どころを持つ。`after` の後半を `note_last_round_trip` に切り出す。`capture` に「翻訳しない印のトークは預けない」を足す。
 - `crates/areka-kanade/src/schedule/events.rs` — `sstp_notify`・`on_translate_sstp` が出どころを引数で受ける（数行）。
@@ -193,9 +205,9 @@ crates/areka-ghost/tests/ghost/
 - `crates/areka-shiori-client/src/shiori3.rs` — `push_header_lines` が `ID` の直後に追加のヘッダを書く。
 - `crates/areka-shiori-client/src/host_sink.rs` — log の段階の写しを関数 `log_to_tracing` に出す。`From<ShioriResponse> for HostAnswer`。
 - `crates/areka-shiori-client/src/lib.rs` — `pub use shiori4_host::protocol as host_protocol;` と上の関数の公開。
-- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `RejectingHostSink` を `GhostHostSink` に替える（`down_tx` の複製・読み口・問い手を渡す）。受け側の `Arc` を持ち、SHIORI を止める手順で `close` を呼ぶ。数行。
+- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `RejectingHostSink` を `GhostHostSink` に替える（`down_tx` の複製・読み口・問い手を渡す）。受け側の `Arc` を持ち、SHIORI を止める手順と `into_parts`（部品を取り出して手順の外で止める道）で `close` を呼ぶ。数行。
 - `crates/areka-ghost/src/lib.rs` — モジュールの宣言。
-- `crates/areka-shiori-testdll-v4/src/lib.rs` — 試験用: `OnTestPost` が Reference0 以降を 1 行ずつつないで post する・`OnHostComplete` を受けたらヘッダを log へ写す（数行）。
+- `crates/areka-shiori-testdll-v4/src/lib.rs` — 試験用: `OnTestPost` が Reference0 以降を 1 行ずつつないで post する・`OnHostComplete` を受けたら全ヘッダを `Name: value` を ` | ` でつないだ info の 1 行（`shiori_v4: host complete ...`）で log へ写す・NOTIFY を受けたら `shiori_v4: notify <ID> dir=<dir>` を log へ残す（終了の `OnClose` の到着を E2E が見る）。
 - 既存のテスト — `Input::SstpSend`／`SstpNotify`・`EventId::Sstp`・`ScriptSource::SstpSend`・`RequestHeaders` を組む所に引数が増える。MCP の値を詰める補助の関数（`SstpAsk::mcp_send`・`SstpAsk::mcp_notify`）で吸う。
 
 触らないもの: `schedule/steady.rs`・`schedule/boot.rs`・`schedule/close.rs`・`schedule/change.rs`・`schedule/balloon_events.rs`・`schedule/user_break.rs`・`actor_sstp.rs`・`areka-sylphya`・`crates/areka/src/mcp/`・`shiori_inproc.rs`・全クレートの `Cargo.toml`・`Cargo.lock`。
@@ -229,14 +241,15 @@ flowchart TD
 
 - **往復の行動**: `Action::ShioriRequest`・`Action::ShioriUnload`・`Action::Translate`。
 - **生きている相**: `Idle`・`Boot*`・`Steady`。ここから出た時（`ClosePending`・`Change*`・`Unloading` へ入った時）が、要件 7.8・10.3 の「終了・切り替えの手順が始まったとき」。終了・切り替えの要求を控えただけ（`pending_close`・`pending_change`）では始まっていない。
-- **SHIORI へ送れる相**: `Steady`・`Close*`・`Change*`。`Boot*` の間は完了の控えを持ち越す。`Unloading`（原因が故障）・`Stopped` では送れない。
+- **SHIORI へ送れる相**（規則 ⑷）: `Steady`・`Close*`・`Change*`。`Boot*` の間は完了の控えを持ち越す。`Unloading` では ⑷ は送らない。
+- **この先も送れない相**: 原因が故障の `Unloading`・`Stopped`。規則 ⑵ は出口がこれ以外なら（`Unloading{Forced|Quit|CloseSilent}` を含む）並べる。
 
 | 規則 | いつ | すること |
 |---|---|---|
 | ⑴ 再生中の控えの決着 | `before` が取り出した控え（トークの番号と post の控え）が在る | 入力がそのトークの `TalkDone`（`Ended`・`Quit`）なら `completed`。そうでなく、今の枠のトークがその番号でなければ `interrupted`。どちらでもなければ控えを戻す |
-| ⑵ 終了・切り替えの始まり | 入口で生きている相・出口でそうでない | 列を全部捨てる（控えつきは 204 を完了の控えへ）。出口が送れる相なら、完了の控えを全部、一括の最初の往復の行動の直前へ GET として並べる（答えは殻が捨てる） |
+| ⑵ 終了・切り替えの始まり | 入口で生きている相・出口でそうでない | 列を全部捨てる（控えつきは 204 を完了の控えへ）。出口がこの先も送れない相でなければ、完了の控えを全部、一括の最初の往復の行動の直前へ GET として並べる（答えは殻が捨てる）。降ろしの途中で後から決まった完了は送らず、`Stopped` で ⑵′ が数える |
 | ⑵′ 送れない相の後始末 | 出口が、この先も送れない相（原因が故障の `Unloading`・`Stopped`）で、完了の控え・再生中の控え・列のどれかが残っている（相の出入りに依らず、毎回の `step` で見る） | 残りを全部捨てて、送れなかった `Tag` の件数を warn に 1 件残す |
-| ⑶ 列の先頭の再生 | 一括に往復が無い・相が `Steady{talk: None}`・終了や切り替えの要求を控えていない・台詞の切れ目を待つ操作（`talk_gap` の待ち）が無い・列が空でない | 先頭を 1 つ取り出し、`start_talk` で始める。翻訳に通す台本は `translate::defer` で預ける（一括は翻訳の依頼 1 つになる） |
+| ⑶ 列の先頭の再生 | 一括に往復が無い・相が `Steady{talk: None}`・終了や切り替えの要求を控えていない・台詞の切れ目を待つ操作（`State::talk_gap`。結果が決まって殻が取り出す前を含む）が無い・列が空でない | 先頭を 1 つ取り出し、`start_talk` で始める。翻訳に通す台本は `translate::defer` で預ける（一括は翻訳の依頼 1 つになる） |
 | ⑷ 完了を 1 つ送る | ⑶ の後も一括に往復が無い・完了の控えが在る・SHIORI へ送れる相 | 先頭の 1 つを GET として一括の末尾へ足し、応答待ちの控えを置く |
 
 1 つの依頼の処理は、往復の無い一括で終わる。だから ⑶⑷ は依頼の処理ごとに必ず順番が回り、完了の控えは同じ依頼の処理の中で空になる（`Boot*` の間を除く）。メッセージをまたいで後回しにはしない。
@@ -436,13 +449,15 @@ sequenceDiagram
 ##### Service Interface
 
 ```rust
-pub struct GhostHostSink { /* reader: SylphyaReader, asker: AskerContext, kvs: Kvs, kanade: Mutex<Option<Sender<KanadeMsg>>> */ }
+pub(crate) struct GhostHostSink { /* reader: SylphyaReader, asker: AskerContext, kvs: Kvs, kanade: Mutex<Option<Sender<KanadeMsg>>> */ }
 
 impl GhostHostSink {
     /// 書き口 `kvs` は `reader.kvs(asker)` で作る（引数に取らない）。
-    pub fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self;
-    /// 送り口を落とす。SHIORI を止める手順が呼ぶ。この後の post は warn を残して捨てる。
-    pub fn close(&self);
+    pub(crate) fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self;
+    /// 問い合わせの答えの本体（`request` はこれを呼ぶ）。試験はこれを直に呼ぶ。
+    pub(crate) fn answer(&self, request: &str) -> HostAnswer;
+    /// 送り口を落とす。SHIORI を止める手順と `GhostRuntime::into_parts` が呼ぶ。この後の post は warn を残して捨てる。
+    pub(crate) fn close(&self);
 }
 impl HostRequestSink for GhostHostSink { /* request / post / log */ }
 ```
@@ -480,9 +495,10 @@ impl HostRequestSink for GhostHostSink { /* request / post / log */ }
 ##### Service Interface
 
 ```rust
-/// 読んだ結果。`Unreportable` は不正で `Tag` も無い（記録だけして kanade へ渡さない）。
+/// 読んだ結果。`Invalid` は不正で `Tag` 付き（記録して 400 のために渡す）、`Unreportable` は不正で `Tag` も無い（記録だけして kanade へ渡さない）。
 pub(crate) enum ParsedPost {
     Deliver(areka_kanade::host_post::HostPost),
+    Invalid { post: areka_kanade::host_post::HostPost, reason: &'static str },
     Unreportable { reason: &'static str },
 }
 pub(crate) fn parse_post(message: &str) -> ParsedPost;
@@ -497,9 +513,9 @@ pub(crate) fn parse_post(message: &str) -> ParsedPost;
 | `Option` | カンマで区切り、前後の空白を落として `nobreak`・`notranslate`・`strict` だけを拾う。ほか（`nodescript`・`notify` を含む）は無視 |
 | `SEND` | `Script` を読む。無い・値が空は不正。`Event` は読まない |
 | `NOTIFY` | `Event` と `Reference*` を読む。`Event` が無い・`validate_notify` を破るなら不正。`Script` は読まない |
-| `Reference*` | 名前を大文字小文字を区別せずに読み、番号の位置へ置く。欠番は空文字列で埋める。同じ番号が 2 つ在れば最初のもの。番号が 0〜999 の外の行は読まずに warn を残す |
+| `Reference*` | 名前を大文字小文字を区別せずに読み、番号の位置へ置く。欠番は空文字列で埋める。同じ番号が 2 つ在れば最初のもの。番号が 0〜999 の外の行は読まずに warn（`host_post_reference_out_of_range`・ヘッダの名前だけ）を残す |
 | 読まないヘッダ | `IfGhost`・`Ghost`・`Sender`・`Charset` ほか |
-| 不正で `Tag` 付き | `HostPost::Invalid { command, tag }`（`command` は `Command` の値・無ければ空） |
+| 不正で `Tag` 付き | `ParsedPost::Invalid { post: HostPost::Invalid { command, tag }, reason }`（`command` は `Command` の値・無ければ空。受け側が理由の warn を残して渡す） |
 | 不正で `Tag` 無し | `Unreportable`（受け側が warn を 1 件残して終わる） |
 | `Tag` の値に CR が残る | `Unreportable`（値を変えずに返せないので完了を出せない。host-protocol 4.6 に反する post） |
 
@@ -571,7 +587,7 @@ impl SstpAsk {
 | `nobreak` でない・`accepts` が真 | 今どおり: 掃除・選択肢の帳簿の掃除・`start_talk`・strict と送り手の印・翻訳へ預ける（`ask.notranslate` か空なら預けない）。控えが在れば「再生中の控え」に置く | 再生の後に ⑴ が決める |
 | `nobreak` でない・`accepts` が偽 | 今どおり何もしない（post なら捨てたことを info で記録） | 204 |
 
-`on_notify` の分かれ: `accepts` が偽 → 送らない（控えが在れば 204）。検査を破る → 送らない（控えが在れば 400）。それ以外 → 応答待ちの控え `NotifyStage { ask }` を置いて GET を 1 つ返す。`nobreak` はイベントの送出を待たせない。
+`on_notify` の分かれ: `accepts` が偽 → 送らない（控えが在れば 204）。検査を破る → 送らない（控えが在れば 400）。それ以外 → 応答待ちの控え `NotifyStage { ask, source }`（`source` は送った GET。`translate::before` が `route` の前に応答の出どころを取り出すので、`nobreak` の列の出どころは控えに持つ）を置いて GET を 1 つ返す。`nobreak` はイベントの送出を待たせない。
 
 `on_notify_reply` の分かれ:
 
@@ -610,8 +626,14 @@ pub(crate) struct Waiting {
     pub origin: ScriptOrigin,
     pub sender: TalkSender,
     pub strict: bool,
-    /// 翻訳の出どころ。`None` は翻訳に通さない。
-    pub translate: Option<ScriptSource>,
+    /// 出どころ（翻訳の要求と、始めたトークの記録の表示の語の元）。
+    pub source: ScriptSource,
+    /// 取り出した時に翻訳へ通すか。
+    pub translate: bool,
+    /// post の `Command`（記録用・post でない台本は空）。
+    pub command: &'static str,
+    /// post に `Tag` が在ったか（記録用）。
+    pub tagged: bool,
     pub ticket: Option<PostTicket>,
 }
 
@@ -625,8 +647,9 @@ impl WaitQueue {
 pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource)>;
 ```
 
-- 入れるのは 3 か所だけ: `on_send`（⒜）・`on_notify_reply`（⒝）・`on_complete_reply`（⒞）。入る時は腕が呼ばれた時＝要件 7.3 の時。
-- `start_next`: `start_talk(label, script, origin)`・strict と送り手の印・控えが在れば「再生中の控え」へ。`translate` が `Some` で台本が空でなければ `translate::defer` で預ける。翻訳は再生の直前（取り出した時）に 1 回だけ通す。
+- 入れるのは 3 か所だけ: `on_send`（⒜・`source` は `SstpSend(ask.origin)`）・`on_notify_reply`（⒝・`source` は `Event(元のイベント)`）・`on_complete_reply`（⒞・`source` は `Event(控えた元のイベント)`・`translate` は真）。⒜⒝ の `translate` は `!notranslate`。入る時は腕が呼ばれた時＝要件 7.3 の時。
+- `start_next` は `ScriptSource` を返し、列から始めたトークの記録の語は、すぐ始める道と同じ素から作る。
+- `start_next`: `start_talk(label, script, origin)`・strict と送り手の印・控えが在れば「再生中の控え」へ。`translate` が真で台本が空でなければ `translate::defer` で預ける。翻訳は再生の直前（取り出した時）に 1 回だけ通す。
 - 取り出した台本は戻さない。上限は置かない。
 - 列が空なら、どの関数も状態を変えない。
 
@@ -679,10 +702,10 @@ pub(super) fn on_complete_reply(state: State, outcome: ShioriOutcome, origin: &'
 
 | 応答 | すること |
 |---|---|
-| 空でない台本・生きている相 | `Waiting { label: "HostComplete", origin: ScriptOrigin::GHOST を応答のレベルで下げた値, sender: Runner, strict: false, translate: Some(Event(控えた元のイベント)), ticket: None }` を列の最後へ |
-| 空でない台本・生きていない相 | 捨てて記録（要件 10.6） |
+| 空でない台本・生きている相 | `Waiting { label: "HostComplete", origin: ScriptOrigin::GHOST を応答のレベルで下げた値, sender: Runner, strict: false, source: Event(控えた元のイベント), translate: true, command: "", tagged: false, ticket: None }` を列の最後へ |
+| 空でない台本・生きていない相 | 捨てて記録（要件 10.6・`host_complete_reply_dropped`・info） |
 | 空・204 | 何もしない |
-| 失敗（輸送路） | 送れなかった 1 件を warn に残し、今どおり故障の遷移へ（残りは規則 ⑵′ が件数を記録。終了・切り替えの途中での失敗でも同じ） |
+| 失敗（輸送路） | 送れなかった 1 件を warn（`host_complete_failed`）に残し、`on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。残りは規則 ⑵′ が件数を記録 |
 
 #### post_settle
 
@@ -813,22 +836,26 @@ stateDiagram-v2
 | 受けられない状態の post | 捨てる（`Tag` 付きは 204） | `kanade`・`host_post_dropped`・info（理由・`Command`・`Tag` の有無） |
 | 終了・切り替えで列を捨てる | `Tag` 付きは 204 | `wait_queue_purged`・info（理由・件数） |
 | 完了を送れない | 捨てる | `host_complete_undelivered`・warn（件数） |
-| `OnHostComplete` の往復の失敗 | 故障の遷移（今の決まり） | `host_complete_failed`・warn＋既存の error |
+| `OnHostComplete` の往復の失敗 | 故障の遷移（どの相でも `to_unloading_fault` へ直に） | `host_complete_failed`・warn＋`shiori_failed`・error |
 | kanade が止まった後に受け箱へ残った post | 失う（host-protocol 6.8 の「間に合わない unload」） | 受け側の受け取りの記録（`host_post_received`・debug）だけが残る |
 
 ### Monitoring
 
-記録の表（要件 12.2）。どれも `Command` と `Tag` の有無（`tagged`）を載せ、台本の本文・プロパティの値・`Tag` の値は info 以上に載せない。
+記録の表（要件 12.2）。post ごとの記録は `Command` と `Tag` の有無（`tagged`）を載せ、台本の本文・プロパティの値・`Tag` の値は info 以上に載せない。`wait_queue_purged` と `host_complete_undelivered` は理由・件数だけを載せる（post ごとの行方は `wait_queue_pushed` と `host_complete_decided` で追う）。既存の台本の履歴（`areka::log::script`・全トークの本文を info で残す）はこの表の範囲の外。
 
 | event | 段階 | いつ |
 |---|---|---|
 | `host_post_received` | debug | 受け側が post を受け取った |
-| `sstp_send_started`・`sstp_notify_sent`（今ある） | info・debug | 受け付けて始めた・送った |
-| `wait_queue_pushed` | info | 列に置いた（列の長さ） |
-| `wait_queue_started` | info | 列から再生を始めた（トークの番号・残りの長さ） |
+| `host_post_reference_out_of_range` | warn | post の `Reference*` の番号が 0〜999 の外（target `shiori4-host`・ヘッダの名前だけ） |
+| `host_request_invalid`・`host_request_refused`・`host_request_withheld`・`host_request_failed` | warn・info・info・error | 問い合わせの断りと失敗（「Error Categories and Responses」の表。`ID` と名前だけで値は載せない） |
+| `sstp_send_started`・`sstp_notify_sent`・`sstp_notify_talk`・`sstp_notify_invalid`（今ある・`command`・`tagged` を足した） | info・debug・info・warn | 受け付けて始めた・送った・応答の台本を始めた・検査を破った |
+| `wait_queue_pushed` | info | 列に置いた（`command`・`tagged`・列の長さ） |
+| `wait_queue_started` | info | 列から再生を始めた（`command`・`tagged`・トークの番号・残りの長さ） |
 | `wait_queue_purged` | info | 捨てた（理由・件数） |
 | `host_complete_decided` | info | 結果が決まった（`completed`／`interrupted`／204／400／500） |
 | `host_complete_sent` | debug | `OnHostComplete` を送った |
+| `host_complete_reply_dropped` | info | 生きていない相で `OnHostComplete` の応答の台本を捨てた（相の名） |
+| `translate_skipped_notranslate` | debug | 翻訳しない印のトークを翻訳に通さなかった |
 
 ## Testing Strategy
 
