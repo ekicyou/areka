@@ -164,3 +164,42 @@ alpha.webp の 0 番・2 番のどちらでもない（1 番は出ない）: ([0
 | (7,7) | `[0, 255, 0, 255]` | `GREEN_254` = `[0, 254, 0, 255]` |
 
 合成の後の 2 番のコマは 255 の完全な値（(2,2) 青 255・(7,7) 緑 255）で出ていて、赤の原因は期待の 254 の側にある。
+
+## 9. 直した後の緑と決め手の画素の表（2026-12-04・実装の段 タスク 3）
+
+### 9.1 緑の確認
+
+直した後のテスト（`git status` はきれい・コミット `63b50c965`〜`9f9fddf88` の後）。
+
+| コマンド | 結果 |
+| --- | --- |
+| `cargo test -p areka-emo-atlas` | `251 passed; 0 failed; 1 ignored` |
+| `cargo test -p areka-emo-compose` | `22 passed` と `581 passed`・`2 passed`（結合の各ターゲット）全部 0 failed |
+| `cargo test -p areka-runtime` | `1155 passed; 0 failed; 3 ignored`（動く絵の結合テスト 2 本を含む） |
+
+### 9.2 決め手の画素（`alpha.webp`・RGBA・乗算していない値）
+
+読み手の値は `image_arm_tests.rs` の `alpha_webp_frames_delays_loop_and_pixels` の期待（完全一致で緑）、合成の後の値は `film_playback_e2e_tests.rs` の `alpha_frame` の期待（完全一致で緑）。
+
+| 番 | 座標 | 読み手の値 | 合成の後の値 |
+| --- | --- | --- | --- |
+| 1 | (4,1)・(5,1)・(7,7) | `[0, 255, 0, 255]`（緑） | 出ないコマなので測れない |
+| 2 | (2,2)・(3,3) | `[0, 0, 255, 255]`（青） | (2,2) は `[0, 0, 255, 255]` |
+| 2 | (4,1)・(7,7) | `[0, 255, 0, 255]`（緑） | (7,7) は `[0, 255, 0, 255]` |
+
+読み手と合成の後で値が同じ 255 なので、合成の段は色を変えていない。
+
+### 9.3 判断のまとめ（1 節・2 節に無い所だけ）
+
+- 255 になった段は読み手（`image-webp`）で、時点は `d6673bea7`（`[patch.crates-io]` を外して公開版 0.2.5 へ。不透明な画素 `src_a == 255` をそのまま返す）。この前は `d6673bea7` の前を実際に回しておらず、ソースの差分と計算（2.3 節）が根拠。
+- 採った道は「テストの期待と文書を 255 に直す」。理由は、WebP の重ね合わせの式（RFC 9649 §2.7.1.1）に `src.A = 255` を入れると `blend.RGB = src.RGB`・`blend.A = 255` で元の色のままになり、254 は旧版の近似の誤差で仕様にも参照実装（libwebp `anim_decode.c`）にも合わないため。製品側で 254 に合わせる道と期待を ±1 で受ける道は採らない。
+
+### 9.4 差分の範囲（`git diff --stat 566f4011f..HEAD`）
+
+変わったのは次の 5 ファイルだけ。
+
+- `.kiro/specs/film-e2e-overlay-rounding/research.md`・`tasks.md`（spec の文書）
+- `crates/areka-emo-atlas/src/decode/image_arm_tests.rs`・`crates/areka-runtime/src/film_playback_e2e_tests.rs`（テスト 2 ファイル）
+- `crates/areka-emo-atlas/src/testdata/animated/README.md`（README 1 ファイル）
+
+製品のコード・`Cargo.toml`・`Cargo.lock`・検体の絵のファイル・`areka-emo-compose/tests/fixtures/animated-playback/*` に差分は無い。
