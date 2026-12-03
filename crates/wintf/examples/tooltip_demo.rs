@@ -179,7 +179,7 @@ fn main() -> Result<()> {
 
     world.borrow().spawn(|tx| async move {
         let _ = tx.send(Box::new(setup));
-        tick_wake::arm_deadline(Instant::now());
+        tick_wake::arm_after(Duration::ZERO);
         poll_keys(tx).await;
     });
     if let Some(ms) = std::env::var("TOOLTIP_DEMO_EXIT_MS")
@@ -190,7 +190,7 @@ fn main() -> Result<()> {
             async_io::Timer::after(Duration::from_millis(ms)).await;
             info!("[tooltip_demo] TOOLTIP_DEMO_EXIT_MS={ms} に達したので終わる");
             let _ = tx.send(Box::new(close_all));
-            tick_wake::arm_deadline(Instant::now());
+            tick_wake::arm_after(Duration::ZERO);
         });
     }
 
@@ -439,10 +439,11 @@ fn on_tooltip(world: &mut World, notice: &TooltipNotice) {
         let result = tooltip::supply_text(world, turn.token, &text);
         info!(?result, "[tooltip_demo] すぐ渡した");
     } else if turn.range == delayed {
-        let ready_at = Instant::now() + Duration::from_secs(1);
+        let wait = Duration::from_secs(1);
+        let ready_at = Instant::now() + wait;
         world.resource_mut::<Demo>().pending = Some((turn.token, ready_at));
         // マウスが止まっていても、その時刻に画面更新が回るよう期限を預ける。
-        tick_wake::arm_deadline(ready_at);
+        tick_wake::arm_after(wait);
     }
 }
 
@@ -502,7 +503,7 @@ async fn poll_keys(tx: CommandSender) {
                 if tx.send(Box::new(*command)).is_err() {
                     return;
                 }
-                tick_wake::arm_deadline(Instant::now());
+                tick_wake::arm_after(Duration::ZERO);
             }
             *was = down;
         }

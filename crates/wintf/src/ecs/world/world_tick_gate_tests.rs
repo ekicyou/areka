@@ -13,7 +13,6 @@ use super::*;
 
 use crate::ecs::graphics::FrameTime;
 use crate::ecs::window::transition_diag::TickStart;
-use std::time::Instant;
 
 use super::tick_diag::SCHEDULE_LABELS;
 use super::tick_gate::{RunReason, TICK_GATE_WARMUP_FRAMES, TICK_HEARTBEAT_FRAMES, TickDecision};
@@ -240,10 +239,10 @@ fn present_flag_through_the_shared_registry_makes_the_decision_run() {
     fast_forward_warmup(&mut ecs);
 
     // 溜まっている旗を一度倒してから、表示指令の旗だけを立てる。
-    let _ = tick_wake::take(Instant::now());
+    let _ = tick_wake::take(dola::now());
     tick_wake::mark(PRESENT);
 
-    let decision = ecs.decide_tick(Instant::now());
+    let decision = ecs.decide_tick(dola::now());
     match decision {
         TickDecision::Run(RunReason::Wake(bits)) => assert!(
             bits & PRESENT.bits() != 0,
