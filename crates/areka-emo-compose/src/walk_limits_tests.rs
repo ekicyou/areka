@@ -443,9 +443,9 @@ fn extent_over_the_area_limit_is_too_large() {
     );
 }
 
-/// 読み込みの走査（外形の表・シェルの外形・無い番号と循環の報告・形の誤り）は根ごと・組ごとに
-/// 予算を新しくするが、予算が尽きた `error!` は呼び出し 1 回につき 1 行だけ。面 0 … 9 の鎖（element定義と
-/// pattern定義の両方で次の面を指す）で予算 4 なら、尽きる根と組がいくつもある。
+/// 読み込みの走査（外形の表・シェルの外形）は根ごとに予算を新しくするが、予算が尽きた `error!` は呼び出し
+/// 1 回につき 1 行だけ。面 0 … 9 の鎖（element定義と pattern定義の両方で次の面を指す）で予算 4 なら、尽きる根が
+/// いくつもある。循環の判定（無い番号と循環の報告・形の誤り）は予算を持たず、記録を出さない。
 #[test]
 fn load_walks_report_the_spent_budget_once_per_call() {
     let mut text = String::from("charset,UTF-8\n");
@@ -466,8 +466,8 @@ fn load_walks_report_the_spent_budget_once_per_call() {
         let _ = crate::plan_bounds::shell_bounds_limited(&world, &atlas, 4);
     });
     assert_eq!(count(bounds), 1, "シェルの外形");
-    let report = capture_logs(|| drop(crate::nesting::NestReport::from_world_limited(&world, 4)));
-    assert_eq!(count(report), 1, "無い番号と循環の報告");
-    let issues = capture_logs(|| drop(crate::plan_issues::shape_issues_limited(&world, 4)));
-    assert_eq!(count(issues), 1, "形の誤り");
+    let report = capture_logs(|| drop(world.nest_report()));
+    assert!(report.is_empty(), "無い番号と循環の報告: {report}");
+    let issues = capture_logs(|| drop(crate::plan_issues::shape_issues(&world)));
+    assert!(issues.is_empty(), "形の誤り: {issues}");
 }

@@ -10,7 +10,7 @@ use crate::looper::parts_emo2_tests::emo2_shell_table;
 use crate::looper::tests::{always_fire, cfg};
 use crate::output::{DisplayCommand, MockSurfaceOutput};
 use crate::parts::film_tests::{ENDLESS, ONCE, table as film_table};
-use crate::test_support::{film_picture, scope};
+use crate::test_support::{film_picture, part_frames, scope, table_of};
 use areka_emo_compose::{BindSet, FilmId};
 use areka_sakura::CueCommand;
 use dola::time::testing::{at_ms, ms};
@@ -264,4 +264,188 @@ fn send_stage_carries_the_given_time_and_logs_debug_after_the_actor_is_gone() {
         logs.contains("level=DEBUG") && logs.contains("窓の知らせを配送できず破棄した"),
         "{logs}"
     );
+}
+
+/// 一番上の面 1 が子 100 を置き、一番上と子のそれぞれに `runonce`（animation 0＝201／101 を 100ms で `-1`）と
+/// `periodic,1`（animation 1＝211／111 を 100ms で `-1`）を書いたバルーンの表。
+const WORDS: &str = "surface1\n{\nelement0,overlay,100,0,0\nanimation0.interval,runonce\nanimation0.pattern0,overlay,201,0,0,0\nanimation0.pattern1,overlay,-1,100,0,0\nanimation1.interval,periodic,1\nanimation1.pattern0,overlay,211,0,0,0\nanimation1.pattern1,overlay,-1,100,0,0\n}\nsurface100\n{\nanimation0.interval,runonce\nanimation0.pattern0,overlay,101,0,0,0\nanimation0.pattern1,overlay,-1,100,0,0\nanimation1.interval,periodic,1\nanimation1.pattern0,overlay,111,0,0,0\nanimation1.pattern1,overlay,-1,100,0,0\n}\n";
+
+/// (animation の番号, コマの番号) の列。
+type Cells = Vec<(u32, u32)>;
+
+/// 最後の `ShowBalloon` の一番上の欄と子 100 の欄。
+fn words(cmds: &[DisplayCommand]) -> (Cells, Cells) {
+    let Some(DisplayCommand::ShowBalloon { pattern, .. }) = cmds.last() else {
+        panic!("ShowBalloon を期待: {cmds:?}");
+    };
+    (top_frames(pattern), part_frames(pattern, 100))
+}
+
+/// 閉じた知らせなしの新しい出番は「閉じて開いた」と同じ: 一番上でも部品でも、知らせの時刻 1500 が
+/// `periodic` の新しい起点になり（前の起点 1000 からの 2000 では鳴らない）、`runonce` は鳴り直さない。
+#[test]
+fn new_stage_without_close_restarts_periodic_at_the_note_time_on_top_and_parts() {
+    let mut rig = Rig::with_config(SerikoLoopConfig {
+        shell_table: AnimationTable::empty(),
+        balloon_tables: BTreeMap::from([(scope(), table_of(WORDS))]),
+        rng: always_fire(),
+        pick_rng: crate::seeded_rng(0),
+        text_routing: crate::TextRouting::default(),
+    });
+    assert_eq!(
+        words(&rig.send(stage(true, 1, at_ms(1000)))),
+        (vec![(0, 201)], vec![(0, 101)]),
+        "前提: 最初の出番で `runonce` が鳴る"
+    );
+    rig.tick(at_ms(1200));
+
+    assert_eq!(rig.send(stage(true, 2, at_ms(1500))), vec![ack(2)]);
+    assert!(rig.tick(at_ms(1550)).is_empty(), "`runonce` は鳴り直さない");
+    let cmds = rig.tick(at_ms(2050));
+    assert!(
+        cmds.is_empty(),
+        "前の起点 1000 からの 2000 では鳴らない: {cmds:?}"
+    );
+    assert_eq!(
+        words(&rig.tick(at_ms(2550))),
+        (vec![(1, 211)], vec![(1, 111)]),
+        "知らせの時刻 1500 から 1 秒の 2500 で鳴る"
+    );
+}
+
+/// 面 1 と 2 に同じ `always`（animation 0＝200ms の周で 101・100ms から 102。周の頭の 101 は欄に載らない）。面 1 は末尾で止まる `runonce` の 5
+/// （151）、面 2 は `runonce` の 1（201 を 100ms で `-1`）。
+const FACES: &str = "surface1
+{
+animation0.interval,always
+animation0.pattern0,overlay,101,0,0,0
+animation0.pattern1,overlay,102,100,0,0
+animation0.pattern2,overlay,101,100,0,0
+animation5.interval,runonce
+animation5.pattern0,overlay,151,0,0,0
+}
+surface2
+{
+animation0.interval,always
+animation0.pattern0,overlay,101,0,0,0
+animation0.pattern1,overlay,102,100,0,0
+animation0.pattern2,overlay,101,100,0,0
+animation1.interval,runonce
+animation1.pattern0,overlay,201,0,0,0
+animation1.pattern1,overlay,-1,100,0,0
+}
+";
+
+fn face_note(face: u32, at: TimePoint) -> SerikoMsg {
+    SerikoMsg::Stage {
+        note: StageNote::Balloon {
+            scope: scope(),
+            open: true,
+            face,
+            generation: 1,
+        },
+        at,
+    }
+}
+
+/// ただ 1 件の `ShowBalloon` の (面, 一番上の欄)。
+fn balloon(cmds: &[DisplayCommand]) -> (u32, Cells) {
+    let [
+        DisplayCommand::ShowBalloon {
+            surface_id,
+            pattern,
+            ..
+        },
+    ] = cmds
+    else {
+        panic!("ShowBalloon 1 件を期待: {cmds:?}");
+    };
+    (*surface_id, top_frames(pattern))
+}
+
+/// 面 1 の知らせ（1000）から刻み 1150 まで進めた所（`always` は 102）。
+fn rig_on_face1() -> Rig {
+    let mut rig = Rig::with_config(SerikoLoopConfig {
+        shell_table: AnimationTable::empty(),
+        balloon_tables: BTreeMap::from([(scope(), table_of(FACES))]),
+        rng: always_fire(),
+        pick_rng: crate::seeded_rng(0),
+        text_routing: crate::TextRouting::default(),
+    });
+    let cmds = rig.send(face_note(1, at_ms(1000)));
+    assert_eq!(cmds.first(), Some(&ack(1)), "{cmds:?}");
+    assert_eq!(balloon(&cmds[1..]), (1, vec![(5, 151)]));
+    assert_eq!(
+        balloon(&rig.tick(at_ms(1150))),
+        (1, vec![(0, 102), (5, 151)])
+    );
+    rig
+}
+
+/// 知らせだけで面の番号が 1 → 2 へ替わったら面の切り替え: 面 1 のコマが残らず、`runonce` が知らせの
+/// 時刻 1150 で鳴り、`always` が頭から始まる。捨てた一番上の再生ごとに停止の記録が出る。
+#[test]
+fn noted_face_change_restarts_the_balloon_at_the_note_time() {
+    let mut rig = rig_on_face1();
+
+    let (logs, cmds) = capture_logs_flow(|| rig.send(face_note(2, at_ms(1150))));
+    assert_eq!(
+        balloon(&cmds),
+        (2, vec![(1, 201)]),
+        "`always` は周の頭（欄に載らない）・面 1 の 151 は残らない"
+    );
+    let stops: Vec<&str> = logs
+        .lines()
+        .filter(|l| l.contains("seriko: loop 停止（窓の知らせで面が替わって捨てた）"))
+        .collect();
+    assert!(
+        stops.iter().any(|l| l.starts_with("level=DEBUG ")
+            && l.contains("slot=Balloon")
+            && l.contains("animation_id=0")),
+        "{logs}"
+    );
+
+    assert!(
+        rig.tick(at_ms(1240)).is_empty(),
+        "1150 から 90ms は変わらない"
+    );
+    assert_eq!(
+        balloon(&rig.tick(at_ms(1260))),
+        (2, vec![(0, 102)]),
+        "1150 から 110ms: `always` は 102・`runonce` は消えた"
+    );
+}
+
+/// 知らせを受けた rig と受けなかった rig の刻み 1260・1400 の出力。
+fn ticks_after(mut rig: Rig) -> Vec<Vec<DisplayCommand>> {
+    vec![rig.tick(at_ms(1260)), rig.tick(at_ms(1400))]
+}
+
+/// 同じ番号の知らせでは構え直さない（知らせを受けなかった流れと同じ絵）。
+#[test]
+fn same_noted_face_does_not_rearm() {
+    let mut rig = rig_on_face1();
+    assert!(rig.send(face_note(1, at_ms(1160))).is_empty());
+    assert_eq!(ticks_after(rig), ticks_after(rig_on_face1()));
+}
+
+/// `\b[番号]` を受けたスコープは、知らせの面の番号が替わっても構え直さない。
+#[test]
+fn noted_face_change_after_a_balloon_cue_does_not_rearm() {
+    let cued = || {
+        let mut rig = rig_on_face1();
+        rig.hear_fired(
+            at_ms(1100),
+            cue(
+                ms(0),
+                "0",
+                CueCommand::BalloonSurface { key: "1".into() },
+                ms(0),
+            ),
+        );
+        rig
+    };
+    let mut rig = cued();
+    assert!(rig.send(face_note(2, at_ms(1150))).is_empty());
+    assert_eq!(ticks_after(rig), ticks_after(cued()));
 }

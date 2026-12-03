@@ -67,10 +67,11 @@ fn shell_table_replacement_discards_part_clocks_but_surface_switch_does_not() {
 
     // 面の切り替え: 一番上の再生だけ捨て、部品の時計はそのまま。
     states.apply(&scope, SurfaceTarget::Show(1));
-    rt.on_surface_changed(&scope, Slot::Shell);
+    rt.on_surface_changed(&scope, Slot::Shell, 0, StopCause::SurfaceChanged);
     assert_eq!(part_clock(&rt, Slot::Shell, 100, 0), playing(at_ms(1000)));
 
     // シェルの表の差し替え: 部品の時計を捨てる。
+    rt.stop_slot_kind(Slot::Shell, &states);
     states.rebase_shell(crate::DefaultBinds::uniform(BindSet::default()));
     rt.replace_shell_table(table_of(CHILD));
     assert!(rt.parts.is_empty(), "差し替えの後に部品の時計が空");
@@ -100,7 +101,7 @@ fn refresh_reloads_part_frames_at_last_tick_time() {
 
     // 子を置いていない面へ: 載せる部品が無い。
     states.apply(&scope, SurfaceTarget::Show(1));
-    rt.on_surface_changed(&scope, Slot::Shell);
+    rt.on_surface_changed(&scope, Slot::Shell, 0, StopCause::SurfaceChanged);
     assert_eq!(
         rt.refresh(&scope, Slot::Shell, at_ms(1600), &mut states),
         None
@@ -108,7 +109,7 @@ fn refresh_reloads_part_frames_at_last_tick_time() {
 
     // 戻る: 切り替えの Show は空のコマ。refresh が 1600 の時点の 102 を載せた Show を返す。
     states.apply(&scope, SurfaceTarget::Show(0));
-    rt.on_surface_changed(&scope, Slot::Shell);
+    rt.on_surface_changed(&scope, Slot::Shell, 1, StopCause::SurfaceChanged);
     let cmd = rt
         .refresh(&scope, Slot::Shell, at_ms(1600), &mut states)
         .expect("部品のコマを載せた Show");
@@ -153,7 +154,7 @@ fn table_without_animated_parts_never_enters_part_path() {
     while now <= at_ms(6000) {
         if now == at_ms(3050) {
             states.apply(&scope, SurfaceTarget::Show(1));
-            rt.on_surface_changed(&scope, Slot::Shell);
+            rt.on_surface_changed(&scope, Slot::Shell, 0, StopCause::SurfaceChanged);
             assert_eq!(rt.refresh(&scope, Slot::Shell, now, &mut states), None);
         }
         for cmd in rt.on_tick(now, &mut states) {

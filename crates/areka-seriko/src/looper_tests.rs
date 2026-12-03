@@ -383,7 +383,7 @@ fn on_surface_changed_removes_playback() {
 
     rt.on_tick(at_ms(0), &mut states);
     rt.on_tick(at_ms(1000), &mut states); // 発火・再生中（rng 1 回）
-    rt.on_surface_changed(&scope, Slot::Shell);
+    rt.on_surface_changed(&scope, Slot::Shell, 10, StopCause::SurfaceChanged);
     // 次の境界で再抽選できる（playback が消えたので Idle）＝rng 再消費。
     rt.on_tick(at_ms(2000), &mut states);
     assert_eq!(

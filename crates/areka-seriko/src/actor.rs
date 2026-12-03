@@ -52,7 +52,8 @@ use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
+use crate::state::{ApplyOutcome, ScopeStates, Slot, StageFace, StageNote};
+use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
 /// seriko が名前自己選別で消費するキャリアの命令名（`\![bind,...]`）。areka の受け取り手の台帳も
@@ -106,6 +107,8 @@ pub enum SerikoReplace {
     /// シェルの定義（別名表・静的な着せ替え・着せ替えの名前表・シェルのアニメ表）。
     Shell {
         epoch: u64,
+        /// 差し替えの相が依頼を渡したフレームの時刻。
+        at: TimePoint,
         resolver: SurfaceResolver,
         static_binds: crate::bind::DefaultBinds,
         bind_resolver: BindResolver,
@@ -118,17 +121,21 @@ pub enum SerikoReplace {
     /// バルーンの定義（スコープごとのバルーンのアニメ表）。
     Balloon {
         epoch: u64,
+        /// 差し替えの相が依頼を渡したフレームの時刻。
+        at: TimePoint,
         balloon_tables: BTreeMap<ActorKey, AnimationTable>,
     },
 }
 
-/// 表は大きいので種別と世代だけを出す（ログ用）。
+/// 表は大きいので種別と世代と時刻だけを出す（ログ用）。
 impl std::fmt::Debug for SerikoReplace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Shell { epoch, .. } => write!(f, "SerikoReplace::Shell {{ epoch: {epoch} }}"),
-            Self::Balloon { epoch, .. } => {
-                write!(f, "SerikoReplace::Balloon {{ epoch: {epoch} }}")
+            Self::Shell { epoch, at, .. } => {
+                write!(f, "SerikoReplace::Shell {{ epoch: {epoch}, at: {at} }}")
+            }
+            Self::Balloon { epoch, at, .. } => {
+                write!(f, "SerikoReplace::Balloon {{ epoch: {epoch}, at: {at} }}")
             }
         }
     }
@@ -376,11 +383,11 @@ where
                 return Ok(ControlFlow::Continue(()));
             }
             if let SerikoMsg::Replace(replace) = msg {
-                // 順序: 定義 → スコープの状態 → ループの表 → 合図 1 件。
                 // `extra` は合図に必ず載せるスコープ（バルーンは新しい表の鍵＝装着の全スコープ）。
-                let (epoch, kind, extra) = match *replace {
+                let (epoch, at, kind, extra) = match *replace {
                     SerikoReplace::Shell {
                         epoch,
+                        at,
                         resolver: new_resolver,
                         static_binds,
                         bind_resolver: new_bind_resolver,
@@ -388,6 +395,7 @@ where
                         fallback,
                         text_routing,
                     } => {
+                        loop_runtime.stop_slot_kind(Slot::Shell, &states);
                         resolver = new_resolver;
                         bind_resolver = new_bind_resolver;
                         states.rebase_shell(static_binds);
@@ -400,33 +408,44 @@ where
                             loop_runtime.seed_talk_routes(&states);
                         }
                         next_routing = Some((text_routing, fallback));
-                        (epoch, RebaseKind::Shell, Vec::new())
+                        (epoch, at, RebaseKind::Shell, Vec::new())
                     }
                     SerikoReplace::Balloon {
                         epoch,
+                        at,
                         balloon_tables,
                     } => {
+                        loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
                         if loop_runtime.replace_balloon_tables(balloon_tables) {
                             loop_runtime.seed_talk_routes(&states);
                         }
-                        (epoch, RebaseKind::Balloon, scopes)
+                        (epoch, at, RebaseKind::Balloon, scopes)
                     }
                 };
                 tracing::info!(epoch, ?kind, "seriko: 定義を差し替えた");
                 let command = rebased(epoch, kind, &states, extra);
-                // 差し替えも面を出す合図。
-                if let DisplayCommand::Rebased { shows, .. } = &command {
-                    let slot = match kind {
-                        RebaseKind::Shell => Slot::Shell,
-                        RebaseKind::Balloon => Slot::Balloon,
-                    };
-                    for show in shows {
-                        loop_runtime.on_surface_shown(&show.scope, slot);
+                let scopes: Vec<ActorKey> = match &command {
+                    DisplayCommand::Rebased { shows, .. } => {
+                        shows.iter().map(|show| show.scope.clone()).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                emit_display(&mut out, command);
+                // 差し替えも面を出す合図: 合図の後に、面ごとに依頼の時刻で新しい表の面に入る。
+                let slot = match kind {
+                    RebaseKind::Shell => Slot::Shell,
+                    RebaseKind::Balloon => Slot::Balloon,
+                };
+                for scope in &scopes {
+                    loop_runtime.on_surface_shown(scope, slot);
+                    if let Some(command) =
+                        loop_runtime.refresh_replaced(scope, slot, at, &mut states)
+                    {
+                        emit_display(&mut out, command);
                     }
                 }
-                emit_display(&mut out, command);
                 // 面を出したので戻したずれ（(0, 0)）を合図の後に出す。
                 for shift in loop_runtime.take_shifts() {
                     emit_display(&mut out, shift);
@@ -510,8 +529,9 @@ fn rebased(
 
 /// 窓の知らせ。
 ///
-/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、回数つきの時計を捨てる
-/// （閉じた知らせを見ていなくても新しい出番は始め直し）②`note_stage` ③`refresh`（閉じた知らせなら
+/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、閉じて開いたのと同じに扱う
+/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage`（面の番号が
+/// 替わったら面を離れた扱い＝[`LoopRuntime::on_surface_changed`]）③`refresh`（閉じた知らせなら
 /// ここで回数つきを捨てる＝[`LoopRuntime::refresh`] の閉じた窓の決まり）④返った指令を出す。発行はどれも [`emit_display`] から（出口は 1 つ）。
 fn on_stage<O: SurfaceOutput>(
     states: &mut ScopeStates,
@@ -531,9 +551,11 @@ fn on_stage<O: SurfaceOutput>(
                 generation: *generation,
             },
         );
-        loop_runtime.drop_finite(scope, Slot::Balloon);
+        loop_runtime.on_new_stage(scope);
     }
-    states.note_stage(&note);
+    if let StageFace::Changed { left } = states.note_stage(&note) {
+        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace);
+    }
     if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {
         emit_display(out, command);
     }
@@ -752,6 +774,7 @@ fn dispatch_message<O: SurfaceOutput>(
         // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
         let at = cue.fire_time;
         let caught = loop_runtime.catch_up(&cue.actor, Slot::Balloon, at, states);
+        let (left, cause) = leaving(states, &cue.actor, Slot::Balloon, &target);
         // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等）。
         let outcome = states.apply_balloon(&cue.actor, target);
         on_surface_shown(
@@ -765,7 +788,7 @@ fn dispatch_message<O: SurfaceOutput>(
         if let ApplyOutcome::Changed(command) = outcome {
             // バルーン面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
             // PatternState クリアは apply_balloon の責務、playback クリアはループ統括器の責務。
-            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon);
+            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon, left, cause);
             // 一番上の `always` を出来事の時刻で始めた絵が在ればそれを、無ければ apply の指令を 1 件だけ
             // 出す。
             let command = loop_runtime
@@ -809,6 +832,7 @@ fn dispatch_message<O: SurfaceOutput>(
     // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
     let at = cue.fire_time;
     let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
+    let (left, cause) = leaving(states, &cue.actor, Slot::Shell, &target);
     // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等ガード）。
     let outcome = states.apply(&cue.actor, target);
     on_surface_shown(
@@ -822,7 +846,7 @@ fn dispatch_message<O: SurfaceOutput>(
     if let ApplyOutcome::Changed(command) = outcome {
         // シェル面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
         // PatternState クリアは apply の責務、playback クリアはループ統括器の責務。部品の時計は捨てない。
-        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell);
+        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell, left, cause);
         // 部品のコマが在ればそれを載せた Show に差し替えて、切り替えの発行は 1 件だけ。
         let command = loop_runtime
             .refresh(&cue.actor, Slot::Shell, at, states)
@@ -831,6 +855,22 @@ fn dispatch_message<O: SurfaceOutput>(
     }
 
     ControlFlow::Continue(())
+}
+
+/// `target` へ替える前の面の番号と、離れる理由。
+fn leaving(
+    states: &ScopeStates,
+    scope: &ActorKey,
+    slot: Slot,
+    target: &SurfaceTarget,
+) -> (u32, StopCause) {
+    let cause = if *target == SurfaceTarget::Hide {
+        StopCause::Hidden
+    } else {
+        StopCause::SurfaceChanged
+    };
+    // 面が無かったなら捨てる再生も無く、番号は記録の表引きにしか使わない。
+    (states.surface_of(scope, slot).unwrap_or_default(), cause)
 }
 
 #[path = "actor_bind.rs"]
@@ -860,8 +900,14 @@ mod parts_tests;
 #[path = "actor_replace_tests.rs"]
 mod replace_tests;
 #[cfg(test)]
+#[path = "actor_stage_close_tests.rs"]
+mod stage_close_tests;
+#[cfg(test)]
 #[path = "actor_stage_tests.rs"]
 mod stage_tests;
+#[cfg(test)]
+#[path = "actor_stop_log_tests.rs"]
+mod stop_log_tests;
 #[cfg(test)]
 #[path = "actor_strict_tests.rs"]
 mod strict_tests;

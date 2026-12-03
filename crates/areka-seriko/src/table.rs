@@ -504,13 +504,7 @@ impl AnimationTable {
             .values()
             .flatten()
             .any(|a| matches!(a.trigger, LoopTrigger::Talk { .. }));
-        let has_triggers = has_talk
-            || table.values().flatten().any(|a| {
-                matches!(
-                    a.trigger,
-                    LoopTrigger::Runonce | LoopTrigger::Periodic { .. }
-                )
-            });
+        let has_triggers = table.values().flatten().any(|a| a.trigger.is_word());
 
         AnimationTable {
             animations: table,

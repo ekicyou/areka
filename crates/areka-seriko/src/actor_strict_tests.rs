@@ -11,7 +11,7 @@ use crate::table::AnimationTable;
 use areka_emo_compose::SurfaceKeys;
 use areka_sakura::ActorKey;
 use dola::cue::{CueFinding, CueProbe, CueSink};
-use dola::time::testing::ms;
+use dola::time::testing::{at_ms, ms};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -169,6 +169,7 @@ fn replace_swaps_facts_between_cues() {
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 1,
+            at: at_ms(0),
             resolver: tiny_resolver(),
             static_binds: crate::DefaultBinds::default(),
             bind_resolver: BindResolver::empty(),
@@ -197,6 +198,7 @@ fn replace_swaps_facts_between_cues() {
     assert!(sink.send_replace(
         SerikoReplace::Balloon {
             epoch: 2,
+            at: at_ms(0),
             balloon_tables: BTreeMap::from([(ActorKey::from("0"), AnimationTable::empty())]),
         },
         shell_now.with_balloons(BTreeMap::from([(0, BTreeSet::from([0, 2]))])),

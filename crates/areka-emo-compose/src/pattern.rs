@@ -213,6 +213,31 @@ impl PatternState {
         self.films.remove(&film);
     }
 
+    /// 欄 1 つを「載っていない」へ戻す（`part` が `None` なら一番上の欄。動く絵の子と取り込んだ絵の子は
+    /// animation 0 だけを持つ）。載っていなければ何もしない。空になった部品の内側の表は残さない。
+    pub fn remove_cell(&mut self, part: Option<PartKey>, animation_id: u32) {
+        match part {
+            None => {
+                self.frames.remove(&animation_id);
+            }
+            Some(PartKey::Surface(surface_id)) => {
+                if let Some(slots) = self.parts.get_mut(&surface_id) {
+                    slots.remove(&animation_id);
+                    if slots.is_empty() {
+                        self.parts.remove(&surface_id);
+                    }
+                }
+            }
+            Some(PartKey::Film(film)) if animation_id == 0 => {
+                self.films.remove(&film);
+            }
+            Some(PartKey::Import(key)) if animation_id == 0 => {
+                self.import_children.remove(&key);
+            }
+            Some(PartKey::Film(_) | PartKey::Import(_)) => {}
+        }
+    }
+
     /// 取り込んだ絵の子 `key` の今のコマ（絵の番号）を置く（同じ子の既存コマは置換）。
     pub fn set_import_child(&mut self, key: ImportKey, picture: u32) {
         self.import_children.insert(key, picture);
@@ -295,6 +320,10 @@ impl PatternState {
 #[cfg(test)]
 #[path = "pattern_parts_tests.rs"]
 mod parts_tests;
+
+#[cfg(test)]
+#[path = "pattern_remove_tests.rs"]
+mod remove_tests;
 
 #[cfg(test)]
 #[path = "pattern_cell_tests.rs"]

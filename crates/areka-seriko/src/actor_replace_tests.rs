@@ -75,6 +75,7 @@ fn shell_replace_emits_one_rebased_with_same_surface_and_new_default_binds() {
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 7,
+            at: at_ms(1000),
             resolver: resolver_of("笑顔", 2200),
             static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([1500])),
             bind_resolver: BindResolver::empty(),
@@ -175,6 +176,7 @@ fn balloon_replace_keeps_shell_side_and_reports_balloon_surfaces() {
     assert!(sink.send_replace(
         SerikoReplace::Balloon {
             epoch: 9,
+            at: at_ms(1000),
             balloon_tables: BTreeMap::from([(ActorKey::from("0"), AnimationTable::empty())]),
         },
         no_facts()
@@ -236,6 +238,7 @@ fn balloon_replace_reports_unseen_scopes_from_new_tables_with_surface_zero() {
     assert!(sink.send_replace(
         SerikoReplace::Balloon {
             epoch: 3,
+            at: at_ms(0),
             balloon_tables: BTreeMap::from([
                 (ActorKey::from("0"), AnimationTable::empty()),
                 (ActorKey::from("1"), AnimationTable::empty()),
@@ -280,6 +283,7 @@ fn replace_reaching_handle_message_directly_logs_error_and_is_dropped() {
             &mut out,
             SerikoMsg::Replace(Box::new(SerikoReplace::Balloon {
                 epoch: 1,
+                at: at_ms(0),
                 balloon_tables: BTreeMap::new(),
             })),
         )
@@ -313,6 +317,7 @@ fn shell_replace_rebased_carries_fallback_surface_for_missing_current_surface() 
     assert!(sink.send_replace(
         SerikoReplace::Shell {
             epoch: 4,
+            at: at_ms(0),
             resolver: resolver_of("通常", 5),
             static_binds: crate::DefaultBinds::uniform(BindSet::default()),
             bind_resolver: BindResolver::empty(),
@@ -407,6 +412,7 @@ fn replace_after_actor_stopped_returns_false() {
     assert!(!sink.send_replace(
         SerikoReplace::Shell {
             epoch: 1,
+            at: at_ms(0),
             resolver: resolver_of("通常", 2100),
             static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([1100])),
             bind_resolver: BindResolver::empty(),
@@ -444,6 +450,7 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
         assert!(sink.send_replace(
             SerikoReplace::Shell {
                 epoch,
+                at: at_ms(0),
                 resolver: SurfaceResolver::new(BTreeMap::new()),
                 static_binds: crate::DefaultBinds::uniform(BindSet::from_ids([])),
                 bind_resolver: BindResolver::empty(),
@@ -476,5 +483,121 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
     assert!(
         matches!(last, DisplayCommand::Show { surface_id: 10, .. }) && carries_frame(last, 601),
         "1160 の刻みで口が鳴り始める: {recorded:?}"
+    );
+}
+
+/// 面 0 の `runonce`: すぐ 201 → 400 ms で 202 → 400 ms で消える。
+const RUNONCE: &str = "surface0
+{
+animation0.interval,runonce
+    animation0.pattern0,overlay,201,0,0,0
+    animation0.pattern1,overlay,202,400,0,0
+    animation0.pattern2,overlay,-1,400,0,0
+}
+surface201
+{
+}
+surface202
+{
+}
+";
+
+/// シェルの差し替えの後の `runonce` は依頼の時刻 1000 で鳴る: 頭のコマは `Rebased` の直後に出て、
+/// 500 ms 空けた最初の刻み 1500 には 2 コマ目 202 が出ている。
+#[test]
+fn shell_replace_rings_runonce_at_the_request_time_however_late_the_first_tick_is() {
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        resolver_of("通常", 0),
+        crate::DefaultBinds::uniform(BindSet::default()),
+        BindResolver::empty(),
+        cfg(AnimationTable::empty(), always_fire()),
+        out,
+    );
+
+    CueSink::emit(&mut sink, emote_cue(ms(0), "0", "通常"));
+    sink.send_tick(at_ms(0));
+    assert!(sink.send_replace(
+        SerikoReplace::Shell {
+            epoch: 5,
+            at: at_ms(1000),
+            resolver: resolver_of("通常", 0),
+            static_binds: crate::DefaultBinds::uniform(BindSet::default()),
+            bind_resolver: BindResolver::empty(),
+            shell_table: crate::test_support::table_of(RUNONCE),
+            fallback: crate::ShellSurfaceFallback::default(),
+            text_routing: crate::TextRouting::default(),
+        },
+        no_facts()
+    ));
+    sink.send_tick(at_ms(1500));
+    sink.close().expect("Close を送れること");
+    handle.join().expect("Close で正常終了する");
+
+    let recorded = records.lock().expect("records mutex poisoned").clone();
+    let at = rebased_positions(&recorded);
+    assert_eq!(at.len(), 1, "Rebased はちょうど 1 件: {recorded:?}");
+    let after = &recorded[at[0] + 1..];
+    assert!(
+        after.first().is_some_and(|c| carries_frame(c, 201)),
+        "頭のコマは Rebased の直後: {recorded:?}"
+    );
+    assert!(
+        after.last().is_some_and(|c| carries_frame(c, 202)),
+        "1500 の刻みは依頼の時刻から 500 ms: {recorded:?}"
+    );
+}
+
+/// バルーンの差し替えの後の `runonce` も依頼の時刻 1000 で鳴る: 頭のコマは `Rebased` の直後に出て、
+/// 500 ms 空けた最初の刻み 1500 には 2 コマ目 202 が出ている。
+#[test]
+fn balloon_replace_rings_runonce_at_the_request_time_however_late_the_first_tick_is() {
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        resolver_of("通常", 0),
+        crate::DefaultBinds::uniform(BindSet::default()),
+        BindResolver::empty(),
+        cfg(AnimationTable::empty(), always_fire()),
+        out,
+    );
+
+    CueSink::emit(
+        &mut sink,
+        cue(
+            ms(0),
+            "0",
+            CueCommand::BalloonSurface { key: "5".into() },
+            ms(0),
+        ),
+    );
+    sink.send_tick(at_ms(0));
+    assert!(sink.send_replace(
+        SerikoReplace::Balloon {
+            epoch: 5,
+            at: at_ms(1000),
+            balloon_tables: BTreeMap::from([(
+                ActorKey::from("0"),
+                crate::test_support::table_of(&RUNONCE.replace("surface0", "surface5")),
+            )]),
+        },
+        no_facts()
+    ));
+    sink.send_tick(at_ms(1500));
+    sink.close().expect("Close を送れること");
+    handle.join().expect("Close で正常終了する");
+
+    let recorded = records.lock().expect("records mutex poisoned").clone();
+    let at = rebased_positions(&recorded);
+    assert_eq!(at.len(), 1, "Rebased はちょうど 1 件: {recorded:?}");
+    let after = &recorded[at[0] + 1..];
+    assert!(
+        after.first().is_some_and(|c| carries_frame(c, 201)),
+        "頭のコマは Rebased の直後: {recorded:?}"
+    );
+    assert!(
+        after.last().is_some_and(|c| carries_frame(c, 202)),
+        "1500 の刻みは依頼の時刻から 500 ms: {recorded:?}"
     );
 }

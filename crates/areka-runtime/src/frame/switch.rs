@@ -24,6 +24,7 @@ use areka_sakura::ActorKey;
 use areka_seriko::SerikoReplace;
 use areka_sylphya::PersistKey;
 use bevy_ecs::world::World;
+use dola::TimePoint;
 use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
@@ -86,7 +87,11 @@ mod test_open {
     }
 
     /// 資産を荷物の中身・seriko の定義・後始末の残りへ分ける。
-    pub fn split(built: SwapBuilt, epoch: u64) -> (Targets, SerikoReplace, SwapFinish) {
+    pub fn split(
+        built: SwapBuilt,
+        epoch: u64,
+        at: TimePoint,
+    ) -> (Targets, SerikoReplace, SwapFinish) {
         match built {
             SwapBuilt::Shell {
                 assets,
@@ -101,6 +106,7 @@ mod test_open {
                     .collect(),
                 SerikoReplace::Shell {
                     epoch,
+                    at,
                     resolver: assets.resolver,
                     static_binds: assets.static_binds,
                     bind_resolver: assets.bind_resolver,
@@ -131,6 +137,7 @@ mod test_open {
                     targets,
                     SerikoReplace::Balloon {
                         epoch,
+                        at,
                         balloon_tables: actor_keyed_balloon_tables(assets.loop_tables),
                     },
                     SwapFinish::Balloon {
@@ -349,6 +356,18 @@ fn commit(
         );
         return false;
     };
+    let Some(at) = resolve_frame_now(None, world) else {
+        error!(
+            event = "skin_switch_failed",
+            stage = "seriko",
+            reason = "no_frame_time",
+            epoch,
+            ?kind,
+            to,
+            "フレームの時刻が無いので差し替えの時刻を決められない——元のまま続ける"
+        );
+        return false;
+    };
     // 判定の事実は荷物を分ける前に組む（分けると `EmoWorld` は荷物の置き場へ動く）。
     let scopes: Vec<u32> = world
         .get_resource::<GhostWindows>()
@@ -357,7 +376,7 @@ fn commit(
         .filter_map(window_scope)
         .collect();
     let facts = skin_facts_copy::swapped(wiring.presenter(), &scopes, &built);
-    let (targets, replace, finish) = split(built, epoch);
+    let (targets, replace, finish) = split(built, epoch, at);
     // seriko は差し替えの依頼で静的な着せ替えを新しいシェルの既定へ置き直す。結線の写しも依頼が届いた
     // 時点で置き直す（ghost の読み直しで控える着せ替えの基準）。
     let new_static = match &replace {
@@ -393,6 +412,14 @@ fn commit(
             .take();
         return false;
     }
+    debug!(
+        event = "skin_switch_replace_sent",
+        epoch,
+        at = %at,
+        ?kind,
+        to,
+        "seriko へ差し替えを頼んだ"
+    );
     if let Some(new_static) = new_static {
         wiring.static_binds = new_static;
     }

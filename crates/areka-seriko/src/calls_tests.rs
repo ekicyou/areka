@@ -27,7 +27,7 @@ impl CallPlays for FakePlays {
     fn start(&mut self, animation: u32, at: TimePoint) {
         self.0.insert(animation, (at, None));
     }
-    fn stop(&mut self, animation: u32, _always: bool) {
+    fn stop(&mut self, animation: u32, _always: bool, _at: TimePoint) {
         self.0.remove(&animation);
     }
     fn playing_ids(&self) -> Vec<u32> {

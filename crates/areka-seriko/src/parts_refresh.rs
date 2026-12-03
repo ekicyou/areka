@@ -9,10 +9,12 @@ use dola::TimePoint;
 use super::part_calls::run_part_calls;
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
-    ClockKey, Container, Gate, Look, PartAnim, PartClocks, Phase, always_start, close,
-    drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write, write_always,
+    ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin,
+    always_start, close, drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write,
+    write_always,
 };
 use crate::calls::CallOutcome;
+use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{LoopRng, elapsed_since};
@@ -27,7 +29,12 @@ impl PartClocks {
     /// 時計は書き換えない（働きのコマが始めた・止めた時計を除く。末尾に着いたコマ・負の番号のコマも、時計を
     /// 移さず・消さずに、出す・出さないだけを決める）。`bind+random` で `binds` に無い animation の
     /// コマは書かない（時計を消すのは次の `advance`）。`open` が偽なら `advance` と同じく時計を
-    /// 作らず、回数つきの時計と 3 語の時計を全部捨てて、引き金の状態を隠す。
+    /// 作らず、回数つきの時計を全部捨てて（3 語の時計は残す）、引き金の状態を隠す。
+    ///
+    /// 新しく見えた部品の 3 語は、入れ物の前の評価の時刻と `at` の早い方（面に入った作り直しと、前の評価が
+    /// 無いときは `at`）を下限に、一番上の欄の時計・着せ替えが有効になった時刻 `top` と控えから求めた起点で構える。
+    /// 時計を終えた・置き換えた・外した所は `history` に足す。`entered`（面に入った作り直し）なら
+    /// 入れ物の前の評価の時刻を `at` へ進める（一番上の再生を進めない作り直しでは進めない）。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn refresh(
         &mut self,
@@ -40,29 +47,38 @@ impl PartClocks {
         open: bool,
         talk: Option<&TalkWindow<'_>>,
         pick: &mut LoopRng,
+        top: &TopOrigin<'_>,
+        entered: bool,
+        history: &mut CellHistory,
         pattern: &mut PatternState,
     ) -> CallOutcome {
         let PartClocks {
             clocks,
             warned_negative,
-            visible,
-            films,
-            imports,
-            evaluated,
+            walk,
             order,
+            fired,
         } = self;
+        fired.clear();
         let container = clocks
             .entry(scope.clone())
             .or_default()
             .entry(slot)
             .or_default();
         if !open {
-            close(container, table, scope, slot);
+            close(container, table, scope, slot, Some((&mut *history, at)));
         }
+        // 一番上の欄を入れ替えない作り直しは、前から見えていた部品の起点を出来事の時刻まで遅らせない。
+        // 遅れて処理した出来事（前の評価より前の時刻）は、その時刻から見えたかもしれない。
+        let floor = match container.evaluated_at {
+            Some(prev) if !entered => prev.min(at),
+            _ => at,
+        };
         let Container {
             clocks,
             armed,
             stopped,
+            ..
         } = &mut *container;
         // 窓が閉じている間は時計を作らない（今ある時計を読むだけ）。
         let create_at = open.then_some(at);
@@ -90,17 +106,21 @@ impl PartClocks {
                 }
             }
         };
-        let step = |phase: Phase, part: PartKey, pattern: &mut PatternState| {
+        let step = |phase: Phase,
+                    part: PartKey,
+                    pattern: &mut PatternState,
+                    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+                    history: &mut CellHistory| {
             let anims = table.part_animations(part);
             // 2 段目（新しく見えた部品の構え）を通る部品か。
             let judged_late = matches!(part, PartKey::Surface(_))
                 && table.has_triggers()
                 && !armed.contains_key(&part)
                 && anims.iter().any(|a| a.trigger.is_word());
-            if let Phase::Trigger = phase {
+            if let Phase::Trigger { origin } = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if !judged_late {
-                    return false;
+                    return;
                 }
                 let who = (scope, slot, part);
                 let mut heads = Vec::new();
@@ -112,9 +132,11 @@ impl PartClocks {
                     pattern,
                     anims,
                     who,
-                    (at, open),
+                    (origin, at, open),
                     talk,
                     pick,
+                    history,
+                    fired,
                 ) {
                     shift = shift.then(outcome);
                     heads = started;
@@ -122,7 +144,7 @@ impl PartClocks {
                 // 1 段目が `at` で止めた働きのコマを、鳴らした再生と時刻の順に揃えて `now` まで当て、
                 // `now` の絵を置き直す（遅れて処理した合図）。
                 let (outcome, called) = run_part_calls(
-                    clocks, stopped, pattern, scope, slot, part, anims, now, pick,
+                    clocks, stopped, pattern, scope, slot, part, anims, now, pick, history,
                 );
                 shift = shift.then(outcome);
                 for anim in anims {
@@ -133,7 +155,7 @@ impl PartClocks {
                         put(clocks, pattern, part, anim, now);
                     }
                 }
-                return true;
+                return;
             }
             sort_by_id(anims, order);
             // 構えてあった部品の 3 語も刻みと同じく、出来事の時刻まで働きのコマと時刻の順に揃えて判定し、
@@ -153,11 +175,14 @@ impl PartClocks {
                     at,
                     talk,
                     pick,
+                    history,
+                    fired,
                 );
                 shift = shift.then(early);
             }
-            let (outcome, _) =
-                run_part_calls(clocks, stopped, pattern, scope, slot, part, anims, at, pick);
+            let (outcome, _) = run_part_calls(
+                clocks, stopped, pattern, scope, slot, part, anims, at, pick, history,
+            );
             shift = shift.then(outcome);
             for &i in order.iter() {
                 let anim = &anims[i];
@@ -178,7 +203,7 @@ impl PartClocks {
             // `now` まで当てる。2 段目で鳴る部品は、鳴る再生より先に (at, now] を当てないよう `at` で止める。
             let until = if judged_late { at } else { now };
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, until, pick,
+                clocks, stopped, pattern, scope, slot, part, anims, until, pick, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {
@@ -187,12 +212,15 @@ impl PartClocks {
                     put(clocks, pattern, part, anim, now);
                 }
             }
-            false
         };
+        let inputs = OriginInputs { floor, now, top };
         rebuild(
-            table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
+            table, surface_id, binds, pattern, walk, inputs, clocks, history, step,
         );
-        drop_unseen_transient(container, table, scope, slot, visible, films, imports);
+        drop_unseen_transient(container, table, scope, slot, walk, fired);
+        if entered {
+            container.evaluated_at = Some(at);
+        }
         shift
     }
 }

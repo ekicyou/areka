@@ -143,12 +143,12 @@ fn balloon_hide_cue_drops_finite_clocks() {
     let mut states = empty_states();
     rt.on_tick(at_ms(0), &mut states);
     states.apply_balloon(&scope(), SurfaceTarget::Show(1));
-    rt.on_surface_changed(&scope(), Slot::Balloon);
+    rt.on_surface_changed(&scope(), Slot::Balloon, 0, StopCause::SurfaceChanged);
     rt.refresh(&scope(), Slot::Balloon, at_ms(100), &mut states);
     assert_eq!(clock(&rt, Slot::Balloon, ONCE), playing(at_ms(100)));
 
     states.apply_balloon(&scope(), SurfaceTarget::Hide);
-    rt.on_surface_changed(&scope(), Slot::Balloon);
+    rt.on_surface_changed(&scope(), Slot::Balloon, 1, StopCause::Hidden);
     assert_eq!(
         rt.refresh(&scope(), Slot::Balloon, at_ms(150), &mut states),
         None

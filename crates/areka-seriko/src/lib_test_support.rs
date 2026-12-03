@@ -65,6 +65,16 @@ pub(crate) fn film_sheet(
     }
 }
 
+fn no_top_clock(_: u32, _: &areka_emo_compose::PatternState) -> Option<crate::origin::CellClock> {
+    None
+}
+
+/// 一番上の欄に時計が 1 つも無く、着せ替えの時刻も無い（部品だけのテストが手で置いた一番上の欄は、起点を求めるとき刻みの時刻から見えたと読む）。
+pub(crate) const NO_TOP: crate::parts::TopOrigin<'static> = crate::parts::TopOrigin {
+    clock: &no_top_clock,
+    binds_on: None,
+};
+
 /// 着せ替えの無い空のスコープ状態。
 pub(crate) fn empty_states() -> crate::state::ScopeStates {
     crate::state::ScopeStates::new(crate::DefaultBinds::uniform(

@@ -28,6 +28,8 @@ mod bind;
 mod calls;
 mod looper;
 mod output;
+// 後から見えた部品の起点と時計の控え。
+mod origin;
 // 部品の時計。持ち主は looper。
 mod parts;
 mod resolve;
@@ -38,6 +40,8 @@ mod shell_fallback;
 // 今のシェルとバルーンの事実と `\s`・数の `\b` の判定。
 mod skin_facts;
 mod state;
+// 止める・捨てる記録。
+mod stop_log;
 mod table;
 mod table_calls;
 // 再生表の `import` の行の展開。
@@ -69,7 +73,7 @@ pub use settle::{settle_surface, settle_time};
 pub use shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 pub use state::{
-    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageNote,
+    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageFace, StageNote,
 };
 pub use table::{AnimationTable, FrameAct, LoopAnimation, LoopFrame, LoopTrigger};
 pub use talk::TextRouting;

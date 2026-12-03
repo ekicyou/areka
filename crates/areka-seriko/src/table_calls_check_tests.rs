@@ -108,7 +108,12 @@ fn ticks_add_no_warn() {
         let mut states = ScopeStates::new(crate::DefaultBinds::uniform(BindSet::from_ids([1, 2])));
         let scope = areka_sakura::ActorKey::from("0");
         states.apply(&scope, SurfaceTarget::Show(10));
-        rt.on_surface_changed(&scope, Slot::Shell);
+        rt.on_surface_changed(
+            &scope,
+            Slot::Shell,
+            0,
+            crate::stop_log::StopCause::SurfaceChanged,
+        );
         rt.refresh(&scope, Slot::Shell, at_ms(0), &mut states);
         (0..10_000)
             .step_by(100)

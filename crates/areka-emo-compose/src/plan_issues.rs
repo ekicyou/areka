@@ -2,20 +2,17 @@
 //!
 //! 合成は面を組むたびに同じ誤りに出会うので、その知らせは `debug!` に留め、ここで集めた誤りを
 //! 読み込みの側がシェルごとに 1 度だけ warn で出す。判定は合成と読み込みの報告が使う関数
-//! （[`pattern_edge`]・[`nest_edges`]・[`reaches`]・[`is_implemented_name`]）から引き、写さない。
+//! （[`pattern_edge`]・[`nest_edges`]・[`cycle_classes`]・[`is_implemented_name`]）から引き、写さない。
 //! element定義の辺の循環は [`crate::NestReport`] が既に持つので、ここは pattern定義の辺だけを見る。
-//! 記録は出さない（広がりの予算が尽きたときの `error!` だけ出す）。
+//! 記録は出さない。
 //!
 //! `animation-sort` の知らない値は転記層が原文のまま [`SortOrder::Other`] で運ぶので、その 1 つを
 //! シェル全体の誤りとして集める（合成は既定 `descend` として組む）。
 
-use std::collections::HashMap;
-
 use areka_parsers::shell::SortOrder;
 
-use crate::budget::VISIT_BUDGET;
 use crate::method::{is_implemented_name, is_known_name};
-use crate::nesting::{nest_edges, pattern_edge, reaches};
+use crate::nesting::{cycle_classes, nest_edges, pattern_edge};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::world::EmoWorld;
 
@@ -47,16 +44,8 @@ pub enum ShapeIssue {
 /// 面の表から形の誤りを集める。並びは知らない `animation-sort` が先頭、続いて面の番号の昇順 → animation の書いた順 → pattern の書いた順で、
 /// 1 つの pattern が両方に当たれば `Cycle` が先。
 pub fn shape_issues(world: &EmoWorld) -> Vec<ShapeIssue> {
-    shape_issues_limited(world, VISIT_BUDGET)
-}
-
-/// [`shape_issues`] の中身。`limit` は [`reaches`] 1 回の予算（本番は [`VISIT_BUDGET`]・テストは小さな数）。
-/// 予算が尽きた `error!` は呼び出し 1 回につき 1 度だけ。
-pub(crate) fn shape_issues_limited(world: &EmoWorld, limit: usize) -> Vec<ShapeIssue> {
     let edges = nest_edges(world);
-    let mut reported = false;
-    // 同じ（先, 面）の組は答えが同じなので 1 度だけたどる。
-    let mut cycles: HashMap<(u32, u32), bool> = HashMap::new();
+    let cycles = cycle_classes(&edges);
     let mut issues = Vec::new();
     if let SortOrder::Other(value) = world.animation_sort() {
         issues.push(ShapeIssue::UnknownAnimationSort {
@@ -75,18 +64,15 @@ pub(crate) fn shape_issues_limited(world: &EmoWorld, limit: usize) -> Vec<ShapeI
                 let undrawn = !is_implemented_name(method)
                     && (edge.is_some()
                         || (pattern_word(method) == PatternWord::Draw && !is_known_name(method)));
-                if let Some(target) = edge {
-                    let cycle = *cycles
-                        .entry((target, surface))
-                        .or_insert_with(|| reaches(&edges, target, surface, limit, &mut reported));
-                    if cycle {
-                        issues.push(ShapeIssue::Cycle {
-                            surface,
-                            animation: anim.id,
-                            pattern: p.index,
-                            target,
-                        });
-                    }
+                if let Some(target) = edge
+                    && cycles.closes(surface, target)
+                {
+                    issues.push(ShapeIssue::Cycle {
+                        surface,
+                        animation: anim.id,
+                        pattern: p.index,
+                        target,
+                    });
                 }
                 if undrawn {
                     issues.push(ShapeIssue::UndrawnPattern {

@@ -5,8 +5,6 @@
 //! （欄 2 が animation の番号になる 7 語と、サーフェスの番号を無視する `move` は除く）をたどって親へ戻れるなら 1 件。
 //! 並びは親の番号 → element定義の番号の昇順（同じ番号は書いた順）。
 
-use std::collections::BTreeMap;
-
 use areka_parsers::shell::parse;
 
 use super::{NestIssue, NestReport};
@@ -175,61 +173,76 @@ fn fixture_yields_exactly_the_planted_issues() {
     assert!(logs.is_empty(), "報告は記録を出さない: {logs}");
 }
 
-/// 広がりの予算: 呼び出し 1 回の予算が尽きたら着かないと答え、`error!` を 1 行だけ出す。
-/// 取り出す面は「1 ＋出る辺の数」を数える（出発の 0 と着いた 3 は数えない）ので、0 → 1 → 2 → 3 の
-/// 鎖は 1・2 の 2＋2＝4 で 3 へ着き、予算 3 なら着かない。
+/// 面と辺の数の和が [`crate::budget::VISIT_BUDGET`] を超える表でも、循環を報告する。輪（element定義で
+/// 70000 → 70001・pattern定義で 70001 → 70000）は番号の最後に置く（表 1 つに予算を掛けると先の面で尽きる並び）。
 #[test]
-fn spent_budget_answers_not_reached() {
-    let edges = BTreeMap::from([(0, vec![1]), (1, vec![2]), (2, vec![3])]);
-    let mut reached = None;
-    let logs = capture_logs(|| reached = Some(super::reaches(&edges, 0, 3, 4, &mut false)));
-    assert_eq!(reached, Some(true));
-    assert!(logs.is_empty(), "{logs}");
-    let logs = capture_logs(|| reached = Some(super::reaches(&edges, 0, 3, 3, &mut false)));
-    assert_eq!(reached, Some(false));
-    assert_eq!(logs.matches("level=ERROR").count(), 1, "{logs}");
-    assert!(
-        logs.lines().any(|l| l.contains("level=ERROR")
-            && l.contains("walk=\"reaches\"")
-            && l.contains("root=0")),
-        "{logs}"
+fn cycle_is_reported_in_a_table_larger_than_the_visit_budget() {
+    const FILLER: u32 = 1 << 16;
+    // 面だけで予算に届き、輪の面と辺の 4 を足して超える。
+    assert!(FILLER as usize >= crate::budget::VISIT_BUDGET);
+    let mut text = String::from("charset,UTF-8\n");
+    for i in 0..FILLER {
+        text.push_str(&format!("surface{i}\n{{\ncollision0,0,0,1,1,A\n}}\n"));
+    }
+    text.push_str(
+        "surface70000\n{\nelement0,overlay,70001,0,0\n}\nsurface70001\n{\nanimation0.interval,never\nanimation0.pattern0,overlay,70000,0,0,0\n}\n",
     );
+    let world = EmoWorld::build(&parse(&text));
+    let mut report = NestReport::default();
+    let mut issues = Vec::new();
+    let logs = capture_logs(|| {
+        report = world.nest_report();
+        issues = crate::plan_issues::shape_issues(&world);
+    });
+    assert_eq!(report.issues, vec![cycle(70000, 0, 70001)]);
+    assert_eq!(
+        issues,
+        vec![crate::plan_issues::ShapeIssue::Cycle {
+            surface: 70001,
+            animation: 0,
+            pattern: 0,
+            target: 70000
+        }]
+    );
+    assert!(logs.is_empty(), "{logs}");
 }
 
-/// どの予算にも収まらない面（出る辺が予算より多い）を経ても、循環を取りこぼさない。
-/// 1 → 3 → 1 で面 1 は辺 9 本、予算 4: 1 は着いた先か出発なので開かずに済む。
+/// 出る辺が多い面を経ても、循環を取りこぼさない（1 → 3 → 1 で面 1 は辺 9 本）。
 #[test]
-fn oversized_surface_on_the_cycle_is_still_reported() {
+fn wide_surface_on_the_cycle_is_still_reported() {
     let mut text = String::from("surface1\n{\nelement0,overlay,3,0,0\n");
     for i in 1..9 {
         text.push_str(&format!("element{i},overlay,99,0,0\n"));
     }
     text.push_str("}\nsurface3\n{\nelement0,overlay,1,0,0\n}\n");
     let world = EmoWorld::build(&parse(&text));
-    let mut report = NestReport::default();
-    let logs = capture_logs(|| report = NestReport::from_world_limited(&world, 4));
-    let cycles: Vec<_> = report
+    let cycles: Vec<_> = world
+        .nest_report()
         .issues
         .into_iter()
         .filter(|i| matches!(i, NestIssue::Cycle { .. }))
         .collect();
     assert_eq!(cycles, vec![cycle(1, 0, 3), cycle(3, 0, 1)]);
-    assert!(!logs.contains("level=ERROR"), "{logs}");
 }
 
-/// どの予算にも収まらない面は開かないだけで、探しは続く。0 から 1 と 2 を積み、
-/// 先に取り出す 1（辺 11 本＝12 > 予算 4）は断られて ERROR 1 行、その後 2 を開いて 3 へ着く。
+/// 循環の判定の手間は面と辺の数に比例する。面 0 が面 1 を 1,000 行で置き、面 1 … 200 が鎖になる
+/// （循環は無い）。報告 1 つで開く面は 201、なめる辺は 1,000 ＋ 199（組ごとにたどり直さない）。
 #[test]
-fn refused_surface_is_skipped_and_the_walk_goes_on() {
-    let edges = BTreeMap::from([(0, vec![2, 1]), (1, (100..=110).collect()), (2, vec![3])]);
-    let (mut reached, mut reported) = (None, false);
-    let logs = capture_logs(|| reached = Some(super::reaches(&edges, 0, 3, 4, &mut reported)));
-    assert_eq!(reached, Some(true));
-    assert!(reported);
-    let errors: Vec<_> = logs.lines().filter(|l| l.contains("level=ERROR")).collect();
-    assert_eq!(errors.len(), 1, "{logs}");
-    assert!(
-        errors[0].contains("walk=\"reaches\"") && errors[0].contains("root=0"),
-        "{logs}"
-    );
+fn cycle_check_work_is_linear_in_surfaces_and_edges() {
+    let mut text = String::from("charset,UTF-8\nsurface0\n{\n");
+    for i in 0..1_000 {
+        text.push_str(&format!("element{i},overlay,1,0,0\n"));
+    }
+    text.push_str("}\n");
+    for i in 1..200 {
+        text.push_str(&format!(
+            "surface{i}\n{{\nelement0,overlay,{},0,0\n}}\n",
+            i + 1
+        ));
+    }
+    text.push_str("surface200\n{\ncollision0,0,0,1,1,A\n}\n");
+    let world = EmoWorld::build(&parse(&text));
+    super::scc::WORK.with(|w| w.set((0, 0)));
+    assert!(world.nest_report().issues.is_empty());
+    assert_eq!(super::scc::WORK.with(|w| w.get()), (201, 1_199));
 }

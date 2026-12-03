@@ -84,6 +84,8 @@ impl Rig {
             Some(&window),
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &crate::test_support::NO_TOP,
+            &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
         self.seen = self.seen.max(now_seen);
@@ -116,6 +118,8 @@ impl Rig {
             None,
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &crate::test_support::NO_TOP,
+            &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
         pattern
@@ -239,8 +243,8 @@ const HIDDEN_BY_FRAME: &str = "surface0\n{\nelement0,overlay,200,0,0\n}\n\
     animation0.pattern2,overlay,-1,400,0,0\n}\n";
 
 /// 外側のコマで見えなくなった部品は、再生中の 3 語の時計と引き金の状態を捨てる。見えない間は 1 段目の
-/// 評価を受けても構えず、再生も始まらない。再び見えた刻みが新しい起点で、頭のコマから始まる
-/// （途中のコマから始まらない）。
+/// 評価を受けても構えず、再生も始まらない。再び見せたコマが始まった時刻が新しい起点で、頭のコマから
+/// 始まる（途中のコマから始まらない）。
 #[test]
 fn part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen_again() {
     let mut rig = Rig::new(HIDDEN_BY_FRAME, &[]);
@@ -270,12 +274,12 @@ fn part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen
             "1 段目の評価を受けても、見えない部品は構えない"
         );
 
-        // 周の頭へ戻って 300 が再び見える。
+        // 周の頭（1200）へ戻って 300 が再び見える。
         let p = rig.tick(0, at_ms(1210));
         assert_eq!(
             rig.clock(300, 0),
-            playing(at_ms(1210)),
-            "再び見えた刻みが新しい起点"
+            playing(at_ms(1200)),
+            "200 の周が頭へ戻った時刻が新しい起点"
         );
         assert_eq!(
             part_frames(&p, 300),
@@ -548,7 +552,7 @@ const WINDOW: &str = "surface0\n{\nelement0,overlay,100,0,0\n}\n\
     animation1.pattern0,overlay,111,0,0,0\n\
     animation1.pattern1,overlay,-1,200,0,0\n}\n";
 
-/// 窓が閉じている間は部品の 3 語は鳴らず、再生中の 3 語の時計は捨てる。開いた時刻が `periodic` の
+/// 窓が閉じている間は部品の 3 語は鳴らず、再生中の 3 語の時計は残して進める。開いた時刻が `periodic` の
 /// 新しい起点になり、`runonce` は最初に開いたときに 1 回だけ鳴って、開き直しでは鳴らない
 /// （一番上と同じ）。
 #[test]
@@ -575,8 +579,13 @@ fn closed_window_silences_part_triggers_and_reopening_rebases_the_period() {
     );
     assert_eq!(part_frames(&p, 100), vec![(1, 111)]);
 
-    assert!(rig.tick_with(0, at_ms(2600), false, &top).is_empty());
-    assert_eq!(rig.clock(100, 1), None, "閉じたら再生中の時計を捨てる");
+    let p = rig.tick_with(0, at_ms(2600), false, &top);
+    assert_eq!(part_frames(&p, 100), vec![(1, 111)]);
+    assert_eq!(
+        rig.clock(100, 1),
+        playing(at_ms(2500)),
+        "閉じても再生中の時計は残す"
+    );
     rig.tick_with(0, at_ms(3600), false, &top);
     assert_eq!(rig.clock(100, 1), None, "閉じている間は周が来ても鳴らない");
 
@@ -593,7 +602,7 @@ fn closed_window_silences_part_triggers_and_reopening_rebases_the_period() {
 }
 
 /// 面が隠れた（`\s[-1]`）ら 3 語の時計と引き金の状態を捨て、戻った刻みでもう 1 回 `runonce` が鳴る。
-/// 新しい出番（窓の知らせ）は時計を捨てて隠すだけで、`runonce` の 1 回は使い済みのまま。表の差し替えは
+/// 新しい出番（窓の知らせ）は 3 語の時計を残して隠すだけで、`runonce` の 1 回は使い済みのまま。表の差し替えは
 /// 全部捨てる。
 #[test]
 fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
@@ -612,7 +621,11 @@ fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
     );
 
     rig.clocks.drop_finite(&scope(), Slot::Shell, &rig.table);
-    assert_eq!(rig.clock(100, 0), None, "新しい出番は再生中の時計を捨てる");
+    assert_eq!(
+        rig.clock(100, 0),
+        playing(at_ms(2000)),
+        "新しい出番は再生中の時計を残す"
+    );
     assert_eq!(rig.armed(), vec![100]);
     rig.tick(0, at_ms(2500));
     assert_eq!(rig.clock(100, 0), None, "runonce の 1 回は使い済み");
@@ -623,7 +636,7 @@ fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
         "periodic は現れた時刻から"
     );
 
-    rig.clocks.clear(Slot::Shell);
+    rig.clocks.clear(Slot::Shell, |_| Some(&rig.table));
     assert!(rig.armed().is_empty(), "表の差し替えで捨てる");
     assert_eq!(rig.clock(100, 1), None);
 }

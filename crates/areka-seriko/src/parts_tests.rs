@@ -88,6 +88,8 @@ pub(super) fn tick_at(
         None,
         rng,
         &mut crate::seeded_rng(0),
+        &crate::test_support::NO_TOP,
+        &mut crate::origin::CellHistory::default(),
         &mut pattern,
     );
     pattern
@@ -676,6 +678,9 @@ pub(super) fn refresh_at(
         true,
         None,
         &mut crate::seeded_rng(0),
+        &crate::test_support::NO_TOP,
+        false,
+        &mut crate::origin::CellHistory::default(),
         &mut pattern,
     );
     pattern

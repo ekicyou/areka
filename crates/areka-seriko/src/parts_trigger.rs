@@ -11,8 +11,9 @@ use areka_sakura::ActorKey;
 use dola::TimePoint;
 
 use super::part_calls::run_part_calls;
-use super::{ClockKey, Label, PartAnim, progress, unwrite};
+use super::{ClockKey, Label, PartAnim, progress, push_part, unwrite};
 use crate::calls::CallOutcome;
+use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::table::LoopAnimation;
 use crate::timeline::{FrameStatus, LoopRng, elapsed_since, frame_at};
@@ -58,7 +59,8 @@ pub(super) fn arm_part<'s>(
 ///
 /// `talk` はこの面の文字の窓（部品は文字の数えを持たず、面の数えを借りる）。
 /// 刻みと出来事の直後の評価で同じに判定する。乱数は引かない。始めない経路（隠れている・再生中・
-/// 境目の前）は記録しない。
+/// 境目の前）は記録しない。終えた再生と、入れ替えた前の時計（無ければ末尾で保っているコマ）は
+/// `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fire_part_triggers<'a>(
     state: &mut Armed,
@@ -71,6 +73,8 @@ pub(super) fn fire_part_triggers<'a>(
     at: TimePoint,
     talk: Option<&TalkWindow<'_>>,
     pick: &mut LoopRng,
+    history: &mut CellHistory,
+    fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let mut due: Vec<(TimePoint, &LoopAnimation)> = anims
         .iter()
@@ -84,7 +88,7 @@ pub(super) fn fire_part_triggers<'a>(
     let (mut started, mut outcome, mut called) = (Vec::new(), CallOutcome::default(), Vec::new());
     for (started_at, anim) in due {
         let (early, by_call) = run_part_calls(
-            clocks, stopped, pattern, scope, slot, part, anims, started_at, pick,
+            clocks, stopped, pattern, scope, slot, part, anims, started_at, pick, history,
         );
         outcome = outcome.then(early);
         called.extend(by_call);
@@ -114,8 +118,10 @@ pub(super) fn fire_part_triggers<'a>(
                     part,
                     anim,
                     started_at,
+                    history,
                 );
             }
+            push_part(history, key, false, clocks.get(&key).copied(), started_at);
             // 前の再生のコマは外す＝鳴り直した後は新しい再生の経過だけで決まる。
             unwrite(pattern, part, anim.id);
             clocks.insert(
@@ -127,13 +133,14 @@ pub(super) fn fire_part_triggers<'a>(
             );
         }
         log_fired(anim, started_at, scope, slot, Some(&Label(part)));
+        fired.insert(key);
         started.push(anim);
     }
     (started, outcome, called)
 }
 
-/// 2 段目（新しく見えた部品 1 つ）: [`arm_part`] で構え、[`fire_part_triggers`] で判定し、何か
-/// 始まったら働きのコマを `at` まで当てる。始まった animation と呼び出しで始まった animation（呼び手が
+/// 2 段目（新しく見えた部品 1 つ）: [`arm_part`] で起点 `origin` に構え、[`fire_part_triggers`] で `at` まで
+/// 判定し、何か始まったら働きのコマを `at` まで当てる。始まった animation と呼び出しで始まった animation（呼び手が
 /// 欄へ置く）と、働きのコマの結果を返す。何も始まらなければ `None`。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn judge_part<'a>(
@@ -144,11 +151,13 @@ pub(super) fn judge_part<'a>(
     pattern: &mut PatternState,
     anims: &'a [LoopAnimation],
     (scope, slot, part): (&ActorKey, Slot, PartKey),
-    (at, open): (TimePoint, bool),
+    (origin, at, open): (TimePoint, TimePoint, bool),
     talk: Option<&TalkWindow<'_>>,
     pick: &mut LoopRng,
+    history: &mut CellHistory,
+    fired: &mut BTreeSet<ClockKey>,
 ) -> Option<(Vec<&'a LoopAnimation>, CallOutcome)> {
-    let state = arm_part(armed, anims, scope, slot, part, at, open)?;
+    let state = arm_part(armed, anims, scope, slot, part, origin, open)?;
     let who = (scope, slot, part);
     let (mut heads, early, mut called) = fire_part_triggers(
         state,
@@ -161,12 +170,15 @@ pub(super) fn judge_part<'a>(
         at,
         talk,
         pick,
+        history,
+        fired,
     );
     if heads.is_empty() {
         return None;
     }
-    let (late, by_call) =
-        run_part_calls(clocks, stopped, pattern, scope, slot, part, anims, at, pick);
+    let (late, by_call) = run_part_calls(
+        clocks, stopped, pattern, scope, slot, part, anims, at, pick, history,
+    );
     called.extend(by_call);
     heads.extend(anims.iter().filter(|a| called.contains(&a.id)));
     Some((heads, early.then(late)))

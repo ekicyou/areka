@@ -5,22 +5,28 @@
 //! [`element_kind`] 1 関数だけで、畳み込み（[`crate::fold`]）と焼く前の除外（下流の
 //! `shell_target`）が同じ関数を呼ぶ。
 //!
-//! 記録は出さない（広がりの予算が尽きたときの `error!` だけは出す）。事実を値で返し、記録は
-//! fs を触る入口が読み込み 1 回につき 1 度だけ出す。
+//! 記録は出さない。事実を値で返し、記録は fs を触る入口が読み込み 1 回につき 1 度だけ出す。
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use areka_parsers::shell::{Animation, ElementPath, Interval, Pattern};
 
 use crate::bind::BindSet;
 use crate::bind_steps::BindStep;
-use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
+use crate::budget::{VISIT_BUDGET, surface_rows};
 use crate::import::{ImportKey, ImportRest};
 use crate::method::is_implemented_name;
-use crate::pattern::{Cell, ImportFrame, PatternState};
+use crate::pattern::{ImportFrame, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::plan::is_bind_interval;
-use crate::world::{EmoWorld, Records};
+use crate::world::EmoWorld;
+
+#[path = "nesting_step.rs"]
+mod step;
+pub use step::NestEdge;
+#[path = "nesting_scc.rs"]
+mod scc;
+pub(crate) use scc::cycle_classes;
 
 /// element定義が置くもの。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,11 +277,8 @@ impl NestTable {
 
     /// 今の絵に出ている部品の番号を、昇順・重複なしで `out` へ入れる（`out` は先に空にする）。
     ///
-    /// 一番上から ① `children` ② 有効な着せ替え（`binds` に在る）の `bind_targets`（同じ animation の
-    /// 番号にコマが在ればコマが置き換えるので数えない）②' `always_rest`（その animation の欄が
-    /// 「載っていない」ときだけ・「消えている」なら進まず、コマなら③で数える）③ そのサーフェスのコマ
-    /// （一番上は今までの欄・部品は部品の欄）のうち描画メソッドが動くもので、`bind+random` なら `binds`
-    /// に在るもの、の先を部品に数えてその先へ進む（`flatten_surface` と同じ辺）。先祖へ戻る辺は進まない。
+    /// 一番上から [`edges_from`](Self::edges_from) の辺の先を部品に数えてその先へ進む（`flatten_surface` と
+    /// 同じ辺）。先祖へ戻る辺は進まない。
     ///
     /// 辺は「一番上か部品か」と番号だけで決まるので、たどれる番号の集合は「一番上から届く番号」と
     /// 同じになる。そこで `out` 自身を「これから見る面」の列と訪れた印に使い（見つけた順に足し、
@@ -292,62 +295,19 @@ impl NestTable {
     ) {
         out.clear();
         let mut seen = HashSet::new();
-        self.walk(top, top, binds, pattern, out, &mut seen);
         let mut next = 0;
-        while let Some(&surface) = out.get(next) {
+        let mut surface = top;
+        loop {
+            self.edges_from(surface, top, binds, pattern, |target, _| {
+                Self::enter(target, out, &mut seen)
+            });
+            let Some(&s) = out.get(next) else {
+                break;
+            };
             next += 1;
-            self.walk(surface, top, binds, pattern, out, &mut seen);
+            surface = s;
         }
         out.sort_unstable();
-    }
-
-    /// `surface` から出る辺の先を `out` へ足す（`surface == top` なら一番上の欄、それ以外は部品の欄）。
-    fn walk(
-        &self,
-        surface: u32,
-        top: u32,
-        binds: &BindSet,
-        pattern: &PatternState,
-        out: &mut Vec<u32>,
-        seen: &mut HashSet<u32>,
-    ) {
-        let is_top = surface == top;
-        let parts = self.parts(surface);
-        let key = (!is_top).then_some(PartKey::Surface(surface));
-        if let Some(p) = parts {
-            // ① element定義の子。
-            for &child in &p.children {
-                Self::enter(child, top, out, seen);
-            }
-            // ② 有効な着せ替えの描くコマ（コマが在ればコマが置き換える＝③で数える）。
-            for &(id, target) in &p.bind_targets {
-                if binds.contains(id) && !pattern.holds(key, id) {
-                    Self::enter(target, top, out, seen);
-                }
-            }
-            // ②' `always` の経過 0（欄が「載っていない」ときだけ）。
-            for &(id, target) in &p.always_rest {
-                if pattern.cell(key, id) == Cell::Rest {
-                    Self::enter(target, top, out, seen);
-                }
-            }
-        }
-        // ③ コマ。`bind+random` なら有効なものだけ（純 `bind` のコマは無効でも数える）。
-        let is_bind = |id: u32| parts.is_some_and(|p| p.bind_random_ids.binary_search(&id).is_ok());
-        // 段の種類で読む欄だけを回す（使わない欄を全部なめない）。
-        let top_frames = is_top.then(|| pattern.iter()).into_iter().flatten();
-        let part_frames = (!is_top)
-            .then(|| pattern.part(surface))
-            .into_iter()
-            .flatten();
-        for (id, frame) in top_frames.chain(part_frames) {
-            if frame.method.is_implemented()
-                && (!is_bind(id) || binds.contains(id))
-                && self.enterable.contains(&frame.surface_id)
-            {
-                Self::enter(frame.surface_id, top, out, seen);
-            }
-        }
     }
 
     /// 一番上と、求め済みの見える部品 `parts`（[`visible_parts`](Self::visible_parts) の答え）に置かれた
@@ -390,12 +350,9 @@ impl NestTable {
         out.dedup();
     }
 
-    /// `target` を部品に数え、これから見る面の列へ足す（一番上・既に数えた番号は足さない）。
+    /// `target` を部品に数え、これから見る面の列へ足す（既に数えた番号は足さない）。
     /// `out` が [`LINEAR_SEEN_MAX`] 個に届いたら、印を `seen` へ写して以後は集合で引く。
-    fn enter(target: u32, top: u32, out: &mut Vec<u32>, seen: &mut HashSet<u32>) {
-        if target == top {
-            return;
-        }
+    fn enter(target: u32, out: &mut Vec<u32>, seen: &mut HashSet<u32>) {
         let fresh = if out.len() < LINEAR_SEEN_MAX {
             !out.contains(&target)
         } else {
@@ -427,7 +384,7 @@ pub enum NestIssue {
     },
 }
 
-/// 無い番号と循環の報告（面の表から 1 度作る・記録は出さない。広がりの予算が尽きたときの `error!` だけ出す）。
+/// 無い番号と循環の報告（面の表から 1 度作る・記録は出さない）。
 ///
 /// 並びは親の番号の昇順 → element定義の番号の昇順。同じ番号の element定義が複数あるときは
 /// 書いた順（`SurfaceMaster.elements` の並び＝畳み込みの安定ソートのまま）。
@@ -443,17 +400,8 @@ impl NestReport {
     /// （[`pattern_edge`]・7 語と `move` を除く）。着せ替えの有効・無効や
     /// 描画メソッドが動くかには依らない（どの一番上から見ても切られうる辺を全部挙げる）。
     pub(crate) fn from_world(world: &EmoWorld) -> NestReport {
-        Self::from_world_limited(world, VISIT_BUDGET)
-    }
-
-    /// [`NestReport::from_world`] の中身。`limit` は [`reaches`] 1 回の予算（本番は [`VISIT_BUDGET`]・テストは
-    /// 小さな数）。予算が尽きた `error!` は報告 1 つにつき 1 度だけ。
-    pub(crate) fn from_world_limited(world: &EmoWorld, limit: usize) -> NestReport {
         let edges = nest_edges(world);
-        let mut reported = false;
-        // 同じ（子, 親）の組は答えが同じなので 1 度だけたどる（同じ子を指す element定義の数だけたどり直さない）。
-        let mut cycles: HashMap<(u32, u32), bool> = HashMap::new();
-
+        let cycles = scc::cycle_classes(&edges);
         let mut issues = Vec::new();
         for &id in edges.keys() {
             let Some(master) = world.surface(id) else {
@@ -474,10 +422,7 @@ impl NestReport {
                         continue;
                     }
                 };
-                let cycle = *cycles
-                    .entry((child, id))
-                    .or_insert_with(|| reaches(&edges, child, id, limit, &mut reported));
-                if cycle {
+                if cycles.closes(id, child) {
                     issues.push(NestIssue::Cycle {
                         surface: id,
                         element: e.layer,
@@ -521,55 +466,6 @@ pub(crate) fn pattern_edge(p: &Pattern) -> Option<u32> {
         return None;
     }
     u32::try_from(p.surface_id).ok()
-}
-
-/// `from` から辺をたどって `to` へ着けるか（`from == to` も着いたに数える）。`limit` は呼び出し 1 回の
-/// 広がりの予算（本番は [`VISIT_BUDGET`]）。取り出した面を `from` の他は「1 ＋その面から出る辺の数」ずつ
-/// 数え（なめる辺も仕事 と同じ型）、断られた面は開かない（尽きたら残りの辺は循環として報告しない・
-/// 合成の祖先の確かめが循環を止める）。着いたかは取り出したときに数える前に見る（`to` は開かない）。尽きた `error!` は `reported` が偽のときだけ出し、出したら真にする
-/// （呼び手は表 1 つのあいだ同じ印を渡す＝組の数だけ出さない）。
-// ponytail: 呼び手は（子, 親）の組ごとに 1 度呼び、1 回は予算いっぱいまでなめる（組の数 × 予算）。読み込み 1 回だけなので、遅ければ強連結成分で 1 度に引く。
-pub(crate) fn reaches(
-    edges: &BTreeMap<u32, Vec<u32>>,
-    from: u32,
-    to: u32,
-    limit: usize,
-    reported: &mut bool,
-) -> bool {
-    #[cfg(test)]
-    REACHES_CALLS.with(|n| n.set(n.get() + 1));
-    let records = if *reported {
-        Records::Quiet
-    } else {
-        Records::Emit
-    };
-    let mut budget = Budget::with_records(limit, records);
-    let mut seen = BTreeSet::from([from]);
-    let mut stack = vec![from];
-    while let Some(s) = stack.pop() {
-        // 着いたかは入る前に見る（`to` は開かないので、どの予算にも収まらない面でも循環を取りこぼさない）。
-        if s == to {
-            return true;
-        }
-        let out = edges.get(&s).map_or(&[][..], Vec::as_slice);
-        if s != from && !budget.enter(out.len(), "reaches", from) {
-            // その面を開かないだけ（積んだ残りは開かずに `to` かだけ見る）。
-            *reported = true;
-            continue;
-        }
-        for &next in out {
-            if seen.insert(next) {
-                stack.push(next);
-            }
-        }
-    }
-    false
-}
-
-#[cfg(test)]
-thread_local! {
-    /// テストの数え口: この糸で [`reaches`] を呼んだ回数（覚えを外すと増えるのを見る・振る舞いは変えない）。
-    pub(crate) static REACHES_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]

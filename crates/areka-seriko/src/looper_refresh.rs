@@ -1,14 +1,17 @@
 //! looper の子: 台本の合図の後の作り直し（[`LoopRuntime::refresh`]）。
 
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::top_calls::{put_top_always, put_visible, run_top_calls, start_top_always};
+use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
-    LoopRuntime, SerikoLoopConfig, arm_slot, fire_top_triggers, glyph_wall, revealed_at,
-    slot_binds, talk_window, top_kinds,
+    LoopRuntime, SerikoLoopConfig, advance_top_plays, arm_slot, fire_top_triggers, glyph_wall,
+    note_binds, revealed_at, slot_binds, talk_window, top_kinds,
 };
+use crate::origin::CellClock;
 use crate::output::DisplayCommand;
+use crate::parts::TopOrigin;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
 use crate::table::LoopTrigger;
 use crate::timeline::{FrameStatus, elapsed_since, frame_at};
@@ -50,8 +53,14 @@ impl LoopRuntime {
             feeds,
             stopped_always,
             shifts,
+            histories,
+            entered_faces,
+            binds_on,
             ..
         } = self;
+        let entered = entered_faces.remove(&(scope.clone(), slot));
+        let history = histories.entry((scope.clone(), slot)).or_default();
+        history.clear();
         let SerikoLoopConfig {
             shell_table,
             balloon_tables,
@@ -106,6 +115,7 @@ impl LoopRuntime {
                 at,
                 window.as_ref(),
                 (stopped_always, all, pick_rng),
+                history,
             );
             heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
             shift = early;
@@ -120,11 +130,21 @@ impl LoopRuntime {
             table.animations(sid),
             at,
             pick_rng,
+            history,
         );
         shift = shift.then(top);
         heads.extend(called);
         if open {
-            start_top_always(playback, stopped_always, table, scope, slot, sid, at);
+            start_top_always(
+                playback,
+                stopped_always,
+                table,
+                scope,
+                slot,
+                sid,
+                at,
+                history,
+            );
             // 置くのは `now` の絵なので、働きのコマも `now` まで当てる（遅れて処理した合図）。
             let (top, called) = run_top_calls(
                 playback,
@@ -134,31 +154,64 @@ impl LoopRuntime {
                 table.animations(sid),
                 now,
                 pick_rng,
+                history,
             );
             shift = shift.then(top);
             heads.extend(called);
         }
-        for anim in table.animations(sid) {
+        heads.retain(|&id| {
+            table
+                .animations(sid)
+                .iter()
+                .any(|a| a.id == id && !matches!(a.trigger, LoopTrigger::Always { .. }))
+        });
+        for anim in table
+            .animations(sid)
+            .iter()
+            .filter(|a| heads.contains(&a.id))
+        {
             let Some(p) = playback.get(&key).and_then(|pb| pb.get(&anim.id)) else {
                 continue;
             };
-            let elapsed = elapsed_since(now, p.started_at);
-            if matches!(anim.trigger, LoopTrigger::Always { .. }) {
-                put_top_always(&mut pattern, anim, elapsed);
-            } else if heads.contains(&anim.id) {
-                // 刻みの進行と同じく、先頭の待ちの前と止まった頭は前の再生の残りのコマを外す。
-                match frame_at(&anim.frames, elapsed) {
-                    FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
-                        put_visible(&mut pattern, anim, i);
-                    }
-                    FrameStatus::Pending | FrameStatus::Stopped => {
-                        pattern.remove(anim.id);
-                    }
+            // 刻みの進行と同じく、先頭の待ちの前と止まった頭は前の再生の残りのコマを外す。
+            match frame_at(&anim.frames, elapsed_since(now, p.started_at)) {
+                FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
+                    put_visible(&mut pattern, anim, i);
+                }
+                FrameStatus::Pending | FrameStatus::Stopped => {
+                    pattern.remove(anim.id);
+                    let started_at = p.started_at;
+                    push_top(history, anim.id, Some(CellClock::Play { started_at }), now);
                 }
             }
         }
+        // 前から再生中の欄も、部品と同じく `now` のコマにする（次の刻みを待たない）。
+        advance_top_plays(
+            &mut pattern,
+            playback,
+            warned_negative,
+            &key,
+            (table.animations(sid), states.current_binds(scope)),
+            &heads,
+            now,
+            history,
+        );
         // 部品は面の種類を問わない（バルーンの面の着せ替えの集合は空）。
         if table.has_animated_parts() {
+            let plays = playback.get(&key);
+            let clock = |id, p: &PatternState| {
+                top_clock(
+                    table.animations(sid),
+                    id,
+                    plays.and_then(|pb| pb.get(&id)),
+                    p,
+                )
+            };
+            let binds = slot_binds(states, scope, slot);
+            let top = TopOrigin {
+                clock: &clock,
+                binds_on: note_binds(binds_on, scope, slot, binds, at),
+            };
             shift = shift.then(parts.refresh(
                 scope,
                 slot,
@@ -169,6 +222,9 @@ impl LoopRuntime {
                 open,
                 window.as_ref(),
                 pick_rng,
+                &top,
+                entered,
+                history,
                 &mut pattern,
             ));
         }
