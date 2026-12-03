@@ -23,7 +23,7 @@
   - _Dispatch: mechanical — 期待値と形を設計が与える型の書き換えとテストの追加_
   - _Requirements: 1.5, 2.1, 2.4, 4.1, 4.2, 4.3, 5.4_
 
-- [ ] 2. dola の締め切りを写し替えずに預ける（areka-runtime）
+- [x] 2. dola の締め切りを写し替えずに預ける（areka-runtime）
 - [x] 2.1 (P) 吹き出しの表示の相と文字の現れる時刻の相が、預ける時刻を返して預ける
   - 吹き出しの表示の相の待ちの判断が、残りの長さでなく預ける時刻（締め切りとフレームの時刻＋上限の早い方）を返す。いつ預け・すぐ起こし・預けないかの判断は変えない
   - 列の頭の知らせの時刻を、フレームの時刻＋（頭の待ちと上限の短い方）として返す判断を置く。頭の待ちの判断そのものは変えない
@@ -35,7 +35,7 @@
   - _Dispatch: standard — 純判断の戻りを長さから時刻へ替え、預ける所の配線を直す_
   - _Requirements: 1.3, 1.4, 3.3_
 
-- [ ] 2.2 areka-runtime のテストを時刻の形へ直し、遅れが無いことを示す
+- [x] 2.2 areka-runtime のテストを時刻の形へ直し、遅れが無いことを示す
   - 共有の旗の錠を `frame::test_support` へ移し、crate の中で共有の旗を読むテストが同じ 1 つの錠を取る
   - 2 つの相の判断のテストの期待を、長さから「フレームの時刻＋同じ長さ」の時刻へ書き換える（上限で切る場合も含め意味は変えない）
   - 上限で切らないとき、返る時刻が締め切り・列の頭の時刻・合図の時刻そのものであることの単体テストを足す（共有の旗を使わない決定論のテスト）
@@ -80,3 +80,7 @@
   - _Depends: 1.2, 2.2, 3.1, 3.2, 4_
   - _Dispatch: mechanical — 決まった確かめの実行と記録_
   - _Requirements: 3.2, 3.3, 5.4, 5.5_
+
+## Implementation Notes
+
+- 範囲外の赤: `areka-runtime` の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が film_playback_e2e_tests.rs:125 で落ちる（alpha.webp の画素が 254 でなく 255）。この spec は webp も film も触っておらず、土台の d6673bea7 で image-webp を git 取り込みから crates.io 0.2.5 へ替えたのが元と見られる。完了の棚卸で扱う

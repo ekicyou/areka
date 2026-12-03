@@ -119,6 +119,15 @@ pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
     lines
 }
 
+/// 刻みを起こす共有の旗と締め切りを読むテストが取る、crate で 1 つの錠。
+///
+/// 旗を掃く `take(dola::now())` は偽の小さな時刻の締め切りも倒すので、旗を読むテストはどれもこれを取る。
+#[cfg(test)]
+pub(crate) fn tick_wake_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// 窓がどれも最初の面を表示した（拡大率 1）とする表示の読み口。位置の指令の預かり
 /// （`frame/move_hold.rs`）を抜けた後の当て方を見る檻が、指令を流す前の前提として渡す。
 pub fn all_shown(_scope: u32) -> Option<areka_emo_compose::ScaleRatio> {
