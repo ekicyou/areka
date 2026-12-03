@@ -154,7 +154,7 @@
   - _Dispatch: mechanical — 設計が写しの形を与えている_
   - _Requirements: 4.8, 9.8_
 
-- [ ] 6.2 post の原文を読む関数を作る
+- [x] 6.2 post の原文を読む関数を作る
   - `Command` が `SEND`・`NOTIFY` に一字一句一致するものだけを受ける。`Tag` はヘッダが在れば値が空でも `Tag` 付き。`Option` はカンマで区切り前後の空白を落として 3 語だけを拾い、ほか（`nodescript`・`notify` を含む）は無視
   - SEND は `Script` だけを読み（無い・空は不正）、NOTIFY は `Event` と `Reference*` だけを読む（`Event` が無い・`validate_notify` を破るなら不正）。宛先・`Sender`・`Charset` は読まない
   - `Reference*` は名前を大文字小文字を区別せずに読み番号の位置へ置き、欠番は空文字列、同じ番号は最初のもの、0〜999 の外の行は読まずに warn
@@ -256,3 +256,4 @@
 - `step` は私的な `step_with(state, input, config, settle)` へ委ね、`post_settle_idle_tests` が規則を素通しにした版と見比べる。5.3 で `settle` の返り値を `(Vec<Action>, Option<ScriptSource>)` に変えるとき、関数ポインタの型と試験の `without_rules` も直す。`Before::live` の allow は 5.2 で外す。
 - 規則 ⑵ は故障の降ろしと `Stopped` を除く生きていない出口の相（`Unloading{Forced|Quit|CloseSilent}` を含む）で控えた完了を最初の往復の直前へ並べる（`never_sends`）。降ろしの途中で決まった完了は送らず、`Stopped` で ⑵′ が件数の warn を残す。規則 ⑷ は `Unloading` で送らない。完了の GET を送る記録は `send_completion`（`host_complete_sent`・debug）を使う。往復の無い一括で ⑵ が末尾へ足すと完了の答えが相の腕へ入れ直される罠がある（今の遷移には無い）。
 - `on_complete_reply` の輸送路の失敗の腕は `on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。完了時に design.md の Monitoring へ足す。規則 ⑶ は `State::talk_gap` が在る間（結果が決まって殻が取り出す前を含む）列を始めない。試験の補助 `decided_completions`・`other_than_completions` は `translate_test_support.rs`。
+- post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post` の allow は 6.4 で外す。
