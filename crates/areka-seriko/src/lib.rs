@@ -38,6 +38,8 @@ mod shell_fallback;
 // 今のシェルとバルーンの事実と `\s`・数の `\b` の判定。
 mod skin_facts;
 mod state;
+// 止める・捨てる記録。
+mod stop_log;
 mod table;
 mod table_calls;
 // 再生表の `import` の行の展開。

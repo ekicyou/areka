@@ -96,7 +96,7 @@ type Containers = HashMap<ActorKey, HashMap<Slot, Container>>;
 
 /// 記録の欄 `part` に部品を書く形（作者のサーフェスは番号だけ・動く絵の子は `film:番号`・取り込んだ
 /// 絵の子は `import:面/animation/位置`）。
-struct Label(PartKey);
+pub(crate) struct Label(pub(crate) PartKey);
 
 impl std::fmt::Display for Label {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
