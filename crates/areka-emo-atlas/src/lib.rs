@@ -302,11 +302,14 @@ fn bake_core(
         &clip::clip_uses(sets),
         &mut survivor_keys,
         &mut entries,
+        &animations,
         records,
     );
+    let mut animations = animations;
+    animations.extend(clips.animations);
 
     let table = AtlasTable::with_frames(survivor_keys, entries, pages, animations)
-        .with_clips(clips)
+        .with_clips(clips.index)
         .with_animated_gifs(animated_gifs);
 
     BakeResult {

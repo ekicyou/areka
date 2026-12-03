@@ -378,3 +378,206 @@ fn each_use_outside_the_image_warns_once_on_loads_that_record() {
         "{quiet}"
     );
 }
+
+// ---- 切り抜いた動く絵 ----
+
+/// 4×4 のコマ。`drawn(x, y)` が真の画素だけ不透明。
+fn frame4(v: u8, delay_ms: u32, drawn: impl Fn(u32, u32) -> bool) -> crate::AnimationFrame {
+    let pixels: Vec<[u8; 4]> = (0..16)
+        .map(|i| {
+            if drawn(i % 4, i / 4) {
+                [v, v, v, 255]
+            } else {
+                [0; 4]
+            }
+        })
+        .collect();
+    crate::AnimationFrame {
+        image: crate::test_support::image(4, 4, true, &pixels),
+        delay_ms,
+    }
+}
+
+const LOOPS: crate::LoopCount = crate::LoopCount::Finite(std::num::NonZeroU32::new(2).unwrap());
+
+/// 3 コマの APNG を `rel` へ登録する（乗算しない答えも同じコマ）。
+fn register_apng(dec: &mut crate::MemoryDecoder, rel: &str, frames: Vec<crate::AnimationFrame>) {
+    let path = Path::new(BASE).join(rel);
+    let animated = crate::AnimatedImage {
+        frames,
+        loop_count: LOOPS,
+    };
+    dec.insert_animated_unmultiplied(&path, Err("not used".into()), Ok(animated.clone()));
+    dec.insert_animated(
+        &path,
+        crate::AnimationInfo {
+            width: 4,
+            height: 4,
+            frame_count: animated.frames.len() as u32,
+        },
+        Err("not used".into()),
+        Ok(animated),
+    );
+}
+
+fn bake_dec(
+    surfaces: &[areka_parsers::shell::Surface],
+    dec: &crate::MemoryDecoder,
+    limits: crate::AnimationLimits,
+) -> crate::AtlasTable {
+    let result = crate::bake_with_limits(
+        &[set(surfaces, Path::new(BASE))],
+        dec,
+        crate::PackConfig::default(),
+        limits,
+    );
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    result.table
+}
+
+fn assert_clipped_animation(
+    table: &crate::AtlasTable,
+    parent: crate::ElementId,
+    rect: ElementClip,
+) -> Vec<crate::ElementId> {
+    let source = table.animation(parent).expect("parent is animated");
+    let view = table.clipped(parent, rect).expect("clipped view");
+    let clipped = table.animation(view).expect("clipped view is animated");
+    assert_eq!(clipped.frames.len(), source.frames.len());
+    assert_eq!(clipped.frames[0], view);
+    assert_eq!(clipped.delays_ms, source.delays_ms);
+    assert_eq!(clipped.loop_count, source.loop_count);
+    for (k, (&mine, &theirs)) in clipped.frames.iter().zip(&source.frames).enumerate() {
+        assert_eq!(
+            answer(table.entry(mine)),
+            answer(&view_entry(table.entry(theirs), rect).unwrap()),
+            "frame {k}"
+        );
+        assert_eq!(
+            table.entry(mine).original,
+            table.entry(view).original,
+            "frame {k}"
+        );
+        assert!(table.is_clipped_view(mine), "frame {k}");
+        assert_eq!(table.key(mine), table.key(parent), "frame {k}");
+        if k > 0 {
+            assert!(table.animation(mine).is_none(), "frame {k}");
+        }
+    }
+    clipped.frames.clone()
+}
+
+#[test]
+fn clipped_apng_moves_frame_by_frame_like_its_parent() {
+    use crate::{ElementId, SetId};
+    let mut dec = crate::MemoryDecoder::new();
+    register_apng(
+        &mut dec,
+        "anim.png",
+        vec![
+            frame4(10, 10, |_, _| true),
+            frame4(20, 20, |x, _| x >= 1),
+            frame4(30, 30, |_, y| y >= 2),
+        ],
+    );
+    let rect = clip(1, 1, 3, 4);
+    let shell = [surface(
+        0,
+        vec![
+            clipped(0, "anim.png", "--clipping,1,1,3,4"),
+            asis_clipped(1, "anim.png", "--clipping,1,1,3,4"),
+        ],
+    )];
+    let table = bake_dec(&shell, &dec, crate::AnimationLimits::default());
+    let anim = table.resolve(SetId(0), "anim.png").unwrap();
+    let anim_asis = table.resolve_asis(SetId(0), "anim.png").unwrap();
+    let parent_frames = table.animation(anim).unwrap().frames.clone();
+    assert_eq!(parent_frames, [anim, ElementId(2), ElementId(3)]);
+    assert_eq!(
+        table.animation(anim_asis).unwrap().frames,
+        [anim_asis, ElementId(4), ElementId(5)]
+    );
+
+    let frames = assert_clipped_animation(&table, anim, rect);
+    assert_eq!(frames, [ElementId(6), ElementId(7), ElementId(8)]);
+    assert_eq!(table.entry(frames[0]).original, Size { w: 2, h: 3 });
+    let asis_frames = assert_clipped_animation(&table, anim_asis, rect);
+    assert_eq!(asis_frames, [ElementId(9), ElementId(10), ElementId(11)]);
+    assert_eq!(table.len(), 12);
+    assert_eq!(table.animation(anim).unwrap().frames, parent_frames);
+}
+
+#[test]
+fn frame_drawn_only_outside_the_rectangle_stays_as_a_transparent_frame() {
+    use crate::SetId;
+    let mut dec = crate::MemoryDecoder::new();
+    register_apng(
+        &mut dec,
+        "anim.png",
+        vec![
+            frame4(10, 10, |_, _| true),
+            frame4(20, 20, |x, y| x == 3 && y == 3),
+            frame4(30, 30, |_, _| true),
+        ],
+    );
+    let rect = clip(0, 0, 2, 2);
+    let shell = [surface(
+        0,
+        vec![clipped(0, "anim.png", "--clipping,0,0,2,2")],
+    )];
+    let table = bake_dec(&shell, &dec, crate::AnimationLimits::default());
+    let anim = table.resolve(SetId(0), "anim.png").unwrap();
+
+    let frames = assert_clipped_animation(&table, anim, rect);
+    let view = table.clipped(anim, rect).unwrap();
+    assert_eq!(table.animation(view).unwrap().delays_ms, [10, 20, 30]);
+    assert!(table.entry(frames[0]).placement.is_some());
+    assert_eq!(answer(table.entry(frames[1])), (Size { w: 2, h: 2 }, None));
+    assert!(table.entry(frames[2]).placement.is_some());
+}
+
+#[test]
+fn animated_gif_and_shrunk_apng_give_still_clipped_views() {
+    use crate::SetId;
+    use crate::test_support::{opaque_2x2, register};
+    let base = Path::new(BASE);
+    let mut dec = crate::MemoryDecoder::new();
+    register(&mut dec, base, "anim.gif", opaque_2x2());
+    dec.insert_animated_gif(base.join("anim.gif"));
+    register(&mut dec, base, "shrunk.png", opaque_2x2());
+    dec.insert_animated(
+        base.join("shrunk.png"),
+        crate::AnimationInfo {
+            width: 2,
+            height: 2,
+            frame_count: 3,
+        },
+        Ok(crate::test_support::image(2, 2, true, &[[9, 9, 9, 255]; 4])),
+        Err("not read".into()),
+    );
+    let rect = clip(0, 0, 1, 1);
+    let shell = [surface(
+        0,
+        vec![
+            clipped(0, "anim.gif", "--clipping,0,0,1,1"),
+            clipped(1, "shrunk.png", "--clipping,0,0,1,1"),
+        ],
+    )];
+    let limits = crate::AnimationLimits {
+        max_frames: 2,
+        ..crate::AnimationLimits::default()
+    };
+    let table = bake_dec(&shell, &dec, limits);
+    for rel in ["anim.gif", "shrunk.png"] {
+        let parent = table.resolve(SetId(0), rel).unwrap();
+        assert!(table.animation(parent).is_none(), "{rel}");
+        let view = table.clipped(parent, rect).expect(rel);
+        assert!(table.animation(view).is_none(), "{rel}");
+        assert_eq!(
+            answer(table.entry(view)),
+            answer(&view_entry(table.entry(parent), rect).unwrap()),
+            "{rel}"
+        );
+    }
+    assert_eq!(table.len(), 4);
+}
