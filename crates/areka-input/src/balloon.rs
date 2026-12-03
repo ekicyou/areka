@@ -135,8 +135,17 @@ pub(super) fn dispatch_selection(
         );
         return false;
     }
-    if let Some(runtime) = runtime {
-        settle_after_selection(runtime, place, kind);
+    match runtime {
+        Some(runtime) => settle_after_selection(runtime, place, kind),
+        None if kind == SpanKind::Choice => tracing::error!(
+            event = "balloon_choice_settle_skipped",
+            actor = %place.actor,
+            r#box = box_name,
+            scope,
+            id = %id,
+            "文字の層が見つからず選択肢を済みにできない: 選択は送れたので縮退"
+        ),
+        None => {}
     }
     let message = if box_name.is_some() {
         "選択確定: ChoiceSelection を発行（箱）"
