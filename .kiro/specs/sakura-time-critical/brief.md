@@ -133,3 +133,8 @@
 - 先に要るもの: 働きの前提なし。同じウェーブに置けない相手: `mcp-kanade-tools`・`script-security-level`（`schedule/mod.rs`）・`mcp-reload`・`inputbox-user-input`（`consumer_ledger.rs`・`emo2_boot/mod.rs`）・`sakura-time-directives`（`decode.rs`・`model.rs`・`consumer_ledger.rs`）・`range-choice-tag`・`talk-fast-forward`（`decode.rs`）。`farewell-talk-status`・`anchor-tag-canon` は着地して外れた。
 - 優先度の区分: A のまま。要件定義のモデル: Fable のまま。
 - 見つけた穴・古くなった記述: 棚卸㉓の節の行数（`schedule/mod.rs` 955・`emo2_boot/mod.rs` 912 ほか）は上の数に読み替える。`mouse-click-wheel-events` が先に着地すると、止める対象にクリック 2 つとホイールが加わる。
+
+## 申し送り（shiori4-host-requests より）
+
+- SHIORI からの post の SEND（頼んだ者の出どころ `ScriptOrigin::HOST_POST`）は `\t` の中でも割り込める（host-protocol 5.2）。`schedule/sstp.rs` の `on_send` の受け付けの判定に `\t` を足すとき、頼んだ者が Owned（`HOST_POST`・`MCP_SEND`）なら割り込ませる。`nobreak` の post は受け付けの判定に依らず待ちの列へ入る（`queue_send`）。
+- 参照: `.kiro/specs/completed/shiori4-host-requests/design.md` の「sstp の腕と `SstpAsk`」と「後の spec への申し送り」。
