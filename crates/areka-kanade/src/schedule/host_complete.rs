@@ -59,8 +59,7 @@ pub(crate) struct CompleteState {
     pub playing: Option<(TalkId, PostTicket)>,
     /// 送った `OnHostComplete` の応答待ち（送る直前に置き、応答で必ず取り出す）。
     pub awaiting: Option<SourceEvent>,
-    /// 翻訳に通さないと決めたトーク。
-    #[allow(dead_code)]
+    /// 翻訳に通さないと決めたトーク（翻訳の出口の規則が 1 回だけ読む）。
     pub no_translate: Option<TalkId>,
 }
 

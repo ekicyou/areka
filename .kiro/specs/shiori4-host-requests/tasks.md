@@ -104,7 +104,7 @@
   - _Dispatch: standard — 受け付けの判定の前に列の枝を足す分岐の追加_
   - _Requirements: 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 5.8, 7.9, 9.5, 9.8, 12.2_
 
-- [ ] 4.2 NOTIFY の腕と応答の腕に post の枝を足す
+- [x] 4.2 NOTIFY の腕と応答の腕に post の枝を足す
   - 受け付けない: 送らずに捨てて記録し、控えが在れば 204。イベント名か Reference が MCP の `raise_event` と同じ検査を破る: 送らずに warn、控えが在れば 400。それ以外: 頼んだ者を持つ応答待ちの控えを置いて GET を 1 つ返す（`nobreak` でもイベントの送出は待たせない）
   - 応答の腕: 空でない台本で `nobreak` でない → 今どおり割り込んで始め（出どころと送り手は頼んだ者から）、`notranslate` なら翻訳しない印を置く。空でない台本で `nobreak` → 出どころを応答のレベルで下げ（今の下げの式と記録のまま）列の最後へ。空・204 → 何もしない。輸送路の失敗 → 今どおり故障の遷移
   - 控えが在れば、答えたとき（台本の有無・エラー応答の 204 に依らない）は 200、輸送路の失敗は 500 を完了の控えへ
@@ -252,3 +252,4 @@
 - 待つ台本 `Waiting` は設計の `translate: Option<ScriptSource>` でなく `source: ScriptSource`＋`translate: bool` を持つ（`start_next` が設計どおり `ScriptSource` を返し、列から始めたトークの記録の語がすぐ始める道と揃うため）。入れる側は SEND＝`SstpSend(ask.origin)`、NOTIFY の応答＝`Event(元のイベント)`、`OnHostComplete` の応答＝`Event(控えた元のイベント)`・`translate=true`、ほかは `translate = !notranslate`。完了時に design.md へ 1 行足す。
 - 生きていない相で捨てた `OnHostComplete` の応答の台本の記録 `host_complete_reply_dropped`（info）は design の Monitoring の表に無い。完了時に表へ 1 行足す。
 - 結果を決める補助は `CompleteState::decide(ticket, result)`（`host_complete_decided` を info で残して `pending` へ入れる）。規則 ⑴ もこれを使う。5.1 の試験で、`Tag` 付きのトークを別の `Tag` 付きのトークが置き換えたとき古い控えが `interrupted` になることを固定する。
+- NOTIFY の応答待ちの控え `NotifyStage` は設計の `{ ask }` に加えて送った GET の `source: SourceEvent` を持つ（`translate::before` が `route` の前に応答の出どころを取り出すので、`nobreak` の列の出どころは控えに持つ）。debug の `translate_skipped_notranslate` は Monitoring の表に無い。完了時に design.md へ足す。

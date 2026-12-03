@@ -173,12 +173,14 @@ pub(super) fn note_last_round_trip(state: &mut State, actions: &[Action]) {
 /// 出口の規則。次の 4 つをすべて満たす一括を、順序を保って帳簿へ預け、翻訳の行動 1 つに替える。
 ///
 /// ⑴ 入力が SHIORI の応答で結果が台詞 ⑵ その台詞が 1 文字以上 ⑶ 一括に再生の開始がある
-/// ⑷ 元のイベントが `OnTranslate` でない（外から頼まれた `OnTranslate` の応答を再び翻訳しない）。
+/// ⑷ 元のイベントが `OnTranslate` でない（外から頼まれた `OnTranslate` の応答を再び翻訳しない）
+/// ⑸ 再生の開始が翻訳しない印のトークでない（印は毎回取り出し、1 回だけ読む）。
 ///
 /// ⑴⑶ を満たして ⑵ か ⑷ を満たさないとき、または元のイベントが分からないとき（構造上は
 /// 起きない）は、記録を 1 件残して翻訳せずに再生する。相・採番・期限・控えは腕が決めたまま
 /// 触らない。Status は捕まえた時点（腕が相を決めた後＝再生を始める時点）の状態から導く。
 fn capture(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Action> {
+    let no_translate = state.completes.no_translate.take();
     let Some(script) = replied.script else {
         return actions;
     };
@@ -188,6 +190,10 @@ fn capture(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Act
     }) else {
         return actions;
     };
+    if no_translate == Some(talk_id) {
+        tracing::debug!(target: "kanade", event = "translate_skipped_notranslate", talk_id = talk_id.0, "翻訳しない印のトーク——翻訳せずに再生する");
+        return actions;
+    }
     if script.is_empty() {
         tracing::trace!(target: "kanade", event = "translate_skipped_empty", talk_id = talk_id.0, "0 文字の台詞——翻訳せずに再生する");
         return actions;

@@ -198,6 +198,13 @@ fn completion_reply_is_taken_before_a_pending_notify_note() {
     let mut state = awaiting(steady(active(3, "OnSecondChange")));
     state.sstp_notify = Some(crate::schedule::sstp::NotifyStage {
         ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
+        source: SourceEvent {
+            id: EventId::Sstp(
+                "OnX".into(),
+                crate::request_origin::RequestOrigin::MCP_NOTIFY,
+            ),
+            references: Vec::new(),
+        },
     });
     let (state, actions, _) = step_capturing(
         state,

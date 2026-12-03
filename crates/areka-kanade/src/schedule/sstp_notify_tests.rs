@@ -4,7 +4,7 @@
 //! 必ず取り出し、空でない台本なら外からの台本と同じ掃除と採番で新しいトークを始める）を固定する。
 //! 返った台本の翻訳の Reference と strict の印もここで縛る。
 
-use super::{NOTIFY_ORIGIN, NotifyStage, RAISE_EVENT_TOOL, accepts};
+use super::{NOTIFY_ORIGIN, RAISE_EVENT_TOOL, accepts};
 use crate::msg::{CloseReason, EventId, ShioriCall, ShioriFailure, ShioriOutcome};
 use crate::schedule::events::{SourceEvent, on_translate};
 use crate::schedule::log_capture::{capture, logged_once};
@@ -66,10 +66,8 @@ fn notify_then_reply(
     let (state, actions) = step(state, notify(event, refs, strict), &cfg);
     assert_single_get(&actions, event, refs);
     assert_eq!(
-        state.sstp_notify,
-        Some(NotifyStage {
-            ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict)
-        })
+        state.sstp_notify.as_ref().map(|stage| &stage.ask),
+        Some(&crate::schedule::sstp::SstpAsk::mcp_notify(strict))
     );
     let (state, actions) = step(state, reply(outcome), &cfg);
     assert!(
@@ -316,10 +314,8 @@ fn notify_is_accepted_after_the_boot_greeting() {
     let (s, actions) = step(s, notify("OnAiTalk", &["r0"], Some(false)), &cfg);
     assert_single_get(&actions, "OnAiTalk", &["r0"]);
     assert_eq!(
-        s.sstp_notify,
-        Some(NotifyStage {
-            ask: crate::schedule::sstp::SstpAsk::mcp_notify(Some(false))
-        })
+        s.sstp_notify.as_ref().map(|stage| &stage.ask),
+        Some(&crate::schedule::sstp::SstpAsk::mcp_notify(Some(false)))
     );
 }
 
