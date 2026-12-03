@@ -14,7 +14,7 @@ use areka_emo_atlas::{AlphaParams, ElementDecoder, Normalizer};
 use areka_emo_compose::AssetColorSpace;
 
 use crate::balloon::{SeriesFamily, SeriesPrefix, prefix_chain};
-use crate::image_name::{PNG_ONLY, face_digits_of};
+use crate::image_name::{PNG_OR_WEBP, face_digits_of, plain_image_rank};
 
 /// スクロールの矢印の族（`arrowp{n}def`・`arrows`／`arrowk`・旧名 `arrow` が最後）。
 pub const ARROW_FAMILY: SeriesFamily = SeriesFamily {
@@ -72,8 +72,8 @@ pub(crate) struct MarkerNames {
 /// ファイル名の列から番号 0・1 の採用ファイル名を決める純核（fs 非依存）。
 ///
 /// 番号ごとに、書かれた名前 → 連鎖の先頭から順に照らし、最初に絵がある名前を採る。番号 0・1 以外は
-/// 見ない。同じ名前・番号に大小違いのファイルが並ぶときは辞書順最小を採る（走査順に依らない・
-/// [`crate::balloon::select_faces`] と同じ決め方）。
+/// 見ない。同じ名前・番号に拡張子違いが並ぶときは [`PNG_OR_WEBP`] の前の方を、大小違いが並ぶときは
+/// 辞書順最小を採る（走査順に依らない・[`crate::balloon::select_faces`] と同じ決め方）。
 pub(crate) fn select_marker_names<S: AsRef<str>>(names: &[S], chain: &MarkerChain) -> MarkerNames {
     let candidates: Vec<(&str, bool)> = chain
         .explicit
@@ -83,20 +83,20 @@ pub(crate) fn select_marker_names<S: AsRef<str>>(names: &[S], chain: &MarkerChai
         .chain(chain.chain.iter().map(|p| (p.prefix.as_str(), false)))
         .collect();
 
-    // (番号, 候補の位置) → 実ファイル名。キー順が「候補の先頭優先」と一致する。
-    let mut hits: BTreeMap<(u32, usize), &str> = BTreeMap::new();
+    // (番号, 候補の位置, 拡張子の添字) → 実ファイル名。キー順が「候補の先頭優先・拡張子の並び順」と一致する。
+    let mut hits: BTreeMap<(u32, usize, usize), &str> = BTreeMap::new();
     for name in names {
         let name = name.as_ref();
         for (index, (prefix, _)) in candidates.iter().enumerate() {
-            let Some(number) =
-                face_digits_of(prefix, name, PNG_ONLY).and_then(|(d, _)| d.parse::<u32>().ok())
+            let Some((number, ext)) = face_digits_of(prefix, name, PNG_OR_WEBP)
+                .and_then(|(d, ext)| Some((d.parse::<u32>().ok()?, ext)))
             else {
                 continue;
             };
             if number > 1 {
                 continue;
             }
-            hits.entry((number, index))
+            hits.entry((number, index, ext))
                 .and_modify(|adopted| {
                     if name < *adopted {
                         *adopted = name;
@@ -107,9 +107,9 @@ pub(crate) fn select_marker_names<S: AsRef<str>>(names: &[S], chain: &MarkerChai
     }
 
     let pick = |number: u32| {
-        hits.range((number, 0)..(number + 1, 0))
+        hits.range((number, 0, 0)..(number + 1, 0, 0))
             .next()
-            .map(|(&(_, index), file_name)| MarkerName {
+            .map(|(&(_, index, _), file_name)| MarkerName {
                 file_name: (*file_name).to_string(),
                 prefix: candidates[index].0.to_string(),
                 explicit: candidates[index].1,
@@ -275,8 +275,9 @@ pub(crate) const MARKER_FAMILY: SeriesFamily = SeriesFamily {
     scope1_legacy: &["markerk"],
 };
 
-/// 番号の無い `<候補>.png`（大小無視）を、書かれた名前 → 連鎖の順で探し、最初に在った実ファイル名を返す
-/// 純核（fs 非依存）。大小違いが並ぶときは辞書順最小を採る（[`select_marker_names`] と同じ決め方）。
+/// 番号の無い `<候補><拡張子>`（大小無視・拡張子は [`PNG_OR_WEBP`]）を、書かれた名前 → 連鎖の順で探し、
+/// 最初に在った実ファイル名を返す純核（fs 非依存）。拡張子違いが並ぶときは並びの前の方を、大小違いが
+/// 並ぶときは辞書順最小を採る（[`select_marker_names`] と同じ決め方）。
 pub(crate) fn select_single_marker_name<S: AsRef<str>>(
     names: &[S],
     chain: &MarkerChain,
@@ -287,13 +288,12 @@ pub(crate) fn select_single_marker_name<S: AsRef<str>>(
         .map(String::as_str)
         .chain(chain.chain.iter().map(|p| p.prefix.as_str()))
         .find_map(|prefix| {
-            let want = format!("{}.png", prefix.to_ascii_lowercase());
             names
                 .iter()
                 .map(AsRef::as_ref)
-                .filter(|name| name.to_ascii_lowercase() == want)
+                .filter_map(|name| Some((plain_image_rank(prefix, name, PNG_OR_WEBP)?, name)))
                 .min()
-                .map(str::to_string)
+                .map(|(_, name)| name.to_string())
         })
 }
 
@@ -325,11 +325,10 @@ pub(crate) fn resolve_single_marker_listed(
         select_single_marker_name(names, &chain).map(|name| dir.join(name))
     });
     let explicit_missing = chain.explicit.as_deref().is_some_and(|e| {
-        let want = format!("{}.png", e.to_ascii_lowercase());
         !found.as_ref().is_some_and(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.to_ascii_lowercase() == want)
+                .is_some_and(|n| plain_image_rank(e, n, PNG_OR_WEBP).is_some())
         })
     });
     SingleMarker {
