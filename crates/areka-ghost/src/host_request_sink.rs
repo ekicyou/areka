@@ -3,12 +3,13 @@
 use std::sync::Mutex;
 use std::sync::mpsc::Sender;
 
+use crate::host_post_parse::{ParsedPost, parse_post};
 use areka_kanade::KanadeMsg;
-use areka_shiori_client::HostAnswer;
 use areka_shiori_client::host_protocol::{
-    Headers, ID_GETPROPERTY, ID_SETPROPERTY, REASON_FORBIDDEN, getproperty_response,
-    rejection_response,
+    HEADER_COMMAND, HEADER_TAG, Headers, ID_GETPROPERTY, ID_SETPROPERTY, REASON_FORBIDDEN,
+    getproperty_response, rejection_response,
 };
+use areka_shiori_client::{HostAnswer, HostRequestSink, log_to_tracing};
 use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, Kvs, PersistScope, SylphyaReader, WriteOutcome,
 };
@@ -55,6 +56,15 @@ impl GhostHostSink {
         }
     }
 
+    /// 送り口を落とす。この後の post は記録を残して捨てる。
+    pub(crate) fn close(&self) {
+        self.kanade_slot().take();
+    }
+
+    fn kanade_slot(&self) -> std::sync::MutexGuard<'_, Option<Sender<KanadeMsg>>> {
+        self.kanade.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn get_property(&self, name: &str) -> HostAnswer {
         let value = match self.reader.resolve_dotted_str(&self.asker, name) {
             DottedResolution::Value(v) => Some(v),
@@ -65,6 +75,61 @@ impl GhostHostSink {
 
     fn set_property(&self, name: &str, value: &str) -> HostAnswer {
         write_answer(self.kvs.set(PersistScope::Ghost, name, value), name)
+    }
+}
+
+impl HostRequestSink for GhostHostSink {
+    fn request(&self, request: &str) -> HostAnswer {
+        self.answer(request)
+    }
+
+    fn post(&self, message: String) {
+        let headers = Headers::parse(&message);
+        let command = headers.get(HEADER_COMMAND).unwrap_or("");
+        let tagged = headers.get(HEADER_TAG).is_some();
+        tracing::debug!(
+            target: LOG_TARGET,
+            event = "host_post_received",
+            command,
+            tagged,
+            "host post received"
+        );
+        let invalid = |reason: &str| {
+            tracing::warn!(
+                target: LOG_TARGET,
+                event = "host_post_invalid",
+                reason,
+                command,
+                tagged,
+                "invalid host post"
+            );
+        };
+        let post = match parse_post(&message) {
+            ParsedPost::Deliver(post) => post,
+            ParsedPost::Invalid { post, reason } => {
+                invalid(reason);
+                post
+            }
+            ParsedPost::Unreportable { reason } => {
+                invalid(reason);
+                return;
+            }
+        };
+        // 錠を持ったまま送らない（入れ子で呼ばれうる口の約束）。
+        let sender = self.kanade_slot().clone();
+        if sender.is_none_or(|tx| tx.send(KanadeMsg::HostPost(post)).is_err()) {
+            tracing::warn!(
+                target: LOG_TARGET,
+                event = "host_post_undeliverable",
+                command,
+                tagged,
+                "kanade is gone; the host post is dropped"
+            );
+        }
+    }
+
+    fn log(&self, level: i32, message: &str) {
+        log_to_tracing(level, message);
     }
 }
 
@@ -123,3 +188,7 @@ fn invalid(id: Option<&str>, name: Option<&str>, reason: &'static str) -> HostAn
 #[cfg(test)]
 #[path = "host_request_sink_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "host_request_sink_port_tests.rs"]
+mod port_tests;

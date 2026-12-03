@@ -10,12 +10,18 @@ use areka_shiori_client::host_protocol::{
 /// 番号の上限。大きな番号 1 つで巨大な列を確保しないための守り。
 const MAX_REFERENCE: usize = 999;
 
-/// 読んだ結果。`Unreportable` は不正で `Tag` も無い（記録だけして kanade へ渡さない）。
+/// 読んだ結果。`Invalid` は不正で `Tag` 付き（記録して 400 のために渡す）、`Unreportable` は不正で `Tag` も無い（記録だけして kanade へ渡さない）。
 #[derive(Debug, PartialEq, Eq)]
 #[allow(dead_code)]
 pub(crate) enum ParsedPost {
     Deliver(HostPost),
-    Unreportable { reason: &'static str },
+    Invalid {
+        post: HostPost,
+        reason: &'static str,
+    },
+    Unreportable {
+        reason: &'static str,
+    },
 }
 
 #[allow(dead_code)]
@@ -58,10 +64,13 @@ pub(crate) fn parse_post(message: &str) -> ParsedPost {
     };
     match (read, tag) {
         (Ok(post), _) => ParsedPost::Deliver(post),
-        (Err(_), Some(tag)) => ParsedPost::Deliver(HostPost::Invalid {
-            command: command.unwrap_or("").to_owned(),
-            tag: tag.to_owned(),
-        }),
+        (Err(reason), Some(tag)) => ParsedPost::Invalid {
+            post: HostPost::Invalid {
+                command: command.unwrap_or("").to_owned(),
+                tag: tag.to_owned(),
+            },
+            reason,
+        },
         (Err(reason), None) => ParsedPost::Unreportable { reason },
     }
 }

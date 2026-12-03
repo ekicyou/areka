@@ -179,7 +179,7 @@
   - _Dispatch: standard — 新しい受け側の答えの分岐を書く_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4, 3.5, 12.4_
 
-- [ ] 6.4 受け側の口を実装し、post・log・送り口を閉じる口を作る
+- [x] 6.4 受け側の口を実装し、post・log・送り口を閉じる口を作る
   - 受け側の口 `HostRequestSink` の 3 つ（`request`・`post`・`log`）を実装する。`request` は 6.3 の固有のメソッドへ渡す
   - `post`: 受け取りを `host_post_received`（debug）で記録し、原文を読み、渡せるものは `KanadeMsg::HostPost` を線へ送ってすぐ戻る。知らせられない不正は `host_post_invalid` を warn で 1 件残して終わる
   - 送り口を閉じる口を足し、閉じた後・線が閉じた後の post は `host_post_undeliverable` を warn に残して捨てる
@@ -256,5 +256,5 @@
 - `step` は私的な `step_with(state, input, config, settle)` へ委ね、`post_settle_idle_tests` が規則を素通しにした版と見比べる。5.3 で `settle` の返り値を `(Vec<Action>, Option<ScriptSource>)` に変えるとき、関数ポインタの型と試験の `without_rules` も直す。`Before::live` の allow は 5.2 で外す。
 - 規則 ⑵ は故障の降ろしと `Stopped` を除く生きていない出口の相（`Unloading{Forced|Quit|CloseSilent}` を含む）で控えた完了を最初の往復の直前へ並べる（`never_sends`）。降ろしの途中で決まった完了は送らず、`Stopped` で ⑵′ が件数の warn を残す。規則 ⑷ は `Unloading` で送らない。完了の GET を送る記録は `send_completion`（`host_complete_sent`・debug）を使う。往復の無い一括で ⑵ が末尾へ足すと完了の答えが相の腕へ入れ直される罠がある（今の遷移には無い）。
 - `on_complete_reply` の輸送路の失敗の腕は `on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。完了時に design.md の Monitoring へ足す。規則 ⑶ は `State::talk_gap` が在る間（結果が決まって殻が取り出す前を含む）列を始めない。試験の補助 `decided_completions`・`other_than_completions` は `translate_test_support.rs`。
-- post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post` の allow は 6.4 で外す。
+- post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post`・`GhostHostSink` の allow は 7.1 で `new` を結線したときに外す。
 - 受け側は `crates/areka-ghost/src/host_request_sink.rs` の `GhostHostSink`（`SylphyaReader`・`AskerContext`・`Kvs`・`Mutex<Option<Sender<KanadeMsg>>>`）。本番の鍵の表では名前での書きがファイルへ届かないので `Withheld`・`Failed(Persist)` は写しの関数 `write_answer` で確かめる。`host_request_*` の 4 つは design の Monitoring の表に無いので完了時に足す。

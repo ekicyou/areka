@@ -26,11 +26,14 @@ fn notify(event: &str, references: &[&str], tag: Option<&str>) -> ParsedPost {
     })
 }
 
-fn invalid(command: &str, tag: &str) -> ParsedPost {
-    ParsedPost::Deliver(HostPost::Invalid {
-        command: command.to_owned(),
-        tag: tag.to_owned(),
-    })
+fn invalid(command: &str, tag: &str, reason: &'static str) -> ParsedPost {
+    ParsedPost::Invalid {
+        post: HostPost::Invalid {
+            command: command.to_owned(),
+            tag: tag.to_owned(),
+        },
+        reason,
+    }
 }
 
 fn is_unreportable(p: &ParsedPost) -> bool {
@@ -77,13 +80,13 @@ fn missing_command_is_unreportable_without_tag() {
 #[test]
 fn bad_command_with_tag_is_invalid_post_carrying_command() {
     let p = parse_post(&msg(&["Command: send", "Tag: t1", "Script: x"]));
-    assert_eq!(p, invalid("send", "t1"));
+    assert_eq!(p, invalid("send", "t1", "unknown_command"));
 }
 
 #[test]
 fn missing_command_with_tag_is_invalid_post_with_empty_command() {
     let p = parse_post(&msg(&["Tag: t1", "Script: x"]));
-    assert_eq!(p, invalid("", "t1"));
+    assert_eq!(p, invalid("", "t1", "unknown_command"));
 }
 
 #[test]
@@ -137,7 +140,7 @@ fn empty_tag_is_still_tagged() {
 #[test]
 fn empty_tag_on_invalid_post_is_reported() {
     let p = parse_post(&msg(&["Command: SEND", "Tag:"]));
-    assert_eq!(p, invalid("SEND", ""));
+    assert_eq!(p, invalid("SEND", "", "empty_script"));
 }
 
 #[test]
@@ -255,7 +258,7 @@ fn send_without_or_with_empty_script_is_invalid() {
     ]))));
     assert_eq!(
         parse_post(&msg(&["Command: SEND", "Tag: t", "Script:"])),
-        invalid("SEND", "t")
+        invalid("SEND", "t", "empty_script")
     );
 }
 
@@ -268,21 +271,21 @@ fn notify_without_or_with_blank_event_is_invalid() {
     ]))));
     assert_eq!(
         parse_post(&msg(&["Command: NOTIFY", "Tag: t"])),
-        invalid("NOTIFY", "t")
+        invalid("NOTIFY", "t", "missing_event")
     );
 }
 
 #[test]
 fn notify_breaking_control_character_check_is_invalid() {
     let p = parse_post(&msg(&["Command: NOTIFY", "Tag: t", "Event: On\0X"]));
-    assert_eq!(p, invalid("NOTIFY", "t"));
+    assert_eq!(p, invalid("NOTIFY", "t", "bad_event"));
     let p = parse_post(&msg(&[
         "Command: NOTIFY",
         "Tag: t",
         "Event: OnX",
         "Reference0: a\rb",
     ]));
-    assert_eq!(p, invalid("NOTIFY", "t"));
+    assert_eq!(p, invalid("NOTIFY", "t", "bad_event"));
 }
 
 #[test]
