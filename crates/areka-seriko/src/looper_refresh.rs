@@ -1,15 +1,19 @@
 //! looper の子: 台本の合図の後の作り直し（[`LoopRuntime::refresh`]）。
 
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::top_calls::{push_top, put_top_always, put_visible, run_top_calls, start_top_always};
+use super::top_calls::{
+    push_top, put_top_always, put_visible, run_top_calls, start_top_always, top_clock,
+};
 use super::{
-    LoopRuntime, SerikoLoopConfig, arm_slot, fire_top_triggers, glyph_wall, revealed_at,
-    slot_binds, talk_window, top_kinds,
+    LoopRuntime, SerikoLoopConfig, arm_slot, fire_top_triggers, glyph_wall, note_binds,
+    revealed_at, slot_binds, talk_window, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
+use crate::parts::TopOrigin;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
 use crate::table::LoopTrigger;
 use crate::timeline::{FrameStatus, elapsed_since, frame_at};
@@ -53,6 +57,7 @@ impl LoopRuntime {
             shifts,
             histories,
             entered_faces,
+            binds_on,
             ..
         } = self;
         let entered = entered_faces.remove(&(scope.clone(), slot));
@@ -179,6 +184,20 @@ impl LoopRuntime {
         }
         // 部品は面の種類を問わない（バルーンの面の着せ替えの集合は空）。
         if table.has_animated_parts() {
+            let plays = playback.get(&key);
+            let clock = |id, p: &PatternState| {
+                top_clock(
+                    table.animations(sid),
+                    id,
+                    plays.and_then(|pb| pb.get(&id)),
+                    p,
+                )
+            };
+            let binds = slot_binds(states, scope, slot);
+            let top = TopOrigin {
+                clock: &clock,
+                binds_on: note_binds(binds_on, scope, slot, binds, at),
+            };
             shift = shift.then(parts.refresh(
                 scope,
                 slot,
@@ -189,6 +208,7 @@ impl LoopRuntime {
                 open,
                 window.as_ref(),
                 pick_rng,
+                &top,
                 entered,
                 history,
                 &mut pattern,

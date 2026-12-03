@@ -141,7 +141,7 @@
   - _Dispatch: standard, effort high — 走査の形を作り替え、評価の順と乱数の並びを決める_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 9.1, 9.2_
 
-- [ ] 4.4 後から見えた部品の 3 語の起点を、見せたコマが始まった時刻にする
+- [x] 4.4 後から見えた部品の 3 語の起点を、見せたコマが始まった時刻にする
   - 辺の先が分かったら、下限（入れ物の前の評価の時刻、無ければ評価の時刻・出来事は出来事の時刻）・親の起点・区間の頭（辺を決める欄の時計と控えからたどる）で起点を求める。① は区間の頭を求めない（D5）
   - 辺ごとの述語は、② が「コマでない」、②' が「載っていない」、③ がそのコマの指す面が先と同じで描画メソッドが動くもの
   - 列に入った後、取り出す前に別の辺で届いたら早い方の起点へ替える。2 段目は起点で構え、今の時刻まで判定する（構える時刻と判定の時刻を分けて受ける）
@@ -236,5 +236,8 @@
 - 控えは `LoopRuntime.histories: HashMap<(ActorKey, Slot), CellHistory>`。刻みの頭で全部、`refresh` の頭でその入れ物を空ける。読むのは `histories.get(&key)`。一番上の時計は looper_calls.rs の `top_clock`（末尾で保つ欄は `Holding`）（4.1）
 - 着せ替えの外れ（`apply_bind` の `drop_residual_frames`）は出来事の時刻に一番上の欄を消すが、`BindRandom` の再生は次の刻みまで残り、控えは刻みの `now` で足す。[出来事の時刻, now) で控えは再生・欄は空と食い違う。4.2〜4.4 で一番上の `CellClocks` を組むときに見直す（4.1）
 - 入れ物の前の評価の時刻は `Container.evaluated_at`（刻みの終わりで `now`、面に入った作り直しの終わりで `at`）。面に入ったかは `LoopRuntime.entered_faces`（`on_surface_changed` で入れ、`refresh` の頭で取る）。5.2 の表の差し替えも作り直しの前に `entered_faces` へ入れる（4.2）
-- 新しい出番の `on_new_stage` → `drop_finite` → `close` は控えに足さない（続く `refresh` の頭で空けるため）。4.4 は出来事の作り直しの下限を出来事の時刻 `at`（設計の OriginInputs.floor）にすること。`evaluated_at` を使うと、その回数つき `always` に頼る部品の起点が早すぎる（4.2）
+- 下限は設計 D5 のとおり: 面に入った作り直し（`entered`）と表の差し替えは出来事の時刻 `at`、それ以外の作り直し（`catch_up`・着せ替え・窓の知らせの `refresh`・新しい出番）は `min(evaluated_at, at)`（無ければ `at`。遅れて処理した出来事は `at` が前の評価より早い）、刻みは `evaluated_at.unwrap_or(now)`。新しい出番の `close` は控えに足さないが、続く `refresh` の `follow(open, at)` が部品を `at` で現すので起点の計算には頼らない（4.2 の覚えを 4.4 の確かめで改めた）（4.2・4.4）
 - 部品の走査は `parts_walk::rebuild(table, surface_id, binds, pattern, scratch: &mut WalkScratch, step)`。`OriginInputs`・`part_clocks`・`Phase::Trigger { origin }` は 4.4 で足す。4.3 では経路を通る既存のテストの期待値は 1 本も変わらなかった（4.7 の総点検の起点）（4.3）
+- 着せ替えが有効になった出来事は控えに載らないので、`LoopRuntime.binds_on`（スコープごとの番号→有効になった時刻、`note_binds` が評価の時刻で入れ外れたら消す）を `TopOrigin` で渡し、② の区間の頭を max(区間の頭, 有効になった時刻) にした（D5 の「出来事そのものが成り立たせた辺は出来事の時刻を区間の頭に持つ」を控えでなくこの表で満たす）（4.4）
+- 【4.7 の記録】4.4 で期待値を引き直したのは `parts::trigger_tests::part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen_again` の 1 本（1210→1200）。理由: 部品 300 は親 200 の `always` が周の頭へ戻る 1200 に ②' で再び見えるので、起点はその周の頭（4.4）
+- `drop_hidden` は `Container.evaluated_at` も消す（隠した面の前の評価の時刻を、再び見えた面の下限にしない）（4.4）

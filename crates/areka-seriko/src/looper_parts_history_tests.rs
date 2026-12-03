@@ -190,6 +190,7 @@ fn closing_the_window_records_the_dropped_finite_always() {
             None,
             &mut rng,
             &mut crate::seeded_rng(0),
+            &crate::test_support::NO_TOP,
             &mut history,
             &mut PatternState::default(),
         );

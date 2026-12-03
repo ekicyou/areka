@@ -83,6 +83,9 @@ impl LoopRuntime {
         self.armed.retain(|(_, s), _| *s != slot);
         self.warned_negative.retain(|(_, s, _)| *s != slot);
         self.parts.clear(slot);
+        if slot == Slot::Shell {
+            self.binds_on.clear();
+        }
         let was_open = self.has_talk;
         self.has_talk = any_talk(&self.config);
         if !self.has_talk {

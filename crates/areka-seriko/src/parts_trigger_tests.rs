@@ -84,6 +84,7 @@ impl Rig {
             Some(&window),
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &crate::test_support::NO_TOP,
             &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
@@ -117,6 +118,7 @@ impl Rig {
             None,
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &crate::test_support::NO_TOP,
             &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
@@ -241,8 +243,8 @@ const HIDDEN_BY_FRAME: &str = "surface0\n{\nelement0,overlay,200,0,0\n}\n\
     animation0.pattern2,overlay,-1,400,0,0\n}\n";
 
 /// 外側のコマで見えなくなった部品は、再生中の 3 語の時計と引き金の状態を捨てる。見えない間は 1 段目の
-/// 評価を受けても構えず、再生も始まらない。再び見えた刻みが新しい起点で、頭のコマから始まる
-/// （途中のコマから始まらない）。
+/// 評価を受けても構えず、再生も始まらない。再び見せたコマが始まった時刻が新しい起点で、頭のコマから
+/// 始まる（途中のコマから始まらない）。
 #[test]
 fn part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen_again() {
     let mut rig = Rig::new(HIDDEN_BY_FRAME, &[]);
@@ -272,12 +274,12 @@ fn part_hidden_by_the_outer_frame_is_dropped_and_restarts_from_the_top_when_seen
             "1 段目の評価を受けても、見えない部品は構えない"
         );
 
-        // 周の頭へ戻って 300 が再び見える。
+        // 周の頭（1200）へ戻って 300 が再び見える。
         let p = rig.tick(0, at_ms(1210));
         assert_eq!(
             rig.clock(300, 0),
-            playing(at_ms(1210)),
-            "再び見えた刻みが新しい起点"
+            playing(at_ms(1200)),
+            "200 の周が頭へ戻った時刻が新しい起点"
         );
         assert_eq!(
             part_frames(&p, 300),

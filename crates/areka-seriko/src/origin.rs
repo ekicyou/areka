@@ -1,5 +1,4 @@
 //! 後から見えた部品の起点の計算と、評価 1 回ぶんの時計の控え。
-#![allow(dead_code)]
 
 use std::ops::ControlFlow;
 

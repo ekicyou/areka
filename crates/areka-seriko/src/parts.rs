@@ -20,7 +20,7 @@
 //! 部品は 1 段目が、働きのコマと開始の時刻の順に揃えて判定する（[`fire_part_triggers`]・遅れた
 //! 刻みでも止めや周を落とさない・一番上と同じ形）。部品の評価を終えた欄から子への辺をたどるので、
 //! 鳴った再生のコマが見せた部品も同じ刻みのうちに出る。見えなくなった部品の 3 語の時計と引き金の状態は捨てる
-//! （再び見えた刻みが新しい起点で、途中のコマから始まらない）。窓が閉じたら 3 語の時計は残して
+//! （再び見せたコマが始まった時刻が新しい起点で、途中のコマから始まらない）。窓が閉じたら 3 語の時計は残して
 //! 引き金の状態を隠す。表に 3 語が無ければ 2 段目は呼ばず、引き金の状態は生まれない。部品は文字の
 //! 数えを持たない: `talk` は、刻みが渡す面の文字の窓を一番上と同じ判定に掛けて鳴る（後から見えた
 //! 部品も数え直さない）。
@@ -65,7 +65,8 @@ use part_calls::{place, run_part_calls};
 
 #[path = "parts_walk.rs"]
 mod part_walk;
-use part_walk::{WalkScratch, rebuild, unwrite};
+pub(crate) use part_walk::TopOrigin;
+use part_walk::{OriginInputs, WalkScratch, rebuild, unwrite};
 
 /// animation 1 本の時計。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,18 +110,22 @@ fn push_part(
     prior: Option<PartAnim>,
     at: TimePoint,
 ) {
-    let prior = prior.map(|clock| match clock {
-        PartAnim::Residual { frame_index } => CellClock::Holding { frame_index },
-        PartAnim::Playing { started_at, .. } if always => CellClock::Always { started_at },
-        PartAnim::Playing { started_at, .. } => CellClock::Play { started_at },
-    });
     history.push(Replaced {
         level: Some(part),
         animation,
-        prior,
+        prior: prior.map(|clock| cell_clock(clock, always)),
         prior_view: CellView::Rest,
         at,
     });
+}
+
+/// 部品の時計を起点の材料の時計へ写す（`always` はその animation が `always` か）。
+fn cell_clock(clock: PartAnim, always: bool) -> CellClock {
+    match clock {
+        PartAnim::Residual { frame_index } => CellClock::Holding { frame_index },
+        PartAnim::Playing { started_at, .. } if always => CellClock::Always { started_at },
+        PartAnim::Playing { started_at, .. } => CellClock::Play { started_at },
+    }
 }
 
 /// 記録の欄 `part` に部品を書く形（作者のサーフェスは番号だけ・動く絵の子は `film:番号`・取り込んだ
@@ -351,7 +356,7 @@ fn always_start(
 
 /// 回数つきの時計・3 語の時計・取り込んだ絵の子の時計のうち、今の絵（走査の答えの見える部品・見える子）に
 /// 見えていないものを捨てる（次に見えたら頭から）。見えなくなった部品の引き金の状態も捨てる
-/// （再び見えた刻みが新しい起点）。
+/// （再び見せたコマが始まった時刻が新しい起点）。
 fn drop_unseen_transient(
     container: &mut Container,
     table: &AnimationTable,
@@ -412,9 +417,9 @@ enum Phase {
     /// 1 段目: 抽選・`always`・構えてあった部品の引き金・在る時計の進行（見える扱いになった部品と
     /// 動く絵の子に 1 回ずつ）。
     Evaluate,
-    /// 2 段目: 見えると決まった部品を構え、`runonce`・`periodic`・`talk` を判定する（新しく見えた
-    /// 部品だけ・その部品の 1 段目の直後）。
-    Trigger,
+    /// 2 段目: 見えると決まった部品を起点 `origin`（部品を見せたコマが始まった時刻）で構え、
+    /// `runonce`・`periodic`・`talk` を評価の時刻まで判定する（新しく見えた部品だけ・その部品の 1 段目の直後）。
+    Trigger { origin: TimePoint },
 }
 
 /// 時計 1 本を `now` まで進めて欄へ書く（刻みの進行。抽選の animation も 3 語も同じ）: 再生中なら
@@ -517,6 +522,8 @@ impl PartClocks {
     /// 見えなかった間に越えた区切りは後から鳴らない）。数えを進めるのは呼び手（全部の面が窓を読み終えた刻みの最後）。
     ///
     /// 時計を終えた・置き換えた・外した所は `history` に足し、終わりに入れ物の前の評価の時刻を `now` へ進める。
+    /// 新しく見えた部品の 3 語は、入れ物の前の評価の時刻（無ければ `now`）を下限に、一番上の欄の時計・
+    /// 着せ替えが有効になった時刻 `top` と控えから求めた起点で構える。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn advance(
         &mut self,
@@ -531,6 +538,7 @@ impl PartClocks {
         talk: Option<&TalkWindow<'_>>,
         rng: &mut LoopRng,
         pick: &mut LoopRng,
+        top: &TopOrigin<'_>,
         history: &mut CellHistory,
         pattern: &mut PatternState,
     ) -> CallOutcome {
@@ -549,6 +557,11 @@ impl PartClocks {
         if !open {
             close(container, table, scope, slot, Some((&mut *history, now)));
         }
+        let inputs = OriginInputs {
+            floor: container.evaluated_at.unwrap_or(now),
+            now,
+            top,
+        };
         let Container {
             clocks,
             armed,
@@ -560,9 +573,13 @@ impl PartClocks {
 
         // 部品 1 つの評価（animation の番号の昇順）。引き金 → 働きのコマ →
         // 始まり（抽選・`always`）→ その頭の働きのコマ → コマを置く、の順（時刻の順）。
-        let step = |phase: Phase, part: PartKey, pattern: &mut PatternState| {
+        let step = |phase: Phase,
+                    part: PartKey,
+                    pattern: &mut PatternState,
+                    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+                    history: &mut CellHistory| {
             let anims = table.part_animations(part);
-            if let Phase::Trigger = phase {
+            if let Phase::Trigger { origin } = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if armed.contains_key(&part) {
                     return;
@@ -576,7 +593,7 @@ impl PartClocks {
                     pattern,
                     anims,
                     who,
-                    (now, open),
+                    (origin, now, open),
                     talk,
                     pick,
                     history,
@@ -709,7 +726,9 @@ impl PartClocks {
             }
         };
 
-        rebuild(table, surface_id, binds, pattern, walk, step);
+        rebuild(
+            table, surface_id, binds, pattern, walk, inputs, clocks, history, step,
+        );
 
         drop_unseen_transient(container, table, scope, slot, walk);
         container.evaluated_at = Some(now);
@@ -763,7 +782,7 @@ impl PartClocks {
     }
 
     /// 面が隠れた（`\s[-1]`・`\b[-1]`）: `scope` の `slot` の面の回数つきの時計・3 語の時計・取り込んだ絵の子の時計を全部捨て、
-    /// 引き金の状態も捨てる（面が戻ったら、見えた部品はその時刻から数え直し、`runonce` はもう 1 回
+    /// 引き金の状態と前の評価の時刻も捨てる（面が戻ったら、見えた部品はその時刻から数え直し、`runonce` はもう 1 回
     /// 鳴る）。抽選の時計と終わりなしの時計は
     /// 残す。呼ぶのは面が隠れた後の `LoopRuntime::refresh`。
     pub(crate) fn drop_hidden(&mut self, scope: &ActorKey, slot: Slot, table: &AnimationTable) {
@@ -778,6 +797,7 @@ impl PartClocks {
                 None,
             );
             container.armed.clear();
+            container.evaluated_at = None;
         }
     }
 

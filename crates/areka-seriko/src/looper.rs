@@ -37,7 +37,7 @@ use dola::cue::OriginNotice;
 use crate::calls::CallOutcome;
 use crate::origin::{CellClock, CellHistory};
 use crate::output::DisplayCommand;
-use crate::parts::PartClocks;
+use crate::parts::{PartClocks, TopOrigin};
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
 use crate::stop_log::{StopCause, log_top_stop};
@@ -166,6 +166,8 @@ pub(crate) struct LoopRuntime {
     histories: HashMap<(ActorKey, Slot), CellHistory>,
     /// 面を離れた後、まだ作り直していない入れ物（次の作り直しが面に入った作り直し）。
     entered_faces: HashSet<(ActorKey, Slot)>,
+    /// スコープ → 前の評価で見た着せ替えの番号 → 有効になった時刻（後から見えた部品の起点の材料）。
+    binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
 }
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
@@ -229,6 +231,30 @@ fn top_kinds(table: &AnimationTable, surface_id: u32) -> (bool, bool) {
 /// シェルかバルーンのどれかの表に `talk` が在るか（文字の cue を写すかの門）。
 fn any_talk(config: &SerikoLoopConfig) -> bool {
     config.shell_table.has_talk() || config.balloon_tables.values().any(AnimationTable::has_talk)
+}
+
+/// `scope` の着せ替えの集合 `binds` を時刻 `at` の評価で見たと控える: 新しく有効になった番号に `at` を付け、
+/// 外れた番号を捨てる。シェルの面だけが着せ替えを持つ（バルーンの面は `None`）。
+fn note_binds<'a>(
+    binds_on: &'a mut HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
+    scope: &ActorKey,
+    slot: Slot,
+    binds: &BindSet,
+    at: TimePoint,
+) -> Option<&'a BTreeMap<u32, TimePoint>> {
+    if slot != Slot::Shell {
+        return None;
+    }
+    // 名前を写すのは初めて見たスコープのときだけ。
+    if !binds_on.contains_key(scope) {
+        binds_on.insert(scope.clone(), BTreeMap::new());
+    }
+    let on = binds_on.get_mut(scope)?;
+    on.retain(|id, _| binds.contains(*id));
+    for &id in binds.ids() {
+        on.entry(id).or_insert(at);
+    }
+    Some(on)
 }
 
 /// 文字の窓の数え（(数えた字の数, 数え済み), 今現れている数）と序数 → 壁時刻の写しから窓を組む。
@@ -355,6 +381,7 @@ impl LoopRuntime {
             shifts: Shifts::default(),
             histories: HashMap::new(),
             entered_faces: HashSet::new(),
+            binds_on: HashMap::new(),
         }
     }
 
@@ -475,6 +502,7 @@ impl LoopRuntime {
             stopped_always,
             shifts,
             histories,
+            binds_on,
             ..
         } = self;
         histories.values_mut().for_each(CellHistory::clear);
@@ -787,6 +815,20 @@ impl LoopRuntime {
             // 部品: 一番上の進行を済ませた絵で部品の欄を作り直す（一番上の抽選は全スコープぶん済み）。
             // 部品の `talk` はこの面の文字の窓 `window` を借りる（部品は文字の数えを持たない）。
             if with_parts {
+                let plays = playback.get(&key);
+                let clock = |id, p: &PatternState| {
+                    top_clock(
+                        table.animations(*sid),
+                        id,
+                        plays.and_then(|pb| pb.get(&id)),
+                        p,
+                    )
+                };
+                let binds = slot_binds(states, scope, *slot);
+                let top = TopOrigin {
+                    clock: &clock,
+                    binds_on: note_binds(binds_on, scope, *slot, binds, now),
+                };
                 shift = shift.then(parts.advance(
                     scope,
                     *slot,
@@ -799,6 +841,7 @@ impl LoopRuntime {
                     window.as_ref(),
                     rng,
                     pick_rng,
+                    &top,
                     history,
                     &mut new_pattern,
                 ));
@@ -864,6 +907,9 @@ mod mouth_tests;
 #[cfg(test)]
 #[path = "looper_order_tests.rs"]
 mod order_tests;
+#[cfg(test)]
+#[path = "looper_origin_tests.rs"]
+mod origin_tests;
 #[cfg(test)]
 #[path = "looper_parts_emo2_tests.rs"]
 pub(crate) mod parts_emo2_tests;

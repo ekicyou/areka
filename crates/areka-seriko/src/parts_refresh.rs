@@ -9,8 +9,9 @@ use dola::TimePoint;
 use super::part_calls::run_part_calls;
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
-    ClockKey, Container, Gate, Look, PartAnim, PartClocks, Phase, always_start, close,
-    drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write, write_always,
+    ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin,
+    always_start, close, drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write,
+    write_always,
 };
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
@@ -30,6 +31,8 @@ impl PartClocks {
     /// コマは書かない（時計を消すのは次の `advance`）。`open` が偽なら `advance` と同じく時計を
     /// 作らず、回数つきの時計を全部捨てて（3 語の時計は残す）、引き金の状態を隠す。
     ///
+    /// 新しく見えた部品の 3 語は、入れ物の前の評価の時刻と `at` の早い方（面に入った作り直しと、前の評価が
+    /// 無いときは `at`）を下限に、一番上の欄の時計・着せ替えが有効になった時刻 `top` と控えから求めた起点で構える。
     /// 時計を終えた・置き換えた・外した所は `history` に足す。`entered`（面に入った作り直し）なら
     /// 入れ物の前の評価の時刻を `at` へ進める（一番上の再生を進めない作り直しでは進めない）。
     #[allow(clippy::too_many_arguments)]
@@ -44,6 +47,7 @@ impl PartClocks {
         open: bool,
         talk: Option<&TalkWindow<'_>>,
         pick: &mut LoopRng,
+        top: &TopOrigin<'_>,
         entered: bool,
         history: &mut CellHistory,
         pattern: &mut PatternState,
@@ -62,6 +66,12 @@ impl PartClocks {
         if !open {
             close(container, table, scope, slot, Some((&mut *history, at)));
         }
+        // 一番上の欄を入れ替えない作り直しは、前から見えていた部品の起点を出来事の時刻まで遅らせない。
+        // 遅れて処理した出来事（前の評価より前の時刻）は、その時刻から見えたかもしれない。
+        let floor = match container.evaluated_at {
+            Some(prev) if !entered => prev.min(at),
+            _ => at,
+        };
         let Container {
             clocks,
             armed,
@@ -94,14 +104,18 @@ impl PartClocks {
                 }
             }
         };
-        let step = |phase: Phase, part: PartKey, pattern: &mut PatternState| {
+        let step = |phase: Phase,
+                    part: PartKey,
+                    pattern: &mut PatternState,
+                    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+                    history: &mut CellHistory| {
             let anims = table.part_animations(part);
             // 2 段目（新しく見えた部品の構え）を通る部品か。
             let judged_late = matches!(part, PartKey::Surface(_))
                 && table.has_triggers()
                 && !armed.contains_key(&part)
                 && anims.iter().any(|a| a.trigger.is_word());
-            if let Phase::Trigger = phase {
+            if let Phase::Trigger { origin } = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if !judged_late {
                     return;
@@ -116,7 +130,7 @@ impl PartClocks {
                     pattern,
                     anims,
                     who,
-                    (at, open),
+                    (origin, at, open),
                     talk,
                     pick,
                     history,
@@ -195,7 +209,10 @@ impl PartClocks {
                 }
             }
         };
-        rebuild(table, surface_id, binds, pattern, walk, step);
+        let inputs = OriginInputs { floor, now, top };
+        rebuild(
+            table, surface_id, binds, pattern, walk, inputs, clocks, history, step,
+        );
         drop_unseen_transient(container, table, scope, slot, walk);
         if entered {
             container.evaluated_at = Some(at);

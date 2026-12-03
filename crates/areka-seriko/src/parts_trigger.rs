@@ -137,8 +137,8 @@ pub(super) fn fire_part_triggers<'a>(
     (started, outcome, called)
 }
 
-/// 2 段目（新しく見えた部品 1 つ）: [`arm_part`] で構え、[`fire_part_triggers`] で判定し、何か
-/// 始まったら働きのコマを `at` まで当てる。始まった animation と呼び出しで始まった animation（呼び手が
+/// 2 段目（新しく見えた部品 1 つ）: [`arm_part`] で起点 `origin` に構え、[`fire_part_triggers`] で `at` まで
+/// 判定し、何か始まったら働きのコマを `at` まで当てる。始まった animation と呼び出しで始まった animation（呼び手が
 /// 欄へ置く）と、働きのコマの結果を返す。何も始まらなければ `None`。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn judge_part<'a>(
@@ -149,12 +149,12 @@ pub(super) fn judge_part<'a>(
     pattern: &mut PatternState,
     anims: &'a [LoopAnimation],
     (scope, slot, part): (&ActorKey, Slot, PartKey),
-    (at, open): (TimePoint, bool),
+    (origin, at, open): (TimePoint, TimePoint, bool),
     talk: Option<&TalkWindow<'_>>,
     pick: &mut LoopRng,
     history: &mut CellHistory,
 ) -> Option<(Vec<&'a LoopAnimation>, CallOutcome)> {
-    let state = arm_part(armed, anims, scope, slot, part, at, open)?;
+    let state = arm_part(armed, anims, scope, slot, part, origin, open)?;
     let who = (scope, slot, part);
     let (mut heads, early, mut called) = fire_part_triggers(
         state,
