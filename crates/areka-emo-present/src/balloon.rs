@@ -844,3 +844,6 @@ mod target_tests;
 #[cfg(test)]
 #[path = "balloon_test_support.rs"]
 pub(crate) mod test_support;
+#[cfg(test)]
+#[path = "balloon_webp_tests.rs"]
+mod webp_tests;
