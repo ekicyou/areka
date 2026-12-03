@@ -332,5 +332,5 @@ fn missing_exe_panics_with_path_and_reason_before_helper() {
 #[test]
 #[should_panic(expected = "no-such-areka.exe（ファイルが無い）")]
 fn missing_exe_panics_with_path_and_reason_without_helper() {
-    RealRun::new(missing_exe()).without_host32_helper().spawn();
+    RealRun::new(missing_exe()).without_shiori_host().spawn();
 }

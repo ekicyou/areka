@@ -3,7 +3,7 @@
 //! バイト列全体を実エンコード非依存に行で走査し `charset,<name>` 宣言を抽出する。
 //! charset 名は ASCII 前提ゆえ、宣言の行は ASCII で読め、
 //! ほかの行の実エンコードに依存しない。宣言の位置は問わない。
-//! `shiori-host32-host` の `scan_charset_header` と揃うのは位置を問わない点だけで、
+//! `areka-shiori-client` の `scan_charset_header` と揃うのは位置を問わない点だけで、
 //! 宣言が重なったときは違う（ここは最初の宣言を採り、あちらは SSP で測った後勝ち）。
 //! 公開面（`mod.rs`）は本モジュールを `pub` 公開しない（内部専用・消費側は `decode`）。
 

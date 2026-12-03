@@ -7,10 +7,11 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (273 crate)
+- MIT License (277 crate)
 - Apache License 2.0 (4 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - zlib License (2 crate)
+- ISC License (1 crate)
 - Unicode License v3 (1 crate)
 
 ---
@@ -616,6 +617,28 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+```
+
+---
+## ISC License
+
+対象 crate:
+- libloading 0.8.9
+
+```
+Copyright © 2015, Simonas Kazlauskas
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without
+fee is hereby granted, provided that the above copyright notice and this permission notice appear
+in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 
 ```
 
@@ -3164,6 +3187,39 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
+- shiori4 0.1.1
+- shiori4_abi 0.1.1
+- shiori4_host 0.1.1
+
+```
+MIT License
+
+Copyright (c) 2026 ekicyou
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+---
+## MIT License
+
+対象 crate:
 - areka 0.1.0
 - areka-actor 0.1.0
 - areka-emo-atlas 0.1.0
@@ -3183,6 +3239,12 @@ SOFTWARE.
 - areka-sakura 0.1.0
 - areka-seriko 0.1.0
 - areka-session 0.1.0
+- areka-shiori-client 0.1.0
+- areka-shiori-host 0.1.0
+- areka-shiori-host-ipc 0.1.0
+- areka-shiori-testdll 0.1.0
+- areka-shiori-testdll-loadu 0.1.0
+- areka-shiori-testdll-v4 0.1.0
 - areka-sylphya 0.1.0
 - areka-talk 0.1.0
 - areka-update 0.1.0
@@ -3194,11 +3256,6 @@ SOFTWARE.
 - real-run-kit 0.1.0
 - sample-ghost-kit 0.1.0
 - shiori-abi 0.1.0
-- shiori-host32-helper 0.1.0
-- shiori-host32-host 0.1.0
-- shiori-host32-ipc 0.1.0
-- shiori-host32-testdll 0.1.0
-- shiori-host32-testdll-loadu 0.1.0
 - shiori4-testdll 0.1.0
 - surface-compare 0.1.0
 - temp-path-kit 0.1.0

@@ -29,7 +29,7 @@ pub fn boot_context_named(
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: crate::roots::RootsOrigin::EnvVar,
         app_profile_dir: temp.join("profile"),
-        helper_exe: temp.join("helper.exe"),
+        helper_dir: temp.join("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

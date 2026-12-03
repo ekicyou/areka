@@ -2,12 +2,12 @@
 //!
 //! 本ハーネスは**出力形式生成ロジックを純関数**として切り出し（`reconstruct_envelope`／
 //! `collect_first_get_snapshots`）、実機なしで単体テスト可能にする。実 pasta 越しの実採取は
-//! `HOST32_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` の**両方**が設定された場合のみ動作し、いずれか欠落
+//! `AREKA_SHIORI_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` の**両方**が設定された場合のみ動作し、いずれか欠落
 //! （または空文字）時は静かにスキップする（`real_pasta_test.rs` の env-gate 流儀を踏襲）。
 //!
 //! # 採取フロー
 //! 検体 `emo2` の使い捨ての複製に実 pasta DLL を持ち込み（`real_pasta_test.rs` と同じ形）→
-//! `ShioriWiring::Custom(Recorder(real_connect(helper_exe, mount.shiori, DefaultEncoding::Ansi)))`
+//! `ShioriWiring::Custom(Recorder(real_connect(helpers, mount.shiori, DefaultEncoding::Ansi, sink)))`
 //! で boot→talk→close
 //! を一周（実時間可・本ハーネスは決定論を要求されない）→ 記録から **GET 交信の ID ごと初出**
 //! を取り、`Value(s)`→`SHIORI/3.0 200 OK`＋`Charset: UTF-8`＋`Value: <s>` の正準 envelope、
@@ -81,7 +81,7 @@ fn collect_first_get_snapshots(records: &[ExchangeRecord]) -> Vec<(String, Strin
 }
 
 // ===========================================================================
-// env-gate 実採取（`HOST32_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` 両設定時のみ動作）。
+// env-gate 実採取（`AREKA_SHIORI_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` 両設定時のみ動作）。
 // 実採取の道（`capture_real_pasta_snapshots`）は env 未設定でもコンパイルインされる（実行時のみ
 // silent skip）。
 // ===========================================================================
@@ -95,16 +95,17 @@ use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, b
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package;
+use areka_shiori_client::RejectingHostSink;
 use sample_ghost_kit::SampleRoot;
 
-use crate::common::{resolve_helper_exe, run_bounded_shutdown};
+use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::real_pasta_test::{OBSERVE_TIMEOUT, SHUTDOWN_BOUND, wait_for_a_cue};
 use crate::recorder::{BoxedBackend, Recorder, RecorderHandle};
 use crate::spine_e2e_test::RecordingSink;
 
 /// env-gate 実採取。
 ///
-/// `HOST32_PASTA_DLL` と `AREKA_SNAPSHOT_OUT` の**両方**が設定（かつ非空）された場合のみ動作し、
+/// `AREKA_SHIORI_PASTA_DLL` と `AREKA_SNAPSHOT_OUT` の**両方**が設定（かつ非空）された場合のみ動作し、
 /// いずれか欠落・空文字なら静かにスキップして PASS する（常設 `cargo test --workspace` を
 /// fail/hang させない）。両設定時は実 32bit helper＋実 pasta 越しに `Custom(Recorder(real_connect))`
 /// で boot→talk→close を一周し、記録から GET 初出応答を正準 envelope へ再構成して
@@ -113,18 +114,18 @@ use crate::spine_e2e_test::RecordingSink;
 fn capture_real_pasta_snapshots() {
     // --- env-gate: 両方揃い、かつ非空のときだけ動作（いずれか欠落・空は silent skip・PASS）---
     let (Ok(pasta_dll), Ok(out_dir)) = (
-        std::env::var("HOST32_PASTA_DLL"),
+        std::env::var("AREKA_SHIORI_PASTA_DLL"),
         std::env::var("AREKA_SNAPSHOT_OUT"),
     ) else {
         eprintln!(
-            "snapshot capture skipped (env not set): HOST32_PASTA_DLL / AREKA_SNAPSHOT_OUT の\
+            "snapshot capture skipped (env not set): AREKA_SHIORI_PASTA_DLL / AREKA_SNAPSHOT_OUT の\
              いずれかが未設定のため実採取を skip（env-gate・要件 2.6/6.1）。"
         );
         return;
     };
     if pasta_dll.trim().is_empty() || out_dir.trim().is_empty() {
         eprintln!(
-            "snapshot capture skipped (env not set): HOST32_PASTA_DLL / AREKA_SNAPSHOT_OUT の\
+            "snapshot capture skipped (env not set): AREKA_SHIORI_PASTA_DLL / AREKA_SNAPSHOT_OUT の\
              いずれかが空文字のため実採取を skip（env-gate・要件 2.6/6.1）。"
         );
         return;
@@ -134,9 +135,9 @@ fn capture_real_pasta_snapshots() {
     let dll_path = PathBuf::from(&pasta_dll);
     assert!(
         dll_path.is_file(),
-        "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
+        "AREKA_SHIORI_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
-    let helper_exe = resolve_helper_exe().expect("i686 helper exe の解決に失敗");
+    let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
     let out_path = PathBuf::from(&out_dir);
     std::fs::create_dir_all(&out_path)
         .expect("AREKA_SNAPSHOT_OUT ディレクトリを作成できませんでした");
@@ -148,7 +149,7 @@ fn capture_real_pasta_snapshots() {
         &dll_path,
         root.join("ghost").join("master").join("pasta.dll"),
     )
-    .expect("HOST32_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
+    .expect("AREKA_SHIORI_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
 
     // boot が内部で通すのと同一契約で mount を自前解決し、`mount.shiori` を real_connect へ渡す。
     let mount = package::resolve_with_shell(&root, DefaultEncoding::Ansi, None)
@@ -159,7 +160,12 @@ fn capture_real_pasta_snapshots() {
     let slot2 = Arc::clone(&handle_slot);
     // SHIORI 通信の既定も**本番と同じ** `Ansi`（＝Shift_JIS）を渡す。ここを UTF-8 にすると
     // 本番と違う最初の要求を採ってしまう。
-    let connect = real_connect(helper_exe, mount.shiori, DefaultEncoding::Ansi);
+    let connect = real_connect(
+        helpers,
+        mount.shiori,
+        DefaultEncoding::Ansi,
+        Arc::new(RejectingHostSink),
+    );
     let wiring = ShioriWiring::Custom(Box::new(move || {
         // 実 pasta backend を確立（shiori アクタースレッド上で helper spawn＋LOAD）。
         let inner = connect()?;

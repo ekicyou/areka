@@ -168,7 +168,7 @@ fn runtime_boot_options_carry_strict_judges() {
     let options = runtime_boot_options(
         PathBuf::from("runtime_boot_tests/使わない/ghost"),
         ShioriWiring::Helper {
-            helper_exe: PathBuf::from("runtime_boot_tests/使わない/helper.exe"),
+            helper_dir: PathBuf::from("runtime_boot_tests/使わない/helper"),
         },
         Vec::new(),
         None,
@@ -186,7 +186,7 @@ fn failed_boot_leaves_world_unchanged() {
         ghost_root: PathBuf::from("runtime_boot_tests/無い/ghost"),
         balloon_root: PathBuf::from("runtime_boot_tests/無い/balloon"),
         shiori: ShioriWiring::Helper {
-            helper_exe: PathBuf::from("runtime_boot_tests/使わない/helper.exe"),
+            helper_dir: PathBuf::from("runtime_boot_tests/使わない/helper"),
         },
         ticker: TickerMode::Disabled,
         app_profile_dir: None,

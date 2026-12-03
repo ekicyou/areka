@@ -12,7 +12,7 @@
 
 1. 束縛を作る道具と、食い違いを全体テストで止める段
 2. `wintf-winmsg-executor` と `dola`（C の関数だけ）
-3. COM の型をほかのクレートとやり取りしないクレート（`areka-update`・`shiori-host32-*` など）
+3. COM の型をほかのクレートとやり取りしないクレート（`areka-update`・`areka-shiori-*` など）
 4. SHIORI の `#[interface]`・`#[implement]`（`shiori-abi` ほか）
 5. `wintf`
 6. `areka-emo-*`・`areka-placement`・`areka`
@@ -783,14 +783,14 @@ cargo run --manifest-path C:/home/maz/git/areka/crates/pilot/examples/pilot-wind
 | real-run-kit | 試験の道具 | 本番 | 7 (16) | 4 (4) | 7 (14) | 2 (4) | 20 (38) | 3 (3) | 1 (3) |
 | shiori-abi | 出荷する | 本番 | 10 (178) | 12 (86) | 0 (0) | 0 (0) | 22 (264) | 1 (15) | 0 (0) |
 | shiori-abi | 出荷する | 試験 | 5 (43) | 5 (22) | 0 (0) | 0 (0) | 10 (65) | 0 (0) | 0 (0) |
-| shiori-host32-helper | 出荷する | 本番 | 14 (45) | 6 (12) | 15 (39) | 10 (20) | 45 (116) | 4 (5) | 1 (5) |
-| shiori-host32-helper | 出荷する | 試験 | 8 (22) | 1 (2) | 6 (10) | 4 (10) | 19 (44) | 4 (4) | 0 (0) |
-| shiori-host32-host | 出荷する | 本番 | 9 (39) | 9 (18) | 14 (32) | 10 (28) | 42 (117) | 8 (11) | 0 (0) |
-| shiori-host32-host | 出荷する | 試験 | 9 (40) | 0 (0) | 11 (25) | 8 (23) | 28 (88) | 7 (12) | 1 (4) |
-| shiori-host32-ipc | 出荷する | 本番 | 6 (25) | 1 (3) | 3 (6) | 5 (13) | 15 (47) | 7 (19) | 0 (0) |
-| shiori-host32-ipc | 出荷する | 試験 | 9 (20) | 3 (3) | 7 (14) | 4 (7) | 23 (44) | 3 (3) | 1 (3) |
-| shiori-host32-testdll | 試験の道具 | 本番 | 8 (25) | 1 (1) | 6 (16) | 3 (6) | 18 (48) | 4 (13) | 0 (0) |
-| shiori-host32-testdll-loadu | 試験の道具 | 本番 | 2 (11) | 0 (0) | 3 (8) | 1 (2) | 6 (21) | 1 (8) | 0 (0) |
+| areka-shiori-host | 出荷する | 本番 | 14 (45) | 6 (12) | 15 (39) | 10 (20) | 45 (116) | 4 (5) | 1 (5) |
+| areka-shiori-host | 出荷する | 試験 | 8 (22) | 1 (2) | 6 (10) | 4 (10) | 19 (44) | 4 (4) | 0 (0) |
+| areka-shiori-client | 出荷する | 本番 | 9 (39) | 9 (18) | 14 (32) | 10 (28) | 42 (117) | 8 (11) | 0 (0) |
+| areka-shiori-client | 出荷する | 試験 | 9 (40) | 0 (0) | 11 (25) | 8 (23) | 28 (88) | 7 (12) | 1 (4) |
+| areka-shiori-host-ipc | 出荷する | 本番 | 6 (25) | 1 (3) | 3 (6) | 5 (13) | 15 (47) | 7 (19) | 0 (0) |
+| areka-shiori-host-ipc | 出荷する | 試験 | 9 (20) | 3 (3) | 7 (14) | 4 (7) | 23 (44) | 3 (3) | 1 (3) |
+| areka-shiori-testdll | 試験の道具 | 本番 | 8 (25) | 1 (1) | 6 (16) | 3 (6) | 18 (48) | 4 (13) | 0 (0) |
+| areka-shiori-testdll-loadu | 試験の道具 | 本番 | 2 (11) | 0 (0) | 3 (8) | 1 (2) | 6 (21) | 1 (8) | 0 (0) |
 | shiori4-testdll | 試験の道具 | 本番 | 8 (61) | 14 (29) | 0 (0) | 0 (0) | 22 (90) | 3 (9) | 0 (0) |
 | wintf | 出荷する | 本番 | 135 (1479) | 158 (612) | 79 (232) | 231 (761) | 603 (3084) | 130 (724) | 1 (10) |
 | wintf | 出荷する | 試験 | 93 (1542) | 131 (878) | 69 (359) | 212 (1055) | 505 (3834) | 108 (895) | 2 (275) |
@@ -806,7 +806,7 @@ cargo run --manifest-path C:/home/maz/git/areka/crates/pilot/examples/pilot-wind
 - 数え方の注（表を読むときに必ず合わせて読む）:
   - 本線のファイルの中の `#[cfg(test)] mod … {`（131 塊・約 2.19 万行・主に wintf／areka／areka-emo-text／shiori-abi）は、索引に属性が無いので「本番」に数わっている。本番の数はその分だけ多めで、試験の数は少なめ。
   - `#[implement]` 55 か所・`#[interface]` 6 か所は包みが `windows-implement`・`windows-interface` で、数える 5 つの包み（`windows`・`windows_core`・`windows_numerics`・`windows_strings`・`windows_result`）の外なのでマクロの欄に数わらない（マクロの欄の 2 つは `windows_core` の `interface!`／`w!` の類）。COM の実装の手間は問い 6 の数で見る。
-  - 索引は x64（この PC の既定の的）の `cfg` で作った。`cfg(target_arch = "x86")` だけの所（shiori-host32 の 32bit の側の一部）は数わらない。
+  - 索引は x64（この PC の既定の的）の `cfg` で作った。`cfg(target_arch = "x86")` だけの所（areka-shiori-* の 32bit の側の一部）は数わらない。
   - 「計」は同じ記号を 1 つと数える。合計の行はクレートをまたいでも 1 つと数えるので、各行の和より小さい。
 
 - 見立ての候補: 直す — 出荷する本番の参照は 944 記号（型 203・メソッド 268・関数 143・定数ほか 330）・出現 5,496 回、試験まで含めると 1,210 記号・出現 11,828 回。その半分強（本番 603 記号・出現 3,084 回）が `wintf` 1 本に集まるので、移行の本体は `wintf` を独立に刻み、ほかのクレートは束ねて刻む形が候補（規模の見立ては「刻み方の案」の節で手間の実数を掛けて出す）。
@@ -892,9 +892,9 @@ cargo run --manifest-path C:/home/maz/git/areka/crates/pilot/examples/pilot-wind
 | 描く土台 | `wintf` | 603（3,084） | 505（3,834） | 445 | 約 217 分／約 270 分 | 約 98 分／約 83 分 |
 | 文字 | `areka-emo-text` | 197（696） | 132（524） | 108 | 約 49 分／約 37 分 | 約 24 分／約 17 分 |
 | 本体 | `areka` | 160（714） | 237（1,282） | 114 | 約 50 分／約 90 分 | 約 25 分／約 43 分 |
-| SHIORI | `shiori-abi`・`shiori-host32-helper`・`-host`・`-ipc` | 124（544） | 80（241） | 96 | 約 38 分／約 17 分 | 約 21 分／約 16 分 |
+| SHIORI | `shiori-abi`・`areka-shiori-host`・`areka-shiori-client`・`areka-shiori-host-ipc` | 124（544） | 80（241） | 96 | 約 38 分／約 17 分 | 約 21 分／約 16 分 |
 | そのほか | `areka-emo-atlas`・`-emo-present`・`-ghost`・`-placement`・`-update`・`dola`・`areka-actor`（試験だけ） | 125（293） | 174（451） | 84 | 約 21 分／約 32 分 | 約 19 分／約 28 分 |
-| 試験の道具 | `real-run-kit`・`shiori-host32-testdll`・`-testdll-loadu`・`shiori4-testdll` | 66（197） | — | 47 | 約 14 分／— | 約 10 分／— |
+| 試験の道具 | `real-run-kit`・`areka-shiori-testdll`・`-testdll-loadu`・`shiori4-testdll` | 66（197） | — | 47 | 約 14 分／— | 約 10 分／— |
 
 - 群の記号の数はクレートの行の和（クレートをまたぐ同じ記号を重ねて数える）。出現の和は本番 5,496・試験 6,332 で問い 9 の合計と合う。名指す数は各クレートの行の型＋関数＋定数ほかの和。
 - 測った所との照らし合わせ: 「メッセージの回し」は問い 1 そのもので、実の手間は約 12 分・直し 4 回（A の較正に使ったので A と一致するのは当たり前）。同じ移しを Sonnet が対応表だけで回した（問い 10・人の手の直し 4 か所）。

@@ -3515,7 +3515,7 @@ note = """
 壊れ方: 該当なし。記録: charset_initial（情報）・charset_label_unresolved（警告）。
 areka はこの欄を SHIORI との通信に使う文字コードの宣言として読む。areka-parsers の package::resolve が descript から SHIORI マウントの一部として生の文字列のまま転記し（整形も解決もしない）、areka-ghost の shiori_wiring::initial_charset が解決して通信の初期値に使う。優先順は shiori.forceencoding ＞ この欄 ＞ 起動時に渡される既定（本番は Shift_JIS）で、決めた文字コードで最初の要求から送る。
 解決できない綴りを書いたときは、この欄を飛ばして次の優先順へ下がる。そのとき ghost-boot の charset_label_unresolved が警告 1 行を残す——キー名・書かれた綴り・退けた理由・実際に採用した後退先が付くので、黙って落ちることはない。理由の欄は 2 つを区別する。unknown は Encoding Standard に無い綴り、not_encodable は UTF-16 系や replacement のように「符号化した出力が名乗ったラベルと一致しない」ため通信では使えない既知の限界である。決まった初期値は同じ target の charset_initial が正規名と決定の根拠（forceencoding／encoding／default のいずれか）を添えて 1 行残す。
-根拠の場所: crates/areka-parsers/src/package/resolve_shell.rs の ShioriMount を組み立てる転記の腕（この欄を読む唯一の定義箇所）。解決と記録は crates/areka-ghost/src/shiori_wiring.rs の initial_charset、文字コードの値と綴りの解決は crates/shiori-host32-host/src/charset.rs の Charset::for_label。
+根拠の場所: crates/areka-parsers/src/package/resolve_shell.rs の ShioriMount を組み立てる転記の腕（この欄を読む唯一の定義箇所）。解決と記録は crates/areka-ghost/src/shiori_wiring.rs の initial_charset、文字コードの値と綴りの解決は crates/areka-shiori-client/src/charset.rs の Charset::for_label。
 同じページの charset,文字コード は descript そのものを読む文字コードで、この欄とは別の経路である。descript の charset を SHIORI 通信の初期値に使う箇所は無い（逆向きも同じ）。
 担当 spec は areka-P0-charset-canon。
 束: 栞の呼び出しの設定・読む経路が通った（先に要る仕組み: SHIORI の読み込みと寿命）。束の順位: 58——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -3532,7 +3532,7 @@ note = """
 壊れ方: 黙って壊れる。記録: なし（この欄を無視したこと自体は記録されない。置換が起きたことは別の記録が残る。下の 4 段落目）。
 areka は文字コードに移せない文字を逃がす書き方の宣言を受け取る経路を持たない。
 ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-areka の SHIORI との受け渡しの文字コードは、ゴーストの宣言と応答の交渉で決まる任意の 1 つである（areka-P0-charset-canon の着地）。そのため「移せない文字」は実際に起こり得るが、逃がし方をこの欄で選ばせる経路は無い——areka は表せない文字を必ず 10 進の数値文字参照へ置き換えて送り（crates/shiori-host32-host/src/charset.rs の Charset::encode）、置き換えた文字数を同ファイルの CharsetNegotiator::note_request が shiori-charset の charset_unmappable_replaced として残す（要求の ID ごとに初回だけ警告・以後は詳細）。記録を呼ぶのは 32bit ホスト経由の経路（crates/shiori-host32-host/src/client.rs）だけで、SHIORI/4 の直接呼出経路は交渉の状態を持たないので呼ばない——ただしそちらは符号化が UTF-8 に固定されており、UTF-8 で表せない文字は無いので置換そのものが起こらない。0 と書いても 1 と書いても送るものは変わらないので、消えるのはこの宣言そのものだけである。
+areka の SHIORI との受け渡しの文字コードは、ゴーストの宣言と応答の交渉で決まる任意の 1 つである（areka-P0-charset-canon の着地）。そのため「移せない文字」は実際に起こり得るが、逃がし方をこの欄で選ばせる経路は無い——areka は表せない文字を必ず 10 進の数値文字参照へ置き換えて送り（crates/areka-shiori-client/src/charset.rs の Charset::encode）、置き換えた文字数を同ファイルの CharsetNegotiator::note_request が shiori-charset の charset_unmappable_replaced として残す（要求の ID ごとに初回だけ警告・以後は詳細）。記録を呼ぶのは 32bit ホスト経由の経路（crates/areka-shiori-client/src/client.rs）だけで、SHIORI/4 の直接呼出経路は交渉の状態を持たないので呼ばない——ただしそちらは符号化が UTF-8 に固定されており、UTF-8 で表せない文字は無いので置換そのものが起こらない。0 と書いても 1 と書いても送るものは変わらないので、消えるのはこの宣言そのものだけである。
 文字コードを一手に引き受ける areka-P0-charset-canon の brief は、この欄を自分の範囲にも対象外にも挙げていない。要件の定めどおり担当の欄は空にした。
 両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
 束: 栞の呼び出しの設定・読む経路が無い（先に要る仕組み: SHIORI の読み込みと寿命）。束の順位: 58——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -3549,7 +3549,7 @@ note = """
 壊れ方: 該当なし。記録: charset_initial（情報）・charset_label_unresolved（警告）・charset_forced_ignores_header（詳細）。
 areka はこの欄を「栞が応答で名乗る文字コードより、書かれた宣言を優先させる」指定として読む。areka-parsers の package::resolve が descript から SHIORI マウントの一部として生の文字列のまま転記し、areka-ghost の shiori_wiring::initial_charset が最優先で解決する（shiori.encoding よりも先に見る）。解決できたときは強制が効き、そのつながりの間は応答の Charset ヘッダを復号にも採用にも使わない。
 解決できない綴りを書いたときは、この欄を飛ばして次の優先順（shiori.encoding ＞ 既定）へ下がり、そのとき強制の効力も失う——以後は応答の Charset ヘッダに従う。後退は ghost-boot の charset_label_unresolved が警告 1 行（キー名・書かれた綴り・退けた理由・実際に採用した後退先）で残すので、黙って効かないことはない。強制が効いている間に応答が違う文字コードを名乗ったときは、shiori-charset の charset_forced_ignores_header が初回だけ詳細で 1 行出る（無視したことは分かるが、繰り返しては言わない）。
-根拠の場所: crates/areka-parsers/src/package/resolve_shell.rs の ShioriMount を組み立てる転記の腕（この欄を読む唯一の定義箇所）。優先順と後退の記録は crates/areka-ghost/src/shiori_wiring.rs の initial_charset、強制の保持と無視は crates/shiori-host32-host/src/charset.rs の CharsetNegotiator（policy／note_response）。
+根拠の場所: crates/areka-parsers/src/package/resolve_shell.rs の ShioriMount を組み立てる転記の腕（この欄を読む唯一の定義箇所）。優先順と後退の記録は crates/areka-ghost/src/shiori_wiring.rs の initial_charset、強制の保持と無視は crates/areka-shiori-client/src/charset.rs の CharsetNegotiator（policy／note_response）。
 担当 spec は areka-P0-charset-canon。
 束: 栞の呼び出しの設定・読む経路が通った（先に要る仕組み: SHIORI の読み込みと寿命）。束の順位: 58——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -3630,7 +3630,7 @@ note = """
 壊れ方: 黙って壊れる。記録: なし。
 areka は SHIORI の約束事の版を指定する宣言を受け取る経路を持たない。
 ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-areka がつなぐ約束事は SHIORI/3 に固定されている（shiori-host32-host の shiori3 が組み立てる要求行）。古い版でしか話せない栞を指名する道は無い。
+areka がつなぐ約束事は SHIORI/3 に固定されている（areka-shiori-client の shiori3 が組み立てる要求行）。古い版でしか話せない栞を指名する道は無い。
 両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
 担当は決まっていない。
 束: 栞の呼び出しの設定・読む経路が無い（先に要る仕組み: SHIORI の読み込みと寿命）。束の順位: 58——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。

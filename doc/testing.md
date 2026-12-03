@@ -90,10 +90,11 @@ assert_eq!(ended.by, EndedBy::UserClose, "{}", run.output());
 
 ### 32bit の仲介の建て方
 
-32bit の SHIORI を読むゴーストには、32bit の仲介 `shiori-host32-helper.exe` が要る。窓口は立てるたびに `areka.exe` の隣へ 32bit の物を揃える（環境変数 `HOST32_HELPER_EXE` → `target\i686-pc-windows-msvc\debug` → `release` の順に元を探す）。隣が 32bit でも、元と長さか更新時刻が違えば写し直す（組み直した仲介が古い写しに隠れない）。環境変数は必ず確かめ、指す物が無いか 32bit でなければ、隣が 32bit でも panic する。元がどこにも無く隣が 32bit ならそれを使う。隣も無ければ、探した場所と建て方を添えて panic するので、先に建てておく。
+SHIORI を読むゴーストには、`areka.exe` の隣の仲介 `areka-shiori-host.<arch>.exe` が要る。`<arch>` は x86（32bit）・x64・arm64 の 3 つで、32bit の SHIORI は x86 の物が読む。窓口（`real-run-kit`）は立てるたびに `areka.exe` の隣へ 32bit の `areka-shiori-host.x86.exe` を揃える（環境変数 `AREKA_SHIORI_HOST_EXE` → `target\i686-pc-windows-msvc\debug` → `release` の順に、32bit の `areka-shiori-host.exe` を元として探す）。隣が 32bit でも、元と長さか更新時刻が違えば写し直す（組み直した仲介が古い写しに隠れない）。環境変数は必ず確かめ、指す物が無いか 32bit でなければ、隣が 32bit でも panic する。元がどこにも無く隣が 32bit ならそれを使う。隣も無ければ、探した場所と建て方を添えて panic するので、先に建てておく。開発の机では、明示のターゲットで建てた `target\<ターゲット>\debug\areka-shiori-host.exe` を `tools/sync-helpers.ps1` が `target\debug\areka-shiori-host.<arch>.exe` へ写す（全体テストの最後の段 `helpers beside areka.exe` が呼ぶ）。x86 と今の機械の arch は必ず要り、ほかは建ててあれば置く。cargo の出力（接尾辞なし）には触れない。写すのは置き先が無い・大きさか更新の時刻が写し元と違うときだけで、置いた物は機械の種類が名前の arch と合うかを確かめる。
 
 ```powershell
-cargo build -p shiori-host32-helper --target i686-pc-windows-msvc
+cargo build -p areka-shiori-host --target i686-pc-windows-msvc
+pwsh -NoProfile -File tools/sync-helpers.ps1
 ```
 
 ### 負荷の走りと同じ時間に回さない

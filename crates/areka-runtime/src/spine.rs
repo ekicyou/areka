@@ -18,8 +18,8 @@
 //! # 依存の申し送り
 //!
 //! scripted `ShioriBackend` は `RequestError`/`ExitKind`/`ShutdownError`/`HelperStatus`
-//! （`shiori_host32_host` 由来）をトレイト戻り値型として**名前で**参照する。`areka_kanade` は
-//! これら host32 型を re-export しないため、`areka-runtime/Cargo.toml` に `shiori-host32-host`
+//! （`areka_shiori_client` 由来）をトレイト戻り値型として**名前で**参照する。`areka_kanade` は
+//! これら areka-shiori-client 型を re-export しないため、`areka-runtime/Cargo.toml` に `areka-shiori-client`
 //! （既に areka-ghost/areka-kanade 経由で推移ビルド済み・x64・新規外部依存ではない）を、
 //! `test-support` のときだけ付く optional の依存と、自分のテストのための `[dev-dependencies]` の 2 行で置く。
 
@@ -27,7 +27,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::{ShioriBackend, ShioriUnblock};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
 use self::hold_support::{HoldAt, HoldGate};
 

@@ -17,6 +17,8 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{GhostNames, MountError, MountModel, resolve_with_shell};
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sakura::strict::StrictJudges;
+use areka_shiori_client::RejectingHostSink;
+use areka_shiori_client::helper_select::HelperSet;
 use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, PersistKey, PersistScope, SylphyaPublisher,
     SylphyaReader,
@@ -55,8 +57,8 @@ pub enum GhostBootError {
 pub enum ShioriWiring {
     /// 実 helper 結線（本番）。
     Helper {
-        /// 32bit SHIORI helper 実行ファイルのパス。
-        helper_exe: PathBuf,
+        /// SHIORI の helper を置いたフォルダ（ファイル名は `HelperSet::in_dir` が決める）。
+        helper_dir: PathBuf,
     },
     /// 任意 backend の注入（scripted fake）。connect closure は shiori アクタースレッド上で
     /// 一度だけ実行される。
@@ -699,10 +701,11 @@ pub fn boot_with_balloon(
 
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
-            ShioriWiring::Helper { helper_exe } => Box::new(crate::shiori_wiring::real_connect(
-                helper_exe,
+            ShioriWiring::Helper { helper_dir } => Box::new(crate::shiori_wiring::real_connect(
+                HelperSet::in_dir(&helper_dir),
                 mount.shiori.clone(),
                 options.default_encoding,
+                Arc::new(RejectingHostSink),
             )),
             ShioriWiring::Custom(connect) => connect,
             ShioriWiring::InProc => {

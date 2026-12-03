@@ -1,6 +1,6 @@
 # Brief: shiori4-com-retire
 
-> 起票: 2026-11-29（棚卸㊻で `shiori4-api` から分割）。`shiori4-api` の 3 本の直列の 3 本目＝① `shiori4-api` → ② `shiori4-host-requests` → ③ この spec。中身は `.kiro/specs/shiori4-api/brief.md` の「開発者の決定（2026-10-23）」1〜3 から移したもの。区分 C。版は v0.2.0。
+> 起票: 2026-11-29（棚卸㊻で `shiori4-api` から分割）。`shiori4-api` の 3 本の直列の 3 本目＝① `shiori4-api` → ② `shiori4-host-requests` → ③ この spec。中身は `.kiro/specs/completed/shiori4-api/brief.md` の「開発者の決定（2026-10-23）」1〜3 から移したもの。区分 C。版は v0.2.0。
 
 ## Problem
 areka には COM の `IShioriFactory`／`IShiori`／`IShioriHost`（`crates/shiori-abi/`）と JSON-RPC の紙の契約（`doc/shiori/fragments/_shared.toml` の封筒）があるが、どちらも本番の経路に現れず、第三者が SHIORI を書く拠り所にもならない。開発者はこの COM の原案を、OS を問わず C ABI で呼べる形に作り直した（`ekicyou/shiori4`）。areka の側の古い原案は、それに置き換えないと二重の正本になる。

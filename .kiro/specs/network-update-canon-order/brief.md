@@ -34,7 +34,7 @@
 
 要件の段で決める（候補）:
 
-- **kanade に「今の台詞が終わってから次へ」の口を足す**（2 と既知の制限の根）。形は `pending_change` と同じ「控え 1 枠」か、送出の側で台詞の終わりの知らせ（新しい `KanadeNotice`）を受けて背景スレッドを進めるか。記憶 areka-host32-is-bolt-on…（kanade の改変は疎結合化の方向でのみ）と、完了 `kanade` の運行表を崩さないことが制約
+- **kanade に「今の台詞が終わってから次へ」の口を足す**（2 と既知の制限の根）。形は `pending_change` と同じ「控え 1 枠」か、送出の側で台詞の終わりの知らせ（新しい `KanadeNotice`）を受けて背景スレッドを進めるか。記憶 areka-host32-is-bolt-on-no-special-casing-in-kanade（kanade の改変は疎結合化の方向でのみ）と、完了 `kanade` の運行表を崩さないことが制約
 - **エンジン `areka-update` の MD5 の取り直し**（1）。取り直しの上限と、取り直しのたびに進捗 `Progress` をどう出すか（`OnUpdate.OnDownloadBegin` を同じファイルで再び出す）
 - **対象ごとの読み直し**（3）。シェル・バルーンの読み直しの口（完了 or 進行中の `shell-balloon-switch` の入口）を使うか、最後に 1 回の読み直しのまま `OnUpdateOtherComplete` だけを後送りにするか
 - **総括の 2 段送り**（4）。`OnUpdateResultEx` の返事を見てから `OnUpdateResult` を送る（`RaiseOutcome` の返事を待つ）

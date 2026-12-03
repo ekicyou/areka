@@ -55,9 +55,9 @@
 //!     $env:AREKA_EMO2_REAL_RUN="1"; $env:AREKA_EMO2_COMPAT_LAYER="DPIUNAWARE"; cargo test --manifest-path <絶対パス>\Cargo.toml -p areka --test emo2_real_run -- --nocapture
 //!
 //! ## 実走の前提（人間が opt-in 時に用意する・既定 OFF 経路は非依存）
-//! - **実 pasta helper**: `default_helper_exe_path()`（`crates/areka-session/src/boot_config.rs`）は
-//!   `current_exe()` 隣の `shiori-host32-helper.exe` を解決する。窓口が i686 の成果物を実バイナリ
-//!   隣へ揃えるので、先に `cargo build --manifest-path <絶対パス>\Cargo.toml -p shiori-host32-helper --target i686-pc-windows-msvc` で
+//! - **実 pasta helper**: `default_helper_dir()`（`crates/areka-session/src/boot_config.rs`）は
+//!   `current_exe()` 隣のフォルダを返し、その中の `areka-shiori-host.x86.exe` が使われる。窓口が i686 の成果物を実バイナリ
+//!   隣へ揃えるので、先に `cargo build --manifest-path <絶対パス>\Cargo.toml -p areka-shiori-host --target i686-pc-windows-msvc` で
 //!   建てておく。
 //! - **実表示**: attach 完了マーカーは `GhostWindows`＋GPU 資源ゲート成立フレームで
 //!   初めて発火する。モニタ 0 台の headless 環境では「起動窓を開けません」の `error!` を残して
@@ -82,7 +82,7 @@ const REAL_RUN_ENV: &str = "AREKA_EMO2_REAL_RUN";
 //
 // ## 前提
 // - 実表示のある実機で行う（開発機の主モニタの既定は 200%）。
-// - 実 pasta helper（`shiori-host32-helper.exe`）を実バイナリ隣へ配置する（本ファイル冒頭 doc 参照）。
+// - 実 pasta helper（`areka-shiori-host.x86.exe`）を実バイナリ隣へ配置する（本ファイル冒頭 doc 参照）。
 //
 // ## 目視チェックリスト（4 点・全て満たして初めてサインオフ）
 //   1. **実サーフェス表示位置**: 起動だけで emo2 の実サーフェス（立ち絵）が既定位置に表示される

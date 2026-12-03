@@ -8,7 +8,7 @@
 //! 有効にするのは環境変数 `AREKA_WINDOW_LINK_REAL_RUN`（空でない値）。未設定なら即 return する。
 //! 先に要るもの: `pwsh -NoProfile -File <絶対パス>\tools\sample-fetch.ps1` で検体の書庫を取り寄せておく（検体は
 //! `sample_ghost_kit::SampleRoot::acquire` が名前で引いて、使い捨ての複製を配る）。
-//! 32bit の仲介 `cargo build --manifest-path <絶対パス>\Cargo.toml -p shiori-host32-helper --target i686-pc-windows-msvc` も建てておく。
+//! 32bit の仲介 `cargo build --manifest-path <絶対パス>\Cargo.toml -p areka-shiori-host --target i686-pc-windows-msvc` も建てておく。
 //!
 //! 根・記憶の置き場・記録はすべて `target\wl-signoff\` の下。根は配られた複製の写しに、
 //! ゴーストの中のバルーン `pasta_tategaki` を根の `balloon\` へ写して作る（ゴーストの中のバルーンを

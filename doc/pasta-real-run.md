@@ -69,13 +69,14 @@ Get-ChildItem -LiteralPath "$v\root\ghost", "$v\root\balloon" -Directory | Selec
 
 # 4. debug 版と i686 の補助（全体テストの後に x64 版へ替わっていることがあるので毎回確かめる）
 cargo build --manifest-path "$w\Cargo.toml" -p areka; "build exit=$LASTEXITCODE"
-cargo build --manifest-path "$w\Cargo.toml" -p shiori-host32-helper --target i686-pc-windows-msvc; "build i686 exit=$LASTEXITCODE"
-pwsh -NoProfile -File "$w\tools\sync-i686-helper.ps1"; "sync exit=$LASTEXITCODE"
+cargo build --manifest-path "$w\Cargo.toml" -p areka-shiori-host --target i686-pc-windows-msvc; "build i686 exit=$LASTEXITCODE"
+cargo build --manifest-path "$w\Cargo.toml" -p areka-shiori-host --target x86_64-pc-windows-msvc; "build x64 exit=$LASTEXITCODE"
+pwsh -NoProfile -File "$w\tools\sync-helpers.ps1"; "sync exit=$LASTEXITCODE"
 ```
 
 通った形:
 
-- `fetch exit=0`・`build exit=0`・`build i686 exit=0`・`sync exit=0`（`sync` は `helper is i686: ...` か `placed i686 helper: ...` の行を出す）。
+- `fetch exit=0`・`build exit=0`・`build i686 exit=0`・`build x64 exit=0`・`sync exit=0`（`sync` は arch ごとに `helper up to date: ...` か `placed helper: ...` の行を出す。arm64 の機械では x64 の建てを `--target aarch64-pc-windows-msvc` に替える）。
 - 根の一覧が `ghost\emo2`・`ghost\pasta-in-windows`・`balloon\areka-balloon`・`balloon\emo2-kakukaku`・`balloon\StayseeBalloon` の 5 つ（`areka-balloon` は既定のバルーン、`StayseeBalloon` は配布物に同梱する選べるバルーン）。
 - `nar-sample-path` が終了コード 3 で落ちたら、置き場の書庫か `.sha256` が無いか合わない。1 の取り寄せを回し直す。
 
@@ -149,7 +150,7 @@ $p.WaitForExit(); "areka exit=$($p.ExitCode)" | Tee-Object -FilePath "$v\logs\$r
 - `areka pid=` の番号を控える。外から止めるのは、この番号のプロセスだけ（7 節）。
 - areka が途中で止まったら、止まった時刻と記録の最後の行を控え、`$run` を `run1b` のように替えて起動の命令を打ち直し、次の段から続ける（記憶は空にしない。起こし直したことも記録に書く）。
 
-9276 の待受の持ち主を確かめたいときは、起動の後に別の PowerShell で次を打つ（2026-10-23 の live1 では、持ち主は SSP だけで、areka が開いたのは MCP の 9802 だけだった）。行が出ないか、出た行がどれも areka の側のプロセス（`areka.exe`・`shiori-host32-helper.exe`）でなければ、取り合っていない。
+9276 の待受の持ち主を確かめたいときは、起動の後に別の PowerShell で次を打つ（2026-10-23 の live1 では、持ち主は SSP だけで、areka が開いたのは MCP の 9802 だけだった）。行が出ないか、出た行がどれも areka の側のプロセス（`areka.exe`・`areka-shiori-host.x86.exe` など）でなければ、取り合っていない。
 
 ```powershell
 Get-NetTCPConnection -LocalPort 9276 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { 'listen 9276 pid={0} path={1}' -f $_.OwningProcess, (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Path }

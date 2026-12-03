@@ -9,8 +9,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use areka_kanade::{CloseReason, KanadeMsg, ShioriBackend};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use dola::time::testing::at_ms;
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use super::{EmptyShiori, empty_connect};

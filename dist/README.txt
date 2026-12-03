@@ -457,7 +457,7 @@ use_self_alpha が書いていないバルーンは、絵の中身を見て決�
 areka 本体の MIT ライセンスは本体だけのもので、同梱の作品には及びません。
 同梱の作品は、それぞれの作者の条件に従ってください。
 
-◆ areka 本体（areka.exe・shiori-host32-helper.exe・areka-mcp-bridge.exe）
+◆ areka 本体（areka.exe・areka-shiori-host.x86.exe・areka-shiori-host.x64.exe・areka-shiori-host.arm64.exe・areka-mcp-bridge.exe）
 　作者: ekicyou
 　条件: MIT ライセンス（LICENSE-MIT）。同梱のゴースト・シェル・バルーンには及びません。
 　本体が使っているライブラリの著作権表示とライセンスは THIRD-PARTY-NOTICES.md にあります。

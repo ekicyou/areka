@@ -10,11 +10,11 @@
 
 例外表は 19 行（2026-11-01 の数え）。理由の区分は 3 つ:
 
-- ⒜ プロセス識別子で一意化済み（16 件）: `areka-emo-present/src/balloon_test_support.rs`・`areka-ghost/src/{shiori_inproc_adapter_tests,shiori_inproc_tests}.rs`・`areka-ghost/tests/ghost/{inproc_e2e_test,spine_e2e_test_s7_second_boot_record_present}.rs`・`areka/src/placement/measure_tests.rs`・`shiori-host32-helper/src/{main_loopback_tests,shiori_proxy,shiori_proxy_loadu_tests}.rs`・`shiori-host32-host/src/process_host.rs`・`shiori-host32-host/tests/{lifecycle_cyclic_e2e,lifecycle_kill_e2e,shiori_load_e2e,shiori_request_e2e}.rs`・`shiori-host32-testdll-loadu/src/lib.rs`・`areka/src/install/fetch_url.rs`
-- ⒝ 読み出しだけ（2 件）: `areka/src/placement/placement_monitor_tests.rs`・`shiori-host32-host/tests/error_paths.rs`
+- ⒜ プロセス識別子で一意化済み（16 件）: `areka-emo-present/src/balloon_test_support.rs`・`areka-ghost/src/{shiori_inproc_adapter_tests,shiori_inproc_tests}.rs`・`areka-ghost/tests/ghost/{inproc_e2e_test,spine_e2e_test_s7_second_boot_record_present}.rs`・`areka/src/placement/measure_tests.rs`・`areka-shiori-host/src/{main_loopback_tests,shiori_proxy,shiori_proxy_loadu_tests}.rs`・`areka-shiori-client/src/process_host.rs`・`areka-shiori-client/tests/{lifecycle_cyclic_e2e,lifecycle_kill_e2e,shiori_load_e2e,shiori_request_e2e}.rs`・`areka-shiori-testdll-loadu/src/lib.rs`・`areka/src/install/fetch_url.rs`
+- ⒝ 読み出しだけ（2 件）: `areka/src/placement/placement_monitor_tests.rs`・`areka-shiori-client/tests/error_paths.rs`
 - ⒞ 固定名であることが仕様（1 件）: `areka-ghost/tests/ghost/inproc_fixture.rs`
 
-このうち `shiori_proxy.rs`・`process_host.rs`・`fetch_url.rs`・`shiori-host32-testdll-loadu/src/lib.rs` は本番のファイル（入口の呼び出しは `#[cfg(test)]` の内側）で、dev-dependency の `temp-path-kit` をそのまま引けない。i686 でだけ組まれるファイルもある。
+このうち `shiori_proxy.rs`・`process_host.rs`・`fetch_url.rs`・`areka-shiori-testdll-loadu/src/lib.rs` は本番のファイル（入口の呼び出しは `#[cfg(test)]` の内側）で、dev-dependency の `temp-path-kit` をそのまま引けない。i686 でだけ組まれるファイルもある。
 
 ## Desired Outcome
 
@@ -50,7 +50,7 @@
 
 ## Existing Spec Touchpoints
 - **Extends**: なし（`test-roots-under-target` は完了・本 spec はその Known Gaps の追跡）
-- **Adjacent**: `clippy-199-lints`（例外表のファイルの一部、とくに `shiori-host32-*` と `areka-ghost` のテストと触るファイルが重なる＝起票の理由。直列にする）・`areka-test-binary-stability`（静かな机で測っているあいだは着地させない）
+- **Adjacent**: `clippy-199-lints`（例外表のファイルの一部、とくに `areka-shiori-*` と `areka-ghost` のテストと触るファイルが重なる＝起票の理由。直列にする）・`areka-test-binary-stability`（静かな机で測っているあいだは着地させない）
 
 ## Constraints
 - 1 ファイル 1,000 行（`file_length_guard_test`）。`measure_tests.rs` は 993 行なので、置き換えで行が増えるなら兄弟のファイルへ。

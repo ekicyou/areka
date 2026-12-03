@@ -18,7 +18,7 @@
 
 ## Desired Outcome
 
-1. SignPath Foundation に申請し、受理されたら `release.yml` の中で zip の中の exe（`areka.exe`・`shiori-host32-helper.exe`）に署名してから zip を作る。
+1. SignPath Foundation に申請し、受理されたら `release.yml` の中で zip の中の exe（`areka.exe`・`areka-mcp-bridge.exe`・helper の `areka-shiori-host.x86.exe`・`areka-shiori-host.x64.exe`・`areka-shiori-host.arm64.exe` の 3 本）に署名してから zip を作る。
 2. 署名の方針（誰が承認するか・何に署名するか）がリポジトリの文書（例 `doc/SIGNING.md`）とサイト（README）に載る。
 3. `dist/README.txt` の既知の制限から「署名なし」を外し、「署名: SignPath Foundation」を書く。
 4. 受理されなかった場合は、理由を roadmap の「覚え書き」に残し、未署名のまま続ける（有料の証明書は開発者の決め）。
@@ -70,7 +70,7 @@
 - 前提の状態: CI のビルド（`release-ci-workflow`）は着地した。「リリース済み・活発」の実績（`/release` の数回の実行）はまだ 0 回＝SignPath Foundation への申請の条件が満たせない。着手は早くても `/release` の数回の後。
 - 崩れた前提／古くなった位置:
   - **「ビルドと zip の間に段を挟む」は `release.yml` だけでは書けない**。`release.yml` の段「zip を作る」は `tools/package.ps1 -Arch all` を 1 回呼び、その中で組み立て・同梱物の配置・zip・SHA256 までを一続きに行う。exe に署名してから zip を作るには、`tools/package.ps1` に「組み立てた後・zip の前」に外から手を入れられる口（組み立てと詰める段を分ける、または署名の段を呼ぶ口）が要る＝brief の Out of Boundary「配布スクリプトの中身」に触る。設計の段で境界を改める。
-  - 署名する exe は `areka.exe`・`shiori-host32-helper.exe` の 2 本（`tools/package.ps1` の zip の中身の一覧）。C4 の候補 `mcp-stdio-bridge` が Desktop 用の中継 exe を zip に足すと 3 本になる。
+  - 署名する exe は `areka.exe` と helper の `areka-shiori-host.x86.exe`・`areka-shiori-host.x64.exe`・`areka-shiori-host.arm64.exe` の 4 本（`tools/package.ps1` の zip の中身の一覧）。C4 の候補 `mcp-stdio-bridge` が Desktop 用の中継 exe を zip に足すと 5 本になる。
   - SHA256（`.sha256`）は署名後の zip から作られる＝`winget-manifest-submission` の `InstallerSha256` の手順は変わらない（brief の見込みどおり）。
   - `dist/README.txt` の「■ 既知の制限」の先頭が「areka.exe には署名がありません」。`winget-manifest-submission` が Smart App Control の 1 行をここへ足す予定＝本 spec はその両方を直す。
 - 触るファイル（並走の照合用）:
@@ -88,7 +88,7 @@
 - 前提の状態: **待ち**。リリースの実績はまだ 0 回（タグは `v0.0.1` だけ・`release.yml` は main で本番の走りをしていない）。SignPath Foundation の条件「リリース済み・活発」は、`/release` を何回か打った後に満たし始める。
 - 崩れた前提／古くなった位置:
   - C3 で `.github/workflows/release.yml` と `tools/package.ps1` は 1 行も変わっていない。棚卸㉑の指摘（段「zip を作る」は `tools/package.ps1 -Arch all` を 1 回呼ぶだけで、組み立てと詰める段の間に外から手を入れる口が無い）はそのまま。
-  - 署名の相手を数え直した: zip に入る実行ファイルは `tools/package.ps1` の `$ALLOWED_EXECUTABLES` の 3 つ＝`areka.exe`（x64 と arm64 で別の物）・`shiori-host32-helper.exe`（i686 の 1 つを両方の zip に入れる）・`ghost/emo2/ghost/master/pasta.dll`（i686）。自分で組む物は 3 つ（x64 の本体・arm64 の本体・helper）。
+  - 署名の相手を数え直した: zip に入る実行ファイルは `tools/package.ps1` の `$ALLOWED_EXECUTABLES` の 3 つ＝`areka.exe`（x64 と arm64 で別の物）・`areka-shiori-host.x86.exe`（i686 の 1 つを両方の zip に入れる）・`ghost/emo2/ghost/master/pasta.dll`（i686）。自分で組む物は 3 つ（x64 の本体・arm64 の本体・helper）。
   - `pasta.dll` は同梱のゴースト emo2 の物で、本 spec が署名する相手ではない見込み。Smart App Control は DLL の読み込みも止めうる（要確認）＝exe に署名しても、未署名の `pasta.dll` が残る。
   - C4 の候補 `mcp-stdio-bridge` が中継の exe を zip に足すと、自分で組む物が増える（x64・arm64）。
 - 触るファイル（並走の照合用）: 棚卸㉑のまま＝`.github/workflows/release.yml`・`tools/package.ps1`・`doc/SIGNING.md`（新規）・`README.md`・`dist/README.txt`（「■ 既知の制限」の「署名がありません」の行）。
@@ -110,5 +110,5 @@
 
 ## 2026-10-11 `mcp-stdio-bridge` の完了からの申し送り
 
-- zip に入る実行ファイルが 1 つ増えた。`tools/package.ps1` の `$ALLOWED_EXECUTABLES` は 4 つ＝`areka.exe`・`areka-mcp-bridge.exe`（Claude Desktop 用の中継・x64 と arm64 で別の物）・`shiori-host32-helper.exe`・`ghost/emo2/ghost/master/pasta.dll`。自分で組む物は 5 つ（x64 の本体と中継・arm64 の本体と中継・helper）。上の「署名の相手を数え直した」の 3 つ・3 つは、この行で読み替える。
+- zip に入る実行ファイルが 1 つ増えた。`tools/package.ps1` の `$ALLOWED_EXECUTABLES` は 4 つ＝`areka.exe`・`areka-mcp-bridge.exe`（Claude Desktop 用の中継・x64 と arm64 で別の物）・`areka-shiori-host.x86.exe`（i686 の 1 つ）・`ghost/emo2/ghost/master/pasta.dll`。自分で組む物は 5 つ（x64 の本体と中継・arm64 の本体と中継・helper）。上の「署名の相手を数え直した」の 3 つ・3 つは、この行で読み替える。
 - 中継は Claude Desktop が子プロセスとして起こす（利用者がダブルクリックする物ではない）。未署名の中継が Smart App Control などで止まると、Desktop の側では「areka の項目を始められなかった」としか見えない。署名の相手に必ず入れる。

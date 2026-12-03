@@ -1,6 +1,6 @@
 //! **InProcLibrary**: x64 SHIORI4 DLL のロードと生成入口（`shiori_factory`）解決を担う RAII 機構。
 //!
-//! helper 側の flat-C プロキシ（`crates/shiori-host32-helper/src/shiori_proxy.rs`）の x64/COM 版で、
+//! helper 側の flat-C プロキシ（`crates/areka-shiori-host/src/shiori_proxy.rs`）の x64/COM 版で、
 //! `shiori_factory`（`extern "system" fn(*mut *mut c_void) -> HRESULT`）1 本を解決し、そこから
 //! [`IShioriFactory`](shiori_abi::interface::IShioriFactory) を [`Interface::from_raw`] で興す。
 //!
@@ -41,13 +41,13 @@ use std::path::Path;
 
 use areka_kanade::ShioriBackend;
 use areka_parsers::package::ShioriMount;
-use shiori_abi::error::{SHIORI_E_PROPERTY_NOT_FOUND, SHIORI_E_UNKNOWN_TOKEN, SHIORI_S_PENDING};
-use shiori_abi::interface::{IShiori, IShioriFactory, IShioriHost, IShioriHost_Impl};
-use shiori_host32_host::{
+use areka_shiori_client::{
     Charset, CharsetPolicy, ExitKind, HelperStatus, Method, RequestError, RequestHeaders,
     ShioriError, ShutdownError, ValueReply, build_request, map_get_reply, parse_response,
     request_of,
 };
+use shiori_abi::error::{SHIORI_E_PROPERTY_NOT_FOUND, SHIORI_E_UNKNOWN_TOKEN, SHIORI_S_PENDING};
+use shiori_abi::interface::{IShiori, IShioriFactory, IShioriHost, IShioriHost_Impl};
 use tracing::{error, warn};
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows::Win32::System::Diagnostics::Debug::{

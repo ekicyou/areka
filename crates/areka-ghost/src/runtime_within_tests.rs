@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use areka_kanade::{CloseReason, ShioriBusy, ShioriCut, ShioriUnblock, WaitBudget};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use crate::test_support::{fake_options, run_bounded, shutdown_bounded, write_ghost};

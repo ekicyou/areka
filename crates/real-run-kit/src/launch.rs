@@ -47,7 +47,7 @@ pub struct RealRun {
     limits: Limits,
     env: Vec<(OsString, OsString)>,
     args: Vec<OsString>,
-    host32_helper: bool,
+    shiori_host: bool,
 }
 
 impl RealRun {
@@ -64,7 +64,7 @@ impl RealRun {
             limits: Limits::default(),
             env: Vec::new(),
             args: Vec::new(),
-            host32_helper: true,
+            shiori_host: true,
         }
     }
 
@@ -127,8 +127,8 @@ impl RealRun {
     }
 
     /// 子が areka でない（窓口自身の試験の偽の子）ときだけ使う。32bit の仲介を揃えない。
-    pub fn without_host32_helper(mut self) -> RealRun {
-        self.host32_helper = false;
+    pub fn without_shiori_host(mut self) -> RealRun {
+        self.shiori_host = false;
         self
     }
 
@@ -148,7 +148,7 @@ impl RealRun {
             exe.display()
         );
         let i686_target = i686_target(&exe);
-        if self.host32_helper {
+        if self.shiori_host {
             let helper = i686::HELPER;
             let beside = exe.parent().unwrap_or(Path::new("."));
             i686::ensure(
@@ -279,6 +279,7 @@ impl Staged<'_> {
     ) -> PathBuf {
         let spec = I686Spec {
             file_name,
+            dest_name: file_name,
             env_var,
             package,
         };

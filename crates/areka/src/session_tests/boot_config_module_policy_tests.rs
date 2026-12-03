@@ -12,15 +12,15 @@ use bevy_ecs::prelude::World;
 use std::path::PathBuf;
 
 fn helper() -> PathBuf {
-    PathBuf::from("C:/custom/exe-dir/shiori-host32-helper.exe")
+    PathBuf::from("C:/custom/exe-dir")
 }
 
 /// 「読む」なら補助のプロセスの結線（渡した helper のパスをそのまま持つ）、
 /// 「読まない」なら差し替え口（`Custom`）で、その閉包はつながる（`empty_connect`）。
 fn assert_wiring(policy: ModulePolicy, wiring: ShioriWiring) {
     match (policy, wiring) {
-        (ModulePolicy::Load, ShioriWiring::Helper { helper_exe, .. }) => {
-            assert_eq!(helper_exe, helper())
+        (ModulePolicy::Load, ShioriWiring::Helper { helper_dir, .. }) => {
+            assert_eq!(helper_dir, helper())
         }
         (ModulePolicy::Skip, ShioriWiring::Custom(connect)) => {
             assert!(
@@ -54,7 +54,7 @@ fn installed_source_follows_module_policy_for_each_root() {
             roots: areka_ghost::BasewareRoots::single(base.clone()),
             roots_origin: areka_session::roots::RootsOrigin::EnvVar,
             app_profile_dir: base.join("app-profile"),
-            helper_exe: helper(),
+            helper_dir: helper(),
             argv_session: false,
             current: boot_config::CurrentGhost {
                 cfg: cfg("A"),

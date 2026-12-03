@@ -1,0 +1,21 @@
+[package]
+name = "areka-shiori-testdll-v4"
+description = "SHIORI v4 test DLL (shiori4 Ghost) for the host-32 helper and the v4 round-trip tests"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # 試験用の DLL
+repository.workspace = true
+
+# cdylib は試験が読む shiori_v4.dll、rlib は試験が DLL の場所と名前を引く口。
+[lib]
+name = "shiori_v4"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shiori4 = { workspace = true }
+
+[dependencies.windows]
+workspace = true
+features = ["Win32_Foundation", "Win32_System_LibraryLoader"]

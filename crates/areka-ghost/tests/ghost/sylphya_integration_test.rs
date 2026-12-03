@@ -35,8 +35,8 @@ use areka_ghost::{
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::shiori_dir;
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use areka_sylphya::{AskerContext, DottedResolution, FlatResolution};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use crate::spine_e2e_test::{

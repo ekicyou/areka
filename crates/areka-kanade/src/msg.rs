@@ -11,9 +11,9 @@
 //! `thiserror`（[`ShioriFailure`] の導出）と、クレート内の語彙
 //! （[`crate::talk`]・[`crate::change`]・[`crate::online`]・[`crate::status`]・
 //! [`crate::sstp`]・[`crate::anchor_input`]・[`crate::request_origin`]・
-//! `schedule::resources::ResourceOutcome`）だけである。`shiori-host32-host`（`RequestError` 等）は一切 import しない
-//! ——[`ShioriFailure`] は host32 非依存の**再表現**（`String` 保持）であり
-//! `RequestError` の re-export ではない。host32 型は `shiori/real.rs` に
+//! `schedule::resources::ResourceOutcome`）だけである。`areka-shiori-client`（`RequestError` 等）は一切 import しない
+//! ——[`ShioriFailure`] は areka-shiori-client 非依存の**再表現**（`String` 保持）であり
+//! `RequestError` の re-export ではない。areka-shiori-client 型は `shiori/real.rs` に
 //! 封じ込め、この境界型は差し替え可能な mock/real の共通面となる。
 //!
 //! # GET／NOTIFY の型区別
@@ -437,7 +437,7 @@ impl ShioriOutcome {
     }
 }
 
-/// 呼出失敗の区別語彙（host32 非依存の再表現・thiserror）。
+/// 呼出失敗の区別語彙（areka-shiori-client 非依存の再表現・thiserror）。
 ///
 /// 既存4語彙（`Handshake`／`Timeout`／`Ipc`／`Shiori`）は輸送路の失敗を表す。shiori 側
 /// （`shiori/real.rs`: `RequestError` の境界写像 `map_error` と、接続・応答の失敗）と、actor の

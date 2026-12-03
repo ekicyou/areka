@@ -5,16 +5,11 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::MountError;
 use std::path::PathBuf;
 
-/// `default_helper_exe_path` はファイル名 `shiori-host32-helper.exe` で終わるパスを返す
-/// （実際の親ディレクトリは実行環境依存のため、構造のみを確認する）。
+/// `default_helper_dir` は起動した exe の本当の場所の親フォルダを返す。
 #[test]
-fn default_helper_exe_path_ends_with_expected_filename() {
-    let path = default_helper_exe_path();
-    assert_eq!(
-        path.file_name().and_then(|n| n.to_str()),
-        Some("shiori-host32-helper.exe"),
-        "helper exe path should end with the expected filename: {path:?}"
-    );
+fn default_helper_dir_is_the_parent_of_the_launched_exe() {
+    let expected = exe_location().and_then(std::path::Path::parent).unwrap();
+    assert_eq!(default_helper_dir(), expected);
 }
 
 /// `ghost_boot_options` は渡された `ghost_root`／置き場をそのまま `GhostBootOptions` へ写し、
@@ -74,15 +69,15 @@ fn other_mount_errors_are_not_classified_as_benign() {
 }
 
 fn helper() -> PathBuf {
-    PathBuf::from("C:/custom/exe-dir/shiori-host32-helper.exe")
+    PathBuf::from("C:/custom/exe-dir")
 }
 
 /// 「読む」なら補助のプロセスの結線（渡した helper のパスをそのまま持つ）、
 /// 「読まない」なら差し替え口（`Custom`）で、その閉包はつながる（`empty_connect`）。
 fn assert_wiring(policy: ModulePolicy, wiring: ShioriWiring) {
     match (policy, wiring) {
-        (ModulePolicy::Load, ShioriWiring::Helper { helper_exe, .. }) => {
-            assert_eq!(helper_exe, helper())
+        (ModulePolicy::Load, ShioriWiring::Helper { helper_dir, .. }) => {
+            assert_eq!(helper_dir, helper())
         }
         (ModulePolicy::Skip, ShioriWiring::Custom(connect)) => {
             assert!(

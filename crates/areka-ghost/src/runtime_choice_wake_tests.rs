@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use dola::time::testing::{at_ms, ms};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use crate::test_support::{fake_options, shutdown_bounded, write_ghost};

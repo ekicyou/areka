@@ -1,4 +1,4 @@
-use shiori_host32_host::ExitKind;
+use areka_shiori_client::ExitKind;
 
 use super::{
     LoopDriver, Progress, RecordedCall, ScriptedShioriBackend, SpineHarness, capture_logs,

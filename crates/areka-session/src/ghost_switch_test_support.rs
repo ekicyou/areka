@@ -26,13 +26,13 @@ use areka_ghost::{BasewareRoot, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, CloseReason, KanadeNotice};
 #[cfg(test)]
 use areka_kanade::{ShioriBackend, ShioriUnblock};
+use areka_shiori_client::ExitKind;
+#[cfg(test)]
+use areka_shiori_client::{HelperStatus, RequestError, ShutdownError};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 #[cfg(test)]
 use sample_ghost_kit::SampleRoot;
-use shiori_host32_host::ExitKind;
-#[cfg(test)]
-use shiori_host32_host::{HelperStatus, RequestError, ShutdownError};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 use wintf::ecs::Input;
@@ -368,7 +368,7 @@ impl SwitchRig {
                         boot_origin: origin,
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
-                    helper_exe: PathBuf::from("ghost_switch_test_support/使わない/helper.exe"),
+                    helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),
                     kanade_stop: notice_tx.clone(),
                     modules: crate::boot_request::ModulePolicy::Load,
                 }
@@ -504,7 +504,7 @@ impl SwitchRig {
             roots: areka_ghost::BasewareRoots::single(self.root.dir().to_path_buf()),
             roots_origin: crate::roots::RootsOrigin::EnvVar,
             app_profile_dir: self.app_dir(),
-            helper_exe: inputs.helper_exe.clone(),
+            helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
             current: CurrentGhost {
                 cfg,
@@ -753,7 +753,7 @@ pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: crate::roots::RootsOrigin::EnvVar,
         app_profile_dir: root.dir().join("profile"),
-        helper_exe: root.dir().join("helper.exe"),
+        helper_dir: root.dir().join("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

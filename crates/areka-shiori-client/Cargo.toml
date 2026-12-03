@@ -1,0 +1,48 @@
+[package]
+name = "areka-shiori-client"
+workspace = "../.."
+description = "host-32 x64/arm64 host-side transport (ProcessHost / ParentMessageWindow / send_request)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # areka 本体の部品・areka の中でしか意味を持たない
+repository.workspace = true
+
+[dependencies]
+areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
+encoding_rs = { workspace = true }
+wintf-winmsg-executor = { workspace = true }
+shiori4_host = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_System_DataExchange",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    # helper 孤児化防止（Job Object・KILL_ON_JOB_CLOSE）: 親プロセス終了で helper を
+    # OS 機構により確実に道連れにする（src/job.rs）。CreateJobObjectW は引数に
+    # SECURITY_ATTRIBUTES を持つため Win32_Security も要る。
+    "Win32_System_JobObjects",
+    "Win32_Security",
+    # helper の標準エラーの行を ANSI コードページで読む（MultiByteToWideChar(CP_ACP)・process_host.rs）。
+    "Win32_Globalization",
+    # 受信窓が問い合わせの締め切りを今の時刻と比べる（GetTickCount64・host_inbox.rs）。
+    "Win32_System_SystemInformation",
+]
+
+[dev-dependencies]
+# host のテストが記録（件数・レベル・`event` の欄）を観測するための workspace path dep
+# （11 crate と同形・本体の `[dependencies]` には置かない）。
+log-capture-kit = { path = "../log-capture-kit" }
+# 試験のプロセスの中で helper を回し、試験用の v4 DLL を読ませる（tests/v4_inproc.rs）。
+areka-shiori-host = { path = "../areka-shiori-host" }
+areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
+# 試験のプロセスの中で、helper の送りのスレッドが `run` の後に残らないことをスレッドの一覧で見る。
+windows = { workspace = true, features = [
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }

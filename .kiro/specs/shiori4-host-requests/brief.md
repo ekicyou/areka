@@ -1,6 +1,6 @@
 # Brief: shiori4-host-requests
 
-> 起票: 2026-11-29（棚卸㊻で `shiori4-api` から分割）。`shiori4-api` の 3 本の直列の 2 本目＝① `shiori4-api` → ② この spec → ③ `shiori4-com-retire`。中身は `.kiro/specs/shiori4-api/brief.md` から移したもので、SHIORI4 の正本・3 者会談の合意・開発者の決定はそちらを参照する。区分 C。版は v0.2.0。
+> 起票: 2026-11-29（棚卸㊻で `shiori4-api` から分割）。`shiori4-api` の 3 本の直列の 2 本目＝① `shiori4-api` → ② この spec → ③ `shiori4-com-retire`。中身は `.kiro/specs/completed/shiori4-api/brief.md` から移したもので、SHIORI4 の正本・3 者会談の合意・開発者の決定はそちらを参照する。区分 C。版は v0.2.0。
 
 ## Problem
 SHIORI からベースウェアへ問い合わせる口（プロパティの読み書き・台本の再生・イベントの依頼）は本番のどこにもつながっていない。① `shiori4-api` で v4 の helper と IPC の札が入れば、helper からの問い合わせ・post・log は親まで届くが、それに答える本体の受け側と、post の `SEND` を待たせる列がまだ無い。

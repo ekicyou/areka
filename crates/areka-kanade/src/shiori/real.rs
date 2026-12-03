@@ -1,7 +1,7 @@
 //! real shiori アクター: 既存 SHIORI 出口 API
-//! （`shiori-host32-host` の [`Shiori3Client`]）を専有スレッドで包む。
+//! （`areka-shiori-client` の [`Shiori3Client`]）を専有スレッドで包む。
 //!
-//! **本ファイルは areka-kanade 内で host32 型（[`Shiori3Client`] / [`RequestError`] /
+//! **本ファイルは areka-kanade 内で areka-shiori-client 型（[`Shiori3Client`] / [`RequestError`] /
 //! [`ParentMessageWindow`] / [`HelperLifecycle`]）を import してよい唯一の場所である**。
 //! 呼出結果と区別失敗語彙は既存 API の戻り値をそのまま機械的に
 //! 写像して [`ShioriOutcome`] へ載せる（status 判定・区別語彙の再実装をしない）。
@@ -24,9 +24,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use areka_actor::{ActorHandle, spawn_actor};
-use shiori_host32_host::{
-    CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, ParentMessageWindow, RequestError,
-    RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
+use areka_shiori_client::{
+    CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
+    RequestError, RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
@@ -34,9 +34,9 @@ use crate::msg::{KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg
 use crate::request_origin::{OriginWire, RequestOrigin, read_response_level};
 use crate::schedule::resources::is_allowed_resource_id;
 
-/// Reference の欠番の印（線の層の定義をそのまま再輸出する）。host32 の名前を運行表（`schedule/events.rs`）と
+/// Reference の欠番の印（線の層の定義をそのまま再輸出する）。areka-shiori-client の名前を運行表（`schedule/events.rs`）と
 /// kanade の殻（`actor.rs`）が直接 import しないよう、境界の内側の名前として出す（`OnTranslate` の Reference1）。
-pub use shiori_host32_host::shiori3::ABSENT_REFERENCE;
+pub use areka_shiori_client::shiori3::ABSENT_REFERENCE;
 
 /// 接続済み SHIORI 一式（`!Send` 資材はスレッド内で connect が生成する）。
 ///
@@ -58,6 +58,8 @@ pub struct ShioriConnection {
     /// 読み込みの直後に結線が確かめて決めた SHIORI の版（接続と同寿命・要求のたびに確かめ
     /// 直さない）。読み直しは新しい接続を作るので前の版は残らない。
     pub version: ShioriVersion,
+    /// SHIORI からの札の受信窓（宣言順の drop で最後に落ちる＝他の持ち物より長生きする。置き換えるときは最後尾を守る）。
+    pub host_inbox: Option<HostInbox>,
 }
 
 /// `ShioriMsg` dispatch の背後にある呼出面（本番＝[`ShioriConnection`]・テスト＝scripted fake）。
@@ -68,7 +70,7 @@ pub trait ShioriBackend {
     /// 応答を要するイベント（GET）。`Ok(Some)`＝Value・`Ok(None)`＝204・`Err`＝失敗。
     ///
     /// `status` は `ExecutionStatus::render()` 済みの wire 値（`None`＝`Status` ヘッダ行なし）。
-    /// 語彙は kanade が所有し、backend は解釈せず host32 へそのまま転記する。
+    /// 語彙は kanade が所有し、backend は解釈せず areka-shiori-client へそのまま転記する。
     fn get(
         &mut self,
         id: &str,
@@ -78,7 +80,7 @@ pub trait ShioriBackend {
     /// 片道イベント（NOTIFY）。`Ok(())`＝完了・`Err`＝失敗。
     ///
     /// `status` は GET と同じく render 済みの wire 値（`None`＝ヘッダ行なし）——backend は解釈せず
-    /// host32 へそのまま転記する。
+    /// areka-shiori-client へそのまま転記する。
     fn notify(
         &mut self,
         id: &str,
@@ -133,7 +135,7 @@ pub trait ShioriBackend {
 /// backend の保守周期（手空きを検出する受信待ちの上限）。
 ///
 /// 値の根拠: backend が外から見て応答可能でいるために要する保守の間隔の、現状で最も厳しい
-/// 要求は host32 backend の「資材を所有するスレッドが 5 秒以上処理を止めると OS が応答なしと
+/// 要求は areka-shiori-client backend の「資材を所有するスレッドが 5 秒以上処理を止めると OS が応答なしと
 /// 判定しうる」である。その 1/10 を取り、負荷やスケジューラの遅れに対する余裕と、速い決定論
 /// テストの上限（4 倍＝2 秒・全体 5 秒以内）を同時に満たす。往復の所要には影響しない（inbox
 /// 到達は送信で即起きる）。正常時の手空きはログを出さないので、この周期を短くしてもログは
@@ -235,9 +237,9 @@ impl ShioriBackend for ShioriConnection {
 
 /// [`RequestError`] を区別語彙を保った [`ShioriFailure`] へ**機械的に写像**する純関数。
 ///
-/// host32 の status 分類（`map_send_error`／`map_get_result`）は再実装せず、戻り値の variant を
+/// areka-shiori-client の status 分類（`map_send_error`／`map_get_result`）は再実装せず、戻り値の variant を
 /// そのまま写す。詳細文字列は各エラーの [`std::fmt::Display`] を carry する
-/// （host32 型は境界を跨がない——`String` へ落とす）。
+/// （areka-shiori-client 型は境界を跨がない——`String` へ落とす）。
 ///
 /// - [`RequestError::Handshake`] → [`ShioriFailure::Handshake`]（接続確立失敗）
 /// - [`RequestError::Timeout`] → [`ShioriFailure::Timeout`]（wire timeout）
@@ -252,7 +254,7 @@ fn map_error(err: RequestError) -> ShioriFailure {
     }
 }
 
-/// 4 つのヘッダの文字列を入れ物へ詰める（host32 の型はこのファイルの中だけで使う）。
+/// 4 つのヘッダの文字列を入れ物へ詰める（areka-shiori-client の型はこのファイルの中だけで使う）。
 fn headers_of(wire: &OriginWire) -> RequestHeaders<'_> {
     RequestHeaders {
         security_level: wire.security_level,

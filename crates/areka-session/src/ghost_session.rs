@@ -352,7 +352,7 @@ pub struct GhostBootInputs {
     /// 起動の結線の入力（ゴーストの根・バルーンの根・SHIORI の結線・時計の種類・記憶の置き場）。
     pub wiring: areka_runtime::RuntimeInputs,
     /// fallback（`LogSink`）の起動が使う 32bit SHIORI helper のパス。
-    pub helper_exe: PathBuf,
+    pub helper_dir: PathBuf,
     /// 停止通知の送出端の写し（結線あり・fallback の両方の起動へ渡る）。
     pub kanade_stop: Sender<KanadeNotice>,
     /// SHIORI の読み方の指定（結線ありの起動・倒れ先の両方がこの値で SHIORI を決める）。
@@ -360,12 +360,12 @@ pub struct GhostBootInputs {
 }
 
 impl GhostBootInputs {
-    /// 本番の値: SHIORI は `shiori_wiring_for(modules, …)`（読むなら `Helper { helper_exe }`）・時計は `Real` 既定・
+    /// 本番の値: SHIORI は `shiori_wiring_for(modules, …)`（読むなら `Helper { helper_dir }`）・時計は `Real` 既定・
     /// 根は構成入力のもの・起動の由来と記憶の置き場は呼び手が渡したもの（本番は起動の文脈の置き場・
     /// テストは本物の環境で置き場を決めない）。
     pub fn production(
         cfg: &ConfigInputs,
-        helper_exe: PathBuf,
+        helper_dir: PathBuf,
         kanade_stop: Sender<KanadeNotice>,
         boot_origin: BootOrigin,
         app_profile_dir: Option<PathBuf>,
@@ -375,12 +375,12 @@ impl GhostBootInputs {
             wiring: areka_runtime::RuntimeInputs {
                 ghost_root: cfg.ghost_root.clone(),
                 balloon_root: cfg.balloon_root.clone(),
-                shiori: crate::boot_config::shiori_wiring_for(modules, helper_exe.clone()),
+                shiori: crate::boot_config::shiori_wiring_for(modules, helper_dir.clone()),
                 ticker: areka_ghost::TickerMode::Real(Default::default()),
                 app_profile_dir,
                 boot_origin,
             },
-            helper_exe,
+            helper_dir,
             kanade_stop,
             modules,
         }
@@ -448,7 +448,7 @@ pub fn boot_ghost(
 ) -> GhostSession {
     let GhostBootInputs {
         wiring,
-        helper_exe,
+        helper_dir,
         kanade_stop,
         modules,
     } = inputs;
@@ -478,7 +478,7 @@ pub fn boot_ghost(
     // `warn!` の上で `None` として骨格起動を継続する。それ以外の予期しない失敗（読取不能・shell 不在等）は
     // `error!`（分類は `is_benign_boot_error`）。
     let ghost_options =
-        ghost_boot_options(ghost_root.clone(), helper_exe, app_profile_dir, modules);
+        ghost_boot_options(ghost_root.clone(), helper_dir, app_profile_dir, modules);
     // 停止通知の送出端つきで起動する（SHIORI の失敗で kanade が止まったら終了相へ届く）。
     // 倒れ先も起動のシェルでマウントする。
     let runtime = match areka_ghost::boot_with_balloon(
@@ -547,7 +547,7 @@ pub fn boot_ghost_strict(
     // helper のパスは fallback の腕だけが使う（厳格な入口は fallback を持たない）。
     let GhostBootInputs {
         wiring,
-        helper_exe: _,
+        helper_dir: _,
         kanade_stop,
         modules: _,
     } = inputs;

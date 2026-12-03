@@ -5,8 +5,8 @@
 //! スクリプトの中身ではなく「Value か 204 のいずれかで運行が完走する」ことを検証する。
 //!
 //! # env-gate
-//! `HOST32_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip（`return`・CI 必須ゲート
-//! にしない）。この env 名・skip の語法は `crates/shiori-host32-host/tests/shiori_request_e2e.rs`
+//! `AREKA_SHIORI_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip（`return`・CI 必須ゲート
+//! にしない）。この env 名・skip の語法は `crates/areka-shiori-client/tests/shiori_request_e2e.rs`
 //! （`request_e2e_real_pasta_optional`）／`shiori_load_e2e.rs`（`load_e2e_real_pasta_optional`）と
 //! 同じ。env 設定済みだが DLL 不在なら明示 fail（silent skip を認めない）。
 //!
@@ -25,29 +25,32 @@ use areka_kanade::{
     CloseReason, KanadeConfig, KanadeMsg, ShioriBackend, ShioriConnection, spawn_kanade,
     spawn_shiori_actor,
 };
-use shiori_host32_host::process_host::LOAD_ACK_TIMEOUT;
-use shiori_host32_host::{Charset, CharsetNegotiator, HelperLifecycle, ParentMessageWindow, spawn};
-use shiori_host32_ipc::MsgTag;
+use areka_shiori_client::process_host::LOAD_ACK_TIMEOUT;
+use areka_shiori_client::{
+    Charset, CharsetNegotiator, HelperLifecycle, ParentMessageWindow, spawn,
+};
+use areka_shiori_host_ipc::MsgTag;
+use areka_shiori_host_ipc::frames::LoadAck;
 
 use super::common::{DEFAULT_TIMEOUT, QuitPolicy, join_bounded, spawn_mock_sakura};
 
 /// HELLO 受領の上限時間（既存 E2E の `HANDSHAKE_TIMEOUT` と同値）。
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// helper exe（事前ビルドした i686 バイナリ）のパスを解決する。env `HOST32_HELPER_EXE` 最優先 →
-/// ワークスペース `target/i686-pc-windows-msvc/{debug,release}/shiori-host32-helper.exe`。
+/// helper exe（事前ビルドした i686 バイナリ）のパスを解決する。env `AREKA_SHIORI_HOST_EXE` 最優先 →
+/// ワークスペース `target/i686-pc-windows-msvc/{debug,release}/areka-shiori-host.exe`。
 /// いずれも不在なら `Err(String)`（connect 失敗として ShioriDown へ写る）。
 ///
 /// 同じ探し方の写しが他のクレートにある（`crates/areka-ghost/tests/ghost/common.rs`・
-/// `crates/shiori-host32-host/tests/` の 5 本・`crates/pilot/examples/shiori-host-32/main.rs`）。
+/// `crates/areka-shiori-client/tests/` の 5 本・`crates/pilot/examples/shiori-host-32/main.rs`）。
 fn resolve_helper_exe() -> Result<PathBuf, String> {
-    if let Ok(explicit) = std::env::var("HOST32_HELPER_EXE") {
+    if let Ok(explicit) = std::env::var("AREKA_SHIORI_HOST_EXE") {
         let p = PathBuf::from(&explicit);
         if p.is_file() {
             return Ok(p);
         }
         return Err(format!(
-            "HOST32_HELPER_EXE={explicit:?} が指すファイルが存在しません（i686 helper を先にビルド）"
+            "AREKA_SHIORI_HOST_EXE={explicit:?} が指すファイルが存在しません（i686 helper を先にビルド）"
         ));
     }
 
@@ -60,27 +63,28 @@ fn resolve_helper_exe() -> Result<PathBuf, String> {
     let target_base = workspace_root.join("target").join("i686-pc-windows-msvc");
 
     for profile in ["debug", "release"] {
-        let candidate = target_base.join(profile).join("shiori-host32-helper.exe");
+        let candidate = target_base.join(profile).join("areka-shiori-host.exe");
         if candidate.is_file() {
             return Ok(candidate);
         }
     }
 
     Err(format!(
-        "i686 helper exe が見つかりません（探索先: {}\\{{debug,release}}\\shiori-host32-helper.exe）。\
+        "i686 helper exe が見つかりません（探索先: {}\\{{debug,release}}\\areka-shiori-host.exe）。\
          PowerShell で先に i686 helper をビルドしてください: \
-         cargo build -p shiori-host32-helper --target i686-pc-windows-msvc",
+         cargo build -p areka-shiori-host --target i686-pc-windows-msvc",
         target_base.display()
     ))
 }
 
 /// 実 helper への接続手順（spawn→HELLO pump→LOAD）を実行し接続済み [`ShioriConnection`] を返す。
 ///
-/// 手順は既存 host32 E2E（`shiori_request_e2e::request_e2e_real_pasta_optional`）と同じ:
+/// 手順は既存 areka-shiori-client E2E（`shiori_request_e2e::request_e2e_real_pasta_optional`）と同じ:
 /// 1. `ParentMessageWindow::create()` で親 message-only 窓を生成。
 /// 2. `spawn(helper_exe, load_dir, shiori_name, parent_hwnd)` で i686 helper を起動。
 /// 3. `pump_until_hello_or(HANDSHAKE_TIMEOUT)` で HELLO 受領を観測。
-/// 4. `send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)` で LOAD を先行発行し ack `[1]` を確認。
+/// 4. `send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)` で LOAD を先行発行し、ack が従来の口（`[1]`）か
+///    v3 互換の口（`[3]`・UTF-8 固定）であることを確認。
 ///
 /// いずれかの段で失敗すれば `Err(String)`（ShioriDown へ写る）。成功時は `Box<dyn ShioriBackend>`
 /// （実体は `ShioriConnection`）を返す。`HelperLifecycle` の drop で子プロセスが片付く。
@@ -113,26 +117,30 @@ fn connect_real_helper(
     let load_ack = window
         .send_request(MsgTag::Load, &[], LOAD_ACK_TIMEOUT)
         .map_err(|e| format!("LOAD の send_request が失敗（ack 未達）: {e}"))?;
-    if load_ack != vec![1u8] {
-        return Err(format!(
-            "実 pasta の LOAD が成功 ack [1] を返さなかった（proxy 未確立）: {load_ack:?}"
-        ));
-    }
+    let forced_utf8 = match LoadAck::from_frame(&load_ack) {
+        Ok(LoadAck::Legacy) => false,
+        Ok(LoadAck::V3Compat) => true,
+        _ => {
+            return Err(format!(
+                "実 pasta の LOAD が 3.0 で話せる ack（[1]・[3]）を返さなかった: {load_ack:?}"
+            ));
+        }
+    };
 
     Ok(Box::new(ShioriConnection {
         window,
         helper: HelperLifecycle::new(helper),
-        // 採取フィクスチャ側も本番の接続手続き（`areka-ghost` の `shiori_wiring`）と同じ初期値を
-        // 置く（UTF-8 始まり・強制なし）。以後の文字コードは相手の応答の `Charset` ヘッダ次第で、
-        // ヘッダが無いか `UTF-8` を名乗る限り UTF-8 のまま変わらない。
-        negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
-        version: shiori_host32_host::ShioriVersion::Shiori3,
+        // UTF-8 始まり。従来の口では以後の文字コードは相手の応答の `Charset` ヘッダ次第で、
+        // ヘッダが無いか `UTF-8` を名乗る限り UTF-8 のまま変わらない。v3 互換の口は UTF-8 に固定。
+        negotiator: CharsetNegotiator::new(Charset::UTF_8, forced_utf8),
+        version: areka_shiori_client::ShioriVersion::Shiori3,
+        host_inbox: None,
     }))
 }
 
 /// env-gate 実 helper 追験。
 ///
-/// `HOST32_PASTA_DLL` 未設定なら silent skip（`shiori_request_e2e::request_e2e_real_pasta_optional`
+/// `AREKA_SHIORI_PASTA_DLL` 未設定なら silent skip（`shiori_request_e2e::request_e2e_real_pasta_optional`
 /// と同じ任意 gate）。設定時は実 32bit helper＋実 pasta 越しに real shiori アクター経由で
 /// 起動→毎秒 Tick 数回→close の運行完走を追験する。
 ///
@@ -148,9 +156,9 @@ fn connect_real_helper(
 /// 期限付き（ハングしない）。
 #[test]
 fn real_helper_boot_pump_close_completes() {
-    let Ok(pasta_dll) = std::env::var("HOST32_PASTA_DLL") else {
+    let Ok(pasta_dll) = std::env::var("AREKA_SHIORI_PASTA_DLL") else {
         eprintln!(
-            "HOST32_PASTA_DLL 未設定のため実 helper 追験を skip（任意 gate・Req 7.4）。\
+            "AREKA_SHIORI_PASTA_DLL 未設定のため実 helper 追験を skip（任意 gate・Req 7.4）。\
              実 pasta 越しの運行完走を追験するには env に pasta DLL のフルパスを設定してください。"
         );
         return;
@@ -159,7 +167,7 @@ fn real_helper_boot_pump_close_completes() {
     let dll_path = PathBuf::from(&pasta_dll);
     assert!(
         dll_path.is_file(),
-        "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
+        "AREKA_SHIORI_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
 
     // helper 不在は connect 失敗（ShioriDown）へ倒さず、追験の前提として明示 fail させる。
@@ -167,11 +175,11 @@ fn real_helper_boot_pump_close_completes() {
 
     let load_dir = dll_path
         .parent()
-        .expect("HOST32_PASTA_DLL に親 dir がない")
+        .expect("AREKA_SHIORI_PASTA_DLL に親 dir がない")
         .to_path_buf();
     let shiori_name = dll_path
         .file_name()
-        .expect("HOST32_PASTA_DLL にファイル名がない")
+        .expect("AREKA_SHIORI_PASTA_DLL にファイル名がない")
         .to_string_lossy()
         .into_owned();
 

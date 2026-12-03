@@ -1,21 +1,21 @@
 //! env ゲート実 pasta 追験。
 //!
 //! 実 32bit helper＋実 pasta（emo2）DLL 越しに、ghost 結線層の `boot`
-//! （`ShioriWiring::Helper`・`TickerMode::Real`）から起動〜正規終了までの一周が
-//! 実運行として完走することを、`HOST32_PASTA_DLL` env が設定されている場合のみ
+//! （`ShioriWiring::Custom(real_connect(..))`・`TickerMode::Real`）から起動〜正規終了までの一周が
+//! 実運行として完走することを、`AREKA_SHIORI_PASTA_DLL` env が設定されている場合のみ
 //! 追験する（常時 `cargo test --workspace`（x64）緑化の前提とせず、x86/i686 成果物への常時依存を課さない
 //! opt-in gate）。
 //!
-//! # env-gate（既存 host32 E2E／`crates/areka-kanade/tests/kanade/real_helper_test.rs` の慣行の踏襲）
-//! `HOST32_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip（`return`）。
+//! # env-gate（既存 areka-shiori-client E2E／`crates/areka-kanade/tests/kanade/real_helper_test.rs` の慣行の踏襲）
+//! `AREKA_SHIORI_PASTA_DLL`（pasta DLL のフルパス）が未設定なら silent skip（`return`）。
 //! 設定済みだが DLL 不在なら明示 fail（silent skip を認めない）。helper exe は
-//! `HOST32_HELPER_EXE` 優先→ワークスペース
-//! `target/i686-pc-windows-msvc/{debug,release}/shiori-host32-helper.exe` 探索。
+//! `AREKA_SHIORI_HOST_EXE` 優先→ワークスペース
+//! `target/i686-pc-windows-msvc/{debug,release}/areka-shiori-host.exe` 探索。
 //!
 //! # フィクスチャ（`tests/real_pasta_online.rs` と同じ形）
 //! pasta は辞書（`dic/`）・`scripts/`・`pasta.toml` を `ghost/master` から読むので、DLL 単体の
 //! フィクスチャでは応答できない。検体 `emo2` の使い捨ての複製（`sample-ghost-kit`・起動記録の
-//! 無い新品）を根にし、その `ghost/master/pasta.dll` を `HOST32_PASTA_DLL` で上書きする。
+//! 無い新品）を根にし、その `ghost/master/pasta.dll` を `AREKA_SHIORI_PASTA_DLL` で上書きする。
 //!
 //! # 検証水準
 //! 応答スクリプトの内容は実ブレイン依存ゆえ照合しない（完走のみ）。OnBoot 一周で `RecordingSink` に
@@ -25,13 +25,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use areka_ghost::shiori_wiring::real_connect;
 use areka_ghost::ticker::TickerConfig;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_parsers::charset::DefaultEncoding;
+use areka_parsers::package;
 use areka_sakura::contract::TalkCue;
+use areka_shiori_client::RejectingHostSink;
 use sample_ghost_kit::SampleRoot;
 
-use crate::common::{resolve_helper_exe, run_bounded_shutdown};
+use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::spine_e2e_test::RecordingSink;
 
 /// OnBoot 一周が sink へ何らかの発火を記録するまでの有界待機上限（実プロセス・実
@@ -70,19 +73,19 @@ pub(crate) fn wait_for_a_cue(
 
 /// env ゲート実 pasta 追験。
 ///
-/// `HOST32_PASTA_DLL` 未設定なら silent skip（CI 必須ゲートにしない）。設定時は
+/// `AREKA_SHIORI_PASTA_DLL` 未設定なら silent skip（CI 必須ゲートにしない）。設定時は
 /// 実 32bit helper＋実 pasta 越しに ghost 結線層の `boot`〜`shutdown` 一周を追験する。
 #[test]
 fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
-    // --- env `HOST32_PASTA_DLL` 未設定＝任意 gate ゆえ silent skip（既存 host32 E2E／
+    // --- env `AREKA_SHIORI_PASTA_DLL` 未設定＝任意 gate ゆえ silent skip（既存 areka-shiori-client E2E／
     //     kanade 自身の real_helper_test.rs と同じ語法）---
     // 空・空白だけの値は未設定と同じに skip する（snapshot_capture_test と同じ扱い）。
-    let Some(pasta_dll) = std::env::var("HOST32_PASTA_DLL")
+    let Some(pasta_dll) = std::env::var("AREKA_SHIORI_PASTA_DLL")
         .ok()
         .filter(|v| !v.trim().is_empty())
     else {
         eprintln!(
-            "HOST32_PASTA_DLL 未設定（または空）のため実 pasta 追験を skip（任意 gate・要件 8.1/8.4）。\
+            "AREKA_SHIORI_PASTA_DLL 未設定（または空）のため実 pasta 追験を skip（任意 gate・要件 8.1/8.4）。\
              実ブレイン越しの起動一周を追験するには env に pasta DLL のフルパスを設定してください。"
         );
         return;
@@ -92,11 +95,11 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
     let dll_path = PathBuf::from(&pasta_dll);
     assert!(
         dll_path.is_file(),
-        "HOST32_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
+        "AREKA_SHIORI_PASTA_DLL={pasta_dll:?} が指す DLL が存在しません（指定 DLL 不在は明示 fail）"
     );
 
     // helper 不在も接続失敗（ShioriDown）へ倒さず、追験の前提として明示 fail させる。
-    let helper_exe = resolve_helper_exe().expect("i686 helper exe の解決に失敗");
+    let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
 
     // 起動記録の無い新品の emo2（辞書込み）に、指定の DLL を持ち込む。
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -105,7 +108,10 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
         &dll_path,
         root.join("ghost").join("master").join("pasta.dll"),
     )
-    .expect("HOST32_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
+    .expect("AREKA_SHIORI_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
+
+    let mount = package::resolve_with_shell(&root, DefaultEncoding::Ansi, None)
+        .expect("emo2 の複製は実マウント解決を通るはず（boot 内部と同じ契約）");
 
     let surface_sink = RecordingSink::new();
     let text_sink = RecordingSink::new();
@@ -116,7 +122,12 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
         strict_judges: None,
         ghost_root: root,
         default_encoding: DefaultEncoding::Ansi,
-        shiori: ShioriWiring::Helper { helper_exe },
+        shiori: ShioriWiring::Custom(Box::new(real_connect(
+            helpers,
+            mount.shiori,
+            DefaultEncoding::Ansi,
+            Arc::new(RejectingHostSink),
+        ))),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

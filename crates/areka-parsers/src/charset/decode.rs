@@ -28,7 +28,7 @@ pub fn decode(bytes: &[u8], default: DefaultEncoding) -> String {
     let enc = match declared {
         Some(name) => match encoding_rs::Encoding::for_label(name.as_bytes()) {
             // UTF-16 の 2 種と replacement は `charset,` の行と同じ字に読めず全体が壊れるので、
-            // 解けないラベルと同じに扱う（`shiori-host32-host` の charset と同じ判定）。
+            // 解けないラベルと同じに扱う（`areka-shiori-client` の charset と同じ判定）。
             Some(enc) if enc.output_encoding() == enc => enc,
             _ => {
                 tracing::warn!(

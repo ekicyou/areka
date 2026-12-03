@@ -8,7 +8,7 @@
 //! - UNLOAD は `ShutdownError::ExitTimeout` を返すが、これは**代用**である。本番の
 //!   `request_clean_shutdown` は UNLOAD の最中に終わらせられると
 //!   `ShutdownError::Unload(SendError::Ipc(IpcError::Timeout))` を返し（ack の後なら `status()` が
-//!   `Exited` で `Ok`）、`ExitTimeout` にはならない。areka は `shiori-host32-ipc` に依存せず
+//!   `Exited` で `Ok`）、`ExitTimeout` にはならない。areka は `areka-shiori-host-ipc` に依存せず
 //!   `IpcError` を作れないので、作れる `ShutdownError` の値を使う。kanade は降ろし中の `Err` を
 //!   種類に依らず同じ道（`unload_failed` の `error!` → `Stopped`）で扱うので、踏む道は本番と同じ。
 //!
@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 use areka_kanade::ShioriUnblock;
-use shiori_host32_host::{RequestError, ShutdownError};
+use areka_shiori_client::{RequestError, ShutdownError};
 
 use super::{SPIN_WAIT, ScriptedShioriBackendBuilder, ScriptedShioriHandle};
 

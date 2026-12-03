@@ -139,7 +139,7 @@ fn boot_context() -> BootContext {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: PathBuf::from("skins/profile"),
-        helper_exe: PathBuf::from("skins/helper.exe"),
+        helper_dir: PathBuf::from("skins/helper"),
         argv_session: true,
         current: CurrentGhost {
             cfg: ConfigInputs {

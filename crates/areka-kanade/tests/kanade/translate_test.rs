@@ -11,7 +11,7 @@
 //! 始めた台詞はテストが TalkDone を送るまで再生中のまま（「再生中」の規則で入力が処理される）。
 //!
 //! 見出しは、kanade が SHIORI へ渡す呼出（GET・ID・Reference・Status）までをこの層で
-//! 見て、線の見出しは本物の組み立て（`shiori_host32_host::build_request`）に同じ呼出を通して比べる。
+//! 見て、線の見出しは本物の組み立て（`areka_shiori_client::build_request`）に同じ呼出を通して比べる。
 //! 本番の線の層（`shiori::real` の `handle_call` → `Shiori3Client::get` → `build_request`）は ID で
 //! 分岐しないので、同じ形の呼出からは同じ見出しが出る。
 
@@ -29,7 +29,7 @@ use areka_kanade::{
     ShioriOutcome, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams, events,
     spawn_kanade_translating,
 };
-use shiori_host32_host::{Charset, Method, RequestHeaders, ShioriRequest, build_request};
+use areka_shiori_client::{Charset, Method, RequestHeaders, ShioriRequest, build_request};
 
 use super::common::{
     CallMethod, DEFAULT_TIMEOUT, RecordedCall, command_tag, expected_call, expected_translate,

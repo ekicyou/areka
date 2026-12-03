@@ -403,7 +403,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **状態**: `implemented`
 - **テーマ**: 空（`[]`）
 - **優先度**: `""`
-- **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request`
+- **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request`
   （ヘッダを書き出す文が並ぶ）。`Status` の実行状態の語彙は
   `areka-P0-status-execution-states` が所有する。
 - **共通 `note`**:
@@ -412,7 +412,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
   ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
   失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-  根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
   ```
 
 ---
@@ -426,7 +426,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   出どころから `local`／`external` を選んで送るようにした（下の共通 `note` は調査時点の文面）。
 - **テーマ**: 空（`[]`）
 - **優先度**: `D2`（仮置き）
-- **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request`。
+- **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request`。
   `Charset` の担当は `areka-P0-charset-canon`。`SecurityLevel` の値は
   `crates/areka-kanade/src/request_origin.rs` の `RequestOrigin` が決める（担当は
   `areka-P0-script-security-level`）。
@@ -439,7 +439,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   ログ: 固定値であること自体を知らせるログは 1 行も出ない。値は分岐せずそのまま書き出されるので、
   「選べなかった」という判断がコードの中に存在しない。文字の変換に失敗したときだけ、応答を読む側が
   読み取り失敗として扱い、そこで初めて明示的なエラーになる。
-  根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request（Charset は 1 値のみを持つ
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request（Charset は 1 値のみを持つ
   型から書き出し、SecurityLevel は local の文字列を直接書き出す）。
   ```
 
@@ -458,7 +458,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   送る `degraded`）。この 3 行には下の共通 `note` は当たらず、各行の `note` を書き直した。
 - **テーマ**: 空（`[]`）
 - **優先度**: `D2`（仮置き）
-- **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request` と
+- **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request` と
   `parse_response`。
 - **共通 `note`**:
 
@@ -468,7 +468,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
   名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
   リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-  根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
   大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
   SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
   crates 以下のソースに 1 件も無い）。
@@ -489,8 +489,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **状態**: `implemented`
 - **テーマ**: 空（`[]`）
 - **優先度**: `""`
-- **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `parse_response` と
-  `parse_status_code`、および `crates/shiori-host32-host/src/client.rs` の `map_get_result`。
+- **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `parse_response` と
+  `parse_status_code`、および `crates/areka-shiori-client/src/client.rs` の `map_get_result`。
 - **共通 `note`**:
 
   ```
@@ -499,8 +499,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
   返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
   ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-  根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-  3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+  根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+  3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
   ```
 
 ---
@@ -589,7 +589,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **状態**: `degraded`
 - **テーマ**: 空（`[]`）
 - **優先度**: `E1`（仮置き）
-- **判断の根拠の場所**: `crates/shiori-host32-helper/src/shiori_proxy.rs` の `ShioriByteProxy::load`
+- **判断の根拠の場所**: `crates/areka-shiori-host/src/shiori_proxy.rs` の `ShioriByteProxy::load`
   （絶対パスで読み込み、正典の 4 つの入口 `loadu`・`load`・`unload`・`request` を全て名前で引く。
   初期化の入口は `choose_init_entry` が `loadu` を優先して 1 つ選び、入口ごとのパスの渡し方と表せない
   字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。SAORI・MAKOTO の語は
@@ -616,7 +616,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
   「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
   粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。
-  根拠の場所: crates/shiori-host32-helper/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
+  根拠の場所: crates/areka-shiori-host/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
   読み込み、4 つの入口を名前で引く。入口の選択は choose_init_entry、入口ごとのパスの渡し方と表せない
   字の警告は init_bytes）と ShioriByteProxy::request。
   ```
@@ -684,9 +684,9 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - 正典のリソース 159 件の名前は `crates/areka-sylphya/src/vocab/shiori_resource.rs` に登記済み。
   ただしこの表を読んでいるのはテストだけである。
 - リクエストのヘッダを組み立てる場所と、応答を読む場所が
-  `crates/shiori-host32-host/src/shiori3.rs` にある（`build_request`・`parse_response`）。
+  `crates/areka-shiori-client/src/shiori3.rs` にある（`build_request`・`parse_response`）。
 - 32bit の SHIORI DLL を読み込んで呼ぶ助け手が
-  `crates/shiori-host32-helper/src/shiori_proxy.rs` にある（`ShioriByteProxy`）。
+  `crates/areka-shiori-host/src/shiori_proxy.rs` にある（`ShioriByteProxy`）。
 - ゴーストが `\q` の選択肢 ID に `On` で始まる名前を書けば、その名前は逐語のまま送出される
   （索引の前置きの⑵）。ベースウェアが場面を見て自分から発火するのとは別の経路である。
 

@@ -8,13 +8,14 @@
     target/package/areka-{版}-{arch}.zip         配布物（{版} は Cargo.toml の [workspace.package] version）
     target/package/areka-{版}-{arch}.zip.sha256  「SHA256（16 進 64 字）・空白 2 つ・zip のファイル名」の 1 行
                                                   （sha256sum -c でそのまま検証できる形）
-    {arch} は CPU 種別で x64 と arm64（-Arch で選ぶ・既定は x64）。補助 exe と pasta.dll は arm64 の zip でも
-    32 ビット（i686）のまま。CI はこの 2 つの名前をこの置き場から拾う。
+    {arch} は CPU 種別で x64 と arm64（-Arch で選ぶ・既定は x64）。補助 exe は x86・x64・arm64 の 3 つ
+    （areka-shiori-host.{x86,x64,arm64}.exe）をどちらの zip にも入れる。pasta.dll はどちらの zip でも
+    32 ビット（i686）のまま。arm64 の補助 exe は起こさず機械種別だけを確かめる。CI はこの 2 つの名前をこの置き場から拾う。
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
 
   段は名前つきで直列に回す:
-    前提の確認 → ターゲット導入 → ビルド（i686 の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
+    前提の確認 → ターゲット導入 → ビルド（3 つの arch の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
     → ライセンス検査 → 謝辞の生成 → 検体の展開
     → CPU 種別ごとに「組み立て → 圧縮 → 中身の判定 → SHA256」
     → （-Check のとき）短いパスへ展開 → 起動 → 番犬 → 記録の判定 → 後片付け
@@ -46,7 +47,7 @@
     SCRIPT_VERSION                  本スクリプトの版（BUILD-INFO.txt の script= に書く）
     OUT_DIR              = target/package  cargo の --target-dir・stage・zip・.sha256・-Check の既定の展開先（check-*）の置き場
     ARCHS                           CPU 種別ごとのビルドのターゲットと機械種別（x64・arm64）
-    HELPER_TARGET／HELPER_MACHINE   補助 exe と pasta.dll のターゲットと機械種別（i686・0x014c）
+    HELPERS                         補助 exe の arch ごとのターゲットと機械種別と zip の中の名前（x86・x64・arm64。pasta.dll は x86 の機械種別）
     REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  後片付けで展開した木を消す再試行の回数と間隔（秒）
     SMOKE_EXIT_MS        = 10000    -Check の有界の自動終了（ミリ秒・-SmokeExitMs で上書き）
     WATCHDOG_MARGIN_SEC  = 60       自動終了の予定から番犬が子を止めるまでの猶予（秒）
@@ -61,7 +62,7 @@
 .PARAMETER Arch
   作る CPU 種別。x64・arm64・all（両方）のどれか。既定は x64。
   他の値は何もビルドせずに終了コード 3（受け付ける値を印字する）。
-  arm64 を作るには Visual Studio の ARM64 の道具（ARM64_VS_COMPONENT）が要る。無ければ終了コード 3。
+  arm64 の補助 exe はどの値でも建てるので、Visual Studio の ARM64 の道具（ARM64_VS_COMPONENT）が常に要る。無ければ終了コード 3。
 
 .PARAMETER Check
   zip を組んだあと、x64 の zip を展開して areka.exe を有界で起動し、記録を判定する。窓を出すので CI では付けない。
@@ -132,9 +133,13 @@ $ARCHS = [ordered]@{
     x64   = @{ Target = 'x86_64-pc-windows-msvc'; Machine = 0x8664 }
     arm64 = @{ Target = 'aarch64-pc-windows-msvc'; Machine = 0xAA64 }
 }
-# 補助 exe と pasta.dll は CPU 種別に依らず 32 ビット
-$HELPER_TARGET        = 'i686-pc-windows-msvc'
-$HELPER_MACHINE       = 0x014c
+# 補助 exe は 3 つの arch を全部、どの CPU 種別の zip にも入れる（名前は Name の列）。pasta.dll は x86
+$HELPERS = [ordered]@{
+    x86   = @{ Target = 'i686-pc-windows-msvc'; Machine = 0x014c; Name = 'areka-shiori-host.x86.exe' }
+    x64   = @{ Target = 'x86_64-pc-windows-msvc'; Machine = 0x8664; Name = 'areka-shiori-host.x64.exe' }
+    arm64 = @{ Target = 'aarch64-pc-windows-msvc'; Machine = 0xAA64; Name = 'areka-shiori-host.arm64.exe' }
+}
+$HELPER_NAMES         = @($HELPERS.Values | ForEach-Object Name)
 $REMOVE_RETRY         = 5
 $REMOVE_RETRY_WAIT_SEC = 1
 $SMOKE_EXIT_MS        = 10000   # 2026-09-26 実測: 挨拶はゲートから約 2.1 秒（release・展開直後の初回起動）。余裕 5 倍
@@ -144,7 +149,7 @@ $EXPAND_DIR_MAX_CHARS = 160
 $ARM64_VS_COMPONENT   = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $VSWHERE_PATH         = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\Installer\vswhere.exe"
 $DLL_DENY_PREFIXES    = @('vcruntime', 'msvcp', 'msvcr', 'api-ms-win-crt-', 'ucrtbase', 'concrt')
-$ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe', 'shiori-host32-helper.exe', 'ghost/emo2/ghost/master/pasta.dll')
+$ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + 'ghost/emo2/ghost/master/pasta.dll'
 $LOG_MARKER_SMOKE_GATE     = 'smoke 自動 close ゲート有効'          # crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV の info!
 $LOG_MARKER_WINDOWS        = '本物のゴースト窓を開きました'          # crates/areka-session/src/ghost_session.rs
 $LOG_MARKER_FAULTS         = @('SHIORI が動かなくなりました', 'event="connect_failed"', 'event="helper_exited"')
@@ -356,14 +361,14 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
         $names = @($map.Keys | Sort-Object)
 
         # 1. 必須の項目
-        foreach ($r in @('areka.exe', 'areka-mcp-bridge.exe', 'shiori-host32-helper.exe', 'ghost/emo2/ghost/master/descript.txt', 'ghost/emo2/install.txt',
+        foreach ($r in @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + @('ghost/emo2/ghost/master/descript.txt', 'ghost/emo2/install.txt',
                 'balloon/emo2-kakukaku/descript.txt', 'balloon/StayseeBalloon/descript.txt', 'balloon/areka-balloon/descript.txt',
                 'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt')) {
             if (-not $map.ContainsKey($r)) { $bad.Add("1 required entry missing: $r") }
         }
         # 2. 最上位・ghost/ 直下・balloon/ 直下の許可表
         $allowed = @{
-            ''         = @('areka.exe', 'areka-mcp-bridge.exe', 'shiori-host32-helper.exe', 'ghost', 'balloon', 'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt')
+            ''         = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + @('ghost', 'balloon', 'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt')
             'ghost/'   = @('emo2')
             'balloon/' = @('emo2-kakukaku', 'StayseeBalloon', 'areka-balloon')
         }
@@ -375,12 +380,14 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
         # 3. 起動記録
         $prof = @($names | Where-Object { $_ -match '(^|/)profile/' })
         if ($prof.Count) { $bad.Add("3 $($prof.Count) entries contain profile/ (first: $($prof[0]))") }
-        # 4. 実行ファイルと DLL は許可表の 4 本だけ
+        # 4. 実行ファイルと DLL は許可表の 6 本だけ
         $execs = @($names | Where-Object { $_ -match '\.(exe|dll)$' })
         $execs | Where-Object { $ALLOWED_EXECUTABLES -cnotcontains $_ } | ForEach-Object { $bad.Add("4 executable not in the allow list: $_") }
         $ALLOWED_EXECUTABLES | Where-Object { $execs -cnotcontains $_ } | ForEach-Object { $bad.Add("4 executable missing: $_") }
         # 5. PE の機種・6. 依存 DLL（本体・中継・helper だけ）
-        $machines = [ordered]@{ 'areka.exe' = $ARCHS[$Arch].Machine; 'areka-mcp-bridge.exe' = $ARCHS[$Arch].Machine; 'shiori-host32-helper.exe' = $HELPER_MACHINE; 'ghost/emo2/ghost/master/pasta.dll' = $HELPER_MACHINE }
+        $machines = [ordered]@{ 'areka.exe' = $ARCHS[$Arch].Machine; 'areka-mcp-bridge.exe' = $ARCHS[$Arch].Machine }
+        foreach ($h in $HELPERS.Keys) { $machines[$HELPERS[$h].Name] = $HELPERS[$h].Machine }
+        $machines['ghost/emo2/ghost/master/pasta.dll'] = $HELPERS['x86'].Machine
         $guiExes = @('areka.exe', 'areka-mcp-bridge.exe')   # 窓の作りを判定する exe（helper と pasta.dll は入れない）
         foreach ($n in $machines.Keys) {
             if (-not $map.ContainsKey($n)) { continue }   # 無いことは 1／4 が言う
@@ -532,15 +539,13 @@ Step 'preflight' {
     $null = cargo deny --version 2>&1
     if ($LASTEXITCODE) { Exit-Script $EXIT_BAD_ARGS 'cargo deny not found (install with: cargo install cargo-deny --version 0.20.2 --locked)' }
     if (-not (Test-Path -LiteralPath 'Cargo.lock')) { Exit-Script $EXIT_BAD_ARGS 'Cargo.lock not found (restore the tracked Cargo.lock from git)' }
-    # arm64 のリンクに要る VS の部品（rustup のターゲットは欠けても後の段で足すので、ここでは見ない）
-    if ($script:BuildArchs -ccontains 'arm64') {
-        # vswhere.exe は PATH に載らないので固定の置き場を先に見る
-        $vswhere = if (Test-Path -LiteralPath $VSWHERE_PATH -PathType Leaf) { $VSWHERE_PATH }
-                   else { Get-Command vswhere -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
-        if (-not $vswhere) { Exit-Script $EXIT_BAD_ARGS "vswhere.exe not found (searched: $VSWHERE_PATH and PATH; install Visual Studio or Build Tools)" }
-        $vs = & $vswhere -latest -products '*' -requires $ARM64_VS_COMPONENT -property installationPath 2>$null
-        if ($LASTEXITCODE -or -not $vs) { Exit-Script $EXIT_BAD_ARGS "VS component for arm64 linking not found (add $ARM64_VS_COMPONENT in VS Installer; vswhere: $vswhere)" }
-    }
+    # arm64 のリンクに要る VS の部品（arm64 の補助 exe を -Arch に依らず建てるので常に見る。rustup のターゲットは欠けても後の段で足す）
+    # vswhere.exe は PATH に載らないので固定の置き場を先に見る
+    $vswhere = if (Test-Path -LiteralPath $VSWHERE_PATH -PathType Leaf) { $VSWHERE_PATH }
+               else { Get-Command vswhere -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
+    if (-not $vswhere) { Exit-Script $EXIT_BAD_ARGS "vswhere.exe not found (searched: $VSWHERE_PATH and PATH; install Visual Studio or Build Tools)" }
+    $vs = & $vswhere -latest -products '*' -requires $ARM64_VS_COMPONENT -property installationPath 2>$null
+    if ($LASTEXITCODE -or -not $vs) { Exit-Script $EXIT_BAD_ARGS "VS component for arm64 linking not found (add $ARM64_VS_COMPONENT in VS Installer; vswhere: $vswhere)" }
 
     # 版（正本は Cargo.toml の [workspace.package] version。areka パッケージ経由で読む）。3 で止まる検査の最後
     try { $script:Version = Get-ArekaVersion }
@@ -557,16 +562,15 @@ Step 'preflight' {
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty, version $script:Version, arch $($script:BuildArchs -join ', ')"
 }
 
-$I686 = $HELPER_TARGET
-$script:HelperExe = "$OUT_DIR/$I686/release/shiori-host32-helper.exe"
+# cargo の出力は接尾辞なしの名前。組み立てで接尾辞つきの名前へ写す
+$script:HelperExes = [ordered]@{}
+foreach ($h in $HELPERS.Keys) { $script:HelperExes[$h] = "$OUT_DIR/$($HELPERS[$h].Target)/release/areka-shiori-host.exe" }
 $script:Notices = "$OUT_DIR/THIRD-PARTY-NOTICES.md"
 # 開発者のシェルの値に継ぎ足さない（-C target-cpu=native 等が混ざると開発機でしか動かない exe になる）
 $script:RustFlags = '-C target-feature=+crt-static'
 
-Step 'add i686 target' { rustup target add $I686 }
-# arm64 のターゲットは作るときだけ足す（-Arch x64 では道具の無い機械でも止まらない）
-if ($script:BuildArchs -ccontains 'arm64') {
-    Step 'add arm64 target' { rustup target add $ARCHS['arm64'].Target }
+foreach ($t in @($HELPERS.Values | ForEach-Object Target) + @($ARCHS.Values | ForEach-Object Target) | Sort-Object -Unique) {
+    Step "add $t target" { rustup target add $t }
 }
 
 # RUSTFLAGS を置き換え、CARGO_ENCODED_RUSTFLAGS・CARGO_BUILD_RUSTFLAGS を外す（在ると cargo が RUSTFLAGS を無視する）。
@@ -574,7 +578,10 @@ if ($script:BuildArchs -ccontains 'arm64') {
 Set-EnvTemp 'RUSTFLAGS' $script:RustFlags
 Set-EnvTemp 'CARGO_ENCODED_RUSTFLAGS' $null
 Set-EnvTemp 'CARGO_BUILD_RUSTFLAGS' $null
-Step 'build i686 helper' { cargo build --locked --release -p shiori-host32-helper --target $I686 --target-dir $OUT_DIR }
+foreach ($h in $HELPERS.Keys) {
+    $t = $HELPERS[$h].Target
+    Step "build $h helper" { cargo build --locked --release -p areka-shiori-host --target $t --target-dir $OUT_DIR }
+}
 foreach ($a in $script:BuildArchs) {
     $t = $ARCHS[$a].Target
     Step "build $a areka" { cargo build --locked --release -p areka -p areka-mcp-bridge --target $t --target-dir $OUT_DIR }
@@ -582,8 +589,9 @@ foreach ($a in $script:BuildArchs) {
 Restore-Env
 
 Step 'check static linking' {
-    # 作った exe 全部（helper＋作る CPU 種別の本体と中継）と、期待する機械種別
-    $exes = [ordered]@{ $script:HelperExe = $HELPER_MACHINE }
+    # 作った exe 全部（3 つの helper＋作る CPU 種別の本体と中継）と、期待する機械種別。arm64 の helper は起こさず機械種別だけ
+    $exes = [ordered]@{}
+    foreach ($h in $HELPERS.Keys) { $exes[$script:HelperExes[$h]] = $HELPERS[$h].Machine }
     foreach ($a in $script:BuildArchs) {
         foreach ($n in @('areka.exe', 'areka-mcp-bridge.exe')) { $exes["$OUT_DIR/$($ARCHS[$a].Target)/release/$n"] = $ARCHS[$a].Machine }
     }
@@ -601,10 +609,10 @@ Step 'check static linking' {
 
 Step 'license check' { Invoke-Utf8Step cargo @('deny', '--locked', 'check', 'licenses') }
 
-# -Arch に依らず全ターゲット（ARCHS の行＋helper）で 1 回。どの CPU 種別の zip にも同じ物を入れる
+# -Arch に依らず全ターゲット（ARCHS の行＋HELPERS の行）で 1 回。どの CPU 種別の zip にも同じ物を入れる
 Step 'generate third-party notices' {
     if (Test-Path -LiteralPath $script:Notices) { Remove-Item -LiteralPath $script:Notices -Force }
-    $targets = @($ARCHS.Values | ForEach-Object Target) + $HELPER_TARGET | ForEach-Object { '--target', $_ }
+    $targets = @($ARCHS.Values | ForEach-Object Target) + @($HELPERS.Values | ForEach-Object Target) | Sort-Object -Unique | ForEach-Object { '--target', $_ }
     Invoke-Utf8Step cargo (@('about', 'generate', '--locked', '--workspace') + $targets + @('about.hbs', '-o', $script:Notices))
     if ($LASTEXITCODE) { return }
     if (-not (Test-Path -LiteralPath $script:Notices)) { throw "third-party notices output missing: $script:Notices" }
@@ -626,7 +634,7 @@ foreach ($a in $script:BuildArchs) {
         # 配布物の 11 項目だけ（完了 alpha-package の設計「zip の中身」に以後の spec が足した分を含む。写す元が無ければ Copy-Item が throw）。areka.exe と areka-mcp-bridge.exe だけ CPU 種別ごと
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka.exe" -Destination $stage
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka-mcp-bridge.exe" -Destination $stage
-        Copy-Item -LiteralPath $script:HelperExe -Destination $stage
+        foreach ($h in $HELPERS.Keys) { Copy-Item -LiteralPath $script:HelperExes[$h] -Destination "$stage/$($HELPERS[$h].Name)" }
         Copy-Item -LiteralPath $script:GhostDir -Destination "$stage/ghost/emo2" -Recurse
         Copy-Item -LiteralPath $script:KakukakuDir -Destination "$stage/balloon/emo2-kakukaku" -Recurse
         Copy-Item -LiteralPath $script:StayseeDir -Destination "$stage/balloon/StayseeBalloon" -Recurse

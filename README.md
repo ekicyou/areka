@@ -17,7 +17,7 @@
 **areka** は「伺か」のベースウェアです。[ukadoc](https://ssp.shillest.net/ukadoc/manual/) を正典として、SSP の代わりに既存のゴースト・シェル・バルーンを動かすことを目指しています。
 
 - 描画は Windows.UI.Composition（WUC）＋ Direct2D ＋ DirectWrite で、透過窓と、透明な所のクリックを下のアプリへ通す動きを GPU 合成のまま実現しています。
-- 32 ビットの SHIORI（`shiori.dll` など）は、32 ビットの補助 exe（`shiori-host32-helper.exe`）の中で動かします。本体は 64 ビット（x64・arm64）です。
+- 32 ビットの SHIORI（`shiori.dll` など）は、32 ビットの補助 exe（`areka-shiori-host.x86.exe`）の中で動かします。補助 exe は `areka.exe` の隣に x86・x64・arm64 の 3 つが接尾辞つきで並びます。本体は 64 ビット（x64・arm64）です。
 - 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）です。
 - 将来は、areka ならではの表現（縦書きのタイプライター・シェルの中のバルーンなど）を使う旗艦ゴースト **ぱすたさん** も入れる予定です（まだ作れていません。構想は [doc/pasta-profile.md](doc/pasta-profile.md)）。
 
@@ -99,7 +99,7 @@ pwsh -NoProfile -File tools/package.ps1 -Check     # 組んだ zip を展開し�
 | エンジン | 役割 | 主なクレート |
 | --- | --- | --- |
 | ⓪ ghost | ゴーストの起動と各エンジンの結線・ゴーストの目録 | `areka-ghost` |
-| ① shiori | SHIORI との通信（32 ビットの DLL は補助 exe 越し） | `shiori-abi`・`shiori-host32-*` |
+| ① shiori | SHIORI との通信（32 ビットの DLL は補助 exe 越し） | `shiori-abi`・`areka-shiori-*` |
 | ② parsers | さくらスクリプトと `descript.txt`・`surfaces.txt` などの読み取り | `areka-parsers` |
 | ③ kanade | 起動・会話・終了の進行（いつ・何を SHIORI に尋ねるか） | `areka-kanade` |
 | ④ sakura | SHIORI が返したさくらスクリプトを時刻つきの台本へ変換して再生 | `areka-sakura` |

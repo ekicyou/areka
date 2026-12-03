@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use areka_actor::ActorHandle;
 use areka_kanade::{KanadeMsg, ShioriBackend, ShioriConnection, ShioriMsg, spawn_shiori_actor};
-use shiori_host32_host::process_host::spawn_command;
-use shiori_host32_host::{Charset, CharsetNegotiator, HelperLifecycle, ParentMessageWindow};
+use areka_shiori_client::process_host::spawn_command;
+use areka_shiori_client::{Charset, CharsetNegotiator, HelperLifecycle, ParentMessageWindow};
 
 /// connect が HWND を返すまでの待ちの上限。
 const HWND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -51,7 +51,8 @@ pub fn spawn_window_actor() -> WindowActor {
             helper: HelperLifecycle::new(handle),
             // テスト用の既定値（UTF-8・強制なし。stand-in は通信しないので値は結果に影響しない）。
             negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
-            version: shiori_host32_host::ShioriVersion::Shiori3,
+            version: areka_shiori_client::ShioriVersion::Shiori3,
+            host_inbox: None,
         }))
     };
 

@@ -11,12 +11,13 @@
 //! さらに本ファイルの各テストは同じ窓の内側で必ず 1 件の `charset_initial`（info）を
 //! 観測するので、「警告 0 件」の主張には毎回その陽性対照が同居している。
 
-use std::path::PathBuf;
+use std::sync::Arc;
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::ShioriMount;
+use areka_shiori_client::helper_select::HelperSet;
+use areka_shiori_client::{Charset, CharsetPolicy, HostRequestSink, RejectingHostSink};
 use log_capture_kit::CapturedEvent;
-use shiori_host32_host::{Charset, CharsetPolicy};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -41,12 +42,16 @@ fn build_shiori_mount(
     crate::test_support::shiori_mount("ghost-shiori-wiring-charset", &descript)
 }
 
-/// 実在しない helper 実行ファイルのパス（`shiori_wiring.rs` の既存テストと同じ手口）。
+/// helper の置き場なし（`shiori_wiring.rs` の既存テストと同じ手口）。
 ///
 /// 本ファイルの接続テストはクロージャを呼ばないので実際には使われないが、万一呼ばれても
-/// 実プロセスが起動しないことを綴りで示しておく。
-fn unreachable_helper_exe() -> PathBuf {
-    PathBuf::from(r"Z:\definitely\does\not\exist\helper.exe")
+/// 選び分けで止まり実プロセスが起動しない。
+fn no_helpers() -> HelperSet {
+    HelperSet::explicit(None, None, None)
+}
+
+fn rejecting_sink() -> Arc<dyn HostRequestSink> {
+    Arc::new(RejectingHostSink)
 }
 
 /// 捕捉列から「語彙フィールド `event` が `name`・レベルが `level`・宛先が `ghost-boot`」の
@@ -300,7 +305,12 @@ fn real_connect_decides_the_initial_charset_before_returning_the_closure() {
 
     let events = capture_events(|| {
         // クロージャを束縛せずに捨てる＝接続手続きは 1 段も走らない（窓生成も spawn も無し）。
-        let _ = real_connect(unreachable_helper_exe(), shiori, DefaultEncoding::Ansi);
+        let _ = real_connect(
+            no_helpers(),
+            shiori,
+            DefaultEncoding::Ansi,
+            rejecting_sink(),
+        );
     });
 
     let (charset, source) = expect_single_initial(&events);
@@ -323,11 +333,17 @@ fn every_connect_derives_the_initial_value_again_and_inherits_nothing() {
 
     let events = capture_events(|| {
         let _ = real_connect(
-            unreachable_helper_exe(),
+            no_helpers(),
             shiori.clone(),
             DefaultEncoding::Ansi,
+            rejecting_sink(),
         );
-        let _ = real_connect(unreachable_helper_exe(), shiori, DefaultEncoding::Utf8);
+        let _ = real_connect(
+            no_helpers(),
+            shiori,
+            DefaultEncoding::Utf8,
+            rejecting_sink(),
+        );
     });
 
     let hits = boot_events(&events, "charset_initial", Level::INFO);
@@ -362,9 +378,9 @@ fn every_connect_derives_the_initial_value_again_and_inherits_nothing() {
 /// 接続が成立した後だけで、決定論テストからは到達できないため。そこで本番ファイルの本文
 /// そのものを判定材料にし、交渉状態を**組み立てている箇所が 1 つだけ**であることを数える。
 ///
-/// 唯一の組立点は初期値を決める関数の末尾であり、接続の値へは決まった値を渡すだけである。
-/// 接続のところで暫定の値を作り直す形へ戻すと組立点が 2 つになって
-/// 赤になる。関数の本文はコメントも含めて検査するので、説明の側では組立の綴りを書かない
+/// 組立点は初期値を決める関数の末尾と、shiori4 の口の UTF-8 固定の値を作る関数の 2 つだけで、
+/// 従来の口の接続の値へは決まった値を渡すだけである。接続のところで暫定の値を作り直す形へ戻すと
+/// 組立点が 3 つになって赤になる。関数の本文はコメントも含めて検査するので、説明の側では組立の綴りを書かない
 /// （書くと赤になる——検査を緩めるのではなく説明の方を言い換えること）。
 #[test]
 fn the_connection_receives_the_already_decided_negotiator() {
@@ -372,9 +388,16 @@ fn the_connection_receives_the_already_decided_negotiator() {
 
     assert_eq!(
         SOURCE.matches("CharsetNegotiator::new").count(),
+        2,
+        "交渉状態の組立点は初期値を決める関数と UTF-8 固定の 2 か所だけのはず\
+         （接続のところで作り直すと 3 になる）"
+    );
+    assert_eq!(
+        SOURCE
+            .matches("CharsetNegotiator::new(Charset::UTF_8, true)")
+            .count(),
         1,
-        "交渉状態の組立点は初期値を決める関数の 1 か所だけのはず\
-         （接続のところで作り直すと 2 になる・要件 2.7／5.2）"
+        "2 つ目は UTF-8 の強制"
     );
     // 接続の値がフィールド短縮記法で受け取ることは固定しない: 意味の変わらない書き換え（`negotiator: negotiator,`）で
     // 赤になる一方、決定をクロージャの内側へ移す退化は上の出現数と

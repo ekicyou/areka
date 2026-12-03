@@ -90,7 +90,7 @@ fn rig(label: &str) -> Rig {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: temp.path().join("profile"),
-        helper_exe: temp.path().join("helper.exe"),
+        helper_dir: temp.path().join("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

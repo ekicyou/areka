@@ -12,7 +12,7 @@
   - `dola`: `validate/rules.rs` 11・`validate/mod.rs` 3・`runtime/timeline_manager/mod.rs` 2・`runtime/loop_controller/tests.rs` 2・`runtime/{subscription_manager,instance_manager}/mod.rs`・`runtime/{conflict_resolver,facade}.rs`・`compile/resolve.rs:284`（`too_many_arguments`）各 1
   - `areka-emo-compose`: `plan.rs:363`（`collapsible_if`）・`composer_tests.rs` 2・`golden_tests_test_support.rs`・`golden_tests_surface1000_bind_tests.rs`・`blit_transparent_alpha_tests.rs`
   - `areka-kanade`: `shiori/real.rs`・`schedule/user_break_tests.rs`・`actor_raise_reply_tests.rs`
-  - `shiori-host32-host`: `tests/lifecycle_cyclic_e2e.rs` 4・`tests/lifecycle_kill_e2e.rs` 2
+  - `areka-shiori-client`: `tests/lifecycle_cyclic_e2e.rs` 4・`tests/lifecycle_kill_e2e.rs` 2
   - `shiori-abi`: `ergonomic.rs`
   - `areka`（上流が赤で止まるため上の実測には出ない。`--no-deps` の別の実測で約 19）: `app_exit.rs`・`boot_config.rs`・`emo2_boot/*`（`frame/wiring.rs:168` ほか）・`ghost_session.rs`・`input_events/balloon.rs`・`placement/*`（`config.rs:165`・`follow/window_move.rs:452`・`spawn.rs:719/732`・`persist.rs:287`・`transition_diag.rs:768`）・`update/procedure.rs`
 - `tools/test-all.ps1` に clippy の段は無い（全体の門は fmt と全テスト）。だから赤でも誰も止まらない。
@@ -85,14 +85,14 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 ## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
 `cargo clippy` は走らせていない（共通の決まり）。git の履歴からの数え。
 - **前提の変化**: 段 1 のファイルと `areka-sakura` の 2 ファイル（`src/drive.rs` 655・`src/compile_arm_tests.rs` 928）は棚卸㉜から動いていない（d374f901 からの差分で 0）。✅ `shell-scale-linkage` が着地し、v0.1.0 の残りのウェーブの spec は `balloon-communicatebox` になった。✅ `test-roots-under-target`（11-01）は入口の差し替えだけで着地し、一時の根の例外表の直しは新しい `temp-path-exceptions-to-target`（11-01 起票・「`clippy-199-lints` の着地の後」）へ回った。
-- **触るファイル**: 段 1＝`crates/dola/src/validate/{mod,rules}.rs`・`compile/resolve.rs`・`runtime/{conflict_resolver,facade}.rs`・`runtime/{timeline_manager,subscription_manager,instance_manager}/mod.rs`・`runtime/loop_controller/tests.rs`・`crates/shiori-host32-host/tests/lifecycle_{cyclic,kill}_e2e.rs`（段 1 に入れるなら `areka-sakura` の上の 2 ファイル）。段 2＝棚卸㉜のまま（`areka-emo-compose`・`areka-emo-present` のテスト 5 本・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-sakura`・`areka` と `shiori-host32-host/src/`）。
+- **触るファイル**: 段 1＝`crates/dola/src/validate/{mod,rules}.rs`・`compile/resolve.rs`・`runtime/{conflict_resolver,facade}.rs`・`runtime/{timeline_manager,subscription_manager,instance_manager}/mod.rs`・`runtime/loop_controller/tests.rs`・`crates/areka-shiori-client/tests/lifecycle_{cyclic,kill}_e2e.rs`（段 1 に入れるなら `areka-sakura` の上の 2 ファイル）。段 2＝棚卸㉜のまま（`areka-emo-compose`・`areka-emo-present` のテスト 5 本・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-sakura`・`areka` と `areka-shiori-client/src/`）。
 - **規模**: 丸ごと 1 本なら 14〜20、段 1 だけなら 3〜5、`areka-sakura` を入れて 4〜6。最初のタスクで測り直す。
 - **先に要るもの**: 働きの上では無し。人や外の待ち・静かな机・長い走行・前後の全体テストの比べ・依存の追加・1 本だけの席は要らない。
 - **`balloon-communicatebox` との重なり**: 丸ごと 1 本は重なりうる（段 2 の `areka` の `emo2_boot/*`・`consumer_ledger*.rs` は誰も workspace の clippy に掛けていない）。段 1（`areka-sakura` を入れても）は 0。
-- **`temp-path-exceptions-to-target` との重なり**: 段 1 の `shiori-host32-host/tests/lifecycle_{cyclic,kill}_e2e.rs` は向こうの例外表のファイル＝段 1 を切っても同じウェーブに置けない。向こうの待ちはファイルの重なりだけで、働きの上の依存ではない（順はどちらが先でもよい・向こうの後に続く spec は無い）。
+- **`temp-path-exceptions-to-target` との重なり**: 段 1 の `areka-shiori-client/tests/lifecycle_{cyclic,kill}_e2e.rs` は向こうの例外表のファイル＝段 1 を切っても同じウェーブに置けない。向こうの待ちはファイルの重なりだけで、働きの上の依存ではない（順はどちらが先でもよい・向こうの後に続く spec は無い）。
 - **優先度の区分**: C のまま。
 - **要件定義のモデル**: Opus のまま。
-- **分割の案**: 段 1 を別の 1 本（たとえば `clippy-dola-host32-tests`）に切れば、v0.1.0 のウェーブの空き席に入れられる（棚卸㉛で開発者に尋ねた・答え待ち）。`areka-sakura` の 2 ファイルは `range-choice-tag`（`compile.rs`）・`talk-fast-forward`（`drive.rs`）と同じウェーブでなければ段 1 に入れてよい。残りは v0.1.0 の後。
+- **分割の案**: 段 1 を別の 1 本（たとえば `clippy-dola-shiori-tests`）に切れば、v0.1.0 のウェーブの空き席に入れられる（棚卸㉛で開発者に尋ねた・答え待ち）。`areka-sakura` の 2 ファイルは `range-choice-tag`（`compile.rs`）・`talk-fast-forward`（`drive.rs`）と同じウェーブでなければ段 1 に入れてよい。残りは v0.1.0 の後。
 - **見つけた穴・古くなった記述**: 本文の「`areka` 約 19」は古い（実数は数倍の見込み・棚卸㉓）。`shiori-abi` は `shiori4-api`（未完了）が消すので受け持たない。v0.1.0 の後の見直し `audit-dola`・`audit-shiori-host32`・`audit-parsers-sakura` が段 1 と `areka-sakura` の分を持つ＝先に済ませれば見直しの差分が小さくなる。
 
 ## 2026-11-13 `audit-dola` の記録（要件 9.4）: dola の分は済んだ
@@ -103,10 +103,10 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
   - lib test の 2 件: `runtime/loop_controller/tests.rs` の `manual_range_contains`（1 件は `contains` へ直し、1 件はテストごと消えた）。
 - 着地の後は `cargo clippy -p dola --all-targets --no-deps -- -D warnings` が警告 0。上の 10-07・10-31・11-01 の申し送りの「`dola` の 21 件」もこれで済み。
 
-## 2026-11-14 `audit-shiori-host32` の記録: shiori-host32 の分は済んだ
+## 2026-11-14 `audit-shiori-host32` の記録: areka-shiori-* の分は済んだ
 
-- `shiori-host32-host/tests/lifecycle_{cyclic,kill}_e2e.rs` の `clippy::drop_non_drop` の 3 件（Drop を持たない `Shiori3Client` を `drop` していた・借りは最後に使った所で終わる）は `audit-shiori-host32` が `drop(client)` を消して直した。実測の「cyclic 4・kill 2」の残りは、同 spec のほかの直しで先に消えていた。この spec は shiori-host32 を直し直さなくてよい。
-- 着地の後は `cargo clippy -p shiori-host32-host -p shiori-host32-ipc --all-targets` と i686 の `cargo clippy -p shiori-host32-helper -p shiori-host32-ipc -p shiori-host32-testdll -p shiori-host32-testdll-loadu --all-targets --target i686-pc-windows-msvc` がどちらも警告 0。
+- `areka-shiori-client/tests/lifecycle_{cyclic,kill}_e2e.rs` の `clippy::drop_non_drop` の 3 件（Drop を持たない `Shiori3Client` を `drop` していた・借りは最後に使った所で終わる）は `audit-shiori-host32` が `drop(client)` を消して直した。実測の「cyclic 4・kill 2」の残りは、同 spec のほかの直しで先に消えていた。この spec は areka-shiori-* を直し直さなくてよい。
+- 着地の後は `cargo clippy -p areka-shiori-client -p areka-shiori-host-ipc --all-targets` と i686 の `cargo clippy -p areka-shiori-host -p areka-shiori-host-ipc -p areka-shiori-testdll -p areka-shiori-testdll-loadu --all-targets --target i686-pc-windows-msvc` がどちらも警告 0。
 
 ## 2026-11-14 `audit-emo-atlas` の記録: emo-compose のテストと areka-sakura の `drive.rs` の分は済んだ
 

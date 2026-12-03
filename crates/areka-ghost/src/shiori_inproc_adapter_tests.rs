@@ -2,7 +2,7 @@
 //! 往復（get/notify/status/unload）＋`inproc_connect` の `file: None` 即失敗。
 
 use super::*;
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShioriError};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShioriError};
 
 /// `S_OK`（即時応答）の HRESULT。
 const S_OK: HRESULT = HRESULT(0);

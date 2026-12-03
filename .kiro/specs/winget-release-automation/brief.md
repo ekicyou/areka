@@ -129,7 +129,7 @@
 
 - 雛形は `ArchiveBinariesDependOnPath: true` を持つ（同 spec の要件 1.6）。
 - 解決のされ方（確かめの記録「入れて起動する」の 2〜4）: winget は、入れ先のフォルダを利用者の PATH の登録の末尾へ 1 件足す（12 項目 → 13 項目）。新しい端末の `areka` は、入れ先のフォルダの中の `areka.exe` そのものに解決する（リンクではない。`%LOCALAPPDATA%\Microsoft\WinGet\Links\areka.exe` は作られない）。Windows の開発者モードはオフのままで通った。機械の全員向けでは、機械の PATH の登録の末尾へ 1 件足す（18 項目 → 19 項目）。
-- 受け入れた代償（同 spec の設計「Security Considerations」の「PATH」）: 入れ先のフォルダが丸ごと PATH に載るので、`shiori-host32-helper.exe` も名前で呼べるようになる。
+- 受け入れた代償（同 spec の設計「Security Considerations」の「PATH」）: 入れ先のフォルダが丸ごと PATH に載るので、`areka-shiori-host.<arch>.exe` も名前で呼べるようになる。
 - **実測で分かった代償: winget で外しても、PATH の項目が残る**（確かめの記録「後片付けの確かめ」の「利用者の側」の 6・7 と「機械の側」／「見つかった件と起票」の 3 行目）。
   - 利用者の側: `--purge` を付けない回も付けた回も、もう無い `areka.exe` の在ったフォルダを指す項目 1 件が、利用者の PATH に残った。機械の側: `--purge` を付けた回に、機械の PATH の項目 1 件が残った。どちらも、開発者が手で消した。
   - 入れ先のフォルダは、areka の記憶（`profile\areka\`）が中に在ると残った（`--purge` を付けない回。`--purge` を付けた回も、残りの上へ入れ直した物だったので残った）。機械の側の `--purge` では消えた。

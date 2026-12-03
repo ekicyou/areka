@@ -176,10 +176,15 @@ const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
         "同上（エラー応答の記録 shiori_error_response は kanade のアクタースレッドで出るため\
          全スレッド捕捉が要る）",
     ),
+    (
+        "crates/areka-shiori-client/tests/v4_inproc.rs",
+        "同上（問い合わせの締め切りの記録 host_query_failed・host_query_expired は受信窓の\
+         専用スレッドで出るため全スレッド捕捉が要る）",
+    ),
 ];
 
 /// [`ALLOWED_GLOBAL_CAPTURE`] の件数（逐語）。
-const ALLOWED_GLOBAL_CAPTURE_COUNT: usize = 3;
+const ALLOWED_GLOBAL_CAPTURE_COUNT: usize = 4;
 
 // ---------------------------------------------------------------------------
 // 走査（⑴⑵）

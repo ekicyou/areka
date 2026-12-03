@@ -11,7 +11,7 @@
 
 ### ゴーストごとに作れる物（そのまま使える）
 
-- `areka_ghost::boot*`（`crates/areka-ghost/src/runtime.rs`）が、起こすたびに kanade の actor・dispatcher・sylphya の actor（`spawn_ghost_sylphya`）・SHIORI の actor を作る。SHIORI は `ShioriWiring::Helper` → `shiori_host32_host::spawn` で、ゴーストごとに 32bit の中継プロセスが 1 つ。
+- `areka_ghost::boot*`（`crates/areka-ghost/src/runtime.rs`）が、起こすたびに kanade の actor・dispatcher・sylphya の actor（`spawn_ghost_sylphya`）・SHIORI の actor を作る。SHIORI は `ShioriWiring::Helper` → `areka_shiori_client::spawn` で、ゴーストごとに 32bit の中継プロセスが 1 つ。
 - `wire_emo2_boot`（`crates/areka/src/emo2_boot/mod.rs`）が、起こすたびに seriko の actor と刻みを作る。
 - `GhostBootInputsSource` は、どの `ConfigInputs` からでも起動の入力を作れる。
 

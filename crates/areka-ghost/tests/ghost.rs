@@ -5,7 +5,7 @@
 // `spine_e2e_test.rs` は `ScriptedShioriBackend`/`RecordingSink` を定義し、boot〜close の各シナリオ（S1〜S7）の
 // `#[test]` は子モジュール `spine_e2e_test_s*.rs` に置く。`real_pasta_test.rs`（env ゲート実 pasta 追験）は
 // `spine_e2e_test` の `RecordingSink` を再利用する（`crate::spine_e2e_test::RecordingSink`）。
-// `common` はテスト支援モジュール（i686 helper の解決 `resolve_helper_exe`・有界実行
+// `common` はテスト支援モジュール（i686 helper の解決 `resolve_helper_exe`／`resolve_helpers`・有界実行
 // `run_bounded`／`run_bounded_shutdown`・システム変数 `test_system_vars`）。
 #[path = "ghost/common.rs"]
 mod common;
@@ -29,7 +29,7 @@ mod inproc_e2e_test;
 // `snapshot_capture_test`（env-gate 採取ハーネス）は `recorder` の `ExchangeRecord`／
 // `ExchangeOutcome` を消費し、出力形式生成ロジック（`reconstruct_envelope`／
 // `collect_first_get_snapshots`）を純関数として単体テストする。実採取は
-// `HOST32_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` 両設定時のみ動作（欠落は silent skip）。
+// `AREKA_SHIORI_PASTA_DLL`＋`AREKA_SNAPSHOT_OUT` 両設定時のみ動作（欠落は silent skip）。
 #[path = "ghost/snapshot_capture_test.rs"]
 mod snapshot_capture_test;
 // `sylphya_integration_test`（sylphya × ghost 結線 end-to-end）は
@@ -38,3 +38,10 @@ mod snapshot_capture_test;
 // (3) username=Value → 初回 talk スナップショット包含（barrier フェンス・レース非依存）を確かめる。
 #[path = "ghost/sylphya_integration_test.rs"]
 mod sylphya_integration_test;
+// `shiori4_fixture`（試験用の v4 DLL を置いたゴーストと、明示のターゲットで建てた helper の置き場）は
+// テスト支援モジュール。`shiori4_helper_e2e_test` が使う。
+#[path = "ghost/shiori4_fixture.rs"]
+mod shiori4_fixture;
+// `shiori4_helper_e2e_test`（実際の helper のプロセスと試験用の v4 DLL を `real_connect` で結ぶ e2e）。
+#[path = "ghost/shiori4_helper_e2e_test.rs"]
+mod shiori4_helper_e2e_test;

@@ -32,7 +32,7 @@
 ## Boundary Candidates
 
 - 試験の土台（`real_pasta_online.rs` の写しの作り方と後始末）
-- helper の LOAD の道（`crates/shiori-host32-helper/` の `shiori_proxy.rs` の `load`／`loadu` の呼び方と `last_error` の取り方）
+- helper の LOAD の道（`crates/areka-shiori-host/` の `shiori_proxy.rs` の `load`／`loadu` の呼び方と `last_error` の取り方）
 
 ## Out of Boundary
 

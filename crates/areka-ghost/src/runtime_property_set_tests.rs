@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::{KanadeMsg, ShioriBackend};
 use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use areka_sylphya::{AskerContext, DottedResolution};
 use dola::time::testing::at_ms;
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use temp_path_kit::TempPath;
 
 use crate::dispatcher::DispatcherMsg;

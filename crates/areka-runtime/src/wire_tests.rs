@@ -58,7 +58,7 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
         ghost_root: root.child("ghost-not-created"),
         balloon_root: root.child("balloon-not-created"),
         shiori: ShioriWiring::Helper {
-            helper_exe: PathBuf::from("shiori-host32-helper.exe"),
+            helper_dir: PathBuf::from("helper"),
         },
         ticker: TickerMode::Disabled,
         app_profile_dir: None,

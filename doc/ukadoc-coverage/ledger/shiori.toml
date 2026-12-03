@@ -368,7 +368,7 @@
 # - **状態**: `implemented`
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `""`
-# - **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request`
+# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request`
 #   （ヘッダを書き出す文が並ぶ）。`Status` の実行状態の語彙は
 #   `areka-P0-status-execution-states` が所有する。
 # - **共通 `note`**:
@@ -377,7 +377,7 @@
 #   壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
 #   ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
 #   失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-#   根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 #   ```
 #
 # ---
@@ -391,7 +391,7 @@
 #   出どころから `local`／`external` を選んで送るようにした（下の共通 `note` は調査時点の文面）。
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `D2`（仮置き）
-# - **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request`。
+# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request`。
 #   `Charset` の担当は `areka-P0-charset-canon`。`SecurityLevel` の値は
 #   `crates/areka-kanade/src/request_origin.rs` の `RequestOrigin` が決める（担当は
 #   `areka-P0-script-security-level`）。
@@ -404,7 +404,7 @@
 #   ログ: 固定値であること自体を知らせるログは 1 行も出ない。値は分岐せずそのまま書き出されるので、
 #   「選べなかった」という判断がコードの中に存在しない。文字の変換に失敗したときだけ、応答を読む側が
 #   読み取り失敗として扱い、そこで初めて明示的なエラーになる。
-#   根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request（Charset は 1 値のみを持つ
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request（Charset は 1 値のみを持つ
 #   型から書き出し、SecurityLevel は local の文字列を直接書き出す）。
 #   ```
 #
@@ -423,7 +423,7 @@
 #   送る `degraded`）。この 3 行には下の共通 `note` は当たらず、各行の `note` を書き直した。
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `D2`（仮置き）
-# - **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `build_request` と
+# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `build_request` と
 #   `parse_response`。
 # - **共通 `note`**:
 #
@@ -433,7 +433,7 @@
 #   ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 #   名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 #   リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-#   根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 #   大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 #   SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 #   crates 以下のソースに 1 件も無い）。
@@ -454,8 +454,8 @@
 # - **状態**: `implemented`
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `""`
-# - **判断の根拠の場所**: `crates/shiori-host32-host/src/shiori3.rs` の `parse_response` と
-#   `parse_status_code`、および `crates/shiori-host32-host/src/client.rs` の `map_get_result`。
+# - **判断の根拠の場所**: `crates/areka-shiori-client/src/shiori3.rs` の `parse_response` と
+#   `parse_status_code`、および `crates/areka-shiori-client/src/client.rs` の `map_get_result`。
 # - **共通 `note`**:
 #
 #   ```
@@ -464,8 +464,8 @@
 #   ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
 #   返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
 #   ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-#   根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-#   3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+#   根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+#   3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
 #   ```
 #
 # ---
@@ -554,7 +554,7 @@
 # - **状態**: `degraded`
 # - **テーマ**: 空（`[]`）
 # - **優先度**: `E1`（仮置き）
-# - **判断の根拠の場所**: `crates/shiori-host32-helper/src/shiori_proxy.rs` の `ShioriByteProxy::load`
+# - **判断の根拠の場所**: `crates/areka-shiori-host/src/shiori_proxy.rs` の `ShioriByteProxy::load`
 #   （絶対パスで読み込み、正典の 4 つの入口 `loadu`・`load`・`unload`・`request` を全て名前で引く。
 #   初期化の入口は `choose_init_entry` が `loadu` を優先して 1 つ選び、入口ごとのパスの渡し方と表せない
 #   字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。SAORI・MAKOTO の語は
@@ -581,7 +581,7 @@
 #   縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
 #   「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
 #   粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。
-#   根拠の場所: crates/shiori-host32-helper/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
+#   根拠の場所: crates/areka-shiori-host/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
 #   読み込み、4 つの入口を名前で引く。入口の選択は choose_init_entry、入口ごとのパスの渡し方と表せない
 #   字の警告は init_bytes）と ShioriByteProxy::request。
 #   ```
@@ -6308,7 +6308,7 @@ note = """
 （元のイベントの ID と応答の種類）が 1 行出る。置換・空・204 は info、エラー応答は warn。
 輸送路の失敗では translate_reply は出ず、error のログ（translate_failed）が 1 行出る。
 根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
-組み立ては同じファイルの on_translate、欠番の印は crates/shiori-host32-host/src/shiori3.rs の
+組み立ては同じファイルの on_translate、欠番の印は crates/areka-shiori-client/src/shiori3.rs の
 ABSENT_REFERENCE。台詞を出口で捕まえる規則（capture）と応答の読み（read_reply）は
 crates/areka-kanade/src/schedule/translate.rs、展開から MAKOTO の口までの往復の殻
 （run_translate）は crates/areka-kanade/src/actor_translate.rs。
@@ -15591,7 +15591,7 @@ SAORI: areka はプロトコルを実装せず、実装の主体は SHIORI 側�
 縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
 「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
 粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。
-根拠の場所: crates/shiori-host32-helper/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
+根拠の場所: crates/areka-shiori-host/src/shiori_proxy.rs の ShioriByteProxy::load（絶対パスで
 読み込み、4 つの入口を名前で引く。入口の選択は choose_init_entry、入口ごとのパスの渡し方と表せない
 字の警告は init_bytes）と ShioriByteProxy::request。
 内容: SHIORI・SAORI ほかの伺かの DLL が共有する入口の決まり。受け渡しは Windows のグローバル
@@ -15804,7 +15804,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -15824,7 +15824,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -15844,7 +15844,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -15871,9 +15871,9 @@ note = """
 詳細で 1 行。選んだ文字コードで表せない文字が要求にあったときは 10 進の数値文字参照へ置き換えて
 送り、shiori-charset の charset_unmappable_replaced が出る（要求の ID ごとに初回だけ警告・
 以後は詳細）。置換の無い通常の要求では 1 行も出ない。記録を残さずに後退する経路は持たない。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request（要求行の直後に Charset
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request（要求行の直後に Charset
 ヘッダを書き出す 1 か所）。文字コードの値とつながりごとの採用の規則は
-crates/shiori-host32-host/src/charset.rs の Charset・CharsetNegotiator が持ち、初期値の決定は
+crates/areka-shiori-client/src/charset.rs の Charset・CharsetNegotiator が持ち、初期値の決定は
 crates/areka-ghost/src/shiori_wiring.rs の initial_charset にある。
 見出しが同じ項目がレスポンス側にもある（Charset:2）。この行はリクエスト側だけを表し、両者を
 1 つの行にまとめない。担当 spec は areka-P0-charset-canon で、1 値固定だった縮退はその着地で
@@ -15907,8 +15907,8 @@ note = """
 （文字コードごとに初回だけ警告）。ただし吸収の記録が出ない経路が 2 つ残る——ステータス行ごと
 壊れていて解析が失敗する応答（記録へ届く前に戻る）と、SHIORI/4 の直接呼出経路（交渉の状態を
 持たないので、吸収した事実を受け取る先が無い）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の scan_charset_header（ヘッダ名を大文字
-小文字を無視して比べる 1 か所）。採用と記録は crates/shiori-host32-host/src/charset.rs の
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の scan_charset_header（ヘッダ名を大文字
+小文字を無視して比べる 1 か所）。採用と記録は crates/areka-shiori-client/src/charset.rs の
 CharsetNegotiator::note_response。
 見出しが同じ項目がリクエスト側にもある（Charset:1）。この行はレスポンス側だけを表し、両者を
 1 つの行にまとめない。担当 spec は areka-P0-charset-canon。
@@ -15928,8 +15928,8 @@ note = """
 ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
 返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
 ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
 parse_response の ErrorDescription の腕が値を取り、client.rs の map_get_result がエラーへ
 写すときに添える。
 """
@@ -15948,8 +15948,8 @@ note = """
 ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
 返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
 ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
 parse_response の ErrorLevel の腕が値を取り、client.rs の map_get_result がこの値の有無だけで
 エラーの枝へ倒す（ステータスコードが 200 でも倒れる）。
 """
@@ -15966,7 +15966,7 @@ note = """
 壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
 失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 イベント名を運ぶ。build_request は特定のイベント名で分岐せず、渡された名前をそのまま書き出す。
 """
 
@@ -15984,7 +15984,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16004,7 +16004,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16024,7 +16024,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16046,7 +16046,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16066,7 +16066,7 @@ note = """
 壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
 失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 この行は粗い。1 つの項目が Reference の後に数字が続く可変個のヘッダをまとめて表しており、
 番号ごとの項目は正典に無い。build_request は references を 0 起点の連番で Reference0・
 Reference1・… として書き出すので、実際に何本出るかは呼び出しごとに変わる。
@@ -16091,8 +16091,8 @@ OnTranslate は、元のイベントの要求の値（応答の SecurityLevel �
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で security_level を含む送る内容を残す。
 組み立てが途中で失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
 根拠の場所: 値を決めるのは crates/areka-kanade/src/request_origin.rs の RequestOrigin::of_event と
-wire、書き出すのは crates/shiori-host32-host/src/shiori3.rs の build_request（32bit の仲介を通る経路と
-同じプロセスで呼ぶ経路の両方が crates/shiori-host32-host/src/request_headers.rs の request_of を通る）。
+wire、書き出すのは crates/areka-shiori-client/src/shiori3.rs の build_request（32bit の仲介を通る経路と
+同じプロセスで呼ぶ経路の両方が crates/areka-shiori-client/src/request_headers.rs の request_of を通る）。
 正典で見出しの似ているレスポンス側の SecurityLevel [SSP拡張] は別の項目であり、別の行として登記して
 ある。
 """
@@ -16115,7 +16115,7 @@ kanade へ渡す。kanade は local・external を大文字小文字を無視し
 ログ: 読めない値（local でも external でもない）は warn のログ response_security_level_unreadable
 （イベントの ID と値）を 1 行残し、ヘッダが無いものとして扱う。応答で外部扱いへ下げたトークごとに
 info のログ script_security_lowered（by=response）を 1 行残す。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（SecurityLevel の分岐）、
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（SecurityLevel の分岐）、
 crates/areka-kanade/src/request_origin.rs の read_response_level、
 crates/areka-kanade/src/schedule/talk_origin.rs の stamp。
 正典で見出しの似ているリクエスト側の SecurityLevel は別の項目であり、別の行として登記して
@@ -16140,7 +16140,7 @@ note = """
 ログ: 送出の直前の trace のログ shiori_request は SecurityLevel・Sender・SenderType を残すが、
 SecurityOrigin は常に null なので載せない。
 根拠の場所: crates/areka-kanade/src/request_origin.rs の RequestOrigin::wire（security_origin は null の
-固定）、crates/shiori-host32-host/src/shiori3.rs の build_request。
+固定）、crates/areka-shiori-client/src/shiori3.rs の build_request。
 裁量の転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「要求の SecurityOrigin の値」。
 """
 
@@ -16156,7 +16156,7 @@ note = """
 壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
 失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 見出しが同じ項目がレスポンス側にもある（Sender:2）。この行はリクエスト側だけを表し、
 両者を 1 つの行にまとめない。build_request は sender の値をそのまま書き出す。
 """
@@ -16175,7 +16175,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16202,7 +16202,7 @@ SHIORI の応答の台本の OnTranslate は元のイベントの要求の値を
 組み立てが途中で失敗する経路は無い。
 根拠の場所: crates/areka-kanade/src/request_origin.rs の RequestOrigin::of_event と wire、
 crates/areka-talk/src/origin.rs の SenderType（9 つの語と書き出し）、
-crates/shiori-host32-host/src/request_headers.rs の RequestHeaders と shiori3.rs の build_request。
+crates/areka-shiori-client/src/request_headers.rs の RequestHeaders と shiori3.rs の build_request。
 """
 
 [entry."ukadoc:spec_shiori3:Status_20_5bSSP_62e1_5f35_5d:1"]
@@ -16229,7 +16229,7 @@ note = """
 残り 5 状態の宛先: timecritical→sakura-time-critical／induction・passive→候補
 areka-P0-passive-mode-states／minimizing→候補 areka-P0-minimize-state／opening→候補
 areka-P0-inputbox-dialog・areka-P0-communicate-events（候補はどれもまだ起票していない）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 build_request は値を解釈せずそのまま書き出し、値が無いときは行ごと省く。実行状態の語彙は
 owner の areka-P0-status-execution-states が所有するので、本 spec は語彙の可否を判定しない。
 """
@@ -16248,8 +16248,8 @@ note = """
 ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
 返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
 ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
 parse_response のヘッダ名を大文字小文字を無視して比べる分岐のうち Value の腕が値を取り、
 client.rs の map_get_result がそれを呼び出し元へ返す。
 """
@@ -16268,7 +16268,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16304,7 +16304,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16328,7 +16328,7 @@ note = """
 ログ: 1 行も出ない。応答のヘッダを読む繰り返しは Value・ErrorLevel・ErrorDescription の 3 つに
 名前が一致したときだけ値を取り、一致しなかったときに何かをする枝を持たない（そのまま次の行へ進む）。
 リクエスト側も、書き出す文が並ぶだけで「書かなかった」を記録する場所が無い。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request と parse_response（ヘッダ名を
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request と parse_response（ヘッダ名を
 大文字小文字を無視して比べる 3 つの分岐）。build_request の説明が挙げる「送らないもの」は
 SenderType・SecurityOrigin・X-SSTP-PassThru の 3 つで、BaseID は挙がっていない（BaseID は
 crates 以下のソースに 1 件も無い）。
@@ -16352,8 +16352,8 @@ note = """
 ログ: 応答が 400・500 か ErrorLevel を伴うときは黙って捨てず、SHIORI のエラーとして呼び出し元へ
 返り、kanade が error のログを残す（明示的なエラー）。応答が UTF-8 として読めないときや、
 ステータス行から数値が取れないときも同じく読み取り失敗として返る。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の parse_response（ステータス行の取り出しと
-3 つのヘッダの分岐）と crates/shiori-host32-host/src/client.rs の map_get_result。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の parse_response（ステータス行の取り出しと
+3 つのヘッダの分岐）と crates/areka-shiori-client/src/client.rs の map_get_result。
 parse_response がステータス行を parse_status_code に渡して数値を取り出し、client.rs の
 map_get_result が 400 と 500 をエラーの枝へ、204 をスクリプト無しの成功へ、それ以外を
 Value を返す枝へ振り分ける。
@@ -16363,7 +16363,7 @@ SHIORI/2.x の相手: 読み込みの直後に GET Version SHIORI/2.6 を 1 本�
 （台本・翻訳の結果）と String（資源の値）から読む。ErrorLevel・ErrorDescription は 2.x に無いので
 読まない。2.x の要求の形は ukadoc に項目が無いのでこの台帳には行を作らず、組み替えの表と出どころ
 （SSP 2.9.23 の記録の抜き書き）は doc/COMPAT_ARCHITECTURE.md §8 に置く。根拠の場所:
-crates/shiori-host32-host/src/shiori2.rs（版の決め方と 2.x の組み立て）と shiori3.rs の
+crates/areka-shiori-client/src/shiori2.rs（版の決め方と 2.x の組み立て）と shiori3.rs の
 parse_response_with（値の見出しの名前を受け取る読み）。担当 spec は shiori2-protocol。
 """
 
@@ -16379,7 +16379,7 @@ note = """
 壊れ方: 該当なし。areka はこのヘッダを毎回組み立てて送っている。
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で送る内容を残す。組み立てが途中で
 失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
-根拠の場所: crates/shiori-host32-host/src/shiori3.rs の build_request。
+根拠の場所: crates/areka-shiori-client/src/shiori3.rs の build_request。
 この項目は要求行に当たる。build_request は Method の 2 つの枝から GET SHIORI/3.0 と
 NOTIFY SHIORI/3.0 のどちらかを 1 行目として書き出す。
 """

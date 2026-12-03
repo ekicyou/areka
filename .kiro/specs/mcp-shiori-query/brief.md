@@ -39,7 +39,7 @@ MCP の経路では `X-SSTP-PassThru-*` ではなく **`X-MCP-PassThru-*`** を�
 
 ## Current State
 
-- `X-SSTP-PassThru-*` は、要求側も応答側も扱っていない。SHIORI への要求には付けず、応答のものは読み飛ばしている（`crates/shiori-host32-host/src/shiori3.rs` の注記・網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の群 11 で `absent`）。
+- `X-SSTP-PassThru-*` は、要求側も応答側も扱っていない。SHIORI への要求には付けず、応答のものは読み飛ばしている（`crates/areka-shiori-client/src/shiori3.rs` の注記・網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の群 11 で `absent`）。
 - kanade には、汎用の通知の入口（`KanadeMsg::RaiseEvent`・許可表 `ALLOWED_EVENT_IDS`）と、SHIORI リソースの照会（`KanadeMsg::ResourceQuery`・許可表に固定）がある。
 - `raise_event` の中身は `mcp-kanade-tools` が持つ（許可表の迂回・返った台本を結果に含める）。
 
@@ -63,7 +63,7 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 ## Approach
 
 - kanade の汎用の通知の入口を、パススルーのヘッダ（頭の文字列は経路ごと）を運べる形へ広げる。許可表の扱いは `mcp-kanade-tools` の `raise_event` と揃え、一度で設計する。
-- SHIORI のプロトコル層で、要求への付加と応答からの取り出しを持つ。経路は host32-host の `build_request` と応答の読み取り、in-proc の経路の両方。将来の SSTP の受信も、頭を `X-SSTP-PassThru-` に替えてこの口を使う。
+- SHIORI のプロトコル層で、要求への付加と応答からの取り出しを持つ。経路は areka-shiori-client の `build_request` と応答の読み取り、in-proc の経路の両方。将来の SSTP の受信も、頭を `X-SSTP-PassThru-` に替えてこの口を使う。
 - SHIORI リソースを外から直接読む形は正典に無い。採るかどうかは要件の議題とし、起票時の推しは「採らない」。ゴーストが答えたい情報は、ゴースト側で決めたイベントに `X-MCP-PassThru-*` で答える作法で足りる。
 - 出どころは MCP（`script-security-level` が着地していれば `SenderType` などに反映）。影響の段は「低」（ゴーストに聞くだけ）。
 
@@ -118,9 +118,9 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 - 規模の見立て: M（10〜14 タスク）。
 
 ## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: 働きの上の 2 本は着地した（✅ `mcp-kanade-tools` 10-19・✅ `script-security-level` 10-23）＝先頭（kanade の列でも host32-host の列でも次）。
+- **前提の変化**: 働きの上の 2 本は着地した（✅ `mcp-kanade-tools` 10-19・✅ `script-security-level` 10-23）＝先頭（kanade の列でも areka-shiori-client の列でも次）。
   - 外から任意の名前のイベントを GET で送る口ができた＝`KanadeMsg::SstpNotify`（`crates/areka-kanade/src/msg.rs` 308 行目）→ 運行表の腕 `schedule/sstp.rs`（149）→ 呼び出しの組み立て `schedule/events.rs` の `sstp_notify`（828 行目）→ 結果 `SstpNotifyOutcome`（`crates/areka-kanade/src/sstp.rs`・`Script`／`NoScript`／`NotAccepted`／`Failed`）。MCP の `raise_event`（`crates/areka/src/mcp/raise_event.rs`）はこれを使い、返事を `later` に預ける。本文 Constraints の「SSTP NOTIFY が SHIORI へ GET で届くかは推定」は、この口が GET で送る形で決着した。
-  - 要求の追加のヘッダの入れ物ができた＝`crates/shiori-host32-host/src/request_headers.rs`（70・`RequestHeaders`・説明に「後続の spec は欄を足す（例 `X-MCP-PassThru-*`）」）と、呼び出しの口 `ShioriBackend` の既定の実装つきのメソッド `get_with_headers`・`notify_with_headers`（`crates/areka-kanade/src/shiori/real.rs` 92・105 行目）。応答の側は今もヘッダを運ばない（`shiori3.rs` の `ParsedResponse`・kanade の `ShioriOutcome`・`SstpNotifyOutcome` に欄が無い）＝応答から `X-MCP-PassThru-*` を取り出して運ぶのはこの spec の仕事。
+  - 要求の追加のヘッダの入れ物ができた＝`crates/areka-shiori-client/src/request_headers.rs`（70・`RequestHeaders`・説明に「後続の spec は欄を足す（例 `X-MCP-PassThru-*`）」）と、呼び出しの口 `ShioriBackend` の既定の実装つきのメソッド `get_with_headers`・`notify_with_headers`（`crates/areka-kanade/src/shiori/real.rs` 92・105 行目）。応答の側は今もヘッダを運ばない（`shiori3.rs` の `ParsedResponse`・kanade の `ShioriOutcome`・`SstpNotifyOutcome` に欄が無い）＝応答から `X-MCP-PassThru-*` を取り出して運ぶのはこの spec の仕事。
   - ✅ `shell-scale-linkage`（11-01）は `msg.rs` に `PropertyEvent` と `EventId::Property` を足しただけ（11 行）で、この spec の道には触れていない。`msg.rs` 586・`actor.rs` 852（棚卸㉓・㉔の 930／901 は古い）。
 - **触るファイル**（行数）: 新規＝`crates/areka-mcp/src/tools/<ツール>.rs`・`crates/areka/src/mcp/<ツール>.rs` と兄弟のテスト／手順の表（`doc/ssp-mcp/areka-tools.md` 306 の ⑹）のとおり `crates/areka-mcp/src/tools/mod.rs`（241）・`handler.rs`（178）・`tools/tools_own_tests.rs`（55）・`tools_own_socket_tests.rs`（272）・`crates/areka/src/mcp/mod.rs`（152）／運ぶ道＝`request_headers.rs`（70）・`shiori3.rs`（879）・`client.rs`（**954＝上限の近く・足すなら先に分ける**）・`crates/areka-ghost/src/shiori_inproc.rs`（660）・kanade の `msg.rs`（586）・`actor.rs`（852）・`shiori/real.rs`（555）・`sstp.rs`（53）・`schedule/sstp.rs`（149）・`schedule/types.rs`・`schedule/events.rs`（943・`sstp_notify` に欄を足すなら）／台帳 `shiori.toml` の `X-SSTP-PassThru` の 2 行。依存の追加・emo-text は無い。
 - **規模**: 10〜14 タスク（入れ物ができた分、棚卸㉓の見立ての下の幅・`client.rs` を先に分ける 1 つを含む）。

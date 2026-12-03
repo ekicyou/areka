@@ -78,7 +78,7 @@ mod scope_bind_fixture_test_support;
 fn main() -> Result<()> {
     use areka_session::{
         alert,
-        boot_config::{self, default_app_profile_dir, default_helper_exe_path},
+        boot_config::{self, default_app_profile_dir, default_helper_dir},
         boot_request, boot_resolve, exit_wait, ghost_session, log_history, readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
@@ -150,7 +150,7 @@ fn main() -> Result<()> {
 
     // 実行ファイル隣接の 32bit SHIORI helper パスを一度だけ解決する。実 sink 結線経路と `LogSink`
     // フォールバック boot 経路の双方が使う。
-    let helper_exe = default_helper_exe_path();
+    let helper_dir = default_helper_dir();
 
     // UI ランタイム起動（COM/DPI 初期化・World 生成・終了の受け口 `AppExit` の据え付け）。実 sink 結線
     // （`wire_runtime`）は UI 基盤の後なので、`WinApp` 構築はすべての boot より前に置く。
@@ -179,7 +179,7 @@ fn main() -> Result<()> {
             roots: resolved_roots.roots,
             roots_origin: resolved_roots.origin,
             app_profile_dir: default_app_profile_dir(),
-            helper_exe,
+            helper_dir,
             // argv で始まったプロセスか（ここで 1 度だけ決め、以後変えない）。
             argv_session: ghost_decision.route == boot_resolve::GhostRoute::Argv,
             current: boot_config::CurrentGhost {
@@ -414,7 +414,7 @@ fn install_boot_context(
     modules: areka_session::boot_request::ModulePolicy,
 ) {
     use areka_session::ghost_session;
-    let helper_exe = ctx.helper_exe.clone();
+    let helper_dir = ctx.helper_dir.clone();
     // 記憶の置き場は文脈のもの（本番は `default_app_profile_dir()` と同じ値）。
     let app_profile_dir = ctx.app_profile_dir.clone();
     world.insert_resource(ctx);
@@ -422,7 +422,7 @@ fn install_boot_context(
         move |cfg, origin| {
             ghost_session::GhostBootInputs::production(
                 cfg,
-                helper_exe.clone(),
+                helper_dir.clone(),
                 kanade_stop.clone(),
                 origin,
                 Some(app_profile_dir.clone()),

@@ -6,7 +6,7 @@
 use std::thread;
 
 use areka_kanade::ShioriBackend;
-use shiori_host32_host::{ExitKind, RequestError, ShutdownError};
+use areka_shiori_client::{ExitKind, RequestError, ShutdownError};
 
 use super::super::{
     Progress, RecordedCall, ScriptedShioriBackend, ScriptedShioriHandle, wait_until,

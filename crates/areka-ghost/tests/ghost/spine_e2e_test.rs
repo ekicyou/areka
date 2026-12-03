@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use areka_kanade::ShioriBackend;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
-use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
 /// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（inproc/real_pasta/
 /// snapshot_capture = 60s）へ整合。意味論 deadline は 合成の時刻で注入されるため

@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 use std::panic::Location;
 
 use areka_kanade::ChangeOrigin;
+use areka_shiori_client::ExitKind;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
-use shiori_host32_host::ExitKind;
 use wintf::ecs::Window;
 use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender};

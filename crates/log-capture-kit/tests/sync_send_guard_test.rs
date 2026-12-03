@@ -56,7 +56,7 @@ type Rows = Vec<(SendKey, usize)>;
 /// 本番ソースで同期の送信を呼んでよい所と回数。
 /// - IPC の送信: shiori のスレッド → 32bit の補助プロセスの message-only 窓（別プロセス）と、
 ///   補助プロセス → shiori のスレッドの親窓の応答の両方が、この 1 か所を通る。
-/// - 試験用の SHIORI DLL（`shiori-host32-testdll`・`OnTestReenter`）: 32bit の補助プロセスの
+/// - 試験用の SHIORI DLL（`areka-shiori-testdll`・`OnTestReenter`）: 32bit の補助プロセスの
 ///   テストだけが読む DLL が、`request` の中から補助プロセス自身の窓（同じスレッド）へ
 ///   `WM_COPYDATA` を送り返す。areka は読まない。
 /// - 標準のツールチップ: UI スレッドが自分で作ったツールチップの窓へ
@@ -68,12 +68,12 @@ type Rows = Vec<(SendKey, usize)>;
 ///   `#[cfg(test)] mod` で、テストが自分のスレッドのモーダルの窓へ `WM_CLOSE` を送る。
 const ALLOWED_SYNC_SENDS: [(&str, &str, bool, usize); 5] = [
     (
-        "crates/shiori-host32-ipc/src/lib.rs",
+        "crates/areka-shiori-host-ipc/src/lib.rs",
         SEND_TIMEOUT_W,
         false,
         1,
     ),
-    ("crates/shiori-host32-testdll/src/lib.rs", SEND_W, false, 1),
+    ("crates/areka-shiori-testdll/src/lib.rs", SEND_W, false, 1),
     ("crates/wintf/src/ecs/tooltip/os.rs", SEND_W, false, 9),
     ("crates/wintf-winmsg-executor/src/lib.rs", SEND_W, true, 2),
     (

@@ -18,7 +18,7 @@
 //!
 //! ## 依存規律
 //!
-//! talk 契約の物理正本（`areka-talk`）は `std` のみに依存し、host32 型・areka-actor 型に
+//! talk 契約の物理正本（`areka-talk`）は `std` のみに依存し、areka-shiori-client 型・areka-actor 型に
 //! 一切依存しない。
 
 pub mod actor;

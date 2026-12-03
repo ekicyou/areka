@@ -16,7 +16,7 @@
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::{ShioriBackend, ShioriUnblock};
-use shiori_host32_host::{
+use areka_shiori_client::{
     ExitKind, HelperStatus, RequestError, RequestHeaders, ShutdownError, ValueReply,
 };
 
@@ -220,7 +220,7 @@ impl<B: ShioriBackend> ShioriBackend for Recorder<B> {
         self.inner.status()
     }
 
-    // 保守の機会と解く手も素通し（既定の本体のままだと host32 の窓の汲み出しと外からの解除が落ちる）。
+    // 保守の機会と解く手も素通し（既定の本体のままだと areka-shiori-client の窓の汲み出しと外からの解除が落ちる）。
     fn on_idle(&mut self) {
         self.inner.on_idle();
     }
@@ -299,7 +299,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use areka_kanade::ShioriBackend;
-    use shiori_host32_host::{ExitKind, HelperStatus, RequestError, ShutdownError};
+    use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
     /// 応答を事前登録して呼出順に払い出す最小 fake backend（駆動対象の一例）。
     struct FakeBackend {
