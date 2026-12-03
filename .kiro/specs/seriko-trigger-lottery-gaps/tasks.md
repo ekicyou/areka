@@ -64,7 +64,7 @@
   - _Requirements: 8.1, 8.2, 8.3_
 
 - [ ] 3. seriko: 3 語の後始末を一番上と部品でそろえる
-- [ ] 3.1 1,000 行の決まりのため、面を離れる・表の差し替えの関数と部品の組み直しを兄弟のファイルへ移す
+- [x] 3.1 1,000 行の決まりのため、面を離れる・表の差し替えの関数と部品の組み直しを兄弟のファイルへ移す
   - 一番上の面を離れる・新しい出番の扱い・表の入れ替え・表の種類ごとの忘れを兄弟のファイルへ、部品の組み直しと欄を外す関数を別の兄弟のファイルへ、振る舞いを変えずに移す（D11）
   - 完了の姿: 移した後も seriko の全テストが同じ結果で緑、両方の親のファイルが 1,000 行以下
   - _Dispatch: mechanical — 関数をそのまま兄弟のファイルへ移す_
@@ -228,3 +228,4 @@
 - rustc 1.100.1 の clippy は seriko の触っていないファイルに 4 件（output.rs・state.rs の doc_nested_refdefs、table_import.rs の unnecessary_lazy_evaluations）を出す。全体テストの段は clippy を回さないので範囲外。完了の棚卸で扱う（2.1）
 - 部品の停止の記録は設計の表に無い理由（面の切り替え・窓の知らせの面・表に無い）にも固有の文言を持たせ、別の理由の文言を出さない（2.1）
 - 起点の `CellClocks` は `clock(level: Option<PartKey>, animation) -> Option<CellClock>` と `history() -> &CellHistory`。時計の無い欄は「載っていない」と読むので、一番上の再生が無く末尾のコマを保っている欄は `None` でなく `Holding { frame_index }` を返すこと。時計を置き換える所は全部控えに足すこと（4.1〜4.3）（2.2）
+- `looper_stage.rs` の `replace_shell_table` の文書の `[`ScopeStates::rebase_shell`]` は子モジュールでは名前が通らない。次に触るタスク（3.3）で `crate::state::ScopeStates` の完全な道に直す（3.1）
