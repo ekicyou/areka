@@ -255,7 +255,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: mechanical — 書き直す場所と言葉を設計が与える_
   - _Requirements: 7.4, 8.2_
 
-- [ ] 10. 実際の helper のプロセスでの確かめと回帰
+- [x] 10. 実際の helper のプロセスでの確かめと回帰
 - [x] 10.1 実際の helper と試験用の v4 DLL で起動〜挨拶〜終了と受け側の口までを確かめる
   - `crates/areka-ghost/tests/ghost/shiori4_fixture.rs`（試験用の v4 DLL を置いたゴーストの組み立てと、明示のターゲットで建てた helper の置き場を `HelperSet::explicit` で指す）と `shiori4_helper_e2e_test.rs` を作る。helper が無ければ建て方を書いて panic する
   - `crates/areka-ghost/Cargo.toml` の dev に `areka-shiori-testdll-v4` を足す（`locate_built_dll`・`DLL_FILE_NAME` を使う）
@@ -265,7 +265,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 8.3_
   - _Dispatch: standard — 実際のプロセスと DLL を組んだ試験の組_
   - _Requirements: 1.1, 1.3, 1.6, 1.7, 2.5, 3.6, 4.3, 4.4, 5.1, 5.4, 5.5, 10.3_
-- [ ] 10.2 今ある道が壊れていないことを全体テストと実機の起動で確かめる
+- [x] 10.2 今ある道が壊れていないことを全体テストと実機の起動で確かめる
   - `tools/test-all.ps1` を 1 回回す（2 回目からは赤のテストだけ）。kanade の `real_helper_test.rs`・`shiori3` の檻・`shiori_inproc*` が変えずに緑であること
   - `tools/sync-helpers.ps1` で置いた helper で、emo2 ほか今の検体のゴーストが実機で起動・挨拶・終了すること（実機の窓口が `areka.exe` の隣へ `areka-shiori-host.x86.exe` を揃える）
   - `git diff main -- crates/shiori-abi crates/shiori4-testdll crates/areka-ghost/src/shiori_inproc*.rs` と `runtime.rs` の `InProc` の腕の差分が、crate の名前の付け替え（`use` の名前・説明の行の字面・rustfmt の並べ替え）だけで、動きの差分が 0 件
@@ -286,3 +286,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 8.1 の後、ワークスペースの `shiori4_abi` の直の依存を外した（どの crate も直には使わず「使っていない依存」の警告になる。版は `shiori4_host` 0.1.1 が Cargo.lock で固める）。clippy 1.100 の `-D warnings` は main にもともとある `areka-parsers` の `collapsible_if` と kanade の試験の `doc_nested_refdefs` で赤になる（全体テストには clippy の段が無い）。`shiori_wiring.rs` の `real_connect` の doc の構造体の例が古いので 8.2 で直す
 - 8.2 の後、kanade の `real_helper_test` と ghost の `real_pasta_test`（emo2 の pasta.dll）は排他テストの机で 1 回ずつ緑（3.7 からの赤が解けた）。どちらも ack と版の記録を出さないので、通った道（V3Compat）は「前は ack 3 で赤・今は緑」で読む
 - 9.2 の後、`tools/package.ps1` は接尾辞つきの helper の名前を 3 か所（`$HELPER_NAMES`・zip の検査の機械の種類の表・組み立ての写し先）で組む。9.3 の付け替えでは `$HELPERS` の行に名前を持たせて 1 か所にする（表を外すと機械の種類の照らしが黙って飛ぶ）
+- 10.2 の確かめの記録: 全体テスト 1 回で全段緑（`target/t102-test-all.log`）。実機は emo2 と検体のゴースト 6 体（claudia・dot_sakura・pasta-in-windows・emily4・konnoyayame・R_POST_and_KOMAINU）が起動・挨拶・終了（UserClose・終了コード 0）。バルーンを同梱しないゴーストは、根に既定の `areka-balloon` が無いと BalloonMissing で止まる（main も同じ）。一時の確かめの試験は `target/t102-evidence/` に置き、コミットしない
