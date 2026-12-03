@@ -439,6 +439,7 @@ impl TextLayerRuntime {
             let name = want.site.name.as_str();
             attach::warn_coarse_wrap_threshold(name, &resolved, None);
             decoration::warn_ignored_origin(name, &resolved, None);
+            decoration::warn_clipped_near_edges(name, &resolved, None);
             decoration::warn_cursor_fallback(name, &CursorFallback::of(def.model.cursor()), None);
         }
         let (w, h) = (i64::from(def.size.0), i64::from(def.size.1));

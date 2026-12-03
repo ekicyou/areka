@@ -885,3 +885,83 @@ fn warnings_carry_the_balloon_label_set_by_the_wiring() {
         "名前を入れたスコープは入れた名前・入れていないスコープはスコープから導く"
     );
 }
+
+// ── 画像の外へ解けて 0 に切った近い辺の警告 ──
+
+const CLIPPED_NEAR_MESSAGE: &str =
+    "validrect の近い辺が画像の外に解けた——画像の端（0）に切って使う";
+
+/// 左 −500 → 400−500＝−100・上 −300 → 224−300＝−76 と、両方の近い辺が画像の外へ解ける上書き層。
+const NEAR_CLIPPED_OVERLAY: &str = concat!(
+    "validrect.top,-300\n",
+    "validrect.bottom,-56\n",
+    "validrect.left,-500\n",
+    "validrect.right,-44\n",
+);
+
+fn clipped_near_warns(warns: &[CapturedEvent]) -> Vec<&CapturedEvent> {
+    warns
+        .iter()
+        .filter(|e| e.message() == CLIPPED_NEAR_MESSAGE)
+        .collect()
+}
+
+/// 装着で辺ごとに 1 件（欄を確かめる）・同値の再追従で 0 件・値が変わる再追従で 1 辺ごとに出し直す。
+#[test]
+fn clipped_near_edges_warn_on_attach_and_again_only_when_the_value_changes() {
+    let mut world = World::new();
+    let (mut rt, window, slot) = runtime_with_slot(&mut world);
+    let actor = ActorKey::from("0");
+    let model = merged(NEAR_CLIPPED_OVERLAY);
+
+    let (_, warns) = capturing(|| {
+        rt.register_actor_binding(actor.clone(), binding(slot, window, SAKURA_IMAGE), &model);
+    });
+    let attached = clipped_near_warns(&warns);
+    assert_eq!(attached.len(), 2, "装着で辺ごとに 1 件: {warns:?}");
+    for (w, key, value) in [
+        (attached[0], "validrect.left", -100.0),
+        (attached[1], "validrect.top", -76.0),
+    ] {
+        assert_eq!(w.field_str("key"), Some(key));
+        assert_eq!(number_field(w, "resolved"), value);
+        assert_eq!(number_field(w, "clipped"), 0.0);
+        assert_eq!(number_field(w, "image_width"), 400.0);
+        assert_eq!(number_field(w, "image_height"), 224.0);
+        assert_eq!(w.field_str("balloon"), Some("スコープ0のバルーン"));
+    }
+
+    let (_, warns) = capturing(|| {
+        for _ in 0..3 {
+            rt.refresh_actor_binding(&actor, binding(slot, window, SAKURA_IMAGE), &model);
+        }
+    });
+    assert_eq!(
+        clipped_near_warns(&warns).len(),
+        0,
+        "同値の再追従は 0 件: {warns:?}"
+    );
+
+    let (_, warns) = capturing(|| {
+        rt.refresh_actor_binding(&actor, binding(slot, window, (300, 224)), &model);
+    });
+    let changed = clipped_near_warns(&warns);
+    assert_eq!(changed.len(), 2, "値が変われば出し直す: {warns:?}");
+    assert_eq!(number_field(changed[0], "resolved"), -200.0);
+}
+
+/// 画像の中へ解ける辺は、警告を 1 件も出さない。
+#[test]
+fn near_edges_inside_the_image_do_not_warn_about_clipping() {
+    let mut world = World::new();
+    let (mut rt, window, slot) = runtime_with_slot(&mut world);
+
+    let (_, warns) = capturing(|| {
+        rt.register_actor_binding(
+            ActorKey::from("0"),
+            binding(slot, window, SAKURA_IMAGE),
+            &merged(SAKURA_OVERLAY),
+        );
+    });
+    assert_eq!(clipped_near_warns(&warns).len(), 0, "{warns:?}");
+}

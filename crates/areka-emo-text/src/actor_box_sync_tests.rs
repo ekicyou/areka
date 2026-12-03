@@ -734,3 +734,43 @@ fn box_resolution_warns_once_at_table_set_not_per_registration() {
         "警告は表を入れたときの 1 件だけ"
     );
 }
+
+/// 近い辺（左 100−150＝−50）が画像の外へ解ける箱 n。
+const NEAR_CLIPPED_BOX_SHELL: &str = "\
+balloon.n
+{
+size,100,50
+validrect.left,-150
+}
+surface0
+{
+element1,balloon,n,0,0
+}
+";
+
+/// 近い辺を切った警告は箱の名前ごとに 1 度——登録し直しでは出さない。
+#[test]
+fn box_clipped_near_edge_warns_once_per_box_name() {
+    let layout = box_layout(NEAR_CLIPPED_BOX_SHELL);
+    let mut f = fixture();
+    f.rt.set_box_layout(&mut f.world, layout.clone(), fake_resolver(), vec![]);
+    f.layout = layout;
+    f.show("0");
+    f.rt.apply_cue(&text("0", "あ"));
+    let clipped = |events: &[CapturedEvent]| {
+        events
+            .iter()
+            .filter(|e| {
+                e.field_str("key") == Some("validrect.left") && e.field_str("balloon") == Some("n")
+            })
+            .count()
+    };
+
+    let ((), events) = capture(|| f.sync(Some(1.0)));
+    assert_eq!(clipped(&events), 1, "最初の登録で 1 件");
+    let ((), events) = capture(|| {
+        f.sync(Some(2.0));
+        f.sync(Some(1.0));
+    });
+    assert_eq!(clipped(&events), 0, "登録し直しでは出さない");
+}
