@@ -70,12 +70,13 @@ Get-ChildItem -LiteralPath "$v\root\ghost", "$v\root\balloon" -Directory | Selec
 # 4. debug 版と i686 の補助（全体テストの後に x64 版へ替わっていることがあるので毎回確かめる）
 cargo build --manifest-path "$w\Cargo.toml" -p areka; "build exit=$LASTEXITCODE"
 cargo build --manifest-path "$w\Cargo.toml" -p shiori-host32-helper --target i686-pc-windows-msvc; "build i686 exit=$LASTEXITCODE"
-pwsh -NoProfile -File "$w\tools\sync-i686-helper.ps1"; "sync exit=$LASTEXITCODE"
+cargo build --manifest-path "$w\Cargo.toml" -p shiori-host32-helper --target x86_64-pc-windows-msvc; "build x64 exit=$LASTEXITCODE"
+pwsh -NoProfile -File "$w\tools\sync-helpers.ps1"; "sync exit=$LASTEXITCODE"
 ```
 
 通った形:
 
-- `fetch exit=0`・`build exit=0`・`build i686 exit=0`・`sync exit=0`（`sync` は `helper is i686: ...` か `placed i686 helper: ...` の行を出す）。
+- `fetch exit=0`・`build exit=0`・`build i686 exit=0`・`build x64 exit=0`・`sync exit=0`（`sync` は arch ごとに `helper up to date: ...` か `placed helper: ...` の行を出す。arm64 の機械では x64 の建てを `--target aarch64-pc-windows-msvc` に替える）。
 - 根の一覧が `ghost\emo2`・`ghost\pasta-in-windows`・`balloon\areka-balloon`・`balloon\emo2-kakukaku`・`balloon\StayseeBalloon` の 5 つ（`areka-balloon` は既定のバルーン、`StayseeBalloon` は配布物に同梱する選べるバルーン）。
 - `nar-sample-path` が終了コード 3 で落ちたら、置き場の書庫か `.sha256` が無いか合わない。1 の取り寄せを回し直す。
 

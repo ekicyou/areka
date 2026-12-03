@@ -203,7 +203,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 6.2, 7.2, 8.1_
   - _Dispatch: standard — 結線の手順に選び分けと ack の分岐を足し、呼び手と試験を追随させる_
   - _Requirements: 1.4, 1.7, 2.6, 2.7, 3.6, 4.3, 5.9_
-- [ ] 8.3 開発の `target\debug` へ arch ごとの helper を接尾辞つきの名前で写す道具を作り、全体テストの段を合わせる
+- [x] 8.3 開発の `target\debug` へ arch ごとの helper を接尾辞つきの名前で写す道具を作り、全体テストの段を合わせる
   - `tools/sync-i686-helper.ps1` を `git mv` で `tools/sync-helpers.ps1` にし作り直す: 明示のターゲットで建てた出力を `target\debug\shiori-host32-helper.<arch>.exe` へ写し（置き先が無い・大きさか更新の時刻が違うときだけ）、写した先の機械の種類が名前の arch と合うかで合否を返す。x86 と今の機械の arch は必ず要り、ほかは建ててあれば置く。cargo の出力（接尾辞なし）には触れない
   - 冒頭の説明の `classify_helper_image` を `helper_select::image_machine` に直し、`-SelfTest` を追随させる。1.2 で見つけた読み手があれば合わせて直す
   - 道具の名前が変わるので同じタスクで `tools/test-all.ps1` を合わせる: 今の機械の arch の helper を明示のターゲットで建てる段を足す（写す道具が要る）。この段は `build i686 artifacts` の直後、`x64 workspace tests` より前に置く（その段の中で走る実際の helper の試験が、明示のターゲットの出力を直に指すため）・段 `i686 helper sync check`／`i686 helper beside areka.exe` の名前と呼ぶ道具を `tools/sync-helpers.ps1` に替える。`.claude/skills/kiro-complete/SKILL.md` の全体の試験の段の名前の一覧を合わせる（i686 の段は今の `-p shiori-host32-helper` のまま `engine_tests` を含む）
