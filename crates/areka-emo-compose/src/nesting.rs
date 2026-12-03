@@ -25,6 +25,9 @@ use crate::world::{EmoWorld, Records};
 #[path = "nesting_step.rs"]
 mod step;
 pub use step::NestEdge;
+#[path = "nesting_scc.rs"]
+#[allow(dead_code)]
+mod scc;
 
 /// element定義が置くもの。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
