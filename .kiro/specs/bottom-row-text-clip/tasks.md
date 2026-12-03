@@ -176,3 +176,6 @@
 - 寄せた後、実の計測器で見える窓を呼ぶ既存の檻は 1 本も赤にならなかった（赤は直す前の実 GPU の欠けの檻だけ）
 - design.md の File Structure Plan（126 行目付近）に「g・y の最下行は 1 行送る」の古い記述が残る。討議 8（寄せ）が優先。完了の前に直す
 - 範囲外: `completed/areka-P0-balloon-text-bugs/real-machine-run.ps1` の `-Prepare` が今は無いパッケージ名 `shiori-host32-helper` を組もうとして失敗する（完了の棚卸で扱う）
+- 最終検証: `tools/test-all.ps1` の赤は areka-runtime の `film_playback_e2e_tests` 2 本（回し直しても同じ・この範囲で Cargo.lock も areka-runtime も不変＝main 側の image-webp の取り込みの変更が疑わしい）と wintf の GPU の画素比べ 6 本（回し直しで 1760 本すべて緑＝負荷の下の揺れ）。完了の全体テストで扱う
+- 完了の棚卸: `balloon-markers`・`balloon-scroll-fade`・`text-align-shadow-canon` の brief へ、`PositionedLine` の欄の追加・見える窓の寄せ（`visible_window_scaled`／`window_for` の拡大率の引数）・`stroke_rect` の原点の削除を申し送る
+- research.md の下線の寄せの檻の段（310 行付近）は切り上げの前の値（1.5 で 7 画素）のまま。今は ceil(はみ出し×k)＝1.0 で 5・1.5 で 8
