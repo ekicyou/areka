@@ -29,7 +29,7 @@
 
 - `tick_wake` の締め切りの持ち方（dola の時刻の 100ns の値）と、締め切りを預ける 2 つの口（`arm_deadline(TimePoint)`・`arm_after(Duration)`）と、読み取りの口（`take(TimePoint)`）。
 - `EcsWorld::decide_tick(now: TimePoint)` の型と、本番の呼び手（`runtime/tick_bridge.rs` の `tick_one_frame`）が `dola::now()` を渡すこと。
-- dola の締め切りを預ける 2 か所（`balloon_visibility_phase.rs`・`frame/scale_text.rs`）の待ちの純判断の型（`Duration` → `TimeSpan`）と、預ける時刻の作り方（フレームの時刻＋残りの長さ）。
+- dola の締め切りを預ける 2 か所（`balloon_visibility_phase.rs`・`frame/scale_text.rs`）の待ちの純判断が、預ける時刻（`TimePoint`）を返す形と、預ける所がそれをそのまま `arm_deadline` へ渡すこと。
 - dola と関係ない呼び手 4 か所（ツールチップの `system.rs`・`mod.rs`、`areka-input` の `char_watch.rs`、`wintf/examples/tooltip_demo.rs`）の預け方の付け替え。
 - 上の付け替えで型の書き換えが要るテスト、`areka-runtime` の共有の旗のテストの錠の置き場（`frame::test_support`）、写し替えの遅れが無いことのテスト、`tooltip/mod.rs` の `//!` の例のコード。
 - `tech.md` の「dola の時刻を読む入口は 1 本」の決まり。
@@ -127,12 +127,12 @@ graph TB
 - `crates/wintf/src/ecs/drag/systems.rs`（`#[cfg(test)] mod tests` の中）・`crates/wintf/src/ecs/drag/reentry_tests.rs`・`crates/wintf/src/runtime/wndproc_bridge_drag_cancel_tests.rs` — `tick_wake::take(Instant::now())` を `tick_wake::take(dola::now())` にする。
 
 **areka-runtime（dola の締め切りを預ける所）**
-- `crates/areka-runtime/src/balloon_visibility_phase.rs` — `MAX_WAIT` を `TimeSpan`（1 時間）にし、`VisibilityWake::After(TimeSpan)` にする。預ける所はフレームの時刻＋残り（`now + wait`）を `arm_deadline` へ渡す。列の頭の知らせは `now + head_wait.min(MAX_WAIT)` を渡す。`std::time::{Duration, Instant}` の輸入を消す。
-- `crates/areka-runtime/src/balloon_visibility_phase_wake_tests.rs` — `After(Duration::from_millis(n))` を `After(ms(n))` へ、`TIMEOUT.to_std()` を `TIMEOUT` へ書き換える。列の頭の知らせの締め切りが写し替えなしに預かられることのテスト（Testing Strategy の I-2）を置く。
+- `crates/areka-runtime/src/balloon_visibility_phase.rs` — `MAX_WAIT` を `TimeSpan`（1 時間）にし、`VisibilityWake::After(Duration)` を `VisibilityWake::At(TimePoint)`（預ける時刻）にする。列の頭の知らせの時刻を出す純関数 `head_deadline(lifecycle_held, frame_now) -> Option<TimePoint>`（`frame_now + head_wait.min(MAX_WAIT)`）を置く。預ける所はどちらも `arm_deadline(at)` の 1 行。`std::time::{Duration, Instant}` の輸入を消す。
+- `crates/areka-runtime/src/balloon_visibility_phase_wake_tests.rs` — `After(Duration::from_millis(n))` を `At(フレームの時刻 + ms(n))` へ書き換える（意味は同じ）。上限で切らないとき `At(state.deadline)` そのものになること、`head_deadline` が列の頭の時刻そのものを返すことの単体テスト（U-6）と、配線の確かめ（I-2）を置く。
 - `crates/areka-runtime/src/frame_test_support.rs`（`crate::frame::test_support`）— 今 `frame_receiver_wake_tests.rs` の中にある共有の旗の錠（`static WAKE: Mutex<()>`）をここへ移し、crate の中で共有の旗を読むテスト（I-1・I-2）が同じ 1 つの錠を取る。
-- `crates/areka-runtime/src/frame/scale_text.rs` — `MAX_WAKE_WAIT` を `TimeSpan`（1 時間）にし、`wake_after` は `Option<TimeSpan>` を返す。`arm_wake_at` は `arm_deadline(frame_now + wait)`。`std::time` の輸入を消す。
-- `crates/areka-runtime/src/frame_text_advance_tests.rs` — `wake_after` の期待を `TimeSpan` へ書き換える。
-- `crates/areka-runtime/src/frame_receiver_wake_tests.rs` — `woken(after)` を `tick_wake::take(TimePoint)` に替え（旗を掃くだけの所は `take(dola::now())`）、写し替えの遅れが無いことのテスト（Testing Strategy の I-1）を置く。錠は `frame::test_support` のものを取る。
+- `crates/areka-runtime/src/frame/scale_text.rs` — `MAX_WAKE_WAIT` を `TimeSpan`（1 時間）にし、`wake_after` を預ける時刻を返す `wake_deadline(at, frame_now) -> Option<TimePoint>`（`at.min(frame_now + MAX_WAKE_WAIT)`・`at <= frame_now` なら `None`）にする。`arm_wake_at` は `arm_deadline(at)`。`std::time` の輸入を消す。
+- `crates/areka-runtime/src/frame_text_advance_tests.rs` — `wake_after`（`wake_deadline` に名を替える）の期待を、預ける時刻（`TimePoint`）へ書き換える。上限で切らないとき合図の時刻そのものになることを単体で示す（U-6）。
+- `crates/areka-runtime/src/frame_receiver_wake_tests.rs` — `woken(after)` を `tick_wake::take(TimePoint)` に替え（旗を掃くだけの所は `take(dola::now())`）、配線の確かめ（Testing Strategy の I-1）を置く。錠は `frame::test_support` のものを取る。
 
 **areka-input・areka-emo-text**
 - `crates/areka-input/src/char_watch.rs` — `tick_wake::arm_after(Duration::from_millis(until_ms - now_ms))` にする。`Instant` の輸入を消す。
@@ -153,7 +153,7 @@ sequenceDiagram
     participant Wake as tick_wake
     participant Bridge as tick_one_frame
     participant World as EcsWorld
-    Phase->>Wake: arm_deadline frame_now plus wait
+    Phase->>Wake: arm_deadline at
     Other->>Wake: arm_after length
     Wake->>Wake: dola now plus length then fetch_min
     Bridge->>World: decide_tick dola now
@@ -162,7 +162,7 @@ sequenceDiagram
     World-->>Bridge: Run or Skip
 ```
 
-- dola の相は「今」を読まない。フレームの時刻（`FrameTime` かテストの値）に、同じ時刻から測った残りの長さを足すので、預かる値は dola の締め切りそのもの（上限で切ったときだけ「フレームの時刻＋1 時間」）になる。
+- dola の相は「今」を読まない。純判断がフレームの時刻（`FrameTime` かテストの値）を基に預ける時刻を返し、預かる値は dola の締め切りそのもの（上限で切ったときだけ「フレームの時刻＋1 時間」）になる。
 - `arm_after` だけが仕組みの中で `dola::now()` を読む。読むのは預けるその時で、呼び手の時計とは混ぜない。
 - 判定の「今」は `tick_one_frame` が 1 度 `dola::now()` で読み、`decide_tick` → `take` へ渡す。
 
@@ -172,7 +172,7 @@ sequenceDiagram
 |-------------|---------|------------|------------|-------|
 | 1.1 | 締め切りを dola の時刻で持つ | TickWake | `Wake.deadline_ticks: AtomicI64`・`arm_deadline(TimePoint)` | 預ける |
 | 1.2 | 判定の「今」を dola の時計で読む | TickWake・EcsWorldDecide・TickBridge | `decide_tick(TimePoint)`・`take(TimePoint)`・`dola::now()` | 判定 |
-| 1.3 | dola の締め切りを写し替えない | BalloonVisibilityWake・TextRevealWake | `arm_deadline(frame_now + wait)` | 預ける |
+| 1.3 | dola の締め切りを写し替えない | BalloonVisibilityWake・TextRevealWake | 純判断が預ける時刻を返し、`arm_deadline(at)` | 預ける |
 | 1.4 | 待ちの上限を同じ長さに保つ | BalloonVisibilityWake・TextRevealWake | `MAX_WAIT: TimeSpan`（1 時間）・`MAX_WAKE_WAIT: TimeSpan`（1 時間） | — |
 | 1.5 | 同じ入力で同じ判定（100ns の上で） | TickWake | `take` の `deadline <= now`（100ns の整数の比べ） | 判定 |
 | 1.6 | 眠りの間を数えない | TickWake | 預かる値と比べる「今」がどちらも `dola::now()` の物差し | — |
@@ -186,7 +186,7 @@ sequenceDiagram
 | 4.1 | 偽の「今」の差し込み口を保つ | TickWake・EcsWorldDecide | `Wake::take(TimePoint)`・`take(TimePoint)`・`decide_tick_with` | 判定 |
 | 4.2 | 差し込んだ値だけで判定する | TickWake | `take(now)` は時計を読まない | 判定 |
 | 4.3 | テストの期待を型の書き換えのほかに変えない | TestRewrites | `Duration` → `TimeSpan`・`Instant` → `TimePoint` の書き換えだけ | — |
-| 4.4 | 写し替えの遅れが無いことをテストで示す | TextRevealWake・BalloonVisibilityWake・TestRewrites | 偽のフレームの時刻＋`take(TimePoint)` | 預ける |
+| 4.4 | 写し替えの遅れが無いことをテストで示す | TextRevealWake・BalloonVisibilityWake・TestRewrites | 純判断の単体テスト（U-6）が預ける時刻 `== at` を示す。I-1・I-2 は配線 | 預ける |
 | 5.1 | `tech.md` に入口の決まりと預かり方 | TechRule | — | — |
 | 5.2 | `tech.md` に関係ない時刻は今のまま | TechRule | — | — |
 | 5.3 | wintf の公開の口を dola の型へ | TickWake・EcsWorldDecide | `arm_deadline(TimePoint)`・`take(TimePoint)`・`decide_tick(TimePoint)`・`arm_after(Duration)` | — |
@@ -300,13 +300,14 @@ impl EcsWorld {
 ```rust
 // crates/areka-runtime/src/balloon_visibility_phase.rs（crate の中だけ）
 const MAX_WAIT: TimeSpan; // 1 時間（TimeSpan::from_millis(3_600_000)）
-enum VisibilityWake { After(TimeSpan), Now, None }
+enum VisibilityWake { At(TimePoint), Now, None }
 fn visibility_wake(frame_now: Option<TimePoint>, deadline: Option<TimePoint>, suppressed: bool) -> VisibilityWake;
+fn head_deadline(lifecycle_held: &..., frame_now: Option<TimePoint>) -> Option<TimePoint>;
 ```
 
-- `visibility_wake` の判断は変えない。`After` の中身だけを `remaining.min(MAX_WAIT)`（`TimeSpan`）にする（`to_std()` を通さない）。
-- 預ける所: `After(wait)` のとき `arm_deadline(now + wait)`。`now` は `visibility_wake` に渡したのと同じフレームの時刻（`After` はフレームの時刻があるときだけ返る）。上限で切らないとき `now + wait` は `state.deadline` に等しい。
-- 列の頭の知らせ: `head_wait(lifecycle_held, frame_now)` が `Some(wait)` のとき、同じフレームの時刻 `now` で `arm_deadline(now + wait.min(MAX_WAIT))`。`head_wait`（`balloon_visibility_held.rs`）は変えない。
+- `visibility_wake` の判断（いつ `At`・`Now`・`None` か）は変えない。`At` の中身は預ける時刻 `deadline.min(frame_now + MAX_WAIT)`。上限で切らないとき `state.deadline` そのもの。
+- `head_deadline`: `head_wait(lifecycle_held, frame_now)` が `Some(wait)` のとき `frame_now + wait.min(MAX_WAIT)`。`head_wait`（`balloon_visibility_held.rs`）は変えない。
+- 預ける所: `At(at)` と `head_deadline` の `Some(at)` は、どちらも `arm_deadline(at)` の 1 行。預ける所で時刻の足し算をしないので、「今」を混ぜる余地が無い。
 - `Instant::now()` を読まない。`std::time` の輸入は消える。
 
 #### TextRevealWake
@@ -321,11 +322,11 @@ fn visibility_wake(frame_now: Option<TimePoint>, deadline: Option<TimePoint>, su
 ```rust
 // crates/areka-runtime/src/frame/scale_text.rs
 const MAX_WAKE_WAIT: TimeSpan; // 1 時間
-pub(super) fn wake_after(at: TimePoint, frame_now: TimePoint) -> Option<TimeSpan>; // 残り（> 0）を上限で切る
-fn arm_wake_at(at: TimePoint, frame_now: TimePoint); // Some(wait) => arm_deadline(frame_now + wait)、None => mark(REARM)
+pub(super) fn wake_deadline(at: TimePoint, frame_now: TimePoint) -> Option<TimePoint>; // at <= frame_now なら None、ほかは at.min(frame_now + MAX_WAKE_WAIT)
+fn arm_wake_at(at: TimePoint, frame_now: TimePoint); // Some(t) => arm_deadline(t)、None => mark(REARM)
 ```
 
-- 上限で切らないとき `frame_now + wait == at`。預かる値は dola の締め切りそのもの。
+- 上限で切らないとき返す値は `at` そのもの。預かる値は dola の締め切りそのもの。
 
 ### dola と関係ない呼び手
 
@@ -380,12 +381,13 @@ fn arm_wake_at(at: TimePoint, frame_now: TimePoint); // Some(wait) => arm_deadli
 - U-2: 過去の締め切りは次の `take` で到来する（今の「基準点より前」のテストを、基準点の無い形で同じ期待に書き換える）（1.5, 4.3）。
 - U-3: 100ns の境: `arm_deadline(t)` のあと `take(t − 1 tick)` は未到来、`take(t)` は到来（1.5）。
 - U-4: `deadline_after`: `(at_ms(1_000), 250ms)` → `at_ms(1_250)`・長さ 0 → `now` のまま・`Duration::MAX` → `TimePoint::MAX` へ張り付き、それを預けても番兵と取り違えない（`take(TimePoint::MAX)` で到来）（2.1, 2.4）。
-- U-5: 相の純判断の書き換え: `visibility_wake` の `After(ms(n))`・上限 `After(MAX_WAIT)`、`wake_after` の `Some(ms(250))`・上限 `Some(MAX_WAKE_WAIT)`（1 時間）。期待は型のほかに変えない（1.4, 4.3）。
+- U-5: 相の純判断の書き換え: `visibility_wake` の `At(フレームの時刻 + ms(n))`・上限 `At(フレームの時刻 + MAX_WAIT)`、`wake_deadline` の `Some(フレームの時刻 + ms(250))`・上限 `Some(フレームの時刻 + MAX_WAKE_WAIT)`（1 時間）。期待は長さから時刻への書き換えだけで、意味は変えない（1.4, 4.3）。
+- U-6: 写し替えの遅れが無い（共有の実体を使わない決定論のテスト）: 上限で切らないとき、`wake_deadline(at, frame_now) == Some(at)`・`visibility_wake(..) == At(state.deadline)`・`head_deadline(..) == Some(列の頭の時刻)`。預ける所は返った値をそのまま `arm_deadline` へ渡す 1 行なので、これで預かる値が dola の締め切りそのものであることが示せる（4.4, 1.3）。
 
 ### Integration Tests（共有の実体の上・「含まれる」側だけを主張）
 
-- I-1: 写し替えの遅れが無い（`frame_receiver_wake_tests.rs`）: 合図の時刻 `at_ms(1_250)` を列に置き、偽のフレームの時刻 `at_ms(1_000)` で文字の層を進める相を回したあと、`tick_wake::take(at_ms(1_250))` が `deadline_due` を返す。本物の時計の値は起動からの時間ぶん大きく、`at_ms(1_250)` では来ないので、到来は偽のフレームの時刻から作った締め切りが来たことを示す。今の形（`Instant::now() + 250ms` を預ける）では、この時刻で到来にならない（4.4, 1.3）。
-- I-2: 吹き出しの表示の相の同じ形（`balloon_visibility_phase_wake_tests.rs`・`balloon_visibility_phase_test_support.rs` の `Harness` と `world_at` を使う）: フレームの時刻 `at_ms(1_000)` の世界で、時刻 `at_ms(1_250)` の表示ライフサイクル信号（`TalkStarted`）を送って相を 1 回回すと、信号は列の頭で待ち、`tick_wake::take(at_ms(1_250))` が `deadline_due` を返す（4.4, 1.3）。表示の時間切れの側（`VisibilityWake::After`）は同じ `now + wait` の式で預けるので、U-5 の純判断と合わせて足りる。
+- I-1: 配線の確かめ（`frame_receiver_wake_tests.rs`）: 合図の時刻 `at_ms(1_250)` を列に置き、偽のフレームの時刻 `at_ms(1_000)` で文字の層を進める相を回したあと、`tick_wake::take(at_ms(1_250))` が `deadline_due` を返す（預けたことが共有の実体に含まれる側だけを主張する）。遅れが無いことの証明は U-6 が持つ（共有の実体ではほかのテストの早い締め切りが残りうるので、ここでは主張しない）（1.3）。
+- I-2: 吹き出しの表示の相の同じ形の配線の確かめ（`balloon_visibility_phase_wake_tests.rs`・`balloon_visibility_phase_test_support.rs` の `Harness` と `world_at` を使う）: フレームの時刻 `at_ms(1_000)` の世界で、時刻 `at_ms(1_250)` の表示ライフサイクル信号（`TalkStarted`）を送って相を 1 回回すと、`tick_wake::take(at_ms(1_250))` が `deadline_due` を返す（1.3）。
 - I-3: `char_watch_tests.rs` の期限の到来を `take(dola::now() + ms(40))` で確かめる（長さの口が今と同じ待ちで起こす）（2.1, 2.3）。
 - I-4: `world_tick_gate_tests.rs`・ドラッグの 3 つのテスト・`actor_held_tests.rs` は `take(dola::now())`／`decide_tick(dola::now())` への型の書き換えだけで、期待は変えない（4.3）。
 
@@ -408,8 +410,13 @@ fn arm_wake_at(at: TimePoint, frame_now: TimePoint); // Some(wait) => arm_deadli
 - wintf の公開の口が変わる（0.x の版の中の壊す変更）。ワークスペースの呼び手は全部この spec で直す。crates.io の外の利用者向けの移し方は次の 1 行で足りる: `arm_deadline(Instant::now() + d)` → `arm_after(d)`、`take(Instant::now())`／`decide_tick(Instant::now())` → `dola::now()` を渡す。版は `/release` の手順で上がる。
 - 1 つの PR で一度に替える（口の型を替えると呼び手は同時に直さないとビルドが通らない）。
 
-## Open Questions / Risks
+## 設計の議論で決めたこと
 
-- 長さの口の名前 `arm_after`（仮定）。`arm_deadline` と頭をそろえ、`arm_` の 1 語で 2 つの口が引ける。
-- dola の相の純判断を「残りの長さ（`TimeSpan`）」で返し、預ける所でフレームの時刻に足す形（仮定）。純判断が絶対の時刻（`TimePoint`）を返す形と比べ、今のテストの期待を型の書き換えだけで保てる（4.3）ので選んだ。
+- 長さで預ける口の名前は `arm_after(Duration)`。`arm_deadline` と頭をそろえ、`arm_` の 1 語で 2 つの口が引ける。
+- dola の相の純判断は、残りの長さでなく預ける時刻（`TimePoint`）を返す。遅れが無いことは純判断の単体テスト（U-6）で決定論に示し、共有の実体を使う I-1・I-2 は配線の確かめに留める。共有の実体では、ほかのテストが偽の小さな時刻を預けて `fetch_min` に最も早い締め切りが残るので、遅れの無いことの証明に使えない。
+- ツールチップは判定に使ったフレームの `now` からの残りを `arm_after` に渡し、`arm_after` が `dola::now()` を読むまでの数 µs のずれを受け入れる。起こしは画面更新ごとにしか読まれず見た目は変わらない。`wake_at` とそのテストは変えない。
+
+## Risks
+
 - 眠りの扱いが dola と関係ない呼び手にも及ぶ: `arm_after` で預けた締め切りも dola の物差しになるので、眠りを挟むと起きた後に残りの起きている時間だけ待つ（1.6 のとおり）。ツールチップの遅れと文字入力の見張りの溜めは眠りを挟んで待つことが実質無いので、見える違いは無い。
+- wintf の公開の口が変わる（0.x の版の中の壊す変更）。`tick-gate-adoption`・`background-result-tick-wake` と `tick_wake.rs` が重なる。
