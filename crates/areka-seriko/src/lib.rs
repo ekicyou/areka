@@ -73,7 +73,7 @@ pub use settle::{settle_surface, settle_time};
 pub use shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 pub use state::{
-    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageNote,
+    ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageFace, StageNote,
 };
 pub use table::{AnimationTable, FrameAct, LoopAnimation, LoopFrame, LoopTrigger};
 pub use talk::TextRouting;

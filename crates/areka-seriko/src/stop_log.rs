@@ -15,7 +15,6 @@ pub(crate) enum StopCause {
     /// 面を隠した（`\s[-1]`・`\b[-1]`）。
     Hidden,
     /// 窓の知らせでバルーンの面の番号が替わった。
-    #[allow(dead_code)]
     StageFace,
     /// シェル・バルーンの表の差し替え。
     #[allow(dead_code)]

@@ -52,7 +52,7 @@ use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
+use crate::state::{ApplyOutcome, ScopeStates, Slot, StageFace, StageNote};
 use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
@@ -512,7 +512,8 @@ fn rebased(
 /// 窓の知らせ。
 ///
 /// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、閉じて開いたのと同じに扱う
-/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage` ③`refresh`（閉じた知らせなら
+/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage`（面の番号が
+/// 替わったら面を離れた扱い＝[`LoopRuntime::on_surface_changed`]）③`refresh`（閉じた知らせなら
 /// ここで回数つきを捨てる＝[`LoopRuntime::refresh`] の閉じた窓の決まり）④返った指令を出す。発行はどれも [`emit_display`] から（出口は 1 つ）。
 fn on_stage<O: SurfaceOutput>(
     states: &mut ScopeStates,
@@ -534,7 +535,9 @@ fn on_stage<O: SurfaceOutput>(
         );
         loop_runtime.on_new_stage(scope);
     }
-    states.note_stage(&note);
+    if let StageFace::Changed { left } = states.note_stage(&note) {
+        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace);
+    }
     if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {
         emit_display(out, command);
     }

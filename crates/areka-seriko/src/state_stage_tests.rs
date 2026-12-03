@@ -136,3 +136,39 @@ fn shown_slots_go_scope_ascending_then_shell_then_balloon() {
         ]
     );
 }
+
+/// 知らせを覚えた結果: 初めて・同じ・変わった（離れた番号つき）・`\b[番号]` を受けている。変わったときだけ
+/// バルーンの欄を消す。
+#[test]
+fn note_stage_reports_how_the_face_moved_and_clears_the_balloon_cells_on_change() {
+    let mut states = fresh_states();
+    let scope = ActorKey::from("0");
+    assert_eq!(states.note_stage(&note(&scope, true, 3)), StageFace::First);
+    states.commit_pattern(&scope, Slot::Balloon, pat(0, 9));
+
+    assert_eq!(states.note_stage(&note(&scope, false, 3)), StageFace::Same);
+    assert_eq!(
+        states.current_pattern(&scope, Slot::Balloon),
+        &pat(0, 9),
+        "同じ番号では欄を残す"
+    );
+
+    assert_eq!(
+        states.note_stage(&note(&scope, true, 4)),
+        StageFace::Changed { left: 3 }
+    );
+    assert_eq!(
+        states.current_pattern(&scope, Slot::Balloon),
+        &PatternState::default(),
+        "変わったら前の面の欄を消す"
+    );
+
+    states.commit_pattern(&scope, Slot::Balloon, pat(0, 9));
+    states.apply_balloon(&scope, SurfaceTarget::Show(5));
+    states.commit_pattern(&scope, Slot::Balloon, pat(0, 7));
+    assert_eq!(
+        states.note_stage(&note(&scope, true, 6)),
+        StageFace::Explicit
+    );
+    assert_eq!(states.current_pattern(&scope, Slot::Balloon), &pat(0, 7));
+}

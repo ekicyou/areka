@@ -99,6 +99,19 @@ struct BalloonWindow {
     generation: u64,
 }
 
+/// 窓の知らせで覚えたバルーンの面の番号の動き（[`ScopeStates::note_stage`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageFace {
+    /// 前に覚えた窓が無い。
+    First,
+    /// 前に覚えた面の番号と同じ。
+    Same,
+    /// 前に覚えた面の番号 `left` から替わった（バルーンの欄は消した）。
+    Changed { left: u32 },
+    /// スコープが `\b[番号]` を受けている（知らせの面の番号は使わない）。
+    Explicit,
+}
+
 /// [`ScopeStates::commit_pattern`] の適用結果（pattern 進行状態変化に応じた表示発行の判定）。
 ///
 /// `ScopeStates::commit_bind` を鏡映した冪等ガード（同値なら書き込まず
@@ -650,10 +663,11 @@ impl ScopeStates {
         out
     }
 
-    /// 窓の知らせを覚える。窓の開け閉めは
+    /// 窓の知らせを覚え、面の番号の動きを返す。窓の開け閉めは
     /// いつも知らせに従い、面の番号は `\b[番号]` を受けていないスコープでだけ使う
     /// （[`ScopeStates::stage_slots`]）。出番の世代は大きい方を覚える（古い知らせで戻さない）。
-    pub fn note_stage(&mut self, note: &StageNote) {
+    /// 番号が替わったらバルーンの欄を消す（`\b[番号]` で替えたのと同じ）。
+    pub fn note_stage(&mut self, note: &StageNote) -> StageFace {
         let StageNote::Balloon {
             scope,
             open,
@@ -661,7 +675,7 @@ impl ScopeStates {
             generation,
         } = note;
         let generation = (*generation).max(self.stage_generation(scope));
-        self.balloon_windows.insert(
+        let before = self.balloon_windows.insert(
             scope.clone(),
             BalloonWindow {
                 open: *open,
@@ -669,6 +683,17 @@ impl ScopeStates {
                 generation,
             },
         );
+        if self.balloon.contains_key(scope) {
+            return StageFace::Explicit;
+        }
+        match before {
+            None => StageFace::First,
+            Some(w) if w.face == *face => StageFace::Same,
+            Some(w) => {
+                self.pattern_states.remove(&(scope.clone(), Slot::Balloon));
+                StageFace::Changed { left: w.face }
+            }
+        }
     }
 
     /// `scope` のバルーンで覚えている出番の世代（知らせが 1 度も無ければ 0＝表示層の始まりの値）。
