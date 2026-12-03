@@ -216,3 +216,39 @@
 - 要件 6.2 の「差し替えの出来事の時刻」の定義と、`instant-to-interrupt-ticks` が `frame/switch.rs` に触るか。
 - 件 7 の強連結成分を予算の下でどう打ち切るか（`walk_limits_tests.rs` の小さな予算のテストの答え）。
 - 案 B の新しい走査と `plan.rs` の `flatten_surface` の辺が同じであることを固定する照合のテストの置き場（`nesting_visible_tests.rs` は 847 行）。
+
+## 7. 設計の段の調べ（2026-12-03）
+
+発見の種類: 既存の仕組みの拡張（軽い発見）。読んだもの: `parts.rs`・`parts_refresh.rs`・`parts_trigger.rs`・`parts_calls.rs`・`trigger.rs`・`looper.rs`・`looper_trigger.rs`・`looper_refresh.rs`・`looper_calls.rs`・`calls.rs`・`actor.rs`・`state.rs`・`timeline.rs`・`table.rs`（seriko）、`nesting.rs`・`pattern.rs`・`plan_issues.rs` と循環・予算のテスト（emo-compose）、`frame/switch.rs`（runtime）と `crates/areka` の差し替えのテスト。steering は `product.md`・`tech.md`・`structure.md`。
+
+### 7.1 6 節の調べものの答え
+
+- **B1 で `pick` の並びが変わるテスト**: seriko の全テスト（663 本）に一時的な見張り（呼び出しの選びの乱数を引いた段と部品を数える）を入れて 1 回回した。部品の組み直しの中で `pick` を引くのは `parts::calls_tests::alternativestart_inside_a_part_starts_the_pick_at_call_time` の 1 本だけで、引くのは 1 段目の部品 1 つ。2 段目で引くテストは 0 本。B1 でも O2 の並びでも `pick` の並びが変わる既存のテストは 0 本。見張りは外し、作業木は元に戻した。
+- **6.1 の辺ごとの起点**: `Residual` に時刻は要らない。起点の式は「max(下限, 親の起点, 辺が成り立ち続けている区間の頭)」。区間の頭は辺を決める欄の今の時計のコマの境目（`always` は周の境目を含む）と、評価 1 回ぶんの「終えた・置き換えた時計」の控えから後ろへたどって求める。入れ物ごとに前の評価の時刻（`evaluated_at`）を持つ。控えに足す所は、部品と一番上の進み（末尾・止め）・抽選の発火・3 語の発火・呼び出しの始め・止め（`CallPlays::stop` に時刻を足す）。
+- **6.2 の出来事の時刻**: 差し替えの相（`switch.rs` の `commit`）が seriko へ依頼を渡すフレームの時刻（`resolve_frame_now(None, world)`）を `SerikoReplace` に載せる。`instant-to-interrupt-ticks` の要件は経過の記録を `Instant` に残すので `switch.rs` に触らない見込み（brief も本 spec と重ならないと書く）。`crates/areka` の差し替えのテストの仕掛けにフレームの時刻を置く必要がある。
+- **件 7 の予算**: 強連結成分（反復の Tarjan）に、呼び出し 1 回で `Budget` を 1 つ掛ける。面を開くたびに「1 ＋出る辺の数」を引く。面と辺の数の和が予算に収まる表は答えが今と同じ。小さな予算で輪を報告する今のテスト 3 本（`nesting_report_tests.rs`）と `REACHES_CALLS` のテスト 1 本は書き直す。`walk_limits_tests.rs` の読み込みの走査の記録 1 行の検体は答えが変わらない。
+- **照合のテストの置き場**: 辺の決まりを `NestTable::edges_from`（`nesting_step.rs`）1 か所へ寄せ、`visible_parts` もこれを呼ぶので、既存の `visible_parts` と `flatten_surface` の檻（`nesting_visible_tests.rs`）がそのまま新しい走査の辺を縛る。seriko の側はテストのビルドで「走査の集合 ＝ `visible_parts`」を `debug_assert_eq!` で確かめる。新しいテストは `nesting_step_tests.rs` に置く。
+
+### 7.2 決め（design.md の D1〜D12）
+
+| 決め | 採った形 | 採らなかった形 |
+|---|---|---|
+| D1 件 3・件 6 | 親が先の 1 回の走査・2 段目は部品ごとに 1 段目の直後（B1）・`retain_cells` と不動点の輪を消す | B2（2 段目を輪の後にまとめる＝評価済みの子が残る） |
+| D2 評価の並び | O2（見えると分かった未評価の部品のうち番号の最も小さいもの・element定義の子は親が見えた時に分かる） | O1（深さの段ごと＝element定義だけの入れ子で今と並びが変わる） |
+| D3 辺の決まり | `NestTable::edges_from` 1 か所・`NestEdge` を公開 | seriko に辺の決まりの写しを持つ |
+| D4 欄の外し | `PatternState::remove_cell` | 全部を写して外す（`retain_cells`） |
+| D5 6.1 | 起点の式と評価 1 回ぶんの控え（`origin.rs`） | `Residual` に時刻を持たせる・求めない項を §8 に書く |
+| D6 6.2 | 依頼を渡すフレームの時刻・無ければ `error!` で取りやめ | 新しい表が絵に出たフレームの時刻（seriko に届く知らせが無い） |
+| D7 3.1・3.2 | `Transient::KeepWords`・`on_new_stage` が一番上の `Armed` を隠す | 一番上も閉じで捨てる |
+| D8 4 | `note_stage` が `StageFace` を返し、`Changed` で `on_surface_changed` | 送り手の側で面の切り替えの合図を作る |
+| D9 5 | `stop_log.rs` の 1 つの型・`talk`／`always` は debug | 経路ごとに文言を書く |
+| D10 件 7 | 反復の Tarjan・予算は呼び出し 1 回の全体 | 新しい依存（petgraph＝`Cargo.lock` の席は別 spec）・予算なし（討議へ） |
+| D11 行数 | `looper_stage.rs`・`parts_walk.rs` へ出す | — |
+| D12 8 | `has_triggers` を `is_word` で | — |
+
+### 7.3 まとめ
+
+- **一般化**: 起点は 1 つの式（下限・親・区間の頭）、止めた記録は 1 つの口、辺の決まりは 1 つの関数にまとめた。刻みと出来事の直後の作り直しは同じ走査を使う。
+- **作るか取り込むか**: 強連結成分は 130 行ほどで自前で書く。新しい外部のクレートは足さない。
+- **減らせるもの**: `retain_cells`・見える部品の求め直しの輪・`reaches`・`REACHES_CALLS` を消す。
+- **リスク**: 起点の控えは時計を終える・置き換える所の全部に手を入れる（漏れは 6.4 の遅れた刻みのテストで見つける）。差し替えの後に `Rebased` に続く `Show` が増え、`actor_replace_tests.rs` の指令の数の期待が変わりうる。
