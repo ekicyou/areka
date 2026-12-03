@@ -3,6 +3,7 @@
 //! `mod.rs` が `pub(crate) use types::{…}` で同じ名前で見せるため、子のモジュールと
 //! テストは `super::State` などのまま参照できる。兄弟のモジュールの型は `super::` から引く。
 
+use super::host_complete::CompleteState;
 use super::{
     anchor, balloon_events, change, events, mouse_events, resources, sstp, talk_active_of,
     talk_gap, translate,
@@ -257,6 +258,9 @@ pub(crate) struct State {
     ///
     /// 往復は殻の 1 つの一括の中で閉じるので、知らせの切れ目では常に `None`。
     pub sstp_notify: Option<sstp::NotifyStage>,
+    /// `Tag` 付きの post の完了の帳簿。ゴーストごとに新品。
+    #[allow(dead_code)]
+    pub completes: CompleteState,
 }
 
 impl State {
@@ -283,6 +287,7 @@ impl State {
             translate: None,
             reply_source: None,
             sstp_notify: None,
+            completes: CompleteState::default(),
         }
     }
 

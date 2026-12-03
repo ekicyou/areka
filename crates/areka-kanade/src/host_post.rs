@@ -28,7 +28,6 @@ pub enum HostPost {
 
 /// `Tag` 付きの post の控え（完了の知らせの宛て）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) struct PostTicket {
     pub command: String,
     pub tag: String,
