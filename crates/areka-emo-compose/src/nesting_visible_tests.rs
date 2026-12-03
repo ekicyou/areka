@@ -409,13 +409,13 @@ const RELS: &[&str] = &[
 ];
 
 /// 1 つの面の表と、それを回す着せ替えの集合・コマの状態。
-struct Case {
-    name: &'static str,
+pub(super) struct Case {
+    pub(super) name: &'static str,
     world: EmoWorld,
     atlas: AtlasTable,
-    table: NestTable,
-    binds: Vec<BindSet>,
-    patterns: Vec<PatternState>,
+    pub(super) table: NestTable,
+    pub(super) binds: Vec<BindSet>,
+    pub(super) patterns: Vec<PatternState>,
     /// 先頭から何個のコマの状態が「文面の pattern定義どおりのコマだけ」か。循環の檻はこれだけを使う
     /// （定義に無い先を指すコマは、報告が知らない循環を作れる）。
     from_defs: usize,
@@ -458,7 +458,7 @@ impl Case {
     }
 
     /// 面の表に在る番号（目印は除く・目印を一番上にすると目印のコマが先祖へ戻る）。
-    fn ids(&self) -> Vec<u32> {
+    pub(super) fn ids(&self) -> Vec<u32> {
         self.world
             .surface_ids()
             .filter(|&id| id != MARKER)
@@ -647,7 +647,7 @@ animation5.pattern0,overlay,20,0,0,0
     )
 }
 
-fn cases() -> [Case; 3] {
+pub(super) fn cases() -> [Case; 3] {
     [fixture_case(), layered_case(), mixed_cycle_case()]
 }
 

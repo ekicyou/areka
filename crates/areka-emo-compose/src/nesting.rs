@@ -17,10 +17,14 @@ use crate::bind_steps::BindStep;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::import::{ImportKey, ImportRest};
 use crate::method::is_implemented_name;
-use crate::pattern::{Cell, ImportFrame, PatternState};
+use crate::pattern::{ImportFrame, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::plan::is_bind_interval;
 use crate::world::{EmoWorld, Records};
+
+#[path = "nesting_step.rs"]
+mod step;
+pub use step::NestEdge;
 
 /// element定義が置くもの。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,11 +275,8 @@ impl NestTable {
 
     /// 今の絵に出ている部品の番号を、昇順・重複なしで `out` へ入れる（`out` は先に空にする）。
     ///
-    /// 一番上から ① `children` ② 有効な着せ替え（`binds` に在る）の `bind_targets`（同じ animation の
-    /// 番号にコマが在ればコマが置き換えるので数えない）②' `always_rest`（その animation の欄が
-    /// 「載っていない」ときだけ・「消えている」なら進まず、コマなら③で数える）③ そのサーフェスのコマ
-    /// （一番上は今までの欄・部品は部品の欄）のうち描画メソッドが動くもので、`bind+random` なら `binds`
-    /// に在るもの、の先を部品に数えてその先へ進む（`flatten_surface` と同じ辺）。先祖へ戻る辺は進まない。
+    /// 一番上から [`edges_from`](Self::edges_from) の辺の先を部品に数えてその先へ進む（`flatten_surface` と
+    /// 同じ辺）。先祖へ戻る辺は進まない。
     ///
     /// 辺は「一番上か部品か」と番号だけで決まるので、たどれる番号の集合は「一番上から届く番号」と
     /// 同じになる。そこで `out` 自身を「これから見る面」の列と訪れた印に使い（見つけた順に足し、
@@ -292,62 +293,19 @@ impl NestTable {
     ) {
         out.clear();
         let mut seen = HashSet::new();
-        self.walk(top, top, binds, pattern, out, &mut seen);
         let mut next = 0;
-        while let Some(&surface) = out.get(next) {
+        let mut surface = top;
+        loop {
+            self.edges_from(surface, top, binds, pattern, |target, _| {
+                Self::enter(target, out, &mut seen)
+            });
+            let Some(&s) = out.get(next) else {
+                break;
+            };
             next += 1;
-            self.walk(surface, top, binds, pattern, out, &mut seen);
+            surface = s;
         }
         out.sort_unstable();
-    }
-
-    /// `surface` から出る辺の先を `out` へ足す（`surface == top` なら一番上の欄、それ以外は部品の欄）。
-    fn walk(
-        &self,
-        surface: u32,
-        top: u32,
-        binds: &BindSet,
-        pattern: &PatternState,
-        out: &mut Vec<u32>,
-        seen: &mut HashSet<u32>,
-    ) {
-        let is_top = surface == top;
-        let parts = self.parts(surface);
-        let key = (!is_top).then_some(PartKey::Surface(surface));
-        if let Some(p) = parts {
-            // ① element定義の子。
-            for &child in &p.children {
-                Self::enter(child, top, out, seen);
-            }
-            // ② 有効な着せ替えの描くコマ（コマが在ればコマが置き換える＝③で数える）。
-            for &(id, target) in &p.bind_targets {
-                if binds.contains(id) && !pattern.holds(key, id) {
-                    Self::enter(target, top, out, seen);
-                }
-            }
-            // ②' `always` の経過 0（欄が「載っていない」ときだけ）。
-            for &(id, target) in &p.always_rest {
-                if pattern.cell(key, id) == Cell::Rest {
-                    Self::enter(target, top, out, seen);
-                }
-            }
-        }
-        // ③ コマ。`bind+random` なら有効なものだけ（純 `bind` のコマは無効でも数える）。
-        let is_bind = |id: u32| parts.is_some_and(|p| p.bind_random_ids.binary_search(&id).is_ok());
-        // 段の種類で読む欄だけを回す（使わない欄を全部なめない）。
-        let top_frames = is_top.then(|| pattern.iter()).into_iter().flatten();
-        let part_frames = (!is_top)
-            .then(|| pattern.part(surface))
-            .into_iter()
-            .flatten();
-        for (id, frame) in top_frames.chain(part_frames) {
-            if frame.method.is_implemented()
-                && (!is_bind(id) || binds.contains(id))
-                && self.enterable.contains(&frame.surface_id)
-            {
-                Self::enter(frame.surface_id, top, out, seen);
-            }
-        }
     }
 
     /// 一番上と、求め済みの見える部品 `parts`（[`visible_parts`](Self::visible_parts) の答え）に置かれた
@@ -390,12 +348,9 @@ impl NestTable {
         out.dedup();
     }
 
-    /// `target` を部品に数え、これから見る面の列へ足す（一番上・既に数えた番号は足さない）。
+    /// `target` を部品に数え、これから見る面の列へ足す（既に数えた番号は足さない）。
     /// `out` が [`LINEAR_SEEN_MAX`] 個に届いたら、印を `seen` へ写して以後は集合で引く。
-    fn enter(target: u32, top: u32, out: &mut Vec<u32>, seen: &mut HashSet<u32>) {
-        if target == top {
-            return;
-        }
+    fn enter(target: u32, out: &mut Vec<u32>, seen: &mut HashSet<u32>) {
         let fresh = if out.len() < LINEAR_SEEN_MAX {
             !out.contains(&target)
         } else {
