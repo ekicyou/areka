@@ -100,6 +100,8 @@ pub struct NormalizedElement {
     ///
     /// [`element_kind`]: crate::nesting::element_kind
     pub kind: ElementKind,
+    /// `--clipping` の矩形（画像の element定義だけ・入れ子の面と土台の絵は `None`）。
+    pub clip: Option<areka_parsers::shell::ElementClip>,
 }
 
 #[cfg(test)]
