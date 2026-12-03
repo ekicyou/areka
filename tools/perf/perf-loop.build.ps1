@@ -20,7 +20,7 @@ Set-StrictMode -Version 3.0
 
 # 32bit SHIORI ヘルパの作られる所（target\<i686>\release・隣へ写す元）。
 function Get-MeasureHelperSource {
-    return (Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET (Join-Path 'release' $MEASURE_HELPER_EXE))))
+    return (Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET (Join-Path 'release' $MEASURE_HELPER_BUILT_EXE))))
 }
 
 # 実行体の在り処（-BinDir が最優先・無ければ target\<release|debug>）。

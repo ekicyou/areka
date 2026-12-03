@@ -635,7 +635,7 @@ $SelfTestChecks = @(
         $srcDir = Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET 'release'))
         $bin = Join-Path $repoRoot (Join-Path 'target' 'release')
         $null = New-Item -ItemType Directory -Path $srcDir, $bin -Force
-        $src = Join-Path $srcDir $MEASURE_HELPER_EXE
+        $src = Join-Path $srcDir $MEASURE_HELPER_BUILT_EXE
         $dest = Join-Path $bin $MEASURE_HELPER_EXE
         [System.IO.File]::WriteAllText($src, 'new')
         foreach ($case in @(@{ Name = 'missing'; Dest = $null; Copied = $true }, @{ Name = 'differs'; Dest = 'old'; Copied = $true },

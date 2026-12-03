@@ -645,7 +645,7 @@ $SelfTestChecks = @(
         # helper=missing と書く小部屋には、共有の元のヘルパを写さない
         $srcDir = Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET 'release'))
         $null = New-Item -ItemType Directory -Path $srcDir -Force
-        [System.IO.File]::WriteAllText((Join-Path $srcDir $MEASURE_HELPER_EXE), 'other side')
+        [System.IO.File]::WriteAllText((Join-Path $srcDir $MEASURE_HELPER_BUILT_EXE), 'other side')
         Sync-MeasureShioriHelper -BinDir $side -Build 'release'
         Assert-SelfTest (-not (Test-Path -LiteralPath (Join-Path $side $MEASURE_HELPER_EXE))) 'the shared helper was copied into a helper=missing set'
     } }
@@ -653,7 +653,7 @@ $SelfTestChecks = @(
     [pscustomobject]@{ Name = 'worktree-build-helper'; Body = {
         # 走行の前のビルドは 32bit ヘルパも作り直す。作れなければ止めずに 1 行で知らせ、古いヘルパ（元と隣の写し）を消す
         $repoRoot = Join-Path $script:SelfTestRoot 'wbh-repo'
-        $oldSrc = Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET (Join-Path 'release' $MEASURE_HELPER_EXE)))
+        $oldSrc = Join-Path $repoRoot (Join-Path 'target' (Join-Path $MEASURE_HELPER_TARGET (Join-Path 'release' $MEASURE_HELPER_BUILT_EXE)))
         $oldDest = Join-Path $repoRoot (Join-Path 'target\release' $MEASURE_HELPER_EXE)
         foreach ($f in @($oldSrc, $oldDest)) { $null = New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force; [System.IO.File]::WriteAllText($f, 'old') }
         $script:SelfTestProblems = [System.Collections.Generic.List[string]]::new()

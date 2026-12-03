@@ -222,7 +222,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 5.6, 7.4_
 
 - [ ] 9. 性能の道具・配布・文書の追随
-- [ ] 9.1 (P) 性能の道具を接尾辞つきの helper の名前に合わせる
+- [x] 9.1 (P) 性能の道具を接尾辞つきの helper の名前に合わせる
   - `tools/perf/invoke-perf-run.ps1`（実行体の隣の helper の名前）・`tools/perf/perf-loop.measure.ps1`（`MEASURE_HELPER_EXE` を cargo が建てる名前と隣へ置く名前の 2 つに分ける）・`tools/perf/perf-loop.ps1`（説明の `bin-A` の中身）・`tools/perf/README.md` を直す。1.2 の読み手の一覧に載った字面は読み手と同時に直す
   - 完了の姿: `git grep -n "shiori-host32-helper.exe" tools/perf` が cargo の出力を指す行だけになり、道具の自分の検査があれば合格する
   - _Boundary: tools/perf_
