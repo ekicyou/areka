@@ -124,7 +124,7 @@
 2. The SHIORI の契約の文書 shall v4 のペイロードと host-protocol の細部を写さず、shiori4 の文書を名前で指す。
 3. The SHIORI の契約の文書 shall `[meta]` のうち COM の面と UTF-16（HSTRING）を内部の表現とする記述を、v4（UTF-8）と食い違わない記述にする。
 4. The SHIORI の契約の文書 shall イベントと資源の目録（446 項目・`events/`・`resources/`）・`[mapping]`・`[reserved_headers]`・`silence_ruling` の中身と、`_manifest.toml` の並びを変えない。
-5. When 撤去の後に ukadoc-survey を回したとき, the ukadoc-survey shall 撤去の前と同じ結果を出す（ukadoc-survey は `doc/shiori/fragments/` を読まないので、その入力の `doc/ukadoc-coverage/` に触らないことで満たす）。
+5. When 撤去の後に ukadoc-survey を回したとき, the ukadoc-survey shall 撤去の前と同じ結果を出す（ukadoc-survey は `doc/shiori/fragments/` を読まない。その入力の `doc/ukadoc-coverage/` は、要件 7.3 の台帳の `note` の文のほかは触らない。`note` は判定にも出力にも使われない）。
 6. The SHIORI の契約の文書 shall `doc/shiori/fragments/` のフォルダの名前とファイルの名前を変えない。
 
 ### Requirement 6: COMPAT §5 を C ABI の SHIORI4 で書き直す

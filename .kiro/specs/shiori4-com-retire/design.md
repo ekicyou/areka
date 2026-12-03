@@ -145,7 +145,7 @@ crates/areka-ghost/tests/
 - `doc/emo2-conformance-scope.md` — 11 行の「x64 areka では in-proc 不可」を「x64 の areka の本体のプロセスでは読めない」へ（要件 7.7 の検索の当たり・下の前提 A6）。
 - `doc/ukadoc-coverage/ledger/assets.toml` — `ukadoc:descript_ghost:shiori_…` の `note` から「と shiori_inproc::inproc_connect」を外す。
 - `doc/ukadoc-coverage/ledger/shiori.toml` — 要求の `SecurityLevel` の項の `note` の「32bit の仲介を通る経路と同じプロセスで呼ぶ経路の両方が」を「helper の道の要求は」へ。
-- `.kiro/steering/structure.md` — 10 行の「内部唯一ABI は … shiori-abi」の文を shiori4 の C ABI と別プロセスの helper の文へ・「SHIORI ABI Crate」の節を外す・「Test DLL Fixture Crates」の見出しと Location と `shiori4-testdll` の項を外す。
+- `.kiro/steering/structure.md` — 10 行の「内部唯一ABI は … shiori-abi」の文を shiori4 の C ABI と別プロセスの helper の文へ・「SHIORI ABI Crate」の節を外す・「Test DLL Fixture Crates」の見出しの括弧と Location から `shiori4-testdll` だけを外し、`shiori4-testdll` の項を消す（`areka-shiori-testdll`・`areka-shiori-testdll-loadu` ほかの項は残す）。
 - `.kiro/steering/tech.md` — 132 行の「`／shiori-abi`」を外す・174 行の「SHIORIは内部唯一ABI=`IShiori`(COM, HSTRING/UTF-16)、ネイティブ=in-proc COM、」を「SHIORI4 は shiori4 の C ABI・実体はどの版でも別プロセスの helper、」へ。
 - `.kiro/steering/logging.md` — 14 行のクレートの並びから `shiori-abi` を外す。
 - `.kiro/steering/roadmap.md` — 477 行の「`／shiori-abi`」を外す・184 行の触るファイルの `shiori_inproc.rs` を外す・478 行の括弧書き「2026-10-23 に COM の `IShiori` から移した＝`shiori4-api`」を外す（2 つの要の文は変えない）・1504 行の覚え書きの「／`IShiori` in-proc（本番に使うときは `InProc` の SHIORI を外から終わらせる手を決める＝10-05 に覚え書きから移した）」を外す・1530 行の「`IShioriHost` と JSON-RPC の封筒はやめる」を「COM の受け口と JSON-RPC の封筒はやめる」へ（前提 A5）。計画の行（108・112・255・325・352 行）は触らない。
@@ -300,7 +300,7 @@ pub enum ShioriWiring {
 - `inproc_fixture.rs` の中身を新しいファイルへ移し、DLL の部分（`locate_built_test_dll`・DLL の配置・DLL の鮮度の判定・`locate_returns_existing_built_dll`）を落とす。残すのは emo2 の `shell/master/` のハードリンクの組み立て・共有の錠・起動記録の消去・鮮度の判定（DLL の条件を除く）。
 - descript の `shiori,` 行は DLL の在り処を要らない名前（`shiori,dummy.dll`・spine と同じ形）にする。マウントの解決は名前を写すだけで、`Custom` の腕は DLL を探さない。
 - 根は `<ワークスペース>\target\test-roots\areka_emo2_greeting_ghost_shared`（古い `areka_shiori4_test_ghost_shared` を再利用しない名前）。
-- 凍結した応答は `snapshots/OnFirstBoot.txt` を `include_str!` で読む。行末に依らずに読む（`str::lines`・比べるときは CRLF を LF へそろえる）。
+- 凍結した応答は `snapshots/OnFirstBoot.txt` を `include_str!` で読む。ファイルは CRLF のまま保つ（リポジトリの根の `.gitattributes` は `* text=auto eol=lf` なので、置き場の `.gitattributes` の `*.txt -text` が要る）。`Value` を取り出す読みは行末に依らない（`str::lines`）。
 
 **Contracts**: Service [x]
 
@@ -355,7 +355,7 @@ pub fn try_shared_test_ghost() -> Option<SharedGhost>;
 **Responsibilities & Constraints**
 - 採取の道（`capture_real_pasta_snapshots`・環境変数 2 つの両方があるときだけ動く）と既存の純関数の試験は変えない（4.1）。
 - `//!` の「出力の正準形式（`crates/shiori4-testdll/snapshots/OnFirstBoot.txt` と一致）」を移した置き場へ向け、「そのまま `snapshots/` へ drop-in」の置き先も `crates/areka-ghost/tests/ghost/snapshots/` と書く（4.3）。
-- 純関数の試験を 1 本足す: `reconstruct_envelope(&ExchangeOutcome::Value(frozen_onfirstboot_value()))` が `FROZEN_ONFIRSTBOOT` と（行末を LF にそろえて）一致する。
+- 純関数の試験を 1 本足す: `reconstruct_envelope(&ExchangeOutcome::Value(frozen_onfirstboot_value()))` が `FROZEN_ONFIRSTBOOT` とバイトのまま一致する（行末をそろえない。凍結ファイルの CRLF もこの試験が固める。消える `shiori4-testdll` の CRLF の正規化の試験の役目を引き継ぐ）。
 
 ### 文書
 
@@ -455,7 +455,7 @@ pub fn try_shared_test_ghost() -> Option<SharedGhost>;
 ### 単体（`areka-ghost` の試験のバイナリ `ghost` の中の純関数と道具）
 - `emo2_greeting_fixture`: 凍結した応答に `X-Areka-Snapshot: PROVISIONAL` が無い／200＋`Charset: UTF-8`＋`Value` 行を持つ（4.2）。
 - `emo2_greeting_fixture`: 組んだゴーストがマウントを満たし・emo2 のシェルがあり・バルーンが無い／descript を変えると鮮度なし／錠を持つ間は作り直さない（3.6 の土台）。
-- `snapshot_capture_test`: `reconstruct_envelope` の Value の出力が凍結ファイルと一致する（4.2）。既存の純関数の試験 5 本はそのまま（4.1）。
+- `snapshot_capture_test`: `reconstruct_envelope` の Value の出力が凍結ファイルとバイトのまま一致する（CRLF を含む・4.2）。既存の純関数の試験 5 本はそのまま（4.1）。
 
 ### 統合（差し替え口の一周）
 - `emo2_greeting_e2e_test` の I1 の後継: 118 件の挨拶の cue が面と文字の受け手へ `(actor, command)` の全順序で届き、`at` が減らず、`shutdown` が `Ok`（3.6）。
@@ -489,13 +489,14 @@ graph TD
     S5 --> S6[6 verification hooks V1 to V6]
 ```
 
+- 凍結ファイルの写し方（段 1）: 置き場の `.gitattributes`（`*.txt -text`）を先に置いてから、`git show HEAD:crates/shiori4-testdll/snapshots/OnFirstBoot.txt` か `cp` でバイトを写し、`git ls-files --eol` が `i/crlf` を示すことを確かめる。
 - 段 1・段 2 が段 3 より先（3.1・3.7）。段 1 は足すだけで、古い試験と `shiori4-testdll` はまだ在る（凍結ファイルは写しを置き、元は段 4 でクレートごと消える）。新旧の共有ゴーストは根と錠が別なので並んで走ってよい。
 - 戻すときは git の差分を戻すだけ（データの移行は無い）。
 
 ## Open Questions / Risks
 
 本書の前提（設計討議で確かめる）:
-- **A1**（5.5）: 要件 5.5 の括弧「その入力の `doc/ukadoc-coverage/` に触らないことで満たす」は、要件 7.3 が直せと言う台帳の `note`（`assets.toml`・`shiori.toml`）と字面がぶつかる。ukadoc-survey は `note` を読んで書き戻すだけで判定に使わないので、「結果が同じ」は `note` を直しても保たれる、と読んで設計した（V6 で確かめる）。要件 5.5 の括弧を「台帳の `note` の文のほかは触らない」へ直すかを討議で決める。
+- **A1**（5.5・解決済み）: 要件 5.5 の括弧を「台帳の `note` の文のほかは触らない」へ直した（要件 7.3 の台帳の `note` の直しと食い違わない）。ukadoc-survey は `note` を読んで書き戻すだけで判定に使わないので、結果は同じ（V6 で確かめる）。
 - **A2**（3.6）: 偽の SHIORI は今ある `ScriptedShioriBackend` を使い、新しい再生の偽物（GET は凍結に在れば Value・無ければ 204）は足さない。台本と I2 の期待の列が同じ呼び出しを二度書くが、試すのは kanade の系列の順と演出への写りで、台本に無い呼び出しは panic で見つかる。
 - **A3**（3.4）: DLL が無い・正しくないイメージの起動の失敗は、`real_connect` の閉包・選び分け・helper の単位の試験と spine の S2 の組み合わせで固まっているとし、本番の `boot()` から `Helper` の腕で DLL の欠落を通す e2e は足さない。
 - **A4**（5.1）: `_shared.toml` の冒頭の「do not hand-edit」を手で保守する旨へ直す。`_manifest.toml` の同じ注と `doc/anchor-compat.md`・`doc/choice-cascade-compat.md` の「`fragments/` は生成物」の記述は、本 spec が触らない目録の話なので変えない。
@@ -507,4 +508,4 @@ graph TD
 - `areka-ghost` の 4 依存の外し忘れ → V1 で見つかる。
 - `runtime_tests.rs` の `use std::sync::Arc;` の消し過ぎ → コンパイルで見つかる。
 - emo2 のシェルを組む部分を落とす → I1・I2 の後継が赤で見つかる。
-- 凍結ファイルの移しで行末が変わる → 新しい置き場に `.gitattributes`（`*.txt -text`）を置き、読む側も行末に依らない。
+- 凍結ファイルの移しで行末が変わる → 新しい置き場に `.gitattributes`（`*.txt -text`）を先に置き、`git ls-files --eol` で確かめる。変わっても `reconstruct_envelope` とのバイトの照合が赤で見つける。
