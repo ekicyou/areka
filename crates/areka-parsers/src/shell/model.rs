@@ -389,6 +389,21 @@ pub enum CollisionExFault {
     ExtraFields,
 }
 
+/// element定義のオプションを使わなかった（または一部だけ使った）理由。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ElementOptionFault {
+    /// `--clipping` の値が 4 つに足りない（書かれていないものとして扱う）。
+    ClipTooFew,
+    /// `--clipping` の値に整数として読めない欄がある（0 として読む）。
+    ClipNotInteger,
+    /// 使う矩形の幅か高さが 0 以下（描かない）。
+    ClipEmpty,
+    /// `--clipping` が 2 つ以上（最後のものを使う）。
+    ClipRepeated,
+    /// areka が描画に映さない欄（使わない）。
+    NotDrawn,
+}
+
 impl ShellIssue {
     /// 記録の重さ（`RangeTooWide` は error、ほかは warn）。
     pub fn severity(&self) -> tracing::Level {

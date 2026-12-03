@@ -74,12 +74,18 @@ mod pattern_word;
 #[cfg(test)]
 mod pattern_word_tests;
 
+mod element_options;
+
+#[cfg(test)]
+mod element_options_tests;
+
 // 下流は本モジュールからの import だけでモデル型と公開 facade を使え、
 // 内部の model/lexer/decode/parse 分割に直接依存しない。
 pub use alias_file::{AliasFile, parse_alias_file};
 pub use boxes::{BoxBrace, BoxDefinition, BoxElementLine, BoxSurfaceLines, parse_boxes};
 pub use cursor::{CursorBrace, parse_cursor_braces};
 pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
+pub use element_options::ElementClip;
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,
