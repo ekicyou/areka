@@ -165,7 +165,7 @@
   - _Dispatch: standard — 新しい読みの決まりを書く_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.9, 5.7, 9.11_
 
-- [ ] 6.3 受け側の問い合わせの答えを作る
+- [x] 6.3 受け側の問い合わせの答えを作る
   - 受け側は読み口・問い手・書き口（読み口から問い手で作る）・kanade への送り口を持ち、錠や借りをメソッドの外へ持ち越さない
   - 問い合わせの答えは受け側の固有のメソッドとして作り、試験はそれを直に呼ぶ（受け側の口 `HostRequestSink` の実装は既定のメソッドが無く 3 つ揃えて要るので 6.4 で足す）
   - `getproperty`: 名前を問い手のゴーストで読み、在れば 200＋`Value`（CR・LF を除く）、無い・書式が読めない名前は 204（警告は読み口が出す）、`Reference0` 無しは 400
@@ -257,3 +257,4 @@
 - 規則 ⑵ は故障の降ろしと `Stopped` を除く生きていない出口の相（`Unloading{Forced|Quit|CloseSilent}` を含む）で控えた完了を最初の往復の直前へ並べる（`never_sends`）。降ろしの途中で決まった完了は送らず、`Stopped` で ⑵′ が件数の warn を残す。規則 ⑷ は `Unloading` で送らない。完了の GET を送る記録は `send_completion`（`host_complete_sent`・debug）を使う。往復の無い一括で ⑵ が末尾へ足すと完了の答えが相の腕へ入れ直される罠がある（今の遷移には無い）。
 - `on_complete_reply` の輸送路の失敗の腕は `on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。完了時に design.md の Monitoring へ足す。規則 ⑶ は `State::talk_gap` が在る間（結果が決まって殻が取り出す前を含む）列を始めない。試験の補助 `decided_completions`・`other_than_completions` は `translate_test_support.rs`。
 - post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post` の allow は 6.4 で外す。
+- 受け側は `crates/areka-ghost/src/host_request_sink.rs` の `GhostHostSink`（`SylphyaReader`・`AskerContext`・`Kvs`・`Mutex<Option<Sender<KanadeMsg>>>`）。本番の鍵の表では名前での書きがファイルへ届かないので `Withheld`・`Failed(Persist)` は写しの関数 `write_answer` で確かめる。`host_request_*` の 4 つは design の Monitoring の表に無いので完了時に足す。

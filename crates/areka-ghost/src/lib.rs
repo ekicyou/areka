@@ -34,6 +34,7 @@ pub mod catalog_roots;
 pub mod config;
 pub mod dispatcher;
 mod host_post_parse;
+mod host_request_sink;
 pub mod prop_get_sink;
 pub mod prop_set_script_sink;
 pub mod prop_sink;
