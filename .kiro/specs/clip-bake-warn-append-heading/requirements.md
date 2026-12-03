@@ -11,7 +11,7 @@ element定義の `--clipping`（`element-clipping-option` で入った）の矩�
 > **討議の決め（2026-12-04）**: 直し方は案 A（焼く段に渡す面の組に append の範囲を持たせ、焼く段が見出しを組む）。記録を出すのは今までどおり焼く段で、焼く段を呼ぶどの呼び手からでも正しい見出しで出る。案 B は記録を出すのが呼び手の責めになり target も変わるので採らない。案 C は作者が直す行を探せない困りごとが残るので採らない。
 
 ## Boundary Context
-- **In scope**: 焼く段が出す「`--clipping` の矩形が画像と重ならない」記録の見出し（`surface.append*`ブレスの行）。選んだ案に要る型・呼び手の直し。決定論のテスト。決めの記録（案 C のときは互換の記録）。
+- **In scope**: 焼く段が出す「`--clipping` の矩形が画像と重ならない」記録の見出し（`surface.append*`ブレスの行）。選んだ案に要る型・呼び手の直し。決定論のテスト。決めの記録（spec の文書）。
 - **Out of scope**: 読み込みの段の記録（同じ行に `surface.append5` と正しく出ている）。`--clipping` の読み・矩形の束縛・切り抜き・描画。焼く段のほかの `warn!`。焼く一覧を組む側が読み込みの段の記録を 1 件 1 行で出す繰り返し。見出しの記述子の組み方そのもの（`N`・`N,M`・`N-M`・`!N`・`!N-M` の綴り。原文の見出しとの綴りの違い＝`surface10,surface11` が `surface10,11` と出る・空白・64 字の切り詰めを含む。直すのは頭の `surface` と `surface.append` の別だけ）。`doc/COMPAT_ARCHITECTURE.md` §8（見出しの形は正典に関わらないので書かない）。
 - **Adjacent expectations**: 焼く一覧は `surface*`ブレスの面の後ろへ `surface.append*`ブレスの面を足したものとして焼く段に届く（`element-clipping-option` で入った取り込み。本 spec はこの取り込みと焼く結果を変えない）。同じウェーブ C32 の約束として、本 spec は `Cargo.lock` に触らず、`areka-emo-text` に新しいソースファイルを足さず、`multi-ghost-runtime`・`shiori4-com-retire` の触るファイルに触らない。`doc/COMPAT_ARCHITECTURE.md` は §8 の別々の行だけを触る。
 
