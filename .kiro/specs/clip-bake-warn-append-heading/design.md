@@ -6,7 +6,7 @@
 
 **Users**: シェルを書くゴーストの作者（記録から `surfaces.txt` の直す行を探す）と、ログを読む開発者。
 
-**Impact**: 焼く段に渡す面の組 `SurfaceSet` に「`surface.append*`ブレスから写した面の番号の範囲」を表す公開の項 `appends` を 1 つ足す。焼く段はこの範囲で見出しの頭を選ぶ。焼く一覧を組む `areka-emo-present` の `build_core` が範囲を入れ、ほかの 21 か所の字面は空の範囲を入れる。記録の持ち主・target・文言・件数・黙らせ方・描画は変えない。
+**Impact**: 焼く段に渡す面の組 `SurfaceSet` に「`surface.append*`ブレスから写した面の番号の範囲」を表す公開の項 `appends` を 1 つ足す。焼く段はこの範囲で見出しの頭を選ぶ。焼く一覧を組む `areka-emo-present` の `build_core` が範囲を入れ、ほかの 20 か所の字面は空の範囲を入れる。記録の持ち主・target・文言・件数・黙らせ方・描画は変えない。
 
 ### Goals
 - `surface.append*`ブレスの行の重ならない矩形の記録が `surface.append` ＋記述子の見出しで出る（1.1・1.3・1.4）。
@@ -26,7 +26,7 @@
 - 焼く段の「`--clipping` の矩形が画像と重ならない」記録の見出しの頭の選び方（`clip.rs` の `clip_uses` と `heading`）。
 - `SurfaceSet` の新しい公開の項 `appends`（意味・既定の値＝空の範囲・読み手は見出しだけ）。
 - 製品の焼く一覧を組む所（`shell_target.rs` の `build_core`）が `appends` に入れる範囲の値。
-- `SurfaceSet {` を字面で組む残り 21 か所への空の範囲の書き足し（製品 1・テスト 20）。
+- `SurfaceSet {` を字面で組む残り 20 か所への空の範囲の書き足し（製品 1・テスト 19）。
 - 1.1〜1.4・2.1〜2.3 を固める決定論のテスト。
 
 ### Out of Boundary
@@ -42,7 +42,7 @@
 - テストは各 crate の既存の `[dev-dependencies]`（`log-capture-kit`）と既存の助け手だけを使う。
 
 ### Revalidation Triggers
-- `build_core` の焼く一覧の並びを変える変更（`surface.append*` の面を前へ移す・土台の画像の面を間に挟む等）は、`appends` の範囲の値を合わせて直す必要がある。
+- `build_core` で `surface.append*` の面を足す所を 1 回の `extend` でなくする変更（足す所を分ける・間に別の面を挟む等）は、範囲を取る所を合わせて直す。
 - `SurfaceSet` を字面で組む所を新しく足す spec（同じウェーブなら `multi-ghost-runtime` ほか）は `appends` を書く必要がある（コンパイラが知らせる）。
 - `SurfaceSet` に別の組（バルーン等）の `surface.append*` を載せる変更は、その組の範囲を自分で入れる。
 - `clip.rs` の見出しをほかの記録でも使う変更は、`appends` の読み手が増えるので項の説明を見直す。
@@ -104,7 +104,7 @@ graph LR
 
 - `crates/areka-emo-atlas/src/manifest.rs` — `SurfaceSet` に `pub appends: std::ops::Range<usize>` を足す。`///` の 1 行目は日本語（例:「`surfaces` のうち `surface.append*`ブレスから写した面の番号の範囲（無ければ空）。」）。焼き方には使わず記録の見出しだけが読むことを 2 行目に書く。
 - `crates/areka-emo-atlas/src/clip.rs` — `clip_uses` が面の番号を `set.appends` と比べ、`heading` に頭（`"surface"` か `"surface.append"`）を渡す。`heading` は頭を引数に取り、記述子の綴りの腕は変えない。`append_views` は変えない。
-- `crates/areka-emo-present/src/shell_target.rs` — `build_core` で `shell.surfaces.len()` と `shell.appends.len()` から範囲を作り、`SurfaceSet` の字面に `appends` を入れる（約 2 行増・983 → 約 985 行）。
+- `crates/areka-emo-present/src/shell_target.rs` — `build_core` で `surface.append*` の面を足す `extend` の前後の `surfaces.len()` から範囲を取り、`SurfaceSet` の字面に `appends` を入れる（約 2 行増・983 → 約 985 行）。
 - `crates/areka-emo-present/src/balloon.rs` — 786 行の字面に `appends: 0..0`（バルーンの合成した面は `surface.append*` を持たない）。
 
 ### Modified Files — テスト（空の範囲の書き足し・機械的）
@@ -218,7 +218,7 @@ fn heading(brace: &str, targets: &[AppendTarget]) -> String;
 
 #### `build_core` の焼く一覧（要約のみ）
 
-- `let appends = shell.surfaces.len()..shell.surfaces.len() + shell.appends.len();` に当たる値を、`surfaces` を組む前の `shell` から作り、`SurfaceSet` の字面に入れる。`retain` と土台の画像の面の追加は面の番号を動かさないので、範囲はそのまま正しい。
+- `let start = surfaces.len(); surfaces.extend(/* append を写した面 */); let appends = start..surfaces.len();` の形で、実際に足した面から範囲を取り、`SurfaceSet` の字面に入れる（並びについての別の足し算に頼らない）。`retain` と土台の画像の面の追加は面の番号を動かさないので、範囲はそのまま正しい。
 - `balloon.rs` の字面は空の範囲。
 
 ## Error Handling
@@ -232,10 +232,10 @@ fn heading(brace: &str, targets: &[AppendTarget]) -> String;
 ### Unit Tests（`crates/areka-emo-atlas/src/clip_tests.rs`）
 1. **見出しの頭（1.1・1.2・1.4）**: `uses_list_every_nonempty_rectangle_with_its_heading` の形で、組 0 に `surface*` の面と、範囲に入る面（element定義 2 つに空でない `--clipping`）を持たせ、`clip_uses` の見出しが `surface0,1` 等と `surface.append5`（2 件とも同じ）になることを確かめる。範囲の境（範囲の直前・直後の面）が `surface` になることも含める。
 2. **組ごとの範囲**: 2 つの組（片方だけ範囲を持つ）で、範囲を持たない組の同じ番号の面が `surface` のままになることを確かめる（範囲が組をまたがない）。
-3. **記録（1.1・1.3・2.1・2.2・2.3・2.4）**: `each_use_outside_the_image_warns_once_on_loads_that_record` の形で、`surface5` の面と、範囲に入る同じ記述子 `5` の面の両方に重ならない矩形を置き、`bake` で `level=WARN target=areka_emo_atlas` の行が 2 件、見出しがそれぞれ `heading="surface5"`・`heading="surface.append5"`、ほかの項（`dir`・`element`・`clip`・`image_w`・`image_h`）と文言が今と同じこと、`bake_quiet` で 0 件を確かめる。
+3. **記録（1.1・1.3・2.1・2.2・2.3・2.4）**: `each_use_outside_the_image_warns_once_on_loads_that_record` の形で、`surface5` の面と、範囲に入る同じ記述子 `5` の面の両方に重ならない矩形を置き、`bake` で `level=WARN target=areka_emo_atlas` かつ重ならない矩形の文言の行が 2 件、`surface5` と `surface.append5` で element の番号を変えておき `(heading, element)` の組がそれぞれ `("surface5", 自分の番号)`・`("surface.append5", 自分の番号)`（見出しの入れ替わりも捕まえる）、ほかの項（`dir`・`element`・`clip`・`image_w`・`image_h`）と文言が今と同じこと、`bake_quiet` で 0 件を確かめる。
 
 ### Integration Tests（`crates/areka-emo-present/src/shell_target_append_bake_tests.rs`）
-4. **読み込みからの通し（1.1・1.2・1.3・2.1）**: `surface5` と `surface.append5` の両方に重ならない `--clipping` を持つ `surfaces.txt` の文字列を `parse` → `build_shell_target` に通し、`log_capture_kit::capture` で焼く段の記録が 2 件・見出しが `surface5` と `surface.append5` であることを確かめる。`build_core` が範囲を正しく入れることを固める唯一の檻（atlas のテストは範囲を自分で組むので、これを固められない）。
+4. **読み込みからの通し（1.1・1.2・1.3・2.1）**: `surface5` と `surface.append5` の両方に重ならない `--clipping` を持つ `surfaces.txt` の文字列を `parse` → `build_shell_target` に通し、`log_capture_kit::capture` で焼く段の記録（`target=areka_emo_atlas` と重ならない矩形の文言で絞り、読み込みの段の記録を混ぜない）が 2 件で、element の番号を変えた `(heading, element)` の組が `surface5` と `surface.append5` のそれぞれ自分の行と合うことを確かめる。`build_core` が範囲を正しく入れることを固める唯一の檻（atlas のテストは範囲を自分で組むので、これを固められない）。
 
 ### 回帰（5.2・3.1・3.2）
 - 既存の `clip_tests.rs`（`no_overlapping_use_leaves_the_table_as_without_clipping`・`clipped_views_follow_…` ほか）・`shell_target_append_bake_tests.rs` の 2 本・`emo2_golden.rs`・`SurfaceSet` を組む各 crate のテストが、空の範囲を足しただけで緑のまま残ること。
@@ -243,6 +243,6 @@ fn heading(brace: &str, targets: &[AppendTarget]) -> String;
 ## Open Questions / Risks
 
 - **OQ1（項の名前と形）**: `appends: std::ops::Range<usize>` で置いた。名前は `Shell.appends` と揃えた。別名（`append_range` 等）や別の型を望むなら討議で決める。
-- **OQ2（空の範囲の書き方）**: 21 か所の字面に `appends: 0..0` を書く形で置いた（`SurfaceSet` に組み立ての関数を足すと公開の入口が増え、`set()` 等の既存のテストの助け手と役が重なるため）。
+- **OQ2（空の範囲の書き方）**: 20 か所の字面に `appends: 0..0` を書く形で置いた（`SurfaceSet` に組み立ての関数を足すと公開の入口が増え、`set()` 等の既存のテストの助け手と役が重なるため）。
 - **OQ3（テストの置き場）**: atlas の `clip_tests.rs` に 3 本、present の `shell_target_append_bake_tests.rs` に通しの 1 本で置いた。present の 1 本は `build_core` の範囲の値を固める唯一の檻なので外さない前提。
 - **Risk（同じウェーブ）**: 2026-12-04 の測りで、`multi-ghost-runtime`（ブランチ `claude/kiro-start-multi-ghost-runtime-b18f57` の brief・requirements・research）の触るファイルと、本 spec の「File Structure Plan」の 22 ファイルの重なりは 0（相手の一覧に emo 系の crate・`measure_first_frame_tests.rs`・`balloon_background_tests.rs` は無い）。並走中に相手が placement の `measure_first_frame_tests.rs`・runtime の `balloon_background_tests.rs`・emo 系に広がれば重なりうるので、タスクの段と実装の前に測り直す。
