@@ -34,10 +34,10 @@
   - 文字の領域（validrect）の決め方そのもの（09-05 の裁定）・文字の面を validrect より広げること。
   - 下線の有無で行の位置や入る行の数を変えること（2026-10-16 の裁定）。
   - 字の形・描き方を変えること。
-  - 折り返しの基準（`wordwrappoint`）・行の高さと行送りの決め方（`text-typesetting`）。
+  - 折り返しの基準（`wordwrappoint`）・行の高さと行送りの決め方（`text-ruby`）。
   - 縦書きの字の欠け（要るなら討議の議題）・アンカーの見た目（`anchor-style-canon`）・下線の見た目（`choice-marker-styling`）。
 - **Adjacent expectations**:
-  - `text-typesetting` は行の高さと行送りを変える。件 1 の直しが「収まる」の数え方に触る形になったら、同じ数え方を使える形にしておく（この spec は行の高さと行送りを変えない）。
+  - `text-ruby` は行送りを変える（バルーンのキー `line_height`）。`balloon-scroll-fade`・`balloon-markers`・`text-align-shadow-canon` は見える窓（`visible_window`）を変える。件 1 の直しが「収まる」の数え方に触る形になったら、行ごとの下端で数える口にして、行送りが変わっても同じ口で済む形にしておく（この spec は行の高さと行送りを変えない）。
   - `anchor-style-canon`・`choice-marker-styling` は下線の見た目を変える。件 3 の檻はそれらの直しで下線の位置がずれたら赤になる位置に置く。
   - 同じウェーブ C31 の約束: この spec は `areka-emo-text` に新しいソースファイルを足さない（檻は今の兄弟のテストのファイルへ足す）。触るのは roadmap の C31 の行の ⑥ に挙げたファイル（emo-text の `layout.rs`・`region.rs`・`actor_present.rs`・`actor.rs`・`surface.rs`・`underline.rs`・`viewbox_draw_render.rs`・`canvas.rs`・`choice.rs` と兄弟のテスト・areka-input の `balloon.rs`・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` §8 の別の行）だけ。
 
@@ -80,7 +80,7 @@
 1. The 檻 shall 実 GPU の読み戻しで、右から左の横書きの下線の位置（行内の軸の範囲と、行送りの軸の位置）を、同じ文字列に D2D 自身が引く下線と突き合わせる
 2. If 文字の層の下線の位置が D2D 自身の下線から許容の差を越えてずれたとき, the 檻 shall 赤になり、ずれた軸と量を示す
 3. If 突き合わせで右から左の下線の位置がずれていると分かったとき, the 文字の層 shall 実物と同じ位置に下線を引く
-4. The 檻 shall 縦書きの下線の檻（`balloon-text-bugs` で置いた形）と同じ突き合わせ方を使う
+4. The 檻 shall 縦書きの下線の檻（`balloon-text-bugs` で置いた形）と同じ実 GPU の読み戻しの道具（D2D に引かせた下線と画素で比べる）を使う。行送りの軸は、横書きの線の上端をベースラインに置く決め（`balloon-text-bugs`）を踏まえて比べる
 
 ### Requirement 5: 下線の矩形を決める処理の使われない入力を残さない（件 5）
 **Objective:** As a 開発者, I want 本番でいつも同じ値しか渡らない入力を残したくない, so that 読み手が使われない引数の意味を推し量らずに済む
