@@ -86,3 +86,7 @@ C（バグでない持ち越し。今の既定〔門は切〕では遅れは出�
 - **要件定義のモデル**: Opus（今ある旗と、送る側で旗を立てる先例に乗る）。
 - **分割の案**: 無し。
 - **見つけた穴・古くなった記述**: Current State の `emo2_boot/` の道と行数、`AREKA_PRODUCERS`「今 7 行」（今は 9 行）が古い。「ほかの候補」に MCP の受け口・読み直しの知らせ（`reload_cue.rs`）・更新の机（`update/desk.rs`・`update/worker.rs`）が無い。
+
+## 申し送り（instant-to-interrupt-ticks より）
+- **同じウェーブに置けない相手の記述が古い**: 上の「棚卸㊼の再測定」は `instant-to-interrupt-ticks` が `switch_assets.rs`（`Instant::now`）と本体の `install/worker.rs` を触るとしているが、その spec は要件の議論で範囲を刻みを起こす仕組み（wintf の `ecs/world/tick_wake.rs`）とその呼び手に絞り、どちらのファイルも触らずに着地した。重なりの判定は次の棚卸で測り直す。
+- **変わった口**: 刻みを起こす仕組みの口は `arm_deadline(dola::TimePoint)`・`arm_after(Duration)`・`take(dola::TimePoint)` になった（`EcsWorld::decide_tick` も `dola::TimePoint`）。旗を足すときは、この口と `tech.md` の「dola クレート依存」の節の決まり（dola の時刻の「今」は `dola::now()` からだけ読む）に合わせる。参照は `.kiro/specs/completed/instant-to-interrupt-ticks/design.md` の TickWake の節。

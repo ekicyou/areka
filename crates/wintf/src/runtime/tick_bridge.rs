@@ -198,7 +198,7 @@ fn vsync_loop(event: Arc<event_listener::Event>, stop: Arc<AtomicBool>) {
 /// （`flush_window_pos_commands_guarded` と同じ規律）。
 pub(crate) fn tick_one_frame(world: &Rc<RefCell<EcsWorld>>) -> bool {
     // 門は 1 フレームに 1 度だけ問う（プロセス共有の旗を読んで倒すのはこの 1 箇所）。
-    tick_one_frame_with(world, |world| world.decide_tick(Instant::now()))
+    tick_one_frame_with(world, |world| world.decide_tick(dola::now()))
 }
 
 /// [`tick_one_frame`] の本体。門への問い方だけを差し替えられる形にしてある。
