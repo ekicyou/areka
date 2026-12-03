@@ -229,7 +229,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 1.2, 8.3, 8.4_
   - _Dispatch: mechanical — 名前の付け替えの場所を設計が与える_
   - _Requirements: 7.4_
-- [ ] 9.2 (P) 3 つの arch の helper を建てて両方の配布物に入れ、機械の種類を確かめる
+- [x] 9.2 (P) 3 つの arch の helper を建てて両方の配布物に入れ、機械の種類を確かめる
   - `tools/package.ps1`: helper を x86・x64・arm64 の 3 つで建て、`shiori-host32-helper.x86.exe`・`.x64.exe`・`.arm64.exe` の名前で x64 版と arm64 版の両方の zip に入れる。`check static linking` と zip の検査で 3 つの機械の種類（0x014c・0x8664・0xAA64）を照らし、合わなければ止める。許す実行ファイルの一覧から接尾辞なしの名前を外し、在れば止める。arm64 の helper は起こさない
   - `tools/package.selftest.ps1` の表を追随させる
   - 完了の姿: `tools/package.selftest.ps1` が合格し、`tools/package.ps1` で作った zip（x64・arm64）の中に 3 つの helper が在り、接尾辞なしの helper が無い。機械の種類を入れ違えた検体で止まる
@@ -284,3 +284,4 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - 6.2 の後、`client.rs` の `parse_for` は `ShioriError::Abi`（v4 の負の状態）でも `shiori_response_unreadable` を error で書く（共通の `inspect_err`）。8.2 で v4 の道をつなぐときに、Abi は別の記録にするか Parse だけに絞る
 - 8.1 の後、ワークスペースの `shiori4_abi` の直の依存を外した（どの crate も直には使わず「使っていない依存」の警告になる。版は `shiori4_host` 0.1.1 が Cargo.lock で固める）。clippy 1.100 の `-D warnings` は main にもともとある `areka-parsers` の `collapsible_if` と kanade の試験の `doc_nested_refdefs` で赤になる（全体テストには clippy の段が無い）。`shiori_wiring.rs` の `real_connect` の doc の構造体の例が古いので 8.2 で直す
 - 8.2 の後、kanade の `real_helper_test` と ghost の `real_pasta_test`（emo2 の pasta.dll）は排他テストの机で 1 回ずつ緑（3.7 からの赤が解けた）。どちらも ack と版の記録を出さないので、通った道（V3Compat）は「前は ack 3 で赤・今は緑」で読む
+- 9.2 の後、`tools/package.ps1` は接尾辞つきの helper の名前を 3 か所（`$HELPER_NAMES`・zip の検査の機械の種類の表・組み立ての写し先）で組む。9.3 の付け替えでは `$HELPERS` の行に名前を持たせて 1 か所にする（表を外すと機械の種類の照らしが黙って飛ぶ）

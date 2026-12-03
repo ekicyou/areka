@@ -86,7 +86,7 @@ $checks = [ordered]@{
         Assert ((Get-RunLogFails $other) -eq 'first balloon is bundled') "first balloon: $(Get-RunLogFails $other)"
     }
     'pe read'                  = {
-        foreach ($c in @(@(0x014c, $false), @(0x8664, $true))) {
+        foreach ($c in @(@(0x014c, $false), @(0x8664, $true), @(0xAA64, $true))) {
             $i = Read-PeInfo (New-Pe $c[0] $c[1] @('KERNEL32.dll', 'USER32.dll'))
             Assert ($i.Machine -eq $c[0]) ('machine 0x{0:x}' -f $i.Machine)
             Assert ($i.Subsystem -eq 2) "subsystem $($i.Subsystem)"
@@ -107,9 +107,11 @@ $checks = [ordered]@{
         $script:Version = '9.9.9'; $script:Commit = 'abc1234'; $script:Dirty = 0; $script:Notices = $notices
         $gui = New-Pe 0x8664 $true @('KERNEL32.dll')
         $x86 = New-Pe 0x014c $false @('KERNEL32.dll')
+        $a64 = New-Pe 0xAA64 $true @('KERNEL32.dll')
         $txt = [Text.Encoding]::ASCII.GetBytes('x')
         $e = [ordered]@{
-            'areka.exe' = $gui; 'areka-mcp-bridge.exe' = $gui; 'shiori-host32-helper.exe' = $x86
+            'areka.exe' = $gui; 'areka-mcp-bridge.exe' = $gui
+            'shiori-host32-helper.x86.exe' = $x86; 'shiori-host32-helper.x64.exe' = $gui; 'shiori-host32-helper.arm64.exe' = $a64
             'ghost/emo2/ghost/master/pasta.dll' = $x86; 'ghost/emo2/ghost/master/descript.txt' = $txt; 'ghost/emo2/install.txt' = $txt
             'ghost/emo2/readme.txt' = (Read-NarEntry 'readme.txt'); 'ghost/emo2/shell/master/readme.txt' = (Read-NarEntry 'shell/master/readme.txt')
             'balloon/emo2-kakukaku/descript.txt' = $txt; 'balloon/StayseeBalloon/descript.txt' = $txt; 'balloon/areka-balloon/descript.txt' = $txt
@@ -136,6 +138,12 @@ $checks = [ordered]@{
         $m = [ordered]@{} + $e; $m['areka.exe'] = New-Pe 0x014c $true @('KERNEL32.dll')
         $r = & $judge 'machine' $m
         Assert ($r -clike '5 wrong machine: areka.exe is 0x014c *') "machine: $r"
+        $m = [ordered]@{} + $e; $m['shiori-host32-helper.x64.exe'] = $a64; $m['shiori-host32-helper.arm64.exe'] = $gui
+        $r = & $judge 'helper machine' $m
+        Assert ($r -ceq '5 wrong machine: shiori-host32-helper.x64.exe is 0xaa64 (expected 0x8664) | 5 wrong machine: shiori-host32-helper.arm64.exe is 0x8664 (expected 0xaa64)') "helper machine: $r"
+        $m = [ordered]@{} + $e; $m['shiori-host32-helper.exe'] = $x86
+        $r = & $judge 'suffixless helper' $m
+        Assert ($r -ceq '2 entry not in the allow list: shiori-host32-helper.exe | 4 executable not in the allow list: shiori-host32-helper.exe') "suffixless helper: $r"
     }
     'args'                     = {
         $bad = [ordered]@{
