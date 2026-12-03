@@ -115,6 +115,7 @@
 6. The areka shall `NOTIFY` のイベント名に制限を掛けない（台本の `\![raise]` と同じ）。安全上の理由で断るときの形は 400＋`Reason: forbidden` とし、本 spec では断るイベント名を置かない。
 7. The areka shall post を受け取った所で、再生の終わりや SHIORI の応答を待たずにすぐ戻る（SHIORI のスレッドと、次の post の受け取りを止めない）。
 8. The areka shall post を SHIORI が出した順に扱う。
+9. The areka shall `NOTIFY` の `Reference*` を番号 0〜999 の範囲で読み、範囲の外の番号の行は読まずに警告として記録に残す（その post は断らない）。
 
 ### Requirement 5: post の `SEND` の台本を再生する
 **Objective:** As a ゴーストの作者, I want SHIORI のイベントの応答を待たずに、好きな時に台本を再生させられること, so that 裏の仕事の結果を、イベントに頼らずにしゃべらせられる

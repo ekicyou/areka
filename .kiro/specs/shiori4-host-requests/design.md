@@ -2,7 +2,7 @@
 
 > 実物の確認は **2026-12-03・本ブランチ**（main `85f5cd9c` の上）。コードは「何の定義か」（型名・関数名＋ファイルパス）で指す。
 > 語の正本は上流 `ekicyou/shiori4` の `doc/host-protocol.md`（以下「host-protocol」・areka が引く版は `shiori4_host` 0.1.1）。調べの詳細と捨てた案は `research.md` の 10 章。
-> 入力だけでは決めきれなかった所は、仮の決めを本文に書き、末尾の「未決事項」に番号つきで並べてある。
+> 入力だけでは決めきれなかった所は、2026-12-03 の設計討議で決めた。決めは末尾の「確定事項」にまとめてある。
 
 ## Overview
 
@@ -193,7 +193,7 @@ crates/areka-ghost/tests/ghost/
 - `crates/areka-shiori-client/src/shiori3.rs` — `push_header_lines` が `ID` の直後に追加のヘッダを書く。
 - `crates/areka-shiori-client/src/host_sink.rs` — log の段階の写しを関数 `log_to_tracing` に出す。`From<ShioriResponse> for HostAnswer`。
 - `crates/areka-shiori-client/src/lib.rs` — `pub use shiori4_host::protocol as host_protocol;` と上の関数の公開。
-- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `RejectingHostSink` を `GhostHostSink` に替える（`down_tx` の複製・読み口・問い手を渡す）。数行。
+- `crates/areka-ghost/src/runtime.rs` — `ShioriWiring::Helper` の腕で `RejectingHostSink` を `GhostHostSink` に替える（`down_tx` の複製・読み口・問い手を渡す）。受け側の `Arc` を持ち、SHIORI を止める手順で `close` を呼ぶ。数行。
 - `crates/areka-ghost/src/lib.rs` — モジュールの宣言。
 - `crates/areka-shiori-testdll-v4/src/lib.rs` — 試験用: `OnTestPost` が Reference0 以降を 1 行ずつつないで post する・`OnHostComplete` を受けたらヘッダを log へ写す（数行）。
 - 既存のテスト — `Input::SstpSend`／`SstpNotify`・`EventId::Sstp`・`ScriptSource::SstpSend`・`RequestHeaders` を組む所に引数が増える。MCP の値を詰める補助の関数（`SstpAsk::mcp_send`・`SstpAsk::mcp_notify`）で吸う。
@@ -204,7 +204,7 @@ crates/areka-ghost/tests/ghost/
 
 ### 出口の規則（`post_settle`）
 
-`step` は `route` の前に `post_settle::before` を、翻訳の出口の規則の後に `post_settle::settle` を呼ぶ。`settle` は次の 4 つを、この順に 1 回ずつ通す。
+`step` は `route` の前に `post_settle::before` を、翻訳の出口の規則の後に `post_settle::settle` を呼ぶ。`settle` は次の 4 つ（と、⑵ に続く後始末 ⑵′）を、この順に 1 回ずつ通す。
 
 ```mermaid
 flowchart TD
@@ -216,7 +216,7 @@ flowchart TD
     D -- 出ていない --> F
     E --> F{一括に往復が無いか}
     F -- 往復が在る --> Z[そのまま返す]
-    F -- 無い --> G{枠が空で 終了や切り替えの控えが無く 列に待つ台本が在るか}
+    F -- 無い --> G{枠が空で 終了や切り替えの控えも 切れ目を待つ操作も無く 列に待つ台本が在るか}
     G -- 在る --> H[規則3 先頭を新しいトークとして始める]
     G -- 無い --> I
     H --> I{まだ往復が無く 完了の控えが在るか}
@@ -234,8 +234,9 @@ flowchart TD
 | 規則 | いつ | すること |
 |---|---|---|
 | ⑴ 再生中の控えの決着 | `before` が取り出した控え（トークの番号と post の控え）が在る | 入力がそのトークの `TalkDone`（`Ended`・`Quit`）なら `completed`。そうでなく、今の枠のトークがその番号でなければ `interrupted`。どちらでもなければ控えを戻す |
-| ⑵ 終了・切り替えの始まり | 入口で生きている相・出口でそうでない | 列を全部捨てる（控えつきは 204 を完了の控えへ）。原因が故障の `Unloading`・`Stopped` なら完了の控えを捨てて件数を warn。それ以外は完了の控えを全部、一括の最初の往復の行動の直前へ GET として並べる（答えは殻が捨てる） |
-| ⑶ 列の先頭の再生 | 一括に往復が無い・相が `Steady{talk: None}`・終了や切り替えの要求を控えていない・列が空でない | 先頭を 1 つ取り出し、`start_talk` で始める。翻訳に通す台本は `translate::defer` で預ける（一括は翻訳の依頼 1 つになる） |
+| ⑵ 終了・切り替えの始まり | 入口で生きている相・出口でそうでない | 列を全部捨てる（控えつきは 204 を完了の控えへ）。出口が送れる相なら、完了の控えを全部、一括の最初の往復の行動の直前へ GET として並べる（答えは殻が捨てる） |
+| ⑵′ 送れない相の後始末 | 出口が、この先も送れない相（原因が故障の `Unloading`・`Stopped`）で、完了の控え・再生中の控え・列のどれかが残っている（相の出入りに依らず、毎回の `step` で見る） | 残りを全部捨てて、送れなかった `Tag` の件数を warn に 1 件残す |
+| ⑶ 列の先頭の再生 | 一括に往復が無い・相が `Steady{talk: None}`・終了や切り替えの要求を控えていない・台詞の切れ目を待つ操作（`talk_gap` の待ち）が無い・列が空でない | 先頭を 1 つ取り出し、`start_talk` で始める。翻訳に通す台本は `translate::defer` で預ける（一括は翻訳の依頼 1 つになる） |
 | ⑷ 完了を 1 つ送る | ⑶ の後も一括に往復が無い・完了の控えが在る・SHIORI へ送れる相 | 先頭の 1 つを GET として一括の末尾へ足し、応答待ちの控えを置く |
 
 1 つの依頼の処理は、往復の無い一括で終わる。だから ⑶⑷ は依頼の処理ごとに必ず順番が回り、完了の控えは同じ依頼の処理の中で空になる（`Boot*` の間を除く）。メッセージをまたいで後回しにはしない。
@@ -331,6 +332,7 @@ sequenceDiagram
 | 4.6 | イベント名に制限なし | host_post_parse・送出の檻 | `EventId::Sstp` は許可表を通らない（今のまま） | — |
 | 4.7 | すぐ戻る | GhostHostSink | `post` は線へ送るだけ | — |
 | 4.8 | 出した順 | GhostHostSink・結線 | 1 本の線＋`down-relay`＋kanade の受け箱 | — |
+| 4.9 | `Reference*` の番号は 0〜999 | host_post_parse | `parse_post`（外の行は読まずに warn） | — |
 | 5.1 | 割り込んで再生 | sstp の腕 | `on_send` | 筋書き 1 |
 | 5.2 | Owned SSTP と同じ強さ | sstp の腕 | `accepts`・`on_send`（今の判定のまま） | — |
 | 5.3 | `nobreak` は列へ | sstp の腕・WaitQueue | `on_send`・`WaitQueue::push` | — |
@@ -434,11 +436,13 @@ sequenceDiagram
 ##### Service Interface
 
 ```rust
-pub struct GhostHostSink { /* reader: SylphyaReader, asker: AskerContext, kvs: Kvs, kanade: Mutex<Sender<KanadeMsg>> */ }
+pub struct GhostHostSink { /* reader: SylphyaReader, asker: AskerContext, kvs: Kvs, kanade: Mutex<Option<Sender<KanadeMsg>>> */ }
 
 impl GhostHostSink {
     /// 書き口 `kvs` は `reader.kvs(asker)` で作る（引数に取らない）。
     pub fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self;
+    /// 送り口を落とす。SHIORI を止める手順が呼ぶ。この後の post は warn を残して捨てる。
+    pub fn close(&self);
 }
 impl HostRequestSink for GhostHostSink { /* request / post / log */ }
 ```
@@ -460,15 +464,16 @@ impl HostRequestSink for GhostHostSink { /* request / post / log */ }
 **Implementation Notes**
 
 - Integration: `runtime.rs` の `ShioriWiring::Helper` の腕で `Arc::new(GhostHostSink::new(sylphya_reader.clone(), ghost_asker.clone(), down_tx.clone()))` を渡す。`down_tx` は kanade より先に在る線で、今の `down-relay` が kanade の受け箱へ中継する。受け側が kanade の起動より前に送った post も線に溜まり、順のまま届く。
+- 終了の順: 今の終了は「shiori の停止で `down_tx` が落ち、`down-relay` が終わる」を前提に上限なしで join している。受け側は `down_tx` の複製を持ち、受信スレッドが止まらずに置き去りになると複製が残る。だから `runtime.rs` は受け側の `Arc` を手元にも持ち、SHIORI を止める手順（`down-relay` の join より前）で `GhostHostSink::close` を呼んで複製を落とす。線は 1 本のままなので post の順は崩れない。
 - Validation: `log-capture-kit` の「同期の送信の許可表」「1,000 行の番人」に新しいファイルを照らす。`Kvs::set` に読めない名前を渡すと `Refused` になること（要件 2.3）を受け側の試験で確かめる。
-- Risks: `getproperty` は台本の書きの列（`PropWriteQueue`）の待ち合わせをしない（MCP の `get_property` と同じ）。未決事項 9。
+- Risks: `getproperty` は台本の書きの列（`PropWriteQueue`）の待ち合わせをしない（MCP の `get_property` と同じ）。確定事項 9。
 
 #### host_post_parse
 
 | Field | Detail |
 |-------|--------|
 | Intent | post の原文を読んで `HostPost` にする純粋な関数 |
-| Requirements | 4.1〜4.6, 5.7, 9.11 |
+| Requirements | 4.1〜4.6, 4.9, 5.7, 9.11 |
 
 **Contracts**: Service [x] / API [ ] / Event [ ] / Batch [ ] / State [ ]
 
@@ -677,7 +682,7 @@ pub(super) fn on_complete_reply(state: State, outcome: ShioriOutcome, origin: &'
 | 空でない台本・生きている相 | `Waiting { label: "HostComplete", origin: ScriptOrigin::GHOST を応答のレベルで下げた値, sender: Runner, strict: false, translate: Some(Event(控えた元のイベント)), ticket: None }` を列の最後へ |
 | 空でない台本・生きていない相 | 捨てて記録（要件 10.6） |
 | 空・204 | 何もしない |
-| 失敗（輸送路） | 送れなかった 1 件を warn に残し、今どおり故障の遷移へ（残りは規則 ⑵ が件数を記録） |
+| 失敗（輸送路） | 送れなかった 1 件を warn に残し、今どおり故障の遷移へ（残りは規則 ⑵′ が件数を記録。終了・切り替えの途中での失敗でも同じ） |
 
 #### post_settle
 
@@ -718,7 +723,7 @@ pub(super) fn settle(state: &mut State, before: Before, actions: Vec<Action>) ->
 
 `settle` を翻訳の出口の規則の後に置く理由: 規則 ⑶ が始めるトークは、その `step` の入力（別の応答）の台本ではない。翻訳の出口の規則より前に置くと、入力の応答の出どころで札を付け直され、入力の応答の台本として翻訳に預けられてしまう。
 
-`settle` を `talk_gap::observe` の前に置く: 台詞の切れ目の見張りは、列が先頭を始めた後の枠を見る。列に待つ台本が在る間は「切れ目」にならない（未決事項 8）。
+台詞の切れ目を待つ操作（ゴーストの切り替え・再読み込み・シェルやバルーンの切り替えが使う `AwaitTalkGap`）は、列より先に切れ目を使う。トークが 1 つ終わった所が切れ目で、待つ操作が在る間、規則 ⑶ は列の先頭を始めない。だから `settle` の後の `talk_gap::observe` は空の枠を見て答える。操作が済んで待ちが消えた後、次の `step` の出口で規則 ⑶ が列を続ける。利用者の操作を、列の長さで遅らせない。
 
 ### 線の組み立てと出どころ
 
@@ -804,7 +809,7 @@ stateDiagram-v2
 | 書きの失敗・番人の停止 | 500 | `host_request_failed`・error |
 | 不正な post（`Tag` 無し） | 何もしない | `host_post_invalid`・warn（理由・`Command`） |
 | 不正な post（`Tag` 付き） | 400 の完了 | 同上＋完了の記録 |
-| kanade が居ない（線が閉じた） | post を捨てる | `host_post_undeliverable`・warn |
+| kanade が居ない（線が閉じた・受け側の送り口を閉じた後） | post を捨てる | `host_post_undeliverable`・warn |
 | 受けられない状態の post | 捨てる（`Tag` 付きは 204） | `kanade`・`host_post_dropped`・info（理由・`Command`・`Tag` の有無） |
 | 終了・切り替えで列を捨てる | `Tag` 付きは 204 | `wait_queue_purged`・info（理由・件数） |
 | 完了を送れない | 捨てる | `host_complete_undelivered`・warn（件数） |
@@ -840,9 +845,11 @@ stateDiagram-v2
 ### Integration Tests（運行表の `step` の列）
 
 - **割り込みと完了**（筋書き 1）: `Tag` 付きのトークへ SEND → 一括の列が `[Translate]` → `[StartTalk, OnHostComplete(interrupted)]` → 応答の台本が列へ入り、割り込んだトークは切られない（5.1・8.3・9.4・9.9・10.2）。
+- **切れ目を待つ操作**: 列に待つ台本が在る間に `AwaitTalkGap` が来る → 今のトークの終わりで操作が答えを受け、列の先頭は始まらない。待ちが消えた後の `step` で列が続く（7.7）。
 - **列の順**: `nobreak` の SEND を 3 つ → 入れた順に 1 つずつ始まる。途中で割り込む SEND・通常のイベントの応答が来ても列の中身と順が変わらず、割り込んだトークの後に先頭から続く（7.1〜7.7）。
 - **利用者の中断**（筋書き 2）: `OnBalloonBreak` が先・`OnHostComplete` が後・2 つの応答の台本がどちらも流れる。終了の控えが在る場面では `OnBalloonBreak` 無しで `OnHostComplete` が `OnClose` の前（8.4・8.5）。
 - **終了・切り替え・強制終了・`\-`**（筋書き 3）: 一括が `[OnHostComplete…, 終了のイベント]` の並びになる・列が空になる・その後の待つ台本は 204・故障では送らず件数の記録（7.8・10.3〜10.6）。
+- **終了の途中の失敗**: `CloseTalkWait`・`ChangeTalkWait` の間に届いた `Tag` 付きの post の 204 を送る往復が失敗 → 残りの控えの件数が warn に残る（10.4・12.3）。
 - **起動の途中**: 起動の挨拶のトークの間の `nobreak` の SEND は列に残り、挨拶の後に始まる。`nobreak` の無い SEND と NOTIFY は 204（5.8・6.6・7.9）。
 - **NOTIFY**: 応答の台本あり・なし・`nobreak`・検査を破る名前で、完了の 200／400 と、割り込む・列へ入るの分かれ（6.1〜6.5・9.6・9.8）。
 - **ちょうど 1 つ**: 上の筋書きの全部で、`Tag` ごとの `OnHostComplete` の数が 1（9.1）。
@@ -854,6 +861,8 @@ stateDiagram-v2
 - `getproperty`／`setproperty`: 試験用 DLL の `OnTestQuery` から読み書きし、書いた値が `SylphyaReader` から読める（1.1・2.1・2.7・3.4）。
 - `Tag` 付きの SEND: `OnTestPost` で post → 再生の開始が出る → 試験用 DLL が受けた `OnHostComplete` のヘッダ（log へ写したもの）に `Tag`・`Status: 200`・`Reference1: completed` が在る（5.1・9.2・9.3・11.2）。
 - 終了: 列に `Tag` 付きの `nobreak` の SEND を残して終了 → `OnHostComplete`（204）が `OnClose` より前に SHIORI へ届く（10.3）。
+- 終了の上限: 完了の控え N 本・応えない SHIORI で、終了が見張りの上限の内に終わる（殻の結合の試験）。
+- 普通の終了で `down-relay` が終わる（受け側の送り口を閉じる順の確かめ）。
 - 既存の `emo2_mcp_real_run.rs` は変えずに通る（13.2。重い試験なので完了の全体テストで 1 回）。
 
 ## Security Considerations
@@ -867,6 +876,7 @@ stateDiagram-v2
 
 - 列・完了の控えが空のとき、`step` に足す仕事は空の判定だけである。毎秒の刻みの道に確保を足さない。
 - 列に上限は置かない（要件 7.10）。台本は UI スレッドの外（kanade のスレッド）に溜まる。件数は記録で追える。
+- 終了・切り替えのとき、完了の控えの数だけ同期の往復が終了のイベントの前に並ぶ。本数に上限は置かない（上限を置くと「`Tag` 1 つに完了 1 つ」が破れる）。終わりの上限は今ある終了の見張り（`shutdown_within`）に任せる。
 - 完了の知らせは 1 つにつき SHIORI との往復 1 回。同じ依頼の処理の中で順に送るので、その間 kanade は次のメッセージを読まない（今の翻訳の往復と同じ性質）。
 
 ## 後の spec への申し送り
@@ -877,11 +887,11 @@ stateDiagram-v2
 - `sstp-receive`: SSTP の `nobreak` は `SstpAsk { nobreak: true, .. }` を詰めれば同じ列に乗る。列は誰が入れたかを見ない。
 - `shiori4-com-retire`・`multi-ghost-runtime`・`ghost-call`: `runtime.rs` の `ShioriWiring::Helper` の腕と `msg.rs` に触るので、本 spec の着地の後に走る。
 
-## 未決事項（設計討議へ）
+## 確定事項（設計討議 2026-12-03）
 
-入力だけでは決めきれなかった所。本文は下の「仮の決め」で書いてある。
+入力だけでは決めきれなかった所。開発者が全部を下の「決め」で承認した。8 は下書きから改め、15・16 は設計の検証（`design-validation.md`）の指摘から足した。
 
-| 番号 | 論点 | 仮の決め |
+| 番号 | 論点 | 決め |
 |---|---|---|
 | 1 | `OnHostComplete` の往復と、殻の「最後の往復の答えだけ入れ直す」の折り合い | 殻は変えない。完了の知らせは、ほかの往復が尽きた一括にだけ 1 本足す（規則 ⑷）。同じ依頼の処理の中で送り切り、メッセージをまたがない。終了・切り替えでは最初の往復の前へ並べ、答えは殻に捨てさせる（規則 ⑵） |
 | 2 | 「終了・切り替えの手順が始まった」の時点 | 握手の往復を出す時（生きている相から出た時）。要求を控えただけの間は列を捨てない（控えた切り替えは取りやめになりうるので、先に捨てると台本を無駄に失う）。控えの間の `nobreak` の無い SEND・NOTIFY は、今の MCP と同じく受け付けない（204） |
@@ -890,10 +900,13 @@ stateDiagram-v2
 | 5 | 受け付けない時の MCP との差 | 差は `SstpAsk` の値（`nobreak`・控え）から出る。腕は 1 つ。MCP の頼みは値が無いので今の動きのまま |
 | 6 | NOTIFY の「往復の失敗＝500」の範囲 | 輸送路の失敗だけを 500 にする。SHIORI のエラー応答（殻が 204 に写す）は「答えた」として 200。500 は故障の遷移と重なるので、実際には送れずに件数の記録になる |
 | 7 | `Script` の値が空の SEND | 不正（`Tag` 付きなら 400）。MCP の `sakurascript` が空の台本を断るのと同じ扱い |
-| 8 | 台詞の切れ目の見張り（シェルの切り替えなどが使う `AwaitTalkGap`）と列 | 列が先に切れ目を使う。見張りは列が空になった切れ目で答える |
+| 8 | 台詞の切れ目を待つ操作（ゴーストの切り替え・再読み込み・シェルやバルーンの切り替えが使う `AwaitTalkGap`）と列 | 操作が先に切れ目を使う。待つ操作が在る間は列の先頭を始めず、操作が済んだら列を続ける（下書きの「列が先」から改めた。列に上限が無いので、列が先だと利用者の操作が SHIORI 次第で止まる） |
 | 9 | `getproperty` と台本の書きの列（`PropWriteQueue`） | 待ち合わせない（MCP の `get_property` と同じ）。台本の `\![set,property]` の直後の `getproperty` は、書きが済む前の値を読みうる。`setproperty` は列を通さず `Kvs::set` を直に呼ぶ（MCP の `set_property` と同じ） |
 | 10 | `Reference*` の番号の上限 | 0〜999。外の行は読まずに warn（大きな番号 1 つで巨大な列を確保しないための守り） |
 | 11 | 再生の層では最後まで流れたが、その `TalkDone` が届く前に kanade の枠が置き換えられたトーク | `interrupted`（kanade は古いトークの `TalkDone` を見分けずに捨てる今の決まりのまま） |
 | 12 | 列の台本を翻訳に通す時 | 再生の直前（列から取り出した時）に 1 回。列へ入れた時には通さない |
 | 13 | 台本の `\-` で終わるとき・黙って切り替えるとき（`OnClose` を送らない道） | 降ろす往復（`ShioriUnload`）の前に `OnHostComplete` を並べて送る |
 | 14 | 切り替えの送り出しの台詞を利用者が中断して、切り替えが取りやめになったとき | 捨てた列は戻さない（204 を送り済み） |
+| 15 | 完了の控えが記録なしに消える出口と、終了のときの往復の本数 | 捨てて件数を記録する条件を「この先も送れない相で控えが残っている」にする（規則 ⑵′）。本数に上限は置かず、終わりの上限は今ある終了の見張りに任せ、試験で固定する |
+| 16 | 受け側が持つ送り口と終了の順 | 受け側の送り口を外から閉じられる形にし、SHIORI を止める手順で閉じる。線は 1 本のまま |
+| 17 | kanade が止まった後に線へ残った post | 受け取りの記録（debug）だけで失う（host-protocol 6.8 の「間に合わない unload」） |
