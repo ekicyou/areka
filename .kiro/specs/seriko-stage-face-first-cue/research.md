@@ -139,3 +139,28 @@
 - **R2**: 方針 2 のままの本番で、余分な同じ面の `ShowBalloon` が、外から所有され見えていないバルーンに届いたとき（`presenter/hub.rs` の `show_or_hold`・回数つきの欄を外す `strip_finite_films`）に、見た目や回数つきの動く絵の始め直しへ影響しないか。方針 1 ならこの 1 件が出なくなる。
 - **R3**: 方針 1 のとき、crate の外（`areka-runtime`・`areka`）のテストのうち、装着 → 面 0 の知らせ → 台本の最初の `\b[0]` を通り、`ShowBalloon`（表示層の `ShowSurface`）の件数を数えているものが無いか。確認した範囲（`spine_display_tests` の `\b[-1]\b[0]`・`spine_text_scale_tests`・`strict_judges_tests`）は `\b[-1]` が先に来るか件数を数えておらず影響しない見込みだが、網羅ではない。赤になれば要件 5.1（他の crate に触らない）と衝突するので、設計の段で `cargo test` の範囲を決めて確かめる。
 - **R4**: 方針 1 のとき `on_surface_shown` が返す `caught`（`catch_up` の絵）が、場面の直後の指令として指し直しと同じになることをテストで固定するか（要件 2.1 の「出る表示の指令とコマも指し直しと同じ」）。`on_face1` の足場で `\b[1]` の指令と、`\b[1]` → `\b[1]`（指し直し）の指令を比べる形が取れる。
+
+## 7. 設計の段の調べと決め（2026-12-04）
+
+- 要件の討議の決め（方針 1・番号だけで比べる・SSP は測らない）を受けた。発見の種類は light（既存の仕組みの拡張・新しい依存なし・外部の調べ不要）。
+- 参照したスキル・規則: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。CLAUDE.md の「## Comments」（コードとテストの名前に spec 名・要件の番号を書かない）。
+
+### 7.1 申し送りの解決
+
+- **(a) 判定の置き場所 → P1-A**（`apply_balloon` の `Show(id)` の腕で `balloon_face(scope) == Some(id)` と比べる）。P1-B は `actor.rs` に分岐が残り判定が 2 か所に割れるので採らない。X は D8 を変えるので採らない（§4 のとおり）。`balloon_face` は既に `surface_of`・`stage_slots`・`leaving` の物差しで、`apply_balloon` だけが違う物差しで比べていたのをそろえる形になる。
+- **試し**: P1-A の 3 行を `state.rs` へ一時的に入れて `cargo test -p areka-seriko` を回した → 全部緑（761 本ほか）。変えた所は元に戻した（作業ツリーは要件の文書の直し以外きれい）。
+- **(b) crate の外のテスト** → 衝突なし。`BalloonSurface` を seriko の actor へ流して指令を数える crate の外のテストは `areka-runtime/src/film_playback_e2e_tests.rs` の 2 本（`balloon_films_play_from_the_real_reader_to_the_composer`・`close_then_show_race_keeps_order_through_the_bridge`）で、どちらも知らせより前に最初の `\b` を送る（要件 1.1 の経路）。`receivers_follow_place_tests.rs` は名前形、`crates/areka` の `spine_display_tests`・`spine_text_scale_tests` は `\b[-1]` が先、両方の `strict_judges_tests` は seriko を通らない、`check_script*` は静的な検査。grep（`\b[`・`\b0` の字面・`BalloonSurface`・`ShowBalloon`）で `crates/` を見た範囲。crate の外のテストは走らせていない。
+- **(c) 場面の直後の指令を指し直しと同じと固定するか → 固定する**。要件 2.1 が「出る表示の指令とコマも指し直しと同じ」を求めるので議題ではない。指し直しは `catch_up`（その時刻までの `refresh`）の絵だけを出すので、「`\b[n]` の代わりに同じ時刻の刻みを流した双子の回」と欄を比べる形で固定する（設計の A1）。
+- **(d) `actor_event_time_tests::window_notice_uses_the_time_it_carries`** → 期待値は動かない（上の試しで緑）。この場面は閉じた知らせ（面 0）→ `\b[0]` で、P1-A では `\b[0]` が `Unchanged` になり、続く開いた知らせは `Explicit` になる。期待値（`always` の 102 が刻み 1128〜1208＝開いた知らせの時刻 1020 が起点）は今の経路と同じで、試しの緑で確かめた（中の道筋は読みでの推定）。
+- **R2（表示の層への影響）**: 場面で出なくなるのは同じ面の空 pattern の `ShowBalloon` 1 件だけ。`\b` を受けていないスコープの表示の層の面は seriko の指令と差し替え（`Rebased`・今の面か 0）でしか変わらず、知らせの面と表示の層の面はずれないので、省いても面がずれたまま残る場面は無い（コードを読んでの判断・実機では見ていない）。
+
+### 7.2 合成（synthesis）
+
+- **一般化**: 「今の面」の物差し（`balloon_face`）が既にあり、`apply_balloon` をそれへそろえるだけで場面・指し直し・`\b[-1]` の後の扱いが 1 つの決まり（今の面と同じ番号なら構え直さない）にまとまる。新しい口は作らない。
+- **作るか採るか**: 外の仕組みの出番は無い。既存の `ApplyOutcome` の 2 値で actor の道が分かれる作りをそのまま使う。
+- **削り**: `ApplyOutcome` の新しい区分・actor 側の分岐・兄弟の新しいファイルはどれも要らない。`actor.rs` は触らない。要件 1.6 の専用の actor のテストは、状態がスコープの鍵で分かれることを状態の層のテスト（S2）で見れば足りる。
+
+### 7.3 その他
+
+- `requirements.md` の 7 か所で `\b` が後退の制御文字（0x08）に化けていた（要件の討議の書き込みで逃がしが解かれたもの）。バイトで `\b` の 2 文字へ戻した。意味は変えていない。
+- §8 の行の置き場所は「`\b[番号]` を受けていないスコープで、窓の知らせのバルーンの面の番号が替わったとき」の行の直後とした（同じウェーブの他の spec が表の末尾へ足す行と位置が重ならないため）。
