@@ -74,46 +74,15 @@
 2. 周りへの知らせの順（呼んだ側の `OnGhostCallComplete` と、無関係なゴーストの `OnOtherGhostBooted` は「同じとき」＝どちらを先に送るか）。
 3. 呼んだ履歴のメニュー（`callghosthistorybutton`）を本 spec に入れるか。
 
-## 2026-10-16 棚卸㉕の再測定（main `12801f6d`）
-- 前提の変化: 10-15 の起票の後の初めての測定。版の段で **v0.1.0**（`multi-ghost-runtime` の後）。ソースは起票の時から変わっていない。
-- 確かめたこと: `emo2_boot/consumer_ledger.rs`（943 行）に `call`・`ghost` の行は無い。`emo2_boot/change_cue.rs` は 119 行。`OnGhostCalling`・`OnGhostCalled`・`OnGhostCallComplete` は本番のコードに無く、`OnOtherGhostBooted` は `reference_brain.rs`（515 行）の検査の文字列 1 か所だけ。`menu/ghost_frame.rs` 74・`menu/mod.rs` 348。語彙は `crates/areka-sylphya/src/vocab/shiori_resource.rs`（291）に在る。
-- 触るファイル（見込み）:
-  - `consumer_ledger.rs`（先に中のテストを兄弟へ出す）と `consumer_ledger_agreement_tests.rs`・新しい受け取り手（`emo2_boot/` の新しいファイルか `change_cue.rs`）。
-  - `menu/{mod,ghost_frame}.rs` と新しい枠。
-  - kanade の `src/change.rs`（起動の由来＝今 4 種に「呼ばれた」を足す。`OnGhostCalled` が 204 なら `OnBoot` へ続く）と `schedule/boot.rs`（345）。
-  - 周りへ送る所（`multi-ghost-runtime` が作る席の集まり）・台帳 `sakura-script.toml` と SHIORI のイベントの台帳の行・COMPAT §8。
-- 規模: 10〜14 タスク。
-- 先に要るもの: `multi-ghost-runtime`（働き）。
-- 同じウェーブに置けない相手（24 本の中）: `multi-ghost-runtime`・`mcp-reload`（`consumer_ledger.rs`・kanade の `src/change.rs`・`schedule/boot.rs`＝向こうも起動の由来を 1 種足す）・`mcp-strict-errors` と `script-security-level`（`consumer_ledger.rs`）・`baseware-root-list`（`menu/ghost_frame.rs`・`menu/mod.rs`）・`mcp-kanade-tools`（イベントの許可の表 `schedule/events.rs` に足すとき）。
-- 優先度の区分: A（開発者の「複数ゴーストの同時起動」）。
-- 要件定義のモデル: Opus。イベントと Reference の並びは ukadoc が決め、名前の解決は完了 `ghost-change-name-resolution` を使い回す。議題 2（送る順）は ukadoc の「同じとき」の 2 通りの並べ方で、骨格の分かれ目ではない。
-- 分割の案: 切らない。
-- 見つけた穴・古くなった記述: 本文に kanade の `src/change.rs`・`schedule/boot.rs`（`OnGhostCalled` から `OnBoot` への落ち方）が無い＝`mcp-reload` と直列になることが書かれていない。
-
-## 2026-10-22 棚卸㉘の再測定（main 52b014de）
-- 前提の変化: 版の段で「v0.1.0 の余力の枠」の 2 本目（`multi-ghost-runtime` の後）。`mcp-reload` が着地した（10-22）＝棚卸㉕の「`mcp-reload` と直列」は解けた。
-  - あちらは kanade の起動の出どころ `BootOrigin`（`crates/areka-kanade/src/change.rs`・188 行）に読み直しの 1 種 `Reloaded` を足した。この spec は同じ型に「呼ばれた」を 1 種足す＝前例の形に沿って足すだけ。
-  - `emo2_boot/consumer_ledger.rs` は 943 → **472 行**に割られた（テストは兄弟の `consumer_ledger_tests.rs` 555 行・`consumer_ledger_agreement_tests.rs` 385 行）。本文の Constraints の「足す前に中のテストを兄弟へ出す」は済んでいる。
-  - `\![call,ghost]` の行は今も無い。`OnGhostCalling`・`OnGhostCalled`・`OnGhostCallComplete`・`OnOtherGhostClosed`・`OnOtherGhostChanged` は本番のコードに 0 件、`OnOtherGhostBooted` は `crates/areka/src/reference_brain.rs`（515 行）の検査の文字列 1 か所だけ（変わらず）。
-- 触るファイル: `consumer_ledger.rs`（行 1 つ）と `consumer_ledger_agreement_tests.rs`（見本 1 つ）・受け取り手（`emo2_boot/change_cue.rs` 119 行か新しいファイル）・`menu/mod.rs`（368）と `menu/ghost_frame.rs`（75）と新しい枠・kanade の `change.rs` と `schedule/boot.rs`（379）・周りへ送る所（`multi-ghost-runtime` が作る席の集まり）・網羅台帳 `sakura-script.toml` と `shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 規模: 10〜14 タスク（変わらず）。
-- 先に要るもの: `multi-ghost-runtime`（働き・未完了）。
-- 同じウェーブに置けない相手（v0.1.0）: `consumer_ledger.rs` を触る `mcp-strict-errors`・`script-security-level`・`stay-on-top-directives`・`window-link-directives`・`script-small-tags`・`descript-window-keys`（表の別の行でも同じファイル）／kanade の `change.rs`・`schedule/boot.rs` を触る `script-security-level`・`mouse-click-wheel-events`／`menu/mod.rs` を触る `popup-menu-shell-look`。網羅台帳は別の行なら並べてよいが、行の状態を動かすときは `briefing.md` の数を同じ時に書き換える相手と照らす。
-- 1 本だけの席: 取らない。人の待ち・静かな机・前後の全体テストの比べ: 要らない（実機で 2 体目を呼ぶ確かめは AI が回せる）。
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- 前提の変化: 前の測り（10-23）の後に本体の crate 分けが着地し、`emo2_boot/` の受け取り手は `crates/areka-runtime/src/` へ移った。PR#533 で v0.1.0 から v0.2.0 へ移った。働きは変わらない: 受け取り手の台帳 `crates/areka-runtime/src/consumer_ledger.rs`（403 行・表 `CANONICAL_ROWS`）に `call`・`ghost` の行は無く、呼ぶ・呼ばれる・周りの 6 イベントは本番のコードに 0 件（検査の文字列を持っていた `crates/areka/src/reference_brain.rs` は無くなった）。網羅台帳 `shiori.toml` には行が既に在る（状態を動かすだけ）。kanade の起動の出どころ `BootOrigin`（`crates/areka-kanade/src/change.rs` 188 行）は `Plain`・`ChangedFrom`・`Halted`・`Updated`・`Reloaded` で、「呼ばれた」は前例に沿って 1 種足す。
+- 触るファイル: `crates/areka-runtime/src/consumer_ledger.rs`（行 1 つ）・見本 `crates/areka-runtime/src/consumer_ledger_test_support.rs` の `samples()`・受け取り手（`crates/areka-runtime/src/change_cue.rs` 122 行か新しいファイル）・出どころで止めるタグの表 `crates/areka-runtime/src/script_restriction.rs`（`\![call,ghost]` を止めるかの判断）・`crates/areka/src/menu/{mod.rs 387, ghost_frame.rs 75}` と新しい枠・kanade の `change.rs` と `schedule/boot.rs` 353・周りへ送る所（`multi-ghost-runtime` が作る席の集まり＝`crates/areka-session/src/`）・起動オプション `crates/areka/src/install/startup.rs` の `decide_call_ghost` と `dist/README.txt` の `--option callghost` の行（下の申し送り）・網羅台帳 `sakura-script.toml`・`shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 10〜14 タスクのまま。
+- 先に要るもの: `multi-ghost-runtime`（働き・未完了。割ったときは後半の「止まり方と記憶」）。v0.2.0 の未完了とのファイルの重なり: `multi-ghost-runtime`（`menu/mod.rs`・kanade の `change.rs`・席の集まり）・`windows-rs-migration`（全部）。`shiori4-host-requests`（kanade の `msg.rs`・`schedule/{mod,steady,sstp}.rs`）・`instant-to-interrupt-ticks`（`menu/trigger.rs`）とは、こちらが `schedule/boot.rs`・`menu/{mod,ghost_frame}.rs` に留まれば重ならない。依存の席・emo-text の席は使わない。
 - 優先度の区分: A（開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。
-- 要件定義のモデル: Opus（イベントと Reference の並びは ukadoc が決め、名前の解決は完了 `ghost-change-name-resolution` を使い回し、起動の出どころへの 1 種の追加は `Reloaded` の前例に沿う。送る順の議題 2 は ukadoc の「同じとき」の並べ方の選びで、骨格の分かれ目ではない）。
+- 要件定義のモデル: Opus（イベントと Reference の並びは ukadoc、名前の解決は完了 `ghost-change-name-resolution` の使い回し、起動の出どころの 1 種は `Reloaded`・`Updated` の前例どおり。新しい順の保証は `multi-ghost-runtime` の後半が持つ）。
 - 分割の案: 切らない。
-- 見つけた穴・古くなった記述: 本文の「Current State」の `consumer_ledger.rs`（943 行）と Constraints の「テストを兄弟へ出す」は古い（済んだ）。本文の Adjacent の `mcp-reload` は着地済み。
-
-## 2026-10-23 棚卸㉙の再測定（main aa8da8a7）
-- **前提の変化**: 10-22 から、この spec の働きの部分は変わっていない。`\![call,ghost]` の行は受け取り手の台帳（`emo2_boot/consumer_ledger.rs`）に今も無く、呼ぶ・呼ばれる・周りの 6 イベントは本番のコードに 0 件（`OnOtherGhostBooted` は `crates/areka/src/reference_brain.rs` の検査の文字列 1 か所だけ）。網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` には `OnGhostCalling` などの行が既に在る（状態を動かすだけ）。台帳は `window-link-directives`（10-23）が行を足して 472→496 行。kanade の起動の出どころ `BootOrigin`（`crates/areka-kanade/src/change.rs` 188 行）は変わらず、前例の `Reloaded`・`Updated` に沿って「呼ばれた」を足せる。`script-security-level` が足した、出どころで止めるタグの表（`emo2_boot/script_restriction.rs`）に `\![call,ghost]` は無い。
-- **触るファイル**: 棚卸㉘のとおり（`consumer_ledger.rs` の行 1 つ・`consumer_ledger_agreement_tests.rs`（403）の見本 1 つ・受け取り手（`emo2_boot/change_cue.rs` 119 行か新しいファイル）・`menu/mod.rs`（373）と `menu/ghost_frame.rs`（75）と新しい枠・kanade の `change.rs` と `schedule/boot.rs`（381）・周りへ送る所・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` §8）。
-- **規模**: 10〜14 タスクのまま。
-- **先に要るもの**: `multi-ghost-runtime`（働き・未完了。分けたときは後半の「止まり方と記憶」）。同じウェーブに置けない相手（未完了）: `consumer_ledger.rs` の `stay-on-top-directives`・`script-small-tags`・`descript-window-keys`・`shell-scale-linkage`・`balloon-communicatebox`・`mcp-strict-errors`（案 ⑵）／kanade の `change.rs` の `ondestroy-on-exit`・`network-update-canon-order`・`property-query-channels`／`schedule/boot.rs` の `mouse-click-wheel-events`／`menu/mod.rs` の `balloon-communicatebox`・`popup-menu-shell-look`・`popup-menu-residue`・タスクトレイの 2 本／`menu/ghost_frame.rs` の `menu-thumbnail-preview`。1 本だけの席・人の待ち・静かな机・全体テストの比べは要らない。
-- **優先度の区分**: A のまま（開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。
-- **要件定義のモデル**: Opus のまま（イベントと Reference の並びは ukadoc、名前の解決は完了 `ghost-change-name-resolution` の使い回し、起動の出どころの 1 種は前例どおり。周りへ送る順は ukadoc の「同じとき」の並べ方の選びで、新しい順の保証は `multi-ghost-runtime` の後半が持つ）。
-- **分割の案**: 切らない。
-- **見つけた穴・古くなった記述**: 棚卸㉘の「同じウェーブに置けない相手」の `script-security-level`・`window-link-directives` は 10-23 に着地した（外す）。`consumer_ledger.rs` の行数（472）は 496 に読み替える。
+- 見つけた穴・古くなった記述: Current State と Constraints の `emo2_boot/` のパスと行数（`consumer_ledger.rs` 943 行・テストを兄弟へ出す）は古い。`reference_brain.rs` は無い。下の申し送りの `callghost_request` は無くなり、`--option callghost` は今は「起動するゴーストを選ぶ」だけ（`install/startup.rs` の `CallGhost::Choose`・切り替えも 2 体目の起動もしない＝`dist/README.txt` 75 行目）。2 体目として呼ぶ形へ移すかは要件の段で決める。
 
 ## 2026-10-30 `startup-install-option` からの申し送り
 - 起動オプション `--option callghost`（`--install` で入れた最後のゴーストを起こす）は、いまはメニューの「ゴースト」と同じ切り替え（`GhostSpec::Folder`・知らせあり・Reference1 `manual`）で今のゴーストと入れ替える（`crates/areka/src/install/startup.rs` の `callghost_request`・要件討議 議題 1）。

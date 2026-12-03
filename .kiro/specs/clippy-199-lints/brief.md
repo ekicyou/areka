@@ -82,19 +82,6 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 - **触るファイル**: 本 spec の段 2 に `crates/areka-emo-present/src/` のテスト 5 本（`balloon_target_tests.rs`・`display_tests.rs`・`presenter_budget_steady_state_tests.rs`・`presenter_budget_equivalence_tests.rs`・`shell_target_template_tests.rs`）が加わる。クレートの数は 9（`areka-emo-present` を足す）。emo-present の `presenter/` を触るほかの spec とは、テストのファイルが重ならないか着手のときに照らす。
 - **規模**: +1 タスク（emo-present のテスト 5 本・機械的な直し）。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-`cargo clippy` は走らせていない（共通の決まり）。git の履歴からの数え。
-- **前提の変化**: 段 1 のファイルと `areka-sakura` の 2 ファイル（`src/drive.rs` 655・`src/compile_arm_tests.rs` 928）は棚卸㉜から動いていない（d374f901 からの差分で 0）。✅ `shell-scale-linkage` が着地し、v0.1.0 の残りのウェーブの spec は `balloon-communicatebox` になった。✅ `test-roots-under-target`（11-01）は入口の差し替えだけで着地し、一時の根の例外表の直しは新しい `temp-path-exceptions-to-target`（11-01 起票・「`clippy-199-lints` の着地の後」）へ回った。
-- **触るファイル**: 段 1＝`crates/dola/src/validate/{mod,rules}.rs`・`compile/resolve.rs`・`runtime/{conflict_resolver,facade}.rs`・`runtime/{timeline_manager,subscription_manager,instance_manager}/mod.rs`・`runtime/loop_controller/tests.rs`・`crates/areka-shiori-client/tests/lifecycle_{cyclic,kill}_e2e.rs`（段 1 に入れるなら `areka-sakura` の上の 2 ファイル）。段 2＝棚卸㉜のまま（`areka-emo-compose`・`areka-emo-present` のテスト 5 本・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-sakura`・`areka` と `areka-shiori-client/src/`）。
-- **規模**: 丸ごと 1 本なら 14〜20、段 1 だけなら 3〜5、`areka-sakura` を入れて 4〜6。最初のタスクで測り直す。
-- **先に要るもの**: 働きの上では無し。人や外の待ち・静かな机・長い走行・前後の全体テストの比べ・依存の追加・1 本だけの席は要らない。
-- **`balloon-communicatebox` との重なり**: 丸ごと 1 本は重なりうる（段 2 の `areka` の `emo2_boot/*`・`consumer_ledger*.rs` は誰も workspace の clippy に掛けていない）。段 1（`areka-sakura` を入れても）は 0。
-- **`temp-path-exceptions-to-target` との重なり**: 段 1 の `areka-shiori-client/tests/lifecycle_{cyclic,kill}_e2e.rs` は向こうの例外表のファイル＝段 1 を切っても同じウェーブに置けない。向こうの待ちはファイルの重なりだけで、働きの上の依存ではない（順はどちらが先でもよい・向こうの後に続く spec は無い）。
-- **優先度の区分**: C のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: 段 1 を別の 1 本（たとえば `clippy-dola-shiori-tests`）に切れば、v0.1.0 のウェーブの空き席に入れられる（棚卸㉛で開発者に尋ねた・答え待ち）。`areka-sakura` の 2 ファイルは `range-choice-tag`（`compile.rs`）・`talk-fast-forward`（`drive.rs`）と同じウェーブでなければ段 1 に入れてよい。残りは v0.1.0 の後。
-- **見つけた穴・古くなった記述**: 本文の「`areka` 約 19」は古い（実数は数倍の見込み・棚卸㉓）。`shiori-abi` は `shiori4-api`（未完了）が消すので受け持たない。v0.1.0 の後の見直し `audit-dola`・`audit-shiori-host32`・`audit-parsers-sakura` が段 1 と `areka-sakura` の分を持つ＝先に済ませれば見直しの差分が小さくなる。
-
 ## 2026-11-13 `audit-dola` の記録（要件 9.4）: dola の分は済んだ
 
 - dola の段 1 の 21 件と統合テストの 3 件・lib test の 2 件は `audit-dola` が直した（枝 `claude/kiro-start-audit-dola-58361c`・タスク 15.1 ほか）。この spec は dola を直し直さなくてよい。
@@ -152,3 +139,14 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 ## 申し送り（mcp-set-property より・2026-11-29）
 
 - ツールチェーンが rustc 1.100.1（2026-11-25）に上がり、`cargo clippy -p areka --all-targets -- -D warnings` は上流の `areka-parsers/src/shell/decode.rs:245`（`collapsible_if`）で止まる。`-D warnings` を外すと、ほかに `areka-emo-text`・`areka-placement`・`areka-runtime`・`areka-session` と本体の試験に警告が出る。本体の `mcp/get_status_tests.rs`（43・109 行）と `mcp/mcp_tests.rs`（258・274・284・320 行）には `ok().expect()` の指摘が出る。着手のときに 1.100 の lint で数え直す。
+
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+`cargo clippy` は走らせていない（共通の決まり）。上の記録と git の差分からの数え。ツールチェーンは rustc 1.100.1。
+- **前提の変化**: dola・`areka-shiori-*`・emo-compose のテスト・`areka-sakura/src/drive.rs` の分は各 audit が直した（上の記録）。`areka-parsers/src/shell/decode.rs` の `collapsible_if`（11-28・11-29 の申し送り）は ✅ `animated-image-import`（#530）が畳んだ＝`areka-parsers` で止まる件は消えた見込み。✅ `shiori4-api`（#534）が crate を `areka-shiori-*` へ改名し `areka-shiori-client/src/` を書き換えた（32 ファイル）。`shiori-abi` は今も在り、消すのは `shiori4-com-retire`（`shiori4-api` ではない）。✅ `compose-f16-precision` が wintf の描画と emo-present を大きく触った＝wintf の約 53 件・emo-present のテストの件は数え直し。
+- **触るファイル**: 残り＝`areka-emo-text`（`canvas.rs`・`choice.rs`・`draw_metrics.rs`・`draw_line_store.rs`・`viewbox.rs`・`viewbox_diff.rs`・`sink.rs` と多くのテスト）・`areka-emo-present` のテスト 4 本・`areka-placement`（本番 6・テスト 14）・`areka-runtime`（`frame/wiring.rs`・`lib.rs` ほか 9 ファイル）・`areka-session`（`boot_config.rs`・`ghost_session*.rs` ほか 16 件）・`areka-seriko`（`output.rs`・`state.rs` の `doc_nested_refdefs`）・`areka-kanade`・`areka` 本体（`mcp/get_status_tests.rs`・`mcp/mcp_tests.rs` ほか）・wintf（約 53 件）。新しいファイル・依存の追加・emo-text の席は無い。
+- **規模**: 丸ごと 1 本なら 14〜20（最初のタスクで 1.100 の lint で数え直す）。
+- **先に要るもの**: 働きの上では無し。v0.2.0 の未完了と重なる＝`multi-ghost-runtime`（`areka-session` の `boot_config.rs`・`ghost_session*.rs`・`areka-runtime/src/frame/wiring.rs`・placement の `spawn.rs`・`persist.rs`）・`seriko-trigger-lottery-gaps`（seriko）・`instant-to-interrupt-ticks`（wintf・`areka-runtime`・`areka-session`）・`windows-rs-migration`（全部）。wintf の分は v0.2.0 の改造の後に直す方が二度手間にならない。`temp-path-exceptions-to-target` はこの spec の後。人や外の待ち・静かな机・長い走行は要らない。
+- **優先度の区分**: C のまま。
+- **要件定義のモデル**: Opus のまま。
+- **分割の案**: 切らない（v0.2.0 の後に丸ごと 1 本で取る）。棚卸㉝の段 1 は audit が済ませたので消えた。
+- **見つけた穴・古くなった記述**: 本文 Current State の dola・`areka-shiori-client`・`shiori-abi`・emo-compose の行は済み（`shiori-abi` は `shiori4-com-retire` が消す）。本文の「`areka` 約 19」は古い（実数は数倍の見込み）。議題（`tools/test-all.ps1` に clippy の段を足すか）は持ち越し。

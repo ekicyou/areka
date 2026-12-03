@@ -65,18 +65,6 @@
 - seriko の `actor.rs` は 1,000 行の上限が近い（908 行・`script-small-tags` の着地でさらに増える）＝足す物は兄弟のファイルへ。
 - 正典で読めない点は、議題の前に SSP の MCP で測る。
 
-## 2026-10-31 棚卸㉜の再測定（main d374f901）
-- **前提の変化**: ✅ `script-small-tags`（10-31）が着地した＝`bind-noevent` は受け手の表に Seriko の担当として登記され（`consumer_ledger.rs`・登記 42 件）、seriko の着せ替えの受け手は兄弟の `crates/areka-seriko/src/actor_bind.rs`（新・109）へ出た。`actor.rs` は 908→828 行（本文 Constraints の「908 行・さらに増える」は古い）。2 つの名前は `actor.rs` 635・660 行目で分けて運ばれる。`schedule/events.rs`（913）・`shell_carry.rs`（388）は変わらず、2 つのイベントは今もどこにも無い（網羅台帳 `shiori.toml` の 2 行は absent・持ち主なし）。
-- **ぱすたは使わない（今回測った）**: 「窓際のぱすたさん」（ghost_dev の `release/pasta-in-windows`・取り寄せた書庫）の辞書と Lua に `OnDressupChanged`・`OnNotifyDressupInfo` の受けは無い（`\![bind,…]` は多く使う）。SSP の要求の記録（`debug/pasta-in-windows-debug/ghost/master/ssp_shiori_log.txt`）では SSP は送っているが、答えはすべて `204 No Content`。
-- **触るファイル**: 着せ替えの結果を返す seriko の兄弟（`actor_bind.rs` か新しいファイル）と `actor.rs`（828）の数行・`state.rs`（777）・kanade の `schedule/events.rs`（`ALLOWED_EVENT_IDS` に 2 語と構築関数・起動の列に `OnNotifyDressupInfo`）・結果を UI から kanade へ渡す道（`emo2_boot/runtime_boot.rs`・`emo2_boot/mod.rs`・相を足すなら `emo2_boot/frame.rs`・`frame/wiring.rs`）・持ち越しの `shell_carry.rs` 369 行目（`BIND_COMMAND` を `BIND_NOEVENT_COMMAND` に替えれば「送らない」が 1 語で済む見込み）・網羅台帳 `shiori.toml` の 2 行。受け手の表 `consumer_ledger.rs` には行を足さない（`bind`・`bind-noevent` はもう登記済み）。
-- **規模**: 6〜10 タスク（要件の段で詰める）。上限 20 の内。
-- **先に要るもの**: 働きの上ではなし（✅ `script-small-tags`）。`shell-scale-linkage`・`balloon-communicatebox` と `schedule/events.rs`（と、結果の道を UI に通すなら `emo2_boot/{mod,runtime_boot}.rs`）で重なる＝その 2 本と同じウェーブに置かない。正典で読めない点（1 本の台本の中の何度もの `\![bind]` の束ね方・トーク中に送る時機）は議題の前に SSP の MCP で測る（上の記録の 2 本の GET／NOTIFY の並びも手がかり）。静かな机・前後の全体テストの比べは要らない。
-- **優先度の区分**: C（ukadoc の拾い残し・`shiori.toml` の 2 行が absent・起票は `script-small-tags` の議題 3 の推奨案の承認で、開発者の依頼ではない）。
-- **版の置き場の推奨**: 版に縛らない列（v0.1.0 には入れない＝ゴールの「ぱすたが SSP と同じに動く」に当たらない。ぱすたは 2 つのイベントに何も答えない）。`schedule/events.rs` を `shell-scale-linkage`（C15）と `balloon-communicatebox`（C16）が使うので、席は早くて C17。メニューからの着せ替え（`popup-menu-shell-look`）より先に着地すれば、向こうは Reference4 `user` の口を使うだけで済む。
-- **要件定義のモデル**: Opus（送る口は既存の `KanadeMsg::RaiseEvent` の GET／NOTIFY、受け手は seriko の既存の着せ替えの道に乗る＝新しい境も並行の約束も無い）。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: 本文 Constraints の「908 行」（今は 828・着せ替えは `actor_bind.rs` へ出た）。本文 Problem の「`script-small-tags` が 2 つの名前を受け手まで区別して運ぶところまで作る」は済んだ。
-
 ## 件 1: mustselect の脱衣の WARN の量（2026-11-01 `/kiro-discovery` で起票・区分 B）
 
 - **出どころ**: v0.1.0 の版の門の最後の確かめ（`doc/v0.1.0-gate-real-run.md` の 4 節の 1）。ぱすたを 28 分回した記録 4,805 行のうち、`seriko: mustselect カテゴリの脱衣指示を無視（正典・解除不可・bindopt 3.2）` の WARN が 1,454 行（WARN 全体の 1,456 行のほぼ全部）。ぱすたは台本のたびに、口・目などの全部の部品へ `\![bind,…,0]` を送るため。
@@ -85,3 +73,14 @@
 - **案（要件の段で決める）**: 同じ（キャラクター・カテゴリ・パーツ）の無視は、シェルを読んでから最初の 1 回だけ WARN にし、2 回目からは DEBUG に下げる。2026-08-11 の裁定（`bindoption-exclusivity` の D1＝実機の既定の水準で見える WARN で残す）の「見える」は、最初の 1 回で満たす。この裁定を一部改めるので、要件の討議で開発者に確かめる。
 - **檻**: `actor_bind_loop_tests.rs` の 306〜317 行目（1 回の無視で WARN 1 行・決まった文言）はそのまま通る。足すのは「同じ組の 2 回目は WARN にならない」の 1 本。
 - **規模**: +1〜2 タスク。
+
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- **前提の変化**（棚卸㉜の後）: 本体の分割で `crates/areka/src/emo2_boot/` は無くなった＝持ち越しは `crates/areka-runtime/src/shell_carry.rs`（399・374 行目で `BIND_COMMAND`）、起動の列は `crates/areka-session/src/runtime_boot.rs`（214）、結線は `crates/areka-runtime/src/frame/wiring.rs`（363）。2 つのイベントは今もどこにも無く（`schedule/events.rs` 941 行・`ALLOWED_EVENT_IDS` 125 行目に名前なし）、台帳 `shiori.toml` の 2 行（2251・4412 行目）は absent・持ち主なし。seriko は `actor.rs` 879（`BIND_NOEVENT_COMMAND` 64 行目）・`actor_bind.rs` 113（件 1 の `warn!` は 62 行目）・`state.rs` 735。
+- **触るファイル**: seriko の `actor_bind.rs`（か兄弟の新しいファイル）と `actor.rs` の数行・`state.rs`、kanade の `schedule/events.rs`、結果を UI から kanade へ渡す道（`areka-session/src/runtime_boot.rs`・`areka-runtime/src/frame/wiring.rs`）、持ち越しの `areka-runtime/src/shell_carry.rs`（`BIND_COMMAND` を `BIND_NOEVENT_COMMAND` に替える見込み）、台帳 `shiori.toml` の 2 行。依存の追加・emo-text の席は無い。
+- **規模**: 7〜12（6〜10 に件 1 の 1〜2）。
+- **先に要るもの**: 働きの上では無し。v0.2.0 の未完了と重なる＝`multi-ghost-runtime`（`shell_carry.rs`・`frame/wiring.rs`）・`seriko-trigger-lottery-gaps`（seriko の `actor.rs`）・`windows-rs-migration`。kanade の `schedule/events.rs` は v0.2.0 の未完了の触る一覧に無い。版の外では `popup-menu-shell-look`（Reference4 `user` の口）。正典で読めない点（1 本の台本の中の何度もの `\![bind]` の束ね方・トーク中に送る時機）は議題の前に SSP の MCP で測る（打つ前に許し）。静かな机・前後の全体テストの比べは要らない。
+- **ぱすた**（棚卸㉜で測った・今も同じ）: 「窓際のぱすたさん」に 2 つのイベントの受けは無く、SSP の記録では答えはすべて `204 No Content`。
+- **優先度の区分**: C（台帳の 2 行が absent・起票は `script-small-tags` の議題 3 の推奨案の承認）。件 1 は B。
+- **要件定義のモデル**: Opus のまま（送る口は既存の `KanadeMsg::RaiseEvent` の GET／NOTIFY、受け手は seriko の既存の着せ替えの道）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/shell_carry.rs`（369 行目あたり）は古い（上のとおり）。本文 Constraints の「908 行」は古い（今 879・着せ替えは `actor_bind.rs`）。本文 Problem の「`script-small-tags` が 2 つの名前を受け手まで区別して運ぶところまで作る」は済んだ。

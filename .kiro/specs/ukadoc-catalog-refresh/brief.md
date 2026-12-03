@@ -87,22 +87,19 @@
 - 規模の見立て: 差しだいで S〜M（5〜12 タスク）。`diff` で数えるまで決めない。
 - 優先度の区分: C（ukadoc の拾い残し）。
 
-## 2026-10-31 棚卸㉜の再測定（main d374f901）
-- **前提の変化**:
-  - `ukagaka-doc-mcp` の最新は 0.11.1（2026-10-26 公開・`npm view` で確かめた）。手元の `%APPDATA%\npm\node_modules\ukagaka-doc-mcp\` は 0.10.3 のまま（`data\index.json` は 10-22 に入った）。新しい版を写すなら、取るのはネットワークの `npm` だけで、人の待ちは要らない。ただ 0.10.3 → 0.11.1 で id と URL の書き方がまた変わっていないかを最初のタスクで確かめる（棚卸㉙の「外側の鍵は同じ・id の書き方は違う」は 0.10.3 の答え）。
-  - 道具（`crates/ukadoc-survey/`）・`catalog.toml`（0.2.7 の写し）・手引き `README.md` は棚卸㉙の後に動いていない。
-  - 台帳に触る v0.1.0 の 10 本のうち 7 本が着地した。残るのは `shell-scale-linkage`（`ledger/assets.toml`）・`popup-menu-shell-look`・`balloon-communicatebox`。`script-security-level`（10-23）が先に着地した＝`\![execute,filewatch]` 系 3 行の注記は本 spec が合わせる側。
-- **触るファイル**: 棚卸㉙のまま。道具＝`model.rs`（322）・`catalog/build.rs`（155）・`diff.rs`（134）・`evidence/resolve.rs`（413）と各テスト。生成物＝`doc/ukadoc-coverage/catalog.toml`・`report/` の 5 本。id を付け替える文書＝台帳 4 本・`linkage.md`・`briefing*.md`・`roadmap-draft.md`・`values.md`・`README.md`。ソースの正典の URL＝約 39 ファイル（書き換えるとき）。
-- **規模**: 古い URL を道具が読み替える形で 12〜16、ソースの URL も書き換えるなら 16〜22（棚卸㉙のまま。0.11.1 の形しだいで 1 タスク増えうる）。
-- **先に要るもの**: 働きの上では無し。id を付け替えると台帳の全部の行が動く＝台帳に触る spec と同じウェーブに置けない（今の版では `shell-scale-linkage` も相手）。v0.1.0 の後、台帳に触る spec が 1 本も走らない席で、`coverage-roadmap-refresh` の前。人や外の待ち・静かな机は要らない（取得はネットワークの `npm` だけ）。
-- **優先度の区分**: C（ukadoc の拾い残し）。
-- **要件定義のモデル**: Opus（道具の中の id の形の扱いで、新しい境目や並行の約束ではない）。
-- **分割の案**: ソースの URL を書き換えない形なら切らない。書き換えるなら「道具と写しと台帳・文書の付け替え」（本 spec・12〜16）と「ソースの正典の URL の書き換え」（`ukadoc-source-url-rekey`（仮）・約 39 ファイル・3〜5・ほかの spec が走らない席で単独）に分ける（棚卸㉙のまま）。
-- **見つけた穴・古くなった記述**:
-  - 本文 Current State の「npm の最新は 0.10.3」は古い（0.11.1）。本文 Constraints の「0.2.7 → 0.10.3 で形が変わっていないか」は 0.11.1 まで広げて確かめる。本文 Approach の「⑵ `diff` で数えて規模を決める」は、id の形が変わったので付け替えを先に作る（棚卸㉙）。
-  - 要件の議題（棚卸㉙から持ち越し）: 古い URL を読み替えて残すか、ソースを書き換えるか。完了した spec の文書（`.kiro/specs/completed/`）の古い id は書き換えない、で良いか。
-  - `doc/ukadoc-coverage/README.md` 3 行目の「全 1,749 項目」は写しの後に変わる。
-
 ## `audit-ukadoc-survey` からの申し送り（2026-11-19・完了時の棚卸）
 
 - **件: 今のスナップショットを道具が読めない**。`audit-ukadoc-survey` のタスク 9.2 で、この機械の既定のスナップショット（`ukagaka-doc-mcp` の `data\index.json`）に対して `cargo run -p ukadoc-survey -- catalog` と `-- diff` を回すと、`main` の道具でも見直し後の道具でも、終了コード 1・標準エラーの 1 行 `項目 id の形が違う: ukadoc:descript_balloon:charset,文字コード` で止まり、何も書き出さない。id の綴りに `,` を含む項目が増えた（スナップショットの形が 0.2.7 から変わった）ためと見られる。本文 Approach の「道具に足りない所が出たら、その直しも範囲に入れる」に当たる。`audit-ukadoc-survey` は振る舞いを変えない見直しなので直していない。
+
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- **前提の変化**: `ukagaka-doc-mcp` の最新は 0.12.6（2026-11-30 更新・`npm view` で確かめた）。手元の `%APPDATA%\npm\node_modules\ukagaka-doc-mcp\` は 0.10.3 のまま。道具（`crates/ukadoc-survey/`）・`catalog.toml`（0.2.7 の写し）・手引き `README.md` は、`audit-ukadoc-survey`（#477）とコメントの整理（#488）のほかに動いていない。今の道具は手元のスナップショットを読めない（下の申し送り）＝道具の直しは最初から範囲に入る。v0.1.0 は済み、台帳の行の状態や持ち主を書く相手は v0.2.0 の未完了（`ghost-call`・`seriko-trigger-lottery-gaps`・`element-clipping-option` など）。
+- **触るファイル**: 道具＝`model.rs`（322）・`catalog/build.rs`（180）・`diff.rs`（131）・`evidence/resolve.rs`（308）と各テスト。生成物＝`catalog.toml`（1,763 行）・`report/` の 5 本。id を付け替える文書＝台帳 4 本（`shiori.toml` 16,500・`assets.toml` 8,430・`sakura-script.toml` 5,647・`property.toml` 2,719 行）・`linkage.md`・`briefing*.md`・`roadmap-draft.md`・`values.md`・`README.md`。ソースの正典の URL（書き換えるとき）。依存の追加・emo-text の席は無い。
+- **規模**: 古い URL を道具が読み替える形で 12〜16、ソースの URL も書き換えるなら 16〜22（棚卸㉜のまま。0.12.6 の形しだいで 1 増えうる）。
+- **先に要るもの**: 働きの上では無し。id を付け替えると台帳の全部の行が動く＝台帳に触る spec と同じウェーブに置けない（v0.2.0 の多くが相手）。`coverage-roadmap-refresh` の前。取得はネットワークの `npm` だけで、人の待ち・静かな机は要らない。
+- **優先度の区分**: C（ukadoc の拾い残し）。
+- **要件定義のモデル**: Opus のまま（道具の中の id の形の扱いで、新しい境目や並行の約束ではない）。
+- **分割の案**: ソースの URL を書き換えない形なら切らない。書き換えるなら「道具と写しと台帳・文書の付け替え」（本 spec・12〜16）と「ソースの正典の URL の書き換え」（`ukadoc-source-url-rekey`（仮）・3〜5・単独の席）に分ける（棚卸㉜のまま）。
+- **見つけた穴・古くなった記述**:
+  - 本文 Current State の「npm の最新は 0.10.3」と Constraints の「0.2.7 → 0.10.3」は古い（0.12.6 まで確かめる）。Approach の「⑵ `diff` で数えて規模を決める」は、`diff` も今のスナップショットで止まるので、道具の直しと id の付け替えが先。
+  - 要件の議題（持ち越し）: 古い URL を読み替えて残すか、ソースを書き換えるか。完了した spec の文書（`.kiro/specs/completed/`）の古い id は書き換えない、で良いか。
+  - `doc/ukadoc-coverage/README.md` 3 行目の「全 1,749 項目」は写しの後に変わる。

@@ -48,7 +48,6 @@ pasta の `/update`（pasta の PR #185）を areka へ移したもの。areka �
 | `cargo update --dry-run --verbose` | A（`Updating`・`Adding` の行）。最後の `Unchanged … (available: …)` の行は、直接の依存の要求に止められている間接の依存（C の候補を上げれば動くことがある） |
 | `cargo upgrade --dry-run --incompatible --pinned` | 直接の依存ごとの `old req`・`compatible`・`latest`。`latest` が `compatible` と同じ行は B の候補、違う行は C の候補。`=` の行（`rmcp`・`rectangle-pack`）は、`latest` が今と違えば C の候補 |
 | `cargo deny check` | 勧告・ライセンス・取得元。勧告に当たった依存は、どの区分でも「入れる」を推奨にする |
-| `cargo search image-webp --limit 1` | 公開版が 0.2.5 以上なら、根の `Cargo.toml` の `[patch.crates-io]` を外せる（`tech.md` の `image-webp` の項の「取り外し条件」）。C の候補として出す |
 
 `cargo upgrade` と `cargo deny` が無ければ、`cargo install cargo-edit cargo-deny --locked` を案内して止まる。
 
@@ -102,10 +101,9 @@ C. 互換の無い更新
 - **B**: 見送る。`wintf`・`dola`・`wintf-winmsg-executor` は crates.io に出しており、根の `[workspace.dependencies]` の下限を上げると、使う側の選べる版が狭まる。上げるのは次のときだけである: 勧告の修正版を必須にしたい／areka が新しい版で入った API を使っている（`Cargo.lock` の版でしか試していないため、使っていれば下限が嘘になる）。
 - **C**: 次の順に当て、最初に当てはまったものにする。
   1. 勧告の修正が新しいメジャーにしか無い → 入れる。
-  2. `image-webp` の公開版が取り外し条件を満たした → 入れる（手順は `tech.md` の `image-webp` の項）。
-  3. 破壊的変更が areka の使い方に当たらないか、直しが数ファイルで済む → 入れる（この PR で、依存ごとのコミット）。
-  4. 据え置きの理由が書いてあり、その理由がまだ当てはまる → 見送る。理由を書く。
-  5. 直しが公開 API・描画や ECS の土台（`windows`・`bevy_*` の系列など）に及ぶ → `/kiro-discovery` での起票を推奨にする。何を調べればよいかを 1 行添える。
+  2. 破壊的変更が areka の使い方に当たらないか、直しが数ファイルで済む → 入れる（この PR で、依存ごとのコミット）。
+  3. 据え置きの理由が書いてあり、その理由がまだ当てはまる → 見送る。理由を書く。
+  4. 直しが公開 API・描画や ECS の土台（`windows`・`bevy_*` の系列など）に及ぶ → `/kiro-discovery` での起票を推奨にする。何を調べればよいかを 1 行添える。
 
 ## 段 4. 入れる（承認の後）
 
@@ -117,7 +115,7 @@ A → B → C の順に行う。区分（C は依存）ごとに、変える →
 |------|---------|
 | A | `cargo update`（据え置く依存があれば、続けて `cargo update -p <名前> --precise <今の版>`） |
 | B | `cargo upgrade -p <名前>` |
-| C | `cargo upgrade -p <名前> --incompatible`（`=` の依存は `--pinned` も）の後、コードを直す。`image-webp` の取り外しは `tech.md` の手順どおり |
+| C | `cargo upgrade -p <名前> --incompatible`（`=` の依存は `--pinned` も）の後、コードを直す |
 
 C で版を上げたら、`.kiro/steering/tech.md` の依存の一覧の版の表記も合わせる。
 

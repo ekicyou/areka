@@ -71,12 +71,14 @@ SHIORI からベースウェアへ問い合わせる口（プロパティの読�
 - `schedule/steady.rs` は 926 行で上限の近く＝足す分は別のファイルへ。
 - 要件定義のモデル: Fable（下の測定の節）。
 
-## 2026-11-29 棚卸㊻の測定（main 23083eb1）
-- **触るファイル**: 本体の受け側（置き場は設計で決める＝`crates/areka-ghost` の `prop_write_queue.rs`・`prop_get_sink.rs` の並びか本体か）・kanade の `schedule/{sstp 169, mod 687, steady 926}.rs`・`msg.rs` 610・`actor.rs` 873（列と完了は新しいファイルへ）。sylphya の `kvs.rs`・`keytable.rs` は呼ぶだけ。
-- **規模**: 8〜11。
-- **先に要るもの**: ① `shiori4-api`（働きの待ち）。
-- **同じウェーブに置けない相手**: ①（働きの待ち）・`sstp-receive`・`sakura-time-critical`（kanade の `schedule/`）。③ は上の「Adjacent」のとおり、受け側の置き場と `Cargo.lock` しだい。`instant-to-interrupt-ticks` とは重ならない。
-- **席**: 受け側の crate に `shiori4` の依存を足すなら `Cargo.lock` の席を使う。emo-text の席は使わない。
-- **優先度の区分**: C。版は v0.2.0。
-- **要件定義のモデル**: Fable＝kanade に今は無い台本の待ちの列（`nobreak` の SEND と OnHostComplete の応答）と、その再生の終わりで出す完了の順を新しく決める（順の約束を新しく設計する、に当たる）。
-- **議題の候補**: ⑴ 待ちの列の順（`nobreak` の SEND と OnHostComplete の応答の台本の並び・割り込む SEND・イベントの応答との関係）。⑵ 完了を出す時（`completed`／`interrupted`・204 の分かれ目）。⑶ 受け側の置き場（`areka-ghost` か本体か＝③ と同じウェーブに置けるかがこれで決まる）。⑷ `sstp-receive` が後で同じ列を使う形。
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- **前提の変化**: ✅ `shiori4-api` が着地した。受け側の口は `areka-shiori-client` の `HostRequestSink`（`src/host_sink.rs`・`request`／`post`／`log` の 3 つ）で、受信の専用スレッド（`src/host_inbox.rs`）から呼ばれる。今は既定の `RejectingHostSink`（問い合わせは `Reason: forbidden` で断る・post は warn で記録・log は tracing へ＝log はもう出ている）。差し替える所は `crates/areka-ghost/src/runtime.rs` の 708 行の 1 行（`ShioriWiring::Helper` の腕）と、① の設計が名指した。口の契約（shiori アクターとそれを同期で待つ者を待たない・`post`／`log` はすぐ戻る・入れ子で呼ばれうる）と運びの順の約束 G1〜G5 は ① の設計にある。PR#533 で `multi-ghost-runtime`・`ghost-call` が v0.2.0 に入った。
+- **触るファイル**: `crates/areka-ghost` に受け側の新しいファイル（`prop_get_sink.rs` などの並び）・`runtime.rs`（860 行）の差し替え・`lib.rs`。kanade の `schedule/{sstp 169, mod 687, steady 926}.rs`・`msg.rs` 610・`actor.rs` 873（列と完了は新しいファイルへ）。sylphya の `kvs.rs`・`keytable.rs` は呼ぶだけ。
+- **規模**: 8〜11 のまま。
+- **先に要るもの**: 働きの上では無い。同じウェーブに置けない相手＝`shiori4-com-retire`（`areka-ghost` の `runtime.rs`・`lib.rs`・`Cargo.toml`＝取る順はこの spec が先のまま）・`multi-ghost-runtime`（kanade の `msg.rs`・`schedule/mod.rs`・`areka-ghost` の `runtime.rs`）・`ghost-call`（`areka-ghost` の `runtime.rs`）・`windows-rs-migration`（全部）。版の外は `sstp-receive`・`sakura-time-critical`（kanade の `schedule/`）。`instant-to-interrupt-ticks` とはファイルで重ならない（あちらは `host_inbox.rs`・`parent_window.rs`・kanade の `shiori/probe.rs`）。
+- **席**: `areka-ghost` は今 `shiori4_host` を引いていない。post の解析のために `areka-ghost` へ `shiori4_host` を足すと `Cargo.lock` の席を使う＝`instant-to-interrupt-ticks` と同じウェーブにするなら、`areka-shiori-client` から要る物を公開し直して `Cargo.lock` に触らない。emo-text の席は使わない。
+- **優先度の区分**: C（`shiori4-api` を開発者が 10-10 に区分 C と決めた）。版は v0.2.0。
+- **要件定義のモデル**: Fable のまま＝① が作ったのは運びの順（G1〜G5）までで、kanade の待ちの列（`nobreak` の SEND と OnHostComplete の応答）と、再生の終わりで出す完了の順（`completed`／`interrupted`・204）は無い（`OnHostComplete` の語はコードに 0 件）。順の約束を新しく設計する、に当たる。
+- **分割の案**: 無し。
+- **見つけた穴**: ⑴ kanade の送り口（`kanade_tx`）は `runtime.rs` の 753 行で作られ、受け側を渡す 708 行より後＝受け側は kanade の口を後から受け取る形が要る。⑵ kanade の `SstpSend`／`SstpNotify`（`msg.rs`）は返事（`ReplySender`）を返す形で、NOTIFY は SHIORI を呼ぶ＝受け側の `post` の中で返事を待つと口の契約に反する。返事を待たずに渡す形が要る。⑶ `ShioriWiring::InProc` の腕には受け側が無い（`shiori4-com-retire` で消える道なのでつながなくてよい）。
+- **議題の候補**: ⑴ 待ちの列の順（`nobreak` の SEND と OnHostComplete の応答の台本の並び・割り込む SEND・イベントの応答との関係）。⑵ 完了を出す時（`completed`／`interrupted`・204 の分かれ目）。⑶ 受け側の置き場は `areka-ghost` で決まった（① の設計）。⑷ `sstp-receive` が後で同じ列を使う形。

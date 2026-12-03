@@ -131,3 +131,18 @@ B（バグ。件 1 は利用者に見える字の欠け。件 2〜4 は同じ場
 - 直し方（要件の討議で決める・ここでは決めつけない）: 近い辺を 0 で切り、面の位置と面の中の座標の引き算を同じ切った値にそろえる／負に解ける validrect を作者の誤りとして警告し、左上を 0 に寄せる／今のままにして決まりとして記録する。どれでも、面は validrect より広げない（09-05 の裁定）。
 - 触るファイル: `region.rs`・`actor_present.rs`・`canvas.rs`・`choice.rs`（件 1 と同じ文字の領域の辺の扱いなので、この spec へ足した）。
 - 起票の訳（`/kiro-complete` の棚卸の条件）: 直し方が複数あり、開発者の裁定が要る。
+
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- 前提の変化: 起票の後の初めての測り。PR#533 で v0.1.0 から v0.2.0 へ移った。`balloon-text-visual-tree` が文字の層を wintf の描画の木へ移し、`compose-f16-precision` が文字の層の自前のスワップチェーンを消し、本体の crate 分けで箱の押下は `crates/areka-input/` へ移った。
+  - 件 1: 文字の面は今も validrect（遠い辺は画像で切る）ちょうどの大きさ（`actor_present.rs` の 220〜245 行あたり）で、`layout.rs` の `visible_window`（410 行）も在る＝残る見込み。実機の撮り直しは要件の段の最初。
+  - 件 2: 片付けは今の結線の写し（`binding.slot`）でなく、描画の資源が覚えた差し込み口 `self.owner` を外す形になった（`crates/areka-emo-text/src/surface.rs` 266 行の `release`・`actor.rs` 193 行の `discard`）＝穴は塞がった見込み。要件の段で読んで確かめて閉じる。
+  - 件 3・件 5: 右から左の横書きの下線の檻は今も無い。`underline.rs` 63 行の `stroke_rect` の `origin` は本番の 2 か所（`viewbox_draw_render.rs` 264・345 行）でいつも (0,0)。
+  - 件 4: 記録の無い道は `crates/areka-input/src/balloon.rs` の `dispatch_selection`（138 行あたり・`runtime` が `None` なら済みにせず黙って進む）に移って残る。
+  - 件 6: `region.rs` 374 行の `resolve_coord` は今も負の値を反対の辺から読む（近い辺は切らない）。
+- 触るファイル: `crates/areka-emo-text/src/{layout.rs 528, region.rs 455, actor_present.rs 831, actor.rs, surface.rs 319, underline.rs 220, viewbox_draw_render.rs 627, canvas.rs 608, choice.rs 778}` と兄弟のテスト・`crates/areka-input/src/balloon.rs` 451（件 4）。
+- 規模: 7〜12 タスク（件 1＝4〜7・件 2＝読んで閉じる 0〜1・件 3＋件 5＝1〜2・件 4＝1・件 6＝1〜2）。
+- 先に要るもの: 無し。v0.2.0 の未完了とのファイルの重なりは `windows-rs-migration`（emo-text の DirectWrite・D2D を含む全部）だけ。`element-clipping-option`・`balloon-webp-names` とは 0。依存の席は使わない。emo-text の `lib.rs` の席は、新しいファイルを足すときだけ取る（`lib.rs` のソースの一覧に足す）＝檻を今の兄弟のテストのファイルへ足せば取らない。
+- 優先度の区分: B（件 1 は利用者に見える字の欠け）。
+- 要件定義のモデル: Opus（直し方の選びは決まった枠の中で、新しい境界・並行・骨格の分かれ目は無い）。
+- 分割の案: 無し。
+- 見つけた穴・古くなった記述: Current State の行数（`region.rs` 495・`actor_present.rs` 435・`underline.rs` 156）とパス `crates/areka/src/input_events/shell_box_handler.rs`（今は `crates/areka-input/src/shell_box_handler.rs`・件 4 の道は同じ crate の `balloon.rs`）は古い。件 2 の節の「136 行付近の `render.surface.release(world, binding.slot)`」は今のコードに無い。

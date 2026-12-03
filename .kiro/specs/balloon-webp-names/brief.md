@@ -69,27 +69,12 @@
 - 動く GIF に対応しない裁定（2026-10-04）と、α 付きの絵を正しく使う原則・`.pna` を使わない決まりを動かさない。
 - 規模の見立ては S（4〜7 タスク）。
 
-## 2026-10-16 棚卸㉕の再測定（main `12801f6d`）
-- 前提の変化: 版の段で v0.1.0（見た目＝`default-balloon-selfmade` の前）。起票（10-10）から触る所の変更は 0。本文の指し先は今も合う（拡張子の定数・面の番号を取る関数・系列の表は `crates/areka-emo-present/src/balloon.rs`、動く絵の見分けは `crates/areka-emo-atlas/src/decode/sniff.rs`）。
-- 触るファイル: `crates/areka-emo-present/src/balloon.rs`（701 行）・静止画を WIC へ、動く絵を `image` へ回す振り分け `crates/areka-emo-atlas/src/decode.rs`（380 行）と `decode/image_arm.rs`（151 行）・兄弟のテスト・`.webp` の名前の検体（新しいファイル）・`dist/README.txt` と `doc/COMPAT_ARCHITECTURE.md` §8 の 1 行ずつ・台帳の備考。
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- 前提の変化: 10-18 に v0.1.0 から外れた後、PR#533 で v0.2.0 へ入った。`default-balloon-selfmade` は面と動かない印を α 付きの PNG で持ち、オンラインの印だけを 1 枚の動く WebP `online0.webp` にして着地した＝この spec は向こうの働きの前提ではなく、`online0.webp` を拾うのはこの spec と `balloon-markers` の後。`balloon-scroll-arrows` が印の族の表 `crates/areka-emo-present/src/balloon_marker.rs` を作り、矢印・クリック待ちの絵を読むようになった（本文の「印の絵はまだ読んでいない」は古い）。`animated-image-import` が絵の見分け `decode/sniff.rs`（動く GIF の見分け）と振り分け `decode.rs` を触った。拡張子の定数 `FRAME_SUFFIX`（`balloon.rs` 37 行・`.png`）・系列の表 `BALLOON_FAMILY`（97 行）・`face_digits_of`（239 行）は在り、`.webp` の名前はまだ拾わない。
+- 触るファイル: `crates/areka-emo-present/src/balloon.rs`（867 行）・`balloon_marker.rs`（399）・`shell_target.rs`（下の穴しだい）・振り分け `crates/areka-emo-atlas/src/decode.rs`（612）と `decode/image_arm.rs`（172）・`decode/sniff.rs`（200）・兄弟のテスト・`.webp` の名前の検体（新しいファイル）・`dist/README.txt` と `doc/COMPAT_ARCHITECTURE.md` §8 の 1 行ずつ・台帳の備考。
 - 規模: 4〜7 タスク（変わらず）。
-- 先に要るもの: 無し。後ろで `default-balloon-selfmade`（絵を `.webp` で持つ場合）・`balloon-markers`（版に縛らない列）・`balloon-canon-residue`（いつか）が待つ。
-- 同じウェーブに置けない相手: `placement-measure-bake-once`（案 B を選ぶと `balloon.rs` の `build_balloon_target_from_faces` に上限を渡す口を足す）。ほかの v0.0.3・v0.1.0 とは 0（`animated-image-import` は絵の読み手の `decode` に触らない）。
+- 先に要るもの: 無し。v0.2.0 の未完了とのファイルの重なりは `windows-rs-migration`（全部・WIC の腕 `wic_arm.rs` を含む）だけ。`element-clipping-option`（emo-atlas の `manifest.rs`・`lib.rs`・`table.rs`、emo-present の `draw_nodes.rs`・`gpu_atlas.rs`）・`bottom-row-text-clip` とは 0。依存の席は使わない（`image` の機能 `webp` は在る）。emo-text の席は使わない。後ろで版の外の `balloon-markers`・`balloon-canon-residue`（`balloon.rs`）が待つ。
 - 優先度の区分: A（開発者「画像ファイルなどは現代的なフォーマットにする」）。
 - 要件定義のモデル: Opus（10-15 の基準に当たる所が無い）。
 - 分割の案: 無し。
-- 見つけた穴・古くなった記述: 本文に要件定義のモデルが書かれていない。議題 3（読み手を替えるとシェルの絵にも効く）は `decode.rs` の振り分けの 1 か所で決まる。
-
-## 2026-10-18 棚卸㉗の再測定（main 2d86dbff）
-- 前提の変化: v0.1.0 のゴールが「SSP 並みの自動試験」と「ぱすたが SSP と同じに動く」に組み直され、開発者の決め（10-18）で**この spec は v0.1.0 から外れた**（行き先は後で決める）。
-  - 例外: `default-balloon-selfmade`（v0.1.0 に残る）が議題 3 で絵を `.webp` で持つと決めたら、この spec はその働きの前提になり、v0.1.0 へ戻る。α 付きの PNG を選べば外れたまま。
-- ソースの変更: 起票から 0。`crates/areka-emo-present/src/balloon.rs`（701 行）の拡張子の定数 `FRAME_SUFFIX`（45 行）・系列の表 `BALLOON_FAMILY`（72 行）・面の番号を取る `face_digits_of`（238 行）と、振り分け `crates/areka-emo-atlas/src/decode.rs`（380 行）・`decode/image_arm.rs`（151 行）・`decode/sniff.rs`（122 行）はそのまま。
-- 棚卸㉗で足した範囲: 無し。
-- 触るファイル: 棚卸㉕のとおり。
-- 規模: 4〜7 タスク（変わらず）。
-- 先に要るもの: 無し。
-- 同じウェーブに置けない相手: `placement-measure-bake-once`（v0.1.0・`balloon.rs` に上限を渡す口を足す案のとき）。版に縛らない `balloon-markers`・`balloon-canon-residue`・`extra-character-windows`・`talk-fast-forward` も `balloon.rs` を挙げる。`decode/` を挙げる `offline-surface-dump`（v0.1.0）は WIC の腕 `wic_arm.rs` を使うだけで振り分けには触らない見込み＝重なり 0。`install-live-target-hazards`・`compose-f16-precision` は読み手の腕を挙げる（着手の前に照らす）。
-- 優先度の区分: A（開発者「画像ファイルなどは現代的なフォーマットにする」）。
-- 要件定義のモデル: Opus（10-15 の基準に当たる所が無い）。
-- 分割の案: 無し。
-- 見つけた穴・古くなった記述: 本文の Downstream「`default-balloon-selfmade`（面の絵を `.webp` の名前で持つ）」は、向こうの議題 3 が決まるまでは見込み。v0.1.0 へ戻るかは、向こうの要件の段の最初の答えで決まる。
+- 見つけた穴・古くなった記述: 名前の判定 `face_digits_of` はバルーンの面だけでなく、印（`balloon_marker.rs` 90 行）とシェルの面（`shell_target.rs` 90 行・接頭辞 `surface`）も使う＝`FRAME_SUFFIX` に `.webp` を足すだけだとシェルの `surface0.webp` も拾う。議題 4（シェルの名前は範囲の外）を守るなら拡張子を呼び手ごとに渡す形が要る（入れるなら議題 4 を改める）。Current State の行数（`balloon.rs` 701・`decode.rs` 380）と Downstream の `default-balloon-selfmade`（PNG を選んで着地済み）は古い。
