@@ -245,11 +245,12 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 9.1, 9.2_
   - _Dispatch: standard — crate と実行ファイルの名前の付け替えをワークスペース・道具・試験・配布へ一度に通す_
   - _Requirements: 7.1, 7.4_
-- [ ] 9.4 (P) 文書と説明の行を接尾辞つきの helper の名前に合わせる
-  - `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/shiori-host32-host/README.md` と、試験の説明の行（`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`）を直す。`doc/pasta-real-run.md` が載せる `tools\sync-i686-helper.ps1` のコマンドも `tools\sync-helpers.ps1` に直す。過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`）は変えない
+- [ ] 9.4 文書・説明の行・残りの `host32` の語を新しい名前に合わせる
+  - `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/areka-shiori-client/README.md`・`tools/perf/README.md`・`crates/pilot/examples/pilot-windows-rs-next/README.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ideas/` の下と、試験の説明の行（`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`）を直す。`doc/pasta-real-run.md` が載せる `tools\sync-i686-helper.ps1` のコマンドも `tools\sync-helpers.ps1` に直す
   - 名前は `areka-shiori-host.<arch>.exe`（cargo の出力は `areka-shiori-host.exe`）と新しい crate 名で書く
-  - 完了の姿: `git grep -n -i -e "shiori.host32" -e "sync-i686-helper" -- ':!.kiro'` の当たりが過去の記録（上の 3 つ）だけ
-  - _Boundary: 文書_
+  - 設計の表の外に残る `host32` の語も `areka-shiori` の系に付け替える: real-run-kit の `without_host32_helper`・試験用 DLL の応答の文 `host32 request roundtrip ok`・窓のクラス名 `areka-host32-hung-cage-*`・kanade と client の説明の行・`.claude/skills/kiro-complete/SKILL.md` の残り。動いている（completed でない）spec の `brief.md`・`.kiro/steering/roadmap.md` の触るファイルの列の古い crate 名も直す
+  - 変えないもの: 過去の記録（`doc/release-notes/`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`・`doc/archive/`・`.kiro/specs/completed/`・`.kiro/steering/roadmap-history.md`）と、完了した spec の名前 `audit-shiori-host32`
+  - 完了の姿: `git grep -n -i -e "host32" -e "sync-i686-helper" -- ':!.kiro/specs/completed' ':!.kiro/steering/roadmap-history.md' ':!doc/release-notes' ':!doc/v0.1.0-gate-real-run.md' ':!doc/roadmap-overview-2026-10-16.html' ':!doc/archive' ':!.kiro/specs/shiori4-api'` の当たりが `audit-shiori-host32` の名前だけ。`cargo check --workspace --all-targets` と触った crate の試験が緑
   - _Depends: 9.3_
   - _Dispatch: mechanical — 書き直す場所と言葉を設計が与える_
   - _Requirements: 7.4, 8.2_
@@ -257,7 +258,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - [ ] 10. 実際の helper のプロセスでの確かめと回帰
 - [ ] 10.1 実際の helper と試験用の v4 DLL で起動〜挨拶〜終了と受け側の口までを確かめる
   - `crates/areka-ghost/tests/ghost/shiori4_fixture.rs`（試験用の v4 DLL を置いたゴーストの組み立てと、明示のターゲットで建てた helper の置き場を `HelperSet::explicit` で指す）と `shiori4_helper_e2e_test.rs` を作る。helper が無ければ建て方を書いて panic する
-  - `crates/areka-ghost/Cargo.toml` の dev に `shiori-host32-testdll-v4` を足す（`locate_built_dll`・`DLL_FILE_NAME` を使う）
+  - `crates/areka-ghost/Cargo.toml` の dev に `areka-shiori-testdll-v4` を足す（`locate_built_dll`・`DLL_FILE_NAME` を使う）
   - 今の機械の arch: 今の機械の arch の接尾辞つきの名前（x64 なら `shiori_v4.x64.dll`・arm64 なら `shiori_v4.arm64.dll`）で置き、`real_connect`（記録する受け側の口）で起動〜挨拶〜終了・`OnTestDir` が絶対・区切り・末尾の区切りの形・`OnTestQuery`・`OnTestPost`・`OnTestLog` が口まで届く・descript.txt に `shiori.forceencoding,Shift_JIS` があっても UTF-8 で通り `charset_fixed_utf8` が出る
   - i686: i686 で建てた v4 DLL を接尾辞なしで置くと i686 の helper が選ばれ v4 で読める・接尾辞つきと接尾辞なしの両方を置くと接尾辞つきが選ばれる・接尾辞つきに壊れたファイルを置くと `shiori_dll_candidate_skipped` が 1 行出て i686 の helper で起動する
   - 完了の姿: `cargo test -p areka-ghost --test ghost shiori4` が緑で、上の組が全部表明されている
@@ -267,8 +268,8 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
 - [ ] 10.2 今ある道が壊れていないことを全体テストと実機の起動で確かめる
   - `tools/test-all.ps1` を 1 回回す（2 回目からは赤のテストだけ）。kanade の `real_helper_test.rs`・`shiori3` の檻・`shiori_inproc*` が変えずに緑であること
   - `tools/sync-helpers.ps1` で置いた helper で、emo2 ほか今の検体のゴーストが実機で起動・挨拶・終了すること（実機の窓口が `areka.exe` の隣へ `areka-shiori-host.x86.exe` を揃える）
-  - `git diff main --stat -- crates/shiori-abi crates/shiori4-testdll` が 0 件で、`runtime.rs` の `InProc` の腕と `shiori_inproc*.rs` が変わっていない
-  - 完了の姿: 全体テストが緑で、検体のゴーストの実機の起動の記録（起動・挨拶・終了）が残り、COM の面の差分が 0 件
+  - `git diff main -- crates/shiori-abi crates/shiori4-testdll crates/areka-ghost/src/shiori_inproc*.rs` と `runtime.rs` の `InProc` の腕の差分が、crate の名前の付け替え（`use` の名前・説明の行の字面・rustfmt の並べ替え）だけで、動きの差分が 0 件
+  - 完了の姿: 全体テストが緑で、検体のゴーストの実機の起動の記録（起動・挨拶・終了）が残り、COM の面の動きの差分が 0 件
   - _Dispatch: standard — 全体と実機の回帰を確かめ、赤があれば根を直す_
   - _Requirements: 4.4, 9.1, 9.2, 9.3_
 
