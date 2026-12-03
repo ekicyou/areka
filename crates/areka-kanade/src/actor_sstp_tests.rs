@@ -315,7 +315,7 @@ fn invalid_notify_leaves_exactly_one_warn_across_the_shell_parts() {
         let input = Input::SstpNotify {
             event: "On\nX".into(),
             references: Vec::new(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
         };
         let (flow, first) = drive_here(&mut state, input, &shiori_tx, &talk_tx);
         assert!(matches!(flow, Drive::Continue), "止まらない");
@@ -493,7 +493,7 @@ fn outside_name_reaches_shiori_verbatim_without_warning() {
         let input = Input::SstpNotify {
             event: OUTSIDE.into(),
             references: references.clone(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
         };
         let (flow, _) = drive_here(&mut state, input, &shiori_tx, &talk_tx);
         assert!(matches!(flow, Drive::Continue), "止まらない");

@@ -584,3 +584,49 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
         "{events:?}"
     );
 }
+
+/// 置き場のゴーストの kanade への送り口。
+fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
+    crate::hooks::session(&rig.world)
+        .and_then(|session| session.kanade())
+        .cloned()
+        .expect("置き場のゴーストは kanade を持つ")
+}
+
+/// shiori の読み直しとゴーストの切替は kanade アクターを作り直す: 前の kanade の受け箱は閉じ、
+/// 新しい kanade は受け取る。運行表の状態はアクターの中にあるので、前の SHIORI の列や完了の帳簿は
+/// 新しい SHIORI へ引き継がれない。
+#[test]
+fn a_shiori_reload_and_a_ghost_switch_each_spawn_a_fresh_kanade() {
+    let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
+    let first = kanade_of(&rig);
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(a_rebooted))
+    });
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    let reloaded = kanade_of(&rig);
+    let after_reload = (
+        first.send(areka_kanade::KanadeMsg::Boot).is_err(),
+        reloaded.send(areka_kanade::KanadeMsg::Boot).is_ok(),
+    );
+    assert!(rig.shutdown());
+    assert_eq!(after_reload, (true, true), "{events:?}");
+
+    let mut rig = running_a();
+    let first = kanade_of(&rig);
+    let (flow, events) = capture(|| {
+        (
+            request_switch_to_a(&mut rig, None),
+            rig.pump_talking_until(a_rebooted),
+        )
+    });
+    assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
+    let switched = kanade_of(&rig);
+    let after_switch = (
+        first.send(areka_kanade::KanadeMsg::Boot).is_err(),
+        switched.send(areka_kanade::KanadeMsg::Boot).is_ok(),
+    );
+    assert!(rig.shutdown());
+    assert_eq!(after_switch, (true, true), "{events:?}");
+}

@@ -7,7 +7,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 use areka_emo_compose::BoxName;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint, TimeSpan};
@@ -393,9 +392,9 @@ fn missing_named_box_is_reported_when_applied() {
 #[test]
 fn receipt_holds_without_applying_and_marks_present() {
     let rt = runtime();
-    let _ = tick_wake::take(Instant::now());
+    let _ = tick_wake::take(dola::now());
     send_cues(&rt, &[text(0, "あ")]);
-    let woke = tick_wake::take(Instant::now());
+    let woke = tick_wake::take(dola::now());
     assert!(WakeBits(woke.bits).contains(tick_wake::PRESENT), "旗が立つ");
     let rt = rt.borrow();
     assert!(

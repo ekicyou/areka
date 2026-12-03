@@ -190,3 +190,38 @@ fn v3_mode_answers_without_a_host() {
         format!("SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: {GREETING}\r\n\r\n")
     );
 }
+
+#[test]
+fn query_and_post_join_references_with_crlf_between_lines_only() {
+    let host = ShioriHostBox::new(Recorder::default());
+    let mut inst = API.load(&host, "C:\\g\\").expect("load");
+    let req = "ID: OnTestQuery\r\nReference0: GET SHIORI/3.0\r\nReference1: ID: x\r\nReference2: Tag: 7\r\n";
+    get(&mut inst, req);
+    assert_eq!(
+        host.host().requests.lock().unwrap().last().unwrap(),
+        "GET SHIORI/3.0\r\nID: x\r\nTag: 7"
+    );
+    get(&mut inst, &req.replace("OnTestQuery", "OnTestPost"));
+    assert_eq!(
+        host.host().posts.lock().unwrap().last().unwrap(),
+        "GET SHIORI/3.0\r\nID: x\r\nTag: 7"
+    );
+}
+
+#[test]
+fn host_complete_headers_are_copied_to_the_log() {
+    let host = ShioriHostBox::new(Recorder::default());
+    let mut inst = API.load(&host, "C:\\g\\").expect("load");
+    let (st, _) = get(
+        &mut inst,
+        "ID: OnHostComplete\r\nReference0: 7\r\nReference1: completed\r\n",
+    );
+    assert_eq!(st, SHIORI_204_NO_CONTENT);
+    let logs = host.host().logs.lock().unwrap();
+    let (level, line) = logs.last().unwrap();
+    assert_eq!(*level, SHIORI_LOG_INFO);
+    assert_eq!(
+        line,
+        "shiori_v4: host complete ID: OnHostComplete | Reference0: 7 | Reference1: completed"
+    );
+}

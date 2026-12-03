@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::scroll_marker::WheelLines;
@@ -246,7 +246,7 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
     // 7. 溜めが残っていれば最も早い期限で起こしを預け直す（預かりは到来すると倒れる）。
     // `Wait` は `now_ms < until_ms` のときだけ返るので、期限は常に未来。
     if let Some(until_ms) = earliest {
-        tick_wake::arm_deadline(Instant::now() + Duration::from_millis(until_ms - now_ms));
+        tick_wake::arm_after(Duration::from_millis(until_ms - now_ms));
     }
 }
 

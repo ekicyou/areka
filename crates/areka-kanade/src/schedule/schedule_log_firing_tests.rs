@@ -722,7 +722,7 @@ fn late_done_of_a_talk_replaced_by_a_mouse_answer_or_a_send_is_info_not_error() 
         },
         Input::SstpSend {
             script: r"\0やあ\e".to_string(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
         },
     ];
     for replace in replaces {

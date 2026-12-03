@@ -470,7 +470,7 @@ impl EcsWorld {
     /// など）を足すときは、**`error!` を残して「回す」側**
     /// （[`TickDecision::Run`](tick_gate::TickDecision::Run)`(`[`RunReason::Disabled`](tick_gate::RunReason::Disabled)`)`）
     /// へ倒すこと——黙って省略へ倒してはならない。作り物の `Result` は返さない。
-    pub fn decide_tick(&mut self, now: Instant) -> tick_gate::TickDecision {
+    pub fn decide_tick(&mut self, now: dola::TimePoint) -> tick_gate::TickDecision {
         self.decide_tick_with(tick_wake::take(now))
     }
 

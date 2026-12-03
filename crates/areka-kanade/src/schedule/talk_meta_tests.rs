@@ -336,7 +336,7 @@ fn mcp_sakurascript_talk_is_sent_by_tool_after_translation() {
         &config(),
         vec![Input::SstpSend {
             script: SCRIPT.to_string(),
-            strict: None,
+            ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
         }],
     );
     assert_started(
@@ -354,7 +354,7 @@ fn mcp_raise_event_reply_talk_is_sent_by_tool_after_translation() {
             Input::SstpNotify {
                 event: "OnTest".to_string(),
                 references: Vec::new(),
-                strict: None,
+                ask: crate::schedule::sstp::SstpAsk::mcp_notify(None),
             },
             value(NOTIFY_ORIGIN),
         ],
@@ -374,7 +374,7 @@ fn script_choice_after_mcp_talk_is_sent_by_tool() {
         vec![
             Input::SstpSend {
                 script: SCRIPT.to_string(),
-                strict: None,
+                ask: crate::schedule::sstp::SstpAsk::mcp_send(None),
             },
             choice_waiting(SCRIPT_CHOICE, None),
             choose(SCRIPT_CHOICE),
