@@ -911,7 +911,7 @@ pub fn run(params: HelperParams) -> i32;
 | helper が終わらない・落ちた | 今の lifecycle・terminator | 今のまま |
 
 ### Monitoring
-- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_candidate_skipped`・`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`shiori-host32`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`・`host_sink_panicked`（受け側の口の post・log の panic）／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
+- 親の新しい記録（`target`）: `ghost-boot`＝`shiori_dll_candidate_skipped`・`shiori_dll_unselectable`・`shiori_entry_resolved`・`charset_fixed_utf8`／`areka-shiori-host`＝`inbox_frame_ignored`・`host_query_expired`・`host_query_failed`・`host_inbox_stop_timeout`・`host_sink_panicked`（受け側の口の post・log の panic）／`shiori4-host`＝既定の受け側の `host_post_unhandled` と SHIORI の log。
 - helper の行は今どおり標準エラー（親が warn で回す）。v4 の SHIORI の log はこの行に混ぜず、HostLog で運ぶ（段階を保つ・UTF-8 のまま届く）。
 - 消える記録: `helper_not_i686`（`helper_select` の `HelperMachineMismatch` が代わりに、起こす前の失敗として出す）。
 
@@ -948,7 +948,7 @@ pub fn run(params: HelperParams) -> i32;
 - 同じ試験の i686 の組: i686 で建てた試験用の v4 DLL を接尾辞なしで置き、i686 の helper が選ばれて v4 で読めること（要件 1.3・2.5）。接尾辞つきと接尾辞なしの両方を置いたとき接尾辞つきが選ばれること。
 - 飛ばす道の実機の組: 今の機械の arch の接尾辞つきの名前に壊れたファイル（PE でない）を置き、接尾辞なしに i686 の v4 DLL を置くと、`shiori_dll_candidate_skipped` が 1 行出て i686 の helper で起動する（要件 1.7）。
 - helper の場所: x86 は `target/i686-pc-windows-msvc/{debug,release}`、今の機械の arch は `target/<今の機械のターゲット>/{debug,release}`（どちらも明示のターゲットで建てた cargo の出力。無ければ建て方を書いて panic する）。`HelperSet::explicit` で直に指し、`areka.exe` の隣の写しは使わない。
-- 今ある試験が緑のまま: kanade の `real_helper_test.rs`（i686 の helper と偽の DLL）・`areka` の実機の起動の試験（emo2 ほか検体・起動・挨拶・終了。窓口が `areka.exe` の隣へ `shiori-host32-helper.x86.exe` を揃える）・`shiori_inproc*`（要件 9.2・9.3）。
+- 今ある試験が緑のまま: kanade の `real_helper_test.rs`（i686 の helper と偽の DLL）・`areka` の実機の起動の試験（emo2 ほか検体・起動・挨拶・終了。窓口が `areka.exe` の隣へ `areka-shiori-host.x86.exe` を揃える）・`shiori_inproc*`（要件 9.2・9.3）。
 - 起動の設定: `default_helper_dir` が起動した exe の親フォルダを返す・`shiori_wiring_for` が「読む」で `Helper { helper_dir }` を返す（今の `boot_config_ghost_wiring_tests`・`boot_config_module_policy_tests` を追随させる）。
 
 ### 配布（要件 7.3・10.6）

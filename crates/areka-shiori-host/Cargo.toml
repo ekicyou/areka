@@ -1,7 +1,7 @@
 [package]
 name = "areka-shiori-host"
 workspace = "../.."
-description = "host-32 i686 helper binary (HelperMessageWindow / SHIORI DLL proxy)"
+description = "SHIORI DLL host helper process for areka (HelperMessageWindow / SHIORI DLL proxy; x86, x64, arm64)"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

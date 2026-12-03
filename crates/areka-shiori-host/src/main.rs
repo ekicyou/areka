@@ -1,4 +1,4 @@
-//! host-32 の i686 helper の実行バイナリ。引数と環境から起動引数を作って `run` を呼ぶだけ。
+//! SHIORI DLL を別プロセスで抱える helper の実行バイナリ。引数と環境から起動引数を作って `run` を呼ぶだけ。
 
 use areka_shiori_host::{disinherit_std_handles, params_from_args_env, run};
 

@@ -609,7 +609,7 @@ pub(crate) fn resolve_balloon_or_last_resort(
 // Ghost Wiring
 // ---------------------------------------------------------------------------
 
-/// 実行ファイル隣接の 32bit SHIORI helper を置いたフォルダを解決する。
+/// 実行ファイル隣接の SHIORI の helper を置いたフォルダを解決する。
 ///
 /// 起動した exe の本当の場所（`exe_location`）の親ディレクトリを返す（ファイル名は `HelperSet::in_dir` が決める）。
 /// `current_exe()` が失敗した場合は `"."` を親ディレクトリ扱いにフォールバックする——`boot` 呼び出し
@@ -680,7 +680,7 @@ pub(crate) fn remembered(
 /// システム変数の結線は窓の在る起動と同じ [`runtime_boot_options`](crate::runtime_boot::runtime_boot_options)
 /// が決める。ここで決めるのは次の 3 つだけ。
 ///
-/// - `shiori`: `shiori_wiring_for(modules, helper_dir)`（「読む」は実行ファイル隣接の 32bit helper・本番結線、「読まない」は差し替え口）。
+/// - `shiori`: `shiori_wiring_for(modules, helper_dir)`（「読む」は実行ファイル隣接の helper・本番結線、「読まない」は差し替え口）。
 /// - `sinks`: 可変長 sink 列を `vec![LogSink, DiscardSink]` で埋める。broadcast で
 ///   全 cue は登録された全 sink へ配られるため、両スロットを `LogSink` にすると 1 cue が 2 回ログ
 ///   される。記録 sink を **1 本（`LogSink`）だけ**にし、もう一方を破棄専用の

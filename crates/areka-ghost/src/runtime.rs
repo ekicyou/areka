@@ -57,7 +57,7 @@ pub enum GhostBootError {
 pub enum ShioriWiring {
     /// 実 helper 結線（本番）。
     Helper {
-        /// 32bit SHIORI helper を置いたフォルダ（ファイル名は `HelperSet::in_dir` が決める）。
+        /// SHIORI の helper を置いたフォルダ（ファイル名は `HelperSet::in_dir` が決める）。
         helper_dir: PathBuf,
     },
     /// 任意 backend の注入（scripted fake）。connect closure は shiori アクタースレッド上で

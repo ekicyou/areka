@@ -1,7 +1,7 @@
-//! host-32 x64/arm64 ホスト側 transport lib。
+//! SHIORI の helper を起こして話す親の側の transport lib。
 //!
 //! 本クレートは x64/arm64 ネイティブで動作するホスト側の transport を提供する
-//! （i686 helper は別クレート `areka-shiori-host`）。共有ワイヤ規約は
+//! （helper は別クレート `areka-shiori-host`）。共有ワイヤ規約は
 //! `areka-shiori-host-ipc`（proto）を cargo 依存で共有する。
 //!
 //! # モジュール構成

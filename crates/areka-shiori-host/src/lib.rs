@@ -1,4 +1,4 @@
-//! host-32 の i686 helper の本体（窓・SHIORI DLL の中継）。試験のプロセスからも `run` で回せる。
+//! SHIORI DLL を別プロセスで抱える helper の本体（窓・SHIORI DLL の中継。x86・x64・arm64 で建つ）。試験のプロセスからも `run` で回せる。
 //!
 //! 起動時に親へ HELLO を送り、LOAD・REQUEST・UNLOAD を message-only 窓で受けて UNLOAD まで輪を回す。
 //! 親とは WM_COPYDATA だけでつながり、`areka-shiori-client` へは依存しない。
