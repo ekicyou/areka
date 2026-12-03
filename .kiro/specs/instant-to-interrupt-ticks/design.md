@@ -191,7 +191,7 @@ sequenceDiagram
 | 5.2 | `tech.md` に関係ない時刻は今のまま | TechRule | — | — |
 | 5.3 | wintf の公開の口を dola の型へ | TickWake・EcsWorldDecide | `arm_deadline(TimePoint)`・`take(TimePoint)`・`decide_tick(TimePoint)`・`arm_after(Duration)` | — |
 | 5.4 | examples と文書の例を直す | TooltipDemo・TooltipArm | `tooltip_demo.rs`・`tooltip/mod.rs` の `//!` | — |
-| 5.5 | 1,000 行の番人を赤にしない | 全部 | 触るファイルは最大 831 行で、増えるのは数行 | — |
+| 5.5 | 1,000 行の番人を赤にしない | 全部 | 触るファイルで最も長いのは錠を移す先の `frame_test_support.rs`（939 行）で、増えるのは数行 | — |
 
 ## Components and Interfaces
 
