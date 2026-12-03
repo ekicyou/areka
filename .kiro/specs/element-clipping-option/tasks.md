@@ -139,3 +139,8 @@
 - 5.1: 範囲外（変更前からの穴・回帰ではない）: `surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は焼く一覧に入らない（`manifest.rs` の `derive` は `surface.animations` を読むが、足した面の animations は空）。完了の棚卸で扱う。
 - 最終検証: 範囲外（main 由来）: 全体テストで areka-runtime の `film_playback_e2e_tests` 2 本（shell／balloon_films_play_from_the_real_reader_to_the_composer）が赤。`alpha.webp` の 2 番のコマが期待の 254 でなく 255 で出る。main の d6673bea7（PR#536）で image-webp を git 取り込みから crates.io 0.2.5 へ替えたのが原因と見られ、本ブランチは areka-runtime も Cargo.lock も触っていない。1 回回し直して変化なし。
 - 最終検証: 記録の小さなずれ（完了の棚卸で扱う）: 焼く段の重ならない矩形の `warn!` の見出しが `surface.append*` の行でも `surface5` の形になる（`clip.rs` の `heading` は面の記述子だけから組む）。テスト名・doc の「SSP の面 1」は research.md の測りの面の番号を指す。
+- 完了時にその場で解決: 入れ子の面の行で空の矩形の `ClipEmpty` と `NestedSurface` が両方出た件は、`NestedSurface` だけを出すように直した（`35fe8cffe`）。design.md の ElementOptionIssue の「1 件足す」の記述は、空の矩形のときは `ClipEmpty` の代わりになる。
+- 完了時にその場で解決: `surface.append*`ブレスのアニメーションの `import` の的・`asis` の pattern にだけ出る画像も焼く一覧に入れた（`fe84b1c2d`・本仕様の境界の外の変更前からの穴）。
+- 完了時にその場で解決: 切り抜きの檻のテスト名と doc から research.md の測りの面の番号を外した（`2543950ca`）。
+- 完了時に起票: 焼く段の重ならない矩形の `warn!` の見出しが `surface.append*` の行で `surface5` の形になる件は、直し方が 3 通りあり裁定が要るので `clip-bake-warn-append-heading` として起票した。
+- 完了時の棚卸の件数: その場で解決 3 件・申し送り 0 件・起票 1 件。areka-runtime の webp の赤は `film-e2e-overlay-rounding`、新しい clippy の赤は `clippy-199-lints` として起票済みだったので、新しく起票していない。
