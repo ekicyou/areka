@@ -878,3 +878,8 @@ mod online_tests;
 #[cfg(test)]
 #[path = "actor_translate_batch_tests.rs"]
 mod translate_batch_tests;
+
+// post の完了の知らせが SHIORI へ出る順と、返事の材料に紛れないことの檻。
+#[cfg(test)]
+#[path = "actor_host_complete_tests.rs"]
+mod host_complete_tests;

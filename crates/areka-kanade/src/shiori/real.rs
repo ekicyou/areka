@@ -566,3 +566,7 @@ mod resource_mark_tests;
 #[cfg(test)]
 #[path = "real_host_post_tests.rs"]
 mod host_post_tests;
+
+#[cfg(test)]
+#[path = "real_shutdown_bound_tests.rs"]
+mod shutdown_bound_tests;
