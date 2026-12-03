@@ -380,7 +380,7 @@ pub(crate) fn install(world: &mut World) {
 
 /// マウスが動かないままでも、次の画面更新で判定が回るよう期限を預ける。
 fn wake_next_frame() {
-    crate::ecs::world::tick_wake::arm_deadline(Instant::now());
+    crate::ecs::world::tick_wake::arm_after(std::time::Duration::ZERO);
 }
 
 #[cfg(test)]
