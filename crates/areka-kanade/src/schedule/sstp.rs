@@ -3,7 +3,9 @@
 //! 受け付けの判定（[`accepts`]）と外からの台本の腕（[`on_send`]）、外から頼まれたイベントの腕
 //! （[`on_notify`]）とその応答の腕（[`on_notify_reply`]）を置く。
 
+use super::host_complete::PostResult;
 use super::translate::{self, ScriptSource};
+use super::wait_queue::Waiting;
 use super::{Action, Phase, State, events};
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{KanadeConfig, ShioriOutcome};
@@ -30,13 +32,10 @@ pub(crate) struct SstpAsk {
     pub sender: TalkSender,
     pub strict: Option<bool>,
     /// 真なら今のトークを切らずに列へ入れる。
-    #[allow(dead_code)]
     pub nobreak: bool,
     /// 真なら翻訳に通さない。
-    #[allow(dead_code)]
     pub notranslate: bool,
     /// 結果の知らせの宛て（`Tag` 付きの post だけ）。
-    #[allow(dead_code)]
     pub ticket: Option<PostTicket>,
 }
 
@@ -92,7 +91,7 @@ fn mark_strict(start: &mut Action, strict: Option<bool>) {
     }
 }
 
-/// 受け付けた台本の再生の開始に送り手（道具）を書く。
+/// 受け付けた台本の再生の開始に送り手（MCP の道具・post なら `Runner`）を書く。
 fn mark_sender(start: &mut Action, sender: &TalkSender) {
     if let Action::StartTalk(start) = start {
         start.meta.sender = sender.clone();
@@ -113,31 +112,34 @@ pub(crate) fn accepts(state: &State) -> bool {
     steady && state.pending_close.is_none() && state.pending_change.is_none()
 }
 
-/// `Input::SstpSend` の腕。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）だけで空の一括。
+/// `Input::SstpSend` の腕（MCP の `sakurascript` と SHIORI の post の SEND）。
 ///
-/// 受け付けたら台本から CR・LF・NUL を取り除き（取り除いたら `info!`（`sstp_send_line_breaks_removed`）を
-/// 1 件）、選択肢の帳簿を消し、共通の手で採番・枠の差し替え（古い番号を控えへ）をし、再生の開始に
-/// strict の印を立て、翻訳へ預ける（0 文字なら預けずに再生の開始をそのまま返す）。旧トークの
-/// 後始末は定常の置き換えと同じく dispatcher と [`super::balloon_events::settle`] に任せる。
+/// `nobreak` なら [`queue_send`] へ。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）を残し、
+/// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、選択肢の帳簿を消し、
+/// 共通の手で採番・枠の差し替え（古い番号を控えへ）をし、再生の開始に strict の印と送り手を書き、
+/// 控えが在れば再生中の控えに置き、翻訳へ預ける（0 文字か `notranslate` なら預けずに再生の開始を
+/// そのまま返す）。旧トークの後始末は定常の置き換えと同じく dispatcher と
+/// [`super::balloon_events::settle`] に任せる。
 pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Action>) {
+    if ask.nobreak {
+        return queue_send(state, script, ask);
+    }
     if !accepts(&state) {
         tracing::debug!(target: "kanade", event = "sstp_not_accepted", kind = "send", phase = super::phase_label(&state.phase), "普段の状態でない——外からの台本を受け付けない");
+        drop_post(&mut state, ask, "not_accepted");
         return (state, Vec::new());
     }
-    // 外からの台本の改行が SHIORI への頭書きの行を切らないよう、受け付けた直後に取り除く（SSP と同じ見え方）。
-    let before = script.chars().count();
-    let script = script.replace(crate::sstp::LINE_BREAKERS, "");
-    let removed = before - script.chars().count();
-    if removed > 0 {
-        tracing::info!(target: "kanade", event = "sstp_send_line_breaks_removed", removed, "外からの台本の CR・LF・NUL を取り除いた");
-    }
+    let script = strip_line_breaks(script);
     super::clear_choice_ledger(&mut state, "sstp_send");
     let (talk_id, mut start) =
         super::start_talk(&mut state, SEND_ORIGIN, script.clone(), ask.origin.origin);
     mark_strict(&mut start, ask.strict);
     mark_sender(&mut start, &ask.sender);
     tracing::info!(target: "kanade", event = "sstp_send_started", talk_id = talk_id.0, strict = ?ask.strict, "外からの台本を新しいトークとして始める");
-    if script.is_empty() {
+    if let Some(ticket) = ask.ticket {
+        state.completes.playing = Some((talk_id, ticket));
+    }
+    if script.is_empty() || ask.notranslate {
         return (state, vec![start]);
     }
     let actions = translate::defer(
@@ -148,6 +150,53 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
         vec![start],
     );
     (state, actions)
+}
+
+/// `nobreak` の台本。生きている相なら受け付けの判定に依らず列の最後へ入れ、そうでなければ捨てる。
+fn queue_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Action>) {
+    if !super::is_live_phase(&state.phase) {
+        drop_post(&mut state, ask, "not_live");
+        return (state, Vec::new());
+    }
+    state.waits.push(Waiting {
+        script: strip_line_breaks(script),
+        label: SEND_ORIGIN,
+        origin: ask.origin.origin,
+        sender: ask.sender,
+        strict: ask.strict == Some(true),
+        source: ScriptSource::SstpSend(ask.origin),
+        translate: !ask.notranslate,
+        ticket: ask.ticket,
+    });
+    (state, Vec::new())
+}
+
+/// 外からの台本の改行が SHIORI への頭書きの行を切らないよう取り除く（SSP と同じ見え方）。
+fn strip_line_breaks(script: String) -> String {
+    let before = script.chars().count();
+    let script = script.replace(crate::sstp::LINE_BREAKERS, "");
+    let removed = before - script.chars().count();
+    if removed > 0 {
+        tracing::info!(target: "kanade", event = "sstp_send_line_breaks_removed", removed, "外からの台本の CR・LF・NUL を取り除いた");
+    }
+    script
+}
+
+/// 再生も送出もせずに捨てた post を記録し、控えが在れば 204 を完了の控えへ入れる（MCP の頼みは何もしない）。
+fn drop_post(state: &mut State, ask: SstpAsk, reason: &'static str) {
+    if ask.origin.sender != SenderName::Areka {
+        return;
+    }
+    tracing::info!(target: "kanade", event = "host_post_dropped", reason, command = "SEND", tagged = ask.ticket.is_some(), phase = super::phase_label(&state.phase), "SHIORI の post の台本を再生せずに捨てた");
+    if let Some(ticket) = ask.ticket {
+        state.completes.decide(ticket, PostResult::Dropped);
+    }
+}
+
+/// `Input::PostInvalid` の腕。400 を完了の控えへ入れるだけ。
+pub(super) fn on_post_invalid(mut state: State, ticket: PostTicket) -> (State, Vec<Action>) {
+    state.completes.decide(ticket, PostResult::Invalid);
+    (state, Vec::new())
 }
 
 /// 任意の名前の GET の応答待ちの控え（[`State::sstp_notify`]）。
@@ -226,3 +275,7 @@ mod tests;
 #[cfg(test)]
 #[path = "sstp_notify_tests.rs"]
 mod notify_tests;
+
+#[cfg(test)]
+#[path = "sstp_post_tests.rs"]
+mod post_tests;

@@ -93,7 +93,7 @@
   - _Requirements: 9.9, 10.4, 10.6, 12.3_
 
 - [ ] 4. sstp の腕の post の枝
-- [ ] 4.1 SEND の腕に待つ・捨てる・控えの枝を足す
+- [x] 4.1 SEND の腕に待つ・捨てる・控えの枝を足す
   - `nobreak` で生きている相: 台本の CR・LF・NUL を除いて列の最後へ入れる（受け付けの判定が偽でも入れる＝起動の挨拶の途中・終了や切り替えの要求を控えている間）
   - `nobreak` で生きていない相: 捨てて記録し、控えが在れば 204 を完了の控えへ
   - `nobreak` でなく受け付ける: 今どおり割り込んで始める（Owned SSTP と同じ強さ）。`notranslate` なら翻訳へ預けない。控えが在れば再生中の控えへ置く
@@ -251,3 +251,4 @@
 - `mark_sender` の doc（「送り手（道具）」）と `Input::SstpSend`・`SstpNotify` の doc の頭は MCP だけを名指ししている。post の腕が入る 4.x で直す。
 - 待つ台本 `Waiting` は設計の `translate: Option<ScriptSource>` でなく `source: ScriptSource`＋`translate: bool` を持つ（`start_next` が設計どおり `ScriptSource` を返し、列から始めたトークの記録の語がすぐ始める道と揃うため）。入れる側は SEND＝`SstpSend(ask.origin)`、NOTIFY の応答＝`Event(元のイベント)`、`OnHostComplete` の応答＝`Event(控えた元のイベント)`・`translate=true`、ほかは `translate = !notranslate`。完了時に design.md へ 1 行足す。
 - 生きていない相で捨てた `OnHostComplete` の応答の台本の記録 `host_complete_reply_dropped`（info）は design の Monitoring の表に無い。完了時に表へ 1 行足す。
+- 結果を決める補助は `CompleteState::decide(ticket, result)`（`host_complete_decided` を info で残して `pending` へ入れる）。規則 ⑴ もこれを使う。5.1 の試験で、`Tag` 付きのトークを別の `Tag` 付きのトークが置き換えたとき古い控えが `interrupted` になることを固定する。

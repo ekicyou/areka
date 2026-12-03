@@ -100,19 +100,24 @@ pub(crate) enum Input {
     BalloonTimeout {
         talk_id: TalkId,
     },
-    /// 外からの台本（MCP の `sakurascript`・殻 → 運行表）。判断は [`sstp::on_send`] が持つ。
+    /// 外からの台本（MCP の `sakurascript`・SHIORI の post の SEND・殻 → 運行表）。判断は [`sstp::on_send`] が持つ。
     SstpSend {
         script: String,
         /// 頼んだ者（strict・出どころ・送り手など）。
         ask: sstp::SstpAsk,
     },
-    /// 外から頼まれたイベント（MCP の `raise_event`・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
+    /// 外から頼まれたイベント（MCP の `raise_event`・SHIORI の post の NOTIFY・殻 → 運行表）。判断は [`sstp::on_notify`] が持つ。
     SstpNotify {
         event: String,
         /// 渡された Reference の列（補わない・そのまま送る）。
         references: Vec<String>,
         /// 頼んだ者（strict・出どころ・送り手など）。
         ask: sstp::SstpAsk,
+    },
+    /// 不正だった `Tag` 付きの post（殻 → 運行表）。判断は [`sstp::on_post_invalid`] が持つ。
+    #[allow(dead_code)]
+    PostInvalid {
+        ticket: crate::host_post::PostTicket,
     },
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。判断は [`change::on_property_event`] が持つ。
     PropertyEvent {

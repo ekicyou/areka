@@ -326,6 +326,7 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
             ask,
         } => sstp::on_notify(state, event, references, ask),
 
+        Input::PostInvalid { ticket } => sstp::on_post_invalid(state, ticket),
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---

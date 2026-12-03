@@ -24,7 +24,6 @@ pub(crate) enum PostResult {
     Failed,
 }
 
-#[allow(dead_code)]
 impl PostResult {
     fn status_code(self) -> &'static str {
         match self {
@@ -55,7 +54,6 @@ pub(crate) struct Completion {
 #[derive(Debug, Default)]
 pub(crate) struct CompleteState {
     /// 結果が決まって、まだ送っていない完了（決まった順）。
-    #[allow(dead_code)]
     pub pending: VecDeque<Completion>,
     /// 再生中のトークが `Tag` 付きの SEND のものなら、その番号と控え。
     pub playing: Option<(TalkId, PostTicket)>,
@@ -64,6 +62,14 @@ pub(crate) struct CompleteState {
     /// 翻訳に通さないと決めたトーク。
     #[allow(dead_code)]
     pub no_translate: Option<TalkId>,
+}
+
+impl CompleteState {
+    /// 結果が決まった post を記録し、完了の控えの最後へ入れる。
+    pub(super) fn decide(&mut self, ticket: PostTicket, result: PostResult) {
+        tracing::info!(target: "kanade", event = "host_complete_decided", command = %ticket.command, tagged = true, status = result.status_code(), outcome = result.outcome_word().unwrap_or(""), "post の結果が決まった");
+        self.pending.push_back(Completion { ticket, result });
+    }
 }
 
 /// 完了 1 つの `OnHostComplete`（GET）。状態の `Status` 行は出さない。
