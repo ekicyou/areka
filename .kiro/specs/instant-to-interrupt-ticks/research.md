@@ -1,5 +1,7 @@
 # ギャップ分析: instant-to-interrupt-ticks
 
+> **範囲の絞り直し（要件の議論）**: この分析は、本番のコードの「今」を全部 dola の時計へ寄せる下書きの要件に対して書いた。要件の議論で、範囲を「dola の時刻とほかの時計が出会う所」だけ（刻みを起こす仕組み `tick_wake`／`decide_tick` が締め切りを dola の時刻で預かること・`balloon_visibility_phase.rs` と `frame/scale_text.rs` の `Instant` への写し替えをなくすこと・`QueryUnbiasedInterruptTime*` を呼ぶのは dola の時計の 1 か所だけ、の番人）に絞った。§2.2 の表のうち、それ以外の行（入力・所要時間・診断・IPC の `GetTickCount64`・待ちの予算など）と、§4 の案 D・§6 の 3〜8 は範囲の外になった。§2.4・§2.6・§4 の案 G（G-2）・§6 の 9〜10 は今も効く。
+
 （2026-12-03・ワークツリー `claude/kiro-start-instant-to-interrupt-ticks-d9611d`・HEAD `e08664db` の実測。要件は `requirements.md`（未承認）。決めは書かず、材料と選べる形だけを並べる。）
 
 ## 1. 要約
