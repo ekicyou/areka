@@ -208,3 +208,13 @@
 - 移しで emo2 のシェルを組む部分を落とす → I1・I2 の後継が赤で見つかる。
 - 凍結ファイルの行末の変化 → 新しい置き場の `.gitattributes` と、行末に依らない読み。
 - 台帳の `note` の手直しの書式 → 全体の試験の ukadoc-survey の段で台帳の読み書きを確かめる。
+
+## 9. 設計討議の決め（2026-12-04・全議題を推奨案で承認）
+
+- 偽の SHIORI は `ScriptedShioriBackend`（台本に無い呼び出しは panic で見つかる。凍結に在れば Value・無ければ 204 を返す偽物は、系列の狂いを黙って 204 で通すので採らない）。
+- DLL が無いときの起動の失敗を `boot()` から通す e2e は足さない（選び分け・helper の単位の試験と spine の S2 の組み合わせで固まる・点検でも今の振る舞いと合うと確かめた）。
+- `_shared.toml` の冒頭の注だけを手で保守する旨へ。`_manifest.toml` と目録の「生成物」の記述は触らない。
+- `[meta]` の `high_rate_safe` のキーと説明の文は消す（根拠の `batch` が封筒ごと消える）。
+- `roadmap.md` の 478 行は経緯の括弧書きを外し、事実と違う「本番は未配線」も直す（本番の起動の設定は `ShioriWiring::Helper`＝`areka-session` の `boot_config.rs`）。1530 行は「`IShioriHost`」を「COM の受け口」へ。
+- 検索の語 `in-proc` は語として探し、`in-process` は当てない。当たる `doc/emo2-conformance-scope.md` の 1 行は言い換える。
+- `map_get_reply`・`request_of` は `pub` のまま説明だけ直す。

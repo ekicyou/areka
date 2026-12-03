@@ -148,7 +148,7 @@ crates/areka-ghost/tests/
 - `.kiro/steering/structure.md` — 10 行の「内部唯一ABI は … shiori-abi」の文を shiori4 の C ABI と別プロセスの helper の文へ・「SHIORI ABI Crate」の節を外す・「Test DLL Fixture Crates」の見出しの括弧と Location から `shiori4-testdll` だけを外し、`shiori4-testdll` の項を消す（`areka-shiori-testdll`・`areka-shiori-testdll-loadu` ほかの項は残す）。
 - `.kiro/steering/tech.md` — 132 行の「`／shiori-abi`」を外す・174 行の「SHIORIは内部唯一ABI=`IShiori`(COM, HSTRING/UTF-16)、ネイティブ=in-proc COM、」を「SHIORI4 は shiori4 の C ABI・実体はどの版でも別プロセスの helper、」へ。
 - `.kiro/steering/logging.md` — 14 行のクレートの並びから `shiori-abi` を外す。
-- `.kiro/steering/roadmap.md` — 477 行の「`／shiori-abi`」を外す・184 行の触るファイルの `shiori_inproc.rs` を外す・478 行の括弧書き「2026-10-23 に COM の `IShiori` から移した＝`shiori4-api`」を外す（2 つの要の文は変えない）・1504 行の覚え書きの「／`IShiori` in-proc（本番に使うときは `InProc` の SHIORI を外から終わらせる手を決める＝10-05 に覚え書きから移した）」を外す・1530 行の「`IShioriHost` と JSON-RPC の封筒はやめる」を「COM の受け口と JSON-RPC の封筒はやめる」へ（前提 A5）。計画の行（108・112・255・325・352 行）は触らない。
+- `.kiro/steering/roadmap.md` — 477 行の「`／shiori-abi`」を外す・184 行の触るファイルの `shiori_inproc.rs` を外す・478 行の括弧書き「2026-10-23 に COM の `IShiori` から移した＝`shiori4-api`」を外し、同じ行の「本番は未配線。」を事実（本番の起動の設定は `ShioriWiring::Helper` を選び、v4 の DLL も helper で読む＝`areka-session` の `boot_config.rs`）に合わせて直す（SHIORI4 は C ABI・実体はどの版でも別プロセスの helper、の 2 つの要の文は変えない）・1504 行の覚え書きの「／`IShiori` in-proc（本番に使うときは `InProc` の SHIORI を外から終わらせる手を決める＝10-05 に覚え書きから移した）」を外す・1530 行の「`IShioriHost` と JSON-RPC の封筒はやめる」を「COM の受け口と JSON-RPC の封筒はやめる」へ（前提 A5）。計画の行（108・112・255・325・352 行）は触らない。
 - `README.md` — 102 行の ① shiori の行のクレートから `shiori-abi` を外す。
 - `crates/areka-shiori-client/README.md` — 15 行の「`IShiori` ABI の実装本体と、」を外す・83 行と 91 行の「`shiori-abi`／」「`shiori-abi`・」を外す。
 - `crates/pilot/README.md` — 6 行の production クレートの並びから `shiori-abi` を外す。
@@ -367,7 +367,7 @@ pub fn try_shared_test_ghost() -> Option<SharedGhost>;
 | Requirements | 5.1, 5.2, 5.3, 5.4, 5.5, 5.6 |
 
 **Responsibilities & Constraints**
-- 書き換えるのは `[envelope]` の全部・`[meta]` の `internal_encoding` と `description` の UTF-16 の文・冒頭の注 3 行目だけ。`[mapping]`・`[reserved_headers]`・`silence_ruling`・`events/`・`resources/`・`_manifest.toml` はバイトも変えない（5.4）。
+- 書き換えるのは `[envelope]` の全部・`[meta]` の `internal_encoding` と `description` の UTF-16 の文・`[meta]` の `high_rate_safe` のキーとその説明の文（消す）・冒頭の注 3 行目だけ。`[mapping]`・`[reserved_headers]`・`silence_ruling`・`events/`・`resources/`・`_manifest.toml` はバイトも変えない（5.4）。
 - フォルダとファイルの名前は変えない（5.6・`doc_tree_guard_test.rs` が守る）。
 - 形は下の Data Models。
 
@@ -441,7 +441,7 @@ pub fn try_shared_test_ghost() -> Option<SharedGhost>;
 | `description` | 日本語の説明 | v4 のペイロードは SHIORI/3.0 の要求・応答のヘッダ部分（UTF-8）で、正本は shiori4 の ABI と host-protocol の文書。本書は細部を写さない。本表の `[mapping]`・`[reserved_headers]` はそのヘッダの意味名と予約名を述べる |
 
 - JSON-RPC 2.0 のキー（`method_source`・`params_style`・`correlation`・`immediate_result`・`error_failure`・`deferred`・`raise_notification`・`batch`）と `IShiori`／`IShioriHost` への写しは置かない（5.1）。
-- `[meta]`: `"internal_encoding" = "utf-8"`。`description` の「正準 content の内部表現は常に UTF-16（HSTRING・shiori-com 整合）であり charset 概念を持たない。」を「正準 content の内部表現は UTF-8（v4 のペイロードと同じ）であり charset 概念を持たない。」へ。ほかのキーと文は変えない（5.3）。
+- `[meta]`: `"internal_encoding" = "utf-8"`。`description` の「正準 content の内部表現は常に UTF-16（HSTRING・shiori-com 整合）であり charset 概念を持たない。」を「正準 content の内部表現は UTF-8（v4 のペイロードと同じ）であり charset 概念を持たない。」へ。`"high_rate_safe" = true` のキーと、`description` の「高レート通信余地（D6）を阻害しない封筒設計である旨を宣言する（high_rate_safe・要件 9.3）。」の文を消す（宣言の根拠だった JSON-RPC のまとめ送り `batch` が封筒ごと消え、v4 のペイロードの設計は shiori4 の持ち物になる）。ほかのキーと文は変えない（5.3）。
 - 冒頭の注 3 行目「Generated deterministically; do not hand-edit.」を「No generator exists; edit by hand and keep _manifest.toml's merge order.」へ（前提 A4）。
 - 読むコードは 0 なので、壊れる道具は無い。TOML として読めることは実装の確かめで 1 回読む。
 
@@ -475,7 +475,7 @@ pub fn try_shared_test_ghost() -> Option<SharedGhost>;
   git grep -n -E "shiori-abi|shiori_abi|shiori4-testdll|shiori4_testdll|ShioriWiring::InProc|InProcHost|shiori_inproc|inproc_connect|IShiori|in-proc([^e]|$)" -- . ':!.kiro/specs' ':!.kiro/steering/roadmap-history.md' ':!doc/archive' ':!doc/roadmap-overview-2026-10-16.html' ':!doc/ideas' ':!crates/pilot/examples' ':!doc/ukadoc-coverage/briefing.md' ':!doc/ukadoc-coverage/linkage.md' ':!doc/ukadoc-coverage/roadmap-draft.md' ':!crates/areka-shiori-testdll-v4/src/locate_tests.rs'
   ```
   大文字と小文字は区別する（`SHIORI_ABI_VERSION` は別物）。`in-proc` は語として探し、`in-process` は当てない（前提 A6）。
-- **V5**（5.4）: `git diff main -- doc/shiori/fragments/` の変化が `_shared.toml` の `[envelope]`・`[meta]` と冒頭の注だけ。
+- **V5**（5.4）: `git diff main -- doc/shiori/fragments/` の変化が `_shared.toml` の `[envelope]`・`[meta]`（`internal_encoding`・`high_rate_safe`・`description` の 2 文）と冒頭の注だけ。
 - **V6**（5.5）: 全体の試験の ukadoc-survey の段（検査と台帳の読み書き）が撤去の前と同じ結果で通る。
 
 ## Migration Strategy
@@ -495,14 +495,15 @@ graph TD
 
 ## Open Questions / Risks
 
-本書の前提（設計討議で確かめる）:
+設計討議で決めたこと（2026-12-04・全議題を推奨案で承認）:
 - **A1**（5.5・解決済み）: 要件 5.5 の括弧を「台帳の `note` の文のほかは触らない」へ直した（要件 7.3 の台帳の `note` の直しと食い違わない）。ukadoc-survey は `note` を読んで書き戻すだけで判定に使わないので、結果は同じ（V6 で確かめる）。
-- **A2**（3.6）: 偽の SHIORI は今ある `ScriptedShioriBackend` を使い、新しい再生の偽物（GET は凍結に在れば Value・無ければ 204）は足さない。台本と I2 の期待の列が同じ呼び出しを二度書くが、試すのは kanade の系列の順と演出への写りで、台本に無い呼び出しは panic で見つかる。
-- **A3**（3.4）: DLL が無い・正しくないイメージの起動の失敗は、`real_connect` の閉包・選び分け・helper の単位の試験と spine の S2 の組み合わせで固まっているとし、本番の `boot()` から `Helper` の腕で DLL の欠落を通す e2e は足さない。
-- **A4**（5.1）: `_shared.toml` の冒頭の「do not hand-edit」を手で保守する旨へ直す。`_manifest.toml` の同じ注と `doc/anchor-compat.md`・`doc/choice-cascade-compat.md` の「`fragments/` は生成物」の記述は、本 spec が触らない目録の話なので変えない。
-- **A5**（7.7）: `roadmap.md` 1530 行（起票しない S1 の記録）と 478 行（技術の要約の括弧書き）は計画の行に当たらないので、検索の語だけを外す最小の直しをする。1530 行は「`IShioriHost`」を「COM の受け口」へ、478 行は経緯の括弧書きを外す。478 行の「本番は未配線」は本 spec の検索の語を含まないので触らない。
-- **A6**（7.7）: 検索の語 `in-proc` は語として探し、`in-process`（`tech.md` 88 行の i686 の試験・`crates/areka/src/runtime_tests/spine.rs`・`tools/perf/`）は当てない。`doc/emo2-conformance-scope.md` 11 行の「in-proc 不可」は要件 7.3 の並びに無いが、7.7 の検索に当たるので言い換える。
-- **A7**（Non-Goals）: `areka-shiori-client` の `map_get_reply`・`request_of` は `pub` のまま説明だけ直す（公開の口を狭めるのは要件 8.4 の「変えない」に寄せて見送る）。
+- **A2**（3.6・確定）: 偽の SHIORI は今ある `ScriptedShioriBackend` を使い、新しい再生の偽物（GET は凍結に在れば Value・無ければ 204）は足さない。台本と I2 の期待の列が同じ呼び出しを二度書くが、試すのは kanade の系列の順と演出への写りで、台本に無い呼び出しは panic で見つかる。
+- **A3**（3.4・確定）: DLL が無い・正しくないイメージの起動の失敗は、`real_connect` の閉包・選び分け・helper の単位の試験と spine の S2 の組み合わせで固まっているとし、本番の `boot()` から `Helper` の腕で DLL の欠落を通す e2e は足さない。
+- **A4**（5.1・確定）: `_shared.toml` の冒頭の「do not hand-edit」を手で保守する旨へ直す。`_manifest.toml` の同じ注と `doc/anchor-compat.md`・`doc/choice-cascade-compat.md` の「`fragments/` は生成物」の記述は、本 spec が触らない目録の話なので変えない。
+- **A5**（7.1・7.7・確定）: `roadmap.md` 1530 行（起票しない S1 の記録）と 478 行（技術の要約）は計画の行に当たらない。1530 行は「`IShioriHost`」を「COM の受け口」へ、478 行は経緯の括弧書きを外す。478 行の「本番は未配線」は事実と違う（本番の起動の設定は `ShioriWiring::Helper` を選ぶ）ので、同じ行の直しで事実に合わせる。
+- **A6**（7.7・確定）: 検索の語 `in-proc` は語として探し、`in-process`（`tech.md` 88 行の i686 の試験・`crates/areka/src/runtime_tests/spine.rs`・`tools/perf/`）は当てない。`doc/emo2-conformance-scope.md` 11 行の「in-proc 不可」は要件 7.3 の並びに無いが、7.7 の検索に当たるので言い換える。
+- **A7**（Non-Goals・確定）: `areka-shiori-client` の `map_get_reply`・`request_of` は `pub` のまま説明だけ直す（公開の口を狭めるのは要件 8.4 の「変えない」に寄せて見送る）。
+- **A8**（5.3・確定）: `[meta]` の `high_rate_safe` のキーと説明の文は消す（C6・Data Models）。根拠の JSON-RPC の `batch` が消え、v4 のペイロードは shiori4 の持ち物なので、areka が宣言する事柄ではなくなる。読むコードは 0。
 
 危険:
 - `areka-ghost` の 4 依存の外し忘れ → V1 で見つかる。
