@@ -61,7 +61,7 @@
   - _Dispatch: standard — 実 GPU の檻の期待を本番の数えに合わせる_
   - _Requirements: 2.2, 2.3, 2.4, 2.7, 8.2_
 
-- [ ] 2.5 寄せで期待が変わる今の檻を、理由を添えて書き換える
+- [x] 2.5 寄せで期待が変わる今の檻を、理由を添えて書き換える
   - `actor_underline_present_tests.rs` の下線を内側へ寄せる檻は、最下行を `H_LINES`（インクの下端≒基線）にし、面の高さを「`H` のインクの下端 ≦ 面の下端 ＜ 下線の下端」となる値（実測の基線と線の太さから決める）にして、檻の頭でその前提を assert する。「実機の形」（122）は 2.2 の測りに従う
   - 寄せたときに字・選択肢の当たりと帯・下線が同じ量だけ動くことを、提示の檻で確かめる
   - 2.3 の後に赤になった、実の計測器で文字を見せる檻すべて（`scale_invariance_test.rs`・`pipeline_test.rs`・2 つの fixture の `wrapping.rs`・`emo2_fixture_e2e_test.rs`・`shell_balloon_fixture_test.rs`・`staysee_balloon_fixture_test.rs`・`kero_menu_capacity_test.rs`・`viewbox_scroll_test.rs` など、名を挙げていないものも含む）について、変わった台詞（書体・寸・拡大率・何行）を research.md の 2.2 の記録に添えて期待を書き換える。見える行の数が変わる台詞もここに記録する
