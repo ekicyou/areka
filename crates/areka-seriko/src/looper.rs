@@ -902,6 +902,9 @@ mod import_frame_tests;
 #[path = "looper_import_tests.rs"]
 mod import_tests;
 #[cfg(test)]
+#[path = "looper_lottery_end_tests.rs"]
+mod lottery_end_tests;
+#[cfg(test)]
 #[path = "looper_mouth_tests.rs"]
 mod mouth_tests;
 #[cfg(test)]
