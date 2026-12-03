@@ -2,8 +2,8 @@
 //!
 //! `WicDecoderArm` で `testdata/animated/`（中身は同じフォルダの README）の検体を 1 つのシェルに
 //! 並べて焼く。動く絵の全コマと縮めた 1 枚は `image` が読むので、結果は Windows の WebP の拡張機能の
-//! 有無に依らない。そのため WIC の WebP の読み手が要る `single.webp` と、WIC へ落ちる
-//! `deep16.apng` はここに入れない（どちらも偽の読み手・兄弟のテストが判定する）。
+//! 有無に依らない（`single.webp` と `still_alpha.webp` は WIC の腕から `image` へ回る）。WIC へ落ちる
+//! `deep16.apng` はここに入れない（偽の読み手・兄弟のテストが判定する）。
 
 use crate::test_support::{
     BROKEN, FELL_BACK, OVER, elem, full, set, surface, testdata, view, with_arm,
@@ -30,6 +30,9 @@ const SAMPLES: &[&str] = &[
     "truncated.apng",
     "single.apng",
     "two_frames.gif",
+    "single.webp",
+    "still_alpha.webp",
+    "still_alpha.png",
 ];
 
 /// 全コマが載るはずの動く絵とコマの枚数。
@@ -149,6 +152,34 @@ fn samples_folder_bakes_every_frame_and_single_pictures() {
                 .iter()
                 .all(|l| !l.contains(OVER) && !l.contains(BROKEN)),
             "{name}: no animation warning: {log}"
+        );
+    }
+
+    // 1 コマの動く WebP は 1 枚の絵。中身が WebP の動かない絵は同じ画素の PNG と同じになる。
+    let single_webp = id(table, "single.webp");
+    assert!(
+        table.animation(single_webp).is_none(),
+        "single.webp is one picture"
+    );
+    assert_eq!(
+        full(table, single_webp),
+        vec![RED; 64],
+        "single.webp is red"
+    );
+    let still = id(table, "still_alpha.webp");
+    assert!(
+        table.animation(still).is_none(),
+        "still_alpha.webp is one picture"
+    );
+    assert_eq!(
+        view(table, still),
+        view(table, id(table, "still_alpha.png")),
+        "still_alpha.webp bakes like still_alpha.png"
+    );
+    for name in ["single.webp", "still_alpha.webp"] {
+        assert!(
+            warns_for(&log, name).is_empty(),
+            "{name}: no warning: {log}"
         );
     }
 
