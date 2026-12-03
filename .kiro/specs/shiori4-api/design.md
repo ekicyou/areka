@@ -214,12 +214,12 @@ crates/
 
 **helper の名前を接尾辞つきにそろえることの追随**（接尾辞なしの名前 `shiori-host32-helper.exe` を字面で持つ所・起動の設定の `helper_exe` を持つ所の全部）:
 - 本体の設定: `crates/areka-session/src/boot_config.rs`（`BootConfig.helper_exe` → `helper_dir`・`default_helper_exe_path` → `default_helper_dir`・`ghost_boot_options`／`shiori_wiring_for` の引数）・`crates/areka-session/src/ghost_session.rs`・`crates/areka/src/main.rs`・`crates/areka-runtime/src/lib.rs`（説明の行）・`crates/shiori-host32-host/src/process_host.rs`（説明の行）。
-- 実機の試験の窓口: `crates/real-run-kit/src/i686.rs`（`areka.exe` の隣へ揃える先の名前を `shiori-host32-helper.x86.exe` に。写し元は cargo が建てた名前のまま）。
+- 実機の試験の窓口: `crates/real-run-kit/src/i686.rs`（`areka.exe` の隣へ揃える先の名前を `areka-shiori-host.x86.exe` に。写し元は cargo が建てた名前のまま）。
 - 設定の名前の追随だけの試験（`helper_exe` → `helper_dir`・偽の値はフォルダに）: `crates/areka-session/src/{boot_config_ghost_wiring_tests,ghost_switch_fallback_tests,ghost_switch_test_support,reload_test_support,runtime_boot_tests}.rs`・`crates/areka/src/main_session_mark_tests.rs`・`crates/areka/src/menu/{roots_frame_tests,update_frame_tests}.rs`・`crates/areka/src/runtime_tests/frame/{switch_finish_tests,window_state_tests}.rs`・`crates/areka/src/session_tests/{boot_config_module_policy_tests,ghost_session_strict_tests,ghost_session_switch_tests,session_end_tests,shell_balloon_switch_tests}.rs`・`crates/areka-runtime/src/wire_tests.rs`。
 - helper の場所を探す試験の道具と説明: `crates/areka-ghost/tests/ghost.rs`・`crates/areka-ghost/tests/ghost/{common,real_pasta_test}.rs`（`resolve_helper_exe` を、cargo が建てた置き場から `HelperSet::explicit` を返す形へ）・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`（説明の中の置き方の手順）・`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`（説明の行）。
 - 道具: `tools/perf/invoke-perf-run.ps1`（実行体の隣の helper の名前）・`tools/perf/perf-loop.measure.ps1`（`MEASURE_HELPER_EXE`。cargo が建てる名前と、隣へ置く名前の 2 つに分ける）・`tools/perf/perf-loop.ps1`（説明の `bin-A` の中身）・`tools/perf/README.md`。端末へ出す文を別の道具が字面で読んでいないかを先に確かめる。
 - 文書: `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/shiori-host32-host/README.md`・`.claude/skills/kiro-complete/SKILL.md`（全体の試験の段の名前の一覧）。steering（`tech.md`・`structure.md`）は完了の段で追随する。
-- 変えないもの: 過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`）。cargo が建てた置き場のパス（`target/<ターゲット>/{debug,release}/shiori-host32-helper.exe`）だけを持つ試験（`crates/areka-kanade/tests/kanade/real_helper_test.rs`・`crates/shiori-host32-host/tests/` の下）は名前の追随が要らない。
+- 変えないもの: 過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`）。cargo が建てた置き場のパス（`target/<ターゲット>/{debug,release}/areka-shiori-host.exe`）だけを持つ試験（`crates/areka-kanade/tests/kanade/real_helper_test.rs`・`crates/shiori-host32-host/tests/` の下）は、bin の名前を `areka-shiori-host` に変えるので、その置き場のパスの名前だけを追随させる。
 
 ## System Flows
 
@@ -495,7 +495,7 @@ pub const HOST_ARCH: Option<shiori4_host::TargetArch> = shiori4_host::TargetArch
 /// 3 つの arch の helper の置き場。
 pub struct HelperSet { /* x86・x64・arm64 の Option<PathBuf> */ }
 impl HelperSet {
-    /// 配布と開発の決まり: フォルダの中の `shiori-host32-helper.<arch>.exe`（arch は x86・x64・arm64）。
+    /// 配布と開発の決まり: フォルダの中の `areka-shiori-host.<arch>.exe`（arch は x86・x64・arm64）。
     pub fn in_dir(helper_dir: &Path) -> Self;
     /// arch ごとのファイル名（決まりの 1 か所）。
     pub const fn file_name(arch: HelperArch) -> &'static str;
@@ -546,9 +546,9 @@ pub fn select(master_dir: &Path, shiori_value: &str, helpers: &HelperSet)
 
 | arch | 名前 |
 |---|---|
-| x86（i686） | `shiori-host32-helper.x86.exe` |
-| x64 | `shiori-host32-helper.x64.exe` |
-| arm64 | `shiori-host32-helper.arm64.exe` |
+| x86（i686） | `areka-shiori-host.x86.exe` |
+| x64 | `areka-shiori-host.x64.exe` |
+| arm64 | `areka-shiori-host.arm64.exe` |
 
 **起動の設定の形**: 決まった名前が 1 つではなくなるので、設定が運ぶのは「helper を置いたフォルダ」1 つにする。
 - `areka-session` の `BootConfig.helper_exe: PathBuf` → `BootConfig.helper_dir: PathBuf`。`default_helper_exe_path()` → `default_helper_dir()`（起動した exe の本当の場所の親フォルダ）。
@@ -556,11 +556,11 @@ pub fn select(master_dir: &Path, shiori_value: &str, helpers: &HelperSet)
 - 置き場を 1 つずつ指したい試験は `ShioriWiring::Custom(real_connect(HelperSet::explicit(..), ..))` を使う（今ある `Custom` の入口）。
 
 **開発の置き方**（上書きの罠を作りの上で無くす）:
-- cargo が建てる実行ファイルの名前は建てる先に依らず `shiori-host32-helper.exe` の 1 つで、これは変えられない。この名前は **cargo の出力の置き場（`target/<ターゲット>/{debug,release}/`）の中だけ**に現れ、本体は探さず、配布物にも入らない。
+- cargo が建てる実行ファイルの名前は建てる先に依らず `areka-shiori-host.exe` の 1 つ（crate `shiori-host32-helper` の `[[bin]]` の名前。crate 名は内部の名前なので変えない）で、建てる先ごとに変えることはできない。この名前は **cargo の出力の置き場（`target/<ターゲット>/{debug,release}/`）の中だけ**に現れ、本体は探さず、配布物にも入らない。
 - arch ごとの helper は、明示のターゲットで建てる（`cargo build -p shiori-host32-helper --target i686-pc-windows-msvc`・今の機械の arch は `--target x86_64-pc-windows-msvc` か `aarch64-pc-windows-msvc`）。出力は `target/<ターゲット>/debug/shiori-host32-helper.exe`。
-- `tools/sync-helpers.ps1`（`tools/sync-i686-helper.ps1` を名前を変えて作り直す）が、建ててある arch の出力を `target/debug/shiori-host32-helper.<arch>.exe` へ写し、写した先の機械の種類が名前の arch と合うことを確かめて合否を返す。写すのは、置き先が無い・大きさか更新の時刻が写し元と違うときだけ。x86 と今の機械の arch は必ず要り（無ければ不合格）、ほかは建ててあれば置く。
-- 全体の建てが作る `target/debug/shiori-host32-helper.exe`（今の機械の arch）は、誰も読まず、誰も上書きしない。道具が cargo の出力を別の arch で置き換えることが無くなるので、「名前は同じだが中身が違う・cargo は建て直しが要らないと見る」が起きる所が無い。
-- 実機の試験の窓口（`real-run-kit`）は今どおり、立てるたびに i686 の出力を `areka.exe` の隣へ揃えるが、揃える先の名前を `shiori-host32-helper.x86.exe` にする（cargo の出力には触れない）。
+- `tools/sync-helpers.ps1`（`tools/sync-i686-helper.ps1` を名前を変えて作り直す）が、建ててある arch の出力を `target/debug/areka-shiori-host.<arch>.exe` へ写し、写した先の機械の種類が名前の arch と合うことを確かめて合否を返す。写すのは、置き先が無い・大きさか更新の時刻が写し元と違うときだけ。x86 と今の機械の arch は必ず要り（無ければ不合格）、ほかは建ててあれば置く。
+- 全体の建てが作る `target/debug/areka-shiori-host.exe`（今の機械の arch）は、誰も読まず、誰も上書きしない。道具が cargo の出力を別の arch で置き換えることが無くなるので、「名前は同じだが中身が違う・cargo は建て直しが要らないと見る」が起きる所が無い。
+- 実機の試験の窓口（`real-run-kit`）は今どおり、立てるたびに i686 の出力を `areka.exe` の隣へ揃えるが、揃える先の名前を `areka-shiori-host.x86.exe` にする（cargo の出力には触れない）。
 - 試験は `areka.exe` の隣の写しを使わず、cargo の出力の置き場を `HelperSet::explicit` で直に指す。
 
 #### HostRequestSink／RejectingHostSink（`crates/shiori-host32-host/src/host_sink.rs`）
@@ -952,7 +952,7 @@ pub fn run(params: HelperParams) -> i32;
 - 同期の問い合わせ 1 つは、プロセスをまたぐ送りが 2 回（行きと答え）。測って決める的は置かない（shiori4 の規約が「遅くなりうる」と書く範囲）。
 
 ### Migration Strategy
-- データの移し替えは無い。配布物の helper は 1 つ（接尾辞なし）から 3 つ（`.x86.exe`・`.x64.exe`・`.arm64.exe`）になり、接尾辞なしの名前の helper は入らなくなる。前の版の上へ上書きで入れた場合に残る古い `shiori-host32-helper.exe` は、本体が探さないので使われない。
+- データの移し替えは無い。配布物の helper は `shiori-host32-helper.exe` の 1 つから `areka-shiori-host.x86.exe`・`.x64.exe`・`.arm64.exe` の 3 つになり、前の名前の helper は入らなくなる。前の版の上へ上書きで入れた場合に残る古い `shiori-host32-helper.exe` は、本体が探さないので使われない。
 - 開発の作業場: 前の道具が `target/debug/shiori-host32-helper.exe` を i686 版で上書きしたままの作業場でも、本体と試験はそのファイルを読まないので害が無い。
 - 実装の順の縛り: 入れ子の問い合わせの往復（`v4_inproc` の `OnTestQuery`・上限超え・締め切り切れの 3 本）を、受け側の口の先や選び分けより前に通す。ここが通らなければ往復の形を見直す（`research.md` の「一番の山」。設計の段では試作を動かしていない）。
 - steering（`tech.md` の依存と全体の試験の段・`structure.md` の「i686 専用 helper」の行）は完了の段で追随させる。

@@ -23,7 +23,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 2.8, 8.1, 8.3_
 - [x] 1.2 (P) helper の名前と端末の文を字面で読む道具を、名前を変える前に洗い出す
   - `tools/perf/*.ps1`・`tools/sync-i686-helper.ps1`・`tools/package*.ps1`・`tools/test-all.ps1` が出す端末の文と helper の名前（`shiori-host32-helper.exe`・`MEASURE_HELPER_EXE` など）を、別の `.ps1` が字面で読んでいないかを、`u{XXXX}` の逃がしを解いたうえで grep して確かめる
-  - 読み手が在れば、その行（ファイル・読む字面）を 8.3・9.1〜9.3 の直しの対象として、`research.md` の末尾に節「実装の段の確かめ: 道具の文の読み手」を足して一覧で残す。無ければ同じ節に「0 件」と、探した字面と範囲を書く
+  - 読み手が在れば、その行（ファイル・読む字面）を 8.3・9.1〜9.4 の直しの対象として、`research.md` の末尾に節「実装の段の確かめ: 道具の文の読み手」を足して一覧で残す。無ければ同じ節に「0 件」と、探した字面と範囲を書く
   - 完了の姿: `research.md` の上の節に読み手の一覧（または 0 件と探した範囲）が在り、8.3・9 の各タスクがそれを前提に直せる。コードは変えない
   - _Boundary: tools_
   - _Dispatch: mechanical — 読むだけの確かめで、探す字面と範囲を設計が与える_
@@ -237,11 +237,19 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 8.4_
   - _Dispatch: standard — 3 つの arch の建てと機械の種類の照らしを配布の道具に足す_
   - _Requirements: 7.1, 7.2, 7.3, 10.6_
-- [ ] 9.3 (P) 文書と説明の行を接尾辞つきの helper の名前に合わせる
+- [ ] 9.3 helper の実行ファイルの名前を `areka-shiori-host` に変える
+  - crate `shiori-host32-helper` の `[[bin]]` の名前を `areka-shiori-host` にし（cargo の出力は `areka-shiori-host.exe`）、`HelperSet` の名前の決まりを `areka-shiori-host.x86.exe`・`.x64.exe`・`.arm64.exe` にする。crate 名（`shiori-host32-*`）は変えない
+  - 名前を字面で持つ所を全部追随させる: `real-run-kit`（写し元と隣へ置く名前）・`tools/sync-helpers.ps1`・`tools/test-all.ps1`・`tools/package.ps1`／`package.selftest.ps1`・`tools/perf`（`MEASURE_HELPER_BUILT_EXE`／`MEASURE_HELPER_EXE`・`invoke-perf-run.ps1`）・cargo の出力の置き場を探す試験の道具（`resolve_helper_exe` の各所・kanade の `real_helper_test.rs`・`shiori-host32-host/tests/common`・pilot の example）・それらの試験と自分の検査
+  - 完了の姿: `git grep -n "shiori-host32-helper\.\|shiori-host32-helper\.exe" -- ':!.kiro' ':!doc/release-notes' ':!doc/v0.1.0-gate-real-run.md' ':!doc/roadmap-overview-2026-10-16.html'` が 0 件（文書は 9.4 の持ち場なので 9.4 の後に 0 件）。`cargo test -p shiori-host32-host -p shiori-host32-helper -p areka-ghost -p areka-session -p real-run-kit` が緑・`tools/sync-helpers.ps1 -SelfTest`・`tools/package.selftest.ps1`・`tools/perf/perf-loop.ps1 selftest` が合格し、`tools/sync-helpers.ps1` の実際の走りで `target\debug\areka-shiori-host.x86.exe` と今の機械の arch が置かれる
+  - _Depends: 9.1, 9.2_
+  - _Dispatch: standard — 名前の付け替えを道具・試験・配布へ一度に通す_
+  - _Requirements: 7.1, 7.4_
+- [ ] 9.4 (P) 文書と説明の行を接尾辞つきの helper の名前に合わせる
   - `README.md`・`dist/README.txt`・`doc/testing.md`・`doc/pasta-real-run.md`・`crates/shiori-host32-host/README.md` と、試験の説明の行（`crates/areka/tests/{emo2_real_run,smoke_boot_loop_exit}.rs`・`crates/areka-runtime/src/placement_tests/transition_judge_offset_signoff_tests.rs`）を直す。`doc/pasta-real-run.md` が載せる `tools\sync-i686-helper.ps1` のコマンドも `tools\sync-helpers.ps1` に直す。過去の記録（`doc/release-notes/v0.0.2.md`・`doc/v0.1.0-gate-real-run.md`・`doc/roadmap-overview-2026-10-16.html`）は変えない
-  - 完了の姿: `git grep -n -e "shiori-host32-helper.exe" -e "sync-i686-helper" -- ':!tools' ':!.kiro'` の当たりが、cargo の出力の置き場を指す行と過去の記録（上の 3 つ）だけ（`tools` の下は 9.1・9.2 の持ち場）
+  - 名前は `areka-shiori-host.<arch>.exe`（cargo の出力は `areka-shiori-host.exe`）で書く
+  - 完了の姿: `git grep -n -e "shiori-host32-helper\." -e "sync-i686-helper" -- ':!tools' ':!.kiro'` の当たりが過去の記録（上の 3 つ）だけ
   - _Boundary: 文書_
-  - _Depends: 8.4_
+  - _Depends: 9.3_
   - _Dispatch: mechanical — 書き直す場所と言葉を設計が与える_
   - _Requirements: 7.4, 8.2_
 
@@ -257,7 +265,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Requirements: 1.1, 1.3, 1.6, 1.7, 2.5, 3.6, 4.3, 4.4, 5.1, 5.4, 5.5, 10.3_
 - [ ] 10.2 今ある道が壊れていないことを全体テストと実機の起動で確かめる
   - `tools/test-all.ps1` を 1 回回す（2 回目からは赤のテストだけ）。kanade の `real_helper_test.rs`・`shiori3` の檻・`shiori_inproc*` が変えずに緑であること
-  - `tools/sync-helpers.ps1` で置いた helper で、emo2 ほか今の検体のゴーストが実機で起動・挨拶・終了すること（実機の窓口が `areka.exe` の隣へ `shiori-host32-helper.x86.exe` を揃える）
+  - `tools/sync-helpers.ps1` で置いた helper で、emo2 ほか今の検体のゴーストが実機で起動・挨拶・終了すること（実機の窓口が `areka.exe` の隣へ `areka-shiori-host.x86.exe` を揃える）
   - `git diff main --stat -- crates/shiori-abi crates/shiori4-testdll` が 0 件で、`runtime.rs` の `InProc` の腕と `shiori_inproc*.rs` が変わっていない
   - 完了の姿: 全体テストが緑で、検体のゴーストの実機の起動の記録（起動・挨拶・終了）が残り、COM の面の差分が 0 件
   - _Dispatch: standard — 全体と実機の回帰を確かめ、赤があれば根を直す_
