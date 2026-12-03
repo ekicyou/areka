@@ -200,7 +200,7 @@
   - _Dispatch: standard — 結線と終了の順の付け替え_
   - _Requirements: 4.2, 4.8, 10.5, 13.3, 13.4_
 
-- [ ] 7.2 試験用の v4 DLL に問い合わせ・post の原文の組み立てと完了の写しを足す
+- [x] 7.2 試験用の v4 DLL に問い合わせ・post の原文の組み立てと完了の写しを足す
   - `OnTestQuery`（今は Reference0 だけを渡す）と `OnTestPost` が、Reference0 以降を行の間にだけ CRLF を挟んでつないだ原文を渡す（末尾に CRLF を付けない。Reference が 1 つなら今と 1 バイトも変わらない）
   - `OnHostComplete` を受けたら、そのヘッダを log へ写す
   - 7.1 が回す `areka-ghost` の試験がこの DLL を読むので、7.1 と並べて走らせない（(P) にしない）
@@ -259,3 +259,4 @@
 - post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post`・`GhostHostSink` の allow は 7.1 で `new` を結線したときに外す。
 - 受け側は `crates/areka-ghost/src/host_request_sink.rs` の `GhostHostSink`（`SylphyaReader`・`AskerContext`・`Kvs`・`Mutex<Option<Sender<KanadeMsg>>>`）。本番の鍵の表では名前での書きがファイルへ届かないので `Withheld`・`Failed(Persist)` は写しの関数 `write_answer` で確かめる。`host_request_*` の 4 つは design の Monitoring の表に無いので完了時に足す。
 - `areka-ghost` の `--test ghost` の shiori4 の e2e は、i686 の helper・x64 の helper（`--target x86_64-pc-windows-msvc`）・i686 の試験用 v4 DLL を先に建てる。SHIORI の読み直しとゴーストの切り替えは GhostRuntime を降ろして起こし直し、`spawn_kanade_translating` が `State::initial()` を作る（`areka-session` の `ghost_switch_reload_tests` で固定）。
+- 試験用 v4 DLL は `OnHostComplete` を受けると全ヘッダを `Name: value` を ` | ` でつないだ info の 1 行（`shiori_v4: host complete ...`）で log へ写す。x64 の `areka-shiori-host` の試験は旧の試験用 DLL（`cargo build -p areka-shiori-testdll`）を先に建てる。
