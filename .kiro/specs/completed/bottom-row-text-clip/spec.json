@@ -1,9 +1,9 @@
 {
   "feature_name": "bottom-row-text-clip",
   "created_at": "2026-12-03T05:28:47Z",
-  "updated_at": "2026-12-03T06:42:50Z",
+  "updated_at": "2026-12-03T13:53:52Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -16,6 +16,10 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-03T13:53:52Z"
     }
   },
   "ready_for_implementation": true
