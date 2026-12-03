@@ -27,6 +27,8 @@ pub mod change;
 pub mod host_post;
 // 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。`actor.rs` を薄く保つための分室。
 mod actor_resources;
+// 殻が SHIORI からの post を運行表の入力へ写す。
+mod actor_host_post;
 // 殻の SSTP の 2 つの入口の返事（返事の控え・最初の往復の写し・返事の送り）。
 mod actor_sstp;
 // 殻の停止と通知の手 4 つ（`actor.rs` を薄く保つための分室・殻は同じ名前で使う）。

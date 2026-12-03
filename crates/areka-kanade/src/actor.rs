@@ -225,6 +225,7 @@ pub fn spawn_kanade_translating(
                         ask: crate::schedule::sstp::SstpAsk::mcp_notify(strict),
                     }
                 }
+                KanadeMsg::HostPost(post) => crate::actor_host_post::input_of(post),
                 KanadeMsg::PropertyEvent { id, references } => {
                     Input::PropertyEvent { id, references }
                 }

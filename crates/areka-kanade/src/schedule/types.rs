@@ -115,7 +115,6 @@ pub(crate) enum Input {
         ask: sstp::SstpAsk,
     },
     /// 不正だった `Tag` 付きの post（殻 → 運行表）。判断は [`sstp::on_post_invalid`] が持つ。
-    #[allow(dead_code)]
     PostInvalid {
         ticket: crate::host_post::PostTicket,
     },

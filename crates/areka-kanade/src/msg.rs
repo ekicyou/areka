@@ -313,6 +313,8 @@ pub enum KanadeMsg {
         strict: Option<bool>,
         reply: areka_actor::ReplySender<crate::sstp::SstpNotifyOutcome>,
     },
+    /// SHIORI からの post（返信端なし）。殻は入力へ写すだけで返事を送らない。
+    HostPost(crate::host_post::HostPost),
     /// `\![get,property]` の返しのイベント（台本のスレッド → kanade）。定常でだけ送る。
     /// 名前と Reference は運行表の腕が `sstp::validate_notify` で検査し、破れていれば送らない。
     PropertyEvent {

@@ -66,7 +66,6 @@ impl SstpAsk {
     }
 
     /// SHIORI の post の頼み（`Tag` があれば控えを持つ）。
-    #[allow(dead_code)]
     pub(crate) fn post(options: PostOptions, tag: Option<String>, command: &str) -> Self {
         Self {
             origin: RequestOrigin {
