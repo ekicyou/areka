@@ -1,0 +1,128 @@
+# ギャップ分析: element-clipping-option
+
+- 日付: 2026-12-03（基準のコード: ワークツリー `claude/kiro-start-element-clipping-option-cccd5e`・main `85f5cd9c` の上）
+- 入力: `requirements.md`（生成済み・未承認）・`brief.md`（「2026-12-03 棚卸㊼の再測定」の節を最新とする）・steering（`product.md`・`tech.md`・`structure.md`・`roadmap.md` の C31 の行）
+- 方針: 決めは出さず、選べる形と根拠を並べる。描画は GPU（D2D）だけで、画素を CPU で切り出した別の絵を作る案は最初から外す。
+
+## 1. 分析の要約
+
+- **読み手はもう足りている**。`Element.options`（`ElementOptions(String)`）が座標の後ろの欄を `,` でつないだ原文で運んでいる（`crates/areka-parsers/src/shell/decode.rs` 201 行）。要件 1 はほぼ今のままで満たせる。足りないのは `--clipping` の意味を読む所で、どこにもない。意味は合成の入口 `normalize_element`（`crates/areka-emo-compose/src/fold.rs` 548 行）で落ちている（`NormalizedElement` にオプションの欄が無い）。
+- **「動かさない」はほぼ 1 行で済む**。動く絵の親の `ElementId` は 0 番のコマで、「1 枚へ縮めた絵」と同じ絵になる（`image_arm_tests.rs` の `first_frame_matches_frame_zero`）。`film::decompose`（`crates/areka-emo-compose/src/film.rs`）は element ごとに `Film` へ替えるので、切り抜きを持つ element をそこで外せば、要件 4.1〜4.4（同じ絵を切り抜き無し・`import` で使うと動く）がアトラスに触らずに成り立つ。動く GIF はもともと親が 1 枚目（4.2）。
+- **切り抜きの口も在る**。`PlanItem::Image.range` → `draw_nodes.rs` の `spawn_clip`（wintf の `ClipShape::Rectangle` の節）で、`local()` が「絵の位置 − 範囲の左上」を子の位置にする。だから「切り抜きの左上を X・Y に置く」読みも「絵は X・Y のまま、見える所だけ絞る」読みも表せる。足りないのは、範囲を `replace` 以外でも付けることと、外形（`plan_extent.rs`・`plan_bounds.rs`）を切り抜いた後の大きさで数えること。
+- **案は 3 つ**: A＝アトラスに「切り抜いた見え方」のエントリを足す（頁の画素は共有し、`uv_rect` を狭めるだけ）。B＝描くときに範囲の節で切る（今の `range` の口）。C＝絵の葉（command list）を元の矩形つきで録る。3 案とも `emo2` の焼いた表は変わらない。違いは、①`reduce` などの範囲を持たない重ね方の答え、②差分の描き直しの範囲、③近く入る element ごとの行列の変換（`--scaling`）との相性、の 3 点に出る（§4）。
+- **調べること**: ①正典の位置の読み（§3・要件の段で確かめる）②拡大の下で縁の色がにじむか ③範囲を持たない重ね方が切り抜きの外へ効くか ④記録を「読み込み 1 回に 1 件」にする置き場（`shell_target.rs` は 973 行で、並走の `balloon-webp-names` も触る）。
+
+## 2. 今の資産（要件との対応）
+
+| 要件 | 今の資産 | ギャップ |
+|---|---|---|
+| 1.1 欄を順と原文のまま保つ | `ElementOptions(String)`（`model.rs` 89〜103 行）。`decode_elements` が `fields[5..].join(",")`。既存テスト `element_carries_options_after_coordinates_verbatim` | **制約**: 字句の段（`lexer.rs` の `split_csv`）が欄ごとに前後の空白を切る。`[`〜`]` の中の `,` は区切らない。「書かれた文字列のまま」は「欄ごとに前後の空白を切った後の原文」と読むことになる |
+| 1.2 オプション無しの読みを変えない | 今と同じ（空文字列） | 無し |
+| 1.3 名前の比べ方＝描画メソッドの語と同じ | `is_image_element_method`（`element_method_words.rs` 117 行）は大文字小文字を区別する完全一致。pattern定義の語は `pattern_word`／`same_canonical` で大文字小文字と `-`・`_` を無視する（別の規則） | **未実装**（`--clipping` を見分ける所が無い）。どちらの規則にそろえるかは仮定どおり討議の 1 |
+| 2.1〜2.6 値の読み・崩れの記録 | 無し。崩れの記録の前例は `ShellIssue`（`model.rs` 359 行・`message_in` で「ファイル・見出し・原文」を名指す）。`shell_target.rs` 451〜458 行が読み込み 1 回につき全部を `warn!`／`error!` で出す | **未実装**。`ShellIssue` に足せば `shell_target.rs` を触らずに 1 回 1 件で出る（`ShellIssue` を網羅で match しているのは parsers の中だけ） |
+| 3.1・3.2 矩形の中だけを X・Y に | `PlanItem::Image{transform, range}` と `draw_nodes.rs` の切り抜きの節（`spawn_clip`・`local`） | **未実装**。範囲は今 `replace`（`BoundedSourceCopy`）だけに付く（`plan_mix.rs` 141 行） |
+| 3.3 すべての描画メソッドで同じ規則 | 計画の重ね方 `Mix` は全部の描ける語に在る（`draw_plan.rs` の `mix_of`） | **不明**: 範囲を持たない D2D の重ね方（`DESTINATION_IN`＝`reduce`・`SOURCE_IN`・`SOURCE_OUT`・`DESTINATION_ATOP`・`SOURCE_COPY`）は絵の外の画素にも効く。案 B（範囲の節）なら切り抜きの外は守られ、案 A・C（小さな絵）なら外まで効く。答えが案で変わる（§4・討議の議題） |
+| 3.4 `replace` の範囲 | `range = (X, Y, 原寸)`（`plan_mix.rs` 141〜146 行） | 範囲を「切り抜いた絵の範囲」へ替える。3.5 のはみ出しの帯を範囲に含めるかで答えが変わる（§4） |
+| 3.5・3.6 はみ出し・重ならない | 無し | **未実装**。外形の数え方は、幅 0 の原寸でも `(X, Y)` を外形に足す（`plan_extent.rs` 168 行の `merge`）。3.6／5.2 の「数えない」は飛ばす分岐を明示しないと満たせない |
+| 3.7 element の番号の順 | `push_static_element_ops`（`plan.rs`）が層の順で並べる | 無し（どの案でも順は変わらない） |
+| 4.1〜4.4 動く絵を動かさない | `film::decompose` は element ごと・束縛の後。`import` は `import.rs` が `atlas.resolve` で別に引く。`is_animated_gif` の印は焼く側に在る | 1 条件を足すだけ（`decompose` で切り抜きの element を外す）。アトラスで分ける必要は無い（brief の「鍵を分ける形が要る」は古い見立て） |
+| 4.5 切り抜き違い | 無し | 案 A は鍵ごと、案 B・C は element ごとの値で自然に分かれる |
+| 4.6 動かさない旨の `debug!` | 記録の前例は `FilmSheets.skipped`（記録は seriko の表が出す） | **制約**: seriko の `table.rs` は同じウェーブの `seriko-trigger-lottery-gaps` が触る。compose の記録は「面の表がスコープの数だけ組まれる」ので重複しやすい（`film.rs` の冒頭）。置き場は §5 の調べること |
+| 5.1・5.2 外形 | `plan_extent.rs`（168 行）と `plan_bounds.rs`（137〜139 行）がどちらも `atlas.entry(id).original` を `X,Y` に足す | 案 B・C では 2 か所を切り抜きを知る形へ直す（`plan_bounds.rs` は brief の触るファイルの一覧に無い）。案 A では直しが要らない |
+| 5.3 当たり判定は変えない | `collision*` はサーフェスの座標のまま | 無し |
+| 5.4 クリックの透過・`dump_surface` | 両方とも描画面の入れ物の α を読む（COMPAT §8 の当たりの行・`crates/areka/src/mcp/dump_surface.rs`）。CPU の合成の道は無い | 無し（GPU で描けば自然に従う） |
+| 6.1 描画に映さないオプションの記録 | 無し | **未実装**。`ShellIssue` の道で出せる |
+| 6.2 入れ子の面の `--clipping` | 入れ子の判定は `nesting.rs` の `element_kind`（触れない）。同じ判定（空でない半角の数字だけ）が `asis.rs` の `surface_number` にも在る | 読み手の側で同じ判定をすれば `nesting.rs` を触らずに記録を出せる |
+| 7.1 `emo2` の焼いた表をバイトで同じに | `emo2_golden.rs` は「組・相対パス・配置」だけを写す（`kind` は写さない）。`emo2` に `--clipping` は無い | 3 案とも、切り抜きの無いシェルでは鍵も番号も変わらない |
+| 7.4 記録の捕捉 | `log_capture.rs` が atlas・compose に在る | 無し |
+| 8.1〜8.4 台帳と §8 | `assets.toml` 7046〜7061 行の `element*` の行（担当 `draw-methods-canon`・状態 `degraded`）。COMPAT §8 の 555 行に「`element-clipping-option` が着地するまで残る」 | 書き足しと書き改め（行が決まっている） |
+
+## 3. 位置の読み（要件 3.2）が正典と今の置き方に合うか
+
+**正典の字面は二通りに読める**。element定義の項は「左、上、右、下で指定された矩形部分のみを描画する」とだけ書き、矩形をどこに置くかを書かない。例 `element0,overlay,face.png,0,0,--clipping,10,10,50,50` は X・Y が 0 なので、どちらの読みでも同じ絵になり、決め手にならない。
+
+- 読み 1（要件の読み・切り抜いて置く）: 矩形の左上を X・Y に置く。
+- 読み 2（絞るだけ）: 絵は今までどおり X・Y に置き、矩形の外を描かない（矩形の左上は X＋左・Y＋上に来る）。
+
+読み 1 を支える根拠は 3 つある。
+
+- element定義の `--scaling` の項の「clippingと併用した場合は切り抜いた範囲に対して拡大縮小する」と「（clipping後の）元画像」。切り抜いた結果を 1 枚の元画像として扱う、と読める（要件の引用どおり）。
+- 兄弟の項 `\_b[ファイルパス,x,y,オプション…]` の記述例（ukadoc の文書 MCP で 2026-12-03 に引いた）。「画像の横100～150pixel縦30～90pixelの範囲を…表示する」で、文脈は「バルーン内座標X:10,Y:20に」。範囲を指定の座標に出す読みに近い（ただし別の入口で、書き方も `--clipping=左 上 右 下` と違う）。
+- brief の困りごと「1 枚の大きな画像から部品を切り抜いて並べる」は読み 1 でないと成り立たない（読み 2 だと作者は X に −左を書くことになる）。
+
+**今の置き方との関係**。今の `PlanItem::Image.transform` は「絵の原寸の左上」を X・Y に置く（切り詰めた縁は葉の中の `trim_offset` で戻す）。`replace` の範囲も `(X, Y, 原寸)`。読み 1 を取ると、絵の位置を `(X−左, Y−上)` へずらし、範囲を `(X, Y, 切り抜いた大きさ)` にすることになる。範囲の左上を `(X＋左, Y＋上)` に置いて絵の位置を X・Y のまま残すと、読み 2 になる。`draw_nodes.rs` の `local()` は「絵の位置 − 範囲の左上」を子の位置にするので、表示の側はどちらの読みも受けられる。**どちらの読みかは計画を作る側の 1 か所で決まる**。要件 3.2 と「今の置き方」は食い違わないが、範囲の口をそのまま使うと読み 2 に化けやすいので、3.2 のテスト（7.3 の画素の確かめ）で読み 1 を固めておく必要がある。
+
+**旗**: 正典の element定義の項だけでは読み 1 を確定できない。areka の決め（`ukadoc` で読めない所は議題の前に SSP の MCP で測る）に照らすと、要件の討議の前に SSP で 1 回測る（例: `element0,overlay,big.png,0,0,--clipping,10,10,50,50` と X・Y を 20,20 にした行を並べて `dump_surface` で比べる）か、上の根拠で閉じるかを議題に上げる価値がある。右・下の端を含むか（幅＝右−左か右−左＋1 か）も同じ測りで分かる。
+
+## 4. 実装の形の候補
+
+### 共通の部分（3 案とも同じ）
+
+- `--clipping` を読む小さな関数（4 つの整数・不足・数でない・左≥右・重複・入れ子の面・ほかのオプションの欄）。置き場の候補は 2 つ。
+  - **parsers の新しいファイル**（例 `shell/element_options.rs`）。読みと `ShellIssue` の記録を同じ所に置ける。`shell_target.rs` の既存の繰り返しが 1 回 1 件で出す。ただし「parser は転記層」の決まりとの関係を決める必要がある（`collisionex` の読みと崩れの記録は parsers に前例が在る）。
+  - **compose**（`normalize_element` で読む）。決まりに素直だが、記録を 1 回 1 件にする口が compose に無い。
+- `NormalizedElement` に切り抜きの値（例 `clip: Option<ClipRect>`）を足す。構造体を作るのは `fold.rs` の 1 か所と `base_image.rs` の 1 か所だけ。
+- `film::decompose` で切り抜きのある element を `Film` にしない（1 条件）。
+- 台帳の `element*` の行・COMPAT §8 の 1 節と 555 行の書き改め。
+
+### 案 A: アトラスに「切り抜いた見え方」のエントリを足す
+
+- **形**: マニフェストが `--clipping` の element から（組・相対パス・種類・矩形）の鍵を集め、焼いて詰めた後に、親の `Placement`（`uv_rect`・`trim_offset`）と矩形の交わりから、**頁の画素を共有したまま** `uv_rect` を狭めたエントリを鍵の後ろへ足す（画素は写さない・算術だけ）。`AtlasKey` は `PictureKind` に切り抜きの variant を足すか、鍵に `clip` の欄を足す。`bind_atlas` が element の矩形で引き分ける。`asis` の絵にも同じ見え方が要る。
+- **触るファイル**: atlas の `manifest.rs`・`table.rs`・`lib.rs`（＋新しいファイル）、compose の `atlas_bind.rs`・`fold.rs`・`normalized.rs`・`film.rs`。`plan.rs`・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`draw_nodes.rs`・`gpu_atlas.rs` は触らない（葉は `uv_rect`・`trim_offset` をそのまま描く・外形と `replace` の範囲は `original` をそのまま使う）。
+- ✅ 計画・表示・外形が今の形のまま。切り抜いた絵が「1 枚の元画像」になるので、正典の「（clipping後の）元画像」と、近く入る element ごとの行列の変換（`--scaling`）にそのまま乗る。差分の描き直しの範囲は、切り抜いた大きさになる。
+- ✅ 動く絵は親（0 番のコマ）から見え方を作るので、見え方には動きが付かない（`decompose` の条件も要らない見込み）。
+- ❌ アトラス（素材の層）が element定義のオプションの意味を持つ。`AtlasKey` の形を変える（テストの鍵の字面が多い）。
+- ❌ 範囲を持たない重ね方（`reduce` ほか）は小さな絵として効く＝切り抜きの外まで効く。はみ出し（3.5）の左・上の空いた帯は `original` に入るので、`replace` の範囲がその帯まで消す。
+- ❌ 拡大の下では、`uv_rect` の縁の外（同じ絵の切り抜きの外の画素）が LINEAR の補間でにじむ。詰めの padding が効かない。
+
+### 案 B: 描くときに範囲の節で切る（今の `range` の口）
+
+- **形**: `BlitOp` に切り抜きの値を足し（`plan.rs` の構造体と静的 element の組み立ての 1 か所。`plan_always.rs` の 2 か所は `None`）、`plan_mix::push_items` が絵の位置を `(X−左, Y−上)` に、範囲を「切り抜きと絵の交わり」にする（`replace` ならその範囲が置き換えの範囲を兼ねる）。`draw_nodes.rs` はそのまま（範囲が在れば切り抜きの節の中に置く）。外形は `plan_extent.rs`・`plan_bounds.rs` を、切り抜きを知る形へ直す。
+- **触るファイル**: compose の `fold.rs`・`normalized.rs`・`film.rs`・`plan.rs`（数行・883 行→900 行の手前）・`plan_always.rs`・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`draw_plan.rs`（`range` の文書）。アトラスは触らない。
+- ✅ アトラスも焼いた表も一切変わらない。`asis` の絵は原寸が同じなので、同じ式で切れる。
+- ✅ 範囲を持たない重ね方は切り抜きの節の中に閉じる（切り抜きの外を壊さない）。
+- ❌ 絵の節の `local_aabb` は元の大きな絵のまま。差分の描き直しが「交わる件を丸ごと描く」（`wintf-visual-damage-redraw` の Risks R1）とき、大きな 1 枚から部品を多く切るシェルで描き直しが膨らむかもしれない。
+- ❌ element ごとに切り抜きの節（wintf の Visual）が 1 つ増える。
+- ❌ 行列の変換（`--scaling`）が入ると、切り抜きの節と絵の節の両方に変換を当てる形を考え直す必要がある（memory「今の描画の形に合わせた特別な仕組みを推さない」に注意）。
+- ❌ 切り抜きの節は `D2D1_ANTIALIAS_MODE_PER_PRIMITIVE`（`emit.rs` 323 行）なので、整数でない拡大の下では縁が半透明になりうる。
+
+### 案 C: 絵の葉を元の矩形つきで録る（ハイブリッド）
+
+- **形**: `PlanItem::Image` に「元の絵の矩形」（例 `source: Option<IRect>`）を足し、`gpu_atlas.rs` が（`ElementId`, 矩形）ごとの葉を録る（`DrawBitmap` の元の矩形を狭めるだけ）。絵の大きさは切り抜いた大きさ。外形は案 B と同じく compose で直す。
+- **触るファイル**: 案 B の compose の分＋ `draw_plan.rs`（項の欄）・`draw_nodes.rs`・`gpu_atlas.rs`。アトラスは触らない。
+- ✅ アトラスを変えずに、「切り抜いた絵が 1 枚の元画像」（案 A の長所）と、差分の範囲が切り抜いた大きさになることを両立する。
+- ❌ 葉の控えが `ElementId` の密な Vec なので、別の控えが要る。`PlanItem` の欄が増え、表示の側のテストへ広がる。
+- ❌ 範囲を持たない重ね方と、拡大の下の縁のにじみは案 A と同じ。
+
+### 3 案の違いの早見
+
+| 観点 | A（アトラスの見え方） | B（範囲の節） | C（葉の元の矩形） |
+|---|---|---|---|
+| アトラス・焼いた表 | 鍵が増える（切り抜き無しなら同じ） | 変わらない | 変わらない |
+| 外形の直し | 要らない | `plan_extent`・`plan_bounds` | `plan_extent`・`plan_bounds` |
+| `reduce` などの効く範囲 | 切り抜きの外まで | 切り抜きの中だけ | 切り抜きの外まで |
+| 差分の描き直しの範囲 | 切り抜いた大きさ | 元の大きな絵（要確かめ） | 切り抜いた大きさ |
+| 行列の変換（`--scaling`）との相性 | 良い | 考え直しが要る | 良い |
+| 並走の約束に触れるか | 触れない | 触れない（`plan.rs` は数行・上限の手前） | 触れない（`balloon-webp-names` は `draw_nodes.rs`・`gpu_atlas.rs` に触らない約束） |
+
+## 5. 調べること（設計の段へ持ち越す）
+
+1. **位置の読みと端の扱いの測り**（§3）: SSP の MCP で 1 回測るか、根拠で閉じるか。右・下の端を含むかも同じ測りで分かる。
+2. **範囲を持たない重ね方の答え**: 今の `reduce`（`DESTINATION_IN`）などは絵の外の画素に何をしているか（`draw-methods-canon` の WARP のテスト `draw_methods_composite_warp_tests.rs` で確かめる）。切り抜いた element で SSP がどう描くかは正典に無い。
+3. **拡大の下の縁**: 案 A・C の `uv_rect` を狭めた `DrawBitmap`（LINEAR）と、案 B の切り抜きの節（PER_PRIMITIVE）の、DPI の拡大の下での縁の画素。切り抜きの外の色がにじむか。
+4. **差分の描き直しの範囲**（brief の `wintf-visual-damage-redraw` の申し送り）: 案 B で、切り抜きの節の下の絵の件の範囲が、切り抜く前か後か。
+5. **記録の置き場**: 2.4〜2.6・6.1・6.2 は `ShellIssue` の道で `shell_target.rs` を触らずに出せる。3.6（重ならない＝絵の大きさが要る）と 4.6（動く絵か＝焼いた後でないと分からない）は焼いた後でないと決まらない。`shell_target.rs`（973 行・`balloon-webp-names` も触る）・seriko の `table.rs`・compose の `plan_issues.rs`（どちらも `seriko-trigger-lottery-gaps` が触る）を避けて、読み込み 1 回に 1 件で出す口を探す。compose の `Records` の資源は在るが、面の表はスコープの数だけ組まれる。
+6. **動く絵の 1 枚目**: 親の 0 番のコマと縮めた 1 枚が同じ絵であることは `first_frame_matches_frame_zero` が固めている。上限を越えて縮んだ絵・`asis` の絵でも同じ答えになるかを、設計で確かめる。
+
+## 6. 規模と危うさ
+
+- **規模: M（3〜7 日・9〜13 タスクの見込みどおり）**。読み・記録・`decompose` の条件・外形・計画の 4〜5 か所と決定論のテストで、どの案でも新しい仕組みの規模にはならない。
+- **危うさ: 中**。既存の口（範囲の節・`decompose`・`ShellIssue`）が在り技術は既知。ただし、正典の位置の読みが字面で決まらないこと、範囲を持たない重ね方の答えが案で変わること、拡大の下の縁、記録の置き場が並走の約束に挟まれていること、の 4 点に判断が要る。
+
+## 7. 設計の段への申し送り
+
+- 「動かさない」は `film::decompose` の 1 条件で足り、アトラスの鍵を分ける必要は無い（brief の「鍵を分ける形が要る」は古い）。`import` との使い分け（4.4）もアトラスに触らずに成り立つ。
+- 選ぶ軸は「切り抜いた絵を 1 枚の元画像として扱うか（A・C）、描く所で絞るか（B）」。正典の `--scaling` の文と近く入る行列の変換は前者に寄る。`reduce` などの範囲は後者のほうが局所的になる。
+- `plan.rs`（883 行）に足すのは `BlitOp` の欄と組み立ての数行に留め、型や読みは兄弟のファイルへ置く。`nesting.rs` は触らない（入れ子の判定は `asis.rs` と同じ数字だけの判定を別に持つ）。
+- 外形を案 B・C で直すなら、`plan_extent.rs` と `plan_bounds.rs` の 2 か所が要る（brief の一覧に `plan_bounds.rs` が無い）。幅 0 の原寸でも `(X, Y)` が外形に入る今の `merge` に注意する（3.6・5.2）。
+- `balloon-inline-image` の brief が「`--clipping` の書き方の読みを共有できるか」を挙げている。書き方が `--clipping,左,上,右,下`（element定義）と `--clipping=左 上 右 下`（`\_b`）で違うので、共有できるのは「4 つの値の矩形と、その崩れの規則」の部分だけ。
