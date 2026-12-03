@@ -17,7 +17,6 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{GhostNames, MountError, MountModel, resolve_with_shell};
 use areka_sakura::contract::SystemVarSnapshot;
 use areka_sakura::strict::StrictJudges;
-use areka_shiori_client::RejectingHostSink;
 use areka_shiori_client::helper_select::HelperSet;
 use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, PersistKey, PersistScope, SylphyaPublisher,
@@ -27,6 +26,7 @@ use areka_talk::EpilogueCommand;
 
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};
+use crate::host_request_sink::GhostHostSink;
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
@@ -158,6 +158,8 @@ pub struct GhostRuntime {
     mount: MountModel,
     /// SHIORI の待ちの見張り部品（[`GhostRuntime::shutdown_within`] だけが張る）。
     shiori_probe: ShioriProbe,
+    /// 本体の受け側（helper の結線のときだけ）。`down_tx` の複製を持つので終了の手順で閉じる。
+    host_sink: Option<Arc<GhostHostSink>>,
 }
 
 /// `into_parts` が返す全 `ActorHandle`。`shutdown` を経ずに手動で join したいテスト向け。
@@ -320,7 +322,7 @@ impl GhostRuntime {
     ///
     /// 手順: `KanadeMsg::ForceQuit(reason)` 送出 → kanade join → `DispatcherMsg::Close`
     /// 送出 → dispatcher join → shiori join（kanade の終了系列が `ShioriMsg::Close` を送出済みなので
-    /// 明示送出なし） → start-relay join → down-relay join →（ticker 起動時のみ）
+    /// 明示送出なし） → start-relay join → 本体の受け側の送り口を閉じる → down-relay join →（ticker 起動時のみ）
     /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join → prop-write-queue join →
     /// sylphya の barrier・close・join。relay は明示 Close を持たず
     /// 上流の停止で自然に終わる。起こしの中継は刻み役の送り端を持つが、kanade の停止で上流が先に
@@ -348,6 +350,7 @@ impl GhostRuntime {
             sylphya_handle,
             mount: _,
             shiori_probe: _,
+            host_sink,
         } = self;
 
         let mut failures: Vec<(&'static str, areka_actor::ActorError)> = Vec::new();
@@ -384,12 +387,15 @@ impl GhostRuntime {
         }
 
         // relay は自然終了する。start-relay は kanade 停止による start_tx の drop で、down-relay は
-        // shiori 停止による down_tx の drop で、上流が切れる。
+        // shiori 停止による down_tx の drop と受け側の close で、上流が切れる。
         if let Err(err) = start_relay_handle.join() {
             tracing::error!(target: "ghost-shutdown", stage = "start-relay", error = %err, "start-relay actor join failed");
             failures.push(("start-relay", err));
         }
 
+        if let Some(sink) = &host_sink {
+            sink.close();
+        }
         if let Err(err) = down_relay_handle.join() {
             tracing::error!(target: "ghost-shutdown", stage = "down-relay", error = %err, "down-relay actor join failed");
             failures.push(("down-relay", err));
@@ -478,6 +484,7 @@ impl GhostRuntime {
             sylphya_handle,
             mount: _,
             shiori_probe: _,
+            host_sink: _,
         } = self;
 
         GhostParts {
@@ -699,14 +706,23 @@ pub fn boot_with_balloon(
     let (start_tx, start_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
 
+    let mut host_sink = None;
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
-            ShioriWiring::Helper { helper_dir } => Box::new(crate::shiori_wiring::real_connect(
-                HelperSet::in_dir(&helper_dir),
-                mount.shiori.clone(),
-                options.default_encoding,
-                Arc::new(RejectingHostSink),
-            )),
+            ShioriWiring::Helper { helper_dir } => {
+                let sink = Arc::new(GhostHostSink::new(
+                    sylphya_reader.clone(),
+                    ghost_asker.clone(),
+                    down_tx.clone(),
+                ));
+                host_sink = Some(Arc::clone(&sink));
+                Box::new(crate::shiori_wiring::real_connect(
+                    HelperSet::in_dir(&helper_dir),
+                    mount.shiori.clone(),
+                    options.default_encoding,
+                    sink,
+                ))
+            }
             ShioriWiring::Custom(connect) => connect,
             ShioriWiring::InProc => {
                 Box::new(crate::shiori_inproc::inproc_connect(mount.shiori.clone()))
@@ -824,6 +840,7 @@ pub fn boot_with_balloon(
         sylphya_handle,
         mount,
         shiori_probe,
+        host_sink,
     })
 }
 

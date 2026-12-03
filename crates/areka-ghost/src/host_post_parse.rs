@@ -12,7 +12,6 @@ const MAX_REFERENCE: usize = 999;
 
 /// 読んだ結果。`Invalid` は不正で `Tag` 付き（記録して 400 のために渡す）、`Unreportable` は不正で `Tag` も無い（記録だけして kanade へ渡さない）。
 #[derive(Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) enum ParsedPost {
     Deliver(HostPost),
     Invalid {
@@ -24,7 +23,6 @@ pub(crate) enum ParsedPost {
     },
 }
 
-#[allow(dead_code)]
 pub(crate) fn parse_post(message: &str) -> ParsedPost {
     let h = Headers::parse(message);
     let tag = h.get(HEADER_TAG);

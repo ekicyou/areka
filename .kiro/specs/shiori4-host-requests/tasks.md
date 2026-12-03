@@ -191,7 +191,7 @@
   - _Requirements: 4.7, 4.8, 12.1, 12.2, 12.3_
 
 - [ ] 7. 結線と結合の試験
-- [ ] 7.1 本体の受け側を helper の結線につなぐ
+- [x] 7.1 本体の受け側を helper の結線につなぐ
   - `runtime.rs` の `ShioriWiring::Helper` の腕で既定の断りの受け側を本体の受け側に替える（kanade より先に在る線 `down_tx` の複製・読み口・ゴーストの問い手を渡す）。同じプロセスで読む試験用の道の腕には触らない
   - 受け側の `Arc` を手元にも持ち、SHIORI を止める手順の `down-relay` の join より前に送り口を閉じる
   - **実装で確かめる**: SHIORI の読み直し・ゴーストの切り替えで kanade アクターが作り直され、運行表の `State`（列と完了の帳簿）が新品になること（前の SHIORI の結果が新しい SHIORI へ送られないこと）を、kanade の起動の道（`spawn_kanade*` と読み直しの起動の元）で確かめ、試験で固定する。作り直されないと分かったら実装を止めて報告する
@@ -258,3 +258,4 @@
 - `on_complete_reply` の輸送路の失敗の腕は `on_shiori_reply` を通さず `shiori_failed`（error）を残して `to_unloading_fault` へ直に進む（`CloseTalkWait`・`ChangeTalkWait` では `on_shiori_reply` が `unexpected_reply` に落ちて故障の遷移にならないため）。完了時に design.md の Monitoring へ足す。規則 ⑶ は `State::talk_gap` が在る間（結果が決まって殻が取り出す前を含む）列を始めない。試験の補助 `decided_completions`・`other_than_completions` は `translate_test_support.rs`。
 - post の `Reference*` が 0〜999 の外のときの warn は `shiori4-host` の `host_post_reference_out_of_range`（ヘッダの名前だけを載せる）。design の Monitoring の表に無いので完了時に足す。`ParsedPost`・`parse_post`・`GhostHostSink` の allow は 7.1 で `new` を結線したときに外す。
 - 受け側は `crates/areka-ghost/src/host_request_sink.rs` の `GhostHostSink`（`SylphyaReader`・`AskerContext`・`Kvs`・`Mutex<Option<Sender<KanadeMsg>>>`）。本番の鍵の表では名前での書きがファイルへ届かないので `Withheld`・`Failed(Persist)` は写しの関数 `write_answer` で確かめる。`host_request_*` の 4 つは design の Monitoring の表に無いので完了時に足す。
+- `areka-ghost` の `--test ghost` の shiori4 の e2e は、i686 の helper・x64 の helper（`--target x86_64-pc-windows-msvc`）・i686 の試験用 v4 DLL を先に建てる。SHIORI の読み直しとゴーストの切り替えは GhostRuntime を降ろして起こし直し、`spawn_kanade_translating` が `State::initial()` を作る（`areka-session` の `ghost_switch_reload_tests` で固定）。

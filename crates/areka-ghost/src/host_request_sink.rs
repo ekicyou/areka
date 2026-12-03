@@ -19,7 +19,6 @@ const LOG_TARGET: &str = "shiori4-host";
 /// SHIORI からの問い合わせ・post・log を受ける本体の受け側。
 ///
 /// 持つのは複製できる口だけで、錠はメソッドの中でだけ取る。
-#[allow(dead_code)]
 pub(crate) struct GhostHostSink {
     reader: SylphyaReader,
     asker: AskerContext,
@@ -27,7 +26,6 @@ pub(crate) struct GhostHostSink {
     kanade: Mutex<Option<Sender<KanadeMsg>>>,
 }
 
-#[allow(dead_code)]
 impl GhostHostSink {
     /// 書き口は読み口から問い手で作る。
     pub(crate) fn new(reader: SylphyaReader, asker: AskerId, kanade: Sender<KanadeMsg>) -> Self {
