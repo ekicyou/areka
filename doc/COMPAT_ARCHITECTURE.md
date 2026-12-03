@@ -552,7 +552,7 @@ ukadoc は、element定義と `surface*.png` に動く絵を置くと SERIKO 定
 - 描画メソッド `overlay`・`base` の element定義が指す動く絵と、`element0` を持たないサーフェスの `surface<数字>.png` の動く絵が、SERIKO 定義なしで動く。`element0` を持つサーフェスの `surface<数字>.png` は今までどおり描かず、動かさない。対応するのは APNG と動く WebP の 2 形式で、動く GIF と、読み込みの側で 1 枚へ縮んだ絵は静止画のまま（上の節）。
 - 動く絵は、`always` を 1 本だけ持つ部品（子）へ分解して動かす（`crates/areka-emo-compose/src/film.rs` の `decompose`）。手書きの `always` と動く絵の子は、今のコマを同じ 1 つの関数（`crates/areka-seriko/src/timeline.rs` の `always_at`）で決め、違いは表が渡す値（1 周の長さと繰り返し回数）だけである。今のコマは開始の時刻からの経過だけで決まり、乱数を使わない。
 - 単独の `always`（小文字の完全一致・`crates/areka-emo-compose/src/nesting.rs` の `is_always_interval`）を駆動する。`bind+always` のような `always` を含む組み合わせは、今までどおり元の綴りを添えた `debug!` を残して駆動しない（後続 `areka-P0-seriko-trigger-intervals` が引き受ける）。
-- element定義のオプション（座標より後ろの欄）は読まないので、`--clipping` を付けた element定義の動く絵も動く絵として読み、動かす（正典は `--clipping` を使うとアニメーションの読み込みが無効になると書く）。このずれは `element-clipping-option` が着地するまで残る。
+- `--clipping` の element定義が指す動く絵も、切り抜いたまま動かす（正典は `--clipping` を使うとアニメーションの読み込みが無効になると書く。areka の裁量で、理由と決めごとは次の「element定義の `--clipping`」の節）。
 - バルーンの面の動く絵も、シェルと同じこの決まりで動く（完了 `areka-P0-animated-image-decode` の「本 spec でも後続でも作らない」を上書きした。上の表の【上書き】の行）。
 
 **繰り返し回数と始め直し**
@@ -589,6 +589,23 @@ ukadoc は、element定義と `surface*.png` に動く絵を置くと SERIKO 定
 判定は `crates/areka-seriko/src/timeline_repeat_tests.rs`（`film_switches_exactly_at_frame_delays`・`one_ms_waits_are_not_rounded`・`finite_laps_stop_on_last_frame`・`zero_delay_frame_is_skipped_alpha_webp`・`film_jump_of_one_second_advances_one_second`・`negative_frame_hides_then_returns`・`written_zero_first_wait_last_frame_shows_zero_ms`・`elapsed_zero_matches_compose_rest_index`）、`crates/areka-seriko/src/table_always_tests.rs`（`exact_always_is_adopted_with_period_and_no_laps`・`combinations_and_other_words_keep_the_debug_arm`・`zero_total_always_is_not_adopted_and_warns_once`）、`crates/areka-seriko/src/parts_film_tests.rs`（`endless_film_continues_across_surfaces_and_while_hidden`・`finite_film_is_dropped_when_hidden_and_restarts_from_head`・`finite_film_continuously_visible_keeps_going_and_stays_stopped`・`clocks_are_separate_per_scope_and_face_kind`）、`crates/areka-seriko/src/looper_always_tests.rs`（`top_always_starts_without_lottery_and_restarts_from_head_on_switch`・`adding_always_keeps_random_fire_times`・`top_always_blanks_on_negative_frame_and_keeps_looping`）、`crates/areka-seriko/src/parts_always_tests.rs` の `always_in_child_does_not_rewind_when_parent_switches`、`crates/areka-emo-compose/src/plan_extent_film_tests.rs` の `hand_written_always_extent_is_union_of_all_patterns`・`cells_do_not_change_extent`、`crates/areka-emo-present/src/presenter_film_tests.rs` の `hidden_frame_changes_are_held_and_the_last_one_is_shown`・`a_stopped_finite_film_restarts_from_rest_when_shown_again`・`show_target_on_a_visible_target_keeps_the_finite_frame`、`crates/areka-runtime/src/film_playback_e2e_tests.rs` の `shell_films_play_from_the_real_reader_to_the_composer`・`close_then_show_race_keeps_order_through_the_bridge`。
 
 - 出典 spec: `areka-P0-animated-image-playback`（開発者裁定 2026-10-05・要件 1・2・3・4・6・8.4・10.2・10.3）。
+
+### element定義の `--clipping`（正典は端の扱い・不正な値・重複などの細部に沈黙し、動く絵は正典と違えて動かす）
+
+ukadoc は element定義のオプション `--clipping,左,上,右,下` を「左、上、右、下で指定された矩形部分のみを描画する。これを使用するとアニメーション読み込みは無効となる」と書く（[element*](https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#element-star)）。矩形の右・下の端を含むか、画像の外へはみ出す矩形、左 ≥ 右、欄の不足、数でない値、`--clipping` の重複、入れ子の面への指定には触れない。areka は次を定めた。SSP の測り（2026-12-03・SSP 2.9 系の `dump_surface` で画素を読んだ。表は `.kiro/specs/element-clipping-option/research.md` §8）に合わせた所はその旨を書く。切り抜いた動く絵を動かすこと（下の項）のほかは、どれも正典に反しない。
+
+- **置き方と端**（SSP に合わせた）: 切り抜きの矩形の左上の画素（画像の座標で（左, 上））を element定義の X・Y に置く。矩形は左・上の端を含み、右・下の端を含まない（幅＝右−左・高さ＝下−上）。
+- **読めない値**（SSP に合わせた）: 欄が 4 つに足りないときは `--clipping` を書かれていないものとして画像の全体を描く。数として読めない値は 0 として読む。どちらも `warn!` を 1 件出す（SSP は欄の不足を Error、数でない値を Warning として記録する）。欄の前後の空白は切る。
+- **左 ≥ 右・上 ≥ 下**（SSP に合わせた）: その element定義を描かず、外形にも数えない（SSP は element定義が存在しないものとして扱う）。`warn!` を 1 件出す。
+- **はみ出し**（SSP に合わせた）: 矩形のうち画像と重なる部分だけを、位置を保ったまま描く。はみ出した部分は何も描かず、`replace` もはみ出した帯を置き換えない。画像とまったく重ならないときは描かず、外形に数えず、`warn!` を使い場所ごとに 1 件出す。
+- **重複**（SSP に合わせた）: 最後の `--clipping` を使い、前のものを使わなかったことを `warn!` で記録する。最後の `--clipping` の欄が 4 つに足りないときは、その前の 4 つそろった `--clipping` を使う。この場合は SSP で測っていない（areka の裁量）。
+- **オプションの名前**（SSP に合わせた）: ASCII の大文字小文字を区別しない完全一致で比べる（`--Clipping` も `--clipping`）。描画メソッドの語の比べ方（大文字小文字を区別する）とは別である。
+- **入れ子の面**（areka の裁量）: ファイル名の欄がサーフェスの番号の element定義（入れ子の面）の `--clipping` は、切り抜かずに面を置き、`warn!` を 1 件出す。SSP はその数字をファイル名として読んで「存在していません」とするので、入れ子の面そのものが SSP に無く、測れる答えが無い。
+- **描画メソッドと外形**: 切り抜きは areka が描く画像の element定義のすべての描画メソッドに同じ規則で効く。切り抜いた絵は 1 枚の元画像として扱い、範囲を持たない重ね方（`reduce` など）は切り抜いた大きさの画像ファイルを置いたときと同じになる（SSP の面 13 に合う）。外形は切り抜いた絵が置かれる範囲で数える（画像の全体の大きさでは数えない）。この外形は SSP の `dump_surface` の絵が一定の大きさで測れなかったため、正典の読み（切り抜いた結果が 1 枚の元画像として X・Y に置かれる）から決めた（areka の裁量）。当たり判定はサーフェスの座標で直接書くので、`--clipping` で変えない。
+- **切り抜いた動く絵は動かす**（areka の裁量・正典と違う）: 正典の「アニメーション読み込みは無効」は、SSP のつくりで切り抜きの道を通ると動く絵として読まれない、という結果の説明と読む。areka の側に動く絵を切り抜けない理由は無い（動く絵のコマはどれもアトラスの 1 枚の絵で、切り抜きの計算をコマごとに当てられる）ので、`--clipping` の element定義が指す APNG・動く WebP は、どのコマも同じ矩形で切り抜き、元の動く絵と同じコマの順と待ち時間で動かす。矩形と重ならないコマは全透明のコマとして順と待ち時間を保つ。動く GIF は今までどおり 1 枚目だけを切り抜いて描く。同じ動く絵を指す切り抜き無しの element定義と、pattern定義の `import` は、今までどおり切り抜かずに全体を動かす。
+- **`surface.append*`ブレスの element定義の画像は焼く**（areka の裁量）: それまで焼く一覧は `surface*`ブレスの画像だけを入れていたので、`surface.append*`ブレスの `--clipping` は切り抜いた絵が作られず消え、`surface.append*`ブレスにだけ出る画像は描かれなかった。`surface.append*`ブレスの element定義の画像も焼く一覧に入れる。`surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は、今までどおり焼く一覧に入らない（残る穴）。
+- **`--alpha`・`--source`・`--scaling`ほか**: 原文を落とさず運ぶが、描画に映さない。`--clipping` とその 4 つの値のほかの欄（未知の名前・どのオプションの名前にも続かない欄を含む）は、シェルを読み込むたびにその element定義の行について `warn!` を 1 行 1 件出す。
+- 出典 spec: `element-clipping-option`（要件 1.3・2.3〜2.7・3.2・3.4〜3.6・4.1〜4.5・5.1〜5.3・6.1・6.2・7.1・8.3・SSP の測り 2026-12-03）。
 
 ### pattern定義の `import` 行（取り込む絵のコマを pattern定義の列へ広げる・正典は細部に沈黙）
 
