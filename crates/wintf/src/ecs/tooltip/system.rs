@@ -216,7 +216,9 @@ pub(crate) fn apply_with(world: &mut World, effects: Vec<Effect>, now: Instant, 
     let mut notices = Vec::new();
     for e in &effects {
         match *e {
-            Effect::ArmDeadline(at) => tick_wake::arm_deadline(wake_at(at, now)),
+            Effect::ArmDeadline(at) => {
+                tick_wake::arm_after(wake_at(at, now).saturating_duration_since(now))
+            }
             Effect::TurnStarted {
                 window,
                 range,

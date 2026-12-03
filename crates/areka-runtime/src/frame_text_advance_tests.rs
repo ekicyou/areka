@@ -1,7 +1,6 @@
 //! 文字の層を進める相と、文字の層に触る相の借りられない時の扱いと、次のフレームを起こす時刻。
 
 use std::sync::mpsc;
-use std::time::Duration;
 
 use areka_emo_text::actor::spawn_emo_text;
 use areka_sakura::{CueCommand, TalkCue};
@@ -11,7 +10,7 @@ use dola::{TimePoint, TimeSpan};
 use wintf::ecs::FrameTime;
 
 use super::super::source_text_test_support::{code_only, index_of};
-use super::scale_text::wake_after;
+use super::scale_text::wake_deadline;
 use super::test_support::{capture_logs, count_level, headless_wiring_with, zero_clock};
 use super::*;
 
@@ -158,18 +157,33 @@ fn a_skipped_advance_keeps_the_queue_and_applies_it_on_the_next_frame() {
 }
 
 #[test]
-fn wake_after_is_the_remaining_time_capped_at_one_hour() {
+fn wake_deadline_is_the_cue_time_capped_at_one_hour_after_the_frame() {
     assert_eq!(
-        wake_after(at_ms(1_250), at_ms(1_000)),
-        Some(Duration::from_millis(250))
+        wake_deadline(at_ms(1_250), at_ms(1_000)),
+        Some(at_ms(1_000) + ms(250))
     );
-    assert_eq!(wake_after(at_ms(1_000), at_ms(1_000)), None, "もう来ている");
-    assert_eq!(wake_after(at_ms(900), at_ms(1_000)), None);
     assert_eq!(
-        wake_after(at_ms(10_000_000), at_ms(0)),
-        Some(Duration::from_secs(3600)),
+        wake_deadline(at_ms(1_000), at_ms(1_000)),
+        None,
+        "もう来ている"
+    );
+    assert_eq!(wake_deadline(at_ms(900), at_ms(1_000)), None);
+    assert_eq!(
+        wake_deadline(at_ms(10_000_000), at_ms(0)),
+        Some(at_ms(0) + ms(3_600_000)),
         "遠い時刻は 1 時間で頭打ち"
     );
+}
+
+#[test]
+fn an_uncapped_wake_deadline_is_the_cue_time_itself() {
+    for (at, frame_now) in [
+        (at_ms(1_250), at_ms(1_000)),
+        (at_ms(1_001), at_ms(1_000)),
+        (at_ms(3_601_000), at_ms(1_000)),
+    ] {
+        assert_eq!(wake_deadline(at, frame_now), Some(at), "{at} / {frame_now}");
+    }
 }
 
 /// 本番の `frame_system` で、進める相は結線を取り出した直後・作業領域の同期より前に 1 つだけ在る。

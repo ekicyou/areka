@@ -39,8 +39,11 @@
 //!
 //! # 待ち時間（期限）
 //!
-//! 「◯ミリ秒後にもう一度見たい」という要求は [`arm_deadline`] で預ける。預かるのは
-//! **最も早い 1 つ**だけで、後から遅い時刻を入れても早い方が残る。[`take`] は期限が
+//! 「この時刻にもう一度見たい」という要求は預ける口が 2 つある。dola の時刻
+//! （`dola::TimePoint`）を持つ側は [`arm_deadline`] でその時刻をそのまま預け、dola と関係ない
+//! 側は [`arm_after`] で今からの長さを預ける（長さを時刻へ直すのは [`arm_after`] の中だけで、
+//! そこだけが `dola::now()` を読む）。預かるのは**最も早い 1 つ**だけで、後から遅い時刻を
+//! 入れても早い方が残る。[`take`] は渡された「今」（`dola::now()` の物差し）で期限が
 //! 到来していれば `deadline_due` を立てて期限を倒し、まだなら期限をそのまま残す。
 //!
 //! # 疑わしいときは回す
@@ -55,9 +58,10 @@
 //! 来ない）。したがって「ポインタ入力があった」の合図として過不足がない。
 
 use std::ops::{BitOr, BitOrAssign};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::time::Instant;
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use std::time::Duration;
+
+use dola::{TimePoint, TimeSpan};
 
 use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -172,7 +176,7 @@ impl WakeSnapshot {
 // ==================================================================== 実体
 
 /// 期限が預けられていないことを表す番兵。
-const NO_DEADLINE: u64 = u64::MAX;
+const NO_DEADLINE: i64 = i64::MAX;
 
 /// 旗と期限を持つ実体。
 ///
@@ -183,10 +187,8 @@ const NO_DEADLINE: u64 = u64::MAX;
 struct Wake {
     /// 立っている旗。
     bits: AtomicU32,
-    /// 預かっている最も早い期限（[`Wake::epoch`] からのナノ秒。[`NO_DEADLINE`] なら無し）。
-    deadline_nanos: AtomicU64,
-    /// 時刻をナノ秒へ直すときの基準点（初めて時刻を扱うときに 1 度だけ決まる）。
-    epoch: OnceLock<Instant>,
+    /// 預かっている最も早い期限（`TimePoint::as_ticks` の 100ns の値。[`NO_DEADLINE`] なら無し）。
+    deadline_ticks: AtomicI64,
 }
 
 impl Wake {
@@ -194,25 +196,8 @@ impl Wake {
     const fn new() -> Wake {
         Wake {
             bits: AtomicU32::new(0),
-            deadline_nanos: AtomicU64::new(NO_DEADLINE),
-            epoch: OnceLock::new(),
+            deadline_ticks: AtomicI64::new(NO_DEADLINE),
         }
-    }
-
-    /// 基準点（初回呼び出し時に確定する）。
-    fn epoch(&self) -> Instant {
-        *self.epoch.get_or_init(Instant::now)
-    }
-
-    /// 時刻を基準点からのナノ秒へ直す。
-    ///
-    /// 基準点より前の時刻は 0 に丸める（＝必ず「到来済み」側に倒れる）。桁があふれる
-    /// ほど遠い先の時刻は番兵の 1 つ手前で頭打ちにするので、[`NO_DEADLINE`] と
-    /// 取り違えることはない。
-    fn to_nanos(&self, at: Instant) -> u64 {
-        let elapsed = at.saturating_duration_since(self.epoch()).as_nanos();
-        let capped = elapsed.min(u128::from(NO_DEADLINE - 1));
-        capped as u64
     }
 
     /// 旗を立てる（原子的な OR・冪等・任意のスレッドから）。
@@ -224,9 +209,11 @@ impl Wake {
     }
 
     /// 期限を預ける。既に預かっている期限の方が早ければそちらを残す。
-    fn arm_deadline(&self, at: Instant) {
-        let nanos = self.to_nanos(at);
-        self.deadline_nanos.fetch_min(nanos, Ordering::AcqRel);
+    ///
+    /// 番兵の 1 つ手前で頭打ちにするので、[`NO_DEADLINE`] と取り違えることはない。
+    fn arm_deadline(&self, at: TimePoint) {
+        let ticks = at.as_ticks().min(NO_DEADLINE - 1);
+        self.deadline_ticks.fetch_min(ticks, Ordering::AcqRel);
     }
 
     /// 旗を読んで倒し、期限の到来を添えて返す。
@@ -234,14 +221,13 @@ impl Wake {
     /// 期限を倒すのは到来していたときだけで、しかも**読んだ値のままなら**倒す
     /// （`compare_exchange`）。読んでから倒すまでの隙間に、より早い期限が別スレッドから
     /// 預けられた場合、その期限は消えずに残る。
-    fn take(&self, now: Instant) -> WakeSnapshot {
+    fn take(&self, now: TimePoint) -> WakeSnapshot {
         let bits = self.bits.swap(0, Ordering::AcqRel);
 
-        let now_nanos = self.to_nanos(now);
-        let deadline = self.deadline_nanos.load(Ordering::Acquire);
-        let deadline_due = deadline != NO_DEADLINE && deadline <= now_nanos;
+        let deadline = self.deadline_ticks.load(Ordering::Acquire);
+        let deadline_due = deadline != NO_DEADLINE && deadline <= now.as_ticks();
         if deadline_due {
-            let _ = self.deadline_nanos.compare_exchange(
+            let _ = self.deadline_ticks.compare_exchange(
                 deadline,
                 NO_DEADLINE,
                 Ordering::AcqRel,
@@ -261,15 +247,25 @@ pub fn mark(bits: WakeBits) {
     GLOBAL.mark(bits);
 }
 
-/// 期限を預ける。最も早い 1 つだけが残る。
-pub fn arm_deadline(at: Instant) {
+/// 期限を dola の時刻で預ける。最も早い 1 つだけが残る。
+pub fn arm_deadline(at: TimePoint) {
     GLOBAL.arm_deadline(at);
+}
+
+/// 期限を今からの長さで預ける。最も早い 1 つだけが残る。
+pub fn arm_after(wait: Duration) {
+    GLOBAL.arm_deadline(deadline_after(dola::now(), wait));
+}
+
+/// `now` から `wait` 後の時刻。`TimeSpan` に収まらない長さは端で止まる。
+fn deadline_after(now: TimePoint, wait: Duration) -> TimePoint {
+    now + TimeSpan::try_from(wait).unwrap_or(TimeSpan::MAX)
 }
 
 /// 旗を読んで倒す。画面更新 1 回につき UI スレッドが 1 度だけ呼ぶ。
 ///
-/// 読み取りの後に立った旗は次の呼び出しで拾える。
-pub fn take(now: Instant) -> WakeSnapshot {
+/// 読み取りの後に立った旗は次の呼び出しで拾える。`now` は `dola::now()` の物差しの「今」。
+pub fn take(now: TimePoint) -> WakeSnapshot {
     GLOBAL.take(now)
 }
 
