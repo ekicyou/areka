@@ -8,7 +8,7 @@
 ## Project Description (Input)
 
 - **誰が困っているか**: areka の開発者と、areka 向けに SHIORI を書く第三者。areka には COM の `IShioriFactory`／`IShiori`／`IShioriHost`（`crates/shiori-abi/`）と、JSON-RPC 2.0 の紙の契約（`doc/shiori/fragments/_shared.toml` の封筒）が残っているが、どちらも本番の経路に現れない。読む人は「SHIORI4 は COM なのか C ABI なのか」「本体は SHIORI の DLL を同じプロセスに読むのか」を文書とコードから決められない。
-- **今どうなっているか**: 開発者は COM の原案を、OS を問わず C ABI で呼べる形（`ekicyou/shiori4`）に作り直し、`shiori4-api` と `shiori4-host-requests` で本番の v4 の道（別プロセスの helper）が着地した。一方で、COM の面・試験用の COM の DLL（`crates/shiori4-testdll/`）・同じプロセスに x64 の DLL を読む結線（`ShioriWiring::InProc` と `crates/areka-ghost/src/shiori_inproc.rs` の `InProcHost`）・その試験・JSON-RPC の封筒・`doc/COMPAT_ARCHITECTURE.md` §5 の「内部唯一 ABI＝`IShiori`（COM）」が残り、二重の正本になっている。`shiori-abi` は使っていない依存 `windows` の警告も 1 件出している。
+- **今どうなっているか**: 開発者は COM の原案を、OS を問わず C ABI で呼べる形（`ekicyou/shiori4`）に作り直し、`shiori4-api` と `shiori4-host-requests` で本番の v4 の道（別プロセスの helper）が着地した。一方で、COM の面・試験用の COM の DLL（`crates/shiori4-testdll/`）・同じプロセスに x64 の DLL を読む結線（`ShioriWiring::InProc` と `crates/areka-ghost/src/shiori_inproc.rs` の `InProcHost`）・その試験・JSON-RPC の封筒・`doc/COMPAT_ARCHITECTURE.md` §5 の「内部唯一 ABI＝`IShiori`（COM）」が残り、二重の正本になっている。`areka-ghost` の依存 `windows`（`Win32_System_Diagnostics_Debug`）と `windows-core` は、同じプロセスの道のためだけに入っている。
 - **何を変えるか**: COM の面と同じプロセスの道を消し、shiori4 の C ABI へ移り切る（開発者の決定 1）。消す試験が固めていたことは、試験用の v4 DLL と helper の道で固まっていることを確かめてから消す。JSON-RPC の封筒をやめて「v4 のペイロード＝SHIORI/3.0 のヘッダ部分（正本は shiori4）」へ書き換える（決定 2）。目録（446 項目）は ukadoc-survey が読むので残す。同じプロセスで SHIORI を動かす道は、設定の項目も選ぶ道も作らない（決定 3）。COMPAT §5 と、今の作りを述べる文書と注記を C ABI の SHIORI4 にそろえる。詳細は `brief.md`。
 
 ## Introduction
@@ -23,12 +23,12 @@
 | 同じプロセスの道の試験（約 2,000 行） | `areka-ghost` に在る | 固めていたことを残る道へ引き継いでから消す |
 | `_shared.toml` の封筒 | JSON-RPC 2.0・`IShiori`／`IShioriHost` への写し | v4 のペイロード＝SHIORI/3.0 のヘッダ部分（正本は shiori4） |
 | COMPAT §5 | 内部唯一 ABI＝`IShiori`（COM・HSTRING/UTF-16）・in-proc COM 直結 | SHIORI4 は shiori4 の C ABI・実体はどの版でも別プロセスの helper |
-| `shiori-abi` の「unused dependency `windows`」の警告 | 1 件 | 0 件 |
+| 同じプロセスの道のためだけの依存（`areka-ghost` の `windows`・`windows-core`） | 在る | 無い（撤去で使われなくなった依存を外し、新しい警告を出さない） |
 
 ### 具体例
 
 1. 第三者が「areka 向けの SHIORI を書きたい」と COMPAT §5 を読む → 今は「`IShiori` を COM で実装せよ」と読めるが、本 spec の後は「shiori4 の C ABI の DLL を書く。areka はそれを別プロセスの helper で読む」と読める。
-2. 開発者が `cargo check --workspace --all-targets` を打つ → 今は `shiori-abi` の使っていない依存 `windows` の警告が 1 件出るが、本 spec の後は出ず、新しい警告も出ない。
+2. 開発者が `cargo check --workspace --all-targets` を打つ → 本 spec の前も後も警告は 0 件（`shiori-abi` の `windows` の警告は 11-21 に消えている）。撤去で使われなくなる `areka-ghost` の `windows`・`windows-core` も外すので、新しい警告は出ない。
 3. ゴーストの起動〜挨拶〜終了の試験 → 今は x64 の COM の DLL を本体と同じプロセスに読む道（`inproc_e2e_test.rs`）と、試験用の v4 DLL を helper で読む道（`shiori4_helper_e2e_test.rs`）の 2 本立て。本 spec の後は helper の道だけが DLL の境目を越えて固め、境目に依らないこと（挨拶の台本が演出の列へどう写るか）は差し替え口の試験が固める。
 
 ### 今ある土台
@@ -36,7 +36,7 @@
 - **残る本番の道**: `ShioriWiring::Helper`（`crates/areka-ghost/src/runtime.rs`）→ `real_connect`（`crates/areka-ghost/src/shiori_wiring.rs`）→ 別プロセスの helper。受け側（`shiori4-host-requests`）は `Helper` の腕にだけつながり、`InProc` にはつながっていない。
 - **残る試験の道**: 差し替え口 `ShioriWiring::Custom`（spine の S1〜S7・`real_pasta_test.rs`・`snapshot_capture_test.rs`）。試験用の v4 DLL `crates/areka-shiori-testdll-v4/` と、それを実際の helper で読む `crates/areka-ghost/tests/ghost/shiori4_helper_e2e_test.rs`・`shiori4_host_sink_e2e_test.rs`。helper の中身を試験のプロセスで回す `crates/areka-shiori-client/tests/v4_inproc.rs`（`shiori4-api` の持ち物）。
 - **消すもの**: `crates/shiori-abi/`・`crates/shiori4-testdll/`・`crates/areka-ghost/src/shiori_inproc.rs` とその単体試験 4 ファイル・`runtime_tests.rs` の InProc の統合試験・`crates/areka-ghost/tests/ghost/{inproc_e2e_test,inproc_fixture}.rs`。
-- **目録を読む道具**: `crates/ukadoc-survey`（`doc/shiori/fragments/` の `events/`・`resources/` を読む。封筒を読むコードは無い）。`doc/shiori/fragments/` と `doc/COMPAT_ARCHITECTURE.md` の名前は `crates/log-capture-kit/tests/doc_tree_guard_test.rs` が改名しない例外として守っている。
+- **目録を読むコード**: 無い。`doc/shiori/fragments/` の封筒も目録（`events/`・`resources/`）も、リポジトリのコードは読まない（`crates/ukadoc-survey` の入力は `doc/ukadoc-coverage/catalog.toml` と台帳で、`evidence/resolve.rs` は説明文で名を挙げるだけ）。`doc/shiori/fragments/` と `doc/COMPAT_ARCHITECTURE.md` の名前は `crates/log-capture-kit/tests/doc_tree_guard_test.rs` が改名しない例外として守っている。
 
 ## Boundary Context
 
@@ -72,7 +72,7 @@
 1. The areka shall ワークスペースに `shiori-abi` と `shiori4-testdll` の 2 つのクレートを持たない（フォルダごと無く、どのクレートの依存にも試験の依存にも現れない）。
 2. The areka shall 依存の固定（`Cargo.lock`）と第三者の告知（`THIRD-PARTY-NOTICES.md`）に、その 2 つのクレートの項を持たない。
 3. The areka shall `IShioriFactory`・`IShiori`・`IShioriHost` の定義と実装（`InProcHost` を含む）を、本番のコードにも試験のコードにも持たない（`crates/pilot/` の先進坑の写しの扱いは議題 2・3）。
-4. When 撤去の後にワークスペース全体を全ターゲットで検査したとき, the areka shall `shiori-abi` の「unused dependency `windows`」の警告を出さない。
+4. When 撤去の後にワークスペース全体を全ターゲットで検査したとき, the areka shall 撤去の前に無かった警告（未使用の依存の警告を含む）を出さない。
 5. If 撤去によって使われなくなった依存（COM の面と同じプロセスでの DLL の読み込みのためだけに入っていた依存）が残るとき, the areka shall それを外し、撤去の前に無かった警告を検査・lint のどちらにも出さない。
 6. The areka shall workspace の `Cargo.toml`（members は `crates/*`）を、クレートを消すために書き換えない。
 
@@ -124,7 +124,7 @@
 2. The SHIORI の契約の文書 shall v4 のペイロードと host-protocol の細部を写さず、shiori4 の文書を名前で指す。
 3. The SHIORI の契約の文書 shall `[meta]` のうち COM の面と UTF-16（HSTRING）を内部の表現とする記述を、v4（UTF-8）と食い違わない記述にする。**【仮定】** `[meta]` も直す（議題 5）。
 4. The SHIORI の契約の文書 shall イベントと資源の目録（446 項目・`events/`・`resources/`）・`[mapping]`・`[reserved_headers]`・`silence_ruling` の中身と、`_manifest.toml` の並びを変えない。
-5. When 撤去の後に ukadoc-survey が目録を読むとき, the ukadoc-survey shall 撤去の前と同じ結果を出す。
+5. When 撤去の後に ukadoc-survey を回したとき, the ukadoc-survey shall 撤去の前と同じ結果を出す（ukadoc-survey は `doc/shiori/fragments/` を読まないので、その入力の `doc/ukadoc-coverage/` に触らないことで満たす）。
 6. The SHIORI の契約の文書 shall `doc/shiori/fragments/` のフォルダの名前とファイルの名前を変えない。
 
 ### Requirement 6: COMPAT §5 を C ABI の SHIORI4 で書き直す
