@@ -290,12 +290,12 @@ fn select_faces_rejects_non_balloon_faces() {
 /// いずれか 1 段でも満たさなければ面でない。
 #[test]
 fn face_id_of_is_strict_three_stage_predicate() {
-    assert_eq!(face_id_of("balloons", "balloons0.png"), Some(0));
-    assert_eq!(face_id_of("balloons", "balloons12.png"), Some(12));
-    assert_eq!(face_id_of("balloonk", "balloonk1.png"), Some(1));
+    assert_eq!(face_id_of("balloons", "balloons0.png"), Some((0, 0)));
+    assert_eq!(face_id_of("balloons", "balloons12.png"), Some((12, 0)));
+    assert_eq!(face_id_of("balloonk", "balloonk1.png"), Some((1, 0)));
     assert_eq!(
         face_id_of("balloonp0def", "BalloonP0Def3.PNG"),
-        Some(3),
+        Some((3, 0)),
         "大小無視で判定する"
     );
     assert_eq!(
@@ -315,6 +315,87 @@ fn face_id_of_is_strict_three_stage_predicate() {
         None,
         "符号付きは全数字でない"
     );
+}
+
+#[test]
+fn face_id_of_reports_extension_index() {
+    assert_eq!(face_id_of("balloons", "balloons0.webp"), Some((0, 1)));
+    assert_eq!(face_id_of("balloons", "BALLOONS7.WEBP"), Some((7, 1)));
+    assert_eq!(
+        face_id_of("balloons", "balloons0.gif"),
+        None,
+        "一覧外の拡張子"
+    );
+}
+
+#[test]
+fn select_faces_accepts_webp_only_face() {
+    assert_eq!(
+        selected(&["balloons0.webp"], 0),
+        vec![(
+            0,
+            "balloons".to_string(),
+            ChainTier::Own,
+            "balloons0.webp".to_string()
+        )]
+    );
+    assert_eq!(
+        selected(&["BALLOONS0.WEBP"], 0),
+        vec![(
+            0,
+            "balloons".to_string(),
+            ChainTier::Own,
+            "BALLOONS0.WEBP".to_string()
+        )]
+    );
+}
+
+#[test]
+fn select_faces_prefers_png_over_webp_in_either_order() {
+    for names in [
+        ["balloons0.png", "BALLOONS0.WEBP"],
+        ["BALLOONS0.WEBP", "balloons0.png"],
+    ] {
+        let faces = selected(&names, 0);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].3, "balloons0.png");
+    }
+}
+
+#[test]
+fn select_faces_prefers_earlier_prefix_over_extension_order() {
+    for names in [
+        ["balloonk0.webp", "balloons0.png"],
+        ["balloons0.png", "balloonk0.webp"],
+    ] {
+        let faces = selected(&names, 1);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].1, "balloonk");
+        assert_eq!(faces[0].3, "balloonk0.webp");
+    }
+}
+
+#[test]
+fn select_faces_takes_smallest_name_for_same_extension_case_difference() {
+    for names in [
+        ["balloons0.WEBP", "balloons0.webp"],
+        ["balloons0.webp", "balloons0.WEBP"],
+    ] {
+        let faces = selected(&names, 0);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].3, "balloons0.WEBP");
+    }
+}
+
+#[test]
+fn select_faces_ignores_extensions_outside_the_list() {
+    assert!(selected(&["balloons0.gif", "balloons0.jpg", "balloons0.webp.bak"], 0).is_empty());
+}
+
+#[test]
+fn override_file_name_for_webp_face_is_prefix_id_s_txt() {
+    let faces = select_faces(&["balloons3.webp"], &prefix_chain(&BALLOON_FAMILY, 0));
+    assert_eq!(faces[0].override_file_name(), "balloons3s.txt");
 }
 
 /// 決定論: 戻りは surface id **昇順**であり、入力（ディレクトリ
