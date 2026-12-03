@@ -67,3 +67,15 @@ fn log_maps_the_level_to_one_record_on_the_shiori4_host_target() {
         );
     }
 }
+
+#[test]
+fn shiori_response_converts_to_the_answer_with_the_same_status_and_body() {
+    let answer = super::HostAnswer::from(protocol::getproperty_response(Some("Name")));
+
+    assert_eq!(answer.status, 200);
+    assert!(answer.body.contains("Name"), "{}", answer.body);
+    assert_eq!(
+        super::HostAnswer::from(protocol::getproperty_response(None)).status,
+        204
+    );
+}

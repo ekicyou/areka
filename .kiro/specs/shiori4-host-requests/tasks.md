@@ -16,7 +16,7 @@
   - _Dispatch: mechanical — 設計が席の形と書く位置を与えている_
   - _Requirements: 9.2, 11.4, 13.3_
 
-- [ ] 1.2 (P) SHIORI からの依頼の語と log の写しを公開する
+- [x] 1.2 (P) SHIORI からの依頼の語と log の写しを公開する
   - 上流の v4 の語（ヘッダの解析・定数・問い合わせの答えの組み立て）を `areka-shiori-client` から `host_protocol` の名で公開し直す
   - 受け側の既定の log の段階の写し（error・warn・info・debug）を関数に出して公開し、既定の受け側はそれを呼ぶ（動きは今のまま）
   - SHIORI の応答の値から受け側の答えの値へ写す変換を足す

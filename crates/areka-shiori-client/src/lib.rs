@@ -53,7 +53,7 @@ pub use charset::{Charset, CharsetNegotiator, CharsetPolicy, LabelError};
 pub use client::{Shiori3Client, map_get_reply};
 pub use error::{HandshakeError, RequestError, ShioriError, SpawnError};
 pub use host_inbox::{HostInbox, INBOX_STOP_TIMEOUT};
-pub use host_sink::{HostAnswer, HostRequestSink, RejectingHostSink};
+pub use host_sink::{HostAnswer, HostRequestSink, RejectingHostSink, log_to_tracing};
 pub use lifecycle::{HelperLifecycle, HelperStatus, ShutdownError};
 pub use parent_window::{ParentMessageWindow, SendError, WindowCreationError};
 pub use process_host::{
@@ -64,4 +64,5 @@ pub use shiori2::{ShioriVersion, VersionVerdict};
 pub use shiori3::{
     EncodedRequest, Method, ParsedResponse, ShioriRequest, build_request, parse_response,
 };
+pub use shiori4_host::protocol as host_protocol;
 pub use terminator::HelperTerminator;
