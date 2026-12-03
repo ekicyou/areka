@@ -8,8 +8,9 @@ use std::path::Path;
 
 use shiori4::protocol::{HEADER_VALUE, HeaderWriter, Headers, getproperty_request};
 use shiori4::{
-    Adapter, Ghost, SHIORI_500_INTERNAL_SERVER_ERROR, SHIORI_ABI_VERSION, SHIORI_ABI_VERSION_3,
-    SHIORI_LOG_ERROR, SHIORI_LOG_INFO, ShioriApi, ShioriHostHandle, ShioriResponse, ShioriStatus,
+    Adapter, Ghost, SHIORI_204_NO_CONTENT, SHIORI_500_INTERNAL_SERVER_ERROR, SHIORI_ABI_VERSION,
+    SHIORI_ABI_VERSION_3, SHIORI_LOG_ERROR, SHIORI_LOG_INFO, ShioriApi, ShioriHostHandle,
+    ShioriResponse, ShioriStatus,
 };
 
 mod locate;
@@ -194,6 +195,17 @@ impl Ghost for TestGhost {
             }
             _ => ShioriResponse::no_content(),
         }
+    }
+
+    fn notify(&mut self, req: &str) -> ShioriStatus {
+        if let Some(host) = &self.host {
+            let id = Headers::parse(req).id().unwrap_or("").to_owned();
+            host.log(
+                SHIORI_LOG_INFO,
+                &format!("shiori_v4: notify {id} dir={}", self.dir),
+            );
+        }
+        SHIORI_204_NO_CONTENT
     }
 }
 

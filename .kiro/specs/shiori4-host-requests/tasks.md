@@ -218,7 +218,7 @@
   - _Dispatch: standard — 殻と運行表をまたぐ結合の試験_
   - _Requirements: 10.2, 10.3, 10.4, 13.2, 13.5_
 
-- [ ] 7.4 本物の helper と試験用 v4 DLL を通す E2E 試験を作る
+- [x] 7.4 本物の helper と試験用 v4 DLL を通す E2E 試験を作る
   - `crates/areka-ghost/tests/ghost/` に新しい試験ファイルを置き、`tests/ghost.rs` に登録する
   - 試験用 DLL の問い合わせで `getproperty`／`setproperty` を読み書きし、書いた値が本体の読み口から読める
   - `Tag` 付きの SEND を post → 再生の開始が出る → DLL が受けた `OnHostComplete` のヘッダ（log へ写したもの）に `Tag`・`Status: 200`・`Reference1: completed` と `SenderType: internal` が在る
@@ -260,3 +260,4 @@
 - 受け側は `crates/areka-ghost/src/host_request_sink.rs` の `GhostHostSink`（`SylphyaReader`・`AskerContext`・`Kvs`・`Mutex<Option<Sender<KanadeMsg>>>`）。本番の鍵の表では名前での書きがファイルへ届かないので `Withheld`・`Failed(Persist)` は写しの関数 `write_answer` で確かめる。`host_request_*` の 4 つは design の Monitoring の表に無いので完了時に足す。
 - `areka-ghost` の `--test ghost` の shiori4 の e2e は、i686 の helper・x64 の helper（`--target x86_64-pc-windows-msvc`）・i686 の試験用 v4 DLL を先に建てる。SHIORI の読み直しとゴーストの切り替えは GhostRuntime を降ろして起こし直し、`spawn_kanade_translating` が `State::initial()` を作る（`areka-session` の `ghost_switch_reload_tests` で固定）。
 - 試験用 v4 DLL は `OnHostComplete` を受けると全ヘッダを `Name: value` を ` | ` でつないだ info の 1 行（`shiori_v4: host complete ...`）で log へ写す。x64 の `areka-shiori-host` の試験は旧の試験用 DLL（`cargo build -p areka-shiori-testdll`）を先に建てる。
+- 試験用 v4 DLL は NOTIFY を `notify` で受けて `shiori_v4: notify <ID> dir=<dir>` を log へ残す（終了の `OnClose` NOTIFY の到着を E2E が見るため）。`areka-shiori-client` の `helper_env_e2e` は i686 の旧の試験用 DLL（`cargo build -p areka-shiori-testdll --target i686-pc-windows-msvc`）が先に要る。

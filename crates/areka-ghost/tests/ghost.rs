@@ -45,3 +45,6 @@ mod shiori4_fixture;
 // `shiori4_helper_e2e_test`（実際の helper のプロセスと試験用の v4 DLL を `real_connect` で結ぶ e2e）。
 #[path = "ghost/shiori4_helper_e2e_test.rs"]
 mod shiori4_helper_e2e_test;
+// `shiori4_host_sink_e2e_test`（本番の結線の受け側を通す、問い合わせ・post・`OnHostComplete` の e2e）。
+#[path = "ghost/shiori4_host_sink_e2e_test.rs"]
+mod shiori4_host_sink_e2e_test;
