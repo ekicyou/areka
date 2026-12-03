@@ -157,3 +157,19 @@ surfaces = shell.surfaces.clone()            // [0, n)
 1. 直し方は **案 A**。記録の持ち主（atlas）・target・文言・黙らせ方を変えない。§8 の 2・5 と §7 の Research Needed は設計の段で決める。
 2. 見出しは頭の `surface` と `surface.append` の別だけを直す。記述子の綴り（原文との違い・`surface10,surface11`・64 字）は範囲外。
 3. 決めは spec の文書にだけ残し、`doc/COMPAT_ARCHITECTURE.md` §8 には書かない（見出しの形は正典に関わらない）。
+
+## 10. 設計の段の調べと決め（2026-12-04・`/kiro-spec-design -y`）
+
+- **発見の種別**: light（既存の部品の拡張・外の依存なし）。使ったスキル・規則: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、steering の `structure.md`（兄弟のテストファイル・1 ファイル 1,000 行以下）、CLAUDE.md の `## Comments`（公開の項の `///` は日本語の 1 行目）。
+- **コードの確かめ（HEAD `c759232e`）**: §2 の事実はそのまま。`SurfaceSet {` の字面は 22 か所・18 ファイルで変わらず。`build_shell_target`（テストの核）は `LoadRecords::Emit` で記録を出すので、present の通しのテストで焼く段の記録を捕まえられる（present の dev-dependencies に `log-capture-kit` がある）。
+- **§7 Research Needed 1（同じウェーブ）**: `multi-ghost-runtime` のブランチ `claude/kiro-start-multi-ghost-runtime-b18f57`（`d85f3a97`・brief・requirements・research まで・design は無い）の文書に出る `.rs` を全部挙げ、本 spec の触る 22 ファイル（製品 4・空の範囲の書き足し 16・新しいテスト 2）と突き合わせた。**重なりは 0**（相手に emo 系の crate・`measure_first_frame_tests.rs`・`balloon_background_tests.rs` は無い。相手の `balloon.rs` は areka-input のもの）。並走中に相手が広がりうるので、タスクの段と実装の前に測り直す。
+- **§7 Research Needed 2（空の範囲の書き方）**: 字面に `appends: 0..0` を書く。組み立ての関数は公開の入口を増やし、既存のテストの助け手（atlas の `set()` ほか）と役が重なるので足さない（討議の OQ2）。
+- **§7 Research Needed 3（複数の組）**: 範囲は組ごとの項なので、`clip_uses` は組 `set` の面の番号をその組の `appends` とだけ比べる。テストで固める（設計の Testing Strategy 2）。
+- **§8 の 2（項の形）**: A-1 `appends: Range<usize>`。A-2 は「append の後ろに面を置かない」という並びの隠れた約束を呼び手に課し、今の並び（土台の画像の面が append の後ろ）と合わない。A-3 は見出しのためだけの区別を、面を数える全部の部品へ広げる（append の面は焼き方・採番・束縛で `surface*` の面と違わない）。`areka-parsers` の `Surface` に印を足す形は、読み込みの段が `Surface` と `SurfaceAppend` を型で分けているので重複になり、範囲外でもある。
+- **§8 の 5（テストの置き場）**: atlas の `clip_tests.rs` に 3 本（見出しの頭・組ごとの範囲・記録）、present の `shell_target_append_bake_tests.rs` に `parse` からの通し 1 本。present の 1 本は `build_core` が入れる範囲の値を固める唯一の檻。
+
+### 合成（synthesis）
+
+- **一般化**: 見出しの頭の選びは「面がどのブレスの種類から来たか」の一般の問いだが、今の要件が要るのは `surface` と `surface.append` の 2 つだけ。範囲の項はこの 2 つを表すのに足り、種類を列挙する型は作らない。
+- **作るか採るか**: 標準の `std::ops::Range<usize>` を使う。新しい型・外のクレートは足さない。
+- **簡単にする**: 新しい部品・入口・関数は作らない。`heading` に頭の引数を 1 つ足し、`clip_uses` に比べを 1 つ足すだけ。`append_views`・`Records`・`BakeResult`・入口 3 つは触らない。
