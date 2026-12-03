@@ -300,24 +300,3 @@ fn overlap_warns_once_per_descriptor_with_the_count() {
         "{logs}"
     );
 }
-
-/// 同じ子を指す element定義が多くても、（子, 親）の組ごとに 1 度だけたどる。面 0 が面 1 を 1,000 行で
-/// 置き、面 1 … 200 が鎖になる（循環は無い）。報告は空で、`reaches` を呼ぶのは組の数の 200 回（行ごとに
-/// たどり直すと 1,199 回）。鎖そのものの深さの 2 乗は未解決。
-#[test]
-fn nest_report_walks_each_child_parent_pair_once() {
-    let mut text = String::from("charset,UTF-8\nsurface0\n{\n");
-    text.push_str(&rows(1_000, "element", ",overlay,1,0,0"));
-    text.push_str("}\n");
-    for i in 1..200 {
-        text.push_str(&format!(
-            "surface{i}\n{{\nelement0,overlay,{},0,0\n}}\n",
-            i + 1
-        ));
-    }
-    text.push_str("surface200\n{\ncollision0,0,0,1,1,A\n}\n");
-    let world = EmoWorld::build(&parse(&text));
-    crate::nesting::REACHES_CALLS.with(|n| n.set(0));
-    assert!(world.nest_report().issues.is_empty());
-    assert_eq!(crate::nesting::REACHES_CALLS.with(|n| n.get()), 200);
-}

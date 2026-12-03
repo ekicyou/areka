@@ -5,29 +5,28 @@
 //! [`element_kind`] 1 関数だけで、畳み込み（[`crate::fold`]）と焼く前の除外（下流の
 //! `shell_target`）が同じ関数を呼ぶ。
 //!
-//! 記録は出さない（広がりの予算が尽きたときの `error!` だけは出す）。事実を値で返し、記録は
-//! fs を触る入口が読み込み 1 回につき 1 度だけ出す。
+//! 記録は出さない。事実を値で返し、記録は fs を触る入口が読み込み 1 回につき 1 度だけ出す。
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use areka_parsers::shell::{Animation, ElementPath, Interval, Pattern};
 
 use crate::bind::BindSet;
 use crate::bind_steps::BindStep;
-use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
+use crate::budget::{VISIT_BUDGET, surface_rows};
 use crate::import::{ImportKey, ImportRest};
 use crate::method::is_implemented_name;
 use crate::pattern::{ImportFrame, PatternState};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::plan::is_bind_interval;
-use crate::world::{EmoWorld, Records};
+use crate::world::EmoWorld;
 
 #[path = "nesting_step.rs"]
 mod step;
 pub use step::NestEdge;
 #[path = "nesting_scc.rs"]
-#[allow(dead_code)]
 mod scc;
+pub(crate) use scc::cycle_classes;
 
 /// element定義が置くもの。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -385,7 +384,7 @@ pub enum NestIssue {
     },
 }
 
-/// 無い番号と循環の報告（面の表から 1 度作る・記録は出さない。広がりの予算が尽きたときの `error!` だけ出す）。
+/// 無い番号と循環の報告（面の表から 1 度作る・記録は出さない）。
 ///
 /// 並びは親の番号の昇順 → element定義の番号の昇順。同じ番号の element定義が複数あるときは
 /// 書いた順（`SurfaceMaster.elements` の並び＝畳み込みの安定ソートのまま）。
@@ -401,17 +400,8 @@ impl NestReport {
     /// （[`pattern_edge`]・7 語と `move` を除く）。着せ替えの有効・無効や
     /// 描画メソッドが動くかには依らない（どの一番上から見ても切られうる辺を全部挙げる）。
     pub(crate) fn from_world(world: &EmoWorld) -> NestReport {
-        Self::from_world_limited(world, VISIT_BUDGET)
-    }
-
-    /// [`NestReport::from_world`] の中身。`limit` は [`reaches`] 1 回の予算（本番は [`VISIT_BUDGET`]・テストは
-    /// 小さな数）。予算が尽きた `error!` は報告 1 つにつき 1 度だけ。
-    pub(crate) fn from_world_limited(world: &EmoWorld, limit: usize) -> NestReport {
         let edges = nest_edges(world);
-        let mut reported = false;
-        // 同じ（子, 親）の組は答えが同じなので 1 度だけたどる（同じ子を指す element定義の数だけたどり直さない）。
-        let mut cycles: HashMap<(u32, u32), bool> = HashMap::new();
-
+        let cycles = scc::cycle_classes(&edges);
         let mut issues = Vec::new();
         for &id in edges.keys() {
             let Some(master) = world.surface(id) else {
@@ -432,10 +422,7 @@ impl NestReport {
                         continue;
                     }
                 };
-                let cycle = *cycles
-                    .entry((child, id))
-                    .or_insert_with(|| reaches(&edges, child, id, limit, &mut reported));
-                if cycle {
+                if cycles.closes(id, child) {
                     issues.push(NestIssue::Cycle {
                         surface: id,
                         element: e.layer,
@@ -479,55 +466,6 @@ pub(crate) fn pattern_edge(p: &Pattern) -> Option<u32> {
         return None;
     }
     u32::try_from(p.surface_id).ok()
-}
-
-/// `from` から辺をたどって `to` へ着けるか（`from == to` も着いたに数える）。`limit` は呼び出し 1 回の
-/// 広がりの予算（本番は [`VISIT_BUDGET`]）。取り出した面を `from` の他は「1 ＋その面から出る辺の数」ずつ
-/// 数え（なめる辺も仕事 と同じ型）、断られた面は開かない（尽きたら残りの辺は循環として報告しない・
-/// 合成の祖先の確かめが循環を止める）。着いたかは取り出したときに数える前に見る（`to` は開かない）。尽きた `error!` は `reported` が偽のときだけ出し、出したら真にする
-/// （呼び手は表 1 つのあいだ同じ印を渡す＝組の数だけ出さない）。
-// ponytail: 呼び手は（子, 親）の組ごとに 1 度呼び、1 回は予算いっぱいまでなめる（組の数 × 予算）。読み込み 1 回だけなので、遅ければ強連結成分で 1 度に引く。
-pub(crate) fn reaches(
-    edges: &BTreeMap<u32, Vec<u32>>,
-    from: u32,
-    to: u32,
-    limit: usize,
-    reported: &mut bool,
-) -> bool {
-    #[cfg(test)]
-    REACHES_CALLS.with(|n| n.set(n.get() + 1));
-    let records = if *reported {
-        Records::Quiet
-    } else {
-        Records::Emit
-    };
-    let mut budget = Budget::with_records(limit, records);
-    let mut seen = BTreeSet::from([from]);
-    let mut stack = vec![from];
-    while let Some(s) = stack.pop() {
-        // 着いたかは入る前に見る（`to` は開かないので、どの予算にも収まらない面でも循環を取りこぼさない）。
-        if s == to {
-            return true;
-        }
-        let out = edges.get(&s).map_or(&[][..], Vec::as_slice);
-        if s != from && !budget.enter(out.len(), "reaches", from) {
-            // その面を開かないだけ（積んだ残りは開かずに `to` かだけ見る）。
-            *reported = true;
-            continue;
-        }
-        for &next in out {
-            if seen.insert(next) {
-                stack.push(next);
-            }
-        }
-    }
-    false
-}
-
-#[cfg(test)]
-thread_local! {
-    /// テストの数え口: この糸で [`reaches`] を呼んだ回数（覚えを外すと増えるのを見る・振る舞いは変えない）。
-    pub(crate) static REACHES_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
