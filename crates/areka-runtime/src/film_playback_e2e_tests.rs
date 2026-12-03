@@ -3,7 +3,7 @@
 //! 検体は `areka-emo-compose/tests/fixtures/animated-playback/`（中身は同じフォルダの README）。
 //! 決め手の画素は写し元 `areka-emo-atlas/src/testdata/animated/README.md` の表が正本:
 //! `rgb.apng`・`rgb.webp` は (7,7) が 0 番は赤・1 番は青（α が無いので左半分の白は使わない）、
-//! `alpha.webp` は 0 番が (2,2) 赤・(7,7) 透明、2 番が (2,2) 青 (0,0,254)・(7,7) 緑 (0,254,0)。
+//! `alpha.webp` は 0 番が (2,2) 赤・(7,7) 透明、2 番が (2,2) 青 (0,0,255)・(7,7) 緑 (0,255,0)。
 //! 1 番（待ち時間 0）は出ない。
 //!
 //! seriko は本物のアクター（時計つきの起動）。合図の時刻は注入の時計、刻みの時刻は注入の値で、
@@ -43,9 +43,7 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 const GRAY: [u8; 4] = [128, 128, 128, 255];
 const CLEAR: [u8; 4] = [0, 0, 0, 0];
-/// `alpha.webp` の重ねるコマの色（`image-webp` の丸めで 255 → 254・README）。
-const BLUE_254: [u8; 4] = [0, 0, 254, 255];
-const GREEN_254: [u8; 4] = [0, 254, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
 
 fn fixture(sub: &str) -> PathBuf {
     crate::source_text_test_support::crate_path(
@@ -121,7 +119,7 @@ fn two_color_frame(p: [u8; 4]) -> u32 {
 fn alpha_frame(p22: [u8; 4], p77: [u8; 4], under: [u8; 4]) -> u32 {
     match (p22, p77) {
         (RED, p) if p == under => 0,
-        (BLUE_254, GREEN_254) => 2,
+        (BLUE, GREEN) => 2,
         other => panic!("alpha.webp の 0 番・2 番のどちらでもない（1 番は出ない）: {other:?}"),
     }
 }
