@@ -38,6 +38,7 @@ impl LoopRuntime {
         // 新しい面での負の番号は改めて 1 回 warn! する。
         self.warned_negative
             .retain(|(s, sl, _)| !(s == scope && *sl == slot));
+        self.entered_faces.insert((scope.clone(), slot));
     }
 
     /// シェルの表の差し替え。

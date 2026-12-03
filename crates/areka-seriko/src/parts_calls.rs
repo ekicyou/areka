@@ -12,8 +12,9 @@ use areka_emo_compose::{PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::{ClockKey, Label, PartAnim, PartClocks, progress, unwrite, write_always};
+use super::{ClockKey, Label, PartAnim, PartClocks, progress, push_part, unwrite, write_always};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
+use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::table::{FrameAct, LoopAnimation, LoopTrigger};
 use crate::timeline::{LoopRng, elapsed_since};
@@ -27,7 +28,27 @@ struct PartPlays<'a> {
     part: PartKey,
     scope: &'a ActorKey,
     slot: Slot,
+    anims: &'a [LoopAnimation],
+    history: &'a mut CellHistory,
     started: Vec<u32>,
+}
+
+impl PartPlays<'_> {
+    /// 欄 `animation` の今の時計を時刻 `at` で置き換えた・外した控えを足す。
+    fn record(&mut self, animation: u32, at: TimePoint) {
+        let key = (self.part, animation);
+        let always = self
+            .anims
+            .iter()
+            .any(|a| a.id == animation && matches!(a.trigger, LoopTrigger::Always { .. }));
+        push_part(
+            self.history,
+            key,
+            always,
+            self.clocks.get(&key).copied(),
+            at,
+        );
+    }
 }
 
 impl CallPlays for PartPlays<'_> {
@@ -50,6 +71,7 @@ impl CallPlays for PartPlays<'_> {
     }
 
     fn start(&mut self, animation: u32, at: TimePoint) {
+        self.record(animation, at);
         let key = (self.part, animation);
         self.clocks.insert(
             key,
@@ -70,7 +92,8 @@ impl CallPlays for PartPlays<'_> {
         );
     }
 
-    fn stop(&mut self, animation: u32, always: bool, _at: TimePoint) {
+    fn stop(&mut self, animation: u32, always: bool, at: TimePoint) {
+        self.record(animation, at);
         let key = (self.part, animation);
         self.clocks.remove(&key);
         unwrite(self.pattern, self.part, animation);
@@ -97,7 +120,8 @@ impl CallPlays for PartPlays<'_> {
 }
 
 /// 部品 `part` の働きのコマを `now` まで当てる。結果と、呼び出しで始まった animation の番号を返す。
-/// 働きのコマを持たない部品は何もしない（当てるものが無い・当て終えた印も付けない）。
+/// 働きのコマを持たない部品は何もしない（当てるものが無い・当て終えた印も付けない）。始め・止めは
+/// `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_part_calls(
     clocks: &mut BTreeMap<ClockKey, PartAnim>,
@@ -109,6 +133,7 @@ pub(super) fn run_part_calls(
     anims: &[LoopAnimation],
     now: TimePoint,
     pick: &mut LoopRng,
+    history: &mut CellHistory,
 ) -> (CallOutcome, Vec<u32>) {
     let acts = |a: &LoopAnimation| {
         a.frames
@@ -125,6 +150,8 @@ pub(super) fn run_part_calls(
         part,
         scope,
         slot,
+        anims,
+        history,
         started: Vec::new(),
     };
     let outcome = run_calls(
@@ -148,6 +175,7 @@ pub(super) fn place(
     part: PartKey,
     anim: &LoopAnimation,
     now: TimePoint,
+    history: &mut CellHistory,
 ) {
     let LoopTrigger::Always { period, laps } = anim.trigger else {
         progress(
@@ -159,6 +187,7 @@ pub(super) fn place(
             part,
             anim,
             now,
+            history,
         );
         return;
     };

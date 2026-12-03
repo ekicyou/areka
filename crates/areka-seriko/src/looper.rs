@@ -164,6 +164,8 @@ pub(crate) struct LoopRuntime {
     shifts: Shifts,
     /// 入れ物（スコープ×面の種類）ごとの、評価 1 回ぶんの一番上の時計の控え（評価の頭で空にする）。
     histories: HashMap<(ActorKey, Slot), CellHistory>,
+    /// 面を離れた後、まだ作り直していない入れ物（次の作り直しが面に入った作り直し）。
+    entered_faces: HashSet<(ActorKey, Slot)>,
 }
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
@@ -352,6 +354,7 @@ impl LoopRuntime {
             stopped_always: StoppedAlways::new(),
             shifts: Shifts::default(),
             histories: HashMap::new(),
+            entered_faces: HashSet::new(),
         }
     }
 
@@ -796,6 +799,7 @@ impl LoopRuntime {
                     window.as_ref(),
                     rng,
                     pick_rng,
+                    history,
                     &mut new_pattern,
                 ));
             }
@@ -863,6 +867,9 @@ mod order_tests;
 #[cfg(test)]
 #[path = "looper_parts_emo2_tests.rs"]
 pub(crate) mod parts_emo2_tests;
+#[cfg(test)]
+#[path = "looper_parts_history_tests.rs"]
+mod parts_history_tests;
 #[cfg(test)]
 #[path = "looper_parts_tests.rs"]
 mod parts_tests;

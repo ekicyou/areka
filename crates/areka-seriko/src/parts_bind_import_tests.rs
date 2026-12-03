@@ -85,6 +85,7 @@ fn tick_with(
         None,
         &mut crate::seeded_rng(0),
         &mut crate::seeded_rng(0),
+        &mut crate::origin::CellHistory::default(),
         &mut p,
     );
     p
@@ -126,6 +127,8 @@ fn refresh(
         true,
         None,
         &mut crate::seeded_rng(0),
+        false,
+        &mut crate::origin::CellHistory::default(),
         &mut p,
     );
     p

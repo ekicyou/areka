@@ -13,6 +13,7 @@ use super::{
     drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write, write_always,
 };
 use crate::calls::CallOutcome;
+use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{LoopRng, elapsed_since};
@@ -28,6 +29,9 @@ impl PartClocks {
     /// 移さず・消さずに、出す・出さないだけを決める）。`bind+random` で `binds` に無い animation の
     /// コマは書かない（時計を消すのは次の `advance`）。`open` が偽なら `advance` と同じく時計を
     /// 作らず、回数つきの時計を全部捨てて（3 語の時計は残す）、引き金の状態を隠す。
+    ///
+    /// 時計を終えた・置き換えた・外した所は `history` に足す。`entered`（面に入った作り直し）なら
+    /// 入れ物の前の評価の時刻を `at` へ進める（一番上の再生を進めない作り直しでは進めない）。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn refresh(
         &mut self,
@@ -40,6 +44,8 @@ impl PartClocks {
         open: bool,
         talk: Option<&TalkWindow<'_>>,
         pick: &mut LoopRng,
+        entered: bool,
+        history: &mut CellHistory,
         pattern: &mut PatternState,
     ) -> CallOutcome {
         let PartClocks {
@@ -57,12 +63,13 @@ impl PartClocks {
             .entry(slot)
             .or_default();
         if !open {
-            close(container, table, scope, slot);
+            close(container, table, scope, slot, Some((&mut *history, at)));
         }
         let Container {
             clocks,
             armed,
             stopped,
+            ..
         } = &mut *container;
         // 窓が閉じている間は時計を作らない（今ある時計を読むだけ）。
         let create_at = open.then_some(at);
@@ -115,6 +122,7 @@ impl PartClocks {
                     (at, open),
                     talk,
                     pick,
+                    history,
                 ) {
                     shift = shift.then(outcome);
                     heads = started;
@@ -122,7 +130,7 @@ impl PartClocks {
                 // 1 段目が `at` で止めた働きのコマを、鳴らした再生と時刻の順に揃えて `now` まで当て、
                 // `now` の絵を置き直す（遅れて処理した合図）。
                 let (outcome, called) = run_part_calls(
-                    clocks, stopped, pattern, scope, slot, part, anims, now, pick,
+                    clocks, stopped, pattern, scope, slot, part, anims, now, pick, history,
                 );
                 shift = shift.then(outcome);
                 for anim in anims {
@@ -153,11 +161,13 @@ impl PartClocks {
                     at,
                     talk,
                     pick,
+                    history,
                 );
                 shift = shift.then(early);
             }
-            let (outcome, _) =
-                run_part_calls(clocks, stopped, pattern, scope, slot, part, anims, at, pick);
+            let (outcome, _) = run_part_calls(
+                clocks, stopped, pattern, scope, slot, part, anims, at, pick, history,
+            );
             shift = shift.then(outcome);
             for &i in order.iter() {
                 let anim = &anims[i];
@@ -178,7 +188,7 @@ impl PartClocks {
             // `now` まで当てる。2 段目で鳴る部品は、鳴る再生より先に (at, now] を当てないよう `at` で止める。
             let until = if judged_late { at } else { now };
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, until, pick,
+                clocks, stopped, pattern, scope, slot, part, anims, until, pick, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {
@@ -193,6 +203,9 @@ impl PartClocks {
             table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
         );
         drop_unseen_transient(container, table, scope, slot, visible, films, imports);
+        if entered {
+            container.evaluated_at = Some(at);
+        }
         shift
     }
 }

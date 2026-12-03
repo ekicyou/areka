@@ -52,8 +52,10 @@ impl LoopRuntime {
             stopped_always,
             shifts,
             histories,
+            entered_faces,
             ..
         } = self;
+        let entered = entered_faces.remove(&(scope.clone(), slot));
         let history = histories.entry((scope.clone(), slot)).or_default();
         history.clear();
         let SerikoLoopConfig {
@@ -187,6 +189,8 @@ impl LoopRuntime {
                 open,
                 window.as_ref(),
                 pick_rng,
+                entered,
+                history,
                 &mut pattern,
             ));
         }

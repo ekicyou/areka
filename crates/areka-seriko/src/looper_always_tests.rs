@@ -257,6 +257,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         None,
         &mut rng,
         &mut crate::seeded_rng(0),
+        &mut crate::origin::CellHistory::default(),
         &mut PatternState::default(),
     );
     let clock = |rt: &LoopRuntime, slot| film_clock(rt, slot, ENDLESS);

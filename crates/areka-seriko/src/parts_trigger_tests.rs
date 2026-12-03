@@ -84,6 +84,7 @@ impl Rig {
             Some(&window),
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
         self.seen = self.seen.max(now_seen);
@@ -116,6 +117,7 @@ impl Rig {
             None,
             &mut self.rng,
             &mut crate::seeded_rng(0),
+            &mut crate::origin::CellHistory::default(),
             &mut pattern,
         );
         pattern
