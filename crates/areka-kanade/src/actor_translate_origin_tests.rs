@@ -93,12 +93,30 @@ fn raise_event_reply_translate_carries_areka_external_sstp() {
 #[test]
 fn sstp_send_translate_carries_mcp_internal() {
     // 外からの台本の翻訳（Reference1 は今どおり `sstp-send,owned`）。
-    let (id, references) = sent(ScriptSource::SstpSend);
+    let (id, references) = sent(ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE));
     assert_eq!(id, EventId::Translate(RequestOrigin::MCP_SEND_TRANSLATE));
     assert_eq!(
         RequestOrigin::of_event(&id).wire(),
         wire("local", "MCP", "internal")
     );
+    assert_eq!(
+        references,
+        vec!["\\e".to_string(), "sstp-send,owned".to_string()]
+    );
+}
+
+#[test]
+fn host_post_send_translate_carries_areka_internal_local() {
+    let host_post = RequestOrigin {
+        sender: crate::request_origin::SenderName::Areka,
+        origin: areka_talk::ScriptOrigin::HOST_POST,
+    };
+    let (id, references) = sent(ScriptSource::SstpSend(host_post));
+    assert_eq!(id, EventId::Translate(host_post));
+    let wire = RequestOrigin::of_event(&id).wire();
+    assert_eq!(wire.sender, "areka");
+    assert!(wire.sender_type.starts_with("internal"), "{wire:?}");
+    assert_eq!(wire.security_level, "local");
     assert_eq!(
         references,
         vec!["\\e".to_string(), "sstp-send,owned".to_string()]

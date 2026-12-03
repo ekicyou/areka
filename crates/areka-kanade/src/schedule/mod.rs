@@ -159,7 +159,7 @@ pub(in crate::schedule) fn start_talk(
 /// 「横断遷移を先に判定 → 該当しなければフェーズ分岐」である。
 ///
 /// どの入力でも、遷移の前後で元のイベントの控えと翻訳の出口の規則（[`translate::before`]・
-/// [`translate::after`]）を扱い、遷移の後に台詞の切れ目の見極め（[`talk_gap::observe`]）を 1 回だけ走らせる
+/// [`translate::after`]・[`translate::note_last_round_trip`]）を扱い、遷移の後に台詞の切れ目の見極め（[`talk_gap::observe`]）を 1 回だけ走らせる
 /// （見張りが無ければ何もしない）。
 pub(crate) fn step(mut state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
     let marked_reply = talk_gap::marked_reply(&state, &input);
@@ -171,6 +171,7 @@ pub(crate) fn step(mut state: State, input: Input, config: &KanadeConfig) -> (St
     let mut actions = talk_origin::stamp(reply_origin, actions);
     talk_meta::stamp_runner(config, &mut actions);
     let actions = translate::after(&mut state, replied, actions);
+    translate::note_last_round_trip(&mut state, &actions);
     talk_gap::observe(&mut state, marked_reply);
     balloon_events::settle(&mut state, &actions);
     script_log::record(config, &actions, talk_source.as_ref());

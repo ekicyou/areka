@@ -89,7 +89,11 @@ fn sstp_notify_does_not_pad_references_for_listed_names() {
 #[test]
 fn on_translate_sstp_has_reference0_and_reference1_only() {
     let status = ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE);
-    match on_translate_sstp("\\h外からの台本\\e", status.clone()) {
+    match on_translate_sstp(
+        "\\h外からの台本\\e",
+        crate::request_origin::RequestOrigin::MCP_SEND_TRANSLATE,
+        status.clone(),
+    ) {
         ShioriCall::Get {
             id,
             references,
@@ -144,7 +148,10 @@ fn assert_deferred(state: &State, actions: &[Action], talk_id: u64, script: &str
     match actions {
         [Action::Translate(req)] => {
             assert_eq!(req.script, script);
-            assert_eq!(req.source, ScriptSource::SstpSend);
+            assert_eq!(
+                req.source,
+                ScriptSource::SstpSend(crate::request_origin::RequestOrigin::MCP_SEND_TRANSLATE)
+            );
         }
         _ => panic!("翻訳の依頼 1 つのはず"),
     }

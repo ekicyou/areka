@@ -285,12 +285,7 @@ fn translate_at_the_end_of_the_batch_clears_the_note() {
         reply_source: Some(stale_source()),
         ..steady(None)
     };
-    let actions = after(
-        &mut s,
-        before(&mut State::initial(), &Input::Boot),
-        vec![Action::Translate(request(ORIGINAL))],
-    );
-    assert!(matches!(actions.as_slice(), [Action::Translate(_)]));
+    note_last_round_trip(&mut s, &[Action::Translate(request(ORIGINAL))]);
     assert_eq!(
         s.reply_source, None,
         "翻訳の依頼は往復なので、その前の GET の控えを残さない"

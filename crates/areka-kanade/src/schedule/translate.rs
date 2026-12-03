@@ -17,8 +17,8 @@ use areka_talk::SecurityLevel;
 pub(crate) enum ScriptSource {
     /// SHIORI のイベントへの応答（元の GET の ID と Reference）。
     Event(SourceEvent),
-    /// 外からの台本（Owned SSTP の SEND 相当）。
-    SstpSend,
+    /// 外からの台本（Owned SSTP の SEND 相当）と、`OnTranslate` の要求の出どころ（頼んだ者のもの）。
+    SstpSend(RequestOrigin),
 }
 
 impl ScriptSource {
@@ -26,7 +26,7 @@ impl ScriptSource {
     pub(crate) fn makoto_id(&self) -> &str {
         match self {
             Self::Event(source) => source.id.as_str(),
-            Self::SstpSend => "",
+            Self::SstpSend(_) => "",
         }
     }
 }
@@ -36,7 +36,7 @@ impl std::fmt::Display for ScriptSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Event(source) => f.write_str(source.id.as_str()),
-            Self::SstpSend => f.write_str("sstp-send"),
+            Self::SstpSend(_) => f.write_str("sstp-send"),
         }
     }
 }
@@ -144,15 +144,17 @@ pub(super) fn before(state: &mut State, input: &Input) -> Replied {
     }
 }
 
-/// [`step`](super::step) が `route` の後に呼ぶ。
-///
-/// まず出口の規則（[`capture`]）で SHIORI の台詞の再生開始を捕まえ、一括を帳簿へ預けて
-/// `[Action::Translate]` に替える。その後、返す一括の最後の往復が GET ならその ID と Reference の
-/// 写しを控え、NOTIFY・降ろす往復・翻訳の依頼なら控えを空にする。往復の無い一括では変えない。
+/// [`step`](super::step) が `route` の後に呼ぶ出口の規則（[`capture`]）。SHIORI の台詞の再生開始を
+/// 捕まえ、一括を帳簿へ預けて `[Action::Translate]` に替える。
+pub(super) fn after(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Action> {
+    capture(state, replied, actions)
+}
+
+/// [`after`] の後に呼ぶ。返す一括の最後の往復が GET ならその ID と Reference の写しを控え、
+/// NOTIFY・降ろす往復・翻訳の依頼なら控えを空にする。往復の無い一括では変えない。
 ///
 /// 殻は一括の最後の往復の結果だけを入れ直すので、次の応答の入力はここで控えた往復のものになる。
-pub(super) fn after(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Action> {
-    let actions = capture(state, replied, actions);
+pub(super) fn note_last_round_trip(state: &mut State, actions: &[Action]) {
     let last_round_trip = actions.iter().rev().find_map(|action| match action {
         Action::ShioriRequest(ShioriCall::Get { id, references, .. }) => Some(Some(SourceEvent {
             id: id.clone(),
@@ -166,7 +168,6 @@ pub(super) fn after(state: &mut State, replied: Replied, actions: Vec<Action>) -
     if let Some(source) = last_round_trip {
         state.reply_source = source;
     }
-    actions
 }
 
 /// 出口の規則。次の 4 つをすべて満たす一括を、順序を保って帳簿へ預け、翻訳の行動 1 つに替える。

@@ -6,6 +6,7 @@
 use super::translate::{self, ScriptSource};
 use super::{Action, Phase, State, events};
 use crate::msg::{KanadeConfig, ShioriOutcome};
+use crate::request_origin::RequestOrigin;
 use crate::talk::{ScriptOrigin, TalkSender};
 
 /// SSTP SEND のトークの `ActiveTalk::origin`（記録用）。
@@ -85,7 +86,7 @@ pub(super) fn on_send(
     let actions = translate::defer(
         &mut state,
         talk_id,
-        ScriptSource::SstpSend,
+        ScriptSource::SstpSend(RequestOrigin::MCP_SEND_TRANSLATE),
         script,
         vec![start],
     );

@@ -857,10 +857,14 @@ pub(crate) fn property_event(
 /// Ref2 以降なし）。
 ///
 /// Ref2・3 の欠番は列を Ref1 で止めて表す。イベントへの応答の翻訳は
-/// [`on_translate`] のまま。要求の出どころは MCP の SEND。
-pub(crate) fn on_translate_sstp(expanded: &str, status: ExecutionStatus) -> ShioriCall {
+/// [`on_translate`] のまま。要求の出どころは台本を頼んだ者のもの。
+pub(crate) fn on_translate_sstp(
+    expanded: &str,
+    origin: RequestOrigin,
+    status: ExecutionStatus,
+) -> ShioriCall {
     ShioriCall::Get {
-        id: EventId::Translate(RequestOrigin::MCP_SEND_TRANSLATE),
+        id: EventId::Translate(origin),
         references: vec![expanded.to_string(), REF1_SSTP_SEND_OWNED.to_string()],
         status,
     }

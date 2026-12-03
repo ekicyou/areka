@@ -367,7 +367,7 @@ fn failed_reply_takes_the_note_and_goes_to_on_shiori_reply() {
 fn translate_references_for_returned_script() {
     let build = |req: &TranslateRequest| match &req.source {
         ScriptSource::Event(event) => on_translate(&req.script, event, req.status.clone()),
-        ScriptSource::SstpSend => panic!("返った台本は元のイベントの出どころで預ける"),
+        ScriptSource::SstpSend(_) => panic!("返った台本は元のイベントの出どころで預ける"),
     };
     let refs_of = |call: ShioriCall| match call {
         ShioriCall::Get { id, references, .. } => {
