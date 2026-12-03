@@ -31,7 +31,7 @@ pub(crate) enum ScopeState {
 
 /// `apply` の適用結果（状態変化の有無を発行層へ伝える冪等ガード用）。
 ///
-/// - [`ApplyOutcome::Changed`]: 状態が実際に変化した。同梱の [`DisplayCommand`] を発行すべき。
+/// - [`ApplyOutcome::Changed`]: 今の面が替わった。同梱の [`DisplayCommand`] を発行すべき。
 /// - [`ApplyOutcome::Unchanged`]: 状態不変＝再発行不要。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyOutcome {
@@ -251,14 +251,15 @@ impl ScopeStates {
     /// 1 つの解決済みバルーン面指令を対象スコープへ適用する（[`apply`](Self::apply) の鏡映）。
     ///
     /// シェル面 `scopes` とは独立した `balloon` map のみを触り、`scopes`・`static_binds` には
-    /// 干渉しない。状態が実際に変化したときだけ発行すべき [`DisplayCommand`] を
+    /// 干渉しない。今の面が替わったときだけ発行すべき [`DisplayCommand`] を
     /// [`ApplyOutcome::Changed`] で返す。
     ///
     /// 発行する指令は [`DisplayCommand::ShowBalloon`]／[`DisplayCommand::HideBalloon`] で、シェル面
     /// [`DisplayCommand::Show`] と異なり **bind を同梱しない**（バルーンに着せ替えは無い）。
     ///
     /// - [`SurfaceTarget::Show`]`(id)`:
-    ///   - 現状が既に `Shown(id)` → [`ApplyOutcome::Unchanged`]。
+    ///   - 今の面（`\b` の記録が無ければ窓の知らせの面）が既に `id` → `\b` の記録だけ入れて
+    ///     [`ApplyOutcome::Unchanged`]（格納 pattern は消さない）。
     ///   - それ以外（未知 scope・`Hidden`・別 id を表示中）→ 状態を `Shown(id)` に設定し
     ///     [`ApplyOutcome::Changed`]`(DisplayCommand::ShowBalloon { scope, surface_id: id })` を返す。
     /// - [`SurfaceTarget::Hide`]:
@@ -270,7 +271,9 @@ impl ScopeStates {
     pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> ApplyOutcome {
         match target {
             SurfaceTarget::Show(id) => {
-                if self.balloon.get(scope) == Some(&ScopeState::Shown(id)) {
+                if self.balloon_face(scope) == Some(id) {
+                    // 後続の窓の知らせが、この scope は `\b` を受けたものとして扱えるようにする。
+                    self.balloon.insert(scope.clone(), ScopeState::Shown(id));
                     return ApplyOutcome::Unchanged;
                 }
                 self.balloon.insert(scope.clone(), ScopeState::Shown(id));
