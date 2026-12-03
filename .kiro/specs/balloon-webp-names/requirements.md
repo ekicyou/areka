@@ -110,7 +110,7 @@
 #### Acceptance Criteria
 1. The areka shall 利用者向けの説明書（`dist/README.txt`）に、バルーンの面の絵を `.webp` の名前でも置けること・同じ面に `.png` と両方在れば `.png` を採ること・`.webp` の名前の絵だけのバルーンは SSP では出ないことを短く（1 行を目安に）書く。
 2. The areka shall 互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8 の沈黙ルール対応表）に、`.webp` の名前の受け付けと `.png` が先の決まりを areka の拡張として、他の spec の行を書き換えない新しい 1 行で書く。
-3. The areka shall 網羅台帳のバルーンの面の絵にあたる項の備考に、`.webp` の名前の受け付けが areka の拡張であることを、他の spec の行を書き換えずに書く。
+3. The areka shall 網羅台帳のバルーンの面の絵にあたる項の備考に、`.webp` の名前の受け付けが areka の拡張であることを書き、印の項の備考に残る「`.png` だけを探す」の言い回しをその場で今の事実に直す（同じウェーブで並走する spec の行は書き換えない）。
 4. Where 動かない WebP の見え方が前の版から変わり得る（透明度の旗を持たない絵を `use_self_alpha=1` で使うと抜き色が効く・非可逆圧縮の絵は色が少しずれ得る）, the areka shall その変化を説明書の「前の版から変わる所」と互換の記録に書く。
 5. The areka shall 互換の記録の動く絵の読み込みの節にある「残る場合」の WebP の記述（動かない絵は Windows の読み手で読み、WebP は拡張機能が無ければ読めない）を、動かない WebP を Windows の読み手へ回さない今の決まりに合わせて直す。
 

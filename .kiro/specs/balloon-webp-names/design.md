@@ -129,7 +129,7 @@ crates/areka-emo-atlas/
 - `crates/areka-emo-present/src/balloon_marker.rs` — import を `crate::image_name` へ。`select_marker_names` の鍵を `(u32, usize, usize)` にし `pick` の範囲を合わせる。`select_single_marker_name` と `resolve_single_marker_listed` の書いた名前の不在の判定の手書き 2 か所を `plain_image_rank(…, PNG_OR_WEBP)` へ替える。`//!` と文書の注釈の `.png` を直す。
 - `crates/areka-emo-present/src/shell_target.rs` — `select_surface_images` の 1 行を `face_digits_of(SURFACE_PREFIX, name, PNG_ONLY).map(|(d, _)| d)` に、`use` と文書の注釈の道（`crate::balloon::face_digits_of` → `crate::image_name::face_digits_of`）を直す。行は増やさない（973 行・900 越え）。
 - `crates/areka-emo-present/src/lib.rs` — `pub(crate) mod image_name;` を 1 行足し、69 行の文書の注釈の道を直す（emo-atlas の `lib.rs` ではない）。
-- `crates/areka-emo-present/src/balloon_series_tests.rs` — `select_faces` の `.webp` の決定論のテスト（要件 1.1〜1.3・1.7・2.1〜2.4）を足す。
+- `crates/areka-emo-present/src/balloon_series_tests.rs` — 既存の `face_id_of` の照合 11 か所を戻りの形に合わせて機械的に直す（`Some(n)` → `Some((n, 0))`。照らす番号と入力は変えない＝5.1 の檻を弱めない）。`select_faces` の `.webp` の決定論のテスト（要件 1.1〜1.3・1.7・2.1〜2.4）と、`face_id_of` の拡張子の位置（`.webp` → 1）を足す。
 - `crates/areka-emo-present/src/balloon_marker_tests.rs` — 印の族の `.webp` の決定論のテスト（要件 3.3・3.4・6.4）を足す。
 - `crates/areka-emo-present/src/balloon_target_tests.rs` — 神託 `pre_spec_faces` の `FRAME_SUFFIX` を字面の `".png"` に替える（前の版の決まりの写しなので並びを使わない）。
 - `crates/areka-emo-present/src/shell_target_names_tests.rs` — `surface0.webp` を面に採らないテスト（要件 3.2・6.3）を足す。
@@ -141,7 +141,7 @@ crates/areka-emo-atlas/
 - `crates/areka-emo-atlas/src/testdata/animated/README.md` — 数（12 → 15）と表に 3 行。
 - `dist/README.txt` — 新しい短い節「■ バルーンの絵を WebP で置く（バルーンの作者の方へ）」（要件 7.1・7.4）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の表に新しい 2 行（`.webp` の名前と `.png` が先／動かない WebP の読み手と見え方の変わり得る所）を、既存の行「バルーン面 ID 判定の厳格化」の直後へ挿す。「動く絵（APNG・動く WebP）の読み込み」の節の「残る場合」の 1 文を直す（要件 7.5）。
-- `doc/ukadoc-coverage/ledger/assets.toml` — `ukadoc:manual_balloon`・`arrow.filename`・`marker.filename` の各 `note` の末尾に日付つきの行を 1 行ずつ足す（既存の行は書き換えない・状態と担当は動かさない）。
+- `doc/ukadoc-coverage/ledger/assets.toml` — `ukadoc:manual_balloon` の `note` に 1 行足す。`arrow.filename`・`marker.filename` の `note` の「.png だけ」の古い言い回しを、その場で今の事実（`.png` と `.webp`・`.png` が先）に書き直す。状態と担当は動かさない。
 
 ## System Flows
 
@@ -423,10 +423,9 @@ pub(crate) fn read_still_webp(path: &Path, premultiplied: bool) -> Option<Result
   - 行 1（7.2）: バルーンの面と印の族の名前に `.webp` を受け、同じ接頭辞・同じ番号に両方在れば `.png`（連鎖の順が先・大小に依らない）。シェルの面は `.png` だけ。SSP では `.webp` の名前の絵だけのバルーンは出ない。出典 spec `balloon-webp-names`。
   - 行 2（7.4）: 動かない WebP は Windows の WebP の読み手でなく `image` で読み、読めなければ WIC へ回さず今の読めない絵と同じ扱い。見え方の変わり得る所（旗なし＋`use_self_alpha=1` で抜き色が効く・非可逆は色が 1〜数段ずれ得る・リポジトリと同梱の `.nar` の該当 0 枚）。
 - 同じ §8 の節「動く絵（APNG・動く WebP）の読み込み」の「残る場合」の 1 文（7.5）: 2 段目の 1 枚読みでも中身が WebP なら WicArmDispatch が `image` へ回すので、WIC へ落ちるのは APNG だけになる。WebP について書いた部分（「透明度の旗を持たない WebP は抜き色が効かず」「WebP は Windows の拡張機能が無ければ今までどおり読めない絵」）を、「WebP は 2 段目も `image` で読み、それも読めなければその絵だけ表に載らない」に直す。APNG の部分と `warn!` の回数の記述は変えない。
-- `doc/ukadoc-coverage/ledger/assets.toml`（7.3）: 状態と担当を動かさず、`note` の末尾に日付つきの行を足す。
-  - `ukadoc:manual_balloon`: 「2026-12-xx から、バルーンの面の絵（`balloons*`・`balloonk*`・`balloonp{n}def*`）の名前に `.webp` も受ける（areka の拡張・同じ面に `.png` と両方在れば `.png`・balloon-webp-names）。」
-  - `arrow.filename`・`marker.filename`: 「2026-12-xx から、印の絵の名前は `.png` に加えて `.webp` も探す（同じ名前・番号に両方在れば `.png`・areka の拡張・balloon-webp-names）。」
-  - 日付は着地の日。既存の「拡張子 .png だけを探す」の言い回しは書き換えない（**前提 A**・Open Questions 1）。
+- `doc/ukadoc-coverage/ledger/assets.toml`（7.3）: 状態と担当は動かさない。
+  - `ukadoc:manual_balloon`: `note` に「バルーンの面の絵（`balloons*`・`balloonk*`・`balloonp{n}def*`）の名前に `.webp` も受ける（areka の拡張・同じ面に `.png` と両方在れば `.png`・balloon-webp-names）。」を足す。
+  - `arrow.filename`・`marker.filename`: `note` の「拡張子 .png だけを探す（.webp などを受けるのは balloon-webp-names の持ち分）」「番号の無い .png を…照らす」を、その場で「`.png` と `.webp` を探す（同じ名前・番号に両方在れば `.png`・areka の拡張・balloon-webp-names）」の形に書き直す（担当の spec は完了済みで、同じウェーブの並走の spec はこの行に触らない）。
 
 ## Data Models
 
@@ -468,9 +467,12 @@ pub(crate) fn read_still_webp(path: &Path, premultiplied: bool) -> Option<Result
 ## Security Considerations
 - 新しく読む入力は利用者が置いたバルーンの絵（今の PNG と同じ信頼の度合い）。寸法は読む前に `pixel_len` で断り、`image` の読み手の失敗は `Err` で返す（panic しない）。新しい依存は無い。
 
-## Open Questions / Risks
-1. **台帳の印の行の古い言い回し**（7.3）: `arrow.filename` の備考は「拡張子 .png だけを探す（.webp などを受けるのは balloon-webp-names の持ち分）」、`marker.filename` は「番号の無い .png を大小を区別せずに照らす」と書く。**前提 A**: 既存の言い回しは書き換えず、日付つきの行を末尾に足す（要件 7.3 の「他の spec の行を書き換えずに」の字面どおり）。代わりの案: 担当の spec は完了済み（C31 の並走とは重ならない）なので、古い言い回しをその場で直す。
-2. **説明書の置き場**（7.1・7.4）: **前提 B**: 新しい短い節を「■ ゴーストのフォルダの中のバルーン」の直後に置き、7.1 の 1 行と 7.4 の変わる所を一緒に書く。代わりの案: 7.1 は「■ 既知の制限」の 1 行、7.4 は「■ 動く絵の上限」の「前の版から変わる所」の段落に足す（ただしその段落は動く絵の話）。
-3. **`wic_arm.rs` と emo-present の `lib.rs` がロードマップの C31 の列に無い**: **前提 C**: 設計の境界節（本書）に書くだけで、`roadmap.md` の列は直さない（列は `/kiro-next` の持ち物）。C31 の他の 5 本はどちらのファイルにも触らない。
+## 設計討議の決定（2026-12-03・全議題を推奨案で一括承認）
+1. **`face_id_of` の戻り**: `Option<(u32, usize)>` に変え、既存の試験の照合 11 か所は照らす番号を変えずに機械的に直す（Modified Files）。
+2. **台帳の印の行の古い言い回し**（7.3）: その場で今の事実に書き直す（Docs）。要件 7.3 も「同じウェーブで並走する spec の行は書き換えない」に直した。
+3. **説明書の置き場**（7.1・7.4）: 新しい短い節「■ バルーンの絵を WebP で置く（バルーンの作者の方へ）」を「■ ゴーストのフォルダの中のバルーン」の直後に置き、7.1 の 1 行と 7.4 の変わる所を一緒に書く。
+4. **`wic_arm.rs` と emo-present の `lib.rs` がロードマップの C31 の列に無い**: 本書の境界に書くだけで、`roadmap.md` の列は直さない（列は `/kiro-next` の持ち物・C31 の他の 5 本はどちらのファイルにも触らない）。
+
+## Risks
 - Risk: 先頭 12 バイトの読みが動かない絵 1 枚ごとに増える（P2・計測の必要が出たら `tools/perf`）。
 - Risk: `windows-rs-migration` が振り分けを落とす（P1・Revalidation Triggers とテストで縛る）。
