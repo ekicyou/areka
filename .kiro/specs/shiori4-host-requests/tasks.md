@@ -7,7 +7,7 @@
 > - 台本の本文・プロパティの値・`Tag` の値を info 以上の記録に載せない。
 
 - [ ] 1. 共有の組み立てと語の土台
-- [ ] 1.1 要求の線に「追加のヘッダ」の席を足す
+- [x] 1.1 要求の線に「追加のヘッダ」の席を足す
   - 要求の 4 つのヘッダの組に、`ID` の直後へ名前と値を解釈せずに順に書く行の並び（`extra`）を足し、共有の組み立てが `ID` の行の後・`Reference*` の前にそれを書く
   - 席が空のときは、SHIORI/3.0 と今の v4 の要求が今と 1 バイトも変わらない
   - 既存の組み立て箇所（3.0・v4・試験）は空の席を詰めて今のまま通る。`areka-shiori-client` の外の組み立て箇所も同じタスクで直す
@@ -244,3 +244,7 @@
   - 完了の形: 5 つのクレートの試験・clippy・整形が緑で、`Cargo.toml`・`Cargo.lock` の差分が 0
   - _Dispatch: mechanical — 既定のコマンドを回して確かめるだけ_
   - _Requirements: 13.1, 13.2, 13.3_
+
+## Implementation Notes
+- 作業木に i686 の helper が建っていないと、`areka-shiori-client` の e2e と `process_host::stderr_tests`、`areka-ghost` の `--test ghost` の `shiori4_helper_e2e_test` が赤になる（`cargo build -p areka-shiori-host --target i686-pc-windows-msvc` が先）。crate の試験は `--lib` と該当の試験ターゲットで確かめる。
+- `cargo clippy -p areka-kanade --all-targets` は触っていない `tests/kanade/common/mod.rs:13` の `doc_nested_refdefs` で赤（この spec の前から在る）。clippy は `--lib --tests` で確かめる。完了の棚卸で扱う。

@@ -261,6 +261,7 @@ fn headers_of(wire: &OriginWire) -> RequestHeaders<'_> {
         security_origin: wire.security_origin,
         sender: wire.sender,
         sender_type: &wire.sender_type,
+        extra: &[],
     }
 }
 

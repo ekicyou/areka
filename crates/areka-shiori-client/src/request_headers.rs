@@ -18,6 +18,8 @@ pub struct RequestHeaders<'a> {
     pub sender: &'a str,
     /// `SenderType` ヘッダの値（例 `internal`）。
     pub sender_type: &'a str,
+    /// `ID` の直後に、この順で、名前と値を解釈せずに書く行。
+    pub extra: &'a [(String, String)],
 }
 
 impl<'a> RequestHeaders<'a> {
@@ -30,6 +32,7 @@ impl<'a> RequestHeaders<'a> {
             security_origin: "null",
             sender,
             sender_type: "internal",
+            extra: &[],
         }
     }
 }

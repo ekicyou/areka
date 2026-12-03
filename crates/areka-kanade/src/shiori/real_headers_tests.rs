@@ -46,6 +46,7 @@ fn external_headers() -> RequestHeaders<'static> {
         security_origin: "null",
         sender: "MCP",
         sender_type: "external",
+        extra: &[],
     }
 }
 

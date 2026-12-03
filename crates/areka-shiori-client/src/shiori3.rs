@@ -142,6 +142,12 @@ pub(crate) fn push_header_lines(out: &mut String, req: &ShioriRequest<'_>) {
     out.push_str("ID: ");
     out.push_str(req.id);
     out.push_str("\r\n");
+    for (name, value) in req.headers.extra {
+        out.push_str(name);
+        out.push_str(": ");
+        out.push_str(value);
+        out.push_str("\r\n");
+    }
     push_references(out, req.references);
 }
 
