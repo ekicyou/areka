@@ -1,4 +1,4 @@
-//! pattern定義の描画メソッドの 8 語の見分けと、描画メソッドの語の綴りの比べ方。
+//! pattern定義の描画メソッドの 8 語と `import` の見分けと、描画メソッドの語の綴りの比べ方。
 //!
 //! 8 語（`start`・`stop`・`alternativestart`・`alternativestop`・`parallelstart`・
 //! `parallelstop`・`insert`・`move`）の表と綴りの規則はツリーでここだけが持つ唯一の正本である。
@@ -10,7 +10,7 @@ use std::borrow::Cow;
 /// pattern定義の描画メソッドの語の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatternWord {
-    /// 8 語のどれでもない（重ね方の語・未知の語）。
+    /// 8 語にも `import` にも当たらない（重ね方の語・未知の語）。
     Draw,
     Start,
     Stop,
@@ -20,6 +20,8 @@ pub enum PatternWord {
     ParallelStop,
     Insert,
     Move,
+    /// `import`: 欄 2 は画像のファイル名（サーフェスの番号でも animation の番号でもない）。
+    Import,
 }
 
 /// 描画メソッドの語の正規化（前後の空白を落とし・小文字にし・`-` と `_` を除く）。
@@ -51,7 +53,7 @@ pub fn same_canonical(name: &str, canon: &str) -> bool {
         .eq(canon.bytes())
 }
 
-/// 描画メソッドの語が 8 語のどれかを答える（綴りの比べ方は [`canonical_method_name`]・記録は出さない）。
+/// 描画メソッドの語が 8 語か `import` のどれかを答える（綴りの比べ方は [`canonical_method_name`]・記録は出さない）。
 pub fn pattern_word(method: &str) -> PatternWord {
     match &*canonical_method_name(method) {
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#start_2cID:1
@@ -70,6 +72,8 @@ pub fn pattern_word(method: &str) -> PatternWord {
         "insert" => PatternWord::Insert,
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#move:1
         "move" => PatternWord::Move,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#import_2c_30d5_30a1_30a4_30eb_540d_2c_30a6_30a8_30a4_30c8msec_2cX_2cY:1
+        "import" => PatternWord::Import,
         _ => PatternWord::Draw,
     }
 }

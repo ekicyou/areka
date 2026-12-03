@@ -9,8 +9,9 @@
 //! - 列挙対象は当該 scope の連鎖に載る接頭辞の `{接頭辞}{ID}.png` だけ（scope 0 は `balloonp0def`/`balloons`、
 //!   scope 1 はそれらに先立つ `balloonp1def`/`balloonk`）。`balloonc*`（入力ボックス）・`arrow*`・`marker*`・
 //!   `online*` はどの連鎖にも載らず列挙されない。`balloonk*` は scope 1 以上でのみ採用される。
-//! - 透過の宣言は基層 `descript.txt` の `use_self_alpha` を `load_balloon_use_self_alpha` がバルーン 1 つにつき
-//!   1 回読み、[`build_balloon_target_from_faces`] が引数で受ける。面ごとの設定ファイルでは上書きしない。
+//! - 透過の宣言（`use_self_alpha`）と素材の色空間（`areka.colorspace`）は基層 `descript.txt` を
+//!   `load_balloon_declarations` がバルーン 1 つにつき 1 回読み、[`build_balloon_target_from_faces`] が引数で受ける。
+//!   面ごとの設定ファイルでは上書きしない。ゴーストの合成の色空間も同じ関数が引数で受け、組む面の表に載せる。
 //!   `.pna` は表示に使わない。
 //! - surface id は `{接頭辞}{ID}` の ID そのまま（`balloon.defaultsurface` 既定 0 と整合）。
 //!
@@ -26,7 +27,7 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, ElementDecoder, PackConfig, SetId, SurfaceSet,
     UseSelfAlpha, bake_quiet, bake_with_limits,
 };
-use areka_emo_compose::EmoWorld;
+use areka_emo_compose::{AssetColorSpace, ComposeMode, EmoWorld};
 use areka_parsers::balloon::BalloonModel;
 use areka_parsers::charset::{DefaultEncoding, decode};
 
@@ -611,7 +612,7 @@ fn synthetic_surfaces_txt(faces: &[ResolvedFace]) -> String {
 
 /// 当該 `scope` のバルーン面をシェルと同一の compose/present 経路へ載せ、`(EmoWorld, AtlasTable)` を返す。
 ///
-/// 系列解決（[`resolve_balloon_faces`]）と透過の宣言の読み（[`load_balloon_use_self_alpha`]）を内包する
+/// 系列解決（[`resolve_balloon_faces`]）と基層の宣言の読み（[`load_balloon_declarations`]）を内包する
 /// 1 スコープ用の薄いラッパで、構築本体は [`build_balloon_target_from_faces`]。World の面は当該 scope が解決した
 /// 系列の面で、全 scope が `balloons` 系列へ畳み込まれることはない（scope 1 が `balloonk0.png` を採ったなら
 /// World の面 0 はその画像）。
@@ -624,13 +625,32 @@ pub fn build_balloon_target(
     balloon_dir: &Path,
     decoder: &impl ElementDecoder,
     scope: u32,
+    compose_mode: ComposeMode,
 ) -> Result<(EmoWorld, AtlasTable), BalloonLoadError> {
     let faces = resolve_balloon_faces(balloon_dir, scope)?;
-    let use_self_alpha = load_balloon_use_self_alpha(balloon_dir);
-    build_balloon_target_from_faces(balloon_dir, decoder, &faces, use_self_alpha)
+    let declarations = load_balloon_declarations(balloon_dir);
+    build_balloon_target_from_faces(balloon_dir, decoder, &faces, declarations, compose_mode)
 }
 
-/// バルーンの透過の宣言（`use_self_alpha`）を読む。
+/// バルーンの基層 `descript.txt` の宣言（透過と素材の色空間）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BalloonDeclarations {
+    /// 透過の宣言（`use_self_alpha`）。
+    pub use_self_alpha: UseSelfAlpha,
+    /// 絵の素材の色空間（`areka.colorspace`）。
+    pub asset_space: AssetColorSpace,
+}
+
+impl From<UseSelfAlpha> for BalloonDeclarations {
+    fn from(use_self_alpha: UseSelfAlpha) -> Self {
+        BalloonDeclarations {
+            use_self_alpha,
+            asset_space: AssetColorSpace::default(),
+        }
+    }
+}
+
+/// バルーンの透過の宣言（`use_self_alpha`）と素材の色空間（`areka.colorspace`）を読む。
 ///
 /// バルーン 1 つの読み込みにつき 1 回呼ぶ（スコープのループの外）。記録はここで 1 度だけ出る。
 /// 読むのは基層の `descript.txt` だけで、面ごとの設定ファイル（`balloons0s.txt` など）と
@@ -644,19 +664,19 @@ pub fn build_balloon_target(
 /// `descript.txt` が読めないときは `read_descript_layer` の `warn!` を通して宣言なしとし、
 /// 一覧が取れないときは `enumerate_file_names` の `error!` を通して `.pna` の数を 0 として続ける
 /// （続く系列の解決が同じ理由で失敗を返す）。
-pub fn load_balloon_use_self_alpha(balloon_dir: &Path) -> UseSelfAlpha {
-    load_balloon_use_self_alpha_with(balloon_dir, LoadRecords::Emit)
+pub fn load_balloon_declarations(balloon_dir: &Path) -> BalloonDeclarations {
+    load_balloon_declarations_with(balloon_dir, LoadRecords::Emit)
 }
 
-/// [`load_balloon_use_self_alpha`] と同じ中身で読み、読み込みの記録（descript.txt が読めない
-/// `warn!`・透過の宣言の記録・`.pna` の `warn!`・一覧の 1 件を飛ばす `warn!`）を出さない（採寸の読み）。
-/// 戻り値は [`load_balloon_use_self_alpha`] と等しい。フォルダの走査の失敗の `error!` は出す。
-pub fn load_balloon_use_self_alpha_quiet(balloon_dir: &Path) -> UseSelfAlpha {
-    load_balloon_use_self_alpha_with(balloon_dir, LoadRecords::Quiet)
+/// [`load_balloon_declarations`] と同じ中身で読み、読み込みの記録（descript.txt が読めない
+/// `warn!`・透過の宣言の記録・素材の色空間の `warn!`・`.pna` の `warn!`・一覧の 1 件を飛ばす `warn!`）を
+/// 出さない（採寸の読み）。戻り値は [`load_balloon_declarations`] と等しい。フォルダの走査の失敗の `error!` は出す。
+pub fn load_balloon_declarations_quiet(balloon_dir: &Path) -> BalloonDeclarations {
+    load_balloon_declarations_with(balloon_dir, LoadRecords::Quiet)
 }
 
-/// 透過の宣言の読みの中身（1 本）。読み込みの記録は `records` が出すときだけ出す。
-fn load_balloon_use_self_alpha_with(balloon_dir: &Path, records: LoadRecords) -> UseSelfAlpha {
+/// 宣言の読みの中身（1 本）。読み込みの記録は `records` が出すときだけ出す。
+fn load_balloon_declarations_with(balloon_dir: &Path, records: LoadRecords) -> BalloonDeclarations {
     let descript = read_descript_layer(&balloon_dir.join(DESCRIPT_TXT), records);
     let use_self_alpha = crate::self_alpha::read_use_self_alpha(
         "balloon",
@@ -665,6 +685,8 @@ fn load_balloon_use_self_alpha_with(balloon_dir: &Path, records: LoadRecords) ->
         descript.as_deref(),
         records,
     );
+    let asset_space =
+        crate::asset_space::read_asset_space(balloon_dir, descript.as_deref(), records);
     let ignored_pna = enumerate_file_names(balloon_dir, records)
         .unwrap_or_default()
         .iter()
@@ -679,7 +701,10 @@ fn load_balloon_use_self_alpha_with(balloon_dir: &Path, records: LoadRecords) ->
             "balloon: フォルダ直下の .pna を使わずに表示する（数は areka が読まない絵に添えた物も含む）"
         );
     }
-    use_self_alpha
+    BalloonDeclarations {
+        use_self_alpha,
+        asset_space,
+    }
 }
 
 /// 解決済み面列から `(EmoWorld, AtlasTable)` を組む（構築本体）。
@@ -688,21 +713,24 @@ fn load_balloon_use_self_alpha_with(balloon_dir: &Path, records: LoadRecords) ->
 /// `EmoWorld::build`＋`bind_atlas` と、直 WIC バイパス無しでシェルと同一機構に載せる。得た組を
 /// `attach_target` に渡すだけでシェルと同じ提示経路へ乗る。
 ///
-/// どの scope の面列かは呼び出し側が決める。透過の宣言も呼び出し側が [`load_balloon_use_self_alpha`] で
+/// どの scope の面列かは呼び出し側が決める。基層の宣言も呼び出し側が [`load_balloon_declarations`] で
 /// スコープのループの外で 1 回読んで渡す（スコープごとに読むと記録がスコープの数だけ出る）。
+/// 組む面の表には宣言の素材の色空間と、受けたゴーストの合成の色空間を載せる。
 /// 面列が空／bake がエラーなら log-first で真因をログし [`BalloonLoadError::Empty`]／
 /// [`BalloonLoadError::Bake`] を返す。
 pub fn build_balloon_target_from_faces(
     balloon_dir: &Path,
     decoder: &impl ElementDecoder,
     faces: &[ResolvedFace],
-    use_self_alpha: UseSelfAlpha,
+    declarations: BalloonDeclarations,
+    compose_mode: ComposeMode,
 ) -> Result<(EmoWorld, AtlasTable), BalloonLoadError> {
     build_balloon_target_from_faces_with_limits(
         balloon_dir,
         decoder,
         faces,
-        use_self_alpha,
+        declarations,
+        compose_mode,
         AnimationLimits::from_env(),
     )
 }
@@ -717,14 +745,16 @@ pub fn build_balloon_target_from_faces_with_limits(
     balloon_dir: &Path,
     decoder: &impl ElementDecoder,
     faces: &[ResolvedFace],
-    use_self_alpha: UseSelfAlpha,
+    declarations: BalloonDeclarations,
+    compose_mode: ComposeMode,
     limits: AnimationLimits,
 ) -> Result<(EmoWorld, AtlasTable), BalloonLoadError> {
     build_from_faces_core(
         balloon_dir,
         decoder,
         faces,
-        use_self_alpha,
+        declarations,
+        compose_mode,
         LoadRecords::Emit,
         limits,
     )
@@ -736,13 +766,15 @@ pub fn build_balloon_target_from_faces_quiet(
     balloon_dir: &Path,
     decoder: &impl ElementDecoder,
     faces: &[ResolvedFace],
-    use_self_alpha: UseSelfAlpha,
+    declarations: BalloonDeclarations,
+    compose_mode: ComposeMode,
 ) -> Result<(EmoWorld, AtlasTable), BalloonLoadError> {
     build_from_faces_core(
         balloon_dir,
         decoder,
         faces,
-        use_self_alpha,
+        declarations,
+        compose_mode,
         LoadRecords::Quiet,
         // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
         AnimationLimits::from_env(),
@@ -754,7 +786,8 @@ fn build_from_faces_core(
     balloon_dir: &Path,
     decoder: &impl ElementDecoder,
     faces: &[ResolvedFace],
-    use_self_alpha: UseSelfAlpha,
+    declarations: BalloonDeclarations,
+    compose_mode: ComposeMode,
     records: LoadRecords,
     limits: AnimationLimits,
 ) -> Result<(EmoWorld, AtlasTable), BalloonLoadError> {
@@ -774,7 +807,9 @@ fn build_from_faces_core(
     let set = SurfaceSet {
         surfaces: &shell.surfaces,
         base_dir: balloon_dir,
-        alpha_params: AlphaParams { use_self_alpha },
+        alpha_params: AlphaParams {
+            use_self_alpha: declarations.use_self_alpha,
+        },
     };
     let baked = if records.emits() {
         bake_with_limits(&[set], decoder, PackConfig::default(), limits)
@@ -803,6 +838,8 @@ fn build_from_faces_core(
         EmoWorld::build_with_images_quiet(&shell, &BTreeMap::new())
     };
     world.bind_atlas(&baked.table, SetId(0));
+    world.set_asset_space(declarations.asset_space);
+    world.set_compose_mode(compose_mode);
 
     Ok((world, baked.table))
 }

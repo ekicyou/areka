@@ -26,6 +26,8 @@
 //! 提示統括（[`presenter`]）を備える。
 //! [`presenter::EmoPresenter`] が上流部品を束ね、[`command::PresentCommand`] を UI スレッド上で適用する。
 
+/// 素材の色空間の宣言の読み（`read_asset_space`）。シェルとバルーンの descript.txt の本文から `areka.colorspace` を読む。
+pub(crate) mod asset_space;
 /// scope 別バルーン系列解決の**単一権威**であり、解決した面画像を **シェルと同一の**
 /// compose/present 経路へ載せる入力適合層。面 ID 単位の連鎖探索（`resolve_balloon_faces`）・scope 別バルーン定義の
 /// 2 層マージ（`load_scope_balloon_model`）を公開し、`build_balloon_target` が
@@ -37,6 +39,8 @@ pub mod balloon_definitions;
 pub mod balloon_marker;
 pub(crate) mod cache;
 pub mod command;
+/// 合成の色空間の宣言の読み（`read_compose_mode`）。ゴーストの descript.txt の本文から `areka.compose` を読む。
+pub mod compose_mode;
 /// 表示の段の装置の失敗の注入点（`DisplayFault`・テストビルドでだけ実体を持つ）。
 pub(crate) mod display;
 /// 計画を描画の木の節へ写す部品と、重ね方 → D2D の合成モードの写し（`mix_mode_of`）。
@@ -73,6 +77,7 @@ pub mod shell_target;
 pub use areka_emo_compose::ScaleRatio;
 pub use balloon::{BalloonLoadError, build_balloon_target, build_balloon_target_from_faces};
 pub use command::{PresentCommand, PresentError, PresentOutcome, TargetId};
+pub use gpu_atlas::LeafTone;
 pub use offscreen::OffscreenRenderer;
 pub use presenter::{AppliedScale, ClientHit, EmoPresenter, NeverShown, ScaleChange, TextSlotView};
 pub use scale::{DEFAULT_AUTHOR_DPI, ScalePolicy, derive_scale};

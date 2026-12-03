@@ -41,7 +41,12 @@ pub(super) fn balloon_model(vertical: bool) -> BalloonModel {
 
 /// 共有 fixture のバルーン枠アセットをシェルと同一経路で構築する（失敗は打ち切り）。
 pub(super) fn balloon_assets(decoder: &WicDecoderArm) -> (EmoWorld, AtlasTable) {
-    let Ok(assets) = build_balloon_target(&shared_balloon_dir(), decoder, 0) else {
+    let Ok(assets) = build_balloon_target(
+        &shared_balloon_dir(),
+        decoder,
+        0,
+        areka_emo_compose::ComposeMode::U8,
+    ) else {
         setup_abort("バルーン枠アセットの構築に失敗（共有 fixture の配置を確認）");
     };
     assets

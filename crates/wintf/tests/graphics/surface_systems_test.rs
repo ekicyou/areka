@@ -9,13 +9,13 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use log_capture_kit::count_levels;
 use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Composition::Visual;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 use wintf::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt, D2D1DeviceExt};
+use wintf::ecs::color::SURFACE_FORMAT;
 use wintf::ecs::layout::GlobalArrangement;
 use wintf::ecs::world::FrameCount;
 use wintf::ecs::{
@@ -432,8 +432,8 @@ fn create_real_surface(world: &World, w: u32, h: u32) -> SurfaceGraphics {
                 Width: w as f32,
                 Height: h as f32,
             },
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            DirectXAlphaMode::Premultiplied,
+            SURFACE_FORMAT.wuc,
+            SURFACE_FORMAT.alpha,
         )
         .expect("CreateDrawingSurface");
     let brush = compositor

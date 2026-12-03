@@ -282,7 +282,8 @@ impl GpuRig {
         let dir = self.rig.root.balloon_dir(BALLOON);
         let decoder = WicDecoderArm::new().expect("WIC の復号器");
         let (world, atlas) =
-            build_balloon_target(&dir, &decoder, scope).expect("A のバルーンを読める");
+            build_balloon_target(&dir, &decoder, scope, areka_emo_compose::ComposeMode::U8)
+                .expect("A のバルーンを読める");
         let pic = OffscreenRenderer::hardware()
             .expect("画面と同じ hardware の装置")
             .render(

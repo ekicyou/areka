@@ -47,6 +47,7 @@ impl PartClocks {
             warned_negative,
             visible,
             films,
+            imports,
             evaluated,
             order,
         } = self;
@@ -189,9 +190,9 @@ impl PartClocks {
             false
         };
         rebuild(
-            table, surface_id, binds, pattern, visible, evaluated, films, step,
+            table, surface_id, binds, pattern, visible, evaluated, films, imports, step,
         );
-        drop_unseen_transient(container, table, scope, slot, visible, films);
+        drop_unseen_transient(container, table, scope, slot, visible, films, imports);
         shift
     }
 }

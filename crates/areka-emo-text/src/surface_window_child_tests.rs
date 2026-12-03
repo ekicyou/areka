@@ -29,9 +29,16 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface =
-        TextSurface::attach_window_child(&mut world, window, "box", 1, (5, 4), (12.0, 7.0))
-            .expect("attach_window_child 失敗");
+    let surface = TextSurface::attach_window_child(
+        &mut world,
+        window,
+        ComposeMode::U8,
+        "box",
+        1,
+        (5, 4),
+        (12.0, 7.0),
+    )
+    .expect("attach_window_child 失敗");
     let child = surface
         .window_child()
         .expect("窓の子の面は自分の entity を持つ");
@@ -96,9 +103,16 @@ fn window_child_index_past_end_is_clamped_to_last() {
     let mut world = World::new();
     let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
 
-    let surface =
-        TextSurface::attach_window_child(&mut world, window, "box", 99, (2, 2), (0.0, 0.0))
-            .expect("attach_window_child 失敗");
+    let surface = TextSurface::attach_window_child(
+        &mut world,
+        window,
+        ComposeMode::U8,
+        "box",
+        99,
+        (2, 2),
+        (0.0, 0.0),
+    )
+    .expect("attach_window_child 失敗");
     let child = surface.window_child().expect("entity を持つ");
     assert_eq!(window_children(&world, window), vec![slot, picture, child]);
 }
@@ -111,9 +125,17 @@ fn window_child_attach_fails_without_panic_when_window_missing() {
     world.despawn(window);
     let before = world.query::<Entity>().iter(&world).count();
 
-    let err = TextSurface::attach_window_child(&mut world, window, "box", 0, (2, 2), (0.0, 0.0))
-        .err()
-        .expect("窓が居なければ Err");
+    let err = TextSurface::attach_window_child(
+        &mut world,
+        window,
+        ComposeMode::U8,
+        "box",
+        0,
+        (2, 2),
+        (0.0, 0.0),
+    )
+    .err()
+    .expect("窓が居なければ Err");
     assert!(matches!(err, TextLayerError::Device { .. }), "{err:?}");
     assert_eq!(
         world.query::<Entity>().iter(&world).count(),

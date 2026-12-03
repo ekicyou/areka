@@ -17,7 +17,7 @@
 
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_present::balloon::{
-    build_balloon_target_from_faces, load_balloon_use_self_alpha, resolve_balloon_faces,
+    build_balloon_target_from_faces, load_balloon_declarations, resolve_balloon_faces,
 };
 
 use crate::support::fixture::{
@@ -28,14 +28,14 @@ use super::test_support::{expected_frame_size, staysee_root};
 
 /// 両 scope の面を起動時と同じ透過設定で焼き込み、面 0 の原寸・割り当て・半透明を固定する。
 /// 焼き込みは `resolve_balloon_faces` が返した系列をそのまま渡す経路（起動時の資産構築と同じ公開 API）で行い、
-/// 透過の宣言も起動時と同じ入口 `load_balloon_use_self_alpha` でスコープのループの前に 1 回読んで渡す。
+/// 透過の宣言も起動時と同じ入口 `load_balloon_declarations` でスコープのループの前に 1 回読んで渡す。
 #[test]
 fn baked_face0_keeps_partial_alpha_for_both_scopes() {
     init_com_for_this_thread();
     let root = staysee_root();
     let decoder = WicDecoderArm::new().expect("WIC ファクトリを作れない（COM の初期化を確認）");
 
-    let use_self_alpha = load_balloon_use_self_alpha(&root);
+    let declarations = load_balloon_declarations(&root);
     for (scope, face0_file) in SCOPE_FACE0_FILES {
         let faces = resolve_balloon_faces(&root, scope)
             .unwrap_or_else(|e| panic!("scope {scope} の面の系列解決が失敗した: {e}"));
@@ -44,7 +44,8 @@ fn baked_face0_keeps_partial_alpha_for_both_scopes() {
             &root,
             &decoder,
             &faces,
-            use_self_alpha,
+            declarations,
+            areka_emo_compose::ComposeMode::U8,
         )
         .unwrap_or_else(|e| {
             panic!(

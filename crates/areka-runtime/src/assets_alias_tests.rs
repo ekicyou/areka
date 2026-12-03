@@ -41,6 +41,7 @@ fn shell_assets(ghost_root: &Path) -> ShellAssets {
         &[0, 1],
         96,
         &DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
         &decoder,
         AnimationLimits::default(),
     )

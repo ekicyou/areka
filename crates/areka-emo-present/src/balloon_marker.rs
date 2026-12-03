@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use areka_emo_atlas::{AlphaParams, ElementDecoder, Normalizer};
+use areka_emo_compose::AssetColorSpace;
 
 use crate::balloon::{SeriesFamily, SeriesPrefix, face_digits_of, prefix_chain};
 
@@ -124,6 +125,8 @@ pub struct MarkerImage {
     pub width: u32,
     pub height: u32,
     pub bgra: Vec<u8>,
+    /// 絵を持つシェルかバルーンの素材の色空間。
+    pub asset: AssetColorSpace,
 }
 
 /// 番号 0（上）と 1（下）の印の絵。絵が無い番号は `None`。
@@ -147,9 +150,10 @@ pub fn resolve_marker_pair(
     explicit: Option<&str>,
     decoder: &impl ElementDecoder,
     alpha: AlphaParams,
+    asset: AssetColorSpace,
 ) -> MarkerPair {
     let listed = list_dirs(dirs);
-    resolve_marker_pair_listed(&listed, family, scope, explicit, decoder, alpha)
+    resolve_marker_pair_listed(&listed, family, scope, explicit, decoder, alpha, asset)
 }
 
 /// [`resolve_marker_pair`] の核。フォルダの一覧は呼び手が 1 回取って渡す。
@@ -160,6 +164,7 @@ pub(crate) fn resolve_marker_pair_listed(
     explicit: Option<&str>,
     decoder: &impl ElementDecoder,
     alpha: AlphaParams,
+    asset: AssetColorSpace,
 ) -> MarkerPair {
     let chain = marker_chain(family, scope, explicit);
     let per_dir: Vec<(&Path, MarkerNames)> = listed
@@ -202,7 +207,7 @@ pub(crate) fn resolve_marker_pair_listed(
 
     let load = |found: Option<(&Path, &MarkerName)>| {
         let (dir, name) = found?;
-        load_marker_image(&dir.join(&name.file_name), decoder, alpha)
+        load_marker_image(&dir.join(&name.file_name), decoder, alpha, asset)
     };
     let pair = MarkerPair {
         up: load(up),
@@ -243,9 +248,13 @@ fn load_marker_image(
     path: &Path,
     decoder: &impl ElementDecoder,
     alpha: AlphaParams,
+    asset: AssetColorSpace,
 ) -> Option<Arc<MarkerImage>> {
     match decoder.decode(path) {
-        Ok(img) => Some(Arc::new(to_marker_image(Normalizer.normalize(img, alpha)))),
+        Ok(img) => Some(Arc::new(to_marker_image(
+            Normalizer.normalize(img, alpha),
+            asset,
+        ))),
         Err(e) => {
             tracing::warn!(
                 path = %path.display(),
@@ -307,6 +316,7 @@ pub(crate) fn resolve_single_marker_listed(
     explicit: Option<&str>,
     decoder: &impl ElementDecoder,
     alpha: AlphaParams,
+    asset: AssetColorSpace,
 ) -> SingleMarker {
     let chain = marker_chain(family, scope, explicit);
     let found = listed.iter().find_map(|(dir, names)| {
@@ -321,7 +331,7 @@ pub(crate) fn resolve_single_marker_listed(
         })
     });
     SingleMarker {
-        image: found.and_then(|path| load_marker_image(&path, decoder, alpha)),
+        image: found.and_then(|path| load_marker_image(&path, decoder, alpha, asset)),
         explicit_missing,
     }
 }
@@ -362,7 +372,7 @@ fn list_file_names(dir: &Path) -> Vec<String> {
 }
 
 /// 行の詰め物（stride の余り）を除いて原寸の BGRA にする。
-fn to_marker_image(img: areka_emo_atlas::NormalizedImage) -> MarkerImage {
+fn to_marker_image(img: areka_emo_atlas::NormalizedImage, asset: AssetColorSpace) -> MarkerImage {
     let row = img.width as usize * 4;
     let bgra = if img.stride as usize == row {
         img.pbgra
@@ -377,6 +387,7 @@ fn to_marker_image(img: areka_emo_atlas::NormalizedImage) -> MarkerImage {
         width: img.width,
         height: img.height,
         bgra,
+        asset,
     }
 }
 

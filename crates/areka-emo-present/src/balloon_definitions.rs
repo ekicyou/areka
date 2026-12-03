@@ -10,6 +10,7 @@ use std::sync::Arc;
 use areka_emo_atlas::{AlphaParams, ElementDecoder};
 use areka_parsers::balloon::BalloonModel;
 
+use crate::asset_space::read_asset_space;
 use crate::balloon::{DESCRIPT_TXT, ResolvedFace, read_descript_layer, scope_balloon_model_with};
 use crate::balloon_marker::{
     ARROW_FAMILY, MARKER_FAMILY, MarkerImage, MarkerPair, list_dirs, resolve_marker_pair_listed,
@@ -93,6 +94,8 @@ pub fn load_scope_balloon_definitions(
     // descript の本文とフォルダの一覧は読み込み 1 回につき 1 回だけ取る。
     let descript =
         read_descript_layer(&balloon_dir.join(DESCRIPT_TXT), LoadRecords::Emit).unwrap_or_default();
+    // 知らない値の記録は宣言の読み（`load_balloon_declarations`）が出す。
+    let asset = read_asset_space(balloon_dir, Some(&descript), LoadRecords::Quiet);
     let listed = list_dirs(&[balloon_dir]);
     for face in faces {
         // 自分の設定ファイルを持たない面は面 0 の定義のまま（for_face が面 0 へ落とす）。
@@ -114,6 +117,7 @@ pub fn load_scope_balloon_definitions(
                     keys.filename.as_deref(),
                     decoder,
                     alpha,
+                    asset,
                 )
             })
             .clone();
@@ -128,6 +132,7 @@ pub fn load_scope_balloon_definitions(
                     marker_name.as_deref(),
                     decoder,
                     alpha,
+                    asset,
                 );
                 if found.explicit_missing {
                     tracing::warn!(

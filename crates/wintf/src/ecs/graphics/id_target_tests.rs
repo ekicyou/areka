@@ -32,6 +32,7 @@ fn pixels(dc: &ID2D1DeviceContext, target: &IdTarget) -> Vec<[u8; 4]> {
     let staging = create_bitmap(
         dc,
         (w, h),
+        super::color::ID_FORMAT,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     )
     .unwrap();

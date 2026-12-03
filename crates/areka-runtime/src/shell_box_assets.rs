@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{AlphaParams, ElementDecoder};
-use areka_emo_compose::{BoxLayout, BoxName, SurfaceKeys, box_index};
+use areka_emo_compose::{AssetColorSpace, BoxLayout, BoxName, SurfaceKeys, box_index};
 use areka_emo_present::balloon_marker::{ARROW_FAMILY, MarkerPair, resolve_marker_pair};
 use areka_emo_text::actor::{SurfaceRef, TextLayerRuntime};
 use areka_emo_text::state::{SurfaceFallback, SurfaceKeyOutcome};
@@ -84,6 +84,7 @@ pub(crate) fn resolve_box_markers(
     shell_dir: &Path,
     decoder: &impl ElementDecoder,
     alpha: AlphaParams,
+    asset: AssetColorSpace,
 ) -> BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>> {
     let names: BTreeSet<&BoxName> = layout
         .surfaces()
@@ -107,6 +108,7 @@ pub(crate) fn resolve_box_markers(
                                 filename.as_deref(),
                                 decoder,
                                 alpha,
+                                asset,
                             )
                         })
                         .clone();

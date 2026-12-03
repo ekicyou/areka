@@ -121,6 +121,7 @@ fn measure_then_assets(
         &scopes,
         96,
         &defaults,
+        areka_emo_compose::ComposeMode::U8,
         &assets,
         AnimationLimits::default(),
     )
@@ -129,6 +130,7 @@ fn measure_then_assets(
         balloon_dir,
         &scopes,
         96,
+        areka_emo_compose::ComposeMode::U8,
         &assets,
         AnimationLimits::default(),
     )

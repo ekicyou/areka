@@ -10,6 +10,9 @@ use super::builder::*;
 use super::command::DrawCommand;
 use super::emit::emit;
 use crate::com::d3d11::d3d11_create_device;
+use crate::ecs::graphics::color::{
+    ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8,
+};
 use crate::numerics::Aabb;
 use bevy_ecs::system::SystemState;
 use std::mem::ManuallyDrop;
@@ -263,9 +266,20 @@ fn make_bitmap(
     options: D2D1_BITMAP_OPTIONS,
     data: Option<&Pixels>,
 ) -> ID2D1Bitmap1 {
+    make_bitmap_as(dc, w, h, options, data, DXGI_FORMAT_B8G8R8A8_UNORM)
+}
+
+pub(crate) fn make_bitmap_as(
+    dc: &ID2D1DeviceContext,
+    w: u32,
+    h: u32,
+    options: D2D1_BITMAP_OPTIONS,
+    data: Option<&Pixels>,
+    format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            format,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -565,18 +579,40 @@ pub(crate) fn draw_to_pixels(
     root_transform: Matrix3x2,
     draw: impl FnOnce(&ID2D1DeviceContext),
 ) -> Pixels {
+    draw_to_pixels_as(w, h, root_transform, draw, ComposeMode::U8)
+}
+
+/// [`draw_to_pixels`] の的を描画面と同じ scRGB の線形の値として読み、8 ビットのガンマの値へ直す形。
+pub(crate) fn draw_to_linear_pixels(
+    w: u32,
+    h: u32,
+    root_transform: Matrix3x2,
+    draw: impl FnOnce(&ID2D1DeviceContext),
+) -> Pixels {
+    draw_to_pixels_as(w, h, root_transform, draw, ComposeMode::F16)
+}
+
+/// [`draw_to_pixels`] の的と写し先を合成の色空間 `mode` の形式で作り、読みを 8 ビットのガンマの値へ直す形。
+pub(crate) fn draw_to_pixels_as(
+    w: u32,
+    h: u32,
+    root_transform: Matrix3x2,
+    draw: impl FnOnce(&ID2D1DeviceContext),
+    mode: ComposeMode,
+) -> Pixels {
+    let format = intermediate_format(mode);
     let dc = warp_dc();
-    let target = make_bitmap(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None);
-    let staging = make_bitmap(
+    prepare_dc(&dc, mode);
+    let target = make_bitmap_as(&dc, w, h, D2D1_BITMAP_OPTIONS_TARGET, None, format);
+    let staging = make_bitmap_as(
         &dc,
         w,
         h,
         D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         None,
+        format,
     );
-    let row = (w as usize) * 4;
-    let mut bytes = vec![0u8; row * h as usize];
-    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * h` バイトを指す。
+    // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `h` 行を指し、最後の行は少なくとも幅×1 画素のバイト。
     unsafe {
         dc.SetTarget(&target);
         dc.BeginDraw();
@@ -587,14 +623,11 @@ pub(crate) fn draw_to_pixels(
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
         let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
-        for y in 0..h as usize {
-            std::ptr::copy_nonoverlapping(
-                mapped.bits.add(y * mapped.pitch as usize),
-                bytes.as_mut_ptr().add(y * row),
-                row,
-            );
-        }
+        let len =
+            (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * pixel_bytes(mode);
+        let rows = std::slice::from_raw_parts(mapped.bits, len);
+        let bytes = rows_to_bgra8(rows, mapped.pitch, (w, h), mode);
         staging.Unmap().unwrap();
+        Pixels { width: w, bytes }
     }
-    Pixels { width: w, bytes }
 }

@@ -476,9 +476,16 @@ mod release {
     #[test]
     fn releasing_a_window_child_surface_despawns_the_child() {
         let (mut world, window, slot, frame) = window_with_frame();
-        let surface =
-            TextSurface::attach_window_child(&mut world, window, "box", 1, (4, 3), (0.0, 0.0))
-                .expect("窓の子の装着");
+        let surface = TextSurface::attach_window_child(
+            &mut world,
+            window,
+            wintf::ecs::color::ComposeMode::U8,
+            "box",
+            1,
+            (4, 3),
+            (0.0, 0.0),
+        )
+        .expect("窓の子の装着");
         let child = surface.window_child().expect("窓の子");
         assert_eq!(window_children(&world, window), vec![slot, child, frame]);
 

@@ -21,6 +21,7 @@ fn screen_binds_split_per_scope_on_shared_scope_fixture() {
         &[0, 1, 2, 3],
         96,
         &areka_placement::DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
         &decoder,
     ) {
         Ok(shell) => shell,
@@ -96,8 +97,15 @@ fn shell_assets_take_initial_surfaces_from_descript_defaults() {
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
     let defaults = read_default_surfaces(&ghost_kv);
-    let shell = match build_shell_assets(ghost.path(), None, &[0, 1, 2, 3], 96, &defaults, &decoder)
-    {
+    let shell = match build_shell_assets(
+        ghost.path(),
+        None,
+        &[0, 1, 2, 3],
+        96,
+        &defaults,
+        areka_emo_compose::ComposeMode::U8,
+        &decoder,
+    ) {
         Ok(shell) => shell,
         Err(e) => panic!("シェルの資産づくりは成功する: {e:?}"),
     };

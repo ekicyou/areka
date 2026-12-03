@@ -69,9 +69,11 @@ pub(crate) fn loop_frame(p: &Pattern) -> LoopFrame {
         PatternWord::AlternativeStop => call(false, true),
         PatternWord::Insert => FrameAct::Inert,
         PatternWord::Move => FrameAct::Move,
+        PatternWord::Import => FrameAct::Inert,
     };
     let (wait, x, y) = match act {
         FrameAct::Move => (TimeSpan::from_millis(p.wait), p.x, p.y),
+        _ if word == PatternWord::Import => (TimeSpan::from_millis(p.wait), 0, 0),
         _ => (TimeSpan::ZERO, 0, 0),
     };
     LoopFrame {
@@ -132,7 +134,7 @@ pub(crate) fn check_calls(world: &EmoWorld, table: &mut BTreeMap<u32, Vec<LoopAn
             for (i, p) in patterns.into_iter().enumerate() {
                 let word = pattern_word(p.method.as_str());
                 match word {
-                    PatternWord::Draw => {}
+                    PatternWord::Draw | PatternWord::Import => {}
                     PatternWord::Insert if !is_bind(a) => warn_call(
                         surface_id,
                         a,

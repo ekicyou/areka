@@ -13,7 +13,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
-use super::{LoopRuntime, Playback, SlotPlayback, pattern_frame};
+use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::output::DisplayCommand;
 use crate::state::Slot;
@@ -177,7 +177,7 @@ pub(super) fn run_top_calls(
 /// 今のコマ `i` の代わりに欄へ置く描くコマ（`i` 以下で最後の描くコマ・無ければ欄を外す）。
 pub(super) fn put_visible(pattern: &mut PatternState, anim: &LoopAnimation, i: usize) {
     match visible_frame(&anim.frames, i) {
-        Some(d) => pattern.set(anim.id, pattern_frame(&anim.frames[d])),
+        Some(d) => put_frame(pattern, None, anim.id, &anim.frames[d]),
         None => pattern.remove(anim.id),
     }
 }
@@ -196,7 +196,7 @@ pub(super) fn put_top_always(pattern: &mut PatternState, anim: &LoopAnimation, e
     let view = |elapsed: TimeSpan| always_visible(frames, period, laps, elapsed);
     match view(elapsed) {
         now if now == view(TimeSpan::ZERO) => pattern.remove(anim.id),
-        Some(AlwaysView::Frame(i)) => pattern.set(anim.id, pattern_frame(&frames[i])),
+        Some(AlwaysView::Frame(i)) => put_frame(pattern, None, anim.id, &frames[i]),
         Some(AlwaysView::Nothing) => pattern.set_blank(anim.id),
         None => pattern.remove(anim.id),
     }

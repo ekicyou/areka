@@ -61,6 +61,7 @@ fn shell_build_runs_on_worker_and_returns_named_shell() {
         ghost_root: rpost.folder().to_path_buf(),
         folder: "second".to_string(),
         balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     });
     let built = rx
         .recv()
@@ -144,6 +145,7 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
         ghost_root: rpost.folder().to_path_buf(),
         folder: "master".to_string(),
         balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     })
     .expect("同じシェルの資産づくりは成功する");
     let SwapBuilt::Shell {
@@ -169,6 +171,7 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
 fn balloon_build_runs_on_worker_and_builds_every_scope() {
     let rx = spawn_switch_build(SwitchBuildRequest::Balloon {
         dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     });
     let built = rx
         .recv()
@@ -210,6 +213,7 @@ fn missing_shell_folder_fails_with_one_error() {
         ghost_root: rpost.folder().to_path_buf(),
         folder: "no-such-shell".to_string(),
         balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -238,7 +242,10 @@ fn undecodable_balloon_image_fails_with_one_error() {
     std::fs::create_dir(&broken).expect("壊れたバルーンのフォルダを作れるはず");
     std::fs::write(broken.join("balloons0.png"), b"not a png").expect("壊れた面を書けるはず");
     std::fs::write(broken.join("balloonk0.png"), b"not a png").expect("壊れた面を書けるはず");
-    let request = SwitchBuildRequest::Balloon { dir: broken };
+    let request = SwitchBuildRequest::Balloon {
+        dir: broken,
+        compose_mode: areka_emo_compose::ComposeMode::U8,
+    };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
     assert!(
@@ -284,6 +291,7 @@ fn undecodable_shell_image_fails_with_one_error() {
         ghost_root: rpost.folder().to_path_buf(),
         folder: "second".to_string(),
         balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));

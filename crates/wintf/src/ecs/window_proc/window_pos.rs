@@ -13,6 +13,7 @@ use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, trace, warn};
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::ecs::window::transition_diag::{
@@ -264,6 +265,7 @@ pub(super) fn WM_WINDOWPOSCHANGED(
                 }
             }
         }
+        note_window_monitor(world_borrow.world_mut(), entity, hwnd);
     }
 
     // ------------------------------------------------------------------
@@ -271,6 +273,29 @@ pub(super) fn WM_WINDOWPOSCHANGED(
     // ------------------------------------------------------------------
     crate::ecs::world::flush_window_pos_commands_guarded();
     None
+}
+
+/// 窓のある画面を記録し、別の画面へ移ったら出口の明るさを読み直す印を立てる。
+/// 初めて記録した窓には画面の Advanced Color の変化の通知の購読を付ける。
+fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd: HWND) {
+    // 消した後に遅れて届いた通知で、消えた窓の記録と購読を作らない。
+    if world.get_entity(entity).is_err() {
+        return;
+    }
+    // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルには NULL を返す。
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) };
+    if monitor.is_invalid() {
+        return;
+    }
+    let Some(mut app) = world.get_resource_mut::<crate::ecs::App>() else {
+        return;
+    };
+    if app.note_window_monitor(entity, monitor.0 as isize) == crate::ecs::MonitorNote::First
+        && let Some(watch) =
+            crate::com::display_info::watch_advanced_color(hwnd, app.output_tone_notifier())
+    {
+        app.keep_output_watch(entity, watch);
+    }
 }
 
 /// WM_DPICHANGED: DPI変更通知（モニター間移動など）

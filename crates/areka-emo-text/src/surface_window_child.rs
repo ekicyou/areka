@@ -4,6 +4,7 @@ use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::sync::Arc;
+use wintf::ecs::color::ComposeMode;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
 use wintf::ecs::{AlphaMaskResource, HitTest, OwnSurface, Visual};
 
@@ -133,6 +134,7 @@ impl TextSurface {
     pub fn attach_window_child(
         world: &mut World,
         window: Entity,
+        compose: ComposeMode,
         box_name: &str,
         index: usize,
         physical_size: (u32, u32),
@@ -156,6 +158,7 @@ impl TextSurface {
                 Name::new(format!("emo-text-box-surface:{box_name}")),
                 Visual::default(),
                 OwnSurface,
+                compose,
                 physical_arrangement(physical_size, physical_offset),
                 box_hit_components(physical_size),
                 ChildOf(window),
@@ -167,6 +170,7 @@ impl TextSurface {
         Ok(TextSurface {
             owner,
             size: physical_size,
+            compose,
             kind: Kind::Box(LineNodes::new(scroll), HitMaskCache::default()),
             fixed_overlay: FixedOverlaySeam::default(),
         })

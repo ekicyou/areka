@@ -249,9 +249,10 @@ fn present_actor(
         contract.to_physical(ImagePx(origin.0 + region.left())).0,
         contract.to_physical(ImagePx(origin.1 + region.top())).0,
     );
-    // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。
+    // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。合成の色空間が
+    // 違えば描き手ごと作り直す。
     if let Some(render) = runtime.surfaces.get_mut(place) {
-        if over_surface_limit(physical_size) {
+        if over_surface_limit(physical_size) || render.surface.compose() != binding.compose {
             if let Some(render) = runtime.surfaces.remove(place) {
                 render.discard(world);
             }
@@ -336,6 +337,7 @@ fn present_actor(
                         Some((index, box_name)) => TextSurface::attach_window_child(
                             world,
                             binding.window,
+                            binding.compose,
                             box_name,
                             *index,
                             physical_size,
@@ -485,6 +487,7 @@ fn present_actor(
         resolved.markers,
     );
 
+    render.executor.set_compose_mode(render.surface.compose());
     let changed = render.executor.render_styled(
         &memo.canvas,
         &window,
@@ -627,8 +630,14 @@ fn present_markers(
             contract.to_physical(ImagePx(origin.0)).0,
             contract.to_physical(ImagePx(origin.1)).0,
         );
-        let markers =
-            MarkerSurface::attach(world, binding.window, index, physical_size, physical_offset)?;
+        let markers = MarkerSurface::attach(
+            world,
+            binding.window,
+            binding.compose,
+            index,
+            physical_size,
+            physical_offset,
+        )?;
         debug!(actor = %place.actor, place = ?place.place, ?physical_size, "印の面を文字の面の直前に挿した");
         if let Some(render) = runtime.surfaces.get_mut(place) {
             render.markers = Some(markers);

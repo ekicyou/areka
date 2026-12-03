@@ -543,7 +543,7 @@ impl ScopeStates {
             return;
         };
         for &id in removed {
-            if pattern.get(id).is_none() {
+            if !pattern.holds(None, id) {
                 continue;
             }
             pattern.remove(id);

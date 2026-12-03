@@ -1,6 +1,7 @@
 //! 読み戻しの公開の口。使い手が描画面の持ち主の実体と座標で、最後に
 //! 合成し終えた入れ物の画素を読む。係を持たず（呼ばれたときだけ読む）、閾値を持たない。
 
+use super::color::{ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8};
 use super::composite::{SurfaceComposite, create_bitmap};
 use super::core::is_device_lost;
 use super::systems::format_entity_name;
@@ -15,7 +16,7 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGISurface};
 use windows::core::Interface;
 use windows_numerics::Vector2;
@@ -23,6 +24,10 @@ use windows_numerics::Vector2;
 #[cfg(test)]
 #[path = "readback_pending_tests.rs"]
 mod pending_tests;
+
+#[cfg(test)]
+#[path = "readback_f16_tests.rs"]
+mod readback_f16_tests;
 
 /// 1 画素の答え。透明の画素 `Pixel([0, 0, 0, 0])` と「画素なし」「読めない」を区別できる。
 ///
@@ -249,6 +254,7 @@ pub struct PendingSurfaceRead {
     context: ID3D11DeviceContext,
     device: ID3D11Device,
     size: (u32, u32),
+    mode: ComposeMode,
     entity: String,
 }
 
@@ -339,8 +345,11 @@ fn enqueue_in(
     owner: Entity,
     name: Option<&Name>,
 ) -> windows::core::Result<PendingSurfaceRead> {
+    let mode = base.tone().mode;
+    let format = intermediate_format(mode);
     let target_tex = texture(
         d3d,
+        format,
         size,
         D3D11_USAGE_DEFAULT,
         (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
@@ -348,6 +357,7 @@ fn enqueue_in(
     )?;
     let staging = texture(
         d3d,
+        format,
         size,
         D3D11_USAGE_STAGING,
         0,
@@ -356,9 +366,10 @@ fn enqueue_in(
     // SAFETY: Windows API 境界。新しい DC と写し先だけを使い、入れ物は読むだけ。
     unsafe {
         let dc = d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+        prepare_dc(&dc, mode);
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                format,
                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
             },
             dpiX: 96.0,
@@ -368,19 +379,19 @@ fn enqueue_in(
         };
         let target =
             dc.CreateBitmapFromDxgiSurface(&target_tex.cast::<IDXGISurface>()?, Some(&props))?;
-        // copy_to は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
+        // draw_intermediate は的を透明に塗るので、子孫は一時の的へ写してから重ねる。
         let mut temps = Vec::with_capacity(layers.len());
         for (comp, at) in layers {
-            let temp = create_bitmap(&dc, comp.size(), D2D1_BITMAP_OPTIONS_TARGET)?;
+            let temp = create_bitmap(&dc, comp.size(), format, D2D1_BITMAP_OPTIONS_TARGET)?;
             dc.SetTarget(&temp);
             dc.BeginDraw();
-            comp.copy_to(&dc, POINT::default());
+            comp.draw_intermediate(&dc, POINT::default());
             dc.EndDraw(None, None)?;
             temps.push((temp, *at));
         }
         dc.SetTarget(&target);
         dc.BeginDraw();
-        base.copy_to(&dc, POINT::default());
+        base.draw_intermediate(&dc, POINT::default());
         for (temp, (x, y)) in &temps {
             dc.DrawImage(
                 temp,
@@ -403,6 +414,7 @@ fn enqueue_in(
             context,
             device: d3d.clone(),
             size,
+            mode,
             entity: format_entity_name(owner, name),
         })
     }
@@ -410,6 +422,7 @@ fn enqueue_in(
 
 fn texture(
     d3d: &ID3D11Device,
+    format: DXGI_FORMAT,
     (width, height): (u32, u32),
     usage: D3D11_USAGE,
     bind: u32,
@@ -420,7 +433,7 @@ fn texture(
         Height: height,
         MipLevels: 1,
         ArraySize: 1,
-        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        Format: format,
         SampleDesc: DXGI_SAMPLE_DESC {
             Count: 1,
             Quality: 0,
@@ -470,21 +483,16 @@ impl PendingSurfaceRead {
             return Err(err);
         }
         let (width, height) = self.size;
-        let row = width as usize * 4;
+        let row = width as usize * pixel_bytes(self.mode);
         let pitch = mapped.RowPitch as usize;
         let bytes = (pitch >= row).then(|| {
-            let mut bytes = vec![0u8; row * height as usize];
-            for y in 0..height as usize {
-                // SAFETY: 開いた写像は少なくとも `RowPitch * height` バイトで、`RowPitch >= row`。
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        (mapped.pData as *const u8).add(y * pitch),
-                        bytes.as_mut_ptr().add(y * row),
-                        row,
-                    );
-                }
-            }
-            bytes
+            let len = match height as usize {
+                0 => 0,
+                h => (h - 1) * pitch + row,
+            };
+            // SAFETY: 開いた写像は `RowPitch` 刻みの `height` 行で、`RowPitch >= row`。
+            let rows = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, len) };
+            rows_to_bgra8(rows, mapped.RowPitch, self.size, self.mode)
         });
         // SAFETY: 直前の Map が成功した写し先を閉じる。
         unsafe { self.context.Unmap(&self.staging, 0) };

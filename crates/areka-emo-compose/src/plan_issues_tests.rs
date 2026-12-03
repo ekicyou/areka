@@ -309,3 +309,12 @@ fn composing_drawable_word_elements_repeatedly_adds_no_warn() {
         assert_eq!(plan.items.len(), 4, "4 つの部品が計画に入る: {plan:?}");
     }
 }
+
+/// `import` の行は欄 2 がファイル名でも、描かない pattern にも循環にも数えない。
+#[test]
+fn import_rows_are_not_issues() {
+    let text = "surface0\n{\nelement0,overlay,base.png,0,0\n\
+         animation0.interval,always\nanimation0.pattern0,import,anim.png,100,10,20\n\
+         animation1.interval,bind\nanimation1.pattern0,Import,anim.png,0,0,0\n}\n";
+    assert_eq!(shape_issues(&EmoWorld::build(&parse(text))), vec![]);
+}

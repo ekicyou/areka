@@ -37,11 +37,11 @@ fn horizontal_ltr_top_sits_on_the_baseline_and_runs_right() {
     assert_eq!(r, rect(15.0, 124.0, 95.0, 126.0));
 }
 
-/// 横書き（右から左）: 上端＝ベースライン・原点から左へ幅。
+/// 横書き（右から左）: 上端＝ベースライン・原点は線の左端で、右へ幅。
 #[test]
-fn horizontal_rtl_top_sits_on_the_baseline_and_runs_left() {
+fn horizontal_rtl_top_sits_on_the_baseline_and_runs_right_from_the_origin() {
     let r = stroke_rect(
-        &raw(ReadingAxis::RightToLeft, (90.0, 24.0), 3.5),
+        &raw(ReadingAxis::RightToLeft, (10.0, 24.0), 3.5),
         (10.0, 100.0),
     );
     assert_eq!(r, rect(20.0, 124.0, 100.0, 126.0));

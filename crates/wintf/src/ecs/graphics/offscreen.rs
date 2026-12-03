@@ -1,5 +1,6 @@
 //! 描画の木を画面の外の絵へ描く口と、そのための WARP の D2D の装置（プロセスで 1 つ）。
 
+use super::color::{ComposeMode, SurfaceTone};
 use super::composite::SurfaceComposite;
 use super::visual::offscreen_tree_commands;
 use crate::com::d3d11::d3d11_create_device;
@@ -93,8 +94,13 @@ fn render(
             device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?,
         )
     };
+    let mode = world.get::<ComposeMode>(root).copied().unwrap_or_default();
     let commands = offscreen_tree_commands(world, root, &factory)?;
     let mut composite = SurfaceComposite::new(&dc, size)?;
+    composite.set_tone(SurfaceTone {
+        mode,
+        ..SurfaceTone::default()
+    })?;
     composite.compose(&dc, root_transform, None, &commands)?;
     Ok(OffscreenImage {
         width: size.0,

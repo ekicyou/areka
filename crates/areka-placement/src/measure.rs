@@ -37,11 +37,11 @@
 
 use std::path::Path;
 
-use areka_emo_atlas::{AtlasTable, ElementDecoder, UseSelfAlpha, WicDecoderArm};
+use areka_emo_atlas::{AtlasTable, ElementDecoder, WicDecoderArm};
 use areka_emo_compose::{BindSet, Composer, EmoWorld, PatternState, ScaleRatio};
 use areka_emo_present::balloon::{
-    ResolvedFace, build_balloon_target_from_faces_quiet, load_balloon_use_self_alpha_quiet,
-    resolve_balloon_faces_quiet,
+    BalloonDeclarations, ResolvedFace, build_balloon_target_from_faces_quiet,
+    load_balloon_declarations_quiet, resolve_balloon_faces_quiet,
 };
 use areka_emo_present::shell_target::load_shell_target_quiet;
 use tracing::{error, warn};
@@ -231,8 +231,8 @@ fn measure_baked(
             PlacementError::Measure { scope: 0, reason }
         })?;
 
-    // バルーンの透過の宣言は 1 回だけ読む（記録は出さない）。
-    let balloon_alpha = load_balloon_use_self_alpha_quiet(balloon_root);
+    // バルーンの基層の宣言は 1 回だけ読む（記録は出さない）。
+    let balloon_declarations = load_balloon_declarations_quiet(balloon_root);
     let mut scopes = Vec::with_capacity(scope_ids.len());
     for &scope in scope_ids {
         let char_size = if scope == 0 {
@@ -255,8 +255,13 @@ fn measure_baked(
         };
         // バルーンは当該 scope が解決した系列の面 0（全 scope 共通の 1 回へ畳まない）。
         // 失敗は代替根拠が無く hard Err で、帰属は実 scope 番号。
-        let balloon_size =
-            measure_balloon_surface0(balloon_root, decoder, &mut composer, scope, balloon_alpha)?;
+        let balloon_size = measure_balloon_surface0(
+            balloon_root,
+            decoder,
+            &mut composer,
+            scope,
+            balloon_declarations,
+        )?;
         scopes.push(ScopeInput {
             scope,
             char_size,
@@ -406,7 +411,7 @@ fn measure_balloon_surface0(
     decoder: &impl ElementDecoder,
     composer: &mut Composer,
     scope: usize,
-    use_self_alpha: UseSelfAlpha,
+    declarations: BalloonDeclarations,
 ) -> Result<SizePx, PlacementError> {
     let balloon_err = |reason: String| {
         error!(
@@ -430,9 +435,14 @@ fn measure_balloon_surface0(
         .map_err(|e| balloon_err(format!("系列解決に失敗: {e}")))?;
     let face0: Vec<ResolvedFace> = faces.into_iter().filter(|f| f.surface_id == 0).collect();
 
-    let (world, atlas) =
-        build_balloon_target_from_faces_quiet(balloon_root, decoder, &face0, use_self_alpha)
-            .map_err(|e| balloon_err(format!("面 0 の採寸資産の構築に失敗: {e}")))?;
+    let (world, atlas) = build_balloon_target_from_faces_quiet(
+        balloon_root,
+        decoder,
+        &face0,
+        declarations,
+        areka_emo_compose::ComposeMode::U8,
+    )
+    .map_err(|e| balloon_err(format!("面 0 の採寸資産の構築に失敗: {e}")))?;
 
     compose_size(composer, &world, &atlas, 0).map_err(balloon_err)
 }

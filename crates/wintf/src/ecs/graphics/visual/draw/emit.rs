@@ -4,6 +4,7 @@ use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
 use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
+use crate::ecs::graphics::color::{ComposeMode, intermediate_format, prepare_dc};
 use crate::ecs::graphics::visual::placement::invert;
 use crate::numerics::Aabb;
 use std::mem::ManuallyDrop;
@@ -12,7 +13,6 @@ use tracing::error;
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 
@@ -68,6 +68,8 @@ static MIX_OUT_OF_RANGE: AtomicBool = AtomicBool::new(false);
 /// 再生 1 回（`emit`・`emit_within`）で描かなかった節の分は、その再生の終わりに放す。
 #[derive(Default)]
 pub(crate) struct GroupWork {
+    /// 描き先の入れ物の合成の色空間（作業用の絵の形式と精度）。
+    mode: ComposeMode,
     slots: Vec<WorkSlot>,
     /// 作った絵の数（使い回しの確かめ用）。
     created: u64,
@@ -95,6 +97,13 @@ pub(super) struct WorkSlot {
 }
 
 impl GroupWork {
+    pub(crate) fn new(mode: ComposeMode) -> Self {
+        Self {
+            mode,
+            ..Self::default()
+        }
+    }
+
     fn begin(&mut self) {
         for slot in &mut self.slots {
             slot.used = false;
@@ -122,7 +131,7 @@ impl GroupWork {
         }
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                format: intermediate_format(self.mode),
                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
             },
             dpiX: 96.0,
@@ -133,6 +142,7 @@ impl GroupWork {
         // SAFETY: Windows API 境界。生きている装置から DC と絵を作るだけ。
         let (work, bitmap) = unsafe {
             let work = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            prepare_dc(&work, self.mode);
             let bitmap = work.CreateBitmap(size, None, 0, &props)?;
             (work, bitmap)
         };
@@ -150,6 +160,21 @@ impl GroupWork {
     pub(super) fn put(&mut self, mut slot: WorkSlot) {
         slot.used = true;
         self.slots.push(slot);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn mode(&self) -> ComposeMode {
+        self.mode
+    }
+
+    /// 控えの作業用の絵の形式。
+    #[cfg(test)]
+    pub(super) fn formats(&self) -> Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> {
+        self.slots
+            .iter()
+            // SAFETY: 生きている絵の形式を読むだけ。
+            .map(|s| unsafe { s.bitmap.GetPixelFormat() }.format)
+            .collect()
     }
 
     #[cfg(test)]

@@ -3,7 +3,7 @@
 //! 純 `bind` だけが手順を持ち、全部の pattern を番号の昇順にたどる。`bind+random` は手順を持たない
 //! （コマがあるときだけ描く。手順を作ると入れ子の表が描かない先を
 //! 見える部品に数える）。描く語で番号が 0 以上のコマは [`BindStep::Draw`]、`insert` で相手が同じ面の
-//! 純 `bind` なら [`BindStep::Insert`]、それ以外は手順に入れない。記録は出さない（描かない語は `shape_issues`、8 語は seriko が 1 度出す）。
+//! 純 `bind` なら [`BindStep::Insert`]、欄 2 が空でない `import` は [`BindStep::Import`]、それ以外は手順に入れない。記録は出さない（描かない語は `shape_issues`、8 語は seriko が 1 度出す）。
 //!
 //! 合成はコマの無い有効な着せ替えの寄与としてこの手順を積み、`insert,B` の位置に B の寄与を
 //! B 自身の座標で積む（[`push_bind_contribution`]・SSP の測りに合わせる）。
@@ -13,9 +13,11 @@ use std::collections::{BTreeMap, HashSet};
 use areka_parsers::shell::Interval;
 use bevy_ecs::prelude::Resource;
 
+use crate::import::ImportKey;
 use crate::method::{ComposeMethod, is_implemented_name};
 use crate::pattern_word::{PatternWord, call_targets, pattern_word};
-use crate::plan::{Level, PlanScratch, push_direct};
+use crate::plan::{Level, PlanScratch, Step, push_direct};
+use crate::plan_always::import_child_op;
 use crate::plan_mix::NestWord;
 use crate::world::EmoWorld;
 
@@ -31,6 +33,8 @@ pub(crate) enum BindStep {
     },
     /// 同じ面の純 `bind` の animation `target` をこの位置に差し込む。
     Insert { target: u32 },
+    /// 取り込んだ絵の子 `key` を pattern の (x, y) に `overlay` で描く。
+    Import { key: ImportKey, x: i64, y: i64 },
 }
 
 /// 面の番号 × animation の番号 → 手順の列（読み込みのときに 1 度作る・以後は読むだけ）。
@@ -56,11 +60,12 @@ impl BindSteps {
                 if !matches!(anim.interval, Interval::Bind) {
                     continue;
                 }
-                let mut patterns: Vec<_> = anim.patterns.iter().collect();
-                patterns.sort_by_key(|p| p.index);
+                // 書いた位置を `import` の子の鍵に残す（安定ソートで同じ番号は書いた順）。
+                let mut patterns: Vec<_> = anim.patterns.iter().enumerate().collect();
+                patterns.sort_by_key(|(_, p)| p.index);
                 let list = patterns
                     .into_iter()
-                    .filter_map(|p| {
+                    .filter_map(|(position, p)| {
                         let method = p.method.as_str();
                         match pattern_word(method) {
                             PatternWord::Draw if is_implemented_name(method) => {
@@ -78,6 +83,15 @@ impl BindSteps {
                                 pure.contains(&target)
                                     .then_some(BindStep::Insert { target })
                             }
+                            PatternWord::Import if !p.target.is_empty() => Some(BindStep::Import {
+                                key: ImportKey {
+                                    surface,
+                                    animation: anim.id,
+                                    position,
+                                },
+                                x: p.x,
+                                y: p.y,
+                            }),
                             _ => None,
                         }
                     })
@@ -146,7 +160,7 @@ fn open_claim(s: &mut PlanScratch, level: &Level<'_>, a: u32) {
 
 /// 着せ替え `id` の手順を展開するか（有効で、手順を置き換える今のコマが無い）。
 fn expands(level: &Level<'_>, id: u32) -> bool {
-    level.binds.contains(id) && level.frame(id).is_none()
+    level.binds.contains(id) && !level.pattern.holds(level.part_key(), id)
 }
 
 /// コマの無い有効な着せ替え `a` の手順を積み荷にする。`Draw` は段の位置＋コマの座標に入る積み荷、
@@ -181,6 +195,10 @@ pub(crate) fn push_bind_contribution(s: &mut PlanScratch, level: &Level<'_>, a: 
                 {
                     s.chain.push((b, 0));
                 }
+            }
+            BindStep::Import { key, x, y } => {
+                s.steps
+                    .extend(import_child_op(level, key, x, y).map(Step::Op));
             }
         }
     }

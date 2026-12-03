@@ -194,6 +194,7 @@ fn boot_preparation_records_each_once() {
             &scopes,
             96,
             &defaults,
+            areka_emo_compose::ComposeMode::U8,
             &dec,
             AnimationLimits::default(),
         )
@@ -204,6 +205,7 @@ fn boot_preparation_records_each_once() {
             &balloon_dir,
             &scopes,
             96,
+            areka_emo_compose::ComposeMode::U8,
             &dec,
             AnimationLimits::default(),
         )

@@ -16,7 +16,7 @@ use wintf::ecs::{
 use wintf::numerics::Aabb;
 
 use crate::command::PresentError;
-use crate::gpu_atlas::GpuAtlas;
+use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
 /// 計画の重ね方 → 節の混ぜ方（写しはこの 1 か所）。
 pub(crate) fn mix_mode_of(mix: Mix) -> MixMode {
@@ -88,6 +88,8 @@ pub(crate) struct DrawNodes {
     slots: Vec<Slot>,
     /// 節の葉を記録した装置（替われば残す節の葉も差し替える）。
     device: Option<ID2D1Device>,
+    /// 節の葉の直し方（替われば残す節の葉も差し替える）。
+    tone: LeafTone,
 }
 
 /// 計画の 1 項と、それを写した節（`clip` は範囲の切り抜きの節・`node` はその中の節）。
@@ -103,17 +105,19 @@ impl DrawNodes {
             root,
             slots: Vec::new(),
             device: None,
+            tone: LeafTone::AsIs,
         }
     }
 
     /// 計画を根の下の節へ写し、作り直した項の数を返す。同じ位置の項が等しければ節を変えない（版を上げない）。
     ///
-    /// `gpu` の装置が前の写しと違えば、残す節の葉も `gpu` の物へ差し替える。
+    /// `gpu` の装置か `tone` が前の写しと違えば、残す節の葉も差し替える。絵の節には `tone` で直した葉を載せる。
     pub(crate) fn sync(
         &mut self,
         world: &mut World,
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
+        tone: LeafTone,
     ) -> Result<usize, PresentError> {
         let keep = self
             .slots
@@ -122,16 +126,16 @@ impl DrawNodes {
             .take_while(|(slot, item)| shape(&slot.item) == shape(item))
             .count();
         self.drop_from(world, keep);
-        let relink = self.device.as_ref() != Some(gpu.device());
+        let relink = self.device.as_ref() != Some(gpu.device()) || self.tone != tone;
         let mut parents = vec![self.root];
         for (i, item) in plan.items.iter().enumerate() {
             if i < keep {
                 if relink || self.slots[i].item != *item {
-                    update(world, gpu, &mut self.slots[i], item, relink)?;
+                    update(world, gpu, &mut self.slots[i], item, relink, tone)?;
                 }
             } else {
                 let parent = *parents.last().expect("根は消えない");
-                self.slots.push(spawn(world, gpu, parent, item)?);
+                self.slots.push(spawn(world, gpu, parent, item, tone)?);
             }
             match item {
                 PlanItem::GroupBegin { .. } => {
@@ -144,6 +148,7 @@ impl DrawNodes {
             }
         }
         self.device = Some(gpu.device().clone());
+        self.tone = tone;
         Ok(plan.items.len() - keep)
     }
 
@@ -188,6 +193,7 @@ fn spawn(
     gpu: &mut GpuAtlas,
     parent: Entity,
     item: &PlanItem,
+    tone: LeafTone,
 ) -> Result<Slot, PresentError> {
     let (clip, node) = match *item {
         PlanItem::Image {
@@ -196,7 +202,7 @@ fn spawn(
             mix,
             range,
         } => {
-            let (content, place) = image_parts(gpu, element, transform, mix, range)?;
+            let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
             let clip = range.map(|r| spawn_clip(world, parent, r));
             let node = world
                 .spawn((
@@ -255,6 +261,7 @@ fn update(
     slot: &mut Slot,
     item: &PlanItem,
     relink: bool,
+    tone: LeafTone,
 ) -> Result<(), PresentError> {
     let node = slot.node;
     match *item {
@@ -264,7 +271,7 @@ fn update(
             mix,
             range,
         } => {
-            let (content, place) = image_parts(gpu, element, transform, mix, range)?;
+            let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
             set(world, node, content);
             set(world, node, place);
         }
@@ -330,8 +337,9 @@ fn image_parts(
     transform: Transform,
     mix: Mix,
     range: Option<IRect>,
+    tone: LeafTone,
 ) -> Result<(VisualDrawContent, Arrangement), PresentError> {
-    let leaf = gpu.leaf(element)?.clone();
+    let leaf = gpu.toned_leaf(element, tone)?.clone();
     let size = gpu.original(element);
     let (x, y) = local(transform, range);
     let content = VisualDrawContent {
@@ -392,6 +400,10 @@ pub(crate) fn place(x: i64, y: i64, w: u32, h: u32) -> Arrangement {
 #[cfg(test)]
 #[path = "draw_nodes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "draw_nodes_tone_tests.rs"]
+mod tone_tests;
 
 #[cfg(test)]
 #[path = "draw_methods_composite_warp_tests.rs"]

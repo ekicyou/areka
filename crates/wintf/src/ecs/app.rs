@@ -1,13 +1,40 @@
 //! アプリケーション全体の状態を管理するリソース
 
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use bevy_ecs::prelude::*;
 use tracing::{debug, info};
+
+use crate::com::display_info::AdvancedColorWatch;
 
 /// アプリケーション全体の状態を管理するリソース
 #[derive(Resource, Default)]
 pub struct App {
     window_count: usize,
     display_configuration_changed: bool,
+    // WinRT の event の受け手は World を借りられず、共有した旗を立てるだけなので原子で持つ。
+    output_tone_stale: Arc<AtomicBool>,
+    window_outputs: HashMap<Entity, WindowOutput>,
+}
+
+struct WindowOutput {
+    monitor: isize,
+    _watch: Option<AdvancedColorWatch>,
+}
+
+/// 窓のある画面を記録した結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MonitorNote {
+    First,
+    Same,
+    Moved,
+}
+
+fn mark_output_tone(flag: &AtomicBool) {
+    flag.store(true, Ordering::Release);
+    crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::WM_GEOMETRY);
 }
 
 impl App {
@@ -34,6 +61,51 @@ impl App {
         self.display_configuration_changed
     }
 
+    /// 出口の明るさ（SDR の白・HDR）を読み直す印を立てる
+    pub fn mark_output_tone_stale(&self) {
+        mark_output_tone(&self.output_tone_stale);
+    }
+
+    /// 出口の明るさを読み直す印を読んで下ろす
+    pub fn take_output_tone_stale(&mut self) -> bool {
+        self.output_tone_stale.swap(false, Ordering::AcqRel)
+    }
+
+    /// どのスレッドからでも出口の明るさを読み直す印を立てられる関数を返す
+    pub fn output_tone_notifier(&self) -> impl Fn() + Send + Sync + 'static {
+        let flag = Arc::clone(&self.output_tone_stale);
+        move || mark_output_tone(&flag)
+    }
+
+    /// 窓のある画面（HMONITOR の値）を記録し、前と違えば出口の明るさを読み直す印を立てる
+    pub fn note_window_monitor(&mut self, entity: Entity, monitor: isize) -> MonitorNote {
+        match self.window_outputs.get_mut(&entity) {
+            None => {
+                self.window_outputs.insert(
+                    entity,
+                    WindowOutput {
+                        monitor,
+                        _watch: None,
+                    },
+                );
+                MonitorNote::First
+            }
+            Some(out) if out.monitor == monitor => MonitorNote::Same,
+            Some(out) => {
+                out.monitor = monitor;
+                self.mark_output_tone_stale();
+                MonitorNote::Moved
+            }
+        }
+    }
+
+    /// 窓の明るさの通知の購読を窓の寿命のあいだ持つ
+    pub(crate) fn keep_output_watch(&mut self, entity: Entity, watch: AdvancedColorWatch) {
+        if let Some(out) = self.window_outputs.get_mut(&entity) {
+            out._watch = Some(watch);
+        }
+    }
+
     /// ウィンドウが作成されたときに呼ばれる
     pub fn on_window_created(&mut self, entity: Entity) {
         self.window_count += 1;
@@ -51,6 +123,7 @@ impl App {
     /// （`reconcile_window_registry` → `AppExit::request_exit`）が駆動する。
     pub fn on_window_destroyed(&mut self, entity: Entity) -> bool {
         self.window_count = self.window_count.saturating_sub(1);
+        self.window_outputs.remove(&entity);
         debug!(
             entity = ?entity,
             remaining_windows = self.window_count,
@@ -175,5 +248,59 @@ mod tests {
 
         assert!(app.on_window_destroyed(entity(1)));
         assert_eq!(app.window_count(), 0);
+    }
+
+    #[test]
+    fn output_tone_stale_is_taken_once() {
+        let mut app = App::new();
+        assert!(!app.take_output_tone_stale());
+        app.mark_output_tone_stale();
+        assert!(app.take_output_tone_stale());
+        assert!(!app.take_output_tone_stale());
+    }
+
+    #[test]
+    fn display_change_mark_is_separate_from_output_tone() {
+        let mut app = App::new();
+        app.mark_display_change();
+        assert!(!app.take_output_tone_stale());
+        app.mark_output_tone_stale();
+        app.reset_display_change();
+        assert!(app.take_output_tone_stale());
+    }
+
+    #[test]
+    fn moving_to_another_monitor_marks_output_tone_stale() {
+        let mut app = App::new();
+        let w = entity(1);
+        assert_eq!(app.note_window_monitor(w, 10), MonitorNote::First);
+        assert!(!app.take_output_tone_stale(), "最初の記録では立てない");
+        assert_eq!(app.note_window_monitor(w, 10), MonitorNote::Same);
+        assert!(!app.take_output_tone_stale());
+        assert_eq!(app.note_window_monitor(w, 20), MonitorNote::Moved);
+        assert!(app.take_output_tone_stale());
+        assert_eq!(app.note_window_monitor(w, 20), MonitorNote::Same);
+        assert!(!app.take_output_tone_stale());
+    }
+
+    #[test]
+    fn monitor_record_is_per_window_and_forgotten_on_destroy() {
+        let mut app = App::new();
+        let (a, b) = (entity(1), entity(2));
+        app.on_window_created(a);
+        app.note_window_monitor(a, 10);
+        assert_eq!(app.note_window_monitor(b, 20), MonitorNote::First);
+        assert!(!app.take_output_tone_stale());
+        app.on_window_destroyed(a);
+        assert_eq!(app.note_window_monitor(a, 20), MonitorNote::First);
+        assert!(!app.take_output_tone_stale());
+    }
+
+    #[test]
+    fn notifier_marks_output_tone_stale_from_another_thread() {
+        let mut app = App::new();
+        let notify = app.output_tone_notifier();
+        std::thread::spawn(notify).join().unwrap();
+        assert!(app.take_output_tone_stale());
     }
 }

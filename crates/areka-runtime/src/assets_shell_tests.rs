@@ -52,6 +52,7 @@ fn named_shell_builds_assets_from_that_shells_pictures() {
         96,
         Some("second"),
         &areka_placement::DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
     )
     .expect("名前の先のシェルの資産づくりは成功する");
     assert_eq!(named.shells.len(), 2, "要求 scope 集合 [0,1] に 1:1 対応");

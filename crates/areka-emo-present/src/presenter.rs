@@ -118,6 +118,9 @@ mod budget_steady_state_tests;
 #[path = "presenter_compose_input_tests.rs"]
 mod compose_input_tests;
 #[cfg(test)]
+#[path = "presenter_compose_mode_tests.rs"]
+mod compose_mode_tests;
+#[cfg(test)]
 #[path = "presenter_display_failure_tests.rs"]
 mod display_failure_tests;
 #[cfg(test)]

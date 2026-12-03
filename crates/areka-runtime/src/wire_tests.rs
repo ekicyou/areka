@@ -30,6 +30,7 @@ fn build_boot_assets_for_pairs_shell_and_balloon_author_dpi() {
         },
         None,
         &DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
     )
     .expect("emo2 fixture の BootAssets 組立は成功する");
 

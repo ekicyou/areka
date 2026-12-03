@@ -290,9 +290,11 @@ fn accept_skin_with(
             ghost_root: ctx.ghost_dir.clone(),
             folder: target.folder.clone(),
             balloon_dir: ctx.balloon_dir.clone(),
+            compose_mode: ctx.compose_mode,
         },
         SkinKind::Balloon => SwitchBuildRequest::Balloon {
             dir: target.dir.clone(),
+            compose_mode: ctx.compose_mode,
         },
     });
     world.insert_non_send(SkinSwitchInFlight {
@@ -319,6 +321,8 @@ pub(crate) struct SwitchContext {
     pub(super) current_balloon: Option<String>,
     /// 今のバルーンのフォルダ（起動の文脈の写し・シェルの差し替えで配置の値を読む先）。
     pub(super) balloon_dir: std::path::PathBuf,
+    /// 走っているゴーストの合成の色空間（起動の値の写し・シェルとバルーンで同じ値）。
+    pub(super) compose_mode: areka_runtime::switch_assets::ComposeMode,
 }
 
 impl SwitchContext {
@@ -362,6 +366,7 @@ impl SwitchContext {
             current_shell: session.current_shell_folder(),
             current_balloon: ctx.current.balloon.folder.clone(),
             balloon_dir: ctx.current.balloon.dir.clone(),
+            compose_mode: session.compose_mode(),
         })
     }
 }

@@ -3,7 +3,9 @@ use super::*;
 use areka_emo_compose::plan::Extent;
 use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
 
-use crate::gpu_atlas::tests::{two_picture_atlas, warp};
+use areka_emo_compose::{AssetColorSpace, ComposeMode};
+
+use crate::gpu_atlas::tests::{gamma_step, linear_step, map_rgb, two_picture_atlas, warp};
 use crate::presenter::test_support::{bake_world, elem, shell_of, surface};
 
 const SURFACE: u32 = 1000;
@@ -149,7 +151,9 @@ fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
         extent: Extent { w: max + 1, h: 1 },
         items: Vec::new(),
     };
-    let err = OffscreenRenderer::render_plan(&mut gpu, &plan).expect_err("描けない大きさ");
+    let err =
+        OffscreenRenderer::render_plan(&mut gpu, &plan, ComposeMode::U8, AssetColorSpace::Srgb)
+            .expect_err("描けない大きさ");
     assert!(
         matches!(
             err,
@@ -157,4 +161,52 @@ fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
         ),
         "{err:?}"
     );
+}
+
+/// 不透明な 1 枚の絵だけの面（重ならないので、どちらの合成の色空間でも頁の値に戻る）。
+fn opaque_only() -> (EmoWorld, AtlasTable, Vec<u8>) {
+    let page = picture(6, 4, 40, |_, _| 255);
+    let (world, atlas) = bake_world(
+        shell_of(vec![surface(SURFACE, vec![elem("a.png", 0, 0)])]),
+        vec![("a.png", 6, 4, page.clone())],
+    );
+    (world, atlas, page)
+}
+
+fn assert_bytes_within_one(got: &[u8], want: &[u8], what: &str) {
+    assert_eq!(got.len(), want.len(), "{what}");
+    for (i, (g, w)) in got.iter().zip(want).enumerate() {
+        assert!(g.abs_diff(*w) <= 1, "{what}: byte {i}: got {g} want {w}");
+    }
+}
+
+#[test]
+fn an_f16_world_is_drawn_into_an_f16_container_and_read_back_as_the_page() {
+    let (mut world, atlas, page) = opaque_only();
+    world.set_compose_mode(ComposeMode::F16);
+    let got = render(
+        &mut OffscreenRenderer::warp().expect("WARP の描き手"),
+        &world,
+        &atlas,
+    );
+    assert_bytes_within_one(got.bytes(), &page, "F16 の世界の読み戻し");
+    assert!(
+        map_rgb(&page, linear_step)
+            .iter()
+            .zip(&page)
+            .any(|(a, b)| a.abs_diff(*b) > 1),
+        "場面が 8 ビットの入れ物に描いたガンマを外した葉を見分ける"
+    );
+}
+
+#[test]
+fn a_linear_asset_in_a_u8_world_is_regammaed_off_screen() {
+    let (mut world, atlas, page) = opaque_only();
+    world.set_asset_space(AssetColorSpace::Linear);
+    let got = render(
+        &mut OffscreenRenderer::warp().expect("WARP の描き手"),
+        &world,
+        &atlas,
+    );
+    assert_bytes_within_one(got.bytes(), &map_rgb(&page, gamma_step), "Linear・U8");
 }

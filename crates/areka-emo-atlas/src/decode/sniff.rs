@@ -1,5 +1,5 @@
-//! 動く絵の見分け: ファイルの見出し（PNG のチャンク・WebP の RIFF チャンク）だけを読み、
-//! コマが 2 枚以上の APNG・WebP かどうかとコマの枚数・寸法を答える。画素は解かない。
+//! 動く絵の見分け: ファイルの見出し（PNG のチャンク・WebP の RIFF チャンク・GIF のブロック）だけを読み、
+//! コマが 2 枚以上の APNG・WebP かどうかとコマの枚数・寸法、コマが 2 枚以上の GIF かを答える。画素は解かない。
 //!
 //! 読むのはチャンクの見出し 8 バイトと、`IHDR`・`acTL`・`VP8X` の中身の先頭だけ。ほかの中身は
 //! seek で飛ばす。チャンクの長さが残りのファイルより長ければそこで止め、それまでの結果で答える
@@ -109,6 +109,70 @@ fn sniff_webp<R: Read + Seek>(reader: &mut R, total: u64) -> Option<AnimationInf
         height,
         frame_count: frames,
     })
+}
+
+/// コマが 2 枚以上の GIF か。2 つ目の画像の記述（`0x2C`）に着いたら true。
+///
+/// 署名・論理画面の記述・色の表・拡張のブロック・画像の記述の副ブロックを seek で飛ばしてたどる。
+/// 終わり（`0x3B`）・知らない札・長さが残りのファイルを越えるところで止め、そこまでの数で答える。
+pub(crate) fn is_animated_gif<R: Read + Seek>(reader: &mut R) -> bool {
+    let Ok(total) = reader.seek(SeekFrom::End(0)) else {
+        return false;
+    };
+    let Some(head) = read_at::<13, _>(reader, 0) else {
+        return false;
+    };
+    if &head[..6] != b"GIF87a" && &head[..6] != b"GIF89a" {
+        return false;
+    }
+    let mut pos = 13 + gif_color_table_len(head[10]);
+    let mut images = 0u32;
+    while let Some([label]) = read_at::<1, _>(reader, pos) {
+        let blocks = match label {
+            0x2C => {
+                images += 1;
+                if images >= 2 {
+                    return true;
+                }
+                // 画像の記述 9 バイト・局所の色の表・LZW の最小の符号の長さ 1 バイト。
+                let Some(d) = read_at::<9, _>(reader, pos + 1) else {
+                    break;
+                };
+                pos + 10 + gif_color_table_len(d[8]) + 1
+            }
+            // 拡張の札 1 バイトの後が副ブロック。
+            0x21 => pos + 2,
+            _ => break,
+        };
+        let Some(end) = skip_gif_sub_blocks(reader, blocks, total) else {
+            break;
+        };
+        pos = end;
+    }
+    false
+}
+
+/// 色の表の旗（最上位ビット）が立っていれば 3 × 2^(下位 3 ビット＋1) バイト。
+fn gif_color_table_len(packed: u8) -> u64 {
+    if packed & 0x80 == 0 {
+        0
+    } else {
+        3 << ((packed & 0x07) + 1)
+    }
+}
+
+/// 長さ 0 の副ブロックまで飛ばし、その次の位置を返す。残りを越えたら None。
+fn skip_gif_sub_blocks<R: Read + Seek>(reader: &mut R, mut pos: u64, total: u64) -> Option<u64> {
+    loop {
+        let [len] = read_at::<1, _>(reader, pos)?;
+        pos += 1 + u64::from(len);
+        if pos > total {
+            return None;
+        }
+        if len == 0 {
+            return Some(pos);
+        }
+    }
 }
 
 /// `pos` から `N` バイトを読む。読めなければ None。

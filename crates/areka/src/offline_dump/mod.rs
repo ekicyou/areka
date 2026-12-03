@@ -189,6 +189,7 @@ fn load_shell(root: &Path, want: Option<&str>) -> Option<LoadedShell> {
         .ok()?;
     // 失敗は load_shell_target 自身が error! を出す。
     let mut target = load_shell_target(&model.shell.dir, &decoder).ok()?;
+    target.set_compose_mode(areka_runtime::assets::read_ghost_compose_mode(root));
     let world = target.take_world();
     tracing::info!(
         event = "offline_dump_shell_loaded",
@@ -305,3 +306,7 @@ mod offline_dump_test_support;
 #[cfg(test)]
 #[path = "offline_dump_tests.rs"]
 mod offline_dump_tests;
+
+#[cfg(test)]
+#[path = "offline_dump_compose_tests.rs"]
+mod offline_dump_compose_tests;
