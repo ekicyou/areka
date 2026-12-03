@@ -375,6 +375,13 @@ pub enum ShellIssue {
         text: String,
         fault: CollisionExFault,
     },
+    /// element定義のオプションの崩れ。`element` は element の番号、`text` は名指す原文。
+    ElementOption {
+        heading: String,
+        element: u32,
+        text: String,
+        fault: ElementOptionFault,
+    },
 }
 
 /// `collisionex` の行を使わなかった（または一部だけ使った）理由。
@@ -400,6 +407,8 @@ pub enum ElementOptionFault {
     ClipEmpty,
     /// `--clipping` が 2 つ以上（最後のものを使う）。
     ClipRepeated,
+    /// サーフェスを置く element定義の `--clipping`（使わずに置く）。
+    NestedSurface,
     /// areka が描画に映さない欄（使わない）。
     NotDrawn,
 }
@@ -414,7 +423,8 @@ impl ShellIssue {
             | ShellIssue::UnreadableNumber { .. }
             | ShellIssue::WaitRange { .. }
             | ShellIssue::StrayBrace { .. }
-            | ShellIssue::CollisionEx { .. } => tracing::Level::WARN,
+            | ShellIssue::CollisionEx { .. }
+            | ShellIssue::ElementOption { .. } => tracing::Level::WARN,
         }
     }
 
@@ -465,6 +475,38 @@ impl ShellIssue {
                 };
                 format!(
                     "shell: {file} のブレス `{heading}` の collisionex の行 `{text}` は{reason}ので{effect}"
+                )
+            }
+            ShellIssue::ElementOption {
+                heading,
+                element,
+                text,
+                fault,
+            } => {
+                let (reason, effect) = match fault {
+                    ElementOptionFault::ClipTooFew => (
+                        "`--clipping` の値が 4 つに足りない",
+                        "その `--clipping` は書かれていないものとして扱う",
+                    ),
+                    ElementOptionFault::ClipNotInteger => (
+                        "`--clipping` の値に整数として読めない欄がある",
+                        "その値を 0 として読む",
+                    ),
+                    ElementOptionFault::ClipEmpty => (
+                        "切り抜きの矩形の幅か高さが 0 以下",
+                        "この element定義を描かない",
+                    ),
+                    ElementOptionFault::ClipRepeated => {
+                        ("`--clipping` が 2 つ以上ある", "最後のものを使う")
+                    }
+                    ElementOptionFault::NestedSurface => (
+                        "サーフェスを置く element定義の `--clipping` を含む",
+                        "切り抜かずに置く",
+                    ),
+                    ElementOptionFault::NotDrawn => ("areka が描画に映さない", "使わない"),
+                };
+                format!(
+                    "shell: {file} のブレス `{heading}` の element{element} のオプション `{text}` は{reason}ので{effect}"
                 )
             }
         }

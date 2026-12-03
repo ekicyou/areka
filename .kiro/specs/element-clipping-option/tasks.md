@@ -13,7 +13,7 @@
   - _Dispatch: standard — 新しい欄の読みの分岐を組む_
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.4, 2.5, 2.6, 2.7, 6.1_
 
-- [ ] 1.2 オプションの崩れをシェルの読み込みの記録として返す
+- [x] 1.2 オプションの崩れをシェルの読み込みの記録として返す
   - シェルの記録の種類に「element定義のオプションの崩れ」（見出し・element の番号・名指す原文・崩れの種類）を足し、重さはどれも warn、文言は設計の形（ブレスの見出し・element の番号・原文・理由と結果）にする
   - element定義を積む所で、オプションの原文が空でない行を 1.1 の読みに通し、崩れを今の見出しで記録に積む。`surface*` と `surface.append*` の両方の行が通る
   - ファイル名の欄が空でない半角の数字だけの行（入れ子の面）の `--clipping` は「入れ子の面」の崩れを 1 件足す（判定の規則は読み手の側に持ち、compose の入れ子のファイルは触らない）
@@ -131,3 +131,4 @@
 ## Implementation Notes
 
 - 1.1: `ElementOptionFault` は `NestedSurface` を含まない（作り手が無いと clippy の dead-code で赤）。1.2 が variant・作り手・`pub use` をまとめて足す。崩れは 1 行につき種類ごとに 1 件、順は TooFew→NotInteger→Repeated→Empty→NotDrawn。
+- 1.2: 入れ子の面の行で矩形が空だと `ClipEmpty`（「描かない」）と `NestedSurface`（「切り抜かずに置く」）が両方出る。設計どおりだが ClipEmpty の結果の文はその行では事実と合わない（完了の棚卸で扱う）。

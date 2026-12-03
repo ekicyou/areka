@@ -2,6 +2,7 @@
 
 use super::element_options::{ElementClip, read_options};
 use super::model::{ElementOptionFault, ElementOptions};
+use crate::shell::{ShellIssue, parse_all};
 
 fn clip(left: i64, top: i64, right: i64, bottom: i64) -> ElementClip {
     ElementClip {
@@ -148,4 +149,103 @@ fn fields_without_a_name_are_unused() {
         reading.faults,
         vec![(ElementOptionFault::NotDrawn, "5,6".to_string())]
     );
+}
+
+fn issue(heading: &str, element: u32, text: &str, fault: ElementOptionFault) -> ShellIssue {
+    ShellIssue::ElementOption {
+        heading: heading.into(),
+        element,
+        text: text.into(),
+        fault,
+    }
+}
+
+#[test]
+fn faults_come_back_with_heading_element_and_text() {
+    let read = parse_all(
+        "surface0,1
+{
+element0,overlay,a.png,0,0
+element3,overlay,a.png,0,0,--clipping,100,100,300
+}
+         surface.append5
+{
+element2,overlay,b.png,0,0,--alpha,128
+}
+",
+    );
+    assert_eq!(
+        read.issues,
+        vec![
+            issue(
+                "surface0,1",
+                3,
+                "--clipping,100,100,300",
+                ElementOptionFault::ClipTooFew
+            ),
+            issue(
+                "surface.append5",
+                2,
+                "--alpha,128",
+                ElementOptionFault::NotDrawn
+            ),
+        ]
+    );
+    assert_eq!(read.shell.surfaces[0].elements.len(), 2);
+    assert_eq!(read.shell.appends[0].elements.len(), 1);
+}
+
+#[test]
+fn shell_without_options_has_no_issues() {
+    let read = parse_all(
+        "surface0
+{
+element0,overlay,a.png,0,0
+element1,base,b.png,5,5
+}
+",
+    );
+    assert!(read.issues.is_empty(), "{:?}", read.issues);
+}
+
+#[test]
+fn clipping_on_a_nested_surface_is_reported() {
+    let read = parse_all(
+        "surface0
+{
+element0,overlay,20,0,0,--clipping,1,2,3,4
+element1,overlay,20.png,0,0,--clipping,1,2,3,4
+element2,overlay,7,0,0
+}
+",
+    );
+    assert_eq!(
+        read.issues,
+        vec![issue(
+            "surface0",
+            0,
+            "--clipping,1,2,3,4",
+            ElementOptionFault::NestedSurface
+        )]
+    );
+}
+
+#[test]
+fn element_option_issue_is_a_warning_naming_the_line() {
+    let issue = issue(
+        "surface0,1",
+        3,
+        "--clipping,100,100,300",
+        ElementOptionFault::ClipTooFew,
+    );
+    assert_eq!(issue.severity(), tracing::Level::WARN);
+    let message = issue.message_in("surfaces.txt");
+    for part in [
+        "surfaces.txt",
+        "`surface0,1`",
+        "element3",
+        "`--clipping,100,100,300`",
+    ] {
+        assert!(message.contains(part), "{message}");
+    }
 }

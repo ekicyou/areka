@@ -27,12 +27,13 @@
 use std::collections::HashMap;
 
 use super::element_method_words::is_image_element_method;
+use super::element_options::read_options;
 use super::lexer::{Token, heading_text};
 use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
-    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,
-    ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell, ShellIssue, SortOrder, Surface,
-    SurfaceAlias, SurfaceAppend,
+    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element,
+    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell,
+    ShellIssue, SortOrder, Surface, SurfaceAlias, SurfaceAppend,
 };
 use crate::package::split_scope;
 
@@ -77,6 +78,27 @@ impl Reading {
             text,
             fault,
         });
+    }
+
+    fn element_options(&mut self, element: &Element) {
+        let reading = read_options(element.options.as_str());
+        let path = element.path.as_str();
+        // 入れ子の面の見分けは emo-compose の `element_kind` と同じ規則。
+        let nested = !path.is_empty() && path.bytes().all(|b| b.is_ascii_digit());
+        let nested_fault = (nested && reading.clip.is_some()).then(|| {
+            (
+                ElementOptionFault::NestedSurface,
+                element.options.as_str().to_string(),
+            )
+        });
+        for (fault, text) in reading.faults.into_iter().chain(nested_fault) {
+            self.issues.push(ShellIssue::ElementOption {
+                heading: self.heading.clone(),
+                element: element.layer,
+                text,
+                fault,
+            });
+        }
     }
 }
 
@@ -192,14 +214,16 @@ fn decode_elements(body: &[Vec<String>], reading: &mut Reading) -> Vec<Element> 
                 reading.unreadable(key);
                 continue;
             };
-            elements.push(Element {
+            let element = Element {
                 layer,
                 path: ElementPath::new(field_string(fields, 2)),
                 x: field_i64(fields, 3),
                 y: field_i64(fields, 4),
                 method: DrawMethod::new(field_string(fields, 1)),
                 options: ElementOptions::new(fields.get(5..).unwrap_or_default().join(",")),
-            });
+            };
+            reading.element_options(&element);
+            elements.push(element);
         }
     }
 

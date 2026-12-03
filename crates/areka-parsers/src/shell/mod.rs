@@ -88,9 +88,9 @@ pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
-    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element, ElementOptions,
-    ElementPath, Interval, Pattern, Shell, ShellIssue, SortOrder, Surface, SurfaceAlias,
-    SurfaceAppend,
+    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element,
+    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, Shell, ShellIssue,
+    SortOrder, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};
