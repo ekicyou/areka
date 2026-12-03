@@ -548,7 +548,7 @@ const WINDOW: &str = "surface0\n{\nelement0,overlay,100,0,0\n}\n\
     animation1.pattern0,overlay,111,0,0,0\n\
     animation1.pattern1,overlay,-1,200,0,0\n}\n";
 
-/// 窓が閉じている間は部品の 3 語は鳴らず、再生中の 3 語の時計は捨てる。開いた時刻が `periodic` の
+/// 窓が閉じている間は部品の 3 語は鳴らず、再生中の 3 語の時計は残して進める。開いた時刻が `periodic` の
 /// 新しい起点になり、`runonce` は最初に開いたときに 1 回だけ鳴って、開き直しでは鳴らない
 /// （一番上と同じ）。
 #[test]
@@ -575,8 +575,13 @@ fn closed_window_silences_part_triggers_and_reopening_rebases_the_period() {
     );
     assert_eq!(part_frames(&p, 100), vec![(1, 111)]);
 
-    assert!(rig.tick_with(0, at_ms(2600), false, &top).is_empty());
-    assert_eq!(rig.clock(100, 1), None, "閉じたら再生中の時計を捨てる");
+    let p = rig.tick_with(0, at_ms(2600), false, &top);
+    assert_eq!(part_frames(&p, 100), vec![(1, 111)]);
+    assert_eq!(
+        rig.clock(100, 1),
+        playing(at_ms(2500)),
+        "閉じても再生中の時計は残す"
+    );
     rig.tick_with(0, at_ms(3600), false, &top);
     assert_eq!(rig.clock(100, 1), None, "閉じている間は周が来ても鳴らない");
 
@@ -593,7 +598,7 @@ fn closed_window_silences_part_triggers_and_reopening_rebases_the_period() {
 }
 
 /// 面が隠れた（`\s[-1]`）ら 3 語の時計と引き金の状態を捨て、戻った刻みでもう 1 回 `runonce` が鳴る。
-/// 新しい出番（窓の知らせ）は時計を捨てて隠すだけで、`runonce` の 1 回は使い済みのまま。表の差し替えは
+/// 新しい出番（窓の知らせ）は 3 語の時計を残して隠すだけで、`runonce` の 1 回は使い済みのまま。表の差し替えは
 /// 全部捨てる。
 #[test]
 fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
@@ -612,7 +617,11 @@ fn hidden_surface_forgets_part_triggers_and_a_new_turn_only_hides_them() {
     );
 
     rig.clocks.drop_finite(&scope(), Slot::Shell, &rig.table);
-    assert_eq!(rig.clock(100, 0), None, "新しい出番は再生中の時計を捨てる");
+    assert_eq!(
+        rig.clock(100, 0),
+        playing(at_ms(2000)),
+        "新しい出番は再生中の時計を残す"
+    );
     assert_eq!(rig.armed(), vec![100]);
     rig.tick(0, at_ms(2500));
     assert_eq!(rig.clock(100, 0), None, "runonce の 1 回は使い済み");

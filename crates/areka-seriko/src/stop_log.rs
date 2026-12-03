@@ -14,7 +14,6 @@ pub(crate) enum StopCause {
     #[allow(dead_code)]
     SurfaceChanged,
     /// 面を隠した（`\s[-1]`・`\b[-1]`）。
-    #[allow(dead_code)]
     Hidden,
     /// 窓の知らせでバルーンの面の番号が替わった。
     #[allow(dead_code)]
@@ -26,7 +25,6 @@ pub(crate) enum StopCause {
     #[allow(dead_code)]
     NotInTable,
     /// 部品が見えなくなった。
-    #[allow(dead_code)]
     Unseen,
 }
 
@@ -65,7 +63,6 @@ pub(crate) fn log_top_stop(
 }
 
 /// 部品の再生 1 本を止めた記録。
-#[allow(dead_code)]
 pub(crate) fn log_part_stop(
     cause: StopCause,
     scope: &ActorKey,

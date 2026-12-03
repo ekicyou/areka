@@ -27,7 +27,7 @@ impl PartClocks {
     /// 時計は書き換えない（働きのコマが始めた・止めた時計を除く。末尾に着いたコマ・負の番号のコマも、時計を
     /// 移さず・消さずに、出す・出さないだけを決める）。`bind+random` で `binds` に無い animation の
     /// コマは書かない（時計を消すのは次の `advance`）。`open` が偽なら `advance` と同じく時計を
-    /// 作らず、回数つきの時計と 3 語の時計を全部捨てて、引き金の状態を隠す。
+    /// 作らず、回数つきの時計を全部捨てて（3 語の時計は残す）、引き金の状態を隠す。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn refresh(
         &mut self,

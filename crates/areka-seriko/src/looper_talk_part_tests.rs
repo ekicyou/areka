@@ -189,7 +189,7 @@ fn part_mouth_on_a_hidden_surface_stays_silent_and_counts_from_its_return() {
 }
 
 /// バルーンの面の部品の `talk`: 窓が閉じている間は文字の窓が無く、部品の口は動かない。開いたら
-/// その時点で現れていた文字の次から数えた区切りで動き、閉じたら再生中の口の時計を捨てる。
+/// その時点で現れていた文字の次から数えた区切りで動き、閉じても再生中の口の時計は残す。
 #[test]
 fn part_mouth_is_silent_while_the_balloon_window_is_closed() {
     let (rng, _probe) = counting_rng(&[]);
@@ -226,8 +226,8 @@ fn part_mouth_is_silent_while_the_balloon_window_is_closed() {
     st.tick(1330);
     assert_eq!(
         part_clock(&st.rt, Slot::Balloon, 100, 0),
-        None,
-        "閉じたら再生中の口の時計を捨てる"
+        part_playing(at_ms(1300)),
+        "閉じても再生中の口の時計は残す"
     );
 }
 

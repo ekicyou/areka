@@ -20,7 +20,7 @@
 //! 部品は 1 段目が、働きのコマと開始の時刻の順に揃えて判定する（[`fire_part_triggers`]・遅れた
 //! 刻みでも止めや周を落とさない・一番上と同じ形）。鳴った再生のコマが別の部品を見せたら 1 段目へ
 //! 戻り、同じ刻みのうちに子のコマまで出す。見えなくなった部品の 3 語の時計と引き金の状態は捨てる
-//! （再び見えた刻みが新しい起点で、途中のコマから始まらない）。窓が閉じたら 3 語の時計を捨てて
+//! （再び見えた刻みが新しい起点で、途中のコマから始まらない）。窓が閉じたら 3 語の時計は残して
 //! 引き金の状態を隠す。表に 3 語が無ければ 2 段目は呼ばず、引き金の状態は生まれない。部品は文字の
 //! 数えを持たない: `talk` は、刻みが渡す面の文字の窓を一番上と同じ判定に掛けて鳴る（後から見えた
 //! 部品も数え直さない）。
@@ -43,6 +43,7 @@ use dola::{TimePoint, TimeSpan};
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
 use crate::state::Slot;
+use crate::stop_log::{StopCause, log_part_stop};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{
     AlwaysView, FrameStatus, LoopRng, always_visible, current_frame_index, elapsed_since, frame_at,
@@ -193,17 +194,27 @@ fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
     }
 }
 
+/// 一時的な時計のうち 3 語の時計も捨てるか。
+#[derive(Clone, Copy)]
+enum Transient {
+    /// 3 語も捨てる（再生中の 3 語は理由つきで停止を記録する）。
+    All(StopCause),
+    /// 3 語は残す（窓の閉じ・新しい出番）。
+    KeepWords,
+}
+
 /// 入れ物 1 つの「見えなくなったら捨てる時計」（回数つきの `always`・3 語・取り込んだ絵の子）のうち、
-/// `drop(部品)` が真のものを捨てる（捨てたら `debug!`）。抽選の時計と、取り込んだ絵の子でない終わりなしの
-/// `always` の時計は残す。
+/// `drop(部品)` が真のものを捨てる（`which` が `KeepWords` なら 3 語は残す）。抽選の時計と、取り込んだ
+/// 絵の子でない終わりなしの `always` の時計は残す。
 fn drop_transient_where(
     clocks: &mut BTreeMap<ClockKey, PartAnim>,
     table: &AnimationTable,
     scope: &ActorKey,
     slot: Slot,
+    which: Transient,
     drop: impl Fn(PartKey) -> bool,
 ) {
-    clocks.retain(|&(part, id), _| {
+    clocks.retain(|&(part, id), clock| {
         if !drop(part) {
             return true;
         }
@@ -230,6 +241,13 @@ fn drop_transient_where(
                 "seriko: part 回数つきの時計を捨てた"
             );
         } else if anim.trigger.is_word() {
+            let Transient::All(cause) = which else {
+                return true;
+            };
+            if let PartAnim::Playing { .. } = clock {
+                log_part_stop(cause, scope, slot, part, id, &anim.trigger);
+                return false;
+            }
             tracing::debug!(
                 scope = scope.as_str(),
                 slot = ?slot,
@@ -318,17 +336,29 @@ fn drop_unseen_transient(
         PartKey::Film(film) => films.binary_search(&film).is_ok(),
         PartKey::Import(key) => imports.binary_search(&key).is_ok(),
     };
-    drop_transient_where(&mut container.clocks, table, scope, slot, |part| {
-        !seen(part)
-    });
+    drop_transient_where(
+        &mut container.clocks,
+        table,
+        scope,
+        slot,
+        Transient::All(StopCause::Unseen),
+        |part| !seen(part),
+    );
     container.armed.retain(|&part, _| seen(part));
 }
 
-/// 窓が閉じた: 回数つきの時計・3 語の時計・取り込んだ絵の子の時計を全部捨て、引き金の状態を隠す（閉じている間は回数つきの
-/// 時計が無く、欄は経過 0 へ戻る。3 語は閉じている間は鳴らず、開いた時刻が `periodic` の新しい起点に
-/// なる。`runonce` の 1 回は使い済みのまま）。
+/// 窓が閉じた: 回数つきの時計と取り込んだ絵の子の時計を全部捨て、引き金の状態を隠す（閉じている間は
+/// 回数つきの時計が無く、欄は経過 0 へ戻る）。3 語の時計は残して開始からの経過で進める（一番上と同じ）。
+/// 3 語は閉じている間は鳴らず、開いた時刻が `periodic` の新しい起点になる。`runonce` の 1 回は使い済みのまま。
 fn close(container: &mut Container, table: &AnimationTable, scope: &ActorKey, slot: Slot) {
-    drop_transient_where(&mut container.clocks, table, scope, slot, |_| true);
+    drop_transient_where(
+        &mut container.clocks,
+        table,
+        scope,
+        slot,
+        Transient::KeepWords,
+        |_| true,
+    );
     container.armed.values_mut().for_each(Armed::hide);
 }
 
@@ -437,8 +467,8 @@ fn write(pattern: &mut PatternState, part: PartKey, anim: &LoopAnimation, i: usi
 impl PartClocks {
     /// 刻み 1 回。`scope` の `slot` の面の見える部品を抽選（境界を跨いだ刻みだけ）・進行させ、
     /// `pattern` の部品の欄を今の絵の分で作り直す。`open` が偽（バルーンの窓が閉じている）なら
-    /// 時計を作らず（抽選もしない）、今ある抽選の再生と終わりなしの `always` は進み、回数つきの時計と
-    /// 3 語の時計は捨て、引き金の状態は隠す。
+    /// 時計を作らず（抽選もしない）、今ある抽選の再生・3 語の再生・終わりなしの `always` は進み、回数つきの
+    /// 時計は捨て、引き金の状態は隠す。
     ///
     /// `talk` はこの面の文字の窓（一番上の配線が刻み 1 回につき 1 つ作る。表に `talk` が無い面・
     /// 窓が閉じている面では `None`）。見えると決まった部品の `talk` は、この窓を一番上と同じ判定に
@@ -676,9 +706,9 @@ impl PartClocks {
             .any(|&k| !table.part_animations(PartKey::Import(k)).is_empty())
     }
 
-    /// `scope` の `slot` の面の回数つきの時計を全部捨てる（終わりなしは残す）。3 語の時計も
-    /// 捨て、引き金の状態は隠す（窓が閉じたのと同じ扱い＝開いた時刻が `periodic` の新しい起点・
-    /// `runonce` の 1 回は使い済みのまま）。呼ぶのは窓の新しい出番。
+    /// `scope` の `slot` の面の回数つきの時計を全部捨てる（終わりなしと 3 語は残す）。引き金の状態は
+    /// 隠す（窓が閉じたのと同じ扱い＝開いた時刻が `periodic` の新しい起点・`runonce` の 1 回は使い済みの
+    /// まま）。呼ぶのは窓の新しい出番。
     pub(crate) fn drop_finite(&mut self, scope: &ActorKey, slot: Slot, table: &AnimationTable) {
         if let Some(container) = self.clocks.get_mut(scope).and_then(|c| c.get_mut(&slot)) {
             close(container, table, scope, slot);
@@ -691,7 +721,14 @@ impl PartClocks {
     /// 残す。呼ぶのは面が隠れた後の `LoopRuntime::refresh`。
     pub(crate) fn drop_hidden(&mut self, scope: &ActorKey, slot: Slot, table: &AnimationTable) {
         if let Some(container) = self.clocks.get_mut(scope).and_then(|c| c.get_mut(&slot)) {
-            drop_transient_where(&mut container.clocks, table, scope, slot, |_| true);
+            drop_transient_where(
+                &mut container.clocks,
+                table,
+                scope,
+                slot,
+                Transient::All(StopCause::Hidden),
+                |_| true,
+            );
             container.armed.clear();
         }
     }
@@ -777,3 +814,7 @@ mod trigger_talk_tests;
 #[cfg(test)]
 #[path = "parts_bind_import_tests.rs"]
 mod bind_import_tests;
+
+#[cfg(test)]
+#[path = "parts_close_tests.rs"]
+mod close_tests;
