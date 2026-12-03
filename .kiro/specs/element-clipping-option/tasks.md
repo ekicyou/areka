@@ -107,7 +107,7 @@
 
 - [ ] 5. 結合: `surface.append*`ブレスの画像を焼く一覧に入れ、全体を確かめる
 
-- [ ] 5.1 焼く一覧に `surface.append*`ブレスの画像の element定義を足す
+- [x] 5.1 焼く一覧に `surface.append*`ブレスの画像の element定義を足す
   - 読み込みの入口の焼く一覧を組む数行で、`surface.append*`ブレスの画像の element定義（数字だけの入れ子の面は今と同じ規則で外す）を焼く一覧の面に写して足す。記録の繰り返しの行は触らない
   - 完了の姿: 読み込みの兄弟のテストで、`surface.append*`ブレスにだけ出る画像が焼かれて描かれ、`surface.append*`ブレスの `--clipping` の行が切り抜いた絵で描かれ、`surface*` と同じ画像は番号が変わらず、`emo2` の読み込みのテストは今のまま緑
   - _Depends: 3.2_
@@ -136,3 +136,4 @@
 - 2.2: `AtlasTable::with_clips` は登記済みの動く絵のコマを `views` に含めるので、`with_frames` の後に呼ぶ。
 - 2.3: `append_views` はまだ `animations` の引数と `ClipViews` の返り値を持たない（索引の Vec を返す）。2.4 が足す。`(親, 矩形)` ごとの push のループの中で 0 番のコマの直後に 1 番以降のコマを差し込む。
 - 4.1: 範囲外: 新しい clippy（rust-1.100 版）で `cargo clippy -p areka-emo-present --all-targets -- -D warnings` が触っていないファイル（依存の wintf の too_many_arguments・type_complexity、present の balloon_target_tests.rs・mount_extent_tests.rs・presenter_budget_equivalence_tests.rs・shell_target_template_tests.rs）で赤。本仕様の差分は 0 件。F16 の檻は Crop 前の道でも緑（F16 は葉を 1.0 で中間の面に描いてから拡大するため）で、描けることと外の色が出ないことを固定する役。
+- 5.1: 範囲外（変更前からの穴・回帰ではない）: `surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は焼く一覧に入らない（`manifest.rs` の `derive` は `surface.animations` を読むが、足した面の animations は空）。完了の棚卸で扱う。
