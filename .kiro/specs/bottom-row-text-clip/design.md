@@ -480,3 +480,4 @@ pub(super) fn warn_clipped_near_edges(balloon: &str, resolved: &ResolvedBalloonT
 4. **箱の檻が `RuntimeWiring` 無しで回る形**（`shell_box_handler_tests.rs`）: 件 4 の記録を足すと、箱の選択肢の押下の檻のたびに `error!` が 1 件出る（記録を名前で数える檻なので赤にはならない）。**仮置き**: 箱の檻はそのままにする（入口の形は範囲外）。
 5. Risk — アンチエイリアスの縁: インクは字の形の箱から測るので、縁の薄い画素が面の下端の 1 行に残りうる。欠けの檻は対照との差を 4/255 の許しで数え、赤になったら許しでなく数え方（下端の切り上げ）を議題に戻す。
 6. Risk — `actor_region_warn_tests.rs` は 887 行で、足す檻を約 60 行に抑える（1 ファイル 1,000 行の番人）。収まらなければ同じ題の兄弟（`actor_decoration_tests.rs`）へ置く。
+7. Risk — `viewbox_draw_underline_tests.rs`（703 行）と `viewbox_draw_line_gap_band_tests.rs`（527 行）も、檻を足すと 1,000 行の番人に近づく。タスクに足す行数の見積りを書き、越えるなら同じ題の兄弟の試験のファイル（今あるもの）へ分ける。
