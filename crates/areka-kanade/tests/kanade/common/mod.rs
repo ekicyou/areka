@@ -10,7 +10,7 @@
 //!   遅延なし）どおり [`KanadeMsg::TalkDone`] を kanade inbox へ返す mock 再生系宛先。
 //! - [`expected_call`]: `areka_kanade::events::*` の [`ShioriCall`] を [`RecordedCall`] へ
 //!   変換する導出関数（fixture・検証・実装が単一の正本＝events 表を共有）。
-//! - [`join_bounded`]: 期限付き待機によるハング検出ヘルパ（どのテストもハングしない）。
+//! - [`join_bounded`][]: 期限付き待機によるハング検出ヘルパ（どのテストもハングしない）。
 //! - [`Harness`] / [`spawn_harness`]: mock shiori・mock sakura sink・`spawn_kanade` を
 //!   組み立てた駆動ハーネス（各テストのファイルが再利用する）。
 
