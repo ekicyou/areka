@@ -415,3 +415,60 @@ fn window_notes_do_not_change_the_lottery_draw_count() {
         "同じ面の知らせ"
     );
 }
+
+const MIXED_RANDOM: &str = "animation0.interval,random,2
+animation0.pattern0,overlay,301,0,0,0
+animation0.pattern1,overlay,-1,100,0,0
+animation1.interval,random,3
+animation1.pattern0,overlay,311,0,0,0
+animation1.pattern1,overlay,-1,100,0,0
+animation2.interval,random,5
+animation2.pattern0,overlay,321,0,0,0
+animation2.pattern1,overlay,-1,100,0,0
+";
+
+/// 抽選の乱数の引数（animation ごとに違う間隔）の並びは、窓の閉じ・新しい出番・同じ番号の知らせの有無で
+/// 変わらない。
+#[test]
+fn window_notes_do_not_change_the_lottery_draw_order() {
+    let bounds = |notes: fn(&mut ActorRig)| {
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u32>::new()));
+        let sink = std::sync::Arc::clone(&log);
+        let rng: crate::LoopRng = Box::new(move |bound| {
+            sink.lock().unwrap().push(bound);
+            1
+        });
+        let mut rig = rig_with(&on_top_and_part(MIXED_RANDOM), rng);
+        rig.send(note(true, 1, 1, at_ms(1000)));
+        run_ticks(&mut rig, &[1500, 2050]);
+        notes(&mut rig);
+        run_ticks(&mut rig, &[2500, 3050, 4050, 5050]);
+        log.lock().unwrap().clone()
+    };
+    let baseline = bounds(|_| {});
+    for k in [2, 3, 5] {
+        assert!(baseline.contains(&k), "前提: 間隔 {k} を引く: {baseline:?}");
+    }
+    assert_eq!(
+        bounds(|rig| {
+            rig.send(note(false, 1, 1, at_ms(2100)));
+            rig.send(note(true, 1, 2, at_ms(2200)));
+        }),
+        baseline,
+        "閉じて開く"
+    );
+    assert_eq!(
+        bounds(|rig| {
+            rig.send(note(true, 1, 2, at_ms(2200)));
+        }),
+        baseline,
+        "新しい出番"
+    );
+    assert_eq!(
+        bounds(|rig| {
+            rig.send(note(true, 1, 1, at_ms(2200)));
+        }),
+        baseline,
+        "同じ面の知らせ"
+    );
+}
