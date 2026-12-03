@@ -606,6 +606,12 @@ fn build_core(
     // 数字だけの element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
     // その名前の絵を読みに行って脱落の `error!` になるので外す。
     let mut surfaces = shell.surfaces.clone();
+    surfaces.extend(shell.appends.iter().map(|append| Surface {
+        targets: append.targets.clone(),
+        elements: append.elements.clone(),
+        collisions: Vec::new(),
+        animations: append.animations.clone(),
+    }));
     for surface in &mut surfaces {
         surface
             .elements
@@ -971,3 +977,7 @@ mod shape_issues_tests;
 #[cfg(test)]
 #[path = "shell_target_quiet_tests.rs"]
 mod quiet_tests;
+
+#[cfg(test)]
+#[path = "shell_target_append_bake_tests.rs"]
+mod append_bake_tests;

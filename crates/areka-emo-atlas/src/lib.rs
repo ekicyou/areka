@@ -23,6 +23,7 @@
 mod animated;
 mod asis;
 mod bake;
+mod clip;
 mod decode;
 mod error;
 mod limits;
@@ -287,7 +288,7 @@ fn bake_core(
     let placement_of: std::collections::HashMap<ElementId, Placement> =
         placements.into_iter().collect();
 
-    let entries: Vec<AtlasEntry> = survivor_originals
+    let mut entries: Vec<AtlasEntry> = survivor_originals
         .into_iter()
         .enumerate()
         .map(|(final_idx, original)| AtlasEntry {
@@ -296,7 +297,19 @@ fn bake_core(
         })
         .collect();
 
+    let clips = clip::append_views(
+        sets,
+        &clip::clip_uses(sets),
+        &mut survivor_keys,
+        &mut entries,
+        &animations,
+        records,
+    );
+    let mut animations = animations;
+    animations.extend(clips.animations);
+
     let table = AtlasTable::with_frames(survivor_keys, entries, pages, animations)
+        .with_clips(clips.index)
         .with_animated_gifs(animated_gifs);
 
     BakeResult {

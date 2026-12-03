@@ -119,6 +119,7 @@ fn base_element(file: &str) -> NormalizedElement {
         transform: Transform::translate(0, 0),
         method: ComposeMethod::Overlay,
         kind: ElementKind::Image,
+        clip: None,
     }
 }
 

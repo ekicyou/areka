@@ -31,6 +31,7 @@ pub(crate) fn asis_picture(world: &World, id: ElementId) -> Option<ElementId> {
 /// `ElementPath.as_str()` は無改変で `AtlasTable` の `rel_path` キーと同一規約ゆえ、
 /// bake 済みの既知パスは `Some(ElementId)`・未知パスは `None`＋`debug` になる。パニックしない。
 /// 画像でない element（[`ElementKind`] が `Image` 以外）は引かずに `None` を置き、警告も出さない。
+/// `--clipping` の矩形を持つ element は切り抜いた絵へ束縛し、切り抜いた絵が無ければ `None`＋`debug` になる。
 ///
 /// `AtlasBinding.0` は `SurfaceMaster.elements` と同じ添字で並ぶ（index 対応の契約）。
 pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
@@ -51,19 +52,33 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
                 let rel_path = element.path.as_str();
                 match atlas.resolve(set, rel_path) {
                     Some(id) => {
-                        if let Some(picture) = atlas.resolve_asis(set, rel_path) {
-                            asis.insert(id, picture);
-                            if let (Some(normal), Some(baked)) =
-                                (atlas.animation(id), atlas.animation(picture))
-                            {
-                                asis.extend(
-                                    normal
-                                        .frames
-                                        .iter()
-                                        .copied()
-                                        .zip(baked.frames.iter().copied()),
-                                );
+                        let asis_id = atlas.resolve_asis(set, rel_path);
+                        if let Some(clip) = element.clip {
+                            let view = atlas.clipped(id, clip);
+                            match view {
+                                Some(view) => {
+                                    if let Some(picture) =
+                                        asis_id.and_then(|a| atlas.clipped(a, clip))
+                                    {
+                                        pair_asis(&mut asis, atlas, view, picture);
+                                    }
+                                }
+                                None => {
+                                    // 空の矩形・重ならない矩形は読み込みと焼く段が warn で 1 度出している。
+                                    tracing::debug!(
+                                        target: "areka_emo_compose",
+                                        set = set.0,
+                                        surface_id = master.id,
+                                        path = rel_path,
+                                        clip = ?clip,
+                                        "atlas 未束縛 element: 切り抜いた絵が無い（None として記録）"
+                                    );
+                                }
                             }
+                            return view;
+                        }
+                        if let Some(picture) = asis_id {
+                            pair_asis(&mut asis, atlas, id, picture);
                         }
                         Some(id)
                     }
@@ -89,6 +104,33 @@ pub(crate) fn bind_atlas(world: &mut World, atlas: &AtlasTable, set: SetId) {
     }
     world.insert_resource(AsisPictures(asis));
 }
+
+/// 絵 `id` を `asis` 用の絵 `picture` へ対応させ、両方が動く絵ならコマどうしも対応させる。
+fn pair_asis(
+    asis: &mut HashMap<ElementId, ElementId>,
+    atlas: &AtlasTable,
+    id: ElementId,
+    picture: ElementId,
+) {
+    asis.insert(id, picture);
+    if let (Some(normal), Some(baked)) = (atlas.animation(id), atlas.animation(picture)) {
+        asis.extend(
+            normal
+                .frames
+                .iter()
+                .copied()
+                .zip(baked.frames.iter().copied()),
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "atlas_bind_clip_tests.rs"]
+mod clip_tests;
+
+#[cfg(test)]
+#[path = "atlas_bind_clip_film_tests.rs"]
+mod clip_film_tests;
 
 #[cfg(test)]
 mod tests {
