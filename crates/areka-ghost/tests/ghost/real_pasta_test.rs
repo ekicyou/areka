@@ -1,7 +1,7 @@
 //! env ゲート実 pasta 追験。
 //!
 //! 実 32bit helper＋実 pasta（emo2）DLL 越しに、ghost 結線層の `boot`
-//! （`ShioriWiring::Helper`・`TickerMode::Real`）から起動〜正規終了までの一周が
+//! （`ShioriWiring::Custom(real_connect(..))`・`TickerMode::Real`）から起動〜正規終了までの一周が
 //! 実運行として完走することを、`HOST32_PASTA_DLL` env が設定されている場合のみ
 //! 追験する（常時 `cargo test --workspace`（x64）緑化の前提とせず、x86/i686 成果物への常時依存を課さない
 //! opt-in gate）。
@@ -25,13 +25,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use areka_ghost::shiori_wiring::real_connect;
 use areka_ghost::ticker::TickerConfig;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_parsers::charset::DefaultEncoding;
+use areka_parsers::package;
 use areka_sakura::contract::TalkCue;
 use sample_ghost_kit::SampleRoot;
+use shiori_host32_host::RejectingHostSink;
 
-use crate::common::{resolve_helper_exe, run_bounded_shutdown};
+use crate::common::{resolve_helpers, run_bounded_shutdown};
 use crate::spine_e2e_test::RecordingSink;
 
 /// OnBoot 一周が sink へ何らかの発火を記録するまでの有界待機上限（実プロセス・実
@@ -96,7 +99,7 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
     );
 
     // helper 不在も接続失敗（ShioriDown）へ倒さず、追験の前提として明示 fail させる。
-    let helper_exe = resolve_helper_exe().expect("i686 helper exe の解決に失敗");
+    let helpers = resolve_helpers().expect("i686 helper exe の解決に失敗");
 
     // 起動記録の無い新品の emo2（辞書込み）に、指定の DLL を持ち込む。
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -107,6 +110,9 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
     )
     .expect("HOST32_PASTA_DLL を emo2 の ghost/master へ写せませんでした");
 
+    let mount = package::resolve_with_shell(&root, DefaultEncoding::Ansi, None)
+        .expect("emo2 の複製は実マウント解決を通るはず（boot 内部と同じ契約）");
+
     let surface_sink = RecordingSink::new();
     let text_sink = RecordingSink::new();
     let surface_records = surface_sink.records();
@@ -116,7 +122,12 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
         strict_judges: None,
         ghost_root: root,
         default_encoding: DefaultEncoding::Ansi,
-        shiori: ShioriWiring::Helper { helper_exe },
+        shiori: ShioriWiring::Custom(Box::new(real_connect(
+            helpers,
+            mount.shiori,
+            DefaultEncoding::Ansi,
+            Arc::new(RejectingHostSink),
+        ))),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

@@ -57,8 +57,8 @@ pub enum GhostBootError {
 pub enum ShioriWiring {
     /// 実 helper 結線（本番）。
     Helper {
-        /// 32bit SHIORI helper 実行ファイルのパス。
-        helper_exe: PathBuf,
+        /// 32bit SHIORI helper を置いたフォルダ（ファイル名は `HelperSet::in_dir` が決める）。
+        helper_dir: PathBuf,
     },
     /// 任意 backend の注入（scripted fake）。connect closure は shiori アクタースレッド上で
     /// 一度だけ実行される。
@@ -701,8 +701,8 @@ pub fn boot_with_balloon(
 
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
-            ShioriWiring::Helper { helper_exe } => Box::new(crate::shiori_wiring::real_connect(
-                HelperSet::explicit(Some(helper_exe), None, None),
+            ShioriWiring::Helper { helper_dir } => Box::new(crate::shiori_wiring::real_connect(
+                HelperSet::in_dir(&helper_dir),
                 mount.shiori.clone(),
                 options.default_encoding,
                 Arc::new(RejectingHostSink),

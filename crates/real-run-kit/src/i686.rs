@@ -11,9 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-/// 揃える 32bit の成果物の定め（ファイル名・元を指す環境変数・建て方のパッケージ）。
+/// 揃える 32bit の成果物の定め（建てた元のファイル名・置き先の名前・元を指す環境変数・建て方のパッケージ）。
 pub(crate) struct I686Spec<'a> {
     pub file_name: &'a str,
+    pub dest_name: &'a str,
     pub env_var: &'a str,
     pub package: &'a str,
 }
@@ -21,6 +22,7 @@ pub(crate) struct I686Spec<'a> {
 /// 32bit の仲介の定め。`areka.exe` の隣へ揃える。
 pub(crate) const HELPER: I686Spec<'static> = I686Spec {
     file_name: "shiori-host32-helper.exe",
+    dest_name: "shiori-host32-helper.x86.exe",
     env_var: "HOST32_HELPER_EXE",
     package: "shiori-host32-helper",
 };
@@ -66,7 +68,7 @@ pub(crate) fn ensure(
 
     let name = spec.file_name;
     let env_var = spec.env_var;
-    let dest = dest_dir.join(name);
+    let dest = dest_dir.join(spec.dest_name);
     let src = match env_value.map(PathBuf::from) {
         Some(p) => {
             assert!(

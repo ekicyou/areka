@@ -71,7 +71,7 @@ fn world_with(
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
-        helper_exe: tmp.child("shiori-host32-helper.exe"),
+        helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
         current: CurrentGhost {
             cfg: ConfigInputs {
@@ -148,7 +148,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         roots: areka_ghost::BasewareRoots::single(rig.root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: app_dir(rig),
-        helper_exe: PathBuf::from("main_session_mark_tests/使わない/helper.exe"),
+        helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,
         current: CurrentGhost {
             cfg: cfg.clone(),
@@ -317,10 +317,10 @@ fn install_puts_context_and_one_production_source() {
     );
     let helper_wired = matches!(
         &inputs.wiring.shiori,
-        areka_ghost::ShioriWiring::Helper { helper_exe } if *helper_exe == tmp.child("shiori-host32-helper.exe")
+        areka_ghost::ShioriWiring::Helper { helper_dir } if *helper_dir == tmp.child("helper")
     );
     let origin = inputs.wiring.boot_origin.clone();
-    let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_exe.clone());
+    let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_dir.clone());
     let sent = inputs.kanade_stop.send(KanadeNotice::Steady).is_ok();
     let received = matches!(rx.try_recv(), Ok(KanadeNotice::Steady));
 
@@ -341,10 +341,7 @@ fn install_puts_context_and_one_production_source() {
             BootOrigin::Halted {
                 ghost_name: "A".to_owned()
             },
-            (
-                cfg.ghost_root.clone(),
-                tmp.child("shiori-host32-helper.exe")
-            ),
+            (cfg.ghost_root.clone(), tmp.child("helper")),
             true,
             true,
         ),

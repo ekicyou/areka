@@ -279,6 +279,7 @@ impl Staged<'_> {
     ) -> PathBuf {
         let spec = I686Spec {
             file_name,
+            dest_name: file_name,
             env_var,
             package,
         };

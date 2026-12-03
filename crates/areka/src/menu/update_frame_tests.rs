@@ -47,7 +47,7 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
         roots: areka_ghost::BasewareRoots::single(root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: tmp.path().join("profile"),
-        helper_exe: tmp.path().join("helper.exe"),
+        helper_dir: tmp.path().join("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

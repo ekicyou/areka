@@ -245,7 +245,7 @@ pub(super) fn scripted_inputs(
             app_profile_dir: None,
             boot_origin: BootOrigin::Plain,
         },
-        helper_exe: PathBuf::from("session_tests/使わない/helper.exe"),
+        helper_dir: PathBuf::from("session_tests/使わない/helper"),
         kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     };

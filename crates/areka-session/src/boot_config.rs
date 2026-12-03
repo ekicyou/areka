@@ -174,7 +174,7 @@ pub struct BootContext {
     /// 並びの出どころ。読み手はメニューの置き場の項目と並びの変更（`roots::add_root`・`remove_root`）。
     pub roots_origin: crate::roots::RootsOrigin,
     pub app_profile_dir: std::path::PathBuf,
-    pub helper_exe: std::path::PathBuf,
+    pub helper_dir: std::path::PathBuf,
     /// argv でゴーストを指定して始まったプロセスか。`fn main` が据え付けで 1 度だけ詰め、
     /// 以後変えない（切替の後の `current.ghost.route` では判断しない）。真なら起動中の印を読まず
     /// 書かず消さない。
@@ -609,16 +609,16 @@ pub(crate) fn resolve_balloon_or_last_resort(
 // Ghost Wiring
 // ---------------------------------------------------------------------------
 
-/// 実行ファイル隣接の 32bit SHIORI helper 実行ファイルパスを解決する。
+/// 実行ファイル隣接の 32bit SHIORI helper を置いたフォルダを解決する。
 ///
-/// 起動した exe の本当の場所（`exe_location`）の親ディレクトリへ `shiori-host32-helper.exe` を結合する。
+/// 起動した exe の本当の場所（`exe_location`）の親ディレクトリを返す（ファイル名は `HelperSet::in_dir` が決める）。
 /// `current_exe()` が失敗した場合は `"."` を親ディレクトリ扱いにフォールバックする——`boot` 呼び出し
 /// 自体はどのみち非致命として扱われるため、ここで panic/Err 伝播する必要はない。
-pub fn default_helper_exe_path() -> std::path::PathBuf {
-    let dir = exe_location()
+pub fn default_helper_dir() -> std::path::PathBuf {
+    exe_location()
         .and_then(std::path::Path::parent)
-        .unwrap_or(std::path::Path::new("."));
-    dir.join("shiori-host32-helper.exe")
+        .unwrap_or(std::path::Path::new("."))
+        .to_path_buf()
 }
 
 /// App スコープの sylphya profile root を解決する。
@@ -680,7 +680,7 @@ pub(crate) fn remembered(
 /// システム変数の結線は窓の在る起動と同じ [`runtime_boot_options`](crate::runtime_boot::runtime_boot_options)
 /// が決める。ここで決めるのは次の 3 つだけ。
 ///
-/// - `shiori`: `shiori_wiring_for(modules, helper_exe)`（「読む」は実行ファイル隣接の 32bit helper・本番結線、「読まない」は差し替え口）。
+/// - `shiori`: `shiori_wiring_for(modules, helper_dir)`（「読む」は実行ファイル隣接の 32bit helper・本番結線、「読まない」は差し替え口）。
 /// - `sinks`: 可変長 sink 列を `vec![LogSink, DiscardSink]` で埋める。broadcast で
 ///   全 cue は登録された全 sink へ配られるため、両スロットを `LogSink` にすると 1 cue が 2 回ログ
 ///   される。記録 sink を **1 本（`LogSink`）だけ**にし、もう一方を破棄専用の
@@ -693,13 +693,13 @@ pub(crate) fn remembered(
 /// 形を作らない。
 pub fn ghost_boot_options(
     ghost_root: std::path::PathBuf,
-    helper_exe: std::path::PathBuf,
+    helper_dir: std::path::PathBuf,
     app_profile_dir: Option<std::path::PathBuf>,
     modules: crate::boot_request::ModulePolicy,
 ) -> areka_ghost::GhostBootOptions {
     crate::runtime_boot::runtime_boot_options(
         ghost_root,
-        shiori_wiring_for(modules, helper_exe),
+        shiori_wiring_for(modules, helper_dir),
         vec![
             Box::new(areka_ghost::sink::LogSink::new()),
             Box::new(areka_ghost::sink::DiscardSink::new()),
@@ -710,14 +710,14 @@ pub fn ghost_boot_options(
 }
 
 /// SHIORI の読み方の指定から結線を決める純粋な口。「読む」は今の補助のプロセス
-/// （`Helper { helper_exe }`）、「読まない」は何を聞かれても中身なしで答える差し替え口
+/// （`Helper { helper_dir }`）、「読まない」は何を聞かれても中身なしで答える差し替え口
 /// （`Custom(empty_connect())`）。倒れ先の [`ghost_boot_options`] と結線ありの起動の両方が使う。
 pub fn shiori_wiring_for(
     modules: crate::boot_request::ModulePolicy,
-    helper_exe: std::path::PathBuf,
+    helper_dir: std::path::PathBuf,
 ) -> areka_ghost::ShioriWiring {
     match modules {
-        crate::boot_request::ModulePolicy::Load => areka_ghost::ShioriWiring::Helper { helper_exe },
+        crate::boot_request::ModulePolicy::Load => areka_ghost::ShioriWiring::Helper { helper_dir },
         crate::boot_request::ModulePolicy::Skip => {
             areka_ghost::ShioriWiring::Custom(Box::new(areka_ghost::shiori_wiring::empty_connect()))
         }
@@ -767,7 +767,7 @@ mod last_resort_tests;
 /// ghost 結線ヘルパの headless 単体テスト。
 ///
 /// `areka_ghost::boot`／`GhostRuntime::shutdown` 自体は実 I/O・実スレッドを伴うため、
-/// ここでは純粋な組み立て・分類ロジック（`default_helper_exe_path`／`ghost_boot_options`／
+/// ここでは純粋な組み立て・分類ロジック（`default_helper_dir`／`ghost_boot_options`／
 /// `is_benign_boot_error`）だけを headless に検証する。実際の boot→shutdown 一巡は
 /// 既存の実プロセス smoke テスト（`crates/areka/tests/smoke_boot_loop_exit.rs`）が証明する。
 #[cfg(test)]

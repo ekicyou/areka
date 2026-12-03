@@ -297,7 +297,7 @@ pub struct RuntimeOutcome {
 /// `wire_runtime` の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
 ///
 /// `GhostBootOptions` には欄を足さず、`ghost_root`・`shiori`・`ticker`・`app_profile_dir` の
-/// 値の出所をここへ移すだけである。本番は `Helper { helper_exe }`・`Real` 既定・
+/// 値の出所をここへ移すだけである。本番は `Helper { helper_dir }`・`Real` 既定・
 /// `Some(default_app_profile_dir())` を詰め、テストは偽の SHIORI（`Custom`）を差す。
 /// `ShioriWiring::Custom` は複製できないので値渡しで受ける。
 pub struct RuntimeInputs {

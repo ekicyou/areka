@@ -55,7 +55,7 @@
 //!
 //! areka はゴーストの SHIORI を、**自分の実行体と同じフォルダに置かれた**
 //! `shiori-host32-helper.exe` 経由で読み込む（`crates/areka-session/src/boot_config.rs` の
-//! `default_helper_exe_path`——起動した exe の本当の場所（`exe_location`）の親フォルダへこのファイル名を結合するだけで
+//! `default_helper_dir`——起動した exe の本当の場所（`exe_location`）の親フォルダを返し、ファイル名は `HelperSet::in_dir` が決めるだけで
 //! あり、別の場所を指させる環境変数は無い）。この helper は **32bit（i686）でなければ
 //! ならない**。
 //!

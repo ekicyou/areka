@@ -42,7 +42,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
-        helper_exe: tmp.child("shiori-host32-helper.exe"),
+        helper_dir: tmp.child("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

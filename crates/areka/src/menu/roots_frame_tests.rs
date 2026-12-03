@@ -36,7 +36,7 @@ pub(super) fn wired_world_roots(roots: Vec<BasewareRoot>, origin: RootsOrigin) -
         roots: BasewareRoots::new(roots),
         roots_origin: origin,
         app_profile_dir: a.join("profile"),
-        helper_exe: a.join("helper.exe"),
+        helper_dir: a.join("helper"),
         argv_session: false,
         current: CurrentGhost {
             cfg: ConfigInputs {

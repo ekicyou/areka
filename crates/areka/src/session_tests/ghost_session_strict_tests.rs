@@ -25,13 +25,13 @@ fn unwirable_inputs() -> GhostBootInputs {
             ghost_root: PathBuf::from("ghost_session_strict_tests/無い/ghost"),
             balloon_root: PathBuf::from("ghost_session_strict_tests/無い/balloon"),
             shiori: areka_ghost::ShioriWiring::Helper {
-                helper_exe: PathBuf::from("ghost_session_strict_tests/使わない/helper.exe"),
+                helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
             },
             ticker: areka_ghost::TickerMode::Disabled,
             app_profile_dir: None,
             boot_origin: BootOrigin::Plain,
         },
-        helper_exe: PathBuf::from("ghost_session_strict_tests/使わない/helper.exe"),
+        helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
         kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     }
@@ -147,12 +147,12 @@ fn strict_boot_returns_err_without_falling_back() {
 #[test]
 fn origin_given_to_source_reaches_wiring_inputs() {
     let (kanade_stop, _rx) = mpsc::channel::<KanadeNotice>();
-    let helper_exe = PathBuf::from("ghost_session_strict_tests/使わない/helper.exe");
+    let helper_dir = PathBuf::from("ghost_session_strict_tests/使わない/helper");
     let source = GhostBootInputsSource(Box::new(move |cfg, origin| {
         // 置き場は `None`（本物の環境で置き場を決めない）。
         GhostBootInputs::production(
             cfg,
-            helper_exe.clone(),
+            helper_dir.clone(),
             kanade_stop.clone(),
             origin,
             None,
@@ -234,13 +234,13 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             ghost_root: ghost_a.dir.clone(),
             balloon_root: balloon_missing.dir.clone(),
             shiori: areka_ghost::ShioriWiring::Helper {
-                helper_exe: PathBuf::from("ghost_session_strict_tests/使わない/helper.exe"),
+                helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
             },
             ticker: areka_ghost::TickerMode::Disabled,
             app_profile_dir: Some(app.clone()),
             boot_origin: BootOrigin::Plain,
         },
-        helper_exe: PathBuf::from("ghost_session_strict_tests/使わない/helper.exe"),
+        helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
         kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     };

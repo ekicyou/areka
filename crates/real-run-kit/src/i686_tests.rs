@@ -9,6 +9,7 @@ use temp_path_kit::TempPath;
 /// 試験の定め（本物の仲介の名前と混ざらない名前）。
 const SPEC: I686Spec = I686Spec {
     file_name: "fake-helper.exe",
+    dest_name: "fake-helper.x86.exe",
     env_var: "FAKE_HELPER_EXE",
     package: "fake-helper-package",
 };
@@ -60,7 +61,7 @@ impl Bed {
         self.i686.join("release").join(SPEC.file_name)
     }
     fn dest(&self) -> PathBuf {
-        self.dest_dir.join(SPEC.file_name)
+        self.dest_dir.join(SPEC.dest_name)
     }
     fn other(&self, name: &str) -> PathBuf {
         self.i686.join(name)
@@ -316,7 +317,7 @@ fn rename_failure_passes_with_an_ascii_line_when_dest_is_another_32bit_copy() {
     write_pe(&src, I386, "src");
     // 置き先のフォルダ名を ASCII の外の字にする（行のパスの部分が写しを通ることを見る）。
     let dest_dir = bed.dest_dir.join("置き先");
-    let dest = dest_dir.join(SPEC.file_name);
+    let dest = dest_dir.join(SPEC.dest_name);
     write_pe(&dest, I386, "other-process");
     let _held = hold(&dest);
     let mut out = Vec::new();

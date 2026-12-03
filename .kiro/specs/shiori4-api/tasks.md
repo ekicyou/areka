@@ -187,7 +187,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Dispatch: mechanical — 消す範囲を設計が与える_
   - _Requirements: 1.3, 7.4_
 
-- [ ] 8. 結線（選び分けから接続まで・起動の設定）
+- [x] 8. 結線（選び分けから接続まで・起動の設定）
 - [x] 8.1 kanade の接続に受信窓を最後の持ち物として持たせる
   - `crates/areka-kanade/src/shiori/real.rs` の `ShioriConnection` に `pub host_inbox: Option<HostInbox>` を最後の持ち物として足す。`ShioriBackend` の実装は 1 行も変えない
   - `ShioriConnection` を組む所（`shiori_wiring.rs`・`shiori_wiring_version_tests.rs`・`real_resource_mark_tests.rs`・`tests/kanade/{common/common_window_actor,idle_pump_test,real_helper_test}.rs`）に `host_inbox: None` を足す
@@ -213,7 +213,7 @@ SHIORI4（shiori4 の C ABI）の DLL を、今の SHIORI/3.0 の道と同じ「
   - _Depends: 1.2_
   - _Dispatch: standard — 写す条件と機械の種類の確かめを持つ道具を作り直し、段を合わせる_
   - _Requirements: 7.4, 10.3_
-- [ ] 8.4 起動の設定が helper を置いたフォルダを運ぶ形に切り替える
+- [x] 8.4 起動の設定が helper を置いたフォルダを運ぶ形に切り替える
   - `crates/areka-session/src/boot_config.rs` の `BootConfig.helper_exe` → `helper_dir`・`default_helper_exe_path` → `default_helper_dir`（起動した exe の本当の場所の親）・`ghost_boot_options`／`shiori_wiring_for` の引数。`ShioriWiring::Helper { helper_dir }` にし、その腕で `HelperSet::in_dir(&helper_dir)` と `Arc::new(RejectingHostSink)` を渡す（受け側を組む 1 か所）
   - 追随: `crates/areka-session/src/ghost_session.rs`・`crates/areka/src/main.rs`・`crates/areka-runtime/src/lib.rs` と `crates/shiori-host32-host/src/process_host.rs` の説明の行・設計の Modified Files に並ぶ設定の名前の追随だけの試験の全部（`helper_exe` → `helper_dir`・偽の値はフォルダに）
   - 同じタスクで `crates/real-run-kit/src/i686.rs` の `areka.exe` の隣へ揃える先の名前を `shiori-host32-helper.x86.exe` にする（写し元は cargo が建てた名前のまま）。本体が探す名前と実機の窓口が置く名前を同時に替え、間に食い違う状態を作らない
