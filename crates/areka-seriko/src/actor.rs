@@ -882,6 +882,9 @@ mod parts_tests;
 #[path = "actor_replace_tests.rs"]
 mod replace_tests;
 #[cfg(test)]
+#[path = "actor_stage_close_tests.rs"]
+mod stage_close_tests;
+#[cfg(test)]
 #[path = "actor_stage_tests.rs"]
 mod stage_tests;
 #[cfg(test)]
