@@ -291,17 +291,6 @@ SERIKO の引き金と抽選に、決まりの食い違いが 3 件残ってい�
 - **触るファイルの今**: `parts.rs` は 893 行（1,000 行の上限まで約 100 行）。部品の 3 語の配線は兄弟の `parts_trigger.rs` に出してある。
 - **近い件が 1 本起票された**: `seriko-lottery-ended-play-skip`（終わった再生が片付く前の境界で、抽選のくじを 1 回飛ばす件）。直す向きを選ぶと、本 spec と同じ抽選の決定論のテストの期待値を引き直す＝2 本を続けて取ると引き直しが 1 度で済む。
 
-## 2026-10-16 棚卸㉕の再測定（main `12801f6d`）
-- 前提の変化: 版の段で v0.1.0（バグ）。棚卸㉔ではこの spec の節を書いていない（上限で外れた）。seriko は 10-10 から変更 0（`looper.rs` 924・`parts.rs` 893・`table.rs` 900・`actor.rs` 776・`trigger.rs` 192・`looper_trigger.rs` 227・`parts_trigger.rs` 127 行）。3 件の指し先（3 語の述語の写し＝`looper.rs` の `is_trigger_word`・`parts.rs` の `is_trigger`・`table.rs` の `has_triggers`、`parts.rs` の `rebuild`・`drop_hidden`、`actor.rs` の `on_stage`、`looper.rs` の `on_surface_changed`）は今も在る。
-- 触るファイル: 上の 7 本と兄弟のテスト・`doc/COMPAT_ARCHITECTURE.md` §8・台帳の備考。
-- 規模: 8〜21 タスク（件 2・件 3 を両方「直す」にすると 20 を少し越えうる。両方「記録して閉じる」なら 8〜12）。
-- 先に要るもの: 無し。後ろに `seriko-talk-clock-fidelity`（v0.2.0）。
-- 同じウェーブに置けない相手: `animated-image-import`（`table.rs`・`parts.rs`）。`mcp-reload`（ついでの片付けで seriko の `actor.rs` の `"bind"` に触る場合）・`mcp-strict-errors`（案 ⑵ で `actor.rs`・`resolve.rs` に触る場合）。版に縛らない列の `seriko-interval-combinations`・`seriko-script-triggers` とも直列（変わらず）。
-- 優先度の区分: B（件 3 だけ元は C）。
-- 要件定義のモデル: **Opus に改める**（本文は Fable）。正典の黙る所を 5 つ以上選ぶのは「議題が多い」で、10-15 の基準では Fable にならない。件 2 の「境界の時刻で測る」は、着地済み `seriko-trigger-intervals` の時計の決まりの上での直しで、時刻の順の新しい設計ではない。
-- 分割の案: 無し（10-11 にわざと 1 本にまとめた＝20 を少し越えるだけなら割らない。引き直すテストの本数を要件の段で先に数える）。
-- 見つけた穴・古くなった記述: 件 1 の節の Adjacent に、今はこの spec に入った旧名 `seriko-rebuild-hidden-lottery`・`seriko-lottery-ended-play-skip` が並んでいる（同じ spec の中の話と読む）。
-
 ## 件 4（2026-10-31 `animated-surface-log-flood` の申し送り）: 見える部品の数え方が、コマの無い `bind+random` の pattern0 を描く絵と食い違う
 
 > 出どころ: `animated-surface-log-flood` の件 26（まばたきを `-1` で止めた後に閉じた目が残る）の直し（コミット `7b3c2d956`・同 spec 要件 9.1）。同 spec は描く側（emo-compose の `plan.rs`）だけを直し、見える部品の数え方は範囲の外として残した。場所と行数は 2026-10-31 のもの＝着手時に引き直す。区分 B。
@@ -358,3 +347,13 @@ SERIKO の引き金と抽選に、決まりの食い違いが 3 件残ってい�
 - **件 6**: `crates/areka-emo-compose/src/nesting.rs` の `reaches` を、`NestReport::from_world` と `plan_issues::shape_issues` が element定義ごとに呼ぶ。深さ d の鎖では d² の手間（予算 `VISIT_BUDGET` で打ち切るので止まりはする）。直し方の候補: 強連結成分（Tarjan など）で循環を 1 度に求め、各辺の答えを表から引く。直し方が 1 通りでないので、要件の段で決める。
 - 起票の条件（kiro-complete 冒頭ステップ 手順 3）: 件 5 は新しい仕組み（増分で数える）と進行前のこの spec の範囲（`parts.rs`）との重なり。件 6 は新しい仕組み（強連結成分）で直し方が 1 通りでない。
 - 決定論のテスト: 件 5 は件 3 と同じ抽選のテストの答えを変えないこと（回数・時計）を確かめる。件 6 は `walk_limits_tests.rs` の深い鎖の検体（`ring_of`・`RING_LAST`）の答えを変えずに、鎖を長くしても通ることを確かめる。
+
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- 前提の変化: 前の測り（10-16）の後に seriko を触って着地したもの＝`audit-seriko`（3 語の述語の写し `looper.rs` の `is_trigger_word`・`parts.rs` の `is_trigger` を消し `LoopTrigger` の腕へ寄せた＝件 1 の「写しの片付け」の一部は済んだ見込み・残りは要件の段で読み直す）・`seriko-pattern-calls`・`seriko-talk-clock-fidelity`（本文の「この spec の後に直列」とは逆に先に着地した）・`audit-emo-compose`（件 4 を解いた）・`animated-image-import`（12-03・`table.rs` の中身を `table_calls.rs`・`table_import.rs` へ出し、`parts.rs`・`looper.rs`・`parts_refresh.rs`・`timeline.rs` を触った）。PR#533 で v0.1.0 から v0.2.0 へ移った。件 1〜3・件 5・件 6 の指し先（`parts.rs` の `rebuild`・`unwrite`・`drop_hidden`・`moving_visible`、`actor.rs` の `on_stage`、`looper.rs` の `on_surface_changed`、`table.rs` の `has_triggers`、emo-compose の `nesting.rs` の `bind_targets`・`reaches`）は今も在る。
+- 触るファイル: seriko `crates/areka-seriko/src/{looper.rs 906, parts.rs 907, table.rs 599, actor.rs 879, trigger.rs 280, looper_trigger.rs 298, parts_trigger.rs 173, parts_refresh.rs 198}` と兄弟のテスト・件 6 の emo-compose `crates/areka-emo-compose/src/{nesting.rs 593, plan_issues.rs 107}`・`doc/COMPAT_ARCHITECTURE.md` §8・台帳の備考。`looper.rs`・`parts.rs` は 900 行を超えた＝足すものは兄弟のファイルへ。
+- 規模: 11〜24 タスク（件 1〜3 の 8〜21 から解けた件 4 を外し、棚卸㉛の件 5〔部品のテスト 1〕と 11-06 の件 5・件 6〔負荷・2〜3 ずつ〕を足した）。
+- 先に要るもの: 無し。v0.2.0 の未完了とのファイルの重なりは `windows-rs-migration`（全部）だけ。`element-clipping-option` とは、あちらが emo-compose の `nesting.rs` に触らなければ 0。版の外では `seriko-interval-combinations`・`seriko-script-triggers`（`table.rs`・`looper.rs`）・`balloon-canon-residue`（`actor.rs`）と直列。依存の席・emo-text の席は使わない。
+- 優先度の区分: B（件 1・2・5・6 はバグ・件 3 だけ元は C）。
+- 要件定義のモデル: Opus（棚卸㉕のまま＝正典の黙る所を選ぶのは議題の数で、時刻の順の新しい設計ではない）。本文の Constraints の「Fable」は古い。
+- 分割の案: 件 2・件 3 を両方「直す」と選んで 20 を越えるなら、件 6（emo-compose の `nesting.rs` の `reaches` を強連結成分で 1 度に解く・seriko に触らない）を `nesting-reach-cost` として切り出す。それ以外は 1 本のまま（10-11 にわざと 1 本にまとめた）。
+- 見つけた穴・古くなった記述: 「件 5」の名が 2 つある（棚卸㉛の追記の部品のテストと、11-06 の `rebuild` の負荷）＝要件の段で番号を振り直す。件 1 の節の Adjacent の旧名 `seriko-rebuild-hidden-lottery`・`seriko-lottery-ended-play-skip` は同じ spec の中の話。Out・Downstream の「`seriko-talk-clock-fidelity`＝本 spec の後」と Current State の行数（924・893・900）は古い。

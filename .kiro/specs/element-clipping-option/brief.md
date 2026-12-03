@@ -82,13 +82,13 @@
 - 未決: 切り抜きを計画の項の範囲で表すか、別の項にするかは、この spec の要件と設計で決める。
 - 参照: `.kiro/specs/completed/draw-methods-canon/design.md` の「DrawPlan」「DrawNodes」「VisualGroup（まとめの節）」、`.kiro/specs/completed/draw-methods-canon/research.md` §15.2。
 
-## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
 
-- 前提の変化: `draw-methods-canon`・`extent-element-offset`・`draw-methods-blend` が着地した。読み手の `Element.options`（座標の後ろの欄の原文）が在るので、`Element` に欄を足して直書きのファイルを直す仕事は要らない。外形（`plan_extent.rs`）は element の X,Y を数えるようになった（切り抜いた後の大きさで数えるかは議題 3 のまま）。アトラスの鍵 `AtlasKey`（`crates/areka-emo-atlas/src/table.rs`）は（組, 相対パス, `PictureKind`〔`Normal`・`Asis`〕）になり、同じ絵から別の絵を作り分ける前例が在る（議題 2 の答えの候補）。計画の `PlanItem::Image.range` と表示の `crates/areka-emo-present/src/draw_nodes.rs` の切り抜きの節は今も在る。絵の葉は `gpu_atlas.rs` の `leaf` が element ごとに命令の列で記録するので、元の絵の矩形を切る置き場の候補はここにもある。
-- 触るファイル: 焼く側 `crates/areka-emo-atlas/src/{manifest.rs 478, lib.rs 373, table.rs 398, emo2_golden.rs 133}`・合成 `crates/areka-emo-compose/src/{film.rs 178, plan.rs 882, plan_extent.rs 240, draw_plan.rs 208, atlas_bind.rs 234}`（`fold.rs`・`normalized.rs` は形しだい）・表示 `crates/areka-emo-present/src/{draw_nodes.rs 402, gpu_atlas.rs 342}`・オプションを読む所（読み手に足すなら `crates/areka-parsers/src/shell/` の新しいファイル）・台帳 `assets.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。`plan.rs` は上限に近い。
-- 規模: 9〜13 タスク（欄を足す直しが要らなくなった分だけ下げた）。
-- 先に要るもの: 働きの上では無し。ファイルの順で `animated-image-import`（`manifest.rs`・`film.rs`・`plan.rs`・`plan_extent.rs`）の後。`compose-f16-precision`（wintf の入れ物と文字を焼く絵）・`instant-to-interrupt-ticks`・`shiori4-api`・`background-result-tick-wake` とは重なり 0。依存の席と emo-text の席は使わない。
-- 優先度の区分: C（正典の拾い残し）。
-- 要件定義のモデル: Opus（鍵の作り分けにも切り抜きの節にも前例が在る）。
+- 前提の変化: `animated-image-import` と `compose-f16-precision` が着地し、ファイルの順の待ちは解けた。`animated-image-import` は `manifest.rs` に pattern定義の `import` の先の絵を鍵として足し、`AtlasTable`（`crates/areka-emo-atlas/src/table.rs`）に「コマが 2 枚以上の GIF を 1 枚目だけで焼いた絵」の印（`with_animated_gifs`・`is_animated_gif`）を足した＝「動く絵を 1 枚目だけで描く」の前例で、正典 C2 の判定の置き場の候補になる。`compose-f16-precision` は `gpu_atlas.rs` に合成の色空間の分を足した。読み手の `Element.options`（座標の後ろの欄の原文）・計画の `PlanItem::Image.range`・表示の `draw_nodes.rs` の切り抜きの節は今も在り、`clipping` の意味はまだどこも読んでいない。アトラスの鍵は（組, 相対パス, `PictureKind`〔`Normal`・`Asis`〕）のまま。
+- 触るファイル: 焼く側 `crates/areka-emo-atlas/src/{manifest.rs 490, lib.rs 381, table.rs 412, emo2_golden.rs 133}`・合成 `crates/areka-emo-compose/src/{film.rs 178, plan.rs 883, plan_extent.rs 268, draw_plan.rs 208, atlas_bind.rs 234}`（`fold.rs` 602・`normalized.rs` 125 は形しだい）・表示 `crates/areka-emo-present/src/{draw_nodes.rs 414, gpu_atlas.rs 459}`・オプションを読む所（読み手に足すなら `crates/areka-parsers/src/shell/` の新しいファイル）・台帳 `assets.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。`plan.rs` は 883 行で上限に近い＝足すものは兄弟のファイルへ。
+- 規模: 9〜13 タスク（変わらず）。
+- 先に要るもの: 無し（働きの上でもファイルの上でも待ちは解けた）。v0.2.0 の未完了とのファイルの重なりは `windows-rs-migration`（全部のクレートを入れ替える＝どの spec とも並べない）だけ。`seriko-trigger-lottery-gaps` の件 6 は emo-compose の `nesting.rs`・`plan_issues.rs` を触る＝こちらの形が `nesting.rs` に及ぶときだけ直列。依存の席と emo-text の席は使わない。
+- 優先度の区分: C（正典の拾い残し・`animated-image-decode` のタスク 6.3 から）。
+- 要件定義のモデル: Opus（鍵の作り分け〔`PictureKind`〕・1 枚目だけで焼く印・切り抜きの節に前例が在る）。
 - 分割の案: 無し。
-- 見つけた穴・古くなった記述: 同じ画像を「切り抜きあり」と「なし」で使うと片方は動き片方は止まる＝鍵を分ける形が要る（議題 2）。Current State の「`AtlasKey` は（組の番号, 相対パス）」と Constraints の「読み手と `manifest.rs` は `surface-element-nesting` と共有」は古い。外形の計算は `plan.rs` でなく `plan_extent.rs`。
+- 見つけた穴・古くなった記述: 同じ画像を「切り抜きあり」と「なし」で使うと片方は動き片方は止まる＝鍵を分ける形が要る（議題 2）。`import` の先の絵も同じ鍵に入るので、`--clipping` 付きの element定義と同じ画像を `import` が指すときの扱いも議題 2 で決める。Current State の「`AtlasKey` は（組の番号, 相対パス）」と Constraints の「読み手と `manifest.rs` は `surface-element-nesting` と共有」は古い。外形の計算は `plan.rs` でなく `plan_extent.rs`。

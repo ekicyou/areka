@@ -62,12 +62,13 @@ areka には COM の `IShioriFactory`／`IShiori`／`IShioriHost`（`crates/shio
 - 1,000 行に近い `inproc_e2e_test.rs`（963 行）は撤去で消える。
 - 要件定義のモデル: Opus。
 
-## 2026-11-29 棚卸㊻の測定（main 23083eb1）
-- **触るファイル**: `crates/shiori-abi/`（消す）・`crates/shiori4-testdll/`（消す）・`crates/areka-ghost/src/{shiori_inproc 610, shiori_inproc_tests 218, shiori_inproc_adapter_tests 241, shiori_inproc_headers_tests 64, shiori_inproc_host_tests 81}.rs`（消す）・`crates/areka-ghost/src/{runtime 857, runtime_tests 827, lib}.rs`・`crates/areka-ghost/Cargo.toml`・`crates/areka-ghost/tests/ghost/{inproc_e2e_test 963, inproc_fixture 404}.rs`（消す）・`tests/ghost/snapshot_capture_test.rs`（拠り所の書き換え）・`doc/shiori/fragments/_shared.toml`・`doc/COMPAT_ARCHITECTURE.md` §5・`.kiro/steering/roadmap.md` の技術の要約・`Cargo.lock`。
-- **規模**: 4〜6。
-- **先に要るもの**: ① `shiori4-api`（テスト用の v4 DLL の道で固まってから消す）。② とは働きの待ちは無い。
-- **同じウェーブに置けない相手**: ①（`Cargo.lock` の席・`runtime.rs`）。② は受け側の置き場と `Cargo.lock` しだい＝決まるまでは列の順どおり ② の後。`doc/COMPAT_ARCHITECTURE.md` は §5 だけで、§8 の表に足す spec とは別の節。
+## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
+- **前提の変化**: ✅ `shiori4-api` が着地し、試験の v4 DLL の道（`crates/areka-shiori-testdll-v4`・`crates/areka-ghost/tests/ghost/shiori4_helper_e2e_test.rs`・`crates/areka-shiori-client/tests/v4_inproc.rs`）ができた＝消す前に確かめる相手がそろった。crate の名前は `areka-shiori-*` にそろったが、`crates/shiori-abi/`・`crates/shiori4-testdll/` は名前も中身もそのまま（`shiori4-testdll` は 2 行だけ触られた）。`runtime.rs` は 860 行で、`ShioriWiring::InProc` は 71 行、`inproc_connect` は 711・712 行（Current State の 68・69／708・709 行は古い）。受け側の口は ① の設計で `areka-ghost` の `runtime.rs` に置くと決まった。PR#533 で `multi-ghost-runtime`・`ghost-call` が v0.2.0 に入った。
+- **触るファイル**: 前回のまま＝消す `crates/shiori-abi/`・`crates/shiori4-testdll/`・`crates/areka-ghost/src/{shiori_inproc 610, shiori_inproc_tests 218, shiori_inproc_adapter_tests 241, shiori_inproc_headers_tests 64, shiori_inproc_host_tests 81}.rs`・`crates/areka-ghost/tests/ghost/{inproc_e2e_test 963, inproc_fixture 404}.rs`／直す `crates/areka-ghost/src/{runtime 860, runtime_tests 827（269 行からの InProc の統合テスト）, lib}.rs`・`crates/areka-ghost/Cargo.toml`（27 行の `shiori-abi`・44 行の `shiori4-testdll`）・`tests/ghost/snapshot_capture_test.rs`（21 行の拠り所）・`doc/shiori/fragments/_shared.toml`・`doc/COMPAT_ARCHITECTURE.md` §5（まだ `IShiori` のまま）・`.kiro/steering/roadmap.md` の技術の要約・`Cargo.lock`。ほかに名を挙げる所＝`crates/pilot/examples/pilot-windows-rs-next/q9-api-count/src/count_tests.rs` の 82 行（`is_test_tool("shiori4-testdll")`）と `q6-com/src/shiori.rs`。`crates/areka-shiori-testdll-v4/src/locate_tests.rs` の 10 行は JSON の見本の文字列で、消しても壊れない。
+- **規模**: 4〜6 のまま。
+- **先に要るもの**: 働きの上では無い（① は着地）。同じウェーブに置けない相手＝`shiori4-host-requests`（`areka-ghost` の `runtime.rs`・`lib.rs`・`Cargo.toml`＝取る順はあちらが先）・`multi-ghost-runtime`・`ghost-call`（`runtime.rs`）・`instant-to-interrupt-ticks`（`Cargo.lock` の席）・`windows-rs-migration`（全部・あちらはこの spec の後）。版の外は `doc-compat-architecture-rename`（COMPAT）。`doc/COMPAT_ARCHITECTURE.md` は §5 だけで、§8 の表に足す spec とは別の節。
 - **席**: `Cargo.lock` の席を使う（`shiori-abi`・`shiori4-testdll` を外す）。emo-text の席は使わない。
-- **優先度の区分**: C。版は v0.2.0。
+- **優先度の区分**: C（`shiori4-api` を開発者が 10-10 に区分 C と決めた）。版は v0.2.0。
 - **要件定義のモデル**: Opus（撤去と文書）。
-- **議題の候補**: ⑴ `snapshot_capture_test.rs` の出力の形の拠り所をどこへ移すか。⑵ `crates/pilot/examples/pilot-windows-rs-next/q6-com/src/shiori.rs` の注釈が `shiori-abi` の `error.rs` を名指ししている（写しの見本・本番でない）を直すか。
+- **分割の案**: 無し。
+- **議題の候補**: ⑴ `snapshot_capture_test.rs` の出力の形の拠り所をどこへ移すか。⑵ `crates/pilot/examples/pilot-windows-rs-next/q6-com/src/shiori.rs` の注釈が `shiori-abi` の `error.rs` を名指ししている（写しの見本・本番でない）を直すか。⑶ 同じ先進坑の `q9-api-count` の名前の一覧の `shiori4-testdll` をどうするか。
