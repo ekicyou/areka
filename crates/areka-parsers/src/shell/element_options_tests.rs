@@ -231,6 +231,21 @@ element2,overlay,7,0,0
 }
 
 #[test]
+fn empty_clipping_on_a_nested_surface_is_reported_only_as_nested() {
+    let text = "--clipping,300,100,100,300,--alpha,128";
+    let read = parse_all(&format!(
+        "surface0\n{{\nelement0,overlay,20,0,0,{text}\n}}\n"
+    ));
+    assert_eq!(
+        read.issues,
+        vec![
+            issue("surface0", 0, "--alpha,128", ElementOptionFault::NotDrawn),
+            issue("surface0", 0, text, ElementOptionFault::NestedSurface),
+        ]
+    );
+}
+
+#[test]
 fn element_option_issue_is_a_warning_naming_the_line() {
     let issue = issue(
         "surface0,1",

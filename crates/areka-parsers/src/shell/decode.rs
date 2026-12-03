@@ -91,7 +91,12 @@ impl Reading {
                 element.options.as_str().to_string(),
             )
         });
-        for (fault, text) in reading.faults.into_iter().chain(nested_fault) {
+        // 入れ子の面は矩形を使わずに置くので、空の矩形の「描かない」は事実と合わない。
+        let faults = reading
+            .faults
+            .into_iter()
+            .filter(|(fault, _)| !(nested && *fault == ElementOptionFault::ClipEmpty));
+        for (fault, text) in faults.chain(nested_fault) {
             self.issues.push(ShellIssue::ElementOption {
                 heading: self.heading.clone(),
                 element: element.layer,
