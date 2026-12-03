@@ -138,6 +138,8 @@ crates/areka-emo-present/src/
 - `doc/ukadoc-coverage/ledger/assets.toml` — `element*` の行の注記。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 に 1 節・「動く絵と `always` の再生」の節の `--clipping` の行を書き改める。
 
+brief の「2026-12-03 棚卸㊼の再測定」の触るファイルの一覧より多いファイル（parsers の `model.rs`・`decode.rs`・`mod.rs`、atlas の `animated.rs`、compose の `normalized.rs`・`fold.rs`・`base_image.rs`）は、どれも C31 のほかの 5 本が触らない（設計の検証 `design-validation.md` で確かめた）。
+
 触らないファイル（並走の約束と形の必然）: `plan.rs`（883 行）・`plan_mix.rs`・`plan_extent.rs`・`plan_bounds.rs`・`plan_always.rs`・`draw_plan.rs`・`film.rs`・`nesting.rs`・`plan_issues.rs`・`manifest.rs`・`emo2_golden.rs`・`shell_target.rs`・seriko の `table.rs`。
 
 ## System Flows
