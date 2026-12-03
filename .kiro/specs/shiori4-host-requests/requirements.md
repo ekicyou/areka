@@ -71,7 +71,7 @@
 1. When v4 の SHIORI が `ID: getproperty` と `Reference0: <名前>` の問い合わせを出し、その名前のプロパティが在るとき, the areka shall 200 と `Value: <値>` で答える。
 2. When 問い合わせの名前のプロパティが無いとき, the areka shall 204 で答える（断りの 400 と分ける）。
 3. The areka shall `getproperty` の名前の解決を、台本の `\![get,property]` と MCP の `get_property` が同じ名前を読むときと同じ結果にする（問い合わせた SHIORI のゴーストを尋ねた主として解く）。
-4. The areka shall `getproperty` の名前の大文字小文字を区別せずに読む（host-protocol 3.4）。【仮定 Q8】
+4. The areka shall `getproperty` の名前の大文字小文字を区別せずに読む（host-protocol 3.4）。畳むのは半角の英字だけで、ほかの入口と同じ 1 つの畳みを通す。
 5. When 値が CR・LF を含むとき, the areka shall それらを取り除いた値を返す（host-protocol 3.5）。
 6. If `getproperty` の問い合わせに `Reference0` が無いとき, the areka shall 400（`Reason` 無し）で答える。
 7. The areka shall `getproperty` で読むことを断る名前を新しく作らない（ほかの入口で読める名前は読める）。
@@ -170,7 +170,7 @@
 2. The areka shall `OnHostComplete` に、host-protocol 6.2 のヘッダ（`ID: OnHostComplete`・post の `Tag` を一字も変えない `Tag`・結果のステータスコードの `Status`・post の `Command` の値の `Reference0`）を付け、ベースウェアの状態を表す `Status` を付けない。
 3. When `Tag` 付きの `SEND` の台本が最後まで再生されたとき, the areka shall 再生が終わった時に、`Status: 200`・`Reference1: completed` の `OnHostComplete` を送る。【仮定 Q2】
 4. When `Tag` 付きの `SEND` から始まったトークが、再生の途中で切られたとき（別の台本の割り込み・通常のイベントの応答による置き換え・利用者の中断・終了や切り替え、のどれでも）, the areka shall 切られた時に、`Status: 200`・`Reference1: interrupted` の `OnHostComplete` を送る。
-5. When `Tag` 付きの `SEND` の台本を一度も再生せずに捨てたとき（列で待つ間の終了・切り替え、台本を受けられない状態、再生を始める前に別の台本に置き換えられた）, the areka shall `Status: 204`・`Reference1` 無しの `OnHostComplete` を送る。【仮定 Q7】
+5. When `Tag` 付きの `SEND` の台本を一度も再生せずに捨てたとき（列で待つ間の終了・切り替え、台本を受けられない状態）, the areka shall `Status: 204`・`Reference1` 無しの `OnHostComplete` を送る。204 と `interrupted` の分かれ目は、その台本のトークの再生を始めたかどうかとする（始めた後に切られたら、画面に出る前でも 4 の `interrupted`）。
 6. When `Tag` 付きの `NOTIFY` のイベントに SHIORI が答えたとき（台本を返したかどうかに依らない）, the areka shall 応答の台本の再生の終わりを待たずに、`Status: 200`・`Reference1` 無しの `OnHostComplete` を送る。イベントを送らずに捨てたときは `Status: 204` を送る。
 7. If `Tag` 付きの `NOTIFY` のイベントの SHIORI との往復が失敗したとき, the areka shall `Status: 500` の `OnHostComplete` を送る（送れなければ Requirement 10 の 4）。
 8. If `Tag` 付きの post が不正（Requirement 4 の 4）であるとき, the areka shall `Status: 400`（`Reason` 無し）の `OnHostComplete` を送る。安全上の理由で断ったときは `Status: 400` に `Reason: forbidden` を付ける。`Command` が無い post の `Reference0` は空の値とする。【仮定 Q13】
@@ -230,8 +230,8 @@ brief と正本（host-protocol・ukadoc）だけでは決まらなかった所�
 | Q4 | 起動の手順の途中（起動の挨拶が終わるまで）に来た post | `nobreak` の SEND は捨てずに待たせ、挨拶の後に再生する。`nobreak` の無い SEND と NOTIFY は、今の MCP と同じく受け付けずに捨てる（`Tag` 付きなら 204） | 5.8・6.6・7.9 |
 | Q5 | 列の上限。暴走した SHIORI が `nobreak` の SEND を出し続けると列が伸び続ける | 上限を置かない（上限で断らない）。件数は記録で追える | 7.10 |
 | Q6 | 利用者の中断で `OnBalloonBreak` と `OnHostComplete`（`interrupted`）の両方を出すときの順 | `OnBalloonBreak` が先、`OnHostComplete` が後 | 8.4 |
-| Q7 | 204（一度も再生しなかった）と 200＋`interrupted`（途中で切られた）の分かれ目。受け付けた後・翻訳のイベントの応答を待つ間に別の台本に置き換えられた場合 | 画面に 1 字も出る前（再生を始める前）に置き換えられたら 204 | 9.4・9.5 |
-| Q8 | `getproperty` の名前の大文字小文字。host-protocol 3.4 は区別しないと定めるが、ほかの入口（`\![get,property]`・MCP）の今の扱いは未確認 | 正本どおり区別しない。ほかの入口と食い違うなら、そろえ方を討議する | 1.3・1.4 |
+| Q7 | 204（一度も再生しなかった）と 200＋`interrupted`（途中で切られた）の分かれ目。受け付けた後・翻訳のイベントの応答を待つ間に別の台本に置き換えられた場合 | **確認済み（ギャップ分析）**: 翻訳は受け付けと同じ処理の中で済むので「待つ間に置き換えられる」は起きない。分かれ目は「再生を始めたか」 | 9.4・9.5 |
+| Q8 | `getproperty` の名前の大文字小文字。host-protocol 3.4 は区別しないと定めるが、ほかの入口（`\![get,property]`・MCP）の今の扱いは未確認 | **確認済み（ギャップ分析）**: どの入口も同じ畳み（半角の英字だけ）を通るので食い違いは無い | 1.3・1.4 |
 | Q9 | 読み取りだけの走りで書き込みを控えたときの `setproperty` の答え（MCP は専用の文で答える） | 400＋`Reason: forbidden`（書かなかった＝204 にしない） | 2.5 |
 | Q10 | ukadoc の SSTP の `Option: notify`（応答不要のイベントとして送る）。host-protocol 4.4 の表に無い | 知らない語として無視する | 4.3 |
 | Q11 | `SEND` に `Event`、`NOTIFY` に `Script` が併せて在る post（ukadoc の SSTP は「イベントが台本を返さなければ `Script` へ戻る」）。host-protocol 4.2 は SEND＝`Script`・NOTIFY＝`Event` だけを定める | 併せて在る方は読まない | 4.5 |
