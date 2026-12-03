@@ -138,7 +138,7 @@ fn horizontal_stroke_top_is_the_baseline_and_thickness_is_the_fonts_value() {
             assert_eq!(raw.reading, ReadingAxis::LeftToRight, "{name}");
 
             let snapped = (baseline * k + 0.5).floor() / k;
-            let rect = stroke_rect(&raw, (0.0, 0.0));
+            let rect = stroke_rect(&raw);
             assert!(
                 (rect.top - snapped).abs() < EPS,
                 "{name} {height} k={k}: 線の上端 {} が画素へ寄せたベースライン {snapped}（寄せる前 {baseline}）と一致",
@@ -177,7 +177,7 @@ fn right_to_left_stroke_spans_the_hit_test_range_of_the_text() {
         collect_underlines(&layout, &[range(0, length)], 1.0, (0.0, 0.0)).expect("集められる");
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].raw.reading, ReadingAxis::RightToLeft);
-    let rect = stroke_rect(&recorded[0].raw, (0.0, 0.0));
+    let rect = stroke_rect(&recorded[0].raw);
     assert!(
         (rect.left - left).abs() < 0.5 && (rect.right - right).abs() < 0.5,
         "線 {}..{} が字の範囲 {left}..{right} と一致",
@@ -534,7 +534,7 @@ fn vertical_strokes_match_d2d_own_underline_drawing() {
                         );
                         for r in &recorded {
                             assert_eq!(r.raw.reading, ReadingAxis::TopToBottom, "{what}");
-                            let s = stroke_rect(&r.raw, (0.0, 0.0));
+                            let s = stroke_rect(&r.raw);
                             let rect = D2D_RECT_F {
                                 left: s.left,
                                 top: s.top,
@@ -646,7 +646,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
     let raw = collect_underlines(&row2, &[range(0, 2)], 1.0, (0.0, 50.0)).expect("集められる");
     assert!(
         raw.iter()
-            .any(|r| stroke_rect(&r.raw, (0.0, 0.0)).bottom > image.1 as f32),
+            .any(|r| stroke_rect(&r.raw).bottom > image.1 as f32),
         "前提: 2 行目の線が面の下に落ちる"
     );
 
