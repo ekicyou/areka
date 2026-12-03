@@ -112,16 +112,6 @@
 
 - `move-canon` の `\![move]` は、基準に他のゴーストの名前（ukadoc: sakura 名か \0 名とスコープ ID）が書かれると、今はスコープ 0 に置き換えて動かし、置き換えたことを記録する（SSP 2.9.18 の実測で、知らない名前はスコープ 0 扱い）。複数のゴーストが同時に動くようになったら、名前を走っているゴーストの窓へ解決することを本 spec の要件の段で引き取る。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- 前提の変化: 前の測り（10-23）の後に本体の crate 分け（`placement-crate-split`・`input-crate-split`・`runtime-crate-split`・`session-module-gather`・`session-crate-split`）と `dpi-realign-remembered-chain` が着地し、本文のパス（`crates/areka/src/ghost_session.rs`・`emo2_boot/`・`input_events/`・`placement/`）は全部古い。PR#533 で v0.1.0 から v0.2.0 へ移った。働きは変わらない: ゴーストの箱 `GhostSlot` は 1 つ（`crates/areka-session/src/ghost_session.rs`）、止まりの知らせの受け口 `KanadeNoticeRx` も 1 本で 1 体の握手（`crates/areka-session/src/ghost_quit.rs` の `run_ghost_quit_phase`）、kanade は今も `OnCloseAll` を送らない（`crates/areka-kanade/src/schedule/close.rs`）。`GhostSlot` を読む本番のファイルは 23、`quit_app` を呼ぶ本番のファイルは 9。
-- 触るファイル（今のパス）: 席と止まり方 `crates/areka-session/src/{ghost_session 646, ghost_session_runtime 164, ghost_switch 970, shell_balloon_switch 391, ghost_quit 123, app_exit 331, session_end 192, smoke_exit, write_failure, boot_config 775, boot_resolve 774, reload 758, hooks, readme/opener}.rs`・窓 `crates/areka-placement/src/{spawn 791, persist 676, persist_save, lib 915}.rs`・結線 `crates/areka-runtime/src/{frame/wiring.rs, shell_carry.rs 399}`・`crates/areka-input/src/{lib,balloon}.rs`・本体 `crates/areka/src/{main.rs 624, menu/mod.rs 387, mcp/resolve.rs 173}` と `GhostSlot` を読む本体の 13 ファイル（`install/{desk,names}`・`update/{desk,mod,readonly_refusal}`・`mcp/{get_property,set_property,get_expression_table}`・`menu/{reset_pos_frame,shell_frame}`・`roots/edit`・`file_drop`）・kanade の `change.rs` 188・`msg.rs` 610・sylphya の `persist/mod.rs` 324・知らせに送り主を起動のときに付ける形なら `crates/areka-ghost/src/runtime.rs` 860。上限に近いのは `ghost_switch.rs` 970（最初のタスクで割る）と placement の `lib.rs` 915。`main.rs` の圧は消えた。
-- 規模: 24〜30 タスクのまま（上限 20 を超える＝下の分割の案）。
-- 先に要るもの: 働きの上では無し（`dpi-realign-remembered-chain` は着地した）。v0.2.0 の未完了とのファイルの重なり: `instant-to-interrupt-ticks`（`ghost_switch.rs`・`boot_resolve.rs`・`main.rs`）・`shiori4-host-requests`（kanade の `msg.rs`・`mcp/set_property.rs`・`areka-ghost` の `runtime.rs`）・`shiori4-com-retire`（`runtime.rs`＝送り主を起動で付ける形のとき）・`background-result-tick-wake`（`install/desk.rs`・`update/desk.rs`）・`tick-gate-adoption`（`main.rs`）・`ghost-call`（働きの待ち・`menu/mod.rs`・kanade の `change.rs`）・`windows-rs-migration`（全部）＝ほぼ単独で走る（変わらず）。依存の席・emo-text の席は使わない。
-- 優先度の区分: A（開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。
-- 要件定義のモデル: 前半 Opus・後半 Fable（棚卸㉙のまま）。後半の当たる基準＝順の保証を新しく設計する（`OnCloseAll` → 各ゴーストの `OnClose` → 全員の終わりの握手を待ってアプリを終える・2 体がほぼ同時に「終了」したときにどちらが最後かを決める・OS のシャットダウンの持ち時間の中で N 体を止める）。前半の、知らせにゴーストの区別を付けて 1 本の受け口で振り分けること・アプリの範囲の記憶の書き手を UI のスレッド 1 つに集めることは、今の作りに乗るだけ。
-- 分割の案: 10-15 に「多重ゴースト」から `ghost-call` を切り出した spec だが、自身は割っていない。24〜30 は「20 を少し超える」ではないので、要件の段の前に 2 本に割る。前＝`multi-ghost-runtime`（席と区別: 集まりと番号・窓と重なりの順〔placement〕・結線の配り先〔runtime・input・menu〕・知らせの送り主・読み直しの道〔`reload.rs`・`shell_carry.rs`〕・検査用の 2 体目の入口・`get_active_ghost_list`・`ghost_switch.rs` を割る仕事＝12〜15・Opus）。後＝`multi-ghost-closing`（止まり方と記憶: 1 体の終了・`OnCloseAll`〔kanade の `schedule/close.rs`〕・席での切り替え・起動中の印と記憶の並び〔`boot_resolve.rs`・sylphya の `persist/`〕・`app_exit.rs`・`session_end.rs`・`ghost_quit.rs`＝10〜14・Fable）。`ghost-call`・`play-package`・`resident-ghost-rotation` は後を待つ。前だけが着地した間は、どのゴーストの「終了」もアプリを終える今の振る舞いのまま（2 体目は検査用の入口からだけ起きる）。
-- 見つけた穴・古くなった記述: Current State・Boundary Candidates のパスと行数は全部古い（上の今のパス）。Existing Spec Touchpoints の「本体の crate 分けの 6 本と直列」と Upstream の `baseware-root-list`・`user-data-root` は着地済みで解けた。
-
 ## 2026-12-03 棚卸㊼の分割
 上の「分割の案」のとおり 2 本に割った。前（席と区別）をこの spec に残し、後（止まり方と記憶）を `multi-ghost-closing`（新しい brief）へ移す。この節が上の Desired Outcome・Scope・Boundary Candidates・議題より優先する（本文は起票のときのまま残す）。
 
@@ -136,3 +126,15 @@
 - **Downstream の付け替え**: `ghost-call`・`play-package`・`resident-ghost-rotation` は `multi-ghost-closing` を待つ（この spec は `multi-ghost-closing` を通して間接に待たれる）。
 
 > **play 層と根のフォルダ階層の決め**（正本は `doc/ideas/play-layer-folders-2026-11-28.md`・要件の段で覆してよい）: 劇（play）は設計の上でゴーストと同じ入れ物で、デスクトップのゴーストと並んで動く。劇も「1 体」に数える＝1 体の「終了」はその 1 体だけを止め、最後の 1 体（ゴーストでも劇でも）が止まったとき・「すべて終了」・OS のシャットダウンで `OnCloseAll` → `OnClose` で全員を止める。この spec は `play-package` の土台になる（後ろで待つ）。master フォルダの解き方は `master-folder-resolve` が作る。
+
+## 2026-12-04 棚卸㊽の再測定（main 4e3bc523）
+- **前提の変化**: ✅ `shiori4-host-requests` が着地した。`areka-ghost` の `runtime.rs` は 880 行で、`ShioriWiring::Helper` の腕で受け側 `GhostHostSink`（新しい `host_request_sink.rs`）を起動ごとに作る。受け側はそのゴーストの sylphya の読み手・asker・kanade の送り口だけを持つ＝席を集まりにしても直す所は無い。kanade の `msg.rs` は 623 行・`actor.rs` 885 行。✅ `instant-to-interrupt-ticks` は `ghost_switch.rs`・`ghost_session_runtime.rs`・`main.rs`・`switch_assets.rs` に触らずに着地した（`areka-runtime` の `frame/switch.rs` と試験だけ）。✅ `bottom-row-text-clip` で `areka-input` の `balloon.rs` は 460 行。`ghost_switch.rs` 970・`main.rs` 624 は変わらない。
+- **「`areka-ghost` の `runtime.rs` に触らない」の約束は守れる**: 止まりの知らせの送り口は、`areka-session` の `runtime_boot.rs`（214 行・`boot_runtime`）が `boot_with_balloon` へ渡す `Sender<KanadeNotice>` で、作るのは本体の `main.rs` 164 行。ゴーストごとに channel を分ける（または送り主を付けて 1 本へ流す中継を置く）形なら、`runtime.rs` は変えずに送り主が分かる。受ける側で区別すれば kanade の `msg.rs`・`change.rs` も触らずに済む（要件の段で選ぶ）。
+- **触るファイル**: 「棚卸㊼の分割」の一覧から `runtime.rs` を外し、`crates/areka-session/src/runtime_boot.rs` を足す（切り替えの受け口 `ChangeCueSink`・`SwitchCueSink`・`ReloadCueSink` と止まりの知らせをゴーストごとに結ぶ所）。
+- **規模**: 12〜15 タスクのまま。
+- **先に要るもの**: 働きの上では無い。未完了の spec とファイルが重なる相手: `background-result-tick-wake`（本体の `install/desk.rs` の選ぶ画面のスレッドの送り・`update/desk.rs` の kanade の返事の受け）・`windows-rs-boundary-prep`（本体の `main.rs`）・`tick-gate-adoption`（`main.rs`）・`multi-ghost-closing`（直列）・`ghost-call`（働きの待ち・`menu/mod.rs`・kanade の `change.rs`）・`windows-rs-migration`（全部）。`shiori4-com-retire` とは 0（あちらは `areka-ghost`・`shiori-abi`・`shiori4-testdll`・文書・`Cargo.lock` と、`ShioriWiring` の腕を数える試験 2 本＝`areka-session` の `boot_config_ghost_wiring_tests.rs`・本体の `session_tests/boot_config_module_policy_tests.rs`。この spec は `boot_config.rs` を触ってもこの 2 本の試験には触らない約束）。
+- **席**: 依存の席・emo-text の席は使わない。
+- **優先度の区分**: A（開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。
+- **要件定義のモデル**: Opus（知らせに区別を付けて 1 本の受け口で振り分けること・席を集まりにすることは今の作りに乗るだけ）。
+- **分割の案**: 無し（棚卸㊼で `multi-ghost-closing` を切り出した）。
+- **見つけた穴・古くなった記述**: Current State・Boundary Candidates のパスと行数は全部古い（今のパスは「棚卸㊼の分割」の一覧）。Existing Spec Touchpoints の「本体の crate 分けの 6 本と直列」と Upstream の `baseware-root-list`・`user-data-root` は着地で解けた。「棚卸㊼の分割」の重なりのうち `instant-to-interrupt-ticks`・`shiori4-host-requests`・`bottom-row-text-clip` は着地で解け、`runtime_boot.rs` が一覧に無かった。
