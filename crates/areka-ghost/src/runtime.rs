@@ -63,12 +63,6 @@ pub enum ShioriWiring {
     /// 任意 backend の注入（scripted fake）。connect closure は shiori アクタースレッド上で
     /// 一度だけ実行される。
     Custom(Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send>),
-    /// 同じプロセスに x64 SHIORI4 DLL を読む結線。
-    ///
-    /// `mount.shiori.dir.join(file)` で解決した DLL をロードし、SHIORI4 生成入口
-    /// （`shiori_factory`）→ `IShiori` → `ShioriBackend` へ
-    /// [`crate::shiori_inproc::inproc_connect`] が写す。DLL パスはマウント解決結果から導く。
-    InProc,
 }
 
 /// per-talk に呼ばれ、システム変数の凍結スナップショットを返す供給シーム。
@@ -727,9 +721,6 @@ pub fn boot_with_balloon(
                 ))
             }
             ShioriWiring::Custom(connect) => connect,
-            ShioriWiring::InProc => {
-                Box::new(crate::shiori_inproc::inproc_connect(mount.shiori.clone()))
-            }
         };
 
     // 見張り部品は実行系に持たせる（`shutdown_within` が張る）。
