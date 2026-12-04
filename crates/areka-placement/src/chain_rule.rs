@@ -201,6 +201,15 @@ impl ChainRule {
             .map(|&(s, _)| s)
     }
 
+    /// 直前に窓のあるスコープ: `scope` より下の番号で列にある一番近いスコープ（鎖に入るかを問わない）。
+    pub(crate) fn before(&self, scope: usize) -> Option<usize> {
+        self.scopes
+            .iter()
+            .rev()
+            .find(|&&(s, _)| s < scope)
+            .map(|&(s, _)| s)
+    }
+
     /// `scope` より上の番号で鎖に入る一番近いスコープ（`scope` を鎖の前の窓とする組の後ろ側）。
     pub(crate) fn next(&self, view: ChainView, scope: usize) -> Option<usize> {
         self.scopes

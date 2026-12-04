@@ -74,7 +74,7 @@
   - _Requirements: 2.6, 5.1, 6.8_
 
 - [ ] 4. 配置のクレートで 1 スコープを足し・外す
-- [ ] 4.1 (P) 窓の位置を解く式に連なりの出発点を受ける形を足し、戻した窓の並びの判定を「直前に窓のあるスコープ」に改める
+- [x] 4.1 (P) 窓の位置を解く式に連なりの出発点を受ける形を足し、戻した窓の並びの判定を「直前に窓のあるスコープ」に改める
   - 今の位置の解きは既定の出発点でこの形を呼ぶだけにする（起動の位置は変わらない）
   - 戻した窓の並びの線を、番号の連続でなく直前に窓のあるスコープで判定する
   - 完了の姿: {0,1,3} に 5 を足すと 3 の左隣・{0,1,3,5} に 8 を足すと 5 の左隣・隠れた窓も「1 つ前」になる・番号の飛んだ戻した窓の並び、の単体テストと今の配置のテストが緑
@@ -275,3 +275,4 @@
 - 2.3: `\p` のキャリアの「面の指令が続く」の印は `areka_sakura` の定数 `SURFACE_FOLLOWS_MARK`（値 `"surface"`）。3.1 の seriko はこの定数で読む。
 - 3.1: seriko の名指しの候補は `SerikoLoopConfig.naming_defaults: NamingDefaults { written, others }`（既定は空＝何もしない）。本番の `wire_runtime` は今 `Default::default()` を渡しており、6.4 が `DefaultSurfaces::written_candidates` と `unwritten_candidates` から埋める。
 - 3.2: seriko の `actor.rs` は 983 行・`looper.rs` は 987 行で上限に近い。以後 seriko に足すものは兄弟のファイル（`actor_scope.rs`・`looper_stage.rs`）へ。`SerikoReplace` の `keep` は今 `frame/switch.rs` が組み立てた資産のスコープから詰めている（6.6 で本物の集まりになれば付いてくる）。
+- 4.1: `ChainSeed::before` と `ChainRule` の列には、席の全窓（隠れた窓を含む・今の揃え方 `Anchored`）を渡す。足すスコープ 1 つ分の配置だけを `restore_and_judge` に渡すと列にそのスコープしか入らず「1 つ前」が狂う（4.3 で確かめる）。
