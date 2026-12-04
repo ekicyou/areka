@@ -112,7 +112,13 @@ pub fn present_frame(
             Ok(false) => {}
             // 未解決 actor: 蓄積継続・描画スキップ・次フレーム再試行（正常経路・Err にしない）。
             Err(TextLayerError::SlotNotAttached { .. }) => {
-                if runtime.unresolved_warned.insert(place.clone()) {
+                if runtime.expected.contains(actor) {
+                    debug!(
+                        actor = %actor,
+                        %frame_now,
+                        "actor の窓を作っている途中——蓄積継続・描画スキップ・次フレーム再試行"
+                    );
+                } else if runtime.unresolved_warned.insert(place.clone()) {
                     warn!(
                         actor = %actor,
                         %frame_now,
