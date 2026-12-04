@@ -90,7 +90,7 @@ type RequestFn = unsafe extern "C" fn(req: HGLOBAL, len: *mut usize) -> HGLOBAL;
 /// 既定では、壊れた DLL を読むと OS が利用者の画面に窓を出し、OK が押されるまでこのスレッドを止める。
 /// 失敗は `LoadLibraryFailed` として返るので、窓は要らない。呼ぶ間だけこのスレッドのエラーモードに
 /// `SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` を立て、終えたら元へ戻す（プロセス全体の
-/// `SetErrorMode` は触らない）。x64 側の `areka-ghost` の `shiori_inproc.rs` と同じ手当て。
+/// `SetErrorMode` は触らない）。
 fn load_library_quiet(wide: &HSTRING) -> windows::core::Result<HMODULE> {
     let mut old = THREAD_ERROR_MODE(0);
     // SAFETY: 引数は定数の正しいフラグと、呼出中生きている `old` へのポインタだけ。

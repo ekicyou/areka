@@ -224,13 +224,9 @@ dependencies = [
  "dola",
  "log-capture-kit",
  "sample-ghost-kit",
- "shiori-abi",
- "shiori4-testdll",
  "temp-path-kit",
  "thiserror",
  "tracing",
- "windows",
- "windows-core",
 ]
 
 [[package]]
@@ -2211,28 +2207,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "shiori-abi"
-version = "0.1.0"
-dependencies = [
- "thiserror",
- "windows-core",
-]
-
-[[package]]
 name = "shiori4"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37c423de848a31511cb3ef11fa4e9045c74c9575c8cb0e54067b4db33348b100"
 dependencies = [
  "shiori4_abi",
-]
-
-[[package]]
-name = "shiori4-testdll"
-version = "0.1.0"
-dependencies = [
- "shiori-abi",
- "windows-core",
 ]
 
 [[package]]

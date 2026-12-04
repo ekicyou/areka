@@ -98,3 +98,7 @@
 - **優先度の区分**: A（`windows-rs-migration` から引き継ぐ）。版は v0.2.0。
 - **要件定義のモデル**: Opus＝境界の形・`Send` の扱いは開発者の【決まり】で決まっていて、骨組みを決める分かれ道は残っていない。
 - **議題の候補**: ⑴ `human-panic` の代わりに何をどこへ書くか（利用者に見える・【推す】は tracing のログへ書く自前の受け手）。⑵ `HWND` の受け渡しを自前の取っ手の型にするか `*mut c_void` にするか（`wintf` の `WindowHandle` を一族の外から使えるか）。⑶ `Send`／`Sync` の全数の数え方と、数え漏れを ② に回してよいか。⑷ 公開の口を替えると `wintf-winmsg-executor` の公開の版が上がる＝② の公開とまとめるか。
+
+## 申し送り（shiori4-com-retire より）
+
+- `shiori-abi`・`shiori4-testdll`・`areka-ghost` の `shiori_inproc.rs` は消えた（着地済み）。SHIORI の COM は数に入れない。

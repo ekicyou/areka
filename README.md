@@ -99,7 +99,7 @@ pwsh -NoProfile -File tools/package.ps1 -Check     # 組んだ zip を展開し�
 | エンジン | 役割 | 主なクレート |
 | --- | --- | --- |
 | ⓪ ghost | ゴーストの起動と各エンジンの結線・ゴーストの目録 | `areka-ghost` |
-| ① shiori | SHIORI との通信（32 ビットの DLL は補助 exe 越し） | `shiori-abi`・`areka-shiori-*` |
+| ① shiori | SHIORI との通信（32 ビットの DLL は補助 exe 越し） | `areka-shiori-*` |
 | ② parsers | さくらスクリプトと `descript.txt`・`surfaces.txt` などの読み取り | `areka-parsers` |
 | ③ kanade | 起動・会話・終了の進行（いつ・何を SHIORI に尋ねるか） | `areka-kanade` |
 | ④ sakura | SHIORI が返したさくらスクリプトを時刻つきの台本へ変換して再生 | `areka-sakura` |

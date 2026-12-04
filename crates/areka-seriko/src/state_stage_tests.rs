@@ -172,3 +172,88 @@ fn note_stage_reports_how_the_face_moved_and_clears_the_balloon_cells_on_change(
     );
     assert_eq!(states.current_pattern(&scope, Slot::Balloon), &pat(0, 7));
 }
+
+/// 知らせの面と同じ番号の最初の `\b[番号]` は面が替わらないので指令を出さず、格納済みの欄も残す。
+#[test]
+fn first_cue_to_the_noted_face_is_unchanged_and_keeps_the_cells() {
+    let mut states = fresh_states();
+    let scope = ActorKey::from("0");
+    states.note_stage(&note(&scope, true, 3));
+    states.commit_pattern(&scope, Slot::Balloon, pat(0, 9));
+
+    assert_eq!(
+        states.apply_balloon(&scope, SurfaceTarget::Show(3)),
+        ApplyOutcome::Unchanged
+    );
+    assert_eq!(states.current_pattern(&scope, Slot::Balloon), &pat(0, 9));
+    assert_eq!(
+        states.shown_slots(),
+        vec![(scope.clone(), Slot::Balloon, 3)]
+    );
+
+    assert_eq!(
+        states.note_stage(&note(&scope, true, 4)),
+        StageFace::Explicit
+    );
+    assert_eq!(states.current_pattern(&scope, Slot::Balloon), &pat(0, 9));
+}
+
+/// 知らせの面と違う番号・隠す指令・隠した後の指令・知らせの無い別のスコープは、これまでどおり面が替わる。
+#[test]
+fn first_cue_that_changes_the_face_still_reports_a_change() {
+    let mut states = fresh_states();
+    let (s0, s1) = (ActorKey::from("0"), ActorKey::from("1"));
+    states.note_stage(&note(&s0, true, 3));
+    states.commit_pattern(&s0, Slot::Balloon, pat(0, 9));
+
+    assert_eq!(
+        states.apply_balloon(&s0, SurfaceTarget::Show(4)),
+        ApplyOutcome::Changed(DisplayCommand::ShowBalloon {
+            scope: s0.clone(),
+            surface_id: 4,
+            pattern: PatternState::default(),
+        })
+    );
+    assert_eq!(
+        states.current_pattern(&s0, Slot::Balloon),
+        &PatternState::default()
+    );
+
+    let mut states = fresh_states();
+    states.note_stage(&note(&s0, true, 3));
+    assert_eq!(
+        states.apply_balloon(&s0, SurfaceTarget::Hide),
+        ApplyOutcome::Changed(DisplayCommand::HideBalloon { scope: s0.clone() })
+    );
+    assert!(matches!(
+        states.apply_balloon(&s0, SurfaceTarget::Show(3)),
+        ApplyOutcome::Changed(DisplayCommand::ShowBalloon { surface_id: 3, .. })
+    ));
+
+    let mut states = fresh_states();
+    states.note_stage(&note(&s0, true, 3));
+    states.commit_pattern(&s0, Slot::Balloon, pat(0, 9));
+    assert!(matches!(
+        states.apply_balloon(&s1, SurfaceTarget::Show(3)),
+        ApplyOutcome::Changed(DisplayCommand::ShowBalloon { surface_id: 3, .. })
+    ));
+    assert_eq!(states.current_pattern(&s0, Slot::Balloon), &pat(0, 9));
+    assert_eq!(
+        states.stage_slots(),
+        vec![(s0, Slot::Balloon, 3, true), (s1, Slot::Balloon, 3, true)]
+    );
+}
+
+/// 窓が閉じていると知らせていても、面の番号が同じなら最初の `\b[番号]` は面が替わらない。
+#[test]
+fn first_cue_to_the_face_of_a_closed_notice_is_unchanged() {
+    let mut states = fresh_states();
+    let scope = ActorKey::from("0");
+    states.note_stage(&note(&scope, false, 3));
+
+    assert_eq!(
+        states.apply_balloon(&scope, SurfaceTarget::Show(3)),
+        ApplyOutcome::Unchanged
+    );
+    assert_eq!(balloon_slots(&states), vec![(scope, 3, false)]);
+}

@@ -62,3 +62,7 @@
 - **優先度の区分**: C（開発の決まり「一時フォルダは `target\` の下だけ」による持ち越し）。
 - **要件定義のモデル**: Opus。
 - **着手の目安**: `clippy-199-lints` の着地の後。
+
+## 申し送り（shiori4-com-retire より）
+
+- `areka-ghost` の `shiori_inproc_adapter_tests.rs`・`shiori_inproc_tests.rs`・`tests/ghost/inproc_e2e_test.rs`・`inproc_fixture.rs` は消えた。⒜ の 16 件は数え直す。共有ゴーストの根は `target\test-roots\areka_emo2_greeting_ghost_shared`（`tests/ghost/emo2_greeting_fixture.rs`）に替わった。

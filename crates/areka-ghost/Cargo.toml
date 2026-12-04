@@ -22,26 +22,12 @@ areka-sylphya = { path = "../areka-sylphya" }
 areka-parsers = { path = "../areka-parsers" }
 areka-shiori-client = { path = "../areka-shiori-client" }
 areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
-# task 2.1（InProcLibrary）: shiori_factory 解決結果を IShioriFactory へ move-out するための
-# COM ABI 面（IShioriFactory）。workspace path crate であり「新規外部依存なし」に抵触しない。
-shiori-abi = { path = "../shiori-abi" }
-# Win32_System_Diagnostics_Debug: DLL を読むときだけ OS の「正しくないイメージ」等の窓を止める
-# （`SetThreadErrorMode`・`shiori_inproc.rs` の `load_library_quiet`）。
-windows = { workspace = true, features = ["Win32_System_Diagnostics_Debug"] }
-# task 2.2（InProcHost）: `#[implement(IShioriHost)]` の生成コードが `::windows_core` を絶対パス参照
-# するため、`windows` の再エクスポート（型のみ利用の task 2.1 では十分だった）に加え windows-core を
-# 直接依存として要する。既存の workspace 依存であり新規外部依存ではない。
-windows-core = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # テストの時刻の組み立てとキャリア cue の組み立て（dola の test-support）。
 dola = { path = "../dola", features = ["test-support"] }
-# task 2.1（InProcLibrary happy-path 単体テスト）: 契約定数 DLL_FILE_NAME を参照し、
-# かつ `cargo test --workspace` が cdylib を deps へ uplift する build-order edge を張るための
-# workspace path dep（本体コードには持ち込まない・テスト限定）。
-shiori4-testdll = { path = "../shiori4-testdll" }
 # 実際の helper と結ぶ e2e が読む試験用の v4 DLL（locate_built_dll・DLL_FILE_NAME）。
 areka-shiori-testdll-v4 = { path = "../areka-shiori-testdll-v4" }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。

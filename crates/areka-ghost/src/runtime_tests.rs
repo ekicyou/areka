@@ -266,67 +266,7 @@ fn shutdown_confirms_persist_flush_via_barrier_before_close() {
     );
 }
 
-// ---- InProc 結線の生成〜駆動〜終了 統合テスト ----
-
 use std::sync::Arc;
-
-/// 実ビルド済み x64 テスト DLL（`shiori4_testdll.dll`）を fixture の `ghost/master/` へ置き、
-/// `ShioriWiring::InProc` で boot する。boot が送る `KanadeMsg::Boot` を起点に、実 DLL の OnBoot 応答
-/// （挨拶 Value）が kanade→start-relay→dispatcher→sakura→`RecordingSink` へ届くまでを Tick 注入のみ
-/// （sleep 不使用・注入時刻のみで前進）で駆動し、`RecordingSink` に `TalkCue` が 1 件以上捕捉されることと、
-/// `shutdown(CloseReason::System)` が `Ok(())` を返すことを有界待機で確認する。
-///
-/// 結線の smoke に留める。OnBoot cue 列の全順序照合は別のテストが受け持つ。
-#[test]
-fn inproc_wiring_boots_drives_and_shuts_down_through_real_test_dll() {
-    let temp = crate::shiori_inproc::tests::dll_ghost("ghost-runtime-inproc-wiring");
-    let root = temp.path().to_path_buf();
-
-    let recording = RecordingSink::new();
-    let records = recording.records();
-
-    let options = GhostBootOptions {
-        shiori: ShioriWiring::InProc,
-        sinks: vec![Box::new(recording.clone()), Box::new(recording.clone())],
-        ..fake_options(root)
-    };
-
-    let runtime = boot(options).expect("boot should succeed through ShioriWiring::InProc");
-
-    // 駆動: dispatcher へ Tick を注入し続け、`RecordingSink` が挨拶 cue を捕捉するまで待つ
-    // （sleep 不使用・単調増加 `now` の注入と `yield_now` のみ）。
-    //
-    // 反復回数でなく壁時計デッドラインで括る: 最初の SHIORI 呼出が shiori アクタースレッド上で
-    // 実 DLL の `LoadLibraryExW`＋`CreateInstance` を初めて走らせ、数十 ms を要するため。
-    // デッドラインは宙吊り防止の上限にすぎず、時刻の前進は注入 Tick のみ。
-    let mut now: i64 = 1;
-    let mut fired = false;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::time::Instant::now() < deadline {
-        runtime
-            .dispatcher()
-            .send(DispatcherMsg::Tick { now: at_ms(now) })
-            .expect("dispatcher actor should still be alive while probing for the boot talk");
-        now += 1;
-        if !records.lock().expect("records mutex poisoned").is_empty() {
-            fired = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
-    assert!(
-        fired,
-        "InProc: OnBoot 挨拶 cue が Tick 注入後も sink に届かなかった——実 DLL 境界を横断した \
-         生成〜駆動が成立していない"
-    );
-
-    shutdown_bounded(runtime);
-
-    assert!(
-        !records.lock().expect("records mutex poisoned").is_empty(),
-        "RecordingSink には少なくとも 1 件の TalkCue が捕捉されているべき（挨拶が InProc 境界を越えた）"
-    );
-}
 
 // ---- apply_boot_record_gate 単体 ----
 

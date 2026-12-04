@@ -1,16 +1,15 @@
 # _shared.toml — areka-P0-shiori-protocol-split shared fragment.
 # Aggregates the 4 shared tables (meta/mapping/envelope/reserved_headers)
-# and all keyed silence_ruling. Generated deterministically; do not hand-edit.
+# and all keyed silence_ruling. No generator exists; edit by hand and keep _manifest.toml's merge order.
 
 ["meta"]
 "contract_version" = "0.x"
 "prerelease" = true
-"internal_encoding" = "utf-16"
+"internal_encoding" = "utf-8"
 "content_opaque" = true
 "legacy_coemit_default" = true
 "reference_immutable" = true
-"high_rate_safe" = true
-"description" = "SHIORI 正準 content プロトコル契約のメタ情報。プレリリース段階（prerelease=true）の流動契約であり後方互換保証を持たず、契約変更時は in-tree 全実装者を lockstep 更新する（D7 整合・要件 9.1/9.2）。正準 content の内部表現は常に UTF-16（HSTRING・shiori-com 整合）であり charset 概念を持たない。レガシー wire の charset byte 化は areka-P0-shiori-host-32 の責務であり、その既定 charset は ANSI コードページ（CP_ACP・ロケール依存。JP では CP932）であって Shift_JIS と決め打たない（要件 8.2）。content（さくらスクリプト/SAORI 引数）は不透明文字列として運び解釈/実行しない（content_opaque・要件 8.1/8.3）。レガシー wire では意味名エイリアスを既定併載し（legacy_coemit_default・要件 5.2/10.1）、Reference0/1/2… は消去/改名しない不変条件（reference_immutable・要件 5.4）。高レート通信余地（D6）を阻害しない封筒設計である旨を宣言する（high_rate_safe・要件 9.3）。"
+"description" = "SHIORI 正準 content プロトコル契約のメタ情報。プレリリース段階（prerelease=true）の流動契約であり後方互換保証を持たず、契約変更時は in-tree 全実装者を lockstep 更新する（D7 整合・要件 9.1/9.2）。正準 content の内部表現は UTF-8（v4 のペイロードと同じ）であり charset 概念を持たない。レガシー wire の charset byte 化は areka-P0-shiori-host-32 の責務であり、その既定 charset は ANSI コードページ（CP_ACP・ロケール依存。JP では CP932）であって Shift_JIS と決め打たない（要件 8.2）。content（さくらスクリプト/SAORI 引数）は不透明文字列として運び解釈/実行しない（content_opaque・要件 8.1/8.3）。レガシー wire では意味名エイリアスを既定併載し（legacy_coemit_default・要件 5.2/10.1）、Reference0/1/2… は消去/改名しない不変条件（reference_immutable・要件 5.4）。"
 
 ["mapping"]
 "single_source" = "entry.field"
@@ -23,16 +22,10 @@
 "description" = "意味名（canonical）⇔ReferenceN（alias）対応の正本規則を符号化する。【単一正本】対応の実体は [[entry.field]] 行 1 枚のみであり（single_source=entry.field・要件 3.1）、別の対応表テーブルは存在しない（separate_mapping_table=false・要件 3.2/10.2）。各 field 行において canonical（canonical_key=name）と alias（alias_key=reference・可変長末尾は alias_variadic_key=reference_variadic）は同一行から機械投影される 2 表示であり、同一行由来ゆえ常に同一値を指す（要件 3.2/10.2）。【canonical 優先】意味名と ReferenceN 解釈が食い違う場合は canonical（name）の解釈を優先する（canonical_priority=true・要件 3.4）。reference は導出 alias であり独立した権威を持たない（要件 3.3）。これは正本が field 行 1 枚である構造から従う。【ReferenceN 裏付け】全 field は reference（整数 N）または reference_variadic（可変長 Reference*）のいずれかで ReferenceN に裏付けられる（reference_backed_by・要件 2.2）。両者を併せ持つ field は固定開始 N＋可変長末尾を表す。本規則は 446 entry（287 event＋159 resource）の全 802 field を対象に成立し、全意味名は snake_case canonical であって PascalCase の [reserved_headers] 確定集合と非衝突である（case-sensitive・要件 6.1）。意味名が予約と衝突した場合の是正は [reserved_headers] collision_policy（rename_to_noncolliding）に従う（要件 6.2）。"
 
 ["envelope"]
-"protocol" = "jsonrpc-2.0"
-"method_source" = "event_id"
-"params_style" = "named"
-"correlation" = "token_eq_id"
-"immediate_result" = "result"
-"error_failure" = "error"
-"deferred" = "id_then_result"
-"raise_notification" = "notification_no_id"
-"batch" = true
-"description" = "正準 content の封筒は json-rpc 2.0（protocol=jsonrpc-2.0・要件 4.1）。各写像は areka-P0-shiori-com の内部 SHIORI ABI（IShiori/IShioriHost）意味論へ 1:1 対応する被せである。method は ukadoc イベント ID（method_source=event_id・要件 4.1）であり、ABI の Request に渡されるイベント ID が json-rpc method に一致する。params は意味名フィールドの named 形式（params_style=named・要件 4.1）。相関は CorrelationToken（u64）と json-rpc id を一意対応させる（correlation=token_eq_id・要件 4.5）。即時成功（IShiori::Request が S_OK＋応答 HSTRING を返す経路）は同一 id の result へ写す（immediate_result=result・要件 4.2）。失敗（error HRESULT を返す経路）は同一 id の error へ写す（error_failure=error・要件 4.2）。遅延（Request が SHIORI_S_PENDING＋相関トークンを返し、後に IShioriHost::Complete(token, response) で完了する経路）は先行して id を確定し後続で同一 id の result を配送する（deferred=id_then_result・要件 4.3）。Raise（IShioriHost::Raise(script) による能動通知）は id を持たない notification へ写す（raise_notification=notification_no_id・要件 4.4）。バッチ要求を許容し高レート通信余地（D6）を確保する（batch=true・要件 9.3）。本仕様は写像規約のみ定義し、配送機構は ABI／下流の責務。"
+"protocol" = "shiori4"
+"payload" = "shiori3-headers"
+"encoding" = "utf-8"
+"description" = "v4 のペイロードは SHIORI/3.0 の要求・応答のヘッダ部分（UTF-8）で、正本は shiori4 の ABI と host-protocol の文書。本書は細部を写さない。本表の [mapping]・[reserved_headers] はそのヘッダの意味名と予約名を述べる。"
 
 ["reserved_headers"]
 "request" = ["Charset", "Sender", "SenderType", "SecurityLevel", "SecurityOrigin", "Status", "ID", "BaseID", "Reference*", "X-SSTP-PassThru-*"]
