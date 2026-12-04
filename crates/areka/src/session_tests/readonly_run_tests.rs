@@ -127,7 +127,8 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         check(welcomed && !rig.exit_requested(), "B への切替が済まない");
 
         let publisher = publisher_of(&rig.world);
-        let seat = areka_placement::seat::only_seat(&rig.world).expect("1 つの席が据わっている");
+        let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world)
+            .expect("1 つの席が据わっている");
         insert_persist_wiring(&mut rig.world, seat, publisher.clone());
         persist_entries(
             &rig.world,

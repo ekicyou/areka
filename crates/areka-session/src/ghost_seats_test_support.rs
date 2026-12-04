@@ -28,9 +28,6 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
             });
         let (seat, entity) = GhostSeatIndex::allocate(world, names);
         world.entity_mut(entity).insert(GhostSeatOrigin::Startup);
-        if let Some(runtime) = session.as_ref().and_then(GhostSession::runtime) {
-            crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
-        }
         seat
     });
     let entity = world.resource::<GhostSeatIndex>().entity(seat);
@@ -43,6 +40,7 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
         world.entity_mut(entity).insert(current);
     }
     if let Some(runtime) = session.as_ref().and_then(GhostSession::runtime) {
+        crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     match session {

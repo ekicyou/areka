@@ -196,7 +196,7 @@ fn a_shiori_script() -> FakeShiori {
 
 /// 席の窓を閉じた回数（`close_windows_for_restart` が進める）。
 fn windows_epoch(rig: &SwitchRig) -> Option<u64> {
-    let seat = crate::ghost_session::only_seat(&rig.world)?;
+    let seat = crate::ghost_seats_test_support::first_seat(&rig.world)?;
     areka_placement::seat_windows::seat_windows_epoch(&rig.world, seat)
 }
 

@@ -28,11 +28,11 @@ fn nothing_is_carried_without_a_ghost_reload() {
     let mut world = World::new();
     let carry = capture_for_reload(
         &world,
-        areka_placement::seat::only_seat(&world),
+        areka_session::ghost_seats_test_support::first_seat(&world),
         carries_shell_state(&world, GhostSeatId::FIRST),
     );
     assert_eq!(carry, None);
-    let seat = areka_placement::seat::only_seat(&world);
+    let seat = areka_session::ghost_seats_test_support::first_seat(&world);
     hand_over(&mut world, seat, carry);
     assert!(!world.first_seat_map::<RuntimeWiring>().is_some());
 }

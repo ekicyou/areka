@@ -288,7 +288,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
         ),
     );
 
-    let seat = areka_placement::seat::only_seat(&*world).expect("1 つの席が据わっている");
+    let seat = areka_session::ghost_seats_test_support::first_seat(&*world)
+        .expect("1 つの席が据わっている");
     insert_persist_wiring(world, seat, publisher.clone());
     let desk = reached_desk(world, Some(&publisher), |w| {
         persist_entries(

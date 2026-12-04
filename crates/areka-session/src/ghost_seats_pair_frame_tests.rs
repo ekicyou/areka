@@ -164,13 +164,3 @@ fn follow_offsets(world: &World, seat: GhostSeatId) -> Vec<(i32, i32)> {
         .map(|follow| (follow.offset().x, follow.offset().y))
         .collect()
 }
-
-/// 本体への口は席を引数で受け、「ただ 1 つの席」を引かない。
-#[test]
-fn hooks_never_reach_for_the_only_seat() {
-    let lines: Vec<&str> = include_str!("hooks.rs")
-        .lines()
-        .filter(|line| line.contains("only_seat(") && !line.trim_start().starts_with("//"))
-        .collect();
-    assert_eq!(lines, Vec::<&str>::new());
-}

@@ -39,8 +39,8 @@ mod handle;
 #[path = "ghost_seats.rs"]
 pub mod ghost_seats;
 pub use ghost_seats::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, only_seat, seat_current, seat_current_mut,
-    seat_session, unseat,
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_session,
+    unseat,
 };
 
 /// 系の登録をプロセスに 1 回・1 か所から行う。
@@ -439,7 +439,7 @@ pub fn boot_ghost(
 
     // 結線が成立しなければ（asset 組立失敗・boot 失敗等）`LogSink` 1 本と `DiscardSink` 1 本の fallback boot へ倒し、非致命の
     // boot 意味論を保つ。
-    let target = BootTarget::of_only_seat(world);
+    let target = BootTarget::STARTUP;
     if let Ok(session) = boot_wired(
         world,
         wiring,
@@ -586,14 +586,11 @@ struct BootTarget {
 }
 
 impl BootTarget {
-    /// 起動: ただ 1 つの席（初回は無い）へ、その席の由来（無ければ起動の席）で。
-    fn of_only_seat(world: &World) -> Self {
-        let seat = only_seat(world);
-        let origin = seat
-            .and_then(|seat| ghost_seats::seat_origin(world, seat))
-            .unwrap_or(GhostSeatOrigin::Startup);
-        Self { seat, origin }
-    }
+    /// 起動: 席を据える前に起こし、据えるのは呼び手（`seat_session`）。
+    const STARTUP: Self = Self {
+        seat: None,
+        origin: GhostSeatOrigin::Startup,
+    };
 }
 
 /// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば

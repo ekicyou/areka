@@ -117,16 +117,6 @@ fn latest_is_the_last_seated_seat() {
 }
 
 #[test]
-fn only_seat_answers_only_while_exactly_one_seat_exists() {
-    let mut world = World::new();
-    assert_eq!(only_seat(&world), None);
-    let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
-    assert_eq!(only_seat(&world), Some(a));
-    let _b = seat(&mut world, r"C:\ghosts\b", GhostSeatOrigin::TestEntry);
-    assert_eq!(only_seat(&world), None);
-}
-
-#[test]
 fn forgetting_a_seat_directly_also_clears_its_session() {
     let mut world = World::new();
     install(&mut world);

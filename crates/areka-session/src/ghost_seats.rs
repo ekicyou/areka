@@ -235,8 +235,6 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     session
 }
 
-pub use areka_placement::seat::only_seat;
-
 /// 席の表の消し方を登録する（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {
     let mut forgetters = world.get_resource_or_init::<GhostSeatForgetters>();
