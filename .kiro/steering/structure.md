@@ -7,7 +7,7 @@ updated_at: 2026-10-23
 
 ## Organization Philosophy
 
-**責務ごとのクレート分割** - wintfがWindows向けUI基盤、dolaが演出データモデル、arekaがアプリ統合を担う。脳（SHIORI）との内部唯一ABIは独立した最小依存クレート shiori-abi（`IShiori`/`IShioriHost` のカスタムCOM定義＋エルゴノミック変換層）として分離し、UI基盤（wintf）に依存させない（下流32bitホスト/pastaが同ABIを共有するため）。wintf内ではCOMラッパー、ECSサブシステム、Win32メッセージ境界を分け、dolaは定義層から実行時層までを段階的なモジュールで構成する。
+**責務ごとのクレート分割** - wintfがWindows向けUI基盤、dolaが演出データモデル、arekaがアプリ統合を担う。脳（SHIORI）とは shiori4 の C ABI で話し、実体は別プロセスの helper（`areka-shiori-host`）が抱える。wintf内ではCOMラッパー、ECSサブシステム、Win32メッセージ境界を分け、dolaは定義層から実行時層までを段階的なモジュールで構成する。
 
 ## Directory Patterns
 
@@ -430,10 +430,6 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Dependencies**: `std` と `tracing` だけ（記録の文は ASCII＝中継が標準エラーへ出すため）・`publish = false`。dev は `temp-path-kit`。ワークスペース内の本番 crate への依存は 0。依存の向きは主に `areka-user-data` → `areka_session::roots::user_root` → 呼び手（`boot_config`・`roots`・`menu`・`install`・`update`・`session`）で、`areka-session` の `boot_config.rs`（`app_profile_dir`・`PROFILE_DIR_ENV`）と `areka-session` の `roots/resolve.rs`（型 `UserRoot`・`UserRootOrigin`）は `areka-user-data` を直に使う。中継は `areka-mcp-bridge` → `areka-user-data`
 **規律**: テストはプロセスの形（`areka_session::roots::user_root::layout()`）や本物の `%LOCALAPPDATA%` に頼らず、値を組んで判断の関数を直接呼ぶ（写しと引き継ぎの根は `target\` の下）。
 
-### SHIORI ABI Crate
-**Location**: `/crates/shiori-abi/`
-**Purpose**: 脳（SHIORI）との**内部唯一 ABI**。`IShiori`/`IShioriHost` のカスタム COM 定義（HSTRING/UTF-16・IID 既定義）＋エルゴノミック変換層。UI 基盤（wintf）に依存させない最小依存クレート（下流 32bit ホスト/pasta が同 ABI を共有）。x64 native 脳は in-proc COM、過去互換は 32bit Rust ホスト（host-32）が IPC 越しに同 ABI を実装。
-
 ### areka-shiori Crates（SHIORI DLL を別プロセスで抱えるブリッジ・3クレート＋試験用 DLL）
 **Location**: `/crates/areka-shiori-host-ipc/`・`/crates/areka-shiori-client/`・`/crates/areka-shiori-host/`
 **Purpose**: x64/arm64 の areka から SHIORI DLL（emo2 の 32bit `pasta.dll`・x64／arm64 の DLL）を別プロセスの helper で駆動するブリッジ。descript.txt の `shiori` から接尾辞つきの DLL（`.x64.dll`・`.arm64.dll`）を先に選び、その機械の種類の helper（`areka-shiori-host.{x86,x64,arm64}.exe`・`HelperSet` が名前を持つ）で読む。`shiori_get_api` を持つ DLL は SHIORI4 の C ABI（v4）か v3 互換で読む（`shiori4-api` 2026-12-03 完了。M1 ①shiori トラック・`areka-P0-host32-ipc` 2026-07-02 完了）。
@@ -445,12 +441,11 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - トランスポートは **WM_COPYDATA 一本化＋再入 RESPONSE**（named pipe 不要）。x64⟷x86 を跨ぐのは生バイト列のみ
 - 下流ユニット（shiori-load／request／lifecycle）はこの seam の上に増分
 
-### Test DLL Fixture Crates（areka-shiori-testdll・shiori4-testdll）
-**Location**: `/crates/areka-shiori-testdll/`・`/crates/shiori4-testdll/`
+### Test DLL Fixture Crates（areka-shiori-testdll ほか）
+**Location**: `/crates/areka-shiori-testdll/`
 **Purpose**: 実 SHIORI 境界を踏む決定論テストの fixture DLL 群（いずれも cdylib・テスト専用）:
 - **`areka-shiori-testdll`**: 最小 SHIORI DLL fixture（出力名 `shiori.dll`・**i686**）。pasta 非依存の決定的 LOAD／request E2E を成立させる host-32 トラック所有の最小実装（flat-C の `load`/`unload`/`request` 3 エクスポート・署名正確源は `vendors/pasta` の windows.rs）。
 - **`areka-shiori-testdll-loadu`**（`/crates/areka-shiori-testdll-loadu/`）: 2 本目の最小 SHIORI DLL fixture（出力名 `shiori_loadu.dll`・**i686**）。flat-C の `loadu`/`load`/`unload`/`request` 4 エクスポートで、初期化の入口のどちらが呼ばれ何を受け取ったかを env `AREKA_SHIORI_TESTDLL_LOADU_RECORD` のファイルへ記録し、`AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` が偽を返す。helper の i686 限定テスト（`crates/areka-shiori-host/src/shiori_proxy_loadu_tests.rs`）だけが読む（所在は env `AREKA_SHIORI_TESTDLL_LOADU_DLL` で上書き可）。既存の `areka-shiori-testdll` は無改変のまま並べる（`areka-P0-shiori-loadu`）。
-- **`shiori4-testdll`**: **x64** SHIORI4 決定論テスト DLL。正典イベント集合へ実 emo2 pasta 採取のゴールデンスナップショットを決定論 replay する「脳」（ReplayBrain・`shiori_factory` export）。
 
 ### Pilot (Two-Tunnel Knowledge) Crate
 **Location**: `/crates/pilot/`

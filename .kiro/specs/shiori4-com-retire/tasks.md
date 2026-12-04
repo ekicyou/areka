@@ -91,7 +91,7 @@
   - _Dispatch: mechanical — 節の構成と直す文を設計が与える_
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 4.3 (P) steering とロードマップの今の作りを述べる所を直す
+- [x] 4.3 (P) steering とロードマップの今の作りを述べる所を直す
   - `structure.md`（内部唯一 ABI の文・SHIORI ABI Crate の節・試験用の DLL の節の `shiori4-testdll`）・`tech.md`（32bit 可搬性の範囲・SHIORI の ABI の文）・`logging.md`（クレートの並び）を design.md の「直す（文書）」のとおりに直す
   - `roadmap.md` は 477 行・184 行・478 行（経緯の括弧書きを外し、「本番は未配線」を本番の起動の設定が `ShioriWiring::Helper` を選ぶ事実へ）・1504 行・1530 行だけを直し、計画の行（108・112・255・325・352 行）と `roadmap-history.md` には触らない
   - 完了の姿: 直した steering とロードマップに、消えたクレートと同じプロセスの道を今あるものとして述べる文が無く、計画の行の差分が 0
