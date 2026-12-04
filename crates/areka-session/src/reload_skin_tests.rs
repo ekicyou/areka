@@ -6,6 +6,7 @@
 //! 口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通って届く）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
 //! 判定は集めてから 1 回。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -55,9 +56,10 @@ fn rig(label: &str) -> Rig {
         MockSurfaceOutput::new(),
     )
     .0;
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
-    )));
+    );
     world.insert_non_send(areka_runtime::frame::shared_test_support::wiring().1);
     register(&mut world);
     let ghost = std::path::absolute(root.ghost_dir("A"))

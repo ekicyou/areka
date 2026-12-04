@@ -2,6 +2,7 @@
 //!
 //! 実ゴーストは起こさない。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use areka_ghost::BasewareRoot;
 use areka_kanade::{ChangeHandoff, ShioriFaultKind};
 use bevy_ecs::world::World;
@@ -58,10 +59,10 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
             },
         },
     });
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        None,
-        root.ghost_dir("A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(None, root.ghost_dir("A")),
+    );
     world.insert_non_send(SwitchInFlight {
         target: SwitchTarget {
             dir: root.ghost_dir(target),

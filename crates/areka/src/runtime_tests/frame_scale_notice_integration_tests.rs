@@ -18,6 +18,7 @@
 
 use areka_emo_compose::{BindSet, PatternState};
 use areka_kanade::{KanadeConfig, KanadeMsg};
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 
 use areka_runtime::scope_scale::scaling_text;
 use areka_runtime::target_map::{TargetWindow, shell_target};
@@ -233,13 +234,13 @@ fn notice_before_steady_reaches_the_real_kanade_and_is_dropped_but_the_table_is_
             mpsc::channel().0,
             Box::new(|_, _| {}),
         );
-        cage.world
-            .insert_non_send(areka_session::ghost_session::GhostSlot(Some(
-                areka_session::ghost_session::GhostSession::for_test(
-                    Some(kanade.clone()),
-                    std::path::PathBuf::from("ghost/test"),
-                ),
-            )));
+        seat_for_test(
+            &mut cage.world,
+            areka_session::ghost_session::GhostSession::for_test(
+                Some(kanade.clone()),
+                std::path::PathBuf::from("ghost/test"),
+            ),
+        );
         cage.boot_and_show_shell();
         cage.set_shell_dpi(192);
         cage.frame();
@@ -271,8 +272,7 @@ fn notice_before_steady_reaches_the_real_kanade_and_is_dropped_but_the_table_is_
 #[test]
 fn notice_without_kanade_warns_once_and_keeps_the_table_written() {
     let mut cage = Cage::new(144);
-    cage.world
-        .insert_non_send(areka_session::ghost_session::GhostSlot(None));
+    seat_slot_for_test(&mut cage.world, None);
     cage.boot_and_show_shell();
     cage.set_shell_dpi(192);
     let ((), events) = capture(|| cage.frame());

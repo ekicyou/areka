@@ -5,6 +5,7 @@
 //! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -33,7 +34,7 @@ use areka_runtime::skin_switch::{
 };
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::{SwitchInFlight, SwitchStage};
 use areka_session::shell_balloon_switch::*;
 
@@ -65,13 +66,13 @@ fn session(
     root: &BasewareRoot,
     kanade: Option<mpsc::Sender<KanadeMsg>>,
     seriko: bool,
-) -> GhostSlot {
+) -> GhostSession {
     let s = GhostSession::for_test(kanade, root.ghost_dir("A"));
-    GhostSlot(Some(if seriko {
+    if seriko {
         s.with_seriko_sink(test_seriko_sink())
     } else {
         s
-    }))
+    }
 }
 
 fn rig(label: &str) -> Rig {
@@ -110,7 +111,7 @@ fn rig(label: &str) -> Rig {
         },
     });
     let (tx, kanade) = mpsc::channel();
-    world.insert_non_send(session(&root, Some(tx), true));
+    seat_for_test(&mut world, session(&root, Some(tx), true));
     world.insert_non_send(wiring().1);
     Rig {
         world,
@@ -260,20 +261,18 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
 fn missing_context_refuses_with_one_warning() {
     let cases: [(&str, fn(&mut Rig)); 4] = [
         ("ghost_slot", |r| {
-            r.world.insert_non_send(GhostSlot(None));
+            seat_slot_for_test(&mut r.world, None);
         }),
         ("boot_context", |r| {
             r.world.remove_resource::<BootContext>();
         }),
         ("kanade", |r| {
-            let slot = session(&r.root, None, true);
-            r.world.insert_non_send(slot);
+            seat_for_test(&mut r.world, session(&r.root, None, true));
         }),
         ("seriko_sink", |r| {
             let (tx, rx) = mpsc::channel();
             r.kanade = rx;
-            let slot = session(&r.root, Some(tx), false);
-            r.world.insert_non_send(slot);
+            seat_for_test(&mut r.world, session(&r.root, Some(tx), false));
         }),
     ];
     let mut got = Vec::new();

@@ -6,6 +6,7 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,7 +49,7 @@ use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish
 use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::shell_balloon_switch::SkinKind;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
@@ -186,7 +187,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     if let Some(parts) = &sylphya {
         session = session.with_memory_publisher(parts.publisher.clone());
     }
-    world.insert_non_send(GhostSlot(Some(session)));
+    seat_for_test(&mut world, session);
     world.insert_resource(boot_context());
 
     let target = match kind {

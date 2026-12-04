@@ -4,6 +4,7 @@
 //! wintf の `keyboard_tests.rs` が固定済み）。「シェル位置初期化」はゴーストへの往復の送りと答えの
 //! 受け手の有無で、「バルーン位置初期化」は `reset_balloon_positions` の記録のきっかけで見る。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -20,7 +21,7 @@ use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_placement::spawn::{GhostWindowMarker, GhostWindows, spawn_ghost_windows};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
 const F10: u16 = 0x79;
@@ -82,10 +83,10 @@ fn basis() -> DefaultPlacementBasis {
 fn world_with_ghost() -> (World, mpsc::Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     (world, rx)
 }
 

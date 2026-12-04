@@ -3,6 +3,7 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
@@ -51,10 +52,10 @@ fn rig(label: &str) -> Rig {
     world.insert_resource(boot_context(temp.path(), &root));
     world.insert_resource(crate::BODY_SYSTEMS);
     let (tx, kanade) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        root.ghost_dir("A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), root.ghost_dir("A")),
+    );
     register(&mut world);
     let ghost = std::path::absolute(root.ghost_dir("A"))
         .unwrap()
@@ -197,13 +198,12 @@ fn updating_and_installing_refuse_only_mcp_requests() {
 #[test]
 fn missing_ghost_or_kanade_is_no_context() {
     let mut rig = rig("areka-reload-no-context");
-    rig.world
-        .insert_non_send(GhostSlot(Some(GhostSession::for_test(
-            None,
-            PathBuf::from("A"),
-        ))));
+    seat_for_test(
+        &mut rig.world,
+        GhostSession::for_test(None, PathBuf::from("A")),
+    );
     let no_kanade = request_reload(&mut rig.world, mcp(ReloadTarget::Shell));
-    rig.world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut rig.world, None);
     let no_slot = refuse(&mut rig, mcp(ReloadTarget::Shell));
     assert_eq!(
         (no_kanade, no_slot),

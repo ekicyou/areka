@@ -4,6 +4,7 @@
 //! 直接入れる。kanade の代わりは置き場の中身に持たせた送出端の受信端。取り出しの系は `drain` を
 //! 直接呼ぶ（フレームは回さない）。どの受け取りも待たない（`try_recv`）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -23,7 +24,7 @@ use crate::install::worker::OverwriteAnswer;
 use crate::install::{InstallOrigin, SubmitVerdict, submit};
 use crate::session_tests::{events_named, reservation, warns, write_descript};
 use areka_session::exit_wait::begin_close;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::{SwitchInFlight, SwitchStage, on_notice};
 
 // ---------------------------------------------------------------- 道具立て
@@ -54,8 +55,7 @@ impl Rig {
     /// 置き場に kanade への送出端だけを持つゴーストを据え、その受信端を返す。
     fn put_ghost(&mut self, dir: PathBuf) -> Receiver<KanadeMsg> {
         let (tx, rx) = mpsc::channel();
-        self.world
-            .insert_non_send(GhostSlot(Some(GhostSession::for_test(Some(tx), dir))));
+        seat_for_test(&mut self.world, GhostSession::for_test(Some(tx), dir));
         rx
     }
 

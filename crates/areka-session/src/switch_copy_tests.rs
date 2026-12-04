@@ -5,6 +5,7 @@
 //! 起動入力の作り口の無い World で起こすので、起こす試みは `ghost_switch_boot_failed` で倒れ、
 //! その `dir` 欄が「どのフォルダから起こしたか」を答える。根は `target\` の下に掘る。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::fs;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -83,7 +84,7 @@ impl Fixture {
         );
         ctx.roots = self.roots();
         world.insert_resource(ctx);
-        world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, a.clone()))));
+        seat_for_test(&mut world, GhostSession::for_test(None, a.clone()));
         world.insert_non_send(SwitchInFlight {
             target: SwitchTarget {
                 dir: self.bundled("B"),
@@ -333,10 +334,7 @@ fn accept_switch_passes_the_readonly_mark_to_the_copy() {
         let mut world = f.world(SwitchCopy::None);
         world.remove_non_send::<SwitchInFlight>();
         let (tx, _rx) = mpsc::channel();
-        world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-            Some(tx),
-            f.bundled("A"),
-        ))));
+        seat_for_test(&mut world, GhostSession::for_test(Some(tx), f.bundled("A")));
         if readonly {
             world.insert_resource(ReadOnlyRun);
         }

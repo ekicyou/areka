@@ -1,5 +1,6 @@
 //! シェル・バルーンの切替の入口の断りと、受理の送りの順の決定論テスト（GPU なし）。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -165,9 +166,10 @@ fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
     .0;
     let mut world = World::new();
     world.insert_resource(crate::ghost_switch_test_support::boot_context(&root, "A"));
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
-    )));
+    );
     world.insert_non_send(areka_runtime::frame::shared_test_support::wiring().1);
     (world, kanade)
 }

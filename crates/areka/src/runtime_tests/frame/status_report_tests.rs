@@ -9,6 +9,7 @@
 // 表示層の照会は headless の実 `EmoPresenter` を 1 件だけ踏ませ、残りは観測を直接与える。
 // =============================================================================
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -19,7 +20,7 @@ use areka_emo_text::state::TextLayerConfig;
 
 use super::test_support::{binding, obs, obs_box};
 use super::*;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_logged};
@@ -36,10 +37,10 @@ fn world_with_ghost() -> (World, Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/test"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/test")),
+    );
     (world, rx)
 }
 
@@ -93,7 +94,7 @@ fn nothing_visible_from_the_start_sends_nothing() {
 fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     let mut ledger = BalloonStatusLedger::default();
 
     let (_, events) = capture(|| {
@@ -108,10 +109,10 @@ fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     );
 
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/test"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/test")),
+    );
     report_observed(&world, &mut ledger, &[obs(1, Some(true), Some(0))]);
     assert_eq!(sent(&rx), vec![vec![binding(1, 0)]]);
 }

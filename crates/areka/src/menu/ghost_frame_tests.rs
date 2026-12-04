@@ -8,6 +8,7 @@
 //! 本番の結線（`ghost_session::boot_wired` が `wire_menu` の直後に登記する）は
 //! `ghost_session_restart_tests.rs` の 2 周の登記の一覧が確かめる。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
@@ -19,7 +20,7 @@ use temp_path_kit::TempPath;
 use super::*;
 use crate::menu::{MenuAction, MenuWiring, wire_menu};
 use areka_session::boot_config::BootContext;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::reload::test_support::boot_context_named;
 
@@ -50,10 +51,10 @@ fn wired_world(ctx: Option<BootContext>) -> (World, Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
     if let Some(ctx) = ctx {
-        world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-            Some(tx.clone()),
-            ctx.current.cfg.ghost_root.clone(),
-        ))));
+        seat_for_test(
+            &mut world,
+            GhostSession::for_test(Some(tx.clone()), ctx.current.cfg.ghost_root.clone()),
+        );
         world.insert_resource(ctx);
     }
     wire_menu(&mut world, tx);

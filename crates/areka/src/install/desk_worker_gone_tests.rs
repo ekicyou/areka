@@ -3,6 +3,7 @@
 //! 守り手を持たせた素のスレッドを panic させ、窓口への知らせと門の後始末を見る。窓口の側は
 //! 知らせを頼みの送出端へ直接入れ、`drain` を直接呼ぶ（フレームは回さない）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -18,7 +19,7 @@ use crate::session_tests::events_named;
 use areka_actor::reply_channel;
 use areka_runtime::spine::join_thread_bounded;
 use areka_session::exit_wait::{begin_close, register_gate};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 /// 守り手を持ったスレッドが panic すると、窓口へ倒れの知らせが届き、門には名が残らない。
 #[test]
@@ -127,10 +128,10 @@ fn raise_to_a_stopped_kanade_drops_the_reply_and_warns_once() {
     let mut world = desk_world();
     let (kanade, stopped) = mpsc::channel();
     drop(stopped);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(kanade),
-        "ghost/A".into(),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(kanade), "ghost/A".into()),
+    );
     let (reply, answer) = reply_channel();
     world
         .non_send::<InstallDesk>()

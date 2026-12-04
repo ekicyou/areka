@@ -5,6 +5,7 @@
 //! ⑶ World からの読み取り（GhostSlot 無し・置き場が空・実行系の無い単位は無し）
 //! ⑷ `ask_kanade`（預けて後から答える・返信端の落ち・送れない・送り口が無い・`ghost_name` の有無で 2 通りの「降りた」）
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -18,7 +19,7 @@ use super::*;
 use crate::mcp::kanade_fake_test_support::{answer, body_and_error, ghost, rig};
 use crate::mcp::{McpLater, drain};
 use crate::session_tests::warn_or_worse;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 const ROOT: &str = r"C:\ssp\ghost\emily4";
 
@@ -317,17 +318,17 @@ fn active_is_none_without_ghost_slot() {
 #[test]
 fn active_is_none_when_slot_is_empty() {
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     assert_eq!(active(&world), None);
 }
 
 #[test]
 fn active_is_none_when_session_has_no_runtime() {
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        None,
-        PathBuf::from(ROOT),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(None, PathBuf::from(ROOT)),
+    );
     assert_eq!(active(&world), None);
 }
 

@@ -8,6 +8,7 @@
 //! 強制終了は「後始末（印の始末）を通さずに降ろす」で見立てる（印が残ることは消す経路を
 //! 通らないことと同じ・実物の強制終了は実機サインオフ）。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -86,7 +87,7 @@ fn world_with(
             },
         },
     });
-    world.insert_non_send(GhostSlot(slot));
+    seat_slot_for_test(&mut world, slot);
     if let Some(first) = first {
         world.insert_resource(FirstExit(first));
     }
@@ -195,7 +196,7 @@ fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
 
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
 fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
+    seat_slot_for_test(&mut rig.world, after.session.take());
     rig.shutdown()
 }
 

@@ -6,6 +6,7 @@
 // 観測の列から送る知らせの列は `areka-runtime` の `frame/status_report_stage_tests.rs` が持つ。
 // =============================================================================
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -16,7 +17,7 @@ use areka_seriko::{
 };
 
 use super::*;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::last_stage;
 
@@ -31,9 +32,10 @@ fn world_with_seriko() -> World {
     );
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/test")).with_seriko_sink(sink),
-    )));
+    );
     world
 }
 
@@ -54,7 +56,7 @@ fn attach_balloon(presenter: &mut EmoPresenter, scope: u32) {
 fn empty_slot_in_the_phase_keeps_the_ledger() {
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     let mut presenter = EmoPresenter::new();
     attach_balloon(&mut presenter, 0);
     let mut ledger = BalloonStatusLedger::default();

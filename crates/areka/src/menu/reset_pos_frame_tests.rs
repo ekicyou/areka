@@ -3,6 +3,7 @@
 //! 並べ直したかは [`reset_window_positions`] の記録で見る: 材料の無い World では
 //! `reset_window_pos_skipped` が必ず 1 行出るので、その行の有無が「呼んだか」になる。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -13,7 +14,7 @@ use bevy_ecs::world::World;
 use super::{
     PendingResetRaise, ResetDecision, decide_reset, poll_reset_raise, raise_reset_window_pos,
 };
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
 fn count(events: &[CapturedEvent], event: &str) -> usize {
@@ -90,10 +91,10 @@ fn raise_with_closed_sender_resets_at_once() {
     let (tx, rx) = mpsc::channel();
     drop(rx);
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     let (_, events) = capture(|| raise_reset_window_pos(&mut world));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert!(
@@ -106,10 +107,10 @@ fn raise_with_closed_sender_resets_at_once() {
 fn raise_sends_event_and_holds_one_pending_receiver() {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     let (_, events) = capture(|| raise_reset_window_pos(&mut world));
     assert_eq!(
         count(&events, "reset_window_pos_skipped"),
@@ -228,10 +229,10 @@ fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
     let mut world = World::new();
     world.init_resource::<bevy_ecs::schedule::Schedules>();
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     crate::menu::wire_menu(&mut world, mpsc::channel().0);
     super::register(&mut world);
     if windows {

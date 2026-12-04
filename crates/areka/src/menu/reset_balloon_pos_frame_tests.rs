@@ -3,6 +3,7 @@
 //! 初期化を呼んだかは [`reset_balloon_positions`] の記録で見る: 材料の無い World では
 //! `balloon_pos_reset_skipped` がきっかけつきで必ず 1 行出るので、その行の有無が「呼んだか」になる。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -15,7 +16,7 @@ use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_placement::spawn::spawn_ghost_windows;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::capture;
 
 fn basis() -> DefaultPlacementBasis {
@@ -73,10 +74,10 @@ fn enabled_only_with_windows_and_basis() {
 fn select_resets_with_menu_trigger_and_sends_nothing_to_ghost() {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     let ItemBody::Action(action) = item(&world).body else {
         panic!("葉である");
     };

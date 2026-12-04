@@ -9,6 +9,7 @@
 // （`crates/areka-runtime/src/balloon_visibility_phase_reappear_tests.rs` と同じ事情）。可視は観測表に書き込む。
 // =============================================================================
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -20,7 +21,7 @@ use tracing::Level;
 use super::super::test_support::{Frame, TALK_ID, seen};
 use super::*;
 use areka_runtime::frame::shared_test_support::wiring;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, ExpectField, capture};
 
 /// 待ち時間と前の台詞の占有終端。
@@ -31,10 +32,13 @@ const END: TimePoint = TimePoint::from_ticks(1_000 * 10_000);
 fn world_with_ghost(kanade: Option<Sender<KanadeMsg>>) -> World {
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        kanade,
-        PathBuf::from("balloon_visibility_phase_notice_tests"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(
+            kanade,
+            PathBuf::from("balloon_visibility_phase_notice_tests"),
+        ),
+    );
     world
 }
 
@@ -127,7 +131,7 @@ fn notice_without_a_ghost_in_the_slot_is_not_sent_and_logged() {
     areka_session::hooks::install(&mut no_slot);
     let mut empty_slot = World::new();
     areka_session::hooks::install(&mut empty_slot);
-    empty_slot.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut empty_slot, None);
     let no_kanade = world_with_ghost(None);
 
     for (case, world) in [
@@ -209,10 +213,13 @@ fn notice_of_the_previous_ghost_does_not_reach_the_new_ghost_after_a_switch() {
 
     // 切替: 置き場は新しいゴーストへ、可視性の状態は新しい結線のものへ。
     let (new_tx, new_rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(new_tx),
-        PathBuf::from("balloon_visibility_phase_notice_tests/new"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(
+            Some(new_tx),
+            PathBuf::from("balloon_visibility_phase_notice_tests/new"),
+        ),
+    );
     let new_state = &mut wiring().1.balloon_visibility;
 
     // 較正: 前のゴーストの状態のままなら、このフレームで番号 1 の知らせが立つ（判断だけ・送らない）。

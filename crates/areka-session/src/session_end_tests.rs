@@ -3,6 +3,7 @@
 //! 置き場に実行系の無い単位を入れた素の World で、切替の予約・未処理の通知・先に届いた失敗を見る。
 //! 偽の SHIORI の土台で起こした A に当てる場面は本体の `session_tests/session_end_tests.rs` が見る。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -39,7 +40,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     world.insert_non_send(KanadeNoticeRx(rx));
     write_session_mark(&ctx.app_profile_dir, "A").expect("印を書く");
     world.insert_resource(ctx);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
     (world, tx)
 }
 

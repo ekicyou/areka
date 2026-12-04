@@ -11,6 +11,7 @@
 //! 実体（`GhostWindowMarker` の付いた entity）で数える（OS の窓はこの World には作られない）。
 //! 判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::collections::BTreeSet;
 use std::panic::Location;
 
@@ -28,7 +29,7 @@ use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
-use areka_session::ghost_session::{GhostSlot, open_ghost_windows};
+use areka_session::ghost_session::open_ghost_windows;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 
 /// B の `descript.txt` の `name`（フォルダ名と違う綴り＝Ref7 がフォルダ名でなく名前を運ぶことを見る）。
@@ -104,7 +105,7 @@ fn count_of(events: &[CapturedEvent], event: &str) -> usize {
 /// 旗を返す（取り出された単位は置き場へ戻す＝後で有界に降ろす）。
 fn after_run_alert(rig: &mut SwitchRig) -> (Option<Option<String>>, bool) {
     let mut after = crate::after_run(&mut rig.world);
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
+    seat_slot_for_test(&mut rig.world, after.session.take());
     let scene = after.scene.map(|scene| match scene {
         AlertScene::ShioriFault { ghost_name, .. } => ghost_name,
         other => panic!("SHIORI の失敗の場面でない: {other:?}"),

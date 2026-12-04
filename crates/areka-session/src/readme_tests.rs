@@ -3,6 +3,7 @@
 //! 開く処理へは差し込んだ送り先（`Opener::from_sender`）で「何を渡したか」だけを見る。
 //! 本物の OS を呼ぶテストは置かない。
 
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use log_capture_kit::{LineFormat, capture_lines};
@@ -11,7 +12,7 @@ use temp_path_kit::TempPath;
 use super::destination::Target;
 use super::opener::{OpenJob, Opener};
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 
 /// 説明書の持ち物を World へ直に入れる（判断分岐だけを見るここでは結線 `wire_readme` を
 /// 通さない）。送出端は要求を送るために返す。
@@ -27,7 +28,7 @@ fn wired(world: &mut World, path: PathBuf) -> Sender<ReadmeRequest> {
 
 /// 置き場にゴーストを据え、開く処理の送り先を差し込む（受信端で「何を渡したか」を見る）。
 fn with_opener(world: &mut World, ghost_dir: PathBuf) -> Receiver<OpenJob> {
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(world, GhostSession::for_test(None, ghost_dir));
     let (tx, rx) = mpsc::channel::<OpenJob>();
     world.insert_resource(Opener::from_sender(tx));
     rx
@@ -455,7 +456,7 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
         "説明書は表示中の B"
     );
 
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     tx.send(script("https://example.com/b"))
         .expect("受信口は生存している");
     drain_readme_requests(&mut world);

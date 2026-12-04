@@ -11,12 +11,13 @@ use areka_seriko::{
     BindResolver, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver,
     spawn_seriko,
 };
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::test_support::set;
 use super::*;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::reload::carries_shell_state;
 
 /// 読み直しの印が無ければ控えない（ふつうの切替・起動は今までどおり）。控えが無ければ渡しもしない。
@@ -70,9 +71,10 @@ fn replay_shows_the_decided_surfaces_and_binds_through_seriko() {
     );
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/A")).with_seriko_sink(sink),
-    )));
+    );
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));
 
     replay(

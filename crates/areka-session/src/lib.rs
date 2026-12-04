@@ -84,6 +84,10 @@ pub mod ghost_switch_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod crate_source_test_support;
 
+/// テストがゴーストの置き場を組む唯一の入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_test_support;
+
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]

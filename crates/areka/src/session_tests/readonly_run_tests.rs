@@ -12,6 +12,7 @@
 //!
 //! プロセスに 1 つの旗は立てない（取っ手と印だけで立てる・構造の試験が固める）。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::ffi::OsString;
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
@@ -36,7 +37,6 @@ use areka_runtime::spine::RecordedCall;
 use areka_session::app_exit::{ExitOrigin, FirstExit, quit_app};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_seam::insert_persist_wiring;
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readonly::ReadOnlyRun;
 use areka_session::roots::user_root::copy_unless_readonly;
@@ -191,7 +191,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
             ExitOrigin::KanadeStopped(KanadeStopCause::Quit),
         );
         let mut after = after_run(&mut rig.world);
-        rig.world.insert_non_send(GhostSlot(after.session.take()));
+        seat_slot_for_test(&mut rig.world, after.session.take());
         let down_ok = rig.shutdown();
         check(down_ok, "降ろせない");
         let verdict = after.mark.as_ref().map(|mark| {

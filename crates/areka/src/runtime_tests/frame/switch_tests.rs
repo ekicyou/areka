@@ -6,6 +6,7 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -75,9 +76,10 @@ fn rig(kind: SkinKind) -> Rig {
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
-    )));
+    );
     let (gap_tx, gap_rx) = reply_channel();
     let (build_tx, build_rx) = mpsc::channel();
     world.insert_non_send(SkinSwitchInFlight {

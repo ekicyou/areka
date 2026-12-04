@@ -7,6 +7,7 @@
 //! 書き手を処理し切っているので柵を掛けない。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
 use areka_ghost::sylphya_wiring::profile_areka_root;
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, load_scope};
 
@@ -91,7 +92,7 @@ fn name_of(rig: &SwitchRig, folder: &str) -> String {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
+    seat_slot_for_test(&mut rig.world, after.session.take());
     let down_ok = rig.shutdown();
     let verdict = after.mark.as_ref().map(|mark| {
         settle_session_mark(

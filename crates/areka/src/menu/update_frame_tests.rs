@@ -9,6 +9,7 @@
 //! kanade の受信端はすぐ落とす: 受けた依頼で起きる背景スレッドは最初の送出で「kanade が居ない」として
 //! 依頼をやめる（取得へ進まない＝ネットへ出ない）。受付の判定は UI スレッドの記録で見る。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -22,7 +23,7 @@ use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, MenuWiring, wire_menu}
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 const GHOST_URL: &str = "https://ghost.example/emo/";
 
@@ -67,10 +68,10 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
         },
     });
     let (kanade, _) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(kanade),
-        root.ghost_dir("emo"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(kanade), root.ghost_dir("emo")),
+    );
     wire_menu(&mut world, mpsc::channel().0);
     register(&mut world);
     (world, tmp)

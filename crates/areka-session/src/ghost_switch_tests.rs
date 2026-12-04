@@ -9,6 +9,7 @@
 //! 入口での解決の分岐（切替先へ解ける・解けない理由の語・`lastinstalled` の記録・
 //! 予約中・メニューのフォルダ名）は実 fs の目録で確かめる。
 
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 
@@ -22,7 +23,7 @@ use temp_path_kit::TempPath;
 use super::*;
 use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::{assert_one_event, count_event};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::boot_context;
 use crate::readme::readme_tests::input_systems_len;
 
@@ -64,10 +65,10 @@ fn world_at(root: &BasewareRoot, current: &str) -> (World, Receiver<KanadeMsg>) 
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
     world.insert_resource(boot_context(root, current));
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        root.ghost_dir(current),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), root.ghost_dir(current)),
+    );
     (world, rx)
 }
 
@@ -377,24 +378,24 @@ fn missing_context_or_slot_warns_and_reserves_nothing() {
 
     let no_context = {
         let mut world = World::new();
-        world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-            Some(tx.clone()),
-            root.ghost_dir("A"),
-        ))));
+        seat_for_test(
+            &mut world,
+            GhostSession::for_test(Some(tx.clone()), root.ghost_dir("A")),
+        );
         world
     };
     let no_slot = no_slot_world(&root);
     let empty_slot = {
         let mut world = no_slot_world(&root);
-        world.insert_non_send(GhostSlot(None));
+        seat_slot_for_test(&mut world, None);
         world
     };
     let no_sender = {
         let mut world = no_slot_world(&root);
-        world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-            None,
-            root.ghost_dir("A"),
-        ))));
+        seat_for_test(
+            &mut world,
+            GhostSession::for_test(None, root.ghost_dir("A")),
+        );
         world
     };
 

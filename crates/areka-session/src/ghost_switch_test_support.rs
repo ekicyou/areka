@@ -11,6 +11,7 @@
 //! 足場の待ちはどれも進みの目印（[`SwitchRig::progress_probe`]）を待ちの芯へ渡し、打ち切りを「相手が
 //! 進まなかった時間」で決める。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -518,7 +519,7 @@ impl SwitchRig {
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         };
         let session = boot_ghost(&mut self.world, inputs, &descript, &ghost, &balloon);
-        self.world.insert_non_send(GhostSlot(Some(session)));
+        seat_for_test(&mut self.world, session);
     }
 
     /// `folder` を起こした回ごとの呼出列（状態の問い合わせと、定常到達で更新の窓口が飛ばす

@@ -7,6 +7,7 @@
 //! ⑵ 控えなし（ふつうの起動・切替）: 装着の相はシェルの面を 1 つも出さない
 //! ⑶ 控えた着せ替えを着せ直し、名前の無いものは落とす
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -16,7 +17,7 @@ use areka_seriko::{
 
 use super::*;
 use areka_runtime::shell_carry::{ShellCarry, snapshot};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 /// 面の番号がシェルに無いと分かっている値。
 const GONE: u32 = 987_654;
@@ -41,9 +42,10 @@ fn shows_after_attach(carry: impl FnOnce(&BootAssets) -> Option<ShellCarry>) -> 
         SerikoLoopConfig::disabled(),
         out,
     );
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/emo2")).with_seriko_sink(sink),
-    )));
+    );
     let mut wiring = RuntimeWiring::new(
         EmoPresenter::new(),
         mpsc::channel::<PresentCommand>().1,

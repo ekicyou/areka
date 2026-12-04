@@ -5,6 +5,7 @@
 //! 起動中の印を見る。未処理の失敗の通知と `run()` の後の後始末は置き場に実行系の無い単位を
 //! 入れた素の World で見る（予約と先に指示した失敗の場面は `areka-session` の `session_end_tests.rs`）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -61,7 +62,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
             },
         },
     });
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
     write_session_mark(&tmp.child("app-profile"), "A").expect("印を書く");
     (world, tx)
 }

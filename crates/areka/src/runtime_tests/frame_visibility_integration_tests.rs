@@ -16,6 +16,7 @@
 // =============================================================================
 
 use areka_runtime::balloon_hover::BalloonHover;
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_emo_text::state::TextLayerConfig;
@@ -453,12 +454,13 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
 /// 置き場に kanade の送出端だけを持つゴーストを据え、その受信端を返す（切替は据え直しで表す）。
 fn seat_ghost(world: &mut World) -> mpsc::Receiver<areka_kanade::KanadeMsg> {
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(areka_session::ghost_session::GhostSlot(Some(
+    seat_for_test(
+        world,
         areka_session::ghost_session::GhostSession::for_test(
             Some(tx),
             std::path::PathBuf::from("ghost/test"),
         ),
-    )));
+    );
     rx
 }
 

@@ -4,6 +4,7 @@
 //! 受け口・最後が常に手前の受け口（線へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -259,7 +260,7 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
     session.attach_runtime(runtime);
-    world.insert_non_send(GhostSlot(Some(session)));
+    seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
     let candidate = |dir: &PathBuf| areka_runtime::shell_balloon_resolve::SkinCandidate {
