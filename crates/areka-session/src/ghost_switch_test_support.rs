@@ -507,7 +507,7 @@ impl SwitchRig {
             app_profile_dir: self.app_dir(),
             helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
-            current: CurrentGhost {
+            startup: CurrentGhost {
                 cfg,
                 ghost: ghost.clone(),
                 balloon: balloon.clone(),
@@ -749,7 +749,7 @@ pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(current),
                 balloon_root: root.balloon_dir("StayseeBalloon"),

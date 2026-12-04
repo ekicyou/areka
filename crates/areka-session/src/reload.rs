@@ -32,7 +32,7 @@ use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::{GhostSeats, only_seat};
+use crate::ghost_session::{GhostSeats, only_seat, seat_current};
 use crate::log_history::TARGET_ERROR;
 use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
@@ -346,13 +346,13 @@ fn start(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, ghost: S
     }
 }
 
-/// ghost の読み直し: 目録を引かず今のゴースト（`BootContext.current.ghost`）から切替先を組み、
+/// ghost の読み直し: 目録を引かず席の今のゴーストから切替先を組み、
 /// `raise_event: false` で [`accept_switch`] を呼ぶ。受理されたら立った予約の鍵を印に控えて置く。
 /// 受理されなければ印を置かずに `reload_failed(not_accepted)`（`accept_switch` が理由を記録済み）。
 fn start_switch(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, ghost: String) {
-    let Some(current) = world
-        .get_resource::<BootContext>()
-        .map(|ctx| ctx.current.ghost.clone())
+    let Some(current) = only_seat(world)
+        .and_then(|seat| seat_current(world, seat))
+        .map(|c| c.ghost.clone())
     else {
         failed(&ghost, &target, origin, "no_context");
         return;
@@ -591,7 +591,7 @@ fn advance_skins(world: &mut World) {
     }
 }
 
-/// 今のシェル（実行系のマウントの `shell.dir`）／今のバルーン（`BootContext.current.balloon.dir`）を
+/// 今のシェル（実行系のマウントの `shell.dir`）／今のバルーン（席の決めの `balloon.dir`）を
 /// 目録を引かずに切替先として組む。実行系が無くシェルが分からなければ `None`。
 fn current_skin(world: &World, ctx: &SwitchContext, kind: SkinKind) -> Option<SkinCandidate> {
     let (dir, folder) = match kind {

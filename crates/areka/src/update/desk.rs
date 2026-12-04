@@ -32,7 +32,7 @@ use super::{
 use crate::menu::captions::{QueryReply, send_query};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
-use areka_session::ghost_session::{GhostSeats, only_seat};
+use areka_session::ghost_session::{GhostSeats, only_seat, seat_current};
 use areka_session::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
@@ -324,9 +324,9 @@ fn reload_folder(world: &World, ghost_dir: &Path) -> Result<String, &'static str
     if running != Some(ghost_dir) {
         return Err("other_ghost");
     }
-    world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone())
+    only_seat(world)
+        .and_then(|seat| seat_current(world, seat))
+        .and_then(|c| c.ghost.folder.clone())
         .ok_or("argv")
 }
 
@@ -620,14 +620,14 @@ pub(crate) fn resolve_targets(world: &World, raw: &RawUpdateRequest) -> Vec<Targ
 }
 
 fn here(world: &World) -> Option<Here> {
-    let ctx = world.get_resource::<BootContext>()?;
-    let session = world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)?;
+    let (ctx, seat) = (world.get_resource::<BootContext>()?, only_seat(world)?);
+    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
     Some(Here {
         roots: ctx.roots.clone(),
         ghost_dir: session.ghost_dir().to_path_buf(),
         ghost_name: session.names().and_then(|n| n.name.clone()),
         shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
-        balloon_dir: ctx.current.balloon.dir.clone(),
+        balloon_dir: seat_current(world, seat)?.balloon.dir.clone(),
     })
 }
 

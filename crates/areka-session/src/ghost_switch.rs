@@ -36,7 +36,8 @@ use crate::boot_resolve::{
 };
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSeatOrigin, GhostSeats, RuntimeRebuild, boot_ghost_strict,
-    commit_ghost_windows, only_seat, rebuild_runtime_in_place, reopen_ghost_windows, seat_session,
+    commit_ghost_windows, only_seat, rebuild_runtime_in_place, reopen_ghost_windows, seat_current,
+    seat_session,
 };
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;
@@ -140,6 +141,10 @@ pub enum SwitchEnd {
     Fatal,
     /// 降ろした直後の記憶を書けなかった。
     WriteFailure,
+}
+
+fn current_of_only_seat(world: &World) -> Option<&CurrentGhost> {
+    seat_current(world, only_seat(world)?)
 }
 
 /// 予約を下ろす唯一の口（OS のセッションの終了の 1 か所 `session_end` を除く）。

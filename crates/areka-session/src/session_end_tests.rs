@@ -34,7 +34,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
         "A",
         "b",
     );
-    let ghost_dir = ctx.current.ghost.dir.clone();
+    let ghost_dir = ctx.startup.ghost.dir.clone();
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();

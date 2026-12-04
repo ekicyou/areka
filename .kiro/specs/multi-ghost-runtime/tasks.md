@@ -56,7 +56,7 @@
   - _Dispatch: standard — 置き場の型を席の表へ移し本番の読み手を追従させる_
   - _Requirements: 1.1, 1.6, 10.1_
 
-- [ ] 3.2 起動の文脈の「今のゴースト」を「起動の決め」へ改名し、ほかの読み手と書き手を席の決めへ移す
+- [x] 3.2 起動の文脈の「今のゴースト」を「起動の決め」へ改名し、ほかの読み手と書き手を席の決めへ移す
   - 前提: 同じウェーブの `shiori4-com-retire` が main に着地していること。着地を取り込んでから、共有する試験ファイルの起動の文脈の組み立ての欄の名前を直す（直すのはこの 1 か所と 3.3 の 1 か所だけ）
   - 起動の文脈の欄は最初の席を作るときだけ読み、ほかの読み手（本番約 20 ファイル）は席の今のゴーストの決めを読む。ゴーストの切り替えとバルーンの決めの書き込みは席の決めを書く
   - 完了の姿: 全テストが緑で、本番のコードに起動の文脈の欄を読む所が最初の席の作りの 1 か所だけ残る
@@ -299,6 +299,7 @@
 - `cargo test -p areka` は実機の areka.exe を起こす結合テスト（`startup_install_real_run`）を含む。机なしで回すのは `cargo test -p areka --bins` に絞る（2.2）
 - `unseat` は今は `close_windows_for_restart` で World の窓を全部閉じる。4.4 で席を受ける閉じへ切り替える（3.1 の審査）
 - `main_session_mark_write_tests.rs` の `slot_empty` は最初の席だけを見る。全部の席が空かを見る形にするとより固い（3.1 の審査・任意）
-- 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が WIC で読んだ `alpha.webp` の画素が 254 でなく 255 になり赤（この spec の差分は areka-runtime に 0 行・WIC は OS の部品）。`/kiro-complete` の棚卸で起票する（3.1）
+- （解消）areka-runtime の `film_playback_e2e_tests` の 254/255 の赤は main の #546 で直り、取り込み済み（3.1 の記録）
 - 窓を作る閉包は `commit_ghost_windows(world, prepared, seat)` で席を受ける（起動は prepare → 席を据える → commit の順）。テストの窓は `GhostSeatId::FIRST` で据えたものが多く、席の表に無い席のこともある（4.1）
 - 窓の正本は席の entity の Component（引き口は `areka_placement::seat_windows`）。`only_seat` は `areka_placement::seat` へ移した（runtime から呼べるように）。テストで窓を作るのは `test_support::spawn_first_seat_windows`（本物の席を据える）。`boot_wired` の `only_seat` は 8.1 で席を引数で受ける形へ替えて外す（4.2）
+- 席の今のゴーストの決めは `seat_current` / `seat_current_mut`（ghost_seats.rs）で読み書きする。`BootContext.startup` を読むのは `boot_first_ghost` だけ（3.2）

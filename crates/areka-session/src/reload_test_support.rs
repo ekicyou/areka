@@ -31,7 +31,7 @@ pub fn boot_context_named(
         app_profile_dir: temp.join("profile"),
         helper_dir: temp.join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(ghost),
                 balloon_root: root.balloon_dir(balloon),

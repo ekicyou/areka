@@ -18,7 +18,6 @@ use super::shell_balloon_switch_session_lap_test_support::{
 use super::shell_balloon_switch_session_lap_tests::{
     LookLog, abs, done_marks, fence, lap_rig, look_of,
 };
-use crate::boot_config::BootContext;
 use crate::boot_resolve::read_last_balloon;
 use crate::ghost_switch_test_support::{BALLOON, SwitchRig, copy_tree, standard_script};
 use areka_runtime::frame::RuntimeWiring;
@@ -249,11 +248,8 @@ fn script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot() {
 
     let calls = calls_a(&lap.rig);
     let boots = lap.rig.calls("A").len();
-    let current = lap
-        .rig
-        .world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.balloon.folder.clone());
+    let current = crate::ghost_seats_test_support::current_for_test(&lap.rig.world)
+        .and_then(|c| c.balloon.folder.clone());
     let exit_requested = lap.rig.exit_requested();
     let shutdown_ok = lap.rig.shutdown();
     let path = |folder: &str| abs(&lap.rig.root.balloon_dir(folder));

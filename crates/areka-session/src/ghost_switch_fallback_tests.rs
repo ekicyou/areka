@@ -43,7 +43,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
                 balloon_root: root.balloon_dir("StayseeBalloon"),

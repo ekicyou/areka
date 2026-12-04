@@ -20,7 +20,6 @@ use crate::sample_test_support::switch_rig;
 use crate::update::desk::{ask_reload_for_test, resolve_targets};
 use crate::update::{RawUpdateRequest, TargetKind};
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
-use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     LapRig, SECOND, UNBOUNDED, calls_a, current_shell, got, idle, kinds, lap_rig_on,
 };
@@ -101,12 +100,10 @@ fn expected(rig: &SwitchRig, shell: &str, balloon: &str) -> Vec<(TargetKind, Pat
     ]
 }
 
-/// 置き場のゴーストの今のシェルのフォルダ名と、起動の文脈の今のバルーン（選び方・フォルダ名）。
+/// 置き場のゴーストの今のシェルのフォルダ名と、席の今のバルーン（選び方・フォルダ名）。
 fn current(rig: &SwitchRig) -> (Option<String>, Option<(String, Option<String>)>) {
-    let balloon = rig
-        .world
-        .get_resource::<BootContext>()
-        .map(|ctx| &ctx.current.balloon)
+    let balloon = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .map(|ctx| &ctx.balloon)
         .map(|b| (format!("{:?}", b.route), b.folder.clone()));
     (current_shell(rig), balloon)
 }
@@ -118,7 +115,7 @@ fn current(rig: &SwitchRig) -> (Option<String>, Option<(String, Option<String>)>
 ///
 /// # 非空虚性
 /// 差し替えの後始末が実行系の今のシェルを書き換えない（`set_shell_dir` を素通りにする）と、
-/// シェルの対象が `master` のままで赤。起動の文脈の今のバルーンを書き換えないと、バルーンの対象が
+/// シェルの対象が `master` のままで赤。席の今のバルーンを書き換えないと、バルーンの対象が
 /// `emo2-kakukaku` のままで赤。
 #[test]
 fn update_targets_follow_the_swapped_shell_and_balloon() {

@@ -24,7 +24,6 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
-use crate::boot_config::BootContext;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
 use crate::boot_resolve::{BalloonDecision, BalloonRoute};
 use crate::ghost_session::GhostSession;
@@ -516,7 +515,10 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
 fn balloon_reload_keeps_the_ghost_inner_balloon_in_place() {
     let mut rig = rig("areka-reload-skin-ghost-inner-balloon");
     let inner = rig.root.ghost_dir("A").join("balloon").join("inner");
-    rig.world.resource_mut::<BootContext>().current.balloon = BalloonDecision {
+    crate::ghost_seats_test_support::current_for_test_mut(&mut rig.world)
+        .expect("席の決め")
+        .0
+        .balloon = BalloonDecision {
         route: BalloonRoute::Memory,
         dir: inner.clone(),
         folder: Some("inner".to_owned()),

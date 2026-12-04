@@ -136,3 +136,44 @@ fn forgetting_a_seat_directly_also_clears_its_session() {
 
     assert!(world.non_send::<GhostSeats>().get(a).is_none());
 }
+
+/// バルーンの決めの書き込みと今のゴーストの読みは席の決めを通り、起動の決めは起動したときのまま残る。
+#[test]
+fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() {
+    let mut world = World::new();
+    world.insert_resource(crate::boot_config::BootContext {
+        roots: areka_ghost::BasewareRoots::single(PathBuf::from(r"C:\root")),
+        roots_origin: crate::roots::RootsOrigin::EnvVar,
+        app_profile_dir: PathBuf::from(r"C:\profile"),
+        helper_dir: PathBuf::from(r"C:\helper"),
+        argv_session: false,
+        startup: current(Path::new(r"C:\ghosts\boot")),
+    });
+    let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
+    crate::hooks::install(&mut world);
+    let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
+    let next = areka_runtime::shell_balloon_resolve::SkinCandidate {
+        dir: PathBuf::from(r"C:\balloons\next"),
+        folder: "next".to_owned(),
+        name: None,
+        hidden: false,
+    };
+
+    assert!((hooks.set_current_balloon)(&mut world, &next));
+
+    let seat_balloon = seat_current(&world, a).map(|c| (c.balloon.route, c.balloon.dir.clone()));
+    let startup = &world.resource::<crate::boot_config::BootContext>().startup;
+    assert_eq!(
+        (
+            seat_balloon,
+            startup.balloon.dir.clone(),
+            (hooks.ghost_folder)(&world),
+        ),
+        (
+            Some((BalloonRoute::Memory, PathBuf::from(r"C:\balloons\next"))),
+            PathBuf::from(r"C:\ghosts\boot\balloon"),
+            Some("a".to_owned()),
+        ),
+        "(席のバルーン・起動の決めのバルーン・今のゴーストのフォルダ)"
+    );
+}

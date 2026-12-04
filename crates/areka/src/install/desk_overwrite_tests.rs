@@ -39,7 +39,6 @@ use crate::update::update_test_support::refs_of;
 use areka_placement::persist::PersistWiring;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::ghost_switch::{
     GhostSpec, LastInstalledGhost, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict,
@@ -92,10 +91,8 @@ fn overwriting_the_running_ghost_takes_it_down_installs_and_boots_it_again() {
     assert!(!rig.exit_requested(), "終了しない: {events:?}");
 
     let boots = boots_of(&rig, "A");
-    let current = rig
-        .world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone());
+    let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .and_then(|ctx| ctx.ghost.folder.clone());
     let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
     let last = rig
         .world
@@ -282,9 +279,8 @@ fn reserved_for(rig: &SwitchRig) -> Option<String> {
 
 /// 今のゴーストのフォルダ名。
 fn current_of(rig: &SwitchRig) -> Option<String> {
-    rig.world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone())
+    areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .and_then(|ctx| ctx.ghost.folder.clone())
 }
 
 /// 別の切替の最中に預かった書庫は「預かった」のまま置き（切替を重ねない）、その予約が下りた tick に

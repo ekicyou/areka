@@ -124,10 +124,10 @@ fn every_write_kind_reaches_the_desk() {
     unwritable(&app);
     routes(world, GhostRoute::Memory, BalloonRoute::Argv);
     let got = posted(world, &publisher, |w| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);
@@ -162,10 +162,10 @@ fn every_write_kind_reaches_the_desk() {
     unwritable(&ghost);
     routes(world, GhostRoute::Argv, BalloonRoute::Memory);
     let got = posted(world, &publisher, |w| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);
@@ -179,10 +179,10 @@ fn every_write_kind_reaches_the_desk() {
 
     routes(world, GhostRoute::Argv, BalloonRoute::Argv);
     let got = posted(world, &publisher, |w| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);
@@ -313,7 +313,7 @@ fn every_write_kind_reaches_the_desk() {
 
     // 起動中の印を書く: 起こす前に書けず、起動を止める口が失敗を返す。ゴーストは起こさない。
     let (cfg, ghost_decision, balloon_decision) = {
-        let c = &world.resource::<BootContext>().current;
+        let c = areka_session::ghost_seats_test_support::current_for_test(world).expect("席の決め");
         (c.cfg.clone(), c.ghost.clone(), c.balloon.clone())
     };
     let descript = StartupDescriptValues {

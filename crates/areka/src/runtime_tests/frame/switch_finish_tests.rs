@@ -142,7 +142,7 @@ fn boot_context() -> BootContext {
         app_profile_dir: PathBuf::from("skins/profile"),
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: true,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
                 balloon_root: root.balloon_dir("kaku"),
@@ -187,8 +187,8 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     if let Some(parts) = &sylphya {
         session = session.with_memory_publisher(parts.publisher.clone());
     }
-    seat_for_test(&mut world, session);
     world.insert_resource(boot_context());
+    seat_for_test(&mut world, session);
 
     let target = match kind {
         SkinKind::Shell => shell_target(),
@@ -437,7 +437,10 @@ fn shell_success_raises_on_shell_changed_and_records_only_last_shell() {
         .iter()
         .map(|g| g.source)
         .collect();
-    let balloon = rig.world.resource::<BootContext>().current.balloon.clone();
+    let balloon = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .balloon
+        .clone();
     let seen = (
         raised(&rig),
         count(&events, "skin_switch_done", Level::INFO),
@@ -462,7 +465,7 @@ fn shell_success_raises_on_shell_changed_and_records_only_last_shell() {
                 0,
                 None,
                 vec![GroupSource::Descript],
-                boot_context().current.balloon,
+                boot_context().startup.balloon,
             ),
             vec![
                 entry(PersistKey::LastBalloon, "old-balloon"),
@@ -489,7 +492,10 @@ fn balloon_success_raises_on_balloon_change_and_records_only_last_balloon() {
         count(&events, "skin_switch_failed", Level::ERROR),
         stage(&rig.world),
         rig.wiring.balloon_model_scopes(),
-        rig.world.resource::<BootContext>().current.balloon.clone(),
+        areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+            .expect("席の決め")
+            .balloon
+            .clone(),
     );
     assert_eq!(
         (seen, memory(rig)),

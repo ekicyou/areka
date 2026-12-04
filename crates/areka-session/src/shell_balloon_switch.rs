@@ -27,7 +27,7 @@ use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::{GhostSeats, only_seat};
+use crate::ghost_session::{GhostSeats, only_seat, seat_current};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
     SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
@@ -317,9 +317,9 @@ pub(crate) struct SwitchContext {
     pub(super) kanade: std::sync::mpsc::Sender<KanadeMsg>,
     /// 今のシェルのフォルダ名（実行系のマウントの末尾・実行系が無ければ無し）。
     pub(super) current_shell: Option<String>,
-    /// 今のバルーンのフォルダ名（起動の文脈の写し）。
+    /// 今のバルーンのフォルダ名（席の決めの写し）。
     pub(super) current_balloon: Option<String>,
-    /// 今のバルーンのフォルダ（起動の文脈の写し・シェルの差し替えで配置の値を読む先）。
+    /// 今のバルーンのフォルダ（席の決めの写し・シェルの差し替えで配置の値を読む先）。
     pub(super) balloon_dir: std::path::PathBuf,
     /// 走っているゴーストの合成の色空間（起動の値の写し・シェルとバルーンで同じ値）。
     pub(super) compose_mode: areka_runtime::switch_assets::ComposeMode,
@@ -329,21 +329,26 @@ impl SwitchContext {
     /// 置き場のゴースト・起動の文脈・結線・kanade の送出端・seriko の送り手をそろえる。欠けていれば
     /// `warn!(skin_switch_no_context)` を `reason` つきで 1 件残して `None`。
     pub(super) fn read(world: &World) -> Option<Self> {
+        let seat = only_seat(world);
         let missing = |reason: &'static str| {
             tracing::warn!(
                 event = "skin_switch_no_context",
                 reason,
+                seat = ?seat,
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
-        let Some(session) =
-            only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
+        let Some(session) = seat.and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         else {
             missing("ghost_slot");
             return None;
         };
         let Some(ctx) = world.get_resource::<BootContext>() else {
             missing("boot_context");
+            return None;
+        };
+        let Some(current) = seat.and_then(|seat| seat_current(world, seat)) else {
+            missing("seat_current");
             return None;
         };
         if world.get_non_send::<RuntimeWiring>().is_none() {
@@ -363,8 +368,8 @@ impl SwitchContext {
             ghost_dir: session.ghost_dir().to_path_buf(),
             kanade,
             current_shell: session.current_shell_folder(),
-            current_balloon: ctx.current.balloon.folder.clone(),
-            balloon_dir: ctx.current.balloon.dir.clone(),
+            current_balloon: current.balloon.folder.clone(),
+            balloon_dir: current.balloon.dir.clone(),
             compose_mode: session.compose_mode(),
         })
     }

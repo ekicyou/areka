@@ -1,17 +1,19 @@
 //! テストがゴーストの席を組む唯一の入口。
 
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
-use bevy_ecs::world::World;
+use bevy_ecs::world::{Mut, World};
 
-use crate::boot_config::BootContext;
-use crate::ghost_session::{GhostSeatCurrent, GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::boot_config::{BootContext, CurrentGhost};
+use crate::ghost_session::{
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, GhostSession, seat_current, seat_current_mut,
+};
 
 /// 席に `session` を据える（1 体の World は席 1 つ）。
 pub fn seat_for_test(world: &mut World, session: GhostSession) {
     seat_slot_for_test(world, Some(session));
 }
 
-/// 1 体の World の席を据える（2 度目からは同じ席の中身を替える）。`None` は降ろした後（ゴーストが居ない）の席。
+/// 1 体の World の席を据える（2 度目からは同じ席の中身を替える）。席に決めが無ければ起動の文脈の起動の決めを付ける。`None` は降ろした後（ゴーストが居ない）の席。
 pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
     let seat = first_seat(world).unwrap_or_else(|| {
         let names = session
@@ -22,16 +24,18 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
                 sakura_name: String::new(),
             });
         let (seat, entity) = GhostSeatIndex::allocate(world, names);
-        let current = world
-            .get_resource::<BootContext>()
-            .map(|ctx| GhostSeatCurrent(ctx.current.clone()));
-        let mut e = world.entity_mut(entity);
-        e.insert(GhostSeatOrigin::Startup);
-        if let Some(current) = current {
-            e.insert(current);
-        }
+        world.entity_mut(entity).insert(GhostSeatOrigin::Startup);
         seat
     });
+    let entity = world.resource::<GhostSeatIndex>().entity(seat);
+    let current = world
+        .get_resource::<BootContext>()
+        .map(|ctx| GhostSeatCurrent(ctx.startup.clone()));
+    if let (Some(entity), Some(current)) = (entity, current)
+        && !world.entity(entity).contains::<GhostSeatCurrent>()
+    {
+        world.entity_mut(entity).insert(current);
+    }
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
@@ -68,4 +72,15 @@ pub fn first_seat(world: &World) -> Option<GhostSeatId> {
         .get_resource::<GhostSeatIndex>()?
         .in_boot_order()
         .next()
+}
+
+/// 最初の席の今のゴーストの決め。
+pub fn current_for_test(world: &World) -> Option<&CurrentGhost> {
+    seat_current(world, first_seat(world)?)
+}
+
+/// 最初の席の今のゴーストの決め（書き換える口）。
+pub fn current_for_test_mut(world: &mut World) -> Option<Mut<'_, GhostSeatCurrent>> {
+    let seat = first_seat(world)?;
+    seat_current_mut(world, seat)
 }

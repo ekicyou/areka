@@ -72,7 +72,7 @@ fn world_with(
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost.dir.clone(),
                 balloon_root: tmp.child("balloon").join("b"),
@@ -149,7 +149,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         app_profile_dir: app_dir(rig),
         helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: cfg.clone(),
             ghost: ghost.clone(),
             balloon: balloon.clone(),

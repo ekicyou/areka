@@ -91,9 +91,7 @@ pub fn on_notice(world: &mut World, notice: KanadeNotice) {
                 Some(SwitchStage::Welcoming { attempt }) => {
                     record_steady_memory(world);
                     end_switch(world, SwitchEnd::Steady { attempt });
-                    let ghost = world
-                        .get_resource::<BootContext>()
-                        .and_then(|c| c.current.ghost.folder.clone());
+                    let ghost = current_of_only_seat(world).and_then(|c| c.ghost.folder.clone());
                     tracing::info!(
                         event = "ghost_switch_done",
                         ghost = ?ghost,
@@ -150,17 +148,22 @@ pub fn on_notice(world: &mut World, notice: KanadeNotice) {
 /// 文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
 pub(super) fn record_steady_memory(world: &World) {
     let ctx = world.get_resource::<BootContext>();
-    let session = only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
+    let current = current_of_only_seat(world);
+    let seat = only_seat(world);
+    let session = seat.and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
     let runtime = session.and_then(|s| s.runtime());
-    let (Some(ctx), Some(runtime)) = (ctx, runtime) else {
-        let reason = match (ctx.is_some(), session.map(|_| true)) {
-            (false, _) => "boot_context",
-            (true, None | Some(false)) => "ghost_slot",
-            (true, Some(true)) => "runtime",
+    let (Some(ctx), Some(current), Some(runtime)) = (ctx, current, runtime) else {
+        let reason = match (ctx.is_some(), current.is_some(), session.map(|_| true)) {
+            (false, _, _) => "boot_context",
+            (true, false, _) => "seat_current",
+            (true, true, None | Some(false)) => "ghost_slot",
+            (true, true, Some(true)) => "runtime",
         };
         tracing::warn!(
             event = "steady_memory_not_recorded",
             reason,
+            seat = ?seat,
+            ghost = ?current.and_then(|c| c.ghost.folder.as_deref()),
             "定常に入ったゴーストの記憶を書く相手が無い（最後のゴーストは既定のまま・次の起動は既定で起きる）"
         );
         return;
@@ -169,8 +172,8 @@ pub(super) fn record_steady_memory(world: &World) {
     crate::boot_seam::record_last_used(
         publisher,
         &runtime.mount().shell.dir,
-        &ctx.current.ghost,
-        &ctx.current.balloon,
+        &current.ghost,
+        &current.balloon,
     );
     if ctx.argv_session {
         tracing::debug!(
@@ -179,7 +182,7 @@ pub(super) fn record_steady_memory(world: &World) {
         );
         return;
     }
-    let name = running_name(&ctx.current.ghost);
+    let name = running_name(&current.ghost);
     publisher.persist_put(
         PersistScope::App,
         vec![(PersistKey::LastRunning, name.clone())],

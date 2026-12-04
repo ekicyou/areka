@@ -55,7 +55,7 @@ fn installed_source_follows_module_policy_for_each_root() {
             app_profile_dir: base.join("app-profile"),
             helper_dir: helper(),
             argv_session: false,
-            current: boot_config::CurrentGhost {
+            startup: boot_config::CurrentGhost {
                 cfg: cfg("A"),
                 ghost: GhostDecision {
                     route: GhostRoute::Memory,

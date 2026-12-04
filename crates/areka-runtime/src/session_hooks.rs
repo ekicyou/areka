@@ -24,11 +24,11 @@ pub struct SessionHooks {
     pub seriko_sink: fn(&World) -> Option<&SerikoSink>,
     /// Reference のゴーストの名前（`descript.txt` の `name`、無ければフォルダ名、ゴーストが無ければ空）。
     pub ghost_ref_name: fn(&World) -> String,
-    /// 起動の文脈の今のゴーストのフォルダ名（`BootContext.current.ghost.folder`）。
+    /// 席の今のゴーストのフォルダ名（席の `GhostSeatCurrent` の `ghost.folder`）。
     pub ghost_folder: fn(&World) -> Option<String>,
     /// 実行系の今のシェルを書き換える（`GhostSession::set_shell_dir`・ゴーストが無ければ偽）。
     pub set_shell_dir: fn(&mut World, PathBuf) -> bool,
-    /// 起動の文脈の今のバルーンを記憶の決め方で書き換える（文脈が無ければ偽）。
+    /// 席の今のバルーンを記憶の決め方で書き換える（席の決めが無ければ偽）。
     pub set_current_balloon: fn(&mut World, &SkinCandidate) -> bool,
     /// 記憶の書き手で `LastShell`／`LastBalloon` を書く（書き手が無ければ偽）。
     pub record_last_skin: fn(&World, SkinKind, &str) -> bool,

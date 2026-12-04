@@ -433,10 +433,8 @@ fn plant_switching(world: &mut World, target: ReloadTarget, reserved: PathBuf) {
 #[test]
 fn ghost_reload_reserves_the_current_ghost() {
     let mut rig = rig("areka-reload-ghost-start");
-    let dir = rig
-        .world
-        .resource::<BootContext>()
-        .current
+    let dir = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
         .ghost
         .dir
         .clone();
@@ -662,10 +660,8 @@ fn awaiting(world: &World) -> bool {
 #[test]
 fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
     let mut rig = rig("areka-reload-shiori-start");
-    let dir = rig
-        .world
-        .resource::<BootContext>()
-        .current
+    let dir = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
         .ghost
         .dir
         .clone();

@@ -182,7 +182,7 @@ fn main() -> Result<()> {
             helper_dir,
             // argv で始まったプロセスか（ここで 1 度だけ決め、以後変えない）。
             argv_session: ghost_decision.route == boot_resolve::GhostRoute::Argv,
-            current: boot_config::CurrentGhost {
+            startup: boot_config::CurrentGhost {
                 cfg: cfg.clone(),
                 ghost: ghost_decision.clone(),
                 balloon: balloon_decision.clone(),
@@ -444,7 +444,7 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
 }
 
 /// 初回の起動: 起動入力の作り口で入力を組んで起こし（fallback へ倒れる `boot_ghost`）、
-/// 起動の席として据える（`GhostSeats`）。作り口は [`install_boot_context`] が先に据えている。
+/// 起動の席として据える（`GhostSeats`）。席の決めは起動の文脈の起動の決め（`startup`）。作り口は [`install_boot_context`] が先に据えている。
 ///
 /// 起こす前（ゴーストの実行系がまだ 1 つも無い時点）に、argv で始まったプロセスでなければ
 /// 起動中の印＝起こすゴーストの名前を書く。
@@ -457,10 +457,15 @@ fn boot_first_ghost(
     balloon: &areka_session::boot_resolve::BalloonDecision,
 ) -> std::result::Result<areka_placement::seat::GhostSeatId, areka_sylphya::PersistFailure> {
     use areka_session::{boot_config, boot_resolve, ghost_session};
-    let (argv_session, app_profile_dir) = match world.get_resource::<boot_config::BootContext>() {
-        Some(ctx) => (ctx.argv_session, Some(ctx.app_profile_dir.clone())),
-        None => (false, None),
-    };
+    let (argv_session, app_profile_dir, startup) =
+        match world.get_resource::<boot_config::BootContext>() {
+            Some(ctx) => (
+                ctx.argv_session,
+                Some(ctx.app_profile_dir.clone()),
+                Some(ctx.startup.clone()),
+            ),
+            None => (false, None, None),
+        };
     match app_profile_dir {
         Some(dir) if !argv_session => {
             boot_resolve::write_session_mark(&dir, &boot_resolve::running_name(ghost))?
@@ -491,11 +496,11 @@ fn boot_first_ghost(
             );
         }
     }
-    let current = areka_session::boot_config::CurrentGhost {
+    let current = startup.unwrap_or_else(|| boot_config::CurrentGhost {
         cfg: cfg.clone(),
         ghost: ghost.clone(),
         balloon: balloon.clone(),
-    };
+    });
     Ok(ghost_session::seat_session(
         world,
         session,
@@ -519,8 +524,8 @@ struct AfterRun {
 
 /// 置き場の単位を取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。
 ///
-/// 告知のゴーストは置き場の単位の名前と文脈の今のゴーストの根（切替後の今のゴースト）。
-/// 切替の途中の致命（既定へ戻せなかった）では置き場が空で、文脈の今のゴーストは最後に起きた
+/// 告知のゴーストは置き場の単位の名前と席の今のゴーストの根（切替後の今のゴースト）。
+/// 切替の途中の致命（既定へ戻せなかった）では置き場が空で、席の今のゴーストは最後に起きた
 /// ゴーストのまま残るので、起こそうとしていた既定ゴーストの名前（フォルダ名）と場所で組む
 /// （致命になるのは既定ゴーストを起こせなかったときだけ＝`ghost_switch::fatal` の呼び手）。
 fn after_run(world: &mut World) -> AfterRun {
@@ -528,7 +533,8 @@ fn after_run(world: &mut World) -> AfterRun {
         alert, app_exit, boot_config, boot_resolve, ghost_session, session_end,
         session_mark::MarkInputs,
     };
-    let session = ghost_session::only_seat(world).and_then(|seat| {
+    let seat = ghost_session::only_seat(world);
+    let session = seat.and_then(|seat| {
         world
             .get_non_send_mut::<ghost_session::GhostSeats>()?
             .take(seat)
@@ -566,6 +572,7 @@ fn after_run(world: &mut World) -> AfterRun {
             fault: fault_exit,
         };
     };
+    let current = seat.and_then(|seat| ghost_session::seat_current(world, seat));
     let (ghost_name, ghost_root) = match first {
         Some(app_exit::ExitOrigin::GhostFallbackFailed(_)) => (
             Some(boot_resolve::DEFAULT_GHOST_FOLDER.to_owned()),
@@ -584,8 +591,10 @@ fn after_run(world: &mut World) -> AfterRun {
             session
                 .as_ref()
                 .and_then(ghost_session::GhostSession::ghost_name)
-                .or_else(|| ctx.current.ghost.folder.clone()),
-            ctx.current.cfg.ghost_root.clone(),
+                .or_else(|| current.and_then(|c| c.ghost.folder.clone())),
+            current
+                .map(|c| c.cfg.ghost_root.clone())
+                .unwrap_or_default(),
         ),
     };
     let mark = MarkInputs {

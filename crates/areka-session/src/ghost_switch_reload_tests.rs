@@ -560,10 +560,8 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
         let verdict = reload(&mut rig, ReloadTarget::Ghost);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let balloon = rig
-        .world
-        .resource::<crate::boot_config::BootContext>()
-        .current
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
         .balloon
         .clone();
     assert!(rig.shutdown());

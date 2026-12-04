@@ -124,18 +124,18 @@ fn every_write_kind_is_withheld_under_the_guard() {
     let send_off = reservation(&rig, SwitchStage::SendOff);
     let world = &mut rig.world;
     let ctx_ghost_folder = |w: &World| {
-        w.resource::<BootContext>()
-            .current
+        areka_session::ghost_seats_test_support::current_for_test(w)
+            .expect("席の決め")
             .ghost
             .folder
             .clone()
             .expect("記憶で決まったゴーストのフォルダ")
     };
     let last_used = |w: &mut World| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);
@@ -175,7 +175,11 @@ fn every_write_kind_is_withheld_under_the_guard() {
     let desk = reached_desk(world, Some(&publisher), |w| {
         on_notice(w, KanadeNotice::Steady)
     });
-    let running = running_name(&world.resource::<BootContext>().current.ghost);
+    let running = running_name(
+        &areka_session::ghost_seats_test_support::current_for_test(world)
+            .expect("席の決め")
+            .ghost,
+    );
     let kind = "定常の印";
     judge(
         kind,
@@ -207,9 +211,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
 
     // --- 投函: ゴーストごとの記憶 ---
     routes(world, GhostRoute::Argv, BalloonRoute::Memory);
-    let balloon = world
-        .resource::<BootContext>()
-        .current
+    let balloon = areka_session::ghost_seats_test_support::current_for_test(&world)
+        .expect("席の決め")
         .balloon
         .folder
         .clone()
@@ -393,7 +396,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
 
     // 起動中の印を書く: 起動を止めずにゴーストを起こす。
     let (cfg, ghost_decision, balloon_decision) = {
-        let c = &world.resource::<BootContext>().current;
+        let c =
+            areka_session::ghost_seats_test_support::current_for_test(&world).expect("席の決め");
         (c.cfg.clone(), c.ghost.clone(), c.balloon.clone())
     };
     let descript = StartupDescriptValues {

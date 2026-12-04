@@ -38,7 +38,8 @@ mod handle;
 #[path = "ghost_seats.rs"]
 pub mod ghost_seats;
 pub use ghost_seats::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, only_seat, seat_session, unseat,
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, only_seat, seat_current, seat_current_mut,
+    seat_session, unseat,
 };
 
 /// 系の登録をプロセスに 1 回・1 か所から行う。

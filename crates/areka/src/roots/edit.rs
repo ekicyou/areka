@@ -275,7 +275,7 @@ pub(crate) fn remove_root(world: &mut World, dir: PathBuf) {
 
 /// 適用: ①起動の文脈の並びと出どころ（記憶）を書き換える（その回に効かせる）
 /// ②記憶へ書く③変更のときの並びと隠れの記録をスレッド `roots-log` へ渡す。
-/// 今のゴースト・バルーン（`BootContext.current`）には触らない。
+/// 起動の決め（`BootContext.startup`）と席の今のゴースト・バルーンには触らない。
 fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let value = encode_memory(&roots, exe_dir.as_deref());
     let Some(mut ctx) = world.get_resource_mut::<BootContext>() else {

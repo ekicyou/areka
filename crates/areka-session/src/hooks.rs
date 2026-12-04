@@ -10,9 +10,8 @@ use areka_kanade::KanadeMsg;
 use areka_seriko::SerikoSink;
 use bevy_ecs::world::World;
 
-use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, record_last_balloon, record_last_shell};
-use crate::ghost_session::{GhostSeats, GhostSession, only_seat};
+use crate::ghost_session::{GhostSeats, GhostSession, only_seat, seat_current, seat_current_mut};
 use crate::ghost_switch::SwitchInFlight;
 use crate::reload;
 use areka_runtime::session_hooks::SessionHooks;
@@ -63,12 +62,7 @@ fn ghost_ref_name(world: &World) -> String {
 }
 
 fn ghost_folder(world: &World) -> Option<String> {
-    world
-        .get_resource::<BootContext>()?
-        .current
-        .ghost
-        .folder
-        .clone()
+    seat_current(world, only_seat(world)?)?.ghost.folder.clone()
 }
 
 fn set_shell_dir(world: &mut World, dir: PathBuf) -> bool {
@@ -83,10 +77,10 @@ fn set_shell_dir(world: &mut World, dir: PathBuf) -> bool {
 /// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。
 /// 実行系が在ればバルーンの層も付け替える。
 fn set_current_balloon(world: &mut World, target: &SkinCandidate) -> bool {
-    let Some(mut ctx) = world.get_resource_mut::<BootContext>() else {
+    let Some(mut current) = only_seat(world).and_then(|seat| seat_current_mut(world, seat)) else {
         return false;
     };
-    ctx.current.balloon = BalloonDecision {
+    current.0.balloon = BalloonDecision {
         route: BalloonRoute::Memory,
         dir: target.dir.clone(),
         folder: Some(target.folder.clone()),

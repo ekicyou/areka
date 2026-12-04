@@ -37,7 +37,7 @@ fn boot_context() -> BootContext {
         app_profile_dir: PathBuf::from("skins/profile"),
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("pasta"),
                 balloon_root: root.balloon_dir("kaku"),
@@ -69,6 +69,7 @@ fn despawned_registry_window_is_skipped_with_a_debug_record() {
     let (mut state, tx) = state_with_channel();
     let (mut world, all) = world_with_windows();
     world.insert_resource(boot_context());
+    areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
     areka_session::hooks::install(&mut world);
     // 印の除去の掛け金は正本からスコープごと落とすので、古い写しを据え直して
     // 「正本に載るが World に居ない」形を作る（対の片割れだけが先に消えた間と同じ）。
@@ -104,6 +105,7 @@ fn log_fields_for_change_unchanged_and_raise() {
     let (mut state, tx) = state_with_channel();
     let (mut world, _) = world_with_windows();
     world.insert_resource(boot_context());
+    areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
     areka_session::hooks::install(&mut world);
     tx.send(ON).unwrap();
     tx.send(ON).unwrap();
@@ -149,6 +151,7 @@ fn log_fields_for_change_unchanged_and_raise() {
 fn world_with_wiring(on: bool) -> World {
     let mut world = World::new();
     world.insert_resource(boot_context());
+    areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
     areka_session::hooks::install(&mut world);
     let mut wiring = super::super::test_support::headless_wiring_with(
         channel().1,

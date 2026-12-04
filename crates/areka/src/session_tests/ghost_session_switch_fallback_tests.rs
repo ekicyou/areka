@@ -28,7 +28,6 @@ use super::*;
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
-use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
 use areka_session::ghost_session::{commit_ghost_windows, prepare_ghost_windows};
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
@@ -144,10 +143,8 @@ fn target_connect_fail_boots_default_with_halt_and_no_alert() {
     let exit_requested = rig.exit_requested();
     let first_exit = rig.world.contains_resource::<FirstExit>();
     let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
-    let current = rig
-        .world
-        .get_resource::<BootContext>()
-        .map(|c| (c.current.ghost.route, c.current.ghost.folder.clone()));
+    let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .map(|c| (c.ghost.route, c.ghost.folder.clone()));
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 

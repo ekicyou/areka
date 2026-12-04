@@ -125,7 +125,8 @@ pub(super) fn request_ghost_switch_with(
         return no_boot_context();
     };
     let entries = &*catalog.get_or_insert_with(|| read(&ctx.roots));
-    let current_folder = ctx.current.ghost.folder.clone();
+    let current = current_of_only_seat(world).map(|c| &c.ghost);
+    let current_folder = current.and_then(|g| g.folder.clone());
     // 特別な名前は同名のゴーストより先に解く。メニューのフォルダの名指しは素通し。記録は読むだけ。
     let spec = match &req.ghost {
         GhostSpec::Name(name) => {
@@ -167,7 +168,10 @@ pub(super) fn request_ghost_switch_with(
         );
         return SwitchVerdict::NotFound;
     };
-    let target = crate::same_folder_pin::pin_to_current(target, &ctx.current.ghost);
+    let target = match current {
+        Some(current) => crate::same_folder_pin::pin_to_current(target, current),
+        None => target,
+    };
     // 受理の後の要求は予約が先に退けるので備え: 予約が同じ取り出しの中で下りても、切替の前に読んだ目録を使わせない。
     *catalog = None;
     accept_switch(world, target, req)
@@ -209,7 +213,7 @@ pub(crate) fn accept_switch(
     let Some(ctx) = world.get_resource::<BootContext>() else {
         return no_boot_context();
     };
-    let current_folder = ctx.current.ghost.folder.clone();
+    let current_folder = current_of_only_seat(world).and_then(|c| c.ghost.folder.clone());
     let session = only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
     let Some((kanade, prev)) = session.and_then(|s| {
         let names = s.names();

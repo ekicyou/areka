@@ -189,7 +189,7 @@ pub(super) fn take_down(world: &mut World) {
 }
 
 /// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → バルーンの解決 → 窓の準備 → 厳格な起動。
-/// 成功したときだけ窓を投函し、置き場へ入れ、起動の文脈の今のゴーストを更新して `true`。
+/// 成功したときだけ窓を投函し、置き場へ入れ、席の今のゴーストの決めを更新して `true`。
 /// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
 pub(super) fn boot_into(
     world: &mut World,
@@ -210,20 +210,23 @@ pub(super) fn boot_into(
         false
     };
     // 作り口と文脈は同期の I/O の前に確かめる（無ければ何を解いても起こせない）。
-    let context = world
-        .get_resource::<BootContext>()
-        .map(|c| (c.roots.clone(), c.current.balloon.clone()));
+    let seat = only_seat(world);
+    let kept = current_of_only_seat(world).map(|c| c.balloon.clone());
+    let roots = world.get_resource::<BootContext>().map(|c| c.roots.clone());
     let has_source = world.contains_non_send::<GhostBootInputsSource>();
-    let (Some((roots, kept)), true) = (context, has_source) else {
-        let reason = if has_source {
-            "boot_context"
-        } else {
-            "inputs_source"
+    let has_kept = kept.is_some();
+    let (Some(roots), Some(kept), true) = (roots, kept, has_source) else {
+        let reason = match (has_source, has_kept) {
+            (false, _) => "inputs_source",
+            (true, false) => "seat_current",
+            (true, true) => "boot_context",
         };
         tracing::error!(
             event = "ghost_switch_no_context",
             reason,
-            "起動の文脈か起動入力の作り口が無いのでゴーストを起こせない"
+            seat = ?seat,
+            ghost = %name,
+            "起動の文脈か席の決めか起動入力の作り口が無いのでゴーストを起こせない"
         );
         return failed("no_context", reason.to_owned());
     };
@@ -270,17 +273,12 @@ pub(super) fn boot_into(
         None => seat_session(world, session, current.clone(), GhostSeatOrigin::Startup),
     };
     commit_ghost_windows(world, prepared, seat);
-    if let Some(mut ctx) = world.get_resource_mut::<BootContext>() {
-        ctx.current = current;
-    }
     true
 }
 
 /// 段を「迎え入れ」にして `ghost_switch_booted` を残す。
 pub(super) fn set_stage(world: &mut World, attempt: WelcomeAttempt) {
-    let ghost = world
-        .get_resource::<BootContext>()
-        .and_then(|c| c.current.ghost.folder.clone());
+    let ghost = current_of_only_seat(world).and_then(|c| c.ghost.folder.clone());
     match world.get_non_send_mut::<SwitchInFlight>() {
         Some(mut flight) => flight.stage = SwitchStage::Welcoming { attempt },
         None => tracing::error!(

@@ -8,7 +8,6 @@ use areka_kanade::ChangeOrigin;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
-use crate::boot_config::BootContext;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, read_last_balloon};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -57,7 +56,10 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
     assert!(rig.shutdown(), "B を降ろせる");
     assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
     assert!(!exited, "終了しない: {events:?}");
-    let balloon = rig.world.resource::<BootContext>().current.balloon.clone();
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .balloon
+        .clone();
     (balloon, events, rig)
 }
 

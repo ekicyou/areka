@@ -51,11 +51,12 @@ fn wired_world(ctx: Option<BootContext>) -> (World, Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
     if let Some(ctx) = ctx {
+        let ghost_root = ctx.startup.cfg.ghost_root.clone();
+        world.insert_resource(ctx);
         seat_for_test(
             &mut world,
-            GhostSession::for_test(Some(tx.clone()), ctx.current.cfg.ghost_root.clone()),
+            GhostSession::for_test(Some(tx.clone()), ghost_root),
         );
-        world.insert_resource(ctx);
     }
     wire_menu(&mut world, tx);
     register(&mut world);

@@ -69,10 +69,8 @@ fn reload_mark_skips_memory_and_events_and_ends_done() {
         answer(&mut rig, 0, Ok(()));
         answer(&mut rig, 1, Ok(()));
         let events = frame(&mut rig);
-        let route = rig
-            .world
-            .get_resource::<BootContext>()
-            .map(|c| c.current.balloon.route);
+        let route = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+            .map(|c| c.balloon.route);
         let seen = (
             ends(&events),
             count(&events, "skin_switch_done", Level::INFO),

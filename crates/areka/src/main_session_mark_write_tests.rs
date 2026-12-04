@@ -95,9 +95,9 @@ fn boot_mark_unwritable_does_not_boot_for_plain_and_halted() {
         let (cfg, ghost, balloon, app) = {
             let ctx = world.resource::<BootContext>();
             (
-                ctx.current.cfg.clone(),
-                ctx.current.ghost.clone(),
-                ctx.current.balloon.clone(),
+                ctx.startup.cfg.clone(),
+                ctx.startup.ghost.clone(),
+                ctx.startup.balloon.clone(),
                 ctx.app_profile_dir.clone(),
             )
         };

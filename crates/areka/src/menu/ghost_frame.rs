@@ -13,6 +13,7 @@ use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
 use areka_session::boot_config::BootContext;
+use areka_session::ghost_session::{only_seat, seat_current};
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
 
 /// 「ゴースト」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
@@ -37,7 +38,9 @@ fn ghost_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         );
         return frame(false, Vec::new());
     };
-    let current = ctx.current.ghost.folder.as_deref();
+    let current = only_seat(world)
+        .and_then(|seat| seat_current(world, seat))
+        .and_then(|c| c.ghost.folder.as_deref());
     let children: Vec<MenuItem> = areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
         .into_iter()
         .map(|entry| {

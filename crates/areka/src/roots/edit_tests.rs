@@ -297,6 +297,8 @@ mod apply {
     use crate::session_tests::{events_named, put_ghost};
     use areka_runtime::spine::{Progress, wait_until};
     use areka_session::boot_config::BootContext;
+    use areka_session::ghost_seats_test_support::{current_for_test, seat_for_test};
+    use areka_session::ghost_session::GhostSession;
     use areka_session::roots::{decode_memory, read_memory};
     use log_capture_kit::capture;
     use std::sync::{Arc, Mutex};
@@ -415,14 +417,19 @@ mod apply {
         ghost(&b, "gb");
         let profile = tmp.path().join("profile");
         let mut world = world(&a, profile.clone());
-        let before = world.resource::<BootContext>().current.ghost.folder.clone();
+        seat_for_test(&mut world, GhostSession::for_test(None, a.join("ghost/A")));
+        let before = current_for_test(&world).unwrap().ghost.folder.clone();
 
         let (caller, logged) = by_thread(|| add_root(&mut world, b.clone()));
 
         let ctx = world.resource::<BootContext>();
         assert_eq!(ctx.roots, roots_of(&[&a, &b]), "その回に効く");
         assert_eq!(ctx.roots_origin, RootsOrigin::Memory);
-        assert_eq!(ctx.current.ghost.folder, before, "切り替えない");
+        assert_eq!(
+            current_for_test(&world).unwrap().ghost.folder,
+            before,
+            "切り替えない"
+        );
         // 記憶を直に読む口で読み戻すと同じ並び。
         let value = read_memory(&profile).expect("記憶に並びが書かれる");
         let (decoded, skipped) = decode_memory(
@@ -517,15 +524,17 @@ mod apply {
         let profile = tmp.path().join("profile");
         let mut world = world(&a, profile.clone());
         world.resource_mut::<BootContext>().roots = roots_of(&[&a, &b]);
-        let before = world.resource::<BootContext>().current.ghost.clone();
+        seat_for_test(&mut world, GhostSession::for_test(None, a.join("ghost/A")));
+        let before = current_for_test(&world).unwrap().ghost.clone();
 
         let (caller, logged) = by_thread(|| move_to_front(&mut world, b.clone()));
 
         let ctx = world.resource::<BootContext>();
         assert_eq!(ctx.roots, roots_of(&[&b, &a]), "その回に効く");
         assert_eq!(ctx.roots_origin, RootsOrigin::Memory);
-        assert_eq!(ctx.current.ghost.folder, before.folder, "切り替えない");
-        assert_eq!(ctx.current.ghost.dir, before.dir);
+        let after = &current_for_test(&world).unwrap().ghost;
+        assert_eq!(after.folder, before.folder, "切り替えない");
+        assert_eq!(after.dir, before.dir);
         let value = read_memory(&profile).expect("記憶に並びが書かれる");
         let (decoded, _) = decode_memory(
             &value,
