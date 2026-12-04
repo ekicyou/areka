@@ -1,6 +1,6 @@
 //! looper の子: 面を離れる・新しい出番・表の差し替え。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use areka_sakura::ActorKey;
 use dola::TimePoint;
@@ -54,19 +54,8 @@ impl LoopRuntime {
             *s != slot
         });
         stopped.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        for (scope, mut ids) in stopped {
-            let table = match slot {
-                Slot::Shell => Some(&self.config.shell_table),
-                Slot::Balloon => self.config.balloon_tables.get(&scope),
-            };
-            let anims = table
-                .zip(states.surface_of(&scope, slot))
-                .map_or(&[][..], |(t, sid)| t.animations(sid));
-            ids.sort_unstable();
-            for id in ids {
-                let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
-                log_top_stop(StopCause::TableReplaced, &scope, slot, id, trigger);
-            }
+        for (scope, ids) in stopped {
+            self.log_replaced(&scope, slot, ids, states);
         }
         let config = &self.config;
         self.parts.clear(slot, |scope| match slot {
@@ -77,6 +66,22 @@ impl LoopRuntime {
         self.warned_negative.retain(|(_, s, _)| *s != slot);
         if slot == Slot::Shell {
             self.binds_on.clear();
+        }
+    }
+
+    /// 捨てた一番上の再生 `ids` を、今の表と `states` の今の面で「表の差し替えで捨てた」と記録する。
+    fn log_replaced(&self, scope: &ActorKey, slot: Slot, mut ids: Vec<u32>, states: &ScopeStates) {
+        let table = match slot {
+            Slot::Shell => Some(&self.config.shell_table),
+            Slot::Balloon => self.config.balloon_tables.get(scope),
+        };
+        let anims = table
+            .zip(states.surface_of(scope, slot))
+            .map_or(&[][..], |(t, sid)| t.animations(sid));
+        ids.sort_unstable();
+        for id in ids {
+            let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
+            log_top_stop(StopCause::TableReplaced, scope, slot, id, trigger);
         }
     }
 
@@ -118,6 +123,53 @@ impl LoopRuntime {
     ) -> bool {
         self.config.balloon_tables = tables;
         self.rebuild_talk_gate()
+    }
+
+    /// 足したスコープのバルーンの表を入れる。門が閉から開へ替わったら真を返す。
+    pub(crate) fn add_balloon_table(&mut self, scope: ActorKey, table: AnimationTable) -> bool {
+        if self
+            .config
+            .balloon_tables
+            .insert(scope.clone(), table)
+            .is_some()
+        {
+            tracing::warn!(scope = %scope, "seriko: 既に表のあるスコープが足されたので、バルーンの表を新しい物へ替えた");
+        }
+        self.rebuild_talk_gate()
+    }
+
+    /// `keep` に無いスコープの再生・引き金・部品の時計・文字の時刻の列・ずれ・バルーンの表を捨てる。
+    /// 再生中だった物は捨てる前の表と `states` の面で「表の差し替えで捨てた」と記録する（`states` は忘れる前の物）。
+    pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>, states: &ScopeStates) {
+        let kept = |scope: &ActorKey| keep.contains(scope);
+        let mut stopped: Vec<(ActorKey, Slot, Vec<u32>)> = Vec::new();
+        self.playback.retain(|(scope, slot), plays| {
+            if !kept(scope) {
+                stopped.push((scope.clone(), *slot, plays.keys().copied().collect()));
+            }
+            kept(scope)
+        });
+        stopped.sort_unstable_by(|a, b| {
+            (&a.0, a.1 == Slot::Balloon).cmp(&(&b.0, b.1 == Slot::Balloon))
+        });
+        for (scope, slot, ids) in stopped {
+            self.log_replaced(&scope, slot, ids, states);
+        }
+        let config = &self.config;
+        self.parts.retain_scopes(keep, |scope, slot| match slot {
+            Slot::Shell => Some(&config.shell_table),
+            Slot::Balloon => config.balloon_tables.get(scope),
+        });
+        self.warned_negative.retain(|(scope, _, _)| kept(scope));
+        self.armed.retain(|(scope, _), _| kept(scope));
+        self.feeds.retain(|scope, _| kept(scope));
+        self.stopped_always.retain(|(scope, _, _)| kept(scope));
+        self.shifts.retain_scopes(keep);
+        self.histories.retain(|(scope, _), _| kept(scope));
+        self.entered_faces.retain(|(scope, _)| kept(scope));
+        self.binds_on.retain(|scope, _| kept(scope));
+        self.config.balloon_tables.retain(|scope, _| kept(scope));
+        self.rebuild_talk_gate();
     }
 
     /// 「どれかの表に `talk` が在るか」を組み直し、無くなったら文字の時刻の列（字の行き先ごと）を捨てる。

@@ -187,3 +187,8 @@ pub(super) fn capture_logs_flow<T, F: FnOnce() -> T>(f: F) -> (String, T) {
     let (ret, lines) = capture_lines(LineFormat::LevelTargetFields, f);
     (lines.join("\n"), ret)
 }
+
+/// 差し替えで残すスコープ 0・1（どちらも忘れない）。
+pub(super) fn keep_both() -> std::collections::BTreeSet<ActorKey> {
+    [ActorKey::from("0"), ActorKey::from("1")].into()
+}

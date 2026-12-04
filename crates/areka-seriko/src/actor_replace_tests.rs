@@ -82,6 +82,7 @@ fn shell_replace_emits_one_rebased_with_same_surface_and_new_default_binds() {
             shell_table: new,
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -178,6 +179,7 @@ fn balloon_replace_keeps_shell_side_and_reports_balloon_surfaces() {
             epoch: 9,
             at: at_ms(1000),
             balloon_tables: BTreeMap::from([(ActorKey::from("0"), AnimationTable::empty())]),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -243,6 +245,7 @@ fn balloon_replace_reports_unseen_scopes_from_new_tables_with_surface_zero() {
                 (ActorKey::from("0"), AnimationTable::empty()),
                 (ActorKey::from("1"), AnimationTable::empty()),
             ]),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -285,6 +288,7 @@ fn replace_reaching_handle_message_directly_logs_error_and_is_dropped() {
                 epoch: 1,
                 at: at_ms(0),
                 balloon_tables: BTreeMap::new(),
+                keep: super::test_support::keep_both(),
             })),
         )
     });
@@ -330,6 +334,7 @@ fn shell_replace_rebased_carries_fallback_surface_for_missing_current_surface() 
                 ]),
             },
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -419,6 +424,7 @@ fn replace_after_actor_stopped_returns_false() {
             shell_table: AnimationTable::empty(),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -457,6 +463,7 @@ fn box_table_notice_applies_the_material_of_the_last_shell_replace() {
                 shell_table: crate::test_support::table_of(&shell_text(SURFACES)),
                 fallback: crate::ShellSurfaceFallback::default(),
                 text_routing,
+                keep: super::test_support::keep_both(),
             },
             no_facts()
         ));
@@ -528,6 +535,7 @@ fn shell_replace_rings_runonce_at_the_request_time_however_late_the_first_tick_i
             shell_table: crate::test_support::table_of(RUNONCE),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));
@@ -581,6 +589,7 @@ fn balloon_replace_rings_runonce_at_the_request_time_however_late_the_first_tick
                 ActorKey::from("0"),
                 crate::test_support::table_of(&RUNONCE.replace("surface0", "surface5")),
             )]),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));

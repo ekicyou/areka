@@ -38,7 +38,7 @@
 //! を返すが、`unwrap`／`expect` で panic させず [`tracing::error!`] で観測して戻る
 //! （log-first／通常入力で panic しない）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -92,6 +92,11 @@ pub enum SerikoMsg {
     ///
     /// シェルの差し替えで預かった箱の材料をこの時刻で入れ替える。
     TextRoutingApplied { at: TimePoint },
+    /// 足したスコープのバルーンのアニメ表（[`SerikoSink::send_scope_added`]）。
+    ScopeAdded {
+        actor: ActorKey,
+        balloon_table: Box<AnimationTable>,
+    },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
 }
@@ -117,6 +122,8 @@ pub enum SerikoReplace {
         fallback: crate::ShellSurfaceFallback,
         /// 新しいシェルの箱の材料（[`SerikoMsg::TextRoutingApplied`] が届いたときに効く）。
         text_routing: crate::TextRouting,
+        /// 差し替えの後も残すスコープ（残さないスコープの状態は `Rebased` の前に忘れる）。
+        keep: BTreeSet<ActorKey>,
     },
     /// バルーンの定義（スコープごとのバルーンのアニメ表）。
     Balloon {
@@ -124,6 +131,8 @@ pub enum SerikoReplace {
         /// 差し替えの相が依頼を渡したフレームの時刻。
         at: TimePoint,
         balloon_tables: BTreeMap<ActorKey, AnimationTable>,
+        /// 差し替えの後も残すスコープ（`Shell` の同名の欄と同じ）。
+        keep: BTreeSet<ActorKey>,
     },
 }
 
@@ -236,6 +245,17 @@ impl SerikoSink {
         let mut cell = self.facts.write().unwrap_or_else(PoisonError::into_inner);
         *cell = Some(facts);
         self.tx.send(SerikoMsg::Replace(Box::new(replace))).is_ok()
+    }
+
+    /// 足したスコープのバルーンのアニメ表を inbox へ送る。受信端が消えていれば `false` を返す
+    /// （呼び手が `error!` を残す）。
+    pub fn send_scope_added(&self, actor: ActorKey, balloon_table: AnimationTable) -> bool {
+        self.tx
+            .send(SerikoMsg::ScopeAdded {
+                actor,
+                balloon_table: Box::new(balloon_table),
+            })
+            .is_ok()
     }
 
     /// 1 発火を inbox へ橋渡しする送出本体（infallible）——単一の出力契約
@@ -383,6 +403,12 @@ where
                 return Ok(ControlFlow::Continue(()));
             }
             if let SerikoMsg::Replace(replace) = msg {
+                let keep = match &*replace {
+                    SerikoReplace::Shell { keep, .. } | SerikoReplace::Balloon { keep, .. } => {
+                        keep.clone()
+                    }
+                };
+                scope_arm::forget_unkept(&keep, &mut states, &mut loop_runtime);
                 // `extra` は合図に必ず載せるスコープ（バルーンは新しい表の鍵＝装着の全スコープ）。
                 let (epoch, at, kind, extra) = match *replace {
                     SerikoReplace::Shell {
@@ -394,6 +420,7 @@ where
                         shell_table,
                         fallback,
                         text_routing,
+                        keep: _,
                     } => {
                         loop_runtime.stop_slot_kind(Slot::Shell, &states);
                         resolver = new_resolver;
@@ -413,8 +440,10 @@ where
                     SerikoReplace::Balloon {
                         epoch,
                         at,
-                        balloon_tables,
+                        mut balloon_tables,
+                        keep: _,
                     } => {
+                        balloon_tables.retain(|scope, _| keep.contains(scope));
                         loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
@@ -648,6 +677,13 @@ fn dispatch_message<O: SurfaceOutput>(
         }
         SerikoMsg::Stage { note, at } => {
             on_stage(states, loop_runtime, out, note, at);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::ScopeAdded {
+            actor,
+            balloon_table,
+        } => {
+            scope_arm::on_scope_added(states, loop_runtime, actor, *balloon_table);
             return ControlFlow::Continue(());
         }
         SerikoMsg::OriginSet(notice) => {

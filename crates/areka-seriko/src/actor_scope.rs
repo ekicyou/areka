@@ -1,6 +1,6 @@
-//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）。
+//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）・スコープを足す・忘れる。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use areka_sakura::{ActorKey, SURFACE_FOLLOWS_MARK, TalkCue};
 
@@ -9,6 +9,7 @@ use crate::looper::LoopRuntime;
 use crate::output::SurfaceOutput;
 use crate::resolve::SurfaceTarget;
 use crate::state::ScopeStates;
+use crate::table::AnimationTable;
 
 /// 名指しで出す既定の面の候補（前から試す）。どちらも空なら名指しで面を出さない。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -58,4 +59,33 @@ pub(super) fn on_scope_named<O: SurfaceOutput>(
         cue.fire_time,
         SurfaceTarget::Show(id),
     );
+}
+
+/// 足したスコープのバルーンのアニメ表を入れる。
+pub(super) fn on_scope_added(
+    states: &ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+    scope: ActorKey,
+    balloon_table: AnimationTable,
+) {
+    tracing::debug!(scope = %scope, "seriko: スコープを足した");
+    if loop_runtime.add_balloon_table(scope, balloon_table) {
+        loop_runtime.seed_talk_routes(states);
+    }
+}
+
+/// 差し替えで残さないスコープの状態を忘れる（次の名指しで同じ面の指令が面を出すように）。
+pub(super) fn forget_unkept(
+    keep: &BTreeSet<ActorKey>,
+    states: &mut ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+) {
+    loop_runtime.retain_scopes(keep, states);
+    let forgotten = states.retain_scopes(keep);
+    if !forgotten.is_empty() {
+        tracing::debug!(
+            ?forgotten,
+            "seriko: 差し替えで残さないスコープの状態を忘れた"
+        );
+    }
 }

@@ -117,6 +117,7 @@ fn shell_replace_resets_the_shift_after_the_rebased() {
             shell_table: table_of(MOVE),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));

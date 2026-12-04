@@ -100,34 +100,42 @@ mod test_open {
                 source,
                 balloon,
                 restored,
-            } => (
-                assets
+            } => {
+                let keep = assets
                     .shells
-                    .into_iter()
-                    .map(|s| (s.scope, s.emo_world, s.atlas, assets.author_dpi))
-                    .collect(),
-                SerikoReplace::Shell {
-                    epoch,
-                    at,
-                    resolver: assets.resolver,
-                    static_binds: assets.static_binds,
-                    bind_resolver: assets.bind_resolver,
-                    shell_table: assets.loop_table,
-                    // 箱の束を後始末へ動かす前に写す（文字の層は同じ束を `hand_to` で受ける）。
-                    fallback: areka_seriko::ShellSurfaceFallback {
-                        surface_ids: assets.boxes.surface_ids.clone(),
-                        candidates: assets.boxes.fallback_candidates.clone(),
+                    .iter()
+                    .map(|s| ActorKey::from(s.scope.to_string()))
+                    .collect();
+                (
+                    assets
+                        .shells
+                        .into_iter()
+                        .map(|s| (s.scope, s.emo_world, s.atlas, assets.author_dpi))
+                        .collect(),
+                    SerikoReplace::Shell {
+                        epoch,
+                        at,
+                        resolver: assets.resolver,
+                        static_binds: assets.static_binds,
+                        bind_resolver: assets.bind_resolver,
+                        shell_table: assets.loop_table,
+                        // 箱の束を後始末へ動かす前に写す（文字の層は同じ束を `hand_to` で受ける）。
+                        fallback: areka_seriko::ShellSurfaceFallback {
+                            surface_ids: assets.boxes.surface_ids.clone(),
+                            candidates: assets.boxes.fallback_candidates.clone(),
+                        },
+                        text_routing: assets.boxes.text_routing(),
+                        keep,
                     },
-                    text_routing: assets.boxes.text_routing(),
-                },
-                SwapFinish::Shell {
-                    source,
-                    balloon,
-                    restored,
-                    boxes: assets.boxes,
-                    cursors: assets.cursors,
-                },
-            ),
+                    SwapFinish::Shell {
+                        source,
+                        balloon,
+                        restored,
+                        boxes: assets.boxes,
+                        cursors: assets.cursors,
+                    },
+                )
+            }
             SwapBuilt::Balloon { assets } => {
                 let mut targets = Vec::new();
                 let mut scopes = Vec::new();
@@ -140,6 +148,10 @@ mod test_open {
                     SerikoReplace::Balloon {
                         epoch,
                         at,
+                        keep: scopes
+                            .iter()
+                            .map(|(scope, ..)| ActorKey::from(scope.to_string()))
+                            .collect(),
                         balloon_tables: actor_keyed_balloon_tables(assets.loop_tables),
                     },
                     SwapFinish::Balloon {

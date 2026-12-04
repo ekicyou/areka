@@ -65,7 +65,7 @@
   - _Dispatch: standard — 設計が規則を与え、状態の判定を書く_
   - _Requirements: 2.1, 6.5_
 
-- [ ] 3.2 seriko にスコープを足す知らせと、差し替えで残すスコープの集まりを足す
+- [x] 3.2 seriko にスコープを足す知らせと、差し替えで残すスコープの集まりを足す
   - 足したスコープのバルーンのアニメ表を受ける知らせと、それを送る口を足す
   - シェルとバルーンの差し替えの依頼に「残すスコープ」を足し、残さないスコープの面の状態・パターンの進行・再生・バルーンのアニメ表を、差し替えの完了の合図を出す前に消す
   - タスクの終わりに seriko の本体とループのファイルが 1,000 行を越えていないことを確かめる
@@ -274,3 +274,4 @@
 - 2.2: `expect_actor` の印は `register_actor` で外れる（印は作成待ちのあいだだけ）。
 - 2.3: `\p` のキャリアの「面の指令が続く」の印は `areka_sakura` の定数 `SURFACE_FOLLOWS_MARK`（値 `"surface"`）。3.1 の seriko はこの定数で読む。
 - 3.1: seriko の名指しの候補は `SerikoLoopConfig.naming_defaults: NamingDefaults { written, others }`（既定は空＝何もしない）。本番の `wire_runtime` は今 `Default::default()` を渡しており、6.4 が `DefaultSurfaces::written_candidates` と `unwritten_candidates` から埋める。
+- 3.2: seriko の `actor.rs` は 983 行・`looper.rs` は 987 行で上限に近い。以後 seriko に足すものは兄弟のファイル（`actor_scope.rs`・`looper_stage.rs`）へ。`SerikoReplace` の `keep` は今 `frame/switch.rs` が組み立てた資産のスコープから詰めている（6.6 で本物の集まりになれば付いてくる）。
