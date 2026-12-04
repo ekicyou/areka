@@ -225,6 +225,8 @@ impl AuthorDpi {
 /// COM/WIC 等のスレッド親和リソースは持たない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedPlacement {
+    /// 窓を作るスコープの集まり（採寸で外したスコープは含まない・`placements` のスコープと同じ）。
+    pub scopes: BTreeSet<usize>,
     /// スコープごとの解決済み配置（`resolve_placement` の出力そのまま・scope 昇順）。
     pub placements: Vec<ScopePlacement>,
     /// 窓タイトルの正本（spawn が消費）。
@@ -286,6 +288,7 @@ impl PreparedStages {
         let placements =
             resolver::resolve_placement(&self.cfg, work_area, &self.sizes.scopes, self.measure_dpi);
         PreparedPlacement {
+            scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,
             titles: self.titles,
             author_dpi: self.author_dpi,

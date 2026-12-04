@@ -99,7 +99,7 @@
   - _Dispatch: standard — 起動の関数を組み合わせて新しい口を書く_
   - _Requirements: 1.7, 3.1, 3.2, 3.4, 3.6, 6.3, 6.7, 9.4_
 
-- [ ] 4.4 組んだ面の表から 1 スコープを測る公開の関数を足し、起動でスコープ 2 以降の採寸に失敗したらそのスコープを外して続ける
+- [x] 4.4 組んだ面の表から 1 スコープを測る公開の関数を足し、起動でスコープ 2 以降の採寸に失敗したらそのスコープを外して続ける
   - 準備の結果にスコープの集まりを載せ、採寸で外したスコープは集まりから外す（スコープ 0・1 の失敗は今と同じ）
   - 外したときは理由を error に残す
   - 完了の姿: スコープ 2 の採寸の失敗で、そのスコープだけが集まりから外れ error 1 件・ほかの窓は作られる、の単体テストが緑
@@ -277,3 +277,4 @@
 - 3.2: seriko の `actor.rs` は 983 行・`looper.rs` は 987 行で上限に近い。以後 seriko に足すものは兄弟のファイル（`actor_scope.rs`・`looper_stage.rs`）へ。`SerikoReplace` の `keep` は今 `frame/switch.rs` が組み立てた資産のスコープから詰めている（6.6 で本物の集まりになれば付いてくる）。
 - 4.1: `ChainSeed::before` と `ChainRule` の列には、席の全窓（隠れた窓を含む・今の揃え方 `Anchored`）を渡す。足すスコープ 1 つ分の配置だけを `restore_and_judge` に渡すと列にそのスコープしか入らず「1 つ前」が狂う（4.3 で確かめる）。
 - 4.3: 足す口は `scope_add::add_scope_windows(world, seat, AddedScope) -> Result<ScopeWindows, ScopeAddError>`・片付ける口は `remove_scope_windows(world, seat, scope) -> bool`（窓の表からの掃除は spawn.rs の on_remove hook）。`restore_and_judge` には足すスコープ 1 つ分の配置だけを渡す（1 窓の束は寄せない・ほかの窓を動かさない）。「1 つ前」は `ChainSeed::before` に席の全窓を渡して解く（4.1 の注記はこれで満たした）。材料が無いときは error・既に窓があるときは warn。
+- 4.4: 1 スコープを測る口は `measure::measure_scope_in_tables(scope, shell, balloon, &DefaultSurfaces, &MeasureScaling) -> Result<ScopeInput, PlacementError>`。失敗は記録せずに Err を返すので、5.2 の背景のスレッドが `scope_build_failed` を 1 件残す。準備の結果は `PreparedPlacement.scopes: BTreeSet<usize>`（採寸で外したスコープは入らない）。
