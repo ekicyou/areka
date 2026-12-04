@@ -13,7 +13,7 @@
 - スコープの集まり（どの番号に窓を作るか）を 1 つの関数で導き、起動・シェルとバルーンの切り替え・入力・メニューが同じ答えを使う（1.1〜1.8）。
 - 名指しから窓ができるまでのあいだ、そのスコープ宛ての面の指令・位置の指令・文字を失わず、順も入れ替えない（2.8・6.4）。フレームを遅らせて合わせる形は取らず、「作成待ち」という状態と、スコープごとの預かりの列で解く。
 - スコープごとの持ち物は、すべて番号で引く疎な表で持つ（1.7）。
-- 上限を越えるスコープ宛ての合図は、seriko と文字の層へ届く前に落とす（6b.1〜6b.3）。
+- 上限を越えるスコープ宛ての合図は、seriko と文字の層へ届く前に落とす（6.9〜6.11）。
 - `char{n}.popupmenu.visible` を SHIORI へ問い合わせる（4.4）。
 
 ### Non-Goals
@@ -123,7 +123,7 @@ graph TB
 遅らせて合わせるのではなく、次の 4 つで順を決める。
 
 - **O1 名指しが先に届く**: `ScopeCueSink` は受け口の並びの先頭に登録する。台本の `\p[n]`（n≧2）は合図 `\p`（キャリア）になり、その名指しに続くどの合図よりも前に配られる。配送は登録順なので、`ScopeNamed { scope: n }` は、seriko と文字の層と位置の受け口がその名指しより後の合図を受け取る前に、UI の線へ入っている。
-- **O2 取り出しは「自分の線が先・名指しの線が後」**: 表示の指令の取り出しと位置の指令の取り出しは、自分の線から集めた**後**に名指しの線を取り出し（`sync_named_scopes`）、それから 1 件ずつ捌く。集めた指令の名指しは必ず先に送られているので、捌く時点で作成待ちが分かっている。文字の相も、描く前に同じ取り出しを呼ぶ。
+- **O2 取り出しは「自分の線が先・名指しの線が後」**: 表示の指令の取り出しと位置の指令の取り出しは、自分の線から集めた**後**に名指しの線を取り出し（`sync_named_scopes`）、それから 1 件ずつ捌く。集めた指令の名指しは必ず先に送られているので、捌く時点で作成待ちが分かっている。文字を描く相（`run_text_phase`）も、描く前に同じ取り出しを呼ぶ。
 - **O3 作成待ちのスコープ宛ては預かる**: 作成待ちのスコープ宛ての表示の指令は、スコープごとの列に届いた順で預かる（同じ表示対象へ続く `ShowSurface` は最後の 1 件に畳む＝今の取り出しと同じ決まり）。位置の指令は今の預かりの列（`move_held`）に残す。資産ができた巡の名指しの相が、窓を作り、装着し、預かった指令を順に当て、その後で同じ巡の取り出しが新しい指令を当てる。
 - **O4 文字は文字の層が持つ**: 文字の層は、装着先の無い actor の文字を今も溜めて、装着されたら描く。作成待ちを登録するときに `expect_actor` を呼び、待ちのあいだの「未解決」の記録を warn にしない。
 
@@ -198,7 +198,7 @@ crates/areka/src/runtime_tests/
 - `frame/move_hold.rs`（439）— 作成待ちのスコープに関わる位置の指令を預かる。
 - `frame/wiring.rs`（373）— `RuntimeWiring` に `scope_adds`。`attached()` は「装着の相が済み、作成待ちも無い」を返す。
 - `frame/switch.rs`（824）— 荷物は今ある窓のスコープだけ。後始末の最後に差分（外す・足す・作成待ちのやり直し）を呼ぶ。
-- `frame/scale_text.rs`（336）— 文字の相の頭で名指しの線を取り出す。
+- `frame/scale_text.rs`（336）— 文字を描く相（`run_text_phase`）の頭で名指しの線を取り出す。
 - `session_hooks.rs`（76）— `scope_windows_changed`。
 - `consumer_ledger.rs`（403）・`consumer_ledger_test_support.rs`（161）— `\p` のキャリアの行（担当 seriko）。
 - テスト: `frame_attach_tests.rs`（764）・`switch_assets_tests.rs`（362）・`frame_test_support.rs`（953・足す支えは新しい兄弟のファイルへ）。
@@ -206,7 +206,7 @@ crates/areka/src/runtime_tests/
 **areka-seriko**
 - `actor.rs`（925）— `SerikoMsg::ScopeAdded`・`SerikoReplace` の欄「残すスコープ」・`SerikoSink::send_scope_added`。腕の中身は `actor_scope.rs`。
 - `state.rs`（768）— スコープの状態を忘れる口・「面の指令をまだ受けていないスコープ」の判定。
-- `looper.rs`（983）— `SerikoLoopConfig` に欄 1 つ（名指しの既定の面の候補）。**足すのはこの欄だけ**（1,000 行の手前）。
+- `looper.rs`（983）— `SerikoLoopConfig` に欄 1 つ（名指しの既定の面の候補）。**足すのはこの欄だけ**（1,000 行の手前）。`actor.rs`（925）と合わせて、タスクの終わりに行数を確かめる。
 - `looper_stage.rs`（133）— バルーンのアニメ表を 1 スコープぶん足す・残すスコープ以外を落とす。
 - `lib.rs`（80）— 公開の名前。
 
@@ -216,24 +216,27 @@ crates/areka/src/runtime_tests/
 
 **areka-kanade**（⚠ 重なりは下の表）
 - `msg.rs`（623）⚠ — `KanadeMsg::ResourceQuery` の id の型（251〜259 行）・`EventId::NumberedResource`（359〜395 行）。
-- `actor.rs`（885）⚠ — `EventId` の網羅の 2 か所（515〜521 行の名札・711〜726 行の送り出しの関門）。
+- `actor.rs`（885）— `EventId` の網羅の 2 か所（515〜521 行の名札・711〜726 行の送り出しの関門）。
 - `request_origin.rs`（121）— `of_event` の腕 1 つ。
 - `schedule/resources.rs`（294）— `resource_get`・`outcome_of` が `ResourceId` を受ける。テストの「問い合わせない名前」から `char2.popupmenu.visible` を外す。
 - `actor_resources.rs`（90）— 許可の判定を `ResourceId` で行う。
-- `lib.rs`（110）— `ResourceId` の公開。
+- `lib.rs`（110）⚠ — `ResourceId` の公開（1 行）。
+- テスト: `actor_talk_gap_tests.rs`・`tests/kanade/{resource_query_test,external_status_test}.rs` — `ids` を組む・照合する所を `ResourceId` へ。
 
 **areka-input**
 - `lib.rs`（588）— `char_scope` の `debug_assert!` を外し `window_scope` で引く（383〜392 行。同じファイルの `send_close_request` には触らない）。
 - `char_clamp_tests.rs`（46）を改める。
 
-**areka-session**（⚠ 触りうる）
-- `ghost_session.rs`（695）⚠ — `StartupDescriptValues.scopes`・窓の受け手を付ける手続きを関数へ出す・`wire_runtime` の呼び出し。
-- `runtime_boot.rs`（213）⚠ — `ScopeCueSink` を先頭に登録し、seriko と文字の受け口を `ScopeGate` で包む。
-- `hooks.rs`（121）⚠ — `scope_windows_changed` の中身。
-- `shell_balloon_switch.rs`（431）⚠ — 資産づくりの依頼へ今の窓のスコープの列を渡す。
+**areka-session**
+- `ghost_session.rs`（695） — `StartupDescriptValues.scopes`・窓の受け手を付ける手続きを関数へ出す・`wire_runtime` の呼び出し。
+- `runtime_boot.rs`（213） — `ScopeCueSink` を先頭に登録し、seriko と文字の受け口を `ScopeGate` で包む。
+- `hooks.rs`（121） — `scope_windows_changed` の中身。
+- `shell_balloon_switch.rs`（431） — 資産づくりの依頼へ今の窓のスコープの列を渡す。
 
 **areka（本体）**
 - `menu/captions.rs`（352）⚠ — `visible_resource_for` が `ResourceId` を返す。`UNQUERIED_POPUPMENU_RESOURCES` から `char*.popupmenu.visible` を外す。`menu/captions_tests.rs`（588）⚠。
+- `update/worker.rs` — 照会の `ids`（196 行のあたり）を `ResourceId` で組む。
+- テスト: `mcp/get_expression_table_tests.rs`・`menu/trigger_flow_tests.rs`・`update/{desk_resolve_tests,desk_tests,worker_panic_tests,worker_tests}.rs` — `ids` を組む・照合する所を `ResourceId` へ（欄を `..` で受けるだけの所は変えない）。
 - `menu/trigger.rs`（597）— 照会の id の型。`menu/trigger_wired_tests.rs`（238）を改める（`CloseReason::User { scope }` は照合の型としてだけ使っている）。
 - `runtime_tests/spine.rs`（612）— N スコープで起こせる形。`runtime_tests/spine_third_scope_talk_tests.rs`（284）を改める。
 - `tick_gate_config_producers_tests.rs`（327）— `AREKA_PRODUCERS` に `areka-runtime/scope_cue.rs` と `areka-runtime/scope_build.rs`。
@@ -248,14 +251,18 @@ crates/areka/src/runtime_tests/
 
 ### 同じウェーブの `multi-ghost-closing` との重なり
 
-| ファイル | 本 spec の触る所 | 向こうの触る所（進行役の知らせ） | 扱い |
-|---|---|---|---|
-| `areka-kanade/src/msg.rs` | `ResourceQuery` の欄の型（251〜259）・`EventId` の腕 1 つと `as_str`（359〜395） | `CloseReason` の値・`KanadeMsg` | 別の項目。足すだけなので、後から入る側が取り込む |
-| `areka-kanade/src/actor.rs` | `EventId` の網羅の腕 2 つ（515〜521・711〜726） | 終了の扱い | 別の関数。同上 |
-| `areka-session` の 4 ファイル | 上の「areka-session」 | 「areka-session のファイル」（名前は未確認） | 設計ディスカッションで突き合わせる |
-| `areka/src/menu/captions.rs`・`captions_tests.rs` | `visible_resource_for`・`query_ids`・`UNQUERIED_POPUPMENU_RESOURCES` | メニューの枠を足すなら | 別の関数。足すなら順を決める |
+2026-12-05 に向こうのセッションと突き合わせた（どちらも設計の下書きの段）。当たるのは別の項目だけで、「どちらも足すだけ・後から着地する側が main を取り込んで合わせる」で合意した。
 
-向こうが触らないと約束したファイル（areka-input の `lib.rs`・areka-runtime・`menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`・areka-input の `seat_route_tests.rs`）は、本 spec だけが触る。
+| ファイル | 本 spec の触る所 | 向こうの触る所 | 扱い |
+|---|---|---|---|
+| `areka-kanade/src/msg.rs` | `KanadeMsg::ResourceQuery` の `ids` と返信の型（251〜259）・`EventId` の腕 1 つと `as_str`（359〜395） | `CloseReason` に腕 2 つ・`as_ref_str` に 2 腕・新しい関数 2 つ | 別の型。後から着地する側が取り込む |
+| `areka-kanade/src/lib.rs` | `ResourceId` の公開の 1 行 | 公開の名前（別の行） | 同上 |
+| `areka/src/menu/captions.rs`・`captions_tests.rs` | `visible_resource_for`・`query_ids`・`UNQUERIED_POPUPMENU_RESOURCES` | 「すべて終了」の枠を採るなら `FRAME_CAPTIONS` の末尾に 1 行と、表の長さの期待（採るかは向こうの議論の後に知らせが来る） | 別の項目。同上 |
+| `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` | §8 の【上書き】の行・`char*.popupmenu.visible` の行 | 別の行 | ウェーブの決まりで許された重なり（別々の行） |
+
+- 向こうは `areka-kanade/src/actor.rs`・`areka-session` の `hooks.rs`・`ghost_session.rs`・`runtime_boot.rs`・`shell_balloon_switch.rs` に触らない（向こうの答え）。
+- `KanadeMsg::ResourceQuery` を名前で使う向こうの持ち場のファイル（本体の `menu/mod.rs`〔コメントだけ〕・`menu/mod_wiring_tests.rs`・`menu/seat_pair_tests.rs`〔欄を `..` で受ける〕・`areka-session` の `ghost_session_runtime_tests.rs`〔`ids: vec![]`〕）は、欄の型を替えても書き直しが要らない。
+- 向こうが触らないと約束したファイル（areka-input の `lib.rs`・areka-runtime・`menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`・areka-input の `seat_route_tests.rs`）は、本 spec だけが触る。`CloseReason::User { scope }` の照合の形はどちらも変えない。
 
 ## System Flows
 
@@ -373,9 +380,9 @@ flowchart TB
 | 6.6 | 名指しの窓も同じ振る舞い | AttachScope・PlacementScopeAdd | 起動と同じ関数 | — |
 | 6.7 | 寿命と位置の記憶 | PlacementScopeAdd・既存の `persist` | `ScopeOrigin::Named` | — |
 | 6.8 | シェルの切り替えで作り直す | SkinDelta | `apply_skin_delta` | シェルの切り替えの差分 |
-| 6b.1 | 上限越えは読み捨て | ScopeGate | `ScopeGate::emit` | — |
-| 6b.2 | 台本 1 回・スコープごとに warn 1 件 | ScopeCueSink | 台本ごとの複製が持つ `seen` | — |
-| 6b.3 | 文字を持ち越さない | ScopeGate（文字の受け口の包み） | — | — |
+| 6.9 | 上限越えは読み捨て | ScopeGate | `ScopeGate::emit` | — |
+| 6.10 | 台本 1 回・スコープごとに warn 1 件 | ScopeCueSink | 台本ごとの複製が持つ `seen` | — |
+| 6.11 | 文字を持ち越さない | ScopeGate（文字の受け口の包み） | — | — |
 | 7.1 | 名指しに診断を出さない | 変更なし（`SkinLookup` は窓の無いスコープを診ない） | — | — |
 | 7.2 | 診断の種類を足さない | 変更なし | — | — |
 | 7.3 | 再生させない | 変更なし | — | — |
@@ -395,7 +402,7 @@ flowchart TB
 |---|---|---|---|---|---|
 | ScopeSet | areka-placement | スコープの集まりと上限を 1 か所で決める | 1.1〜1.5, 1.7 | areka-parsers の KV (P0) | Service |
 | PlacementScopeAdd | areka-placement | 1 スコープの配置・窓の追加と片付け | 1.8, 3.1〜3.4, 3.6, 6.3, 6.7 | ScopeSet, resolver, persist (P0) | Service, State |
-| ScopeCueSink・ScopeGate | areka-runtime | 名指しを送り出す・上限越えを落とす | 6.1, 6.5, 6b.1〜6b.3, 1.5 | dola の CueSink (P0) | Event |
+| ScopeCueSink・ScopeGate | areka-runtime | 名指しを送り出す・上限越えを落とす | 6.1, 6.5, 6.9〜6.11, 1.5 | dola の CueSink (P0) | Event |
 | ScopeBuild | areka-runtime | 1 スコープの資産と採寸を背景で作る | 2.4, 5.7 | assets, measure (P0) | Batch |
 | ScopeAdds（名指しの相） | areka-runtime | 作成待ち・預かり・足し外し | 2.2, 2.7, 2.8, 5.6, 5.7, 6.1, 6.2, 6.4 | ScopeBuild, PlacementScopeAdd, AttachScope (P0) | State |
 | AttachScope | areka-runtime | 1 スコープの装着（起動と共用） | 2.2, 2.3, 2.6, 6.6 | EmoPresenter, TextLayerRuntime (P0) | Service |
@@ -513,15 +520,15 @@ pub fn resolve_placement_from(
 | Field | Detail |
 |---|---|
 | Intent | 台本がスコープ n（n≧2）を名指したことを UI へ送る。上限を越えるスコープの合図を seriko と文字の層へ渡さない |
-| Requirements | 6.1, 6.5, 6b.1, 6b.2, 6b.3, 1.5 |
+| Requirements | 6.1, 6.5, 6.9, 6.10, 6.11, 1.5 |
 
 **Responsibilities & Constraints**
 - `ScopeCueSink` は合図の `actor` だけを見る（コマンドの担当ではないので消費者台帳には載せない）。台本 1 回のあいだに初めて見たスコープについて 1 回だけ働く。受け口は台本ごとに複製されるので、「見たスコープ」の集まり（疎な集合）は台本ごとに空から始まる。
   - スコープ 0・1: 何もしない。
   - 2 以上で上限に収まる: `ScopeNamed { scope }` を送り、起床の旗 `tick_wake::PRESENT` を立てる。
-  - 上限を越える（`scope_of` が `None`）: warn を 1 件残す（スコープ番号とゴーストの名前）。これが要件 6b.2 の「台本 1 回・スコープごとに 1 件」。
+  - 数で、上限を越える: warn を 1 件残す（スコープ番号とゴーストの名前）。これが要件 6.10 の「台本 1 回・スコープごとに 1 件」。
 - `ScopeCueSink` は受け口の並びの**先頭**に登録する（順の約束 O1）。
-- `ScopeGate<S>` は seriko の受け口と文字の受け口を包み、`scope_of(&cue.actor)` が `None` の合図を内側へ渡さない（debug の記録だけ）。`CueSink`・`BootCueSink` のほかの口（`emit_with`・`preview`・`choice_wait_began`・起点の知らせ・`begin_talk`）は内側へそのまま渡す。上限に収まる合図の配送は変えない。
+- `ScopeGate<S>` は seriko の受け口と文字の受け口を包み、`actor` が数で上限を越える合図を内側へ渡さない（debug の記録だけ）。数でない `actor` は台本からは生まれず、届いても今どおり内側へ渡す（今の扱いを変えない）。判定は `target_map` に足す 1 つの関数（収まる・上限越え・数でない、の 3 値）で行い、`ScopeCueSink` と `ScopeGate` が同じ答えを使う。`CueSink`・`BootCueSink` のほかの口（`emit_with`・`preview`・`choice_wait_began`・起点の知らせ・`begin_talk`）は内側へそのまま渡す。上限に収まる合図の配送は変えない。
 - 上限を越えるスコープの合図は、ほかの受け口（位置・寿命・重なり ほか）には今どおり届く。台本の時刻は変わらず、会話は最後まで進む。
 
 **Contracts**: Event [x]
@@ -588,8 +595,8 @@ pub type ScopeBuilder =
 - `sync_named_scopes`: 名指しの線を取り出し、1 件ごとに `ensure_scope` を呼ぶ。起動の装着が済むまでは取り出さない（線が預かる）。
 - `ensure_scope(n)`: 窓がある・作成待ちである、なら何もしない。そうでなければ組み立てを頼み、作成待ちに入れ、文字の層へ `expect_actor` を呼ぶ。名指し（`ScopeNamed`）で呼ばれたときは `failed` の印を外してから試みる。
 - `route(cmd)`（表示の指令の取り出しから呼ばれる）: 指令のスコープが作成待ちなら預かりの列へ入れる。`failed` なら debug で読み捨てる。それ以外は今どおり表示の層へ当てる。
-- 名指しの相（装着の相の直後・取り出しの前）: 組み立ての結果が届いた作成待ちについて、窓を作る（`add_scope_windows`）→ 窓の受け手を付ける（`SessionHooks::scope_windows_changed`）→ 装着（`attach_scope`）→ seriko へバルーンのアニメ表を足し（`send_scope_added`）、strict の判定の事実を入れ直す（`set_facts`）→ 箱の矢印の絵を文字の層へ足す → 預かった指令を順に当てる → 作成待ちから外す。
-- `remove_scope(n)`: 表示対象 2 つを外す（`detach_target`）→ 文字の層に actor を忘れさせる（`forget_actor`）→ 席の欄（`balloon_models`・`balloon_definitions`・`balloon_faces`・`unconnected_text`・`text_scale_warned`・バルーンの可視性の覚え）からそのスコープを外す → 窓を片付ける（`remove_scope_windows`）→ `scope_windows_changed`。
+- 名指しの相（装着の相の直後・取り出しの前）: 組み立ての結果が届いた作成待ちについて、窓を作る（`add_scope_windows`）→ 窓の受け手を付ける（`SessionHooks::scope_windows_changed`）→ 装着（`attach_scope`）→ seriko へバルーンのアニメ表を足し（`send_scope_added`）、strict の判定の事実を入れ直す（`set_facts`）→ 箱の矢印の絵を文字の層へ足す → 預かった指令を順に当てる（当てた `ShowSurface` は、取り出しと同じく `balloon_face::after_drain` の控えへ入れる）→ 作成待ちから外す。
+- `remove_scope(n)`: 表示対象 2 つを外す（`detach_target`）→ 文字の層に actor を忘れさせる（`forget_actor`）→ 席の欄（`balloon_models`・`balloon_definitions`・`balloon_faces`・`unconnected_text`・`text_scale_warned`・バルーンの可視性の覚え）と、入力の側の覚え（`BalloonWiring.hover`・`MouseWiring.throttle`・`CharCursors.windows`）、位置の預かりの列（`move_held`）に残るそのスコープ宛ての指令からそのスコープを外す → 窓を片付ける（`remove_scope_windows`）→ `scope_windows_changed`。
 - `RuntimeWiring::attached()` は「起動の装着が済み、作成待ちが無い」を返す（MCP の `dump_surface`・`dump_balloon`・`check_script` は、今と同じ後回しで作成待ちが済むのを待つ。MCP のファイルは触らない）。
 
 **Contracts**: State [x]
@@ -628,7 +635,7 @@ pub struct ScopeSources {
 - Integration: 預かりの列へ入れるとき、同じ表示対象へ続く返信の無い `ShowSurface` は最後の 1 件に畳む（seriko のアニメのコマで列が伸びない）。
 - Validation: `frame_scope_add_hold_tests.rs` で、名指し → 面の指令 → 文字 → 資産の到着、の順をフレームの切れ目を変えて回し、当たる順と件数が同じことを見る。
 - 鎖の走査: 起動の確定と拡大率の後の詰め直しの走査（`frame/drain_resnap.rs` の `collect_chain_states`）は、`origin` が `Named` でまだ 1 度も表示していない窓を読み飛ばす（待たせず、動かさず、次の窓の基準にもしない）。`Declared` の窓の待ち方は今と同じ（Open Questions の 4）。
-- Risks: 窓の entity を `Update` の排他の系の中で作る。起動は作業プール経由（`Input` 段）だが、装着は窓を作った巡の `Update` で既に走っているので、HWND を待つ前提は無い。実装の最初に 1 スコープを足す通しで確かめる。
+- Risks: 窓の entity を `Update` の排他の系の中で作る。起動は作業プール経由（`Input` 段）だが、装着は窓を作った巡の `Update` で既に走っているので、HWND を待つ前提は無い。実装の最初に 1 スコープを足す通しで確かめる。同じ巡に作れない事情が出たら、起動と同じ作業プール経由（次の `Input` 段）へ倒せる（そのあいだも作成待ちが預かるので、順の約束は変わらない）。
 
 #### AttachScope
 
@@ -801,8 +808,9 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 
 ### Unit Tests
 - `scope_set_tests.rs`: `char2.` と `char4.` で {0,2,4}（間を埋めない）・`charset` と `char1.` は足さない・`char02.` は読まない・上限越えは入れず warn 1 件・ゴーストだけ／シェルだけの鍵でも入る（1.1〜1.5）。
+- `frame/scope_add_tests.rs` の `remove_scope` の檻は、上の掃除の一覧の欄を名前で 1 つずつ確かめる。
 - `scope_add_tests.rs`: 左隣の出発点（{0,1,3}＋5・{0,1,3,5}＋8）・隠れた窓も「1 つ前」になる・記憶からの復元・片付けの後の記憶・`keep_restored_groups` の番号の飛び（1.8・3.1・3.4・6.3・6.7）。
-- `scope_cue_tests.rs`: 台本ごとにスコープ 1 つにつき `ScopeNamed` 1 件・0 と 1 は送らない・上限越えは warn 1 件で次の台本ではまた 1 件・`ScopeGate` は上限越えだけを落とし、ほかの口を素通しする（6.1・6b.1〜6b.3）。
+- `scope_cue_tests.rs`: 台本ごとにスコープ 1 つにつき `ScopeNamed` 1 件・0 と 1 は送らない・上限越えは warn 1 件で次の台本ではまた 1 件・`ScopeGate` は上限越えだけを落とし、ほかの口を素通しする（6.1・6.9〜6.11）。
 - `actor_scope_tests.rs`（seriko）: 面の指令を受けていないスコープの名指しで既定の面・隠したスコープは出さない・候補がシェルに無ければ出さない・残さないスコープを忘れた後の `\s` が `Show` を出す（2.1・6.5）。
 - `resource_id_tests.rs`: 0・1・2 以上の名前・送り出しの関門が番号つきを通す・`char2.popupmenu.type` は作れない（4.4）。
 - areka-sakura の compile のテスト: `\p[2]` はキャリア 1 件・`\0`／`\1`／`\p[1]` は 0 件・時刻の列が変わらない（1.6）。
@@ -841,5 +849,5 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 7. **作れなかったスコープのやり直し**は、台本 1 回につき 1 度（次の名指し）。
 8. **台帳の持ち主**: 台帳の検査は、空でない持ち主が `roadmap-draft.md` の `[[spec]]` に在ることを求める。下書きは本 spec がその行を足す。`assets.toml` には、要件 8 が名指す 3 行のほかに本 spec を引受先と書いた行がある（`char*.` の鍵の行）。どこまで改めるか。
 9. **起動で n≧2 の採寸・資産づくりが失敗したとき**そのスコープだけ外す（0・1 の失敗は今と同じ扱い）。
-10. **要件の見出し「Requirement 6b」**は数字だけの番号ではない（本書は `6b.1`〜`6b.3` と書いた）。タスクの生成で困るなら番号を振り直す。
+10. **要件の見出し「Requirement 6b」**は数字だけの番号ではない（本書は `6.9`〜`6.11` と書いた）。タスクの生成で困るなら番号を振り直す。
 11. SSP の未測定（`char2` を持つゴーストの起動の時点の窓・名指しの窓の寿命と記憶）は、要件が areka の振る舞いを決めているので待たない。
