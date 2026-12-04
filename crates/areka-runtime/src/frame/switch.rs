@@ -47,7 +47,7 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
-use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
@@ -68,12 +68,10 @@ mod test_open {
     use super::*;
 
     /// 差し替えの相（`frame_system` の drain の直後に毎フレーム 1 回）。印が無ければ無操作。
-    pub fn run_switch_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+    // shortcut: 差し替えの印は World に 1 つで、最初に回った席の相が進める。印を置く受け口がただ 1 つの席の
+    // ときだけ印を置くので今は取り違えない。印を席の表へ移すときに、その席の相だけが進める形へ替える。
+    pub fn run_switch_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
         let Some(mut flight) = world.remove_non_send::<SkinSwitchInFlight>() else {
-            return;
-        };
-        let Some(seat) = only_seat(world) else {
-            world.insert_non_send(flight);
             return;
         };
         let hooks = SessionHooks::of(world);
@@ -591,7 +589,7 @@ fn finish_shell(
     cursors.hand_to(world, Some(seat));
     // 配置の解決は窓寸を入力に取るので、drain が置き換えで積んだ窓寸の報告をここで先に窓へ
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
-    reconcile_reported_sizes(&mut wiring.presenter, world);
+    reconcile_reported_sizes(&mut wiring.presenter, seat, world);
     // 読み込みはバルーンの面 0 の windowposition だけを読むので、今出している面の値へ替えて解く。
     let mut balloon = balloon.clone();
     for (&scope, &face) in &wiring.balloon_faces {
@@ -696,7 +694,7 @@ fn finish_balloon(
         // 新しい束の、今の面と同じ番号の定義を今の定義にする（windowposition も新しいバルーンの値）。
         wiring.balloon_definitions.insert(scope, definitions);
         let face = wiring.balloon_faces.get(&scope).copied().unwrap_or(0);
-        select_balloon_face(wiring, world, scope, face, FaceCause::BalloonSwitch);
+        select_balloon_face(wiring, seat, world, scope, face, FaceCause::BalloonSwitch);
         wiring.balloon_visibility.forget_scope(scope);
     }
     // 読み直しは決め方も `LastBalloon` も `OnBalloonChange` も替えない。

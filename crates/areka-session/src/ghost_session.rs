@@ -402,6 +402,8 @@ pub struct GhostSession {
     /// 起動で読んだ合成の色空間（シェル・バルーンの切り替えが使う・`areka.compose` の読み直しは
     /// ゴーストを起こし直すときだけ）。
     compose_mode: areka_runtime::switch_assets::ComposeMode,
+    /// 起動の結線が組んだ毎フレームの相の結線。席を据える所が席の表へ移す（据えた後は `None`）。
+    runtime_wiring: Option<areka_runtime::frame::RuntimeWiring>,
 }
 
 /// ゴーストごとの結線と状態の載せ替え。
@@ -491,6 +493,7 @@ pub fn boot_ghost(
         ghost_dir: ghost_root,
         logsink_fallback: true,
         compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
+        runtime_wiring: None,
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     }
@@ -551,12 +554,17 @@ fn boot_wired(
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
     if let Some(runtime) = outcome.ghost.as_ref() {
+        let scope_scale = outcome
+            .wiring
+            .as_ref()
+            .map(areka_runtime::frame::RuntimeWiring::scope_scale_table);
         ghost_session_runtime::rewire_runtime_consumers(
             world,
             only_seat(world),
             runtime,
             ghost,
             balloon,
+            scope_scale,
         );
     }
     // バルーン選択肢対話配線を World へ結線する: mpsc チャネル生成＋`BalloonWiring`／`BalloonHover`／
@@ -576,6 +584,7 @@ fn boot_wired(
         ghost_dir,
         logsink_fallback: false,
         compose_mode: outcome.compose_mode,
+        runtime_wiring: outcome.wiring,
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     })

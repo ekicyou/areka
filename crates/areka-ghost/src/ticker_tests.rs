@@ -574,3 +574,59 @@ fn spawn_loop_ticker_stops_on_control_channel_disconnect() {
         },
     );
 }
+
+// ---- ゴーストごとの ticker ----
+
+/// ゴーストごとに起こす ticker は互いを待たない: A の kanade と配り手が長い台本で受け取らないままでも、
+/// 同じ時計の 1000ms の境界で B の kanade と配り手に B の刻みが届く。
+#[test]
+fn another_ghosts_ticker_ticks_while_this_ghost_reads_nothing() {
+    struct TestDispatcherMsg;
+    impl From<Tick> for TestDispatcherMsg {
+        fn from(_: Tick) -> Self {
+            TestDispatcherMsg
+        }
+    }
+
+    let clock_value = Arc::new(Mutex::new(0i64));
+    let spawn = || {
+        let (started_tx, started_rx) = mpsc::channel::<()>();
+        let config = TickerConfig {
+            base_interval: ms(50),
+            kanade_interval: ms(1000),
+            clock: shared_clock(Arc::clone(&clock_value), started_tx),
+        };
+        let (kanade_tx, kanade_rx) = mpsc::channel::<KanadeMsg>();
+        let (dispatcher_tx, dispatcher_rx) = mpsc::channel::<TestDispatcherMsg>();
+        let (stop_tx, handle) = spawn_ticker(config, kanade_tx, dispatcher_tx);
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("ticker should read the clock once at startup");
+        (kanade_rx, dispatcher_rx, stop_tx, handle)
+    };
+    let (_a_kanade, _a_dispatcher, a_stop, a_handle) = spawn();
+    let (b_kanade, b_dispatcher, b_stop, b_handle) = spawn();
+
+    *clock_value.lock().expect("lock") = 1000;
+
+    let b_tick = b_kanade
+        .recv_timeout(Duration::from_secs(5))
+        .expect("B の kanade に刻みが届く");
+    assert!(matches!(b_tick, KanadeMsg::Tick { now } if now == at_ms(1000)));
+    b_dispatcher
+        .recv_timeout(Duration::from_secs(5))
+        .expect("B の配り手に刻みが届く");
+
+    for (stop, handle) in [(a_stop, a_handle), (b_stop, b_handle)] {
+        stop.send(TickerMsg::Close).expect("send Close");
+        run_bounded(
+            "ticker join after Close",
+            Duration::from_secs(5),
+            move || {
+                handle
+                    .join()
+                    .expect("ticker terminates normally after Close");
+            },
+        );
+    }
+}

@@ -50,7 +50,7 @@ fn s2_none_report_path_reprojects_position_without_touching_size() {
 
     let mut source = FakeReports::default();
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     reset_write_witness(&mut world, &gw);
     source.calls.clear();
 
@@ -60,7 +60,9 @@ fn s2_none_report_path_reprojects_position_without_touching_size() {
     for e in [char0, balloon0] {
         world.entity_mut(e).insert(DPI::from_dpi(192, 192));
     }
-    let (_, events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let (_, events) = capture_diag_logs(|| {
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+    });
 
     // 非空虚性: 両 target を実際に訪れ、いずれも `None` を受け取っている（空マップゆえ）。
     let refreshed = source.calls_of("refresh");
@@ -138,7 +140,7 @@ fn s2_none_report_path_leaves_the_balloon_in_place() {
                 .scaled_extent(native.width as u32, native.height as u32),
         );
         let mut state = None;
-        dpi_phase_with(&mut source, &mut state, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
         assert_ne!(
             arrangement_offset_of(&world, balloon0),
             WRITER_WITNESS,
@@ -154,7 +156,7 @@ fn s2_none_report_path_leaves_the_balloon_in_place() {
 
     let mut source = FakeReports::default(); // 「再導出結果なし」固定
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     reset_write_witness(&mut world, &gw);
     source.calls.clear();
 
@@ -162,7 +164,9 @@ fn s2_none_report_path_leaves_the_balloon_in_place() {
     s2_assert_work_area_bottom_moves(96, 192);
     world.insert_resource(s2_snapshot(192));
     world.entity_mut(balloon0).insert(DPI::from_dpi(192, 192));
-    let (_, events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let (_, events) = capture_diag_logs(|| {
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+    });
 
     assert_eq!(
         source.calls_of("refresh"),
@@ -199,7 +203,7 @@ fn s2_none_report_path_holds_state_and_warns_when_the_window_size_is_undetermine
     ) -> (FakeReports, Option<SystemState<DpiChangedQuery>>) {
         let mut source = FakeReports::default();
         let mut state = None;
-        dpi_phase_with(&mut source, &mut state, world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, world);
         // 初回 run（`SystemState::new` の全窓マッチ）は既に接地済みゆえべき等 skip で
         // 書込ゼロ——この前提が崩れると下の「現状維持」比較が別の理由で動いてしまう。
         assert_no_write(world, char0, "初回 run（既に 96 へ接地済み）");
@@ -218,7 +222,7 @@ fn s2_none_report_path_holds_state_and_warns_when_the_window_size_is_undetermine
         world.insert_resource(s2_snapshot(96));
         let char0 = gw.char_window(0).expect("char 窓がある");
         let (mut source, mut state) = arm(&mut world, &gw, char0);
-        dpi_phase_with(&mut source, &mut state, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
         assert_ne!(
             arrangement_offset_of(&world, char0),
             WRITER_WITNESS,
@@ -237,7 +241,9 @@ fn s2_none_report_path_holds_state_and_warns_when_the_window_size_is_undetermine
         .expect("WindowPos がある")
         .size = None;
 
-    let (_, events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let (_, events) = capture_diag_logs(|| {
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+    });
 
     assert!(
         source.calls_of("refresh").contains(&shell_target(0).0),

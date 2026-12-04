@@ -32,7 +32,7 @@ use super::frame::{RuntimeWiring, resolve_frame_now};
 use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
 use areka_placement::descript_window_keys::{fallback_candidates, first_existing};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
 use areka_placement::seat_windows::seat_windows;
 
 /// 控えたシェルの状態（スコープ → 表示中の面・最後に表示したときの着せ替えの集合）。
@@ -232,7 +232,7 @@ pub fn capture_for_reload(
         return None;
     }
     let (Some(wiring), Some(windows)) = (
-        world.get_non_send::<RuntimeWiring>(),
+        seat.and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat)),
         seat.and_then(|seat| seat_windows(world, seat)),
     ) else {
         warn!(
@@ -259,12 +259,12 @@ pub fn capture_for_reload(
 }
 
 /// 起こし直しが成功した後に、控えを新しい結線へ渡す（装着の相が 1 度だけ使う）。`None` なら何もしない。
-pub fn hand_over(world: &mut World, carry: Option<ShellCarry>) {
+pub fn hand_over(world: &mut World, seat: Option<GhostSeatId>, carry: Option<ShellCarry>) {
     let Some(carry) = carry else {
         return;
     };
-    match world.get_non_send_mut::<RuntimeWiring>() {
-        Some(mut wiring) => wiring.shell_carry = Some(carry),
+    match seat.and_then(|seat| in_seat_map_mut::<RuntimeWiring>(world, seat)) {
+        Some(wiring) => wiring.shell_carry = Some(carry),
         None => warn!(
             event = "reload_shell_carry_unavailable",
             "新しい表示の結線が無いので、読み直しの前の面を渡せない"

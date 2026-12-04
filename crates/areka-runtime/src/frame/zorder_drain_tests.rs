@@ -30,7 +30,8 @@ fn holds_directives_while_the_window_registry_is_absent() {
     let mut world = World::new();
 
     tx.send(set_directive(&["1", "0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert!(
         ledger.groups().is_empty(),
@@ -63,11 +64,11 @@ fn applies_held_directives_in_arrival_order_once_windows_exist() {
 
     tx.send(set_directive(&["1", "0"])).unwrap();
     tx.send(set_directive(&["3", "2"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert!(ledger.groups().is_empty(), "保留の巡に台帳が動いた");
 
     spawn_scopes(&mut world, &[0, 1, 2, 3]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     let ids: Vec<u32> = ledger.groups().iter().map(|g| g.id).collect();
     assert_eq!(ids, vec![0, 1], "到着順に台帳へ載っていない");
@@ -95,7 +96,8 @@ fn accepted_tag_is_recorded_with_the_ledger_content() {
     let mut world = world_with_scopes(&[0, 1]);
 
     tx.send(set_directive(&["1", "0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     let applied = lines_with(&logs, "[zorder-group] applied");
     assert_eq!(
@@ -138,7 +140,8 @@ fn the_written_order_shape_is_surfaced_only_for_the_explicit_mode() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
     tx.send(set_directive(&["s1", "b1", "b0", "s0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     let line = lines_with(&logs, "[zorder-group] applied")[0];
     assert!(
         line.contains("normalized=1:inverted,0:false"),
@@ -154,7 +157,9 @@ fn the_written_order_shape_is_surfaced_only_for_the_explicit_mode() {
     let mut ledger2 = ZOrderGroupLedger::default();
     let mut world2 = world_with_scopes(&[0, 1]);
     tx2.send(set_directive(&["1", "0"])).unwrap();
-    let logs2 = capture_logs(|| run_zorder_drain_phase(&rx2, &mut ledger2, &mut world2));
+    let logs2 = capture_logs(|| {
+        run_zorder_drain_phase(&rx2, &mut ledger2, GhostSeatId::FIRST, &mut world2)
+    });
     let line2 = lines_with(&logs2, "[zorder-group] applied")[0];
     assert!(
         line2.contains("normalized=-"),
@@ -178,7 +183,8 @@ fn an_implied_partner_window_is_named_in_the_accepted_record() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
     tx.send(set_directive(&["b1", "s0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     let line = lines_with(&logs, "[zorder-group] applied")[0];
 
     assert!(
@@ -195,7 +201,9 @@ fn an_implied_partner_window_is_named_in_the_accepted_record() {
     let mut ledger2 = ZOrderGroupLedger::default();
     let mut world2 = world_with_scopes(&[0, 1]);
     tx2.send(set_directive(&["s1", "b1", "b0", "s0"])).unwrap();
-    let logs2 = capture_logs(|| run_zorder_drain_phase(&rx2, &mut ledger2, &mut world2));
+    let logs2 = capture_logs(|| {
+        run_zorder_drain_phase(&rx2, &mut ledger2, GhostSeatId::FIRST, &mut world2)
+    });
     let line2 = lines_with(&logs2, "[zorder-group] applied")[0];
     assert!(
         line2.contains("members=s1,b1,b0,s0 normalized=1:inverted,0:false"),
@@ -223,7 +231,8 @@ fn unparsable_tag_leaves_the_ledger_untouched_and_is_recorded() {
     let mut world = world_with_scopes(&[0, 1]);
 
     tx.send(set_directive(&["Balloon0x", "s1"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert!(
         ledger.groups().is_empty(),
@@ -267,11 +276,12 @@ fn cross_group_redesignation_is_rejected_whole_and_recorded() {
     let mut world = world_with_scopes(&[0, 1, 2]);
 
     tx.send(set_directive(&["1", "0"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     let before = ledger.groups().to_vec();
 
     tx.send(set_directive(&["2", "0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert_eq!(
         ledger.groups(),
@@ -298,7 +308,8 @@ fn one_rejected_directive_does_not_stop_the_ones_behind_it() {
 
     tx.send(set_directive(&["0", "b1"])).unwrap(); // モード混在＝拒否
     tx.send(set_directive(&["3", "2"])).unwrap(); // 後続＝受理
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert_eq!(
         ledger.groups().len(),
@@ -360,7 +371,7 @@ fn reset_falls_back_to_the_descript_base_and_records_the_result() {
         },
     ]);
     tx.send(set_directive(&["1", "0"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         ledger.groups().len(),
         2,
@@ -368,7 +379,8 @@ fn reset_falls_back_to_the_descript_base_and_records_the_result() {
     );
 
     tx.send(ZOrderDirective::Reset).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert_eq!(ledger.groups().len(), 1, "解除でタグ由来が落ちていない");
     assert_eq!(
@@ -395,9 +407,11 @@ fn reset_falls_back_to_the_descript_base_and_records_the_result() {
     let mut ledger2 = ZOrderGroupLedger::default();
     let mut world2 = world_with_scopes(&[0, 1]);
     tx2.send(set_directive(&["1", "0"])).unwrap();
-    run_zorder_drain_phase(&rx2, &mut ledger2, &mut world2);
+    run_zorder_drain_phase(&rx2, &mut ledger2, GhostSeatId::FIRST, &mut world2);
     tx2.send(ZOrderDirective::Reset).unwrap();
-    let logs2 = capture_logs(|| run_zorder_drain_phase(&rx2, &mut ledger2, &mut world2));
+    let logs2 = capture_logs(|| {
+        run_zorder_drain_phase(&rx2, &mut ledger2, GhostSeatId::FIRST, &mut world2)
+    });
 
     assert!(
         ledger2.groups().is_empty(),
@@ -471,7 +485,8 @@ fn an_empty_pass_is_silent() {
     let mut world = world_with_scopes(&[0, 1]);
     drop(tx); // 送信端が全て落ちた形（try_iter は尽きるだけで panic しない）
 
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     assert!(
         ledger.groups().is_empty(),

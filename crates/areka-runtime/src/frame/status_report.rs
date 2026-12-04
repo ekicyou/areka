@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
-use areka_placement::seat::only_seat;
+use areka_placement::seat::GhostSeatId;
 use areka_sakura::ActorKey;
 use areka_seriko::StageNote;
 use bevy_ecs::world::World;
@@ -101,13 +101,13 @@ fn collect_bindings(
 /// 文字の層を借りる手前で、窓の知らせ（[`report_stages`]）を seriko へ送る。
 /// スコープの一覧は相の中で自分で作る（可視性の相の手元の一覧は使わない）。文字の層を借りられない
 /// フレームは誤りの段で 1 度だけ記録して届けを次のフレームへ回し、借りられたら記録の印を戻す。
-pub fn run_status_report_phase(wiring: &mut RuntimeWiring, world: &World) {
+pub fn run_status_report_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &World) {
     // `HashMap` の列挙順は不定なので、組の並びを決定論にするため昇順へ固定する。
     let mut scopes: Vec<u32> = wiring.balloon_models.keys().copied().collect();
     scopes.sort_unstable();
     let ledger = &mut wiring.balloon_status;
     // 窓の知らせは文字の層を借りる手前（借りられないフレームでも届ける）。
-    report_stages(&wiring.presenter, world, ledger, &scopes);
+    report_stages(&wiring.presenter, world, seat, ledger, &scopes);
     let Ok(runtime) = wiring.runtime.try_borrow() else {
         if !ledger.runtime_busy_logged {
             ledger.runtime_busy_logged = true;
@@ -119,7 +119,7 @@ pub fn run_status_report_phase(wiring: &mut RuntimeWiring, world: &World) {
         return;
     };
     ledger.runtime_busy_logged = false;
-    report_balloons(&wiring.presenter, &runtime, world, ledger, &scopes);
+    report_balloons(&wiring.presenter, &runtime, world, seat, ledger, &scopes);
 }
 
 /// 窓の知らせ。装着済みバルーンの
@@ -130,6 +130,7 @@ pub fn run_status_report_phase(wiring: &mut RuntimeWiring, world: &World) {
 pub fn report_stages(
     presenter: &EmoPresenter,
     world: &World,
+    seat: GhostSeatId,
     ledger: &mut BalloonStatusLedger,
     scopes: &[u32],
 ) {
@@ -152,7 +153,7 @@ pub fn report_stages(
         );
         return;
     };
-    let sink = only_seat(world).and_then(|seat| (SessionHooks::of(world).seriko_sink)(world, seat));
+    let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
     report_stage_observed(
         ledger,
         &observed,
@@ -205,6 +206,7 @@ pub fn report_balloons(
     presenter: &EmoPresenter,
     runtime: &TextLayerRuntime,
     world: &World,
+    seat: GhostSeatId,
     ledger: &mut BalloonStatusLedger,
     scopes: &[u32],
 ) {
@@ -222,12 +224,13 @@ pub fn report_balloons(
             }
         })
         .collect();
-    report_observed(world, ledger, &observed);
+    report_observed(world, seat, ledger, &observed);
 }
 
 /// 観測から先の段。照会を持たない檻が直接踏む。
 fn report_observed(
     world: &World,
+    seat: GhostSeatId,
     ledger: &mut BalloonStatusLedger,
     observed: &[BalloonObservation],
 ) {
@@ -253,9 +256,7 @@ fn report_observed(
     if bindings == ledger.last_sent {
         return;
     }
-    let Some(kanade) =
-        only_seat(world).and_then(|seat| (SessionHooks::of(world).kanade)(world, seat))
-    else {
+    let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
         // 切替の最中など。台帳を保ち、ゴーストが据わった最初のフレームで送る。
         debug!(
             event = "balloon_status_no_ghost",

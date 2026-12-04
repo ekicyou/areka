@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use areka_ghost::GhostRuntime;
 use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
@@ -19,6 +19,7 @@ use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
 use crate::runtime_boot;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::scope_scale::ScopeScaleCells;
 
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。
 pub(crate) fn rewire_runtime_consumers(
@@ -27,9 +28,10 @@ pub(crate) fn rewire_runtime_consumers(
     runtime: &GhostRuntime,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
+    scope_scale: Option<ScopeScaleCells>,
 ) {
-    // kanade Sender クローンで MouseWiring（NonSend・Presenter）を挿入する。挿入は wire_runtime 成功後＝
-    // RuntimeWiring 挿入済みなので、presenter 経由の region 解決が成立する。
+    // kanade Sender クローンで MouseWiring（NonSend・Presenter）を挿入する。region は押された時に窓の席の
+    // RuntimeWiring（`put_session` が席の表へ据える）の presenter で解く。
     let sender = runtime.kanade().clone();
     areka_input::wire_mouse_input(world, sender);
     // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
@@ -46,10 +48,7 @@ pub(crate) fn rewire_runtime_consumers(
         super::ghost_session_scope_rect::wire(world, seat, runtime);
     }
     // 倍率と DPI の読み手を毎フレームの配線の表で登録する。
-    let table = world
-        .get_non_send::<RuntimeWiring>()
-        .map(RuntimeWiring::scope_scale_table);
-    super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), table);
+    super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
 }
 
 /// shiori だけの読み直しの答え（呼び手 `switch_to` が段・既定への戻し・致命を選ぶ）。
@@ -152,7 +151,9 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
         return RuntimeRebuild::BootFailed;
     };
     drop(sources);
-    rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon);
+    let scope_scale =
+        in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::scope_scale_table);
+    rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon, scope_scale);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.drain_notices_on_remove(seat);

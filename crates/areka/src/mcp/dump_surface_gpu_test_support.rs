@@ -11,6 +11,7 @@
 //! 印の NOTIFY）も持つ。ERROR の記録を捕まえる口は土台に持たず、呼ぶ側のテストが
 //! `log_capture_kit`（`capture`・`count_levels`）を直接使う。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::panic::Location;
 use std::sync::mpsc;
@@ -171,7 +172,7 @@ impl GpuRig {
     pub(in crate::mcp) fn invalidate_cache(&mut self, target: TargetId) -> bool {
         let world = &mut self.rig.world;
         let mut wiring = world
-            .remove_non_send::<RuntimeWiring>()
+            .take_first_seat_map::<RuntimeWiring>()
             .expect("結線状態が在る");
         let (tx, rx) = reply_channel();
         wiring.apply_present(
@@ -181,7 +182,7 @@ impl GpuRig {
                 reply: Some(tx),
             },
         );
-        world.insert_non_send(wiring);
+        world.put_first_seat_map(wiring);
         matches!(rx.try_recv(), Ok(Some(Ok(()))))
     }
 

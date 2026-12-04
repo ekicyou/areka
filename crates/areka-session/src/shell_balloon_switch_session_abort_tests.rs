@@ -6,6 +6,7 @@
 //! 「記憶 0」は、切替の経路の `LastShell` の投函（`last_shell_recorded`）が 0 件で、実 fs の
 //! `LastShell` が起動の成功の書いた `master` のまま、の 2 つで見る。
 
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 use wintf::ecs::pointer::DoubleClick;
@@ -68,7 +69,7 @@ fn outcomes(events: &[CapturedEvent]) -> [usize; 4] {
 /// scope 0 のバルーンの表示。
 fn balloon0_visible(rig: &SwitchRig) -> Option<bool> {
     rig.world
-        .get_non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
         .and_then(|w| w.presenter().target_visible(balloon_target(0)))
 }
 
@@ -106,7 +107,13 @@ fn marked_talk_break_cancels_the_shell_switch_without_quitting() {
         got(rig, "OnShellChanging", 1) && scope0_text(rig).contains("着替えます")
     });
     let (cancelled, events) = capture(|| {
-        let accepted = on_left_press(&mut lap.rig.world, 0, DoubleClick::Left, false);
+        let accepted = on_left_press(
+            &mut lap.rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            0,
+            DoubleClick::Left,
+            false,
+        );
         let settled = lap.frames_until(CREEP, |rig| {
             log.record(look_of(rig, &windows));
             idle(rig)

@@ -203,11 +203,11 @@ impl Cage {
     /// `RuntimeWiring` を world へ置いて `f` を回し、戻す。
     fn with_wiring<R>(&mut self, f: impl FnOnce(&mut World) -> R) -> R {
         let wiring = self.wiring.take().expect("結線は檻が持つ");
-        self.world.insert_non_send(wiring);
+        self.world.put_first_seat_map(wiring);
         let out = f(&mut self.world);
         self.wiring = Some(
             self.world
-                .remove_non_send::<RuntimeWiring>()
+                .take_first_seat_map::<RuntimeWiring>()
                 .expect("置いた結線"),
         );
         out

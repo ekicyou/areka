@@ -7,6 +7,7 @@
 // （`spawn_emo_text` の UI ドレイン）へ選択待ちの始まりを積んで、このスレッドの待ち行列を汲んでから押す。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest as _;
 use dola::time::testing::at_ms;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -191,7 +192,7 @@ fn a_pressed_choice_row_settles_and_pressing_it_again_selects_nothing_without_wa
         .expect("前提: 選択肢の当たり行がある");
     let (x, y) = row_center(&row);
 
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&rt)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
     let rx = insert_wiring(&mut world);
 
     // 1 回目: 選択を送り、その場所の選択肢が済む（アンカーは押せるまま）。

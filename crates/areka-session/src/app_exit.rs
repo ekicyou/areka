@@ -109,7 +109,13 @@ pub fn write_failure_of(origin: &ExitOrigin) -> Option<&PersistFailure> {
 /// 受け口 [`AppExit`] が World に無いとき（本番では `WinApp` が必ず挿すので配線の誤り）は
 /// `error!` を残して戻る——窓は閉じたが終了は指示できない。
 pub fn quit_app(world: &mut World, origin: ExitOrigin) -> usize {
-    areka_runtime::frame::log_stay_on_top_discard(world, areka_runtime::frame::DiscardReason::Exit);
+    for seat in areka_placement::seat::seats_in_map::<areka_runtime::frame::RuntimeWiring>(world) {
+        areka_runtime::frame::log_stay_on_top_discard(
+            world,
+            seat,
+            areka_runtime::frame::DiscardReason::Exit,
+        );
+    }
     let closed = despawn_app_windows(world);
     world.remove_resource::<ZOrderChainPlan>();
     if world.contains_resource::<FirstExit>() {

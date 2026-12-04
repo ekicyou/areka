@@ -432,8 +432,10 @@ pub(super) fn boot_round(
 /// 目印にして待ち、30 秒進まなければ［止まった］で赤（spine の shutdown_bounded と同じ形）。
 pub(super) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &ScriptedShioriHandle) {
     let calls = || shiori.call_count();
+    let (session, _wiring) = session.into_sendable_for_test();
     run_bounded_watching(what, Progress::Count(&calls), move || {
         session
+            .into_inner()
             .shutdown(CloseReason::User { scope: 0 })
             .expect("降ろすのは成功する");
     });

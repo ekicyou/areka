@@ -710,6 +710,7 @@ impl SwitchRig {
         let Some(session) = take_session_for_test(&mut self.world) else {
             return true;
         };
+        let (session, _wiring) = session.into_sendable_for_test();
         let (tx, rx) = mpsc::channel();
         // 降ろしの OnClose・Unload が目印を進める。進んでいる限り負荷で遅いだけでは打ち切らない。
         let probe = self.progress_probe();
@@ -717,7 +718,12 @@ impl SwitchRig {
             "置き場のゴーストを降ろす",
             Progress::Count(&probe),
             move || {
-                let _ = tx.send(session.shutdown(CloseReason::User { scope: 0 }).is_ok());
+                let _ = tx.send(
+                    session
+                        .into_inner()
+                        .shutdown(CloseReason::User { scope: 0 })
+                        .is_ok(),
+                );
             },
         );
         rx.recv().unwrap_or(false)

@@ -5,6 +5,7 @@
 //! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -112,7 +113,7 @@ fn rig(label: &str) -> Rig {
     });
     let (tx, kanade) = mpsc::channel();
     seat_for_test(&mut world, session(&root, Some(tx), true));
-    world.insert_non_send(wiring().1);
+    world.put_first_seat_map(wiring().1);
     Rig {
         world,
         kanade,
@@ -221,7 +222,7 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     rig.world
         .insert_non_send(super::reservation(SwitchStage::SendOff));
     insert_running_desk_for_test(&mut rig.world);
-    rig.world.remove_non_send::<RuntimeWiring>();
+    rig.world.take_first_seat_map::<RuntimeWiring>();
     let unknown = || req(SkinKind::Shell, name("無い"), PLAIN);
 
     let mut got = Vec::new();
@@ -232,7 +233,7 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     got.push(refuse(&mut rig, unknown(), "skin_switch_updating"));
     rig.world.remove_non_send::<UpdateDesk>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_no_context"));
-    rig.world.insert_non_send(wiring().1);
+    rig.world.put_first_seat_map(wiring().1);
     got.push(refuse(&mut rig, unknown(), "skin_switch_unknown"));
     let marker_before_accept = marker_folder(&rig.world);
     let accepted = request_skin_switch(&mut rig.world, req(SkinKind::Shell, name("夏服"), PLAIN));

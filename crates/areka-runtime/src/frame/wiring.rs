@@ -360,4 +360,14 @@ pub mod test_support {
     pub fn last_drain_mut(wiring: &mut RuntimeWiring) -> &mut Duration {
         &mut wiring.last_drain
     }
+
+    /// [`RuntimeWiring`] の装着の相が済んだ印（`attached`）を書く。
+    pub fn attached_mut(wiring: &mut RuntimeWiring) -> &mut bool {
+        &mut wiring.attached
+    }
+
+    /// 1 フレームの drain が受信端から取り出す指令の上限。
+    pub fn max_drain_per_frame() -> usize {
+        super::super::drain_resnap::MAX_DRAIN_PER_FRAME
+    }
 }

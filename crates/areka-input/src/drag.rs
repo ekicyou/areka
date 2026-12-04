@@ -142,7 +142,7 @@ fn notify_drag(
     let y = i64::from(screen.y) - i64::from(origin.y);
 
     // presenter 借用を解いて解決結果を owned で取り出してから MouseWiring を取る。
-    let hit = resolve_hit_owned(world, scope, x, y);
+    let hit = resolve_hit_owned(world, entity, scope, x, y);
     let wiring = world
         .get_non_send::<MouseWiring>()
         .expect("MouseWiring は直上で存在確認済み");

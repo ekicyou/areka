@@ -39,7 +39,9 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 
 /// 今答えられるなら `Some`。装着の相がまだなら `None`（`later` が次のフレームでもう 1 度呼ぶ）。
 fn answer(world: &World, args: &Args) -> Option<Step> {
-    let Some(wiring) = world.get_non_send::<RuntimeWiring>() else {
+    let Some(wiring) = areka_placement::seat::only_seat(world)
+        .and_then(|seat| areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat))
+    else {
         return Some(Step::Now(refuse(TOOL, args.scope, judge::NO_WINDOW)));
     };
     if !wiring.attached() {

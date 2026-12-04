@@ -27,7 +27,8 @@ use areka_placement::follow::{
     Anchored, MonitorDpiTable, MonitorSnapshot, MonitorSources, project_anchor, same_monitors,
 };
 use areka_placement::resolver::{Anchor, PointPx, SizePx};
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_placement::transition_diag::{self, MonitorEntry};
 use areka_placement::{WORK_AREA_SYNC_CONTEXT, diag, monitor_records};
 
@@ -191,7 +192,7 @@ mod test_open {
     ///
     /// 「作業領域が変わった窓」より狭い側に倒れている: 作業領域の左端だけが動いたような、下端吸着の位置に影響しない変化では射影値が変わらず、再射影の呼び出しごと省ける。
     ///
-    /// 対象は下端吸着（`Anchor::Bottom`）のキャラ窓に限る。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
+    /// 対象は席 `seat` の下端吸着（`Anchor::Bottom`）のキャラ窓に限る（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
     ///
     /// # 整合待ちの窓は書かない
     ///
@@ -204,12 +205,21 @@ mod test_open {
     /// # 確保
     ///
     /// 対象の収集で `Vec` を 1 つ使うが、走るのは作業領域が動いたフレームだけで、定常フレームでは到達しない。
-    pub fn resnap_for_work_area_change(world: &mut World, change: &SnapshotChange) {
+    pub fn resnap_for_work_area_change(
+        world: &mut World,
+        seat: GhostSeatId,
+        change: &SnapshotChange,
+    ) {
         // World の不変借用（query）を `&mut World` のループへ跨がせないため、先に対象を collect して借用を解放する。
         let mut targets: Vec<Entity> = Vec::new();
-        let mut query =
-            world.query_filtered::<(Entity, &Anchored, &WindowPos), With<CharWindowMarker>>();
-        for (window, &Anchored(anchor), window_pos) in query.iter(world) {
+        let mut query = world.query_filtered::<
+            (Entity, &Anchored, &WindowPos, &GhostWindowMarker),
+            With<CharWindowMarker>,
+        >();
+        for (window, &Anchored(anchor), window_pos, owner) in query.iter(world) {
+            if owner.seat != seat {
+                continue;
+            }
             // 下端吸着だけが対象。Free は位置を一切動かさない契約で、Top／Left／Right は下端以外の辺が原点。
             if !matches!(anchor, Anchor::Bottom) {
                 continue;

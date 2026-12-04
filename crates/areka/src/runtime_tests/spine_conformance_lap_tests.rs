@@ -255,7 +255,12 @@ impl StageSink for LapSink<'_> {
             // 移動指令の受信端を実 frame 相で drain し、対象窓の位置を読み直す。
             // 前提: 表示指令は採取するだけで表示層へ当てないので、窓はどれも最初の面を表示済み
             // （拡大率 1）とする読み口で流す（位置の指令を預からない・`frame/move_hold.rs`）。
-            run_move_drain_with(&self.harness.wiring, &all_shown, &mut self.harness.world);
+            run_move_drain_with(
+                &self.harness.wiring,
+                &all_shown,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut self.harness.world,
+            );
             observed.move_target_pos = window_position(&self.harness.world, self.move_target);
         }
         let collected = StageSink::collect(self.harness);

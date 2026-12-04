@@ -147,7 +147,25 @@ impl GhostSession {
             logsink_fallback: false,
             compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
             memory_publisher_for_test: None,
+            runtime_wiring: None,
         }
+    }
+
+    /// 起動の結線が組んだ毎フレームの相の結線を取り出す（席を据える所が席の表へ移す）。
+    pub(crate) fn take_runtime_wiring(&mut self) -> Option<areka_runtime::frame::RuntimeWiring> {
+        self.runtime_wiring.take()
+    }
+
+    /// 別のスレッドで降ろすために、毎フレームの相の結線を外して包む（テスト用・結線は呼び手が降ろし終えるまで持つ）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn into_sendable_for_test(
+        mut self,
+    ) -> (
+        SendableSessionForTest,
+        Option<areka_runtime::frame::RuntimeWiring>,
+    ) {
+        let wiring = self.runtime_wiring.take();
+        (SendableSessionForTest(self), wiring)
     }
 
     /// 台詞を進める Tick の注入口（テスト用・時計を止めて起こした実行系の dispatcher）。
@@ -290,3 +308,19 @@ fn notice_kind(notice: &KanadeNotice) -> &'static str {
         KanadeNotice::ChangeCancelled { .. } => "ChangeCancelled",
     }
 }
+
+/// 毎フレームの相の結線を持たないセッション（テストが降ろしを別のスレッドで見張るための包み）。
+#[cfg(any(test, feature = "test-support"))]
+pub struct SendableSessionForTest(GhostSession);
+
+#[cfg(any(test, feature = "test-support"))]
+impl SendableSessionForTest {
+    pub fn into_inner(self) -> GhostSession {
+        self.0
+    }
+}
+
+// SAFETY: `GhostSession` で `Send` でない欄は `runtime_wiring`（`Rc` を持つ結線）だけで、
+// 包むのは `into_sendable_for_test` がその欄を `None` にした後に限る（包みは外から組めない）。
+#[cfg(any(test, feature = "test-support"))]
+unsafe impl Send for SendableSessionForTest {}

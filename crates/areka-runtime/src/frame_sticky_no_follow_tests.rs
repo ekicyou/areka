@@ -90,6 +90,10 @@ fn work_area_change_does_not_move_the_partner() {
         work_areas: vec![raised],
     };
     world.insert_resource(current.clone());
-    resnap_for_work_area_change(&mut world, &SnapshotChange { previous, current });
+    resnap_for_work_area_change(
+        &mut world,
+        GhostSeatId::FIRST,
+        &SnapshotChange { previous, current },
+    );
     assert_only_scope0_moved(world, &gw, before);
 }

@@ -92,6 +92,10 @@ pub mod ghost_seats_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_test_support;
 
+/// 2 体の World の席ごとに毎フレームの相の偽の結線を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_wiring_test_support;
+
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]

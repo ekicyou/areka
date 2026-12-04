@@ -81,7 +81,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     store.wire(&mut world);
     let shown = shown_sizes();
     let gw = spawn_shown(&mut world, &placements, &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終える"
@@ -103,7 +107,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     // (a) 絵の大きさが変わって置き直す（高さも変える＝書けば上端の y が変わる）。
     let grown = (SHOWN_SIZES[0].0 + 14, SHOWN_SIZES[0].1 + 40);
     let resized = PerTargetSizes::new([(0, Some(grown)), (1, Some(SHOWN_SIZES[1]))]);
-    resnap_with(&resized, &mut world);
+    resnap_with(
+        &resized,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_eq!(
         size_of(&world, char0),
         Some(SizeI::new(grown.0 as i32, grown.1 as i32)),
@@ -130,7 +138,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         &s2_monitors_with_work_area(96, raised),
     )
     .expect("前提: 作業領域の表が差し替わる");
-    work_area_sync::resnap_for_work_area_change(&mut world, &change);
+    work_area_sync::resnap_for_work_area_change(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &change,
+    );
     assert_eq!(
         pos_of(&world, char0).map(|p| p.y),
         Some(before.y - 100),
@@ -153,7 +165,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     )
     .expect("前提: 作業領域の表が元へ差し替わる");
     let (gw2, _) = boot_from_memory(&mut world, &ghost);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 作り直した窓を並べ終える"
@@ -223,7 +239,11 @@ fn offscreen_saved_position_survives_finalize_while_shown_pulled_in() {
         "前提: 表示している位置は記憶の値と違う"
     );
 
-    finalize_chain_once_with(&shown_sizes(), &mut world);
+    finalize_chain_once_with(
+        &shown_sizes(),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),

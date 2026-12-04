@@ -187,7 +187,14 @@ fn report_balloons_reads_the_presenter_and_drops_unattached_scopes() {
     let mut ledger = BalloonStatusLedger::default();
     *last_sent(&mut ledger) = vec![binding(0, 2)];
     let runtime = TextLayerRuntime::new(TextLayerConfig::default());
-    report_balloons(&presenter, &runtime, &world, &mut ledger, &[0, 1]);
+    report_balloons(
+        &presenter,
+        &runtime,
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut ledger,
+        &[0, 1],
+    );
     assert_eq!(sent(&rx), vec![Vec::new()]);
     assert!(last_sent(&mut ledger).is_empty());
 }
@@ -214,8 +221,16 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
 
     let (_, events) = capture(|| {
         let held = runtime.borrow_mut();
-        run_status_report_phase(&mut wiring, &world);
-        run_status_report_phase(&mut wiring, &world);
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
         drop(held);
     });
     let busy = named(&events, "balloon_status_runtime_busy");
@@ -224,13 +239,21 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
     assert!(sent(&rx).is_empty(), "借りられないフレームは届けない");
     assert_eq!(*last_sent(&mut wiring.balloon_status), vec![binding(0, 2)]);
 
-    run_status_report_phase(&mut wiring, &world);
+    run_status_report_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &world,
+    );
     assert_eq!(sent(&rx), vec![Vec::new()], "借りられたフレームで届く");
     assert!(!runtime_busy_logged(&wiring.balloon_status));
 
     let (_, events) = capture(|| {
         let held = runtime.borrow_mut();
-        run_status_report_phase(&mut wiring, &world);
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
         drop(held);
     });
     assert_eq!(

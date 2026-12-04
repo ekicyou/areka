@@ -219,7 +219,11 @@ impl Frontend {
             .expect("emo2 の資産");
         let mut wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
         wiring.lifecycle_rx = rx;
-        run_attach_phase(&mut wiring, &mut world);
+        run_attach_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
         assert_eq!(
             wiring
                 .presenter
@@ -293,7 +297,11 @@ impl Frontend {
         crate::spine::pump_until_idle();
         self.world.insert_resource(FrameTime(now));
         run_text_advance_phase(&mut self.wiring, &mut self.world, None);
-        run_balloon_visibility_phase(&mut self.wiring, &mut self.world);
+        run_balloon_visibility_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+        );
         let runtime = self.wiring.runtime().borrow();
         let actor = ActorKey::from("0");
         let state = runtime.state();

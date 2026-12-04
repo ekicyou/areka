@@ -144,14 +144,14 @@
   - _Dispatch: standard — 鎖の出し方に席を通す_
   - _Requirements: 3.3_
 
-- [ ] 6. 毎フレームの相を席ごとに
+- [x] 6. 毎フレームの相を席ごとに
 - [x] 6.1 本体への口（10 本の hook）に席の識別子を足す
   - hook の関数はどれも席の識別子を受け、席の表と席の entity から読み書きする。「今処理中の席」を World に置いて引く形は取らない
   - 完了の姿: 全テストが緑で、hook の全部が席の識別子を引数に取る
   - _Dispatch: mechanical — 型は今のまま席の引数を足す追従_
   - _Requirements: 4.7_
 
-- [ ] 6.2 毎フレームの処理を席の数だけ回す
+- [x] 6.2 毎フレームの処理を席の数だけ回す
   - 巡の頭でアプリの終わりの印を見てモニタの同期を 1 回行い、席を起きた順に 1 つずつ席の表から結線を取り出して相を回し戻す。結線を据える所は席の識別子で入れる
   - 実行の結線を席の表へ移し、それを読む全部（相・入力のハンドラの当たりの引きほか本番約 16 ファイル）を席の表から引く形へ揃える
   - 席の器を足したので、その器の消し方を登録し、登録した消し方の数を固定する試験を数え直す
@@ -312,3 +312,4 @@
 - 5.3: 鎖の鍵は `GhostSeatId::chain_key()`。`publish_chain_plan(world, seat, plan)` は内容が同じなら書かない。席の閉じは `publish_chain_plan(world, seat, None)` で鍵だけ外し、受け口（Resource）を外すのは `quit_app` だけ（席を閉じた後は空の表が残るが、wintf は NoChange で OS へ何も出さない）。`run_zorder_drain_phase` の席はまだ `only_seat`（6.2 で相の席へ）
 - 6.1: hook 10 本は第 2 引数に `GhostSeatId`。相の側はまだ呼ぶ所で `only_seat` を引く（balloon_visibility_phase・scale_notice・status_report・window_state・`run_switch_phase`）ので 6.2 で相の席に替える。`ghost_switch_in_flight`・`reload_skin_applied`・`skin_phase_ended` は `_seat` を無視（印の席の表への移しは 8.1）。`hooks::session(world)` は reload.rs 用に `only_seat` のまま（8.1）
 - 11.2 の残り: 他の席の窓の初めのサーフェスを待つ（`move_hold.rs` の `move_waits`/`touched_scopes` と `drain_resnap.rs` から他の席の窓と表示の割合を渡す）は表示層が席ごとに分かれる 6.2 の後に本線で行う
+- 6.2: 実行の結線は `GhostSeatMap<RuntimeWiring>`（`RuntimeOutcome.wiring` → `GhostSession` → `put_session` が席で据える）。相は `frame/seat_loop.rs` で席を起きた順に取り出して回し戻す（相の間に席が降りたら結線は戻さず落とす）。`GhostSession` は !Send になったので、別スレッドで降ろす試験は test-support の `into_sendable_for_test()` を使う。2 席の偽の結線は `ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test`（装着済み）。`SkinSwitchInFlight` はまだ World に 1 つ（`shortcut:`・8.1）。BalloonHover/BalloonWiring は全体に 1 つ（7.1）

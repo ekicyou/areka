@@ -6,8 +6,9 @@ use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames,
-    forget_in_seat_map, forget_seat,
+    forget_in_seat_map, forget_seat, put_in_seat_map,
 };
+use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
 
@@ -165,7 +166,10 @@ pub(crate) fn reseat_session(
     put_session(world, seat, session);
 }
 
-fn put_session(world: &mut World, seat: GhostSeatId, session: GhostSession) {
+pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: GhostSession) {
+    if let Some(wiring) = session.take_runtime_wiring() {
+        put_in_seat_map(world, seat, wiring);
+    }
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
@@ -194,6 +198,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_session);
     forgetters.register(forget_in_seat_map::<PersistWiring>);
     forgetters.register(forget_in_seat_map::<ShellCursorAssets>);
+    forgetters.register(forget_in_seat_map::<RuntimeWiring>);
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

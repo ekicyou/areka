@@ -11,6 +11,7 @@
 // `leave_clears_balloon_hover_even_without_runtime_wiring`（leave 側）が固定する。
 // -------------------------------------------------------------------------
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
 use std::rc::Rc;
 
@@ -37,7 +38,14 @@ fn hovered(world: &World, scope: usize) -> bool {
 #[test]
 fn moved_records_hover_when_choice_active_but_no_row_hit() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let rt = runtime_with_active_choice("0");
     // 前提を自前で主張する（ヘルパが劣化して choice_active=false になると、このテストは
     // 隣の `moved_records_hover_per_scope_independently` の重複へ静かに退化する）。
@@ -49,7 +57,7 @@ fn moved_records_hover_when_choice_active_but_no_row_hit() {
         rt.borrow().choice_hit_rows(&ActorKey::from("0")).is_empty(),
         "前提: headless では行ジオメトリが空＝どの座標でも hit なし"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&rt)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
     let _rx = insert_wiring(&mut world);
 
     on_balloon_pointer_moved(&mut world, e, e, &bubble_move(10, 20));
@@ -61,9 +69,23 @@ fn moved_records_hover_when_choice_active_but_no_row_hit() {
 #[test]
 fn moved_records_hover_per_scope_independently() {
     let mut world = World::new();
-    let e0 = world.spawn(BalloonWindowMarker { scope: 0 }).id();
-    let e1 = world.spawn(BalloonWindowMarker { scope: 1 }).id();
-    world.insert_non_send(headless_runtime_wiring(empty_runtime()));
+    let e0 = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    let e1 = world
+        .spawn((
+            BalloonWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    world.put_first_seat_map(headless_runtime_wiring(empty_runtime()));
     let _rx = insert_wiring(&mut world);
 
     on_balloon_pointer_moved(&mut world, e0, e0, &bubble_move(1, 1));
@@ -80,9 +102,16 @@ fn moved_records_hover_per_scope_independently() {
 #[test]
 fn moved_records_hover_before_choice_snapshot_degrades() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let rt = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&rt)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
     let _rx = insert_wiring(&mut world);
 
     // 選択肢側スナップショット（try_borrow）を失敗させる（可変借用を保持したままハンドラを呼ぶ）。
@@ -111,7 +140,14 @@ fn moved_records_hover_before_choice_snapshot_degrades() {
 #[test]
 fn moved_without_runtime_wiring_does_not_record_hover() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let _rx = insert_wiring(&mut world); // RuntimeWiring は挿入しない
 
     on_balloon_pointer_moved(&mut world, e, e, &bubble_move(10, 20));
@@ -146,10 +182,15 @@ fn leave_clears_only_the_leaving_scope() {
     spawn_balloon_leave_child(&mut world, 0);
     // scope 1 のバルーン窓は存在するが離脱していない。
     world.spawn((
-        BalloonWindowMarker { scope: 1 },
+        (
+            BalloonWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ),
         wintf::ecs::Window::default(),
     ));
-    world.insert_non_send(headless_runtime_wiring(empty_runtime()));
+    world.put_first_seat_map(headless_runtime_wiring(empty_runtime()));
     let _rx = insert_wiring(&mut world);
     {
         let mut bw = world.get_non_send_mut::<BalloonHover>().unwrap();
@@ -170,7 +211,7 @@ fn leave_without_balloon_wiring_reports_error() {
     let mut world = World::new();
     spawn_balloon_leave_child(&mut world, 0);
     spawn_balloon_leave_child(&mut world, 1);
-    world.insert_non_send(headless_runtime_wiring(runtime_with_active_choice("0")));
+    world.put_first_seat_map(headless_runtime_wiring(runtime_with_active_choice("0")));
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 

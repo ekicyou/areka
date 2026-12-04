@@ -32,10 +32,10 @@ fn another_seats_dragged_windows_do_not_count_as_dragging() {
 
     assert_eq!(
         (
-            observe_dragging(&mut world, Some(a)),
-            observe_shell_dragging(&mut world, Some(a), &[0]),
-            observe_dragging(&mut world, Some(b)),
-            observe_shell_dragging(&mut world, Some(b), &[0]),
+            observe_dragging(&mut world, a),
+            observe_shell_dragging(&mut world, a, &[0]),
+            observe_dragging(&mut world, b),
+            observe_shell_dragging(&mut world, b, &[0]),
         ),
         (false, false, true, true),
         "(席 A のバルーン, 席 A のシェル, 席 B のバルーン, 席 B のシェル)"

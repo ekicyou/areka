@@ -8,6 +8,7 @@
 // `PointerLeave` の除去は本システムの責務外（FrameFinalize の機構不変）ゆえ検証しない。
 // -------------------------------------------------------------------------
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
 use bevy_ecs::hierarchy::ChildOf;
 use std::cell::RefCell;
@@ -47,7 +48,7 @@ fn leave_balloon_owned_clears_hover_via_inject_none() {
         runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: choice_active=true（選択肢スパンあり）"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 2);
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
@@ -75,7 +76,7 @@ fn leave_anchor_only_balloon_clears_hover_via_inject_none() {
         !runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: 選択肢は無い"
     );
-    world.insert_non_send(headless_runtime_wiring(runtime));
+    world.put_first_seat_map(headless_runtime_wiring(runtime));
     insert_wiring_with_hover(&mut world, 0, 0);
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
@@ -102,7 +103,7 @@ fn leave_balloon_owned_inactive_resets_own_state_without_inject() {
         !runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: choice_active=false（選択肢スパン無し）"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 3);
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
@@ -128,7 +129,7 @@ fn leave_non_balloon_window_is_ignored() {
     world.spawn((PointerLeave, ChildOf(win)));
 
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 5);
     world
         .get_non_send_mut::<BalloonHover>()
@@ -161,7 +162,15 @@ fn leave_non_balloon_window_is_ignored() {
 fn leave_no_marker_is_full_noop() {
     let mut world = World::new();
     // バルーン窓はあるが PointerLeave マーカーは一切無い。
-    world.spawn((BalloonWindowMarker { scope: 0 }, Window::default()));
+    world.spawn((
+        (
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ),
+        Window::default(),
+    ));
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
@@ -213,7 +222,7 @@ fn leave_borrow_failure_is_recorded_and_skips_the_highlight() {
     let mut world = World::new();
     spawn_balloon_leave_child(&mut world, 0);
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 2);
     world
         .get_non_send_mut::<BalloonHover>()
@@ -242,7 +251,7 @@ fn leave_of_two_entities_in_one_window_is_handled_once() {
     let win = world.get::<ChildOf>(child).unwrap().parent();
     world.spawn((PointerLeave, ChildOf(win)));
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 2);
 
     assert_eq!(leave_borrow_failures(&mut world, &runtime), 1);

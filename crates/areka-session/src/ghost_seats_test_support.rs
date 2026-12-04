@@ -45,13 +45,13 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
     if let Some(runtime) = session.as_ref().and_then(GhostSession::runtime) {
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
-    if !world.contains_non_send::<GhostSeats>() {
-        world.insert_non_send(GhostSeats::default());
-    }
-    let mut seats = world.non_send_mut::<GhostSeats>();
     match session {
-        Some(session) => seats.put(seat, session),
-        None => drop(seats.take(seat)),
+        Some(session) => crate::ghost_session::ghost_seats::put_session(world, seat, session),
+        None => {
+            if let Some(mut seats) = world.get_non_send_mut::<GhostSeats>() {
+                drop(seats.take(seat));
+            }
+        }
     }
 }
 

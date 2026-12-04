@@ -51,7 +51,11 @@ fn first_run(ghost: &MinimalGhost, drag: bool) -> [Point; 2] {
     let shown = shown_sizes();
     let gw = spawn_shown(&mut world, &placements, &shown);
     let partner_before = pos_of(&world, gw.char_window(1).unwrap()).expect("相方の位置");
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 1 回目を並べ終える"
@@ -124,7 +128,11 @@ fn second_run(ghost: &MinimalGhost) -> [Point; 2] {
     let saved_before = store.load();
     let _resnap_commands = drain_window_pos_commands();
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),

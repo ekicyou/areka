@@ -4,6 +4,7 @@
 //! 根の `balloon/` に既定の `emo2-kakukaku` と並べて、検体 `StayseeBalloon` の複製を 2 つ目の
 //! バルーンとして置く（絵の大きさが違うので、文字の層の結び先の面の大きさで新旧を見分けられる）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 
 use areka_sakura::ActorKey;
@@ -114,7 +115,7 @@ impl BalloonLog {
 /// scope 0 のバルーンの今の見え方。
 fn balloon_of(rig: &SwitchRig) -> BalloonFrame {
     let world = &rig.world;
-    let Some(wiring) = world.get_non_send::<RuntimeWiring>() else {
+    let Some(wiring) = world.first_seat_map::<RuntimeWiring>() else {
         return BalloonFrame {
             slot: None,
             size: None,
@@ -182,7 +183,7 @@ fn balloon_name(rig: &SwitchRig, folder: &str) -> String {
 /// scope 0 の文字の層に今載っている文字（グリフだけを連ねる）。
 pub(super) fn scope0_text(rig: &SwitchRig) -> String {
     rig.world
-        .get_non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
         .and_then(|w| {
             w.runtime()
                 .borrow()

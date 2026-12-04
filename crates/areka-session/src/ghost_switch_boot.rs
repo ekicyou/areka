@@ -55,7 +55,9 @@ pub fn switch_to(world: &mut World, handoff: ChangeHandoff) {
     } else {
         DiscardReason::Switch
     };
-    log_stay_on_top_discard(world, reason);
+    if let Some(seat) = only_seat(world) {
+        log_stay_on_top_discard(world, seat, reason);
+    }
     take_down(world);
     // 降ろし終えた直後に、最後のゴースト＝既定・印＝切替先を 1 回で書く。
     // 既定への戻しと致命はこれに触れない（印は切替先のまま）。
@@ -137,7 +139,9 @@ pub(super) fn switch_to_default(world: &mut World, fallen_name: &str) {
         );
         return;
     };
-    log_stay_on_top_discard(world, DiscardReason::Switch);
+    if let Some(seat) = only_seat(world) {
+        log_stay_on_top_discard(world, seat, DiscardReason::Switch);
+    }
     take_down(world);
     let closed = only_seat(world).map(|seat| close_windows_for_restart(world, seat));
     let ghost = GhostDecision {

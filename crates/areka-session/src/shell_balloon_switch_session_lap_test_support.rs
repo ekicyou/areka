@@ -1,5 +1,6 @@
 //! シェルの往復の統合テストの土台（窓・GPU つきの往復の足場と呼出列の読み口）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::panic::Location;
 use std::path::Path;
@@ -150,7 +151,7 @@ impl UiSeen {
     /// World から今の巡の観測を読んで [`UiSeen::note`] へ渡す。
     fn observe(&mut self, world: &World, moves: &Cell<u64>) {
         let text = world
-            .get_non_send::<RuntimeWiring>()
+            .first_seat_map::<RuntimeWiring>()
             .map(|wiring| {
                 let runtime = wiring.runtime().borrow();
                 let state = runtime.state();

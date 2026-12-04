@@ -193,7 +193,7 @@ fn run_attach_phase_without_gpu_does_not_attach_or_consume_assets() {
     // GraphicsCore/WucGraphicsResource/GhostWindows を一切持たない素の World（ゲート不成立）。
     let mut world = World::new();
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         !wiring.attached,
         "GPU 資源なしでは装着しない（attached=false）"
@@ -207,7 +207,7 @@ fn run_attach_phase_without_gpu_does_not_attach_or_consume_assets() {
         "ゲート不成立では per-scope BalloonModel も記憶しない（attach 相の副作用ゼロ・D11-3）"
     );
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(!wiring.attached, "再試行でもゲート不成立なら未装着");
     assert!(wiring.assets.is_some(), "再試行でも assets を保持");
 }
@@ -225,7 +225,7 @@ fn run_attach_phase_with_an_invalid_core_does_not_attach() {
         ))),
         EmoPresenter::new(),
     );
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         (wiring.attached, wiring.assets.is_some()),
         (false, true),
@@ -265,7 +265,7 @@ fn attach_hands_the_boot_shell_cursors_to_the_world() {
         EmoPresenter::new(),
     );
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         (
@@ -319,7 +319,7 @@ fn attach_supplies_each_scope_its_own_balloon_model_to_map_and_text_layer() {
     )));
     let mut wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         wiring.attached,
         "前提: GhostWindows＋GPU 資源のゲート成立で attach が走る"
@@ -393,7 +393,7 @@ fn attach_establishes_balloons_invisible_with_slot_and_surface() {
         EmoPresenter::new(),
     );
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         wiring.attached,
         "前提: GhostWindows＋GPU 資源のゲート成立で attach が走る"
@@ -537,7 +537,7 @@ fn connect_balloon_text_resolves_text_with_the_background_at_attach_time() {
         ))),
         EmoPresenter::new(),
     );
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     // `TextSlotView` は Copy——同じ view 値を両経路と再追従に使う（差は順序だけ）。
     let view = wiring
         .presenter
@@ -714,7 +714,7 @@ fn attach_hands_the_box_bundle_and_the_balloon_folder_name_to_the_text_layer() {
         TextLayerConfig::default(),
     )));
     let mut wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(wiring.attached, "前提: ゲート成立で attach が走る");
 
     assert_eq!(

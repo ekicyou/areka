@@ -5,6 +5,7 @@
 //! 時刻に、フレームの時刻がそこへ届いたフレームで現れる。台詞の字が現れ切ったかは、スコープ 0 の現れる
 //! 時刻の列が台詞の字数だけ揃い（字は届いた分しか列に載らない）、フレームの時刻が列の末尾に届いたことで知る。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::time::Duration;
 
 use std::sync::Arc;
@@ -49,7 +50,7 @@ fn ok_text(scope: u32) -> String {
 
 /// `scope` の普通のバルーンの文字の面の（大きさ, 読み戻した乗算済み BGRA）。面が無ければ `None`。
 fn text_surface(world: &World, scope: u32) -> Option<((u32, u32), Vec<u8>)> {
-    let runtime = world.get_non_send::<RuntimeWiring>()?.runtime().borrow();
+    let runtime = world.first_seat_map::<RuntimeWiring>()?.runtime().borrow();
     let surface = runtime.surface(&ActorKey::from(scope.to_string()))?;
     Some((surface.size(), surface.read_back(world).ok()?))
 }
@@ -61,7 +62,7 @@ fn has_ink(bytes: &[u8]) -> bool {
 
 /// スコープ 0 の、届いた字の数と最後の字が現れる時刻。字が 1 つも無ければ `None`。
 fn reveals(world: &World) -> Option<(usize, dola::TimePoint)> {
-    let runtime = world.get_non_send::<RuntimeWiring>()?.runtime().borrow();
+    let runtime = world.first_seat_map::<RuntimeWiring>()?.runtime().borrow();
     let times = runtime
         .state()
         .actor_state(&ActorKey::from("0".to_owned()))?
@@ -88,7 +89,8 @@ fn speak_words(gpu: &mut GpuRig, step_ms: u64, words: usize) -> bool {
 /// スコープ 0 のバルーンの可視。
 fn balloon_visible(world: &World) -> Option<bool> {
     world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .presenter()
         .target_visible(balloon_target(0))
 }
@@ -319,7 +321,8 @@ fn hidden_balloon_after_cache_invalidation_returns_the_same_pixels() {
     let kept = gpu
         .rig
         .world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .presenter()
         .last_shown(balloon_target(0))
         .map(|(_, pic)| pic.is_some());
@@ -612,7 +615,8 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
     let actor = ActorKey::from("0".to_owned());
     gpu.rig
         .world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .runtime()
         .borrow_mut()
         .set_balloon_markers(
@@ -625,7 +629,13 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
     gpu.frames(3);
     let text = text_surface(&gpu.rig.world, 0);
     let marker = {
-        let runtime = gpu.rig.world.non_send::<RuntimeWiring>().runtime().borrow();
+        let runtime = gpu
+            .rig
+            .world
+            .first_seat_map::<RuntimeWiring>()
+            .expect("最初の席の結線")
+            .runtime()
+            .borrow();
         runtime.marker_surface(&actor).map(|m| {
             (
                 m.size(),
@@ -692,7 +702,11 @@ fn arrows_not_yet_composed_wait_for_the_next_frame() {
     let spoke = speak_words(&mut gpu, 100, TALL_WORDS);
     let actor = ActorKey::from("0".to_owned());
     let state = |world: &World| {
-        let runtime = world.non_send::<RuntimeWiring>().runtime().borrow();
+        let runtime = world
+            .first_seat_map::<RuntimeWiring>()
+            .expect("最初の席の結線")
+            .runtime()
+            .borrow();
         let text = runtime
             .surface(&actor)
             .map(|s| s.begin_read_back(world).expect("文字を積める").is_some());

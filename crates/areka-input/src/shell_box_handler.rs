@@ -38,6 +38,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
+use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -60,11 +61,9 @@ pub(super) fn box_place(scope: usize, name: &BoxName) -> PlaceKey {
     }
 }
 
-/// 文字の層の `Rc` を複製する（`RuntimeWiring` 不在＝結線前は `None`・箱は無い）。
-fn runtime_of(world: &World) -> Option<Rc<RefCell<TextLayerRuntime>>> {
-    world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
+/// 席の文字の層の `Rc` を複製する（席の `RuntimeWiring` 不在＝結線前は `None`・箱は無い）。
+fn runtime_of(world: &World, seat: GhostSeatId) -> Option<Rc<RefCell<TextLayerRuntime>>> {
+    in_seat_map::<RuntimeWiring>(world, seat).map(|w| Rc::clone(w.runtime()))
 }
 
 /// 文字の層の不変借用で写しを取る。借りられなければ記録して `None`（呼び手は既存の道へ）。
@@ -94,18 +93,19 @@ fn read_point(
     })
 }
 
-/// 窓のスコープと、座標の写しを取る（シェルの窓・RuntimeWiring・文字の層が揃うときだけ）。
+/// 窓の席とスコープと、座標の写しを取る（シェルの窓・席の RuntimeWiring・文字の層が揃うときだけ）。
 fn locate(
     world: &World,
     entity: Entity,
     state: &PointerState,
-) -> Option<(usize, Rc<RefCell<TextLayerRuntime>>, BoxPoint)> {
+) -> Option<(GhostSeatId, usize, Rc<RefCell<TextLayerRuntime>>, BoxPoint)> {
     let scope = super::char_scope(world, entity)? as usize;
-    let runtime = runtime_of(world)?;
+    let seat = super::window_seat(world, entity)?;
+    let runtime = runtime_of(world, seat)?;
     let x = state.client_point.x as f32;
     let y = state.client_point.y as f32;
     let point = read_point(&runtime, scope, x, y)?;
-    Some((scope, runtime, point))
+    Some((seat, scope, runtime, point))
 }
 
 /// 移動の前段。`true` なら選択肢の行の上で、シェルへは送らない。
@@ -114,7 +114,7 @@ pub(super) fn on_box_pointer_moved(
     entity: Entity,
     state: &PointerState,
 ) -> bool {
-    let Some((scope, runtime, point)) = locate(world, entity, state) else {
+    let Some((_, scope, runtime, point)) = locate(world, entity, state) else {
         return false;
     };
     let x = state.client_point.x as f32;
@@ -207,7 +207,7 @@ pub(super) fn on_box_pointer_pressed(
     entity: Entity,
     state: &PointerState,
 ) -> bool {
-    let Some((scope, runtime, point)) = locate(world, entity, state) else {
+    let Some((seat, scope, runtime, point)) = locate(world, entity, state) else {
         return false;
     };
     // 矢印: 話し終えた後の左押下が押された箱の矢印に当たれば、
@@ -219,7 +219,7 @@ pub(super) fn on_box_pointer_pressed(
     {
         return true;
     }
-    press_with_point(world, scope, state, point)
+    press_with_point(world, seat, scope, state, point)
 }
 
 /// 点（シェルの窓のクライアント物理 px）が押された箱の矢印に当たれば、その向きへ
@@ -262,6 +262,7 @@ fn press_box_arrow(
 /// 窓と共有しているため・左ダブルクリックに限らない）。
 pub(super) fn press_with_point(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     state: &PointerState,
     point: BoxPoint,
@@ -276,8 +277,8 @@ pub(super) fn press_with_point(
     } else {
         None
     };
-    let selected_now = selection.is_some_and(|sel| send_selection(world, hit, sel));
-    let verdict = on_box_press(world, scope, state.double_click, selected_now);
+    let selected_now = selection.is_some_and(|sel| send_selection(world, seat, hit, sel));
+    let verdict = on_box_press(world, seat, scope, state.double_click, selected_now);
     tracing::debug!(
         event = "box_press",
         scope,
@@ -293,7 +294,7 @@ pub(super) fn press_with_point(
 }
 
 /// 選択の確定を送る。`BalloonWiring` が無ければ記録して `false`。
-fn send_selection(world: &World, hit: &ShownBox, sel: ChoiceSelection) -> bool {
+fn send_selection(world: &World, seat: GhostSeatId, hit: &ShownBox, sel: ChoiceSelection) -> bool {
     let scope = sel.scope;
     let Some(wiring) = world.get_non_send::<BalloonWiring>() else {
         tracing::error!(
@@ -305,7 +306,7 @@ fn send_selection(world: &World, hit: &ShownBox, sel: ChoiceSelection) -> bool {
     };
     dispatch_selection(
         wiring,
-        runtime_of(world).as_ref(),
+        runtime_of(world, seat).as_ref(),
         &box_place(scope, &hit.name),
         sel,
     )
@@ -321,12 +322,15 @@ pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
         .iter(world)
         .collect();
     let mut scopes: Vec<usize> = Vec::new();
+    let mut seats: Vec<Option<GhostSeatId>> = Vec::new();
     for e in leaving {
-        let scope = find_owner_window(world, e)
+        let window = find_owner_window(world, e);
+        let scope = window
             .and_then(|win| world.get::<CharWindowMarker>(win))
             .map(|m| m.scope);
         if let Some(scope) = scope.filter(|s| !scopes.contains(s)) {
             scopes.push(scope);
+            seats.push(window.and_then(|win| super::window_seat(world, win)));
         }
     }
     if scopes.is_empty() {
@@ -339,13 +343,17 @@ pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
         );
         return;
     };
-    let entries: Vec<(usize, BoxName, Option<usize>)> = scopes
+    let entries: Vec<(usize, Option<GhostSeatId>, BoxName, Option<usize>)> = scopes
         .into_iter()
-        .filter_map(|s| hover.get(s).map(|n| (s, n.clone(), hover.injected(s))))
+        .zip(seats)
+        .filter_map(|(s, seat)| {
+            hover
+                .get(s)
+                .map(|n| (s, seat, n.clone(), hover.injected(s)))
+        })
         .collect();
-    let runtime = runtime_of(world);
-    for (scope, name, last) in entries {
-        if let Some(runtime) = &runtime {
+    for (scope, seat, name, last) in entries {
+        if let Some(runtime) = &seat.and_then(|seat| runtime_of(world, seat)) {
             let actor = ActorKey::from(scope.to_string());
             // 押せる範囲（選択肢かアンカー）があるか——箱のアンカーの強調もここで外す。
             match runtime.try_borrow().map(|rt| rt.hit_active(&actor)) {

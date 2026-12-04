@@ -138,7 +138,13 @@ fn report_stages_without_frame_time_logs_an_error_and_sends_nothing() {
     let (seriko, presenter) = stage_fixture(None);
     let mut ledger = BalloonStatusLedger::default();
     let ((), events) = log_capture_kit::capture(|| {
-        report_stages(&presenter, &seriko.world, &mut ledger, &[0]);
+        report_stages(
+            &presenter,
+            &seriko.world,
+            GhostSeatId::FIRST,
+            &mut ledger,
+            &[0],
+        );
     });
     let errors = events
         .iter()
@@ -157,7 +163,13 @@ fn report_stages_without_frame_time_logs_an_error_and_sends_nothing() {
 fn report_stages_with_frame_time_sends_the_hidden_balloon() {
     let (seriko, presenter) = stage_fixture(Some(dola::TimePoint::from_ticks(1)));
     let mut ledger = BalloonStatusLedger::default();
-    report_stages(&presenter, &seriko.world, &mut ledger, &[0]);
+    report_stages(
+        &presenter,
+        &seriko.world,
+        GhostSeatId::FIRST,
+        &mut ledger,
+        &[0],
+    );
     assert_eq!(
         ledger.last_stage.iter().collect::<Vec<_>>(),
         vec![(&0, &(false, 0, 0))]

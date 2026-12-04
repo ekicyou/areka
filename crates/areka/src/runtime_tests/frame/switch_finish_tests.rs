@@ -227,7 +227,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
 
 /// 1 フレームぶん差し替えの相を回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, &mut rig.world)).1
+    capture(|| run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world)).1
 }
 
 /// scope の置き換えの返信を送る（drain が `ReplaceTarget` を適用した結果の代わり）。

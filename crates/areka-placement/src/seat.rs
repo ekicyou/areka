@@ -187,10 +187,59 @@ pub fn in_seat_map<T: 'static>(world: &World, seat: GhostSeatId) -> Option<&T> {
     world.get_non_send::<GhostSeatMap<T>>()?.get(seat)
 }
 
+/// 席の表の席の値を書き換える口（表か席の値が無ければ `None`）。
+pub fn in_seat_map_mut<T: 'static>(world: &mut World, seat: GhostSeatId) -> Option<&mut T> {
+    world
+        .get_non_send_mut::<GhostSeatMap<T>>()?
+        .into_inner()
+        .get_mut(seat)
+}
+
+/// 席の表から席の値を取り出す（席は表から外れる）。
+pub fn take_from_seat_map<T: 'static>(world: &mut World, seat: GhostSeatId) -> Option<T> {
+    world.get_non_send_mut::<GhostSeatMap<T>>()?.remove(seat)
+}
+
+/// 席の表に値の在る席（識別子の順＝起きた順）。
+pub fn seats_in_map<T: 'static>(world: &World) -> Vec<GhostSeatId> {
+    world
+        .get_non_send::<GhostSeatMap<T>>()
+        .map(|map| map.iter().map(|(seat, _)| seat).collect())
+        .unwrap_or_default()
+}
+
 /// 席の表から席を消す（[`GhostSeatForgetters`] へ登録する消し方）。
 pub fn forget_in_seat_map<T: 'static>(world: &mut World, seat: GhostSeatId) {
     if let Some(mut map) = world.get_non_send_mut::<GhostSeatMap<T>>() {
         map.remove(seat);
+    }
+}
+
+/// テストの World の最初の席（[`GhostSeatId::FIRST`]）の席の表の値を読み書きする口。
+#[cfg(any(test, feature = "test-support"))]
+pub trait SeatMapForTest {
+    fn put_first_seat_map<T: 'static>(&mut self, value: T);
+    fn first_seat_map<T: 'static>(&self) -> Option<&T>;
+    fn first_seat_map_mut<T: 'static>(&mut self) -> Option<&mut T>;
+    fn take_first_seat_map<T: 'static>(&mut self) -> Option<T>;
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl SeatMapForTest for World {
+    fn put_first_seat_map<T: 'static>(&mut self, value: T) {
+        put_in_seat_map(self, GhostSeatId::FIRST, value);
+    }
+
+    fn first_seat_map<T: 'static>(&self) -> Option<&T> {
+        in_seat_map(self, GhostSeatId::FIRST)
+    }
+
+    fn first_seat_map_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        in_seat_map_mut(self, GhostSeatId::FIRST)
+    }
+
+    fn take_first_seat_map<T: 'static>(&mut self) -> Option<T> {
+        take_from_seat_map(self, GhostSeatId::FIRST)
     }
 }
 

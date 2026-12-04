@@ -60,7 +60,13 @@ fn empty_slot_in_the_phase_keeps_the_ledger() {
     let mut presenter = EmoPresenter::new();
     attach_balloon(&mut presenter, 0);
     let mut ledger = BalloonStatusLedger::default();
-    report_stages(&presenter, &world, &mut ledger, &[0]);
+    report_stages(
+        &presenter,
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut ledger,
+        &[0],
+    );
     assert!(last_stage(&ledger).is_empty());
 }
 
@@ -83,7 +89,11 @@ fn phase_sends_the_stage_even_while_the_runtime_is_busy() {
     let runtime = std::rc::Rc::clone(wiring.runtime());
 
     let held = runtime.borrow_mut();
-    run_status_report_phase(&mut wiring, &world);
+    run_status_report_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &world,
+    );
     drop(held);
     assert_eq!(
         *last_stage(&wiring.balloon_status),
@@ -97,6 +107,12 @@ fn unattached_scope_is_not_noted() {
     let world = world_with_seriko();
     let presenter = EmoPresenter::new();
     let mut ledger = BalloonStatusLedger::default();
-    report_stages(&presenter, &world, &mut ledger, &[0, 1]);
+    report_stages(
+        &presenter,
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut ledger,
+        &[0, 1],
+    );
     assert!(last_stage(&ledger).is_empty());
 }

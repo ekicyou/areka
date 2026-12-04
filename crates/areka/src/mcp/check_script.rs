@@ -18,7 +18,7 @@ use tracing::debug;
 use super::check_script_judge::diagnose;
 use super::dump_surface::{Job, Step, start};
 use super::resolve::ActiveGhost;
-use areka_placement::seat::only_seat;
+use areka_placement::seat::{in_seat_map, only_seat};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
@@ -38,7 +38,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 /// `Some` を返すのは 1 度だけなので、そこで台本を取り出す。
 fn answer(world: &World, script: &mut String) -> Option<Step> {
     // 表示の結線が無い＝窓の無いゴースト。surface とバルーンは診ない。
-    let facts = match world.get_non_send::<RuntimeWiring>() {
+    let facts = match only_seat(world).and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat)) {
         None => None,
         Some(wiring) if !wiring.attached() => return None,
         Some(wiring) => {

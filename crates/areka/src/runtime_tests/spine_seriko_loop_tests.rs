@@ -450,7 +450,11 @@ fn spine_dpi_change_during_live_seriko_loop_keeps_loop_progressing() {
 
     // ── ここでシェル窓の DPI が変わる（モニタ跨ぎ・表示スケール変更の決定論的代替） ──
     let new_dpi = bump_char_window_dpi(&mut harness, 0);
-    run_dpi_phase(&mut harness.wiring, &mut harness.world);
+    run_dpi_phase(
+        &mut harness.wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     let k_after = shell_applied_scale(&harness, 0);
     assert_ne!(
         k_after, k_before,

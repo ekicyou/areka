@@ -13,6 +13,7 @@
 
 use super::test_support::set;
 use super::*;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_seriko::BindResolver;
 
 /// 在る面の集合（読み直したシェルの代わり）。
@@ -115,14 +116,14 @@ fn snapshot_keeps_only_the_shown_scopes() {
 fn hand_over_without_wiring_warns_and_drops_the_carry() {
     let mut world = World::new();
     let ((), events) = log_capture_kit::capture(|| {
-        hand_over(&mut world, Some(ShellCarry::default()));
+        hand_over(&mut world, None, Some(ShellCarry::default()));
     });
     let warned = events
         .iter()
         .filter(|e| e.field_str("event") == Some("reload_shell_carry_unavailable"))
         .count();
     assert_eq!(warned, 1, "{events:?}");
-    assert!(!world.contains_non_send::<RuntimeWiring>());
+    assert!(!world.first_seat_map::<RuntimeWiring>().is_some());
 }
 
 /// 置き場にゴーストが居なければ「出し直す」の記録を出さず、`reload_shell_replay_unavailable` の

@@ -15,7 +15,7 @@ use tracing::{debug, error};
 
 use super::{RuntimeWiring, balloon_target};
 use areka_placement::face_windowposition::apply_face_windowposition;
-use areka_placement::seat::only_seat;
+use areka_placement::seat::GhostSeatId;
 
 /// 書き手を呼んだ契機（記録の欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,7 @@ pub(super) enum FaceCause {
 /// モデルにし、(5) 面の番号を覚える。束が無い scope は `error!` で何もしない。
 pub(super) fn select_balloon_face(
     wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
     world: &mut World,
     scope: u32,
     face: u32,
@@ -60,14 +61,12 @@ pub(super) fn select_balloon_face(
         }
     }
     let model = definition.model;
-    if let Some(seat) = only_seat(world) {
-        apply_face_windowposition(
-            world,
-            seat,
-            scope as usize,
-            (model.windowposition(), model.windowposition_raw().clone()),
-        );
-    }
+    apply_face_windowposition(
+        world,
+        seat,
+        scope as usize,
+        (model.windowposition(), model.windowposition_raw().clone()),
+    );
     wiring.balloon_models.insert(scope, model);
     debug!(
         scope,
@@ -80,12 +79,17 @@ pub(super) fn select_balloon_face(
 
 /// drain がこのフレームで `ShowSurface` を適用した target のうち、balloon の target で presenter の
 /// 今の面が覚えた面と違う scope だけ書き手を通す（動く絵のコマは面の番号が同じなので通さない）。
-pub(super) fn after_drain(wiring: &mut RuntimeWiring, world: &mut World, shown: &[TargetId]) {
+pub(super) fn after_drain(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+    shown: &[TargetId],
+) {
     let changed = changed_faces(shown, &wiring.balloon_faces, |target| {
         wiring.presenter.current_surface_id(target)
     });
     for (scope, face) in changed {
-        select_balloon_face(wiring, world, scope, face, FaceCause::FaceChange);
+        select_balloon_face(wiring, seat, world, scope, face, FaceCause::FaceChange);
     }
 }
 

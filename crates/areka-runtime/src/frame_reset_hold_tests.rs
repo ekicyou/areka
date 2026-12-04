@@ -70,14 +70,24 @@ fn boot_with_early_reset() -> Run {
         .expect("送出は成功する");
 
     let round1_logs = capture_logs(|| {
-        run_move_drain_with(&wiring, &SettledSource::new(), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &SettledSource::new(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
     });
 
     harness.advance_frame();
     let real = PerTargetSizes::new([(0, Some(REAL[0])), (1, Some(REAL[1]))]);
     let shown = SettledSource::new().shown(0, REAL[0]).shown(1, REAL[1]);
     harness.run_resnap(&real);
-    run_move_drain_with(&wiring, &shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     let before_finalize = [0, 1].map(|s| pos_of(&harness.world, harness.char_window(s)));
     let finalize_logs = capture_logs(|| harness.run_chain_finalize(&real));
 
@@ -191,7 +201,14 @@ fn events<'a>(logs: &'a [String], event: &str) -> Vec<&'a String> {
 }
 
 fn drain(harness: &mut FrameHarness, wiring: &RuntimeWiring, shown: &SettledSource) -> Vec<String> {
-    capture_logs(|| run_move_drain_with(wiring, shown, &mut harness.world))
+    capture_logs(|| {
+        run_move_drain_with(
+            wiring,
+            shown,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        )
+    })
 }
 
 /// 表示の決まっていない窓への預かった移動は、後の並べ直しで捨てられ、並べ直しは預かられる。相方が
@@ -462,7 +479,11 @@ fn talk_round(
     wiring: &mut RuntimeWiring,
     shown: &SettledSource,
 ) -> Vec<String> {
-    run_balloon_visibility_phase(wiring, &mut harness.world);
+    run_balloon_visibility_phase(
+        wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     drain(harness, wiring, shown)
 }
 

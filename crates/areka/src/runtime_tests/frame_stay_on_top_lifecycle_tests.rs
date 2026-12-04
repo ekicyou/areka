@@ -8,6 +8,7 @@
 //! シェルとバルーンの切り替えは `frame/switch_stay_on_top_tests.rs` が固定する。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -48,7 +49,7 @@ fn running_a_on() -> SwitchRig {
     {
         let mut wiring = rig
             .world
-            .get_non_send_mut::<RuntimeWiring>()
+            .first_seat_map_mut::<RuntimeWiring>()
             .expect("A の結線状態が据わっている");
         *on_mut(window_state_mut(&mut wiring)) = true;
         let (members, _) = parse_zorder_tokens(&["0", "1"]).expect("0,1 は読める");
@@ -62,7 +63,7 @@ fn running_a_on() -> SwitchRig {
 
 /// 今の結線状態の（常に手前か, 台本の組の数）。結線状態が無ければ `None`。
 fn state(rig: &SwitchRig) -> Option<(bool, usize)> {
-    rig.world.get_non_send::<RuntimeWiring>().map(|wiring| {
+    rig.world.first_seat_map::<RuntimeWiring>().map(|wiring| {
         let tags = zorder_ledger(wiring)
             .groups()
             .iter()

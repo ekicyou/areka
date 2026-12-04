@@ -151,7 +151,7 @@ pub(crate) fn answer_char_cursor(
             return Spot::SeeThrough;
         }
         let (x, y) = (i64::from(ask.client.0), i64::from(ask.client.1));
-        match resolve_hit_owned(world, scope, x, y).region {
+        match resolve_hit_owned(world, window, scope, x, y).region {
             Some(r) => Spot::Region(r),
             None => Spot::Plain,
         }

@@ -7,6 +7,7 @@
 //! 判定は集めてから 1 回。
 
 use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use areka_placement::seat::SeatMapForTest as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -59,7 +60,7 @@ fn rig(label: &str) -> Rig {
         &mut world,
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
     );
-    world.insert_non_send(areka_runtime::frame::shared_test_support::wiring().1);
+    world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
     register(&mut world);
     let ghost = std::path::absolute(root.ghost_dir("A"))
         .unwrap()

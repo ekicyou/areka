@@ -99,6 +99,7 @@ impl Rig {
             &self.presenter,
             &self.runtime,
             &mut self.world,
+            GhostSeatId::FIRST,
             &self.scopes,
             now,
             signals.to_vec(),

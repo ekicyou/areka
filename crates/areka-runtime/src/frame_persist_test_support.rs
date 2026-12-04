@@ -10,6 +10,7 @@
 //!   絵が出て中央を保って付け替えるとき、の 3 つの計算を通らずに緑になる。
 //! - 記憶から戻した窓を本番の起動と同じ順で立てる口 [`boot_remembered`]。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -226,7 +227,7 @@ pub fn spawn_shown(
         ),
     );
     give_fake_handles(world, &gw);
-    resnap_with(shown, world);
+    resnap_with(shown, GhostSeatId::FIRST, world);
     gw
 }
 
@@ -247,7 +248,7 @@ pub fn boot_remembered(
             ghost_windows.set_remembered_adjacency(scope, mark);
         }
     }
-    resnap_with(shown, world);
+    resnap_with(shown, GhostSeatId::FIRST, world);
     gw
 }
 

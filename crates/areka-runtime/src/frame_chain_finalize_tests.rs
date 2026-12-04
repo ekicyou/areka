@@ -53,7 +53,7 @@ fn finalize_closes_the_gap_by_moving_the_follower_only() {
     );
     let y1_before = pos_of(&world, char1).map(|p| p.y);
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char0).map(|p| p.x),
@@ -91,7 +91,7 @@ fn finalize_does_not_touch_window_sizes() {
     let (mut world, gw) = resnap_world();
     let char1 = gw.char_window(1).unwrap();
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         size_of(&world, char1),
@@ -111,12 +111,12 @@ fn finalize_runs_only_once_even_if_sizes_change_again() {
     let (mut world, gw) = resnap_world();
     let char1 = gw.char_window(1).unwrap();
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     let after_first = pos_of(&world, char1);
     assert_eq!(after_first.map(|p| p.x), Some(1205), "一度目は動く");
 
     // 二度目: 同じ入力でも動かない（べき等以前に駆動自体がない）。
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     assert_eq!(pos_of(&world, char1), after_first, "二度目は駆動しない");
 
     // 確定後に scope0 の窓を別寸へ変えても連鎖は解き直されない。
@@ -128,6 +128,7 @@ fn finalize_runs_only_once_even_if_sizes_change_again() {
     let moved_origin_x = pos_of(&world, gw.char_window(0).unwrap()).map(|p| p.x);
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]),
+        GhostSeatId::FIRST,
         &mut world,
     );
     assert_eq!(
@@ -155,6 +156,7 @@ fn finalize_defers_while_any_scope_has_not_shown_yet() {
 
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]),
+        GhostSeatId::FIRST,
         &mut world,
     );
 
@@ -165,7 +167,7 @@ fn finalize_defers_while_any_scope_has_not_shown_yet() {
     );
 
     // 表示が成立したら確定する。
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
         Some(1205),
@@ -183,6 +185,7 @@ fn finalize_defers_until_resnap_has_landed() {
     // scope0 の実表示寸だけが窓の寸（434x687）と食い違う状態。
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]),
+        GhostSeatId::FIRST,
         &mut world,
     );
 
@@ -207,7 +210,7 @@ fn finalize_does_not_pull_back_an_explicitly_moved_scope() {
     areka_placement::follow::move_window_to(&mut world, char1, 800, 1087);
     assert_eq!(pos_of(&world, char1), Some(Point { x: 800, y: 1087 }));
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
@@ -241,7 +244,7 @@ fn finalize_does_not_pull_back_a_scope_moved_onto_its_default_position() {
     apply_move(&mut world, 1, &["--base=me", "--X=0", "--Y=0"]);
     assert_eq!(pos_of(&world, char1), before, "前提: 既定の位置のまま");
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1),
@@ -278,7 +281,7 @@ fn finalize_does_not_pull_back_a_scope_followed_by_a_sticky_move() {
         "前提: x は既定のまま縦にだけ連れ動く"
     );
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
@@ -331,7 +334,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
 
     let waiting = capture_logs(|| {
         for _ in 0..frames {
-            finalize_chain_once_with(&unshown, &mut world);
+            finalize_chain_once_with(&unshown, GhostSeatId::FIRST, &mut world);
         }
     });
     assert_eq!(
@@ -353,7 +356,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
     // 表示が揃った寸で 2 巡回す。確定は 1 回だけで、2 巡目は駆動しない。
     let settled = capture_logs(|| {
         for _ in 0..2 {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         }
     });
     let count = |needle: &str| settled.iter().filter(|l| l.contains(needle)).count();
@@ -386,7 +389,7 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
     // しきい値の手前まで: 無音。
     let quiet = capture_logs(|| {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
     });
     assert!(
@@ -398,7 +401,7 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
     // しきい値の到達以降を大きく超えて回しても、診断は 1 行だけ。
     let logs = capture_logs(|| {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES * 2) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
     });
     let warns = lines_of_level(&logs, "WARN");
@@ -437,12 +440,12 @@ fn finalize_within_the_bounded_wait_emits_no_diagnostic() {
     let logs = capture_logs(|| {
         // しきい値の手前まで待たされてから寸が揃う（＝遅い起動）。
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
-        finalize_chain_once_with(&settled_sizes(), &mut world);
+        finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         // 確定後は何フレーム回しても駆動しない。停滞の診断へ転じないことの確認。
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES * 2) {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         }
     });
 
@@ -481,7 +484,7 @@ fn partner_flips_to_right_of_body_on_left_edge() {
     assert_eq!(body_before.x, PRIMARY.left, "前提: 本体は主の画面の左端");
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&shown(), &mut world)
+        finalize_chain_once_with(&shown(), GhostSeatId::FIRST, &mut world)
     })
     .1;
     assert!(
@@ -534,7 +537,7 @@ fn save_at_finalize_writes_clamped_partner_position() {
     store.wire(&mut world);
     let gw = spawn_shown(&mut world, &placements(), &shown());
 
-    finalize_chain_once_with(&shown(), &mut world);
+    finalize_chain_once_with(&shown(), GhostSeatId::FIRST, &mut world);
 
     let partner = pos_of(&world, gw.char_window(1).unwrap()).unwrap();
     assert_eq!(

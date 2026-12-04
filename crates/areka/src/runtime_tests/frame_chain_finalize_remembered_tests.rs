@@ -49,7 +49,7 @@ fn boot_from(
 ) -> (usize, Vec<String>) {
     seat_remembered_pair(world, placements, mark, shown);
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(shown, world)
+        finalize_chain_once_with(shown, areka_placement::seat::GhostSeatId::FIRST, world)
     })
     .1;
     assert!(

@@ -478,7 +478,13 @@ impl SpineHarness {
     /// 2 scope の全部が装着された）・ERROR 0 件（装着失敗・log-first）。
     #[track_caller]
     fn attach_all(&mut self) {
-        let logs = capture_logs(|| run_attach_phase(&mut self.wiring, &mut self.world));
+        let logs = capture_logs(|| {
+            run_attach_phase(
+                &mut self.wiring,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut self.world,
+            )
+        });
         assert!(
             logs.iter()
                 .any(|l| l.contains("planned=2") && l.contains("attached=2")),

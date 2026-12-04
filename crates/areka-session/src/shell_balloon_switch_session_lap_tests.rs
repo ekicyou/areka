@@ -8,6 +8,7 @@
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
 use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -315,7 +316,9 @@ fn script_shell_switch_round_trips_with_raise_event() {
 /// 今の見え方（キャラ窓ごとの装着の子・窓寸・シェルの表示）。
 pub(super) fn look_of(rig: &SwitchRig, windows: &GhostWindows) -> Look {
     let world = &rig.world;
-    let presenter = world.get_non_send::<RuntimeWiring>().map(|w| w.presenter());
+    let presenter = world
+        .first_seat_map::<RuntimeWiring>()
+        .map(|w| w.presenter());
     let mut look = Look::default();
     for scope in windows.scopes() {
         let window = windows.char_window(scope).unwrap();

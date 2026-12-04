@@ -69,7 +69,7 @@ fn change_scale_and_realign(world: &mut World, num: i32, den: i32) {
     let before = snapshot_char_rects(world, areka_placement::seat::GhostSeatId::FIRST);
     let shown = rescale_keeping_bottom_center(world, num, den);
     arm_chain_realign(world, areka_placement::seat::GhostSeatId::FIRST, before);
-    realign_chain_once_with_source(&shown, world);
+    realign_chain_once_with_source(&shown, GhostSeatId::FIRST, world);
 }
 
 /// `kero.defaultx,36` を記憶なしで起こすと、並べ終えた時点の保存は印 `left` を書き、
@@ -81,7 +81,7 @@ fn the_defaultx_gap_is_saved_as_left_and_survives_100_to_200() {
     let store = PersistStore::fake();
     store.wire(&mut world);
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         left_gap(&world, 0, 1),
         36,
@@ -111,7 +111,7 @@ fn the_defaultx_gap_is_saved_as_left_and_survives_100_to_200() {
 fn a_remembered_defaultx_gap_pair_rejoins_after_200_to_100() {
     let shown = sizes(&SPAWN[..2]);
     let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     {
         let mut gw = world.first_seat_windows_mut();
         assert!(gw.clear_default_char_pos(0));
@@ -134,7 +134,7 @@ fn a_remembered_side_edge_scope_is_not_the_base_of_the_next_scope() {
     let mut world = spawn_resolved(&[("kero.seriko.alignmenttodesktop", "right")], &shown, 3);
     assert!(world.first_seat_windows_mut().clear_default_char_pos(1));
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(x_of(&world, 1), WA.right - 278, "辺のスコープは辺のまま");
     assert_eq!(left_gap(&world, 0, 2), 0, "scope 2 の基準は本体");
@@ -153,7 +153,7 @@ fn a_boot_script_side_edge_scope_is_not_the_base_of_the_next_scope() {
     ));
     assert_eq!(x_of(&world, 1), WA.left, "前提: 台本が左の辺へ動かした");
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(x_of(&world, 1), WA.left, "辺のスコープは辺のまま");
     assert_eq!(left_gap(&world, 0, 2), 0, "scope 2 の基準は本体");
@@ -164,7 +164,7 @@ fn a_boot_script_side_edge_scope_is_not_the_base_of_the_next_scope() {
 fn realign_skips_a_side_edge_scope_as_the_chain_base() {
     let shown = sizes(&SPAWN);
     let mut world = spawn_resolved(&[("kero.seriko.alignmenttodesktop", "right")], &shown, 3);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     assert_eq!(left_gap(&world, 0, 2), 0, "前提: scope 2 は本体の左に付く");
 
     change_scale_and_realign(&mut world, 1, 2);
@@ -188,7 +188,7 @@ fn realign_skips_a_boot_script_side_edge_scope_as_the_chain_base() {
         1,
         &AlignmentWord::Anchor(Anchor::Left)
     ));
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     assert_eq!(left_gap(&world, 0, 2), 0, "前提: scope 2 は本体の左に付く");
 
     change_scale_and_realign(&mut world, 1, 2);
@@ -268,7 +268,7 @@ fn a_descript_side_edge_scope_realigned_by_the_boot_script_is_not_the_chain_base
         }
         let x1 = x_of(&world, 1);
 
-        finalize_chain_once_with(&shown, &mut world);
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
         assert_eq!(x_of(&world, 1), x1, "{what}: 鎖の外の窓は動かさない");
         (what, left_gap(&world, 0, 2))
@@ -306,7 +306,7 @@ fn attach_to_edge_and_rescale(
     let (key, word, scopes, edge, attached, right_edge) = row;
     let shown = sizes(&SPAWN[..scopes]);
     let mut world = spawn_resolved(&[(key, word)], &shown, scopes);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     let x = beside_edge(&world, row);
     put_x(&mut world, attached, x);
     placed(&mut world);
@@ -325,7 +325,7 @@ fn attach_to_edge_and_rescale(
         before,
     );
     after_arm(&mut world);
-    realign_chain_once_with_source(&shown, &mut world);
+    realign_chain_once_with_source(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         x_of(&world, edge),
@@ -441,7 +441,7 @@ fn a_main_window_aligned_to_a_side_edge_by_the_boot_script_leaves_the_chain() {
     assert_eq!(x_of(&world, 0), WA.right - 500, "前提: 本体は右の辺");
     let x1 = x_of(&world, 1);
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(x_of(&world, 0), WA.right - 500, "本体は辺のまま");
     assert_eq!(x_of(&world, 1), x1, "次のスコープは鎖の頭で、動かさない");
@@ -454,7 +454,7 @@ fn a_lower_scope_attached_to_a_side_edge_scope_is_not_moved() {
     let row: EdgeRow = ("kero.seriko.alignmenttodesktop", "right", 2, 1, 0, true);
     let shown = sizes(&SPAWN[..2]);
     let mut world = spawn_resolved(&[(row.0, row.1)], &shown, 2);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     let x = beside_edge(&world, row);
     put_x(&mut world, 0, x);
 
@@ -467,7 +467,7 @@ fn a_lower_scope_attached_to_a_side_edge_scope_is_not_moved() {
         areka_placement::seat::GhostSeatId::FIRST,
         before,
     );
-    realign_chain_once_with_source(&shown, &mut world);
+    realign_chain_once_with_source(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         (x_of(&world, 0), x_of(&world, 1)),
@@ -495,7 +495,7 @@ fn every_world_path_keeps_the_defaultx_gap() {
         let mut world = spawn_resolved(&shell, &shown, 2);
         let store = PersistStore::fake();
         store.wire(&mut world);
-        finalize_chain_once_with(&shown, &mut world);
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
         let booted = left_gap(&world, 0, 1);
         let mark = store
             .load()
@@ -513,7 +513,7 @@ fn every_world_path_keeps_the_defaultx_gap() {
             assert!(gw.clear_default_char_pos(1));
             gw.set_remembered_adjacency(1, Some(AdjacencyMark::Left));
         }
-        finalize_chain_once_with(&shown, &mut world);
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
         let remembered = left_gap(&world, 0, 1);
 
         (default_x, booted, mark, realigned, remembered)
@@ -546,7 +546,7 @@ fn a_missing_middle_scope_is_not_logged_as_a_skipped_side_edge_scope() {
         gw.set_remembered_adjacency(2, Some(AdjacencyMark::Left));
     }
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&shown, &mut world)
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world)
     })
     .1;
     assert_eq!(left_gap(&world, 0, 2), 0, "scope 2 は本体の左に付く");

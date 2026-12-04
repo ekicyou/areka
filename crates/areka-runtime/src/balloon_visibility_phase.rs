@@ -43,7 +43,7 @@ use wintf::ecs::world::tick_wake;
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
-use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::super::frame::{RuntimeWiring, resolve_frame_now};
@@ -73,7 +73,11 @@ use super::{
 /// `RuntimeWiring` を world から取り出した状態（`frame_system` の内側）で呼ぶ。装着が未了で
 /// `wiring.balloon_models` が空なら対象 scope がゼロ件となり、信号の取り出しだけを行って
 /// 何も発行しない。panic しない。
-pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+pub fn run_balloon_visibility_phase(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     // 文字層ランタイムは `Rc` を複製して受け取り、wiring の分解より前に借用を解く。
     let runtime = Rc::clone(wiring.runtime());
     let RuntimeWiring {
@@ -104,7 +108,7 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
         .count() as u64;
     let lifecycle = take_due(lifecycle_held, arrived, frame_now);
     let observations = collect_observations(
-        presenter, &runtime, world, &scopes, frame_now, lifecycle, state,
+        presenter, &runtime, world, seat, &scopes, frame_now, lifecycle, state,
     );
 
     // 外因の遷移は `decide` が `prev_visible` を上書きする**前**に読む（モジュール doc の ⑶）。
@@ -138,7 +142,7 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
 
     emit_visibility_logs(&decision.logs, &issued.not_shown);
     // 知らせは隠す発行を済ませた後に送る。
-    notify_timeout(world, only_seat(world), decision.timeout_notice);
+    notify_timeout(world, seat, decision.timeout_notice);
     clear_hover_residency(world, &hidden);
 }
 
@@ -234,10 +238,12 @@ fn drain_lifecycle(
 ///
 /// 観測が取れない軸は `None` として運ぶ——判断中核がそれを「エッジなし」「抑止なし」へ写す。
 /// ここで既定値へ潰すと、観測できないことが判断の根拠に化ける。
+#[allow(clippy::too_many_arguments)]
 fn collect_observations(
     presenter: &EmoPresenter,
     runtime: &Rc<RefCell<TextLayerRuntime>>,
     world: &mut World,
+    seat: GhostSeatId,
     scopes: &[u32],
     frame_now: Option<TimePoint>,
     lifecycle: Vec<TalkLifecycleSignal>,
@@ -268,7 +274,6 @@ fn collect_observations(
         .filter(|(_, (showing, _))| *showing)
         .map(|(&scope, _)| scope)
         .collect();
-    let seat = presenter_seat(presenter, world, scopes);
     let dragging =
         observe_dragging(world, seat) || observe_shell_dragging(world, seat, &box_scopes);
     let hover_wiring = observe_hover_wiring(world, state);
@@ -455,20 +460,9 @@ fn combine_hover(window: Option<bool>, on_box: bool) -> Option<bool> {
     if on_box { Some(true) } else { window }
 }
 
-/// この相の表示層が描く窓の席（窓の印から引く）。表示の確立した窓が無い・印が無ければ `None`。
-// shortcut: 表示の確立前は席が引けず印のある窓のドラッグを数えない。結線が席を持ったらその席を受ける形に替える
-fn presenter_seat(presenter: &EmoPresenter, world: &World, scopes: &[u32]) -> Option<GhostSeatId> {
-    scopes
-        .iter()
-        .flat_map(|&scope| [balloon_target(scope), shell_target(scope)])
-        .filter_map(|target| presenter.text_slot_view(target))
-        .find_map(|view| world.get::<GhostWindowMarker>(view.window()))
-        .map(|marker| marker.seat)
-}
-
-/// 窓の席が `seat` か（席の印の無い窓は `None` の席として比べる）。
-fn in_seat(owner: Option<&GhostWindowMarker>, seat: Option<GhostSeatId>) -> bool {
-    owner.map(|o| o.seat) == seat
+/// 窓の席が `seat` か（席の印の無い窓はどの席の窓でもない）。
+fn in_seat(owner: Option<&GhostWindowMarker>, seat: GhostSeatId) -> bool {
+    owner.is_some_and(|o| o.seat == seat)
 }
 
 /// 席 `seat` のいずれかのバルーン窓がドラッグ中か。
@@ -476,7 +470,7 @@ fn in_seat(owner: Option<&GhostWindowMarker>, seat: Option<GhostSeatId>) -> bool
 /// `WindowDragging` はドラッグの全期間に載る窓 entity のマーカーで、バルーンではドラッグ対象が
 /// 窓 entity そのものゆえ `BalloonWindowMarker` との連言で判定できる。借用や不在の資源を経由
 /// しないため「観測できない」状態を持たない。
-fn observe_dragging(world: &mut World, seat: Option<GhostSeatId>) -> bool {
+fn observe_dragging(world: &mut World, seat: GhostSeatId) -> bool {
     world
         .query_filtered::<Option<&GhostWindowMarker>, (With<BalloonWindowMarker>, With<WindowDragging>)>()
         .iter(world)
@@ -488,11 +482,7 @@ fn observe_dragging(world: &mut World, seat: Option<GhostSeatId>) -> bool {
 /// バルーン窓のドラッグと同じく待ちを止める。箱に文字が出ていない scope のシェルの窓は数えない。
 /// 標識は [`observe_dragging`] と同じ `WindowDragging` を、
 /// シェルの窓の `CharWindowMarker` との連言で読む。
-fn observe_shell_dragging(
-    world: &mut World,
-    seat: Option<GhostSeatId>,
-    box_scopes: &[u32],
-) -> bool {
+fn observe_shell_dragging(world: &mut World, seat: GhostSeatId, box_scopes: &[u32]) -> bool {
     !box_scopes.is_empty()
         && world
             .query_filtered::<(&CharWindowMarker, Option<&GhostWindowMarker>), With<WindowDragging>>()
@@ -797,11 +787,11 @@ fn emit_visibility_logs(logs: &[VisibilityLogEvent], not_shown: &[u32]) {
 /// ここが持つ分岐は「送出端があるか」と「送れたか」だけで、送るかどうかは判断と kanade が
 /// 決める。ゴーストの切替は置き場と可視性の状態（ゴーストごとの結線）を一緒に入れ替えるので、
 /// 前のゴーストのトークの番号は新しいゴーストへ届かない。
-fn notify_timeout(world: &World, seat: Option<GhostSeatId>, notice: Option<TalkId>) {
+fn notify_timeout(world: &World, seat: GhostSeatId, notice: Option<TalkId>) {
     let Some(talk_id) = notice else {
         return;
     };
-    let Some(kanade) = seat.and_then(|seat| (SessionHooks::of(world).kanade)(world, seat)) else {
+    let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
         warn!(
             event = "balloon_timeout_notice_failed",
             reason = "no_ghost",

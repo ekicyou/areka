@@ -26,9 +26,9 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
 use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, PointerState};
 
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::seat_windows::seat_window_entities;
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
 use throttle::{MouseMoveThrottle, plan_mouse_move};
@@ -324,11 +324,10 @@ impl MouseWiring {
 /// ゴーストの起動に成功するごとに本体が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
 ///
 /// kanade Sender クローンで `MouseWiring`（NonSend・`RegionSource::Presenter`）を World へ挿入する。
-/// `RuntimeWiring` 挿入（`wire_runtime` の `insert_non_send`）と同型・self-gating＝窓 spawn と挿入の順序に
-/// 依存しない（click-through 登録と同型）。
+/// self-gating＝窓 spawn と挿入の順序に依存しない（click-through 登録と同型）。
 ///
-/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。boot 成功時は
-/// `RuntimeWiring` 挿入済みゆえ presenter 経由の region 解決が成立する（万一 presenter 不在でも
+/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
+/// 窓の席の `RuntimeWiring`（`put_session` が席の表へ据える）の presenter で解く（席に結線が無ければ
 /// `resolve_region` が region None へ正常縮退する）。
 pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>) {
     world.insert_non_send(MouseWiring::new(sender, RegionSource::Presenter));
@@ -400,15 +399,23 @@ pub fn char_scope(world: &World, entity: Entity) -> Option<u32> {
 ///
 /// 返り値には `region` に加えて配信空間の座標 [`HitRegion::surface_point`] が載る。
 /// 呼び手はこれを `MouseInput{x,y}` へ載せ、throttle へは受領した client px を渡す。
-fn resolve_hit_owned(world: &World, scope: u32, x: i64, y: i64) -> HitRegion {
+fn resolve_hit_owned(world: &World, window: Entity, scope: u32, x: i64, y: i64) -> HitRegion {
     let wiring = world
         .get_non_send::<MouseWiring>()
         .expect("MouseWiring は呼び手が存在確認済み（self-gating）");
-    // 共有借用同士（&MouseWiring と &RuntimeWiring）ゆえ両立する。presenter は RuntimeWiring 不在で None。
-    let presenter = world
-        .get_non_send::<RuntimeWiring>()
-        .map(RuntimeWiring::presenter);
+    // 共有借用同士（&MouseWiring と &RuntimeWiring）ゆえ両立する。presenter は窓の席の RuntimeWiring 不在で None。
+    let presenter = window_runtime_wiring(world, window).map(RuntimeWiring::presenter);
     wiring.resolve_region(world, presenter, scope, x, y)
+}
+
+/// 窓の席（席の印が無ければ `None`）。
+pub(crate) fn window_seat(world: &World, window: Entity) -> Option<GhostSeatId> {
+    world.get::<GhostWindowMarker>(window).map(|m| m.seat)
+}
+
+/// 窓の席の毎フレームの結線（窓に席の印が無い・席に結線が無ければ `None`）。
+pub(crate) fn window_runtime_wiring(world: &World, window: Entity) -> Option<&RuntimeWiring> {
+    in_seat_map::<RuntimeWiring>(world, window_seat(world, window)?)
 }
 
 /// キャラ窓のポインタ移動ハンドラ（Bubble のみ処理）。
@@ -448,7 +455,7 @@ pub fn on_char_pointer_moved(
     let y = state.client_point.y as i64;
 
     // presenter 借用を解いて解決結果を owned で取り出してから &mut MouseWiring を取る。
-    let hit = resolve_hit_owned(world, scope, x, y);
+    let hit = resolve_hit_owned(world, entity, scope, x, y);
     let mut wiring = world
         .get_non_send_mut::<MouseWiring>()
         .expect("MouseWiring は直上で存在確認済み");
@@ -537,7 +544,7 @@ pub fn on_char_pointer_pressed(
     let x = state.client_point.x as i64;
     let y = state.client_point.y as i64;
 
-    let hit = resolve_hit_owned(world, scope, x, y);
+    let hit = resolve_hit_owned(world, entity, scope, x, y);
     let mut wiring = world
         .get_non_send_mut::<MouseWiring>()
         .expect("MouseWiring は直上で存在確認済み");

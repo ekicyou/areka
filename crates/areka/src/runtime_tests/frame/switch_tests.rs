@@ -115,7 +115,14 @@ fn rig(kind: SkinKind) -> Rig {
 
 /// 1 フレームぶん差し替えの相を回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, &mut rig.world)).1
+    capture(|| {
+        run_switch_phase(
+            &mut rig.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut rig.world,
+        )
+    })
+    .1
 }
 
 fn reply(rig: &mut Rig, gap: TalkGap) {

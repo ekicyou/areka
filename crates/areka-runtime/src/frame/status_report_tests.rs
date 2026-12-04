@@ -99,6 +99,11 @@ fn collect_of_nothing_visible_is_empty() {
 fn missing_slot_resource_sends_nothing() {
     let world = World::new();
     let mut ledger = BalloonStatusLedger::default();
-    report_observed(&world, &mut ledger, &[obs(0, Some(true), Some(0))]);
+    report_observed(
+        &world,
+        GhostSeatId::FIRST,
+        &mut ledger,
+        &[obs(0, Some(true), Some(0))],
+    );
     assert!(ledger.last_sent.is_empty());
 }

@@ -68,10 +68,10 @@ pub(crate) fn on_balloon_pointer_pressed(
     let y = state.client_point.y as f32;
 
     // RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
-    else {
+    let Some((seat, runtime)) = crate::window_seat(world, entity).and_then(|seat| {
+        let wiring = areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat)?;
+        Some((seat, Rc::clone(wiring.runtime())))
+    }) else {
         tracing::debug!(
             event = "choice_pressed_no_runtime",
             scope,
@@ -142,7 +142,8 @@ pub(crate) fn on_balloon_pointer_pressed(
 
     // 利用者の中断。選択を確定した押下とその続きは中断にしない。
     // 当たった範囲がアンカーでも `selected_now` は真（種類を問わず「選択で使った」押下）。
-    let accepted = super::user_break::on_left_press(world, scope, state.double_click, selected_now);
+    let accepted =
+        super::user_break::on_left_press(world, seat, scope, state.double_click, selected_now);
     selected_now || accepted
 }
 

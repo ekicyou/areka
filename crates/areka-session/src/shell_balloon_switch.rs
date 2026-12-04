@@ -28,6 +28,7 @@ use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, only_seat, seat_current};
+use areka_placement::seat::in_seat_map;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
     SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
@@ -351,7 +352,10 @@ impl SwitchContext {
             missing("seat_current");
             return None;
         };
-        if world.get_non_send::<RuntimeWiring>().is_none() {
+        if seat
+            .and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat))
+            .is_none()
+        {
             missing("wiring");
             return None;
         }

@@ -175,7 +175,7 @@ pub fn on_char_pointer_released(
         };
         match judge_release(note, left, inside) {
             ReleaseVerdict::Click { second_of_double } => {
-                let hit = resolve_hit_owned(world, scope, x, y);
+                let hit = resolve_hit_owned(world, entity, scope, x, y);
                 let (sx, sy) = hit.surface_point;
                 let input = MouseInput {
                     scope,

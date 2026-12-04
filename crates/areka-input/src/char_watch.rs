@@ -26,7 +26,6 @@ use super::shell_box_handler::box_place;
 use super::wheel::{WheelAccum, WheelPlan, WheelRotation, plan_wheel};
 use super::{MouseWiring, char_scope, resolve_hit_owned};
 use areka_placement::spawn::CharWindowMarker;
-use areka_runtime::frame::RuntimeWiring;
 
 /// 窓の外へ出たときに捨てる押下の控え（左は捕捉で持ち主が残るので含めない）。
 const UNCAPTURED_BUTTONS: [ClickButton; 4] = [
@@ -151,9 +150,6 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
     }
 
     // 5. 上に居る窓: 動いた・初めて見た・ホイールが回ったときだけ当たり判定を解く。
-    let runtime = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()));
     let mut rotations: HashMap<Entity, (u32, WheelRotation)> = HashMap::new();
     let hovers = wiring_mut(world).hover.clone();
     for o in overs {
@@ -162,7 +158,7 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
         if !moved && o.wheel == 0 {
             continue;
         }
-        let hit = resolve_hit_owned(world, o.scope, o.client.0, o.client.1);
+        let hit = resolve_hit_owned(world, o.window, o.scope, o.client.0, o.client.1);
         // 透けた所は同じ持ち主で当たり判定「無し」として扱う。
         let region = if o.transparent { None } else { hit.region };
         let mut wiring = wiring_mut(world);
@@ -187,6 +183,7 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
         }
         // 隠れた行のある箱の上の回転は箱の送りに使い、`OnMouseWheel` へ積まない。
         // 透けた所の判断より前（箱の文字の上は絵が透けていても箱の上）。
+        let runtime = super::window_runtime_wiring(world, o.window).map(|w| Rc::clone(w.runtime()));
         if runtime
             .as_ref()
             .is_some_and(|rt| wheel_box(rt, o.scope, o.client, o.wheel, &mut read_lines))

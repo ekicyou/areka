@@ -154,7 +154,7 @@ fn resnap_reads_shell_targets_only_and_ignores_balloon_geometry() {
     // shell=434×700（scope0 の初期寸 434×687 と異なる＝駆動される）／
     // balloon=223×158（fixture の balloon 実寸・変異したらこちらが char へ写る）。
     let fake = FakeSizes::new((434, 700), (223, 158));
-    resnap_with(&fake, &mut world);
+    resnap_with(&fake, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         size_of(&world, char0),
@@ -187,7 +187,7 @@ fn resnap_queries_shell_targets_only() {
     let (mut world, _gw) = resnap_world();
 
     let fake = FakeSizes::new((434, 700), (223, 158));
-    resnap_with(&fake, &mut world);
+    resnap_with(&fake, GhostSeatId::FIRST, &mut world);
 
     let mut queried = fake.queried.borrow().clone();
     queried.sort_unstable();
@@ -216,7 +216,7 @@ fn resnap_shell_targets_is_noop_with_unattached_presenter() {
     let pos_before = pos_of(&world, char0);
 
     let presenter = EmoPresenter::new();
-    resnap_shell_targets(&presenter, &mut world);
+    resnap_shell_targets(&presenter, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         size_of(&world, char0),
         size_before,
@@ -229,7 +229,7 @@ fn resnap_shell_targets_is_noop_with_unattached_presenter() {
     );
 
     let mut empty = World::new();
-    resnap_shell_targets(&presenter, &mut empty);
+    resnap_shell_targets(&presenter, GhostSeatId::FIRST, &mut empty);
 }
 
 // ── 同寸の繰り返しのべき等（回帰檻） ──────────────────────
@@ -326,7 +326,7 @@ fn a_move_in_the_same_frame_as_a_grow_clamp_uses_the_clamped_rect() {
     let sizes = PerTargetSizes::new([(0, Some((434, 900))), (1, Some(SPAWN_SIZE_1))]);
     harness.run_resnap(&sizes);
     // 前提: 窓はどれも最初の面を表示済み（位置の指令を預からない）。
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut harness.world);
     harness.run_chain_finalize(&sizes);
 
     let clamped = Point {

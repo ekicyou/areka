@@ -32,7 +32,12 @@ fn a_script_reset_sends_nothing_to_kanade() {
         .expect("送出は成功する");
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        run_move_drain_with(&wiring, &all_shown, &mut harness.world)
+        run_move_drain_with(
+            &wiring,
+            &all_shown,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        )
     })
     .1;
 

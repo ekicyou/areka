@@ -31,7 +31,7 @@ fn seeded(
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(scopes);
     tx.send(set_directive(tokens)).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     (world, ledger, tx, rx)
 }
 
@@ -63,7 +63,7 @@ fn absent_scope_still_yields_the_declared_order_among_existing_windows() {
 
     // scope 1 の窓が現れた。
     spawn_scopes(&mut world, &[0, 1]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         chain_members(&world),
@@ -141,7 +141,7 @@ fn destroyed_scope_leaves_the_chain_without_dragging_others_with_it() {
     let gone = balloon_of(&world, 1);
     world.despawn(gone);
 
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         chain_members(&world),
@@ -181,7 +181,7 @@ fn a_stale_registry_entry_is_skipped_while_its_living_siblings_are_kept() {
     world.despawn(dead);
     world.insert_first_seat_windows(registry);
 
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         chain_members(&world),
@@ -201,7 +201,7 @@ fn no_group_means_no_receiver_while_one_group_creates_it() {
     let (tx, rx) = directive_channel();
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert!(
         !receiver_exists(&world),
         "既定状態で受け口が作られた（適用系が仕事を得てしまう・要件 6.1）"
@@ -210,7 +210,7 @@ fn no_group_means_no_receiver_while_one_group_creates_it() {
 
     // グループ 1 本。
     tx.send(set_directive(&["1", "0"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         chain_members(&world).map(|m| m.len()),
         Some(4),
@@ -233,7 +233,7 @@ fn publishing_happens_only_when_the_content_actually_differs() {
 
     // 適用系が印を倒した後の状態を作る。
     clear_dirty(&mut world);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         dirty(&world),
         Some(false),
@@ -242,7 +242,7 @@ fn publishing_happens_only_when_the_content_actually_differs() {
 
     // 窓が現れた＝内容が動いた巡。
     spawn_scopes(&mut world, &[0, 1]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         dirty(&world),
         Some(true),
@@ -266,7 +266,7 @@ fn an_unnamed_scope_appearing_and_leaving_is_detected_too() {
 
     // 誰も指定していない scope 2 の窓が現れた。
     spawn_scopes(&mut world, &[0, 1, 2]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         dirty(&world),
@@ -289,7 +289,7 @@ fn an_unnamed_scope_appearing_and_leaving_is_detected_too() {
     // 去るときも同じ門で検出される。
     clear_dirty(&mut world);
     spawn_scopes(&mut world, &[0, 1]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         dirty(&world),
@@ -322,7 +322,7 @@ fn resetting_every_group_returns_the_plan_to_the_default_state() {
     clear_dirty(&mut world);
 
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert!(
         ledger.groups().is_empty(),
@@ -345,7 +345,7 @@ fn resetting_every_group_returns_the_plan_to_the_default_state() {
 
     // 解除後も相は静かなまま——同じ既定状態を毎巡公開し直さない。
     clear_dirty(&mut world);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         dirty(&world),
         Some(false),
@@ -358,11 +358,11 @@ fn resetting_every_group_returns_the_plan_to_the_default_state() {
 fn a_group_can_be_declared_again_after_a_reset() {
     let (mut world, mut ledger, tx, rx) = seeded(&[0, 1], &["1", "0"]);
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     // 解除前と同じスコープを、今度は逆順で。
     tx.send(set_directive(&["0", "1"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         ledger.groups().len(),
@@ -397,7 +397,8 @@ fn absent_elements_are_recorded_and_complete_groups_are_not() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0]);
     tx.send(set_directive(&["1", "0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
 
     let absent = lines_with(&logs, "[zorder-chain] absent");
     assert_eq!(
@@ -426,7 +427,9 @@ fn absent_elements_are_recorded_and_complete_groups_are_not() {
     let mut ledger2 = ZOrderGroupLedger::default();
     let mut world2 = world_with_scopes(&[9]);
     tx2.send(set_directive(&["1", "0"])).unwrap();
-    let logs2 = capture_logs(|| run_zorder_drain_phase(&rx2, &mut ledger2, &mut world2));
+    let logs2 = capture_logs(|| {
+        run_zorder_drain_phase(&rx2, &mut ledger2, GhostSeatId::FIRST, &mut world2)
+    });
 
     assert_eq!(
         lines_with(&logs2, "[zorder-chain] absent").len(),
@@ -439,7 +442,9 @@ fn absent_elements_are_recorded_and_complete_groups_are_not() {
     let mut ledger3 = ZOrderGroupLedger::default();
     let mut world3 = world_with_scopes(&[0, 1]);
     tx3.send(set_directive(&["1", "0"])).unwrap();
-    let logs3 = capture_logs(|| run_zorder_drain_phase(&rx3, &mut ledger3, &mut world3));
+    let logs3 = capture_logs(|| {
+        run_zorder_drain_phase(&rx3, &mut ledger3, GhostSeatId::FIRST, &mut world3)
+    });
     assert!(
         lines_with(&logs3, "[zorder-chain] absent").is_empty(),
         "全ての窓が在るのに不在が記録された: {logs3:?}"
@@ -455,7 +460,8 @@ fn unnamed_scopes_never_appear_in_the_absence_record() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1, 2]);
     tx.send(set_directive(&["1", "0"])).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert!(
         lines_with(&logs, "[zorder-chain] absent").is_empty(),
         "下ごしらえの前提が崩れている（宣言は全て揃っているはず）: {logs:?}"
@@ -464,7 +470,7 @@ fn unnamed_scopes_never_appear_in_the_absence_record() {
     // 誰も指定していない scope 2 が去る——後方参加は宣言ではないので不在に数えない。
     let unnamed_gone = capture_logs(|| {
         spawn_scopes(&mut world, &[0, 1]);
-        run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+        run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     });
     assert!(
         lines_with(&unnamed_gone, "[zorder-chain] absent").is_empty(),
@@ -474,7 +480,7 @@ fn unnamed_scopes_never_appear_in_the_absence_record() {
     // 対照——**宣言した** scope 1 が去れば報される（記録の経路そのものは生きている）。
     let named_gone = capture_logs(|| {
         spawn_scopes(&mut world, &[0]);
-        run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+        run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     });
     assert_eq!(
         lines_with(&named_gone, "[zorder-chain] absent").len(),
@@ -495,14 +501,16 @@ fn the_same_absence_is_not_repeated_but_a_changed_one_is_reported_again() {
     let mut world = world_with_scopes(&[9]);
     tx.send(set_directive(&["1", "0"])).unwrap();
 
-    let first = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let first =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         lines_with(&first, "[zorder-chain] absent").len(),
         4,
         "初回の不在が報告されていない: {first:?}"
     );
 
-    let second = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let second =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert!(
         lines_with(&second, "[zorder-chain] absent").is_empty(),
         "同じ不在が毎巡繰り返し報告されている（本物の変化が埋まる）: {second:?}"
@@ -510,7 +518,8 @@ fn the_same_absence_is_not_repeated_but_a_changed_one_is_reported_again() {
 
     // scope 0 の窓が現れた＝不在の中身が動いた（まだ scope 1 は欠けたまま）。
     spawn_scopes(&mut world, &[9, 0]);
-    let third = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let third =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         lines_with(&third, "[zorder-chain] absent").len(),
         2,
@@ -536,7 +545,8 @@ fn a_group_that_became_complete_is_reported_again_when_it_breaks_again() {
     tx.send(set_directive(&["1", "0"])).unwrap();
 
     // ⑴ 不完全（scope 1 の窓がまだ無い）。
-    let broken = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let broken =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         lines_with(&broken, "[zorder-chain] absent").len(),
         2,
@@ -545,7 +555,8 @@ fn a_group_that_became_complete_is_reported_again_when_it_breaks_again() {
 
     // ⑵ 完全（scope 1 の窓が現れた）。控えが空になる巡である。
     spawn_scopes(&mut world, &[0, 1]);
-    let complete = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let complete =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert!(
         lines_with(&complete, "[zorder-chain] absent").is_empty(),
         "窓が揃った巡に不在が報告された: {complete:?}"
@@ -558,7 +569,8 @@ fn a_group_that_became_complete_is_reported_again_when_it_breaks_again() {
 
     // ⑶ また不完全（scope 1 の窓が消えた）。控えが組み直されていれば再び報される。
     spawn_scopes(&mut world, &[0]);
-    let broken_again = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let broken_again =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         lines_with(&broken_again, "[zorder-chain] absent").len(),
         2,

@@ -86,7 +86,7 @@ impl Harness {
 
     /// 相を 1 フレーム回す。
     fn frame(&mut self, world: &mut World) {
-        run_balloon_visibility_phase(&mut self.wiring, world);
+        run_balloon_visibility_phase(&mut self.wiring, GhostSeatId::FIRST, world);
     }
 }
 
@@ -208,28 +208,41 @@ fn scope_without_present_target_is_skipped_and_logged_once() {
 fn dragging_requires_both_balloon_window_and_drag_marker() {
     let mut world = World::new();
     assert!(
-        !observe_dragging(&mut world, None),
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
         "標識が無ければ成立しない"
     );
 
-    let balloon = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let balloon = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            GhostWindowMarker {
+                seat: GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     assert!(
-        !observe_dragging(&mut world, None),
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
         "バルーン窓だけではドラッグ中ではない"
     );
 
     let other = world.spawn(WindowDragging).id();
     assert!(
-        !observe_dragging(&mut world, None),
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
         "バルーン窓でない窓のドラッグは対象外"
     );
 
     world.entity_mut(balloon).insert(WindowDragging);
-    assert!(observe_dragging(&mut world, None), "両方揃えば成立する");
+    assert!(
+        observe_dragging(&mut world, GhostSeatId::FIRST),
+        "両方揃えば成立する"
+    );
 
     world.entity_mut(balloon).remove::<WindowDragging>();
     world.despawn(other);
-    assert!(!observe_dragging(&mut world, None), "ドラッグ終了で戻る");
+    assert!(
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
+        "ドラッグ終了で戻る"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -401,6 +414,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -411,6 +425,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -439,6 +454,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -479,6 +495,7 @@ fn glyphs_are_not_observed_without_injected_time() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0],
         None,
         Vec::new(),
@@ -503,6 +520,7 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(0)),
             Vec::new(),
@@ -512,6 +530,7 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(0)),
             Vec::new(),
@@ -552,6 +571,7 @@ fn pointer_residency_is_observed_per_scope() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0, 1],
         Some(at_ms(0)),
         Vec::new(),

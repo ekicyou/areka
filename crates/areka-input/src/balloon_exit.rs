@@ -12,7 +12,6 @@ use wintf::ecs::pointer::PointerLeave;
 
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::balloon_hover::BalloonHover;
-use areka_runtime::frame::RuntimeWiring;
 
 use super::{BalloonWiring, apply_hover, hover_action};
 
@@ -46,12 +45,14 @@ pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
     // 非バルーン窓（marker 不在）・所有窓不在の leave は無視する。
     // 複数 entity が同一バルーン窓へ写る場合は scope で dedup（1 scope につき高々 1 回処理）。
     let mut scopes: Vec<usize> = Vec::new();
+    let mut windows: Vec<Entity> = Vec::new();
     for e in leaving {
         if let Some(win) = find_owner_window(world, e)
             && let Some(scope) = world.get::<BalloonWindowMarker>(win).map(|m| m.scope)
             && !scopes.contains(&scope)
         {
             scopes.push(scope);
+            windows.push(win);
         }
     }
     if scopes.is_empty() {
@@ -76,20 +77,18 @@ pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
         }
     }
 
-    // runtime は単一グローバル資源ゆえ 1 度 clone して全 scope で共有する。
-    // RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
-    else {
-        tracing::debug!(
-            event = "choice_leave_no_runtime",
-            "RuntimeWiring 不在（boot 前／失敗）: バルーン離脱 hover 解除を no-op 縮退"
-        );
-        return;
-    };
-
-    for scope in scopes {
+    for (scope, window) in scopes.into_iter().zip(windows) {
+        // 窓の席の RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
+        let Some(runtime) =
+            crate::window_runtime_wiring(world, window).map(|w| Rc::clone(w.runtime()))
+        else {
+            tracing::debug!(
+                event = "choice_leave_no_runtime",
+                scope,
+                "RuntimeWiring 不在（boot 前／失敗）: バルーン離脱 hover 解除を no-op 縮退"
+            );
+            continue;
+        };
         let actor = ActorKey::from(scope.to_string());
 
         let last_injected = world

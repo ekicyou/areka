@@ -60,7 +60,11 @@ fn shows_after_attach(carry: impl FnOnce(&BootAssets) -> Option<ShellCarry>) -> 
     );
     wiring.shell_carry = carry;
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(wiring.attached(), "前提: ゲート成立で attach が走る");
     assert!(wiring.shell_carry.is_none(), "控えは 1 度で使い切る");
     // 置き場のゴーストが持つ送り手を落とすとアクターの受信端が切れて終わる。

@@ -7,6 +7,7 @@
 //!
 //! 最後は本物のシェルを装着したゴースト（実 GPU・x64 だけ）で、無い surface に診断が出ること。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -200,7 +201,7 @@ fn real_unit_answers_two_scripts_without_running_them() {
     rig.boot("A");
     // 窓を作らない土台では装着が起きず、預けた答えが届かない。表示の結線を外して窓の無いゴーストとして
     // 答えさせる（`shell_balloon_switch_tests.rs` と同じ外し方・判断の事実は前半のテストが固定する）。
-    let unwired = rig.world.remove_non_send::<RuntimeWiring>().is_some();
+    let unwired = rig.world.take_first_seat_map::<RuntimeWiring>().is_some();
     let (tx, rx) = mpsc::channel();
     crate::mcp::install(&mut rig.world, rx);
     let steady = rig.wait_steady();
@@ -265,7 +266,7 @@ fn attached_shell_reports_one_missing_surface() {
     let mut gpu = GpuRig::new(r"\0\s[0]\e", 96);
     let attached = gpu.frames_until(100, |world| {
         world
-            .get_non_send::<RuntimeWiring>()
+            .first_seat_map::<RuntimeWiring>()
             .is_some_and(RuntimeWiring::attached)
     });
     let args = Args {

@@ -10,7 +10,6 @@ use wintf::ecs::pointer::{Phase, PointerState};
 
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::balloon_hover::BalloonHover;
-use areka_runtime::frame::RuntimeWiring;
 
 use super::{BalloonWiring, apply_hover, hit_choice_row, hover_action};
 
@@ -62,9 +61,7 @@ pub(crate) fn on_balloon_pointer_moved(
     let y = state.client_point.y as f32;
 
     // RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
+    let Some(runtime) = crate::window_runtime_wiring(world, entity).map(|w| Rc::clone(w.runtime()))
     else {
         tracing::debug!(
             event = "choice_moved_no_runtime",

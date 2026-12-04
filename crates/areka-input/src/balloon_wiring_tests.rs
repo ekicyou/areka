@@ -2,6 +2,7 @@ use super::test_support::{
     headless_runtime_wiring, runtime_with_active_choice, spawn_balloon_leave_child,
 };
 use super::*;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
@@ -201,7 +202,7 @@ fn registered_leave_system_runs_in_input_schedule_and_clears_balloon_hover() {
     // バルーン所有 leave（scope 0）＋表示中 choice の実 runtime。
     spawn_balloon_leave_child(&mut world, 0);
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
 
     // wire で持ち物を挿入、続けて leave system 登録。
     wire_balloon_choice(&mut world);

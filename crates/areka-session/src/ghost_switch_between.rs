@@ -58,7 +58,7 @@ pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
 /// 切替先が既定なら致命、そうでなければ既定へ戻す。
 fn boot_target(world: &mut World, plan: BootPlan) {
     if boot_into(world, plan.closed, plan.ghost, plan.origin) {
-        areka_runtime::shell_carry::hand_over(world, plan.carry);
+        areka_runtime::shell_carry::hand_over(world, super::only_seat(world), plan.carry);
         set_stage(world, WelcomeAttempt::Target);
     } else if same_folder_name(&plan.folder, DEFAULT_GHOST_FOLDER) {
         fatal(

@@ -62,8 +62,8 @@ pub(super) fn visibility_lines(
         .collect()
 }
 
-/// [`super::notify_timeout`] へそのまま渡す（本体のテストが使う）。
+/// [`super::notify_timeout`] へ最初の席の知らせとして渡す（本体のテストが使う）。
 #[cfg(feature = "test-support")]
 pub fn notify_timeout(world: &World, notice: Option<areka_sakura::TalkId>) {
-    super::notify_timeout(world, areka_placement::seat::only_seat(world), notice)
+    super::notify_timeout(world, areka_placement::seat::GhostSeatId::FIRST, notice)
 }

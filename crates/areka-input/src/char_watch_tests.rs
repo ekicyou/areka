@@ -7,6 +7,7 @@ use super::super::{MouseWiring, on_char_pointer_moved};
 use super::char_watch;
 use crate::balloon::test_support::{capture_logs, empty_runtime, headless_runtime_wiring};
 use areka_kanade::{ClickButton, HoverEdge, KanadeMsg, MouseEventKind, MouseInput};
+use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::hit_region::HitRegion;
 use bevy_ecs::hierarchy::ChildOf;
@@ -72,7 +73,15 @@ impl Rig {
     fn window(&mut self, scope: usize) -> (Entity, Entity) {
         let win = self
             .world
-            .spawn((Window::default(), CharWindowMarker { scope }))
+            .spawn((
+                Window::default(),
+                (
+                    CharWindowMarker { scope },
+                    areka_placement::spawn::GhostWindowMarker {
+                        seat: areka_placement::seat::GhostSeatId::FIRST,
+                    },
+                ),
+            ))
             .id();
         let child = self.world.spawn(ChildOf(win)).id();
         (win, child)
@@ -289,7 +298,7 @@ fn wheel_with_a_runtime_borrow_failure_is_recorded_and_sent_as_mouse_wheel() {
     let mut r = rig();
     let runtime = empty_runtime();
     r.world
-        .insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+        .put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let (_win, child) = r.window(0);
     r.point(child, 10, 5);
     r.run();
@@ -428,7 +437,15 @@ fn hover_is_not_throttled_by_the_move_throttle() {
 fn no_wiring_is_a_no_op() {
     let mut world = World::new();
     let win = world
-        .spawn((Window::default(), CharWindowMarker { scope: 0 }))
+        .spawn((
+            Window::default(),
+            (
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+        ))
         .id();
     world.entity_mut(win).insert(PointerState::default());
     char_watch(&mut world);

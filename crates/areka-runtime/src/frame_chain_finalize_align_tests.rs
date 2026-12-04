@@ -113,7 +113,7 @@ fn boot_finalize_keeps_the_defaultx_gap() {
         "前提: resolver は 36 の隙間を空ける"
     );
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         x_of(&world, 1),
@@ -134,7 +134,7 @@ fn boot_finalize_leaves_side_edge_scopes_on_their_edge() {
             "前提: resolver は {word} の辺に置く"
         );
 
-        finalize_chain_once_with(&shown, &mut world);
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
         assert_eq!(
             x_of(&world, 1),
@@ -162,7 +162,7 @@ fn boot_finalize_leaves_a_free_scope_with_x_in_place() {
         "前提: resolver は左上から 100"
     );
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(x_of(&world, 1), WA.left + 100, "x を書いた Free は動かない");
 }
@@ -175,7 +175,7 @@ fn boot_finalize_skips_side_edge_scopes_as_the_chain_base() {
     let mut world = spawn_resolved(&[("kero.seriko.alignmenttodesktop", "right")], &shown, 3);
     let x2_before = x_of(&world, 2);
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     let x0 = x_of(&world, 0);
     assert_eq!(x_of(&world, 1), WA.right - 278, "辺のスコープは辺のまま");
@@ -201,7 +201,7 @@ fn boot_finalize_skips_a_side_edge_scope_for_a_remembered_next_scope() {
     let x2_before = x_of(&world, 2);
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&shown, &mut world)
+        finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world)
     })
     .1;
 
@@ -232,7 +232,7 @@ fn boot_finalize_corrects_a_real_width_change_with_the_gap() {
     let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
     let x1_before = x_of(&world, 1);
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     let x0 = x_of(&world, 0);
     assert_eq!(

@@ -3,6 +3,7 @@
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
 use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -451,7 +452,7 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
 /// 新しい結線が読み直しの前の面の控えを持つか（`RuntimeWiring` が無ければ `None`）。
 fn carry_handed_over(rig: &SwitchRig) -> Option<bool> {
     rig.world
-        .get_non_send::<areka_runtime::frame::RuntimeWiring>()
+        .first_seat_map::<areka_runtime::frame::RuntimeWiring>()
         .map(|w| w.shell_carry.is_some())
 }
 

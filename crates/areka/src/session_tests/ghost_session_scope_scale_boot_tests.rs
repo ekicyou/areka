@@ -3,6 +3,7 @@
 //! 起動の後に毎フレームの配線（`RuntimeWiring`）の表へ手で書き、MCP の `get_property`（受け口から汲む）と
 //! ゴーストの道（本番の `\![get,property]` の受け口 `PropGetCueSink` が kanade へ頼む返し）の答えを見る。実の窓・実の画面は使わない。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::sync::mpsc::{self, Sender};
 
@@ -52,7 +53,7 @@ fn booted_rig(a: FakeShiori) -> (SwitchRig, Sender<ToolRequest>) {
 fn write_scope0(rig: &SwitchRig, num: u32, dpi: u16) {
     let table = rig
         .world
-        .get_non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
         .expect("毎フレームの配線がある")
         .scope_scale_table();
     table.set(0, TargetWindow::Shell, applied(num, 96, Some(dpi)));

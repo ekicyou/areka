@@ -15,6 +15,7 @@
 // 反復回数のみによる有界化は 1 つも用いない。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
@@ -88,10 +89,10 @@ fn boot_wiring(
 /// 相を個別に呼ばないのが要点である——相順の性質を見たい檻が相を自分で並べたら、檻は自分の
 /// 並べ方を検査するだけになる。
 fn advance_frame(world: &mut World, wiring: RuntimeWiring) -> RuntimeWiring {
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
     frame_system(world);
     world
-        .remove_non_send::<RuntimeWiring>()
+        .take_first_seat_map::<RuntimeWiring>()
         .expect("frame_system は取り出した結線資源を必ず戻す")
 }
 

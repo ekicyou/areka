@@ -138,6 +138,7 @@ fn collection_settles_the_box_hover_before_observing() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(0)),
             Vec::new(),
@@ -158,6 +159,7 @@ fn collection_settles_the_box_hover_before_observing() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0],
         Some(at_ms(0)),
         Vec::new(),
@@ -194,6 +196,7 @@ fn shell_window_drag_without_box_text_is_not_dragging() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0],
         Some(at_ms(0)),
         Vec::new(),
@@ -223,24 +226,37 @@ fn hover_is_over_the_window_or_over_a_shown_box() {
 #[test]
 fn shell_window_drag_counts_for_scopes_with_box_text() {
     let mut world = World::new();
-    let shell0 = world.spawn(CharWindowMarker { scope: 0 }).id();
-    world.spawn((CharWindowMarker { scope: 1 }, WindowDragging));
+    let shell0 = world
+        .spawn((
+            CharWindowMarker { scope: 0 },
+            GhostWindowMarker {
+                seat: GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    world.spawn((
+        CharWindowMarker { scope: 1 },
+        GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        },
+        WindowDragging,
+    ));
 
     assert!(
-        !observe_shell_dragging(&mut world, None, &[0]),
+        !observe_shell_dragging(&mut world, GhostSeatId::FIRST, &[0]),
         "scope 0 のシェルの窓はドラッグしていない"
     );
     assert!(
-        observe_shell_dragging(&mut world, None, &[1]),
+        observe_shell_dragging(&mut world, GhostSeatId::FIRST, &[1]),
         "箱に文字の出ている scope 1 のシェルの窓をドラッグ中"
     );
     assert!(
-        !observe_shell_dragging(&mut world, None, &[]),
+        !observe_shell_dragging(&mut world, GhostSeatId::FIRST, &[]),
         "箱に文字の出ている scope が無ければ数えない"
     );
 
     world.entity_mut(shell0).insert(WindowDragging);
-    assert!(observe_shell_dragging(&mut world, None, &[0]));
+    assert!(observe_shell_dragging(&mut world, GhostSeatId::FIRST, &[0]));
 }
 
 /// 窓の scope の上限を越えるシェルの窓は、`as u32` で 0 へ切り捨てられて scope 0 のドラッグに
@@ -253,11 +269,15 @@ fn a_dragged_shell_window_past_the_scope_limit_does_not_hold_scope_zero() {
         CharWindowMarker {
             scope: 1usize << 32,
         },
+        GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        },
         WindowDragging,
     ));
 
-    let (dragging, counts) =
-        log_capture_kit::count_levels(|| observe_shell_dragging(&mut world, None, &[0]));
+    let (dragging, counts) = log_capture_kit::count_levels(|| {
+        observe_shell_dragging(&mut world, GhostSeatId::FIRST, &[0])
+    });
     assert!(!dragging, "上限越えの窓のドラッグで scope 0 の抑止が立った");
     assert_eq!(
         counts,

@@ -37,7 +37,11 @@ fn resolved_lines(logs: &[String]) -> Vec<&String> {
 #[test]
 fn close_windows_for_restart_forgets_window_set_resources() {
     let (mut world, _gw) = resnap_world();
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(
+        &settled_sizes(),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     world.put_first_seat_state(ChainFinalizeStall {
         deferrals: 599,
         reported: false,
@@ -89,7 +93,11 @@ fn close_windows_for_restart_forgets_window_set_resources() {
 fn next_window_set_finalizes_once_like_first_boot() {
     let (mut world, gw) = resnap_world();
     let first = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&settled_sizes(), &mut world)
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
     })
     .1;
     let first_x = pos_of(&world, gw.char_window(1).unwrap()).map(|p| p.x);
@@ -100,8 +108,16 @@ fn next_window_set_finalizes_once_like_first_boot() {
     let spawned_x = pos_of(&world, char1).map(|p| p.x);
     let second = capture_lines(LineFormat::LevelTargetFields, || {
         // 2 回呼ぶ: 1 回目で確定し、2 回目は一度きりで駆動しない。
-        finalize_chain_once_with(&settled_sizes(), &mut world);
-        finalize_chain_once_with(&settled_sizes(), &mut world);
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
     })
     .1;
 
@@ -149,7 +165,11 @@ fn no_window_frames_after_close_are_not_counted() {
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(
+                &settled_sizes(),
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -180,7 +200,11 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     // 窓なしの巡（起こし直しで窓を外した直後）。
     let no_window = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(
+                &settled_sizes(),
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -192,7 +216,11 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let unshown = PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]);
     let partner_unshown = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&unshown, &mut world);
+            finalize_chain_once_with(
+                &unshown,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -203,17 +231,29 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let not_landed = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
     let before_threshold = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&not_landed, &mut world);
+            finalize_chain_once_with(
+                &not_landed,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
     let at_threshold = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&not_landed, &mut world)
+        finalize_chain_once_with(
+            &not_landed,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
     })
     .1;
     let after_threshold = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&not_landed, &mut world);
+            finalize_chain_once_with(
+                &not_landed,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;

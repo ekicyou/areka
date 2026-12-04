@@ -295,6 +295,8 @@ pub struct RuntimeOutcome {
     pub sources: Option<CueSinkSources>,
     /// 起動で読んだゴーストの合成の色空間（シェル・バルーンの切り替えはこの値で作り直す・不成立時は既定）。
     pub compose_mode: ComposeMode,
+    /// 毎フレームの相の結線（不成立時 `None`）。席を据える所が席の識別子で席の表へ入れる。
+    pub wiring: Option<RuntimeWiring>,
 }
 
 /// `wire_runtime` の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
@@ -418,7 +420,8 @@ const _: fn() = || {
 ///    引数 `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（ここでは channel を
 ///    作らない・受信端は呼び手が席のセッションに持たせる）。
 /// 6. [`RuntimeWiring`] を組み、shell 設定由来の重なりの基底を据えてから（`zorder_descript`＝
-///    placement の準備が読んだ `seriko.zorder` の値）NonSend 挿入（毎フレームの相の
+///    placement の準備が読んだ `seriko.zorder` の値）`RuntimeOutcome::wiring` で返す（席を据える所が
+///    席の表 `GhostSeatMap<RuntimeWiring>` へ入れる・毎フレームの相の
 ///    `Update` への登録は [`register_frame_system`] が `ghost_session::register_systems` から
 ///    プロセスに 1 回行う・self-gating）。成立時
 ///    `info!`「wire 成立」マーカーを発火（実 fixture の smoke テストがこの存在を assert する）。
@@ -451,6 +454,7 @@ pub fn wire_runtime(
             seriko_sink: None,
             sources: None,
             compose_mode: ComposeMode::default(),
+            wiring: None,
         }
     }
 
@@ -630,14 +634,13 @@ pub fn wire_runtime(
         wiring_assets,
     );
     wiring.swap_slot = std::sync::Arc::downgrade(&swap_slot);
-    // shell 設定（`seriko.zorder`）由来の基底を、World へ載せる前に据える。ここはまだこの結線状態で走る
+    // shell 設定（`seriko.zorder`）由来の基底を、席の表へ載せる前に据える。ここはまだこの結線状態で走る
     // 最初の `Update` の手前であり、取り出しの相も 1 度も走っていない——ゆえに基底は**タグの実行を待たずに**
     // 最初の維持の巡から効く。解釈できない値は理由とともに記録され、グループを 1 本も
     // 載せずに起動が続く（この呼出は失敗を返さない）。
     wiring.seed_zorder_descript_base(zorder_descript);
     // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
     wiring.attach_window_state_rx(window_state_rx);
-    world.insert_non_send(wiring);
 
     // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko
     // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が
@@ -660,6 +663,7 @@ pub fn wire_runtime(
         seriko_sink: Some(session_sink),
         sources: Some(sources),
         compose_mode,
+        wiring: Some(wiring),
     }
 }
 

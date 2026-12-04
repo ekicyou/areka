@@ -79,7 +79,16 @@ fn rig() -> (
 
 /// 書き手を 1 回呼び、文字の層が受け取った上向きの矢印の絵の有無を返す。
 fn select(wiring: &mut RuntimeWiring, world: &mut World, face: u32, cause: FaceCause) -> Vec<bool> {
-    let ((), events) = capture(|| select_balloon_face(wiring, world, 0, face, cause));
+    let ((), events) = capture(|| {
+        select_balloon_face(
+            wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            world,
+            0,
+            face,
+            cause,
+        )
+    });
     markers_up(&events)
 }
 
@@ -139,8 +148,16 @@ fn face_0_2_0_replaces_the_definition_and_markers_and_forgets_manual() {
 fn face_switch_hands_the_inline_marker_of_the_face() {
     let (_permit, mut world, mut wiring, _) = rig();
     let inline = |wiring: &mut RuntimeWiring, world: &mut World, face| {
-        let ((), events) =
-            capture(|| select_balloon_face(wiring, world, 0, face, FaceCause::FaceChange));
+        let ((), events) = capture(|| {
+            select_balloon_face(
+                wiring,
+                areka_placement::seat::GhostSeatId::FIRST,
+                world,
+                0,
+                face,
+                FaceCause::FaceChange,
+            )
+        });
         events
             .iter()
             .filter(|e| e.message().contains(INLINE_MARKER_MESSAGE))
@@ -174,8 +191,16 @@ fn a_scope_without_definitions_logs_one_error_and_changes_nothing() {
     let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
     let mut world = World::new();
 
-    let logs =
-        capture_logs(|| select_balloon_face(&mut wiring, &mut world, 0, 2, FaceCause::FaceChange));
+    let logs = capture_logs(|| {
+        select_balloon_face(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+            0,
+            2,
+            FaceCause::FaceChange,
+        )
+    });
 
     assert_eq!(count_level(&logs, "ERROR"), 1, "{logs:?}");
     assert_eq!(logs.len(), 1, "error 以外の行が出ている: {logs:?}");
@@ -212,7 +237,12 @@ fn after_drain_without_presenter_face_changes_nothing() {
     let mut world = World::new();
     let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
     wiring.balloon_faces.insert(0, 0);
-    after_drain(&mut wiring, &mut world, &[balloon_target(0)]);
+    after_drain(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+        &[balloon_target(0)],
+    );
     assert_eq!(wiring.balloon_faces[&0], 0);
     assert!(wiring.balloon_models.is_empty());
 }

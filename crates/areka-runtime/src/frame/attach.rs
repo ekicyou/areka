@@ -16,7 +16,7 @@ use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::descript_window_keys::fallback_candidates;
-use areka_placement::seat::only_seat;
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 
 use super::balloon_face::{FaceCause, select_balloon_face};
@@ -151,16 +151,13 @@ pub fn plan_attachments(window_scopes: &[usize], assets: &BootAssets) -> AttachP
 /// `Some` になるのが正常経路。万一 `None`（上流の遅延化）なら接続せず `unconnected_text` に
 /// 控え、繋ぎ直しは配置先が取れた最初のフレームの
 /// [`run_text_scale_phase`](super::run_text_scale_phase) が行う（[`connect_balloon_text`]）。
-pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     // 装着済みなら以降 no-op（装着後の remove/insert churn を避ける）。
     if wiring.attached {
         return;
     }
 
     // ゲートが欠けるか無効な間は資産を消費せず attached も立てず、次フレーム再試行へ委ねる（hang しない）。
-    let Some(seat) = only_seat(world) else {
-        return;
-    };
     let gate_ready = seat_windows(world, seat).is_some()
         && world
             .get_resource::<GraphicsCore>()
@@ -406,7 +403,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         wiring
             .balloon_definitions
             .insert(scope, balloon_definitions);
-        select_balloon_face(wiring, world, scope, 0, FaceCause::Attach);
+        select_balloon_face(wiring, seat, world, scope, 0, FaceCause::Attach);
         if !connect_balloon_text(
             &wiring.runtime,
             view,

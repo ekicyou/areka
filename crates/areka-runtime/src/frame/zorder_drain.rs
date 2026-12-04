@@ -32,7 +32,7 @@ use wintf::ecs::window::{ChainPlan, log_chain_absent, log_group_applied, log_gro
 
 use crate::target_map::window_scope;
 use crate::zorder_cue::ZOrderDirective;
-use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{seat_state, seat_state_or_default, seat_windows};
 use areka_placement::spawn::GhostWindows;
 use areka_placement::zorder_chain_compose::{compose_chain, element_text, publish_chain_plan};
@@ -64,12 +64,13 @@ const NO_VALUE: &str = "-";
 pub fn run_zorder_drain_phase(
     rx: &Receiver<ZOrderDirective>,
     ledger: &mut ZOrderGroupLedger,
+    seat: GhostSeatId,
     world: &mut World,
 ) {
     // 窓の正本が無い間はチャネルが保留バッファを兼ねる（`try_iter` を呼ばない＝取りこぼさない）。窓が生えた最初の相で到着順のまま一括適用する。
-    let Some(seat) = only_seat(world).filter(|&seat| seat_windows(world, seat).is_some()) else {
+    if seat_windows(world, seat).is_none() {
         return;
-    };
+    }
 
     // 到着順（FIFO）に適用する（`try_iter` は非ブロックで全件取り出し、空か全送信端 drop で尽きる）。
     for directive in rx.try_iter() {

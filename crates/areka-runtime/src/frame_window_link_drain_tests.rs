@@ -66,7 +66,7 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
         }
 
         // 前提: 窓はどれも最初の面を表示済み（位置の指令を預からない）。
-        run_move_drain_with(&wiring, &all_shown, &mut world);
+        run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut world);
 
         let moved = diff(pos_of(&world, target).unwrap(), t0);
         let followed = diff(pos_of(&world, partner).unwrap(), p0);
@@ -104,7 +104,8 @@ fn reset_sticky_and_alignment_reach_their_procedures() {
     sink.emit(carrier("0", "reset", &["sticky-window"]));
     sink.emit(carrier("1", "set", &["alignmenttodesktop", "top"]));
 
-    let ((), events) = log_capture_kit::capture(|| run_move_drain_phase(&wiring, &mut world));
+    let ((), events) =
+        log_capture_kit::capture(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
 
     assert!(
         world
@@ -176,7 +177,7 @@ fn execute_resetballoonpos_returns_the_balloon() {
 
         let (mut sink, wiring) = sink_and_wiring();
         sink.emit(carrier("0", "execute", &["resetballoonpos"]));
-        run_move_drain_phase(&wiring, &mut world);
+        run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world);
 
         assert_eq!(
             pos_of(&world, b),

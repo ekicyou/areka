@@ -123,7 +123,13 @@ fn script_occupancy_end_becomes_the_measurement_anchor_in_the_decision_core() {
     let now = TimePoint::ZERO + horizon + ms(1000);
     world.insert_resource(FrameTime(now));
 
-    let (_, events) = capture(|| run_balloon_visibility_phase(&mut wiring, &mut world));
+    let (_, events) = capture(|| {
+        run_balloon_visibility_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
+    });
 
     assert_eq!(
         wiring.balloon_visibility.display_end,

@@ -10,6 +10,7 @@
 // なることを確かめる。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -117,7 +118,14 @@ impl Fixture {
         ));
         let runtime = empty_runtime();
         wire_balloon_choice(&mut world);
-        let entity = world.spawn(CharWindowMarker { scope: 0 }).id();
+        let entity = world
+            .spawn((
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ))
+            .id();
         Fixture {
             world,
             entity,
@@ -132,7 +140,7 @@ impl Fixture {
     /// 文字の層を `RuntimeWiring` に載せる（本物の前段が写しを読む・写しは空＝箱の外）。
     fn with_runtime(mut self) -> Self {
         self.world
-            .insert_non_send(headless_runtime_wiring(Rc::clone(&self.runtime)));
+            .put_first_seat_map(headless_runtime_wiring(Rc::clone(&self.runtime)));
         self
     }
 
@@ -148,7 +156,7 @@ impl Fixture {
     /// crate の根の押下ハンドラと同じ並び: 前段が処理しなければ既存の道へ。
     fn pressed(&mut self, at: (i32, i32), double_click: DoubleClick, point: BoxPoint) -> bool {
         let state = pointer(at, double_click);
-        press_with_point(&mut self.world, 0, &state, point)
+        press_with_point(&mut self.world, GhostSeatId::FIRST, 0, &state, point)
             || on_char_pointer_pressed(
                 &mut self.world,
                 self.entity,
@@ -385,7 +393,15 @@ fn leaving_the_shell_window_clears_hover_and_highlight() {
     f.runtime.borrow_mut().apply_cue(&choice_cue("0"));
     let win = f
         .world
-        .spawn((CharWindowMarker { scope: 0 }, Window::default()))
+        .spawn((
+            (
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+            Window::default(),
+        ))
         .id();
     f.world.spawn((PointerLeave, ChildOf(win)));
 
@@ -402,7 +418,15 @@ fn leaving_with_a_borrow_failure_still_clears_the_stay() {
     let mut f = f.with_runtime();
     let win = f
         .world
-        .spawn((CharWindowMarker { scope: 0 }, Window::default()))
+        .spawn((
+            (
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+            Window::default(),
+        ))
         .id();
     f.world.spawn((PointerLeave, ChildOf(win)));
 
@@ -422,7 +446,15 @@ fn leaving_a_balloon_window_keeps_the_box_stay() {
     f.moved(ROW, on_a(true));
     let win = f
         .world
-        .spawn((BalloonWindowMarker { scope: 0 }, Window::default()))
+        .spawn((
+            (
+                BalloonWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+            Window::default(),
+        ))
         .id();
     f.world.spawn((PointerLeave, ChildOf(win)));
 
@@ -477,7 +509,13 @@ fn right_press_on_box_anchor_is_not_a_selection() {
         right_down: true,
         ..pointer(ROW, DoubleClick::None)
     };
-    assert!(!press_with_point(&mut f.world, 0, &state, anchor_on_a()));
+    assert!(!press_with_point(
+        &mut f.world,
+        GhostSeatId::FIRST,
+        0,
+        &state,
+        anchor_on_a()
+    ));
     assert!(f.selections().is_empty());
 }
 
@@ -498,7 +536,15 @@ fn leaving_the_shell_window_clears_an_anchor_highlight() {
     let mut f = with_anchor_only(f.with_runtime());
     let win = f
         .world
-        .spawn((CharWindowMarker { scope: 0 }, Window::default()))
+        .spawn((
+            (
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+            Window::default(),
+        ))
         .id();
     f.world.spawn((PointerLeave, ChildOf(win)));
 
