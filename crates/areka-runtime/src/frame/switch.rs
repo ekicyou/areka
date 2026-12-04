@@ -611,6 +611,7 @@ fn finish_shell(
     // 新しいシェルの箱の束を文字の層へ渡す: 前の箱の面と
     // 箱の文字を捨て、今のサーフェス番号を保ったまま行き先を新しい表で引き直す（`\s` を書かない
     // 次の台詞が新しいシェルの同じ番号のサーフェスの箱へ入る）。
+    wiring.scope_adds.box_markers.clone_from(&boxes.markers);
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // seriko は差し替えの依頼を `commit` で先に受けているので、箱の表が効いた時刻は文字の層が
     // 受けたこのフレームの時刻で後から届ける（刻みの境目に寄せると箱の字の切り方が文字の層とずれる）。

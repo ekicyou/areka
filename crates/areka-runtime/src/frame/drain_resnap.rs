@@ -68,6 +68,9 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     // （drain → 書き手 → 文字層スケール相 → 文字の相）。
     let mut shown: Vec<TargetId> = Vec::new();
     drain_present_commands(&wiring.rx, |cmd| {
+        let Some(cmd) = wiring.scope_adds.route(cmd) else {
+            return;
+        };
         if let PresentCommand::ShowSurface { target, .. } = &cmd
             && !shown.contains(target)
         {

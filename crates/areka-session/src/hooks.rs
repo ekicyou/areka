@@ -30,6 +30,7 @@ const HOOKS: SessionHooks = SessionHooks {
     ghost_switch_in_flight,
     reload_skin_applied,
     skin_phase_ended,
+    scope_windows_changed: |_, _| {},
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。

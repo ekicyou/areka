@@ -175,6 +175,8 @@ pub struct CueSinkSources {
     pub zorder_tx: Sender<ZOrderDirective>,
     /// 常に手前の線の送出端（受信端は `RuntimeWiring`・SHIORI だけの読み直しでも同じ線に届く）。
     pub window_state_tx: Sender<WindowStateDirective>,
+    /// 名指しの線の送出端（受信端は `RuntimeWiring`）。
+    pub scope_tx: Sender<scope_cue::ScopeNamed>,
 }
 
 /// 実行系の側の起動（本番は `areka_session::runtime_boot::boot_runtime`・[`wire_runtime`] の手順 5 で呼ぶ）。
@@ -518,6 +520,7 @@ pub fn wire_runtime(
     let (zorder_tx, zorder_rx) = std::sync::mpsc::channel::<ZOrderDirective>();
     let (window_state_tx, window_state_rx) =
         std::sync::mpsc::channel::<window_state_cue::WindowStateDirective>();
+    let (scope_tx, scope_rx) = std::sync::mpsc::channel::<scope_cue::ScopeNamed>();
     let BootAssets {
         shells,
         balloons,
@@ -611,7 +614,22 @@ pub fn wire_runtime(
         lifecycle_tx,
         zorder_tx,
         window_state_tx,
+        scope_tx,
     };
+
+    // スコープを後から足すときの組み立ての材料（面の表の元を残さない合成の資産では据えない＝名指しは
+    // 材料なしの失敗として記録される）。
+    let scope_sources = wiring_assets
+        .shell_source
+        .clone()
+        .map(|shell| frame::ScopeSources {
+            ghost_root: inputs.ghost_root.clone(),
+            shell,
+            balloon_root: inputs.balloon_root.clone(),
+            author_dpi,
+            compose_mode,
+            default_surfaces: default_surfaces.clone(),
+        });
 
     // 実行系の側の起動（引数 `boot_runtime`）。sink の並び・boot の失敗の分類と記録・
     // 受信端が窓の側に無い線（readme・中断・ghost の切替・shell/balloon の切替・読み直し）の
@@ -648,6 +666,9 @@ pub fn wire_runtime(
     wiring.seed_zorder_descript_base(zorder_descript);
     // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
     wiring.attach_window_state_rx(window_state_rx);
+    if let Some(scope_sources) = scope_sources {
+        wiring.install_scope_adds(scope_rx, scope_sources);
+    }
 
     // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko
     // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が

@@ -68,6 +68,7 @@ fn runtime_sinks(
         lifecycle_tx,
         zorder_tx,
         window_state_tx,
+        scope_tx: _,
     } = sources.clone();
     let (readme_tx, readme_rx) = std::sync::mpsc::channel();
     let (no_user_break_tx, no_user_break_rx) = std::sync::mpsc::channel();

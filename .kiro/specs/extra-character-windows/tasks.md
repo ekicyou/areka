@@ -134,7 +134,7 @@
   - _Dispatch: mechanical — ループの中身の純移動_
   - _Requirements: 2.3, 2.6, 6.6_
 
-- [ ] 5.4 席ごとの作成待ちの表と預かりの列を持ち、名指しでスコープを足す相を作る
+- [x] 5.4 席ごとの作成待ちの表と預かりの列を持ち、名指しでスコープを足す相を作る
   - 席の結線の欄として、名指しの線の受信端・作成待ちの疎な表・作れなかったスコープの集合・組み立ての材料・差し替え口・箱の矢印の絵の写しを持つ
   - スコープを足す口は、窓がある・作成待ちなら何もせず、そうでなければ組み立てを頼み、作成待ちに入れ、文字の層へ作成待ちを伝える。名指しで呼ばれたときは作れなかった印を外してから試みる
   - 表示の指令の振り分けは、作成待ち宛てを列へ預け（同じ表示対象へ続く返信の無い面の指令は最後の 1 件に畳む）、作れなかったスコープ宛ては debug で読み捨て、それ以外は今どおり当てる
@@ -281,3 +281,4 @@
 - 5.1: `scope_cue::{ScopeCueSink, ScopeGate}`。`ScopeGate` は総称でなく `Box<dyn BootCueSink>` を包む（`ScopeGate::new(impl BootCueSink)`）。blanket impl のせいで総称だと begin_talk を内側へ渡せないため。受け口の並びへの登録は 6.5。
 - 5.2: `scope_build::{ShellWorldSource, ScopeBuildRequest, ScopeBuilt, ScopeBuilder, production_scope_builder, spawn_scope_build}`。`ShellAssets.shell_source` は本番では常に Some だが、`frame/attach.rs` が今は捨てている（`shell_source: _`）。5.4 で席に持たせる。倍率は配置の `measure_scaling(primary_dpi, AuthorDpi)` が唯一の決め所（起動・名指しの足す口・背景の組み立てが共有）。
 - 5.3: 1 スコープの装着は `frame/attach.rs` の非公開 `attach_scope(wiring, seat, world, &ghost_windows, item, &mut AttachPool)`。5.4 は要素 1 つの `AttachPool` と `PlannedAttach { shell_index: 0, balloon_index: Some(0) }` で同じ関数を呼べる（必要なら pub(crate) に上げる）。
+- 5.4: 名指しの相は `frame/scope_add.rs`（`ScopeAdds`・`ensure_scope`・`route`・`run_scope_add_phase`）。前倒しで入れた結線: 表示の指令の取り出しを `route` に通した（5.6 は「自分の線の後に名指しの線を取り出す」順と文字の相・切れ目の檻が残る）、`wire_runtime` が名指しの線と材料を据え `CueSinkSources.scope_tx` を持つ（6.4 の材料の受け渡しは済み・`runtime_boot` は今 `scope_tx: _` で捨て、受け口の登録は 6.5）。`scope_added` の info は配置の `add_scope_windows` が `origin=Named` 付きで 1 件残す（実行系では重ねない）。装着の失敗で窓を片付ける枝には檻が無い。

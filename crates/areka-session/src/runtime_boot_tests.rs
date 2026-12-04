@@ -82,6 +82,7 @@ fn rig() -> Rig {
             lifecycle_tx,
             zorder_tx,
             window_state_tx,
+            scope_tx: mpsc::channel().0,
         },
         _present_rx: present_rx,
         _move_rx: move_rx,

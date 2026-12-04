@@ -42,7 +42,7 @@ fn the_boot_wires_the_channel_the_sink_and_the_handoff() {
         "指令の受け渡し口（チャネル 1 組）が本文に無い: {squeezed}"
     );
     assert!(
-        squeezed.contains("zorder_tx, window_state_tx, };"),
+        squeezed.contains("zorder_tx, window_state_tx, scope_tx, };"),
         "送出端が受け口の送出端の束（CueSinkSources）へ渡されていない"
     );
     assert!(

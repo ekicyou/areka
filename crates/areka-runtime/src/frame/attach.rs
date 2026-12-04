@@ -236,6 +236,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     // 箱の束: 置き場所の表・`\s` の解決の閉包・フォントを探す場所の順を文字の層へ渡す。
     // 全スコープで共有する 1 束ゆえループの前に 1 度。ゴーストの切替は文字の層ごと作り直し、
     // この相がもう 1 度走って新しいシェルの束を渡す。
+    wiring.scope_adds.box_markers.clone_from(&boxes.markers);
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // シェルのカーソルも同じく新しいシェルの分へ入れ替える。
     cursors.hand_to(world, Some(seat));
@@ -319,14 +320,29 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
 }
 
 /// 装着の相が添字で 1 回ずつ取り出す資産の置き場。
-struct AttachPool {
+pub(super) struct AttachPool {
     author_dpis: AuthorDpis,
     shells: Vec<Option<ScopeAssets>>,
     balloons: Vec<Option<BalloonScopeAssets>>,
 }
 
+impl AttachPool {
+    /// 1 スコープぶんだけの置き場（添字はどちらも 0）。
+    pub(super) fn single(
+        author_dpis: AuthorDpis,
+        shell: ScopeAssets,
+        balloon: BalloonScopeAssets,
+    ) -> Self {
+        Self {
+            author_dpis,
+            shells: vec![Some(shell)],
+            balloons: vec![Some(balloon)],
+        }
+    }
+}
+
 /// 1 スコープぶんの装着（シェルとバルーンの表示対象・文字の層の接続）。シェルを装着できたかを返す。
-fn attach_scope(
+pub(super) fn attach_scope(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
     world: &mut World,
