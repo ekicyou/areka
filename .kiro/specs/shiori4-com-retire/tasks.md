@@ -63,7 +63,7 @@
   - _Dispatch: standard — 3 つのクレートにまたがる統合の削除（形は設計が与える）_
   - _Requirements: 1.3, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 7.4, 8.1, 8.2, 8.3_
 
-- [ ] 3.2 COM の面と試験用の COM の DLL のクレートを消し、`areka-ghost` の依存を整える
+- [x] 3.2 COM の面と試験用の COM の DLL のクレートを消し、`areka-ghost` の依存を整える
   - 2 つのクレートのフォルダを丸ごと消す（workspace の `Cargo.toml` は members が `crates/*` なので触らない）
   - `areka-ghost` の `[dependencies]` から COM の面・`windows`・`windows-core`、`[dev-dependencies]` から試験用の COM の DLL を注釈ごと外す（workspace の `windows-core` の項は残す）
   - `cargo check --workspace --all-targets` に `Cargo.lock` を書かせ（手で書かない）、2 項と `areka-ghost` の依存の行が抜けたことを確かめる。第三者の告知は `cargo about generate`（`tools/test-all.ps1 -License` の道）で作り直す
