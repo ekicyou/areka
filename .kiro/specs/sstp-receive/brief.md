@@ -84,3 +84,8 @@
 - 待ちの列は `shiori4-host-requests` が作った（`crates/areka-kanade/src/schedule/wait_queue.rs` の `WaitQueue`・出口の規則 `schedule/post_settle.rs` の規則 ⑶ が先頭を 1 つずつ始める）。上の「`shiori4-api` が作る待ちの列」「`shiori4-api` の待ちの列」はこの列のこと。SSTP の `nobreak` は `SstpAsk { nobreak: true, .. }` を詰めれば同じ列に乗る（列は誰が入れたかを見ない）。議題 ⑵ と「要件定義のモデル」の Fable の条件は、列が在るので要らなくなった。
 - `drop_post` は post かどうかを `ask.origin.sender == Areka` で見分けている。SSTP の頼み手を足すときに見直す。
 - 参照: `.kiro/specs/completed/shiori4-host-requests/design.md` の「sstp の腕と `SstpAsk`」「WaitQueue」と「後の spec への申し送り」。
+
+## 申し送り（mcp-ssp-catch-up の起票より・2026-12-04）
+
+- SSP 2.9.39 で EXECUTE GetStatus に `scriptbusy`（再生待ちの台本がある、または再生中・SEND の応答の直後に必ず見える・SHIORI の `Status` と `currentghost.status` には載せない）が加わった。導出は `mcp-ssp-catch-up` が MCP の `get_status` のために作るので、EXECUTE GetStatus はそれを使う。
+- 同じ版の EXECUTE `SetTimeShift`（`--allow-timemachine-control` 付きの起動だけ）と、2026-11 の ukadoc に足された `Get(Ghost|Balloon|Shell)(UUID|MetaInfo)List` も受信の範囲に入る。ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
