@@ -257,10 +257,10 @@ crates/areka/src/runtime_tests/
 |---|---|---|---|
 | `areka-kanade/src/msg.rs` | `KanadeMsg::ResourceQuery` の `ids` と返信の型（251〜259）・`EventId` の腕 1 つと `as_str`（359〜395） | `CloseReason` に腕 2 つ・`as_ref_str` に 2 腕・新しい関数 2 つ | 別の型。後から着地する側が取り込む |
 | `areka-kanade/src/lib.rs` | `ResourceId` の公開の 1 行 | 公開の名前（別の行） | 同上 |
-| `areka/src/menu/captions.rs`・`captions_tests.rs` | `visible_resource_for`・`query_ids`・`UNQUERIED_POPUPMENU_RESOURCES` | 「すべて終了」の枠を採るなら `FRAME_CAPTIONS` の末尾に 1 行と、表の長さの期待（採るかは向こうの議論の後に知らせが来る） | 別の項目。同上 |
+| `areka/src/menu/captions.rs`・`captions_tests.rs` | `visible_resource_for`・`query_ids`・`UNQUERIED_POPUPMENU_RESOURCES` | `FRAME_CAPTIONS` の末尾に 1 行 `(None, Frame::CloseAll, "すべて終了")` と、`captions_tests.rs` の表の長さの期待（13 へ）＝向こうの設計で確定 | 別の項目。同上 |
 | `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` | §8 の【上書き】の行・`char*.popupmenu.visible` の行 | 別の行 | ウェーブの決まりで許された重なり（別々の行） |
 
-- 向こうは `areka-kanade/src/actor.rs`・`areka-session` の `hooks.rs`・`ghost_session.rs`・`runtime_boot.rs`・`shell_balloon_switch.rs` に触らない（向こうの答え）。
+- 向こうは `areka-kanade/src/actor.rs`・`areka-session` の `hooks.rs`・`ghost_session.rs`・`runtime_boot.rs`・`shell_balloon_switch.rs` に触らない（向こうの答え・設計で確定）。向こうが areka-session で新しく触るのは `ghost_session_handle.rs` で、本 spec は触らない。
 - `KanadeMsg::ResourceQuery` を名前で使う向こうの持ち場のファイル（本体の `menu/mod.rs`〔コメントだけ〕・`menu/mod_wiring_tests.rs`・`menu/seat_pair_tests.rs`〔欄を `..` で受ける〕・`areka-session` の `ghost_session_runtime_tests.rs`〔`ids: vec![]`〕）は、欄の型を替えても書き直しが要らない。
 - 向こうが触らないと約束したファイル（areka-input の `lib.rs`・areka-runtime・`menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`・areka-input の `seat_route_tests.rs`）は、本 spec だけが触る。`CloseReason::User { scope }` の照合の形はどちらも変えない。
 
