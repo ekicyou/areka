@@ -67,7 +67,7 @@ impl<S: ShownRatioSource + ?Sized> ShownRatioSource for Landed<'_, S> {
 
 /// 他の席の表示の読み口（本番は席の表の結線の表示層・檻は閉包）。
 pub trait SeatShownSource {
-    /// 席 `seat` の表示の読み口と、その席のトークが 1 度でも終わったかを `f` へ渡す（結線の無い席は渡さない）。
+    /// 席 `seat` の表示の読み口と、その席の面の指令の待ちが決まったか（装着済みでトークが 1 度でも終わった）を `f` へ渡す（結線の無い席は渡さない）。
     fn with_seat_shown(
         &self,
         world: &World,
@@ -87,9 +87,10 @@ impl SeatShownSource for WiredSeats {
         f: &mut dyn FnMut(&dyn ShownRatioSource, bool),
     ) {
         if let Some(wiring) = in_seat_map::<RuntimeWiring>(world, seat) {
+            // 装着の前は面の指令が線に残ったままなので、トークが終わっていても面はまだ来うる。
             f(
                 &Landed::of(world, seat, &wiring.presenter),
-                wiring.talk_ends > 0,
+                wiring.attached && wiring.talk_ends > 0,
             );
         }
     }

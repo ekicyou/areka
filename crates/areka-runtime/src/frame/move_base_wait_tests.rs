@@ -184,6 +184,7 @@ fn the_wired_seats_reader_does_not_wait_once_the_other_talk_ended_without_a_surf
     let (mut world, a, b, gwa) = two_seats();
     let (_tx_b, mut wiring_b) = wiring();
     wiring_b.talk_ends = 1;
+    wiring_b.attached = true;
     put_in_seat_map(&mut world, b, wiring_b);
     let (tx, wiring) = wiring();
     tx.send(move_to(0, "べ", 1)).expect("送出は成功する");
@@ -193,6 +194,26 @@ fn the_wired_seats_reader_does_not_wait_once_the_other_talk_ended_without_a_surf
     assert_eq!(
         (at(&world, &gwa, 0), wiring.move_held.borrow().len()),
         (Some(Point::new(B1.x + 10, B1.y + 20)), 0)
+    );
+}
+
+/// B の最初のトークが B の装着より先に終わっても、装着の前の B の窓はまだ表示の前なので預かる。
+#[test]
+fn the_wired_seats_reader_holds_while_the_other_seat_is_not_attached_after_its_talk_ended() {
+    let (mut world, a, b, gwa) = two_seats();
+    let (_tx_b, mut wiring_b) = wiring();
+    wiring_b.talk_ends = 1;
+    wiring_b.attached = false;
+    put_in_seat_map(&mut world, b, wiring_b);
+    let (tx, wiring) = wiring();
+    let before = at(&world, &gwa, 0);
+    tx.send(move_to(0, "べ", 1)).expect("送出は成功する");
+
+    run_move_drain_seats_with(&wiring, &all_own, &WiredSeats, a, &mut world);
+
+    assert_eq!(
+        (at(&world, &gwa, 0), wiring.move_held.borrow().len()),
+        (before, 1)
     );
 }
 

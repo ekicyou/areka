@@ -3,9 +3,9 @@
 //! `main_session_mark_tests.rs` の子モジュール。World の組み方（`world_with`）は親のものを使い、
 //! `run()` の後に組むもの（[`after_run`]）と終了コードの判断（[`finish_after_run`]）を踏む。
 
-use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::{seat_slot_for_test, session_for_test};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistKey, PersistScope};
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
@@ -16,7 +16,7 @@ use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::GhostRoute;
-use areka_session::ghost_session::GhostSession;
+use areka_session::ghost_session::{GhostSeats, GhostSession};
 use areka_session::session_mark::{MarkVerdict, Teardown, session_mark_verdict};
 
 /// 根 `tmp`・ゴースト A（記憶の経路）・置き場に単位 1 つ・最初の出所 `first` を組んだ World。
@@ -74,9 +74,15 @@ fn first_is_write_failed(world: &World) -> bool {
     )
 }
 
-/// 置き場（`GhostSeats`）が空か（据えていないのも空）。
+/// どの席にもゴーストが居ないか（置き場 `GhostSeats` を据えていないのも空）。
 fn slot_empty(world: &World) -> bool {
-    session_for_test(&world).is_none()
+    match (
+        world.get_non_send::<GhostSeats>(),
+        world.get_resource::<GhostSeatIndex>(),
+    ) {
+        (Some(seats), Some(index)) => seats.in_boot_order(index).next().is_none(),
+        _ => true,
+    }
 }
 
 /// ⑴ 起動の時点（由来 `Plain`）・⑵ 前回の印が残る起動（由来 `Halted`）で印を書けない

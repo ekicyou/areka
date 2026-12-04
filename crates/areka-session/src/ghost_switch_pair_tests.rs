@@ -266,6 +266,38 @@ fn shell_switch_requested_for_b_starts_on_b_only() {
     assert_eq!(a_after, a_before, "A の台本・窓");
 }
 
+/// B の台本の `\![change,balloon,…]` は B の席で切り替えを始め、A の席に印を立てない。
+#[test]
+fn script_balloon_change_on_b_starts_on_b_only() {
+    let b_boot = FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0B\![change,balloon,ペアのバルーン]\e")
+    }));
+    let mut rig = running_a(vec![("A", a_script()), ("B", b_boot)]);
+    rig.add_balloon_copy("pair-balloon", "ペアのバルーン");
+    let a = first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+
+    let mut now = rig.frame_time();
+    let started = rig.pump_input_until(|rig| {
+        now = now + dola::TimeSpan::from_millis(100);
+        if let Some(dispatcher) = rig
+            .world
+            .non_send::<GhostSeats>()
+            .get(b)
+            .and_then(|s| s.dispatcher())
+        {
+            let _ = dispatcher.send(areka_ghost::dispatcher::DispatcherMsg::Tick { now });
+        }
+        skin_switching(rig, a) || skin_switching(rig, b)
+    });
+    let marks = (skin_switching(&rig, a), skin_switching(&rig, b));
+    shut_down_pair(&mut rig, a, b);
+
+    assert!(started, "どの席でも切り替えが始まらない");
+    assert_eq!(marks, (false, true), "印（A・B）");
+}
+
 /// A のバルーンの切り替えは B の台本・窓・SHIORI に触れず、A の最中に B の読み直しは始まる。
 #[test]
 fn a_balloon_switch_leaves_b_alone_and_b_reload_starts_meanwhile() {

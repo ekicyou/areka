@@ -180,7 +180,7 @@ fn shell_built() -> SwapBuilt {
 }
 
 /// scope 0・1 の新しいバルーンの資産（作者の DPI は 144）。
-fn balloon_built() -> SwapBuilt {
+pub(super) fn balloon_built() -> SwapBuilt {
     SwapBuilt::Balloon {
         assets: BalloonAssets {
             balloons: [0, 1]
