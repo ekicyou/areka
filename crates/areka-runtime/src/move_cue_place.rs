@@ -17,7 +17,7 @@ use wintf::ecs::window::monitor::Monitor;
 use areka_emo_compose::ScaleRatio;
 
 use super::geometry::{BaseFrame, FrameNote, canon_basepos, compute_move_target};
-use super::{AxisSpec, MoveBase, MoveDirective};
+use super::{AxisSpec, MoveBase, MoveDirective, other_ghost};
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::follow::{
     Anchored, MonitorSnapshot, follow_sticky_move, log_sticky_ignored, move_window_to,
@@ -57,16 +57,18 @@ fn screen_frame(world: &World, target: RectPx) -> Result<BaseFrame, &'static str
         .ok_or("no_work_area")
 }
 
-/// 基準の枠を解く。動かせないときは `move_skipped` の理由を返す。
+/// 基準の枠を解く。`base` は [`other_ghost::base_seat`] で `base_seat` の席のものへ解いた基準。
+/// 動かせないときは `move_skipped` の理由を返す。
 fn resolve_frame(
     world: &mut World,
-    seat: GhostSeatId,
+    base_seat: GhostSeatId,
+    base: &MoveBase,
     directive: &MoveDirective,
     target: RectPx,
     notes: &mut Vec<FrameNote>,
 ) -> Result<BaseFrame, &'static str> {
-    match directive.base {
-        MoveBase::Scope(n) => match window_rect(world, seat, n) {
+    match *base {
+        MoveBase::Scope(n) => match window_rect(world, base_seat, n) {
             Some(rect) => Ok(window_frame(rect)),
             None => {
                 // 基準の窓が無い → screen へ倒す。
@@ -84,6 +86,7 @@ fn resolve_frame(
             Ok(BaseFrame::Area(work_area_px(primary)))
         }
         MoveBase::Global => Ok(BaseFrame::Origin),
+        MoveBase::OtherGhost { .. } => Err("unresolved_other_ghost_base"),
     }
 }
 
@@ -130,8 +133,9 @@ pub fn apply_move_directive(
         return skipped("no_target_position");
     };
 
+    let (base_seat, base) = other_ghost::base_seat(world, seat, scope, &directive.base);
     let mut notes = Vec::new();
-    let frame = match resolve_frame(world, seat, directive, target_rect, &mut notes) {
+    let frame = match resolve_frame(world, base_seat, &base, directive, target_rect, &mut notes) {
         Ok(frame) => frame,
         Err(reason) => {
             log_substitutions(scope, &notes);
@@ -178,8 +182,7 @@ pub fn apply_move_directive(
     // 起動時の確定が台本の置いた窓を引き戻さないための印（x が既定のままでも付ける）。
     world.entity_mut(target).insert(ScriptPlaced);
     // 絶対の位置へ書いた軸は、書いた位置が面の `move` のずれの新しい元の位置。
-    let relative =
-        matches!(directive.base, MoveBase::Me) || directive.base == MoveBase::Scope(scope);
+    let relative = base_seat == seat && (base == MoveBase::Me || base == MoveBase::Scope(scope));
     let absolute = |axis: AxisSpec| !relative && matches!(axis, AxisSpec::Px(_));
     rebase_shift_axes(world, target, absolute(directive.x), absolute(directive.y));
     // 連れ動きと記録は、ずれを当て直した後の位置で数える。

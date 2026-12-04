@@ -69,7 +69,7 @@ pub enum MoveNote {
         axis: Axis,
         word: String,
     },
-    /// 正典の語でも数でもない基準（他のゴーストの名前など）をスコープ 0 にした。
+    /// 基準の本体側名のゴーストが走っていないので、自分のスコープ 0 にした（解く段が残す）。
     OtherGhostBase { name: String },
     /// time>0 を補間せず最終の位置へ即時に置く。
     TimedMoveImmediate { duration_ms: u32 },
@@ -100,7 +100,7 @@ pub fn parse_move_directive(scope: u32, tokens: &[String]) -> ParsedMove {
         x: read_axis(fields.x, Axis::X, &mut notes),
         y: read_axis(fields.y, Axis::Y, &mut notes),
         duration_ms: read_duration(fields.time, &mut notes),
-        base: read_base(fields.base, &mut notes),
+        base: read_base(fields.base),
         base_offset: read_ref_point(fields.base_offset, OffsetSide::Base, &mut notes),
         move_offset: read_ref_point(fields.move_offset, OffsetSide::Move, &mut notes),
         ignore_sticky_window: fields.ignore_sticky_window,
@@ -198,8 +198,8 @@ fn read_duration(token: &str, notes: &mut Vec<MoveNote>) -> u32 {
     }
 }
 
-/// base: 空 → `Screen`・正典の語（大小を問わない）・`u32` → `Scope`・他 → `Scope(0)`＋記録。
-fn read_base(token: &str, notes: &mut Vec<MoveNote>) -> MoveBase {
+/// base: 空 → `Screen`・正典の語（大小を問わない）・`u32` → `Scope`・他 → 他のゴーストの基準。
+fn read_base(token: &str) -> MoveBase {
     if token.is_empty() {
         return MoveBase::Screen;
     }
@@ -211,12 +211,19 @@ fn read_base(token: &str, notes: &mut Vec<MoveNote>) -> MoveBase {
         _ => token
             .parse::<u32>()
             .map(MoveBase::Scope)
-            .unwrap_or_else(|_| {
-                notes.push(MoveNote::OtherGhostBase {
-                    name: token.to_string(),
-                });
-                MoveBase::Scope(0)
-            }),
+            .unwrap_or_else(|_| other_ghost_base(token)),
+    }
+}
+
+/// 他のゴーストの基準: 最後の `/` の後ろが数に読めればそれを ID、読めなければ全体を本体側名・ID 0。
+fn other_ghost_base(token: &str) -> MoveBase {
+    let (sakura_name, scope) = token
+        .rsplit_once('/')
+        .and_then(|(name, id)| Some((name, id.parse::<u32>().ok()?)))
+        .unwrap_or((token, 0));
+    MoveBase::OtherGhost {
+        sakura_name: sakura_name.to_string(),
+        scope,
     }
 }
 
