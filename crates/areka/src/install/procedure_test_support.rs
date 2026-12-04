@@ -253,6 +253,7 @@ pub(super) fn run_many(
 /// 書庫を並べた依頼（出どころはメニュー）。
 pub(crate) fn order_of(archives: &[&Path]) -> InstallOrder {
     InstallOrder {
+        seat: None,
         archives: archives.iter().map(|path| path.to_path_buf()).collect(),
         origin: InstallOrigin::Menu,
     }

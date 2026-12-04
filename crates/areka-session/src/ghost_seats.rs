@@ -91,6 +91,14 @@ pub fn writes_app_scope(world: &World, seat: Option<GhostSeatId>) -> bool {
         .is_none_or(GhostSeatOrigin::writes_app_scope)
 }
 
+/// App スコープの記憶を書く席のうち最も先に起きた席（起動の席・由来の無い席も含む）。
+pub fn app_scope_seat(world: &World) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .find(|&seat| writes_app_scope(world, Some(seat)))
+}
+
 /// 席の今のゴースト・シェル・バルーンの決め。
 #[derive(Component, Clone)]
 pub struct GhostSeatCurrent(pub CurrentGhost);
@@ -220,6 +228,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_in_seat_map::<ShellCursorAssets>);
     forgetters.register(forget_in_seat_map::<RuntimeWiring>);
     forgetters.register(areka_input::seat_route::forget_seat_input);
+    forgetters.register(forget_in_seat_map::<crate::readme::ReadmeWiring>);
     forgetters.register(crate::body_systems::forget_body_seat);
 }
 

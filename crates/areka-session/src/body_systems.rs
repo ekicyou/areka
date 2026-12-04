@@ -37,9 +37,10 @@ pub struct BodySystems {
     pub cue_sinks: fn(&World) -> [Box<dyn BootCueSink>; 2],
 }
 
-/// 席を据えたときの結線の移し（入力の結線 → 本体の結線の順）。
+/// 席を据えたときの結線の移し（入力の結線 → 説明書 → 本体の結線の順）。
 pub(crate) fn bind_seat_wiring(world: &mut World, seat: GhostSeatId) {
     areka_input::seat_route::bind_pending_input(world, seat);
+    crate::readme::bind_pending_readme(world, seat);
     if let Some(body) = world.get_resource::<BodySystems>().copied() {
         (body.bind_seat)(world, seat);
     }

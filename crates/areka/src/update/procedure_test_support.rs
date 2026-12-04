@@ -154,6 +154,7 @@ pub(super) fn order(
     summary: SummaryKind,
 ) -> UpdateOrder {
     UpdateOrder {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         targets,
         reason,
         summary,

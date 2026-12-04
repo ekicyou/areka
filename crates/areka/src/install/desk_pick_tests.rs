@@ -67,7 +67,7 @@ fn menu_order_is_the_script_order_with_only_the_origin_changed() {
 
     let inner = Arc::new(AtomicU64::new(0));
     let moves = Arc::clone(&inner);
-    let handle = start_pick(&mut world, false, move || {
+    let handle = start_pick(&mut world, None, false, move || {
         moves.fetch_add(1, Ordering::SeqCst);
         Ok(Some(PathBuf::from(ABSOLUTE)))
     })
@@ -128,7 +128,7 @@ fn picking_disables_the_item_until_the_thread_ends() {
     let (release, release_rx) = mpsc::channel::<()>();
     let inner = Arc::new(AtomicU64::new(0));
     let moves = Arc::clone(&inner);
-    let handle = start_pick(&mut world, false, move || {
+    let handle = start_pick(&mut world, None, false, move || {
         moves.fetch_add(1, Ordering::SeqCst);
         let _ = entered_tx.send(thread::current().name().map(str::to_owned));
         let _ = release_rx.recv_timeout(SPIN_WAIT);
@@ -143,7 +143,7 @@ fn picking_disables_the_item_until_the_thread_ends() {
     let during = (item_enabled(&world), can_pick(&world));
     let (second_called_tx, second_called) = mpsc::channel();
     let (second, events) = capture(|| {
-        start_pick(&mut world, false, move || {
+        start_pick(&mut world, None, false, move || {
             let _ = second_called_tx.send(());
             Ok(None)
         })
@@ -190,7 +190,7 @@ fn suppressed_pick_starts_no_thread_and_queues_nothing() {
     let (mut world, orders) = rig();
     let (called_tx, called) = mpsc::channel();
     let ((handle, queued), events) = capture(|| {
-        let handle = start_pick(&mut world, true, move || {
+        let handle = start_pick(&mut world, None, true, move || {
             let _ = called_tx.send(());
             Ok(Some(PathBuf::from(ABSOLUTE)))
         });

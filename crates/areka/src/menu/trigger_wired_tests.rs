@@ -52,6 +52,10 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     let dir = TempPath::new("menu-wired-flow");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     // 本番と同じ順: 結線の時点で窓はまだ無く、窓を作った直後に解放ハンドラを付ける。
     crate::menu::wire_first_seat_menu(&mut world, menu_tx, shifted_to_screen);
     let kero = world
@@ -169,6 +173,10 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
     let dir = TempPath::new("menu-wired-emily-shaped");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     crate::menu::wire_first_seat_menu(&mut world, menu_tx, shifted_to_screen);
     let windows: Vec<Entity> = areka_placement::test_support::emily_shaped_scopes()
         .into_iter()

@@ -96,7 +96,7 @@ fn rig() -> Rig {
 /// 受信端 5 つ（readme・中断・ghost の切替・shell/balloon の切替・読み直し）のうち World に在る数。
 fn installed(world: &World) -> usize {
     [
-        world.get_non_send::<ReadmeWiring>().is_some(),
+        world.first_seat_map::<ReadmeWiring>().is_some(),
         world.first_seat_map::<UserBreakWiring>().is_some(),
         world.get_non_send::<ChangeRx>().is_some(),
         world.get_non_send::<SwitchRx>().is_some(),
@@ -218,6 +218,7 @@ fn successful_boot_installs_receivers() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
+    crate::readme::bind_pending_readme(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);

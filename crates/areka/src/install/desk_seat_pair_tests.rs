@@ -1,0 +1,130 @@
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+
+use areka_actor::{ReplyReceiver, reply_channel};
+use areka_kanade::{KanadeMsg, KanadeNotice, RaiseOutcome};
+use areka_placement::seat::{GhostSeatId, forget_seat};
+use areka_placement::seat_windows::seat_windows;
+use bevy_ecs::world::World;
+use log_capture_kit::capture;
+use temp_path_kit::TempPath;
+
+use super::*;
+use crate::file_drop::{ON_FILE_DROP2, on_ghost_files_dropped};
+use crate::session_tests::events_named;
+use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+
+struct Seat {
+    id: GhostSeatId,
+    kanade: Receiver<KanadeMsg>,
+    _notices: Sender<KanadeNotice>,
+}
+
+fn seat(world: &mut World, name: &str) -> Seat {
+    let (kanade, kanade_rx) = mpsc::channel();
+    let (notice_tx, notices) = mpsc::channel();
+    let id = add_seat_for_test(
+        world,
+        SeatFixture {
+            name: name.to_string(),
+            sakura_name: String::new(),
+            ghost_dir: PathBuf::from(format!("ghost/{name}")),
+            kanade,
+            notices,
+            scopes: vec![0],
+        },
+    );
+    Seat {
+        id,
+        kanade: kanade_rx,
+        _notices: notice_tx,
+    }
+}
+
+fn event_ids(kanade: &Receiver<KanadeMsg>) -> Vec<String> {
+    kanade
+        .try_iter()
+        .filter_map(|msg| match msg {
+            KanadeMsg::RaiseEvent { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+fn ask_raise(asks: &Sender<DeskAsk>) -> ReplyReceiver<RaiseOutcome> {
+    let (reply, answer) = reply_channel();
+    asks.send(DeskAsk::Raise {
+        id: "OnInstallComplete",
+        references: Vec::new(),
+        resend: false,
+        reply,
+    })
+    .expect("窓口の頼みの受信端は生きている");
+    answer
+}
+
+#[test]
+fn a_drop_on_b_reaches_only_b_and_a_result_for_a_gone_seat_is_logged_and_dropped() {
+    let dir = TempPath::new("install-seat-pair");
+    let png = dir.path().join("a.png");
+    std::fs::write(&png, b"png").expect("ファイルを置ける");
+    let nar = dir.path().join("ghost.nar");
+    sample_ghost_kit::NarBuilder::new()
+        .file(
+            "install.txt",
+            b"charset,UTF-8\r\ntype,ghost\r\ndirectory,x\r\n",
+        )
+        .done()
+        .write_to(&nar)
+        .expect("書庫を置ける");
+    let mut world = desk_world();
+    let (worker, orders) = mpsc::channel();
+    let asks = {
+        let mut desk = world.non_send_mut::<InstallDesk>();
+        desk.worker = Some(worker);
+        desk.asks_tx.clone()
+    };
+    let a = seat(&mut world, "a");
+    let b = seat(&mut world, "b");
+    let b_window = seat_windows(&world, b.id)
+        .and_then(|windows| windows.char_window(0))
+        .expect("B のスコープ 0 のキャラ窓");
+
+    on_ghost_files_dropped(&mut world, b_window, vec![png, nar]);
+    assert_eq!(
+        (event_ids(&a.kanade), event_ids(&b.kanade)),
+        (Vec::<String>::new(), vec![ON_FILE_DROP2.to_owned()]),
+        "B の窓へのドロップのイベントは B にだけ届く"
+    );
+    drain(&mut world);
+    let handed: Vec<_> = orders.try_iter().map(|order| order.seat).collect();
+    assert_eq!(
+        handed,
+        vec![Some(b.id)],
+        "インストールの注文は B の席を持つ"
+    );
+
+    let _answer = ask_raise(&asks);
+    drain(&mut world);
+    assert_eq!(
+        (event_ids(&a.kanade), event_ids(&b.kanade)),
+        (Vec::<String>::new(), vec!["OnInstallComplete".to_owned()]),
+        "インストールの結果は注文の席 B にだけ届く"
+    );
+
+    forget_seat(&mut world, b.id);
+    let answer = ask_raise(&asks);
+    let ((), events) = capture(|| drain(&mut world));
+    let gone = events_named(&events, "install_event_seat_gone");
+    assert_eq!(gone.len(), 1, "降りた席への結果を記録する: {events:?}");
+    assert_eq!(gone[0].field("seat"), Some(b.id.to_string().as_str()));
+    assert!(
+        event_ids(&a.kanade).is_empty() && event_ids(&b.kanade).is_empty(),
+        "降りた席への結果はどこへも送らない"
+    );
+    assert!(answer.recv().is_err(), "捨てた結果の返事は閉じる");
+    assert!(
+        world.non_send::<InstallDesk>().held.is_none(),
+        "捨てた結果は残らない"
+    );
+}

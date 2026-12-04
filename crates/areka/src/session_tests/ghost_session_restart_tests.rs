@@ -475,8 +475,12 @@ fn boots_twice_in_one_process_without_double_registration() {
     // ── 1 周目 ──
     let sample1 = acquire_emo2();
     let (session1, shiori1) = boot_round(&mut world, &sample1);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let round1_readme_under_root1 = world
-        .get_non_send::<ReadmeWiring>()
+        .first_seat_map::<ReadmeWiring>()
         .is_some_and(|w| w.path().starts_with(sample1.folder()));
     crate::menu::bind_pending_menu(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let round1_frames = world
@@ -497,10 +501,14 @@ fn boots_twice_in_one_process_without_double_registration() {
         areka_placement::seat::GhostSeatId::FIRST,
     );
     crate::menu::bind_pending_menu(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
 
     // ── 判定（集めてから 1 回） ──
     let readme = world
-        .get_non_send::<ReadmeWiring>()
+        .first_seat_map::<ReadmeWiring>()
         .map(|w| w.path().to_path_buf());
     let frames = world
         .first_seat_map::<MenuWiring>()

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::desk::{Stage, UpdateDesk, raw_sender};
+use super::desk::{Stage, UpdateDesk};
 use super::update_test_support::{plant_committed, refs_of};
 use super::{RawUpdateRequest, TargetKind};
 use crate::install::fetch_url_test_support::FakeFetch;
@@ -90,9 +90,11 @@ fn running_a(local: Option<&[u8]>) -> SwitchRig {
     rig
 }
 
-/// 台本の受け口と同じ道（生の要求の送出端）で、今のゴーストの更新を頼む（理由は `script`）。
-fn request_ghost_update(rig: &SwitchRig) {
-    raw_sender(&rig.world)
+/// 台本の受け口と同じ道（席の要求の送出端）で、今のゴーストの更新を頼む（理由は `script`）。
+fn request_ghost_update(rig: &mut SwitchRig) {
+    let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    crate::seat_cues::test_support::put_fake_cues_for_test(&mut rig.world, seat)
+        .1
         .send(RawUpdateRequest::Current(vec![TargetKind::Ghost]))
         .expect("窓口の生の要求の受信端は生きている");
 }
@@ -163,7 +165,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     let a_dir = rig.root.ghost_dir("A");
 
     let (reserved, events) = capture(|| {
-        request_ghost_update(&rig);
+        request_ghost_update(&mut rig);
         rig.pump_input_until(|rig| rig.world.get_non_send::<SwitchInFlight>().is_some())
     });
     assert!(reserved, "読み直しの切替が予約される: {events:?}");
@@ -256,7 +258,7 @@ fn a_none_round_requests_no_switch() {
     let mut rig = running_a(Some(BODY));
 
     let (done, events) = capture(|| {
-        request_ghost_update(&rig);
+        request_ghost_update(&mut rig);
         rig.pump_input_until(|rig| {
             rig.calls("A")[0]
                 .iter()

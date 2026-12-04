@@ -384,6 +384,7 @@ fn worker_names_the_archive_on_the_gate_before_the_first_event() {
     let path = dir.child("waiting.nar");
     orders
         .send(InstallOrder {
+            seat: None,
             archives: vec![path.clone()],
             origin: InstallOrigin::Script,
         })
@@ -599,6 +600,7 @@ fn remove_downloaded_removes_only_script_archives_under_the_dir() {
     }
 
     let script = InstallOrder {
+        seat: None,
         archives: vec![fetched.clone(), foreign.clone()],
         origin: InstallOrigin::Script,
     };

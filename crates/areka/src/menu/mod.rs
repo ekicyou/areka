@@ -384,19 +384,19 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
 
 /// ⑪「説明書」の供給関数。有効／無効は写しを取るたびにファイルの在否で決まる。
 /// 項目名とリソース名は [`captions::FRAME_CAPTIONS`] から引く。
-fn readme_item(world: &World, _ctx: &MenuContext) -> MenuItem {
+fn readme_item(world: &World, ctx: &MenuContext) -> MenuItem {
     MenuItem {
         label: captions::default_label(Frame::Readme).to_string(),
         caption_resource: captions::resource_for(Frame::Readme),
-        enabled: readme::is_available(world),
+        enabled: readme::is_available(world, ctx.seat),
         checked: None,
         body: ItemBody::Action(Rc::new(open_readme)),
     }
 }
 
 /// 「説明書」の動作。台本の `\![open,readme]` と同じ関数で開く。
-fn open_readme(world: &mut World, _ctx: &MenuContext) {
-    readme::open_from_world(world, readme::MENU_TAG);
+fn open_readme(world: &mut World, ctx: &MenuContext) {
+    readme::open_from_world(world, ctx.seat, readme::MENU_TAG);
 }
 
 /// ⑫「終了」の供給関数。常に選べる。

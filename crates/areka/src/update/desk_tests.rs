@@ -36,6 +36,8 @@ struct Rig {
     asks: Sender<DeskAsk>,
     /// kanade の代わり（置き場のゴーストの送出端の受信端）。
     kanade: Receiver<KanadeMsg>,
+    /// 席の台本の受け口と同じ送り口。
+    script: Sender<RawUpdateRequest>,
     _root: TempPath,
 }
 
@@ -45,6 +47,11 @@ impl Rig {
         let base = BasewareRoot::new(root.path().to_path_buf());
         write_descript(&base.ghost_dir("emo").join("ghost/master"), "name,Emo");
         let (mut world, kanade) = slot_world(root.path(), "emo", "kaku");
+        let script = crate::seat_cues::test_support::put_fake_cues_for_test(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+        )
+        .1;
         let (worker, jobs) = mpsc::channel();
         let asks = {
             let mut desk = world.non_send_mut::<UpdateDesk>();
@@ -56,12 +63,18 @@ impl Rig {
             jobs,
             asks,
             kanade,
+            script,
             _root: root,
         }
     }
 
     fn submit(&mut self, reason: UpdateReason) -> SubmitVerdict {
-        submit(&mut self.world, ghost_only(), reason)
+        submit(
+            &mut self.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            ghost_only(),
+            reason,
+        )
     }
 
     fn drain(&mut self) {
@@ -73,12 +86,16 @@ impl Rig {
     }
 
     fn held(&self) -> Option<(RawUpdateRequest, UpdateReason)> {
-        self.world.non_send::<UpdateDesk>().held.clone()
+        self.world
+            .non_send::<UpdateDesk>()
+            .held
+            .clone()
+            .map(|(_, raw, reason)| (raw, reason))
     }
 
     /// 台本の受け口と同じ道で、生の要求を 1 件入れる（取り出しで理由 `Script` の受付に掛かる）。
     fn send_raw(&self) {
-        raw_sender(&self.world)
+        self.script
             .send(ghost_only())
             .expect("窓口の生の要求の受信端は生きている");
     }
@@ -135,7 +152,12 @@ fn accepted_orders_reach_the_worker_and_set_the_stage_by_reason() {
     let other = RawUpdateRequest::Other(vec![(TargetKind::Shell, "none".to_owned())]);
     // 引けない名前だけなら対象 0 で断る（`updateother` の総括の形は解けた後に決まる）。
     assert_eq!(
-        submit(&mut rig.world, other, UpdateReason::Script),
+        submit(
+            &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            other,
+            UpdateReason::Script
+        ),
         SubmitVerdict::NoTargets
     );
     assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::Started);
@@ -146,7 +168,14 @@ fn accepted_orders_reach_the_worker_and_set_the_stage_by_reason() {
 #[test]
 fn refusals_leave_one_warning_each_and_send_nothing() {
     let mut bare = World::new();
-    let (verdict, events) = capture(|| submit(&mut bare, ghost_only(), UpdateReason::Manual));
+    let (verdict, events) = capture(|| {
+        submit(
+            &mut bare,
+            areka_placement::seat::GhostSeatId::FIRST,
+            ghost_only(),
+            UpdateReason::Manual,
+        )
+    });
     assert_eq!(verdict, SubmitVerdict::NoDesk);
     assert_eq!(warns(&events).len(), 1, "{events:?}");
 
@@ -160,6 +189,7 @@ fn refusals_leave_one_warning_each_and_send_nothing() {
     let (verdict, events) = capture(|| {
         submit(
             &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             RawUpdateRequest::Current(Vec::new()),
             UpdateReason::Manual,
         )
@@ -388,7 +418,12 @@ fn a_double_start_led_by_a_shell_reports_shell() {
     assert_eq!(rig.submit(UpdateReason::Script), SubmitVerdict::Started);
     let shell_first = RawUpdateRequest::Current(vec![TargetKind::Shell, TargetKind::Ghost]);
     assert_eq!(
-        submit(&mut rig.world, shell_first, UpdateReason::Manual),
+        submit(
+            &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            shell_first,
+            UpdateReason::Manual
+        ),
         SubmitVerdict::Executing
     );
     let raised = rig.raised();

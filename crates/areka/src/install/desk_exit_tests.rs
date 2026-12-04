@@ -24,6 +24,7 @@ fn exit_discards_waiting_orders_with_archive_count_and_paths() {
     let mut rig = Rig::new();
     rig.world.non_send_mut::<InstallDesk>().busy = true;
     let two = InstallOrder {
+        seat: None,
         archives: vec![PathBuf::from("C:/a.nar"), PathBuf::from("C:/b.nar")],
         origin: InstallOrigin::Script,
     };

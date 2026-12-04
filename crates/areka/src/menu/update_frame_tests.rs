@@ -160,6 +160,7 @@ fn item_is_greyed_while_an_update_runs() {
     let (mut script, _tmp_script) = wired_world("areka-update-frame-running", Some(GHOST_URL));
     let verdict = update::submit(
         &mut script,
+        areka_placement::seat::GhostSeatId::FIRST,
         RawUpdateRequest::Current(vec![TargetKind::Ghost]),
         UpdateReason::Script,
     );

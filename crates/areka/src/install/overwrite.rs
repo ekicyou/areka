@@ -73,7 +73,7 @@ pub(super) fn take(
 /// 預かった書庫（「預かった」か「別の切替の最中だった」）について切替を頼む。宛先がもう起動中の
 /// ゴーストでなければ書庫を返す。
 fn request(world: &mut World) {
-    let running = areka_session::ghost_session::only_seat(world)
+    let running = super::order_seat(world)
         .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
         .map(|c| c.ghost.folder.clone());
     let Some(pending) = world.non_send_mut::<InstallDesk>().overwrite.take() else {
@@ -142,7 +142,7 @@ pub(super) fn run_between(world: &mut World) {
         .get_non_send::<SwitchInFlight>()
         .map(|f| f.target.folder.clone());
     // 並びと、起動中のゴーストの場所（根の下のゴーストのときだけ）。
-    let running = areka_session::ghost_session::only_seat(world)
+    let running = super::order_seat(world)
         .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
         .and_then(|c| c.ghost.folder.as_ref().map(|_| c.ghost.dir.clone()));
     let roots = world

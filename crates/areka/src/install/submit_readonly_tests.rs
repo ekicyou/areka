@@ -37,6 +37,7 @@ fn readonly_refuses_every_origin_before_queueing() {
         let drop_verdict = submit(
             &mut world,
             InstallOrder {
+                seat: None,
                 archives: vec![PathBuf::from("C:/drop.nar")],
                 origin: InstallOrigin::WindowDrop,
             },

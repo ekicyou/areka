@@ -35,6 +35,7 @@ impl Fetch for PanickingGet {
 
 fn balloon_order(dir: PathBuf) -> UpdateOrder {
     UpdateOrder {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         targets: vec![TargetSpec {
             kind: TargetKind::Balloon,
             dir,

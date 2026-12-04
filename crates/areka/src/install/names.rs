@@ -12,7 +12,7 @@ use areka_sylphya::{AskerId, SylphyaPublisher};
 use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
 
-use areka_session::ghost_session::{GhostSeats, only_seat};
+use areka_session::ghost_session::GhostSeats;
 
 /// 置換語 2 つの値（プロセスで 1 つ・入れるまでは World に無い）。
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
@@ -65,11 +65,11 @@ pub(crate) fn reseed(world: &World, runtime: &GhostRuntime) {
     );
 }
 
-/// 置き場のゴーストの実行系（今のゴーストの記憶の書き手を持つ）。居なければ None。
+/// 注文の席のゴーストの実行系（そのゴーストの記憶の書き手を持つ）。居なければ None。
 pub(super) fn current_runtime(world: &World) -> Option<&GhostRuntime> {
     world
         .get_non_send::<GhostSeats>()?
-        .get(only_seat(world)?)?
+        .get(super::order_seat::order_seat(world)?)?
         .runtime()
 }
 

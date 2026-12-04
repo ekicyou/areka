@@ -56,7 +56,12 @@ fn desk_world() -> (World, TempPath) {
 /// 台本の文字列を窓口の送出端を借りた受け口へ配り、取り出しを 1 回回す。
 fn play_to_desk(script: &str) -> Vec<CapturedEvent> {
     let (mut world, _tmp) = desk_world();
-    let sink = UpdateCueSink::new(desk::raw_sender(&world));
+    let tx = crate::seat_cues::test_support::put_fake_cues_for_test(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    )
+    .1;
+    let sink = UpdateCueSink::new(tx);
     let ((), events) = capture(|| {
         play_into(script, sink);
         desk::drain(&mut world);

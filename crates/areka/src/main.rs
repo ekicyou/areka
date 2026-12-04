@@ -58,6 +58,9 @@ mod update;
 
 mod file_drop;
 
+/// 台本のインストール・更新の要求を席ごとに受ける器。
+mod seat_cues;
+
 /// ベースウェアの根の並びの決め方。
 mod roots;
 
@@ -320,20 +323,31 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         after_char_pointer: menu::attach_release_handlers,
         after_balloon_pointer: attach_body_receivers,
         after_runtime_wired: wire_body_after_runtime,
-        bind_seat: menu::bind_pending_menu,
-        forget_seat: menu::forget_seat_menu,
+        bind_seat: bind_body_seat,
+        forget_seat: forget_body_seat,
         on_switch_end: update::desk::on_switch_end,
         on_steady: tell_desks_steady,
         overwrite_between: install::desk::run_overwrite_between,
         update_busy: update::desk::is_busy,
         install_busy: install::desk::is_busy,
-        cue_sinks: body_cue_sinks,
+        cue_sinks: seat_cues::cue_sinks,
     };
 
 fn register_body_after_input(world: &mut World) {
+    seat_cues::register(world);
     install::register(world);
     update::register(world);
     mcp::register(world);
+}
+
+fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
+    menu::bind_pending_menu(world, seat);
+    seat_cues::bind_pending(world, seat);
+}
+
+fn forget_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
+    menu::forget_seat_menu(world, seat);
+    seat_cues::forget(world, seat);
 }
 
 fn attach_body_receivers(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
@@ -366,17 +380,6 @@ fn tell_desks_steady(world: &mut World) {
     install::desk::on_steady(world);
     // 更新の窓口へ（`homeurl` の写しを消して照会し直す）。
     update::desk::on_steady(world);
-}
-
-/// 受け口の列の 9・10 番目（インストール → 更新の順）。
-fn body_cue_sinks(world: &World) -> [Box<dyn areka_ghost::sink::BootCueSink>; 2] {
-    use install::install_cue::InstallCueSink;
-    use update::update_cue::UpdateCueSink;
-    // 送出端はプロセスに 1 つの窓口から借りる（窓口が無ければ受信端の無い送出端）。
-    [
-        Box::new(InstallCueSink::new(install::desk::raw_sender(world))),
-        Box::new(UpdateCueSink::new(update::desk::raw_sender(world))),
-    ]
 }
 
 /// `run()` の結果を受けて後始末へ進む判断。

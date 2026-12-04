@@ -52,8 +52,8 @@ fn the_boot_wires_the_channel_the_sink_and_the_handoff() {
         "入口の登録（配送の sinks）が既存 4 本＋重なりの受け口＋説明書の受け口＋中断を禁じる旗の受け口＋切替の受け口＋インストールの受け口＋更新の受け口＋シェル・バルーンの切替の受け口＋読み直しの受け口＋常に手前の受け口の形になっていない"
     );
     assert!(
-        squeeze(&code_only(include_str!("../main.rs"))).contains(
-            "[ Box::new(InstallCueSink::new(install::desk::raw_sender(world))), Box::new(UpdateCueSink::new(update::desk::raw_sender(world))), ]"
+        squeeze(&code_only(include_str!("../seat_cues.rs"))).contains(
+            "[ Box::new(InstallCueSink::new(install_tx.clone())), Box::new(UpdateCueSink::new(update_tx)), ];"
         ),
         "本体の受け口の 2 つ（列の 9・10 番目）がインストールの受け口＋更新の受け口の順になっていない"
     );

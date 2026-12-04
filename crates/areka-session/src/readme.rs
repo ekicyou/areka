@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_placement::seat::{GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -48,7 +49,7 @@ pub(crate) fn resolve_path(ghost_root: &Path, key: Option<&str>) -> PathBuf {
     ghost_root.join(key.unwrap_or(DEFAULT_README))
 }
 
-/// 説明書の持ち物（NonSend・UI スレッド所有）。
+/// 説明書の持ち物（席の表 `GhostSeatMap` に席ごとに置く・UI スレッド所有）。
 ///
 /// `missing_logged` を [`Cell`] にしているのは、メニューの供給関数が `&World` しか持たない
 /// まま [`is_available`] を呼ぶためである（共有借用のまま初回の記録を覚える）。
@@ -61,24 +62,35 @@ pub struct ReadmeWiring {
     missing_logged: Cell<bool>,
 }
 
-/// 説明書の持ち物を World へ入れる（取り出しの登録は [`register_readme_drain`]）。
+/// 起動は席を据えるより先に走るので、説明書の持ち物は席を据えるまでここで預かる。
+struct PendingReadme(ReadmeWiring);
+
+/// 説明書の持ち物を作って預ける（席を据えるとき [`bind_pending_readme`] がその席の表へ移す・取り出しの登録は [`register_readme_drain`]）。
 ///
 /// 呼び手は `runtime_boot::install_lines`（実行系の成立の後）。
 pub fn wire_readme(world: &mut World, path: PathBuf, rx: Receiver<ReadmeRequest>) {
-    world.insert_non_send(ReadmeWiring {
+    world.insert_non_send(PendingReadme(ReadmeWiring {
         path,
         rx,
         missing_logged: Cell::new(false),
-    });
+    }));
+}
+
+/// 預かった説明書の持ち物をその席の表へ移す（ほかの席の持ち物には触らない）。
+pub fn bind_pending_readme(world: &mut World, seat: GhostSeatId) {
+    if let Some(PendingReadme(wiring)) = world.remove_non_send::<PendingReadme>() {
+        put_in_seat_map(world, seat, wiring);
+    }
 }
 
 /// 説明書の置き場だけを動作中に差し替える（descript の読み直し）。不在の記録は新しい置き場で数え直す。
 ///
 /// 持ち物を作り直さないのは、受信端の送出端が走っている dispatcher の中にあり作り直せないため。
-pub(crate) fn set_path(world: &mut World, path: PathBuf) {
-    let Some(mut wiring) = world.get_non_send_mut::<ReadmeWiring>() else {
+pub(crate) fn set_path(world: &mut World, seat: GhostSeatId, path: PathBuf) {
+    let Some(wiring) = areka_placement::seat::in_seat_map_mut::<ReadmeWiring>(world, seat) else {
         tracing::warn!(
             event = "readme_set_path_no_wiring",
+            seat = %seat,
             path = %path.display(),
             "[readme] ReadmeWiring absent: the readme path is not replaced"
         );
@@ -126,10 +138,11 @@ impl ReadmeWiring {
 ///
 /// 無いときは「説明書」を灰色で出すための `false` を返し、**初めて無いと分かったときだけ**
 /// `debug!` で記録する（メニューの写しを取るたびの照会で記録が溢れない）。置き場を替えると記録は数え直す。持ち物が無いときも `false`。
-pub fn is_available(world: &World) -> bool {
-    let Some(wiring) = world.get_non_send::<ReadmeWiring>() else {
+pub fn is_available(world: &World, seat: GhostSeatId) -> bool {
+    let Some(wiring) = in_seat_map::<ReadmeWiring>(world, seat) else {
         tracing::trace!(
             event = "readme_available_no_wiring",
+            seat = %seat,
             "[readme] ReadmeWiring absent: the readme item stays disabled"
         );
         return false;
@@ -156,10 +169,11 @@ pub fn is_available(world: &World) -> bool {
 ///
 /// 説明書のファイルが無ければ渡さず、要求 1 件につき 1 行を `warn!` で記録して戻る。
 /// [`is_available`] は呼ばない——メニュー側の初回だけの `debug!` を奪うため。
-pub fn open_from_world(world: &World, tag: &str) {
-    let Some(wiring) = world.get_non_send::<ReadmeWiring>() else {
+pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
+    let Some(wiring) = in_seat_map::<ReadmeWiring>(world, seat) else {
         tracing::warn!(
             event = "readme_open_no_wiring",
+            seat = %seat,
             "[readme] ReadmeWiring absent: nothing to open"
         );
         return;
@@ -177,6 +191,7 @@ pub fn open_from_world(world: &World, tag: &str) {
     let written = path.to_string_lossy().into_owned();
     opener::submit(
         world,
+        seat,
         destination::Destination {
             target: destination::Target::Path(written.clone()),
             written,
@@ -185,28 +200,30 @@ pub fn open_from_world(world: &World, tag: &str) {
     );
 }
 
-/// 溜まっている要求を届いた順に全件取り出す（開く処理は呼び手が行う）。
+/// 溜まっている要求を、席を起きた順・席の中は届いた順に全件取り出す（開く処理は呼び手が行う）。
 ///
 /// 受け口を空にするのを 1 か所に閉じ、「全件取り出して 1 件も残さない」を OS に触れずに
 /// 確かめられるようにする（渡す処理そのものは [`drain_readme_requests`] 側）。
-fn take_pending(world: &World) -> Vec<ReadmeRequest> {
-    let Some(wiring) = world.get_non_send::<ReadmeWiring>() else {
+fn take_pending(world: &World) -> Vec<(GhostSeatId, ReadmeRequest)> {
+    let Some(map) = world.get_non_send::<GhostSeatMap<ReadmeWiring>>() else {
         tracing::trace!(
             event = "readme_drain_no_wiring",
             "[readme] ReadmeWiring absent: the drain degrades to a no-op"
         );
         return Vec::new();
     };
-    wiring.rx.try_iter().collect()
+    map.iter()
+        .flat_map(|(seat, wiring)| wiring.rx.try_iter().map(move |request| (seat, request)))
+        .collect()
 }
 
 /// 溜まった要求を届いた順に全件取り出し、開く処理へ渡す（Input スケジュールの system）。
 ///
 /// 説明書は台本の綴りで [`open_from_world`] へ、開く系は入口 [`opener::submit_for_talk`] へ。
 pub(crate) fn drain_readme_requests(world: &mut World) {
-    for request in take_pending(world) {
+    for (seat, request) in take_pending(world) {
         match request {
-            ReadmeRequest::Readme => open_from_world(world, SCRIPT_README_TAG),
+            ReadmeRequest::Readme => open_from_world(world, seat, SCRIPT_README_TAG),
             ReadmeRequest::Open { dest, runner } => opener::submit_for_talk(world, dest, runner),
         }
     }
@@ -234,3 +251,7 @@ pub(crate) use opener_test_support::FakeOs;
 #[cfg(test)]
 #[path = "readme_tests.rs"]
 pub(crate) mod readme_tests;
+
+#[cfg(test)]
+#[path = "readme_seat_pair_tests.rs"]
+mod seat_pair_tests;

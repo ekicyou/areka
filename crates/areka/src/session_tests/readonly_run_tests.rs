@@ -168,6 +168,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         let install = crate::install::submit(
             &mut rig.world,
             InstallOrder {
+                seat: None,
                 archives: vec![root.join("drop.nar")],
                 origin: InstallOrigin::WindowDrop,
             },
@@ -178,6 +179,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         );
         let update = crate::update::submit(
             &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             RawUpdateRequest::Current(vec![TargetKind::Ghost]),
             UpdateReason::Manual,
         );

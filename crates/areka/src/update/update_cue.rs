@@ -43,10 +43,10 @@ fn is_update_option(param: &str) -> bool {
 
 /// 台本の更新の受け口。
 ///
-/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も窓口の単一の受信端へ届く）。
+/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も受け口を作ったゴーストの席の受け端へ届く）。
 #[derive(Clone)]
 pub(crate) struct UpdateCueSink {
-    /// 窓口の生の要求の送出端（`update::desk::raw_sender` から借りる）。
+    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
     tx: Sender<RawUpdateRequest>,
 }
 

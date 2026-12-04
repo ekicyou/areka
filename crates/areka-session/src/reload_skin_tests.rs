@@ -476,7 +476,7 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
     let shell_dir = session.runtime().map(|r| r.mount().shell.dir.clone());
     let readme = rig
         .world
-        .get_non_send::<ReadmeWiring>()
+        .first_seat_map::<ReadmeWiring>()
         .map(|w| w.path().to_path_buf());
     let marked = skins(&rig.world);
     let reserved = skin_in_flight(&rig.world);

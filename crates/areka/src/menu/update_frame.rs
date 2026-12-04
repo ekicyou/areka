@@ -19,15 +19,15 @@ pub(crate) fn register(world: &mut World) {
 }
 
 /// 「ネットワーク更新」枠の項目。選べるかはメニューを出すたびに窓口へ尋ねる。
-fn update_item(world: &World, _ctx: &MenuContext) -> MenuItem {
+fn update_item(world: &World, ctx: &MenuContext) -> MenuItem {
     MenuItem {
         label: captions::default_label(Frame::Update).to_string(),
         caption_resource: captions::resource_for(Frame::Update),
         // 読み取りだけの走りでは更新を始めない。
-        enabled: desk::can_update(world) && !areka_session::readonly::of(world),
+        enabled: desk::can_update(world, ctx.seat) && !areka_session::readonly::of(world),
         checked: None,
-        body: ItemBody::Action(Rc::new(|world: &mut World, _: &MenuContext| {
-            desk::update_current(world)
+        body: ItemBody::Action(Rc::new(|world: &mut World, ctx: &MenuContext| {
+            desk::update_current(world, ctx.seat)
         })),
     }
 }

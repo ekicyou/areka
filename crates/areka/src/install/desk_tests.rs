@@ -124,6 +124,7 @@ fn raised(kanade: &Receiver<KanadeMsg>, outcome: RaiseOutcome) -> Vec<(String, V
 fn submit_queues_and_logs_origin_and_count() {
     let mut rig = Rig::new();
     let two = InstallOrder {
+        seat: None,
         archives: vec![PathBuf::from("C:/a.nar"), PathBuf::from("C:/b.nar")],
         origin: InstallOrigin::Script,
     };
@@ -153,6 +154,7 @@ fn submit_logs_startup_origin_spellings() {
     ] {
         let mut rig = Rig::new();
         let order = InstallOrder {
+            seat: None,
             archives: vec![PathBuf::from("C:/a.nar")],
             origin,
         };
@@ -213,6 +215,7 @@ fn orders_arriving_mid_procedure_reach_the_worker_in_order() {
     assert_eq!(
         first,
         vec![InstallOrder {
+            seat: None,
             archives: vec![PathBuf::from("C:/1.nar")],
             origin: InstallOrigin::Script,
         }]

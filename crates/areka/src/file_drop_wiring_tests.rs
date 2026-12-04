@@ -193,6 +193,7 @@ fn installable_archive_becomes_one_window_drop_order() {
         vec![InstallOrder {
             archives: vec![nar],
             origin: InstallOrigin::WindowDrop,
+            seat: Some(areka_placement::seat::GhostSeatId::FIRST),
         }]
     );
     let received = events_named(&events, "file_drop_received");
@@ -348,6 +349,7 @@ fn mixed_drop_sends_files_then_dirs_then_one_order() {
         vec![InstallOrder {
             archives: vec![ghost],
             origin: InstallOrigin::WindowDrop,
+            seat: Some(areka_placement::seat::GhostSeatId::FIRST),
         }],
         "依頼はちょうど 1 つ・出どころは窓への投げ込み"
     );

@@ -79,6 +79,7 @@ fn swap_both(lap: &mut LapRig) -> bool {
 fn targets(rig: &SwitchRig) -> Vec<(TargetKind, PathBuf)> {
     resolve_targets(
         &rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &RawUpdateRequest::Current(vec![
             TargetKind::Ghost,
             TargetKind::Shell,

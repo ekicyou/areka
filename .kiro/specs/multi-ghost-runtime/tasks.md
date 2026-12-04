@@ -161,7 +161,7 @@
   - _Dispatch: standard — 相の回し方を席ごとに変え 13 本へ席を通す_
   - _Requirements: 3.5, 3.6, 5.1, 5.2, 5.3, 5.4, 11.3_
 
-- [ ] 7. 入力と本体の操作の配り先
+- [x] 7. 入力と本体の操作の配り先
 - [x] 7.1 窓の entity から席の結線を引く共通の口を置き、入力を席へ配る
   - 窓の entity から（席・スコープ・席の結線）を引く口を置き、席が引けないときは `seat`・`entity` の欄つきで警告を記録して捨てる（今の無操作の枝へ黙って落とさない）
   - マウス・バルーン・選択肢の受け口と配り口・ユーザーの中断の結線を席の表へ移し、選択肢の汲み出しとユーザーの中断の汲み出しは席を起きた順に回す。中断は席を受ける
@@ -185,7 +185,7 @@
   - _Dispatch: standard — メニューの文脈に席を通す_
   - _Requirements: 4.4, 4.7_
 
-- [ ] 7.3 ドロップ・インストール・更新・readme・ルートの編集を操作を起こした席へ当てる
+- [x] 7.3 ドロップ・インストール・更新・readme・ルートの編集を操作を起こした席へ当てる
   - このタスクの読み手に残る仮の「ただ 1 つの席」の口の呼び手を無くす
   - 席は 7.1 の窓の entity から席の結線を引く口で決める。更新とインストールの注文の形を変えたことによるメニューの呼び手の追従もこのタスクで行う（7.2 の後に置く）
   - 席の器を足したので、その器の消し方を登録し、登録した消し方の数を固定する試験を数え直す
@@ -322,3 +322,4 @@
 - 9.x/10.x: 2 体目は `areka_session::ghost_seat_extra::boot_extra_seat`（由来 TestEntry・`seat_session` 経由なので入力の結線も席へ移る）。App の範囲は由来が Startup の席だけが書く（`writes_app_scope`）。終わりは `ghost_seats_shutdown::{startup_seat, take_seats_for_exit, shutdown_all_seats}`（QuitSeat を先頭に・席ごとに `seat_shut_down`/`seat_shut_down_failed` を 1 行）。起動の引数 `--test-extra-ghost`（文書に載せない）
 - 7.2: メニューの結線は `GhostSeatMap<MenuWiring>`（`PendingSeatMenu` → `bind_pending_menu`、本体の口 `BodySystems.bind_seat`/`forget_seat`・消し方の数 6）。表示 1 枚の旗と返事待ちはプロセスに 1 つの `MenuDesk`。`MenuContext { seat, scope }`。`PendingResetRaise` は席ごとの並び。メニューから切り替えの受け口へ渡す所（shell_frame.rs `skin_frame`・ghost_frame.rs）は `shortcut:` で、受け口が席を受ける 8.1 で `MenuContext.seat` を渡す
 - 11.2 の残りは済んだ: `frame/move_base_wait.rs`（`SeatShownSource`・`WiredSeats`・`BaseAt`・`base_at`）で他の席の基準の窓の初めの面を待ち、(a)(b) も待つ。12.2/実機の候補: 基準の席の最初のトークが装着より先に終わる並びがあると、表示前の窓の位置で当てうる
+- 7.3: 台本からのインストールと更新の要求は席ごとの受け端（`crates/areka/src/seat_cues.rs`・消し方の数 7）。注文と保留のイベントは席を持ち、降りた席への結果は `install_event_seat_gone` で捨てる（`install/order_seat.rs`）。readme の結線は `GhostSeatMap`。席の無い注文（起動の引数・URL）と roots の App の範囲は `ghost_seats::app_scope_seat`。12.2 の候補: 起動の席が降りて TestEntry だけ残ると席なしの保留が残る・`bind_pending`/`bind_pending_readme` の置き換えで古い受け端の汲み残しが記録なしで消える

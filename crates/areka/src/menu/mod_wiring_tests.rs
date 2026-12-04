@@ -170,6 +170,10 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
     let path = dir.child("readme.txt");
     let (_tx, requests) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, path.clone(), requests);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     assert!(
         !item_of(&world, Frame::Readme).enabled,
         "ファイルが無ければ無効"

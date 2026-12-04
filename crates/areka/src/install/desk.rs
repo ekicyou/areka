@@ -31,18 +31,22 @@ use bevy_ecs::world::World;
 use super::fetch_url::{self, FetchTools};
 use super::judge::GhostFacts;
 use super::names;
+use super::order_seat::{is_gone, order_seat};
 use super::pick::{self, PickError};
 use super::startup::CarriedInstall;
 use super::worker::{DeskAsk, spawn_worker};
 use super::{InstallOrder, InstallOrigin, RawInstallRequest, submit};
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
-use areka_session::ghost_session::{GhostSeats, only_seat, seat_current};
+use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{SwitchInFlight, record_last_installed};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
 struct HeldRaise {
+    /// 送る先の席（注文の席）。
+    seat: Option<GhostSeatId>,
     id: &'static str,
     references: Vec<String>,
     resend: bool,
@@ -60,6 +64,8 @@ pub(crate) struct InstallDesk {
     worker: Option<Sender<InstallOrder>>,
     /// 背景のスレッドが依頼を扱っている最中か。
     pub(super) busy: bool,
+    /// 背景のスレッドへ最後に渡した依頼の席。
+    pub(super) order_seat: Option<GhostSeatId>,
     /// 背景のスレッドの頼みの送出端（スレッドへ渡す）と、その受信端。
     asks_tx: Sender<DeskAsk>,
     asks_rx: Receiver<DeskAsk>,
@@ -96,6 +102,7 @@ impl InstallDesk {
             queue: VecDeque::new(),
             worker: None,
             busy: false,
+            order_seat: None,
             asks_tx,
             asks_rx,
             held: None,
@@ -118,9 +125,18 @@ pub(crate) fn drain(world: &mut World) {
     let Some(desk) = world.get_non_send::<InstallDesk>() else {
         return;
     };
-    let raws: Vec<RawInstallRequest> = desk.raw_rx.try_iter().collect();
+    let raws: Vec<(Option<GhostSeatId>, RawInstallRequest)> = desk
+        .raw_rx
+        .try_iter()
+        .map(|raw| (None, raw))
+        .chain(
+            crate::seat_cues::take_install(world)
+                .into_iter()
+                .map(|(seat, raw)| (Some(seat), raw)),
+        )
+        .collect();
     let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
-    for raw in raws {
+    for (seat, raw) in raws {
         match raw {
             RawInstallRequest::Path { path, origin } => {
                 submit(
@@ -128,9 +144,11 @@ pub(crate) fn drain(world: &mut World) {
                     InstallOrder {
                         archives: vec![path],
                         origin,
+                        seat,
                     },
                 );
             }
+            // shortcut: 取得した書庫は席を持たずに戻るので起動の席へ当たる。取得の待ち行列が席を運ぶようになったら席を渡す。
             RawInstallRequest::Url(url) => queue_fetch(world, url),
         }
     }
@@ -158,7 +176,8 @@ pub(crate) fn run_overwrite_between(world: &mut World) {
     overwrite::run_between(world);
 }
 
-/// 台本の受け口へ配る送出端（窓口が無ければ受信端の無い送出端）。
+/// 窓口の生の要求の送出端（窓口が無ければ受信端の無い送出端・テストが席の無い入口として使う）。
+#[cfg(test)]
 pub(crate) fn raw_sender(world: &World) -> Sender<RawInstallRequest> {
     match world.get_non_send::<InstallDesk>() {
         Some(desk) => desk.raw_tx.clone(),
@@ -205,11 +224,12 @@ pub(crate) fn can_pick(world: &World) -> bool {
         .is_some_and(|desk| !desk.gate.is_closing() && !desk.picking.load(Ordering::Acquire))
 }
 
-/// メニューの動作: 選ぶ画面のスレッド `install-pick` を起こす。出ている最中なら
+/// メニューの動作: 選ぶ画面のスレッド `install-pick` を起こす（選ばれた書庫は `seat` の注文になる）。出ている最中なら
 /// `debug!` で無視し、`AREKA_NO_ALERT` で抑止されていればスレッドを起こさず取り消しと同じに扱う。
-pub(crate) fn pick_and_submit(world: &mut World) {
+pub(crate) fn pick_and_submit(world: &mut World, seat: GhostSeatId) {
     start_pick(
         world,
+        Some(seat),
         areka_session::alert::suppressed(),
         pick::pick_archive,
     );
@@ -217,7 +237,12 @@ pub(crate) fn pick_and_submit(world: &mut World) {
 
 /// [`pick_and_submit`] の中身（テストは抑止の判定と選ぶ画面の代わりを差し込む）。起こしたスレッドの
 /// 取っ手を返す（本番は持たない）。
-fn start_pick<F>(world: &mut World, suppressed: bool, pick: F) -> Option<JoinHandle<()>>
+fn start_pick<F>(
+    world: &mut World,
+    seat: Option<GhostSeatId>,
+    suppressed: bool,
+    pick: F,
+) -> Option<JoinHandle<()>>
 where
     F: FnOnce() -> Result<Option<PathBuf>, PickError> + Send + 'static,
 {
@@ -228,7 +253,9 @@ where
         );
         return None;
     };
-    let tx = desk.raw_tx.clone();
+    let tx = seat
+        .and_then(|seat| crate::seat_cues::install_sender(world, seat))
+        .unwrap_or_else(|| desk.raw_tx.clone());
     spawn_pick(
         &desk.picking,
         &PickLabels {
@@ -407,6 +434,7 @@ fn answer(world: &mut World, ask: DeskAsk) {
             reply,
         } => {
             let new = HeldRaise {
+                seat: order_seat(world),
                 id,
                 references,
                 resend,
@@ -523,7 +551,7 @@ fn reply_to<T: Send>(reply: ReplySender<T>, value: T) -> bool {
 
 /// 今のゴーストの素性（席の決めと置き場のゴーストから引く・どちらかが無ければ None）。
 fn ghost_facts(world: &World) -> Option<GhostFacts> {
-    let (ctx, seat) = (world.get_resource::<BootContext>()?, only_seat(world)?);
+    let (ctx, seat) = (world.get_resource::<BootContext>()?, order_seat(world)?);
     let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
     let dir = session.ghost_dir();
     let folder = seat_current(world, seat)?.ghost.folder.clone();
@@ -543,11 +571,34 @@ fn ghost_facts(world: &World) -> Option<GhostFacts> {
     })
 }
 
-/// 手元のイベントの頼みを、条件がそろっていれば送る時点の置き場のゴーストへ GET で送る。
+/// 手元のイベントの頼みを、条件がそろっていれば注文の席のゴーストへ GET で送る。その席が降りていれば
+/// 記録して捨てる（返信端が落ちるので、背景のスレッドは閉じた扱いで止まる）。
 fn send_held(world: &mut World) {
     let switching = world.get_non_send::<SwitchInFlight>().is_some();
-    let kanade = only_seat(world)
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
+    let Some(seat) = world
+        .get_non_send::<InstallDesk>()
+        .and_then(|desk| desk.held.as_ref())
+        .and_then(|held| held.seat.or_else(|| order_seat(world)))
+    else {
+        return;
+    };
+    if is_gone(world, seat) {
+        let id = world
+            .non_send_mut::<InstallDesk>()
+            .held
+            .take()
+            .map(|held| held.id);
+        tracing::warn!(
+            event = "install_event_seat_gone",
+            seat = %seat,
+            id,
+            "[install] 注文の席のゴーストが降りたので、イベントを捨てます"
+        );
+        return;
+    }
+    let kanade = world
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(seat))
         .and_then(|s| s.kanade().cloned());
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;
@@ -575,12 +626,14 @@ fn send_held(world: &mut World) {
     match kanade.send(msg) {
         Ok(()) => tracing::debug!(
             event = "install_event_sent",
+            seat = %seat,
             id,
             resend,
             "[install] イベントを今のゴーストへ送りました"
         ),
         Err(_) => tracing::warn!(
             event = "install_event_send_failed",
+            seat = %seat,
             id,
             "[install] kanade が止まっているので、イベントを送れません"
         ),
@@ -608,8 +661,12 @@ fn hand_next_order(world: &mut World) {
         // 取っ手は持たない（落としても join しない）。終了で待つのは門の役目。
         spawn_worker(desk.asks_tx.clone(), desk.gate.clone()).0
     });
+    let seat = order.seat;
     match worker.send(order) {
-        Ok(()) => desk.busy = true,
+        Ok(()) => {
+            desk.busy = true;
+            desk.order_seat = seat;
+        }
         Err(SendError(order)) => {
             desk.worker = None;
             tracing::error!(
@@ -698,3 +755,7 @@ mod worker_gone_tests;
 #[cfg(test)]
 #[path = "fetch_queue_tests.rs"]
 mod fetch_queue_tests;
+
+#[cfg(test)]
+#[path = "desk_seat_pair_tests.rs"]
+mod seat_pair_tests;

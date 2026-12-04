@@ -14,10 +14,10 @@ use wintf::ecs::window::OnFilesDropped;
 
 use crate::install::judge::SEPARATOR;
 use crate::install::{self, InstallOrder, InstallOrigin};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_scope};
 use areka_placement::seat_windows::seat_window_entities;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
-use areka_session::ghost_session::{GhostSeats, only_seat};
+use areka_placement::spawn::GhostWindowMarker;
+use areka_session::ghost_session::GhostSeats;
 
 /// `GhostWindowMarker` を持つ全 entity へ受け手 [`on_ghost_files_dropped`] を差す。
 ///
@@ -34,16 +34,12 @@ pub(crate) fn attach_file_drop_receivers(world: &mut World, seat: GhostSeatId) {
 }
 
 /// 窓に差す受け手（`OnFilesDropped` の署名）。1 回の投げ込みをこの 1 回の呼び出しで終える:
-/// スコープ → 振り分け → 問い合わせの失敗の記録 → 受け取りの記録 →
-/// `OnFileDrop2` を 1 回 → `OnDirectoryDrop` を落とされた順に 1 つずつ → 依頼。
-/// 途中で戻るのは窓に印が無いときだけ。依頼はゴーストが定常かどうかを見ずに渡す。
+/// 窓の席とスコープ → 振り分け → 問い合わせの失敗の記録 → 受け取りの記録 →
+/// `OnFileDrop2` を 1 回 → `OnDirectoryDrop` を落とされた順に 1 つずつ → 依頼。知らせと依頼は窓の席へ当てる。
+/// 途中で戻るのは窓に席とスコープの印が無いときだけ。依頼はゴーストが定常かどうかを見ずに渡す。
 pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: Vec<PathBuf>) {
     let count = paths.len();
-    let scope = if let Some(m) = world.get::<CharWindowMarker>(entity) {
-        m.scope
-    } else if let Some(m) = world.get::<BalloonWindowMarker>(entity) {
-        m.scope
-    } else {
+    let Some((seat, scope)) = seat_scope(world, entity) else {
         tracing::warn!(
             event = "file_drop_unknown_window",
             entity = ?entity,
@@ -76,6 +72,7 @@ pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: V
     }
     tracing::info!(
         event = "file_drop_received",
+        seat = %seat,
         scope,
         count,
         files = sorted.files.len(),
@@ -87,6 +84,7 @@ pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: V
     if !sorted.files.is_empty() {
         send_event(
             world,
+            seat,
             ON_FILE_DROP2,
             file_drop2_references(&sorted.files, scope),
             scope,
@@ -95,6 +93,7 @@ pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: V
     for dir in &sorted.dirs {
         send_event(
             world,
+            seat,
             ON_DIRECTORY_DROP,
             directory_drop_references(dir, scope),
             scope,
@@ -107,23 +106,32 @@ pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: V
             InstallOrder {
                 archives: sorted.installs,
                 origin: InstallOrigin::WindowDrop,
+                seat: Some(seat),
             },
         );
     }
 }
 
-/// 今のゴーストへ GET・応え不要で 1 件送る（汎用の通知の入口）。
+/// 席のゴーストへ GET・応え不要で 1 件送る（汎用の通知の入口）。
 ///
-/// 送り口は送る時点の置き場から取る。無ければ（切替の途中・結線なしの起動）`file_drop_no_kanade`、
+/// 送り口は送る時点の席から取る。無ければ（切替の途中・結線なしの起動）`file_drop_no_kanade`、
 /// kanade が止まっていれば `file_drop_send_failed` を warn に 1 件残して送らない（送り直さない）。
 /// 定常かどうかは見ない（kanade が定常以外を捨てて記録する）。
-fn send_event(world: &World, id: &'static str, references: Vec<String>, scope: usize) {
-    let Some(kanade) = only_seat(world)
-        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
+fn send_event(
+    world: &World,
+    seat: GhostSeatId,
+    id: &'static str,
+    references: Vec<String>,
+    scope: usize,
+) {
+    let Some(kanade) = world
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(seat))
         .and_then(|s| s.kanade().cloned())
     else {
         tracing::warn!(
             event = "file_drop_no_kanade",
+            seat = %seat,
             id,
             scope,
             "[file_drop] 今のゴーストへの送り口が無いので、知らせを送りません"
@@ -144,6 +152,7 @@ fn send_event(world: &World, id: &'static str, references: Vec<String>, scope: u
     match kanade.send(msg) {
         Ok(()) => tracing::info!(
             event = "file_drop_event_sent",
+            seat = %seat,
             id,
             scope,
             references = ?summary,
@@ -151,6 +160,7 @@ fn send_event(world: &World, id: &'static str, references: Vec<String>, scope: u
         ),
         Err(_) => tracing::warn!(
             event = "file_drop_send_failed",
+            seat = %seat,
             id,
             scope,
             "[file_drop] kanade が止まっているので、知らせを送れません"

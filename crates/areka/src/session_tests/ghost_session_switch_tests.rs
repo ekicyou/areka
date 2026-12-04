@@ -322,7 +322,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
     let b_root = rig.root.ghost_dir("B");
     let readme_under_b = rig
         .world
-        .get_non_send::<ReadmeWiring>()
+        .first_seat_map::<ReadmeWiring>()
         .is_some_and(|w| w.path().starts_with(&b_root));
     let frames = areka_session::ghost_seats_test_support::first_seat(&rig.world)
         .and_then(|seat| areka_placement::seat::in_seat_map::<MenuWiring>(&rig.world, seat))

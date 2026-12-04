@@ -647,7 +647,8 @@ fn reload_names(world: &mut World) -> bool {
             return true;
         }
     };
-    let replaced = only_seat(world)
+    let seat = only_seat(world);
+    let replaced = seat
         .and_then(|seat| {
             world
                 .get_non_send_mut::<GhostSeats>()?
@@ -655,9 +656,10 @@ fn reload_names(world: &mut World) -> bool {
                 .map(|s| s.set_names(model.names))
         })
         .unwrap_or(false);
-    if replaced {
+    if let (true, Some(seat)) = (replaced, seat) {
         crate::readme::set_path(
             world,
+            seat,
             crate::readme::resolve_path(&root, model.readme.as_deref()),
         );
     }
