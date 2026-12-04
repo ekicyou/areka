@@ -148,7 +148,8 @@ crates/areka/src/
 **areka-kanade**
 - `crates/areka-kanade/src/msg.rs` — `CloseReason` に `UserAll { scope: u32 }`・`SystemAll` を足す。`as_ref_str` に 2 腕、`is_all()`・`one()` を足す。`User`・`System`・`KanadeMsg::CloseRequest`／`ForceQuit` の形は変えない。
 - `crates/areka-kanade/src/schedule/types.rs` — `Phase::CloseAllPending { then: CloseReason }` を足す。
-- `crates/areka-kanade/src/schedule/mod.rs` — 段の振り分けに `CloseAllPending` の腕・段の名前の表に 1 行・`force_quit` の送る通知を `close_all::force_quit_calls` から取る。
+- `crates/areka-kanade/src/schedule/mod.rs` — 段の振り分け（`dispatch_phase`）に `CloseAllPending` の腕・段の名前の表（`phase_name`）に 1 行・`force_quit` の送る通知を `close_all::force_quit_calls` から取る。段を `matches!` で集めた判定 2 つにも入れる: 返事を待つ段（`awaits_reply`・ここに無いと `OnCloseAll` の返事が `unexpected_reply` で捨てられ、期限の無い段で止まったままになる）と、生きている段か（`is_live_phase`・閉じの側＝偽）。
+- `crates/areka-kanade/src/schedule/post_settle.rs` — SHIORI へ送れる段（`can_send`・`matches!`）に入れる（`ClosePending` と同じ扱い）。
 - `crates/areka-kanade/src/schedule/close.rs` — `begin_close` を `steady.rs` からここへ移し、`reason.is_all()` で `OnCloseAll` か `OnClose` かを選ぶ。
 - `crates/areka-kanade/src/schedule/steady.rs` — `begin_close` の本体を外し、`close::begin_close` を呼ぶ（行は減る）。
 - `crates/areka-kanade/src/schedule/events.rs` — 送ってよいイベントの表 `ALLOWED_EVENT_IDS` に `OnCloseAll` を足し、冒頭の Reference の表に 1 行（約 4 行増・950 行前後）。
@@ -171,7 +172,7 @@ crates/areka/src/
 - `crates/areka-session/src/boot_config.rs` — 印と記憶を並びで読み、復元の計画（先頭・残り）と Reference7 の名前を返す。`BootResolved` に復元するフォルダの列を足す。
 - `crates/areka-session/src/ghost_seat_extra.rs` — `boot_extra_seat` に席の由来を引数で渡す（検査用の入口は `TestEntry`・復元は `Startup`）。App の範囲を書く由来なら、起こす前に名簿へ加える。
 - `crates/areka-session/src/ghost_seats.rs` — `app_scope_seat` を「席を持たない注文の宛先＝残っている席のうち最も先に起きた席（由来を問わない）」に変え、App の範囲の書き手を選ぶ `app_scope_writer_seat` を足す。
-- `crates/areka-session/src/lib.rs`・`ghost_session` の系の登録 — 新しい 2 つのモジュールと Resource の据え付け。
+- `crates/areka-session/src/lib.rs` — 新しい 2 つのモジュールの宣言。Resource（`SeatClosing`・`SeatRoster`）はそれぞれのモジュールの中で初めて使うときに据える（`ghost_seats` の `GhostSeats` と同じ形）。`ghost_session.rs`・`hooks.rs`・`runtime_boot.rs`・`shell_balloon_switch.rs` には触らない（`extra-character-windows` が触る）。
 
 **areka（本体）**
 - `crates/areka/src/menu/mod.rs` — `Frame::CloseAll` と `Frame::ORDER` を 13 に。`request_close` を `seat_closing::request_close` へ通す。
@@ -328,7 +329,7 @@ sequenceDiagram
 | 7.1 | 「最後に使ったゴースト」を並びで | 名簿 | `areka.last.ghost` | — |
 | 7.2 | 印を並びで・起こす前に加える | 名簿・`main.rs`・`boot_extra_seat`・切り替え | `SeatRoster::add` | — |
 | 7.3 | 1 体のきれいな終了で外す | 判定・名簿 | `SeatRoster::remove_clean` | 振り分け |
-| 7.4 | きれいな終わりの並びと印 | 名簿・`session_mark` | `SeatRoster::finish` | — |
+| 7.4 | きれいな終わりの並びと印 | 名簿・`session_mark`・判定 | `SeatRoster::finish`・`end_in_all` | 振り分け |
 | 7.5 | きれいでない席を印に残す・halt で伝え終えた席は外す | 名簿・判定 | `SeatRoster::fall` | 振り分け |
 | 7.6 | 切り替えでその位置だけ書き換える | 名簿・切り替え | `SeatRoster::replace` | — |
 | 7.7 | App の範囲を 1 か所から書く | 名簿 | `SeatRoster::write` | — |
@@ -347,7 +348,7 @@ sequenceDiagram
 | 9.3 | 宛先が無ければ捨てて記録 | `install/seat_gone`・`update/seat_gone` | — | — |
 | 9.4 | roots の書き手と後始末の読み手を失わない | `app_scope_writer_seat`・`lead_seat` | — | — |
 | 9.5 | 宛先と書き手を分ける | `ghost_seats` | `app_scope_seat`・`app_scope_writer_seat` | — |
-| 9.5（後段） | 1 体の降ろしで背景の門を閉じない | 判定（`exit_wait` を呼ばない） | — | 振り分け |
+| 9.6 | 1 体の降ろしで背景の門を閉じない | 判定（`exit_wait` を呼ばない） | — | 振り分け |
 | 10.1 | 「終了」と「すべて終了」を常に出す | `close_all_frame`・メニュー | `Frame::CloseAll` | — |
 | 10.2 | 1 体ならどちらも `OnCloseAll` | 判定 | `request_close`・`request_close_all` | 受け付け |
 | 10.3 | 項目名 | メニュー | `closebutton.caption`・決まった名前 | — |
@@ -367,7 +368,7 @@ sequenceDiagram
 |---|---|---|---|---|---|
 | `CloseReason` の値 | kanade の型 | `OnCloseAll` の指示を値で運ぶ | 2.1, 2.2, 4.1 | — | State |
 | `close_all.rs`・`events_close_all.rs` | kanade の段 | `OnCloseAll` の握手と通知 | 2.3, 2.4, 2.5, 4.1, 11.2 | `close.rs`（P0）・`events.rs`（P0） | State, Event |
-| 席の止まりの判定 `seat_closing.rs` | areka-session | 受け付け・最後の 1 体・止まりの振り分け | 1.x, 2.x, 3.x, 5.4, 6.4, 9.1, 9.5 | `GhostSeats`（P0）・`MouseWiring`（P0）・名簿（P0） | Service, State |
+| 席の止まりの判定 `seat_closing.rs` | areka-session | 受け付け・最後の 1 体・止まりの振り分け | 1.x, 2.x, 3.x, 5.4, 6.4, 9.1, 9.6 | `GhostSeats`（P0）・`MouseWiring`（P0）・名簿（P0） | Service, State |
 | 席の名簿 `seat_roster.rs` | areka-session | App の範囲の記憶の並び | 4.4, 7.x, 8.x | sylphya（P0） | Service, State |
 | 席ごとの切り替えの入口 | areka-session | 断りの規則と失敗の収め方 | 6.x | 判定（P1）・名簿（P1） | Service |
 | 席ごとの降ろしの結果 | areka-session | OS の終了の席ごとの結果と印 | 4.x, 7.4, 7.5, 9.4 | 名簿（P0） | State |
@@ -441,13 +442,13 @@ impl CloseReason {
 | 欄 | 中身 |
 |---|---|
 | Intent | 終了の指示の受け付けと、席の止まりの振り分けを 1 か所で決める |
-| Requirements | 1.1–1.7, 2.1, 2.2, 2.5–2.9, 3.1–3.6, 5.4, 6.4, 9.1, 9.5, 10.2, 12.2, 12.5 |
+| Requirements | 1.1–1.7, 2.1, 2.2, 2.5–2.9, 3.1–3.6, 5.4, 6.4, 9.1, 9.6, 10.2, 12.2, 12.5 |
 
 **Responsibilities & Constraints**
 - 止まりかけの席の集まりと「すべて終了の最中」「アプリの終わりの最中」を UI スレッドの Resource 1 つで持つ。判定はこの Resource と席の表だけを読む。kanade の段は読まない。
 - 数える単位は席（ゴーストか劇かを問わない・3.5）。止まりかけでない席＝席の表に在り、止まりかけの集まりに無い席。
 - 送った時点で止まりかけに数え、その席の kanade の止まりの知らせを受けたら必ず外す（3.1・3.6）。kanade は終了の指示を、ゴーストが動き続ける段では捨てない（研究ログ §11 R5 の表）。送れなかった（`MouseWiring` が無い）ときは数えない。
-- 1 体の降ろしは UI スレッドで `ghost_seats::unseat` → `session.shutdown(..)`（切り替えの `take_down` と同じ・研究ログ D4-A）。kanade は握手で止まっているので、待つのは SHIORI の後始末と seriko の join。背景の仕事の門（`exit_wait`）は閉じない（9.5 後段）。
+- 1 体の降ろしは UI スレッドで `ghost_seats::unseat` → `session.shutdown(..)`（切り替えの `take_down` と同じ・研究ログ D4-A）。kanade は握手で止まっているので、待つのは SHIORI の後始末と seriko の join。背景の仕事の門（`exit_wait`）は閉じない（9.6）。
 - メッセージボックスを出さない。告知は今の `quit_app` の後の `main` の道（最後の 1 体の失敗）だけ（12.5）。
 
 **Dependencies**
@@ -459,7 +460,7 @@ impl CloseReason {
 ```rust
 #[derive(Resource, Default)]
 pub struct SeatClosing {
-    closing: Vec<GhostSeatId>,       // 受け付けた順
+    closing: Vec<(GhostSeatId, CloseScope)>, // 受け付けた順・送った指示が 1 体（User）か全体（UserAll）か
     all: Option<AllClose>,           // すべて終了の最中（受け付けた席とスコープ）
     app_ending: bool,                // begin_app_ending を呼んだ（OS の終了）。quit_app が済んで FirstExit が在るときも同じに扱う
 }
@@ -492,14 +493,14 @@ pub fn begin_app_ending(world: &mut World);
   - 送った後に `seat` を止まりかけに数え、`info!(close_request_accepted, seat, ghost, scope, all)`。
 - `request_close_all`:
   - `all` か `app_ending` が立っている → `info!(close_all_duplicate)` で捨てる（2.7）。
-  - `all` を立て、止まりかけでない席を起きた順に回して `UserAll { scope }` を送り、止まりかけに数える。止まりかけの席へは送らない（2.5・2.6）。`MouseWiring` の無い席は `on_unwired_close` と同じく直ちに降ろす。
+  - `all` を立て、止まりかけでない席を起きた順に回して `UserAll { scope }` を送り、止まりかけに数える。止まりかけの席へは送らない（2.5・2.6）。`MouseWiring` の無い席は握手できないので、`on_unwired_close` と同じく直ちに降ろす（窓への Alt+F4 の 5.4 と同じ扱い）。
   - 全員へ同じ呼び出しの中で送るので、別れの台詞は互いを待たない（2.9）。
 - `on_seat_stopped`:
   - `app_ending` → 席を降ろさず既定へも戻さない（席は全体の後始末 `take_seats_for_exit` が降ろす・4.x の期限の外で join しない）。ほかに席が無ければ今どおり `QuitSeat` を残して `quit_app(KanadeStopped(cause))`（先に届いていた失敗が最初の終了の出所として勝つ・§8 の OS の終了の行）。ほかに席が在れば、`Fault` の席を名簿の `fall` で印に残すだけにして `debug!(seat_stop_left_for_exit)` を残す。
   - 止まりかけから外す。止まり方を決める: `Fault` → `Fault`、`Forced` → `Forced`、止まりかけだった → `Handshake`、ほか → `ScriptEnd`（`\-`）。
   - 席の表にほかの席が無い → `QuitSeat` を残して `quit_app(KanadeStopped(cause))`（今の道・2.8・11.1）。
   - `Fault` で、その席が止まりかけでなく、既定のゴーストがほかの席に居ない → 名簿にその席の失敗を記録してから `ghost_switch_boot::fall_back_seat(world, seat, fallen_name)`（1.5）。止まりかけの席（利用者が閉じようとしていた席）の失敗は既定へ戻さず降ろし、名簿の `fall` で印に残す。
-  - それ以外 → その席だけを降ろす（`seat_unseated` の記録・名簿の `remove_clean` か `fall`）。
+  - それ以外 → その席だけを降ろす（`seat_unseated` の記録）。名簿は、`UserAll` を送った席の握手での止まりなら `end_in_all`（印から外し、「最後に使ったゴースト」の並びに残す＝その終わりで止めたゴースト・7.4・8.1）、`User` の握手と `\-` なら `remove_clean`（7.3）、きれいでない止まりなら `fall`（7.5）。
 - `on_seat_lost`: ほかの席が在れば席を降ろし名簿に失敗を記録（`seat_unseated how=lost`）。無ければ今と同じ `quit_app(GhostFallbackFailed)`（告知・終了コード 1）。
 - `on_unwired_close`: ほかの席が在ればその席だけを降ろす（`session.shutdown(User { scope })`）。無ければ今と同じ `quit_app(OsClose)`（5.4）。
 
@@ -540,7 +541,7 @@ struct RosterEntry {
     seat: Option<GhostSeatId>,     // 据える前は None
     folder: String,                // 印に載るゴースト
     last: Option<String>,          // 「最後に使ったゴースト」に載るゴースト（起動の成功の前は None・切り替えの途中は既定）
-    state: EntryState,             // Booting / Running / Fallen
+    state: EntryState,             // Booting / Running / Ended / Fallen
 }
 
 impl SeatRoster {
@@ -549,6 +550,7 @@ impl SeatRoster {
     pub fn running(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure>; // 定常到達（7.1）
     pub fn replace(&mut self, dir: &Path, seat: GhostSeatId, target: &str) -> Result<(), PersistFailure>; // 切り替え（7.6）
     pub fn remove_clean(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure>; // 1 体のきれいな止まり（7.3）
+    pub fn end_in_all(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure>; // OnCloseAll の握手での止まり＝アプリの終わりの一部（7.4）
     pub fn fall(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure>;    // きれいでない止まり（7.5）
     pub fn told_by_halt(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure>; // 既定へ戻して halt で伝え終えた（7.5 但し書き）
     pub fn finish(&mut self, dir: &Path, outcome: &FinishOutcome) -> Result<(), PersistFailure>;   // アプリの終わり（7.4・4.4）
@@ -563,9 +565,9 @@ pub fn halted_name(mark: &[String], names: impl Fn(&str) -> Option<String>) -> O
 
 - 値の書き方:
   - `areka.last.running`＝`state` が `Booting`・`Running`・`Fallen` の項目の `folder` を起きた順に `|` で並べた値（空なら鍵を消す）。
-  - `areka.last.ghost`＝`last` が `Some` の項目の値を起きた順に `|` で並べた値。
+  - `areka.last.ghost`＝`state` が `Running`・`Ended` で `last` が `Some` の項目の値を起きた順に `|` で並べた値（`Ended`＝`OnCloseAll` の握手で先に降りた席。「すべて終了」で先に握手を終えた席も並びに残る）。
   - 切り替えの途中の席の `last` は既定のゴースト（今の `write_switch_drop` の 1 席ぶんの規則を席ごとに保つ・11.1）。
-- `finish`: `app_keep` が `Some`（アプリ全体の理由＝倒れた旗・出所の無い終わり・最後の 1 体の失敗・切り替えの致命・`run()` の失敗）なら印を今のまま残す。`None` なら `Running` の項目のうち `unclean_seats` に無いものを印から外し、`Fallen` と `unclean_seats` の項目は残す。`areka.last.ghost` は `Running` の項目の並びのまま（7.4）。
+- `finish`: `app_keep` が `Some`（アプリ全体の理由＝倒れた旗・出所の無い終わり・最後の 1 体の失敗・切り替えの致命・`run()` の失敗）なら印を今のまま残す。`None` なら `Running` の項目のうち `unclean_seats` に無いものを印から外し、`Fallen` と `unclean_seats` の項目は残す。`areka.last.ghost` は `Running` と `Ended` の項目の並びのまま（7.4）。
 - 印の項目はフォルダ名（ゴーストの名前は `|` を含みうるので区切りにできない・研究ログ D6）。Reference7 には起動の決めがフォルダから `descript.txt` の `name` を引いて載せる（無ければフォルダ名）。今の 1 つの値（名前）がフォルダとして見つからなければ、名前としてそのまま Reference7 に載せる（今の値の読み・8.7）。**OPEN QUESTION 4**。
 
 #### 席ごとの切り替えの入口
@@ -622,6 +624,7 @@ pub fn lead_seat(world: &World) -> Option<GhostSeatId>;
 - 印が無く、引数・`--ghost`・`--random`・callghost のどれでもないときだけ、記憶の並びの先頭を今の「最後のゴースト」の段へ渡し、残りを `restore` として返す（8.1・8.4）。先頭が見つからなければ今の残りの段（唯一 → 既定 → 無作為）で起動の席を決める（8.2）。
 - 本体の `main.rs` は最初のゴーストを起こした直後（今の `seat_extra_boot::boot_extras` の隣）に `seat_extra_boot::boot_restored(world, &restore)` を呼ぶ。それぞれ `boot_extra_seat(world, dir, GhostSeatOrigin::Startup)`。起動のイベントはふつう（`BootOrigin::Plain`・8.1）。起動の席と同じフォルダ・見つからない・読めない・起きないは今の断りの記録で飛ばす（8.2・8.3）。
 - `boot_extra_seat` は、由来が App の範囲を書く（`Startup`）なら、起こす前に名簿の `add` を呼ぶ（7.2）。
+- 復元した 2 体目以降の席の由来は `Startup`（ふつうの席。App の範囲から外すのは検査用の入口だけ＝7.9。新しい由来は足さない）。
 
 ```rust
 pub type BootResolved = (ConfigInputs, GhostDecision, BalloonDecision, Option<String>, ResolvedRoots, Vec<PathBuf>);
@@ -661,7 +664,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path, origin: GhostSeatOri
 
 - **席の止まりかけ**: 席の識別子の集まり。受け付けた時点で入り、その席の kanade の止まりで出る。アプリに 1 つ。
 - **すべて終了の最中**: 「すべて終了」を受け付けてからアプリの終わりまで。重なった指示を捨てる根拠。
-- **名簿の項目**: 席（据える前は無し）・印のフォルダ・記憶のフォルダ・状態（起動中・動いている・きれいでなく止まった）。起きた順の列。
+- **名簿の項目**: 席（据える前は無し）・印のフォルダ・記憶のフォルダ・状態（起動中・動いている・`OnCloseAll` の握手で止まった・きれいでなく止まった）。起きた順の列。
 
 不変条件:
 - 止まりかけの席は席の表に在る（席が忘れられたら消し方で外す）。
@@ -703,14 +706,14 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path, origin: GhostSeatOri
 ### 単体（決定論・実 GPU 不要）
 
 - `CloseReason`: `as_ref_str`・`is_all`・`one` の全値（`msg.rs` の兄弟テスト）。
-- kanade の段（`close_all.rs` の兄弟テスト）: `UserAll` で `OnCloseAll` の GET → 台本で `CloseTalkWait`（`OnClose` 無し・2.3）／204 で `OnClose` の GET（Reference0〜2 が同じ・2.4）／重なった指示は捨てる。`force_quit_calls`: `SystemAll` で `OnCloseAll`→`OnClose` の NOTIFY・`ClosePending`／`ChangeClosePending` からは `OnCloseAll` を足さない（2.5・4.1）。`ALLOWED_EVENT_IDS` の集合のテストに `OnCloseAll`。
+- kanade の段（`close_all.rs` の兄弟テスト）: `UserAll` で `OnCloseAll` の GET → 台本で `CloseTalkWait`（`OnClose` 無し・2.3）／204 で `OnClose` の GET（Reference0〜2 が同じ・2.4）／重なった指示は捨てる。`force_quit_calls`: `SystemAll` で `OnCloseAll`→`OnClose` の NOTIFY・`ClosePending`／`ChangeClosePending` からは `OnCloseAll` を足さない（2.5・4.1）。`ALLOWED_EVENT_IDS` の集合のテストに `OnCloseAll`。`OnCloseAll` の返事が段で捌かれる（`awaits_reply` に漏れが無い・捨てられない）こと。`OnClose` を組む所は必ず `one()` を通す（`events::on_close` は `User` のときだけ Ref1・Ref2 を載せる）: `UserAll { scope: 2 }` の 204 の後の `OnClose` に Ref1・Ref2 が載ること。
 - 判定（`seat_closing_tests.rs`）: 2 席で 1 席の「終了」→ `User`（1.1）／残りの 1 席 → `UserAll`（2.1）／ほぼ同時の 2 件の両方の順で `UserAll` がちょうど 1 件（3.2）／同じ席の 2 件目を捨てる（1.6）／「すべて終了」で全員へ同じスコープの `UserAll`・止まりかけの席へは送らない（2.2・2.5）／最中の重なりを捨てる（2.7）／席の表の無い World で `User` を 1 件（研究ログ D13）。
-- 名簿（`seat_roster_tests.rs`）: `decode` の古い値・空・重なり（8.3）／起こす前の `add`（7.2）／`remove_clean`（7.3）／`replace` が位置を保つ（7.6）／`finish` の全体の理由と席ごとの理由（7.4・7.5・4.4）／`halted_name` が最も先の 1 つ（8.5）／引数の起動で書かない（7.8）。
+- 名簿（`seat_roster_tests.rs`）: `decode` の古い値・空・重なり（8.3）／起こす前の `add`（7.2）／`remove_clean`（7.3）／`end_in_all` の席は印から外れ並びに残る（7.4）／`replace` が位置を保つ（7.6）／`finish` の全体の理由と席ごとの理由（7.4・7.5・4.4）／`halted_name` が最も先の 1 つ（8.5）／引数の起動で書かない（7.8）。
 - 切り替えの入口: 2 席で切り替えを受け付ける（6.1）／切り替え先がほかの席で動いていれば断り何も送らない（6.3）／`random` がほかの席のゴーストを選ばない（6.5）。
 
 ### 結合（World と偽の SHIORI・`ScriptedShioriBackend`）
 
-- 止まりの振り分け（`seat_closing_stop_tests.rs`）: 2 席で 1 席の握手が終わる → その席だけ降り、もう 1 席の窓・セッションが残り、アプリは終わらない（1.2・1.3）／`\-` でその席だけ（1.4）／失敗で既定へ戻し `OnBoot` の Ref6＝`halt`・Ref7（1.5）／既定がほかの席に居れば降ろして終了コードに映さない（1.5）／止まりかけの席の握手中に残りが `\-` で止まっても、握手の後にアプリが終わる（3.3）／「すべて終了」の 2 席が両方止まった巡でちょうど 1 回 `quit_app`（2.6）／止まりかけの席に届いた切り替えの引き継ぎで切り替えない（2.5・3.6）。
+- 止まりの振り分け（`seat_closing_stop_tests.rs`）: 2 席で 1 席の握手が終わる → その席だけ降り、もう 1 席の窓・セッションが残り、アプリは終わらない（1.2・1.3）／`\-` でその席だけ（1.4）／失敗で既定へ戻し `OnBoot` の Ref6＝`halt`・Ref7（1.5）／既定がほかの席に居れば降ろして終了コードに映さない（1.5）／止まりかけの席の握手中に残りが `\-` で止まっても、握手の後にアプリが終わる（3.3）／「すべて終了」の 2 席が両方止まった巡でちょうど 1 回 `quit_app`（2.6）／「すべて終了」の 2 席が別々の巡で順に止まっても「最後に使ったゴースト」に 2 体が起きた順で残る（7.4・8.1・SSP/2.9.42 の測り 6）／ほぼ同時の 2 件では `User` の席だけが並びから外れる（7.3・7.4）／止まりかけの席に届いた切り替えの引き継ぎで切り替えない（2.5・3.6）。
 - OS の終了（`session_end` の兄弟テスト）: 2 席で `OnCloseAll`→`OnClose` の NOTIFY が席ごとに順に・期限は 1 つ（4.1・4.2・4.3）／1 席を打ち切ると、その席だけが印に残り名前が記録される（4.4）。
 - 強制退避・煙・記憶を書けない終わりで 2 席とも降り、`OnCloseAll` を送らない（5.1〜5.3）。未結線の窓の Alt+F4 でその席だけ（5.4）。
 - 復元（`boot_config` と本体の起動のテスト）: きれいな前回の 2 体の並びを順に起こす（8.1）／1 体が見つからなければ飛ばす（8.2）／印が在れば復元せず Ref6・Ref7（8.5）／1 体を先に止めた前回は Ref7 に載せない（8.6）／`--ghost` で復元しない（8.4）。
@@ -738,11 +741,8 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path, origin: GhostSeatOri
 2. **`app_scope_seat` の名前**: 意味を「席を持たない注文の宛先（由来を問わない）」に変えると名前と中身が合わなくなる。名前を変えると `update/desk.rs` の 2 行（import と呼び出し）に触れる（`background-result-tick-wake` と重なる）。仮置き＝名前を残して説明を直し、書き手は `app_scope_writer_seat` に分ける。
 3. **更新の机の仕掛かりの記録**: 更新の机の注文の席（`UpdateDesk::order_seat`）は `update/desk.rs` の外から読めない。仮置き＝`update/seat_gone.rs` は兄弟から読める欄（段・預かりの席）だけを記録し、判定の `seat_unseated` の行と席の識別子で辿る。今走っている更新の宛先の席は記録に載らない。
 4. **起動中の印の値の形**: 印をゴーストの名前の並びでなくフォルダ名の並びにし、Reference7 の名前は次の起動で `descript.txt` から引く。`areka.last.running` はゴーストと MCP が読める鍵なので、値の形の変化がゴーストに見える（§8 に行を足す）。仮置き＝フォルダ名の並び。代わり＝名前を逃がして（`|` を符号化して）並べる。
-5. **要件 9 の番号**: 要件 9 に「5.」が 2 つある。設計は後の方を「9.5（後段）」と書いた。要件の側で 9.6 に直すのが筋。
-6. **1 体の切り替えの途中の「終了」**: 切り替えで `OnClose` を送り済みの段に「終了」が届いたとき、今は切り替えが続く。2.5（その `OnClose` の握手で止める）に合わせ、止まりかけの席では切り替えずに止める。1 体のときの振る舞いが今と変わる（11.1）。仮置き＝止める。
-7. **1 体の降ろしの所要（UI スレッドの join）**: SHIORI の後始末と seriko の join を UI スレッドで待つ間、ほかの席のアニメーションが止まる。切り替えの `take_down` と同じ形で、所要は実機で測っていない。仮置き＝UI スレッドで降ろす（所要を `info!` に残す）。目に見えて止まるなら背景のスレッドへ移す。
-8. **復元した席の由来**: 前回の並びから起こした 2 体目以降の席の由来を `Startup` にする（App の範囲を書く・倒れた旗と名前の読み手に入る）。仮置き＝`Startup`。代わり＝新しい由来 `Restored`。
-9. **「すべて終了」の未結線の席**: kanade と結線していない席は握手できないので、「すべて終了」で直ちに降ろす。仮置き＝直ちに降ろす。
+5. **1 体の切り替えの途中の「終了」**: 切り替えで `OnClose` を送り済みの段に「終了」が届いたとき、今は切り替えが続く。2.5（その `OnClose` の握手で止める）に合わせ、止まりかけの席では切り替えずに止める。1 体のときの振る舞いが今と変わる（11.1）。仮置き＝止める。
+6. **1 体の降ろしの所要（UI スレッドの join）**: SHIORI の後始末と seriko の join を UI スレッドで待つ間、ほかの席のアニメーションが止まる。切り替えの `take_down` と同じ形で、所要は実機で測っていない。仮置き＝UI スレッドで降ろす（所要を `info!` に残す）。目に見えて止まるなら背景のスレッドへ移す。
 
 ## Supporting References
 
