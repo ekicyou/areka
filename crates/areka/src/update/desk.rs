@@ -34,7 +34,7 @@ use crate::menu::captions::{QueryReply, send_query};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
-use areka_session::ghost_session::ghost_seats::app_scope_seat;
+use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
@@ -313,7 +313,7 @@ fn order_seat(world: &World) -> Option<GhostSeatId> {
     world
         .get_non_send::<UpdateDesk>()
         .and_then(|desk| desk.order_seat)
-        .or_else(|| app_scope_seat(world))
+        .or_else(|| orderless_target_seat(world))
 }
 
 /// 読み直す先のフォルダ名。終了が始まった → 切替の予約が在る → 席のゴーストが頼みのゴーストと

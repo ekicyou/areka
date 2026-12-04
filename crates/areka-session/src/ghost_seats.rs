@@ -91,8 +91,16 @@ pub fn writes_app_scope(world: &World, seat: Option<GhostSeatId>) -> bool {
         .is_none_or(GhostSeatOrigin::writes_app_scope)
 }
 
-/// App スコープの記憶を書く席のうち最も先に起きた席（起動の席・由来の無い席も含む）。
-pub fn app_scope_seat(world: &World) -> Option<GhostSeatId> {
+/// 席を持たない注文の宛先（残っている席のうち最も先に起きた席・由来を問わない）。
+pub fn orderless_target_seat(world: &World) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .next()
+}
+
+/// App スコープの記憶の書き手の席（記憶を書く席のうち最も先に起きた席・検査用の入口の席は除く）。
+pub fn app_scope_writer_seat(world: &World) -> Option<GhostSeatId> {
     world
         .get_resource::<GhostSeatIndex>()?
         .in_boot_order()
