@@ -3,7 +3,7 @@
 `pilot` は二坑モデルにおける**先進坑（pilot）**の使い捨て探索コードと
 一次記録を集約する葉ノードクレート（`publish = false`）である。
 役割は「検疫所（quarantine）」── 探索的な残骸をこの一葉に閉じ込め、
-production クレート（wintf / dola / areka / shiori-abi）を常時クリーンに保つ。
+production クレート（wintf / dola / areka）を常時クリーンに保つ。
 
 ## 空 lib ＝命綱の構造的担保（structural guarantee）
 

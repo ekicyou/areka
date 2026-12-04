@@ -100,7 +100,7 @@
   - _Dispatch: mechanical — 直す行と言い換えを設計が与える_
   - _Requirements: 7.1, 7.2, 7.6_
 
-- [ ] 4.4 (P) README・doc・網羅台帳の備考を直す
+- [x] 4.4 (P) README・doc・網羅台帳の備考を直す
   - `README.md`・`crates/areka-shiori-client/README.md`・`crates/pilot/README.md`・`doc/shiori/README.md`・`doc/README.md`・`doc/emo2-conformance-scope.md`・網羅台帳の `assets.toml` と `shiori.toml` の `note` を design.md の「直す（文書）」のとおりに直す
   - 履歴の文書・`doc/ideas/`・`crates/pilot/examples/`・`doc/ukadoc-coverage/` の調査文書（`briefing.md`・`linkage.md`・`roadmap-draft.md`）には触らない
   - 完了の姿: 直した文書と台帳の備考に `shiori-abi`・`shiori4-testdll`・`IShiori`・同じプロセスの道を今あるものとして述べる文が無く、台帳は `note` の文のほかが変わらない
