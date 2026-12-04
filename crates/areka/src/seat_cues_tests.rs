@@ -95,3 +95,32 @@ fn rebinding_a_leaves_b_requests_on_b() {
         )]
     );
 }
+
+/// 汲まれていない要求を持つ席の受け端を据え直すと、捨てた数が記録に残る。
+#[test]
+fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
+    let mut world = World::new();
+    register(&mut world);
+    let a = new_seat(&mut world);
+    let [mut a_install, mut a_update] = cue_sinks(&world);
+    bind_pending(&mut world, a);
+    a_install.emit(carrier_cue("execute", &["install", "path", r"C:\a.nar"]));
+    a_update.emit(carrier_cue("updatebymyself", &[]));
+
+    let _a_again = cue_sinks(&world);
+    let ((), events) = log_capture_kit::capture(|| bind_pending(&mut world, a));
+
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("seat_cue_requests_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].level, tracing::Level::WARN);
+    assert_eq!(dropped[0].field("seat"), Some(a.to_string().as_str()));
+    assert_eq!(dropped[0].field("install"), Some("1"));
+    assert_eq!(dropped[0].field("update"), Some("1"));
+    assert!(
+        take_install(&world).is_empty(),
+        "古い要求は新しい受け端へ移らない"
+    );
+}

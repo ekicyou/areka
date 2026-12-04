@@ -8,9 +8,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_ghost::sink::BootCueSink;
 use areka_placement::seat::{
-    GhostSeatId, GhostSeatMap, forget_in_seat_map, in_seat_map, put_in_seat_map,
+    GhostSeatId, GhostSeatMap, forget_in_seat_map, in_seat_map, put_in_seat_map, seat_ghost_name,
+    take_from_seat_map,
 };
 use bevy_ecs::world::World;
+use tracing::warn;
 
 use crate::install::RawInstallRequest;
 use crate::install::install_cue::InstallCueSink;
@@ -58,9 +60,25 @@ pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId) {
     let inbox = world
         .get_non_send::<PendingSeatCues>()
         .and_then(|pending| pending.0.take());
-    if let Some(inbox) = inbox {
-        put_in_seat_map(world, seat, inbox);
+    let Some(inbox) = inbox else {
+        return;
+    };
+    // 古い台本の要求は新しい台本の受け口へ移せない（更新の送り口は台本の側だけが持つ）ので、捨てた数を残す。
+    if let Some(old) = take_from_seat_map::<SeatCueInbox>(world, seat) {
+        let install = old.install_rx.try_iter().count();
+        let update = old.update_rx.try_iter().count();
+        if install + update > 0 {
+            warn!(
+                event = "seat_cue_requests_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                install,
+                update,
+                "据え直す席の受け端に汲んでいない台本の要求が残っていたので捨てました"
+            );
+        }
     }
+    put_in_seat_map(world, seat, inbox);
 }
 
 /// 席の受け端を消す（席の消し方として登録する）。
