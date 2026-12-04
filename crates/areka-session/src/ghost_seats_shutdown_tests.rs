@@ -3,7 +3,7 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
+use areka_runtime::spine::{Progress, RecordedCall, ScriptedShioriBackend, run_bounded_watching};
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -61,6 +61,21 @@ fn shut_down_all(
     seats: Vec<SeatToDown>,
     budget: Option<WaitBudget>,
 ) -> (bool, Vec<DownLine>) {
+    let (ok, lines) = shut_down_all_lines(rig, seats, budget);
+    let lines = lines
+        .into_iter()
+        .filter(|(event, ..)| event == "seat_shut_down")
+        .map(|(_, seat, ghost, path)| (seat, ghost, path))
+        .collect();
+    (ok, lines)
+}
+
+/// 取り出した席を別のスレッドで有界に降ろし、結果と降ろしの記録の行（event・席・ゴースト・道）を返す。
+fn shut_down_all_lines(
+    rig: &SwitchRig,
+    seats: Vec<SeatToDown>,
+    budget: Option<WaitBudget>,
+) -> (bool, Vec<(String, String, String, String)>) {
     let mut wirings = Vec::new();
     let sendable: Vec<_> = seats
         .into_iter()
@@ -88,9 +103,15 @@ fn shut_down_all(
                 capture(|| shutdown_all_seats(seats, CloseReason::User { scope: 0 }, budget));
             let lines = events
                 .iter()
-                .filter(|e| e.field_str("event") == Some("seat_shut_down"))
+                .filter(|e| {
+                    matches!(
+                        e.field_str("event"),
+                        Some("seat_shut_down" | "seat_shut_down_failed")
+                    )
+                })
                 .map(|e| {
                     (
+                        e.field_str("event").unwrap_or_default().to_owned(),
                         e.field("seat").unwrap_or_default().to_owned(),
                         e.field("ghost").unwrap_or_default().to_owned(),
                         e.field_str("path").unwrap_or_default().to_owned(),
@@ -180,6 +201,46 @@ fn a_shared_budget_brings_every_seat_down() {
     assert_eq!(
         (ok, lines.len(), closed(&rig, "A"), closed(&rig, "B")),
         (true, 2, true, true)
+    );
+}
+
+/// 先に降ろす B が降ろせなくても A は続けて降り、結果は失敗で、B は `seat_shut_down_failed`・A は `seat_shut_down` の行になる。
+#[test]
+fn a_seat_that_fails_to_go_down_does_not_keep_the_other_seat_up() {
+    let (mut rig, a, b) = rig_with(FakeShiori::Scripted(Box::new(|| {
+        ScriptedShioriBackend::builder()
+            .notify("OnInitialize", Ok(()))
+            .get("OnFirstBoot", Ok(None))
+            .get("OnBoot", Ok(Some(r"\0B\e".to_owned())))
+            .notify("basewareversion", Ok(()))
+            .notify("OnClose", Ok(()))
+    })));
+
+    let mut seats = take_seats_for_exit(&mut rig.world);
+    seats.reverse();
+    let taken = order(&seats);
+    let (ok, lines) = shut_down_all_lines(&rig, seats, None);
+
+    assert_eq!(taken, vec![(b, false), (a, false)]);
+    assert_eq!(
+        (ok, closed(&rig, "A")),
+        (false, true),
+        "全部は降りていない・A には OnClose が届いた"
+    );
+    let line = |event: &str, seat: GhostSeatId, ghost: &str| {
+        (
+            event.to_owned(),
+            seat.to_string(),
+            ghost.to_owned(),
+            "force_quit".to_owned(),
+        )
+    };
+    assert_eq!(
+        lines,
+        vec![
+            line("seat_shut_down_failed", b, "B"),
+            line("seat_shut_down", a, "A"),
+        ]
     );
 }
 
