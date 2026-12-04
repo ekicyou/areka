@@ -45,6 +45,7 @@ fn extent_of(interval: Interval, patterns: Vec<Pattern>) -> Extent {
         }],
     )];
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: Path::new(BASE),
         alpha_params: AlphaParams {

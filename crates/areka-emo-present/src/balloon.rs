@@ -784,6 +784,7 @@ fn build_from_faces_core(
     let shell = areka_parsers::shell::parse(&text);
 
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &shell.surfaces,
         base_dir: balloon_dir,
         alpha_params: AlphaParams {

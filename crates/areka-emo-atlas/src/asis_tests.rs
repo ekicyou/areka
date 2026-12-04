@@ -123,6 +123,7 @@ fn bake_one(surfaces: &[Surface], use_self_alpha: UseSelfAlpha) -> AtlasTable {
         surfaces,
         base_dir: base,
         alpha_params: params(use_self_alpha),
+        appends: 0..0,
     }];
     let result = bake(&sets, &decoder(base, "glass.png"), PackConfig::default());
     assert!(result.errors.is_empty(), "{:?}", result.errors);

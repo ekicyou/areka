@@ -606,12 +606,14 @@ fn build_core(
     // 数字だけの element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
     // その名前の絵を読みに行って脱落の `error!` になるので外す。
     let mut surfaces = shell.surfaces.clone();
+    let appends_start = surfaces.len();
     surfaces.extend(shell.appends.iter().map(|append| Surface {
         targets: append.targets.clone(),
         elements: append.elements.clone(),
         collisions: Vec::new(),
         animations: append.animations.clone(),
     }));
+    let appends = appends_start..surfaces.len();
     for surface in &mut surfaces {
         surface
             .elements
@@ -625,6 +627,7 @@ fn build_core(
     );
 
     let set = SurfaceSet {
+        appends,
         surfaces: &surfaces,
         base_dir: shell_dir,
         alpha_params: AlphaParams { use_self_alpha },

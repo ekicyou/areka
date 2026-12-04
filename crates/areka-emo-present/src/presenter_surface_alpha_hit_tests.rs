@@ -48,6 +48,7 @@ fn shown(elements: &str, pictures: Vec<(&str, Vec<u8>, bool)>) -> (World, EmoPre
             .retain(|e| element_kind(&e.path) == ElementKind::Image);
     }
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

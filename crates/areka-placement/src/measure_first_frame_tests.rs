@@ -187,6 +187,7 @@ fn bake_fade_in_warns(way: Way) -> (BakeResult, usize) {
         animations: Vec::new(),
     }];
     let sets = [SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: Path::new(BASE),
         alpha_params: AlphaParams {
@@ -311,6 +312,7 @@ fn off_bake_reads_unmultiplied_first_frame_then_single_read_then_still() {
         animations: Vec::new(),
     }];
     let sets = [SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: Path::new(BASE),
         alpha_params: AlphaParams {
