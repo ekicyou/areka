@@ -17,7 +17,7 @@
   - _Dispatch: mechanical — 欄の追加に伴う照合の書き換えでコンパイラが漏れを示す_
   - _Requirements: 2.3, 2.4, 11.2_
 
-- [ ] 1.3 `OnCloseAll` の GET と NOTIFY の組み立てを足す
+- [x] 1.3 `OnCloseAll` の GET と NOTIFY の組み立てを足す
   - 組み立ては上限に近いイベントの表のファイルではなく兄弟の新しいファイルに置き、Reference は「1 体へ直した値」の `OnClose`（GET は Ref0〜2・NOTIFY は Ref0 だけ）と同じにする
   - 送ってよいイベントの表に `OnCloseAll` を足し、窓口から 2 つの組み立てを出す。打ち切りの見張りは NOTIFY の `OnCloseAll` を段の名前で読む
   - 送ってよいイベントの集合のテストに `OnCloseAll` が入り、組み立てのテストで Reference がスコープ 2 の場合も含め設計どおりになる

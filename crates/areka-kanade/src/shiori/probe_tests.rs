@@ -103,11 +103,12 @@ fn finishing_within_the_limit_does_not_cut_and_logs_no_warning() {
     );
 }
 
-/// 段の語 4 通り: 今の呼び出しから段を決め、解く手を 1 回呼び、`warn!` を 1 件残す。
+/// 段の語 5 通り: 今の呼び出しから段を決め、解く手を 1 回呼び、`warn!` を 1 件残す。
 #[test]
 fn firing_names_the_stage_calls_the_unblock_once_and_warns_once() {
     let cases = [
         (notify("OnClose"), "on_close_notify", Some("OnClose")),
+        (notify("OnCloseAll"), "on_close_notify", Some("OnCloseAll")),
         (get("OnBoot"), "in_flight_request", Some("OnBoot")),
         (ShioriBusy::Unload, "unload", None),
         (ShioriBusy::Idle, "idle", None),

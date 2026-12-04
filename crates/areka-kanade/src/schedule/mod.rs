@@ -43,6 +43,8 @@ pub(crate) mod close;
 /// ukadoc Reference 表の実装正本（純粋関数群）。例外として `pub`。
 /// クレート公開面への露出は [`crate::events`] ファサード経由（`lib.rs` 参照）。
 pub mod events;
+/// `OnCloseAll` の GET と NOTIFY の組み立て。例外として `pub`。
+pub mod events_close_all;
 /// 完了の帳簿（`Tag` 付きの post の結果と `OnHostComplete` の要求）。
 pub(crate) mod host_complete;
 /// テスト専用のログ捕捉ヘルパ（捕捉窓と表明）。
