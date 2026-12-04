@@ -225,7 +225,7 @@ struct NextBoot {
 /// 同じ根で次に起動する（`fn main` と同じ手順: 起動前の解決 → 文脈 → 初回の起動）。
 fn next_boot(rig: &mut SwitchRig) -> NextBoot {
     let app = app_dir(rig);
-    let (_, ghost, _, found, _) = resolve_boot_from(
+    let (_, ghost, _, found, _, _) = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
         &["areka.exe".to_owned()],
         &app,
@@ -512,7 +512,7 @@ fn default_ghost_fault_keeps_its_own_name() {
     first_boot(&mut rig, ghost, BootOrigin::Plain, false);
     let exited = rig.pump_until(SwitchRig::exit_requested);
     let settled = after_run_and_settle(&mut rig);
-    let (_, next, _, found, _) = resolve_boot_from(
+    let (_, next, _, found, _, _) = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
         &["areka.exe".to_owned()],
         &app,

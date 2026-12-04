@@ -128,7 +128,7 @@ fn main() -> Result<()> {
     // 終了コード 1 で終える（`warn!` で起動を続ける経路は作らない）。決まった経路とフォルダは boot の
     // 分岐まで持ち越す（boot 成功直後の記憶の書き込みに使う）。4 つ目は起動中の印の値＝前回きれいに
     // 終わらなかったゴーストの名前（読むだけで消さない）で、初回の起動の由来になる。
-    let (cfg, ghost_decision, balloon_decision, halted, resolved_roots) =
+    let (cfg, ghost_decision, balloon_decision, halted, resolved_roots, _restore) =
         match install::startup::resolve_boot(&opts.boot, &mut startup_install) {
             Ok(resolved) => resolved,
             Err(scene) => {

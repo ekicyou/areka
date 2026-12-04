@@ -156,13 +156,14 @@ pub fn exe_location() -> Option<&'static std::path::Path> {
 
 /// 起動前に決まったもの: 構成入力と、ゴースト・バルーンの決定（経路とフォルダ）と、
 /// 前回落ちたゴーストの名前（起動中の印の最も先のフォルダの descript の `name`・`read_session_mark`＝読むだけで消さない）と、
-/// 根の並び（起動の文脈へ渡す）。
+/// 根の並び（起動の文脈へ渡す）と、前回の並びの先頭の後に復元するゴーストのフォルダ（起こす順）。
 pub type BootResolved = (
     ConfigInputs,
     crate::boot_resolve::GhostDecision,
     crate::boot_resolve::BalloonDecision,
     Option<String>,
     crate::roots::ResolvedRoots,
+    Vec<std::path::PathBuf>,
 );
 
 /// 起動の文脈（プロセスに 1 つ）: 根の並びとその出どころ・記憶の置き場・helper のパス・argv で始まったプロセスか・起動の決め。
@@ -293,23 +294,26 @@ pub fn resolve_boot_with(
             "前回はきれいに終わらなかったので、最後のゴーストの記憶を読まずに起動するゴーストを決めます"
         );
     }
-    let (memory, listed) = match argv_ghost {
-        Some(_) => (None, Vec::new()),
+    let (last, listed) = match argv_ghost {
+        Some(_) => (Vec::new(), Vec::new()),
         None => (
             // `--random` と指し先は記憶を読まない。
             (mark.is_none() && pointed_at.is_none() && !request.random)
                 .then(|| boot_resolve::read_last_ghost(app_profile_dir))
-                .flatten(),
+                .flatten()
+                .map(|value| crate::seat_roster::decode(&value))
+                .unwrap_or_default(),
             areka_ghost::catalog_roots::list_ghosts(&resolved.roots),
         ),
     };
+    let plan = crate::seat_roster::restore_plan(&last, mark.is_some());
     let mut ghost = boot_resolve::resolve_ghost(
         &GhostInputs {
             argv: argv_ghost,
             pointed: pointed_at,
             random: request.random,
             call_ghost,
-            memory: memory.as_deref(),
+            memory: plan.first.as_deref(),
             listed: &listed,
             stores: &ghost_stores,
         },
@@ -334,6 +338,11 @@ pub fn resolve_boot_with(
         tracing::info!(event = "random_unused", route = ?ghost.route, "指されたゴーストを起こすので --random は使いません");
     }
     tracing::info!(event = "ghost_resolved", route = ?ghost.route, dir = %ghost.dir.display(), "起動するゴーストを決めました");
+    let restore = if ghost.route == boot_resolve::GhostRoute::CallGhost {
+        Vec::new()
+    } else {
+        restore_dirs(&plan.rest, &resolved.roots, prepare_ghost)
+    };
 
     let balloon = match argv_balloon {
         Some(argv) => boot_resolve::resolve_balloon(
@@ -374,7 +383,29 @@ pub fn resolve_boot_with(
         ghost_root: ghost.dir.clone(),
         balloon_root: balloon.dir.clone(),
     };
-    Ok((cfg, ghost, balloon, mark, resolved))
+    Ok((cfg, ghost, balloon, mark, resolved, restore))
+}
+
+/// 復元する残りのフォルダ名を置き場のフォルダへ引く（起動の席と同じく写す）。見つからなければ飛ばす。
+fn restore_dirs(
+    rest: &[String],
+    roots: &areka_ghost::BasewareRoots,
+    prepare_ghost: fn(&areka_ghost::BasewareRoots, &std::path::Path) -> std::path::PathBuf,
+) -> Vec<std::path::PathBuf> {
+    rest.iter()
+        .filter_map(|folder| {
+            let found = areka_ghost::catalog_roots::find_ghost(roots, folder);
+            if found.is_none() {
+                tracing::warn!(
+                    event = "restore_skipped",
+                    ghost = %folder,
+                    reason = "not_found",
+                    "前回の並びのゴーストが置き場に見つからないので、復元から外します"
+                );
+            }
+            found.map(|entry| prepare_ghost(roots, &entry.dir))
+        })
+        .collect()
 }
 
 /// `--ghost` の値の指し先。
