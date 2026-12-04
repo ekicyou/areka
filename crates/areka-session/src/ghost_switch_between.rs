@@ -14,7 +14,7 @@ pub(super) struct BetweenHold(pub(super) Option<BootPlan>);
 
 /// 起こす後半の材料。
 pub(super) struct BootPlan {
-    pub(super) closed: WindowsClosed,
+    pub(super) closed: Option<WindowsClosed>,
     pub(super) ghost: GhostDecision,
     pub(super) origin: BootOrigin,
     pub(super) carry: Option<ShellCarry>,

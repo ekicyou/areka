@@ -420,7 +420,9 @@ fn close_windows_for_restart_closes_all_windows_without_requesting_exit() {
     }
     let other = world.spawn_empty().id();
 
-    let (closed, events) = capture(|| close_windows_for_restart(&mut world).closed());
+    let (closed, events) = capture(|| {
+        close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST).closed()
+    });
 
     let windows_left = world
         .query_filtered::<Entity, With<GhostWindowMarker>>()
@@ -446,7 +448,7 @@ fn close_windows_for_restart_closes_all_windows_without_requesting_exit() {
 }
 
 /// スコープ 0 の配置（キャラ窓とバルーン窓を 1 枚ずつ生やす値）。
-fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
+pub(super) fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
     use areka_placement::follow::OffsetBase;
     use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 
@@ -486,7 +488,8 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
         "前提: 閉じる前は窓の束が在る"
     );
 
-    let closed = close_windows_for_restart(&mut world).closed();
+    let closed =
+        close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST).closed();
 
     let windows_left = world
         .query_filtered::<Entity, With<GhostWindowMarker>>()
@@ -534,7 +537,7 @@ fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
         "前提: 閉じる前は帳簿と控えが在る"
     );
 
-    let _closed = close_windows_for_restart(&mut world);
+    let _closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(
         (
@@ -564,7 +567,7 @@ fn close_windows_for_restart_removes_the_balloon_lock_ledger() {
         "前提: 閉じる前は帳簿が在る"
     );
 
-    let _closed = close_windows_for_restart(&mut world);
+    let _closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert!(
         world.first_seat_state::<BalloonLockLedger>().is_none(),

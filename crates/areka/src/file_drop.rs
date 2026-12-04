@@ -14,6 +14,8 @@ use wintf::ecs::window::OnFilesDropped;
 
 use crate::install::judge::SEPARATOR;
 use crate::install::{self, InstallOrder, InstallOrigin};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use areka_session::ghost_session::{GhostSeats, only_seat};
 
@@ -22,11 +24,8 @@ use areka_session::ghost_session::{GhostSeats, only_seat};
 /// `ghost_session::prepare_ghost_windows` の窓を作る閉包の中で、spawn の直後に同期に呼ぶ
 /// （`attach_balloon_pointer_handlers` と同じ契約）。起こし直しも同じ閉包を通るので、回数によらず
 /// 新しい窓に差さる。印の無い窓には差さない。
-pub(crate) fn attach_file_drop_receivers(world: &mut World) {
-    let ghost_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<GhostWindowMarker>>()
-        .iter(world)
-        .collect();
+pub(crate) fn attach_file_drop_receivers(world: &mut World, seat: GhostSeatId) {
+    let ghost_windows = seat_window_entities::<GhostWindowMarker>(world, seat);
     for e in ghost_windows {
         world
             .entity_mut(e)

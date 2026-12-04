@@ -26,6 +26,7 @@ use super::test_support::{
 };
 use super::*;
 use areka_placement::spawn::BalloonWindowMarker;
+use bevy_ecs::entity::Entity;
 
 /// BalloonWindowMarker 不在（理論上不到達の構成異常）: **ERROR** で no-op・`false`（silent 禁止）。
 #[test]

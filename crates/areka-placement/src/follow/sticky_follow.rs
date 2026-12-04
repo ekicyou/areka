@@ -97,6 +97,13 @@ pub struct CharDragSession {
     partners: Vec<PartnerStart>,
 }
 
+impl CharDragSession {
+    /// ドラッグしている窓。
+    pub fn dragged(&self) -> Entity {
+        self.dragged
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct PartnerStart {
     scope: usize,

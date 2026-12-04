@@ -33,7 +33,7 @@
 //!   強制退避（終了の統合操作＝全窓を閉じてから終了を指示する→`run()` 正常復帰）である。いずれも
 //!   areka_input 側ハンドラ／`ghost_session` の結線が担う。
 //!   全窓を閉じる操作は本モジュールには置かず、終了の指示と 1 つにした `app_exit::quit_app`
-//!   に限る（全窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
+//!   に限る（席の窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
 //!   終了経路からは呼ばない）
 //! - バルーン窓: 同型（marker は `BalloonWindowMarker{scope}`・`DragConfig::default()`
 //!   は付与＝バルーン単独ドラッグ可。`OnDrag(on_balloon_drag)` で単独ドラッグの
@@ -297,9 +297,9 @@ pub struct ScopeWindows {
 ///
 /// 「スコープ×種別 → Entity」の唯一の正本（markers は補助的な逆引き）。
 /// spawn 完了時に席の entity の Component＋戻り値の両方で公開される。ゴーストの切替などで
-/// 全窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Component ごと外す
+/// 席の窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Component ごと外す
 /// （閉じた窓の Entity を指したまま残らない・読み手は無いことに耐える）。閉じる前に
-/// 投函済みだった窓を作るクロージャは、閉じた回数（`app_exit::WindowsEpoch`）が
+/// 投函済みだった窓を作るクロージャは、席の閉じた回数（`SeatWindowsEpoch`）が
 /// 進んでいれば窓を作らない。
 #[derive(Component, Clone, Debug)]
 pub struct GhostWindows {

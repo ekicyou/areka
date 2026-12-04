@@ -48,7 +48,10 @@ fn prepare_ghost_windows_without_task_pool_fails_before_preparing() {
 
     let ((opened, reopened), events) = capture(|| {
         let opened = prepare_ghost_windows(&mut world, &cfg);
-        let closed = app_exit::close_windows_for_restart(&mut world);
+        let closed = app_exit::close_windows_for_restart(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+        );
         let reopened = reopen_ghost_windows(&mut world, &cfg, closed);
         (opened, reopened)
     });
@@ -160,11 +163,10 @@ fn prepare_spawns_no_window_until_commit() {
         run_input_until(&mut world, |w| w.contains_resource::<SentinelArrived>());
     let after_prepare = ghost_window_count(&mut world);
 
-    commit_ghost_windows(
-        &mut world,
-        prepared,
-        areka_placement::seat::GhostSeatId::FIRST,
-    );
+    {
+        let seat = areka_placement::test_support::ensure_first_seat(&mut world);
+        commit_ghost_windows(&mut world, prepared, seat)
+    };
     let spawned = run_input_until(&mut world, |w| ghost_window_count(w) > 0);
     let after_commit = ghost_window_count(&mut world);
 
@@ -176,9 +178,9 @@ fn prepare_spawns_no_window_until_commit() {
     );
 }
 
-/// 投函した窓の閉包が `Input` 段に着く前に全窓を閉じたら、着いた閉包は窓を 1 枚も作らない
+/// 投函した窓の閉包が `Input` 段に着く前に席の窓を閉じたら、着いた閉包は窓を 1 枚も作らない
 /// （切替先の非同期の失敗が窓の生成より先に届き既定へ戻す形＝壊れた切替先の窓が孤児として
-/// 生えない）。閉包の後ろに目印を継ぎ、着いたことを確かめてから数える。
+/// 生えない）。閉包が着いたことを着いた数で確かめてから数える。
 #[test]
 fn close_before_commit_arrives_spawns_no_window() {
     // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
@@ -197,19 +199,14 @@ fn close_before_commit_arrives_spawns_no_window() {
         .resource_mut::<Schedules>()
         .add_systems(Input, drain_counting);
 
-    let mut prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
-    let spawn = prepared.spawn;
-    prepared.spawn = Box::new(move |world: &mut World, seat| {
-        spawn(world, seat);
-        world.insert_resource(SentinelArrived);
+    let prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
+    let seat = areka_placement::test_support::ensure_first_seat(&mut world);
+    commit_ghost_windows(&mut world, prepared, seat);
+    let _closed = app_exit::close_windows_for_restart(&mut world, seat);
+    let arrived = run_input_until(&mut world, |w| {
+        w.get_resource::<ArrivedCommands>()
+            .is_some_and(|n| n.0.load(Ordering::SeqCst) >= 1)
     });
-    commit_ghost_windows(
-        &mut world,
-        prepared,
-        areka_placement::seat::GhostSeatId::FIRST,
-    );
-    let _closed = app_exit::close_windows_for_restart(&mut world);
-    let arrived = run_input_until(&mut world, |w| w.contains_resource::<SentinelArrived>());
 
     assert_eq!(
         (arrived, ghost_window_count(&mut world)),
@@ -341,6 +338,7 @@ fn commit_without_task_pool_logs_error() {
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         },
+        ghost_root: std::path::PathBuf::new(),
         spawn: Box::new(|_: &mut World, _| {}),
     };
     let ((), events) = capture(|| {
@@ -433,7 +431,8 @@ fn boots_twice_in_one_process_without_double_registration() {
         .get_non_send::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
     shutdown_bounded("1 周目を降ろす", session1, &shiori1);
-    let closed = app_exit::close_windows_for_restart(&mut world);
+    let closed =
+        app_exit::close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let closed_count = closed.closed();
 
     // ── 2 周目（新しい台本・新しい複製） ──
@@ -469,7 +468,8 @@ fn boots_twice_in_one_process_without_double_registration() {
 
     // ── 後片付け（有界） ──
     shutdown_bounded("2 周目を降ろす", session2, &shiori2);
-    let _ = app_exit::close_windows_for_restart(&mut world);
+    let _ =
+        app_exit::close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(
         actual,

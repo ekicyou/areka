@@ -24,8 +24,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use areka_emo_text::actor::{ChoiceHitRow, TextLayerRuntime};
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::SpanKind;
-use bevy_ecs::entity::Entity;
-use bevy_ecs::query::With;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -391,11 +389,12 @@ pub(crate) fn click_selection(
 ///
 /// 前提: `spawn_ghost_windows` 完了後（`BalloonWindowMarker` 窓が存在する状態）に同一 `&mut World`
 /// クロージャ内で呼ぶ（キャラ窓ハンドラ装着と同じタイミング契約）。標的は `BalloonWindowMarker` 窓のみ——キャラ窓・その他 entity は一切触らない。
-pub fn attach_balloon_pointer_handlers(world: &mut World) {
-    let balloon_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<BalloonWindowMarker>>()
-        .iter(world)
-        .collect();
+pub fn attach_balloon_pointer_handlers(
+    world: &mut World,
+    seat: areka_placement::seat::GhostSeatId,
+) {
+    let balloon_windows =
+        areka_placement::seat_windows::seat_window_entities::<BalloonWindowMarker>(world, seat);
     for e in balloon_windows {
         world.entity_mut(e).insert((
             OnPointerMoved(on_balloon_pointer_moved),

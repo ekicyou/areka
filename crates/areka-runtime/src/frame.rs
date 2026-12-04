@@ -140,7 +140,7 @@ use self::drain_resnap::{
 use self::drain_resnap::{finalize_chain_once, realign_chain_once, resnap_shell_targets};
 pub(crate) use self::scale_text::resolve_frame_now;
 use self::scale_text::{TextLayerBusyLogged, reconcile_reported_sizes};
-// 窓を全部閉じるとき（`app_exit::close_windows_for_restart`）に外す、窓の一式に属する控え。
+// 席の窓を閉じるとき（`app_exit::close_windows_for_restart`）に外す、窓の一式に属する控え。
 pub use self::zorder_drain::ZOrderAbsentReports;
 
 /// `Update` 登録の排他 system（donor パターン: remove→各フェーズ→insert）。

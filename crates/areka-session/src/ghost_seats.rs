@@ -173,7 +173,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
         session.drain_notices_on_remove(seat);
     }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
-    let _ = crate::app_exit::close_windows_for_restart(world);
+    let _ = crate::app_exit::close_windows_for_restart(world, seat);
     forget_seat(world, seat);
     session
 }

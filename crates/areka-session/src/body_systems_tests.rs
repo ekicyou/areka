@@ -50,8 +50,8 @@ fn take_log() -> Vec<(&'static str, String)> {
 pub(crate) const RECORDING: BodySystems = BodySystems {
     menu_poll: |world| record("menu_poll", world),
     after_input: |world| record("after_input", world),
-    after_char_pointer: |world| record("after_char_pointer", world),
-    after_balloon_pointer: |world| record("after_balloon_pointer", world),
+    after_char_pointer: |world, _| record("after_char_pointer", world),
+    after_balloon_pointer: |world, _| record("after_balloon_pointer", world),
     after_runtime_wired: |world: &mut World, _: &GhostRuntime| record("after_runtime_wired", world),
     on_switch_end: |world, arrived| {
         record(
@@ -241,10 +241,10 @@ fn window_slots_sit_between_the_input_attachments() {
     );
     let closure = &code[start..start + index_of(&code[start..], "Ok(PreparedWindows {")];
     let at = [
-        "areka_input::attach_char_pointer_handlers(world);",
-        "(BodySystems::of(world).after_char_pointer)(world);",
-        "areka_input::balloon::attach_balloon_pointer_handlers(world);",
-        "(BodySystems::of(world).after_balloon_pointer)(world);",
+        "areka_input::attach_char_pointer_handlers(world, seat);",
+        "(BodySystems::of(world).after_char_pointer)(world, seat);",
+        "areka_input::balloon::attach_balloon_pointer_handlers(world, seat);",
+        "(BodySystems::of(world).after_balloon_pointer)(world, seat);",
     ]
     .map(|needle| index_of(closure, needle));
     assert!(
@@ -292,11 +292,8 @@ fn body_slots_follow_the_boot_and_switch_order() {
     let cfg_a = rig.cfg("A");
     let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
         .map(|prepared| {
-            commit_ghost_windows(
-                &mut rig.world,
-                prepared,
-                areka_placement::seat::GhostSeatId::FIRST,
-            )
+            let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
+            commit_ghost_windows(&mut rig.world, prepared, seat)
         })
         .is_ok();
     rig.boot("A");

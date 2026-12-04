@@ -22,7 +22,7 @@ use areka_placement::chain_finalize::{
 };
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::follow::MonitorSnapshot;
-use areka_session::app_exit::{WindowsEpoch, close_windows_for_restart};
+use areka_session::app_exit::close_windows_for_restart;
 use wintf::ecs::window::ZOrderChainPlan;
 
 /// 確定が連鎖を解き直したときの記録の本文（`finalize_chain_once_with` の info）。
@@ -63,13 +63,16 @@ fn close_windows_for_restart_forgets_window_set_resources() {
         "前提: 閉じる前は 5 つとも在る（無い World では判定が空になる）"
     );
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(
         (
             present(&world),
             world.contains_resource::<MonitorSnapshot>(),
-            world.get_resource::<WindowsEpoch>().map(|e| e.0),
+            areka_placement::seat_windows::seat_windows_epoch(
+                &world,
+                areka_placement::seat::GhostSeatId::FIRST
+            ),
         ),
         ((false, false, false, false, false), true, Some(1)),
         "((確定の印, 見送りの回数, 解き直しの待ち, 鎖の受け口, 不在の報告の控え), 作業領域の表, 閉じた回数)"
@@ -86,7 +89,7 @@ fn next_window_set_finalizes_once_like_first_boot() {
     .1;
     let first_x = pos_of(&world, gw.char_window(1).unwrap()).map(|p| p.x);
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let gw2 = spawn_resnap_windows(&mut world);
     let char1 = gw2.char_window(1).unwrap();
     let spawned_x = pos_of(&world, char1).map(|p| p.x);
@@ -137,7 +140,7 @@ fn first_warn(logs: &[String]) -> &str {
 #[test]
 fn no_window_frames_after_close_are_not_counted() {
     let (mut world, _gw) = resnap_world();
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
@@ -167,7 +170,7 @@ fn no_window_frames_after_close_are_not_counted() {
 #[test]
 fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let (mut world, _gw) = resnap_world();
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     // 窓なしの巡（起こし直しで窓を外した直後）。
     let no_window = capture_lines(LineFormat::LevelTargetFields, || {

@@ -3,6 +3,8 @@ use super::test_support::{
 };
 use super::*;
 use areka_runtime::balloon_hover::BalloonHover;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::query::With;
 use bevy_ecs::world::World;
 use std::sync::mpsc;
 
@@ -85,7 +87,7 @@ fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
         &titles(),
     );
     // キャラ窓へ先にハンドラを装着する（「変わらない」ことの比較元を空でなくする）。
-    attach_char_pointer_handlers(&mut world);
+    attach_char_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let balloons = balloon_window_entities(&mut world);
     let chars = char_window_entities(&mut world);
@@ -111,7 +113,7 @@ fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
         );
     }
 
-    attach_balloon_pointer_handlers(&mut world);
+    attach_balloon_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     // 装着後: 全バルーン窓に OnPointerMoved＋OnPointerPressed。
     for &e in &balloons {

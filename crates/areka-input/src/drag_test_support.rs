@@ -156,7 +156,7 @@ impl Rig {
             &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
         );
         if attach {
-            attach_char_pointer_handlers(&mut world);
+            attach_char_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
         }
         let mut raw = 0x100usize;
         for scope in [0, 1] {

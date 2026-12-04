@@ -26,6 +26,8 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
 use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, PointerState};
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
@@ -356,13 +358,8 @@ pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>) {
 /// 包みが同じ `on_char_drag_end` を先に呼ぶので位置の保存は続く。順を入れ替えない
 /// （`spawn_ghost_windows` の直後に呼ぶ。逆にすると spawn が包みを上書きし、知らせが止まる）。
 /// バルーン窓（`OnDragEnd(on_balloon_drag_end)`）には何も付けない。
-pub fn attach_char_pointer_handlers(world: &mut World) {
-    // `&mut World` を借用中にクエリで別の可変借用を取れないため、まず対象 entity を
-    // 収集してから 1 件ずつ挿入する。
-    let char_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<CharWindowMarker>>()
-        .iter(world)
-        .collect();
+pub fn attach_char_pointer_handlers(world: &mut World, seat: GhostSeatId) {
+    let char_windows = seat_window_entities::<CharWindowMarker>(world, seat);
     for e in char_windows {
         world.entity_mut(e).insert((
             OnPointerMoved(on_char_pointer_moved),

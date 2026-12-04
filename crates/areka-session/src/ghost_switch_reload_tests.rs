@@ -192,11 +192,10 @@ fn a_shiori_script() -> FakeShiori {
     }))
 }
 
-/// 窓を閉じた回数（`close_windows_for_restart` が進める）。
+/// 席の窓を閉じた回数（`close_windows_for_restart` が進める）。
 fn windows_epoch(rig: &SwitchRig) -> Option<u64> {
-    rig.world
-        .get_resource::<crate::app_exit::WindowsEpoch>()
-        .map(|e| e.0)
+    let seat = crate::ghost_session::only_seat(&rig.world)?;
+    areka_placement::seat_windows::seat_windows_epoch(&rig.world, seat)
 }
 
 /// 単位を降ろした印（`GhostSession::shutdown` の ① だけが残す・seriko の join と組）。
@@ -209,7 +208,7 @@ fn ticker_closed(events: &[CapturedEvent]) -> usize {
         .count()
 }
 
-/// shiori の読み直し: 窓は閉じられず（`WindowsEpoch` 不変）、単位は降ろされない
+/// shiori の読み直し: 窓は閉じられず（席の閉じた回数は不変）、単位は降ろされない
 /// （seriko・loop ticker は同じもの）。古い SHIORI は `OnDestroy(reload)` の後に unload され、`OnClose`・
 /// `OnGhostChanging` を受けない。新しい SHIORI は `OnInitialize(reload)` で起き、台詞を求める GET は 0。
 /// 終わりの記録は `reload_done` の 1 件。

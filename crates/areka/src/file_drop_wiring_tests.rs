@@ -58,7 +58,7 @@ fn receivers_go_on_ghost_windows_only_and_again_on_reopened_ones() {
         ))
         .id();
     let plain = world.spawn(wintf::ecs::Window::default()).id();
-    attach_file_drop_receivers(&mut world);
+    attach_file_drop_receivers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(
         [chara, balloon, plain].map(|e| has_receiver(&world, e)),
         [true, true, false],
@@ -81,7 +81,7 @@ fn receivers_go_on_ghost_windows_only_and_again_on_reopened_ones() {
             BalloonWindowMarker { scope: 0 },
         ))
         .id();
-    attach_file_drop_receivers(&mut world);
+    attach_file_drop_receivers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(
         [chara, balloon, chara2, balloon2, plain].map(|e| has_receiver(&world, e)),
         [true, true, true, true, false],

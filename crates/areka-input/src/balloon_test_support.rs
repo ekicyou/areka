@@ -1,4 +1,5 @@
 use super::*;
+use bevy_ecs::entity::Entity;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;

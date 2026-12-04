@@ -326,13 +326,13 @@ fn register_body_after_input(world: &mut World) {
     mcp::register(world);
 }
 
-fn attach_body_receivers(world: &mut World) {
+fn attach_body_receivers(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
     // 投げ込みの受け手をゴースト窓（キャラ窓・バルーン窓）へ差す。起こし直しもこの閉包を通るので、
     // 回数によらず新しい窓に差さる。
-    file_drop::attach_file_drop_receivers(world);
+    file_drop::attach_file_drop_receivers(world, seat);
     // 位置初期化の近道の受け手も同じ窓へ差す。
     // 窓がキーの入力先のときだけ届くので、ほかのアプリの同じキーは横取りしない。
-    menu::shortcut::attach_shortcut_receivers(world);
+    menu::shortcut::attach_shortcut_receivers(world, seat);
 }
 
 fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntime) {

@@ -144,6 +144,8 @@ pub enum OpenWindowsError {
 pub struct PreparedWindows {
     /// 準備が descript から 1 度だけ読んだ値（ゴーストごとの結線へ渡す）。
     pub descript: StartupDescriptValues,
+    /// 窓を作るゴーストの根（古い閉包の記録の欄）。
+    pub ghost_root: std::path::PathBuf,
     /// 窓の生成と受け口の装着を行う閉包（投函で席を受け、`Input` 段で World に適用される）。
     pub spawn: Box<dyn FnOnce(&mut World, GhostSeatId) + Send>,
 }
@@ -215,66 +217,38 @@ pub fn prepare_ghost_windows(
         );
     let titles = prepared.titles;
 
-    // 組んだ時点の「窓を閉じた回数」を控え、着いたときに進んでいれば作らない（投函の後に全窓を
-    // 閉じた＝この窓はもう要らない・`app_exit::WindowsEpoch`）。
-    let epoch_of = |world: &World| {
-        world
-            .get_resource::<app_exit::WindowsEpoch>()
-            .map_or(0, |e| e.0)
-    };
-    let epoch = epoch_of(world);
     let ghost_root = cfg.ghost_root.clone();
     let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {
-        if epoch_of(world) != epoch {
-            tracing::debug!(
-                event = "ghost_windows_stale",
-                ghost_root = %ghost_root.display(),
-                "投函の後に全窓が閉じられたので、着いた窓の閉包は窓を作らない"
-            );
-            return;
-        }
         // 2 源は同時に挿す（片方だけ古い運転を作らない）。
         world.insert_resource(sources.snapshot);
         world.insert_resource(sources.dpi_table);
         let windows =
             areka_placement::spawn::spawn_ghost_windows(world, seat, &placements, &titles);
-        // 寄せた起動の印と標準の位置の材料は窓の一式ごとに席の entity へ上書きで据える（切り替えで古い値を残さない）。
-        let clamped = areka_placement::persist::RestoredPositionsClamped(restored_clamped);
-        areka_placement::seat_windows::put_seat_state(world, seat, (clamped, default_basis));
-        // 窓の組の帳簿も窓の束と一緒に据える（窓が在るので据えた後に書き手が付け直す）。
-        areka_placement::sticky_group_ledger::seed_sticky_descript(
+        areka_placement::seat_windows::seed_seat_windows_state(
             world,
             seat,
-            sticky_window_raw.as_deref(),
+            areka_placement::seat_windows::SeatWindowsSeed {
+                clamped: restored_clamped,
+                default_basis,
+                sticky_window_raw: sticky_window_raw.as_deref(),
+                balloon_dontmove: &balloon_dontmove,
+                restored_scopes: &restored_scopes,
+            },
         );
-        // 動かせない指定の帳簿も窓を作った後に据える（据える前に作った窓へ書き手が届く）。
-        areka_placement::balloon_lock::seed_balloon_lock(world, seat, &balloon_dontmove);
-        // 記憶から戻したスコープは既定配置ではない。台帳の既定位置を外し覚えた印を据える——起動の
-        // 並べ直しは今の位置でなく印で決める（left/right は今の幅で隣り合わせ、none・印なし・組の窓・
-        // 台本の印は動かさない）。既定位置を残すと利用者のドラッグ位置が隣接位置へ引き戻される。spawn が
-        // 席の entity に付けた実体を直接標す（戻り値の clone を触っても正本へは効かない）。
-        if !restored_scopes.is_empty()
-            && let Some(mut gw) = areka_placement::seat_windows::seat_windows_mut(world, seat)
-        {
-            for (&scope, &mark) in &restored_scopes {
-                gw.clear_default_char_pos(scope);
-                gw.set_remembered_adjacency(scope, mark);
-            }
-        }
         // キャラ窓へのポインタハンドラ結線は areka_input 側が担う。spawn 直後の同一クロージャ内で
         // 同期実行するので、キャラ窓は既に在り async race はない。
-        areka_input::attach_char_pointer_handlers(world);
+        areka_input::attach_char_pointer_handlers(world, seat);
         // 右クリックメニューの解放ハンドラ（本体の `menu::attach_release_handlers`）も同じ場所で付ける。
         // このクロージャが動くのは `app.run()` の中＝`menu::wire_menu` より後で、結線の無い起動では
         // 解放を無視するだけ。
-        (BodySystems::of(world).after_char_pointer)(world);
+        (BodySystems::of(world).after_char_pointer)(world, seat);
         // バルーン窓へもポインタハンドラを装着する（標的は `BalloonWindowMarker` 窓のみ・キャラ窓配線は
         // 不変）。タイミング契約はキャラ窓ハンドラ装着と同じ。
-        areka_input::balloon::attach_balloon_pointer_handlers(world);
+        areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
         // 投げ込みの受け手（本体の `file_drop::attach_file_drop_receivers`）と位置初期化の近道の受け手
         // （本体の `menu::shortcut::attach_shortcut_receivers`）をゴースト窓（キャラ窓・バルーン窓）へ差す。
         // 起こし直しもこの閉包を通るので、回数によらず新しい窓に差さる。
-        (BodySystems::of(world).after_balloon_pointer)(world);
+        (BodySystems::of(world).after_balloon_pointer)(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             ?scopes,
@@ -288,11 +262,16 @@ pub fn prepare_ghost_windows(
             zorder_raw,
             default_surfaces,
         },
+        ghost_root,
         spawn,
     })
 }
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
+///
+/// 閉包は投函したときの席の閉じた回数を控え、着いたときに席の entity が無いか回数が進んでいれば
+/// 窓を作らない（投函の後・着く前にその席の窓を閉じた＝この窓はもう要らない）。ほかの席の閉じには
+/// 影響されない。
 ///
 /// 作業プールが無ければ（準備の後に外された＝配線の誤り）閉包を捨てた上で
 /// `error!(event = "task_pool_missing")` を残す。
@@ -304,8 +283,21 @@ pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: 
         );
         return;
     };
-    let spawn = prepared.spawn;
-    let command: BoxedCommand = Box::new(move |world: &mut World| spawn(world, seat));
+    let epoch = areka_placement::seat_windows::seat_windows_epoch(world, seat);
+    let (spawn, ghost_root) = (prepared.spawn, prepared.ghost_root);
+    let command: BoxedCommand = Box::new(move |world: &mut World| {
+        let now = areka_placement::seat_windows::seat_windows_epoch(world, seat);
+        if now.is_none() || now != epoch {
+            tracing::debug!(
+                event = "ghost_windows_stale",
+                seat = %seat,
+                ghost_root = %ghost_root.display(),
+                "投函の後に席の窓が閉じられたので、着いた窓の閉包は窓を作らない"
+            );
+            return;
+        }
+        spawn(world, seat)
+    });
     task_pool.spawn(|tx: CommandSender| async move {
         let _ = tx.send(command);
     });
@@ -320,6 +312,7 @@ pub fn reopen_ghost_windows(
     closed: WindowsClosed,
 ) -> Result<PreparedWindows, OpenWindowsError> {
     tracing::debug!(
+        seat = %closed.seat,
         closed = closed.closed(),
         "[reopen_ghost_windows] 閉じた窓の後に窓を作り直す"
     );

@@ -21,7 +21,8 @@ use areka_placement::chain_finalize::{ChainFinalizeStall, ChainFinalized};
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::diag::DESPAWNED_SKIP_TAG;
 use areka_placement::follow::CharDragSession;
-use areka_placement::seat_windows::remove_state_from_all_seats;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat_windows::{advance_seat_windows_epoch, remove_seat_state};
 use areka_placement::spawn::{
     BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
 };
@@ -100,7 +101,7 @@ pub fn write_failure_of(origin: &ExitOrigin) -> Option<&PersistFailure> {
     }
 }
 
-/// 全窓（ゴースト窓）を閉じ、終了を指示する。戻り値は標的として拾った窓の数。
+/// 全部の席の窓を閉じ、全部の席の閉じた回数を進めて、終了を指示する。戻り値は標的として拾った窓の数。
 ///
 /// 閉じた数が 0 でも指示する（分岐を置かない）。出所と閉じた数は `info` で残す。
 /// 最初の出所は受け口の有無に依らず [`FirstExit`] に残す（2 度目は `debug` で流すだけ）。
@@ -146,13 +147,14 @@ pub(crate) fn install_input_hooks(world: &mut World) {
     });
 }
 
-/// 起こし直しのために全窓を閉じた証。
+/// 起こし直しのために席の窓を閉じた証。
 ///
 /// 作れるのは [`close_windows_for_restart`] だけ（欄は私有）。消費先は
 /// `ghost_session::reopen_ghost_windows` の 1 つに限る（値渡し・`Clone` なし＝1 回しか消費できない）。
 /// 呼んで捨てる使い方（`quit_app` の代わりに閉じて終わる）は `#[must_use]` の警告で露わになる。
 #[must_use = "閉じた窓は起こし直しへ続けること（reopen_ghost_windows へ渡す）"]
 pub struct WindowsClosed {
+    pub seat: GhostSeatId,
     closed: usize,
 }
 
@@ -163,9 +165,9 @@ impl WindowsClosed {
     }
 }
 
-/// 全窓（ゴースト窓）を閉じるが、終了は指示しない。
+/// 席の窓を閉じ、席の entity から窓の側の状態を外す（席の結線と席そのものは残す）。終了は指示しない。
 ///
-/// 窓を消す手順は [`quit_app`] と同じ私有部品 [`despawn_app_windows`]。
+/// 窓を消す手順は [`quit_app`] と同じ私有部品 [`despawn_windows`]。ほかの席の窓・状態・閉じた回数には触れない。
 /// [`AppExit`] には触れない（呼ぶ前後で `is_requested()` は変わらない）。記録は終了の
 /// `app_exit` とは別の語彙 `windows_closed_for_restart`。
 /// 終了経路（`quit_app`・停止通知からの終了・OS の閉鎖要求・強制退避・smoke）からは呼ばない。
@@ -175,7 +177,7 @@ impl WindowsClosed {
 /// 次の窓の一式が初回の起動と同じ手順で整うよう、窓の一式ごとに立つ状態（席の entity の Component と
 /// World の資源）を窓と一緒に外す。窓の一式に属する状態の洗い出しは次のとおり。
 ///
-/// 外すもの（窓の一式に属する・`ZOrderChainPlan` と `CharDragSession` のほかは席の entity から）:
+/// 外すもの（窓の一式に属する・`ZOrderChainPlan` と `CharDragSession` のほかは閉じる席の entity から）:
 /// - [`GhostWindows`](areka_placement::spawn::GhostWindows): 窓の束。消した窓の `Entity` を装着の相のゲートに見せない。
 /// - `ChainFinalized`（初期配置の確定の印）: 残すと次の一式で確定（連鎖の解き直し）が一度も
 ///   走らず、2 人目のキャラが初回の位置へ寄らない（実機の欠陥）。
@@ -183,17 +185,17 @@ impl WindowsClosed {
 ///   待ちの途中で上限の警告が出る。
 /// - `ChainRealignPending`（拡大率の遷移後の解き直しの待ち）: 消した窓の遷移の待ちであり、
 ///   次の一式では確定が済むまで武装しない。
-/// - `ZOrderChainPlan`（重なりの鎖の受け口）: 消した窓の `Entity` を並べた鎖。窓はもう無く
-///   撤去すべき繋ぎも残らないので、グループが無ければ受け口も無い初回の状態へ戻す。
+/// - `ZOrderChainPlan`（重なりの鎖の受け口）: 消した窓の `Entity` を並べた鎖。どの席にも窓が残らない
+///   ときだけ、受け口も無い初回の状態へ戻す（ほかの席の窓の鎖は残す）。
 /// - `ZOrderAbsentReports`（窓の無かった宣言要素の報告の控え）: 残すと次の一式で同じ不在が
 ///   報告されない。
-/// - `StickyGroupLedger`（窓の組の帳簿）・`CharDragSession`（ドラッグの控え）: 台本の組と消した窓の
-///   `Entity` を次の一式へ持ち越さない。SHIORI だけの読み直しはここを通らないので残る。
+/// - `StickyGroupLedger`（窓の組の帳簿）・`CharDragSession`（ドラッグの控え・閉じる席の窓のドラッグのときだけ）:
+///   台本の組と消した窓の `Entity` を次の一式へ持ち越さない。SHIORI だけの読み直しはここを通らないので残る。
 /// - `BalloonLockLedger`（バルーンの動かせない指定の帳簿）: descript の段も台本の lock も次の一式へ
 ///   持ち越さない。SHIORI だけの読み直しはここを通らないので残る。
 ///
 /// 外さないもの（プロセスに属する・または起こすたびに差し替わる）:
-/// - [`WindowsEpoch`]: 閉じた回数。投函済みの古い窓を作らない照合に使うので、進めて残す。
+/// - 席の閉じた回数（`SeatWindowsEpoch`）: 投函済みの古い窓を作らない照合に使うので、進めて残す。
 /// - `FirstExit`・`SessionEnded`: 終了の記録。`BootContext`・`GhostSeats`・`SwitchInFlight`・
 ///   `GhostBootInputsSource`・`AppExit`・`Schedules`・描画の装置（`GraphicsCore` ほか）・
 ///   `ZOrderPairStrategy`（系の登録と一緒にプロセスに 1 回）も同じ。
@@ -201,9 +203,14 @@ impl WindowsClosed {
 /// - ゴーストごとの結線（`RuntimeWiring`・`ChangeRx`・`MouseWiring`・
 ///   `BalloonWiring`・メニュー・記憶の結線など）: 起こすたびに `insert_non_send` で差し替わる。
 /// - 環境変数の読み取りの控え（`OnceLock`）と系の `Local`: 窓の一式に依らない。
-pub fn close_windows_for_restart(world: &mut World) -> WindowsClosed {
-    let closed = despawn_app_windows(world);
-    remove_state_from_all_seats::<(
+pub fn close_windows_for_restart(world: &mut World, seat: GhostSeatId) -> WindowsClosed {
+    let drags_this_seat = world.get_resource::<CharDragSession>().is_some_and(|drag| {
+        world
+            .get::<GhostWindowMarker>(drag.dragged())
+            .is_some_and(|marker| marker.seat == seat)
+    });
+    let closed = despawn_seat_windows(world, seat);
+    remove_seat_state::<(
         GhostWindows,
         ChainFinalized,
         ChainFinalizeStall,
@@ -211,18 +218,29 @@ pub fn close_windows_for_restart(world: &mut World) -> WindowsClosed {
         ZOrderAbsentReports,
         StickyGroupLedger,
         BalloonLockLedger,
-    )>(world);
-    world.remove_resource::<ZOrderChainPlan>();
-    world.remove_resource::<CharDragSession>();
+    )>(world, seat);
+    // shortcut: 鎖は 1 本なので、どの席にも窓が残らないときだけ外す。鎖を席の鍵で分けたら、閉じる席の鎖だけを外す。
+    if world
+        .query_filtered::<(), With<GhostWindowMarker>>()
+        .iter(world)
+        .next()
+        .is_none()
+    {
+        world.remove_resource::<ZOrderChainPlan>();
+    }
+    if drags_this_seat {
+        world.remove_resource::<CharDragSession>();
+    }
     tracing::info!(
         event = "windows_closed_for_restart",
+        seat = %seat,
         closed,
-        "[close_windows_for_restart] 起こし直しのために全窓を閉じた（終了は指示しない）"
+        "[close_windows_for_restart] 起こし直しのために席の窓を閉じた（終了は指示しない）"
     );
-    WindowsClosed { closed }
+    WindowsClosed { seat, closed }
 }
 
-/// 全窓（`GhostWindowMarker`）を despawn する私有部品。
+/// 全部の席の窓（`GhostWindowMarker`）を despawn し、全部の席の閉じた回数を進める私有部品。
 /// 戻り値は標的として拾った件数（標的なしは 0・no-op 安全）。bare `World` だけで動く。
 ///
 /// # 存在確認
@@ -241,6 +259,25 @@ fn despawn_app_windows(world: &mut World) -> usize {
         .query_filtered::<Entity, With<GhostWindowMarker>>()
         .iter(world)
         .collect();
+    let seats: Vec<GhostSeatId> = world
+        .get_resource::<GhostSeatIndex>()
+        .map(|index| index.in_boot_order().collect())
+        .unwrap_or_default();
+    for seat in seats {
+        advance_seat_windows_epoch(world, seat);
+    }
+    despawn_windows(world, targets)
+}
+
+/// 席の窓を despawn し、席の閉じた回数を進める。
+fn despawn_seat_windows(world: &mut World, seat: GhostSeatId) -> usize {
+    let targets =
+        areka_placement::seat_windows::seat_window_entities::<GhostWindowMarker>(world, seat);
+    advance_seat_windows_epoch(world, seat);
+    despawn_windows(world, targets)
+}
+
+fn despawn_windows(world: &mut World, targets: Vec<Entity>) -> usize {
     let count = targets.len();
     for e in targets {
         if world.get_entity(e).is_err() {
@@ -254,17 +291,8 @@ fn despawn_app_windows(world: &mut World) -> usize {
         }
         world.despawn(e);
     }
-    world.get_resource_or_insert_with(WindowsEpoch::default).0 += 1;
     count
 }
-
-/// 窓を閉じた回数（[`despawn_app_windows`] が閉じるたびに 1 進める・無ければ 0 とみなす）。
-///
-/// 窓を作る閉包（`ghost_session::prepare_ghost_windows`）は組んだ時点の値を控え、`Input` 段で
-/// 着いたときに値が進んでいれば窓を作らない——投函した後・着く前に全窓を閉じた（切替先の非同期の
-/// 失敗で既定へ戻した・終了した）とき、閉じた後に古い窓が孤児として生えないため。
-#[derive(Resource, Default)]
-pub struct WindowsEpoch(pub u64);
 
 /// ゴースト窓への OS の閉鎖要求（Alt＋F4・`taskkill`・「タスクの終了」）の受け手。
 ///
@@ -332,3 +360,7 @@ mod tests;
 #[cfg(test)]
 #[path = "app_exit_escape_tests.rs"]
 mod escape_tests;
+
+#[cfg(test)]
+#[path = "app_exit_seat_tests.rs"]
+mod seat_tests;

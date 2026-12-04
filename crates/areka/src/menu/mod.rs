@@ -43,6 +43,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
 use areka_input::MouseWiring;
+use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::CharWindowMarker;
 use areka_session::readme;
 use trigger::PendingQuery;
@@ -291,12 +292,9 @@ fn on_char_release(
 ///
 /// 付けた枚数は `debug!` で記録する。0 枚は意図した呼び方ではありえない（窓より先に呼んだ）
 /// ので `warn!` にする——黙って 0 枚に付けると、メニューが出ない理由がログに残らない。
-pub(crate) fn attach_release_handlers(world: &mut World) {
-    // クエリが `&mut World` を借りるので、先に対象を集めてから 1 件ずつ付ける。
-    let char_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<CharWindowMarker>>()
-        .iter(world)
-        .collect();
+pub(crate) fn attach_release_handlers(world: &mut World, seat: GhostSeatId) {
+    let char_windows =
+        areka_placement::seat_windows::seat_window_entities::<CharWindowMarker>(world, seat);
     let count = char_windows.len();
     for window in char_windows {
         world

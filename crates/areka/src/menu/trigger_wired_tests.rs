@@ -58,12 +58,15 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     let kero = world
         .spawn((
             CharWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
             WindowHandle {
                 hwnd: HWND(0x1234 as *mut _),
             },
         ))
         .id();
-    crate::menu::attach_release_handlers(&mut world);
+    crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(
         world.get::<OnPointerReleased>(kero).is_some(),
         "窓を作った後の装着で付く"
@@ -176,6 +179,9 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
             world
                 .spawn((
                     CharWindowMarker { scope },
+                    areka_placement::spawn::GhostWindowMarker {
+                        seat: areka_placement::seat::GhostSeatId::FIRST,
+                    },
                     WindowHandle {
                         hwnd: HWND((0x1000 + scope) as *mut _),
                     },
@@ -183,7 +189,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
                 .id()
         })
         .collect();
-    crate::menu::attach_release_handlers(&mut world);
+    crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let mut built = Vec::new();
     for e in windows {

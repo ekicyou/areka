@@ -423,11 +423,8 @@ fn sync_target_boot_failure_leaves_only_default_windows() {
     let cfg_a = rig.cfg("A");
     let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
         .map(|prepared| {
-            commit_ghost_windows(
-                &mut rig.world,
-                prepared,
-                areka_placement::seat::GhostSeatId::FIRST,
-            )
+            let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
+            commit_ghost_windows(&mut rig.world, prepared, seat)
         })
         .is_ok();
     rig.boot("A");

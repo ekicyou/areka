@@ -129,7 +129,7 @@ fn remembered_left_pair_stands_adjacent_at_current_widths() {
         "隣り合わせた位置は記憶に書かない（6.6）"
     );
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let (moved, _) = boot(&mut world, Some(AdjacencyMark::Left), &low_sizes());
     assert_eq!(
         (

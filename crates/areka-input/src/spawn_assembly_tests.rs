@@ -16,7 +16,7 @@ fn char_windows_get_pointer_handlers_and_balloons_do_not() {
 
     let gw =
         areka_placement::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
-    crate::attach_char_pointer_handlers(&mut world);
+    crate::attach_char_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     for p in &placements {
         let char_e = gw.char_window(p.scope).unwrap();

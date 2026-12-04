@@ -4,6 +4,11 @@ use bevy_ecs::component::Mutable;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::chain_finalize::AdjacencyMark;
+use crate::persist::RestoredPositionsClamped;
+use crate::reset_pos::DefaultPlacementBasis;
 use crate::seat::{GhostSeatId, GhostSeatIndex};
 use crate::spawn::{GhostWindowMarker, GhostWindows};
 
@@ -83,20 +88,71 @@ pub(crate) fn marker_seat_windows_mut<'w>(
     world.get_mut::<GhostWindows>(entity)
 }
 
-/// 全部の席の entity から窓の側の状態を外す。
-pub fn remove_state_from_all_seats<B: Bundle>(world: &mut World) {
-    let seats: Vec<Entity> = world
-        .get_resource::<GhostSeatIndex>()
-        .map(|index| {
-            index
-                .in_boot_order()
-                .filter_map(|seat| index.entity(seat))
-                .collect()
-        })
-        .unwrap_or_default();
-    for entity in seats {
+/// 席の entity から窓の側の状態を外す。
+pub fn remove_seat_state<B: Bundle>(world: &mut World, seat: GhostSeatId) {
+    if let Some(entity) = seat_entity(world, seat) {
         world.entity_mut(entity).remove::<B>();
     }
+}
+
+/// 席の窓を閉じた回数（席の entity の Component・無ければ 0 とみなす）。
+///
+/// 窓を作る閉包は投函したときの値を控え、着いたときに値が進んでいれば窓を作らない。
+#[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeatWindowsEpoch(pub u64);
+
+/// 席の窓を閉じた回数。席の entity が無ければ `None`。
+pub fn seat_windows_epoch(world: &World, seat: GhostSeatId) -> Option<u64> {
+    let entity = seat_entity(world, seat)?;
+    Some(world.get::<SeatWindowsEpoch>(entity).map_or(0, |e| e.0))
+}
+
+/// 席の窓を閉じた回数を 1 進める（席の entity が無ければ何もしない）。
+pub fn advance_seat_windows_epoch(world: &mut World, seat: GhostSeatId) {
+    if let Some(mut epoch) = seat_state_or_default::<SeatWindowsEpoch>(world, seat) {
+        epoch.0 += 1;
+    }
+}
+
+/// 窓を作る閉包が据える、窓の一式ごとの席の状態の材料。
+pub struct SeatWindowsSeed<'a> {
+    pub clamped: bool,
+    pub default_basis: DefaultPlacementBasis,
+    pub sticky_window_raw: Option<&'a str>,
+    pub balloon_dontmove: &'a BTreeSet<u32>,
+    pub restored_scopes: &'a BTreeMap<usize, Option<AdjacencyMark>>,
+}
+
+/// 窓を作った直後に、窓の一式ごとの状態を席の entity へ上書きで据える（切り替えで古い値を残さない）。
+pub fn seed_seat_windows_state(world: &mut World, seat: GhostSeatId, seed: SeatWindowsSeed<'_>) {
+    put_seat_state(
+        world,
+        seat,
+        (RestoredPositionsClamped(seed.clamped), seed.default_basis),
+    );
+    // 帳簿は窓を作った後に据える（据える前に作った窓へ書き手が届く）。
+    crate::sticky_group_ledger::seed_sticky_descript(world, seat, seed.sticky_window_raw);
+    crate::balloon_lock::seed_balloon_lock(world, seat, seed.balloon_dontmove);
+    // 記憶から戻したスコープは既定位置を外して覚えた印を据える。既定位置を残すと、起動の並べ直しが
+    // 利用者のドラッグ位置を隣接位置へ引き戻す。
+    if !seed.restored_scopes.is_empty()
+        && let Some(mut gw) = seat_windows_mut(world, seat)
+    {
+        for (&scope, &mark) in seed.restored_scopes {
+            gw.clear_default_char_pos(scope);
+            gw.set_remembered_adjacency(scope, mark);
+        }
+    }
+}
+
+/// 席の窓のうち印 `M` の付いた窓（ハンドラを付ける手続きを、閉包を作った席の窓に絞る）。
+pub fn seat_window_entities<M: Component>(world: &mut World, seat: GhostSeatId) -> Vec<Entity> {
+    world
+        .query_filtered::<(Entity, &GhostWindowMarker), With<M>>()
+        .iter(world)
+        .filter(|(_, marker)| marker.seat == seat)
+        .map(|(entity, _)| entity)
+        .collect()
 }
 
 /// テストの World の最初の席（1 体の World の席）の窓の正本を読み書きする口。

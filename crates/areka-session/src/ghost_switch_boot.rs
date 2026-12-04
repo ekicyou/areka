@@ -4,7 +4,7 @@ use super::*;
 
 /// 切替先を起こす。
 ///
-/// 予約の切替先へ: 置き場のゴーストを同期で降ろす → 全窓を閉じる → 本体の上書きの口 → [`boot_into`]（由来＝切替で
+/// 予約の切替先へ: 置き場のゴーストを同期で降ろす → 席の窓を閉じる → 本体の上書きの口 → [`boot_into`]（由来＝切替で
 /// 来た〔予約に起動の知らせが在ればネットワーク更新で読み直した〕・経路＝切替）。成功なら段を「迎え入れ（切替先）」に。同期の失敗は、切替先が既定なら致命、
 /// そうでなければ [`switch_to_default`]（窓は投函していないので壊れた切替先の窓は生えない）。
 /// 上書きの口が [`hold_between`] を呼んだら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
@@ -76,7 +76,7 @@ pub fn switch_to(world: &mut World, handoff: ChangeHandoff) {
             "起動の文脈が無いので降ろした直後の記憶を書けない（最後のゴーストと印は前のゴーストのまま）"
         ),
     }
-    let closed = close_windows_for_restart(world);
+    let closed = only_seat(world).map(|seat| close_windows_for_restart(world, seat));
     // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
     // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の印は先に消す。
     super::between::clear_hold(world);
@@ -115,7 +115,7 @@ pub fn switch_to(world: &mut World, handoff: ChangeHandoff) {
 
 /// 既定ゴーストへ戻す。試みは 1 回だけで、失敗は致命。告知は出さない。
 ///
-/// 既定が目録に無ければ致命。在れば置き場のゴースト（切替先）が残っていれば降ろして全窓を閉じ、
+/// 既定が目録に無ければ致命。在れば置き場のゴースト（切替先）が残っていれば降ろして席の窓を閉じ、
 /// [`boot_into`]（由来＝前回落ちた・経路＝既定）。成功なら段を「迎え入れ（既定）」に。
 pub(super) fn switch_to_default(world: &mut World, fallen_name: &str) {
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
@@ -139,7 +139,7 @@ pub(super) fn switch_to_default(world: &mut World, fallen_name: &str) {
     };
     log_stay_on_top_discard(world, DiscardReason::Switch);
     take_down(world);
-    let closed = close_windows_for_restart(world);
+    let closed = only_seat(world).map(|seat| close_windows_for_restart(world, seat));
     let ghost = GhostDecision {
         route: GhostRoute::Default,
         dir,
@@ -195,7 +195,7 @@ pub(super) fn take_down(world: &mut World) {
 /// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
 pub(super) fn boot_into(
     world: &mut World,
-    closed: WindowsClosed,
+    closed: Option<WindowsClosed>,
     ghost: GhostDecision,
     origin: BootOrigin,
 ) -> bool {
@@ -217,7 +217,8 @@ pub(super) fn boot_into(
     let roots = world.get_resource::<BootContext>().map(|c| c.roots.clone());
     let has_source = world.contains_non_send::<GhostBootInputsSource>();
     let has_kept = kept.is_some();
-    let (Some(roots), Some(kept), true) = (roots, kept, has_source) else {
+    // 席が無ければ閉じた証も無いが、席の決め（`kept`）も無いので同じ断りに入る。
+    let (Some(roots), Some(kept), true, Some(closed)) = (roots, kept, has_source, closed) else {
         let reason = match (has_source, has_kept) {
             (false, _) => "inputs_source",
             (true, false) => "seat_current",

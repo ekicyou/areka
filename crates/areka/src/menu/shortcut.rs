@@ -10,7 +10,7 @@ use wintf::ecs::window::{KeyDown, OnKeyDown};
 use crate::menu::reset_balloon_pos_frame::reset_balloon_enabled;
 use crate::menu::reset_pos_frame::{raise_reset_window_pos, reset_position_enabled};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
-use areka_placement::seat::only_seat;
+use areka_placement::seat::{GhostSeatId, only_seat};
 use areka_placement::spawn::GhostWindowMarker;
 
 /// 仮想キー F10（`VK_F10`）。
@@ -80,11 +80,9 @@ pub(crate) fn on_ghost_key_down(world: &mut World, _entity: Entity, key: KeyDown
 
 /// `GhostWindowMarker` を持つ全 entity（キャラクターの窓とバルーンの窓）へ受け手 [`on_ghost_key_down`]
 /// を差す。`ghost_session::prepare_ghost_windows` の窓を作る閉包で、投げ込みの受け手の隣で呼ぶ。
-pub(crate) fn attach_shortcut_receivers(world: &mut World) {
-    let ghost_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<GhostWindowMarker>>()
-        .iter(world)
-        .collect();
+pub(crate) fn attach_shortcut_receivers(world: &mut World, seat: GhostSeatId) {
+    let ghost_windows =
+        areka_placement::seat_windows::seat_window_entities::<GhostWindowMarker>(world, seat);
     for e in ghost_windows {
         world.entity_mut(e).insert(OnKeyDown(on_ghost_key_down));
     }

@@ -96,7 +96,7 @@
   - _Dispatch: standard — 12 種の台帳を移し変化の検出を席ごとにする_
   - _Requirements: 3.1, 3.2_
 
-- [ ] 4.4 席ごとの閉じた回数と、席だけを閉じる・開き直す道を作る
+- [x] 4.4 席ごとの閉じた回数と、席だけを閉じる・開き直す道を作る
   - 席の閉じた回数を席の entity に置き、窓を作る閉包は（席・回数）を捕まえ、席の entity が無い・回数が違えば今の古い窓の記録に `seat` を足して何もしない
   - 再起動の閉じは席を受けて、その席の窓と窓の側の状態だけを外し（結線と席は残す）、閉じた結果に席を載せる。アプリの終わりは全部の席の窓を閉じ全部の席の回数を進める
   - 閉包が席の entity に状態を付ける手続きと、ハンドラを閉包を作った席の窓にだけ付ける絞りは、席の窓の新しいファイルに置く
@@ -306,3 +306,4 @@
 - kanade の知らせの受信端は席の `GhostSession.notices` が持ち、`drain_notices_on_remove(seat)` で汲んで捨てる（unseat・take_down・作り直し）。take_down と作り直しの汲みはまだテストで固定していない（3.3 の審査・12.2 で足す候補）
 - 設計との違い: 起動のシェルの選びは席より前（prepare → boot）に決まり消費されるので、席の entity ではなくゴーストの根を鍵にした `BootShellChoices`（World の Resource）に置いた。同じフォルダの席は 1 つまで（10.1 の断り）に頼る。席の台帳の引き口は `seat_state` / `seat_state_mut` / `put_seat_state` / `remove_state_from_all_seats`（seat_windows.rs）（4.3）
 - areka は 5.3 まで鎖を鍵 `ZOrderChainKey(0)` 1 本に出す（`publish_chain_plan` の `shortcut:`）。1 体のときも、鎖の外で結び直した組は組ごとに後押しし、動いていない鎖は後押ししない（5.2）
+- 4.4: 窓を作る閉包の（席・回数）の照合は `commit_ghost_windows` の投函時に捕まえる（準備は席より先に走るため）。`ZOrderChainPlan` はどの席にも窓が残らないときだけ外す近道（5.3 で席の鍵ごとに外す）。`CharDragSession` はドラッグ中の窓が閉じる席のものなら外す（席を持たせるのは 4.5）。席の無い World へ投函した閉包は何もしないので、試験は `ensure_first_seat` を先に呼ぶ

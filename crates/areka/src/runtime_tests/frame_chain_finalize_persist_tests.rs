@@ -379,7 +379,7 @@ fn restart_writes_once_more_to_the_new_store_only() {
         "前提: 前の保存先に目印が入っている"
     );
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let second = PersistStore::fake();
     second.wire(&mut world);
     let gw2 = spawn_shown(&mut world, &unremembered_placements(&ghost), &shown);
@@ -436,7 +436,7 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
     assert_eq!(store.load(), before, "印のあとのフレームは書かない");
 
     // 窓を作り直して並べ終えると、書き込みが届く（書き手は止まっていない）。
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let gw2 = spawn_shown(&mut world, &unremembered_placements(&ghost), &shown);
     finalize_chain_once_with(&shown, &mut world);
     let saved = store.load();

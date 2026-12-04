@@ -94,6 +94,9 @@ fn spawn_char_window(world: &mut World) -> Entity {
     world
         .spawn((
             CharWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
             WindowHandle {
                 hwnd: HWND(0x1234 as *mut _),
             },
@@ -235,14 +238,28 @@ fn the_readme_action_routes_to_the_readme_opener() {
 #[test]
 fn release_handlers_attach_to_character_windows_only() {
     let mut world = World::new();
-    let sakura = world.spawn(CharWindowMarker { scope: 0 }).id();
-    let kero = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let sakura = world
+        .spawn((
+            CharWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    let kero = world
+        .spawn((
+            CharWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let other = world.spawn_empty().id();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        attach_release_handlers(&mut world);
+        attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     });
-    attach_release_handlers(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert!(world.get::<OnPointerReleased>(sakura).is_some());
     assert!(world.get::<OnPointerReleased>(kero).is_some());
@@ -260,7 +277,7 @@ fn attaching_to_zero_windows_warns() {
     world.spawn_empty();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        attach_release_handlers(&mut world);
+        attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     });
 
     let attached = lines_of(&lines, "menu_release_handlers_attached");
@@ -275,10 +292,24 @@ fn attaching_to_zero_windows_warns() {
 fn wiring_alone_attaches_nothing_to_windows_spawned_before_or_after() {
     let (tx, _rx) = channel::<KanadeMsg>();
     let mut world = empty_world();
-    let before = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let before = world
+        .spawn((
+            CharWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || wire_menu(&mut world, tx));
-    let after = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let after = world
+        .spawn((
+            CharWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     assert!(world.get_non_send::<MenuWiring>().is_some());
     assert!(world.get::<OnPointerReleased>(before).is_none());
@@ -294,7 +325,7 @@ fn wiring_alone_attaches_nothing_to_windows_spawned_before_or_after() {
 fn an_attached_handler_without_any_wiring_ignores_the_release() {
     let mut world = World::new();
     let window = spawn_char_window(&mut world);
-    attach_release_handlers(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let handler = world.get::<OnPointerReleased>(window).expect("装着済み").0;
 
     let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
@@ -343,7 +374,7 @@ fn the_registered_system_polls_the_pending_query() {
     );
     register_menu_poll(&mut world);
     let window = spawn_char_window(&mut world);
-    attach_release_handlers(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let handler = world
         .get::<OnPointerReleased>(window)
@@ -465,7 +496,7 @@ fn shared_fixture() -> (World, Entity, Receiver<KanadeMsg>) {
     );
     register_menu_poll(&mut world);
     let window = spawn_char_window(&mut world);
-    attach_release_handlers(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     (world, window, rx)
 }
 

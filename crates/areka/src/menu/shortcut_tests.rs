@@ -244,7 +244,7 @@ fn receivers_go_on_every_ghost_window_only() {
     let mut world = World::new();
     let windows = spawn_one_scope(&mut world);
     let plain = world.spawn(wintf::ecs::Window::default()).id();
-    attach_shortcut_receivers(&mut world);
+    attach_shortcut_receivers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let has = |world: &World, e: Entity| {
         world
             .get::<OnKeyDown>(e)

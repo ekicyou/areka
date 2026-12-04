@@ -84,17 +84,32 @@ fn windows_of_a_seat_without_its_entity_get_no_registry() {
 }
 
 #[test]
-fn removing_all_seat_windows_clears_every_seat() {
+fn removing_one_seats_windows_leaves_the_other_seat() {
     let mut world = World::new();
     let a = seat(&mut world, "A");
     let b = seat(&mut world, "B");
     windows_of(&mut world, a);
     windows_of(&mut world, b);
 
-    remove_state_from_all_seats::<GhostWindows>(&mut world);
+    remove_seat_state::<GhostWindows>(&mut world, a);
 
     assert!(seat_windows(&world, a).is_none());
-    assert!(seat_windows(&world, b).is_none());
+    assert!(seat_windows(&world, b).is_some());
+}
+
+#[test]
+fn advancing_one_seats_epoch_leaves_the_other_seat() {
+    let mut world = World::new();
+    let a = seat(&mut world, "A");
+    let b = seat(&mut world, "B");
+
+    advance_seat_windows_epoch(&mut world, a);
+    forget_seat(&mut world, b);
+
+    assert_eq!(
+        (seat_windows_epoch(&world, a), seat_windows_epoch(&world, b)),
+        (Some(1), None)
+    );
 }
 
 #[test]

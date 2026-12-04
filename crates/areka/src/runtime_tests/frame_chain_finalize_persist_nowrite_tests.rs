@@ -142,7 +142,7 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         "作業領域の寄せ直しは記憶を変えない"
     );
 
-    let closed = close_windows_for_restart(&mut world);
+    let closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(closed.closed() > 0, "前提: 窓が閉じる");
     assert_eq!(store.file_text(), saved, "切り替えの閉じ方は記憶を変えない");
 
