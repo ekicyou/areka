@@ -15,7 +15,6 @@ use super::ghost_session_switch_tests::{
 use crate::menu::{Frame, MenuWiring};
 use crate::sample_test_support::acquire_emo2;
 use areka_input::user_break::UserBreakWiring;
-use areka_kanade::KanadeNotice;
 use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriHandle, run_bounded_watching, wait_until};
 use areka_session::app_exit;
@@ -28,8 +27,6 @@ use areka_session::readme::ReadmeWiring;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
-use std::sync::mpsc;
-use std::sync::mpsc::Sender;
 use wintf::ecs::widget::bitmap_source::CommandSender;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -363,7 +360,6 @@ fn commit_without_task_pool_logs_error() {
 pub(super) fn boot_round(
     world: &mut World,
     sample: &SampleRoot,
-    kanade_stop: Sender<KanadeNotice>,
 ) -> (GhostSession, ScriptedShioriHandle) {
     let descript = StartupDescriptValues {
         author_dpi: areka_placement::AuthorDpi::DEFAULT,
@@ -380,7 +376,7 @@ pub(super) fn boot_round(
         dir: emo2_balloon(sample),
         folder: None,
     };
-    let (inputs, handle) = scripted_inputs(sample, kanade_stop);
+    let (inputs, handle) = scripted_inputs(sample);
     let session = boot_ghost(world, inputs, &descript, &ghost, &balloon);
     (session, handle)
 }
@@ -400,7 +396,7 @@ pub(super) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &Scrip
 ///
 /// 1 周目を降ろして全窓を閉じ、2 周目を結線した後に、⑴ 系が二重に登録されていない
 /// ⑵ 状態が 2 周目のものへ載せ替わっている（説明書の経路が 2 周目の根の下・メニューが 12 枠で、
-/// 2 周目の登記が置き換えを 1 件も残さない・停止通知の受け口と中断の旗の受信端が生きた送出端につながっている）
+/// 2 周目の登記が置き換えを 1 件も残さない・2 周目の知らせの受信端と中断の旗の受信端が生きた送出端につながっている）
 /// ⑶ 終了が指示されていない、を確かめる。判定は集めてから 1 回。
 #[test]
 fn boots_twice_in_one_process_without_double_registration() {
@@ -418,8 +414,7 @@ fn boots_twice_in_one_process_without_double_registration() {
         seat: areka_placement::seat::GhostSeatId::FIRST,
     });
 
-    let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
-    register_systems(&mut world, kanade_stop_rx, crate::BODY_SYSTEMS);
+    register_systems(&mut world, crate::BODY_SYSTEMS);
     // 本体の口は最初の巡より前に据わる（据え忘れは本番で `session_hooks_missing` の縮退になる）。
     assert!(
         world.contains_resource::<areka_runtime::session_hooks::SessionHooks>(),
@@ -429,7 +424,7 @@ fn boots_twice_in_one_process_without_double_registration() {
 
     // ── 1 周目 ──
     let sample1 = acquire_emo2();
-    let (session1, shiori1) = boot_round(&mut world, &sample1, kanade_stop_tx.clone());
+    let (session1, shiori1) = boot_round(&mut world, &sample1);
     let round1_readme_under_root1 = world
         .get_non_send::<ReadmeWiring>()
         .is_some_and(|w| w.path().starts_with(sample1.folder()));
@@ -442,11 +437,8 @@ fn boots_twice_in_one_process_without_double_registration() {
 
     // ── 2 周目（新しい台本・新しい複製） ──
     let sample2 = acquire_emo2();
-    let ((session2, shiori2), round2_events) =
-        capture(|| boot_round(&mut world, &sample2, kanade_stop_tx.clone()));
+    let ((session2, shiori2), round2_events) = capture(|| boot_round(&mut world, &sample2));
     let round2_replaced = super::events_named(&round2_events, "menu_registration_replaced").len();
-    // テストの写しを落とさないと、2 周目の kanade がつながらなくても受け口は生きて見える。
-    drop(kanade_stop_tx);
 
     // ── 判定（集めてから 1 回） ──
     let readme = world
@@ -455,7 +447,7 @@ fn boots_twice_in_one_process_without_double_registration() {
     let frames = world
         .get_non_send::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
-    let kanade_stop_live = notice_rx_live(&mut world);
+    let kanade_stop_live = notice_rx_live(&session2);
     let user_break_live = world
         .get_non_send_mut::<UserBreakWiring>()
         .is_some_and(|mut w| w.flag_source_connected());

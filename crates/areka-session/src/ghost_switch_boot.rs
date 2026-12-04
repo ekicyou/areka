@@ -163,10 +163,11 @@ pub(super) fn switch_to_default(world: &mut World, fallen_name: &str) {
 /// 置き場のゴーストを同期で降ろす（SHIORI の解放を待つ）。所要 ms を残す。
 /// 置き場が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
 pub(super) fn take_down(world: &mut World) {
-    let Some(session) = only_seat(world).and_then(|seat| {
+    let Some((seat, session)) = only_seat(world).and_then(|seat| {
         world
             .get_non_send_mut::<GhostSeats>()
             .and_then(|mut seats| seats.take(seat))
+            .map(|session| (seat, session))
     }) else {
         tracing::debug!(
             event = "ghost_switch_nothing_to_down",
@@ -174,6 +175,7 @@ pub(super) fn take_down(world: &mut World) {
         );
         return;
     };
+    session.drain_notices_on_remove(seat);
     let started = Instant::now();
     let result = session.shutdown(CloseReason::System);
     let ms = started.elapsed().as_millis() as u64;

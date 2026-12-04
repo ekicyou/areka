@@ -83,9 +83,13 @@ impl GhostSession {
         self.ghost.take()
     }
 
-    /// 新しい実行系を付け、kanade の送出端を写す。付いていた実行系は降ろさずに
+    /// 新しい実行系とその知らせの受信端を付け、kanade の送出端を写す。付いていた実行系は降ろさずに
     /// 落ちるので、先に [`GhostSession::split_runtime`] で外しておくこと（外し忘れは `error!`）。
-    pub fn attach_runtime(&mut self, runtime: areka_ghost::GhostRuntime) {
+    pub fn attach_runtime(
+        &mut self,
+        runtime: areka_ghost::GhostRuntime,
+        notices: Receiver<KanadeNotice>,
+    ) {
         if self.ghost.is_some() {
             tracing::error!(
                 ghost_dir = %self.ghost_dir.display(),
@@ -94,6 +98,7 @@ impl GhostSession {
         }
         self.kanade = Some(runtime.kanade().clone());
         self.ghost = Some(runtime);
+        self.notices = notices;
     }
 
     /// 受け口の送出端の束（結線ありの腕だけ `Some`）。
@@ -137,6 +142,7 @@ impl GhostSession {
             seriko_sink: None,
             sinks: None,
             kanade,
+            notices: mpsc::channel().1,
             ghost_dir,
             logsink_fallback: false,
             compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
@@ -149,6 +155,33 @@ impl GhostSession {
     #[cfg(any(test, feature = "test-support"))]
     pub fn dispatcher(&self) -> Option<&Sender<areka_ghost::dispatcher::DispatcherMsg>> {
         self.ghost.as_ref().map(|r| r.dispatcher())
+    }
+
+    /// kanade の知らせの受信端（終わりの相が汲む）。
+    pub fn notices(&self) -> &Receiver<KanadeNotice> {
+        &self.notices
+    }
+
+    /// 知らせの受信端を差し替える（テスト用）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn replace_notices_for_test(&mut self, notices: Receiver<KanadeNotice>) {
+        self.notices = notices;
+    }
+
+    /// 降ろす席の受信端に残った知らせを汲み、件数と種類を記録して捨てる。
+    pub(crate) fn drain_notices_on_remove(&self, seat: GhostSeatId) {
+        let kinds: Vec<&'static str> = self.notices.try_iter().map(|n| notice_kind(&n)).collect();
+        if kinds.is_empty() {
+            return;
+        }
+        tracing::warn!(
+            event = "seat_notices_discarded",
+            seat = %seat,
+            ghost = %ghost_seats::seat_names(self).name,
+            count = kinds.len(),
+            kinds = ?kinds,
+            "降ろす席の受信端に残った kanade の知らせを捨てる"
+        );
     }
 
     /// 起こしたゴーストの根（実行系が無くても起動に渡した根を返す）。
@@ -247,5 +280,13 @@ impl GhostSession {
         }
 
         (Ok(()), cut)
+    }
+}
+
+fn notice_kind(notice: &KanadeNotice) -> &'static str {
+    match notice {
+        KanadeNotice::Stopped(_) => "Stopped",
+        KanadeNotice::Steady => "Steady",
+        KanadeNotice::ChangeCancelled { .. } => "ChangeCancelled",
     }
 }

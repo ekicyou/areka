@@ -260,7 +260,7 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(runtime);
+    session.attach_runtime(runtime, std::sync::mpsc::channel().1);
     seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();

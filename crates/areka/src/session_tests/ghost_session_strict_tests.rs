@@ -5,7 +5,6 @@ use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
-use areka_kanade::KanadeNotice;
 use areka_session::boot_config::ConfigInputs;
 use areka_session::boot_resolve::BalloonDecision;
 use areka_session::boot_resolve::GhostDecision;
@@ -14,13 +13,11 @@ use areka_session::ghost_session::*;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
 /// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`wire_runtime` は資産の
 /// 組立で失敗し World に触れない。fallback の腕へ倒れれば LogSink の起動が試みられ、その起点
 /// 不在が `warn!` で残る。
 fn unwirable_inputs() -> GhostBootInputs {
-    let (kanade_stop, _rx) = mpsc::channel::<KanadeNotice>();
     GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
             ghost_root: PathBuf::from("ghost_session_strict_tests/無い/ghost"),
@@ -33,7 +30,6 @@ fn unwirable_inputs() -> GhostBootInputs {
             boot_origin: BootOrigin::Plain,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     }
 }
@@ -143,14 +139,12 @@ fn strict_boot_returns_err_without_falling_back() {
 /// 3 つの由来をそれぞれ通す。
 #[test]
 fn origin_given_to_source_reaches_wiring_inputs() {
-    let (kanade_stop, _rx) = mpsc::channel::<KanadeNotice>();
     let helper_dir = PathBuf::from("ghost_session_strict_tests/使わない/helper");
     let source = GhostBootInputsSource(Box::new(move |cfg, origin| {
         // 置き場は `None`（本物の環境で置き場を決めない）。
         GhostBootInputs::production(
             cfg,
             helper_dir.clone(),
-            kanade_stop.clone(),
             origin,
             None,
             areka_session::boot_request::ModulePolicy::Load,
@@ -225,7 +219,6 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         dir: rig.root.dir().join("balloon").join("無い"),
         folder: Some(BALLOON.to_owned()),
     };
-    let (kanade_stop, _stop_rx) = mpsc::channel::<KanadeNotice>();
     let inputs = GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
             ghost_root: ghost_a.dir.clone(),
@@ -238,7 +231,6 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             boot_origin: BootOrigin::Plain,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     };
     let fallen = boot_ghost(

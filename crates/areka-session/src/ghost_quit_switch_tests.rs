@@ -47,17 +47,16 @@ fn silent_script() -> FakeShiori {
     }))
 }
 
-/// 受け口から定常到達を 1 件待って読み捨てる（切替の要求を定常で受けさせるため）。先に届いた別の通知は
-/// 読み飛ばす。受け口を World から外して眠って待ち（`wait_recv`）、打ち切りは足場の進みの目印で決める。
+/// 席の受信端から定常到達を 1 件待って読み捨てる（切替の要求を定常で受けさせるため）。先に届いた別の通知は
+/// 読み飛ばす。席の受信端で眠って待ち（`wait_recv`）、打ち切りは足場の進みの目印で決める。
 /// 届かなければ打ち切りの文言を標準エラーへ 1 行出して `false`。
 fn wait_steady(rig: &mut SwitchRig) -> bool {
     let probe = rig.progress_probe();
-    let rx = rig
-        .world
-        .remove_non_send::<KanadeNoticeRx>()
-        .expect("土台が受け口を据えている");
-    let steady = loop {
-        match wait_recv("A の定常到達", Progress::Count(&probe), &rx.0) {
+    let rx = session_for_test(&rig.world)
+        .expect("A の席が据わっている")
+        .notices();
+    loop {
+        match wait_recv("A の定常到達", Progress::Count(&probe), rx) {
             Ok(KanadeNotice::Steady) => break true,
             Ok(_) => {}
             Err(failure) => {
@@ -65,9 +64,7 @@ fn wait_steady(rig: &mut SwitchRig) -> bool {
                 break false;
             }
         }
-    };
-    rig.world.insert_non_send(rx);
-    steady
+    }
 }
 
 /// 予約（送り出し）の下で A が中身つきの停止を出す → 終了の相は切替へ委譲し、B を起こして
@@ -149,7 +146,7 @@ fn stop_with_handoff_without_reservation_quits() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: Some(ChangeHandoff { script: None }),
@@ -176,7 +173,7 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     world.insert_non_send(reservation(SwitchStage::SendOff));
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
@@ -216,7 +213,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     world.insert_non_send(reservation(SwitchStage::SendOff));
     for notice in [
         KanadeNotice::ChangeCancelled {

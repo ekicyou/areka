@@ -1,11 +1,10 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
 use std::cell::{Cell, RefCell};
-use std::sync::mpsc;
 
 use areka_ghost::GhostRuntime;
 use areka_input::user_break::drain_no_user_break_signals;
-use areka_kanade::{ChangeOrigin, KanadeNotice};
+use areka_kanade::ChangeOrigin;
 use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::source_text_test_support::{code_only, index_of, squeeze};
 use areka_runtime::spine::ScriptedShioriBackend;
@@ -188,9 +187,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    let (_kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
 
-    register_systems(&mut world, kanade_stop_rx, RECORDING);
+    register_systems(&mut world, RECORDING);
 
     assert_eq!(
         world
@@ -209,10 +207,9 @@ fn menu_poll_and_after_input_sit_in_the_registration_order() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    let (_kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
     PROBE.with(|probe| probe.set(input_marks));
 
-    register_systems(&mut world, kanade_stop_rx, RECORDING);
+    register_systems(&mut world, RECORDING);
 
     let log = take_log();
     assert_eq!(

@@ -97,9 +97,8 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
         "起動窓の戻り値がゴーストごとの結線（boot_ghost）へ渡されていない: {squeezed}"
     );
     assert!(
-        session.contains(
-            "descript.author_dpi, descript.zorder_raw.as_deref(), kanade_stop.clone(), shell,"
-        ),
+        session
+            .contains("descript.author_dpi, descript.zorder_raw.as_deref(), kanade_stop, shell,"),
         "重なりの生の値が結線（wire_runtime）へ渡されていない＝設定が台帳へ届かない: {session}"
     );
 

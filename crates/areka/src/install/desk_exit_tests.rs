@@ -14,7 +14,6 @@ use wintf::AppExit;
 use super::*;
 use crate::session_tests::position_of;
 use areka_session::exit_wait::EXIT_WAIT_LIMIT;
-use areka_session::ghost_quit::KanadeNoticeRx;
 use areka_session::session_end::end_session_from;
 
 /// 待っている依頼（2 本の依頼と 1 本の依頼）は始めずに捨て、`warn!(install_pending_discarded)` を
@@ -193,7 +192,6 @@ fn exit_after_the_overwrite_was_extracted_drops_the_reply_without_abandoning() {
 fn os_session_end_waits_within_the_shared_budget() {
     let mut rig = Rig::new();
     rig.world.insert_non_send(AppExit::new());
-    rig.world.insert_non_send(KanadeNoticeRx(mpsc::channel().1));
     let gate = rig.world.non_send::<InstallDesk>().gate.clone();
     assert!(gate.begin("C:/A.nar → 根".to_owned()));
     assert!(gate.enter_write());

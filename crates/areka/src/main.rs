@@ -159,14 +159,8 @@ fn main() -> Result<()> {
         tracing::error!(event = "winapp_init_failed", error = %e, "[main] UI の基盤を初期化できませんでした")
     })?;
 
-    // 系の登録（プロセスに 1 回・ここ 1 か所）。停止通知の channel は 1 本だけ作り、受信端をここで
-    // 受け口へ据え、送出端の写しを下の起動の 2 経路へ渡す。main 自身の送出端は起動の分岐の後で落とす。
-    let (kanade_stop_tx, kanade_stop_rx) = std::sync::mpsc::channel();
-    ghost_session::register_systems(
-        app.world().borrow_mut().world_mut(),
-        kanade_stop_rx,
-        BODY_SYSTEMS,
-    );
+    // 系の登録（プロセスに 1 回・ここ 1 か所）。kanade の知らせの channel は起動ごとに作られ、受信端は席が持つ。
+    ghost_session::register_systems(app.world().borrow_mut().world_mut(), BODY_SYSTEMS);
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
@@ -188,7 +182,6 @@ fn main() -> Result<()> {
                 balloon: balloon_decision.clone(),
             },
         },
-        kanade_stop_tx.clone(),
         opts.modules,
     );
 
@@ -234,8 +227,6 @@ fn main() -> Result<()> {
     )
     .map_err(write_failure::stop_boot)?;
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
-
-    drop(kanade_stop_tx);
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
@@ -408,11 +399,10 @@ fn finish_after_run(
 
 /// 起動の文脈と起動入力の作り口（本番版）を World へ据える（系の登録の直後に 1 回）。
 /// 作り口は本番の入力の組み立て（[`areka_session::ghost_session::GhostBootInputs::production`]）を文脈の helper の
-/// パスと停止通知の送出端の写しと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
+/// パスと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
 fn install_boot_context(
     world: &mut World,
     ctx: areka_session::boot_config::BootContext,
-    kanade_stop: std::sync::mpsc::Sender<areka_kanade::KanadeNotice>,
     modules: areka_session::boot_request::ModulePolicy,
 ) {
     use areka_session::ghost_session;
@@ -425,7 +415,6 @@ fn install_boot_context(
             ghost_session::GhostBootInputs::production(
                 cfg,
                 helper_dir.clone(),
-                kanade_stop.clone(),
                 origin,
                 Some(app_profile_dir.clone()),
                 modules,

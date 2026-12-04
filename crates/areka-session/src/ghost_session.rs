@@ -50,18 +50,13 @@ pub use ghost_seats::{
 /// （`NonSend`）が無ければ無操作で戻る。バルーンの離脱の系だけは `BalloonWiring` 不在で
 /// `error!(balloon_wiring_missing)` の枝を持つが、LogSink の起動のバルーン窓は
 /// `HitTest::none()` のままで `PointerLeave` が立たず、そこへは届かない。
-pub fn register_systems(
-    world: &mut World,
-    kanade_stop_rx: Receiver<KanadeNotice>,
-    body: BodySystems,
-) {
+pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::hooks::install(world);
     ghost_seats::install(world);
     crate::app_exit::install_input_hooks(world);
     world.insert_resource(body);
     areka_runtime::register_frame_system(world);
-    // 受け口 `KanadeNoticeRx` はプロセスに 1 つなので、分割せずそのまま呼ぶ。
-    crate::ghost_quit::wire_kanade_stop(world, kanade_stop_rx);
+    crate::ghost_quit::register_ghost_quit_phase(world);
     // 記憶を書けない失敗の受け口と汲み出し（プロセスに 1 回）。
     crate::write_failure::install(world);
 
@@ -336,8 +331,6 @@ pub struct GhostBootInputs {
     pub wiring: areka_runtime::RuntimeInputs,
     /// fallback（`LogSink`）の起動が使う 32bit SHIORI helper のパス。
     pub helper_dir: PathBuf,
-    /// 停止通知の送出端の写し（結線あり・fallback の両方の起動へ渡る）。
-    pub kanade_stop: Sender<KanadeNotice>,
     /// SHIORI の読み方の指定（結線ありの起動・倒れ先の両方がこの値で SHIORI を決める）。
     pub modules: crate::boot_request::ModulePolicy,
 }
@@ -349,7 +342,6 @@ impl GhostBootInputs {
     pub fn production(
         cfg: &ConfigInputs,
         helper_dir: PathBuf,
-        kanade_stop: Sender<KanadeNotice>,
         boot_origin: BootOrigin,
         app_profile_dir: Option<PathBuf>,
         modules: crate::boot_request::ModulePolicy,
@@ -364,7 +356,6 @@ impl GhostBootInputs {
                 boot_origin,
             },
             helper_dir,
-            kanade_stop,
             modules,
         }
     }
@@ -372,8 +363,8 @@ impl GhostBootInputs {
 
 /// 起動入力の作り口（World の NonSend・プロセスに 1 つ）: 構成入力と起動の由来から
 /// [`GhostBootInputs`] を組む。切替が相手のゴーストを起こすときに使う（`ShioriWiring::Custom` は
-/// 写せず、停止通知の送り口は `main` にしか無いので、作り口ごと World に置く）。本番は
-/// [`GhostBootInputs::production`] を helper のパスと停止通知の送り口の写しで閉じたもの、
+/// 写せないので、作り口ごと World に置く）。本番は
+/// [`GhostBootInputs::production`] を helper のパスで閉じたもの、
 /// テストは根のフォルダごとに偽の SHIORI を返すものを据える。
 pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> GhostBootInputs>);
 
@@ -399,6 +390,8 @@ pub struct GhostSession {
     /// kanade への送出端の写し（実行系が無ければ `None`）。実行系から毎回引かずに持つのは、
     /// テストが実行系を起こさずに送出端だけを差せるようにするため（[`GhostSession::for_test`]）。
     kanade: Option<Sender<KanadeMsg>>,
+    /// 起動ごとの kanade の知らせ（止まった・落ち着いた・切り替えの取り消し）の受信端。
+    notices: Receiver<KanadeNotice>,
     /// 起こしたゴーストの根（`ghost/<フォルダ名>`・起動の結線の入力のもの）。
     ghost_dir: PathBuf,
     /// テスト用の記憶の書き手（実行系を起こさずに差し替えの後始末の記憶を観測する）。
@@ -428,7 +421,6 @@ pub fn boot_ghost(
     let GhostBootInputs {
         wiring,
         helper_dir,
-        kanade_stop,
         modules,
     } = inputs;
     // fallback の腕が使う根と App スコープの置き場（結線の入力は `boot_wired` へ move するので先に写す）。
@@ -440,15 +432,7 @@ pub fn boot_ghost(
 
     // 結線が成立しなければ（asset 組立失敗・boot 失敗等）`LogSink` 1 本と `DiscardSink` 1 本の fallback boot へ倒し、非致命の
     // boot 意味論を保つ。
-    if let Ok(session) = boot_wired(
-        world,
-        wiring,
-        &kanade_stop,
-        descript,
-        ghost,
-        balloon,
-        shell.as_deref(),
-    ) {
+    if let Ok(session) = boot_wired(world, wiring, descript, ghost, balloon, shell.as_deref()) {
         return session;
     }
 
@@ -458,8 +442,8 @@ pub fn boot_ghost(
     // `error!`（分類は `is_benign_boot_error`）。
     let ghost_options =
         ghost_boot_options(ghost_root.clone(), helper_dir, app_profile_dir, modules);
-    // 停止通知の送出端つきで起動する（SHIORI の失敗で kanade が止まったら終了相へ届く）。
     // 倒れ先も起動のシェルでマウントする。
+    let (kanade_stop, notices) = mpsc::channel();
     let runtime = match areka_ghost::boot_with_balloon(
         ghost_options,
         Some(kanade_stop),
@@ -500,6 +484,7 @@ pub fn boot_ghost(
     // 倒れたことは倒れた先の成否によらず単位に残す（印の判定の材料）。
     GhostSession {
         kanade: runtime.as_ref().map(|r| r.kanade().clone()),
+        notices,
         ghost: runtime,
         seriko: None,
         loop_ticker: None,
@@ -527,19 +512,10 @@ pub fn boot_ghost_strict(
     let GhostBootInputs {
         wiring,
         helper_dir: _,
-        kanade_stop,
         modules: _,
     } = inputs;
     let shell = take_boot_shell(world, &wiring.ghost_root);
-    boot_wired(
-        world,
-        wiring,
-        &kanade_stop,
-        descript,
-        ghost,
-        balloon,
-        shell.as_deref(),
-    )
+    boot_wired(world, wiring, descript, ghost, balloon, shell.as_deref())
 }
 
 /// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
@@ -550,13 +526,13 @@ pub fn boot_ghost_strict(
 fn boot_wired(
     world: &mut World,
     wiring: areka_runtime::RuntimeInputs,
-    kanade_stop: &Sender<KanadeNotice>,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
     shell: Option<&str>,
 ) -> Result<GhostSession, BootWiringFailed> {
     let ghost_dir = wiring.ghost_root.clone();
+    let (kanade_stop, notices) = mpsc::channel();
 
     // UI 基盤・起動窓の後で、完成済み 5 トラック（seriko／sakura／emo-present／emo-text／actor）を束ねる
     // 実 sink 結線を試みる。`wired=true` なら ghost／seriko ハンドルを終了処理へ運ぶ。
@@ -565,7 +541,7 @@ fn boot_wired(
         wiring,
         descript.author_dpi,
         descript.zorder_raw.as_deref(),
-        kanade_stop.clone(),
+        kanade_stop,
         shell,
         &descript.default_surfaces,
         crate::runtime_boot::boot_runtime,
@@ -593,6 +569,7 @@ fn boot_wired(
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
         kanade: outcome.ghost.as_ref().map(|r| r.kanade().clone()),
+        notices,
         ghost: outcome.ghost,
         seriko: outcome.seriko,
         loop_ticker: outcome.loop_ticker,

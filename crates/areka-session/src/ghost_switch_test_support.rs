@@ -46,7 +46,7 @@ use crate::body_systems::NO_BODY;
 use crate::boot_config::ConfigInputs;
 use crate::boot_config::{BootContext, CurrentGhost};
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use crate::ghost_quit::{KanadeNoticeRx, run_ghost_quit_phase};
+use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
     GhostBootInputs, GhostBootInputsSource, StartupDescriptValues, boot_ghost, register_systems,
 };
@@ -300,8 +300,7 @@ impl SwitchRig {
         let mut world = World::new();
         world.init_resource::<Schedules>();
         world.insert_non_send(AppExit::new());
-        let (notice_tx, notice_rx) = mpsc::channel::<KanadeNotice>();
-        register_systems(&mut world, notice_rx, body);
+        register_systems(&mut world, body);
 
         let boots: BootLedger = Rc::default();
         let scripts: HashMap<String, FakeShiori> = scripts
@@ -370,7 +369,6 @@ impl SwitchRig {
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
                     helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),
-                    kanade_stop: notice_tx.clone(),
                     modules: crate::boot_request::ModulePolicy::Load,
                 }
             },
@@ -682,13 +680,15 @@ impl SwitchRig {
         ))
     }
 
-    /// 受け口から定常到達を 1 件待って読み捨てる（眠って待つ・進みの目印つき・届けば `true`）。
+    /// 席の受信端から定常到達を 1 件待って読み捨てる（眠って待つ・進みの目印つき・届けば `true`）。
     /// 先に別の通知が届いたら、届いたものを標準エラーへ出して `false`。届かなければ打ち切りの文言を
     /// 出して `false`。台詞の時計を回す前に呼べば、台本の切替要求は必ず定常の kanade へ届く。
     #[track_caller]
     pub fn wait_steady(&self) -> bool {
         let probe = self.progress_probe();
-        let rx = &self.world.non_send::<KanadeNoticeRx>().0;
+        let rx = session_for_test(&self.world)
+            .expect("席にゴーストが居る")
+            .notices();
         let what = place(Location::caller());
         match wait_recv(&what, Progress::Count(&probe), rx) {
             Ok(KanadeNotice::Steady) => true,

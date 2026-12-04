@@ -20,13 +20,12 @@ use super::on_os_session_end;
 use super::test_support::{event_field, fault, levels_of, reservation};
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_resolve::{read_session_mark, write_session_mark};
-use crate::ghost_quit::KanadeNoticeRx;
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
-/// 戻りの送出端から運行の通知を受け口へ積める。
+/// 戻りの送出端から運行の通知を席の受信端へ積める。
 fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let ctx = boot_context_named(
         tmp.path(),
@@ -38,10 +37,10 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(KanadeNoticeRx(rx));
     write_session_mark(&ctx.app_profile_dir, "A").expect("印を書く");
     world.insert_resource(ctx);
     seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     (world, tx)
 }
 

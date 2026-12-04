@@ -10,9 +10,8 @@
 
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
-use areka_kanade::{BootOrigin, KanadeNotice, KanadeStopCause, ShioriFaultKind};
+use areka_kanade::{BootOrigin, KanadeStopCause, ShioriFaultKind};
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -291,19 +290,17 @@ fn scripted_a() -> FakeShiori {
 // ---------------------------------------------------------------------------
 
 /// 据え付けのあと World に起動の文脈と起動入力の作り口が 1 つずつ在り、作り口は本番の入力
-/// （helper の結線・渡した由来・停止通知の送出端の写し）を組む。
+/// （helper の結線・渡した由来）を組む。
 #[test]
 fn install_puts_context_and_one_production_source() {
     let tmp = TempPath::new("mark-install");
     let mut world = World::new();
-    let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let ctx = world_with(&tmp, decision(GhostRoute::Memory, Some("A")), None, None)
         .remove_resource::<BootContext>()
         .expect("文脈");
     install_boot_context(
         &mut world,
         ctx,
-        tx,
         areka_session::boot_request::ModulePolicy::Load,
     );
 
@@ -325,19 +322,9 @@ fn install_puts_context_and_one_production_source() {
     );
     let origin = inputs.wiring.boot_origin.clone();
     let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_dir.clone());
-    let sent = inputs.kanade_stop.send(KanadeNotice::Steady).is_ok();
-    let received = matches!(rx.try_recv(), Ok(KanadeNotice::Steady));
 
     assert_eq!(
-        (
-            has_context,
-            has_source,
-            helper_wired,
-            origin,
-            roots,
-            sent,
-            received
-        ),
+        (has_context, has_source, helper_wired, origin, roots,),
         (
             true,
             true,
@@ -346,10 +333,8 @@ fn install_puts_context_and_one_production_source() {
                 ghost_name: "A".to_owned()
             },
             (cfg.ghost_root.clone(), tmp.child("helper")),
-            true,
-            true,
         ),
-        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper・送出端が受け口へ届く）"
+        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper）"
     );
 }
 

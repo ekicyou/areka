@@ -25,21 +25,19 @@ use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, write_session_mark,
 };
-use areka_session::ghost_quit::KanadeNoticeRx;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::session_end::test_support::{fault, on_close_ref0};
 use areka_session::session_end::{SessionEnded, end_session_within, on_os_session_end};
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
-/// 戻りの送出端から運行の通知を受け口へ積める。
+/// 戻りの送出端から運行の通知を席の受信端へ積める。
 fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let ghost_dir = tmp.child("ghost").join("A");
     let balloon_dir = tmp.child("balloon").join("b");
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(KanadeNoticeRx(rx));
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
@@ -64,6 +62,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
         },
     });
     seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
+    areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     write_session_mark(&tmp.child("app-profile"), "A").expect("印を書く");
     (world, tx)
 }

@@ -1,6 +1,6 @@
 //! LogSink 側の起動でも停止通知が終了の指示まで届くことの確認。
 //!
-//! 実 sink 結線（`RuntimeWiring`）の無い World に受け口 `KanadeNoticeRx` だけを挿し、接続に失敗する
+//! 実 sink 結線（`RuntimeWiring`）の無い World の席に知らせの受信端だけを据え、接続に失敗する
 //! SHIORI（`ShioriWiring::Custom` が `Err`）を停止通知の送出端つきで起動する。kanade が自分で
 //! 止まって送る停止通知を、終了相（`run_ghost_quit_phase`）を有界に回して受け取り、終了が
 //! 指示され、最初の出所が「接続できなかった」の Fault になることを見る。GPU も実窓も要らない。
@@ -38,10 +38,10 @@ fn write_ghost_fixture(root: &Path) {
     .expect("write shell descript.txt");
 }
 
-/// 実 sink 結線なしの World＋受け口で、接続失敗の停止通知が `quit_app` まで届く。
+/// 実 sink 結線なしの World＋席の受信端で、接続失敗の停止通知が `quit_app` まで届く。
 ///
 /// # 空振りしないこと
-/// 受け口を挿さなければ終了相は何もせず、期限切れで落ちる。停止通知の送出端を渡さなければ
+/// 席に受信端を据えなければ終了相は何もせず、期限切れで落ちる。停止通知の送出端を渡さなければ
 /// 通知が来ず、同じく落ちる。
 #[test]
 fn connect_failure_reaches_quit_app_without_real_sink_wiring() {
@@ -51,7 +51,7 @@ fn connect_failure_reaches_quit_app_without_real_sink_wiring() {
     let (stop_tx, stop_rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(stop_rx));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, stop_rx);
 
     // LogSink 側の起動と同じ sink の組（`boot_config::ghost_boot_options`）で、SHIORI だけ接続失敗にする。
     let options = GhostBootOptions {

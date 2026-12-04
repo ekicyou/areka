@@ -83,7 +83,6 @@ use areka_runtime::move_cue::{MoveCueSink, PositionCue};
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 use areka_runtime::target_map::{balloon_target, shell_target};
-use areka_session::ghost_quit::KanadeNoticeRx;
 
 /// `GraphicsCore`＋`WucGraphicsResource` を実資源として載せた wintf World（headless GPU）。
 ///
@@ -438,7 +437,7 @@ impl SpineHarness {
             TickerMode::Disabled,
         );
         // 停止通知の channel（本番 `wire_runtime` と同型）: 送出端は kanade へ、受信端は
-        // World の受け口（`KanadeNoticeRx`）へ挿す。終了相を回さないテストでは読まれないだけで無害である。
+        // 席のセッションへ据える。終了相を回さないテストでは読まれないだけで無害である。
         let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
         let ghost = boot_with_kanade_stop(options, Some(kanade_stop_tx))
             .expect("scripted boot は解決可能な emo2 ghost_root で成功する");
@@ -457,7 +456,7 @@ impl SpineHarness {
             clock,
             wiring_assets,
         );
-        world.insert_non_send(KanadeNoticeRx(kanade_stop_rx));
+        areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, kanade_stop_rx);
 
         SpineHarness {
             world,

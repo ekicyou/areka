@@ -139,11 +139,12 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
             scope: ReloadScope::Shiori,
         },
     );
+    let (kanade_stop, notices) = std::sync::mpsc::channel();
     let Ok(runtime) = runtime_boot::boot_runtime(
         world,
         inputs.wiring,
         &sources,
-        inputs.kanade_stop,
+        kanade_stop,
         shell.as_deref(),
     ) else {
         return RuntimeRebuild::BootFailed;
@@ -152,7 +153,8 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
-        session.attach_runtime(runtime);
+        session.drain_notices_on_remove(seat);
+        session.attach_runtime(runtime, notices);
         return RuntimeRebuild::Rebuilt;
     }
     drop(slot);

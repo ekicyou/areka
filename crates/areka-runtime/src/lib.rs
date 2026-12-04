@@ -415,8 +415,8 @@ const _: fn() = || {
 ///    （束の複製から sink を組んで `areka_ghost::boot_with_origin`・成立後にだけ受信端を据える）を呼ぶ。
 ///    `shiori`／`ticker`／`app_profile_dir` は [`RuntimeInputs`] の値＝本番は `Helper`／`Real`。`Err` は
 ///    `areka-session` の `is_benign_boot_error` で分類（起点不在＝`warn!`・他＝`error!`）＋`wired=false`。停止通知の送出端は
-///    引数 `kanade_stop`（`main` が作った channel の送出端）をそのまま渡す（ここでは channel を
-///    作らない・受け口の据え付けは `areka_session::ghost_quit::wire_kanade_stop`）。
+///    引数 `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（ここでは channel を
+///    作らない・受信端は呼び手が席のセッションに持たせる）。
 /// 6. [`RuntimeWiring`] を組み、shell 設定由来の重なりの基底を据えてから（`zorder_descript`＝
 ///    placement の準備が読んだ `seriko.zorder` の値）NonSend 挿入（毎フレームの相の
 ///    `Update` への登録は [`register_frame_system`] が `ghost_session::register_systems` から
@@ -605,8 +605,8 @@ pub fn wire_runtime(
     // 実行系の側の起動（引数 `boot_runtime`）。sink の並び・boot の失敗の分類と記録・
     // 受信端が窓の側に無い線（readme・中断・ghost の切替・shell/balloon の切替・読み直し）の
     // 据え付けは向こうが持ち、Err のとき World は変わっていない。停止通知の送出端は引数
-    // `kanade_stop`（`main` が作った channel の送出端）をそのまま渡す（受け口の据え付けは
-    // `areka_session::ghost_quit::wire_kanade_stop`）。これが在ることで、終了挨拶を再生し終えてから窓が閉じる。
+    // `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（受信端は呼び手が
+    // 席のセッションに持たせる）。これが在ることで、終了挨拶を再生し終えてから窓が閉じる。
     let Ok(ghost_runtime) = boot_runtime(world, inputs, &sources, kanade_stop, shell) else {
         // spawn 済み seriko の後始末: tick 用 clone（tick_sink）・セッションへ返す複製（session_sink）・
         // 束（sources）が inbox を生かし続けるため、ここで明示 drop する。全 Sender が消えると inbox

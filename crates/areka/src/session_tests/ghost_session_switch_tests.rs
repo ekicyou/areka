@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, TryRecvError};
 
-use areka_kanade::{BootOrigin, KanadeNotice, KanadeStopCause, ShioriFaultKind};
+use areka_kanade::{BootOrigin, KanadeStopCause, ShioriFaultKind};
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::get_property::Args;
 use areka_mcp::tools::{ToolCall, ToolRequest};
@@ -26,9 +26,8 @@ use crate::sample_test_support::switch_rig;
 use areka_input::user_break::UserBreakWiring;
 use areka_runtime::spine::{RecordedCall, ScriptedShioriHandle};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::ghost_quit::KanadeNoticeRx;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use areka_session::ghost_session::{GhostBootInputs, GhostBootInputsSource};
+use areka_session::ghost_session::{GhostBootInputs, GhostSession};
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{
     CONNECT_ERR, FakeShiori, SwitchRig, standard_script,
@@ -229,10 +228,7 @@ pub(super) fn emo2_balloon(sample: &SampleRoot) -> PathBuf {
 
 /// 偽の SHIORI（標準の台本）・検体の複製・時計なし・記憶の置き場なしで入力の束を組む。
 /// 台本は呼ぶたびに新しい。偽の SHIORI の観測口も返す（降ろしの待ちの目印＝呼び出しの数）。
-pub(super) fn scripted_inputs(
-    sample: &SampleRoot,
-    kanade_stop: Sender<KanadeNotice>,
-) -> (GhostBootInputs, ScriptedShioriHandle) {
+pub(super) fn scripted_inputs(sample: &SampleRoot) -> (GhostBootInputs, ScriptedShioriHandle) {
     let (backend, handle) = SpineHarness::standard_backend("\\s[0]\\e");
     let inputs = GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
@@ -246,7 +242,6 @@ pub(super) fn scripted_inputs(
             boot_origin: BootOrigin::Plain,
         },
         helper_dir: PathBuf::from("session_tests/使わない/helper"),
-        kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     };
     (inputs, handle)
@@ -271,14 +266,11 @@ fn abs(rig: &SwitchRig, folder: &str) -> String {
         .to_string()
 }
 
-/// 停止通知の受け口が生きた送出端につながっているか。土台の作り口が持つ送出端の写しを
-/// 先に落とすので、残る送出端は置き場のゴーストの kanade のものだけ（降ろしたゴーストの
-/// 送出端は降ろすときに落ちる）。未読の通知は読み捨て、最後が `Empty` なら生きている。
-pub(super) fn notice_rx_live(world: &mut World) -> bool {
-    world.remove_non_send::<GhostBootInputsSource>();
-    let rx = &world.non_send::<KanadeNoticeRx>().0;
+/// セッションの知らせの受信端が生きた送出端（そのゴーストの kanade）につながっているか。
+/// 未読の通知は読み捨て、最後が `Empty` なら生きている。
+pub(super) fn notice_rx_live(session: &GhostSession) -> bool {
     loop {
-        match rx.try_recv() {
+        match session.notices().try_recv() {
             Ok(_) => continue,
             Err(err) => break err == TryRecvError::Empty,
         }
@@ -339,7 +331,8 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
         .world
         .get_non_send_mut::<UserBreakWiring>()
         .is_some_and(|mut w| w.flag_source_connected());
-    let notice_live = notice_rx_live(&mut rig.world);
+    let notice_live = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
+        .is_some_and(notice_rx_live);
     let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
     // 切替先の新しい単位は LogSink へ倒れた旗を持たない（倒れた理由を引き継がない）。
     let fallback = areka_session::ghost_seats_test_support::session_for_test(&rig.world)

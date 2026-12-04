@@ -45,7 +45,7 @@
   - _Dispatch: mechanical — 組み立てを 1 つの補助へ置き換えるだけ_
   - _Requirements: 10.2_
 
-- [ ] 3. 席の表への置き換えと、起動ごとの知らせの受け口（1 体の World で今の振る舞い）
+- [x] 3. 席の表への置き換えと、起動ごとの知らせの受け口（1 体の World で今の振る舞い）
 - [x] 3.1 ゴーストの置き場を席の表へ置き換え、席の由来と今のゴーストの決めを席の entity に持たせる
   - 置き場を席ごとのセッションの表へ置き換え、据える手続きは席の entity・名前・由来（起動の席か検査用の入口の席か）・今のゴースト・シェル・バルーンの決めを付けて席の識別子を返し、降ろす手続きは窓を閉じて席を忘れる
   - 同じゴーストのフォルダの席を引く判定（MCP と同じ正規化・大小を区別しない）と、最も後に起きた席を引く口を持つ
@@ -63,7 +63,7 @@
   - _Dispatch: standard — 20 ファイルの読み手を席の決めへ移し書き手を揃える_
   - _Requirements: 4.7, 10.1, 10.2_
 
-- [ ] 3.3 kanade の知らせを起動ごとの受け口で受け、プロセスに 1 つの受け口を外す
+- [x] 3.3 kanade の知らせを起動ごとの受け口で受け、プロセスに 1 つの受け口を外す
   - 前提: 3.2 と同じく `shiori4-com-retire` の着地を取り込んでいること。共有する試験ファイルは起動の文脈を据える呼び出しから送り口の引数を外す 1 か所だけ直し、`runtime.rs` と配線の試験ファイルには触らない
   - 起動の 2 つの入口と作り直しが起動ごとに知らせの channel を作り、送り口を kanade の起動の道へ渡し、受信端を席のセッションに持たせる。作り直しで古い受信端は汲み切ってから捨てる
   - 起動の入力の送り口の欄・本番の起動の入力の送り口の引数・起動の文脈を据える呼び出しの送り口の引数・本体の channel・プロセスに 1 つの受け口の Resource を外す
@@ -303,3 +303,4 @@
 - 窓を作る閉包は `commit_ghost_windows(world, prepared, seat)` で席を受ける（起動は prepare → 席を据える → commit の順）。テストの窓は `GhostSeatId::FIRST` で据えたものが多く、席の表に無い席のこともある（4.1）
 - 窓の正本は席の entity の Component（引き口は `areka_placement::seat_windows`）。`only_seat` は `areka_placement::seat` へ移した（runtime から呼べるように）。テストで窓を作るのは `test_support::spawn_first_seat_windows`（本物の席を据える）。`boot_wired` の `only_seat` は 8.1 で席を引数で受ける形へ替えて外す（4.2）
 - 席の今のゴーストの決めは `seat_current` / `seat_current_mut`（ghost_seats.rs）で読み書きする。`BootContext.startup` を読むのは `boot_first_ghost` だけ（3.2）
+- kanade の知らせの受信端は席の `GhostSession.notices` が持ち、`drain_notices_on_remove(seat)` で汲んで捨てる（unseat・take_down・作り直し）。take_down と作り直しの汲みはまだテストで固定していない（3.3 の審査・12.2 で足す候補）

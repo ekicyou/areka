@@ -3,7 +3,7 @@
 /// 本体の口の束の中身と据え付け（`areka_runtime::session_hooks::SessionHooks`）。
 pub mod hooks;
 
-/// 終わる相（停止通知の受け口・`ghost_quit_system`・`wire_kanade_stop`）。
+/// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
 
 /// ゴーストの切替の入口。

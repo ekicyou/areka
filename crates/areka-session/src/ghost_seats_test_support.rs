@@ -1,5 +1,8 @@
 //! テストがゴーストの席を組む唯一の入口。
 
+use std::sync::mpsc::Receiver;
+
+use areka_kanade::KanadeNotice;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use bevy_ecs::world::{Mut, World};
 
@@ -43,6 +46,19 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
     match session {
         Some(session) => seats.put(seat, session),
         None => drop(seats.take(seat)),
+    }
+}
+
+/// 最初の席の知らせの受信端を `notices` に替える（席が無ければ実行系の無いセッションで据える）。
+pub fn seat_notices_for_test(world: &mut World, notices: Receiver<KanadeNotice>) {
+    if session_for_test(world).is_none() {
+        seat_for_test(
+            world,
+            GhostSession::for_test(None, std::path::PathBuf::new()),
+        );
+    }
+    if let Some(session) = session_for_test_mut(world) {
+        session.replace_notices_for_test(notices);
     }
 }
 

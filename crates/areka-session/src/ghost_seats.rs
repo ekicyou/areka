@@ -166,6 +166,9 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     let session = world
         .get_non_send_mut::<GhostSeats>()
         .and_then(|mut seats| seats.take(seat));
+    if let Some(session) = &session {
+        session.drain_notices_on_remove(seat);
+    }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
     let _ = crate::app_exit::close_windows_for_restart(world);
     forget_seat(world, seat);
