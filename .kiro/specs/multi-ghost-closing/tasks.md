@@ -2,7 +2,7 @@
 
 各タスクは、自分の変更で落ちる既存テストをそのタスクの中で書き直す（意図を変えず・要件 11.3）。新しいテストは実装と同じディレクトリの兄弟ファイルに置く。
 
-- [ ] 1. kanade に `OnCloseAll` の握手と通知を足す
+- [x] 1. kanade に `OnCloseAll` の握手と通知を足す
 - [x] 1.1 終了の理由に「すべて」の 2 つの値と補助を足す
   - 「1 体」の 2 つの値の形と、終了の指示・強制終了の指示の形は変えない
   - 「すべて」の値は Reference0 の文字列を「1 体」と同じにし、「すべてか」と「1 体へ直した値」を返す補助を持つ
@@ -24,7 +24,7 @@
   - _Dispatch: mechanical — 既存の `OnClose` の組み立てを写す形_
   - _Requirements: 2.1, 2.2, 4.1_
 
-- [ ] 1.4 閉じの握手を `OnCloseAll` から始め、強制終了で通知を重ねない
+- [x] 1.4 閉じの握手を `OnCloseAll` から始め、強制終了で通知を重ねない
   - 握手の始め（定常から移す）は「すべて」の値なら `OnCloseAll` の GET を送って欄つきの返事待ちへ、そうでなければ今どおり `OnClose`
   - 欄つきの返事待ち: 台本が返れば別れの台詞の待ちへ（`OnClose` を送らない）／204 なら「1 体へ直した値」で `OnClose` の GET を送って欄の無い返事待ちへ／重なった指示は記録して捨てる
   - 強制終了の通知の列は、「すべて」の値で、まだ `OnClose` も `OnCloseAll` も送っていない段のときだけ `OnCloseAll` の NOTIFY を `OnClose` の NOTIFY の前に置く
@@ -206,3 +206,6 @@
   - areka-kanade・areka-session・areka（本体）・areka-ghost のテストがすべて通る
   - _Dispatch: mechanical — 検査を回すだけ_
   - _Requirements: 11.3, 12.1, 12.3_
+
+## Implementation Notes
+- kanade の `force_quit` は全段で走るが、`Unloading` へ入る巡で同期の `ShioriUnload`→`Stopped` まで進むので inbox の `ForceQuit` は `Unloading` を見ない（`force_quit_calls` の「送り済み」は設計の 4 段だけで足りる）

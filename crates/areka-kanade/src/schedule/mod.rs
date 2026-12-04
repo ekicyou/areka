@@ -40,6 +40,7 @@ pub(crate) mod boot;
 pub(crate) mod change;
 pub(crate) mod choice;
 pub(crate) mod close;
+mod close_all;
 /// ukadoc Reference 表の実装正本（純粋関数群）。例外として `pub`。
 /// クレート公開面への露出は [`crate::events`] ファサード経由（`lib.rs` 参照）。
 pub mod events;
@@ -445,24 +446,23 @@ fn is_live_phase(phase: &Phase) -> bool {
     }
 }
 
-/// ForceQuit の横断遷移: best-effort OnClose NOTIFY を先頭に積み Unloading{Forced} へ。
+/// ForceQuit の横断遷移: best-effort の通知（[`close_all::force_quit_calls`]）を先頭に積み
+/// Unloading{Forced} へ。
 ///
-/// OnClose NOTIFY の構築は events.rs（[`events::on_close_notify`]）へ委譲する——events.rs が
-/// `ShioriCall` 構築の単一列挙点であり、force_quit はもはや inline 構築しない。
-/// スナップショットは Unloading へ遷移**後**の会話なしの作り方（[`State::snapshot_without_talk`]・
-/// online と balloon だけ写しから残す）を渡す。
+/// 通知の列は遷移前の段で決める（`OnClose`／`OnCloseAll` を送り済みかは段で分かる）。
+/// スナップショットは会話なしの作り方（[`State::snapshot_without_talk`]・online と balloon だけ
+/// 写しから残す）。
 fn force_quit(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
     tracing::warn!(target: "kanade", event = "force_quit", reason = reason.as_ref_str(), "強制終了指示——終了系列（Forced）へ直行");
+    let calls = close_all::force_quit_calls(&state, reason);
     state.phase = Phase::Unloading {
         cause: TermCause::Forced,
     };
     // close 系遷移の掃除点: 現行トークは失われるため選択帳簿を残さない。
     clear_choice_ledger(&mut state, "force_quit");
-    let notify = Action::ShioriRequest(events::on_close_notify(
-        reason,
-        &state.snapshot_without_talk(),
-    ));
-    (state, vec![notify, Action::ShioriUnload])
+    let mut actions: Vec<Action> = calls.into_iter().map(Action::ShioriRequest).collect();
+    actions.push(Action::ShioriUnload);
+    (state, actions)
 }
 
 /// 終了系列（Quit）の共通終端: Unloading{Quit}＋ShioriUnload。
