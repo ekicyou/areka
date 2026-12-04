@@ -82,6 +82,9 @@ pub mod ghost_seats_shutdown;
 /// 起動中の印と「最後に使ったゴースト」の並び（App の範囲の記憶）を書く唯一の名簿。
 pub mod seat_roster;
 
+/// 降ろした席の実行系と seriko の後始末を背景のスレッドで待つ降ろしの手。
+pub mod seat_reaper;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
