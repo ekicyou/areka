@@ -29,10 +29,20 @@ areka の今:
 - 状態の旗は kanade の `crates/areka-kanade/src/status.rs`（`ExecutionState`・正典の 10 語・SHIORI の `Status` ヘッダと `currentghost.status` と MCP の `get_status` が同じ写像を使う）。`scriptbusy` の語は無い。
 - `dump_balloon` は `crates/areka/src/mcp/dump_balloon.rs`。`balloonmarker`（SSTP の印）と `balloonnum` は areka がまだ描かない（`balloon-markers` の持ち物）。
 
+### ぱすたの開発のセッションの実測と要望（2026-12-04・SSP 2.9.42 build 20261204-7）
+
+- `reload(target=shiori)` の答えは `OK:reload requested. It runs asynchronously; ... Wait until get_status answers again, then check get_log tool (log_type=error, since_id=N)`＝areka の今の文（`crates/areka/src/mcp/reload.rs`）と同じ。前の版が同期だったかは未確認。
+- **`reload` の直後の `get_status` は即座に `talking,scriptbusy`**（SSP は `\![reload,shiori]` を SSTP の台本としてキューへ積むので、読み込みの間は「台本の再生中」に見える）。
+- `reload` の直後の `raise_event` は SSP でも空振り（`OK:the ghost returned no script.`）や時間切れになる。SSP の側の弱さなので、areka は写さない。
+- pasta の VSCode 拡張は「SHIORI を読み込み直した後、`get_status` から `talking` と `scriptbusy` が両方消えるまで待ってからシーンを送る」へ直している最中（ぱすたの開発のセッションが実装中）。
+- 要望（areka にも同じ意味で答えてほしい）: ⑴ `scriptbusy` を同じ意味で返す。⑵ **`reload` の後、読み込みが終わってゴーストが受け付けられるまでの間は、`get_status` に `talking` か `scriptbusy` が立っている**（立たないと上の待ちが areka で早く抜けて空振りになる）。⑶ `reload` の返り方（すぐ返るか、終わってから返るか）を答えの文で明示する＝今の文が明示している（追加の仕事なし）。
+- `hide` は、ぱすたの側では今のところ使わない（SSP と同じ定義にそろえるために入れる）。
+
 ## Desired Outcome
 
 - `tools/list` の `get_status` と `dump_balloon` の定義が SSP 2.9.42 と一字違わない。保存した `tools/list` の全文が 2.9.42 のものになり、定義の逐語の出典がそれを指す。
 - `get_status`（MCP）が、台本がキューにある間と再生中に `scriptbusy` を返す。`sakurascript` が `OK` を返した直後の `get_status` に必ず出る。キューの台本の合間でも消えない。
+- `reload`（MCP・`\![reload,…]`）を受け付けてから、読み込みが終わってゴーストが台本とイベントを受け付けられるようになるまで、`get_status` が `scriptbusy` を返す（`get_status` は NG や無応答にならない）。終わった後に送った `raise_event` は空振りしない。
 - SHIORI の要求の `Status` ヘッダと、`get_property` の `currentghost.status` には `scriptbusy` を載せない（正典どおり）。
 - `dump_balloon` が `hide` を受ける。`balloonmarker`・`balloonnum` を受けたら SSP と同じ文で「今の状態から、除いて描き直した絵」を返す。知らない値は SSP と同じ JSON-RPC の `-32602 Invalid params` で断る。
 - `doc/ssp-mcp/survey.md` に 2.9.42 の実測の節が足され、areka の利用者向けの MCP の説明（`doc/ssp-mcp/areka-tools.md` など）が今の振る舞いに合う。
@@ -45,7 +55,7 @@ SSP の振る舞いを写す（areka の約束「SSP と同じ 10 本」を守�
 
 ## Scope
 
-- **In**: `get_status` の定義の差し替えと `scriptbusy` の導出・`dump_balloon` の定義の差し替えと `hide` の受け取り（検査・文言・描き直し）・保存した `tools/list` の取り直し（2.9.42）・`survey.md` への実測の節・利用者向けの MCP の説明の更新・決定論テスト（旗が出る／消える時点・`currentghost.status` に出ないこと・`hide` の文言と断り）。
+- **In**: `get_status` の定義の差し替えと `scriptbusy` の導出（`reload` の読み込みの間を含む）・`dump_balloon` の定義の差し替えと `hide` の受け取り（検査・文言・描き直し）・保存した `tools/list` の取り直し（2.9.42）・`survey.md` への実測の節・利用者向けの MCP の説明の更新・決定論テスト（旗が出る／消える時点・`reload` の受理から読み込みの終わりまで旗が立ち続けること・`currentghost.status` に出ないこと・`hide` の文言と断り）。
 - **Out**: SSTP の受信（EXECUTE GetStatus の `scriptbusy`・SSP 2.9.39 の `SetTimeShift`・`Get(Ghost|Balloon|Shell)(UUID|MetaInfo)List`）＝`sstp-receive` の持ち物（受けるときに同じ導出を使う）。`balloonmarker`・`balloonnum` の描画そのもの＝`balloon-markers`。`get_active_ghost_list` の複数体＝`multi-ghost-runtime`。
 
 ## Boundary Candidates
@@ -62,7 +72,7 @@ SSP の振る舞いを写す（areka の約束「SSP と同じ 10 本」を守�
 
 ## Upstream / Downstream
 
-- **Upstream**: 着地済みの MCP の spec 群（`mcp-kanade-tools`・`mcp-strict-errors`・`mcp-reload`・dump 系）・kanade の台本のキュー。
+- **Upstream**: 着地済みの MCP の spec 群（`mcp-kanade-tools`・`mcp-strict-errors`・`mcp-reload`〔読み直しの窓口 `request_reload` と、kanade を作り直す間の扱い〕・dump 系）・kanade の台本のキュー。
 - **Downstream**: `sstp-receive`（EXECUTE GetStatus に同じ `scriptbusy` を使う）・`balloon-markers`（印を描くようになったら `hide` で消える経路がここで用意済みになる）・ぱすたの開発のセッション（SSP と areka で同じ待ち方ができる）。
 
 ## Existing Spec Touchpoints
