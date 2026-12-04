@@ -22,7 +22,7 @@ use tracing::Level;
 use super::*;
 use crate::install::InstallOrigin;
 use crate::install::judge::{ScriptRequest, script_request};
-use crate::menu::{Frame, MenuContext, MenuWiring, install_frame, wire_menu};
+use crate::menu::{Frame, MenuContext, install_frame, wire_menu};
 use crate::session_tests::{events_named, levels_of, warn_or_worse};
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 
@@ -41,10 +41,15 @@ fn rig() -> (World, Receiver<InstallOrder>) {
 
 /// メニューを出したときの「インストール」枠が選べるか（登記が無ければ None）。
 fn item_enabled(world: &World) -> Option<bool> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Install).then_some(item.enabled))
 }

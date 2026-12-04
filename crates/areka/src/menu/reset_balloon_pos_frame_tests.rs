@@ -44,7 +44,13 @@ fn put_windows(world: &mut World) {
 }
 
 fn item(world: &World) -> MenuItem {
-    reset_balloon_item(world, &MenuContext { scope: 0 })
+    reset_balloon_item(
+        world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    )
 }
 
 #[test]
@@ -63,14 +69,26 @@ fn item_has_default_label_and_shiori_caption() {
 #[test]
 fn enabled_only_with_windows_and_basis() {
     let mut world = World::new();
-    assert!(!reset_balloon_enabled(&world), "どちらも無い");
+    assert!(
+        !reset_balloon_enabled(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "どちらも無い"
+    );
     world.put_first_seat_state(basis());
-    assert!(!reset_balloon_enabled(&world), "材料だけ");
+    assert!(
+        !reset_balloon_enabled(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "材料だけ"
+    );
     put_windows(&mut world);
-    assert!(reset_balloon_enabled(&world), "窓の組と材料");
+    assert!(
+        reset_balloon_enabled(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "窓の組と材料"
+    );
     assert!(item(&world).enabled);
     world.take_first_seat_state::<DefaultPlacementBasis>();
-    assert!(!reset_balloon_enabled(&world), "窓の組だけ");
+    assert!(
+        !reset_balloon_enabled(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "窓の組だけ"
+    );
     assert!(!item(&world).enabled);
 }
 
@@ -85,7 +103,15 @@ fn select_resets_with_menu_trigger_and_sends_nothing_to_ghost() {
     let ItemBody::Action(action) = item(&world).body else {
         panic!("葉である");
     };
-    let (_, events) = capture(|| action(&mut world, &MenuContext { scope: 0 }));
+    let (_, events) = capture(|| {
+        action(
+            &mut world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
     let triggers: Vec<_> = events
         .iter()
         .filter(|e| e.field_str("event") == Some("balloon_pos_reset_skipped"))

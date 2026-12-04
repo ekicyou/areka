@@ -94,7 +94,8 @@ fn strict_boot_returns_err_without_falling_back() {
     let strict_is_err = matches!(strict, Err(BootWiringFailed));
     let strict_state = (
         strict_world.first_seat_map::<MouseWiring>().is_some(),
-        strict_world.get_non_send::<MenuWiring>().is_some(),
+        strict_world.contains_non_send::<crate::menu::PendingSeatMenu>()
+            || strict_world.first_seat_map::<MenuWiring>().is_some(),
     );
 
     let mut lenient_world = World::new();

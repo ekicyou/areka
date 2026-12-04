@@ -19,7 +19,7 @@ use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, MenuWiring, wire_menu};
+use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
@@ -79,10 +79,15 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
 
 /// メニューを出したときの「ネットワーク更新」枠の項目（登記が無ければ None）。
 fn update_item(world: &World) -> Option<MenuItem> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Update).then_some(item))
 }
@@ -93,7 +98,13 @@ fn select(world: &mut World) {
     let ItemBody::Action(action) = item.body else {
         panic!("葉のはず");
     };
-    action(world, &MenuContext { scope: 0 });
+    action(
+        world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
 }
 
 fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
@@ -202,7 +213,9 @@ fn rewiring_gives_a_fresh_registration_with_the_update_frame() {
     });
     assert_eq!(
         (
-            world.non_send::<MenuWiring>().registry.registered_frames(),
+            crate::menu::staged_menu(&world)
+                .registry
+                .registered_frames(),
             named(&events, "menu_registration_replaced").len(),
             update_item(&world).map(|i| i.enabled),
         ),

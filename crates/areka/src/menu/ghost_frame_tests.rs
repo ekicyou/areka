@@ -18,7 +18,7 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::{MenuAction, MenuWiring, wire_menu};
+use crate::menu::{MenuAction, wire_menu};
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchInFlight;
@@ -65,10 +65,15 @@ fn wired_world(ctx: Option<BootContext>) -> (World, Receiver<KanadeMsg>) {
 
 /// メニューを出したときの「ゴースト」枠の項目（登記が無ければ `None`）。
 fn ghost_item(world: &World) -> Option<MenuItem> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Ghost).then_some(item))
 }
@@ -206,7 +211,15 @@ fn selecting_a_child_sends_a_manual_request_through_the_entrance() {
     let (mut world, rx) = wired_world(Some(boot_context(&root, "A")));
     let action = child_action(&ghost_item(&world).expect("枠"), "B");
 
-    let ((), events) = capture(|| action(&mut world, &MenuContext { scope: 0 }));
+    let ((), events) = capture(|| {
+        action(
+            &mut world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
 
     let sent: Vec<_> = rx
         .try_iter()
@@ -261,7 +274,9 @@ fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
         .count();
     assert_eq!(
         (
-            world.non_send::<MenuWiring>().registry.registered_frames(),
+            crate::menu::staged_menu(&world)
+                .registry
+                .registered_frames(),
             replaced,
             ghost_item(&world).map(|i| shape(&i).3.len()),
         ),

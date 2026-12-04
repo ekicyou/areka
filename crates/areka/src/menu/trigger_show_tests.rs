@@ -508,9 +508,9 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
             ResourceOutcome::Value("1".to_string()),
         )])
         .expect("受け口は生きている");
-    let mut wiring = MenuWiring::with_to_screen(tx, |_, x, y| Some((x, y)));
-    let guard = InFlightGuard::engage(&wiring.in_flight);
-    wiring.pending = Some(PendingQuery::new(
+    let mut desk = MenuDesk::new(|_, x, y| Some((x, y)));
+    let guard = InFlightGuard::engage(&desk.in_flight);
+    desk.pending = Some(PendingQuery::new(
         MenuRequest {
             seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
@@ -523,12 +523,12 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
         Instant::now() + Duration::from_secs(60),
         guard,
     ));
-    world.insert_non_send(wiring);
+    world.insert_non_send(desk);
 
     let (_, lines) = capture_lines(LineFormat::LevelFields, || poll_menu_query(&mut world));
 
     assert_one_line(&lines, "WARN", &["[menu]", "scope=1"]);
-    let wiring = world.get_non_send::<MenuWiring>().expect("挿入済み");
-    assert!(wiring.pending.is_none());
-    assert!(!wiring.in_flight.get(), "要求を捨てたら印は降りる");
+    let desk = world.get_non_send::<MenuDesk>().expect("挿入済み");
+    assert!(desk.pending.is_none());
+    assert!(!desk.in_flight.get(), "要求を捨てたら印は降りる");
 }

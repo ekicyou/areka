@@ -18,7 +18,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, MenuWiring, wire_menu};
+use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use areka_session::ghost_session::GhostSession;
 
 // ---------------------------------------------------------------- 道具立て
@@ -52,10 +52,15 @@ fn wired_world(root: &BasewareRoot, with_ghost: bool) -> World {
 
 /// メニューを出したときの `frame` 枠の項目（登記が無ければ `None`）。
 fn frame_item(world: &World, frame: Frame) -> Option<MenuItem> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(f, item)| (f == frame).then_some(item))
 }
@@ -187,7 +192,9 @@ fn rewiring_gives_a_fresh_registration_with_shell_and_balloon_frames() {
         .count();
     assert_eq!(
         (
-            world.non_send::<MenuWiring>().registry.registered_frames(),
+            crate::menu::staged_menu(&world)
+                .registry
+                .registered_frames(),
             replaced,
             shell_shape(&world).map(|s| s.0),
         ),

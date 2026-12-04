@@ -174,13 +174,13 @@
   - _Dispatch: standard — 入力の結線を席の表へ移し配り先を席で決める_
   - _Requirements: 4.1, 4.2, 4.3, 11.2, 11.3_
 
-- [ ] 7.2 右クリックのメニューを開いた窓の席へ当てる
+- [x] 7.2 右クリックのメニューを開いた窓の席へ当てる
   - 席は 7.1 の窓の entity から席の結線を引く口で決める
   - このタスクの読み手に残る仮の「ただ 1 つの席」の口の呼び手を無くす
   - 席の器を足したので、その器の消し方を登録し、登録した消し方の数を固定する試験を数え直す
   - 2 体の World の支えに、この器の偽の結線を席ごとに据える組み立てを足す（支えの新しい兄弟ファイルに置き、842 行の切り替えの試験の支えには足さない）
   - メニューの結線を席の表へ移し、メニューの文脈に席とスコープを持つ。印は席の今のゴースト・シェル・バルーンから読み、項目の働きは文脈の席へ当てる。ショートカットは窓の entity から席を引く
-  - 完了の姿: 2 体の World で、B の窓のメニューの印が B のシェル・バルーン・ゴーストを指し、選んだ切り替えが B の席へ届くテストが緑
+  - 完了の姿: 2 体の World で、B の窓のメニューの印が B のシェル・バルーン・ゴーストを指し、終了・位置の初期化が B の席へだけ届くテストが緑（選んだ切り替えが B の席へ届くことは、受け口が席を受ける 8.1 で確かめる）
   - _Boundary: BodyOperations menu_
   - _Dispatch: standard — メニューの文脈に席を通す_
   - _Requirements: 4.4, 4.7_
@@ -205,7 +205,7 @@
   - このタスクの読み手に残る仮の「ただ 1 つの席」の口の呼び手を無くす
   - 読み直しで窓を閉じるときは席だけを閉じる。切り替えの終わりから読み直しの終わり・皮の段の終わり・皮の読み直しの適用へのつながりは同じ席の中で引く
   - 席の識別子はゴーストの切り替えで保ち、ゴーストの切り替えと descript の読み直しで席の名前を書き直す
-  - 完了の姿: 2 体の World で、A のシェル・バルーンの切り替えと SHIORI・ゴーストの読み直しが B の台本・窓・SHIORI を変えず、A の切り替えの最中に B の切り替えが通り、切り替えの後に席の名前が新しい名前になるテストが緑
+  - 完了の姿: 2 体の World で、A のシェル・バルーンの切り替えと SHIORI・ゴーストの読み直しが B の台本・窓・SHIORI を変えず、A の切り替えの最中に B の切り替えが通り、切り替えの後に席の名前が新しい名前になるテストが緑。切り替えの受け口は求めた席を引数で受け、B の窓のメニューから選んだシェルの切り替えが B の席で始まるテストが緑
   - _Depends: 4.4, 4.6_
   - _Dispatch: standard — 予約と受け口を席ごとにし終わりのつながりを席で通す_
   - _Requirements: 3.2, 6.4, 6.5, 6.6_
@@ -320,3 +320,4 @@
 - 9.x からの申し送り（8.1）: session_end の `remove_non_send::<SwitchInFlight>()` と `discard_for_exit`（reload.rs・shell_balloon_switch.rs・install・update）は World に 1 つの印のまま。席の表へ移すときに全部の席を回す形にする。10.1 からの申し送り（8.1）: `record_steady_memory` の `argv_session || !writes_app` の枝が TestEntry の席を `session_mark_untouched_argv` で記録していて理由が合わない
 - 12.2 への申し送り: 9.2 の「1 席が失敗しても残りを降ろす」枝と `seat_shut_down_failed` の行の試験が無い。9.2 の QuitSeat の試験は握手の道を実際には通していない。9.1 の 7.4 の試験は強められる。11.1 の `active()` が実行系を持つ偽の 2 席から起きた順に 2 件返す試験
 - 9.x/10.x: 2 体目は `areka_session::ghost_seat_extra::boot_extra_seat`（由来 TestEntry・`seat_session` 経由なので入力の結線も席へ移る）。App の範囲は由来が Startup の席だけが書く（`writes_app_scope`）。終わりは `ghost_seats_shutdown::{startup_seat, take_seats_for_exit, shutdown_all_seats}`（QuitSeat を先頭に・席ごとに `seat_shut_down`/`seat_shut_down_failed` を 1 行）。起動の引数 `--test-extra-ghost`（文書に載せない）
+- 7.2: メニューの結線は `GhostSeatMap<MenuWiring>`（`PendingSeatMenu` → `bind_pending_menu`、本体の口 `BodySystems.bind_seat`/`forget_seat`・消し方の数 6）。表示 1 枚の旗と返事待ちはプロセスに 1 つの `MenuDesk`。`MenuContext { seat, scope }`。`PendingResetRaise` は席ごとの並び。メニューから切り替えの受け口へ渡す所（shell_frame.rs `skin_frame`・ghost_frame.rs）は `shortcut:` で、受け口が席を受ける 8.1 で `MenuContext.seat` を渡す
