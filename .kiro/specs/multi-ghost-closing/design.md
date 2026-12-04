@@ -688,7 +688,8 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path, origin: GhostSeatOri
 
 - `|` は Windows のフォルダ名に使えないので区切りとして安全（置き場の並び `areka.baseware.roots` と同じ前例）。
 - どちらも App の範囲・ゴーストと MCP は `get_property` で読める（書けない）。値の形の変化はゴーストに見えるので §8 に行を足す。
-- 書き込みは 1 回の `save_app` で 2 つの鍵を upsert（片方が空なら削除）。
+- 書き込みは 1 回の `save_app` で 2 つの鍵を upsert する。記憶の並びが空になる書き込みでは `areka.last.ghost` に触れず前の値を残し（定常に着くまで前回の記憶を保つ・11.1）、印が空なら空文字を書く（sylphya の読みは空の印を無しとする・書き込みと削除を 1 回で行う公開の口が無い）。
+- 記憶の並びに入るのは、落ちた席（Fallen）を除き記憶の値を持つ項目（切り替えの途中の席は既定の値を持つので入る）。
 
 ## Error Handling
 
