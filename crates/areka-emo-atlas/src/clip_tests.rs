@@ -191,6 +191,59 @@ fn uses_list_every_nonempty_rectangle_with_its_heading() {
     );
 }
 
+fn headings(sets: &[crate::SurfaceSet<'_>]) -> Vec<(u32, String)> {
+    clip_uses(sets)
+        .into_iter()
+        .map(|u| (u.set, u.heading))
+        .collect()
+}
+
+#[test]
+fn faces_in_the_append_range_get_the_append_heading() {
+    let face = |id| surface(id, vec![clipped(0, "a.png", "--clipping,0,0,9,9")]);
+    let shell = [
+        face(4),
+        surface(
+            5,
+            vec![
+                clipped(0, "a.png", "--clipping,0,0,9,9"),
+                clipped(1, "b.png", "--clipping,1,1,8,8"),
+            ],
+        ),
+        face(6),
+    ];
+    let sets = [crate::SurfaceSet {
+        appends: 1..2,
+        ..set(&shell, Path::new("shell"))
+    }];
+    let expected: Vec<(u32, String)> =
+        ["surface4", "surface.append5", "surface.append5", "surface6"]
+            .into_iter()
+            .map(|h| (0, h.to_string()))
+            .collect();
+    assert_eq!(headings(&sets), expected);
+}
+
+#[test]
+fn append_range_applies_only_to_its_own_set() {
+    let face = || surface(2, vec![clipped(0, "a.png", "--clipping,0,0,9,9")]);
+    let (shell, balloon) = ([face()], [face()]);
+    let sets = [
+        crate::SurfaceSet {
+            appends: 0..1,
+            ..set(&shell, Path::new("shell"))
+        },
+        set(&balloon, Path::new("balloon")),
+    ];
+    assert_eq!(
+        headings(&sets),
+        vec![
+            (0, "surface.append2".to_string()),
+            (1, "surface2".to_string())
+        ]
+    );
+}
+
 // ---- 焼く段 ----
 
 const BASE: &str = "shell/master";

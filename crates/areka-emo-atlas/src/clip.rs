@@ -21,7 +21,12 @@ pub(crate) struct ClipUse<'a> {
 pub(crate) fn clip_uses<'a>(sets: &'a [SurfaceSet<'a>]) -> Vec<ClipUse<'a>> {
     let mut uses = Vec::new();
     for (set, surfaces) in sets.iter().enumerate() {
-        for surface in surfaces.surfaces {
+        for (face, surface) in surfaces.surfaces.iter().enumerate() {
+            let brace = if surfaces.appends.contains(&face) {
+                "surface.append"
+            } else {
+                "surface"
+            };
             for element in &surface.elements {
                 let Some(clip) = element.options.clipping().filter(|c| !c.is_empty()) else {
                     continue;
@@ -30,7 +35,7 @@ pub(crate) fn clip_uses<'a>(sets: &'a [SurfaceSet<'a>]) -> Vec<ClipUse<'a>> {
                     set: set as u32,
                     rel_path: element.path.as_str(),
                     clip,
-                    heading: heading(&surface.targets),
+                    heading: heading(brace, &surface.targets),
                     element: element.layer,
                 });
             }
@@ -39,7 +44,7 @@ pub(crate) fn clip_uses<'a>(sets: &'a [SurfaceSet<'a>]) -> Vec<ClipUse<'a>> {
     uses
 }
 
-fn heading(targets: &[AppendTarget]) -> String {
+fn heading(brace: &str, targets: &[AppendTarget]) -> String {
     let descriptors: Vec<String> = targets
         .iter()
         .map(|target| match target {
@@ -50,7 +55,7 @@ fn heading(targets: &[AppendTarget]) -> String {
             other => format!("{other:?}"),
         })
         .collect();
-    format!("surface{}", descriptors.join(","))
+    format!("{brace}{}", descriptors.join(","))
 }
 
 pub(crate) struct ClipViews {
