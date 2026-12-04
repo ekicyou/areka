@@ -29,7 +29,7 @@ use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
 use areka_placement::seat::{
-    GhostSeatId, in_seat_map, put_in_seat_map, seats_in_map, take_from_seat_map,
+    GhostSeatId, in_seat_map, put_in_seat_map, seat_ghost_name, seats_in_map, take_from_seat_map,
 };
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
@@ -161,6 +161,7 @@ fn request_skin_switch_with(
         tracing::warn!(
             event = "skin_switch_busy",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "シェル・バルーンの切替の途中に新しい切替要求が届いた——重ねずに無視する"
@@ -171,6 +172,7 @@ fn request_skin_switch_with(
         tracing::warn!(
             event = "skin_switch_ghost_switching",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "ゴースト切替の途中にシェル・バルーンの切替要求が届いた——無視する"
@@ -180,6 +182,8 @@ fn request_skin_switch_with(
     if (BodySystems::of(world).update_busy)(world) {
         tracing::warn!(
             event = "skin_switch_updating",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "ネットワーク更新の実行中にシェル・バルーンの切替要求が届いた——無視する"
@@ -189,6 +193,8 @@ fn request_skin_switch_with(
     if req.origin == SkinOrigin::Menu && (BodySystems::of(world).install_busy)(world) {
         tracing::warn!(
             event = "skin_switch_installing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "インストールの作業の途中にメニューからシェル・バルーンの切替要求が届いた——無視する"
@@ -216,6 +222,8 @@ fn request_skin_switch_with(
         Err(reason) => {
             tracing::warn!(
                 event = "skin_switch_unknown",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 kind = ?req.kind,
                 reason = ?reason,
                 spec = ?req.target,
@@ -228,6 +236,7 @@ fn request_skin_switch_with(
     tracing::info!(
         event = "skin_switch_requested",
         seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         kind = ?req.kind,
         to = %target.folder,
         origin = ?req.origin,
@@ -297,6 +306,8 @@ fn accept_skin_with(
     {
         tracing::error!(
             event = "skin_switch_send_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?kind,
             to = %target.folder,
             "kanade へ台詞の切れ目の待ちを頼めなかった（kanade は止まっている）——切替を行わない"
@@ -356,6 +367,7 @@ impl SwitchContext {
                 event = "skin_switch_no_context",
                 reason,
                 seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
@@ -405,6 +417,7 @@ pub fn discard_for_exit(world: &mut World) {
                 event = "skin_switch_dropped",
                 reason = "exit",
                 seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 kind = ?dropped.kind,
                 to = %dropped.target.folder,
                 "終了が始まったのでシェル・バルーンの切替を取りやめた"

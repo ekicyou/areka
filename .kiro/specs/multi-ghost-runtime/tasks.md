@@ -271,7 +271,7 @@
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 11.5_
 
 - [ ] 12. 仕上げ
-- [ ] 12.1 記録の欄の残りを足し、実機の確かめの道具の読みを確かめる
+- [x] 12.1 記録の欄の残りを足し、実機の確かめの道具の読みを確かめる
   - 実機の確かめの道具と性能の道具の `.ps1` が字面で読む行を（`\u{XXXX}` を解いて）洗い出し、欄を足しても読みが変わらないことを確かめる
   - 本体の側の席に関わる記録の行で、まだ `seat`・`ghost` の欄の無い行に欄を足す（文の語は変えない）。kanade・SHIORI・プロパティのスレッドの行は変えない
   - 完了の姿: 道具の読みの確かめの結果を記録に残し、席に関わる本体の側の記録の行に欄が揃っていることを grep で確かめ、全テストが緑
@@ -324,3 +324,4 @@
 - 11.2 の残りは済んだ: `frame/move_base_wait.rs`（`SeatShownSource`・`WiredSeats`・`BaseAt`・`base_at`）で他の席の基準の窓の初めの面を待ち、(a)(b) も待つ。12.2/実機の候補: 基準の席の最初のトークが装着より先に終わる並びがあると、表示前の窓の位置で当てうる
 - 7.3: 台本からのインストールと更新の要求は席ごとの受け端（`crates/areka/src/seat_cues.rs`・消し方の数 7）。注文と保留のイベントは席を持ち、降りた席への結果は `install_event_seat_gone` で捨てる（`install/order_seat.rs`）。readme の結線は `GhostSeatMap`。席の無い注文（起動の引数・URL）と roots の App の範囲は `ghost_seats::app_scope_seat`。12.2 の候補: 起動の席が降りて TestEntry だけ残ると席なしの保留が残る・`bind_pending`/`bind_pending_readme` の置き換えで古い受け端の汲み残しが記録なしで消える
 - 8.x の取り込み: インストールの上書きと更新は注文の席で `request_ghost_switch(world, seat, …)` を呼び、切り替え中かどうかはその席の `switch_in_flight(world, seat)` で見る（どれかの席を見るつなぎ `any_switch_in_flight` は無い）。消し方の数は 8（説明書と切り替えの受け端が両方の枝から入った）。2 体以上のときインストールの上書きは `MultipleSeats` で断られ、書庫は返される。
+- 12.1: 席に関わる本体の記録の行は `seat = %seat, ghost = seat_ghost_name(world, seat)`（Option の席は `seat.map(GhostSeatId::get)`）。もとから別の意味の `ghost`（フォルダの名前・読み直しの控えの名前）がある行は `seat` だけ。決まりと道具の読みの確かめは `log-field-check.md`。

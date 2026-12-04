@@ -333,6 +333,15 @@ fn second_request_while_reserved_warns_once() {
         "{events:?}"
     );
     assert_one_event(&events, "ghost_switch_busy", tracing::Level::WARN);
+    let busy = events
+        .iter()
+        .find(|e| e.field_str("event") == Some("ghost_switch_busy"))
+        .unwrap();
+    assert_eq!(
+        busy.field("seat"),
+        Some(GhostSeatId::FIRST.to_string().as_str())
+    );
+    assert_eq!(busy.field_str("ghost"), Some("A"));
 }
 
 /// 入口を通らない受理（読み直しの窓口が直に呼ぶ）でも、予約が在れば `warn!(ghost_switch_busy)`

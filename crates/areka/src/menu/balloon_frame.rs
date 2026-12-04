@@ -13,6 +13,7 @@ use bevy_ecs::world::World;
 
 use super::shell_frame::skin_frame;
 use super::{Frame, MenuContext, MenuItem};
+use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
 use areka_session::shell_balloon_switch::SkinKind;
@@ -29,6 +30,7 @@ fn balloon_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         tracing::trace!(
             event = "menu_balloon_frame_no_context",
             seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
             "[menu] 起動の文脈か席の決めが無いので「バルーン」枠は選べない見出しだけを出す"
         );
         return skin_frame(Frame::Balloon, SkinKind::Balloon, Vec::new(), None);

@@ -39,7 +39,8 @@ use crate::ghost_session::{
     rebuild_runtime_in_place, reopen_ghost_windows, seat_current,
 };
 use areka_placement::seat::{
-    GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
+    GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,
+    take_from_seat_map,
 };
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;

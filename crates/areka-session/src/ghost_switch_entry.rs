@@ -138,13 +138,15 @@ pub(super) fn request_ghost_switch_with(
     if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
         tracing::warn!(
             event = "ghost_switch_updating",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             spec = ?req.ghost,
             "ネットワーク更新の実行中にメニューからゴーストの切替要求が届いた——無視する"
         );
         return SwitchVerdict::Updating;
     }
     let Some(ctx) = world.get_resource::<BootContext>() else {
-        return no_boot_context();
+        return no_boot_context(world, seat);
     };
     let entries = &*catalog.get_or_insert_with(|| read(&ctx.roots));
     let current = seat_current(world, seat).map(|c| &c.ghost);
@@ -160,6 +162,8 @@ pub(super) fn request_ghost_switch_with(
                 NameResolution::Resolved { folder, position } => {
                     tracing::info!(
                         event = "ghost_switch_resolved",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
                         name = %name,
                         to = %folder,
                         position = ?position,
@@ -170,6 +174,8 @@ pub(super) fn request_ghost_switch_with(
                 NameResolution::Unresolved(reason) => {
                     tracing::warn!(
                         event = "ghost_switch_unknown",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
                         reason = reason.as_ref_str(),
                         spec = ?req.ghost,
                         "{}",
@@ -184,6 +190,8 @@ pub(super) fn request_ghost_switch_with(
     let Some(target) = resolve_switch_target(entries, &spec) else {
         tracing::warn!(
             event = "ghost_switch_unknown",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "name",
             spec = ?req.ghost,
             "切替先が目録のどのゴーストにも一致しない——切替を無視する（降ろさず知らせも送らない）"
@@ -207,6 +215,7 @@ pub(super) fn reserved(world: &World, seat: GhostSeatId, spec: &GhostSpec) -> bo
         tracing::warn!(
             event = "ghost_switch_busy",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             spec = ?spec,
             "切替の途中に新しい切替要求が届いた——重ねずに無視する"
         );
@@ -214,9 +223,11 @@ pub(super) fn reserved(world: &World, seat: GhostSeatId, spec: &GhostSpec) -> bo
     reserved
 }
 
-pub(super) fn no_boot_context() -> SwitchVerdict {
+pub(super) fn no_boot_context(world: &World, seat: GhostSeatId) -> SwitchVerdict {
     tracing::warn!(
         event = "ghost_switch_no_context",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         reason = "boot_context",
         "起動の文脈が無いので切替要求を無視する"
     );
@@ -236,7 +247,7 @@ pub(crate) fn accept_switch(
         return SwitchVerdict::Busy;
     }
     let Some(ctx) = world.get_resource::<BootContext>() else {
-        return no_boot_context();
+        return no_boot_context(world, seat);
     };
     let current_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
     let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
@@ -251,6 +262,8 @@ pub(crate) fn accept_switch(
     }) else {
         tracing::warn!(
             event = "ghost_switch_no_context",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "ghost_slot",
             "切替の要求を送る先のゴーストが居ないので切替要求を無視する"
         );
@@ -273,6 +286,8 @@ pub(crate) fn accept_switch(
     if kanade.send(KanadeMsg::ChangeGhost(change)).is_err() {
         tracing::error!(
             event = "ghost_switch_send_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             to = %target.name,
             "kanade へ切替の要求を送れなかった（kanade は止まっている）——切替を行わない"
         );
@@ -281,6 +296,7 @@ pub(crate) fn accept_switch(
     tracing::info!(
         event = "ghost_switch_requested",
         seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         from = ?prev.name,
         to = %target.name,
         raise_event = req.raise_event,

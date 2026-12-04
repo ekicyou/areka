@@ -12,6 +12,7 @@ use areka_kanade::ChangeOrigin;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
@@ -34,6 +35,8 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let Some(ctx) = world.get_resource::<BootContext>() else {
         tracing::trace!(
             event = "menu_ghost_frame_no_context",
+            seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
             "[menu] 起動の文脈が無いので「ゴースト」枠は選べない見出しだけを出す"
         );
         return frame(false, Vec::new());
@@ -62,6 +65,7 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
                     tracing::debug!(
                         event = "menu_ghost_selected",
                         seat = %menu.seat,
+                        ghost = seat_ghost_name(world, menu.seat),
                         folder = %folder,
                         verdict = ?verdict,
                         "[menu] 「ゴースト」枠の子を選んだ"

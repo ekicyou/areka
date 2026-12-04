@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use areka_ghost::GhostRuntime;
 use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
-use areka_placement::seat::{GhostSeatId, in_seat_map};
+use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
@@ -125,11 +125,19 @@ pub fn rebuild_runtime_in_place(
         if result.is_err() {
             tracing::error!(
                 event = "ghost_switch_down_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 ms,
                 "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける"
             );
         }
-        tracing::info!(event = "ghost_switch_down_ms", ms, "実行系を降ろした");
+        tracing::info!(
+            event = "ghost_switch_down_ms",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "実行系を降ろした"
+        );
     }
     // `switch_to` の降ろした直後の記憶と同じ意味・同じ引数で書く。
     if let Err(failure) = write_switch_drop(&app_profile_dir, mark) {
@@ -175,11 +183,15 @@ pub fn rebuild_runtime_in_place(
     drop(slot);
     tracing::error!(
         event = "reload_runtime_slot_lost",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         "組み直している間に置き場の単位が消えた——起こした実行系を降ろす"
     );
     if runtime.shutdown(CloseReason::System).is_err() {
         tracing::error!(
             event = "ghost_switch_down_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "起こした実行系を降ろすのに失敗した"
         );
     }

@@ -14,6 +14,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use areka_placement::seat::seat_ghost_name;
 use areka_session::ghost_session::GhostSeats;
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, request_skin_switch,
@@ -32,6 +33,8 @@ fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     else {
         tracing::trace!(
             event = "menu_shell_frame_no_ghost",
+            seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
             "[menu] 置き場にゴーストが無いので「シェル」枠は選べない見出しだけを出す"
         );
         return skin_frame(Frame::Shell, SkinKind::Shell, Vec::new(), None);
@@ -79,6 +82,7 @@ pub(super) fn skin_frame(
                     tracing::debug!(
                         event = "menu_skin_selected",
                         seat = %menu.seat,
+                        ghost = seat_ghost_name(world, menu.seat),
                         kind = ?kind,
                         folder = %folder,
                         verdict = ?verdict,

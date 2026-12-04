@@ -19,6 +19,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         tracing::error!(
             event = "ghost_switch_no_reservation",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "切替の予約が無いのに切替先を起こす指示が来た——何もしない"
         );
         return;
@@ -75,6 +76,8 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         }
         None => tracing::warn!(
             event = "boot_context_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "起動の文脈が無いので降ろした直後の記憶を書けない（最後のゴーストと印は前のゴーストのまま）"
         ),
     }
@@ -176,6 +179,7 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
         tracing::debug!(
             event = "ghost_switch_nothing_to_down",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "席が空——降ろすゴーストは無い"
         );
         return;
@@ -187,11 +191,19 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
     if result.is_err() {
         tracing::error!(
             event = "ghost_switch_down_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             ms,
             "ゴーストを降ろすのに失敗した——戻す先が無いので切替を続ける"
         );
     } else {
-        tracing::info!(event = "ghost_switch_down_ms", ms, "ゴーストを降ろした");
+        tracing::info!(
+            event = "ghost_switch_down_ms",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "ゴーストを降ろした"
+        );
     }
 }
 
@@ -209,6 +221,7 @@ pub(super) fn boot_into(
     let failed = |stage: &str, detail: String| {
         tracing::error!(
             event = "ghost_switch_boot_failed",
+            seat = %seat,
             ghost = %name,
             dir = %ghost.dir.display(),
             stage,
@@ -245,6 +258,7 @@ pub(super) fn boot_into(
     };
     tracing::info!(
         event = "switch_balloon_resolved",
+        seat = %seat,
         ghost = %name,
         route = ?balloon.route,
         dir = %balloon.dir.display(),
@@ -282,6 +296,7 @@ pub(super) fn set_stage(world: &mut World, seat: GhostSeatId, attempt: WelcomeAt
         None => tracing::error!(
             event = "ghost_switch_no_reservation",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "切替の予約が無いのに段を進める指示が来た——段は記録しない"
         ),
     }
@@ -300,6 +315,8 @@ pub(super) fn fatal(world: &mut World, seat: GhostSeatId, reason: String) {
     end_switch(world, seat, SwitchEnd::Fatal);
     tracing::error!(
         event = "ghost_switch_fatal",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         reason = %reason,
         "既定ゴーストへ戻せない——終了する"
     );

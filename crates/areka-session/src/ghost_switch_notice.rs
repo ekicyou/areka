@@ -21,6 +21,7 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
         tracing::error!(
             event = "ghost_switch_no_reservation",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             cause = ?stopped.cause,
             "切替の予約が無いのに停止通知を切替の段で捌く指示が来た——そのまま終了する"
         );
@@ -35,6 +36,8 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
         (SwitchStage::SendOff | SwitchStage::CopyWait, None) => {
             tracing::warn!(
                 event = "ghost_switch_not_accepted",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 cause = ?cause,
                 "kanade が切替の要求を受理しないまま止まった（終了要求と競合）——切替をやめてそのまま終了する"
             );
@@ -45,6 +48,7 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
             (WelcomeAttempt::Target, KanadeStopCause::Fault(fault)) if !target_is_default => {
                 tracing::error!(
                     event = "ghost_switch_target_fault",
+                    seat = %seat,
                     ghost = %target_name,
                     reason = %fault.reason,
                     "切替先の SHIORI が失敗した——既定ゴーストへ戻す"
@@ -54,6 +58,7 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
             (_, KanadeStopCause::Fault(fault)) => {
                 tracing::error!(
                     event = "ghost_switch_default_fault",
+                    seat = %seat,
                     ghost = %DEFAULT_GHOST_FOLDER,
                     attempt = ?attempt,
                     reason = %fault.reason,
@@ -68,6 +73,8 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
             (attempt, cause) => {
                 tracing::info!(
                     event = "ghost_switch_target_quit",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     attempt = ?attempt,
                     cause = ?cause,
                     "迎え入れたゴーストが失敗以外で止まった——そのまま終了する"
@@ -108,6 +115,8 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                 }
                 stage => tracing::debug!(
                     event = "ghost_switch_done",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     stage = ?stage,
                     "迎え入れの予約の外の定常到達——予約は触らない"
                 ),
@@ -120,6 +129,8 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                 end_switch(world, seat, SwitchEnd::Cancelled);
                 tracing::info!(
                     event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     reason = ?reason,
                     "切替は中止された——予約を下ろす（元のゴーストは定常へ戻るか、終了要求が勝っていれば通常どおり終わる）"
                 );
@@ -127,12 +138,16 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
             } else if world.contains_resource::<crate::session_end::SessionEnded>() {
                 tracing::debug!(
                     event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     reason = ?reason,
                     "OS のセッションの終了で予約は下ろし済み——遅れて届いた中止の通知は読み捨てる"
                 );
             } else {
                 tracing::warn!(
                     event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     reason = ?reason,
                     "切替の予約が無いのに中止の通知が届いた——無視する"
                 );
@@ -181,6 +196,8 @@ pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
     if ctx.argv_session {
         tracing::debug!(
             event = "session_mark_untouched_argv",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "argv で始まったプロセスなので定常到達でも起動中の印に触れない"
         );
         return;
@@ -189,6 +206,7 @@ pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
         tracing::debug!(
             event = "session_mark_untouched_seat",
             seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "App スコープを書かない席なので定常到達でも起動中の印に触れない"
         );
         return;
@@ -200,6 +218,7 @@ pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
     );
     tracing::info!(
         event = "session_mark_steady",
+        seat = %seat,
         ghost = %name,
         "定常に入ったゴーストの名前を起動中の印へ投函した"
     );

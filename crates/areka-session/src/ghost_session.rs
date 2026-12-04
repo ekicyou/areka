@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
 use areka_parsers::package::GhostNames;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
@@ -256,6 +256,8 @@ pub fn prepare_ghost_windows(
         (BodySystems::of(world).after_balloon_pointer)(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             ?scopes,
             "本物のゴースト窓を開きました（placement シーム・スコープごとにキャラ窓＋バルーン窓）"
         );
@@ -284,6 +286,8 @@ pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: 
     let Some(task_pool) = world.get_resource::<WintfTaskPool>() else {
         tracing::error!(
             event = "task_pool_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "[commit_ghost_windows] 作業プールが World に無いので窓を作れません（準備した窓を捨てる）"
         );
         return;
@@ -296,6 +300,7 @@ pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: 
             tracing::debug!(
                 event = "ghost_windows_stale",
                 seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 ghost_root = %ghost_root.display(),
                 "投函の後に席の窓が閉じられたので、着いた窓の閉包は窓を作らない"
             );
@@ -318,6 +323,7 @@ pub fn reopen_ghost_windows(
 ) -> Result<PreparedWindows, OpenWindowsError> {
     tracing::debug!(
         seat = %closed.seat,
+        ghost = seat_ghost_name(world, closed.seat),
         closed = closed.closed(),
         "[reopen_ghost_windows] 閉じた窓の後に窓を作り直す"
     );
@@ -465,6 +471,8 @@ pub fn boot_ghost(
         Ok(runtime) => {
             tracing::info!(
                 event = "fallback_boot_wired_off",
+                seat = target.seat.map(GhostSeatId::get),
+                ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                 "LogSink フォールバックで起動しました（runtime wire 不成立）"
             );
             // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
@@ -476,12 +484,16 @@ pub fn boot_ghost(
             if is_benign_boot_error(&err) {
                 tracing::warn!(
                     event = "fallback_boot_origin_missing",
+                    seat = target.seat.map(GhostSeatId::get),
+                    ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                     error = %err,
                     "ghost 結線層の起動起点が見つかりません（決定のみで継続・骨格起動は阻害しません）"
                 );
             } else {
                 tracing::error!(
                     event = "fallback_boot_failed",
+                    seat = target.seat.map(GhostSeatId::get),
+                    ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                     error = %err,
                     "ghost 結線層の起動に失敗しました（継続・骨格起動は阻害しません）"
                 );
@@ -616,7 +628,11 @@ fn boot_wired(
     if !outcome.wired {
         return Err(BootWiringFailed);
     }
-    tracing::info!("実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）");
+    tracing::info!(
+        seat = target.seat.map(GhostSeatId::get),
+        ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
+        "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
+    );
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
     if let Some(runtime) = outcome.ghost.as_ref() {

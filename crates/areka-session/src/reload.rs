@@ -209,14 +209,15 @@ fn poll_destroy(world: &mut World, seat: GhostSeatId) {
         Ok(Some(TalkGap::CancelledByUser)) => ("gap_cancelled", None),
         Ok(Some(TalkGap::Left { reason })) => ("gap_left", Some(reason)),
         Ok(Some(TalkGap::NotSent { .. })) => {
-            return failed(&ghost, &target, origin, "gap_not_sent");
+            return failed(seat, &ghost, &target, origin, "gap_not_sent");
         }
-        Ok(None) | Err(_) => return failed(&ghost, &target, origin, "kanade_gone"),
+        Ok(None) | Err(_) => return failed(seat, &ghost, &target, origin, "kanade_gone"),
     };
     tracing::warn!(
         target: TARGET_ERROR,
         ghost = %ghost,
         event = "reload_failed",
+        seat = %seat,
         reason = reason,
         left = ?left,
         target = ?target,
@@ -234,6 +235,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
     {
         tracing::debug!(
             event = "reload_refused",
+            seat = %seat,
             reason = "closing",
             target = ?req.target,
             origin = ?req.origin,
@@ -247,6 +249,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_refused",
+            seat = %seat,
             reason = reason.as_ref_str(),
             target = ?req.target,
             origin = ?req.origin,
@@ -259,6 +262,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_unsupported",
+            seat = %seat,
             word = %word,
             "areka には無い種類の descript は読み直さずに飛ばす"
         );
@@ -268,6 +272,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_unknown",
+            seat = %seat,
             word = %word,
             "descript の読み直しの知らない語を飛ばす"
         );
@@ -283,6 +288,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_no_words",
+            seat = %seat,
             origin = ?req.origin,
             "descript の読み直しに読み直せる語が 1 つも無い——読み直さない"
         );
@@ -378,7 +384,7 @@ fn start_switch(
     ghost: String,
 ) {
     let Some(current) = seat_current(world, seat).map(|c| c.ghost.clone()) else {
-        failed(&ghost, &target, origin, "no_context");
+        failed(seat, &ghost, &target, origin, "no_context");
         return;
     };
     // 起動の引数で直に指したゴースト（`folder` が無い）はフォルダの末尾を名乗る。
@@ -418,8 +424,14 @@ fn start_switch(
             );
         }
         verdict => {
-            tracing::debug!(event = "reload_switch_verdict", verdict = ?verdict, "切替の受理の判定");
-            failed(&ghost, &target, origin, "not_accepted");
+            tracing::debug!(
+                event = "reload_switch_verdict",
+                seat = %seat,
+                ghost = %ghost,
+                verdict = ?verdict,
+                "切替の受理の判定"
+            );
+            failed(seat, &ghost, &target, origin, "not_accepted");
         }
     }
 }
@@ -444,7 +456,7 @@ fn start_shiori(
         .and_then(|session| session.kanade())
         .is_some_and(|k| k.send(KanadeMsg::AwaitTalkGap { raise, reply }).is_ok());
     if !sent {
-        failed(&ghost, &target, origin, "kanade_gone");
+        failed(seat, &ghost, &target, origin, "kanade_gone");
         return;
     }
     put_in_seat_map(
@@ -460,11 +472,18 @@ fn start_shiori(
 }
 
 /// 失敗の終わりの記録（`TARGET_ERROR`＋`ghost`）。
-fn failed(ghost: &str, target: &ReloadTarget, origin: ReloadOrigin, reason: &str) {
+fn failed(
+    seat: GhostSeatId,
+    ghost: &str,
+    target: &ReloadTarget,
+    origin: ReloadOrigin,
+    reason: &str,
+) {
     tracing::error!(
         target: TARGET_ERROR,
         ghost = %ghost,
         event = "reload_failed",
+        seat = %seat,
         reason = reason,
         target = ?target,
         origin = ?origin,
@@ -503,6 +522,7 @@ pub fn on_switch_end(world: &mut World, seat: GhostSeatId, end: SwitchEnd) {
         } => {
             tracing::info!(
                 event = "reload_done",
+                seat = %seat,
                 target = ?flight.target,
                 origin = ?flight.origin,
                 ghost = %flight.ghost,
@@ -518,7 +538,7 @@ pub fn on_switch_end(world: &mut World, seat: GhostSeatId, end: SwitchEnd) {
         SwitchEnd::TargetQuit => "target_quit",
         SwitchEnd::DefaultFault | SwitchEnd::Fatal | SwitchEnd::WriteFailure => "fatal",
     };
-    failed(&flight.ghost, &flight.target, flight.origin, reason);
+    failed(seat, &flight.ghost, &flight.target, flight.origin, reason);
 }
 
 /// `switch_to` が由来を決めるとき: 席の印が ghost／shiori の読み直しで、席の進行中の予約が
@@ -582,6 +602,7 @@ fn advance_skins(world: &mut World, seat: GhostSeatId) {
                 if let Some(done) = take_from_seat_map::<ReloadInFlight>(world, seat) {
                     tracing::info!(
                         event = "reload_done",
+                        seat = %seat,
                         target = ?done.target,
                         origin = ?done.origin,
                         ghost = %done.ghost,
@@ -680,6 +701,7 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
                 target: TARGET_ERROR,
                 ghost = %ghost,
                 event = "reload_descript_read_failed",
+                seat = %seat,
                 file = %root.join("ghost").join("master").join("descript.txt").display(),
                 reason = ?err,
                 "ゴーストの descript.txt を読めなかった——今の名前と readme の置き場を保つ"
@@ -704,7 +726,7 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
 
 fn end_skins(world: &mut World, seat: GhostSeatId, reason: &str) {
     if let Some(flight) = take_from_seat_map::<ReloadInFlight>(world, seat) {
-        failed(&flight.ghost, &flight.target, flight.origin, reason);
+        failed(seat, &flight.ghost, &flight.target, flight.origin, reason);
     }
 }
 

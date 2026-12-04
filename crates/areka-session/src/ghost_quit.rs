@@ -1,7 +1,7 @@
 //! 終わる相: 席の kanade の運行の通知を汲む終わる相の本体と system・その登録。
 
 use areka_kanade::{KanadeNotice, KanadeStopped};
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -95,6 +95,7 @@ fn quit_without_reservation(world: &mut World, seat: GhostSeatId, stopped: Kanad
     tracing::info!(
         event = "ghost_quit",
         seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         cause = ?stopped.cause,
         "kanade の終了系列が完了した: 全ゴースト窓を閉じる"
     );
@@ -102,6 +103,8 @@ fn quit_without_reservation(world: &mut World, seat: GhostSeatId, stopped: Kanad
     if closed == 0 {
         tracing::debug!(
             event = "ghost_quit_no_windows",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "閉じる窓が既に無い（強制退避が先に走った等）——正常系として打ち切る"
         );
     }
