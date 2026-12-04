@@ -6,7 +6,7 @@ use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames,
-    forget_in_seat_map, forget_seat, put_in_seat_map,
+    forget_in_seat_map, forget_seat, put_in_seat_map, seat_ghost_name,
 };
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
@@ -254,9 +254,15 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
     let _ = crate::app_exit::close_windows_for_restart(world, seat);
+    world.insert_resource(UnseatingGhost(seat_ghost_name(world, seat).to_owned()));
     forget_seat(world, seat);
+    world.remove_resource::<UnseatingGhost>();
     session
 }
+
+/// 席を降ろす間だけ在る、降ろす席のゴーストの名前（席の消し方が動く時には席の表から引けない）。
+#[derive(Resource)]
+pub(crate) struct UnseatingGhost(pub(crate) String);
 
 /// 席の表の消し方を登録する（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {

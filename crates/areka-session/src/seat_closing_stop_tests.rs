@@ -581,3 +581,56 @@ fn a_seat_whose_background_teardown_fails_goes_back_into_the_mark() {
         "印へ戻る・降ろし中の控えを外す"
     );
 }
+
+#[test]
+fn a_seat_taken_down_mid_reload_records_the_dropped_work_with_the_same_seat_id() {
+    let mut rig = rig(vec![("A", ghost("A")), ("B", ghost("B"))]);
+    let (a, b) = boot_pair(&mut rig, "A", "B");
+    assert!(pump(&mut rig, |rig| booted(rig, "B")));
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        b,
+        crate::reload::ReloadInFlight {
+            target: areka_runtime::reload_args::ReloadTarget::Ghost,
+            origin: crate::reload::ReloadOrigin::Script,
+            ghost: String::new(),
+            stage: crate::reload::ReloadStage::Switching {
+                reserved: std::path::PathBuf::from("b"),
+            },
+        },
+    );
+
+    let (_, events) = capture(|| {
+        request_close(&mut rig.world, b, 0);
+        assert!(
+            pump(&mut rig, |rig| !seats(rig).contains(&b)),
+            "B が降りない"
+        );
+    });
+
+    let field = |name: &str, field: &str| {
+        events
+            .iter()
+            .find(|e| e.field_str("event") == Some(name))
+            .and_then(|e| e.field_str(field).map(str::to_owned))
+    };
+    let observed = (
+        field("seat_work_dropped", "kind"),
+        field("seat_work_dropped", "stage"),
+        field("seat_work_dropped", "ghost"),
+        field("seat_work_dropped", "seat") == field("seat_unseated", "seat"),
+        alive(&rig, a),
+    );
+    finish(&mut rig);
+    assert_eq!(
+        observed,
+        (
+            Some("reload".to_owned()),
+            Some("switching".to_owned()),
+            Some("B".to_owned()),
+            true,
+            true
+        ),
+        "{events:?}"
+    );
+}

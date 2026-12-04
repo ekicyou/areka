@@ -78,7 +78,7 @@
   - _Dispatch: standard — areka-session と本体の起動の手順をつなぐ結合_
   - _Requirements: 7.2, 7.7, 7.8, 7.9_
 
-- [ ] 3. 席の止まりの判定を作る
+- [x] 3. 席の止まりの判定を作る
 - [x] 3.1 終了の指示の受け付けを 1 か所で決める
   - 止まりかけの席（送った指示が 1 体かすべてか）・すべて終了の最中・アプリの終わりの最中を UI スレッドの Resource 1 つで持つ
   - 「終了」: 席の表が無ければ今と同じ `User` を 1 件／同じ席が止まりかけ・すべて終了の最中・アプリの終わりの最中なら記録して捨てる／ほかに止まりかけでない席が在れば `User`、無ければ `UserAll`／送った時点で止まりかけに数える。送り先が無ければ数えない
@@ -103,7 +103,7 @@
   - _Dispatch: standard, effort high — 止まり方と名簿の書き方の組み合わせが多い_
   - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.7, 2.6, 2.8, 3.3, 3.6, 5.4, 6.4, 7.3, 7.4, 7.5, 9.6, 12.2, 12.5_
 
-- [ ] 3.3 降りた席あての読み直しと切り替えの仕掛かりを記録してから捨てる
+- [x] 3.3 降りた席あての読み直しと切り替えの仕掛かりを記録してから捨てる
   - 切り替えの席の消し方が黙って外している席ごとの仕掛かり（台本からの読み直しの依頼の未読・進行中の読み直し・進行中の切り替え・シェル／バルーンの切り替え）を、外す前に `seat_work_dropped`（席・ゴースト・種類・段・未読の依頼の数）に残す。同じファイルの捨てた依頼の記録の形を写す
   - ゴースト名は進行中の仕掛かりが持つ値から取り、持たないときは席を忘れる前に取った値を使う（席を忘れた後は席の表から引けない）
   - 兄弟のテストで、読み直しの最中の席を降ろすと `seat_work_dropped` が `kind=reload` と段と空でない `ghost` を持ち、`seat_unseated` と同じ席の識別子で辿れる、が通る
@@ -216,3 +216,4 @@
 - `readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が `cargo test -p areka` の全体の 1 回で 1 度だけ赤（:435 `failed.is_empty()`）、単独では緑。2.4 で `boot_first_ghost` が名簿を書くようになった後なので、最終検証で再発したら揺れでなく名簿の書き込みと読み取りだけの守りの競合を疑う
 - 名簿に `withdraw` を足した（起動を断られた席を外す）。`boot_extra_strict` の断りは SHIORI を読む前（Mount の失敗）だけなので、台本が走った席は断りでなく落ち（3.2）になる。5.2 は `boot_extra_seat(.., GhostSeatOrigin::Startup)` を渡す
 - 3.2 の振り分け `on_seat_stopped`／`on_seat_lost`／`on_unwired_close` は本番から未接続。4.1 は終わる相の予約の無い止まりを `quit_without_reservation` でなく `on_seat_stopped` へ、`ghost_switch_boot::fatal` と `ghost_switch_default_fault` を `on_seat_lost` へ付け替える（テストの汲み手 `seat_closing_stop_tests::route` が手本）。ほかの席が既定へ切り替える途中は `default_elsewhere` が既定を「居ない」と見る細い競合が残る
+- 席を忘れる前のゴースト名は `ghost_seats::UnseatingGhost`（`unseat` が `forget_seat` の間だけ据える・`pub(crate)`）。6.2／6.3 は areka crate の側から読むので公開の範囲か渡し方を決める
