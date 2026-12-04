@@ -90,7 +90,7 @@
   - _Dispatch: mechanical — 起動の窓づくりの純移動と欄 1 つの追加_
   - _Requirements: 2.5, 3.3, 3.7_
 
-- [ ] 4.3 動いている席へ 1 スコープの窓を足す口と片付ける口を作る
+- [x] 4.3 動いている席へ 1 スコープの窓を足す口と片付ける口を作る
   - 足す口は、席の標準の位置の材料からそのスコープの分だけ配置の値を解き、記憶に位置があれば起動と同じ手続きで戻し、無ければ 4.1 の出発点で置いて今の書き方で 1 回書く
   - バルーンの windowposition を標準の位置の材料へ足し、位置の初期化と並べ直しが同じ値で解けるようにする
   - 片付ける口は 2 枚の窓を片付け、標準の位置の材料と動かせない指定の帳簿からそのスコープを外し、位置の記憶は消さない
@@ -276,3 +276,4 @@
 - 3.1: seriko の名指しの候補は `SerikoLoopConfig.naming_defaults: NamingDefaults { written, others }`（既定は空＝何もしない）。本番の `wire_runtime` は今 `Default::default()` を渡しており、6.4 が `DefaultSurfaces::written_candidates` と `unwritten_candidates` から埋める。
 - 3.2: seriko の `actor.rs` は 983 行・`looper.rs` は 987 行で上限に近い。以後 seriko に足すものは兄弟のファイル（`actor_scope.rs`・`looper_stage.rs`）へ。`SerikoReplace` の `keep` は今 `frame/switch.rs` が組み立てた資産のスコープから詰めている（6.6 で本物の集まりになれば付いてくる）。
 - 4.1: `ChainSeed::before` と `ChainRule` の列には、席の全窓（隠れた窓を含む・今の揃え方 `Anchored`）を渡す。足すスコープ 1 つ分の配置だけを `restore_and_judge` に渡すと列にそのスコープしか入らず「1 つ前」が狂う（4.3 で確かめる）。
+- 4.3: 足す口は `scope_add::add_scope_windows(world, seat, AddedScope) -> Result<ScopeWindows, ScopeAddError>`・片付ける口は `remove_scope_windows(world, seat, scope) -> bool`（窓の表からの掃除は spawn.rs の on_remove hook）。`restore_and_judge` には足すスコープ 1 つ分の配置だけを渡す（1 窓の束は寄せない・ほかの窓を動かさない）。「1 つ前」は `ChainSeed::before` に席の全窓を渡して解く（4.1 の注記はこれで満たした）。材料が無いときは error・既に窓があるときは warn。
