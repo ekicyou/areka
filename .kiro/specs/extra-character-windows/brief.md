@@ -83,45 +83,6 @@
   2. 3 人以上いる検体の入手（再配布の条件の明確なもの・`vendors/sample_ghost/` の決まりに従う）。
   3. `popup-menu-residue` の項目 9 のうち `char*.popupmenu.visible`（n≧2）を本 spec で引き取るか。
 
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M〜L（14〜20 タスク）。変わらず。切らない。
-- 前提の状態: 未。`emo2_boot` の結線の列で `balloon-font-file`（C4）→ `balloon-canon-residue` ∥ `shell-companion-balloon` の後。加えて、新しく起票されたバグ `char-position-save-on-exit` が同じ位置の記憶（`placement/persist.rs`・`placement/follow/drag_follow.rs`）を触る＝あちらが先に着地すれば、3 人目以降の位置の記憶も「終了で書く」の形の上に載る。
-- 崩れた前提／古くなった位置:
-  - 窓の数を 0・1 に固定する `derive_scopes`（`emo2_boot/mod.rs`）の呼び手は 2 か所＝起動の手順 1 と、シェル・バルーンの着替えの `emo2_boot/switch_assets.rs`。**後者が触るファイルに漏れていた**。
-  - `emo2_boot/mod.rs` は 883 行（起票時の 870 台から増えた）。足す分は兄弟ファイルへ出す方針のまま。
-  - `mouse-drag-events` が `input_events/drag.rs`（ドラッグの知らせ）を足した。スコープは `char_scope` から取るので、`char_scope` の `debug_assert!(scope <= 1, …)` を外せば 3 人目のドラッグも通る＝`drag.rs` 自体は触らない見込み。メニューの側の `debug_assert!`（`menu/captions.rs`）も起票時のまま。
-  - C3 で `placement/` に入ったのは `#[allow(dead_code)]` の注記の外しだけ（`config.rs`・`measure.rs`・`persist.rs`・`source.rs`・`spawn.rs` ほか）。`detect_scopes`・`char_scope_of` の形は変わらない。
-- 触るファイル（並走の照合用）:
-  - `crates/areka/src/emo2_boot/{mod.rs, switch_assets.rs, frame/attach.rs}` と兄弟
-  - `crates/areka/src/input_events/mod.rs`・`crates/areka/src/menu/captions.rs`
-  - `crates/areka/src/placement/{mod,config,source,measure,spawn,persist}.rs`
-  - `doc/ukadoc-coverage/ledger/shiori.toml`・`dist/README.txt`
-  - 共有しうる相手（増えた分）: `placement-measure-bake-once` の案 A（`placement/mod.rs`・`measure.rs`・`emo2_boot/mod.rs`）・`char-position-save-on-exit`（`placement/persist.rs`）。
-- 議題（答えで作業が変わるものだけ）: 起票時の 3 つのまま。
-- 見つけた穴: 触るファイルの一覧に `emo2_boot/switch_assets.rs` が無かった（上）。
-
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - `char-position-save-on-exit` が着地した（10-08）。位置の記憶は「並べ終えた時点で、記憶に無い窓の位置を書く」形になった（`crates/areka/src/placement/persist.rs`・642 行）。書く関数はスコープの番号を引数に取るので、3 人目以降もそのまま載る見込み。
-  - 窓の数を 0・1 に固定する `derive_scopes`（`crates/areka/src/emo2_boot/mod.rs`）と呼び手 2 か所（起動・`emo2_boot/switch_assets.rs`）、2 人までを前提にした検査 2 か所（`input_events/mod.rs` の `char_scope`・`menu/captions.rs`）は起票のまま。
-  - 3 人いる検体が手に入った: `vendors/sample_ghost/emily4.nar`（`char2.name,Emilio`・`char2.seriko.defaultsurface,200`。CC BY-NC 4.0 なので配布物には入れない）。検体の登記は `emily-ghost-verification` が行う＝議題 2 はそちらの着地で解ける。
-- 触るファイル: `crates/areka/src/emo2_boot/{mod.rs, switch_assets.rs, assets.rs, frame/attach.rs}` と兄弟・`input_events/mod.rs`（571）・`menu/captions.rs`（302）・`placement/{mod,config,source,measure,spawn,persist}.rs`・台帳 `shiori.toml`・`dist/README.txt` の「3 人目からの窓は出ません」の行。
-- 規模: 14〜20 タスク（変わらず）。
-- 先に要るもの: 働きの上では無し（検体は `emily-ghost-verification` の登記の後だと楽）。ファイルの重なりは次のとおり。
-  - `balloon-canon-residue`（`frame/attach.rs`・`placement/config.rs`）・`balloon-font-file`（`frame/attach.rs`）。
-  - `mcp-reload`（`emo2_boot/mod.rs`）・`placement-measure-bake-once`（`emo2_boot/mod.rs`・`placement/{mod,measure}.rs`）・`dpi-realign-remembered-chain`（`placement/`・着手の前に照合）。
-  - `popup-menu-residue`（`menu/captions.rs`）・`shell-companion-balloon`（`switch_assets.rs`・向こうが「一度に替える」を選んだ場合だけ）。
-- 優先度の区分: C（ukadoc の `\p[2]` 以降の拾い残し。えみりは 3 人なので、`emily-ghost-verification` の結果しだいで開発者の依頼の続きになりうる）。
-- 要件定義のモデル: Fable（窓の数の導き方を、起動・配置・入力・メニューの 4 か所で揃える）。
-- 分割の案: なし（20 を超えそうなら、起票のとおりメニューの n≧2 を `popup-menu-residue` へ戻す）。
-- 見つけた穴・古くなった記述:
-  - 触るファイルの一覧に `emo2_boot/assets.rs` が無かった。最初に出す面の番号を「スコープ 0 なら 0・それ以外は 10」の決め打ちで決めている所で、descript の `char*.seriko.defaultsurface`（`sakura.`・`kero.` も）はどこも読んでいない。同じ 10 の決め打ちは `placement/measure.rs` にも在る。
-  - `emo2_boot/mod.rs` は 912 行・`placement/mod.rs` は 902 行＝足す分は兄弟ファイルへ出す。
-
 ## 申し送り（2026-10-17・`areka-P0-move-canon` の要件ディスカッションから）
 
 - `move-canon` の `\![move]`（動かす窓・基準のスコープの番号）と、`\![execute,resetwindowpos]`／メニューの「シェル位置初期化」の並べ直しは、スコープ 0・1 の窓で確かめる。3 人目以降の窓を足すときは、その窓も動かす・基準にする・並べ直すことを本 spec の要件に入れて確かめる。
@@ -139,16 +100,6 @@
 - 3 人目からの窓が無い今は、`\p[2]` の後の文字が文字の層で「装着先（予約スロット）が未解決」の actor として溜まるだけで捨てられない（`crates/areka-emo-text/src/actor_present.rs` の warn!「状態を蓄積し描画をスキップして次フレームで再試行する」）。えみりの実機の走行で 1 件ずつ出た（`.kiro/specs/completed/areka-P0-emily-ghost-verification/verification.md` の崩れた所 2）。
 - 長く動かしたときに増え続けるかはまだ測っていない。3 人目の窓を出せば溜まらなくなるので本 spec の持ち場だが、窓を出す前に「装着先が無い scope の文字は捨てる」で止めるかを、要件の段で決める。
 - 起票の理由: 確かめるのに長い実機の走行が要る（完了時の棚卸の起票の条件 4）。
-
-## 2026-10-18 棚卸㉗の再測定（main 2d86dbff）
-- 前提の変化: 10-18 の 2 つの申し送りの後、触るファイルのソースは変わっていない。
-- 棚卸㉗の振り分け: 最初に出す面の決め打ち（棚卸㉓の「見つけた穴」・descript の `sakura.`・`kero.`・`char*.seriko.defaultsurface` を読まない）は、新しい spec `descript-window-keys`（v0.1.0）が持つ。そちらが 3 つの鍵を読み、起動・切り替え・リロードの最初の面と大きさの測り（`crates/areka/src/emo2_boot/assets.rs`・`placement/measure.rs`）を直す。この spec は、3 人目からの窓を作るときに、その値をスコープ 2 以降へ使うだけになる（えみりの `char2.seriko.defaultsurface,200`）。
-- 触るファイル: 棚卸㉓のまま。`emo2_boot/assets.rs`・`placement/measure.rs` は、`descript-window-keys` の後なら決め打ちの書き換えが要らない。
-- 規模: 14〜20 タスクのまま（最初の面の分は向こうへ）。
-- 重なり（足す分）: `descript-window-keys`（同じ 2 ファイル）。
-- 版: いつかのまま。
-- 優先度の区分: C のまま。要件定義のモデル: Fable のまま。
-- 古くなった記述: 棚卸㉓の「触るファイルの一覧に `emo2_boot/assets.rs` が無かった（最初の面）」は `descript-window-keys` へ移った。
 
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: 新しい `shell-multi-compose`（ノベルゲーム基盤の段）が、1 つの舞台の窓に 3 体以上の役者のシェルを重ねる。「窓の数の導き方を 1 か所にする」と同じ根なので、どちらが 3 人目からの土台を持つかを、先に着手する方の要件の段で決める（`doc/ideas/novel-platform.md`）。
 
@@ -190,3 +141,13 @@
 4. descript に `char{n}` の無い scope を名指す台本（えみりの `\p3\s[-1]`＝`char3` は無い）をどう扱うか。窓を作らず読み捨てるか、名指された時点で窓を作るか（ukadoc の `\p[ID番号]` と SSP の振る舞いを測ってから）。
 5. 窓が無い scope への面の指令を、0.1 秒ごとの ERROR で残し続けるか（窓を出せば今の件は消えるが、議題 4 で読み捨てを選ぶなら記録の水準と回数を決める）。
 6. `check_script` に、窓の無い scope を名指す台本への知らせを足すか（議題 4 の答えしだい）。
+
+## 2026-12-04 棚卸㊾の再測定（main 0a2e1536）
+- 前提の変化: `multi-ghost-runtime` が着地した（PR#552）。窓は席ごとの集まりになった＝窓の正本は席の entity の `GhostWindows`（引き口は `crates/areka-placement/src/seat_windows.rs` 257 行・新）、窓を作るのは `commit_ghost_windows(world, prepared, seat)`、入力は窓から席を引く（`crates/areka-input/src/seat_route.rs` 140 行・新）、位置の記憶と結線は `GhostSeatMap`。3 人目の窓はこの形に scope を足して載せる。窓の数を 0・1 に固定する所は変わらない（`crates/areka-runtime/src/lib.rs` 326 行の `derive_scopes`・呼び手は同じファイルの 461 行と `switch_assets.rs` の 182 行・`crates/areka-placement/src/config.rs` 151 行の `detect_scopes`・`debug_assert!(scope <= 1)` は `crates/areka-input/src/lib.rs` 390 行と `crates/areka/src/menu/captions.rs` 130 行）。最初の面は完了 `descript-window-keys` が descript の `*.seriko.defaultsurface` を読む形にした＝この spec はスコープ 2 以降へ使うだけ（えみりの `char2.seriko.defaultsurface,200`）。
+- 触るファイル: `crates/areka-runtime/src/{lib 702, switch_assets 276, target_map 193（`window_scope` の上限とそろえる）}.rs`・`crates/areka-placement/src/config.rs` 711（`persist.rs` 679・`measure.rs` 505・`source.rs` 300 は scope の番号で引くので確かめて要れば）・`crates/areka-input/src/lib.rs` 588・`crates/areka/src/menu/captions.rs` 352・期待を直すテスト（`areka-placement` の `placement_char_clamp_tests.rs`・`config.rs` の中・`config_limit_tests.rs`・`reseed_tests.rs`、`areka-input` の `char_clamp_tests.rs`、本体の `menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`）・議題 6 を採るなら本体の `mcp/check_script_judge.rs` 153・台帳 `shiori.toml`・`assets.toml`・`sakura-script.toml` の行・`dist/README.txt` 396 行・`doc/COMPAT_ARCHITECTURE.md` §8 の【上書き】の行。MCP の `dump_surface`・`dump_balloon` の scope の判定は表示層の事実から引く（`judge_balloon`）ので触らない見込み。
+- 規模: 14〜20 タスクのまま（`move-canon` の申し送りの 3 人目の移動・並べ直しと、議題 4〜6 を含む）。
+- 先に要るもの: 働きの上では無い（`multi-ghost-runtime` は着地）。ファイルの重なり: `background-result-tick-wake`（`crates/areka-runtime/src/switch_assets.rs`＝こちらは 182 行の `derive_scopes` の呼び手、あちらは 146〜153 行の送り）・`windows-rs-migration`（全部・こちらが先に着地する）・`windows-rs-boundary-prep`（`areka-runtime` に `Send`／`Sync` を明示するとき `lib.rs` に当たりうる＝あちらの触る所を着手の前に突き合わせる）。`multi-ghost-closing` とは、あちらが `areka-input` の `lib.rs`（`send_close_request`）を変えなければ 0。`ghost-call`・`mcp-ssp-catch-up`・`tick-gate-adoption` とは 0（`dist/README.txt` と台帳は別々の行）。
+- 優先度の区分: A（開発者が v0.2.0 へ移した＝PR#548・ヘッダの区分 A）。
+- 要件定義のモデル: Opus（棚卸㉓〜12-04 は Fable）。「起動・配置・入力・メニューの 4 か所で窓の数をそろえる」は触るクレートの数の話で、Fable の基準に当たらない（placement の答えを runtime へ渡すのは今のクレートの向きのまま・席ごとの窓の形は `multi-ghost-runtime` の前例）。議題 4 で「名指された時点で窓を作る」を選ぶと、台本の再生の途中で窓を立てる新しい骨組みになりうる＝要件の段の前に SSP の MCP で測り、作る側に決まったら設計で測り直す。
+- 分割の案: 切らない。起票の逃げ道「20 を超えたらメニューの n≧2 を `popup-menu-residue` へ戻す」は、向こうが完了したので使えない。
+- 見つけた穴・古くなった記述: Current State・起票の節の `crates/areka/src/{emo2_boot,placement,input_events}` のパスは古い（今の場所は上の 12-04 の節）。10-18 の申し送りの `input_events_char_clamp_tests.rs` は `crates/areka-input/src/char_clamp_tests.rs` に在る（12-04 の節の「見当たらない」の答え）。Upstream/Downstream の `popup-menu-residue` は完了済み。

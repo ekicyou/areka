@@ -65,22 +65,16 @@
 - 意味論は ukadoc から。ukadoc で読めない順（ほぼ同時の「終了」・OS のシャットダウンでの順）は、議題の前に SSP の MCP で測る。
 - **優先度**: 区分 A（`multi-ghost-runtime` から引き継ぐ）・v0.2.0。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- **触るファイル**: `crates/areka-session/src/{app_exit 331, session_end 192, ghost_quit 123, smoke_exit 66, write_failure 247, hooks 118, lib 92, boot_resolve 774, session_mark 123, alert 541（名前の表だけ）}.rs` と ① が `ghost_switch.rs` から割った切り替えの部分・`crates/areka-placement/src/spawn.rs`（`quit_app` を呼ぶ所）・kanade の `crates/areka-kanade/src/{msg 610, actor 873, schedule/mod 687, schedule/close 543, schedule/types 407}.rs` と `schedule/events.rs` 941 の兄弟の新しいファイル・sylphya の `crates/areka-sylphya/src/persist/mod.rs` 324・本体の `crates/areka/src/{main.rs, menu/mod.rs}`・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **ほかの spec とのファイルの重なり**（次のウェーブの組み立て用・コードを読んで確かめた）:
-  - `instant-to-interrupt-ticks`: `session_end.rs`（`Instant::now`）・`ghost_switch.rs`（① が割った後でも切り替えの部分が当たる見込み）・本体の `main.rs`。`boot_resolve.rs` は重ならない（`Instant` を読まない）。`exit_wait.rs` はこの spec が触らない。
-  - `shiori4-host-requests`: kanade の `msg.rs`（`CloseReason`）・`schedule/mod.rs`（閉じの入力の振り分け）・`actor.rs`（`KanadeMsg` から `Input` への移し）。`schedule/close.rs`・`events.rs` はあちらが触らない。`areka-ghost` の `runtime.rs` はこの spec が触らない。
-  - `bottom-row-text-clip`: 0（Esc は `areka-input` の `hooks` の口を通るだけで、`areka-input` の `balloon.rs` はこの spec が触らない）。
-  - `multi-ghost-runtime`: 直列（働きの待ち）。
-  - `ghost-call`: 本体の `menu/mod.rs`（「終了」と「すべて終了」の項目）。あちらはこの spec を待つ。
-  - `windows-rs-boundary-prep`: 本体の `main.rs`（あちらは 86 行の 1 行）。`windows-rs-migration`: 全部。
-  - `shiori4-com-retire`・`background-result-tick-wake`・`element-clipping-option`・`seriko-trigger-lottery-gaps`・`balloon-webp-names`: 0。
-- **規模**: 10〜14 タスク（止まる流れの分け 2・kanade の `OnCloseAll` と `CloseReason` 2・最後の 1 体の決めと全員の握手 2・OS のシャットダウンの持ち時間 1・席ごとの切り替え 1〜2・記憶と印の並び 2・`OnBoot` の Reference6・7 のゴーストごとの出し分け 1・メニューの出し分け 1・文書 0〜1）。
-- **先に要るもの**: ① `multi-ghost-runtime`（未完了・働きの上で待つ）。
-- **席**: 依存の席・emo-text の席は使わない。
-- **優先度の区分**: A（`multi-ghost-runtime` から引き継ぐ・開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。版は v0.2.0。
-- **要件定義のモデル**: Fable＝順の約束を新しく設計する（`OnCloseAll` → 各ゴーストの `OnClose` → 全員の終わりの握手を待ってアプリを終える・ほぼ同時の 2 つの「終了」のどちらが最後かを決める・OS のシャットダウンの持ち時間の中で N 体を止める）。
-- **議題の候補**: ⑴ ほぼ同時の「終了」の決め方（指示を受けた順か、握手が終わった順か）。⑵ OS のシャットダウンの持ち時間に間に合わないゴーストの扱い（印を残す・ログに残す）。⑶ メニューの「終了」と「すべて終了」の出し分け（1 体のときは「終了」だけで `OnCloseAll`）。⑷ 記憶の並びの形と、次の起動で並びを戻すか（前回の並びの復元）。⑸ 1 体の切り替えが失敗したとき、そのゴーストの席だけを既定へ戻すか。
+## 2026-12-04 棚卸㊾の再測定（main 0a2e1536）
+- **前提の変化**: ① `multi-ghost-runtime` が着地した（PR#552）。この spec が乗る形は揃った＝席の表（`crates/areka-session/src/ghost_seats.rs`・席の識別子は切り替えで保つ）・席ごとの kanade の知らせの受け口（`GhostSession` の `notices`）・席ごとの切り替えの口（`request_ghost_switch(world, seat, …)`・`switch_in_flight(world, seat)`）。終わりの道も一部が決まった＝`ghost_seats_shutdown.rs`（116 行・新）が「終わりを起こした席（`QuitSeat`）→ 残りを起きた順」に降ろし、OS のセッションの終了では 1 つの期限を順に渡す。同じ巡に届いた止まりは席を起きた順に捌き、最初の 1 件だけがアプリを終える（`ghost_quit.rs`）。残る仕事は、1 体だけを止める道・`OnCloseAll`・全員の `OnClose` の挨拶を待つこと・2 体以上の間の切り替えの断り（`ghost_switch_entry.rs` 128 行の `MultipleSeats`）を外すこと・記憶の並び。
+- **触るファイル**: `crates/areka-session/src/{app_exit 367, session_end 198, ghost_quit 147, ghost_seats 269, ghost_seats_shutdown 116, ghost_switch_entry 333, ghost_switch_notice 225（217 行で起動中の印を書く）, smoke_exit 66, write_failure 247, hooks 121, lib 124, boot_resolve 784, session_mark 123, alert 541（名前の表だけ）}.rs`・kanade の `crates/areka-kanade/src/{msg 623, actor 885, schedule/mod 738, schedule/close 543, schedule/types 419}.rs` と `schedule/events.rs` 946 の兄弟の新しいファイル・`CloseReason` の形を変えるなら `crates/areka-ghost/tests/ghost/{common, spine_e2e_test_s4_close_handshake, spine_e2e_test_s5_close_deadline}.rs`・sylphya の `crates/areka-sylphya/src/persist/mod.rs` 324・本体の `crates/areka/src/{main.rs 645（280 行の CloseReason）, menu/mod.rs 447（408〜432 行の「終了」）, install/order_seat.rs}`・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- **規模**: 11〜15 タスク（下の申し送りの「席を持たない注文の宛先」を 1 足した。席ごとの切り替えは断りを外して確かめるだけ）。
+- **先に要るもの**: 働きの上では無い（① は着地）。ファイルの重なり: `ghost-call`（直列・本体の `menu/mod.rs`・`ghost_seats.rs`・`ghost_switch_notice.rs`・`ghost_quit.rs`）・`mcp-ssp-catch-up`（kanade の `msg.rs`・`actor.rs`＝あちらが `StatusQuery` の返事を変えると当たる）・`windows-rs-boundary-prep` と `tick-gate-adoption`（本体の `main.rs`）・`windows-rs-migration`（全部）。`background-result-tick-wake` とは、この spec が本体の `install/desk.rs`・`update/desk.rs` に触らなければ 0（席なしの保留を `install/desk.rs` の `send_held` で直す・止まる席の更新を `update/desk.rs` で捨てる、を選ぶと重なる＝`ghost_seats.rs` の `app_scope_seat` と `install/order_seat.rs` で閉じる形を推す）。`extra-character-windows` とは、この spec が `areka-input` の `lib.rs`（`send_close_request`）を変えなければ 0。
+- **優先度の区分**: A（① から引き継ぐ・開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。版は v0.2.0。
+- **要件定義のモデル**: Opus（棚卸㊼は Fable）。降ろす順・OS の終了の期限の渡し方・席ごとの知らせの受け口・同じ巡の止まりの捌き方（席を起きた順・最初の 1 件）は ① が決めて前例になった。残る「最後の 1 体」の判定は UI のスレッドで席の表を数えるだけで、新しいスレッドや待ちの仕組みは要らない。`OnCloseAll` → `OnClose` の順は ukadoc、ほかのゴーストへ何を送るかは SSP の MCP で測る（1 体へ `\-` を送るとそのゴーストだけが止まることは ① の要件の 11 で測り済み）。
+- **分割の案**: 切らない。
+- **議題の候補**（棚卸㊼から・まだ開いている）: ⑴ ほぼ同時の「終了」の決め方（指示を受けた順か、握手が終わった順か）。⑵ OS のシャットダウンの持ち時間に間に合わないゴーストの扱い（印を残す・ログに残す）。⑶ メニューの「終了」と「すべて終了」の出し分け（1 体のときは「終了」だけで `OnCloseAll`）。⑷ 記憶の並びの形と、前回の並びの復元。⑸ 1 体の切り替えが失敗したとき、その席だけを既定へ戻すか。⑹ 止まる席で走っている更新・インストール・読み直しの扱い（今の終わりの待ち `exit_wait.rs` はアプリに 1 つで、席が降りたときの始末はインストールの `install_event_seat_gone` だけ）。
+- **見つけた穴・古くなった記述**: Current State の「`KanadeNoticeRx`（1 本）」は席ごとの受け口になった。「`ghost_switch.rs` 970・620 行で書く」は割られ、起動中の印を書くのは `ghost_switch_notice.rs` の 217 行。「`areka-placement` の `spawn.rs`（`quit_app` を呼ぶ所）」は今は 35 行の説明だけで呼んでいない＝触らない。Adjacent の `shiori4-host-requests`・`instant-to-interrupt-ticks` は着地済み。
 
 ## `multi-ghost-runtime` からの申し送り
 
