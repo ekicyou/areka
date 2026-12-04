@@ -182,7 +182,12 @@ pub fn spawn_windows(rig: &mut SwitchRig, dpi: u16) -> GhostWindows {
     world.insert_resource(MonitorSnapshot {
         work_areas: vec![WORK_AREA],
     });
-    let windows = spawn_ghost_windows(world, &prepared.placements, &prepared.titles);
+    let windows = spawn_ghost_windows(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &prepared.placements,
+        &prepared.titles,
+    );
     let mut raw = 0x100usize;
     for scope in windows.scopes() {
         for window in [windows.char_window(scope), windows.balloon_window(scope)] {

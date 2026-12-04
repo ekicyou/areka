@@ -252,20 +252,24 @@ pub(super) fn boot_into(
         // 成立しなかった理由は起動の結線が記録済み。
         return failed("boot", String::new());
     };
-    commit_ghost_windows(world, prepared);
     let current = CurrentGhost {
         cfg,
         ghost,
         balloon,
     };
-    match only_seat(world) {
+    let seat = match only_seat(world) {
         Some(seat) => {
-            crate::ghost_session::ghost_seats::reseat_session(world, seat, session, current.clone())
+            crate::ghost_session::ghost_seats::reseat_session(
+                world,
+                seat,
+                session,
+                current.clone(),
+            );
+            seat
         }
-        None => {
-            seat_session(world, session, current.clone(), GhostSeatOrigin::Startup);
-        }
-    }
+        None => seat_session(world, session, current.clone(), GhostSeatOrigin::Startup),
+    };
+    commit_ghost_windows(world, prepared, seat);
     if let Some(mut ctx) = world.get_resource_mut::<BootContext>() {
         ctx.current = current;
     }

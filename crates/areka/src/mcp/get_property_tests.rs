@@ -209,6 +209,7 @@ mod scope_rect {
             })));
         let gw = spawn_ghost_windows(
             &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &[placement(0), placement(1)],
             &GhostTitles::from_scope_titles([(0, "s".to_string()), (1, "k".to_string())]),
         );

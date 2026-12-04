@@ -268,6 +268,7 @@ pub fn chain3_world() -> (World, GhostWindows) {
     let mut world = World::new();
     let gw = spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles((0..3).map(|scope| (scope, format!("s{scope}")))),
     );

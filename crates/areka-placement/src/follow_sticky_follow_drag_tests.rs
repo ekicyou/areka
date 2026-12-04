@@ -494,7 +494,12 @@ fn drag_end_of_a_group_writes_memory_once() {
         })
         .collect();
     let titles = GhostTitles::from_scope_titles((0..4).map(|s| (s, format!("s{s}"))));
-    let windows = spawn_ghost_windows(&mut world, &placements, &titles);
+    let windows = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles,
+    );
     let chars: Vec<Entity> = (0..4)
         .map(|s| {
             let char = windows.char_window(s).expect("キャラ窓が spawn される");

@@ -7,8 +7,16 @@ use super::*;
 #[test]
 fn despawn_app_windows_hits_ghost_windows_only() {
     let mut world = World::new();
-    let ghost = world.spawn(GhostWindowMarker).id();
-    let ghost2 = world.spawn(GhostWindowMarker).id();
+    let ghost = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
+    let ghost2 = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
     let plain_window = world.spawn(wintf::ecs::Window::default()).id();
     let other = world.spawn_empty().id();
 
@@ -83,16 +91,33 @@ fn despawn_app_windows_skips_cascade_despawned_target_without_warning() {
     /// 戻り値は `(world, root, mid, leaf, later)`。
     fn probe() -> (World, Entity, Entity, Entity, Entity) {
         let mut world = World::new();
-        let root = world.spawn(GhostWindowMarker).id();
-        let mid = world.spawn(GhostWindowMarker).id();
-        let leaf = world.spawn(GhostWindowMarker).id();
+        let root = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
+        let mid = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
+        let leaf = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
         world.entity_mut(root).add_children(&[mid]);
         world.entity_mut(mid).add_children(&[leaf]);
         // `later` は連鎖 3 体より後に生まれる archetype（キャラ窓の印を併せ持つゴースト窓）に置き、
         // 処理順で `mid` より後になるようにする（素の `GhostWindowMarker` だと最初の archetype
         // に入り先頭で処理され、「打ち切りは後続を止めない」の主張が空虚になる）。
         let later = world
-            .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+            .spawn((
+                GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+                CharWindowMarker { scope: 0 },
+            ))
             .id();
         (world, root, mid, leaf, later)
     }
@@ -200,7 +225,12 @@ fn ghost_os_close_sends_close_request_with_the_window_scope() {
     world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_hit)));
     world.insert_non_send(AppExit::new());
     let window = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 1 },
+        ))
         .id();
 
     on_ghost_os_close(&mut world, window);
@@ -227,7 +257,12 @@ fn ghost_os_close_sends_close_request_with_the_window_scope() {
     let mut bare = World::new();
     bare.insert_non_send(AppExit::new());
     let window = bare
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 1 },
+        ))
         .id();
     on_ghost_os_close(&mut bare, window);
     assert!(bare.get_entity(window).is_err(), "未結線では窓を閉じる");
@@ -376,7 +411,9 @@ fn close_windows_for_restart_closes_all_windows_without_requesting_exit() {
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     for _ in 0..3 {
-        world.spawn(GhostWindowMarker);
+        world.spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        });
     }
     let other = world.spawn_empty().id();
 
@@ -439,6 +476,7 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
     world.insert_non_send(AppExit::new());
     spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
@@ -478,6 +516,7 @@ fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
     world.insert_non_send(AppExit::new());
     let windows = spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
@@ -544,7 +583,14 @@ fn attach_os_close_request_puts_both_receivers_on_ghost_windows() {
     let handle = || WindowHandle {
         hwnd: HWND(0x5e55 as *mut _),
     };
-    let ghost = world.spawn((GhostWindowMarker, handle())).id();
+    let ghost = world
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            handle(),
+        ))
+        .id();
     let plain = world.spawn(handle()).id();
     world
         .run_system_once(attach_os_close_request)

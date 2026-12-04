@@ -42,10 +42,20 @@ fn has_receiver(world: &World, e: bevy_ecs::entity::Entity) -> bool {
 fn receivers_go_on_ghost_windows_only_and_again_on_reopened_ones() {
     let mut world = World::new();
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let balloon = world
-        .spawn((GhostWindowMarker, BalloonWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            BalloonWindowMarker { scope: 0 },
+        ))
         .id();
     let plain = world.spawn(wintf::ecs::Window::default()).id();
     attach_file_drop_receivers(&mut world);
@@ -56,10 +66,20 @@ fn receivers_go_on_ghost_windows_only_and_again_on_reopened_ones() {
     );
 
     let chara2 = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let balloon2 = world
-        .spawn((GhostWindowMarker, BalloonWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            BalloonWindowMarker { scope: 0 },
+        ))
         .id();
     attach_file_drop_receivers(&mut world);
     assert_eq!(
@@ -81,7 +101,12 @@ fn empty_drop_writes_one_reception_line_and_nothing_else() {
         GhostSession::for_test(Some(tx), dir.path().to_path_buf()),
     );
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
 
     let ((), events) = capture(|| on_ghost_files_dropped(&mut world, chara, Vec::new()));
@@ -118,7 +143,11 @@ fn window_without_marker_warns_once_and_does_nothing() {
         &mut world,
         GhostSession::for_test(Some(tx), dir.path().to_path_buf()),
     );
-    let plain = world.spawn(GhostWindowMarker).id();
+    let plain = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
 
     let ((), events) = capture(|| {
         on_ghost_files_dropped(&mut world, plain, vec![dir.path().join("a.txt")]);
@@ -149,7 +178,12 @@ fn installable_archive_becomes_one_window_drop_order() {
         .write_to(&nar)
         .expect("書庫を置ける");
     let balloon = world
-        .spawn((GhostWindowMarker, BalloonWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            BalloonWindowMarker { scope: 1 },
+        ))
         .id();
 
     let ((), events) = capture(|| on_ghost_files_dropped(&mut world, balloon, vec![nar.clone()]));
@@ -236,7 +270,12 @@ fn drop_on_balloon_window_carries_its_scope() {
     let dir = TempPath::new("file-drop-scope");
     let (mut world, rx) = world_with_ghost(dir.path());
     let balloon = world
-        .spawn((GhostWindowMarker, BalloonWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            BalloonWindowMarker { scope: 1 },
+        ))
         .id();
     let a = put_file(dir.path(), "a.txt");
 
@@ -256,7 +295,12 @@ fn mixed_drop_sends_files_then_dirs_then_one_order() {
     let dir = TempPath::new("file-drop-mixed");
     let (mut world, rx) = world_with_ghost(dir.path());
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let png = put_file(dir.path(), "a.png");
     let d1 = put_dir(dir.path(), "d1");
@@ -342,7 +386,12 @@ fn no_kanade_warns_once_per_event_and_still_hands_the_order() {
     let dir = TempPath::new("file-drop-no-kanade");
     let mut world = world_with_desk();
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let paths = vec![
         put_file(dir.path(), "a.txt"),
@@ -376,7 +425,12 @@ fn stopped_kanade_warns_send_failed_once_per_event() {
     let (mut world, rx) = world_with_ghost(dir.path());
     drop(rx);
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let paths = vec![
         put_file(dir.path(), "a.txt"),
@@ -402,7 +456,12 @@ fn missing_archive_is_recorded_and_goes_to_file_drop2() {
     let dir = TempPath::new("file-drop-missing");
     let (mut world, rx) = world_with_ghost(dir.path());
     let chara = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
     let missing = dir.path().join("x.nar");
 

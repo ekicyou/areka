@@ -65,7 +65,7 @@ fn rejudge_world(
         placement_sized(0, own, pt(-872, 0), own_limit, CSZ, BSZ),
         placement_sized(1, partner, pt(-872, 0), false, CSZ, BSZ),
     ];
-    let gw = spawn_ghost_windows(&mut world, &ps, &titles);
+    let gw = spawn_ghost_windows(&mut world, crate::seat::GhostSeatId::FIRST, &ps, &titles);
     let (c0, b0, c1, b1) = (
         gw.char_window(0).expect("キャラ窓"),
         gw.balloon_window(0).expect("バルーン窓"),

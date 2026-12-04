@@ -78,7 +78,12 @@ fn booted_with(restored: &[(PersistKey, String)]) -> (World, GhostWindows) {
     };
     let placements = apply_restored_placements(prepared.placements, restored, &snapshot);
     world.insert_resource(snapshot);
-    let windows = spawn_ghost_windows(&mut world, &placements, &prepared.titles);
+    let windows = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &prepared.titles,
+    );
     give_fake_handles(&mut world, &windows);
     // `WindowHandle` の付与の hook が偽 HWND の DPI を遅延で書くので、流してから置く。
     world.flush();

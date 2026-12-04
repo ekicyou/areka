@@ -48,6 +48,7 @@ fn world() -> World {
     };
     let gw = spawn_ghost_windows(
         &mut world,
+        crate::seat::GhostSeatId::FIRST,
         &[placement],
         &GhostTitles::from_scope_titles([(0, "a".to_string())]),
     );

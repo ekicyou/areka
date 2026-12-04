@@ -60,7 +60,12 @@ pub(crate) fn spawn_scopes(world: &mut World, scopes: &[usize]) {
             .map(|s| (*s, format!("scope-{s}")))
             .collect::<Vec<_>>(),
     );
-    spawn_ghost_windows(world, &placements, &titles);
+    spawn_ghost_windows(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles,
+    );
 }
 
 /// World に載っている `GhostWindows` の写し（テストが entity を引くための読み口）。

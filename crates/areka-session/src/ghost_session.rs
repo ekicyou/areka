@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
 use areka_parsers::package::GhostNames;
+use areka_placement::seat::GhostSeatId;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
@@ -94,7 +95,7 @@ pub fn register_systems(
 /// 起動窓の準備が descript から**1 度だけ**読み取った値のうち、呼び手（`main`）が下流へ
 /// 配るもの。
 ///
-/// どれも `wire_runtime` へ渡る搬送値で、[`open_ghost_windows`] 自身は解釈しない。1 つの型に
+/// どれも `wire_runtime` へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
 /// まとめるのは、同じ 1 度の読取から来た出所を型で示すため（別々に読み直すと、配置と重なりが
 /// 違う宣言を見うる）。
 #[derive(Clone)]
@@ -139,42 +140,14 @@ pub enum OpenWindowsError {
     TaskPoolMissing,
 }
 
-/// 窓を作る側: 準備（[`prepare_ghost_windows`]）と投函（[`commit_ghost_windows`]）を続けて呼ぶ
-/// （初回起動の `main` の入口）。
-///
-/// - 作業プール（[`WintfTaskPool`]）が無ければ配置の準備に入らず `error!(event = "task_pool_missing")`
-///   の上で [`OpenWindowsError::TaskPoolMissing`]（`EcsWorld::spawn` のように黙って何もしない形は
-///   取らない）。
-/// - 成功時: 窓は既存 ECS コマンド経路（作業プールの async タスク → `CommandSender` → Input
-///   スケジュールで World 適用）で組み立てる。smoke の自動終了はここでは仕掛けない（呼び手の
-///   `fn main` が 1 度目の成功の直後に 1 度だけ仕掛ける）。
-/// - 失敗時: [`areka_placement::PlacementError`] を包んで返す。呼び手（`main`）が「起動窓を
-///   開けない」を告知して終了コード 1 で終える（窓を開かずに居座らない）。
-///
-/// 準備は同期実行し、I/O はそこで完結・Send な値のみを ECS コマンドへ運ぶ。呼び出しスレッドは
-/// `WinApp` 構築済みの MTA UI スレッド＝COM 初期化済み（measure の WIC 前提を満たす）。
-///
-/// 戻り値は準備が descript から**1 度だけ**読んだ値の組（[`StartupDescriptValues`]）。作者基準
-/// DPI は採寸の k₀ と、呼び手経由で `wire_runtime`→`attach_target` の双方へ配られ、shell の
-/// `seriko.zorder` は同じ経路で重なりの台帳へ、採寸に使った既定の面は起動の資産の組み立てへ配られる。
-pub fn open_ghost_windows(
-    world: &mut World,
-    cfg: &ConfigInputs,
-) -> Result<StartupDescriptValues, OpenWindowsError> {
-    let prepared = prepare_ghost_windows(world, cfg)?;
-    let descript = prepared.descript.clone();
-    commit_ghost_windows(world, prepared);
-    Ok(descript)
-}
-
 /// 準備を終えた窓: 準備が descript から 1 度だけ読んだ値と、窓を作る閉包（まだ作業プールへ
 /// 渡していない）。投函（[`commit_ghost_windows`]）するまで窓は 1 枚も生えない。
 #[must_use = "準備した窓は投函しないと生えない（commit_ghost_windows へ渡す）"]
 pub struct PreparedWindows {
     /// 準備が descript から 1 度だけ読んだ値（ゴーストごとの結線へ渡す）。
     pub descript: StartupDescriptValues,
-    /// 窓の生成と受け口の装着を行う閉包（`Input` 段で World に適用される）。
-    pub spawn: BoxedCommand,
+    /// 窓の生成と受け口の装着を行う閉包（投函で席を受け、`Input` 段で World に適用される）。
+    pub spawn: Box<dyn FnOnce(&mut World, GhostSeatId) + Send>,
 }
 
 /// 窓の準備（同期）: 作業プールの有無 → 配置の準備 → 監視の 2 源 → 復元 → 窓を作る閉包を組む。
@@ -253,7 +226,7 @@ pub fn prepare_ghost_windows(
     };
     let epoch = epoch_of(world);
     let ghost_root = cfg.ghost_root.clone();
-    let spawn: BoxedCommand = Box::new(move |world: &mut World| {
+    let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {
         if epoch_of(world) != epoch {
             tracing::debug!(
                 event = "ghost_windows_stale",
@@ -265,7 +238,8 @@ pub fn prepare_ghost_windows(
         // 2 源は同時に挿す（片方だけ古い運転を作らない）。
         world.insert_resource(sources.snapshot);
         world.insert_resource(sources.dpi_table);
-        let windows = areka_placement::spawn::spawn_ghost_windows(world, &placements, &titles);
+        let windows =
+            areka_placement::spawn::spawn_ghost_windows(world, seat, &placements, &titles);
         // 寄せた起動の印は窓の一式ごとに上書きで据える（切り替えで古い値を残さない）。
         world.insert_resource(areka_placement::persist::RestoredPositionsClamped(
             restored_clamped,
@@ -321,11 +295,11 @@ pub fn prepare_ghost_windows(
     })
 }
 
-/// 窓の投函: 準備した閉包を作業プールへ渡す。窓は次の `Input` 段で生える。
+/// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
 ///
 /// 作業プールが無ければ（準備の後に外された＝配線の誤り）閉包を捨てた上で
 /// `error!(event = "task_pool_missing")` を残す。
-pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows) {
+pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: GhostSeatId) {
     let Some(task_pool) = world.get_resource::<WintfTaskPool>() else {
         tracing::error!(
             event = "task_pool_missing",
@@ -334,8 +308,9 @@ pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows) {
         return;
     };
     let spawn = prepared.spawn;
+    let command: BoxedCommand = Box::new(move |world: &mut World| spawn(world, seat));
     task_pool.spawn(|tx: CommandSender| async move {
-        let _ = tx.send(spawn);
+        let _ = tx.send(command);
     });
 }
 
@@ -605,7 +580,7 @@ fn boot_wired(
     }
     // バルーン選択肢対話配線を World へ結線する: mpsc チャネル生成＋`BalloonWiring`／`BalloonHover`／
     // `ChoiceSelectionInbox`／`ShellBoxHover`（NonSend）挿入。離脱の系の登録は [`register_systems`]、
-    // ハンドラ装着は [`open_ghost_windows`] の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
+    // ハンドラ装着は [`prepare_ghost_windows`] が組む閉包の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
     // balloon ハンドラは `RuntimeWiring` を self-gate するため wired 経路でのみ意味を持つ
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);

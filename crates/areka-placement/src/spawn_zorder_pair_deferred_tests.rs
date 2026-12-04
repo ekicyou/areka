@@ -173,7 +173,12 @@ fn ghost_windows_carry_no_always_on_top_minimize_or_taskbar_bits() {
 
     let mut world = World::new();
     let placements = two_scope_placements();
-    spawn_ghost_windows(&mut world, &placements, &titles());
+    spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4, "2 スコープ × キャラ/バルーンで 4 窓");

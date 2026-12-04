@@ -96,6 +96,7 @@ use super::follow::{
     on_char_drag_end,
 };
 use super::resolver::{PointPx, ScopePlacement};
+use super::seat::GhostSeatId;
 use super::source::GhostTitles;
 
 // ---------------------------------------------------------------------------
@@ -127,7 +128,10 @@ pub struct BalloonWindowMarker {
 /// 窓が消える所であり、そこが唯一の掃除トリガである。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[component(on_remove = on_ghost_window_marker_remove)]
-pub struct GhostWindowMarker;
+pub struct GhostWindowMarker {
+    /// 窓を作った席。
+    pub seat: GhostSeatId,
+}
 
 /// [`GhostWindowMarker`] 除去 hook: [`GhostWindows`] から scope エントリを落とす。
 ///
@@ -435,6 +439,7 @@ impl GhostWindows {
 /// 書いても Resource は変わらない（変えるなら World の Resource へ書く）。
 pub fn spawn_ghost_windows(
     world: &mut World,
+    seat: GhostSeatId,
     placements: &[ScopePlacement],
     titles: &GhostTitles,
 ) -> GhostWindows {
@@ -449,7 +454,7 @@ pub fn spawn_ghost_windows(
             .spawn((
                 Name::new(format!("Ghost-Balloon-Window-{}", p.scope)),
                 BalloonWindowMarker { scope: p.scope },
-                GhostWindowMarker,
+                GhostWindowMarker { seat },
                 Window {
                     title: title.to_string(),
                     ..Default::default()
@@ -481,7 +486,7 @@ pub fn spawn_ghost_windows(
             .spawn((
                 Name::new(format!("Ghost-Char-Window-{}", p.scope)),
                 CharWindowMarker { scope: p.scope },
-                GhostWindowMarker,
+                GhostWindowMarker { seat },
                 Window {
                     title: title.to_string(),
                     ..Default::default()

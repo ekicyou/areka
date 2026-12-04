@@ -41,7 +41,7 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 /// `Placement` の失敗が返って赤になる（「最初に確かめる」順序もここで固定する）。
 /// 判定は集めてから 1 回（面ごとに止めると赤が 1 面しか見えない）。
 #[test]
-fn open_ghost_windows_without_task_pool_fails_before_preparing() {
+fn prepare_ghost_windows_without_task_pool_fails_before_preparing() {
     let mut world = World::new();
     let cfg = ConfigInputs {
         ghost_root: std::path::PathBuf::from("ghost_session_restart_tests/無い/ghost"),
@@ -49,7 +49,7 @@ fn open_ghost_windows_without_task_pool_fails_before_preparing() {
     };
 
     let ((opened, reopened), events) = capture(|| {
-        let opened = open_ghost_windows(&mut world, &cfg);
+        let opened = prepare_ghost_windows(&mut world, &cfg);
         let closed = app_exit::close_windows_for_restart(&mut world);
         let reopened = reopen_ghost_windows(&mut world, &cfg, closed);
         (opened, reopened)
@@ -162,7 +162,11 @@ fn prepare_spawns_no_window_until_commit() {
         run_input_until(&mut world, |w| w.contains_resource::<SentinelArrived>());
     let after_prepare = ghost_window_count(&mut world);
 
-    commit_ghost_windows(&mut world, prepared);
+    commit_ghost_windows(
+        &mut world,
+        prepared,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let spawned = run_input_until(&mut world, |w| ghost_window_count(w) > 0);
     let after_commit = ghost_window_count(&mut world);
 
@@ -197,11 +201,15 @@ fn close_before_commit_arrives_spawns_no_window() {
 
     let mut prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
     let spawn = prepared.spawn;
-    prepared.spawn = Box::new(move |world: &mut World| {
-        spawn(world);
+    prepared.spawn = Box::new(move |world: &mut World, seat| {
+        spawn(world, seat);
         world.insert_resource(SentinelArrived);
     });
-    commit_ghost_windows(&mut world, prepared);
+    commit_ghost_windows(
+        &mut world,
+        prepared,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let _closed = app_exit::close_windows_for_restart(&mut world);
     let arrived = run_input_until(&mut world, |w| w.contains_resource::<SentinelArrived>());
 
@@ -236,7 +244,11 @@ fn boot_windows_with_descript_line(line: &str) -> (World, Vec<log_capture_kit::C
         .add_systems(Input, drain_counting);
     let (spawned, events) = capture(|| {
         let prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
-        commit_ghost_windows(&mut world, prepared);
+        commit_ghost_windows(
+            &mut world,
+            prepared,
+            areka_placement::seat::GhostSeatId::FIRST,
+        );
         run_input_until(&mut world, |w| ghost_window_count(w) > 0)
     });
     assert!(spawned, "窓が生えない: {events:?}");
@@ -331,9 +343,15 @@ fn commit_without_task_pool_logs_error() {
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         },
-        spawn: Box::new(|_: &mut World| {}),
+        spawn: Box::new(|_: &mut World, _| {}),
     };
-    let ((), events) = capture(|| commit_ghost_windows(&mut world, prepared));
+    let ((), events) = capture(|| {
+        commit_ghost_windows(
+            &mut world,
+            prepared,
+            areka_placement::seat::GhostSeatId::FIRST,
+        )
+    });
     assert_eq!(
         super::levels_of(&events, "task_pool_missing"),
         [tracing::Level::ERROR],
@@ -393,8 +411,12 @@ fn boots_twice_in_one_process_without_double_registration() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    world.spawn(GhostWindowMarker);
-    world.spawn(GhostWindowMarker);
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
 
     let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
     register_systems(&mut world, kanade_stop_rx, crate::BODY_SYSTEMS);

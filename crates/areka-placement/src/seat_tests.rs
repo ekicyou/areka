@@ -108,3 +108,43 @@ fn forgetting_a_seat_twice_is_harmless() {
     assert!(world.get_entity(entity_a).is_err());
     assert_eq!(world.resource::<GhostSeatIndex>().len(), 0);
 }
+
+#[test]
+fn seat_scope_reads_seat_and_scope_from_each_ghost_window() {
+    use crate::spawn::spawn_ghost_windows;
+    use crate::spawn::test_support::{titles, two_scope_placements};
+
+    let mut world = World::new();
+    let (a, _) = GhostSeatIndex::allocate(&mut world, names("A"));
+    let (b, _) = GhostSeatIndex::allocate(&mut world, names("B"));
+    let windows_a = spawn_ghost_windows(&mut world, a, &two_scope_placements(), &titles());
+    let windows_b = spawn_ghost_windows(&mut world, b, &two_scope_placements(), &titles());
+
+    for (seat, windows) in [(a, &windows_a), (b, &windows_b)] {
+        for scope in [0, 1] {
+            let char_window = windows
+                .char_window(scope)
+                .expect("スコープのキャラ窓がある");
+            let balloon_window = windows
+                .balloon_window(scope)
+                .expect("スコープのバルーン窓がある");
+            assert_eq!(seat_scope(&world, char_window), Some((seat, scope)));
+            assert_eq!(seat_scope(&world, balloon_window), Some((seat, scope)));
+        }
+    }
+}
+
+#[test]
+fn seat_scope_is_none_for_entities_that_are_not_scoped_ghost_windows() {
+    use crate::spawn::GhostWindowMarker;
+
+    let mut world = World::new();
+    let (seat, seat_entity) = GhostSeatIndex::allocate(&mut world, names("A"));
+    let unscoped = world.spawn(GhostWindowMarker { seat }).id();
+    let plain = world.spawn_empty().id();
+    world.despawn(plain);
+
+    assert_eq!(seat_scope(&world, seat_entity), None);
+    assert_eq!(seat_scope(&world, unscoped), None);
+    assert_eq!(seat_scope(&world, plain), None);
+}

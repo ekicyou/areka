@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::prelude::*;
 
+use crate::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+
 /// ゴーストの席の識別子（プロセスの中で 1 から増やし、使い回さない）。
 ///
 /// `Entity` の番号は despawn の後に使い回されるので、席の識別子にはしない。
@@ -11,6 +13,10 @@ use bevy_ecs::prelude::*;
 pub struct GhostSeatId(u32);
 
 impl GhostSeatId {
+    /// 新しい World で最初に振られる席の識別子（テストの窓の組み立てが使う）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub const FIRST: GhostSeatId = GhostSeatId(1);
+
     pub fn get(self) -> u32 {
         self.0
     }
@@ -88,6 +94,17 @@ pub fn forget_seat(world: &mut World, seat: GhostSeatId) {
     for forget in forgetters {
         forget(world, seat);
     }
+}
+
+/// 窓の entity から（席・スコープ）を引く。席とスコープの印が揃ったゴーストの窓でなければ `None`。
+pub fn seat_scope(world: &World, window: Entity) -> Option<(GhostSeatId, usize)> {
+    let window = world.get_entity(window).ok()?;
+    let seat = window.get::<GhostWindowMarker>()?.seat;
+    let scope = window
+        .get::<CharWindowMarker>()
+        .map(|m| m.scope)
+        .or_else(|| window.get::<BalloonWindowMarker>().map(|m| m.scope))?;
+    Some((seat, scope))
 }
 
 /// `!Send` の結線を席ごとに持つ器（NonSend として World に置く）。

@@ -36,7 +36,12 @@ fn basis() -> DefaultPlacementBasis {
 
 /// 窓の組（窓の無い空の組）を置く。
 fn put_windows(world: &mut World) {
-    spawn_ghost_windows(world, &[], &GhostTitles::from_scope_titles([]));
+    spawn_ghost_windows(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &[],
+        &GhostTitles::from_scope_titles([]),
+    );
 }
 
 fn item(world: &World) -> MenuItem {

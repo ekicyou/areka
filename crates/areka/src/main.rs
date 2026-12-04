@@ -8,7 +8,7 @@
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`BODY_SYSTEMS` で本体だけの系を渡す）と起動の文脈の据え付け
-//! - 起動窓シーム（`ghost_session::open_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
+//! - 起動窓シーム（`ghost_session::prepare_ghost_windows`・`commit_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
 //!   窓を開けない・起動中の印を書けないときは告知して終了コード 1。実 sink の結線が成立しなければ
 //!   `LogSink` へ倒れて続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
@@ -197,13 +197,14 @@ fn main() -> Result<()> {
 
     // 起動窓シーム: ゴースト定義から本物のゴースト窓（キャラ窓＋バルーン窓）を配置・生成する。
     // 準備が通らなければ（モニタ 0 台・起動中の削除等）「起動窓を開けない」を告知して終了コード 1 で
-    // 終える（窓 0 で居座る経路は作らない。配置の失敗と作業プールの欠落は同じ告知）。戻り値は配置準備が
+    // 終える（窓 0 で居座る経路は作らない。配置の失敗と作業プールの欠落は同じ告知）。窓の閉包は窓に
+    // 席の印を付けるので、投函は起動の席が決まった後に行う。準備の descript は配置準備が
     // **1 度だけ**読んだ descript 由来の値で、作者基準 DPI は採寸の k₀ と直下の `wire_runtime`
     // （→`attach_target`）の双方へ渡る＝採寸と表示が別々の宣言を見る食い違いを排除する。shell の
     // `seriko.zorder` も同じ搬送に乗せ、重なりの基底の出所を配置と同じ 1 度の読取に揃える。
-    let opened = ghost_session::open_ghost_windows(app.world().borrow_mut().world_mut(), &cfg);
-    let descript = match opened {
-        Ok(startup) => startup,
+    let prepared = ghost_session::prepare_ghost_windows(app.world().borrow_mut().world_mut(), &cfg);
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
         Err(err) => {
             alert::raise(
                 &alert::AlertScene::StartupWindow {
@@ -223,15 +224,16 @@ fn main() -> Result<()> {
     // fallback へ倒す。3 ハンドル（ゴースト実行系・seriko・loop ticker）は `GhostSession` に束ねて起動の席
     // （`GhostSeats`）へ入れる（切替が入れ替え、`run()` の後にここへ取り出して降ろす）。印の値が在れば
     // 由来は「前回落ちた」。起こす前に起動中の印を書く（argv で始まったプロセスは書かない）。
-    boot_first_ghost(
+    let seat = boot_first_ghost(
         app.world().borrow_mut().world_mut(),
         &cfg,
         first_boot_origin(halted),
-        &descript,
+        &prepared.descript,
         &ghost_decision,
         &balloon_decision,
     )
     .map_err(write_failure::stop_boot)?;
+    ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
 
     drop(kanade_stop_tx);
 
@@ -453,7 +455,7 @@ fn boot_first_ghost(
     descript: &areka_session::ghost_session::StartupDescriptValues,
     ghost: &areka_session::boot_resolve::GhostDecision,
     balloon: &areka_session::boot_resolve::BalloonDecision,
-) -> std::result::Result<(), areka_sylphya::PersistFailure> {
+) -> std::result::Result<areka_placement::seat::GhostSeatId, areka_sylphya::PersistFailure> {
     use areka_session::{boot_config, boot_resolve, ghost_session};
     let (argv_session, app_profile_dir) = match world.get_resource::<boot_config::BootContext>() {
         Some(ctx) => (ctx.argv_session, Some(ctx.app_profile_dir.clone())),
@@ -494,13 +496,12 @@ fn boot_first_ghost(
         ghost: ghost.clone(),
         balloon: balloon.clone(),
     };
-    ghost_session::seat_session(
+    Ok(ghost_session::seat_session(
         world,
         session,
         current,
         ghost_session::GhostSeatOrigin::Startup,
-    );
-    Ok(())
+    ))
 }
 
 /// `run()` の後に置き場と起動の文脈から組むもの。

@@ -135,7 +135,12 @@ fn execute_resetballoonpos_returns_the_balloon() {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WA],
         });
-        let gw = spawn_ghost_windows(&mut world, &prepared.placements, &prepared.titles);
+        let gw = spawn_ghost_windows(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &prepared.placements,
+            &prepared.titles,
+        );
         give_fake_handles(&mut world, &gw);
         world.flush();
         for scope in gw.scopes() {

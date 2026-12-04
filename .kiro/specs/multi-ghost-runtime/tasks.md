@@ -74,7 +74,7 @@
   - _Requirements: 1.7, 6.2, 6.3, 10.1, 10.2_
 
 - [ ] 4. 窓の側の状態を席の entity へ
-- [ ] 4.1 窓の印に席を持たせ、窓の entity から席とスコープを引く口を置く
+- [x] 4.1 窓の印に席を持たせ、窓の entity から席とスコープを引く口を置く
   - 全部のゴーストの窓に席つきの印を付け、キャラクターとバルーンの印と合わせて（席・スコープ）を引く（印の外れの hook を席の窓の正本へ向けるのは、窓の正本が席の entity へ移る 4.2）
   - 印の付け直しは窓を作る所だけで行い、spawn のファイルに新しい手続きを足さない
   - 完了の姿: 全テストが緑で、窓の entity から（席・スコープ）を引くテストが緑
@@ -300,3 +300,4 @@
 - `unseat` は今は `close_windows_for_restart` で World の窓を全部閉じる。4.4 で席を受ける閉じへ切り替える（3.1 の審査）
 - `main_session_mark_write_tests.rs` の `slot_empty` は最初の席だけを見る。全部の席が空かを見る形にするとより固い（3.1 の審査・任意）
 - 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が WIC で読んだ `alpha.webp` の画素が 254 でなく 255 になり赤（この spec の差分は areka-runtime に 0 行・WIC は OS の部品）。`/kiro-complete` の棚卸で起票する（3.1）
+- 窓を作る閉包は `commit_ghost_windows(world, prepared, seat)` で席を受ける（起動は prepare → 席を据える → commit の順）。テストの窓は `GhostSeatId::FIRST` で据えたものが多く、席の表に無い席のこともある（4.1）

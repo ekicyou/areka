@@ -79,7 +79,12 @@ fn has_char_handlers(world: &World, e: Entity) -> bool {
 #[test]
 fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
     let mut world = World::new();
-    spawn_ghost_windows(&mut world, &two_scope_placements(), &titles());
+    spawn_ghost_windows(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &two_scope_placements(),
+        &titles(),
+    );
     // キャラ窓へ先にハンドラを装着する（「変わらない」ことの比較元を空でなくする）。
     attach_char_pointer_handlers(&mut world);
 

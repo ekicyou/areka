@@ -49,6 +49,7 @@ fn world_with(layout: &[(usize, i32, i32)]) -> World {
         .collect();
     spawn_ghost_windows(
         &mut world,
+        crate::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles(layout.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
     );

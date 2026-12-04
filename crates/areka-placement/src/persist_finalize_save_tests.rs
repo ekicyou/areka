@@ -131,6 +131,7 @@ impl Rig {
             .collect();
         spawn_ghost_windows(
             &mut world,
+            crate::seat::GhostSeatId::FIRST,
             &placements,
             &GhostTitles::from_scope_titles(SCOPES.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
         );

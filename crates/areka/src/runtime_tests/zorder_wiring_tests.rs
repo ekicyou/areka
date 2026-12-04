@@ -86,13 +86,13 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
     );
     assert!(
         squeezed.contains(
-            "let opened = ghost_session::open_ghost_windows(app.world().borrow_mut().world_mut(), &cfg); let descript = match opened {"
+            "let prepared = ghost_session::prepare_ghost_windows(app.world().borrow_mut().world_mut(), &cfg); let prepared = match prepared {"
         ),
         "起動窓の戻り値から重なりの生の値を受け取る行が本文に無い"
     );
     assert!(
         squeezed.contains(
-            "&descript, &ghost_decision, &balloon_decision, ) .map_err(write_failure::stop_boot)?;"
+            "&prepared.descript, &ghost_decision, &balloon_decision, ) .map_err(write_failure::stop_boot)?;"
         ),
         "起動窓の戻り値がゴーストごとの結線（boot_ghost）へ渡されていない: {squeezed}"
     );
@@ -105,7 +105,7 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。
     assert!(
-        session_code.contains("pub fn open_ghost_windows("),
+        session_code.contains("pub fn prepare_ghost_windows("),
         "説明文を落とす処理が本文まで落としている"
     );
     assert!(

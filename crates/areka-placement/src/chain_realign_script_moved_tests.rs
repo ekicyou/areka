@@ -145,6 +145,7 @@ fn realign_keeps_the_balloon_at_the_push_position_after_repacking() {
         .collect();
     let gw = spawn_ghost_windows(
         &mut world,
+        crate::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles(now.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
     );

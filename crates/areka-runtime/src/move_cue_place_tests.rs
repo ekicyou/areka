@@ -55,6 +55,7 @@ fn world_with(anchor1: Anchor) -> (World, GhostWindows) {
     let mut world = World::new();
     let gw = spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[
             placement(0, S0.0, S0.1, Anchor::Free, false),
             placement(1, S1.0, S1.1, anchor1, false),

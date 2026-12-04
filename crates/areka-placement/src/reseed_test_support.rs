@@ -72,7 +72,12 @@ pub(crate) fn world_from(placements: &[ScopePlacement], dpi: u16) -> (World, Gho
         }],
     });
     let titles = GhostTitles::from_scope_titles([(0, "s".to_string()), (1, "k".to_string())]);
-    let windows = spawn_ghost_windows(&mut world, placements, &titles);
+    let windows = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        placements,
+        &titles,
+    );
     give_fake_handles(&mut world, &windows);
     // `WindowHandle` の付与の hook が偽 HWND の DPI（取れず 96）を遅延で書くので、流してから置く。
     world.flush();

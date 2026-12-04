@@ -397,7 +397,7 @@ fn every_write_kind_is_withheld_under_the_guard() {
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),
     };
-    let mut boot = Ok(());
+    let mut boot = Ok(areka_placement::seat::GhostSeatId::FIRST);
     let desk = reached_desk(world, None, |w| {
         boot = boot_first_ghost(
             w,

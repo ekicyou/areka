@@ -37,7 +37,9 @@ fn world_with_ghost_windows(count: usize, rx: Option<Receiver<KanadeNotice>>) ->
         world.insert_non_send(KanadeNoticeRx(rx));
     }
     for _ in 0..count {
-        world.spawn(GhostWindowMarker);
+        world.spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        });
     }
     world.spawn_empty();
     world

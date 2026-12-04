@@ -55,7 +55,12 @@ fn scope_state(world: &World, gw: &GhostWindows, scope: usize) -> ScopeState {
 fn despawn_char_window_removes_scope_entry() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
     let char0 = gw.char_window(0).unwrap();
 
     world.despawn(char0);
@@ -72,7 +77,12 @@ fn despawn_char_window_removes_scope_entry() {
 fn despawn_balloon_window_removes_same_scope_entry() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
     let balloon1 = gw.balloon_window(1).unwrap();
 
     world.despawn(balloon1);
@@ -90,7 +100,12 @@ fn despawn_balloon_window_removes_same_scope_entry() {
 fn remove_entry_of_unregistered_entity_is_noop() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
     let stranger = world.spawn_empty().id();
 
     let mut reg = world.resource_mut::<GhostWindows>();
@@ -135,7 +150,12 @@ fn remove_entry_of_unregistered_entity_is_noop() {
 fn surviving_scope_state_unchanged_by_cleanup() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
 
     let before0 = scope_state(&world, &gw, 0);
     let before1 = scope_state(&world, &gw, 1);
@@ -168,7 +188,11 @@ fn surviving_scope_state_unchanged_by_cleanup() {
 #[test]
 fn despawn_without_registry_resource_is_noop() {
     let mut world = World::new();
-    let e = world.spawn(GhostWindowMarker).id();
+    let e = world
+        .spawn(GhostWindowMarker {
+            seat: crate::seat::GhostSeatId::FIRST,
+        })
+        .id();
 
     world.despawn(e); // panic しなければ合格
 
@@ -183,7 +207,12 @@ fn cleanup_logs_are_debug_only_and_name_the_scope() {
     let (_, events) = log_capture_kit::capture(|| {
         let mut world = World::new();
         let placements = two_scope_placements();
-        let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+        let gw = spawn_ghost_windows(
+            &mut world,
+            crate::seat::GhostSeatId::FIRST,
+            &placements,
+            &titles(),
+        );
         let char0 = gw.char_window(0).unwrap();
         let balloon0 = gw.balloon_window(0).unwrap();
         world.despawn(char0);

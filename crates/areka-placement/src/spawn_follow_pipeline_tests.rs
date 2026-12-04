@@ -73,7 +73,12 @@ fn real_pipeline_world() -> (World, GhostWindows, Vec<ScopePlacement>) {
     let placements = resolve_placement(&cfg, work_area, &scopes, MEASURE_DPI);
 
     let mut world = World::new();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        crate::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
     (world, gw, placements)
 }
 

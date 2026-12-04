@@ -77,7 +77,12 @@ fn world_with_scopes(scopes: &[usize]) -> World {
             .map(|s| (*s, format!("scope-{s}")))
             .collect::<Vec<_>>(),
     );
-    spawn_ghost_windows(&mut world, &placements, &titles);
+    spawn_ghost_windows(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles,
+    );
     world
 }
 

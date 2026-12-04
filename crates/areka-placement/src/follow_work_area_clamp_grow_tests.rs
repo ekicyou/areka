@@ -48,6 +48,7 @@ fn world_free(snap: Option<MonitorSnapshot>) -> (World, Entity) {
     let mut world = World::new();
     let gw = spawn_ghost_windows(
         &mut world,
+        crate::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(SCOPE, "a".to_string())]),
     );

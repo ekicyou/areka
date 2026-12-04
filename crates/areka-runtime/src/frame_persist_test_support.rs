@@ -213,6 +213,7 @@ pub fn spawn_shown(
 ) -> GhostWindows {
     let gw = spawn_ghost_windows(
         world,
+        areka_placement::seat::GhostSeatId::FIRST,
         placements,
         &GhostTitles::from_scope_titles(
             placements

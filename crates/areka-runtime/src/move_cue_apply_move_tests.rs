@@ -72,6 +72,7 @@ pub(super) fn move_world() -> (World, GhostWindows) {
     let mut world = World::new();
     let gw = spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
     );
@@ -237,6 +238,7 @@ fn pipeline_target_absent_returns_false_no_mutation() {
     let mut world = World::new();
     let gw = spawn_ghost_windows(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string())]),
     );

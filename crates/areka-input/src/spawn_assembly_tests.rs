@@ -15,7 +15,12 @@ fn char_windows_get_pointer_handlers_and_balloons_do_not() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = spawn_ghost_windows(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &placements,
+        &titles(),
+    );
     crate::attach_char_pointer_handlers(&mut world);
 
     for p in &placements {

@@ -297,7 +297,12 @@ impl SpineHarness {
     ) -> SpineHarness {
         // ── headless GPU World（実 GPU）＋合成 GhostWindows（scope [0,1]） ──
         let (gpu, mut world) = make_world_with_gpu();
-        spawn_ghost_windows(&mut world, &two_scope_placements(), &titles());
+        spawn_ghost_windows(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &two_scope_placements(),
+            &titles(),
+        );
         // 本体の口を据える（本番の `ghost_session::register_systems` と同じ口）。
         areka_session::hooks::install(&mut world);
 

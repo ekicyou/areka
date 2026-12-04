@@ -57,7 +57,7 @@ fn world_with(scope: usize, limit: bool) -> (World, Entity, Entity) {
     world.insert_resource(snapshot(&[WA]));
     let titles = GhostTitles::from_scope_titles([(scope, "むらさき".to_string())]);
     let p = placement(scope, point(1200, 904), left_side_offset(), limit);
-    let gw = spawn_ghost_windows(&mut world, &[p], &titles);
+    let gw = spawn_ghost_windows(&mut world, crate::seat::GhostSeatId::FIRST, &[p], &titles);
     let char_window = gw.char_window(scope).expect("キャラ窓");
     let balloon = gw.balloon_window(scope).expect("バルーン窓");
     world.entity_mut(char_window).insert(fake_handle(0x1000));
@@ -108,7 +108,7 @@ fn world_with_partner(partner_children: &[bool]) -> (World, Entity, Entity, Enti
         placement(0, point(1200, 904), left_side_offset(), true),
         placement(1, point(1108, 904), left_side_offset(), false),
     ];
-    let gw = spawn_ghost_windows(&mut world, &ps, &titles);
+    let gw = spawn_ghost_windows(&mut world, crate::seat::GhostSeatId::FIRST, &ps, &titles);
     let (c0, b0, c1) = (
         gw.char_window(0).expect("キャラ窓"),
         gw.balloon_window(0).expect("バルーン窓"),
@@ -445,7 +445,7 @@ fn push_table_write_gate() {
             row.char_size,
             row.balloon_size,
         );
-        let gw = spawn_ghost_windows(&mut world, &[p], &titles);
+        let gw = spawn_ghost_windows(&mut world, crate::seat::GhostSeatId::FIRST, &[p], &titles);
         let char_window = gw.char_window(row.scope).expect("キャラ窓");
         let balloon = gw.balloon_window(row.scope).expect("バルーン窓");
         world.entity_mut(char_window).insert(fake_handle(0x1000));

@@ -41,6 +41,7 @@ fn install_fake_os(rig: &mut SwitchRig) {
 fn install_windows(rig: &mut SwitchRig) {
     let gw = spawn_ghost_windows(
         &mut rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[placement()],
         &GhostTitles::from_scope_titles([(0, "s".to_string())]),
     );

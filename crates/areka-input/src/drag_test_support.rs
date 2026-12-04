@@ -153,6 +153,7 @@ impl Rig {
         // 本番の順: spawn → attach → 偽の WindowHandle（`enqueue_window_set_pos` が位置を書ける条件）。
         let gw = spawn_ghost_windows(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &placements(),
             &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
         );

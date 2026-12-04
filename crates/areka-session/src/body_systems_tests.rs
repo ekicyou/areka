@@ -20,7 +20,7 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
 use super::*;
-use crate::ghost_session::{open_ghost_windows, register_systems};
+use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
 use crate::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
@@ -240,7 +240,7 @@ fn window_slots_sit_between_the_input_attachments() {
     let code = squeeze(&code_only(include_str!("ghost_session.rs")));
     let start = index_of(
         &code,
-        "let spawn: BoxedCommand = Box::new(move |world: &mut World| {",
+        "let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {",
     );
     let closure = &code[start..start + index_of(&code[start..], "Ok(PreparedWindows {")];
     let at = [
@@ -293,7 +293,15 @@ fn body_slots_follow_the_boot_and_switch_order() {
     rig.plant_boot_record("B");
 
     let cfg_a = rig.cfg("A");
-    let a_opened = open_ghost_windows(&mut rig.world, &cfg_a).is_ok();
+    let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
+        .map(|prepared| {
+            commit_ghost_windows(
+                &mut rig.world,
+                prepared,
+                areka_placement::seat::GhostSeatId::FIRST,
+            )
+        })
+        .is_ok();
     rig.boot("A");
     let a_ready =
         rig.pump_input_until(|_| count("on_steady") == 1 && count("after_balloon_pointer") == 1);

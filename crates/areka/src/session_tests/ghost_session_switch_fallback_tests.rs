@@ -29,7 +29,7 @@ use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
-use areka_session::ghost_session::open_ghost_windows;
+use areka_session::ghost_session::{commit_ghost_windows, prepare_ghost_windows};
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 
 /// B の `descript.txt` の `name`（フォルダ名と違う綴り＝Ref7 がフォルダ名でなく名前を運ぶことを見る）。
@@ -423,7 +423,15 @@ fn pump_to_default_steady(rig: &mut SwitchRig) -> bool {
 fn sync_target_boot_failure_leaves_only_default_windows() {
     let mut rig = windows_rig(FakeShiori::WiringFail);
     let cfg_a = rig.cfg("A");
-    let a_opened = open_ghost_windows(&mut rig.world, &cfg_a).is_ok();
+    let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
+        .map(|prepared| {
+            commit_ghost_windows(
+                &mut rig.world,
+                prepared,
+                areka_placement::seat::GhostSeatId::FIRST,
+            )
+        })
+        .is_ok();
     rig.boot("A");
     let a_windows = run_input_until(&mut rig, |w| window_count(w) > 0);
     let a_titles = window_titles(&mut rig.world);

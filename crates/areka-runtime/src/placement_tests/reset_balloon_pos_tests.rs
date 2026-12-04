@@ -68,7 +68,12 @@ impl Rig {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WA],
         });
-        let windows = spawn_ghost_windows(&mut world, &prepared.placements, &prepared.titles);
+        let windows = spawn_ghost_windows(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &prepared.placements,
+            &prepared.titles,
+        );
         give_fake_handles(&mut world, &windows);
         // `WindowHandle` の付与の hook が偽 HWND の DPI を遅延で書くので、流してから置く。
         world.flush();

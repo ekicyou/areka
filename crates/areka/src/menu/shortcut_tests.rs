@@ -59,6 +59,7 @@ fn placement() -> ScopePlacement {
 fn spawn_one_scope(world: &mut World) -> GhostWindows {
     spawn_ghost_windows(
         world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[placement()],
         &GhostTitles::from_scope_titles([(0, "s".to_string())]),
     )

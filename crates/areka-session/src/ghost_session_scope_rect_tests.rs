@@ -358,6 +358,7 @@ mod wiring {
         let mut world = World::new();
         let gw = spawn_ghost_windows(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
         );
@@ -549,6 +550,7 @@ mod wiring {
 
         spawn_ghost_windows(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
         );
