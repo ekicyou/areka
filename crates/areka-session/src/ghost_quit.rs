@@ -44,6 +44,7 @@ pub struct QuitSeat(pub GhostSeatId);
 ///
 /// 予約の無い停止で、原因（Fault を含む）によって終わらない分岐は置かない。
 pub fn run_ghost_quit_phase(world: &mut World) -> bool {
+    crate::seat_closing::drain_reaped(world);
     let drained = drain_seats(world);
     let mut consumed = false;
     let mut quit = false;
@@ -88,7 +89,11 @@ fn drain_seats(world: &World) -> Vec<(GhostSeatId, KanadeNotice)> {
 }
 
 /// 予約の無い停止: 全ゴースト窓を閉じて終了を指示し、終わりを起こした席を残す。
-fn quit_without_reservation(world: &mut World, seat: GhostSeatId, stopped: KanadeStopped) {
+pub(crate) fn quit_without_reservation(
+    world: &mut World,
+    seat: GhostSeatId,
+    stopped: KanadeStopped,
+) {
     if !world.contains_resource::<QuitSeat>() {
         world.insert_resource(QuitSeat(seat));
     }

@@ -130,6 +130,20 @@ fn end_in_all_leaves_mark_but_stays_in_last() {
 }
 
 #[test]
+fn fall_after_down_puts_a_removed_or_ended_seat_back_into_the_mark() {
+    let (_tmp, app, mut roster, ids) = two_running("roster-fall-after-down");
+    roster.end_in_all(&app, ids[0]).expect("すべての握手");
+    roster.remove_clean(&app, ids[1]).expect("外す");
+    roster.fall_after_down(&app, ids[0], "a").expect("止めた席");
+    roster.fall_after_down(&app, ids[1], "b").expect("外した席");
+    assert_eq!(
+        stored(&app),
+        (some("a|b"), some("a")),
+        "どちらも印へ戻り、記憶は前の値のまま"
+    );
+}
+
+#[test]
 fn replace_keeps_position_and_last_is_default_until_running() {
     let (_tmp, app, mut roster, ids) = two_running("roster-replace");
     roster.replace(&app, ids[0], "c").expect("切り替え");

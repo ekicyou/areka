@@ -90,7 +90,7 @@
   - _Dispatch: standard — 新しい判定の分岐を組む_
   - _Requirements: 1.1, 1.6, 2.1, 2.2, 2.5, 2.7, 2.9, 3.1, 3.2, 3.4, 3.5, 10.2_
 
-- [ ] 3.2 席の止まりを「その席を降ろす」と「アプリを終える」に振り分ける
+- [x] 3.2 席の止まりを「その席を降ろす」と「アプリを終える」に振り分ける
   - アプリの終わりの最中は席を降ろさず全体の後始末に任せる（失敗の席は名簿で印に残す）
   - 止まりかけから外し、止まり方（握手・`\-`・失敗・強制・未結線・既定へ戻せない）を決める。ほかに席が無ければ今の道で `quit_app`（最後が `\-`・失敗なら `OnCloseAll` を足さない）
   - 止まりかけでない席の失敗で既定のゴーストがほかの席に居なければ、名簿に失敗を記録して既定へ戻す口を呼ぶ。そのほかはその席だけを降ろし（窓を閉じ席を外し、残りを背景の後始末へ）、名簿を止まり方に応じて書く
@@ -215,3 +215,4 @@
 - 3.2 は「すべて終了」の最中に結線の無い席しか残っていないとき直ちに降ろす腕を持つこと（3.1 だけでは `all` が立って何も送らずアプリが終わらない）。`SeatClosing` の `CloseScope` で `end_in_all`／`remove_clean` を振り分ける
 - `readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が `cargo test -p areka` の全体の 1 回で 1 度だけ赤（:435 `failed.is_empty()`）、単独では緑。2.4 で `boot_first_ghost` が名簿を書くようになった後なので、最終検証で再発したら揺れでなく名簿の書き込みと読み取りだけの守りの競合を疑う
 - 名簿に `withdraw` を足した（起動を断られた席を外す）。`boot_extra_strict` の断りは SHIORI を読む前（Mount の失敗）だけなので、台本が走った席は断りでなく落ち（3.2）になる。5.2 は `boot_extra_seat(.., GhostSeatOrigin::Startup)` を渡す
+- 3.2 の振り分け `on_seat_stopped`／`on_seat_lost`／`on_unwired_close` は本番から未接続。4.1 は終わる相の予約の無い止まりを `quit_without_reservation` でなく `on_seat_stopped` へ、`ghost_switch_boot::fatal` と `ghost_switch_default_fault` を `on_seat_lost` へ付け替える（テストの汲み手 `seat_closing_stop_tests::route` が手本）。ほかの席が既定へ切り替える途中は `default_elsewhere` が既定を「居ない」と見る細い競合が残る

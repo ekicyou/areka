@@ -148,16 +148,37 @@ fn close_all_sends_the_same_scope_to_every_open_seat_but_not_to_closing_ones() {
 }
 
 #[test]
-fn close_all_skips_an_unwired_seat_and_still_sends_to_the_rest() {
+fn close_all_takes_down_an_unwired_seat_at_once_and_still_sends_to_the_rest() {
     let mut world = World::new();
-    let bare = bare_seat(&mut world, "bare");
+    world.insert_non_send(wintf::AppExit::new());
+    let _bare = bare_seat(&mut world, "bare");
     let (b, b_rx) = seat(&mut world, "b");
 
     let (_, events) = capture(|| request_close_all(&mut world, b, 0));
 
     assert_eq!(closes(&b_rx), user_all(0));
-    assert!(!is_closing(&world, bare), "送れなかった席は数えない");
-    assert_eq!(events_named(&events, "close_no_mouse_wiring").len(), 1);
+    let left: Vec<_> = world.resource::<GhostSeatIndex>().in_boot_order().collect();
+    assert_eq!(left, vec![b], "結線の無い席は直ちに降ろす");
+    let unseated = events_named(&events, "seat_unseated");
+    assert_eq!(unseated.len(), 1, "{events:?}");
+    assert_eq!(unseated[0].field("ghost"), Some("bare"));
+    assert!(!world.non_send::<wintf::AppExit>().is_requested());
+}
+
+#[test]
+fn close_all_with_only_unwired_seats_ends_the_app() {
+    let mut world = World::new();
+    world.insert_non_send(wintf::AppExit::new());
+    let first = bare_seat(&mut world, "first");
+    let _last = bare_seat(&mut world, "last");
+
+    request_close_all(&mut world, first, 0);
+
+    assert!(world.non_send::<wintf::AppExit>().is_requested());
+    assert_eq!(
+        world.get_resource::<FirstExit>().map(|f| f.0.clone()),
+        Some(ExitOrigin::OsClose)
+    );
 }
 
 #[test]

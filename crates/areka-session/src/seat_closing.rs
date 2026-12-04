@@ -1,11 +1,17 @@
 //! 席の止まりの判定（終了の指示の受け付け）。
 
+use areka_ghost::same_folder_name;
 use areka_input::MouseWiring;
-use areka_kanade::CloseReason;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map_mut, seat_ghost_name};
+use areka_kanade::{CloseReason, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind};
+use areka_placement::seat::{
+    GhostSeatId, GhostSeatIndex, in_seat_map, in_seat_map_mut, seat_ghost_name,
+};
 use bevy_ecs::prelude::*;
 
-use crate::app_exit::FirstExit;
+use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
+use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
+use crate::ghost_session::{ghost_seats, seat_current};
+use crate::seat_reaper::SeatReaper;
 
 /// 止まりかけの席へ送った指示が 1 体（`User`）か全体（`UserAll`）か。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,12 +26,35 @@ struct AllClose {
     scope: u32,
 }
 
+/// 席の止まり方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopHow {
+    /// 送った終了の指示の握手で止まった。
+    Handshake,
+    /// 台本の `\-` で自ら止まった。
+    ScriptEnd,
+    Fault,
+    Forced,
+    /// kanade と結線していない席を閉じた。
+    Unwired,
+    /// 既定へ戻せなかった。
+    Lost,
+}
+
+impl StopHow {
+    fn clean(self) -> bool {
+        matches!(self, Self::Handshake | Self::ScriptEnd | Self::Unwired)
+    }
+}
+
 /// 止まりかけの席と、すべて終了・アプリの終わりの最中（UI スレッドの Resource）。
 #[derive(Resource, Default, Debug)]
 pub struct SeatClosing {
     closing: Vec<(GhostSeatId, CloseScope)>,
     all: Option<AllClose>,
     app_ending: bool,
+    /// 背景で降ろし中の、名簿に載る席とそのフォルダ（後始末が失敗したら印へ戻す）。
+    reaping: Vec<(GhostSeatId, String)>,
 }
 
 impl SeatClosing {
@@ -98,7 +127,9 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     };
     let reason = CloseReason::UserAll { scope };
     for target in open {
-        if send(world, target, reason) {
+        if in_seat_map::<MouseWiring>(world, target).is_none() {
+            close_unwired(world, target, scope, CloseScope::All);
+        } else if send(world, target, reason) {
             accept(world, target, reason, scope);
         }
     }
@@ -114,6 +145,221 @@ pub fn is_closing(world: &World, seat: GhostSeatId) -> bool {
 /// アプリの終わりの最中を立てる（OS のセッションの終了を捌く前に呼ぶ）。
 pub fn begin_app_ending(world: &mut World) {
     world.get_resource_or_init::<SeatClosing>().app_ending = true;
+}
+
+/// 席の kanade の止まり（予約の無い止まり・切り替えを続けない止まり）を「その席を降ろす」と「アプリを終える」に振り分ける。
+pub fn on_seat_stopped(world: &mut World, seat: GhostSeatId, stopped: KanadeStopped) {
+    let fault = match &stopped.cause {
+        KanadeStopCause::Fault(fault) => Some(fault.reason.clone()),
+        _ => None,
+    };
+    if app_ending(world) {
+        if !has_other_seat(world, seat) {
+            crate::ghost_quit::quit_without_reservation(world, seat, stopped);
+            return;
+        }
+        if fault.is_some() {
+            crate::seat_roster::update(world, |roster, dir| roster.fall(dir, seat));
+        }
+        tracing::debug!(
+            event = "seat_stop_left_for_exit",
+            seat = %seat,
+            ghost = %seat_ghost_name(world, seat),
+            cause = ?stopped.cause,
+            "[seat_closing] アプリの終わりの最中に止まった席は全体の後始末に任せる"
+        );
+        return;
+    }
+    let scope = release(world, seat);
+    let how = match (&stopped.cause, scope) {
+        (KanadeStopCause::Fault(_), _) => StopHow::Fault,
+        (KanadeStopCause::Forced, _) => StopHow::Forced,
+        (_, Some(_)) => StopHow::Handshake,
+        (_, None) => StopHow::ScriptEnd,
+    };
+    if !has_other_seat(world, seat) {
+        if how == StopHow::Handshake && scope == Some(CloseScope::One) {
+            crate::seat_roster::update(world, |roster, dir| roster.remove_clean(dir, seat));
+        }
+        crate::ghost_quit::quit_without_reservation(world, seat, stopped);
+        return;
+    }
+    if let Some(reason) = fault
+        && scope.is_none()
+        && !default_elsewhere(world, seat)
+    {
+        let fallen = seat_ghost_name(world, seat).to_owned();
+        tracing::warn!(
+            event = "seat_fault_fall_back",
+            seat = %seat,
+            ghost = %fallen,
+            reason = %reason,
+            "[seat_closing] SHIORI が失敗した席を既定のゴーストへ戻す"
+        );
+        crate::seat_roster::update(world, |roster, dir| roster.fall(dir, seat));
+        crate::ghost_switch::fall_back_seat(world, seat, &fallen);
+        return;
+    }
+    take_down_seat(
+        world,
+        seat,
+        how,
+        scope.unwrap_or(CloseScope::One),
+        CloseReason::System,
+    );
+}
+
+/// 既定へ戻せなかった席: ほかに席が在ればその席だけを降ろし、無ければアプリを終える。
+pub fn on_seat_lost(world: &mut World, seat: GhostSeatId, reason: String) {
+    release(world, seat);
+    if has_other_seat(world, seat) {
+        take_down_seat(
+            world,
+            seat,
+            StopHow::Lost,
+            CloseScope::One,
+            CloseReason::System,
+        );
+        return;
+    }
+    tracing::error!(
+        event = "seat_lost_last",
+        seat = %seat,
+        ghost = %seat_ghost_name(world, seat),
+        reason = %reason,
+        "[seat_closing] 最後の席を既定へ戻せなかったのでアプリを終える"
+    );
+    quit_app(
+        world,
+        ExitOrigin::GhostFallbackFailed(ShioriFault {
+            kind: ShioriFaultKind::Internal,
+            reason,
+        }),
+    );
+}
+
+/// kanade と結線していない席の窓への Alt+F4: ほかに席が在ればその席だけを降ろし、無ければアプリを終える。
+pub fn on_unwired_close(world: &mut World, seat: GhostSeatId, scope: u32) {
+    if app_ending(world) {
+        tracing::info!(
+            event = "close_request_duplicate",
+            seat = %seat,
+            ghost = %seat_ghost_name(world, seat),
+            scope,
+            why = "app_ending",
+            "[seat_closing] アプリの終わりの最中の閉じる指示を捨てる"
+        );
+        return;
+    }
+    close_unwired(world, seat, scope, CloseScope::One);
+}
+
+/// 背景で降ろし終えた席を汲み、後始末が失敗した席を起動中の印へ戻す（毎フレーム）。
+pub(crate) fn drain_reaped(world: &mut World) {
+    let Some(finished) = world
+        .get_non_send_mut::<SeatReaper>()
+        .map(|mut reaper| reaper.take_finished())
+    else {
+        return;
+    };
+    for done in finished {
+        let folder = world.get_resource_mut::<SeatClosing>().and_then(|mut c| {
+            let at = c.reaping.iter().position(|(s, _)| *s == done.seat)?;
+            Some(c.reaping.remove(at).1)
+        });
+        if let (false, Some(folder)) = (done.ok, folder) {
+            crate::seat_roster::update(world, |roster, dir| {
+                roster.fall_after_down(dir, done.seat, &folder)
+            });
+        }
+    }
+}
+
+fn close_unwired(world: &mut World, seat: GhostSeatId, scope: u32, close: CloseScope) {
+    let others = has_other_seat(world, seat);
+    tracing::info!(
+        event = "close_unwired",
+        seat = %seat,
+        ghost = %seat_ghost_name(world, seat),
+        scope,
+        all = close == CloseScope::All,
+        others,
+        "[seat_closing] kanade と結線していない席を閉じる"
+    );
+    if others {
+        take_down_seat(
+            world,
+            seat,
+            StopHow::Unwired,
+            close,
+            CloseReason::User { scope },
+        );
+    } else {
+        quit_app(world, ExitOrigin::OsClose);
+    }
+}
+
+/// その席だけを降ろす: 名簿を止まり方で書き、窓を閉じて席を忘れ、残りの後始末を背景へ渡す。
+fn take_down_seat(
+    world: &mut World,
+    seat: GhostSeatId,
+    how: StopHow,
+    close: CloseScope,
+    reason: CloseReason,
+) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
+    let folder = seat_current(world, seat).map(|c| running_folder(&c.ghost));
+    let listed = ghost_seats::writes_app_scope(world, Some(seat));
+    crate::seat_roster::update(world, |roster, dir| match (how, close) {
+        (StopHow::Handshake | StopHow::Unwired, CloseScope::All) => roster.end_in_all(dir, seat),
+        (StopHow::Handshake | StopHow::Unwired | StopHow::ScriptEnd, _) => {
+            roster.remove_clean(dir, seat)
+        }
+        (StopHow::Fault | StopHow::Forced | StopHow::Lost, _) => roster.fall(dir, seat),
+    });
+    let session = ghost_seats::unseat(world, seat);
+    if how.clean() {
+        tracing::info!(event = "seat_unseated", seat = %seat, ghost = %ghost, how = ?how, folder = ?folder, clean = true, session = session.is_some(), "[seat_closing] その席だけを降ろした");
+    } else {
+        tracing::warn!(event = "seat_unseated", seat = %seat, ghost = %ghost, how = ?how, folder = ?folder, clean = false, session = session.is_some(), "[seat_closing] きれいに止まらなかった席を降ろした");
+    }
+    let Some(session) = session else {
+        return;
+    };
+    if !world.contains_non_send::<SeatReaper>() {
+        world.insert_non_send(SeatReaper::default());
+    }
+    world
+        .non_send_mut::<SeatReaper>()
+        .reap(seat, ghost, session.detach_for_reap(), reason);
+    if let (true, Some(folder)) = (listed, folder) {
+        world
+            .get_resource_or_init::<SeatClosing>()
+            .reaping
+            .push((seat, folder));
+    }
+}
+
+fn release(world: &mut World, seat: GhostSeatId) -> Option<CloseScope> {
+    let mut closing = world.get_resource_mut::<SeatClosing>()?;
+    let at = closing.closing.iter().position(|&(s, _)| s == seat)?;
+    Some(closing.closing.remove(at).1)
+}
+
+fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
+    world
+        .get_resource::<GhostSeatIndex>()
+        .is_some_and(|index| index.in_boot_order().any(|other| other != seat))
+}
+
+fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
+    world.get_resource::<GhostSeatIndex>().is_some_and(|index| {
+        index
+            .in_boot_order()
+            .filter(|&other| other != seat)
+            .filter_map(|other| seat_current(world, other)?.ghost.folder.as_deref())
+            .any(|folder| same_folder_name(folder, DEFAULT_GHOST_FOLDER))
+    })
 }
 
 pub(crate) fn forget_closing_seat(world: &mut World, seat: GhostSeatId) {
@@ -188,3 +434,7 @@ fn accept(world: &mut World, seat: GhostSeatId, reason: CloseReason, scope: u32)
 #[cfg(test)]
 #[path = "seat_closing_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "seat_closing_stop_tests.rs"]
+mod stop_tests;

@@ -178,6 +178,7 @@ mod entry;
 #[path = "ghost_switch_notice.rs"]
 mod notice;
 
+pub(crate) use boot::fall_back_seat;
 pub use boot::switch_to;
 #[cfg(test)]
 use boot::take_down;

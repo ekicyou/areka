@@ -161,7 +161,8 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
 ///
 /// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（バルーン・シェル）を投函し、
 /// argv で始まったプロセスでなく App スコープを書く席なら名簿の定常到達を書く（最後のゴースト・印＝
-/// 今のゴースト）。既定へ戻した迎え入れは、名簿のこの席の位置を既定へ書き換えてから定常到達にする。
+/// 今のゴースト）。既定へ戻した迎え入れは、名簿のこの席の位置を既定へ書き換えてから定常到達にし、
+/// halt で伝え終えた落ちた項目を印から外す。
 /// 置き場・実行系・文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
 pub(super) fn record_steady_memory(world: &mut World, seat: GhostSeatId, attempt: WelcomeAttempt) {
     let ctx = world.get_resource::<BootContext>();
@@ -213,8 +214,11 @@ pub(super) fn record_steady_memory(world: &mut World, seat: GhostSeatId, attempt
     crate::seat_roster::update(world, |roster, dir| {
         if attempt == WelcomeAttempt::Default {
             roster.replace(dir, seat, &folder)?;
+            roster.running(dir, seat)?;
+            roster.told_by_halt(dir, seat)
+        } else {
+            roster.running(dir, seat)
         }
-        roster.running(dir, seat)
     });
     tracing::info!(
         event = "session_mark_steady",

@@ -178,6 +178,25 @@ impl SeatRoster {
         })
     }
 
+    /// 降ろした席の後始末が背景で失敗した: 外した・止めた項目を落ちた項目として印へ戻す。
+    pub fn fall_after_down(
+        &mut self,
+        dir: &Path,
+        seat: GhostSeatId,
+        folder: &str,
+    ) -> Result<(), PersistFailure> {
+        match self.entries.iter_mut().find(|e| e.seat == Some(seat)) {
+            Some(entry) => entry.state = EntryState::Fallen,
+            None => self.entries.push(RosterEntry {
+                seat: Some(seat),
+                folder: folder.to_owned(),
+                last: None,
+                state: EntryState::Fallen,
+            }),
+        }
+        self.write(dir)
+    }
+
     /// 既定へ戻して `OnBoot` の halt で落ちたことを伝え終えた: 落ちた項目を印から外す。
     pub fn told_by_halt(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure> {
         let before = self.entries.len();

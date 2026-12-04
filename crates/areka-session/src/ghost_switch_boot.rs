@@ -162,6 +162,42 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
     }
 }
 
+/// SHIORI が失敗して止まった席を既定ゴーストへ戻す（`OnBoot` の Reference6＝halt・Reference7＝`fallen_name`）。
+///
+/// 迎え入れ（既定）の段の予約を置いてから [`switch_to_default`] を呼ぶ。定常到達・失敗はその予約の段で捌かれる。
+pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
+    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
+    let prev = PrevGhost {
+        dir: session
+            .map(|s| s.ghost_dir().to_path_buf())
+            .unwrap_or_default(),
+        name: Some(fallen_name.to_owned()),
+        sakura_name: session.and_then(|s| s.names()?.sakura_name.clone()),
+    };
+    let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
+        areka_ghost::catalog_roots::find_ghost(&ctx.roots, DEFAULT_GHOST_FOLDER).map(|e| e.dir)
+    });
+    put_in_seat_map(
+        world,
+        seat,
+        SwitchInFlight {
+            target: SwitchTarget {
+                dir: default_dir.unwrap_or_default(),
+                folder: DEFAULT_GHOST_FOLDER.to_owned(),
+                name: DEFAULT_GHOST_FOLDER.to_owned(),
+                sakura_name: None,
+            },
+            prev,
+            stage: SwitchStage::Welcoming {
+                attempt: WelcomeAttempt::Default,
+            },
+            boot_event: None,
+            copy: crate::switch_copy::SwitchCopy::None,
+        },
+    );
+    switch_to_default(world, seat, fallen_name);
+}
+
 /// 席のゴーストを同期で降ろす（SHIORI の解放を待つ・席は残る）。所要 ms を残す。
 /// 席が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
 pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
