@@ -183,6 +183,8 @@
 8. **記録を書く処理の測り方**: 新しい印（記録の層の所要を測る層）か、`RUST_LOG` を変えた走りの差か。
 9. **新しい印の置き場と target の名前**: クリック透過の評価（wintf）・SERIKO の `on_tick`（areka-seriko）・記録（areka-session）・bevy のワーカーの名簿（wintf か areka の起動）。件 2 のために、長い tick（例えば上限を超えた回）だけを回ごとに出す印を足すか。
 
+> 要件討議での扱い: 1（区分の組み直し）と 5（画面の更新周期と拡大率）は要件へ直した（要件 3.1・10.1・1.6）。2（刻みの門の境界）と 7（9276 の強さ）は議題にした。3・4・6・8・9 は設計（`/kiro-design`）で決める。
+
 ### Research Needed（設計の段で調べる）
 
 - CPU 内蔵の GPU（Intel Arc）で、D3D11 の texture と WUC の描画面が `WorkingSet` にどう入るか。`GPU Process Memory` のカウンタとの並べ方。
