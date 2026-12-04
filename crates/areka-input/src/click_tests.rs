@@ -7,7 +7,7 @@ use super::{
     on_char_pointer_released,
 };
 use areka_kanade::{ClickButton, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::SeatMapForTest;
 use bevy_ecs::prelude::*;
 use std::sync::mpsc;
 use windows::Win32::Foundation::HWND;
@@ -18,12 +18,14 @@ use wintf::ecs::{PhysicalPoint, SizeI, WindowPos};
 /// 結線済みの World・キャラ窓 1 つ・受信端。
 fn wired() -> (World, Entity, mpsc::Receiver<KanadeMsg>) {
     let (mut world, rx) = world_with_wiring(fake_hit, Box::new(|| 0));
-    let entity = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let entity = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
     (world, entity, rx)
 }
 
 fn notes(world: &World, entity: Entity) -> Vec<(ClickButton, PressNote)> {
-    let wiring = world.get_non_send::<MouseWiring>().expect("結線済み");
+    let wiring = world.first_seat_map::<MouseWiring>().expect("結線済み");
     let mut out: Vec<_> = wiring
         .presses
         .iter()
@@ -167,7 +169,7 @@ fn send_mouse_reports_whether_it_was_sent() {
         region: None,
         kind: MouseEventKind::Wheel { delta: 120 },
     };
-    let wiring = world.get_non_send::<MouseWiring>().expect("結線済み");
+    let wiring = world.first_seat_map::<MouseWiring>().expect("結線済み");
     assert!(wiring.send_mouse(input.clone(), "wheel"));
     assert!(matches!(
         rx.try_recv(),
@@ -225,7 +227,7 @@ fn sized() -> (World, Entity, mpsc::Receiver<KanadeMsg>) {
     let (mut world, rx) = world_with_wiring(fake_hit, Box::new(|| 0));
     let entity = world
         .spawn((
-            CharWindowMarker { scope: 1 },
+            crate::pointer_test_support::first_seat_char(1),
             WindowPos {
                 size: Some(SizeI {
                     width: 200,
@@ -431,7 +433,9 @@ fn left_double_click_delivers_up_double_click_up_in_order() {
 #[test]
 fn release_before_wiring_or_in_tunnel_is_a_no_op() {
     let mut world = World::new();
-    let entity = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let entity = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
     assert!(!release(&mut world, entity, 1, 1, all_released()));
 
     let (mut world, entity, rx) = sized();
@@ -465,7 +469,9 @@ fn release_before_wiring_or_in_tunnel_is_a_no_op() {
 #[test]
 fn release_on_a_window_without_size_sends_one_button_up() {
     let (mut world, rx) = world_with_wiring(fake_hit, Box::new(|| 0));
-    let entity = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let entity = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
     press(
         &mut world,
         entity,

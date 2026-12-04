@@ -46,6 +46,10 @@ fn run(remove_readme: bool) -> Run {
     let inputs = emo2_inputs(&sample, backend);
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
 
     // 配送は 1 つの cue を全部の受け口へ配ってから次へ進むので、`Leave` の時点で要求は受信端に在る。
     signals_until_leave(&world, &runtime);

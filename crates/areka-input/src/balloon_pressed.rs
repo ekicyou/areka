@@ -11,6 +11,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{Phase, PointerState};
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -84,17 +85,12 @@ pub(crate) fn on_balloon_pointer_pressed(
     // 話し終えた後だけ、矢印の当たり（α ≥ 0.5 の画素）を先に取る。当たれば送って押下を消費し、
     // 閉じる働き・選択肢やリンクの確定へ流さない。話している最中・当たらないなら今の流れへ。
     // 矢印かどうかは送り手の entity でなく押下の点で決める（不透明な絵の上では送り手は絵の entity）。
-    if finished_talking(world) && press_arrow(world, &runtime, &actor, (x, y), scope) {
+    if finished_talking(world, seat) && press_arrow(world, &runtime, &actor, (x, y), scope) {
         return true;
     }
 
-    // BalloonWiring 不在は結線漏れ＝構成異常 error!＋no-op。
-    if world.get_non_send::<BalloonWiring>().is_none() {
-        tracing::error!(
-            event = "balloon_wiring_missing",
-            scope,
-            "BalloonWiring 不在（結線漏れ）: クリック確定を no-op 縮退"
-        );
+    // 窓の席の BalloonWiring が引けなければ seat_wiring が記録して no-op。
+    if crate::seat_route::seat_wiring::<BalloonWiring>(world, entity).is_none() {
         return false;
     }
 
@@ -131,8 +127,7 @@ pub(crate) fn on_balloon_pointer_pressed(
             false
         }
         Some(sel) => dispatch_selection(
-            world
-                .get_non_send::<BalloonWiring>()
+            areka_placement::seat::in_seat_map::<BalloonWiring>(world, seat)
                 .expect("BalloonWiring は直上で存在確認済み"),
             Some(&runtime),
             &PlaceKey::balloon(&actor),
@@ -151,12 +146,10 @@ pub(crate) fn on_balloon_pointer_pressed(
 ///
 /// 利用者の中断の入口（[`super::user_break::on_left_press`]）・箱の押下（`on_box_press`）が
 /// 早送り・中断へ回すかを決めるのと同じ状態（`UserBreakWiring` の「話している最中」）から引く。
-/// 話している最中かはゴーストに 1 つ（スコープごとには持たない）。持ち物が無い（結線前）は箱の
+/// 話している最中かは席に 1 つ（スコープごとには持たない）。持ち物が無い（結線前）は箱の
 /// 押下と同じく話していない扱い。
-pub(crate) fn finished_talking(world: &World) -> bool {
-    world
-        .get_non_send::<UserBreakWiring>()
-        .is_none_or(|w| !w.talking())
+pub(crate) fn finished_talking(world: &World, seat: GhostSeatId) -> bool {
+    areka_placement::seat::in_seat_map::<UserBreakWiring>(world, seat).is_none_or(|w| !w.talking())
 }
 
 /// 押下の点（窓のクライアント物理 px）がそのスコープの普通のバルーンの矢印に当たれば、その向きへ

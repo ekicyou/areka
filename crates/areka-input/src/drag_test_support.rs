@@ -9,6 +9,7 @@
 //! 知らせは wndproc の代わりに wintf の運ぶ箱（`DragAccumulatorResource`）へ種を積み、
 //! `dispatch_drag_events` で配る（本番と同じ配りの経路で、Tunnel と Bubble の 2 回の呼び出しも通る）。
 
+use areka_placement::seat::SeatMapForTest;
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -175,7 +176,7 @@ impl Rig {
 
         // 止めた時計（間引きの時間の窓は開かない）。
         let (tx, rx) = mpsc::channel();
-        world.insert_non_send(MouseWiring::with_clock(
+        world.put_first_seat_map(MouseWiring::with_clock(
             tx,
             RegionSource::Mock(fake_hit),
             Box::new(|| 1_000),

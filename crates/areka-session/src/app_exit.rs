@@ -21,7 +21,7 @@ use areka_placement::chain_finalize::{ChainFinalizeStall, ChainFinalized};
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::diag::DESPAWNED_SKIP_TAG;
 use areka_placement::follow::CharDragSession;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map_mut};
 use areka_placement::seat_windows::{advance_seat_windows_epoch, remove_seat_state};
 use areka_placement::spawn::{
     BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
@@ -313,10 +313,13 @@ pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
         );
         return;
     };
-    let Some(mut wiring) = world.get_non_send_mut::<MouseWiring>() else {
+    let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
+    let Some(wiring) = seat.and_then(|seat| in_seat_map_mut::<MouseWiring>(world, seat)) else {
         tracing::warn!(
             event = "os_close_no_mouse_wiring",
             scope,
+            seat = ?seat,
+            entity = ?entity,
             "[os_close] MouseWiring が無い（kanade 未結線）: 別れの台詞なしで全窓を閉じて終了を指示する"
         );
         quit_app(world, ExitOrigin::OsClose);

@@ -126,7 +126,7 @@ impl Rig {
     }
 
     fn wiring(&self) -> &MouseWiring {
-        self.world.get_non_send::<MouseWiring>().unwrap()
+        self.world.first_seat_map::<MouseWiring>().unwrap()
     }
 }
 
@@ -232,13 +232,17 @@ fn despawned_window_is_forgotten_silently() {
     r.clock.set(10);
     r.point_wheel(child, 10, 5, 120, 0);
     r.run(); // 溜めが残る
-    r.world.non_send_mut::<MouseWiring>().presses.insert(
-        (win, ClickButton::Left),
-        super::super::click::PressNote {
-            double: false,
-            by_box: false,
-        },
-    );
+    r.world
+        .first_seat_map_mut::<MouseWiring>()
+        .expect("最初の席の結線")
+        .presses
+        .insert(
+            (win, ClickButton::Left),
+            super::super::click::PressNote {
+                double: false,
+                by_box: false,
+            },
+        );
     r.world.despawn(child);
     r.world.despawn(win);
     r.clock.set(200);
@@ -261,7 +265,10 @@ fn leaving_window_discards_side_button_notes() {
         by_box: false,
     };
     {
-        let mut w = r.world.non_send_mut::<MouseWiring>();
+        let w = r
+            .world
+            .first_seat_map_mut::<MouseWiring>()
+            .expect("最初の席の結線");
         for b in [
             ClickButton::Left,
             ClickButton::Right,

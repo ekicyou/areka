@@ -11,7 +11,7 @@ repository.workspace = true
 
 [features]
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
-test-support = []
+test-support = ["areka-placement/test-support"]
 
 [dependencies]
 wintf = { path = "../wintf" }

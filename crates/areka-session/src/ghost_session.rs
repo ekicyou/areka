@@ -47,9 +47,9 @@ pub use ghost_seats::{
 ///
 /// 各系の並び（`before`／`after`・`chain`）は各登録関数が持つ。ここは順に呼ぶだけ。
 ///
-/// `Input` の各系と `Update` の毎フレームの相は LogSink の起動でも登録されるが、どれも状態
-/// （`NonSend`）が無ければ無操作で戻る。バルーンの離脱の系だけは `BalloonWiring` 不在で
-/// `error!(balloon_wiring_missing)` の枝を持つが、LogSink の起動のバルーン窓は
+/// `Input` の各系と `Update` の毎フレームの相は LogSink の起動でも登録されるが、どれも席の
+/// 結線が無ければ無操作で戻る。バルーンの離脱の系だけは窓の席に `BalloonWiring` が無いと
+/// `warn!(input_seat_unresolved)` の枝を持つが、LogSink の起動のバルーン窓は
 /// `HitTest::none()` のままで `PointerLeave` が立たず、そこへは届かない。
 pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::hooks::install(world);
@@ -581,8 +581,8 @@ impl BootTarget {
 }
 
 /// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
-/// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を `insert_non_send` で
-/// 新品へ置き換えて [`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
+/// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を新品で作って（入力の結線は
+/// `PendingSeatInput` に預け、席を据えるとき `bind_pending_input` が席の表へ移す）[`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
 /// （理由は `wire_runtime` が記録済み）で、World の状態には触れない。`shell` は入口が
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
@@ -630,8 +630,8 @@ fn boot_wired(
             scope_scale,
         );
     }
-    // バルーン選択肢対話配線を World へ結線する: mpsc チャネル生成＋`BalloonWiring`／`BalloonHover`／
-    // `ChoiceSelectionInbox`／`ShellBoxHover`（NonSend）挿入。離脱の系の登録は [`register_systems`]、
+    // バルーン選択肢対話配線: mpsc チャネル生成＋`BalloonWiring`／`ChoiceSelectionInbox` を預け、席を据えるとき
+    // `bind_pending_input` が席の表へ移して席の `BalloonHover`／`ShellBoxHover` を空で置く。離脱の系の登録は [`register_systems`]、
     // ハンドラ装着は [`prepare_ghost_windows`] が組む閉包の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
     // balloon ハンドラは `RuntimeWiring` を self-gate するため wired 経路でのみ意味を持つ
     // （`wire_mouse_input` と同じ gating）。

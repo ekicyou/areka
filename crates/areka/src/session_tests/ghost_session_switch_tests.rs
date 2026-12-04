@@ -5,6 +5,7 @@
 //! 版が kanade を `Fault` で止めること。後半は台本の `\![change,ghost,…]` から切替先の定常到達
 //! までを 1 周させる。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
+use areka_placement::seat::SeatMapForTest;
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, TryRecvError};
 
@@ -329,8 +330,8 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
         .map(|w| w.registry.registered_frames());
     let user_break_live = rig
         .world
-        .get_non_send_mut::<UserBreakWiring>()
-        .is_some_and(|mut w| w.flag_source_connected());
+        .first_seat_map_mut::<UserBreakWiring>()
+        .is_some_and(|w| w.flag_source_connected());
     let notice_live = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
         .is_some_and(notice_rx_live);
     let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();

@@ -504,8 +504,8 @@ pub fn seat_scope(world: &World, window: Entity) -> Option<(GhostSeatId, usize)>
 **Responsibilities & Constraints**
 - 席の entity の Component にするもの: `GhostWindows`・`DefaultPlacementBasis`・`RestoredPositionsClamped`・`StickyGroupLedger`・`BalloonLockLedger`・`ChainRealignPending`・`ChainFinalized`（印）・`ChainFinalizeStall`・`BalloonSyncScaleState`・`ZOrderAbsentReports`・`ScopeRectWiring`・`SeatWindowsEpoch`（席ごとの閉じた回数）・`BootShellChoice`。
 - `rejudge_balloons_after_chain_finalize` は `resource_added::<ChainFinalized>` から `Query<Entity, Added<ChainFinalized>>` へ変わり、確定した席のバルーンだけを判定し直す。
-- `GhostSeatMap<T>` にするもの（`!Send`）: `PersistWiring`・`ShellCursorAssets`。
-- プロセスに 1 つのまま: `MonitorSnapshot`・`MonitorDpiTable`・`MonitorWatch`（窓を作る閉包は無いときだけ入れる）・`CharCursors`（窓の entity が鍵）・`LastInstalled*`（プロセスの「最後に入れたもの」）・`BalloonHover`／`ShellBoxHover`（マウスは 1 つ）・`CharDragSession`（ドラッグは 1 つ・席を持たせ、閉じる席のドラッグのときだけ消す）。
+- `GhostSeatMap<T>` にするもの（`!Send`）: `PersistWiring`・`ShellCursorAssets`・`BalloonHover`／`ShellBoxHover`（マウスは 1 つだが、滞在は席の窓のスコープで持つ。同じスコープの他の席の窓を滞在中に読まない。入力の結線と同じく席を据えるとき空で置き、席を降ろすとき消す）。
+- プロセスに 1 つのまま: `MonitorSnapshot`・`MonitorDpiTable`・`MonitorWatch`（窓を作る閉包は無いときだけ入れる）・`CharCursors`（窓の entity が鍵）・`LastInstalled*`（プロセスの「最後に入れたもの」）・`CharDragSession`（ドラッグは 1 つ・席を持たせ、閉じる席のドラッグのときだけ消す）。
 - 全部の窓を回す読み手は席で絞る: `sticky_follow.rs` の相手の窓の探し 2 か所・`balloon_lock.rs`・`sticky_group_ledger.rs`・`balloon_visibility_phase.rs` のドラッグ中の判定・`shell_cursor_assets.rs` のカーソル配り。
 - ハンドラを付ける手続き（`attach_char_pointer_handlers` ほか 5 つ）は、閉包を作った席の窓にだけ付ける。
 

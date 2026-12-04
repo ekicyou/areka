@@ -187,8 +187,8 @@ fn shell_name(rig: &SwitchRig, folder: &str) -> String {
 /// 中断の旗の持ち物が生きた送出端につながっているか（会話の状態の持ち物が作り直されていない）。
 fn user_break_live(rig: &mut SwitchRig) -> bool {
     rig.world
-        .get_non_send_mut::<UserBreakWiring>()
-        .is_some_and(|mut w| w.flag_source_connected())
+        .first_seat_map_mut::<UserBreakWiring>()
+        .is_some_and(|w| w.flag_source_connected())
 }
 
 // ---------------------------------------------------------------- 往復

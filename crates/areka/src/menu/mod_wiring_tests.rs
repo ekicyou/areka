@@ -14,6 +14,7 @@
 //!
 //! 期待値（項目名・リソース名・記録の綴り）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 
 use areka_kanade::{ClickButton, CloseReason, MouseButton, MouseEventKind, MouseInput};
@@ -85,7 +86,8 @@ fn action_of(world: &World, frame: Frame) -> MenuAction {
 /// 入力の結線を World へ入れ、その送り先の受信端を返す。
 fn insert_mouse_wiring(world: &mut World) -> Receiver<KanadeMsg> {
     let (tx, rx) = channel::<KanadeMsg>();
-    world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_region)));
+    areka_placement::test_support::ensure_first_seat(world);
+    world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_region)));
     rx
 }
 
@@ -489,7 +491,7 @@ fn registered_frames_after_wiring_are_the_two_builtin_items() {
 fn shared_fixture() -> (World, Entity, Receiver<KanadeMsg>) {
     let (tx, rx) = channel::<KanadeMsg>();
     let mut world = empty_world();
-    world.insert_non_send(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
     wire_menu_with(
         &mut world,
         MenuWiring::with_to_screen(tx, shifted_to_screen),
@@ -579,7 +581,7 @@ fn answer_visible(visible: &str) -> (World, Receiver<KanadeMsg>, Vec<String>) {
     );
     let reply = take_query(&rx);
     world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("結線済み")
         .defer_right_double_click(areka_input::PendingDoubleClick {
             scope: 0,

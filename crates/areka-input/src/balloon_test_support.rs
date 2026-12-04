@@ -1,4 +1,5 @@
 use super::*;
+use areka_placement::seat::SeatMapForTest;
 use bevy_ecs::entity::Entity;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -296,8 +297,8 @@ pub(crate) fn left_press(x: i32, y: i32) -> Phase<PointerState> {
 /// `BalloonWiring` と `BalloonHover` を置き、選択の受け口を返す。
 pub(crate) fn insert_wiring(world: &mut World) -> mpsc::Receiver<ChoiceSelection> {
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(BalloonWiring::new(tx));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonWiring::new(tx));
+    world.put_first_seat_map(BalloonHover::default());
     rx
 }
 

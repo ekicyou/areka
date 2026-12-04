@@ -6,6 +6,7 @@
 //!
 //! 期待値（名前の並び・項目名・座標・記録の綴り）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -21,7 +22,6 @@ use crate::menu::captions::QUERY_TIMEOUT;
 use crate::menu::plan::PlanEntry;
 use crate::menu::{ItemBody, MenuWiring};
 use areka_input::{MouseWiring, RegionSource};
-use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::hit_region::HitRegion;
 
 /// 当たり判定の代役（このテストでは当たり判定を引かないので中身は使われない）。
@@ -68,7 +68,7 @@ struct Fixture {
 fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
     let (tx, kanade) = channel::<KanadeMsg>();
     let mut world = World::new();
-    world.insert_non_send(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
     let mut wiring = MenuWiring::with_to_screen(tx, to_screen);
     wiring
         .registry
@@ -78,7 +78,10 @@ fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
         .register(Frame::Readme, supplier("説明書", "readmebutton.caption"));
     world.insert_non_send(wiring);
     let window = world
-        .spawn((CharWindowMarker { scope: 0 }, WindowHandle { hwnd }))
+        .spawn((
+            areka_input::pointer_test_support::first_seat_char(0),
+            WindowHandle { hwnd },
+        ))
         .id();
     Fixture {
         world,
@@ -120,7 +123,7 @@ fn defer_double_click(world: &mut World) {
 /// 右ダブルクリックを指定の窓で 1 件預ける。
 fn defer_double_click_from(world: &mut World, scope: u32) {
     world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .defer_right_double_click(PendingDoubleClick {
             scope,
@@ -132,7 +135,7 @@ fn defer_double_click_from(world: &mut World, scope: u32) {
 /// 預かりが残っているか（取り出すので、呼んだ後は必ず空になる）。
 fn deferred_double_click_remains(world: &mut World) -> bool {
     world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .take_pending_right_double_click()
         .is_some()
@@ -287,7 +290,7 @@ fn a_release_of_another_button_does_nothing() {
 #[test]
 fn a_release_before_the_mouse_wiring_is_ignored() {
     let mut f = fixture();
-    f.world.remove_non_send::<MouseWiring>();
+    f.world.take_first_seat_map::<MouseWiring>();
 
     let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
         handle_release(&mut f.world, f.window, &right_released(), Instant::now())
@@ -506,15 +509,19 @@ fn a_release_whose_position_cannot_be_mapped_is_ignored() {
 }
 
 /// キャラクター窓の印や窓ハンドルを持たない entity での右解放も、記録して何もしない。
+/// 預かりは席のものなので、席の無い entity での解放はほかの窓の席の預かりに触れない。
 #[test]
 fn a_release_on_an_entity_that_is_not_a_live_character_window_is_ignored() {
     let mut f = fixture();
     let unmarked = f.world.spawn_empty().id();
-    let not_created_yet = f.world.spawn(CharWindowMarker { scope: 1 }).id();
+    let not_created_yet = f
+        .world
+        .spawn(areka_input::pointer_test_support::first_seat_char(1))
+        .id();
 
-    for (entity, reason) in [
-        (unmarked, "not a character window"),
-        (not_created_yet, "no window handle"),
+    for (entity, reason, keeps_deferred) in [
+        (unmarked, "not a character window", true),
+        (not_created_yet, "no window handle", false),
     ] {
         defer_double_click(&mut f.world);
         let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
@@ -526,7 +533,11 @@ fn a_release_on_an_entity_that_is_not_a_live_character_window_is_ignored() {
         assert!(menu_wiring(&f.world).pending.is_none(), "{reason}");
         assert!(!in_flight(&f.world), "{reason}");
         assert!(f.kanade.try_recv().is_err(), "何も送らない: {reason}");
-        assert!(!deferred_double_click_remains(&mut f.world), "{reason}");
+        assert_eq!(
+            deferred_double_click_remains(&mut f.world),
+            keeps_deferred,
+            "{reason}"
+        );
     }
 }
 
@@ -859,13 +870,13 @@ fn a_fast_suppressing_reply_still_delivers_the_right_double_click_through_the_se
     assert!(f.kanade.try_recv().is_err(), "2 件目の照会もちょうど 1 件");
     let deferred = f
         .world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .take_pending_right_double_click()
         .expect("受け付けた解放は預かりに触れない");
     // 確かめるために取り出したので、同じものを戻す。
     f.world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .defer_right_double_click(deferred);
 

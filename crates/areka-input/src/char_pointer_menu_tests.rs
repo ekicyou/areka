@@ -6,7 +6,6 @@
 use super::pointer_test_support::*;
 use super::*;
 use areka_kanade::MouseInput;
-use areka_placement::spawn::CharWindowMarker;
 use std::sync::mpsc;
 
 /// 当たり判定の代役。面座標は窓座標の半分にする——恒等だと「面座標を預かったのか窓座標を
@@ -30,7 +29,9 @@ fn world_with_half_scale_bust() -> (World, mpsc::Receiver<KanadeMsg>) {
 #[test]
 fn right_double_click_sends_nothing_and_keeps_the_material() {
     let (mut world, rx) = world_with_half_scale_bust();
-    let partner = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let partner = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
 
     let ev = bubble_pointer_mods(14, 8, DoubleClick::Right, false, false);
     assert!(on_char_pointer_pressed(&mut world, partner, partner, &ev));
@@ -49,8 +50,12 @@ fn right_double_click_sends_nothing_and_keeps_the_material() {
 #[test]
 fn second_right_double_click_overwrites_the_pending_one() {
     let (mut world, rx) = world_with_half_scale_bust();
-    let main = world.spawn(CharWindowMarker { scope: 0 }).id();
-    let partner = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let main = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+    let partner = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
 
     let first = bubble_pointer_mods(14, 8, DoubleClick::Right, false, false);
     assert!(on_char_pointer_pressed(&mut world, main, main, &first));
@@ -75,7 +80,9 @@ fn second_right_double_click_overwrites_the_pending_one() {
 #[test]
 fn sending_the_pending_one_delivers_one_right_double_click_in_surface_coordinates() {
     let (mut world, rx) = world_with_half_scale_bust();
-    let partner = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let partner = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
     let ev = bubble_pointer_mods(14, 8, DoubleClick::Right, false, false);
     assert!(on_char_pointer_pressed(&mut world, partner, partner, &ev));
 
@@ -111,7 +118,9 @@ fn sending_the_pending_one_delivers_one_right_double_click_in_surface_coordinate
 #[test]
 fn wired_ctrl_left_double_click_sends_no_close_request_on_the_partner_window() {
     let (mut world, rx) = world_with_half_scale_bust();
-    let partner = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let partner = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
 
     let ev = bubble_pointer_mods(10, 20, DoubleClick::Left, true, false);
     assert!(on_char_pointer_pressed(&mut world, partner, partner, &ev));

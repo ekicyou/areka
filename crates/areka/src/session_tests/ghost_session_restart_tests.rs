@@ -1,5 +1,6 @@
 //! 起こし直しの単位（`ghost_session`）の決定論テスト。
 
+use areka_placement::seat::SeatMapForTest;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -489,6 +490,11 @@ fn boots_twice_in_one_process_without_double_registration() {
     let sample2 = acquire_emo2();
     let ((session2, shiori2), round2_events) = capture(|| boot_round(&mut world, &sample2));
     let round2_replaced = super::events_named(&round2_events, "menu_registration_replaced").len();
+    // 起動は席を据える前に走るので、入力の結線は席を据えるまで預かりに在る。
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
 
     // ── 判定（集めてから 1 回） ──
     let readme = world
@@ -499,8 +505,8 @@ fn boots_twice_in_one_process_without_double_registration() {
         .map(|w| w.registry.registered_frames());
     let kanade_stop_live = notice_rx_live(&session2);
     let user_break_live = world
-        .get_non_send_mut::<UserBreakWiring>()
-        .is_some_and(|mut w| w.flag_source_connected());
+        .first_seat_map_mut::<UserBreakWiring>()
+        .is_some_and(|w| w.flag_source_connected());
     let exit_requested = world.non_send::<AppExit>().is_requested();
     let actual = (
         round1_readme_under_root1,

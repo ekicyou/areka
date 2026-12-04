@@ -2,6 +2,7 @@
 //!
 //! 当たり判定は `RegionSource::Mock`、シェルのカーソルの資源は手で組む（ファイルは読まない）。
 
+use areka_placement::seat::SeatMapForTest;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use log_capture_kit::{CapturedEvent, capture};
@@ -200,7 +201,8 @@ fn watcher_and_answer_resolve_the_same_region_at_the_same_point() {
         });
         char_watch(&mut world);
         let watched = world
-            .non_send::<MouseWiring>()
+            .first_seat_map::<MouseWiring>()
+            .expect("最初の席の結線")
             .hover
             .get(&w)
             .and_then(|h| h.region.clone());
@@ -306,6 +308,12 @@ fn each_seats_window_takes_its_own_seats_cursor_table() {
     };
     let b = GhostSeatIndex::allocate(&mut world, names).0;
     put_in_seat_map(&mut world, b, head(SystemCursor::Cross));
+    let (b_tx, _b_rx) = std::sync::mpsc::channel();
+    put_in_seat_map(
+        &mut world,
+        b,
+        crate::MouseWiring::with_clock(b_tx, crate::RegionSource::Mock(mock), Box::new(|| 0)),
+    );
     let w_a = char_window(&mut world, 0);
     let w_b = world
         .spawn((

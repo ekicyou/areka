@@ -22,7 +22,11 @@ fn pointer_moves_over_every_emily_shaped_window_do_not_panic() {
     let (mut world, rx) = super::pointer_test_support::world_with_wiring(no_region, Box::new(|| 0));
     let windows: Vec<Entity> = emily_shaped_scopes()
         .into_iter()
-        .map(|scope| world.spawn(CharWindowMarker { scope }).id())
+        .map(|scope| {
+            world
+                .spawn(crate::pointer_test_support::first_seat_char(scope))
+                .id()
+        })
         .collect();
 
     let ev = Phase::Bubble(PointerState {

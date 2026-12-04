@@ -6,6 +6,7 @@
 //!
 //! 期待値（記録の綴り・識別子・座標・項目数）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -47,7 +48,7 @@ fn fixture() -> Fixture {
     let (tx, kanade) = channel::<KanadeMsg>();
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
-    world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_region)));
     let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
     Fixture {
         outer: Rc::new(RefCell::new(ecs)),
@@ -70,6 +71,7 @@ impl Fixture {
 
     fn request(&self) -> MenuRequest {
         MenuRequest {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
             entity: self.window,
             hwnd: fake_hwnd(),
@@ -117,7 +119,7 @@ impl Fixture {
         self.outer
             .borrow_mut()
             .world_mut()
-            .get_non_send_mut::<MouseWiring>()
+            .first_seat_map_mut::<MouseWiring>()
             .expect("MouseWiring は挿入済み")
             .defer_right_double_click(PendingDoubleClick {
                 scope: 1,
@@ -128,7 +130,12 @@ impl Fixture {
 
     /// 預かりが残っているか（取り出すので、呼んだ後は必ず空になる）。
     fn deferred_double_click_remains(&self) -> bool {
-        take_deferred_double_click(self.outer.borrow_mut().world_mut()).is_some()
+        self.outer
+            .borrow_mut()
+            .world_mut()
+            .first_seat_map_mut::<MouseWiring>()
+            .and_then(|w| w.take_pending_right_double_click())
+            .is_some()
     }
 
     fn remove_window_handle(&self) {
@@ -492,7 +499,7 @@ fn a_show_task_dropped_before_it_runs_lowers_the_flag() {
 fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() {
     let (tx, _kanade) = channel::<KanadeMsg>();
     let mut world = World::new();
-    world.insert_non_send(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
     let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
     let (reply, rx) = areka_actor::reply_channel::<QueryReply>();
     reply
@@ -505,6 +512,7 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
     let guard = InFlightGuard::engage(&wiring.in_flight);
     wiring.pending = Some(PendingQuery::new(
         MenuRequest {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
             entity: window,
             hwnd: fake_hwnd(),

@@ -18,7 +18,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{DoubleClick, dispatch_pointer_events};
 
 use super::shell_box::{BoxPressVerdict, fold_talking, judge_box_press};
-use areka_placement::seat::{GhostSeatId, in_seat_map};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seats_in_map};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
@@ -160,9 +160,13 @@ pub(crate) fn fold_no_user_break(flag: bool, signal: NoUserBreakSignal) -> (bool
 /// 送らない）。比べるのは合図が届いた巡だけで、
 /// 送れなかったときは error を記録し、最後に届けた値を変えない＝次に合図が届いた巡で送り直す。
 pub fn drain_no_user_break_signals(world: &mut World) {
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
-        return;
-    };
+    for seat in seats_in_map::<UserBreakWiring>(world) {
+        let wiring = in_seat_map_mut::<UserBreakWiring>(world, seat).expect("表から引いた席");
+        drain_seat(seat, wiring);
+    }
+}
+
+fn drain_seat(seat: GhostSeatId, wiring: &mut UserBreakWiring) {
     let mut drained = false;
     while let Ok(signal) = wiring.flag_rx.try_recv() {
         drained = true;
@@ -173,6 +177,7 @@ pub fn drain_no_user_break_signals(world: &mut World) {
             tracing::debug!(
                 event = "no_user_break_changed",
                 value,
+                seat = %seat,
                 "中断を禁じる旗が変わった"
             );
         }
@@ -194,12 +199,13 @@ pub fn drain_no_user_break_signals(world: &mut World) {
         tracing::error!(
             event = "no_user_break_send_failed",
             value,
+            seat = %seat,
             "運行の側へ中断の無効化モードの変化を渡せない（受け手が消えている）"
         );
     }
 }
 
-/// 中断の持ち物を World へ入れる（`fn wire_readme` と同型）。
+/// 中断の持ち物を作り、席を据えるまで預ける（`seat_route::bind_pending_input` が席の表へ移す）。
 /// 旗の取り出しの登録は [`register_user_break_drain`] が行う。
 ///
 /// 呼び手は本体の、実行系が成立した後に受信端を据える側（ゴーストの起動ごとに n 回＝
@@ -211,7 +217,8 @@ pub fn wire_user_break(
     kanade: Sender<KanadeMsg>,
     clock: TalkClock,
 ) {
-    world.insert_non_send(UserBreakWiring::new(flag_rx, lifecycle_tx, kanade, clock));
+    crate::seat_route::pending(world).user_break =
+        Some(UserBreakWiring::new(flag_rx, lifecycle_tx, kanade, clock));
 }
 
 /// 旗の取り出しを毎巡の入力の段へ登録する（登録だけ・持ち物は置かない）。
@@ -266,9 +273,10 @@ fn press_with_visibility(
     balloon_visible: Option<bool>,
 ) -> bool {
     let talk_id = shown_talk_id(world, seat);
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
+    let Some(wiring) = in_seat_map_mut::<UserBreakWiring>(world, seat) else {
         tracing::trace!(
             event = "balloon_break_no_wiring",
+            seat = %seat,
             "中断の持ち物が無い（結線前）: 何もしない"
         );
         return false;
@@ -320,7 +328,7 @@ fn press_with_visibility(
             false
         }
         PressVerdict::Break => {
-            send_break(&wiring, scope, talk_id);
+            send_break(wiring, scope, talk_id);
             true
         }
     }
@@ -378,9 +386,10 @@ pub(crate) fn on_box_press(
     selected_now: bool,
 ) -> BoxPressVerdict {
     let talk_id = shown_talk_id(world, seat);
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
+    let Some(wiring) = in_seat_map_mut::<UserBreakWiring>(world, seat) else {
         tracing::trace!(
             event = "box_break_no_wiring",
+            seat = %seat,
             "中断の持ち物が無い（結線前）: 話していない扱い"
         );
         return judge_box_press(double_click, selected_now, false, false, false);
@@ -401,7 +410,7 @@ pub(crate) fn on_box_press(
             reason = "no_user_break",
             "中断を禁じる区間: 箱の左ダブルクリックで止めず隠さない"
         ),
-        BoxPressVerdict::Break => send_break(&wiring, scope, talk_id),
+        BoxPressVerdict::Break => send_break(wiring, scope, talk_id),
         BoxPressVerdict::ShellOp | BoxPressVerdict::ConsumedBySelection => {}
     }
     verdict

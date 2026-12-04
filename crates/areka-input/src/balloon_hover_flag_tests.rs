@@ -28,7 +28,7 @@ use areka_sakura::ActorKey;
 /// World 中の `BalloonHover` へ滞在を照会する短縮形。
 fn hovered(world: &World, scope: usize) -> bool {
     world
-        .get_non_send::<BalloonHover>()
+        .first_seat_map::<BalloonHover>()
         .expect("BalloonHover はテストの支えが挿入済み")
         .is_balloon_hovered(scope)
 }
@@ -163,7 +163,7 @@ fn leave_clears_balloon_hover_even_without_runtime_wiring() {
     spawn_balloon_leave_child(&mut world, 0);
     let _rx = insert_wiring(&mut world); // RuntimeWiring は挿入しない
     world
-        .get_non_send_mut::<BalloonHover>()
+        .first_seat_map_mut::<BalloonHover>()
         .unwrap()
         .set_balloon_hover(0);
 
@@ -193,7 +193,7 @@ fn leave_clears_only_the_leaving_scope() {
     world.put_first_seat_map(headless_runtime_wiring(empty_runtime()));
     let _rx = insert_wiring(&mut world);
     {
-        let mut bw = world.get_non_send_mut::<BalloonHover>().unwrap();
+        let bw = world.first_seat_map_mut::<BalloonHover>().unwrap();
         bw.set_balloon_hover(0);
         bw.set_balloon_hover(1);
     }
@@ -204,8 +204,8 @@ fn leave_clears_only_the_leaving_scope() {
     assert!(hovered(&world, 1), "離脱していない scope 1 は真のまま");
 }
 
-/// log-first（結線漏れ）: `BalloonWiring` 不在のバルーン所有離脱は、スコープの数に依らず ERROR を
-/// 1 行だけ出して panic しない。
+/// log-first（結線漏れ）: 席に `BalloonWiring` が無いバルーン所有離脱は、窓ごとに席と entity の欄つきの
+/// WARN を 1 行出して panic しない。
 #[test]
 fn leave_without_balloon_wiring_reports_error() {
     let mut world = World::new();
@@ -217,7 +217,12 @@ fn leave_without_balloon_wiring_reports_error() {
 
     let missing = logs
         .iter()
-        .filter(|l| l.contains("level=ERROR") && l.contains("balloon_wiring_missing"))
+        .filter(|l| {
+            l.contains("level=WARN")
+                && l.contains("input_seat_unresolved")
+                && l.contains("seat=")
+                && l.contains("entity=")
+        })
         .count();
-    assert_eq!(missing, 1, "結線漏れは 1 巡に 1 行: {logs:?}");
+    assert_eq!(missing, 2, "結線漏れは窓ごとに 1 行: {logs:?}");
 }

@@ -4,6 +4,7 @@
 //! 知らせの効く時刻。前の物より前にはならない）つきで控える。文字の層とバルーンの寿命は実 GPU で
 //! emo2 を装着した [`Frontend`] で受け、seriko は観測の時刻ごとに作り直す [`seriko_at`] で受ける。
 
+use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -231,7 +232,7 @@ impl Frontend {
             Some(false),
             "前提: バルーンは装着され、見えないまま確立している"
         );
-        world.insert_non_send(BalloonHover::default());
+        world.put_first_seat_map(BalloonHover::default());
         let end_ms = Arc::new(AtomicI64::new(0));
         let clock_ms = Arc::clone(&end_ms);
         let registered = BalloonLifecycleSink::new(
