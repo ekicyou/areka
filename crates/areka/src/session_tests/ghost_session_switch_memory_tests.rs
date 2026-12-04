@@ -12,13 +12,13 @@ use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, load_scope};
 
-use super::fallback_tests::{B_NAME, default_ghost, fallback_rig};
+use super::fallback_tests::{default_ghost, fallback_rig};
 use super::*;
 use crate::after_run;
 use areka_session::app_exit::quit_app;
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, write_session_mark,
+    DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, seed_session_mark,
 };
 use areka_session::ghost_switch::{SwitchStage, WelcomeAttempt};
 use areka_session::ghost_switch_test_support::BALLOON;
@@ -78,17 +78,6 @@ fn pump_to_welcoming(rig: &mut SwitchRig, attempt: WelcomeAttempt) -> bool {
     })
 }
 
-/// 目録の `folder` の descript の `name`（無ければフォルダ名）＝印に書かれるはずの名前。
-fn name_of(rig: &SwitchRig, folder: &str) -> String {
-    areka_ghost::catalog_roots::list_ghosts(&areka_ghost::catalog_roots::BasewareRoots::single(
-        rig.root.dir().to_path_buf(),
-    ))
-    .into_iter()
-    .find(|e| e.identity.folder == folder)
-    .and_then(|e| e.identity.name)
-    .unwrap_or_else(|| folder.to_owned())
-}
-
 /// `run()` の後の後始末を `fn main` と同じ順で踏む: 置き場から取り出し → 有界に降ろす → 印の始末。
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
@@ -123,14 +112,19 @@ struct LapMemory {
 }
 
 /// A を起こして B へ切り替え、定常ののちきれいに終える 1 周。`argv_session` なら起動の文脈の argv の
-/// 旗を立てる（前から在る印は [`PRIOR_MARK`]）。そうでなければ `fn main` と同じく起こす前に印＝A を書く。
+/// 旗を立てる（前から在る印は [`PRIOR_MARK`]）。そうでなければ `fn main` と同じく起こす前に印＝A が書かれる。
 /// 戻りは各時点の観測と、A の起動より後の記録。
 fn switch_lap(argv_session: bool) -> (LapMemory, Vec<CapturedEvent>) {
     let mut rig = lap_rig(ghost_a(A_TO_B, None), ghost_b());
     rig.plant_boot_record("B");
     rig.wire_app_memory();
     let prior = if argv_session { PRIOR_MARK } else { "A" };
-    let _ = write_session_mark(&rig.app_dir(), prior);
+    let _ = seed_session_mark(&rig.app_dir(), prior);
+    if argv_session {
+        // argv で始まったプロセスの名簿は起動の文脈の旗で据わり、App の範囲に書かない。
+        rig.world
+            .insert_resource(areka_session::seat_roster::SeatRoster::new(false));
+    }
     rig.boot("A");
     rig.world.resource_mut::<BootContext>().argv_session = argv_session;
 
@@ -185,7 +179,7 @@ fn switch_memory_is_default_while_welcoming_then_target_at_steady() {
     assert_eq!(
         (
             lap,
-            field_of(&events, "switch_drop_recorded", "mark"),
+            levels_of(&events, "roster_written"),
             levels_of(&events, "session_mark_steady"),
         ),
         (
@@ -205,30 +199,29 @@ fn switch_memory_is_default_while_welcoming_then_target_at_steady() {
                 ),
                 exited: (true, Some(MarkVerdict::Clear), (some("B"), None)),
             },
-            vec![some("B")],
+            vec![tracing::Level::INFO, tracing::Level::INFO],
             vec![tracing::Level::INFO],
         ),
-        "切替の記憶の時系列が崩れた（各時点の観測・降ろした直後の印の記録・定常到達の印の記録）: {events:?}"
+        "切替の記憶の時系列が崩れた（各時点の観測・名簿の書き込み（降ろした直後・定常到達）・定常到達の印の記録）: {events:?}"
     );
 }
 
-/// argv で始まったプロセス: 最後のゴーストの書き方は同じ時系列（迎え入れの間は既定・定常の
-/// あとは B）で、印は一度も書かれず消されもしない（前から在った印がそのまま残る）。
+/// argv で始まったプロセス: 切替でも App の範囲（最後のゴースト・印）は一度も書かれず消されもしない
+/// （前から在った印がそのまま残る）。
 ///
 /// # 非空虚性
-/// 降ろした直後か定常到達で argv の旗を見ずに印を書くと印が B になって赤。後始末で旗を見ずに消すと
+/// 降ろした直後か定常到達で argv の旗を見ずに名簿を書くと印が B になって赤。後始末で旗を見ずに消すと
 /// 印が無くなって赤。
 #[test]
-fn argv_session_switch_follows_last_ghost_but_never_touches_mark() {
+fn argv_session_switch_never_touches_app_scope() {
     let (lap, events) = switch_lap(true);
     let prior = some(PRIOR_MARK);
 
     assert_eq!(
         (
             lap,
-            field_of(&events, "switch_drop_recorded", "mark"),
             (
-                levels_of(&events, "session_mark_written"),
+                levels_of(&events, "roster_written"),
                 levels_of(&events, "session_mark_steady"),
                 levels_of(&events, "session_mark_cleared"),
                 levels_of(&events, "session_mark_untouched_argv"),
@@ -236,22 +229,16 @@ fn argv_session_switch_follows_last_ghost_but_never_touches_mark() {
         ),
         (
             LapMemory {
-                booted_a: (true, true, (some("A"), prior.clone())),
-                welcoming: (
-                    true,
-                    true,
-                    (some(DEFAULT_GHOST_FOLDER), prior.clone()),
-                    (None, None)
-                ),
+                booted_a: (true, true, (None, prior.clone())),
+                welcoming: (true, true, (None, prior.clone()), (None, None)),
                 steady: (
                     true,
                     true,
-                    (some("B"), prior.clone()),
+                    (None, prior.clone()),
                     (some(BALLOON), some("master"))
                 ),
-                exited: (true, Some(MarkVerdict::Untouched), (some("B"), prior)),
+                exited: (true, Some(MarkVerdict::Untouched), (None, prior)),
             },
-            vec![some("-")],
             (
                 vec![],
                 vec![],
@@ -259,17 +246,16 @@ fn argv_session_switch_follows_last_ghost_but_never_touches_mark() {
                 vec![tracing::Level::DEBUG, tracing::Level::DEBUG]
             ),
         ),
-        "argv のプロセスの切替が印に触れたか最後のゴーストの時系列が崩れた（各時点の観測・降ろした直後の印の\
-         記録・印を書いた／定常で書いた／消した／触れなかった記録）: {events:?}"
+        "argv のプロセスの切替が App の範囲に触れた（各時点の観測・名簿を書いた／定常で書いた／消した／触れなかった記録）: {events:?}"
     );
 }
 
-/// B が接続に失敗 → 既定へ戻す: 戻しの間（迎え入れ（既定））は印＝B の名前・最後のゴースト＝
-/// 既定 → 既定の定常到達のあと印＝既定の名前・最後のゴースト＝既定。
+/// B が接続に失敗 → 既定へ戻す: 戻しの間（迎え入れ（既定））は印＝B・最後のゴースト＝
+/// 既定 → 既定の定常到達のあと印＝既定・最後のゴースト＝既定（印はフォルダ名）。
 ///
 /// # 非空虚性
-/// 既定へ戻す処理が印を書き換えると戻しの間の印が既定の名前になって赤。定常到達で段を見て既定の段を
-/// 飛ばすと、定常のあとの印が B の名前のままで赤。
+/// 既定へ戻す処理が印を書き換えると戻しの間の印が既定になって赤。定常到達で段を見て既定の段を
+/// 飛ばすと、定常のあとの印が B のままで赤。
 #[test]
 fn default_fallback_keeps_target_mark_until_default_steady() {
     let mut rig = fallback_rig(
@@ -278,7 +264,7 @@ fn default_fallback_keeps_target_mark_until_default_steady() {
         Some(default_ghost()),
     );
     rig.wire_app_memory();
-    let _ = write_session_mark(&rig.app_dir(), "A");
+    let _ = seed_session_mark(&rig.app_dir(), "A");
     rig.boot("A");
     let steady_a = rig.wait_steady();
     let reached = pump_to_welcoming(&mut rig, WelcomeAttempt::Default);
@@ -286,15 +272,18 @@ fn default_fallback_keeps_target_mark_until_default_steady() {
     let welcomed = pump_to_welcomed(&mut rig, DEFAULT_GHOST_FOLDER, 1);
     let steady = (welcomed, fence(&rig), app_memory(&rig));
     let exit_requested = rig.exit_requested();
-    let default_name = name_of(&rig, DEFAULT_GHOST_FOLDER);
     let shutdown_ok = rig.shutdown();
 
     assert_eq!(
         (steady_a, falling_back, steady, exit_requested, shutdown_ok),
         (
             true,
-            (true, true, (some(DEFAULT_GHOST_FOLDER), some(B_NAME))),
-            (true, true, (some(DEFAULT_GHOST_FOLDER), Some(default_name))),
+            (true, true, (some(DEFAULT_GHOST_FOLDER), some("B"))),
+            (
+                true,
+                true,
+                (some(DEFAULT_GHOST_FOLDER), some(DEFAULT_GHOST_FOLDER))
+            ),
             false,
             true,
         ),
@@ -303,16 +292,16 @@ fn default_fallback_keeps_target_mark_until_default_steady() {
     );
 }
 
-/// 根に既定ゴーストが無い＋B の失敗（致命）: 最後のゴースト＝既定・印＝B の名前のまま。
+/// 根に既定ゴーストが無い＋B の失敗（致命）: 最後のゴースト＝既定・印＝B のまま。
 /// 後始末を通しても印は残る（次の起動は既定ゴーストで Ref7＝B の名前）。
 ///
 /// # 非空虚性
-/// 致命の経路が印を書き換えるか後始末が消すと、印が B の名前でなくなって赤。
+/// 致命の経路が印を書き換えるか後始末が消すと、印が B でなくなって赤。
 #[test]
 fn switch_fatal_leaves_default_last_ghost_and_target_mark() {
     let mut rig = fallback_rig(ghost_a(A_TO_B, None), FakeShiori::ConnectFail, None);
     rig.wire_app_memory();
-    let _ = write_session_mark(&rig.app_dir(), "A");
+    let _ = seed_session_mark(&rig.app_dir(), "A");
     rig.boot("A");
     let steady_a = rig.wait_steady();
     let exited = rig.pump_talking_until(SwitchRig::exit_requested);
@@ -325,9 +314,9 @@ fn switch_fatal_leaves_default_last_ghost_and_target_mark() {
         (
             true,
             true,
-            (true, (some(DEFAULT_GHOST_FOLDER), some(B_NAME))),
+            (true, (some(DEFAULT_GHOST_FOLDER), some("B"))),
             (true, Some(MarkVerdict::Keep("switch_fatal"))),
-            (some(DEFAULT_GHOST_FOLDER), some(B_NAME)),
+            (some(DEFAULT_GHOST_FOLDER), some("B")),
         ),
         "致命のあとの記憶が崩れた（A の定常・終了の指示・致命の時点（柵・App）・後始末（降ろせた・判定）・\
          後始末のあと）"

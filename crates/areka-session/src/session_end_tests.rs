@@ -20,7 +20,7 @@ use wintf::AppExit;
 use super::on_os_session_end;
 use super::test_support::{event_field, fault, levels_of, reservation};
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
-use crate::boot_resolve::{read_session_mark, write_session_mark};
+use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
@@ -38,7 +38,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();
-    write_session_mark(&ctx.app_profile_dir, "A").expect("印を書く");
+    seed_session_mark(&ctx.app_profile_dir, "A").expect("印を書く");
     world.insert_resource(ctx);
     seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
     crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);

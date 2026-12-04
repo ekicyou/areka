@@ -196,18 +196,22 @@ fn switch_to_default_ghost_failure_is_fatal_without_retry() {
     assert_fatal(&world, &events);
 }
 
-/// 降ろした直後の記憶: 前のゴーストを降ろし終えた直後に 1 回だけ
-/// 最後のゴースト＝既定・印＝切替先を書き、既定への戻しと致命はそれに触れない（印は切替先のまま）。
-/// argv で始まったプロセスでは最後のゴーストだけ書き、前から在った印はそのまま残る。
+/// 降ろした直後の記憶: 前のゴーストを降ろし終えた直後に名簿を 1 回だけ書き
+/// 最後のゴースト＝既定・印＝切替先にし、既定への戻しと致命はそれに触れない（印は切替先のまま）。
+/// argv で始まったプロセスでは名簿が App の範囲に触れず、前から在った印はそのまま残る。
 #[test]
 fn switch_to_records_drop_once_and_fallback_keeps_it() {
     let run = |argv_session: bool| {
         let tmp = TempPath::new("ghost-switch-drop-record");
         let root = root_with(&tmp, &["A", "B", crate::boot_resolve::DEFAULT_GHOST_FOLDER]);
         let mut world = switching_world(&root, "B");
-        world.resource_mut::<BootContext>().argv_session = argv_session;
         let profile = world.resource::<BootContext>().app_profile_dir.clone();
-        crate::boot_resolve::write_session_mark(&profile, "A").expect("前から在る印を書く");
+        if argv_session {
+            world.resource_mut::<BootContext>().argv_session = true;
+            world.remove_resource::<crate::seat_roster::SeatRoster>();
+            std::fs::remove_dir_all(&profile).expect("据えたときの記憶を消す");
+        }
+        crate::boot_resolve::seed_session_mark(&profile, "A").expect("前から在る印を書く");
 
         let ((), events) = capture(|| {
             switch_to(
@@ -218,7 +222,7 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
         });
 
         (
-            count_event(&events, "switch_drop_recorded"),
+            count_event(&events, "roster_written"),
             crate::boot_resolve::read_last_ghost(&profile),
             crate::boot_resolve::read_session_mark(&profile),
         )
@@ -227,8 +231,8 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
     assert_eq!(
         [run(false), run(true)],
         [
-            (1, default.clone(), Some("B".to_owned())),
-            (1, default, Some("A".to_owned())),
+            (1, default, Some("B".to_owned())),
+            (0, None, Some("A".to_owned())),
         ],
         "(降ろした直後の記録の件数・最後のゴースト・印) を ふつう・argv の順に"
     );

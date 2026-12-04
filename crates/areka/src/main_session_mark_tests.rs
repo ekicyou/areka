@@ -29,7 +29,7 @@ use areka_session::boot_config::ConfigInputs;
 use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
-    read_last_ghost, read_session_mark, write_session_mark,
+    read_last_ghost, read_session_mark, seed_session_mark,
 };
 use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
@@ -142,6 +142,9 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         dir: cfg.balloon_root.clone(),
         folder: Some(BALLOON.to_owned()),
     };
+    // 新しいプロセスの名簿は空から始まる。
+    rig.world
+        .remove_resource::<areka_session::seat_roster::SeatRoster>();
     rig.world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(rig.root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
@@ -252,9 +255,9 @@ fn next_boot(rig: &mut SwitchRig) -> NextBoot {
     }
 }
 
-/// 印が在る次の起動の期待: 既定が選ばれ、落ちた名前が `fallen`、起こすと印が既定の名前になり、
+/// 印が在る次の起動の期待: 既定が選ばれ、落ちた名前が `fallen`、起こすと印が既定のフォルダになり、
 /// 既定の `OnBoot` に Ref6＝halt・Ref7＝`fallen` が載る。
-fn expected_halted_next(rig: &SwitchRig, fallen: &str) -> NextBoot {
+fn expected_halted_next(fallen: &str) -> NextBoot {
     NextBoot {
         route: GhostRoute::Default,
         folder: Some(DEFAULT_GHOST_FOLDER.to_owned()),
@@ -262,7 +265,7 @@ fn expected_halted_next(rig: &SwitchRig, fallen: &str) -> NextBoot {
         origin: BootOrigin::Halted {
             ghost_name: fallen.to_owned(),
         },
-        mark_after_boot: Some(name_of(rig, DEFAULT_GHOST_FOLDER)),
+        mark_after_boot: Some(DEFAULT_GHOST_FOLDER.to_owned()),
         on_boot_tail: Some(vec!["halt".to_owned(), fallen.to_owned()]),
         down: true,
     }
@@ -360,7 +363,7 @@ fn first_boot_origin_follows_session_mark() {
 // ---------------------------------------------------------------------------
 
 /// 起動系列の途中で A が落ちる（接続に失敗）→ 印＝A が残る（最後のゴーストは A のままでも読まれない）
-/// → 同じ根の次の起動で既定が選ばれ、落ちた名前が A、起こすと印が既定の名前になり、
+/// → 同じ根の次の起動で既定が選ばれ、落ちた名前が A、起こすと印が既定のフォルダになり、
 /// 既定の `OnBoot` に Ref6＝halt・Ref7＝A が載る。告知と終了コード 1 も出る。
 #[test]
 fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
@@ -384,6 +387,7 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
         .map(|mark| settle_session_mark(mark, end(true, down_a, false)).0);
     let mark_kept = read_session_mark(&app);
     save_scope(&app, "A");
+    let last_before_next = read_last_ghost(&app);
     let next = next_boot(&mut rig);
 
     assert_eq!(
@@ -396,7 +400,7 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
             down_a,
             verdict,
             mark_kept,
-            read_last_ghost(&app)
+            last_before_next
         ),
         (
             None,
@@ -412,7 +416,7 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
         "起動系列の途中の失敗で印が残らない（起こす前・起こした直後・終了の指示・告知の名前・\
          終了コード 1・降ろせた・判定・残った印・最後のゴースト）"
     );
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
 }
 
 /// 定常に入ったあとの失敗でも印が残り、次の起動は既定＋Ref6/7（起動系列の途中かどうかは見ない）。
@@ -435,7 +439,7 @@ fn fault_after_steady_keeps_mark() {
         (true, (true, Some(MarkVerdict::Keep("fault")))),
         "定常のあとの失敗で印が残らない（届いた・降ろせた・判定）"
     );
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
 }
 
 /// 後始末を通さずに捨てた（強制終了の見立て）: 印は書いたまま残り、次の起動は既定＋Ref6/7。
@@ -450,7 +454,48 @@ fn dropped_without_cleanup_keeps_mark() {
     let next = next_boot(&mut rig);
 
     assert_eq!((reached, down_a), (true, true), "届いた・降ろせた");
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
+}
+
+/// 印はフォルダ名で残り、次の起動はそのフォルダの descript の `name` を `session_mark_found` と
+/// 既定の `OnBoot` の Ref7 に載せる（フォルダ名と名前が違うゴーストで見る）。
+#[test]
+fn mark_folder_turns_into_descript_name_on_next_boot() {
+    const A_NAME: &str = "エー";
+    let mut rig = rig_with(scripted_a());
+    let descript = rig
+        .root
+        .ghost_dir("A")
+        .join("ghost")
+        .join("master")
+        .join("descript.txt");
+    let text = std::fs::read_to_string(&descript).expect("descript.txt は UTF-8");
+    let renamed: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if line.starts_with("name,") {
+                format!("name,{A_NAME}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    std::fs::write(&descript, renamed.join("\r\n")).expect("descript.txt を書き換える");
+    seed_session_mark(&app_dir(&rig), "A").expect("印を書く");
+
+    let (next, events) = capture(|| next_boot(&mut rig));
+    let found: Vec<Option<String>> =
+        crate::session_tests::events_named(&events, "session_mark_found")
+            .into_iter()
+            .map(|e| e.field("ghost").map(str::to_owned))
+            .collect();
+
+    assert_eq!(
+        found,
+        vec![Some(A_NAME.to_owned())],
+        "session_mark_found の名前"
+    );
+    assert_eq!(next, expected_halted_next(A_NAME), "次の起動");
 }
 
 /// 既定ゴースト自身の失敗: 印＝既定の名前が残り、次も既定で落ちた名前は既定の名前。
@@ -517,7 +562,7 @@ fn clean_exit_clears_mark_and_next_boot_follows_memory() {
             folder: Some("A".to_owned()),
             found: None,
             origin: BootOrigin::Plain,
-            mark_after_boot: Some(name_of(&rig, "A")),
+            mark_after_boot: Some("A".to_owned()),
             on_boot_tail: None,
             down: true,
         },
@@ -530,7 +575,7 @@ fn clean_exit_clears_mark_and_next_boot_follows_memory() {
 fn argv_session_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::ConnectFail);
     let app = app_dir(&rig);
-    let _ = write_session_mark(&app, "前の印");
+    let _ = seed_session_mark(&app, "前の印");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),

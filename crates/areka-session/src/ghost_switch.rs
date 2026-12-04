@@ -20,7 +20,6 @@ use areka_kanade::{
     BootOrigin, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, ChangedFrom, CloseReason,
     KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind,
 };
-use areka_sylphya::{PersistKey, PersistScope};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -32,7 +31,7 @@ use crate::boot_config::{
     BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
 };
 use crate::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_name, write_switch_drop,
+    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_folder,
 };
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,

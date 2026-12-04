@@ -33,7 +33,7 @@ use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{
     BalloonRoute, DEFAULT_GHOST_FOLDER, GhostRoute, LastUsed, record_last_balloon,
-    record_last_shell, running_name,
+    record_last_shell, running_folder,
 };
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
@@ -156,10 +156,13 @@ fn every_write_kind_is_withheld_under_the_guard() {
         );
     };
 
-    // --- 投函（ゴーストの記憶の書き手を通る）: アプリの記憶 ---
+    // --- 直（名簿が UI スレッドから置き場へ書く）: 定常到達は最後のゴーストと印を 1 回で書く ---
     routes(world, GhostRoute::Memory, BalloonRoute::Argv);
     paint(world, PersistScope::App, PersistKey::LastGhost);
-    let desk = reached_desk(world, Some(&publisher), last_used);
+    world.put_first_seat_map(welcoming);
+    let desk = reached_desk(world, Some(&publisher), |w| {
+        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
+    });
     let kind = "最後に使ったゴースト";
     judge(
         kind,
@@ -171,22 +174,16 @@ fn every_write_kind_is_withheld_under_the_guard() {
             ctx_ghost_folder(world),
         ),
     );
-
-    routes(world, GhostRoute::Argv, BalloonRoute::Argv);
-    world.put_first_seat_map(welcoming);
-    let desk = reached_desk(world, Some(&publisher), |w| {
-        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
-    });
-    let running = running_name(
-        &areka_session::ghost_seats_test_support::current_for_test(world)
-            .expect("席の決め")
-            .ghost,
-    );
     let kind = "定常の印";
     judge(
         kind,
         desk,
-        (kind, PersistScope::App, PersistKey::LastRunning, running),
+        (
+            kind,
+            PersistScope::App,
+            PersistKey::LastRunning,
+            ctx_ghost_folder(world),
+        ),
     );
 
     world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
@@ -409,6 +406,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),
     };
+    // 新しいプロセスの名簿は空から始まる。
+    world.remove_resource::<areka_session::seat_roster::SeatRoster>();
     let mut boot = Ok(areka_placement::seat::GhostSeatId::FIRST);
     let desk = reached_desk(world, None, |w| {
         boot = boot_first_ghost(
@@ -428,7 +427,7 @@ fn every_write_kind_is_withheld_under_the_guard() {
             kind,
             PersistScope::App,
             PersistKey::LastRunning,
-            running_name(&ghost_decision),
+            running_folder(&ghost_decision),
         ),
     );
     assert!(rig.shutdown(), "起こしたゴーストを降ろせる");

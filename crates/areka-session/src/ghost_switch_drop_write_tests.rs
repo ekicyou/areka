@@ -23,6 +23,9 @@ fn switch_drop_write_failure_is_fatal_and_does_not_boot_target() {
     let mut world = switching_world(&root, "B");
     // アプリの記憶の置き場がファイル＝書けない。
     let profile = world.resource::<BootContext>().app_profile_dir.clone();
+    if profile.is_dir() {
+        std::fs::remove_dir_all(&profile).expect("置き場のフォルダを外す");
+    }
     std::fs::write(&profile, "x").expect("置き場の位置にファイルを置く");
 
     let ((), events) = capture(|| {
@@ -42,7 +45,7 @@ fn switch_drop_write_failure_is_fatal_and_does_not_boot_target() {
         (
             world.non_send::<AppExit>().is_requested(),
             world.first_seat_map::<SwitchInFlight>().is_some(),
-            count_event(&events, "switch_drop_record_degraded"),
+            count_event(&events, "roster_write_failed"),
             count_event(&events, "memory_write_failed"),
             count_event(&events, "windows_closed_for_restart"),
             count_event(&events, "ghost_switch_no_context"),

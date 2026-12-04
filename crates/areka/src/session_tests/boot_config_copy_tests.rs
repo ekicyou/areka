@@ -6,7 +6,7 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, resolve_boot_from};
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute, write_session_mark};
+use areka_session::boot_resolve::{BalloonRoute, GhostRoute, seed_session_mark};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
@@ -124,7 +124,7 @@ fn default_ghost_after_unclean_exit_goes_through_the_copy() {
     let tmp = TempPath::under_target("cfg-copy-mark");
     let copy = fixture(&tmp, areka_session::boot_resolve::DEFAULT_GHOST_FOLDER);
     put_ghost(&tmp.child("ghost").join("other"), "b1");
-    write_session_mark(&tmp.child("app-profile"), "other").expect("印を書けること");
+    seed_session_mark(&tmp.child("app-profile"), "other").expect("印を書けること");
     ANSWER.with(|a| *a.borrow_mut() = Some(copy.clone()));
     let (cfg, ghost, _, mark, _) = boot(&tmp, &["areka.exe".to_owned()], fake_copy);
     assert_eq!(mark.as_deref(), Some("other"));

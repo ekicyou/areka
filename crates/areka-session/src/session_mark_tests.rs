@@ -4,7 +4,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::app_exit::ExitOrigin;
-use crate::boot_resolve::{read_session_mark, write_session_mark};
+use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::session_end::test_support::fault;
 use areka_kanade::{KanadeStopCause, ShioriFaultKind};
 use areka_sylphya::{PersistKey, PersistScope};
@@ -213,7 +213,7 @@ fn settle_session_mark_applies_the_verdict() {
         (true, Some(ExitOrigin::Smoke), "session_mark_untouched_argv"),
     ] {
         let app_profile_dir = tmp.child(event);
-        let _ = write_session_mark(&app_profile_dir, "A");
+        let _ = seed_session_mark(&app_profile_dir, "A");
         let mark = MarkInputs {
             app_profile_dir: app_profile_dir.clone(),
             argv_session,
@@ -252,7 +252,7 @@ fn settle_session_mark_applies_the_verdict() {
 fn clear_mark_unwritable_tells_running_once() {
     let tmp = TempPath::under_target("mark-write-clear");
     let app = tmp.child("app-profile");
-    write_session_mark(&app, "A").expect("印を書く");
+    seed_session_mark(&app, "A").expect("印を書く");
     let restore = crate::boot_resolve::boot_resolve_tests::make_memory_read_only(&app);
     let (verdict, failed) = settle_session_mark(
         &MarkInputs {

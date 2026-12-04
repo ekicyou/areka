@@ -10,7 +10,7 @@ use crate::boot_resolve::boot_resolve_tests::{count_event, make_memory_read_only
 use crate::boot_resolve::{read_last_ghost, read_session_mark};
 
 /// 起きた順に席の識別子を `n` 個振る。
-fn seats(n: usize) -> Vec<GhostSeatId> {
+pub(crate) fn seats(n: usize) -> Vec<GhostSeatId> {
     let mut world = World::new();
     (0..n)
         .map(|i| {
@@ -245,12 +245,16 @@ fn unwritable_memory_returns_failure() {
 #[test]
 fn update_routes_failure_to_memory_write_exit() {
     let tmp = TempPath::under_target("roster-update-fatal");
-    let app = tmp.child("app-profile");
+    let root = areka_ghost::BasewareRoot::new(tmp.child("root"));
     let mut world = World::new();
-    world.insert_resource(SeatRoster::new(true));
-    update(&mut world, |roster| roster.add(&app, "a"));
+    world.insert_resource(crate::ghost_switch_test_support::boot_context(&root, "a"));
+    let app = world
+        .resource::<crate::boot_config::BootContext>()
+        .app_profile_dir
+        .clone();
+    update(&mut world, |roster, dir| roster.add(dir, "a"));
     let restore = make_memory_read_only(&app);
-    update(&mut world, |roster| roster.add(&app, "b"));
+    update(&mut world, |roster, dir| roster.add(dir, "b"));
     restore();
     let first = world.get_resource::<crate::app_exit::FirstExit>();
     assert!(

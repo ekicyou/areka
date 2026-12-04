@@ -162,8 +162,10 @@ fn both_skin_kinds_carry_the_ghosts_compose_mode() {
 }
 
 /// 起動の文脈・置き場（kanade の送出端と seriko の送り手）・結線をそろえた World と、kanade の受信端。
-fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
-    let root = areka_ghost::BasewareRoot::new(PathBuf::from("root"));
+/// 根（記憶の置き場を含む）は返す一時の置き場の下。
+fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>, temp_path_kit::TempPath) {
+    let tmp = temp_path_kit::TempPath::under_target("shell-balloon-switch-context");
+    let root = areka_ghost::BasewareRoot::new(tmp.child("root"));
     let (tx, kanade) = mpsc::channel();
     let seriko = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
@@ -180,7 +182,7 @@ fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
     );
     world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
-    (world, kanade)
+    (world, kanade, tmp)
 }
 
 fn balloon_named(name: &str) -> SkinRequest {
@@ -195,7 +197,7 @@ fn balloon_named(name: &str) -> SkinRequest {
 /// 候補は 1 度だけ読む。受理の後は埋めた候補を捨て、次の要求で 1 度だけ読み直す。
 #[test]
 fn unresolved_names_in_one_drain_read_the_catalog_once() {
-    let (mut world, _kanade) = world_with_context();
+    let (mut world, _kanade, _tmp) = world_with_context();
     let (tx, rx) = mpsc::channel();
     wire_switch_rx(&mut world, GhostSeatId::FIRST, rx);
     for name in ["Nobody", "Nobody", "Nobody", "balloon2", "Nobody"] {

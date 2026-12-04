@@ -130,7 +130,7 @@ fn boot_mark_unwritable_does_not_boot_for_plain_and_halted() {
     }
 }
 
-/// ⑶ 定常の印の投函が失敗 → 汲み出しで最初の出所が `MemoryWriteFailed`・予約が無い／
+/// ⑶ 定常の名簿の書き込みが失敗 → その場で最初の出所が `MemoryWriteFailed`・予約が無い／
 /// 切替の降ろした直後に書けない → 切替先を起こさず同じ。
 #[test]
 fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
@@ -150,7 +150,7 @@ fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
     let publisher = publisher_of(&rig.world);
     publisher.barrier().expect("起動の書き込みが済む");
 
-    // 定常の印（投函）: 机へ届くまでは終わらせず、汲み出しで終わる。
+    // 定常の名簿の書き込みは UI スレッドから直に書くので、汲み出しを待たずに終わる。
     unwritable(&app);
     rig.world
         .put_first_seat_map(reservation(SwitchStage::Welcoming {
@@ -170,7 +170,7 @@ fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
             first_is_write_failed(&rig.world),
             rig.world.first_seat_map::<SwitchInFlight>().is_some()
         ),
-        (false, true, false),
+        (true, true, false),
         "定常の印: (汲み出しの前の出所・汲み出しの後の出所・予約)"
     );
 

@@ -97,7 +97,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
         KanadeNotice::Steady => {
             match stage {
                 Some(SwitchStage::Welcoming { attempt }) => {
-                    record_steady_memory(world, seat);
+                    record_steady_memory(world, seat, attempt);
                     end_switch(world, seat, SwitchEnd::Steady { attempt });
                     let ghost = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
                     tracing::info!(
@@ -159,11 +159,11 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
 
 /// 迎え入れたゴーストが定常に入った時点の記憶。
 ///
-/// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（ゴースト・バルーン・
-/// シェル）と、argv で始まったプロセスでなく App スコープを書く席なら印＝今のゴーストの名前を投函する。実行系が動いて
-/// いるので UI スレッドから App スコープへ直接は書かない（書き手の中で直列にする）。置き場・実行系・
-/// 文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
-pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
+/// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（バルーン・シェル）を投函し、
+/// argv で始まったプロセスでなく App スコープを書く席なら名簿の定常到達を書く（最後のゴースト・印＝
+/// 今のゴースト）。既定へ戻した迎え入れは、名簿のこの席の位置を既定へ書き換えてから定常到達にする。
+/// 置き場・実行系・文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
+pub(super) fn record_steady_memory(world: &mut World, seat: GhostSeatId, attempt: WelcomeAttempt) {
     let ctx = world.get_resource::<BootContext>();
     let current = seat_current(world, seat);
     let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
@@ -184,42 +184,42 @@ pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
         );
         return;
     };
-    let publisher = runtime.sylphya_publisher();
-    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
     crate::boot_seam::record_last_used(
-        publisher,
+        runtime.sylphya_publisher(),
         &runtime.mount().shell.dir,
         &current.ghost,
         &current.balloon,
-        writes_app,
     );
-    if ctx.argv_session {
+    let argv_session = ctx.argv_session;
+    let folder = running_folder(&current.ghost);
+    if argv_session {
         tracing::debug!(
             event = "session_mark_untouched_argv",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "argv で始まったプロセスなので定常到達でも起動中の印に触れない"
+            "argv で始まったプロセスなので定常到達でも App の範囲の記憶に触れない"
         );
         return;
     }
-    if !writes_app {
+    if !crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat)) {
         tracing::debug!(
             event = "session_mark_untouched_seat",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "App スコープを書かない席なので定常到達でも起動中の印に触れない"
+            "App スコープを書かない席なので定常到達でも App の範囲の記憶に触れない"
         );
         return;
     }
-    let name = running_name(&current.ghost);
-    publisher.persist_put(
-        PersistScope::App,
-        vec![(PersistKey::LastRunning, name.clone())],
-    );
+    crate::seat_roster::update(world, |roster, dir| {
+        if attempt == WelcomeAttempt::Default {
+            roster.replace(dir, seat, &folder)?;
+        }
+        roster.running(dir, seat)
+    });
     tracing::info!(
         event = "session_mark_steady",
         seat = %seat,
-        ghost = %name,
-        "定常に入ったゴーストの名前を起動中の印へ投函した"
+        ghost = %folder,
+        "定常に入ったゴーストを名簿の起動中の印と最後のゴーストへ書いた"
     );
 }

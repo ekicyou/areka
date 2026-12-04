@@ -265,7 +265,7 @@ fn switch_a_to_b_on(origin: GhostSeatOrigin) -> (Option<String>, Option<String>,
 fn switch_on_a_test_entry_seat_writes_no_app_scope() {
     assert_eq!(
         switch_a_to_b_on(GhostSeatOrigin::TestEntry),
-        (Some("A".to_owned()), None, true),
+        (Some("A".to_owned()), Some("A".to_owned()), true),
         "最後のゴースト・起動中の印・B のシェルの記憶"
     );
 }

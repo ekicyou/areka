@@ -155,7 +155,7 @@ pub fn exe_location() -> Option<&'static std::path::Path> {
 // ---------------------------------------------------------------------------
 
 /// 起動前に決まったもの: 構成入力と、ゴースト・バルーンの決定（経路とフォルダ）と、
-/// 前回落ちたゴーストの名前（起動中の印の値・`read_session_mark`＝読むだけで消さない）と、
+/// 前回落ちたゴーストの名前（起動中の印の最も先のフォルダの descript の `name`・`read_session_mark`＝読むだけで消さない）と、
 /// 根の並び（起動の文脈へ渡す）。
 pub type BootResolved = (
     ConfigInputs,
@@ -276,7 +276,16 @@ pub fn resolve_boot_with(
     // 読まずに残りの段（唯一 → 既定 → 無作為）で解く。印は読むだけで消さない（起こす前の書き込みが上書きする）。
     let mark = (argv_ghost.is_none() && !request.no_boot_check)
         .then(|| boot_resolve::read_session_mark(app_profile_dir))
-        .flatten();
+        .flatten()
+        .and_then(|value| {
+            crate::seat_roster::halted_name(&crate::seat_roster::decode(&value), |folder| {
+                areka_ghost::catalog_roots::find_ghost(&resolved.roots, folder).map(|entry| {
+                    catalog::descript_name(&entry.dir.join("ghost").join("master"))
+                        .unwrap_or_else(|| folder.to_owned())
+                })
+            })
+        })
+        .map(|halted| halted.name);
     if let Some(ghost) = &mark {
         tracing::info!(
             event = "session_mark_found",

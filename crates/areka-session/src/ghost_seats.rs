@@ -160,6 +160,8 @@ pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {
 }
 
 /// 席を据える。席の entity に名前・由来・今のゴーストの決めを付け、席の識別子を返す。
+/// App の範囲を書く由来なら、起こす前に名簿へ加えた項目にこの席を結び、起動が成功していれば
+/// 名簿の定常到達を書く（最後のゴーストに載る）。
 pub fn seat_session(
     world: &mut World,
     session: GhostSession,
@@ -167,14 +169,27 @@ pub fn seat_session(
     origin: GhostSeatOrigin,
 ) -> GhostSeatId {
     let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session));
+    let folder = crate::boot_resolve::running_folder(&current.ghost);
+    let remembered = current.ghost.route != crate::boot_resolve::GhostRoute::Switched;
     world
         .entity_mut(entity)
         .insert((origin, GhostSeatCurrent(current)));
+    let booted = session.runtime().is_some();
     if let Some(runtime) = session.runtime() {
         crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     put_session(world, seat, session);
+    if origin.writes_app_scope() {
+        crate::seat_roster::update(world, |roster, dir| {
+            roster.bind(&folder, seat);
+            if booted && remembered {
+                roster.running(dir, seat)
+            } else {
+                Ok(())
+            }
+        });
+    }
     seat
 }
 

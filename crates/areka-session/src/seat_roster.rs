@@ -307,20 +307,32 @@ impl SeatRoster {
     }
 }
 
-/// World の名簿を変え、書けなければ記憶を書けない終わり（`write_failure::fatal`）へ。
-/// 名簿の無い World では何もしない。
-pub fn update(
+/// 起動の文脈の置き場で World の名簿を変える（名簿が無ければ起動の文脈の argv の旗で据える）。
+/// 起動の文脈の無い World では何もしない。書けなければ失敗を返す（呼び手が終わり方を選ぶ）。
+pub fn try_update(
     world: &mut World,
-    change: impl FnOnce(&mut SeatRoster) -> Result<(), PersistFailure>,
-) {
-    let Some(mut roster) = world.get_resource_mut::<SeatRoster>() else {
+    change: impl FnOnce(&mut SeatRoster, &Path) -> Result<(), PersistFailure>,
+) -> Result<(), PersistFailure> {
+    let Some((dir, argv_session)) = world
+        .get_resource::<crate::boot_config::BootContext>()
+        .map(|ctx| (ctx.app_profile_dir.clone(), ctx.argv_session))
+    else {
         tracing::debug!(
             event = "roster_unavailable",
-            "[seat_roster] 名簿の無い World なので App の範囲の記憶に触れない"
+            "[seat_roster] 起動の文脈の無い World なので App の範囲の記憶に触れない"
         );
-        return;
+        return Ok(());
     };
-    if let Err(failure) = change(&mut roster) {
+    let mut roster = world.get_resource_or_insert_with(|| SeatRoster::new(!argv_session));
+    change(&mut roster, &dir)
+}
+
+/// [`try_update`] の、書けなければ記憶を書けない終わり（`write_failure::fatal`）へ渡す形。
+pub fn update(
+    world: &mut World,
+    change: impl FnOnce(&mut SeatRoster, &Path) -> Result<(), PersistFailure>,
+) {
+    if let Err(failure) = try_update(world, change) {
         crate::write_failure::fatal(world, failure);
     }
 }
@@ -374,4 +386,4 @@ pub fn halted_name(mark: &[String], names: impl Fn(&str) -> Option<String>) -> O
 
 #[cfg(test)]
 #[path = "seat_roster_tests.rs"]
-mod tests;
+pub(crate) mod tests;

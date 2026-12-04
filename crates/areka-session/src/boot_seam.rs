@@ -62,7 +62,8 @@ pub fn insert_persist_wiring(
 /// boot が `Ok` を返した直後の結線（wired／fallback の両アームが呼ぶ 1 か所）。
 ///
 /// 席が分かるときは位置永続の導管を挿入し（[`insert_persist_wiring`]）、続けて起動成功時の記憶を書く
-/// （[`record_last_used_at_boot`]）。
+/// （[`record_last_used_at_boot`]）。席の分かる起こし直し（shiori の読み直し）は名簿の定常到達も書く。
+/// 席を据える前の起動は、席を据えるとき（`seat_session`）に名簿へ結ぶ。
 pub(crate) fn on_boot_ok(
     world: &mut World,
     seat: Option<areka_placement::seat::GhostSeatId>,
@@ -71,30 +72,36 @@ pub(crate) fn on_boot_ok(
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
 ) {
-    // 席を据える前の起動は、席を据えるとき（`seat_session`）に結ぶ。
     if let Some(seat) = seat {
         insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
+        if origin.writes_app_scope() && running_at_boot(ghost) {
+            crate::seat_roster::update(world, |roster, dir| roster.running(dir, seat));
+        }
     }
     record_last_used_at_boot(
         runtime.sylphya_publisher(),
         &runtime.mount().shell.dir,
         ghost,
         balloon,
-        origin.writes_app_scope(),
     );
+}
+
+/// 起動の呼び出しが返った時点で名簿の定常到達を書くか。切替先と、切替の失敗から戻した既定は
+/// 迎え入れの定常到達（`ghost_switch::record_steady_memory`）まで書かない（名簿の記憶は既定のまま）。
+fn running_at_boot(ghost: &crate::boot_resolve::GhostDecision) -> bool {
+    use crate::boot_resolve::GhostRoute;
+    !matches!(ghost.route, GhostRoute::Switched | GhostRoute::Default)
 }
 
 /// 起動の呼び出しが返った時点の記憶（初回の起動・既定への戻しはここで書く）。
 ///
-/// 経路が切替なら書かない: 壊れた切替先の名前を最後のゴーストに一瞬も載せないため、切替先の記憶は
-/// 定常到達で `ghost_switch::record_steady_memory` が同じ [`record_last_used`] で書く。
-/// `app_scope` が偽なら App スコープ（最後のゴースト）を書かず、Ghost スコープだけを書く。
+/// 経路が切替なら書かない: 切替先の記憶は定常到達で `ghost_switch::record_steady_memory` が同じ
+/// [`record_last_used`] で書く。
 pub(crate) fn record_last_used_at_boot(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
-    app_scope: bool,
 ) {
     use crate::boot_resolve;
     if ghost.route == boot_resolve::GhostRoute::Switched {
@@ -105,20 +112,18 @@ pub(crate) fn record_last_used_at_boot(
         );
         return;
     }
-    record_last_used(publisher, shell_dir, ghost, balloon, app_scope);
+    record_last_used(publisher, shell_dir, ghost, balloon);
 }
 
-/// 最後に使ったもの（ゴースト・バルーン・シェル）を、動いているゴーストの記憶の書き手へ投函する。
+/// 最後に使ったもの（バルーン・シェル）を、動いているゴーストの記憶の書き手へ投函する。
 /// 書き込みは投函だけで待たない（反映は `shutdown` の barrier に任せる）。シェルのフォルダ名は
 /// `shell_dir`（`mount().shell.dir`）の末尾（非 UTF-8 は `to_string_lossy` で写す）。呼び手は起動の直後と
 /// 切替の定常到達（`ghost_switch::record_steady_memory`）。
-/// `writes_app` が偽なら App スコープ（最後のゴースト）を書かない。
 pub(crate) fn record_last_used(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
-    writes_app: bool,
 ) {
     use crate::boot_resolve;
     let Some(shell_folder) = shell_dir.file_name().map(|n| n.to_string_lossy()) else {
@@ -135,7 +140,7 @@ pub(crate) fn record_last_used(
         balloon,
         shell_folder: &shell_folder,
     }
-    .record_in(publisher, writes_app);
+    .record(publisher);
 }
 
 /// 起動時モニタスナップショットの構築＋出力シーム。

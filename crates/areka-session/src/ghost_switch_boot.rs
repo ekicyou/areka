@@ -59,27 +59,20 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
     };
     log_stay_on_top_discard(world, seat, reason);
     take_down(world, seat);
-    // 降ろし終えた直後に、最後のゴースト＝既定・印＝切替先を 1 回で書く。
+    // 降ろし終えた直後に、名簿のこの席の位置を切替先へ書き換える（最後のゴースト＝既定・印＝切替先）。
     // 既定への戻しと致命はこれに触れない（印は切替先のまま）。
     // 書けなければ切替の予約を下ろして致命へ渡し、切替先を起こさずに戻る。
-    match world.get_resource::<BootContext>() {
-        Some(_) if !crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat)) => {}
-        Some(ctx) => {
-            if let Err(failure) = write_switch_drop(
-                &ctx.app_profile_dir,
-                (!ctx.argv_session).then_some(target.name.as_str()),
-            ) {
-                end_switch(world, seat, SwitchEnd::WriteFailure);
-                crate::write_failure::fatal(world, failure);
-                return;
-            }
+    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
+    if let Err(failure) = crate::seat_roster::try_update(world, |roster, dir| {
+        if writes_app {
+            roster.replace(dir, seat, &target.folder)
+        } else {
+            Ok(())
         }
-        None => tracing::warn!(
-            event = "boot_context_missing",
-            seat = %seat,
-            ghost = seat_ghost_name(world, seat),
-            "起動の文脈が無いので降ろした直後の記憶を書けない（最後のゴーストと印は前のゴーストのまま）"
-        ),
+    }) {
+        end_switch(world, seat, SwitchEnd::WriteFailure);
+        crate::write_failure::fatal(world, failure);
+        return;
     }
     let closed = Some(close_windows_for_restart(world, seat));
     // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で

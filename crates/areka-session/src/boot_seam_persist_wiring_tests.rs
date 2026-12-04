@@ -75,7 +75,7 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
 
 /// 起動の呼び出しが返った時点の記憶: 経路が切替なら書かず
 /// `debug!(last_used_deferred)` 1 件（定常到達で書く）、それ以外の経路（初回の起動の記憶・既定への
-/// 戻し）は最後のゴースト（App）とシェル（Ghost）を書く。
+/// 戻し）はシェル（Ghost）を書く。どの経路も App の範囲（最後のゴースト・印）は書かない（名簿が書く）。
 #[test]
 fn last_used_is_deferred_only_for_the_switch_route() {
     use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
@@ -103,7 +103,6 @@ fn last_used_is_deferred_only_for_the_switch_route() {
                 Path::new("ghost/B/shell/master"),
                 &ghost,
                 &balloon,
-                true,
             )
         });
         parts.publisher.barrier().expect("barrier");
@@ -113,7 +112,8 @@ fn last_used_is_deferred_only_for_the_switch_route() {
         join_bounded("sylphya", parts.handle).expect("記憶の書き手が panic せずに終わる");
         let deferred = crate::session_end::test_support::levels_of(&events, "last_used_deferred");
         (
-            app.contains(&(PersistKey::LastGhost, "B".to_owned())),
+            app.iter()
+                .any(|(key, _)| matches!(key, PersistKey::LastGhost | PersistKey::LastRunning)),
             ghost_scope.contains(&(PersistKey::LastShell, "master".to_owned())),
             deferred,
         )
@@ -126,9 +126,9 @@ fn last_used_is_deferred_only_for_the_switch_route() {
         ],
         [
             (false, false, vec![tracing::Level::DEBUG]),
-            (true, true, vec![]),
-            (true, true, vec![]),
+            (false, true, vec![]),
+            (false, true, vec![]),
         ],
-        "(最後のゴースト・シェル・先送りの記録) を 切替・記憶・既定 の順に"
+        "(App の範囲の鍵・シェル・先送りの記録) を 切替・記憶・既定 の順に"
     );
 }
