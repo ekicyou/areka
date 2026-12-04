@@ -176,26 +176,51 @@ crates/areka-placement/src/
 ├── scope_windowposition.rs          # 分割（上表）
 └── balloon_offset_scale.rs          # 分割（上表）
 crates/areka-runtime/src/
-└── frame/seat_loop.rs               # frame_system の席ごとの繰り返し（席の結線の取り出しと戻し）
-crates/areka-runtime/src/
+├── frame/seat_loop.rs               # frame_system の席ごとの繰り返し（席の結線の取り出しと戻し）
+├── frame/move_base_wait.rs          # \![move] の基準の窓の居場所と初めの面の待ち（基準が他の席の窓でも引く）
+├── frame/drain_resnap_defer.rs      # 起動時の鎖の確定の見送りを席ごとに数え、待ちを超えたら一度だけ診断を出す
 └── move_cue_other_ghost.rs          # 本体側名 → 席 → スコープの窓の解き
 crates/areka-input/src/
-└── seat_route.rs                    # 窓の entity から席の結線を引く共通の口と、引けないときの記録
+└── seat_route.rs                    # 窓の entity から席の結線を引く共通の口と、引けないときの記録・入力の結線の預かり（PendingSeatInput）
 crates/areka-session/src/
-├── ghost_seats.rs                   # GhostSeats（GhostSlot の後継）・席を据える／降ろす・同じゴーストの判定・GhostSeatOrigin・GhostSeatCurrent
+├── ghost_seats.rs                   # GhostSeats（GhostSlot の後継）・席を据える／降ろす・同じゴーストの判定・GhostSeatOrigin・GhostSeatCurrent・app_scope_seat
 ├── ghost_seats_tests.rs
 ├── ghost_seat_extra.rs              # 検査用の入口の本番の関数 boot_extra_seat と断りの型
 ├── ghost_seat_extra_tests.rs
-├── ghost_seats_shutdown.rs          # 全部の席を降ろす繰り返し（終わりの道 2 本が共有）
+├── ghost_seats_shutdown.rs          # 全部の席を降ろす繰り返し（終わりの道 2 本が共有）・startup_seat・take_seats_for_exit・shutdown_all_seats
 ├── ghost_seats_shutdown_tests.rs
-├── ghost_seats_pair_test_support.rs # test-support: 2 体の World の支え（偽の SHIORI・偽の窓）
+├── switch_seat.rs                   # 切り替え・読み直しの受信端と最中の印を席の表に置く（席を据えるまでの預かりと消し方）
+├── ghost_seats_pair_test_support.rs # test-support: 2 体の World の支え（SeatFixture・add_seat_for_test・偽の窓）
+├── ghost_seats_pair_wiring_test_support.rs  # test-support: 席ごとの毎フレームの相の偽の結線
+├── ghost_seats_pair_input_test_support.rs   # test-support: 席ごとの入力の偽の結線（マウス・選択肢・中断）
+├── ghost_seats_pair_switch_test_support.rs  # test-support: 席ごとの切り替え・読み直しの偽の受信端
+├── ghost_seats_pair_readme_test_support.rs  # test-support: 席ごとの説明書の偽の結線
 ├── ghost_switch_entry.rs            # 分割（上表）
 ├── ghost_switch_notice.rs           # 分割（上表）
 └── ghost_switch_boot.rs             # 分割（上表）
 crates/areka/src/
 ├── seat_extra_boot.rs               # 起動の引数の 2 体目を、1 体目の起動の直後に boot_extra_seat へ渡す
-└── session_tests/multi_seat_leak_tests.rs  # 2 体の World での漏れの試験（区別ごとのテーマはここから兄弟へ分ける）
+├── seat_cues.rs                     # 台本のインストール・更新の要求を席ごとに受ける器（席を据えるまでの預かり・bind_pending）
+├── seat_cues_test_support.rs        # test-support: 席ごとの台本の要求の偽の受け端
+├── install/order_seat.rs            # インストールの注文の席（イベントと結果の宛先）と、席が降りたかの判定
+└── menu/seat_pair_test_support.rs   # test-support: 席ごとのメニューの偽の結線
 ```
+
+メニューの表示 1 枚の旗と返事待ちは、新しいファイルを作らず `menu/mod.rs` のプロセスに 1 つの `MenuDesk`（NonSend）に置く。
+
+2 体の World の漏れの試験は 1 つのファイルにまとめず、区別のテーマごとに試す対象の兄弟へ置く。
+
+| テーマ | 試験のファイル |
+|---|---|
+| 窓・毎フレームの相 | `areka-session/src/ghost_seats_pair_frame_tests.rs`・`areka-runtime/src/balloon_visibility_phase_seat_tests.rs`・`areka-runtime/src/frame/seat_loop_tests.rs` |
+| 入力・バルーンの選択 | `areka-session/src/ghost_seats_pair_input_tests.rs`・`areka-input/src/seat_route_pair_tests.rs` |
+| メニュー | `areka/src/menu/seat_pair_tests.rs` |
+| kanade の知らせ・終わり | `areka-session/src/seat_notices_tests.rs`・`areka-session/src/ghost_quit_seats_tests.rs`・`areka-session/src/app_exit_seat_tests.rs` |
+| 切り替え・読み直し | `areka-session/src/ghost_seats_pair_switch_tests.rs`・`areka-session/src/ghost_switch_pair_tests.rs`・`areka-session/src/hooks_seat_tests.rs` |
+| インストール・更新・説明書 | `areka/src/install/desk_seat_pair_tests.rs`・`areka/src/update/desk_seat_pair_tests.rs`・`areka-session/src/readme_seat_pair_tests.rs`・`areka/src/seat_cues_tests.rs` |
+| MCP の宛先 | `areka/src/mcp/resolve_seats_tests.rs` |
+| `\![move]` の他のゴーストの基準 | `areka-runtime/src/move_cue_other_ghost_tests.rs`・`areka-runtime/src/frame/move_base_wait_tests.rs` |
+| 重なりの鎖・配置 | `areka-placement/src/zorder_chain_compose_seat_tests.rs`・`areka-placement/src/follow_sticky_seat_tests.rs`・`areka-placement/src/persist_seat_tests.rs`・`areka-placement/src/seat_windows_tests.rs` |
 
 ### Modified Files
 
@@ -384,7 +409,7 @@ sequenceDiagram
 | 10.1 | 1 体の互換 | 全部 | 1 席の World＝今の振る舞い | — |
 | 10.2 | 既存テストを落とさない | SeatTestSupport | 組み立ての補助 1 つへ寄せる | — |
 | 10.3 | README を変えない | CliExtra | 文書に載せない | — |
-| 11.1 | 漏れの決定論テスト | SeatTestSupport | `multi_seat_leak_tests` | — |
+| 11.1 | 漏れの決定論テスト | SeatTestSupport | テーマごとの兄弟の試験（`*_pair_tests`・`*_seat_tests` ほか） | — |
 | 11.2 | 黙って捨てない | 全部 | `warn!`／`error!` と `Err` | — |
 | 11.3 | 1 フレーム遅らせない | SeatNotices・InputRouting・FrameSeatLoop | 同じ巡で席を決める | — |
 | 11.4 | 1,000 行 | 分割 | 先に行う分割 | — |
@@ -502,7 +527,8 @@ pub fn seat_scope(world: &World, window: Entity) -> Option<(GhostSeatId, usize)>
 | Requirements | 1.4, 3.1, 3.2, 3.4 |
 
 **Responsibilities & Constraints**
-- 席の entity の Component にするもの: `GhostWindows`・`DefaultPlacementBasis`・`RestoredPositionsClamped`・`StickyGroupLedger`・`BalloonLockLedger`・`ChainRealignPending`・`ChainFinalized`（印）・`ChainFinalizeStall`・`BalloonSyncScaleState`・`ZOrderAbsentReports`・`ScopeRectWiring`・`SeatWindowsEpoch`（席ごとの閉じた回数）・`BootShellChoice`。
+- 席の entity の Component にするもの: `GhostWindows`・`DefaultPlacementBasis`・`RestoredPositionsClamped`・`StickyGroupLedger`・`BalloonLockLedger`・`ChainRealignPending`・`ChainFinalized`（印）・`ChainFinalizeStall`・`BalloonSyncScaleState`・`ZOrderAbsentReports`・`ScopeRectWiring`・`SeatWindowsEpoch`（席ごとの閉じた回数）。
+- 起動のシェルの選びは席の entity に置かない。選びは席を据えるより前（準備 → 起動）に決まり、起動の中で取り出されて消えるので、ゴーストの根を鍵にした `BootShellChoices`（World の Resource）に置く。同じフォルダの席は 1 つまで（同じゴーストの断り）なので根の鍵で取り違えない。席の台帳の引き口は `seat_state`／`seat_state_mut`／`seat_state_or_default`／`put_seat_state`（`seat_windows.rs`）。
 - `rejudge_balloons_after_chain_finalize` は `resource_added::<ChainFinalized>` から `Query<Entity, Added<ChainFinalized>>` へ変わり、確定した席のバルーンだけを判定し直す。
 - `GhostSeatMap<T>` にするもの（`!Send`）: `PersistWiring`・`ShellCursorAssets`・`BalloonHover`／`ShellBoxHover`（マウスは 1 つだが、滞在は席の窓のスコープで持つ。同じスコープの他の席の窓を滞在中に読まない。入力の結線と同じく席を据えるとき空で置き、席を降ろすとき消す）。
 - プロセスに 1 つのまま: `MonitorSnapshot`・`MonitorDpiTable`・`MonitorWatch`（窓を作る閉包は無いときだけ入れる）・`CharCursors`（窓の entity が鍵）・`LastInstalled*`（プロセスの「最後に入れたもの」）・`CharDragSession`（ドラッグは 1 つ・席を持たせ、閉じる席のドラッグのときだけ消す）。
@@ -708,6 +734,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 
 **Implementation Notes**
 - Integration: `boot_ghost`／`boot_ghost_strict`／`rebuild_runtime_in_place` が起動ごとに `channel::<KanadeNotice>()` を作り（作り直し＝読み直しで kanade を作り直すときも新しい channel を作り、古い受信端は切り替えと同じく汲み切ってから捨て、残りを 6.2 の記録で残す）、送り口を `boot_with_balloon` へ渡す道に乗せ、受信端を `GhostSession` に入れる。`GhostBootInputs.kanade_stop`・`GhostBootInputs::production` の送り口の引数・`install_boot_context` の送り口の引数・`main.rs` の channel は使い道が無くなるので外す（確定事項 1）。
+- 起こす先の席: 起動は席を据える前に起こし（`BootTarget::STARTUP`＝席なし・由来 `Startup`）、据えるのは呼び手の `seat_session`。検査用の入口は席なし・由来 `TestEntry`、作り直し（読み直し・切り替え）は残した席とその由来で起こす。起動の中で作る入力・メニュー・切り替え・台本の要求・説明書の受け端は席を据えるまで預かり、`seat_session`（と作り直しの後）の `put_session` が据えた席へ移す（`bind_pending_input`・`bind_pending_menu`・`seat_cues::bind_pending`・`bind_pending_readme`・`bind_pending_switch_lines`）。「ただ 1 つの席」を引く近道は持たない。
 - Validation: 席を 2 つ据えて 1 つ降ろす・同じフォルダを断る・`TestEntry` の席の起動と読み直しで App の範囲の書き込みが 0 で Ghost の範囲は書かれる（偽の publisher で数える）。
 - Risks: `GhostSlot(Some(` の組み立て 51 か所（40 ファイル）。組み立ての補助 `seat_for_test(world, session)` 1 つへ寄せてから型を変える（10.2）。
 
@@ -780,7 +807,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession>;
 
 **Responsibilities & Constraints**
 - 呼び手は本体の起動の引数（`seat_extra_boot.rs`）と試験だけ。メニュー・さくらスクリプト・MCP の道具からは呼ばない（2.2）。
-- 判断の順: ⑴ 同じフォルダの席が在れば断る（1.6）→ ⑵ ゴーストのフォルダを起動のときと同じ判断（`boot_resolve`）で読み、無い・読めなければ断る（2.7）→ ⑶ 厳格な入口 `boot_ghost_strict` で起こし、失敗なら席を作らず断る（1.5）→ ⑷ `seat_session(…, GhostSeatOrigin::TestEntry)` → ⑸ 窓を作る閉包を席の閉じた回数で出す。
+- 判断の順: ⑴ 同じフォルダの席が在れば断る（1.6）→ ⑵ ゴーストのフォルダを起動のときと同じ判断（`boot_resolve`）で読み、無い・読めなければ断る（2.7）→ ⑶ 窓の準備（`prepare_ghost_windows`）→ ⑷ 検査用の厳格な起動 `boot_extra_strict`（`boot_ghost_strict` と同じだが席の無いゴーストとして起こし、App の範囲を書かない）で起こし、失敗なら席を作らず断る（1.5）→ ⑸ `seat_session(…, GhostSeatOrigin::TestEntry)` → ⑹ 窓を作る閉包を `commit_ghost_windows(world, prepared, seat)` で席の閉じた回数とともに出す。
 - 起動のイベントは 1 体目と同じ順・`BootOrigin::Plain`（2.5）。
 - すでに動いている席の窓・台本・アニメーション・SHIORI に触る手続きを呼ばない（1.4）。
 
@@ -825,7 +852,8 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 **Responsibilities & Constraints**
 - `ghost_seats_pair_test_support.rs`（`test-support` feature）: `add_seat_for_test(world, SeatFixture) -> GhostSeatId`。`SeatFixture` は名前・本体側名・ゴーストのフォルダ・偽の kanade の送り口・知らせの送り口の写し・偽の窓（スコープごとに印と `GhostWindows` の項目を付けた entity・HWND なし）。
 - 既存の組み立て 51 か所は `seat_for_test(world, GhostSession::for_test(…))` 1 つへ寄せる（1 体の World は席 1 つ）。
-- 漏れの試験 `multi_seat_leak_tests.rs` は要件 11.1 の 11 の区別をテーマごとの兄弟ファイルへ分ける（1 ファイル 1,000 行）。
+- 席ごとの偽の結線は相手のクレートごとの支えに分ける: 毎フレームの相（`ghost_seats_pair_wiring_test_support.rs`・`put_fake_wiring_for_test`）・入力（`ghost_seats_pair_input_test_support.rs`）・切り替えと読み直し（`ghost_seats_pair_switch_test_support.rs`）・説明書（`ghost_seats_pair_readme_test_support.rs`）・メニュー（`menu/seat_pair_test_support.rs`）・台本のインストールと更新（`seat_cues_test_support.rs`）。
+- 漏れの試験は要件 11.1 の 11 の区別を、試す対象の兄弟のテーマごとのファイルに置く（1 ファイル 1,000 行・一覧は File Structure Plan の表）。
 
 ### 本体（areka）
 
@@ -837,8 +865,8 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 | Requirements | 4.4, 4.5, 4.6, 4.7 |
 
 **Responsibilities & Constraints**
-- メニュー: `GhostSeatMap<MenuWiring>`（席ごとの登録と kanade）。`MenuContext { seat, scope }`。開いた窓の席を持つ保留の問い合わせは 1 つ（メニューは 1 つずつ開く）。印は席の `GhostSeatCurrent` から読む（今のシェル・バルーン・ゴースト）。項目の働き（切り替え・閉じる・位置を戻す）は `MenuContext.seat` へ当てる。ショートカット `on_ghost_key_down` は窓の entity から席を引く。
-- ドロップ: `on_ghost_files_dropped(world, entity, paths)` が席を引き、`InstallOrder { seat: Option<GhostSeatId>, … }`。インストールの机は 1 つのまま、注文と保留のイベントに席を持つ。結果の知らせは注文の席へ送り、その席が降りていれば `warn!` で記録して捨てる。
+- メニュー: `GhostSeatMap<MenuWiring>`（席ごとの登録と kanade）。`MenuContext { seat, scope }`。表示 1 枚の旗と、開いた窓の席を持つ保留の問い合わせ 1 つは、プロセスに 1 つの `MenuDesk` が持つ（メニューは 1 つずつ開く）。印は席の `GhostSeatCurrent` から読む（今のシェル・バルーン・ゴースト）。項目の働き（切り替え・閉じる・位置を戻す）は `MenuContext.seat` へ当てる。ショートカット `on_ghost_key_down` は窓の entity から席を引く。
+- ドロップ: `on_ghost_files_dropped(world, entity, paths)` が席を引き、`InstallOrder { seat: Option<GhostSeatId>, … }`。インストールの机は 1 つのまま、注文と保留のイベントに席を持つ。結果の知らせは注文の席へ送り、その席が降りていれば `warn!`（`install_event_seat_gone`・`install/order_seat.rs`）で記録して捨てる。台本からのインストール・更新の要求は席ごとの受け端（`seat_cues.rs`）で受け、受け口を作ったゴーストの席の注文になる。URL からのインストールは頼んだ席を取得の待ち行列に載せて運ぶ（`install/desk.rs` の待ち行列の `(seat, url)`・取得の済んだ受け端の `(seat, rx)`・`take_fetched` が席を付けて取り出す。取得のスレッドへ渡す `FetchJob` は URL と送り口だけ）。席を持たない注文（起動の引数・初めの書庫）は `ghost_seats::app_scope_seat`（App の範囲を書く席のうち最も先に起きた席）へ当てる。
 - 更新: `update::submit(world, seat, raw, reason)`。机の段は注文の席を読み、`here()` ほか 4 か所の席の読みを注文の席へ。
 - readme: `GhostSeatMap<ReadmeWiring>`・`opener::submit(world, seat)`。台本からの道（`submit_for_talk`）は今も呼び手の runner を持つので変えない。
 - `roots/edit.rs` の `BasewareRoots`（App の範囲）は由来 `Startup` の席の publisher で書く。
@@ -883,7 +911,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 
 **Responsibilities & Constraints**
 - 対象: areka-placement・areka-runtime・areka-input・areka-session・本体の、席に関わる行（席・窓・入力・配置・毎フレームの処理・MCP）。kanade・SHIORI・プロパティのスレッドの行は今の名前の欄のまま。
-- 形: 行ごとの欄 `seat = %seat, ghost = %name`（tracing の span は `get_log` の履歴の層が読まないので使わない）。席の名前は `GhostSeatNames.name`。
+- 形: 行ごとの欄 `seat = %seat, ghost = seat_ghost_name(world, seat)`（tracing の span は `get_log` の履歴の層が読まないので使わない）。席の名前は `GhostSeatNames.name`。欄の決まりの細部（`Option` の席は `seat.map(GhostSeatId::get)` で席が無ければ欄ごと出さない・もとから別の意味の `ghost` を持つ行と `world` に届かない行は `seat` だけ・席を据え直すとき預かりの受け端の汲み残しを捨てる `*_requests_dropped` の `warn!`）と道具の読みの確かめは `.kiro/specs/multi-ghost-runtime/log-field-check.md` を正とする。
 - 1 体だけの World でも同じ欄を載せる（欄が足されるだけで文の語は変えない）。実機の確かめの道具が字面で読む行（`signoff-scan.ps1`・`tools/perf` の `.ps1`）は、欄を足す前に読みの形を確かめる。
 
 ## Data Models
@@ -933,7 +961,7 @@ panic は使わない。メッセージボックスは出さない。
 ## Testing Strategy
 
 - **純粋な判断**（単体）: `GhostSeatIndex` の振り方と順・`forget_seat` の消し漏れ（登録した消し方の数の固定を含む）・同じフォルダの判定・`resolve`（MCP の 6 分岐）・`get_active_ghost_list` の本文（1 体・2 体・0 体）・`read_base` と `resolve_other_ghost_base`（名前・`/ID`・自分・当たらない）・wintf の鍵つきの `plan_chain_ops`／`pair_released_by_any_chain`／同じ窓の重なり・`--test-extra-ghost` の読み。
-- **2 体の World の漏れ**（決定論・偽の SHIORI と偽の窓・`multi_seat_leak_tests` のテーマごと）: 窓（A の切り替えで B の窓が変わらない）・入力（A の窓のマウスが B へ届かない）・メニュー（B の印と働きが B へ）・バルーンの選択（A の選択が B の台本を進めない）・台本の再生（A の長い台本の間に B の時刻のイベントと SERIKO が進む）・kanade の知らせ（同じ巡の A の止まりと B の落ち着きが取り違わない・握手の最中の B の知らせ）・シェルとバルーンの切り替え・読み直し（A だけ・A の最中に B が通る）・MCP の宛先・`\![move]` の他のゴーストの基準・重なりの鎖（A の鎖の並べ直しで B の鍵が変わらない）。
+- **2 体の World の漏れ**（決定論・偽の SHIORI と偽の窓・テーマごとの兄弟の試験のファイル（File Structure Plan の表））: 窓（A の切り替えで B の窓が変わらない）・入力（A の窓のマウスが B へ届かない）・メニュー（B の印と働きが B へ）・バルーンの選択（A の選択が B の台本を進めない）・台本の再生（A の長い台本の間に B の時刻のイベントと SERIKO が進む）・kanade の知らせ（同じ巡の A の止まりと B の落ち着きが取り違わない・握手の最中の B の知らせ）・シェルとバルーンの切り替え・読み直し（A だけ・A の最中に B が通る）・MCP の宛先・`\![move]` の他のゴーストの基準・重なりの鎖（A の鎖の並べ直しで B の鍵が変わらない）。
 - **検査用の入口**: 2 体目の起動のイベントの順が 1 体目と同じ・Reference6／7 が前回きれいに終わった扱い・App の範囲の書き込み 0 と Ghost の範囲の書き込み・同じフォルダ・見つからない・起動の失敗で席が残らず 1 体目が動き続ける。
 - **終わり**: 2 体からの終了で全部の席が降り、終了を起こした席が握手の道・ほかが強制終了の道で、席ごとに記録が 1 行。OS のセッションの終了で 1 つの期限を順に使う。
 - **1 体の互換**: 今の決定論テスト全部（席 1 つへ組み立てを寄せるだけで意図は変えない）。特に終了の握手 → `ghost_quit` の経路・切り替え・読み直し。
