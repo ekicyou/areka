@@ -60,7 +60,7 @@ use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use windows::Win32::Foundation::HWND;
 use windows::core::w;
 use wintf::ecs::window::{
-    ChainSegment, ZOrderChainPlan, apply_zorder_chain, establish_owner_links,
+    ChainSegment, ZOrderChainKey, ZOrderChainPlan, apply_zorder_chain, establish_owner_links,
 };
 use wintf::ecs::{KeepDirectlyAbove, WindowHandle};
 
@@ -220,10 +220,9 @@ fn unassigned_scopes_join_behind_every_group_in_ascending_scope_order() {
     let start = z_shape(&set);
 
     // --- 本番の 1 巡 --------------------------------------------------------
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(plan),
-        dirty: true,
-    });
+    let mut receiver = ZOrderChainPlan::default();
+    receiver.publish(ZOrderChainKey(0), Some(plan));
+    world.insert_resource(receiver);
     scope_chain_schedule().run(&mut world);
 
     let landed = z_shape(&set);

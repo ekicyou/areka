@@ -3,8 +3,8 @@
 use bevy_ecs::prelude::*;
 
 use super::super::zorder_chain::{
-    ChainOp, CrossEdge, CrossOwnerLink, log_chain_link_failed, log_chain_linked, log_chain_skipped,
-    log_chain_unlink_failed, log_chain_unlinked,
+    ChainOp, CrossEdge, CrossOwnerLink, ZOrderChainKey, ZOrderChainPlan, log_chain_link_failed,
+    log_chain_linked, log_chain_skipped, log_chain_unlink_failed, log_chain_unlinked,
 };
 use super::super::zorder_chain_diag::{ChainSegment, ChainSkipReason, DetachReason};
 use super::os::{hwnd_of, os_clear_owner, os_read_owner, os_set_owner};
@@ -46,7 +46,7 @@ pub(super) fn detach_cross_owner_links_for_departing(
     (departed, missed)
 }
 
-/// 相手が同じまま区間だけが変わった繋ぎについて、帳簿の控えを差し替える。
+/// 同じ鍵で相手が同じまま区間だけが変わった繋ぎについて、帳簿の控えを差し替える。
 ///
 /// 同じ 2 枚の隣り合わせが、あるときは後方配置の一部であり、あるときはグループの一部で
 /// ある——という付け替えは実際に起こる（未指定だったスコープが、同じ並びのままグループに
@@ -54,14 +54,14 @@ pub(super) fn detach_cross_owner_links_for_departing(
 /// 控えを放っておくと、後で外したときの記録が古い区間を名乗る。
 pub(super) fn refresh_ledger_segments(
     commands: &mut Commands,
-    desired: &[CrossEdge],
+    desired: &[(ZOrderChainKey, CrossEdge)],
     current: &[(Entity, CrossOwnerLink)],
 ) {
-    for edge in desired {
+    for (key, edge) in desired {
         let Some((_, link)) = current.iter().find(|(owned, _)| *owned == edge.owned) else {
             continue;
         };
-        if link.owner != edge.owner || link.segment == edge.segment {
+        if link.key != *key || link.owner != edge.owner || link.segment == edge.segment {
             continue;
         }
         commands.entity(edge.owned).insert(CrossOwnerLink {
@@ -87,14 +87,13 @@ pub(super) fn refresh_ledger_segments(
 pub(super) fn execute_ops(
     commands: &mut Commands,
     ops: &[ChainOp],
-    desired: &[CrossEdge],
+    desired: &[(ZOrderChainKey, CrossEdge)],
     current: &[(Entity, CrossOwnerLink)],
-    members: &[Entity],
+    plan: &ZOrderChainPlan,
     handles: &HandleQuery,
     record_handle_missing: bool,
     check_loops: bool,
 ) -> ExecOutcome {
-    let total = members.len();
     let mut acted = false;
     let mut handle_missing = false;
     let mut missed = false;
@@ -116,10 +115,10 @@ pub(super) fn execute_ops(
             }
             ChainOp::Attach { owned, owner } => {
                 // 区間は望む鎖が運んでくる（構造上ここでは復元できない）。
-                let segment = desired
+                let wanted = desired
                     .iter()
-                    .find(|edge| edge.owned == owned && edge.owner == owner)
-                    .map(|edge| edge.segment);
+                    .find(|(_, edge)| edge.owned == owned && edge.owner == owner);
+                let segment = wanted.map(|(_, edge)| edge.segment);
                 let (Some(owned_hwnd), Some(owner_hwnd)) =
                     (hwnd_of(handles, owned), hwnd_of(handles, owner))
                 else {
@@ -138,6 +137,8 @@ pub(super) fn execute_ops(
                 match os_set_owner(owned_hwnd, owner_hwnd) {
                     Ok(()) => {
                         commands.entity(owned).insert(CrossOwnerLink {
+                            // 鍵も区間と同じく必ず当たる。外れたら鍵 0 へ倒す。
+                            key: wanted.map_or(ZOrderChainKey(0), |(key, _)| *key),
                             owner,
                             owned_hwnd,
                             owner_hwnd,
@@ -146,6 +147,10 @@ pub(super) fn execute_ops(
                             // そのとき帳簿を空欄にはできないので後方配置へ倒す。
                             segment: segment.unwrap_or(ChainSegment::Tail),
                         });
+                        let members = wanted
+                            .and_then(|(key, _)| plan.chains.get(key))
+                            .map_or(&[][..], |entry| &entry.plan.members[..]);
+                        let total = members.len();
                         let pos = members
                             .iter()
                             .position(|m| *m == owned)

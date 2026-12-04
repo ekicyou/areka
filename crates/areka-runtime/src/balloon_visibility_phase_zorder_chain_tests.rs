@@ -30,7 +30,7 @@
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use bevy_ecs::world::World;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use wintf::ecs::window::{ChainPlan, ZOrderChainPlan};
+use wintf::ecs::window::{ChainPlan, ZOrderChainKey, ZOrderChainPlan};
 
 use super::issue_show;
 use super::test_support::attach_headless;
@@ -47,9 +47,11 @@ use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 公開されている鎖の計画（受け口が無ければ `None`）。
 fn chain(world: &World) -> Option<ChainPlan> {
-    world
-        .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chain.clone())
+    world.get_resource::<ZOrderChainPlan>().and_then(|plan| {
+        plan.chains
+            .get(&ZOrderChainKey(0))
+            .map(|entry| entry.plan.clone())
+    })
 }
 
 /// 受け口の差分の印。Resource が無いときは `None`。

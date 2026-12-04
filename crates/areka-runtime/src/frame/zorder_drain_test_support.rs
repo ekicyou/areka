@@ -10,7 +10,7 @@ use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 use bevy_ecs::world::World;
 use std::sync::mpsc::{Sender, channel};
-use wintf::ecs::window::{ChainPlan, ZOrderChainPlan};
+use wintf::ecs::window::{ChainPlan, ZOrderChainKey, ZOrderChainPlan};
 
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
@@ -108,9 +108,11 @@ pub(super) fn receiver_exists(world: &World) -> bool {
 
 /// 公開されている鎖の計画（受け口が無い、または既定状態へ戻された後は `None`）。
 pub(super) fn chain(world: &World) -> Option<ChainPlan> {
-    world
-        .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chain.clone())
+    world.get_resource::<ZOrderChainPlan>().and_then(|plan| {
+        plan.chains
+            .get(&ZOrderChainKey(0))
+            .map(|entry| entry.plan.clone())
+    })
 }
 
 /// 公開されている鎖の窓の列（手前から奥）。鎖が無ければ `None`。

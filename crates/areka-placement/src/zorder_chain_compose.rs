@@ -72,7 +72,7 @@ use std::collections::HashSet;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use wintf::ecs::window::{ChainPlan, ChainSegment, CrossEdge, ZOrderChainPlan};
+use wintf::ecs::window::{ChainPlan, ChainSegment, CrossEdge, ZOrderChainKey, ZOrderChainPlan};
 
 use super::zorder_group_ledger::{GroupElement, GroupWindowKind, ZOrderGroup};
 
@@ -218,13 +218,14 @@ pub fn publish_chain_plan(world: &mut World, plan: Option<ChainPlan>) {
         world.init_resource::<ZOrderChainPlan>();
     }
 
+    // shortcut: 鎖は鍵 1 つだけに出す。席ごとの鍵へ替えるまでの橋渡し。
+    const KEY: ZOrderChainKey = ZOrderChainKey(0);
     let mut receiver = world.resource_mut::<ZOrderChainPlan>();
-    if receiver.chain == plan {
+    if receiver.chains.get(&KEY).map(|entry| &entry.plan) == plan.as_ref() {
         // 何も動いていない＝公開も印立ても行わない（空振りの巡を作らない）。
         return;
     }
-    receiver.chain = plan;
-    receiver.dirty = true;
+    receiver.publish(KEY, plan);
 }
 
 #[cfg(test)]

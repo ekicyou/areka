@@ -21,6 +21,7 @@
 //! だけが拾える。Bevy の既定実行器（多スレッド）を挟むと 1 行も拾えず検査が空虚に緑に
 //! なるため、**この檻は Schedule を一切使わない**。
 
+use crate::ecs::window::ZOrderChainKey;
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
 use bevy_ecs::prelude::*;
 use windows::Win32::Foundation::HWND;
@@ -80,6 +81,7 @@ fn ledger(owned: Entity, owner: Entity, seq: usize) -> (Entity, CrossOwnerLink) 
     (
         owned,
         CrossOwnerLink {
+            key: ZOrderChainKey(0),
             owner,
             owned_hwnd: fake_hwnd(0x1000 + seq),
             owner_hwnd: fake_hwnd(0x2000 + seq),
@@ -711,7 +713,8 @@ fn the_tracing_macros_for_the_chain_have_exactly_one_home() {
     let diag = code_only(include_str!("zorder_chain_diag.rs"));
 
     // こちら: debug 5 本（linked・unlinked・settled・absent・skipped）＋ error 2 本に、
-    // 組の受け渡しの debug 2 本（pair-released・pair-restored）＋ error 1 本（link-refused）。
+    // 組の受け渡しの debug 2 本（pair-released・pair-restored）＋ error 1 本（link-refused）と、
+    // 鎖をまたぐ同じ窓の warn 1 本（contested）。
     assert_eq!(
         here.matches("debug!(").count(),
         7,
@@ -721,6 +724,11 @@ fn the_tracing_macros_for_the_chain_have_exactly_one_home() {
         here.matches("error!(").count(),
         3,
         "鎖の error 記録の本数が 3 本でない"
+    );
+    assert_eq!(
+        here.matches("warn!(").count(),
+        1,
+        "鎖の warn 記録の本数が 1 本でない"
     );
 
     // あちら: 保全語彙 2 語ぶん（debug 1・warn 1）だけ。鎖の記録は 1 本も出さない。

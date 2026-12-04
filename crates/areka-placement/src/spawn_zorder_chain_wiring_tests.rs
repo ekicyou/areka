@@ -75,8 +75,8 @@ fn the_wired_route_runs_the_chain_apply_in_the_same_pass() {
     let mut wired = World::new();
     wired.init_resource::<Schedules>();
     wired.insert_resource(ZOrderChainPlan {
-        chain: None,
         dirty: true,
+        ..ZOrderChainPlan::default()
     });
     wire_zorder_pair(&mut wired);
     assert!(

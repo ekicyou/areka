@@ -7,7 +7,7 @@
 //!
 //! 1. **去る窓の切離し**——所有側の窓が消えた繋ぎを、破棄に先立って外す。
 //!    ここだけは望む鎖の変化と無関係に走る（下の「なぜ差分の門より前に置くのか」）
-//! 2. [`plan_chain_ops`] で差分を得る（**撤去がすべて先・付与がすべて後**）
+//! 2. [`plan_keyed_chain_ops`] で鍵ごとの差分を得る（鍵をまたいでも**撤去がすべて先・付与がすべて後**）
 //! 3. 各撤去: **外す前に現況の所有者を読み**、帳簿の控えと一致するときだけ外す。
 //!    食い違えば実行環境を呼ばずに帳簿だけ落とす
 //! 3a. 組の外し・組の結び直し（[`plan_pair_ops`]）——望む鎖が
@@ -17,7 +17,7 @@
 //! 4. 各付与: 所有関係を張る。失敗した繋ぎは**その 1 本だけ**飛ばし、残りは張る。
 //!    1・3・3a に外し損ねがあった巡だけ、付与と組の結び直しの直前に持ち主の輪を確かめ、
 //!    輪になる・辿れないならその 1 本だけ張らずに `link-refused` を記録する
-//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、鎖全体へ
+//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、鎖ごとに
 //!    **後押しを 1 回**（[`nudge_command`]）。鎖が無くなる解除では結び直した組ごとに 1 回。
 //!    挿入位置の 2 択のため、指令を組む直前に**現況を 1 度だけ**読む（周期的な観測ではない）
 //! 6. 後押しの**直後に**重なりを実測し、宣言と実測を同じ 1 行へ載せる
@@ -88,7 +88,8 @@ use super::WindowHandle;
 use super::command::SetWindowPosCommand;
 use super::zorder_chain::{
     ChainOp, CrossOwnerLink, OwnerLoopCheck, PairReleased, PairState, ZOrderChainPlan,
-    check_owner_loop, log_chain_link_refused, log_chain_skipped, plan_chain_ops, plan_pair_ops,
+    check_owner_loop, keyed_edges, log_chain_contested, log_chain_link_refused, log_chain_skipped,
+    plan_keyed_chain_ops, plan_pair_ops,
 };
 use super::zorder_chain_diag::{ChainSkipReason, LinkRefusedReason};
 use super::zorder_pair::{KeepDirectlyAbove, OwnerLink};
@@ -153,13 +154,12 @@ type PairQuery<'w, 's> = Query<
 /// どちらも諦めではない:
 ///
 /// - **印が立っていない巡**——仕事が無い
-/// - **持ち越しを続けている巡**——[`carry_announced`](apply_zorder_chain) の節のとおり、
+/// - **持ち越しを続けている巡**——[`ChainEntry::carry_announced`](super::ChainEntry) のとおり、
 ///   同じ理由で待ち続けている間は最初の 1 回だけ出す
 ///
 /// どちらも「毎巡出すと記録が氾濫し、実機のログ判定が使い物にならなくなる」ことへの配慮で
 /// ある。`zorder_drain.rs` の `report_absent_elements`（**前回と内容が違うときだけ出す**）と
 /// 同じ姿勢である。
-#[doc(alias = "carry_announced")]
 pub fn apply_zorder_chain(
     _ui_thread: NonSendMarker,
     mut commands: Commands,
@@ -167,10 +167,6 @@ pub fn apply_zorder_chain(
     links: CrossLinkQuery,
     pairs: PairQuery,
     handles: HandleQuery,
-    // 直前の巡が「窓ハンドル待ち」で持ち越したか。持ち越しは同じ計画・同じ理由のまま
-    // 何巡も続きうるので、見送りの記録は**待ち始めた 1 回だけ**出す（毎巡出すと実機の
-    // ログ判定が埋まる）。system ごとの局所状態なので Resource を新設しない。
-    mut carry_announced: Local<bool>,
 ) {
     // 去る窓の切離しは印を待たない（module doc「なぜ差分の門より前に置くのか」）。
     let (departed, departing_missed) =
@@ -184,12 +180,18 @@ pub fn apply_zorder_chain(
         return;
     }
     plan.dirty = false;
+    // 持ち越しの記録の抑止は、同じ待ちが続いている鎖が 1 本でもあれば効かせる。
+    let record_handle_missing = !plan.chains.values().any(|entry| entry.carry_announced);
+    for entry in plan.chains.values_mut() {
+        entry.dirty = false;
+    }
 
-    let (members, desired) = match plan.chain.as_ref() {
-        Some(chain) => (chain.members.clone(), chain.cross_edges.clone()),
-        // 既定状態へ戻す公開（解除）——望む繋ぎはゼロであり、帳簿の全件が撤去される。
-        None => (Vec::new(), Vec::new()),
-    };
+    // 表が空なら既定状態へ戻す公開（解除）——望む繋ぎはゼロであり、帳簿の全件が撤去される。
+    let edges = keyed_edges(&plan);
+    for lost in &edges.lost {
+        log_chain_contested(lost.window, lost.winner, lost.key, &lost.edge);
+    }
+    let desired = edges.kept;
 
     // 現況の帳簿。⑴で外した分は差し引く——`Commands` の除去はこの system の終了後に
     // 適用されるため、クエリはまだ古い姿を返す。
@@ -199,7 +201,7 @@ pub fn apply_zorder_chain(
         .map(|(owned, link)| (owned, *link))
         .collect();
 
-    let ops = plan_chain_ops(&desired, &current);
+    let ops = plan_keyed_chain_ops(&desired, &current);
     // 相手が同じまま区間だけが変わった繋ぎは、実行環境を呼ばずに帳簿の控えだけ
     // 差し替える（撤去の記録に載る区間が古いままにならないようにする）。
     refresh_ledger_segments(&mut commands, &desired, &current);
@@ -212,14 +214,16 @@ pub fn apply_zorder_chain(
             released: released.is_some(),
         })
         .collect();
-    let pair_ops = plan_pair_ops(plan.chain.as_ref(), &pair_states);
+    let pair_ops = plan_pair_ops(&plan, &pair_states);
 
     if ops.is_empty() && pair_ops.is_empty() {
         log_chain_skipped(ChainSkipReason::NoChange);
         // ここも待ちの出口である——直前で `dirty` を落としており、持ち越しは終わっている。
         // 武装し直さないと、以降の待ちが無記録になる。待ちの出口は 2 つ（待ちの付与が残らない巡と、
         // この「出す操作が無い」巡）で、2 つとも武装し直す。
-        *carry_announced = false;
+        for entry in plan.chains.values_mut() {
+            entry.carry_announced = false;
+        }
         return;
     }
 
@@ -229,13 +233,12 @@ pub fn apply_zorder_chain(
         .iter()
         .position(|op| matches!(op, ChainOp::Attach { .. }))
         .unwrap_or(ops.len());
-    let record_handle_missing = !*carry_announced;
     let detached = execute_ops(
         &mut commands,
         &ops[..split],
         &desired,
         &current,
-        &members,
+        &plan,
         &handles,
         record_handle_missing,
         false,
@@ -249,7 +252,7 @@ pub fn apply_zorder_chain(
         &ops[split..],
         &desired,
         &current,
-        &members,
+        &plan,
         &handles,
         record_handle_missing,
         pair.missed,
@@ -267,25 +270,29 @@ pub fn apply_zorder_chain(
     // 書けた分は次の巡には帳簿に載って差分に現れず、待っている間は実行環境を呼ばない。
     // 待ちの無い巡は記録を武装し直す（次に待ち始めたらまた 1 回出す）。
     plan.dirty = handle_missing;
-    *carry_announced = handle_missing;
+    for entry in plan.chains.values_mut() {
+        entry.dirty = handle_missing;
+        entry.carry_announced = handle_missing;
+    }
     // 後押しの要否は鎖と組のどちらかが窓口を呼んだかで決める。どちらも呼ばなかった巡
     // （ハンドル未取得・食い違いだけ）は後押しを出す根拠が無い。
     if acted || pair.acted {
-        nudge_round(plan.chain.is_some(), &members, &restored, &handles);
+        nudge_round(&plan, &restored, &handles);
     }
 }
 
-/// 後押しの出し分け: 鎖が在れば鎖全体へ 1 回（結び直した組も鎖が並べ直す）。
+/// 後押しの出し分け: 鎖が在れば鎖ごとに 1 回（結び直した組も鎖が並べ直す）。
 /// 鎖が無くなる解除では、結び直した組ごとに `[バルーン, キャラクター]` へ同じ後押しを当てる。
 /// 結び直した組が無ければ今のまま（窓が 2 枚未満の見送り `TooFewPresent` を記録する）。
-fn nudge_round(
-    has_chain: bool,
-    members: &[Entity],
-    restored: &[[Entity; 2]],
-    handles: &HandleQuery,
-) {
-    if has_chain || restored.is_empty() {
-        return nudge_and_measure(members, handles);
+fn nudge_round(plan: &ZOrderChainPlan, restored: &[[Entity; 2]], handles: &HandleQuery) {
+    if !plan.chains.is_empty() {
+        for entry in plan.chains.values() {
+            nudge_and_measure(&entry.plan.members, handles);
+        }
+        return;
+    }
+    if restored.is_empty() {
+        return nudge_and_measure(&[], handles);
     }
     for pair in restored {
         nudge_and_measure(pair, handles);
