@@ -1,0 +1,278 @@
+//! ゴーストの切替の入口（受け口・予約の判定・行き先の解き・受け入れ）。
+
+use super::*;
+
+/// 台本からの切替要求の受信端（World の NonSend・ゴーストごとに新品）。
+pub(crate) struct ChangeRx(pub(super) Receiver<ChangeRequestRaw>);
+
+/// 受信端を World へ据える（ゴーストごと・系は登録しない＝登録は [`register_change_drain`]）。
+///
+/// 呼び手は `runtime_boot::install_lines`。前のゴーストの受信端は置き換わって落ちる。
+pub(crate) fn wire_change_rx(world: &mut World, rx: Receiver<ChangeRequestRaw>) {
+    world.insert_non_send(ChangeRx(rx));
+}
+
+/// 取り出しの系を入力の段へ登録する（プロセスに 1 回・持ち物は置かない）。
+///
+/// 並びは説明書の取り出しと同じく `dispatch_pointer_events` の後。呼び手は `ghost_session::register_systems`。
+pub(crate) fn register_change_drain(world: &mut World) {
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, drain_change_requests.after(dispatch_pointer_events));
+}
+
+/// 溜まった台本の切替要求を全件取り出し、1 件ごとに入口へ「自動」の出どころで渡す（Input の系）。
+///
+/// 先頭で `switch_copy::poll` を呼び、写しが終わっていれば `switch_to` でゴーストを降ろして起こす。
+/// 受信端が無ければ無操作（LogSink の起動・結線の前）。受け口の借用を切ってから入口を呼ぶ。
+pub(crate) fn drain_change_requests(world: &mut World) {
+    drain_change_requests_with(world, list_ghosts);
+}
+
+/// 取り出しの中身。目録の読み方を外から受ける（決定論テスト用）。
+pub(super) fn drain_change_requests_with(
+    world: &mut World,
+    mut read: impl FnMut(&BasewareRoots) -> Vec<GhostEntry>,
+) {
+    crate::switch_copy::poll(world);
+    let Some(rx) = world.get_non_send::<ChangeRx>() else {
+        tracing::trace!(
+            event = "change_drain_no_wiring",
+            "台本の切替要求の受信端が無い——取り出しは無操作"
+        );
+        return;
+    };
+    let pending: Vec<ChangeRequestRaw> = rx.0.try_iter().collect();
+    let mut catalog = None;
+    for raw in pending {
+        request_ghost_switch_with(
+            world,
+            SwitchRequest {
+                ghost: GhostSpec::Name(raw.name),
+                raise_event: raw.raise_event,
+                origin: ChangeOrigin::Automatic,
+                boot_event: None,
+            },
+            pick_index,
+            &mut catalog,
+            &mut read,
+        );
+    }
+}
+
+/// 純粋: 目録の項目と指し方から切替先を決める。
+///
+/// 名前は `descript.txt` の `name` と先に突き合わせ、一致が無ければフォルダ名と突き合わせる。
+/// フォルダ名の指し方はフォルダ名とだけ突き合わせる。`name` は大文字小文字を区別し、フォルダ名は
+/// 1 つの規則（`same_folder_name`）で比べる。今のゴーストも除外しない。`sakura_name` は fs を
+/// 読むので入口が埋める（ここでは `None`）。
+pub(crate) fn resolve_switch_target(
+    entries: &[GhostEntry],
+    spec: &GhostSpec,
+) -> Option<SwitchTarget> {
+    let by_folder = |want: &str| {
+        entries
+            .iter()
+            .find(|e| same_folder_name(&e.identity.folder, want))
+    };
+    let hit = match spec {
+        GhostSpec::Name(want) => entries
+            .iter()
+            .find(|e| e.identity.name.as_deref() == Some(want.as_str()))
+            .or_else(|| by_folder(want)),
+        GhostSpec::Folder(want) => by_folder(want),
+    }?;
+    Some(SwitchTarget {
+        dir: hit.dir.clone(),
+        folder: hit.identity.folder.clone(),
+        name: hit
+            .identity
+            .name
+            .clone()
+            .unwrap_or_else(|| hit.identity.folder.clone()),
+        sakura_name: None,
+    })
+}
+
+/// 切替要求の唯一の入口。乱数は本番の `pick_index`。
+pub fn request_ghost_switch(world: &mut World, req: SwitchRequest) -> SwitchVerdict {
+    request_ghost_switch_with(world, req, pick_index, &mut None, &mut list_ghosts)
+}
+
+/// 入口の中身。乱数と目録の読み方を外から受ける（決定論テスト用）。`catalog` は目録を 1 度だけ埋める置き場で、
+/// 取り出しの系が 1 回の取り出しの間だけ共用する。予約が在れば `warn!(ghost_switch_busy)`、更新の実行中のメニューの要求は `warn!(ghost_switch_updating)`。
+/// 名前の要求は特別な名前を解いてから目録と突き合わせ（解けたら `info!(ghost_switch_resolved)`）、切替先が決まらない（該当なし・特別な名前が解けない）
+/// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。決まったら [`accept_switch`] へ。
+pub(super) fn request_ghost_switch_with(
+    world: &mut World,
+    req: SwitchRequest,
+    pick: impl FnOnce(usize) -> usize,
+    catalog: &mut Option<Vec<GhostEntry>>,
+    read: &mut impl FnMut(&BasewareRoots) -> Vec<GhostEntry>,
+) -> SwitchVerdict {
+    if reserved(world, &req.ghost) {
+        return SwitchVerdict::Busy;
+    }
+    if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
+        tracing::warn!(
+            event = "ghost_switch_updating",
+            spec = ?req.ghost,
+            "ネットワーク更新の実行中にメニューからゴーストの切替要求が届いた——無視する"
+        );
+        return SwitchVerdict::Updating;
+    }
+    let Some(ctx) = world.get_resource::<BootContext>() else {
+        return no_boot_context();
+    };
+    let entries = &*catalog.get_or_insert_with(|| read(&ctx.roots));
+    let current_folder = ctx.current.ghost.folder.clone();
+    // 特別な名前は同名のゴーストより先に解く。メニューのフォルダの名指しは素通し。記録は読むだけ。
+    let spec = match &req.ghost {
+        GhostSpec::Name(name) => {
+            let last = world
+                .get_resource::<LastInstalledGhost>()
+                .map(|r| r.0.as_str());
+            match resolve_special_name(name, entries, current_folder.as_deref(), last, pick) {
+                NameResolution::Plain => req.ghost.clone(),
+                NameResolution::Resolved { folder, position } => {
+                    tracing::info!(
+                        event = "ghost_switch_resolved",
+                        name = %name,
+                        to = %folder,
+                        position = ?position,
+                        "特別な名前を目録のフォルダ名へ解いた"
+                    );
+                    GhostSpec::Folder(folder)
+                }
+                NameResolution::Unresolved(reason) => {
+                    tracing::warn!(
+                        event = "ghost_switch_unknown",
+                        reason = reason.as_ref_str(),
+                        spec = ?req.ghost,
+                        "{}",
+                        reason.describe()
+                    );
+                    return SwitchVerdict::NotFound;
+                }
+            }
+        }
+        GhostSpec::Folder(_) => req.ghost.clone(),
+    };
+    let Some(target) = resolve_switch_target(entries, &spec) else {
+        tracing::warn!(
+            event = "ghost_switch_unknown",
+            reason = "name",
+            spec = ?req.ghost,
+            "切替先が目録のどのゴーストにも一致しない——切替を無視する（降ろさず知らせも送らない）"
+        );
+        return SwitchVerdict::NotFound;
+    };
+    let target = crate::same_folder_pin::pin_to_current(target, &ctx.current.ghost);
+    // 受理の後の要求は予約が先に退けるので備え: 予約が同じ取り出しの中で下りても、切替の前に読んだ目録を使わせない。
+    *catalog = None;
+    accept_switch(world, target, req)
+}
+
+/// 予約が在れば `warn!(ghost_switch_busy)` を残して `true`（入口と受理の後半が共有する）。
+pub(super) fn reserved(world: &World, spec: &GhostSpec) -> bool {
+    let reserved = world.get_non_send::<SwitchInFlight>().is_some();
+    if reserved {
+        tracing::warn!(
+            event = "ghost_switch_busy",
+            spec = ?spec,
+            "切替の途中に新しい切替要求が届いた——重ねずに無視する"
+        );
+    }
+    reserved
+}
+
+pub(super) fn no_boot_context() -> SwitchVerdict {
+    tracing::warn!(
+        event = "ghost_switch_no_context",
+        reason = "boot_context",
+        "起動の文脈が無いので切替要求を無視する"
+    );
+    SwitchVerdict::NoContext
+}
+
+/// 受理の後半: kanade へ切替の要求を送って予約 [`SwitchInFlight`] を立てる。予約が既に在れば
+/// `warn!(ghost_switch_busy)` で退ける（読み直しの窓口は入口を通らずここを呼ぶ）。文脈・置き場の送出端が無ければ `warn!(ghost_switch_no_context)`、
+/// 送出に失敗したら `error!(ghost_switch_send_failed)` で予約は立てない（送ってから立てるので、下ろすべき予約は残らない）。
+pub(crate) fn accept_switch(
+    world: &mut World,
+    mut target: SwitchTarget,
+    req: SwitchRequest,
+) -> SwitchVerdict {
+    if reserved(world, &req.ghost) {
+        return SwitchVerdict::Busy;
+    }
+    let Some(ctx) = world.get_resource::<BootContext>() else {
+        return no_boot_context();
+    };
+    let current_folder = ctx.current.ghost.folder.clone();
+    let session = world
+        .get_non_send::<GhostSlot>()
+        .and_then(|slot| slot.0.as_ref());
+    let Some((kanade, prev)) = session.and_then(|s| {
+        let names = s.names();
+        let prev = PrevGhost {
+            dir: s.ghost_dir().to_path_buf(),
+            name: names.and_then(|n| n.name.clone()).or(current_folder),
+            sakura_name: names.and_then(|n| n.sakura_name.clone()),
+        };
+        s.kanade().map(|k| (k.clone(), prev))
+    }) else {
+        tracing::warn!(
+            event = "ghost_switch_no_context",
+            reason = "ghost_slot",
+            "切替の要求を送る先のゴーストが居ないので切替要求を無視する"
+        );
+        return SwitchVerdict::NoContext;
+    };
+
+    target.sakura_name = areka_ghost::catalog::sakura_name(&target.dir);
+    let change = ChangeRequest {
+        target: ChangeTarget {
+            sakura_name: target.sakura_name.clone().unwrap_or_default(),
+            name: target.name.clone(),
+            dir: std::path::absolute(&target.dir)
+                .unwrap_or_else(|_| target.dir.clone())
+                .display()
+                .to_string(),
+        },
+        origin: req.origin,
+        raise_event: req.raise_event,
+    };
+    if kanade.send(KanadeMsg::ChangeGhost(change)).is_err() {
+        tracing::error!(
+            event = "ghost_switch_send_failed",
+            to = %target.name,
+            "kanade へ切替の要求を送れなかった（kanade は止まっている）——切替を行わない"
+        );
+        return SwitchVerdict::NoContext;
+    }
+    tracing::info!(
+        event = "ghost_switch_requested",
+        from = ?prev.name,
+        to = %target.name,
+        raise_event = req.raise_event,
+        origin = req.origin.as_ref_str(),
+        boot_event = ?req.boot_event.as_ref().map(|(id, _)| *id),
+        "切替の要求を kanade へ送った"
+    );
+    let exe_dir = crate::roots::user_root::exe_dir();
+    let copy = crate::switch_copy::start(
+        crate::readonly::of(world),
+        &ctx.roots,
+        exe_dir.as_deref(),
+        &target.dir,
+    );
+    world.insert_non_send(SwitchInFlight {
+        target,
+        prev,
+        stage: SwitchStage::SendOff,
+        boot_event: req.boot_event,
+        copy,
+    });
+    SwitchVerdict::Accepted
+}
