@@ -63,6 +63,8 @@ pub fn switch_to(world: &mut World, handoff: ChangeHandoff) {
     // 既定への戻しと致命はこれに触れない（印は切替先のまま）。
     // 書けなければ切替の予約を下ろして致命へ渡し、切替先を起こさずに戻る。
     match world.get_resource::<BootContext>() {
+        Some(_)
+            if !crate::ghost_session::ghost_seats::writes_app_scope(world, only_seat(world)) => {}
         Some(ctx) => {
             if let Err(failure) = write_switch_drop(
                 &ctx.app_profile_dir,

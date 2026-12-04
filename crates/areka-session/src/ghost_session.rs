@@ -433,7 +433,16 @@ pub fn boot_ghost(
 
     // 結線が成立しなければ（asset 組立失敗・boot 失敗等）`LogSink` 1 本と `DiscardSink` 1 本の fallback boot へ倒し、非致命の
     // boot 意味論を保つ。
-    if let Ok(session) = boot_wired(world, wiring, descript, ghost, balloon, shell.as_deref()) {
+    let target = BootTarget::of_only_seat(world);
+    if let Ok(session) = boot_wired(
+        world,
+        wiring,
+        target,
+        descript,
+        ghost,
+        balloon,
+        shell.as_deref(),
+    ) {
         return session;
     }
 
@@ -460,7 +469,7 @@ pub fn boot_ghost(
             );
             // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
             // wired 経路と同じ 1 か所で行う。
-            crate::boot_seam::on_boot_ok(world, None, &runtime, ghost, balloon);
+            crate::boot_seam::on_boot_ok(world, None, target.origin, &runtime, ghost, balloon);
             Some(runtime)
         }
         Err(err) => {
@@ -516,7 +525,59 @@ pub fn boot_ghost_strict(
         modules: _,
     } = inputs;
     let shell = take_boot_shell(world, &wiring.ghost_root);
-    boot_wired(world, wiring, descript, ghost, balloon, shell.as_deref())
+    let target = BootTarget::of_only_seat(world);
+    boot_wired(
+        world,
+        wiring,
+        target,
+        descript,
+        ghost,
+        balloon,
+        shell.as_deref(),
+    )
+}
+
+/// 検査用の入口の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こし
+/// （席の結線は据える所が結ぶ）、App スコープの記憶を書かない。
+pub(crate) fn boot_extra_strict(
+    world: &mut World,
+    inputs: GhostBootInputs,
+    descript: &StartupDescriptValues,
+    ghost: &GhostDecision,
+    balloon: &BalloonDecision,
+) -> Result<GhostSession, BootWiringFailed> {
+    let shell = take_boot_shell(world, &inputs.wiring.ghost_root);
+    let target = BootTarget {
+        seat: None,
+        origin: GhostSeatOrigin::TestEntry,
+    };
+    boot_wired(
+        world,
+        inputs.wiring,
+        target,
+        descript,
+        ghost,
+        balloon,
+        shell.as_deref(),
+    )
+}
+
+/// 起こすゴーストが入る席（起こす時点で分かっていれば）と、その席の由来。
+#[derive(Clone, Copy)]
+struct BootTarget {
+    seat: Option<GhostSeatId>,
+    origin: GhostSeatOrigin,
+}
+
+impl BootTarget {
+    /// 1 体の起動・切り替え: ただ 1 つの席（初回は無い）へ、その席の由来（無ければ起動の席）で。
+    fn of_only_seat(world: &World) -> Self {
+        let seat = only_seat(world);
+        let origin = seat
+            .and_then(|seat| ghost_seats::seat_origin(world, seat))
+            .unwrap_or(GhostSeatOrigin::Startup);
+        Self { seat, origin }
+    }
 }
 
 /// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
@@ -527,6 +588,7 @@ pub fn boot_ghost_strict(
 fn boot_wired(
     world: &mut World,
     wiring: areka_runtime::RuntimeInputs,
+    target: BootTarget,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
@@ -560,7 +622,8 @@ fn boot_wired(
             .map(areka_runtime::frame::RuntimeWiring::scope_scale_table);
         ghost_session_runtime::rewire_runtime_consumers(
             world,
-            only_seat(world),
+            target.seat,
+            target.origin,
             runtime,
             ghost,
             balloon,

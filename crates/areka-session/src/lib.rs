@@ -70,6 +70,9 @@ pub mod session_mark;
 /// 起こし直しの単位。系の登録の入口 `register_systems` を持つ。
 pub mod ghost_session;
 
+/// 検査用の入口で 2 体目以降のゴーストを起こす本番の関数。
+pub mod ghost_seat_extra;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
