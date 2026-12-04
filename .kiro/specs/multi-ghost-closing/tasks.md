@@ -112,7 +112,7 @@
   - _Requirements: 9.1, 12.2_
 
 - [ ] 4. 今ある止まりの道を判定へ通す
-- [ ] 4.1 終わる相・切り替えの止まり・Alt+F4 を判定へ通す
+- [x] 4.1 終わる相・切り替えの止まり・Alt+F4 を判定へ通す
   - 予約の無い止まりを判定へ渡し、2 件目以降の止まりを捨てる今の規則を外す（全員の握手を待つ）
   - 切り替えの止まりの `quit_app` 5 か所と切り替えの致命を判定へ通す。止まりかけの席に届いた切り替えの引き継ぎは切り替えずに止まりとして扱い記録する（1 体のときも同じ）
   - 窓への Alt+F4 を判定へ通す（結線済みは「終了」・未結線は結線の無い席の口）
@@ -217,3 +217,4 @@
 - 名簿に `withdraw` を足した（起動を断られた席を外す）。`boot_extra_strict` の断りは SHIORI を読む前（Mount の失敗）だけなので、台本が走った席は断りでなく落ち（3.2）になる。5.2 は `boot_extra_seat(.., GhostSeatOrigin::Startup)` を渡す
 - 3.2 の振り分け `on_seat_stopped`／`on_seat_lost`／`on_unwired_close` は本番から未接続。4.1 は終わる相の予約の無い止まりを `quit_without_reservation` でなく `on_seat_stopped` へ、`ghost_switch_boot::fatal` と `ghost_switch_default_fault` を `on_seat_lost` へ付け替える（テストの汲み手 `seat_closing_stop_tests::route` が手本）。ほかの席が既定へ切り替える途中は `default_elsewhere` が既定を「居ない」と見る細い競合が残る
 - 席を忘れる前のゴースト名は `ghost_seats::UnseatingGhost`（`unseat` が `forget_seat` の間だけ据える・`pub(crate)`）。6.2／6.3 は areka crate の側から読むので公開の範囲か渡し方を決める
+- 1 席で止まりかけの席の切り替え先が迎え入れ中に落ちると `quit_app(KanadeStopped(Fault(Internal)))` で終わる。告知の失敗の種類は `Internal`（元の種類は直前の `ghost_switch_target_fault` の記録にだけ残る）。直すなら `ghost_switch_notice.rs` の切り替え先の失敗の腕で `is_closing` を先に見て元の `ShioriFault` を渡す

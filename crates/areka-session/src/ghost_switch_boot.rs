@@ -115,9 +115,44 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
 
 /// 既定ゴーストへ戻す。試みは 1 回だけで、失敗は致命。告知は出さない。
 ///
+/// 席が止まりかけなら既定を起こさず、予約を下ろして SHIORI の失敗の止まりとして判定へ渡す（席を降ろし印に残す）。
+/// 既定がほかの席で動いていれば既定を起こさず、予約を下ろして既定へ戻せなかった席として判定へ渡す。
 /// 既定が目録に無ければ致命。在れば席のゴースト（切替先）が残っていれば降ろして席の窓を閉じ、
 /// [`boot_into`]（由来＝前回落ちた・経路＝既定）。成功なら段を「迎え入れ（既定）」に。
 pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
+    if crate::seat_closing::is_closing(world, seat) {
+        tracing::warn!(
+            event = "ghost_switch_default_skipped_closing",
+            seat = %seat,
+            ghost = %fallen_name,
+            "止まりかけの席の切替先が失敗した——既定へ戻さずに席を降ろす"
+        );
+        end_switch(world, seat, SwitchEnd::Closing);
+        let fault = ShioriFault {
+            kind: ShioriFaultKind::Internal,
+            reason: format!("止まりかけの席の切替先 {fallen_name} が失敗した"),
+        };
+        let stopped = KanadeStopped {
+            cause: KanadeStopCause::Fault(fault),
+            handoff: None,
+        };
+        crate::seat_closing::on_seat_stopped(world, seat, stopped);
+        return;
+    }
+    if crate::seat_closing::default_elsewhere(world, seat) {
+        tracing::warn!(
+            event = "ghost_switch_default_elsewhere",
+            seat = %seat,
+            ghost = %fallen_name,
+            "既定ゴーストがほかの席で動いている——既定へ戻さずに席を降ろす"
+        );
+        end_switch(world, seat, SwitchEnd::Fatal);
+        let reason = format!(
+            "既定ゴースト {DEFAULT_GHOST_FOLDER} がほかの席で動いている（落ちたゴースト: {fallen_name}）"
+        );
+        crate::seat_closing::on_seat_lost(world, seat, reason);
+        return;
+    }
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
         // 非常口は起こす前に同期で写す（写せなければ元のフォルダ）。
         areka_ghost::catalog_roots::find_ghost(&ctx.roots, DEFAULT_GHOST_FOLDER).map(|e| {
@@ -338,7 +373,7 @@ pub(super) fn set_stage(world: &mut World, seat: GhostSeatId, attempt: WelcomeAt
     );
 }
 
-/// 致命: 席の予約を下ろし、出所「既定ゴーストへ戻せなかった」で終了を指示する。
+/// 致命: 席の予約を下ろし、既定へ戻せなかった席として判定へ渡す（最後の席なら出所「既定ゴーストへ戻せなかった」で終了）。
 /// 告知と終了コード 1 は `main` の後始末が SHIORI の失敗と同じ経路で行う。
 pub(super) fn fatal(world: &mut World, seat: GhostSeatId, reason: String) {
     end_switch(world, seat, SwitchEnd::Fatal);
@@ -347,13 +382,7 @@ pub(super) fn fatal(world: &mut World, seat: GhostSeatId, reason: String) {
         seat = %seat,
         ghost = seat_ghost_name(world, seat),
         reason = %reason,
-        "既定ゴーストへ戻せない——終了する"
+        "既定ゴーストへ戻せない——既定へ戻せなかった席として扱う"
     );
-    quit_app(
-        world,
-        ExitOrigin::GhostFallbackFailed(ShioriFault {
-            kind: ShioriFaultKind::Internal,
-            reason,
-        }),
-    );
+    crate::seat_closing::on_seat_lost(world, seat, reason);
 }

@@ -8,7 +8,7 @@
 //!
 //! 出所 [`ExitOrigin`] は記録の語彙であり、受け手は出所で分岐しない。
 
-use areka_kanade::{CloseReason, KanadeStopCause, ShioriFault};
+use areka_kanade::{KanadeStopCause, ShioriFault};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::prelude::*;
 use wintf::AppExit;
@@ -21,7 +21,7 @@ use areka_placement::chain_finalize::{ChainFinalizeStall, ChainFinalized};
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::diag::DESPAWNED_SKIP_TAG;
 use areka_placement::follow::CharDragSession;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
 use areka_placement::seat_windows::{advance_seat_windows_epoch, remove_seat_state};
 use areka_placement::spawn::{
     BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
@@ -294,12 +294,13 @@ fn despawn_windows(world: &mut World, targets: Vec<Entity>) -> usize {
 
 /// ゴースト窓への OS の閉鎖要求（Alt＋F4・`taskkill`・「タスクの終了」）の受け手。
 ///
-/// 窓のキャラ／バルーンの印からスコープを読み、メニューの「終了」（`menu::request_close`）と
-/// 同じ `CloseReason::User { scope }` の終了要求を kanade へ 1 件送る——終了系列は増やさない。
-/// **窓は消さない**: 閉じるのは終了の握手の完了を受けた終了系列の完了通知 → [`quit_app`]。
+/// 窓のキャラ／バルーンの印からスコープを読み、メニューの「終了」と同じ席の止まりの判定
+/// [`request_close`](crate::seat_closing::request_close) へ渡す——終了系列は増やさない。
+/// **窓は消さない**: 閉じるのは終了の握手の完了を受けた判定。
 /// 送り口（[`MouseWiring`]）が無い（窓は出たが kanade との結線に失敗した起動）なら、
-/// 別れの台詞を流す相手がいないので `warn!` を残して [`quit_app`] で直ちに閉じる
-/// （標準の道具で閉じられないアプリにしない）。
+/// 別れの台詞を流す相手がいないので `warn!` を残して結線の無い席の口
+/// [`on_unwired_close`](crate::seat_closing::on_unwired_close) へ渡す（ほかに席が無ければ直ちに閉じる・
+/// 標準の道具で閉じられないアプリにしない）。席の印も無い窓なら [`quit_app`] で直ちに閉じる。
 pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
     let scope = if let Some(m) = world.get::<CharWindowMarker>(entity) {
         m.scope
@@ -314,26 +315,31 @@ pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
         return;
     };
     let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
-    let Some(wiring) = seat.and_then(|seat| in_seat_map_mut::<MouseWiring>(world, seat)) else {
+    let wired = seat.is_some_and(|seat| in_seat_map::<MouseWiring>(world, seat).is_some());
+    let (Some(seat), true) = (seat, wired) else {
         tracing::warn!(
             event = "os_close_no_mouse_wiring",
             scope,
             seat = ?seat,
             entity = ?entity,
-            "[os_close] MouseWiring が無い（kanade 未結線）: 別れの台詞なしで全窓を閉じて終了を指示する"
+            "[os_close] MouseWiring が無い（kanade 未結線）: 別れの台詞なしでその席を閉じる"
         );
-        quit_app(world, ExitOrigin::OsClose);
+        match seat {
+            Some(seat) => crate::seat_closing::on_unwired_close(world, seat, scope as u32),
+            None => {
+                quit_app(world, ExitOrigin::OsClose);
+            }
+        }
         return;
     };
     tracing::info!(
         event = "os_close_request",
         scope,
         kind = "ghost",
-        "[os_close] OS の閉鎖要求をメニューの「終了」と同じ終了要求として kanade へ送る"
+        seat = %seat,
+        "[os_close] OS の閉鎖要求をメニューの「終了」と同じ終了の指示として判定へ渡す"
     );
-    wiring.send_close_request(CloseReason::User {
-        scope: scope as u32,
-    });
+    crate::seat_closing::request_close(world, seat, scope as u32);
 }
 
 /// HWND が付いた瞬間のゴースト窓へ [`on_ghost_os_close`] と、OS のセッションの終了の受け手

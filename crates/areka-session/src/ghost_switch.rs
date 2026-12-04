@@ -25,7 +25,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use crate::app_exit::{ExitOrigin, WindowsClosed, close_windows_for_restart, quit_app};
+use crate::app_exit::{WindowsClosed, close_windows_for_restart};
 use crate::body_systems::BodySystems;
 use crate::boot_config::{
     BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
@@ -141,6 +141,8 @@ pub enum SwitchEnd {
     NotAccepted,
     /// 迎え入れたゴーストが失敗以外で止まった。
     TargetQuit,
+    /// 止まりかけの席なので引き継ぎを捨てた。
+    Closing,
     /// 既定ゴーストの SHIORI が失敗した。
     DefaultFault,
     /// 既定ゴーストへ戻せなかった。

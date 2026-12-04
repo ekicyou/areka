@@ -346,13 +346,14 @@ fn release(world: &mut World, seat: GhostSeatId) -> Option<CloseScope> {
     Some(closing.closing.remove(at).1)
 }
 
-fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
+pub(crate) fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
     world
         .get_resource::<GhostSeatIndex>()
         .is_some_and(|index| index.in_boot_order().any(|other| other != seat))
 }
 
-fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
+/// 既定のゴーストがほかの席で動いているか。
+pub(crate) fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
     world.get_resource::<GhostSeatIndex>().is_some_and(|index| {
         index
             .in_boot_order()
@@ -438,3 +439,7 @@ mod tests;
 #[cfg(test)]
 #[path = "seat_closing_stop_tests.rs"]
 mod stop_tests;
+
+#[cfg(test)]
+#[path = "seat_closing_switch_tests.rs"]
+mod switch_tests;

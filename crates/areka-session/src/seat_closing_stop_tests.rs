@@ -1,12 +1,12 @@
 //! 席の止まりの振り分けの結合テスト（同じ World に偽の SHIORI のゴーストを 2 体起こす）。
 //!
-//! 止まりの知らせは、終わる相と同じく席を起きた順に汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
+//! 止まりの知らせは終わる相 [`run_ghost_quit_phase`](crate::ghost_quit::run_ghost_quit_phase) が汲み、予約の無い止まりを [`on_seat_stopped`] へ渡す。
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::{KanadeNotice, WaitBudget};
+use areka_kanade::WaitBudget;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, take_from_seat_map};
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching, wait_until};
 use log_capture_kit::{CapturedEvent, capture};
@@ -29,11 +29,11 @@ fn script(on_boot: &str) -> Box<dyn Fn() -> areka_runtime::spine::ScriptedShiori
     })
 }
 
-fn ghost(folder: &str) -> FakeShiori {
+pub(super) fn ghost(folder: &str) -> FakeShiori {
     FakeShiori::Scripted(script(&format!(r"\0{folder}\e")))
 }
 
-fn rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
+pub(super) fn rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
     let mut rig = SwitchRig::new(scripts);
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
     rig.wire_app_memory();
@@ -51,7 +51,7 @@ fn got(rig: &SwitchRig, folder: &str, want: &str) -> bool {
     })
 }
 
-fn booted(rig: &SwitchRig, folder: &str) -> bool {
+pub(super) fn booted(rig: &SwitchRig, folder: &str) -> bool {
     got(rig, folder, "basewareversion")
 }
 
@@ -71,30 +71,8 @@ fn gets(rig: &SwitchRig, folder: &str) -> Vec<String> {
         .collect()
 }
 
-/// 全部の席の届いた知らせを席を起きた順に汲み、予約の無い止まりを判定へ渡す。
 fn route(world: &mut World) {
-    drain_reaped(world);
-    let drained: Vec<(GhostSeatId, KanadeNotice)> = match (
-        world.get_resource::<GhostSeatIndex>(),
-        world.get_non_send::<GhostSeats>(),
-    ) {
-        (Some(index), Some(seats)) => seats
-            .in_boot_order(index)
-            .flat_map(|(seat, s)| s.notices().try_iter().map(move |n| (seat, n)))
-            .collect(),
-        _ => Vec::new(),
-    };
-    for (seat, notice) in drained {
-        match notice {
-            KanadeNotice::Stopped(stopped) if switch_in_flight(world, seat).is_none() => {
-                on_seat_stopped(world, seat, stopped)
-            }
-            KanadeNotice::Stopped(stopped) => {
-                crate::ghost_switch::on_ghost_stopped(world, seat, stopped)
-            }
-            notice => crate::ghost_switch::on_notice(world, seat, notice),
-        }
-    }
+    crate::ghost_quit::run_ghost_quit_phase(world);
 }
 
 /// 台詞の時計を `held` でない席へ進めながら、止まりを判定へ渡して `done` まで回す。
@@ -122,12 +100,16 @@ fn pump_holding(
 }
 
 #[track_caller]
-fn pump(rig: &mut SwitchRig, done: impl FnMut(&SwitchRig) -> bool) -> bool {
+pub(super) fn pump(rig: &mut SwitchRig, done: impl FnMut(&SwitchRig) -> bool) -> bool {
     pump_holding(rig, &[], done)
 }
 
 /// `first` を起動の席で、`second` をふつうの 2 体目で起こす。
-fn boot_pair(rig: &mut SwitchRig, first: &str, second: &str) -> (GhostSeatId, GhostSeatId) {
+pub(super) fn boot_pair(
+    rig: &mut SwitchRig,
+    first: &str,
+    second: &str,
+) -> (GhostSeatId, GhostSeatId) {
     rig.boot(first);
     assert!(pump(rig, |rig| booted(rig, first)), "{first} が起きない");
     let a = first_seat(&rig.world).expect("1 体目の席");
@@ -136,14 +118,14 @@ fn boot_pair(rig: &mut SwitchRig, first: &str, second: &str) -> (GhostSeatId, Gh
     (a, b)
 }
 
-fn seats(rig: &SwitchRig) -> Vec<GhostSeatId> {
+pub(super) fn seats(rig: &SwitchRig) -> Vec<GhostSeatId> {
     rig.world
         .get_resource::<GhostSeatIndex>()
         .map(|index| index.in_boot_order().collect())
         .unwrap_or_default()
 }
 
-fn alive(rig: &SwitchRig, seat: GhostSeatId) -> bool {
+pub(super) fn alive(rig: &SwitchRig, seat: GhostSeatId) -> bool {
     rig.world
         .non_send::<GhostSeats>()
         .get(seat)
@@ -151,7 +133,7 @@ fn alive(rig: &SwitchRig, seat: GhostSeatId) -> bool {
 }
 
 /// 起動中の印・最後に使ったゴースト。
-fn memory(rig: &SwitchRig) -> (Option<String>, Option<String>) {
+pub(super) fn memory(rig: &SwitchRig) -> (Option<String>, Option<String>) {
     (
         read_session_mark(&rig.app_dir()),
         read_last_ghost(&rig.app_dir()),
@@ -170,7 +152,7 @@ fn count(events: &[CapturedEvent], name: &str) -> usize {
 }
 
 /// 背景で降ろし中の席を待ち切り、残った席を有界に降ろす。
-fn finish(rig: &mut SwitchRig) {
+pub(super) fn finish(rig: &mut SwitchRig) {
     if let Some(mut reaper) = rig.world.get_non_send_mut::<SeatReaper>() {
         let waited = reaper.wait(WaitBudget {
             started: Instant::now(),
