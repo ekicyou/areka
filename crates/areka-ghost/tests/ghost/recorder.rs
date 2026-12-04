@@ -1,6 +1,6 @@
 //! recorder.rs — 駆動対象非依存の交信記録デコレータ `Recorder<B: ShioriBackend>`（テスト支援）。
 //!
-//! 発行イベントの種別・ID・順序・結果を、駆動対象（InProc 実 DLL backend／`ScriptedShioriBackend`／実
+//! 発行イベントの種別・ID・順序・結果を、駆動対象（`ScriptedShioriBackend`／実
 //! `ShioriConnection`）の種類を問わず同一の手口（`ShioriBackend` seam へのデコレート）で記録する。
 //! 採取ハーネスとも共用する。
 //!

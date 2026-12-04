@@ -16091,8 +16091,7 @@ OnTranslate は、元のイベントの要求の値（応答の SecurityLevel �
 ログ: 送出の直前に kanade が trace のログ（shiori_request）で security_level を含む送る内容を残す。
 組み立てが途中で失敗する経路は無い（値をそのまま文字列へ書き出すだけである）。
 根拠の場所: 値を決めるのは crates/areka-kanade/src/request_origin.rs の RequestOrigin::of_event と
-wire、書き出すのは crates/areka-shiori-client/src/shiori3.rs の build_request（32bit の仲介を通る経路と
-同じプロセスで呼ぶ経路の両方が crates/areka-shiori-client/src/request_headers.rs の request_of を通る）。
+wire、書き出すのは crates/areka-shiori-client/src/shiori3.rs の build_request（helper の道の要求は crates/areka-shiori-client/src/request_headers.rs の request_of を通る）。
 正典で見出しの似ているレスポンス側の SecurityLevel [SSP拡張] は別の項目であり、別の行として登記して
 ある。
 """

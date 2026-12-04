@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (277 crate)
+- MIT License (275 crate)
 - Apache License 2.0 (4 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - zlib License (2 crate)
@@ -3255,8 +3255,6 @@ SOFTWARE.
 - pilot 0.1.0
 - real-run-kit 0.1.0
 - sample-ghost-kit 0.1.0
-- shiori-abi 0.1.0
-- shiori4-testdll 0.1.0
 - surface-compare 0.1.0
 - temp-path-kit 0.1.0
 - ukadoc-survey 0.1.0

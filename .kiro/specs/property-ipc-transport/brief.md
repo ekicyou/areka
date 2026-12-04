@@ -103,3 +103,8 @@
 - SHIORI4 の正本が COM の `IShioriHost`（`crates/shiori-abi/src/interface.rs` の `GetProperty`／`SetProperty`）から、C ABI の `ekicyou/shiori4` の `host.request`（`ID: getproperty`／`ID: setproperty`・合意した推奨で確定は開発者）へ移った。`crates/shiori-abi/` は `shiori4-api` で消す案（開発者の判断待ち）。
 - **持ち分**: 同じプロセスの v4 DLL のプロパティの読み書きは `shiori4-api` が持つ。この spec は **32bit の SHIORI/3.0 の DLL（helper の道）の、台本を通さない読み取りの輸送**だけを持つ。上の「`IShioriHost` の本番実装」「`crates/shiori-abi/src/interface.rs`」を触る見込みは外れる。輸送を作るなら、helper の側の受け口は shiori4 の `getproperty`／`setproperty` と同じ名前と応答の形に揃えるのが筋（着手のときに決める）。
 - **同日の追記（別プロセス）**: 開発者の決定「SHIORIの実体は別プロセスで動かすこと」で、v4 の SHIORI も helper のプロセスで動く。`shiori4-api` は helper と親の間の IPC に、同期の問い合わせ（`getproperty`／`setproperty` など）とその答え・post・log の札を足す。この spec が輸送を作ることになったら、その札と問い合わせの形を使う（先に着手した方が札の番号と形を決め、後の方はそれに乗る）。
+
+## 申し送り（shiori4-com-retire より）
+
+- `crates/shiori-abi/`（COM の `IShiori`／`IShioriHost`、`interface.rs` の `GetProperty`／`SetProperty`）と `areka-ghost` の `InProcHost`（`shiori_inproc.rs`）は消えた。本文の「変わらない前提」「触るファイル」に挙がる `crates/shiori-abi/src/interface.rs` は無い。SHIORI4 のプロパティの読み書きは shiori4 の `host.request`（helper 越し）で、受け側は `GhostHostSink`。
+- 見直しが要る論点: 輸送を作るときの編集集合と、プロパティの実装の数（今は `ShioriHostSink` と v4 の受け側）。参照先は `.kiro/specs/completed/shiori4-com-retire/design.md` の Boundary Commitments。
