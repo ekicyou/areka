@@ -437,3 +437,51 @@ fn ghost_switch_is_refused_while_two_seats_run() {
         );
     }
 }
+
+/// B を降ろすと B の席の受信端に残った知らせだけを B の席の行で汲み、A の席の受信端の知らせは残る。
+#[test]
+fn taking_b_down_drains_only_b_notices() {
+    use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+    use areka_kanade::KanadeNotice;
+    use bevy_ecs::world::World;
+
+    let mut world = World::new();
+    let mut seat = |name: &str| {
+        let (kanade, _kanade_rx) = mpsc::channel();
+        let (notice_tx, notices) = mpsc::channel();
+        let id = add_seat_for_test(
+            &mut world,
+            SeatFixture {
+                name: name.to_owned(),
+                sakura_name: String::new(),
+                ghost_dir: Path::new("ghosts").join(name),
+                kanade,
+                notices,
+                scopes: vec![0],
+            },
+        );
+        notice_tx.send(KanadeNotice::Steady).unwrap();
+        id
+    };
+    let (a, b) = (seat("A"), seat("B"));
+
+    let ((), events) = capture(|| super::take_down(&mut world, b));
+
+    let drained: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("seat_notices_discarded"))
+        .map(|e| e.field("seat").unwrap_or_default().to_owned())
+        .collect();
+    let a_left = world
+        .non_send::<GhostSeats>()
+        .get(a)
+        .expect("A の席")
+        .notices()
+        .try_iter()
+        .count();
+    assert_eq!(
+        (drained, a_left),
+        (vec![b.to_string()], 1),
+        "汲んだ行の席・A に残る知らせの数"
+    );
+}

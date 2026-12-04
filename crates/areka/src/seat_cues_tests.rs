@@ -68,3 +68,30 @@ fn a_forgotten_seat_has_no_inbox() {
 
     assert!(install_sender(&world, a).is_none());
 }
+
+/// A の受け端を据え直しても、B の受け口の要求は B の席で汲まれる。
+#[test]
+fn rebinding_a_leaves_b_requests_on_b() {
+    let mut world = World::new();
+    register(&mut world);
+    let (a, b) = (new_seat(&mut world), new_seat(&mut world));
+    let _a_sinks = cue_sinks(&world);
+    bind_pending(&mut world, a);
+    let [mut b_install, _] = cue_sinks(&world);
+    bind_pending(&mut world, b);
+    b_install.emit(carrier_cue("execute", &["install", "path", r"C:\b.nar"]));
+
+    let _a_again = cue_sinks(&world);
+    bind_pending(&mut world, a);
+
+    assert_eq!(
+        take_install(&world),
+        vec![(
+            b,
+            RawInstallRequest::Path {
+                path: PathBuf::from(r"C:\b.nar"),
+                origin: InstallOrigin::Script,
+            }
+        )]
+    );
+}

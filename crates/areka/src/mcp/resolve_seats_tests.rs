@@ -176,3 +176,76 @@ fn omitted_script_reaches_only_the_latest_seat() {
     assert!(kanades[0].try_recv().is_err());
     assert!(got_script(&kanades[1]));
 }
+
+/// 実際に起こした 2 体の World では、起動中のゴーストは A・B の 2 件が起きた順に、それぞれの席と根で並ぶ。
+#[test]
+fn active_lists_both_running_seats_in_boot_order() {
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+    let script =
+        |on_boot: &'static str| FakeShiori::Scripted(Box::new(move || standard_script(on_boot)));
+    let mut rig = crate::sample_test_support::switch_rig(vec![
+        ("A", script(r"\0A\e")),
+        ("B", script(r"\0B\e")),
+    ]);
+    rig.world
+        .insert_resource(wintf::ecs::widget::bitmap_source::WintfTaskPool::new());
+    let booted = |rig: &areka_session::ghost_switch_test_support::SwitchRig, folder: &str| {
+        rig.calls(folder).last().is_some_and(|calls| {
+            calls.iter().any(|c| {
+                matches!(c, areka_runtime::spine::RecordedCall::Notify { id, .. } if id == "basewareversion")
+            })
+        })
+    };
+    rig.boot("A");
+    assert!(rig.pump_until(|rig| booted(rig, "A")), "A が起きない");
+    let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = areka_session::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir)
+        .expect("B を起こす");
+    assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+
+    let listed: Vec<_> = active(&rig.world)
+        .into_iter()
+        .map(|g| (g.seat, g.root))
+        .collect();
+    let down = [b, a].map(|seat| shut_down(&mut rig, seat));
+
+    let root = |dir: PathBuf| std::path::absolute(&dir).unwrap_or(dir);
+    assert_eq!(
+        (listed, down),
+        (
+            vec![(a, root(rig.root.ghost_dir("A"))), (b, root(b_dir))],
+            [true, true]
+        ),
+        "起動中のゴースト（席・根）・降りたか（B・A）"
+    );
+}
+
+fn shut_down(
+    rig: &mut areka_session::ghost_switch_test_support::SwitchRig,
+    seat: GhostSeatId,
+) -> bool {
+    let Some(session) = rig
+        .world
+        .non_send_mut::<areka_session::ghost_session::GhostSeats>()
+        .take(seat)
+    else {
+        return true;
+    };
+    let (session, _wiring) = session.into_sendable_for_test();
+    let (tx, rx) = mpsc::channel();
+    let probe = rig.progress_probe();
+    areka_runtime::spine::run_bounded_watching(
+        "席のゴーストを降ろす",
+        areka_runtime::spine::Progress::Count(&probe),
+        move || {
+            let _ = tx.send(
+                session
+                    .into_inner()
+                    .shutdown(areka_kanade::CloseReason::User { scope: 0 })
+                    .is_ok(),
+            );
+        },
+    );
+    rx.recv().unwrap_or(false)
+}

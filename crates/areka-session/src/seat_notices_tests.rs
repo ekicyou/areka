@@ -93,3 +93,94 @@ fn unseating_logs_and_discards_the_notices_left_in_the_seat() {
         "残った知らせは汲んで捨てた"
     );
 }
+
+/// B の実行系を組み直すと B の席の受信端に残った知らせだけを B の席の行で汲み、A の席の受信端の知らせは残る。
+#[test]
+fn rebuilding_b_drains_only_b_notices() {
+    let script = |on_boot: &'static str| {
+        FakeShiori::Scripted(Box::new(move || {
+            standard_script(on_boot).get("username", Ok(None))
+        }))
+    };
+    let mut rig = SwitchRig::new(vec![("A", script("")), ("B", script(""))]);
+    rig.world
+        .insert_resource(wintf::ecs::widget::bitmap_source::WintfTaskPool::new());
+    rig.plant_boot_record("A");
+    rig.plant_boot_record("B");
+    rig.boot("A");
+    assert!(rig.wait_steady(), "A が定常に着く");
+    let a = crate::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = crate::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    assert!(
+        rig.pump_until(|rig| rig.calls("B").last().is_some_and(|calls| {
+            calls.iter().any(|c| {
+                matches!(c, areka_runtime::spine::RecordedCall::Notify { id, .. } if id == "basewareversion")
+            })
+        })),
+        "B が起きない"
+    );
+    for seat in [a, b] {
+        let (tx, rx) = mpsc::channel();
+        tx.send(KanadeNotice::Steady).unwrap();
+        rig.world
+            .non_send_mut::<crate::ghost_session::GhostSeats>()
+            .get_mut(seat)
+            .expect("席のセッション")
+            .replace_notices_for_test(rx);
+    }
+
+    let (answer, events) = log_capture_kit::capture(|| {
+        crate::ghost_session::rebuild_runtime_in_place(&mut rig.world, b, "B")
+    });
+
+    let drained: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("seat_notices_discarded"))
+        .map(|e| e.field("seat").unwrap_or_default().to_owned())
+        .collect();
+    let a_left = rig
+        .world
+        .non_send::<crate::ghost_session::GhostSeats>()
+        .get(a)
+        .expect("A の席")
+        .notices()
+        .try_iter()
+        .count();
+    let down = [b, a].map(|seat| shut_down(&mut rig, seat));
+    assert!(
+        matches!(answer, crate::ghost_session::RuntimeRebuild::Rebuilt),
+        "{answer:?}"
+    );
+    assert_eq!(
+        (drained, a_left, down),
+        (vec![b.to_string()], 1, [true, true]),
+        "汲んだ行の席・A に残る知らせの数・降りたか（B・A）"
+    );
+}
+
+fn shut_down(rig: &mut SwitchRig, seat: areka_placement::seat::GhostSeatId) -> bool {
+    let Some(session) = rig
+        .world
+        .non_send_mut::<crate::ghost_session::GhostSeats>()
+        .take(seat)
+    else {
+        return true;
+    };
+    let (session, _wiring) = session.into_sendable_for_test();
+    let (tx, rx) = mpsc::channel();
+    let probe = rig.progress_probe();
+    areka_runtime::spine::run_bounded_watching(
+        "席のゴーストを降ろす",
+        Progress::Count(&probe),
+        move || {
+            let _ = tx.send(
+                session
+                    .into_inner()
+                    .shutdown(areka_kanade::CloseReason::User { scope: 0 })
+                    .is_ok(),
+            );
+        },
+    );
+    rx.recv().unwrap_or(false)
+}
