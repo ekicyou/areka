@@ -22,7 +22,7 @@ use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
 use crate::spawn::{ScopeOrigin, ScopeWindows, spawn_scope_windows};
-use crate::{AuthorDpi, author_scale, measure_dpi, primary_monitor, square_dpi, work_area_px};
+use crate::{AuthorDpi, measure_scaling, primary_monitor, square_dpi, work_area_px};
 
 /// 足す 1 スコープの材料（背景のスレッドが読んで UI へ運ぶ）。
 #[derive(Debug, Clone)]
@@ -142,13 +142,13 @@ fn add_scope_windows_inner(
         shell: basis.source.shell_author_dpi(),
         balloon: basis.balloon.author_dpi,
     };
-    let dpi = measure_dpi(Some(primary.dpi), author_dpi);
+    let (scaling, dpi) = measure_scaling(Some(primary.dpi), author_dpi);
     scale_then_merge(
         &mut cfg,
         &basis.balloon.windowpositions,
         &[scope],
-        author_scale(dpi, author_dpi.shell, "shell"),
-        author_scale(dpi, author_dpi.balloon, "balloon"),
+        scaling.shell,
+        scaling.balloon,
     );
     let placements = resolve_placement_from(
         &cfg,

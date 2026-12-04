@@ -315,7 +315,14 @@ fn undecodable_shell_image_fails_with_one_error() {
 /// スレッドが倒れたら（結果を送らずに送り手が落ちたら）、受け手に「送り手が落ちた」が見える。
 #[test]
 fn worker_panic_is_seen_as_sender_gone() {
-    let rx = spawn_build_worker(|| panic!("資産づくりのスレッドが倒れた（テストの注入）"));
+    let rx = spawn_build_worker(
+        "areka-switch-assets",
+        FAILED_MARK,
+        || -> Result<SwapBuilt, SwitchBuildError> {
+            panic!("資産づくりのスレッドが倒れた（テストの注入）")
+        },
+        || {},
+    );
     assert_eq!(
         rx.recv().err(),
         Some(RecvError),
@@ -335,21 +342,26 @@ fn worker_enters_the_mta_itself_instead_of_riding_an_implicit_one() {
 
     // SAFETY: このテストのスレッドを MTA に入れる。成功したときだけ最後に対で解く。
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let rx = spawn_build_worker(|| {
-        let mut kind = APTTYPE::default();
-        let mut qualifier = APTTYPEQUALIFIER::default();
-        // SAFETY: 出力先は生きている局所変数。
-        let got = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
-        assert_eq!(
-            (got.map_err(|e| e.code()), kind, qualifier),
-            (Ok(()), APTTYPE_MTA, APTTYPEQUALIFIER_NONE),
-            "背景のスレッドが自分で MTA に入っていない"
-        );
-        Err(SwitchBuildError::ShellUndecodable {
-            shell_dir: PathBuf::new(),
-            failures: Vec::new(),
-        })
-    });
+    let rx = spawn_build_worker(
+        "areka-switch-assets",
+        FAILED_MARK,
+        || {
+            let mut kind = APTTYPE::default();
+            let mut qualifier = APTTYPEQUALIFIER::default();
+            // SAFETY: 出力先は生きている局所変数。
+            let got = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
+            assert_eq!(
+                (got.map_err(|e| e.code()), kind, qualifier),
+                (Ok(()), APTTYPE_MTA, APTTYPEQUALIFIER_NONE),
+                "背景のスレッドが自分で MTA に入っていない"
+            );
+            Err::<SwapBuilt, _>(SwitchBuildError::ShellUndecodable {
+                shell_dir: PathBuf::new(),
+                failures: Vec::new(),
+            })
+        },
+        || {},
+    );
     let received = rx.recv();
     if com.is_ok() {
         // SAFETY: 上の初期化が成功したときだけ対にして解く。

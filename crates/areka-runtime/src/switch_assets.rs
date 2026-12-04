@@ -132,28 +132,42 @@ pub type SwapSlot = Arc<Mutex<Option<SwapPayload>>>;
 pub fn spawn_switch_build(
     request: SwitchBuildRequest,
 ) -> Receiver<Result<SwapBuilt, SwitchBuildError>> {
-    spawn_build_worker(move || build_swap(&request))
+    spawn_build_worker(
+        "areka-switch-assets",
+        "switch_assets_failed",
+        move || build_swap(&request),
+        || {},
+    )
 }
 
-/// `build` を COM（MTA）を初期化した新しいスレッドで走らせ、結果を線で返す。
+/// `build` を COM（MTA）を初期化した新しいスレッドで走らせ、結果を線で返す。送れたら `after_send` を呼ぶ。
 ///
 /// テストが倒れるスレッドを注入できるように、本体を引数で受ける。
-fn spawn_build_worker<F>(build: F) -> Receiver<Result<SwapBuilt, SwitchBuildError>>
+pub(crate) fn spawn_build_worker<T, F, A>(
+    thread: &'static str,
+    failed_event: &'static str,
+    build: F,
+    after_send: A,
+) -> Receiver<T>
 where
-    F: FnOnce() -> Result<SwapBuilt, SwitchBuildError> + Send + 'static,
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+    A: FnOnce() + Send + 'static,
 {
     let (tx, rx) = mpsc::channel();
     let spawned = std::thread::Builder::new()
-        .name("areka-switch-assets".to_string())
+        .name(thread.to_string())
         .spawn(move || {
             // SAFETY: このスレッドで最初の COM 初期化（MTA・WIC のデコーダの前提）。失敗すれば
             // デコーダが作れず、資産づくりの失敗として記録と `Err` が線で返る。
             let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             let result = build();
-            if tx.send(result).is_err() {
+            if tx.send(result).is_ok() {
+                after_send();
+            } else {
                 debug!(
-                    event = "switch_assets_discarded",
-                    "switch_assets: 受け手が先に消えたので作った資産を捨てる（切替の取りやめ）"
+                    event = "build_result_discarded",
+                    thread, "build worker: 受け手が先に消えたので作った資産を捨てる（取りやめ）"
                 );
             }
             if com.is_ok() {
@@ -164,10 +178,11 @@ where
     if let Err(err) = spawned {
         // 送り手はクロージャと一緒に落ちているので、受け手は切断を見る。
         error!(
-            event = "switch_assets_failed",
+            event = failed_event,
             reason = "spawn",
+            thread,
             error = %err,
-            "switch_assets: 資産づくりのスレッドを起こせなかった"
+            "build worker: 資産づくりのスレッドを起こせなかった"
         );
     }
     rx

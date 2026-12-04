@@ -29,6 +29,7 @@ use tracing::{error, warn};
 
 use super::BootWiringError;
 use super::balloon_background;
+use super::scope_build::ShellWorldSource;
 use super::shell_box_assets::{ShellBoxAssets, box_font_search_dirs, resolve_box_markers};
 use super::shell_cursor_assets::{ShellCursorAssets, build_shell_cursors};
 use areka_placement::DefaultSurfaces;
@@ -163,6 +164,8 @@ pub struct BootAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（装着の相が箱の束の隣で NonSend へ入れる）。
     pub cursors: ShellCursorAssets,
+    /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
+    pub shell_source: Option<ShellWorldSource>,
 }
 
 /// 構築入力（[`BootAssets`]）を一括組立する。
@@ -277,6 +280,7 @@ pub fn build_boot_assets_with_shell(
         balloon_author_dpi: balloon_assets.author_dpi,
         boxes: shell_assets.boxes,
         cursors: shell_assets.cursors,
+        shell_source: shell_assets.shell_source,
     })
 }
 
@@ -305,6 +309,8 @@ pub struct ShellAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（cursorブレスとゴーストの descript の差し替え・読んだファイル）。
     pub cursors: ShellCursorAssets,
+    /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
+    pub shell_source: Option<ShellWorldSource>,
 }
 
 /// バルーンの側だけの資産（[`build_balloon_assets`] の戻り値・[`BootAssets`] のバルーンの欄の一括）。
@@ -459,6 +465,7 @@ pub fn build_shell_assets_with_limits(
         bake_failures,
         boxes,
         cursors,
+        shell_source: Some(ShellWorldSource::new(target, shell_dir)),
     })
 }
 

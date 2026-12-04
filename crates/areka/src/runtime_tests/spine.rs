@@ -346,6 +346,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            shell_source,
         } = assets;
         // SERIKO ループ構成: 実 emo2 表（`BootAssets.loop_tables`＝`EmoWorld` スナップショットから
         // `from_world` で構築）＋固定注入乱数列（`driver`）で `loop_config` を組む。既存 spine テストは
@@ -400,6 +401,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            shell_source,
         };
 
         // ── move channel＋実 MoveCueSink（wire_runtime 手順4 と同型） ──

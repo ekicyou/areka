@@ -230,6 +230,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         balloon_author_dpi,
         boxes,
         cursors,
+        shell_source: _,
     } = assets;
     // 箱の束: 置き場所の表・`\s` の解決の閉包・フォントを探す場所の順を文字の層へ渡す。
     // 全スコープで共有する 1 束ゆえループの前に 1 度。ゴーストの切替は文字の層ごと作り直し、

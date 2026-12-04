@@ -23,6 +23,8 @@ pub mod move_cue;
 pub mod reload_args;
 /// `\![reload,…]`・`\![reloadsurface]` の受け口。
 pub mod reload_cue;
+/// 1 スコープぶんの資産と採寸を背景のスレッドで作る。
+pub mod scope_build;
 /// スコープの名指しの受け口と上限越えを落とす包み。
 pub mod scope_cue;
 /// スコープの倍率の表と倍率の文字（読み手と倍率の通知が引く）。
@@ -527,6 +529,7 @@ pub fn wire_runtime(
         balloon_author_dpi,
         boxes,
         cursors,
+        shell_source,
     } = assets;
     // SERIKO ループ構成: シェル／バルーンの 2 表は
     // `BootAssets.loop_tables`（`EmoWorld` スナップショットから `from_world` で構築）を
@@ -588,6 +591,7 @@ pub fn wire_runtime(
         boxes,
         // シェルのカーソルも装着の相が箱の束の隣で入れる。
         cursors,
+        shell_source,
     };
 
     // loop ticker 用の tick 送出端: SerikoSink を 1 本 clone して保持する。全 clone は単一 seriko

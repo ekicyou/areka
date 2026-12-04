@@ -116,7 +116,7 @@
   - _Dispatch: standard — 既存の受け口と同じ型に、台本ごとの重複の抑えを書く_
   - _Requirements: 1.5, 6.1, 6.9, 6.10, 6.11, 9.4_
 
-- [ ] 5.2 シェルの面の表の元を残し、1 スコープぶんの資産・採寸・配置の値・記憶を背景のスレッドで作る
+- [x] 5.2 シェルの面の表の元を残し、1 スコープぶんの資産・採寸・配置の値・記憶を背景のスレッドで作る
   - 最初に、シェルの読み込み結果が背景のスレッドへ渡せる（Send）ことを確かめる。渡せなければ止めて報告する
   - 起動と切り替えで読み込んだシェルの元を資産の結果に残し、背景のスレッドは鍵を持つあいだだけ面の表を組む（絵の復号をやり直さない）
   - バルーンの資産・箱の矢印の絵・採寸・バルーンの windowposition・位置の記憶を背景のスレッドで作り、結果を送った後に起床の旗を立てる。背景のスレッドの起こし方は結果の型で総称にし、送った後に呼ぶ閉包を受ける形にする（切り替えの側は何も渡さない）
@@ -279,3 +279,4 @@
 - 4.3: 足す口は `scope_add::add_scope_windows(world, seat, AddedScope) -> Result<ScopeWindows, ScopeAddError>`・片付ける口は `remove_scope_windows(world, seat, scope) -> bool`（窓の表からの掃除は spawn.rs の on_remove hook）。`restore_and_judge` には足すスコープ 1 つ分の配置だけを渡す（1 窓の束は寄せない・ほかの窓を動かさない）。「1 つ前」は `ChainSeed::before` に席の全窓を渡して解く（4.1 の注記はこれで満たした）。材料が無いときは error・既に窓があるときは warn。
 - 4.4: 1 スコープを測る口は `measure::measure_scope_in_tables(scope, shell, balloon, &DefaultSurfaces, &MeasureScaling) -> Result<ScopeInput, PlacementError>`。失敗は記録せずに Err を返すので、5.2 の背景のスレッドが `scope_build_failed` を 1 件残す。準備の結果は `PreparedPlacement.scopes: BTreeSet<usize>`（採寸で外したスコープは入らない）。
 - 5.1: `scope_cue::{ScopeCueSink, ScopeGate}`。`ScopeGate` は総称でなく `Box<dyn BootCueSink>` を包む（`ScopeGate::new(impl BootCueSink)`）。blanket impl のせいで総称だと begin_talk を内側へ渡せないため。受け口の並びへの登録は 6.5。
+- 5.2: `scope_build::{ShellWorldSource, ScopeBuildRequest, ScopeBuilt, ScopeBuilder, production_scope_builder, spawn_scope_build}`。`ShellAssets.shell_source` は本番では常に Some だが、`frame/attach.rs` が今は捨てている（`shell_source: _`）。5.4 で席に持たせる。倍率は配置の `measure_scaling(primary_dpi, AuthorDpi)` が唯一の決め所（起動・名指しの足す口・背景の組み立てが共有）。
