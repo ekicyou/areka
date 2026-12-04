@@ -159,7 +159,7 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         hidden: false,
     };
 
-    assert!((hooks.set_current_balloon)(&mut world, &next));
+    assert!((hooks.set_current_balloon)(&mut world, a, &next));
 
     let seat_balloon = seat_current(&world, a).map(|c| (c.balloon.route, c.balloon.dir.clone()));
     let startup = &world.resource::<crate::boot_config::BootContext>().startup;
@@ -167,7 +167,7 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         (
             seat_balloon,
             startup.balloon.dir.clone(),
-            (hooks.ghost_folder)(&world),
+            (hooks.ghost_folder)(&world, a),
         ),
         (
             Some((BalloonRoute::Memory, PathBuf::from(r"C:\balloons\next"))),

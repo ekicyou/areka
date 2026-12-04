@@ -271,9 +271,17 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         hidden: false,
     };
 
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&second)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&second)
+    ));
     let after_switch = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&first)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&first)
+    ));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
     let runtime = session_for_test_mut(&mut world)

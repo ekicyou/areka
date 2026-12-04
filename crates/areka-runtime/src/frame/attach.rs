@@ -429,11 +429,11 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
 
     // ghost の読み直しの前の面と着せ替えを、台本の `\s[面]`・`\![bind,…]` と同じ道で seriko へ出し直す
     // （target は装着済み）。
-    shell_carry::replay(world, &carried_shows, &carried_binds);
+    shell_carry::replay(world, seat, &carried_shows, &carried_binds);
 
     // strict の判定に使う今のシェルとバルーンの事実を、装着した表示の層から入れる。
     // 置き場のゴーストが無ければ判定もしない。
-    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world) {
+    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) {
         let scopes = window_scopes.iter().filter_map(|&s| window_scope(s));
         sink.set_facts(skin_facts_copy::copy(wiring.presenter(), scopes));
     }

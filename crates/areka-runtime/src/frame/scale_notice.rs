@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 
 use areka_emo_present::{AppliedScale, ScaleChange};
 use areka_kanade::{KanadeMsg, ShioriMethod};
+use areka_placement::seat::only_seat;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
@@ -48,7 +49,9 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) 
     }
     let kanade = match world.get_resource::<ScaleEventSeam>() {
         Some(seam) => Some(seam.0.clone()),
-        None => (SessionHooks::of(world).kanade)(world).cloned(),
+        None => only_seat(world)
+            .and_then(|seat| (SessionHooks::of(world).kanade)(world, seat))
+            .cloned(),
     };
     for event in plan.events {
         let (id, scope) = (event.id, event.scope);

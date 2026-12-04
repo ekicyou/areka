@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use areka_kanade::KanadeMsg;
+use areka_placement::seat::GhostSeatId;
 use areka_seriko::SerikoSink;
 use bevy_ecs::world::World;
 
@@ -28,7 +29,7 @@ const HOOKS: SessionHooks = SessionHooks {
     record_last_skin,
     ghost_switch_in_flight,
     reload_skin_applied,
-    skin_phase_ended: reload::skin_phase_ended,
+    skin_phase_ended,
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。
@@ -38,20 +39,24 @@ pub fn install(world: &mut World) {
 
 /// 置き場のゴースト（無ければ `None`）。
 pub(super) fn session(world: &World) -> Option<&GhostSession> {
-    world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)
+    session_of(world, only_seat(world)?)
 }
 
-fn kanade_of(world: &World) -> Option<&Sender<KanadeMsg>> {
-    session(world)?.kanade()
+fn session_of(world: &World, seat: GhostSeatId) -> Option<&GhostSession> {
+    world.get_non_send::<GhostSeats>()?.get(seat)
 }
 
-fn seriko_sink_of(world: &World) -> Option<&SerikoSink> {
-    session(world)?.seriko_sink()
+fn kanade_of(world: &World, seat: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
+    session_of(world, seat)?.kanade()
+}
+
+fn seriko_sink_of(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
+    session_of(world, seat)?.seriko_sink()
 }
 
 /// Reference のゴーストの名前（`descript.txt` の `name`、無ければフォルダ名・ゴーストが無ければ空）。
-fn ghost_ref_name(world: &World) -> String {
-    session(world).map_or_else(String::new, |s| {
+fn ghost_ref_name(world: &World, seat: GhostSeatId) -> String {
+    session_of(world, seat).map_or_else(String::new, |s| {
         s.ghost_name().unwrap_or_else(|| {
             s.ghost_dir()
                 .file_name()
@@ -61,14 +66,11 @@ fn ghost_ref_name(world: &World) -> String {
     })
 }
 
-fn ghost_folder(world: &World) -> Option<String> {
-    seat_current(world, only_seat(world)?)?.ghost.folder.clone()
+fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {
+    seat_current(world, seat)?.ghost.folder.clone()
 }
 
-fn set_shell_dir(world: &mut World, dir: PathBuf) -> bool {
-    let Some(seat) = only_seat(world) else {
-        return false;
-    };
+fn set_shell_dir(world: &mut World, seat: GhostSeatId, dir: PathBuf) -> bool {
     world
         .get_non_send_mut::<GhostSeats>()
         .is_some_and(|mut seats| seats.get_mut(seat).is_some_and(|s| s.set_shell_dir(dir)))
@@ -76,8 +78,8 @@ fn set_shell_dir(world: &mut World, dir: PathBuf) -> bool {
 
 /// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。
 /// 実行系が在ればバルーンの層も付け替える。
-fn set_current_balloon(world: &mut World, target: &SkinCandidate) -> bool {
-    let Some(mut current) = only_seat(world).and_then(|seat| seat_current_mut(world, seat)) else {
+fn set_current_balloon(world: &mut World, seat: GhostSeatId, target: &SkinCandidate) -> bool {
+    let Some(mut current) = seat_current_mut(world, seat) else {
         return false;
     };
     current.0.balloon = BalloonDecision {
@@ -85,14 +87,14 @@ fn set_current_balloon(world: &mut World, target: &SkinCandidate) -> bool {
         dir: target.dir.clone(),
         folder: Some(target.folder.clone()),
     };
-    if let Some(session) = session(world) {
+    if let Some(session) = session_of(world, seat) {
         session.set_balloon_dir(&target.dir);
     }
     true
 }
 
-fn record_last_skin(world: &World, kind: SkinKind, folder: &str) -> bool {
-    let Some(publisher) = session(world).and_then(GhostSession::memory_publisher) else {
+fn record_last_skin(world: &World, seat: GhostSeatId, kind: SkinKind, folder: &str) -> bool {
+    let Some(publisher) = session_of(world, seat).and_then(GhostSession::memory_publisher) else {
         return false;
     };
     match kind {
@@ -102,14 +104,22 @@ fn record_last_skin(world: &World, kind: SkinKind, folder: &str) -> bool {
     true
 }
 
-fn ghost_switch_in_flight(world: &World) -> bool {
+fn ghost_switch_in_flight(world: &World, _seat: GhostSeatId) -> bool {
     world.get_non_send::<SwitchInFlight>().is_some()
 }
 
-fn reload_skin_applied(world: &mut World, kind: SkinKind, dir: &Path) -> bool {
+fn reload_skin_applied(world: &mut World, _seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
     if !reload::skin_is_reload(world, kind, dir) {
         return false;
     }
     reload::skin_applied(world);
     true
 }
+
+fn skin_phase_ended(world: &mut World, _seat: GhostSeatId, kind: SkinKind, dir: &Path) {
+    reload::skin_phase_ended(world, kind, dir)
+}
+
+#[cfg(test)]
+#[path = "hooks_seat_tests.rs"]
+mod seat_tests;

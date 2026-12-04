@@ -24,7 +24,7 @@ use wintf::ecs::window::{BandOp, StayOnTop, WindowBandQueue};
 
 use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
-use areka_placement::seat::only_seat;
+use areka_placement::seat::{GhostSeatId, only_seat};
 use areka_placement::seat_windows::seat_windows;
 
 /// ゴーストごとの常に手前の状態（`RuntimeWiring` の欄・既定＝受信端なし・オフ）。
@@ -70,7 +70,8 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, world: &mut World) {
         return;
     };
     // 窓の正本が無い間はチャネルが保留を兼ねる（取り出さない）。
-    let Some(windows) = only_seat(world).and_then(|seat| seat_windows(world, seat)) else {
+    let seat = only_seat(world);
+    let Some(windows) = seat.and_then(|seat| seat_windows(world, seat)) else {
         return;
     };
     let directives: Vec<WindowStateDirective> = rx.try_iter().collect();
@@ -88,7 +89,7 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, world: &mut World) {
         .copied()
         .filter(|entity| world.get_entity(*entity).is_ok())
         .collect();
-    let ghost = ghost_name(world);
+    let ghost = ghost_name(world, seat);
     let dropped = registered.len() - targets.len();
     if dropped > 0 {
         debug!(
@@ -189,14 +190,15 @@ pub fn log_stay_on_top_discard(world: &World, reason: DiscardReason) {
         DiscardReason::Reload => "reload",
     };
     info!(
-        ghost = ghost_name(world),
+        ghost = ghost_name(world, only_seat(world)),
         reason, "[window_state] 常に手前のまま降ろした（状態は捨てる）"
     );
 }
 
 /// 記録のゴーストの名（今のゴーストのフォルダの名・無ければ `-`）。
-fn ghost_name(world: &World) -> String {
-    (SessionHooks::of(world).ghost_folder)(world).unwrap_or_else(|| "-".to_owned())
+fn ghost_name(world: &World, seat: Option<GhostSeatId>) -> String {
+    seat.and_then(|seat| (SessionHooks::of(world).ghost_folder)(world, seat))
+        .unwrap_or_else(|| "-".to_owned())
 }
 
 fn directive_text(on: bool) -> &'static str {

@@ -43,7 +43,7 @@ use wintf::ecs::world::tick_wake;
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, only_seat};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::super::frame::{RuntimeWiring, resolve_frame_now};
@@ -138,7 +138,7 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
 
     emit_visibility_logs(&decision.logs, &issued.not_shown);
     // 知らせは隠す発行を済ませた後に送る。
-    notify_timeout(world, decision.timeout_notice);
+    notify_timeout(world, only_seat(world), decision.timeout_notice);
     clear_hover_residency(world, &hidden);
 }
 
@@ -797,11 +797,11 @@ fn emit_visibility_logs(logs: &[VisibilityLogEvent], not_shown: &[u32]) {
 /// ここが持つ分岐は「送出端があるか」と「送れたか」だけで、送るかどうかは判断と kanade が
 /// 決める。ゴーストの切替は置き場と可視性の状態（ゴーストごとの結線）を一緒に入れ替えるので、
 /// 前のゴーストのトークの番号は新しいゴーストへ届かない。
-fn notify_timeout(world: &World, notice: Option<TalkId>) {
+fn notify_timeout(world: &World, seat: Option<GhostSeatId>, notice: Option<TalkId>) {
     let Some(talk_id) = notice else {
         return;
     };
-    let Some(kanade) = (SessionHooks::of(world).kanade)(world) else {
+    let Some(kanade) = seat.and_then(|seat| (SessionHooks::of(world).kanade)(world, seat)) else {
         warn!(
             event = "balloon_timeout_notice_failed",
             reason = "no_ghost",

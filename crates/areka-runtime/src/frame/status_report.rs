@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
+use areka_placement::seat::only_seat;
 use areka_sakura::ActorKey;
 use areka_seriko::StageNote;
 use bevy_ecs::world::World;
@@ -151,7 +152,7 @@ pub fn report_stages(
         );
         return;
     };
-    let sink = (SessionHooks::of(world).seriko_sink)(world);
+    let sink = only_seat(world).and_then(|seat| (SessionHooks::of(world).seriko_sink)(world, seat));
     report_stage_observed(
         ledger,
         &observed,
@@ -252,7 +253,9 @@ fn report_observed(
     if bindings == ledger.last_sent {
         return;
     }
-    let Some(kanade) = (SessionHooks::of(world).kanade)(world) else {
+    let Some(kanade) =
+        only_seat(world).and_then(|seat| (SessionHooks::of(world).kanade)(world, seat))
+    else {
         // 切替の最中など。台帳を保ち、ゴーストが据わった最初のフレームで送る。
         debug!(
             event = "balloon_status_no_ghost",

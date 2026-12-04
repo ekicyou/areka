@@ -145,7 +145,7 @@
   - _Requirements: 3.3_
 
 - [ ] 6. 毎フレームの相を席ごとに
-- [ ] 6.1 本体への口（10 本の hook）に席の識別子を足す
+- [x] 6.1 本体への口（10 本の hook）に席の識別子を足す
   - hook の関数はどれも席の識別子を受け、席の表と席の entity から読み書きする。「今処理中の席」を World に置いて引く形は取らない
   - 完了の姿: 全テストが緑で、hook の全部が席の識別子を引数に取る
   - _Dispatch: mechanical — 型は今のまま席の引数を足す追従_
@@ -310,3 +310,5 @@
 - 4.5: `PersistWiring`・`ShellCursorAssets` は `GhostSeatMap`（`put_in_seat_map`/`in_seat_map`/`forget_in_seat_map`）。送り口は `seat_session`/`reseat_session`/`on_boot_ok(Some(seat))` が `insert_persist_wiring` で結ぶ（`boot_wired` の初回は席を知らないので結ばない）。`balloon_visibility_phase::presenter_seat` は表示層の窓の印から席を引く近道で、6.2 で結線の席に替える。`CharDragSession` は席を持つ
 - 4.6: 2 つの席の支えは `areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test}`（既存の `ghost_seats_test_support` は 1 席用）。知らせの送り口はテストが持ち、受け端を補助に渡す
 - 5.3: 鎖の鍵は `GhostSeatId::chain_key()`。`publish_chain_plan(world, seat, plan)` は内容が同じなら書かない。席の閉じは `publish_chain_plan(world, seat, None)` で鍵だけ外し、受け口（Resource）を外すのは `quit_app` だけ（席を閉じた後は空の表が残るが、wintf は NoChange で OS へ何も出さない）。`run_zorder_drain_phase` の席はまだ `only_seat`（6.2 で相の席へ）
+- 6.1: hook 10 本は第 2 引数に `GhostSeatId`。相の側はまだ呼ぶ所で `only_seat` を引く（balloon_visibility_phase・scale_notice・status_report・window_state・`run_switch_phase`）ので 6.2 で相の席に替える。`ghost_switch_in_flight`・`reload_skin_applied`・`skin_phase_ended` は `_seat` を無視（印の席の表への移しは 8.1）。`hooks::session(world)` は reload.rs 用に `only_seat` のまま（8.1）
+- 11.2 の残り: 他の席の窓の初めのサーフェスを待つ（`move_hold.rs` の `move_waits`/`touched_scopes` と `drain_resnap.rs` から他の席の窓と表示の割合を渡す）は表示層が席ごとに分かれる 6.2 の後に本線で行う

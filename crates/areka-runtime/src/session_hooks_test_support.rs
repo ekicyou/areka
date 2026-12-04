@@ -36,9 +36,10 @@ impl SerikoWorld {
             out,
         );
         let mut world = World::new();
+        areka_placement::test_support::ensure_first_seat(&mut world);
         world.insert_resource(TestSeriko(sink.clone()));
         world.insert_resource(SessionHooks {
-            seriko_sink: |w| w.get_resource::<TestSeriko>().map(|t| &t.0),
+            seriko_sink: |w, _| w.get_resource::<TestSeriko>().map(|t| &t.0),
             ..NO_BODY
         });
         Self {

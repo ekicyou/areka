@@ -83,6 +83,7 @@ fn replay_shows_the_decided_surfaces_and_binds_through_seriko() {
 
     replay(
         &world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[
             (0, CarriedShow::Carried(1000)),
             (

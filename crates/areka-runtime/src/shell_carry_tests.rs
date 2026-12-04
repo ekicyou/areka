@@ -137,7 +137,12 @@ fn replay_without_a_ghost_warns_once_and_restores_nothing() {
             .count()
     };
     let ((), events) = log_capture_kit::capture(|| {
-        replay(&world, &[(0, CarriedShow::Carried(0))], &[]);
+        replay(
+            &world,
+            GhostSeatId::FIRST,
+            &[(0, CarriedShow::Carried(0))],
+            &[],
+        );
     });
     assert_eq!(
         count(
@@ -153,7 +158,7 @@ fn replay_without_a_ghost_warns_once_and_restores_nothing() {
         0,
         "{events:?}"
     );
-    let ((), events) = log_capture_kit::capture(|| replay(&world, &[], &[]));
+    let ((), events) = log_capture_kit::capture(|| replay(&world, GhostSeatId::FIRST, &[], &[]));
     assert!(events.is_empty(), "{events:?}");
 }
 
@@ -347,6 +352,7 @@ fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
     let ((), events) = log_capture_kit::capture(|| {
         replay(
             &seriko.world,
+            GhostSeatId::FIRST,
             &[(0, CarriedShow::Carried(3))],
             &[(
                 0,

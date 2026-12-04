@@ -47,7 +47,7 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
-use areka_placement::seat::only_seat;
+use areka_placement::seat::{GhostSeatId, only_seat};
 use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
@@ -72,19 +72,23 @@ mod test_open {
         let Some(mut flight) = world.remove_non_send::<SkinSwitchInFlight>() else {
             return;
         };
+        let Some(seat) = only_seat(world) else {
+            world.insert_non_send(flight);
+            return;
+        };
         let hooks = SessionHooks::of(world);
         // 読み直しの窓口へ相の終わりを告げる鍵（相は印を外して進むので、外した印から控える）。
         let key = (flight.kind, flight.target.dir.clone());
         let keep = match flight.stage {
             SkinSwitchStage::Waiting { .. } => {
-                step_waiting(&mut flight, wiring, world, hooks).then_some(flight)
+                step_waiting(&mut flight, wiring, world, hooks, seat).then_some(flight)
             }
-            SkinSwitchStage::Committed { .. } => step_committed(flight, wiring, world, hooks),
+            SkinSwitchStage::Committed { .. } => step_committed(flight, wiring, world, hooks, seat),
         };
         match keep {
             Some(flight) => world.insert_non_send(flight),
             // 完了・中止・取りやめ・失敗のどれでも、相が終わったら 1 度だけ告げる。
-            None => (hooks.skin_phase_ended)(world, key.0, &key.1),
+            None => (hooks.skin_phase_ended)(world, seat, key.0, &key.1),
         }
     }
 
@@ -158,6 +162,7 @@ fn step_waiting(
     wiring: &mut RuntimeWiring,
     world: &World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
 ) -> bool {
     let kind = flight.kind;
     let to = flight.target.folder.clone();
@@ -179,7 +184,7 @@ fn step_waiting(
                 // 切れ目が資産より先に届いていた: kanade はもう見張っていないので、印なしの待ちを
                 // 送り直してその返事で決める（1 度目の返事は印の台詞の終わり方の記録に残す）。
                 if gap_result.is_some() {
-                    let Some(rx) = await_gap_again(world, hooks, kind, &to) else {
+                    let Some(rx) = await_gap_again(world, hooks, seat, kind, &to) else {
                         return false;
                     };
                     *gap = Some(rx);
@@ -237,7 +242,7 @@ fn step_waiting(
                 _ => marked,
             };
             match built.take() {
-                Some(assets) => commit(flight, assets, first, wiring, world, hooks),
+                Some(assets) => commit(flight, assets, first, wiring, world, hooks, seat),
                 None => {
                     *gap_result = Some(TalkGap::Reached { marked: first });
                     true
@@ -294,11 +299,12 @@ fn step_waiting(
 fn await_gap_again(
     world: &World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
     kind: SkinKind,
     to: &str,
 ) -> Option<ReplyReceiver<TalkGap>> {
     let (reply, rx) = reply_channel();
-    let sent = (hooks.kanade)(world).is_some_and(|k| {
+    let sent = (hooks.kanade)(world, seat).is_some_and(|k| {
         k.send(KanadeMsg::AwaitTalkGap { raise: None, reply })
             .is_ok()
     });
@@ -331,10 +337,11 @@ fn commit(
     wiring: &mut RuntimeWiring,
     world: &World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
 ) -> bool {
     let kind = flight.kind;
     let to = flight.target.folder.as_str();
-    if (hooks.ghost_switch_in_flight)(world) {
+    if (hooks.ghost_switch_in_flight)(world, seat) {
         info!(
             event = "skin_switch_dropped",
             reason = "ghost_switch",
@@ -371,8 +378,7 @@ fn commit(
         return false;
     };
     // 判定の事実は荷物を分ける前に組む（分けると `EmoWorld` は荷物の置き場へ動く）。
-    let scopes: Vec<u32> = only_seat(world)
-        .and_then(|seat| seat_windows(world, seat))
+    let scopes: Vec<u32> = seat_windows(world, seat)
         .into_iter()
         .flat_map(GhostWindows::scopes)
         .filter_map(window_scope)
@@ -398,7 +404,8 @@ fn commit(
         targets,
         replies,
     });
-    let sent = (hooks.seriko_sink)(world).is_some_and(|sink| sink.send_replace(replace, facts));
+    let sent =
+        (hooks.seriko_sink)(world, seat).is_some_and(|sink| sink.send_replace(replace, facts));
     if !sent {
         error!(
             event = "skin_switch_failed",
@@ -441,6 +448,7 @@ fn step_committed(
     wiring: &mut RuntimeWiring,
     world: &mut World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
 ) -> Option<SkinSwitchInFlight> {
     let SkinSwitchInFlight {
         kind,
@@ -503,10 +511,10 @@ fn step_committed(
             boxes,
             cursors,
         } => finish_shell(
-            wiring, world, hooks, &target, &source, &balloon, &restored, boxes, cursors,
+            wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
         ),
         SwapFinish::Balloon { scopes, author_dpi } => {
-            finish_balloon(wiring, world, hooks, &target, scopes, author_dpi)
+            finish_balloon(wiring, world, hooks, seat, &target, scopes, author_dpi)
         }
     }
     info!(
@@ -552,6 +560,7 @@ fn finish_shell(
     wiring: &mut RuntimeWiring,
     world: &mut World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
     target: &SkinCandidate,
     source: &DescriptSource,
     balloon: &BalloonPlacementInputs,
@@ -565,7 +574,10 @@ fn finish_shell(
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // seriko は差し替えの依頼を `commit` で先に受けているので、箱の表が効いた時刻は文字の層が
     // 受けたこのフレームの時刻で後から届ける（刻みの境目に寄せると箱の字の切り方が文字の層とずれる）。
-    match (resolve_frame_now(None, world), (hooks.seriko_sink)(world)) {
+    match (
+        resolve_frame_now(None, world),
+        (hooks.seriko_sink)(world, seat),
+    ) {
         (Some(at), Some(sink)) => sink.send_text_routing_applied(at),
         (None, _) => error!(
             event = "shell_box_table_no_frame_time",
@@ -576,8 +588,7 @@ fn finish_shell(
         }
     }
     // 新しいシェルのカーソルを入れ、今の状態のまま出し直してから前のを捨てる。
-    let seat = only_seat(world);
-    cursors.hand_to(world, seat);
+    cursors.hand_to(world, Some(seat));
     // 配置の解決は窓寸を入力に取るので、drain が置き換えで積んだ窓寸の報告をここで先に窓へ
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
     reconcile_reported_sizes(&mut wiring.presenter, world);
@@ -597,8 +608,8 @@ fn finish_shell(
         let wp = (model.windowposition(), model.windowposition_raw().clone());
         balloon.windowpositions.insert(scope as usize, wp);
     }
-    match seat.and_then(|seat| Some((seat, seat_windows(world, seat)?.clone()))) {
-        Some((seat, windows)) => {
+    match seat_windows(world, seat).cloned() {
+        Some(windows) => {
             apply_shell_descript(world, &windows, source, &balloon, restored);
             // 動かせない指定は descript の段だけを新しいシェルの値へ取り替える（台本の lock は保つ）。
             let scopes: Vec<usize> = windows.scopes().collect();
@@ -623,12 +634,10 @@ fn finish_shell(
     let placement_cfg = build_placement_config(&source.ghost_kv, &source.shell_kv);
     wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
     // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。
-    if let Some(seat) = seat {
-        replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
-        let source = source.clone();
-        put_seat_state(world, seat, DefaultPlacementBasis { source, balloon });
-    }
-    if !(hooks.set_shell_dir)(world, target.dir.clone()) {
+    replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
+    let source = source.clone();
+    put_seat_state(world, seat, DefaultPlacementBasis { source, balloon });
+    if !(hooks.set_shell_dir)(world, seat, target.dir.clone()) {
         warn!(
             event = "skin_shell_dir_not_set",
             to = %target.folder,
@@ -636,14 +645,15 @@ fn finish_shell(
         );
     }
     // 読み直しは `LastShell` も `OnShellChanged` も出さない。
-    if (hooks.reload_skin_applied)(world, SkinKind::Shell, &target.dir) {
+    if (hooks.reload_skin_applied)(world, seat, SkinKind::Shell, &target.dir) {
         return;
     }
-    record_memory(world, hooks, SkinKind::Shell, &target.folder);
-    let ghost = (hooks.ghost_ref_name)(world);
+    record_memory(world, hooks, seat, SkinKind::Shell, &target.folder);
+    let ghost = (hooks.ghost_ref_name)(world, seat);
     raise_changed(
         world,
         hooks,
+        seat,
         "OnShellChanged",
         vec![skin_ref_name(target), ghost, skin_ref_path(&target.dir)],
     );
@@ -655,14 +665,14 @@ fn finish_balloon(
     wiring: &mut RuntimeWiring,
     world: &mut World,
     hooks: SessionHooks,
+    seat: GhostSeatId,
     target: &SkinCandidate,
     scopes: Vec<(u32, ScopeBalloonDefinitions, (u8, u8, u8))>,
     author_dpi: u16,
 ) {
     // 面の書き手は windowposition が前と同じだと解き直さないので、作者の DPI が替わったら材料の
     // windowposition を空けて、下の書き手に全 scope を新しい換算で解き直させる。
-    if let Some(mut basis) =
-        only_seat(world).and_then(|seat| seat_state_mut::<DefaultPlacementBasis>(world, seat))
+    if let Some(mut basis) = seat_state_mut::<DefaultPlacementBasis>(world, seat)
         && basis.balloon.author_dpi != author_dpi
     {
         info!(
@@ -690,21 +700,22 @@ fn finish_balloon(
         wiring.balloon_visibility.forget_scope(scope);
     }
     // 読み直しは決め方も `LastBalloon` も `OnBalloonChange` も替えない。
-    if (hooks.reload_skin_applied)(world, SkinKind::Balloon, &target.dir) {
+    if (hooks.reload_skin_applied)(world, seat, SkinKind::Balloon, &target.dir) {
         return;
     }
     // 記憶に書くので、これが次の起動の選び方になる（`BalloonRoute` に腕を足さない）。
-    if !(hooks.set_current_balloon)(world, target) {
+    if !(hooks.set_current_balloon)(world, seat, target) {
         warn!(
             event = "skin_current_balloon_not_set",
             to = %target.folder,
             "起動の文脈が無いので今のバルーンを書き換えられない（更新の対象は古いバルーンのまま）"
         );
     }
-    record_memory(world, hooks, SkinKind::Balloon, &target.folder);
+    record_memory(world, hooks, seat, SkinKind::Balloon, &target.folder);
     raise_changed(
         world,
         hooks,
+        seat,
         "OnBalloonChange",
         vec![skin_ref_name(target), skin_ref_path(&target.dir)],
     );
@@ -712,8 +723,14 @@ fn finish_balloon(
 
 /// 実行系の記憶の書き手で書く。書き手が無ければ `warn!(skin_memory_not_recorded)` で、切替は
 /// 成功として扱う（記憶は縮退する）。
-fn record_memory(world: &World, hooks: SessionHooks, kind: SkinKind, folder: &str) {
-    if !(hooks.record_last_skin)(world, kind, folder) {
+fn record_memory(
+    world: &World,
+    hooks: SessionHooks,
+    seat: GhostSeatId,
+    kind: SkinKind,
+    folder: &str,
+) {
+    if !(hooks.record_last_skin)(world, seat, kind, folder) {
         warn!(
             event = "skin_memory_not_recorded",
             ?kind,
@@ -724,8 +741,14 @@ fn record_memory(world: &World, hooks: SessionHooks, kind: SkinKind, folder: &st
 
 /// 切り替えた後のイベントを汎用の入口で GET・返信なしで送る。送れなければ `warn!`（差し替えは
 /// 済んでいるので切替は成功のまま）。
-fn raise_changed(world: &World, hooks: SessionHooks, id: &'static str, references: Vec<String>) {
-    let sent = (hooks.kanade)(world).is_some_and(|k| {
+fn raise_changed(
+    world: &World,
+    hooks: SessionHooks,
+    seat: GhostSeatId,
+    id: &'static str,
+    references: Vec<String>,
+) {
+    let sent = (hooks.kanade)(world, seat).is_some_and(|k| {
         k.send(KanadeMsg::RaiseEvent {
             id: id.to_owned(),
             references,
