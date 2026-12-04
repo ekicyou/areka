@@ -102,6 +102,15 @@ pub fn forget_seat(world: &mut World, seat: GhostSeatId) {
     }
 }
 
+/// 席のゴーストの名前（記録の `ghost` の欄）。席の entity か名前が無ければ空。
+pub fn seat_ghost_name(world: &World, seat: GhostSeatId) -> &str {
+    world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+        .and_then(|entity| world.get::<GhostSeatNames>(entity))
+        .map_or("", |names| names.name.as_str())
+}
+
 /// 窓の entity から（席・スコープ）を引く。席とスコープの印が揃ったゴーストの窓でなければ `None`。
 pub fn seat_scope(world: &World, window: Entity) -> Option<(GhostSeatId, usize)> {
     let window = world.get_entity(window).ok()?;

@@ -5,6 +5,8 @@
 //! 動かすのはスコープ 1（基準はスコープ 0 の窓）、組の相手はスコープ 0。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::{Entity, World};
 use wintf::ecs::{Point, WindowHandle};
@@ -23,9 +25,9 @@ use log_capture_kit::capture;
 
 /// 帳簿を据え、台本の組 `members` を作る。
 fn group(world: &mut World, members: &[&str]) {
-    seed_sticky_descript(world, None);
+    seed_sticky_descript(world, GhostSeatId::FIRST, None);
     let tokens: Vec<String> = members.iter().map(|m| m.to_string()).collect();
-    assert!(apply_set_sticky(world, &tokens));
+    assert!(apply_set_sticky(world, GhostSeatId::FIRST, &tokens));
 }
 
 /// x・y の両方が動く。基準はスコープ 0 の窓。
@@ -166,7 +168,10 @@ fn ignore_option_moves_only_the_target_and_the_group_moves_on_with_the_new_relat
         "{events:?}"
     );
     assert_eq!(
-        world.resource::<StickyGroupLedger>().partners_of(1),
+        world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .partners_of(1),
         vec![0],
         "組は解かない"
     );
@@ -250,7 +255,7 @@ fn ungrouped_window_moves_alone_as_before() {
     for seed in [false, true] {
         let (mut world, gw) = move_world();
         if seed {
-            seed_sticky_descript(&mut world, None);
+            seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
         }
         let p = pair(&gw);
         let partner_before = pos_of(&world, p.partner);

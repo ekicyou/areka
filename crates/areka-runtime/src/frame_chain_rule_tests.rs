@@ -9,6 +9,7 @@
 //! 窓は本番と同じく resolver の出力で生やす（`chain_finalize_align_tests` の `spawn_resolved`）。
 //! 拡大率の変化は、窓の大きさを変えて下端の中央を保つ置き直し（拡大率の相の再射影の結果の形）で作る。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use wintf::ecs::drag::DraggingState;
@@ -405,7 +406,7 @@ fn a_window_attached_to_a_side_edge_scope_is_kept_by_the_exclusions() {
             .expect("char 窓がある");
         world.entity_mut(window).insert(ScriptPlaced);
     };
-    let sticky = |world: &mut World| seed_sticky_descript(world, Some("0,2"));
+    let sticky = |world: &mut World| seed_sticky_descript(world, GhostSeatId::FIRST, Some("0,2"));
     type Row = (&'static str, Box<dyn FnOnce(&mut World)>);
     let rows: [Row; 4] = [
         ("辺のスコープがドラッグの最中", Box::new(drag(1))),

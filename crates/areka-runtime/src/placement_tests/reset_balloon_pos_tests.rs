@@ -7,6 +7,7 @@
 //! （`reset_pos_tests.rs` と同じやり方）。初期化は記憶のずらしの鍵を消す（次の起動は
 //! キーワードから標準を導き直す）。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::fs;
@@ -85,7 +86,7 @@ impl Rig {
         world.insert_non_send(PersistWiring {
             publisher: parts.publisher.clone(),
         });
-        world.insert_resource(basis.unwrap_or(prepared.default_basis));
+        world.put_first_seat_state(basis.unwrap_or(prepared.default_basis));
         Rig {
             world,
             windows,
@@ -204,7 +205,7 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
         ledger
             .try_add_script_group([0, 1].into_iter().collect())
             .unwrap();
-        rig.world.insert_resource(ledger.clone());
+        rig.world.put_first_seat_state(ledger.clone());
         rig.drag_balloons();
         for scope in rig.windows.scopes().collect::<Vec<_>>() {
             persist_entries(
@@ -304,7 +305,7 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
             );
         }
         assert_eq!(
-            rig.world.get_resource::<StickyGroupLedger>(),
+            rig.world.first_seat_state::<StickyGroupLedger>(),
             Some(&ledger),
             "組の帳簿は変わらない"
         );
@@ -440,7 +441,7 @@ type Strip = fn(&mut World);
 fn missing_material_only_warns() {
     let cases: [(&str, Strip); 2] = [
         ("no_default_basis", |w| {
-            w.remove_resource::<DefaultPlacementBasis>();
+            w.take_first_seat_state::<DefaultPlacementBasis>();
         }),
         ("no_ghost_windows", |w| {
             w.remove_first_seat_windows();

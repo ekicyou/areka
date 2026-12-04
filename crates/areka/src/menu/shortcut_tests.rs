@@ -4,6 +4,7 @@
 //! wintf の `keyboard_tests.rs` が固定済み）。「シェル位置初期化」はゴーストへの往復の送りと答えの
 //! 受け手の有無で、「バルーン位置初期化」は `reset_balloon_positions` の記録のきっかけで見る。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -156,7 +157,7 @@ fn only_ctrl_shift_f12_and_f10_without_alt_or_repeat_are_picked() {
 #[test]
 fn other_keys_are_not_consumed() {
     let (mut world, rx) = world_with_ghost();
-    world.insert_resource(basis());
+    world.put_first_seat_state(basis());
     spawn_one_scope(&mut world);
     let e = world.spawn_empty().id();
     let (consumed, events) =
@@ -187,7 +188,7 @@ fn ctrl_shift_f12_raises_the_reset_round_trip() {
 #[test]
 fn ctrl_shift_f10_resets_balloons_with_shortcut_trigger() {
     let (mut world, rx) = world_with_ghost();
-    world.insert_resource(basis());
+    world.put_first_seat_state(basis());
     spawn_one_scope(&mut world);
     let e = world.spawn_empty().id();
     let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F10)));

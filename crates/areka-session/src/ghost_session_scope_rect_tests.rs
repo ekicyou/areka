@@ -339,6 +339,7 @@ mod wiring {
     use super::super::*;
     use super::{LEFT_SCREEN, keys, rect_of};
     use crate::ghost_session::ghost_session_scope_rect::test_support::placement;
+    use areka_placement::seat_windows::SeatStateForTest as _;
     use areka_placement::source::GhostTitles;
     use areka_placement::spawn::GhostWindows;
     use areka_placement::test_support::fake_handle;
@@ -392,12 +393,18 @@ mod wiring {
 
     /// 置き場の表を目印へ差し替える（系が組み直せば消える）。
     fn plant(world: &World, marker: &ScopeWindowTable) {
-        *world.resource::<ScopeRectWiring>().table.write().unwrap() = marker.clone();
+        *world
+            .first_seat_state::<ScopeRectWiring>()
+            .unwrap()
+            .table
+            .write()
+            .unwrap() = marker.clone();
     }
 
     fn table(world: &World) -> ScopeWindowTable {
         world
-            .resource::<ScopeRectWiring>()
+            .first_seat_state::<ScopeRectWiring>()
+            .unwrap()
             .table
             .read()
             .unwrap()
@@ -421,7 +428,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         wire_reader(
             &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
+            areka_placement::seat::GhostSeatId::FIRST,
             &reader(),
         );
         assert_eq!(table(&world).0.get(&0), Some(&keys(Some(0x10), None)));
@@ -433,11 +440,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         world.insert_resource(ScopeRectReadSeam(Arc::new(|_| Some(LEFT_SCREEN))));
         let r = reader();
-        wire_reader(
-            &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
-            &r,
-        );
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         assert_eq!(
             resolve(&r, "currentghost.scope(0).rect"),
             DottedResolution::Value("-782,201,49,1227".into())
@@ -455,7 +458,7 @@ mod wiring {
         let (mut world, gw) = world_with_character_handle();
         wire_reader(
             &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
+            areka_placement::seat::GhostSeatId::FIRST,
             &reader(),
         );
         let mut schedule = frame();
@@ -493,7 +496,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         let mut schedule = frame();
         schedule.run(&mut world);
-        assert!(!world.contains_resource::<ScopeRectWiring>());
+        assert!(world.first_seat_state::<ScopeRectWiring>().is_none());
     }
 
     fn answers(r: &SylphyaReader) -> (DottedResolution, DottedResolution) {
@@ -518,11 +521,7 @@ mod wiring {
             (0x20, rect_of(1071, 708, 223, 158)),
         ]);
         let r = reader();
-        wire_reader(
-            &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
-            &r,
-        );
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         let mut schedule = frame();
         schedule.run(&mut world);
         let none = (value("0,0,0,0"), DottedResolution::NotFound);
@@ -560,7 +559,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         wire_reader(
             &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
+            areka_placement::seat::GhostSeatId::FIRST,
             &reader(),
         );
         let mut schedule = frame();
@@ -585,11 +584,7 @@ mod wiring {
         // バルーンの印 0x20 は偽の OS に載せない＝読めない窓（失敗の道でも WARN を出さない）。
         let os = install_fake_os(&mut world);
         let r = reader();
-        wire_reader(
-            &mut world,
-            Some(areka_placement::seat::GhostSeatId::FIRST),
-            &r,
-        );
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         let mut schedule = frame();
         schedule.run(&mut world);
 

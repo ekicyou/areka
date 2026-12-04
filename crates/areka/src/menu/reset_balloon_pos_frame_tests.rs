@@ -3,6 +3,7 @@
 //! 初期化を呼んだかは [`reset_balloon_positions`] の記録で見る: 材料の無い World では
 //! `balloon_pos_reset_skipped` がきっかけつきで必ず 1 行出るので、その行の有無が「呼んだか」になる。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -63,12 +64,12 @@ fn item_has_default_label_and_shiori_caption() {
 fn enabled_only_with_windows_and_basis() {
     let mut world = World::new();
     assert!(!reset_balloon_enabled(&world), "どちらも無い");
-    world.insert_resource(basis());
+    world.put_first_seat_state(basis());
     assert!(!reset_balloon_enabled(&world), "材料だけ");
     put_windows(&mut world);
     assert!(reset_balloon_enabled(&world), "窓の組と材料");
     assert!(item(&world).enabled);
-    world.remove_resource::<DefaultPlacementBasis>();
+    world.take_first_seat_state::<DefaultPlacementBasis>();
     assert!(!reset_balloon_enabled(&world), "窓の組だけ");
     assert!(!item(&world).enabled);
 }

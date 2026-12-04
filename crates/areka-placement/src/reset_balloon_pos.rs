@@ -17,7 +17,7 @@ use super::persist::forget_entries;
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::seat::GhostSeatId;
-use super::seat_windows::seat_windows;
+use super::seat_windows::{seat_state, seat_windows};
 
 /// 初期化のきっかけ（ログの `trigger` 欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +56,7 @@ pub fn reset_balloon_positions(
         );
         false
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return skipped("no_default_basis");
     };
     let Some(windows) = seat_windows(world, seat).cloned() else {

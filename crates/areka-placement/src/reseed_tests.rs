@@ -3,6 +3,7 @@
 //! 窓は bare `World` に spawn の本物で組み、偽 HWND の `WindowHandle` で窓書込の口を通す
 //! （`SetWindowPosCommand` は enqueue だけで flush しない＝実窓には触れない）。
 
+use crate::seat::GhostSeatId;
 use crate::seat_windows::SeatWindowsForTest as _;
 use std::fs;
 
@@ -440,7 +441,7 @@ fn script_alignment_survives_and_unmarked_scopes_take_the_new_shell() {
 #[test]
 fn move_window_follows_the_drag_writer_for_grouped_windows() {
     let (mut world, windows) = booted_world(96);
-    crate::sticky_group_ledger::seed_sticky_descript(&mut world, Some("0,1"));
+    crate::sticky_group_ledger::seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
 
     apply_shell_descript(&mut world, &windows, &new_shell(&[]), &no_balloon(), &[]);
 

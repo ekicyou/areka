@@ -12,8 +12,7 @@ use wintf::ecs::{SizeI, WindowPos};
 
 use areka_placement::balloon_lock::apply_script_balloon_lock;
 use areka_placement::chain_finalize::{
-    ChainDeferReason, ChainFinalizeStall, ChainFinalized, ScopeChainState,
-    mark_non_positive_widths, note_chain_deferral,
+    ChainDeferReason, ChainFinalized, ScopeChainState, mark_non_positive_widths,
 };
 use areka_placement::chain_realign;
 use areka_placement::chain_rule::{BootChain, boot_chain};
@@ -31,6 +30,7 @@ use areka_placement::script_balloon::{
     apply_script_balloon_align, apply_script_balloon_offset, resettle_script_balloons,
 };
 use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat_windows::{put_seat_state, seat_state};
 use areka_placement::seat_windows::{seat_windows, seat_windows_mut};
 use areka_placement::sticky_group_ledger::{
     StickyGroupLedger, apply_reset_sticky, apply_set_sticky,
@@ -215,7 +215,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
         wiring.talk_ends,
         windows,
         &landed,
-        world.get_resource::<StickyGroupLedger>(),
+        seat_state::<StickyGroupLedger>(world, seat),
     );
     resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {
@@ -232,11 +232,11 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
                 continue;
             }
             PositionCue::SetSticky { tokens } => {
-                apply_set_sticky(world, &tokens);
+                apply_set_sticky(world, seat, &tokens);
                 continue;
             }
             PositionCue::ResetSticky => {
-                apply_reset_sticky(world);
+                apply_reset_sticky(world, seat);
                 continue;
             }
             PositionCue::ResetBalloonPos => {
@@ -245,7 +245,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
             }
             // 台本の lock・unlock。記録は関数の中。
             PositionCue::BalloonMoveLock { scope, locked } => {
-                apply_script_balloon_lock(world, scope, locked);
+                apply_script_balloon_lock(world, seat, scope, locked);
                 continue;
             }
             PositionCue::SetBalloonOffset { scope, offset } => {
@@ -488,12 +488,12 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     world: &mut World,
 ) {
     // 一度きり。確定後のサーフェス切替では駆動しない＝会話中に位置が動かない。
-    if world.get_resource::<ChainFinalized>().is_some() {
-        return;
-    }
     let Some(seat) = only_seat(world) else {
         return;
     };
+    if seat_state::<ChainFinalized>(world, seat).is_some() {
+        return;
+    }
     let (states, targets) = match collect_chain_states(source, world, seat) {
         Ok(scan) => scan,
         Err(reason) => {
@@ -515,7 +515,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
                 | ChainDeferReason::IncompleteWindowPos { .. }
                 | ChainDeferReason::ResnapNotLanded { .. }
                 // `collect_chain_states` は返さない（解き直し専用・網羅のため置く）。
-                | ChainDeferReason::DpiSyncHeld { .. } => defer_chain_finalize(world, reason),
+                | ChainDeferReason::DpiSyncHeld { .. } => defer_chain_finalize(world, seat, reason),
             }
             return;
         }
@@ -627,7 +627,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         }
     }
 
-    world.insert_resource(ChainFinalized);
+    put_seat_state(world, seat, ChainFinalized);
     // 記憶に位置が無い窓の位置をここで書く。
     // 印の内側に置くので同じ窓の一式で 1 度だけ通り、並べ終える前に終わった回は書かない。
     // 動かすスコープが 0 件の回でも呼ぶ。確定の側の呼び手はここ。並べ直し（`reset_pos.rs`）も呼ぶ。
@@ -756,33 +756,13 @@ fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
     Ok((states, targets))
 }
 
-/// 見送りを 1 フレームぶん記録し、有界の待ちを超えていれば**一度だけ**診断を出す。
-///
-/// 呼び手（[`finalize_chain_once_with`]）は **areka 自身の理由**だけを渡す。ゴースト待ち
-/// （窓が無い・スコープが無い・まだ一度も表示されていない）はここへ来ないので、数は「areka 自身の理由で
-/// 見送った巡の数」になる。
-///
-/// 正常な起動ではログを 1 行も増やさない（確定は閾値の遥か手前で起きる）。報告後は数えも報せも
-/// しないため、停滞し続けても出力は 1 行のまま。
-fn defer_chain_finalize(world: &mut World, reason: ChainDeferReason) {
-    world.init_resource::<ChainFinalizeStall>();
-    let mut stall = world.resource_mut::<ChainFinalizeStall>();
-    if !note_chain_deferral(&mut stall) {
-        return;
-    }
-    let deferrals = stall.deferrals;
-    warn!(
-        deferrals,
-        // 構造化フィールドの `scope` は grep 用（本文の Display は人が読む側）。
-        scope = ?reason.scope(),
-        reason = %reason,
-        "chain_finalize: 初期配置の確定が続けて見送られている（隣接が崩れたままの可能性・areka-P0-scope-chain-gap 7.1/6.5）"
-    );
-}
-
 #[cfg(test)]
 #[path = "drain_resnap_tests.rs"]
 mod tests;
+
+#[path = "drain_resnap_defer.rs"]
+mod defer;
+use defer::defer_chain_finalize;
 
 // 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の関数（中で記録を出す相の部品）へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。

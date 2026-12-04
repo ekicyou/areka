@@ -89,7 +89,7 @@
   - _Dispatch: standard — 5 クレートの読み手と書き手を移し大きいファイルから兄弟へ出す_
   - _Requirements: 3.1, 11.4_
 
-- [ ] 4.3 配置の台帳と初回の配置の確定を席の entity の Component へ移す
+- [x] 4.3 配置の台帳と初回の配置の確定を席の entity の Component へ移す
   - 既定位置の基準・復元位置の寄せ・寄り添いの組の台帳・バルーンの固定の台帳・鎖の並べ直しの待ち・鎖の確定の印と止まり・バルーンの倍率の同期・重なりの不在の報告・スコープの矩形の結線・起動のシェルの選びを席の entity に置く
   - 鎖の確定の後のバルーンの判定し直しは「確定が付いた席」の問い合わせで、確定した席のバルーンだけを判定し直す
   - 完了の姿: 全テストが緑で、2 つの席の片方だけに確定を付けたとき、その席のバルーンだけが判定し直されるテストが緑
@@ -304,3 +304,4 @@
 - 窓の正本は席の entity の Component（引き口は `areka_placement::seat_windows`）。`only_seat` は `areka_placement::seat` へ移した（runtime から呼べるように）。テストで窓を作るのは `test_support::spawn_first_seat_windows`（本物の席を据える）。`boot_wired` の `only_seat` は 8.1 で席を引数で受ける形へ替えて外す（4.2）
 - 席の今のゴーストの決めは `seat_current` / `seat_current_mut`（ghost_seats.rs）で読み書きする。`BootContext.startup` を読むのは `boot_first_ghost` だけ（3.2）
 - kanade の知らせの受信端は席の `GhostSession.notices` が持ち、`drain_notices_on_remove(seat)` で汲んで捨てる（unseat・take_down・作り直し）。take_down と作り直しの汲みはまだテストで固定していない（3.3 の審査・12.2 で足す候補）
+- 設計との違い: 起動のシェルの選びは席より前（prepare → boot）に決まり消費されるので、席の entity ではなくゴーストの根を鍵にした `BootShellChoices`（World の Resource）に置いた。同じフォルダの席は 1 つまで（10.1 の断り）に頼る。席の台帳の引き口は `seat_state` / `seat_state_mut` / `put_seat_state` / `remove_state_from_all_seats`（seat_windows.rs）（4.3）

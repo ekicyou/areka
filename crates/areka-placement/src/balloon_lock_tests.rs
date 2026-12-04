@@ -3,6 +3,8 @@
 //! 窓は偽の部品（`BalloonWindowMarker`＋`DragConfig`）だけで組み、記録は
 //! `log-capture-kit`（`log_capture_kit::capture`）で取る。
 
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatStateForTest as _;
 use wintf::ecs::drag::DragConfig;
 
 use super::super::spawn::BalloonWindowMarker;
@@ -11,8 +13,13 @@ use crate::shared_test_support::{events_with, scopes};
 use log_capture_kit::capture;
 
 fn spawn_balloon(world: &mut World, scope: usize) -> Entity {
+    let seat = crate::test_support::ensure_first_seat(world);
     world
-        .spawn((BalloonWindowMarker { scope }, DragConfig::default()))
+        .spawn((
+            crate::spawn::GhostWindowMarker { seat },
+            BalloonWindowMarker { scope },
+            DragConfig::default(),
+        ))
         .id()
 }
 
@@ -28,14 +35,17 @@ fn movable(world: &World, e: Entity) -> bool {
 }
 
 fn reason(world: &World, scope: u32) -> Option<HoldReason> {
-    hold_reason(world.resource::<BalloonLockLedger>(), scope)
+    hold_reason(
+        world.first_seat_state::<BalloonLockLedger>().unwrap(),
+        scope,
+    )
 }
 
 /// descript の段だけ: 書かれたスコープだけ動かせず、ほかは動かせる。
 #[test]
 fn seed_holds_only_descript_scopes() {
     let (mut world, e) = world_with_balloons();
-    seed_balloon_lock(&mut world, &scopes(&[1]));
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &scopes(&[1]));
 
     assert!(movable(&world, e[0]));
     assert!(!movable(&world, e[1]));
@@ -54,7 +64,7 @@ fn seed_holds_only_descript_scopes() {
 fn empty_seed_keeps_every_balloon_movable() {
     let (mut world, e) = world_with_balloons();
     world.get_mut::<DragConfig>(e[0]).unwrap().move_window = false;
-    seed_balloon_lock(&mut world, &BTreeSet::new());
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &BTreeSet::new());
 
     assert!(movable(&world, e[0]));
     assert!(movable(&world, e[1]));
@@ -64,9 +74,10 @@ fn empty_seed_keeps_every_balloon_movable() {
 #[test]
 fn script_lock_applies_only_to_writing_scope() {
     let (mut world, e) = world_with_balloons();
-    seed_balloon_lock(&mut world, &BTreeSet::new());
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &BTreeSet::new());
 
-    let ((), events) = capture(|| apply_script_balloon_lock(&mut world, 0, true));
+    let ((), events) =
+        capture(|| apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 0, true));
 
     assert!(!movable(&world, e[0]));
     assert!(movable(&world, e[1]));
@@ -84,11 +95,12 @@ fn script_lock_applies_only_to_writing_scope() {
 #[test]
 fn script_unlock_releases_only_its_scope() {
     let (mut world, e) = world_with_balloons();
-    seed_balloon_lock(&mut world, &BTreeSet::new());
-    apply_script_balloon_lock(&mut world, 0, true);
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &BTreeSet::new());
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 0, true);
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
 
-    let ((), events) = capture(|| apply_script_balloon_lock(&mut world, 0, false));
+    let ((), events) =
+        capture(|| apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 0, false));
 
     assert!(movable(&world, e[0]));
     assert!(!movable(&world, e[1]));
@@ -100,10 +112,11 @@ fn script_unlock_releases_only_its_scope() {
 #[test]
 fn unlock_cannot_release_descript_tier() {
     let (mut world, e) = world_with_balloons();
-    seed_balloon_lock(&mut world, &scopes(&[0]));
-    apply_script_balloon_lock(&mut world, 0, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &scopes(&[0]));
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 0, true);
 
-    let ((), events) = capture(|| apply_script_balloon_lock(&mut world, 0, false));
+    let ((), events) =
+        capture(|| apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 0, false));
 
     assert!(!movable(&world, e[0]));
     assert_eq!(events_with(&events, "balloon_move_unlocked").len(), 1);
@@ -121,10 +134,10 @@ fn unlock_cannot_release_descript_tier() {
 #[test]
 fn replace_descript_keeps_script_lock() {
     let (mut world, e) = world_with_balloons();
-    seed_balloon_lock(&mut world, &scopes(&[0]));
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &scopes(&[0]));
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
 
-    replace_balloon_lock_descript(&mut world, &BTreeSet::new());
+    replace_balloon_lock_descript(&mut world, GhostSeatId::FIRST, &BTreeSet::new());
 
     assert!(movable(&world, e[0]), "descript の段は新しい値（空）になる");
     assert!(!movable(&world, e[1]), "台本の lock は残る");
@@ -135,7 +148,8 @@ fn replace_descript_keeps_script_lock() {
 fn lock_without_ledger_warns_and_seeds_empty() {
     let (mut world, e) = world_with_balloons();
 
-    let ((), events) = capture(|| apply_script_balloon_lock(&mut world, 1, true));
+    let ((), events) =
+        capture(|| apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true));
 
     assert_eq!(events_with(&events, "balloon_lock_ledger_missing").len(), 1);
     assert!(movable(&world, e[0]));
@@ -146,8 +160,10 @@ fn lock_without_ledger_warns_and_seeds_empty() {
 #[test]
 fn writer_touches_only_move_window() {
     let mut world = World::new();
+    let seat = crate::test_support::ensure_first_seat(&mut world);
     let e = world
         .spawn((
+            crate::spawn::GhostWindowMarker { seat },
             BalloonWindowMarker { scope: 0 },
             DragConfig {
                 enabled: false,
@@ -157,7 +173,7 @@ fn writer_touches_only_move_window() {
         ))
         .id();
 
-    seed_balloon_lock(&mut world, &scopes(&[0]));
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &scopes(&[0]));
     let drag = world.get::<DragConfig>(e).unwrap();
     assert!(!drag.move_window);
     assert!(!drag.enabled);
@@ -175,7 +191,7 @@ fn writer_touches_only_move_window() {
             },
         ))
         .id();
-    seed_balloon_lock(&mut world2, &BTreeSet::new());
+    seed_balloon_lock(&mut world2, GhostSeatId::FIRST, &BTreeSet::new());
     let drag = world2.get::<DragConfig>(e2).unwrap();
     assert!(drag.move_window);
     assert!(drag.enabled);
@@ -187,7 +203,8 @@ fn writer_touches_only_move_window() {
 fn replace_without_ledger_warns_and_installs() {
     let (mut world, e) = world_with_balloons();
 
-    let ((), events) = capture(|| replace_balloon_lock_descript(&mut world, &scopes(&[0])));
+    let ((), events) =
+        capture(|| replace_balloon_lock_descript(&mut world, GhostSeatId::FIRST, &scopes(&[0])));
 
     assert_eq!(events_with(&events, "balloon_lock_ledger_missing").len(), 1);
     assert!(!movable(&world, e[0]));

@@ -9,6 +9,7 @@
 use areka_placement::follow::{Anchored, MonitorSnapshot};
 use areka_placement::resolver::{Anchor, RectPx, SizePx};
 use areka_placement::script_alignment::{AlignmentWord, apply_script_alignment};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 use wintf::ecs::window::drain_window_pos_commands;
@@ -22,9 +23,10 @@ fn grouped_world() -> (World, GhostWindows) {
     let (mut world, gw) = resnap_world();
     let partner = gw.char_window(1).unwrap();
     world.entity_mut(partner).insert(Anchored(Anchor::Free));
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
     (world, gw)

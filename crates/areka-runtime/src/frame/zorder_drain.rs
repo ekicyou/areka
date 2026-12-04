@@ -25,7 +25,7 @@
 use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::Resource;
+use bevy_ecs::prelude::Component;
 use bevy_ecs::world::World;
 
 use wintf::ecs::window::{ChainPlan, log_chain_absent, log_group_applied, log_group_rejected};
@@ -33,7 +33,7 @@ use wintf::ecs::window::{ChainPlan, log_chain_absent, log_group_applied, log_gro
 use crate::target_map::window_scope;
 use crate::zorder_cue::ZOrderDirective;
 use areka_placement::seat::{GhostSeatId, only_seat};
-use areka_placement::seat_windows::seat_windows;
+use areka_placement::seat_windows::{seat_state, seat_state_or_default, seat_windows};
 use areka_placement::spawn::GhostWindows;
 use areka_placement::zorder_chain_compose::{compose_chain, element_text, publish_chain_plan};
 use areka_placement::zorder_group_ledger::{
@@ -82,7 +82,7 @@ pub fn run_zorder_drain_phase(
         .as_ref()
         .map(|chain| chain.absent.clone())
         .unwrap_or_default();
-    report_absent_elements(world, &absent);
+    report_absent_elements(world, seat, &absent);
     publish_chain_plan(world, plan);
 }
 
@@ -179,13 +179,13 @@ fn resolve_member(
 // ⑷ 窓が無かった宣言要素の記録（公開とは独立）
 // ---------------------------------------------------------------------------
 
-/// 直近に報せた「窓が無かった宣言要素」の控え。
+/// 直近に報せた「窓が無かった宣言要素」の控え（席の entity に付く）。
 ///
 /// **正本ではない**。グループの内容（要素・順序・出所）は 1 バイトも持たず、
 /// 「どの対を既に報せたか」だけを覚える。二重帳簿を作らないための線引きであり、
-/// この Resource を失っても復元されるのは「もう一度同じ行が出る」ことだけで、
+/// この控えを失っても復元されるのは「もう一度同じ行が出る」ことだけで、
 /// 重なりの判断には何の影響も無い。
-#[derive(Resource, Default)]
+#[derive(Component, Default)]
 pub struct ZOrderAbsentReports {
     /// 前回報せた `(グループ id, 種別の字, スコープ)` の並び（合成が返した順のまま）。
     reported: Vec<(u32, char, u32)>,
@@ -208,15 +208,16 @@ pub struct ZOrderAbsentReports {
 /// しないのは、欠けが増減した事実まで黙らせないためである。
 ///
 /// 控えは報告の有無を決めるためだけに使い、判断には一切関与しない。
-fn report_absent_elements(world: &mut World, absent: &[(u32, char, u32)]) {
-    // 報せるものが無く、控えもまだ無い＝既定状態。Resource を作らずに戻る
+fn report_absent_elements(world: &mut World, seat: GhostSeatId, absent: &[(u32, char, u32)]) {
+    // 報せるものが無く、控えもまだ無い＝既定状態。控えを作らずに戻る
     // （グループが 1 つも無い間は何も生やさない）。
-    if absent.is_empty() && world.get_resource::<ZOrderAbsentReports>().is_none() {
+    if absent.is_empty() && seat_state::<ZOrderAbsentReports>(world, seat).is_none() {
         return;
     }
 
-    world.init_resource::<ZOrderAbsentReports>();
-    let mut reports = world.resource_mut::<ZOrderAbsentReports>();
+    let Some(mut reports) = seat_state_or_default::<ZOrderAbsentReports>(world, seat) else {
+        return;
+    };
     if reports.reported == absent {
         return;
     }

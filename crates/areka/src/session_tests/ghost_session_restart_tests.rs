@@ -1,5 +1,6 @@
 //! 起こし直しの単位（`ghost_session`）の決定論テスト。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -241,11 +242,8 @@ fn boot_windows_with_descript_line(line: &str) -> (World, Vec<log_capture_kit::C
         .add_systems(Input, drain_counting);
     let (spawned, events) = capture(|| {
         let prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
-        commit_ghost_windows(
-            &mut world,
-            prepared,
-            areka_placement::seat::GhostSeatId::FIRST,
-        );
+        let seat = areka_placement::test_support::ensure_first_seat(&mut world);
+        commit_ghost_windows(&mut world, prepared, seat);
         run_input_until(&mut world, |w| ghost_window_count(w) > 0)
     });
     assert!(spawned, "窓が生えない: {events:?}");
@@ -261,7 +259,7 @@ fn boot_seeds_the_sticky_ledger_with_the_descript_group() {
     let (world, events) = boot_windows_with_descript_line("seriko.sticky-window,0,1");
 
     let groups: Vec<(Vec<u32>, StickySource)> = world
-        .get_resource::<StickyGroupLedger>()
+        .first_seat_state::<StickyGroupLedger>()
         .map(|ledger| {
             ledger
                 .groups()
@@ -271,7 +269,10 @@ fn boot_seeds_the_sticky_ledger_with_the_descript_group() {
         })
         .unwrap_or_default();
     assert_eq!(
-        (world.contains_resource::<StickyGroupLedger>(), groups),
+        (
+            world.first_seat_state::<StickyGroupLedger>().is_some(),
+            groups
+        ),
         (true, vec![(vec![0, 1], StickySource::Descript)]),
         "起動で帳簿に descript の組が入っていない: {events:?}"
     );
@@ -289,7 +290,7 @@ fn boot_seeds_the_balloon_lock_ledger_with_the_descript_tier() {
     let (mut world, events) = boot_windows_with_descript_line("kero.balloon.dontmove,1");
 
     let reasons = world
-        .get_resource::<BalloonLockLedger>()
+        .first_seat_state::<BalloonLockLedger>()
         .map(|ledger| (hold_reason(ledger, 0), hold_reason(ledger, 1)));
     assert_eq!(
         reasons,
@@ -320,7 +321,7 @@ fn boot_with_a_rejected_sticky_value_logs_and_keeps_booting() {
 
     let rejected = super::levels_of(&events, "sticky_group_rejected");
     let groups = world
-        .get_resource::<StickyGroupLedger>()
+        .first_seat_state::<StickyGroupLedger>()
         .map(|ledger| ledger.groups().len());
     assert_eq!(
         (rejected, groups, ghost_window_count(&mut world)),

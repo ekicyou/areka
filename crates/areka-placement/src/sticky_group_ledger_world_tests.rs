@@ -3,6 +3,8 @@
 //! 窓は偽の部品（`CharWindowMarker`＋`Anchored`＋`DragConfig`）だけで組み、記録は
 //! `log-capture-kit`（`log_capture_kit::capture`）で取る。
 
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatStateForTest as _;
 use wintf::ecs::drag::DragConfig;
 
 use super::super::follow::Anchored;
@@ -13,8 +15,10 @@ use crate::shared_test_support::{events_with, one_event_with, scopes};
 use log_capture_kit::capture;
 
 fn spawn_char(world: &mut World, scope: usize, anchor: Anchor) -> Entity {
+    let seat = crate::test_support::ensure_first_seat(world);
     world
         .spawn((
+            crate::spawn::GhostWindowMarker { seat },
             CharWindowMarker { scope },
             Anchored(anchor),
             DragConfig {
@@ -45,16 +49,21 @@ fn tokens(raw: &[&str]) -> Vec<String> {
 }
 
 fn groups(world: &World) -> Vec<StickyGroup> {
-    world.resource::<StickyGroupLedger>().groups().to_vec()
+    world
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
+        .groups()
+        .to_vec()
 }
 
 /// 台本の組を作ると帳簿に入り、組の一覧が記録され、両方の `move_window` が偽になる。
 #[test]
 fn set_sticky_adds_group_logs_and_resyncs_writer() {
     let (mut world, e) = world_with_free_windows();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
 
-    let (ok, events) = capture(|| apply_set_sticky(&mut world, &tokens(&["1", " 0"])));
+    let (ok, events) =
+        capture(|| apply_set_sticky(&mut world, GhostSeatId::FIRST, &tokens(&["1", " 0"])));
     assert!(ok);
     assert_eq!(
         groups(&world),
@@ -81,7 +90,7 @@ fn set_sticky_adds_group_logs_and_resyncs_writer() {
 #[test]
 fn set_sticky_rejects_without_change_and_logs_reason() {
     let (mut world, e) = world_with_free_windows();
-    seed_sticky_descript(&mut world, Some("0,1"));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
     let before = groups(&world);
 
     let cases: [(&[&str], &str); 4] = [
@@ -91,7 +100,8 @@ fn set_sticky_rejects_without_change_and_logs_reason() {
         (&["2", "x"], "UnparsableToken"),
     ];
     for (raw, reason) in cases {
-        let (ok, events) = capture(|| apply_set_sticky(&mut world, &tokens(raw)));
+        let (ok, events) =
+            capture(|| apply_set_sticky(&mut world, GhostSeatId::FIRST, &tokens(raw)));
         assert!(!ok, "{raw:?}");
         assert_eq!(groups(&world), before, "{raw:?}");
         let rejected = one_event_with(&events, "sticky_group_rejected");
@@ -116,9 +126,10 @@ fn set_sticky_rejects_without_change_and_logs_reason() {
 #[test]
 fn set_sticky_accepts_absent_scope_with_warning() {
     let (mut world, e) = world_with_free_windows();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
 
-    let (ok, events) = capture(|| apply_set_sticky(&mut world, &tokens(&["2", "5"])));
+    let (ok, events) =
+        capture(|| apply_set_sticky(&mut world, GhostSeatId::FIRST, &tokens(&["2", "5"])));
     assert!(ok);
     assert_eq!(groups(&world)[0].members, scopes(&[2, 5]));
     let absent = one_event_with(&events, "sticky_member_absent");
@@ -135,11 +146,15 @@ fn reset_sticky_removes_script_groups_only() {
     let e: Vec<Entity> = (0..4)
         .map(|s| spawn_char(&mut world, s, Anchor::Free))
         .collect();
-    seed_sticky_descript(&mut world, Some("0,1"));
-    assert!(apply_set_sticky(&mut world, &tokens(&["2", "3"])));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
+    assert!(apply_set_sticky(
+        &mut world,
+        GhostSeatId::FIRST,
+        &tokens(&["2", "3"])
+    ));
     assert!(!move_window(&world, e[2]));
 
-    let (ok, events) = capture(|| apply_reset_sticky(&mut world));
+    let (ok, events) = capture(|| apply_reset_sticky(&mut world, GhostSeatId::FIRST));
     assert!(ok);
     assert_eq!(
         groups(&world),
@@ -160,7 +175,8 @@ fn reset_sticky_removes_script_groups_only() {
 #[test]
 fn seed_installs_ledger_from_descript_value() {
     let (mut world, e) = world_with_free_windows();
-    let ((), events) = capture(|| seed_sticky_descript(&mut world, Some(" 1 , 0 ")));
+    let ((), events) =
+        capture(|| seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some(" 1 , 0 ")));
     assert_eq!(
         groups(&world),
         vec![StickyGroup {
@@ -182,7 +198,7 @@ fn seed_installs_ledger_from_descript_value() {
 fn seed_without_value_or_with_bad_value_installs_empty_ledger() {
     for raw in [None, Some(""), Some("  ")] {
         let (mut world, _) = world_with_free_windows();
-        let ((), events) = capture(|| seed_sticky_descript(&mut world, raw));
+        let ((), events) = capture(|| seed_sticky_descript(&mut world, GhostSeatId::FIRST, raw));
         assert!(groups(&world).is_empty(), "{raw:?}");
         assert!(events_with(&events, "sticky_group_rejected").is_empty());
         assert_eq!(
@@ -192,7 +208,7 @@ fn seed_without_value_or_with_bad_value_installs_empty_ledger() {
     }
 
     let (mut world, _) = world_with_free_windows();
-    let ((), events) = capture(|| seed_sticky_descript(&mut world, Some("0")));
+    let ((), events) = capture(|| seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0")));
     assert!(groups(&world).is_empty());
     let rejected = one_event_with(&events, "sticky_group_rejected");
     assert_eq!(rejected.field_str("source"), Some("descript"));
@@ -203,7 +219,8 @@ fn seed_without_value_or_with_bad_value_installs_empty_ledger() {
 #[test]
 fn seed_accepts_absent_scope_with_warning() {
     let (mut world, _) = world_with_free_windows();
-    let ((), events) = capture(|| seed_sticky_descript(&mut world, Some("0,7")));
+    let ((), events) =
+        capture(|| seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,7")));
     assert_eq!(groups(&world)[0].members, scopes(&[0, 7]));
     let absent = one_event_with(&events, "sticky_member_absent");
     assert_eq!(absent.field("scope"), Some("7"));
@@ -218,18 +235,24 @@ fn replace_keeps_script_groups_and_rejects_overlap() {
     let e: Vec<Entity> = (0..4)
         .map(|s| spawn_char(&mut world, s, Anchor::Free))
         .collect();
-    seed_sticky_descript(&mut world, Some("0,1"));
-    assert!(apply_reset_sticky(&mut world));
-    assert!(apply_set_sticky(&mut world, &tokens(&["2", "3"])));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
+    assert!(apply_reset_sticky(&mut world, GhostSeatId::FIRST));
+    assert!(apply_set_sticky(
+        &mut world,
+        GhostSeatId::FIRST,
+        &tokens(&["2", "3"])
+    ));
 
-    let ((), events) = capture(|| replace_sticky_descript(&mut world, Some("1,0")));
+    let ((), events) =
+        capture(|| replace_sticky_descript(&mut world, GhostSeatId::FIRST, Some("1,0")));
     assert_eq!(
         one_event_with(&events, "sticky_groups").field_str("action"),
         Some("descript_replace")
     );
     assert_eq!(groups(&world).len(), 2);
 
-    let ((), events) = capture(|| replace_sticky_descript(&mut world, Some("1,2")));
+    let ((), events) =
+        capture(|| replace_sticky_descript(&mut world, GhostSeatId::FIRST, Some("1,2")));
     assert_eq!(
         groups(&world),
         vec![StickyGroup {
@@ -250,32 +273,35 @@ fn replace_keeps_script_groups_and_rejects_overlap() {
 #[test]
 fn without_ledger_directives_are_dropped_with_warning() {
     let (mut world, _) = world_with_free_windows();
-    let (ok, events) = capture(|| apply_set_sticky(&mut world, &tokens(&["0", "1"])));
+    let (ok, events) =
+        capture(|| apply_set_sticky(&mut world, GhostSeatId::FIRST, &tokens(&["0", "1"])));
     assert!(!ok);
     assert_eq!(
         one_event_with(&events, "sticky_skipped").level,
         tracing::Level::WARN
     );
-    let (ok, events) = capture(|| apply_reset_sticky(&mut world));
+    let (ok, events) = capture(|| apply_reset_sticky(&mut world, GhostSeatId::FIRST));
     assert!(!ok);
     assert_eq!(
         one_event_with(&events, "sticky_skipped").level,
         tracing::Level::WARN
     );
-    let ((), events) = capture(|| replace_sticky_descript(&mut world, Some("0,1")));
+    let ((), events) =
+        capture(|| replace_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1")));
     assert_eq!(
         one_event_with(&events, "sticky_skipped").level,
         tracing::Level::WARN
     );
-    assert!(world.get_resource::<StickyGroupLedger>().is_none());
+    assert!(world.first_seat_state::<StickyGroupLedger>().is_none());
 }
 
 /// シェルの切り替えの記録の `when` は `replace`（起動の `seed` と取り違えない）。
 #[test]
 fn replace_records_absent_scope_with_when_replace() {
     let (mut world, _) = world_with_free_windows();
-    seed_sticky_descript(&mut world, None);
-    let ((), events) = capture(|| replace_sticky_descript(&mut world, Some("0,7")));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
+    let ((), events) =
+        capture(|| replace_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,7")));
     let absent = one_event_with(&events, "sticky_member_absent");
     assert_eq!(absent.field_str("when"), Some("replace"));
 }

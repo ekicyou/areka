@@ -9,6 +9,7 @@ use super::shared_test_support::{
 use super::test_support::PerTargetSizes;
 use super::*;
 use areka_placement::chain_finalize::{AdjacencyMark, ChainFinalized};
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::window::drain_window_pos_commands;
 
@@ -25,7 +26,7 @@ fn boot(
     })
     .1;
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 並べ直しが駆動していない"
     );
     (drain_window_pos_commands().len(), logs)

@@ -10,6 +10,7 @@
 //! 窓を作る閉包（`ghost_session.rs`）はテストから呼べないので、同じ順を
 //! `persist_test_support::boot_remembered` で踏む。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::World;
@@ -52,7 +53,7 @@ fn boot_from(
     })
     .1;
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 並べ直しが駆動していない"
     );
     (drain_window_pos_commands().len(), logs)

@@ -91,8 +91,30 @@ fn removing_all_seat_windows_clears_every_seat() {
     windows_of(&mut world, a);
     windows_of(&mut world, b);
 
-    remove_all_seat_windows(&mut world);
+    remove_state_from_all_seats::<GhostWindows>(&mut world);
 
     assert!(seat_windows(&world, a).is_none());
     assert!(seat_windows(&world, b).is_none());
+}
+
+#[test]
+fn seat_state_is_kept_per_seat() {
+    use crate::chain_finalize::{ChainFinalizeStall, ChainFinalized};
+
+    let mut world = World::new();
+    let a = seat(&mut world, "A");
+    let b = seat(&mut world, "B");
+    put_seat_state(&mut world, a, ChainFinalized);
+    seat_state_or_default::<ChainFinalizeStall>(&mut world, b)
+        .expect("席 B の entity")
+        .deferrals = 3;
+
+    assert!(seat_state::<ChainFinalized>(&world, a).is_some());
+    assert!(seat_state::<ChainFinalized>(&world, b).is_none());
+    assert!(seat_state::<ChainFinalizeStall>(&world, a).is_none());
+    assert_eq!(
+        take_seat_state::<ChainFinalizeStall>(&mut world, b).map(|s| s.deferrals),
+        Some(3)
+    );
+    assert!(seat_state::<ChainFinalizeStall>(&world, b).is_none());
 }

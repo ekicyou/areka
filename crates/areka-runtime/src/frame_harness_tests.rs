@@ -28,6 +28,7 @@
 //!   [`single_threaded_schedule`] で走らせる。既定の多スレッド実行器ではシステムがワーカー
 //!   スレッドへ載り、スレッドローカルの捕捉が 1 行も拾えないまま緑になる。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -324,7 +325,7 @@ fn the_harness_drives_resnap_and_chain_finalize_for_the_adjacent_pair() {
     let half = PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]);
     harness.run_chain_finalize(&half);
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_none(),
+        harness.world.first_seat_state::<ChainFinalized>().is_none(),
         "片方が未表示でも連鎖が確定してしまっている"
     );
 
@@ -338,7 +339,7 @@ fn the_harness_drives_resnap_and_chain_finalize_for_the_adjacent_pair() {
 
     harness.run_chain_finalize(&settled);
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "隣接ペアが揃っても連鎖が確定しない"
     );
     let realigned: BTreeSet<Option<u32>> = harness

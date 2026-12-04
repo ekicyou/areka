@@ -1,5 +1,6 @@
 //! 台本の値の寿命のテスト（シェル・面・初期化・窓の捨て・本体のドラッグ・DPI の変化と、押し戻しの 3 か所が同じ画面を選ぶこと）。
 
+use crate::seat_windows::SeatStateForTest as _;
 use areka_emo_compose::ScaleRatio;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use log_capture_kit::{CapturedEvent, ExpectField, capture, expect_one};
@@ -194,7 +195,11 @@ fn descript_standard(w: &ScriptWorld, src: &DescriptSource, scope: usize) -> Poi
 }
 
 fn basis_source(w: &ScriptWorld) -> DescriptSource {
-    w.world.resource::<DefaultPlacementBasis>().source.clone()
+    w.world
+        .first_seat_state::<DefaultPlacementBasis>()
+        .unwrap()
+        .source
+        .clone()
 }
 
 fn follow_of(w: &ScriptWorld, scope: usize) -> BalloonFollow {
@@ -339,7 +344,11 @@ fn face_windowposition_rewrite_keeps_the_script_position() {
         ),
     ));
 
-    let basis = w.world.resource::<DefaultPlacementBasis>().clone();
+    let basis = w
+        .world
+        .first_seat_state::<DefaultPlacementBasis>()
+        .unwrap()
+        .clone();
     let expected = offset_of(
         resolve_standard_scopes(&w.world, &w.windows, &basis.source, &basis.balloon),
         0,

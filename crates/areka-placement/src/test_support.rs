@@ -119,6 +119,12 @@ pub fn spawn_first_seat_windows(
     placements: &[ScopePlacement],
     titles: &GhostTitles,
 ) -> GhostWindows {
+    let seat = ensure_first_seat(world);
+    spawn_ghost_windows(world, seat, placements, titles)
+}
+
+/// テストの World に最初の席を据えて返す（一度でも席を振った World では最初の識別子を返すだけ）。
+pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
     if !world
         .get_resource::<GhostSeatIndex>()
         .is_some_and(GhostSeatIndex::has_allocated)
@@ -129,7 +135,7 @@ pub fn spawn_first_seat_windows(
         };
         GhostSeatIndex::allocate(world, names);
     }
-    spawn_ghost_windows(world, GhostSeatId::FIRST, placements, titles)
+    GhostSeatId::FIRST
 }
 
 /// 偽 HWND の WindowHandle（実窓なし・headless 決定論シーム）。

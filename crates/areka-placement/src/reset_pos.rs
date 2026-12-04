@@ -26,7 +26,7 @@ use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
 use super::resolver::{ScopeInput, SizePx, resolve_placement};
 use super::seat::GhostSeatId;
-use super::seat_windows::{seat_windows, seat_windows_mut};
+use super::seat_windows::{seat_state, seat_windows, seat_windows_mut};
 use super::source::DescriptSource;
 use super::{primary_monitor, square_dpi, work_area_px};
 
@@ -36,7 +36,7 @@ use super::{primary_monitor, square_dpi, work_area_px};
 /// 面が変わると面の `windowposition` の置き直し（`face_windowposition`）がその面の値へ入れ替える。
 /// バルーンの切り替えは、作者の DPI が替わるとき新しいバルーンの値を入れる（本体の `finish_balloon`）。
 /// 並べ直し（[`reset_window_positions`]）は descript の値から配置の設定を組んで読む。
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct DefaultPlacementBasis {
     pub source: DescriptSource,
     pub balloon: BalloonPlacementInputs,
@@ -57,8 +57,7 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         false
     };
     // キャラクターの窓の位置（P1〜P4）はバルーンの欄を読まないので、descript の値だけで組む。
-    let Some(cfg) = world
-        .get_resource::<DefaultPlacementBasis>()
+    let Some(cfg) = seat_state::<DefaultPlacementBasis>(world, seat)
         .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv))
     else {
         return skipped("no_default_basis");

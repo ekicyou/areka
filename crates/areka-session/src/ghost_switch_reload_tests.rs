@@ -2,6 +2,8 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -286,12 +288,17 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
     };
 
     let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
-    seed_sticky_descript(&mut rig.world, None);
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut rig.world,
+        GhostSeatId::FIRST,
         &["0".to_owned(), "1".to_owned()]
     ));
-    let ledger = rig.world.resource::<StickyGroupLedger>().clone();
+    let ledger = rig
+        .world
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
+        .clone();
     let source = AnchorSource {
         descript: Anchor::Bottom,
         by_script: true,
@@ -302,7 +309,7 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
         let verdict = reload(&mut rig, ReloadTarget::Shiori);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let ledger_after = rig.world.get_resource::<StickyGroupLedger>().cloned();
+    let ledger_after = rig.world.first_seat_state::<StickyGroupLedger>().cloned();
     let source_after = rig.world.get::<AnchorSource>(window).copied();
     assert!(
         rig.shutdown(),

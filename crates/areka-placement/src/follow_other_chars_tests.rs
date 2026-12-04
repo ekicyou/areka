@@ -1,5 +1,6 @@
 //! 起動の並べ直しの後の判定し直しの系の檻。World は本番の `spawn_ghost_windows` で組む。
 
+use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use wintf::ecs::{Visual, WindowPos};
@@ -54,18 +55,47 @@ fn rejudge_world(
     partner: PointPx,
     own_limit: bool,
 ) -> (World, Entity, Entity, Entity) {
+    let mut world = rejudge_base_world();
+    let gw = crate::test_support::spawn_first_seat_windows(
+        &mut world,
+        &rejudge_placements(own, partner, own_limit),
+        &rejudge_titles(),
+    );
+    let (c0, b0, c1) = dress_seat_windows(&mut world, &gw, 0x1000);
+    (world, c0, b0, c1)
+}
+
+fn rejudge_base_world() -> World {
     let mut world = World::new();
     world.insert_resource(super::MonitorSnapshot {
         work_areas: vec![WA],
     });
     world.init_resource::<Schedules>();
     super::register_balloon_rejudge(&mut world);
-    let titles = GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]);
-    let ps = [
+    world
+}
+
+fn rejudge_titles() -> GhostTitles {
+    GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())])
+}
+
+fn rejudge_placements(
+    own: PointPx,
+    partner: PointPx,
+    own_limit: bool,
+) -> [crate::resolver::ScopePlacement; 2] {
+    [
         placement_sized(0, own, pt(-872, 0), own_limit, CSZ, BSZ),
         placement_sized(1, partner, pt(-872, 0), false, CSZ, BSZ),
-    ];
-    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &ps, &titles);
+    ]
+}
+
+/// 窓に偽の HWND（`handle_base` から）と可視の描画面を付ける。戻りは (本体の窓, 本体のバルーン, 相方の窓)。
+fn dress_seat_windows(
+    world: &mut World,
+    gw: &crate::spawn::GhostWindows,
+    handle_base: usize,
+) -> (Entity, Entity, Entity) {
     let (c0, b0, c1, b1) = (
         gw.char_window(0).expect("キャラ窓"),
         gw.balloon_window(0).expect("バルーン窓"),
@@ -73,11 +103,13 @@ fn rejudge_world(
         gw.balloon_window(1).expect("相方のバルーン窓"),
     );
     for (i, e) in [c0, b0, c1, b1].into_iter().enumerate() {
-        world.entity_mut(e).insert(fake_handle(0x1000 * (i + 1)));
+        world
+            .entity_mut(e)
+            .insert(fake_handle(handle_base * (i + 1)));
     }
-    attach_surface(&mut world, c0, true);
-    attach_surface(&mut world, c1, true);
-    (world, c0, b0, c1)
+    attach_surface(world, c0, true);
+    attach_surface(world, c1, true);
+    (c0, b0, c1)
 }
 
 /// 1 巡ぶんの `FrameFinalize` を回す。
@@ -112,7 +144,7 @@ fn rejudge_runs_once_on_the_chain_finalize_mark() {
     );
     assert_eq!(clamp_lines(&events), 0, "印の無い巡では判定し直さない");
 
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     let (_, events) = capture(|| run_frame_finalize(&mut world));
     assert_eq!(pos_of(&world, b0), pt(0, 904), "押し込みの位置のまま");
     let clamp = log_capture_kit::expect_one(&events, BALLOON_LIMIT_CLAMP_TAG);
@@ -141,7 +173,7 @@ fn rejudge_without_overlap_keeps_every_balloon_bit_identical() {
         .iter()
         .map(|&e| world.get::<WindowPos>(e).cloned())
         .collect();
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     let (_, events) = capture(|| run_frame_finalize(&mut world));
     let after: Vec<_> = [c0, b0, c1, b1]
         .iter()
@@ -163,7 +195,7 @@ fn rejudge_without_overlap_keeps_every_balloon_bit_identical() {
 fn rejudge_skips_balloons_with_limit_disabled() {
     let (mut world, _, b0, _) = rejudge_world(pt(0, 904), pt(1800, 0), false);
     let before = pos_of(&world, b0);
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     let (_, events) = capture(|| run_frame_finalize(&mut world));
     assert_eq!(pos_of(&world, b0), before);
     assert!(
@@ -180,10 +212,43 @@ fn rejudge_skips_a_scope_whose_char_position_is_undetermined() {
     let (mut world, c0, b0, _) = rejudge_world(pt(1200, 904), pt(1800, 0), true);
     let before = pos_of(&world, b0);
     world.entity_mut(c0).insert(WindowPos::default());
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     let (_, events) = capture(|| run_frame_finalize(&mut world));
     assert_eq!(pos_of(&world, b0), before);
     let warn = log_capture_kit::expect_one(&events, super::BALLOON_LIMIT_UNRESOLVED_TAG);
     assert_eq!(warn.expect_field("scope"), "0");
     assert_eq!(warn.expect_field("context"), "\"runtime-gate\"");
+}
+
+/// 席を 2 つ据えて両方の本体のバルーンを押し込みの形にし、片方の席にだけ確定の印を付けると、
+/// その席のバルーンだけが判定し直される（`Clamp` の行は 1 つで、その席のバルーンの行）。
+#[test]
+fn rejudge_touches_only_the_seat_that_got_finalized() {
+    let mut world = rejudge_base_world();
+    let placements = rejudge_placements(pt(1200, 904), pt(1108, 0), true);
+    let names = |name: &str| crate::seat::GhostSeatNames {
+        name: name.to_string(),
+        sakura_name: String::new(),
+    };
+    let mut seats = Vec::new();
+    for (name, handle_base) in [("A", 0x1000), ("B", 0x10000)] {
+        let (seat, _) = crate::seat::GhostSeatIndex::allocate(&mut world, names(name));
+        let gw =
+            crate::spawn::spawn_ghost_windows(&mut world, seat, &placements, &rejudge_titles());
+        let (c0, b0, c1) = dress_seat_windows(&mut world, &gw, handle_base);
+        move_window_to(&mut world, c0, 0, 904);
+        move_window_to(&mut world, c1, 1108, 904);
+        seats.push((seat, b0));
+    }
+    let [(seat_a, b0_a), (_, b0_b)] = seats[..] else {
+        unreachable!()
+    };
+    let (_, events) = capture(|| run_frame_finalize(&mut world));
+    assert_eq!(clamp_lines(&events), 0, "印の無い巡では判定し直さない");
+
+    crate::seat_windows::put_seat_state(&mut world, seat_a, ChainFinalized);
+    let (_, events) = capture(|| run_frame_finalize(&mut world));
+    let clamp = log_capture_kit::expect_one(&events, BALLOON_LIMIT_CLAMP_TAG);
+    assert_eq!(clamp.expect_field("entity"), format!("{b0_a:?}"));
+    assert_ne!(clamp.expect_field("entity"), format!("{b0_b:?}"));
 }

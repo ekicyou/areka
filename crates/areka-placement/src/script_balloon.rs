@@ -17,7 +17,7 @@ use crate::reseed::{
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
 use crate::seat::GhostSeatId;
-use crate::seat_windows::seat_windows;
+use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
 
 /// 台本のずらしの 1 軸。
@@ -219,7 +219,7 @@ pub(crate) fn script_share(world: &World, seat: GhostSeatId, scope: usize) -> Sc
     if !is_script_placed(world, char_window) {
         return ScriptShare::NotPlaced;
     }
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat) else {
         return ScriptShare::Unresolved("no_default_basis");
     };
     let offset_of = |solved: Vec<StandardScope>| {
@@ -332,7 +332,7 @@ fn apply_script_balloon(
         });
     let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
     let prev_standard = user_moved
-        .then(|| world.get_resource::<DefaultPlacementBasis>())
+        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
         .flatten()
         .and_then(|basis| {
             resolve_standard_scopes(world, &windows, &basis.source, &basis.balloon)
@@ -407,7 +407,7 @@ fn apply_script_balloon(
         );
         true
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return deferred("no_default_basis");
     };
     let Some(solved) = solve_script_scope(world, &windows, &basis, index, None) else {
@@ -515,7 +515,7 @@ pub fn resettle_script_balloons(
                 scope, reason, "着地した大きさで台本のバルーン位置を解き直せない"
             );
         };
-        let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+        let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
             skipped("no_default_basis");
             continue;
         };
@@ -572,7 +572,7 @@ pub fn reanchor_after_balloon_resize(
         );
         return;
     }
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return skipped("no_default_basis");
     };
     let (Some(prev), Some(solved)) = (

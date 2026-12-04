@@ -51,6 +51,7 @@
 //! `PATH_A_WRITES_MAX` で判定する）である。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 
@@ -162,7 +163,7 @@ fn boot_at_base(harness: &mut FrameHarness, source: &mut FakeReports) {
     settle_at(harness, source, LOW_DPI);
     harness.run_chain_finalize(&settled_sizes());
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動時の連鎖確定が駆動していない（遷移後の解き直しが武装しない）"
     );
     let _priming = harness.drain_writes();
@@ -394,7 +395,7 @@ fn transition_is_atomic_at(dpi: u16) {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "dpi={dpi}: 連鎖の解き直しが同一フレームで解決していない（武装が残っている）"
     );

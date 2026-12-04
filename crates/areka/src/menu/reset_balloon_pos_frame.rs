@@ -11,7 +11,7 @@ use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::only_seat;
-use areka_placement::seat_windows::seat_windows;
+use areka_placement::seat_windows::{seat_state, seat_windows};
 
 /// 「バルーン位置初期化」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
 pub(crate) fn register(world: &mut World) {
@@ -24,8 +24,10 @@ pub(crate) fn register(world: &mut World) {
 
 /// 選べる場面: 窓の組と材料（[`DefaultPlacementBasis`]）が在るとき。答え待ちの灰色は無い。
 pub(crate) fn reset_balloon_enabled(world: &World) -> bool {
-    only_seat(world).is_some_and(|seat| seat_windows(world, seat).is_some())
-        && world.contains_resource::<DefaultPlacementBasis>()
+    only_seat(world).is_some_and(|seat| {
+        seat_windows(world, seat).is_some()
+            && seat_state::<DefaultPlacementBasis>(world, seat).is_some()
+    })
 }
 
 /// 「バルーン位置初期化」の葉。

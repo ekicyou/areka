@@ -4,6 +4,7 @@
 //! `spawn_ghost_windows` で組み、材料は準備が運んだ [`DefaultPlacementBasis`] を置く
 //! （`reset_balloon_pos_tests.rs` と同じやり方）。
 
+use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
 use std::time::Instant;
 
@@ -89,7 +90,7 @@ fn booted_with(restored: &[(PersistKey, String)]) -> (World, GhostWindows) {
             world.entity_mut(e.unwrap()).insert(DPI::from_dpi(96, 96));
         }
     }
-    world.insert_resource(prepared.default_basis);
+    world.put_first_seat_state(prepared.default_basis);
     (world, windows)
 }
 
@@ -108,7 +109,10 @@ fn follow(world: &World, windows: &GhostWindows, scope: usize) -> BalloonFollow 
 }
 
 fn basis(world: &World) -> DefaultPlacementBasis {
-    world.resource::<DefaultPlacementBasis>().clone()
+    world
+        .first_seat_state::<DefaultPlacementBasis>()
+        .unwrap()
+        .clone()
 }
 
 /// 今の材料で解いたスコープ 0 の標準の位置。
@@ -284,7 +288,7 @@ fn missing_material_only_warns() {
             let (mut world, _windows) = booted();
             let before_basis = basis(&world);
             if reason == "no_default_basis" {
-                world.remove_resource::<DefaultPlacementBasis>();
+                world.take_first_seat_state::<DefaultPlacementBasis>();
             } else {
                 world.remove_first_seat_windows();
             }
@@ -487,7 +491,8 @@ fn balloon_reset_reinstalls_the_limit_from_the_basis() {
     with_com_initialized(|| {
         let (mut world, windows) = booted();
         world
-            .resource_mut::<DefaultPlacementBasis>()
+            .first_seat_state_mut::<DefaultPlacementBasis>()
+            .unwrap()
             .balloon
             .windowpositions
             .insert(0, limit_off_face());

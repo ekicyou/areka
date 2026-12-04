@@ -8,6 +8,7 @@
 //! 比較では何も書かなくても恒真で通る。`follow_drag_tests.rs` の
 //! `non_dragend_operations_leave_persist_store_byte_invariant` と同じやり方）。
 
+use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -609,7 +610,7 @@ fn clamped_boot_adds_no_mark_to_old_memory_through_the_neighbours_position() {
     rig.mark_remembered(1);
     rig.mark_remembered(2);
     rig.world
-        .insert_resource(super::RestoredPositionsClamped(true));
+        .put_first_seat_state(super::RestoredPositionsClamped(true));
 
     let ((), events) = capture(|| {
         persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
@@ -645,7 +646,7 @@ fn clamped_boot_drag_save_adds_no_mark_to_old_memory() {
         rig.mark_remembered(1);
         rig.mark_remembered(2);
         rig.world
-            .insert_resource(super::RestoredPositionsClamped(clamped));
+            .put_first_seat_state(super::RestoredPositionsClamped(clamped));
 
         let ((), events) = capture(|| {
             persist_entries(
@@ -684,7 +685,7 @@ fn clamped_boot_keeps_the_mark_of_the_scope_whose_position_is_written() {
     rig.mark_remembered(1);
     rig.mark_remembered(2);
     rig.world
-        .insert_resource(super::RestoredPositionsClamped(true));
+        .put_first_seat_state(super::RestoredPositionsClamped(true));
 
     persist_entries(
         &rig.world,

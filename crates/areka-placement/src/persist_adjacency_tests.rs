@@ -4,6 +4,7 @@
 //! 画面の並びを作る。束に足す中身は [`with_adjacency_marks`]（[`persist_entries`] が送る前に
 //! 通す所）で直接確かめる（記憶の表は同じ鍵を 1 つに潰すので、重複のまとめは束で見る）。
 
+use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::BTreeSet;
 
@@ -115,7 +116,7 @@ fn sticky_group_member_is_marked_none() {
     ledger
         .try_add_script_group(BTreeSet::from([1]))
         .expect("組を作れる");
-    world.insert_resource(ledger);
+    world.put_first_seat_state(ledger);
     let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(1));
     assert_eq!(
         marks(&out),
@@ -261,7 +262,7 @@ fn adjacency_entry_and_saved_adjacency_round_trip() {
 
 /// 並べ直しの材料（shell の descript の値だけ）を置く（並べ終えた時点の保存のテストも使う）。
 pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
-    world.insert_resource(crate::reset_pos::DefaultPlacementBasis {
+    world.put_first_seat_state(crate::reset_pos::DefaultPlacementBasis {
         source: crate::source::DescriptSource {
             ghost_kv: Default::default(),
             shell_kv: crate::test_support::kv(shell_kv),

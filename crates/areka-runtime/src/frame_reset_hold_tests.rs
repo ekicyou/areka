@@ -4,6 +4,7 @@
 //! 最初の面の前に当てると仮の大きさで解き、再スナップが下端の中央を保って縮めるので先頭の窓が
 //! 作業領域の右端から離れ、起動の確定がもう一度並べ直す。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Sender};
 
@@ -62,7 +63,7 @@ fn boot_with_early_reset() -> Run {
     harness.set_monitor_table_for_dpi(96);
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     let (tx, wiring) = wiring();
     harness.advance_frame();
     tx.send(PositionCue::ResetWindowPos)
@@ -152,7 +153,7 @@ fn settled_rig() -> (FrameHarness, Sender<PositionCue>, RuntimeWiring) {
     harness.set_monitor_table_for_dpi(96);
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     let (tx, wiring) = wiring();
     harness.advance_frame();
     (harness, tx, wiring)

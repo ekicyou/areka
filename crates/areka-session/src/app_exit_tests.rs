@@ -1,6 +1,8 @@
 //! `app_exit` の決定論テスト。
 
 use super::*;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 /// 全窓破棄の標的は `With<GhostWindowMarker>`: ゴースト窓だけを despawn し、
@@ -518,14 +520,14 @@ fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
-    seed_sticky_descript(&mut world, Some("0,1"));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
     begin_char_drag(
         &mut world,
         windows.char_window(0).expect("scope 0 のキャラ窓"),
     );
     assert_eq!(
         (
-            world.contains_resource::<StickyGroupLedger>(),
+            world.first_seat_state::<StickyGroupLedger>().is_some(),
             world.contains_resource::<CharDragSession>(),
         ),
         (true, true),
@@ -536,7 +538,7 @@ fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
 
     assert_eq!(
         (
-            world.contains_resource::<StickyGroupLedger>(),
+            world.first_seat_state::<StickyGroupLedger>().is_some(),
             world.contains_resource::<CharDragSession>(),
         ),
         (false, false),
@@ -554,17 +556,18 @@ fn close_windows_for_restart_removes_the_balloon_lock_ledger() {
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    seed_balloon_lock(&mut world, &[0].into());
-    apply_script_balloon_lock(&mut world, 1, true);
+    areka_placement::test_support::ensure_first_seat(&mut world);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &[0].into());
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     assert!(
-        world.contains_resource::<BalloonLockLedger>(),
+        world.first_seat_state::<BalloonLockLedger>().is_some(),
         "前提: 閉じる前は帳簿が在る"
     );
 
     let _closed = close_windows_for_restart(&mut world);
 
     assert!(
-        !world.contains_resource::<BalloonLockLedger>(),
+        world.first_seat_state::<BalloonLockLedger>().is_none(),
         "起こし直しの後も帳簿が残っている"
     );
 }

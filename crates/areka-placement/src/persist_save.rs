@@ -15,7 +15,7 @@ use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::follow::origin_position;
 use super::super::resolver::{PointPx, SizePx};
 use super::super::seat::GhostSeatId;
-use super::super::seat_windows::seat_windows;
+use super::super::seat_windows::{seat_state, seat_windows};
 use super::super::spawn::GhostWindows;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::{
@@ -102,9 +102,7 @@ fn clamped_old_memory(
     seat: GhostSeatId,
     entries: &[(PersistKey, String)],
 ) -> BTreeSet<usize> {
-    let clamped = world
-        .get_resource::<RestoredPositionsClamped>()
-        .is_some_and(|c| c.0);
+    let clamped = seat_state::<RestoredPositionsClamped>(world, seat).is_some_and(|c| c.0);
     let Some(ghost_windows) = seat_windows(world, seat).filter(|_| clamped) else {
         return BTreeSet::new();
     };
@@ -239,7 +237,7 @@ fn push_adjacency_marks(
     let rect = |scope: usize| -> Option<ChainRect> {
         rects.iter().find(|(s, _)| *s == scope).map(|(_, r)| *r)
     };
-    let ledger = world.get_resource::<StickyGroupLedger>();
+    let ledger = seat_state::<StickyGroupLedger>(world, seat);
     for n in pairs {
         if n == 0 || !in_set.contains(&n) {
             continue;
@@ -410,9 +408,7 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
     // 隣の窓の位置を書く束が足す印からは、送り口の本体が外す（ここで記録した組は重ねて記録しない）。
     let mut logged = BTreeSet::new();
     if !unmarked.is_empty()
-        && world
-            .get_resource::<RestoredPositionsClamped>()
-            .is_some_and(|c| c.0)
+        && seat_state::<RestoredPositionsClamped>(world, seat).is_some_and(|c| c.0)
     {
         info!(
             target: "areka::persist::save",

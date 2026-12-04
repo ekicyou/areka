@@ -6,6 +6,7 @@
 //! Free は「前の窓の x − 自分の幅 − `defaultx`」、左右の辺のスコープは動かさず横の連なりの基準にも
 //! しない、x を書いた Free は動かさない。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::BTreeMap;
 
@@ -81,7 +82,7 @@ pub(super) fn spawn_resolved_scopes(
     world.insert_resource(MonitorSnapshot {
         work_areas: vec![WA],
     });
-    world.insert_resource(placement_basis(
+    world.put_first_seat_state(placement_basis(
         shell_kv,
         scopes.iter().max().map_or(0, |last| last + 1),
     ));

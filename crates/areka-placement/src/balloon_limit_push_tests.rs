@@ -1,6 +1,7 @@
 //! バルーンは作業領域内へ押し込むだけという決まりの檻。起動の関門・書き込みの関門・
 //! 解放の補正に同じ形の表を通し、窓の左右どちらへ出す指定かの位置の式も固定する。
 
+use crate::seat::GhostSeatId;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
 use wintf::ecs::pointer::Phase;
@@ -151,8 +152,8 @@ fn write_gate_ignores_the_partner_window_state() {
 #[test]
 fn balloon_move_locks_do_not_stop_the_push() {
     let (mut world, char_window, balloon) = world_with(1, true);
-    seed_balloon_lock(&mut world, &BTreeSet::from([1]));
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &BTreeSet::from([1]));
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     move_window_to(&mut world, char_window, 0, 904);
     assert_eq!(point_of(&world, balloon), point(0, 904));
 }

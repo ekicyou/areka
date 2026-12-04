@@ -3,6 +3,8 @@
 //! 受け口（`MoveCueSink`）へ台本と同じ cue を配り、同じ線を `run_move_drain_phase` で取り出す。
 //! 1 本の線なので、同じ台本の `\![set,sticky-window,0,1]` の後の `\![move]` は届いた順に当たる。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use bevy_ecs::world::World;
 use dola::cue::test_support::carrier_cue as carrier;
 use dola::cue::{CueSink, TalkCue};
@@ -46,7 +48,7 @@ fn diff(after: Point, before: Point) -> Point {
 fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
     for sticky_first in [true, false] {
         let (mut world, gw) = resnap_world();
-        seed_sticky_descript(&mut world, None);
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
         let target = gw.char_window(1).unwrap();
         let partner = gw.char_window(0).unwrap();
         let (t0, p0) = (
@@ -79,7 +81,10 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
             );
         }
         assert_eq!(
-            world.resource::<StickyGroupLedger>().partners_of(1),
+            world
+                .first_seat_state::<StickyGroupLedger>()
+                .unwrap()
+                .partners_of(1),
             vec![0],
             "組が帳簿に入っていない"
         );
@@ -93,7 +98,7 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
 #[test]
 fn reset_sticky_and_alignment_reach_their_procedures() {
     let (mut world, _gw) = resnap_world();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     let (mut sink, wiring) = sink_and_wiring();
     sink.emit(carrier("0", "set", &["sticky-window", "0", "1"]));
     sink.emit(carrier("0", "reset", &["sticky-window"]));
@@ -102,7 +107,11 @@ fn reset_sticky_and_alignment_reach_their_procedures() {
     let ((), events) = log_capture_kit::capture(|| run_move_drain_phase(&wiring, &mut world));
 
     assert!(
-        world.resource::<StickyGroupLedger>().groups().is_empty(),
+        world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .groups()
+            .is_empty(),
         "台本の組が解けていない"
     );
     let alignment: Vec<_> = events
@@ -147,7 +156,7 @@ fn execute_resetballoonpos_returns_the_balloon() {
                 world.entity_mut(e.unwrap()).insert(DPI::from_dpi(96, 96));
             }
         }
-        world.insert_resource(prepared.default_basis.clone());
+        world.put_first_seat_state(prepared.default_basis.clone());
         // ドラッグの後と同じ形に、スコープ 0 のバルーンをずらす。
         let (c, b) = (gw.char_window(0).unwrap(), gw.balloon_window(0).unwrap());
         let dragged = PointPx { x: 777, y: -333 };

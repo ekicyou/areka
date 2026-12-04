@@ -6,6 +6,7 @@
 use super::chain_finalize_persist_test_support::MinimalGhost;
 use super::test_support::{PerTargetSizes, pos_of, size_of};
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::frame::persist_test_support::{
     PREP_SIZES, PersistStore, SHOWN_SIZES, persist_world, prep_placements, shown_sizes,
     spawn_shown, work_area_snapshot,
@@ -209,7 +210,7 @@ fn nothing_is_written_until_partner_is_shown() {
         finalize_chain_once_with(&partner_hidden, &mut world);
     }
     assert!(
-        !world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "前提: 並べ終えていない"
     );
     assert!(store.load().is_empty(), "並べ終える前は何も書かない");
@@ -417,7 +418,7 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
     finalize_chain_once_with(&shown, &mut world);
 
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "書き込みが失敗しても印は置かれる"
     );
     assert_eq!(store.load(), before, "失敗した書き込みは記憶を変えない");

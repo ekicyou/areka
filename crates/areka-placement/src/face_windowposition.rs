@@ -14,7 +14,7 @@ use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::OffsetBase;
 use super::seat::GhostSeatId;
-use super::seat_windows::seat_windows;
+use super::seat_windows::{put_seat_state, seat_state, seat_windows};
 use super::spawn::BalloonLimit;
 
 /// 利用者がこのスコープのバルーンを標準の位置から動かした印（キャラ窓の entity に付ける）。
@@ -62,7 +62,7 @@ pub fn apply_face_windowposition(
         );
         false
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat) else {
         return skipped("no_default_basis");
     };
     if basis.balloon.windowpositions.get(&scope) == Some(&wp) {
@@ -73,10 +73,9 @@ pub fn apply_face_windowposition(
     };
     let mut new = basis.clone();
     new.balloon.windowpositions.insert(scope, wp);
-    world.insert_resource(new);
+    put_seat_state(world, seat, new.clone());
 
-    let basis = world.resource::<DefaultPlacementBasis>();
-    let standard = resolve_standard_scopes(world, &windows, &basis.source, &basis.balloon)
+    let standard = resolve_standard_scopes(world, &windows, &new.source, &new.balloon)
         .into_iter()
         .find(|s| s.running.input.scope == scope);
     let moved = match standard {

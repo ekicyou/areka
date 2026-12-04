@@ -4,6 +4,7 @@
 //! 着地した大きさに解き直される。巡は `frame_system` の窓寸の照合・再スナップ・move drain の順で回す
 //! （本番の並びそのものは `frame_move_order_tests.rs` が `frame.rs` の本文で押さえる）。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeMap;
 
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
@@ -49,7 +50,7 @@ fn script_harness() -> FrameHarness {
     let mut harness = steady_harness();
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     // 檻の窓は記憶から戻したずらしで作られる。標準の位置から始め、利用者のずらしを持ち込まない。
     reset_balloon_positions(
         &mut harness.world,

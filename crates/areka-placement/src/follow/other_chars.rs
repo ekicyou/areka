@@ -9,23 +9,22 @@ use super::{
     BalloonLimit, PlacementRoute, follow_balloon, window_rect_of,
 };
 use crate::chain_finalize::ChainFinalized;
-use crate::seat::{GhostSeatId, GhostSeatIndex};
+use crate::seat::{GhostSeat, GhostSeatId};
 use crate::seat_windows::seat_windows;
 
 /// 判定し直しの系をプロセスに 1 回だけ載せる（`ghost_session::register_systems` から）。
 pub fn register_balloon_rejudge(world: &mut World) {
-    world.resource_mut::<Schedules>().add_systems(
-        FrameFinalize,
-        rejudge_balloons_after_chain_finalize.run_if(resource_added::<ChainFinalized>),
-    );
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(FrameFinalize, rejudge_balloons_after_chain_finalize);
 }
 
-/// 起動の並べ直しの後の判定し直しの系（`ChainFinalized` の挿入で 1 度・中身は [`rejudge_all_balloons`]）。
-fn rejudge_balloons_after_chain_finalize(world: &mut World) {
-    let seats: Vec<GhostSeatId> = world
-        .get_resource::<GhostSeatIndex>()
-        .map(|index| index.in_boot_order().collect())
-        .unwrap_or_default();
+/// 起動の並べ直しの後の判定し直しの系（席の entity に `ChainFinalized` が付いた巡に、その席だけ・中身は [`rejudge_all_balloons`]）。
+fn rejudge_balloons_after_chain_finalize(
+    world: &mut World,
+    finalized: &mut QueryState<&GhostSeat, Added<ChainFinalized>>,
+) {
+    let seats: Vec<GhostSeatId> = finalized.iter(world).map(|seat| seat.id).collect();
     for seat in seats {
         rejudge_all_balloons(world, seat);
     }

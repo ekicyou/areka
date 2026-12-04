@@ -458,7 +458,7 @@ pub fn wire_runtime(
     // 作者基準 DPI は placement の準備が **1 度だけ**読んだ値を
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
-    // `shell` は配置の準備が決めた起動のシェル（`areka-session` の `ghost_session::BootShellChoice`）で、実行系の起動にも同じ値を渡す。
+    // `shell` は配置の準備が決めた起動のシェル（`areka-session` の `ghost_session::BootShellChoices`）で、実行系の起動にも同じ値を渡す。
     let compose_mode = assets::read_ghost_compose_mode(&inputs.ghost_root);
     let assets = match build_boot_assets_for(
         &inputs.ghost_root,

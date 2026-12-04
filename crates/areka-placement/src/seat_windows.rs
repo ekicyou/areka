@@ -1,36 +1,76 @@
-//! 席の entity の窓の正本の引き口と、窓を作った席の entity へ正本を付ける手続き。
+//! 席の entity の窓の正本と窓の側の状態の引き口と、窓を作った席の entity へ正本を付ける手続き。
 
+use bevy_ecs::component::Mutable;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 
 use crate::seat::{GhostSeatId, GhostSeatIndex};
 use crate::spawn::{GhostWindowMarker, GhostWindows};
 
+fn seat_entity(world: &World, seat: GhostSeatId) -> Option<Entity> {
+    world.get_resource::<GhostSeatIndex>()?.entity(seat)
+}
+
+/// 席の entity に付いた窓の側の状態（台帳・印）を読む。
+pub fn seat_state<T: Component>(world: &World, seat: GhostSeatId) -> Option<&T> {
+    world.get::<T>(seat_entity(world, seat)?)
+}
+
+/// 席の entity に付いた窓の側の状態を書き換える口。
+pub fn seat_state_mut<T: Component<Mutability = Mutable>>(
+    world: &mut World,
+    seat: GhostSeatId,
+) -> Option<Mut<'_, T>> {
+    let entity = seat_entity(world, seat)?;
+    world.get_mut::<T>(entity)
+}
+
+/// 席の entity の状態を書き換える口。無ければ既定の値を付けてから返す（席の entity が無ければ `None`）。
+pub fn seat_state_or_default<T: Component<Mutability = Mutable> + Default>(
+    world: &mut World,
+    seat: GhostSeatId,
+) -> Option<Mut<'_, T>> {
+    let entity = seat_entity(world, seat)?;
+    let mut seat_entity = world.entity_mut(entity);
+    if !seat_entity.contains::<T>() {
+        seat_entity.insert(T::default());
+    }
+    world.get_mut::<T>(entity)
+}
+
+/// 席の entity に窓の側の状態を付ける（同じ型があれば上書き）。席の entity が無ければ記録して何もしない。
+pub fn put_seat_state<B: Bundle>(world: &mut World, seat: GhostSeatId, state: B) {
+    match seat_entity(world, seat) {
+        Some(entity) => {
+            world.entity_mut(entity).insert(state);
+        }
+        None => tracing::error!(
+            seat = %seat,
+            state = std::any::type_name::<B>(),
+            "placement: 席の entity が無いので窓の側の状態を付けられない"
+        ),
+    }
+}
+
+/// 席の entity から窓の側の状態を外して返す。
+pub fn take_seat_state<T: Component>(world: &mut World, seat: GhostSeatId) -> Option<T> {
+    let entity = seat_entity(world, seat)?;
+    world.entity_mut(entity).take::<T>()
+}
+
 /// 席の窓の正本（席の entity の [`GhostWindows`]）。
 pub fn seat_windows(world: &World, seat: GhostSeatId) -> Option<&GhostWindows> {
-    world.get::<GhostWindows>(world.get_resource::<GhostSeatIndex>()?.entity(seat)?)
+    seat_state(world, seat)
 }
 
 /// 席の窓の正本を書き換える口。
 pub fn seat_windows_mut(world: &mut World, seat: GhostSeatId) -> Option<Mut<'_, GhostWindows>> {
-    let entity = world.get_resource::<GhostSeatIndex>()?.entity(seat)?;
-    world.get_mut::<GhostWindows>(entity)
+    seat_state_mut(world, seat)
 }
 
 /// 窓を作った席の entity に窓の正本を付ける。
 pub(crate) fn put_seat_windows(world: &mut World, seat: GhostSeatId, windows: GhostWindows) {
-    match world
-        .get_resource::<GhostSeatIndex>()
-        .and_then(|index| index.entity(seat))
-    {
-        Some(entity) => {
-            world.entity_mut(entity).insert(windows);
-        }
-        None => tracing::error!(
-            seat = %seat,
-            "placement: 窓を作った席の entity が無いので窓の正本を付けられない"
-        ),
-    }
+    put_seat_state(world, seat, windows);
 }
 
 /// 窓の印の席の窓の正本（印の外れの hook が書く）。
@@ -43,8 +83,8 @@ pub(crate) fn marker_seat_windows_mut<'w>(
     world.get_mut::<GhostWindows>(entity)
 }
 
-/// 全部の席の entity から窓の正本を外す。
-pub fn remove_all_seat_windows(world: &mut World) {
+/// 全部の席の entity から窓の側の状態を外す。
+pub fn remove_state_from_all_seats<B: Bundle>(world: &mut World) {
     let seats: Vec<Entity> = world
         .get_resource::<GhostSeatIndex>()
         .map(|index| {
@@ -55,7 +95,7 @@ pub fn remove_all_seat_windows(world: &mut World) {
         })
         .unwrap_or_default();
     for entity in seats {
-        world.entity_mut(entity).remove::<GhostWindows>();
+        world.entity_mut(entity).remove::<B>();
     }
 }
 
@@ -111,6 +151,48 @@ impl SeatWindowsForTest for World {
         let first = index.in_boot_order().next().expect("最初の席が無い");
         let entity = index.entity(first).expect("最初の席の entity が無い");
         self.entity_mut(entity).insert(windows);
+    }
+}
+
+/// テストの World の最初の席の窓の側の状態を読み書きする口（席が無ければ書く口が最初の席を据える）。
+#[cfg(any(test, feature = "test-support"))]
+pub trait SeatStateForTest {
+    fn first_seat_state<T: Component>(&self) -> Option<&T>;
+    fn first_seat_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Option<Mut<'_, T>>;
+    fn put_first_seat_state<B: Bundle>(&mut self, state: B);
+    fn take_first_seat_state<T: Component>(&mut self) -> Option<T>;
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn first_seat(world: &World) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .next()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl SeatStateForTest for World {
+    fn first_seat_state<T: Component>(&self) -> Option<&T> {
+        seat_state(self, first_seat(self)?)
+    }
+
+    fn first_seat_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Option<Mut<'_, T>> {
+        let seat = first_seat(self)?;
+        seat_state_mut(self, seat)
+    }
+
+    fn put_first_seat_state<B: Bundle>(&mut self, state: B) {
+        let seat = match first_seat(self) {
+            Some(seat) => seat,
+            None => crate::test_support::ensure_first_seat(self),
+        };
+        put_seat_state(self, seat, state);
+    }
+
+    fn take_first_seat_state<T: Component>(&mut self) -> Option<T> {
+        let seat = first_seat(self)?;
+        take_seat_state(self, seat)
     }
 }
 

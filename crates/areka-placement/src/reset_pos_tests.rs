@@ -4,6 +4,8 @@
 //! [`Store`]（実物のアクターと偽の保存先）に置いて `barrier` の後に読み戻す。主モニタは偽の
 //! `Monitor` entity で置く。
 
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -93,7 +95,7 @@ impl Rig {
         world.spawn(monitor(2, (-1280, 0, 0, 984), false));
         world.spawn(monitor(1, WORK, true));
         store.wire(&mut world);
-        world.insert_resource(DefaultPlacementBasis {
+        world.put_first_seat_state(DefaultPlacementBasis {
             source: DescriptSource {
                 ghost_kv: Default::default(),
                 shell_kv: Default::default(),
@@ -316,7 +318,7 @@ type Strip = fn(&mut World);
 fn missing_material_only_warns() {
     let cases: [(&str, Strip); 3] = [
         ("no_default_basis", |w| {
-            w.remove_resource::<DefaultPlacementBasis>();
+            w.take_first_seat_state::<DefaultPlacementBasis>();
         }),
         ("no_primary_monitor", |w| {
             let ms: Vec<Entity> = w
@@ -427,9 +429,10 @@ fn boot_prepare_carries_the_default_placement_basis() {
 fn grouped_windows_each_return_to_their_own_default_and_the_group_stays() {
     use crate::sticky_group_ledger::{StickyGroupLedger, apply_set_sticky, seed_sticky_descript};
     let mut rig = Rig::new();
-    seed_sticky_descript(&mut rig.world, None);
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut rig.world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
 
@@ -442,7 +445,10 @@ fn grouped_windows_each_return_to_their_own_default_and_the_group_stays() {
         assert_eq!(rig.char_pos(scope), *want, "scope {scope} の位置");
     }
     assert_eq!(
-        rig.world.resource::<StickyGroupLedger>().partners_of(0),
+        rig.world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .partners_of(0),
         vec![1],
         "組は解かない"
     );
@@ -487,7 +493,7 @@ fn reset_while_armed_records_each_returned_window_as_script_moved() {
     use crate::chain_finalize::ScriptPlaced;
     use crate::chain_realign::ChainRealignPending;
     let mut rig = Rig::new();
-    rig.world.insert_resource(ChainRealignPending {
+    rig.world.put_first_seat_state(ChainRealignPending {
         before: Vec::new(),
         script_moved: Vec::new(),
     });
@@ -502,7 +508,7 @@ fn reset_while_armed_records_each_returned_window_as_script_moved() {
         crate::seat::GhostSeatId::FIRST
     ));
 
-    let pending = rig.world.resource::<ChainRealignPending>();
+    let pending = rig.world.first_seat_state::<ChainRealignPending>().unwrap();
     assert_eq!(pending.script_moved, chars);
     assert!(
         chars

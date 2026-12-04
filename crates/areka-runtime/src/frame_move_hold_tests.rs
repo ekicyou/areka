@@ -10,6 +10,7 @@
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{EmoWorld, ScaleRatio};
 use areka_emo_present::{EmoPresenter, NeverShown};
+use areka_placement::seat_windows::SeatStateForTest as _;
 use wintf::ecs::Point;
 
 use crate::move_cue::{MoveDirective, PositionCue, parse_move_directive};
@@ -222,7 +223,8 @@ fn set_sticky(scopes: &[&str]) -> PositionCue {
 fn groups_of(harness: &FrameHarness) -> Vec<Vec<u32>> {
     harness
         .world
-        .resource::<StickyGroupLedger>()
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
         .groups()
         .iter()
         .map(|g| g.members.iter().copied().collect())
@@ -266,7 +268,9 @@ fn a_move_to_a_hidden_window_before_a_reset_is_placed_and_holds_nothing() {
 #[test]
 fn a_sticky_group_unrelated_to_a_never_shown_window_goes_first() {
     let mut harness = steady_harness();
-    harness.world.insert_resource(StickyGroupLedger::default());
+    harness
+        .world
+        .put_first_seat_state(StickyGroupLedger::default());
     let (tx, wiring) = wiring();
     tx.send(to_global(1, 10)).expect("送出は成功する");
     tx.send(set_sticky(&["0", "2"])).expect("送出は成功する");
@@ -287,7 +291,9 @@ fn a_sticky_group_unrelated_to_a_never_shown_window_goes_first() {
 #[test]
 fn a_sticky_group_with_a_held_window_waits_and_keeps_the_order() {
     let mut harness = steady_harness();
-    harness.world.insert_resource(StickyGroupLedger::default());
+    harness
+        .world
+        .put_first_seat_state(StickyGroupLedger::default());
     let (tx, wiring) = wiring();
     let x0 = x_of(&harness, 0).expect("本体の位置");
     tx.send(to_global(1, 10)).expect("送出は成功する");

@@ -1,3 +1,5 @@
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatStateForTest as _;
 use log_capture_kit::capture;
 use wintf::ecs::drag::WindowDragging;
 use wintf::ecs::{Point, SizeI, WindowPos};
@@ -26,7 +28,7 @@ fn place(
 }
 
 fn standard(w: &ScriptWorld) -> Vec<ScopePlacement> {
-    let basis = w.world.resource::<DefaultPlacementBasis>();
+    let basis = w.world.first_seat_state::<DefaultPlacementBasis>().unwrap();
     resolve_standard_scopes(&w.world, &w.windows, &basis.source, &basis.balloon)
         .into_iter()
         .map(|s| s.placement)
@@ -34,7 +36,7 @@ fn standard(w: &ScriptWorld) -> Vec<ScopePlacement> {
 }
 
 fn descript(w: &ScriptWorld) -> Vec<ScopePlacement> {
-    let basis = w.world.resource::<DefaultPlacementBasis>();
+    let basis = w.world.first_seat_state::<DefaultPlacementBasis>().unwrap();
     resolve_descript_scopes(&w.world, &w.windows, &basis.source, &basis.balloon)
         .into_iter()
         .map(|s| s.placement)
@@ -141,7 +143,7 @@ fn share_is_script_standard_minus_descript_standard() {
 fn share_without_default_basis_is_unresolved() {
     let mut w = script_world(&[]);
     place(&mut w, 0, Some(abs(100, 30)), None);
-    w.world.remove_resource::<DefaultPlacementBasis>();
+    w.world.take_first_seat_state::<DefaultPlacementBasis>();
 
     assert_eq!(
         script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0),
@@ -377,7 +379,7 @@ fn unknown_align_places_like_none_and_warns_once() {
 fn applies_even_when_balloon_move_is_locked() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
-    apply_script_balloon_lock(&mut w.world, 0, true);
+    apply_script_balloon_lock(&mut w.world, GhostSeatId::FIRST, 0, true);
 
     assert!(apply_script_balloon_offset(
         &mut w.world,
@@ -478,7 +480,7 @@ fn dragging_balloon_takes_the_value_without_writing_position() {
 #[test]
 fn missing_default_basis_keeps_the_value_and_warns() {
     let mut w = script_world(&[]);
-    w.world.remove_resource::<DefaultPlacementBasis>();
+    w.world.take_first_seat_state::<DefaultPlacementBasis>();
     let pos = balloon_at(&w, 0);
 
     let (applied, events) = capture(|| {
@@ -641,7 +643,7 @@ fn resettle_keeps_the_user_shift() {
 #[test]
 fn balloon_size_replacement_resolves_that_scope_at_the_given_size() {
     let w = script_world(&[]);
-    let basis = w.world.resource::<DefaultPlacementBasis>();
+    let basis = w.world.first_seat_state::<DefaultPlacementBasis>().unwrap();
 
     let got: Vec<ScopePlacement> = resolve_scopes(
         &w.world,
@@ -867,7 +869,7 @@ fn balloon_resize_without_default_basis_warns_and_does_not_move_the_balloon() {
         ScriptAlign::Left,
         true,
     );
-    w.world.remove_resource::<DefaultPlacementBasis>();
+    w.world.take_first_seat_state::<DefaultPlacementBasis>();
     let follow = follow_of(&w, 0);
     let pos = balloon_at(&w, 0);
     resize_sakura_balloon(&mut w);
@@ -902,7 +904,7 @@ fn resettle_that_cannot_resolve_drops_the_mark_and_keeps_the_provisional_positio
     );
     assert!(unsettled(&w));
     land_sakura(&mut w);
-    w.world.remove_resource::<DefaultPlacementBasis>();
+    w.world.take_first_seat_state::<DefaultPlacementBasis>();
 
     let (_, events) = capture(|| {
         resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|_| true)

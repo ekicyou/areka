@@ -14,6 +14,7 @@ use super::test_support::{
     spawn_resnap_windows,
 };
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use areka_placement::chain_finalize::{
@@ -37,23 +38,23 @@ fn resolved_lines(logs: &[String]) -> Vec<&String> {
 fn close_windows_for_restart_forgets_window_set_resources() {
     let (mut world, _gw) = resnap_world();
     finalize_chain_once_with(&settled_sizes(), &mut world);
-    world.insert_resource(ChainFinalizeStall {
+    world.put_first_seat_state(ChainFinalizeStall {
         deferrals: 599,
         reported: false,
     });
-    world.insert_resource(ChainRealignPending {
+    world.put_first_seat_state(ChainRealignPending {
         before: Vec::new(),
         script_moved: Vec::new(),
     });
     world.insert_resource(ZOrderChainPlan::default());
-    world.insert_resource(ZOrderAbsentReports::default());
+    world.put_first_seat_state(ZOrderAbsentReports::default());
     let present = |world: &World| {
         (
-            world.contains_resource::<ChainFinalized>(),
-            world.contains_resource::<ChainFinalizeStall>(),
-            world.contains_resource::<ChainRealignPending>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
+            world.first_seat_state::<ChainFinalizeStall>().is_some(),
+            world.first_seat_state::<ChainRealignPending>().is_some(),
             world.contains_resource::<ZOrderChainPlan>(),
-            world.contains_resource::<ZOrderAbsentReports>(),
+            world.first_seat_state::<ZOrderAbsentReports>().is_some(),
         )
     };
     assert_eq!(
@@ -103,7 +104,7 @@ fn next_window_set_finalizes_once_like_first_boot() {
             spawned_x,
             resolved_lines(&second).len(),
             pos_of(&world, char1).map(|p| p.x),
-            world.contains_resource::<ChainFinalized>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
         ),
         (1, Some(1205), Some(1049), 1, Some(1205), true),
         "(初回の再解決の件数, 初回の確定後の x, 次の一式の生えた x, 次の一式の再解決の件数, 次の一式の確定後の x, 確定の印)"
@@ -149,9 +150,9 @@ fn no_window_frames_after_close_are_not_counted() {
         (
             count_level(&logs, "WARN"),
             world
-                .get_resource::<ChainFinalizeStall>()
+                .first_seat_state::<ChainFinalizeStall>()
                 .map(|s| (s.deferrals, s.reported)),
-            world.contains_resource::<ChainFinalized>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
         ),
         (0, None, false),
         "(窓なしで {CHAIN_FINALIZE_STALL_FRAMES} 巡回した後の WARN の件数, \
@@ -240,7 +241,7 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
         "WARN は areka 自身の理由（scope 0 の再アンカーが未 landing）を名指しする: {diag}"
     );
     assert!(
-        !world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "停滞の間は確定させない"
     );
 }

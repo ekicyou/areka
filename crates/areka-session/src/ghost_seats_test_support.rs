@@ -28,6 +28,9 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
             });
         let (seat, entity) = GhostSeatIndex::allocate(world, names);
         world.entity_mut(entity).insert(GhostSeatOrigin::Startup);
+        if let Some(runtime) = session.as_ref().and_then(GhostSession::runtime) {
+            crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
+        }
         seat
     });
     let entity = world.resource::<GhostSeatIndex>().entity(seat);

@@ -17,6 +17,7 @@
 //! [`a_surface_swap_during_a_conversation_never_arms_the_realign`] は、**同じ駆動口**で
 //! 拡大率が動けば武装することを同じテスト本体の中で続けて主張する。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::window::SetWindowPosCommand;
 
@@ -89,7 +90,7 @@ fn boot_at_high(harness: &mut FrameHarness, source: &mut FakeReports) {
     harness.run_placement_phases(source);
     harness.run_chain_finalize(&high_sizes());
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動時の連鎖確定が駆動していない"
     );
     assert_eq!(
@@ -185,7 +186,7 @@ fn the_startup_finalized_marker_survives_the_realign() {
     harness.run_chain_realign(&low_sizes());
 
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "遷移後の解き直しが起動時の確定標識を解除した"
     );
     // 解き直しそのものは成立していること（標識が残っただけの空虚な緑にしない）。
@@ -212,7 +213,7 @@ fn one_transition_realigns_exactly_once() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_some(),
         "前提が崩れている: 拡大率の遷移で解き直しが武装していない"
     );
@@ -227,7 +228,7 @@ fn one_transition_realigns_exactly_once() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "解き直しの後も武装が残っている（次のフレームでも解き直す＝一度きりではない）"
     );
@@ -309,7 +310,7 @@ fn a_surface_swap_during_a_conversation_never_arms_the_realign() {
         assert!(
             harness
                 .world
-                .get_resource::<ChainRealignPending>()
+                .first_seat_state::<ChainRealignPending>()
                 .is_none(),
             "表情差替で解き直しが武装した（拡大率の変わらない差替は鎖を動かさない）"
         );
@@ -331,7 +332,10 @@ fn a_surface_swap_during_a_conversation_never_arms_the_realign() {
     boot_at_high(&mut fresh, &mut fresh_source);
     lower_the_scale(&mut fresh, &mut fresh_source);
     assert!(
-        fresh.world.get_resource::<ChainRealignPending>().is_some(),
+        fresh
+            .world
+            .first_seat_state::<ChainRealignPending>()
+            .is_some(),
         "陽性の対が成立していない（武装が死んでいれば上の 0 件は空虚である）"
     );
 }
@@ -404,7 +408,7 @@ fn a_pending_dpi_sync_hold_defers_the_realign_until_it_is_released() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_some(),
         "見送りで武装が解けている（次のフレームで解き直せなくなる）"
     );
@@ -471,7 +475,7 @@ fn the_stall_warning_is_emitted_once_per_arming() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "前提が崩れている: 1 度目の遷移が解決していない"
     );
@@ -479,7 +483,7 @@ fn the_stall_warning_is_emitted_once_per_arming() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_some(),
         "前提が崩れている: 2 度目の遷移で武装していない"
     );

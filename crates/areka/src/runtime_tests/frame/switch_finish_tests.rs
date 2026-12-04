@@ -6,6 +6,8 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -630,14 +632,14 @@ fn shell_finish_replaces_the_default_placement_basis() {
         },
         balloon: balloon.clone(),
     };
-    rig.world.insert_resource(old.clone());
+    rig.world.put_first_seat_state(old.clone());
     answer(&mut rig, 0, Ok(()));
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
     let new = DefaultPlacementBasis { source, balloon };
     assert_ne!(new, old, "前提: 新旧の材料は違う");
     assert_eq!(
-        rig.world.get_resource::<DefaultPlacementBasis>(),
+        rig.world.first_seat_state::<DefaultPlacementBasis>(),
         Some(&new),
         "材料は新しいシェルの値"
     );
@@ -669,11 +671,19 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
         answer(&mut rig, 0, Ok(()));
         answer(&mut rig, 1, Ok(()));
         let events = frame(&mut rig);
-        let groups = rig.world.resource::<StickyGroupLedger>().groups().to_vec();
+        let groups = rig
+            .world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .groups()
+            .to_vec();
         (groups, events)
     };
 
-    let (groups, events) = run(&|w| seed_sticky_descript(w, Some("0,1")), None);
+    let (groups, events) = run(
+        &|w| seed_sticky_descript(w, GhostSeatId::FIRST, Some("0,1")),
+        None,
+    );
     assert_eq!(
         groups,
         Vec::new(),
@@ -686,8 +696,12 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
     );
 
     let script = |w: &mut World| {
-        seed_sticky_descript(w, None);
-        assert!(apply_set_sticky(w, &["0".to_owned(), "1".to_owned()]));
+        seed_sticky_descript(w, GhostSeatId::FIRST, None);
+        assert!(apply_set_sticky(
+            w,
+            GhostSeatId::FIRST,
+            &["0".to_owned(), "1".to_owned()]
+        ));
     };
     let (groups, events) = run(&script, Some("0,1"));
     assert_eq!(
@@ -715,8 +729,8 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
     };
 
     let (mut world, _windows) = reseed_tests::booted_world(96);
-    seed_balloon_lock(&mut world, &[0].into());
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &[0].into());
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     let finish = SwapFinish::Shell {
         source: reseed_tests::new_shell(&[("kero.balloon.dontmove", "1")]),
         balloon: BalloonPlacementInputs {
@@ -732,7 +746,7 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
 
-    let ledger = rig.world.resource::<BalloonLockLedger>();
+    let ledger = rig.world.first_seat_state::<BalloonLockLedger>().unwrap();
     assert_eq!(
         (hold_reason(ledger, 0), hold_reason(ledger, 1)),
         (

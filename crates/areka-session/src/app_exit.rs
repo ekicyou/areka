@@ -21,7 +21,10 @@ use areka_placement::chain_finalize::{ChainFinalizeStall, ChainFinalized};
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::diag::DESPAWNED_SKIP_TAG;
 use areka_placement::follow::CharDragSession;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+use areka_placement::seat_windows::remove_state_from_all_seats;
+use areka_placement::spawn::{
+    BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
+};
 use areka_placement::sticky_group_ledger::StickyGroupLedger;
 use areka_runtime::frame::ZOrderAbsentReports;
 
@@ -169,11 +172,11 @@ impl WindowsClosed {
 ///
 /// # 窓の一式に属する資源を外す
 ///
-/// 次の窓の一式が初回の起動と同じ手順で整うよう、窓の一式ごとに立つ World の資源を窓と一緒に
-/// 外す。窓の一式に属する資源の洗い出しは次のとおり。
+/// 次の窓の一式が初回の起動と同じ手順で整うよう、窓の一式ごとに立つ状態（席の entity の Component と
+/// World の資源）を窓と一緒に外す。窓の一式に属する状態の洗い出しは次のとおり。
 ///
-/// 外すもの（窓の一式に属する）:
-/// - 席の entity の [`GhostWindows`](areka_placement::spawn::GhostWindows): 窓の束。消した窓の `Entity` を装着の相のゲートに見せない。
+/// 外すもの（窓の一式に属する・`ZOrderChainPlan` と `CharDragSession` のほかは席の entity から）:
+/// - [`GhostWindows`](areka_placement::spawn::GhostWindows): 窓の束。消した窓の `Entity` を装着の相のゲートに見せない。
 /// - `ChainFinalized`（初期配置の確定の印）: 残すと次の一式で確定（連鎖の解き直し）が一度も
 ///   走らず、2 人目のキャラが初回の位置へ寄らない（実機の欠陥）。
 /// - `ChainFinalizeStall`（確定の見送りの回数）: 残すと前の一式の見送りを引き継ぎ、次の一式の
@@ -200,15 +203,17 @@ impl WindowsClosed {
 /// - 環境変数の読み取りの控え（`OnceLock`）と系の `Local`: 窓の一式に依らない。
 pub fn close_windows_for_restart(world: &mut World) -> WindowsClosed {
     let closed = despawn_app_windows(world);
-    areka_placement::seat_windows::remove_all_seat_windows(world);
-    world.remove_resource::<ChainFinalized>();
-    world.remove_resource::<ChainFinalizeStall>();
-    world.remove_resource::<ChainRealignPending>();
+    remove_state_from_all_seats::<(
+        GhostWindows,
+        ChainFinalized,
+        ChainFinalizeStall,
+        ChainRealignPending,
+        ZOrderAbsentReports,
+        StickyGroupLedger,
+        BalloonLockLedger,
+    )>(world);
     world.remove_resource::<ZOrderChainPlan>();
-    world.remove_resource::<ZOrderAbsentReports>();
-    world.remove_resource::<StickyGroupLedger>();
     world.remove_resource::<CharDragSession>();
-    world.remove_resource::<BalloonLockLedger>();
     tracing::info!(
         event = "windows_closed_for_restart",
         closed,

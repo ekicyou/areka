@@ -5,7 +5,7 @@
 //! [`super::boot_ghost`]）で起こす。シェルを決めるのは準備の 1 回だけで、その値が
 //! 解決の 4 か所（配置の情報源・資産・実行系のマウント・`OnBoot` の Ref0）に届くことを判定する。
 //! 資産のシェルは、シェル読み込みの権威が資産の組み立てで 1 回だけ残す `info!`（`shell_dir`）で、
-//! 採寸のシェルは準備が置いたシェルの選択（[`BootShellChoice`]）で見る（採寸は記録を出さない入口を
+//! 採寸のシェルは準備が置いたシェルの選択（[`BootShellChoices`]）で見る（採寸は記録を出さない入口を
 //! 通る）。後半は起動と切り替えの通しで、読み込みの記録の行の
 //! 数を固定する。
 
@@ -21,7 +21,7 @@ use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_s
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::{BootShellChoice, prepare_ghost_windows};
+use super::{BootShellChoices, prepare_ghost_windows};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch::SwitchInFlight;
@@ -123,8 +123,9 @@ fn mounted_shell(rig: &SwitchRig) -> Option<PathBuf> {
 /// 準備の直後に読む。
 fn measuring_shell(rig: &SwitchRig) -> Option<(PathBuf, Option<String>)> {
     rig.world
-        .get_resource::<BootShellChoice>()
-        .map(|c| (c.ghost_root.clone(), c.shell.clone()))
+        .get_resource::<BootShellChoices>()
+        .and_then(|c| c.0.iter().next())
+        .map(|(root, shell)| (root.clone(), shell.clone()))
 }
 
 /// 読み込みの記録の行の数（宛先と文言は `areka_emo_present` が出すとおり）。scope ごとの欄は

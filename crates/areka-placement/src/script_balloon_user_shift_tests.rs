@@ -1,5 +1,6 @@
 //! 利用者のずらしを台本の値の上に重ねること（命令の前のドラッグ・向きを変えたとき・記憶から戻したずらし）と記憶への書き込み。
 
+use crate::seat_windows::SeatStateForTest as _;
 use std::collections::HashMap;
 
 use areka_sylphya::{Axis, PersistKey};
@@ -44,7 +45,7 @@ fn follow(w: &ScriptWorld) -> PointPx {
 }
 
 fn standard_offset(w: &ScriptWorld) -> PointPx {
-    let basis = w.world.resource::<DefaultPlacementBasis>();
+    let basis = w.world.first_seat_state::<DefaultPlacementBasis>().unwrap();
     resolve_standard_scopes(&w.world, &w.windows, &basis.source, &basis.balloon)
         .into_iter()
         .find(|s| s.placement.scope == 0)
@@ -243,7 +244,7 @@ fn release_with_unresolved_share_skips_persisting_and_warns() {
         abs(100, 30),
         true,
     );
-    w.world.remove_resource::<DefaultPlacementBasis>();
+    w.world.take_first_seat_state::<DefaultPlacementBasis>();
     let rel = add(follow(&w), SHIFT);
 
     let events = release_at(&mut w, rel);

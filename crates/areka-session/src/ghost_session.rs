@@ -5,6 +5,7 @@
 //! 戻るので、登録を先に 1 度だけ済ませ、状態は後から入れ替えても系は新しい状態を見る。
 //! 各結線（`wire_*`）は状態の挿入だけを行い、系を登録しない。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -104,24 +105,25 @@ pub struct StartupDescriptValues {
     pub default_surfaces: areka_placement::DefaultSurfaces,
 }
 
-/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル。起こす処理の 2 つの入口
-/// （[`boot_ghost`]・[`boot_ghost_strict`]）が取り出して起動の結線（結線ありの腕と LogSink の
-/// 倒れ先の両方）へ渡す。`RuntimeInputs`・[`StartupDescriptValues`]・`GhostBootOptions` に
-/// 欄を足さずに運ぶための置き場。
-#[derive(bevy_ecs::prelude::Resource)]
-pub(crate) struct BootShellChoice {
-    /// 決めたゴーストの根（起こすゴーストと違えば使わない）。
-    pub ghost_root: PathBuf,
-    /// 起動のシェルのフォルダ名（`None` は既定のシェル）。
-    pub shell: Option<String>,
-}
+/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル（ゴーストの根 → シェルのフォルダ名・
+/// `None` は既定のシェル）。起こす処理の 2 つの入口（[`boot_ghost`]・[`boot_ghost_strict`]）が
+/// 取り出して起動の結線（結線ありの腕と LogSink の倒れ先の両方）へ渡す。`RuntimeInputs`・
+/// [`StartupDescriptValues`]・`GhostBootOptions` に欄を足さずに運ぶための置き場。
+///
+/// 準備は席を据える前に走るので席の entity には置けず、ゴーストの根で引く（同じゴーストの
+/// フォルダの席は 1 つまで）。
+#[derive(bevy_ecs::prelude::Resource, Default)]
+pub(crate) struct BootShellChoices(pub BTreeMap<PathBuf, Option<String>>);
 
-/// 起こすゴーストのシェル: 配置の準備が置いた値を取り出す。無いか根が違えば（準備を経ない
-/// 起動・別のゴーストの残り）ここで決める。
+/// 起こすゴーストのシェル: 配置の準備がそのゴーストの根に置いた値を取り出す。無ければ
+/// （準備を経ない起動）ここで決める。
 fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
-    match world.remove_resource::<BootShellChoice>() {
-        Some(choice) if choice.ghost_root == ghost_root => choice.shell,
-        _ => crate::boot_resolve::decide_boot_shell(ghost_root),
+    match world
+        .get_resource_mut::<BootShellChoices>()
+        .and_then(|mut choices| choices.0.remove(ghost_root))
+    {
+        Some(shell) => shell,
+        None => crate::boot_resolve::decide_boot_shell(ghost_root),
     }
 }
 
@@ -173,10 +175,10 @@ pub fn prepare_ghost_windows(
         &cfg.balloon_root,
         shell.as_deref(),
     )?;
-    world.insert_resource(BootShellChoice {
-        ghost_root: cfg.ghost_root.clone(),
-        shell,
-    });
+    world
+        .get_resource_or_init::<BootShellChoices>()
+        .0
+        .insert(cfg.ghost_root.clone(), shell);
     // モニタ 2 源: 起動時の実モニタから忠実転写した作業領域源とモニタ別拡大率表（物理 px・Send な
     // 純粋データ）。bottom 吸着ドラッグと拡大率の相が消費する。セッション内固定ではなく、毎フレーム
     // 先頭の同期段（`areka_runtime::frame::work_area_sync`）が実行時のモニタ表から作り直す
@@ -236,18 +238,17 @@ pub fn prepare_ghost_windows(
         world.insert_resource(sources.dpi_table);
         let windows =
             areka_placement::spawn::spawn_ghost_windows(world, seat, &placements, &titles);
-        // 寄せた起動の印は窓の一式ごとに上書きで据える（切り替えで古い値を残さない）。
-        world.insert_resource(areka_placement::persist::RestoredPositionsClamped(
-            restored_clamped,
-        ));
-        world.insert_resource(default_basis);
+        // 寄せた起動の印と標準の位置の材料は窓の一式ごとに席の entity へ上書きで据える（切り替えで古い値を残さない）。
+        let clamped = areka_placement::persist::RestoredPositionsClamped(restored_clamped);
+        areka_placement::seat_windows::put_seat_state(world, seat, (clamped, default_basis));
         // 窓の組の帳簿も窓の束と一緒に据える（窓が在るので据えた後に書き手が付け直す）。
         areka_placement::sticky_group_ledger::seed_sticky_descript(
             world,
+            seat,
             sticky_window_raw.as_deref(),
         );
         // 動かせない指定の帳簿も窓を作った後に据える（据える前に作った窓へ書き手が届く）。
-        areka_placement::balloon_lock::seed_balloon_lock(world, &balloon_dontmove);
+        areka_placement::balloon_lock::seed_balloon_lock(world, seat, &balloon_dontmove);
         // 記憶から戻したスコープは既定配置ではない。台帳の既定位置を外し覚えた印を据える——起動の
         // 並べ直しは今の位置でなく印で決める（left/right は今の幅で隣り合わせ、none・印なし・組の窓・
         // 台本の印は動かさない）。既定位置を残すと利用者のドラッグ位置が隣接位置へ引き戻される。spawn が

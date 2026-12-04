@@ -1,4 +1,5 @@
 use crate::follow::OffsetBase;
+use crate::seat::GhostSeatId;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Point;
 use wintf::ecs::drag::{DragConfig, DraggingState};
@@ -343,6 +344,7 @@ fn on_char_drag_balloon_follows_policy_applied_position() {
 fn on_char_drag_with_unknown_origin_moves_nothing_and_logs_once() {
     let mut world = World::new();
     world.insert_resource(single_monitor_snapshot());
+    crate::test_support::ensure_first_seat(&mut world);
     let spawn = |world: &mut World, scope: usize, raw: usize, x: i32| {
         let balloon = world
             .spawn((fake_handle(raw + 1), window_pos_at(x - 400, 381)))
@@ -367,8 +369,12 @@ fn on_char_drag_with_unknown_origin_moves_nothing_and_logs_once() {
     };
     let (window, balloon) = spawn(&mut world, 0, 0x1000, 1207);
     let (partner, _) = spawn(&mut world, 1, 0x1010, 600);
-    seed_sticky_descript(&mut world, None);
-    assert!(apply_set_sticky(&mut world, &["0".into(), "1".into()]));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
+    assert!(apply_set_sticky(
+        &mut world,
+        GhostSeatId::FIRST,
+        &["0".into(), "1".into()]
+    ));
     begin_char_drag(&mut world, window);
     let start = (1400, 600);
     world.entity_mut(window).insert(DraggingState {

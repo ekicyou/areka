@@ -131,6 +131,9 @@ pub fn seat_session(
     world
         .entity_mut(entity)
         .insert((origin, GhostSeatCurrent(current)));
+    if let Some(runtime) = session.runtime() {
+        crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
+    }
     put_session(world, seat, session);
     seat
 }

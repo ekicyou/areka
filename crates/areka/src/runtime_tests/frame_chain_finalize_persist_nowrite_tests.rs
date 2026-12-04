@@ -8,6 +8,7 @@
 use super::chain_finalize_persist_test_support::MinimalGhost;
 use super::test_support::{PerTargetSizes, pos_of, s2_monitors_with_work_area, size_of};
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::frame::persist_test_support::{
     PREP_SIZES, PersistStore, SHOWN_SIZES, WORK_AREA, boot_remembered, persist_world,
     prep_placements, shown_sizes, spawn_shown, work_area_snapshot,
@@ -82,7 +83,7 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     let gw = spawn_shown(&mut world, &placements, &shown);
     finalize_chain_once_with(&shown, &mut world);
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終える"
     );
     let offset_key = PersistKey::BalloonOffset {
@@ -154,7 +155,7 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     let (gw2, _) = boot_from_memory(&mut world, &ghost);
     finalize_chain_once_with(&shown, &mut world);
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 作り直した窓を並べ終える"
     );
     assert_eq!(
@@ -225,7 +226,7 @@ fn offscreen_saved_position_survives_finalize_while_shown_pulled_in() {
     finalize_chain_once_with(&shown_sizes(), &mut world);
 
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終える"
     );
     assert_eq!(

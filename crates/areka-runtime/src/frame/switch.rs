@@ -48,7 +48,7 @@ use areka_placement::reseed::{
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::only_seat;
-use areka_placement::seat_windows::seat_windows;
+use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::replace_sticky_descript;
@@ -596,16 +596,15 @@ fn finish_shell(
         let wp = (model.windowposition(), model.windowposition_raw().clone());
         balloon.windowpositions.insert(scope as usize, wp);
     }
-    match only_seat(world)
-        .and_then(|seat| seat_windows(world, seat))
-        .cloned()
-    {
-        Some(windows) => {
+    let seat = only_seat(world);
+    match seat.and_then(|seat| Some((seat, seat_windows(world, seat)?.clone()))) {
+        Some((seat, windows)) => {
             apply_shell_descript(world, &windows, source, &balloon, restored);
             // 動かせない指定は descript の段だけを新しいシェルの値へ取り替える（台本の lock は保つ）。
             let scopes: Vec<usize> = windows.scopes().collect();
             replace_balloon_lock_descript(
                 world,
+                seat,
                 &read_balloon_dontmove(&source.ghost_kv, &source.shell_kv, &scopes),
             );
             // 揃え方が変わっても窓寸が同じだと後段の再スナップは置き直さないので、ここで新しい
@@ -624,11 +623,11 @@ fn finish_shell(
     let placement_cfg = build_placement_config(&source.ghost_kv, &source.shell_kv);
     wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
     // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。
-    replace_sticky_descript(world, placement_cfg.sticky_window_raw.as_deref());
-    world.insert_resource(DefaultPlacementBasis {
-        source: source.clone(),
-        balloon,
-    });
+    if let Some(seat) = seat {
+        replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
+        let source = source.clone();
+        put_seat_state(world, seat, DefaultPlacementBasis { source, balloon });
+    }
     if !(hooks.set_shell_dir)(world, target.dir.clone()) {
         warn!(
             event = "skin_shell_dir_not_set",
@@ -662,7 +661,8 @@ fn finish_balloon(
 ) {
     // 面の書き手は windowposition が前と同じだと解き直さないので、作者の DPI が替わったら材料の
     // windowposition を空けて、下の書き手に全 scope を新しい換算で解き直させる。
-    if let Some(mut basis) = world.get_resource_mut::<DefaultPlacementBasis>()
+    if let Some(mut basis) =
+        only_seat(world).and_then(|seat| seat_state_mut::<DefaultPlacementBasis>(world, seat))
         && basis.balloon.author_dpi != author_dpi
     {
         info!(

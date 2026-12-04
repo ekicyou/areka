@@ -42,7 +42,10 @@ pub(crate) fn rewire_runtime_consumers(
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。
     areka_input::choice_drain::wire_choice_drain(world, runtime.dispatcher().clone());
     // 窓の矩形の読み手を新しい実行系へ登録する。
-    super::ghost_session_scope_rect::wire(world, seat, runtime);
+    // 席を据える前の起動は、席を据えるとき（`seat_session`）に結ぶ。
+    if let Some(seat) = seat {
+        super::ghost_session_scope_rect::wire(world, seat, runtime);
+    }
     // 倍率と DPI の読み手を毎フレームの配線の表で登録する。
     let table = world
         .get_non_send::<RuntimeWiring>()

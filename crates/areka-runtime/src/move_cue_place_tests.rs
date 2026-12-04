@@ -4,6 +4,7 @@
 // `MonitorSnapshot` を置いた headless World で `apply_move_directive` を駆動する。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use windows::Win32::Foundation::RECT;
@@ -534,9 +535,10 @@ fn absolute_move_with_shift_moves_the_partner_by_the_final_amount() {
     let (mut world, gw) = world_with(Anchor::Free);
     let target = gw.char_window(1).unwrap();
     let partner = gw.char_window(0).unwrap();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
     assert!(apply_char_shift(

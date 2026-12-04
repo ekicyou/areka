@@ -225,9 +225,9 @@ pub fn apply_move_directive(
         y: to.y.saturating_sub(target_rect.top),
     };
     if directive.ignore_sticky_window {
-        log_sticky_ignored(world, scope);
+        log_sticky_ignored(world, seat, scope);
     } else {
-        follow_sticky_move(world, scope, delta);
+        follow_sticky_move(world, seat, scope, delta);
     }
     true
 }

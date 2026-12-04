@@ -55,7 +55,7 @@ use super::follow::Anchored;
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::{Anchor, PointPx};
 use super::seat::GhostSeatId;
-use super::seat_windows::seat_windows;
+use super::seat_windows::{seat_state, seat_windows};
 use super::sticky_group_ledger::StickyGroupLedger;
 
 /// 1 スコープの鎖の見方（規則の入力）。
@@ -116,9 +116,12 @@ impl ChainRule {
     /// World から組む。descript の揃え方と `defaultx` は並べ直しの材料（[`DefaultPlacementBasis`]）
     /// から、今の揃え方は `windows`（スコープ, キャラ窓）の [`Anchored`] から読む。材料が無ければ
     /// 全スコープを下端・`defaultx` 無しと見る（[`ChainRule::has_basis`] が偽。記録は呼び手が残す）。
-    pub(crate) fn of(world: &World, windows: impl IntoIterator<Item = (usize, Entity)>) -> Self {
-        let config = world
-            .get_resource::<DefaultPlacementBasis>()
+    pub(crate) fn of(
+        world: &World,
+        seat: GhostSeatId,
+        windows: impl IntoIterator<Item = (usize, Entity)>,
+    ) -> Self {
+        let config = seat_state::<DefaultPlacementBasis>(world, seat)
             .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv));
         let fallback = ScopeConfig::default();
         let scopes = windows
@@ -145,6 +148,7 @@ impl ChainRule {
         let windows = seat_windows(world, seat);
         Self::of(
             world,
+            seat,
             windows
                 .into_iter()
                 .flat_map(|gw| gw.scopes().filter_map(|s| Some((s, gw.char_window(s)?)))),
@@ -264,6 +268,7 @@ pub fn boot_chain(
 ) -> BootChain {
     let rule = ChainRule::of(
         world,
+        seat,
         targets.iter().map(|&(scope, window, _)| (scope, window)),
     );
     if !rule.has_basis() {
@@ -271,7 +276,7 @@ pub fn boot_chain(
             "chain_finalize: 配置の材料（DefaultPlacementBasis）が無いので、記憶に位置の無いスコープを下端の揃え方・defaultx 0 として解く"
         );
     }
-    let ledger = world.get_resource::<StickyGroupLedger>();
+    let ledger = seat_state::<StickyGroupLedger>(world, seat);
     let ghost_windows = seat_windows(world, seat);
     let mut chain = BootChain::default();
     let mut skipped = false;

@@ -16,6 +16,8 @@
 //! 読まないことも同時に押さえる。3 体が要る「控えに無い窓」は窓の一式を 3 スコープで組む。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::{Point, WindowPos};
@@ -174,7 +176,7 @@ fn assert_scope1_kept(harness: &mut FrameHarness, what: &str) {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "前提が崩れている: 解決が走っていない（{what}）"
     );
@@ -227,7 +229,7 @@ fn a_pair_overlapped_before_the_change_is_not_moved() {
 fn a_window_in_a_sticky_group_is_not_moved() {
     let (mut harness, mut source) = booted();
     lower_the_scale(&mut harness, &mut source);
-    seed_sticky_descript(&mut harness.world, Some("0,1"));
+    seed_sticky_descript(&mut harness.world, GhostSeatId::FIRST, Some("0,1"));
     assert_scope1_kept(&mut harness, "組の窓");
     assert_eq!(gap(&harness), GAP_WITHOUT_REALIGN, "組の窓の隙間が変わった");
 }
@@ -259,7 +261,7 @@ fn a_window_moved_by_script_after_arming_is_not_moved() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_some(),
         "前提が崩れている: 武装していない"
     );
@@ -384,7 +386,7 @@ fn the_pasta_shape_is_not_laid_side_by_side() {
     for sticky in [true, false] {
         let (mut harness, mut source) = booted();
         if sticky {
-            seed_sticky_descript(&mut harness.world, Some("0,1"));
+            seed_sticky_descript(&mut harness.world, GhostSeatId::FIRST, Some("0,1"));
         }
         let top_left = pos_of(&harness.world, harness.char_window(0)).expect("位置がある");
         let char1 = harness.char_window(1);

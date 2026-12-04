@@ -2,6 +2,7 @@
 //! 檻の寸の定数・拡大率の変化と鎖の詰め直しの駆動・3 体の鎖の窓の一式）。`frame_test_support.rs` は 1,000 行の上限に近いので
 //! 兄弟のファイルに置く。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::entity::Entity;
@@ -65,7 +66,7 @@ pub fn wiring_with(
 /// 起動の確定が済んだ定常のハーネス（連鎖の確定は一度きりで、このフレームでは何もしない）。
 pub fn steady_harness() -> FrameHarness {
     let mut harness = FrameHarness::new();
-    harness.world.insert_resource(ChainFinalized);
+    harness.world.put_first_seat_state(ChainFinalized);
     harness.advance_frame();
     harness
 }
@@ -130,7 +131,7 @@ pub fn boot_remembered_at(
     harness.run_placement_phases(source);
     harness.run_chain_finalize(&sizes(s0, s1));
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動の並べ直しが駆動していない"
     );
     assert_eq!(
@@ -273,7 +274,7 @@ pub fn chain3_world() -> (World, GhostWindows) {
         &GhostTitles::from_scope_titles((0..3).map(|scope| (scope, format!("s{scope}")))),
     );
     give_fake_handles(&mut world, &gw);
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     (world, gw)
 }
 
