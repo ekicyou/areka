@@ -74,3 +74,14 @@ pub use dola::time::{TimeDelta, TimePoint, TimeSpan};
 /// （[`CueCommand::command_carrier`]）へ載せる。名前が合わない消費者
 /// （ghost・seriko）は既存の `\!` の規約どおり無視する。
 pub const FONT_TAG_CARRIER: &str = "\\f";
+
+// ── `\p[n]`（n≧2）の名指しの運搬名 ──
+
+/// スコープ 2 以降の名指し `\p[n]` を運ぶ `CueCommand::Custom` のコマンド名（対象のスコープは `actor`）。
+///
+/// `\f` と同じ再生時間 0 の汎用キャリアで、引数は空か [`SURFACE_FOLLOWS_MARK`] 1 つ。
+pub const SCOPE_TAG_CARRIER: &str = "\\p";
+
+/// 名指しのキャリアの引数の印: 時間を使う命令や次のスコープの切り替えより前に、そのスコープへの
+/// シェルの面の指令が続く。
+pub const SURFACE_FOLLOWS_MARK: &str = "surface";

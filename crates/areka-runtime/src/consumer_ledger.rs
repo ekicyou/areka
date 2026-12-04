@@ -341,6 +341,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("enter", Some("nouserbreakmode"), UserBreakSink),
         ("leave", Some("nouserbreakmode"), UserBreakSink),
         (areka_sakura::contract::FONT_TAG_CARRIER, None, TextLayer),
+        (areka_sakura::contract::SCOPE_TAG_CARRIER, None, Seriko),
         ("change", Some("ghost"), ChangeSink),
         ("change", Some("shell"), SwitchSink),
         ("change", Some("balloon"), SwitchSink),

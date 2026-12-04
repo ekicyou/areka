@@ -6,7 +6,7 @@
 use super::{ConsumerLedger, LedgerKey};
 use areka_ghost::prop_sink::PROP_SET_CUE_NAME;
 use areka_parsers::sakura::{JUMP_TAG_CARRIER, MARKER_COMMAND, RAISE_TAG_CARRIER};
-use areka_sakura::contract::FONT_TAG_CARRIER;
+use areka_sakura::contract::{FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK};
 use dola::DynamicValue;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use std::collections::BTreeSet;
@@ -47,6 +47,8 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("leave", Some("nouserbreakmode"), vec!["nouserbreakmode"]),
         // areka-emo-text の actor_choice_contract_tests.rs
         (FONT_TAG_CARRIER, None, vec!["height", "40"]),
+        // areka-sakura の compile_scope_tests.rs
+        (SCOPE_TAG_CARRIER, None, vec![SURFACE_FOLLOWS_MARK]),
         // change_cue_tests.rs／switch_cue_tests.rs
         ("change", Some("ghost"), vec!["ghost", "B"]),
         ("change", Some("shell"), vec!["shell", "S"]),
