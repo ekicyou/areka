@@ -757,3 +757,6 @@ fn text_for_a_pending_scope_waits_without_a_warn_and_a_failed_build_forgets_it()
         "作成待ちの印も消え、未解決は warn に戻る"
     );
 }
+
+#[path = "scope_remove_tests.rs"]
+mod remove;

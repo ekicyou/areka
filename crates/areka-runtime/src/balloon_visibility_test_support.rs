@@ -240,3 +240,8 @@ impl Frame {
 pub(super) fn earlier(t: TimePoint, by: TimeSpan) -> TimePoint {
     t - by
 }
+
+/// 覚えを持つスコープ（昇順）。
+pub fn known_scopes(state: &BalloonVisibilityState) -> Vec<u32> {
+    state.per_scope.keys().copied().collect()
+}

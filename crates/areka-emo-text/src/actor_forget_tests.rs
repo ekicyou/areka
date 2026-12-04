@@ -126,6 +126,38 @@ fn forgetting_after_the_slot_is_gone_leaves_no_painter_and_no_warn() {
 }
 
 #[test]
+fn a_painter_retired_before_the_slot_went_is_dropped_without_a_warn_on_the_next_present() {
+    let (mut world, window, slot) = com_world();
+    let actor = ActorKey::from("2");
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.apply_cue(&cue("2", ms(0), CueCommand::Text("アヒル".into())));
+    let image = (120u32, 60u32);
+    rt.register_actor(
+        actor.clone(),
+        TextSlotBinding::new(slot, window, 1.0, image, image),
+        ResolvedBalloonText::resolve(&geo_model(), image),
+    );
+    present_frame(&mut rt, &mut world, at_ms(0)).expect("装着");
+    let place = rt
+        .surfaces
+        .keys()
+        .find(|k| k.actor == actor)
+        .cloned()
+        .expect("描き手の場所");
+    let render = rt.surfaces.remove(&place).expect("描き手");
+    rt.retired_renders.push(render);
+
+    assert!(world.despawn(slot), "同じフレームに表示対象を外した");
+    rt.forget_actor(&mut world, &actor);
+    let warns = warns_of(|| {
+        present_frame(&mut rt, &mut world, at_ms(100)).expect("提示");
+    });
+
+    assert_eq!(warns, 0, "差し込み口の消えた退役の描き手は外さずに捨てる");
+    assert!(rt.retired_renders.is_empty());
+}
+
+#[test]
 fn registering_the_actor_removes_its_expect_mark() {
     let (_world, window, slot) = com_world();
     let actor = ActorKey::from("2");

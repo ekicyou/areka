@@ -462,6 +462,11 @@ impl BalloonVisibilityState {
         }
     }
 
+    /// 窓を外したスコープの覚えをまるごと消す（次に同じ番号の窓ができたら初めからやり直す）。
+    pub(crate) fn remove_scope(&mut self, scope: u32) {
+        self.per_scope.remove(&scope);
+    }
+
     /// いまバルーンに出ている台詞のトークの番号（読み口・利用者の中断が kanade へ運ぶ）。
     /// 会話開始の合図が番号を持たなければ `None`。
     pub(crate) fn talk_id(&self) -> Option<TalkId> {

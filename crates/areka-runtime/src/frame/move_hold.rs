@@ -101,10 +101,24 @@ impl Groups<'_> {
 
 /// 預かった位置の指令と、届いたときのトークの終わりの通し番号。
 pub(super) struct HeldCue {
-    cue: PositionCue,
+    pub(super) cue: PositionCue,
     talk_ends: u64,
     /// 並べ直しの `reset_window_pos_held` を残したか（待つ間に 1 度だけ残す）。
     held_logged: bool,
+}
+
+/// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
+pub(super) fn forget_scope_cues(held: &mut VecDeque<HeldCue>, scope: u32) -> usize {
+    let before = held.len();
+    held.retain(|h| match &h.cue {
+        PositionCue::Move(d) => d.scope != scope,
+        PositionCue::SetAlignment { scope: s, .. }
+        | PositionCue::BalloonMoveLock { scope: s, .. }
+        | PositionCue::SetBalloonOffset { scope: s, .. }
+        | PositionCue::SetBalloonAlign { scope: s, .. } => *s != scope,
+        _ => true,
+    });
+    before - held.len()
 }
 
 /// `\![set,sticky-window,…]` が組にする窓（読めない並びは何も組まないので空）。

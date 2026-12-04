@@ -14,10 +14,11 @@ use areka_placement::spawn::ScopeOrigin;
 use areka_placement::{AuthorDpi, DefaultSurfaces, primary_monitor};
 use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
-use tracing::{debug, error, warn};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::window::monitor::Monitor;
 
 use super::attach::{AttachPool, PlannedAttach, attach_scope};
+use super::move_hold::forget_scope_cues;
 use super::{AuthorDpis, RuntimeWiring, balloon_face, balloon_target, shell_target};
 use crate::scope_build::{
     ScopeBuildError, ScopeBuildRequest, ScopeBuilder, ScopeBuilt, ShellWorldSource,
@@ -106,6 +107,53 @@ impl RuntimeWiring {
     pub fn install_scope_adds(&mut self, rx: Receiver<ScopeNamed>, sources: ScopeSources) {
         self.scope_adds.rx = rx;
         self.scope_adds.sources = Some(sources);
+    }
+
+    /// 動いている席から 1 スコープを外す: 表示対象 2 つを外し、文字の層に忘れさせ、席の欄と位置の
+    /// 預かりからそのスコープを消し、窓を片付けて窓の増減の hook を呼ぶ。`reason` は記録に残す理由。
+    pub fn remove_scope(
+        &mut self,
+        seat: GhostSeatId,
+        world: &mut World,
+        scope: u32,
+        reason: &'static str,
+    ) {
+        for target in [shell_target(scope), balloon_target(scope)] {
+            if self.presenter.target_visible(target).is_some() {
+                let _ = self.presenter.detach_target(world, target);
+            }
+        }
+        let actor = ActorKey::from(scope.to_string());
+        self.runtime.borrow_mut().forget_actor(world, &actor);
+        self.balloon_models.remove(&scope);
+        self.balloon_definitions.remove(&scope);
+        self.balloon_faces.remove(&scope);
+        self.unconnected_text.remove(&scope);
+        self.text_scale_warned.remove(&scope);
+        self.balloon_visibility.remove_scope(scope);
+        self.balloon_status.forget_scope(scope);
+        self.scope_scale.forget(scope);
+        let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
+        let adds = &mut self.scope_adds;
+        let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len());
+        adds.failed.remove(&scope);
+        adds.box_markers.remove(&actor);
+
+        let removed = remove_scope_windows(world, seat, scope as usize);
+        if removed {
+            (SessionHooks::of(world).scope_windows_changed)(world, seat);
+        }
+        info!(
+            event = "scope_removed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            reason,
+            removed,
+            dropped_moves,
+            dropped_held,
+            "スコープを外した"
+        );
     }
 
     /// 組み立ての口を差し替える（テストが手元で作った結果を返すのに使う）。

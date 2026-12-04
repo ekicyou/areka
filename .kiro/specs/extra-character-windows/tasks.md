@@ -147,7 +147,7 @@
   - _Dispatch: judgment — 作成待ちと預かりの順の保証を新しく組む_
   - _Requirements: 1.7, 2.2, 2.7, 2.8, 5.6, 5.7, 6.1, 6.2, 6.4, 9.4_
 
-- [ ] 5.5 動いている席から 1 スコープを外す口を作る
+- [x] 5.5 動いている席から 1 スコープを外す口を作る
   - 表示対象 2 つを外す → 文字の層に忘れさせる → 席の欄（バルーンの模型・定義・面・未接続の文字・倍率の警告の覚え・バルーンの可視性の覚え）と、位置の預かりの列からそのスコープを外す → 窓を片付ける → 窓の増減の hook を呼ぶ。外したときは info（`scope_removed`）を残す
   - 入力の側の覚え（バルーンのホバー・マウスの間引き・キャラクターのカーソル）は入力のクレートにあって実行系から触れないので、窓の増減の hook の中身（6.5）が掃除する
   - 完了の姿: 外した後に、上の一覧の実行系の欄を名前で 1 つずつ確かめて残りが無い・表示対象と文字の層にも残らない・2 つの席で片方の足し外しがもう片方の窓を変えない、のテストが緑
@@ -282,3 +282,4 @@
 - 5.2: `scope_build::{ShellWorldSource, ScopeBuildRequest, ScopeBuilt, ScopeBuilder, production_scope_builder, spawn_scope_build}`。`ShellAssets.shell_source` は本番では常に Some だが、`frame/attach.rs` が今は捨てている（`shell_source: _`）。5.4 で席に持たせる。倍率は配置の `measure_scaling(primary_dpi, AuthorDpi)` が唯一の決め所（起動・名指しの足す口・背景の組み立てが共有）。
 - 5.3: 1 スコープの装着は `frame/attach.rs` の非公開 `attach_scope(wiring, seat, world, &ghost_windows, item, &mut AttachPool)`。5.4 は要素 1 つの `AttachPool` と `PlannedAttach { shell_index: 0, balloon_index: Some(0) }` で同じ関数を呼べる（必要なら pub(crate) に上げる）。
 - 5.4: 名指しの相は `frame/scope_add.rs`（`ScopeAdds`・`ensure_scope`・`route`・`run_scope_add_phase`）。前倒しで入れた結線: 表示の指令の取り出しを `route` に通した（5.6 は「自分の線の後に名指しの線を取り出す」順と文字の相・切れ目の檻が残る）、`wire_runtime` が名指しの線と材料を据え `CueSinkSources.scope_tx` を持つ（6.4 の材料の受け渡しは済み・`runtime_boot` は今 `scope_tx: _` で捨て、受け口の登録は 6.5）。`scope_added` の info は配置の `add_scope_windows` が `origin=Named` 付きで 1 件残す（実行系では重ねない）。装着の失敗で窓を片付ける枝には檻が無い。
+- 5.5: 外す口は `RuntimeWiring::remove_scope(..., reason)`（info `scope_removed` は実行系だけが理由つきで残し、配置の `remove_scope_windows` は debug）。設計の一覧のほか `scope_scale` と `balloon_status` のスコープ別の覚えも消す。`balloon_status.last_sent` はわざと残す（次の報告で縮んだ集まりを送るため）。2.2 の注記の退役した描き手は `forget_actor` で手当て済み。入力の側の覚えは 6.5 の hook の中身。

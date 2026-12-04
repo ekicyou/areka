@@ -3,7 +3,7 @@
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::monitor::Monitor;
 
@@ -244,13 +244,7 @@ pub fn remove_scope_windows(world: &mut World, seat: GhostSeatId, scope: usize) 
     if let Some(mut ledger) = seat_state_mut::<BalloonLockLedger>(world, seat) {
         ledger.forget_scope(scope as u32);
     }
-    info!(
-        event = "scope_removed",
-        seat = %seat,
-        ghost = seat_ghost_name(world, seat),
-        scope,
-        "スコープの窓を片付けた"
-    );
+    debug!(seat = %seat, scope, "スコープの窓を片付けた");
     true
 }
 

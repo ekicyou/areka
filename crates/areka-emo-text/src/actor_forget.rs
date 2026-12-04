@@ -4,7 +4,7 @@ use areka_sakura::contract::ActorKey;
 use bevy_ecs::world::World;
 use tracing::debug;
 
-use super::TextLayerRuntime;
+use super::{ActorRender, TextLayerRuntime};
 
 impl TextLayerRuntime {
     /// 窓を作っている途中の actor に印を置く（装着先の未解決を warn でなく debug で記録する）。
@@ -19,19 +19,17 @@ impl TextLayerRuntime {
         let mine = |key: &crate::place::PlaceKey| key.actor == *actor;
         let renders: Vec<_> = self.surfaces.keys().filter(|k| mine(k)).cloned().collect();
         for key in &renders {
-            let Some(render) = self.surfaces.remove(key) else {
-                continue;
-            };
-            match render.surface.slot_owner() {
-                Some(slot) if world.get_entity(slot).is_err() => {
-                    if let Some(markers) = render.markers {
-                        markers.despawn(world);
-                    }
-                    debug!(actor = %actor, ?slot, "差し込み口は表示対象と一緒に消えた——描き手だけ捨てる");
-                }
-                _ => render.discard(world),
+            if let Some(render) = self.surfaces.remove(key)
+                && let Some(render) = drop_if_slot_gone(world, actor, render)
+            {
+                render.discard(world);
             }
         }
+        // 退役した描き手は actor を持たないので、差し込み口が消えたものを全部ここで捨てる（次の提示で外させない）。
+        self.retired_renders = std::mem::take(&mut self.retired_renders)
+            .into_iter()
+            .filter_map(|render| drop_if_slot_gone(world, actor, render))
+            .collect();
         self.routing.retain(|k, _| !mine(k));
         self.layout_input.retain(|k, _| !mine(k));
         self.resolve_inputs.retain(|k, _| !mine(k));
@@ -55,5 +53,23 @@ impl TextLayerRuntime {
         self.expected.remove(actor);
         self.state.forget_actor(actor);
         debug!(actor = %actor, renders = renders.len(), "actor を忘れた（文字・装着先・描き手・警告の覚え）");
+    }
+}
+
+/// 差し込み口が表示対象と一緒に消えた描き手なら印の面だけ消して捨て、そうでなければ返す。
+fn drop_if_slot_gone(
+    world: &mut World,
+    actor: &ActorKey,
+    render: ActorRender,
+) -> Option<ActorRender> {
+    match render.surface.slot_owner() {
+        Some(slot) if world.get_entity(slot).is_err() => {
+            if let Some(markers) = render.markers {
+                markers.despawn(world);
+            }
+            debug!(actor = %actor, ?slot, "差し込み口は表示対象と一緒に消えた——描き手だけ捨てる");
+            None
+        }
+        _ => Some(render),
     }
 }
