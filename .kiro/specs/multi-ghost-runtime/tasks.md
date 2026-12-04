@@ -11,7 +11,7 @@
   - _Dispatch: mechanical — 設計が分け方と行の範囲を与える純移動_
   - _Requirements: 11.4, 10.2_
 
-- [ ] 1.2 (P) 配置のクレートの入口のファイルから、スコープの位置の読みとバルーンのずらしの作者倍率を兄弟へ出す
+- [x] 1.2 (P) 配置のクレートの入口のファイルから、スコープの位置の読みとバルーンのずらしの作者倍率を兄弟へ出す
   - スコープの windowposition の読み・合わせ・語彙の区間と、バルーンのずらしの作者倍率の区間を 2 つの兄弟へ移し、外から引く名前は同じ道で再輸出する
   - 完了の姿: areka-placement と、それを使うクレートが中身を変えずに組み立ち全テストが緑で、入口のファイルが約 585 行
   - _Boundary: areka-placement lib_
@@ -292,3 +292,7 @@
   - 完了の姿: 実機の記録で 2 つの席の起動と、終了での席ごとの降ろしの行が grep で見つかる
   - _Dispatch: standard — 実機の起動と記録の読みの確かめ_
   - _Requirements: 1.3, 1.4, 2.4, 7.2, 10.1_
+
+## Implementation Notes
+
+- 純移動でテスト用の再輸出を `#[cfg(test)]` だけに絞ると、`test-support` の feature で読むコードが壊れる。門は `#[cfg(any(test, feature = "test-support"))]` にし、`cargo build --workspace --tests` で確かめる（1.1）
