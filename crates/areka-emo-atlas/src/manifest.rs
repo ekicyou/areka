@@ -22,6 +22,9 @@ pub struct SurfaceSet<'a> {
     pub base_dir: &'a std::path::Path,
     /// このセットの descript 由来透過設定（derive は運ぶのみで読まない）。
     pub alpha_params: AlphaParams,
+    /// `surfaces` のうち `surface.append*`ブレスから写した面の番号の範囲（無ければ空）。
+    /// 焼き方には使わず、記録の見出しだけが読む。
+    pub appends: std::ops::Range<usize>,
 }
 
 /// マニフェスト＝`ElementId` 順に整列した `AtlasKey` 一覧（採番の正本）。

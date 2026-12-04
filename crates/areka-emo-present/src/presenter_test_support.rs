@@ -380,6 +380,7 @@ pub(crate) fn bake_world(
             .retain(|e| element_kind(&e.path) == ElementKind::Image);
     }
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: base,
         alpha_params: AlphaParams {
@@ -719,6 +720,7 @@ pub(super) fn build_balloon() -> (EmoWorld, AtlasTable) {
         true,
     );
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: Path::new(BALLOON_BASE),
         alpha_params: AlphaParams {

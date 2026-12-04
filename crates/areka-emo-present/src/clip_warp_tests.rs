@@ -336,6 +336,7 @@ element0,overlay,anim.png,5,5,--clipping,10,10,30,30
 ",
     );
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &shell.surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

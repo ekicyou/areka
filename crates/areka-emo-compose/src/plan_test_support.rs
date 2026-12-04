@@ -560,6 +560,7 @@ pub(crate) fn bake_decoded<'a>(
 /// 焼けない絵は `errors` に残る。
 pub(crate) fn bake_surfaces(surfaces: &[Surface], base: &Path, dec: &MemoryDecoder) -> BakeResult {
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

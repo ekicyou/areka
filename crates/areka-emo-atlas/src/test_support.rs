@@ -78,6 +78,7 @@ pub(crate) fn set<'a>(surfaces: &'a [Surface], base: &'a Path) -> SurfaceSet<'a>
         surfaces,
         base_dir: base,
         alpha_params: params(UseSelfAlpha::On),
+        appends: 0..0,
     }
 }
 

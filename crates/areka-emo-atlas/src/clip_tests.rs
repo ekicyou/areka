@@ -191,6 +191,59 @@ fn uses_list_every_nonempty_rectangle_with_its_heading() {
     );
 }
 
+fn headings(sets: &[crate::SurfaceSet<'_>]) -> Vec<(u32, String)> {
+    clip_uses(sets)
+        .into_iter()
+        .map(|u| (u.set, u.heading))
+        .collect()
+}
+
+#[test]
+fn faces_in_the_append_range_get_the_append_heading() {
+    let face = |id| surface(id, vec![clipped(0, "a.png", "--clipping,0,0,9,9")]);
+    let shell = [
+        face(4),
+        surface(
+            5,
+            vec![
+                clipped(0, "a.png", "--clipping,0,0,9,9"),
+                clipped(1, "b.png", "--clipping,1,1,8,8"),
+            ],
+        ),
+        face(6),
+    ];
+    let sets = [crate::SurfaceSet {
+        appends: 1..2,
+        ..set(&shell, Path::new("shell"))
+    }];
+    let expected: Vec<(u32, String)> =
+        ["surface4", "surface.append5", "surface.append5", "surface6"]
+            .into_iter()
+            .map(|h| (0, h.to_string()))
+            .collect();
+    assert_eq!(headings(&sets), expected);
+}
+
+#[test]
+fn append_range_applies_only_to_its_own_set() {
+    let face = || surface(2, vec![clipped(0, "a.png", "--clipping,0,0,9,9")]);
+    let (shell, balloon) = ([face()], [face()]);
+    let sets = [
+        crate::SurfaceSet {
+            appends: 0..1,
+            ..set(&shell, Path::new("shell"))
+        },
+        set(&balloon, Path::new("balloon")),
+    ];
+    assert_eq!(
+        headings(&sets),
+        vec![
+            (0, "surface.append2".to_string()),
+            (1, "surface2".to_string())
+        ]
+    );
+}
+
 // ---- 焼く段 ----
 
 const BASE: &str = "shell/master";
@@ -372,6 +425,52 @@ fn each_use_outside_the_image_warns_once_on_loads_that_record() {
     );
 
     let (_, quiet) = bake_with(&shell, crate::bake_quiet);
+    assert_eq!(
+        quiet.lines().filter(|l| l.contains(NO_OVERLAP)).count(),
+        0,
+        "{quiet}"
+    );
+}
+
+#[test]
+fn append_face_warns_under_its_own_heading_with_its_own_element() {
+    let shell = [
+        surface(5, vec![clipped(1, "a.png", "--clipping,10,10,20,20")]),
+        surface(5, vec![clipped(2, "a.png", "--clipping,10,10,20,20")]),
+    ];
+    let dec = decoder();
+    let sets = [crate::SurfaceSet {
+        appends: 1..2,
+        ..set(&shell, Path::new(BASE))
+    }];
+    let run = |entry: fn(
+        &[crate::SurfaceSet<'_>],
+        &crate::MemoryDecoder,
+        crate::PackConfig,
+    ) -> crate::BakeResult| {
+        crate::log_capture::capture_logs(|| entry(&sets, &dec, crate::PackConfig::default())).1
+    };
+    let out = run(crate::bake);
+    let lines: Vec<&str> = out.lines().filter(|l| l.contains(NO_OVERLAP)).collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    for (line, heading, element) in [(lines[0], "surface5", 1), (lines[1], "surface.append5", 2)] {
+        assert!(
+            line.starts_with("level=WARN target=areka_emo_atlas"),
+            "{line}"
+        );
+        for field in [
+            format!("dir={}", Path::new(BASE).display()),
+            format!("heading=\"{heading}\""),
+            format!("element={element}"),
+            "clip=ElementClip { left: 10, top: 10, right: 20, bottom: 20 }".to_string(),
+            "image_w=4".to_string(),
+            "image_h=4".to_string(),
+        ] {
+            assert!(line.contains(&field), "{field} in {line}");
+        }
+    }
+
+    let quiet = run(crate::bake_quiet);
     assert_eq!(
         quiet.lines().filter(|l| l.contains(NO_OVERLAP)).count(),
         0,

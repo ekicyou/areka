@@ -25,6 +25,7 @@ fn emo2_shell() -> Shell {
 fn bake_emo2(shell: &Shell, dec: &MemoryDecoder) -> (EmoWorld, AtlasTable) {
     let base = emo2_master();
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &shell.surfaces,
         base_dir: &base,
         alpha_params: AlphaParams {
