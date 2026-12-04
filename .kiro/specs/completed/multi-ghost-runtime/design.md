@@ -911,7 +911,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 
 **Responsibilities & Constraints**
 - 対象: areka-placement・areka-runtime・areka-input・areka-session・本体の、席に関わる行（席・窓・入力・配置・毎フレームの処理・MCP）。kanade・SHIORI・プロパティのスレッドの行は今の名前の欄のまま。
-- 形: 行ごとの欄 `seat = %seat, ghost = seat_ghost_name(world, seat)`（tracing の span は `get_log` の履歴の層が読まないので使わない）。席の名前は `GhostSeatNames.name`。欄の決まりの細部（`Option` の席は `seat.map(GhostSeatId::get)` で席が無ければ欄ごと出さない・もとから別の意味の `ghost` を持つ行と `world` に届かない行は `seat` だけ・席を据え直すとき預かりの受け端の汲み残しを捨てる `*_requests_dropped` の `warn!`）と道具の読みの確かめは `.kiro/specs/multi-ghost-runtime/log-field-check.md` を正とする。
+- 形: 行ごとの欄 `seat = %seat, ghost = seat_ghost_name(world, seat)`（tracing の span は `get_log` の履歴の層が読まないので使わない）。席の名前は `GhostSeatNames.name`。欄の決まりの細部（`Option` の席は `seat.map(GhostSeatId::get)` で席が無ければ欄ごと出さない・もとから別の意味の `ghost` を持つ行と `world` に届かない行は `seat` だけ・席を据え直すとき預かりの受け端の汲み残しを捨てる `*_requests_dropped` の `warn!`）と道具の読みの確かめは `.kiro/specs/completed/multi-ghost-runtime/log-field-check.md` を正とする。
 - 1 体だけの World でも同じ欄を載せる（欄が足されるだけで文の語は変えない）。実機の確かめの道具が字面で読む行（`signoff-scan.ps1`・`tools/perf` の `.ps1`）は、欄を足す前に読みの形を確かめる。
 
 ## Data Models

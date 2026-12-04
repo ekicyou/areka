@@ -1,6 +1,6 @@
 # Brief: multi-ghost-closing
 
-> 起票: 2026-12-03（棚卸㊼で `multi-ghost-runtime` から分けた）。複数ゴーストの同時起動の 2 本の直列の 2 本目＝① `multi-ghost-runtime`（席と区別）→ ② この spec（止まり方と記憶）。開発者の言葉・ukadoc の正典・起票のときの調べは `.kiro/specs/multi-ghost-runtime/brief.md` を参照する。区分 A。版は v0.2.0。
+> 起票: 2026-12-03（棚卸㊼で `multi-ghost-runtime` から分けた）。複数ゴーストの同時起動の 2 本の直列の 2 本目＝① `multi-ghost-runtime`（席と区別）→ ② この spec（止まり方と記憶）。開発者の言葉・ukadoc の正典・起票のときの調べは `.kiro/specs/completed/multi-ghost-runtime/brief.md` を参照する。区分 A。版は v0.2.0。
 
 ## Problem
 ① `multi-ghost-runtime` で 2 体以上のゴーストが同じプロセスで動けるようになっても、止まり方はどれもアプリの終了へ流れる。1 体の「終了」でほかのゴーストまで消え、kanade は `OnCloseAll` を送らず、起動中の印と「最後に使ったもの」の記憶は 1 体ぶんの文字列 1 つしか持たない。SSP の利用者がゴーストを並べて使うときの、1 体だけを閉じる・全員を閉じる・次の起動で並びを戻す、ができない。
