@@ -19,7 +19,7 @@ cargo run -p areka-emo-atlas --example gen_animated_samples
 
 - 座標は (x, y)・左上が (0, 0)。色は `image` が返す乗算していない RGBA で書く。「透明」は (0, 0, 0, 0)。
 - 待ち時間は `image` の `Delay::numer_denom_ms()` が返した分数（ミリ秒）と、四捨五入したミリ秒。
-- 下の「`image` で読んだ結果」は、2026-10-04 に `image` 0.25.10・`image-webp` 0.2.5（crates.io の版）で全コマを読んで確かめたもの。GIF は `image` では読まない（機能 `gif` は入れていない）ので、Windows の WIC で確かめた。
+- 下の「`image` で読んだ結果」は、`image` 0.25.10・`image-webp` 0.2.5（crates.io の版）で全コマを読んで確かめたもの。GIF は `image` では読まない（機能 `gif` は入れていない）ので、Windows の WIC で確かめた。
 
 ## 一覧
 
