@@ -233,6 +233,7 @@ pub fn build_assets(w: u32, h: u32, img: Vec<u8>) -> (EmoWorld, AtlasTable) {
     let mut dec = MemoryDecoder::new();
     dec.insert(base.join("p.png"), w, h, w * 4, img, true);
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

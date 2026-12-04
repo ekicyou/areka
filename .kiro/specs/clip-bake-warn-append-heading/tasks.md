@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. 面の組に append の面の範囲を運ぶ項を足す
+- [x] 1. 面の組に append の面の範囲を運ぶ項を足す
 - [x] 1.1 面の組に append の面の番号の範囲の項を足し、焼く段の中の字面を空の範囲で埋める
   - 焼く段に渡す面の組に、`surface.append*`ブレスから写した面の番号の範囲を表す公開の項を足す（型は標準の範囲・append が無ければ空）。
   - 項の説明は日本語の 1 行目で意味を書き、焼き方には使わず記録の見出しだけが読むことを添える。
@@ -9,7 +9,7 @@
   - _Boundary: SurfaceSet.appends_
   - _Dispatch: mechanical — 設計が項の名前・型・説明の形を与える項の追加_
   - _Requirements: 3.2_
-- [ ] 1.2 焼く段の外で面の組を字面で組む所を空の範囲で埋める
+- [x] 1.2 焼く段の外で面の組を字面で組む所を空の範囲で埋める
   - 着手の前に、同じウェーブの兄弟の spec（`multi-ghost-runtime` ほか）のブランチと、本タスクが触るファイルの重なりが 0 であることを測り直す（重なれば止めて報告）。
   - 合成・表示・文字・配置・実行の各 crate で面の組を字面で組む 17 か所（製品はバルーンとシェルの焼く一覧の 2 か所・ほかはテスト）に空の範囲を書く。シェルの焼く一覧の空の範囲は 3.1 で本当の範囲に置き換える仮の値。
   - 文字の crate は既存のテストの助け手のファイルだけを直し、新しいソースファイルを足さない。
@@ -58,3 +58,6 @@
   - 同じウェーブの兄弟の spec と触るファイルの重なりが 0 であることを実装の後に測り直す。
   - _Dispatch: mechanical — 既存のテストを回して結果を確かめるだけ_
   - _Requirements: 3.1, 3.2, 4.1, 5.2_
+
+## Implementation Notes
+- 2026-12-04: `cargo test -p areka-runtime --lib` の `film_playback_e2e_tests` 2 本（shell/balloon_films_play_from_the_real_reader_to_the_composer・画素 255 対 254）が赤。本 spec の差分に関わらない既存の丸めのずれで、兄弟の spec `film-e2e-overlay-rounding` が直している。

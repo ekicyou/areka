@@ -188,6 +188,7 @@ impl Scene {
             surfaces.push(surface(id, vec![elem(file, 0, 0)]));
         }
         let set = SurfaceSet {
+            appends: 0..0,
             surfaces: &surfaces,
             base_dir: base,
             alpha_params: AlphaParams {

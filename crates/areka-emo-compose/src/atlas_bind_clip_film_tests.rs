@@ -53,6 +53,7 @@ fn insert_apng(dec: &mut MemoryDecoder, rel: &str) {
 fn build(text: &str, dec: &MemoryDecoder, limits: AnimationLimits) -> (EmoWorld, AtlasTable) {
     let shell = parse(text);
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &shell.surfaces,
         base_dir: Path::new(BASE),
         alpha_params: AlphaParams {

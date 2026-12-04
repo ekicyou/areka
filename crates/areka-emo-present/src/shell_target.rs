@@ -625,6 +625,7 @@ fn build_core(
     );
 
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: shell_dir,
         alpha_params: AlphaParams { use_self_alpha },
