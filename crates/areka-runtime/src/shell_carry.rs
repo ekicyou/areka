@@ -32,7 +32,7 @@ use super::frame::{RuntimeWiring, resolve_frame_now};
 use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
 use areka_placement::descript_window_keys::{fallback_candidates, first_existing};
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
 /// 控えたシェルの状態（スコープ → 表示中の面・最後に表示したときの着せ替えの集合）。
@@ -237,6 +237,8 @@ pub fn capture_for_reload(
     ) else {
         warn!(
             event = "reload_shell_carry_unavailable",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "表示の結線か窓の一覧が無いので、読み直しの前の面を控えられない"
         );
         return Some(ShellCarry::default());
@@ -250,6 +252,8 @@ pub fn capture_for_reload(
     );
     info!(
         event = "reload_shell_captured",
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
         surfaces = ?carry.surfaces,
         binds = ?carry.binds,
         old_static = ?carry.old_static,
@@ -267,6 +271,8 @@ pub fn hand_over(world: &mut World, seat: Option<GhostSeatId>, carry: Option<She
         Some(wiring) => wiring.shell_carry = Some(carry),
         None => warn!(
             event = "reload_shell_carry_unavailable",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "新しい表示の結線が無いので、読み直しの前の面を渡せない"
         ),
     }
@@ -289,6 +295,8 @@ pub fn replay(
     let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
         warn!(
             event = "reload_shell_replay_unavailable",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "置き場のゴーストの seriko が無いので、読み直しの前の面を出し直せない"
         );
         return;
@@ -297,6 +305,8 @@ pub fn replay(
     let Some(frame_now) = resolve_frame_now(None, world) else {
         error!(
             event = "reload_shell_replay_no_frame_time",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "フレームの時刻が無いので、読み直しの前の面を出し直せない"
         );
         return;
@@ -305,6 +315,8 @@ pub fn replay(
         for r in &decided.replays {
             info!(
                 event = "reload_shell_bind_restored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 category = %r.category,
                 part = %r.part,
@@ -315,6 +327,8 @@ pub fn replay(
         for id in &decided.dropped {
             warn!(
                 event = "reload_shell_bind_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope, id, "読み直しの前の着せ替えが読み直したシェルで名前を持たない——持ち越さない"
             );
         }
@@ -323,6 +337,8 @@ pub fn replay(
         match show {
             CarriedShow::Carried(id) => info!(
                 event = "reload_shell_restored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 surface = id,
                 "読み直しの前の面を出し直す"
@@ -333,6 +349,8 @@ pub fn replay(
                 passed_over,
             } => warn!(
                 event = "reload_shell_fell_back",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 missing,
                 to,
@@ -341,6 +359,8 @@ pub fn replay(
             ),
             CarriedShow::Skipped { missing, descript } => warn!(
                 event = "reload_shell_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 missing,
                 candidates = ?fallback_candidates(scope as usize, descript),

@@ -10,7 +10,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::PointerLeave;
 
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::balloon_hover::BalloonHover;
 
@@ -83,6 +83,8 @@ pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
         else {
             tracing::debug!(
                 event = "choice_leave_no_runtime",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "RuntimeWiring 不在（boot 前／失敗）: バルーン離脱 hover 解除を no-op 縮退"
             );
@@ -101,6 +103,8 @@ pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
             Err(_) => {
                 tracing::error!(
                     event = "balloon_runtime_borrow_failed",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     "runtime try_borrow 失敗（離脱・active スナップショット）: no-op 縮退"
                 );

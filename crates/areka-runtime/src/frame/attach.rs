@@ -16,7 +16,7 @@ use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::descript_window_keys::fallback_candidates;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
 use super::balloon_face::{FaceCause, select_balloon_face};
@@ -181,6 +181,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     // 観測して打ち切る（panic しない・attached を立てて以降の空回りを止める）。
     let Some(assets) = wiring.assets.take() else {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "runtime attach: ゲート成立だが BootAssets が既に消費済み（想定外）→ 装着せず打ち切り"
         );
         wiring.attached = true;
@@ -191,12 +193,16 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
 
     if !plan.missing_assets.is_empty() {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             missing_scopes = ?plan.missing_assets,
             "runtime attach: 窓はあるが対応資産が無い scope（表示なし縮退・skip）"
         );
     }
     if !plan.unused_assets.is_empty() {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             unused_scopes = ?plan.unused_assets,
             "runtime attach: 資産はあるが窓が無い scope（破棄）"
         );
@@ -256,6 +262,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         //     発行しない: シェルは最初の `\s` cue まで非表示・target のみ生成する。 ---
         let Some(shell_window) = ghost_windows.char_window(scope as usize) else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: char_window が無い（GhostWindows 不整合）→ この scope を skip"
             );
@@ -263,6 +271,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         };
         let Some(shell_assets) = shells.get_mut(item.shell_index).and_then(|s| s.take()) else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 shell_index = item.shell_index,
                 "runtime attach: shell 資産の添字が空（二重消費？）→ skip"
@@ -318,6 +328,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         //     不可視のままの確立（ShowSurface 面0・default）→ text_slot_view → register_actor_view ---
         let Some(balloon_index) = item.balloon_index else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: 同 scope の balloon 資産が無い（balloon_index None）→ 文字層接続なし"
             );
@@ -325,6 +337,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         };
         let Some(balloon_window) = ghost_windows.balloon_window(scope as usize) else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: balloon_window が無い（GhostWindows 不整合）→ バルーン装着を skip"
             );
@@ -342,6 +356,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         }) = balloons.get_mut(balloon_index).and_then(|b| b.take())
         else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 balloon_index,
                 "runtime attach: balloon 資産の添字が空（二重消費？）→ バルーン装着を skip"
@@ -366,6 +382,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
             areka_emo_present::presenter::VisibilityOwnership::External,
         ) {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 error = %e,
                 "runtime attach: バルーン可視性の外部所有への設定に失敗（log-first・このバルーンを skip）"
@@ -417,6 +435,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     }
 
     info!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         planned = planned_count,
         attached = attached_count,
         missing = plan.missing_assets.len(),

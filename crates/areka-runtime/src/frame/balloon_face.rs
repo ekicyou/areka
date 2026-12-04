@@ -15,7 +15,7 @@ use tracing::{debug, error};
 
 use super::{RuntimeWiring, balloon_target};
 use areka_placement::face_windowposition::apply_face_windowposition;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 
 /// 書き手を呼んだ契機（記録の欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub(super) fn select_balloon_face(
 ) {
     let Some(definitions) = wiring.balloon_definitions.get(&scope) else {
         error!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             face,
             ?cause,
@@ -69,6 +71,8 @@ pub(super) fn select_balloon_face(
     );
     wiring.balloon_models.insert(scope, model);
     debug!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         ?previous,
         face,

@@ -18,7 +18,7 @@ use super::shell_cursor_table::{
     CursorIssue, CursorRows, GhostCursorKeys, Shape, candidate_paths, read_cursor_braces,
     read_ghost_cursor_keys,
 };
-use areka_placement::seat::{GhostSeatId, GhostSeatMap, put_in_seat_map};
+use areka_placement::seat::{GhostSeatId, GhostSeatMap, put_in_seat_map, seat_ghost_name};
 use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::CharWindowMarker;
 
@@ -220,7 +220,12 @@ impl ShellCursorAssets {
         }
         clear_last_shown();
         if let Some(old) = old {
-            debug!(files = old.files.len(), "前のシェルのカーソルを捨てる");
+            debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                files = old.files.len(),
+                "前のシェルのカーソルを捨てる"
+            );
             drop(old);
         }
     }

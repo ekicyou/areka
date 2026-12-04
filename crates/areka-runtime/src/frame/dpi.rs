@@ -18,7 +18,7 @@ use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{resize_window_keep_position, resize_window_to};
 use areka_placement::resolver::SizePx;
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::balloon_offset_follow::{
@@ -358,6 +358,8 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
             GhostWindowClass::NotGhost => continue,
             GhostWindowClass::Ambiguous => {
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     entity = ?window,
                     "dpi: char/balloon marker が同居する窓（spawn の排他付与に反する）→ 再スケールを skip"
                 );

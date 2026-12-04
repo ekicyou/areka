@@ -44,7 +44,9 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
 use areka_input::MouseWiring;
-use areka_placement::seat::{GhostSeatId, forget_in_seat_map, in_seat_map_mut, put_in_seat_map};
+use areka_placement::seat::{
+    GhostSeatId, forget_in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name,
+};
 use areka_placement::spawn::CharWindowMarker;
 use areka_session::readme;
 use trigger::PendingQuery;
@@ -353,12 +355,16 @@ pub(crate) fn attach_release_handlers(world: &mut World, seat: GhostSeatId) {
     if count == 0 {
         tracing::warn!(
             event = "menu_release_handlers_attached",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             count,
             "[menu] no character window to attach the release handler to: the menu cannot open"
         );
     } else {
         tracing::debug!(
             event = "menu_release_handlers_attached",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             count,
             "[menu] release handlers attached"
         );

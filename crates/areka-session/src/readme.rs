@@ -11,7 +11,9 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
-use areka_placement::seat::{GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map};
+use areka_placement::seat::{
+    GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name,
+};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -154,6 +156,8 @@ pub fn is_available(world: &World, seat: GhostSeatId) -> bool {
     if !wiring.missing_logged.replace(true) {
         tracing::debug!(
             event = "readme_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             path = %wiring.path.display(),
             "[readme] readme file not found: the menu item stays disabled"
         );
@@ -181,6 +185,8 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
     if !wiring.path.exists() {
         tracing::warn!(
             event = "readme_open_skipped_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             path = %wiring.path.display(),
             "[readme] readme file not found: nothing to open, the ghost keeps running"
         );

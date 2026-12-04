@@ -29,7 +29,7 @@ use areka_placement::script_alignment::apply_script_alignment;
 use areka_placement::script_balloon::{
     apply_script_balloon_align, apply_script_balloon_offset, resettle_script_balloons,
 };
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::{put_seat_state, seat_state};
 use areka_placement::seat_windows::{seat_windows, seat_windows_mut};
 use areka_placement::sticky_group_ledger::{
@@ -278,6 +278,8 @@ pub(super) fn resnap_from_sizes(
         };
         if shown_size.w <= 0 || shown_size.h <= 0 {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 ?shown_size,
                 "resnap: 非正寸のため skip（Req3.4・二重防波堤）"
@@ -365,6 +367,8 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
             && world.get_entity(char_window).is_err()
         {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 entity = ?char_window,
                 "{DESPAWNED_SKIP_TAG} resnap: char 窓 entity が破棄済み（despawn）→ 本 scope を正常系として打ち切り（他 scope は継続）"
@@ -395,6 +399,8 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
         };
         let (Ok(w), Ok(h)) = (i32::try_from(w), i32::try_from(h)) else {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 w, h, "resnap: 物理寸の i32 変換に失敗 → skip（Req3.4）"
             );
@@ -403,6 +409,8 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
         // 0 は skip（try_from(0)=Ok(0) ゆえ明示的に弾く）。負値は u32 起点ゆえ生じない。
         if w == 0 || h == 0 {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "resnap: 物理寸が 0 → skip（Req3.4・try_from(0)=Ok を明示的に弾く）"
             );
@@ -541,6 +549,8 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
             .find(|m| m.scope == slot.scope)
             .map_or(slot.current_x, |m| m.to.x);
         info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             prev_scope = slots[i - 1].scope,
             scope = slot.scope,
             decision,
@@ -557,6 +567,8 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         // 記憶に位置の無い組は今の行のまま（記憶から戻した組は上の組の行が出ている）。
         if has_default(m.scope) {
             info!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = m.scope,
                 from_x = pos.x,
                 to_x = m.to.x,
@@ -578,6 +590,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     // （`ScriptPlaced`）で並べ直しから外れるので、ここへ来るのは台本の置いていない窓だけで、普段は
     // 今の Y と既定の Y が等しく結果は変わらない。今の Y を載せる形にすると、既定と違う Y が既定へ
     // 入り得て、並べ終えた時点の保存の「動かされていない」の判定を化かす。
+    let ghost = seat_ghost_name(world, seat).to_owned();
     if !moves.is_empty()
         && let Some(mut ghost_windows) = seat_windows_mut(world, seat)
     {
@@ -586,6 +599,8 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
             // 付けないので、並べ終えた時点の保存はこの窓の位置を書かない。
             let Some(old_default) = ghost_windows.default_char_pos(m.scope) else {
                 debug!(
+                    seat = %seat,
+                    ghost = ghost.as_str(),
                     scope = m.scope,
                     "chain_finalize: 記憶から戻した窓を隣り合わせたので既定の位置を付けない（記憶に書かない・6.6）"
                 );
@@ -607,6 +622,8 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     // 動かすスコープが 0 件の回でも呼ぶ。確定の側の呼び手はここ。並べ直し（`reset_pos.rs`）も呼ぶ。
     persist_unremembered_char_positions(world, seat);
     debug!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scopes,
         moved = moves.len(),
         "chain_finalize: 初期配置を確定（以後のサーフェス切替では駆動しない・areka-P0-scope-chain-gap 7.4）"

@@ -25,7 +25,7 @@ use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
 use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
 use super::resolver::{ScopeInput, SizePx, resolve_placement};
-use super::seat::GhostSeatId;
+use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows, seat_windows_mut};
 use super::source::DescriptSource;
 use super::{primary_monitor, square_dpi, work_area_px};
@@ -49,9 +49,12 @@ pub struct DefaultPlacementBasis {
 /// `warn!(event = "reset_window_pos_skipped")` を出して何もしない。窓の大きさが揃わない
 /// スコープは同じ語の `warn!` で外し、残りで解く。
 pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "reset_window_pos_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             reason, "並べ直しの材料が無いので何もしない"
         );
         false
@@ -86,6 +89,8 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         let (Some(char_size), Some(balloon_size)) = (char_size, balloon_size) else {
             warn!(
                 event = "reset_window_pos_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "no_window_size",
                 "窓の大きさが揃わないスコープを外して並べ直す"
@@ -119,6 +124,8 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         note_script_moved(world, char_window);
         info!(
             event = "reset_window_pos",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope = p.scope,
             from_x = from.map(|f| f.x),
             from_y = from.map(|f| f.y),

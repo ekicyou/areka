@@ -38,7 +38,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -137,6 +137,8 @@ pub(super) fn move_with_point(
         if mv != BoxMove::Outside {
             tracing::error!(
                 event = "shell_box_hover_missing",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "箱の上の滞在の記録が無い（結線漏れ）: 箱の前段を素通り"
             );
@@ -149,6 +151,8 @@ pub(super) fn move_with_point(
     if next != prev {
         tracing::debug!(
             event = "box_hover_changed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             from = prev.as_ref().map(BoxName::as_str),
             to = next.as_ref().map(BoxName::as_str),
@@ -284,6 +288,8 @@ pub(super) fn press_with_point(
     let verdict = on_box_press(world, seat, scope, state.double_click, selected_now);
     tracing::debug!(
         event = "box_press",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         r#box = hit.name.as_str(),
         x,
@@ -367,6 +373,8 @@ pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
                 ),
                 Err(_) => tracing::error!(
                     event = "balloon_runtime_borrow_failed",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     "runtime try_borrow 失敗（シェルの窓の離脱）: 強調は外さず滞在だけ消す"
                 ),

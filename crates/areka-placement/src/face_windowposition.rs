@@ -13,7 +13,7 @@ use tracing::{info, warn};
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::OffsetBase;
-use super::seat::GhostSeatId;
+use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_windows};
 use super::spawn::BalloonLimit;
 
@@ -58,6 +58,8 @@ pub fn apply_face_windowposition(
     let skipped = |reason: &str| {
         warn!(
             event = "balloon_face_windowposition_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope, reason, "面の windowposition を配置へ入れる材料が無いので何もしない"
         );
         false
@@ -98,6 +100,8 @@ pub fn apply_face_windowposition(
     };
     info!(
         event = "balloon_face_windowposition",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope, moved, "面の windowposition を配置の材料へ入れた"
     );
     moved

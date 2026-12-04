@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_sakura::ActorKey;
 use areka_seriko::StageNote;
 use bevy_ecs::world::World;
@@ -113,6 +113,8 @@ pub fn run_status_report_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, wo
             ledger.runtime_busy_logged = true;
             error!(
                 event = "balloon_status_runtime_busy",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 "文字の層を借りられないので、バルーンの組を届けるのを次のフレームへ回す"
             );
         }
@@ -149,6 +151,8 @@ pub fn report_stages(
     let Some(frame_now) = resolve_frame_now(None, world) else {
         error!(
             event = "balloon_stage_no_frame_time",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "フレームの時刻が無いので、窓の知らせを seriko へ送らない"
         );
         return;
@@ -248,6 +252,8 @@ fn report_observed(
         if ledger.surface_unknown_warned.insert(scope) {
             warn!(
                 event = "balloon_status_surface_unknown",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope, "見えているバルーンの番号が取れないので 0 として届ける"
             );
         }
@@ -260,6 +266,8 @@ fn report_observed(
         // 切替の最中など。台帳を保ち、ゴーストが据わった最初のフレームで送る。
         debug!(
             event = "balloon_status_no_ghost",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "置き場にゴーストが無いので、バルーンの組を届けるのを見送る"
         );
         return;
@@ -268,6 +276,8 @@ fn report_observed(
     if kanade.send(msg).is_ok() {
         debug!(
             event = "balloon_status_reported",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             bindings = ?bindings,
             "見えているバルーンの組を運行の側へ届けた"
         );
@@ -275,6 +285,8 @@ fn report_observed(
         // 受け手が消えた kanade へ毎フレーム鳴らさないよう、台帳は更新する。
         error!(
             event = "balloon_status_send_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             bindings = ?bindings,
             "運行の側へバルーンの組を渡せない（受け手が消えている）"
         );

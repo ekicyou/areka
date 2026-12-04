@@ -150,6 +150,8 @@ pub fn snapshot_char_rects(world: &World, seat: GhostSeatId) -> Vec<(usize, Chai
                 });
             if rect.is_none() {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     "chain_realign: キャラ窓の位置か大きさが無く、変わる直前の矩形を控えられなかった"
                 );
@@ -306,6 +308,8 @@ where
     );
     if !rule.has_basis() {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "chain_realign: 配置の材料（DefaultPlacementBasis）が無いので、組の隣り合いを隙間 0 だけで判じる"
         );
     }
@@ -321,6 +325,8 @@ where
                 scope
             };
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 prev_scope = prev,
                 scope,
                 missing_scope = missing,
@@ -359,6 +365,8 @@ where
     for (s, t) in states.iter().zip(&targets) {
         if !rule.joins(view, s.scope) {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = s.scope,
                 "chain_realign: 左右の辺のスコープは詰め直さず、組の基準にもしない"
             );
@@ -381,6 +389,8 @@ where
                 && let Some((edge_state, edge_target)) = scan_of(edge)
             {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     edge_scope = edge,
                     scope = s.scope,
                     "chain_realign: 変わる直前に辺のスコープの隣に付いていた窓は、辺のスコープを動かさない基準にして付け直す"
@@ -420,6 +430,8 @@ where
         let to = moves.iter().find(|m| m.scope == slot.scope).map(|m| m.to);
         let to_x = to.map_or(slot.current_x, |p| p.x);
         info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             prev_scope = slots[i - 1].scope,
             scope = slot.scope,
             decision,
@@ -443,6 +455,8 @@ where
     rejudge_all_balloons(world, seat);
 
     debug!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scopes,
         moved = moves.len(),
         "chain_realign: 遷移後の連鎖を解き直して武装を解いた（次の遷移まで駆動しない）"

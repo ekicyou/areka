@@ -19,6 +19,7 @@ use wintf::ecs::pointer::{Phase, PhysicalPoint};
 
 use super::{MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, seat_route};
 use areka_placement::follow::{begin_char_drag, on_char_drag_end};
+use areka_placement::seat::seat_ghost_name;
 
 /// キャラクター窓のドラッグの開始を kanade へ 1 回知らせる。
 ///
@@ -116,6 +117,8 @@ fn notify_drag(
     let Some(scope) = char_scope(world, entity) else {
         tracing::warn!(
             event = "mouse_drag_dropped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "no_scope",
             kind = kind_name,
             ?entity,
@@ -126,6 +129,8 @@ fn notify_drag(
     let Some(origin) = world.get::<WindowPos>(entity).and_then(|wp| wp.position) else {
         tracing::warn!(
             event = "mouse_drag_dropped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "no_window_pos",
             kind = kind_name,
             scope,

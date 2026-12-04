@@ -24,7 +24,7 @@ use areka_placement::follow::{
     project_anchor, rebase_shift_axes, work_area_for_window,
 };
 use areka_placement::resolver::{PointPx, RectPx, SizePx};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::{primary_monitor, work_area_px};
 
@@ -115,9 +115,12 @@ pub fn apply_move_directive(
     k: ScaleRatio,
 ) -> bool {
     let scope = directive.scope;
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "move_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope, reason, "\\![move] の材料が無いので動かさない"
         );
         false
@@ -169,6 +172,8 @@ pub fn apply_move_directive(
         None => {
             warn!(
                 event = "move_anchor_missing",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope, "\\![move] の窓に Anchored が無いので吸い付きを当て直さずに書く"
             );
             script
@@ -201,6 +206,8 @@ pub fn apply_move_directive(
     };
     info!(
         event = "move_applied",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         base = ?directive.base,
         base_offset = ?computed.base_offset_used,

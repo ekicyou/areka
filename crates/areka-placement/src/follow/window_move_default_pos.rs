@@ -5,6 +5,7 @@ use tracing::debug;
 use wintf::ecs::WindowPos;
 
 use super::{CharWindowMarker, PlacementRoute, PointPx};
+use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::seat_windows_mut;
 use crate::spawn::GhostWindowMarker;
 
@@ -71,6 +72,8 @@ pub(super) fn track_default_char_pos(
     let seat = world.get::<GhostWindowMarker>(window).map(|m| m.seat);
     let Some(mut ghost_windows) = seat.and_then(|seat| seat_windows_mut(world, seat)) else {
         debug!(
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             entity = ?window,
             scope,
             ?route,
@@ -91,6 +94,8 @@ pub(super) fn track_default_char_pos(
     }
     ghost_windows.set_default_char_pos(scope, written);
     debug!(
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
         entity = ?window,
         scope,
         ?route,

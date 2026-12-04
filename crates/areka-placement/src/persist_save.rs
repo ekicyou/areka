@@ -14,7 +14,7 @@ use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::follow::origin_position;
 use super::super::resolver::{PointPx, SizePx};
-use super::super::seat::{GhostSeatId, in_seat_map};
+use super::super::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use super::super::seat_windows::{seat_state, seat_windows};
 use super::super::spawn::GhostWindows;
 use super::super::sticky_group_ledger::StickyGroupLedger;
@@ -65,6 +65,8 @@ fn send_entries(
 ) {
     let Some(wiring) = in_seat_map::<PersistWiring>(world, seat) else {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             entry_count = entries.len(),
             "PersistWiring 不在: 保存投函を no-op（fallback boot 経路の縮退・6.2）"
         );
@@ -85,6 +87,8 @@ fn send_entries(
     if !dropped.is_empty() {
         info!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scopes = ?dropped,
             "記憶の位置を寄せて表示した起動なので、古い記憶へ隣り合いの印を書き足さない"
         );
@@ -131,6 +135,8 @@ fn is_unmarked_old_memory(ghost_windows: &GhostWindows, scope: usize) -> bool {
 pub fn forget_entries(world: &World, seat: GhostSeatId, keys: Vec<PersistKey>) {
     let Some(wiring) = in_seat_map::<PersistWiring>(world, seat) else {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             key_count = keys.len(),
             "PersistWiring 不在: 鍵を消す投函を no-op（fallback boot 経路の縮退・6.2）"
         );
@@ -204,6 +210,8 @@ fn saved_chain(world: &World, seat: GhostSeatId) -> ChainRule {
     if !chain.has_basis() {
         debug!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "隣り合いの印: 並べ直しの材料（DefaultPlacementBasis）が無いので、全スコープを下端・defaultx 0 として印を判じる"
         );
     }
@@ -227,6 +235,8 @@ fn push_adjacency_marks(
     let Some(ghost_windows) = seat_windows(world, seat) else {
         debug!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             pair_count = pairs.len(),
             "隣り合いの印: 窓の一式（GhostWindows）が無いので印を書かない"
         );
@@ -263,6 +273,8 @@ fn push_adjacency_marks(
                 let unreadable = if rect(n).is_none() { n } else { p };
                 warn!(
                     target: "areka::persist::save",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope = unreadable,
                     pair_scope = n,
                     "隣り合いの印: キャラ窓の位置か大きさが読めないので、この組の印は書かない"
@@ -311,6 +323,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
         // 結線は成り立ったが実行系が無い回。スコープごとの行は出さない。
         info!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "並べ終えた時点の保存: 記憶の送り口が無いので書かない"
         );
         return;
@@ -319,6 +333,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
         // 並べ直しの直後には起きない（防御）。
         debug!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "並べ終えた時点の保存: GhostWindows が無いので書かない"
         );
         return;
@@ -333,6 +349,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
             }
             info!(
                 target: "areka::persist::save",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "並べ終えた時点の保存: 記憶に位置があるので書かない"
             );
@@ -341,6 +359,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
         let skip = |missing: &str| {
             warn!(
                 target: "areka::persist::save",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 missing,
                 "並べ終えた時点の保存: 読めないので飛ばす"
@@ -361,6 +381,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
         if world.get::<ScriptPlaced>(entity).is_some() {
             info!(
                 target: "areka::persist::save",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "並べ終えた時点の保存: 台本が置いた窓なので書かない"
             );
@@ -370,6 +392,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
         if current != default_pos {
             info!(
                 target: "areka::persist::save",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 current_x = current.x, current_y = current.y,
                 default_x = default_pos.x, default_y = default_pos.y,
@@ -395,6 +419,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
             char_pos_to_origin_x(anchor, origin_position(world, entity, current), char_size);
         info!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             char_x = current.x, char_y = current.y,
             saved_x = saved.x, saved_y = saved.y,
@@ -412,6 +438,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
     {
         info!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scopes = ?unmarked,
             "並べ終えた時点の保存: 記憶の位置を寄せて表示した起動なので、古い記憶へ隣り合いの印を書き足さない"
         );
@@ -426,6 +454,8 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
     for (scope, mark) in push_adjacency_marks(world, seat, &mut entries, unmarked, &chain) {
         info!(
             target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             mark = %mark.as_str(),
             "並べ終えた時点の保存: 古い記憶に隣り合いの印だけを書き足した"

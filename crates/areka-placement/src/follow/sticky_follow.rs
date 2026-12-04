@@ -19,7 +19,7 @@ use wintf::ecs::{Point, WindowPos};
 
 use super::super::chain_finalize::ScriptPlaced;
 use super::super::persist::saved_form_anchor;
-use super::super::seat::GhostSeatId;
+use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::seat_state;
 use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
@@ -194,6 +194,8 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
             Some(partner) => partners.push(partner),
             None => warn!(
                 event = "sticky_member_absent",
+                seat = seat.map(GhostSeatId::get),
+                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                 scope = want,
                 when = "drag",
                 "sticky: 組に窓の無いスコープがある（連れ動きから外す）"
@@ -380,6 +382,8 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
         let Some(window) = seat_char_window(world, Some(seat), want) else {
             warn!(
                 event = "sticky_member_absent",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = want,
                 when = "move",
                 "sticky: 組に窓の無いスコープがある（連れ動きから外す）"
@@ -391,6 +395,8 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
             position_px(world, window),
         ) else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = want,
                 entity = ?window,
                 "sticky: 組の相手の向きか位置が読めないので動かさない"
@@ -413,6 +419,8 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
     if !moved.is_empty() {
         info!(
             event = "sticky_follow",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             trigger = "move",
             scope = target_scope,
             partners = ?moved,
@@ -430,6 +438,8 @@ pub fn log_sticky_ignored(world: &World, seat: GhostSeatId, target_scope: u32) {
     if !partners.is_empty() {
         info!(
             event = "sticky_follow_ignored",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope = target_scope,
             partners = ?partners,
             "sticky: ignore-sticky-window なので組の相手を動かさない（組は残す）"

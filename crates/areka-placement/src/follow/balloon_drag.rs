@@ -9,6 +9,7 @@ use wintf::ecs::{DPI, Point, WindowPos};
 
 use super::super::balloon_lock::{balloon_drag_held, end_balloon_drag};
 use super::super::script_balloon::{ScriptShare, is_script_placed, script_share};
+use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::spawn::GhostWindowMarker;
 use super::drag_follow::known_position;
 use super::{
@@ -290,6 +291,8 @@ pub(crate) fn on_balloon_drag_end(
                     // 台本の分が記憶に入ると次の起動で台本の位置に出るので、書かない方を取る。
                     warn!(
                         event = "balloon_persist_skipped",
+                        seat = seat.map(GhostSeatId::get),
+                        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                         scope,
                         reason,
                         "台本の値の分が解けないのでバルーンの位置を記憶へ書かなかった"
@@ -306,6 +309,8 @@ pub(crate) fn on_balloon_drag_end(
                 // 保存↔復元の座標突合に使う実機診断ログ。char_size は診断用の現寸。
                 tracing::info!(
                     target: "areka::persist::save",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     balloon_x = balloon_pos.x, balloon_y = balloon_pos.y,
                     char_x = char_pos.x, char_y = char_pos.y,

@@ -31,7 +31,7 @@ use super::{
     trimmed_homeurl,
 };
 use crate::menu::captions::{QueryReply, send_query};
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
 use areka_session::ghost_session::ghost_seats::app_scope_seat;
@@ -174,6 +174,8 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
         Err(reason) => {
             tracing::warn!(
                 event = "update_reload_skipped",
+                seat = seat.map(GhostSeatId::get),
+                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                 reason,
                 ghost_dir = %ghost_dir.display(),
                 "[update] 読み直しの条件を満たさないので、読み直しません（更新した中身は次の起動で効きます）"
@@ -201,6 +203,8 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
         }
         tracing::info!(
             event = "update_reload_requested",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             verdict = ?verdict,
             folder = %folder,
             "[update] 更新した中身を読むために、同じゴーストへの切替を頼みました"
@@ -208,6 +212,8 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
     } else {
         tracing::warn!(
             event = "update_reload_requested",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             verdict = ?verdict,
             folder = %folder,
             "[update] 同じゴーストへの切替が受け付けられなかったので、読み直しません"
@@ -245,6 +251,8 @@ fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &
     }
     tracing::info!(
         event = "update_tail_sent",
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
         when,
         count,
         "[update] 後送りの列を今のゴーストへ送りました"
@@ -418,6 +426,8 @@ pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
         desk.worker = None;
         tracing::error!(
             event = "update_worker_gone",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             targets = ?names,
             "[update] 背景スレッドが居ないので依頼を扱えません（次の依頼で起こし直します）"
         );

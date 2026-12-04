@@ -363,6 +363,15 @@ fn scope_without_size_is_left_out_and_rest_is_solved() {
     let mut rig = Rig::new();
     let balloon0 = rig.gw().balloon_window(0).unwrap();
     rig.world.get_mut::<WindowPos>(balloon0).unwrap().size = None;
+    let seat_entity = rig
+        .world
+        .resource::<crate::seat::GhostSeatIndex>()
+        .entity(crate::seat::GhostSeatId::FIRST)
+        .unwrap();
+    rig.world
+        .get_mut::<crate::seat::GhostSeatNames>(seat_entity)
+        .unwrap()
+        .name = "emo2".to_owned();
 
     let (moved, events) =
         capture(|| reset_window_positions(&mut rig.world, crate::seat::GhostSeatId::FIRST));
@@ -372,6 +381,11 @@ fn scope_without_size_is_left_out_and_rest_is_solved() {
     assert_eq!(skips[0].level, tracing::Level::WARN);
     assert_eq!(skips[0].field("scope"), Some("0"));
     assert_eq!(skips[0].field_str("reason"), Some("no_window_size"));
+    assert_eq!(
+        skips[0].field("seat"),
+        Some(crate::seat::GhostSeatId::FIRST.to_string().as_str())
+    );
+    assert_eq!(skips[0].field_str("ghost"), Some("emo2"));
     assert_eq!(rig.char_pos(0), SCOPES[0].1, "外したスコープは動かない");
     // 残ったスコープ 1 だけで解くので右端から並ぶ。
     assert_eq!(

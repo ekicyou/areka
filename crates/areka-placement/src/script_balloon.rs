@@ -16,7 +16,7 @@ use crate::reseed::{
 };
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
-use crate::seat::GhostSeatId;
+use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
 
@@ -304,9 +304,12 @@ fn apply_script_balloon(
     landed: bool,
 ) -> bool {
     let name = command.name();
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "script_balloon_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope,
             command = name,
             reason,
@@ -347,6 +350,8 @@ fn apply_script_balloon(
             let (y_kind, y) = axis_parts(offset.y);
             info!(
                 event = "script_balloon_offset_set",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 command = name,
                 x_kind,
@@ -363,6 +368,8 @@ fn apply_script_balloon(
                 ScriptAlign::Unknown(raw) => {
                     warn!(
                         event = "script_balloon_align_unknown",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
                         scope,
                         raw = raw.as_str(),
                         "台本のバルーンの向きが 6 語のどれでもないので none として当てる"
@@ -373,6 +380,8 @@ fn apply_script_balloon(
             };
             info!(
                 event = "script_balloon_align_set",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 command = name,
                 align = ?align,
@@ -391,15 +400,20 @@ fn apply_script_balloon(
     {
         info!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは値だけを取り替えて置き直さない"
         );
         return true;
     }
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let deferred = |reason: &str| {
         warn!(
             event = "script_balloon_place_deferred",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope,
             command = name,
             reason,
@@ -509,9 +523,12 @@ pub fn resettle_script_balloons(
             .entity_mut(char_window)
             .remove::<ScriptBalloonUnsettled>();
         let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
+        let ghost = seat_ghost_name(world, seat).to_owned();
         let skipped = |reason: &str| {
             warn!(
                 event = "script_balloon_resettle_skipped",
+                seat = %seat,
+                ghost = ghost.as_str(),
                 scope, reason, "着地した大きさで台本のバルーン位置を解き直せない"
             );
         };
@@ -529,6 +546,8 @@ pub fn resettle_script_balloons(
         }
         info!(
             event = "script_balloon_resettled",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope, user_moved, "着地した大きさで台本のバルーン位置を解き直した"
         );
     }
@@ -544,9 +563,12 @@ pub fn reanchor_after_balloon_resize(
     before: SizeI,
     after: SizeI,
 ) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope, reason, "バルーン窓の寸の変化で台本のバルーン位置を据え直せない"
         );
     };
@@ -566,6 +588,8 @@ pub fn reanchor_after_balloon_resize(
     {
         info!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは寸の変化で置き直さない"
@@ -595,6 +619,8 @@ pub fn reanchor_after_balloon_resize(
     }
     info!(
         event = "script_balloon_reanchored",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         before_w = before.width,
         before_h = before.height,

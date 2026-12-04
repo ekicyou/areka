@@ -93,6 +93,7 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, seat: GhostSeatId, wor
     let dropped = registered.len() - targets.len();
     if dropped > 0 {
         debug!(
+            seat = %seat,
             ghost,
             dropped, "[window_state] 正本に載っているが World に居ない窓を飛ばす"
         );

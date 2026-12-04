@@ -36,7 +36,7 @@ use super::pick::{self, PickError};
 use super::startup::CarriedInstall;
 use super::worker::{DeskAsk, spawn_worker};
 use super::{InstallOrder, InstallOrigin, RawInstallRequest, submit};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
@@ -249,6 +249,8 @@ where
     let Some(desk) = world.get_non_send::<InstallDesk>() else {
         tracing::debug!(
             event = "install_pick_no_desk",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "[install] 窓口が無いので、ファイルを選ぶ画面を出しません"
         );
         return None;
@@ -671,6 +673,8 @@ fn hand_next_order(world: &mut World) {
             desk.worker = None;
             tracing::error!(
                 event = "install_worker_gone",
+                seat = seat.map(GhostSeatId::get),
+                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                 archives = ?order.archives,
                 "[install] 背景のスレッドが居ないので、依頼を扱えません"
             );

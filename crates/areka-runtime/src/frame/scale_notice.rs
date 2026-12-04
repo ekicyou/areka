@@ -9,7 +9,7 @@ use std::sync::mpsc::Sender;
 
 use areka_emo_present::{AppliedScale, ScaleChange};
 use areka_kanade::{KanadeMsg, ShioriMethod};
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
@@ -37,6 +37,8 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
         wiring.scope_scale.set(scope, window, value);
         debug!(
             event = "scope_scale_table_updated",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             window = ?window,
             scaling = %scaling_text(value.ratio),

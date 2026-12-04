@@ -14,7 +14,7 @@ use wintf::ecs::{FrameTime, WindowPos};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
 use crate::target_map::window_scope;
@@ -245,6 +245,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             };
             let Some(window) = window else {
                 warn!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     ?new_size,
@@ -255,6 +257,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             // 登録は在るが窓が despawn 済み（終了処理後のフレーム）は正常系。debug で打ち切り他の target は続ける。上の `None` 腕（登録が無い＝warn）とは別事象。
             if world.get_entity(window).is_err() {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     entity = ?window,

@@ -25,7 +25,7 @@ use super::shell_box::box_under_point;
 use super::shell_box_handler::box_place;
 use super::wheel::{WheelAccum, WheelPlan, WheelRotation, plan_wheel};
 use super::{MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, window_seat};
-use areka_placement::seat::{GhostSeatId, in_seat_map, seats_in_map};
+use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name, seats_in_map};
 use areka_placement::spawn::CharWindowMarker;
 
 /// 窓の外へ出たときに捨てる押下の控え（左は捕捉で持ち主が残るので含めない）。
@@ -231,6 +231,7 @@ fn watch_seat(
     let mut windows: Vec<Entity> = wiring.wheel.keys().copied().collect();
     windows.extend(rotations.keys().filter(|e| !wiring.wheel.contains_key(e)));
     let mut earliest: Option<u64> = None;
+    let mut dropped_zero = Vec::new();
     for e in windows {
         let rotation = rotations.remove(&e);
         let acc = wiring.wheel.entry(e).or_insert_with(|| WheelAccum {
@@ -250,14 +251,21 @@ fn watch_seat(
                 };
                 wiring.send_mouse(input, "wheel");
             }
-            WheelPlan::DropZero => {
-                tracing::debug!(event = "mouse_wheel_not_sent", reason = "zero_sum", scope)
-            }
+            WheelPlan::DropZero => dropped_zero.push(scope),
             WheelPlan::Wait { until_ms } => {
                 earliest = Some(earliest.map_or(until_ms, |t| t.min(until_ms)));
             }
             WheelPlan::Idle => {}
         }
+    }
+    for scope in dropped_zero {
+        tracing::debug!(
+            event = "mouse_wheel_not_sent",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            reason = "zero_sum",
+            scope
+        );
     }
 
     // 溜めが残っていれば最も早い期限で起こしを預け直す（預かりは到来すると倒れる）。

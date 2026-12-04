@@ -8,6 +8,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{Phase, PointerState};
 
+use areka_placement::seat::seat_ghost_name;
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::balloon_hover::BalloonHover;
 
@@ -104,6 +105,8 @@ pub(crate) fn on_balloon_pointer_moved(
         Err(_) => {
             tracing::error!(
                 event = "balloon_runtime_borrow_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime try_borrow 失敗（不変・スナップショット）: no-op 縮退"
             );

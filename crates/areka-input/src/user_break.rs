@@ -18,7 +18,9 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{DoubleClick, dispatch_pointer_events};
 
 use super::shell_box::{BoxPressVerdict, fold_talking, judge_box_press};
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seats_in_map};
+use areka_placement::seat::{
+    GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name, seats_in_map,
+};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
@@ -184,6 +186,7 @@ fn drain_seat(seat: GhostSeatId, wiring: &mut UserBreakWiring) {
         if leave_outside {
             tracing::debug!(
                 event = "no_user_break_leave_outside",
+                seat = %seat,
                 "区間外の leave,nouserbreakmode: 旗は下りたまま"
             );
         }
@@ -303,6 +306,8 @@ fn press_with_visibility(
         PressVerdict::ConsumedBySelection => {
             tracing::debug!(
                 event = "balloon_break_ignored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "selection",
                 "選択の確定の続きの押下: 中断にしない"
@@ -321,6 +326,8 @@ fn press_with_visibility(
         PressVerdict::Disabled => {
             tracing::debug!(
                 event = "balloon_break_rejected",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "no_user_break",
                 "中断を禁じる区間: 止めず隠さない"
@@ -406,6 +413,8 @@ pub(crate) fn on_box_press(
     match verdict {
         BoxPressVerdict::Disabled => tracing::debug!(
             event = "box_break_rejected",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "no_user_break",
             "中断を禁じる区間: 箱の左ダブルクリックで止めず隠さない"

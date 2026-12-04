@@ -54,7 +54,7 @@ use super::config::{ScopeConfig, build_placement_config};
 use super::follow::Anchored;
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::{Anchor, PointPx};
-use super::seat::GhostSeatId;
+use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::sticky_group_ledger::StickyGroupLedger;
 
@@ -273,6 +273,8 @@ pub fn boot_chain(
     );
     if !rule.has_basis() {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "chain_finalize: 配置の材料（DefaultPlacementBasis）が無いので、記憶に位置の無いスコープを下端の揃え方・defaultx 0 として解く"
         );
     }
@@ -283,6 +285,8 @@ pub fn boot_chain(
     for (s, t) in states.iter().zip(targets) {
         if !rule.joins(ChainView::Boot, s.scope) {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = s.scope,
                 x = s.current_x,
                 "chain_finalize: 左右の辺のスコープは動かさず、横の連なりの基準にもしない（resolver と同じ）"
@@ -310,6 +314,8 @@ pub fn boot_chain(
             )
         {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 prev_scope = prev.scope,
                 scope = s.scope,
                 "chain_finalize: 覚えた印を、左右の辺のスコープを飛ばした鎖の前の窓との組として読む"

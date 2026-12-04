@@ -11,7 +11,7 @@ use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 use super::{
     MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, seat_route, window_seat,
 };
-use areka_placement::seat::in_seat_map_mut;
+use areka_placement::seat::{in_seat_map_mut, seat_ghost_name};
 
 /// 押下 1 つの控え。`double`＝その押下がそのボタンのダブルクリックとして届いた。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +190,8 @@ pub fn on_char_pointer_released(
             }
             ReleaseVerdict::NotClick(reason) => tracing::info!(
                 event = "mouse_click_not_sent",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 reason = reason.as_str(),
                 scope,
                 button = button_name(button),

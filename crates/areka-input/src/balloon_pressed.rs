@@ -11,7 +11,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{Phase, PointerState};
 
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -28,7 +28,7 @@ use super::{BalloonWiring, click_selection, dispatch_selection};
 ///
 /// 借用の順は移動ハンドラと同じ（`RuntimeWiring` 共有借用で `Rc` を clone→world 側の借用を解放→runtime を
 /// 不変借用してスナップショット）。現行 rows のみを [`click_selection`] へ渡すことで stale 棄却が成立する。
-/// 棄却は `debug!(event = "choice_click_rejected", reason)`（`inactive`／`no_hit`）、選択は
+/// 棄却は `debug!(event = "choice_click_rejected", seat = %seat, ghost, reason)`（`inactive`／`no_hit`）、選択は
 /// [`dispatch_selection`] で高々 1 回発行する。`RuntimeWiring` 不在は正常縮退（`debug!`＋no-op）、
 /// `BalloonWiring` 不在は結線漏れの `error!`＋no-op、`RefCell` の借用失敗も `error!`＋no-op（panic しない）。
 /// `resolve_choice` は本 crate から呼ばない（発行まで・カスケードは kanade 側）。
@@ -107,6 +107,8 @@ pub(crate) fn on_balloon_pointer_pressed(
         Err(_) => {
             tracing::error!(
                 event = "balloon_runtime_borrow_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime try_borrow 失敗（不変・click スナップショット）: no-op 縮退"
             );
@@ -120,6 +122,8 @@ pub(crate) fn on_balloon_pointer_pressed(
             let reason = if !active { "inactive" } else { "no_hit" };
             tracing::debug!(
                 event = "choice_click_rejected",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason,
                 "クリック確定を棄却（非表示中 or 非ヒット）: 非発行"

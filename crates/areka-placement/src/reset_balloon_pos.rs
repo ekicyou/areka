@@ -16,7 +16,7 @@ use wintf::ecs::WindowPos;
 use super::persist::forget_entries;
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
-use super::seat::GhostSeatId;
+use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 
 /// 初期化のきっかけ（ログの `trigger` 欄）。
@@ -50,6 +50,8 @@ pub fn reset_balloon_positions(
     let skipped = |reason: &str| {
         warn!(
             event = "balloon_pos_reset_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason,
             trigger = trigger.as_str(),
             "バルーン位置初期化の材料が無いので何もしない"
@@ -68,6 +70,8 @@ pub fn reset_balloon_positions(
         if !resolved.iter().any(|s| s.running.input.scope == scope) {
             warn!(
                 event = "balloon_pos_reset_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "not_resolved",
                 trigger = trigger.as_str(),
@@ -91,6 +95,8 @@ pub fn reset_balloon_positions(
             .and_then(|wp| wp.position);
         info!(
             event = "balloon_pos_reset",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             to_x = to.map(|p| p.x),
             to_y = to.map(|p| p.y),

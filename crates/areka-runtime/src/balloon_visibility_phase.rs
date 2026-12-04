@@ -43,7 +43,7 @@ use wintf::ecs::world::tick_wake;
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
-use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::super::frame::{RuntimeWiring, resolve_frame_now};
@@ -290,6 +290,8 @@ fn collect_observations(
                 .insert(scope)
             {
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     "[balloon-visibility] 表示層に当該 scope の target が無く可視状態を観測できない → 本 scope の判断を見送る"
@@ -382,6 +384,8 @@ fn observe_hover_wiring<'w>(
             if !state.observation_failure_logged.hover_wiring {
                 state.observation_failure_logged.hover_wiring = true;
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     "[balloon-visibility] ポインタ配線が world に無くバルーンへの滞在を観測できない → 抑止なしとして扱う"
                 );
             }
@@ -796,6 +800,8 @@ fn notify_timeout(world: &World, seat: GhostSeatId, notice: Option<TalkId>) {
     let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
         warn!(
             event = "balloon_timeout_notice_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "no_ghost",
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れで隠したが、置き場にゴーストが無いので知らせを送らない"
@@ -805,12 +811,16 @@ fn notify_timeout(world: &World, seat: GhostSeatId, notice: Option<TalkId>) {
     if kanade.send(KanadeMsg::BalloonTimeout { talk_id }).is_ok() {
         info!(
             event = "balloon_timeout_notified",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れで隠したことを運行の側へ知らせた"
         );
     } else {
         error!(
             event = "balloon_timeout_notice_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "receiver_gone",
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れの知らせを渡せない（受け手が消えている）"

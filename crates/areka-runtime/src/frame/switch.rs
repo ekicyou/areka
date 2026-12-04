@@ -47,7 +47,7 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
@@ -191,6 +191,8 @@ fn step_waiting(
             Ok(Err(err)) => {
                 error!(
                     event = "skin_switch_failed",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     stage = "build",
                     reason = err.to_string().as_str(),
                     ?kind,
@@ -203,6 +205,8 @@ fn step_waiting(
             Err(TryRecvError::Disconnected) => {
                 error!(
                     event = "skin_switch_failed",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     stage = "build",
                     reason = "worker_gone",
                     ?kind,
@@ -223,6 +227,8 @@ fn step_waiting(
         Err(_) => {
             info!(
                 event = "skin_switch_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 reason = "kanade_stopped",
                 ?kind,
                 to = %to,
@@ -250,6 +256,8 @@ fn step_waiting(
         TalkGap::CancelledByUser => {
             info!(
                 event = "skin_switch_cancelled",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 ?kind,
                 to = %to,
                 "切り替えの台詞を利用者が中断した——切替を中止した（差し替え・記憶なし）"
@@ -262,6 +270,8 @@ fn step_waiting(
                 GapLeft::NotSteady => {
                     warn!(
                         event = "skin_switch_not_steady",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
                         ?kind,
                         to = %to,
                         "切替要求が届いたとき kanade が定常になかった——無視する"
@@ -273,6 +283,8 @@ fn step_waiting(
             };
             info!(
                 event = "skin_switch_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 reason,
                 ?kind,
                 to = %to,
@@ -283,6 +295,8 @@ fn step_waiting(
         TalkGap::NotSent { outcome } => {
             warn!(
                 event = "skin_switch_not_sent",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 ?outcome,
                 ?kind,
                 to = %to,
@@ -309,6 +323,8 @@ fn await_gap_again(
     if !sent {
         error!(
             event = "skin_switch_send_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             ?kind,
             to,
             "台詞の切れ目の待ちを送り直せなかった（kanade は止まっている）——切替を取りやめた"
@@ -317,6 +333,8 @@ fn await_gap_again(
     }
     debug!(
         event = "skin_switch_gap_recheck",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         ?kind,
         to,
         "切れ目の返事が資産より先に届いた——資産がそろったので待ちを送り直す"
@@ -342,6 +360,8 @@ fn commit(
     if (hooks.ghost_switch_in_flight)(world, seat) {
         info!(
             event = "skin_switch_dropped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "ghost_switch",
             ?kind,
             to,
@@ -354,6 +374,8 @@ fn commit(
     let Some(swap_slot) = wiring.swap_slot.upgrade() else {
         error!(
             event = "skin_switch_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             stage = "seriko",
             reason = "bridge_gone",
             epoch,
@@ -366,6 +388,8 @@ fn commit(
     let Some(at) = resolve_frame_now(None, world) else {
         error!(
             event = "skin_switch_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             stage = "seriko",
             reason = "no_frame_time",
             epoch,
@@ -407,6 +431,8 @@ fn commit(
     if !sent {
         error!(
             event = "skin_switch_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             stage = "seriko",
             epoch,
             ?kind,
@@ -421,6 +447,8 @@ fn commit(
     }
     debug!(
         event = "skin_switch_replace_sent",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         epoch,
         at = %at,
         ?kind,
@@ -486,6 +514,8 @@ fn step_committed(
         Err((scope, reason)) => {
             error!(
                 event = "skin_switch_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 stage = "attach",
                 epoch,
                 scope,
@@ -517,6 +547,8 @@ fn step_committed(
     }
     info!(
         event = "skin_switch_done",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         ?kind,
         to = %target.folder,
         epoch,
@@ -579,10 +611,16 @@ fn finish_shell(
         (Some(at), Some(sink)) => sink.send_text_routing_applied(at),
         (None, _) => error!(
             event = "shell_box_table_no_frame_time",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "フレームの時刻が無いので、箱の表が効いた知らせを seriko へ送らない"
         ),
         (Some(_), None) => {
-            debug!("finish_shell: seriko の送り手が無いので、箱の表が効いた知らせを送らない")
+            debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                "finish_shell: seriko の送り手が無いので、箱の表が効いた知らせを送らない"
+            )
         }
     }
     // 新しいシェルのカーソルを入れ、今の状態のまま出し直してから前のを捨てる。
@@ -596,6 +634,8 @@ fn finish_shell(
         let Some(definitions) = wiring.balloon_definitions.get(&scope) else {
             // 面の書き手は束の無いスコープの面を記録しないので、ふだんは起きない。
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 face,
                 "finish_shell: 面の定義の束が無いので、読み込みの面 0 の windowposition で解く"
@@ -622,6 +662,8 @@ fn finish_shell(
         }
         None => warn!(
             event = "reseed_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "no_ghost_windows",
             to = %target.folder,
             "reseed: 窓の正本が無いので見た目の値を入れ直さない（古い値のまま）"
@@ -638,6 +680,8 @@ fn finish_shell(
     if !(hooks.set_shell_dir)(world, seat, target.dir.clone()) {
         warn!(
             event = "skin_shell_dir_not_set",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             to = %target.folder,
             "実行系が無いので今のシェルを書き換えられない（更新の対象とメニューの印は古いシェルのまま）"
         );
@@ -670,11 +714,14 @@ fn finish_balloon(
 ) {
     // 面の書き手は windowposition が前と同じだと解き直さないので、作者の DPI が替わったら材料の
     // windowposition を空けて、下の書き手に全 scope を新しい換算で解き直させる。
+    let ghost = seat_ghost_name(world, seat).to_owned();
     if let Some(mut basis) = seat_state_mut::<DefaultPlacementBasis>(world, seat)
         && basis.balloon.author_dpi != author_dpi
     {
         info!(
             event = "balloon_author_dpi_swapped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             from = basis.balloon.author_dpi,
             to = author_dpi,
             "バルーンの切り替えで、標準の位置の材料の作者の DPI を入れ替え、面の windowposition を解き直す"
@@ -705,6 +752,8 @@ fn finish_balloon(
     if !(hooks.set_current_balloon)(world, seat, target) {
         warn!(
             event = "skin_current_balloon_not_set",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             to = %target.folder,
             "起動の文脈が無いので今のバルーンを書き換えられない（更新の対象は古いバルーンのまま）"
         );
@@ -731,6 +780,8 @@ fn record_memory(
     if !(hooks.record_last_skin)(world, seat, kind, folder) {
         warn!(
             event = "skin_memory_not_recorded",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             ?kind,
             "記憶の書き手が無いので切替の選択を記憶へ書けない（切替は成功として扱う）"
         );
@@ -758,6 +809,8 @@ fn raise_changed(
     if !sent {
         warn!(
             event = "skin_switch_event_not_sent",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             id,
             "切り替えた後のイベントを送れなかった（kanade は止まっている）——差し替えは済んでいる"
         );

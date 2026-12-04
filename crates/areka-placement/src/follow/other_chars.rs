@@ -9,7 +9,7 @@ use super::{
     BalloonLimit, PlacementRoute, follow_balloon, window_rect_of,
 };
 use crate::chain_finalize::ChainFinalized;
-use crate::seat::{GhostSeat, GhostSeatId};
+use crate::seat::{GhostSeat, GhostSeatId, seat_ghost_name};
 use crate::seat_windows::seat_windows;
 
 /// 判定し直しの系をプロセスに 1 回だけ載せる（`ghost_session::register_systems` から）。
@@ -37,6 +37,8 @@ fn rejudge_balloons_after_chain_finalize(
 pub(crate) fn rejudge_all_balloons(world: &mut World, seat: GhostSeatId) {
     let Some(gw) = seat_windows(world, seat) else {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             context = BALLOON_LIMIT_RUNTIME_CONTEXT,
             "{BALLOON_LIMIT_UNRESOLVED_TAG} GhostWindows が無く判定し直すスコープを決められない → 判定し直さない"
         );
@@ -55,6 +57,8 @@ pub(crate) fn rejudge_all_balloons(world: &mut World, seat: GhostSeatId) {
     for (scope, char_window) in targets {
         let Some(rect) = window_rect_of(world, char_window) else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 context = BALLOON_LIMIT_RUNTIME_CONTEXT,
                 "{BALLOON_LIMIT_UNRESOLVED_TAG} キャラ窓の位置が未確定のため判定し直せない → このスコープを飛ばす"

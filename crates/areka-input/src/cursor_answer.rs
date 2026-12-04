@@ -19,7 +19,7 @@ use super::super::hover_region::cursor_pick::{
     Origin, Shown, Spot, WindowCursor, pick_shape, plan_cursor,
 };
 use super::super::{MouseWiring, char_scope, resolve_hit_owned};
-use areka_placement::seat::in_seat_map;
+use areka_placement::seat::{in_seat_map, seat_ghost_name};
 use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorRows, GhostCursorKeys, Shape, SystemCursor};
@@ -189,6 +189,8 @@ pub(crate) fn answer_char_cursor(
             other => (format!("{other:?}"), None),
         };
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             region,
             scene,
