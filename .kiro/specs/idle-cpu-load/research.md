@@ -209,3 +209,53 @@
 
 - `multi-ghost-runtime`（着地済み）で席ごとの kanade・seriko の束になっている。1 体の走りでもスレッドの数と役割名が前と違いうるので、段②の役割名の一覧は取り直しの最初の走りで確かめる。
 - 棚卸の後の 2 本（10.88%・14.83%）は C33 より前の木の数。要件 2 の取り直しは C33 の着地の後の main で行う。
+
+---
+
+## 9. 設計の段の調べと決め（`/kiro-spec-design`）
+
+> 発見の種類: **light**（既存の系の延長）。読んだ skill: `kiro-spec-design`（規則 5 本）・`perf-loop-iteration`（相の手順）・係の文書 `perf-analyze`／`perf-implement`／`perf-measure`／`perf-review`。外部の新しい依存は無い。
+
+### 9.1 自走の改善ループの調べ
+
+- 目標の定義（`tools/perf/goals/<名前>.toml`）で道具は切り替わる。`draw-load-parity` は本 spec と同じ合否（⑷a・3.0%）を目指して作られており、鍵はどれも汎用（README §13）。
+- `draw-load-parity` に書き込まれている所: `perf-analyze.md` の台帳と設計の在り処と候補 C16〜C20、`perf_ledger_goal.py` の `GOAL_TEXT_TEMPLATE`（⑴〜⑷b・25 分の最終判定）と `BRIEF_ROWS`、スキルの出力の根（`%LOCALAPPDATA%`）。
+- `perf-loop.ps1` は相手のプロセスを起こさず採らない。WorkingSet は `tools/perf/` のどこにも無い。出力の根は `-OutRoot` で変えられる。FINAL は build ごとに 1 本（`builds_final`）、水準は `long_profile`。
+- `perf-compare.py` の採否: `noise = max(|A1−A2|, 0.30)`・`delta ≤ −noise` で ADOPTED・副指標の悪化（`_ms`・`_pct` は 1.05 倍超、数は増え）で WORSE・それ以外 NO_DIFF。
+- `perf-review` の 7 つの機械の検査（Cargo.toml・13 本の順序・Z 指令のテスト・既存の行の語彙・前置ガード・1,000 行・兄弟の置き場）は本 spec の要件 4.2・4.3・7 にそのまま合う。
+- 順位付けの走りの `RUST_LOG` の足しは定数 `wintf::tick=debug,areka::perf=debug`（`perf-loop.measure.ps1`）。
+
+### 9.2 印の置き場の調べ
+
+- tick の全体: `crates/wintf/src/runtime/tick_bridge.rs` の `tick_one_frame_with`。クリック透過の評価: `crates/wintf/src/ecs/clickthrough/controller.rs` の `run_click_through` → `evaluate_targets`。SERIKO: `crates/areka-seriko/src/actor.rs` の `dispatch_message` の `SerikoMsg::Tick` の腕。
+- 前置ガードの型: `tick_diag.rs` の `is_enabled`（`tracing::enabled!`）・`render.rs` の `log_damage`。
+- areka-seriko の依存は dola・areka-sakura・areka-emo-compose・areka-parsers・areka-actor・tracing で、wintf に依存しない。dola は tracing に依存しない＝共有の集計の型を置ける葉が無い。
+- bevy のプール: `tree_system.rs` が `ComputeTaskPool::get_or_init(TaskPool::default)`。別に `WintfTaskPool::new`（復号のプール・`TaskPool::new()`）がある。wintf は `bevy_tasks` を直接の依存に持つ。名簿の登録口は `thread_registry::register_current_thread`。
+- `perf-rank.py` は役割名のうち `unregistered_rest` だけを名で扱う＝役割名を足しても段②の読みは壊れない。
+
+### 9.3 総合（synthesis）
+
+- **一般化**: SSP・helper・areka の CPU と WorkingSet を「同じ採取の輪の同じ瞬間に採る 1 つのファイル（`procs.csv`）」にまとめた。要件 1.7・2.3・5・9.3 が 1 つの採り方で済む。
+- **作るか採るか**: 合否は `judge-perf.py`、採否は `perf-compare.py`、ループは既存のものを採る。新しく作るのは読み手が無い所（内訳の表の `idle-breakdown.py`）と印だけ。性能カウンタは `Get-Counter` を採り、ETW などの新しい仕組みは入れない。
+- **削ったもの**:
+  - SSP 専用の pid の採取の道具（案 B）は作らない。SSP はどの emo2 の走りでも areka と同時に動いているので、`invoke-perf-run.ps1` の輪の中で足りる。
+  - WorkingSet の見積もりのための新しい印は作らない。`wintf::damage` の `surface_area` と画素の形式から出せる。
+  - 記録を書く処理の印は作らない。印を出す走りと出さない走りの差（要件 3.5 の走り）から 1 行の費用を出し、内数として書く。
+  - `[tick]` の行に欄を足さない（形を変えない）。tick 1 回の分布は新しい `[cost] cat=tick` で出す。
+
+### 9.4 設計の決め（design.md に写した）
+
+| 決め | 選んだ形 | 退けた形と理由 |
+|---|---|---|
+| SSP の採取 | `invoke-perf-run.ps1 -Companions` で同じ輪の同じ瞬間 | 別の道具（案 B）: 採取の瞬間がずれ、同じ数え方を構造で示せない |
+| WorkingSet | `procs.csv`（`cpu.csv` は変えない） | `cpu.csv` に列を足す: `perf_lines.py` の見出しの厳密一致で全部の読み手が倒れる |
+| 内訳の集計 | 新しい `idle-breakdown.py` | `perf-rank.py` に段を足す: 順位表の形と自己較正が変わる |
+| 交互の走り | 4 本とも印を出す | 印を出さない: 要件 6.3 の区分の差が採らなかった直しで出せない |
+| 完了の判定 | FINAL を `short`・release 2 本・⑷a だけ・⑴〜⑶ は直す前と比べる | 既存の ⑴〜⑷b の 25 分: 要件 1.1（`short`）・9.2・10（SSP と同時の ⑴ は条件にしない）と合わない |
+| 新しい印の target | `wintf::cost`・`areka_seriko::cost`（行頭 `[cost]`） | 1 つの共有の target 名: クレートごとの target の慣例から外れる |
+
+### 9.5 残る調べ（実装の着手時）
+
+- CPU 内蔵の GPU で D3D のテクスチャと WUC の描画面が `Working Set` に入るか（直す前の最初の走りで GPU のカウンタと並べて決める）。
+- 表示の適用（`apply_show`）が tick のスケジュールの中で回るか外か（区分の差し引きの向き）。
+- SSP の面とゴーストを読む口（MCP の `get_property` か SSTP の `GetProperty`）と、ぱすたが話して面が替わることへの対し方。
