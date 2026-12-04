@@ -763,3 +763,6 @@ mod remove;
 
 #[path = "scope_add_hold_tests.rs"]
 mod hold;
+
+#[path = "scope_add_move_hold_tests.rs"]
+mod move_hold;

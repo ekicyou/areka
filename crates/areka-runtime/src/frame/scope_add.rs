@@ -80,6 +80,10 @@ impl ScopeAdds {
         !self.pending.is_empty()
     }
 
+    pub(super) fn pending_scopes(&self) -> BTreeSet<u32> {
+        self.pending.keys().copied().collect()
+    }
+
     /// 表示の指令を振り分ける: 作成待ちのスコープ宛ては預かり、作れなかったスコープ宛ては読み捨て、
     /// それ以外は呼び手が今どおり表示の層へ当てるように返す。
     pub(super) fn route(&mut self, cmd: PresentCommand) -> Option<PresentCommand> {

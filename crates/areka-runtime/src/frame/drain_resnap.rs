@@ -160,8 +160,24 @@ pub(super) fn drain_present_commands(
 /// 作業領域/主モニタ/並べ直しの材料の不在はいずれも同関数内で `warn!`＋`false`（非 panic）ゆえ、本フェーズは
 /// 戻り値を捨てて次 directive へ進む（1 件の縮退が他 directive・talk を巻き込まない）。`try_iter` は
 /// チャネルが空か全送信端 drop で尽きる（ブロックしない・empty/disconnected でも panic しない）。
-pub fn run_move_drain_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World) {
-    run_move_drain_with(wiring, &wiring.presenter, seat, world);
+///
+/// 届いた指令を集めた後に名指しの線を取り出す。集めた指令の名指しは先に送られているので、判定の時点で
+/// 作成待ちのスコープが分かっている（作成待ちに関わる指令は窓ができるまで預かる）。
+pub fn run_move_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+    let Some(arrived) = take_arrived(wiring, seat, world) else {
+        return;
+    };
+    super::scope_add::sync_named_scopes(wiring, seat, world);
+    release_and_apply(wiring, &wiring.presenter, &WiredSeats, seat, world, arrived);
+}
+
+/// この巡に届いた位置の指令（非ブロック）。席の窓の表が無い間は取り出さない（チャネルが預かる）。
+fn take_arrived(
+    wiring: &RuntimeWiring,
+    seat: GhostSeatId,
+    world: &World,
+) -> Option<Vec<PositionCue>> {
+    seat_windows(world, seat).map(|_| wiring.move_rx.try_iter().collect())
 }
 
 /// [`run_move_drain_phase`] の本体（表示の拡大率を読み口で受ける形・GPU 無しの檻へ入れるためのシーム）。
@@ -183,19 +199,34 @@ pub fn run_move_drain_seats_with<S: ShownRatioSource + ?Sized, O: SeatShownSourc
     seat: GhostSeatId,
     world: &mut World,
 ) {
+    let Some(arrived) = take_arrived(wiring, seat, world) else {
+        return;
+    };
+    release_and_apply(wiring, shown, others, seat, world, arrived);
+}
+
+fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
+    wiring: &RuntimeWiring,
+    shown: &S,
+    others: &O,
+    seat: GhostSeatId,
+    world: &mut World,
+    arrived: Vec<PositionCue>,
+) {
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
     let landed = Landed::of(world, seat, shown);
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
-    // 前の巡から預かった指令を先に、この巡に届いた指令（try_iter・非ブロック）を後に、順のまま判定する。
+    // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
     let ready = release_ready(
         &mut wiring.move_held.borrow_mut(),
-        wiring.move_rx.try_iter(),
+        arrived,
         wiring.move_talk_ends_seen.replace(wiring.talk_ends),
         wiring.talk_ends,
         windows,
+        &wiring.scope_adds.pending_scopes(),
         &landed,
         seat_state::<StickyGroupLedger>(world, seat),
         &resolve_base,

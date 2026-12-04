@@ -99,13 +99,14 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
 fn reset_sticky_and_alignment_reach_their_procedures() {
     let (mut world, _gw) = resnap_world();
     seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
-    let (mut sink, wiring) = sink_and_wiring();
+    let (mut sink, mut wiring) = sink_and_wiring();
     sink.emit(carrier("0", "set", &["sticky-window", "0", "1"]));
     sink.emit(carrier("0", "reset", &["sticky-window"]));
     sink.emit(carrier("1", "set", &["alignmenttodesktop", "top"]));
 
-    let ((), events) =
-        log_capture_kit::capture(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
+    let ((), events) = log_capture_kit::capture(|| {
+        run_move_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world)
+    });
 
     assert!(
         world
@@ -175,9 +176,9 @@ fn execute_resetballoonpos_returns_the_balloon() {
             .unwrap()
             .balloon_pos;
 
-        let (mut sink, wiring) = sink_and_wiring();
+        let (mut sink, mut wiring) = sink_and_wiring();
         sink.emit(carrier("0", "execute", &["resetballoonpos"]));
-        run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world);
+        run_move_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
         assert_eq!(
             pos_of(&world, b),

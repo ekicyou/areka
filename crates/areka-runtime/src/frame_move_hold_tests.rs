@@ -62,13 +62,13 @@ fn shown_only(scopes: &'static [u32]) -> impl Fn(u32) -> Option<ScaleRatio> {
 #[test]
 fn a_move_before_attach_is_held_and_applies_after_the_show() {
     let mut harness = steady_harness();
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     let target = harness.char_window(1);
     let before = pos_of(&harness.world, target);
     tx.send(to_global(1, 10)).expect("送出は成功する");
 
     run_move_drain_phase(
-        &wiring,
+        &mut wiring,
         areka_placement::seat::GhostSeatId::FIRST,
         &mut harness.world,
     );
@@ -110,7 +110,7 @@ fn a_move_after_attach_before_the_first_surface_is_held() {
 
     let logs = capture_logs(|| {
         run_move_drain_phase(
-            &wiring,
+            &mut wiring,
             areka_placement::seat::GhostSeatId::FIRST,
             &mut harness.world,
         )

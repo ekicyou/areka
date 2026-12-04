@@ -162,7 +162,7 @@
   - _Dispatch: standard, effort high — 順の約束を取り出しの順に落とし、切れ目を変えた檻で固める_
   - _Requirements: 2.8, 6.4, 6.5_
 
-- [ ] 5.7 作成待ちのスコープに関わる位置の指令を、窓ができるまで預かる
+- [x] 5.7 作成待ちのスコープに関わる位置の指令を、窓ができるまで預かる
   - 位置の取り出しは、自分の線から集めた後に名指しの線を取り出し、作成待ちのスコープの集まりを預かりの判定へ渡す。動かす窓・基準の窓・バルーンの位置の指令の対象のどれかが作成待ちなら列に残す（順は保つ）
   - 完了の姿: 作成待ちのスコープを動かす窓・基準にした `\![move]` が、窓ができて表示された後に当たり、ほかの指令の順が変わらない、のテストが緑
   - _Depends: 5.4_
@@ -284,3 +284,4 @@
 - 5.4: 名指しの相は `frame/scope_add.rs`（`ScopeAdds`・`ensure_scope`・`route`・`run_scope_add_phase`）。前倒しで入れた結線: 表示の指令の取り出しを `route` に通した（5.6 は「自分の線の後に名指しの線を取り出す」順と文字の相・切れ目の檻が残る）、`wire_runtime` が名指しの線と材料を据え `CueSinkSources.scope_tx` を持つ（6.4 の材料の受け渡しは済み・`runtime_boot` は今 `scope_tx: _` で捨て、受け口の登録は 6.5）。`scope_added` の info は配置の `add_scope_windows` が `origin=Named` 付きで 1 件残す（実行系では重ねない）。装着の失敗で窓を片付ける枝には檻が無い。
 - 5.5: 外す口は `RuntimeWiring::remove_scope(..., reason)`（info `scope_removed` は実行系だけが理由つきで残し、配置の `remove_scope_windows` は debug）。設計の一覧のほか `scope_scale` と `balloon_status` のスコープ別の覚えも消す。`balloon_status.last_sent` はわざと残す（次の報告で縮んだ集まりを送るため）。2.2 の注記の退役した描き手は `forget_actor` で手当て済み。入力の側の覚えは 6.5 の hook の中身。
 - 5.6: `run_text_phase` は `seat` を受けるようになった（呼び手は `GhostSeatId` を渡す）。振り分けのループは `drain_resnap.rs` に残す（`wiring.presenter.apply(world, cmd)` を字面で読む檻があるため）。順の檻は `frame/scope_add_hold_tests.rs`（実 GPU の足場 22 通り・約 11 秒）。
+- 5.7: 位置の預かりは作成待ちのスコープを動かす・基準にする・対象にする指令（SetAlignment を含む）を預かる。SetSticky の組の相手が作成待ちだと `sticky_member_absent` の warn が 1 件出る（働きは壊れない）。作成待ちのスコープに位置の記憶があると、`\p[3]\![execute,resetwindowpos]` の後でもその窓は記憶の位置に立つ（端のケース）。
