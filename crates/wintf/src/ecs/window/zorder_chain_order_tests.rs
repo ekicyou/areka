@@ -64,6 +64,7 @@
 //! **鎖の外どうし**の相対順（[`zorder_chain_order_outsider_tests`](super::zorder_chain_order_outsider_tests)）
 //! であって、その 2 群の間ではない。
 
+use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use windows::Win32::Foundation::{HWND, LPARAM};
@@ -80,9 +81,7 @@ use windows::core::{PCWSTR, w};
 use super::apply_zorder_chain;
 use crate::api::clear_window_owner;
 use crate::ecs::window::zorder_pair::measure_windows_in_front;
-use crate::ecs::window::{
-    ChainPlan, ChainSegment, CrossEdge, CrossOwnerLink, WindowHandle, ZOrderChainPlan,
-};
+use crate::ecs::window::{ChainPlan, ChainSegment, CrossEdge, CrossOwnerLink, WindowHandle};
 
 /// 鎖の窓数（繋ぎが 3 本＝先頭・中間・根がそれぞれ別の役を負う最小より 1 段深い）。
 const CHAIN_SIZE: usize = 4;
@@ -557,14 +556,14 @@ pub(super) fn publish_full_chain(world: &mut World, members: &[Entity]) {
             segment: ChainSegment::Group(0),
         })
         .collect();
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: members.to_vec(),
             cross_edges,
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
 }
 
 /// 実窓 4 枚と、それを宣言順の 1 本の鎖として公開した World を用意する。

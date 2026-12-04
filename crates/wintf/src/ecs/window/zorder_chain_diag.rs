@@ -35,6 +35,7 @@ use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 use windows::Win32::Foundation::HWND;
 
+use super::zorder_chain::{CrossEdge, ZOrderChainKey};
 use super::zorder_pair_diag::{UNKNOWN, hwnd_field, tristate_field};
 
 /// 繋いだ事実の記録タグ（debug 水準）。
@@ -57,6 +58,8 @@ const PAIR_RELEASED_TAG: &str = "[zorder-chain] pair-released";
 const PAIR_RESTORED_TAG: &str = "[zorder-chain] pair-restored";
 /// 外し損ねの巡に、持ち主の輪を作る付与を見送った事実の記録タグ（error 水準）。
 const LINK_REFUSED_TAG: &str = "[zorder-chain] link-refused";
+/// 鎖をまたいで同じ窓に触れた繋ぎを張らなかった事実の記録タグ（warn 水準）。
+const CONTESTED_TAG: &str = "[zorder-chain] contested";
 
 /// 受理の記録タグ（**退役した `zorder_group_diag` からの移設・字面は 1 字も変えない**）。
 const APPLIED_TAG: &str = "[zorder-group] applied";
@@ -84,6 +87,12 @@ pub(crate) fn chain_record_tags() -> [&'static str; 7] {
 #[cfg(test)]
 pub(crate) fn pair_handover_tags() -> [&'static str; 3] {
     [PAIR_RELEASED_TAG, PAIR_RESTORED_TAG, LINK_REFUSED_TAG]
+}
+
+/// 鍵つきの複数の鎖の記録タグ（鎖をまたぐ同じ窓）。
+#[cfg(test)]
+pub(crate) fn multi_chain_tags() -> [&'static str; 1] {
+    [CONTESTED_TAG]
 }
 
 /// 移設してきた保全語彙 2 種の一覧。
@@ -389,6 +398,19 @@ pub(crate) fn link_refused_line(
          owned_hwnd={owned_h} owner_hwnd={owner_h} reason={reason:?}",
         owned_h = hwnd_field(owned_hwnd),
         owner_h = hwnd_field(owner_hwnd),
+    )
+}
+
+/// 鎖をまたいで同じ窓に触れた繋ぎを張らなかった行（純関数・warn 水準で出す）。
+pub(crate) fn contested_line(
+    window: Entity,
+    winner: ZOrderChainKey,
+    loser: ZOrderChainKey,
+    edge: &CrossEdge,
+) -> String {
+    format!(
+        "{CONTESTED_TAG} window={window:?} winner={} loser={} owned={:?} owner={:?}",
+        winner.0, loser.0, edge.owned, edge.owner,
     )
 }
 

@@ -6,6 +6,7 @@
 //! 記録し、スコープ 1 の組（連続する）は今と同じに張る——を同じ捕捉窓で固定する。
 //! 張られたかは OS 側の事実（`GetWindow(GW_OWNER)`）で確かめる。
 
+use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use windows::Win32::Foundation::HWND;
 use windows::core::w;
@@ -16,9 +17,7 @@ use crate::ecs::window::zorder_pair_test_support::{
     OWNER_ESTABLISHED_TAG, SIGNOFF_DIRECTIVES as DIRECTIVES, create_test_window,
     destroy_test_window, establish_schedule, owner_of, released_skips, spawn_window,
 };
-use crate::ecs::window::{
-    ChainPlan, KeepDirectlyAbove, OwnerLink, ReassertZOrder, ZOrderChainPlan,
-};
+use crate::ecs::window::{ChainPlan, KeepDirectlyAbove, OwnerLink, ReassertZOrder};
 
 /// 起動時から逆転の計画がある。ハンドルが付いた巡に、外す組は張らず見送りを記録し、
 /// 失敗の印も再断行の要求も付けない。連続する組は今と同じに張る。
@@ -34,14 +33,14 @@ fn a_pair_the_chain_releases_is_not_linked_when_its_handles_arrive() {
     let b1 = spawn_window(&mut world, hwnds[3]);
     world.entity_mut(b0).insert(KeepDirectlyAbove { peer: s0 });
     world.entity_mut(b1).insert(KeepDirectlyAbove { peer: s1 });
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: vec![s0, b0, b1, s1],
             cross_edges: Vec::new(),
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
 
     let mut schedule = establish_schedule();
     let out = capture_under_filter(DIRECTIVES, || schedule.run(&mut world));
@@ -75,10 +74,7 @@ fn after_the_chain_is_cleared_a_new_balloon_is_linked_as_a_pair() {
     let character_hwnd = create_test_window(w!("wintf-zorder-establish-release"));
     let balloon_hwnd = create_test_window(w!("wintf-zorder-establish-release"));
     let mut world = World::new();
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
     let character = spawn_window(&mut world, character_hwnd);
     let balloon = spawn_window(&mut world, balloon_hwnd);
     world

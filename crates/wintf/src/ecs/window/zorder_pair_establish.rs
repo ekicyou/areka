@@ -16,7 +16,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
 use windows::Win32::Foundation::HWND;
 
-use super::zorder_chain::pair_released_by_chain;
+use super::zorder_chain::pair_released_by_any_chain;
 use super::zorder_pair::{
     PairFixDecision, SkipReason, log_owner_establish_failed, log_owner_established,
     measure_window_above, record_decision,
@@ -102,7 +102,7 @@ type DeclarationQuery<'w, 's> = Query<
 /// # 鎖が外させる組は張らない
 ///
 /// 同じフレームの `Update` で公開済みの望む鎖（[`ZOrderChainPlan`]）を直に読み、
-/// `pair_released_by_chain` が真の組は張らずに `ReleasedByChain` を記録する。
+/// `pair_released_by_any_chain` が真の組は張らずに `ReleasedByChain` を記録する。
 /// 鎖の適用系が後で付ける印 `PairReleased` は読まない——同じ巡に公開された逆転でも、
 /// ここで先に張って維持系が直上へ直す形を作らないため。失敗の印も再断行の要求も付けない。
 ///
@@ -129,7 +129,7 @@ pub fn establish_owner_links(
 ) {
     // ストラテジ未挿入は結線前の状態。既定（案 A）で動く。
     let strategy = strategy.map(|s| *s).unwrap_or_default();
-    let chain = chain.as_deref().and_then(|plan| plan.chain.as_ref());
+    let chain = chain.as_deref();
 
     for (entity, declaration, failed) in declarations.iter() {
         let peer = declaration.peer;
@@ -162,7 +162,7 @@ pub fn establish_owner_links(
             continue;
         }
 
-        if pair_released_by_chain(chain, entity, peer) {
+        if chain.is_some_and(|plan| pair_released_by_any_chain(plan, entity, peer)) {
             // 鎖がこの組の 2 枚を連続させない。張れば鎖の適用系が外し直すだけになる。
             record_decision(
                 entity,

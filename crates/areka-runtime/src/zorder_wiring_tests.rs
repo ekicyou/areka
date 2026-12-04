@@ -22,7 +22,7 @@
 use bevy_ecs::prelude::*;
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use std::sync::mpsc::channel;
-use wintf::ecs::window::ZOrderChainPlan;
+use wintf::ecs::window::{ZOrderChainKey, ZOrderChainPlan};
 
 use super::frame::run_zorder_drain_phase;
 use super::source_text_test_support::{code_only, index_of, squeeze};
@@ -125,8 +125,9 @@ fn a_script_tag_reaches_the_ledger_through_the_wired_channel() {
         .get_resource::<ZOrderChainPlan>()
         .expect("受け口（ZOrderChainPlan）が出来ていない＝射影まで届いていない");
     let chain = receiver
-        .chain
-        .as_ref()
+        .chains
+        .get(&ZOrderChainKey(0))
+        .map(|entry| &entry.plan)
         .expect("受け口は在るのに鎖が空（台帳から鎖の合成まで届いていない）");
     assert_eq!(
         chain.members.len(),

@@ -56,6 +56,7 @@
 //! 追い越すことがある。鎖から抜けたスコープについて固定するのは
 //! **所有関係**（ペア edge が無傷であること）だけで、重なりの位置は測らない。
 
+use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use windows::Win32::Foundation::HWND;
@@ -68,8 +69,7 @@ use super::zorder_chain_order_tests::{
     teardown, z_shape,
 };
 use crate::ecs::window::{
-    ChainPlan, ChainSegment, CrossEdge, KeepDirectlyAbove, WindowHandle, ZOrderChainPlan,
-    establish_owner_links,
+    ChainPlan, ChainSegment, CrossEdge, KeepDirectlyAbove, WindowHandle, establish_owner_links,
 };
 
 // ---------------------------------------------------------------------------
@@ -146,14 +146,14 @@ fn publish_scope_chain(world: &mut World, order: &[Scope]) -> Vec<Entity> {
             segment: ChainSegment::Group(0),
         })
         .collect();
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: members.clone(),
             cross_edges,
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
     members
 }
 
@@ -162,10 +162,7 @@ fn publish_scope_chain(world: &mut World, order: &[Scope]) -> Vec<Entity> {
 /// 望む鎖そのものが無くなる＝**既定状態への復帰**である。適用系は帳簿の全件を撤去し、
 /// 鎖が空なので後押しも出さない（＝並べ替えを起こす経路が無い）。
 fn publish_released(world: &mut World) {
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
 }
 
 /// 本番と同じ前後で 2 つの system を回す 1 巡（**確立系 → 鎖の適用系**）。

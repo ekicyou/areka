@@ -23,6 +23,7 @@
 //! （組が張られたままでは `s` が自分の `b` より手前に出られない）。始点がそうなって
 //! いることは各テストが自己検査する。
 
+use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -35,7 +36,7 @@ use super::zorder_chain_order_lifecycle_tests::{
 };
 use super::zorder_chain_order_tests::{is_visible, owner_shape, place_after, teardown, z_shape};
 use crate::ecs::window::zorder_pair::measure_windows_in_front;
-use crate::ecs::window::{ChainPlan, ChainSegment, CrossEdge, PairReleased, ZOrderChainPlan};
+use crate::ecs::window::{ChainPlan, ChainSegment, CrossEdge, PairReleased};
 
 /// 平坦な窓の列の添字（`[b0, s0, b1, s1]`）。
 const B0: usize = 0;
@@ -55,14 +56,14 @@ fn publish_chain(world: &mut World, entities: &[Entity], order: &[usize]) {
             segment: ChainSegment::Group(0),
         })
         .collect();
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: order.iter().map(|i| entities[*i]).collect(),
             cross_edges,
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
 }
 
 /// 不可視の補助窓（既定の IME 窓と同じ 0x0・表示しない・`owner` に所有される）を作る。
@@ -122,10 +123,7 @@ fn inversion_then_reset(order: [usize; 4], title: PCWSTR) {
         .filter_map(|found| with_helper.iter().position(|w| w == found))
         .collect();
 
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
     schedule.run(&mut world);
     let reset = z_shape(&set);
     let reset_owners = owner_shape(&set);
