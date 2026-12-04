@@ -188,7 +188,7 @@ crates/areka-session/src/
 ├── ghost_seat_extra_tests.rs
 ├── ghost_seats_shutdown.rs          # 全部の席を降ろす繰り返し（終わりの道 2 本が共有）
 ├── ghost_seats_shutdown_tests.rs
-├── ghost_seats_test_support.rs      # test-support: 2 体の World の支え（偽の SHIORI・偽の窓）
+├── ghost_seats_pair_test_support.rs # test-support: 2 体の World の支え（偽の SHIORI・偽の窓）
 ├── ghost_switch_entry.rs            # 分割（上表）
 ├── ghost_switch_notice.rs           # 分割（上表）
 └── ghost_switch_boot.rs             # 分割（上表）
@@ -823,7 +823,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path) -> Result<GhostSeatI
 | Requirements | 2.3, 10.2, 11.1 |
 
 **Responsibilities & Constraints**
-- `ghost_seats_test_support.rs`（`test-support` feature）: `add_seat_for_test(world, SeatFixture) -> GhostSeatId`。`SeatFixture` は名前・本体側名・ゴーストのフォルダ・偽の kanade の送り口・知らせの送り口の写し・偽の窓（スコープごとに印と `GhostWindows` の項目を付けた entity・HWND なし）。
+- `ghost_seats_pair_test_support.rs`（`test-support` feature）: `add_seat_for_test(world, SeatFixture) -> GhostSeatId`。`SeatFixture` は名前・本体側名・ゴーストのフォルダ・偽の kanade の送り口・知らせの送り口の写し・偽の窓（スコープごとに印と `GhostWindows` の項目を付けた entity・HWND なし）。
 - 既存の組み立て 51 か所は `seat_for_test(world, GhostSession::for_test(…))` 1 つへ寄せる（1 体の World は席 1 つ）。
 - 漏れの試験 `multi_seat_leak_tests.rs` は要件 11.1 の 11 の区別をテーマごとの兄弟ファイルへ分ける（1 ファイル 1,000 行）。
 

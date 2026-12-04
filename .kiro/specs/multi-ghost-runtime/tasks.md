@@ -112,7 +112,7 @@
   - _Dispatch: standard — 全部の窓を回す読み手を席で絞る_
   - _Requirements: 3.1, 3.4, 3.5_
 
-- [ ] 4.6 2 体の World を実際の窓や外部のプロセスなしに組む試験の支えを置く
+- [x] 4.6 2 体の World を実際の窓や外部のプロセスなしに組む試験の支えを置く
   - test-support の新しいファイルに、名前・本体側名・ゴーストのフォルダ・偽の kanade の送り口・知らせの送り口の写し・スコープごとの偽の窓（印と窓の正本の項目を付けた entity・HWND なし）を受けて席を据える補助を置く
   - 既存の大きい試験の支えのファイルには足さない
   - 完了の姿: 補助で 2 つの席を組んだ World で、席ごとの窓の entity と偽の kanade が引けることを確かめるテストが緑
@@ -308,3 +308,4 @@
 - areka は 5.3 まで鎖を鍵 `ZOrderChainKey(0)` 1 本に出す（`publish_chain_plan` の `shortcut:`）。1 体のときも、鎖の外で結び直した組は組ごとに後押しし、動いていない鎖は後押ししない（5.2）
 - 4.4: 窓を作る閉包の（席・回数）の照合は `commit_ghost_windows` の投函時に捕まえる（準備は席より先に走るため）。`ZOrderChainPlan` はどの席にも窓が残らないときだけ外す近道（5.3 で席の鍵ごとに外す）。`CharDragSession` はドラッグ中の窓が閉じる席のものなら外す（席を持たせるのは 4.5）。席の無い World へ投函した閉包は何もしないので、試験は `ensure_first_seat` を先に呼ぶ
 - 4.5: `PersistWiring`・`ShellCursorAssets` は `GhostSeatMap`（`put_in_seat_map`/`in_seat_map`/`forget_in_seat_map`）。送り口は `seat_session`/`reseat_session`/`on_boot_ok(Some(seat))` が `insert_persist_wiring` で結ぶ（`boot_wired` の初回は席を知らないので結ばない）。`balloon_visibility_phase::presenter_seat` は表示層の窓の印から席を引く近道で、6.2 で結線の席に替える。`CharDragSession` は席を持つ
+- 4.6: 2 つの席の支えは `areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test}`（既存の `ghost_seats_test_support` は 1 席用）。知らせの送り口はテストが持ち、受け端を補助に渡す

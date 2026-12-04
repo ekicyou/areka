@@ -1,4 +1,4 @@
-//! テストがゴーストの席を組む唯一の入口。
+//! テストが 1 つの席を組む入口（2 つの席を組むのは `ghost_seats_pair_test_support`）。
 
 use std::sync::mpsc::Receiver;
 
