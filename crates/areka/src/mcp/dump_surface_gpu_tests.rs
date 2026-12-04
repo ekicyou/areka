@@ -1,5 +1,6 @@
 //! `dump_surface` の実際の描画を通るテスト（x64 だけ接続）。土台は [`super::gpu_test_support`]。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::time::Duration;
 
@@ -529,7 +530,7 @@ fn surface_job_runs_without_error() {
         surface: None,
         ghost_name: None,
     };
-    let step = super::answer(&gpu.rig.world, &args);
+    let step = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args);
     let down = gpu.shutdown();
 
     let Some(Step::Encode(scope, job)) = step else {

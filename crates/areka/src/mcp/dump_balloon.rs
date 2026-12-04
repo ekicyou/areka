@@ -24,6 +24,7 @@ use super::dump_surface::{
     Job, PresenterFacts, Reader, Step, check_size, fail, image, judge, refuse, start,
 };
 use super::resolve::ActiveGhost;
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::balloon_target;
 
@@ -34,14 +35,13 @@ const TOOL: &str = "dump_balloon";
 
 /// 今答えられればその場で（成功は別のスレッドから）、装着の相がまだなら `later` に預けて答える。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
-    start(world, TOOL, ghost, reply, move |w| answer(w, &args));
+    let seat = ghost.seat;
+    start(world, TOOL, ghost, reply, move |w| answer(w, seat, &args));
 }
 
 /// 今答えられるなら `Some`。装着の相がまだなら `None`（`later` が次のフレームでもう 1 度呼ぶ）。
-fn answer(world: &World, args: &Args) -> Option<Step> {
-    let Some(wiring) = areka_placement::seat::only_seat(world)
-        .and_then(|seat| areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat))
-    else {
+fn answer(world: &World, seat: GhostSeatId, args: &Args) -> Option<Step> {
+    let Some(wiring) = areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat) else {
         return Some(Step::Now(refuse(TOOL, args.scope, judge::NO_WINDOW)));
     };
     if !wiring.attached() {

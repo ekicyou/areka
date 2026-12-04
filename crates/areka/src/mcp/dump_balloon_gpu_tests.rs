@@ -5,6 +5,7 @@
 //! 時刻に、フレームの時刻がそこへ届いたフレームで現れる。台詞の字が現れ切ったかは、スコープ 0 の現れる
 //! 時刻の列が台詞の字数だけ揃い（字は届いた分しか列に載らない）、フレームの時刻が列の末尾に届いたことで知る。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::time::Duration;
 
@@ -503,7 +504,8 @@ fn read_after_talk() -> ReadAfterTalk {
         scope: None,
         ghost_name: None,
     };
-    let Some(Step::Read(_, mut reader)) = super::answer(&gpu.rig.world, &args) else {
+    let Some(Step::Read(_, mut reader)) = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args)
+    else {
         panic!("文字の面が在れば、答えの種は読み出しを待つ種");
     };
     let changed = gpu.frames_until(100, |world| {
@@ -725,11 +727,14 @@ fn arrows_not_yet_composed_wait_for_the_next_frame() {
         scope: None,
         ghost_name: None,
     };
-    let waiting = super::answer(&gpu.rig.world, &args).is_none();
+    let waiting = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args).is_none();
     gpu.draw_surfaces = true;
     gpu.frames(1);
     let after = state(&gpu.rig.world);
-    let read = matches!(super::answer(&gpu.rig.world, &args), Some(Step::Read(..)));
+    let read = matches!(
+        super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args),
+        Some(Step::Read(..))
+    );
     let down = gpu.shutdown();
 
     assert_eq!(

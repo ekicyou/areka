@@ -14,16 +14,16 @@ pub(crate) const UNKNOWN_LOG_TYPE: &str =
 pub(crate) const NO_ENTRIES: &str = "(no log entries)";
 
 /// 入口。置き場の写しで答え、その場で送る。ゴーストに何もさせない。
-pub(super) fn handle(active: Option<&ActiveGhost>, args: Args, reply: ReplyTo) {
-    reply.send(answer(log_history::snapshot, active, &args));
+pub(super) fn handle(actives: &[ActiveGhost], args: Args, reply: ReplyTo) {
+    reply.send(answer(log_history::snapshot, actives, &args));
 }
 
 /// 純粋な答え。`rows_of` は種別の記録（古い順）を返す口で、種別とゴーストが決まった後に 1 度だけ呼ぶ
-/// （`NG:` では呼ばない）。`active` は起動中のゴースト（`ghost_name` が無いときは見ない）。
+/// （`NG:` では呼ばない）。`actives` は起動中のゴースト（`ghost_name` が無いときは見ない）。
 /// 絞り込みは種別 → `ghost_name` → `since_id` → `max_count` の順。
 fn answer(
     rows_of: impl FnOnce(Kind) -> Vec<Record>,
-    active: Option<&ActiveGhost>,
+    actives: &[ActiveGhost],
     args: &Args,
 ) -> ToolOutcome {
     // 1. 種別（省略は error・照合は大文字小文字を区別せず前後の空白は削らない）。
@@ -37,7 +37,7 @@ fn answer(
     // 2. ゴースト。
     let name = match args.ghost_name.as_deref() {
         None => None,
-        Some(given) => match resolve::resolve(active, Some(given), Omitted::Reject) {
+        Some(given) => match resolve::resolve(actives, Some(given), Omitted::Reject) {
             Ok(ghost) => Some(resolve::listed_value(ghost)),
             Err(reason) => return outcome::ng(reason),
         },

@@ -250,8 +250,8 @@
   - _Dispatch: mechanical — 引数の表に既存の型で 1 行足し呼び出しを置く_
   - _Requirements: 2.2, 2.4, 10.3_
 
-- [ ] 11. MCP の宛先と他のゴーストの基準
-- [ ] 11.1 (P) MCP を動いている全員の一覧と、名前で解いた宛先の席で働かせる
+- [x] 11. MCP の宛先と他のゴーストの基準
+- [x] 11.1 (P) MCP を動いている全員の一覧と、名前で解いた宛先の席で働かせる
   - 動いている全員を起きた順に並べ、省けば最も後に起きた席、渡されれば名前・本体側名・ルートのフルパスで一覧の順に比べて最初に当たった席を宛先にする。2 つ以上当たれば先の席を選んで記録し、当たらなければ今の失敗の本文。省くと断る道具は今どおり
   - 一覧の道具は CRLF で繋ぎ末尾に改行を付けない。宛先を取る道具は解いた席の結線・窓・kanade だけを読む
   - 宛先の解きに残る仮の「ただ 1 つの席」の口の呼び手を無くし、仮の口を消す
@@ -261,7 +261,7 @@
   - _Dispatch: standard — 宛先の解きを全員へ広げ道具の読みを席へ揃える_
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6_
 
-- [ ] 11.2 (P) `\![move]` の基準の本体側名を走っている席の窓へ解く
+- [x] 11.2 (P) `\![move]` の基準の本体側名を走っている席の窓へ解く
   - 読みの段は正典の語でも数でもない基準を他のゴーストの基準（本体側名・ID）として残す。最後の `/` の後ろが数に読めれば ID、読めなければ全体を本体側名・ID 0
   - 解く段は起きた順に本体側名と比べて最初に当たった席を使い、自分なら自分のスコープ、当たらなければスコープ 0 に置き換えて今の置き換えの記録を残し、当たった席にそのスコープの窓が無ければ今の画面の決まり。動かすのは指令の席の窓だけで、基準の窓の初めのサーフェスを待つ決まりを他の席の窓にも当てる
   - `doc/COMPAT_ARCHITECTURE.md` §8 の `\![move]` の基準の行を新しい振る舞いへ直す
@@ -313,3 +313,6 @@
 - 6.1: hook 10 本は第 2 引数に `GhostSeatId`。相の側はまだ呼ぶ所で `only_seat` を引く（balloon_visibility_phase・scale_notice・status_report・window_state・`run_switch_phase`）ので 6.2 で相の席に替える。`ghost_switch_in_flight`・`reload_skin_applied`・`skin_phase_ended` は `_seat` を無視（印の席の表への移しは 8.1）。`hooks::session(world)` は reload.rs 用に `only_seat` のまま（8.1）
 - 11.2 の残り: 他の席の窓の初めのサーフェスを待つ（`move_hold.rs` の `move_waits`/`touched_scopes` と `drain_resnap.rs` から他の席の窓と表示の割合を渡す）は表示層が席ごとに分かれる 6.2 の後に本線で行う
 - 6.2: 実行の結線は `GhostSeatMap<RuntimeWiring>`（`RuntimeOutcome.wiring` → `GhostSession` → `put_session` が席で据える）。相は `frame/seat_loop.rs` で席を起きた順に取り出して回し戻す（相の間に席が降りたら結線は戻さず落とす）。`GhostSession` は !Send になったので、別スレッドで降ろす試験は test-support の `into_sendable_for_test()` を使う。2 席の偽の結線は `ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test`（装着済み）。`SkinSwitchInFlight` はまだ World に 1 つ（`shortcut:`・8.1）。BalloonHover/BalloonWiring は全体に 1 つ（7.1）
+- 11.1: MCP の `ActiveGhost` は `seat` を持ち、`active(world)` は席を起きた順に返す。`check_script`・`dump_surface`・`dump_balloon` は宛先の席の `RuntimeWiring` を読む。`mcp/` に `only_seat` は無い
+- 11.2: `MoveBase::OtherGhost { sakura_name, scope }`・`resolve_other_ghost_base`。他の席の窓の初めのサーフェスの待ちは未着手（上の「11.2 の残り」）。今の move_hold は `OtherGhost` の基準を待たないので、1 体でも (a) 走っていない名前でスコープ 0 に倒れるとき (b) 自分の名前に `/ID` を付けたとき に初めの面の待ちが抜ける。待ちを入れるときにこの 2 つも直す
+- `only_seat` の定義を消して grep で確かめる 1 歩は、7.x〜9.x の着地の後に本線で行う

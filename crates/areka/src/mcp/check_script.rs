@@ -18,7 +18,7 @@ use tracing::debug;
 use super::check_script_judge::diagnose;
 use super::dump_surface::{Job, Step, start};
 use super::resolve::ActiveGhost;
-use areka_placement::seat::{in_seat_map, only_seat};
+use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
@@ -31,19 +31,21 @@ const TOOL: &str = "check_script";
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
     // 台本は写さずに 1 度だけ仕事へ移す（UI スレッドの仕事を台本の長さに依らせない）。
     let mut script = args.script;
-    start(world, TOOL, ghost, reply, move |w| answer(w, &mut script));
+    let seat = ghost.seat;
+    start(world, TOOL, ghost, reply, move |w| {
+        answer(w, seat, &mut script)
+    });
 }
 
 /// 今答えられるなら `Some`。装着の相がまだなら `None`（`later` が次のフレームでもう 1 度呼ぶ）。
 /// `Some` を返すのは 1 度だけなので、そこで台本を取り出す。
-fn answer(world: &World, script: &mut String) -> Option<Step> {
+fn answer(world: &World, seat: GhostSeatId, script: &mut String) -> Option<Step> {
     // 表示の結線が無い＝窓の無いゴースト。surface とバルーンは診ない。
-    let facts = match only_seat(world).and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat)) {
+    let facts = match in_seat_map::<RuntimeWiring>(world, seat) {
         None => None,
         Some(wiring) if !wiring.attached() => return None,
         Some(wiring) => {
-            let scopes = only_seat(world)
-                .and_then(|seat| seat_windows(world, seat))
+            let scopes = seat_windows(world, seat)
                 .into_iter()
                 .flat_map(GhostWindows::scopes)
                 .filter_map(|s| u32::try_from(s).ok());
