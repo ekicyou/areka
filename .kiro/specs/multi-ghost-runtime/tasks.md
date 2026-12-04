@@ -328,3 +328,4 @@
 - 12.2: 11 の区別はどれも 2 体の漏れの試験を持つ（一覧はコミット 3194a6aad の報告）。試験を足していない候補: 8.1 の差し替えを B で完了まで回す・`boot_extra_seat` の台本から本物の受け口・11.2 の基準のトークが装着より先に終わる並び・7.3 の TestEntry だけ残る席なしの保留・9.1 の 7.4。
 - 12.3: 実機（emo2＋claudia・smoke の自動終了）で 2 つの席の起動・入力・台本・終了の降ろしが `seat` で分かれることを確かめた（`real-run-12.3.md`）。smoke の終了では終了を起こした席が無いので全席が `seat_shut_down path="force_quit"` になるのは設計どおり。`seat_shut_down`・`extra_seat_booted` の `ghost` は引用符なし（読む道具は無い）。
 - 実装完了前の手直し: URL のインストールは取得の待ち行列が頼んだ席を運ぶ（`take_fetched`）。席の受け端（台本・説明書・入力・切り替え）を据え直すとき汲み残しは `*_requests_dropped` の warn に残す。他のゴーストを基準にした移動は基準の席の装着まで預かる（`WiredSeats` は `attached && talk_ends > 0`）。席なしの保留は multi-ghost-closing の brief へ申し送った。
+- 完了時にその場で解決: URL のインストールの席（7169395f3）・据え直しの汲み残しの記録と ghost の欄の書式（10d7fc238）・他のゴーストを基準にした移動の装着待ち（3a6aa51f8）・design の実装とのずれ（ee996ba0f）の 4 件。申し送り 2 件（multi-ghost-closing の brief へ席なしの保留・mcp-ssp-catch-up の brief へ MCP の席の決まり）。起票 0 件。9.1 の 7.4 の試験の強化は中身の定めが無いので行わない。

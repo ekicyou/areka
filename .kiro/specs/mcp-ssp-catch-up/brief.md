@@ -85,3 +85,9 @@ SSP の振る舞いを写す（areka の約束「SSP と同じ 10 本」を守�
 - 定義は SSP の逐語を貼る（areka の言い換えをしない）。
 - `scriptbusy` は SHIORI に見せない（正典）。
 - 区分 A（開発者が起票を頼んだ）・版は **v0.2.0**（開発者「一番近いところのゴール」）。
+
+## 申し送り（multi-ghost-runtime より）
+
+- MCP の宛先は席で引く: `ActiveGhost` は `seat` を持ち、`active(world)` は席を起きた順に返す。`ghost_name` を省いたときは最も後に起きた席、名前が重なれば `mcp_ghost_name_ambiguous` を記録する（`crates/areka/src/mcp/resolve.rs`）。`check_script`・`dump_surface`・`dump_balloon` は宛先の席の `RuntimeWiring` を読む（`answer(world, seat, &args)`）。
+- `get_active_ghost_list` は動いている全部の席を CRLF 区切り（末尾の改行なし）で返す。SSP 2.9.42 の形に合わせるときは、2 体以上の並びと省いたときの宛先の決まりを崩さないこと（試験は `crates/areka/src/mcp/resolve_seats_tests.rs`）。
+- 詳しくは `.kiro/specs/completed/multi-ghost-runtime/design.md` の MCP の節。
