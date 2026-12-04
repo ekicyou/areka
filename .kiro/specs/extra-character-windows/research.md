@@ -121,6 +121,8 @@
 - `\p[5]面の指定なし。\e`: バルーン scope 5 に文字、窓 scope 5 は `\s` 無しで面 10。`currentghost.scope(5).surface.num=10`、`currentghost.scope.count=6`。
 - 正典: ukadoc の `\p[ID番号]`「ID番号のスコープを表示する」、`char*.seriko.defaultsurface` の既定 10、`char*.defaultx`「1つ前のキャラクターの左隣に置かれる」。ukadoc は窓の数を descript から決めるとは書いていない（`doc/COMPAT_ARCHITECTURE.md` §8 の記録どおり沈黙）。
 
+- 追加の測り（同日・同じゴースト）: `\p[8]\s[-1]\e`（strict）はエラー 0 件で、`dump_surface scope=8` は面 -1 の窓を返し、`currentghost.scope.count` は 9 になった＝隠すだけの名指しでも窓は作られる。名指さなかった間の scope 4 は `currentghost.scope(4).surface.num=-1`・dump は「No such scope」＝`scope.count` は「名指した最大の番号＋1」で、間の scope は作られない（G12 の一部が解けた。寿命・起こし直し・記憶は未測定）。G13 は SSP に `char2` を持つゴーストが入っていないので未測定。
+
 ### 読み
 
 - 要件の仮定「descript に `char{n}` の無い scope は読み捨て」は、SSP とも正典の字面（`\p[ID]` はそのスコープを表示する）とも外れる。開発者の方針（SSP は聖典ではない・合わせるのは正典に反しない所だけ）に照らすと、ここは**正典の字面が「表示する」と書いている**ので、名指しで作る側が正典に近い。
