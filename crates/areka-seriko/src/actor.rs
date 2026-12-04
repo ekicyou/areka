@@ -43,7 +43,7 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use areka_sakura::strict::DetectionPoint;
-use areka_sakura::{ActorKey, CueCommand, CueTarget, TalkCue, cue_target_of};
+use areka_sakura::{ActorKey, CueCommand, CueTarget, SCOPE_TAG_CARRIER, TalkCue, cue_target_of};
 use dola::TimePoint;
 use dola::cue::OriginNotice;
 
@@ -716,8 +716,12 @@ fn dispatch_message<O: SurfaceOutput>(
                     }
                     return ControlFlow::Continue(());
                 }
-                // 正準キャリア（`Custom` の String Array）。名前自己選別で bind のみ消費する。
+                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）と bind を消費する。
                 Some((name, tokens)) => {
+                    if name == SCOPE_TAG_CARRIER {
+                        scope_arm::on_scope_named(states, loop_runtime, out, &cue, &tokens);
+                        return ControlFlow::Continue(());
+                    }
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind-noevent_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
                     if name != BIND_COMMAND && name != BIND_NOEVENT_COMMAND {
@@ -829,32 +833,43 @@ fn dispatch_message<O: SurfaceOutput>(
         target.for_text(&loop_runtime.text_routing().surface_ids),
     );
 
-    // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
-    let at = cue.fire_time;
-    let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
-    let (left, cause) = leaving(states, &cue.actor, Slot::Shell, &target);
+    show_shell(states, loop_runtime, out, &cue.actor, cue.fire_time, target);
+
+    ControlFlow::Continue(())
+}
+
+/// シェルの面を `target` へ替え、変わったら出す（`\s` と名指しの既定の面の共通の道）。出来事の時刻は `at`。
+fn show_shell<O: SurfaceOutput>(
+    states: &mut ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+    out: &mut O,
+    scope: &ActorKey,
+    at: TimePoint,
+    target: SurfaceTarget,
+) {
+    // `at` までの区切りを今の面で判定してから替える。
+    let caught = loop_runtime.catch_up(scope, Slot::Shell, at, states);
+    let (left, cause) = leaving(states, scope, Slot::Shell, &target);
     // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等ガード）。
-    let outcome = states.apply(&cue.actor, target);
+    let outcome = states.apply(scope, target);
     on_surface_shown(
         states,
         loop_runtime,
         out,
-        (&cue.actor, Slot::Shell, at),
+        (scope, Slot::Shell, at),
         &outcome,
         caught,
     );
     if let ApplyOutcome::Changed(command) = outcome {
         // シェル面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
         // PatternState クリアは apply の責務、playback クリアはループ統括器の責務。部品の時計は捨てない。
-        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell, left, cause);
+        loop_runtime.on_surface_changed(scope, Slot::Shell, left, cause);
         // 部品のコマが在ればそれを載せた Show に差し替えて、切り替えの発行は 1 件だけ。
         let command = loop_runtime
-            .refresh(&cue.actor, Slot::Shell, at, states)
+            .refresh(scope, Slot::Shell, at, states)
             .unwrap_or(command);
         emit_display(out, command);
     }
-
-    ControlFlow::Continue(())
 }
 
 /// `target` へ替える前の面の番号と、離れる理由。
@@ -875,6 +890,10 @@ fn leaving(
 
 #[path = "actor_bind.rs"]
 mod bind_arm;
+
+#[path = "actor_scope.rs"]
+mod scope_arm;
+pub use scope_arm::NamingDefaults;
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;
@@ -899,6 +918,9 @@ mod parts_tests;
 #[cfg(test)]
 #[path = "actor_replace_tests.rs"]
 mod replace_tests;
+#[cfg(test)]
+#[path = "actor_scope_tests.rs"]
+mod scope_tests;
 #[cfg(test)]
 #[path = "actor_stage_close_tests.rs"]
 mod stage_close_tests;

@@ -130,4 +130,9 @@ impl LoopRuntime {
         }
         !was_open && self.has_talk
     }
+
+    /// 名指しで出す既定の面の候補。
+    pub(crate) fn naming_defaults(&self) -> &crate::NamingDefaults {
+        &self.config.naming_defaults
+    }
 }

@@ -233,6 +233,7 @@ fn balloon_cue_starts_always_at_its_fire_time_however_late_it_is_processed() {
             rng: always_fire(),
             pick_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         });
         drive(
             &mut rig,
@@ -284,6 +285,7 @@ fn window_notice_uses_the_time_it_carries() {
             rng: always_fire(),
             pick_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         });
         let note = |open| StageNote::Balloon {
             scope: ActorKey::from("0"),
@@ -407,6 +409,7 @@ fn stop_pending() -> ActorRig {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     rig.hear(cue(ms(950), "0", emote("0"), TimeSpan::ZERO));
     for t in [960, 1000, 1090] {

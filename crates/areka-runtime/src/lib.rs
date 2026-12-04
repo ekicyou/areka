@@ -552,6 +552,7 @@ pub fn wire_runtime(
         rng: seeded_rng(seed),
         pick_rng: seeded_rng(pick_seed),
         text_routing: boxes.text_routing(),
+        naming_defaults: Default::default(),
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
     // `CueSink` を実装し `#[derive(Clone)]` 済みゆえ spawn_seriko の戻り値を直接 surface sink として束へ載せる。

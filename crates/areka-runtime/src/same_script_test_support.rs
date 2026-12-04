@@ -162,6 +162,7 @@ fn seriko_config() -> SerikoLoopConfig {
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     }
 }
 

@@ -48,6 +48,7 @@ fn rig_with(table: &str, rng: crate::LoopRng) -> ActorRig {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     })
 }
 

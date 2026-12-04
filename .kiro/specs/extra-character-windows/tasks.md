@@ -56,7 +56,7 @@
   - _Requirements: 1.6, 2.1, 6.1, 6.5_
 
 - [ ] 3. 面の動きの層（seriko）の名指しとスコープの増減
-- [ ] 3.1 名指しを受けたとき、面の指令をまだ受けていないスコープに既定の面を出す
+- [x] 3.1 名指しを受けたとき、面の指令をまだ受けていないスコープに既定の面を出す
   - 起動で受ける名指しの既定の面の候補（書かれたスコープの候補と、書かれていないスコープの候補）を、ループの設定の欄 1 つで受ける（ループのファイルに足すのはこの欄だけ）
   - `\p` のキャリアを受けたとき、そのスコープが表示とも非表示とも決まっていなければ、今のシェルに在る最初の候補の面を出す。印つきのキャリアと、既に決まっているスコープ（`\s[-1]` で隠したものを含む）では何も出さない。候補がどれもシェルに無ければ何も出さない
   - 腕の中身は兄弟のファイルに置く
@@ -273,3 +273,4 @@
 - 2.2: `forget_actor` は `retired_renders`（DPI の変更などで退役した描き手）を見ていない。退役と `remove_scope` が同じフレームに重なると、次のフレームの `discard` が誤った warn を 1 件出しうる。5.5 で必要なら同じ扱い（差し込み口が無ければ release しない）を足す。
 - 2.2: `expect_actor` の印は `register_actor` で外れる（印は作成待ちのあいだだけ）。
 - 2.3: `\p` のキャリアの「面の指令が続く」の印は `areka_sakura` の定数 `SURFACE_FOLLOWS_MARK`（値 `"surface"`）。3.1 の seriko はこの定数で読む。
+- 3.1: seriko の名指しの候補は `SerikoLoopConfig.naming_defaults: NamingDefaults { written, others }`（既定は空＝何もしない）。本番の `wire_runtime` は今 `Default::default()` を渡しており、6.4 が `DefaultSurfaces::written_candidates` と `unwritten_candidates` から埋める。

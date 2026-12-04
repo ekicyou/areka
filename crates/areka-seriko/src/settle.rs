@@ -74,6 +74,7 @@ pub fn settle_surface(
         rng: Box::new(|_| 1),
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let actor = ActorKey::from(scope.to_string());
     let mut send = |msg: SerikoMsg| {

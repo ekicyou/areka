@@ -647,6 +647,11 @@ impl ScopeStates {
         }
     }
 
+    /// `scope` のシェルの面が表示とも非表示とも決まっているか（面の指令を 1 度でも受けたか）。
+    pub(crate) fn shell_decided(&self, scope: &ActorKey) -> bool {
+        self.scopes.contains_key(scope)
+    }
+
     /// 表示中（`Shown`）の全 (scope, slot, surface_id) を列挙する読み取り専用アクセサ
     /// （`LoopRuntime` の抽選の対象の列挙・進行の対象は [`ScopeStates::stage_slots`]）。
     ///
