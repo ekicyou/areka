@@ -111,9 +111,10 @@ pub fn request_ghost_switch(
 }
 
 /// 入口の中身。乱数と目録の読み方を外から受ける（決定論テスト用）。`catalog` は目録を 1 度だけ埋める置き場で、
-/// 取り出しの系が 1 回の取り出しの間だけ共用する。席に予約が在れば `warn!(ghost_switch_busy)`、2 体以上が動いていれば `warn!(ghost_switch_refused)`、更新の実行中のメニューの要求は `warn!(ghost_switch_updating)`。
+/// 取り出しの系が 1 回の取り出しの間だけ共用する。席に予約が在れば `warn!(ghost_switch_busy)`、更新の実行中のメニューの要求は `warn!(ghost_switch_updating)`。
 /// 名前の要求は特別な名前を解いてから目録と突き合わせ（解けたら `info!(ghost_switch_resolved)`）、切替先が決まらない（該当なし・特別な名前が解けない）
-/// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。決まったら [`accept_switch`] へ。
+/// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。特別な名前はほかの席で動いているゴーストを候補から外して解き、
+/// 決まった切替先がほかの席で動いていれば `warn!(ghost_switch_refused)` で断る（何も送らない）。決まったら [`accept_switch`] へ。
 pub(super) fn request_ghost_switch_with(
     world: &mut World,
     seat: GhostSeatId,
@@ -124,16 +125,6 @@ pub(super) fn request_ghost_switch_with(
 ) -> SwitchVerdict {
     if reserved(world, seat, &req.ghost) {
         return SwitchVerdict::Busy;
-    }
-    if seats_running(world) >= 2 {
-        tracing::warn!(
-            event = "ghost_switch_refused",
-            seat = %seat,
-            ghost = ?req.ghost,
-            reason = "multiple_seats_running",
-            "2 体以上が動いている間はゴーストの切り替えを断る（どの席も降ろさない）"
-        );
-        return SwitchVerdict::MultipleSeats;
     }
     if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
         tracing::warn!(
@@ -157,7 +148,12 @@ pub(super) fn request_ghost_switch_with(
             let last = world
                 .get_resource::<LastInstalledGhost>()
                 .map(|r| r.0.as_str());
-            match resolve_special_name(name, entries, current_folder.as_deref(), last, pick) {
+            let candidates: Vec<GhostEntry> = entries
+                .iter()
+                .filter(|e| other_seat_of(world, seat, &e.dir).is_none())
+                .cloned()
+                .collect();
+            match resolve_special_name(name, &candidates, current_folder.as_deref(), last, pick) {
                 NameResolution::Plain => req.ghost.clone(),
                 NameResolution::Resolved { folder, position } => {
                     tracing::info!(
@@ -202,6 +198,18 @@ pub(super) fn request_ghost_switch_with(
         Some(current) => crate::same_folder_pin::pin_to_current(target, current),
         None => target,
     };
+    if let Some(other) = other_seat_of(world, seat, &target.dir) {
+        tracing::warn!(
+            event = "ghost_switch_refused",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            to = %target.folder,
+            other_seat = %other,
+            reason = "running_in_other_seat",
+            "切替先がほかの席で動いているので切替を断る（何も送らず、どの席も降ろさない）"
+        );
+        return SwitchVerdict::RunningInOtherSeat { seat: other };
+    }
     // 受理の後の要求は予約が先に退けるので備え: 予約が同じ取り出しの中で下りても、切替の前に読んだ目録を使わせない。
     *catalog = None;
     accept_switch(world, seat, target, req)
@@ -325,9 +333,10 @@ pub(crate) fn accept_switch(
     SwitchVerdict::Accepted
 }
 
-/// 動いている席の数。
-fn seats_running(world: &World) -> usize {
+/// `dir` のゴーストが動いている、`seat` でない席。
+fn other_seat_of(world: &World, seat: GhostSeatId, dir: &std::path::Path) -> Option<GhostSeatId> {
     world
-        .get_resource::<areka_placement::seat::GhostSeatIndex>()
-        .map_or(0, |index| index.len())
+        .get_non_send::<GhostSeats>()?
+        .seat_of_folder(dir)
+        .filter(|other| *other != seat)
 }

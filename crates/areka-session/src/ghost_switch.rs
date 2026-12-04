@@ -75,8 +75,10 @@ pub enum SwitchVerdict {
     NoContext,
     /// メニューからの要求をネットワーク更新の実行中に断った。
     Updating,
-    /// 2 体以上が動いている間なので断った（どの席も降ろさない）。
-    MultipleSeats,
+    /// 切り替え先がほかの席（`seat`）で動いているので断った（どの席も降ろさない）。
+    RunningInOtherSeat {
+        seat: GhostSeatId,
+    },
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
