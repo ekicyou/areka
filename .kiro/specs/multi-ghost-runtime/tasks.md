@@ -198,7 +198,7 @@
   - _Requirements: 4.5, 4.6, 4.7, 11.2_
 
 - [ ] 8. 切り替えと読み直しを席ごとに
-- [ ] 8.1 切り替え・読み直しの受け口と予約を席の表へ移す
+- [x] 8.1 切り替え・読み直しの受け口と予約を席の表へ移す
   - ゴースト・シェル・バルーンの切り替えと読み直しの受け口と最中の印を席の表へ移し、汲み出しの系は席を回す。「最中なら断る」判定は求めた席の予約だけを見る。終わりの待ちの印と机の忙しさはプロセスに 1 つのまま
   - 席の器を足したので、その器の消し方を登録し、登録した消し方の数を固定する試験を数え直す
   - 2 体の World の支えに、この器の偽の結線を席ごとに据える組み立てを足す（支えの新しい兄弟ファイルに置き、842 行の切り替えの試験の支えには足さない）
@@ -210,7 +210,7 @@
   - _Dispatch: standard — 予約と受け口を席ごとにし終わりのつながりを席で通す_
   - _Requirements: 3.2, 6.4, 6.5, 6.6_
 
-- [ ] 8.2 2 体以上が動いている間のゴーストの切り替えを断る
+- [x] 8.2 2 体以上が動いている間のゴーストの切り替えを断る
   - ゴーストの切り替えを求める関数の予約の確かめの直後・カタログを読む前に、席の数が 2 以上なら断り、求めた `seat`・`ghost`・理由を警告で記録する。同じゴーストの読み直しの道は断りの対象にしない
   - 完了の姿: 2 体の World で台本・メニューからのゴーストの切り替えが断られて記録が 1 行・どの席も降りず、1 体の World では今と同じに切り替わるテストが緑
   - _Dispatch: mechanical — 設計が判定の位置と記録の欄を与える_
@@ -323,3 +323,4 @@
 - 7.2: メニューの結線は `GhostSeatMap<MenuWiring>`（`PendingSeatMenu` → `bind_pending_menu`、本体の口 `BodySystems.bind_seat`/`forget_seat`・消し方の数 6）。表示 1 枚の旗と返事待ちはプロセスに 1 つの `MenuDesk`。`MenuContext { seat, scope }`。`PendingResetRaise` は席ごとの並び。メニューから切り替えの受け口へ渡す所（shell_frame.rs `skin_frame`・ghost_frame.rs）は `shortcut:` で、受け口が席を受ける 8.1 で `MenuContext.seat` を渡す
 - 11.2 の残りは済んだ: `frame/move_base_wait.rs`（`SeatShownSource`・`WiredSeats`・`BaseAt`・`base_at`）で他の席の基準の窓の初めの面を待ち、(a)(b) も待つ。12.2/実機の候補: 基準の席の最初のトークが装着より先に終わる並びがあると、表示前の窓の位置で当てうる
 - 7.3: 台本からのインストールと更新の要求は席ごとの受け端（`crates/areka/src/seat_cues.rs`・消し方の数 7）。注文と保留のイベントは席を持ち、降りた席への結果は `install_event_seat_gone` で捨てる（`install/order_seat.rs`）。readme の結線は `GhostSeatMap`。席の無い注文（起動の引数・URL）と roots の App の範囲は `ghost_seats::app_scope_seat`。12.2 の候補: 起動の席が降りて TestEntry だけ残ると席なしの保留が残る・`bind_pending`/`bind_pending_readme` の置き換えで古い受け端の汲み残しが記録なしで消える
+- 8.x の取り込み: インストールの上書きと更新は注文の席で `request_ghost_switch(world, seat, …)` を呼び、切り替え中かどうかはその席の `switch_in_flight(world, seat)` で見る（どれかの席を見るつなぎ `any_switch_in_flight` は無い）。消し方の数は 8（説明書と切り替えの受け端が両方の枝から入った）。2 体以上のときインストールの上書きは `MultipleSeats` で断られ、書庫は返される。
