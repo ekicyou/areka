@@ -306,3 +306,25 @@ fn halted_name_picks_earliest_and_logs_others() {
     );
     assert_eq!(halted_name(&[], names), None);
 }
+
+#[test]
+fn withdraw_drops_an_unbound_entry_so_a_later_bind_takes_the_new_one() {
+    let tmp = TempPath::under_target("roster-withdraw");
+    let app = tmp.child("app-profile");
+    let ids = seats(2);
+    let mut roster = SeatRoster::new(true);
+    roster.add(&app, "a").expect("加える");
+    roster.bind("a", ids[0]);
+    roster.running(&app, ids[0]).expect("定常");
+    roster.add(&app, "b").expect("加える");
+    roster.withdraw(&app, "b").expect("取り下げる");
+    assert_eq!(
+        stored(&app),
+        (some("a"), some("a")),
+        "断られた b は印に残らない"
+    );
+    roster.add(&app, "b").expect("加え直す");
+    roster.bind("b", ids[1]);
+    roster.running(&app, ids[1]).expect("定常");
+    assert_eq!(stored(&app), (some("a|b"), some("a|b")));
+}

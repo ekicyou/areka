@@ -102,6 +102,24 @@ impl SeatRoster {
         }
     }
 
+    /// 起こす前に加えたが席を据えずに断った項目を外す（残すと印に載り、同じフォルダの後の `bind` が結んでしまう）。
+    pub fn withdraw(&mut self, dir: &Path, folder: &str) -> Result<(), PersistFailure> {
+        let Some(i) = self
+            .entries
+            .iter()
+            .rposition(|e| e.seat.is_none() && e.folder == folder)
+        else {
+            tracing::debug!(
+                event = "roster_withdraw_unknown",
+                folder,
+                "[seat_roster] 加えていないゴーストを外そうとした（書かない）"
+            );
+            return Ok(());
+        };
+        self.entries.remove(i);
+        self.write(dir)
+    }
+
     /// 定常に入った（「最後に使ったゴースト」に載る）。
     pub fn running(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure> {
         self.change(dir, seat, "running", |entries, i| {

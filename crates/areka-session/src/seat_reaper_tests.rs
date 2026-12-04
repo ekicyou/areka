@@ -172,7 +172,12 @@ fn real_sessions_go_down_on_the_background_thread() {
         "A が起きない"
     );
     let b_dir = rig.root.ghost_dir("B");
-    boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(
         rig.pump_until(|rig| notified(rig, "B", "basewareversion")),
         "B が起きない"

@@ -43,7 +43,12 @@ fn rig_with(b: FakeShiori) -> (SwitchRig, GhostSeatId, GhostSeatId) {
     assert!(rig.pump_until(|rig| booted(rig, "A")), "A が起きない");
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
     (rig, a, b)
 }

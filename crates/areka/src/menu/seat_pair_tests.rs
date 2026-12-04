@@ -390,8 +390,12 @@ fn a_shell_chosen_on_b_menu_starts_the_switch_on_b() {
     assert!(rig.pump_until(|rig| rig_booted(rig, "A")), "A が起きない");
     let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = areka_session::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir)
-        .expect("B を起こす");
+    let b = areka_session::ghost_seat_extra::boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        areka_session::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| rig_booted(rig, "B")), "B が起きない");
     assert!(
         rig.pump_input_until(|rig| seat_windows(&rig.world, b).is_some()),

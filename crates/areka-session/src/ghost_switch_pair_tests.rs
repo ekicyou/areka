@@ -53,7 +53,12 @@ fn pair() -> (SwitchRig, GhostSeatId, GhostSeatId) {
     let mut rig = running_a(vec![("A", a_script()), ("B", b_script())]);
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
     (rig, a, b)
 }
@@ -276,7 +281,12 @@ fn script_balloon_change_on_b_starts_on_b_only() {
     rig.add_balloon_copy("pair-balloon", "ペアのバルーン");
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
 
     let mut now = rig.frame_time();
     let started = rig.pump_input_until(|rig| {
@@ -432,7 +442,12 @@ fn trio() -> (SwitchRig, GhostSeatId, GhostSeatId) {
     rig.plant_boot_record("C");
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
     (rig, a, b)
 }
