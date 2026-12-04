@@ -52,6 +52,8 @@ pub(crate) mod log_capture;
 pub(crate) mod mouse_events;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
+/// SHIORI の資源の名前（固定の名前と番号つきの名前）。
+pub mod resource_id;
 /// SHIORI Resource 照会の許可集合（イベント檻とは別族）。例外として `pub`。
 /// submit ガードはイベント許可 ∨ リソース許可で判定する（`crate::actor` の egress チョークポイント）。
 pub mod resources;

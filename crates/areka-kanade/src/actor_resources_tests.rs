@@ -1,5 +1,6 @@
 use super::*;
 use crate::msg::{ShioriCall, ShioriFailure, ShioriOutcome};
+use crate::schedule::resource_id::ResourceId;
 use crate::schedule::{ActiveTalk, TermCause};
 use crate::talk::TalkId;
 use areka_actor::reply_channel;
@@ -100,7 +101,7 @@ fn only_steady_is_queryable() {
 fn shiori_outcome_maps_onto_resource_outcome() {
     assert_eq!(
         outcome_of(
-            "readmebutton.caption",
+            &ResourceId::Fixed("readmebutton.caption"),
             ShioriOutcome::Value("x".into(), areka_talk::SecurityLevel::Local)
         ),
         ResourceOutcome::Value("x".into())
@@ -108,24 +109,30 @@ fn shiori_outcome_maps_onto_resource_outcome() {
     // 空文字の 200 は値のまま返す（既定名へ倒すのは受け手の解釈）。
     assert_eq!(
         outcome_of(
-            "readmebutton.caption",
+            &ResourceId::Fixed("readmebutton.caption"),
             ShioriOutcome::Value(String::new(), areka_talk::SecurityLevel::Local)
         ),
         ResourceOutcome::Value(String::new())
     );
     assert_eq!(
-        outcome_of("readmebutton.caption", ShioriOutcome::NoContent),
+        outcome_of(
+            &ResourceId::Fixed("readmebutton.caption"),
+            ShioriOutcome::NoContent
+        ),
         ResourceOutcome::NoContent
     );
     let failure = ShioriFailure::Timeout("1000ms".into());
     let reason = failure.to_string();
     assert_eq!(
-        outcome_of("readmebutton.caption", ShioriOutcome::Failed(failure)),
+        outcome_of(
+            &ResourceId::Fixed("readmebutton.caption"),
+            ShioriOutcome::Failed(failure)
+        ),
         ResourceOutcome::Failed(reason)
     );
     for unexpected in [ShioriOutcome::Notified, ShioriOutcome::Unloaded] {
         assert_eq!(
-            outcome_of("readmebutton.caption", unexpected),
+            outcome_of(&ResourceId::Fixed("readmebutton.caption"), unexpected),
             ResourceOutcome::Failed("unexpected".into())
         );
     }

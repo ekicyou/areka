@@ -84,7 +84,7 @@ fn drive_full_run() {
     let expected_boot_prefix = vec![
         expected_call(events::on_initialize(&ExecutionSnapshot::INACTIVE)), // NOTIFY
         expected_call(resources::resource_get(
-            "username",
+            &resources::ResourceId::Fixed("username"),
             &ExecutionSnapshot::INACTIVE,
         )), // GET（prefetch）→204
         expected_call(events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0)), // GET →204

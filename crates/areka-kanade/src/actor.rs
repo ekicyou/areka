@@ -518,6 +518,9 @@ fn execute_batch(
                         EventId::Translate(_) => "OnTranslate",
                         EventId::Property(_) => crate::schedule::events::PROPERTY_EVENT_ORIGIN,
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+                        EventId::NumberedResource(_) => {
+                            crate::schedule::resource_id::NUMBERED_RESOURCE_ORIGIN
+                        }
                     },
                 };
                 last_reply = Some((round_trip_request(shiori, call), origin));
@@ -723,6 +726,8 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             EventId::Translate(_) => crate::schedule::events::is_allowed_event_id("OnTranslate"),
             // 名前は固定なので許可の表を引かない。
             EventId::HostComplete(_) => true,
+            // 綴りは構築関数が決めるので、型が許可の族を示す。
+            EventId::NumberedResource(_) => true,
         };
     if allowed {
         return None;

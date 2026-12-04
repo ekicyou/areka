@@ -371,6 +371,8 @@ pub enum EventId {
     Property(String),
     /// post の完了の知らせ（`OnHostComplete`）。`ID` の直後に書く追加のヘッダ（名前と値）を運ぶ。
     HostComplete(Vec<(String, String)>),
+    /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
+    NumberedResource(crate::schedule::resource_id::NumberedResource),
 }
 
 impl EventId {
@@ -383,6 +385,7 @@ impl EventId {
             EventId::Translate(_) => "OnTranslate",
             EventId::Property(name) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+            EventId::NumberedResource(numbered) => numbered.as_str(),
         }
     }
 

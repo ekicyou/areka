@@ -19,7 +19,8 @@
 //! prefetch 段そのものの挿入は `boot.rs`（OnInitialize 後・OnFirstBoot 前）が、メニューからの
 //! 任意時点の照会は `actor_resources.rs` が担う。
 
-use crate::msg::{EventId, ShioriCall, ShioriOutcome};
+use crate::msg::{ShioriCall, ShioriOutcome};
+use crate::schedule::resource_id::ResourceId;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
 /// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 12 名＋更新 2 名の 15 名）。
@@ -33,7 +34,7 @@ use crate::status::{ExecutionSnapshot, ExecutionStatus};
 /// ・「バルーン位置初期化」の項目名
 /// ・「ネットワーク更新」の項目名の古い名前 `updatebuttoncaption`
 /// である。`popupmenu.type` 系は**問い合わせない**裁定なので載せない。
-/// n≧2 の `char*.popupmenu.visible` も n≧2 の窓が無いので載せない。
+/// n≧2 の `char*.popupmenu.visible` は番号つきの名前（[`ResourceId::Numbered`]）として運ぶので載せない。
 ///
 /// SEAM(159 項目汎用化): SHIORI Resource は正典で 159 項目ある。語彙拡張は本集合への
 /// ID 追加（additive）で行い、判定側と構築側（[`resource_get`]）は無改変で追随する。
@@ -86,16 +87,14 @@ pub fn is_allowed_resource_id(id: &str) -> bool {
 /// 任意のリソース ID への照会（GET・References なし・Status は snapshot から導出）を組み立てる
 /// 純粋関数（副作用なし）。
 ///
-/// `id` は [`ALLOWED_RESOURCE_IDS`] の要素であることを**求めない**——メニューと更新の照会
+/// 固定の名前は [`ALLOWED_RESOURCE_IDS`] の要素であることを**求めない**——メニューと更新の照会
 /// （`actor_resources::answer`）は往復の前に許可表に無い ID を断り、本関数で組んだ GET の最後の
 /// 番は egress チョークポイント（`actor.rs` の `round_trip_raw` が呼ぶ `refuse_unless_allowed`）が
 /// [`is_allowed_resource_id`] で行い、許可外は `ShioriFailure::Internal` で拒否される。
-///
-/// `&'static str` に据えるのは [`ShioriCall`] の `id: EventId::Static(&'static str)` 契約
-/// （スケジューラ起源）に従うためで、呼び手は許可表の要素そのものを渡す。
-pub fn resource_get(id: &'static str, snapshot: &ExecutionSnapshot) -> ShioriCall {
+/// 番号つきの名前は `EventId::NumberedResource` として渡り、型が許可の族を示す。
+pub fn resource_get(id: &ResourceId, snapshot: &ExecutionSnapshot) -> ShioriCall {
     ShioriCall::Get {
-        id: EventId::Static(id),
+        id: id.event_id(),
         references: Vec::new(),
         status: ExecutionStatus::derive(snapshot),
     }
@@ -124,7 +123,7 @@ pub enum ResourceOutcome {
 /// （理由の文字列を保持）。GET の応答としてあり得ない完了語彙（`Notified`／`Unloaded`）は
 /// `warn!` を残して `Failed("unexpected")` へ倒す。失敗の利用者向けの記録（`warn!` 1 回）は
 /// 受け手が残す。送出失敗・拒否そのものの記録は往復側が既に残している。
-pub(crate) fn outcome_of(id: &'static str, outcome: ShioriOutcome) -> ResourceOutcome {
+pub(crate) fn outcome_of(id: &ResourceId, outcome: ShioriOutcome) -> ResourceOutcome {
     match outcome {
         ShioriOutcome::Value(body, _) => ResourceOutcome::Value(body),
         ShioriOutcome::NoContent => ResourceOutcome::NoContent,
@@ -133,7 +132,7 @@ pub(crate) fn outcome_of(id: &'static str, outcome: ShioriOutcome) -> ResourceOu
             tracing::warn!(
                 target: "areka_kanade::resource",
                 event = "resource_query_unexpected_reply",
-                id = %id,
+                id = %id.as_str(),
                 reply = %other.kind(),
                 "リソース照会が想定外の応答（GET は Value/NoContent/Failed のみ）——失敗として返す"
             );
@@ -183,7 +182,7 @@ mod tests {
         );
     }
 
-    /// 問い合わせない裁定の名前（`popupmenu.type` 系）と n≧2 の表示可否は
+    /// 問い合わせない裁定の名前（`popupmenu.type` 系）は
     /// 許可集合に**入れない**——従来どおり拒否される。
     #[test]
     fn unqueried_menu_names_are_not_allowed() {
@@ -191,7 +190,6 @@ mod tests {
             "sakura.popupmenu.type",
             "kero.popupmenu.type",
             "char2.popupmenu.type",
-            "char2.popupmenu.visible",
             // Reference 付きの照会は送らない。
             "other_homeurl_override",
         ] {
@@ -249,7 +247,10 @@ mod tests {
     /// （id だけが違う・References なし・Status は snapshot 由来）。
     #[test]
     fn resource_get_builds_the_same_shape_for_any_allowed_id() {
-        let call = resource_get("readmebutton.caption", &ExecutionSnapshot::INACTIVE);
+        let call = resource_get(
+            &ResourceId::Fixed("readmebutton.caption"),
+            &ExecutionSnapshot::INACTIVE,
+        );
         match call {
             ShioriCall::Get {
                 id,
@@ -258,7 +259,7 @@ mod tests {
             } => {
                 assert_eq!(
                     id,
-                    EventId::Static("readmebutton.caption"),
+                    crate::msg::EventId::Static("readmebutton.caption"),
                     "渡した id がそのまま照会 id になる"
                 );
                 assert!(
@@ -279,7 +280,7 @@ mod tests {
     #[test]
     fn resource_get_carries_talking_status_when_active() {
         let call = resource_get(
-            "username",
+            &ResourceId::Fixed("username"),
             &ExecutionSnapshot {
                 talk_active: true,
                 ..ExecutionSnapshot::INACTIVE

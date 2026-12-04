@@ -23,9 +23,8 @@ use areka_actor::ReplySender;
 
 use crate::actor::round_trip_request;
 use crate::msg::ShioriMsg;
-use crate::schedule::resources::{
-    ResourceOutcome, is_allowed_resource_id, outcome_of, resource_get,
-};
+use crate::schedule::resource_id::ResourceId;
+use crate::schedule::resources::{ResourceOutcome, outcome_of, resource_get};
 use crate::schedule::{Phase, State};
 
 /// いま SHIORI へリソースを問い合わせてよいか（純粋関数）。
@@ -60,9 +59,10 @@ pub(crate) fn answer(
     let answers: Vec<(&'static str, ResourceOutcome)> = ids
         .into_iter()
         .map(|id| {
+            let resource = ResourceId::Fixed(id);
             let outcome = if !can_query {
                 ResourceOutcome::NoContent
-            } else if !is_allowed_resource_id(id) {
+            } else if !resource.is_allowed() {
                 tracing::error!(
                     target: "kanade",
                     event = "resource_id_not_allowed",
@@ -71,7 +71,10 @@ pub(crate) fn answer(
                 );
                 ResourceOutcome::Failed(format!("resource_id_not_allowed: {id}"))
             } else {
-                outcome_of(id, round_trip_request(shiori, resource_get(id, &snapshot)))
+                outcome_of(
+                    &resource,
+                    round_trip_request(shiori, resource_get(&resource, &snapshot)),
+                )
             };
             (id, outcome)
         })
