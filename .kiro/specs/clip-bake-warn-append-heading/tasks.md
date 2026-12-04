@@ -61,3 +61,4 @@
 
 ## Implementation Notes
 - 2026-12-04: `cargo test -p areka-runtime --lib` の `film_playback_e2e_tests` 2 本（shell/balloon_films_play_from_the_real_reader_to_the_composer・画素 255 対 254）が赤。本 spec の差分に関わらない既存の丸めのずれで、兄弟の spec `film-e2e-overlay-rounding` が直している。
+- 2026-12-04 完了時の棚卸: その場で解決 0 件・申し送り 0 件・起票 0 件（runtime の赤 2 本は起票済みの `film-e2e-overlay-rounding` の持ち分）。
