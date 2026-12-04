@@ -684,7 +684,15 @@ fn a_reattributed_edge_updates_the_ledger_without_calling_the_runtime() {
 /// 当たること、⑵**呼ぶ側の実装へ差し替えた本文**では当たること、の 2 つを併置する。
 #[test]
 fn the_apply_system_never_asks_the_runtime_to_keep_ticking() {
-    let here = code_only(include_str!("zorder_chain_apply.rs"));
+    let os_source = code_only(include_str!("zorder_chain_apply_os.rs"));
+    let here = [
+        code_only(include_str!("zorder_chain_apply.rs")),
+        code_only(include_str!("zorder_chain_apply_exec.rs")),
+        code_only(include_str!("zorder_chain_apply_nudge.rs")),
+        code_only(include_str!("zorder_chain_apply_pair.rs")),
+        os_source.clone(),
+    ]
+    .concat();
 
     assert!(
         !here.contains("tick_wake"),
@@ -706,11 +714,11 @@ fn the_apply_system_never_asks_the_runtime_to_keep_ticking() {
     );
 
     // 対照⑵: 呼ぶ側の実装へ差し替えると、同じ走査が確かに赤へ倒れる。
-    let swapped = here.replace(
+    let swapped = os_source.replace(
         "unsafe {\n        guarded_set_window_pos(",
         "SetWindowPosCommand::enqueue(cmd.clone());\n    unsafe {\n        guarded_set_window_pos(",
     );
-    assert_ne!(swapped, here, "差し替えの当て先が本文から消えている");
+    assert_ne!(swapped, os_source, "差し替えの当て先が本文から消えている");
     assert!(
         swapped.contains("SetWindowPosCommand::enqueue"),
         "呼ぶ側の実装へ差し替えても走査が当たらない（この検査は空虚に緑である）"

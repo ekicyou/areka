@@ -80,10 +80,10 @@ use std::path::PathBuf;
 
 /// 重なり順の 2 機構が全部を書いた wintf 側の本番ファイル（`CARGO_MANIFEST_DIR` からの相対）。
 ///
-/// 先頭 5 本はペア機構、残る 3 本は所有の鎖の機構のもの。下の
+/// 先頭 5 本はペア機構、残る 7 本は所有の鎖の機構のもの。下の
 /// `the_scanned_roster_covers_every_zorder_production_source_in_this_crate` が
 /// 「実在する `zorder_` 系の本番ファイルが 1 本残らずここに載っている」ことを機械で見張る。
-const PRODUCTION_FILES: [&str; 8] = [
+const PRODUCTION_FILES: [&str; 12] = [
     "src/ecs/window/zorder_pair.rs",
     "src/ecs/window/zorder_pair_diag.rs",
     "src/ecs/window/zorder_pair_establish.rs",
@@ -91,6 +91,10 @@ const PRODUCTION_FILES: [&str; 8] = [
     "src/ecs/window/zorder_pair_sink.rs",
     "src/ecs/window/zorder_chain.rs",
     "src/ecs/window/zorder_chain_apply.rs",
+    "src/ecs/window/zorder_chain_apply_exec.rs",
+    "src/ecs/window/zorder_chain_apply_nudge.rs",
+    "src/ecs/window/zorder_chain_apply_os.rs",
+    "src/ecs/window/zorder_chain_apply_pair.rs",
     "src/ecs/window/zorder_chain_diag.rs",
 ];
 
