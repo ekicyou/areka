@@ -23,6 +23,8 @@ pub mod move_cue;
 pub mod reload_args;
 /// `\![reload,…]`・`\![reloadsurface]` の受け口。
 pub mod reload_cue;
+/// スコープの名指しの受け口と上限越えを落とす包み。
+pub mod scope_cue;
 /// スコープの倍率の表と倍率の文字（読み手と倍率の通知が引く）。
 pub mod scope_scale;
 /// 出どころで実行を制限するタグの判定の表。

@@ -107,7 +107,7 @@
   - _Requirements: 5.7, 9.4_
 
 - [ ] 5. 実行系の名指しの線と作成待ち
-- [ ] 5.1 名指しを送り出す受け口と、上限を越えるスコープの合図を落とす包みを作る
+- [x] 5.1 名指しを送り出す受け口と、上限を越えるスコープの合図を落とす包みを作る
   - 受け口は台本ごとに空から始まる「見たスコープ」の疎な集合を持ち、0・1 は何もしない・2 以上で収まるなら名指しを送って起床の旗を立てる・上限を越えるなら warn を 1 件（番号とゴーストの名前）残す
   - 包みは seriko と文字の受け口を包み、上限を越える合図だけを内側へ渡さず debug に残す。ほかの口（`emit_with`・`preview`・選択待ち・起点の知らせ・台本の始まり）は素通しする
   - 起床の旗を立てる新しい送り手を、本体の送り手の一覧のテストへ足す
@@ -278,3 +278,4 @@
 - 4.1: `ChainSeed::before` と `ChainRule` の列には、席の全窓（隠れた窓を含む・今の揃え方 `Anchored`）を渡す。足すスコープ 1 つ分の配置だけを `restore_and_judge` に渡すと列にそのスコープしか入らず「1 つ前」が狂う（4.3 で確かめる）。
 - 4.3: 足す口は `scope_add::add_scope_windows(world, seat, AddedScope) -> Result<ScopeWindows, ScopeAddError>`・片付ける口は `remove_scope_windows(world, seat, scope) -> bool`（窓の表からの掃除は spawn.rs の on_remove hook）。`restore_and_judge` には足すスコープ 1 つ分の配置だけを渡す（1 窓の束は寄せない・ほかの窓を動かさない）。「1 つ前」は `ChainSeed::before` に席の全窓を渡して解く（4.1 の注記はこれで満たした）。材料が無いときは error・既に窓があるときは warn。
 - 4.4: 1 スコープを測る口は `measure::measure_scope_in_tables(scope, shell, balloon, &DefaultSurfaces, &MeasureScaling) -> Result<ScopeInput, PlacementError>`。失敗は記録せずに Err を返すので、5.2 の背景のスレッドが `scope_build_failed` を 1 件残す。準備の結果は `PreparedPlacement.scopes: BTreeSet<usize>`（採寸で外したスコープは入らない）。
+- 5.1: `scope_cue::{ScopeCueSink, ScopeGate}`。`ScopeGate` は総称でなく `Box<dyn BootCueSink>` を包む（`ScopeGate::new(impl BootCueSink)`）。blanket impl のせいで総称だと begin_talk を内側へ渡せないため。受け口の並びへの登録は 6.5。
