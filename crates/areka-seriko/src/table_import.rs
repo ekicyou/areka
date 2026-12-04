@@ -78,16 +78,14 @@ pub(crate) fn child_animations(world: &EmoWorld) -> BTreeMap<ImportKey, LoopAnim
         .filter_map(|(key, child)| {
             let frames = sheet_frames(imports.sheet(child.sheet)?, child.wait_ms, 0, 0);
             let period = frames.iter().fold(TimeSpan::ZERO, |sum, f| sum + f.wait);
-            (period > TimeSpan::ZERO).then(|| {
-                (
-                    key,
-                    LoopAnimation {
-                        id: 0,
-                        trigger: LoopTrigger::Always { period, laps: None },
-                        frames,
-                    },
-                )
-            })
+            (period > TimeSpan::ZERO).then_some((
+                key,
+                LoopAnimation {
+                    id: 0,
+                    trigger: LoopTrigger::Always { period, laps: None },
+                    frames,
+                },
+            ))
         })
         .collect()
 }

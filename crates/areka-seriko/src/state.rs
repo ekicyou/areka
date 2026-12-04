@@ -32,7 +32,7 @@ pub(crate) enum ScopeState {
 /// `apply` の適用結果（状態変化の有無を発行層へ伝える冪等ガード用）。
 ///
 /// - [`ApplyOutcome::Changed`]: 今の面が替わった。同梱の [`DisplayCommand`] を発行すべき。
-/// - [`ApplyOutcome::Unchanged`]: 状態不変＝再発行不要。
+/// - [`ApplyOutcome::Unchanged`]：状態不変＝再発行不要。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyOutcome {
     /// 発行すべき指令（状態が変化した）。
