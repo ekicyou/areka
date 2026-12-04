@@ -20,16 +20,13 @@ use areka_parsers::package::{GhostNames, resolve_with_shell};
 use tracing::{debug, error, warn};
 
 use crate::error::PlacementError;
+use crate::scope_set::{CharKey, char_key_scope};
 
 /// descript 定義ファイル名（ghost/master と shell/<dir> の双方で同名）。
 const DESCRIPT_FILE: &str = "descript.txt";
 
 /// 窓タイトルの既定値（欠落スコープ）。
 const DEFAULT_TITLE: &str = "areka";
-
-/// scope n≥2 のタイトルキー接頭辞／接尾辞（ghost descript `char{n}.name`）。
-const CHAR_PREFIX: &str = "char";
-const NAME_SUFFIX: &str = ".name";
 
 /// 作者基準 DPI の既定値（ukadoc 正典）。
 ///
@@ -269,26 +266,17 @@ fn build_titles(names: &GhostNames, ghost_kv: &BTreeMap<String, String>) -> Ghos
         titles.insert(1usize, name.clone());
     }
     for (key, value) in ghost_kv {
-        if let Some(n) = char_name_scope_of(key) {
-            // scope0/1 の正本は sakura.name/kero.name（char0/char1 別名はタイトルへ
-            // 写像しない・config の別名寛容はキー値の受理のみでタイトル正本は names）。
-            if n >= 2 {
-                titles.insert(n, value.clone());
-            }
+        // scope0/1 の正本は sakura.name/kero.name（char0/char1 別名はタイトルへ写像しない）。
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.name_2c_540d_524d:1
+        if let Some(CharKey::Scope {
+            scope,
+            rest: "name",
+        }) = char_key_scope(key)
+        {
+            titles.insert(scope, value.clone());
         }
     }
     GhostTitles { titles }
-}
-
-/// `char{n}.name` 形のキーからスコープ番号を抽出する。`charset` 等の非該当キー・
-/// 数値化不能（空・巨大値含む）は None（panic しない）。
-/// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.name_2c_540d_524d:1
-fn char_name_scope_of(key: &str) -> Option<usize> {
-    let digits = key.strip_prefix(CHAR_PREFIX)?.strip_suffix(NAME_SUFFIX)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
 }
 
 #[cfg(test)]

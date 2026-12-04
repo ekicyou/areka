@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tracing::{debug, warn};
 
 use super::config::{scope_prefixes, scoped_value};
+use super::scope_set::{CharKey, char_key_scope};
 
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.seriko.defaultsurface_2c_6570_5024:1
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.seriko.defaultsurface_2c_6570_5024:1
@@ -46,6 +47,19 @@ impl DefaultSurfaces {
     /// 戻り先の候補の並び（`fallback_candidates(scope, self.surface(scope))`）。
     pub fn candidates(&self, scope: usize) -> Vec<u32> {
         fallback_candidates(scope, self.surface(scope))
+    }
+
+    /// descript に書かれたスコープごとの戻り先の候補の並び。
+    pub fn written_candidates(&self) -> BTreeMap<usize, Vec<u32>> {
+        self.written
+            .keys()
+            .map(|&scope| (scope, self.candidates(scope)))
+            .collect()
+    }
+
+    /// descript に書かれていないスコープの戻り先の候補の並び（組み込みの既定の面だけ）。
+    pub fn unwritten_candidates(scope: usize) -> Vec<u32> {
+        vec![builtin_default_surface(scope)]
     }
 
     /// スコープに最初に出す面: 候補の並びのうちシェルに在る最初の面、どれも無ければ組み込みの既定の面
@@ -246,14 +260,12 @@ fn read_syncscale(scope: impl std::fmt::Display, key: &str, raw: &str) -> bool {
     synced
 }
 
-/// `char<n>.<suffix>` のスコープ番号（n は 10 進の 2 以上・先頭の 0 なし）。
+/// `char<n>.<suffix>` のスコープ番号（読みは `scope_set::char_key_scope` が持つ）。
 fn numbered_scope(key: &str, suffix: &str) -> Option<usize> {
-    let n = key
-        .strip_prefix("char")?
-        .strip_suffix(suffix)?
-        .strip_suffix('.')?;
-    let scope = n.parse::<usize>().ok()?;
-    (scope >= 2 && scope.to_string() == n).then_some(scope)
+    match char_key_scope(key)? {
+        CharKey::Scope { scope, rest } if rest == suffix => Some(scope),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

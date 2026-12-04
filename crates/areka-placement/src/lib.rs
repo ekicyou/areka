@@ -59,6 +59,7 @@ pub mod reset_balloon_pos;
 /// 既定の位置への並べ直し。
 pub mod reset_pos;
 pub mod resolver;
+pub mod scope_set;
 mod scope_windowposition;
 /// 台本からの吸着の向きの変更。
 pub mod script_alignment;
