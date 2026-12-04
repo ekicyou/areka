@@ -124,7 +124,7 @@ pub trait ShioriBackend {
     /// （直後に必ず確認される）。往復（`get`／`notify`／`unload`）の内側からは呼ばれない。
     /// 既定は何もしない。
     fn on_idle(&mut self) {}
-    /// 往復の外から待ちを解く手（別スレッドから呼ぶ）。無ければ `None`（既定・InProc・多くの偽物）。
+    /// 往復の外から待ちを解く手（別スレッドから呼ぶ）。無ければ `None`（既定・多くの偽物）。
     ///
     /// 接続の成功後にアクターのスレッド上で一度だけ呼ばれ、[`ShioriProbe`] へ据えられる。
     fn unblock_handle(&self) -> Option<ShioriUnblock> {

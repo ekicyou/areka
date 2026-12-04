@@ -1,70 +1,55 @@
-//! inproc 決定論 e2e I1〜I3。I1＝実 DLL 越しの一周の演出列・I2＝同じ一周の交信列・I3＝ロード失敗の主要態様。
+//! 実採取の emo2 の挨拶を台本の SHIORI で流し、演出の列と交信の列を全順序で固める e2e。
 //!
-//! I1 は spine の S1（`spine_e2e_test.rs` の `s1_boot_success`）を **実 InProc DLL 境界越し**で再演する。
-//! S1 は台本 fake backend（`ScriptedShioriBackend`）が `\s[0]hello\e` を返すのに対し、本 I1 は
-//! `ShioriWiring::InProc` で実ビルド済み `shiori4_testdll.dll` をロードし、その OnFirstBoot 応答（凍結
-//! スナップショット由来の実採取起動挨拶）が kanade→start-relay→dispatcher→sakura→`RecordingSink` へ届く
-//! までを **注入時刻のみ**（時刻前進＝talk 進行は単調増加する `DispatcherMsg::Tick` の `now` 注入のみ・
-//! 実時計は talk を進めない）で駆動し、演出 cue 列を凍結台本由来の期待列と **全順序**で照合する。
-//! 駆動ループは反復回数境界でなく**壁時計 deadline 境界**で括り、poll 周期は `yield_now()`（sleep 不使用）。
-//! deadline は宙吊り防止の上限にすぎず、sim 時刻は注入 Tick の `now` のみが進める。
+//! 台本の偽物（`ScriptedShioriBackend`）が凍結した OnFirstBoot の `Value` を返し、それが
+//! kanade→start-relay→dispatcher→sakura→`RecordingSink` へ届くまでを注入時刻だけで駆動する
+//! （talk の前進は `DispatcherMsg::Tick` の `now` だけ・実時計は talk を進めない）。駆動の輪は
+//! 壁時計の deadline で括り、poll は `yield_now()`。台本に無い呼び出しは偽物が panic して赤になる。
 //!
-//! 凍結応答が差し替えられた際の検出漏れを塞ぐため、ハードコードした期待列 `expected_greeting_sequence` の
-//! `(actor, command)` 全順序が独立の **ドリフト検出ピン**となる（凍結 Value が変われば DLL→compile が
-//! 別列を産み、この期待列に一致しなくなる）。正常終了の握手は `shutdown(CloseReason::System)==Ok(())` で
-//! 観測する。観測は演出配送の**受領レベル**（`RecordingSink`）に留め、実描画（サーフェス合成・画素読戻し）は
-//! 要求しない。
+//! ハードコードした期待列 `expected_greeting_sequence` がドリフトの錨（凍結 Value が変われば
+//! compile が別の列を産み一致しなくなる）。観測は受け手の受領までで、実描画は見ない。
 //!
-//! # 兄弟 spine テストとの共存
-//! 同じ `ghost` テストバイナリで spine と並走するため、共有ゴースト（`inproc_fixture::shared_test_ghost()`）を
-//! 使い回して新規書き込みを避け、駆動ループは壁時計 deadline で括る（CPU 競合は到達を遅らせるだけ）。
+//! 同じ `ghost` テストバイナリで spine と並走するので、共有ゴースト（`shared_test_ghost()`）を
+//! 使い回し、駆動の輪は壁時計で括る（CPU の競合は到達を遅らせるだけ）。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_ghost::{
-    GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot, inproc_connect,
-};
+use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
-use areka_parsers::package;
-use areka_parsers::package::ShioriMount;
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
+use areka_shiori_client::ExitKind;
 use dola::time::testing::at_ms;
 
-use temp_path_kit::TempPath;
-
 use crate::common::run_bounded_shutdown;
-use crate::inproc_fixture::shared_test_ghost;
-use crate::recorder::{
-    BoxedBackend, ExchangeKind, ExchangeOutcome, ExchangeRecord, Recorder, RecorderHandle,
-};
-use crate::spine_e2e_test::RecordingSink;
+use crate::emo2_greeting_fixture::{frozen_onfirstboot_value, shared_test_ghost};
+use crate::recorder::{ExchangeKind, ExchangeOutcome, ExchangeRecord, Recorder};
+use crate::spine_e2e_test::{RecordingSink, ScriptedShioriBackend};
 
-/// 凍結 OnFirstBoot スナップショットの Value 行 payload（起動挨拶さくらスクリプト）を抽出する。
-/// giant literal を持たず凍結スナップショットから導出して実採取差し替えへ自動追随させる。ドリフト検出の
-/// 第一義の錨は**ハードコードした期待 cue 列** [`expected_greeting_sequence`] であり、凍結 Value が変われば
-/// DLL→compile が別列を産んで一致しなくなる。本値は I2 の交信列（OnFirstBoot GET の Value 結果）の照合にも用いる。
-fn expected_onfirstboot_value() -> String {
-    let snapshot = shiori4_testdll::snapshot_for("OnFirstBoot").expect(
-        "OnFirstBoot は shiori4-testdll のスナップショット表に収載されていること（narrowing: GET）",
-    );
-    snapshot
-        .lines()
-        .find_map(|l| l.strip_prefix("Value: "))
-        .expect("凍結 OnFirstBoot は 200＋Value 行を持つこと")
-        .to_string()
+/// 凍結した挨拶の一周を積んだ台本の偽の SHIORI。`OnTranslate` は偽物の既定の 204。
+///
+/// `OnFirstBoot` が Value を返すので kanade は `OnBoot` を飛ばす（台本に積まない）。
+fn greeting_backend() -> ScriptedShioriBackend {
+    ScriptedShioriBackend::builder()
+        .notify("OnInitialize", Ok(()))
+        .get("username", Ok(None))
+        .get("OnFirstBoot", Ok(Some(frozen_onfirstboot_value())))
+        .notify("basewareversion", Ok(()))
+        .notify("OnClose", Ok(()))
+        .unload(Ok(ExitKind::Clean))
+        .build()
+        .0
 }
 
-/// I1/I2 の起動挨拶（実 emo2 OnFirstBoot 応答）が決定論的にコンパイルされる期待演出列
+/// 凍結した emo2 の初回起動の挨拶が決定論的にコンパイルされる期待演出列
 /// （(actor, command) の全順序・118 件）。
 ///
 /// sakura コンパイラ規則から構造的に導出し、実 parse+compile の観測列と照合済み。要点: 非空台本は先頭に
 /// ClearAll（actor 0）を前置／話者スコープ指定（p タグ・裸の数字スコープとも）が actor を切替
 /// （SpeakerScope・cue は生まない）／bang コマンド（move / bind 等）は command_carrier(name, tokens) 経由で
 /// Custom キャリア cue を生む／サーフェス指定は Emote{key}／ウェイトは第一級 Wait／改行は NewLine{ratio}／
-/// テキスト run は Text／終端で以降を切詰め。凍結 Value が変われば DLL→compile 出力が変わり本列に一致しなくなる。
+/// テキスト run は Text／終端で以降を切詰め。凍結 Value が変われば compile 出力が変わり本列に一致しなくなる。
 ///
 /// at/duration の float は照合しない（テキスト速度チューニングが台本改変なしに壊すため）——
 /// 照合対象は (actor, command) の全順序と at の非減少性のみ。
@@ -591,16 +576,12 @@ fn expected_greeting_sequence() -> Vec<(ActorKey, CueCommand)> {
     ]
 }
 
-/// I1・I2 の駆動: dispatcher へ Tick を注入し、両 sink が期待列長へ整定するまで待つ。反復回数ではなく
-/// **壁時計デッドライン**で括る——InProc 経路は最初の SHIORI 呼出で実 DLL の `LoadLibraryExW`／
-/// `CreateInstance` を初めて走らせ数十 ms を要するため。デッドラインは宙吊り防止の上限にすぎず、
-/// talk timeline の前進は注入 Tick の `now` のみ。挨拶は複数秒の台本ゆえ `now` を **大股**
-/// （+500ms/Tick）で前進させ、単一 Tick が at 昇順で due cue を一括排出する（`dola/src/cue/schedule.rs`）。
-/// golden 列長は待機の**十分条件**（超過 Tick は排出済み schedule に無害）であり、届いた列の**内容**の
-/// 正しさは後段の `assert_greeting_broadcast` が担う——golden が凍結 Value の実 compile と食い違えば必ず fail する。
-///
-/// poll 周期は `yield_now()`（sleep 不使用）。兄弟 spine のプローブループも壁時計 deadline で括られており、
-/// 本テストの並走による CPU 競合は cue の到達を deadline 内で遅らせるだけで偽陽性を生まない。
+/// 駆動: dispatcher へ Tick を注入し、両 sink が期待列長へ整定するまで待つ。反復回数ではなく
+/// **壁時計デッドライン**で括る（並走する spine との CPU 競合で到達が遅れても偽の赤にしない）。
+/// デッドラインは宙吊り防止の上限にすぎず、talk timeline の前進は注入 Tick の `now` のみ。
+/// 挨拶は複数秒の台本ゆえ `now` を **大股**（+500ms/Tick）で前進させ、単一 Tick が at 昇順で due cue を
+/// 一括排出する（`dola/src/cue/schedule.rs`）。golden 列長は待機の**十分条件**（超過 Tick は排出済み
+/// schedule に無害）であり、届いた列の**内容**の正しさは後段の `assert_greeting_broadcast` が担う。
 fn drive_until_greeting_settles(
     runtime: &areka_ghost::GhostRuntime,
     surface_records: &Arc<Mutex<Vec<TalkCue>>>,
@@ -627,23 +608,18 @@ fn drive_until_greeting_settles(
         // hang-guard の poll 周期（talk pacing ではない）。sim 時刻は注入 Tick の `now` のみが進める。
         std::thread::yield_now();
     }
-    panic!(
-        "{who}: 起動挨拶の演出列が壁時計デッドライン内に両 sink へ届かなかった——実 InProc DLL 境界を横断した一周が成立していない（hang guard）"
-    );
+    panic!("{who}: 起動挨拶の演出列が壁時計デッドライン内に両 sink へ届かなかった（hang guard）");
 }
 
-/// I1: 起動から終話までの一周を注入時刻のみで駆動し、起動挨拶の演出列が凍結台本由来の期待列と
-/// 全順序で一致することを照合する（＋ドリフト検出＋正常終了握手）。
+/// 起動から終話までの一周を注入時刻のみで駆動し、起動挨拶の演出列が凍結台本由来の期待列と
+/// 全順序で一致し、正常に終わることを照合する。
 #[test]
-fn i1_inproc_one_lap_records_frozen_onfirstboot_greeting_and_closes_cleanly() {
-    // ---- 実 InProc 一周の駆動 ----
-    // 自前 assemble せず共有 fixture を再利用（spine starvation 回避）。
-    // 錠は終了の確かめまで持つ（I2 の記録の消去と競らない）。
+fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
+    // 錠は終了の確かめまで持つ（交信列の試験の記録の消去と競らない）。
     let shared = shared_test_ghost();
     let ghost_root = shared.root().to_path_buf();
 
-    // broadcast ゆえ surface/text の両 sink が同一の全 cue を受ける（S1 と同律）。boot 前に records
-    // ハンドルを取得しておく。
+    // broadcast ゆえ surface/text の両 sink が同一の全 cue を受ける。boot 前に records ハンドルを取る。
     let surface_sink = RecordingSink::new();
     let text_sink = RecordingSink::new();
     let surface_records = surface_sink.records();
@@ -653,19 +629,19 @@ fn i1_inproc_one_lap_records_frozen_onfirstboot_greeting_and_closes_cleanly() {
         strict_judges: None,
         ghost_root,
         default_encoding: DefaultEncoding::Utf8,
-        shiori: ShioriWiring::InProc,
+        shiori: ShioriWiring::Custom(Box::new(|| {
+            Ok(Box::new(greeting_backend()) as Box<dyn ShioriBackend>)
+        })),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,
         ticker: TickerMode::Disabled,
     };
 
-    let runtime =
-        boot(options).expect("boot should succeed through ShioriWiring::InProc（実テスト DLL）");
+    let runtime = boot(options).expect("boot should succeed through the scripted SHIORI");
 
-    drive_until_greeting_settles(&runtime, &surface_records, &text_records, "I1");
+    drive_until_greeting_settles(&runtime, &surface_records, &text_records, "cues");
 
-    // ---- 演出列の全順序照合（broadcast・(actor, command) 全順序・at 非減少）----
     let surface = surface_records
         .lock()
         .expect("records mutex poisoned")
@@ -675,11 +651,9 @@ fn i1_inproc_one_lap_records_frozen_onfirstboot_greeting_and_closes_cleanly() {
     assert_greeting_broadcast(&surface, "surface");
     assert_greeting_broadcast(&text, "text");
 
-    // ---- 正常終了の握手----
-    // shutdown（ForceQuit→OnClose NOTIFY→Unload）が clean に完走し `Ok(())` を返すこと。有界待機で
-    // 宙吊りを防ぐ（`shutdown` 内部の全 actor join を括る）。
+    // shutdown（ForceQuit→OnClose NOTIFY→Unload）が clean に完走し `Ok(())` を返すこと。
     run_bounded_shutdown(
-        "shutdown after I1 boot talk completion",
+        "shutdown after the emo2 greeting",
         Duration::from_secs(15),
         runtime,
     );
@@ -687,7 +661,7 @@ fn i1_inproc_one_lap_records_frozen_onfirstboot_greeting_and_closes_cleanly() {
     drop(shared);
 }
 
-/// 起動挨拶の broadcast cue 列を全順序照合する共有ヘルパ（I1/I2 が同一の演出出力 assert を再演するため）。
+/// 起動挨拶の broadcast cue 列を全順序照合する共有ヘルパ。
 ///
 /// 期待列はハードコードした [`expected_greeting_sequence`]（実 emo2 OnFirstBoot 挨拶＋末尾の起動記録 SET cue・
 /// 118 件）。照合対象は `(actor, command)` の全順序と `at` の非減少性のみ——`at`/`duration` の float は
@@ -704,21 +678,13 @@ fn assert_greeting_broadcast(cues: &[TalkCue], who: &str) {
         "{who} sink は broadcast で凍結 OnFirstBoot 挨拶の (actor, command) 全順序を受けること \
          （partition は演者側 relevance・凍結台本由来）: {cues:?}"
     );
-    // at の絶対値は照合せず非減少性のみ固定する（速度チューニング耐性）。
     for pair in cues.windows(2) {
         assert!(pair[0].at <= pair[1].at, "{who} 発火列は at 昇順であるべき");
     }
 }
 
-/// I2: 実 InProc DLL を駆動しながら交信記録デコレータ `Recorder` を被せ、**交信列**（発行イベントの
-/// 種別・ID・順序・結果）と**演出出力列**（cue）の**双方**を同一の一周から照合する。
-///
-/// I1 が演出出力（`RecordingSink`）のみを見るのに対し、本 I2 は同じ DLL 境界に対し `ShioriBackend` seam へ
-/// `Recorder` を合成（`Custom(Recorder(inproc_connect(..)))`）して交信列も同時に捕捉する。boot が resolve を
-/// 内部で行うのと同型に、ここでは mount を自前で解決して `mount.shiori` を `inproc_connect` へ渡し
-/// （`boot()` の InProc arm が `inproc_connect(mount.shiori.clone())` を呼ぶのと同じ導出）、その実 InProc
-/// backend を `Recorder` で包んで `Custom` wiring として注入する。connect closure は shiori アクタースレッド上で
-/// spawn 時に一度だけ走り、`RecorderHandle` を共有スロット経由でテストスレッドへ逃がす（駆動後に読む）。
+/// 台本の偽物を交信記録デコレータ `Recorder` で包み、**交信列**（発行イベントの種別・ID・順序・結果）と
+/// **演出出力列**（cue）の**双方**を同一の一周から照合する。
 ///
 /// # 交信列の決定論（ticker 無効＋Tick は dispatcher 止まり）
 /// `TickerMode::Disabled` かつ dispatcher は `Tick` を kanade へ中継しない（`TalkDone` のみ中継）ため、
@@ -728,31 +694,16 @@ fn assert_greeting_broadcast(cues: &[TalkCue], who: &str) {
 /// （`OnClose` NOTIFY → `Unload` Clean）で閉じる。`OnFirstBoot` が Value を返すため kanade フォールスルーは
 /// `OnBoot` GET を**スキップ**する（`schedule/boot.rs`）。記録は shutdown 完了後に読む。
 #[test]
-fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
-    // ---- 実 InProc backend へ Recorder を合成した Custom wiring を組む ----
-    // 自前 assemble せず共有 fixture を再利用（spine starvation 回避）。
-    // 錠は終了の確かめまで持つ（I1 の記録の消去と競らない）。
+fn emo2_greeting_one_lap_records_both_exchange_sequence_and_cues() {
+    // 錠は終了の確かめまで持つ（演出列の試験の記録の消去と競らない）。
     let shared = shared_test_ghost();
     let ghost_root = shared.root();
 
-    // boot が内部で通すのと同一契約で mount を自前解決し、`mount.shiori` を inproc_connect へ渡す
-    // （`boot()` の InProc arm が `inproc_connect(mount.shiori.clone())` を呼ぶのと同じ導出）。
-    let mount = package::resolve_with_shell(ghost_root, DefaultEncoding::Utf8, None)
-        .expect("共有テストゴーストは実マウント解決を成功裏に通過すべき（boot 内部と同一契約）");
-
-    // Recorder ハンドルを spawn 後のアクタースレッドからテストスレッドへ逃がす共有スロット。
-    let handle_slot: Arc<Mutex<Option<RecorderHandle>>> = Arc::new(Mutex::new(None));
-    let slot2 = Arc::clone(&handle_slot);
-    let connect = inproc_connect(mount.shiori.clone());
+    let (recorder, recorder_handle) = Recorder::new(greeting_backend());
     let wiring = ShioriWiring::Custom(Box::new(move || {
-        // 実 InProc backend を確立（このアクタースレッド上で実 DLL を LoadLibrary する）。
-        let inner = connect()?;
-        let (recorder, handle) = Recorder::new(BoxedBackend(inner));
-        *slot2.lock().expect("recorder handle slot poisoned") = Some(handle);
         Ok(Box::new(recorder) as Box<dyn ShioriBackend>)
     }));
 
-    // broadcast ゆえ surface/text の両 sink が同一の全 cue を受ける（I1 と同律）。
     let surface_sink = RecordingSink::new();
     let text_sink = RecordingSink::new();
     let surface_records = surface_sink.records();
@@ -769,29 +720,21 @@ fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
         ticker: TickerMode::Disabled,
     };
 
-    let runtime =
-        boot(options).expect("boot should succeed through Custom(Recorder(inproc_connect))");
+    let runtime = boot(options).expect("boot should succeed through Custom(Recorder(scripted))");
 
-    drive_until_greeting_settles(&runtime, &surface_records, &text_records, "I2");
+    drive_until_greeting_settles(&runtime, &surface_records, &text_records, "exchanges");
 
-    // ---- 正常終了の握手: shutdown（ForceQuit→OnClose NOTIFY→Unload）を完走させる。----
     // 交信列の close 系列（OnClose/Unload）は shutdown が起こすため、記録は shutdown 完了後に読む。
     run_bounded_shutdown(
-        "shutdown after I2 boot talk completion",
+        "shutdown after the recorded emo2 greeting",
         Duration::from_secs(15),
         runtime,
     );
 
     // ================= 記録装置 (1): 交信列（Recorder） =================
-    // shutdown 完了後に交信記録を読む（OnClose NOTIFY→Unload まで確定済み）。
-    let records: Vec<ExchangeRecord> = handle_slot
-        .lock()
-        .expect("recorder handle slot poisoned")
-        .as_ref()
-        .expect("connect closure が RecorderHandle をスロットへ格納しているはず（shiori actor spawn 済み）")
-        .records();
+    let records: Vec<ExchangeRecord> = recorder_handle.records();
 
-    eprintln!("I2 observed exchange records ({} 件):", records.len());
+    eprintln!("observed exchange records ({} 件):", records.len());
     for (i, r) in records.iter().enumerate() {
         eprintln!(
             "  [{i}] kind={:?} id={:?} references={:?} status={:?} outcome={:?}",
@@ -799,22 +742,19 @@ fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
         );
     }
 
-    // 交信列を (kind, id, outcome) の全順序で照合する（status() は Recorder 非記録・status フィールドは
-    // 定常 nuance を持つため assert 対象外）。OnFirstBoot の Value 結果は演出列の値源（凍結スナップショットの
-    // Value 行 payload）と同一——二記録装置の連結固定。OnFirstBoot が Value を返すため OnBoot GET はスキップされる。
+    // (kind, id, outcome) の全順序で照合する（status() は Recorder 非記録・status フィールドは定常 nuance を
+    // 持つため assert 対象外）。OnFirstBoot の Value 結果は演出列の値源と同一——二記録装置の連結固定。
     let observed: Vec<(ExchangeKind, Option<String>, ExchangeOutcome)> = records
         .iter()
         .map(|r| (r.kind.clone(), r.id.clone(), r.outcome.clone()))
         .collect();
     let expected_exchanges: Vec<(ExchangeKind, Option<String>, ExchangeOutcome)> = vec![
-        // boot 系列（KanadeMsg::Boot 起点・ticker 無効ゆえ定常追加交信なし）。
         (
             ExchangeKind::Notify,
             Some("OnInitialize".to_string()),
             ExchangeOutcome::NotifyOk,
         ),
-        // username prefetch GET（OnInitialize 後・OnFirstBoot 前）。実テスト DLL は username リソースを提供しないため
-        // NoContent が返る（既定 username＝DEFAULT_USERNAME 相当の世界）。
+        // username の先読み（OnInitialize 後・OnFirstBoot 前）。204＝既定の username の世界。
         (
             ExchangeKind::Get,
             Some("username".to_string()),
@@ -823,9 +763,9 @@ fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
         (
             ExchangeKind::Get,
             Some("OnFirstBoot".to_string()),
-            ExchangeOutcome::Value(expected_onfirstboot_value()),
+            ExchangeOutcome::Value(frozen_onfirstboot_value()),
         ),
-        // 挨拶の台詞は再生の前に OnTranslate へかける。`shiori4_testdll` は収載の無い ID に 204 を返す。
+        // 挨拶の台詞は再生の前に OnTranslate へかける（偽物の既定は 204）。
         (
             ExchangeKind::Get,
             Some("OnTranslate".to_string()),
@@ -850,12 +790,10 @@ fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
     ];
     assert_eq!(
         observed, expected_exchanges,
-        "I2 交信列: 発行イベントの種別・ID・順序・結果が boot 系列→close 系列の決定論列と一致すること \
-         （要件 1.4・同一手口の記録装置(1)）"
+        "交信列: 発行イベントの種別・ID・順序・結果が boot 系列→close 系列の決定論列と一致すること"
     );
 
     // ================= 記録装置 (2): 演出出力列（RecordingSink） =================
-    // 同一の一周から、起動挨拶 cue 列を I1 と同一手口で全順序照合する（broadcast・at 昇順・内容一致）。
     let surface = surface_records
         .lock()
         .expect("records mutex poisoned")
@@ -865,99 +803,4 @@ fn i2_inproc_one_lap_records_both_exchange_sequence_and_greeting_cues() {
     assert_greeting_broadcast(&text, "text");
 
     drop(shared);
-}
-
-// ============================================================================
-// I3: ロード失敗の主要態様を決定論的に検証する。
-//
-// I1/I2 が実 InProc DLL 越しの一周を協調ループで駆動するのに対し、I3 は **boot しない**——
-// `inproc_connect(shiori)()` を直接呼び、ロード確立の 2 態様（DLL 欠落 / 不正イメージ）がいずれも
-// **panic せず** `Err`（log-first）として顕在化することのみを確かめる。参照先未指定（`file: None`）は
-// `src/shiori_inproc_adapter_tests.rs` の `inproc_connect_missing_file_fails_immediately` が持つ。
-// アクタースレッド・drive ループ・共有 fixture・実ビルド済み DLL のいずれも要さない。
-// ============================================================================
-
-/// I3 用フィクスチャ組み立てヘルパ（`shiori_wiring.rs::build_shiori_mount` を鏡写しにしたもの）。
-///
-/// 一意な一時ゴースト（`ghost/master/descript.txt`＋`shell/master/` dir）を作り、本番と同じ経路
-/// （`package::resolve_with_shell`）で `ShioriMount` を得る（`ShioriMount` は `#[non_exhaustive]` ゆえ
-/// struct リテラルで組めない）。descript に `shiori,<shiori_line>` 行を書く（`file: Some(shiori_line)`）。
-/// root は [`TempPath`] で返す（破棄で中身ごと消える）。`dll_bytes` が `Some` なら resolve 後の
-/// `mount.shiori.dir`（=`ghost/master`・`inproc_connect` が `dir.join(file)` で組むロード元）へ指定バイト列を
-/// `shiori_line` の名前で書き出す（不正イメージ態様のため）。
-fn build_i3_mount(shiori_line: &str, dll_bytes: Option<&[u8]>) -> (ShioriMount, TempPath) {
-    let root = TempPath::new("areka-ghost-i3-load-failure");
-    let master_dir = root.path().join("ghost").join("master");
-    std::fs::create_dir_all(&master_dir).expect("fixture master dir 作成に失敗");
-    std::fs::create_dir_all(root.path().join("shell").join("master"))
-        .expect("fixture shell dir 作成に失敗");
-
-    std::fs::write(
-        master_dir.join("descript.txt"),
-        format!("shiori,{shiori_line}\n"),
-    )
-    .expect("fixture descript.txt 書き込みに失敗");
-
-    let mount = package::resolve_with_shell(root.path(), DefaultEncoding::Ansi, None)
-        .expect("fixture ghost_root の resolve に失敗");
-    let shiori = mount.shiori;
-
-    // 不正イメージ態様: resolve 済み shiori.dir（ロード元 dir）へ非 PE バイト列を DLL 名で置く。
-    if let Some(bytes) = dll_bytes {
-        std::fs::write(shiori.dir.join(shiori_line), bytes)
-            .expect("非 PE テキストの書き出しに失敗");
-    }
-
-    (shiori, root)
-}
-
-/// I3-① **DLL 欠落**: `shiori,someMissing.dll` 行はあるが `ghost/master/` に当該 DLL が存在しない。
-/// `inproc_connect` は `LoadLibraryExW` を不在パスへ試み、失敗を `error!` 済み `Err` へ写す（panic せず）。
-#[test]
-fn i3_load_failure_missing_dll_returns_err() {
-    let (shiori, _root) = build_i3_mount("someMissing.dll", None);
-    assert_eq!(
-        shiori.file,
-        Some("someMissing.dll".to_string()),
-        "fixture は shiori 行あり＝file:Some のはず"
-    );
-    // DLL 実体は書いていない＝ロード元に不在（LoadLibraryExW が失敗する前提）。
-    assert!(
-        !shiori.dir.join("someMissing.dll").exists(),
-        "態様前提: DLL は存在しないこと"
-    );
-
-    let connect = inproc_connect(shiori);
-    let result = connect();
-
-    match result {
-        Err(err) => assert!(
-            err.contains("LoadLibraryExW"),
-            "DLL 欠落は DLL の読み込みの失敗として顕在化すること（別理由の失敗でない）: {err}"
-        ),
-        Ok(_) => panic!("DLL 欠落はロード失敗になるはず（inproc_connect は panic せず Err）"),
-    }
-}
-
-/// I3-② **不正イメージ**: `shiori,bogus.dll` 行があり `ghost/master/bogus.dll` は非 PE テキスト。
-/// `LoadLibraryExW` は不正イメージを拒否し、`inproc_connect` は失敗を `error!` 済み `Err` へ写す（panic せず）。
-#[test]
-fn i3_load_failure_invalid_image_returns_err() {
-    let (shiori, _root) = build_i3_mount("bogus.dll", Some(b"this is not a valid PE image"));
-    // 不正イメージ実体がロード元に存在すること（LoadLibraryExW がイメージ検証で拒否する前提）。
-    assert!(
-        shiori.dir.join("bogus.dll").exists(),
-        "態様前提: 非 PE テキストの bogus.dll が存在すること"
-    );
-
-    let connect = inproc_connect(shiori);
-    let result = connect();
-
-    match result {
-        Err(err) => assert!(
-            err.contains("LoadLibraryExW"),
-            "不正イメージは DLL の読み込みの失敗として顕在化すること（別理由の失敗でない）: {err}"
-        ),
-        Ok(_) => panic!("不正イメージはロード失敗になるはず（inproc_connect は panic せず Err）"),
-    }
 }

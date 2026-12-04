@@ -12,7 +12,7 @@ x64/arm64 親プロセスから SHIORI DLL（x86・x64・arm64）を使うため
 | | 内容 |
 |---|---|
 | **owns** | transport（WM_COPYDATA framing・HWND u32 LE 符号化・HELLO ハンドシェイク・再入 RESPONSE 受領によるデッドロック回避・`SendMessageTimeout` による timeout/wedge 検出）／helper の spawn・非ブロッキング生存監視・正常終了（UNLOAD）・強制終了・Job Object による孤児化防止・標準エラーの記録への転送（host）／SHIORI DLL の `LoadLibraryExW`（`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR \| LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`）・`GetProcAddress`・`loadu`/`load`・`unload`・`request` の呼び出し（helper）／SHIORI/3.0 と 2.x の build・parse・charset の交渉と変換（host の `shiori3`・`shiori2`・`charset`・`client`） |
-| **does NOT own** | `IShiori` ABI の実装本体と、ゴーストの起動への結線（`areka-ghost`）／常駐の進行（`OnSecondChange` などのイベントの送り方・処分の判断）は使い手（`areka-ghost`・`areka-kanade`・`areka`）の領分／`shiori-abi` へは依存しない |
+| **does NOT own** | ゴーストの起動への結線（`areka-ghost`）／常駐の進行（`OnSecondChange` などのイベントの送り方・処分の判断）は使い手（`areka-ghost`・`areka-kanade`・`areka`）の領分 |
 
 この負の境界は要件 8.1〜8.4 の negative 基準であり、依存グラフ・grep で観測可能に保つ
 （下記「責務境界の確認」）。
@@ -80,7 +80,7 @@ cargo test -p areka-shiori-host -p areka-shiori-host-ipc --target i686-pc-window
 
 ## 責務境界の確認（要件 8.1〜8.4 の negative 基準）
 
-依存グラフに **`shiori-abi`／pasta 系／pilot** が現れないことを確認する。
+依存グラフに **pasta 系／pilot** が現れないことを確認する。
 
 ```powershell
 cargo tree -p areka-shiori-host-ipc
@@ -88,7 +88,7 @@ cargo tree -p areka-shiori-client
 cargo tree -p areka-shiori-host --target i686-pc-windows-msvc
 ```
 
-直接の依存は次のとおりで、`shiori-abi`・pasta・pilot は現れない。
+直接の依存は次のとおりで、pasta・pilot は現れない。
 
 - `areka-shiori-host-ipc`: `windows` / `thiserror`
 - `areka-shiori-client`: `areka-shiori-host-ipc` / `encoding_rs` / `wintf-winmsg-executor` / `thiserror` / `tracing` / `windows`

@@ -141,7 +141,7 @@ macro_rules! warn_then_debug {
 pub enum CharsetPolicy {
     /// 応答の `Charset` ヘッダが解決できればそれで復号し、できなければ中の文字コードで復号する。
     Negotiate(Charset),
-    /// 応答の `Charset` ヘッダを見ずに中の文字コードで復号する（強制・in-proc）。
+    /// 応答の `Charset` ヘッダを見ずに中の文字コードで復号する（強制）。
     Force(Charset),
 }
 

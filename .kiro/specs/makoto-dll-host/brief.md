@@ -172,3 +172,7 @@ x64 in-proc（SHIORI4。2026-10-23 に COM の `IShiori` から C ABI の `ekicy
 - 要件定義のモデル: Fable（MAKOTO/2.0 の一次資料が ukadoc に無く原典から決める・別プロセスとの受け渡し）。
 - 分割の案: なし（一度切り出した spec）。
 - 見つけた穴・古くなった記述: 上の 2 点。roadmap の台帳の本 spec の行の前提の欄「`property-query-channels`（areka-shiori-client の列）」は古い（同 spec は棚卸㉒で列から外れた）。網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml` の `\![load/unload/reload,makoto]` の 3 行の持ち主が本 spec のまま（`makoto-reload-directives` が着地するときに直す約束）。
+
+## 申し送り（shiori4-com-retire より）
+
+- 同じプロセスで SHIORI を動かす道（`ShioriWiring::InProc`）は消え、SHIORI の実体はどの版でも別プロセスの helper になった。本文の「x64 in-proc（SHIORI4…）」は「x64 の SHIORI4（C ABI・helper の道）」と読み替える。MAKOTO の DLL も helper の道に並ぶ。

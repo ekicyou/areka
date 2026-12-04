@@ -3647,7 +3647,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の package::resolve が `ShioriMount::file` へ写し、areka-ghost の shiori_wiring::real_connect と shiori_inproc::inproc_connect が読み込む DLL の名前として使う（未指定なら接続を試みずに失敗する）。
+areka-parsers の package::resolve が `ShioriMount::file` へ写し、areka-ghost の shiori_wiring::real_connect が読み込む DLL の名前として使う（未指定なら接続を試みずに失敗する）。
 担当 spec は areka-P0-package-mount。同 spec の brief は範囲の In に、起点の descript から読む欄としてこの綴りを名指しで挙げている。
 束: 栞の呼び出しの設定・正典どおりに動く（先に要る仕組み: SHIORI の読み込みと寿命）。束の順位: 79——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """

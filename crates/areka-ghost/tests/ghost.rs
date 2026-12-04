@@ -9,23 +9,18 @@
 // `run_bounded`／`run_bounded_shutdown`・システム変数 `test_system_vars`）。
 #[path = "ghost/common.rs"]
 mod common;
+#[path = "ghost/emo2_greeting_e2e_test.rs"]
+mod emo2_greeting_e2e_test;
+#[path = "ghost/emo2_greeting_fixture.rs"]
+mod emo2_greeting_fixture;
 #[path = "ghost/real_pasta_test.rs"]
 mod real_pasta_test;
 #[path = "ghost/spine_e2e_test.rs"]
 mod spine_e2e_test;
-// `recorder`（交信記録デコレータ `Recorder`／`BoxedBackend`）はテスト支援モジュール。`inproc_e2e_test`
+// `recorder`（交信記録デコレータ `Recorder`／`BoxedBackend`）はテスト支援モジュール。`emo2_greeting_e2e_test`
 // と `snapshot_capture_test` が `crate::recorder::*` を使う。
 #[path = "ghost/recorder.rs"]
 mod recorder;
-// `inproc_fixture`（成果物 DLL の locate と、InProc 実 DLL 駆動の共有テストゴースト）はテスト支援
-// モジュール。`inproc_e2e_test` が使う。
-#[path = "ghost/inproc_fixture.rs"]
-mod inproc_fixture;
-// `inproc_e2e_test`（inproc 決定論 e2e I1〜I3）は `inproc_fixture::shared_test_ghost` の共有
-// fixture と `spine_e2e_test::RecordingSink` を再利用し、実 InProc DLL 境界を横断した起動挨拶の演出列・
-// 交信列を凍結スナップショット由来の期待列と全順序照合し（ドリフト検出込み）、ロード失敗の態様も確かめる。
-#[path = "ghost/inproc_e2e_test.rs"]
-mod inproc_e2e_test;
 // `snapshot_capture_test`（env-gate 採取ハーネス）は `recorder` の `ExchangeRecord`／
 // `ExchangeOutcome` を消費し、出力形式生成ロジック（`reconstruct_envelope`／
 // `collect_first_get_snapshots`）を純関数として単体テストする。実採取は

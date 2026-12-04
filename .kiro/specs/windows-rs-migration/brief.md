@@ -138,3 +138,7 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - **先に要るもの**: `shiori4-com-retire` と `windows-rs-boundary-prep`（どちらも未完了）。v0.2.0 のほかの spec 全部とファイルで重なる＝最後に単独のウェーブ（変わらず）。
 - **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
 - **要件の議題**（上の 1〜7 のうち残るもの）: 1 は「この spec 1 本・PR 1 本」で決まった形として要件に書く。2 は「`windows-rs-boundary-prep` の後に単独のウェーブ」。3 は A と C（B は前で妨げが消えた後に、ここで確かめる）。4 は前へ移した。5・6・7 は残る。
+
+## 申し送り（shiori4-com-retire より）
+
+- `crates/shiori-abi/`・`crates/shiori4-testdll/`・`areka-ghost` の `shiori_inproc.rs` は消え、`areka-ghost` は `windows`・`windows-core` に依存しなくなった。COM の数の `shiori-abi` 4 と、「先に要るもの」の `shiori4-com-retire`（未完了）はもう当たらない。`#[implement]`／`#[interface]` と x64 側の `SetThreadErrorMode` の使い手が無くなった前提で数え直す。
