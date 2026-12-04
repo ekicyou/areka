@@ -1,6 +1,6 @@
 # Brief: extra-character-windows
 
-> 2026-10-04 棚卸㉑で起票（roadmap「覚え書き」の「3 人目以降のキャラクターの窓」を格上げ）。**段はその他**。
+> 2026-10-04 棚卸㉑で起票（roadmap「覚え書き」の「3 人目以降のキャラクターの窓」を格上げ）。**版は v0.2.0・区分 A**（`multi-ghost-runtime` の後・`windows-rs-migration` の前）。
 
 ## Problem
 
@@ -157,3 +157,36 @@
 `audit-emo2-boot-frame` の範囲の外で見つけた件（`.kiro/specs/completed/audit-emo2-boot-frame/research.md` の 6 節ア）。
 
 - **ア**: `crates/areka-placement/src/config.rs` の `detect_scopes`（窓の scope を作る入口）に `i32::MAX` の上限を置く。向こうは窓の側（`crates/areka-runtime/src/target_map.rs` の `window_scope`）に上限を 1 つの関数として置き、範囲の中の 9 か所をそこへ通した＝窓の scope が `i32::MAX` を越える窓は `warn!` を残して読み飛ばす。この spec で scope を増やすと、その上限に初めて届きうる。入口側の上限と、窓の側の `window_scope` を同じ決めにそろえること。
+
+## 2026-12-04 えみりの実機の確かめ（main `48fdff2d`）と v0.2.0 への編入
+
+### 版と並び
+
+- 版: **v0.2.0**（いつかの段から移した）。区分: A。要件定義のモデル: Fable のまま（窓の数の導き方を、起動・配置・入力・メニューの 4 か所で揃える）。
+- 並び: `multi-ghost-runtime` の後（同じ窓の結線＝`crates/areka-runtime`・入力の結線＝`crates/areka-input` の `MouseWiring`・位置の記憶を、向こうがゴーストごとの集まりへ作り替える。3 人目の窓はその形の上に載せる）。`windows-rs-migration` の前（向こうは全部のクレートを入れ替える）。入るウェーブは次の棚卸で、C33〜C35 の spec と触るファイルを突き合わせて決める。
+- `shell-multi-compose`（v0.5.0）との土台の持ち分: こちらが先に着手するので、3 人目からのキャラクター窓の土台（窓の数を 1 か所で導く形）はこの spec が持つ。向こうはその上に 1 つの舞台の窓へ役者を重ねる形を載せる。
+
+### 実機で見たこと（えみり＝`vendors/sample_ghost/emily4.nar`・`char2.name,Emilio`・`char2.seriko.defaultsurface,200`）
+
+- 走らせ方: debug 版の `areka.exe` に `--install <emily4.nar の絶対パス> --option callghost`。置き場の根と記憶はワークツリーの `target\char3-verify\` の下（`AREKA_ROOT`・`AREKA_PROFILE_DIR`）。SHIORI は `yaya.dll`（32 ビット）＝i686 の `areka-shiori-host` を `tools/sync-helpers.ps1` で隣へ置いた。
+- **3 人目（Emilio）の窓もバルーンも出ない**。えみりの `OnFirstBoot` の台本は `\p2`・`\p3`・`\p[2]` を何度も使う（自己紹介の会話の半分がエミリオの台詞）。
+  - 面: `\p[2]\s[214]` に対して `ERROR areka_emo_present::presenter::show: apply(ShowSurface): 未装着ターゲット target_id=TargetId(4) surface_id=214` が 0.1 秒ごとに続いた（SERIKO の動きの各コマが毎回同じ ERROR になる）。
+  - 文字: `WARN areka_emo_text::actor::present: actor の装着先（予約スロット）が未解決——状態を蓄積し描画をスキップして次フレームで再試行する actor=2`（10-18 の追記の「溜まり続ける疑い」と同じ記録）。
+  - 会話そのものは止まらずに最後まで進んだ（`talk 完了——定常運転へ復帰`）。
+- MCP の `sakurascript` で `\0\s[0]エミリです。\1\s[10]テディだよ。\p[2]\s[200]エミリオです。\e`（strict）: エラーの記録に `apply(ShowSurface): 未装着ターゲット target_id=TargetId(4) surface_id=200` が 4 件。`dump_surface`／`dump_balloon` の `scope=2` は `NG:No such scope in this ghost`。
+- MCP の `check_script` は同じ台本に `OK:0 diagnostics`＝「3 人目の台詞は出ない」ことを書き手に知らせない。
+
+### 今のファイルの場所（クレートを割った後・起票時の `crates/areka/src/{emo2_boot,placement,input_events}` は移った）
+
+- 窓の数を 0・1 に固定: `crates/areka-runtime/src/lib.rs` の `derive_scopes`（呼び手は同じファイルの起動と `crates/areka-runtime/src/switch_assets.rs`）。
+- 配置の scope の導き: `crates/areka-placement/src/config.rs` の `detect_scopes`（`char{n}.`〔n≧2〕の鍵から scope を足さない）。
+- 2 人までを前提にした検査: `crates/areka-input/src/lib.rs` の `char_scope`（`debug_assert!(scope <= 1, …)`）・`crates/areka/src/menu/captions.rs` の `visible_resource_for`（同）と `UNQUERIED_POPUPMENU_RESOURCES`。
+- 窓の側の scope の上限: `crates/areka-runtime/src/target_map.rs` の `window_scope`（11-21 の申し送りア）。
+- 「3 人目の窓は作らない」を前提にしたテスト: `crates/areka-placement/src/placement_char_clamp_tests.rs`・`crates/areka-placement/src/config.rs` の `char_n_prefix_does_not_add_scope_n`・`crates/areka-placement/src/config_limit_tests.rs`・`crates/areka-placement/src/reseed_tests.rs` の `new_offset_and_alignment_reach_the_char_window_parts`・`crates/areka/src/menu/trigger_wired_tests.rs`・`crates/areka/src/runtime_tests/spine_third_scope_talk_tests.rs`。10-18 の申し送りの `input_events_char_clamp_tests.rs` は今は見当たらない（要件の段で中身の行き先を確かめる）。
+- 説明書: `dist/README.txt` の「キャラクターが 3 人以上いるゴーストでは、3 人目からの窓は出ません。」の行。
+
+### 議題に足すもの（答えで作業が変わるもの）
+
+4. descript に `char{n}` の無い scope を名指す台本（えみりの `\p3\s[-1]`＝`char3` は無い）をどう扱うか。窓を作らず読み捨てるか、名指された時点で窓を作るか（ukadoc の `\p[ID番号]` と SSP の振る舞いを測ってから）。
+5. 窓が無い scope への面の指令を、0.1 秒ごとの ERROR で残し続けるか（窓を出せば今の件は消えるが、議題 4 で読み捨てを選ぶなら記録の水準と回数を決める）。
+6. `check_script` に、窓の無い scope を名指す台本への知らせを足すか（議題 4 の答えしだい）。
