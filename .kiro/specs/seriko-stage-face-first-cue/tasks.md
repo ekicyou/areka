@@ -53,3 +53,4 @@
 ## Implementation Notes
 - `cargo clippy -p areka-seriko --all-targets -- -D warnings` は既存の行（`output.rs:16-17`・`table_import.rs:81`・`state.rs:35`）で新しい toolchain の lint（`doc_nested_refdefs`・`unnecessary_lazy_evaluations`）に当たり赤。この spec の差分が原因ではない（範囲外・完了の棚卸で扱う）
 - `\b` の `Unchanged` の道の `catch_up` は持っている絵を出来事の時刻まで進めて出す（その時刻の刻みと同じ働き）。後の刻みを比べる双子は「その時刻に刻んだ回」にする（何もしない回とは次の刻みが食い違う）
+- 最終検証の全体テストで `areka-runtime` の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が赤（`alpha.webp` の 2 番のコマの色が期待の 254 でなく 255）。単独で回し直しても同じ赤で、`state.rs` を main の版へ戻しても赤＝この spec の差分が原因ではない（HEAD は origin/main に追いついた上にこの spec のコミットだけ）。範囲外・完了の棚卸で扱う
