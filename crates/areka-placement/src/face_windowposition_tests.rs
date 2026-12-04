@@ -4,6 +4,7 @@
 //! `spawn_ghost_windows` で組み、材料は準備が運んだ [`DefaultPlacementBasis`] を置く
 //! （`reset_balloon_pos_tests.rs` と同じやり方）。
 
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::time::Instant;
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -23,7 +24,7 @@ use crate::reseed::{StandardScope, resolve_standard_scopes};
 use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::sample_test_support::{balloon_root, emo2_root};
-use crate::spawn::{BalloonLimit, GhostWindows, spawn_ghost_windows};
+use crate::spawn::{BalloonLimit, GhostWindows};
 use crate::test_support::{WA, give_fake_handles, with_com_initialized};
 use crate::{PreparedPlacement, prepare_ghost_windows_with_work_area};
 use log_capture_kit::{CapturedEvent, capture};
@@ -78,12 +79,8 @@ fn booted_with(restored: &[(PersistKey, String)]) -> (World, GhostWindows) {
     };
     let placements = apply_restored_placements(prepared.placements, restored, &snapshot);
     world.insert_resource(snapshot);
-    let windows = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &prepared.titles,
-    );
+    let windows =
+        crate::test_support::spawn_first_seat_windows(&mut world, &placements, &prepared.titles);
     give_fake_handles(&mut world, &windows);
     // `WindowHandle` の付与の hook が偽 HWND の DPI を遅延で書くので、流してから置く。
     world.flush();
@@ -158,7 +155,9 @@ fn standard_balloon_moves_to_the_new_face_position() {
         );
         let old_offset = follow(&world, &windows, 0).offset();
 
-        let (moved, events) = capture(|| apply_face_windowposition(&mut world, 0, other_face()));
+        let (moved, events) = capture(|| {
+            apply_face_windowposition(&mut world, crate::seat::GhostSeatId::FIRST, 0, other_face())
+        });
         assert!(moved, "標準の位置のバルーンは置き直す");
 
         assert_eq!(
@@ -211,7 +210,9 @@ fn dragged_balloon_keeps_its_position() {
             follow(&world, &windows, 0),
         );
 
-        let (moved, events) = capture(|| apply_face_windowposition(&mut world, 0, other_face()));
+        let (moved, events) = capture(|| {
+            apply_face_windowposition(&mut world, crate::seat::GhostSeatId::FIRST, 0, other_face())
+        });
         assert!(!moved, "動かしてあるバルーンは置き直さない");
         assert_eq!(
             (
@@ -254,7 +255,9 @@ fn same_value_does_nothing() {
             })
             .collect();
 
-        let (moved, events) = capture(|| apply_face_windowposition(&mut world, 0, same));
+        let (moved, events) = capture(|| {
+            apply_face_windowposition(&mut world, crate::seat::GhostSeatId::FIRST, 0, same)
+        });
         assert!(!moved);
         assert_eq!(basis(&world), before_basis);
         let after: Vec<_> = windows
@@ -283,10 +286,16 @@ fn missing_material_only_warns() {
             if reason == "no_default_basis" {
                 world.remove_resource::<DefaultPlacementBasis>();
             } else {
-                world.remove_resource::<GhostWindows>();
+                world.remove_first_seat_windows();
             }
-            let (moved, events) =
-                capture(|| apply_face_windowposition(&mut world, 0, other_face()));
+            let (moved, events) = capture(|| {
+                apply_face_windowposition(
+                    &mut world,
+                    crate::seat::GhostSeatId::FIRST,
+                    0,
+                    other_face(),
+                )
+            });
             assert!(!moved, "{reason}: 何もしない");
             let skips: Vec<_> = events
                 .iter()
@@ -312,7 +321,7 @@ fn balloon_followed_from_96_to_144_moves_to_the_new_face_position() {
     with_com_initialized(|| {
         let (mut world, windows) = booted();
         assert!(
-            apply_face_windowposition(&mut world, 0, other_face()),
+            apply_face_windowposition(&mut world, crate::seat::GhostSeatId::FIRST, 0, other_face()),
             "前提: 96 で面の標準の位置へ置く"
         );
         let at_144 = prepared(144);
@@ -344,7 +353,7 @@ fn balloon_followed_from_96_to_144_moves_to_the_new_face_position() {
         );
 
         assert!(
-            apply_face_windowposition(&mut world, 0, third_face()),
+            apply_face_windowposition(&mut world, crate::seat::GhostSeatId::FIRST, 0, third_face()),
             "利用者が動かしていないバルーンは置き直す"
         );
         assert_eq!(
@@ -375,7 +384,12 @@ fn balloon_restored_from_memory_keeps_its_position() {
         );
 
         assert!(
-            !apply_face_windowposition(&mut world, 0, other_face()),
+            !apply_face_windowposition(
+                &mut world,
+                crate::seat::GhostSeatId::FIRST,
+                0,
+                other_face()
+            ),
             "記憶から戻したバルーンは置き直さない"
         );
         assert_eq!(
@@ -404,11 +418,20 @@ fn balloon_reset_to_standard_moves_again_on_face_change() {
                 drag_balloon(&mut world, &windows, 0, dx);
             }
             assert!(
-                reset_balloon_positions(&mut world, BalloonResetTrigger::Menu),
+                reset_balloon_positions(
+                    &mut world,
+                    crate::seat::GhostSeatId::FIRST,
+                    BalloonResetTrigger::Menu
+                ),
                 "{name}: 前提: 標準の位置へ据え直す"
             );
             assert!(
-                apply_face_windowposition(&mut world, 0, other_face()),
+                apply_face_windowposition(
+                    &mut world,
+                    crate::seat::GhostSeatId::FIRST,
+                    0,
+                    other_face()
+                ),
                 "{name}: 据え直した後のバルーンは置き直す"
             );
             let _ = drain_window_pos_commands();
@@ -433,7 +456,12 @@ fn face_limit_reaches_the_balloon_window_moved_or_not() {
             }
             let before = balloon_pos(&world, &windows, 0);
 
-            let moved = apply_face_windowposition(&mut world, 0, limit_off_face());
+            let moved = apply_face_windowposition(
+                &mut world,
+                crate::seat::GhostSeatId::FIRST,
+                0,
+                limit_off_face(),
+            );
             assert_eq!(moved, dx == 0, "dx={dx}: 動かしたバルーンだけ置き直さない");
             assert_eq!(
                 limit_of(&world, &windows, 0),
@@ -466,6 +494,7 @@ fn balloon_reset_reinstalls_the_limit_from_the_basis() {
 
         assert!(reset_balloon_positions(
             &mut world,
+            crate::seat::GhostSeatId::FIRST,
             BalloonResetTrigger::Menu
         ));
         assert_eq!(limit_of(&world, &windows, 0), Some(BalloonLimit(false)));

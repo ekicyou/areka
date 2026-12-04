@@ -25,8 +25,9 @@ use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
 use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
 use super::resolver::{ScopeInput, SizePx, resolve_placement};
+use super::seat::GhostSeatId;
+use super::seat_windows::{seat_windows, seat_windows_mut};
 use super::source::DescriptSource;
-use super::spawn::GhostWindows;
 use super::{primary_monitor, square_dpi, work_area_px};
 
 /// 標準の位置の材料——窓の組の descript の値と走っているバルーンの配置の値。
@@ -44,10 +45,10 @@ pub struct DefaultPlacementBasis {
 /// 全スコープのキャラクターの窓を既定の位置へ並べ直し、記憶へ書く。並べ直した窓が 1 つでも
 /// あれば `true`。
 ///
-/// 材料（[`DefaultPlacementBasis`]・[`GhostWindows`]・主モニタ）が無ければ
+/// 材料（[`DefaultPlacementBasis`]・席の窓の正本・主モニタ）が無ければ
 /// `warn!(event = "reset_window_pos_skipped")` を出して何もしない。窓の大きさが揃わない
 /// スコープは同じ語の `warn!` で外し、残りで解く。
-pub fn reset_window_positions(world: &mut World) -> bool {
+pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
     let skipped = |reason: &str| {
         warn!(
             event = "reset_window_pos_skipped",
@@ -62,7 +63,7 @@ pub fn reset_window_positions(world: &mut World) -> bool {
     else {
         return skipped("no_default_basis");
     };
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let monitors: Vec<Monitor> = world.query::<&Monitor>().iter(world).cloned().collect();
@@ -110,7 +111,7 @@ pub fn reset_window_positions(world: &mut World) -> bool {
         }
         // 並べた位置が面の `move` のずれの新しい元の位置（ずれは毎フレームの相がこの上へ当て直す）。
         rebase_shift(world, char_window);
-        if let Some(mut gw) = world.get_resource_mut::<GhostWindows>() {
+        if let Some(mut gw) = seat_windows_mut(world, seat) {
             gw.set_default_char_pos(p.scope, p.char_pos);
         }
         // 既定へ戻した窓は台本の置いた窓ではない（起動の確定と記憶の判定が印を読む）。
@@ -129,8 +130,8 @@ pub fn reset_window_positions(world: &mut World) -> bool {
         moved = true;
     }
     // 先に書いたスコープのバルーンは後から書いた窓を知らずに判定したので、全窓を書き終えた今の位置で判定し直す。
-    rejudge_all_balloons(world);
-    persist_unremembered_char_positions(world);
+    rejudge_all_balloons(world, seat);
+    persist_unremembered_char_positions(world, seat);
     moved
 }
 

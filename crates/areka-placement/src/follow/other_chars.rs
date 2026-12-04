@@ -9,7 +9,8 @@ use super::{
     BalloonLimit, PlacementRoute, follow_balloon, window_rect_of,
 };
 use crate::chain_finalize::ChainFinalized;
-use crate::spawn::GhostWindows;
+use crate::seat::{GhostSeatId, GhostSeatIndex};
+use crate::seat_windows::seat_windows;
 
 /// 判定し直しの系をプロセスに 1 回だけ載せる（`ghost_session::register_systems` から）。
 pub fn register_balloon_rejudge(world: &mut World) {
@@ -21,15 +22,21 @@ pub fn register_balloon_rejudge(world: &mut World) {
 
 /// 起動の並べ直しの後の判定し直しの系（`ChainFinalized` の挿入で 1 度・中身は [`rejudge_all_balloons`]）。
 fn rejudge_balloons_after_chain_finalize(world: &mut World) {
-    rejudge_all_balloons(world);
+    let seats: Vec<GhostSeatId> = world
+        .get_resource::<GhostSeatIndex>()
+        .map(|index| index.in_boot_order().collect())
+        .unwrap_or_default();
+    for seat in seats {
+        rejudge_all_balloons(world, seat);
+    }
 }
 
 /// 全スコープの `BalloonLimit(true)` のバルーンを今のキャラ窓の位置で判定し直す。
 ///
 /// 呼び手＝上の系・`reset_window_positions`・`realign_chain_once_with`（窓を書き終えた後）。
 /// 随伴の引き金は並べ直しの書き込みと同じ `MoveCue`。
-pub(crate) fn rejudge_all_balloons(world: &mut World) {
-    let Some(gw) = world.get_resource::<GhostWindows>() else {
+pub(crate) fn rejudge_all_balloons(world: &mut World, seat: GhostSeatId) {
+    let Some(gw) = seat_windows(world, seat) else {
         warn!(
             context = BALLOON_LIMIT_RUNTIME_CONTEXT,
             "{BALLOON_LIMIT_UNRESOLVED_TAG} GhostWindows が無く判定し直すスコープを決められない → 判定し直さない"

@@ -12,6 +12,7 @@
 
 use super::test_support::*;
 use super::*;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 /// 台帳へ 1 本のグループを載せた World と受信端を用意する（下ごしらえ）。
 ///
@@ -176,9 +177,9 @@ fn a_stale_registry_entry_is_skipped_while_its_living_siblings_are_kept() {
     ];
 
     // 掃除の hook が働かない状況を作ってから破棄し、古い正本を戻す。
-    world.remove_resource::<GhostWindows>();
+    world.remove_first_seat_windows();
     world.despawn(dead);
-    world.insert_resource(registry);
+    world.insert_first_seat_windows(registry);
 
     run_zorder_drain_phase(&rx, &mut ledger, &mut world);
 

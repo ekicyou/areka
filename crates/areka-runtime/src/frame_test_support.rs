@@ -6,7 +6,6 @@ use areka_placement::follow::OffsetBase;
 use areka_placement::follow::{MonitorDpiTable, MonitorSnapshot, MonitorSources};
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::test_support::give_fake_handles;
 use areka_seriko::{AnimationTable, BindResolver, SurfaceResolver};
 use bevy_ecs::prelude::Entity;
@@ -239,9 +238,8 @@ pub fn resnap_world() -> (World, GhostWindows) {
 /// （窓を全部閉じたあとの次の窓の一式を、初回と同じ形で作るため）。
 pub fn spawn_resnap_windows(world: &mut World) -> GhostWindows {
     let placements = resnap_placements();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
     );

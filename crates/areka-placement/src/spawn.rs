@@ -133,21 +133,20 @@ pub struct GhostWindowMarker {
     pub seat: GhostSeatId,
 }
 
-/// [`GhostWindowMarker`] 除去 hook: [`GhostWindows`] から scope エントリを落とす。
+/// [`GhostWindowMarker`] 除去 hook: 印の席の entity の [`GhostWindows`] から scope エントリを落とす。
 ///
 /// # 触ってよいもの／いけないもの
 ///
-/// **Resource（[`GhostWindows`]）だけ**を触る。生存している entity の component は
+/// **席の entity の [`GhostWindows`] だけ**を触る。生存している窓の entity の component は
 /// 読みも書きもしない——それゆえ「掃除の前後で生存窓の位置・寸法・追従関係が変化しない」
-/// は檻の主張ではなく**構造の帰結**である。`DeferredWorld` は `get::<C>()` で他 entity の
-/// component を覗けてしまうが、ここでそれをやってはならない。
+/// は檻の主張ではなく**構造の帰結**である。
 ///
 /// 除去成立も no-op も `debug!` 止まり（正常終了系＝良性ノイズを作らない）。
-/// Resource 未挿入（素の `World` の檻）は静かに no-op。
+/// 席や窓の正本が無い（席を降ろした後・素の `World` の檻）は静かに no-op。
 fn on_ghost_window_marker_remove(mut world: DeferredWorld, hook: HookContext) {
     let entity = hook.entity;
-    // Resource 未挿入は no-op（`resource_mut` だと panic するので `get_resource_mut`）。
-    let Some(mut registry) = world.get_resource_mut::<GhostWindows>() else {
+    let Some(mut registry) = crate::seat_windows::marker_seat_windows_mut(&mut world, entity)
+    else {
         return;
     };
     match registry.remove_entry_of(entity) {
@@ -297,12 +296,12 @@ pub struct ScopeWindows {
 /// 後続（`ghost_session`・`runtime`）への引き渡し正本。
 ///
 /// 「スコープ×種別 → Entity」の唯一の正本（markers は補助的な逆引き）。
-/// spawn 完了時に Resource 挿入＋戻り値の両方で公開される。ゴーストの切替などで
-/// 全窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Resource ごと外す
+/// spawn 完了時に席の entity の Component＋戻り値の両方で公開される。ゴーストの切替などで
+/// 全窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Component ごと外す
 /// （閉じた窓の Entity を指したまま残らない・読み手は無いことに耐える）。閉じる前に
 /// 投函済みだった窓を作るクロージャは、閉じた回数（`app_exit::WindowsEpoch`）が
 /// 進んでいれば窓を作らない。
-#[derive(Resource, Clone, Debug)]
+#[derive(Component, Clone, Debug)]
 pub struct GhostWindows {
     /// スコープ番号 → 窓 entity 対（非公開・アクセサ経由）。
     windows: BTreeMap<usize, ScopeWindows>,
@@ -434,9 +433,9 @@ impl GhostWindows {
 /// スコープごとにバルーン窓を先に spawn し（`BalloonFollow.balloon` が entity を
 /// 要するため）、次にそのバルーンを参照するキャラ窓を spawn する。
 ///
-/// 完了時に [`GhostWindows`] を Resource として挿入し、同じ内容を戻り値でも
-/// 返す。戻り値は Resource の写しで、
-/// 書いても Resource は変わらない（変えるなら World の Resource へ書く）。
+/// 完了時に [`GhostWindows`] を席の entity の Component として付け、同じ内容を戻り値でも
+/// 返す。戻り値は Component の写しで、
+/// 書いても席の正本は変わらない（変えるなら `seat_windows::seat_windows_mut` で書く）。
 pub fn spawn_ghost_windows(
     world: &mut World,
     seat: GhostSeatId,
@@ -583,7 +582,7 @@ pub fn spawn_ghost_windows(
     }
 
     let ghost_windows = GhostWindows { windows };
-    world.insert_resource(ghost_windows.clone());
+    crate::seat_windows::put_seat_windows(world, seat, ghost_windows.clone());
     ghost_windows
 }
 

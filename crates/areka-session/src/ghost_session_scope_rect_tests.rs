@@ -340,7 +340,7 @@ mod wiring {
     use super::{LEFT_SCREEN, keys, rect_of};
     use crate::ghost_session::ghost_session_scope_rect::test_support::placement;
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+    use areka_placement::spawn::GhostWindows;
     use areka_placement::test_support::fake_handle;
     use areka_sylphya::store::MemBackend;
     use areka_sylphya::{
@@ -356,9 +356,8 @@ mod wiring {
     /// スコープ 0 の窓の一式だけ（印なし）を組んだ World。
     fn world_without_handles() -> (World, GhostWindows) {
         let mut world = World::new();
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
         );
@@ -420,7 +419,11 @@ mod wiring {
     #[test]
     fn wire_builds_the_table_from_ghost_windows_and_handles() {
         let (mut world, _) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &reader(),
+        );
         assert_eq!(table(&world).0.get(&0), Some(&keys(Some(0x10), None)));
     }
 
@@ -430,7 +433,11 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         world.insert_resource(ScopeRectReadSeam(Arc::new(|_| Some(LEFT_SCREEN))));
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &r,
+        );
         assert_eq!(
             resolve(&r, "currentghost.scope(0).rect"),
             DottedResolution::Value("-782,201,49,1227".into())
@@ -446,7 +453,11 @@ mod wiring {
     #[test]
     fn sync_rebuilds_only_when_handles_or_windows_change() {
         let (mut world, gw) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &reader(),
+        );
         let mut schedule = frame();
         // 1 回目は結線の前に付いた印の Added で起きるが、中身は同じ。
         schedule.run(&mut world);
@@ -507,7 +518,11 @@ mod wiring {
             (0x20, rect_of(1071, 708, 223, 158)),
         ]);
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &r,
+        );
         let mut schedule = frame();
         schedule.run(&mut world);
         let none = (value("0,0,0,0"), DottedResolution::NotFound);
@@ -543,14 +558,17 @@ mod wiring {
     #[test]
     fn replacing_ghost_windows_rebuilds_the_table() {
         let (mut world, _) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &reader(),
+        );
         let mut schedule = frame();
         schedule.run(&mut world);
         assert_eq!(table(&world).0.get(&0), Some(&keys(Some(0x10), None)));
 
-        spawn_ghost_windows(
+        areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
         );
@@ -567,7 +585,11 @@ mod wiring {
         // バルーンの印 0x20 は偽の OS に載せない＝読めない窓（失敗の道でも WARN を出さない）。
         let os = install_fake_os(&mut world);
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(
+            &mut world,
+            Some(areka_placement::seat::GhostSeatId::FIRST),
+            &r,
+        );
         let mut schedule = frame();
         schedule.run(&mut world);
 

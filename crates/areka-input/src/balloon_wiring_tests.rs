@@ -45,8 +45,8 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerMoved, OnPointerPressed, PointerEventHandler};
 
 use crate::attach_char_pointer_handlers;
+use areka_placement::spawn::CharWindowMarker;
 use areka_placement::spawn::test_support::{titles, two_scope_placements};
-use areka_placement::spawn::{CharWindowMarker, spawn_ghost_windows};
 
 fn balloon_window_entities(world: &mut World) -> Vec<Entity> {
     world
@@ -79,9 +79,8 @@ fn has_char_handlers(world: &World, e: Entity) -> bool {
 #[test]
 fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
     let mut world = World::new();
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &two_scope_placements(),
         &titles(),
     );

@@ -24,12 +24,13 @@ use areka_placement::follow::{
     project_anchor, rebase_shift_axes, work_area_for_window,
 };
 use areka_placement::resolver::{PointPx, RectPx, SizePx};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::{primary_monitor, work_area_px};
 
 /// 窓の今の矩形（位置と正の大きさが揃うときだけ）。
-fn window_rect(world: &World, scope: u32) -> Option<RectPx> {
-    let gw = world.get_resource::<GhostWindows>()?;
+fn window_rect(world: &World, seat: GhostSeatId, scope: u32) -> Option<RectPx> {
+    let gw = seat_windows(world, seat)?;
     let wp = world.get::<WindowPos>(gw.char_window(scope as usize)?)?;
     let (p, s) = (wp.position?, wp.size?);
     (s.width > 0 && s.height > 0).then(|| RectPx {
@@ -59,12 +60,13 @@ fn screen_frame(world: &World, target: RectPx) -> Result<BaseFrame, &'static str
 /// 基準の枠を解く。動かせないときは `move_skipped` の理由を返す。
 fn resolve_frame(
     world: &mut World,
+    seat: GhostSeatId,
     directive: &MoveDirective,
     target: RectPx,
     notes: &mut Vec<FrameNote>,
 ) -> Result<BaseFrame, &'static str> {
     match directive.base {
-        MoveBase::Scope(n) => match window_rect(world, n) {
+        MoveBase::Scope(n) => match window_rect(world, seat, n) {
             Some(rect) => Ok(window_frame(rect)),
             None => {
                 // 基準の窓が無い → screen へ倒す。
@@ -103,7 +105,12 @@ fn log_substitutions(scope: u32, notes: &[FrameNote]) {
 /// 書いたら、組の相手を実際に動いた量だけ連れ動かす（`ignore_sticky_window` が真なら連れ動かさず
 /// 記録だけ）。書けなければ連れ動かさない。
 /// `Anchored` は読むだけで書かない。
-pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: ScaleRatio) -> bool {
+pub fn apply_move_directive(
+    world: &mut World,
+    seat: GhostSeatId,
+    directive: &MoveDirective,
+    k: ScaleRatio,
+) -> bool {
     let scope = directive.scope;
     let skipped = |reason: &str| {
         warn!(
@@ -113,18 +120,18 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
         false
     };
 
-    let Some(gw) = world.get_resource::<GhostWindows>() else {
+    let Some(gw) = seat_windows(world, seat) else {
         return skipped("no_ghost_windows");
     };
     let Some(target) = gw.char_window(scope as usize) else {
         return skipped("no_target_window");
     };
-    let Some(target_rect) = window_rect(world, scope) else {
+    let Some(target_rect) = window_rect(world, seat, scope) else {
         return skipped("no_target_position");
     };
 
     let mut notes = Vec::new();
-    let frame = match resolve_frame(world, directive, target_rect, &mut notes) {
+    let frame = match resolve_frame(world, seat, directive, target_rect, &mut notes) {
         Ok(frame) => frame,
         Err(reason) => {
             log_substitutions(scope, &notes);
@@ -176,7 +183,7 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
     let absolute = |axis: AxisSpec| !relative && matches!(axis, AxisSpec::Px(_));
     rebase_shift_axes(world, target, absolute(directive.x), absolute(directive.y));
     // 連れ動きと記録は、ずれを当て直した後の位置で数える。
-    let to = window_rect(world, scope).map_or(to, |r| PointPx {
+    let to = window_rect(world, seat, scope).map_or(to, |r| PointPx {
         x: r.left,
         y: r.top,
     });

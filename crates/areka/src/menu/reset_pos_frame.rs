@@ -15,7 +15,7 @@ use tracing::{info, warn};
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
 use areka_placement::reset_pos::reset_window_positions;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat_windows::seat_windows;
 use areka_session::ghost_session::{GhostSeats, only_seat};
 
 /// 「シェル位置初期化」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
@@ -26,7 +26,8 @@ pub(crate) fn register(world: &mut World) {
 /// 「シェル位置初期化」を選べるか。窓の組が在り、答えを待っていないとき
 /// （動作は再入を拒まないので、待っている間はここで灰色にする）。
 pub(crate) fn reset_position_enabled(world: &World) -> bool {
-    world.contains_resource::<GhostWindows>() && !world.contains_non_send::<PendingResetRaise>()
+    only_seat(world).is_some_and(|seat| seat_windows(world, seat).is_some())
+        && !world.contains_non_send::<PendingResetRaise>()
 }
 
 /// 「シェル位置初期化」の葉。
@@ -96,7 +97,7 @@ pub(crate) fn raise_reset_window_pos(world: &mut World) {
         outcome = "not_sent",
         "OnResetWindowPos を送れなかった（kanade の送り口が無い）——既定の位置へ並べ直す"
     );
-    reset_window_positions(world);
+    reset_only_seat_positions(world);
 }
 
 /// 毎 tick、答えの受け手を覗く（`Input` の段の排他の system）。答えが来ていれば受け手を外し、
@@ -133,7 +134,20 @@ pub(crate) fn poll_reset_raise(world: &mut World) {
     world.remove_non_send::<PendingResetRaise>();
     let decision = decide_reset(outcome);
     if decision == ResetDecision::Reset {
-        reset_window_positions(world);
+        reset_only_seat_positions(world);
+    }
+}
+
+fn reset_only_seat_positions(world: &mut World) {
+    match only_seat(world) {
+        Some(seat) => {
+            reset_window_positions(world, seat);
+        }
+        None => warn!(
+            event = "reset_window_pos_skipped",
+            reason = "no_seat",
+            "並べ直す席が 1 つに決まらないので何もしない"
+        ),
     }
 }
 

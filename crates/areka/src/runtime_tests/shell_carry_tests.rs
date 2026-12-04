@@ -24,7 +24,11 @@ use areka_session::reload::carries_shell_state;
 #[test]
 fn nothing_is_carried_without_a_ghost_reload() {
     let mut world = World::new();
-    let carry = capture_for_reload(&world, carries_shell_state(&world));
+    let carry = capture_for_reload(
+        &world,
+        areka_placement::seat::only_seat(&world),
+        carries_shell_state(&world),
+    );
     assert_eq!(carry, None);
     hand_over(&mut world, carry);
     assert!(!world.contains_non_send::<RuntimeWiring>());

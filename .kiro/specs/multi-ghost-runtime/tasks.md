@@ -81,7 +81,7 @@
   - _Dispatch: standard — 印の形を変え席とスコープの引きの口を作る_
   - _Requirements: 3.1_
 
-- [ ] 4.2 窓の正本を席の entity の Component へ移し、本番の読み手を席の引き口へ揃える
+- [x] 4.2 窓の正本を席の entity の Component へ移し、本番の読み手を席の引き口へ揃える
   - 窓の正本の Resource を外し、席の entity の Component にする。書き手（窓を作る閉包の書き込み）と読み手（本番約 26 ファイル）は席の引き口で読み書きし、席をまだ受けられない読み手のうち 3.1 が挙げた呼び手だけが仮の口で席を引く
   - 印の外れの hook は印の席で席の entity の窓の正本から項目を落とす
   - 既存の例外の大きいウィンドウ移動のファイルの 2 つの読み（既定位置の追跡・バルーンの上限の関門）は兄弟の 2 ファイルへ出し、そのファイルが 1,000 行以下になったら行数の見張りの例外表から外して件数を 1 つ減らす
@@ -301,3 +301,4 @@
 - `main_session_mark_write_tests.rs` の `slot_empty` は最初の席だけを見る。全部の席が空かを見る形にするとより固い（3.1 の審査・任意）
 - 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が WIC で読んだ `alpha.webp` の画素が 254 でなく 255 になり赤（この spec の差分は areka-runtime に 0 行・WIC は OS の部品）。`/kiro-complete` の棚卸で起票する（3.1）
 - 窓を作る閉包は `commit_ghost_windows(world, prepared, seat)` で席を受ける（起動は prepare → 席を据える → commit の順）。テストの窓は `GhostSeatId::FIRST` で据えたものが多く、席の表に無い席のこともある（4.1）
+- 窓の正本は席の entity の Component（引き口は `areka_placement::seat_windows`）。`only_seat` は `areka_placement::seat` へ移した（runtime から呼べるように）。テストで窓を作るのは `test_support::spawn_first_seat_windows`（本物の席を据える）。`boot_wired` の `only_seat` は 8.1 で席を引数で受ける形へ替えて外す（4.2）

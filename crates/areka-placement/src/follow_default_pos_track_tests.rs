@@ -19,6 +19,7 @@
 //! 本体の中で続けて主張する。
 
 use crate::follow::OffsetBase;
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::drain_window_pos_commands;
@@ -27,7 +28,6 @@ use super::test_support::fake_handle;
 use super::{PlacementRoute, enqueue_window_set_pos, route_applies_visibility_guard};
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::source::GhostTitles;
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
 
 /// 檻が回すスコープ。
 const SCOPE: usize = 0;
@@ -63,9 +63,8 @@ fn world_with_one_scope() -> (World, Entity, Entity) {
         balloon_keyword_base: None,
     }];
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = crate::test_support::spawn_first_seat_windows(
         &mut world,
-        crate::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(SCOPE, "a".to_string())]),
     );
@@ -79,7 +78,7 @@ fn world_with_one_scope() -> (World, Entity, Entity) {
 /// 台帳が持つ既定位置。
 fn default_pos(world: &World) -> Option<PointPx> {
     world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("GhostWindows がある")
         .default_char_pos(SCOPE)
 }
@@ -277,7 +276,7 @@ fn a_balloon_window_write_never_touches_the_scope_default_position() {
 fn a_restored_scope_stays_marked_as_not_default_placed() {
     let (mut world, char_window, _balloon) = world_with_one_scope();
     world
-        .get_resource_mut::<GhostWindows>()
+        .get_first_seat_windows_mut()
         .expect("GhostWindows がある")
         .clear_default_char_pos(SCOPE);
     assert_eq!(

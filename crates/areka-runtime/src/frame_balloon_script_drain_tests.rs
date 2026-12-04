@@ -51,7 +51,11 @@ fn script_harness() -> FrameHarness {
         .world
         .insert_resource(placement_basis(BTreeMap::new(), 2));
     // 檻の窓は記憶から戻したずらしで作られる。標準の位置から始め、利用者のずらしを持ち込まない。
-    reset_balloon_positions(&mut harness.world, BalloonResetTrigger::Script);
+    reset_balloon_positions(
+        &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        BalloonResetTrigger::Script,
+    );
     let _reset = harness.drain_writes();
     harness
 }

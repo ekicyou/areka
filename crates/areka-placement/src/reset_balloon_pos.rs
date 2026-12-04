@@ -16,7 +16,8 @@ use wintf::ecs::WindowPos;
 use super::persist::forget_entries;
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
-use super::spawn::GhostWindows;
+use super::seat::GhostSeatId;
+use super::seat_windows::seat_windows;
 
 /// 初期化のきっかけ（ログの `trigger` 欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,10 +39,14 @@ impl BalloonResetTrigger {
 
 /// すべてのバルーンを各キャラクターの窓に対する標準の位置へ戻し、記憶の鍵を消す。1 つでも戻せたら真。
 ///
-/// 材料（[`DefaultPlacementBasis`]・[`GhostWindows`]）が無ければ
+/// 材料（[`DefaultPlacementBasis`]・席の窓の正本）が無ければ
 /// `warn!(event = "balloon_pos_reset_skipped", reason)` を出して何もしない。標準の位置を解けなかった
 /// スコープは同じ語の `warn!`（scope・reason）で外し、残りを戻す。
-pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) -> bool {
+pub fn reset_balloon_positions(
+    world: &mut World,
+    seat: GhostSeatId,
+    trigger: BalloonResetTrigger,
+) -> bool {
     let skipped = |reason: &str| {
         warn!(
             event = "balloon_pos_reset_skipped",
@@ -54,7 +59,7 @@ pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) 
     let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
         return skipped("no_default_basis");
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
 

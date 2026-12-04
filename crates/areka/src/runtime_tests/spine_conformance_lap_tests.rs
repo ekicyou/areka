@@ -53,6 +53,7 @@
 //! 本ファイルは駆動と段ごとの完了条件までを持ち、3 つの列（[`LapLedgers`]）の**等値照合**は
 //! 兄弟ファイル `spine_conformance_judge.rs` が持つ（末尾から接続する）。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -68,9 +69,9 @@ use super::conformance_support::{
 };
 use super::test_support::boot_finished;
 use super::{
-    ActorKey, CloseReason, Entity, GhostWindows, LoopDriver, Point, PresentCommand, RecordedCall,
-    RecordedStatus, ScriptedShioriHandle, SpineHarness, TalkLifecycleSignal, WindowPos, World,
-    all_shown, give_fake_handles, run_move_drain_with,
+    ActorKey, CloseReason, Entity, LoopDriver, Point, PresentCommand, RecordedCall, RecordedStatus,
+    ScriptedShioriHandle, SpineHarness, TalkLifecycleSignal, WindowPos, World, all_shown,
+    give_fake_handles, run_move_drain_with,
 };
 use areka_kanade::{ChoiceInput, MouseButton, MouseEventKind, MouseInput};
 
@@ -514,7 +515,7 @@ fn conformance_lap_walks_every_stage_to_its_completion() {
     // 位置調整段の対象窓を決める。
     let windows = harness
         .world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("spine World には GhostWindows が挿入済み")
         .clone();
     give_fake_handles(&mut harness.world, &windows);

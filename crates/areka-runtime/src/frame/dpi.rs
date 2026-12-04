@@ -18,7 +18,7 @@ use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{resize_window_keep_position, resize_window_to};
 use areka_placement::resolver::SizePx;
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::balloon_offset_follow::{
     OffsetFollowOutcome, converge_balloon_after_skipped_write, rescale_balloon_follow_offset,
@@ -373,8 +373,12 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
     // 書かれていない窓の `WindowPos` は変わる前のままなので、最初の武装の控えが正しい。
     let mut before_rects: Option<Vec<(usize, ChainRect)>> = None;
     for (window, scope, kind) in proceed {
-        if matches!(kind, GhostWindowKind::Char) && before_rects.is_none() {
-            before_rects = Some(chain_realign::snapshot_char_rects(world));
+        let seat = world.get::<GhostWindowMarker>(window).map(|m| m.seat);
+        if let Some(seat) = seat
+            && matches!(kind, GhostWindowKind::Char)
+            && before_rects.is_none()
+        {
+            before_rects = Some(chain_realign::snapshot_char_rects(world, seat));
         }
         let Some(scope) = window_scope(scope) else {
             continue;
@@ -411,17 +415,23 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
                 // ではない。比べるのは報告寸でなく窓の寸なので、縮退で書かなかったフレームも
                 // ここで落ちる。
                 let after = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-                if matches!(kind, GhostWindowKind::Char) && before.is_some() && before != after {
+                if let Some(seat) = seat
+                    && matches!(kind, GhostWindowKind::Char)
+                    && before.is_some()
+                    && before != after
+                {
                     // 控えはキャラ窓の腕で必ず取られている。武装済みなら渡しても使われない。
                     chain_realign::arm_chain_realign(
                         world,
+                        seat,
                         before_rects.clone().unwrap_or_default(),
                     );
                 }
-                if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
+                if let (Some(seat), GhostWindowKind::Balloon, Some(before), Some(after)) =
+                    (seat, kind, before, after)
                     && before != after
                 {
-                    reanchor_after_balloon_resize(world, scope, before, after);
+                    reanchor_after_balloon_resize(world, seat, scope, before, after);
                 }
                 wrote
             }

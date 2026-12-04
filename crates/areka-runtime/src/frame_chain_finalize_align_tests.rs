@@ -6,6 +6,7 @@
 //! Free は「前の窓の x − 自分の幅 − `defaultx`」、左右の辺のスコープは動かさず横の連なりの基準にも
 //! しない、x を書いた Free は動かさない。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::BTreeMap;
 
 use super::persist_test_support::spawn_shown;
@@ -93,7 +94,7 @@ pub(super) fn sizes(shown: &[(u32, u32)]) -> PerTargetSizes {
 }
 
 pub(super) fn x_of(world: &World, scope: usize) -> i32 {
-    let gw = world.resource::<GhostWindows>().clone();
+    let gw = world.first_seat_windows().clone();
     pos_of(world, gw.char_window(scope).expect("char 窓がある"))
         .expect("位置がある")
         .x
@@ -192,7 +193,7 @@ fn boot_finalize_skips_a_side_edge_scope_for_a_remembered_next_scope() {
     let shown = sizes(&[(500, 687), SPAWN[1], SPAWN[2]]);
     let mut world = spawn_resolved(&[("kero.seriko.alignmenttodesktop", "right")], &shown, 3);
     {
-        let mut gw = world.resource_mut::<GhostWindows>();
+        let mut gw = world.first_seat_windows_mut();
         assert!(gw.clear_default_char_pos(2));
         gw.set_remembered_adjacency(2, Some(AdjacencyMark::Left));
     }

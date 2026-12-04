@@ -10,6 +10,7 @@ use wintf::ecs::window::{KeyDown, OnKeyDown};
 use crate::menu::reset_balloon_pos_frame::reset_balloon_enabled;
 use crate::menu::reset_pos_frame::{raise_reset_window_pos, reset_position_enabled};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
+use areka_placement::seat::only_seat;
 use areka_placement::spawn::GhostWindowMarker;
 
 /// 仮想キー F10（`VK_F10`）。
@@ -69,7 +70,9 @@ pub(crate) fn on_ghost_key_down(world: &mut World, _entity: Entity, key: KeyDown
         // メニューと同じ往復（`OnResetWindowPos` の答えで並べ直すかを決める）。
         PositionShortcut::ResetShellPosition => raise_reset_window_pos(world),
         PositionShortcut::ResetBalloonPosition => {
-            reset_balloon_positions(world, BalloonResetTrigger::Shortcut);
+            if let Some(seat) = only_seat(world) {
+                reset_balloon_positions(world, seat, BalloonResetTrigger::Shortcut);
+            }
         }
     }
     true

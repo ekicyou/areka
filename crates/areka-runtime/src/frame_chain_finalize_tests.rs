@@ -120,6 +120,7 @@ fn finalize_runs_only_once_even_if_sizes_change_again() {
     // 確定後に scope0 の窓を別寸へ変えても連鎖は解き直されない。
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, areka_placement::resolver::SizePx { w: 500, h: 687 })].into_iter(),
     );
     let moved_origin_x = pos_of(&world, gw.char_window(0).unwrap()).map(|p| p.x);
@@ -219,6 +220,7 @@ fn apply_move(world: &mut World, scope: u32, tokens: &[&str]) {
     assert!(
         apply_move_directive(
             world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(scope, &tokens).directive,
             ScaleRatio::ONE
         ),

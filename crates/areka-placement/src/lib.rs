@@ -65,6 +65,7 @@ pub mod script_alignment;
 /// 台本のバルーン位置の値の型と引数の読み。
 pub mod script_balloon;
 pub mod seat;
+pub mod seat_windows;
 pub mod source;
 pub mod spawn;
 /// 窓の組（`\![set,sticky-window,...]`・descript の `seriko.sticky-window`）の帳簿と World の側の関数。

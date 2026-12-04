@@ -11,6 +11,7 @@
 //! 実体（`GhostWindowMarker` の付いた entity）で数える（OS の窓はこの World には作られない）。
 //! 判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::collections::BTreeSet;
 use std::panic::Location;
@@ -24,7 +25,7 @@ use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender};
 
 use super::*;
-use areka_placement::spawn::{GhostWindowMarker, GhostWindows};
+use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::BootContext;
@@ -350,7 +351,7 @@ fn one_bundle_covers_all(world: &mut World) -> bool {
         .query_filtered::<Entity, With<GhostWindowMarker>>()
         .iter(world)
         .collect();
-    let Some(bundle) = world.get_resource::<GhostWindows>() else {
+    let Some(bundle) = world.get_first_seat_windows() else {
         return false;
     };
     let listed: BTreeSet<Entity> = bundle

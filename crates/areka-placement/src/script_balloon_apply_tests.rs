@@ -111,12 +111,16 @@ fn align_resolves_like_the_same_descript_alignment() {
 #[test]
 fn share_is_script_standard_minus_descript_standard() {
     let mut w = script_world(&[]);
-    assert_eq!(script_share(&w.world, 0), ScriptShare::NotPlaced);
+    assert_eq!(
+        script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0),
+        ScriptShare::NotPlaced
+    );
 
     place(&mut w, 0, Some(abs(100, 30)), None);
     let (s, d) = (standard(&w)[0], descript(&w)[0]);
 
-    let ScriptShare::Share(share) = script_share(&w.world, 0) else {
+    let ScriptShare::Share(share) = script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0)
+    else {
         panic!("分が解ける");
     };
     assert_eq!(
@@ -127,7 +131,10 @@ fn share_is_script_standard_minus_descript_standard() {
         }
     );
     assert_ne!(share, PointPx { x: 0, y: 0 });
-    assert_eq!(script_share(&w.world, 1), ScriptShare::NotPlaced);
+    assert_eq!(
+        script_share(&w.world, crate::seat::GhostSeatId::FIRST, 1),
+        ScriptShare::NotPlaced
+    );
 }
 
 #[test]
@@ -137,7 +144,7 @@ fn share_without_default_basis_is_unresolved() {
     w.world.remove_resource::<DefaultPlacementBasis>();
 
     assert_eq!(
-        script_share(&w.world, 0),
+        script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0),
         ScriptShare::Unresolved("no_default_basis")
     );
 }
@@ -162,8 +169,15 @@ fn absolute_offset_reseats_shown_balloon_in_the_same_pass() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
 
-    let (applied, events) =
-        capture(|| apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true));
+    let (applied, events) = capture(|| {
+        apply_script_balloon_offset(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            abs(100, 30),
+            true,
+        )
+    });
 
     assert!(applied);
     assert_eq!(
@@ -186,6 +200,7 @@ fn relative_axis_is_logged_as_relative() {
     let (_, events) = capture(|| {
         apply_script_balloon_offset(
             &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
             0,
             ScriptOffset {
                 x: OffsetAxis::Relative(-10),
@@ -205,9 +220,21 @@ fn relative_axis_is_logged_as_relative() {
 fn positive_x_points_toward_the_body_on_the_right() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
 
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 0), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 0),
+        true,
+    );
 
     assert_eq!(balloon_at(&w, 0), shifted(c, CHAR_SIZES[0].w - 100, 0));
 }
@@ -221,9 +248,21 @@ fn positive_x_points_right_for_center_and_bottom() {
     ] {
         let mut w = script_world(&[]);
         let c = char_at(&w, 0);
-        apply_script_balloon_align(&mut w.world, 0, align.clone(), true);
+        apply_script_balloon_align(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            align.clone(),
+            true,
+        );
 
-        apply_script_balloon_offset(&mut w.world, 0, abs(100, dy), true);
+        apply_script_balloon_offset(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            abs(100, dy),
+            true,
+        );
 
         assert_eq!(balloon_at(&w, 0), shifted(c, center_x, y), "{align:?}");
     }
@@ -233,10 +272,22 @@ fn positive_x_points_right_for_center_and_bottom() {
 fn changing_align_moves_to_the_new_side_in_the_same_pass() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     assert_eq!(balloon_at(&w, 0), shifted(c, -BALLOON_SIZE.w, 0));
 
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
 
     assert_eq!(balloon_at(&w, 0), shifted(c, CHAR_SIZES[0].w, 0));
 }
@@ -244,7 +295,13 @@ fn changing_align_moves_to_the_new_side_in_the_same_pass() {
 #[test]
 fn fixed_align_keeps_its_side_after_the_body_moves() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
     let c = w.windows.char_window(0).unwrap();
     let moved = Point {
         x: 100,
@@ -253,7 +310,13 @@ fn fixed_align_keeps_its_side_after_the_body_moves() {
     w.world.get_mut::<WindowPos>(c).unwrap().position = Some(moved);
     follow_balloon(&mut w.world, c, moved, BalloonFollowTrigger::Drag);
 
-    apply_script_balloon_offset(&mut w.world, 0, abs(0, 0), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(0, 0),
+        true,
+    );
 
     assert_eq!(balloon_at(&w, 0), shifted(moved, CHAR_SIZES[0].w, 0));
 }
@@ -261,13 +324,37 @@ fn fixed_align_keeps_its_side_after_the_body_moves() {
 #[test]
 fn unknown_align_places_like_none_and_warns_once() {
     let mut none = script_world(&[]);
-    apply_script_balloon_align(&mut none.world, 0, ScriptAlign::Right, true);
-    apply_script_balloon_align(&mut none.world, 0, ScriptAlign::None, true);
+    apply_script_balloon_align(
+        &mut none.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
+    apply_script_balloon_align(
+        &mut none.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::None,
+        true,
+    );
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
 
     let (applied, events) = capture(|| {
-        apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Unknown("foo".into()), true)
+        apply_script_balloon_align(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            ScriptAlign::Unknown("foo".into()),
+            true,
+        )
     });
 
     assert!(applied);
@@ -294,6 +381,7 @@ fn applies_even_when_balloon_move_is_locked() {
 
     assert!(apply_script_balloon_offset(
         &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
         0,
         abs(100, 30),
         true
@@ -309,8 +397,20 @@ fn other_scope_follow_is_unchanged() {
     let follow = *w.world.get::<BalloonFollow>(kero).unwrap();
     let pos = balloon_at(&w, 1);
 
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
 
     assert_eq!(*w.world.get::<BalloonFollow>(kero).unwrap(), follow);
     assert_eq!(balloon_at(&w, 1), pos);
@@ -327,8 +427,15 @@ fn scope_without_char_window_warns_once_and_changes_nothing() {
     };
     let before = all(&w);
 
-    let (applied, events) =
-        capture(|| apply_script_balloon_offset(&mut w.world, 5, abs(100, 30), true));
+    let (applied, events) = capture(|| {
+        apply_script_balloon_offset(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            5,
+            abs(100, 30),
+            true,
+        )
+    });
 
     assert!(!applied);
     let warn = one_event_with(&events, "script_balloon_skipped");
@@ -347,8 +454,15 @@ fn dragging_balloon_takes_the_value_without_writing_position() {
     w.world.entity_mut(b).insert(WindowDragging);
     let pos = balloon_at(&w, 0);
 
-    let (applied, events) =
-        capture(|| apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true));
+    let (applied, events) = capture(|| {
+        apply_script_balloon_offset(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            abs(100, 30),
+            true,
+        )
+    });
 
     assert!(applied);
     assert_eq!(balloon_at(&w, 0), pos);
@@ -367,8 +481,15 @@ fn missing_default_basis_keeps_the_value_and_warns() {
     w.world.remove_resource::<DefaultPlacementBasis>();
     let pos = balloon_at(&w, 0);
 
-    let (applied, events) =
-        capture(|| apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true));
+    let (applied, events) = capture(|| {
+        apply_script_balloon_align(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            ScriptAlign::Right,
+            true,
+        )
+    });
 
     assert!(applied);
     assert_eq!(balloon_at(&w, 0), pos);
@@ -436,17 +557,25 @@ fn applying_before_landing_resolves_again_at_the_landed_size() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
 
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, false);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        false,
+    );
 
     assert_eq!(balloon_at(&w, 0), shifted(c, CHAR_SIZES[0].w, 0));
     assert!(unsettled(&w));
 
     land_sakura(&mut w);
-    resettle_script_balloons(&mut w.world, &|_| false);
+    resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|_| false);
     assert_eq!(balloon_at(&w, 0), shifted(c, CHAR_SIZES[0].w, 0));
     assert!(unsettled(&w), "着地していないスコープは印を残す");
 
-    let (_, events) = capture(|| resettle_script_balloons(&mut w.world, &|s| s == 0));
+    let (_, events) = capture(|| {
+        resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|s| s == 0)
+    });
 
     assert_eq!(balloon_at(&w, 0), shifted(c, LANDED_W, 0));
     assert!(!unsettled(&w));
@@ -456,10 +585,22 @@ fn applying_before_landing_resolves_again_at_the_landed_size() {
 #[test]
 fn applying_after_landing_clears_the_unsettled_mark() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, false);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        false,
+    );
     assert!(unsettled(&w));
 
-    apply_script_balloon_offset(&mut w.world, 0, abs(0, 0), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(0, 0),
+        true,
+    );
 
     assert!(!unsettled(&w));
 }
@@ -468,7 +609,13 @@ fn applying_after_landing_clears_the_unsettled_mark() {
 fn resettle_keeps_the_user_shift() {
     let mut w = script_world(&[]);
     shift_by_user(&mut w);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, false);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        false,
+    );
     assert_eq!(
         follow_of(&w, 0),
         PointPx {
@@ -478,7 +625,7 @@ fn resettle_keeps_the_user_shift() {
     );
 
     land_sakura(&mut w);
-    resettle_script_balloons(&mut w.world, &|_| true);
+    resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|_| true);
 
     assert_eq!(
         follow_of(&w, 0),
@@ -528,12 +675,25 @@ fn balloon_size_replacement_resolves_that_scope_at_the_given_size() {
 #[test]
 fn balloon_resize_keeps_a_left_balloon_touching_the_body() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     let c = char_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    let (_, events) =
-        capture(|| reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER));
+    let (_, events) = capture(|| {
+        reanchor_after_balloon_resize(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            BALLOON_BEFORE,
+            BALLOON_AFTER,
+        )
+    });
 
     let b = balloon_at(&w, 0);
     assert_eq!(
@@ -548,11 +708,23 @@ fn balloon_resize_keeps_a_left_balloon_touching_the_body() {
 #[test]
 fn balloon_resize_keeps_a_center_balloon_centered() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Center, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Center,
+        true,
+    );
     let c = char_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER);
+    reanchor_after_balloon_resize(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        BALLOON_BEFORE,
+        BALLOON_AFTER,
+    );
 
     assert_eq!(
         balloon_at(&w, 0),
@@ -567,12 +739,24 @@ fn balloon_resize_keeps_a_center_balloon_centered() {
 #[test]
 fn balloon_resize_keeps_the_user_shift() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     shift_by_user(&mut w);
     let c = char_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER);
+    reanchor_after_balloon_resize(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        BALLOON_BEFORE,
+        BALLOON_AFTER,
+    );
 
     let expected = PointPx {
         x: -BALLOON_AFTER.width + SHIFT.x,
@@ -588,12 +772,24 @@ fn balloon_resize_keeps_the_user_shift() {
 fn balloon_resize_before_landing_keeps_the_user_shift_after_landing() {
     let mut w = script_world(&[]);
     shift_by_user(&mut w);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Center, false);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Center,
+        false,
+    );
     resize_sakura_balloon(&mut w);
-    reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER);
+    reanchor_after_balloon_resize(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        BALLOON_BEFORE,
+        BALLOON_AFTER,
+    );
 
     land_sakura(&mut w);
-    resettle_script_balloons(&mut w.world, &|_| true);
+    resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|_| true);
 
     assert_eq!(
         follow_of(&w, 0),
@@ -612,8 +808,15 @@ fn balloon_resize_leaves_a_scope_without_script_value_untouched() {
     let pos = balloon_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    let (_, events) =
-        capture(|| reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER));
+    let (_, events) = capture(|| {
+        reanchor_after_balloon_resize(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            BALLOON_BEFORE,
+            BALLOON_AFTER,
+        )
+    });
 
     assert_eq!(*w.world.get::<BalloonFollow>(c).unwrap(), follow);
     assert_eq!(balloon_at(&w, 0), pos);
@@ -624,15 +827,28 @@ fn balloon_resize_leaves_a_scope_without_script_value_untouched() {
 #[test]
 fn balloon_resize_while_dragging_does_not_move_the_balloon() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     let b = w.windows.balloon_window(0).unwrap();
     w.world.entity_mut(b).insert(WindowDragging);
     let follow = follow_of(&w, 0);
     let pos = balloon_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    let (_, events) =
-        capture(|| reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER));
+    let (_, events) = capture(|| {
+        reanchor_after_balloon_resize(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            BALLOON_BEFORE,
+            BALLOON_AFTER,
+        )
+    });
 
     assert_eq!(balloon_at(&w, 0), pos);
     assert_eq!(follow_of(&w, 0), follow);
@@ -644,14 +860,27 @@ fn balloon_resize_while_dragging_does_not_move_the_balloon() {
 #[test]
 fn balloon_resize_without_default_basis_warns_and_does_not_move_the_balloon() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     w.world.remove_resource::<DefaultPlacementBasis>();
     let follow = follow_of(&w, 0);
     let pos = balloon_at(&w, 0);
     resize_sakura_balloon(&mut w);
 
-    let (_, events) =
-        capture(|| reanchor_after_balloon_resize(&mut w.world, 0, BALLOON_BEFORE, BALLOON_AFTER));
+    let (_, events) = capture(|| {
+        reanchor_after_balloon_resize(
+            &mut w.world,
+            crate::seat::GhostSeatId::FIRST,
+            0,
+            BALLOON_BEFORE,
+            BALLOON_AFTER,
+        )
+    });
 
     assert_eq!(balloon_at(&w, 0), pos);
     assert_eq!(follow_of(&w, 0), follow);
@@ -664,12 +893,20 @@ fn balloon_resize_without_default_basis_warns_and_does_not_move_the_balloon() {
 fn resettle_that_cannot_resolve_drops_the_mark_and_keeps_the_provisional_position() {
     let mut w = script_world(&[]);
     let c = char_at(&w, 0);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, false);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        false,
+    );
     assert!(unsettled(&w));
     land_sakura(&mut w);
     w.world.remove_resource::<DefaultPlacementBasis>();
 
-    let (_, events) = capture(|| resettle_script_balloons(&mut w.world, &|_| true));
+    let (_, events) = capture(|| {
+        resettle_script_balloons(&mut w.world, crate::seat::GhostSeatId::FIRST, &|_| true)
+    });
 
     assert!(!unsettled(&w));
     assert_eq!(balloon_at(&w, 0), shifted(c, CHAR_SIZES[0].w, 0));

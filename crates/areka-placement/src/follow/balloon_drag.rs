@@ -9,6 +9,7 @@ use wintf::ecs::{DPI, Point, WindowPos};
 
 use super::super::balloon_lock::{balloon_drag_held, end_balloon_drag};
 use super::super::script_balloon::{ScriptShare, is_script_placed, script_share};
+use super::super::spawn::GhostWindowMarker;
 use super::drag_follow::known_position;
 use super::{
     Anchor, Anchored, BALLOON_LIMIT_CLAMP_TAG, BALLOON_LIMIT_RELEASE_CONTEXT,
@@ -274,10 +275,13 @@ pub(crate) fn on_balloon_drag_end(
                 y: balloon_pos.y - char_pos.y,
             };
 
-            let share = if is_script_placed(world, char_window) {
-                script_share(world, scope)
-            } else {
-                ScriptShare::NotPlaced
+            let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
+            let share = match seat {
+                Some(seat) if is_script_placed(world, char_window) => {
+                    script_share(world, seat, scope)
+                }
+                Some(_) => ScriptShare::NotPlaced,
+                None => ScriptShare::Unresolved("no_ghost_window_marker"),
             };
             let share = match share {
                 ScriptShare::NotPlaced => Some(PointPx { x: 0, y: 0 }),
@@ -293,7 +297,7 @@ pub(crate) fn on_balloon_drag_end(
                     None
                 }
             };
-            if let Some(share) = share {
+            if let (Some(share), Some(seat)) = (share, seat) {
                 // 保存基準＝ランタイム基準（char 左上）ゆえ基準変換なし（balloon_offset_entries の基準記述）。
                 let persist = PointPx {
                     x: offset_tl.x.saturating_sub(share.x),
@@ -313,7 +317,7 @@ pub(crate) fn on_balloon_drag_end(
                     "balloon DragEnd 保存"
                 );
                 let entries = balloon_offset_entries(scope as u32, persist);
-                persist_entries(world, entries);
+                persist_entries(world, seat, entries);
             }
 
             // 2′: 追従の基準を最終確定位置から出し直す（補正の前・最後の OnDrag の値を残さない）。

@@ -1,4 +1,5 @@
 use areka_placement::resolver::SizePx;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use wintf::ecs::DPI;
 use wintf::ecs::SizeI;
 
@@ -31,6 +32,7 @@ fn resnap_from_sizes_records_the_resnap_route() {
     let (_, events) = capture_diag_logs(|| {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         )
     });
@@ -139,17 +141,17 @@ fn despawn_scope_and_restore_stale_registry(world: &mut World, gw: &GhostWindows
     world.despawn(balloon_window);
     assert!(
         world
-            .get_resource::<GhostWindows>()
+            .get_first_seat_windows()
             .expect("Resource は残る")
             .char_window(scope)
             .is_none(),
         "前提: despawn hook が scope {scope} をレジストリから落としている"
     );
     // 陳腐化した写しを挿し直す＝消費側の存在確認だけが防波堤になる状態。
-    world.insert_resource(gw.clone());
+    world.insert_first_seat_windows(gw.clone());
     assert_eq!(
         world
-            .get_resource::<GhostWindows>()
+            .get_first_seat_windows()
             .expect("Resource がある")
             .char_window(scope),
         Some(char_window),

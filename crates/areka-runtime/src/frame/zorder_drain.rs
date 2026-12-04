@@ -32,6 +32,8 @@ use wintf::ecs::window::{ChainPlan, log_chain_absent, log_group_applied, log_gro
 
 use crate::target_map::window_scope;
 use crate::zorder_cue::ZOrderDirective;
+use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::zorder_chain_compose::{compose_chain, element_text, publish_chain_plan};
 use areka_placement::zorder_group_ledger::{
@@ -65,16 +67,16 @@ pub fn run_zorder_drain_phase(
     world: &mut World,
 ) {
     // 窓の正本が無い間はチャネルが保留バッファを兼ねる（`try_iter` を呼ばない＝取りこぼさない）。窓が生えた最初の相で到着順のまま一括適用する。
-    if world.get_resource::<GhostWindows>().is_none() {
+    let Some(seat) = only_seat(world).filter(|&seat| seat_windows(world, seat).is_some()) else {
         return;
-    }
+    };
 
     // 到着順（FIFO）に適用する（`try_iter` は非ブロックで全件取り出し、空か全送信端 drop で尽きる）。
     for directive in rx.try_iter() {
         apply_directive(ledger, &directive);
     }
 
-    let plan = compose_plan(ledger, world);
+    let plan = compose_plan(ledger, world, seat);
     // 窓が無かった宣言要素の報告は公開とは独立に行う（下の関数の doc を参照）。
     let absent = plan
         .as_ref()
@@ -142,11 +144,11 @@ fn apply_directive(ledger: &mut ZOrderGroupLedger, directive: &ZOrderDirective) 
 ///
 /// `None` は既定状態（グループが 1 つも無い）を意味する。`GhostWindows` が無いときも
 /// 同じく `None` を返す——呼び出し元が先に弾いているので、これは二重の防波堤である。
-fn compose_plan(ledger: &ZOrderGroupLedger, world: &World) -> Option<ChainPlan> {
+fn compose_plan(ledger: &ZOrderGroupLedger, world: &World, seat: GhostSeatId) -> Option<ChainPlan> {
     if ledger.groups().is_empty() {
         return None;
     }
-    let ghost_windows = world.get_resource::<GhostWindows>()?;
+    let ghost_windows = seat_windows(world, seat)?;
     // 未指定スコープの後方参加に使う在庫の一覧。合成側が昇順へ整えて
     // 重複も落とすので、ここでは順も重複も問わない。
     let all_scopes: Vec<u32> = ghost_windows.scopes().filter_map(window_scope).collect();

@@ -202,7 +202,9 @@ mod clamped_flag_at_finalize {
         if let Some(f) = flag {
             rig.world.insert_resource(RestoredPositionsClamped(f));
         }
-        let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+        let ((), events) = capture(|| {
+            persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+        });
         let mut after = rig.load();
         let added = after
             .remove(&PersistKey::WindowAdjacent { scope: 1 })

@@ -70,7 +70,12 @@ fn partner_follows_by_the_amount_the_target_actually_moved() {
     let offset = world.get::<BalloonFollow>(p.partner).unwrap().offset();
 
     let (applied, events) = capture(|| {
-        apply_move_directive(&mut world, &directive_for_scope1(&MOVE_XY), ScaleRatio::ONE)
+        apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &directive_for_scope1(&MOVE_XY),
+            ScaleRatio::ONE,
+        )
     });
     assert!(applied);
 
@@ -106,6 +111,7 @@ fn bottom_partner_takes_only_the_horizontal_amount() {
 
     assert!(apply_move_directive(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &directive_for_scope1(&MOVE_XY),
         ScaleRatio::ONE
     ));
@@ -141,7 +147,14 @@ fn ignore_option_moves_only_the_target_and_the_group_moves_on_with_the_new_relat
         "--option=ignore-sticky-window",
     ]);
     assert!(ignore.ignore_sticky_window, "前提: 名前付きの形で読める");
-    let (applied, events) = capture(|| apply_move_directive(&mut world, &ignore, ScaleRatio::ONE));
+    let (applied, events) = capture(|| {
+        apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &ignore,
+            ScaleRatio::ONE,
+        )
+    });
     assert!(applied);
     assert_eq!(pos_of(&world, p.partner), partner_before, "相手は動かない");
     let ignored = events_named(&events, "sticky_follow_ignored");
@@ -162,6 +175,7 @@ fn ignore_option_moves_only_the_target_and_the_group_moves_on_with_the_new_relat
     let relation = diff(pos_of(&world, p.target), pos_of(&world, p.partner));
     assert!(apply_move_directive(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &directive_for_scope1(&["-100", "-60", "", "0", "base", "base"]),
         ScaleRatio::ONE
     ));
@@ -188,6 +202,7 @@ fn partner_position_is_not_persisted() {
 
         assert!(apply_move_directive(
             world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&MOVE_XY),
             ScaleRatio::ONE
         ));
@@ -216,7 +231,12 @@ fn timed_move_places_the_partner_at_once() {
     let (target_before, partner_before) = (pos_of(&world, p.target), pos_of(&world, p.partner));
 
     let timed = directive_for_scope1(&["-353", "40", "500", "0", "base", "base"]);
-    assert!(apply_move_directive(&mut world, &timed, ScaleRatio::ONE));
+    assert!(apply_move_directive(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &timed,
+        ScaleRatio::ONE
+    ));
 
     let moved = diff(pos_of(&world, p.target), target_before);
     assert_ne!(moved, Point { x: 0, y: 0 });
@@ -236,7 +256,12 @@ fn ungrouped_window_moves_alone_as_before() {
         let partner_before = pos_of(&world, p.partner);
 
         let (applied, events) = capture(|| {
-            apply_move_directive(&mut world, &directive_for_scope1(&MOVE_XY), ScaleRatio::ONE)
+            apply_move_directive(
+                &mut world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &directive_for_scope1(&MOVE_XY),
+                ScaleRatio::ONE,
+            )
         });
         assert!(applied);
         assert_eq!(pos_of(&world, p.partner), partner_before, "seed={seed}");
@@ -263,7 +288,12 @@ fn absent_member_is_logged_and_left_out() {
     let partner_before = pos_of(&world, p.partner);
 
     let (applied, events) = capture(|| {
-        apply_move_directive(&mut world, &directive_for_scope1(&MOVE_XY), ScaleRatio::ONE)
+        apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &directive_for_scope1(&MOVE_XY),
+            ScaleRatio::ONE,
+        )
     });
     assert!(applied);
     assert_ne!(pos_of(&world, p.partner), partner_before);
@@ -290,6 +320,7 @@ fn refused_write_or_zero_amount_moves_no_partner() {
     let (applied, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["", "", "", "0"]),
             ScaleRatio::ONE,
         )
@@ -306,6 +337,7 @@ fn refused_write_or_zero_amount_moves_no_partner() {
     let (applied, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["-100", "-60", "", "0", "base", "base"]),
             ScaleRatio::ONE,
         )

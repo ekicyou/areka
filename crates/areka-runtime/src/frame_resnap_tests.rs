@@ -35,6 +35,7 @@ fn resnap_from_sizes_drives_resize_and_resnap_on_size_change() {
 
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
     );
 
@@ -54,6 +55,7 @@ fn resnap_from_sizes_drives_resize_and_resnap_on_size_change() {
     for repeat in 2..=3 {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         );
         assert_eq!(
@@ -83,7 +85,11 @@ fn resnap_from_sizes_skips_non_positive_sizes() {
         SizePx { w: -5, h: 687 },
         SizePx { w: 434, h: -5 },
     ] {
-        resnap_from_sizes(&mut world, [(0usize, bad)].into_iter());
+        resnap_from_sizes(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            [(0usize, bad)].into_iter(),
+        );
     }
 
     assert_eq!(
@@ -115,6 +121,7 @@ fn resnap_from_sizes_never_resizes_balloon_window() {
     // char0 を異寸で駆動（balloon の寸へ仮に写せば 500×720 になるはずの値）。
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, SizePx { w: 500, h: 720 })].into_iter(),
     );
 
@@ -240,6 +247,7 @@ fn resnap_from_sizes_same_size_repeats_never_write_a_window() {
         let char0 = gw.char_window(0).unwrap();
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         );
         assert_ne!(
@@ -258,6 +266,7 @@ fn resnap_from_sizes_same_size_repeats_never_write_a_window() {
     for repeat in 1..=3 {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 687 })].into_iter(),
         );
         assert_eq!(

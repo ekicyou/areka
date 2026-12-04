@@ -15,7 +15,6 @@ use crate::menu::{Frame, ItemBody, MenuContext, MenuItem};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::source::{DescriptSource, GhostTitles};
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_session::ghost_session::GhostSession;
 use log_capture_kit::capture;
 
@@ -36,9 +35,8 @@ fn basis() -> DefaultPlacementBasis {
 
 /// 窓の組（窓の無い空の組）を置く。
 fn put_windows(world: &mut World) {
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &[],
         &GhostTitles::from_scope_titles([]),
     );

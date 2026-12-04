@@ -62,7 +62,10 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
     assert_eq!(expected.len(), 2, "前提: 2 スコープの窓がある");
 
     // 陽性の対: 全員が揃っていれば、全員がキャラ窓の今の矩形で控えに入る。
-    assert_eq!(snapshot_char_rects(&harness.world), expected);
+    assert_eq!(
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
+        expected
+    );
 
     let char0 = harness.char_window(0);
     let char0_position = pos_of(&harness.world, char0);
@@ -72,7 +75,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .expect("前提: WindowPos がある")
         .position = None;
     assert_eq!(
-        snapshot_char_rects(&harness.world),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
         vec![expected[1]],
         "位置の無いキャラ窓が控えに入った（変わる直前の位置を発明してはならない）"
     );
@@ -84,7 +87,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .expect("前提: WindowPos がある")
         .size = None;
     assert!(
-        snapshot_char_rects(&harness.world).is_empty(),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST).is_empty(),
         "大きさの無いキャラ窓が控えに入った（変わる直前の大きさを発明してはならない）"
     );
 
@@ -94,10 +97,13 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .get_mut::<WindowPos>(char0)
         .expect("前提: WindowPos がある")
         .position = char0_position;
-    assert_eq!(snapshot_char_rects(&harness.world), vec![expected[0]]);
+    assert_eq!(
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
+        vec![expected[0]]
+    );
     harness.world.entity_mut(char0).remove::<WindowPos>();
     assert!(
-        snapshot_char_rects(&harness.world).is_empty(),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST).is_empty(),
         "WindowPos の無いキャラ窓が控えに入った"
     );
 }
@@ -109,7 +115,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
 #[test]
 fn balloon_windows_are_never_in_the_snapshot() {
     let harness = FrameHarness::new();
-    let snapshot = snapshot_char_rects(&harness.world);
+    let snapshot = snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST);
     let scopes: Vec<usize> = snapshot.iter().map(|&(scope, _)| scope).collect();
     assert_eq!(scopes, harness.scopes(), "スコープごとに 1 つだけ入る");
     for &(scope, rect) in &snapshot {
@@ -185,6 +191,7 @@ fn apply_move(harness: &mut FrameHarness, scope: u32, tokens: &[&str]) {
     assert!(
         apply_move_directive(
             &mut harness.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(scope, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -335,7 +342,7 @@ fn a_window_missing_from_the_snapshot_is_not_moved_and_others_tighten() {
     let char2 = gw.char_window(2).expect("キャラ窓");
     let size2 = world.get::<WindowPos>(char2).expect("WindowPos").size;
     world.get_mut::<WindowPos>(char2).expect("WindowPos").size = None;
-    let before = snapshot_char_rects(&world);
+    let before = snapshot_char_rects(&world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(
         before.iter().map(|&(s, _)| s).collect::<Vec<_>>(),
         vec![0, 1],
@@ -344,8 +351,16 @@ fn a_window_missing_from_the_snapshot_is_not_moved_and_others_tighten() {
     world.get_mut::<WindowPos>(char2).expect("WindowPos").size = size2;
 
     halve_keeping_bottom_center(&mut world, &gw);
-    arm_chain_realign(&mut world, before);
-    let logs = capture_logs(|| realign_chain_once_with(&mut world, |w| Ok(chain3_scan(w))));
+    arm_chain_realign(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        before,
+    );
+    let logs = capture_logs(|| {
+        realign_chain_once_with(&mut world, areka_placement::seat::GhostSeatId::FIRST, |w| {
+            Ok(chain3_scan(w))
+        })
+    });
 
     assert_eq!(
         (0..3)

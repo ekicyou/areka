@@ -113,7 +113,11 @@ fn persist_entries_with_wiring_write_through_to_ghost_scope() {
     store.wire(&mut world);
 
     // char_pos_entries を persist_entries 経由で投函（Ghost 固定はヘルパ内で強制）。
-    persist_entries(&world, char_pos_entries(0, PointPx { x: 1486, y: 353 }));
+    persist_entries(
+        &world,
+        crate::seat::GhostSeatId::FIRST,
+        char_pos_entries(0, PointPx { x: 1486, y: 353 }),
+    );
 
     let loaded = store.load();
     for (axis, want) in [(Axis::X, "1486"), (Axis::Y, "353")] {

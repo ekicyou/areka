@@ -31,7 +31,6 @@ use crate::consumer_ledger::test_support::carrier_cue;
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 // ---------------------------------------------------------------- 道具立て
@@ -77,12 +76,7 @@ fn world_with_scopes(scopes: &[usize]) -> World {
             .map(|s| (*s, format!("scope-{s}")))
             .collect::<Vec<_>>(),
     );
-    spawn_ghost_windows(
-        &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles,
-    );
+    areka_placement::test_support::spawn_first_seat_windows(&mut world, &placements, &titles);
     world
 }
 

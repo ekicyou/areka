@@ -14,7 +14,7 @@ use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use areka_placement::follow::{BalloonFollow, MonitorSnapshot, OffsetBase};
 use areka_placement::prepare_ghost_windows_with_work_area;
 use areka_placement::resolver::PointPx;
-use areka_placement::spawn::{BalloonKeywordBase, spawn_ghost_windows};
+use areka_placement::spawn::BalloonKeywordBase;
 use areka_placement::sticky_group_ledger::{StickyGroupLedger, seed_sticky_descript};
 use areka_placement::test_support::{WA, give_fake_handles, with_com_initialized};
 
@@ -135,9 +135,8 @@ fn execute_resetballoonpos_returns_the_balloon() {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WA],
         });
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &prepared.placements,
             &prepared.titles,
         );

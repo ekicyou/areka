@@ -17,6 +17,7 @@
 
 use areka_placement::diag::WindowKind;
 use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use log_capture_kit::{ExpectField, capture};
 
 use super::shared_test_support::{HIGH_DPI, LOW_DPI};
@@ -310,10 +311,7 @@ fn a_window_held_through_a_shell_switch_is_written_on_the_frame_its_hold_lifts()
     );
     let _held = harness.drain_writes();
 
-    let windows = harness
-        .world
-        .resource::<areka_placement::spawn::GhostWindows>()
-        .clone();
+    let windows = harness.world.first_seat_windows().clone();
     let mut basis = super::test_support::placement_basis(
         [("seriko.alignmenttodesktop".to_string(), "top".to_string())].into(),
         harness.scopes().len(),

@@ -18,6 +18,8 @@ use tracing::debug;
 use super::check_script_judge::diagnose;
 use super::dump_surface::{Job, Step, start};
 use super::resolve::ActiveGhost;
+use areka_placement::seat::only_seat;
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::skin_facts_copy;
@@ -40,8 +42,8 @@ fn answer(world: &World, script: &mut String) -> Option<Step> {
         None => None,
         Some(wiring) if !wiring.attached() => return None,
         Some(wiring) => {
-            let scopes = world
-                .get_resource::<GhostWindows>()
+            let scopes = only_seat(world)
+                .and_then(|seat| seat_windows(world, seat))
                 .into_iter()
                 .flat_map(GhostWindows::scopes)
                 .filter_map(|s| u32::try_from(s).ok());

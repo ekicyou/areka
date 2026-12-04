@@ -128,7 +128,11 @@ fn readonly_run_leaves_the_tree_as_it_was() {
 
         let publisher = publisher_of(&rig.world);
         insert_persist_wiring(&mut rig.world, publisher.clone());
-        persist_entries(&rig.world, char_pos_entries(0, PointPx { x: 10, y: 20 }));
+        persist_entries(
+            &rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            char_pos_entries(0, PointPx { x: 10, y: 20 }),
+        );
         PropSetCueSink::new(publisher.clone()).emit(carrier_cue(
             PROP_SET_CUE_NAME,
             &[&PersistKey::BootCount.to_canonical_key(), "7"],

@@ -102,6 +102,7 @@ fn absolute_offset_after_user_shift_keeps_the_shift_on_the_new_standard() {
 
     assert!(apply_script_balloon_offset(
         &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
         0,
         abs(100, 30),
         true
@@ -124,10 +125,22 @@ fn absolute_offset_after_user_shift_keeps_the_shift_on_the_new_standard() {
 #[test]
 fn changing_align_carries_the_user_shift_to_the_new_side() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     user_shift(&mut w);
 
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
 
     let right = standard_offset(&w);
     assert_eq!(follow(&w), add(right, SHIFT));
@@ -145,9 +158,16 @@ fn command_on_restored_offset_adds_the_share_to_the_persisted_value() {
         BalloonUserMoved,
     ));
 
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
 
-    let ScriptShare::Share(share) = script_share(&w.world, 0) else {
+    let ScriptShare::Share(share) = script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0)
+    else {
         panic!("分が解ける");
     };
     assert_ne!(share, PointPx { x: 0, y: 0 });
@@ -160,8 +180,15 @@ fn release_with_script_value_persists_release_relative_minus_share() {
     let mut w = script_world(&[]);
     let store = Store::new();
     store.wire(&mut w.world);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
-    let ScriptShare::Share(share) = script_share(&w.world, 0) else {
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
+    let ScriptShare::Share(share) = script_share(&w.world, crate::seat::GhostSeatId::FIRST, 0)
+    else {
         panic!("分が解ける");
     };
     let rel = add(follow(&w), SHIFT);
@@ -209,7 +236,13 @@ fn release_with_unresolved_share_skips_persisting_and_warns() {
     let mut w = script_world(&[]);
     let store = Store::new();
     store.wire(&mut w.world);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
     w.world.remove_resource::<DefaultPlacementBasis>();
     let rel = add(follow(&w), SHIFT);
 

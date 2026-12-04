@@ -32,7 +32,6 @@ use areka_placement::follow::{MonitorSnapshot, OffsetBase};
 use areka_placement::persist::PersistWiring;
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_runtime::spine::{SPIN_WAIT, join_bounded};
 
 /// 相方（scope 1）。0 以外にして既定値との取り違えを避ける。
@@ -151,9 +150,8 @@ impl Rig {
         });
 
         // 本番の順: spawn → attach → 偽の WindowHandle（`enqueue_window_set_pos` が位置を書ける条件）。
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &placements(),
             &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
         );

@@ -236,9 +236,8 @@ fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
     crate::menu::wire_menu(&mut world, mpsc::channel().0);
     super::register(&mut world);
     if windows {
-        areka_placement::spawn::spawn_ghost_windows(
+        areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &[],
             &areka_placement::source::GhostTitles::from_scope_titles(Vec::<(usize, String)>::new()),
         );

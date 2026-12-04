@@ -1,5 +1,6 @@
 //! 起動の並べ直しの後の判定し直しの系の檻。World は本番の `spawn_ghost_windows` で組む。
 
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use wintf::ecs::{Visual, WindowPos};
 
@@ -8,7 +9,6 @@ use crate::chain_finalize::ChainFinalized;
 use crate::resolver::PointPx;
 use crate::shared_test_support::placement_sized;
 use crate::source::GhostTitles;
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use crate::test_support::fake_handle;
 use log_capture_kit::ExpectField;
 use log_capture_kit::capture;
@@ -65,7 +65,7 @@ fn rejudge_world(
         placement_sized(0, own, pt(-872, 0), own_limit, CSZ, BSZ),
         placement_sized(1, partner, pt(-872, 0), false, CSZ, BSZ),
     ];
-    let gw = spawn_ghost_windows(&mut world, crate::seat::GhostSeatId::FIRST, &ps, &titles);
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &ps, &titles);
     let (c0, b0, c1, b1) = (
         gw.char_window(0).expect("キャラ窓"),
         gw.balloon_window(0).expect("バルーン窓"),
@@ -134,7 +134,7 @@ fn rejudge_runs_once_on_the_chain_finalize_mark() {
 fn rejudge_without_overlap_keeps_every_balloon_bit_identical() {
     let (mut world, c0, b0, c1) = rejudge_world(pt(1200, 904), pt(1800, 0), true);
     let b1 = world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .balloon_window(1)
         .expect("相方のバルーン窓");
     let before: Vec<_> = [c0, b0, c1, b1]

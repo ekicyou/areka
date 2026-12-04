@@ -7,6 +7,7 @@
 // `Debug` の写しを比べる（列の中身＝指令の順と entity の列）。
 // =============================================================================
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
@@ -71,9 +72,9 @@ fn despawned_registry_window_is_skipped_with_a_debug_record() {
     areka_session::hooks::install(&mut world);
     // 印の除去の掛け金は正本からスコープごと落とすので、古い写しを据え直して
     // 「正本に載るが World に居ない」形を作る（対の片割れだけが先に消えた間と同じ）。
-    let stale = world.resource::<GhostWindows>().clone();
+    let stale = world.first_seat_windows().clone();
     world.despawn(all[1]);
-    world.insert_resource(stale);
+    world.insert_first_seat_windows(stale);
     let rest = [all[0], all[2], all[3]];
     tx.send(ON).unwrap();
 

@@ -7,6 +7,7 @@
 //! （`reset_pos_tests.rs` と同じやり方）。初期化は記憶のずらしの鍵を消す（次の起動は
 //! キーワードから標準を導き直す）。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,7 @@ use areka_placement::prepare_ghost_windows_with_work_area;
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement};
-use areka_placement::spawn::{BalloonKeywordBase, GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::{BalloonKeywordBase, GhostWindows};
 use areka_placement::sticky_group_ledger::StickyGroupLedger;
 use areka_placement::test_support::{
     CountingBackend, KEYWORD_BALLOON_DESCRIPT, WA, give_fake_handles, synth_declared_dpi_ghost,
@@ -68,9 +69,8 @@ impl Rig {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WA],
         });
-        let windows = spawn_ghost_windows(
+        let windows = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &prepared.placements,
             &prepared.titles,
         );
@@ -207,7 +207,11 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
         rig.world.insert_resource(ledger.clone());
         rig.drag_balloons();
         for scope in rig.windows.scopes().collect::<Vec<_>>() {
-            persist_entries(&rig.world, balloon_offset_entries(scope as u32, DRAGGED));
+            persist_entries(
+                &rig.world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                balloon_offset_entries(scope as u32, DRAGGED),
+            );
         }
 
         let scopes: Vec<usize> = rig.windows.scopes().collect();
@@ -223,8 +227,13 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
             })
             .collect();
 
-        let (reset, events) =
-            capture(|| reset_balloon_positions(&mut rig.world, BalloonResetTrigger::Menu));
+        let (reset, events) = capture(|| {
+            reset_balloon_positions(
+                &mut rig.world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                BalloonResetTrigger::Menu,
+            )
+        });
         assert!(reset, "{}: 戻したバルーンがある", ghost.display());
         assert!(events_named(&events, "balloon_pos_reset_skipped").is_empty());
 
@@ -324,10 +333,18 @@ fn reset_forgets_offsets_in_one_commit_and_next_boot_uses_the_keyword_standard()
         let c = rig.pos(rig.char_window(scope));
         let mut entries = char_pos_entries(scope as u32, PointPx { x: c.x, y: c.y });
         entries.extend(balloon_offset_entries(scope as u32, DRAGGED));
-        persist_entries(&rig.world, entries);
+        persist_entries(
+            &rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            entries,
+        );
     }
     let adjacent = PersistKey::WindowAdjacent { scope: 1 };
-    persist_entries(&rig.world, vec![(adjacent, "left".to_owned())]);
+    persist_entries(
+        &rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        vec![(adjacent, "left".to_owned())],
+    );
     let seeded = rig.load();
     for &scope in &scopes {
         assert!(
@@ -343,6 +360,7 @@ fn reset_forgets_offsets_in_one_commit_and_next_boot_uses_the_keyword_standard()
 
     assert!(reset_balloon_positions(
         &mut rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         BalloonResetTrigger::Menu
     ));
 
@@ -399,6 +417,7 @@ fn boot_basis_and_switch_basis_give_the_same_positions() {
         rig.drag_balloons();
         assert!(reset_balloon_positions(
             &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             BalloonResetTrigger::Script
         ));
         let got: Vec<Point> = rig.windows.scopes().map(|s| rig.balloon_pos(s)).collect();
@@ -424,13 +443,17 @@ fn missing_material_only_warns() {
             w.remove_resource::<DefaultPlacementBasis>();
         }),
         ("no_ghost_windows", |w| {
-            w.remove_resource::<GhostWindows>();
+            w.remove_first_seat_windows();
         }),
     ];
     for (reason, strip) in cases {
         let mut rig = Rig::new(&emo2_root(), &emo2_balloon_root(), None);
         rig.drag_balloons();
-        persist_entries(&rig.world, balloon_offset_entries(0, DRAGGED));
+        persist_entries(
+            &rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            balloon_offset_entries(0, DRAGGED),
+        );
         assert_eq!(
             saved_offset(&rig.load(), 0),
             dragged_saved(),
@@ -438,8 +461,13 @@ fn missing_material_only_warns() {
         );
         let before: Vec<Point> = rig.windows.scopes().map(|s| rig.balloon_pos(s)).collect();
         strip(&mut rig.world);
-        let (reset, events) =
-            capture(|| reset_balloon_positions(&mut rig.world, BalloonResetTrigger::Shortcut));
+        let (reset, events) = capture(|| {
+            reset_balloon_positions(
+                &mut rig.world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                BalloonResetTrigger::Shortcut,
+            )
+        });
         assert!(!reset, "{reason}: 何もしない");
         let skips = events_named(&events, "balloon_pos_reset_skipped");
         assert_eq!(skips.len(), 1, "{reason}: warn が 1 行: {events:?}");
@@ -466,13 +494,22 @@ fn unresolved_scope_is_skipped_with_scope_and_the_rest_reset() {
     rig.drag_balloons();
     let mut entries = balloon_offset_entries(0, DRAGGED);
     entries.extend(balloon_offset_entries(1, DRAGGED));
-    persist_entries(&rig.world, entries);
+    persist_entries(
+        &rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        entries,
+    );
     let b0 = rig.windows.balloon_window(0).unwrap();
     rig.world.get_mut::<WindowPos>(b0).unwrap().size = None;
     let stuck = rig.balloon_pos(0);
 
-    let (reset, events) =
-        capture(|| reset_balloon_positions(&mut rig.world, BalloonResetTrigger::Script));
+    let (reset, events) = capture(|| {
+        reset_balloon_positions(
+            &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            BalloonResetTrigger::Script,
+        )
+    });
     assert!(reset, "残りのスコープは戻す");
     let skips = events_named(&events, "balloon_pos_reset_skipped");
     assert_eq!(skips.len(), 1, "{events:?}");

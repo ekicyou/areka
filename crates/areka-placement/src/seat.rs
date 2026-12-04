@@ -77,6 +77,12 @@ impl GhostSeatIndex {
     pub fn is_empty(&self) -> bool {
         self.seats.is_empty()
     }
+
+    /// 一度でも席を振ったか（テストの窓の組み立てが最初の席を据えるかを決める）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn has_allocated(&self) -> bool {
+        self.next > 0
+    }
 }
 
 /// 席を降ろす。席の entity を消し、登録された消し方を全部呼ぶ。
@@ -105,6 +111,22 @@ pub fn seat_scope(world: &World, window: Entity) -> Option<(GhostSeatId, usize)>
         .map(|m| m.scope)
         .or_else(|| window.get::<BalloonWindowMarker>().map(|m| m.scope))?;
     Some((seat, scope))
+}
+
+/// ただ 1 つの席。席の識別子をまだ引数で受けられない読み手のための仮の口で、席が 1 つでなければ `None`。
+pub fn only_seat(world: &World) -> Option<GhostSeatId> {
+    let index = world.get_resource::<GhostSeatIndex>()?;
+    let mut seats = index.in_boot_order();
+    let seat = seats.next()?;
+    if seats.next().is_some() {
+        tracing::warn!(
+            event = "only_seat_ambiguous",
+            seats = index.len(),
+            "席が 2 つ以上あるので、ただ 1 つの席を引けない"
+        );
+        return None;
+    }
+    Some(seat)
 }
 
 /// `!Send` の結線を席ごとに持つ器（NonSend として World に置く）。

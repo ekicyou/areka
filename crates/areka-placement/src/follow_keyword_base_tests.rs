@@ -13,7 +13,7 @@ use super::{
 use crate::config::BalloonXMode;
 use crate::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use crate::source::GhostTitles;
-use crate::spawn::{BalloonKeywordBase, spawn_ghost_windows};
+use crate::spawn::BalloonKeywordBase;
 use log_capture_kit::{ExpectField, capture, expect_one};
 
 // -------------------------------------------------------------------------
@@ -133,12 +133,8 @@ fn world_with(placement: ScopePlacement) -> (World, Entity, Entity) {
     let mut world = World::new();
     world.insert_resource(snapshot());
     let titles = GhostTitles::from_scope_titles([(0, "むらさき".to_string())]);
-    let ghost_windows = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &[placement],
-        &titles,
-    );
+    let ghost_windows =
+        crate::test_support::spawn_first_seat_windows(&mut world, &[placement], &titles);
     let char_window = ghost_windows
         .char_window(0)
         .expect("キャラ窓が spawn される");

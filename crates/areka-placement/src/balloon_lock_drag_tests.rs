@@ -74,6 +74,9 @@ impl Rig {
                 fake_handle(BALLOON_HWND),
                 window_pos_sized(BALLOON_START.x, BALLOON_START.y, 223, 158),
                 BalloonWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 DragConfig::default(),
                 OnDrag(on_balloon_drag),
                 OnDragEnd(on_balloon_drag_end),
@@ -86,6 +89,9 @@ impl Rig {
                 window_pos_sized(CHAR_START.x, CHAR_START.y, 434, 687),
                 Anchored(Anchor::Bottom),
                 CharWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 BalloonFollow::new(balloon, OffsetBase::unpinned(OFFSET_START)),
                 KEYWORD_BASE,
                 OnDrag(on_char_drag),

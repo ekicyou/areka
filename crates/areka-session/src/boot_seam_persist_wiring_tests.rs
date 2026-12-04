@@ -30,7 +30,7 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
     );
 
     let entries = char_pos_entries(0, PointPx { x: 1486, y: 353 });
-    persist_entries(&world, entries);
+    persist_entries(&world, areka_placement::seat::GhostSeatId::FIRST, entries);
 
     // barrier 復帰＝上記 put の write-through 保存（save_scope）まで完了（同一送信端 FIFO）。
     parts

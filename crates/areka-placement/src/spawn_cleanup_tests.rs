@@ -1,8 +1,9 @@
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use wintf::ecs::{Point, SizeI, WindowPos};
 
 use super::test_support::{titles, two_scope_placements};
-use super::{GhostWindowMarker, GhostWindows, ScopeWindows, spawn_ghost_windows};
+use super::{GhostWindowMarker, GhostWindows, ScopeWindows};
 use crate::follow::{Anchored, BalloonFollow};
 use crate::resolver::{Anchor, PointPx};
 use log_capture_kit::ExpectField;
@@ -55,17 +56,12 @@ fn scope_state(world: &World, gw: &GhostWindows, scope: usize) -> ScopeState {
 fn despawn_char_window_removes_scope_entry() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     let char0 = gw.char_window(0).unwrap();
 
     world.despawn(char0);
 
-    let reg = world.resource::<GhostWindows>();
+    let reg = world.first_seat_windows();
     assert_eq!(reg.scopes().collect::<Vec<_>>(), vec![1]);
     assert_eq!(reg.char_window(0), None);
     // scope 粒度＝対の相方も同時に引き当て不能になる
@@ -77,17 +73,12 @@ fn despawn_char_window_removes_scope_entry() {
 fn despawn_balloon_window_removes_same_scope_entry() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     let balloon1 = gw.balloon_window(1).unwrap();
 
     world.despawn(balloon1);
 
-    let reg = world.resource::<GhostWindows>();
+    let reg = world.first_seat_windows();
     assert_eq!(reg.scopes().collect::<Vec<_>>(), vec![0]);
     assert_eq!(reg.char_window(1), None);
     assert_eq!(reg.balloon_window(1), None);
@@ -100,15 +91,10 @@ fn despawn_balloon_window_removes_same_scope_entry() {
 fn remove_entry_of_unregistered_entity_is_noop() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     let stranger = world.spawn_empty().id();
 
-    let mut reg = world.resource_mut::<GhostWindows>();
+    let mut reg = world.first_seat_windows_mut();
     // 非ゴースト entity
     assert_eq!(reg.remove_entry_of(stranger), None);
     assert_eq!(reg.scopes().collect::<Vec<_>>(), vec![0, 1]);
@@ -150,12 +136,7 @@ fn remove_entry_of_unregistered_entity_is_noop() {
 fn surviving_scope_state_unchanged_by_cleanup() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let before0 = scope_state(&world, &gw, 0);
     let before1 = scope_state(&world, &gw, 1);
@@ -177,7 +158,7 @@ fn surviving_scope_state_unchanged_by_cleanup() {
     assert_eq!(scope_state(&world, &gw, 1), before1);
 
     // 除去は scope 粒度で止まる（生存 scope の引き当ては健在）。
-    let reg = world.resource::<GhostWindows>();
+    let reg = world.first_seat_windows();
     assert_eq!(reg.scopes().collect::<Vec<_>>(), vec![1]);
     assert_eq!(reg.char_window(1), gw.char_window(1));
     assert_eq!(reg.balloon_window(1), gw.balloon_window(1));
@@ -196,7 +177,7 @@ fn despawn_without_registry_resource_is_noop() {
 
     world.despawn(e); // panic しなければ合格
 
-    assert!(world.get_resource::<GhostWindows>().is_none());
+    assert!(world.get_first_seat_windows().is_none());
 }
 
 /// 掃除は Resource のみを触る＝**生存 entity の component へ一切書かない**
@@ -207,12 +188,7 @@ fn cleanup_logs_are_debug_only_and_name_the_scope() {
     let (_, events) = log_capture_kit::capture(|| {
         let mut world = World::new();
         let placements = two_scope_placements();
-        let gw = spawn_ghost_windows(
-            &mut world,
-            crate::seat::GhostSeatId::FIRST,
-            &placements,
-            &titles(),
-        );
+        let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
         let char0 = gw.char_window(0).unwrap();
         let balloon0 = gw.balloon_window(0).unwrap();
         world.despawn(char0);

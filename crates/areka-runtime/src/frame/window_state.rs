@@ -24,7 +24,8 @@ use wintf::ecs::window::{BandOp, StayOnTop, WindowBandQueue};
 
 use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::only_seat;
+use areka_placement::seat_windows::seat_windows;
 
 /// ゴーストごとの常に手前の状態（`RuntimeWiring` の欄・既定＝受信端なし・オフ）。
 ///
@@ -69,7 +70,7 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, world: &mut World) {
         return;
     };
     // 窓の正本が無い間はチャネルが保留を兼ねる（取り出さない）。
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+    let Some(windows) = only_seat(world).and_then(|seat| seat_windows(world, seat)) else {
         return;
     };
     let directives: Vec<WindowStateDirective> = rx.try_iter().collect();

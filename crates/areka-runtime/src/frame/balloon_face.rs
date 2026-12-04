@@ -15,6 +15,7 @@ use tracing::{debug, error};
 
 use super::{RuntimeWiring, balloon_target};
 use areka_placement::face_windowposition::apply_face_windowposition;
+use areka_placement::seat::only_seat;
 
 /// 書き手を呼んだ契機（記録の欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,11 +60,14 @@ pub(super) fn select_balloon_face(
         }
     }
     let model = definition.model;
-    apply_face_windowposition(
-        world,
-        scope as usize,
-        (model.windowposition(), model.windowposition_raw().clone()),
-    );
+    if let Some(seat) = only_seat(world) {
+        apply_face_windowposition(
+            world,
+            seat,
+            scope as usize,
+            (model.windowposition(), model.windowposition_raw().clone()),
+        );
+    }
     wiring.balloon_models.insert(scope, model);
     debug!(
         scope,

@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use areka_ghost::GhostRuntime;
 use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
+use areka_placement::seat::GhostSeatId;
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
@@ -22,6 +23,7 @@ use areka_runtime::frame::RuntimeWiring;
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。
 pub(crate) fn rewire_runtime_consumers(
     world: &mut World,
+    seat: Option<GhostSeatId>,
     runtime: &GhostRuntime,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
@@ -40,7 +42,7 @@ pub(crate) fn rewire_runtime_consumers(
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。
     areka_input::choice_drain::wire_choice_drain(world, runtime.dispatcher().clone());
     // 窓の矩形の読み手を新しい実行系へ登録する。
-    super::ghost_session_scope_rect::wire(world, runtime);
+    super::ghost_session_scope_rect::wire(world, seat, runtime);
     // 倍率と DPI の読み手を毎フレームの配線の表で登録する。
     let table = world
         .get_non_send::<RuntimeWiring>()
@@ -141,7 +143,7 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
         return RuntimeRebuild::BootFailed;
     };
     drop(sources);
-    rewire_runtime_consumers(world, &runtime, &ghost, &balloon);
+    rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.attach_runtime(runtime);

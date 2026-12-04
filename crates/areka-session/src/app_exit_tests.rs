@@ -1,6 +1,7 @@
 //! `app_exit` の決定論テスト。
 
 use super::*;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 /// 全窓破棄の標的は `With<GhostWindowMarker>`: ゴースト窓だけを despawn し、
 /// 無印の窓（`Window` だけを持つ entity）と無関係 entity は残す。
@@ -470,18 +471,16 @@ fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
 #[test]
 fn close_windows_for_restart_removes_ghost_windows_resource() {
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
     assert!(
-        world.contains_resource::<GhostWindows>(),
+        world.has_first_seat_windows(),
         "前提: 閉じる前は窓の束が在る"
     );
 
@@ -495,7 +494,7 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
         (
             closed,
             windows_left,
-            world.contains_resource::<GhostWindows>(),
+            world.has_first_seat_windows(),
             world.non_send::<AppExit>().is_requested(),
         ),
         (2, 0, false, false),
@@ -509,14 +508,13 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
 fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
     use areka_placement::follow::{CharDragSession, begin_char_drag};
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::spawn_ghost_windows;
+
     use areka_placement::sticky_group_ledger::{StickyGroupLedger, seed_sticky_descript};
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    let windows = spawn_ghost_windows(
+    let windows = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );

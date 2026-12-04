@@ -20,7 +20,7 @@ use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::{DescriptSource, GhostTitles};
-use areka_placement::spawn::{GhostWindowMarker, GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::{GhostWindowMarker, GhostWindows};
 use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
@@ -57,9 +57,8 @@ fn placement() -> ScopePlacement {
 }
 
 fn spawn_one_scope(world: &mut World) -> GhostWindows {
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &[placement()],
         &GhostTitles::from_scope_titles([(0, "s".to_string())]),
     )

@@ -16,6 +16,8 @@ use crate::reseed::{
 };
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
+use crate::seat::GhostSeatId;
+use crate::seat_windows::seat_windows;
 use crate::spawn::GhostWindows;
 
 /// 台本のずらしの 1 軸。
@@ -207,8 +209,8 @@ pub(crate) enum ScriptShare {
 }
 
 /// そのスコープの台本の値の分を、今の窓の大きさと DPI で解く。
-pub(crate) fn script_share(world: &World, scope: usize) -> ScriptShare {
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+pub(crate) fn script_share(world: &World, seat: GhostSeatId, scope: usize) -> ScriptShare {
+    let Some(windows) = seat_windows(world, seat) else {
         return ScriptShare::Unresolved("no_ghost_windows");
     };
     let Some(char_window) = windows.char_window(scope) else {
@@ -252,11 +254,12 @@ pub(crate) fn script_share(world: &World, scope: usize) -> ScriptShare {
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_offset(
     world: &mut World,
+    seat: GhostSeatId,
     scope: u32,
     offset: ScriptOffset,
     landed: bool,
 ) -> bool {
-    apply_script_balloon(world, scope, Command::Offset(offset), landed)
+    apply_script_balloon(world, seat, scope, Command::Offset(offset), landed)
 }
 
 /// 向きの命令を `scope` に当て、出ているバルーンを新しい標準の位置（利用者が動かしていればそのずらしを保った位置）へ据え直す。値を持ったら真。
@@ -264,11 +267,12 @@ pub fn apply_script_balloon_offset(
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_align(
     world: &mut World,
+    seat: GhostSeatId,
     scope: u32,
     align: ScriptAlign,
     landed: bool,
 ) -> bool {
-    apply_script_balloon(world, scope, Command::Align(align), landed)
+    apply_script_balloon(world, seat, scope, Command::Align(align), landed)
 }
 
 enum Command {
@@ -292,7 +296,13 @@ fn axis_parts(axis: OffsetAxis) -> (&'static str, i32) {
     }
 }
 
-fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed: bool) -> bool {
+fn apply_script_balloon(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    command: Command,
+    landed: bool,
+) -> bool {
     let name = command.name();
     let skipped = |reason: &str| {
         warn!(
@@ -304,7 +314,7 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
         );
         false
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let index = scope as usize;
@@ -477,8 +487,12 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
 /// 着地前の印のあるスコープのうち `landed` が真と答えたものの印を外し、着地した大きさで解き直す。
 ///
 /// 利用者が動かしていれば、仮の大きさの標準からの差を追従の値に足してそのずらしを残す。
-pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool) {
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+pub fn resettle_script_balloons(
+    world: &mut World,
+    seat: GhostSeatId,
+    landed: &dyn Fn(u32) -> bool,
+) {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return;
     };
     for scope in windows.scopes() {
@@ -523,14 +537,20 @@ pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool)
 /// バルーン窓の寸が `before` から `after` へ変わった直後に呼び、台本の値のあるスコープだけ寸の前後の標準の差を追従の値に足して据え直す。
 ///
 /// 台本の値の無いスコープは何もしない。
-pub fn reanchor_after_balloon_resize(world: &mut World, scope: u32, before: SizeI, after: SizeI) {
+pub fn reanchor_after_balloon_resize(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    before: SizeI,
+    after: SizeI,
+) {
     let skipped = |reason: &str| {
         warn!(
             event = "script_balloon_reanchor_skipped",
             scope, reason, "バルーン窓の寸の変化で台本のバルーン位置を据え直せない"
         );
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let index = scope as usize;

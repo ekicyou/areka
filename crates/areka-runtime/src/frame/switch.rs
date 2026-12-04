@@ -47,6 +47,8 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
+use areka_placement::seat::only_seat;
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::replace_sticky_descript;
@@ -369,8 +371,8 @@ fn commit(
         return false;
     };
     // 判定の事実は荷物を分ける前に組む（分けると `EmoWorld` は荷物の置き場へ動く）。
-    let scopes: Vec<u32> = world
-        .get_resource::<GhostWindows>()
+    let scopes: Vec<u32> = only_seat(world)
+        .and_then(|seat| seat_windows(world, seat))
         .into_iter()
         .flat_map(GhostWindows::scopes)
         .filter_map(window_scope)
@@ -594,7 +596,10 @@ fn finish_shell(
         let wp = (model.windowposition(), model.windowposition_raw().clone());
         balloon.windowpositions.insert(scope as usize, wp);
     }
-    match world.get_resource::<GhostWindows>().cloned() {
+    match only_seat(world)
+        .and_then(|seat| seat_windows(world, seat))
+        .cloned()
+    {
         Some(windows) => {
             apply_shell_descript(world, &windows, source, &balloon, restored);
             // 動かせない指定は descript の段だけを新しいシェルの値へ取り替える（台本の lock は保つ）。

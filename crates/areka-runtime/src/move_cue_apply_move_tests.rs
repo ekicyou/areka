@@ -10,7 +10,7 @@ use areka_placement::follow::{Anchored, BalloonFollow, MonitorSnapshot};
 use areka_placement::persist::PersistWiring;
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_placement::test_support::give_fake_handles;
 use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
@@ -70,9 +70,8 @@ pub(super) fn move_world() -> (World, GhostWindows) {
         ),
     ];
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
     );
@@ -137,7 +136,12 @@ fn apply_non_scope_base_moves() {
     assert_eq!(directive.base, MoveBase::Screen);
 
     assert!(
-        apply_move_directive(&mut world, &directive, ScaleRatio::ONE),
+        apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &directive,
+            ScaleRatio::ONE
+        ),
         "非スコープの基準でも動く"
     );
     assert_eq!(pos_of(&world, target), Point { x: 457, y: 606 });
@@ -191,7 +195,12 @@ fn pipeline_sink_to_apply_moves_keeps_balloon_and_anchored() {
         "sink が cue.actor（\\1）から scope=1 を導出する（pipeline 前段）"
     );
     assert!(
-        apply_move_directive(&mut world, &directive, ScaleRatio::ONE),
+        apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &directive,
+            ScaleRatio::ONE
+        ),
         "対象・基準窓が揃うので pipeline 越しの適用は成功する"
     );
 
@@ -236,9 +245,8 @@ fn pipeline_target_absent_returns_false_no_mutation() {
     // GhostWindows に scope0（基準）のみ。fixture の対象 scope1 は不在。
     let placements = vec![placement(0, S0.0, S0.1, Anchor::Bottom, true)];
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string())]),
     );
@@ -257,7 +265,12 @@ fn pipeline_target_absent_returns_false_no_mutation() {
     );
 
     assert!(
-        !apply_move_directive(&mut world, &directive, ScaleRatio::ONE),
+        !apply_move_directive(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &directive,
+            ScaleRatio::ONE
+        ),
         "対象 scope1 不在は pipeline 越しでも warn＋false"
     );
     assert_eq!(

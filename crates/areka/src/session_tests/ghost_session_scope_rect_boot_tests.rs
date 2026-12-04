@@ -10,7 +10,6 @@ use areka_mcp::tools::{ToolRequest, outcome};
 
 use super::ghost_session_switch_tests::{A_TO_B, ask, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::test_support::fake_handle;
 use areka_session::ghost_session::ghost_session_scope_rect::test_support::LEFT_SCREEN;
 use areka_session::ghost_session::ghost_session_scope_rect::test_support::placement;
@@ -39,9 +38,8 @@ fn install_fake_os(rig: &mut SwitchRig) {
 
 /// スコープ 0 の窓の一式を窓なしで組み、キャラクター 0x10・バルーン 0x20 の印を付ける。
 fn install_windows(rig: &mut SwitchRig) {
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         &mut rig.world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &[placement()],
         &GhostTitles::from_scope_titles([(0, "s".to_string())]),
     );

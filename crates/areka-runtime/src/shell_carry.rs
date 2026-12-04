@@ -32,7 +32,8 @@ use super::frame::{RuntimeWiring, resolve_frame_now};
 use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
 use areka_placement::descript_window_keys::{fallback_candidates, first_existing};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 
 /// 控えたシェルの状態（スコープ → 表示中の面・最後に表示したときの着せ替えの集合）。
 /// 非表示・未表示のスコープは面が載らない。一度も表示していないスコープは着せ替えも載らない。
@@ -222,13 +223,17 @@ pub fn snapshot(
 /// 窓口自身の ghost の読み直しのときだけ、降ろす前に表示中の面と着せ替えを控える（それ以外は
 /// `None`＝今までどおり）。結線か窓の一覧が無ければ空の控え（`warn!` を 1 件）。
 /// 門の答え `carries`（`reload::carries_shell_state`）は呼び手が渡す。
-pub fn capture_for_reload(world: &World, carries: bool) -> Option<ShellCarry> {
+pub fn capture_for_reload(
+    world: &World,
+    seat: Option<GhostSeatId>,
+    carries: bool,
+) -> Option<ShellCarry> {
     if !carries {
         return None;
     }
     let (Some(wiring), Some(windows)) = (
         world.get_non_send::<RuntimeWiring>(),
-        world.get_resource::<GhostWindows>(),
+        seat.and_then(|seat| seat_windows(world, seat)),
     ) else {
         warn!(
             event = "reload_shell_carry_unavailable",

@@ -30,7 +30,8 @@ use areka_placement::script_alignment::apply_script_alignment;
 use areka_placement::script_balloon::{
     apply_script_balloon_align, apply_script_balloon_offset, resettle_script_balloons,
 };
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, only_seat};
+use areka_placement::seat_windows::{seat_windows, seat_windows_mut};
 use areka_placement::sticky_group_ledger::{
     StickyGroupLedger, apply_reset_sticky, apply_set_sticky,
 };
@@ -159,7 +160,10 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
     shown: &S,
     world: &mut World,
 ) {
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+    let Some(seat) = only_seat(world) else {
+        return;
+    };
+    let Some(windows) = seat_windows(world, seat) else {
         return;
     };
     // 表示しても窓の大きさが実表示寸へ着地していない（窓寸の照合が見送られた）スコープは「まだ」と答える。
@@ -213,18 +217,18 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
         &landed,
         world.get_resource::<StickyGroupLedger>(),
     );
-    resettle_script_balloons(world, &|scope| landed.shown_ratio(scope).is_some());
+    resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {
         let directive = match cue {
             PositionCue::Move(directive) => directive,
             // 並べ直しは拡大率の値を読まない（今の窓の大きさがすでに今の拡大率で描いた大きさ）。
             PositionCue::ResetWindowPos => {
-                reset_window_positions(world);
+                reset_window_positions(world, seat);
                 continue;
             }
             // 吸着・組・バルーン位置初期化。台本の並び（組を作ってから `\![move]`）はこの 1 本の線の順で保たれる。
             PositionCue::SetAlignment { scope, word } => {
-                apply_script_alignment(world, scope, &word);
+                apply_script_alignment(world, seat, scope, &word);
                 continue;
             }
             PositionCue::SetSticky { tokens } => {
@@ -236,7 +240,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
                 continue;
             }
             PositionCue::ResetBalloonPos => {
-                reset_balloon_positions(world, BalloonResetTrigger::Script);
+                reset_balloon_positions(world, seat, BalloonResetTrigger::Script);
                 continue;
             }
             // 台本の lock・unlock。記録は関数の中。
@@ -246,12 +250,12 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
             }
             PositionCue::SetBalloonOffset { scope, offset } => {
                 let landed = landed.shown_ratio(scope).is_some();
-                apply_script_balloon_offset(world, scope, offset, landed);
+                apply_script_balloon_offset(world, seat, scope, offset, landed);
                 continue;
             }
             PositionCue::SetBalloonAlign { scope, align } => {
                 let landed = landed.shown_ratio(scope).is_some();
-                apply_script_balloon_align(world, scope, align, landed);
+                apply_script_balloon_align(world, seat, scope, align, landed);
                 continue;
             }
         };
@@ -266,7 +270,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
         let k = shown
             .shown_ratio(directive.scope)
             .unwrap_or(ScaleRatio::ONE);
-        apply_move_directive(world, &directive, k);
+        apply_move_directive(world, seat, &directive, k);
     }
 }
 
@@ -282,8 +286,12 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
 ///
 /// **balloon 窓には一切触れない**（scope→`char_window` 写像のみ）。判定・反映は
 /// World 操作に閉じ GPU を要しない（GPU 結合は薄い [`resnap_shell_targets`] が担う）。
-pub(super) fn resnap_from_sizes(world: &mut World, sizes: impl Iterator<Item = (usize, SizePx)>) {
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+pub(super) fn resnap_from_sizes(
+    world: &mut World,
+    seat: GhostSeatId,
+    sizes: impl Iterator<Item = (usize, SizePx)>,
+) {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         return;
     };
     // scope→char_window を先に解決して collect し、world の不変借用を後段の &mut ループへ跨がせない
@@ -365,8 +373,11 @@ impl PhysicalSizeSource for EmoPresenter {
 /// （終了処理の正常系ゆえ警告以上を出さない）。寸の問い合わせより手前に置くのは、
 /// 破棄済み窓のために表示側へ問い合わせる意味が無いためである。
 pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(source: &S, world: &mut World) {
-    // scope 識別は GhostWindows 経由。未挿入は shell 寸を引く対象が無い＝no-op。
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+    // scope 識別は席の窓の正本経由。無ければ shell 寸を引く対象が無い＝no-op。
+    let Some(seat) = only_seat(world) else {
+        return;
+    };
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         return;
     };
     // presenter 借用を解いてから resnap_from_sizes（&mut World）を呼ぶため、先に collect する。
@@ -423,7 +434,7 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(source: &S, world: &mu
         }
         sizes.push((scope, SizePx { w, h }));
     }
-    resnap_from_sizes(world, sizes.into_iter());
+    resnap_from_sizes(world, seat, sizes.into_iter());
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +491,10 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     if world.get_resource::<ChainFinalized>().is_some() {
         return;
     }
-    let (states, targets) = match collect_chain_states(source, world) {
+    let Some(seat) = only_seat(world) else {
+        return;
+    };
+    let (states, targets) = match collect_chain_states(source, world, seat) {
         Ok(scan) => scan,
         Err(reason) => {
             match reason {
@@ -522,7 +536,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         mut slots,
         states,
         targets,
-    } = boot_chain(world, &states, &targets);
+    } = boot_chain(world, seat, &states, &targets);
 
     mark_non_positive_widths(&mut slots);
     // 解いた鎖を基準の窓のモニタの作業領域の中に置く。
@@ -591,7 +605,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     // 今の Y と既定の Y が等しく結果は変わらない。今の Y を載せる形にすると、既定と違う Y が既定へ
     // 入り得て、並べ終えた時点の保存の「動かされていない」の判定を化かす。
     if !moves.is_empty()
-        && let Some(mut ghost_windows) = world.get_resource_mut::<GhostWindows>()
+        && let Some(mut ghost_windows) = seat_windows_mut(world, seat)
     {
         for m in &moves {
             // 既定の位置が無いのは記憶から戻した窓を覚えた印で隣り合わせた組。既定の位置を
@@ -617,7 +631,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     // 記憶に位置が無い窓の位置をここで書く。
     // 印の内側に置くので同じ窓の一式で 1 度だけ通り、並べ終える前に終わった回は書かない。
     // 動かすスコープが 0 件の回でも呼ぶ。確定の側の呼び手はここ。並べ直し（`reset_pos.rs`）も呼ぶ。
-    persist_unremembered_char_positions(world);
+    persist_unremembered_char_positions(world, seat);
     debug!(
         scopes,
         moved = moves.len(),
@@ -659,7 +673,12 @@ mod test_open {
         source: &S,
         world: &mut World,
     ) {
-        chain_realign::realign_chain_once_with(world, |world| collect_chain_states(source, world));
+        let Some(seat) = only_seat(world) else {
+            return;
+        };
+        chain_realign::realign_chain_once_with(world, seat, |world| {
+            collect_chain_states(source, world, seat)
+        });
     }
 }
 
@@ -673,8 +692,9 @@ type ChainScan = (Vec<ScopeChainState>, Vec<(usize, Entity, PointPx)>);
 fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
     source: &S,
     world: &World,
+    seat: GhostSeatId,
 ) -> Result<ChainScan, ChainDeferReason> {
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         return Err(ChainDeferReason::NoGhostWindows);
     };
 

@@ -68,7 +68,6 @@ use wintf::ecs::{DPI, Point, WindowPos};
 use wintf::executor::JoinHandle;
 
 use areka_placement::spawn::test_support::{titles, two_scope_placements};
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
 use areka_placement::test_support::give_fake_handles;
 
 use areka_runtime::adapter::PresentBridge;
@@ -297,9 +296,8 @@ impl SpineHarness {
     ) -> SpineHarness {
         // ── headless GPU World（実 GPU）＋合成 GhostWindows（scope [0,1]） ──
         let (gpu, mut world) = make_world_with_gpu();
-        spawn_ghost_windows(
+        areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &two_scope_placements(),
             &titles(),
         );

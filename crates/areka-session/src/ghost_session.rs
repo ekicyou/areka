@@ -255,9 +255,9 @@ pub fn prepare_ghost_windows(
         // 記憶から戻したスコープは既定配置ではない。台帳の既定位置を外し覚えた印を据える——起動の
         // 並べ直しは今の位置でなく印で決める（left/right は今の幅で隣り合わせ、none・印なし・組の窓・
         // 台本の印は動かさない）。既定位置を残すと利用者のドラッグ位置が隣接位置へ引き戻される。spawn が
-        // Resource として挿した実体を直接標す（戻り値の clone を触っても Resource へは効かない）。
+        // 席の entity に付けた実体を直接標す（戻り値の clone を触っても正本へは効かない）。
         if !restored_scopes.is_empty()
-            && let Some(mut gw) = world.get_resource_mut::<areka_placement::spawn::GhostWindows>()
+            && let Some(mut gw) = areka_placement::seat_windows::seat_windows_mut(world, seat)
         {
             for (&scope, &mark) in &restored_scopes {
                 gw.clear_default_char_pos(scope);
@@ -576,7 +576,13 @@ fn boot_wired(
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
     if let Some(runtime) = outcome.ghost.as_ref() {
-        ghost_session_runtime::rewire_runtime_consumers(world, runtime, ghost, balloon);
+        ghost_session_runtime::rewire_runtime_consumers(
+            world,
+            only_seat(world),
+            runtime,
+            ghost,
+            balloon,
+        );
     }
     // バルーン選択肢対話配線を World へ結線する: mpsc チャネル生成＋`BalloonWiring`／`BalloonHover`／
     // `ChoiceSelectionInbox`／`ShellBoxHover`（NonSend）挿入。離脱の系の登録は [`register_systems`]、

@@ -160,21 +160,7 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     session
 }
 
-/// ただ 1 つの席。席の識別子をまだ引数で受けられない読み手のための仮の口で、席が 1 つでなければ `None`。
-pub fn only_seat(world: &World) -> Option<GhostSeatId> {
-    let index = world.get_resource::<GhostSeatIndex>()?;
-    let mut seats = index.in_boot_order();
-    let seat = seats.next()?;
-    if seats.next().is_some() {
-        tracing::warn!(
-            event = "only_seat_ambiguous",
-            seats = index.len(),
-            "席が 2 つ以上あるので、ただ 1 つの席を引けない"
-        );
-        return None;
-    }
-    Some(seat)
-}
+pub use areka_placement::seat::only_seat;
 
 /// 席の表の消し方を登録する（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {

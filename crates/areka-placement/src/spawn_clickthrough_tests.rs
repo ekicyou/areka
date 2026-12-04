@@ -1,7 +1,6 @@
 use bevy_ecs::prelude::*;
 use wintf::ecs::Window;
 
-use super::spawn_ghost_windows;
 use super::test_support::{titles, two_scope_placements};
 use crate::test_support::fake_handle;
 
@@ -51,12 +50,7 @@ fn register_schedule() -> Schedule {
 fn register_system_registers_ghost_windows_on_added_window_handle_once() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     world.insert_non_send(FakeRegistrar::default());
     let mut schedule = register_schedule();
 
@@ -104,9 +98,8 @@ fn register_system_ignores_non_ghost_windows() {
 #[test]
 fn missing_registrar_warns_once_for_a_new_window() {
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = crate::test_support::spawn_first_seat_windows(
         &mut world,
-        crate::seat::GhostSeatId::FIRST,
         &two_scope_placements(),
         &titles(),
     );

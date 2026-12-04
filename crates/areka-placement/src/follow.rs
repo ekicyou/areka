@@ -40,6 +40,8 @@ mod other_chars;
 mod sticky_follow;
 mod visibility;
 mod window_move;
+mod window_move_balloon_limit;
+mod window_move_default_pos;
 mod work_area;
 // キャラ窓を作業領域へ寄せる判定と記録。
 mod work_area_clamp;
@@ -56,7 +58,7 @@ use super::persist::{
     balloon_offset_entries, char_pos_entries, char_pos_to_origin_x, persist_entries,
 };
 use super::resolver::{Anchor, PointPx, RectPx, SizePx, keyword_balloon_pos};
-use super::spawn::{BalloonKeywordBase, BalloonWindowMarker, CharWindowMarker, GhostWindows};
+use super::spawn::{BalloonKeywordBase, BalloonWindowMarker, CharWindowMarker};
 // runtime 関門（`window_move::enqueue_window_set_pos`）と解放時補正
 // （`balloon_drag::on_balloon_drag_end`）が読む limit 値の再束縛。
 // `spawn::BalloonLimit` は既に公開ゆえここは私有再束縛に留め、公開面は増やさない

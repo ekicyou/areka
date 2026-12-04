@@ -225,7 +225,7 @@ fn a_pair_adjacent_on_the_right_stays_on_the_right() {
 #[test]
 fn a_three_body_chain_uses_the_previous_result_as_the_next_base() {
     let (mut world, gw) = chain3_world();
-    let before = snapshot_char_rects(&world);
+    let before = snapshot_char_rects(&world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(
         before.len(),
         3,
@@ -233,7 +233,11 @@ fn a_three_body_chain_uses_the_previous_result_as_the_next_base() {
     );
 
     halve_keeping_bottom_center(&mut world, &gw);
-    arm_chain_realign(&mut world, before);
+    arm_chain_realign(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        before,
+    );
     assert_eq!(
         (0..3)
             .map(|s| chain3_pos(&world, &gw, s).0)
@@ -243,7 +247,11 @@ fn a_three_body_chain_uses_the_previous_result_as_the_next_base() {
     );
     let ys_before: Vec<i32> = (0..3).map(|s| chain3_pos(&world, &gw, s).1).collect();
 
-    realign_chain_once_with(&mut world, |world| Ok(chain3_scan(world)));
+    realign_chain_once_with(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        |world| Ok(chain3_scan(world)),
+    );
 
     assert_eq!(
         (0..3)
@@ -279,9 +287,13 @@ fn a_realigned_window_outside_the_work_area_flips_to_the_other_side() {
             bottom: CHAIN3_BOTTOM,
         }],
     });
-    let before = snapshot_char_rects(&world);
+    let before = snapshot_char_rects(&world, areka_placement::seat::GhostSeatId::FIRST);
     halve_keeping_bottom_center(&mut world, &gw);
-    arm_chain_realign(&mut world, before);
+    arm_chain_realign(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        before,
+    );
     assert_eq!(
         chain3_pos(&world, &gw, 1).0,
         775,
@@ -289,7 +301,13 @@ fn a_realigned_window_outside_the_work_area_flips_to_the_other_side() {
     );
     let ys_before: Vec<i32> = (0..3).map(|s| chain3_pos(&world, &gw, s).1).collect();
 
-    let logs = capture_logs(|| realign_chain_once_with(&mut world, |world| Ok(chain3_scan(world))));
+    let logs = capture_logs(|| {
+        realign_chain_once_with(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            |world| Ok(chain3_scan(world)),
+        )
+    });
 
     assert_eq!(chain3_pos(&world, &gw, 0).0, 1100, "本体が動いた");
     assert_eq!(

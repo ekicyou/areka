@@ -49,7 +49,7 @@ pub fn switch_to(world: &mut World, handoff: ChangeHandoff) {
         return;
     }
     let carries = crate::reload::carries_shell_state(world);
-    let carry = areka_runtime::shell_carry::capture_for_reload(world, carries);
+    let carry = areka_runtime::shell_carry::capture_for_reload(world, only_seat(world), carries);
     let reason = if carries {
         DiscardReason::Reload
     } else {

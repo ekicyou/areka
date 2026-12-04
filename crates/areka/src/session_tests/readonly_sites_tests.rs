@@ -285,7 +285,11 @@ fn every_write_kind_is_withheld_under_the_guard() {
 
     insert_persist_wiring(world, publisher.clone());
     let desk = reached_desk(world, Some(&publisher), |w| {
-        persist_entries(w, char_pos_entries(0, PointPx { x: 10, y: 20 }));
+        persist_entries(
+            w,
+            areka_placement::seat::GhostSeatId::FIRST,
+            char_pos_entries(0, PointPx { x: 10, y: 20 }),
+        );
     });
     let window_x = PersistKey::WindowPos {
         scope: 0,

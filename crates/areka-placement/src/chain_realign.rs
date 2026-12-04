@@ -88,7 +88,8 @@ use super::follow::{
     ClampScene, move_window_with_route, place_chain_in_work_area, rejudge_all_balloons,
 };
 use super::resolver::PointPx;
-use super::spawn::GhostWindows;
+use super::seat::GhostSeatId;
+use super::seat_windows::seat_windows;
 use super::sticky_group_ledger::StickyGroupLedger;
 use super::transition_diag::{
     self, CHAIN_STAGE_ARMED, CHAIN_STAGE_DEFERRED, CHAIN_STAGE_REALIGNED,
@@ -127,8 +128,8 @@ impl ChainRealignPending {
 /// 入れない（解決のときはその窓に触れる組を動かさず、印を書くときはその組の印を書かず、どちらも
 /// 理由を `warn!` で記録する）。
 /// バルーン窓は詰め直しの組の要素ではないので見ない。台帳が無ければ空を返す。
-pub fn snapshot_char_rects(world: &World) -> Vec<(usize, ChainRect)> {
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+pub fn snapshot_char_rects(world: &World, seat: GhostSeatId) -> Vec<(usize, ChainRect)> {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         return Vec::new();
     };
     ghost_windows
@@ -175,7 +176,7 @@ pub type ChainRealignScan = (Vec<ScopeChainState>, Vec<(usize, Entity, PointPx)>
 /// - 既に武装済み: 遷移 1 回につき 1 往復ゆえ、控え `before`・台本の記録は
 ///   **最初の**武装を保つ。同一フレームで複数のキャラ窓が寸変化を起こしても、解決の前に
 ///   2 度目の変化が来ても武装は 1 回である。
-pub fn arm_chain_realign(world: &mut World, before: Vec<(usize, ChainRect)>) {
+pub fn arm_chain_realign(world: &mut World, seat: GhostSeatId, before: Vec<(usize, ChainRect)>) {
     if world.get_resource::<ChainFinalized>().is_none() {
         return;
     }
@@ -195,7 +196,7 @@ pub fn arm_chain_realign(world: &mut World, before: Vec<(usize, ChainRect)>) {
         "chain_realign: 拡大率の遷移で寸が変わったため連鎖の解き直しを武装（要件 6.1）"
     );
     if transition_diag::is_enabled() {
-        let scopes = scope_count(world);
+        let scopes = scope_count(world, seat);
         transition_diag::log_chain(world, CHAIN_STAGE_ARMED, scopes, 0, None);
     }
 }
@@ -231,7 +232,7 @@ pub fn note_script_moved(world: &mut World, char_window: Entity) {
 /// 窓寸が実表示寸に追いつかないのは*結果*でしかない。順序を逆にすると、待ちが原因の見送りが
 /// すべて `resnap-not-landed` として記録され、本当の理由（拡大率と表が未整合）が消える。
 /// 判定そのものは 2 と 3 の論理積ゆえ、順序を変えても解決の可否は 1 bit も変わらない。
-pub fn realign_chain_once_with<F>(world: &mut World, collect: F)
+pub fn realign_chain_once_with<F>(world: &mut World, seat: GhostSeatId, collect: F)
 where
     F: FnOnce(&World) -> Result<ChainRealignScan, ChainDeferReason>,
 {
@@ -239,14 +240,14 @@ where
     if world.get_resource::<ChainRealignPending>().is_none() {
         return;
     }
-    if let Some(scope) = held_ghost_window_scope(world) {
-        defer_chain_realign(world, ChainDeferReason::DpiSyncHeld { scope });
+    if let Some(scope) = held_ghost_window_scope(world, seat) {
+        defer_chain_realign(world, seat, ChainDeferReason::DpiSyncHeld { scope });
         return;
     }
     let (states, targets) = match collect(world) {
         Ok(scan) => scan,
         Err(reason) => {
-            defer_chain_realign(world, reason);
+            defer_chain_realign(world, seat, reason);
             return;
         }
     };
@@ -416,7 +417,7 @@ where
         move_window_with_route(world, entity, x, y, PlacementRoute::ChainRealign);
     }
     // 先に書いたスコープのバルーンは後から書いた窓を知らずに判定したので、全窓を書き終えた今の位置で判定し直す。
-    rejudge_all_balloons(world);
+    rejudge_all_balloons(world, seat);
 
     debug!(
         scopes,
@@ -439,11 +440,11 @@ fn gap_of(adjacency: Adjacency) -> i32 {
 
 /// 整合待ちの札を持つゴースト窓のスコープ（無ければ `None`）。
 ///
-/// 対象は台帳（[`GhostWindows`]）が持つキャラ窓・バルーン窓の**両方**である。バルーンだけが
+/// 対象は台帳（[`GhostWindows`](super::spawn::GhostWindows)）が持つキャラ窓・バルーン窓の**両方**である。バルーンだけが
 /// 待っている状態でも連鎖を解いてはならない——キャラ窓を動かせば随伴でバルーンも動き、
 /// 待ちが解けたフレームにもう一度書き直すことになる（2 段書込）。
-fn held_ghost_window_scope(world: &World) -> Option<usize> {
-    let ghost_windows = world.get_resource::<GhostWindows>()?;
+fn held_ghost_window_scope(world: &World, seat: GhostSeatId) -> Option<usize> {
+    let ghost_windows = seat_windows(world, seat)?;
     ghost_windows.scopes().find(|&scope| {
         [
             ghost_windows.char_window(scope),
@@ -456,19 +457,17 @@ fn held_ghost_window_scope(world: &World) -> Option<usize> {
 }
 
 /// 台帳が持つスコープ数（台帳が無ければ 0）。
-fn scope_count(world: &World) -> usize {
-    world
-        .get_resource::<GhostWindows>()
-        .map_or(0, |ghost_windows| ghost_windows.scopes().count())
+fn scope_count(world: &World, seat: GhostSeatId) -> usize {
+    seat_windows(world, seat).map_or(0, |ghost_windows| ghost_windows.scopes().count())
 }
 
 /// 見送りを 1 フレームぶん記録し、有界の待ちを超えていれば**一度だけ**診断を出す。
 ///
 /// 計数は武装のたびに [`ChainFinalizeStall::reset`] で初期化されるので、2 度目以降の遷移でも
 /// 警告は各回一度ずつ出る（起動時確定の一発フラグを共有しつつ、寿命だけを遷移ごとに切る）。
-fn defer_chain_realign(world: &mut World, reason: ChainDeferReason) {
+fn defer_chain_realign(world: &mut World, seat: GhostSeatId, reason: ChainDeferReason) {
     if transition_diag::is_enabled() {
-        let scopes = scope_count(world);
+        let scopes = scope_count(world, seat);
         transition_diag::log_chain(
             world,
             CHAIN_STAGE_DEFERRED,

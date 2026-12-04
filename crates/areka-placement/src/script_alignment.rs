@@ -7,7 +7,8 @@ use wintf::ecs::WindowPos;
 use super::diag::PlacementRoute;
 use super::follow::{AnchorSource, Anchored, is_char_dragging, resize_window_to, sync_drag_writer};
 use super::resolver::{Anchor, SizePx};
-use super::spawn::GhostWindows;
+use super::seat::GhostSeatId;
+use super::seat_windows::seat_windows;
 
 /// 台本の吸着の語。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +53,12 @@ pub fn parse_alignment_word(args: &[&str]) -> AlignmentWord {
 /// 記憶に書かず、既定の位置も連れて行かない）。バルーンは `resize_window_to`
 /// の中で付いて動く。ドラッグ中の窓は向きだけ変えて当て直さず、ドラッグの終わりに
 /// 今の向きで当て直す（`finish_char_drag`）。
-pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWord) -> bool {
+pub fn apply_script_alignment(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    word: &AlignmentWord,
+) -> bool {
     if *word == AlignmentWord::Missing {
         warn!(
             event = "alignment_skipped",
@@ -62,7 +68,7 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
         );
         return false;
     }
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+    let Some(windows) = seat_windows(world, seat) else {
         warn!(
             event = "alignment_skipped",
             scope,

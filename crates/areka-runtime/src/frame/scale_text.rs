@@ -14,7 +14,8 @@ use wintf::ecs::{FrameTime, WindowPos};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::only_seat;
+use areka_placement::seat_windows::seat_windows;
 
 use crate::target_map::window_scope;
 
@@ -210,7 +211,10 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
 /// 登録は在るが指す entity が despawn 済みは終了処理の正常系なので、`debug!`（[`DESPAWNED_SKIP_TAG`]）でその target を打ち切り、他 scope は継続する。「登録が無い」`warn!` とは別事象。
 pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, world: &mut World) {
     // GhostWindows は小さな Entity 写像（Clone）。target/窓の解決へ world の不変借用を跨がせない。
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(seat) = only_seat(world) else {
+        return;
+    };
+    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
         return;
     };
     for scope in ghost_windows.scopes() {
@@ -271,7 +275,7 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                 && before != after
             {
-                reanchor_after_balloon_resize(world, scope32, before, after);
+                reanchor_after_balloon_resize(world, seat, scope32, before, after);
             }
         }
     }

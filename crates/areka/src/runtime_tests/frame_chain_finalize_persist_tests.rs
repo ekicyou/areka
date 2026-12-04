@@ -146,7 +146,7 @@ fn seed_sentinels(world: &World, scopes: &[u32]) {
                 .map(|axis| (PersistKey::WindowPos { scope, axis }, SENTINEL.to_string()))
         })
         .collect();
-    persist_entries(world, entries);
+    persist_entries(world, areka_placement::seat::GhostSeatId::FIRST, entries);
 }
 
 /// 記憶なしの 2 スコープで並べ直しを回すと、両方の位置が書かれ、相方の値は
@@ -284,6 +284,7 @@ fn partner_moved_only_vertically_by_shiori_before_finalize_is_not_written() {
     assert!(
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(1, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -335,6 +336,7 @@ fn partner_placed_exactly_on_default_by_shiori_before_finalize_is_not_written() 
     assert!(
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(1, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -403,7 +405,11 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
         scope: 0,
         axis: Axis::X,
     };
-    persist_entries(&world, vec![(offset_key, "12".to_string())]);
+    persist_entries(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        vec![(offset_key, "12".to_string())],
+    );
     let before = store.load();
     assert_eq!(before.len(), 1, "前提: 記憶に中身がある: {before:?}");
 

@@ -16,7 +16,8 @@ use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::descript_window_keys::fallback_candidates;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::only_seat;
+use areka_placement::seat_windows::seat_windows;
 
 use super::balloon_face::{FaceCause, select_balloon_face};
 use super::{
@@ -157,7 +158,10 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
     }
 
     // ゲートが欠けるか無効な間は資産を消費せず attached も立てず、次フレーム再試行へ委ねる（hang しない）。
-    let gate_ready = world.get_resource::<GhostWindows>().is_some()
+    let Some(seat) = only_seat(world) else {
+        return;
+    };
+    let gate_ready = seat_windows(world, seat).is_some()
         && world
             .get_resource::<GraphicsCore>()
             .is_some_and(GraphicsCore::is_valid)
@@ -171,8 +175,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
 
     // GhostWindows は Clone（小さな Entity 写像）。apply が `&mut World` を要するため、
     // 窓写像を先に clone して world の不変借用をループへ跨がせない（借用衝突回避）。
-    let ghost_windows = world
-        .get_resource::<GhostWindows>()
+    let ghost_windows = seat_windows(world, seat)
         .expect("ゲートで存在確認済み")
         .clone();
     let window_scopes: Vec<usize> = ghost_windows.scopes().collect();

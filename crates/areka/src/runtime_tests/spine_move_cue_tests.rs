@@ -1,7 +1,8 @@
 use super::{
-    Entity, GhostWindows, Point, Progress, SpineHarness, WindowPos, World, all_shown,
-    give_fake_handles, run_move_drain_with, wait_until_paced,
+    Entity, Point, Progress, SpineHarness, WindowPos, World, all_shown, give_fake_handles,
+    run_move_drain_with, wait_until_paced,
 };
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 // ===========================================================================
 // move cue の決定論 spine e2e（cue→CueSheet→dispatch→broadcast→実 MoveCueSink→
@@ -67,7 +68,7 @@ fn spine_move_cue_drives_window_move_end_to_end() {
     // 未付与の WindowHandle を偽装付与する（move_window_to の反映口 enqueue_window_set_pos の成立条件）。
     let gw = harness
         .world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("spine World には GhostWindows が挿入済み")
         .clone();
     give_fake_handles(&mut harness.world, &gw);

@@ -224,7 +224,11 @@ fn every_write_kind_reaches_the_desk() {
 
     insert_persist_wiring(world, publisher.clone());
     let got = posted(world, &publisher, |w| {
-        persist_entries(w, char_pos_entries(0, PointPx { x: 10, y: 20 }));
+        persist_entries(
+            w,
+            areka_placement::seat::GhostSeatId::FIRST,
+            char_pos_entries(0, PointPx { x: 10, y: 20 }),
+        );
     });
     let window_x = PersistKey::WindowPos {
         scope: 0,

@@ -89,7 +89,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         scope: 0,
         axis: Axis::X,
     };
-    persist_entries(&world, vec![(offset_key, "12".to_string())]);
+    persist_entries(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        vec![(offset_key, "12".to_string())],
+    );
     assert_positions_saved(&store);
     let saved = store.file_text();
     let char0 = gw.char_window(0).unwrap();
@@ -198,7 +202,7 @@ fn offscreen_saved_position_survives_finalize_while_shown_pulled_in() {
         entries.extend(char_pos_entries(1, inside));
         // 印の無い古い記憶は印だけ書き足されるので、印のある記憶にしておく。
         entries.push(adjacency_entry(1, AdjacencyMark::Separate));
-        persist_entries(&seed, entries);
+        persist_entries(&seed, areka_placement::seat::GhostSeatId::FIRST, entries);
     }
     assert_positions_saved(&store);
     let saved = store.file_text();

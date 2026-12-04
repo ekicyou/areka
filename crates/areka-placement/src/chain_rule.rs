@@ -54,7 +54,8 @@ use super::config::{ScopeConfig, build_placement_config};
 use super::follow::Anchored;
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::{Anchor, PointPx};
-use super::spawn::GhostWindows;
+use super::seat::GhostSeatId;
+use super::seat_windows::seat_windows;
 use super::sticky_group_ledger::StickyGroupLedger;
 
 /// 1 スコープの鎖の見方（規則の入力）。
@@ -139,9 +140,9 @@ impl ChainRule {
         Self::sorted(scopes, config.is_some())
     }
 
-    /// 窓の一式（[`GhostWindows`]）の全スコープで組む（無ければ空）。
-    pub(crate) fn of_ghost_windows(world: &World) -> Self {
-        let windows = world.get_resource::<GhostWindows>();
+    /// 席の窓の一式（[`GhostWindows`](super::spawn::GhostWindows)）の全スコープで組む（無ければ空）。
+    pub(crate) fn of_ghost_windows(world: &World, seat: GhostSeatId) -> Self {
+        let windows = seat_windows(world, seat);
         Self::of(
             world,
             windows
@@ -257,6 +258,7 @@ pub struct BootChain {
 /// 残す。材料（[`DefaultPlacementBasis`]）が無ければ `warn!` を 1 行出し、下端・`defaultx` 0 で組む。
 pub fn boot_chain(
     world: &World,
+    seat: GhostSeatId,
     states: &[ScopeChainState],
     targets: &[(usize, Entity, PointPx)],
 ) -> BootChain {
@@ -270,7 +272,7 @@ pub fn boot_chain(
         );
     }
     let ledger = world.get_resource::<StickyGroupLedger>();
-    let ghost_windows = world.get_resource::<GhostWindows>();
+    let ghost_windows = seat_windows(world, seat);
     let mut chain = BootChain::default();
     let mut skipped = false;
     for (s, t) in states.iter().zip(targets) {

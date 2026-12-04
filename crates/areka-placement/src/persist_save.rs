@@ -14,6 +14,8 @@ use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::follow::origin_position;
 use super::super::resolver::{PointPx, SizePx};
+use super::super::seat::GhostSeatId;
+use super::super::seat_windows::seat_windows;
 use super::super::spawn::GhostWindows;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::{
@@ -47,8 +49,8 @@ pub struct PersistWiring {
 /// [`PersistWiring`] 不在（例: fallback boot 経路が挿入しなかった場合）は `debug!` ＋ **no-op**で、
 /// **panic しない**。`world` は共有参照で足りる（NonSend の読取のみ）——
 /// DragEnd フックは `&mut World` を保持するが `&World` へ暗黙 reborrow して渡せる。
-pub fn persist_entries(world: &World, entries: Vec<(PersistKey, String)>) {
-    send_entries(world, entries, &BTreeSet::new(), None);
+pub fn persist_entries(world: &World, seat: GhostSeatId, entries: Vec<(PersistKey, String)>) {
+    send_entries(world, seat, entries, &BTreeSet::new(), None);
 }
 
 /// [`persist_entries`] の本体。寄せた起動で古い記憶の印を外したら、外したスコープのうち `logged`
@@ -56,6 +58,7 @@ pub fn persist_entries(world: &World, entries: Vec<(PersistKey, String)>) {
 /// もう組んだ鎖の見方（`None` なら印を足すときにここで組む）。
 fn send_entries(
     world: &World,
+    seat: GhostSeatId,
     entries: Vec<(PersistKey, String)>,
     logged: &BTreeSet<usize>,
     chain: Option<&ChainRule>,
@@ -68,8 +71,8 @@ fn send_entries(
         return;
     };
     // 位置を書く束には触れる組の隣り合いの印を足す（書く時機は足さない）。
-    let skip = clamped_old_memory(world, &entries);
-    let mut entries = adjacency_marks_with(world, entries, chain);
+    let skip = clamped_old_memory(world, seat, &entries);
+    let mut entries = adjacency_marks_with(world, seat, entries, chain);
     let mut dropped = BTreeSet::new();
     entries.retain(|(key, _)| match key {
         PersistKey::WindowAdjacent { scope } if skip.contains(&(*scope as usize)) => {
@@ -94,11 +97,15 @@ fn send_entries(
 /// [`persist_entries`] はこのスコープの印を束から外す。寄せずに起動した回は空。
 // shortcut: 古い記憶かは起動の時点の台帳で決めるので、この起動でドラッグして印を書いたスコープも、
 // 後で隣の窓を動かしたときは印を書き直さない。困る例が出たら、書いたスコープを台帳から外す。
-fn clamped_old_memory(world: &World, entries: &[(PersistKey, String)]) -> BTreeSet<usize> {
+fn clamped_old_memory(
+    world: &World,
+    seat: GhostSeatId,
+    entries: &[(PersistKey, String)],
+) -> BTreeSet<usize> {
     let clamped = world
         .get_resource::<RestoredPositionsClamped>()
         .is_some_and(|c| c.0);
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>().filter(|_| clamped) else {
+    let Some(ghost_windows) = seat_windows(world, seat).filter(|_| clamped) else {
         return BTreeSet::new();
     };
     ghost_windows
@@ -151,6 +158,7 @@ pub fn forget_entries(world: &World, keys: Vec<PersistKey>) {
 /// 保存で descript の読めない値の `warn!` を重ねない）。
 fn adjacency_marks_with(
     world: &World,
+    seat: GhostSeatId,
     mut entries: Vec<(PersistKey, String)>,
     chain: Option<&ChainRule>,
 ) -> Vec<(PersistKey, String)> {
@@ -168,7 +176,7 @@ fn adjacency_marks_with(
     let chain = match chain {
         Some(chain) => chain,
         None => {
-            built = saved_chain(world);
+            built = saved_chain(world, seat);
             &built
         }
     };
@@ -176,7 +184,7 @@ fn adjacency_marks_with(
         .iter()
         .flat_map(|&k| std::iter::once(k).chain(chain.next(ChainView::Saved, k)))
         .collect();
-    push_adjacency_marks(world, &mut entries, touched, chain);
+    push_adjacency_marks(world, seat, &mut entries, touched, chain);
     entries
 }
 
@@ -184,16 +192,17 @@ fn adjacency_marks_with(
 #[cfg(test)]
 pub(super) fn with_adjacency_marks(
     world: &World,
+    seat: GhostSeatId,
     entries: Vec<(PersistKey, String)>,
 ) -> Vec<(PersistKey, String)> {
-    adjacency_marks_with(world, entries, None)
+    adjacency_marks_with(world, seat, entries, None)
 }
 
 /// 印を決める鎖の見方（[`ChainRule`]。印は [`ChainView::Saved`]＝次の起動でも効く descript の
 /// 揃え方と `defaultx` で決める）。並べ直しの材料が無ければ全スコープを下端・`defaultx` 0 と見て、
 /// その決めを `debug!` 1 行に残す。
-fn saved_chain(world: &World) -> ChainRule {
-    let chain = ChainRule::of_ghost_windows(world);
+fn saved_chain(world: &World, seat: GhostSeatId) -> ChainRule {
+    let chain = ChainRule::of_ghost_windows(world, seat);
     if !chain.has_basis() {
         debug!(
             target: "areka::persist::save",
@@ -208,6 +217,7 @@ fn saved_chain(world: &World) -> ChainRule {
 /// 決め方と飛ばし方は [`adjacency_marks_with`] の説明のとおり。
 fn push_adjacency_marks(
     world: &World,
+    seat: GhostSeatId,
     entries: &mut Vec<(PersistKey, String)>,
     pairs: BTreeSet<usize>,
     chain: &ChainRule,
@@ -216,7 +226,7 @@ fn push_adjacency_marks(
     if pairs.is_empty() {
         return added;
     }
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         debug!(
             target: "areka::persist::save",
             pair_count = pairs.len(),
@@ -225,7 +235,7 @@ fn push_adjacency_marks(
         return added;
     };
     let in_set: BTreeSet<usize> = ghost_windows.scopes().collect();
-    let rects = snapshot_char_rects(world);
+    let rects = snapshot_char_rects(world, seat);
     let rect = |scope: usize| -> Option<ChainRect> {
         rects.iter().find(|(s, _)| *s == scope).map(|(_, r)| *r)
     };
@@ -298,7 +308,7 @@ fn push_adjacency_marks(
 ///
 /// World は変えず（`&World`）、panic しない。戻す側の [`apply_restored_placements`] は
 /// 純関数で World を持たないので、ここへは届かない（寄せ直した位置を書き戻さない構造を保つ）。
-pub fn persist_unremembered_char_positions(world: &World) {
+pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
     if world.get_non_send::<PersistWiring>().is_none() {
         // 結線は成り立ったが実行系が無い回。スコープごとの行は出さない。
         info!(
@@ -307,7 +317,7 @@ pub fn persist_unremembered_char_positions(world: &World) {
         );
         return;
     }
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         // 並べ直しの直後には起きない（防御）。
         debug!(
             target: "areka::persist::save",
@@ -415,9 +425,9 @@ pub fn persist_unremembered_char_positions(world: &World) {
         return;
     }
     // 鎖の見方は 1 回の保存で 1 度だけ組み、送り口の本体へも渡す（読めない値の warn! を重ねない）。
-    let chain = saved_chain(world);
+    let chain = saved_chain(world, seat);
     // 古い記憶には位置を書かず、画面の並びから決めた印だけを同じ束へ足す。
-    for (scope, mark) in push_adjacency_marks(world, &mut entries, unmarked, &chain) {
+    for (scope, mark) in push_adjacency_marks(world, seat, &mut entries, unmarked, &chain) {
         info!(
             target: "areka::persist::save",
             scope,
@@ -426,6 +436,6 @@ pub fn persist_unremembered_char_positions(world: &World) {
         );
     }
     if !entries.is_empty() {
-        send_entries(world, entries, &logged, Some(&chain));
+        send_entries(world, seat, entries, &logged, Some(&chain));
     }
 }

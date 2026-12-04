@@ -12,6 +12,8 @@ use areka_sylphya::{PropPath, PullShape, PullSource, Selector, SylphyaReader};
 use bevy_ecs::prelude::*;
 use wintf::ecs::{FrameFinalize, WindowHandle};
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 
 /// 窓の印（HWND の生の値）。HWND はスレッドをまたいで送れないので値で持つ。
@@ -84,14 +86,16 @@ pub(crate) struct ScopeRectWiring {
 #[derive(Resource, Clone)]
 pub struct ScopeRectReadSeam(pub WindowRectFn);
 
-/// 実行系に読み手を登録し、今の窓の一式から表を組む（`rewire_runtime_consumers` から・同期）。
-pub(crate) fn wire(world: &mut World, runtime: &GhostRuntime) {
-    wire_reader(world, runtime.sylphya_reader());
+/// 実行系に読み手を登録し、席の今の窓の一式から表を組む（`rewire_runtime_consumers` から・同期）。
+///
+/// `seat` が `None` は席を据える前の起動（窓はまだ無く、表は窓ができたときに系が組む）。
+pub(crate) fn wire(world: &mut World, seat: Option<GhostSeatId>, runtime: &GhostRuntime) {
+    wire_reader(world, seat, runtime.sylphya_reader());
 }
 
 /// `wire` の中身（テストは sylphya の読み口を直に渡せる）。
-pub(crate) fn wire_reader(world: &mut World, reader: &SylphyaReader) {
-    let table = match world.get_resource::<GhostWindows>() {
+pub(crate) fn wire_reader(world: &mut World, seat: Option<GhostSeatId>, reader: &SylphyaReader) {
+    let table = match seat.and_then(|seat| seat_windows(world, seat)) {
         Some(windows) => {
             ScopeWindowTable::build(windows, |e| world.get::<WindowHandle>(e).map(window_key))
         }
@@ -115,7 +119,7 @@ pub(crate) fn wire_reader(world: &mut World, reader: &SylphyaReader) {
 
 /// 表を出す系（`FrameFinalize`）。窓の一式の入れ直し・窓の印の付け外しの時だけ組む（プッシュ）。
 pub(crate) fn sync_scope_window_table(
-    windows: Option<Res<GhostWindows>>,
+    windows: Query<Ref<GhostWindows>>,
     handles: Query<&WindowHandle>,
     added: Query<(), Added<WindowHandle>>,
     mut removed: RemovedComponents<WindowHandle>,
@@ -123,6 +127,9 @@ pub(crate) fn sync_scope_window_table(
 ) {
     // 外れた印は毎回読み捨てる（置き場が無い間の分を後へ持ち越さない）。
     let any_removed = removed.read().count() > 0;
+    // shortcut: 置き場（ScopeRectWiring）が World に 1 つなので、窓の正本も席が 1 つの間だけ読む。
+    // 置き場を席の entity へ移すときに席ごとの組みへ替える。
+    let windows = windows.single().ok();
     let changed = windows.as_ref().is_some_and(|w| w.is_changed());
     if !(changed || any_removed || !added.is_empty()) {
         return;

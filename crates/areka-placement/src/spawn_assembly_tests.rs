@@ -1,3 +1,4 @@
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use tracing::Level;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -10,10 +11,7 @@ use wintf::ecs::{
 };
 
 use super::test_support::{ghost_window_entities, titles, two_scope_placements};
-use super::{
-    BalloonLimit, BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
-    spawn_ghost_windows,
-};
+use super::{BalloonLimit, BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 use crate::diag::{ZORDER_PAIR_DECLARED_TAG, zorder_pair_declared_line};
 use crate::follow::{AnchorSource, Anchored, BalloonFollow};
 use crate::resolver::Anchor;
@@ -29,12 +27,7 @@ use log_capture_kit::capture;
 fn every_window_has_hit_test_none() {
     let mut world = World::new();
 
-    spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &two_scope_placements(),
-        &titles(),
-    );
+    crate::test_support::spawn_first_seat_windows(&mut world, &two_scope_placements(), &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4);
@@ -50,12 +43,7 @@ fn spawn_assembles_four_windows_with_markers_and_ghost_windows() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     assert_eq!(ghost_window_entities(&mut world).len(), 4);
 
@@ -117,15 +105,11 @@ fn ghost_windows_resource_matches_return_value() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    let returned = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let returned =
+        crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let resource = world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("GhostWindows Resource が挿入されているはず");
     assert_eq!(
         resource.scopes().collect::<Vec<_>>(),
@@ -146,12 +130,7 @@ fn window_titles_come_from_ghost_titles() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let char0 = gw.char_window(0).unwrap();
     let balloon1 = gw.balloon_window(1).unwrap();
@@ -159,9 +138,8 @@ fn window_titles_come_from_ghost_titles() {
     assert_eq!(world.get::<Window>(balloon1).unwrap().title, "エモ");
 
     let mut world2 = World::new();
-    let gw2 = spawn_ghost_windows(
+    let gw2 = crate::test_support::spawn_first_seat_windows(
         &mut world2,
-        crate::seat::GhostSeatId::FIRST,
         &placements,
         &GhostTitles::from_scope_titles([]),
     );
@@ -178,12 +156,7 @@ fn char_window_has_follow_and_on_drag_balloon_has_on_drag_only() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     for p in &placements {
         let char_e = gw.char_window(p.scope).unwrap();
@@ -215,12 +188,7 @@ fn anchored_attached_to_all_char_windows_with_resolved_anchor() {
     let mut placements = two_scope_placements(); // 両方 Anchor::Bottom（emo2＝bottom）
     placements[1].anchor = Anchor::Free;
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let char0 = gw.char_window(0).unwrap();
     let char1 = gw.char_window(1).unwrap();
@@ -252,12 +220,7 @@ fn anchor_source_attached_to_all_char_windows_with_descript_anchor() {
     let mut placements = two_scope_placements();
     placements[1].anchor = Anchor::Free;
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     for p in &placements {
         assert_eq!(
@@ -298,12 +261,7 @@ fn balloon_limit_attached_to_every_balloon_window_with_resolved_value() {
     let mut placements = two_scope_placements(); // 両方 balloon_limit: true
     placements[1].balloon_limit = false;
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     assert_eq!(
         world
@@ -332,12 +290,7 @@ fn balloon_limit_never_attached_to_char_windows() {
     let mut placements = two_scope_placements();
     placements[1].balloon_limit = false;
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     // `BalloonLimit` 保持者は World 全体でバルーン窓に限られる（キャラ窓への付け過ぎ・付け忘れの両封じ）。
     let holders: Vec<Entity> = world
@@ -370,12 +323,7 @@ fn no_window_has_ws_ex_topmost() {
     let mut world = World::new();
     let placements = two_scope_placements();
 
-    spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4);
@@ -423,12 +371,7 @@ fn external_authority_attached_to_every_ghost_window_of_every_scope() {
     // 非ゴースト窓（無差別挿入の検出用の対照）
     let stranger = world.spawn(Window::default()).id();
 
-    spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4, "2 scope × キャラ/バルーン＝4 窓のはず");
@@ -464,12 +407,7 @@ fn no_box_style_no_drag_constraint_and_move_window_contract() {
     let mut placements = two_scope_placements();
     placements[1].anchor = Anchor::Free;
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4);
@@ -545,12 +483,7 @@ fn keep_directly_above_attached_to_every_balloon_window_pointing_at_its_char_win
     // 非ゴースト窓（無差別挿入の検出用の対照）
     world.spawn(Window::default());
 
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     for p in &placements {
         let char_e = gw.char_window(p.scope).unwrap();
@@ -587,12 +520,7 @@ fn spawn_emits_one_declared_record_per_scope_with_scope_and_both_entities() {
     let placements = two_scope_placements();
 
     let (gw, events) = capture(|| {
-        spawn_ghost_windows(
-            &mut world,
-            crate::seat::GhostSeatId::FIRST,
-            &placements,
-            &titles(),
-        )
+        crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles())
     });
 
     let declared: Vec<&log_capture_kit::CapturedEvent> = events

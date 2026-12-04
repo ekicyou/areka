@@ -54,6 +54,7 @@ fn reanchoring_does_not_move_the_partner() {
     let before = positions(&world, &gw);
     assert!(apply_script_alignment(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         0,
         &AlignmentWord::Anchor(Anchor::Top)
     ));
@@ -67,6 +68,7 @@ fn surface_size_change_does_not_move_the_partner() {
     let before = positions(&world, &gw);
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
     );
     assert_only_scope0_moved(world, &gw, before);

@@ -156,7 +156,7 @@ mod scope_rect {
     use areka_placement::follow::OffsetBase;
     use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::spawn_ghost_windows;
+
     use areka_session::ghost_session::ghost_session_scope_rect::{
         ScopeRectReadSeam, ScreenRect, WindowKey,
     };
@@ -207,9 +207,8 @@ mod scope_rect {
             .insert_resource(ScopeRectReadSeam(Arc::new(|k: WindowKey| {
                 Some(rect_of(k.0))
             })));
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut rig.world,
-            areka_placement::seat::GhostSeatId::FIRST,
             &[placement(0), placement(1)],
             &GhostTitles::from_scope_titles([(0, "s".to_string()), (1, "k".to_string())]),
         );

@@ -10,6 +10,7 @@
 //! 窓を作る閉包（`ghost_session.rs`）はテストから呼べないので、同じ順を
 //! `persist_test_support::boot_remembered` で踏む。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::World;
 use wintf::ecs::window::drain_window_pos_commands;
@@ -23,7 +24,6 @@ use super::test_support::{FakeReports, FrameHarness, PerTargetSizes, pos_of};
 use areka_placement::chain_finalize::{AdjacencyMark, ChainFinalized};
 use areka_placement::persist::{char_pos_entries, persist_entries};
 use areka_placement::resolver::{PointPx, ScopePlacement};
-use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::persist_test_support::{PersistStore, WORK_AREA, persist_world};
 use areka_session::app_exit::close_windows_for_restart;
 use log_capture_kit::{LineFormat, capture_lines};
@@ -86,7 +86,11 @@ fn realign_after_200_to_100_writes_no_position() {
         "詰め直した位置は記憶に書かない"
     );
     // 較正: 同じ送り口から位置を送れば読み戻しに現れる（上の 0 件が見えない 0 件でない）。
-    persist_entries(&harness.world, char_pos_entries(0, PointPx { x: 1, y: 2 }));
+    persist_entries(
+        &harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        char_pos_entries(0, PointPx { x: 1, y: 2 }),
+    );
     assert_eq!(
         window_pos_keys(&store.load()).len(),
         2,
@@ -108,10 +112,7 @@ fn remembered_left_pair_stands_adjacent_at_current_widths() {
         (true, 0),
         "(並べ直しで窓へ指令が出た, 隙間)"
     );
-    let first = pos_of(
-        &world,
-        world.resource::<GhostWindows>().char_window(1).unwrap(),
-    );
+    let first = pos_of(&world, world.first_seat_windows().char_window(1).unwrap());
     let lines: Vec<&String> = logs.iter().filter(|l| l.contains(PAIR_LINE)).collect();
     assert_eq!(lines.len(), 1, "組ごとに 1 行: {logs:?}");
     for field in [
@@ -132,10 +133,7 @@ fn remembered_left_pair_stands_adjacent_at_current_widths() {
     assert_eq!(
         (
             moved > 0,
-            pos_of(
-                &world,
-                world.resource::<GhostWindows>().char_window(1).unwrap()
-            )
+            pos_of(&world, world.first_seat_windows().char_window(1).unwrap())
         ),
         (true, first),
         "(作り直しの並べ直しで窓へ指令が出た, 相方の位置)"
@@ -163,7 +161,7 @@ fn remembered_left_partner_outside_rejoins_inside_work_area() {
         &low_sizes(),
     );
 
-    let gw = world.resource::<GhostWindows>();
+    let gw = world.first_seat_windows();
     let body = pos_of(&world, gw.char_window(0).unwrap()).unwrap();
     let partner = pos_of(&world, gw.char_window(1).unwrap()).unwrap();
     assert_eq!(body.x, WORK_AREA.left, "本体は動かない");

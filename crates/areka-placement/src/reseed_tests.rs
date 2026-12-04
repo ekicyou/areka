@@ -3,6 +3,7 @@
 //! 窓は bare `World` に spawn の本物で組み、偽 HWND の `WindowHandle` で窓書込の口を通す
 //! （`SetWindowPosCommand` は enqueue だけで flush しない＝実窓には触れない）。
 
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::fs;
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -91,10 +92,7 @@ fn new_offset_and_alignment_reach_the_char_window_parts() {
 
     assert_eq!(char_positions(&world, &windows), before);
     assert_eq!(
-        world
-            .resource::<GhostWindows>()
-            .scopes()
-            .collect::<Vec<_>>(),
+        world.first_seat_windows().scopes().collect::<Vec<_>>(),
         vec![0, 1]
     );
     assert_eq!(char_window_count(&mut world), 2);

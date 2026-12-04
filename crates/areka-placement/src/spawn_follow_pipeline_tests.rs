@@ -4,8 +4,8 @@ use wintf::ecs::drag::OnDrag;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{Point, WindowPos};
 
+use super::GhostWindows;
 use super::test_support::titles;
-use super::{GhostWindows, spawn_ghost_windows};
 use crate::follow::BalloonFollow;
 use crate::resolver::{PointPx, ScopePlacement, SizePx};
 use crate::sample_test_support::{SCOPE0_H, SCOPE0_W};
@@ -73,12 +73,7 @@ fn real_pipeline_world() -> (World, GhostWindows, Vec<ScopePlacement>) {
     let placements = resolve_placement(&cfg, work_area, &scopes, MEASURE_DPI);
 
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles(),
-    );
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     (world, gw, placements)
 }
 

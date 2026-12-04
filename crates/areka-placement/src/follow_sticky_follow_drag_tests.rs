@@ -467,7 +467,6 @@ fn drag_end_of_a_group_writes_memory_once() {
     use crate::resolver::{ScopePlacement, SizePx};
     use crate::shared_test_support::placement_sized;
     use crate::source::GhostTitles;
-    use crate::spawn::spawn_ghost_windows;
 
     let rig = SylphyaRig::fake();
     let mut world = world_with_snapshot();
@@ -494,12 +493,7 @@ fn drag_end_of_a_group_writes_memory_once() {
         })
         .collect();
     let titles = GhostTitles::from_scope_titles((0..4).map(|s| (s, format!("s{s}"))));
-    let windows = spawn_ghost_windows(
-        &mut world,
-        crate::seat::GhostSeatId::FIRST,
-        &placements,
-        &titles,
-    );
+    let windows = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles);
     let chars: Vec<Entity> = (0..4)
         .map(|s| {
             let char = windows.char_window(s).expect("キャラ窓が spawn される");

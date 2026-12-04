@@ -17,7 +17,7 @@ use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{BALLOON, SwitchRig, TICK_EVERY, copy_tree};
 use areka_placement::follow::MonitorSnapshot;
 use areka_placement::resolver::RectPx;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
@@ -182,9 +182,8 @@ pub fn spawn_windows(rig: &mut SwitchRig, dpi: u16) -> GhostWindows {
     world.insert_resource(MonitorSnapshot {
         work_areas: vec![WORK_AREA],
     });
-    let windows = spawn_ghost_windows(
+    let windows = areka_placement::test_support::spawn_first_seat_windows(
         world,
-        areka_placement::seat::GhostSeatId::FIRST,
         &prepared.placements,
         &prepared.titles,
     );
