@@ -11,31 +11,35 @@ use super::os::{hwnd_of, os_clear_owner, os_read_owner, os_set_owner};
 use super::{HandleQuery, PairQuery, Unlink, loop_cleared};
 
 /// 組の操作列を順に実行する。窓口へ書いたか（後押しの要否）と外し損ねの有無（`missed` を
-/// 受け継ぐ）と、結び目を張れた組の `[バルーン, キャラクター]` を返す。外しは全部が結び直しより
-/// 先に並ぶので、結び直しの輪の確かめは組の外し損ねまで含めて判断できる。
+/// 受け継ぐ）と、結び目を張れた組と窓口へ書いた組の `[バルーン, キャラクター]` を返す。
+/// 外しは全部が結び直しより先に並ぶので、結び直しの輪の確かめは組の外し損ねまで含めて判断できる。
 pub(super) fn execute_pair_ops(
     commands: &mut Commands,
     ops: &[PairOp],
     pairs: &PairQuery,
     handles: &HandleQuery,
     missed: bool,
-) -> (Unlink, Vec<[Entity; 2]>) {
+) -> (Unlink, Vec<[Entity; 2]>, Vec<[Entity; 2]>) {
     let mut out = Unlink {
         acted: false,
         missed,
     };
     let mut restored = Vec::new();
+    let mut touched = Vec::new();
     for op in ops {
         let (PairOp::Release { balloon, peer } | PairOp::Restore { balloon, peer }) = *op;
         let link = pairs.get(balloon).ok().and_then(|(_, _, l, _)| l.copied());
         if matches!(op, PairOp::Release { .. }) {
             let u = release_pair(commands, balloon, peer, link, handles);
+            if u.acted {
+                touched.push([balloon, peer]);
+            }
             out.acted |= u.acted;
             out.missed |= u.missed;
         } else {
             let linked = link.is_some();
             let check = out.missed;
-            out.acted |= restore_pair(
+            if restore_pair(
                 commands,
                 balloon,
                 peer,
@@ -43,10 +47,13 @@ pub(super) fn execute_pair_ops(
                 check,
                 handles,
                 &mut restored,
-            );
+            ) {
+                touched.push([balloon, peer]);
+                out.acted = true;
+            }
         }
     }
-    (out, restored)
+    (out, restored, touched)
 }
 
 /// 組の結び目を外して印を付ける。外す書込みを窓口へ出したら `acted`（読んだだけは数えない）。

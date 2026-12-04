@@ -17,8 +17,9 @@
 //! 4. 各付与: 所有関係を張る。失敗した繋ぎは**その 1 本だけ**飛ばし、残りは張る。
 //!    1・3・3a に外し損ねがあった巡だけ、付与と組の結び直しの直前に持ち主の輪を確かめ、
 //!    輪になる・辿れないならその 1 本だけ張らずに `link-refused` を記録する
-//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、鎖ごとに
-//!    **後押しを 1 回**（[`nudge_command`]）。鎖が無くなる解除では結び直した組ごとに 1 回。
+//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、**動いた鍵の鎖ごとに**
+//!    **後押しを 1 回**（[`nudge_command`]）。名指すのはその鎖の窓だけである。どの鎖の
+//!    `members` にも居ない結び直した組（鎖を外した鍵の組）は、組ごとに 1 回。
 //!    挿入位置の 2 択のため、指令を組む直前に**現況を 1 度だけ**読む（周期的な観測ではない）
 //! 6. 後押しの**直後に**重なりを実測し、宣言と実測を同じ 1 行へ載せる
 //! 7. 変化の印を落とす。**追加の起床は要求しない**
@@ -79,6 +80,8 @@
 //! ——撤去が起きる局面では望む鎖から区間を引けないためである。
 //! 不在要素も同じ理由でグループ ID を伴って届く（[`ChainPlan::absent`]）。
 
+use std::collections::BTreeSet;
+
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
 use windows::Win32::Foundation::HWND;
@@ -87,9 +90,9 @@ use super::WindowHandle;
 #[cfg(test)]
 use super::command::SetWindowPosCommand;
 use super::zorder_chain::{
-    ChainOp, CrossOwnerLink, OwnerLoopCheck, PairReleased, PairState, ZOrderChainPlan,
-    check_owner_loop, keyed_edges, log_chain_contested, log_chain_link_refused, log_chain_skipped,
-    plan_keyed_chain_ops, plan_pair_ops,
+    ChainEntry, ChainOp, CrossOwnerLink, OwnerLoopCheck, PairReleased, PairState, ZOrderChainKey,
+    ZOrderChainPlan, check_owner_loop, keyed_edges, log_chain_contested, log_chain_link_refused,
+    log_chain_skipped, plan_keyed_chain_ops, plan_pair_ops,
 };
 use super::zorder_chain_diag::{ChainSkipReason, LinkRefusedReason};
 use super::zorder_pair::{KeepDirectlyAbove, OwnerLink};
@@ -175,13 +178,11 @@ pub fn apply_zorder_chain(
     let Some(mut plan) = plan else {
         return;
     };
-    // 望む鎖に変化が無ければ何もしない。
-    if !plan.dirty {
+    // 望む鎖に変化が無ければ何もしない。全体の印は鍵ごとの印の論理和（鍵を外した巡は全体の印だけが立つ）。
+    if !plan.dirty && !plan.chains.values().any(|entry| entry.dirty) {
         return;
     }
     plan.dirty = false;
-    // 持ち越しの記録の抑止は、同じ待ちが続いている鎖が 1 本でもあれば効かせる。
-    let record_handle_missing = !plan.chains.values().any(|entry| entry.carry_announced);
     for entry in plan.chains.values_mut() {
         entry.dirty = false;
     }
@@ -240,13 +241,13 @@ pub fn apply_zorder_chain(
         &current,
         &plan,
         &handles,
-        record_handle_missing,
         false,
     );
     // 外し損ね（外せない・食い違い・読めない）が 1 本でもあった巡だけ、結び直しと付与の
     // 各 1 本の直前に持ち主の輪を確かめる（正常な巡の窓口の呼び出しは 1 回も増えない）。
     let missed = departing_missed || detached.missed;
-    let (pair, restored) = execute_pair_ops(&mut commands, &pair_ops, &pairs, &handles, missed);
+    let (pair, restored, touched) =
+        execute_pair_ops(&mut commands, &pair_ops, &pairs, &handles, missed);
     let attached = execute_ops(
         &mut commands,
         &ops[split..],
@@ -254,13 +255,14 @@ pub fn apply_zorder_chain(
         &current,
         &plan,
         &handles,
-        record_handle_missing,
         pair.missed,
     );
     // 持ち越しの判断は**鎖の操作の結果だけ**で行う——組の操作の分で持ち越しが解けると、
     // ハンドルが揃っても鎖が永久に書かれない。組の印の付け外しは上で済んでいる。
-    let acted = detached.acted || attached.acted;
-    let handle_missing = detached.handle_missing || attached.handle_missing;
+    let mut acted = detached.acted;
+    acted.extend(attached.acted);
+    let mut handle_missing = detached.handle_missing;
+    handle_missing.extend(attached.handle_missing);
     // 窓ハンドル待ちの付与が 1 本でも残る巡は印を戻す（書けた本数には依らない）。窓ハンドルは
     // entity より遅れて付く（`areka_placement::spawn` の `Added<WindowHandle>`）ので、計画は HWND 生成より
     // 前に公開されうる。ここで印を落とすと、あとからハンドルが現れても計画の内容は変わらず
@@ -268,34 +270,50 @@ pub fn apply_zorder_chain(
     //
     // 重なりを 1 度も読まず、まだ適用していない付与を持ち越すだけなので、毎巡の観測と是正ではない。
     // 書けた分は次の巡には帳簿に載って差分に現れず、待っている間は実行環境を呼ばない。
-    // 待ちの無い巡は記録を武装し直す（次に待ち始めたらまた 1 回出す）。
-    plan.dirty = handle_missing;
-    for entry in plan.chains.values_mut() {
-        entry.dirty = handle_missing;
-        entry.carry_announced = handle_missing;
+    // 待ちの無い巡は記録を武装し直す（次に待ち始めたらまた 1 回出す）。印も武装も鍵ごと。
+    for (key, entry) in plan.chains.iter_mut() {
+        let waiting = handle_missing.contains(key);
+        entry.dirty = waiting;
+        entry.carry_announced = waiting;
     }
+    plan.dirty = plan.chains.values().any(|entry| entry.dirty);
     // 後押しの要否は鎖と組のどちらかが窓口を呼んだかで決める。どちらも呼ばなかった巡
     // （ハンドル未取得・食い違いだけ）は後押しを出す根拠が無い。
-    if acted || pair.acted {
-        nudge_round(&plan, &restored, &handles);
+    if !acted.is_empty() || pair.acted {
+        nudge_round(&plan, &acted, &touched, &restored, &handles);
     }
 }
 
-/// 後押しの出し分け: 鎖が在れば鎖ごとに 1 回（結び直した組も鎖が並べ直す）。
-/// 鎖が無くなる解除では、結び直した組ごとに `[バルーン, キャラクター]` へ同じ後押しを当てる。
-/// 結び直した組が無ければ今のまま（窓が 2 枚未満の見送り `TooFewPresent` を記録する）。
-fn nudge_round(plan: &ZOrderChainPlan, restored: &[[Entity; 2]], handles: &HandleQuery) {
-    if !plan.chains.is_empty() {
-        for entry in plan.chains.values() {
-            nudge_and_measure(&entry.plan.members, handles);
-        }
-        return;
+/// 後押しの出し分け: 動いた鍵の鎖ごとに 1 回。鍵が動いたとは、その鍵の撤去か付与が窓口を
+/// 呼んだか、窓口を呼んだ組の窓がその鎖に居ることである（動いていない鍵の窓は名指さない）。
+/// どの鎖にも居ない結び直した組は、組ごとに `[バルーン, キャラクター]` へ同じ後押しを当てる
+/// ——ほかの鍵の後押しに任せると取りこぼす。1 回も出せなければ窓が 2 枚未満の見送り
+/// `TooFewPresent` を記録する。
+fn nudge_round(
+    plan: &ZOrderChainPlan,
+    acted: &BTreeSet<ZOrderChainKey>,
+    touched: &[[Entity; 2]],
+    restored: &[[Entity; 2]],
+    handles: &HandleQuery,
+) {
+    fn holds(entry: &ChainEntry, pair: &[Entity; 2]) -> bool {
+        pair.iter().any(|w| entry.plan.members.contains(w))
     }
-    if restored.is_empty() {
-        return nudge_and_measure(&[], handles);
+    let mut nudged = false;
+    for (key, entry) in &plan.chains {
+        if acted.contains(key) || touched.iter().any(|pair| holds(entry, pair)) {
+            nudge_and_measure(&entry.plan.members, handles);
+            nudged = true;
+        }
     }
     for pair in restored {
-        nudge_and_measure(pair, handles);
+        if !plan.chains.values().any(|entry| holds(entry, pair)) {
+            nudge_and_measure(pair, handles);
+            nudged = true;
+        }
+    }
+    if !nudged {
+        nudge_and_measure(&[], handles);
     }
 }
 
@@ -327,12 +345,12 @@ fn loop_cleared(check: bool, owned: Entity, owner: Entity, owned_h: HWND, owner_
 // ============================================================================
 
 /// 操作列を実行した結果。
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
 struct ExecOutcome {
-    /// 実行環境を 1 度でも呼んだ（＝後押しの要否そのもの）。
-    acted: bool,
-    /// 窓ハンドルがまだ取れていないために見送った**付与**が 1 つでもあった。
-    handle_missing: bool,
+    /// 実行環境を 1 度でも呼んだ鍵（＝その鍵の後押しの要否）。
+    acted: BTreeSet<ZOrderChainKey>,
+    /// 窓ハンドルがまだ取れていないために見送った**付与**が 1 つでもあった鍵。
+    handle_missing: BTreeSet<ZOrderChainKey>,
     /// 撤去に外し損ね（外せない・食い違い・読めない）が 1 本でもあった。
     missed: bool,
 }
@@ -358,6 +376,11 @@ mod zorder_chain_apply_tests;
 #[cfg(test)]
 #[path = "zorder_chain_apply_release_tests.rs"]
 mod zorder_chain_apply_release_tests;
+
+/// 鍵つきの複数の鎖の巡の檻（鍵ごとの後押しと印を替え玉で固定する）。
+#[cfg(test)]
+#[path = "zorder_chain_apply_keyed_tests.rs"]
+mod zorder_chain_apply_keyed_tests;
 
 /// 実窓での最終形の檻（替え玉を据えないので、上の 6 つの窓口はそのまま Win32 を呼ぶ）。
 #[cfg(test)]

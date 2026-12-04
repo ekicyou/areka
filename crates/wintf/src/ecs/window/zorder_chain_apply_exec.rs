@@ -73,17 +73,17 @@ pub(super) fn refresh_ledger_segments(
 
 /// 操作列を順に実行する。
 ///
-/// [`ExecOutcome::acted`] が後押しの要否そのものである。食い違いによる帳簿の取り下げや
+/// [`ExecOutcome::acted`] が鍵ごとの後押しの要否そのものである。食い違いによる帳簿の取り下げや
 /// ハンドル未取得の見送りは実行環境を呼ばないので、それだけの巡では後押しも出ない
 /// ——書いていないものを収める必要は無い。
 ///
-/// [`ExecOutcome::handle_missing`] は、印を持ち越すかどうかの判断材料である
-/// （書けた本数に依らず、立てば呼び出し元が印を戻す）。
+/// [`ExecOutcome::handle_missing`] は、鍵ごとに印を持ち越すかどうかの判断材料である
+/// （書けた本数に依らず、載った鍵の印を呼び出し元が戻す）。
 ///
-/// `record_handle_missing` が false の巡は、**窓ハンドル待ちの見送りを記録しない**——
-/// 前の巡と同じ理由で待ち続けているだけだからである（判断そのものは変わらない）。
+/// 持ち越しを告げ済みの鍵（[`ChainEntry::carry_announced`](super::super::zorder_chain::ChainEntry)）は、
+/// **窓ハンドル待ちの見送りを記録しない**——前の巡と同じ理由で待ち続けているだけだからである
+/// （判断そのものは変わらない）。
 /// `check_loops` の巡（外し損ねがあった巡）は各付与の直前に輪を確かめる（[`loop_cleared`]）。
-#[allow(clippy::too_many_arguments)]
 pub(super) fn execute_ops(
     commands: &mut Commands,
     ops: &[ChainOp],
@@ -91,12 +91,9 @@ pub(super) fn execute_ops(
     current: &[(Entity, CrossOwnerLink)],
     plan: &ZOrderChainPlan,
     handles: &HandleQuery,
-    record_handle_missing: bool,
     check_loops: bool,
 ) -> ExecOutcome {
-    let mut acted = false;
-    let mut handle_missing = false;
-    let mut missed = false;
+    let mut out = ExecOutcome::default();
 
     for op in ops {
         match *op {
@@ -110,8 +107,10 @@ pub(super) fn execute_ops(
                     continue;
                 };
                 let u = detach_one(commands, owned, link, reason);
-                acted |= u.acted;
-                missed |= u.missed;
+                if u.acted {
+                    out.acted.insert(link.key);
+                }
+                out.missed |= u.missed;
             }
             ChainOp::Attach { owned, owner } => {
                 // 区間は望む鎖が運んでくる（構造上ここでは復元できない）。
@@ -119,13 +118,15 @@ pub(super) fn execute_ops(
                     .iter()
                     .find(|(_, edge)| edge.owned == owned && edge.owner == owner);
                 let segment = wanted.map(|(_, edge)| edge.segment);
+                // 鍵も区間と同じく必ず当たる。外れたら鍵 0 へ倒す。
+                let key = wanted.map_or(ZOrderChainKey(0), |(key, _)| *key);
                 let (Some(owned_hwnd), Some(owner_hwnd)) =
                     (hwnd_of(handles, owned), hwnd_of(handles, owner))
                 else {
                     // どちらかの窓ハンドルがまだ取れていない。**この 1 本だけ**を
                     // 理由つきで見送り、残りの繋ぎは張る。
-                    handle_missing = true;
-                    if record_handle_missing {
+                    out.handle_missing.insert(key);
+                    if !plan.chains.get(&key).is_some_and(|e| e.carry_announced) {
                         log_chain_skipped(ChainSkipReason::HandleMissing);
                     }
                     continue;
@@ -133,12 +134,11 @@ pub(super) fn execute_ops(
                 if !loop_cleared(check_loops, owned, owner, owned_hwnd, owner_hwnd) {
                     continue;
                 }
-                acted = true;
+                out.acted.insert(key);
                 match os_set_owner(owned_hwnd, owner_hwnd) {
                     Ok(()) => {
                         commands.entity(owned).insert(CrossOwnerLink {
-                            // 鍵も区間と同じく必ず当たる。外れたら鍵 0 へ倒す。
-                            key: wanted.map_or(ZOrderChainKey(0), |(key, _)| *key),
+                            key,
                             owner,
                             owned_hwnd,
                             owner_hwnd,
@@ -147,8 +147,9 @@ pub(super) fn execute_ops(
                             // そのとき帳簿を空欄にはできないので後方配置へ倒す。
                             segment: segment.unwrap_or(ChainSegment::Tail),
                         });
-                        let members = wanted
-                            .and_then(|(key, _)| plan.chains.get(key))
+                        let members = plan
+                            .chains
+                            .get(&key)
                             .map_or(&[][..], |entry| &entry.plan.members[..]);
                         let total = members.len();
                         let pos = members
@@ -175,11 +176,7 @@ pub(super) fn execute_ops(
         }
     }
 
-    ExecOutcome {
-        acted,
-        handle_missing,
-        missed,
-    }
+    out
 }
 
 /// 繋ぎ 1 本を外す（照合 → 撤去 → 帳簿の取り下げ）。書込みを呼んだか（`acted`）と外し損ねを返す。
