@@ -344,7 +344,7 @@ sequenceDiagram
 - 相手のプロセスは名前の列（`-Companions ssp`）で受け、`ID Process` で pid を引く。同じ名前のプロセスが 2 つ以上あれば確かめの失敗とする。
 - 走りの前の確かめ（どれか 1 つでも通らなければ areka を起こさず、理由の語を `run-meta.txt` と端末の 1 行に残して**終了コード 6**〔`$EXIT_COMPANION`・新しい値。「静かでない」の 2 とは分ける〕で終える）:
   - `companion_absent`: 相手のプロセスが居ない。
-  - `companion_ghost_mismatch`: SSP が出しているゴーストが求めたもの（emo2・面 1002 の走りではぱすた）でない。
+  - `companion_ghost_mismatch`: 求めたゴースト（emo2・面 1002 の走りではぱすた）が SSP の `activeghostlist` に居ない（ほかのゴーストが並んでいてもよい）。
   - `sample_version_mismatch`: areka が使う検体と SSP のゴーストの `ghost\master` の `pasta.dll` の sha256 が違う。
 - 採取の途中で相手のプロセスが消えたら、その行から相手の欄を空にし、走りの終わりに `companion_lost_at` を記録する（走りは止めない。採否の主指標は areka の数だけなので）。
 
@@ -357,7 +357,7 @@ sequenceDiagram
 - Idempotency & recovery: 出力先は空であること（今の `-OutDir` の決まりのまま）。
 
 **Implementation Notes**
-- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（名前は実装の着手時に ukadoc で引く）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
+- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `activeghostlist`・`currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（名前は実装の着手時に ukadoc で引く）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
 - `\GPU Process Memory(pid_<pid>_*)\…` は実体ごとに分かれるので、pid の頭で当たる実体を足し合わせる。
 - 画面の更新周期は `Win32_VideoController.CurrentRefreshRate`（全部の出力）、拡大率は `HKCU:\Control Panel\Desktop\WindowMetrics\AppliedDPI` を 96 で割った値で採る。
 - 端末へ出す文は ASCII だけ。
@@ -473,6 +473,8 @@ sequenceDiagram
 | `[quiet]` | `draw-load-parity` と同じ値（`heavy_process_presence` に SSP を入れない） | — | 既存 |
 | `[companions] names`（足す） | `["ssp"]` | 相手を採らない | invoke-perf-run |
 | `[companions] ghost`（足す） | `emo2` | 確かめない | invoke-perf-run |
+| `[levels] recheck_profile`（足す） | `long` | 測り直さない | perf-loop.measure・perf-loop-iteration |
+| `[levels] recheck_noise_pct`（足す） | `1.0` | 測り直さない | perf-loop-iteration |
 
 - FINAL は release を `verdict_runs` 本回し、`final_criteria` の判定式（⑷a）が全部の走りで通れば合格。⑴〜⑶ は BASELINE の走りの平均と `perf-compare.py` の副指標の規則（`_ms`・`_pct` は 1.05 倍まで、数は増えないこと）で比べ、悪化があれば不合格として RANK へ戻る。
 - `noise_floor` を持つ副指標は、B の平均が A の平均を `max(1.05 倍の幅, |A1−A2|, 床)` より大きく超えたときだけ悪化とする（SSP と同時の走りの ⑴ の p95 はぶれが大きく、CPU を下げた直しを ⑴ のぶれで落とさないため）。FINAL では BASELINE の 2 本のぶれ `|B1−B2|` を `|A1−A2|` の代わりに使う。床の無い副指標と `draw-load-parity` の振る舞いは今のまま。
@@ -489,7 +491,10 @@ sequenceDiagram
 - `perf-analyze`: 台帳と設計の在り処を目標の定義の `spec_dir` から引く。候補の一覧は `spec_dir` の `design.md` の「直しの候補」の表を読む（`draw-load-parity` は今の C16〜C20 のまま）。順位表に加えて `breakdown.txt` を読み、大きい区分から選び、選ばなかった区分と理由を `skipped_candidates` に返す。自分を除く spec の名前を目標の名前から作る。
 - `perf-measure`: `breakdown.txt`・`breakdown-compare.txt` の要点（区分ごとの CPU と差）を数行で返す。
 - `perf-implement`・`perf-review`: 制約（Cargo.toml を変えない・13 本の順序・Z 指令のテスト・既存の行の語彙・前置ガード・1,000 行・兄弟の置き場）はそのまま本 spec の要件 4.2・4.3・7 に合う。目標の名前の書き込みだけを外す。
-- `perf-loop-iteration`: 出力の根を目標の定義から引く。開発者に質問しない決まりは今のまま（要件 6.2）。
+- `perf-loop-iteration`: 出力の根を目標の定義から引く。開発者に質問しない決まりは今のまま（要件 6.2）。足す扱いは次の 3 つ。
+  - **終了コード 6（相手のプロセス）**: ループが自分で直してから 1 度だけ同じ走りを回し直す。`companion_absent` なら、直前の走りの `run-meta.txt` の `companion_ssp_path`（走っている SSP の `Get-Process` の `Path` から記録）の SSP を起こし、SSTP が答えるまで待つ（上限 60 秒）。`companion_ghost_mismatch` なら、SSP の MCP の `sakurascript` で `\![call,ghost,emo2]` を送る。SSP とほかのゴーストを閉じることはしない。回し直しでもまた 6 なら `STOPPED reason=companion_missing`。
+  - **差が見えないときの測り直し**: 交互の比較が `NO_DIFF` で、その `noise` が `[levels] recheck_noise_pct` 以上なら、同じ候補を `measure-ab -Iter <n> -Recheck`（水準は `recheck_profile`・出力は `iter-<n>\ab-recheck\`）で 1 度だけ測り直し、その結果で採否を決める。測り直しは 1 周に 1 度で、周の数は増やさない。
+  - **止まりの規則に当たったとき**（`plateau`・`iteration_cap`）: spec の完了にしない。`STOPPED` の報告に、最後の `breakdown.txt` の区分の表・⑷a までの残りの差・試した候補と結果を数で並べる。これは承認を仰ぐ問いではなく、進めなくなったことの報告。段③（昇格が要る）が要るときは、開発者の手が要る旨を添える。
 
 ### 判定の手順
 
@@ -497,7 +502,7 @@ sequenceDiagram
 |---|---|---|
 | 直す前（emo2） | release・`short`・SSP（emo2）と同時・印を出さない 2 本＋印を出す 2 本 | 記録だけ。⑷a・⑴〜⑶ は印を出さない 2 本の `judge-perf.py --mode verdict`、内訳は印を出す 2 本の `breakdown.txt` |
 | 印の費用（3.5） | 上の 4 本 | 印を出す 2 本の平均 − 出さない 2 本の平均を「印の費用」として書く。上限は置かない |
-| 1 つの直しの採否（6.3・6.4） | A→B→A→B（release・`short`・SSP と同時・印を出す） | `perf-compare.py` の ADOPTED だけを採る（`noise = max(|A1−A2|, 0.30)`・`delta ≤ −noise`・副指標の悪化なし。⑴ の p95 は `noise_floor` の規則）。NO_DIFF・WORSE・MEASURE_FAILED は戻す。区分の差は `breakdown-compare.txt` に書く |
+| 1 つの直しの採否（6.3・6.4） | A→B→A→B（release・`short`・SSP と同時・印を出す） | `perf-compare.py` の ADOPTED だけを採る（`noise = max(|A1−A2|, 0.30)`・`delta ≤ −noise`・副指標の悪化なし。⑴ の p95 は `noise_floor` の規則）。NO_DIFF・WORSE・MEASURE_FAILED は戻す。ただし NO_DIFF で `noise` が 1.0 ポイント以上なら、`long`（25 分）の A→B→A→B で 1 度だけ測り直し、その結果で決める。区分の差は `breakdown-compare.txt` に書く |
 | 完了（9.1〜9.4） | release・`short`・SSP（emo2）と同時・印を出さない 2 本 | 2 本とも ⑷a が通り、⑴〜⑶ が直す前の 2 本より悪くない（⑴ の p95 は `noise_floor` の規則で、直す前の 2 本のぶれを幅にする） |
 | 件 2 の直し（10.3） | A→B→A→B（SSP と同時） | ⑴ の間隔の p95 の B の平均が A の平均より `max(|A1−A2|, 10ms)` 以上小さく、`perf-compare.py` が WORSE でない（下の前提 A8） |
 
@@ -513,6 +518,7 @@ sequenceDiagram
 
 - 根は `doc/pasta-real-run.md` の手順で `target\` の下に組み、検体は最新（`target\nar-samples\fetched\` に取り寄せ、sha256 を記録）。
 - areka は `invoke-perf-run.ps1 -GhostRoot <ぱすたの根> -Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002` で起こす。areka と SSP の面は、それぞれの MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる（前提 A3）。
+- SSP のゴーストは、対の走りの前に SSP の MCP の `sakurascript` で emo2 からぱすたへ `\![change,ghost,…]` で替え、測り終えたら emo2 へ戻す（ゴーストの名前は実装の着手時に SSP の `ghostlist` で引く）。どちらも AI が行う。
 - 判定は `judge-perf.py --mode baseline` の ⑷a の値だけを読み、⑴ は使わない（系列が emo2 の定義に決まっているため）。合否には使わない。
 - 直す前と直した後に、対（areka と SSP の同時）を 2 本ずつ。
 
@@ -642,7 +648,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 
 ### Error Strategy
 
-- **走りの前の確かめの失敗**: 走りを始めない。静かでないときは既存の終了コード 2（`not_quiet`）。相手のプロセスの確かめ（`companion_absent`・`companion_ghost_mismatch`・`sample_version_mismatch`）は終了コード 6 と理由の語を `run-meta.txt` と端末の 1 行に残す。ループは 6 を道具の不具合として扱わない（TOOLFIX に入らない）。扱いは前提 A2 の決めに従い、決めで直らなければ `STOPPED reason=companion_missing` で止まる。
+- **走りの前の確かめの失敗**: 走りを始めない。静かでないときは既存の終了コード 2（`not_quiet`）。相手のプロセスの確かめ（`companion_absent`・`companion_ghost_mismatch`・`sample_version_mismatch`）は終了コード 6 と理由の語を `run-meta.txt` と端末の 1 行に残す。ループは 6 を道具の不具合として扱わない（TOOLFIX に入らない）。ループは前提 A2 のとおり SSP を起こし直して 1 度だけ回し直し、それでも 6 なら `STOPPED reason=companion_missing` で止まる。
 - **採取の途中の失敗**: 相手のプロセスが消えたら相手の欄を空にして続け、`companion_lost_at` を残す。areka の `Get-Counter` が読めなければ既存のとおり計測失敗（終了コード 4）。
 - **集計の失敗**: `idle-breakdown.py` が読めない走りは終了コード 4 と理由を残す。ループでは警告にとどめ、採否は `perf-compare.py` だけで決める。
 - **印**: 時刻の取得に失敗の道は無い。登録の失敗は `warn!`（既存の名簿の扱い）。印は表示・刻みの経路の結果を変えない。
@@ -695,12 +701,12 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 | 記録の層の場所 | `crates/areka-session/src/log_history.rs` | F7 の場所 |
 | `tick_one_frame_with`・`run_click_through`・`dispatch_message` の Tick の腕の形 | 各ファイル | 印の差し込み口 |
 
-## 前提（設計討議で確かめる）
+## 前提（設計討議で確定）
 
-| 番号 | 前提 | 決めた形（仮） |
+| 番号 | 前提 | 決めた形 |
 |---|---|---|
 | A1 | ループの出力の根 | 目標の定義に `out_root = "target/perf-loop"` を足し、ワークツリーの `target\` の下へ出す |
-| A2 | ループの前に SSP を起こすのは誰か | ループは SSP を起こさない。開発者がループの開始の前に SSP で emo2 を起こしておき、居なければ走りの前の確かめで止まる（`companion_absent`） |
+| A2 | ループの前に SSP を起こすのは誰か | ループ（AI）が起こす。居なければ SSP を起こし、emo2 が居なければ `\![call,ghost,emo2]` で呼ぶ。SSP とほかのゴーストは閉じない。直して 1 度回し直してもまた 6 なら `STOPPED reason=companion_missing` |
 | A3 | SSP と areka の面とゴーストの確かめ方 | SSP は SSTP の `GetProperty`（127.0.0.1:9801）で、走りの最初と最後（面 1002 の走りは毎回の採取の後）に読む。areka の面 1002 は MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる（手で回す走りだけ） |
 | A4 | スレッド単位の区分（`task_pool`・`seriko` の CPU）の 1 回の所要の中央値と p95 | `task_pool` は CPU ÷ 起床の回数の平均だけを書き、中央値と p95 は「スレッドの区分のため無し」と書く。`seriko` は `[cost]` の分布を書く |
 | A5 | 「そのほか」が大きいの線 | `areka.exe` の CPU の 25% 以上で段③へ進む |
@@ -710,4 +716,5 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 | A9 | WorkingSet が「増え続けていない」の線 | 定常の窓の傾きが 0.1 MB/分以下 |
 | A10 | 件 2 の分けの規則 | 長い間隔の中に `[cost] kind=slow`・`[tick]` の `max_us`・`apply`・`wintf::damage` の所要が、間隔の超過（間隔 − 走りの中央値）の半分以上を持っていれば areka の側（最大の区分の名を書く）、持っていなければ外 |
 | A11 | 交互の走りで印を出すこと | A/B の 4 本とも印を出す（区分の差を同じ走りで出すため）。完了の判定は印を出さない走りで取る |
-| A12 | 面 1002 の走りの SSP の状態 | SSP はぱすた（`pasta-in-windows`）だけを出し、面 1002 に合わせる（emo2 の走りとは別の時に取る） |
+| A12 | 面 1002 の走りの SSP の状態 | AI が SSP のゴーストを emo2 からぱすた（`pasta-in-windows`）へ替えて面 1002 に合わせ、測り終えたら emo2 へ戻す（emo2 の走りとは別の時に取る） |
+| A13 | 差が見えないとき・ループが止まりそうなとき | 短い交互で `NO_DIFF` かつ `noise` ≥ 1.0 ポイントなら `long` の交互で 1 度だけ測り直す。止まりの規則（3 周続けて効果なし・30 周）に当たったら完了にせず、内訳と残りの差を数で報告して止まる |
