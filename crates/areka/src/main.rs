@@ -371,6 +371,7 @@ fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntim
     menu::update_frame::register(world);
     menu::reset_pos_frame::register(world);
     menu::reset_balloon_pos_frame::register(world);
+    menu::close_all_frame::register(world);
     // 置換語 %lastghostname・%lastobjectname の載せ直し（記憶の置き場は起こすたびに新しくなる）。
     install::names::reseed(world, runtime);
 }

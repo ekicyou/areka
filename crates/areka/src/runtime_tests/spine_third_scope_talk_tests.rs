@@ -55,7 +55,7 @@ const TICK_STEP_MS: u64 = 100;
 /// dispatcher が会話の起点を付ける件（[`drive_talk`] の中の注）。
 const TALK_SPAN_CAP_MS: u64 = 10_000;
 
-/// 起動の台本と、`\-` で終わる終了の台本を返す台本を組む（`OnClose` は正規の握手の GET）。
+/// 起動の台本と、`\-` で終わる終了の台本を返す台本を組む（`OnCloseAll` の GET は 204、`OnClose` は正規の握手の GET）。
 ///
 /// scope 0 の目印の面の Show を 1 回だけ止める門をつけて起こし、その鍵を返す。
 fn third_scope_backend() -> (SpineHarness, ShowGateKey) {
@@ -64,6 +64,7 @@ fn third_scope_backend() -> (SpineHarness, ShowGateKey) {
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some(BOOT_TALK.to_string())))
         .notify("basewareversion", Ok(()))
+        .get("OnCloseAll", Ok(None))
         .get("OnClose", Ok(Some(CLOSE_TALK.to_string())))
         .unload(Ok(ExitKind::Clean))
         .build();
@@ -196,6 +197,8 @@ fn assert_ran_past_scope_two(seen: &TalkSeen, third_surface: u32, what: &str) {
 ///   `［止まった］` で落とす。
 /// - 目印の面は seriko のスレッドから来て `TalkEnded` より後に届くことがある。門がその順を毎回起こし、
 ///   会話の輪の終わりの条件が `TalkEnded` だけなら目印の表明が落ちる。
+/// - 1 体の「終了」が `OnCloseAll` を照会せずに `OnClose` へ進めば、`OnCloseAll` の GET が
+///   `OnClose` の GET の前にちょうど 1 件ある表明が落ちる。
 /// - 終了の会話が `\-` まで進まず止まれば、解放（`Unload`）も来ず、待ちの芯が `［止まった］` で落とす。
 #[test]
 fn spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits() {
@@ -237,7 +240,7 @@ fn spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits() {
         .ghost
         .kanade()
         .send(KanadeMsg::CloseRequest {
-            reason: CloseReason::User { scope: 0 },
+            reason: CloseReason::UserAll { scope: 0 },
         })
         .expect("kanade は生存しており終了指示を受け取る");
 
@@ -253,11 +256,19 @@ fn spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits() {
         "終了の会話は起動の会話とは別の会話"
     );
     let calls = harness.shiori_handle.non_status_calls();
-    assert!(
-        calls
-            .iter()
-            .any(|c| matches!(c, RecordedCall::Get { id, .. } if id == "OnClose")),
-        "終了の台本は OnClose の GET で照会される（正規の握手）: {calls:?}"
+    let gets: Vec<&str> = calls
+        .iter()
+        .filter_map(|c| match c {
+            RecordedCall::Get { id, .. } if id == "OnCloseAll" || id == "OnClose" => {
+                Some(id.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        gets,
+        ["OnCloseAll", "OnClose"],
+        "終了の台本は OnCloseAll の GET（204）の後に OnClose の GET で照会される: {calls:?}"
     );
 
     // ── 停止の知らせを終了相が読み、終わり方が「終了」になる ──

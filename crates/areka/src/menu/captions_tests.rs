@@ -78,10 +78,10 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
     (interpreted.visibility, lines)
 }
 
-/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠
+/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
 /// （SHIORI のリソース名を持たない）を並べる。
 #[test]
-fn frame_captions_table_is_the_twelve_rows() {
+fn frame_captions_table_is_the_thirteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
         Frame::ORDER.len(),
@@ -122,6 +122,7 @@ fn frame_captions_table_is_the_twelve_rows() {
             (None, Frame::RootRemove, "置き場を外す"),
             (Some("readmebutton.caption"), Frame::Readme, "説明書"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
+            (None, Frame::CloseAll, "すべて終了"),
         ]
         .as_slice()
     );

@@ -147,10 +147,10 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
         matches!(
             mouse_rx.try_recv().expect("終了指示が 1 件届く"),
             KanadeMsg::CloseRequest {
-                reason: CloseReason::User { scope: 1 }
+                reason: CloseReason::UserAll { scope: 1 }
             }
         ),
-        "メニューを出した窓（相方側）のスコープが載る"
+        "1 体なので全体の終了で、メニューを出した窓（相方側）のスコープが載る"
     );
     assert!(mouse_rx.try_recv().is_err(), "終了指示はちょうど 1 件");
     assert!(
