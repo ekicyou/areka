@@ -67,6 +67,9 @@ mod cli;
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
 
+/// 起動の引数の 2 体目以降を、1 体目の起動の直後に起こす。
+mod seat_extra_boot;
+
 /// スコープごとに既定の着せ替えと名前が分かれる検体（試験専用・画面と書き出しの試験が共有）。
 #[cfg(test)]
 mod scope_bind_fixture_test_support;
@@ -227,6 +230,7 @@ fn main() -> Result<()> {
     )
     .map_err(write_failure::stop_boot)?;
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
+    seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。

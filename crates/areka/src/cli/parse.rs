@@ -38,6 +38,8 @@ enum Kind {
     DumpPending,
     /// `--install`（値は入れる書庫）。
     Install,
+    /// `--test-extra-ghost`（値は 2 体目以降に起こすゴーストのフォルダ・利用者向けの文書に載せない）。
+    ExtraGhost,
     /// areka が扱わない名前（表の中のものと、表に無い `--dump-*`）。
     Unsupported,
 }
@@ -93,6 +95,7 @@ const TABLE: &[Spec] = &[
     spec("sstp-listen", None, Arity::Optional, Kind::SstpListen),
     spec("help", Some('?'), Arity::Optional, Kind::Help),
     spec("install", Some('i'), Arity::Many, Kind::Install),
+    spec("test-extra-ghost", None, Arity::One, Kind::ExtraGhost),
     spec("fmo-name", Some('f'), Arity::One, Kind::Unsupported),
     spec("ukagaka-link", Some('m'), Arity::One, Kind::Unsupported),
     spec("ssf", Some('s'), Arity::One, Kind::Unsupported),
@@ -240,6 +243,8 @@ pub(crate) enum ParseNote {
     Listen(ListenNote),
     /// `--install` に値が無い。warn
     InstallEmpty,
+    /// `--test-extra-ghost` に値が無い。warn
+    ExtraGhostEmpty,
     /// `--install` の値なしの `callghost`・`deletesource`。warn
     InstallWordWithoutInstall { word: String },
     /// 読み終えたまとめ（最後に 1 件）。info
@@ -329,9 +334,12 @@ pub(crate) fn parse(args: &[String]) -> Parsed {
         }
         let first = !effective.contains(&name);
         match kind {
-            Kind::Ghost | Kind::Random | Kind::Option | Kind::SstpListen | Kind::Install => {
-                seen(&mut others, &name)
-            }
+            Kind::Ghost
+            | Kind::Random
+            | Kind::Option
+            | Kind::SstpListen
+            | Kind::Install
+            | Kind::ExtraGhost => seen(&mut others, &name),
             Kind::DumpValue(_) | Kind::DumpPending => seen(&mut dumps, &name),
             _ => {}
         }
@@ -349,6 +357,18 @@ pub(crate) fn parse(args: &[String]) -> Parsed {
                 .install
                 .archives
                 .extend(values.into_iter().map(PathBuf::from)),
+            Kind::ExtraGhost => {
+                if values.is_empty() {
+                    notes.push(ParseNote::ExtraGhostEmpty);
+                    if !ignored.contains(&name) {
+                        ignored.push(name);
+                    }
+                    continue;
+                }
+                options
+                    .extra_ghosts
+                    .extend(values.into_iter().map(PathBuf::from));
+            }
             Kind::Option => {
                 // 値なし（`--option` だけ）は空の語 1 つ。重ねは語を合わせる。
                 let value = values.pop().unwrap_or_default();
@@ -649,6 +669,10 @@ impl ParseNote {
                 word = %word,
                 "[cli] --install の値が無いので、この --option の語は効かない"
             ),
+            Self::ExtraGhostEmpty => warn!(
+                event = "extra_ghost_option_empty",
+                "[cli] --test-extra-ghost に値が無いので、2 体目を起こさない"
+            ),
             Self::Summary {
                 effective,
                 noop,
@@ -679,3 +703,7 @@ mod parse_readonly_tests;
 #[cfg(test)]
 #[path = "parse_install_tests.rs"]
 mod parse_install_tests;
+
+#[cfg(test)]
+#[path = "parse_extra_ghost_tests.rs"]
+mod parse_extra_ghost_tests;
