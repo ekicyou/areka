@@ -113,7 +113,7 @@ crates/areka-ghost/tests/
 - `crates/areka-ghost/tests/ghost/inproc_e2e_test.rs`・`inproc_fixture.rs`（中身は上の 2 ファイルへ移す。新しい 2 ファイルを先に作って緑を確かめてから消す）
 
 ### 本書の中に置くもの
-- `.kiro/specs/shiori4-com-retire/design.md` の「引き継ぎの表」（C9）— 消す試験と、撤去の後に固める試験の対応の正本。
+- `.kiro/specs/completed/shiori4-com-retire/design.md` の「引き継ぎの表」（C9）— 消す試験と、撤去の後に固める試験の対応の正本。
 
 ### Modified Files（コード）
 - `crates/areka-ghost/Cargo.toml` — `[dependencies]` の `shiori-abi`・`windows`・`windows-core` とその注釈、`[dev-dependencies]` の `shiori4-testdll` とその注釈を外す。
