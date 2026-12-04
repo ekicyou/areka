@@ -128,7 +128,7 @@
   - _Dispatch: standard — 既存の切り替えの資産づくりと同じ背景のスレッドの形で書く_
   - _Requirements: 2.4, 5.7, 9.4_
 
-- [ ] 5.3 装着の相のループの中身を 1 スコープの装着の関数に出す
+- [x] 5.3 装着の相のループの中身を 1 スコープの装着の関数に出す
   - 起動の装着は計画の項目ごとにこの関数を呼ぶだけにする（読み直しの持ち越しは起動だけが使う）
   - 完了の姿: 装着のテストが中身を変えずに緑で、装着の決まりが 1 か所にだけ書かれている
   - _Dispatch: mechanical — ループの中身の純移動_
@@ -280,3 +280,4 @@
 - 4.4: 1 スコープを測る口は `measure::measure_scope_in_tables(scope, shell, balloon, &DefaultSurfaces, &MeasureScaling) -> Result<ScopeInput, PlacementError>`。失敗は記録せずに Err を返すので、5.2 の背景のスレッドが `scope_build_failed` を 1 件残す。準備の結果は `PreparedPlacement.scopes: BTreeSet<usize>`（採寸で外したスコープは入らない）。
 - 5.1: `scope_cue::{ScopeCueSink, ScopeGate}`。`ScopeGate` は総称でなく `Box<dyn BootCueSink>` を包む（`ScopeGate::new(impl BootCueSink)`）。blanket impl のせいで総称だと begin_talk を内側へ渡せないため。受け口の並びへの登録は 6.5。
 - 5.2: `scope_build::{ShellWorldSource, ScopeBuildRequest, ScopeBuilt, ScopeBuilder, production_scope_builder, spawn_scope_build}`。`ShellAssets.shell_source` は本番では常に Some だが、`frame/attach.rs` が今は捨てている（`shell_source: _`）。5.4 で席に持たせる。倍率は配置の `measure_scaling(primary_dpi, AuthorDpi)` が唯一の決め所（起動・名指しの足す口・背景の組み立てが共有）。
+- 5.3: 1 スコープの装着は `frame/attach.rs` の非公開 `attach_scope(wiring, seat, world, &ghost_windows, item, &mut AttachPool)`。5.4 は要素 1 つの `AttachPool` と `PlannedAttach { shell_index: 0, balloon_index: Some(0) }` で同じ関数を呼べる（必要なら pub(crate) に上げる）。
