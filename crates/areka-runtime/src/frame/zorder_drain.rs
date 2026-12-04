@@ -83,7 +83,7 @@ pub fn run_zorder_drain_phase(
         .map(|chain| chain.absent.clone())
         .unwrap_or_default();
     report_absent_elements(world, seat, &absent);
-    publish_chain_plan(world, plan);
+    publish_chain_plan(world, seat, plan);
 }
 
 // ---------------------------------------------------------------------------

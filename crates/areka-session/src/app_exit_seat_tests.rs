@@ -211,3 +211,46 @@ fn closing_a_seat_drops_the_drag_only_when_the_drag_is_in_that_seat() {
         "(席 A を閉じた後のドラッグの席, 席 B を閉じた後にドラッグが残る)"
     );
 }
+
+fn publish_seat_chain(world: &mut World, seat: GhostSeatId) {
+    let members = window_entities(world, seat);
+    let plan = wintf::ecs::window::ChainPlan {
+        members,
+        ..Default::default()
+    };
+    areka_placement::zorder_chain_compose::publish_chain_plan(world, seat, Some(plan));
+}
+
+fn chain_keys(world: &World) -> Option<Vec<wintf::ecs::window::ZOrderChainKey>> {
+    world
+        .get_resource::<ZOrderChainPlan>()
+        .map(|plan| plan.chains.keys().copied().collect())
+}
+
+#[test]
+fn closing_a_seat_drops_only_that_seats_chain_and_quitting_drops_the_receiver() {
+    let mut world = World::new();
+    world.insert_non_send(AppExit::new());
+    let (a, b) = (seat(&mut world, "A"), seat(&mut world, "B"));
+    open(&mut world, a);
+    open(&mut world, b);
+    publish_seat_chain(&mut world, a);
+    publish_seat_chain(&mut world, b);
+    let b_chain = |world: &World| {
+        world
+            .get_resource::<ZOrderChainPlan>()
+            .and_then(|plan| plan.chains.get(&b.chain_key()))
+            .map(|entry| entry.plan.clone())
+    };
+    let b_before = b_chain(&world);
+
+    let _closed = close_windows_for_restart(&mut world, a);
+    let after_close = (chain_keys(&world), b_chain(&world) == b_before);
+    let _ = quit_app(&mut world, ExitOrigin::Smoke);
+
+    assert_eq!(
+        (after_close, chain_keys(&world)),
+        ((Some(vec![b.chain_key()]), true), None),
+        "((席 A を閉じた後の鍵, B の鎖が同じ), 終了の後の鍵)"
+    );
+}

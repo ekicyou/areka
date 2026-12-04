@@ -14,7 +14,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use std::sync::mpsc::channel;
 
-use wintf::ecs::window::{ZOrderChainKey, ZOrderChainPlan};
+use wintf::ecs::window::ZOrderChainPlan;
 
 use crate::frame::run_zorder_drain_phase;
 use crate::frame::test_support::{capture_logs, headless_wiring_with, zero_clock};
@@ -313,7 +313,7 @@ fn the_seated_base_projects_on_the_first_pass_without_any_tag() {
         .expect("最初の巡で受け口が出来ていない（基底が最初の巡から効いていない）");
     let chain = receiver
         .chains
-        .get(&ZOrderChainKey(0))
+        .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
         .map(|entry| &entry.plan)
         .expect("受け口は在るのに鎖が空（基底が射影まで届いていない）");
     assert_eq!(
@@ -617,7 +617,10 @@ fn reset_after_rebase_returns_to_the_new_shell_base() {
     assert_eq!(members_text(&base.members), "b3,s3,b0,s0");
     let chain = world
         .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chains.get(&ZOrderChainKey(0)))
+        .and_then(|plan| {
+            plan.chains
+                .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+        })
         .map(|entry| &entry.plan)
         .expect("新しい基底が射影まで届いていない");
     assert_eq!(

@@ -20,6 +20,11 @@ impl GhostSeatId {
     pub fn get(self) -> u32 {
         self.0
     }
+
+    /// 席の重なりの鎖を wintf の受け口で見分ける鍵。
+    pub fn chain_key(self) -> wintf::ecs::window::ZOrderChainKey {
+        wintf::ecs::window::ZOrderChainKey(u64::from(self.0))
+    }
 }
 
 impl std::fmt::Display for GhostSeatId {

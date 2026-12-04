@@ -30,7 +30,7 @@
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use bevy_ecs::world::World;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use wintf::ecs::window::{ChainPlan, ZOrderChainKey, ZOrderChainPlan};
+use wintf::ecs::window::{ChainPlan, ZOrderChainPlan};
 
 use super::issue_show;
 use super::test_support::attach_headless;
@@ -49,7 +49,7 @@ use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 fn chain(world: &World) -> Option<ChainPlan> {
     world.get_resource::<ZOrderChainPlan>().and_then(|plan| {
         plan.chains
-            .get(&ZOrderChainKey(0))
+            .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
             .map(|entry| entry.plan.clone())
     })
 }

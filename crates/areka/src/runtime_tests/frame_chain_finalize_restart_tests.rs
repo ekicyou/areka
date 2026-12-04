@@ -32,7 +32,7 @@ fn resolved_lines(logs: &[String]) -> Vec<&String> {
     logs.iter().filter(|l| l.contains(RESOLVED)).collect()
 }
 
-/// 閉じたら窓の一式に属する資源（確定の印・見送りの回数・解き直しの待ち・重なりの鎖の受け口と
+/// 閉じたら窓の一式に属する資源（確定の印・見送りの回数・解き直しの待ち・重なりの鎖の席の鍵と
 /// 不在の報告の控え）は無く、プロセスに属する資源（作業領域の表・閉じた回数）は残る。
 #[test]
 fn close_windows_for_restart_forgets_window_set_resources() {
@@ -46,14 +46,19 @@ fn close_windows_for_restart_forgets_window_set_resources() {
         before: Vec::new(),
         script_moved: Vec::new(),
     });
-    world.insert_resource(ZOrderChainPlan::default());
+    let first_key = areka_placement::seat::GhostSeatId::FIRST.chain_key();
+    let mut chains = ZOrderChainPlan::default();
+    chains.publish(first_key, Some(wintf::ecs::window::ChainPlan::default()));
+    world.insert_resource(chains);
     world.put_first_seat_state(ZOrderAbsentReports::default());
     let present = |world: &World| {
         (
             world.first_seat_state::<ChainFinalized>().is_some(),
             world.first_seat_state::<ChainFinalizeStall>().is_some(),
             world.first_seat_state::<ChainRealignPending>().is_some(),
-            world.contains_resource::<ZOrderChainPlan>(),
+            world
+                .get_resource::<ZOrderChainPlan>()
+                .is_some_and(|plan| plan.chains.contains_key(&first_key)),
             world.first_seat_state::<ZOrderAbsentReports>().is_some(),
         )
     };
@@ -75,7 +80,7 @@ fn close_windows_for_restart_forgets_window_set_resources() {
             ),
         ),
         ((false, false, false, false, false), true, Some(1)),
-        "((確定の印, 見送りの回数, 解き直しの待ち, 鎖の受け口, 不在の報告の控え), 作業領域の表, 閉じた回数)"
+        "((確定の印, 見送りの回数, 解き直しの待ち, 鎖の席の鍵, 不在の報告の控え), 作業領域の表, 閉じた回数)"
     );
 }
 

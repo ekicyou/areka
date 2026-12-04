@@ -27,6 +27,7 @@ use areka_placement::spawn::{
     BalloonWindowMarker, CharWindowMarker, GhostWindowMarker, GhostWindows,
 };
 use areka_placement::sticky_group_ledger::StickyGroupLedger;
+use areka_placement::zorder_chain_compose::publish_chain_plan;
 use areka_runtime::frame::ZOrderAbsentReports;
 
 /// どの終了操作から来たか（記録の語彙・受け手は分岐しない）。
@@ -101,7 +102,7 @@ pub fn write_failure_of(origin: &ExitOrigin) -> Option<&PersistFailure> {
     }
 }
 
-/// 全部の席の窓を閉じ、全部の席の閉じた回数を進めて、終了を指示する。戻り値は標的として拾った窓の数。
+/// 全部の席の窓を閉じ、全部の席の閉じた回数を進め、重なりの鎖の受け口を外して、終了を指示する。戻り値は標的として拾った窓の数。
 ///
 /// 閉じた数が 0 でも指示する（分岐を置かない）。出所と閉じた数は `info` で残す。
 /// 最初の出所は受け口の有無に依らず [`FirstExit`] に残す（2 度目は `debug` で流すだけ）。
@@ -110,6 +111,7 @@ pub fn write_failure_of(origin: &ExitOrigin) -> Option<&PersistFailure> {
 pub fn quit_app(world: &mut World, origin: ExitOrigin) -> usize {
     areka_runtime::frame::log_stay_on_top_discard(world, areka_runtime::frame::DiscardReason::Exit);
     let closed = despawn_app_windows(world);
+    world.remove_resource::<ZOrderChainPlan>();
     if world.contains_resource::<FirstExit>() {
         tracing::debug!(
             event = "app_exit_again",
@@ -177,7 +179,7 @@ impl WindowsClosed {
 /// 次の窓の一式が初回の起動と同じ手順で整うよう、窓の一式ごとに立つ状態（席の entity の Component と
 /// World の資源）を窓と一緒に外す。窓の一式に属する状態の洗い出しは次のとおり。
 ///
-/// 外すもの（窓の一式に属する・`ZOrderChainPlan` と `CharDragSession` のほかは閉じる席の entity から）:
+/// 外すもの（窓の一式に属する・`ZOrderChainPlan` の席の鍵と `CharDragSession` のほかは閉じる席の entity から）:
 /// - [`GhostWindows`](areka_placement::spawn::GhostWindows): 窓の束。消した窓の `Entity` を装着の相のゲートに見せない。
 /// - `ChainFinalized`（初期配置の確定の印）: 残すと次の一式で確定（連鎖の解き直し）が一度も
 ///   走らず、2 人目のキャラが初回の位置へ寄らない（実機の欠陥）。
@@ -185,8 +187,8 @@ impl WindowsClosed {
 ///   待ちの途中で上限の警告が出る。
 /// - `ChainRealignPending`（拡大率の遷移後の解き直しの待ち）: 消した窓の遷移の待ちであり、
 ///   次の一式では確定が済むまで武装しない。
-/// - `ZOrderChainPlan`（重なりの鎖の受け口）: 消した窓の `Entity` を並べた鎖。どの席にも窓が残らない
-///   ときだけ、受け口も無い初回の状態へ戻す（ほかの席の窓の鎖は残す）。
+/// - `ZOrderChainPlan`（重なりの鎖の受け口）の閉じる席の鍵: 消した窓の `Entity` を並べた鎖。
+///   受け口とほかの席の鍵は残す（受け口を外すのは全部の席を閉じる [`quit_app`] だけ）。
 /// - `ZOrderAbsentReports`（窓の無かった宣言要素の報告の控え）: 残すと次の一式で同じ不在が
 ///   報告されない。
 /// - `StickyGroupLedger`（窓の組の帳簿）・`CharDragSession`（ドラッグの控え・閉じる席のドラッグのときだけ）:
@@ -217,15 +219,7 @@ pub fn close_windows_for_restart(world: &mut World, seat: GhostSeatId) -> Window
         StickyGroupLedger,
         BalloonLockLedger,
     )>(world, seat);
-    // shortcut: 鎖は 1 本なので、どの席にも窓が残らないときだけ外す。鎖を席の鍵で分けたら、閉じる席の鎖だけを外す。
-    if world
-        .query_filtered::<(), With<GhostWindowMarker>>()
-        .iter(world)
-        .next()
-        .is_none()
-    {
-        world.remove_resource::<ZOrderChainPlan>();
-    }
+    publish_chain_plan(world, seat, None);
     if drags_this_seat {
         world.remove_resource::<CharDragSession>();
     }

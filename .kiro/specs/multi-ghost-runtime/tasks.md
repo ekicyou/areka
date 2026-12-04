@@ -119,7 +119,7 @@
   - _Dispatch: standard — 偽の窓と偽の kanade で席を組む支えを作る_
   - _Requirements: 2.3, 11.1_
 
-- [ ] 5. 重なりの鎖を鍵ごとに
+- [x] 5. 重なりの鎖を鍵ごとに
 - [x] 5.1 wintf の重なりの鎖の受け口を鍵つきの複数の鎖に広げる
   - 鍵（wintf にとって意味の無い数の型）・鎖の項目（鎖と、鍵ごとの dirty と持ち越しの告知）・鍵から鎖への表・鍵を外す出し方・帳簿の鍵・組の外れを全部の鎖で引く判定・鎖をまたぐ同じ窓で小さい鍵が勝つ純粋な判断を置く
   - wintf の鎖の試験 11 ファイルの組み立てを鍵つきの形へ移す（組み立ての補助を 1 つ置き、試験の意図は変えない）。記録の数の固定は足した記録の分だけ数え直す
@@ -137,7 +137,7 @@
   - _Dispatch: standard, effort high — 鎖をまたいだ適用の順を設計どおりに組む_
   - _Requirements: 3.3_
 
-- [ ] 5.3 areka の鎖の出し方を席の識別子を鍵にする
+- [x] 5.3 areka の鎖の出し方を席の識別子を鍵にする
   - 席の識別子から鎖の鍵を作り、鎖を出す口は席を受けて内容が変わったときだけその鍵を書く。席の閉じではその鍵を外し、鎖の Resource を外すのは全部の席を閉じるときだけ
   - 完了の姿: 2 体の World で、A の鎖の並べ直しが B の鍵の鎖を変えないテストが緑
   - _Depends: 4.4, 4.6_
@@ -309,3 +309,4 @@
 - 4.4: 窓を作る閉包の（席・回数）の照合は `commit_ghost_windows` の投函時に捕まえる（準備は席より先に走るため）。`ZOrderChainPlan` はどの席にも窓が残らないときだけ外す近道（5.3 で席の鍵ごとに外す）。`CharDragSession` はドラッグ中の窓が閉じる席のものなら外す（席を持たせるのは 4.5）。席の無い World へ投函した閉包は何もしないので、試験は `ensure_first_seat` を先に呼ぶ
 - 4.5: `PersistWiring`・`ShellCursorAssets` は `GhostSeatMap`（`put_in_seat_map`/`in_seat_map`/`forget_in_seat_map`）。送り口は `seat_session`/`reseat_session`/`on_boot_ok(Some(seat))` が `insert_persist_wiring` で結ぶ（`boot_wired` の初回は席を知らないので結ばない）。`balloon_visibility_phase::presenter_seat` は表示層の窓の印から席を引く近道で、6.2 で結線の席に替える。`CharDragSession` は席を持つ
 - 4.6: 2 つの席の支えは `areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test}`（既存の `ghost_seats_test_support` は 1 席用）。知らせの送り口はテストが持ち、受け端を補助に渡す
+- 5.3: 鎖の鍵は `GhostSeatId::chain_key()`。`publish_chain_plan(world, seat, plan)` は内容が同じなら書かない。席の閉じは `publish_chain_plan(world, seat, None)` で鍵だけ外し、受け口（Resource）を外すのは `quit_app` だけ（席を閉じた後は空の表が残るが、wintf は NoChange で OS へ何も出さない）。`run_zorder_drain_phase` の席はまだ `only_seat`（6.2 で相の席へ）

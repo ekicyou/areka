@@ -142,7 +142,7 @@ impl Rig {
             let index = (0..4).find(|i| element_at(*i) == *element)?;
             entities[index].filter(|e| world.get_entity(*e).is_ok())
         });
-        publish_chain_plan(&mut self.world, plan);
+        publish_chain_plan(&mut self.world, crate::seat::GhostSeatId::FIRST, plan);
     }
 
     /// 確定段の 1 巡と、そのあとの窓の指令の書き出し（本番は tick の後に流す）。
