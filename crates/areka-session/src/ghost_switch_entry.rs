@@ -3,7 +3,7 @@
 use super::*;
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
-pub(crate) struct ChangeRx(pub(super) Receiver<ChangeRequestRaw>);
+pub(crate) struct ChangeRx(pub(crate) Receiver<ChangeRequestRaw>);
 
 /// 受信端を席の表へ据える（ゴーストごと・系は登録しない＝登録は [`register_change_drain`]）。
 ///

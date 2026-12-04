@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use areka_kanade::BootOrigin;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::world::World;
 
 use crate::boot_config::{
@@ -90,7 +90,8 @@ pub fn boot_extra_seat(
     tracing::info!(
         event = "extra_seat_booted",
         seat = %seat,
-        ghost = %dir,
+        ghost = seat_ghost_name(world, seat),
+        root = %dir,
         "検査用の入口でゴーストを起こした"
     );
     Ok(seat)

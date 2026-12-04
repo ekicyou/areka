@@ -45,7 +45,7 @@ use areka_runtime::skin_switch::{
 };
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
-pub struct SwitchRx(Receiver<SkinRequestRaw>);
+pub struct SwitchRx(pub(crate) Receiver<SkinRequestRaw>);
 
 /// 受信端を席の表へ据える（ゴーストごと・系は登録しない＝登録は [`register_switch_drain`]）。
 ///

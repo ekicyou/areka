@@ -157,3 +157,36 @@ fn unwired_seat_window_warns_once_per_window() {
         Some(format!("{window:?}").as_str())
     );
 }
+
+/// 汲まれていない選択の知らせを持つ席の入力の結線を据え直すと、捨てた数が記録に残る。
+#[test]
+fn rebinding_a_seat_with_unread_selections_logs_what_it_drops() {
+    let mut world = World::new();
+    let a = seat(&mut world, "a");
+    wire_balloon_choice(&mut world);
+    bind_pending_input(&mut world, a);
+    let sent = in_seat_map::<BalloonWiring>(&world, a)
+        .expect("A の結線")
+        .send_selection(crate::balloon::ChoiceSelection {
+            kind: areka_emo_text::state::SpanKind::Choice,
+            id: "OnA".into(),
+            label: "A".into(),
+            scope: 0,
+            references: Vec::new(),
+        });
+    assert!(sent);
+
+    wire_balloon_choice(&mut world);
+    let ((), events) = capture(|| bind_pending_input(&mut world, a));
+
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("seat_input_requests_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert_eq!(dropped[0].level, tracing::Level::WARN);
+    assert_eq!(dropped[0].field("seat"), Some(a.to_string().as_str()));
+    assert_eq!(dropped[0].field_str("ghost"), Some("a"));
+    assert_eq!(dropped[0].field("choice"), Some("1"));
+    assert_eq!(dropped[0].field("user_break"), Some("0"));
+}

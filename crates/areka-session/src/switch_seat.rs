@@ -2,7 +2,7 @@
 
 use std::sync::mpsc::Receiver;
 
-use areka_placement::seat::{GhostSeatId, forget_in_seat_map};
+use areka_placement::seat::{GhostSeatId, forget_in_seat_map, seat_ghost_name, take_from_seat_map};
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::reload_cue::{ReloadRx, wire_reload_rx};
@@ -39,9 +39,31 @@ pub(crate) fn bind_pending_switch_lines(world: &mut World, seat: GhostSeatId) {
     let Some(lines) = world.remove_non_send::<PendingSwitchLines>() else {
         return;
     };
+    warn_dropped_requests(world, seat);
     wire_change_rx(world, seat, lines.change);
     wire_switch_rx(world, seat, lines.switch);
     wire_reload_rx(world, seat, lines.reload);
+}
+
+/// 据え直す席の前の受信端に汲んでいない要求が残っていれば、捨てる数を記録する。
+///
+/// 古い要求は新しい受信端へ移せない（送出端は前の台本の受け口だけが持つ）。
+fn warn_dropped_requests(world: &mut World, seat: GhostSeatId) {
+    let change =
+        take_from_seat_map::<ChangeRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
+    let skin = take_from_seat_map::<SwitchRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
+    let reload = take_from_seat_map::<ReloadRx>(world, seat).map_or(0, |rx| rx.try_iter().count());
+    if change + skin + reload > 0 {
+        tracing::warn!(
+            event = "switch_requests_dropped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            change,
+            skin,
+            reload,
+            "据え直す席の切り替え・読み直しの受信端に汲んでいない要求が残っていたので捨てました"
+        );
+    }
 }
 
 /// 席の受信端と最中の印を全部消す（席の消し方として登録する）。

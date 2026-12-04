@@ -88,7 +88,7 @@ pub fn shutdown_all_seats(
             Ok(()) => tracing::info!(
                 event = "seat_shut_down",
                 seat = %seat,
-                ghost = %ghost,
+                ghost = ghost.as_str(),
                 reason = reason.as_ref_str(),
                 path,
                 shiori_cut = cut.is_some(),
@@ -97,7 +97,7 @@ pub fn shutdown_all_seats(
             Err(err) => tracing::error!(
                 event = "seat_shut_down_failed",
                 seat = %seat,
-                ghost = %ghost,
+                ghost = ghost.as_str(),
                 reason = reason.as_ref_str(),
                 path,
                 error = %err,

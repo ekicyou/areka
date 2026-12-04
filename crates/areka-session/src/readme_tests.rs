@@ -122,6 +122,38 @@ fn wire_readme_holds_the_wiring_until_the_seat_binds_it() {
     assert_eq!(wiring.path(), Path::new("readme.txt"), "決めた経路を持つ");
 }
 
+/// 汲まれていない要求を持つ席の説明書の持ち物を据え直すと、捨てた数が記録に残る。
+#[test]
+fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
+    let mut world = World::new();
+    let (old_tx, old_rx) = mpsc::channel::<ReadmeRequest>();
+    wire_readme(&mut world, PathBuf::from("readme.txt"), old_rx);
+    bind_pending_readme(&mut world, GhostSeatId::FIRST);
+    old_tx
+        .send(ReadmeRequest::Readme)
+        .expect("受信端が生きている");
+    old_tx
+        .send(ReadmeRequest::Readme)
+        .expect("受信端が生きている");
+
+    let (_new_tx, new_rx) = mpsc::channel::<ReadmeRequest>();
+    wire_readme(&mut world, PathBuf::from("readme.txt"), new_rx);
+    let ((), events) =
+        log_capture_kit::capture(|| bind_pending_readme(&mut world, GhostSeatId::FIRST));
+
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("readme_requests_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert_eq!(dropped[0].level, tracing::Level::WARN);
+    assert_eq!(
+        dropped[0].field("seat"),
+        Some(GhostSeatId::FIRST.to_string().as_str())
+    );
+    assert_eq!(dropped[0].field("requests"), Some("2"));
+}
+
 // -------------------------------------------------------------------------
 // resolve_path
 // -------------------------------------------------------------------------

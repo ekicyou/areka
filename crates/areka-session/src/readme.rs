@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
 use areka_placement::seat::{
-    GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name,
+    GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -80,9 +80,23 @@ pub fn wire_readme(world: &mut World, path: PathBuf, rx: Receiver<ReadmeRequest>
 
 /// 預かった説明書の持ち物をその席の表へ移す（ほかの席の持ち物には触らない）。
 pub fn bind_pending_readme(world: &mut World, seat: GhostSeatId) {
-    if let Some(PendingReadme(wiring)) = world.remove_non_send::<PendingReadme>() {
-        put_in_seat_map(world, seat, wiring);
+    let Some(PendingReadme(wiring)) = world.remove_non_send::<PendingReadme>() else {
+        return;
+    };
+    // 古い要求は新しい受信端へ移せない（送出端は古い台本の受け口だけが持つ）ので、捨てた数を残す。
+    if let Some(old) = take_from_seat_map::<ReadmeWiring>(world, seat) {
+        let requests = old.rx.try_iter().count();
+        if requests > 0 {
+            tracing::warn!(
+                event = "readme_requests_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                requests,
+                "据え直す席の説明書の受信端に汲んでいない要求が残っていたので捨てました"
+            );
+        }
     }
+    put_in_seat_map(world, seat, wiring);
 }
 
 /// 説明書の置き場だけを動作中に差し替える（descript の読み直し）。不在の記録は新しい置き場で数え直す。

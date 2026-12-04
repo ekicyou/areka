@@ -49,6 +49,11 @@ pub struct UserBreakWiring {
 }
 
 impl UserBreakWiring {
+    /// 汲んでいない旗の合図を取り出して数える（据え直しで捨てる数の記録に使う）。
+    pub(crate) fn unread_signals(&self) -> usize {
+        self.flag_rx.try_iter().count()
+    }
+
     /// 3 本の線の端と時計から組む（旗は下りた状態・直前の押下の記憶は「確定でない」から始まる）。
     pub fn new(
         flag_rx: Receiver<NoUserBreakSignal>,

@@ -64,7 +64,7 @@
 - `crates/areka-session/src/reload.rs` の全部の行（`reload_failed`・`reload_refused`・`reload_descript_*`・`reload_done`）: `ghost` は読み直しの窓口が受付のときに控えた席のゴーストの名前（`get_active_ghost_list` と同じ綴り）で、記録の履歴（`log_history`）が `TARGET_ERROR` の行の `ghost` を読む。値を替えないよう `seat` だけを足した。失敗の記録の口 `failed` は席を受ける形にした。`reload_switch_verdict` には同じ控えの名前を `ghost` として足した（読み直しの行どうしで `ghost` の値をそろえる）。
 - `crates/areka-session/src/ghost_switch_boot.rs` の `ghost_switch_boot_failed`・`switch_balloon_resolved`: `ghost` は切替先のフォルダの名。
 - `crates/areka-session/src/ghost_switch_notice.rs` の `ghost_switch_target_fault`（切替先の名前）・`ghost_switch_default_fault`（既定ゴーストのフォルダの名）・`session_mark_steady`（起動中の印に書いた名前）。
-- もとから `seat` と別の意味の `ghost` を持つので触らなかった行: `ghost_switch_refused`（`ghost` は要求の指し方）・`ghost_switch_no_context`（`boot_into` の切替先のフォルダの名）・`ghost_switch_booted`・`ghost_switch_done`（迎え入れの `info!`・今のゴーストのフォルダの名）・`steady_memory_not_recorded`・`reload_runtime_no_context`（切替先の名前）・`reload_started`・`reload_dropped`。`ghost_seats_shutdown.rs` の `seat_shut_down`・`seat_shut_down_failed` は席から取り出したセッションの名前を `ghost` に持ち、World に席が残らない時点の行なのでそのまま。
+- もとから `seat` と別の意味の `ghost` を持つので触らなかった行: `ghost_switch_refused`（`ghost` は要求の指し方）・`ghost_switch_no_context`（`boot_into` の切替先のフォルダの名）・`ghost_switch_booted`・`ghost_switch_done`（迎え入れの `info!`・今のゴーストのフォルダの名）・`steady_memory_not_recorded`・`reload_runtime_no_context`（切替先の名前）・`reload_started`・`reload_dropped`。`ghost_seats_shutdown.rs` の `seat_shut_down`・`seat_shut_down_failed` は席から取り出したセッションの名前を `ghost` に持つ（World に席が残らない時点の行なので `seat_ghost_name` は引けない）。
 
 ### 席に依らない行（欄を足していない）
 
@@ -83,3 +83,15 @@
 同じ構文の走査を今回のファイルへかけ直し、席の束縛が見える関数の中で `seat` の無い記録の呼び出しは、上の「席に依らない行」と文書の注釈の中の `warn!(…)` などの字面だけになったことを確かめた。1 回の呼び出しに `ghost` が 2 度出る所は無い（`cargo build` が通る）。
 
 回帰の確かめ: `crates/areka-session/src/ghost_switch_tests.rs` の `second_request_while_reserved_warns_once` が、`ghost_switch_busy` の記録の行が `seat`（最初の席）と `ghost`（席の名前 `A`）の欄を持つことを確かめる（`reserved` の `seat`・`ghost` を外すと落ちることを確かめた）。
+
+## 3 つめの部（欄の形の揃え・据え直しで捨てる要求）
+
+- `seat_shut_down`・`seat_shut_down_failed` の `ghost` を `%`（引用符なし）から文字列のまま（引用符つき・`ghost="A"`）に揃えた。値はセッションの名前のまま。
+- `extra_seat_booted` の `ghost` はフォルダの経路だったので、席の名前（`seat_ghost_name`・引用符つき）に替え、経路は `root` の欄へ移した。`extra_seat_unreadable`・`extra_seat_boot_failed` は席ができる前の行なので `ghost` は経路のまま。
+- 席の受信端を据え直すときに汲んでいない要求を捨てたら、席ごとに `warn!` で数を残す（数が 0 なら出さない）。欄は `seat`・`ghost`（引用符つき）と数。
+  - `seat_cue_requests_dropped`（`install`・`update`）
+  - `readme_requests_dropped`（`requests`）
+  - `seat_input_requests_dropped`（`choice`＝選択の知らせ・`user_break`＝中断の旗の合図）
+  - `switch_requests_dropped`（`change`・`skin`・`reload`）
+  - メニューの結線（`MenuWiring`）は送出端だけで受信端を持たないので、捨てる要求は無い。
+- 道具の読みの確かめ: `tools/**/*.ps1` と `.kiro/specs/completed/**/*.ps1` を `seat_shut_down`・`extra_seat_booted`・`_requests_dropped` で grep して 0 本。Rust のテストで `seat_shut_down` の `ghost` を読む `ghost_seats_shutdown_tests.rs` は引用符を外した値（`field_str`）で読む形にした。

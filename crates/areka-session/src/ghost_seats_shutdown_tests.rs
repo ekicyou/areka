@@ -113,7 +113,7 @@ fn shut_down_all_lines(
                     (
                         e.field_str("event").unwrap_or_default().to_owned(),
                         e.field("seat").unwrap_or_default().to_owned(),
-                        e.field("ghost").unwrap_or_default().to_owned(),
+                        e.field_str("ghost").unwrap_or_default().to_owned(),
                         e.field_str("path").unwrap_or_default().to_owned(),
                     )
                 })

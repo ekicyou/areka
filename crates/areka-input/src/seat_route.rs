@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use bevy_ecs::prelude::*;
 
 use areka_placement::seat::{
-    GhostSeatId, forget_in_seat_map, in_seat_map, put_in_seat_map, seat_scope,
+    GhostSeatId, forget_in_seat_map, in_seat_map, put_in_seat_map, seat_ghost_name, seat_scope,
+    take_from_seat_map,
 };
 
 use areka_runtime::balloon_hover::BalloonHover;
@@ -74,6 +75,7 @@ pub fn bind_pending_input(world: &mut World, seat: GhostSeatId) {
     let Some(pending) = world.remove_non_send::<PendingSeatInput>() else {
         return;
     };
+    warn_dropped_input(world, seat, &pending);
     if let Some(mouse) = pending.mouse {
         put_in_seat_map(world, seat, mouse);
     }
@@ -88,6 +90,33 @@ pub fn bind_pending_input(world: &mut World, seat: GhostSeatId) {
     }
     if let Some(user_break) = pending.user_break {
         put_in_seat_map(world, seat, user_break);
+    }
+}
+
+/// 据え直す結線の受信端に汲んでいない知らせが残っていれば、捨てる数を記録する。
+///
+/// 古い知らせは新しい受信端へ移せない（送出端は古いゴーストの側だけが持つ）。
+fn warn_dropped_input(world: &mut World, seat: GhostSeatId, pending: &PendingSeatInput) {
+    let choice = if pending.balloon.is_some() {
+        take_from_seat_map::<ChoiceSelectionInbox>(world, seat)
+            .map_or(0, |inbox| inbox.0.try_iter().count())
+    } else {
+        0
+    };
+    let user_break = if pending.user_break.is_some() {
+        take_from_seat_map::<UserBreakWiring>(world, seat).map_or(0, |w| w.unread_signals())
+    } else {
+        0
+    };
+    if choice + user_break > 0 {
+        tracing::warn!(
+            event = "seat_input_requests_dropped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            choice,
+            user_break,
+            "据え直す席の入力の受信端に汲んでいない知らせが残っていたので捨てました"
+        );
     }
 }
 

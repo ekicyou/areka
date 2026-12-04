@@ -153,3 +153,33 @@ fn forgetting_b_drops_only_b_lines_and_marks() {
         "印（A・B）・受信端（A・B）・B の受け口は閉じた"
     );
 }
+
+/// 汲まれていない要求を持つ席の受信端を据え直すと、捨てた数が記録に残る。
+#[test]
+fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
+    let mut world = world();
+    let a = seat(&mut world, "Alpha");
+    reload_shiori(&a);
+    reload_shiori(&a);
+
+    let ((), events) = log_capture_kit::capture(|| {
+        put_fake_switch_lines_for_test(&mut world, a.id);
+    });
+
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("switch_requests_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert_eq!(dropped[0].level, tracing::Level::WARN);
+    assert_eq!(dropped[0].field("seat"), Some(a.id.to_string().as_str()));
+    assert_eq!(dropped[0].field_str("ghost"), Some("Alpha"));
+    assert_eq!(
+        (
+            dropped[0].field("change"),
+            dropped[0].field("skin"),
+            dropped[0].field("reload"),
+        ),
+        (Some("0"), Some("0"), Some("2"))
+    );
+}
