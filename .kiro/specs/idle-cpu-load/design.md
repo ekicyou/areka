@@ -183,7 +183,9 @@ crates/areka-seriko/src/
 - `.claude/agents/perf-analyze.md` — 台帳と設計の在り処を目標の定義の `spec_dir` から引く。候補の一覧を目標ごとに読む（`idle-cpu-load` は本設計の「直しの候補」）。`breakdown.txt` を読む。
 - `.claude/agents/perf-measure.md` — `breakdown.txt` と `breakdown-compare.txt` の要点を返す。
 - `.claude/agents/perf-review.md`・`perf-implement.md` — 目標の名前の書き込みを外す（制約の中身は変えない）。
-- `.claude/skills/perf-loop-iteration/SKILL.md` — 出力の根を目標の定義から引く（`%LOCALAPPDATA%` の書き込みを外す）。
+- `.claude/skills/perf-loop-iteration/SKILL.md` — 出力の根を目標の定義から引く（`%LOCALAPPDATA%` の書き込みを外す）。終了コード 6（相手のプロセスの確かめ）の行を表に足し、TOOLFIX へ入れない。
+- `tools/perf/perf-loop.common.ps1` — `$EXIT_COMPANION = 6` を足す。
+- `tools/perf/perf-compare.py`・`perf_compare_selftest.py` — 目標の定義の `[secondary_metrics] noise_floor` を読み、床の規則で悪化を判定する。床が無いときの結果は今と同じ（自己較正で確かめる）。
 - `crates/wintf/src/runtime/tick_bridge.rs` — `tick_one_frame_with` の所要を `cat=tick` へ渡す（守りが偽なら何もしない）。
 - `crates/wintf/src/ecs/clickthrough/controller.rs` — `run_click_through` の `evaluate_targets` の所要を `cat=clickthrough` へ渡す。
 - `crates/wintf/src/ecs/world/thread_registry.rs` — 役割名 `compute_pool`・`decode_pool` を固定語彙に足す。
@@ -340,7 +342,7 @@ sequenceDiagram
 **Responsibilities & Constraints**
 - `cpu.csv` の書き方・見出し・刻みを変えない。`procs.csv` は同じ輪の同じ `Get-Counter` の呼び出しの結果から書く（同じ瞬間・同じ 15 秒・同じ約 1 秒幅・同じ 1 コア換算）。
 - 相手のプロセスは名前の列（`-Companions ssp`）で受け、`ID Process` で pid を引く。同じ名前のプロセスが 2 つ以上あれば確かめの失敗とする。
-- 走りの前の確かめ（どれか 1 つでも通らなければ areka を起こさず、理由の語を `run-meta.txt` と端末の 1 行に残して終了コード 2 で終える）:
+- 走りの前の確かめ（どれか 1 つでも通らなければ areka を起こさず、理由の語を `run-meta.txt` と端末の 1 行に残して**終了コード 6**〔`$EXIT_COMPANION`・新しい値。「静かでない」の 2 とは分ける〕で終える）:
   - `companion_absent`: 相手のプロセスが居ない。
   - `companion_ghost_mismatch`: SSP が出しているゴーストが求めたもの（emo2・面 1002 の走りではぱすた）でない。
   - `sample_version_mismatch`: areka が使う検体と SSP のゴーストの `ghost\master` の `pasta.dll` の sha256 が違う。
@@ -355,7 +357,7 @@ sequenceDiagram
 - Idempotency & recovery: 出力先は空であること（今の `-OutDir` の決まりのまま）。
 
 **Implementation Notes**
-- SSP のゴーストと面は SSP の MCP（`get_property`）か SSTP の `GetProperty` で読む。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む（下の前提 A3）。
+- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（名前は実装の着手時に ukadoc で引く）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
 - `\GPU Process Memory(pid_<pid>_*)\…` は実体ごとに分かれるので、pid の頭で当たる実体を足し合わせる。
 - 画面の更新周期は `Win32_VideoController.CurrentRefreshRate`（全部の出力）、拡大率は `HKCU:\Control Panel\Desktop\WindowMetrics\AppliedDPI` を 96 で割った値で採る。
 - 端末へ出す文は ASCII だけ。
@@ -400,13 +402,13 @@ sequenceDiagram
 - 窓の状態は呼ぶ側が持つ（tick は tick の駆動の閉包、クリック透過は `run_click_through` の局所）。グローバルな状態・ロックを持たない。
 - 窓は壁時計で 1 秒。窓を閉じるのは次の記録の時（記録が来なければ行も出ない＝待機中に新しい起床を作らない）。
 - 1 回の所要がしきい値（16,000µs）以上なら、窓とは別にその場で `kind=slow` の 1 行を出す（件 2 の並べのため）。
-- 所要は呼ぶ前後の `Instant` の差（壁時計）。CPU 時間の区分の算定は既存の `ui_cpu_us` と `perf(thread)` を使い、`[cost]` は回数と 1 回の分布に使う。
+- 所要は呼ぶ前後の `Instant` の差（壁時計）。あわせて呼ぶ前後で `QueryThreadCycleTime`（今のスレッドのサイクル）を読み、その差を窓の中で足して `cyc` に、窓の始めと終わりのサイクルの差を `thread_cyc` に出す（守りが真のときだけ）。区分の CPU は「`perf(thread)` のそのスレッドの CPU × `cyc ÷ thread_cyc`」で出す。`GetThreadTimes` は 15.6ms 刻みで 1 回の所要に使えず、既存の `[tick]` の `ui_cpu_us` は窓のあいだの UI スレッドの CPU の全部（tick の外を含む）なので、tick の中の CPU には使わず検算にだけ使う。
 
 **Contracts**: Event [x]
 
 ##### Event Contract
 - Published events（行）:
-  - `[cost] kind=window cat=<区分の語> t_ms=<窓の実長> n=<回数> sum_us=<合計> p50_us=<中央値> p95_us=<p95> max_us=<最大>`
+  - `[cost] kind=window cat=<区分の語> t_ms=<窓の実長> n=<回数> sum_us=<合計> p50_us=<中央値> p95_us=<p95> max_us=<最大> cyc=<呼んだ回の中のサイクルの和> thread_cyc=<窓のあいだのスレッドの全サイクル>`
   - `[cost] kind=slow cat=<区分の語> dur_us=<所要>`
 - 区分の語: wintf は `tick`（`tick_one_frame_with` の全体＝門の判定・13 本・窓の位置の流し出し）と `clickthrough`（`evaluate_targets` 1 回）。
 - 順序: 1 本のスレッドの上で時刻順。行頭の時刻は `tracing` の fmt の層の既定（既存の perf の行と同じ基準）。
@@ -467,11 +469,13 @@ sequenceDiagram
 | `[levels] rank_rust_log_extra`（足す） | `wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug` | 今の定数 | perf-loop.measure |
 | `[levels] ab_rust_log_extra`（足す） | 上と同じ | 空（印を出さない） | perf-loop.measure |
 | `[primary_metric]`・`[secondary_metrics]`・`[stop]`・`[followup]` | `draw-load-parity` と同じ値 | — | 既存 |
+| `[secondary_metrics] noise_floor`（足す） | `{ frame_interval_p95_ms = 10.0 }` | 床を持たない（今の 1.05 倍の規則だけ） | perf-compare・perf-loop.measure |
 | `[quiet]` | `draw-load-parity` と同じ値（`heavy_process_presence` に SSP を入れない） | — | 既存 |
 | `[companions] names`（足す） | `["ssp"]` | 相手を採らない | invoke-perf-run |
 | `[companions] ghost`（足す） | `emo2` | 確かめない | invoke-perf-run |
 
 - FINAL は release を `verdict_runs` 本回し、`final_criteria` の判定式（⑷a）が全部の走りで通れば合格。⑴〜⑶ は BASELINE の走りの平均と `perf-compare.py` の副指標の規則（`_ms`・`_pct` は 1.05 倍まで、数は増えないこと）で比べ、悪化があれば不合格として RANK へ戻る。
+- `noise_floor` を持つ副指標は、B の平均が A の平均を `max(1.05 倍の幅, |A1−A2|, 床)` より大きく超えたときだけ悪化とする（SSP と同時の走りの ⑴ の p95 はぶれが大きく、CPU を下げた直しを ⑴ のぶれで落とさないため）。FINAL では BASELINE の 2 本のぶれ `|B1−B2|` を `|A1−A2|` の代わりに使う。床の無い副指標と `draw-load-parity` の振る舞いは今のまま。
 - `rank` の後と `compare` の後に `idle-breakdown.py` を呼ぶ。`idle-breakdown.py` の失敗は警告の 1 行を残して続ける（主指標の採否を止めない）。
 - `GOAL_TEXT_TEMPLATE` の合否の文は `final_criteria`・`verdict_runs`・水準から組む。`draw-load-parity` の文は今と字で同じになる（自己較正で確かめる）。
 
@@ -493,8 +497,8 @@ sequenceDiagram
 |---|---|---|
 | 直す前（emo2） | release・`short`・SSP（emo2）と同時・印を出さない 2 本＋印を出す 2 本 | 記録だけ。⑷a・⑴〜⑶ は印を出さない 2 本の `judge-perf.py --mode verdict`、内訳は印を出す 2 本の `breakdown.txt` |
 | 印の費用（3.5） | 上の 4 本 | 印を出す 2 本の平均 − 出さない 2 本の平均を「印の費用」として書く。上限は置かない |
-| 1 つの直しの採否（6.3・6.4） | A→B→A→B（release・`short`・SSP と同時・印を出す） | `perf-compare.py` の ADOPTED だけを採る（`noise = max(|A1−A2|, 0.30)`・`delta ≤ −noise`・副指標の悪化なし）。NO_DIFF・WORSE・MEASURE_FAILED は戻す。区分の差は `breakdown-compare.txt` に書く |
-| 完了（9.1〜9.4） | release・`short`・SSP（emo2）と同時・印を出さない 2 本 | 2 本とも ⑷a が通り、⑴〜⑶ が直す前の 2 本より悪くない |
+| 1 つの直しの採否（6.3・6.4） | A→B→A→B（release・`short`・SSP と同時・印を出す） | `perf-compare.py` の ADOPTED だけを採る（`noise = max(|A1−A2|, 0.30)`・`delta ≤ −noise`・副指標の悪化なし。⑴ の p95 は `noise_floor` の規則）。NO_DIFF・WORSE・MEASURE_FAILED は戻す。区分の差は `breakdown-compare.txt` に書く |
+| 完了（9.1〜9.4） | release・`short`・SSP（emo2）と同時・印を出さない 2 本 | 2 本とも ⑷a が通り、⑴〜⑶ が直す前の 2 本より悪くない（⑴ の p95 は `noise_floor` の規則で、直す前の 2 本のぶれを幅にする） |
 | 件 2 の直し（10.3） | A→B→A→B（SSP と同時） | ⑴ の間隔の p95 の B の平均が A の平均より `max(|A1−A2|, 10ms)` 以上小さく、`perf-compare.py` が WORSE でない（下の前提 A8） |
 
 - 単発の 1 本で採否・合否を決めない（要件 1.1）。どの走りも `-AutoQuiet`（静かな机）で、出力は `target\` の下（目標の `out_root`、手で回す走りは `-OutDir` に `target\perf\idle-cpu-load\…`）。
@@ -537,19 +541,20 @@ sequenceDiagram
 
 | 区分（語） | 要件 3.1 の区分 | CPU の出どころ | 回数（/秒） | 1 回の所要（中央値・p95） |
 |---|---|---|---|---|
-| `tick_fixed` | ECS の tick の固定費 | `[tick]` の `ui_cpu_us` の和 − `apply` − `compose` − `present`（tick の中で回る分だけ）＋ `perf(thread)` の `vblank` | `[cost] cat=tick` の n | `[cost] cat=tick` の p50・p95 |
+| `tick_fixed` | ECS の tick の固定費 | `perf(thread)` の `ui` × `[cost] cat=tick` の `cyc ÷ thread_cyc` − `apply` − `compose` − `present`（tick の中で回る分だけ）＋ `perf(thread)` の `vblank` | `[cost] cat=tick` の n | `[cost] cat=tick` の p50・p95 |
 | `task_pool` | bevy のタスクプールのワーカー | `perf(thread)` の `compute_pool`＋`decode_pool` | tick の回数 × 多スレッドの係の本数（起床の上限） | 平均だけ（スレッドの区分・前提 A4） |
 | `apply` | emo-present の表示の適用 | `perf(apply_show)` の全体の所要の和 | 行の数 | 行の全体の所要 |
 | `compose` | wintf の入れ物への合成 | `wintf::damage` の `compose_us` の和 | 行の数 | `compose_us` |
 | `present` | WUC の描画面への写し | `wintf::damage` の `present_us` の和 | 行の数 | `present_us` |
-| `ui_outside_tick` | WUC の描画面の反映（DComp の commit に当たる所） | `perf(thread)` の `ui` − `[tick]` の `ui_cpu_us` の和 − `clickthrough` − tick の外で回る `apply` | —（差し引き） | —（差し引き） |
-| `clickthrough` | クリック透過の評価とカーソルの監視 | `[cost] cat=clickthrough` の和＋ `perf(thread)` の `cursor_monitor` | `[cost]` の n | `[cost]` の p50・p95 |
+| `ui_outside_tick` | WUC の描画面の反映（DComp の commit に当たる所） | `perf(thread)` の `ui` × （1 − `cat=tick` の `cyc ÷ thread_cyc` − `cat=clickthrough` の `cyc ÷ thread_cyc`）− tick の外で回る `apply` | —（差し引き） | —（差し引き） |
+| `clickthrough` | クリック透過の評価とカーソルの監視 | `perf(thread)` の `ui` × `[cost] cat=clickthrough` の `cyc ÷ thread_cyc` ＋ `perf(thread)` の `cursor_monitor` | `[cost]` の n | `[cost]` の p50・p95 |
 | `seriko` | SERIKO のコマ送りと刻み | `perf(thread)` の `ticker_loop`＋`actor:seriko*`＋`ticker_dispatcher_kanade` | `[cost] cat=seriko_tick` の n | `[cost]` の p50・p95 |
 | `logging`（内数） | 記録を書く処理 | 行の数/秒 × 1 行の費用（印を出す走りと出さない走りの CPU の差 ÷ 行の数の差） | `run.log` の行の数 | 平均だけ |
 | `other` | そのほか | `perf(process)` − 上の区分の和（`logging` は足さない） | — | — |
 
 - `logging` は行を出したスレッドの区分の中に既に入っているので、和に足さず「内数」と書く。
 - `apply`・`compose`・`present` が tick の中で回るか外で回るかは、実装の着手時にコードで確かめ、`tick_fixed` か `ui_outside_tick` のどちらか一方からだけ引く（二重に引かない）。壁時計の所要を CPU から引く近似であることを表に書く。
+- UI スレッドの上の 3 区分（`tick_fixed`＋`apply` 等の tick の中の分・`clickthrough` の UI の分・`ui_outside_tick`）の和は `perf(thread)` の `ui` と一致する（サイクルの割合で割るので二重に数えない）。`[tick]` の `ui_cpu_us` の和は `perf(thread)` の `ui` の検算に使う。
 - `other` には名簿の外（`unregistered_rest`＝GPU のドライバ・WUC・OS のスレッド）と、上に割り当てない役割（shiori のアクター・`perf_report` ほか）が入り、行ごとに内訳を添える。0 でも `0.00` と書く。
 - 区分の和と並べる CPU は 2 つ: `perf(process)` の定常の平均（区分と同じ窓）と `cpu.csv` の定常の平均（⑷a と同じ数）。
 
@@ -571,11 +576,11 @@ sequenceDiagram
 **`[cost]` 行**（target `wintf::cost`・`areka_seriko::cost`・debug）
 
 ```
-[cost] kind=window cat=tick t_ms=1003 n=120 sum_us=69360 p50_us=541 p95_us=812 max_us=1904
+[cost] kind=window cat=tick t_ms=1003 n=120 sum_us=69360 p50_us=541 p95_us=812 max_us=1904 cyc=171840000 thread_cyc=243600000
 [cost] kind=slow cat=clickthrough dur_us=17250
 ```
 
-- 欄はこの順で固定。値は 10 進の整数。`cat` の語は `tick`・`clickthrough`・`seriko_tick` の 3 つ。
+- 欄はこの順で固定。値は 10 進の整数。`cat` の語は `tick`・`clickthrough`・`seriko_tick` の 3 つ。`kind=slow` の行は `cyc` を持たない。
 
 **`procs.csv`**（`cpu.csv` と同じ採取の瞬間に 1 行ずつ・プロセスごと）
 
@@ -637,7 +642,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 
 ### Error Strategy
 
-- **走りの前の確かめの失敗**: 走りを始めない。終了コード 2 と理由の語（`companion_absent`・`companion_ghost_mismatch`・`sample_version_mismatch`・既存の `not_quiet`）を `run-meta.txt` と端末の 1 行に残す。ループは既存の「静かでない」と同じ扱い（1 回やり直し、なお失敗なら TOOLFIX）。
+- **走りの前の確かめの失敗**: 走りを始めない。静かでないときは既存の終了コード 2（`not_quiet`）。相手のプロセスの確かめ（`companion_absent`・`companion_ghost_mismatch`・`sample_version_mismatch`）は終了コード 6 と理由の語を `run-meta.txt` と端末の 1 行に残す。ループは 6 を道具の不具合として扱わない（TOOLFIX に入らない）。扱いは前提 A2 の決めに従い、決めで直らなければ `STOPPED reason=companion_missing` で止まる。
 - **採取の途中の失敗**: 相手のプロセスが消えたら相手の欄を空にして続け、`companion_lost_at` を残す。areka の `Get-Counter` が読めなければ既存のとおり計測失敗（終了コード 4）。
 - **集計の失敗**: `idle-breakdown.py` が読めない走りは終了コード 4 と理由を残す。ループでは警告にとどめ、採否は `perf-compare.py` だけで決める。
 - **印**: 時刻の取得に失敗の道は無い。登録の失敗は `warn!`（既存の名簿の扱い）。印は表示・刻みの経路の結果を変えない。
@@ -652,7 +657,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 
 ### 単体（Rust・兄弟のファイル）
 
-- `cost_diag_tests.rs`（wintf）: 見本の窓から組んだ行が `[cost] kind=window cat=tick t_ms=… n=… sum_us=… p50_us=… p95_us=… max_us=…` と字で一致する。所要の列から中央値と p95 が決まった値になる。しきい値以上で `kind=slow` が 1 行出る。守りが偽のとき窓に触らず時刻も取らない（行が 0 本）。
+- `cost_diag_tests.rs`（wintf）: 見本の窓から組んだ行が `[cost] kind=window cat=tick t_ms=… n=… sum_us=… p50_us=… p95_us=… max_us=… cyc=… thread_cyc=…` と字で一致する。所要の列から中央値と p95 が決まった値になる。しきい値以上で `kind=slow` が 1 行出る。守りが偽のとき窓に触らず時刻も取らない（行が 0 本）。
 - `cost_diag_tests.rs`（areka-seriko）: wintf と同じ見本の行で字が一致する（形のずれを両側で捕まえる）。`SerikoMsg::Tick` の腕で、守りが真でも偽でも `on_tick` の返す指令と発行の順が同じ。
 - `thread_registry` の固定語彙のテスト: `compute_pool`・`decode_pool` が語彙に入り、既存の語の値と順が変わらない。
 - `ComputeTaskPool` の初期化: スレッド数が `TaskPool::default` と同じで、ワーカーが `compute_pool` で名簿に載る。2 度目の World の組み立てで何もしない。
@@ -696,7 +701,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 |---|---|---|
 | A1 | ループの出力の根 | 目標の定義に `out_root = "target/perf-loop"` を足し、ワークツリーの `target\` の下へ出す |
 | A2 | ループの前に SSP を起こすのは誰か | ループは SSP を起こさない。開発者がループの開始の前に SSP で emo2 を起こしておき、居なければ走りの前の確かめで止まる（`companion_absent`） |
-| A3 | SSP と areka の面とゴーストの確かめ方 | SSP は MCP の `get_property`（または SSTP の `GetProperty`）で、走りの最初と最後（面 1002 の走りは毎回の採取の後）に読む。areka の面 1002 は MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる |
+| A3 | SSP と areka の面とゴーストの確かめ方 | SSP は SSTP の `GetProperty`（127.0.0.1:9801）で、走りの最初と最後（面 1002 の走りは毎回の採取の後）に読む。areka の面 1002 は MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる（手で回す走りだけ） |
 | A4 | スレッド単位の区分（`task_pool`・`seriko` の CPU）の 1 回の所要の中央値と p95 | `task_pool` は CPU ÷ 起床の回数の平均だけを書き、中央値と p95 は「スレッドの区分のため無し」と書く。`seriko` は `[cost]` の分布を書く |
 | A5 | 「そのほか」が大きいの線 | `areka.exe` の CPU の 25% 以上で段③へ進む |
 | A6 | `[cost]` の集計の置き場 | wintf と areka-seriko に同じ形の小さな写しを置き、両側のテストが同じ見本の行で形を固定する（共有の葉のクレートは作らない） |
