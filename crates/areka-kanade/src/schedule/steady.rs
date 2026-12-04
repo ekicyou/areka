@@ -879,7 +879,7 @@ fn on_close_request(mut state: State, reason: CloseReason) -> (State, Vec<Action
 /// （応答処理・CloseTalkWait・期限・別れの台詞の完了→終了・204→無言終了）は close.rs が実装する。
 fn begin_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
     tracing::info!(target: "kanade", event = "close_handshake_begin", reason = reason.as_ref_str(), "OnClose GET を発行し握手を開始");
-    state.phase = Phase::ClosePending;
+    state.phase = Phase::ClosePending { then: None };
     // close 系遷移の掃除点。`CloseRequest` の**受領**（active talk 中の保留記録）では
     // 掃除しない——保留は遷移ではなく、そこで帳簿を消すと選択が棄却されてバリアが解けず、
     // 待っている `TalkDone` が永遠に来ないため握手そのものが進まなくなる。

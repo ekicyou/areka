@@ -41,7 +41,7 @@ use dola::{TimeDelta, TimePoint};
 /// `TalkEndReason::Quit`・ForceQuit・ShioriDown・Failed は横断アームで捌かれ本層には届かない。
 pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
     match state.phase {
-        Phase::ClosePending => on_close_pending(state, input, config),
+        Phase::ClosePending { .. } => on_close_pending(state, input, config),
         Phase::CloseTalkWait { talk_id, deadline } => {
             on_close_talk_wait(state, input, config, talk_id, deadline)
         }
@@ -218,7 +218,7 @@ mod tests {
     /// なので、応答の元のイベントの控え（`reply_source`）も `OnClose` にしておく（台詞の応答は翻訳を経る）。
     fn close_pending(last_now: Option<TimePoint>) -> State {
         State {
-            phase: Phase::ClosePending,
+            phase: Phase::ClosePending { then: None },
             last_now,
             next_talk_id: 5,
             reply_source: Some(SourceEvent {
@@ -477,7 +477,7 @@ mod tests {
             &config(),
         );
         assert!(
-            matches!(next.phase, Phase::ClosePending),
+            matches!(next.phase, Phase::ClosePending { .. }),
             "ClosePending を維持"
         );
         assert_eq!(next.last_now, Some(at_ms(2_000)), "last_now は更新される");
@@ -511,7 +511,7 @@ mod tests {
             },
             &config(),
         );
-        assert!(matches!(next.phase, Phase::ClosePending));
+        assert!(matches!(next.phase, Phase::ClosePending { .. }));
         assert!(actions.is_empty());
     }
 

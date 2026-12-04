@@ -119,7 +119,7 @@ pub(crate) fn non_steady_states() -> Vec<(&'static str, State)> {
                 talk: active(1, BOOT_GREETING_ORIGIN),
             },
         ),
-        ("ClosePending", Phase::ClosePending),
+        ("ClosePending", Phase::ClosePending { then: None }),
         ("CloseTalkWait", Phase::CloseTalkWait { talk_id, deadline }),
         ("ChangePending", Phase::ChangePending),
         (
