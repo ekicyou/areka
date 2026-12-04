@@ -14,7 +14,7 @@ use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use log_capture_kit::capture;
 
 use super::boot_event_tests::running_a;
-use super::switch_in_flight;
+use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_session::GhostSeats;
@@ -24,6 +24,7 @@ use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, 
 use crate::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use areka_kanade::ChangeOrigin;
 
 /// A の台本（shiori の読み直しの `OnDestroy` と、ghost の読み直しの `OnGhostChanged` に応える）。
 fn a_script() -> FakeShiori {
@@ -380,4 +381,59 @@ fn rename_in_descript(root: &Path, name: &str) {
         })
         .collect();
     std::fs::write(&path, lines.join("\r\n")).expect("descript を書き換える");
+}
+
+/// 2 体が動いている間は、台本からもメニューからもゴーストの切り替えを断って 1 行だけ記録し、どの席も降ろさない。
+#[test]
+fn ghost_switch_is_refused_while_two_seats_run() {
+    for origin in [ChangeOrigin::Automatic, ChangeOrigin::Manual] {
+        let (mut rig, a, b) = pair();
+        let b_before = b_view(&rig, b);
+
+        let (verdict, events) = capture(|| {
+            request_ghost_switch(
+                &mut rig.world,
+                a,
+                SwitchRequest {
+                    ghost: GhostSpec::Folder("B".to_owned()),
+                    raise_event: true,
+                    origin,
+                    boot_event: None,
+                },
+            )
+        });
+        let refused: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("ghost_switch_refused"))
+            .map(|e| {
+                (
+                    e.field("seat").map(str::to_owned),
+                    e.field_str("reason").map(str::to_owned),
+                )
+            })
+            .collect();
+        let observed = (
+            verdict,
+            refused,
+            switch_in_flight(&rig.world, a).is_some(),
+            rig.world.non_send::<GhostSeats>().get(a).is_some(),
+            b_view(&rig, b) == b_before,
+        );
+        shut_down_pair(&mut rig, a, b);
+
+        assert_eq!(
+            observed,
+            (
+                SwitchVerdict::MultipleSeats,
+                vec![(
+                    Some(a.to_string()),
+                    Some("multiple_seats_running".to_owned())
+                )],
+                false,
+                true,
+                true,
+            ),
+            "{origin:?}: 判定・記録（席・理由）・予約・A が居る・B が変わらない"
+        );
+    }
 }

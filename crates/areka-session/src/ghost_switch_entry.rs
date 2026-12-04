@@ -111,7 +111,7 @@ pub fn request_ghost_switch(
 }
 
 /// 入口の中身。乱数と目録の読み方を外から受ける（決定論テスト用）。`catalog` は目録を 1 度だけ埋める置き場で、
-/// 取り出しの系が 1 回の取り出しの間だけ共用する。席に予約が在れば `warn!(ghost_switch_busy)`、更新の実行中のメニューの要求は `warn!(ghost_switch_updating)`。
+/// 取り出しの系が 1 回の取り出しの間だけ共用する。席に予約が在れば `warn!(ghost_switch_busy)`、2 体以上が動いていれば `warn!(ghost_switch_refused)`、更新の実行中のメニューの要求は `warn!(ghost_switch_updating)`。
 /// 名前の要求は特別な名前を解いてから目録と突き合わせ（解けたら `info!(ghost_switch_resolved)`）、切替先が決まらない（該当なし・特別な名前が解けない）
 /// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。決まったら [`accept_switch`] へ。
 pub(super) fn request_ghost_switch_with(
@@ -124,6 +124,16 @@ pub(super) fn request_ghost_switch_with(
 ) -> SwitchVerdict {
     if reserved(world, seat, &req.ghost) {
         return SwitchVerdict::Busy;
+    }
+    if seats_running(world) >= 2 {
+        tracing::warn!(
+            event = "ghost_switch_refused",
+            seat = %seat,
+            ghost = ?req.ghost,
+            reason = "multiple_seats_running",
+            "2 体以上が動いている間はゴーストの切り替えを断る（どの席も降ろさない）"
+        );
+        return SwitchVerdict::MultipleSeats;
     }
     if req.origin == ChangeOrigin::Manual && (BodySystems::of(world).update_busy)(world) {
         tracing::warn!(
@@ -297,4 +307,11 @@ pub(crate) fn accept_switch(
         },
     );
     SwitchVerdict::Accepted
+}
+
+/// 動いている席の数。
+fn seats_running(world: &World) -> usize {
+    world
+        .get_resource::<areka_placement::seat::GhostSeatIndex>()
+        .map_or(0, |index| index.len())
 }
