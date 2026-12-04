@@ -36,6 +36,8 @@ use areka_placement::sticky_group_ledger::{
     StickyGroupLedger, apply_reset_sticky, apply_set_sticky,
 };
 
+use super::super::move_cue::MoveBase;
+use super::move_base_wait::{Landed, SeatShownSource, WiredSeats, base_at};
 use super::move_hold::{ShownRatioSource, release_ready};
 use super::{PositionCue, RuntimeWiring, apply_move_directive, shell_target};
 use crate::target_map::window_scope;
@@ -155,55 +157,29 @@ pub fn run_move_drain_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &m
 }
 
 /// [`run_move_drain_phase`] の本体（表示の拡大率を読み口で受ける形・GPU 無しの檻へ入れるためのシーム）。
+/// 他の席の表示は席の表の結線から読む。
 pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
     wiring: &RuntimeWiring,
     shown: &S,
     seat: GhostSeatId,
     world: &mut World,
 ) {
+    run_move_drain_seats_with(wiring, shown, &WiredSeats, seat, world);
+}
+
+/// [`run_move_drain_with`] の他の席の表示も読み口で受ける形（2 体の檻へ入れるためのシーム）。
+pub fn run_move_drain_seats_with<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
+    wiring: &RuntimeWiring,
+    shown: &S,
+    others: &O,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
-    // 表示しても窓の大きさが実表示寸へ着地していない（窓寸の照合が見送られた）スコープは「まだ」と答える。
-    // 仮の大きさで当てると、着地の後に縮んだ分だけ隙間が残る。実表示寸を答えない読み口は着地済みとみなす。
-    struct Landed<'a, S: ?Sized> {
-        shown: &'a S,
-        window_sizes: Vec<(u32, Option<SizeI>)>,
-    }
-    impl<S: ShownRatioSource + ?Sized> ShownRatioSource for Landed<'_, S> {
-        fn shown_ratio(&self, scope: u32) -> Option<ScaleRatio> {
-            let ratio = self.shown.shown_ratio(scope)?;
-            let Some((w, h)) = self.shown.physical_size(scope) else {
-                return Some(ratio);
-            };
-            let real = i32::try_from(w)
-                .ok()
-                .zip(i32::try_from(h).ok())
-                .map(|(w, h)| SizeI::new(w, h));
-            self.window_sizes
-                .iter()
-                .any(|&(s, size)| s == scope && size.is_some() && size == real)
-                .then_some(ratio)
-        }
-        fn never_shown(&self, scope: u32) -> Option<areka_emo_present::NeverShown> {
-            self.shown.never_shown(scope)
-        }
-        fn physical_size(&self, scope: u32) -> Option<(u32, u32)> {
-            self.shown.physical_size(scope)
-        }
-    }
-    let landed = Landed {
-        shown,
-        window_sizes: windows
-            .scopes()
-            .filter_map(|s| {
-                let size = world
-                    .get::<WindowPos>(windows.char_window(s)?)
-                    .and_then(|wp| wp.size);
-                Some((s as u32, size))
-            })
-            .collect(),
-    };
+    let landed = Landed::of(world, seat, shown);
+    let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
     // 前の巡から預かった指令を先に、この巡に届いた指令（try_iter・非ブロック）を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
     let ready = release_ready(
@@ -214,6 +190,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
         windows,
         &landed,
         seat_state::<StickyGroupLedger>(world, seat),
+        &resolve_base,
     );
     resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {

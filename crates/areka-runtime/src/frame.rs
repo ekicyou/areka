@@ -37,6 +37,7 @@ mod dpi;
 pub mod drain_resnap;
 #[cfg(not(feature = "test-support"))]
 mod drain_resnap;
+mod move_base_wait;
 mod move_hold;
 mod move_shift;
 #[cfg(feature = "test-support")]
@@ -111,7 +112,7 @@ pub use self::dpi::run_dpi_phase;
 pub use self::drain_resnap::{run_drain_phase, run_move_drain_phase};
 // 表示の拡大率を読み口で受ける move drain（GPU 無しの檻が窓を「表示した」前提で流すためのシーム）。
 #[cfg(any(test, feature = "test-support"))]
-pub use self::drain_resnap::run_move_drain_with;
+pub use self::drain_resnap::{run_move_drain_seats_with, run_move_drain_with};
 pub use self::scale_text::{run_text_advance_phase, run_text_phase, run_text_scale_phase};
 // 窓がどれも表示した前提の読み口（spine の檻も同じものを使う）。
 #[cfg(any(test, feature = "test-support"))]

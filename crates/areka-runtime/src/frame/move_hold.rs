@@ -22,6 +22,7 @@ use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{EmoPresenter, NeverShown};
 use tracing::{debug, info};
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::{
     StickyGroup, StickyGroupLedger, StickySource, parse_sticky_tokens,
@@ -30,6 +31,10 @@ use areka_placement::sticky_group_ledger::{
 use super::super::move_cue::{MoveBase, MoveDirective};
 use super::super::target_map::shell_target;
 use super::PositionCue;
+use super::move_base_wait::BaseAt;
+
+/// 移動の基準を窓の居場所へ解く口（呼び手が World と他の席の表示から組む）。
+pub(super) type BaseResolver<'a> = &'a dyn Fn(&MoveBase) -> BaseAt;
 
 /// スコープのシェルが最初の面を表示した後の拡大率を答える読み口（本番は表示層・檻は閉包）。
 ///
@@ -118,11 +123,12 @@ fn touched_scopes(
     cue: &PositionCue,
     groups: &Groups,
     held: &VecDeque<HeldCue>,
+    base_at: BaseResolver,
 ) -> Option<Vec<u32>> {
     match cue {
         PositionCue::Move(d) => {
             let mut scopes = vec![d.scope];
-            if let MoveBase::Scope(base) = d.base {
+            if let BaseAt::Own(base) = base_at(&d.base) {
                 scopes.push(base);
             }
             if !d.ignore_sticky_window {
@@ -165,14 +171,18 @@ fn touched_scopes(
 }
 
 /// スコープの表示の決まり（窓のあるスコープだけを判定する）。
-enum Settle {
+pub(super) enum Settle {
     Shown,
     NeverShown(NeverShown),
     Pending,
 }
 
 /// `talk_ended` は、指令を運んだトークが終わったか（終わる前は面の指令の来ていない窓にも面が来うる）。
-fn settle<S: ShownRatioSource + ?Sized>(scope: u32, shown: &S, talk_ended: bool) -> Settle {
+pub(super) fn settle<S: ShownRatioSource + ?Sized>(
+    scope: u32,
+    shown: &S,
+    talk_ended: bool,
+) -> Settle {
     if shown.shown_ratio(scope).is_some() {
         return Settle::Shown;
     }
@@ -206,7 +216,7 @@ fn pending_scopes<S: ShownRatioSource + ?Sized>(
         .collect()
 }
 
-/// 移動が表示を待つスコープ（対象・基準）の決まり。
+/// 移動が表示を待つスコープ（対象・基準）の決まり。基準が他の席の窓なら、その席のスコープの決まり。
 ///
 /// 窓の無いスコープは待っても表示されないので待たない（動かす窓が無ければ当てる側が `warn!` で残し、
 /// 基準の窓が無ければ当てる側が `screen` へ倒す）。
@@ -215,15 +225,22 @@ fn move_waits<S: ShownRatioSource + ?Sized>(
     windows: &GhostWindows,
     shown: &S,
     talk_ended: bool,
-) -> Vec<(u32, Settle)> {
-    let base = match d.base {
-        MoveBase::Scope(base) => Some(base),
-        _ => None,
+    base_at: BaseResolver,
+) -> Vec<(u32, Settle, Option<GhostSeatId>)> {
+    let (own_base, other) = match base_at(&d.base) {
+        BaseAt::Own(base) => (Some(base), None),
+        BaseAt::Other {
+            seat,
+            scope,
+            settle,
+        } => (None, Some((scope, settle, Some(seat)))),
+        BaseAt::Unwaited => (None, None),
     };
     std::iter::once(d.scope)
-        .chain(base)
+        .chain(own_base)
         .filter(|&s| windows.char_window(s as usize).is_some())
-        .map(|s| (s, settle(s, shown, talk_ended)))
+        .map(|s| (s, settle(s, shown, talk_ended), None))
+        .chain(other)
         .collect()
 }
 
@@ -272,6 +289,7 @@ impl Blocked {
 /// 全部の窓を既定の位置へ置くので、順のまま当てても移動の結果は残らない（結果は順のまま当てたのと同じ）。
 /// 捨てないと、最初の面を表示しない窓への移動が並べ直しを預からせ、それに続く全部の指令が預かられ
 /// 続ける（表示されない窓が 1 つで列全体が詰まる）。
+#[allow(clippy::too_many_arguments)] // 判定の入力（列・届いた指令・2 つの番号・窓・表示・帳簿・基準）をそのまま受ける口
 pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     held: &mut VecDeque<HeldCue>,
     arrived: impl IntoIterator<Item = PositionCue>,
@@ -280,6 +298,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     windows: &GhostWindows,
     shown: &S,
     ledger: Option<&StickyGroupLedger>,
+    base_at: BaseResolver,
 ) -> Vec<PositionCue> {
     let mut queue: VecDeque<(HeldCue, bool)> = std::mem::take(held)
         .into_iter()
@@ -329,16 +348,16 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             blocked = Blocked::default();
             continue;
         }
-        let touched = touched_scopes(&h.cue, &groups, held);
+        let touched = touched_scopes(&h.cue, &groups, held, base_at);
         let waits = match &h.cue {
-            PositionCue::Move(d) => move_waits(d, windows, shown, talk_ended),
+            PositionCue::Move(d) => move_waits(d, windows, shown, talk_ended, base_at),
             _ => Vec::new(),
         };
         let unshown = match &h.cue {
             PositionCue::Move(d) => waits
                 .iter()
-                .find(|(_, w)| matches!(w, Settle::Pending))
-                .map(|&(w, _)| (d.scope, w)),
+                .find(|(_, w, _)| matches!(w, Settle::Pending))
+                .map(|&(w, _, seat)| (d.scope, w, seat)),
             _ => None,
         };
         let reset_waiting = match &h.cue {
@@ -353,13 +372,14 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                     "先に預かった指令と同じ窓に関わるので追い越さずに預かる"
                 );
             }
-        } else if let Some((scope, waiting)) = unshown {
+        } else if let Some((scope, waiting, waiting_seat)) = unshown {
             if just_arrived {
                 // 拡大率が取れない（表示の前）ので預かったことを、測りの語で残す。
                 info!(
                     event = "move_ratio_unset",
                     scope,
                     waiting,
+                    waiting_seat = ?waiting_seat,
                     "表示の前なので \\![move] を預かる（対象と基準の窓が最初の面を表示した巡で当てる）"
                 );
             }
@@ -386,14 +406,15 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                 }
             }
             if let PositionCue::Move(d) = &h.cue
-                && let Some(&(waiting, Settle::NeverShown(reason))) = waits
+                && let Some(&(waiting, Settle::NeverShown(reason), waiting_seat)) = waits
                     .iter()
-                    .find(|(_, w)| matches!(w, Settle::NeverShown(_)))
+                    .find(|(_, w, _)| matches!(w, Settle::NeverShown(_)))
             {
                 info!(
                     event = "move_hold_unshown",
                     scope = d.scope,
                     waiting,
+                    waiting_seat = ?waiting_seat,
                     reason = reason_word(reason),
                     handling = "placed",
                     "最初の面を表示しないまま決まった窓への \\![move] は預からずに位置だけ置く（今の大きさで当てる）"
