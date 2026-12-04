@@ -39,9 +39,9 @@ ukadoc で読めない点（ほぼ同時の「終了」の順・「すべて終�
   - 完了 `multi-ghost-runtime` の席の表・識別子（切り替えで保つ）・席ごとの知らせの受け口・同じ巡の止まりを席を起きた順に捌く決め・全部の席を降ろす順（終わりを起こした席 → 残りを起きた順）と OS の終了の 1 つの期限を順に渡す形を前提にし、作り直さない。
   - 劇は後で同じ席の集まりに「1 体」として乗る（`doc/ideas/play-layer-folders-2026-11-28.md`）。本 spec の「最後の 1 体」の数え方は、ゴーストと劇を区別しない形で定める。
   - `ghost-call` は本 spec の止まり方の上に、周りへの知らせ（`OnOtherGhostClosed` ほか）を足す。本 spec はほかのゴーストへ止まったことを知らせるイベントを送らない。
-  - 同じウェーブ C33 の `extra-character-windows` との約束（roadmap「ウェーブ編成」C33）: 本 spec は areka-input の `lib.rs`（`send_close_request`）・areka-runtime・areka-placement に触らない。相手が触る本体の `menu/captions.rs` と、窓の数を固定するテスト（placement・areka-input・本体の `menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`）にも触らない。`Cargo.lock` に触らず、emo-text に新しいソースファイルを足さない。`dist/README.txt`・網羅台帳は相手と別々の行、`doc/COMPAT_ARCHITECTURE.md` は §8 の行だけを直す・足す。
+  - 同じウェーブ C33 の `extra-character-windows` との約束（roadmap「ウェーブ編成」C33）: 本 spec は areka-input の `lib.rs`（`send_close_request`）・areka-runtime・areka-placement に触らない。相手が触る本体の `menu/captions.rs` の項目（`visible_resource_for`・`query_ids`・`UNQUERIED_POPUPMENU_RESOURCES`）と、窓の数を固定するテスト（placement・areka-input・本体の `menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`）にも触らない。`Cargo.lock` に触らず、emo-text に新しいソースファイルを足さない。「すべて終了」の項目名は `menu/captions.rs` の `FRAME_CAPTIONS` の末尾と `captions_tests.rs` の表の長さに足すだけにする（相手と同じファイルの別の行・後から着地する側が main を取り込んで合わせる）。`dist/README.txt`・網羅台帳は相手と別々の行、`doc/COMPAT_ARCHITECTURE.md` は §8 の行だけを直す・足す。
   - 相手の持ち物のテストが固定している形を変えない: `CloseReason::User { scope }`・`CloseReason::System` の形と `KanadeMsg::CloseRequest` の形（areka-input の `seat_route_tests.rs`・本体の `runtime_tests/spine_third_scope_talk_tests.rs` が組み立てる）と、席の索引の無い World でメニューの「終了」を選ぶと `CloseRequest { reason: User { scope } }` がちょうど 1 件送られること（本体の `menu/trigger_wired_tests.rs`）。
-  - `background-result-tick-wake` との重なりを 0 にするため、本体の `install/desk.rs`・`update/desk.rs` に触らない（席を持たない注文と保留の宛先は席の表の側とインストールの注文の宛先の側で閉じる）。
+  - 本体の `install/desk.rs`・`update/desk.rs` は、降ろす席あての仕事を捨てた記録のために触る（`background-result-tick-wake` は次のウェーブで、並んでは走らない）。
 
 ## Requirements
 
@@ -143,7 +143,7 @@ ukadoc で読めない点（ほぼ同時の「終了」の順・「すべて終�
 **Objective:** As a 利用者, I want 1 体を閉じたときにそのゴーストあての仕事が黙って宙に浮かないこと, so that インストールや更新の結果が消えたり、別のゴーストへ取り違えて届いたりしない
 
 #### Acceptance Criteria
-1. When 席を降ろすとき、その席あてのインストール・ネットワーク更新・読み直しの結果やイベントがまだ届いていなかったとき, the areka shall ほかの席へ届けずに捨て、捨てたことを記録する。どの席とゴーストあての仕事を捨てたかは、捨てる側の記録か席を降ろす側の記録のどちらかから辿れること（本体の `update/desk.rs`・`install/desk.rs` に触らずに済む形を設計の段で選ぶ）。
+1. When 席を降ろすとき、その席あてのインストール・ネットワーク更新・読み直しの結果やイベントがまだ届いていなかったとき, the areka shall ほかの席へ届けずに捨て、捨てたことを記録する。どの席とゴーストあての仕事を捨てたかは、捨てる机の記録から辿れること（今走っている更新の宛先の席を含む）。
 2. When 起動の席が止まった後に、席を持たない注文（起動の引数のインストール・初めの書庫のインストール・席の無い更新の依頼）と席の無いインストールの保留のイベントが出たとき, the areka shall それを残っている席のうち最も先に起きた席（由来を問わない）へ当てる。
 3. If 席を持たない注文と保留の宛先になる席が 1 つも無いとき, the areka shall 注文と保留を残し続けず、捨てたことを記録する。
 4. The areka shall 起動の席が止まった後も、置き場の並び（roots）の App の範囲の書き込みと、終わりの後始末が読む名前と倒れた旗の読み手を失わない。
@@ -163,7 +163,7 @@ ukadoc で読めない点（ほぼ同時の「終了」の順・「すべて終�
 **Objective:** As a 今の利用者, I want 1 体だけ動かす使い方が、ukadoc に合わせて増えるイベントのほかは今と何も変わらないこと, so that 止まり方の作り直しで今のゴーストの終わり方が崩れない
 
 #### Acceptance Criteria
-1. While 1 体だけが動いている間, the areka shall 起動・終了の握手（別れの台詞の再生・期限・無言の終了）・アプリの終わり・起動中の印・記憶・終了コードを今と同じ振る舞いで行う。違いは「終了」と OS のシャットダウンで `OnClose` の前に `OnCloseAll` を送ることだけとする（ukadoc）。
+1. While 1 体だけが動いている間, the areka shall 起動・終了の握手（別れの台詞の再生・期限・無言の終了）・アプリの終わり・起動中の印・記憶・終了コードを今と同じ振る舞いで行う。違いは「終了」と OS のシャットダウンで `OnClose` の前に `OnCloseAll` を送ること（ukadoc）と、ゴーストの切り替えで `OnClose` を送った後に届いた「終了」で切り替えずにその握手で止めること（要件 2.5）だけとする。
 2. When 1 体だけが動いている間に `OnCloseAll` へスクリプトを返さない（204）ゴーストが「終了」したとき, the areka shall 今と同じ `OnClose` の握手を経て、今と同じ時点でアプリを終える。
 3. The areka shall 今ある決定論テストを 1 本も落とさない。特に終了の握手からアプリの終わりまでの経路のテストは、`OnCloseAll` が先に届くことに合わせて中身の意図を変えずに書き直すのは可とする。
 
