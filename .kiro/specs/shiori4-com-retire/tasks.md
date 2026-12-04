@@ -82,7 +82,7 @@
   - _Dispatch: mechanical — キーと値と直す文を設計が与える_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.6_
 
-- [ ] 4.2 (P) COMPAT の SHIORI ホスティングの節（§5）を C ABI と別プロセスの helper で書き直す
+- [x] 4.2 (P) COMPAT の SHIORI ホスティングの節（§5）を C ABI と別プロセスの helper で書き直す
   - §5 を「SHIORI4 は shiori4 の C ABI」「実体はどの版でも別プロセスの helper」「v4 と過去互換を helper の道に並べる」の 3 つの小見出しにし、今の「過去互換経路」の正しい項は 3 つ目へ残す。HSTRING の項は Charset ヘッダの解析の項へ直し、「文字列と WinRT の切り分け」の小見出しは外す
   - §5 の外は §7 の SHIORI の 1 行（メソッド面の句）と §8「プロパティの名前の英字の大小」の行の `InProcHost` の 1 文だけを直し、§8 のほかの行とファイルの名前には触らない
   - 完了の姿: §5 が C ABI・別プロセス・並べる道を述べ、「内部唯一 ABI＝`IShiori`」「in-proc COM 直結」「`IShioriHost` による push」「HSTRING の取り回し」を今の作りとして述べず、`git diff` の §5 の外の変化が 2 か所だけ
