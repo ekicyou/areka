@@ -90,7 +90,6 @@ fn assert_wiring(policy: ModulePolicy, wiring: ShioriWiring) {
             match other {
                 ShioriWiring::Helper { .. } => "Helper",
                 ShioriWiring::Custom(_) => "Custom",
-                ShioriWiring::InProc => "InProc",
             }
         ),
     }

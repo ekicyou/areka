@@ -296,3 +296,8 @@ ukadoc 網羅調査の文書（`doc/ukadoc-coverage/roadmap-draft.md`・`briefin
 - **件: `briefing-assets.md` の「SERIKO/MAYUNA 世代別対応表」**。状態の列は `draw-methods-blend` で今の台帳の `status` から作り直し、137 行すべてで台帳と合わせた（食い違い 0）。表を作る作業用のスクリプトはリポジトリに無い（完了した `areka-P0-ukadoc-survey-assets` の設計で、`crates/` の外に置いてコミットしない決めだった）。表が検査の外で台帳と食い違う件そのもの（上の行の申し送り）は残る。
 - **件: `briefing-assets.md` の「未知の記述の扱い」の節が古い**。`collisionex` を「何も記録せずに読み飛ばす」と書くが、今は `shell::decode_collisions` が 5 つの形を読み、読めない行は `shell::ShellIssue::CollisionEx` が警告の段の記録を出す。「`areka-parsers` の中で記録を残す場所はちょうど 3 つ」と書くが、今は `charset/decode.rs`・`package/resolve_bind.rs`・`package/resolve_shell.rs` などに `warn!` が 10 か所を超える。行番号の指しも動いている。
 - **見直し**: 台帳の `ukadoc:descript_shell_surfaces:bind:1`（間隔の `bind`・語彙のみ・「table は非駆動」）は、`crates/areka-seriko/src/table.rs` が純 `bind` を `LoopTrigger::CallOnly`（`never` と同じく呼ばれるだけ）で表に載せる形と矛盾しないか、`never:1`（実装済み）と状態をそろえるべきかを確かめる。
+
+## `shiori4-com-retire` からの申し送り（2026-12-04・要件討議）
+`shiori4-com-retire` が COM の SHIORI の面（`shiori-abi`）と、本体のプロセスに SHIORI の DLL を読む道（`ShioriWiring::InProc`）を消す。SHIORI の実体はどの版でも別プロセスの helper で動く。
+
+- **件: 調査文書の「`IShiori` の in-proc 化」**。`doc/ukadoc-coverage/briefing.md`（技術選定 4 つの表）・`linkage.md`・`roadmap-draft.md`（予約の項目 `name = "IShiori の in-proc 化"` と技術選定 4 つの表）が、この技術選定を残っているものとして並べる。宿題そのものが無くなったので、項目を外すか「取りやめ」と書くかを本 spec で決める。`roadmap-draft.md` は `ukadoc-survey` が読む形なので、直すときは読み手の試験も通す。

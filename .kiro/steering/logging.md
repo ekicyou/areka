@@ -11,7 +11,7 @@ updated_at: 2026-10-23
 ## 依存関係
 
 ```toml
-# ライブラリクレート全般（wintf, dola, areka-parsers, shiori-abi, areka-shiori-* 等）
+# ライブラリクレート全般（wintf, dola, areka-parsers, areka-shiori-* 等）
 tracing = { workspace = true }
 
 # アプリケーション（areka, areka-mcp-bridge, areka-impl-watch, real-run-kit の実行体, examples）

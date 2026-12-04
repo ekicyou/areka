@@ -131,3 +131,7 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 - **要件定義のモデル**: **Opus に改める**。要求の側は入れ物の先例（`request_headers.rs`）に欄を足すだけ、応答の側も同じ形を写す。並行や時刻の新しい約束も無い（返事は `later` の今の道）。`X-` の原文の確認と各 SHIORI の読み書きは調べ物で、決まりのどれにも当たらない。
 - **分割の案**: 無し。
 - **見つけた穴・古くなった記述**: 棚卸㉒の「実装 19 か所」・棚卸㉓の「20 か所」は古い（今は `ShioriBackend for` が 28 か所＝既定の実装つきのメソッドを足す形なら波及しない）。roadmap の台帳の行（398 行目）の「`script-security-level` と同じウェーブに置かない」は古い（着地済み）。
+
+## 申し送り（shiori4-com-retire より）
+
+- 同じプロセスの SHIORI の道（`areka-ghost` の `shiori_inproc`）は消えた。要求への付加と応答からの取り出しの経路は `areka-shiori-client` の `request_of`／`build_request` と応答の読み（`map_get_reply`）の 1 つだけ。本文の「in-proc の経路の両方」は当たらない。

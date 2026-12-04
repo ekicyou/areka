@@ -16,7 +16,7 @@ use areka_kanade::ShioriBackend;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
-/// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（inproc/real_pasta/
+/// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（emo2_greeting/real_pasta/
 /// snapshot_capture = 60s）へ整合。意味論 deadline は 合成の時刻で注入されるため
 /// この壁時計値はテスト意味論に影響せず、workspace 並列負荷の飢餓による偽赤のみを防ぐ。
 pub(crate) const BOUND: std::time::Duration = std::time::Duration::from_secs(60);
