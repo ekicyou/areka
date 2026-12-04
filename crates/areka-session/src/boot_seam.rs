@@ -66,6 +66,7 @@ pub fn insert_persist_wiring(
 pub(crate) fn on_boot_ok(
     world: &mut World,
     seat: Option<areka_placement::seat::GhostSeatId>,
+    origin: crate::ghost_session::GhostSeatOrigin,
     runtime: &areka_ghost::GhostRuntime,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
@@ -79,6 +80,7 @@ pub(crate) fn on_boot_ok(
         &runtime.mount().shell.dir,
         ghost,
         balloon,
+        origin.writes_app_scope(),
     );
 }
 
@@ -86,11 +88,13 @@ pub(crate) fn on_boot_ok(
 ///
 /// 経路が切替なら書かない: 壊れた切替先の名前を最後のゴーストに一瞬も載せないため、切替先の記憶は
 /// 定常到達で `ghost_switch::record_steady_memory` が同じ [`record_last_used`] で書く。
+/// `app_scope` が偽なら App スコープ（最後のゴースト）を書かず、Ghost スコープだけを書く。
 pub(crate) fn record_last_used_at_boot(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
+    app_scope: bool,
 ) {
     use crate::boot_resolve;
     if ghost.route == boot_resolve::GhostRoute::Switched {
@@ -101,18 +105,20 @@ pub(crate) fn record_last_used_at_boot(
         );
         return;
     }
-    record_last_used(publisher, shell_dir, ghost, balloon);
+    record_last_used(publisher, shell_dir, ghost, balloon, app_scope);
 }
 
 /// 最後に使ったもの（ゴースト・バルーン・シェル）を、動いているゴーストの記憶の書き手へ投函する。
 /// 書き込みは投函だけで待たない（反映は `shutdown` の barrier に任せる）。シェルのフォルダ名は
 /// `shell_dir`（`mount().shell.dir`）の末尾（非 UTF-8 は `to_string_lossy` で写す）。呼び手は起動の直後と
 /// 切替の定常到達（`ghost_switch::record_steady_memory`）。
+/// `writes_app` が偽なら App スコープ（最後のゴースト）を書かない。
 pub(crate) fn record_last_used(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
+    writes_app: bool,
 ) {
     use crate::boot_resolve;
     let Some(shell_folder) = shell_dir.file_name().map(|n| n.to_string_lossy()) else {
@@ -129,7 +135,7 @@ pub(crate) fn record_last_used(
         balloon,
         shell_folder: &shell_folder,
     }
-    .record(publisher);
+    .record_in(publisher, writes_app);
 }
 
 /// 起動時モニタスナップショットの構築＋出力シーム。

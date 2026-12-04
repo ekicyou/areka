@@ -655,12 +655,21 @@ impl LastUsed<'_> {
     /// `areka.last.shell` は次の起動のシェルの決定（[`decide_boot_shell`]）が読む。
     /// 記憶の先が無かった起動では、ここで今マウントした既定のシェルへ書き直る。
     pub fn record(&self, publisher: &SylphyaPublisher) {
-        let ghost = remembered(
-            self.ghost.route == GhostRoute::Argv,
-            "ghost",
-            &self.ghost.dir,
-            &self.ghost.folder,
-        );
+        self.record_in(publisher, true);
+    }
+
+    /// [`LastUsed::record`] の、App スコープを書くかを選べる形（検査用の入口の席は書かない）。
+    pub fn record_in(&self, publisher: &SylphyaPublisher, app_scope: bool) {
+        let ghost = if app_scope {
+            remembered(
+                self.ghost.route == GhostRoute::Argv,
+                "ghost",
+                &self.ghost.dir,
+                &self.ghost.folder,
+            )
+        } else {
+            None
+        };
         let balloon = if self.balloon.route.writes_memory() {
             remembered(false, "balloon", &self.balloon.dir, &self.balloon.folder)
         } else if self.balloon.route == BalloonRoute::Argv {
@@ -691,7 +700,8 @@ impl LastUsed<'_> {
             ghost = ghost.unwrap_or("-"),
             balloon = balloon.unwrap_or("-"),
             shell = self.shell_folder,
-            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
+            app_scope,
+            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv か最後の段で決まったか、App スコープを書かない席なので書いていない）"
         );
     }
 }

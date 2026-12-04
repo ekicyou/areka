@@ -171,7 +171,7 @@ fn pending_fault_notice_wins_over_session_end() {
             read_session_mark(&tmp.child("app-profile")),
             after.scene.is_none(),
             after.mark.is_none(),
-            after.session.is_none(),
+            after.seats.is_empty(),
             after.fault,
             code_failed,
             levels_of(&after_events, "session_end_already_handled"),
@@ -205,7 +205,7 @@ fn after_run_after_session_end_skips_alert_and_mark() {
 
     assert_eq!(
         (
-            after.session.is_none(),
+            after.seats.is_empty(),
             after.scene.is_none(),
             after.mark.is_none(),
             after.fault,

@@ -72,6 +72,25 @@ pub enum GhostSeatOrigin {
     TestEntry,
 }
 
+impl GhostSeatOrigin {
+    /// App スコープの記憶（最後のゴースト・起動中の印）を書く席か。
+    pub fn writes_app_scope(self) -> bool {
+        self == Self::Startup
+    }
+}
+
+/// 席の由来（席か由来が無ければ `None`）。
+pub fn seat_origin(world: &World, seat: GhostSeatId) -> Option<GhostSeatOrigin> {
+    let entity = world.get_resource::<GhostSeatIndex>()?.entity(seat)?;
+    world.get::<GhostSeatOrigin>(entity).copied()
+}
+
+/// 席が App スコープの記憶を書くか（席か由来が無ければ書く＝1 体の起動の前と同じ）。
+pub fn writes_app_scope(world: &World, seat: Option<GhostSeatId>) -> bool {
+    seat.and_then(|seat| seat_origin(world, seat))
+        .is_none_or(GhostSeatOrigin::writes_app_scope)
+}
+
 /// 席の今のゴースト・シェル・バルーンの決め。
 #[derive(Component, Clone)]
 pub struct GhostSeatCurrent(pub CurrentGhost);

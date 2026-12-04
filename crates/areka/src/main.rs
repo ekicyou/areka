@@ -67,6 +67,9 @@ mod cli;
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
 
+/// 起動の引数の 2 体目以降を、1 体目の起動の直後に起こす。
+mod seat_extra_boot;
+
 /// スコープごとに既定の着せ替えと名前が分かれる検体（試験専用・画面と書き出しの試験が共有）。
 #[cfg(test)]
 mod scope_bind_fixture_test_support;
@@ -227,6 +230,7 @@ fn main() -> Result<()> {
     )
     .map_err(write_failure::stop_boot)?;
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
+    seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
@@ -246,7 +250,7 @@ fn main() -> Result<()> {
     // `quit_app` が閉じ、残りは `run()` が壊してから戻るので、告知の背後に窓は無い。ゴースト名は
     // 降ろす前にここで読む。
     let AfterRun {
-        session,
+        seats,
         scene,
         mark,
         fault,
@@ -258,18 +262,22 @@ fn main() -> Result<()> {
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
     finish_after_run(run, fault, move || {
-        // 降ろす（① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は全窓 close funnel
-        // ＝ユーザ操作起点。置き場が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
-        // （`session_end`）のとき。
-        let down = match session {
-            Some(session) => session.shutdown(areka_kanade::CloseReason::User { scope: 0 }),
-            None => {
-                tracing::info!(
-                    event = "ghost_slot_empty",
-                    "[main] 置き場が空（切替の途中の致命か、OS のセッションの終了で降ろし済み）——降ろすゴーストは無い"
-                );
-                Ok(())
-            }
+        // 全部の席を降ろす（席ごとに ① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は
+        // 全窓 close funnel＝ユーザ操作起点。席が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
+        // （`session_end`）のとき。成否は全部の席の論理積。
+        let down = if seats.is_empty() {
+            tracing::info!(
+                event = "ghost_slot_empty",
+                "[main] 置き場が空（切替の途中の致命か、OS のセッションの終了で降ろし済み）——降ろすゴーストは無い"
+            );
+            Ok(())
+        } else {
+            areka_session::ghost_seats_shutdown::shutdown_all_seats(
+                seats,
+                areka_kanade::CloseReason::User { scope: 0 },
+                None,
+            )
+            .result
         };
 
         // 起動中の印の始末: 降ろして記憶の書き出しが済んだ後に、きれいな終わりなら消し、そうでなければ
@@ -500,8 +508,8 @@ fn boot_first_ghost(
 
 /// `run()` の後に置き場と起動の文脈から組むもの。
 struct AfterRun {
-    /// 降ろす単位（置き場が空＝切替の途中の致命か、OS のセッションの終了で降ろし済みなら `None`）。
-    session: Option<areka_session::ghost_session::GhostSession>,
+    /// 降ろす順に並べた席のセッション（空＝切替の途中の致命か、OS のセッションの終了で降ろし済み）。
+    seats: Vec<areka_session::ghost_seats_shutdown::SeatToDown>,
     /// 告知の場面（最初の出所が Fault か記憶を書けなかったもので、OS のセッションの終了を処理していないときだけ）。
     scene: Option<areka_session::alert::AlertScene>,
     /// 起動中の印の判定の材料（起動の文脈が無いか、OS のセッションの終了で済んでいれば `None`＝
@@ -511,23 +519,23 @@ struct AfterRun {
     fault: bool,
 }
 
-/// 置き場の単位を取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。
+/// 全部の席のセッションを降ろす順に取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。
 ///
-/// 告知のゴーストは置き場の単位の名前と席の今のゴーストの根（切替後の今のゴースト）。
+/// 告知のゴーストと倒れた旗は起動の席から読む（名前は単位の名前、根は席の今のゴーストの根＝切替後の今のゴースト）。
 /// 切替の途中の致命（既定へ戻せなかった）では置き場が空で、席の今のゴーストは最後に起きた
 /// ゴーストのまま残るので、起こそうとしていた既定ゴーストの名前（フォルダ名）と場所で組む
 /// （致命になるのは既定ゴーストを起こせなかったときだけ＝`ghost_switch::fatal` の呼び手）。
 fn after_run(world: &mut World) -> AfterRun {
     use areka_session::{
-        alert, app_exit, boot_config, boot_resolve, ghost_session, session_end,
-        session_mark::MarkInputs,
+        alert, app_exit, boot_config, boot_resolve, ghost_seats_shutdown, ghost_session,
+        session_end, session_mark::MarkInputs,
     };
-    let seat = ghost_session::only_seat(world);
-    let session = seat.and_then(|seat| {
-        world
-            .get_non_send_mut::<ghost_session::GhostSeats>()?
-            .take(seat)
-    });
+    let seat = ghost_seats_shutdown::startup_seat(world);
+    let seats = ghost_seats_shutdown::take_seats_for_exit(world);
+    let session = seats
+        .iter()
+        .find(|s| Some(s.seat) == seat)
+        .map(|s| &s.session);
     let first = world
         .get_resource::<app_exit::FirstExit>()
         .map(|first| first.0.clone());
@@ -542,7 +550,7 @@ fn after_run(world: &mut World) -> AfterRun {
             "[main] OS のセッションの終了で後始末は済んでいる——告知を出さず、起動中の印にも触れません"
         );
         return AfterRun {
-            session,
+            seats,
             scene: None,
             mark: None,
             fault: fault_exit,
@@ -555,7 +563,7 @@ fn after_run(world: &mut World) -> AfterRun {
             "[main] 起動の文脈が無い——告知を組めず、起動中の印も消せません（次の起動は前回落ちたとして Ref6/7 付きになります）"
         );
         return AfterRun {
-            session,
+            seats,
             scene: None,
             mark: None,
             fault: fault_exit,
@@ -578,7 +586,6 @@ fn after_run(world: &mut World) -> AfterRun {
         ),
         _ => (
             session
-                .as_ref()
                 .and_then(ghost_session::GhostSession::ghost_name)
                 .or_else(|| current.and_then(|c| c.ghost.folder.clone())),
             current
@@ -590,9 +597,7 @@ fn after_run(world: &mut World) -> AfterRun {
         app_profile_dir: ctx.app_profile_dir.clone(),
         argv_session: ctx.argv_session,
         first,
-        logsink_fallback: session
-            .as_ref()
-            .is_some_and(ghost_session::GhostSession::logsink_fallback),
+        logsink_fallback: session.is_some_and(ghost_session::GhostSession::logsink_fallback),
     };
     let scene = fault
         .map(|fault| alert::AlertScene::ShioriFault {
@@ -608,7 +613,7 @@ fn after_run(world: &mut World) -> AfterRun {
             })
         });
     AfterRun {
-        session,
+        seats,
         scene,
         mark: Some(mark),
         fault: fault_exit,

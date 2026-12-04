@@ -103,6 +103,7 @@ fn last_used_is_deferred_only_for_the_switch_route() {
                 Path::new("ghost/B/shell/master"),
                 &ghost,
                 &balloon,
+                true,
             )
         });
         parts.publisher.barrier().expect("barrier");

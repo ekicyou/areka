@@ -16,7 +16,8 @@ use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
-use crate::ghost_session::{GhostSeats, GhostSession, only_seat};
+use crate::ghost_seats_shutdown::{shutdown_all_seats, startup_seat, take_seats_for_exit};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::SwitchInFlight;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
@@ -33,7 +34,7 @@ pub struct SessionEnded;
 ///
 /// 切替の予約を先に下ろすので、後から届く停止通知が切替先を起こさない。未処理の運行の通知は
 /// 予約を外した後に終了の相で捌くので、先に届いていた SHIORI の失敗が最初の出所として勝つ。
-/// ゴーストは `CloseReason::System` で同期に降ろし（kanade の強制終了が `OnClose` を Ref0＝`system` の
+/// 全部の席のゴーストを（終わりを起こした席を先に、残りを起きた順に）`CloseReason::System` で同期に降ろし（kanade の強制終了が `OnClose` を Ref0＝`system` の
 /// NOTIFY で送ってから SHIORI を降ろし、記憶を書き出す）、SHIORI を待つ合計を
 /// [`SESSION_END_SHIORI_LIMIT`] に収める（上限に達したら見張りが補助プロセスを終わらせて待ちを解く）。
 /// 起動中の印は、きれいな終わりの判定（倒れた旗と打ち切りの有無も材料）で消すか残すか決める。
@@ -107,29 +108,30 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
     run_ghost_quit_phase(world);
     quit_app(world, ExitOrigin::SessionEnd);
 
-    let session =
-        only_seat(world).and_then(|seat| world.get_non_send_mut::<GhostSeats>()?.take(seat));
-    // 倒れた旗は単位を消費する前に読む。
-    let logsink_fallback = session.as_ref().is_some_and(GhostSession::logsink_fallback);
-    let (down_ok, shiori_cut) = match session {
-        Some(session) => {
-            let (result, cut) =
-                session.shutdown_within(CloseReason::System, WaitBudget { started, limit });
-            let down_ok = match result {
-                Ok(()) => true,
-                Err(err) => {
-                    tracing::error!(
-                        event = "os_session_end_down_failed",
-                        error = %err,
-                        "[session_end] ゴーストを降ろせなかった——起動中の印を残す（次の起動は Ref6/7 付き）"
-                    );
-                    false
-                }
-            };
-            (down_ok, cut.is_some())
+    // 倒れた旗は起動の席のセッションから、取り出して降ろす前に読む。
+    let startup = startup_seat(world);
+    let seats = take_seats_for_exit(world);
+    let logsink_fallback = seats
+        .iter()
+        .find(|s| Some(s.seat) == startup)
+        .is_some_and(|s| GhostSession::logsink_fallback(&s.session));
+    let down = shutdown_all_seats(
+        seats,
+        CloseReason::System,
+        Some(WaitBudget { started, limit }),
+    );
+    let down_ok = match down.result {
+        Ok(()) => true,
+        Err(err) => {
+            tracing::error!(
+                event = "os_session_end_down_failed",
+                error = %err,
+                "[session_end] ゴーストを降ろせなかった——起動中の印を残す（次の起動は Ref6/7 付き）"
+            );
+            false
         }
-        None => (true, false),
     };
+    let shiori_cut = down.shiori_cut;
 
     // 降ろした後（実行系が 0）なので UI スレッドが App スコープへ直接書いてよい。
     let first = world.get_resource::<FirstExit>().map(|f| f.0.clone());

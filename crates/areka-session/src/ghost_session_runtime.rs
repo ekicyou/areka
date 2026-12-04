@@ -13,7 +13,7 @@ use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSeats, only_seat, seat_current};
+use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, only_seat, seat_current};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
@@ -25,6 +25,7 @@ use areka_runtime::scope_scale::ScopeScaleCells;
 pub(crate) fn rewire_runtime_consumers(
     world: &mut World,
     seat: Option<GhostSeatId>,
+    origin: GhostSeatOrigin,
     runtime: &GhostRuntime,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
@@ -37,7 +38,7 @@ pub(crate) fn rewire_runtime_consumers(
     // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
     (BodySystems::of(world).after_runtime_wired)(world, runtime);
     // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
-    crate::boot_seam::on_boot_ok(world, seat, runtime, ghost, balloon);
+    crate::boot_seam::on_boot_ok(world, seat, origin, runtime, ghost, balloon);
     // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で作る席の `ChoiceSelectionInbox` を毎フレーム
     // drain し、dispatcher の inbox 経由で kanade へ全件転送する系（登録は `register_systems`）の送り口を置く。
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。
@@ -153,7 +154,16 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     drop(sources);
     let scope_scale =
         in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::scope_scale_table);
-    rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon, scope_scale);
+    let origin = super::ghost_seats::seat_origin(world, seat).unwrap_or(GhostSeatOrigin::Startup);
+    rewire_runtime_consumers(
+        world,
+        Some(seat),
+        origin,
+        &runtime,
+        &ghost,
+        &balloon,
+        scope_scale,
+    );
     areka_input::seat_route::bind_pending_input(world, seat);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {

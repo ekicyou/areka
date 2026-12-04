@@ -169,13 +169,15 @@ pub(super) fn record_steady_memory(world: &World) {
         return;
     };
     let publisher = runtime.sylphya_publisher();
+    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, seat);
     crate::boot_seam::record_last_used(
         publisher,
         &runtime.mount().shell.dir,
         &current.ghost,
         &current.balloon,
+        writes_app,
     );
-    if ctx.argv_session {
+    if ctx.argv_session || !writes_app {
         tracing::debug!(
             event = "session_mark_untouched_argv",
             "argv で始まったプロセスなので定常到達でも起動中の印に触れない"
