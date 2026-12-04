@@ -11,6 +11,7 @@
 //! 実体（`GhostWindowMarker` の付いた entity）で数える（OS の窓はこの World には作られない）。
 //! 判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::collections::BTreeSet;
@@ -142,7 +143,7 @@ fn target_connect_fail_boots_default_with_halt_and_no_alert() {
     let b_boots = rig.calls("B").len();
     let exit_requested = rig.exit_requested();
     let first_exit = rig.world.contains_resource::<FirstExit>();
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
         .map(|c| (c.ghost.route, c.ghost.folder.clone()));
     let (scene, fault) = after_run_alert(&mut rig);
@@ -210,7 +211,7 @@ fn target_fault_without_default_ghost_is_fatal() {
             ExitOrigin::GhostFallbackFailed(f) => Ok((f.kind, f.reason.contains(B_NAME))),
             other => Err(format!("{other:?}")),
         });
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 
@@ -265,7 +266,7 @@ fn default_ghost_fault_after_fallback_exits_through_shiori_fault_path() {
             ExitOrigin::KanadeStopped(KanadeStopCause::Fault(f)) => Ok(f.kind),
             other => Err(format!("{other:?}")),
         });
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 
@@ -391,6 +392,7 @@ fn default_titles() -> Vec<String> {
 fn request_b(rig: &mut SwitchRig) -> SwitchVerdict {
     request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("B".to_owned()),
             raise_event: false,
@@ -405,7 +407,7 @@ fn pump_to_default_steady(rig: &mut SwitchRig) -> bool {
     rig.pump_until(|rig| {
         rig.exit_requested()
             || (!rig.calls(DEFAULT_GHOST_FOLDER).is_empty()
-                && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     })
 }
 

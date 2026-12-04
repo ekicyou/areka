@@ -24,6 +24,7 @@
 //! 「解いた直後に UNLOAD していた」だけが赤になる（締切が切れたことを見ているのはこの観測だけ）。
 
 use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::absolute;
 
 use areka_kanade::{KanadeConfig, KanadeMsg};
@@ -120,7 +121,7 @@ fn lap(stall: Option<Stall>, advance_ms: u64) -> Lap {
         let b_welcomed = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         }) && !rig.exit_requested();
         Lap {
             a_steady,

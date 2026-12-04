@@ -185,11 +185,28 @@ pub(crate) fn reseat_session(
     put_session(world, seat, session);
 }
 
+/// 席の名前を席のセッションの今の名前へ書き直す（セッションか席の entity が無ければ何もしない）。
+pub(crate) fn rewrite_seat_names(world: &mut World, seat: GhostSeatId) {
+    let Some(names) = world
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(seat).map(seat_names))
+    else {
+        return;
+    };
+    if let Some(entity) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+    {
+        world.entity_mut(entity).insert(names);
+    }
+}
+
 pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: GhostSession) {
     if let Some(wiring) = session.take_runtime_wiring() {
         put_in_seat_map(world, seat, wiring);
     }
     areka_input::seat_route::bind_pending_input(world, seat);
+    crate::switch_seat::bind_pending_switch_lines(world, seat);
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
@@ -220,6 +237,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_in_seat_map::<ShellCursorAssets>);
     forgetters.register(forget_in_seat_map::<RuntimeWiring>);
     forgetters.register(areka_input::seat_route::forget_seat_input);
+    forgetters.register(crate::switch_seat::forget_switch_seat);
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

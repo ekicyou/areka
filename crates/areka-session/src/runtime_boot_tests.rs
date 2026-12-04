@@ -98,9 +98,9 @@ fn installed(world: &World) -> usize {
     [
         world.get_non_send::<ReadmeWiring>().is_some(),
         world.first_seat_map::<UserBreakWiring>().is_some(),
-        world.get_non_send::<ChangeRx>().is_some(),
-        world.get_non_send::<SwitchRx>().is_some(),
-        world.get_non_send::<ReloadRx>().is_some(),
+        world.first_seat_map::<ChangeRx>().is_some(),
+        world.first_seat_map::<SwitchRx>().is_some(),
+        world.first_seat_map::<ReloadRx>().is_some(),
     ]
     .into_iter()
     .filter(|b| *b)
@@ -215,6 +215,10 @@ fn successful_boot_installs_receivers() {
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
     areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
+    crate::switch_seat::bind_pending_switch_lines(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );

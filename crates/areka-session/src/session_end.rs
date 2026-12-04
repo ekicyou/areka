@@ -21,6 +21,7 @@ use crate::ghost_session::GhostSession;
 use crate::ghost_switch::SwitchInFlight;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
+use areka_placement::seat::{seats_in_map, take_from_seat_map};
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て
 /// 告知も印の判定も行わない。
@@ -98,12 +99,15 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
     // 背景の仕事の門を閉じる（待っている依頼を捨て、以後は書き始めない・待つのは印の始末の後）。
     let closing = exit_wait::begin_close(world);
 
-    if world.remove_non_send::<SwitchInFlight>().is_some() {
-        tracing::info!(
-            event = "ghost_switch_cancelled",
-            reason = "session_end",
-            "[session_end] 切替の予約を下ろした（後から届く停止通知で切替先を起こさない）"
-        );
+    for seat in seats_in_map::<SwitchInFlight>(world) {
+        if take_from_seat_map::<SwitchInFlight>(world, seat).is_some() {
+            tracing::info!(
+                event = "ghost_switch_cancelled",
+                reason = "session_end",
+                seat = %seat,
+                "[session_end] 切替の予約を下ろした（後から届く停止通知で切替先を起こさない）"
+            );
+        }
     }
     run_ghost_quit_phase(world);
     quit_app(world, ExitOrigin::SessionEnd);

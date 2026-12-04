@@ -9,7 +9,7 @@ use wintf::ecs::Update;
 
 use crate::app_exit::{ExitOrigin, quit_app};
 use crate::ghost_session::GhostSeats;
-use crate::ghost_switch::{self, SwitchInFlight};
+use crate::ghost_switch::{self, switch_in_flight};
 use areka_runtime::frame::frame_system;
 
 /// 予約の無い止まりでアプリの終わりを起こした席（最初の 1 席だけを残す）。
@@ -27,11 +27,11 @@ pub struct QuitSeat(pub GhostSeatId);
 /// - 席かセッションが無い（結線していない構成・切替でゴーストを降ろした間）→ その席は何もしない。
 /// - 全部の席の届いた分を `try_iter` で**全件**取り出してから（受信端の借用を切ってから）、席を起きた順に、
 ///   席の中は届いた順に捌く。送り主の席は受信端で決まる（届いた順に頼らない）:
-///   - 停止: 切替の予約（[`SwitchInFlight`]）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
+///   - 停止: その席に切替の予約（[`SwitchInFlight`](ghost_switch::SwitchInFlight)）が在れば [`ghost_switch::on_ghost_stopped`] へ委ねる。
 ///     無ければ最初の 1 件で `info!(event = "ghost_quit")` の上で統合操作 [`quit_app`]
 ///     （出所 `KanadeStopped`）を呼び、その席を [`QuitSeat`] に残す（どの席の止まりでもアプリを終える）。2 件目以降の停止と、既に窓が無い場合は `debug!` で打ち切る
 ///     （終了処理の正常系であって失敗ではない）。
-///   - 定常到達・切替の中止: [`ghost_switch::on_notice`] へ（予約を下ろす／予約の外なら記録だけ）。
+///   - 定常到達・切替の中止: その席の [`ghost_switch::on_notice`] へ（予約を下ろす／予約の外なら記録だけ）。
 /// - 送出端が全て落ちた（`Disconnected`）→ 溜まっていた通知は上と同じに扱い、無ければ何もしない。
 ///   ghost boot に失敗した構成でも受信端だけは生き得るので、切断そのものは異常ではない。
 ///
@@ -50,12 +50,12 @@ pub fn run_ghost_quit_phase(world: &mut World) -> bool {
     let mut extra = 0usize;
     for (seat, notice) in drained {
         let KanadeNotice::Stopped(stopped) = notice else {
-            ghost_switch::on_notice(world, notice);
+            ghost_switch::on_notice(world, seat, notice);
             continue;
         };
         consumed = true;
-        if world.get_non_send::<SwitchInFlight>().is_some() {
-            ghost_switch::on_ghost_stopped(world, stopped);
+        if switch_in_flight(world, seat).is_some() {
+            ghost_switch::on_ghost_stopped(world, seat, stopped);
         } else if quit {
             extra += 1;
         } else {

@@ -7,6 +7,7 @@
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
 use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
@@ -203,7 +204,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
         replies.push((scope, Some(tx)));
         receivers.push((scope, rx));
     }
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target,
         stage: SkinSwitchStage::Committed {
@@ -245,7 +246,7 @@ fn drop_reply(rig: &mut Rig, scope: u32) {
 /// 進行中の印の段（`None`＝印が無い）。
 fn stage(world: &World) -> Option<&'static str> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| match m.stage {
             SkinSwitchStage::Waiting { .. } => "waiting",
             SkinSwitchStage::Committed { .. } => "committed",

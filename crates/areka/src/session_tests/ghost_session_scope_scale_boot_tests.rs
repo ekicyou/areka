@@ -3,6 +3,7 @@
 //! 起動の後に毎フレームの配線（`RuntimeWiring`）の表へ手で書き、MCP の `get_property`（受け口から汲む）と
 //! ゴーストの道（本番の `\![get,property]` の受け口 `PropGetCueSink` が kanade へ頼む返し）の答えを見る。実の窓・実の画面は使わない。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::sync::mpsc::{self, Sender};
@@ -154,7 +155,7 @@ fn shiori_reload_reads_the_same_table() {
     let (mut rig, tx) = booted_rig(ghost_a("\\0A\\e", None));
     write_scope0(&rig, 144, 144);
     let before = ask_all(&mut rig, &tx);
-    let rebuilt = rebuild_runtime_in_place(&mut rig.world, "A");
+    let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let after = ask_all(&mut rig, &tx);
     write_scope0(&rig, 192, 192);
     let rewritten = ask_all(&mut rig, &tx);

@@ -66,8 +66,12 @@ pub(super) fn skin_frame(
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
                 body: ItemBody::Action(Rc::new(move |world: &mut World, _: &MenuContext| {
+                    let Some(seat) = only_seat(world) else {
+                        return;
+                    };
                     let verdict = request_skin_switch(
                         world,
+                        seat,
                         SkinRequest {
                             kind,
                             target: SkinSpec::Folder(folder.clone()),

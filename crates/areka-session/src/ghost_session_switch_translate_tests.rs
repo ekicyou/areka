@@ -4,6 +4,7 @@
 //! ここで確かめる（kanade と SHIORI はゴーストごとに 1 組＝送り出しの台詞は前のゴーストの、
 //! 挨拶は次のゴーストの SHIORI へ翻訳を頼む）。判定は集めてから 1 回・降ろすのは有界に行う。
 
+use areka_placement::seat::SeatMapForTest as _;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::ghost_switch::SwitchInFlight;
@@ -64,7 +65,7 @@ fn switch_sends_each_on_translate_to_its_own_ghost() {
     let welcomed = rig.pump_talking_until(|rig| {
         rig.exit_requested()
             || (!translations(rig, "B").is_empty()
-                && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     });
     let a = translations(&rig, "A");
     let b = translations(&rig, "B");

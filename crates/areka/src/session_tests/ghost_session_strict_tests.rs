@@ -1,6 +1,7 @@
 //! 厳格な起動の入口と起動入力の作り口の決定論テスト。
 
 use areka_kanade::{BootOrigin, ChangedFrom};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest;
 use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
@@ -85,6 +86,7 @@ fn strict_boot_returns_err_without_falling_back() {
     let (strict, strict_events) = capture(|| {
         boot_ghost_strict(
             &mut strict_world,
+            GhostSeatId::FIRST,
             unwirable_inputs(),
             &descript,
             &ghost,

@@ -11,6 +11,7 @@
 //!
 //! 実時間に依らない: 進みは偽の SHIORI の記録・窓口の段・kanade の返信端の受け取りで揃える。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::{Path, PathBuf};
 
@@ -164,7 +165,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
 
     let (reserved, events) = capture(|| {
         request_ghost_update(&rig);
-        rig.pump_input_until(|rig| rig.world.get_non_send::<SwitchInFlight>().is_some())
+        rig.pump_input_until(|rig| rig.world.first_seat_map::<SwitchInFlight>().is_some())
     });
     assert!(reserved, "読み直しの切替が予約される: {events:?}");
     assert_eq!(
@@ -198,7 +199,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
             let a = rig.calls("A");
             rig.exit_requested()
                 || (a.len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none()
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none()
                     && a[1].iter().any(
                         |c| matches!(c, RecordedCall::Get { id, .. } if id == "OnUpdateResult"),
                     ))
@@ -265,7 +266,7 @@ fn a_none_round_requests_no_switch() {
         })
     });
     let a = rig.calls("A");
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     assert!(rig.shutdown());
 
     assert!(done, "依頼が終わる: {events:?}");

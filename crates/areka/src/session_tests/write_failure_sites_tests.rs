@@ -14,6 +14,8 @@
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_kanade::{ChangeHandoff, KanadeNotice};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_sakura::contract::CueSink;
 use areka_session::ghost_seats_test_support::session_for_test;
@@ -140,10 +142,12 @@ fn every_write_kind_reaches_the_desk() {
     ));
 
     routes(world, GhostRoute::Argv, BalloonRoute::Argv);
-    world.insert_non_send(reservation(SwitchStage::Welcoming {
+    world.put_first_seat_map(reservation(SwitchStage::Welcoming {
         attempt: WelcomeAttempt::Target,
     }));
-    let got = posted(world, &publisher, |w| on_notice(w, KanadeNotice::Steady));
+    let got = posted(world, &publisher, |w| {
+        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
+    });
     judged.push(("定常の印", PersistScope::App, PersistKey::LastRunning, got));
 
     world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
@@ -266,8 +270,10 @@ fn every_write_kind_reaches_the_desk() {
         got,
     ));
 
-    world.insert_non_send(reservation(SwitchStage::SendOff));
-    let got = direct(world, |w| switch_to(w, ChangeHandoff { script: None }));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
+    let got = direct(world, |w| {
+        switch_to(w, GhostSeatId::FIRST, ChangeHandoff { script: None })
+    });
     judged.push((
         "降ろした直後",
         PersistScope::App,

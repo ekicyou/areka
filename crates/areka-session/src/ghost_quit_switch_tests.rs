@@ -12,6 +12,8 @@
 //!    終了になる（警告は出ない）。
 
 use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use areka_kanade::{
@@ -82,6 +84,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
     let steady = wait_steady(&mut rig);
     let verdict = request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Name("B".to_owned()),
             raise_event: false,
@@ -103,7 +106,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
         });
     let (done, events) = capture(|| {
         rig.pump_until(|rig| {
-            rig.exit_requested() || rig.world.get_non_send::<SwitchInFlight>().is_none()
+            rig.exit_requested() || rig.world.first_seat_map::<SwitchInFlight>().is_none()
         })
     });
     let exit_requested = rig.exit_requested();
@@ -174,7 +177,7 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
     crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: None,
@@ -189,7 +192,7 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
             world.non_send::<wintf::AppExit>().is_requested(),
             world.get_resource::<FirstExit>().map(|f| f.0.clone()),
             levels_of(&events, "ghost_switch_not_accepted"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ),
         (
             true,
@@ -214,7 +217,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
     crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     for notice in [
         KanadeNotice::ChangeCancelled {
             reason: CancelReason::CloseRequest,
@@ -237,7 +240,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
             levels_of(&events, "ghost_switch_not_accepted"),
             levels_of(&events, "ghost_switch_cancelled"),
             levels_of(&events, "ghost_quit"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ),
         (
             true,

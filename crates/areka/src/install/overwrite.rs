@@ -18,8 +18,8 @@ use crate::install::worker::OverwriteAnswer;
 use areka_session::app_exit::FirstExit;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch,
-    resume_between,
+    GhostSpec, SwitchRequest, SwitchVerdict, any_switch_in_flight, hold_between,
+    request_ghost_switch, resume_between,
 };
 
 /// 預かった書庫の段。
@@ -100,15 +100,16 @@ fn request(world: &mut World) {
             }
         },
     };
-    let verdict = request_ghost_switch(
-        world,
-        SwitchRequest {
-            ghost: GhostSpec::Folder(folder),
-            raise_event: false,
-            origin: ChangeOrigin::Automatic,
-            boot_event: None,
-        },
-    );
+    let req = SwitchRequest {
+        ghost: GhostSpec::Folder(folder),
+        raise_event: false,
+        origin: ChangeOrigin::Automatic,
+        boot_event: None,
+    };
+    let verdict = match areka_session::ghost_session::only_seat(world) {
+        Some(seat) => request_ghost_switch(world, seat, req),
+        None => SwitchVerdict::NoContext,
+    };
     let stage = match verdict {
         SwitchVerdict::Accepted => {
             tracing::info!(
@@ -138,9 +139,7 @@ fn request(world: &mut World) {
 /// 切替先が預かった宛先と同じ（フォルダ名の 1 つの規則）ときだけ、「降ろした」を背景のスレッドへ
 /// 返して起こすのを待たせる。返せなければ待たせない（`switch_to` がそのまま起こす）。
 pub(super) fn run_between(world: &mut World) {
-    let target = world
-        .get_non_send::<SwitchInFlight>()
-        .map(|f| f.target.folder.clone());
+    let target = any_switch_in_flight(world).map(|f| f.target.folder.clone());
     // 並びと、起動中のゴーストの場所（根の下のゴーストのときだけ）。
     let running = areka_session::ghost_session::only_seat(world)
         .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
@@ -278,17 +277,14 @@ pub(super) fn on_tick(world: &mut World) {
             })
         )
     });
-    if busy
-        && world.get_non_send::<SwitchInFlight>().is_none()
-        && !world.contains_resource::<FirstExit>()
-    {
+    if busy && any_switch_in_flight(world).is_none() && !world.contains_resource::<FirstExit>() {
         request(world);
     }
 }
 
 /// 「切替を頼んだ」のまま切替の予約が消えていたら（切替が中止された）「預かった」へ戻す。
 fn requeue_if_cancelled(world: &mut World) {
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if any_switch_in_flight(world).is_some() {
         return;
     }
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {

@@ -37,6 +37,7 @@ fn running_a() -> SwitchRig {
 fn reload(rig: &mut SwitchRig, target: ReloadTarget) -> ReloadVerdict {
     request_reload(
         &mut rig.world,
+        GhostSeatId::FIRST,
         ReloadRequest {
             target,
             origin: ReloadOrigin::Script,
@@ -156,7 +157,7 @@ fn a_switch_without_the_mark_boots_with_on_ghost_changed() {
 #[test]
 fn a_foreign_switch_under_a_reload_mark_boots_and_drops_the_mark_as_overtaken() {
     let mut rig = running_a();
-    rig.world.insert_non_send(ReloadInFlight {
+    rig.world.put_first_seat_map(ReloadInFlight {
         target: ReloadTarget::Ghost,
         origin: ReloadOrigin::Script,
         ghost: "A".to_owned(),
@@ -383,8 +384,8 @@ fn a_failed_shiori_rebuild_of_the_default_ghost_is_fatal() {
     });
     let loads = rig.calls(DEFAULT_GHOST_FOLDER).len();
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -427,8 +428,8 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
     });
     let origin = rig.world.get_resource::<FirstExit>().map(|f| f.0.clone());
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -592,7 +593,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
 
 /// 置き場のゴーストの kanade への送り口。
 fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
-    crate::hooks::session(&rig.world)
+    crate::hooks::session_of(&rig.world, GhostSeatId::FIRST)
         .and_then(|session| session.kanade())
         .cloned()
         .expect("置き場のゴーストは kanade を持つ")

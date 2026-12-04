@@ -10,6 +10,7 @@
 //! 数を固定する。
 
 use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::SeatMapForTest as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -404,7 +405,7 @@ fn each_switch_adds_one_more_set_of_load_records() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let exit_requested = rig.exit_requested();

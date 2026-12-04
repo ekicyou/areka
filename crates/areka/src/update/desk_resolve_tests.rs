@@ -4,6 +4,7 @@
 //! `balloon/<名>`）を置き、今の 3 つの `dir`・名前・倒れ先の `homeurl` と、`updateother` の
 //! 名前引き（目録の `name` と完全一致）を判定する。
 
+use areka_placement::seat::GhostSeatId;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -515,11 +516,11 @@ fn steady_notice_sends_one_homeurl_query_each_time() {
     let root = Root::new("areka-update-steady-notice");
     let (mut world, kanade) = slot_world(root.tmp.path(), "bare", "plain");
     world.insert_resource(crate::BODY_SYSTEMS);
-    on_notice(&mut world, KanadeNotice::Steady);
+    on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let first = queries(&kanade);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].0, vec!["homeurl"]);
-    on_notice(&mut world, KanadeNotice::Steady);
+    on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let second = queries(&kanade);
     assert_eq!(second.len(), 1, "2 度目の定常到達で 1 件（計 2 件）");
     assert_eq!(second[0].0, vec!["homeurl"]);

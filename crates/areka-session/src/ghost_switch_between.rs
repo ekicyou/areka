@@ -2,6 +2,7 @@
 
 use areka_ghost::same_folder_name;
 use areka_kanade::BootOrigin;
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::shell_carry::ShellCarry;
 use bevy_ecs::world::World;
 
@@ -14,6 +15,7 @@ pub(super) struct BetweenHold(pub(super) Option<BootPlan>);
 
 /// 起こす後半の材料。
 pub(super) struct BootPlan {
+    pub(super) seat: GhostSeatId,
     pub(super) closed: Option<WindowsClosed>,
     pub(super) ghost: GhostDecision,
     pub(super) origin: BootOrigin,
@@ -57,15 +59,17 @@ pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
 /// 起こす後半: 起こせたらシェルの状態を渡して段を「迎え入れ（切替先）」に。起こせなければ、
 /// 切替先が既定なら致命、そうでなければ既定へ戻す。
 fn boot_target(world: &mut World, plan: BootPlan) {
-    if boot_into(world, plan.closed, plan.ghost, plan.origin) {
-        areka_runtime::shell_carry::hand_over(world, super::only_seat(world), plan.carry);
-        set_stage(world, WelcomeAttempt::Target);
+    let seat = plan.seat;
+    if boot_into(world, seat, plan.closed, plan.ghost, plan.origin) {
+        areka_runtime::shell_carry::hand_over(world, Some(seat), plan.carry);
+        set_stage(world, seat, WelcomeAttempt::Target);
     } else if same_folder_name(&plan.folder, DEFAULT_GHOST_FOLDER) {
         fatal(
             world,
+            seat,
             format!("切替先の既定ゴースト {} を起こせなかった", plan.name),
         );
     } else {
-        switch_to_default(world, &plan.name);
+        switch_to_default(world, seat, &plan.name);
     }
 }

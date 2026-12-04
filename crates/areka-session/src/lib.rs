@@ -24,6 +24,9 @@ pub mod shell_balloon_switch;
 /// ゴーストの切替で同梱のゴーストを書ける根へ背景で写す。
 pub mod switch_copy;
 
+/// 切り替え・読み直しの受信端と最中の印を席の表に置く手続き。
+pub(crate) mod switch_seat;
+
 /// 告知（起動を止める 4 場面・SHIORI が止まった・記憶を書けない）と、尋ねる口・抑止（`AREKA_NO_ALERT`）。
 pub mod alert;
 
@@ -105,6 +108,10 @@ pub mod ghost_seats_pair_wiring_test_support;
 /// 2 体の World の席ごとに入力の偽の結線を据える入口。
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_input_test_support;
+
+/// 2 体の World の席ごとに切り替え・読み直しの偽の受信端を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_switch_test_support;
 
 #[cfg(test)]
 mod crash_report_tests;

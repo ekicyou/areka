@@ -284,7 +284,7 @@ pub(super) fn pump_to_welcomed(rig: &mut SwitchRig, folder: &str, boots: usize) 
     rig.pump_talking_until(|rig| {
         rig.exit_requested()
             || (rig.calls(folder).len() >= boots
-                && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     })
 }
 
@@ -334,7 +334,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
         .is_some_and(|w| w.flag_source_connected());
     let notice_live = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
         .is_some_and(notice_rx_live);
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     // 切替先の新しい単位は LogSink へ倒れた旗を持たない（倒れた理由を引き継がない）。
     let fallback = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
         .map(areka_session::ghost_session::GhostSession::logsink_fallback);
@@ -444,7 +444,7 @@ fn switch_to_b_without_boot_record_sends_first_boot_not_ghost_changed() {
 
     let b_kinds: Vec<Vec<String>> = rig.calls("B").iter().map(|c| kinds(c)).collect();
     let exit_requested = rig.exit_requested();
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let shutdown_ok = rig.shutdown();
 
     assert_eq!(
@@ -499,7 +499,7 @@ fn switch_to_self_takes_down_and_reboots_a() {
         .and_then(|refs| refs.get(2).cloned());
     let b_boots = rig.calls("B").len();
     let exit_requested = rig.exit_requested();
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let shutdown_ok = rig.shutdown();
 
     assert_eq!(

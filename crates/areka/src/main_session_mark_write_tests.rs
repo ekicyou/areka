@@ -3,6 +3,8 @@
 //! `main_session_mark_tests.rs` の子モジュール。World の組み方（`world_with`）は親のものを使い、
 //! `run()` の後に組むもの（[`after_run`]）と終了コードの判断（[`finish_after_run`]）を踏む。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{seat_slot_for_test, session_for_test};
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistKey, PersistScope};
 use bevy_ecs::world::World;
@@ -145,10 +147,14 @@ fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
     // 定常の印（投函）: 机へ届くまでは終わらせず、汲み出しで終わる。
     unwritable(&app);
     rig.world
-        .insert_non_send(reservation(SwitchStage::Welcoming {
+        .put_first_seat_map(reservation(SwitchStage::Welcoming {
             attempt: WelcomeAttempt::Target,
         }));
-    on_notice(&mut rig.world, areka_kanade::KanadeNotice::Steady);
+    on_notice(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        areka_kanade::KanadeNotice::Steady,
+    );
     publisher.barrier().expect("記憶の書き手は生きている");
     let before_drain = first_is_write_failed(&rig.world);
     rig.world.run_schedule(wintf::ecs::Update);
@@ -156,7 +162,7 @@ fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
         (
             before_drain,
             first_is_write_failed(&rig.world),
-            rig.world.get_non_send::<SwitchInFlight>().is_some()
+            rig.world.first_seat_map::<SwitchInFlight>().is_some()
         ),
         (false, true, false),
         "定常の印: (汲み出しの前の出所・汲み出しの後の出所・予約)"
@@ -167,12 +173,17 @@ fn switch_marks_unwritable_end_with_write_failed_and_no_reservation() {
     assert!(rig.shutdown(), "A を降ろせる");
     rig.world.remove_resource::<FirstExit>();
     unwritable(&app);
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
-    switch_to(&mut rig.world, areka_kanade::ChangeHandoff { script: None });
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
+    switch_to(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        areka_kanade::ChangeHandoff { script: None },
+    );
     assert_eq!(
         (
             first_is_write_failed(&rig.world),
-            rig.world.get_non_send::<SwitchInFlight>().is_some(),
+            rig.world.first_seat_map::<SwitchInFlight>().is_some(),
             slot_empty(&rig.world)
         ),
         (true, false, true),

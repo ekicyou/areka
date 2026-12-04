@@ -9,6 +9,7 @@
 //! 差し替えは本番の台本の命令（`\![change,shell,…]` → `OnShellChanged` の台詞の
 //! `\![change,balloon,…]`）で起こし、差し替えの後の状態は本番の後始末が作る。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::PathBuf;
 
 use log_capture_kit::capture;
@@ -206,7 +207,7 @@ fn a_reload_after_the_swaps_boots_with_the_remembered_shell_and_balloon() {
         );
         lap.frames_until(UNBOUNDED, |rig| {
             rig.exit_requested()
-                || (reloaded(rig) && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                || (reloaded(rig) && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let boots: Vec<Vec<String>> = lap.rig.calls("A").iter().map(|c| kinds(c)).collect();

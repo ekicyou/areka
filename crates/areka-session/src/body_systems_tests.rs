@@ -1,5 +1,7 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::{Cell, RefCell};
 
 use areka_ghost::GhostRuntime;
@@ -101,6 +103,7 @@ fn busy_slots_are_asked_update_first() {
     let reload = |world: &mut World| {
         request_reload(
             world,
+            GhostSeatId::FIRST,
             ReloadRequest {
                 target: ReloadTarget::Ghost,
                 origin: ReloadOrigin::Mcp,
@@ -111,6 +114,7 @@ fn busy_slots_are_asked_update_first() {
     let skin = |world: &mut World| {
         request_skin_switch(
             world,
+            GhostSeatId::FIRST,
             SkinRequest {
                 kind: SkinKind::Shell,
                 target: SkinSpec::Name("planted".to_owned()),
@@ -194,8 +198,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
         world
             .resource::<areka_placement::seat::GhostSeatForgetters>()
             .len(),
-        5,
-        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線）の消し方の登録の数が違う"
+        6,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・切り替えと読み直しの受信端と印）の消し方の登録の数が違う"
     );
 }
 
@@ -301,6 +305,7 @@ fn body_slots_follow_the_boot_and_switch_order() {
         rig.pump_input_until(|_| count("on_steady") == 1 && count("after_balloon_pointer") == 1);
     let verdict = request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("B".to_owned()),
             raise_event: false,
@@ -311,7 +316,7 @@ fn body_slots_follow_the_boot_and_switch_order() {
     let b_ready = rig.pump_input_until(|rig| {
         count("on_steady") == 2
             && count("after_balloon_pointer") == 2
-            && rig.world.get_non_send::<SwitchInFlight>().is_none()
+            && rig.world.first_seat_map::<SwitchInFlight>().is_none()
     });
     let log = slots(&take_log());
     let shutdown_ok = rig.shutdown();

@@ -70,7 +70,10 @@ fn fence(rig: &SwitchRig) -> bool {
 fn pump_to_welcoming(rig: &mut SwitchRig, attempt: WelcomeAttempt) -> bool {
     rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || rig.world.get_non_send::<SwitchInFlight>().map(|f| f.stage)
+            || rig
+                .world
+                .first_seat_map::<SwitchInFlight>()
+                .map(|f| f.stage)
                 == Some(SwitchStage::Welcoming { attempt })
     })
 }

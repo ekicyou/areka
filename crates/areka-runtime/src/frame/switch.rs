@@ -1,6 +1,6 @@
 //! 差し替えの相。
 //!
-//! drain の直後に毎フレーム 1 回、進行中の印 [`SkinSwitchInFlight`] の段を見る。
+//! drain の直後に毎フレーム 1 回、席の進行中の印 [`SkinSwitchInFlight`] の段を見る。
 //!
 //! - 待ちの段: 台詞の切れ目の返事と背景の資産づくりの結果を `try_recv` だけで覗く（UI スレッドを
 //!   塞がない）。中止・取りやめ・無視・失敗なら記録を 1 件残して印を消す（差し替え・イベント・
@@ -47,7 +47,7 @@ use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, put_in_seat_map, take_from_seat_map};
 use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
@@ -67,11 +67,9 @@ pub use test_open::{run_switch_phase, split};
 mod test_open {
     use super::*;
 
-    /// 差し替えの相（`frame_system` の drain の直後に毎フレーム 1 回）。印が無ければ無操作。
-    // shortcut: 差し替えの印は World に 1 つで、最初に回った席の相が進める。印を置く受け口がただ 1 つの席の
-    // ときだけ印を置くので今は取り違えない。印を席の表へ移すときに、その席の相だけが進める形へ替える。
+    /// 差し替えの相（`frame_system` の drain の直後に毎フレーム 1 回）。席に印が無ければ無操作。
     pub fn run_switch_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
-        let Some(mut flight) = world.remove_non_send::<SkinSwitchInFlight>() else {
+        let Some(mut flight) = take_from_seat_map::<SkinSwitchInFlight>(world, seat) else {
             return;
         };
         let hooks = SessionHooks::of(world);
@@ -84,7 +82,7 @@ mod test_open {
             SkinSwitchStage::Committed { .. } => step_committed(flight, wiring, world, hooks, seat),
         };
         match keep {
-            Some(flight) => world.insert_non_send(flight),
+            Some(flight) => put_in_seat_map(world, seat, flight),
             // 完了・中止・取りやめ・失敗のどれでも、相が終わったら 1 度だけ告げる。
             None => (hooks.skin_phase_ended)(world, seat, key.0, &key.1),
         }

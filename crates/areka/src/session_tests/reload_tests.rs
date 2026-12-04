@@ -3,6 +3,8 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::{Path, PathBuf};
@@ -78,7 +80,7 @@ fn mcp(target: ReloadTarget) -> ReloadRequest {
 }
 
 fn plant_reload(world: &mut World) {
-    world.insert_non_send(ReloadInFlight {
+    world.put_first_seat_map(ReloadInFlight {
         target: ReloadTarget::Shell,
         origin: ReloadOrigin::Script,
         ghost: "planted".to_owned(),
@@ -89,7 +91,7 @@ fn plant_reload(world: &mut World) {
 }
 
 fn plant_ghost_switch(world: &mut World) {
-    world.insert_non_send(super::reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(super::reservation(SwitchStage::SendOff));
 }
 
 /// 1 件の要求を記録つきで出し、(判定, `reload_refused` の (水準, 理由, ゴースト) の並び, warn 以上の総数)。
@@ -97,7 +99,7 @@ fn refuse(
     rig: &mut Rig,
     request: ReloadRequest,
 ) -> (ReloadVerdict, Vec<(Level, String, String)>, usize) {
-    let (verdict, events) = capture(|| request_reload(&mut rig.world, request));
+    let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, request));
     let refused = super::events_named(&events, "reload_refused")
         .into_iter()
         .map(|e| {
@@ -129,11 +131,11 @@ fn refusals_in_order_leave_one_record_each() {
 
     let mut got = Vec::new();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<ReloadInFlight>();
+    rig.world.take_first_seat_map::<ReloadInFlight>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
-    rig.world.remove_non_send::<SkinSwitchInFlight>();
+    rig.world.take_first_seat_map::<SkinSwitchInFlight>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
     rig.world.remove_non_send::<UpdateDesk>();
     got.push(refuse(&mut rig, mcp(ReloadTarget::Ghost)));
@@ -142,7 +144,7 @@ fn refusals_in_order_leave_one_record_each() {
 
     use RefusedReason as R;
     assert_eq!(
-        (got, rig.world.get_non_send::<ReloadInFlight>().is_none()),
+        (got, rig.world.first_seat_map::<ReloadInFlight>().is_none()),
         (
             vec![
                 (
@@ -176,9 +178,10 @@ fn updating_and_installing_refuse_only_mcp_requests() {
     let mut rig = rig("areka-reload-busy-origin");
     insert_running_desk_for_test(&mut rig.world);
     insert_busy_desk_for_test(&mut rig.world);
-    let from_mcp = request_reload(&mut rig.world, mcp(ReloadTarget::Shell));
+    let from_mcp = request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Shell));
     let from_script = request_reload(
         &mut rig.world,
+        GhostSeatId::FIRST,
         ReloadRequest {
             target: ReloadTarget::Shell,
             origin: ReloadOrigin::Script,
@@ -202,7 +205,7 @@ fn missing_ghost_or_kanade_is_no_context() {
         &mut rig.world,
         GhostSession::for_test(None, PathBuf::from("A")),
     );
-    let no_kanade = request_reload(&mut rig.world, mcp(ReloadTarget::Shell));
+    let no_kanade = request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Shell));
     seat_slot_for_test(&mut rig.world, None);
     let no_slot = refuse(&mut rig, mcp(ReloadTarget::Shell));
     assert_eq!(
@@ -235,10 +238,11 @@ fn closing_returns_closing_and_exit_drops_the_mark() {
             )
         })
         .collect::<Vec<_>>();
-    let mark_after_exit = rig.world.get_non_send::<ReloadInFlight>().is_some();
+    let mark_after_exit = rig.world.first_seat_map::<ReloadInFlight>().is_some();
 
     plant_ghost_switch(&mut rig.world);
-    let (verdict, events) = capture(|| request_reload(&mut rig.world, mcp(ReloadTarget::Ghost)));
+    let (verdict, events) =
+        capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Ghost)));
     let closing = super::events_named(&events, "reload_refused")
         .into_iter()
         .map(|e| (e.level, e.field_str("reason").map(str::to_owned)))
@@ -279,7 +283,7 @@ fn descript_words_warn_per_word_and_no_words_refuses() {
             unknown: vec!["nosuchword".to_owned()],
         },
     };
-    let (verdict, events) = capture(|| request_reload(&mut rig.world, req));
+    let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, req));
     let words = |event: &str| {
         super::events_named(&events, event)
             .into_iter()
@@ -323,7 +327,7 @@ fn accepted_leaves_one_started_record() {
             unknown: vec!["x".to_owned()],
         },
     };
-    let (verdict, events) = capture(|| request_reload(&mut rig.world, req));
+    let (verdict, events) = capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, req));
     let started = super::events_named(&events, "reload_started")
         .into_iter()
         .map(|e| {
@@ -349,7 +353,7 @@ fn accepted_leaves_one_started_record() {
                     e.field_str("reason").map(str::to_owned)
                 ))
                 .collect::<Vec<_>>(),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
         ),
         (
             ReloadVerdict::Accepted,
@@ -379,13 +383,13 @@ fn drain_hands_script_requests_to_the_desk() {
     assert_eq!(
         (
             warn_or_worse(&idle).len(),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
         ),
         (0, true),
         "受信端が無いときの drain は warn 以上の記録も印も残さない（warn 以上の数, 印なし）"
     );
     let (tx, rx) = mpsc::channel();
-    areka_runtime::reload_cue::wire_reload_rx(&mut rig.world, rx);
+    areka_runtime::reload_cue::wire_reload_rx(&mut rig.world, GhostSeatId::FIRST, rx);
     for target in [ReloadTarget::Shell, ReloadTarget::Balloon] {
         tx.send(ScriptReload {
             target,
@@ -415,11 +419,15 @@ fn drain_hands_script_requests_to_the_desk() {
 /// 印と同じ鍵か違う鍵の予約を置く（`plant_ghost_switch` の切替先の場所だけ差し替える）。
 fn plant_switch_to(world: &mut World, dir: PathBuf) {
     plant_ghost_switch(world);
-    world.non_send_mut::<SwitchInFlight>().target.dir = dir;
+    world
+        .first_seat_map_mut::<SwitchInFlight>()
+        .expect("席の表に在る")
+        .target
+        .dir = dir;
 }
 
 fn plant_switching(world: &mut World, target: ReloadTarget, reserved: PathBuf) {
-    world.insert_non_send(ReloadInFlight {
+    world.put_first_seat_map(ReloadInFlight {
         target,
         origin: ReloadOrigin::Mcp,
         ghost: "planted".to_owned(),
@@ -438,7 +446,8 @@ fn ghost_reload_reserves_the_current_ghost() {
         .ghost
         .dir
         .clone();
-    let (verdict, events) = capture(|| request_reload(&mut rig.world, mcp(ReloadTarget::Ghost)));
+    let (verdict, events) =
+        capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Ghost)));
     let sent = rig
         .kanade
         .try_iter()
@@ -449,7 +458,7 @@ fn ghost_reload_reserves_the_current_ghost() {
         .collect::<Vec<_>>();
     let reserved = rig
         .world
-        .get_non_send::<ReloadInFlight>()
+        .first_seat_map::<ReloadInFlight>()
         .and_then(|f| match &f.stage {
             ReloadStage::Switching { reserved } => Some(reserved.clone()),
             _ => None,
@@ -459,12 +468,12 @@ fn ghost_reload_reserves_the_current_ghost() {
             verdict,
             sent,
             rig.world
-                .get_non_send::<SwitchInFlight>()
+                .first_seat_map::<SwitchInFlight>()
                 .map(|f| f.target.dir.clone()),
             reserved,
             super::events_named(&events, "reload_failed").len(),
-            boot_origin_override(&rig.world),
-            wants_runtime_only(&rig.world),
+            boot_origin_override(&rig.world, GhostSeatId::FIRST),
+            wants_runtime_only(&rig.world, GhostSeatId::FIRST),
         ),
         (
             ReloadVerdict::Accepted,
@@ -502,12 +511,12 @@ fn switch_end_leaves_one_end_record_and_drops_the_mark() {
     let mut got = Vec::new();
     for end in ends {
         assert_eq!(
-            request_reload(&mut rig.world, mcp(ReloadTarget::Ghost)),
+            request_reload(&mut rig.world, GhostSeatId::FIRST, mcp(ReloadTarget::Ghost)),
             ReloadVerdict::Accepted
         );
-        let ((), events) = capture(|| on_switch_end(&mut rig.world, end));
+        let ((), events) = capture(|| on_switch_end(&mut rig.world, GhostSeatId::FIRST, end));
         // 予約は呼び手（`end_switch`）が下ろす。
-        rig.world.remove_non_send::<SwitchInFlight>();
+        rig.world.take_first_seat_map::<SwitchInFlight>();
         let ends = events
             .iter()
             .filter(|e| matches!(e.field_str("event"), Some("reload_done" | "reload_failed")))
@@ -521,7 +530,7 @@ fn switch_end_leaves_one_end_record_and_drops_the_mark() {
                 )
             })
             .collect::<Vec<_>>();
-        got.push((ends, rig.world.get_non_send::<ReloadInFlight>().is_none()));
+        got.push((ends, rig.world.first_seat_map::<ReloadInFlight>().is_none()));
     }
     let ghost = Some(rig.ghost.clone());
     let fail = |reason: &str| {
@@ -566,28 +575,30 @@ fn switch_end_leaves_one_end_record_and_drops_the_mark() {
 #[test]
 fn foreign_reservation_is_false_and_ends_as_overtaken() {
     let mut rig = rig("areka-reload-overtaken");
-    let ((), none) = capture(|| on_switch_end(&mut rig.world, SwitchEnd::Cancelled));
+    let ((), none) =
+        capture(|| on_switch_end(&mut rig.world, GhostSeatId::FIRST, SwitchEnd::Cancelled));
 
     plant_switching(&mut rig.world, ReloadTarget::Shiori, PathBuf::from("A"));
     plant_switch_to(&mut rig.world, PathBuf::from("A"));
     let own = (
-        boot_origin_override(&rig.world),
-        wants_runtime_only(&rig.world),
+        boot_origin_override(&rig.world, GhostSeatId::FIRST),
+        wants_runtime_only(&rig.world, GhostSeatId::FIRST),
     );
     plant_switch_to(&mut rig.world, PathBuf::from("B"));
     let foreign = (
-        boot_origin_override(&rig.world),
-        wants_runtime_only(&rig.world),
+        boot_origin_override(&rig.world, GhostSeatId::FIRST),
+        wants_runtime_only(&rig.world, GhostSeatId::FIRST),
     );
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     let no_switch = (
-        boot_origin_override(&rig.world),
-        wants_runtime_only(&rig.world),
+        boot_origin_override(&rig.world, GhostSeatId::FIRST),
+        wants_runtime_only(&rig.world, GhostSeatId::FIRST),
     );
     plant_switch_to(&mut rig.world, PathBuf::from("B"));
     let ((), events) = capture(|| {
         on_switch_end(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchEnd::Steady {
                 attempt: WelcomeAttempt::Target,
             },
@@ -609,7 +620,7 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
             foreign,
             no_switch,
             overtaken,
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
         ),
         (
             0,
@@ -630,7 +641,11 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
 /// shiori の受理を 1 件出し、kanade へ届いた台詞の切れ目の待ち（印・返信端）を取り出す。
 fn start_shiori_reload(rig: &mut Rig) -> (Vec<Option<GapRaise>>, ReplySender<TalkGap>) {
     assert_eq!(
-        request_reload(&mut rig.world, mcp(ReloadTarget::Shiori)),
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            mcp(ReloadTarget::Shiori)
+        ),
         ReloadVerdict::Accepted
     );
     let mut raises = Vec::new();
@@ -649,7 +664,7 @@ fn start_shiori_reload(rig: &mut Rig) -> (Vec<Option<GapRaise>>, ReplySender<Tal
 
 fn awaiting(world: &World) -> bool {
     world
-        .get_non_send::<ReloadInFlight>()
+        .first_seat_map::<ReloadInFlight>()
         .is_some_and(|f| matches!(f.stage, ReloadStage::AwaitingDestroy { .. }))
 }
 
@@ -668,7 +683,7 @@ fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
     let (raises, reply) = start_shiori_reload(&mut rig);
     let before = (
         awaiting(&rig.world),
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
     );
     drain(&mut rig.world);
     let pending = awaiting(&rig.world);
@@ -686,7 +701,7 @@ fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
         .collect::<Vec<_>>();
     let reserved = rig
         .world
-        .get_non_send::<ReloadInFlight>()
+        .first_seat_map::<ReloadInFlight>()
         .and_then(|f| match &f.stage {
             ReloadStage::Switching { reserved } => Some((f.target.clone(), reserved.clone())),
             _ => None,
@@ -698,12 +713,12 @@ fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
             pending,
             sent,
             rig.world
-                .get_non_send::<SwitchInFlight>()
+                .first_seat_map::<SwitchInFlight>()
                 .map(|f| f.target.dir.clone()),
             reserved,
             super::events_named(&events, "reload_failed").len(),
-            wants_runtime_only(&rig.world),
-            boot_origin_override(&rig.world),
+            wants_runtime_only(&rig.world, GhostSeatId::FIRST),
+            boot_origin_override(&rig.world, GhostSeatId::FIRST),
         ),
         (
             vec![Some(GapRaise {
@@ -766,8 +781,8 @@ fn shiori_gap_replies_other_than_reached_drop_the_mark() {
             .any(|m| matches!(m, KanadeMsg::ChangeGhost(_)));
         got.push((
             ends,
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
-            switched || rig.world.get_non_send::<SwitchInFlight>().is_some(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
+            switched || rig.world.first_seat_map::<SwitchInFlight>().is_some(),
         ));
     }
     let ghost = Some(rig.ghost.clone());
@@ -799,19 +814,19 @@ fn shiori_gap_replies_other_than_reached_drop_the_mark() {
 #[test]
 fn shell_state_is_carried_only_by_its_own_ghost_reload() {
     let mut rig = rig("areka-reload-carry");
-    let no_mark = carries_shell_state(&rig.world);
+    let no_mark = carries_shell_state(&rig.world, GhostSeatId::FIRST);
 
     plant_switching(&mut rig.world, ReloadTarget::Ghost, PathBuf::from("A"));
     plant_switch_to(&mut rig.world, PathBuf::from("A"));
-    let own_ghost = carries_shell_state(&rig.world);
+    let own_ghost = carries_shell_state(&rig.world, GhostSeatId::FIRST);
     plant_switch_to(&mut rig.world, PathBuf::from("B"));
-    let foreign = carries_shell_state(&rig.world);
-    rig.world.remove_non_send::<SwitchInFlight>();
-    let no_switch = carries_shell_state(&rig.world);
+    let foreign = carries_shell_state(&rig.world, GhostSeatId::FIRST);
+    rig.world.take_first_seat_map::<SwitchInFlight>();
+    let no_switch = carries_shell_state(&rig.world, GhostSeatId::FIRST);
 
     plant_switching(&mut rig.world, ReloadTarget::Shiori, PathBuf::from("A"));
     plant_switch_to(&mut rig.world, PathBuf::from("A"));
-    let own_shiori = carries_shell_state(&rig.world);
+    let own_shiori = carries_shell_state(&rig.world, GhostSeatId::FIRST);
 
     assert_eq!(
         (no_mark, own_ghost, foreign, no_switch, own_shiori),

@@ -39,7 +39,7 @@ use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_inst
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
 use areka_session::ghost_session::{GhostSeats, only_seat, seat_current};
-use areka_session::ghost_switch::{SwitchInFlight, record_last_installed};
+use areka_session::ghost_switch::{any_switch_in_flight, record_last_installed};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
 struct HeldRaise {
@@ -545,7 +545,7 @@ fn ghost_facts(world: &World) -> Option<GhostFacts> {
 
 /// 手元のイベントの頼みを、条件がそろっていれば送る時点の置き場のゴーストへ GET で送る。
 fn send_held(world: &mut World) {
-    let switching = world.get_non_send::<SwitchInFlight>().is_some();
+    let switching = any_switch_in_flight(world).is_some();
     let kanade = only_seat(world)
         .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade().cloned());
