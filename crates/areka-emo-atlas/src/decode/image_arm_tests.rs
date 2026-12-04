@@ -1,8 +1,7 @@
 //! `image_arm` の兄弟テスト。
 //!
 //! 検体（`testdata/animated/`・中身は同じフォルダの README）を本物の `image` で読み、枚数・決め手の
-//! 画素・待ち時間・繰り返し回数・透明度の有無を判定する。「重ねる」指定のコマの不透明な画素だけ
-//! 色 ±1 を許す（`image-webp` の重ね算の丸め）。α と「重ねない」指定のコマは完全一致。
+//! 画素・待ち時間・繰り返し回数・透明度の有無を判定する。
 
 use std::num::NonZeroU32;
 
@@ -32,11 +31,9 @@ fn rgba(img: &DecodedImage, x: u32, y: u32) -> [u8; 4] {
     [r, g, b, a]
 }
 
-/// 決め手の画素。`tol` は色だけに効く（α は完全一致）。
-fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], tol: u8, what: &str) {
-    let got = rgba(img, x, y);
-    let ok = got[3] == want[3] && (0..3).all(|c| got[c].abs_diff(want[c]) <= tol);
-    assert!(ok, "{what} ({x},{y}): got {got:?}, want {want:?} ±{tol}");
+/// 決め手の画素。
+fn assert_px(img: &DecodedImage, x: u32, y: u32, want: [u8; 4], what: &str) {
+    assert_eq!(rgba(img, x, y), want, "{what} ({x},{y})");
 }
 
 fn assert_shape(anim: &AnimatedImage, count: usize, has_alpha: bool) {
@@ -64,23 +61,23 @@ fn basic_apng_frames_delays_loop_and_pixels() {
 
     let f = |n: usize| &anim.frames[n].image;
     // 0 番: 置き換え
-    assert_px(f(0), 0, 0, RED, 0, "f0");
-    assert_px(f(0), 2, 2, RED, 0, "f0");
-    assert_px(f(0), 4, 0, CLEAR, 0, "f0");
-    assert_px(f(0), 7, 7, CLEAR, 0, "f0");
+    assert_px(f(0), 0, 0, RED, "f0");
+    assert_px(f(0), 2, 2, RED, "f0");
+    assert_px(f(0), 4, 0, CLEAR, "f0");
+    assert_px(f(0), 7, 7, CLEAR, "f0");
     // 1 番: 重ねる
-    assert_px(f(1), 0, 0, RED, 1, "f1");
+    assert_px(f(1), 0, 0, RED, "f1");
     for (x, y) in [(4, 0), (5, 1), (7, 3)] {
-        assert_px(f(1), x, y, GREEN, 1, "f1");
+        assert_px(f(1), x, y, GREEN, "f1");
     }
-    assert_px(f(1), 4, 4, CLEAR, 0, "f1");
-    assert_px(f(1), 7, 7, CLEAR, 0, "f1");
+    assert_px(f(1), 4, 4, CLEAR, "f1");
+    assert_px(f(1), 7, 7, CLEAR, "f1");
     // 2 番: 重ねる（1 番の緑は背景へ戻った）
-    assert_px(f(2), 2, 2, BLUE, 1, "f2");
-    assert_px(f(2), 3, 3, BLUE, 1, "f2");
-    assert_px(f(2), 0, 0, RED, 1, "f2");
-    assert_px(f(2), 4, 0, CLEAR, 0, "f2");
-    assert_px(f(2), 5, 1, CLEAR, 0, "f2");
+    assert_px(f(2), 2, 2, BLUE, "f2");
+    assert_px(f(2), 3, 3, BLUE, "f2");
+    assert_px(f(2), 0, 0, RED, "f2");
+    assert_px(f(2), 4, 0, CLEAR, "f2");
+    assert_px(f(2), 5, 1, CLEAR, "f2");
     // 3 番: 置き換えで全部透明
     assert!(f(3).bgra.iter().all(|&b| b == 0), "f3 is fully clear");
 }
@@ -94,27 +91,27 @@ fn alpha_webp_frames_delays_loop_and_pixels() {
 
     let f = |n: usize| &anim.frames[n].image;
     // 0 番: 重ねない
-    assert_px(f(0), 0, 0, RED, 0, "f0");
-    assert_px(f(0), 2, 2, RED, 0, "f0");
-    assert_px(f(0), 4, 0, CLEAR, 0, "f0");
-    assert_px(f(0), 7, 7, CLEAR, 0, "f0");
+    assert_px(f(0), 0, 0, RED, "f0");
+    assert_px(f(0), 2, 2, RED, "f0");
+    assert_px(f(0), 4, 0, CLEAR, "f0");
+    assert_px(f(0), 7, 7, CLEAR, "f0");
     // 1 番: 左半分が全部透明（0 番が背景へ戻った。公開版 0.2.4 ではここが赤）
     for y in 0..8 {
         for x in 0..4 {
-            assert_px(f(1), x, y, CLEAR, 0, "f1 left half");
+            assert_px(f(1), x, y, CLEAR, "f1 left half");
         }
     }
-    assert_px(f(1), 4, 0, CLEAR, 0, "f1");
+    assert_px(f(1), 4, 0, CLEAR, "f1");
     for (x, y) in [(4, 1), (5, 1), (7, 7)] {
-        assert_px(f(1), x, y, GREEN, 1, "f1");
+        assert_px(f(1), x, y, GREEN, "f1");
     }
     // 2 番
-    assert_px(f(2), 2, 2, BLUE, 1, "f2");
-    assert_px(f(2), 3, 3, BLUE, 1, "f2");
-    assert_px(f(2), 0, 0, CLEAR, 0, "f2");
-    assert_px(f(2), 4, 0, CLEAR, 0, "f2");
-    assert_px(f(2), 4, 1, GREEN, 1, "f2");
-    assert_px(f(2), 7, 7, GREEN, 1, "f2");
+    assert_px(f(2), 2, 2, BLUE, "f2");
+    assert_px(f(2), 3, 3, BLUE, "f2");
+    assert_px(f(2), 0, 0, CLEAR, "f2");
+    assert_px(f(2), 4, 0, CLEAR, "f2");
+    assert_px(f(2), 4, 1, GREEN, "f2");
+    assert_px(f(2), 7, 7, GREEN, "f2");
 }
 
 #[test]
@@ -128,10 +125,9 @@ fn default_image_apng_starts_with_first_animation_frame() {
         0,
         0,
         RED,
-        0,
         "f0 (not the black default image)",
     );
-    assert_px(&anim.frames[1].image, 0, 0, GREEN, 0, "f1");
+    assert_px(&anim.frames[1].image, 0, 0, GREEN, "f1");
 }
 
 // ---- 透明度の有無 ----
@@ -143,10 +139,10 @@ fn rgb_samples_have_no_alpha() {
         assert_shape(&anim, 2, false);
         assert_eq!(delays(&anim), [100, 100], "{name}");
         assert_eq!(anim.loop_count, LoopCount::Infinite, "{name}");
-        assert_px(&anim.frames[0].image, 0, 0, WHITE, 0, name);
-        assert_px(&anim.frames[0].image, 7, 7, RED, 0, name);
-        assert_px(&anim.frames[1].image, 0, 0, WHITE, 0, name);
-        assert_px(&anim.frames[1].image, 7, 7, BLUE, 0, name);
+        assert_px(&anim.frames[0].image, 0, 0, WHITE, name);
+        assert_px(&anim.frames[0].image, 7, 7, RED, name);
+        assert_px(&anim.frames[1].image, 0, 0, WHITE, name);
+        assert_px(&anim.frames[1].image, 7, 7, BLUE, name);
     }
 }
 
@@ -155,9 +151,9 @@ fn trns_apng_has_alpha_and_premultiplies_the_key() {
     let anim = frames("trns.apng", 2);
     assert_shape(&anim, 2, true);
     // (255,255,255,0) は乗算すると (0,0,0,0)
-    assert_px(&anim.frames[0].image, 0, 0, CLEAR, 0, "f0");
-    assert_px(&anim.frames[0].image, 7, 7, RED, 0, "f0");
-    assert_px(&anim.frames[1].image, 7, 7, BLUE, 0, "f1");
+    assert_px(&anim.frames[0].image, 0, 0, CLEAR, "f0");
+    assert_px(&anim.frames[0].image, 7, 7, RED, "f0");
+    assert_px(&anim.frames[1].image, 7, 7, BLUE, "f1");
 }
 
 // ---- 失敗 ----
@@ -168,7 +164,7 @@ fn truncated_apng_fails_all_frames_but_reads_first() {
     assert!(err.contains("frame 1"), "{err}");
     // 1 枚目だけの口は 2 枚目以降を解かないので読める
     let first = read_first_frame(&sample("truncated.apng"), info(4), true).unwrap();
-    assert_px(&first, 0, 0, RED, 0, "first");
+    assert_px(&first, 0, 0, RED, "first");
 }
 
 #[test]
@@ -344,8 +340,8 @@ fn unmultiplied_read_keeps_the_colour_of_transparent_pixels() {
     let path = sample("trns.apng");
     let straight = read_frames(&path, info(2), false).unwrap();
     for (n, f) in straight.frames.iter().enumerate() {
-        assert_px(&f.image, 0, 0, [255, 255, 255, 0], 0, &format!("f{n}"));
-        assert_px(&f.image, 7, 7, [RED, BLUE][n], 0, &format!("f{n}"));
+        assert_px(&f.image, 0, 0, [255, 255, 255, 0], &format!("f{n}"));
+        assert_px(&f.image, 7, 7, [RED, BLUE][n], &format!("f{n}"));
     }
     let first = read_first_frame(&path, info(2), false).unwrap();
     assert_eq!(first.bgra, straight.frames[0].image.bgra);
@@ -355,7 +351,6 @@ fn unmultiplied_read_keeps_the_colour_of_transparent_pixels() {
         0,
         0,
         CLEAR,
-        0,
         "premultiplied f1",
     );
 }
@@ -387,15 +382,15 @@ fn still_alpha_webp_has_alpha_and_both_multiplications() {
     assert_eq!((img.width, img.height, img.stride), (8, 8, 32));
     assert_eq!(img.bgra.len(), 8 * 32);
     assert!(img.has_alpha);
-    assert_px(&img, 0, 0, RED, 0, "premultiplied");
-    assert_px(&img, 7, 0, [0, 128, 0, 128], 0, "premultiplied");
-    assert_px(&img, 7, 7, CLEAR, 0, "premultiplied");
+    assert_px(&img, 0, 0, RED, "premultiplied");
+    assert_px(&img, 7, 0, [0, 128, 0, 128], "premultiplied");
+    assert_px(&img, 7, 7, CLEAR, "premultiplied");
 
     let straight = still("still_alpha.webp", false);
     assert!(straight.has_alpha);
-    assert_px(&straight, 0, 0, RED, 0, "straight");
-    assert_px(&straight, 7, 0, [0, 255, 0, 128], 0, "straight");
-    assert_px(&straight, 7, 7, CLEAR, 0, "straight");
+    assert_px(&straight, 0, 0, RED, "straight");
+    assert_px(&straight, 7, 0, [0, 255, 0, 128], "straight");
+    assert_px(&straight, 7, 7, CLEAR, "straight");
 }
 
 #[test]
@@ -403,15 +398,15 @@ fn still_rgb_webp_has_no_alpha_and_is_opaque() {
     let img = still("still_rgb.webp", true);
     assert!(!img.has_alpha);
     assert!(img.bgra.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
-    assert_px(&img, 0, 0, WHITE, 0, "rgb");
-    assert_px(&img, 7, 7, BLUE, 0, "rgb");
+    assert_px(&img, 0, 0, WHITE, "rgb");
+    assert_px(&img, 7, 7, BLUE, "rgb");
 }
 
 #[test]
 fn animated_webp_gives_its_first_frame() {
     let img = still("single.webp", true);
     assert_eq!((img.width, img.height), (8, 8));
-    assert_px(&img, 0, 0, RED, 0, "single");
+    assert_px(&img, 0, 0, RED, "single");
     let first = read_first_frame(&sample("alpha.webp"), info(3), true).unwrap();
     assert!(same(&still("alpha.webp", true), &first));
 }
