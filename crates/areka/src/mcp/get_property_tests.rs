@@ -100,7 +100,10 @@ fn reads_values_through_the_ghost_own_asker_on_a_real_runtime() {
         .barrier_within(SPIN_WAIT)
         .expect("載せた値が反映される");
 
-    let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("起動中のゴーストがある");
     let names = [
         "baseware.name",
         "test.key",
@@ -259,7 +262,10 @@ mod scope_rect {
                 .collect();
             sink.emit(carrier_cue("get", &tokens));
         }
-        let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
 
         let mcp: Vec<_> = NAMES
             .iter()
@@ -316,7 +322,10 @@ mod scope_rect {
                 .barrier_within(SPIN_WAIT)
                 .expect("載せた値が反映される");
         }
-        let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
         let ask_both =
             |rig: &mut SwitchRig| [NAMES[0], "test.marker"].map(|n| ask(&mut rig.world, &ghost, n));
         let before = ask_both(&mut rig);

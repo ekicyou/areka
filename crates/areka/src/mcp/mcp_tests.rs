@@ -71,7 +71,7 @@ fn get_log_call() -> ToolCall {
 fn dispatch_text(active: Option<&ActiveGhost>, call: ToolCall) -> Option<String> {
     let mut world = World::new();
     let (request, pending) = ToolRequest::new(call);
-    dispatch(&mut world, active, request);
+    dispatch(&mut world, active.cloned().as_slice(), request);
     text_of(&pending)
 }
 
@@ -322,7 +322,10 @@ fn real_unit_answers_get_active_ghost_list_in_one_frame() {
 
     rig.world.run_schedule(wintf::ecs::Input);
     let answer = try_outcome(&pending);
-    let active = resolve::active(&rig.world).map(|g| g.name);
+    let active = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .map(|g| g.name);
     let down = rig.shutdown();
 
     let answer = answer.expect("1 フレームで答える");
@@ -343,7 +346,10 @@ fn logsink_fallen_unit_is_active() {
     rig.boot("A");
     let fallen =
         session_for_test(&rig.world).map(|s| (s.logsink_fallback(), s.runtime().is_some()));
-    let active = resolve::active(&rig.world).map(|g| g.name);
+    let active = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .map(|g| g.name);
     let down = rig.shutdown();
 
     assert_eq!(
@@ -379,14 +385,14 @@ fn real_unit_resolves_by_sakura_name_and_ascii_case() {
     std::fs::write(&descript, text).expect("descript.txt へ sakura.name2 を足す");
     rig.boot("A");
 
-    let active = resolve::active(&rig.world);
+    let active = resolve::active(&rig.world).into_iter().next();
     // 待つツール（dump の装着待ち）は預かった値と覗くたびの `active` を == で比べる。台詞を進めても揺れない。
     let mut rounds = 0;
     rig.pump_talking_until(|_| {
         rounds += 1;
         rounds >= 5
     });
-    let again = resolve::active(&rig.world);
+    let again = resolve::active(&rig.world).into_iter().next();
     let others = session_for_test(&rig.world)
         .and_then(|s| s.names())
         .map(|n| (n.kero_name.clone(), n.sakura_name2.clone()));
@@ -397,8 +403,12 @@ fn real_unit_resolves_by_sakura_name_and_ascii_case() {
     let kero = kero.expect("相方の名前に値がある");
     let name2 = name2.expect("sakura.name2 に値がある");
     let found = |given: &str| {
-        resolve::resolve(Some(&active), Some(given), resolve::Omitted::Reject)
-            .map(|g| g.name.clone())
+        resolve::resolve(
+            std::slice::from_ref(&active),
+            Some(given),
+            resolve::Omitted::Reject,
+        )
+        .map(|g| g.name.clone())
     };
     let a = Ok(Some("A".to_owned()));
     assert_eq!(

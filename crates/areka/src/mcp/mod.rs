@@ -71,20 +71,20 @@ pub(crate) fn drain(world: &mut World) {
     let requests: Vec<ToolRequest> = inbox.0.try_iter().collect();
     for request in requests {
         // 1 件ごとに読み直す（前の要求の処理がゴーストを替えうる）。
-        let active = resolve::active(world);
-        dispatch(world, active.as_ref(), request);
+        let actives = resolve::active(world);
+        dispatch(world, &actives, request);
     }
     poll_later(world);
 }
 
 /// 1 件を振り分ける（この `match` がツールごとの `ghost_name` の扱いの正本）。
-pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request: ToolRequest) {
+pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: ToolRequest) {
     let ToolRequest { call, reply } = request;
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
         ($tool:ident, $args:expr, $omitted:expr) => {{
             let args = $args;
-            match resolve::resolve(active, args.ghost_name.as_deref(), $omitted) {
+            match resolve::resolve(actives, args.ghost_name.as_deref(), $omitted) {
                 Err(reason) => reply.send(outcome::ng(reason)),
                 Ok(ghost) => {
                     let reply = reply.for_ghost(resolve::listed_value(ghost));
@@ -94,7 +94,7 @@ pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request:
         }};
     }
     match call {
-        ToolCall::GetActiveGhostList => get_active_ghost_list::handle(active, reply),
+        ToolCall::GetActiveGhostList => get_active_ghost_list::handle(actives, reply),
         ToolCall::GetExpressionTable(args) => {
             resolved!(get_expression_table, args, Omitted::Reject)
         }
@@ -109,7 +109,7 @@ pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request:
         ToolCall::CheckScript(args) => resolved!(check_script, args, Omitted::UseActive),
         ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
         // `get_log` は解決しない。
-        ToolCall::GetLog(args) => get_log::handle(active, args, reply),
+        ToolCall::GetLog(args) => get_log::handle(actives, args, reply),
     }
 }
 

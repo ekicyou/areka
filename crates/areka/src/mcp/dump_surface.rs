@@ -128,7 +128,7 @@ impl<A: FnMut(&World) -> Option<Step>> Wait<A> {
     /// 装着待ちの 1 段。写す前にゴーストが替わっていたら断る。答えの種は同じ覗きの
     /// 中で進める限り進める。
     fn attach(&mut self, world: &World, ui: impl FnOnce() -> Duration) -> Option<ToolOutcome> {
-        if resolve::active(world).as_ref() != Some(&self.ghost) {
+        if !resolve::active(world).contains(&self.ghost) {
             debug!(
                 tool = self.tool,
                 reason = resolve::NOT_ACTIVE,

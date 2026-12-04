@@ -379,7 +379,7 @@ fn an_unresolved_target_answers_at_once_and_pushes_nothing() {
             ghost_name: ghost_name.map(str::to_owned),
             ..args("test.key", "1")
         }));
-        crate::mcp::dispatch(&mut world, active, req);
+        crate::mcp::dispatch(&mut world, active.cloned().as_slice(), req);
         assert_eq!(
             (
                 try_outcome(&pending),
@@ -403,7 +403,10 @@ fn a_pushed_call_answers_once_on_the_first_peek_after_the_signal() {
     )]);
     rig.boot("A");
     crate::mcp::install(&mut rig.world, mpsc::channel().1);
-    let ghost = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("A が起きている");
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
     push(
         &mut rig.world,
@@ -467,7 +470,10 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
         FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
     )]);
     rig.boot("A");
-    let active = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let active = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("A が起きている");
     let (pending_tx, pending_rx) = mpsc::channel::<WriteOutcome>();
     let (lost_tx, lost_rx) = mpsc::channel::<WriteOutcome>();
     drop(lost_tx);
@@ -673,7 +679,10 @@ mod real_runtime {
                 || (!rig.calls("B").is_empty()
                     && rig.world.get_non_send::<SwitchInFlight>().is_none())
         });
-        let now = crate::mcp::resolve::active(&rig.world).and_then(|g| g.name);
+        let now = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .and_then(|g| g.name);
         let on_b = [
             get(&mut rig.world, "test.app_only"),
             get(&mut rig.world, "test.ghost_only"),
@@ -718,8 +727,12 @@ mod real_runtime {
             };
             let ((mut rig, before, answered, after, label), events) = capture(|| {
                 let mut rig = rig_with(r"\0A\e");
-                let label =
-                    listed_value(&crate::mcp::resolve::active(&rig.world).expect("A が起きている"));
+                let label = listed_value(
+                    &crate::mcp::resolve::active(&rig.world)
+                        .into_iter()
+                        .next()
+                        .expect("A が起きている"),
+                );
                 let before = get(&mut rig.world, name);
                 let answered = set(&mut rig.world, name, "9", Layer::Ghost);
                 let after = get(&mut rig.world, name);

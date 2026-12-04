@@ -90,7 +90,7 @@ fn dispatch_and_wait(
     Option<(String, areka_mcp::ToolOutcome)>,
 ) {
     let (request, pending) = ToolRequest::new(call(r"\0\s[0]こんにちは\e", ghost_name));
-    crate::mcp::dispatch(&mut World::new(), active, request);
+    crate::mcp::dispatch(&mut World::new(), active.cloned().as_slice(), request);
     let at_once = try_outcome(&pending);
     let waited = match &at_once {
         Some(_) => None,
@@ -224,7 +224,10 @@ fn real_unit_answers_two_scripts_without_running_them() {
     rig.world.run_schedule(wintf::ecs::Input);
     let still = (
         talking(&rig.world),
-        crate::mcp::resolve::active(&rig.world).and_then(|g| g.name),
+        crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .and_then(|g| g.name),
         rig.world.get_non_send::<SwitchInFlight>().is_none(),
         rig.exit_requested(),
         rig.calls("B").len(),
@@ -273,7 +276,10 @@ fn attached_shell_reports_one_missing_surface() {
         ghost_name: None,
     };
     let (request, pending) = ToolRequest::new(ToolCall::CheckScript(args.clone()));
-    let ghost = crate::mcp::resolve::active(&gpu.rig.world).expect("A は起動中");
+    let ghost = crate::mcp::resolve::active(&gpu.rig.world)
+        .into_iter()
+        .next()
+        .expect("A は起動中");
     handle(&mut gpu.rig.world, &ghost, args, request.reply);
     let answer = gpu.answer_of(&pending).map(|a| a.outcome);
     let down = gpu.shutdown();

@@ -149,7 +149,10 @@ impl GpuRig {
             ghost_name: None,
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpSurface(args.clone()));
-        let ghost = resolve::active(&self.rig.world).expect("A は起動中");
+        let ghost = resolve::active(&self.rig.world)
+            .into_iter()
+            .next()
+            .expect("A は起動中");
         super::handle(&mut self.rig.world, &ghost, args, req.reply);
         pending
     }
@@ -161,7 +164,10 @@ impl GpuRig {
             ghost_name: None,
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpBalloon(args.clone()));
-        let ghost = resolve::active(&self.rig.world).expect("A は起動中");
+        let ghost = resolve::active(&self.rig.world)
+            .into_iter()
+            .next()
+            .expect("A は起動中");
         crate::mcp::dump_balloon::handle(&mut self.rig.world, &ghost, args, req.reply);
         pending
     }
