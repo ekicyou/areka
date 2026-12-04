@@ -2,7 +2,7 @@
 
 > 順は design.md の Migration（段 1〜6）のとおり: 先に引き継ぐ試験を足して緑を確かめ、それから古い道とクレートを消し、最後に文書と注記をそろえて検証フックを回す。
 
-- [ ] 1. 土台: emo2 の挨拶の資料（凍結した応答と共有ゴースト）
+- [x] 1. 土台: emo2 の挨拶の資料（凍結した応答と共有ゴースト）
 - [x] 1.1 凍結した初回起動の挨拶の応答を、撤去の後も在る試験の資料の置き場へ写す
   - 置き場に行末をそのまま保つ属性のファイル（`*.txt -text`）を先に置き、それから今の凍結した応答をバイトのまま写す（元のファイルはまだ消さない。元は 3.2 でクレートごと消える）
   - 完了の姿: 写した応答が元とバイトで同じで、git の行末の表示が CRLF のまま（`i/crlf`）
@@ -19,7 +19,7 @@
   - _Dispatch: standard — 既存の道具から DLL の部分を外して移す（形は設計が与えるが中身の切り分けがある）_
   - _Requirements: 3.6, 4.2_
 
-- [ ] 2. 中核: 消す試験の引き継ぎ
+- [x] 2. 中核: 消す試験の引き継ぎ
 - [x] 2.1 (P) 実採取の emo2 の挨拶の全順序（演出の列と交信の列）を差し替え口で固める試験を足す
   - 今の同じプロセスの道の e2e の I1・I2 を新しい試験のファイルへ移し、結線だけを差し替え口へ替える。偽の SHIORI は今ある台本の偽物で、台本は OnInitialize → username(204) → OnFirstBoot(凍結した Value) → basewareversion → OnClose → unload(Clean)
   - I1 は偽物をそのまま、I2 は交信を記録する包みで包んで渡す。期待の列（118 件の cue・交信の 7 件）・駆動の輪・壁時計の上限・照合は今のまま。DLL の欠落・不正イメージの I3 は移さない
@@ -49,7 +49,7 @@
   - _Dispatch: mechanical — 表が試験の名前を与え、実在と緑を確かめる_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7_
 
-- [ ] 3. 撤去: 同じプロセスの道と COM の面
+- [x] 3. 撤去: 同じプロセスの道と COM の面
 - [x] 3.1 同じプロセスの結線と、その実装・試験を消し、結線の選択肢を 2 つにする（統合の作業）
   - 結線の選択肢から同じプロセスの腕とその説明を外し、起動の `match` から同じ腕を外す。helper の腕と差し替え口の腕は 1 文字も変えない
   - 同じプロセスの実装と単体試験 4 本を消し、crate の公開（`pub mod`・`pub use`）とその注釈・`//!` の構成の行を外す
@@ -71,7 +71,7 @@
   - _Dispatch: mechanical — 消すものと外す依存を設計が与える_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 7.4_
 
-- [ ] 4. 文書と注記をそろえる
+- [x] 4. 文書と注記をそろえる
 - [x] 4.1 (P) SHIORI の契約の文書の封筒と `[meta]` を v4 のペイロードの記述へ書き換える
   - `[envelope]` を全部置き換え、`protocol`・`payload`・`encoding`・`description` の 4 キーにする（JSON-RPC 2.0 のキーと `IShiori`／`IShioriHost` への写しを置かない・shiori4 を名前で指すだけで細部を写さない）
   - `[meta]` の `internal_encoding` を `utf-8` に、`description` の UTF-16（HSTRING）の文を UTF-8 の文に直し、`high_rate_safe` のキーとその説明の文を消す。冒頭の注の 3 行目を手で保守する旨へ直す
@@ -118,8 +118,8 @@
   - _Dispatch: mechanical — 直す文を設計が与えるコメントだけの直し_
   - _Requirements: 7.4, 7.5_
 
-- [ ] 5. 検証
-- [ ] 5.1 検証フック V1〜V6 を回し、撤去が警告・試験・検索・目録・ukadoc-survey に漏れていないことを確かめる
+- [x] 5. 検証
+- [x] 5.1 検証フック V1〜V6 を回し、撤去が警告・試験・検索・目録・ukadoc-survey に漏れていないことを確かめる
   - V1: `cargo check` と `cargo clippy` の `--workspace --all-targets` の警告を main と比べ、増えていない（未使用依存の警告 0）
   - V3・V4: design.md の 2 つの `git grep` を回し、V3 は 0 件・SHIORI の DLL を読むのが helper の実行体と試験の道具だけ、V4 の当たりは `roadmap.md` の計画の行だけ
   - V5: `git diff main -- doc/shiori/fragments/` が封筒・`[meta]` の 3 か所・冒頭の注だけ（4.1 の範囲）
@@ -128,3 +128,7 @@
   - _Depends: 4.1, 4.2, 4.3, 4.4, 4.5_
   - _Dispatch: mechanical — 回す検査と期待の値を設計が与える_
   - _Requirements: 1.4, 2.2, 2.3, 3.8, 4.3, 5.4, 5.5, 7.7, 8.1, 8.4_
+
+## Implementation Notes
+- 全体の試験（commit `4aa23f0c7`）で赤は `areka-runtime` の `film_playback_e2e_tests` の 2 本（`balloon_films_play_from_the_real_reader_to_the_composer`・`shell_films_play_from_the_real_reader_to_the_composer`、`alpha.webp` のコマの色が `BLUE_254`/`GREEN_254` でなく 255）だけ。本 spec の触らないクレートで、赤の 2 本だけの回し直しでも、main（`d16eee65`）をそのまま取り出した作業木でも同じく赤＝main の既存の赤。完了の棚卸で持ち主（合成・動く絵の spec）へ申し送る。ほかの段はすべて緑。
+- 範囲外の古い記述（完了の棚卸で申し送る）: `property-ipc-transport`・`clippy-199-lints`・`windows-rs-migration`・`windows-rs-boundary-prep`・`makoto-dll-host`・`mcp-shiori-query`・`temp-path-exceptions-to-target` の brief が `shiori-abi`／in-proc の道を前提や触るファイルとして挙げている（`master-folder-resolve`・`multi-ghost-runtime` の brief は中身を見て決める）。
