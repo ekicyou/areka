@@ -72,7 +72,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 7.4_
 
 - [ ] 4. 文書と注記をそろえる
-- [ ] 4.1 (P) SHIORI の契約の文書の封筒と `[meta]` を v4 のペイロードの記述へ書き換える
+- [x] 4.1 (P) SHIORI の契約の文書の封筒と `[meta]` を v4 のペイロードの記述へ書き換える
   - `[envelope]` を全部置き換え、`protocol`・`payload`・`encoding`・`description` の 4 キーにする（JSON-RPC 2.0 のキーと `IShiori`／`IShioriHost` への写しを置かない・shiori4 を名前で指すだけで細部を写さない）
   - `[meta]` の `internal_encoding` を `utf-8` に、`description` の UTF-16（HSTRING）の文を UTF-8 の文に直し、`high_rate_safe` のキーとその説明の文を消す。冒頭の注の 3 行目を手で保守する旨へ直す
   - `[mapping]`・`[reserved_headers]`・`silence_ruling`・`events/`・`resources/`・`_manifest.toml` とフォルダ・ファイルの名前はバイトも変えない
