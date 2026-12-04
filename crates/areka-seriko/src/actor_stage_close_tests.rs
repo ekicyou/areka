@@ -472,3 +472,100 @@ fn window_notes_do_not_change_the_lottery_draw_order() {
         "同じ面の知らせ"
     );
 }
+
+/// 知らせで面 1 に入った（1000）後の `\b[1]`（1600）までを流す。`cue` が偽なら 1600 に刻みを 1 つ入れる双子。
+/// 1600 の指令と止めた記録、その後の刻みの欄を返す。
+fn first_cue_on_noted_face(cue: bool) -> (Vec<DisplayCommand>, Vec<String>, Ticks) {
+    let mut rig = rig_with(&on_top_and_part(WORDS), always_fire());
+    rig.send(note(true, 1, 1, at_ms(1000)));
+    run_ticks(&mut rig, &[1050, 1150, 1250, 1500]);
+    let mut cmds = vec![];
+    let lines = stop_lines(capture_logs(|| {
+        if cue {
+            cmds = rig.send(balloon_cue("1", at_ms(1600)));
+        } else {
+            rig.tick(at_ms(1600));
+        }
+    }));
+    let after = run_ticks(&mut rig, &[2000, 3050, 3150, 3250]);
+    (cmds, lines, after)
+}
+
+/// 知らせの面と同じ番号の最初の `\b[番号]` は指し直しと同じ: 止めた記録を出さず、`runonce` は鳴り直さず、
+/// `periodic` の起点は知らせの 1000 のまま。一番上と部品は毎回同じ。
+#[test]
+fn first_balloon_cue_matching_the_noted_face_does_not_rearm_on_top_and_parts() {
+    let (cmds, lines, after) = first_cue_on_noted_face(true);
+    assert!(lines.is_empty(), "{lines:#?}");
+    let shows: Vec<_> = cmds
+        .iter()
+        .filter_map(|c| shown(std::slice::from_ref(c)))
+        .collect();
+    assert!(shows.len() <= 1, "{cmds:?}");
+    for (top, part) in &shows {
+        assert_eq!(top, part, "1600: 一番上と部品が一致する");
+        assert_eq!(top, &vec![(0, 102)], "1600 の時点の絵");
+    }
+    assert_eq!(
+        after.iter().find(|(t, _)| *t == 3050),
+        Some(&(3050, Some(vec![(0, 102), (1, 111)]))),
+        "起点 1000 から 2 秒の 3000 で `periodic` が鳴る（構え直せば 3600）"
+    );
+    assert!(
+        after
+            .iter()
+            .filter_map(|(_, cells)| cells.as_ref())
+            .chain(shows.iter().map(|(top, _)| top))
+            .all(|cells| !cells.contains(&(0, 101))),
+        "`runonce` は鳴り直さない: {after:?}"
+    );
+    let (_, _, twin) = first_cue_on_noted_face(false);
+    assert_eq!(after, twin, "後の刻みは 1600 に刻みを入れた回と同じ");
+}
+
+/// 知らせの前の最初の `\b[番号]` は構える: その時刻 1000 で `runonce` が鳴り、`periodic` の起点も 1000。
+#[test]
+fn first_balloon_cue_before_any_note_arms_at_the_cue_time() {
+    let mut rig = rig_with(FACES, always_fire());
+    let cmds = rig.send(balloon_cue("1", at_ms(1000)));
+    assert_eq!(top(&cmds), Some(vec![(0, 401)]), "{cmds:?}");
+    assert_eq!(
+        run_ticks_top(&mut rig, &[1950, 2050]),
+        vec![
+            (1950, Some(vec![(0, 402), (2, 422)])),
+            (2050, Some(vec![(0, 402), (1, 411)])),
+        ],
+        "起点 1000 から 1 秒の 2000 で `periodic` が鳴る"
+    );
+}
+
+/// 知らせの面と違う番号の最初の `\b[番号]` は面の切り替え: 再生中の animation ごとに止めた記録が 1 行、
+/// `runonce` はその時刻 2190 で鳴り、`periodic` の起点も 2190。
+#[test]
+fn first_balloon_cue_to_another_face_than_noted_logs_stops_and_restarts_at_the_cue_time() {
+    let mut rig = on_face1();
+    let mut cmds = vec![];
+    let lines = stop_lines(capture_logs(|| {
+        cmds = rig.send(balloon_cue("2", at_ms(2190)));
+    }));
+    assert_eq!(top(&cmds), Some(vec![(0, 501)]), "面 1 のコマは残らない");
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    for (line, id) in lines.iter().zip([1, 2]) {
+        assert!(
+            line.contains("seriko: loop 停止（面の切り替えで捨てた）"),
+            "{line}"
+        );
+        assert!(line.contains("slot=Balloon"), "{line}");
+        assert!(line.contains(&format!("animation_id={id}")), "{line}");
+    }
+    assert_eq!(
+        run_ticks_top(&mut rig, &[3050, 3150, 3250, 3350]),
+        vec![
+            (3050, Some(vec![(0, 502)])),
+            (3150, None),
+            (3250, Some(vec![(0, 502), (1, 511)])),
+            (3350, Some(vec![(0, 502)])),
+        ],
+        "起点 2190 から 1 秒の 3190 で `periodic` が鳴る（面 1 の起点 1000 のままなら 3000 で鳴る）"
+    );
+}
