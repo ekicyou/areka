@@ -90,7 +90,7 @@ fn name_of(rig: &SwitchRig, folder: &str) -> String {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    seat_slot_for_test(&mut rig.world, after.session.take());
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
     let down_ok = rig.shutdown();
     let verdict = after.mark.as_ref().map(|mark| {
         settle_session_mark(

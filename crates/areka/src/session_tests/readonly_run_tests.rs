@@ -196,7 +196,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
             ExitOrigin::KanadeStopped(KanadeStopCause::Quit),
         );
         let mut after = after_run(&mut rig.world);
-        seat_slot_for_test(&mut rig.world, after.session.take());
+        seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
         let down_ok = rig.shutdown();
         check(down_ok, "降ろせない");
         let verdict = after.mark.as_ref().map(|mark| {

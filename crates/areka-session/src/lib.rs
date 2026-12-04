@@ -73,6 +73,9 @@ pub mod ghost_session;
 /// 検査用の入口で 2 体目以降のゴーストを起こす本番の関数。
 pub mod ghost_seat_extra;
 
+/// アプリの終わりに全部の席を降ろす繰り返し。
+pub mod ghost_seats_shutdown;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 

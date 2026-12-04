@@ -193,7 +193,7 @@ fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
 
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
 fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
-    seat_slot_for_test(&mut rig.world, after.session.take());
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
     let down = rig.shutdown();
     // 次の初回の起動は新しいプロセスの起動の席に据えるので、降ろした席は残さない。
     if let Some(seat) = areka_session::ghost_seats_test_support::first_seat(&rig.world) {
@@ -612,7 +612,7 @@ fn switch_fatal_names_the_default_ghost_and_keeps_mark() {
         )
     });
     assert_eq!(
-        (after.session.is_none(), scene, verdict, after.fault),
+        (after.seats.is_empty(), scene, verdict, after.fault),
         (
             true,
             Some((Some(DEFAULT_GHOST_FOLDER.to_owned()), expected_root)),
@@ -647,7 +647,7 @@ fn non_fault_exit_keeps_exit_code_zero() {
             .mark
             .map(|m| (m.app_profile_dir, m.argv_session, m.first));
         outcomes.push((
-            after.session.is_some(),
+            !after.seats.is_empty(),
             after.scene.is_none(),
             mark,
             code_zero,

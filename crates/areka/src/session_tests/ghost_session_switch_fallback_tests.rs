@@ -105,7 +105,7 @@ fn count_of(events: &[CapturedEvent], event: &str) -> usize {
 /// 旗を返す（取り出された単位は置き場へ戻す＝後で有界に降ろす）。
 fn after_run_alert(rig: &mut SwitchRig) -> (Option<Option<String>>, bool) {
     let mut after = crate::after_run(&mut rig.world);
-    seat_slot_for_test(&mut rig.world, after.session.take());
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
     let scene = after.scene.map(|scene| match scene {
         AlertScene::ShioriFault { ghost_name, .. } => ghost_name,
         other => panic!("SHIORI の失敗の場面でない: {other:?}"),
