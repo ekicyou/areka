@@ -88,6 +88,10 @@ pub mod crate_source_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_test_support;
 
+/// テストが 2 体以上のゴーストの席を組む入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_test_support;
+
 #[cfg(test)]
 mod crash_report_tests;
 #[cfg(test)]
