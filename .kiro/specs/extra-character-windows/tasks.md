@@ -154,7 +154,7 @@
   - _Dispatch: standard — 設計が掃除の一覧を与え、各欄の外し方を書く_
   - _Requirements: 5.1, 5.6, 6.8_
 
-- [ ] 5.6 表示の指令の取り出しと文字を描く相で、自分の線を集めた後に名指しの線を取り出してから振り分ける
+- [x] 5.6 表示の指令の取り出しと文字を描く相で、自分の線を集めた後に名指しの線を取り出してから振り分ける
   - 表示の指令の取り出しの適用を 5.4 の振り分けに通し、取り出しの前に名指しの線を取り出す。文字を描く相も頭で同じ取り出しを呼ぶ
   - 取り出しのファイルが 1,000 行に近いので、足す分は兄弟のファイルに置く
   - 完了の姿: 名指し → `\s[3]` → 文字 → 資産の到着を、フレームの切れ目と線の取り出しの前後を変えて回し、当たる指令の順と件数が同じ・ERROR 0 件・`\p[3]\s[-1]` で窓ができて非表示のまま、の通しのテストが緑
@@ -283,3 +283,4 @@
 - 5.3: 1 スコープの装着は `frame/attach.rs` の非公開 `attach_scope(wiring, seat, world, &ghost_windows, item, &mut AttachPool)`。5.4 は要素 1 つの `AttachPool` と `PlannedAttach { shell_index: 0, balloon_index: Some(0) }` で同じ関数を呼べる（必要なら pub(crate) に上げる）。
 - 5.4: 名指しの相は `frame/scope_add.rs`（`ScopeAdds`・`ensure_scope`・`route`・`run_scope_add_phase`）。前倒しで入れた結線: 表示の指令の取り出しを `route` に通した（5.6 は「自分の線の後に名指しの線を取り出す」順と文字の相・切れ目の檻が残る）、`wire_runtime` が名指しの線と材料を据え `CueSinkSources.scope_tx` を持つ（6.4 の材料の受け渡しは済み・`runtime_boot` は今 `scope_tx: _` で捨て、受け口の登録は 6.5）。`scope_added` の info は配置の `add_scope_windows` が `origin=Named` 付きで 1 件残す（実行系では重ねない）。装着の失敗で窓を片付ける枝には檻が無い。
 - 5.5: 外す口は `RuntimeWiring::remove_scope(..., reason)`（info `scope_removed` は実行系だけが理由つきで残し、配置の `remove_scope_windows` は debug）。設計の一覧のほか `scope_scale` と `balloon_status` のスコープ別の覚えも消す。`balloon_status.last_sent` はわざと残す（次の報告で縮んだ集まりを送るため）。2.2 の注記の退役した描き手は `forget_actor` で手当て済み。入力の側の覚えは 6.5 の hook の中身。
+- 5.6: `run_text_phase` は `seat` を受けるようになった（呼び手は `GhostSeatId` を渡す）。振り分けのループは `drain_resnap.rs` に残す（`wiring.presenter.apply(world, cmd)` を字面で読む檻があるため）。順の檻は `frame/scope_add_hold_tests.rs`（実 GPU の足場 22 通り・約 11 秒）。

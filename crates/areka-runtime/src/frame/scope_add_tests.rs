@@ -760,3 +760,6 @@ fn text_for_a_pending_scope_waits_without_a_warn_and_a_failed_build_forgets_it()
 
 #[path = "scope_remove_tests.rs"]
 mod remove;
+
+#[path = "scope_add_hold_tests.rs"]
+mod hold;

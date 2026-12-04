@@ -86,9 +86,14 @@ fn run_text_phase_override_reaches_present_frame_without_panic() {
     // FrameTime 資源を持たない素の World（override 経路と skip 経路の双方を踏む）。
     let mut world = World::new();
 
-    run_text_phase(&mut wiring, &mut world, Some(at_ms(2_000)));
+    run_text_phase(
+        &mut wiring,
+        GhostSeatId::FIRST,
+        &mut world,
+        Some(at_ms(2_000)),
+    );
 
-    run_text_phase(&mut wiring, &mut world, None);
+    run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, None);
 
     // present_frame は borrow を残さない（RefCell を再借用できる＝lingering borrow / poison なし）。
     assert!(

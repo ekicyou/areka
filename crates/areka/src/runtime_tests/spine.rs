@@ -513,7 +513,12 @@ impl SpineHarness {
     /// 本番のフレームと同じく、文字の層を進める相と文字の相を同じフレームの時刻で 1 回ずつ回す。
     fn present_text(&mut self, frame_now: dola::TimePoint) {
         self.advance_text(frame_now);
-        run_text_phase(&mut self.wiring, &mut self.world, Some(frame_now));
+        run_text_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+            Some(frame_now),
+        );
     }
 
     /// seriko ループへ tick を 1 発直接注入する（loop ticker 不起動・`SerikoSink::send_tick`）。

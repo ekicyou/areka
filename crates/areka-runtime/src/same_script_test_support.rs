@@ -329,7 +329,12 @@ impl Frontend {
     /// [`frame`](Self::frame) の後に、文字の拡大率の相と文字の相で描き、バルーンの文字の面を読み戻す。
     pub(crate) fn drawn(&mut self) -> Vec<u8> {
         let _ = run_text_scale_phase(&mut self.wiring, &mut self.world);
-        run_text_phase(&mut self.wiring, &mut self.world, None);
+        run_text_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+            None,
+        );
         crate::frame::balloon_runtime_test_support::compose_surfaces(&mut self.world);
         self.wiring
             .runtime()

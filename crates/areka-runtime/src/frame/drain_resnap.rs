@@ -47,7 +47,8 @@ use crate::target_map::window_scope;
 ///
 /// attach 前はチャネルが保留バッファを兼ねる（取りこぼしなし・FIFO）ため **`attached` が立つまで
 /// drain しない**。装着後は届いている指令を非ブロックで**先に集めてから**到着順に
-/// `presenter.apply(world, cmd)` する（集め方・畳み方は [`drain_present_commands`]）。`apply` は `()` を返し、失敗は
+/// `presenter.apply(world, cmd)` する（集め方・畳み方は [`drain_present_commands`]）。集めた後・当てる前に
+/// 名指しの線を取り出し、作成待ちのスコープ宛ては預ける（`scope_add`）。`apply` は `()` を返し、失敗は
 /// `cmd.reply`（本経路は常に `None`＝撃ちっぱなし）経由で、未装着等の異常は presenter 内部で
 /// `error!` 済み。本フェーズは panic しない（`SurfaceOutput`→UI の非ブロック配送契約）。
 ///
@@ -64,12 +65,16 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     if !wiring.attached {
         return;
     }
+    let mut cmds = Vec::new();
+    drain_present_commands(&wiring.rx, |cmd| cmds.push(cmd));
+    // 集めた指令の名指しは先に送られているので、ここで取り出せば捌く時点で作成待ちが分かっている。
+    super::scope_add::sync_named_scopes(wiring, seat, world);
     // このフレームで ShowSurface を適用した target を控え、適用の後に今の定義の書き手へ渡す
     // （drain → 書き手 → 文字層スケール相 → 文字の相）。
     let mut shown: Vec<TargetId> = Vec::new();
-    drain_present_commands(&wiring.rx, |cmd| {
+    for cmd in cmds {
         let Some(cmd) = wiring.scope_adds.route(cmd) else {
-            return;
+            continue;
         };
         if let PresentCommand::ShowSurface { target, .. } = &cmd
             && !shown.contains(target)
@@ -77,7 +82,7 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
             shown.push(*target);
         }
         wiring.presenter.apply(world, cmd);
-    });
+    }
     super::balloon_face::after_drain(wiring, seat, world, &shown);
 }
 

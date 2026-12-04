@@ -171,7 +171,7 @@ fn the_text_phase_arms_the_next_glyph_until_every_glyph_has_appeared() {
 
     for (&shown, &upcoming) in times.iter().zip(&times[1..]) {
         let _ = tick_wake::take(dola::now());
-        run_text_phase(&mut wiring, &mut world, Some(shown));
+        run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, Some(shown));
         assert_eq!(next(shown), Some(upcoming), "{shown} の次の字");
         assert!(
             tick_wake::take(upcoming).deadline_due,
@@ -179,7 +179,7 @@ fn the_text_phase_arms_the_next_glyph_until_every_glyph_has_appeared() {
         );
     }
     let last = *times.last().expect("3 字");
-    run_text_phase(&mut wiring, &mut world, Some(last));
+    run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, Some(last));
     assert_eq!(next(last), None, "字が現れ切ったら予約しない");
     assert_eq!(visible(&wiring, last), 3);
 }

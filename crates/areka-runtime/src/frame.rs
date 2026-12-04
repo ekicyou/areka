@@ -264,7 +264,7 @@ fn run_seat_phases(
     // 新 k へ組み直され、旧寸の文字が 1 フレーム残らない。戻り値（再構築 scope）は観測用で、
     // 本番は捨てる。
     let _ = run_text_scale_phase(wiring, world);
-    run_text_phase(wiring, world, None);
+    run_text_phase(wiring, seat, world, None);
     // 提示の直後に置く。窓の可視（可視性の相が発行済み）と箱の写し（直前の提示で作り直し済み）が
     // どちらもこのフレームの最終の姿になってから組を作るので、届けが画面から 1 フレーム遅れない。
     // 可視性の相の中で届けると、箱の同期と提示より前なので写しが 1 フレーム古い。
