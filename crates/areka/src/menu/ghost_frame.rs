@@ -12,7 +12,9 @@ use areka_kanade::ChangeOrigin;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
+use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
 
 /// 「ゴースト」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
@@ -22,7 +24,7 @@ pub(crate) fn register(world: &mut World) {
 
 /// 「ゴースト」枠の項目。子のラベルは `descript.txt` の `name`（無ければフォルダ名）で、
 /// `sakura.name` は読まない。0 体なら子 0 の選べない見出し、起動の文脈が無ければ選べない見出しだけ。
-fn ghost_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
+fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let frame = |enabled, children| MenuItem {
         label: captions::default_label(Frame::Ghost).to_string(),
         caption_resource: captions::resource_for(Frame::Ghost),
@@ -33,11 +35,13 @@ fn ghost_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
     let Some(ctx) = world.get_resource::<BootContext>() else {
         tracing::trace!(
             event = "menu_ghost_frame_no_context",
+            seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
             "[menu] 起動の文脈が無いので「ゴースト」枠は選べない見出しだけを出す"
         );
         return frame(false, Vec::new());
     };
-    let current = ctx.current.ghost.folder.as_deref();
+    let current = seat_current(world, menu.seat).and_then(|c| c.ghost.folder.as_deref());
     let children: Vec<MenuItem> = areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
         .into_iter()
         .map(|entry| {
@@ -47,9 +51,10 @@ fn ghost_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
                 caption_resource: None,
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, _: &MenuContext| {
+                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
                     let verdict = request_ghost_switch(
                         world,
+                        menu.seat,
                         SwitchRequest {
                             ghost: GhostSpec::Folder(folder.clone()),
                             raise_event: true,
@@ -59,6 +64,8 @@ fn ghost_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
                     );
                     tracing::debug!(
                         event = "menu_ghost_selected",
+                        seat = %menu.seat,
+                        ghost = seat_ghost_name(world, menu.seat),
                         folder = %folder,
                         verdict = ?verdict,
                         "[menu] 「ゴースト」枠の子を選んだ"

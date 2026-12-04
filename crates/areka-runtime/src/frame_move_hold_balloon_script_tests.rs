@@ -57,7 +57,12 @@ fn script_values_are_released_before_any_window_is_shown() {
         tx.send(cue).expect("送出は成功する");
     }
 
-    run_move_drain_with(&wiring, &shown_only(&[]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     assert!(wiring.move_held.borrow().is_empty(), "表示を待って預かった");
 }
@@ -69,7 +74,12 @@ fn a_script_value_is_not_held_behind_a_move_of_another_scope() {
     tx.send(move_1_to_global()).expect("送出は成功する");
     tx.send(offset(0)).expect("送出は成功する");
 
-    run_move_drain_with(&wiring, &shown_only(&[]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     assert_eq!(wiring.move_held.borrow().len(), 1, "移動だけが預かりに残る");
 }
@@ -82,14 +92,24 @@ fn a_script_value_does_not_overtake_a_held_move_of_the_same_scope() {
         tx.send(move_0_based_on_1()).expect("送出は成功する");
         tx.send(cue.clone()).expect("送出は成功する");
 
-        run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &shown_only(&[0]),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
         assert_eq!(
             wiring.move_held.borrow().len(),
             2,
             "{cue:?} が預かった移動を追い越した"
         );
 
-        run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &all_shown,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
         assert!(wiring.move_held.borrow().is_empty(), "預かりが残った");
     }
 }
@@ -104,14 +124,24 @@ fn a_balloon_reset_does_not_overtake_a_held_script_value() {
         tx.send(PositionCue::ResetBalloonPos)
             .expect("送出は成功する");
 
-        run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &shown_only(&[0]),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
         assert_eq!(
             wiring.move_held.borrow().len(),
             3,
             "初期化が預かった {cue:?} を追い越した"
         );
 
-        run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &all_shown,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
         assert!(wiring.move_held.borrow().is_empty(), "預かりが残った");
     }
 }

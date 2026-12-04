@@ -5,6 +5,7 @@
 //! 開始・途中・終わりを通す。台本で向きを変えた窓は `apply_script_alignment` と同じ部品
 //! （`Anchored`＋印つきの `AnchorSource`）を直に入れて作る。
 
+use areka_placement::seat::GhostSeatId;
 use areka_sylphya::{Axis, PersistKey};
 use bevy_ecs::prelude::*;
 use wintf::ecs::Point;
@@ -34,7 +35,7 @@ fn script_anchor(world: &mut World, window: Entity, anchor: Anchor) {
 
 /// descript の組 `0,1` を据える（書き手の付け直しも走る）。
 fn group(rig: &mut Rig) {
-    seed_sticky_descript(&mut rig.world, Some("0,1"));
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, Some("0,1"));
 }
 
 /// ドラッグを始める（`DraggingState.initial_window_pos` を窓の位置にする）。押した位置を返す。

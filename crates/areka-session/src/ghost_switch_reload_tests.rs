@@ -2,6 +2,9 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -34,6 +37,7 @@ fn running_a() -> SwitchRig {
 fn reload(rig: &mut SwitchRig, target: ReloadTarget) -> ReloadVerdict {
     request_reload(
         &mut rig.world,
+        GhostSeatId::FIRST,
         ReloadRequest {
             target,
             origin: ReloadOrigin::Script,
@@ -153,7 +157,7 @@ fn a_switch_without_the_mark_boots_with_on_ghost_changed() {
 #[test]
 fn a_foreign_switch_under_a_reload_mark_boots_and_drops_the_mark_as_overtaken() {
     let mut rig = running_a();
-    rig.world.insert_non_send(ReloadInFlight {
+    rig.world.put_first_seat_map(ReloadInFlight {
         target: ReloadTarget::Ghost,
         origin: ReloadOrigin::Script,
         ghost: "A".to_owned(),
@@ -190,11 +194,10 @@ fn a_shiori_script() -> FakeShiori {
     }))
 }
 
-/// 窓を閉じた回数（`close_windows_for_restart` が進める）。
+/// 席の窓を閉じた回数（`close_windows_for_restart` が進める）。
 fn windows_epoch(rig: &SwitchRig) -> Option<u64> {
-    rig.world
-        .get_resource::<crate::app_exit::WindowsEpoch>()
-        .map(|e| e.0)
+    let seat = crate::ghost_seats_test_support::first_seat(&rig.world)?;
+    areka_placement::seat_windows::seat_windows_epoch(&rig.world, seat)
 }
 
 /// 単位を降ろした印（`GhostSession::shutdown` の ① だけが残す・seriko の join と組）。
@@ -207,7 +210,7 @@ fn ticker_closed(events: &[CapturedEvent]) -> usize {
         .count()
 }
 
-/// shiori の読み直し: 窓は閉じられず（`WindowsEpoch` 不変）、単位は降ろされない
+/// shiori の読み直し: 窓は閉じられず（席の閉じた回数は不変）、単位は降ろされない
 /// （seriko・loop ticker は同じもの）。古い SHIORI は `OnDestroy(reload)` の後に unload され、`OnClose`・
 /// `OnGhostChanging` を受けない。新しい SHIORI は `OnInitialize(reload)` で起き、台詞を求める GET は 0。
 /// 終わりの記録は `reload_done` の 1 件。
@@ -286,12 +289,17 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
     };
 
     let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
-    seed_sticky_descript(&mut rig.world, None);
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut rig.world,
+        GhostSeatId::FIRST,
         &["0".to_owned(), "1".to_owned()]
     ));
-    let ledger = rig.world.resource::<StickyGroupLedger>().clone();
+    let ledger = rig
+        .world
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
+        .clone();
     let source = AnchorSource {
         descript: Anchor::Bottom,
         by_script: true,
@@ -302,7 +310,7 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
         let verdict = reload(&mut rig, ReloadTarget::Shiori);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let ledger_after = rig.world.get_resource::<StickyGroupLedger>().cloned();
+    let ledger_after = rig.world.first_seat_state::<StickyGroupLedger>().cloned();
     let source_after = rig.world.get::<AnchorSource>(window).copied();
     assert!(
         rig.shutdown(),
@@ -376,8 +384,8 @@ fn a_failed_shiori_rebuild_of_the_default_ghost_is_fatal() {
     });
     let loads = rig.calls(DEFAULT_GHOST_FOLDER).len();
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -420,8 +428,8 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
     });
     let origin = rig.world.get_resource::<FirstExit>().map(|f| f.0.clone());
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -445,7 +453,7 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
 /// 新しい結線が読み直しの前の面の控えを持つか（`RuntimeWiring` が無ければ `None`）。
 fn carry_handed_over(rig: &SwitchRig) -> Option<bool> {
     rig.world
-        .get_non_send::<areka_runtime::frame::RuntimeWiring>()
+        .first_seat_map::<areka_runtime::frame::RuntimeWiring>()
         .map(|w| w.shell_carry.is_some())
 }
 
@@ -560,10 +568,8 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
         let verdict = reload(&mut rig, ReloadTarget::Ghost);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let balloon = rig
-        .world
-        .resource::<crate::boot_config::BootContext>()
-        .current
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
         .balloon
         .clone();
     assert!(rig.shutdown());
@@ -587,7 +593,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
 
 /// 置き場のゴーストの kanade への送り口。
 fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
-    crate::hooks::session(&rig.world)
+    crate::hooks::session_of(&rig.world, GhostSeatId::FIRST)
         .and_then(|session| session.kanade())
         .cloned()
         .expect("置き場のゴーストは kanade を持つ")

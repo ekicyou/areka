@@ -4,6 +4,7 @@
 //! `BalloonFollow`）だけで組み、帳簿は `apply_set_sticky` で据える。関数は受け手を通さず
 //! 直接呼ぶ。
 
+use crate::seat::GhostSeatId;
 use std::collections::HashMap;
 
 use areka_emo_compose::ScaleRatio;
@@ -47,8 +48,10 @@ fn spawn_char(world: &mut World, scope: usize, anchor: Anchor, pos: (i32, i32)) 
     let balloon = world
         .spawn((fake_handle(raw + 1), window_pos_sized(0, 0, 200, 100)))
         .id();
+    let seat = crate::test_support::ensure_first_seat(world);
     let char = world
         .spawn((
+            crate::spawn::GhostWindowMarker { seat },
             fake_handle(raw),
             window_pos_sized(pos.0, pos.1, W, H),
             CharWindowMarker { scope },
@@ -65,9 +68,9 @@ fn spawn_char(world: &mut World, scope: usize, anchor: Anchor, pos: (i32, i32)) 
 
 /// 帳簿を据え、台本の組 `members` を作る。
 fn group(world: &mut World, members: &[&str]) {
-    seed_sticky_descript(world, None);
+    seed_sticky_descript(world, GhostSeatId::FIRST, None);
     let tokens: Vec<String> = members.iter().map(|m| m.to_string()).collect();
-    assert!(apply_set_sticky(world, &tokens));
+    assert!(apply_set_sticky(world, GhostSeatId::FIRST, &tokens));
 }
 
 fn world_with_snapshot() -> World {
@@ -467,7 +470,6 @@ fn drag_end_of_a_group_writes_memory_once() {
     use crate::resolver::{ScopePlacement, SizePx};
     use crate::shared_test_support::placement_sized;
     use crate::source::GhostTitles;
-    use crate::spawn::spawn_ghost_windows;
 
     let rig = SylphyaRig::fake();
     let mut world = world_with_snapshot();
@@ -494,7 +496,7 @@ fn drag_end_of_a_group_writes_memory_once() {
         })
         .collect();
     let titles = GhostTitles::from_scope_titles((0..4).map(|s| (s, format!("s{s}"))));
-    let windows = spawn_ghost_windows(&mut world, &placements, &titles);
+    let windows = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles);
     let chars: Vec<Entity> = (0..4)
         .map(|s| {
             let char = windows.char_window(s).expect("キャラ窓が spawn される");

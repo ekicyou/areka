@@ -21,8 +21,10 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use wintf::ecs::WindowHandle;
 
-use crate::resolver::{PointPx, RectPx, SizePx};
-use crate::spawn::GhostWindows;
+use crate::resolver::{PointPx, RectPx, ScopePlacement, SizePx};
+use crate::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
+use crate::source::GhostTitles;
+use crate::spawn::{GhostWindows, spawn_ghost_windows};
 
 /// COM 初期化下でクロージャを実行する（measure が `WicDecoderArm` を要求する）。
 pub fn with_com_initialized<F: FnOnce()>(f: F) {
@@ -109,6 +111,31 @@ pub fn kv(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
+}
+
+/// テストの World の最初の席に窓を作る。席を一度も据えていない World では、最初の席をここで据える。
+pub fn spawn_first_seat_windows(
+    world: &mut World,
+    placements: &[ScopePlacement],
+    titles: &GhostTitles,
+) -> GhostWindows {
+    let seat = ensure_first_seat(world);
+    spawn_ghost_windows(world, seat, placements, titles)
+}
+
+/// テストの World に最初の席を据えて返す（一度でも席を振った World では最初の識別子を返すだけ）。
+pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
+    if !world
+        .get_resource::<GhostSeatIndex>()
+        .is_some_and(GhostSeatIndex::has_allocated)
+    {
+        let names = GhostSeatNames {
+            name: String::new(),
+            sakura_name: String::new(),
+        };
+        GhostSeatIndex::allocate(world, names);
+    }
+    GhostSeatId::FIRST
 }
 
 /// 偽 HWND の WindowHandle（実窓なし・headless 決定論シーム）。

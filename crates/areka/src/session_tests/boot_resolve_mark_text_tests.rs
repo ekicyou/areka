@@ -16,7 +16,6 @@ use wintf::ecs::{FrameTime, Update};
 use super::{events_named, publisher_of, routes, unwritable, writable};
 use crate::sample_test_support::switch_rig;
 use areka_session::app_exit::FirstExit;
-use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::*;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
@@ -68,10 +67,10 @@ fn post_lines_never_claim_written_and_failure_is_logged_only_when_unwritable() {
     routes(&mut rig.world, GhostRoute::Memory, BalloonRoute::Memory);
 
     let record_all = |w: &mut World| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);

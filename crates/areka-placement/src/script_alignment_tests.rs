@@ -4,6 +4,7 @@
 //! 単一の窓書込口が `WindowPos` を書けるようにする（実際の画面は使わない）。作業領域の
 //! 4 辺は 96 の倍数を避け、隠れた再スケールがあれば一致が崩れる檻にする。
 
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use wintf::ecs::drag::DragConfig;
 use wintf::ecs::{Point, WindowPos};
@@ -11,7 +12,6 @@ use wintf::ecs::{Point, WindowPos};
 use super::super::follow::{AnchorSource, Anchored, MonitorSnapshot, begin_char_drag};
 use super::super::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use super::super::source::GhostTitles;
-use super::super::spawn::{GhostWindows, spawn_ghost_windows};
 use super::*;
 use crate::reseed::test_support::position_of;
 use crate::shared_test_support::{events_with, one_event_with, placement_sized};
@@ -46,7 +46,7 @@ fn world() -> World {
             SizePx { w: 223, h: 158 },
         )
     };
-    let gw = spawn_ghost_windows(
+    let gw = crate::test_support::spawn_first_seat_windows(
         &mut world,
         &[placement],
         &GhostTitles::from_scope_titles([(0, "a".to_string())]),
@@ -56,11 +56,11 @@ fn world() -> World {
 }
 
 fn char_window(world: &World) -> Entity {
-    world.resource::<GhostWindows>().char_window(0).unwrap()
+    world.first_seat_windows().char_window(0).unwrap()
 }
 
 fn balloon_window(world: &World) -> Entity {
-    world.resource::<GhostWindows>().balloon_window(0).unwrap()
+    world.first_seat_windows().balloon_window(0).unwrap()
 }
 
 fn anchor(world: &World) -> Anchor {
@@ -79,7 +79,7 @@ fn move_window(world: &World) -> bool {
 }
 
 fn apply(world: &mut World, scope: u32, word: AlignmentWord) -> (bool, Vec<CapturedEvent>) {
-    capture(|| apply_script_alignment(world, scope, &word))
+    capture(|| apply_script_alignment(world, crate::seat::GhostSeatId::FIRST, scope, &word))
 }
 
 /// バルーンは窓の左上からのずらしを保って付いて動く。
@@ -294,12 +294,12 @@ fn default_returns_to_descript_anchor_and_clears_mark() {
 #[test]
 fn alignment_move_does_not_carry_default_position() {
     let mut world = world();
-    let before = world.resource::<GhostWindows>().default_char_pos(0);
+    let before = world.first_seat_windows().default_char_pos(0);
     assert_eq!(before, Some(CHAR_POS));
 
     assert!(apply(&mut world, 0, AlignmentWord::Anchor(Anchor::Top)).0);
 
-    assert_eq!(world.resource::<GhostWindows>().default_char_pos(0), before);
+    assert_eq!(world.first_seat_windows().default_char_pos(0), before);
     assert_ne!(
         position_of(&world, char_window(&world)),
         Point {
@@ -350,7 +350,7 @@ fn absent_window_is_logged_and_skipped() {
     );
     assert_eq!(anchor(&world), Anchor::Bottom);
 
-    world.remove_resource::<GhostWindows>();
+    world.remove_first_seat_windows();
     let (ok, events) = apply(&mut world, 0, AlignmentWord::Anchor(Anchor::Top));
     assert!(!ok);
     assert_eq!(

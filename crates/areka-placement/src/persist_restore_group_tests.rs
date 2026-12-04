@@ -189,6 +189,7 @@ fn judgement_reads_the_layout_after_the_group_shift() {
 mod clamped_flag_at_finalize {
     use super::super::finalize_save_tests::{find, old_memory_rig};
     use super::super::{RestoredPositionsClamped, persist_unremembered_char_positions};
+    use crate::seat_windows::SeatStateForTest as _;
     use areka_sylphya::PersistKey;
     use log_capture_kit::capture;
 
@@ -200,9 +201,11 @@ mod clamped_flag_at_finalize {
     fn run(flag: Option<bool>) -> (bool, Vec<log_capture_kit::CapturedEvent>) {
         let (mut rig, before) = old_memory_rig();
         if let Some(f) = flag {
-            rig.world.insert_resource(RestoredPositionsClamped(f));
+            rig.world.put_first_seat_state(RestoredPositionsClamped(f));
         }
-        let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+        let ((), events) = capture(|| {
+            persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+        });
         let mut after = rig.load();
         let added = after
             .remove(&PersistKey::WindowAdjacent { scope: 1 })

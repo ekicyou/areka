@@ -58,7 +58,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wintf::ecs::WindowStyle;
 
-use super::spawn_ghost_windows;
 use super::test_support::{ghost_window_entities, titles, two_scope_placements};
 use crate::test_support::zorder_pair_deferred::{
     assert_needles_are_detected, assert_roster_covers, assert_vocabulary_absent, code_only,
@@ -173,7 +172,7 @@ fn ghost_windows_carry_no_always_on_top_minimize_or_taskbar_bits() {
 
     let mut world = World::new();
     let placements = two_scope_placements();
-    spawn_ghost_windows(&mut world, &placements, &titles());
+    crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4, "2 スコープ × キャラ/バルーンで 4 窓");

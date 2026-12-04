@@ -180,7 +180,7 @@ fn record_last_used_without_shell_folder_writes_nothing() {
     let g = ghost_at(&root, GhostRoute::Memory, "emo2");
     let b = balloon_at(&root, BalloonRoute::Memory, "b1");
     let ((app, ghost_scope, events), commits) = write_and_load(vec![], |p| {
-        crate::boot_seam::record_last_used(p, Path::new(r"C:\"), &g, &b)
+        crate::boot_seam::record_last_used(p, Path::new(r"C:\"), &g, &b, true)
     });
     assert_eq!(
         (app, ghost_scope, commits),

@@ -16,6 +16,7 @@
 // 実 GPU の檻 `crates/areka/src/runtime_tests/frame_balloon_timeout_notice_e2e_tests.rs` が持つ。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use std::rc::Rc;
 use std::sync::mpsc;
 
@@ -73,7 +74,7 @@ fn script_occupancy_end_becomes_the_measurement_anchor_in_the_decision_core() {
 
     // ── 表示層は headless（`attach_target` は GPU 資源を要さず、可視状態の照会はそのまま通る） ──
     let mut world = World::new();
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     attach_headless(&mut wiring.presenter, &mut world, 0);
 
     let instructions = areka_parsers::sakura::parse(r"\0あい\w9\1うえ\e");
@@ -123,7 +124,13 @@ fn script_occupancy_end_becomes_the_measurement_anchor_in_the_decision_core() {
     let now = TimePoint::ZERO + horizon + ms(1000);
     world.insert_resource(FrameTime(now));
 
-    let (_, events) = capture(|| run_balloon_visibility_phase(&mut wiring, &mut world));
+    let (_, events) = capture(|| {
+        run_balloon_visibility_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
+    });
 
     assert_eq!(
         wiring.balloon_visibility.display_end,

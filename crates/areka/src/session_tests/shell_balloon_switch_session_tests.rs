@@ -3,6 +3,9 @@
 //! 偽の SHIORI を持つゴースト A（`ghost_switch_test_support` の土台）を本番と同じ入口
 //! （[`areka_session::ghost_session::boot_ghost`]）で起こし、同じ World の上でセッションの持ち物と降ろし方を判定する。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
@@ -10,7 +13,7 @@ use super::write_descript;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
@@ -40,12 +43,7 @@ fn session_holding_seriko_sink_shuts_down_within_bound() {
         FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
     )]);
     rig.boot("A");
-    let held = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(|session| session.seriko_sink().is_some());
+    let held = session_for_test(&rig.world).map(|session| session.seriko_sink().is_some());
     let shutdown_ok = rig.shutdown();
     let for_test_held = GhostSession::for_test(None, PathBuf::from("for_test"))
         .seriko_sink()
@@ -84,6 +82,7 @@ fn menu_shell_request_raises_on_shell_changing_with_the_current_shell_as_ref1() 
 
     let verdict = request_skin_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SkinRequest {
             kind: SkinKind::Shell,
             target: SkinSpec::Folder("second".to_owned()),
@@ -126,10 +125,12 @@ fn menu_children(
     pick: &str,
 ) -> (Vec<(String, Option<bool>)>, Option<crate::menu::MenuAction>) {
     use crate::menu::{ItemBody, MenuContext, MenuWiring};
-    let items = world
-        .non_send::<MenuWiring>()
+    let seat =
+        areka_session::ghost_seats_test_support::first_seat(world).expect("席が据わっている");
+    let items = areka_placement::seat::in_seat_map::<MenuWiring>(world, seat)
+        .expect("席のメニューの結線")
         .registry
-        .snapshot(world, &MenuContext { scope: 0 });
+        .snapshot(world, &MenuContext { seat, scope: 0 });
     let Some(ItemBody::Submenu(children)) = items
         .into_iter()
         .find_map(|(f, item)| (f == frame).then_some(item.body))
@@ -170,12 +171,19 @@ fn menu_shell_frame_marks_the_mounted_shell_and_selecting_requests_a_switch() {
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Shell, "二つ目");
     let action = action.expect("「二つ目」の子が在る");
-    let ((), events) =
-        log_capture_kit::capture(|| action(&mut rig.world, &crate::menu::MenuContext { scope: 0 }));
+    let ((), events) = log_capture_kit::capture(|| {
+        action(
+            &mut rig.world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
     let requested = requested(&events);
     let in_flight = rig
         .world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| (f.kind, f.target.folder.clone()));
     let handle = rig.handle("A");
     let arrived = rig.wait_for(|| {
@@ -231,12 +239,19 @@ fn menu_balloon_frame_marks_the_current_balloon_and_selecting_requests_a_switch(
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Balloon, "二つ目");
     let action = action.expect("「二つ目」の子が在る");
-    let ((), events) =
-        log_capture_kit::capture(|| action(&mut rig.world, &crate::menu::MenuContext { scope: 0 }));
+    let ((), events) = log_capture_kit::capture(|| {
+        action(
+            &mut rig.world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
     let requested = requested(&events);
     let in_flight = rig
         .world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| (f.kind, f.target.folder.clone()));
     let shutdown_ok = rig.shutdown();
 

@@ -1,6 +1,5 @@
-use super::{
-    DPI, Entity, GhostWindows, PresentCommand, RecordedCall, SpineHarness, settle_bounded,
-};
+use super::{DPI, Entity, PresentCommand, RecordedCall, SpineHarness, settle_bounded};
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 // 観測の補助（不透明の数・variant 名・DPI の差し替え）。
 
@@ -53,7 +52,7 @@ pub(super) fn variant_name(cmd: &PresentCommand) -> &'static str {
 pub(super) fn bump_balloon_window_dpi(harness: &mut SpineHarness, scope: usize) -> u16 {
     let window = harness
         .world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .balloon_window(scope)
         .expect("当該 scope の balloon 窓");
     bump_window_dpi(harness, window)
@@ -67,7 +66,7 @@ pub(super) fn bump_balloon_window_dpi(harness: &mut SpineHarness, scope: usize) 
 pub(super) fn bump_char_window_dpi(harness: &mut SpineHarness, scope: usize) -> u16 {
     let window = harness
         .world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .char_window(scope)
         .expect("当該 scope の char 窓");
     bump_window_dpi(harness, window)

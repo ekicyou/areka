@@ -19,7 +19,8 @@ use super::super::hover_region::cursor_pick::{
     Origin, Shown, Spot, WindowCursor, pick_shape, plan_cursor,
 };
 use super::super::{MouseWiring, char_scope, resolve_hit_owned};
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::{in_seat_map, seat_ghost_name};
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorRows, GhostCursorKeys, Shape, SystemCursor};
 
@@ -134,8 +135,9 @@ pub(crate) fn answer_char_cursor(
     ask: &CursorAsk,
 ) -> Option<CursorReply> {
     let scope = char_scope(world, window)?;
-    world.get_non_send::<MouseWiring>()?;
-    let assets = world.get_non_send::<ShellCursorAssets>()?;
+    let seat = world.get::<GhostWindowMarker>(window)?.seat;
+    in_seat_map::<MouseWiring>(world, seat)?;
+    let assets = in_seat_map::<ShellCursorAssets>(world, seat)?;
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。
     cursors
@@ -149,7 +151,7 @@ pub(crate) fn answer_char_cursor(
             return Spot::SeeThrough;
         }
         let (x, y) = (i64::from(ask.client.0), i64::from(ask.client.1));
-        match resolve_hit_owned(world, scope, x, y).region {
+        match resolve_hit_owned(world, window, scope, x, y).region {
             Some(r) => Spot::Region(r),
             None => Spot::Plain,
         }
@@ -187,6 +189,8 @@ pub(crate) fn answer_char_cursor(
             other => (format!("{other:?}"), None),
         };
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             region,
             scene,

@@ -234,7 +234,7 @@ fn a_window_already_written_by_the_scale_phase_is_not_written_again_in_the_same_
 fn the_resnap_is_called_after_the_scale_phase_in_the_frame_system() {
     let code = include_str!("frame.rs");
     let dpi = code
-        .find("run_dpi_phase(&mut wiring, world)")
+        .find("run_dpi_phase(wiring, seat, world)")
         .expect("拡大率の相の呼出が frame.rs に無い");
     let resnap = code
         .find("work_area_sync::resnap_for_work_area_change(")
@@ -244,7 +244,7 @@ fn the_resnap_is_called_after_the_scale_phase_in_the_frame_system() {
         "再スナップが拡大率の相より前に置かれている（旧下端へ書いてから相が書き直す 2 段書込）"
     );
     let reconcile = code
-        .find("reconcile_reported_sizes(&mut wiring.presenter, world)")
+        .find("reconcile_reported_sizes(&mut wiring.presenter, seat, world)")
         .expect("報告寸の突合の呼出が frame.rs に無い");
     assert!(
         resnap < reconcile,

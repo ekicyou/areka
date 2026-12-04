@@ -3,7 +3,7 @@
 //! バルーン窓のポインタイベントを捉え、選択肢ヒットの判定・ハイライト追従・クリック確定を
 //! kanade（dispatcher の inbox 経由）／文字層 runtime へ橋渡しする。
 //!
-//! 構成: 契約型（`ChoiceSelection` ほか）・NonSend 資源（`BalloonWiring`・`ChoiceSelectionInbox`）・
+//! 構成: 契約型（`ChoiceSelection` ほか）・席の表の資源（`BalloonWiring`・`ChoiceSelectionInbox`）・
 //! 純関数判定核（選択肢ヒット・ハイライト遷移）・配線層（`on_balloon_pointer_moved`／
 //! `on_balloon_pointer_pressed`・`attach_balloon_pointer_handlers`・`wire_balloon_choice`）。
 //!
@@ -24,8 +24,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use areka_emo_text::actor::{ChoiceHitRow, TextLayerRuntime};
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::SpanKind;
-use bevy_ecs::entity::Entity;
-use bevy_ecs::query::With;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -391,11 +389,12 @@ pub(crate) fn click_selection(
 ///
 /// 前提: `spawn_ghost_windows` 完了後（`BalloonWindowMarker` 窓が存在する状態）に同一 `&mut World`
 /// クロージャ内で呼ぶ（キャラ窓ハンドラ装着と同じタイミング契約）。標的は `BalloonWindowMarker` 窓のみ——キャラ窓・その他 entity は一切触らない。
-pub fn attach_balloon_pointer_handlers(world: &mut World) {
-    let balloon_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<BalloonWindowMarker>>()
-        .iter(world)
-        .collect();
+pub fn attach_balloon_pointer_handlers(
+    world: &mut World,
+    seat: areka_placement::seat::GhostSeatId,
+) {
+    let balloon_windows =
+        areka_placement::seat_windows::seat_window_entities::<BalloonWindowMarker>(world, seat);
     for e in balloon_windows {
         world.entity_mut(e).insert((
             OnPointerMoved(on_balloon_pointer_moved),
@@ -404,8 +403,9 @@ pub fn attach_balloon_pointer_handlers(world: &mut World) {
     }
 }
 
-/// mpsc チャネルを生成し `BalloonWiring`・`ChoiceSelectionInbox`・`BalloonHover`・`ShellBoxHover` を NonSend 挿入する
-/// （`clear_balloon_hover_on_leave` の登録は [`register_balloon_leave_system`]）。
+/// mpsc チャネルを生成し `BalloonWiring`・`ChoiceSelectionInbox` を席を据えるまで預ける
+/// （[`crate::seat_route::bind_pending_input`] が席の表へ移し、その席の `BalloonHover`・`ShellBoxHover` を空で置く。
+/// `clear_balloon_hover_on_leave` の登録は [`register_balloon_leave_system`]）。
 ///
 /// `wire_mouse_input` と同型にゴーストの起動ごとに**同期**（schedule 実行外）で呼ばれる
 /// （状態の載せ替えだけで、系は登録しない）。
@@ -413,12 +413,8 @@ pub fn attach_balloon_pointer_handlers(world: &mut World) {
 /// `register_choice_drain` が載せる。
 pub fn wire_balloon_choice(world: &mut World) {
     let (tx, rx) = channel::<ChoiceSelection>();
-    world.insert_non_send(BalloonWiring::new(tx));
-    // バルーンの上の滞在の集合は runtime の型（可視性の相が読む）。`BalloonWiring` と同じ時に入れ直す。
-    world.insert_non_send(areka_runtime::balloon_hover::BalloonHover::default());
-    world.insert_non_send(ChoiceSelectionInbox(rx));
-    // 箱の上の滞在もゴーストごとに入れ直す。
-    world.insert_non_send(super::shell_box::ShellBoxHover::default());
+    crate::seat_route::pending(world).balloon =
+        Some((BalloonWiring::new(tx), ChoiceSelectionInbox(rx)));
 }
 
 /// `clear_balloon_hover_on_leave` を Input スケジュール（`dispatch_pointer_events` 後）へ登録する。

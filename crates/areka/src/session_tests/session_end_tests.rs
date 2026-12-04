@@ -5,6 +5,8 @@
 //! 起動中の印を見る。未処理の失敗の通知と `run()` の後の後始末は置き場に実行系の無い単位を
 //! 入れた素の World で見る（予約と先に指示した失敗の場面は `areka-session` の `session_end_tests.rs`）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -23,28 +25,26 @@ use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, write_session_mark,
 };
-use areka_session::ghost_quit::KanadeNoticeRx;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::session_end::test_support::{fault, on_close_ref0};
 use areka_session::session_end::{SessionEnded, end_session_within, on_os_session_end};
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
-/// 戻りの送出端から運行の通知を受け口へ積める。
+/// 戻りの送出端から運行の通知を席の受信端へ積める。
 fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let ghost_dir = tmp.child("ghost").join("A");
     let balloon_dir = tmp.child("balloon").join("b");
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(KanadeNoticeRx(rx));
     world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(tmp.path().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost_dir.clone(),
                 balloon_root: balloon_dir.clone(),
@@ -61,7 +61,8 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
             },
         },
     });
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
+    areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     write_session_mark(&tmp.child("app-profile"), "A").expect("印を書く");
     (world, tx)
 }
@@ -71,9 +72,7 @@ fn first_exit(world: &World) -> Option<ExitOrigin> {
 }
 
 fn slot_empty(world: &World) -> bool {
-    world
-        .get_non_send::<GhostSlot>()
-        .is_some_and(|slot| slot.0.is_none())
+    first_seat(world).is_some() && session_for_test(world).is_none()
 }
 
 /// 定常の A にセッションの終了 → `OnClose`（NOTIFY・Ref0＝`system`）が 1 件・最初の出所は
@@ -172,7 +171,7 @@ fn pending_fault_notice_wins_over_session_end() {
             read_session_mark(&tmp.child("app-profile")),
             after.scene.is_none(),
             after.mark.is_none(),
-            after.session.is_none(),
+            after.seats.is_empty(),
             after.fault,
             code_failed,
             levels_of(&after_events, "session_end_already_handled"),
@@ -206,7 +205,7 @@ fn after_run_after_session_end_skips_alert_and_mark() {
 
     assert_eq!(
         (
-            after.session.is_none(),
+            after.seats.is_empty(),
             after.scene.is_none(),
             after.mark.is_none(),
             after.fault,

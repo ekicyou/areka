@@ -22,11 +22,13 @@ use wintf::ecs::drag::snapshot_drag_state;
 use wintf::ecs::pointer::{Phase, PointerState};
 use wintf::ecs::world::{EcsWorld, EcsWorldSelfRef};
 
+use areka_input::seat_route::seat_wiring;
 use areka_input::{MouseWiring, PendingDoubleClick, char_scope};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_scope};
 
 use super::captions::{self, QUERY_TIMEOUT, QueryFailure, QueryReply, Visibility};
 use super::plan::{self, MenuPlan};
-use super::{Frame, MenuContext, MenuItem, MenuWiring, win32};
+use super::{Frame, MenuContext, MenuDesk, MenuItem, MenuWiring, desk, win32};
 
 /// メニューを 1 枚出すための要求（右ボタンを離した時点の材料）。
 pub(crate) struct MenuRequest {
@@ -34,6 +36,8 @@ pub(crate) struct MenuRequest {
     pub scope: u32,
     /// 操作した窓の entity。表示の直前に窓がまだ在るか確かめるのに使う。
     pub entity: Entity,
+    /// 操作した窓の席（窓が消えた後も預かりの右ダブルクリックを取り出せるよう控える）。
+    pub seat: GhostSeatId,
     /// メニューの持ち主にする窓ハンドル（メニュー用の窓は作らない）。
     pub hwnd: HWND,
     /// メニューを出す画面座標。
@@ -64,7 +68,7 @@ impl Drop for InFlightGuard {
     }
 }
 
-/// 照会の返事待ち 1 件分。返事が来るか期限が切れるまで、メニューの結線状態が抱える。
+/// 照会の返事待ち 1 件分。返事が来るか期限が切れるまで、表示の机が抱える。
 pub(crate) struct PendingQuery {
     /// 右ボタンを離した時点の要求。
     pub request: MenuRequest,
@@ -198,53 +202,61 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
     if !state.released.right {
         return false;
     }
-    if world.get_non_send::<MouseWiring>().is_none() || world.get_non_send::<MenuWiring>().is_none()
-    {
-        return ignore_release(world, "not wired");
+    let seat = seat_scope(world, entity).map(|(seat, _)| seat);
+    let unwired = seat.is_some_and(|seat| {
+        in_seat_map::<MouseWiring>(world, seat).is_none()
+            || in_seat_map::<MenuWiring>(world, seat).is_none()
+    });
+    if unwired {
+        return ignore_release(world, entity, "not wired");
     }
     // `JustEnded` は押していない状態（左ボタンを離してから次の左押下まで休む状態）なので、
     // 待機と同じに扱う。押している間だけを「ドラッグ中」として解放を無視する。
     if snapshot_drag_state().is_button_held() {
-        return ignore_release(world, "dragging");
+        return ignore_release(world, entity, "dragging");
     }
 
-    // ここから先の読み取りはどれも共有借用で足りる。供給関数は `&World` を受け取り、自分でも
-    // World の資源（説明書の結線など）を読むので、`MenuWiring` を可変で借りたままでは写しを
-    // 取れない。共有借用どうしなら両立するので、可変で借りるのは最後に預けるときだけにする。
-    let wiring = world
-        .get_non_send::<MenuWiring>()
-        .expect("MenuWiring は直上で存在確認済み");
-    if wiring.in_flight.get() {
+    if desk(world).in_flight.get() {
         // 預かりには触れない（この関数を呼ぶ入口の doc に理由がある）。
         return trace_ignored_release("menu in flight", false);
     }
-    let Some(scope) = char_scope(world, entity) else {
-        return ignore_release(world, "not a character window");
-    };
+    if char_scope(world, entity).is_none() || seat.is_none() {
+        return ignore_release(world, entity, "not a character window");
+    }
     let Some(hwnd) = world.get::<WindowHandle>(entity).map(|handle| handle.hwnd) else {
-        return ignore_release(world, "no window handle");
+        return ignore_release(world, entity, "no window handle");
     };
-    let Some(screen_pos) = (wiring.to_screen)(hwnd, state.client_point.x, state.client_point.y)
+    // ここから先の読み取りはどれも共有借用で足りる。供給関数は `&World` を受け取り、自分でも
+    // World の資源（説明書の結線など）を読むので、机や結線を可変で借りたままでは写しを
+    // 取れない。共有借用どうしなら両立するので、可変で借りるのは最後に預けるときだけにする。
+    let desk = world.non_send::<MenuDesk>();
+    let Some(screen_pos) = (desk.to_screen)(hwnd, state.client_point.x, state.client_point.y)
     else {
-        return ignore_release(world, "client_to_screen failed");
+        return ignore_release(world, entity, "client_to_screen failed");
+    };
+    let (Some(scope), Some((seat, _, wiring))) = (
+        char_scope(world, entity),
+        seat_wiring::<MenuWiring>(world, entity),
+    ) else {
+        return ignore_release(world, entity, "not wired");
     };
 
-    let snapshot = wiring.registry.snapshot(world, &MenuContext { scope });
+    let snapshot = wiring
+        .registry
+        .snapshot(world, &MenuContext { seat, scope });
     // 送れなかった理由はここでは記録しない。受け口の無い返事待ちとして預け、次の tick の
     // `interpret` が「全件既定名」の警告 1 行にまとめる。
     let rx = captions::send_query(&wiring.kanade, captions::query_ids(&snapshot, scope)).ok();
-    let guard = InFlightGuard::engage(&wiring.in_flight);
+    let guard = InFlightGuard::engage(&desk.in_flight);
 
     let request = MenuRequest {
         scope,
         entity,
+        seat,
         hwnd,
         screen_pos,
     };
-    world
-        .get_non_send_mut::<MenuWiring>()
-        .expect("MenuWiring は直上で存在確認済み")
-        .pending = Some(PendingQuery::new(
+    world.non_send_mut::<MenuDesk>().pending = Some(PendingQuery::new(
         request,
         snapshot,
         rx,
@@ -258,8 +270,10 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
 /// 照会が出ないので、残しておくと後の無関係な要求の抑止で送られてしまうからである。常に `false`。
 ///
 /// 表示 1 枚の旗が立っている間の解放だけはここを通らない（先の照会の決着が預かりを使う）。
-fn ignore_release(world: &mut World, reason: &'static str) -> bool {
-    let dropped_double_click = take_deferred_double_click(world).is_some();
+fn ignore_release(world: &mut World, entity: Entity, reason: &'static str) -> bool {
+    let dropped_double_click = seat_scope(world, entity)
+        .and_then(|(seat, _)| take_deferred_double_click(world, seat))
+        .is_some();
     trace_ignored_release(reason, dropped_double_click)
 }
 
@@ -274,11 +288,9 @@ fn trace_ignored_release(reason: &'static str, dropped_double_click: bool) -> bo
     false
 }
 
-/// 預かっている右ダブルクリックを取り出す（入力の結線が無ければ預かりも無い）。
-fn take_deferred_double_click(world: &mut World) -> Option<PendingDoubleClick> {
-    world
-        .get_non_send_mut::<MouseWiring>()?
-        .take_pending_right_double_click()
+/// 席に預かっている右ダブルクリックを取り出す（入力の結線が無ければ預かりも無い）。
+fn take_deferred_double_click(world: &mut World, seat: GhostSeatId) -> Option<PendingDoubleClick> {
+    in_seat_map_mut::<MouseWiring>(world, seat)?.take_pending_right_double_click()
 }
 
 /// 毎 tick 動く system（`Input` スケジュール）。返事待ちを覗き、決着していれば計画まで作って
@@ -323,7 +335,7 @@ pub(crate) fn poll_menu_query(world: &mut World) {
 /// ⑵ 表示が抑止されていれば預かっていた右ダブルクリックを送って終える（別の窓の預かりは送らずに
 /// 捨てる）、⑶ それ以外は預かりを捨てて計画を作る。⑴⑵ では旗の持ち主がここで落ちるので、表示 1 枚の旗はその場で降りる。
 fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
-    let result = match poll_step(world.get_non_send::<MenuWiring>()?.pending.as_ref()?, now) {
+    let result = match poll_step(world.get_non_send::<MenuDesk>()?.pending.as_ref()?, now) {
         PollOutcome::Wait => return None,
         PollOutcome::Decided(result) => result,
     };
@@ -332,10 +344,10 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
         snapshot,
         guard,
         ..
-    } = world.get_non_send_mut::<MenuWiring>()?.pending.take()?;
+    } = world.get_non_send_mut::<MenuDesk>()?.pending.take()?;
     // 預かりはどの決着でもここで取り出す。窓が消えていた場合も含めて、後の要求へ持ち越さない。
     // 返事を待っている間に届いた右ダブルクリック（2 度目の押下）もここで拾われる。
-    let deferred = take_deferred_double_click(world);
+    let deferred = take_deferred_double_click(world, request.seat);
 
     if world.get::<WindowHandle>(request.entity).is_none() {
         tracing::debug!(
@@ -366,8 +378,7 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
         // 抑止の記録（`info!`）は `interpret` が出している。
         Decision::Suppress { send_double_click } => {
             if send_double_click && let Some(deferred) = deferred {
-                world
-                    .get_non_send_mut::<MouseWiring>()
+                in_seat_map_mut::<MouseWiring>(world, request.seat)
                     .expect("預かりを取り出せたので MouseWiring は在る")
                     .send_pending_right_double_click(deferred);
             }
@@ -531,7 +542,7 @@ fn finish(
     };
     let world = ecs.world_mut();
 
-    if take_deferred_double_click(world).is_some() {
+    if take_deferred_double_click(world, request.seat).is_some() {
         tracing::trace!(
             event = "menu_deferred_double_click_dropped",
             scope = scope,
@@ -550,7 +561,13 @@ fn finish(
         );
         return;
     }
-    action(world, &MenuContext { scope });
+    action(
+        world,
+        &MenuContext {
+            seat: request.seat,
+            scope,
+        },
+    );
 }
 
 /// 外側の World を借りられなかったことを記録する。動作は行わない。

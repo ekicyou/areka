@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use areka_session::alert::AlertScene;
-use areka_session::boot_config::{BootContext, BootResolved, resolve_boot_with};
+use areka_session::boot_config::{BootResolved, resolve_boot_with};
 use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::roots::{ResolvedRoots, RootError};
 pub(crate) use areka_session::session_end::test_support::{put_memory, reservation};
 use areka_sylphya::store::fs_backend;
@@ -103,10 +103,7 @@ pub(crate) fn read_back(
 
 /// 動いているゴーストの記憶の書き手。
 pub(crate) fn publisher_of(world: &World) -> SylphyaPublisher {
-    world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    session_for_test(&world)
         .and_then(|s| s.runtime())
         .expect("ゴーストの実行系が起きている")
         .sylphya_publisher()
@@ -227,9 +224,10 @@ pub(crate) fn count(
 
 /// 今のゴースト・バルーンの決め方を書き換える（argv で決まった側は最後に使ったものを書かない）。
 pub(crate) fn routes(world: &mut World, ghost: GhostRoute, balloon: BalloonRoute) {
-    let mut ctx = world.resource_mut::<BootContext>();
-    ctx.current.ghost.route = ghost;
-    ctx.current.balloon.route = balloon;
+    let mut current =
+        areka_session::ghost_seats_test_support::current_for_test_mut(world).expect("席の決め");
+    current.0.ghost.route = ghost;
+    current.0.balloon.route = balloon;
 }
 
 mod body_systems_tests;

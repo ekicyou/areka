@@ -21,7 +21,8 @@ fn accept_once(tokens: &[&str], scopes: &[usize]) -> (String, World, ZOrderGroup
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(scopes);
     tx.send(set_directive(tokens)).unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs =
+        capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world));
     let applied = lines_with(&logs, "[zorder-group] applied");
     assert_eq!(
         applied.len(),
@@ -152,7 +153,7 @@ fn descript_inversion_goes_through_the_tag_interpretation() {
 
     let mut world = world_with_scopes(&[0, 1]);
     let (_tx, rx) = directive_channel();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         chain_members(&world),
         Some(vec![
@@ -177,12 +178,12 @@ fn reset_returns_the_plan_to_pairs() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
     tx.send(set_directive(&["s0", "b0", "s1"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert!(chain(&world).is_some(), "下ごしらえ: 逆転の計画が無い");
     clear_dirty(&mut world);
 
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(chain(&world), None, "解除で計画が組の既定へ戻っていない");
     assert_eq!(dirty(&world), Some(true), "解除が同じ相で公開されていない");
@@ -197,11 +198,11 @@ fn reset_keeps_the_descript_inversion_and_pairs_the_rest() {
     apply_descript_base(&mut ledger, Some("s2,b2"));
     let mut world = world_with_scopes(&[0, 1, 2]);
     tx.send(set_directive(&["s0", "b0", "s1"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     clear_dirty(&mut world);
 
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         chain_members(&world),
@@ -229,12 +230,12 @@ fn descript_reload_returns_the_plan_to_pairs() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
     tx.send(set_directive(&["s0", "b0", "s1"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     clear_dirty(&mut world);
 
     apply_descript_rebase(&mut ledger, Some("0,1"));
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         chain_members(&world),
         Some(vec![
@@ -252,11 +253,11 @@ fn descript_reload_returns_the_plan_to_pairs() {
     let mut ledger = ZOrderGroupLedger::default();
     let mut world = world_with_scopes(&[0, 1]);
     tx.send(set_directive(&["b1", "s0", "s1", "b0"])).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     clear_dirty(&mut world);
     apply_descript_rebase(&mut ledger, None);
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(&rx, &mut ledger, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         chain(&world),
         None,

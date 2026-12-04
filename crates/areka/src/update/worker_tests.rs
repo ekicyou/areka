@@ -498,6 +498,7 @@ fn reload_and_started_are_asked_to_desk() {
 /// 対象 0 の依頼（ゴースト `emo2`）。
 fn empty_order(reason: UpdateReason) -> UpdateOrder {
     UpdateOrder {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         targets: Vec::new(),
         reason,
         summary: SummaryKind::Result,

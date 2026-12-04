@@ -19,9 +19,10 @@ use bevy_ecs::world::World;
 use super::destination::{Destination, Store, Target};
 use super::os_port::{OsCall, OsPort, Verb};
 use crate::boot_config::BootContext;
-use crate::ghost_session::GhostSlot;
+use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::shell_balloon_resolve::{SkinCandidate, balloon_candidates, shell_candidates};
 
 /// 開く文脈（UI スレッドで組む）。
@@ -182,14 +183,11 @@ impl Opener {
     }
 }
 
-/// 説明書の入口（UI スレッド・表示中のゴーストの文脈）。fs も OS も待たない。
+/// 説明書の入口（UI スレッド・席のゴーストの文脈）。fs も OS も待たない。
 ///
-/// ゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
-pub(crate) fn submit(world: &World, destination: Destination) {
-    let Some(session) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
-    else {
+/// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
+pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
+    let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
         dropped(None, &destination, "no_ghost");
         return;
     };
@@ -206,7 +204,7 @@ pub(crate) fn submit(world: &World, destination: Destination) {
     submit_for_talk(world, destination, runner);
 }
 
-/// 台本の開く要求の入口（UI スレッド）。`GhostSlot` を引かない。
+/// 台本の開く要求の入口（UI スレッド）。`GhostSeats` を引かない。
 ///
 /// [`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
 pub(crate) fn submit_for_talk(world: &World, destination: Destination, runner: TalkRunner) {

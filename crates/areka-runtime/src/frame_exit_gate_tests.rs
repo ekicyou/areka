@@ -10,6 +10,7 @@
 //!   受信端は空・結線は World に残る。WARN の件数と ERROR の総数は確かめない（素の
 //!   World では作業領域の同期が WARN を出すなど、本件の対象でない記録が混ざる）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use super::test_support::{capture_logs, count_level, headless_wiring_with, zero_clock};
@@ -42,7 +43,7 @@ fn run_one_frame(exit: ExitState) -> (World, Vec<String>) {
     .expect("受信端は結線が持っているので送信は成功する");
 
     let mut world = World::new();
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
     match exit {
         ExitState::Requested => {
             let app_exit = wintf::AppExit::new();
@@ -66,7 +67,7 @@ fn skip_lines(logs: &[String]) -> Vec<&String> {
 /// 受信端に残っている指令の件数（確認の最後に 1 回だけ呼ぶ）。
 fn remaining_commands(world: &mut World) -> usize {
     world
-        .get_non_send_mut::<RuntimeWiring>()
+        .first_seat_map_mut::<RuntimeWiring>()
         .expect("結線は World に残っている")
         .drain_received()
         .len()
@@ -95,7 +96,7 @@ fn frame_phases_are_skipped_once_exit_is_requested() {
         skips[0]
     );
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "結線は取り除かれず World に残る"
     );
     assert_eq!(
@@ -128,7 +129,7 @@ fn frame_phases_run_as_today_when_exit_is_not_requested_or_absent() {
             "{label}: 読み飛ばしの記録は 0 行: {logs:?}"
         );
         assert!(
-            world.get_non_send::<RuntimeWiring>().is_some(),
+            world.first_seat_map::<RuntimeWiring>().is_some(),
             "{label}: 結線は World に戻っている"
         );
         assert_eq!(

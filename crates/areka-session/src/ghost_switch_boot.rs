@@ -1,0 +1,330 @@
+//! ゴーストの切替先の起動・既定への戻り・降ろし・致命の扱い。
+
+use super::*;
+
+/// 切替先を起こす。
+///
+/// 席の予約の切替先へ: 席のゴーストを同期で降ろす → 席の窓を閉じる → 本体の上書きの口 → [`boot_into`]（由来＝切替で
+/// 来た〔予約に起動の知らせが在ればネットワーク更新で読み直した〕・経路＝切替）。成功なら段を「迎え入れ（切替先）」に。同期の失敗は、切替先が既定なら致命、
+/// そうでなければ [`switch_to_default`]（窓は投函していないので壊れた切替先の窓は生えない）。
+/// 上書きの口が [`hold_between`] を呼んだら起こさずに戻り、[`resume_between`] が続きを起こす（段は送り出しのまま）。
+///
+/// shiori の読み直し（窓口自身の予約・[`crate::reload::wants_runtime_only`]）だけは降ろさず・窓を閉じず・
+/// 起動中のゴーストへ入れる一周も回さずに、[`rebuild_runtime_in_place`] で実行系だけを組み直す。組み直せたら段を「迎え入れ（切替先）」に。
+/// 降ろした直後の記憶を書けなければ予約を下ろして書けない致命へ。起こせなければ、切替先が既定なら致命、そうでなければ [`switch_to_default`]。
+pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
+    let Some((target, prev, boot_event)) = switch_in_flight(world, seat)
+        .map(|f| (f.target.clone(), f.prev.clone(), f.boot_event.clone()))
+    else {
+        tracing::error!(
+            event = "ghost_switch_no_reservation",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "切替の予約が無いのに切替先を起こす指示が来た——何もしない"
+        );
+        return;
+    };
+    // 写し中なら段を「写し待ち」にして戻る（前のゴーストはそのまま・`switch_copy::poll` が続きを走らせる）。
+    let Some(dir) = crate::switch_copy::boot_dir(world, seat, &handoff) else {
+        return;
+    };
+    // shiori の読み直し（窓口自身の予約）: 窓・seriko・loop ticker を残して実行系だけを組み直す。
+    // `take_down`・`close_windows_for_restart`・`run_overwrite_between` は呼ばない。
+    if crate::reload::wants_runtime_only(world, seat) {
+        match rebuild_runtime_in_place(world, seat, &target.name) {
+            RuntimeRebuild::Rebuilt => set_stage(world, seat, WelcomeAttempt::Target),
+            RuntimeRebuild::WriteFailed(failure) => {
+                end_switch(world, seat, SwitchEnd::WriteFailure);
+                crate::write_failure::fatal(world, failure);
+            }
+            RuntimeRebuild::BootFailed
+                if same_folder_name(&target.folder, DEFAULT_GHOST_FOLDER) =>
+            {
+                fatal(
+                    world,
+                    seat,
+                    format!("読み直した既定ゴースト {} を起こせなかった", target.name),
+                )
+            }
+            RuntimeRebuild::BootFailed => switch_to_default(world, seat, &target.name),
+        }
+        return;
+    }
+    let carries = crate::reload::carries_shell_state(world, seat);
+    let carry = areka_runtime::shell_carry::capture_for_reload(world, Some(seat), carries);
+    let reason = if carries {
+        DiscardReason::Reload
+    } else {
+        DiscardReason::Switch
+    };
+    log_stay_on_top_discard(world, seat, reason);
+    take_down(world, seat);
+    // 降ろし終えた直後に、最後のゴースト＝既定・印＝切替先を 1 回で書く。
+    // 既定への戻しと致命はこれに触れない（印は切替先のまま）。
+    // 書けなければ切替の予約を下ろして致命へ渡し、切替先を起こさずに戻る。
+    match world.get_resource::<BootContext>() {
+        Some(_) if !crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat)) => {}
+        Some(ctx) => {
+            if let Err(failure) = write_switch_drop(
+                &ctx.app_profile_dir,
+                (!ctx.argv_session).then_some(target.name.as_str()),
+            ) {
+                end_switch(world, seat, SwitchEnd::WriteFailure);
+                crate::write_failure::fatal(world, failure);
+                return;
+            }
+        }
+        None => tracing::warn!(
+            event = "boot_context_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "起動の文脈が無いので降ろした直後の記憶を書けない（最後のゴーストと印は前のゴーストのまま）"
+        ),
+    }
+    let closed = Some(close_windows_for_restart(world, seat));
+    // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
+    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の印は先に消す。
+    super::between::clear_hold(world);
+    (BodySystems::of(world).overwrite_between)(world);
+    // 読み直しの窓口自身の予約なら読み直しの由来。それ以外は、起動の知らせが在れば
+    // （ネットワーク更新の読み直し）それを根に、無ければ「切替で来た」。
+    let origin =
+        crate::reload::boot_origin_override(world, seat).unwrap_or_else(|| match boot_event {
+            Some((id, references)) => BootOrigin::Updated { id, references },
+            None => BootOrigin::ChangedFrom(ChangedFrom {
+                sakura_name: prev.sakura_name.unwrap_or_default(),
+                script: handoff.script.unwrap_or_default(),
+                name: prev.name.unwrap_or_default(),
+                dir: std::path::absolute(&prev.dir)
+                    .unwrap_or(prev.dir)
+                    .display()
+                    .to_string(),
+            }),
+        });
+    let ghost = GhostDecision {
+        route: GhostRoute::Switched,
+        dir,
+        folder: Some(target.folder.clone()),
+    };
+    super::between::boot_or_hold(
+        world,
+        super::between::BootPlan {
+            seat,
+            closed,
+            ghost,
+            origin,
+            carry,
+            name: target.name,
+            folder: target.folder,
+        },
+    );
+}
+
+/// 既定ゴーストへ戻す。試みは 1 回だけで、失敗は致命。告知は出さない。
+///
+/// 既定が目録に無ければ致命。在れば席のゴースト（切替先）が残っていれば降ろして席の窓を閉じ、
+/// [`boot_into`]（由来＝前回落ちた・経路＝既定）。成功なら段を「迎え入れ（既定）」に。
+pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
+    let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
+        // 非常口は起こす前に同期で写す（写せなければ元のフォルダ）。
+        areka_ghost::catalog_roots::find_ghost(&ctx.roots, DEFAULT_GHOST_FOLDER).map(|e| {
+            crate::roots::user_root::writable_copy(
+                &ctx.roots,
+                areka_ghost::StoreKind::Ghost,
+                &e.dir,
+            )
+        })
+    });
+    let Some(dir) = default_dir else {
+        fatal(
+            world,
+            seat,
+            format!(
+                "既定ゴースト {DEFAULT_GHOST_FOLDER} が目録に無い（落ちたゴースト: {fallen_name}）"
+            ),
+        );
+        return;
+    };
+    log_stay_on_top_discard(world, seat, DiscardReason::Switch);
+    take_down(world, seat);
+    let closed = Some(close_windows_for_restart(world, seat));
+    let ghost = GhostDecision {
+        route: GhostRoute::Default,
+        dir,
+        folder: Some(DEFAULT_GHOST_FOLDER.to_owned()),
+    };
+    let origin = BootOrigin::Halted {
+        ghost_name: fallen_name.to_owned(),
+    };
+    if boot_into(world, seat, closed, ghost, origin) {
+        set_stage(world, seat, WelcomeAttempt::Default);
+    } else {
+        fatal(
+            world,
+            seat,
+            format!(
+                "既定ゴースト {DEFAULT_GHOST_FOLDER} を起こせなかった（落ちたゴースト: {fallen_name}）"
+            ),
+        );
+    }
+}
+
+/// 席のゴーストを同期で降ろす（SHIORI の解放を待つ・席は残る）。所要 ms を残す。
+/// 席が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
+pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
+    let Some(session) = world
+        .get_non_send_mut::<GhostSeats>()
+        .and_then(|mut seats| seats.take(seat))
+    else {
+        tracing::debug!(
+            event = "ghost_switch_nothing_to_down",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "席が空——降ろすゴーストは無い"
+        );
+        return;
+    };
+    session.drain_notices_on_remove(seat);
+    let started = Instant::now();
+    let result = session.shutdown(CloseReason::System);
+    let ms = started.elapsed().as_millis() as u64;
+    if result.is_err() {
+        tracing::error!(
+            event = "ghost_switch_down_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "ゴーストを降ろすのに失敗した——戻す先が無いので切替を続ける"
+        );
+    } else {
+        tracing::info!(
+            event = "ghost_switch_down_ms",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "ゴーストを降ろした"
+        );
+    }
+}
+
+/// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → バルーンの解決 → 窓の準備 → 厳格な起動。
+/// 成功したときだけ窓を投函し、席へ入れ（席の識別子は保ち、名前と今のゴーストの決めを書き直す）て `true`。
+/// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
+pub(super) fn boot_into(
+    world: &mut World,
+    seat: GhostSeatId,
+    closed: Option<WindowsClosed>,
+    ghost: GhostDecision,
+    origin: BootOrigin,
+) -> bool {
+    let name = ghost.folder.clone().unwrap_or_default();
+    let failed = |stage: &str, detail: String| {
+        tracing::error!(
+            event = "ghost_switch_boot_failed",
+            seat = %seat,
+            ghost = %name,
+            dir = %ghost.dir.display(),
+            stage,
+            detail = %detail,
+            "ゴーストを起こせなかった（窓は投函していない）"
+        );
+        false
+    };
+    // 作り口と文脈は同期の I/O の前に確かめる（無ければ何を解いても起こせない）。
+    let kept = seat_current(world, seat).map(|c| c.balloon.clone());
+    let roots = world.get_resource::<BootContext>().map(|c| c.roots.clone());
+    let has_source = world.contains_non_send::<GhostBootInputsSource>();
+    let has_kept = kept.is_some();
+    // 席が無ければ閉じた証も無いが、席の決め（`kept`）も無いので同じ断りに入る。
+    let (Some(roots), Some(kept), true, Some(closed)) = (roots, kept, has_source, closed) else {
+        let reason = match (has_source, has_kept) {
+            (false, _) => "inputs_source",
+            (true, false) => "seat_current",
+            (true, true) => "boot_context",
+        };
+        tracing::error!(
+            event = "ghost_switch_no_context",
+            reason,
+            seat = %seat,
+            ghost = %name,
+            "起動の文脈か席の決めか起動入力の作り口が無いのでゴーストを起こせない"
+        );
+        return failed("no_context", reason.to_owned());
+    };
+    let last = LastResort::Kept(&kept);
+    let balloon = match resolve_balloon_or_last_resort(&roots, &ghost.dir, last, pick_index) {
+        Ok(balloon) => balloon,
+        Err(unresolved) => return failed("balloon", unresolved.to_string()),
+    };
+    tracing::info!(
+        event = "switch_balloon_resolved",
+        seat = %seat,
+        ghost = %name,
+        route = ?balloon.route,
+        dir = %balloon.dir.display(),
+        "切替先のバルーンが決まりました"
+    );
+    let cfg = ConfigInputs {
+        ghost_root: ghost.dir.clone(),
+        balloon_root: balloon.dir.clone(),
+    };
+    let prepared = match reopen_ghost_windows(world, &cfg, closed) {
+        Ok(prepared) => prepared,
+        Err(err) => return failed("windows", err.to_string()),
+    };
+    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, origin);
+    let Ok(session) = boot_ghost_strict(world, seat, inputs, &prepared.descript, &ghost, &balloon)
+    else {
+        // 成立しなかった理由は起動の結線が記録済み。
+        return failed("boot", String::new());
+    };
+    let current = CurrentGhost {
+        cfg,
+        ghost,
+        balloon,
+    };
+    crate::ghost_session::ghost_seats::reseat_session(world, seat, session, current);
+    commit_ghost_windows(world, prepared, seat);
+    true
+}
+
+/// 段を「迎え入れ」にして `ghost_switch_booted` を残す。
+pub(super) fn set_stage(world: &mut World, seat: GhostSeatId, attempt: WelcomeAttempt) {
+    let ghost = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
+    match in_seat_map_mut::<SwitchInFlight>(world, seat) {
+        Some(flight) => flight.stage = SwitchStage::Welcoming { attempt },
+        None => tracing::error!(
+            event = "ghost_switch_no_reservation",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "切替の予約が無いのに段を進める指示が来た——段は記録しない"
+        ),
+    }
+    tracing::info!(
+        event = "ghost_switch_booted",
+        seat = %seat,
+        ghost = ?ghost,
+        attempt = ?attempt,
+        "切替でゴーストを起こした（定常到達を待つ）"
+    );
+}
+
+/// 致命: 席の予約を下ろし、出所「既定ゴーストへ戻せなかった」で終了を指示する。
+/// 告知と終了コード 1 は `main` の後始末が SHIORI の失敗と同じ経路で行う。
+pub(super) fn fatal(world: &mut World, seat: GhostSeatId, reason: String) {
+    end_switch(world, seat, SwitchEnd::Fatal);
+    tracing::error!(
+        event = "ghost_switch_fatal",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        reason = %reason,
+        "既定ゴーストへ戻せない——終了する"
+    );
+    quit_app(
+        world,
+        ExitOrigin::GhostFallbackFailed(ShioriFault {
+            kind: ShioriFaultKind::Internal,
+            reason,
+        }),
+    );
+}

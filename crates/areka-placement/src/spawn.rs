@@ -33,7 +33,7 @@
 //!   強制退避（終了の統合操作＝全窓を閉じてから終了を指示する→`run()` 正常復帰）である。いずれも
 //!   areka_input 側ハンドラ／`ghost_session` の結線が担う。
 //!   全窓を閉じる操作は本モジュールには置かず、終了の指示と 1 つにした `app_exit::quit_app`
-//!   に限る（全窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
+//!   に限る（席の窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
 //!   終了経路からは呼ばない）
 //! - バルーン窓: 同型（marker は `BalloonWindowMarker{scope}`・`DragConfig::default()`
 //!   は付与＝バルーン単独ドラッグ可。`OnDrag(on_balloon_drag)` で単独ドラッグの
@@ -96,6 +96,7 @@ use super::follow::{
     on_char_drag_end,
 };
 use super::resolver::{PointPx, ScopePlacement};
+use super::seat::GhostSeatId;
 use super::source::GhostTitles;
 
 // ---------------------------------------------------------------------------
@@ -127,23 +128,25 @@ pub struct BalloonWindowMarker {
 /// 窓が消える所であり、そこが唯一の掃除トリガである。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[component(on_remove = on_ghost_window_marker_remove)]
-pub struct GhostWindowMarker;
+pub struct GhostWindowMarker {
+    /// 窓を作った席。
+    pub seat: GhostSeatId,
+}
 
-/// [`GhostWindowMarker`] 除去 hook: [`GhostWindows`] から scope エントリを落とす。
+/// [`GhostWindowMarker`] 除去 hook: 印の席の entity の [`GhostWindows`] から scope エントリを落とす。
 ///
 /// # 触ってよいもの／いけないもの
 ///
-/// **Resource（[`GhostWindows`]）だけ**を触る。生存している entity の component は
+/// **席の entity の [`GhostWindows`] だけ**を触る。生存している窓の entity の component は
 /// 読みも書きもしない——それゆえ「掃除の前後で生存窓の位置・寸法・追従関係が変化しない」
-/// は檻の主張ではなく**構造の帰結**である。`DeferredWorld` は `get::<C>()` で他 entity の
-/// component を覗けてしまうが、ここでそれをやってはならない。
+/// は檻の主張ではなく**構造の帰結**である。
 ///
 /// 除去成立も no-op も `debug!` 止まり（正常終了系＝良性ノイズを作らない）。
-/// Resource 未挿入（素の `World` の檻）は静かに no-op。
+/// 席や窓の正本が無い（席を降ろした後・素の `World` の檻）は静かに no-op。
 fn on_ghost_window_marker_remove(mut world: DeferredWorld, hook: HookContext) {
     let entity = hook.entity;
-    // Resource 未挿入は no-op（`resource_mut` だと panic するので `get_resource_mut`）。
-    let Some(mut registry) = world.get_resource_mut::<GhostWindows>() else {
+    let Some(mut registry) = crate::seat_windows::marker_seat_windows_mut(&mut world, entity)
+    else {
         return;
     };
     match registry.remove_entry_of(entity) {
@@ -293,12 +296,12 @@ pub struct ScopeWindows {
 /// 後続（`ghost_session`・`runtime`）への引き渡し正本。
 ///
 /// 「スコープ×種別 → Entity」の唯一の正本（markers は補助的な逆引き）。
-/// spawn 完了時に Resource 挿入＋戻り値の両方で公開される。ゴーストの切替などで
-/// 全窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Resource ごと外す
+/// spawn 完了時に席の entity の Component＋戻り値の両方で公開される。ゴーストの切替などで
+/// 席の窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Component ごと外す
 /// （閉じた窓の Entity を指したまま残らない・読み手は無いことに耐える）。閉じる前に
-/// 投函済みだった窓を作るクロージャは、閉じた回数（`app_exit::WindowsEpoch`）が
+/// 投函済みだった窓を作るクロージャは、席の閉じた回数（`SeatWindowsEpoch`）が
 /// 進んでいれば窓を作らない。
-#[derive(Resource, Clone, Debug)]
+#[derive(Component, Clone, Debug)]
 pub struct GhostWindows {
     /// スコープ番号 → 窓 entity 対（非公開・アクセサ経由）。
     windows: BTreeMap<usize, ScopeWindows>,
@@ -430,11 +433,12 @@ impl GhostWindows {
 /// スコープごとにバルーン窓を先に spawn し（`BalloonFollow.balloon` が entity を
 /// 要するため）、次にそのバルーンを参照するキャラ窓を spawn する。
 ///
-/// 完了時に [`GhostWindows`] を Resource として挿入し、同じ内容を戻り値でも
-/// 返す。戻り値は Resource の写しで、
-/// 書いても Resource は変わらない（変えるなら World の Resource へ書く）。
+/// 完了時に [`GhostWindows`] を席の entity の Component として付け、同じ内容を戻り値でも
+/// 返す。戻り値は Component の写しで、
+/// 書いても席の正本は変わらない（変えるなら `seat_windows::seat_windows_mut` で書く）。
 pub fn spawn_ghost_windows(
     world: &mut World,
+    seat: GhostSeatId,
     placements: &[ScopePlacement],
     titles: &GhostTitles,
 ) -> GhostWindows {
@@ -449,7 +453,7 @@ pub fn spawn_ghost_windows(
             .spawn((
                 Name::new(format!("Ghost-Balloon-Window-{}", p.scope)),
                 BalloonWindowMarker { scope: p.scope },
-                GhostWindowMarker,
+                GhostWindowMarker { seat },
                 Window {
                     title: title.to_string(),
                     ..Default::default()
@@ -481,7 +485,7 @@ pub fn spawn_ghost_windows(
             .spawn((
                 Name::new(format!("Ghost-Char-Window-{}", p.scope)),
                 CharWindowMarker { scope: p.scope },
-                GhostWindowMarker,
+                GhostWindowMarker { seat },
                 Window {
                     title: title.to_string(),
                     ..Default::default()
@@ -578,7 +582,7 @@ pub fn spawn_ghost_windows(
     }
 
     let ghost_windows = GhostWindows { windows };
-    world.insert_resource(ghost_windows.clone());
+    crate::seat_windows::put_seat_windows(world, seat, ghost_windows.clone());
     ghost_windows
 }
 

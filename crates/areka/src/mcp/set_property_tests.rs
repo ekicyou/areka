@@ -5,6 +5,9 @@
 //! 答えの文の正本は `doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表で、
 //! 写しの関数の答えをその表の行（「場合」で引く）の `isError` と本文に突き合わせる。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -378,7 +381,7 @@ fn an_unresolved_target_answers_at_once_and_pushes_nothing() {
             ghost_name: ghost_name.map(str::to_owned),
             ..args("test.key", "1")
         }));
-        crate::mcp::dispatch(&mut world, active, req);
+        crate::mcp::dispatch(&mut world, active.cloned().as_slice(), req);
         assert_eq!(
             (
                 try_outcome(&pending),
@@ -402,7 +405,10 @@ fn a_pushed_call_answers_once_on_the_first_peek_after_the_signal() {
     )]);
     rig.boot("A");
     crate::mcp::install(&mut rig.world, mpsc::channel().1);
-    let ghost = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("A が起きている");
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
     push(
         &mut rig.world,
@@ -466,7 +472,10 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
         FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
     )]);
     rig.boot("A");
-    let active = crate::mcp::resolve::active(&rig.world).expect("A が起きている");
+    let active = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("A が起きている");
     let (pending_tx, pending_rx) = mpsc::channel::<WriteOutcome>();
     let (lost_tx, lost_rx) = mpsc::channel::<WriteOutcome>();
     drop(lost_tx);
@@ -499,7 +508,7 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
 
 mod real_runtime {
     use areka_mcp::tools::{Pending, get_property};
-    use areka_session::ghost_session::{GhostSlot, RuntimeRebuild, rebuild_runtime_in_place};
+    use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
     use areka_session::ghost_switch::SwitchInFlight;
     use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
     use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -670,9 +679,12 @@ mod real_runtime {
         let switched = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
-        let now = crate::mcp::resolve::active(&rig.world).and_then(|g| g.name);
+        let now = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .and_then(|g| g.name);
         let on_b = [
             get(&mut rig.world, "test.app_only"),
             get(&mut rig.world, "test.ghost_only"),
@@ -680,7 +692,7 @@ mod real_runtime {
             get(&mut rig.world, "test.ghost_only"),
         ];
 
-        let rebuilt = rebuild_runtime_in_place(&mut rig.world, "B");
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "B");
         let after_reload = [
             get(&mut rig.world, "test.app_only"),
             get(&mut rig.world, "test.ghost_only"),
@@ -717,8 +729,12 @@ mod real_runtime {
             };
             let ((mut rig, before, answered, after, label), events) = capture(|| {
                 let mut rig = rig_with(r"\0A\e");
-                let label =
-                    listed_value(&crate::mcp::resolve::active(&rig.world).expect("A が起きている"));
+                let label = listed_value(
+                    &crate::mcp::resolve::active(&rig.world)
+                        .into_iter()
+                        .next()
+                        .expect("A が起きている"),
+                );
                 let before = get(&mut rig.world, name);
                 let answered = set(&mut rig.world, name, "9", Layer::Ghost);
                 let after = get(&mut rig.world, name);
@@ -761,9 +777,7 @@ mod real_runtime {
     #[test]
     fn a_stopped_guardian_answers_failed_with_one_sylphya_record_in_the_pushers_log() {
         let mut rig = rig_with(r"\0A\e");
-        rig.world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
+        session_for_test(&rig.world)
             .and_then(|session| session.runtime())
             .expect("置き場に実行系がある")
             .sylphya_publisher()
@@ -862,7 +876,7 @@ mod real_runtime {
             let switched = rig.pump_talking_until(|rig| {
                 rig.exit_requested()
                     || (!rig.calls("B").is_empty()
-                        && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                        && rig.world.first_seat_map::<SwitchInFlight>().is_none())
             });
             crate::mcp::drain(&mut rig.world);
             (pending, held, switched)

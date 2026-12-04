@@ -7,7 +7,8 @@ use wintf::ecs::WindowPos;
 use super::diag::PlacementRoute;
 use super::follow::{AnchorSource, Anchored, is_char_dragging, resize_window_to, sync_drag_writer};
 use super::resolver::{Anchor, SizePx};
-use super::spawn::GhostWindows;
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::seat_windows;
 
 /// 台本の吸着の語。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,19 +53,28 @@ pub fn parse_alignment_word(args: &[&str]) -> AlignmentWord {
 /// 記憶に書かず、既定の位置も連れて行かない）。バルーンは `resize_window_to`
 /// の中で付いて動く。ドラッグ中の窓は向きだけ変えて当て直さず、ドラッグの終わりに
 /// 今の向きで当て直す（`finish_char_drag`）。
-pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWord) -> bool {
+pub fn apply_script_alignment(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    word: &AlignmentWord,
+) -> bool {
     if *word == AlignmentWord::Missing {
         warn!(
             event = "alignment_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "missing_value",
             "吸着の指令に方向が無いので向きを変えない"
         );
         return false;
     }
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+    let Some(windows) = seat_windows(world, seat) else {
         warn!(
             event = "alignment_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "no_ghost_windows",
             "窓の一式が無いので吸着の向きを変えない"
@@ -74,6 +84,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
     let Some(char_window) = windows.char_window(scope as usize) else {
         warn!(
             event = "alignment_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "no_char_window",
             "現スコープのキャラクターの窓が無いので吸着の向きを変えない"
@@ -86,6 +98,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
     ) else {
         warn!(
             event = "alignment_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "no_anchor_source",
             "キャラクターの窓に吸着の向きの部品が無いので向きを変えない"
@@ -98,6 +112,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
         AlignmentWord::Unknown(w) => {
             warn!(
                 event = "alignment_unknown_word",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 word = %w,
                 "吸着の指令の方向が読めないので free と同じに外す"
@@ -127,6 +143,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
         // 当て直しはドラッグの終わり（`finish_char_drag`）が今の向きで行う。
         _ if is_char_dragging(world, char_window) => info!(
             event = "alignment_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "dragging",
             ?to,
@@ -145,6 +163,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
         }
         None => warn!(
             event = "alignment_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "char_size_unknown",
             ?to,
@@ -154,6 +174,8 @@ pub fn apply_script_alignment(world: &mut World, scope: u32, word: &AlignmentWor
 
     info!(
         event = "alignment_changed",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         from = ?from,
         to = ?to,

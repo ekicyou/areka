@@ -65,7 +65,14 @@ fn build_and_spawn(world: &mut World) {
         h: PLACEHOLDER_SIZE,
     };
 
-    let windows = spawn_ghost_windows(world, &prepared.placements, &prepared.titles);
+    let (seat, _) = areka_placement::seat::GhostSeatIndex::allocate(
+        world,
+        areka_placement::seat::GhostSeatNames {
+            name: prepared.titles.title(0).to_string(),
+            sakura_name: prepared.titles.title(0).to_string(),
+        },
+    );
+    let windows = spawn_ghost_windows(world, seat, &prepared.placements, &prepared.titles);
     let Some(char_window) = windows.char_window(0) else {
         tracing::error!("collision-probe: scope0 char 窓 entity が無い — 中止");
         return;

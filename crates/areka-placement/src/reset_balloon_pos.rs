@@ -16,7 +16,8 @@ use wintf::ecs::WindowPos;
 use super::persist::forget_entries;
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
-use super::spawn::GhostWindows;
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::{seat_state, seat_windows};
 
 /// 初期化のきっかけ（ログの `trigger` 欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,23 +39,29 @@ impl BalloonResetTrigger {
 
 /// すべてのバルーンを各キャラクターの窓に対する標準の位置へ戻し、記憶の鍵を消す。1 つでも戻せたら真。
 ///
-/// 材料（[`DefaultPlacementBasis`]・[`GhostWindows`]）が無ければ
+/// 材料（[`DefaultPlacementBasis`]・席の窓の正本）が無ければ
 /// `warn!(event = "balloon_pos_reset_skipped", reason)` を出して何もしない。標準の位置を解けなかった
 /// スコープは同じ語の `warn!`（scope・reason）で外し、残りを戻す。
-pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) -> bool {
+pub fn reset_balloon_positions(
+    world: &mut World,
+    seat: GhostSeatId,
+    trigger: BalloonResetTrigger,
+) -> bool {
     let skipped = |reason: &str| {
         warn!(
             event = "balloon_pos_reset_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason,
             trigger = trigger.as_str(),
             "バルーン位置初期化の材料が無いので何もしない"
         );
         false
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return skipped("no_default_basis");
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
 
@@ -63,6 +70,8 @@ pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) 
         if !resolved.iter().any(|s| s.running.input.scope == scope) {
             warn!(
                 event = "balloon_pos_reset_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "not_resolved",
                 trigger = trigger.as_str(),
@@ -86,6 +95,8 @@ pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) 
             .and_then(|wp| wp.position);
         info!(
             event = "balloon_pos_reset",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             to_x = to.map(|p| p.x),
             to_y = to.map(|p| p.y),
@@ -98,7 +109,7 @@ pub fn reset_balloon_positions(world: &mut World, trigger: BalloonResetTrigger) 
     let reset = !forget.is_empty();
     if reset {
         // 記憶のずらしの鍵を 1 回で消す（次の起動もキーワードから標準の位置に出る）。
-        forget_entries(world, forget);
+        forget_entries(world, seat, forget);
     }
     reset
 }

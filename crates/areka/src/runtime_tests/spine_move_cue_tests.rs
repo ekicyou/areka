@@ -1,7 +1,8 @@
 use super::{
-    Entity, GhostWindows, Point, Progress, SpineHarness, WindowPos, World, all_shown,
-    give_fake_handles, run_move_drain_with, wait_until_paced,
+    Entity, Point, Progress, SpineHarness, WindowPos, World, all_shown, give_fake_handles,
+    run_move_drain_with, wait_until_paced,
 };
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 // ===========================================================================
 // move cue の決定論 spine e2e（cue→CueSheet→dispatch→broadcast→実 MoveCueSink→
@@ -67,7 +68,7 @@ fn spine_move_cue_drives_window_move_end_to_end() {
     // 未付与の WindowHandle を偽装付与する（move_window_to の反映口 enqueue_window_set_pos の成立条件）。
     let gw = harness
         .world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("spine World には GhostWindows が挿入済み")
         .clone();
     give_fake_handles(&mut harness.world, &gw);
@@ -98,7 +99,7 @@ fn spine_move_cue_drives_window_move_end_to_end() {
         harness.inject_dispatcher_tick(now);
         // 実 frame 相 drain: move channel を try_iter し apply_move_directive で即時反映。
         // 前提: 本 e2e は表示の線を GPU 無しで回すので、窓はどれも最初の面を表示済みとする読み口で流す。
-        run_move_drain_with(&harness.wiring, &all_shown, &mut harness.world);
+        run_move_drain_with(&harness.wiring, &all_shown, areka_placement::seat::GhostSeatId::FIRST, &mut harness.world);
         window_position(&harness.world, target) != baseline
     })
     .unwrap_or_else(|failure| {

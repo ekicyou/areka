@@ -74,6 +74,8 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::window::{ChainPlan, ChainSegment, CrossEdge, ZOrderChainPlan};
 
+use crate::seat::GhostSeatId;
+
 use super::zorder_group_ledger::{GroupElement, GroupWindowKind, ZOrderGroup};
 
 /// 1 スコープが鎖へ差し出す窓（手前から奥の順）。
@@ -189,8 +191,8 @@ fn is_intra_scope_pair(front: &GroupElement, back: &GroupElement) -> bool {
         && back.kind == GroupWindowKind::Char
 }
 
-/// 望む鎖が前回と違っていれば受け口へ置き、印を立てる。
-/// 呼び手は指令消化の相（`areka_runtime::frame::zorder_drain`）と、実窓のテスト。
+/// 席の望む鎖が前回と違っていれば受け口の席の鍵へ置き、印を立てる。ほかの席の鍵には触れない。
+/// 呼び手は指令消化の相（`areka_runtime::frame::zorder_drain`）・席の閉じ（`areka_session::app_exit`）・実窓のテスト。
 ///
 /// # 同じ内容の巡では触れない
 ///
@@ -209,7 +211,7 @@ fn is_intra_scope_pair(front: &GroupElement, back: &GroupElement) -> bool {
 /// 解除で公開するのは「鎖が無い」という**内容**であって、
 /// 受け口の撤去ではない。Resource ごと消すと、適用系は自分が張った繋ぎを外す指示を
 /// 受け取れないまま鎖が残る。
-pub fn publish_chain_plan(world: &mut World, plan: Option<ChainPlan>) {
+pub fn publish_chain_plan(world: &mut World, seat: GhostSeatId, plan: Option<ChainPlan>) {
     if world.get_resource::<ZOrderChainPlan>().is_none() {
         if plan.is_none() {
             // 望む鎖が無く受け口も無い＝既定状態。
@@ -218,18 +220,22 @@ pub fn publish_chain_plan(world: &mut World, plan: Option<ChainPlan>) {
         world.init_resource::<ZOrderChainPlan>();
     }
 
+    let key = seat.chain_key();
     let mut receiver = world.resource_mut::<ZOrderChainPlan>();
-    if receiver.chain == plan {
+    if receiver.chains.get(&key).map(|entry| &entry.plan) == plan.as_ref() {
         // 何も動いていない＝公開も印立ても行わない（空振りの巡を作らない）。
         return;
     }
-    receiver.chain = plan;
-    receiver.dirty = true;
+    receiver.publish(key, plan);
 }
 
 #[cfg(test)]
 #[path = "zorder_chain_compose_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "zorder_chain_compose_seat_tests.rs"]
+mod seat_tests;
 
 /// 書かれた順（逆転・非隣接・補い）の並びから組む鎖が一直線になることのテスト。
 #[cfg(test)]

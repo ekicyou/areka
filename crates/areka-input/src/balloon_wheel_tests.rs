@@ -3,6 +3,7 @@
 //! 手動の位置（自動の先頭行の 1 行上）にいる文字の層を実 GPU の提示で作り（`manual_balloon_runtime`）、
 //! 偽のバルーン窓の子に `PointerState` を載せて系を回す。OS の行数は数える偽で差し替える。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -29,7 +30,15 @@ use areka_runtime::hit_region::HitRegion;
 /// バルーン窓（scope 0）の子を持ち主にし、回転を載せる。
 fn spawn_rotation(world: &mut World, vertical: i16, horizontal: i16) {
     let win = world
-        .spawn((Window::default(), BalloonWindowMarker { scope: 0 }))
+        .spawn((
+            Window::default(),
+            (
+                BalloonWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+        ))
         .id();
     world.spawn((
         ChildOf(win),
@@ -64,7 +73,7 @@ fn rig(
     Rc<RefCell<TextLayerRuntime>>,
 ) {
     let (permit, mut world, runtime) = manual_balloon_runtime("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     spawn_rotation(&mut world, vertical, horizontal);
     (permit, world, runtime)
 }
@@ -138,7 +147,7 @@ fn balloon_wheel_does_not_queue_on_mouse_wheel() {
     }
     let (_permit, mut world, runtime) = rig(120, 0);
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(MouseWiring::with_clock(
+    world.put_first_seat_map(MouseWiring::with_clock(
         tx,
         RegionSource::Mock(mock),
         Box::new(|| 0),
@@ -146,12 +155,12 @@ fn balloon_wheel_does_not_queue_on_mouse_wheel() {
     char_watch(&mut world);
     run(&mut world);
     // 溜めの期限を越えても吐き出すものが無い。
-    world.get_non_send_mut::<MouseWiring>().unwrap().now_ms = Box::new(|| 10_000);
+    world.first_seat_map_mut::<MouseWiring>().unwrap().now_ms = Box::new(|| 10_000);
     char_watch(&mut world);
     assert!(rx.try_iter().next().is_none(), "kanade へ何も送らない");
     assert!(
         world
-            .get_non_send::<MouseWiring>()
+            .first_seat_map::<MouseWiring>()
             .unwrap()
             .wheel
             .is_empty(),
@@ -195,7 +204,7 @@ fn wheel_lines_from_maps_the_page_scroll_value_to_page_and_others_to_lines() {
 fn borrow_failure_is_recorded_once_and_the_tick_is_skipped() {
     let runtime = empty_runtime();
     let mut world = World::new();
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     spawn_rotation(&mut world, 120, 0);
 
     let _held = runtime.borrow_mut();

@@ -4,6 +4,8 @@
 //! 着地した大きさに解き直される。巡は `frame_system` の窓寸の照合・再スナップ・move drain の順で回す
 //! （本番の並びそのものは `frame_move_order_tests.rs` が `frame.rs` の本文で押さえる）。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeMap;
 
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
@@ -49,9 +51,13 @@ fn script_harness() -> FrameHarness {
     let mut harness = steady_harness();
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     // 檻の窓は記憶から戻したずらしで作られる。標準の位置から始め、利用者のずらしを持ち込まない。
-    reset_balloon_positions(&mut harness.world, BalloonResetTrigger::Script);
+    reset_balloon_positions(
+        &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        BalloonResetTrigger::Script,
+    );
     let _reset = harness.drain_writes();
     harness
 }
@@ -94,7 +100,12 @@ fn pass<S: ShownRatioSource>(
     harness.advance_frame();
     harness.run_reconcile(&mut FakeReports::default());
     harness.run_resnap(sizes);
-    run_move_drain_with(wiring, shown, &mut harness.world);
+    run_move_drain_with(
+        wiring,
+        shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 }
 
 fn spawn_sizes() -> PerTargetSizes {
@@ -111,7 +122,12 @@ fn a_directive_drained_once_is_written_to_the_balloon_position() {
     let (tx, wiring) = wiring();
     send_script(&tx);
 
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     assert_eq!(balloon_at(&harness), script_position(&harness));
     assert!(!unsettled(&harness), "着地したスコープに印が残った");
@@ -199,7 +215,7 @@ fn the_first_directive_and_dialogue_land_when_the_size_reconciliation_moves_to_t
 fn the_production_frame_system_writes_a_directive_in_the_pass_it_arrives() {
     let mut harness = script_harness();
     let (tx, wiring) = wiring();
-    harness.world.insert_non_send(wiring);
+    harness.world.put_first_seat_map(wiring);
     send_script(&tx);
 
     frame_system(&mut harness.world);

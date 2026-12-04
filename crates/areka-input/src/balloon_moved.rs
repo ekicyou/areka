@@ -8,9 +8,9 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{Phase, PointerState};
 
+use areka_placement::seat::seat_ghost_name;
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::balloon_hover::BalloonHover;
-use areka_runtime::frame::RuntimeWiring;
 
 use super::{BalloonWiring, apply_hover, hit_choice_row, hover_action};
 
@@ -62,9 +62,7 @@ pub(crate) fn on_balloon_pointer_moved(
     let y = state.client_point.y as f32;
 
     // RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
+    let Some(runtime) = crate::window_runtime_wiring(world, entity).map(|w| Rc::clone(w.runtime()))
     else {
         tracing::debug!(
             event = "choice_moved_no_runtime",
@@ -80,20 +78,16 @@ pub(crate) fn on_balloon_pointer_moved(
     // スナップショットより前で行い、その縮退に巻き込まれない）。解除は窓外離脱
     // （`clear_balloon_hover_on_leave`）と非表示遷移時の掃除（`BalloonHover::clear_balloon_hover`）。
     // 読み口 `is_balloon_hovered` はバルーン可視性の相が毎フレーム読む（抑止条件の観測）。
-    // BalloonWiring 不在は結線漏れ＝構成異常 error!＋no-op。
-    let Some(last_injected) = world
-        .get_non_send::<BalloonWiring>()
-        .map(|bw| bw.hover(scope))
+    // 窓の席の BalloonWiring が引けなければ seat_wiring が記録して no-op。
+    let Some((seat, last_injected)) =
+        crate::seat_route::seat_wiring::<BalloonWiring>(world, entity)
+            .map(|(seat, _, bw)| (seat, bw.hover(scope)))
     else {
-        tracing::error!(
-            event = "balloon_wiring_missing",
-            scope,
-            "BalloonWiring 不在（結線漏れ）: hover 追従を no-op 縮退"
-        );
         return false;
     };
-    // 滞在の集合は `BalloonWiring` と同じ時に置かれる runtime の型（不在は可視性の相が error! を 1 回出す）。
-    if let Some(mut balloon_hover) = world.get_non_send_mut::<BalloonHover>() {
+    // 滞在の集合は `BalloonWiring` と同じ時に席の表へ置かれる runtime の型（不在は可視性の相が error! を 1 回出す）。
+    if let Some(balloon_hover) = areka_placement::seat::in_seat_map_mut::<BalloonHover>(world, seat)
+    {
         balloon_hover.set_balloon_hover(scope);
     }
 
@@ -111,6 +105,8 @@ pub(crate) fn on_balloon_pointer_moved(
         Err(_) => {
             tracing::error!(
                 event = "balloon_runtime_borrow_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime try_borrow 失敗（不変・スナップショット）: no-op 縮退"
             );
@@ -119,8 +115,7 @@ pub(crate) fn on_balloon_pointer_moved(
     };
 
     if let Some(value) = apply_hover(&runtime, &PlaceKey::balloon(&actor), scope, action) {
-        world
-            .get_non_send_mut::<BalloonWiring>()
+        areka_placement::seat::in_seat_map_mut::<BalloonWiring>(world, seat)
             .expect("BalloonWiring は直上で存在確認済み")
             .set_hover(scope, value);
     }

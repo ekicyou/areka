@@ -3,6 +3,8 @@
 //! 受け口（`MoveCueSink`）へ台本と同じ cue を配り、同じ線を `run_move_drain_phase` で取り出す。
 //! 1 本の線なので、同じ台本の `\![set,sticky-window,0,1]` の後の `\![move]` は届いた順に当たる。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use bevy_ecs::world::World;
 use dola::cue::test_support::carrier_cue as carrier;
 use dola::cue::{CueSink, TalkCue};
@@ -14,7 +16,7 @@ use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use areka_placement::follow::{BalloonFollow, MonitorSnapshot, OffsetBase};
 use areka_placement::prepare_ghost_windows_with_work_area;
 use areka_placement::resolver::PointPx;
-use areka_placement::spawn::{BalloonKeywordBase, spawn_ghost_windows};
+use areka_placement::spawn::BalloonKeywordBase;
 use areka_placement::sticky_group_ledger::{StickyGroupLedger, seed_sticky_descript};
 use areka_placement::test_support::{WA, give_fake_handles, with_com_initialized};
 
@@ -46,7 +48,7 @@ fn diff(after: Point, before: Point) -> Point {
 fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
     for sticky_first in [true, false] {
         let (mut world, gw) = resnap_world();
-        seed_sticky_descript(&mut world, None);
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
         let target = gw.char_window(1).unwrap();
         let partner = gw.char_window(0).unwrap();
         let (t0, p0) = (
@@ -64,7 +66,7 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
         }
 
         // 前提: 窓はどれも最初の面を表示済み（位置の指令を預からない）。
-        run_move_drain_with(&wiring, &all_shown, &mut world);
+        run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut world);
 
         let moved = diff(pos_of(&world, target).unwrap(), t0);
         let followed = diff(pos_of(&world, partner).unwrap(), p0);
@@ -79,7 +81,10 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
             );
         }
         assert_eq!(
-            world.resource::<StickyGroupLedger>().partners_of(1),
+            world
+                .first_seat_state::<StickyGroupLedger>()
+                .unwrap()
+                .partners_of(1),
             vec![0],
             "組が帳簿に入っていない"
         );
@@ -93,16 +98,21 @@ fn set_sticky_then_move_applies_in_arrival_order_and_partner_follows() {
 #[test]
 fn reset_sticky_and_alignment_reach_their_procedures() {
     let (mut world, _gw) = resnap_world();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     let (mut sink, wiring) = sink_and_wiring();
     sink.emit(carrier("0", "set", &["sticky-window", "0", "1"]));
     sink.emit(carrier("0", "reset", &["sticky-window"]));
     sink.emit(carrier("1", "set", &["alignmenttodesktop", "top"]));
 
-    let ((), events) = log_capture_kit::capture(|| run_move_drain_phase(&wiring, &mut world));
+    let ((), events) =
+        log_capture_kit::capture(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
 
     assert!(
-        world.resource::<StickyGroupLedger>().groups().is_empty(),
+        world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .groups()
+            .is_empty(),
         "台本の組が解けていない"
     );
     let alignment: Vec<_> = events
@@ -135,7 +145,11 @@ fn execute_resetballoonpos_returns_the_balloon() {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WA],
         });
-        let gw = spawn_ghost_windows(&mut world, &prepared.placements, &prepared.titles);
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
+            &mut world,
+            &prepared.placements,
+            &prepared.titles,
+        );
         give_fake_handles(&mut world, &gw);
         world.flush();
         for scope in gw.scopes() {
@@ -143,7 +157,7 @@ fn execute_resetballoonpos_returns_the_balloon() {
                 world.entity_mut(e.unwrap()).insert(DPI::from_dpi(96, 96));
             }
         }
-        world.insert_resource(prepared.default_basis.clone());
+        world.put_first_seat_state(prepared.default_basis.clone());
         // ドラッグの後と同じ形に、スコープ 0 のバルーンをずらす。
         let (c, b) = (gw.char_window(0).unwrap(), gw.balloon_window(0).unwrap());
         let dragged = PointPx { x: 777, y: -333 };
@@ -163,7 +177,7 @@ fn execute_resetballoonpos_returns_the_balloon() {
 
         let (mut sink, wiring) = sink_and_wiring();
         sink.emit(carrier("0", "execute", &["resetballoonpos"]));
-        run_move_drain_phase(&wiring, &mut world);
+        run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world);
 
         assert_eq!(
             pos_of(&world, b),

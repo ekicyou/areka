@@ -306,8 +306,8 @@ fn duration_unparsable_is_zero_and_positive_is_recorded() {
     }
 }
 
-/// 基準の語（大小を問わない）と数のスコープ。他の語（他のゴーストの名前）はスコープ 0
-/// へ置き換えて記録する。
+/// 基準の語（大小を問わない）と数のスコープ。他の語は他のゴーストの基準（本体側名・ID）として
+/// 読み、読みの段では置き換えも記録もしない。
 #[test]
 fn base_vocabulary_and_other_ghost_name() {
     for (word, expected) in [
@@ -326,17 +326,27 @@ fn base_vocabulary_and_other_ghost_name() {
             assert_eq!(p.notes, vec![], "基準 {word}");
         }
     }
-    for p in [
-        parse(0, &["", "", "", "さくら"]),
-        parse(0, &["--base=さくら"]),
+    for (word, sakura_name, scope) in [
+        ("さくら", "さくら", 0),
+        ("さくら/1", "さくら", 1),
+        ("a/b/2", "a/b", 2),
+        ("a/x", "a/x", 0),
+        ("a/", "a/", 0),
     ] {
-        assert_eq!(p.directive.base, MoveBase::Scope(0));
-        assert_eq!(
-            p.notes,
-            vec![MoveNote::OtherGhostBase {
-                name: "さくら".to_string()
-            }]
-        );
+        for p in [
+            parse(0, &["", "", "", word]),
+            parse(0, &[&format!("--base={word}")]),
+        ] {
+            assert_eq!(
+                p.directive.base,
+                MoveBase::OtherGhost {
+                    sakura_name: sakura_name.to_string(),
+                    scope
+                },
+                "基準 {word}"
+            );
+            assert_eq!(p.notes, vec![], "基準 {word}");
+        }
     }
 }
 

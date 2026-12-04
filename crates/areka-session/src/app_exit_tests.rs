@@ -1,14 +1,26 @@
 //! `app_exit` の決定論テスト。
 
 use super::*;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest;
+use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 /// 全窓破棄の標的は `With<GhostWindowMarker>`: ゴースト窓だけを despawn し、
 /// 無印の窓（`Window` だけを持つ entity）と無関係 entity は残す。
 #[test]
 fn despawn_app_windows_hits_ghost_windows_only() {
     let mut world = World::new();
-    let ghost = world.spawn(GhostWindowMarker).id();
-    let ghost2 = world.spawn(GhostWindowMarker).id();
+    let ghost = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
+    let ghost2 = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
     let plain_window = world.spawn(wintf::ecs::Window::default()).id();
     let other = world.spawn_empty().id();
 
@@ -83,16 +95,33 @@ fn despawn_app_windows_skips_cascade_despawned_target_without_warning() {
     /// 戻り値は `(world, root, mid, leaf, later)`。
     fn probe() -> (World, Entity, Entity, Entity, Entity) {
         let mut world = World::new();
-        let root = world.spawn(GhostWindowMarker).id();
-        let mid = world.spawn(GhostWindowMarker).id();
-        let leaf = world.spawn(GhostWindowMarker).id();
+        let root = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
+        let mid = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
+        let leaf = world
+            .spawn(GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            })
+            .id();
         world.entity_mut(root).add_children(&[mid]);
         world.entity_mut(mid).add_children(&[leaf]);
         // `later` は連鎖 3 体より後に生まれる archetype（キャラ窓の印を併せ持つゴースト窓）に置き、
         // 処理順で `mid` より後になるようにする（素の `GhostWindowMarker` だと最初の archetype
         // に入り先頭で処理され、「打ち切りは後続を止めない」の主張が空虚になる）。
         let later = world
-            .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+            .spawn((
+                GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+                CharWindowMarker { scope: 0 },
+            ))
             .id();
         (world, root, mid, leaf, later)
     }
@@ -197,10 +226,15 @@ fn ghost_os_close_sends_close_request_with_the_window_scope() {
 
     let (tx, rx) = mpsc::channel::<KanadeMsg>();
     let mut world = World::new();
-    world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_hit)));
+    world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_hit)));
     world.insert_non_send(AppExit::new());
     let window = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 1 },
+        ))
         .id();
 
     on_ghost_os_close(&mut world, window);
@@ -227,7 +261,12 @@ fn ghost_os_close_sends_close_request_with_the_window_scope() {
     let mut bare = World::new();
     bare.insert_non_send(AppExit::new());
     let window = bare
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 1 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 1 },
+        ))
         .id();
     on_ghost_os_close(&mut bare, window);
     assert!(bare.get_entity(window).is_err(), "未結線では窓を閉じる");
@@ -376,11 +415,15 @@ fn close_windows_for_restart_closes_all_windows_without_requesting_exit() {
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     for _ in 0..3 {
-        world.spawn(GhostWindowMarker);
+        world.spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        });
     }
     let other = world.spawn_empty().id();
 
-    let (closed, events) = capture(|| close_windows_for_restart(&mut world).closed());
+    let (closed, events) = capture(|| {
+        close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST).closed()
+    });
 
     let windows_left = world
         .query_filtered::<Entity, With<GhostWindowMarker>>()
@@ -406,7 +449,7 @@ fn close_windows_for_restart_closes_all_windows_without_requesting_exit() {
 }
 
 /// スコープ 0 の配置（キャラ窓とバルーン窓を 1 枚ずつ生やす値）。
-fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
+pub(super) fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
     use areka_placement::follow::OffsetBase;
     use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 
@@ -433,21 +476,21 @@ fn scope0_placement() -> areka_placement::resolver::ScopePlacement {
 #[test]
 fn close_windows_for_restart_removes_ghost_windows_resource() {
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
     assert!(
-        world.contains_resource::<GhostWindows>(),
+        world.has_first_seat_windows(),
         "前提: 閉じる前は窓の束が在る"
     );
 
-    let closed = close_windows_for_restart(&mut world).closed();
+    let closed =
+        close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST).closed();
 
     let windows_left = world
         .query_filtered::<Entity, With<GhostWindowMarker>>()
@@ -457,7 +500,7 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
         (
             closed,
             windows_left,
-            world.contains_resource::<GhostWindows>(),
+            world.has_first_seat_windows(),
             world.non_send::<AppExit>().is_requested(),
         ),
         (2, 0, false, false),
@@ -471,35 +514,35 @@ fn close_windows_for_restart_removes_ghost_windows_resource() {
 fn close_windows_for_restart_removes_sticky_ledger_and_drag_session() {
     use areka_placement::follow::{CharDragSession, begin_char_drag};
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::spawn_ghost_windows;
+
     use areka_placement::sticky_group_ledger::{StickyGroupLedger, seed_sticky_descript};
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    let windows = spawn_ghost_windows(
+    let windows = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
         &[scope0_placement()],
         &GhostTitles::from_scope_titles([(0, "scope-0".to_string())]),
     );
-    seed_sticky_descript(&mut world, Some("0,1"));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
     begin_char_drag(
         &mut world,
         windows.char_window(0).expect("scope 0 のキャラ窓"),
     );
     assert_eq!(
         (
-            world.contains_resource::<StickyGroupLedger>(),
+            world.first_seat_state::<StickyGroupLedger>().is_some(),
             world.contains_resource::<CharDragSession>(),
         ),
         (true, true),
         "前提: 閉じる前は帳簿と控えが在る"
     );
 
-    let _closed = close_windows_for_restart(&mut world);
+    let _closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(
         (
-            world.contains_resource::<StickyGroupLedger>(),
+            world.first_seat_state::<StickyGroupLedger>().is_some(),
             world.contains_resource::<CharDragSession>(),
         ),
         (false, false),
@@ -517,17 +560,18 @@ fn close_windows_for_restart_removes_the_balloon_lock_ledger() {
 
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
-    seed_balloon_lock(&mut world, &[0].into());
-    apply_script_balloon_lock(&mut world, 1, true);
+    areka_placement::test_support::ensure_first_seat(&mut world);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &[0].into());
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     assert!(
-        world.contains_resource::<BalloonLockLedger>(),
+        world.first_seat_state::<BalloonLockLedger>().is_some(),
         "前提: 閉じる前は帳簿が在る"
     );
 
-    let _closed = close_windows_for_restart(&mut world);
+    let _closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert!(
-        !world.contains_resource::<BalloonLockLedger>(),
+        world.first_seat_state::<BalloonLockLedger>().is_none(),
         "起こし直しの後も帳簿が残っている"
     );
 }
@@ -544,7 +588,14 @@ fn attach_os_close_request_puts_both_receivers_on_ghost_windows() {
     let handle = || WindowHandle {
         hwnd: HWND(0x5e55 as *mut _),
     };
-    let ghost = world.spawn((GhostWindowMarker, handle())).id();
+    let ghost = world
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            handle(),
+        ))
+        .id();
     let plain = world.spawn(handle()).id();
     world
         .run_system_once(attach_os_close_request)

@@ -6,6 +6,7 @@
 use super::chain_finalize_persist_test_support::MinimalGhost;
 use super::test_support::{PerTargetSizes, pos_of, size_of};
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::frame::persist_test_support::{
     PREP_SIZES, PersistStore, SHOWN_SIZES, persist_world, prep_placements, shown_sizes,
     spawn_shown, work_area_snapshot,
@@ -56,7 +57,11 @@ fn support_wired_world_delivers_positions_to_store() {
         );
     }
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     let saved = store.load();
     for scope in [0, 1] {
         for axis in [Axis::X, Axis::Y] {
@@ -146,7 +151,7 @@ fn seed_sentinels(world: &World, scopes: &[u32]) {
                 .map(|axis| (PersistKey::WindowPos { scope, axis }, SENTINEL.to_string()))
         })
         .collect();
-    persist_entries(world, entries);
+    persist_entries(world, areka_placement::seat::GhostSeatId::FIRST, entries);
 }
 
 /// 記憶なしの 2 スコープで並べ直しを回すと、両方の位置が書かれ、相方の値は
@@ -159,7 +164,11 @@ fn finalize_writes_both_scopes_with_partner_after_rearrangement() {
     let char1 = gw.char_window(1).unwrap();
     let before = pos_of(&world, char1).expect("相方の位置");
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     let body = pos_of(&world, gw.char_window(0).unwrap()).expect("本体の位置");
     let partner = pos_of(&world, char1).expect("相方の位置");
@@ -180,7 +189,11 @@ fn finalize_writes_only_once_per_window_set() {
     let store = PersistStore::fake();
     let shown = shown_sizes();
     let (mut world, _gw, _ghost) = booted(&store, &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     seed_sentinels(&world, &[0, 1]);
     let before = store.load();
     assert_eq!(
@@ -189,7 +202,11 @@ fn finalize_writes_only_once_per_window_set() {
         "前提: 記憶に目印が入っている"
     );
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert_eq!(store.load(), before, "2 度目は記憶を変えない");
     let _residue = drain_window_pos_commands();
@@ -205,18 +222,34 @@ fn nothing_is_written_until_partner_is_shown() {
 
     // 毎フレームの処理と同じく、置き直し → 並べ直しの順で回す。
     for _ in 0..30 {
-        resnap_with(&partner_hidden, &mut world);
-        finalize_chain_once_with(&partner_hidden, &mut world);
+        resnap_with(
+            &partner_hidden,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
+        finalize_chain_once_with(
+            &partner_hidden,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
     }
     assert!(
-        !world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "前提: 並べ終えていない"
     );
     assert!(store.load().is_empty(), "並べ終える前は何も書かない");
 
     let shown = shown_sizes();
-    resnap_with(&shown, &mut world);
-    finalize_chain_once_with(&shown, &mut world);
+    resnap_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_both_written(&store.load(), &world, &gw);
     let _residue = drain_window_pos_commands();
 }
@@ -244,7 +277,11 @@ fn partner_moved_by_shiori_before_finalize_is_not_written() {
     );
     let moved = pos_of(&world, char1);
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert_eq!(
         pos_of(&world, char1),
@@ -284,6 +321,7 @@ fn partner_moved_only_vertically_by_shiori_before_finalize_is_not_written() {
     assert!(
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(1, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -295,7 +333,11 @@ fn partner_moved_only_vertically_by_shiori_before_finalize_is_not_written() {
         "前提: 縦にだけ動く"
     );
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     let partner = pos_of(&world, char1).expect("相方の位置");
     assert_eq!(
@@ -335,6 +377,7 @@ fn partner_placed_exactly_on_default_by_shiori_before_finalize_is_not_written() 
     assert!(
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(1, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -342,7 +385,11 @@ fn partner_placed_exactly_on_default_by_shiori_before_finalize_is_not_written() 
     );
     assert_eq!(pos_of(&world, char1), Some(start), "前提: 既定の位置のまま");
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     let saved = store.load();
     assert_eq!(
@@ -367,7 +414,11 @@ fn restart_writes_once_more_to_the_new_store_only() {
     let first = PersistStore::fake();
     let shown = shown_sizes();
     let (mut world, _gw, ghost) = booted(&first, &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     seed_sentinels(&world, &[0, 1]);
     let first_before = first.load();
     assert_eq!(
@@ -376,11 +427,15 @@ fn restart_writes_once_more_to_the_new_store_only() {
         "前提: 前の保存先に目印が入っている"
     );
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let second = PersistStore::fake();
     second.wire(&mut world);
     let gw2 = spawn_shown(&mut world, &unremembered_placements(&ghost), &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert_eq!(first.load(), first_before, "前の保存先は変わらない");
     assert_both_written(&second.load(), &world, &gw2);
@@ -403,15 +458,23 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
         scope: 0,
         axis: Axis::X,
     };
-    persist_entries(&world, vec![(offset_key, "12".to_string())]);
+    persist_entries(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        vec![(offset_key, "12".to_string())],
+    );
     let before = store.load();
     assert_eq!(before.len(), 1, "前提: 記憶に中身がある: {before:?}");
 
     store.fail_next_commit();
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "書き込みが失敗しても印は置かれる"
     );
     assert_eq!(store.load(), before, "失敗した書き込みは記憶を変えない");
@@ -419,8 +482,8 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
     // 次のフレーム: 本体の絵の大きさが変わる → 置き直しが窓へ届き、並べ直しは走らない。
     let grown = (SHOWN_SIZES[0].0 + 14, SHOWN_SIZES[0].1);
     let next = PerTargetSizes::new([(0, Some(grown)), (1, Some(SHOWN_SIZES[1]))]);
-    resnap_with(&next, &mut world);
-    finalize_chain_once_with(&next, &mut world);
+    resnap_with(&next, areka_placement::seat::GhostSeatId::FIRST, &mut world);
+    finalize_chain_once_with(&next, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(
         size_of(&world, gw.char_window(0).unwrap()),
         Some(SizeI::new(grown.0 as i32, grown.1 as i32)),
@@ -429,9 +492,13 @@ fn failed_write_keeps_marker_and_next_frame_continues() {
     assert_eq!(store.load(), before, "印のあとのフレームは書かない");
 
     // 窓を作り直して並べ終えると、書き込みが届く（書き手は止まっていない）。
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let gw2 = spawn_shown(&mut world, &unremembered_placements(&ghost), &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     let saved = store.load();
     assert_both_written(&saved, &world, &gw2);
     assert_eq!(

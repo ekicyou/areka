@@ -4,6 +4,7 @@
 //! `zorder_chain_apply_tests.rs` と同じく単一スレッドの実行器を明示する——記録の捕捉も
 //! 台本もスレッドローカルであり、多スレッドの実行器では検査が空虚に緑になる。
 
+use crate::ecs::window::{ZOrderChainKey, one_chain_plan};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use windows::Win32::Foundation::HWND;
@@ -44,7 +45,7 @@ fn run_once(world: &mut World, script: Script) -> (String, Script) {
 }
 
 fn publish(world: &mut World, chain: Option<ChainPlan>) {
-    world.insert_resource(ZOrderChainPlan { chain, dirty: true });
+    world.insert_resource(one_chain_plan(chain, true));
 }
 
 fn chain(members: Vec<Entity>, cross_edges: Vec<CrossEdge>) -> Option<ChainPlan> {
@@ -95,6 +96,7 @@ fn pair_to_inversion_releases_between_detach_and_attach() {
     let (b0, s0) = linked_pair(&mut world, 10, 11);
     let (b1, s1) = linked_pair(&mut world, 20, 21);
     world.entity_mut(s0).insert(CrossOwnerLink {
+        key: ZOrderChainKey(0),
         owner: b1,
         owned_hwnd: h(11),
         owner_hwnd: h(20),
@@ -373,6 +375,7 @@ fn reset_to_none_nudges_each_restored_pair() {
         [(s0, b1, 11, 20), (s1, s0, 21, 11), (b0, s1, 10, 21)]
     {
         world.entity_mut(owned).insert(CrossOwnerLink {
+            key: ZOrderChainKey(0),
             owner,
             owned_hwnd: h(owned_hwnd),
             owner_hwnd: h(owner_hwnd),
@@ -422,6 +425,7 @@ fn inversion_back_to_base(fail_restore: bool) -> (String, Script) {
     let (b1, s1) = linked_pair(&mut world, 20, 21);
     for (owned, owner, owned_hwnd, owner_hwnd) in [(s0, b0, 11, 10), (b0, b1, 10, 20)] {
         world.entity_mut(owned).insert(CrossOwnerLink {
+            key: ZOrderChainKey(0),
             owner,
             owned_hwnd: h(owned_hwnd),
             owner_hwnd: h(owner_hwnd),
@@ -524,6 +528,7 @@ fn reset_after_inversion(stuck: bool) -> (String, Script, World, [Entity; 2]) {
         .entity_mut(b1)
         .insert((handle(20), KeepDirectlyAbove { peer: s1 }, PairReleased));
     world.entity_mut(s0).insert(CrossOwnerLink {
+        key: ZOrderChainKey(0),
         owner: b0,
         owned_hwnd: h(11),
         owner_hwnd: h(10),
@@ -589,6 +594,7 @@ fn relink_chain(diverged: bool) -> (String, Script) {
     let mut world = World::new();
     let [a, b, c, d] = [1, 2, 3, 4].map(|v| world.spawn(handle(v)).id());
     world.entity_mut(a).insert(CrossOwnerLink {
+        key: ZOrderChainKey(0),
         owner: c,
         owned_hwnd: h(1),
         owner_hwnd: h(3),
@@ -653,6 +659,7 @@ fn a_failed_departing_detach_alone_checks_the_attach() {
     world.spawn((
         handle(5),
         CrossOwnerLink {
+            key: ZOrderChainKey(0),
             owner: gone,
             owned_hwnd: h(5),
             owner_hwnd: h(6),

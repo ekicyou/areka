@@ -73,7 +73,7 @@ use bevy_ecs::system::NonSendMarker;
 use windows::Win32::Foundation::HWND;
 
 use super::transition_diag::{ORIGIN_ZORDER_PAIR, WriteTag};
-use super::zorder_chain::pair_released_by_chain;
+use super::zorder_chain::pair_released_by_any_chain;
 use super::zorder_pair::{
     InsertSpec, PairFixDecision, PairObservation, PairTrigger, PeerLoss, SkipReason,
     decide_pair_fix, log_orphan_request_dropped, log_owner_detach_failed, log_owner_detached,
@@ -323,7 +323,7 @@ fn detach_owner_links_for_lost_peers(
 ///
 /// # 鎖が外させる組の要求
 ///
-/// 同じフレームに公開済みの望む鎖を直に読み、`pair_released_by_chain` が真の組に付いた
+/// 同じフレームに公開済みの望む鎖を直に読み、`pair_released_by_any_chain` が真の組に付いた
 /// 要求は、未適用でも検証待ちでも判断・照合をせずに `ReleasedByChain` を記録して落とす
 /// （直上へ直す指令を 1 本も積まない）。沈降の観測にも同じ鎖を渡す。
 ///
@@ -380,7 +380,7 @@ pub fn apply_zorder_pair_maintenance(
 
     // ストラテジ未挿入は結線前の状態。既定（案 A）で動く。
     let strategy = strategy.map(|s| *s).unwrap_or_default();
-    let chain = chain.as_deref().and_then(|plan| plan.chain.as_ref());
+    let chain = chain.as_deref();
 
     // 破棄の後始末を先に済ませる——相手が消えた窓の owner は、この巡のうちに外れていないと
     // 登録の取り崩し（`DestroyWindow`）に間に合わない。
@@ -404,7 +404,7 @@ pub fn apply_zorder_pair_maintenance(
 
     for (entity, declaration, mut request, issued) in requests.iter_mut() {
         let peer = declaration.peer;
-        if pair_released_by_chain(chain, entity, peer) {
+        if chain.is_some_and(|plan| pair_released_by_any_chain(plan, entity, peer)) {
             // 鎖が結び目を外している組。直上へ直せば書かれた並びを崩す。
             record_decision(
                 entity,

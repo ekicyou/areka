@@ -6,6 +6,7 @@
 //!
 //! 期待値（項目名・識別子・有効／無効）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -45,25 +46,30 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     let (mouse_tx, mouse_rx) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_non_send(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
+    areka_placement::test_support::ensure_first_seat(&mut world);
+    world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     // 説明書のファイルは置かない（「説明書」は無効で出る）。
     let dir = TempPath::new("menu-wired-flow");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
-    // 本番と同じ順: 結線の時点で窓はまだ無く、窓を作った直後に解放ハンドラを付ける。
-    crate::menu::wire_menu_with(
+    areka_session::readme::bind_pending_readme(
         &mut world,
-        MenuWiring::with_to_screen(menu_tx, shifted_to_screen),
+        areka_placement::seat::GhostSeatId::FIRST,
     );
+    // 本番と同じ順: 結線の時点で窓はまだ無く、窓を作った直後に解放ハンドラを付ける。
+    crate::menu::wire_first_seat_menu(&mut world, menu_tx, shifted_to_screen);
     let kero = world
         .spawn((
             CharWindowMarker { scope: 1 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
             WindowHandle {
                 hwnd: HWND(0x1234 as *mut _),
             },
         ))
         .id();
-    crate::menu::attach_release_handlers(&mut world);
+    crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(
         world.get::<OnPointerReleased>(kero).is_some(),
         "窓を作った後の装着で付く"
@@ -132,6 +138,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     action(
         &mut world,
         &MenuContext {
+            seat: ready.request.seat,
             scope: ready.request.scope,
         },
     );
@@ -162,20 +169,24 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
     let (mouse_tx, _mouse_rx) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_non_send(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-emily-shaped");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
-    crate::menu::wire_menu_with(
+    areka_session::readme::bind_pending_readme(
         &mut world,
-        MenuWiring::with_to_screen(menu_tx, shifted_to_screen),
+        areka_placement::seat::GhostSeatId::FIRST,
     );
+    crate::menu::wire_first_seat_menu(&mut world, menu_tx, shifted_to_screen);
     let windows: Vec<Entity> = areka_placement::test_support::emily_shaped_scopes()
         .into_iter()
         .map(|scope| {
             world
                 .spawn((
                     CharWindowMarker { scope },
+                    areka_placement::spawn::GhostWindowMarker {
+                        seat: areka_placement::seat::GhostSeatId::FIRST,
+                    },
                     WindowHandle {
                         hwnd: HWND((0x1000 + scope) as *mut _),
                     },
@@ -183,7 +194,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
                 .id()
         })
         .collect();
-    crate::menu::attach_release_handlers(&mut world);
+    crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let mut built = Vec::new();
     for e in windows {

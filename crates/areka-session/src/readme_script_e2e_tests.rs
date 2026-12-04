@@ -5,11 +5,12 @@
 //! 待ってから文脈（ゴーストの枠と開く口）を据え、本番の取り出しを 1 回呼び、送信端を落として
 //! 開く処理（`serve`）をテストのスレッドで回す。偽物は SHIORI と OS の 2 つの端だけである。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::standard_script;
 use crate::readme::os_port::{OsCall, Verb};
 use crate::readme::{FakeOs, Opener, drain_readme_requests, serve};
@@ -45,12 +46,16 @@ fn run(remove_readme: bool) -> Run {
     let inputs = emo2_inputs(&sample, backend);
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
 
     // 配送は 1 つの cue を全部の受け口へ配ってから次へ進むので、`Leave` の時点で要求は受信端に在る。
     signals_until_leave(&world, &runtime);
 
     // 本番では `ghost_session` と `register_readme_drain` が据える文脈（段ではない）。
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, root.clone()))));
+    seat_for_test(&mut world, GhostSession::for_test(None, root.clone()));
     let (tx, rx) = mpsc::channel();
     world.insert_resource(Opener::from_sender(tx));
     let ((), drain_lines) = capture_lines(LineFormat::LevelFields, || {

@@ -15,7 +15,9 @@ use tracing::{info, warn};
 use wintf::ecs::WindowHandle;
 use wintf::ecs::drag::{DragConfig, WindowDragContextResource};
 
-use super::spawn::BalloonWindowMarker;
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::{put_seat_state, seat_state, seat_state_or_default};
+use super::spawn::{BalloonWindowMarker, GhostWindowMarker};
 
 // 外へはテストのビルド（`test-support`）でだけ開く。crate の中は記録に使う（道と名前は同じ）。
 // 本番は型の名前を書かない（`hold_reason` の戻りで読むだけ）ので、型は crate のテストにだけ開く。
@@ -47,67 +49,95 @@ mod test_open {
 }
 
 /// スコープごとの動かせない指定の帳簿。
-#[derive(Resource, Debug, Default)]
+#[derive(Component, Debug, Default)]
 pub struct BalloonLockLedger {
     descript: BTreeSet<u32>,
     script: BTreeSet<u32>,
 }
 
-/// 起動（窓を作る閉包・`seed_sticky_descript` の直後）: 帳簿を新しく据え、書き手を呼ぶ。
+/// 起動（窓を作る閉包・`seed_sticky_descript` の直後）: 席の帳簿を新しく据え、書き手を呼ぶ。
 /// 窓に受け手は付けない（バルーンの窓の受け手は今の `OnDrag`・`OnDragEnd` のまま）。
-pub fn seed_balloon_lock(world: &mut World, descript: &BTreeSet<u32>) {
-    world.insert_resource(BalloonLockLedger {
-        descript: descript.clone(),
-        script: BTreeSet::new(),
-    });
+pub fn seed_balloon_lock(world: &mut World, seat: GhostSeatId, descript: &BTreeSet<u32>) {
+    put_seat_state(
+        world,
+        seat,
+        BalloonLockLedger {
+            descript: descript.clone(),
+            script: BTreeSet::new(),
+        },
+    );
     sync_balloon_drag_writer(world);
 }
 
-/// シェルの切り替えの後始末: descript の段だけを取り替え、台本の lock は保ち、書き手を呼ぶ。
-pub fn replace_balloon_lock_descript(world: &mut World, descript: &BTreeSet<u32>) {
-    if !world.contains_resource::<BalloonLockLedger>() {
+/// 席の帳簿。無ければ記録して空の帳簿を据える（席の entity が無ければ `None`）。
+fn ledger_or_seed<'w>(
+    world: &'w mut World,
+    seat: GhostSeatId,
+    scope: Option<u32>,
+    directive: &'static str,
+) -> Option<Mut<'w, BalloonLockLedger>> {
+    if seat_state::<BalloonLockLedger>(world, seat).is_none() {
         warn!(
             event = "balloon_lock_ledger_missing",
-            directive = "descript_replace"
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            directive
         );
-        world.init_resource::<BalloonLockLedger>();
     }
-    world.resource_mut::<BalloonLockLedger>().descript = descript.clone();
+    seat_state_or_default::<BalloonLockLedger>(world, seat)
+}
+
+/// シェルの切り替えの後始末: 席の descript の段だけを取り替え、台本の lock は保ち、書き手を呼ぶ。
+pub fn replace_balloon_lock_descript(
+    world: &mut World,
+    seat: GhostSeatId,
+    descript: &BTreeSet<u32>,
+) {
+    if let Some(mut ledger) = ledger_or_seed(world, seat, None, "descript_replace") {
+        ledger.descript = descript.clone();
+    }
     sync_balloon_drag_writer(world);
 }
 
-/// 台本の lock（`locked: true`）・unlock（`false`）を `scope` にだけ当て、記録し、書き手を呼ぶ。
+/// 台本の lock（`locked: true`）・unlock（`false`）を席の `scope` にだけ当て、記録し、書き手を呼ぶ。
 /// 帳簿が無ければ空の帳簿を据えてから当てる。
-pub fn apply_script_balloon_lock(world: &mut World, scope: u32, locked: bool) {
-    if !world.contains_resource::<BalloonLockLedger>() {
-        warn!(event = "balloon_lock_ledger_missing", scope);
-        world.init_resource::<BalloonLockLedger>();
-    }
-    let mut ledger = world.resource_mut::<BalloonLockLedger>();
+pub fn apply_script_balloon_lock(world: &mut World, seat: GhostSeatId, scope: u32, locked: bool) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
+    let Some(mut ledger) = ledger_or_seed(world, seat, Some(scope), "script") else {
+        return;
+    };
     if locked {
         ledger.script.insert(scope);
-        info!(event = "balloon_move_locked", scope);
+        info!(event = "balloon_move_locked", seat = %seat, ghost, scope);
     } else {
         let was_locked = ledger.script.remove(&scope);
-        info!(event = "balloon_move_unlocked", scope, was_locked);
+        info!(event = "balloon_move_unlocked", seat = %seat, ghost, scope, was_locked);
         if ledger.descript.contains(&scope) {
-            info!(event = "balloon_move_unlock_held", scope);
+            info!(event = "balloon_move_unlock_held", seat = %seat, ghost, scope);
         }
     }
     sync_balloon_drag_writer(world);
 }
 
-/// すべてのバルーンの窓の `DragConfig.move_window` を帳簿から付け直す（書き手は 1 か所）。
+/// すべてのバルーンの窓の `DragConfig.move_window` を窓の席の帳簿から付け直す（書き手は 1 か所）。
 /// 帳簿が無ければ全部動かせる。
 pub(crate) fn sync_balloon_drag_writer(world: &mut World) {
-    let held: BTreeSet<u32> = world
-        .get_resource::<BalloonLockLedger>()
-        .map(|l| l.descript.union(&l.script).copied().collect())
-        .unwrap_or_default();
-    let mut query = world.query::<(&BalloonWindowMarker, &mut DragConfig)>();
-    for (marker, mut drag) in query.iter_mut(world) {
-        let locked = u32::try_from(marker.scope).is_ok_and(|s| held.contains(&s));
-        drag.move_window = !locked;
+    let mut query = world.query::<(Entity, Option<&GhostWindowMarker>, &BalloonWindowMarker)>();
+    let writes: Vec<(Entity, bool)> = query
+        .iter(world)
+        .map(|(window, seat, marker)| {
+            let locked = seat
+                .and_then(|m| seat_state::<BalloonLockLedger>(world, m.seat))
+                .zip(u32::try_from(marker.scope).ok())
+                .is_some_and(|(l, s)| hold_reason(l, s).is_some());
+            (window, !locked)
+        })
+        .collect();
+    for (window, moves) in writes {
+        if let Some(mut drag) = world.get_mut::<DragConfig>(window) {
+            drag.move_window = moves;
+        }
     }
 }
 
@@ -136,11 +166,14 @@ pub(crate) fn end_balloon_drag(world: &World, entity: Entity) -> bool {
         return false;
     }
     let scope = world.get::<BalloonWindowMarker>(entity).map(|m| m.scope);
+    let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
     let reason = scope
         .and_then(|s| u32::try_from(s).ok())
-        .and_then(|s| hold_reason(world.get_resource::<BalloonLockLedger>()?, s));
+        .and_then(|s| hold_reason(seat_state::<BalloonLockLedger>(world, seat?)?, s));
     info!(
         event = "balloon_drag_held",
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |seat| seat_ghost_name(world, seat)),
         scope = scope.map(|s| s as u64),
         descript = reason.is_some_and(|r| r.descript),
         script = reason.is_some_and(|r| r.script),

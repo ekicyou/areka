@@ -1,11 +1,12 @@
 //! 口の束の各欄が呼ばれる順を、記録する偽物の組で確かめるテスト。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::{Cell, RefCell};
-use std::sync::mpsc;
 
 use areka_ghost::GhostRuntime;
 use areka_input::user_break::drain_no_user_break_signals;
-use areka_kanade::{ChangeOrigin, KanadeNotice};
+use areka_kanade::ChangeOrigin;
 use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::source_text_test_support::{code_only, index_of, squeeze};
 use areka_runtime::spine::ScriptedShioriBackend;
@@ -20,7 +21,7 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 
 use super::*;
-use crate::ghost_session::{open_ghost_windows, register_systems};
+use crate::ghost_session::{commit_ghost_windows, prepare_ghost_windows, register_systems};
 use crate::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
@@ -51,9 +52,11 @@ fn take_log() -> Vec<(&'static str, String)> {
 pub(crate) const RECORDING: BodySystems = BodySystems {
     menu_poll: |world| record("menu_poll", world),
     after_input: |world| record("after_input", world),
-    after_char_pointer: |world| record("after_char_pointer", world),
-    after_balloon_pointer: |world| record("after_balloon_pointer", world),
+    after_char_pointer: |world, _| record("after_char_pointer", world),
+    after_balloon_pointer: |world, _| record("after_balloon_pointer", world),
     after_runtime_wired: |world: &mut World, _: &GhostRuntime| record("after_runtime_wired", world),
+    bind_seat: |_, _| {},
+    forget_seat: |_, _| {},
     on_switch_end: |world, arrived| {
         record(
             if arrived {
@@ -102,6 +105,7 @@ fn busy_slots_are_asked_update_first() {
     let reload = |world: &mut World| {
         request_reload(
             world,
+            GhostSeatId::FIRST,
             ReloadRequest {
                 target: ReloadTarget::Ghost,
                 origin: ReloadOrigin::Mcp,
@@ -112,6 +116,7 @@ fn busy_slots_are_asked_update_first() {
     let skin = |world: &mut World| {
         request_skin_switch(
             world,
+            GhostSeatId::FIRST,
             SkinRequest {
                 kind: SkinKind::Shell,
                 target: SkinSpec::Name("planted".to_owned()),
@@ -181,6 +186,25 @@ fn input_systems_between_menu_poll_and_after_input() -> usize {
         .map_or(0, |s| s.systems_len())
 }
 
+/// 系の登録が席の器の消し方を登録する数（器を足したら数え直す）。
+#[test]
+fn registration_registers_one_seat_forgetter_per_seat_store() {
+    reset();
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    world.insert_non_send(AppExit::new());
+
+    register_systems(&mut world, RECORDING);
+
+    assert_eq!(
+        world
+            .resource::<areka_placement::seat::GhostSeatForgetters>()
+            .len(),
+        8,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・本体の結線）の消し方の登録の数が違う"
+    );
+}
+
 /// `menu_poll` は `user_break` の汲み出しと `balloon` の離脱の間、`after_input` は入力の系の後で、
 /// 1 回ずつこの順に呼ばれる。
 #[test]
@@ -189,10 +213,9 @@ fn menu_poll_and_after_input_sit_in_the_registration_order() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    let (_kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
     PROBE.with(|probe| probe.set(input_marks));
 
-    register_systems(&mut world, kanade_stop_rx, RECORDING);
+    register_systems(&mut world, RECORDING);
 
     let log = take_log();
     assert_eq!(
@@ -220,14 +243,14 @@ fn window_slots_sit_between_the_input_attachments() {
     let code = squeeze(&code_only(include_str!("ghost_session.rs")));
     let start = index_of(
         &code,
-        "let spawn: BoxedCommand = Box::new(move |world: &mut World| {",
+        "let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {",
     );
     let closure = &code[start..start + index_of(&code[start..], "Ok(PreparedWindows {")];
     let at = [
-        "areka_input::attach_char_pointer_handlers(world);",
-        "(BodySystems::of(world).after_char_pointer)(world);",
-        "areka_input::balloon::attach_balloon_pointer_handlers(world);",
-        "(BodySystems::of(world).after_balloon_pointer)(world);",
+        "areka_input::attach_char_pointer_handlers(world, seat);",
+        "(BodySystems::of(world).after_char_pointer)(world, seat);",
+        "areka_input::balloon::attach_balloon_pointer_handlers(world, seat);",
+        "(BodySystems::of(world).after_balloon_pointer)(world, seat);",
     ]
     .map(|needle| index_of(closure, needle));
     assert!(
@@ -273,12 +296,18 @@ fn body_slots_follow_the_boot_and_switch_order() {
     rig.plant_boot_record("B");
 
     let cfg_a = rig.cfg("A");
-    let a_opened = open_ghost_windows(&mut rig.world, &cfg_a).is_ok();
+    let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
+        .map(|prepared| {
+            let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
+            commit_ghost_windows(&mut rig.world, prepared, seat)
+        })
+        .is_ok();
     rig.boot("A");
     let a_ready =
         rig.pump_input_until(|_| count("on_steady") == 1 && count("after_balloon_pointer") == 1);
     let verdict = request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("B".to_owned()),
             raise_event: false,
@@ -289,7 +318,7 @@ fn body_slots_follow_the_boot_and_switch_order() {
     let b_ready = rig.pump_input_until(|rig| {
         count("on_steady") == 2
             && count("after_balloon_pointer") == 2
-            && rig.world.get_non_send::<SwitchInFlight>().is_none()
+            && rig.world.first_seat_map::<SwitchInFlight>().is_none()
     });
     let log = slots(&take_log());
     let shutdown_ok = rig.shutdown();

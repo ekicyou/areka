@@ -389,7 +389,7 @@ fn the_sync_is_called_before_the_scale_phase_in_the_frame_system() {
         .find("work_area_sync::sync_monitor_snapshot(world)")
         .expect("毎フレームの同期呼出が frame.rs に無い");
     let dpi = code
-        .find("run_dpi_phase(&mut wiring, world)")
+        .find("run_dpi_phase(wiring, seat, world)")
         .expect("拡大率の相の呼出が frame.rs に無い");
     assert!(
         sync < dpi,

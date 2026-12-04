@@ -64,7 +64,13 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     let (frame, action) = plan.action(id).expect("選べる項目には動作がある");
     let mut world = World::new();
     world.init_resource::<Trace>();
-    action(&mut world, &MenuContext { scope: 0 });
+    action(
+        &mut world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
     let trace = world.resource::<Trace>().0.clone();
     (frame, trace)
 }

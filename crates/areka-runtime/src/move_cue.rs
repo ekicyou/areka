@@ -33,6 +33,10 @@ mod geometry;
 mod place;
 pub use place::apply_move_directive;
 
+#[path = "move_cue_other_ghost.rs"]
+mod other_ghost;
+pub use other_ghost::{OtherGhostBase, resolve_other_ghost_base};
+
 /// 台本から UI スレッドへ運ぶ窓の位置の指令。
 ///
 /// [`MoveCueSink`] が送り、frame 相の move drain が種類ごとに適用する。
@@ -111,6 +115,8 @@ pub enum MoveBase {
     Me,
     /// システムの座標の原点（主モニタの左上）。
     Global,
+    /// 他のゴーストの窓（本体側名で走っている席を引き、その `scope` 番のキャラクターの窓）。
+    OtherGhost { sakura_name: String, scope: u32 },
 }
 
 /// 参照点（基準位置／自窓位置）。正典形式 `X基準.Y基準`。

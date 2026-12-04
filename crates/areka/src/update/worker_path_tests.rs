@@ -11,12 +11,14 @@
 //!
 //! 実時間に依らない: 進みは偽の SHIORI の記録・窓口の段・kanade の返信端の受け取りで揃える。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::{Path, PathBuf};
 
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::desk::{Stage, UpdateDesk, raw_sender};
+use super::desk::{Stage, UpdateDesk};
 use super::update_test_support::{plant_committed, refs_of};
 use super::{RawUpdateRequest, TargetKind};
 use crate::install::fetch_url_test_support::FakeFetch;
@@ -24,7 +26,6 @@ use crate::menu::captions::send_query;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::events_named;
 use areka_runtime::spine::{HOMEURL_RESOURCE, RecordedCall, SPIN_WAIT};
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -90,9 +91,11 @@ fn running_a(local: Option<&[u8]>) -> SwitchRig {
     rig
 }
 
-/// 台本の受け口と同じ道（生の要求の送出端）で、今のゴーストの更新を頼む（理由は `script`）。
-fn request_ghost_update(rig: &SwitchRig) {
-    raw_sender(&rig.world)
+/// 台本の受け口と同じ道（席の要求の送出端）で、今のゴーストの更新を頼む（理由は `script`）。
+fn request_ghost_update(rig: &mut SwitchRig) {
+    let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    crate::seat_cues::test_support::put_fake_cues_for_test(&mut rig.world, seat)
+        .1
         .send(RawUpdateRequest::Current(vec![TargetKind::Ghost]))
         .expect("窓口の生の要求の受信端は生きている");
 }
@@ -163,8 +166,8 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     let a_dir = rig.root.ghost_dir("A");
 
     let (reserved, events) = capture(|| {
-        request_ghost_update(&rig);
-        rig.pump_input_until(|rig| rig.world.get_non_send::<SwitchInFlight>().is_some())
+        request_ghost_update(&mut rig);
+        rig.pump_input_until(|rig| rig.world.first_seat_map::<SwitchInFlight>().is_some())
     });
     assert!(reserved, "読み直しの切替が予約される: {events:?}");
     assert_eq!(
@@ -184,11 +187,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     // 予約の切替は kanade へ送ってある。同じ送出端で照会を 1 往復させ、返事を受けた時点で kanade は
     // 切替の要求を捌き終えている。まだ定常（再生中）なら照会は SHIORI まで届く＝切替は台詞の完了待ち。
     let before = homeurl_gets(&rig);
-    let kanade = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let kanade = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .expect("A の kanade の送出端");
     send_query(&kanade, vec![HOMEURL_RESOURCE])
@@ -202,7 +201,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
             let a = rig.calls("A");
             rig.exit_requested()
                 || (a.len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none()
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none()
                     && a[1].iter().any(
                         |c| matches!(c, RecordedCall::Get { id, .. } if id == "OnUpdateResult"),
                     ))
@@ -260,7 +259,7 @@ fn a_none_round_requests_no_switch() {
     let mut rig = running_a(Some(BODY));
 
     let (done, events) = capture(|| {
-        request_ghost_update(&rig);
+        request_ghost_update(&mut rig);
         rig.pump_input_until(|rig| {
             rig.calls("A")[0]
                 .iter()
@@ -269,7 +268,7 @@ fn a_none_round_requests_no_switch() {
         })
     });
     let a = rig.calls("A");
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     assert!(rig.shutdown());
 
     assert!(done, "依頼が終わる: {events:?}");

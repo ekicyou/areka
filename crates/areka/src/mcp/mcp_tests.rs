@@ -1,5 +1,6 @@
 //! `mcp` の決定論テスト（汲む系・振り分け・準備の前・終了の途中）。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -70,7 +71,7 @@ fn get_log_call() -> ToolCall {
 fn dispatch_text(active: Option<&ActiveGhost>, call: ToolCall) -> Option<String> {
     let mut world = World::new();
     let (request, pending) = ToolRequest::new(call);
-    dispatch(&mut world, active, request);
+    dispatch(&mut world, active.cloned().as_slice(), request);
     text_of(&pending)
 }
 
@@ -321,7 +322,10 @@ fn real_unit_answers_get_active_ghost_list_in_one_frame() {
 
     rig.world.run_schedule(wintf::ecs::Input);
     let answer = try_outcome(&pending);
-    let active = resolve::active(&rig.world).map(|g| g.name);
+    let active = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .map(|g| g.name);
     let down = rig.shutdown();
 
     let answer = answer.expect("1 フレームで答える");
@@ -336,18 +340,16 @@ fn real_unit_answers_get_active_ghost_list_in_one_frame() {
 #[test]
 fn logsink_fallen_unit_is_active() {
     use crate::sample_test_support::switch_rig;
-    use areka_session::ghost_session::GhostSlot;
     use areka_session::ghost_switch_test_support::FakeShiori;
 
     let mut rig = switch_rig(vec![("A", FakeShiori::BalloonMissing)]);
     rig.boot("A");
-    let fallen = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(|s| (s.logsink_fallback(), s.runtime().is_some()));
-    let active = resolve::active(&rig.world).map(|g| g.name);
+    let fallen =
+        session_for_test(&rig.world).map(|s| (s.logsink_fallback(), s.runtime().is_some()));
+    let active = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .map(|g| g.name);
     let down = rig.shutdown();
 
     assert_eq!(
@@ -362,7 +364,6 @@ fn logsink_fallen_unit_is_active() {
 #[test]
 fn real_unit_resolves_by_sakura_name_and_ascii_case() {
     use crate::sample_test_support::switch_rig;
-    use areka_session::ghost_session::GhostSlot;
     use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
     let mut rig = switch_rig(vec![(
@@ -384,19 +385,15 @@ fn real_unit_resolves_by_sakura_name_and_ascii_case() {
     std::fs::write(&descript, text).expect("descript.txt へ sakura.name2 を足す");
     rig.boot("A");
 
-    let active = resolve::active(&rig.world);
+    let active = resolve::active(&rig.world).into_iter().next();
     // 待つツール（dump の装着待ち）は預かった値と覗くたびの `active` を == で比べる。台詞を進めても揺れない。
     let mut rounds = 0;
     rig.pump_talking_until(|_| {
         rounds += 1;
         rounds >= 5
     });
-    let again = resolve::active(&rig.world);
-    let others = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let again = resolve::active(&rig.world).into_iter().next();
+    let others = session_for_test(&rig.world)
         .and_then(|s| s.names())
         .map(|n| (n.kero_name.clone(), n.sakura_name2.clone()));
     let down = rig.shutdown();
@@ -406,8 +403,12 @@ fn real_unit_resolves_by_sakura_name_and_ascii_case() {
     let kero = kero.expect("相方の名前に値がある");
     let name2 = name2.expect("sakura.name2 に値がある");
     let found = |given: &str| {
-        resolve::resolve(Some(&active), Some(given), resolve::Omitted::Reject)
-            .map(|g| g.name.clone())
+        resolve::resolve(
+            std::slice::from_ref(&active),
+            Some(given),
+            resolve::Omitted::Reject,
+        )
+        .map(|g| g.name.clone())
     };
     let a = Ok(Some("A".to_owned()));
     assert_eq!(

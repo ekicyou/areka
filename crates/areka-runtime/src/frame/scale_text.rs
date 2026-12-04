@@ -14,7 +14,8 @@ use wintf::ecs::{FrameTime, WindowPos};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 
 use crate::target_map::window_scope;
 
@@ -208,9 +209,13 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
 /// # 破棄済み窓の打ち切り
 ///
 /// 登録は在るが指す entity が despawn 済みは終了処理の正常系なので、`debug!`（[`DESPAWNED_SKIP_TAG`]）でその target を打ち切り、他 scope は継続する。「登録が無い」`warn!` とは別事象。
-pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, world: &mut World) {
+pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
+    source: &mut S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     // GhostWindows は小さな Entity 写像（Clone）。target/窓の解決へ world の不変借用を跨がせない。
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
         return;
     };
     for scope in ghost_windows.scopes() {
@@ -240,6 +245,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             };
             let Some(window) = window else {
                 warn!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     ?new_size,
@@ -250,6 +257,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             // 登録は在るが窓が despawn 済み（終了処理後のフレーム）は正常系。debug で打ち切り他の target は続ける。上の `None` 腕（登録が無い＝warn）とは別事象。
             if world.get_entity(window).is_err() {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     entity = ?window,
@@ -271,7 +280,7 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                 && before != after
             {
-                reanchor_after_balloon_resize(world, scope32, before, after);
+                reanchor_after_balloon_resize(world, seat, scope32, before, after);
             }
         }
     }

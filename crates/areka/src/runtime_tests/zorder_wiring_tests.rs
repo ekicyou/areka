@@ -52,8 +52,8 @@ fn the_boot_wires_the_channel_the_sink_and_the_handoff() {
         "入口の登録（配送の sinks）が既存 4 本＋重なりの受け口＋説明書の受け口＋中断を禁じる旗の受け口＋切替の受け口＋インストールの受け口＋更新の受け口＋シェル・バルーンの切替の受け口＋読み直しの受け口＋常に手前の受け口の形になっていない"
     );
     assert!(
-        squeeze(&code_only(include_str!("../main.rs"))).contains(
-            "[ Box::new(InstallCueSink::new(install::desk::raw_sender(world))), Box::new(UpdateCueSink::new(update::desk::raw_sender(world))), ]"
+        squeeze(&code_only(include_str!("../seat_cues.rs"))).contains(
+            "[ Box::new(InstallCueSink::new(install_tx.clone())), Box::new(UpdateCueSink::new(update_tx)), ];"
         ),
         "本体の受け口の 2 つ（列の 9・10 番目）がインストールの受け口＋更新の受け口の順になっていない"
     );
@@ -86,26 +86,25 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
     );
     assert!(
         squeezed.contains(
-            "let opened = ghost_session::open_ghost_windows(app.world().borrow_mut().world_mut(), &cfg); let descript = match opened {"
+            "let prepared = ghost_session::prepare_ghost_windows(app.world().borrow_mut().world_mut(), &cfg); let prepared = match prepared {"
         ),
         "起動窓の戻り値から重なりの生の値を受け取る行が本文に無い"
     );
     assert!(
         squeezed.contains(
-            "&descript, &ghost_decision, &balloon_decision, ) .map_err(write_failure::stop_boot)?;"
+            "&prepared.descript, &ghost_decision, &balloon_decision, ) .map_err(write_failure::stop_boot)?;"
         ),
         "起動窓の戻り値がゴーストごとの結線（boot_ghost）へ渡されていない: {squeezed}"
     );
     assert!(
-        session.contains(
-            "descript.author_dpi, descript.zorder_raw.as_deref(), kanade_stop.clone(), shell,"
-        ),
+        session
+            .contains("descript.author_dpi, descript.zorder_raw.as_deref(), kanade_stop, shell,"),
         "重なりの生の値が結線（wire_runtime）へ渡されていない＝設定が台帳へ届かない: {session}"
     );
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。
     assert!(
-        session_code.contains("pub fn open_ghost_windows("),
+        session_code.contains("pub fn prepare_ghost_windows("),
         "説明文を落とす処理が本文まで落としている"
     );
     assert!(

@@ -30,10 +30,10 @@ const SELECTOR_INSTALL: &str = "install";
 
 /// `\![execute,install,…]` の受け口。
 ///
-/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も窓口の単一の受信端へ届く）。
+/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も受け口を作ったゴーストの席の受け端へ届く）。
 #[derive(Clone)]
 pub(crate) struct InstallCueSink {
-    /// 窓口の生の要求の送出端（`install::desk::raw_sender` から借りる）。
+    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
     tx: Sender<RawInstallRequest>,
     /// 読み取りだけの走りか（`url` の腕を断る）。
     readonly: bool,

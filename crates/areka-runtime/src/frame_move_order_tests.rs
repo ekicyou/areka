@@ -57,7 +57,12 @@ fn run_resnap_move_finalize(
 ) {
     harness.run_resnap(sizes);
     // 前提: 窓はどれも最初の面を表示済み（定常のフレーム・位置の指令を預からない）。
-    run_move_drain_with(wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     harness.run_chain_finalize(sizes);
 }
 
@@ -97,7 +102,12 @@ fn a_move_before_the_resnap_misses_the_right_edge() {
         .expect("送出は成功する");
 
     let sizes = sizes_with_scope1_resized();
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     harness.run_resnap(&sizes);
 
     let pos = pos_of(&harness.world, target).expect("位置がある");
@@ -116,19 +126,25 @@ fn a_move_before_the_resnap_misses_the_right_edge() {
 fn the_frame_calls_the_move_drain_after_the_resnap_and_before_the_chain_finalize() {
     let code = code_only(include_str!("frame.rs"));
     assert_eq!(
-        code.matches("run_move_drain_phase(&wiring, world);")
+        code.matches("run_move_drain_phase(wiring, seat, world);")
             .count(),
         1,
         "move drain の呼出がちょうど 1 つではない"
     );
     let reconcile = index_of(
         &code,
-        "reconcile_reported_sizes(&mut wiring.presenter, world);",
+        "reconcile_reported_sizes(&mut wiring.presenter, seat, world);",
     );
     let zorder = index_of(&code, "run_zorder_drain_phase(");
-    let resnap = index_of(&code, "resnap_shell_targets(&wiring.presenter, world);");
-    let mv = index_of(&code, "run_move_drain_phase(&wiring, world);");
-    let finalize = index_of(&code, "finalize_chain_once(&wiring.presenter, world);");
+    let resnap = index_of(
+        &code,
+        "resnap_shell_targets(&wiring.presenter, seat, world);",
+    );
+    let mv = index_of(&code, "run_move_drain_phase(wiring, seat, world);");
+    let finalize = index_of(
+        &code,
+        "finalize_chain_once(&wiring.presenter, seat, world);",
+    );
 
     assert!(
         resnap < mv && mv < finalize,
@@ -148,9 +164,9 @@ fn the_frame_calls_the_device_change_refresh_once_between_attach_and_dpi() {
     let call = "wiring.presenter.refresh_after_device_change(world);";
     assert_eq!(code.matches(call).count(), 1, "呼出がちょうど 1 つではない");
     let (attach, refresh, dpi) = (
-        index_of(&code, "run_attach_phase(&mut wiring, world);"),
+        index_of(&code, "run_attach_phase(wiring, seat, world);"),
         index_of(&code, call),
-        index_of(&code, "run_dpi_phase(&mut wiring, world);"),
+        index_of(&code, "run_dpi_phase(wiring, seat, world);"),
     );
     assert!(
         attach < refresh && refresh < dpi,

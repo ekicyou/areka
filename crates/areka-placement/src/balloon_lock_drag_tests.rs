@@ -6,6 +6,7 @@
 //! wintf がドラッグの始まりに控える `WindowDragContextResource` もそのまま通る。
 //! 止めたドラッグでは wintf が窓を動かさないので、バルーンの `WindowPos` は書き換えない。
 
+use crate::seat::GhostSeatId;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -56,6 +57,7 @@ impl Rig {
     fn new() -> Self {
         let store = Store::new();
         let mut world = World::new();
+        crate::test_support::ensure_first_seat(&mut world);
         world.insert_resource(DragAccumulatorResource::new());
         world.insert_resource(WindowDragContextResource::new());
         world.insert_resource(MonitorSnapshot {
@@ -74,6 +76,9 @@ impl Rig {
                 fake_handle(BALLOON_HWND),
                 window_pos_sized(BALLOON_START.x, BALLOON_START.y, 223, 158),
                 BalloonWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 DragConfig::default(),
                 OnDrag(on_balloon_drag),
                 OnDragEnd(on_balloon_drag_end),
@@ -86,6 +91,9 @@ impl Rig {
                 window_pos_sized(CHAR_START.x, CHAR_START.y, 434, 687),
                 Anchored(Anchor::Bottom),
                 CharWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 BalloonFollow::new(balloon, OffsetBase::unpinned(OFFSET_START)),
                 KEYWORD_BASE,
                 OnDrag(on_char_drag),
@@ -203,7 +211,7 @@ impl Rig {
 #[test]
 fn held_balloon_drag_changes_nothing_and_logs_once() {
     let mut rig = Rig::new();
-    seed_balloon_lock(&mut rig.world, &scopes(&[SCOPE as u32]));
+    seed_balloon_lock(&mut rig.world, GhostSeatId::FIRST, &scopes(&[SCOPE as u32]));
     let follow = rig.follow();
 
     let ((), events) = capture(|| rig.full_drag(rig.balloon));
@@ -235,7 +243,7 @@ fn held_balloon_drag_changes_nothing_and_logs_once() {
 #[test]
 fn unheld_scope_writes_as_today() {
     let mut rig = Rig::new();
-    seed_balloon_lock(&mut rig.world, &scopes(&[0]));
+    seed_balloon_lock(&mut rig.world, GhostSeatId::FIRST, &scopes(&[0]));
     let follow = rig.follow();
 
     let ((), events) = capture(|| {
@@ -276,7 +284,7 @@ fn cleared_snapshot_falls_back_to_current_setting() {
     assert!(events_with(&events, "balloon_drag_held").is_empty());
 
     rig.world.entity_mut(rig.char_w).insert(KEYWORD_BASE);
-    apply_script_balloon_lock(&mut rig.world, SCOPE as u32, true);
+    apply_script_balloon_lock(&mut rig.world, GhostSeatId::FIRST, SCOPE as u32, true);
     let ((), events) = capture(|| rig.call_end());
     assert_eq!(
         rig.keyword_base(),
@@ -316,11 +324,11 @@ fn other_window_snapshot_falls_back_to_current_setting() {
 #[test]
 fn mid_drag_lock_takes_effect_from_next_drag() {
     let mut rig = Rig::new();
-    seed_balloon_lock(&mut rig.world, &BTreeSet::new());
+    seed_balloon_lock(&mut rig.world, GhostSeatId::FIRST, &BTreeSet::new());
 
     let ((), events) = capture(|| {
         rig.start(rig.balloon);
-        apply_script_balloon_lock(&mut rig.world, SCOPE as u32, true);
+        apply_script_balloon_lock(&mut rig.world, GhostSeatId::FIRST, SCOPE as u32, true);
         rig.move_balloon(Point { x: 773, y: 409 });
         rig.drag(Point { x: 1500, y: 930 });
         rig.end(rig.balloon);
@@ -350,7 +358,7 @@ fn mid_drag_lock_takes_effect_from_next_drag() {
 #[test]
 fn char_drag_moves_held_balloon_along() {
     let mut rig = Rig::new();
-    seed_balloon_lock(&mut rig.world, &scopes(&[SCOPE as u32]));
+    seed_balloon_lock(&mut rig.world, GhostSeatId::FIRST, &scopes(&[SCOPE as u32]));
 
     rig.start(rig.char_w);
     rig.drag(Point { x: 1500, y: 930 });

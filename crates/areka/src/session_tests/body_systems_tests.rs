@@ -1,9 +1,7 @@
 //! 本体の口の束（`BODY_SYSTEMS`）が据わること・据わらないときの倒れ方と、`after_input` の登録の順を確かめるテスト。
 
 use std::any::TypeId;
-use std::sync::mpsc;
 
-use areka_kanade::KanadeNotice;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::system::{IntoSystem, System};
 use bevy_ecs::world::World;
@@ -19,8 +17,7 @@ fn registered_world() -> World {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(AppExit::new());
-    let (_stop_tx, stop_rx) = mpsc::channel::<KanadeNotice>();
-    register_systems(&mut world, stop_rx, crate::BODY_SYSTEMS);
+    register_systems(&mut world, crate::BODY_SYSTEMS);
     world
 }
 

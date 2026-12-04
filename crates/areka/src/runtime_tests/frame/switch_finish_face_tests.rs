@@ -72,7 +72,7 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
     // 前の材料（作者の DPI と windowposition）で切り替え、後の材料の DPI と scope 0 の追随を返す。
     let run = |old_dpi: u16, old_wps: &BTreeMap<_, _>| {
         let (mut world, windows) = reseed_tests::booted_world(96);
-        world.insert_resource(DefaultPlacementBasis {
+        world.put_first_seat_state(DefaultPlacementBasis {
             source: reseed_tests::new_shell(&[]),
             balloon: BalloonPlacementInputs {
                 author_dpi: old_dpi,
@@ -110,7 +110,8 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
             .unwrap();
         let dpi = rig
             .world
-            .resource::<DefaultPlacementBasis>()
+            .first_seat_state::<DefaultPlacementBasis>()
+            .unwrap()
             .balloon
             .author_dpi;
         (dpi, follow)
@@ -217,7 +218,8 @@ fn shell_switch_resolves_with_the_current_face_windowposition() {
             .unwrap();
         let basis = rig
             .world
-            .resource::<DefaultPlacementBasis>()
+            .first_seat_state::<DefaultPlacementBasis>()
+            .unwrap()
             .balloon
             .windowpositions
             .clone();

@@ -46,7 +46,7 @@ use crate::api::{get_window_above, get_window_below, is_window_always_on_top, is
 ///
 /// 望む鎖（[`ChainPlan`](super::ChainPlan)）が組の 2 枚を連続させない間は、鎖の適用系が
 /// 結び目を外す（宣言は残る）。その間、組の系は確立・再断行・沈降の観測のどれも行わず
-/// [`SkipReason::ReleasedByChain`] を記録する（判定は `pair_released_by_chain` だけが持つ）。
+/// [`SkipReason::ReleasedByChain`] を記録する（判定は `pair_released_by_any_chain` だけが持つ）。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeepDirectlyAbove {
     pub peer: Entity,

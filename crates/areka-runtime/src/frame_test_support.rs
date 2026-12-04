@@ -5,8 +5,8 @@ use areka_emo_text::state::TextLayerConfig;
 use areka_placement::follow::OffsetBase;
 use areka_placement::follow::{MonitorDpiTable, MonitorSnapshot, MonitorSources};
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::test_support::give_fake_handles;
 use areka_seriko::{AnimationTable, BindResolver, SurfaceResolver};
 use bevy_ecs::prelude::Entity;
@@ -239,7 +239,7 @@ pub fn resnap_world() -> (World, GhostWindows) {
 /// （窓を全部閉じたあとの次の窓の一式を、初回と同じ形で作るため）。
 pub fn spawn_resnap_windows(world: &mut World) -> GhostWindows {
     let placements = resnap_placements();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         world,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
@@ -810,7 +810,12 @@ impl FrameHarness {
 
     /// DPI 相を 1 回回す（`SystemState` はハーネスが run を跨いで保持する）。
     pub fn run_dpi_phase<S: ScaleReportSource>(&mut self, source: &mut S) {
-        dpi_phase_with(source, &mut self.dpi_state, &mut self.world);
+        dpi_phase_with(
+            source,
+            &mut self.dpi_state,
+            GhostSeatId::FIRST,
+            &mut self.world,
+        );
     }
 
     /// 配置に関わる相を**本番と同じ順**で 1 フレームぶん回す
@@ -828,7 +833,7 @@ impl FrameHarness {
         let change = self.run_work_area_sync();
         self.run_dpi_phase(source);
         if let Some(change) = &change {
-            resnap_for_work_area_change(&mut self.world, change);
+            resnap_for_work_area_change(&mut self.world, GhostSeatId::FIRST, change);
         }
         change
     }
@@ -839,17 +844,17 @@ impl FrameHarness {
     /// 表情差替（`ShowSurface`）が積む窓寸要求は本番ではこの経路で landing するので、待ち中の
     /// 表情差替を組むにはこの駆動口が要る。
     pub fn run_reconcile<S: ScaleReportSource>(&mut self, source: &mut S) {
-        reconcile_reported_sizes(source, &mut self.world);
+        reconcile_reported_sizes(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 再スナップを 1 回回す。
     pub fn run_resnap<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        resnap_with(source, &mut self.world);
+        resnap_with(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 連鎖確定を 1 回回す（一度きりの契約は本番同様・`ChainFinalized` で守られる）。
     pub fn run_chain_finalize<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        finalize_chain_once_with(source, &mut self.world);
+        finalize_chain_once_with(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 遷移後の連鎖再解決を 1 回回す（本番の連鎖確定の直後の段と同一の関数）。
@@ -857,7 +862,7 @@ impl FrameHarness {
     /// 一度きりの契約（遷移 1 回につき武装→解決の 1 往復）は本番同様
     /// `ChainRealignPending` で守られるので、この口を何度呼んでも 2 度目以降は無操作である。
     pub fn run_chain_realign<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        realign_chain_once_with_source(source, &mut self.world);
+        realign_chain_once_with_source(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 積まれた窓書込指令を**実行せずに**取り出す。

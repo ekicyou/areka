@@ -1,5 +1,8 @@
 //! シェル・バルーンの切替の入口の断りと、受理の送りの順の決定論テスト（GPU なし）。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -38,11 +41,16 @@ fn installing_refuses_menu_requests_only() {
     });
 
     let (menu, menu_logs) = capture_lines(LineFormat::LevelTargetFields, || {
-        request_skin_switch(&mut world, menu_or_script(SkinOrigin::Menu))
+        request_skin_switch(
+            &mut world,
+            GhostSeatId::FIRST,
+            menu_or_script(SkinOrigin::Menu),
+        )
     });
     let (script, script_logs) = capture_lines(LineFormat::LevelTargetFields, || {
         request_skin_switch(
             &mut world,
+            GhostSeatId::FIRST,
             menu_or_script(SkinOrigin::Script { raise_event: false }),
         )
     });
@@ -91,6 +99,7 @@ fn accept_once(receiver_alive: bool) -> (SkinVerdict, usize, usize, bool) {
     let (verdict, logs) = capture_lines(LineFormat::LevelTargetFields, || {
         accept_skin_with(
             &mut world,
+            GhostSeatId::FIRST,
             &ctx,
             SkinKind::Balloon,
             candidate(),
@@ -105,7 +114,7 @@ fn accept_once(receiver_alive: bool) -> (SkinVerdict, usize, usize, bool) {
         verdict,
         lines_with(&logs, "skin_switch_send_failed"),
         spawned.get(),
-        world.get_non_send::<SkinSwitchInFlight>().is_some(),
+        world.first_seat_map::<SkinSwitchInFlight>().is_some(),
     )
 }
 
@@ -130,6 +139,7 @@ fn both_skin_kinds_carry_the_ghosts_compose_mode() {
         let mut seen = None;
         accept_skin_with(
             &mut World::new(),
+            GhostSeatId::FIRST,
             &context(tx),
             kind,
             candidate(),
@@ -165,10 +175,11 @@ fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
     .0;
     let mut world = World::new();
     world.insert_resource(crate::ghost_switch_test_support::boot_context(&root, "A"));
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
-    )));
-    world.insert_non_send(areka_runtime::frame::shared_test_support::wiring().1);
+    );
+    world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
     (world, kanade)
 }
 
@@ -186,7 +197,7 @@ fn balloon_named(name: &str) -> SkinRequest {
 fn unresolved_names_in_one_drain_read_the_catalog_once() {
     let (mut world, _kanade) = world_with_context();
     let (tx, rx) = mpsc::channel();
-    wire_switch_rx(&mut world, rx);
+    wire_switch_rx(&mut world, GhostSeatId::FIRST, rx);
     for name in ["Nobody", "Nobody", "Nobody", "balloon2", "Nobody"] {
         tx.send(SkinRequestRaw {
             kind: SkinKind::Balloon,
@@ -215,19 +226,21 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
         lines_with(&logs, "skin_switch_busy"),
         reads.get(),
     );
-    world.remove_non_send::<SkinSwitchInFlight>();
+    world.take_first_seat_map::<SkinSwitchInFlight>();
     let mut catalog = [None, None];
     let accepted = request_skin_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         balloon_named("balloon2"),
         |_| 0,
         &mut catalog,
         &mut read,
         &mut spawn,
     );
-    world.remove_non_send::<SkinSwitchInFlight>();
+    world.take_first_seat_map::<SkinSwitchInFlight>();
     let after = request_skin_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         balloon_named("Nobody"),
         |_| 0,
         &mut catalog,

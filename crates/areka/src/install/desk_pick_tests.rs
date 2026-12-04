@@ -22,7 +22,7 @@ use tracing::Level;
 use super::*;
 use crate::install::InstallOrigin;
 use crate::install::judge::{ScriptRequest, script_request};
-use crate::menu::{Frame, MenuContext, MenuWiring, install_frame, wire_menu};
+use crate::menu::{Frame, MenuContext, install_frame, wire_menu};
 use crate::session_tests::{events_named, levels_of, warn_or_worse};
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 
@@ -41,10 +41,15 @@ fn rig() -> (World, Receiver<InstallOrder>) {
 
 /// メニューを出したときの「インストール」枠が選べるか（登記が無ければ None）。
 fn item_enabled(world: &World) -> Option<bool> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Install).then_some(item.enabled))
 }
@@ -62,7 +67,7 @@ fn menu_order_is_the_script_order_with_only_the_origin_changed() {
 
     let inner = Arc::new(AtomicU64::new(0));
     let moves = Arc::clone(&inner);
-    let handle = start_pick(&mut world, false, move || {
+    let handle = start_pick(&mut world, None, false, move || {
         moves.fetch_add(1, Ordering::SeqCst);
         Ok(Some(PathBuf::from(ABSOLUTE)))
     })
@@ -123,7 +128,7 @@ fn picking_disables_the_item_until_the_thread_ends() {
     let (release, release_rx) = mpsc::channel::<()>();
     let inner = Arc::new(AtomicU64::new(0));
     let moves = Arc::clone(&inner);
-    let handle = start_pick(&mut world, false, move || {
+    let handle = start_pick(&mut world, None, false, move || {
         moves.fetch_add(1, Ordering::SeqCst);
         let _ = entered_tx.send(thread::current().name().map(str::to_owned));
         let _ = release_rx.recv_timeout(SPIN_WAIT);
@@ -138,7 +143,7 @@ fn picking_disables_the_item_until_the_thread_ends() {
     let during = (item_enabled(&world), can_pick(&world));
     let (second_called_tx, second_called) = mpsc::channel();
     let (second, events) = capture(|| {
-        start_pick(&mut world, false, move || {
+        start_pick(&mut world, None, false, move || {
             let _ = second_called_tx.send(());
             Ok(None)
         })
@@ -185,7 +190,7 @@ fn suppressed_pick_starts_no_thread_and_queues_nothing() {
     let (mut world, orders) = rig();
     let (called_tx, called) = mpsc::channel();
     let ((handle, queued), events) = capture(|| {
-        let handle = start_pick(&mut world, true, move || {
+        let handle = start_pick(&mut world, None, true, move || {
             let _ = called_tx.send(());
             Ok(Some(PathBuf::from(ABSOLUTE)))
         });

@@ -17,7 +17,8 @@ use bevy_ecs::world::World;
 
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::follow::{apply_balloon_shift, apply_char_shift, shift_is_current};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 
 use super::super::target_map::{balloon_target, shell_target, window_scope};
 
@@ -39,13 +40,17 @@ impl MoveShiftSource for EmoPresenter {
 }
 
 /// ずれの相（本番の入口）。
-pub(super) fn run_move_shift_phase(presenter: &EmoPresenter, world: &mut World) {
-    run_move_shift_with(presenter, world);
+pub(super) fn run_move_shift_phase(presenter: &EmoPresenter, seat: GhostSeatId, world: &mut World) {
+    run_move_shift_with(presenter, seat, world);
 }
 
 /// [`run_move_shift_phase`] の本体（読み口越しの形・本番もここへ委譲する）。
-pub(super) fn run_move_shift_with<S: MoveShiftSource + ?Sized>(source: &S, world: &mut World) {
-    let Some(gw) = world.get_resource::<GhostWindows>() else {
+pub(super) fn run_move_shift_with<S: MoveShiftSource + ?Sized>(
+    source: &S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    let Some(gw) = seat_windows(world, seat) else {
         return;
     };
     let mut windows: Vec<(Entity, TargetId, bool)> = Vec::new();

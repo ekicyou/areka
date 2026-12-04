@@ -8,6 +8,8 @@
 //! シェルとバルーンの切り替えは `frame/switch_stay_on_top_tests.rs` が固定する。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -48,7 +50,7 @@ fn running_a_on() -> SwitchRig {
     {
         let mut wiring = rig
             .world
-            .get_non_send_mut::<RuntimeWiring>()
+            .first_seat_map_mut::<RuntimeWiring>()
             .expect("A の結線状態が据わっている");
         *on_mut(window_state_mut(&mut wiring)) = true;
         let (members, _) = parse_zorder_tokens(&["0", "1"]).expect("0,1 は読める");
@@ -62,7 +64,7 @@ fn running_a_on() -> SwitchRig {
 
 /// 今の結線状態の（常に手前か, 台本の組の数）。結線状態が無ければ `None`。
 fn state(rig: &SwitchRig) -> Option<(bool, usize)> {
-    rig.world.get_non_send::<RuntimeWiring>().map(|wiring| {
+    rig.world.first_seat_map::<RuntimeWiring>().map(|wiring| {
         let tags = zorder_ledger(wiring)
             .groups()
             .iter()
@@ -91,6 +93,7 @@ fn reload(rig: &mut SwitchRig, target: ReloadTarget) -> Vec<CapturedEvent> {
     let (flow, events) = capture(|| {
         let verdict = request_reload(
             &mut rig.world,
+            GhostSeatId::FIRST,
             ReloadRequest {
                 target,
                 origin: ReloadOrigin::Script,
@@ -100,8 +103,8 @@ fn reload(rig: &mut SwitchRig, target: ReloadTarget) -> Vec<CapturedEvent> {
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none()
-                    && rig.world.get_non_send::<ReloadInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none()
+                    && rig.world.first_seat_map::<ReloadInFlight>().is_none())
         });
         (verdict, done)
     });
@@ -150,6 +153,7 @@ fn a_ghost_switch_starts_the_target_off_and_logs_the_switch_discard() {
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -160,7 +164,7 @@ fn a_ghost_switch_starts_the_target_off_and_logs_the_switch_discard() {
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("B").len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, done)
     });

@@ -7,6 +7,8 @@
 //! 書き手を処理し切っているので柵を掛けない。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
 use areka_ghost::sylphya_wiring::profile_areka_root;
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, load_scope};
 
@@ -18,7 +20,6 @@ use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{
     DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark, write_session_mark,
 };
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch::{SwitchStage, WelcomeAttempt};
 use areka_session::ghost_switch_test_support::BALLOON;
 use areka_session::session_mark::{MarkVerdict, Teardown, settle_session_mark};
@@ -58,9 +59,7 @@ fn ghost_memory(rig: &SwitchRig, folder: &str) -> GhostMemory {
 /// 置き場のゴーストの実行系の記憶の書き手へ反映の柵を掛ける（それまでの投函が実 fs へ届いた）。
 /// 置き場か実行系が無いか、書き手が止まっていれば `false`。
 fn fence(rig: &SwitchRig) -> bool {
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .is_some_and(|runtime| runtime.sylphya_publisher().barrier().is_ok())
 }
@@ -71,7 +70,10 @@ fn fence(rig: &SwitchRig) -> bool {
 fn pump_to_welcoming(rig: &mut SwitchRig, attempt: WelcomeAttempt) -> bool {
     rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || rig.world.get_non_send::<SwitchInFlight>().map(|f| f.stage)
+            || rig
+                .world
+                .first_seat_map::<SwitchInFlight>()
+                .map(|f| f.stage)
                 == Some(SwitchStage::Welcoming { attempt })
     })
 }
@@ -91,7 +93,7 @@ fn name_of(rig: &SwitchRig, folder: &str) -> String {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
     let down_ok = rig.shutdown();
     let verdict = after.mark.as_ref().map(|mark| {
         settle_session_mark(

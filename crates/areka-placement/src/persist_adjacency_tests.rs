@@ -4,6 +4,8 @@
 //! 画面の並びを作る。束に足す中身は [`with_adjacency_marks`]（[`persist_entries`] が送る前に
 //! 通す所）で直接確かめる（記憶の表は同じ鍵を 1 つに潰すので、重複のまとめは束で見る）。
 
+use crate::seat_windows::SeatStateForTest as _;
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::BTreeSet;
 
 use areka_sylphya::{Axis, PersistKey};
@@ -18,7 +20,6 @@ use crate::chain_finalize::AdjacencyMark;
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::shared_test_support::placement_sized;
 use crate::source::GhostTitles;
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use crate::sticky_group_ledger::StickyGroupLedger;
 use log_capture_kit::capture;
 
@@ -47,7 +48,7 @@ fn world_with(layout: &[(usize, i32, i32)]) -> World {
         .iter()
         .map(|&(scope, x, w)| placement(scope, x, w))
         .collect();
-    spawn_ghost_windows(
+    crate::test_support::spawn_first_seat_windows(
         &mut world,
         &placements,
         &GhostTitles::from_scope_titles(layout.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
@@ -57,7 +58,7 @@ fn world_with(layout: &[(usize, i32, i32)]) -> World {
 
 fn char_window(world: &World, scope: usize) -> Entity {
     world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .char_window(scope)
         .expect("char 窓がある")
 }
@@ -83,7 +84,7 @@ fn position_batch_adds_left_and_right_marks_of_touched_pairs() {
     // 0: 1000..1400、1: 600..1000（0 の左に隙間 0）、2: 1000..1300（1 の右に隙間 0）。
     let world = world_with(&[(0, 1000, 400), (1, 600, 400), (2, 1000, 300)]);
     let sent = pos_batch(1);
-    let out = with_adjacency_marks(&world, sent.clone());
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, sent.clone());
     assert_eq!(&out[..sent.len()], &sent[..], "位置の鍵と値は変えない");
     assert_eq!(
         marks(&out),
@@ -102,7 +103,7 @@ fn apart_and_overlapped_pairs_are_marked_none_with_positive_pair() {
     ] {
         // 0: 200..600、1: x1..x1+300。
         let world = world_with(&[(0, 200, 400), (1, x1, 300)]);
-        let out = with_adjacency_marks(&world, pos_batch(0));
+        let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(0));
         assert_eq!(marks(&out), vec![(1, expected.to_string())], "x1={x1}");
     }
 }
@@ -115,8 +116,8 @@ fn sticky_group_member_is_marked_none() {
     ledger
         .try_add_script_group(BTreeSet::from([1]))
         .expect("組を作れる");
-    world.insert_resource(ledger);
-    let out = with_adjacency_marks(&world, pos_batch(1));
+    world.put_first_seat_state(ledger);
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(1));
     assert_eq!(
         marks(&out),
         vec![(1, "none".to_string()), (2, "right".to_string())]
@@ -129,7 +130,7 @@ fn balloon_offset_only_batch_gets_no_marks() {
     let world = world_with(&[(0, 1000, 400), (1, 600, 400)]);
     let mut sent = balloon_offset_entries(1, PointPx { x: -300, y: 7 });
     sent.push((PersistKey::BootCount, "5".to_string()));
-    let out = with_adjacency_marks(&world, sent.clone());
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, sent.clone());
     assert_eq!(out, sent);
 }
 
@@ -140,7 +141,8 @@ fn unreadable_rect_skips_that_pair_with_warn_and_keeps_position() {
     let w2 = char_window(&world, 2);
     world.get_mut::<WindowPos>(w2).unwrap().size = None;
     let sent = pos_batch(1);
-    let (out, events) = capture(|| with_adjacency_marks(&world, sent.clone()));
+    let (out, events) =
+        capture(|| with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, sent.clone()));
     assert_eq!(&out[..sent.len()], &sent[..]);
     assert_eq!(marks(&out), vec![(1, "left".to_string())]);
     let warns: Vec<_> = events
@@ -158,7 +160,7 @@ fn duplicate_mark_keys_are_merged_into_one() {
     let mut sent = pos_batch(0);
     sent.extend(pos_batch(1));
     sent.extend(pos_batch(2));
-    let out = with_adjacency_marks(&world, sent.clone());
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, sent.clone());
     assert_eq!(&out[..sent.len()], &sent[..]);
     assert_eq!(
         marks(&out),
@@ -167,7 +169,7 @@ fn duplicate_mark_keys_are_merged_into_one() {
     // 束にもう印があれば、それを残して足さない。
     let mut with_mark = pos_batch(1);
     with_mark.push(adjacency_entry(1, AdjacencyMark::Left));
-    let out = with_adjacency_marks(&world, with_mark);
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, with_mark);
     assert_eq!(
         marks(&out),
         vec![(1, "left".to_string()), (2, "right".to_string())]
@@ -180,13 +182,15 @@ fn duplicate_mark_keys_are_merged_into_one() {
 fn missing_partner_scope_is_skipped_silently() {
     let mut single = world_with(&[(0, 1000, 400)]);
     with_basis(&mut single, &[]);
-    let (out, events) = capture(|| with_adjacency_marks(&single, pos_batch(0)));
+    let (out, events) =
+        capture(|| with_adjacency_marks(&single, crate::seat::GhostSeatId::FIRST, pos_batch(0)));
     assert!(marks(&out).is_empty());
     assert!(events.iter().all(|e| e.target != SAVE_TARGET), "{events:?}");
 
     let mut pair = world_with(&[(0, 1000, 400), (1, 600, 400)]);
     with_basis(&mut pair, &[]);
-    let (out, events) = capture(|| with_adjacency_marks(&pair, pos_batch(1)));
+    let (out, events) =
+        capture(|| with_adjacency_marks(&pair, crate::seat::GhostSeatId::FIRST, pos_batch(1)));
     assert_eq!(marks(&out), vec![(1, "left".to_string())]);
     assert!(events.iter().all(|e| e.target != SAVE_TARGET), "{events:?}");
 }
@@ -195,7 +199,8 @@ fn missing_partner_scope_is_skipped_silently() {
 #[test]
 fn missing_ghost_windows_adds_no_mark_and_logs_debug() {
     let world = World::new();
-    let (out, events) = capture(|| with_adjacency_marks(&world, pos_batch(1)));
+    let (out, events) =
+        capture(|| with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(1)));
     assert_eq!(out, pos_batch(1));
     assert!(
         events
@@ -211,7 +216,8 @@ fn missing_ghost_windows_adds_no_mark_and_logs_debug() {
 fn missing_basis_marks_with_the_bottom_rule_and_logs_debug() {
     // 0: 1000..1400、1: 600..1000（0 の左に隙間 0）。
     let world = world_with(&[(0, 1000, 400), (1, 600, 400)]);
-    let (out, events) = capture(|| with_adjacency_marks(&world, pos_batch(0)));
+    let (out, events) =
+        capture(|| with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(0)));
     assert_eq!(marks(&out), vec![(1, "left".to_string())]);
     let lines = events
         .iter()
@@ -256,7 +262,7 @@ fn adjacency_entry_and_saved_adjacency_round_trip() {
 
 /// 並べ直しの材料（shell の descript の値だけ）を置く（並べ終えた時点の保存のテストも使う）。
 pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
-    world.insert_resource(crate::reset_pos::DefaultPlacementBasis {
+    world.put_first_seat_state(crate::reset_pos::DefaultPlacementBasis {
         source: crate::source::DescriptSource {
             ghost_kv: Default::default(),
             shell_kv: crate::test_support::kv(shell_kv),
@@ -285,7 +291,7 @@ fn a_defaultx_gap_on_the_left_is_marked_left() {
         // 0: 1000..1400、1: x1..x1+300。
         let mut world = world_with(&[(0, 1000, 400), (1, x1, 300)]);
         with_basis(&mut world, &[("kero.defaultx", "36")]);
-        let out = with_adjacency_marks(&world, pos_batch(0));
+        let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(0));
         assert_eq!(marks(&out), vec![(1, expected.to_string())], "x1={x1}");
     }
 }
@@ -297,13 +303,13 @@ fn a_side_edge_scope_is_skipped_as_the_previous_chain_window() {
     // 0: 1000..1400、1: 右の辺 2000..2300、2: 700..1000（本体の左に隙間 0）。
     let mut world = world_with(&[(0, 1000, 400), (1, 2000, 300), (2, 700, 300)]);
     with_basis(&mut world, &[("kero.seriko.alignmenttodesktop", "right")]);
-    let out = with_adjacency_marks(&world, pos_batch(0));
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(0));
     assert_eq!(
         marks(&out),
         vec![(2, "left".to_string())],
         "本体の位置を書くと、本体を前の窓とする scope 2 の印を書く"
     );
-    let out = with_adjacency_marks(&world, pos_batch(1));
+    let out = with_adjacency_marks(&world, crate::seat::GhostSeatId::FIRST, pos_batch(1));
     assert_eq!(
         marks(&out),
         vec![(1, "none".to_string()), (2, "left".to_string())]

@@ -12,6 +12,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
+use areka_placement::seat::GhostSeatId;
 use areka_session::exit_wait::{self, WorkGate};
 
 mod before_boot_ports;
@@ -24,6 +25,7 @@ pub(crate) mod fetch_url_test_support;
 pub(crate) mod install_cue;
 pub(crate) mod judge;
 pub(crate) mod names;
+pub(crate) mod order_seat;
 pub(crate) mod pick;
 mod procedure;
 pub(crate) mod startup;
@@ -35,6 +37,8 @@ mod worker;
 pub(crate) struct InstallOrder {
     pub archives: Vec<PathBuf>,
     pub origin: InstallOrigin,
+    /// 操作を起こしたゴーストの席（`None` は起動の席へ当てる）。
+    pub seat: Option<GhostSeatId>,
 }
 
 /// 依頼の出どころ（記録の語彙・手続きは分岐しない）。
@@ -80,7 +84,7 @@ pub(crate) enum RawInstallRequest {
 /// 読み取りだけの走りなら積む前に断り、`info!(readonly_refused)` だけを 1 件残す。
 pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
     let count = order.archives.len();
-    let origin = order.origin;
+    let (origin, seat) = (order.origin, order.seat);
     if areka_session::readonly::of(world) {
         record_readonly_refused(origin, count);
         return SubmitVerdict::ReadOnly;
@@ -98,6 +102,7 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
         tracing::info!(
             event = "install_order_queued",
             origin = ?origin,
+            seat = ?seat,
             count,
             "[install] 依頼を受けました"
         );
@@ -106,6 +111,7 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
             event = "install_order_refused",
             verdict = ?verdict,
             origin = ?origin,
+            seat = ?seat,
             count,
             "[install] 依頼を受けられません（書庫が無い・窓口が無い・終了が始まっている）"
         );

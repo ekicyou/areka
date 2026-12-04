@@ -125,10 +125,12 @@ impl StartupInstall {
         let orders: Vec<InstallOrder> = [
             pending.initial_install().map(|path| InstallOrder {
                 archives: vec![path],
+                seat: None,
                 origin: InstallOrigin::InitialInstall,
             }),
             (!pending.archives.is_empty()).then(|| InstallOrder {
                 archives: pending.archives.clone(),
+                seat: None,
                 origin: InstallOrigin::StartupArgs,
             }),
         ]

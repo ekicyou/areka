@@ -7,6 +7,7 @@ use super::super::{MouseWiring, on_char_pointer_moved};
 use super::char_watch;
 use crate::balloon::test_support::{capture_logs, empty_runtime, headless_runtime_wiring};
 use areka_kanade::{ClickButton, HoverEdge, KanadeMsg, MouseEventKind, MouseInput};
+use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::hit_region::HitRegion;
 use bevy_ecs::hierarchy::ChildOf;
@@ -72,7 +73,15 @@ impl Rig {
     fn window(&mut self, scope: usize) -> (Entity, Entity) {
         let win = self
             .world
-            .spawn((Window::default(), CharWindowMarker { scope }))
+            .spawn((
+                Window::default(),
+                (
+                    CharWindowMarker { scope },
+                    areka_placement::spawn::GhostWindowMarker {
+                        seat: areka_placement::seat::GhostSeatId::FIRST,
+                    },
+                ),
+            ))
             .id();
         let child = self.world.spawn(ChildOf(win)).id();
         (win, child)
@@ -117,7 +126,7 @@ impl Rig {
     }
 
     fn wiring(&self) -> &MouseWiring {
-        self.world.get_non_send::<MouseWiring>().unwrap()
+        self.world.first_seat_map::<MouseWiring>().unwrap()
     }
 }
 
@@ -223,13 +232,17 @@ fn despawned_window_is_forgotten_silently() {
     r.clock.set(10);
     r.point_wheel(child, 10, 5, 120, 0);
     r.run(); // 溜めが残る
-    r.world.non_send_mut::<MouseWiring>().presses.insert(
-        (win, ClickButton::Left),
-        super::super::click::PressNote {
-            double: false,
-            by_box: false,
-        },
-    );
+    r.world
+        .first_seat_map_mut::<MouseWiring>()
+        .expect("最初の席の結線")
+        .presses
+        .insert(
+            (win, ClickButton::Left),
+            super::super::click::PressNote {
+                double: false,
+                by_box: false,
+            },
+        );
     r.world.despawn(child);
     r.world.despawn(win);
     r.clock.set(200);
@@ -252,7 +265,10 @@ fn leaving_window_discards_side_button_notes() {
         by_box: false,
     };
     {
-        let mut w = r.world.non_send_mut::<MouseWiring>();
+        let w = r
+            .world
+            .first_seat_map_mut::<MouseWiring>()
+            .expect("最初の席の結線");
         for b in [
             ClickButton::Left,
             ClickButton::Right,
@@ -289,7 +305,7 @@ fn wheel_with_a_runtime_borrow_failure_is_recorded_and_sent_as_mouse_wheel() {
     let mut r = rig();
     let runtime = empty_runtime();
     r.world
-        .insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+        .put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let (_win, child) = r.window(0);
     r.point(child, 10, 5);
     r.run();
@@ -428,7 +444,15 @@ fn hover_is_not_throttled_by_the_move_throttle() {
 fn no_wiring_is_a_no_op() {
     let mut world = World::new();
     let win = world
-        .spawn((Window::default(), CharWindowMarker { scope: 0 }))
+        .spawn((
+            Window::default(),
+            (
+                CharWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+        ))
         .id();
     world.entity_mut(win).insert(PointerState::default());
     char_watch(&mut world);

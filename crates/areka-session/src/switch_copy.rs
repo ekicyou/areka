@@ -9,6 +9,10 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::ChangeHandoff;
+use areka_placement::seat::{
+    GhostSeatId, forget_in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map,
+    take_from_seat_map,
+};
 use bevy_ecs::world::World;
 
 use super::ghost_switch::{SwitchInFlight, SwitchStage, switch_to};
@@ -25,7 +29,7 @@ pub enum SwitchCopy {
     Done(PathBuf),
 }
 
-/// 写し待ちの間に預かった握手の中身（[`poll`] が受け取った時点で `switch_to` へ渡す）。
+/// 写し待ちの間に席ごとに預かった握手の中身（[`poll`] が受け取った時点で `switch_to` へ渡す）。
 struct CopyWaitHandoff(ChangeHandoff);
 
 /// 受理の直後に呼ぶ。`plan_copy` が `Copy` なら `std::thread` で `copy_for_write` を走らせる。
@@ -86,9 +90,13 @@ fn try_take(flight: &mut SwitchInFlight) -> Option<PathBuf> {
 
 /// `switch_to` の先頭で呼ぶ。起こすフォルダを答える（写す要なし＝切替先のまま・写し終えた＝答えの
 /// フォルダ）。写し中なら段を「写し待ち」にして握手の中身を預かり `None`（呼び手はそのまま戻る）。
-pub(crate) fn boot_dir(world: &mut World, handoff: &ChangeHandoff) -> Option<PathBuf> {
-    let mut flight = world.get_non_send_mut::<SwitchInFlight>()?;
-    let _ = try_take(&mut flight);
+pub(crate) fn boot_dir(
+    world: &mut World,
+    seat: GhostSeatId,
+    handoff: &ChangeHandoff,
+) -> Option<PathBuf> {
+    let flight = in_seat_map_mut::<SwitchInFlight>(world, seat)?;
+    let _ = try_take(flight);
     match &flight.copy {
         SwitchCopy::None => Some(flight.target.dir.clone()),
         SwitchCopy::Done(dir) => Some(dir.clone()),
@@ -99,29 +107,41 @@ pub(crate) fn boot_dir(world: &mut World, handoff: &ChangeHandoff) -> Option<Pat
                 ghost = %flight.target.folder,
                 "前のゴーストは止まったが写しが終わっていない——写し待ちにする"
             );
-            world.insert_non_send(CopyWaitHandoff(handoff.clone()));
+            put_in_seat_map(world, seat, CopyWaitHandoff(handoff.clone()));
             None
         }
     }
 }
 
-/// `drain_change_requests` の先頭で毎回呼ぶ。写しの答えが届けば受け取り、段が「写し待ち」なら
-/// `switch_to` の続きを走らせる。
+/// `drain_change_requests` の先頭で毎回呼ぶ。予約の在る席ごとに、写しの答えが届けば受け取り、段が
+/// 「写し待ち」なら `switch_to` の続きを走らせる。
 pub(crate) fn poll(world: &mut World) {
-    let Some(mut flight) = world.get_non_send_mut::<SwitchInFlight>() else {
+    for seat in seats_in_map::<SwitchInFlight>(world) {
+        poll_seat(world, seat);
+    }
+}
+
+fn poll_seat(world: &mut World, seat: GhostSeatId) {
+    let Some(flight) = in_seat_map_mut::<SwitchInFlight>(world, seat) else {
         return;
     };
-    if try_take(&mut flight).is_none() || flight.stage != SwitchStage::CopyWait {
+    if try_take(flight).is_none() || flight.stage != SwitchStage::CopyWait {
         return;
     }
-    let Some(CopyWaitHandoff(handoff)) = world.remove_non_send::<CopyWaitHandoff>() else {
+    let Some(CopyWaitHandoff(handoff)) = take_from_seat_map::<CopyWaitHandoff>(world, seat) else {
         tracing::error!(
             event = "ghost_switch_copy_wait_lost",
+            seat = %seat,
             "写し待ちの握手の中身が無い——続きを走らせられない"
         );
         return;
     };
-    switch_to(world, handoff);
+    switch_to(world, seat, handoff);
+}
+
+/// 席の預かった握手の中身を消す（席の消し方から）。
+pub(crate) fn forget(world: &mut World, seat: GhostSeatId) {
+    forget_in_seat_map::<CopyWaitHandoff>(world, seat);
 }
 
 #[cfg(test)]

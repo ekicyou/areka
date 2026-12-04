@@ -78,6 +78,7 @@ fn script_string_reaches_the_desk_queue_as_one_script_order() {
     assert_eq!(
         install::queued_orders(&world),
         vec![InstallOrder {
+            seat: None,
             archives: vec![PathBuf::from(ABSOLUTE)],
             origin: InstallOrigin::Script,
         }]

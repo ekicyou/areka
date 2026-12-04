@@ -6,6 +6,9 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -34,7 +37,7 @@ use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchStage;
 use areka_session::shell_balloon_switch::SkinKind;
 
@@ -75,12 +78,13 @@ fn rig(kind: SkinKind) -> Rig {
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
-    )));
+    );
     let (gap_tx, gap_rx) = reply_channel();
     let (build_tx, build_rx) = mpsc::channel();
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target: SkinCandidate {
             dir: PathBuf::from("target/B"),
@@ -112,7 +116,14 @@ fn rig(kind: SkinKind) -> Rig {
 
 /// 1 フレームぶん差し替えの相を回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, &mut rig.world)).1
+    capture(|| {
+        run_switch_phase(
+            &mut rig.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut rig.world,
+        )
+    })
+    .1
 }
 
 fn reply(rig: &mut Rig, gap: TalkGap) {
@@ -169,7 +180,7 @@ fn shell_built() -> SwapBuilt {
 }
 
 /// scope 0・1 の新しいバルーンの資産（作者の DPI は 144）。
-fn balloon_built() -> SwapBuilt {
+pub(super) fn balloon_built() -> SwapBuilt {
     SwapBuilt::Balloon {
         assets: BalloonAssets {
             balloons: [0, 1]
@@ -198,7 +209,7 @@ fn build_failure() -> BuildResult {
 /// 進行中の印の段（`None`＝印が無い）。
 fn stage(world: &World) -> Option<&'static str> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| match m.stage {
             SkinSwitchStage::Waiting { .. } => "waiting",
             SkinSwitchStage::Committed { .. } => "committed",
@@ -236,7 +247,7 @@ fn slot(rig: &Rig) -> Option<(u64, Vec<(u32, u16)>, Vec<u32>)> {
 /// 頼んだ段の世代と返信の受け手の scope（頼んだ段でなければ `None`）。
 fn committed(world: &World) -> Option<(u64, Vec<u32>, Option<MarkedEnd>)> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .and_then(|m| match &m.stage {
             SkinSwitchStage::Committed {
                 epoch,
@@ -559,7 +570,7 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     deliver(&mut rig, Ok(shell_built()));
     frame(&mut rig);
     rig.world
-        .insert_non_send(crate::session_tests::reservation(SwitchStage::SendOff));
+        .put_first_seat_map(crate::session_tests::reservation(SwitchStage::SendOff));
     reply(&mut rig, TalkGap::Reached { marked: None });
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);
@@ -653,9 +664,7 @@ fn no_frame_time_at_commit_drops_with_one_error() {
 fn seriko_send_failure_empties_the_slot() {
     let mut rig = rig(SkinKind::Balloon);
     // 置き場のゴーストの seriko を先に止める（送り手は残るが受信端が消える）。
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .and_then(|s| s.0.as_ref())
+    session_for_test(&rig.world)
         .and_then(GhostSession::seriko_sink)
         .unwrap()
         .close()

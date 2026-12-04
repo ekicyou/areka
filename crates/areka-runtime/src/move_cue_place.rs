@@ -17,19 +17,20 @@ use wintf::ecs::window::monitor::Monitor;
 use areka_emo_compose::ScaleRatio;
 
 use super::geometry::{BaseFrame, FrameNote, canon_basepos, compute_move_target};
-use super::{AxisSpec, MoveBase, MoveDirective};
+use super::{AxisSpec, MoveBase, MoveDirective, other_ghost};
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::follow::{
     Anchored, MonitorSnapshot, follow_sticky_move, log_sticky_ignored, move_window_to,
     project_anchor, rebase_shift_axes, work_area_for_window,
 };
 use areka_placement::resolver::{PointPx, RectPx, SizePx};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::{primary_monitor, work_area_px};
 
 /// 窓の今の矩形（位置と正の大きさが揃うときだけ）。
-fn window_rect(world: &World, scope: u32) -> Option<RectPx> {
-    let gw = world.get_resource::<GhostWindows>()?;
+fn window_rect(world: &World, seat: GhostSeatId, scope: u32) -> Option<RectPx> {
+    let gw = seat_windows(world, seat)?;
     let wp = world.get::<WindowPos>(gw.char_window(scope as usize)?)?;
     let (p, s) = (wp.position?, wp.size?);
     (s.width > 0 && s.height > 0).then(|| RectPx {
@@ -56,15 +57,18 @@ fn screen_frame(world: &World, target: RectPx) -> Result<BaseFrame, &'static str
         .ok_or("no_work_area")
 }
 
-/// 基準の枠を解く。動かせないときは `move_skipped` の理由を返す。
+/// 基準の枠を解く。`base` は [`other_ghost::base_seat`] で `base_seat` の席のものへ解いた基準。
+/// 動かせないときは `move_skipped` の理由を返す。
 fn resolve_frame(
     world: &mut World,
+    base_seat: GhostSeatId,
+    base: &MoveBase,
     directive: &MoveDirective,
     target: RectPx,
     notes: &mut Vec<FrameNote>,
 ) -> Result<BaseFrame, &'static str> {
-    match directive.base {
-        MoveBase::Scope(n) => match window_rect(world, n) {
+    match *base {
+        MoveBase::Scope(n) => match window_rect(world, base_seat, n) {
             Some(rect) => Ok(window_frame(rect)),
             None => {
                 // 基準の窓が無い → screen へ倒す。
@@ -82,6 +86,7 @@ fn resolve_frame(
             Ok(BaseFrame::Area(work_area_px(primary)))
         }
         MoveBase::Global => Ok(BaseFrame::Origin),
+        MoveBase::OtherGhost { .. } => Err("unresolved_other_ghost_base"),
     }
 }
 
@@ -103,28 +108,37 @@ fn log_substitutions(scope: u32, notes: &[FrameNote]) {
 /// 書いたら、組の相手を実際に動いた量だけ連れ動かす（`ignore_sticky_window` が真なら連れ動かさず
 /// 記録だけ）。書けなければ連れ動かさない。
 /// `Anchored` は読むだけで書かない。
-pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: ScaleRatio) -> bool {
+pub fn apply_move_directive(
+    world: &mut World,
+    seat: GhostSeatId,
+    directive: &MoveDirective,
+    k: ScaleRatio,
+) -> bool {
     let scope = directive.scope;
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "move_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope, reason, "\\![move] の材料が無いので動かさない"
         );
         false
     };
 
-    let Some(gw) = world.get_resource::<GhostWindows>() else {
+    let Some(gw) = seat_windows(world, seat) else {
         return skipped("no_ghost_windows");
     };
     let Some(target) = gw.char_window(scope as usize) else {
         return skipped("no_target_window");
     };
-    let Some(target_rect) = window_rect(world, scope) else {
+    let Some(target_rect) = window_rect(world, seat, scope) else {
         return skipped("no_target_position");
     };
 
+    let (base_seat, base) = other_ghost::base_seat(world, seat, scope, &directive.base);
     let mut notes = Vec::new();
-    let frame = match resolve_frame(world, directive, target_rect, &mut notes) {
+    let frame = match resolve_frame(world, base_seat, &base, directive, target_rect, &mut notes) {
         Ok(frame) => frame,
         Err(reason) => {
             log_substitutions(scope, &notes);
@@ -158,6 +172,8 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
         None => {
             warn!(
                 event = "move_anchor_missing",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope, "\\![move] の窓に Anchored が無いので吸い付きを当て直さずに書く"
             );
             script
@@ -171,12 +187,11 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
     // 起動時の確定が台本の置いた窓を引き戻さないための印（x が既定のままでも付ける）。
     world.entity_mut(target).insert(ScriptPlaced);
     // 絶対の位置へ書いた軸は、書いた位置が面の `move` のずれの新しい元の位置。
-    let relative =
-        matches!(directive.base, MoveBase::Me) || directive.base == MoveBase::Scope(scope);
+    let relative = base_seat == seat && (base == MoveBase::Me || base == MoveBase::Scope(scope));
     let absolute = |axis: AxisSpec| !relative && matches!(axis, AxisSpec::Px(_));
     rebase_shift_axes(world, target, absolute(directive.x), absolute(directive.y));
     // 連れ動きと記録は、ずれを当て直した後の位置で数える。
-    let to = window_rect(world, scope).map_or(to, |r| PointPx {
+    let to = window_rect(world, seat, scope).map_or(to, |r| PointPx {
         x: r.left,
         y: r.top,
     });
@@ -191,6 +206,8 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
     };
     info!(
         event = "move_applied",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         base = ?directive.base,
         base_offset = ?computed.base_offset_used,
@@ -218,9 +235,9 @@ pub fn apply_move_directive(world: &mut World, directive: &MoveDirective, k: Sca
         y: to.y.saturating_sub(target_rect.top),
     };
     if directive.ignore_sticky_window {
-        log_sticky_ignored(world, scope);
+        log_sticky_ignored(world, seat, scope);
     } else {
-        follow_sticky_move(world, scope, delta);
+        follow_sticky_move(world, seat, scope, delta);
     }
     true
 }

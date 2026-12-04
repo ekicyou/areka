@@ -13,7 +13,9 @@ use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 
 use super::follow::sync_drag_writer;
-use super::spawn::CharWindowMarker;
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::{put_seat_state, seat_state, seat_state_mut};
+use super::spawn::{CharWindowMarker, GhostWindowMarker};
 use super::zorder_group_ledger::parse_scope_id;
 
 /// 組の出どころ。
@@ -72,8 +74,8 @@ pub fn parse_sticky_tokens<S: AsRef<str>>(tokens: &[S]) -> Result<BTreeSet<u32>,
     Ok(members)
 }
 
-/// 窓の組の帳簿（World の資源）。
-#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+/// 窓の組の帳簿（席の entity に付く）。
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
 pub struct StickyGroupLedger {
     /// 作った順。
     groups: Vec<StickyGroup>,
@@ -165,11 +167,13 @@ impl StickyGroupLedger {
 // 記録はここだけで出す（帳簿は拒否を値で返す）。どの関数も最後に `DragConfig.move_window` を
 // 付け直す。
 
-/// 組を変えた／変えようとした後の共通の後始末: その時点のすべての組を記録し、書き手を付け直す。
-fn log_groups_and_resync(world: &mut World, action: &'static str) {
-    if let Some(ledger) = world.get_resource::<StickyGroupLedger>() {
+/// 組を変えた／変えようとした後の共通の後始末: その時点の席のすべての組を記録し、書き手を付け直す。
+fn log_groups_and_resync(world: &mut World, seat: GhostSeatId, action: &'static str) {
+    if let Some(ledger) = seat_state::<StickyGroupLedger>(world, seat) {
         info!(
             event = "sticky_groups",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             action,
             groups = ?ledger.groups(),
             "sticky: 窓の組の一覧"
@@ -180,12 +184,16 @@ fn log_groups_and_resync(world: &mut World, action: &'static str) {
 
 /// 拒否を記録する。
 fn warn_rejected<S: AsRef<str> + std::fmt::Debug>(
+    world: &World,
+    seat: GhostSeatId,
     source: &'static str,
     tokens: &[S],
     reason: &StickyReject,
 ) {
     warn!(
         event = "sticky_group_rejected",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         source,
         tokens = ?tokens,
         reason = ?reason,
@@ -194,34 +202,46 @@ fn warn_rejected<S: AsRef<str> + std::fmt::Debug>(
 }
 
 /// 受け付けた組のうち窓の無いスコープを記録する（受け付けたまま）。
-fn warn_absent_members(world: &mut World, members: &BTreeSet<u32>, when: &'static str) {
+fn warn_absent_members(
+    world: &mut World,
+    seat: GhostSeatId,
+    members: &BTreeSet<u32>,
+    when: &'static str,
+) {
     let present: BTreeSet<u32> = world
-        .query::<&CharWindowMarker>()
+        .query::<(&CharWindowMarker, &GhostWindowMarker)>()
         .iter(world)
-        .filter_map(|marker| u32::try_from(marker.scope).ok())
+        .filter(|(_, owner)| owner.seat == seat)
+        .filter_map(|(marker, _)| u32::try_from(marker.scope).ok())
         .collect();
     for &scope in members.difference(&present) {
         warn!(
             event = "sticky_member_absent",
-            scope, when, "sticky: 組に窓の無いスコープがある（受け付けたまま）"
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            when,
+            "sticky: 組に窓の無いスコープがある（受け付けたまま）"
         );
     }
 }
 
 /// 帳簿が無いときの指令を捨てる記録（取り出しの相は窓が無いと読まないので、起きないはず）。
-fn warn_no_ledger(directive: &'static str) {
+fn warn_no_ledger(world: &World, seat: GhostSeatId, directive: &'static str) {
     warn!(
         event = "sticky_skipped",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         directive,
         reason = "no_ledger",
         "sticky: 窓の組の帳簿が無いので捨てた"
     );
 }
 
-/// 台本の `\![set,sticky-window,ID,ID,...]` を当てる。組を作れば真。
-pub fn apply_set_sticky(world: &mut World, tokens: &[String]) -> bool {
-    let Some(mut ledger) = world.get_resource_mut::<StickyGroupLedger>() else {
-        warn_no_ledger("set");
+/// 台本の `\![set,sticky-window,ID,ID,...]` を席に当てる。組を作れば真。
+pub fn apply_set_sticky(world: &mut World, seat: GhostSeatId, tokens: &[String]) -> bool {
+    let Some(mut ledger) = seat_state_mut::<StickyGroupLedger>(world, seat) else {
+        warn_no_ledger(world, seat, "set");
         return false;
     };
     let added = parse_sticky_tokens(tokens).and_then(|members| {
@@ -230,67 +250,77 @@ pub fn apply_set_sticky(world: &mut World, tokens: &[String]) -> bool {
     });
     let ok = match added {
         Ok(members) => {
-            warn_absent_members(world, &members, "set");
+            warn_absent_members(world, seat, &members, "set");
             true
         }
         Err(reason) => {
-            warn_rejected("script", tokens, &reason);
+            warn_rejected(world, seat, "script", tokens, &reason);
             false
         }
     };
-    log_groups_and_resync(world, "set");
+    log_groups_and_resync(world, seat, "set");
     ok
 }
 
-/// 台本の `\![reset,sticky-window]` を当てる（台本の組だけを解く）。帳簿があれば真。
-pub fn apply_reset_sticky(world: &mut World) -> bool {
-    let Some(mut ledger) = world.get_resource_mut::<StickyGroupLedger>() else {
-        warn_no_ledger("reset");
+/// 台本の `\![reset,sticky-window]` を席に当てる（台本の組だけを解く）。帳簿があれば真。
+pub fn apply_reset_sticky(world: &mut World, seat: GhostSeatId) -> bool {
+    let Some(mut ledger) = seat_state_mut::<StickyGroupLedger>(world, seat) else {
+        warn_no_ledger(world, seat, "reset");
         return false;
     };
     ledger.reset_to_descript();
-    log_groups_and_resync(world, "reset");
+    log_groups_and_resync(world, seat, "reset");
     true
 }
 
-/// 帳簿の descript の組を取り替え、拒否と窓の無いスコープを記録する。
-fn apply_descript(world: &mut World, raw: Option<&str>, action: &'static str, when: &'static str) {
-    let result = world
-        .resource_mut::<StickyGroupLedger>()
-        .replace_descript(raw);
+/// 席の帳簿の descript の組を取り替え、拒否と窓の無いスコープを記録する。
+fn apply_descript(
+    world: &mut World,
+    seat: GhostSeatId,
+    raw: Option<&str>,
+    action: &'static str,
+    when: &'static str,
+) {
+    let Some(result) =
+        seat_state_mut::<StickyGroupLedger>(world, seat).map(|mut l| l.replace_descript(raw))
+    else {
+        warn_no_ledger(world, seat, action);
+        return;
+    };
     match result {
         Ok(()) => {
-            let members = world
-                .resource::<StickyGroupLedger>()
-                .groups()
-                .iter()
-                .find(|group| group.source == StickySource::Descript)
-                .map(|group| group.members.clone());
+            let members = seat_state::<StickyGroupLedger>(world, seat).and_then(|ledger| {
+                ledger
+                    .groups()
+                    .iter()
+                    .find(|group| group.source == StickySource::Descript)
+                    .map(|group| group.members.clone())
+            });
             if let Some(members) = members {
-                warn_absent_members(world, &members, when);
+                warn_absent_members(world, seat, &members, when);
             }
         }
         Err(reason) => {
             let tokens: Vec<&str> = raw.unwrap_or_default().split(',').collect();
-            warn_rejected("descript", &tokens, &reason);
+            warn_rejected(world, seat, "descript", &tokens, &reason);
         }
     }
-    log_groups_and_resync(world, action);
+    log_groups_and_resync(world, seat, action);
 }
 
-/// 起動で帳簿を据え、descript の `seriko.sticky-window` の組を入れる。
-pub fn seed_sticky_descript(world: &mut World, raw: Option<&str>) {
-    world.insert_resource(StickyGroupLedger::default());
-    apply_descript(world, raw, "descript_seed", "seed");
+/// 起動で席に帳簿を据え、descript の `seriko.sticky-window` の組を入れる。
+pub fn seed_sticky_descript(world: &mut World, seat: GhostSeatId, raw: Option<&str>) {
+    put_seat_state(world, seat, StickyGroupLedger::default());
+    apply_descript(world, seat, raw, "descript_seed", "seed");
 }
 
-/// シェルの切り替えで descript の組だけを取り替える（台本の組は保つ）。
-pub fn replace_sticky_descript(world: &mut World, raw: Option<&str>) {
-    if !world.contains_resource::<StickyGroupLedger>() {
-        warn_no_ledger("descript_replace");
+/// シェルの切り替えで席の descript の組だけを取り替える（台本の組は保つ）。
+pub fn replace_sticky_descript(world: &mut World, seat: GhostSeatId, raw: Option<&str>) {
+    if seat_state::<StickyGroupLedger>(world, seat).is_none() {
+        warn_no_ledger(world, seat, "descript_replace");
         return;
     }
-    apply_descript(world, raw, "descript_replace", "replace");
+    apply_descript(world, seat, raw, "descript_replace", "replace");
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// 挿入シーム檻: `insert_persist_wiring` で headless World へ実 publisher を
-/// 挿入すると、(a) NonSend `PersistWiring` が存在し、(b) その World 越しの `persist_entries` 投函が
+/// 置くと、(a) 席の `PersistWiring` が存在し、(b) その World 越しの `persist_entries` 投函が
 /// Ghost スコープへ write-through され、barrier 後に別ハンドルの `load_scope` で読み戻せる。
 #[test]
 fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
@@ -22,15 +22,23 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
     let parts = spawn_sylphya(SylphyaInit::new(roots.clone(), shared.clone()));
 
     let mut world = World::new();
-    insert_persist_wiring(&mut world, parts.publisher.clone());
+    insert_persist_wiring(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        parts.publisher.clone(),
+    );
 
     assert!(
-        world.get_non_send::<PersistWiring>().is_some(),
+        areka_placement::seat::in_seat_map::<PersistWiring>(
+            &world,
+            areka_placement::seat::GhostSeatId::FIRST
+        )
+        .is_some(),
         "insert_persist_wiring 後、World に PersistWiring が挿入されているべき"
     );
 
     let entries = char_pos_entries(0, PointPx { x: 1486, y: 353 });
-    persist_entries(&world, entries);
+    persist_entries(&world, areka_placement::seat::GhostSeatId::FIRST, entries);
 
     // barrier 復帰＝上記 put の write-through 保存（save_scope）まで完了（同一送信端 FIFO）。
     parts
@@ -95,6 +103,7 @@ fn last_used_is_deferred_only_for_the_switch_route() {
                 Path::new("ghost/B/shell/master"),
                 &ghost,
                 &balloon,
+                true,
             )
         });
         parts.publisher.barrier().expect("barrier");

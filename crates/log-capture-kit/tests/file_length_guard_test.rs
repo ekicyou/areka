@@ -59,19 +59,13 @@ use workspace_scan::{
 ///
 /// **行数は理由欄に書かない**——書けば当該ファイルへの
 /// 無関係な編集で表が陳腐化し、そのファイルを触らせる圧力になる。表が表すのは「上限を超えている」という事実だけで、超過の程度ではない。
-const OVER_LIMIT_ALLOWED: &[(&str, &str)] = &[
-    (
-        "crates/areka-placement/src/follow/window_move.rs",
-        "着手前から超過している本番ソース。分割は本仕様の範囲外（要件 10.4）",
-    ),
-    (
-        "crates/areka-runtime/src/placement_tests/transition_judge_verdict_tests.rs",
-        "着手前から超過している本番の隣の兄弟テストファイル。分割は本仕様の範囲外（要件 10.4）",
-    ),
-];
+const OVER_LIMIT_ALLOWED: &[(&str, &str)] = &[(
+    "crates/areka-runtime/src/placement_tests/transition_judge_verdict_tests.rs",
+    "着手前から超過している本番の隣の兄弟テストファイル。分割は本仕様の範囲外（要件 10.4）",
+)];
 
 /// [`OVER_LIMIT_ALLOWED`] の件数（逐語）。表を増やすときはここも編集する。
-const OVER_LIMIT_ALLOWED_COUNT: usize = 2;
+const OVER_LIMIT_ALLOWED_COUNT: usize = 1;
 
 /// 列挙と計測が空振りしていないことの目安（純関数）。いちばん長いファイルが上限の半分を越えるか。
 ///

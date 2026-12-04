@@ -261,7 +261,7 @@ fn closed_gate_skips_the_fetch_and_still_reports_done() {
     let (desk, desk_rx) = mpsc::channel();
 
     let ((urls, done), events) = capture(|| {
-        let urls = fetch_url::spawn_fetcher(A.to_owned(), tools, gate, raw, desk);
+        let urls = fetch_url::spawn_fetcher((A.to_owned(), raw), tools, gate, desk);
         (urls, desk_rx.recv_timeout(SPIN_WAIT))
     });
 

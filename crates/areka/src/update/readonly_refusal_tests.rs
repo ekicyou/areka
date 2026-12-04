@@ -87,7 +87,14 @@ fn assert_refused_twice(
 ) {
     let mut rig = Rig::new(label);
     for _ in 0..2 {
-        let (verdict, events) = capture(|| submit(&mut rig.world, raw.clone(), reason));
+        let (verdict, events) = capture(|| {
+            submit(
+                &mut rig.world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                raw.clone(),
+                reason,
+            )
+        });
         assert_eq!(verdict, SubmitVerdict::ReadOnly);
         rig.assert_untouched();
         let raised = rig.raised();
@@ -152,7 +159,14 @@ fn readonly_refuses_own_ghost_with_ex_then_result() {
 fn readonly_with_no_targets_sends_nothing() {
     let mut rig = Rig::new("areka-update-readonly-none");
     let raw = RawUpdateRequest::Other(vec![(TargetKind::Balloon, "居ない".to_owned())]);
-    let (verdict, events) = capture(|| submit(&mut rig.world, raw, UpdateReason::Script));
+    let (verdict, events) = capture(|| {
+        submit(
+            &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            raw,
+            UpdateReason::Script,
+        )
+    });
     assert_eq!(verdict, SubmitVerdict::ReadOnly);
     rig.assert_untouched();
     assert!(rig.raised().is_empty(), "対象が 0 なら送らない");
@@ -169,6 +183,7 @@ fn closing_is_judged_before_the_readonly_mark() {
     let _ = begin_close(&mut rig.world);
     let verdict = submit(
         &mut rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         RawUpdateRequest::Current(vec![TargetKind::Ghost]),
         UpdateReason::Manual,
     );

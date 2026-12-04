@@ -18,7 +18,8 @@ use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{resize_window_keep_position, resize_window_to};
 use areka_placement::resolver::SizePx;
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::balloon_offset_follow::{
     OffsetFollowOutcome, converge_balloon_after_skipped_write, rescale_balloon_follow_offset,
@@ -323,6 +324,7 @@ pub(super) type DpiChangedQuery = Query<
 pub(super) fn dpi_phase_with<S: ScaleReportSource>(
     source: &mut S,
     state: &mut Option<SystemState<DpiChangedQuery>>,
+    seat: GhostSeatId,
     world: &mut World,
 ) {
     // 永続シーム: run を跨いで同一 SystemState を使い回し `last_run` を保つ（毎 run 新規生成は
@@ -343,6 +345,10 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
     let now = dpi_sync::current_frame(world);
     let mut proceed: Vec<(Entity, usize, GhostWindowKind)> = Vec::new();
     for window in targets {
+        // ほかの席の窓はその席の相が、その席の表示層で扱う。
+        if world.get::<GhostWindowMarker>(window).map(|m| m.seat) != Some(seat) {
+            continue;
+        }
         let char_scope = world.get::<CharWindowMarker>(window).map(|m| m.scope);
         let balloon_scope = world.get::<BalloonWindowMarker>(window).map(|m| m.scope);
         let (scope, kind) = match classify_ghost_window(char_scope, balloon_scope) {
@@ -352,6 +358,8 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
             GhostWindowClass::NotGhost => continue,
             GhostWindowClass::Ambiguous => {
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     entity = ?window,
                     "dpi: char/balloon marker が同居する窓（spawn の排他付与に反する）→ 再スケールを skip"
                 );
@@ -374,7 +382,7 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
     let mut before_rects: Option<Vec<(usize, ChainRect)>> = None;
     for (window, scope, kind) in proceed {
         if matches!(kind, GhostWindowKind::Char) && before_rects.is_none() {
-            before_rects = Some(chain_realign::snapshot_char_rects(world));
+            before_rects = Some(chain_realign::snapshot_char_rects(world, seat));
         }
         let Some(scope) = window_scope(scope) else {
             continue;
@@ -415,13 +423,14 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
                     // 控えはキャラ窓の腕で必ず取られている。武装済みなら渡しても使われない。
                     chain_realign::arm_chain_realign(
                         world,
+                        seat,
                         before_rects.clone().unwrap_or_default(),
                     );
                 }
                 if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                     && before != after
                 {
-                    reanchor_after_balloon_resize(world, scope, before, after);
+                    reanchor_after_balloon_resize(world, seat, scope, before, after);
                 }
                 wrote
             }
@@ -549,12 +558,12 @@ pub(super) fn reproject_char_window_at_current_size(
 /// [`run_text_scale_phase`] である——適用 k の更新点は 1 フレームに 2 つ（本フェーズの
 /// `refresh_scale` と drain 相の `apply_show`）あり、本フェーズの戻り値だけを見ると後者を取り
 /// こぼすためである（詳細は [`run_text_scale_phase`] の doc）。
-pub fn run_dpi_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+pub fn run_dpi_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     // presenter（報告源）と dpi_state（永続観測器）は互いに素なフィールドゆえ同時に借りられる。
     let RuntimeWiring {
         presenter,
         dpi_state,
         ..
     } = wiring;
-    dpi_phase_with(presenter, dpi_state, world);
+    dpi_phase_with(presenter, dpi_state, seat, world);
 }

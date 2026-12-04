@@ -345,7 +345,6 @@ use super::super::persist::PersistWiring;
 use super::{Anchored, OffsetBase};
 use crate::resolver::ScopePlacement;
 use crate::source::GhostTitles;
-use crate::spawn::spawn_ghost_windows;
 
 /// 補正ログの判定語（本体定数とは独立に檻側へ literal で置く）。
 pub(super) const LIMIT_CLAMP_TAG: &str = "[balloon-limit] Clamp";
@@ -402,7 +401,8 @@ pub(super) fn world_with(
     let mut world = World::new();
     world.insert_resource(snapshot);
     let titles = GhostTitles::from_scope_titles([(0, "むらさき".to_string())]);
-    let ghost_windows = spawn_ghost_windows(&mut world, &[placement], &titles);
+    let ghost_windows =
+        crate::test_support::spawn_first_seat_windows(&mut world, &[placement], &titles);
     let char_window = ghost_windows
         .char_window(0)
         .expect("キャラ窓が spawn される");
@@ -519,9 +519,13 @@ impl SylphyaRig {
 
     /// UI スレッド常駐の保存投函口を World へ挿す（persist_entries が引く NonSend リソース）。
     pub(super) fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.parts.publisher.clone(),
-        });
+        crate::seat::put_in_seat_map(
+            world,
+            crate::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: self.parts.publisher.clone(),
+            },
+        );
     }
 
     /// 投函済みの保存がすべて書き終わってから Ghost スコープを読む（同一送信端 FIFO）。

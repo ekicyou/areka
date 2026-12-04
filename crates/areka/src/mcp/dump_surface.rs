@@ -18,6 +18,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, error};
 
 use super::resolve::{self, ActiveGhost};
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::shell_target;
 use judge::SurfacePlan;
@@ -56,7 +57,8 @@ pub(in crate::mcp) enum Step {
 
 /// 今答えられればその場で（成功は別のスレッドから）、装着の相がまだなら `later` に預けて答える。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
-    start(world, TOOL, ghost, reply, move |w| answer(w, &args));
+    let seat = ghost.seat;
+    start(world, TOOL, ghost, reply, move |w| answer(w, seat, &args));
 }
 
 /// 2 本のツールの入口。`answer` を 1 度呼び、`Now`／`Encode` は [`reply_elsewhere`] で、`Read` と
@@ -128,7 +130,7 @@ impl<A: FnMut(&World) -> Option<Step>> Wait<A> {
     /// 装着待ちの 1 段。写す前にゴーストが替わっていたら断る。答えの種は同じ覗きの
     /// 中で進める限り進める。
     fn attach(&mut self, world: &World, ui: impl FnOnce() -> Duration) -> Option<ToolOutcome> {
-        if resolve::active(world).as_ref() != Some(&self.ghost) {
+        if !resolve::active(world).contains(&self.ghost) {
             debug!(
                 tool = self.tool,
                 reason = resolve::NOT_ACTIVE,
@@ -282,8 +284,8 @@ pub(in crate::mcp) fn send_back(tx: mpsc::Sender<ToolOutcome>, outcome: ToolOutc
 }
 
 /// 今答えられるなら `Some`。装着の相がまだなら `None`（`later` が次のフレームでもう 1 度呼ぶ）。
-fn answer(world: &World, args: &Args) -> Option<Step> {
-    let Some(wiring) = world.get_non_send::<RuntimeWiring>() else {
+fn answer(world: &World, seat: GhostSeatId, args: &Args) -> Option<Step> {
+    let Some(wiring) = areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat) else {
         return Some(Step::Now(refuse(TOOL, args.scope, judge::NO_WINDOW)));
     };
     if !wiring.attached() {

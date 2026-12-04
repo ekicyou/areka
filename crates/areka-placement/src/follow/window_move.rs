@@ -2,20 +2,20 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
 };
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::{DPI, Point, SetWindowPosCommand, SizeI, WindowHandle, WindowPos};
 
+use super::window_move_balloon_limit::apply_balloon_limit_gate;
+use super::window_move_default_pos::track_default_char_pos;
 use super::{
-    Anchor, Anchored, BALLOON_LIMIT_CLAMP_TAG, BALLOON_LIMIT_PUSHED_HOW,
-    BALLOON_LIMIT_RUNTIME_CONTEXT, BALLOON_LIMIT_UNRESOLVED_TAG, BalloonFollowTrigger,
-    BalloonLimit, BalloonWindowMarker, CharWindowMarker, DESPAWNED_SKIP_TAG, DpiSyncHold,
-    GhostWindows, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SizePx, WindowKind,
-    WindowMoveRecord, apply_visibility_guard, diag, follow_balloon, limit_correction,
-    limit_work_area_in, project_anchor, rect_at, rederive_keyword_balloon_offset, transition_diag,
+    Anchor, Anchored, BalloonFollowTrigger, BalloonWindowMarker, CharWindowMarker,
+    DESPAWNED_SKIP_TAG, DpiSyncHold, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SizePx,
+    WindowKind, WindowMoveRecord, apply_visibility_guard, diag, follow_balloon, project_anchor,
+    rect_at, rederive_keyword_balloon_offset, transition_diag,
 };
 
 /// UI スレッド上で呼ばれる窓移動関数（物理 px・スクリーン座標直渡し）。
@@ -732,99 +732,6 @@ pub(super) fn enqueue_window_set_pos(
     true
 }
 
-/// 「まだ誰にも動かされていない」の基準（`ScopeWindows.default_char_pos`）を、**システム由来の
-/// 再アンカー**が動かした先へ追随させる。
-///
-/// # なぜ要るか
-///
-/// 連鎖の再解決は「明示的に再配置されたスコープを対象から外す」ために、現在位置が既定位置と
-/// 一致するかを見る（`drain_resnap::collect_chain_states`）。ところが
-/// 拡大率が変われば**全スコープ**の位置がシステム側の都合で動く——既定位置を据え置いたままだと
-/// 全件が「明示的に動かされた」へ倒れ、遷移後の解き直しが丸ごと空振りする。
-/// ゆえに、システム由来の書込に限って基準そのものを一緒に運ぶ。
-///
-/// # 追随させる条件（3 つすべて）
-///
-/// 1. **route がシステム由来**（[`PlacementRoute::is_system_reanchor`]）。明示操作
-///    （`MoveCue`・`Restore`・`BalloonLimitRelease`）と route を持たない書込（ドラッグ＝
-///    `None`）では追随させない——これらは「利用者が置いた位置」であって、既定位置との
-///    食い違いこそが除外の根拠だからである。
-/// 2. **対象がキャラ窓**（[`CharWindowMarker`] を持つ）。既定位置はスコープのキャラ窓に対して
-///    のみ定義される量で、バルーン窓は従属量ゆえ持たない。
-/// 3. **書込前の現在位置が既定位置と一致**。一致しない窓は既にドラッグ・台本で動かされて
-///    おり、そこへ追随させると「動かされた」という事実そのものを消してしまう。
-///
-/// 既定位置が `None`（保存位置が復元されたスコープ）は `None` のままにする——`None` は
-/// 「そもそも既定配置ではない」を表す標であって、位置の欠落ではない。
-///
-/// # 連鎖確定の書込とは重ならない
-///
-/// 起動時の連鎖確定（`drain_resnap::finalize_chain_once_with`）は反映を
-/// [`move_window_to`]＝[`PlacementRoute::MoveCue`]＝**明示操作**の経路で行い、確定値を自分で
-/// [`GhostWindows::set_default_char_pos`] へ書く。本関数はその経路に効かないので、2 つの
-/// 書き手が同じ量を別々の値で書くことはない。
-///
-/// # 追随させないときは何もしない（無音）
-///
-/// 上の 3 条件は**常時**評価される（窓書込のたびに通る）ので、外れた場合は正常な素通りである。
-/// 一方、キャラ窓かつシステム由来なのに台帳・位置が引けない形は結線の異常ゆえ `debug!` を残す
-/// ——書込そのものは成立しており失敗ではないが、無音にすると「追随したのか対象外だったのか」が
-/// 事後に判らなくなる。
-fn track_default_char_pos(
-    world: &mut World,
-    window: Entity,
-    route: Option<PlacementRoute>,
-    written: PointPx,
-) {
-    if !route.is_some_and(PlacementRoute::is_system_reanchor) {
-        return;
-    }
-    // 既定位置を持つのはスコープのキャラ窓だけ。
-    let Some(scope) = world.get::<CharWindowMarker>(window).map(|m| m.scope) else {
-        return;
-    };
-    let Some(current) = world.get::<WindowPos>(window).and_then(|wp| wp.position) else {
-        debug!(
-            entity = ?window,
-            scope,
-            ?route,
-            "WindowPos／position 未付与のため既定位置の追跡を見送る（書込は成立）"
-        );
-        return;
-    };
-    let Some(mut ghost_windows) = world.get_resource_mut::<GhostWindows>() else {
-        debug!(
-            entity = ?window,
-            scope,
-            ?route,
-            "GhostWindows 未挿入のため既定位置の追跡を見送る（書込は成立）"
-        );
-        return;
-    };
-    // `None`（保存位置の復元）は `None` のまま——「既定配置ではない」の標を位置で塗り潰さない。
-    let Some(default_pos) = ghost_windows.default_char_pos(scope) else {
-        return;
-    };
-    // 一致していた窓だけが追随する。
-    if default_pos.x != current.x || default_pos.y != current.y {
-        return;
-    }
-    if default_pos == written {
-        return;
-    }
-    ghost_windows.set_default_char_pos(scope, written);
-    debug!(
-        entity = ?window,
-        scope,
-        ?route,
-        from_x = default_pos.x,
-        from_y = default_pos.y,
-        to_x = written.x,
-        to_y = written.y,
-        "既定位置をシステム由来の再アンカー先へ追随させた（D9／D16・areka-P0-dpi-transition-atomicity 要件 6.2）"
-    );
-}
-
 /// 窓移動レコードを World から転写して組み、専用 target へ出す
 /// （[`enqueue_window_set_pos`] の書込成功時専用）。
 ///
@@ -880,171 +787,6 @@ fn log_window_move(
 // =============================================================================
 // runtime 関門
 // =============================================================================
-
-/// 書込直前の位置を `windowposition.limit=1` のバルーン窓に限って作業領域内へ補正する。
-///
-/// # 発動条件はデータ駆動であって route ではない
-///
-/// 対象 entity が [`BalloonLimit`]`(true)` を持つときだけ補正する。持たない窓
-/// （キャラ窓は spawn で**構造的に**付与されない）と `false` の窓は
-/// 最初の `match` で即座に `proposed` を返す——読み出しも警告も一切増えないので、
-/// 従来経路と bit 同一である。route を見ないので、`PlacementRoute` は
-/// 観測語彙のままであり、将来 ECS 経路に書込口が増えても自動で被覆される。
-///
-/// # 判定矩形
-///
-/// 判定するのは「書き込もうとする位置 × 書き込もうとする寸」である。`size` が
-/// `Some` ならその寸（位置据え置きのリサイズ＝[`resize_window_keep_position`] は
-/// これで被覆される）、`None` なら対象の現 `WindowPos.size`。**位置が動かず寸だけが
-/// 変わる書込**も、これで内包判定に掛かる。
-///
-/// # 基準領域は台本の値の有無で選ぶ
-///
-/// [`BalloonWindowMarker::scope`] → [`GhostWindows`]（scope→窓 entity の正本）→
-/// キャラ窓 entity → その `WindowPos` 矩形を組み、[`limit_work_area_in`] へ渡す。
-/// 台本の値の無いスコープはキャラ窓の帰属モニタで見る。バルーン窓自身の帰属で引かないのは、
-/// はみ出したバルーンが隣モニタへ帰属して基準が振動するのを避けるためで、正典
-/// 「シェルが居る画面の中に維持する」の素直な読みでもある。台本の値のあるスコープだけは
-/// 書き込もうとする矩形の帰属モニタで見る（本体と別の画面にバルーンを置けるように）。
-///
-/// # 可視性状態を**入力に持たない**
-///
-/// 本関門が読むのは上記と台本の値（`BalloonLimit`／`BalloonWindowMarker`／`GhostWindows`／
-/// キャラ窓 `WindowPos`／`MonitorSnapshot`／対象 `WindowPos.size`／`ScriptBalloonPlacement`）
-/// だけで、可視性を表す状態は**ひとつも含まない**（そもそもバルーンの可視性は
-/// `areka_runtime::balloon_visibility` が表示層で所有し、placement の World には無い）。
-/// ゆえに非表示中の書込も可視中とまったく同一に補正され、「次に可視となった時点で
-/// 補正済み」が全書込の被覆から導かれる。檻
-/// `runtime_gate_result_is_identical_for_hidden_and_visible_balloons` が、World 上で
-/// 可視性に最も近い表現（`WindowStyle` の `WS_VISIBLE`）を落としても結果が
-/// bit 同一であることで固定する。
-///
-/// # 位置だけを触る
-///
-/// 戻り値は位置のみ。`size`・可視性・Z 順（`KeepDirectlyAbove`）へは一切触れない
-/// ——呼出側が受け取った `size` はそのまま書かれる。
-///
-/// # 縮退（log-first）
-///
-/// 上記の解決がどこかで途切れたら [`BALLOON_LIMIT_UNRESOLVED_TAG`] の `warn!` を
-/// 残して `proposed` を素通しする。**書込自体は阻害しない**——架空の作業領域を
-/// 発明しないこと（`work_area_for_window` と同方針）と、補正できないことを理由に
-/// 窓の位置更新を落とさないことの両立である。無ログの縮退経路は作らない。
-///
-/// 補正が発火したときだけ [`BALLOON_LIMIT_CLAMP_TAG`] の `info!` を出す。`limit_correction` が
-/// `None` のときはログも位置の書換も起こさない。
-fn apply_balloon_limit_gate(
-    world: &World,
-    window: Entity,
-    proposed: PointPx,
-    size: Option<SizePx>,
-    route: Option<PlacementRoute>,
-) -> PointPx {
-    // limit 無効・Component 非保持は 1 bit も触らず戻る。
-    if !matches!(world.get::<BalloonLimit>(window), Some(BalloonLimit(true))) {
-        return proposed;
-    }
-
-    // 判定寸: 明示寸（`Some`）が優先。`None` は対象の現寸。未確定表現は
-    // `Option::None` **だけではない**——`WindowPos::default()` は
-    // `CW_USEDEFAULT`（`i32::MIN` センチネル）を寸に持つため、正値フィルタで
-    // 一緒に落とす（`guard_balloon_position` と同型のガード）。
-    let target_size = size
-        .or_else(|| {
-            world
-                .get::<WindowPos>(window)
-                .and_then(|wp| wp.size)
-                .map(|s| SizePx {
-                    w: s.width,
-                    h: s.height,
-                })
-        })
-        .filter(|s| s.w > 0 && s.h > 0);
-    let Some(target_size) = target_size else {
-        warn!(
-            entity = ?window,
-            context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-            route = ?route,
-            ?proposed,
-            "{BALLOON_LIMIT_UNRESOLVED_TAG} 対象バルーンの寸が未確定（窓生成前／CW_USEDEFAULT センチネル）のため内包判定できない → 補正せず書込は続行"
-        );
-        return proposed;
-    };
-
-    let Some(scope) = world.get::<BalloonWindowMarker>(window).map(|m| m.scope) else {
-        warn!(
-            entity = ?window,
-            context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-            route = ?route,
-            ?proposed,
-            "{BALLOON_LIMIT_UNRESOLVED_TAG} 対象窓に BalloonWindowMarker が無く scope を特定できない → 補正せず書込は続行"
-        );
-        return proposed;
-    };
-
-    let char_window = world
-        .get_resource::<GhostWindows>()
-        .and_then(|gw| gw.char_window(scope));
-    let Some(char_window) = char_window else {
-        warn!(
-            entity = ?window,
-            scope,
-            context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-            route = ?route,
-            ?proposed,
-            "{BALLOON_LIMIT_UNRESOLVED_TAG} GhostWindows 未挿入または当該 scope のキャラ窓が無く基準モニタを決められない → 補正せず書込は続行"
-        );
-        return proposed;
-    };
-
-    let Some(char_rect) = window_rect_of(world, char_window) else {
-        warn!(
-            entity = ?window,
-            scope,
-            char_window = ?char_window,
-            context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-            route = ?route,
-            ?proposed,
-            "{BALLOON_LIMIT_UNRESOLVED_TAG} キャラ窓の位置または寸が未確定で矩形を組めない → 補正せず書込は続行"
-        );
-        return proposed;
-    };
-
-    let Some((area, monitor, script)) =
-        limit_work_area_in(world, char_window, char_rect, proposed, target_size)
-    else {
-        warn!(
-            entity = ?window,
-            scope,
-            context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-            route = ?route,
-            ?proposed,
-            ?char_rect,
-            "{BALLOON_LIMIT_UNRESOLVED_TAG} MonitorSnapshot 未挿入またはモニタ 0 台のためキャラ窓の作業領域を決められない → 補正せず書込は続行"
-        );
-        return proposed;
-    };
-
-    let Some(corrected) = limit_correction(proposed, target_size, area) else {
-        return proposed;
-    };
-
-    info!(
-        scope,
-        context = BALLOON_LIMIT_RUNTIME_CONTEXT,
-        how = BALLOON_LIMIT_PUSHED_HOW,
-        entity = ?window,
-        route = ?route,
-        from = ?proposed,
-        to = ?corrected,
-        balloon_size = ?target_size,
-        work_area = ?area,
-        monitor = monitor.as_str(),
-        script,
-        "{BALLOON_LIMIT_CLAMP_TAG} runtime 関門: バルーン窓の書込位置を作業領域内へ補正した（寸・可視性・Z 順には触れない）"
-    );
-    corrected
-}
 
 /// `WindowPos` から窓矩形を組む（位置・寸のどちらかが未確定なら `None`）。
 ///

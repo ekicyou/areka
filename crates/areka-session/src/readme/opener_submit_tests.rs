@@ -4,6 +4,7 @@
 //! スレッドはテストのビルドでは OS を呼ばずに断る口を持つので、その記録に行き先が積まれるかを
 //! 時間の上限つきで待って判定する（記録はプロセス共有なので件数や位置では判定しない）。
 
+use crate::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -15,17 +16,19 @@ use temp_path_kit::TempPath;
 
 use super::super::opener_test_support::{build_ghost_root, dest_url, refused_files};
 use super::{OpenJob, Opener, submit, submit_for_talk};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_seats_test_support::seat_slot_for_test;
+use crate::ghost_session::GhostSession;
 use crate::log_history::TARGET_ERROR;
 use areka_ghost::sink::{GhostPlace, TalkRunner};
+use areka_placement::seat::GhostSeatId;
 
 /// 置き場にゴースト `g`（実行系なし）を据えた World。
 fn world_with_ghost(root: &BasewareRoot) -> World {
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        None,
-        root.ghost_dir("g"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(None, root.ghost_dir("g")),
+    );
     world
 }
 
@@ -56,7 +59,7 @@ fn submit_copies_the_context_and_sends_one_job() {
     world.insert_resource(Opener::from_sender(tx));
 
     let d = dest_url("https://example.invalid/a");
-    let ((), events) = capture(|| submit(&world, d.clone()));
+    let ((), events) = capture(|| submit(&world, GhostSeatId::FIRST, d.clone()));
     assert!(
         events.iter().all(|e| e.level != tracing::Level::ERROR),
         "{events:?}"
@@ -91,21 +94,31 @@ fn submit_without_boot_context_sends_no_baseware() {
     let (tx, rx) = mpsc::channel::<OpenJob>();
     world.insert_resource(Opener::from_sender(tx));
 
-    submit(&world, dest_url("https://example.invalid/b"));
+    submit(
+        &world,
+        GhostSeatId::FIRST,
+        dest_url("https://example.invalid/b"),
+    );
     assert_eq!(rx.try_recv().expect("1 件届く").context.baseware, None);
 }
 
 #[test]
 fn submit_without_ghost_logs_one_error_and_sends_nothing() {
-    for slot in [None, Some(GhostSlot(None))] {
+    for has_slot in [false, true] {
         let mut world = World::new();
-        if let Some(slot) = slot {
-            world.insert_non_send(slot);
+        if has_slot {
+            seat_slot_for_test(&mut world, None);
         }
         let (tx, rx) = mpsc::channel::<OpenJob>();
         world.insert_resource(Opener::from_sender(tx));
 
-        let ((), events) = capture(|| submit(&world, dest_url("https://example.invalid/c")));
+        let ((), events) = capture(|| {
+            submit(
+                &world,
+                GhostSeatId::FIRST,
+                dest_url("https://example.invalid/c"),
+            )
+        });
         let ev = assert_one_drop(&events, "no_ghost");
         assert_eq!(ev.field("ghost"), None, "ゴーストが居なければ名は無い");
         assert!(rx.try_recv().is_err(), "送らない");
@@ -118,7 +131,13 @@ fn submit_without_opener_logs_one_error_with_the_ghost_name() {
     let root = build_ghost_root(&tmp, ("g", "G"), &[], &[]);
     let world = world_with_ghost(&root);
 
-    let ((), events) = capture(|| submit(&world, dest_url("https://example.invalid/d")));
+    let ((), events) = capture(|| {
+        submit(
+            &world,
+            GhostSeatId::FIRST,
+            dest_url("https://example.invalid/d"),
+        )
+    });
     let ev = assert_one_drop(&events, "no_opener");
     let ghost_dir = std::path::absolute(root.ghost_dir("g")).unwrap();
     assert_eq!(
@@ -136,7 +155,13 @@ fn submit_to_a_closed_thread_logs_one_error() {
     drop(rx);
     world.insert_resource(Opener::from_sender(tx));
 
-    let ((), events) = capture(|| submit(&world, dest_url("https://example.invalid/e")));
+    let ((), events) = capture(|| {
+        submit(
+            &world,
+            GhostSeatId::FIRST,
+            dest_url("https://example.invalid/e"),
+        )
+    });
     assert_one_drop(&events, "disconnected");
 }
 
@@ -156,7 +181,7 @@ fn spawned_thread_in_test_build_records_and_refuses() {
         "https://example.invalid/spawn-{}-{nanos}",
         std::process::id()
     );
-    submit(&world, dest_url(&url));
+    submit(&world, GhostSeatId::FIRST, dest_url(&url));
 
     wait_until(
         "断る口の記録に行き先が積まれる",

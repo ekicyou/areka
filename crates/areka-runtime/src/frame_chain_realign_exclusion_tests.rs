@@ -16,6 +16,8 @@
 //! 読まないことも同時に押さえる。3 体が要る「控えに無い窓」は窓の一式を 3 スコープで組む。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::{Point, WindowPos};
@@ -62,7 +64,10 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
     assert_eq!(expected.len(), 2, "前提: 2 スコープの窓がある");
 
     // 陽性の対: 全員が揃っていれば、全員がキャラ窓の今の矩形で控えに入る。
-    assert_eq!(snapshot_char_rects(&harness.world), expected);
+    assert_eq!(
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
+        expected
+    );
 
     let char0 = harness.char_window(0);
     let char0_position = pos_of(&harness.world, char0);
@@ -72,7 +77,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .expect("前提: WindowPos がある")
         .position = None;
     assert_eq!(
-        snapshot_char_rects(&harness.world),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
         vec![expected[1]],
         "位置の無いキャラ窓が控えに入った（変わる直前の位置を発明してはならない）"
     );
@@ -84,7 +89,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .expect("前提: WindowPos がある")
         .size = None;
     assert!(
-        snapshot_char_rects(&harness.world).is_empty(),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST).is_empty(),
         "大きさの無いキャラ窓が控えに入った（変わる直前の大きさを発明してはならない）"
     );
 
@@ -94,10 +99,13 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
         .get_mut::<WindowPos>(char0)
         .expect("前提: WindowPos がある")
         .position = char0_position;
-    assert_eq!(snapshot_char_rects(&harness.world), vec![expected[0]]);
+    assert_eq!(
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST),
+        vec![expected[0]]
+    );
     harness.world.entity_mut(char0).remove::<WindowPos>();
     assert!(
-        snapshot_char_rects(&harness.world).is_empty(),
+        snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST).is_empty(),
         "WindowPos の無いキャラ窓が控えに入った"
     );
 }
@@ -109,7 +117,7 @@ fn a_char_window_without_position_or_size_is_left_out_of_the_snapshot() {
 #[test]
 fn balloon_windows_are_never_in_the_snapshot() {
     let harness = FrameHarness::new();
-    let snapshot = snapshot_char_rects(&harness.world);
+    let snapshot = snapshot_char_rects(&harness.world, areka_placement::seat::GhostSeatId::FIRST);
     let scopes: Vec<usize> = snapshot.iter().map(|&(scope, _)| scope).collect();
     assert_eq!(scopes, harness.scopes(), "スコープごとに 1 つだけ入る");
     for &(scope, rect) in &snapshot {
@@ -168,7 +176,7 @@ fn assert_scope1_kept(harness: &mut FrameHarness, what: &str) {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "前提が崩れている: 解決が走っていない（{what}）"
     );
@@ -185,6 +193,7 @@ fn apply_move(harness: &mut FrameHarness, scope: u32, tokens: &[&str]) {
     assert!(
         apply_move_directive(
             &mut harness.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(scope, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -220,7 +229,7 @@ fn a_pair_overlapped_before_the_change_is_not_moved() {
 fn a_window_in_a_sticky_group_is_not_moved() {
     let (mut harness, mut source) = booted();
     lower_the_scale(&mut harness, &mut source);
-    seed_sticky_descript(&mut harness.world, Some("0,1"));
+    seed_sticky_descript(&mut harness.world, GhostSeatId::FIRST, Some("0,1"));
     assert_scope1_kept(&mut harness, "組の窓");
     assert_eq!(gap(&harness), GAP_WITHOUT_REALIGN, "組の窓の隙間が変わった");
 }
@@ -252,7 +261,7 @@ fn a_window_moved_by_script_after_arming_is_not_moved() {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_some(),
         "前提が崩れている: 武装していない"
     );
@@ -335,7 +344,7 @@ fn a_window_missing_from_the_snapshot_is_not_moved_and_others_tighten() {
     let char2 = gw.char_window(2).expect("キャラ窓");
     let size2 = world.get::<WindowPos>(char2).expect("WindowPos").size;
     world.get_mut::<WindowPos>(char2).expect("WindowPos").size = None;
-    let before = snapshot_char_rects(&world);
+    let before = snapshot_char_rects(&world, areka_placement::seat::GhostSeatId::FIRST);
     assert_eq!(
         before.iter().map(|&(s, _)| s).collect::<Vec<_>>(),
         vec![0, 1],
@@ -344,8 +353,16 @@ fn a_window_missing_from_the_snapshot_is_not_moved_and_others_tighten() {
     world.get_mut::<WindowPos>(char2).expect("WindowPos").size = size2;
 
     halve_keeping_bottom_center(&mut world, &gw);
-    arm_chain_realign(&mut world, before);
-    let logs = capture_logs(|| realign_chain_once_with(&mut world, |w| Ok(chain3_scan(w))));
+    arm_chain_realign(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        before,
+    );
+    let logs = capture_logs(|| {
+        realign_chain_once_with(&mut world, areka_placement::seat::GhostSeatId::FIRST, |w| {
+            Ok(chain3_scan(w))
+        })
+    });
 
     assert_eq!(
         (0..3)
@@ -369,7 +386,7 @@ fn the_pasta_shape_is_not_laid_side_by_side() {
     for sticky in [true, false] {
         let (mut harness, mut source) = booted();
         if sticky {
-            seed_sticky_descript(&mut harness.world, Some("0,1"));
+            seed_sticky_descript(&mut harness.world, GhostSeatId::FIRST, Some("0,1"));
         }
         let top_left = pos_of(&harness.world, harness.char_window(0)).expect("位置がある");
         let char1 = harness.char_window(1);

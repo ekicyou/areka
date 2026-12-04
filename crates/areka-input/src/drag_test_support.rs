@@ -9,6 +9,7 @@
 //! 知らせは wndproc の代わりに wintf の運ぶ箱（`DragAccumulatorResource`）へ種を積み、
 //! `dispatch_drag_events` で配る（本番と同じ配りの経路で、Tunnel と Bubble の 2 回の呼び出しも通る）。
 
+use areka_placement::seat::SeatMapForTest;
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -32,7 +33,6 @@ use areka_placement::follow::{MonitorSnapshot, OffsetBase};
 use areka_placement::persist::PersistWiring;
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_runtime::spine::{SPIN_WAIT, join_bounded};
 
 /// 相方（scope 1）。0 以外にして既定値との取り違えを避ける。
@@ -146,18 +146,22 @@ impl Rig {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WORK_AREA],
         });
-        world.insert_non_send(PersistWiring {
-            publisher: parts.publisher.clone(),
-        });
+        areka_placement::seat::put_in_seat_map(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: parts.publisher.clone(),
+            },
+        );
 
         // 本番の順: spawn → attach → 偽の WindowHandle（`enqueue_window_set_pos` が位置を書ける条件）。
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
             &placements(),
             &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
         );
         if attach {
-            attach_char_pointer_handlers(&mut world);
+            attach_char_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
         }
         let mut raw = 0x100usize;
         for scope in [0, 1] {
@@ -172,7 +176,7 @@ impl Rig {
 
         // 止めた時計（間引きの時間の窓は開かない）。
         let (tx, rx) = mpsc::channel();
-        world.insert_non_send(MouseWiring::with_clock(
+        world.put_first_seat_map(MouseWiring::with_clock(
             tx,
             RegionSource::Mock(fake_hit),
             Box::new(|| 1_000),

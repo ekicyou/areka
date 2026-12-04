@@ -11,6 +11,7 @@
 //!
 //! 実時間の待ちに依らない: 口は返信端の受け取りで、窓口の代わりは受信端の受け取りで揃える。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
@@ -384,6 +385,7 @@ fn worker_names_the_archive_on_the_gate_before_the_first_event() {
     let path = dir.child("waiting.nar");
     orders
         .send(InstallOrder {
+            seat: None,
             archives: vec![path.clone()],
             origin: InstallOrigin::Script,
         })
@@ -532,7 +534,7 @@ fn install_through_production_path(
     let mut reserved = false;
     let (finished, events) = capture(|| {
         rig.pump_input_until(|rig| {
-            reserved |= rig.world.get_non_send::<SwitchInFlight>().is_some();
+            reserved |= rig.world.first_seat_map::<SwitchInFlight>().is_some();
             let desk = rig.world.non_send::<InstallDesk>();
             reserved || (desk.queue.is_empty() && !desk.busy)
         })
@@ -599,6 +601,7 @@ fn remove_downloaded_removes_only_script_archives_under_the_dir() {
     }
 
     let script = InstallOrder {
+        seat: None,
         archives: vec![fetched.clone(), foreign.clone()],
         origin: InstallOrigin::Script,
     };

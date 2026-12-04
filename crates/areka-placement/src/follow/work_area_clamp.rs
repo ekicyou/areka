@@ -29,9 +29,11 @@ use super::super::chain_finalize::{
     judge_adjacency, resolve_chain,
 };
 use super::super::chain_rule::{ChainRule, ChainView};
+use super::super::seat_windows::seat_windows;
+use super::super::spawn::GhostWindowMarker;
 use super::{
-    Anchor, CharWindowMarker, GhostWindows, MonitorSnapshot, PlacementRoute, PointPx, RectPx,
-    SizePx, limit_correction, rect_at, work_area_for_window,
+    Anchor, CharWindowMarker, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SizePx,
+    limit_correction, rect_at, work_area_for_window,
 };
 
 /// 寄せて動かした（info!）。
@@ -349,7 +351,8 @@ pub(crate) fn clamp_grown_free_default(
         .and_then(|wp| wp.position)
         .map(|p| PointPx { x: p.x, y: p.y });
     let default_pos = world
-        .get_resource::<GhostWindows>()
+        .get::<GhostWindowMarker>(char_window)
+        .and_then(|m| seat_windows(world, m.seat))
         .and_then(|gw| gw.default_char_pos(scope));
     let keep = if current.is_none() || current != default_pos {
         Some("not-default-pos")

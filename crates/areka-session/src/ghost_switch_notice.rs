@@ -1,0 +1,225 @@
+//! ゴーストの切替の止まりと知らせの捌き。
+
+use super::*;
+
+/// 席の予約の下で届いた停止通知を切替の段で振り分ける。
+///
+/// 送り出し＋中身あり → [`switch_to`]（握手の途中の失敗でも中身があれば続ける）。
+/// 送り出し＋中身なし → `warn!(ghost_switch_not_accepted)`・予約を下ろして終了。
+/// 迎え入れ（切替先）＋失敗 → `error!(ghost_switch_target_fault)` の上で [`switch_to_default`]。
+/// 迎え入れ（既定）か、既定ゴーストへの切替の迎え入れ＋失敗 → 予約を下ろし失敗の経路
+/// （告知・終了コード 1）で終了（戻す試みは 1 回だけ）。記録は既定ゴーストの失敗を表す
+/// `error!(ghost_switch_default_fault)`（切替先の失敗 `ghost_switch_target_fault` とは別の語）。
+/// 迎え入れ＋失敗以外 → `info!(ghost_switch_target_quit)`・予約を下ろして終了。
+/// 呼び手は予約が在るときだけ呼ぶ。無ければ `error!(ghost_switch_no_reservation)` の上で終了相 `ghost_quit` と
+/// 同じ出所で終了する。エラー応答は停止通知を生まないので、ここに判断は無い。
+pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: KanadeStopped) {
+    let Some((stage, target_name, target_is_default)) = switch_in_flight(world, seat).map(|f| {
+        let is_default = same_folder_name(&f.target.folder, DEFAULT_GHOST_FOLDER);
+        (f.stage, f.target.name.clone(), is_default)
+    }) else {
+        tracing::error!(
+            event = "ghost_switch_no_reservation",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            cause = ?stopped.cause,
+            "切替の予約が無いのに停止通知を切替の段で捌く指示が来た——そのまま終了する"
+        );
+        quit_app(world, ExitOrigin::KanadeStopped(stopped.cause));
+        return;
+    };
+    let cause = stopped.cause;
+    match (stage, stopped.handoff) {
+        (SwitchStage::SendOff | SwitchStage::CopyWait, Some(handoff)) => {
+            switch_to(world, seat, handoff)
+        }
+        (SwitchStage::SendOff | SwitchStage::CopyWait, None) => {
+            tracing::warn!(
+                event = "ghost_switch_not_accepted",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                cause = ?cause,
+                "kanade が切替の要求を受理しないまま止まった（終了要求と競合）——切替をやめてそのまま終了する"
+            );
+            end_switch(world, seat, SwitchEnd::NotAccepted);
+            quit_app(world, ExitOrigin::KanadeStopped(cause));
+        }
+        (SwitchStage::Welcoming { attempt }, _) => match (attempt, cause) {
+            (WelcomeAttempt::Target, KanadeStopCause::Fault(fault)) if !target_is_default => {
+                tracing::error!(
+                    event = "ghost_switch_target_fault",
+                    seat = %seat,
+                    ghost = %target_name,
+                    reason = %fault.reason,
+                    "切替先の SHIORI が失敗した——既定ゴーストへ戻す"
+                );
+                switch_to_default(world, seat, &target_name);
+            }
+            (_, KanadeStopCause::Fault(fault)) => {
+                tracing::error!(
+                    event = "ghost_switch_default_fault",
+                    seat = %seat,
+                    ghost = %DEFAULT_GHOST_FOLDER,
+                    attempt = ?attempt,
+                    reason = %fault.reason,
+                    "既定ゴーストの SHIORI が失敗した（戻す試みは済んだ／切替先が既定）——失敗の経路（告知・終了コード 1）で終了する"
+                );
+                end_switch(world, seat, SwitchEnd::DefaultFault);
+                quit_app(
+                    world,
+                    ExitOrigin::KanadeStopped(KanadeStopCause::Fault(fault)),
+                );
+            }
+            (attempt, cause) => {
+                tracing::info!(
+                    event = "ghost_switch_target_quit",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    attempt = ?attempt,
+                    cause = ?cause,
+                    "迎え入れたゴーストが失敗以外で止まった——そのまま終了する"
+                );
+                end_switch(world, seat, SwitchEnd::TargetQuit);
+                quit_app(world, ExitOrigin::KanadeStopped(cause));
+            }
+        },
+    }
+}
+
+/// 席の運行の通知をその席の切替の段で振り分ける。
+///
+/// 定常到達: 迎え入れの予約を下ろし `info!(ghost_switch_done)`。送り出しの段の予約は残す（まだ
+/// 握手の途中）。予約が無ければ `debug!`（初回起動・切替の外）。切替の中止: 予約を下ろし
+/// `info!(ghost_switch_cancelled)`。予約が無ければ `warn!`。停止は終了相 `ghost_quit` が捌く（ここへ来たら [`on_ghost_stopped`] へ）。
+pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
+    let stage = switch_in_flight(world, seat).map(|f| f.stage);
+    match notice {
+        KanadeNotice::Steady => {
+            match stage {
+                Some(SwitchStage::Welcoming { attempt }) => {
+                    record_steady_memory(world, seat);
+                    end_switch(world, seat, SwitchEnd::Steady { attempt });
+                    let ghost = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
+                    tracing::info!(
+                        event = "ghost_switch_done",
+                        seat = %seat,
+                        ghost = ?ghost,
+                        attempt = ?attempt,
+                        "切替で起こしたゴーストが定常に入った——切替を終える"
+                    );
+                    // 本体の `update::desk::on_switch_end`。
+                    (BodySystems::of(world).on_switch_end)(
+                        world,
+                        attempt == WelcomeAttempt::Target,
+                    );
+                }
+                stage => tracing::debug!(
+                    event = "ghost_switch_done",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    stage = ?stage,
+                    "迎え入れの予約の外の定常到達——予約は触らない"
+                ),
+            }
+            // 本体の `tell_desks_steady`。
+            (BodySystems::of(world).on_steady)(world);
+        }
+        KanadeNotice::ChangeCancelled { reason } => {
+            if switch_in_flight(world, seat).is_some() {
+                end_switch(world, seat, SwitchEnd::Cancelled);
+                tracing::info!(
+                    event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    reason = ?reason,
+                    "切替は中止された——予約を下ろす（元のゴーストは定常へ戻るか、終了要求が勝っていれば通常どおり終わる）"
+                );
+                (BodySystems::of(world).on_switch_end)(world, false);
+            } else if world.contains_resource::<crate::session_end::SessionEnded>() {
+                tracing::debug!(
+                    event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    reason = ?reason,
+                    "OS のセッションの終了で予約は下ろし済み——遅れて届いた中止の通知は読み捨てる"
+                );
+            } else {
+                tracing::warn!(
+                    event = "ghost_switch_cancelled",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    reason = ?reason,
+                    "切替の予約が無いのに中止の通知が届いた——無視する"
+                );
+            }
+        }
+        KanadeNotice::Stopped(stopped) => on_ghost_stopped(world, seat, stopped),
+    }
+}
+
+/// 迎え入れたゴーストが定常に入った時点の記憶。
+///
+/// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（ゴースト・バルーン・
+/// シェル）と、argv で始まったプロセスでなく App スコープを書く席なら印＝今のゴーストの名前を投函する。実行系が動いて
+/// いるので UI スレッドから App スコープへ直接は書かない（書き手の中で直列にする）。置き場・実行系・
+/// 文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
+pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
+    let ctx = world.get_resource::<BootContext>();
+    let current = seat_current(world, seat);
+    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
+    let runtime = session.and_then(|s| s.runtime());
+    let (Some(ctx), Some(current), Some(runtime)) = (ctx, current, runtime) else {
+        let reason = match (ctx.is_some(), current.is_some(), session.map(|_| true)) {
+            (false, _, _) => "boot_context",
+            (true, false, _) => "seat_current",
+            (true, true, None | Some(false)) => "ghost_slot",
+            (true, true, Some(true)) => "runtime",
+        };
+        tracing::warn!(
+            event = "steady_memory_not_recorded",
+            reason,
+            seat = %seat,
+            ghost = ?current.and_then(|c| c.ghost.folder.as_deref()),
+            "定常に入ったゴーストの記憶を書く相手が無い（最後のゴーストは既定のまま・次の起動は既定で起きる）"
+        );
+        return;
+    };
+    let publisher = runtime.sylphya_publisher();
+    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
+    crate::boot_seam::record_last_used(
+        publisher,
+        &runtime.mount().shell.dir,
+        &current.ghost,
+        &current.balloon,
+        writes_app,
+    );
+    if ctx.argv_session {
+        tracing::debug!(
+            event = "session_mark_untouched_argv",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "argv で始まったプロセスなので定常到達でも起動中の印に触れない"
+        );
+        return;
+    }
+    if !writes_app {
+        tracing::debug!(
+            event = "session_mark_untouched_seat",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "App スコープを書かない席なので定常到達でも起動中の印に触れない"
+        );
+        return;
+    }
+    let name = running_name(&current.ghost);
+    publisher.persist_put(
+        PersistScope::App,
+        vec![(PersistKey::LastRunning, name.clone())],
+    );
+    tracing::info!(
+        event = "session_mark_steady",
+        seat = %seat,
+        ghost = %name,
+        "定常に入ったゴーストの名前を起動中の印へ投函した"
+    );
+}

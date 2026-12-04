@@ -10,6 +10,7 @@
 //! フォルダから今の 3 つを、ゴーストのシェルの目録と今のゴーストのバルーンの一覧（ゴーストの中が先・
 //! 根が後）の `name` から `updateother` の名前を引く。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -30,18 +31,17 @@ use super::{
     trimmed_homeurl,
 };
 use crate::menu::captions::{QueryReply, send_query};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::ghost_seats::app_scope_seat;
+use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
 
 /// UI 側の窓口（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct UpdateDesk {
-    /// 入口へ配る生の要求の送出端と、その受信端。
-    raw_tx: Sender<RawUpdateRequest>,
-    raw_rx: Receiver<RawUpdateRequest>,
     /// 背景スレッドの頼みの送出端（スレッドへ渡す）と、その受信端。
     asks_tx: Sender<DeskAsk>,
     asks_rx: Receiver<DeskAsk>,
@@ -54,13 +54,15 @@ pub(crate) struct UpdateDesk {
     /// 手続きの段。
     pub(super) stage: Stage,
     /// 答え待ちの間に届いた要求の預かり（高々 1 件・対象はまだ解かない）。
-    pub(super) held: Option<(RawUpdateRequest, UpdateReason)>,
+    pub(super) held: Option<(GhostSeatId, RawUpdateRequest, UpdateReason)>,
+    /// 背景スレッドへ最後に渡した依頼の席（読み直しと後送りの列の宛先）。
+    order_seat: Option<GhostSeatId>,
     /// 終了の待ちへ登記した門（背景スレッドと共有）。
     pub(super) gate: Arc<WorkGate>,
-    /// 定常到達のたびに照会した SHIORI の `homeurl` の写し（灰色の判定用）。
-    ghost_homeurl: Option<String>,
-    /// `homeurl` の照会の返事待ち（高々 1 件）。
-    homeurl_query: Option<ReplyReceiver<QueryReply>>,
+    /// 定常到達のたびに照会した席ごとの SHIORI の `homeurl` の写し（灰色の判定用）。
+    ghost_homeurl: BTreeMap<GhostSeatId, String>,
+    /// `homeurl` の照会の返事待ち（席ごとに高々 1 件）。
+    homeurl_query: Vec<(GhostSeatId, ReplyReceiver<QueryReply>)>,
     /// 受け付けた読み直しのゴーストのフォルダと後送りの列の残り（その切替が終わったら成功した走行の
     /// 残りを消し、列の残りを送る・失敗や中止なら捨てる）。
     pub(super) after_switch: Option<(PathBuf, UpdateTail)>,
@@ -68,11 +70,8 @@ pub(crate) struct UpdateDesk {
 
 impl UpdateDesk {
     pub(super) fn new(gate: Arc<WorkGate>) -> Self {
-        let (raw_tx, raw_rx) = mpsc::channel();
         let (asks_tx, asks_rx) = mpsc::channel();
         UpdateDesk {
-            raw_tx,
-            raw_rx,
             asks_tx,
             asks_rx,
             worker: None,
@@ -80,9 +79,10 @@ impl UpdateDesk {
             online: default_online(),
             stage: Stage::Idle,
             held: None,
+            order_seat: None,
             gate,
-            ghost_homeurl: None,
-            homeurl_query: None,
+            ghost_homeurl: BTreeMap::new(),
+            homeurl_query: Vec::new(),
             after_switch: None,
         }
     }
@@ -111,14 +111,6 @@ pub(crate) enum Stage {
     Running,
 }
 
-/// 台本の受け口へ配る生の要求の送出端（窓口が無ければ受信端の無い送出端）。
-pub(crate) fn raw_sender(world: &World) -> Sender<RawUpdateRequest> {
-    match world.get_non_send::<UpdateDesk>() {
-        Some(desk) => desk.raw_tx.clone(),
-        None => mpsc::channel().0,
-    }
-}
-
 /// 取り出しの系（Input の段・`dispatch_pointer_events` の後）: 背景スレッドの頼み → 生の要求 →
 /// 照会の返事の順に捌く。窓口が無ければ無操作。
 pub(crate) fn drain(world: &mut World) {
@@ -126,12 +118,12 @@ pub(crate) fn drain(world: &mut World) {
         return;
     };
     let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
-    let raws: Vec<RawUpdateRequest> = desk.raw_rx.try_iter().collect();
+    let raws = crate::seat_cues::take_update(world);
     for ask in asks {
         answer(world, ask);
     }
-    for raw in raws {
-        take_raw(world, raw);
+    for (seat, raw) in raws {
+        take_raw(world, seat, raw);
     }
     peek_homeurl(world);
 }
@@ -152,8 +144,8 @@ fn answer(world: &mut World, ask: DeskAsk) {
                 return;
             }
             set_stage(&mut desk, Stage::Running);
-            if let Some((raw, reason)) = desk.held.take() {
-                refuse_executing(world, &raw, reason);
+            if let Some((seat, raw, reason)) = desk.held.take() {
+                refuse_executing(world, seat, &raw, reason);
             }
         }
         DeskAsk::OrderDone | DeskAsk::WorkerPanicked => {
@@ -161,8 +153,8 @@ fn answer(world: &mut World, ask: DeskAsk) {
                 desk.worker = None;
             }
             set_stage(&mut desk, Stage::Idle);
-            if let Some((raw, reason)) = desk.held.take() {
-                super::submit(world, raw, reason);
+            if let Some((seat, raw, reason)) = desk.held.take() {
+                super::submit(world, seat, raw, reason);
             }
         }
         DeskAsk::Reload { ghost_dir, tail } => reload(world, &ghost_dir, tail),
@@ -176,38 +168,44 @@ fn answer(world: &mut World, ask: DeskAsk) {
 /// [`on_switch_end`] が残りを消して列の残りを送る／`argv`・`switching`・入口が受け付けない
 /// （`Busy`・`NotFound`・`NoContext`）なら列を今のゴーストへ送る／`closing`・`other_ghost` なら捨てる。
 fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
-    let folder = match reload_folder(world, ghost_dir) {
+    let seat = order_seat(world);
+    let folder = match reload_folder(world, seat, ghost_dir) {
         Ok(folder) => folder,
         Err(reason) => {
             tracing::warn!(
                 event = "update_reload_skipped",
+                seat = seat.map(GhostSeatId::get),
+                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                 reason,
                 ghost_dir = %ghost_dir.display(),
                 "[update] 読み直しの条件を満たさないので、読み直しません（更新した中身は次の起動で効きます）"
             );
             match reason {
                 "closing" | "other_ghost" => drop_tail(&tail, reason),
-                _ => send_tail(world, tail, "no_reload"),
+                _ => send_tail(world, seat, tail, "no_reload"),
             }
             return;
         }
     };
     let head = (!tail.is_empty()).then(|| tail.remove(0));
-    let verdict = request_ghost_switch(
-        world,
-        SwitchRequest {
-            ghost: GhostSpec::Folder(folder.clone()),
-            raise_event: false,
-            origin: ChangeOrigin::Automatic,
-            boot_event: head.clone(),
-        },
-    );
+    let req = SwitchRequest {
+        ghost: GhostSpec::Folder(folder.clone()),
+        raise_event: false,
+        origin: ChangeOrigin::Automatic,
+        boot_event: head.clone(),
+    };
+    let verdict = match seat {
+        Some(seat) => request_ghost_switch(world, seat, req),
+        None => SwitchVerdict::NoContext,
+    };
     if verdict == SwitchVerdict::Accepted {
         if let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() {
             desk.after_switch = Some((ghost_dir.to_path_buf(), tail));
         }
         tracing::info!(
             event = "update_reload_requested",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             verdict = ?verdict,
             folder = %folder,
             "[update] 更新した中身を読むために、同じゴーストへの切替を頼みました"
@@ -215,24 +213,25 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
     } else {
         tracing::warn!(
             event = "update_reload_requested",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             verdict = ?verdict,
             folder = %folder,
             "[update] 同じゴーストへの切替が受け付けられなかったので、読み直しません"
         );
         tail.splice(0..0, head);
-        send_tail(world, tail, "no_reload");
+        send_tail(world, seat, tail, "no_reload");
     }
 }
 
-/// 後送りの列を置き場のゴーストへ順に送る（返事を待たない・`refuse_executing` と同じ形）。空なら何もしない。
+/// 後送りの列を席のゴーストへ順に送る（返事を待たない・`refuse_executing` と同じ形）。空なら何もしない。
 /// 送れたら `info!(update_tail_sent, when, count)`、送出端が無い・途中で送れなくなったら残りを捨てる。
-fn send_tail(world: &World, tail: UpdateTail, when: &'static str) {
+fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &'static str) {
     if tail.is_empty() {
         return;
     }
-    let Some(kanade) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let Some(kanade) = seat
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade())
     else {
         return drop_tail(&tail, "no_ghost");
@@ -253,6 +252,8 @@ fn send_tail(world: &World, tail: UpdateTail, when: &'static str) {
     }
     tracing::info!(
         event = "update_tail_sent",
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
         when,
         count,
         "[update] 後送りの列を今のゴーストへ送りました"
@@ -304,38 +305,48 @@ pub(crate) fn on_switch_end(world: &mut World, finished: bool) {
     } else {
         tracing::debug!(event = "update_purge_done", removed, dir = %dir.display(), "[update] 読み直しの後に消す更新の残りはありませんでした");
     }
-    send_tail(world, rest, "after_switch");
+    send_tail(world, order_seat(world), rest, "after_switch");
 }
 
-/// 読み直す先のフォルダ名。終了が始まった → 切替の予約が在る → 置き場のゴーストが頼みのゴーストと
+/// 背景スレッドへ最後に渡した依頼の席（窓口か依頼が無ければ起動の席）。
+fn order_seat(world: &World) -> Option<GhostSeatId> {
+    world
+        .get_non_send::<UpdateDesk>()
+        .and_then(|desk| desk.order_seat)
+        .or_else(|| app_scope_seat(world))
+}
+
+/// 読み直す先のフォルダ名。終了が始まった → 切替の予約が在る → 席のゴーストが頼みのゴーストと
 /// 違う → フォルダ名が無い（引数の起動）の順に理由を返す。
-fn reload_folder(world: &World, ghost_dir: &Path) -> Result<String, &'static str> {
+fn reload_folder(
+    world: &World,
+    seat: Option<GhostSeatId>,
+    ghost_dir: &Path,
+) -> Result<String, &'static str> {
     if world
         .get_non_send::<UpdateDesk>()
         .is_none_or(|desk| desk.gate.is_closing())
     {
         return Err("closing");
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if seat.is_some_and(|seat| switch_in_flight(world, seat).is_some()) {
         return Err("switching");
     }
-    let running = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let running = seat
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .map(|s| s.ghost_dir());
     if running != Some(ghost_dir) {
         return Err("other_ghost");
     }
-    world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone())
+    seat.and_then(|seat| seat_current(world, seat))
+        .and_then(|c| c.ghost.folder.clone())
         .ok_or("argv")
 }
 
-/// 入口（台本の受け口）からの生の要求を 1 件、理由 `script` で受付へ掛ける。
-fn take_raw(world: &mut World, raw: RawUpdateRequest) {
-    tracing::debug!(event = "update_desk_raw", raw = ?raw, "[update] 入口からの要求を受けました");
-    super::submit(world, raw, UpdateReason::Script);
+/// 入口（台本の受け口）からの生の要求を 1 件、受け口の席と理由 `script` で受付へ掛ける。
+fn take_raw(world: &mut World, seat: GhostSeatId, raw: RawUpdateRequest) {
+    tracing::debug!(event = "update_desk_raw", seat = %seat, raw = ?raw, "[update] 入口からの要求を受けました");
+    super::submit(world, seat, raw, UpdateReason::Script);
 }
 
 /// 段を移す（変わったときだけ `debug!(update_stage)`）。
@@ -353,15 +364,20 @@ fn set_stage(desk: &mut UpdateDesk, to: Stage) {
 
 /// 二重起動を断る: 置き場のゴーストへ `OnUpdateFailure(executing)` を返事なしで 1 件送り、
 /// `warn!(update_refused)` を 1 件残す（送れたかを添える）。種別は要求の先頭の対象（空ならゴースト）。
-pub(super) fn refuse_executing(world: &World, raw: &RawUpdateRequest, reason: UpdateReason) {
+pub(super) fn refuse_executing(
+    world: &World,
+    seat: GhostSeatId,
+    raw: &RawUpdateRequest,
+    reason: UpdateReason,
+) {
     let kind = match raw {
         RawUpdateRequest::Current(kinds) => kinds.first().copied(),
         RawUpdateRequest::Other(names) => names.first().map(|(kind, _)| *kind),
     }
     .unwrap_or(TargetKind::Ghost);
     let kanade = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(seat))
         .and_then(|s| s.kanade());
     let notified = kanade.is_some_and(|kanade| {
         kanade
@@ -376,6 +392,7 @@ pub(super) fn refuse_executing(world: &World, raw: &RawUpdateRequest, reason: Up
     tracing::warn!(
         event = "update_refused",
         verdict = ?SubmitVerdict::Executing,
+        seat = %seat,
         kind = kind.as_ref_str(),
         reason = reason.as_ref_str(),
         notified,
@@ -404,19 +421,23 @@ pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
         )
         .0
     });
-    let reason = job.order.reason;
+    let (reason, seat) = (job.order.reason, job.order.seat);
     let names: Vec<String> = job.order.targets.iter().map(|t| t.name.clone()).collect();
     if worker.send(job).is_err() {
         desk.worker = None;
         tracing::error!(
             event = "update_worker_gone",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             targets = ?names,
             "[update] 背景スレッドが居ないので依頼を扱えません（次の依頼で起こし直します）"
         );
         return SubmitVerdict::WorkerGone;
     }
+    desk.order_seat = Some(seat);
     tracing::info!(
         event = "update_order_started",
+        seat = %seat,
         origin = reason.as_ref_str(),
         targets = ?names,
         "[update] 更新の依頼を受けました"
@@ -429,9 +450,9 @@ pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
     SubmitVerdict::Started
 }
 
-/// 定常到達（`ghost_switch::on_notice` の定常到達の腕から）: 写しを消し、`homeurl` の照会を 1 件送る。
-/// 送れなければ（kanade が居ない・切れている）照会は持たず `debug!` を 1 件。窓口が無い・終了が
-/// 始まった後は何もしない（捨てた返事待ちを掛け直さない）。
+/// 定常到達（`ghost_switch::on_notice` の定常到達の腕から）: 写しを全部の席について消し、席ごとに `homeurl` の照会を
+/// 1 件送る（知らせはどの席の定常かを運ばないので、全部の席を照会し直す）。送れない席（kanade が居ない・切れている）は
+/// 照会を持たず `debug!` を 1 件。窓口が無い・終了が始まった後は何もしない（捨てた返事待ちを掛け直さない）。
 pub(crate) fn on_steady(world: &mut World) {
     if !world
         .get_non_send::<UpdateDesk>()
@@ -439,37 +460,45 @@ pub(crate) fn on_steady(world: &mut World) {
     {
         return;
     }
-    let query = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
-        .and_then(|s| s.kanade())
-        .and_then(|kanade| send_query(kanade, vec![HOMEURL]).ok());
+    let mut queries = Vec::new();
+    if let (Some(index), Some(seats)) = (
+        world.get_resource::<GhostSeatIndex>(),
+        world.get_non_send::<GhostSeats>(),
+    ) {
+        for (seat, session) in seats.in_boot_order(index) {
+            match session
+                .kanade()
+                .and_then(|kanade| send_query(kanade, vec![HOMEURL]).ok())
+            {
+                Some(query) => queries.push((seat, query)),
+                None => tracing::debug!(
+                    event = "update_homeurl_unqueried",
+                    seat = %seat,
+                    "[update] kanade へ homeurl を照会できません（写しは空のまま）"
+                ),
+            }
+        }
+    }
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
         return;
     };
-    desk.ghost_homeurl = None;
-    if query.is_none() {
-        tracing::debug!(
-            event = "update_homeurl_unqueried",
-            "[update] kanade へ homeurl を照会できません（写しは空のまま）"
-        );
-    }
-    desk.homeurl_query = query;
+    desk.ghost_homeurl.clear();
+    desk.homeurl_query = queries;
 }
 
 /// メニューの項目を選べるか: 窓口が在り・終了が始まっておらず・段が `Idle`（答え待ちも灰色）・
-/// 読み直しの切替の後送りを持っておらず・写しか 3 つの `descript.txt` のどれかに更新先が在る。
-pub(crate) fn can_update(world: &World) -> bool {
+/// 読み直しの切替の後送りを持っておらず・席の写しか席の 3 つの `descript.txt` のどれかに更新先が在る。
+pub(crate) fn can_update(world: &World, seat: GhostSeatId) -> bool {
     let Some(desk) = world.get_non_send::<UpdateDesk>() else {
         return false;
     };
     if desk.gate.is_closing() || desk.stage != Stage::Idle || desk.after_switch.is_some() {
         return false;
     }
-    if desk.ghost_homeurl.is_some() {
+    if desk.ghost_homeurl.contains_key(&seat) {
         return true;
     }
-    here(world).is_some_and(|here| {
+    here(world, seat).is_some_and(|here| {
         [
             Some(here.ghost_dir.join("ghost").join("master")),
             here.shell_dir,
@@ -481,27 +510,39 @@ pub(crate) fn can_update(world: &World) -> bool {
     })
 }
 
-/// メニューの動作: 今の 3 つを対象に理由 `manual` で受付へ（判定の記録は受付が残す）。
-pub(crate) fn update_current(world: &mut World) {
+/// メニューの動作: 席の今の 3 つを対象に理由 `manual` で受付へ（判定の記録は受付が残す）。
+pub(crate) fn update_current(world: &mut World, seat: GhostSeatId) {
     super::submit(
         world,
+        seat,
         RawUpdateRequest::Current(CURRENT_ALL.to_vec()),
         UpdateReason::Manual,
     );
 }
 
-/// `homeurl` の照会の返事を覗く（待たない）。空でない値だけを写しに置く。返事が失敗・返信端が
-/// 落ちたときは写しを空のまま `warn!` を 1 件。
+/// 席ごとの `homeurl` の照会の返事を覗く（待たない）。
 fn peek_homeurl(world: &mut World) {
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
         return;
     };
-    let reply = match desk.homeurl_query.as_ref().map(ReplyReceiver::try_recv) {
-        None | Some(Ok(None)) => return,
-        Some(Ok(Some(reply))) => Ok(reply),
-        Some(Err(e)) => Err(e.to_string()),
-    };
-    desk.homeurl_query = None;
+    let desk = &mut *desk;
+    desk.homeurl_query.retain(|(seat, query)| {
+        let reply = match query.try_recv() {
+            Ok(None) => return true,
+            Ok(Some(reply)) => Ok(reply),
+            Err(e) => Err(e.to_string()),
+        };
+        copy_homeurl(&mut desk.ghost_homeurl, *seat, reply);
+        false
+    });
+}
+
+/// 照会の返事のうち空でない値だけを席の写しに置く。返事が失敗・返信端が落ちたときは写しを空のまま `warn!` を 1 件。
+fn copy_homeurl(
+    copies: &mut BTreeMap<GhostSeatId, String>,
+    seat: GhostSeatId,
+    reply: Result<QueryReply, String>,
+) {
     let outcome = reply.map(|reply| {
         reply
             .into_iter()
@@ -516,16 +557,18 @@ fn peek_homeurl(world: &mut World) {
     });
     match outcome {
         Ok(Some((_, ResourceOutcome::Value(v)))) => {
-            tracing::debug!(event = "update_homeurl_copied", homeurl = %v, "[update] SHIORI の homeurl を写しました");
-            desk.ghost_homeurl = Some(v);
+            tracing::debug!(event = "update_homeurl_copied", seat = %seat, homeurl = %v, "[update] SHIORI の homeurl を写しました");
+            copies.insert(seat, v);
         }
         Ok(Some((_, ResourceOutcome::Failed(reason)))) | Err(reason) => tracing::warn!(
             event = "update_homeurl_query_failed",
+            seat = %seat,
             reason = %reason,
             "[update] SHIORI の homeurl を照会できませんでした（写しは空のまま）"
         ),
         Ok(_) => tracing::debug!(
             event = "update_homeurl_absent",
+            seat = %seat,
             "[update] SHIORI は homeurl を答えませんでした（写しは空のまま）"
         ),
     }
@@ -593,7 +636,7 @@ pub(crate) fn discard_for_exit(world: &mut World) {
     if let Some((dir, rest)) = desk.after_switch.take() {
         abandon_reload(&dir, rest.len(), "closing");
     }
-    if desk.homeurl_query.take().is_some() {
+    if !std::mem::take(&mut desk.homeurl_query).is_empty() {
         tracing::debug!(
             event = "update_query_discarded",
             "[update] 終了が始まったので、homeurl の照会の返事待ちを捨てます"
@@ -614,24 +657,28 @@ struct Here {
     balloon_dir: PathBuf,
 }
 
-/// 対象を解く（起動の文脈と置き場のゴーストを読む・どちらかが無ければ 0 件）。引けない名前・無い
+/// 対象を解く（起動の文脈と席のゴーストを読む・どちらかが無ければ 0 件）。引けない名前・無い
 /// フォルダは `warn!` で飛ばす。
-pub(crate) fn resolve_targets(world: &World, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
-    let Some(here) = here(world) else {
+pub(crate) fn resolve_targets(
+    world: &World,
+    seat: GhostSeatId,
+    raw: &RawUpdateRequest,
+) -> Vec<TargetSpec> {
+    let Some(here) = here(world, seat) else {
         return Vec::new();
     };
     resolve(&here, raw)
 }
 
-fn here(world: &World) -> Option<Here> {
+fn here(world: &World, seat: GhostSeatId) -> Option<Here> {
     let ctx = world.get_resource::<BootContext>()?;
-    let session = world.get_non_send::<GhostSlot>()?.0.as_ref()?;
+    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
     Some(Here {
         roots: ctx.roots.clone(),
         ghost_dir: session.ghost_dir().to_path_buf(),
         ghost_name: session.names().and_then(|n| n.name.clone()),
         shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
-        balloon_dir: ctx.current.balloon.dir.clone(),
+        balloon_dir: seat_current(world, seat)?.balloon.dir.clone(),
     })
 }
 
@@ -737,3 +784,7 @@ mod tests;
 #[cfg(test)]
 #[path = "worker_panic_tests.rs"]
 mod worker_panic_tests;
+
+#[cfg(test)]
+#[path = "desk_seat_pair_tests.rs"]
+mod seat_pair_tests;

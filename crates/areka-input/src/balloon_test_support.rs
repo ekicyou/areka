@@ -1,4 +1,6 @@
 use super::*;
+use areka_placement::seat::SeatMapForTest;
+use bevy_ecs::entity::Entity;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -163,7 +165,11 @@ pub(crate) fn runtime_wiring_showing_talk(talk_id: TalkId) -> RuntimeWiring {
         .expect("受信端は結線が持つ");
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(TimePoint::ZERO));
-    run_balloon_visibility_phase(&mut wiring, &mut world);
+    run_balloon_visibility_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_eq!(wiring.shown_talk_id(), Some(talk_id), "見せる番号が置けた");
     wiring
 }
@@ -261,7 +267,15 @@ pub(crate) fn box_name(shell: &str, name: &str) -> areka_emo_compose::BoxName {
 /// 子の親チェーンは window へ届く（`find_owner_window` 相当）。
 pub(super) fn spawn_balloon_leave_child(world: &mut World, scope: usize) -> Entity {
     let win = world
-        .spawn((BalloonWindowMarker { scope }, Window::default()))
+        .spawn((
+            (
+                BalloonWindowMarker { scope },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ),
+            Window::default(),
+        ))
         .id();
     world.spawn((PointerLeave, ChildOf(win))).id()
 }
@@ -283,8 +297,8 @@ pub(crate) fn left_press(x: i32, y: i32) -> Phase<PointerState> {
 /// `BalloonWiring` と `BalloonHover` を置き、選択の受け口を返す。
 pub(crate) fn insert_wiring(world: &mut World) -> mpsc::Receiver<ChoiceSelection> {
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(BalloonWiring::new(tx));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonWiring::new(tx));
+    world.put_first_seat_map(BalloonHover::default());
     rx
 }
 
@@ -315,7 +329,14 @@ pub(crate) fn gpu_balloon_world(
         let gpu = gpu_on(&mut world);
         (gpu, world)
     };
-    let window = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let window = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let slot = world.spawn((Visual::default(), ChildOf(window))).id();
     world.flush();
     let surface = (

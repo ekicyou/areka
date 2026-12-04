@@ -58,6 +58,9 @@ fn on_balloon_drag_end_persists_balloon_offset_for_scope() {
             fake_handle(0x2000),
             window_pos_at(final_balloon_pos.x, final_balloon_pos.y),
             BalloonWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let char_w = world
@@ -195,6 +198,9 @@ fn round_trip_save_restore_value_equivalence_over_real_fs() {
             fake_handle(0x2000),
             window_pos_at(500, 500),
             BalloonWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     // char 窓（scope1・Bottom）: DraggingState + cursor から mapped=(1427, 513) が確定。
@@ -205,6 +211,9 @@ fn round_trip_save_restore_value_equivalence_over_real_fs() {
             window_pos_sized(1200, 600, char_size.w, char_size.h),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             BalloonFollow::new(balloon, OffsetBase::unpinned(stale_offset)),
             dragging_state((1250, 500), (1300, 550)),
         ))
@@ -421,6 +430,9 @@ fn dragged_char_persists_even_without_dragging_state_at_dragend() {
             fake_handle(0x2000),
             window_pos_at(500, 500),
             BalloonWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let s0_char = world
@@ -429,6 +441,9 @@ fn dragged_char_persists_even_without_dragging_state_at_dragend() {
             window_pos_sized(s0_char_final.x, s0_char_final.y, s0_size.w, s0_size.h),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             BalloonFollow::new(s0_balloon, OffsetBase::unpinned(PointPx { x: 111, y: 222 })),
             // ここに dragging_state を**付けない**のが本檻の肝。
         ))
@@ -439,6 +454,9 @@ fn dragged_char_persists_even_without_dragging_state_at_dragend() {
             fake_handle(0x4000),
             window_pos_at(700, 700),
             BalloonWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let s1_char = world
@@ -447,6 +465,9 @@ fn dragged_char_persists_even_without_dragging_state_at_dragend() {
             window_pos_sized(800, 650, s1_size.w, s1_size.h),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             BalloonFollow::new(s1_balloon, OffsetBase::unpinned(PointPx { x: 333, y: 444 })),
             dragging_state((s1_char_final.x, 650), (1000, 1000)),
         ))
@@ -622,6 +643,9 @@ fn char_drag_end_persists_in_descript_form_not_current_anchor() {
                 by_script: true,
             },
             CharWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             dragging_state((100, 300), (0, 0)),
         ))
         .id();
@@ -661,6 +685,9 @@ fn char_drag_end_with_sentinel_size_persists_top_left_x() {
             window_pos_sized(100, 300, CW_USEDEFAULT, CW_USEDEFAULT),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             dragging_state((100, 300), (0, 0)),
         ))
         .id();

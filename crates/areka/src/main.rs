@@ -8,7 +8,7 @@
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`BODY_SYSTEMS` で本体だけの系を渡す）と起動の文脈の据え付け
-//! - 起動窓シーム（`ghost_session::open_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
+//! - 起動窓シーム（`ghost_session::prepare_ghost_windows`・`commit_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
 //!   窓を開けない・起動中の印を書けないときは告知して終了コード 1。実 sink の結線が成立しなければ
 //!   `LogSink` へ倒れて続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
@@ -58,6 +58,9 @@ mod update;
 
 mod file_drop;
 
+/// 台本のインストール・更新の要求を席ごとに受ける器。
+mod seat_cues;
+
 /// ベースウェアの根の並びの決め方。
 mod roots;
 
@@ -66,6 +69,9 @@ mod cli;
 
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
+
+/// 起動の引数の 2 体目以降を、1 体目の起動の直後に起こす。
+mod seat_extra_boot;
 
 /// スコープごとに既定の着せ替えと名前が分かれる検体（試験専用・画面と書き出しの試験が共有）。
 #[cfg(test)]
@@ -159,14 +165,8 @@ fn main() -> Result<()> {
         tracing::error!(event = "winapp_init_failed", error = %e, "[main] UI の基盤を初期化できませんでした")
     })?;
 
-    // 系の登録（プロセスに 1 回・ここ 1 か所）。停止通知の channel は 1 本だけ作り、受信端をここで
-    // 受け口へ据え、送出端の写しを下の起動の 2 経路へ渡す。main 自身の送出端は起動の分岐の後で落とす。
-    let (kanade_stop_tx, kanade_stop_rx) = std::sync::mpsc::channel();
-    ghost_session::register_systems(
-        app.world().borrow_mut().world_mut(),
-        kanade_stop_rx,
-        BODY_SYSTEMS,
-    );
+    // 系の登録（プロセスに 1 回・ここ 1 か所）。kanade の知らせの channel は起動ごとに作られ、受信端は席が持つ。
+    ghost_session::register_systems(app.world().borrow_mut().world_mut(), BODY_SYSTEMS);
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
@@ -182,13 +182,12 @@ fn main() -> Result<()> {
             helper_dir,
             // argv で始まったプロセスか（ここで 1 度だけ決め、以後変えない）。
             argv_session: ghost_decision.route == boot_resolve::GhostRoute::Argv,
-            current: boot_config::CurrentGhost {
+            startup: boot_config::CurrentGhost {
                 cfg: cfg.clone(),
                 ghost: ghost_decision.clone(),
                 balloon: balloon_decision.clone(),
             },
         },
-        kanade_stop_tx.clone(),
         opts.modules,
     );
 
@@ -197,13 +196,14 @@ fn main() -> Result<()> {
 
     // 起動窓シーム: ゴースト定義から本物のゴースト窓（キャラ窓＋バルーン窓）を配置・生成する。
     // 準備が通らなければ（モニタ 0 台・起動中の削除等）「起動窓を開けない」を告知して終了コード 1 で
-    // 終える（窓 0 で居座る経路は作らない。配置の失敗と作業プールの欠落は同じ告知）。戻り値は配置準備が
+    // 終える（窓 0 で居座る経路は作らない。配置の失敗と作業プールの欠落は同じ告知）。窓の閉包は窓に
+    // 席の印を付けるので、投函は起動の席が決まった後に行う。準備の descript は配置準備が
     // **1 度だけ**読んだ descript 由来の値で、作者基準 DPI は採寸の k₀ と直下の `wire_runtime`
     // （→`attach_target`）の双方へ渡る＝採寸と表示が別々の宣言を見る食い違いを排除する。shell の
     // `seriko.zorder` も同じ搬送に乗せ、重なりの基底の出所を配置と同じ 1 度の読取に揃える。
-    let opened = ghost_session::open_ghost_windows(app.world().borrow_mut().world_mut(), &cfg);
-    let descript = match opened {
-        Ok(startup) => startup,
+    let prepared = ghost_session::prepare_ghost_windows(app.world().borrow_mut().world_mut(), &cfg);
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
         Err(err) => {
             alert::raise(
                 &alert::AlertScene::StartupWindow {
@@ -220,20 +220,20 @@ fn main() -> Result<()> {
     areka_session::smoke_exit::arm(&app);
 
     // ゴーストごとの結線（`ghost_session::boot_ghost`）: 実 sink 結線を試み、成立しなければ `LogSink` 1 本と `DiscardSink` 1 本の
-    // fallback へ倒す。3 ハンドル（ゴースト実行系・seriko・loop ticker）は `GhostSession` に束ねて置き場
-    // （`GhostSlot`）へ入れる（切替が入れ替え、`run()` の後にここへ取り出して降ろす）。印の値が在れば
+    // fallback へ倒す。3 ハンドル（ゴースト実行系・seriko・loop ticker）は `GhostSession` に束ねて起動の席
+    // （`GhostSeats`）へ入れる（切替が入れ替え、`run()` の後にここへ取り出して降ろす）。印の値が在れば
     // 由来は「前回落ちた」。起こす前に起動中の印を書く（argv で始まったプロセスは書かない）。
-    boot_first_ghost(
+    let seat = boot_first_ghost(
         app.world().borrow_mut().world_mut(),
         &cfg,
         first_boot_origin(halted),
-        &descript,
+        &prepared.descript,
         &ghost_decision,
         &balloon_decision,
     )
     .map_err(write_failure::stop_boot)?;
-
-    drop(kanade_stop_tx);
+    ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
+    seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
@@ -253,7 +253,7 @@ fn main() -> Result<()> {
     // `quit_app` が閉じ、残りは `run()` が壊してから戻るので、告知の背後に窓は無い。ゴースト名は
     // 降ろす前にここで読む。
     let AfterRun {
-        session,
+        seats,
         scene,
         mark,
         fault,
@@ -265,18 +265,22 @@ fn main() -> Result<()> {
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
     finish_after_run(run, fault, move || {
-        // 降ろす（① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は全窓 close funnel
-        // ＝ユーザ操作起点。置き場が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
-        // （`session_end`）のとき。
-        let down = match session {
-            Some(session) => session.shutdown(areka_kanade::CloseReason::User { scope: 0 }),
-            None => {
-                tracing::info!(
-                    event = "ghost_slot_empty",
-                    "[main] 置き場が空（切替の途中の致命か、OS のセッションの終了で降ろし済み）——降ろすゴーストは無い"
-                );
-                Ok(())
-            }
+        // 全部の席を降ろす（席ごとに ① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は
+        // 全窓 close funnel＝ユーザ操作起点。席が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
+        // （`session_end`）のとき。成否は全部の席の論理積。
+        let down = if seats.is_empty() {
+            tracing::info!(
+                event = "ghost_slot_empty",
+                "[main] 置き場が空（切替の途中の致命か、OS のセッションの終了で降ろし済み）——降ろすゴーストは無い"
+            );
+            Ok(())
+        } else {
+            areka_session::ghost_seats_shutdown::shutdown_all_seats(
+                seats,
+                areka_kanade::CloseReason::User { scope: 0 },
+                None,
+            )
+            .result
         };
 
         // 起動中の印の始末: 降ろして記憶の書き出しが済んだ後に、きれいな終わりなら消し、そうでなければ
@@ -319,33 +323,46 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         after_char_pointer: menu::attach_release_handlers,
         after_balloon_pointer: attach_body_receivers,
         after_runtime_wired: wire_body_after_runtime,
+        bind_seat: bind_body_seat,
+        forget_seat: forget_body_seat,
         on_switch_end: update::desk::on_switch_end,
         on_steady: tell_desks_steady,
         overwrite_between: install::desk::run_overwrite_between,
         update_busy: update::desk::is_busy,
         install_busy: install::desk::is_busy,
-        cue_sinks: body_cue_sinks,
+        cue_sinks: seat_cues::cue_sinks,
     };
 
 fn register_body_after_input(world: &mut World) {
+    seat_cues::register(world);
     install::register(world);
     update::register(world);
     mcp::register(world);
 }
 
-fn attach_body_receivers(world: &mut World) {
+fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
+    menu::bind_pending_menu(world, seat);
+    seat_cues::bind_pending(world, seat);
+}
+
+fn forget_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
+    menu::forget_seat_menu(world, seat);
+    seat_cues::forget(world, seat);
+}
+
+fn attach_body_receivers(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
     // 投げ込みの受け手をゴースト窓（キャラ窓・バルーン窓）へ差す。起こし直しもこの閉包を通るので、
     // 回数によらず新しい窓に差さる。
-    file_drop::attach_file_drop_receivers(world);
+    file_drop::attach_file_drop_receivers(world, seat);
     // 位置初期化の近道の受け手も同じ窓へ差す。
     // 窓がキーの入力先のときだけ届くので、ほかのアプリの同じキーは横取りしない。
-    menu::shortcut::attach_shortcut_receivers(world);
+    menu::shortcut::attach_shortcut_receivers(world, seat);
 }
 
 fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntime) {
     // 右クリックメニューの結線: 終了の項目が先に済んだ入力の結線（`wire_mouse_input`）を使う。
     menu::wire_menu(world, runtime.kanade().clone());
-    // 枠の登記: `wire_menu` が登記の口を新品にするので、起こすたびにやり直す。
+    // 枠の登記: `wire_menu` が預ける登記の口は新品なので、起こすたびにやり直す（席を据えるとき `bind_pending_menu` がその席へ移す）。
     menu::ghost_frame::register(world);
     menu::shell_frame::register(world);
     menu::balloon_frame::register(world);
@@ -363,17 +380,6 @@ fn tell_desks_steady(world: &mut World) {
     install::desk::on_steady(world);
     // 更新の窓口へ（`homeurl` の写しを消して照会し直す）。
     update::desk::on_steady(world);
-}
-
-/// 受け口の列の 9・10 番目（インストール → 更新の順）。
-fn body_cue_sinks(world: &World) -> [Box<dyn areka_ghost::sink::BootCueSink>; 2] {
-    use install::install_cue::InstallCueSink;
-    use update::update_cue::UpdateCueSink;
-    // 送出端はプロセスに 1 つの窓口から借りる（窓口が無ければ受信端の無い送出端）。
-    [
-        Box::new(InstallCueSink::new(install::desk::raw_sender(world))),
-        Box::new(UpdateCueSink::new(update::desk::raw_sender(world))),
-    ]
 }
 
 /// `run()` の結果を受けて後始末へ進む判断。
@@ -406,11 +412,10 @@ fn finish_after_run(
 
 /// 起動の文脈と起動入力の作り口（本番版）を World へ据える（系の登録の直後に 1 回）。
 /// 作り口は本番の入力の組み立て（[`areka_session::ghost_session::GhostBootInputs::production`]）を文脈の helper の
-/// パスと停止通知の送出端の写しと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
+/// パスと文脈の記憶の置き場で閉じたもの（切替が相手のゴーストを起こすときにも同じ入力になる）。
 fn install_boot_context(
     world: &mut World,
     ctx: areka_session::boot_config::BootContext,
-    kanade_stop: std::sync::mpsc::Sender<areka_kanade::KanadeNotice>,
     modules: areka_session::boot_request::ModulePolicy,
 ) {
     use areka_session::ghost_session;
@@ -423,7 +428,6 @@ fn install_boot_context(
             ghost_session::GhostBootInputs::production(
                 cfg,
                 helper_dir.clone(),
-                kanade_stop.clone(),
                 origin,
                 Some(app_profile_dir.clone()),
                 modules,
@@ -442,7 +446,7 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
 }
 
 /// 初回の起動: 起動入力の作り口で入力を組んで起こし（fallback へ倒れる `boot_ghost`）、
-/// 置き場（`GhostSlot`）へ入れる。作り口は [`install_boot_context`] が先に据えている。
+/// 起動の席として据える（`GhostSeats`）。席の決めは起動の文脈の起動の決め（`startup`）。作り口は [`install_boot_context`] が先に据えている。
 ///
 /// 起こす前（ゴーストの実行系がまだ 1 つも無い時点）に、argv で始まったプロセスでなければ
 /// 起動中の印＝起こすゴーストの名前を書く。
@@ -453,12 +457,17 @@ fn boot_first_ghost(
     descript: &areka_session::ghost_session::StartupDescriptValues,
     ghost: &areka_session::boot_resolve::GhostDecision,
     balloon: &areka_session::boot_resolve::BalloonDecision,
-) -> std::result::Result<(), areka_sylphya::PersistFailure> {
+) -> std::result::Result<areka_placement::seat::GhostSeatId, areka_sylphya::PersistFailure> {
     use areka_session::{boot_config, boot_resolve, ghost_session};
-    let (argv_session, app_profile_dir) = match world.get_resource::<boot_config::BootContext>() {
-        Some(ctx) => (ctx.argv_session, Some(ctx.app_profile_dir.clone())),
-        None => (false, None),
-    };
+    let (argv_session, app_profile_dir, startup) =
+        match world.get_resource::<boot_config::BootContext>() {
+            Some(ctx) => (
+                ctx.argv_session,
+                Some(ctx.app_profile_dir.clone()),
+                Some(ctx.startup.clone()),
+            ),
+            None => (false, None, None),
+        };
     match app_profile_dir {
         Some(dir) if !argv_session => {
             boot_resolve::write_session_mark(&dir, &boot_resolve::running_name(ghost))?
@@ -489,14 +498,23 @@ fn boot_first_ghost(
             );
         }
     }
-    world.insert_non_send(ghost_session::GhostSlot(Some(session)));
-    Ok(())
+    let current = startup.unwrap_or_else(|| boot_config::CurrentGhost {
+        cfg: cfg.clone(),
+        ghost: ghost.clone(),
+        balloon: balloon.clone(),
+    });
+    Ok(ghost_session::seat_session(
+        world,
+        session,
+        current,
+        ghost_session::GhostSeatOrigin::Startup,
+    ))
 }
 
 /// `run()` の後に置き場と起動の文脈から組むもの。
 struct AfterRun {
-    /// 降ろす単位（置き場が空＝切替の途中の致命か、OS のセッションの終了で降ろし済みなら `None`）。
-    session: Option<areka_session::ghost_session::GhostSession>,
+    /// 降ろす順に並べた席のセッション（空＝切替の途中の致命か、OS のセッションの終了で降ろし済み）。
+    seats: Vec<areka_session::ghost_seats_shutdown::SeatToDown>,
     /// 告知の場面（最初の出所が Fault か記憶を書けなかったもので、OS のセッションの終了を処理していないときだけ）。
     scene: Option<areka_session::alert::AlertScene>,
     /// 起動中の印の判定の材料（起動の文脈が無いか、OS のセッションの終了で済んでいれば `None`＝
@@ -506,20 +524,23 @@ struct AfterRun {
     fault: bool,
 }
 
-/// 置き場の単位を取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。
+/// 全部の席のセッションを降ろす順に取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。
 ///
-/// 告知のゴーストは置き場の単位の名前と文脈の今のゴーストの根（切替後の今のゴースト）。
-/// 切替の途中の致命（既定へ戻せなかった）では置き場が空で、文脈の今のゴーストは最後に起きた
+/// 告知のゴーストと倒れた旗は起動の席から読む（名前は単位の名前、根は席の今のゴーストの根＝切替後の今のゴースト）。
+/// 切替の途中の致命（既定へ戻せなかった）では置き場が空で、席の今のゴーストは最後に起きた
 /// ゴーストのまま残るので、起こそうとしていた既定ゴーストの名前（フォルダ名）と場所で組む
 /// （致命になるのは既定ゴーストを起こせなかったときだけ＝`ghost_switch::fatal` の呼び手）。
 fn after_run(world: &mut World) -> AfterRun {
     use areka_session::{
-        alert, app_exit, boot_config, boot_resolve, ghost_session, session_end,
-        session_mark::MarkInputs,
+        alert, app_exit, boot_config, boot_resolve, ghost_seats_shutdown, ghost_session,
+        session_end, session_mark::MarkInputs,
     };
-    let session = world
-        .get_non_send_mut::<ghost_session::GhostSlot>()
-        .and_then(|mut slot| slot.0.take());
+    let seat = ghost_seats_shutdown::startup_seat(world);
+    let seats = ghost_seats_shutdown::take_seats_for_exit(world);
+    let session = seats
+        .iter()
+        .find(|s| Some(s.seat) == seat)
+        .map(|s| &s.session);
     let first = world
         .get_resource::<app_exit::FirstExit>()
         .map(|first| first.0.clone());
@@ -534,7 +555,7 @@ fn after_run(world: &mut World) -> AfterRun {
             "[main] OS のセッションの終了で後始末は済んでいる——告知を出さず、起動中の印にも触れません"
         );
         return AfterRun {
-            session,
+            seats,
             scene: None,
             mark: None,
             fault: fault_exit,
@@ -547,12 +568,13 @@ fn after_run(world: &mut World) -> AfterRun {
             "[main] 起動の文脈が無い——告知を組めず、起動中の印も消せません（次の起動は前回落ちたとして Ref6/7 付きになります）"
         );
         return AfterRun {
-            session,
+            seats,
             scene: None,
             mark: None,
             fault: fault_exit,
         };
     };
+    let current = seat.and_then(|seat| ghost_session::seat_current(world, seat));
     let (ghost_name, ghost_root) = match first {
         Some(app_exit::ExitOrigin::GhostFallbackFailed(_)) => (
             Some(boot_resolve::DEFAULT_GHOST_FOLDER.to_owned()),
@@ -569,19 +591,18 @@ fn after_run(world: &mut World) -> AfterRun {
         ),
         _ => (
             session
-                .as_ref()
                 .and_then(ghost_session::GhostSession::ghost_name)
-                .or_else(|| ctx.current.ghost.folder.clone()),
-            ctx.current.cfg.ghost_root.clone(),
+                .or_else(|| current.and_then(|c| c.ghost.folder.clone())),
+            current
+                .map(|c| c.cfg.ghost_root.clone())
+                .unwrap_or_default(),
         ),
     };
     let mark = MarkInputs {
         app_profile_dir: ctx.app_profile_dir.clone(),
         argv_session: ctx.argv_session,
         first,
-        logsink_fallback: session
-            .as_ref()
-            .is_some_and(ghost_session::GhostSession::logsink_fallback),
+        logsink_fallback: session.is_some_and(ghost_session::GhostSession::logsink_fallback),
     };
     let scene = fault
         .map(|fault| alert::AlertScene::ShioriFault {
@@ -597,7 +618,7 @@ fn after_run(world: &mut World) -> AfterRun {
             })
         });
     AfterRun {
-        session,
+        seats,
         scene,
         mark: Some(mark),
         fault: fault_exit,

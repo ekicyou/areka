@@ -203,25 +203,27 @@ fn sweep_old(dir: &Path, now: SystemTime) {
     }
 }
 
-/// 取得のスレッド `install-fetch` を起こして `first` から取りに行かせ、次の URL の送出端を返す。
+/// 取得の 1 件（URL と、落とした書庫の生の要求を送る先）。
+pub(crate) type FetchJob = (String, Sender<RawInstallRequest>);
+
+/// 取得のスレッド `install-fetch` を起こして `first` から取りに行かせ、次の取得の送出端を返す。
 /// 送出端が全部落ちるとスレッドは今の取得を終えて抜ける（join はしない）。起こせなければ
 /// `error!(install_fetch_failed)` で `None`。
 pub(crate) fn spawn_fetcher(
-    first: String,
+    first: FetchJob,
     tools: FetchTools,
     gate: Arc<WorkGate>,
-    raw: Sender<RawInstallRequest>,
     desk: Sender<DeskAsk>,
-) -> Option<Sender<String>> {
-    let (urls_tx, urls) = mpsc::channel::<String>();
-    let label = first.clone();
+) -> Option<Sender<FetchJob>> {
+    let (urls_tx, urls) = mpsc::channel::<FetchJob>();
+    let label = first.0.clone();
     let carried = areka_actor::CarriedLog::here();
     let spawned = thread::Builder::new()
         .name("install-fetch".to_owned())
         .spawn(move || {
             let _log = carried.enter();
             let mut next = Some(first);
-            while let Some(url) = next.take().or_else(|| urls.recv().ok()) {
+            while let Some((url, raw)) = next.take().or_else(|| urls.recv().ok()) {
                 let _guard = FetchGuard {
                     url: url.clone(),
                     gate: gate.clone(),

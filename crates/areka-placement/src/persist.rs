@@ -352,7 +352,7 @@ pub fn apply_restored_placements(
 /// 窓の一式ごとに据える「この起動で記憶の位置を寄せて表示した」。
 /// 真なら記憶への送り口（[`persist_entries`]）は、どの呼び手の束からも古い記憶へ隣り合いの印を
 /// 書き足さない。保存はしない。
-#[derive(bevy_ecs::prelude::Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(bevy_ecs::prelude::Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RestoredPositionsClamped(pub bool);
 
 /// [`apply_restored_placements`] と同じ配置に、記憶から戻したスコープのどれかを吸着の当て直し
@@ -674,3 +674,6 @@ mod restore_tests;
 #[cfg(test)]
 #[path = "persist_saved_form_tests.rs"]
 mod saved_form_tests;
+#[cfg(test)]
+#[path = "persist_seat_tests.rs"]
+mod seat_tests;

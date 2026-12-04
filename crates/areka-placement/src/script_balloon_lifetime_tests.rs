@@ -1,5 +1,6 @@
 //! 台本の値の寿命のテスト（シェル・面・初期化・窓の捨て・本体のドラッグ・DPI の変化と、押し戻しの 3 か所が同じ画面を選ぶこと）。
 
+use crate::seat_windows::SeatStateForTest as _;
 use areka_emo_compose::ScaleRatio;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use log_capture_kit::{CapturedEvent, ExpectField, capture, expect_one};
@@ -194,7 +195,11 @@ fn descript_standard(w: &ScriptWorld, src: &DescriptSource, scope: usize) -> Poi
 }
 
 fn basis_source(w: &ScriptWorld) -> DescriptSource {
-    w.world.resource::<DefaultPlacementBasis>().source.clone()
+    w.world
+        .first_seat_state::<DefaultPlacementBasis>()
+        .unwrap()
+        .source
+        .clone()
 }
 
 fn follow_of(w: &ScriptWorld, scope: usize) -> BalloonFollow {
@@ -224,6 +229,7 @@ fn shell_switch_keeps_both_values_and_relative_follows_the_new_descript() {
     let mut w = script_world(&[]);
     apply_script_balloon_offset(
         &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
         0,
         ScriptOffset {
             x: OffsetAxis::Relative(-10),
@@ -231,7 +237,13 @@ fn shell_switch_keeps_both_values_and_relative_follows_the_new_descript() {
         },
         true,
     );
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     let before = script_value(&w);
 
     let (_, events) = capture(|| {
@@ -260,7 +272,13 @@ fn shell_switch_keeps_both_values_and_relative_follows_the_new_descript() {
 #[test]
 fn shell_switch_adds_the_share_to_a_restored_offset() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
     let persisted = point(-260, 15);
     let src = new_shell(&[]);
 
@@ -308,10 +326,17 @@ fn restored_offset_without_script_value_is_used_as_is_on_shell_switch() {
 #[test]
 fn face_windowposition_rewrite_keeps_the_script_position() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
 
     assert!(apply_face_windowposition(
         &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
         0,
         (
             WindowPosition::new(Some(41), Some(-23)),
@@ -319,7 +344,11 @@ fn face_windowposition_rewrite_keeps_the_script_position() {
         ),
     ));
 
-    let basis = w.world.resource::<DefaultPlacementBasis>().clone();
+    let basis = w
+        .world
+        .first_seat_state::<DefaultPlacementBasis>()
+        .unwrap()
+        .clone();
     let expected = offset_of(
         resolve_standard_scopes(&w.world, &w.windows, &basis.source, &basis.balloon),
         0,
@@ -340,7 +369,13 @@ fn face_windowposition_rewrite_keeps_the_script_position() {
 #[test]
 fn reset_drops_only_the_user_shift_and_returns_to_the_script_position() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
     let script = script_standard(&w, &basis_source(&w), 0);
     let c = w.windows.char_window(0).unwrap();
     let b = w.windows.balloon_window(0).unwrap();
@@ -357,6 +392,7 @@ fn reset_drops_only_the_user_shift_and_returns_to_the_script_position() {
 
     assert!(reset_balloon_positions(
         &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
         BalloonResetTrigger::Menu
     ));
 
@@ -369,7 +405,13 @@ fn reset_drops_only_the_user_shift_and_returns_to_the_script_position() {
 #[test]
 fn despawning_the_char_window_logs_one_drop_line() {
     let mut w = script_world(&[]);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Right, true);
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Right,
+        true,
+    );
     let c = w.windows.char_window(0).unwrap();
 
     let (_, events) = capture(|| w.world.despawn(c));
@@ -382,8 +424,20 @@ fn despawning_the_char_window_logs_one_drop_line() {
 #[test]
 fn shell_reload_that_keeps_the_window_keeps_the_script_value() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
-    apply_script_balloon_align(&mut w.world, 0, ScriptAlign::Left, true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
+    apply_script_balloon_align(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        ScriptAlign::Left,
+        true,
+    );
     let before = script_value(&w);
     let src = basis_source(&w);
     let script = script_standard(&w, &src, 0);
@@ -399,7 +453,13 @@ fn shell_reload_that_keeps_the_window_keeps_the_script_value() {
 #[test]
 fn body_drag_keeps_the_script_relative_position() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
     let script = script_standard(&w, &basis_source(&w), 0);
     let c = w.windows.char_window(0).unwrap();
     let from = pos_of(&w.world, c);
@@ -428,7 +488,13 @@ fn body_drag_keeps_the_script_relative_position() {
 #[test]
 fn dpi_change_rederives_from_the_seated_basis() {
     let mut w = script_world(&[]);
-    apply_script_balloon_offset(&mut w.world, 0, abs(100, 30), true);
+    apply_script_balloon_offset(
+        &mut w.world,
+        crate::seat::GhostSeatId::FIRST,
+        0,
+        abs(100, 30),
+        true,
+    );
     let script = script_standard(&w, &basis_source(&w), 0);
     let base = follow_of(&w, 0).base();
     assert_eq!(base.offset, script, "据えた基準は台本の位置");

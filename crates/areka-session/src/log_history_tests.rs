@@ -687,7 +687,7 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
     }
     use crate::{
         alert::AlertScene, app_exit::ExitOrigin, boot_config::ConfigInputs,
-        boot_resolve::GhostDecision, exit_wait::WorkGate, ghost_session::GhostSlot,
+        boot_resolve::GhostDecision, exit_wait::WorkGate, ghost_session::GhostSeats,
         ghost_session::RuntimeRebuild, readme::Opener, readme::ReadmeRequest,
         readonly::ReadOnlyRun, roots::report::ReportOccasion, roots::user_root::CopyPlan,
         session_end::SessionEnded, write_failure::WriteFailureTx,
@@ -704,8 +704,8 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
             Some(Kind::Status),
         ),
         (
-            module_of::<GhostSlot>(),
-            "areka_session::ghost_session",
+            module_of::<GhostSeats>(),
+            "areka_session::ghost_session::ghost_seats",
             Some(Kind::Status),
         ),
         (

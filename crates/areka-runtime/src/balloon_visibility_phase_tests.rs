@@ -16,6 +16,7 @@
 // そのまま通る。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{self, Sender};
 
 use areka_emo_atlas::AtlasTable;
@@ -86,7 +87,7 @@ impl Harness {
 
     /// 相を 1 フレーム回す。
     fn frame(&mut self, world: &mut World) {
-        run_balloon_visibility_phase(&mut self.wiring, world);
+        run_balloon_visibility_phase(&mut self.wiring, GhostSeatId::FIRST, world);
     }
 }
 
@@ -149,7 +150,7 @@ fn frame_without_attached_balloon_is_silent() {
 fn scope_without_present_target_is_skipped_and_logged_once() {
     let mut harness = Harness::new().with_balloon_scope(0).with_balloon_scope(1);
     let mut world = world_at(at_ms(0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     // scope 1 だけを表示層へ装着する（scope 0 は可視状態を引けない）。
     attach_headless(&mut harness.wiring.presenter, &mut world, 1);
     for scope in [0, 1] {
@@ -207,26 +208,42 @@ fn scope_without_present_target_is_skipped_and_logged_once() {
 #[test]
 fn dragging_requires_both_balloon_window_and_drag_marker() {
     let mut world = World::new();
-    assert!(!observe_dragging(&mut world), "標識が無ければ成立しない");
-
-    let balloon = world.spawn(BalloonWindowMarker { scope: 0 }).id();
     assert!(
-        !observe_dragging(&mut world),
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
+        "標識が無ければ成立しない"
+    );
+
+    let balloon = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            GhostWindowMarker {
+                seat: GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    assert!(
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
         "バルーン窓だけではドラッグ中ではない"
     );
 
     let other = world.spawn(WindowDragging).id();
     assert!(
-        !observe_dragging(&mut world),
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
         "バルーン窓でない窓のドラッグは対象外"
     );
 
     world.entity_mut(balloon).insert(WindowDragging);
-    assert!(observe_dragging(&mut world), "両方揃えば成立する");
+    assert!(
+        observe_dragging(&mut world, GhostSeatId::FIRST),
+        "両方揃えば成立する"
+    );
 
     world.entity_mut(balloon).remove::<WindowDragging>();
     world.despawn(other);
-    assert!(!observe_dragging(&mut world), "ドラッグ終了で戻る");
+    assert!(
+        !observe_dragging(&mut world, GhostSeatId::FIRST),
+        "ドラッグ終了で戻る"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +261,7 @@ fn failed_show_is_logged_and_rolled_back() {
     let mut harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
     attach_headless(&mut harness.wiring.presenter, &mut world, 0);
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     reveal_text(&harness, 0, "あい");
 
     let (_, first) = capture(|| harness.frame(&mut world));
@@ -295,9 +312,9 @@ fn external_hide_is_logged_as_explicit_and_clears_hover() {
     let mut harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
     attach_headless(&mut harness.wiring.presenter, &mut world, 0);
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     world
-        .get_non_send_mut::<BalloonHover>()
+        .first_seat_map_mut::<BalloonHover>()
         .expect("挿入済み")
         .set_balloon_hover(0);
 
@@ -328,7 +345,7 @@ fn external_hide_is_logged_as_explicit_and_clears_hover() {
 
     assert!(
         !world
-            .get_non_send::<BalloonHover>()
+            .first_seat_map::<BalloonHover>()
             .expect("挿入済み")
             .is_balloon_hovered(0),
         "不可視へ落ちた scope の滞在記録は掃除する（恒久抑止への固着を断つ）"
@@ -345,7 +362,7 @@ fn lifecycle_signals_are_drained_in_full() {
     let mut harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
     attach_headless(&mut harness.wiring.presenter, &mut world, 0);
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
 
     harness.signal(TalkLifecycleSignal::TalkStarted {
         at: SIGNAL_AT,
@@ -385,7 +402,7 @@ fn lifecycle_signals_are_drained_in_full() {
 fn runtime_borrow_failure_yields_no_glyph_observation() {
     let harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     let mut presenter = EmoPresenter::new();
     attach_headless(&mut presenter, &mut world, 0);
     reveal_text(&harness, 0, "あい");
@@ -398,6 +415,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -408,6 +426,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -436,6 +455,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(1000)),
             Vec::new(),
@@ -465,7 +485,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
 fn glyphs_are_not_observed_without_injected_time() {
     let harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     let mut presenter = EmoPresenter::new();
     attach_headless(&mut presenter, &mut world, 0);
     reveal_text(&harness, 0, "あい");
@@ -476,6 +496,7 @@ fn glyphs_are_not_observed_without_injected_time() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0],
         None,
         Vec::new(),
@@ -500,6 +521,7 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(0)),
             Vec::new(),
@@ -509,6 +531,7 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
             &presenter,
             &runtime,
             &mut world,
+            GhostSeatId::FIRST,
             &[0],
             Some(at_ms(0)),
             Vec::new(),
@@ -533,9 +556,9 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
 fn pointer_residency_is_observed_per_scope() {
     let harness = Harness::new().with_balloon_scope(0).with_balloon_scope(1);
     let mut world = world_at(at_ms(0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     world
-        .get_non_send_mut::<BalloonHover>()
+        .first_seat_map_mut::<BalloonHover>()
         .expect("挿入済み")
         .set_balloon_hover(1);
     let mut presenter = EmoPresenter::new();
@@ -549,6 +572,7 @@ fn pointer_residency_is_observed_per_scope() {
         &presenter,
         &runtime,
         &mut world,
+        GhostSeatId::FIRST,
         &[0, 1],
         Some(at_ms(0)),
         Vec::new(),
@@ -567,7 +591,7 @@ fn pointer_residency_is_observed_per_scope() {
 #[test]
 fn hide_touches_only_the_balloon_target() {
     let mut world = world_at(at_ms(0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     let mut presenter = EmoPresenter::new();
     attach_headless(&mut presenter, &mut world, 0);
     // キャラクター窓の target は balloon target でないので共有の道具を通さず直に装着する。
@@ -649,16 +673,18 @@ fn hide_touches_only_the_balloon_target() {
 #[test]
 fn hover_residency_is_cleared_for_hidden_scopes_only() {
     let mut world = World::new();
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     {
-        let mut wiring = world.get_non_send_mut::<BalloonHover>().expect("挿入済み");
+        let wiring = world
+            .first_seat_map_mut::<BalloonHover>()
+            .expect("挿入済み");
         wiring.set_balloon_hover(0);
         wiring.set_balloon_hover(1);
     }
 
-    clear_hover_residency(&mut world, &[0]);
+    clear_hover_residency(&mut world, GhostSeatId::FIRST, &[0]);
 
-    let wiring = world.get_non_send::<BalloonHover>().expect("挿入済み");
+    let wiring = world.first_seat_map::<BalloonHover>().expect("挿入済み");
     assert!(!wiring.is_balloon_hovered(0), "不可視へ落ちた scope は掃除");
     assert!(wiring.is_balloon_hovered(1), "他 scope の滞在は残る");
 }
@@ -673,7 +699,7 @@ fn disconnected_lifecycle_channel_is_logged_once() {
     let mut harness = Harness::new().with_balloon_scope(0);
     let mut world = world_at(at_ms(1000));
     attach_headless(&mut harness.wiring.presenter, &mut world, 0);
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     harness.disconnect_lifecycle();
 
     let (_, events) = capture(|| {

@@ -3,6 +3,7 @@
 //! 土台は親（`switch_finish_tests.rs`）の頼んだ段の組み立てをそのまま使う。
 
 use super::*;
+use areka_placement::seat::SeatMapForTest;
 
 /// スコープ 0 の当たり判定 `Head` に乗る形だけを `shape` にしたシェルのカーソル。
 fn head_cursor(shape: areka_runtime::shell_cursor_table::SystemCursor) -> ShellCursorAssets {
@@ -37,15 +38,17 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
 
     let mut world = World::new();
     // 答えの関数は時計を読まないので、本番の構築子でよい。
-    world.insert_non_send(areka_input::MouseWiring::new(
+    world.put_first_seat_map(areka_input::MouseWiring::new(
         mpsc::channel().0,
         areka_input::RegionSource::Mock(all_head),
     ));
     areka_input::char_watch::cursor_answer::register_char_cursor(&mut world);
+    let seat = areka_placement::test_support::ensure_first_seat(&mut world);
     let window = world
         .spawn((
             wintf::ecs::Window::default(),
             areka_placement::spawn::CharWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker { seat },
         ))
         .id();
     let SwapFinish::Shell {
@@ -67,7 +70,7 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     // 起動の装着の相が入れた前のシェルのカーソル。
-    head_cursor(SystemCursor::Help).hand_to(&mut rig.world);
+    head_cursor(SystemCursor::Help).hand_to(&mut rig.world, Some(seat));
     let shown = |world: &World| {
         let ask = CursorAsk {
             trigger: CursorTrigger::Move,

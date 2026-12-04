@@ -1,6 +1,7 @@
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable};
 use areka_placement::resolver::RectPx;
+use areka_placement::seat::SeatMapForTest as _;
 use bevy_ecs::prelude::With;
 use std::sync::mpsc;
 use wintf::ecs::DPI;
@@ -125,7 +126,7 @@ fn a_balloon_text_left_unconnected_at_attach_connects_on_the_first_frame_its_vie
         )))
     };
     let mut wiring = wiring_with(assets, fresh_runtime(), EmoPresenter::new());
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(wiring.attached, "前提: 装着が走る");
 
     wiring.runtime = fresh_runtime();
@@ -167,7 +168,7 @@ fn frame_system_drives_text_scale_phase_every_frame() {
     wiring
         .balloon_models
         .insert(0, areka_parsers::balloon::parse_str("", None));
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
 
     let first = capture_logs(|| frame_system(&mut world));
     assert_eq!(
@@ -183,7 +184,7 @@ fn frame_system_drives_text_scale_phase_every_frame() {
         "2 フレーム目は同一状態ゆえ鳴らない（エッジガードが system 越しに効く）: {second:?}"
     );
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "wiring は remove→insert で必ず戻る"
     );
 }
@@ -207,7 +208,7 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
         "前提: 観測器は初回 run まで未生成（SystemState::new は &mut World を要する）"
     );
 
-    run_dpi_phase(&mut wiring, &mut world);
+    run_dpi_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         wiring.dpi_state.is_some(),
         "run_dpi_phase は観測器を wiring へ保持しなければならない（毎 run 作り直せば churn）"
@@ -228,7 +229,7 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
         }],
     });
     world.entity_mut(changed).insert(DPI::from_dpi(144, 144));
-    run_dpi_phase(&mut wiring, &mut world);
+    run_dpi_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
     let held: Vec<Entity> = world
         .query_filtered::<Entity, With<DpiSyncHold>>()
@@ -248,7 +249,7 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
 fn frame_system_runs_dpi_phase_without_writes_when_unattached() {
     let (mut world, gw) = dpi_world();
     let (_tx, rx) = mpsc::channel::<PresentCommand>();
-    world.insert_non_send(headless_wiring_with(rx, zero_clock()));
+    world.put_first_seat_map(headless_wiring_with(rx, zero_clock()));
 
     world
         .entity_mut(gw.char_window(0).unwrap())
@@ -257,7 +258,7 @@ fn frame_system_runs_dpi_phase_without_writes_when_unattached() {
     frame_system(&mut world);
 
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "wiring は remove→insert で必ず戻る"
     );
     for scope in [0usize, 1] {

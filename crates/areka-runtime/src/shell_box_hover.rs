@@ -13,7 +13,7 @@ pub(crate) fn settle_box_hover(prev: Option<&BoxName>, shown: &[ShownBox]) -> Op
         .cloned()
 }
 
-/// スコープごとの「今ポインタが居る、文字の出ている箱の名前」（NonSend・UI スレッド所有）。
+/// スコープごとの「今ポインタが居る、文字の出ている箱の名前」（席の表に席ごとに置く・UI スレッド所有）。
 ///
 /// 書き込むのは入力の側の箱の出入り（箱へ入る・移る・出る）・シェルの窓からの離脱（`None`）・
 /// 毎フレームの [`settle_box_hover`] の結果だけ。時間切れの観測の滞在は `get(scope).is_some()`。

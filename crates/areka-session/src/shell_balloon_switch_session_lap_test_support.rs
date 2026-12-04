@@ -1,5 +1,6 @@
 //! シェルの往復の統合テストの土台（窓・GPU つきの往復の足場と呼出列の読み口）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::panic::Location;
 use std::path::Path;
@@ -17,7 +18,7 @@ use crate::ghost_switch::SwitchInFlight;
 use crate::ghost_switch_test_support::{BALLOON, SwitchRig, TICK_EVERY, copy_tree};
 use areka_placement::follow::MonitorSnapshot;
 use areka_placement::resolver::RectPx;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
@@ -150,7 +151,7 @@ impl UiSeen {
     /// World から今の巡の観測を読んで [`UiSeen::note`] へ渡す。
     fn observe(&mut self, world: &World, moves: &Cell<u64>) {
         let text = world
-            .get_non_send::<RuntimeWiring>()
+            .first_seat_map::<RuntimeWiring>()
             .map(|wiring| {
                 let runtime = wiring.runtime().borrow();
                 let state = runtime.state();
@@ -161,8 +162,8 @@ impl UiSeen {
             })
             .unwrap_or_default();
         let held = [
-            world.get_non_send::<SkinSwitchInFlight>().is_some(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SkinSwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ];
         self.note(text, held, moves);
     }
@@ -182,7 +183,11 @@ pub fn spawn_windows(rig: &mut SwitchRig, dpi: u16) -> GhostWindows {
     world.insert_resource(MonitorSnapshot {
         work_areas: vec![WORK_AREA],
     });
-    let windows = spawn_ghost_windows(world, &prepared.placements, &prepared.titles);
+    let windows = areka_placement::test_support::spawn_first_seat_windows(
+        world,
+        &prepared.placements,
+        &prepared.titles,
+    );
     let mut raw = 0x100usize;
     for scope in windows.scopes() {
         for window in [windows.char_window(scope), windows.balloon_window(scope)] {
@@ -316,13 +321,11 @@ pub fn got(rig: &SwitchRig, id: &str, n: usize) -> bool {
 
 /// 置き場のゴーストの今のシェルのフォルダ名。
 pub fn current_shell(rig: &SwitchRig) -> Option<String> {
-    rig.world
-        .get_non_send::<crate::ghost_session::GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    crate::ghost_seats_test_support::session_for_test(&rig.world)
         .and_then(|session| session.current_shell_folder())
 }
 
 /// 切替の進行中の印が無い。
 pub fn idle(rig: &SwitchRig) -> bool {
-    rig.world.get_non_send::<SkinSwitchInFlight>().is_none()
+    rig.world.first_seat_map::<SkinSwitchInFlight>().is_none()
 }

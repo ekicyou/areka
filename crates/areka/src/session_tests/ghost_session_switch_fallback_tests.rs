@@ -11,6 +11,9 @@
 //! 実体（`GhostWindowMarker` の付いた entity）で数える（OS の窓はこの World には作られない）。
 //! 判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::collections::BTreeSet;
 use std::panic::Location;
 
@@ -23,12 +26,11 @@ use wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands;
 use wintf::ecs::widget::bitmap_source::{BoxedCommand, CommandSender};
 
 use super::*;
-use areka_placement::spawn::{GhostWindowMarker, GhostWindows};
+use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_until};
 use areka_session::alert::AlertScene;
-use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{DEFAULT_GHOST_FOLDER, GhostRoute};
-use areka_session::ghost_session::{GhostSlot, open_ghost_windows};
+use areka_session::ghost_session::{commit_ghost_windows, prepare_ghost_windows};
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
 
 /// B の `descript.txt` の `name`（フォルダ名と違う綴り＝Ref7 がフォルダ名でなく名前を運ぶことを見る）。
@@ -104,7 +106,7 @@ fn count_of(events: &[CapturedEvent], event: &str) -> usize {
 /// 旗を返す（取り出された単位は置き場へ戻す＝後で有界に降ろす）。
 fn after_run_alert(rig: &mut SwitchRig) -> (Option<Option<String>>, bool) {
     let mut after = crate::after_run(&mut rig.world);
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
     let scene = after.scene.map(|scene| match scene {
         AlertScene::ShioriFault { ghost_name, .. } => ghost_name,
         other => panic!("SHIORI の失敗の場面でない: {other:?}"),
@@ -141,11 +143,9 @@ fn target_connect_fail_boots_default_with_halt_and_no_alert() {
     let b_boots = rig.calls("B").len();
     let exit_requested = rig.exit_requested();
     let first_exit = rig.world.contains_resource::<FirstExit>();
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
-    let current = rig
-        .world
-        .get_resource::<BootContext>()
-        .map(|c| (c.current.ghost.route, c.current.ghost.folder.clone()));
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
+    let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .map(|c| (c.ghost.route, c.ghost.folder.clone()));
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 
@@ -211,7 +211,7 @@ fn target_fault_without_default_ghost_is_fatal() {
             ExitOrigin::GhostFallbackFailed(f) => Ok((f.kind, f.reason.contains(B_NAME))),
             other => Err(format!("{other:?}")),
         });
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 
@@ -266,7 +266,7 @@ fn default_ghost_fault_after_fallback_exits_through_shiori_fault_path() {
             ExitOrigin::KanadeStopped(KanadeStopCause::Fault(f)) => Ok(f.kind),
             other => Err(format!("{other:?}")),
         });
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let (scene, fault) = after_run_alert(&mut rig);
     let shutdown_ok = rig.shutdown();
 
@@ -349,7 +349,7 @@ fn one_bundle_covers_all(world: &mut World) -> bool {
         .query_filtered::<Entity, With<GhostWindowMarker>>()
         .iter(world)
         .collect();
-    let Some(bundle) = world.get_resource::<GhostWindows>() else {
+    let Some(bundle) = world.get_first_seat_windows() else {
         return false;
     };
     let listed: BTreeSet<Entity> = bundle
@@ -392,6 +392,7 @@ fn default_titles() -> Vec<String> {
 fn request_b(rig: &mut SwitchRig) -> SwitchVerdict {
     request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("B".to_owned()),
             raise_event: false,
@@ -406,7 +407,7 @@ fn pump_to_default_steady(rig: &mut SwitchRig) -> bool {
     rig.pump_until(|rig| {
         rig.exit_requested()
             || (!rig.calls(DEFAULT_GHOST_FOLDER).is_empty()
-                && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     })
 }
 
@@ -422,7 +423,12 @@ fn pump_to_default_steady(rig: &mut SwitchRig) -> bool {
 fn sync_target_boot_failure_leaves_only_default_windows() {
     let mut rig = windows_rig(FakeShiori::WiringFail);
     let cfg_a = rig.cfg("A");
-    let a_opened = open_ghost_windows(&mut rig.world, &cfg_a).is_ok();
+    let a_opened = prepare_ghost_windows(&mut rig.world, &cfg_a)
+        .map(|prepared| {
+            let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
+            commit_ghost_windows(&mut rig.world, prepared, seat)
+        })
+        .is_ok();
     rig.boot("A");
     let a_windows = run_input_until(&mut rig, |w| window_count(w) > 0);
     let a_titles = window_titles(&mut rig.world);

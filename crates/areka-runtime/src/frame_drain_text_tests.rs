@@ -1,3 +1,4 @@
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 use wintf::ecs::Point;
 
@@ -36,7 +37,7 @@ fn run_drain_phase_gates_on_attach_then_drains_all_in_fifo_order() {
     }
 
     assert!(!wiring.attached, "前提: 未装着（run_attach_phase 未実行）");
-    let logs_gated = capture_logs(|| run_drain_phase(&mut wiring, &mut world));
+    let logs_gated = capture_logs(|| run_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         count_level(&logs_gated, "ERROR"),
         0,
@@ -45,7 +46,8 @@ fn run_drain_phase_gates_on_attach_then_drains_all_in_fifo_order() {
 
     wiring.attached = true;
 
-    let logs_drained = capture_logs(|| run_drain_phase(&mut wiring, &mut world));
+    let logs_drained =
+        capture_logs(|| run_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
     let errs: Vec<&String> = logs_drained
         .iter()
         .filter(|l| l.contains("level=ERROR"))
@@ -63,7 +65,7 @@ fn run_drain_phase_gates_on_attach_then_drains_all_in_fifo_order() {
         );
     }
 
-    let logs_empty = capture_logs(|| run_drain_phase(&mut wiring, &mut world));
+    let logs_empty = capture_logs(|| run_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
     assert_eq!(
         count_level(&logs_empty, "ERROR"),
         0,
@@ -106,17 +108,17 @@ fn frame_system_removes_runs_and_reinserts_wiring() {
     let (_tx, rx) = mpsc::channel::<PresentCommand>();
     let wiring = headless_wiring_with(rx, zero_clock());
     let mut world = World::new();
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
 
     frame_system(&mut world);
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "frame_system は wiring を取り出して駆動後に必ず戻す（配線の疎通）"
     );
 
     frame_system(&mut world);
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "再実行でも wiring を保つ（remove→insert の冪等）"
     );
 
@@ -124,7 +126,7 @@ fn frame_system_removes_runs_and_reinserts_wiring() {
     let mut empty_world = World::new();
     frame_system(&mut empty_world); // panic しない
     assert!(
-        empty_world.get_non_send::<RuntimeWiring>().is_none(),
+        empty_world.first_seat_map::<RuntimeWiring>().is_none(),
         "未挿入なら no-op（何も挿入しない）"
     );
 }
@@ -159,7 +161,7 @@ fn run_move_drain_phase_buffers_until_ghost_windows_present() {
         .expect("送出は成功する（受信端は wiring 保持）");
 
     let mut world = World::new();
-    run_move_drain_phase(&wiring, &mut world);
+    run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world);
 
     let remaining = wiring.drain_move_directives();
     assert_eq!(
@@ -194,7 +196,7 @@ fn run_move_drain_phase_applies_directive_when_ghost_windows_present() {
         .expect("送出は成功する");
 
     // 前提: 対象と基準の窓は最初の面を表示済み（位置の指令を預からない）。
-    run_move_drain_with(&wiring, &all_shown, &mut world);
+    run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, target),
@@ -224,7 +226,8 @@ fn run_move_drain_phase_routes_reset_and_continues_after_its_failure() {
         .expect("送出は成功する");
 
     // 前提: 対象と基準の窓は最初の面を表示済み（位置の指令を預からない）。
-    let logs = capture_logs(|| run_move_drain_with(&wiring, &all_shown, &mut world));
+    let logs =
+        capture_logs(|| run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut world));
 
     assert_eq!(
         logs.iter()
@@ -255,8 +258,8 @@ fn run_move_drain_phase_logs_ratio_unset_and_applied_scale_and_size() {
         .expect("送出は成功する");
 
     // 表示していない presenter（拡大率が取れない）→ 預かって記録だけ残す。
-    let before = capture_logs(|| run_move_drain_phase(&wiring, &mut world));
-    let again = capture_logs(|| run_move_drain_phase(&wiring, &mut world));
+    let before = capture_logs(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
+    let again = capture_logs(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
 
     let unset: Vec<&String> = before
         .iter()
@@ -280,7 +283,8 @@ fn run_move_drain_phase_logs_ratio_unset_and_applied_scale_and_size() {
     );
     assert_eq!(pos_of(&world, target), Some(Point { x: 1049, y: 1087 }));
 
-    let logs = capture_logs(|| run_move_drain_with(&wiring, &all_shown, &mut world));
+    let logs =
+        capture_logs(|| run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut world));
     let applied: Vec<&String> = logs.iter().filter(|l| l.contains("move_applied")).collect();
     assert_eq!(applied.len(), 1, "{logs:?}");
     for field in [

@@ -8,6 +8,8 @@
 //! 比較では何も書かなくても恒真で通る。`follow_drag_tests.rs` の
 //! `non_dragend_operations_leave_persist_store_byte_invariant` と同じやり方）。
 
+use crate::seat_windows::SeatStateForTest as _;
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,7 +35,6 @@ use crate::follow::{Anchored, on_char_drag_end};
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::shared_test_support::placement_sized;
 use crate::source::GhostTitles;
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use crate::test_support::fake_handle;
 use log_capture_kit::{CapturedEvent, ExpectField, capture};
 
@@ -80,9 +81,18 @@ impl Store {
 
     /// 記憶の送り口を World へ挿す。
     pub(crate) fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.parts.publisher.clone(),
-        });
+        self.wire_seat(world, crate::seat::GhostSeatId::FIRST);
+    }
+
+    /// 記憶の送り口を席 `seat` へ挿す。
+    pub(crate) fn wire_seat(&self, world: &mut World, seat: crate::seat::GhostSeatId) {
+        crate::seat::put_in_seat_map(
+            world,
+            seat,
+            PersistWiring {
+                publisher: self.parts.publisher.clone(),
+            },
+        );
     }
 
     /// 送ったものの書き込みが済むのを待ってから、記憶を読み戻す。
@@ -129,7 +139,7 @@ impl Rig {
                 )
             })
             .collect();
-        spawn_ghost_windows(
+        crate::test_support::spawn_first_seat_windows(
             &mut world,
             &placements,
             &GhostTitles::from_scope_titles(SCOPES.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
@@ -142,7 +152,7 @@ impl Rig {
 
     fn char_window(&self, scope: usize) -> Entity {
         self.world
-            .resource::<GhostWindows>()
+            .first_seat_windows()
             .char_window(scope)
             .expect("char 窓がある")
     }
@@ -151,14 +161,14 @@ impl Rig {
     fn mark_remembered(&mut self, scope: usize) {
         assert!(
             self.world
-                .resource_mut::<GhostWindows>()
+                .first_seat_windows_mut()
                 .clear_default_char_pos(scope)
         );
     }
 
     /// 先に中身を入れる（「書かない」を噛ませるための種）。
     fn seed(&self, entries: Vec<(PersistKey, String)>) {
-        persist_entries(&self.world, entries);
+        persist_entries(&self.world, crate::seat::GhostSeatId::FIRST, entries);
     }
 
     pub(super) fn load(&self) -> HashMap<PersistKey, String> {
@@ -246,7 +256,7 @@ fn writes_only_unremembered_scopes_and_keeps_other_keys() {
     );
     rig.mark_remembered(0);
 
-    persist_unremembered_char_positions(&rig.world);
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
     let after = rig.load();
 
     assert_eq!(window_pos(&after, 1), Some(expected_saved(1)));
@@ -309,7 +319,7 @@ fn pattern_shift_is_subtracted_before_saving() {
         })
     );
 
-    persist_unremembered_char_positions(&rig.world);
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
     let after = rig.load();
 
     assert_eq!(window_pos(&after, 1), Some(expected_saved(1)));
@@ -326,7 +336,9 @@ fn unreadable_size_skips_that_scope_with_warn_and_writes_the_rest() {
     let unreadable = rig.char_window(1);
     rig.world.get_mut::<WindowPos>(unreadable).unwrap().size = None;
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let after = rig.load();
 
     let warns = find(&events, "読めないので飛ばす", 1);
@@ -352,7 +364,9 @@ fn unreadable_size_skips_that_scope_with_warn_and_writes_the_rest() {
 #[test]
 fn without_persist_wiring_logs_one_info_and_does_not_panic() {
     let rig = Rig::new(false);
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let saves = save_events(&events);
     assert_eq!(saves.len(), 1, "送り口が無いときは 1 行だけ: {events:?}");
     assert_eq!(saves[0].level, tracing::Level::INFO);
@@ -360,8 +374,10 @@ fn without_persist_wiring_logs_one_info_and_does_not_panic() {
     rig.finish();
 
     let mut rig = Rig::new(true);
-    rig.world.remove_resource::<GhostWindows>();
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    rig.world.remove_first_seat_windows();
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let saves = save_events(&events);
     assert_eq!(
         saves.len(),
@@ -381,7 +397,7 @@ fn commit_failure_keeps_previous_store_and_later_drag_end_write_succeeds() {
     let before = rig.load();
 
     rig.store.shared.fail_next_write();
-    persist_unremembered_char_positions(&rig.world);
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
     let after_fail = rig.load();
     assert_eq!(after_fail, before, "失敗した書き込みは記憶を変えない");
 
@@ -420,7 +436,9 @@ fn written_and_skipped_scopes_are_logged_under_save_target() {
     let mut rig = Rig::new(true);
     rig.mark_remembered(0);
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
 
     let skipped = find(&events, "記憶に位置があるので書かない", 0);
     assert_eq!(skipped.len(), 1, "スコープ 0 の書かない行: {events:?}");
@@ -461,7 +479,9 @@ fn scope_moved_before_finalize_is_not_written() {
     rig.world.get_mut::<WindowPos>(moved).unwrap().position = Some(Point { x: 999, y: 400 });
     rig.mark_remembered(0);
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let after = rig.load();
 
     assert_eq!(window_pos(&after, 1), window_pos(&before, 1));
@@ -488,7 +508,9 @@ fn scope_moved_only_vertically_before_finalize_is_not_written() {
     let moved = rig.char_window(0);
     rig.world.get_mut::<WindowPos>(moved).unwrap().position = Some(Point { x: 1483, y: 300 });
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let after = rig.load();
 
     assert_eq!(window_pos(&after, 0), window_pos(&before, 0));
@@ -510,7 +532,7 @@ fn writes_in_descript_form_even_when_current_anchor_is_free() {
     let free = rig.char_window(1);
     rig.world.entity_mut(free).insert(Anchored(Anchor::Free));
 
-    persist_unremembered_char_positions(&rig.world);
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
     let after = rig.load();
 
     assert_eq!(window_pos(&after, 1), Some(expected_saved(1)));
@@ -542,7 +564,7 @@ pub(super) fn old_memory_rig() -> (Rig, HashMap<PersistKey, String>) {
     }
     assert!(
         rig.world
-            .resource_mut::<GhostWindows>()
+            .first_seat_windows_mut()
             .set_remembered_adjacency(2, Some(AdjacencyMark::Separate))
     );
     // スコープ 1 の右端をスコープ 0 の左端（1483）へ付ける＝左に隣り合う。
@@ -564,7 +586,9 @@ pub(super) fn old_memory_rig() -> (Rig, HashMap<PersistKey, String>) {
 fn old_memory_gets_only_the_adjacency_mark_added() {
     let (rig, before) = old_memory_rig();
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let mut after = rig.load();
 
     assert_eq!(
@@ -595,9 +619,11 @@ fn clamped_boot_adds_no_mark_to_old_memory_through_the_neighbours_position() {
     rig.mark_remembered(1);
     rig.mark_remembered(2);
     rig.world
-        .insert_resource(super::RestoredPositionsClamped(true));
+        .put_first_seat_state(super::RestoredPositionsClamped(true));
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let after = rig.load();
 
     assert_eq!(
@@ -629,10 +655,15 @@ fn clamped_boot_drag_save_adds_no_mark_to_old_memory() {
         rig.mark_remembered(1);
         rig.mark_remembered(2);
         rig.world
-            .insert_resource(super::RestoredPositionsClamped(clamped));
+            .put_first_seat_state(super::RestoredPositionsClamped(clamped));
 
-        let ((), events) =
-            capture(|| persist_entries(&rig.world, char_pos_entries(0, SENTINEL_POS)));
+        let ((), events) = capture(|| {
+            persist_entries(
+                &rig.world,
+                crate::seat::GhostSeatId::FIRST,
+                char_pos_entries(0, SENTINEL_POS),
+            )
+        });
         let after = rig.load();
 
         assert!(window_pos(&after, 0).is_some(), "スコープ 0 の位置は書く");
@@ -663,9 +694,13 @@ fn clamped_boot_keeps_the_mark_of_the_scope_whose_position_is_written() {
     rig.mark_remembered(1);
     rig.mark_remembered(2);
     rig.world
-        .insert_resource(super::RestoredPositionsClamped(true));
+        .put_first_seat_state(super::RestoredPositionsClamped(true));
 
-    persist_entries(&rig.world, char_pos_entries(1, SENTINEL_POS));
+    persist_entries(
+        &rig.world,
+        crate::seat::GhostSeatId::FIRST,
+        char_pos_entries(1, SENTINEL_POS),
+    );
     let after = rig.load();
 
     assert!(
@@ -695,7 +730,7 @@ fn old_memory_mark_uses_the_defaultx_gap_of_the_descript() {
         .unwrap()
         .x = 1483 - 381 - 36;
 
-    persist_unremembered_char_positions(&rig.world);
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
     let after = rig.load();
 
     assert_eq!(
@@ -717,12 +752,14 @@ fn one_finalize_save_warns_once_for_an_unreadable_defaultx() {
     rig.mark_remembered(2);
     assert!(
         rig.world
-            .resource_mut::<GhostWindows>()
+            .first_seat_windows_mut()
             .set_remembered_adjacency(2, Some(AdjacencyMark::Separate))
     );
     super::adjacency_tests::with_basis(&mut rig.world, &[("kero.defaultx", "abc")]);
 
-    let ((), events) = capture(|| persist_unremembered_char_positions(&rig.world));
+    let ((), events) = capture(|| {
+        persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST)
+    });
     let after = rig.load();
 
     assert!(window_pos(&after, 0).is_some(), "スコープ 0 は書く");

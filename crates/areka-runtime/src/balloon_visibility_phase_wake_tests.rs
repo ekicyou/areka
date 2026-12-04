@@ -203,7 +203,7 @@ fn the_phase_arms_the_held_signal_time() {
     .expect("受信端は wiring が保持している");
     let _ = tick_wake::take(dola::now());
 
-    run_balloon_visibility_phase(&mut wiring, &mut world);
+    run_balloon_visibility_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         tick_wake::take(at_ms(1_250)).deadline_due,
         "列の頭の時刻で読むと期限が来ている"

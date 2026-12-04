@@ -32,7 +32,8 @@ use super::frame::{RuntimeWiring, resolve_frame_now};
 use super::session_hooks::SessionHooks;
 use super::target_map::shell_target;
 use areka_placement::descript_window_keys::{fallback_candidates, first_existing};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 
 /// 控えたシェルの状態（スコープ → 表示中の面・最後に表示したときの着せ替えの集合）。
 /// 非表示・未表示のスコープは面が載らない。一度も表示していないスコープは着せ替えも載らない。
@@ -222,16 +223,22 @@ pub fn snapshot(
 /// 窓口自身の ghost の読み直しのときだけ、降ろす前に表示中の面と着せ替えを控える（それ以外は
 /// `None`＝今までどおり）。結線か窓の一覧が無ければ空の控え（`warn!` を 1 件）。
 /// 門の答え `carries`（`reload::carries_shell_state`）は呼び手が渡す。
-pub fn capture_for_reload(world: &World, carries: bool) -> Option<ShellCarry> {
+pub fn capture_for_reload(
+    world: &World,
+    seat: Option<GhostSeatId>,
+    carries: bool,
+) -> Option<ShellCarry> {
     if !carries {
         return None;
     }
     let (Some(wiring), Some(windows)) = (
-        world.get_non_send::<RuntimeWiring>(),
-        world.get_resource::<GhostWindows>(),
+        seat.and_then(|seat| in_seat_map::<RuntimeWiring>(world, seat)),
+        seat.and_then(|seat| seat_windows(world, seat)),
     ) else {
         warn!(
             event = "reload_shell_carry_unavailable",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "表示の結線か窓の一覧が無いので、読み直しの前の面を控えられない"
         );
         return Some(ShellCarry::default());
@@ -245,6 +252,8 @@ pub fn capture_for_reload(world: &World, carries: bool) -> Option<ShellCarry> {
     );
     info!(
         event = "reload_shell_captured",
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
         surfaces = ?carry.surfaces,
         binds = ?carry.binds,
         old_static = ?carry.old_static,
@@ -254,14 +263,16 @@ pub fn capture_for_reload(world: &World, carries: bool) -> Option<ShellCarry> {
 }
 
 /// 起こし直しが成功した後に、控えを新しい結線へ渡す（装着の相が 1 度だけ使う）。`None` なら何もしない。
-pub fn hand_over(world: &mut World, carry: Option<ShellCarry>) {
+pub fn hand_over(world: &mut World, seat: Option<GhostSeatId>, carry: Option<ShellCarry>) {
     let Some(carry) = carry else {
         return;
     };
-    match world.get_non_send_mut::<RuntimeWiring>() {
-        Some(mut wiring) => wiring.shell_carry = Some(carry),
+    match seat.and_then(|seat| in_seat_map_mut::<RuntimeWiring>(world, seat)) {
+        Some(wiring) => wiring.shell_carry = Some(carry),
         None => warn!(
             event = "reload_shell_carry_unavailable",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
             "新しい表示の結線が無いので、読み直しの前の面を渡せない"
         ),
     }
@@ -271,14 +282,21 @@ pub fn hand_over(world: &mut World, carry: Option<ShellCarry>) {
 /// `\s[面]` と同じ合図で送る（着せ替えが先: 面の出ていないスコープの着せ替えは状態だけが変わり、
 /// 続く面の最初の `Show` が着せ替えた集合を載せる＝既定の姿が 1 度も出ない）。決め方ごとに記録を 1 件残す（戻した・出さない・落とした
 /// は `warn!`）。送り手が無ければ決め方の記録は出さず、`reload_shell_replay_unavailable` の `warn!` を 1 件だけ残す。
-pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, CarriedBinds)]) {
+pub fn replay(
+    world: &World,
+    seat: GhostSeatId,
+    shows: &[(u32, CarriedShow)],
+    binds: &[(u32, CarriedBinds)],
+) {
     if shows.is_empty() && binds.is_empty() {
         return;
     }
     // 送り手を先に確かめる: 無いのに「出し直す」と書かない。
-    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world) else {
+    let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) else {
         warn!(
             event = "reload_shell_replay_unavailable",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "置き場のゴーストの seriko が無いので、読み直しの前の面を出し直せない"
         );
         return;
@@ -287,6 +305,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
     let Some(frame_now) = resolve_frame_now(None, world) else {
         error!(
             event = "reload_shell_replay_no_frame_time",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "フレームの時刻が無いので、読み直しの前の面を出し直せない"
         );
         return;
@@ -295,6 +315,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
         for r in &decided.replays {
             info!(
                 event = "reload_shell_bind_restored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 category = %r.category,
                 part = %r.part,
@@ -305,6 +327,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
         for id in &decided.dropped {
             warn!(
                 event = "reload_shell_bind_dropped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope, id, "読み直しの前の着せ替えが読み直したシェルで名前を持たない——持ち越さない"
             );
         }
@@ -313,6 +337,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
         match show {
             CarriedShow::Carried(id) => info!(
                 event = "reload_shell_restored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 surface = id,
                 "読み直しの前の面を出し直す"
@@ -323,6 +349,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
                 passed_over,
             } => warn!(
                 event = "reload_shell_fell_back",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 missing,
                 to,
@@ -331,6 +359,8 @@ pub fn replay(world: &World, shows: &[(u32, CarriedShow)], binds: &[(u32, Carrie
             ),
             CarriedShow::Skipped { missing, descript } => warn!(
                 event = "reload_shell_skipped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 missing,
                 candidates = ?fallback_candidates(scope as usize, descript),

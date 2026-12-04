@@ -295,6 +295,8 @@ pub struct RuntimeOutcome {
     pub sources: Option<CueSinkSources>,
     /// 起動で読んだゴーストの合成の色空間（シェル・バルーンの切り替えはこの値で作り直す・不成立時は既定）。
     pub compose_mode: ComposeMode,
+    /// 毎フレームの相の結線（不成立時 `None`）。席を据える所が席の識別子で席の表へ入れる。
+    pub wiring: Option<RuntimeWiring>,
 }
 
 /// `wire_runtime` の入力の束（ゴーストごとに変わる値と、SHIORI の結線の差し替え口）。
@@ -415,10 +417,11 @@ const _: fn() = || {
 ///    （束の複製から sink を組んで `areka_ghost::boot_with_origin`・成立後にだけ受信端を据える）を呼ぶ。
 ///    `shiori`／`ticker`／`app_profile_dir` は [`RuntimeInputs`] の値＝本番は `Helper`／`Real`。`Err` は
 ///    `areka-session` の `is_benign_boot_error` で分類（起点不在＝`warn!`・他＝`error!`）＋`wired=false`。停止通知の送出端は
-///    引数 `kanade_stop`（`main` が作った channel の送出端）をそのまま渡す（ここでは channel を
-///    作らない・受け口の据え付けは `areka_session::ghost_quit::wire_kanade_stop`）。
+///    引数 `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（ここでは channel を
+///    作らない・受信端は呼び手が席のセッションに持たせる）。
 /// 6. [`RuntimeWiring`] を組み、shell 設定由来の重なりの基底を据えてから（`zorder_descript`＝
-///    placement の準備が読んだ `seriko.zorder` の値）NonSend 挿入（毎フレームの相の
+///    placement の準備が読んだ `seriko.zorder` の値）`RuntimeOutcome::wiring` で返す（席を据える所が
+///    席の表 `GhostSeatMap<RuntimeWiring>` へ入れる・毎フレームの相の
 ///    `Update` への登録は [`register_frame_system`] が `ghost_session::register_systems` から
 ///    プロセスに 1 回行う・self-gating）。成立時
 ///    `info!`「wire 成立」マーカーを発火（実 fixture の smoke テストがこの存在を assert する）。
@@ -451,6 +454,7 @@ pub fn wire_runtime(
             seriko_sink: None,
             sources: None,
             compose_mode: ComposeMode::default(),
+            wiring: None,
         }
     }
 
@@ -458,7 +462,7 @@ pub fn wire_runtime(
     // 作者基準 DPI は placement の準備が **1 度だけ**読んだ値を
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
-    // `shell` は配置の準備が決めた起動のシェル（`areka-session` の `ghost_session::BootShellChoice`）で、実行系の起動にも同じ値を渡す。
+    // `shell` は配置の準備が決めた起動のシェル（`areka-session` の `ghost_session::BootShellChoices`）で、実行系の起動にも同じ値を渡す。
     let compose_mode = assets::read_ghost_compose_mode(&inputs.ghost_root);
     let assets = match build_boot_assets_for(
         &inputs.ghost_root,
@@ -605,8 +609,8 @@ pub fn wire_runtime(
     // 実行系の側の起動（引数 `boot_runtime`）。sink の並び・boot の失敗の分類と記録・
     // 受信端が窓の側に無い線（readme・中断・ghost の切替・shell/balloon の切替・読み直し）の
     // 据え付けは向こうが持ち、Err のとき World は変わっていない。停止通知の送出端は引数
-    // `kanade_stop`（`main` が作った channel の送出端）をそのまま渡す（受け口の据え付けは
-    // `areka_session::ghost_quit::wire_kanade_stop`）。これが在ることで、終了挨拶を再生し終えてから窓が閉じる。
+    // `kanade_stop`（起動ごとに呼び手が作った channel の送出端）をそのまま渡す（受信端は呼び手が
+    // 席のセッションに持たせる）。これが在ることで、終了挨拶を再生し終えてから窓が閉じる。
     let Ok(ghost_runtime) = boot_runtime(world, inputs, &sources, kanade_stop, shell) else {
         // spawn 済み seriko の後始末: tick 用 clone（tick_sink）・セッションへ返す複製（session_sink）・
         // 束（sources）が inbox を生かし続けるため、ここで明示 drop する。全 Sender が消えると inbox
@@ -630,14 +634,13 @@ pub fn wire_runtime(
         wiring_assets,
     );
     wiring.swap_slot = std::sync::Arc::downgrade(&swap_slot);
-    // shell 設定（`seriko.zorder`）由来の基底を、World へ載せる前に据える。ここはまだこの結線状態で走る
+    // shell 設定（`seriko.zorder`）由来の基底を、席の表へ載せる前に据える。ここはまだこの結線状態で走る
     // 最初の `Update` の手前であり、取り出しの相も 1 度も走っていない——ゆえに基底は**タグの実行を待たずに**
     // 最初の維持の巡から効く。解釈できない値は理由とともに記録され、グループを 1 本も
     // 載せずに起動が続く（この呼出は失敗を返さない）。
     wiring.seed_zorder_descript_base(zorder_descript);
     // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
     wiring.attach_window_state_rx(window_state_rx);
-    world.insert_non_send(wiring);
 
     // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko
     // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が
@@ -660,6 +663,7 @@ pub fn wire_runtime(
         seriko_sink: Some(session_sink),
         sources: Some(sources),
         compose_mode,
+        wiring: Some(wiring),
     }
 }
 

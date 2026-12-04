@@ -10,6 +10,8 @@
 //!   絵が出て中央を保って付け替えるとき、の 3 つの計算を通らずに緑になる。
 //! - 記憶から戻した窓を本番の起動と同じ順で立てる口 [`boot_remembered`]。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,7 +29,7 @@ use areka_placement::follow::{MonitorSnapshot, OffsetBase};
 use areka_placement::persist::PersistWiring;
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_placement::test_support::give_fake_handles;
 use bevy_ecs::world::World;
 
@@ -80,9 +82,13 @@ impl PersistStore {
 
     /// World に記憶の送り口を置く。置き直せば、前の送り口は差し替わる。
     pub fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.publisher.clone(),
-        });
+        areka_placement::seat::put_in_seat_map(
+            world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: self.publisher.clone(),
+            },
+        );
     }
 
     /// 送ったものの書き込みが済むのを待ってから、記憶を読み戻す。
@@ -211,7 +217,7 @@ pub fn spawn_shown(
     placements: &[ScopePlacement],
     shown: &PerTargetSizes,
 ) -> GhostWindows {
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         world,
         placements,
         &GhostTitles::from_scope_titles(
@@ -221,7 +227,7 @@ pub fn spawn_shown(
         ),
     );
     give_fake_handles(world, &gw);
-    resnap_with(shown, world);
+    resnap_with(shown, GhostSeatId::FIRST, world);
     gw
 }
 
@@ -236,13 +242,13 @@ pub fn boot_remembered(
     let not_shown = PerTargetSizes::new(placements.iter().map(|p| (p.scope, None)));
     let gw = spawn_shown(world, placements, &not_shown);
     {
-        let mut ghost_windows = world.resource_mut::<GhostWindows>();
+        let mut ghost_windows = world.first_seat_windows_mut();
         for (&scope, &mark) in restored {
             assert!(ghost_windows.clear_default_char_pos(scope));
             ghost_windows.set_remembered_adjacency(scope, mark);
         }
     }
-    resnap_with(shown, world);
+    resnap_with(shown, GhostSeatId::FIRST, world);
     gw
 }
 

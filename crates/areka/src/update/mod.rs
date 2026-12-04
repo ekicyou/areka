@@ -11,10 +11,11 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
+use areka_placement::seat::GhostSeatId;
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
-use areka_session::ghost_session::GhostSlot;
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_session::{GhostSeats, seat_current};
+use areka_session::ghost_switch::switch_in_flight;
 
 pub(crate) mod desk;
 mod procedure;
@@ -103,6 +104,8 @@ pub(crate) struct UpdateOrder {
     pub ghost_dir: PathBuf,
     /// 同じくフォルダ名（argv の起動は None＝読み直さない）。
     pub ghost_folder: Option<String>,
+    /// 操作を起こしたゴーストの席（対象と知らせと読み直しはこの席のゴースト）。
+    pub seat: GhostSeatId,
 }
 
 /// 入口が窓口へ運ぶ、対象を解く前の要求。
@@ -140,13 +143,14 @@ pub(crate) enum SubmitVerdict {
 /// 断って総括だけを送り、`info!(readonly_refused)` を残す）→ 走っている（答え待ちで
 /// 預かりが埋まっているときも）→ 切替の予約が在る → 送出端・起動の文脈が無い → 解いた対象が 0 の順に
 /// 断り、判定ごとに `warn!(update_refused)` を 1 件残す。答え待ちで預かりが空なら対象を解かずに預かる。
-/// 受けたら対象を解き、kanade の送出端の写しと一緒に背景スレッドへ渡す。
+/// 受けたら席 `seat` のゴーストの対象を解き、その kanade の送出端の写しと一緒に背景スレッドへ渡す。
 pub(crate) fn submit(
     world: &mut World,
+    seat: GhostSeatId,
     raw: RawUpdateRequest,
     reason: UpdateReason,
 ) -> SubmitVerdict {
-    let verdict = judge(world, raw, reason);
+    let verdict = judge(world, seat, raw, reason);
     match verdict {
         // 記録は判定した場所が残す（`Executing` は送れたかを添えるため）。
         SubmitVerdict::Started
@@ -157,6 +161,7 @@ pub(crate) fn submit(
         _ => tracing::warn!(
             event = "update_refused",
             verdict = ?verdict,
+            seat = %seat,
             reason = reason.as_ref_str(),
             "[update] 更新の要求を受けられません（窓口が無い・終了が始まった・切替中・文脈が無い・対象が無い）"
         ),
@@ -164,7 +169,12 @@ pub(crate) fn submit(
     verdict
 }
 
-fn judge(world: &mut World, raw: RawUpdateRequest, reason: UpdateReason) -> SubmitVerdict {
+fn judge(
+    world: &mut World,
+    seat: GhostSeatId,
+    raw: RawUpdateRequest,
+    reason: UpdateReason,
+) -> SubmitVerdict {
     let Some(desk) = world.get_non_send::<desk::UpdateDesk>() else {
         return SubmitVerdict::NoDesk;
     };
@@ -172,32 +182,31 @@ fn judge(world: &mut World, raw: RawUpdateRequest, reason: UpdateReason) -> Subm
         return SubmitVerdict::Closing;
     }
     if areka_session::readonly::of(world) {
-        readonly_refusal::refuse(world, &raw, reason);
+        readonly_refusal::refuse(world, seat, &raw, reason);
         return SubmitVerdict::ReadOnly;
     }
     match (desk.stage, desk.held.is_some()) {
         (desk::Stage::Running, _) | (desk::Stage::AwaitingExec, true) => {
-            desk::refuse_executing(world, &raw, reason);
+            desk::refuse_executing(world, seat, &raw, reason);
             return SubmitVerdict::Executing;
         }
         (desk::Stage::AwaitingExec, false) => {
             tracing::info!(
                 event = "update_request_held",
+                seat = %seat,
                 raw = ?raw,
                 reason = reason.as_ref_str(),
                 "[update] ゴーストの答えを待っているので、要求を預かります"
             );
-            world.non_send_mut::<desk::UpdateDesk>().held = Some((raw, reason));
+            world.non_send_mut::<desk::UpdateDesk>().held = Some((seat, raw, reason));
             return SubmitVerdict::Held;
         }
         (desk::Stage::Idle, _) => {}
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if switch_in_flight(world, seat).is_some() {
         return SubmitVerdict::NotSteady;
     }
-    let session = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref());
+    let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
     let (Some(ctx), Some(session)) = (world.get_resource::<BootContext>(), session) else {
         return SubmitVerdict::NoContext;
     };
@@ -205,9 +214,9 @@ fn judge(world: &mut World, raw: RawUpdateRequest, reason: UpdateReason) -> Subm
         return SubmitVerdict::NoContext;
     };
     let ghost_dir = session.ghost_dir().to_path_buf();
-    let ghost_folder = ctx.current.ghost.folder.clone();
+    let ghost_folder = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
     let roots = ctx.roots.clone();
-    let targets = desk::resolve_targets(world, &raw);
+    let targets = desk::resolve_targets(world, seat, &raw);
     if targets.is_empty() {
         return SubmitVerdict::NoTargets;
     }
@@ -221,6 +230,7 @@ fn judge(world: &mut World, raw: RawUpdateRequest, reason: UpdateReason) -> Subm
         summary,
         ghost_dir,
         ghost_folder,
+        seat,
     };
     let job = worker::UpdateJob {
         order,

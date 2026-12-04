@@ -10,6 +10,7 @@ use wintf::ecs::window::{KeyDown, OnKeyDown};
 use crate::menu::reset_balloon_pos_frame::reset_balloon_enabled;
 use crate::menu::reset_pos_frame::{raise_reset_window_pos, reset_position_enabled};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
+use areka_placement::seat::{GhostSeatId, seat_scope};
 use areka_placement::spawn::GhostWindowMarker;
 
 /// 仮想キー F10（`VK_F10`）。
@@ -48,28 +49,39 @@ pub(crate) fn shortcut_of(key: KeyDown) -> Option<PositionShortcut> {
 }
 
 /// 窓に差す受け手（`OnKeyDown` の署名）。組み合わせが合えば、選べない場面でも真を返して押下を消費する。
-pub(crate) fn on_ghost_key_down(world: &mut World, _entity: Entity, key: KeyDown) -> bool {
+pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown) -> bool {
     let Some(shortcut) = shortcut_of(key) else {
         return false;
     };
+    let Some((seat, _)) = seat_scope(world, entity) else {
+        tracing::warn!(
+            event = "position_shortcut_ignored",
+            shortcut = shortcut.as_str(),
+            reason = "no_seat",
+            entity = ?entity,
+            "[shortcut] 位置初期化の近道を受けた窓から席を引けない: 何もしない"
+        );
+        return true;
+    };
     let selectable = match shortcut {
-        PositionShortcut::ResetShellPosition => reset_position_enabled(world),
-        PositionShortcut::ResetBalloonPosition => reset_balloon_enabled(world),
+        PositionShortcut::ResetShellPosition => reset_position_enabled(world, seat),
+        PositionShortcut::ResetBalloonPosition => reset_balloon_enabled(world, seat),
     };
     if !selectable {
         tracing::info!(
             event = "position_shortcut_ignored",
             shortcut = shortcut.as_str(),
             reason = "not_selectable",
+            seat = %seat,
             "[shortcut] 位置初期化の近道を受けたが、今は選べない: 何もしない"
         );
         return true;
     }
     match shortcut {
         // メニューと同じ往復（`OnResetWindowPos` の答えで並べ直すかを決める）。
-        PositionShortcut::ResetShellPosition => raise_reset_window_pos(world),
+        PositionShortcut::ResetShellPosition => raise_reset_window_pos(world, seat),
         PositionShortcut::ResetBalloonPosition => {
-            reset_balloon_positions(world, BalloonResetTrigger::Shortcut);
+            reset_balloon_positions(world, seat, BalloonResetTrigger::Shortcut);
         }
     }
     true
@@ -77,11 +89,9 @@ pub(crate) fn on_ghost_key_down(world: &mut World, _entity: Entity, key: KeyDown
 
 /// `GhostWindowMarker` を持つ全 entity（キャラクターの窓とバルーンの窓）へ受け手 [`on_ghost_key_down`]
 /// を差す。`ghost_session::prepare_ghost_windows` の窓を作る閉包で、投げ込みの受け手の隣で呼ぶ。
-pub(crate) fn attach_shortcut_receivers(world: &mut World) {
-    let ghost_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<GhostWindowMarker>>()
-        .iter(world)
-        .collect();
+pub(crate) fn attach_shortcut_receivers(world: &mut World, seat: GhostSeatId) {
+    let ghost_windows =
+        areka_placement::seat_windows::seat_window_entities::<GhostWindowMarker>(world, seat);
     for e in ghost_windows {
         world.entity_mut(e).insert(OnKeyDown(on_ghost_key_down));
     }

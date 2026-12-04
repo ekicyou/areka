@@ -8,10 +8,10 @@
 //! 強制終了は「後始末（印の始末）を通さずに降ろす」で見立てる（印が残ることは消す経路を
 //! 通らないことと同じ・実物の強制終了は実機サインオフ）。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
-use areka_kanade::{BootOrigin, KanadeNotice, KanadeStopCause, ShioriFaultKind};
+use areka_kanade::{BootOrigin, KanadeStopCause, ShioriFaultKind};
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -31,9 +31,7 @@ use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
     read_last_ghost, read_session_mark, write_session_mark,
 };
-use areka_session::ghost_session::{
-    GhostBootInputsSource, GhostSession, GhostSlot, StartupDescriptValues,
-};
+use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_session::session_end::test_support::fault;
 use areka_session::session_mark::{
@@ -73,7 +71,7 @@ fn world_with(
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost.dir.clone(),
                 balloon_root: tmp.child("balloon").join("b"),
@@ -86,7 +84,7 @@ fn world_with(
             },
         },
     });
-    world.insert_non_send(GhostSlot(slot));
+    seat_slot_for_test(&mut world, slot);
     if let Some(first) = first {
         world.insert_resource(FirstExit(first));
     }
@@ -150,7 +148,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         app_profile_dir: app_dir(rig),
         helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: cfg.clone(),
             ghost: ghost.clone(),
             balloon: balloon.clone(),
@@ -195,8 +193,13 @@ fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
 
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
 fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
-    rig.shutdown()
+    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
+    let down = rig.shutdown();
+    // 次の初回の起動は新しいプロセスの起動の席に据えるので、降ろした席は残さない。
+    if let Some(seat) = areka_session::ghost_seats_test_support::first_seat(&rig.world) {
+        areka_placement::seat::forget_seat(&mut rig.world, seat);
+    }
+    down
 }
 
 /// 同じ根で次に起動した結果。
@@ -287,19 +290,17 @@ fn scripted_a() -> FakeShiori {
 // ---------------------------------------------------------------------------
 
 /// 据え付けのあと World に起動の文脈と起動入力の作り口が 1 つずつ在り、作り口は本番の入力
-/// （helper の結線・渡した由来・停止通知の送出端の写し）を組む。
+/// （helper の結線・渡した由来）を組む。
 #[test]
 fn install_puts_context_and_one_production_source() {
     let tmp = TempPath::new("mark-install");
     let mut world = World::new();
-    let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let ctx = world_with(&tmp, decision(GhostRoute::Memory, Some("A")), None, None)
         .remove_resource::<BootContext>()
         .expect("文脈");
     install_boot_context(
         &mut world,
         ctx,
-        tx,
         areka_session::boot_request::ModulePolicy::Load,
     );
 
@@ -321,19 +322,9 @@ fn install_puts_context_and_one_production_source() {
     );
     let origin = inputs.wiring.boot_origin.clone();
     let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_dir.clone());
-    let sent = inputs.kanade_stop.send(KanadeNotice::Steady).is_ok();
-    let received = matches!(rx.try_recv(), Ok(KanadeNotice::Steady));
 
     assert_eq!(
-        (
-            has_context,
-            has_source,
-            helper_wired,
-            origin,
-            roots,
-            sent,
-            received
-        ),
+        (has_context, has_source, helper_wired, origin, roots,),
         (
             true,
             true,
@@ -342,10 +333,8 @@ fn install_puts_context_and_one_production_source() {
                 ghost_name: "A".to_owned()
             },
             (cfg.ghost_root.clone(), tmp.child("helper")),
-            true,
-            true,
         ),
-        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper・送出端が受け口へ届く）"
+        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper）"
     );
 }
 
@@ -623,7 +612,7 @@ fn switch_fatal_names_the_default_ghost_and_keeps_mark() {
         )
     });
     assert_eq!(
-        (after.session.is_none(), scene, verdict, after.fault),
+        (after.seats.is_empty(), scene, verdict, after.fault),
         (
             true,
             Some((Some(DEFAULT_GHOST_FOLDER.to_owned()), expected_root)),
@@ -658,7 +647,7 @@ fn non_fault_exit_keeps_exit_code_zero() {
             .mark
             .map(|m| (m.app_profile_dir, m.argv_session, m.first));
         outcomes.push((
-            after.session.is_some(),
+            !after.seats.is_empty(),
             after.scene.is_none(),
             mark,
             code_zero,

@@ -4,6 +4,9 @@
 //! 受け口・最後が常に手前の受け口（線へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::session_for_test_mut;
+use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -22,7 +25,7 @@ use areka_seriko::{BindResolver, SerikoLoopConfig, SurfaceResolver, spawn_seriko
 use bevy_ecs::world::World;
 
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::ChangeRx;
 use crate::ghost_switch_test_support::{TICK_EVERY, TICK_STEP_MS};
 use crate::readme::ReadmeWiring;
@@ -93,11 +96,11 @@ fn rig() -> Rig {
 /// 受信端 5 つ（readme・中断・ghost の切替・shell/balloon の切替・読み直し）のうち World に在る数。
 fn installed(world: &World) -> usize {
     [
-        world.get_non_send::<ReadmeWiring>().is_some(),
-        world.get_non_send::<UserBreakWiring>().is_some(),
-        world.get_non_send::<ChangeRx>().is_some(),
-        world.get_non_send::<SwitchRx>().is_some(),
-        world.get_non_send::<ReloadRx>().is_some(),
+        world.first_seat_map::<ReadmeWiring>().is_some(),
+        world.first_seat_map::<UserBreakWiring>().is_some(),
+        world.first_seat_map::<ChangeRx>().is_some(),
+        world.first_seat_map::<SwitchRx>().is_some(),
+        world.first_seat_map::<ReloadRx>().is_some(),
     ]
     .into_iter()
     .filter(|b| *b)
@@ -211,6 +214,15 @@ fn successful_boot_installs_receivers() {
 
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
+    crate::readme::bind_pending_readme(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    crate::switch_seat::bind_pending_switch_lines(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);
@@ -239,6 +251,10 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     };
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let kvs = runtime
         .sylphya_reader()
         .kvs(areka_sylphya::AskerId::new("test"));
@@ -258,8 +274,8 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(runtime);
-    world.insert_non_send(GhostSlot(Some(session)));
+    session.attach_runtime(runtime, std::sync::mpsc::channel().1);
+    seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
     let candidate = |dir: &PathBuf| areka_runtime::shell_balloon_resolve::SkinCandidate {
@@ -269,14 +285,21 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         hidden: false,
     };
 
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&second)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&second)
+    ));
     let after_switch = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&first)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&first)
+    ));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
-    let runtime = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().and_then(GhostSession::split_runtime))
+    let runtime = session_for_test_mut(&mut world)
+        .and_then(GhostSession::split_runtime)
         .expect("置き場の実行系");
     shut_down("balloon layer ghost shutdown", runtime, handle);
 
@@ -317,7 +340,7 @@ fn shut_down(what: &str, runtime: GhostRuntime, handle: ScriptedShioriHandle) {
 /// （幅と間引きは `SwitchRig` の定数を借りる）。子の通しのテスト 2 本が使う。
 fn signals_until_leave(world: &World, runtime: &GhostRuntime) -> Vec<NoUserBreakSignal> {
     let wiring = world
-        .get_non_send::<UserBreakWiring>()
+        .first_seat_map::<UserBreakWiring>()
         .expect("成功で中断の持ち物が据わる");
     let mut signals = Vec::new();
     let mut clock = dola::TimePoint::ZERO;

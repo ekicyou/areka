@@ -3,7 +3,7 @@
 /// 本体の口の束の中身と据え付け（`areka_runtime::session_hooks::SessionHooks`）。
 pub mod hooks;
 
-/// 終わる相（停止通知の受け口・`ghost_quit_system`・`wire_kanade_stop`）。
+/// 終わる相（席の受信端を汲む `run_ghost_quit_phase`・`ghost_quit_system`・`register_ghost_quit_phase`）。
 pub mod ghost_quit;
 
 /// ゴーストの切替の入口。
@@ -23,6 +23,9 @@ pub mod shell_balloon_switch;
 
 /// ゴーストの切替で同梱のゴーストを書ける根へ背景で写す。
 pub mod switch_copy;
+
+/// 切り替え・読み直しの受信端と最中の印を席の表に置く手続き。
+pub(crate) mod switch_seat;
 
 /// 告知（起動を止める 4 場面・SHIORI が止まった・記憶を書けない）と、尋ねる口・抑止（`AREKA_NO_ALERT`）。
 pub mod alert;
@@ -70,6 +73,12 @@ pub mod session_mark;
 /// 起こし直しの単位。系の登録の入口 `register_systems` を持つ。
 pub mod ghost_session;
 
+/// 検査用の入口で 2 体目以降のゴーストを起こす本番の関数。
+pub mod ghost_seat_extra;
+
+/// アプリの終わりに全部の席を降ろす繰り返し。
+pub mod ghost_seats_shutdown;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
@@ -83,6 +92,29 @@ pub mod ghost_switch_test_support;
 /// 別の crate のファイルを読む読み口（`crate_source!`・`crate_path`）。
 #[cfg(any(test, feature = "test-support"))]
 pub mod crate_source_test_support;
+
+/// テストがゴーストの置き場を組む唯一の入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_test_support;
+
+/// テストが 2 体以上のゴーストの席を組む入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_test_support;
+
+/// 2 体の World の席ごとに毎フレームの相の偽の結線を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_wiring_test_support;
+
+/// 2 体の World の席ごとに入力の偽の結線を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_input_test_support;
+
+/// 2 体の World の席ごとに説明書の偽の結線を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_readme_test_support;
+/// 2 体の World の席ごとに切り替え・読み直しの偽の受信端を据える入口。
+#[cfg(any(test, feature = "test-support"))]
+pub mod ghost_seats_pair_switch_test_support;
 
 #[cfg(test)]
 mod crash_report_tests;

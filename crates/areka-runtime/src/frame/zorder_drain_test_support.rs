@@ -6,6 +6,7 @@
 // =============================================================================
 
 use super::*;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 
 use bevy_ecs::world::World;
 use std::sync::mpsc::{Sender, channel};
@@ -14,7 +15,6 @@ use wintf::ecs::window::{ChainPlan, ZOrderChainPlan};
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 
 /// 1 スコープぶんの合成配置（値は互いに重ならない程度に散らしただけで、意味を持たない）。
 ///
@@ -60,13 +60,13 @@ pub(crate) fn spawn_scopes(world: &mut World, scopes: &[usize]) {
             .map(|s| (*s, format!("scope-{s}")))
             .collect::<Vec<_>>(),
     );
-    spawn_ghost_windows(world, &placements, &titles);
+    areka_placement::test_support::spawn_first_seat_windows(world, &placements, &titles);
 }
 
 /// World に載っている `GhostWindows` の写し（テストが entity を引くための読み口）。
 pub(super) fn ghost_windows(world: &World) -> GhostWindows {
     world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("GhostWindows が載っていない World で窓を引こうとした")
         .clone()
 }
@@ -108,9 +108,11 @@ pub(super) fn receiver_exists(world: &World) -> bool {
 
 /// 公開されている鎖の計画（受け口が無い、または既定状態へ戻された後は `None`）。
 pub(super) fn chain(world: &World) -> Option<ChainPlan> {
-    world
-        .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chain.clone())
+    world.get_resource::<ZOrderChainPlan>().and_then(|plan| {
+        plan.chains
+            .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+            .map(|entry| entry.plan.clone())
+    })
 }
 
 /// 公開されている鎖の窓の列（手前から奥）。鎖が無ければ `None`。

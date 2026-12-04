@@ -28,6 +28,7 @@ fn pending_double_click() -> PendingDoubleClick {
 /// 判定に使う要求の見本。窓ハンドルも entity も純粋関数は触らない。
 fn request() -> MenuRequest {
     MenuRequest {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         scope: 0,
         entity: Entity::from_raw_u32(1).expect("テスト用 entity 索引は有効"),
         hwnd: HWND(0x1234 as *mut _),

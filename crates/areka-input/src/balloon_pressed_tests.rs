@@ -4,6 +4,7 @@
 //! 入れて提示し直して上下の矢印を出す。押下は印の面の entity を送り手にして `dispatch_pointer_events`
 //! で配る（印の面の上の押下が窓の受け口へ届くこと）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use dola::time::testing::at_ms;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -90,17 +91,22 @@ fn rig() -> Rig {
     let window = world.get::<ChildOf>(marker).expect("窓の子").parent();
     world.entity_mut(window).insert((
         Window::default(),
-        BalloonWindowMarker { scope: 0 },
+        (
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ),
         OnPointerPressed(on_balloon_pointer_pressed),
     ));
     // 矢印の当たりは印の面の入れ物の α から読むので、wintf の段を回して合成しておく。
     world.run_schedule(PostLayout);
     world.run_schedule(PreRenderSurface);
     world.run_schedule(RenderSurface);
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring(&mut world);
     let (flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
@@ -230,21 +236,33 @@ fn transparent_pixel_and_no_arrow_flow_to_the_usual_click() {
 #[test]
 fn finished_talking_follows_the_talk_signals() {
     let mut world = World::new();
-    assert!(super::finished_talking(&world), "結線前は話していない扱い");
+    assert!(
+        super::finished_talking(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "結線前は話していない扱い"
+    );
     let (flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
         zero_clock(),
     ));
-    assert!(super::finished_talking(&world));
+    assert!(super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
     flag_tx.send(NoUserBreakSignal::TalkStarted).unwrap();
     drain_no_user_break_signals(&mut world);
-    assert!(!super::finished_talking(&world));
+    assert!(!super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
     flag_tx.send(NoUserBreakSignal::TalkEnded).unwrap();
     drain_no_user_break_signals(&mut world);
-    assert!(super::finished_talking(&world));
+    assert!(super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 }
 
 /// 上の矢印を押し続けると行 0 で止まる（古い側の端）。
@@ -296,9 +314,16 @@ fn dispatch_selection_without_receiver_logs_one_error_and_no_warn() {
 #[test]
 fn press_borrow_failure_is_recorded_for_the_arrow_and_the_snapshot() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring(&mut world);
 
     let held = runtime.borrow_mut();

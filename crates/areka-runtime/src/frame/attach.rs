@@ -16,7 +16,8 @@ use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::descript_window_keys::fallback_candidates;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 
 use super::balloon_face::{FaceCause, select_balloon_face};
 use super::{
@@ -150,14 +151,14 @@ pub fn plan_attachments(window_scopes: &[usize], assets: &BootAssets) -> AttachP
 /// `Some` になるのが正常経路。万一 `None`（上流の遅延化）なら接続せず `unconnected_text` に
 /// 控え、繋ぎ直しは配置先が取れた最初のフレームの
 /// [`run_text_scale_phase`](super::run_text_scale_phase) が行う（[`connect_balloon_text`]）。
-pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     // 装着済みなら以降 no-op（装着後の remove/insert churn を避ける）。
     if wiring.attached {
         return;
     }
 
     // ゲートが欠けるか無効な間は資産を消費せず attached も立てず、次フレーム再試行へ委ねる（hang しない）。
-    let gate_ready = world.get_resource::<GhostWindows>().is_some()
+    let gate_ready = seat_windows(world, seat).is_some()
         && world
             .get_resource::<GraphicsCore>()
             .is_some_and(GraphicsCore::is_valid)
@@ -171,8 +172,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
 
     // GhostWindows は Clone（小さな Entity 写像）。apply が `&mut World` を要するため、
     // 窓写像を先に clone して world の不変借用をループへ跨がせない（借用衝突回避）。
-    let ghost_windows = world
-        .get_resource::<GhostWindows>()
+    let ghost_windows = seat_windows(world, seat)
         .expect("ゲートで存在確認済み")
         .clone();
     let window_scopes: Vec<usize> = ghost_windows.scopes().collect();
@@ -181,6 +181,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
     // 観測して打ち切る（panic しない・attached を立てて以降の空回りを止める）。
     let Some(assets) = wiring.assets.take() else {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "runtime attach: ゲート成立だが BootAssets が既に消費済み（想定外）→ 装着せず打ち切り"
         );
         wiring.attached = true;
@@ -191,12 +193,16 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
 
     if !plan.missing_assets.is_empty() {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             missing_scopes = ?plan.missing_assets,
             "runtime attach: 窓はあるが対応資産が無い scope（表示なし縮退・skip）"
         );
     }
     if !plan.unused_assets.is_empty() {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             unused_scopes = ?plan.unused_assets,
             "runtime attach: 資産はあるが窓が無い scope（破棄）"
         );
@@ -230,7 +236,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
     // この相がもう 1 度走って新しいシェルの束を渡す。
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // シェルのカーソルも同じく新しいシェルの分へ入れ替える。
-    cursors.hand_to(world);
+    cursors.hand_to(world, Some(seat));
     let author_dpis = AuthorDpis {
         shell: shell_author_dpi,
         balloon: balloon_author_dpi,
@@ -256,6 +262,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         //     発行しない: シェルは最初の `\s` cue まで非表示・target のみ生成する。 ---
         let Some(shell_window) = ghost_windows.char_window(scope as usize) else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: char_window が無い（GhostWindows 不整合）→ この scope を skip"
             );
@@ -263,6 +271,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         };
         let Some(shell_assets) = shells.get_mut(item.shell_index).and_then(|s| s.take()) else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 shell_index = item.shell_index,
                 "runtime attach: shell 資産の添字が空（二重消費？）→ skip"
@@ -318,6 +328,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         //     不可視のままの確立（ShowSurface 面0・default）→ text_slot_view → register_actor_view ---
         let Some(balloon_index) = item.balloon_index else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: 同 scope の balloon 資産が無い（balloon_index None）→ 文字層接続なし"
             );
@@ -325,6 +337,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         };
         let Some(balloon_window) = ghost_windows.balloon_window(scope as usize) else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime attach: balloon_window が無い（GhostWindows 不整合）→ バルーン装着を skip"
             );
@@ -342,6 +356,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         }) = balloons.get_mut(balloon_index).and_then(|b| b.take())
         else {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 balloon_index,
                 "runtime attach: balloon 資産の添字が空（二重消費？）→ バルーン装着を skip"
@@ -366,6 +382,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
             areka_emo_present::presenter::VisibilityOwnership::External,
         ) {
             error!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 error = %e,
                 "runtime attach: バルーン可視性の外部所有への設定に失敗（log-first・このバルーンを skip）"
@@ -403,7 +421,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
         wiring
             .balloon_definitions
             .insert(scope, balloon_definitions);
-        select_balloon_face(wiring, world, scope, 0, FaceCause::Attach);
+        select_balloon_face(wiring, seat, world, scope, 0, FaceCause::Attach);
         if !connect_balloon_text(
             &wiring.runtime,
             view,
@@ -417,6 +435,8 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
     }
 
     info!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         planned = planned_count,
         attached = attached_count,
         missing = plan.missing_assets.len(),
@@ -426,11 +446,11 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
 
     // ghost の読み直しの前の面と着せ替えを、台本の `\s[面]`・`\![bind,…]` と同じ道で seriko へ出し直す
     // （target は装着済み）。
-    shell_carry::replay(world, &carried_shows, &carried_binds);
+    shell_carry::replay(world, seat, &carried_shows, &carried_binds);
 
     // strict の判定に使う今のシェルとバルーンの事実を、装着した表示の層から入れる。
     // 置き場のゴーストが無ければ判定もしない。
-    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world) {
+    if let Some(sink) = (SessionHooks::of(world).seriko_sink)(world, seat) {
         let scopes = window_scopes.iter().filter_map(|&s| window_scope(s));
         sink.set_facts(skin_facts_copy::copy(wiring.presenter(), scopes));
     }

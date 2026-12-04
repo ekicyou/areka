@@ -7,12 +7,13 @@
 //! ゴーストの中のバルーンが根より先に並び、使っているときにそこへ印が付くことも確かめる。
 
 use areka_ghost::BasewareRoot;
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
-use crate::menu::{Frame, MenuContext, MenuWiring, wire_menu};
+use crate::menu::{Frame, MenuContext, wire_menu};
 
 /// 根の `balloon/<folder>/descript.txt` を書く。
 fn put_balloon(root: &BasewareRoot, folder: &str, body: &str) {
@@ -26,6 +27,7 @@ fn wired_world(root: &BasewareRoot, with_context: bool) -> World {
     let mut world = World::new();
     if with_context {
         world.insert_resource(boot_context(root, "A"));
+        seat_slot_for_test(&mut world, None);
     }
     wire_menu(&mut world, std::sync::mpsc::channel().0);
     register(&mut world);
@@ -33,10 +35,15 @@ fn wired_world(root: &BasewareRoot, with_context: bool) -> World {
 }
 
 fn balloon_shape(world: &World) -> Option<FrameShape> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(f, item)| (f == Frame::Balloon).then(|| shape(&item)))
 }
@@ -118,6 +125,7 @@ fn union_of_two_roots_marks_same_folder_name_balloon() {
     ctx.roots = areka_ghost::BasewareRoots::new(vec![first_root, second_root]);
     let mut world = World::new();
     world.insert_resource(ctx);
+    seat_slot_for_test(&mut world, None);
     wire_menu(&mut world, std::sync::mpsc::channel().0);
     register(&mut world);
 
@@ -165,10 +173,11 @@ fn current_ghost_inner_balloon_gets_the_mark() {
     put_balloon(&root, "Alpha", "");
     put_ghost_balloon(&root, "A", "Inner", "name,内側\n");
     let mut ctx = boot_context(&root, "A");
-    ctx.current.balloon.dir = root.ghost_dir("A").join("balloon").join("Inner");
-    ctx.current.balloon.folder = Some("Inner".to_owned());
+    ctx.startup.balloon.dir = root.ghost_dir("A").join("balloon").join("Inner");
+    ctx.startup.balloon.folder = Some("Inner".to_owned());
     let mut world = World::new();
     world.insert_resource(ctx);
+    seat_slot_for_test(&mut world, None);
     wire_menu(&mut world, std::sync::mpsc::channel().0);
     register(&mut world);
 

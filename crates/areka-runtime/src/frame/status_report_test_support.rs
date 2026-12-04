@@ -33,14 +33,19 @@ use bevy_ecs::world::World;
 #[cfg(feature = "test-support")]
 use std::collections::BTreeMap;
 
-/// [`super::report_observed`] へそのまま渡す。
+/// [`super::report_observed`] へ最初の席の届けとして渡す。
 #[cfg(feature = "test-support")]
 pub fn report_observed(
     world: &World,
     ledger: &mut BalloonStatusLedger,
     observed: &[BalloonObservation],
 ) {
-    super::report_observed(world, ledger, observed)
+    super::report_observed(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        ledger,
+        observed,
+    )
 }
 
 /// [`BalloonStatusLedger`] の送った組（`last_sent`）。

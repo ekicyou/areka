@@ -25,13 +25,15 @@
 use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::Resource;
+use bevy_ecs::prelude::Component;
 use bevy_ecs::world::World;
 
 use wintf::ecs::window::{ChainPlan, log_chain_absent, log_group_applied, log_group_rejected};
 
 use crate::target_map::window_scope;
 use crate::zorder_cue::ZOrderDirective;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::{seat_state, seat_state_or_default, seat_windows};
 use areka_placement::spawn::GhostWindows;
 use areka_placement::zorder_chain_compose::{compose_chain, element_text, publish_chain_plan};
 use areka_placement::zorder_group_ledger::{
@@ -62,10 +64,11 @@ const NO_VALUE: &str = "-";
 pub fn run_zorder_drain_phase(
     rx: &Receiver<ZOrderDirective>,
     ledger: &mut ZOrderGroupLedger,
+    seat: GhostSeatId,
     world: &mut World,
 ) {
     // 窓の正本が無い間はチャネルが保留バッファを兼ねる（`try_iter` を呼ばない＝取りこぼさない）。窓が生えた最初の相で到着順のまま一括適用する。
-    if world.get_resource::<GhostWindows>().is_none() {
+    if seat_windows(world, seat).is_none() {
         return;
     }
 
@@ -74,14 +77,14 @@ pub fn run_zorder_drain_phase(
         apply_directive(ledger, &directive);
     }
 
-    let plan = compose_plan(ledger, world);
+    let plan = compose_plan(ledger, world, seat);
     // 窓が無かった宣言要素の報告は公開とは独立に行う（下の関数の doc を参照）。
     let absent = plan
         .as_ref()
         .map(|chain| chain.absent.clone())
         .unwrap_or_default();
-    report_absent_elements(world, &absent);
-    publish_chain_plan(world, plan);
+    report_absent_elements(world, seat, &absent);
+    publish_chain_plan(world, seat, plan);
 }
 
 // ---------------------------------------------------------------------------
@@ -142,11 +145,11 @@ fn apply_directive(ledger: &mut ZOrderGroupLedger, directive: &ZOrderDirective) 
 ///
 /// `None` は既定状態（グループが 1 つも無い）を意味する。`GhostWindows` が無いときも
 /// 同じく `None` を返す——呼び出し元が先に弾いているので、これは二重の防波堤である。
-fn compose_plan(ledger: &ZOrderGroupLedger, world: &World) -> Option<ChainPlan> {
+fn compose_plan(ledger: &ZOrderGroupLedger, world: &World, seat: GhostSeatId) -> Option<ChainPlan> {
     if ledger.groups().is_empty() {
         return None;
     }
-    let ghost_windows = world.get_resource::<GhostWindows>()?;
+    let ghost_windows = seat_windows(world, seat)?;
     // 未指定スコープの後方参加に使う在庫の一覧。合成側が昇順へ整えて
     // 重複も落とすので、ここでは順も重複も問わない。
     let all_scopes: Vec<u32> = ghost_windows.scopes().filter_map(window_scope).collect();
@@ -177,13 +180,13 @@ fn resolve_member(
 // ⑷ 窓が無かった宣言要素の記録（公開とは独立）
 // ---------------------------------------------------------------------------
 
-/// 直近に報せた「窓が無かった宣言要素」の控え。
+/// 直近に報せた「窓が無かった宣言要素」の控え（席の entity に付く）。
 ///
 /// **正本ではない**。グループの内容（要素・順序・出所）は 1 バイトも持たず、
 /// 「どの対を既に報せたか」だけを覚える。二重帳簿を作らないための線引きであり、
-/// この Resource を失っても復元されるのは「もう一度同じ行が出る」ことだけで、
+/// この控えを失っても復元されるのは「もう一度同じ行が出る」ことだけで、
 /// 重なりの判断には何の影響も無い。
-#[derive(Resource, Default)]
+#[derive(Component, Default)]
 pub struct ZOrderAbsentReports {
     /// 前回報せた `(グループ id, 種別の字, スコープ)` の並び（合成が返した順のまま）。
     reported: Vec<(u32, char, u32)>,
@@ -206,15 +209,16 @@ pub struct ZOrderAbsentReports {
 /// しないのは、欠けが増減した事実まで黙らせないためである。
 ///
 /// 控えは報告の有無を決めるためだけに使い、判断には一切関与しない。
-fn report_absent_elements(world: &mut World, absent: &[(u32, char, u32)]) {
-    // 報せるものが無く、控えもまだ無い＝既定状態。Resource を作らずに戻る
+fn report_absent_elements(world: &mut World, seat: GhostSeatId, absent: &[(u32, char, u32)]) {
+    // 報せるものが無く、控えもまだ無い＝既定状態。控えを作らずに戻る
     // （グループが 1 つも無い間は何も生やさない）。
-    if absent.is_empty() && world.get_resource::<ZOrderAbsentReports>().is_none() {
+    if absent.is_empty() && seat_state::<ZOrderAbsentReports>(world, seat).is_none() {
         return;
     }
 
-    world.init_resource::<ZOrderAbsentReports>();
-    let mut reports = world.resource_mut::<ZOrderAbsentReports>();
+    let Some(mut reports) = seat_state_or_default::<ZOrderAbsentReports>(world, seat) else {
+        return;
+    };
     if reports.reported == absent {
         return;
     }

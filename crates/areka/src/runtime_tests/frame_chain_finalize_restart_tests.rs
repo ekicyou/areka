@@ -14,6 +14,7 @@ use super::test_support::{
     spawn_resnap_windows,
 };
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use areka_placement::chain_finalize::{
@@ -21,7 +22,7 @@ use areka_placement::chain_finalize::{
 };
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::follow::MonitorSnapshot;
-use areka_session::app_exit::{WindowsEpoch, close_windows_for_restart};
+use areka_session::app_exit::close_windows_for_restart;
 use wintf::ecs::window::ZOrderChainPlan;
 
 /// 確定が連鎖を解き直したときの記録の本文（`finalize_chain_once_with` の info）。
@@ -31,29 +32,38 @@ fn resolved_lines(logs: &[String]) -> Vec<&String> {
     logs.iter().filter(|l| l.contains(RESOLVED)).collect()
 }
 
-/// 閉じたら窓の一式に属する資源（確定の印・見送りの回数・解き直しの待ち・重なりの鎖の受け口と
+/// 閉じたら窓の一式に属する資源（確定の印・見送りの回数・解き直しの待ち・重なりの鎖の席の鍵と
 /// 不在の報告の控え）は無く、プロセスに属する資源（作業領域の表・閉じた回数）は残る。
 #[test]
 fn close_windows_for_restart_forgets_window_set_resources() {
     let (mut world, _gw) = resnap_world();
-    finalize_chain_once_with(&settled_sizes(), &mut world);
-    world.insert_resource(ChainFinalizeStall {
+    finalize_chain_once_with(
+        &settled_sizes(),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
+    world.put_first_seat_state(ChainFinalizeStall {
         deferrals: 599,
         reported: false,
     });
-    world.insert_resource(ChainRealignPending {
+    world.put_first_seat_state(ChainRealignPending {
         before: Vec::new(),
         script_moved: Vec::new(),
     });
-    world.insert_resource(ZOrderChainPlan::default());
-    world.insert_resource(ZOrderAbsentReports::default());
+    let first_key = areka_placement::seat::GhostSeatId::FIRST.chain_key();
+    let mut chains = ZOrderChainPlan::default();
+    chains.publish(first_key, Some(wintf::ecs::window::ChainPlan::default()));
+    world.insert_resource(chains);
+    world.put_first_seat_state(ZOrderAbsentReports::default());
     let present = |world: &World| {
         (
-            world.contains_resource::<ChainFinalized>(),
-            world.contains_resource::<ChainFinalizeStall>(),
-            world.contains_resource::<ChainRealignPending>(),
-            world.contains_resource::<ZOrderChainPlan>(),
-            world.contains_resource::<ZOrderAbsentReports>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
+            world.first_seat_state::<ChainFinalizeStall>().is_some(),
+            world.first_seat_state::<ChainRealignPending>().is_some(),
+            world
+                .get_resource::<ZOrderChainPlan>()
+                .is_some_and(|plan| plan.chains.contains_key(&first_key)),
+            world.first_seat_state::<ZOrderAbsentReports>().is_some(),
         )
     };
     assert_eq!(
@@ -62,16 +72,19 @@ fn close_windows_for_restart_forgets_window_set_resources() {
         "前提: 閉じる前は 5 つとも在る（無い World では判定が空になる）"
     );
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(
         (
             present(&world),
             world.contains_resource::<MonitorSnapshot>(),
-            world.get_resource::<WindowsEpoch>().map(|e| e.0),
+            areka_placement::seat_windows::seat_windows_epoch(
+                &world,
+                areka_placement::seat::GhostSeatId::FIRST
+            ),
         ),
         ((false, false, false, false, false), true, Some(1)),
-        "((確定の印, 見送りの回数, 解き直しの待ち, 鎖の受け口, 不在の報告の控え), 作業領域の表, 閉じた回数)"
+        "((確定の印, 見送りの回数, 解き直しの待ち, 鎖の席の鍵, 不在の報告の控え), 作業領域の表, 閉じた回数)"
     );
 }
 
@@ -80,19 +93,31 @@ fn close_windows_for_restart_forgets_window_set_resources() {
 fn next_window_set_finalizes_once_like_first_boot() {
     let (mut world, gw) = resnap_world();
     let first = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&settled_sizes(), &mut world)
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
     })
     .1;
     let first_x = pos_of(&world, gw.char_window(1).unwrap()).map(|p| p.x);
 
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let gw2 = spawn_resnap_windows(&mut world);
     let char1 = gw2.char_window(1).unwrap();
     let spawned_x = pos_of(&world, char1).map(|p| p.x);
     let second = capture_lines(LineFormat::LevelTargetFields, || {
         // 2 回呼ぶ: 1 回目で確定し、2 回目は一度きりで駆動しない。
-        finalize_chain_once_with(&settled_sizes(), &mut world);
-        finalize_chain_once_with(&settled_sizes(), &mut world);
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
+        finalize_chain_once_with(
+            &settled_sizes(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
     })
     .1;
 
@@ -103,7 +128,7 @@ fn next_window_set_finalizes_once_like_first_boot() {
             spawned_x,
             resolved_lines(&second).len(),
             pos_of(&world, char1).map(|p| p.x),
-            world.contains_resource::<ChainFinalized>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
         ),
         (1, Some(1205), Some(1049), 1, Some(1205), true),
         "(初回の再解決の件数, 初回の確定後の x, 次の一式の生えた x, 次の一式の再解決の件数, 次の一式の確定後の x, 確定の印)"
@@ -136,11 +161,15 @@ fn first_warn(logs: &[String]) -> &str {
 #[test]
 fn no_window_frames_after_close_are_not_counted() {
     let (mut world, _gw) = resnap_world();
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(
+                &settled_sizes(),
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -149,9 +178,9 @@ fn no_window_frames_after_close_are_not_counted() {
         (
             count_level(&logs, "WARN"),
             world
-                .get_resource::<ChainFinalizeStall>()
+                .first_seat_state::<ChainFinalizeStall>()
                 .map(|s| (s.deferrals, s.reported)),
-            world.contains_resource::<ChainFinalized>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
         ),
         (0, None, false),
         "(窓なしで {CHAIN_FINALIZE_STALL_FRAMES} 巡回した後の WARN の件数, \
@@ -166,12 +195,16 @@ fn no_window_frames_after_close_are_not_counted() {
 #[test]
 fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let (mut world, _gw) = resnap_world();
-    let _ = close_windows_for_restart(&mut world);
+    let _ = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     // 窓なしの巡（起こし直しで窓を外した直後）。
     let no_window = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(
+                &settled_sizes(),
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -183,7 +216,11 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let unshown = PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]);
     let partner_unshown = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&unshown, &mut world);
+            finalize_chain_once_with(
+                &unshown,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -194,17 +231,29 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     let not_landed = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
     let before_threshold = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&not_landed, &mut world);
+            finalize_chain_once_with(
+                &not_landed,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
     let at_threshold = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&not_landed, &mut world)
+        finalize_chain_once_with(
+            &not_landed,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
     })
     .1;
     let after_threshold = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
-            finalize_chain_once_with(&not_landed, &mut world);
+            finalize_chain_once_with(
+                &not_landed,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut world,
+            );
         }
     })
     .1;
@@ -240,7 +289,7 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
         "WARN は areka 自身の理由（scope 0 の再アンカーが未 landing）を名指しする: {diag}"
     );
     assert!(
-        !world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "停滞の間は確定させない"
     );
 }

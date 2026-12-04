@@ -21,6 +21,7 @@
 //! 面まで待つ。目印の面の Show を止める門（[`super::show_gate`]）が、目印が `TalkEnded` より後に届く順を
 //! 毎回起こす。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::cell::{Cell, RefCell};
 
 use areka_kanade::{KanadeMsg, KanadeStopCause};
@@ -28,9 +29,9 @@ use areka_sakura::TalkId;
 use areka_shiori_client::ExitKind;
 
 use super::{
-    CloseReason, GhostWindows, LoopDriver, PresentCommand, Progress, RecordedCall,
-    ScriptedShioriBackend, ShowGateKey, SpineHarness, TalkLifecycleSignal, shell_target, show_gate,
-    wait_until, wait_until_paced,
+    CloseReason, LoopDriver, PresentCommand, Progress, RecordedCall, ScriptedShioriBackend,
+    ShowGateKey, SpineHarness, TalkLifecycleSignal, shell_target, show_gate, wait_until,
+    wait_until_paced,
 };
 use areka_placement::test_support::emily_shaped_scopes;
 use areka_session::app_exit::{ExitOrigin, FirstExit, fault_of};
@@ -208,7 +209,7 @@ fn spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits() {
         vec![0, 1],
         "えみりの形の固定入力から配置の設定が返す scope は 0・1 だけ"
     );
-    let window_scopes: Vec<usize> = harness.world.resource::<GhostWindows>().scopes().collect();
+    let window_scopes: Vec<usize> = harness.world.first_seat_windows().scopes().collect();
     assert_eq!(
         window_scopes, fixture_scopes,
         "足場の窓（emo2 の 2 scope）の scope がえみりの形の配置と同じ"

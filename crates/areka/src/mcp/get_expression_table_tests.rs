@@ -11,6 +11,7 @@ use areka_mcp::tools::{ToolCall, ToolRequest};
 use super::super::dump_surface::caught;
 use super::*;
 use crate::mcp::kanade_fake_test_support::{self, body_and_error, ghost, try_outcome};
+use areka_session::ghost_seats_test_support::{session_for_test, session_for_test_mut};
 
 #[test]
 fn an_empty_world_answers_the_15_defaults_with_one_warning() {
@@ -696,10 +697,7 @@ use areka_runtime::spine::Progress;
 
 /// 置き場のゴーストの今のシェルのフォルダ（実行系が無ければ `None`）。
 fn current_shell_dir(world: &World) -> Option<PathBuf> {
-    world
-        .get_non_send::<GhostSlot>()?
-        .0
-        .as_ref()?
+    session_for_test(&world)?
         .runtime()
         .map(|runtime| runtime.mount().shell.dir.clone())
 }
@@ -707,10 +705,7 @@ fn current_shell_dir(world: &World) -> Option<PathBuf> {
 /// kanade へ先に送られた依頼の処理が済むまで待つ（受信は順に 1 件ずつ・空のリソース照会は SHIORI を
 /// 呼ばずにその場で答える）。これで「呼出の記録が増えない」が kanade の遅れで素通りしない。
 fn settle_kanade(world: &World) {
-    let kanade = world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let kanade = session_for_test(&world)
         .and_then(|session| session.kanade())
         .expect("起動したゴーストには kanade の送り口がある")
         .clone();
@@ -789,10 +784,7 @@ fn real_unit_answers_from_the_current_shell_each_call_without_side_effects() {
         "charset,UTF-8\r\ngroup,別\r\n{\r\n\tscope,1\r\n\t200,横顔\r\n}\r\n",
     )
     .expect("別のシェルへ surfacetable.txt を書く");
-    let switched = rig
-        .world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().map(|s| s.set_shell_dir(other.clone())));
+    let switched = session_for_test_mut(&mut rig.world).map(|s| s.set_shell_dir(other.clone()));
     let third = ask();
     rig.world.run_schedule(wintf::ecs::Input);
     let after_switch = third

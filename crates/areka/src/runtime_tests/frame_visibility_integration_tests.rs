@@ -15,7 +15,9 @@
 // 反復回数のみによる有界化は 1 つも用いない。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_emo_text::state::TextLayerConfig;
@@ -56,8 +58,8 @@ fn gpu_frame_world() -> (
     let (mut world, gw) = dpi_world();
     areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
-    world.insert_non_send(BalloonWiring::new(mpsc::channel().0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonWiring::new(mpsc::channel().0));
+    world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)
 }
 
@@ -87,10 +89,10 @@ fn boot_wiring(
 /// 相を個別に呼ばないのが要点である——相順の性質を見たい檻が相を自分で並べたら、檻は自分の
 /// 並べ方を検査するだけになる。
 fn advance_frame(world: &mut World, wiring: RuntimeWiring) -> RuntimeWiring {
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
     frame_system(world);
     world
-        .remove_non_send::<RuntimeWiring>()
+        .take_first_seat_map::<RuntimeWiring>()
         .expect("frame_system は取り出した結線資源を必ず戻す")
 }
 
@@ -453,12 +455,13 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
 /// 置き場に kanade の送出端だけを持つゴーストを据え、その受信端を返す（切替は据え直しで表す）。
 fn seat_ghost(world: &mut World) -> mpsc::Receiver<areka_kanade::KanadeMsg> {
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(areka_session::ghost_session::GhostSlot(Some(
+    seat_for_test(
+        world,
         areka_session::ghost_session::GhostSession::for_test(
             Some(tx),
             std::path::PathBuf::from("ghost/test"),
         ),
-    )));
+    );
     rx
 }
 
@@ -553,7 +556,10 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
     );
     drop(old_wiring);
 
-    let _ = areka_session::app_exit::close_windows_for_restart(&mut world);
+    let _ = areka_session::app_exit::close_windows_for_restart(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let gw = spawn_resnap_windows(&mut world);
     dress_dpi_windows(&mut world, &gw);
     let old_balloon = old_gw.balloon_window(0).expect("balloon 窓がある");

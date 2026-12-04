@@ -8,6 +8,7 @@
 //! 背景のスレッドは起こさない（積まないので取り出しは渡す依頼を持たない）。印は試験の World に
 //! 資源を直に足す（`readonly::engage` は呼ばない）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -17,7 +18,7 @@ use tracing::Level;
 use super::*;
 use crate::install::procedure::procedure_test_support::order_of;
 use crate::session_tests::{events_named, warns};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::readonly::ReadOnlyRun;
 
 /// どの出どころの依頼も断られ、積まれず、窓口は忙しくなく、記録は依頼ごとに info が 1 件で
@@ -27,15 +28,16 @@ fn readonly_refuses_every_origin_before_queueing() {
     let mut world = super::desk::desk_world();
     world.insert_resource(ReadOnlyRun);
     let (kanade_tx, kanade) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(kanade_tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")),
+    );
 
     let ((drop_verdict, menu_verdict), events) = capture(|| {
         let drop_verdict = submit(
             &mut world,
             InstallOrder {
+                seat: None,
                 archives: vec![PathBuf::from("C:/drop.nar")],
                 origin: InstallOrigin::WindowDrop,
             },

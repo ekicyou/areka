@@ -8,6 +8,7 @@ use wintf::ecs::pointer::Phase;
 use wintf::ecs::{Point, WindowPos};
 
 use super::super::persist::saved_form_anchor;
+use super::super::spawn::GhostWindowMarker;
 use super::sticky_follow::{
     CharDragSession, drag_anchor, drag_wintf_moves, finish_char_drag, follow_partners_on_drag,
 };
@@ -240,8 +241,10 @@ pub fn on_char_drag_end(
                     warn!(?entity, "CharWindowMarker が無いため位置を保存しなかった");
                 }
             }
-            if !entries.is_empty() {
-                persist_entries(world, entries);
+            match world.get::<GhostWindowMarker>(entity).map(|m| m.seat) {
+                Some(seat) if !entries.is_empty() => persist_entries(world, seat, entries),
+                Some(_) => {}
+                None => warn!(?entity, "GhostWindowMarker が無いため位置を保存しなかった"),
             }
             false
         }

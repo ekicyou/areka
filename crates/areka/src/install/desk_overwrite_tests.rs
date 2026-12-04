@@ -15,6 +15,8 @@
 //! 実時間の待ちに依らない: 台詞の時計は合成の Tick で進め（再生中の台詞の終わりを kanade の保留が
 //! 待つ）、依頼の終わりは窓口が背景のスレッドから終わりの知らせを受けたことで揃える。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
@@ -39,7 +41,6 @@ use crate::update::update_test_support::refs_of;
 use areka_placement::persist::PersistWiring;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
-use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::DEFAULT_GHOST_FOLDER;
 use areka_session::ghost_switch::{
     GhostSpec, LastInstalledGhost, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict,
@@ -92,11 +93,9 @@ fn overwriting_the_running_ghost_takes_it_down_installs_and_boots_it_again() {
     assert!(!rig.exit_requested(), "終了しない: {events:?}");
 
     let boots = boots_of(&rig, "A");
-    let current = rig
-        .world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone());
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .and_then(|ctx| ctx.ghost.folder.clone());
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let last = rig
         .world
         .get_resource::<LastInstalledGhost>()
@@ -199,7 +198,12 @@ fn running(folder: &'static str, others: &[&'static str]) -> SwitchRig {
     // 起動の直後の記憶（`LastShell`・`LastBalloon`＝ゴーストのフォルダの下の `profile/areka`）は投函だけで
     // 待たない。負荷で書き手が遅れると、定常の後に始めた展開（宛先のフォルダの名前替え）と書き込みが
     // 重なって確定が拒まれる。書き手のフェンスで書き込みを済ませてから渡す。
-    let publisher = rig.world.non_send::<PersistWiring>().publisher.clone();
+    let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world)
+        .expect("1 つの席が据わっている");
+    let publisher = areka_placement::seat::in_seat_map::<PersistWiring>(&rig.world, seat)
+        .expect("席の記憶の送り口がある")
+        .publisher
+        .clone();
     run_bounded_watching(
         "起動の直後の記憶の書き込み",
         Progress::Unknown,
@@ -276,15 +280,14 @@ fn after_boot(calls: &[String]) -> &[String] {
 /// 今の切替の予約の切替先のフォルダ名。
 fn reserved_for(rig: &SwitchRig) -> Option<String> {
     rig.world
-        .get_non_send::<SwitchInFlight>()
+        .first_seat_map::<SwitchInFlight>()
         .map(|f| f.target.folder.clone())
 }
 
 /// 今のゴーストのフォルダ名。
 fn current_of(rig: &SwitchRig) -> Option<String> {
-    rig.world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone())
+    areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .and_then(|ctx| ctx.ghost.folder.clone())
 }
 
 /// 別の切替の最中に預かった書庫は「預かった」のまま置き（切替を重ねない）、その予約が下りた tick に
@@ -299,7 +302,7 @@ fn a_busy_overwrite_retries_on_the_tick_the_reservation_clears_and_runs_through(
     let mut switching = reservation(SwitchStage::SendOff);
     switching.target.dir = rig.root.ghost_dir("B");
     switching.prev.dir = rig.root.ghost_dir("A");
-    rig.world.insert_non_send(switching);
+    rig.world.put_first_seat_map(switching);
     let mut got = None;
 
     let (flow, events) = capture(|| {
@@ -308,11 +311,12 @@ fn a_busy_overwrite_retries_on_the_tick_the_reservation_clears_and_runs_through(
             rig.pump_input_until(|rig| rig.world.non_send::<InstallDesk>().overwrite.is_some());
         rig.world.run_schedule(Input);
         let waited = (reserved_for(&rig), taken && answer.try_recv().is_err());
-        rig.world.remove_non_send::<SwitchInFlight>();
+        rig.world.take_first_seat_map::<SwitchInFlight>();
         let asked = rig.pump_input_until(|rig| reserved_for(rig).is_some());
         let ours = reserved_for(&rig);
         let midway = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: true,
@@ -386,6 +390,7 @@ fn a_switch_to_another_ghost_does_not_install_and_returns_the_archive() {
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -601,7 +606,7 @@ fn an_overwritten_default_ghost_that_cannot_boot_is_fatal() {
         )
     });
     let first = rig.world.get_resource::<FirstExit>().map(|f| f.0.clone());
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     assert!(rig.shutdown());
 
     assert!(finished && rig.exit_requested(), "終了する: {events:?}");

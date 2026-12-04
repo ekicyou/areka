@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 
 use areka_emo_present::{AppliedScale, ScaleChange};
 use areka_kanade::{KanadeMsg, ShioriMethod};
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
@@ -26,7 +27,7 @@ pub struct ScaleEventSeam(pub Sender<KanadeMsg>);
 ///
 /// 表を全部書いてから、イベントを計画の順に汎用の入口（`RaiseEvent`・GET）で送る。応答の台本の
 /// `\![get,property]` が変わった後の値を読むためである。送れないときも表は書いたまま。
-pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) {
+pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &World) {
     let changes = wiring.presenter.take_scale_changes();
     if changes.is_empty() {
         return;
@@ -36,6 +37,8 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) 
         wiring.scope_scale.set(scope, window, value);
         debug!(
             event = "scope_scale_table_updated",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             window = ?window,
             scaling = %scaling_text(value.ratio),
@@ -48,7 +51,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) 
     }
     let kanade = match world.get_resource::<ScaleEventSeam>() {
         Some(seam) => Some(seam.0.clone()),
-        None => (SessionHooks::of(world).kanade)(world).cloned(),
+        None => (SessionHooks::of(world).kanade)(world, seat).cloned(),
     };
     for event in plan.events {
         let (id, scope) = (event.id, event.scope);
@@ -62,6 +65,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) 
         if kanade.as_ref().is_some_and(|tx| tx.send(msg).is_ok()) {
             info!(
                 event = "scale_event_raised",
+                seat = %seat,
                 id,
                 scope,
                 before = %before,
@@ -71,6 +75,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, world: &World) 
         } else {
             warn!(
                 event = "scale_event_not_sent",
+                seat = %seat,
                 id, scope, "kanade が居ないので倍率の変わりのイベントを送れない（表は書いた）"
             );
         }

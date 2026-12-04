@@ -4,6 +4,7 @@
 //! 最初の面の前に当てると仮の大きさで解き、再スナップが下端の中央を保って縮めるので先頭の窓が
 //! 作業領域の右端から離れ、起動の確定がもう一度並べ直す。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Sender};
 
@@ -62,21 +63,31 @@ fn boot_with_early_reset() -> Run {
     harness.set_monitor_table_for_dpi(96);
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     let (tx, wiring) = wiring();
     harness.advance_frame();
     tx.send(PositionCue::ResetWindowPos)
         .expect("送出は成功する");
 
     let round1_logs = capture_logs(|| {
-        run_move_drain_with(&wiring, &SettledSource::new(), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &SettledSource::new(),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
     });
 
     harness.advance_frame();
     let real = PerTargetSizes::new([(0, Some(REAL[0])), (1, Some(REAL[1]))]);
     let shown = SettledSource::new().shown(0, REAL[0]).shown(1, REAL[1]);
     harness.run_resnap(&real);
-    run_move_drain_with(&wiring, &shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     let before_finalize = [0, 1].map(|s| pos_of(&harness.world, harness.char_window(s)));
     let finalize_logs = capture_logs(|| harness.run_chain_finalize(&real));
 
@@ -152,7 +163,7 @@ fn settled_rig() -> (FrameHarness, Sender<PositionCue>, RuntimeWiring) {
     harness.set_monitor_table_for_dpi(96);
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     let (tx, wiring) = wiring();
     harness.advance_frame();
     (harness, tx, wiring)
@@ -190,7 +201,14 @@ fn events<'a>(logs: &'a [String], event: &str) -> Vec<&'a String> {
 }
 
 fn drain(harness: &mut FrameHarness, wiring: &RuntimeWiring, shown: &SettledSource) -> Vec<String> {
-    capture_logs(|| run_move_drain_with(wiring, shown, &mut harness.world))
+    capture_logs(|| {
+        run_move_drain_with(
+            wiring,
+            shown,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        )
+    })
 }
 
 /// 表示の決まっていない窓への預かった移動は、後の並べ直しで捨てられ、並べ直しは預かられる。相方が
@@ -461,7 +479,11 @@ fn talk_round(
     wiring: &mut RuntimeWiring,
     shown: &SettledSource,
 ) -> Vec<String> {
-    run_balloon_visibility_phase(wiring, &mut harness.world);
+    run_balloon_visibility_phase(
+        wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     drain(harness, wiring, shown)
 }
 

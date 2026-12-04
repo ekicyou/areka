@@ -12,6 +12,7 @@
 // 結線 `wire_user_break` と登録 `register_user_break_drain`: 旗の取り出しがポインタの配送より前に登録されていて、押下と同じ巡に届いた
 // 合図がその押下の判定に効く。入力の段は wintf が組んだ本物を使い、押下は本物の配送を通す。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -221,7 +222,7 @@ impl Lines {
         let (kanade_tx, kanade_rx) = mpsc::channel();
         let now_ms = Arc::new(AtomicI64::new(4_321));
         let mut world = World::new();
-        world.insert_non_send(UserBreakWiring::new(
+        world.put_first_seat_map(UserBreakWiring::new(
             flag_rx,
             lifecycle_tx,
             kanade_tx,
@@ -240,6 +241,7 @@ impl Lines {
     fn press(&mut self, scope: usize, double_click: DoubleClick, selected_now: bool) -> bool {
         press_with_visibility(
             &mut self.world,
+            GhostSeatId::FIRST,
             scope,
             double_click,
             selected_now,
@@ -255,7 +257,7 @@ impl Lines {
 
     fn flag(&self) -> bool {
         self.world
-            .get_non_send::<UserBreakWiring>()
+            .first_seat_map::<UserBreakWiring>()
             .expect("結線済み")
             .no_user_break
     }
@@ -368,15 +370,23 @@ fn dropped_kanade_receiver_is_recorded_and_lifecycle_still_receives() {
 #[test]
 fn unwired_press_is_recorded_and_does_nothing() {
     let mut world = World::new();
-    let (accepted, events) =
-        capture(|| press_with_visibility(&mut world, 0, DoubleClick::Left, false, Some(true)));
+    let (accepted, events) = capture(|| {
+        press_with_visibility(
+            &mut world,
+            GhostSeatId::FIRST,
+            0,
+            DoubleClick::Left,
+            false,
+            Some(true),
+        )
+    });
 
     assert!(!accepted);
     let no_wiring = events_named(&events, "balloon_break_no_wiring");
     assert_eq!(no_wiring.len(), 1, "結線前の旨が 1 行: {events:?}");
     assert_eq!(no_wiring[0].level, Level::TRACE);
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_none(),
+        world.first_seat_map::<UserBreakWiring>().is_none(),
         "持ち物を勝手に作らない"
     );
 }
@@ -475,9 +485,16 @@ fn on_left_press_asks_the_presenter_and_ignores_when_no_balloon_is_shown() {
     let mut lines = Lines::wired();
     lines
         .world
-        .insert_non_send(runtime_wiring_showing_talk(TalkId(7)));
-    let (accepted, events) =
-        capture(|| on_left_press(&mut lines.world, 0, DoubleClick::Left, false));
+        .put_first_seat_map(runtime_wiring_showing_talk(TalkId(7)));
+    let (accepted, events) = capture(|| {
+        on_left_press(
+            &mut lines.world,
+            GhostSeatId::FIRST,
+            0,
+            DoubleClick::Left,
+            false,
+        )
+    });
 
     assert!(!accepted);
     assert!(lines.lifecycle().is_empty() && lines.kanade().is_empty());
@@ -523,7 +540,7 @@ fn drain_records_flag_changes_and_leave_outside() {
 fn drain_without_wiring_does_nothing() {
     let mut world = World::new();
     drain_no_user_break_signals(&mut world);
-    assert!(world.get_non_send::<UserBreakWiring>().is_none());
+    assert!(world.first_seat_map::<UserBreakWiring>().is_none());
 }
 
 // ---------------------------------------------------------------- 旗の変化の届け
@@ -599,7 +616,7 @@ fn dropped_kanade_receiver_records_one_error_and_keeps_the_last_sent_value() {
     assert_eq!(failed[0].field("value"), Some("true"));
     let wiring = lines
         .world
-        .get_non_send::<UserBreakWiring>()
+        .first_seat_map::<UserBreakWiring>()
         .expect("結線済み");
     assert!(wiring.no_user_break, "旗そのものは上がっている");
     assert!(
@@ -621,7 +638,14 @@ fn press_on_visible_balloon(
     let Phase::Bubble(state) = ev else {
         return false;
     };
-    press_with_visibility(world, 0, state.double_click, false, Some(true))
+    press_with_visibility(
+        world,
+        GhostSeatId::FIRST,
+        0,
+        state.double_click,
+        false,
+        Some(true),
+    )
 }
 
 /// 左ダブルクリックの押下 1 回ぶんの入力（ポインタの配送が 1 巡で消費する）。
@@ -671,6 +695,7 @@ fn signal_arriving_in_the_same_round_is_drained_before_the_press_is_judged() {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     wire_user_break(world, flag_rx, lifecycle_tx, kanade_tx, zero_clock());
+    crate::seat_route::bind_pending_input(world, areka_placement::seat::GhostSeatId::FIRST);
     register_user_break_drain(world);
     let window = world.spawn(OnPointerPressed(press_on_visible_balloon)).id();
     assert!(
@@ -734,7 +759,7 @@ fn register_user_break_drain_alone_adds_one_system_to_the_input_schedule() {
 
     assert_eq!(input_systems_len(&world), 1, "取り出しの 1 本だけが載る");
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_none(),
+        world.first_seat_map::<UserBreakWiring>().is_none(),
         "登録は持ち物を置かない"
     );
 }
@@ -749,10 +774,11 @@ fn wire_user_break_inserts_the_wiring_without_registering() {
     let (kanade_tx, _kanade_rx) = mpsc::channel();
 
     wire_user_break(&mut world, flag_rx, lifecycle_tx, kanade_tx, zero_clock());
+    crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(input_systems_len(&world), 0, "結線は系を登録しない");
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_some(),
+        world.first_seat_map::<UserBreakWiring>().is_some(),
         "結線は持ち物を置く"
     );
 }
@@ -788,14 +814,20 @@ fn flag_source_connected_is_false_after_the_sender_drops_even_with_an_unread_val
 impl Lines {
     fn talking(&self) -> bool {
         self.world
-            .get_non_send::<UserBreakWiring>()
+            .first_seat_map::<UserBreakWiring>()
             .expect("結線済み")
             .talking()
     }
 
     /// 箱の上の押下 1 回（シェルの窓のハンドラの代役）。
     fn press_box(&mut self, scope: usize, double_click: DoubleClick) -> BoxPressVerdict {
-        on_box_press(&mut self.world, scope, double_click, false)
+        on_box_press(
+            &mut self.world,
+            GhostSeatId::FIRST,
+            scope,
+            double_click,
+            false,
+        )
     }
 }
 
@@ -888,13 +920,13 @@ fn both_break_entries_carry_the_shown_talk_id() {
     let mut balloon = Lines::wired();
     balloon
         .world
-        .insert_non_send(runtime_wiring_showing_talk(TalkId(7)));
+        .put_first_seat_map(runtime_wiring_showing_talk(TalkId(7)));
     assert!(balloon.press(1, DoubleClick::Left, false));
 
     let mut shell_box = Lines::wired();
     shell_box
         .world
-        .insert_non_send(runtime_wiring_showing_talk(TalkId(7)));
+        .put_first_seat_map(runtime_wiring_showing_talk(TalkId(7)));
     shell_box.signal(NoUserBreakSignal::TalkStarted);
     shell_box.kanade(); // 旗の知らせがあれば捨てる
     assert_eq!(

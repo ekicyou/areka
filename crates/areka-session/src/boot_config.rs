@@ -165,8 +165,8 @@ pub type BootResolved = (
     crate::roots::ResolvedRoots,
 );
 
-/// 起動の文脈（プロセスに 1 つ）: 根の並びとその出どころ・記憶の置き場・helper のパス・argv で始まったプロセスか・今のゴースト。
-/// 目録とバルーンの解決に要る根を切替の経路へ渡す（切替が成功したら `current` を更新する）。
+/// 起動の文脈（プロセスに 1 つ）: 根の並びとその出どころ・記憶の置き場・helper のパス・argv で始まったプロセスか・起動の決め。
+/// 目録とバルーンの解決に要る根を切替の経路へ渡す。`startup` は最初の席の決めで、切替では変わらない（今の決めは席の `GhostSeatCurrent`）。
 /// 据え付けは `fn main`（系の登録の直後）。
 #[derive(bevy_ecs::prelude::Resource)]
 pub struct BootContext {
@@ -176,13 +176,14 @@ pub struct BootContext {
     pub app_profile_dir: std::path::PathBuf,
     pub helper_dir: std::path::PathBuf,
     /// argv でゴーストを指定して始まったプロセスか。`fn main` が据え付けで 1 度だけ詰め、
-    /// 以後変えない（切替の後の `current.ghost.route` では判断しない）。真なら起動中の印を読まず
+    /// 以後変えない（切替の後の席の決めの `ghost.route` では判断しない）。真なら起動中の印を読まず
     /// 書かず消さない。
     pub argv_session: bool,
-    pub current: CurrentGhost,
+    pub startup: CurrentGhost,
 }
 
 /// 今のゴースト（構成入力・ゴーストの決定・バルーンの決定）。
+#[derive(Clone)]
 pub struct CurrentGhost {
     pub cfg: ConfigInputs,
     pub ghost: crate::boot_resolve::GhostDecision,
@@ -474,7 +475,7 @@ pub fn resolve_balloon_for_ghost(
 
 /// 鎖で決まらなかったときの最後の段の入力。
 pub(crate) enum LastResort<'a> {
-    /// 切り替え: 切り替えの直前まで使っていたバルーン（`BootContext.current.balloon`）。
+    /// 切り替え: 切り替えの直前まで使っていたバルーン（席の決めの `balloon`）。
     Kept(&'a crate::boot_resolve::BalloonDecision),
     /// 起動: 起動するゴースト（既定のゴースト自身かを見るため）。
     DefaultGhost {

@@ -19,6 +19,7 @@
 //! 同じ駆動口**でドラッグを行わない側が実際に動くことを同じテスト本体の中で続けて主張する。
 
 use areka_placement::chain_finalize::ChainFinalized;
+use areka_placement::seat_windows::SeatStateForTest as _;
 
 use super::shared_test_support::{
     HIGH_DPI, LOW_DPI, change_scale, char_x, default_x, drag_char_window_by, sizes,
@@ -70,7 +71,7 @@ fn settle(harness: &mut FrameHarness, source: &mut FakeReports) {
     let _priming = harness.drain_writes();
     harness.reset_write_witness();
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_none(),
+        harness.world.first_seat_state::<ChainFinalized>().is_none(),
         "前提が崩れている: 整地の時点で連鎖が確定済みになっている"
     );
 }
@@ -111,7 +112,7 @@ fn a_scale_change_leaves_the_scope_eligible_for_the_chain() {
     // 判定器を通す: 追随していれば scope1 は対象に残り、連鎖が隣接位置へ収める。
     harness.run_chain_finalize(&doubled_sizes());
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "連鎖の確定が駆動していない（窓寸と実表示寸が揃っていない可能性）"
     );
     assert_eq!(

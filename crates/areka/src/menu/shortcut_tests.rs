@@ -4,6 +4,8 @@
 //! wintf の `keyboard_tests.rs` が固定済み）。「シェル位置初期化」はゴーストへの往復の送りと答えの
 //! 受け手の有無で、「バルーン位置初期化」は `reset_balloon_positions` の記録のきっかけで見る。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -19,8 +21,8 @@ use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::{DescriptSource, GhostTitles};
-use areka_placement::spawn::{GhostWindowMarker, GhostWindows, spawn_ghost_windows};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker, GhostWindows};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
 const F10: u16 = 0x79;
@@ -56,7 +58,7 @@ fn placement() -> ScopePlacement {
 }
 
 fn spawn_one_scope(world: &mut World) -> GhostWindows {
-    spawn_ghost_windows(
+    areka_placement::test_support::spawn_first_seat_windows(
         world,
         &[placement()],
         &GhostTitles::from_scope_titles([(0, "s".to_string())]),
@@ -82,10 +84,10 @@ fn basis() -> DefaultPlacementBasis {
 fn world_with_ghost() -> (World, mpsc::Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     (world, rx)
 }
 
@@ -155,7 +157,7 @@ fn only_ctrl_shift_f12_and_f10_without_alt_or_repeat_are_picked() {
 #[test]
 fn other_keys_are_not_consumed() {
     let (mut world, rx) = world_with_ghost();
-    world.insert_resource(basis());
+    world.put_first_seat_state(basis());
     spawn_one_scope(&mut world);
     let e = world.spawn_empty().id();
     let (consumed, events) =
@@ -169,8 +171,7 @@ fn other_keys_are_not_consumed() {
 #[test]
 fn ctrl_shift_f12_raises_the_reset_round_trip() {
     let (mut world, rx) = world_with_ghost();
-    spawn_one_scope(&mut world);
-    let e = world.spawn_empty().id();
+    let e = spawn_one_scope(&mut world).char_window(0).unwrap();
     assert!(on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
     match rx.try_recv() {
         Ok(KanadeMsg::RaiseEvent { id, reply, .. }) => {
@@ -186,9 +187,8 @@ fn ctrl_shift_f12_raises_the_reset_round_trip() {
 #[test]
 fn ctrl_shift_f10_resets_balloons_with_shortcut_trigger() {
     let (mut world, rx) = world_with_ghost();
-    world.insert_resource(basis());
-    spawn_one_scope(&mut world);
-    let e = world.spawn_empty().id();
+    world.put_first_seat_state(basis());
+    let e = spawn_one_scope(&mut world).balloon_window(0).unwrap();
     let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F10)));
     assert!(consumed);
     let triggers = balloon_reset_triggers(&events);
@@ -210,7 +210,14 @@ fn not_selectable_only_logs_and_consumes() {
     ] {
         // 窓の組が無い ⇒ どちらも選べない。
         let (mut world, rx) = world_with_ghost();
-        let e = world.spawn_empty().id();
+        let e = world
+            .spawn((
+                CharWindowMarker { scope: 0 },
+                GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ))
+            .id();
         let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(vk)));
         assert!(consumed, "{name}");
         let ignored = named(&events, "position_shortcut_ignored");
@@ -225,14 +232,27 @@ fn not_selectable_only_logs_and_consumes() {
 
     // 答え待ちの間の F12 も選べない（メニューの灰色と同じ式）。
     let (mut world, rx) = world_with_ghost();
-    spawn_one_scope(&mut world);
-    let e = world.spawn_empty().id();
+    let e = spawn_one_scope(&mut world).char_window(0).unwrap();
     assert!(on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
     assert!(rx.try_recv().is_ok());
     let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
     assert!(consumed);
     assert_eq!(named(&events, "position_shortcut_ignored").len(), 1);
     assert!(rx.try_recv().is_err(), "2 度目は送らない");
+}
+
+/// 席を引けない窓の近道は何もせず `position_shortcut_ignored`（`no_seat`）を記録し、押下は消費する。
+#[test]
+fn a_window_without_a_seat_only_logs_and_consumes() {
+    let (mut world, rx) = world_with_ghost();
+    spawn_one_scope(&mut world);
+    let e = world.spawn_empty().id();
+    let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
+    assert!(consumed);
+    let ignored = named(&events, "position_shortcut_ignored");
+    assert_eq!(ignored.len(), 1, "{events:?}");
+    assert_eq!(ignored[0].field_str("reason"), Some("no_seat"));
+    assert!(rx.try_recv().is_err(), "ゴーストへ何も送らない");
 }
 
 /// すべてのゴーストの窓（キャラクターの窓とバルーンの窓）に受け手が付き、印なしの窓には付かない。
@@ -242,7 +262,7 @@ fn receivers_go_on_every_ghost_window_only() {
     let mut world = World::new();
     let windows = spawn_one_scope(&mut world);
     let plain = world.spawn(wintf::ecs::Window::default()).id();
-    attach_shortcut_receivers(&mut world);
+    attach_shortcut_receivers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let has = |world: &World, e: Entity| {
         world
             .get::<OnKeyDown>(e)

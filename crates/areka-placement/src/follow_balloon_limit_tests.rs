@@ -1,3 +1,4 @@
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
 use wintf::ecs::{Point, SizeI, WindowPos, WindowStyle};
@@ -12,7 +13,7 @@ use super::{
     move_window_to, resize_window_keep_position,
 };
 use crate::resolver::{PointPx, SizePx};
-use crate::spawn::{BalloonLimit, GhostWindows};
+use crate::spawn::BalloonLimit;
 use log_capture_kit::{ExpectField, capture, expect_one};
 
 // -------------------------------------------------------------------------
@@ -491,7 +492,7 @@ fn unresolvable_reference_warns_and_lets_the_write_through() {
             });
         }),
         ("GhostWindows 不在", |world, _c, _b| {
-            let _ = world.remove_resource::<GhostWindows>();
+            let _ = world.remove_first_seat_windows();
         }),
         (
             "キャラ窓の矩形が未確定",

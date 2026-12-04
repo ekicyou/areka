@@ -4,6 +4,7 @@
 //! [`note_script_moved`] の呼び出しだけで、同じ窓は 1 つだけ入る。武装の前・解決の後・
 //! 武装していないあいだは積まれない。
 
+use crate::seat_windows::SeatStateForTest as _;
 use bevy_ecs::prelude::*;
 
 use super::{ChainRealignPending, arm_chain_realign, note_script_moved, realign_chain_once_with};
@@ -12,28 +13,33 @@ use crate::chain_finalize::{ChainFinalized, ScriptPlaced};
 /// 起動の確定が済んだ素の World（武装できる状態）と窓 2 つ。
 fn rig() -> (World, Entity, Entity) {
     let mut world = World::new();
-    world.insert_resource(ChainFinalized);
-    let a = world.spawn_empty().id();
-    let b = world.spawn_empty().id();
+    world.put_first_seat_state(ChainFinalized);
+    let marker = || crate::spawn::GhostWindowMarker {
+        seat: crate::seat::GhostSeatId::FIRST,
+    };
+    let a = world.spawn(marker()).id();
+    let b = world.spawn(marker()).id();
     (world, a, b)
 }
 
 fn recorded(world: &World) -> Option<Vec<Entity>> {
     world
-        .get_resource::<ChainRealignPending>()
+        .first_seat_state::<ChainRealignPending>()
         .map(|p| p.script_moved.clone())
 }
 
 /// 解決する（判定の入力は空・待ちも無いので最初の呼び出しで武装が解ける）。
 fn resolve(world: &mut World) {
-    realign_chain_once_with(world, |_| Ok((Vec::new(), Vec::new())));
-    assert!(world.get_resource::<ChainRealignPending>().is_none());
+    realign_chain_once_with(world, crate::seat::GhostSeatId::FIRST, |_| {
+        Ok((Vec::new(), Vec::new()))
+    });
+    assert!(world.first_seat_state::<ChainRealignPending>().is_none());
 }
 
 #[test]
 fn insertions_and_calls_while_armed_are_recorded_once_per_window() {
     let (mut world, a, b) = rig();
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
 
     world.entity_mut(a).insert(ScriptPlaced);
     // 同じ窓へ付け直しても（`\![move]` は動かすたびに差し込む）記録は 1 つのまま増えない。
@@ -49,7 +55,7 @@ fn insertions_and_calls_while_armed_are_recorded_once_per_window() {
 fn reinsertion_after_arming_on_a_window_marked_before_is_recorded() {
     let (mut world, a, _) = rig();
     world.entity_mut(a).insert(ScriptPlaced);
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
 
     world.entity_mut(a).insert(ScriptPlaced);
 
@@ -62,7 +68,7 @@ fn insertion_before_arming_is_not_recorded() {
     world.entity_mut(a).insert(ScriptPlaced);
     note_script_moved(&mut world, b);
 
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
 
     assert_eq!(
         recorded(&world),
@@ -74,7 +80,7 @@ fn insertion_before_arming_is_not_recorded() {
 #[test]
 fn nothing_is_recorded_after_resolution() {
     let (mut world, a, b) = rig();
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
     world.entity_mut(a).insert(ScriptPlaced);
     resolve(&mut world);
 
@@ -84,7 +90,7 @@ fn nothing_is_recorded_after_resolution() {
     assert_eq!(recorded(&world), None, "解決の後に記録の器を作り直さない");
 
     // 次の武装は空の記録から始まる（前の遷移の分も解決の後の分も持ち越さない）。
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
     assert_eq!(recorded(&world), Some(Vec::new()));
 }
 
@@ -92,7 +98,7 @@ fn nothing_is_recorded_after_resolution() {
 fn nothing_is_recorded_while_unarmed() {
     // 起動の確定が済んでいない World（武装そのものが起きない）でも差し込みと受け口は静かに抜ける。
     let mut world = World::new();
-    arm_chain_realign(&mut world, Vec::new());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, Vec::new());
     assert_eq!(recorded(&world), None, "起動の確定の前は武装しない");
     let a = world.spawn(ScriptPlaced).id();
     world.entity_mut(a).insert(ScriptPlaced);
@@ -116,7 +122,7 @@ fn realign_keeps_the_balloon_at_the_push_position_after_repacking() {
     use crate::resolver::{PointPx, RectPx, SizePx};
     use crate::shared_test_support::placement_sized;
     use crate::source::GhostTitles;
-    use crate::spawn::spawn_ghost_windows;
+
     use crate::test_support::give_fake_handles;
 
     let (mut world, _, _) = rig();
@@ -143,7 +149,7 @@ fn realign_keeps_the_balloon_at_the_push_position_after_repacking() {
             )
         })
         .collect();
-    let gw = spawn_ghost_windows(
+    let gw = crate::test_support::spawn_first_seat_windows(
         &mut world,
         &placements,
         &GhostTitles::from_scope_titles(now.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
@@ -167,10 +173,10 @@ fn realign_keeps_the_balloon_at_the_push_position_after_repacking() {
             )
         })
         .to_vec();
-    arm_chain_realign(&mut world, before);
-    assert!(world.get_resource::<ChainRealignPending>().is_some());
+    arm_chain_realign(&mut world, crate::seat::GhostSeatId::FIRST, before);
+    assert!(world.first_seat_state::<ChainRealignPending>().is_some());
 
-    realign_chain_once_with(&mut world, |_| {
+    realign_chain_once_with(&mut world, crate::seat::GhostSeatId::FIRST, |_| {
         Ok(now
             .iter()
             .zip(&chars)

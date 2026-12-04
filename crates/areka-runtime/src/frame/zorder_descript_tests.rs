@@ -300,7 +300,12 @@ fn the_seated_base_projects_on_the_first_pass_without_any_tag() {
 
     let mut world = world_with_scopes(&[0, 1]);
     let (_tx, rx) = channel::<ZOrderDirective>();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     let expected = vec![
         window_of(&world, 1, GroupWindowKind::Balloon),
@@ -312,8 +317,9 @@ fn the_seated_base_projects_on_the_first_pass_without_any_tag() {
         .get_resource::<ZOrderChainPlan>()
         .expect("最初の巡で受け口が出来ていない（基底が最初の巡から効いていない）");
     let chain = receiver
-        .chain
-        .as_ref()
+        .chains
+        .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+        .map(|entry| &entry.plan)
         .expect("受け口は在るのに鎖が空（基底が射影まで届いていない）");
     assert_eq!(
         chain.members, expected,
@@ -333,7 +339,12 @@ fn without_a_setting_the_first_pass_creates_no_receiver() {
 
     let mut world = world_with_scopes(&[0, 1]);
     let (_tx, rx) = channel::<ZOrderDirective>();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
         world.get_resource::<ZOrderChainPlan>().is_none(),
@@ -355,7 +366,14 @@ fn the_seated_base_takes_part_in_the_redesignation_refusal() {
         tokens: vec!["0".to_string(), "1".to_string()],
     })
     .unwrap();
-    let logs = capture_logs(|| run_zorder_drain_phase(&rx, &mut ledger, &mut world));
+    let logs = capture_logs(|| {
+        run_zorder_drain_phase(
+            &rx,
+            &mut ledger,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        )
+    });
 
     assert_eq!(
         ledger.groups().len(),
@@ -605,7 +623,12 @@ fn reset_after_rebase_returns_to_the_new_shell_base() {
     let mut world = world_with_scopes(&[0, 3]);
     let (tx, rx) = channel::<ZOrderDirective>();
     tx.send(ZOrderDirective::Reset).unwrap();
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert_eq!(
         ledger.groups().len(),
@@ -616,7 +639,11 @@ fn reset_after_rebase_returns_to_the_new_shell_base() {
     assert_eq!(members_text(&base.members), "b3,s3,b0,s0");
     let chain = world
         .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chain.as_ref())
+        .and_then(|plan| {
+            plan.chains
+                .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+        })
+        .map(|entry| &entry.plan)
         .expect("新しい基底が射影まで届いていない");
     assert_eq!(
         chain.members,

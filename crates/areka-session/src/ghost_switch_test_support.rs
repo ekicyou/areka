@@ -11,6 +11,8 @@
 //! 足場の待ちはどれも進みの目印（[`SwitchRig::progress_probe`]）を待ちの芯へ渡し、打ち切りを「相手が
 //! 進まなかった時間」で決める。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -44,10 +46,9 @@ use crate::body_systems::NO_BODY;
 use crate::boot_config::ConfigInputs;
 use crate::boot_config::{BootContext, CurrentGhost};
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use crate::ghost_quit::{KanadeNoticeRx, run_ghost_quit_phase};
+use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
-    GhostBootInputs, GhostBootInputsSource, GhostSlot, StartupDescriptValues, boot_ghost,
-    register_systems,
+    GhostBootInputs, GhostBootInputsSource, StartupDescriptValues, boot_ghost, register_systems,
 };
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
@@ -299,8 +300,7 @@ impl SwitchRig {
         let mut world = World::new();
         world.init_resource::<Schedules>();
         world.insert_non_send(AppExit::new());
-        let (notice_tx, notice_rx) = mpsc::channel::<KanadeNotice>();
-        register_systems(&mut world, notice_rx, body);
+        register_systems(&mut world, body);
 
         let boots: BootLedger = Rc::default();
         let scripts: HashMap<String, FakeShiori> = scripts
@@ -369,7 +369,6 @@ impl SwitchRig {
                     },
                     // 結線ありの腕を通す形では、fallback に落ちると記録が残らず判定が赤になる。WiringFail／BalloonMissing はわざと倒れ、倒れた先の SHIORI はこの helper で接続に失敗する。
                     helper_dir: PathBuf::from("ghost_switch_test_support/使わない/helper"),
-                    kanade_stop: notice_tx.clone(),
                     modules: crate::boot_request::ModulePolicy::Load,
                 }
             },
@@ -506,7 +505,7 @@ impl SwitchRig {
             app_profile_dir: self.app_dir(),
             helper_dir: inputs.helper_dir.clone(),
             argv_session: false,
-            current: CurrentGhost {
+            startup: CurrentGhost {
                 cfg,
                 ghost: ghost.clone(),
                 balloon: balloon.clone(),
@@ -518,7 +517,7 @@ impl SwitchRig {
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         };
         let session = boot_ghost(&mut self.world, inputs, &descript, &ghost, &balloon);
-        self.world.insert_non_send(GhostSlot(Some(session)));
+        seat_for_test(&mut self.world, session);
     }
 
     /// `folder` を起こした回ごとの呼出列（状態の問い合わせと、定常到達で更新の窓口が飛ばす
@@ -640,11 +639,8 @@ impl SwitchRig {
     pub fn inject_talk_tick(&mut self, step_ms: u64) {
         self.talk_clock = self.talk_clock + dola::TimeSpan::from_millis(step_ms as u32);
         let now = self.talk_clock;
-        if let Some(dispatcher) = self
-            .world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
-            .and_then(|session| session.dispatcher())
+        if let Some(dispatcher) =
+            session_for_test(&self.world).and_then(|session| session.dispatcher())
         {
             // 降ろしている最中の dispatcher は閉じていてよい（次の反復で次のゴーストへ届く）。
             let _ = dispatcher.send(DispatcherMsg::Tick { now });
@@ -684,13 +680,15 @@ impl SwitchRig {
         ))
     }
 
-    /// 受け口から定常到達を 1 件待って読み捨てる（眠って待つ・進みの目印つき・届けば `true`）。
+    /// 席の受信端から定常到達を 1 件待って読み捨てる（眠って待つ・進みの目印つき・届けば `true`）。
     /// 先に別の通知が届いたら、届いたものを標準エラーへ出して `false`。届かなければ打ち切りの文言を
     /// 出して `false`。台詞の時計を回す前に呼べば、台本の切替要求は必ず定常の kanade へ届く。
     #[track_caller]
     pub fn wait_steady(&self) -> bool {
         let probe = self.progress_probe();
-        let rx = &self.world.non_send::<KanadeNoticeRx>().0;
+        let rx = session_for_test(&self.world)
+            .expect("席にゴーストが居る")
+            .notices();
         let what = place(Location::caller());
         match wait_recv(&what, Progress::Count(&probe), rx) {
             Ok(KanadeNotice::Steady) => true,
@@ -709,13 +707,10 @@ impl SwitchRig {
 
     /// 置き場のゴーストを有界に降ろす（成功で `true`・置き場が空でも `true`）。
     pub fn shutdown(&mut self) -> bool {
-        let Some(session) = self
-            .world
-            .get_non_send_mut::<GhostSlot>()
-            .and_then(|mut slot| slot.0.take())
-        else {
+        let Some(session) = take_session_for_test(&mut self.world) else {
             return true;
         };
+        let (session, _wiring) = session.into_sendable_for_test();
         let (tx, rx) = mpsc::channel();
         // 降ろしの OnClose・Unload が目印を進める。進んでいる限り負荷で遅いだけでは打ち切らない。
         let probe = self.progress_probe();
@@ -723,7 +718,12 @@ impl SwitchRig {
             "置き場のゴーストを降ろす",
             Progress::Count(&probe),
             move || {
-                let _ = tx.send(session.shutdown(CloseReason::User { scope: 0 }).is_ok());
+                let _ = tx.send(
+                    session
+                        .into_inner()
+                        .shutdown(CloseReason::User { scope: 0 })
+                        .is_ok(),
+                );
             },
         );
         rx.recv().unwrap_or(false)
@@ -755,7 +755,7 @@ pub fn boot_context(root: &BasewareRoot, current: &str) -> BootContext {
         app_profile_dir: root.dir().join("profile"),
         helper_dir: root.dir().join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir(current),
                 balloon_root: root.balloon_dir("StayseeBalloon"),

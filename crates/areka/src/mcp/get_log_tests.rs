@@ -114,7 +114,7 @@ fn ask_with(
             asked.set(Some(kind));
             h.rows(kind).cloned().collect()
         },
-        active,
+        active.cloned().as_slice(),
         args,
     );
     let (body, is_error) = body_and_error(&outcome);
@@ -333,6 +333,7 @@ fn ghost_name_full_path_is_read_as_that_ghost() {
 #[test]
 fn nameless_ghost_matches_records_named_by_its_full_path() {
     let g = ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: None,
         sakura_name: None,
         root: PathBuf::from(r"C:\ssp\ghost\nameless\"),
@@ -444,7 +445,7 @@ fn handle_now(ghost_name: Option<&str>) -> ToolOutcome {
     let call = full(None, ghost_name, None, None);
     let (request, pending) = ToolRequest::new(ToolCall::GetLog(call.clone()));
     let ToolRequest { reply, .. } = request;
-    handle(None, call, reply);
+    handle(&[], call, reply);
     kanade_fake_test_support::answer(&pending)
 }
 

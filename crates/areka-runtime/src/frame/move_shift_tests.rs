@@ -67,7 +67,7 @@ fn presenter_shift_reaches_the_windows() {
     src.shifts.insert(shell_target(0).0, (10, 0));
     src.shifts.insert(balloon_target(0).0, (5, 0));
 
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
 
     assert_eq!(pos_of(&world, char0), Some(Point { x: 1493, y: 757 }));
     assert_eq!(
@@ -89,22 +89,22 @@ fn writes_only_when_the_shift_or_the_scale_changes() {
     let (char0, _, _) = windows(&gw);
     let mut src = FakeShifts::shown(ScaleRatio::ONE);
     src.shifts.insert(shell_target(0).0, (10, 0));
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(x_of(&world, char0), 1493);
 
     reset_write_witness(&mut world, &gw);
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_no_write(&world, char0, "同じずれ・同じ拡大率");
 
     src.ratios
         .insert(shell_target(0).0, ScaleRatio::new(3, 2).unwrap());
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(x_of(&world, char0), 1483 + 15, "拡大率が変われば掛け直す");
     assert_ne!(arrangement_offset_of(&world, char0), WRITER_WITNESS);
 
     reset_write_witness(&mut world, &gw);
     src.shifts.insert(shell_target(0).0, (0, 0));
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(x_of(&world, char0), 1483, "0 で元へ戻る");
     assert_ne!(arrangement_offset_of(&world, char0), WRITER_WITNESS);
 }
@@ -118,7 +118,7 @@ fn nothing_is_written_before_the_scale_is_known() {
     let mut src = FakeShifts::default();
     src.shifts.insert(shell_target(0).0, (10, 0));
 
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
 
     assert_eq!(x_of(&world, char0), 1483);
     assert_no_write(&world, char0, "拡大率が無い");
@@ -136,11 +136,11 @@ fn deferred_windows_are_shifted_after_the_hold() {
     let mut src = FakeShifts::shown(ScaleRatio::ONE);
     src.shifts.insert(shell_target(0).0, (10, 0));
 
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(x_of(&world, char0), 1483);
     assert_no_write(&world, char0, "見送りの間");
 
     world.entity_mut(char0).remove::<DpiSyncHold>();
-    run_move_shift_with(&src, &mut world);
+    run_move_shift_with(&src, areka_placement::seat::GhostSeatId::FIRST, &mut world);
     assert_eq!(x_of(&world, char0), 1493, "門が開いたフレームで当たる");
 }

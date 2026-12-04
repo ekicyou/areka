@@ -3,6 +3,9 @@
 //! 置き場に実行系の無い単位を入れた素の World で、切替の予約・未処理の通知・先に届いた失敗を見る。
 //! 偽の SHIORI の土台で起こした A に当てる場面は本体の `session_tests/session_end_tests.rs` が見る。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{first_seat, session_for_test};
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -18,13 +21,12 @@ use super::on_os_session_end;
 use super::test_support::{event_field, fault, levels_of, reservation};
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_resolve::{read_session_mark, write_session_mark};
-use crate::ghost_quit::KanadeNoticeRx;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
-/// 戻りの送出端から運行の通知を受け口へ積める。
+/// 戻りの送出端から運行の通知を席の受信端へ積める。
 fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     let ctx = boot_context_named(
         tmp.path(),
@@ -32,14 +34,14 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
         "A",
         "b",
     );
-    let ghost_dir = ctx.current.ghost.dir.clone();
+    let ghost_dir = ctx.startup.ghost.dir.clone();
     let mut world = World::new();
     world.insert_non_send(AppExit::new());
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(KanadeNoticeRx(rx));
     write_session_mark(&ctx.app_profile_dir, "A").expect("印を書く");
     world.insert_resource(ctx);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     (world, tx)
 }
 
@@ -48,9 +50,7 @@ fn first_exit(world: &World) -> Option<ExitOrigin> {
 }
 
 fn slot_empty(world: &World) -> bool {
-    world
-        .get_non_send::<GhostSlot>()
-        .is_some_and(|slot| slot.0.is_none())
+    first_seat(world).is_some() && session_for_test(world).is_none()
 }
 
 /// 切替の予約が在る World → 予約が消え `info!(ghost_switch_cancelled, reason=session_end)` 1 件・
@@ -59,14 +59,14 @@ fn slot_empty(world: &World) -> bool {
 fn session_end_drops_switch_reservation() {
     let tmp = TempPath::new("session-end-reservation");
     let (mut world, _tx) = bare_world(&tmp);
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
 
     let ((), events) = capture(|| on_os_session_end(&mut world, Entity::PLACEHOLDER));
     let cancelled_reason = event_field(&events, "ghost_switch_cancelled", "reason");
 
     assert_eq!(
         (
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&events, "ghost_switch_cancelled"),
             cancelled_reason,
             first_exit(&world),
@@ -96,7 +96,7 @@ fn session_end_drops_switch_reservation() {
 fn pending_switch_stop_is_quit_not_switch() {
     let tmp = TempPath::new("session-end-pending-switch-stop");
     let (mut world, tx) = bare_world(&tmp);
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: Some(ChangeHandoff { script: None }),
@@ -118,7 +118,7 @@ fn pending_switch_stop_is_quit_not_switch() {
         (
             first_exit(&world),
             switch_path,
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&events, "ghost_quit"),
             slot_empty(&world),
         ),
@@ -139,7 +139,7 @@ fn pending_switch_stop_is_quit_not_switch() {
 fn pending_change_cancelled_is_quiet_during_session_end() {
     let tmp = TempPath::new("session-end-pending-cancel");
     let (mut world, tx) = bare_world(&tmp);
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     tx.send(KanadeNotice::ChangeCancelled {
         reason: CancelReason::CloseRequest,
     })
