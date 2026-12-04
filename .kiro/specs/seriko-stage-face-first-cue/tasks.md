@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 設計が行の骨子を与えている_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.2_
 
-- [ ] 4. 回帰と変更の範囲を確かめる
+- [x] 4. 回帰と変更の範囲を確かめる
   - `cargo test -p areka-seriko` を全部走らせて緑を確かめる（指し直しと `\b` の後の知らせを固定する既存のテストが期待値を変えずに通ることを含む）
   - 変わったファイルが `state.rs`・状態の層と actor の経路のテストのファイル 2 つ・`doc/COMPAT_ARCHITECTURE.md`・spec の文書だけであることを差分の名前の一覧で確かめる（`actor.rs`・`Cargo.toml`・`Cargo.lock`・他の crate は差分 0）
   - 書いたファイルに制御文字 0x08（化けた `\b`）が 0 個であることをバイトで確かめる
