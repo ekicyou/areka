@@ -194,7 +194,7 @@ crates/areka/src/runtime_tests/
 - `target_map.rs`（193）— `MAX_SCOPE` を `areka_placement::scope_set::MAX_WINDOW_SCOPE` に替える。
 - `frame.rs`（484）— 名指しの相を装着の相の直後に呼ぶ。
 - `frame/attach.rs`（497）— ループの中身を `attach_scope` へ出し、起動の装着と名指しの相の両方が呼ぶ。
-- `frame/drain_resnap.rs`（782）— 取り出しの適用を `scope_add::route` に通す。位置の取り出しの前に名指しの線を取り出す。`collect_chain_states` は、名指しで作ってまだ表示していない窓を待たない。
+- `frame/drain_resnap.rs`（782）— 取り出しの適用を `scope_add::route` に通す。位置の取り出しの前に名指しの線を取り出す。`collect_chain_states` は、1 度も表示していないスコープ 2 以降の窓を待たない。初めての表示の詰め直しを足す（782 行なので、足す分は兄弟のファイルへ）。
 - `frame/move_hold.rs`（439）— 作成待ちのスコープに関わる位置の指令を預かる。
 - `frame/wiring.rs`（373）— `RuntimeWiring` に `scope_adds`。`attached()` は「装着の相が済み、作成待ちも無い」を返す。
 - `frame/switch.rs`（824）— 荷物は今ある窓のスコープだけ。後始末の最後に差分（外す・足す・作成待ちのやり直し）を呼ぶ。
@@ -247,7 +247,7 @@ crates/areka/src/runtime_tests/
 - `areka-emo-text/src/actor.rs` — `actor_forget.rs` の宣言だけ。
 
 **文書**
-- `dist/README.txt`（396 行目を外す）・`doc/ukadoc-coverage/ledger/shiori.toml`（12487 行〜）・`assets.toml`（2692 行〜）・`sakura-script.toml`（5378 行〜）・`doc/ukadoc-coverage/roadmap-draft.md`（`[[spec]]` に本 spec）・`doc/COMPAT_ARCHITECTURE.md`（420 行目）。
+- `dist/README.txt`（396 行目を外す）・`doc/ukadoc-coverage/ledger/shiori.toml`（12487 行〜）・`assets.toml`（2692 行〜）・`sakura-script.toml`（5378 行〜）・`doc/ukadoc-coverage/roadmap-draft.md`（`[[spec]]` に本 spec の行と `owner_count`）・`doc/COMPAT_ARCHITECTURE.md`（420 行目）。台帳は、要件 8 が名指す 3 行に加えて、注記が「`charN.` の番号はキャラクタの人数に効かない」「3 人目以降の窓は作らない」と書く行（`assets.toml` に約 20 行）を全部、実装の後の実態に書き直す（状態と持ち主を替えるのは、本 spec が働きを通した行だけ）。
 
 ### 同じウェーブの `multi-ghost-closing` との重なり
 
@@ -304,7 +304,7 @@ stateDiagram-v2
     Pending --> Failed: build or attach failed
     Failed --> Pending: named again
     Attached --> Absent: remove_scope
-    Pending --> Pending: skin switch restarts build
+    Pending --> Absent: skin switch cancels
 ```
 
 - `Failed` のスコープ宛ての指令は debug で読み捨てる。次の名指し（`ScopeNamed` は台本 1 回につきスコープごとに 1 件）で作り直しを試みる。
@@ -322,14 +322,17 @@ flowchart TB
     Replace --> Finish[finish shell]
     Finish --> Remove[remove attached scopes not built]
     Remove --> Add[ensure scopes of D without window]
-    Add --> Restart[restart pending builds]
+    Commit --> Cancel[cancel pending scopes]
+    Add --> Renamed[ensure scopes named after commit]
 ```
 
 - 荷物（`SwapPayload`）に載せるのは、依頼の時点で窓があり、かつ新しい集まり D に入るスコープだけ。
 - 後始末で外すのは、今の窓のうち荷物に無かったもの（D に無い窓＝名指しで作った窓を含む。依頼の後に名指しで増えた窓も含む）。位置の記憶は消さない。
 - D にあって窓の無いスコープは `ensure_scope` で足す（面の表は新しいシェルの読み込みから組み直す＝絵の復号はし直さない）。
-- 作成待ちは取り消さず、新しい資産の元で組み立てをやり直す（預かった指令は保つ）。
-- バルーンの切り替えも同じ形: 依頼にスコープの列を載せ、後始末で「荷物に無い今の窓」を外し、作成待ちをやり直す。
+- 確定（台本の切れ目）の時点の作成待ちは取り消す: 受信端を捨て、預かった指令を捨て（件数を debug に残す）、文字の層に `forget_actor` を呼ぶ。預かりは終わった台本の、古いシェルの面の指令だからである（要件 6.8: 名指しの窓は次の名指しで作る）。
+- 確定から後始末までのあいだに届いた名指しは、線に預けたまま取り出さず、後始末の最後（材料を入れ替えた後）に取り出して `ensure_scope` する。後始末が外した窓のスコープもここで作り直され、その台本の残りの指令は作成待ちが預かる。外して作り直したスコープは、seriko に今の面の出し直しを頼む（差し替えの後の出し直しと同じ道）。
+- 差分はスコープ 1 にも同じ規則で当てる。D のスコープ 1 は起動と同じ条件（ゴーストの `kero.name`、またはシェルの `kero.` で始まる鍵）で決まるので、`kero.name` を持つゴーストでは何も変わらない。シェルの鍵だけで相方が立つゴーストは、鍵の無いシェルへ切り替えると相方の窓が外れ、鍵のあるシェルへ切り替えると足される（起動と同じ答え）。スコープ 0 は常に D に入り、外れない。
+- バルーンの切り替えも同じ形: 依頼にスコープの列を載せ、後始末で「荷物に無い今の窓」を外す（バルーンの切り替えでは descript の集まりは変わらないので、外れるのは依頼の後に名指しで増えた窓だけ）。
 
 ## Requirements Traceability
 
@@ -340,7 +343,7 @@ flowchart TB
 | 1.3 | `char0.`・`char1.` は別名 | ScopeSet | `char_key_scope`（n≧2 だけ返す） | — |
 | 1.4 | どこも同じ集まり | ScopeSet・RuntimeWire・SkinDelta | `StartupDescriptValues.scopes`・`wire_runtime(scopes)`・`SwitchBuildRequest` | シェルの切り替えの差分 |
 | 1.5 | 上限越えは作らず warn | ScopeSet・ScopeGate・InputScope | `MAX_WINDOW_SCOPE`・`window_scope` | — |
-| 1.6 | 0・1 だけなら今と同じ | 全体 | `\p` のキャリアは n≧2 だけ・`ensure_scope` は n≧2 だけ | — |
+| 1.6 | 0・1 だけなら今と同じ（切り替えでスコープ 1 の条件が変わるときだけ足し外し） | 全体・SkinDelta | `\p` のキャリアと名指しの作成は n≧2 だけ・切り替えの差分は宣言された集まり全体 | シェルの切り替えの差分 |
 | 1.7 | 疎な表 | ScopeAdds・ScopeSet | `BTreeMap<u32, PendingScope>` ほか | — |
 | 1.8 | 「1 つ前」＝直前に窓のあるスコープ | PlacementScopeAdd・既存の `ChainRule::prev` | `resolve_placement_from`・`keep_restored_groups` | — |
 | 2.1 | 見せ方 | SerikoScope | `\p` のキャリア・`NamingDefaults` | 名指しで窓を作る |
@@ -358,6 +361,7 @@ flowchart TB
 | 3.5 | `\![move]` | MoveHold | `release_ready`（作成待ち） | — |
 | 3.6 | 位置の初期化 | 既存の `reset_window_positions` | `DefaultPlacementBasis` へ足す口 | — |
 | 3.7 | DPI・モニタの追従 | 既存の毎フレームの相 | — | — |
+| 3.8 | 初めての表示の詰め直し・未表示の窓は待たせない | ScopeAdds（鎖の走査） | `collect_chain_states`・初めての表示の詰め直し | — |
 | 4.1 | マウスのイベントの Reference | InputScope | `char_scope` | — |
 | 4.2 | 当たり判定 | InputScope（既存の `resolve_hit_region`） | — | — |
 | 4.3 | ドロップの Reference | RuntimeWire・SessionGlue（既存の `seat_scope`） | `SessionHooks::scope_windows_changed` | — |
@@ -634,7 +638,8 @@ pub struct ScopeSources {
 **Implementation Notes**
 - Integration: 預かりの列へ入れるとき、同じ表示対象へ続く返信の無い `ShowSurface` は最後の 1 件に畳む（seriko のアニメのコマで列が伸びない）。
 - Validation: `frame_scope_add_hold_tests.rs` で、名指し → 面の指令 → 文字 → 資産の到着、の順をフレームの切れ目を変えて回し、当たる順と件数が同じことを見る。
-- 鎖の走査: 起動の確定と拡大率の後の詰め直しの走査（`frame/drain_resnap.rs` の `collect_chain_states`）は、`origin` が `Named` でまだ 1 度も表示していない窓を読み飛ばす（待たせず、動かさず、次の窓の基準にもしない）。`Declared` の窓の待ち方は今と同じ（Open Questions の 4）。
+- 鎖の走査: 起動の確定と拡大率の後の詰め直しの走査（`frame/drain_resnap.rs` の `collect_chain_states`）は、スコープ 2 以降の窓を、由来（`Declared`／`Named`）を問わず、1 度も表示していないあいだ読み飛ばす（待たせず、動かさず、次の窓の基準にもしない）。スコープ 0・1 の待ち方は今と同じ。
+- 初めての表示の詰め直し: スコープ 2 以降の窓が初めて表示されて大きさが決まった巡に、その窓から番号の大きい側へ、実際の大きさで左隣を詰め直す。基準にするのは、番号の小さい側で直前の、1 度は表示した窓（無ければスコープ 0）の今の位置。動かさない窓の決まりは起動の確定と同じ（記憶から戻した窓・利用者が動かした窓は動かさない）。置いた位置は、記憶に無ければ今の書き方で保存する（3.8）。窓を作った時の位置（`add_scope_windows`）は、この詰め直しまでの仮の位置である。
 - Risks: 窓の entity を `Update` の排他の系の中で作る。起動は作業プール経由（`Input` 段）だが、装着は窓を作った巡の `Update` で既に走っているので、HWND を待つ前提は無い。実装の最初に 1 スコープを足す通しで確かめる。同じ巡に作れない事情が出たら、起動と同じ作業プール経由（次の `Input` 段）へ倒せる（そのあいだも作成待ちが預かるので、順の約束は変わらない）。
 
 #### AttachScope
@@ -655,7 +660,7 @@ pub struct ScopeSources {
 
 **Responsibilities & Constraints**
 - 資産づくりの依頼（`SwitchBuildRequest`）は、依頼の時点の窓のスコープの列を運ぶ。シェルは、背景のスレッドが新しい descript から `declared_scopes` で集まり D を導き、「D かつ依頼の列」のスコープの面の表を作る。バルーンは依頼の列のスコープの資産を作る。`derive_scopes` は消す。
-- 後始末（`finish_shell`・`finish_balloon`）が差分を当てる（中身は `frame/scope_add.rs` の `apply_skin_delta`）: ⑴ 今の窓のうち荷物に無かったスコープを `remove_scope` で外す（見た目の値の入れ直し `apply_shell_descript` より前＝残る窓だけを入れ直す）⑵ 組み立ての材料（`ScopeSources`）を新しいものへ入れ替える ⑶ シェルなら、標準の位置の材料（`DefaultPlacementBasis`）を置き換えた後に、D にあって窓の無いスコープを `ensure_scope` で足す（足す窓は新しい descript の値で置かれる）⑷ 作成待ちは受信端を捨てて新しい材料で頼み直す（預かった指令は保つ）。
+- 後始末（`finish_shell`・`finish_balloon`）が差分を当てる（中身は `frame/scope_add.rs` の `apply_skin_delta`）: ⑴ 今の窓のうち荷物に無かったスコープを `remove_scope` で外す（見た目の値の入れ直し `apply_shell_descript` より前＝残る窓だけを入れ直す）⑵ 組み立ての材料（`ScopeSources`）を新しいものへ入れ替える ⑶ シェルなら、標準の位置の材料（`DefaultPlacementBasis`）を置き換えた後に、D にあって窓の無いスコープを `ensure_scope` で足す（足す窓は新しい descript の値で置かれる）⑷ 確定の時点の作成待ちは取り消してあり（上の「シェルの切り替えの差分」）、確定の後に届いた名指しを最後に取り出して `ensure_scope` する。
 - seriko への差し替えの依頼（`SerikoReplace`）は「残すスコープ」を運び、seriko は合図 `Rebased` を出す前に、残さないスコープの状態を忘れる（下の SerikoScope）。これで、外した窓のスコープを次に名指したとき、面の指令が「変化なし」として握りつぶされない。
 
 #### MoveHold
@@ -673,6 +678,8 @@ pub struct ScopeSources {
 
 `compile` は `Instruction::SpeakerScope { n }` で、今までどおり現在のスコープを替え、**n≧2 のときだけ**再生時間 0 の合図 `CueCommand::command_carrier(SCOPE_TAG_CARRIER, [])` を、そのスコープを `actor` にして出す（`\f` の `FONT_TAG_CARRIER` と同じ運び方・名前は `"\\p"`＝`\!` の名前と衝突しない）。スコープ 0・1 の名指しは合図を作らない＝scope 0・1 だけの台本の合図の列は 1 件も変わらない（1.6）。消費者台帳に `(SCOPE_TAG_CARRIER, None, Seriko)` を足す。
 
+キャリアは「面の指令が続く」の印を 1 つ運べる。`compile` は、名指しの後、時間を使う命令（文字・待ち）か次のスコープの切り替えに当たるまでに、そのスコープへのシェルの面の指令（`\s`）があれば印を付ける（`\p[2]\s[214]` は印つき・`\p[2]こんにちは。\s[214]` は印なし）。台本を組む時点で決まるので、再生の側は先を読まない。
+
 #### SerikoScope
 
 | Field | Detail |
@@ -681,7 +688,7 @@ pub struct ScopeSources {
 | Requirements | 2.1, 2.6, 6.5 |
 
 **Responsibilities & Constraints**
-- **名指し**: `\p` のキャリアを受けたとき、そのスコープがシェルの面の指令をまだ 1 度も受けていなければ（表示とも非表示とも決まっていなければ）、既定の面の候補のうち今のシェルに在る最初の面で `Show` を出す。候補は起動で受ける `NamingDefaults`（descript に書かれたスコープの候補の並びと、書かれていないスコープの候補の並び。組み込みの既定の面の知識は配置の `descript_window_keys` に置いたまま）。候補がどれもシェルに無ければ何も出さない。既に表示・非表示が決まっているスコープは変えない（`\s[-1]` で隠したスコープは、次の面の指令まで隠れたまま）。
+- **名指し**: `\p` のキャリアを受けたとき、そのスコープがシェルの面の指令をまだ 1 度も受けていなければ（表示とも非表示とも決まっていなければ）、既定の面の候補のうち今のシェルに在る最初の面で `Show` を出す。候補は起動で受ける `NamingDefaults`（descript に書かれたスコープの候補の並びと、書かれていないスコープの候補の並び。組み込みの既定の面の知識は配置の `descript_window_keys` に置いたまま）。候補がどれもシェルに無ければ何も出さない。既に表示・非表示が決まっているスコープは変えない（`\s[-1]` で隠したスコープは、次の面の指令まで隠れたまま）。キャリアが「面の指令が続く」の印を運んでいるときは、既定の面を出さない（続く面の指令が、そのスコープの最初の面になる＝既定の面が 1 コマだけ映ることが無い）。
 - **足す**: `SerikoMsg::ScopeAdded { actor, balloon_table }` で、そのスコープのバルーンのアニメ表を足す。
 - **残す**: `SerikoReplace::Shell`・`SerikoReplace::Balloon` に「残すスコープ」の集まりを足す。seriko は、残さないスコープの面の状態・パターンの進行・再生・バルーンのアニメ表を、合図 `Rebased` を出す前に消す。
 
@@ -700,7 +707,7 @@ impl SerikoSink {
     pub fn send_scope_added(&self, actor: ActorKey, balloon_table: AnimationTable) -> bool;
 }
 ```
-- Ordering: 名指しの既定の面の `Show` は、同じ名指しに続く面の指令より前に出る（同じスレッドの合図の順）。同じ巡に続けて届けば、取り出しの畳みで最後の面だけが画面に載る。
+- Ordering: 名指しの既定の面の `Show` は、同じ名指しに続くどの合図よりも前に出る（同じスレッドの合図の順）。名指しのすぐ後に面の指令が続く台本では、印によって既定の面の `Show` そのものを出さない。
 
 ### areka-kanade・メニュー・入力
 
@@ -762,7 +769,7 @@ pub scope_windows_changed: fn(&mut World, GhostSeatId),
 
 ### emo-present・emo-text に足す口
 
-brief は「変えない見込み」としていた。足す理由と中身は次のとおりで、どれも公開の口の追加であり、合成と文字の描き方は変えない。
+brief は「変えない見込み」としていた。足す理由と中身は次のとおりで、どれも公開の口の追加であり、合成と文字の描き方は変えない（2026-12-05 の設計ディスカッションで承認）。
 
 | crate | 口 | 理由 |
 |---|---|---|
@@ -775,7 +782,7 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 - **窓の正本**: `GhostWindows`（`BTreeMap<usize, ScopeWindows>`）。`ScopeWindows` に `origin: ScopeOrigin` を足す。保存はしない（起動のたびに descript から決まる）。
 - **作成待ち**: `ScopeAdds.pending`（`BTreeMap<u32, PendingScope>`）・`failed`（`BTreeSet<u32>`）。席の `RuntimeWiring` と一緒に消える。
 - **位置の記憶**: 今の鍵（`PersistKey::WindowPos { scope }`・`BalloonOffset { scope }`・`WindowAdjacent { scope }`）をそのまま使う。新しい鍵は足さない。名指しで作った窓の位置も同じ鍵で、窓を片付けても消さない。
-- **合図**: `\p` のキャリアは `Custom { command: "\\p", params: [] }`。対象のスコープは `actor`。
+- **合図**: `\p` のキャリアは `Custom { command: "\\p", params }`。`params` は空か、「面の指令が続く」の印 1 つ。対象のスコープは `actor`。
 
 ## Error Handling
 
@@ -788,8 +795,8 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 | descript の `char{n}.` の n が上限越え | warn（番号ごとに 1 件） | そのスコープを集まりに入れない |
 | 台本が上限越えのスコープを名指す | warn（台本 1 回・スコープごとに 1 件・番号とゴーストの名前） | そのスコープ宛ての合図を seriko と文字の層へ渡さない |
 | 起動: スコープ n≧2 の採寸の失敗 | error | そのスコープを集まりから外して起動を続ける（0・1 は今と同じ） |
-| 起動: スコープ n≧2 の資産づくりの失敗 | error | そのスコープの資産なしで続ける（窓あり・表示なし＝今の `missing_assets` の縮退） |
-| 名指し: 組み立ての失敗・スレッドが倒れた | error（`scope_build_failed`） | 預かった指令を捨てた件数を記録し、`failed` に入れ、`forget_actor` を呼ぶ |
+| 起動: スコープ n≧2 の資産づくりの失敗 | error | そのスコープの窓を作らずに続ける（窓づくりの後に分かったときは、装着の計画の前にその窓を片付ける）。後の名指しが作り直しを試みる |
+| 名指し: 組み立ての失敗・スレッドが倒れた | error（`scope_build_failed`） | 預かった指令を捨てた件数を記録し、`failed` に入れ、`forget_actor` を呼ぶ。次の台本の名指しで 1 度だけ作り直しを試みる |
 | 名指し: 窓づくりの材料が無い・装着の失敗 | error | 同上（作りかけの窓は片付ける） |
 | `failed` のスコープ宛ての指令 | debug | 読み捨て（毎フレームの ERROR を作らない） |
 | 作成待ちでも窓でもないスコープ宛ての指令 | 表示の層の今の error（未装着） | 順の約束が破れた印＝結線の誤りとして残す |
@@ -811,16 +818,16 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 - `frame/scope_add_tests.rs` の `remove_scope` の檻は、上の掃除の一覧の欄を名前で 1 つずつ確かめる。
 - `scope_add_tests.rs`: 左隣の出発点（{0,1,3}＋5・{0,1,3,5}＋8）・隠れた窓も「1 つ前」になる・記憶からの復元・片付けの後の記憶・`keep_restored_groups` の番号の飛び（1.8・3.1・3.4・6.3・6.7）。
 - `scope_cue_tests.rs`: 台本ごとにスコープ 1 つにつき `ScopeNamed` 1 件・0 と 1 は送らない・上限越えは warn 1 件で次の台本ではまた 1 件・`ScopeGate` は上限越えだけを落とし、ほかの口を素通しする（6.1・6.9〜6.11）。
-- `actor_scope_tests.rs`（seriko）: 面の指令を受けていないスコープの名指しで既定の面・隠したスコープは出さない・候補がシェルに無ければ出さない・残さないスコープを忘れた後の `\s` が `Show` を出す（2.1・6.5）。
+- `actor_scope_tests.rs`（seriko）: 面の指令を受けていないスコープの名指しで既定の面・印つきの名指しは既定の面を出さない・隠したスコープは出さない・候補がシェルに無ければ出さない・残さないスコープを忘れた後の `\s` が `Show` を出す（2.1・6.5）。
 - `resource_id_tests.rs`: 0・1・2 以上の名前・送り出しの関門が番号つきを通す・`char2.popupmenu.type` は作れない（4.4）。
-- areka-sakura の compile のテスト: `\p[2]` はキャリア 1 件・`\0`／`\1`／`\p[1]` は 0 件・時刻の列が変わらない（1.6）。
+- areka-sakura の compile のテスト: `\p[2]` はキャリア 1 件・`\0`／`\1`／`\p[1]` は 0 件・時刻の列が変わらない（1.6）。`\p[2]\s[5]` は印つき・`\p[2]文字\s[5]` と `\p[2]\p[3]\s[5]` の 2 は印なし（2.1）。
 
 ### Integration Tests
 - `frame_scope_add_hold_tests.rs`: 順の約束。名指し → `\s[3]` → 文字 → 資産の到着を、フレームの切れ目と線の取り出しの前後を変えて回し、当たる指令の順と件数が同じ・ERROR 0 件（2.8・6.4）。`\p[3]\s[-1]` で窓ができて非表示のまま（6.5）。`\p[5]` だけで 2〜4 ができない（6.2）。組み立ての失敗で `failed`・次の名指しでやり直し（5.7）。
 - `frame/scope_add_tests.rs`: `remove_scope` の後に席の欄・表示対象・文字の層にそのスコープが残らない。2 つの席で片方の足し外しがもう片方の窓を変えない（5.6）。
-- `switch_assets_tests.rs`・切り替えのテスト: シェルの切り替えで D に無い窓が外れ、D にある窓が足され、作成待ちがやり直される。位置の記憶が残る（5.1・5.2・6.8）。
+- `switch_assets_tests.rs`・切り替えのテスト: シェルの切り替えで D に無い窓が外れ、D にある窓が足される。確定の時点の作成待ちは取り消され、確定の後の名指しは後始末で作り直される。シェルの `kero.` の鍵だけで立つスコープ 1 が、鍵の無いシェルで外れ、鍵のあるシェルで戻る。`kero.name` を持つゴーストのスコープ 1 は変わらない。位置の記憶が残る（1.6・5.1・5.2・6.8）。
 - `frame_move_hold_*`: 作成待ちのスコープを動かす窓・基準にした `\![move]` が、窓ができて表示された後に当たる（3.5）。
-- `frame_chain_*`: 名指しで作って未表示の窓が鎖の確定と詰め直しを待たせない。
+- `frame_chain_*`: 1 度も表示していないスコープ 2 以降の窓（起動で作った窓・名指しで作った窓）が、スコープ 0・1 の確定・詰め直し・位置の保存を待たせない。初めて表示した巡に、その窓から番号の大きい側が実際の幅で左隣へ詰まり、記憶から戻した窓と動かした窓は動かない（3.8）。
 - kanade の `actor_resources_tests.rs`: `char2.popupmenu.visible` が SHIORI へ GET で届き、値 0 が返る（4.4）。
 
 ### E2E（本体の `runtime_tests/`）
@@ -838,16 +845,29 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 - スコープごとの持ち物は使った番号の分だけ（`\p[100000]` で確保は 1 スコープ分）。番号の範囲を回す所は作らない。
 - `ShellTarget` を残すぶん、`surfaces.txt` の解析結果がゴーストの寿命のあいだ残る（焼いた絵は今も共有で、増えない）。
 
-## Open Questions（設計ディスカッションへ）
+## 設計ディスカッションの決め（2026-12-05・6 件とも推奨案で確定）
 
-1. **見せ方（要件 2.1）**: 今のスコープ 0・1 は「面の指令まで出さない」だけで、名指しで既定の面を出す決まりは無い。下書きは「n≧2 だけ、面の指令をまだ受けていないスコープの名指しで既定の面を出す。0・1 は変えない」とした（ukadoc は `\p[ID番号]` を「スコープを表示する」、`\1` を「スコープに移る」と書き分ける・SSP の測りと同じ）。
-2. **emo-present・emo-text に公開の口を 3 つ足す**（上の表）。
-3. **kanade の 2 ファイル（`msg.rs`・`actor.rs`）が `multi-ghost-closing` と重なる**。どちらを先に入れるか。
-4. **1 度も表示していない窓と、鎖の確定・詰め直し**: 下書きは「起動で作った窓は今と同じく待つ・名指しで作った窓は待たせない」。descript に `char2` があるのに長く出さないゴーストでは、確定と詰め直しが待ち続ける（今の、出てこない相方と同じ）。n≧2 は起動の窓も待たせない形にするか。
-5. **切り替えのときの作成待ち**: 下書きは「取り消さず、新しい資産でやり直す」。要件 6.8 の字面（名指しの窓は次の名指しで作る）より 1 件広い。
-6. **`\p` の合図は n≧2 だけ**・**名指しだけの台本（`\p[7]\e`）でも窓を作り既定の面で出す**（SSP は未測定）。
-7. **作れなかったスコープのやり直し**は、台本 1 回につき 1 度（次の名指し）。
-8. **台帳の持ち主**: 台帳の検査は、空でない持ち主が `roadmap-draft.md` の `[[spec]]` に在ることを求める。下書きは本 spec がその行を足す。`assets.toml` には、要件 8 が名指す 3 行のほかに本 spec を引受先と書いた行がある（`char*.` の鍵の行）。どこまで改めるか。
-9. **起動で n≧2 の採寸・資産づくりが失敗したとき**そのスコープだけ外す（0・1 の失敗は今と同じ扱い）。
-10. **要件の見出し「Requirement 6b」**は数字だけの番号ではない（本書は `6.9`〜`6.11` と書いた）。タスクの生成で困るなら番号を振り直す。
-11. SSP の未測定（`char2` を持つゴーストの起動の時点の窓・名指しの窓の寿命と記憶）は、要件が areka の振る舞いを決めているので待たない。
+1. **見せ方**: スコープ 2 以降だけ、面の指令をまだ受けていないスコープの名指しで既定の面を出す。`\s[-1]` で隠したスコープは次の面の指令まで出さない。スコープ 0・1 は変えない。名指しのすぐ後に面の指令が続くときは既定の面を出さない（キャリアの印）。根拠は ukadoc の `\p[ID番号]`「スコープを表示する」と SSP の測り（`\p[7]\e` で面 10・隠した後の名指しは -1 のまま）。
+2. **emo-present・emo-text の公開の口 3 つ**: 足す。
+3. **切り替えの差分とスコープ 1**: 足し外しをスコープ 1 にも同じ規則で当てる（要件 1.6・5.1 を改めた）。名指しで作るのはスコープ 2 以降のまま。
+4. **未表示の窓と詰め直し**: スコープ 2 以降は未表示のあいだ走査から外し、初めて表示したときにその窓から番号の大きい側を詰め直す（要件 3.8 を足した）。
+5. **切り替えのときの作成待ち**: 確定の時点の作成待ちは取り消して預かりを捨てる。確定の後に届いた名指しは後始末で作り直す。
+6. **作れなかったスコープ**: 失敗はそのスコープに閉じる。起動で失敗したスコープ 2 以降は窓を作らない。名指しで失敗したら、次の台本の名指しで 1 度だけ作り直しを試みる。スコープ 0・1 の失敗は今と同じ。
+
+### 併せて決まったこと
+
+- kanade の `msg.rs`・`lib.rs` と本体の `menu/captions.rs` の重なりは、`multi-ghost-closing` と「どちらも足すだけ・後から着地する側が main を取り込んで合わせる」で合意した。
+- `\p` の合図はスコープ 2 以降だけ（スコープ 0・1 の台本の合図の列は 1 件も変えない）。スコープ 1 は名指しで作らない。
+- 網羅台帳の持ち主の表（`roadmap-draft.md` の `[[spec]]`）へ本 spec を足すのは本 spec の仕事で、注記が古くなる行は全部書き直す。
+- 要件の「Requirement 6b」は要件 6 の 9〜11 に振り直した。
+
+### 測っていないこと
+
+- SSP で、descript に `char2` を持つゴーストが起動の時点から窓を見せるか。名指しで作った窓の位置の記憶が起こし直しの後に残るか（窓そのものは残っていなかった）。要件が areka の振る舞いを決めているので、実装は待たない。
+
+### 実装で確かめること
+
+- `ShellTarget` が背景のスレッドへ渡せること（`Send`）。
+- 窓の entity を `Update` の中で作り、同じ巡に装着できること（できなければ作業プール経由へ倒す）。
+- 1 スコープを外した後に、入力の帳簿と位置の預かりの列へ残りが出ないこと。
+- `areka-seriko` の `actor.rs`（925 行）・`looper.rs`（983 行）が 1,000 行を越えないこと。
