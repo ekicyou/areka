@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, SendError, Sender};
+use std::sync::mpsc::{self, Receiver, SendError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 
 use areka_actor::ReplySender;
@@ -28,7 +28,7 @@ use areka_nar::InstallKind;
 use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use bevy_ecs::world::World;
 
-use super::fetch_url::{self, FetchTools};
+use super::fetch_url::{self, FetchJob, FetchTools};
 use super::judge::GhostFacts;
 use super::names;
 use super::order_seat::{is_gone, order_seat};
@@ -81,10 +81,12 @@ pub(crate) struct InstallDesk {
     picking: Arc<AtomicBool>,
     /// 起動中のゴーストへ入れる、預かった書庫と段（高々 1 件・中身は [`overwrite`]）。
     overwrite: Option<overwrite::Pending>,
-    /// 取得を待っている URL（届いた順）。
-    fetch_queue: VecDeque<String>,
-    /// 取得のスレッドへの URL の送出端（最初の URL で起こす・倒れたら捨てて起こし直す）。
-    fetch_tx: Option<Sender<String>>,
+    /// 取得を待っている URL と頼んだ席（届いた順）。
+    fetch_queue: VecDeque<(Option<GhostSeatId>, String)>,
+    /// 取得のスレッドへの送出端（最初の URL で起こす・倒れたら捨てて起こし直す）。
+    fetch_tx: Option<Sender<FetchJob>>,
+    /// 取得のスレッドへ渡した URL ごとの、落とした書庫の受信端と頼んだ席（送出端が落ちたら捨てる）。
+    fetched: Vec<(Option<GhostSeatId>, Receiver<RawInstallRequest>)>,
     /// 取得のスレッドが URL を扱っている最中か。
     fetching: bool,
     /// 終了の待ちへ登記した取得の門（取得のスレッドと共有）。
@@ -113,6 +115,7 @@ impl InstallDesk {
             overwrite: None,
             fetch_queue: VecDeque::new(),
             fetch_tx: None,
+            fetched: Vec::new(),
             fetching: false,
             fetch_gate,
             fetch_tools: FetchTools::real(),
@@ -122,20 +125,22 @@ impl InstallDesk {
 
 /// 取り出しの系（Input の段・`dispatch_pointer_events` の後）。窓口が無ければ無操作。
 pub(crate) fn drain(world: &mut World) {
-    let Some(desk) = world.get_non_send::<InstallDesk>() else {
+    let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;
     };
-    let raws: Vec<(Option<GhostSeatId>, RawInstallRequest)> = desk
+    let fetched = take_fetched(&mut desk);
+    let mut raws: Vec<(Option<GhostSeatId>, RawInstallRequest)> = desk
         .raw_rx
         .try_iter()
         .map(|raw| (None, raw))
-        .chain(
-            crate::seat_cues::take_install(world)
-                .into_iter()
-                .map(|(seat, raw)| (Some(seat), raw)),
-        )
+        .chain(fetched)
         .collect();
     let asks: Vec<DeskAsk> = desk.asks_rx.try_iter().collect();
+    raws.extend(
+        crate::seat_cues::take_install(world)
+            .into_iter()
+            .map(|(seat, raw)| (Some(seat), raw)),
+    );
     for (seat, raw) in raws {
         match raw {
             RawInstallRequest::Path { path, origin } => {
@@ -148,8 +153,7 @@ pub(crate) fn drain(world: &mut World) {
                     },
                 );
             }
-            // shortcut: 取得した書庫は席を持たずに戻るので起動の席へ当たる。取得の待ち行列が席を運ぶようになったら席を渡す。
-            RawInstallRequest::Url(url) => queue_fetch(world, url),
+            RawInstallRequest::Url(url) => queue_fetch(world, seat, url),
         }
     }
     for ask in asks {
@@ -382,7 +386,7 @@ pub(crate) fn discard_for_exit(world: &mut World) {
         return;
     };
     desk.fetch_tx = None;
-    for url in desk.fetch_queue.drain(..) {
+    for (_, url) in desk.fetch_queue.drain(..) {
         record_fetch_abandoned(&url);
     }
     let paths: Vec<PathBuf> = desk.queue.drain(..).flat_map(|o| o.archives).collect();
@@ -682,15 +686,30 @@ fn hand_next_order(world: &mut World) {
     }
 }
 
-/// URL を取得の待ち行列の末尾へ積む。終了が始まっていれば積まずに記録だけ残す。
-fn queue_fetch(world: &mut World, url: String) {
+/// URL を頼んだ席とともに取得の待ち行列の末尾へ積む。終了が始まっていれば積まずに記録だけ残す。
+fn queue_fetch(world: &mut World, seat: Option<GhostSeatId>, url: String) {
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;
     };
     if desk.gate.is_closing() {
         return record_fetch_abandoned(&url);
     }
-    desk.fetch_queue.push_back(url);
+    desk.fetch_queue.push_back((seat, url));
+}
+
+/// 落とした書庫の生の要求を、頼んだ席を付けて全件取り出す。送出端が落ちた受信端は捨てる。
+fn take_fetched(desk: &mut InstallDesk) -> Vec<(Option<GhostSeatId>, RawInstallRequest)> {
+    let mut raws = Vec::new();
+    desk.fetched.retain(|(seat, rx)| {
+        loop {
+            match rx.try_recv() {
+                Ok(raw) => raws.push((*seat, raw)),
+                Err(TryRecvError::Empty) => break true,
+                Err(TryRecvError::Disconnected) => break false,
+            }
+        }
+    });
+    raws
 }
 
 /// 取得のスレッドが空いていれば、待っている URL の先頭を渡す。スレッドが居なければ起こし直し、
@@ -701,24 +720,25 @@ fn hand_next_fetch(world: &mut World) {
     };
     let desk = &mut *desk;
     while !desk.fetching && !desk.gate.is_closing() {
-        let Some(url) = desk.fetch_queue.pop_front() else {
+        let Some((seat, url)) = desk.fetch_queue.pop_front() else {
             return;
         };
-        let url = match &desk.fetch_tx {
-            Some(tx) => match tx.send(url) {
+        let (reply, fetched) = mpsc::channel();
+        desk.fetched.push((seat, fetched));
+        let job = match &desk.fetch_tx {
+            Some(tx) => match tx.send((url, reply)) {
                 Ok(()) => {
                     desk.fetching = true;
                     continue;
                 }
-                Err(SendError(url)) => url,
+                Err(SendError(job)) => job,
             },
-            None => url,
+            None => (url, reply),
         };
         desk.fetch_tx = fetch_url::spawn_fetcher(
-            url,
+            job,
             desk.fetch_tools.clone(),
             desk.fetch_gate.clone(),
-            desk.raw_tx.clone(),
             desk.asks_tx.clone(),
         );
         desk.fetching = desk.fetch_tx.is_some();

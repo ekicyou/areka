@@ -193,10 +193,9 @@ fn fetch_once(
         online: &UNOBSERVED,
     };
     let urls = spawn_fetcher(
-        URL.to_owned(),
+        (URL.to_owned(), raw),
         tools,
         Arc::new(WorkGate::default()),
-        raw,
         desk,
     );
     assert!(urls.is_some(), "install-fetch が起きる");

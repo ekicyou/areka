@@ -128,3 +128,44 @@ fn a_drop_on_b_reaches_only_b_and_a_result_for_a_gone_seat_is_logged_and_dropped
         "捨てた結果は残らない"
     );
 }
+
+#[test]
+fn a_url_install_asked_by_b_becomes_an_order_on_b() {
+    const URL: &str = "https://example.com/files/b.nar";
+    static ONLINE: areka_kanade::online::OnlineCounter = areka_kanade::online::OnlineCounter::new();
+    let dir = TempPath::new("install-seat-pair-url");
+    let mut world = desk_world();
+    set_fetch_tools_for_test(
+        &mut world,
+        FetchTools {
+            dir: dir.child("download"),
+            make: crate::install::fetch_url_test_support::FakeFetch::new()
+                .serve(URL, b"b")
+                .maker(),
+            online: &ONLINE,
+        },
+    );
+    world.non_send_mut::<InstallDesk>().busy = true;
+    let _a = seat(&mut world, "a");
+    let b = seat(&mut world, "b");
+
+    let (b_script, _) = crate::seat_cues::test_support::put_fake_cues_for_test(&mut world, b.id);
+    b_script
+        .send(RawInstallRequest::Url(URL.to_owned()))
+        .expect("B の席の受け端は生きている");
+    areka_runtime::spine::wait_until(
+        "取得した書庫が依頼になる",
+        areka_runtime::spine::Progress::Unknown,
+        || {
+            drain(&mut world);
+            !crate::install::queued_orders(&world).is_empty()
+        },
+    )
+    .expect("依頼が積まれる");
+
+    let seats: Vec<_> = crate::install::queued_orders(&world)
+        .iter()
+        .map(|order| order.seat)
+        .collect();
+    assert_eq!(seats, vec![Some(b.id)], "取得した書庫の注文は B の席を持つ");
+}
