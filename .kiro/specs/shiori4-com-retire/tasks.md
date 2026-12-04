@@ -109,7 +109,7 @@
   - _Dispatch: mechanical — 直す行と言い換えを設計が与える_
   - _Requirements: 4.3, 5.5, 7.3, 7.6_
 
-- [ ] 4.5 (P) 残るコードの注記から消えた道とクレートの名指しを外す
+- [x] 4.5 (P) 残るコードの注記から消えた道とクレートの名指しを外す
   - `areka-ghost`（`shiori_wiring.rs`・`tests/ghost/recorder.rs`・`tests/ghost/spine_e2e_test.rs`）・`areka-shiori-client`（`client.rs`・`request_headers.rs`・`charset.rs`）・`areka-shiori-host`（`shiori_proxy.rs`）・kanade（`shiori/probe.rs` の記録の文・`shiori/real.rs`）の注記を design.md の「直す（注記）」のとおりに直す
   - ロジック・公開の口（`map_get_reply`・`request_of` は `pub` のまま）・記録の `event` の名前は変えない。`pub` の項目の `///` の 1 行目は日本語 1 行のまま残し、経緯・spec の名前・要件の番号を書かない
   - 完了の姿: 触ったクレートが建ち試験が緑で、差分がコメントと記録の文 1 つだけ
