@@ -189,7 +189,7 @@ impl WindowsClosed {
 ///   ときだけ、受け口も無い初回の状態へ戻す（ほかの席の窓の鎖は残す）。
 /// - `ZOrderAbsentReports`（窓の無かった宣言要素の報告の控え）: 残すと次の一式で同じ不在が
 ///   報告されない。
-/// - `StickyGroupLedger`（窓の組の帳簿）・`CharDragSession`（ドラッグの控え・閉じる席の窓のドラッグのときだけ）:
+/// - `StickyGroupLedger`（窓の組の帳簿）・`CharDragSession`（ドラッグの控え・閉じる席のドラッグのときだけ）:
 ///   台本の組と消した窓の `Entity` を次の一式へ持ち越さない。SHIORI だけの読み直しはここを通らないので残る。
 /// - `BalloonLockLedger`（バルーンの動かせない指定の帳簿）: descript の段も台本の lock も次の一式へ
 ///   持ち越さない。SHIORI だけの読み直しはここを通らないので残る。
@@ -199,16 +199,14 @@ impl WindowsClosed {
 /// - `FirstExit`・`SessionEnded`: 終了の記録。`BootContext`・`GhostSeats`・`SwitchInFlight`・
 ///   `GhostBootInputsSource`・`AppExit`・`Schedules`・描画の装置（`GraphicsCore` ほか）・
 ///   `ZOrderPairStrategy`（系の登録と一緒にプロセスに 1 回）も同じ。
-/// - `MonitorSnapshot`・`MonitorDpiTable`: 画面の表。毎フレーム同期し、窓を開くたびにも据え直す。
+/// - `MonitorSnapshot`・`MonitorDpiTable`: 画面の表（席をまたいで 1 つ）。毎フレーム同期し、窓を開く閉包は無いときだけ据える。
 /// - ゴーストごとの結線（`RuntimeWiring`・`ChangeRx`・`MouseWiring`・
 ///   `BalloonWiring`・メニュー・記憶の結線など）: 起こすたびに `insert_non_send` で差し替わる。
 /// - 環境変数の読み取りの控え（`OnceLock`）と系の `Local`: 窓の一式に依らない。
 pub fn close_windows_for_restart(world: &mut World, seat: GhostSeatId) -> WindowsClosed {
-    let drags_this_seat = world.get_resource::<CharDragSession>().is_some_and(|drag| {
-        world
-            .get::<GhostWindowMarker>(drag.dragged())
-            .is_some_and(|marker| marker.seat == seat)
-    });
+    let drags_this_seat = world
+        .get_resource::<CharDragSession>()
+        .is_some_and(|drag| drag.seat() == Some(seat));
     let closed = despawn_seat_windows(world, seat);
     remove_seat_state::<(
         GhostWindows,

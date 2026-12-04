@@ -143,7 +143,7 @@ fn forget_entries_without_wiring_logs_debug_and_does_nothing() {
         scope: 0,
         axis: Axis::X,
     }];
-    let ((), events) = capture(|| forget_entries(&world, keys));
+    let ((), events) = capture(|| forget_entries(&world, crate::seat::GhostSeatId::FIRST, keys));
     let hits: Vec<_> = events
         .iter()
         .filter(|e| e.message().contains("鍵を消す投函を no-op"))

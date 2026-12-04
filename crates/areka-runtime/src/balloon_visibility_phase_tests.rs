@@ -207,26 +207,29 @@ fn scope_without_present_target_is_skipped_and_logged_once() {
 #[test]
 fn dragging_requires_both_balloon_window_and_drag_marker() {
     let mut world = World::new();
-    assert!(!observe_dragging(&mut world), "標識が無ければ成立しない");
+    assert!(
+        !observe_dragging(&mut world, None),
+        "標識が無ければ成立しない"
+    );
 
     let balloon = world.spawn(BalloonWindowMarker { scope: 0 }).id();
     assert!(
-        !observe_dragging(&mut world),
+        !observe_dragging(&mut world, None),
         "バルーン窓だけではドラッグ中ではない"
     );
 
     let other = world.spawn(WindowDragging).id();
     assert!(
-        !observe_dragging(&mut world),
+        !observe_dragging(&mut world, None),
         "バルーン窓でない窓のドラッグは対象外"
     );
 
     world.entity_mut(balloon).insert(WindowDragging);
-    assert!(observe_dragging(&mut world), "両方揃えば成立する");
+    assert!(observe_dragging(&mut world, None), "両方揃えば成立する");
 
     world.entity_mut(balloon).remove::<WindowDragging>();
     world.despawn(other);
-    assert!(!observe_dragging(&mut world), "ドラッグ終了で戻る");
+    assert!(!observe_dragging(&mut world, None), "ドラッグ終了で戻る");
 }
 
 // ---------------------------------------------------------------------------

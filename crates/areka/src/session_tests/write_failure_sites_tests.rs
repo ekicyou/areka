@@ -222,7 +222,8 @@ fn every_write_kind_reaches_the_desk() {
         got,
     ));
 
-    insert_persist_wiring(world, publisher.clone());
+    let seat = areka_placement::seat::only_seat(&*world).expect("1 つの席が据わっている");
+    insert_persist_wiring(world, seat, publisher.clone());
     let got = posted(world, &publisher, |w| {
         persist_entries(
             w,

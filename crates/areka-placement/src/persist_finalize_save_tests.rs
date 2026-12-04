@@ -81,9 +81,18 @@ impl Store {
 
     /// 記憶の送り口を World へ挿す。
     pub(crate) fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.parts.publisher.clone(),
-        });
+        self.wire_seat(world, crate::seat::GhostSeatId::FIRST);
+    }
+
+    /// 記憶の送り口を席 `seat` へ挿す。
+    pub(crate) fn wire_seat(&self, world: &mut World, seat: crate::seat::GhostSeatId) {
+        crate::seat::put_in_seat_map(
+            world,
+            seat,
+            PersistWiring {
+                publisher: self.parts.publisher.clone(),
+            },
+        );
     }
 
     /// 送ったものの書き込みが済むのを待ってから、記憶を読み戻す。

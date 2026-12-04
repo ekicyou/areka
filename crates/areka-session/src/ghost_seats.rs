@@ -3,9 +3,12 @@
 use std::path::Path;
 
 use areka_kanade::CloseReason;
+use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
-    GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames, forget_seat,
+    GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames,
+    forget_in_seat_map, forget_seat,
 };
+use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use bevy_ecs::prelude::*;
 
 use super::GhostSession;
@@ -133,6 +136,7 @@ pub fn seat_session(
         .insert((origin, GhostSeatCurrent(current)));
     if let Some(runtime) = session.runtime() {
         crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
+        crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     put_session(world, seat, session);
     seat
@@ -153,6 +157,10 @@ pub(crate) fn reseat_session(
         world
             .entity_mut(entity)
             .insert((names, GhostSeatCurrent(current)));
+    }
+    // 倒れ先の起動は席を知らずに起きるので、ここで記憶の送り口を新しい実行系へ結び直す。
+    if let Some(runtime) = session.runtime() {
+        crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     put_session(world, seat, session);
 }
@@ -182,9 +190,10 @@ pub use areka_placement::seat::only_seat;
 
 /// 席の表の消し方を登録する（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {
-    world
-        .get_resource_or_init::<GhostSeatForgetters>()
-        .register(forget_session);
+    let mut forgetters = world.get_resource_or_init::<GhostSeatForgetters>();
+    forgetters.register(forget_session);
+    forgetters.register(forget_in_seat_map::<PersistWiring>);
+    forgetters.register(forget_in_seat_map::<ShellCursorAssets>);
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

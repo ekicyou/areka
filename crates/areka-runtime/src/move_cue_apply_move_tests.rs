@@ -90,9 +90,13 @@ pub(super) fn persisted_after(
         ..ScopeRoots::default()
     };
     let parts = spawn_sylphya(SylphyaInit::new(roots.clone(), shared.clone()));
-    world.insert_non_send(PersistWiring {
-        publisher: parts.publisher.clone(),
-    });
+    areka_placement::seat::put_in_seat_map(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        PersistWiring {
+            publisher: parts.publisher.clone(),
+        },
+    );
     act(world);
     parts.publisher.barrier().expect("barrier が返る");
     let stored = load_scope(PersistScope::Ghost, &roots, &shared);

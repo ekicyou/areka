@@ -219,9 +219,14 @@ pub fn prepare_ghost_windows(
 
     let ghost_root = cfg.ghost_root.clone();
     let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {
-        // 2 源は同時に挿す（片方だけ古い運転を作らない）。
-        world.insert_resource(sources.snapshot);
-        world.insert_resource(sources.dpi_table);
+        // 2 源は席をまたいで 1 つで、毎フレームの同期が新しくする。準備の時点の写しで上書きしないよう
+        // 無いときだけ、同時に挿す（片方だけ古い運転を作らない）。
+        if !world.contains_resource::<areka_placement::follow::MonitorSnapshot>()
+            || !world.contains_resource::<areka_placement::follow::MonitorDpiTable>()
+        {
+            world.insert_resource(sources.snapshot);
+            world.insert_resource(sources.dpi_table);
+        }
         let windows =
             areka_placement::spawn::spawn_ghost_windows(world, seat, &placements, &titles);
         areka_placement::seat_windows::seed_seat_windows_state(
@@ -451,10 +456,9 @@ pub fn boot_ghost(
                 event = "fallback_boot_wired_off",
                 "LogSink フォールバックで起動しました（runtime wire 不成立）"
             );
-            // fallback boot でも生きた runtime があれば wired 経路と同型に `PersistWiring`（NonSend）を同一
-            // World へ挿入する（両経路で DragEnd→persist_entries の write-through 導管を確立）。起動成功時の
-            // 記憶の書き込みも wired 経路と同じ 1 か所で行う。
-            crate::boot_seam::on_boot_ok(world, &runtime, ghost, balloon);
+            // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
+            // wired 経路と同じ 1 か所で行う。
+            crate::boot_seam::on_boot_ok(world, None, &runtime, ghost, balloon);
             Some(runtime)
         }
         Err(err) => {

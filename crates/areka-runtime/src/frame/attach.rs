@@ -233,7 +233,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, world: &mut World) {
     // この相がもう 1 度走って新しいシェルの束を渡す。
     boxes.hand_to(&mut wiring.runtime.borrow_mut(), world);
     // シェルのカーソルも同じく新しいシェルの分へ入れ替える。
-    cursors.hand_to(world);
+    cursors.hand_to(world, Some(seat));
     let author_dpis = AuthorDpis {
         shell: shell_author_dpi,
         balloon: balloon_author_dpi,

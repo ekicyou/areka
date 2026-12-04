@@ -81,9 +81,13 @@ impl PersistStore {
 
     /// World に記憶の送り口を置く。置き直せば、前の送り口は差し替わる。
     pub fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.publisher.clone(),
-        });
+        areka_placement::seat::put_in_seat_map(
+            world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: self.publisher.clone(),
+            },
+        );
     }
 
     /// 送ったものの書き込みが済むのを待ってから、記憶を読み戻す。

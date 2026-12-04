@@ -194,8 +194,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
         world
             .resource::<areka_placement::seat::GhostSeatForgetters>()
             .len(),
-        1,
-        "席の器（GhostSeats）の消し方の登録の数が違う"
+        3,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル）の消し方の登録の数が違う"
     );
 }
 

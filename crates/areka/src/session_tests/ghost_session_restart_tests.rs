@@ -215,6 +215,54 @@ fn close_before_commit_arrives_spawns_no_window() {
     );
 }
 
+/// 窓を作る閉包は、World にもうあるモニタの写し（席をまたいで 1 つ・毎フレームの同期が新しくする）を
+/// 準備の時点の写しで上書きしない。
+#[test]
+fn the_window_closure_keeps_the_monitor_tables_already_in_the_world() {
+    use areka_placement::follow::{MonitorDpiTable, MonitorSnapshot};
+    use areka_placement::resolver::RectPx;
+    // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    let sample = acquire_emo2();
+    let cfg = ConfigInputs {
+        ghost_root: sample.folder().to_path_buf(),
+        balloon_root: emo2_balloon(&sample),
+    };
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    world.insert_resource(WintfTaskPool::new());
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, drain_counting);
+    let live = MonitorSnapshot {
+        work_areas: vec![RectPx {
+            left: 7,
+            top: 7,
+            right: 1007,
+            bottom: 707,
+        }],
+    };
+    world.insert_resource(live.clone());
+    world.insert_resource(MonitorDpiTable::default());
+
+    let prepared = prepare_ghost_windows(&mut world, &cfg).expect("emo2 の窓の準備は通る");
+    let seat = areka_placement::test_support::ensure_first_seat(&mut world);
+    commit_ghost_windows(&mut world, prepared, seat);
+    let spawned = run_input_until(&mut world, |w| ghost_window_count(w) > 0);
+
+    assert_eq!(
+        (
+            spawned,
+            world.get_resource::<MonitorSnapshot>(),
+            world.get_resource::<MonitorDpiTable>(),
+        ),
+        (true, Some(&live), Some(&MonitorDpiTable::default())),
+        "(窓が生えた, モニタの写し, モニタ別の拡大率の表)"
+    );
+}
+
 /// emo2 の複製のシェルの descript に 1 行（`seriko.sticky-window`・`kero.balloon.dontmove` ほか）を書き足し、窓を準備して投函し、窓が
 /// 生えるまで `Input` 段を回す。戻り値は窓が生えた後の World と、回したあいだの記録。
 fn boot_windows_with_descript_line(line: &str) -> (World, Vec<log_capture_kit::CapturedEvent>) {

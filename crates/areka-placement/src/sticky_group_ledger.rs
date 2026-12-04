@@ -15,7 +15,7 @@ use tracing::{info, warn};
 use super::follow::sync_drag_writer;
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_state_mut};
-use super::spawn::CharWindowMarker;
+use super::spawn::{CharWindowMarker, GhostWindowMarker};
 use super::zorder_group_ledger::parse_scope_id;
 
 /// 組の出どころ。
@@ -209,9 +209,10 @@ fn warn_absent_members(
     when: &'static str,
 ) {
     let present: BTreeSet<u32> = world
-        .query::<&CharWindowMarker>()
+        .query::<(&CharWindowMarker, &GhostWindowMarker)>()
         .iter(world)
-        .filter_map(|marker| u32::try_from(marker.scope).ok())
+        .filter(|(_, owner)| owner.seat == seat)
+        .filter_map(|(marker, _)| u32::try_from(marker.scope).ok())
         .collect();
     for &scope in members.difference(&present) {
         warn!(

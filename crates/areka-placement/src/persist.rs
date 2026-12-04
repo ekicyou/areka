@@ -674,3 +674,6 @@ mod restore_tests;
 #[cfg(test)]
 #[path = "persist_saved_form_tests.rs"]
 mod saved_form_tests;
+#[cfg(test)]
+#[path = "persist_seat_tests.rs"]
+mod seat_tests;

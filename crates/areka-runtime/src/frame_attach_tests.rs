@@ -270,9 +270,11 @@ fn attach_hands_the_boot_shell_cursors_to_the_world() {
     assert_eq!(
         (
             wiring.attached,
-            world
-                .get_non_send::<ShellCursorAssets>()
-                .map(|a| a.rows.rows.get(&key).cloned()),
+            areka_placement::seat::in_seat_map::<ShellCursorAssets>(
+                &world,
+                areka_placement::seat::GhostSeatId::FIRST
+            )
+            .map(|a| a.rows.rows.get(&key).cloned()),
         ),
         (true, Some(Some(Shape::System(SystemCursor::Cross)))),
         "(装着した, 世界のカーソルの表の行)"

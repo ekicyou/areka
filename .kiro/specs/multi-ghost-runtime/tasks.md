@@ -104,7 +104,7 @@
   - _Dispatch: standard — 閉じた回数と閉じ・開き直しを席ごとに分ける_
   - _Requirements: 1.4, 3.2_
 
-- [ ] 4.5 位置の記憶とカーソルの資産を席の表へ移し、全部の窓を回す読み手を席で絞る
+- [x] 4.5 位置の記憶とカーソルの資産を席の表へ移し、全部の窓を回す読み手を席で絞る
   - 位置の記憶の結線とシェルのカーソルの資産を席ごとの器へ移し、消し方を登録する。位置の記憶はその席の記憶へだけ書く
   - 寄り添いの相手の窓をスコープ番号で探す 2 か所・バルーンの固定・寄り添いの組の台帳・ドラッグ中の判定・カーソルの配りを、席の窓だけに絞る。ドラッグは席を持ち、閉じる席のドラッグのときだけ消す
   - モニタの写しは窓を作る閉包が「無いときだけ入れる」にする（席をまたいで 1 つ）
@@ -307,3 +307,4 @@
 - 設計との違い: 起動のシェルの選びは席より前（prepare → boot）に決まり消費されるので、席の entity ではなくゴーストの根を鍵にした `BootShellChoices`（World の Resource）に置いた。同じフォルダの席は 1 つまで（10.1 の断り）に頼る。席の台帳の引き口は `seat_state` / `seat_state_mut` / `put_seat_state` / `remove_state_from_all_seats`（seat_windows.rs）（4.3）
 - areka は 5.3 まで鎖を鍵 `ZOrderChainKey(0)` 1 本に出す（`publish_chain_plan` の `shortcut:`）。1 体のときも、鎖の外で結び直した組は組ごとに後押しし、動いていない鎖は後押ししない（5.2）
 - 4.4: 窓を作る閉包の（席・回数）の照合は `commit_ghost_windows` の投函時に捕まえる（準備は席より先に走るため）。`ZOrderChainPlan` はどの席にも窓が残らないときだけ外す近道（5.3 で席の鍵ごとに外す）。`CharDragSession` はドラッグ中の窓が閉じる席のものなら外す（席を持たせるのは 4.5）。席の無い World へ投函した閉包は何もしないので、試験は `ensure_first_seat` を先に呼ぶ
+- 4.5: `PersistWiring`・`ShellCursorAssets` は `GhostSeatMap`（`put_in_seat_map`/`in_seat_map`/`forget_in_seat_map`）。送り口は `seat_session`/`reseat_session`/`on_boot_ok(Some(seat))` が `insert_persist_wiring` で結ぶ（`boot_wired` の初回は席を知らないので結ばない）。`balloon_visibility_phase::presenter_seat` は表示層の窓の印から席を引く近道で、6.2 で結線の席に替える。`CharDragSession` は席を持つ

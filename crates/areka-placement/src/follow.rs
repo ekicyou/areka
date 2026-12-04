@@ -237,6 +237,9 @@ mod sticky_follow_drag_tests;
 #[path = "follow_sticky_follow_tests.rs"]
 mod sticky_follow_tests;
 #[cfg(test)]
+#[path = "follow_sticky_seat_tests.rs"]
+mod sticky_seat_tests;
+#[cfg(test)]
 #[path = "follow_test_support.rs"]
 pub(crate) mod test_support;
 #[cfg(test)]

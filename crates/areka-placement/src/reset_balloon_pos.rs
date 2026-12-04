@@ -103,7 +103,7 @@ pub fn reset_balloon_positions(
     let reset = !forget.is_empty();
     if reset {
         // 記憶のずらしの鍵を 1 回で消す（次の起動もキーワードから標準の位置に出る）。
-        forget_entries(world, forget);
+        forget_entries(world, seat, forget);
     }
     reset
 }

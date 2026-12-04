@@ -169,6 +169,26 @@ impl<T> GhostSeatMap<T> {
     }
 }
 
+/// 席の表（`GhostSeatMap<T>`）の席の値を入れ替える。表が無ければ作る。
+pub fn put_in_seat_map<T: 'static>(world: &mut World, seat: GhostSeatId, value: T) {
+    if !world.contains_non_send::<GhostSeatMap<T>>() {
+        world.insert_non_send(GhostSeatMap::<T>::default());
+    }
+    world.non_send_mut::<GhostSeatMap<T>>().insert(seat, value);
+}
+
+/// 席の表の席の値（表か席の値が無ければ `None`）。
+pub fn in_seat_map<T: 'static>(world: &World, seat: GhostSeatId) -> Option<&T> {
+    world.get_non_send::<GhostSeatMap<T>>()?.get(seat)
+}
+
+/// 席の表から席を消す（[`GhostSeatForgetters`] へ登録する消し方）。
+pub fn forget_in_seat_map<T: 'static>(world: &mut World, seat: GhostSeatId) {
+    if let Some(mut map) = world.get_non_send_mut::<GhostSeatMap<T>>() {
+        map.remove(seat);
+    }
+}
+
 /// 各クレートが自分の器の消し方を登録する表（系の登録のときに 1 回）。
 #[derive(Resource, Default)]
 pub struct GhostSeatForgetters(Vec<fn(&mut World, GhostSeatId)>);

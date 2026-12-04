@@ -83,9 +83,13 @@ impl Rig {
                 world.entity_mut(e.unwrap()).insert(DPI::from_dpi(96, 96));
             }
         }
-        world.insert_non_send(PersistWiring {
-            publisher: parts.publisher.clone(),
-        });
+        areka_placement::seat::put_in_seat_map(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: parts.publisher.clone(),
+            },
+        );
         world.put_first_seat_state(basis.unwrap_or(prepared.default_basis));
         Rig {
             world,

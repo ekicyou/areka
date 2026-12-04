@@ -576,7 +576,8 @@ fn finish_shell(
         }
     }
     // 新しいシェルのカーソルを入れ、今の状態のまま出し直してから前のを捨てる。
-    cursors.hand_to(world);
+    let seat = only_seat(world);
+    cursors.hand_to(world, seat);
     // 配置の解決は窓寸を入力に取るので、drain が置き換えで積んだ窓寸の報告をここで先に窓へ
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
     reconcile_reported_sizes(&mut wiring.presenter, world);
@@ -596,7 +597,6 @@ fn finish_shell(
         let wp = (model.windowposition(), model.windowposition_raw().clone());
         balloon.windowpositions.insert(scope as usize, wp);
     }
-    let seat = only_seat(world);
     match seat.and_then(|seat| Some((seat, seat_windows(world, seat)?.clone()))) {
         Some((seat, windows)) => {
             apply_shell_descript(world, &windows, source, &balloon, restored);

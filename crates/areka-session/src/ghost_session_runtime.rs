@@ -34,9 +34,8 @@ pub(crate) fn rewire_runtime_consumers(
     areka_input::wire_mouse_input(world, sender);
     // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
     (BodySystems::of(world).after_runtime_wired)(world, runtime);
-    // 位置永続の World 結線: ゴースト窓を保持する同一 World へ sylphya publisher clone を持つ PersistWiring
-    // （NonSend）を差し、DragEnd→persist_entries の write-through 導管を確立する。続けて起動成功時の記憶を書く。
-    crate::boot_seam::on_boot_ok(world, runtime, ghost, balloon);
+    // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
+    crate::boot_seam::on_boot_ok(world, seat, runtime, ghost, balloon);
     // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で挿入する `ChoiceSelectionInbox` を毎フレーム
     // drain し、dispatcher の inbox 経由で kanade へ全件転送する系（登録は `register_systems`）の送り口を置く。
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。

@@ -33,7 +33,7 @@ use areka_emo_text::scroll_marker::StopReason;
 use areka_kanade::KanadeMsg;
 use areka_sakura::held::HeldQueue;
 use areka_sakura::{ActorKey, TalkId};
-use bevy_ecs::prelude::{Entity, With};
+use bevy_ecs::prelude::With;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{error, info, warn};
@@ -43,7 +43,8 @@ use wintf::ecs::world::tick_wake;
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::super::frame::{RuntimeWiring, resolve_frame_now};
 use super::super::target_map::{balloon_target, shell_target, window_scope};
@@ -267,7 +268,9 @@ fn collect_observations(
         .filter(|(_, (showing, _))| *showing)
         .map(|(&scope, _)| scope)
         .collect();
-    let dragging = observe_dragging(world) || observe_shell_dragging(world, &box_scopes);
+    let seat = presenter_seat(presenter, world, scopes);
+    let dragging =
+        observe_dragging(world, seat) || observe_shell_dragging(world, seat, &box_scopes);
     let hover_wiring = observe_hover_wiring(world, state);
 
     let mut observed = BTreeMap::new();
@@ -452,30 +455,52 @@ fn combine_hover(window: Option<bool>, on_box: bool) -> Option<bool> {
     if on_box { Some(true) } else { window }
 }
 
-/// いずれかのバルーン窓がドラッグ中か。
+/// この相の表示層が描く窓の席（窓の印から引く）。表示の確立した窓が無い・印が無ければ `None`。
+// shortcut: 表示の確立前は席が引けず印のある窓のドラッグを数えない。結線が席を持ったらその席を受ける形に替える
+fn presenter_seat(presenter: &EmoPresenter, world: &World, scopes: &[u32]) -> Option<GhostSeatId> {
+    scopes
+        .iter()
+        .flat_map(|&scope| [balloon_target(scope), shell_target(scope)])
+        .filter_map(|target| presenter.text_slot_view(target))
+        .find_map(|view| world.get::<GhostWindowMarker>(view.window()))
+        .map(|marker| marker.seat)
+}
+
+/// 窓の席が `seat` か（席の印の無い窓は `None` の席として比べる）。
+fn in_seat(owner: Option<&GhostWindowMarker>, seat: Option<GhostSeatId>) -> bool {
+    owner.map(|o| o.seat) == seat
+}
+
+/// 席 `seat` のいずれかのバルーン窓がドラッグ中か。
 ///
 /// `WindowDragging` はドラッグの全期間に載る窓 entity のマーカーで、バルーンではドラッグ対象が
 /// 窓 entity そのものゆえ `BalloonWindowMarker` との連言で判定できる。借用や不在の資源を経由
 /// しないため「観測できない」状態を持たない。
-fn observe_dragging(world: &mut World) -> bool {
+fn observe_dragging(world: &mut World, seat: Option<GhostSeatId>) -> bool {
     world
-        .query_filtered::<Entity, (With<BalloonWindowMarker>, With<WindowDragging>)>()
+        .query_filtered::<Option<&GhostWindowMarker>, (With<BalloonWindowMarker>, With<WindowDragging>)>()
         .iter(world)
-        .next()
-        .is_some()
+        .any(|owner| in_seat(owner, seat))
 }
 
-/// 箱に文字が出ている scope（`box_scopes`）のシェルの窓のどれかがドラッグ中か。
+/// 席 `seat` の、箱に文字が出ている scope（`box_scopes`）のシェルの窓のどれかがドラッグ中か。
 /// 箱の文字はシェルの窓に描かれるので、その窓のドラッグも
 /// バルーン窓のドラッグと同じく待ちを止める。箱に文字が出ていない scope のシェルの窓は数えない。
 /// 標識は [`observe_dragging`] と同じ `WindowDragging` を、
 /// シェルの窓の `CharWindowMarker` との連言で読む。
-fn observe_shell_dragging(world: &mut World, box_scopes: &[u32]) -> bool {
+fn observe_shell_dragging(
+    world: &mut World,
+    seat: Option<GhostSeatId>,
+    box_scopes: &[u32],
+) -> bool {
     !box_scopes.is_empty()
         && world
-            .query_filtered::<&CharWindowMarker, With<WindowDragging>>()
+            .query_filtered::<(&CharWindowMarker, Option<&GhostWindowMarker>), With<WindowDragging>>()
             .iter(world)
-            .any(|marker| window_scope(marker.scope).is_some_and(|s| box_scopes.contains(&s)))
+            .any(|(marker, owner)| {
+                in_seat(owner, seat)
+                    && window_scope(marker.scope).is_some_and(|s| box_scopes.contains(&s))
+            })
 }
 
 // ---------------------------------------------------------------------------
@@ -831,6 +856,10 @@ mod zorder_chain_tests;
 #[cfg(test)]
 #[path = "balloon_visibility_phase_box_tests.rs"]
 mod box_tests;
+
+#[cfg(test)]
+#[path = "balloon_visibility_phase_seat_tests.rs"]
+mod seat_tests;
 
 // トークの終わりから計る時間切れの記録（起点の採り方・番号の無い知らせ）の水準と欄。
 #[cfg(test)]

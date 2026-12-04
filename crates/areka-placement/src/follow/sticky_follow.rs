@@ -87,6 +87,8 @@ pub fn sync_drag_writer(world: &mut World) {
 #[derive(Resource, Debug, Clone)]
 pub struct CharDragSession {
     dragged: Entity,
+    /// ドラッグした窓の席（席の印の無い窓なら `None`）。
+    seat: Option<GhostSeatId>,
     /// ドラッグした窓の始めの位置（`OnDragStart` のときの `WindowPos`・量の起点）。
     dragged_start: PointPx,
     /// このドラッグで wintf が窓を動かすか（wintf が `move_window` を控えたのと同じ回に読む）。
@@ -98,9 +100,9 @@ pub struct CharDragSession {
 }
 
 impl CharDragSession {
-    /// ドラッグしている窓。
-    pub fn dragged(&self) -> Entity {
-        self.dragged
+    /// ドラッグしている窓の席。
+    pub fn seat(&self) -> Option<GhostSeatId> {
+        self.seat
     }
 }
 
@@ -138,6 +140,15 @@ fn scope_of(world: &World, window: Entity) -> Option<usize> {
     world.get::<CharWindowMarker>(window).map(|m| m.scope)
 }
 
+/// 席のキャラクターの窓のうちスコープ `scope` の窓（ほかの席の同じ番号の窓は見ない）。
+fn seat_char_window(world: &mut World, seat: Option<GhostSeatId>, scope: u32) -> Option<Entity> {
+    world
+        .query::<(Entity, &CharWindowMarker, Option<&GhostWindowMarker>)>()
+        .iter(world)
+        .find(|(_, m, owner)| u32::try_from(m.scope) == Ok(scope) && owner.map(|o| o.seat) == seat)
+        .map(|(e, _, _)| e)
+}
+
 /// 席の帳簿での組の相手のスコープ（帳簿が無い・組に無ければ空）。
 fn ledger_partners(world: &World, seat: Option<GhostSeatId>, scope: usize) -> Vec<u32> {
     match (
@@ -166,19 +177,16 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
     let wintf_moves = world
         .get::<DragConfig>(dragged)
         .is_some_and(|d| d.move_window);
+    let seat = seat_of(world, dragged);
     let wanted = scope_of(world, dragged)
-        .map(|scope| ledger_partners(world, seat_of(world, dragged), scope))
+        .map(|scope| ledger_partners(world, seat, scope))
         .unwrap_or_default();
     let mut partners = Vec::new();
     for want in wanted {
-        let found = world
-            .query::<(Entity, &CharWindowMarker)>()
-            .iter(world)
-            .find(|(_, m)| u32::try_from(m.scope) == Ok(want))
-            .map(|(e, m)| (e, m.scope));
-        match found.and_then(|(window, scope)| {
+        let found = seat_char_window(world, seat, want);
+        match found.and_then(|window| {
             position_px(world, window).map(|start| PartnerStart {
-                scope,
+                scope: want as usize,
                 window,
                 start,
             })
@@ -194,6 +202,7 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
     }
     world.insert_resource(CharDragSession {
         dragged,
+        seat,
         dragged_start,
         wintf_moves,
         anchor,
@@ -368,12 +377,7 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
     }
     let mut moved = Vec::new();
     for want in ledger_partners(world, Some(seat), target_scope as usize) {
-        let Some(window) = world
-            .query::<(Entity, &CharWindowMarker)>()
-            .iter(world)
-            .find(|(_, m)| u32::try_from(m.scope) == Ok(want))
-            .map(|(e, _)| e)
-        else {
+        let Some(window) = seat_char_window(world, Some(seat), want) else {
             warn!(
                 event = "sticky_member_absent",
                 scope = want,

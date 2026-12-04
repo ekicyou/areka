@@ -6,12 +6,6 @@ use std::rc::Rc;
 
 struct Wiring(PhantomData<Rc<()>>);
 
-fn forget_wiring(world: &mut World, seat: GhostSeatId) {
-    if let Some(mut map) = world.get_non_send_mut::<GhostSeatMap<Wiring>>() {
-        map.remove(seat);
-    }
-}
-
 fn names(name: &str) -> GhostSeatNames {
     GhostSeatNames {
         name: name.to_string(),
@@ -23,18 +17,15 @@ fn world_with_wiring() -> World {
     let mut world = World::new();
     world.init_resource::<GhostSeatIndex>();
     world.init_resource::<GhostSeatForgetters>();
-    world.insert_non_send(GhostSeatMap::<Wiring>::default());
     world
         .resource_mut::<GhostSeatForgetters>()
-        .register(forget_wiring);
+        .register(forget_in_seat_map::<Wiring>);
     world
 }
 
 fn seat_with_wiring(world: &mut World, name: &str) -> (GhostSeatId, Entity) {
     let (seat, entity) = GhostSeatIndex::allocate(world, names(name));
-    world
-        .non_send_mut::<GhostSeatMap<Wiring>>()
-        .insert(seat, Wiring(PhantomData));
+    put_in_seat_map(world, seat, Wiring(PhantomData));
     (seat, entity)
 }
 
@@ -72,9 +63,8 @@ fn forgetting_one_seat_keeps_the_other_and_clears_every_store() {
     assert_eq!(index.len(), 1);
     assert!(world.get_entity(entity_a).is_err());
     assert!(world.get::<GhostSeat>(entity_b).is_some());
-    let map = world.non_send::<GhostSeatMap<Wiring>>();
-    assert!(map.get(a).is_none());
-    assert!(map.get(b).is_some());
+    assert!(in_seat_map::<Wiring>(&world, a).is_none());
+    assert!(in_seat_map::<Wiring>(&world, b).is_some());
 }
 
 #[test]

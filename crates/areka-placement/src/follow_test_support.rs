@@ -519,9 +519,13 @@ impl SylphyaRig {
 
     /// UI スレッド常駐の保存投函口を World へ挿す（persist_entries が引く NonSend リソース）。
     pub(super) fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.parts.publisher.clone(),
-        });
+        crate::seat::put_in_seat_map(
+            world,
+            crate::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: self.parts.publisher.clone(),
+            },
+        );
     }
 
     /// 投函済みの保存がすべて書き終わってから Ghost スコープを読む（同一送信端 FIFO）。

@@ -19,7 +19,8 @@ use super::super::hover_region::cursor_pick::{
     Origin, Shown, Spot, WindowCursor, pick_shape, plan_cursor,
 };
 use super::super::{MouseWiring, char_scope, resolve_hit_owned};
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::in_seat_map;
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorRows, GhostCursorKeys, Shape, SystemCursor};
 
@@ -135,7 +136,8 @@ pub(crate) fn answer_char_cursor(
 ) -> Option<CursorReply> {
     let scope = char_scope(world, window)?;
     world.get_non_send::<MouseWiring>()?;
-    let assets = world.get_non_send::<ShellCursorAssets>()?;
+    let seat = world.get::<GhostWindowMarker>(window)?.seat;
+    let assets = in_seat_map::<ShellCursorAssets>(world, seat)?;
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。
     cursors

@@ -227,20 +227,20 @@ fn shell_window_drag_counts_for_scopes_with_box_text() {
     world.spawn((CharWindowMarker { scope: 1 }, WindowDragging));
 
     assert!(
-        !observe_shell_dragging(&mut world, &[0]),
+        !observe_shell_dragging(&mut world, None, &[0]),
         "scope 0 のシェルの窓はドラッグしていない"
     );
     assert!(
-        observe_shell_dragging(&mut world, &[1]),
+        observe_shell_dragging(&mut world, None, &[1]),
         "箱に文字の出ている scope 1 のシェルの窓をドラッグ中"
     );
     assert!(
-        !observe_shell_dragging(&mut world, &[]),
+        !observe_shell_dragging(&mut world, None, &[]),
         "箱に文字の出ている scope が無ければ数えない"
     );
 
     world.entity_mut(shell0).insert(WindowDragging);
-    assert!(observe_shell_dragging(&mut world, &[0]));
+    assert!(observe_shell_dragging(&mut world, None, &[0]));
 }
 
 /// 窓の scope の上限を越えるシェルの窓は、`as u32` で 0 へ切り捨てられて scope 0 のドラッグに
@@ -257,7 +257,7 @@ fn a_dragged_shell_window_past_the_scope_limit_does_not_hold_scope_zero() {
     ));
 
     let (dragging, counts) =
-        log_capture_kit::count_levels(|| observe_shell_dragging(&mut world, &[0]));
+        log_capture_kit::count_levels(|| observe_shell_dragging(&mut world, None, &[0]));
     assert!(!dragging, "上限越えの窓のドラッグで scope 0 の抑止が立った");
     assert_eq!(
         counts,

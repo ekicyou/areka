@@ -14,7 +14,7 @@ use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::follow::origin_position;
 use super::super::resolver::{PointPx, SizePx};
-use super::super::seat::GhostSeatId;
+use super::super::seat::{GhostSeatId, in_seat_map};
 use super::super::seat_windows::{seat_state, seat_windows};
 use super::super::spawn::GhostWindows;
 use super::super::sticky_group_ledger::StickyGroupLedger;
@@ -27,7 +27,7 @@ use super::{
 // State Management（PersistWiring）＋保存投函ヘルパ
 // ---------------------------------------------------------------------------
 
-/// UI スレッド常駐の保存投函口（**NonSend** リソース・`MouseWiring`／`RuntimeWiring` 先例）。
+/// UI スレッド常駐の保存投函口（席ごとに `GhostSeatMap<PersistWiring>`（NonSend）へ置く）。
 ///
 /// [`SylphyaPublisher`] は `Clone + Send`（内部 `std::sync::mpsc::Sender`）だが `Sync` を仮定せず、
 /// UI スレッド専有の規律とも一致するため **NonSend** リソースとして World に持たせる。書く呼び手 3 か所（`persist` のモジュールの doc に並べる。2 か所は [`persist_entries`]、
@@ -40,7 +40,7 @@ pub struct PersistWiring {
 
 /// 保存 entries を Ghost 永続スコープへ write-through 投函するフック用ヘルパ。
 ///
-/// World から [`PersistWiring`] NonSend リソースを引き、存在すれば
+/// 席の [`PersistWiring`] を引き、存在すれば
 /// [`SylphyaPublisher::persist_put`]`(PersistScope::Ghost, entries)` を呼ぶ（**Ghost スコープ固定**＝
 /// 当該ゴーストスコープのみ）。`persist_put` は fire-and-forget（reply なし）で**非ブロッキング**
 /// ——UI スレッドに同期 IO を持ち込まない（write-through の実 IO 確定は sylphya アクタースレッドの領分・
@@ -63,7 +63,7 @@ fn send_entries(
     logged: &BTreeSet<usize>,
     chain: Option<&ChainRule>,
 ) {
-    let Some(wiring) = world.get_non_send::<PersistWiring>() else {
+    let Some(wiring) = in_seat_map::<PersistWiring>(world, seat) else {
         debug!(
             entry_count = entries.len(),
             "PersistWiring 不在: 保存投函を no-op（fallback boot 経路の縮退・6.2）"
@@ -128,8 +128,8 @@ fn is_unmarked_old_memory(ghost_windows: &GhostWindows, scope: usize) -> bool {
 ///
 /// [`PersistWiring`] 不在は [`persist_entries`] と同じく `debug!` ＋ no-op。消す鍵に隣り合いの印は
 /// 足さない（位置を書かないので印の時機ではない）。
-pub fn forget_entries(world: &World, keys: Vec<PersistKey>) {
-    let Some(wiring) = world.get_non_send::<PersistWiring>() else {
+pub fn forget_entries(world: &World, seat: GhostSeatId, keys: Vec<PersistKey>) {
+    let Some(wiring) = in_seat_map::<PersistWiring>(world, seat) else {
         debug!(
             key_count = keys.len(),
             "PersistWiring 不在: 鍵を消す投函を no-op（fallback boot 経路の縮退・6.2）"
@@ -307,7 +307,7 @@ fn push_adjacency_marks(
 /// World は変えず（`&World`）、panic しない。戻す側の [`apply_restored_placements`] は
 /// 純関数で World を持たないので、ここへは届かない（寄せ直した位置を書き戻さない構造を保つ）。
 pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
-    if world.get_non_send::<PersistWiring>().is_none() {
+    if in_seat_map::<PersistWiring>(world, seat).is_none() {
         // 結線は成り立ったが実行系が無い回。スコープごとの行は出さない。
         info!(
             target: "areka::persist::save",

@@ -19,7 +19,9 @@ use super::super::super::pointer_test_support::world_with_wiring;
 use super::super::char_watch;
 use super::{BUNDLED, CharCursors, register_char_cursor};
 use crate::hover_region::cursor_pick::Spot;
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::seat::{GhostSeatId, in_seat_map, put_in_seat_map};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+use areka_placement::test_support::ensure_first_seat;
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorScene, Shape, SystemCursor};
@@ -42,17 +44,27 @@ fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
 
 fn wired_world(assets: Option<ShellCursorAssets>) -> World {
     let (mut world, _rx) = world_with_wiring(mock, Box::new(|| 0));
+    let seat = ensure_first_seat(&mut world);
     if let Some(a) = assets {
-        world.insert_non_send(a);
+        put_in_seat_map(&mut world, seat, a);
     }
     register_char_cursor(&mut world);
     world
 }
 
 fn char_window(world: &mut World, scope: usize) -> Entity {
+    let seat = ensure_first_seat(world);
     world
-        .spawn((Window::default(), CharWindowMarker { scope }))
+        .spawn((
+            Window::default(),
+            CharWindowMarker { scope },
+            GhostWindowMarker { seat },
+        ))
         .id()
+}
+
+fn first_seat_assets(world: &World) -> &ShellCursorAssets {
+    in_seat_map::<ShellCursorAssets>(world, GhostSeatId::FIRST).expect("最初の席の資源")
 }
 
 fn ask(trigger: CursorTrigger, x: i32) -> CursorAsk {
@@ -129,7 +141,8 @@ fn balloon_window_and_unwired_worlds_are_not_handled() {
 
     // マウスの結線が無い世界。
     let mut world = World::new();
-    world.insert_non_send(ShellCursorAssets::default());
+    let seat = ensure_first_seat(&mut world);
+    put_in_seat_map(&mut world, seat, ShellCursorAssets::default());
     register_char_cursor(&mut world);
     let w = char_window(&mut world, 0);
     assert_eq!(answer(&world, w, &ask(CursorTrigger::Move, 60)), None);
@@ -270,8 +283,44 @@ fn shell_file_that_cannot_be_made_falls_back_to_the_descript_file() {
     let mut world = wired_world(Some(assets));
     let w = char_window(&mut world, 0);
     let shown = show(&world, w, 60);
-    let descript = world
-        .non_send::<ShellCursorAssets>()
-        .cursor_for(1, cursor_size_for_dpi(96));
+    let descript = first_seat_assets(&world).cursor_for(1, cursor_size_for_dpi(96));
     assert_eq!(Some(shown), descript);
+}
+
+/// 窓の形はその窓の席のシェルのカーソルから選ぶ（ほかの席の同じスコープの行を使わない）。
+#[test]
+fn each_seats_window_takes_its_own_seats_cursor_table() {
+    use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
+    let head = |shape| {
+        let mut assets = ShellCursorAssets::default();
+        assets
+            .rows
+            .rows
+            .insert((0, "Head".into(), CursorScene::Up), Shape::System(shape));
+        assets
+    };
+    let mut world = wired_world(Some(head(SystemCursor::Help)));
+    let names = GhostSeatNames {
+        name: "B".to_owned(),
+        sakura_name: String::new(),
+    };
+    let b = GhostSeatIndex::allocate(&mut world, names).0;
+    put_in_seat_map(&mut world, b, head(SystemCursor::Cross));
+    let w_a = char_window(&mut world, 0);
+    let w_b = world
+        .spawn((
+            Window::default(),
+            CharWindowMarker { scope: 0 },
+            GhostWindowMarker { seat: b },
+        ))
+        .id();
+
+    assert_eq!(
+        (show(&world, w_a, 60), show(&world, w_b, 60)),
+        (
+            stock_cursor(IDC_HELP).unwrap(),
+            stock_cursor(windows::Win32::UI::WindowsAndMessaging::IDC_CROSS).unwrap()
+        ),
+        "(席 A の窓, 席 B の窓)"
+    );
 }

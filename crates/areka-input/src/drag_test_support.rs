@@ -145,9 +145,13 @@ impl Rig {
         world.insert_resource(MonitorSnapshot {
             work_areas: vec![WORK_AREA],
         });
-        world.insert_non_send(PersistWiring {
-            publisher: parts.publisher.clone(),
-        });
+        areka_placement::seat::put_in_seat_map(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: parts.publisher.clone(),
+            },
+        );
 
         // 本番の順: spawn → attach → 偽の WindowHandle（`enqueue_window_set_pos` が位置を書ける条件）。
         let gw = areka_placement::test_support::spawn_first_seat_windows(

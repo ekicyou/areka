@@ -196,7 +196,11 @@ fn running(folder: &'static str, others: &[&'static str]) -> SwitchRig {
     // 起動の直後の記憶（`LastShell`・`LastBalloon`＝ゴーストのフォルダの下の `profile/areka`）は投函だけで
     // 待たない。負荷で書き手が遅れると、定常の後に始めた展開（宛先のフォルダの名前替え）と書き込みが
     // 重なって確定が拒まれる。書き手のフェンスで書き込みを済ませてから渡す。
-    let publisher = rig.world.non_send::<PersistWiring>().publisher.clone();
+    let seat = areka_placement::seat::only_seat(&rig.world).expect("1 つの席が据わっている");
+    let publisher = areka_placement::seat::in_seat_map::<PersistWiring>(&rig.world, seat)
+        .expect("席の記憶の送り口がある")
+        .publisher
+        .clone();
     run_bounded_watching(
         "起動の直後の記憶の書き込み",
         Progress::Unknown,

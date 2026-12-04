@@ -181,3 +181,33 @@ fn quitting_closes_every_seats_windows_and_advances_every_seats_epoch() {
         "(閉じた枚数, 残った窓, A の閉じた回数, B の閉じた回数)"
     );
 }
+
+#[test]
+fn closing_a_seat_drops_the_drag_only_when_the_drag_is_in_that_seat() {
+    use areka_placement::follow::{CharDragSession, begin_char_drag};
+
+    let mut world = World::new();
+    world.insert_non_send(AppExit::new());
+    let (a, b) = (seat(&mut world, "A"), seat(&mut world, "B"));
+    open(&mut world, a);
+    open(&mut world, b);
+    let dragged = seat_windows(&world, b)
+        .and_then(|gw| gw.char_window(0))
+        .expect("席 B の scope 0 のキャラ窓");
+    begin_char_drag(&mut world, dragged);
+
+    let _closed = close_windows_for_restart(&mut world, a);
+    let after_other_seat = world
+        .get_resource::<CharDragSession>()
+        .map(CharDragSession::seat);
+    let _closed = close_windows_for_restart(&mut world, b);
+
+    assert_eq!(
+        (
+            after_other_seat,
+            world.contains_resource::<CharDragSession>()
+        ),
+        (Some(Some(b)), false),
+        "(席 A を閉じた後のドラッグの席, 席 B を閉じた後にドラッグが残る)"
+    );
+}
