@@ -432,6 +432,52 @@ fn each_use_outside_the_image_warns_once_on_loads_that_record() {
     );
 }
 
+#[test]
+fn append_face_warns_under_its_own_heading_with_its_own_element() {
+    let shell = [
+        surface(5, vec![clipped(1, "a.png", "--clipping,10,10,20,20")]),
+        surface(5, vec![clipped(2, "a.png", "--clipping,10,10,20,20")]),
+    ];
+    let dec = decoder();
+    let sets = [crate::SurfaceSet {
+        appends: 1..2,
+        ..set(&shell, Path::new(BASE))
+    }];
+    let run = |entry: fn(
+        &[crate::SurfaceSet<'_>],
+        &crate::MemoryDecoder,
+        crate::PackConfig,
+    ) -> crate::BakeResult| {
+        crate::log_capture::capture_logs(|| entry(&sets, &dec, crate::PackConfig::default())).1
+    };
+    let out = run(crate::bake);
+    let lines: Vec<&str> = out.lines().filter(|l| l.contains(NO_OVERLAP)).collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    for (line, heading, element) in [(lines[0], "surface5", 1), (lines[1], "surface.append5", 2)] {
+        assert!(
+            line.starts_with("level=WARN target=areka_emo_atlas"),
+            "{line}"
+        );
+        for field in [
+            format!("dir={}", Path::new(BASE).display()),
+            format!("heading=\"{heading}\""),
+            format!("element={element}"),
+            "clip=ElementClip { left: 10, top: 10, right: 20, bottom: 20 }".to_string(),
+            "image_w=4".to_string(),
+            "image_h=4".to_string(),
+        ] {
+            assert!(line.contains(&field), "{field} in {line}");
+        }
+    }
+
+    let quiet = run(crate::bake_quiet);
+    assert_eq!(
+        quiet.lines().filter(|l| l.contains(NO_OVERLAP)).count(),
+        0,
+        "{quiet}"
+    );
+}
+
 // ---- 切り抜いた動く絵 ----
 
 /// 4×4 のコマ。`drawn(x, y)` が真の画素だけ不透明。
