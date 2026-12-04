@@ -269,6 +269,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_in_seat_map::<crate::readme::ReadmeWiring>);
     forgetters.register(crate::switch_seat::forget_switch_seat);
     forgetters.register(crate::body_systems::forget_body_seat);
+    forgetters.register(crate::seat_closing::forget_closing_seat);
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

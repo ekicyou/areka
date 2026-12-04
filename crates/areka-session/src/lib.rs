@@ -85,6 +85,9 @@ pub mod seat_roster;
 /// 降ろした席の実行系と seriko の後始末を背景のスレッドで待つ降ろしの手。
 pub mod seat_reaper;
 
+/// 終了の指示の受け付けと席の止まりの判定。
+pub mod seat_closing;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
