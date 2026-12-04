@@ -201,6 +201,15 @@
 6. 後から 1 scope 足す場合の EmoWorld の作り方（シェルの読み込みのやり直しか、`ShellTarget` を残すか）と、その間の預かり。
 7. `currentghost.scope.count`・`currentghost.scope(n).*`（`crates/areka-session/src/ghost_session_scope_rect.rs`）が新しい窓を正しく返すか。
 
+### 要件ディスカッションで設計へ回した事項（カテゴリ B）
+
+1. kanade に `char{n}.popupmenu.visible` を通す形（`EventId` の新しい腕か、許可表の判定に型つきの番号を通すか）。`EventId` は `crates/areka-kanade/src/msg.rs`、往復の関所は `actor.rs` にあり、同じウェーブの `multi-ghost-closing` が両方を触る＝設計の前に向こうの触る所と突き合わせ、重なるなら向こうのセッションと順を決める（`schedule/resources.rs` だけで済む形が取れるかも比べる）。
+2. 上限の定数の持ち主（placement が入口・runtime の `window_scope` が引く向き）と、`char{n}.` の番号の抽出の 1 か所化（G7・G8）。
+3. 後から 1 scope 足す骨組み（4 節の 1〜9: 知らせの線・EmoWorld の作り方・1 scope の採寸と位置の解き・spawn と装着・装着までの預かり・入力の受け手）と、名指しから窓が出るまでの遅れの扱い（「1 フレーム遅らせる解は取らない」との折り合い）。
+4. 上限を越えた scope の指令と文字を捨てる置き場（runtime の取り出しか、seriko へ知らせるか／文字の層の中か、受け口を包むか）。
+5. 本体の `SpineHarness` を 3 scope 以上にする足場。
+6. 設計の前の SSP の測りの残り: G13（`char2` を持つゴーストで起動の時点から窓が見えるか）・G12 の残り（名指しで作った窓の寿命・起こし直し・位置の記憶）。
+
 ### 要件の書き方への気付き
 
 - 要件 2.1「初めの面として出し」は、scope 0・1 の「最初の `\s` まで非表示」と揃えるのか、スコープ 2 以降は起動で見せるのかが読み分けられない（G11）。
