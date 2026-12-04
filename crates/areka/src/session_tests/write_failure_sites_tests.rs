@@ -273,8 +273,8 @@ fn every_write_kind_reaches_the_desk() {
         got,
     ));
 
-    // 印を消す: 後始末が失敗を受け、告知を選ぶ口が失敗を返す（終了コード 1）。消しだけの書きは
-    // 記憶のファイルの無い置き場では何も書かずに済むので、印の在る記憶のファイルを読み取り専用にする。
+    // 印を消す: 本番と同じく World の名簿の終わりの書き込みを通り、後始末が失敗を受け、告知を選ぶ口が
+    // 失敗を返す（終了コード 1）。印の在る記憶のファイルを読み取り専用にして書けなくする。
     writable(&app);
     areka_session::boot_resolve::seed_session_mark(&app, "A").expect("印を書く");
     let memory = app.join("sylphya.sqlite");
@@ -288,11 +288,13 @@ fn every_write_kind_reaches_the_desk() {
             first: Some(ExitOrigin::Escape),
             logsink_fallback: false,
         },
-        Teardown {
+        &Teardown {
             run_ok: true,
-            down_ok: true,
-            shiori_cut: false,
+            unclean: Vec::new(),
         },
+        world
+            .get_resource_mut::<areka_session::seat_roster::SeatRoster>()
+            .as_deref_mut(),
     );
     #[expect(
         clippy::permissions_set_readonly_false,

@@ -17,7 +17,7 @@ use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::GhostRoute;
 use areka_session::ghost_session::{GhostSeats, GhostSession};
-use areka_session::session_mark::{MarkVerdict, Teardown, session_mark_verdict};
+use areka_session::session_mark::{MarkVerdict, session_mark_verdict};
 
 /// 根 `tmp`・ゴースト A（記憶の経路）・置き場に単位 1 つ・最初の出所 `first` を組んだ World。
 fn world_with(tmp: &TempPath, first: ExitOrigin) -> World {
@@ -39,15 +39,10 @@ fn memory_write_failed_exit_alerts_running_and_exits_nonzero() {
     };
     let mut world = world_with(&tmp, ExitOrigin::MemoryWriteFailed(failure.clone()));
     let after = after_run(&mut world);
-    let end = Teardown {
-        run_ok: true,
-        down_ok: true,
-        shiori_cut: false,
-    };
     let verdict = after
         .mark
         .as_ref()
-        .map(|m| session_mark_verdict(m.first.as_ref(), m.argv_session, m.logsink_fallback, end));
+        .map(|m| session_mark_verdict(m.first.as_ref(), m.argv_session, m.logsink_fallback, true));
     let code_nonzero = finish_after_run(Ok(()), after.fault, || Ok(())).is_err();
     assert_eq!(
         (after.scene, verdict, code_nonzero),

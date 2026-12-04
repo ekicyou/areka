@@ -38,13 +38,12 @@ use areka_session::session_mark::{
     MarkVerdict, Teardown, session_mark_verdict, settle_session_mark,
 };
 
-/// 降ろした結果の組（メッセージループの成否・降ろす処理の成否・上限の打ち切りの有無）。
-fn end(run_ok: bool, down_ok: bool, shiori_cut: bool) -> Teardown {
-    Teardown {
-        run_ok,
-        down_ok,
-        shiori_cut,
-    }
+/// 降ろした結果で印を始末する（`fn main` と同じく取り出した名簿へ渡す）。
+fn settle(after: &mut AfterRun, end: &Teardown) -> Option<MarkVerdict> {
+    after
+        .mark
+        .as_ref()
+        .map(|mark| settle_session_mark(mark, end, after.roster.as_mut()).0)
 }
 
 fn decision(route: GhostRoute, folder: Option<&str>) -> GhostDecision {
@@ -186,18 +185,26 @@ fn first_boot_memory(rig: &mut SwitchRig, folder: &str) {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    let down_ok = down(rig, &mut after);
-    let verdict = after
-        .mark
-        .as_ref()
-        .map(|mark| settle_session_mark(mark, end(true, down_ok, false)).0);
-    (down_ok, verdict)
+    let end = down(rig, &mut after);
+    let verdict = settle(&mut after, &end);
+    (end.unclean.is_empty(), verdict)
 }
 
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
-fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
-    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
-    let down = rig.shutdown();
+/// 降ろせなければその席を席ごとの理由にする。
+fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> Teardown {
+    let taken = after.seats.pop();
+    let taken_seat = taken.as_ref().map(|s| s.seat);
+    seat_slot_for_test(&mut rig.world, taken.map(|s| s.session));
+    let down_ok = rig.shutdown();
+    let down = Teardown {
+        run_ok: true,
+        unclean: taken_seat
+            .filter(|_| !down_ok)
+            .map(|seat| (seat, "down_failed"))
+            .into_iter()
+            .collect(),
+    };
     // 次の初回の起動は新しいプロセスの起動の席に据えるので、降ろした席は残さない。
     if let Some(seat) = areka_session::ghost_seats_test_support::first_seat(&rig.world) {
         areka_placement::seat::forget_seat(&mut rig.world, seat);
@@ -380,11 +387,9 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
         _ => None,
     };
     let fault_flag = after.fault;
-    let down_a = down(&mut rig, &mut after);
-    let verdict = after
-        .mark
-        .as_ref()
-        .map(|mark| settle_session_mark(mark, end(true, down_a, false)).0);
+    let end_a = down(&mut rig, &mut after);
+    let down_a = end_a.unclean.is_empty();
+    let verdict = settle(&mut after, &end_a);
     let mark_kept = read_session_mark(&app);
     save_scope(&app, "A");
     let last_before_next = read_last_ghost(&app);
@@ -653,7 +658,7 @@ fn switch_fatal_names_the_default_ghost_and_keeps_mark() {
             mark.first.as_ref(),
             mark.argv_session,
             mark.logsink_fallback,
-            end(true, true, false),
+            true,
         )
     });
     assert_eq!(

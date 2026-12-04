@@ -367,7 +367,7 @@ fn every_write_kind_is_withheld_under_the_guard() {
     let world = &mut rig.world;
     drain_system(world);
 
-    // 印を消す: 後始末が失敗を返さない（告知を選ぶ口も Ok）。
+    // 印を消す: 本番と同じく World の名簿の終わりの書き込みを通り、後始末が失敗を返さない（告知を選ぶ口も Ok）。
     let (verdict, clear_failed) = settle_session_mark(
         &MarkInputs {
             app_profile_dir: app.clone(),
@@ -375,11 +375,13 @@ fn every_write_kind_is_withheld_under_the_guard() {
             first: Some(ExitOrigin::Escape),
             logsink_fallback: false,
         },
-        Teardown {
+        &Teardown {
             run_ok: true,
-            down_ok: true,
-            shiori_cut: false,
+            unclean: Vec::new(),
         },
+        world
+            .get_resource_mut::<areka_session::seat_roster::SeatRoster>()
+            .as_deref_mut(),
     );
     assert_eq!(verdict, areka_session::session_mark::MarkVerdict::Clear);
     let told = areka_session::write_failure::tell_at_close(None, clear_failed.clone(), None, true);

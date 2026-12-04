@@ -5,8 +5,8 @@ use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use bevy_ecs::world::World;
 
 use crate::ghost_quit::QuitSeat;
-use crate::ghost_session::ghost_seats::{seat_names, seat_origin};
-use crate::ghost_session::{GhostSeatOrigin, GhostSeats, GhostSession};
+use crate::ghost_session::ghost_seats::seat_names;
+use crate::ghost_session::{GhostSeats, GhostSession};
 
 /// 降ろすために席から取り出したセッション。
 pub struct SeatToDown {
@@ -16,20 +16,46 @@ pub struct SeatToDown {
     pub quit: bool,
 }
 
+/// 席ごとの降ろしの結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeatDownOutcome {
+    pub seat: GhostSeatId,
+    pub ghost: String,
+    pub ok: bool,
+    /// 上限に達して SHIORI の待ちを打ち切ったか。
+    pub cut: bool,
+}
+
 /// 全部の席を降ろした結果。
 pub struct SeatsDown {
     /// 全部の席が降りたか（最初の失敗を返す・失敗しても残りの席は降ろす）。
     pub result: windows::core::Result<()>,
     /// どれかの席で上限に達して SHIORI の待ちを打ち切ったか。
     pub shiori_cut: bool,
+    /// 降ろした順の席ごとの結果。
+    pub seats: Vec<SeatDownOutcome>,
 }
 
-/// 起動の席（由来が起動の席のうち最も先に起きた席）。名前と倒れた旗はこの席から読む。
-pub fn startup_seat(world: &World) -> Option<GhostSeatId> {
-    world
-        .get_resource::<GhostSeatIndex>()?
-        .in_boot_order()
-        .find(|&seat| seat_origin(world, seat) == Some(GhostSeatOrigin::Startup))
+impl SeatsDown {
+    /// きれいに降りなかった席と理由の語（打ち切りは降ろしの失敗より先の語）。
+    pub fn unclean(&self) -> Vec<(GhostSeatId, &'static str)> {
+        self.seats
+            .iter()
+            .filter_map(|s| match (s.cut, s.ok) {
+                (true, _) => Some((s.seat, "session_end_deadline")),
+                (false, false) => Some((s.seat, "down_failed")),
+                (false, true) => None,
+            })
+            .collect()
+    }
+}
+
+/// 後始末が名前を読む席（終わりを起こした席 → 残りの最も先に起きた席・由来を問わない）。
+pub fn lead_seat(world: &World) -> Option<GhostSeatId> {
+    let index = world.get_resource::<GhostSeatIndex>()?;
+    let quit = world.get_resource::<QuitSeat>().map(|q| q.0);
+    quit.filter(|&q| index.in_boot_order().any(|seat| seat == q))
+        .or_else(|| index.in_boot_order().next())
 }
 
 /// 席を残したまま全部のセッションを、降ろす順（終わりを起こした席 → 残りを起きた順）に取り出す。
@@ -71,6 +97,7 @@ pub fn shutdown_all_seats(
 ) -> SeatsDown {
     let mut result = Ok(());
     let mut shiori_cut = false;
+    let mut outcomes = Vec::new();
     for SeatToDown {
         seat,
         session,
@@ -104,11 +131,30 @@ pub fn shutdown_all_seats(
                 "アプリの終わりに席のゴーストを降ろせなかった（残りの席は続けて降ろす）"
             ),
         }
+        if let Some(cut) = &cut {
+            tracing::warn!(
+                event = "seat_shiori_cut",
+                seat = %seat,
+                ghost = ghost.as_str(),
+                stage = cut.stage,
+                "上限に達したので席のゴーストの SHIORI を待つのを打ち切った（起動中の印に残す）"
+            );
+        }
+        outcomes.push(SeatDownOutcome {
+            seat,
+            ghost,
+            ok: down.is_ok(),
+            cut: cut.is_some(),
+        });
         if result.is_ok() {
             result = down;
         }
     }
-    SeatsDown { result, shiori_cut }
+    SeatsDown {
+        result,
+        shiori_cut,
+        seats: outcomes,
+    }
 }
 
 #[cfg(test)]

@@ -264,6 +264,7 @@ fn on_close_times_out_by_itself() -> ScriptedShioriBackendBuilder {
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some("\\0A\\e".to_owned())))
         .notify("basewareversion", Ok(()))
+        .notify("OnCloseAll", Ok(()))
         .notify("OnClose", Err(RequestError::Timeout))
         .unload(Ok(ExitKind::Clean))
 }

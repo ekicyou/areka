@@ -275,6 +275,38 @@ pub(crate) fn drain_reaped(world: &mut World) {
     }
 }
 
+/// アプリの終わりに、背景で降ろし中の席を `budget` の残りまで待ち、後始末に失敗した席と打ち切った席を
+/// 名簿の落ちた項目として起動中の印へ戻す。名簿を書けなかった失敗を返す（記録済み）。
+pub fn wait_reaping(
+    world: &mut World,
+    budget: areka_kanade::WaitBudget,
+) -> Option<areka_sylphya::PersistFailure> {
+    let mut reaper = world.remove_non_send::<SeatReaper>()?;
+    let listed = world
+        .get_resource_mut::<SeatClosing>()
+        .map(|mut c| std::mem::take(&mut c.reaping))
+        .unwrap_or_default();
+    let waited = reaper.wait(budget);
+    let unclean = waited
+        .finished
+        .iter()
+        .filter(|done| !done.ok)
+        .map(|done| done.seat)
+        .chain(waited.cut.iter().map(|cut| cut.seat));
+    let mut failed = None;
+    for seat in unclean {
+        let Some((_, folder)) = listed.iter().find(|(s, _)| *s == seat) else {
+            continue;
+        };
+        if let Err(failure) = crate::seat_roster::try_update(world, |roster, dir| {
+            roster.fall_after_down(dir, seat, folder)
+        }) {
+            failed.get_or_insert(failure);
+        }
+    }
+    failed
+}
+
 fn close_unwired(world: &mut World, seat: GhostSeatId, scope: u32, close: CloseScope) {
     let others = has_other_seat(world, seat);
     tracing::info!(
@@ -443,3 +475,7 @@ mod stop_tests;
 #[cfg(test)]
 #[path = "seat_closing_switch_tests.rs"]
 mod switch_tests;
+
+#[cfg(test)]
+#[path = "seat_closing_app_end_tests.rs"]
+mod app_end_tests;

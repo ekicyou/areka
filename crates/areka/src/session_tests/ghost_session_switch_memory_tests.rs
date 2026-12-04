@@ -82,19 +82,22 @@ fn pump_to_welcoming(rig: &mut SwitchRig, attempt: WelcomeAttempt) -> bool {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
+    let taken = after.seats.pop();
+    let seat = taken.as_ref().map(|s| s.seat);
+    seat_slot_for_test(&mut rig.world, taken.map(|s| s.session));
     let down_ok = rig.shutdown();
-    let verdict = after.mark.as_ref().map(|mark| {
-        settle_session_mark(
-            mark,
-            Teardown {
-                run_ok: true,
-                down_ok,
-                shiori_cut: false,
-            },
-        )
-        .0
-    });
+    let end = Teardown {
+        run_ok: true,
+        unclean: seat
+            .filter(|_| !down_ok)
+            .map(|seat| (seat, "down_failed"))
+            .into_iter()
+            .collect(),
+    };
+    let verdict = after
+        .mark
+        .as_ref()
+        .map(|mark| settle_session_mark(mark, &end, after.roster.as_mut()).0);
     (down_ok, verdict)
 }
 
@@ -199,10 +202,10 @@ fn switch_memory_is_default_while_welcoming_then_target_at_steady() {
                 ),
                 exited: (true, Some(MarkVerdict::Clear), (some("B"), None)),
             },
-            vec![tracing::Level::INFO, tracing::Level::INFO],
+            vec![tracing::Level::INFO; 3],
             vec![tracing::Level::INFO],
         ),
-        "切替の記憶の時系列が崩れた（各時点の観測・名簿の書き込み（降ろした直後・定常到達）・定常到達の印の記録）: {events:?}"
+        "切替の記憶の時系列が崩れた（各時点の観測・名簿の書き込み（降ろした直後・定常到達・終わり）・定常到達の印の記録）: {events:?}"
     );
 }
 

@@ -182,6 +182,7 @@ pub fn standard_script(on_boot: &str) -> ScriptedShioriBackendBuilder {
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some(on_boot.to_owned())))
         .notify("basewareversion", Ok(()))
+        .notify("OnCloseAll", Ok(()))
         .notify("OnClose", Ok(()))
         .unload(Ok(ExitKind::Clean))
 }

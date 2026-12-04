@@ -32,7 +32,7 @@ fn first_boot_falling_back_pins_mark_with_one_warn() {
             .mark
             .as_ref()
             .map(|m| (m.argv_session, m.logsink_fallback));
-        let down_ok = down(rig, &mut after);
+        let down_ok = down(rig, &mut after).unclean.is_empty();
         (pinned, slot_flag, mark, down_ok)
     }
 

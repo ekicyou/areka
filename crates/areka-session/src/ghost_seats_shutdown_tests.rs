@@ -145,12 +145,12 @@ fn seat_count(rig: &SwitchRig) -> usize {
 fn without_a_quit_seat_all_seats_go_down_in_boot_order_as_force_quit() {
     let (mut rig, a, b) = rig_with_a_and_b();
 
-    let startup = startup_seat(&rig.world);
+    let lead = lead_seat(&rig.world);
     let seats = take_seats_for_exit(&mut rig.world);
     let taken = (order(&seats), seat_count(&rig));
     let (ok, lines) = shut_down_all(&rig, seats, None);
 
-    assert_eq!(startup, Some(a));
+    assert_eq!(lead, Some(a));
     assert_eq!(
         taken,
         (vec![(a, false), (b, false)], 2),
@@ -171,16 +171,16 @@ fn without_a_quit_seat_all_seats_go_down_in_boot_order_as_force_quit() {
 }
 
 #[test]
-fn the_quit_seat_goes_down_first_and_the_startup_seat_stays_the_name_source() {
+fn the_quit_seat_goes_down_first_and_is_the_name_source() {
     let (mut rig, a, b) = rig_with_a_and_b();
     rig.world.insert_resource(QuitSeat(b));
 
-    let startup = startup_seat(&rig.world);
+    let lead = lead_seat(&rig.world);
     let seats = take_seats_for_exit(&mut rig.world);
     let taken = order(&seats);
     let (ok, lines) = shut_down_all(&rig, seats, None);
 
-    assert_eq!(startup, Some(a));
+    assert_eq!(lead, Some(b));
     assert_eq!(taken, vec![(b, true), (a, false)]);
     assert!(ok);
     assert_eq!(
@@ -253,5 +253,5 @@ fn a_seat_that_fails_to_go_down_does_not_keep_the_other_seat_up() {
 fn no_seats_means_nothing_to_take() {
     let mut world = World::new();
     assert!(take_seats_for_exit(&mut world).is_empty());
-    assert_eq!(startup_seat(&world), None);
+    assert_eq!(lead_seat(&world), None);
 }
