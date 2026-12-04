@@ -222,7 +222,7 @@ impl Lines {
         let (kanade_tx, kanade_rx) = mpsc::channel();
         let now_ms = Arc::new(AtomicI64::new(4_321));
         let mut world = World::new();
-        world.insert_non_send(UserBreakWiring::new(
+        world.put_first_seat_map(UserBreakWiring::new(
             flag_rx,
             lifecycle_tx,
             kanade_tx,
@@ -257,7 +257,7 @@ impl Lines {
 
     fn flag(&self) -> bool {
         self.world
-            .get_non_send::<UserBreakWiring>()
+            .first_seat_map::<UserBreakWiring>()
             .expect("結線済み")
             .no_user_break
     }
@@ -386,7 +386,7 @@ fn unwired_press_is_recorded_and_does_nothing() {
     assert_eq!(no_wiring.len(), 1, "結線前の旨が 1 行: {events:?}");
     assert_eq!(no_wiring[0].level, Level::TRACE);
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_none(),
+        world.first_seat_map::<UserBreakWiring>().is_none(),
         "持ち物を勝手に作らない"
     );
 }
@@ -540,7 +540,7 @@ fn drain_records_flag_changes_and_leave_outside() {
 fn drain_without_wiring_does_nothing() {
     let mut world = World::new();
     drain_no_user_break_signals(&mut world);
-    assert!(world.get_non_send::<UserBreakWiring>().is_none());
+    assert!(world.first_seat_map::<UserBreakWiring>().is_none());
 }
 
 // ---------------------------------------------------------------- 旗の変化の届け
@@ -616,7 +616,7 @@ fn dropped_kanade_receiver_records_one_error_and_keeps_the_last_sent_value() {
     assert_eq!(failed[0].field("value"), Some("true"));
     let wiring = lines
         .world
-        .get_non_send::<UserBreakWiring>()
+        .first_seat_map::<UserBreakWiring>()
         .expect("結線済み");
     assert!(wiring.no_user_break, "旗そのものは上がっている");
     assert!(
@@ -695,6 +695,7 @@ fn signal_arriving_in_the_same_round_is_drained_before_the_press_is_judged() {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     wire_user_break(world, flag_rx, lifecycle_tx, kanade_tx, zero_clock());
+    crate::seat_route::bind_pending_input(world, areka_placement::seat::GhostSeatId::FIRST);
     register_user_break_drain(world);
     let window = world.spawn(OnPointerPressed(press_on_visible_balloon)).id();
     assert!(
@@ -758,7 +759,7 @@ fn register_user_break_drain_alone_adds_one_system_to_the_input_schedule() {
 
     assert_eq!(input_systems_len(&world), 1, "取り出しの 1 本だけが載る");
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_none(),
+        world.first_seat_map::<UserBreakWiring>().is_none(),
         "登録は持ち物を置かない"
     );
 }
@@ -773,10 +774,11 @@ fn wire_user_break_inserts_the_wiring_without_registering() {
     let (kanade_tx, _kanade_rx) = mpsc::channel();
 
     wire_user_break(&mut world, flag_rx, lifecycle_tx, kanade_tx, zero_clock());
+    crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert_eq!(input_systems_len(&world), 0, "結線は系を登録しない");
     assert!(
-        world.get_non_send::<UserBreakWiring>().is_some(),
+        world.first_seat_map::<UserBreakWiring>().is_some(),
         "結線は持ち物を置く"
     );
 }
@@ -812,7 +814,7 @@ fn flag_source_connected_is_false_after_the_sender_drops_even_with_an_unread_val
 impl Lines {
     fn talking(&self) -> bool {
         self.world
-            .get_non_send::<UserBreakWiring>()
+            .first_seat_map::<UserBreakWiring>()
             .expect("結線済み")
             .talking()
     }

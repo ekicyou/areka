@@ -17,7 +17,7 @@ use wintf::ecs::WindowPos;
 use wintf::ecs::drag::{DragEndEvent, DragStartEvent};
 use wintf::ecs::pointer::{Phase, PhysicalPoint};
 
-use super::{MouseWiring, char_scope, resolve_hit_owned};
+use super::{MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, seat_route};
 use areka_placement::follow::{begin_char_drag, on_char_drag_end};
 
 /// キャラクター窓のドラッグの開始を kanade へ 1 回知らせる。
@@ -82,7 +82,8 @@ pub(super) fn on_char_drag_end_and_notify(
 /// 判断の順（上から。送らないときは 1 件記録して戻る）:
 ///
 /// 1. `target != entity` → warn `mouse_drag_dropped`（`reason = "target_mismatch"`）。
-/// 2. [`MouseWiring`] 不在（起動に失敗したゴースト・結線の前）→ debug（`reason = "no_wiring"`）。
+/// 2. 窓の席の [`MouseWiring`] が引けない（起動に失敗したゴースト・結線の前）→
+///    [`seat_route::seat_wiring`] が warn を記録する。
 /// 3. [`char_scope`] が `None` → warn（`reason = "no_scope"`）。
 /// 4. `WindowPos.position` 不在 → warn（`reason = "no_window_pos"`）。
 /// 5. 窓の中の物理 px ＝ `screen − WindowPos.position` を [`resolve_hit_owned`] へ渡し、返った
@@ -109,15 +110,9 @@ fn notify_drag(
         );
         return;
     }
-    if world.get_non_send::<MouseWiring>().is_none() {
-        tracing::debug!(
-            event = "mouse_drag_dropped",
-            reason = "no_wiring",
-            kind = kind_name,
-            "MouseWiring 不在（起動失敗・結線前）: 送らない"
-        );
+    let Some((seat, _, _)) = seat_route::seat_wiring::<MouseWiring>(world, entity) else {
         return;
-    }
+    };
     let Some(scope) = char_scope(world, entity) else {
         tracing::warn!(
             event = "mouse_drag_dropped",
@@ -143,9 +138,7 @@ fn notify_drag(
 
     // presenter 借用を解いて解決結果を owned で取り出してから MouseWiring を取る。
     let hit = resolve_hit_owned(world, entity, scope, x, y);
-    let wiring = world
-        .get_non_send::<MouseWiring>()
-        .expect("MouseWiring は直上で存在確認済み");
+    let wiring = mouse_wiring_mut(world, seat);
     let (x, y) = hit.surface_point;
     wiring.send_mouse(
         MouseInput {

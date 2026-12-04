@@ -6,6 +6,7 @@
 //!
 //! 期待値（項目名・識別子・有効／無効）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -45,7 +46,8 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     let (mouse_tx, mouse_rx) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_non_send(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
+    areka_placement::test_support::ensure_first_seat(&mut world);
+    world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     // 説明書のファイルは置かない（「説明書」は無効で出る）。
     let dir = TempPath::new("menu-wired-flow");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
@@ -165,7 +167,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
     let (mouse_tx, _mouse_rx) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.init_resource::<Schedules>();
-    world.insert_non_send(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
+    world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-emily-shaped");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
     areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);

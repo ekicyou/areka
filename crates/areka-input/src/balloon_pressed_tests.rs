@@ -106,7 +106,7 @@ fn rig() -> Rig {
     world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring(&mut world);
     let (flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
@@ -236,21 +236,33 @@ fn transparent_pixel_and_no_arrow_flow_to_the_usual_click() {
 #[test]
 fn finished_talking_follows_the_talk_signals() {
     let mut world = World::new();
-    assert!(super::finished_talking(&world), "結線前は話していない扱い");
+    assert!(
+        super::finished_talking(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "結線前は話していない扱い"
+    );
     let (flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
         zero_clock(),
     ));
-    assert!(super::finished_talking(&world));
+    assert!(super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
     flag_tx.send(NoUserBreakSignal::TalkStarted).unwrap();
     drain_no_user_break_signals(&mut world);
-    assert!(!super::finished_talking(&world));
+    assert!(!super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
     flag_tx.send(NoUserBreakSignal::TalkEnded).unwrap();
     drain_no_user_break_signals(&mut world);
-    assert!(super::finished_talking(&world));
+    assert!(super::finished_talking(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 }
 
 /// 上の矢印を押し続けると行 0 で止まる（古い側の端）。

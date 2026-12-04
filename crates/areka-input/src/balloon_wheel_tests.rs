@@ -147,7 +147,7 @@ fn balloon_wheel_does_not_queue_on_mouse_wheel() {
     }
     let (_permit, mut world, runtime) = rig(120, 0);
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(MouseWiring::with_clock(
+    world.put_first_seat_map(MouseWiring::with_clock(
         tx,
         RegionSource::Mock(mock),
         Box::new(|| 0),
@@ -155,12 +155,12 @@ fn balloon_wheel_does_not_queue_on_mouse_wheel() {
     char_watch(&mut world);
     run(&mut world);
     // 溜めの期限を越えても吐き出すものが無い。
-    world.get_non_send_mut::<MouseWiring>().unwrap().now_ms = Box::new(|| 10_000);
+    world.first_seat_map_mut::<MouseWiring>().unwrap().now_ms = Box::new(|| 10_000);
     char_watch(&mut world);
     assert!(rx.try_iter().next().is_none(), "kanade へ何も送らない");
     assert!(
         world
-            .get_non_send::<MouseWiring>()
+            .first_seat_map::<MouseWiring>()
             .unwrap()
             .wheel
             .is_empty(),

@@ -2,7 +2,7 @@ use super::balloon::test_support::events_named;
 use super::pointer_test_support::*;
 use super::*;
 use areka_kanade::{KanadeMsg, MouseButton, MouseEventKind};
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::SeatMapForTest;
 use areka_runtime::hit_region::HitRegion;
 use std::sync::mpsc;
 use wintf::ecs::Point;
@@ -55,8 +55,9 @@ fn wire_mouse_input_inserts_mouse_wiring_non_send() {
     let (tx, _rx) = mpsc::channel::<KanadeMsg>();
     let mut world = World::new();
     wire_mouse_input(&mut world, tx);
+    crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(
-        world.get_non_send::<MouseWiring>().is_some(),
+        world.first_seat_map::<MouseWiring>().is_some(),
         "wire_mouse_input 後は MouseWiring が NonSend 挿入されている"
     );
 }
@@ -104,7 +105,9 @@ fn handler_double_click_left_and_right_send() {
         },
         stepping_clock(1000, 1000),
     );
-    let e = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     // 左ダブルクリック
     let ev = bubble_pointer(5, 6, DoubleClick::Left, false);
@@ -158,7 +161,9 @@ fn handler_middle_xbutton_and_single_click_do_not_send() {
         },
         stepping_clock(1000, 1000),
     );
-    let e = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     for dc in [
         DoubleClick::Middle,
@@ -179,7 +184,9 @@ fn handler_middle_xbutton_and_single_click_do_not_send() {
 #[test]
 fn handlers_self_gate_when_mouse_wiring_absent() {
     let mut world = World::new();
-    let e = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     let moved = bubble_pointer(10, 20, DoubleClick::None, false);
     assert!(!on_char_pointer_moved(&mut world, e, e, &moved));
@@ -195,8 +202,12 @@ fn handlers_self_gate_when_mouse_wiring_absent() {
 fn wiring_throttles_scopes_independently_via_hashmap() {
     // clock: 各ハンドラ呼出で +10ms（間隔 100ms 未満）。
     let (mut world, rx) = world_with_wiring(head, stepping_clock(1000, 10));
-    let e0 = world.spawn(CharWindowMarker { scope: 0 }).id();
-    let e1 = world.spawn(CharWindowMarker { scope: 1 }).id();
+    let e0 = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+    let e1 = world
+        .spawn(crate::pointer_test_support::first_seat_char(1))
+        .id();
 
     // scope 0 初回移動（now=1000）→ 送出。
     let ev = bubble_pointer(10, 20, DoubleClick::None, false);
@@ -260,7 +271,9 @@ fn move_delivers_surface_point_while_throttle_compares_client_px() {
         },
         stepping_clock(1000, 10_000),
     );
-    let e = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     // (i) client (10,20) → 配信は surface (5,10)。
     let ev = bubble_pointer(10, 20, DoubleClick::None, false);
@@ -319,7 +332,9 @@ fn double_click_delivers_surface_point() {
         },
         stepping_clock(1000, 1000),
     );
-    let e = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     let ev = bubble_pointer(10, 20, DoubleClick::Left, false);
     assert!(on_char_pointer_pressed(&mut world, e, e, &ev));
@@ -346,7 +361,9 @@ fn double_click_delivers_surface_point() {
 #[test]
 fn handlers_ignore_tunnel_phase() {
     let (mut world, rx) = world_with_wiring(head, stepping_clock(1000, 1000));
-    let w = world.spawn(CharWindowMarker { scope: 0 }).id();
+    let w = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
 
     let tunnel_move = Phase::Tunnel(PointerState {
         client_point: Point { x: 10, y: 20 },

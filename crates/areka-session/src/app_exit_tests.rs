@@ -2,6 +2,7 @@
 
 use super::*;
 use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 
@@ -225,7 +226,7 @@ fn ghost_os_close_sends_close_request_with_the_window_scope() {
 
     let (tx, rx) = mpsc::channel::<KanadeMsg>();
     let mut world = World::new();
-    world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_hit)));
+    world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_hit)));
     world.insert_non_send(AppExit::new());
     let window = world
         .spawn((

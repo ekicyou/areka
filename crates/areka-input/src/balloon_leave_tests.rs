@@ -30,7 +30,7 @@ use areka_placement::spawn::BalloonWindowMarker;
 fn insert_wiring_with_hover(world: &mut World, scope: usize, ordinal: usize) {
     let _rx = insert_wiring(world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(scope, Some(ordinal));
 }
@@ -54,7 +54,7 @@ fn leave_balloon_owned_clears_hover_via_inject_none() {
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "バルーン所有 leave で hover[scope] が None へ解除される（Inject(None)）"
     );
@@ -82,7 +82,7 @@ fn leave_anchor_only_balloon_clears_hover_via_inject_none() {
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None
     );
     assert!(
@@ -109,7 +109,7 @@ fn leave_balloon_owned_inactive_resets_own_state_without_inject() {
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "消滅時は自前状態のみ None 整合（ResetOwnState・Some(3)→None）"
     );
@@ -132,20 +132,20 @@ fn leave_non_balloon_window_is_ignored() {
     world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 5);
     world
-        .get_non_send_mut::<BalloonHover>()
+        .first_seat_map_mut::<BalloonHover>()
         .unwrap()
         .set_balloon_hover(0);
 
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         Some(5),
         "非バルーン窓の leave は hover を触らない（balloon 所有チェックの key assertion）"
     );
     assert!(
         world
-            .get_non_send::<BalloonHover>()
+            .first_seat_map::<BalloonHover>()
             .unwrap()
             .is_balloon_hovered(0),
         "非バルーン窓の離脱は滞在を触らない"
@@ -192,7 +192,7 @@ fn leave_runtime_absent_degrades_with_debug_and_leaves_hover() {
     let logs = capture_logs(|| clear_balloon_hover_on_leave(&mut world));
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         Some(1),
         "RuntimeWiring 不在では hover を触らず縮退（no-op）"
     );
@@ -225,19 +225,19 @@ fn leave_borrow_failure_is_recorded_and_skips_the_highlight() {
     world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     insert_wiring_with_hover(&mut world, 0, 2);
     world
-        .get_non_send_mut::<BalloonHover>()
+        .first_seat_map_mut::<BalloonHover>()
         .unwrap()
         .set_balloon_hover(0);
 
     assert_eq!(leave_borrow_failures(&mut world, &runtime), 1);
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         Some(2),
         "強調は外していない"
     );
     assert!(
         !world
-            .get_non_send::<BalloonHover>()
+            .first_seat_map::<BalloonHover>()
             .unwrap()
             .is_balloon_hovered(0)
     );

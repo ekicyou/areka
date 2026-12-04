@@ -135,8 +135,8 @@ pub(crate) fn answer_char_cursor(
     ask: &CursorAsk,
 ) -> Option<CursorReply> {
     let scope = char_scope(world, window)?;
-    world.get_non_send::<MouseWiring>()?;
     let seat = world.get::<GhostWindowMarker>(window)?.seat;
+    in_seat_map::<MouseWiring>(world, seat)?;
     let assets = in_seat_map::<ShellCursorAssets>(world, seat)?;
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。

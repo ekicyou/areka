@@ -110,7 +110,7 @@ impl Fixture {
             },
             Box::new(|| 1000),
         );
-        world.insert_non_send(UserBreakWiring::new(
+        world.put_first_seat_map(UserBreakWiring::new(
             flag_rx,
             lifecycle_tx,
             break_tx,
@@ -118,6 +118,10 @@ impl Fixture {
         ));
         let runtime = empty_runtime();
         wire_balloon_choice(&mut world);
+        crate::seat_route::bind_pending_input(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+        );
         let entity = world
             .spawn((
                 CharWindowMarker { scope: 0 },
@@ -171,6 +175,7 @@ impl Fixture {
         move_with_point(
             &mut self.world,
             &self.runtime,
+            GhostSeatId::FIRST,
             0,
             point,
             at.0 as f32,
@@ -189,7 +194,7 @@ impl Fixture {
 
     fn selections(&self) -> Vec<crate::balloon::ChoiceSelection> {
         self.world
-            .get_non_send::<ChoiceSelectionInbox>()
+            .first_seat_map::<ChoiceSelectionInbox>()
             .expect("結線済み")
             .0
             .try_iter()
@@ -199,7 +204,7 @@ impl Fixture {
     fn hover(&self) -> (Option<BoxName>, Option<usize>) {
         let hover = self
             .world
-            .get_non_send::<ShellBoxHover>()
+            .first_seat_map::<ShellBoxHover>()
             .expect("wire_balloon_choice が入れる");
         (hover.get(0).cloned(), hover.injected(0))
     }
@@ -360,6 +365,7 @@ fn move_to_another_box_and_outside() {
     assert!(!move_with_point(
         &mut f.world,
         &f.runtime,
+        GhostSeatId::FIRST,
         0,
         BoxPoint::default(),
         500.0,
@@ -637,6 +643,7 @@ fn press_row_and_drain(
     let mut f = Fixture::new();
     let (kanade_tx, kanade_rx) = mpsc::channel();
     wire_choice_drain(&mut f.world, kanade_tx);
+    crate::seat_route::bind_pending_input(&mut f.world, areka_placement::seat::GhostSeatId::FIRST);
     let (handled, events) = capture(|| f.pressed(ROW, DoubleClick::None, point));
     assert!(handled, "処理した");
     drain_choice_selections(&mut f.world);
@@ -724,7 +731,7 @@ fn box_selection_send_failure_is_recorded_under_the_kind() {
         ),
     ] {
         let mut f = Fixture::new();
-        f.world.remove_non_send::<ChoiceSelectionInbox>();
+        f.world.take_first_seat_map::<ChoiceSelectionInbox>();
         let (_, events) = capture(|| f.pressed(ROW, DoubleClick::None, point));
         let errors = events_named(&events, failed)
             .into_iter()
@@ -749,7 +756,7 @@ fn box_selection_send_failure_is_recorded_under_the_kind() {
 #[test]
 fn move_without_box_hover_is_recorded_once_inside_a_box() {
     let mut f = Fixture::new();
-    f.world.remove_non_send::<ShellBoxHover>();
+    f.world.take_first_seat_map::<ShellBoxHover>();
     let ((), events) = capture(|| {
         f.moved(BODY, on_a(true));
         f.moved((500, 400), BoxPoint::default());
@@ -763,7 +770,7 @@ fn move_without_box_hover_is_recorded_once_inside_a_box() {
 #[test]
 fn box_selection_without_balloon_wiring_is_recorded_and_not_sent() {
     let mut f = Fixture::new();
-    f.world.remove_non_send::<BalloonWiring>();
+    f.world.take_first_seat_map::<BalloonWiring>();
     let (handled, events) = capture(|| f.pressed(ROW, DoubleClick::None, on_a(true)));
     let missing = events_named(&events, "balloon_wiring_missing");
     assert_eq!(missing.len(), 1, "{events:?}");
@@ -775,7 +782,7 @@ fn box_selection_without_balloon_wiring_is_recorded_and_not_sent() {
 #[test]
 fn box_press_without_user_break_wiring_is_recorded_as_not_talking() {
     let mut f = Fixture::new();
-    f.world.remove_non_send::<UserBreakWiring>();
+    f.world.take_first_seat_map::<UserBreakWiring>();
     let (_, events) = capture(|| f.pressed(BODY, DoubleClick::Left, on_a(false)));
     let no_wiring = events_named(&events, "box_break_no_wiring");
     assert_eq!(no_wiring.len(), 1, "{events:?}");

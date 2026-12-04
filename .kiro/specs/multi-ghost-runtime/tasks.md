@@ -162,7 +162,7 @@
   - _Requirements: 3.5, 3.6, 5.1, 5.2, 5.3, 5.4, 11.3_
 
 - [ ] 7. 入力と本体の操作の配り先
-- [ ] 7.1 窓の entity から席の結線を引く共通の口を置き、入力を席へ配る
+- [x] 7.1 窓の entity から席の結線を引く共通の口を置き、入力を席へ配る
   - 窓の entity から（席・スコープ・席の結線）を引く口を置き、席が引けないときは `seat`・`entity` の欄つきで警告を記録して捨てる（今の無操作の枝へ黙って落とさない）
   - マウス・バルーン・選択肢の受け口と配り口・ユーザーの中断の結線を席の表へ移し、選択肢の汲み出しとユーザーの中断の汲み出しは席を起きた順に回す。中断は席を受ける
   - 席の器を足したので、その器の消し方を登録し、登録した消し方の数を固定する試験を数え直す
@@ -312,7 +312,10 @@
 - 5.3: 鎖の鍵は `GhostSeatId::chain_key()`。`publish_chain_plan(world, seat, plan)` は内容が同じなら書かない。席の閉じは `publish_chain_plan(world, seat, None)` で鍵だけ外し、受け口（Resource）を外すのは `quit_app` だけ（席を閉じた後は空の表が残るが、wintf は NoChange で OS へ何も出さない）。`run_zorder_drain_phase` の席はまだ `only_seat`（6.2 で相の席へ）
 - 6.1: hook 10 本は第 2 引数に `GhostSeatId`。相の側はまだ呼ぶ所で `only_seat` を引く（balloon_visibility_phase・scale_notice・status_report・window_state・`run_switch_phase`）ので 6.2 で相の席に替える。`ghost_switch_in_flight`・`reload_skin_applied`・`skin_phase_ended` は `_seat` を無視（印の席の表への移しは 8.1）。`hooks::session(world)` は reload.rs 用に `only_seat` のまま（8.1）
 - 11.2 の残り: 他の席の窓の初めのサーフェスを待つ（`move_hold.rs` の `move_waits`/`touched_scopes` と `drain_resnap.rs` から他の席の窓と表示の割合を渡す）は表示層が席ごとに分かれる 6.2 の後に本線で行う
-- 6.2: 実行の結線は `GhostSeatMap<RuntimeWiring>`（`RuntimeOutcome.wiring` → `GhostSession` → `put_session` が席で据える）。相は `frame/seat_loop.rs` で席を起きた順に取り出して回し戻す（相の間に席が降りたら結線は戻さず落とす）。`GhostSession` は !Send になったので、別スレッドで降ろす試験は test-support の `into_sendable_for_test()` を使う。2 席の偽の結線は `ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test`（装着済み）。`SkinSwitchInFlight` はまだ World に 1 つ（`shortcut:`・8.1）。BalloonHover/BalloonWiring は全体に 1 つ（7.1）
+- 6.2: 実行の結線は `GhostSeatMap<RuntimeWiring>`（`RuntimeOutcome.wiring` → `GhostSession` → `put_session` が席で据える）。相は `frame/seat_loop.rs` で席を起きた順に取り出して回し戻す（相の間に席が降りたら結線は戻さず落とす）。`GhostSession` は !Send になったので、別スレッドで降ろす試験は test-support の `into_sendable_for_test()` を使う。2 席の偽の結線は `ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test`（装着済み）。`SkinSwitchInFlight` はまだ World に 1 つ（`shortcut:`・8.1）。BalloonHover/BalloonWiring は 7.1 で席の表へ移した
 - 11.1: MCP の `ActiveGhost` は `seat` を持ち、`active(world)` は席を起きた順に返す。`check_script`・`dump_surface`・`dump_balloon` は宛先の席の `RuntimeWiring` を読む。`mcp/` に `only_seat` は無い
 - 11.2: `MoveBase::OtherGhost { sakura_name, scope }`・`resolve_other_ghost_base`。他の席の窓の初めのサーフェスの待ちは未着手（上の「11.2 の残り」）。今の move_hold は `OtherGhost` の基準を待たないので、1 体でも (a) 走っていない名前でスコープ 0 に倒れるとき (b) 自分の名前に `/ID` を付けたとき に初めの面の待ちが抜ける。待ちを入れるときにこの 2 つも直す
 - `only_seat` の定義を消して grep で確かめる 1 歩は、7.x〜9.x の着地の後に本線で行う
+- 7.1: 窓 → 席の結線は `areka_input::seat_route::seat_wiring::<T>(world, entity)`（引けなければ窓ごとに 1 度 `warn!(input_seat_unresolved)`）。`MouseWiring`・`BalloonWiring`・`ChoiceSelectionInbox`・`ChoiceForwarder`・`UserBreakWiring`・`BalloonHover`・`ShellBoxHover` は `GhostSeatMap`。起動は席より先に走るので `wire_*` は `PendingSeatInput` に預け、`put_session`（と `rebuild_runtime_in_place` の後）の `bind_pending_input(world, seat)` がその席へ移す。消し方は `forget_seat_input`（数 5）。メニューの「終了」はまだ `only_seat`（7.2）。`MenuRequest` は席を持つ
+- 9.x からの申し送り（8.1）: session_end の `remove_non_send::<SwitchInFlight>()` と `discard_for_exit`（reload.rs・shell_balloon_switch.rs・install・update）は World に 1 つの印のまま。席の表へ移すときに全部の席を回す形にする。10.1 からの申し送り（8.1）: `record_steady_memory` の `argv_session || !writes_app` の枝が TestEntry の席を `session_mark_untouched_argv` で記録していて理由が合わない
+- 12.2 への申し送り: 9.2 の「1 席が失敗しても残りを降ろす」枝と `seat_shut_down_failed` の行の試験が無い。9.2 の QuitSeat の試験は握手の道を実際には通していない。9.1 の 7.4 の試験は強められる。11.1 の `active()` が実行系を持つ偽の 2 席から起きた順に 2 件返す試験

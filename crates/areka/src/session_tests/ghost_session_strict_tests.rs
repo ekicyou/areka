@@ -1,6 +1,7 @@
 //! 厳格な起動の入口と起動入力の作り口の決定論テスト。
 
 use areka_kanade::{BootOrigin, ChangedFrom};
+use areka_placement::seat::SeatMapForTest;
 use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
 use crate::menu::MenuWiring;
@@ -92,7 +93,7 @@ fn strict_boot_returns_err_without_falling_back() {
     });
     let strict_is_err = matches!(strict, Err(BootWiringFailed));
     let strict_state = (
-        strict_world.get_non_send::<MouseWiring>().is_some(),
+        strict_world.first_seat_map::<MouseWiring>().is_some(),
         strict_world.get_non_send::<MenuWiring>().is_some(),
     );
 

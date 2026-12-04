@@ -19,6 +19,7 @@
 // 時刻はすべて注入（`FrameTime`）で、実時間の待機は用いない。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{BindSet, EmoWorld, PatternState, fold_boxes};
@@ -74,7 +75,7 @@ impl Cage {
     fn boot(shell: &str, shell_scopes: &[u32]) -> Self {
         let (gpu, mut world, gw) = gpu_frame_world();
         // 本番は `wire_balloon_choice` が入れる。無いと箱に文字が出たフレームで観測の欠落が 1 行鳴る。
-        world.insert_non_send(ShellBoxHover::default());
+        world.put_first_seat_map(ShellBoxHover::default());
         let reports = seat_ghost(&mut world);
         let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();

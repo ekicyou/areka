@@ -14,6 +14,7 @@
 use areka_emo_compose::BoxName;
 use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::{HitRectPx, ShownBox};
+use areka_placement::seat::SeatMapForTest;
 use tracing::Level;
 
 use super::super::BalloonVisibilityState;
@@ -127,7 +128,7 @@ fn missing_box_hover_record_means_no_hover_and_is_logged_once() {
 #[test]
 fn collection_settles_the_box_hover_before_observing() {
     let mut world = world_at(at_ms(0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     let mut presenter = EmoPresenter::new();
     attach_headless(&mut presenter, &mut world, 0);
     let runtime = runtime();
@@ -154,7 +155,7 @@ fn collection_settles_the_box_hover_before_observing() {
 
     let mut hover = ShellBoxHover::default();
     hover.set(0, Some(box_a()));
-    world.insert_non_send(hover);
+    world.put_first_seat_map(hover);
     let observed = collect_observations(
         &presenter,
         &runtime,
@@ -173,7 +174,7 @@ fn collection_settles_the_box_hover_before_observing() {
     );
     assert_eq!(
         world
-            .get_non_send::<ShellBoxHover>()
+            .first_seat_map::<ShellBoxHover>()
             .expect("挿入済み")
             .get(0),
         None,
@@ -185,7 +186,7 @@ fn collection_settles_the_box_hover_before_observing() {
 #[test]
 fn shell_window_drag_without_box_text_is_not_dragging() {
     let mut world = world_at(at_ms(0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonHover::default());
     world.spawn((CharWindowMarker { scope: 0 }, WindowDragging));
     let mut presenter = EmoPresenter::new();
     attach_headless(&mut presenter, &mut world, 0);

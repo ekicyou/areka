@@ -170,6 +170,7 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     if let Some(wiring) = session.take_runtime_wiring() {
         put_in_seat_map(world, seat, wiring);
     }
+    areka_input::seat_route::bind_pending_input(world, seat);
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
@@ -199,6 +200,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_in_seat_map::<PersistWiring>);
     forgetters.register(forget_in_seat_map::<ShellCursorAssets>);
     forgetters.register(forget_in_seat_map::<RuntimeWiring>);
+    forgetters.register(areka_input::seat_route::forget_seat_input);
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

@@ -1,4 +1,5 @@
 use super::*;
+use areka_placement::seat::SeatMapForTest;
 use areka_placement::spawn::GhostWindowMarker;
 use std::sync::mpsc;
 use wintf::ecs::Point;
@@ -31,6 +32,16 @@ pub fn bubble_pointer_mods(
     })
 }
 
+/// 最初の席（[`GhostSeatId::FIRST`]）のキャラ窓の印。
+pub fn first_seat_char(scope: usize) -> (CharWindowMarker, GhostWindowMarker) {
+    (
+        CharWindowMarker { scope },
+        GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        },
+    )
+}
+
 /// `GhostWindowMarker` 窓の現数を数える。
 pub fn ghost_count(world: &mut World) -> usize {
     world
@@ -48,7 +59,7 @@ pub(crate) fn exit_requested(world: &World) -> bool {
         .is_requested()
 }
 
-/// Mock resolver＋注入 clock の `MouseWiring` を NonSend 挿入した World を組む。
+/// Mock resolver＋注入 clock の `MouseWiring` を最初の席に据えた World を組む。
 pub fn world_with_wiring(
     region: fn(u32, i64, i64) -> HitRegion,
     clock: Box<dyn FnMut() -> u64>,
@@ -56,7 +67,7 @@ pub fn world_with_wiring(
     let (tx, rx) = mpsc::channel::<KanadeMsg>();
     let wiring = MouseWiring::with_clock(tx, RegionSource::Mock(region), clock);
     let mut world = World::new();
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
     // 終了の受け口（本番では `WinApp` が必ず挿す）。強制退避は統合操作で終了を指示する。
     world.insert_non_send(wintf::AppExit::new());
     (world, rx)
@@ -88,7 +99,7 @@ pub(crate) fn drain_mouse(rx: &mpsc::Receiver<KanadeMsg>) -> Vec<MouseInput> {
 #[cfg(test)]
 pub(crate) fn take_pending(world: &mut World) -> Option<PendingDoubleClick> {
     world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .take_pending_right_double_click()
 }
@@ -97,7 +108,7 @@ pub(crate) fn take_pending(world: &mut World) -> Option<PendingDoubleClick> {
 #[cfg(test)]
 pub(crate) fn send_pending(world: &mut World, pending: PendingDoubleClick) {
     world
-        .get_non_send_mut::<MouseWiring>()
+        .first_seat_map_mut::<MouseWiring>()
         .expect("MouseWiring は挿入済み")
         .send_pending_right_double_click(pending);
 }

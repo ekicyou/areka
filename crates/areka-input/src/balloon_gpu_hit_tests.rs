@@ -67,7 +67,10 @@ fn handlers_hit_rows_presented_at_scale_two_without_dividing_the_point() {
         &bubble_move(x, y)
     ));
     assert_eq!(
-        world.non_send::<BalloonWiring>().hover(0),
+        world
+            .first_seat_map::<BalloonWiring>()
+            .expect("最初の席の結線")
+            .hover(0),
         Some(row.ordinal),
         "移動は行の ordinal を強調する"
     );
@@ -117,7 +120,10 @@ fn hover_on_a_row_after_a_wrapped_choice_highlights_its_ordinal() {
 
     on_balloon_pointer_moved(&mut world, window, window, &bubble_move(x, y));
     assert_eq!(
-        world.non_send::<BalloonWiring>().hover(0),
+        world
+            .first_seat_map::<BalloonWiring>()
+            .expect("最初の席の結線")
+            .hover(0),
         Some(row.ordinal),
         "強調は行の index（{index}）でなく ordinal"
     );

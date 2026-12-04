@@ -30,7 +30,7 @@ pub(crate) fn rewire_runtime_consumers(
     balloon: &BalloonDecision,
     scope_scale: Option<ScopeScaleCells>,
 ) {
-    // kanade Sender クローンで MouseWiring（NonSend・Presenter）を挿入する。region は押された時に窓の席の
+    // kanade Sender クローンで MouseWiring を作って預ける（`bind_pending_input` が席の表へ移す）。region は押された時に窓の席の
     // RuntimeWiring（`put_session` が席の表へ据える）の presenter で解く。
     let sender = runtime.kanade().clone();
     areka_input::wire_mouse_input(world, sender);
@@ -38,7 +38,7 @@ pub(crate) fn rewire_runtime_consumers(
     (BodySystems::of(world).after_runtime_wired)(world, runtime);
     // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
     crate::boot_seam::on_boot_ok(world, seat, runtime, ghost, balloon);
-    // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で挿入する `ChoiceSelectionInbox` を毎フレーム
+    // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で作る席の `ChoiceSelectionInbox` を毎フレーム
     // drain し、dispatcher の inbox 経由で kanade へ全件転送する系（登録は `register_systems`）の送り口を置く。
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。
     areka_input::choice_drain::wire_choice_drain(world, runtime.dispatcher().clone());
@@ -154,6 +154,7 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     let scope_scale =
         in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::scope_scale_table);
     rewire_runtime_consumers(world, Some(seat), &runtime, &ghost, &balloon, scope_scale);
+    areka_input::seat_route::bind_pending_input(world, seat);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.drain_notices_on_remove(seat);

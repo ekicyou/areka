@@ -6,6 +6,7 @@
 
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::session_for_test_mut;
+use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -96,7 +97,7 @@ fn rig() -> Rig {
 fn installed(world: &World) -> usize {
     [
         world.get_non_send::<ReadmeWiring>().is_some(),
-        world.get_non_send::<UserBreakWiring>().is_some(),
+        world.first_seat_map::<UserBreakWiring>().is_some(),
         world.get_non_send::<ChangeRx>().is_some(),
         world.get_non_send::<SwitchRx>().is_some(),
         world.get_non_send::<ReloadRx>().is_some(),
@@ -213,6 +214,10 @@ fn successful_boot_installs_receivers() {
 
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);
@@ -241,6 +246,10 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     };
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let kvs = runtime
         .sylphya_reader()
         .kvs(areka_sylphya::AskerId::new("test"));
@@ -326,7 +335,7 @@ fn shut_down(what: &str, runtime: GhostRuntime, handle: ScriptedShioriHandle) {
 /// （幅と間引きは `SwitchRig` の定数を借りる）。子の通しのテスト 2 本が使う。
 fn signals_until_leave(world: &World, runtime: &GhostRuntime) -> Vec<NoUserBreakSignal> {
     let wiring = world
-        .get_non_send::<UserBreakWiring>()
+        .first_seat_map::<UserBreakWiring>()
         .expect("成功で中断の持ち物が据わる");
     let mut signals = Vec::new();
     let mut clock = dola::TimePoint::ZERO;

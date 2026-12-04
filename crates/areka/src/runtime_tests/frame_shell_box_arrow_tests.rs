@@ -8,6 +8,7 @@
 // （`char_watch_with`・OS の行数は注入）へ渡す。受け口が読む `RuntimeWiring` は呼ぶ間だけ world へ置く。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -233,7 +234,7 @@ impl Cage {
         let window = self.shell_window();
         let (tx, rx) = mpsc::channel();
         self.world
-            .insert_non_send(MouseWiring::new(tx, RegionSource::Mock(mock)));
+            .put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(mock)));
         let owner = self.world.spawn(ChildOf(window)).id();
         self.world.entity_mut(owner).insert(PointerState {
             client_point: PhysicalPoint::new(x, y),
@@ -251,7 +252,7 @@ impl Cage {
             })
         });
         self.world.despawn(owner);
-        self.world.remove_non_send::<MouseWiring>();
+        self.world.take_first_seat_map::<MouseWiring>();
         let sent = rx
             .try_iter()
             .filter_map(|m| match m {
@@ -274,7 +275,7 @@ fn finished_box_arrow_press_scrolls_and_is_not_a_click() {
     let (flag_tx, flag_rx) = mpsc::channel();
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
     let (kanade_tx, kanade_rx) = mpsc::channel();
-    cage.world.insert_non_send(UserBreakWiring::new(
+    cage.world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         lifecycle_tx,
         kanade_tx,
@@ -319,7 +320,7 @@ fn talking_box_arrow_press_flows_to_the_usual_box_press() {
     let (flag_tx, flag_rx) = mpsc::channel();
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
     let (kanade_tx, kanade_rx) = mpsc::channel();
-    cage.world.insert_non_send(UserBreakWiring::new(
+    cage.world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         lifecycle_tx,
         kanade_tx,

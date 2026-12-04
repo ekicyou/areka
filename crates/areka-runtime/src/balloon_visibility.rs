@@ -397,9 +397,9 @@ struct ScopeVisibility {
 struct ObservationFailureLogged {
     /// 文字層ランタイムの借用に失敗した（グリフ数が観測できない）。
     runtime: bool,
-    /// ポインタ滞在の集合（`BalloonHover`）が world に無い（滞在が観測できない）。
+    /// ポインタ滞在の集合（`BalloonHover`）が席の表に無い（滞在が観測できない）。
     hover_wiring: bool,
-    /// 箱の上の滞在の記録（`ShellBoxHover`）が world に無く、文字の出ている箱への滞在が
+    /// 箱の上の滞在の記録（`ShellBoxHover`）が席の表に無く、文字の出ている箱への滞在が
     /// 観測できない。
     box_hover: bool,
     /// 表示層に当該 scope の target が無く、現に可視かが観測できない scope の集合。

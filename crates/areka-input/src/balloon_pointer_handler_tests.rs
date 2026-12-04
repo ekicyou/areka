@@ -75,7 +75,7 @@ fn moved_active_choice_transition_injects_and_updates_own_state() {
     // 前回注入値 Some(2) を仕込む（遷移検出のため・現行 hit=None ゆえ Inject(None) へ遷移）。
     let _rx = insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, Some(2));
 
@@ -88,7 +88,7 @@ fn moved_active_choice_transition_injects_and_updates_own_state() {
     });
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "Inject(None) 遷移で BalloonWiring.hover[scope] が None へ更新される"
     );
@@ -123,7 +123,7 @@ fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
 
     let _rx = insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, Some(3));
 
@@ -136,7 +136,7 @@ fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
     });
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "消滅時は自前状態のみ None 整合（ResetOwnState・Some(3)→None）"
     );
@@ -391,7 +391,7 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
         if wired {
             insert_wiring(&mut world);
             world
-                .get_non_send_mut::<BalloonWiring>()
+                .first_seat_map_mut::<BalloonWiring>()
                 .unwrap()
                 .set_hover(0, Some(2));
         }
@@ -431,8 +431,8 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
             }
             Degrade::BalloonWiringAbsent => assert!(
                 logs.iter()
-                    .any(|l| l.contains("level=ERROR") && l.contains("balloon_wiring_missing")),
-                "BalloonWiring 不在は ERROR の構成異常（balloon_wiring_missing）: {logs:?}"
+                    .any(|l| l.contains("level=WARN") && l.contains("input_seat_unresolved")),
+                "席の BalloonWiring 不在は WARN で記録して捨てる（input_seat_unresolved）: {logs:?}"
             ),
         }
 
@@ -445,7 +445,7 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
         // ── (3) 副作用ゼロ: BalloonWiring.hover 不変（present の場合）─────────────
         if wired {
             assert_eq!(
-                world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+                world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
                 Some(2),
                 "縮退では BalloonWiring.hover[scope] を動かさない（仕込み Some(2) 不変）"
             );
@@ -517,8 +517,8 @@ fn pressed_tunnel_and_resource_degrade_return_false() {
             }
             Degrade::BalloonWiringAbsent => assert!(
                 logs.iter()
-                    .any(|l| l.contains("level=ERROR") && l.contains("balloon_wiring_missing")),
-                "BalloonWiring 不在は ERROR の構成異常（balloon_wiring_missing）: {logs:?}"
+                    .any(|l| l.contains("level=WARN") && l.contains("input_seat_unresolved")),
+                "席の BalloonWiring 不在は WARN で記録して捨てる（input_seat_unresolved）: {logs:?}"
             ),
         }
     }
@@ -545,7 +545,7 @@ fn pressed_left_double_click_reaches_the_user_break_entry() {
     world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let _selection_rx = insert_wiring(&mut world);
     let (_flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
@@ -600,7 +600,7 @@ fn anchor_only_world(last: Option<usize>) -> (World, Entity) {
     world.put_first_seat_map(headless_runtime_wiring(runtime));
     insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, last);
     (world, e)
@@ -614,7 +614,7 @@ fn moved_off_an_anchor_injects_the_highlight_off() {
         on_balloon_pointer_moved(&mut world, e, e, &bubble_move(10, 20));
     });
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None
     );
     assert!(

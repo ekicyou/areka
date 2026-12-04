@@ -16,6 +16,7 @@
 // 実時間の待機は使わない。前の台詞は scope 0 に 5 文字を残す。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use dola::cue::{CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 
@@ -54,7 +55,7 @@ impl Rig {
     fn new(scopes: &[u32]) -> Rig {
         let mut presenter = EmoPresenter::new();
         let mut world = World::new();
-        world.insert_non_send(BalloonHover::default());
+        world.put_first_seat_map(BalloonHover::default());
         for &scope in scopes {
             attach_headless(&mut presenter, &mut world, scope);
         }

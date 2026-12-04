@@ -58,8 +58,8 @@ fn gpu_frame_world() -> (
     let (mut world, gw) = dpi_world();
     areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
-    world.insert_non_send(BalloonWiring::new(mpsc::channel().0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonWiring::new(mpsc::channel().0));
+    world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)
 }
 

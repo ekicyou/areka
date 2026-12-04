@@ -365,10 +365,14 @@ fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
 /// 出した窓のスコープを載せた終了指示を 1 件送る。メニューだけの終了の道は
 /// 作らない——窓を閉じるのは、終了の握手が終わったことを受けた側である。
 fn request_close(world: &mut World, ctx: &MenuContext) {
-    let Some(mut wiring) = world.get_non_send_mut::<MouseWiring>() else {
+    let seat = areka_placement::seat::only_seat(world);
+    let Some(wiring) =
+        seat.and_then(|seat| areka_placement::seat::in_seat_map_mut::<MouseWiring>(world, seat))
+    else {
         tracing::warn!(
             event = "menu_close_no_mouse_wiring",
             scope = ctx.scope,
+            seat = ?seat,
             "[menu] MouseWiring absent: the close request is not sent"
         );
         return;
