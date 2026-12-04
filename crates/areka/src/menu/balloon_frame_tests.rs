@@ -13,7 +13,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
-use crate::menu::{Frame, MenuContext, MenuWiring, wire_menu};
+use crate::menu::{Frame, MenuContext, wire_menu};
 
 /// 根の `balloon/<folder>/descript.txt` を書く。
 fn put_balloon(root: &BasewareRoot, folder: &str, body: &str) {
@@ -35,10 +35,15 @@ fn wired_world(root: &BasewareRoot, with_context: bool) -> World {
 }
 
 fn balloon_shape(world: &World) -> Option<FrameShape> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(f, item)| (f == Frame::Balloon).then(|| shape(&item)))
 }

@@ -125,10 +125,12 @@ fn menu_children(
     pick: &str,
 ) -> (Vec<(String, Option<bool>)>, Option<crate::menu::MenuAction>) {
     use crate::menu::{ItemBody, MenuContext, MenuWiring};
-    let items = world
-        .non_send::<MenuWiring>()
+    let seat =
+        areka_session::ghost_seats_test_support::first_seat(world).expect("席が据わっている");
+    let items = areka_placement::seat::in_seat_map::<MenuWiring>(world, seat)
+        .expect("席のメニューの結線")
         .registry
-        .snapshot(world, &MenuContext { scope: 0 });
+        .snapshot(world, &MenuContext { seat, scope: 0 });
     let Some(ItemBody::Submenu(children)) = items
         .into_iter()
         .find_map(|(f, item)| (f == frame).then_some(item.body))
@@ -169,8 +171,15 @@ fn menu_shell_frame_marks_the_mounted_shell_and_selecting_requests_a_switch() {
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Shell, "二つ目");
     let action = action.expect("「二つ目」の子が在る");
-    let ((), events) =
-        log_capture_kit::capture(|| action(&mut rig.world, &crate::menu::MenuContext { scope: 0 }));
+    let ((), events) = log_capture_kit::capture(|| {
+        action(
+            &mut rig.world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
     let requested = requested(&events);
     let in_flight = rig
         .world
@@ -230,8 +239,15 @@ fn menu_balloon_frame_marks_the_current_balloon_and_selecting_requests_a_switch(
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Balloon, "二つ目");
     let action = action.expect("「二つ目」の子が在る");
-    let ((), events) =
-        log_capture_kit::capture(|| action(&mut rig.world, &crate::menu::MenuContext { scope: 0 }));
+    let ((), events) = log_capture_kit::capture(|| {
+        action(
+            &mut rig.world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
+    });
     let requested = requested(&events);
     let in_flight = rig
         .world

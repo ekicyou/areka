@@ -60,11 +60,13 @@ fn wired_world() -> (World, Receiver<KanadeMsg>) {
 
 /// 指定のスコープで写しを取る。
 fn snapshot(world: &World, scope: u32) -> Vec<(Frame, MenuItem)> {
-    world
-        .get_non_send::<MenuWiring>()
-        .expect("MenuWiring は結線で入る")
-        .registry
-        .snapshot(world, &MenuContext { scope })
+    staged_menu(world).registry.snapshot(
+        world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope,
+        },
+    )
 }
 
 /// 写しから指定の枠の項目を取り出す。
@@ -188,7 +190,13 @@ fn the_close_action_sends_exactly_one_close_request_with_the_window_scope() {
         let mouse_rx = insert_mouse_wiring(&mut world);
 
         let action = action_of(&world, Frame::Close);
-        action(&mut world, &MenuContext { scope });
+        action(
+            &mut world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope,
+            },
+        );
 
         match mouse_rx.try_recv().expect("終了指示が 1 件届く") {
             KanadeMsg::CloseRequest {
@@ -211,7 +219,13 @@ fn the_close_action_without_the_mouse_wiring_warns_and_sends_nothing() {
     let action = action_of(&world, Frame::Close);
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        action(&mut world, &MenuContext { scope: 0 });
+        action(
+            &mut world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        );
     });
 
     let warns = lines_of(&lines, "menu_close_no_mouse_wiring");
@@ -228,7 +242,13 @@ fn the_readme_action_routes_to_the_readme_opener() {
     let action = action_of(&world, Frame::Readme);
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        action(&mut world, &MenuContext { scope: 0 });
+        action(
+            &mut world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        );
     });
 
     let warns = lines_of(&lines, "readme_open_no_wiring");
@@ -313,7 +333,7 @@ fn wiring_alone_attaches_nothing_to_windows_spawned_before_or_after() {
         ))
         .id();
 
-    assert!(world.get_non_send::<MenuWiring>().is_some());
+    assert!(world.contains_non_send::<PendingSeatMenu>());
     assert!(world.get::<OnPointerReleased>(before).is_none());
     assert!(world.get::<OnPointerReleased>(after).is_none());
     assert!(
@@ -370,10 +390,7 @@ fn the_registered_system_polls_the_pending_query() {
     let (tx, rx) = channel::<KanadeMsg>();
     let mut world = empty_world();
     let _mouse_rx = insert_mouse_wiring(&mut world);
-    wire_menu_with(
-        &mut world,
-        MenuWiring::with_to_screen(tx, shifted_to_screen),
-    );
+    wire_first_seat_menu(&mut world, tx, shifted_to_screen);
     register_menu_poll(&mut world);
     let window = spawn_char_window(&mut world);
     attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
@@ -383,15 +400,15 @@ fn the_registered_system_polls_the_pending_query() {
         .expect("窓を作った後の装着で付く")
         .0;
     assert!(handler(&mut world, window, window, &right_release()));
-    assert!(world.get_non_send::<MenuWiring>().unwrap().in_flight.get());
+    assert!(world.get_non_send::<MenuDesk>().unwrap().in_flight.get());
     // 照会を取り出して返信端ごと捨てる（返事は来ないと次の tick で分かる）。
     drop(rx.try_recv().expect("照会が 1 件届く"));
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || world.run_schedule(Input));
 
-    let wiring = world.get_non_send::<MenuWiring>().unwrap();
-    assert!(wiring.pending.is_none(), "返事待ちは片付いている");
-    assert!(!wiring.in_flight.get(), "表示中の印は降りている");
+    let desk = world.get_non_send::<MenuDesk>().unwrap();
+    assert!(desk.pending.is_none(), "返事待ちは片付いている");
+    assert!(!desk.in_flight.get(), "表示中の印は降りている");
     assert_eq!(
         lines_of(&lines, "menu_outer_world_ref_missing").len(),
         1,
@@ -422,7 +439,7 @@ fn registering_before_the_wiring_warns_and_does_nothing() {
     let warns = lines_of(&lines, "menu_register_no_wiring");
     assert_eq!(warns.len(), 1, "{lines:?}");
     assert!(warns[0].contains("level=WARN"), "{:?}", warns[0]);
-    assert!(world.get_non_send::<MenuWiring>().is_none());
+    assert!(!world.contains_non_send::<PendingSeatMenu>());
 }
 
 /// 結線の後に登記した枠は、枠の並び順の位置で写しに現れる。
@@ -454,7 +471,7 @@ fn register_menu_poll_alone_adds_two_systems_without_wiring() {
         "返事の取り出しと「シェル位置初期化」の答えの見張りの 2 本が載る"
     );
     assert!(
-        world.get_non_send::<MenuWiring>().is_none(),
+        !world.contains_non_send::<PendingSeatMenu>() && !world.contains_non_send::<MenuDesk>(),
         "登録は持ち物を置かない"
     );
 }
@@ -464,13 +481,7 @@ fn register_menu_poll_alone_adds_two_systems_without_wiring() {
 #[test]
 fn registered_frames_after_wiring_are_the_two_builtin_items() {
     let (mut world, _rx) = wired_world();
-    let frames_of = |world: &World| {
-        world
-            .get_non_send::<MenuWiring>()
-            .expect("MenuWiring は結線で入る")
-            .registry
-            .registered_frames()
-    };
+    let frames_of = |world: &World| staged_menu(world).registry.registered_frames();
 
     let builtin = frames_of(&world);
     register(&mut world, Frame::Shell, shell_supplier());
@@ -492,10 +503,7 @@ fn shared_fixture() -> (World, Entity, Receiver<KanadeMsg>) {
     let (tx, rx) = channel::<KanadeMsg>();
     let mut world = empty_world();
     world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
-    wire_menu_with(
-        &mut world,
-        MenuWiring::with_to_screen(tx, shifted_to_screen),
-    );
+    wire_first_seat_menu(&mut world, tx, shifted_to_screen);
     register_menu_poll(&mut world);
     let window = spawn_char_window(&mut world);
     attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
@@ -611,13 +619,7 @@ fn a_showing_reply_through_the_wrapper_opens_the_menu_like_the_trigger() {
         "{lines:?}"
     );
     assert!(rx.try_recv().is_err(), "右ダブルクリックは送らない");
-    assert!(
-        world
-            .get_non_send::<MenuWiring>()
-            .unwrap()
-            .pending
-            .is_none()
-    );
+    assert!(world.get_non_send::<MenuDesk>().unwrap().pending.is_none());
 }
 
 /// `0` なら抑えて預かりの右ダブルクリックをちょうど 1 件送る＝今の引き金の檻と同じ。
@@ -642,7 +644,7 @@ fn a_suppressing_reply_through_the_wrapper_sends_the_deferred_double_click() {
         _ => panic!("Mouse(DoubleClick) を期待"),
     }
     assert!(rx.try_recv().is_err(), "ちょうど 1 件");
-    let wiring = world.get_non_send::<MenuWiring>().unwrap();
-    assert!(wiring.pending.is_none());
-    assert!(!wiring.in_flight.get());
+    let desk = world.get_non_send::<MenuDesk>().unwrap();
+    assert!(desk.pending.is_none());
+    assert!(!desk.in_flight.get());
 }

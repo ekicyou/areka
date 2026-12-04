@@ -55,6 +55,8 @@ pub(crate) const RECORDING: BodySystems = BodySystems {
     after_char_pointer: |world, _| record("after_char_pointer", world),
     after_balloon_pointer: |world, _| record("after_balloon_pointer", world),
     after_runtime_wired: |world: &mut World, _: &GhostRuntime| record("after_runtime_wired", world),
+    bind_seat: |_, _| {},
+    forget_seat: |_, _| {},
     on_switch_end: |world, arrived| {
         record(
             if arrived {
@@ -198,8 +200,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
         world
             .resource::<areka_placement::seat::GhostSeatForgetters>()
             .len(),
-        6,
-        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・切り替えと読み直しの受信端と印）の消し方の登録の数が違う"
+        7,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・本体の結線・切り替えと読み直しの受信端と印）の消し方の登録の数が違う"
     );
 }
 

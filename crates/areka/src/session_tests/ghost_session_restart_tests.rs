@@ -478,8 +478,9 @@ fn boots_twice_in_one_process_without_double_registration() {
     let round1_readme_under_root1 = world
         .get_non_send::<ReadmeWiring>()
         .is_some_and(|w| w.path().starts_with(sample1.folder()));
+    crate::menu::bind_pending_menu(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     let round1_frames = world
-        .get_non_send::<MenuWiring>()
+        .first_seat_map::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
     shutdown_bounded("1 周目を降ろす", session1, &shiori1);
     let closed =
@@ -495,13 +496,14 @@ fn boots_twice_in_one_process_without_double_registration() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
+    crate::menu::bind_pending_menu(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     // ── 判定（集めてから 1 回） ──
     let readme = world
         .get_non_send::<ReadmeWiring>()
         .map(|w| w.path().to_path_buf());
     let frames = world
-        .get_non_send::<MenuWiring>()
+        .first_seat_map::<MenuWiring>()
         .map(|w| w.registry.registered_frames());
     let kanade_stop_live = notice_rx_live(&session2);
     let user_break_live = world

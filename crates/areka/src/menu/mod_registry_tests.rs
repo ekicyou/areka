@@ -28,7 +28,13 @@ fn fixed(label: &'static str) -> Supplier {
 /// 写しを「枠と既定名」の列へ縮める（`MenuItem` は閉包を持つので比較できない）。
 fn labels(registry: &MenuRegistry) -> Vec<(Frame, String)> {
     registry
-        .snapshot(&World::new(), &MenuContext { scope: 0 })
+        .snapshot(
+            &World::new(),
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .map(|(frame, item)| (frame, item.label))
         .collect()
@@ -116,8 +122,20 @@ fn snapshot_invokes_supplier_every_time_with_the_given_context() {
     assert_eq!(calls.get(), 0, "登記しただけでは供給関数を呼ばない");
 
     let world = World::new();
-    let first = registry.snapshot(&world, &MenuContext { scope: 0 });
-    let second = registry.snapshot(&world, &MenuContext { scope: 1 });
+    let first = registry.snapshot(
+        &world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
+    let second = registry.snapshot(
+        &world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 1,
+        },
+    );
 
     assert_eq!(calls.get(), 2, "写しを取るたびに 1 回ずつ呼ぶ");
     assert_eq!(first.len(), 1);

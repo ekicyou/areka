@@ -14,7 +14,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
-use areka_session::ghost_session::{GhostSeats, only_seat};
+use areka_session::ghost_session::GhostSeats;
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, request_skin_switch,
 };
@@ -25,9 +25,10 @@ pub(crate) fn register(world: &mut World) {
 }
 
 /// 「シェル」枠の項目。置き場のゴーストが無ければ選べない見出しだけ。
-fn shell_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
-    let Some(session) =
-        only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
+fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
+    let Some(session) = world
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(menu.seat))
     else {
         tracing::trace!(
             event = "menu_shell_frame_no_ghost",
@@ -65,13 +66,10 @@ pub(super) fn skin_frame(
                 caption_resource: None,
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, _: &MenuContext| {
-                    let Some(seat) = only_seat(world) else {
-                        return;
-                    };
+                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
                     let verdict = request_skin_switch(
                         world,
-                        seat,
+                        menu.seat,
                         SkinRequest {
                             kind,
                             target: SkinSpec::Folder(folder.clone()),
@@ -80,6 +78,7 @@ pub(super) fn skin_frame(
                     );
                     tracing::debug!(
                         event = "menu_skin_selected",
+                        seat = %menu.seat,
                         kind = ?kind,
                         folder = %folder,
                         verdict = ?verdict,

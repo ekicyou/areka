@@ -15,7 +15,7 @@ use bevy_ecs::world::World;
 use log_capture_kit::capture;
 
 use super::*;
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, MenuWiring, wire_menu};
+use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use areka_session::exit_wait::begin_close;
 
 /// メニューを結線し「インストール」枠を登記した World（`desk` が真なら窓口も据える）。
@@ -32,10 +32,15 @@ fn wired_world(desk: bool) -> World {
 
 /// メニューを出したときの「インストール」枠の項目（登記が無ければ None）。
 fn install_item(world: &World) -> Option<MenuItem> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Install).then_some(item))
 }
@@ -96,7 +101,9 @@ fn rewiring_gives_a_fresh_registration_with_the_install_frame() {
         .count();
     assert_eq!(
         (
-            world.non_send::<MenuWiring>().registry.registered_frames(),
+            crate::menu::staged_menu(&world)
+                .registry
+                .registered_frames(),
             replaced,
             install_item(&world).map(|i| i.enabled),
         ),

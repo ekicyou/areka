@@ -19,6 +19,10 @@ pub struct BodySystems {
     pub after_balloon_pointer: fn(&mut World, GhostSeatId),
     /// 入力の結線の後・起動成功の記憶の前で呼ぶ（メニューの結線・枠の登記 8 本・置換語の載せ直し）。
     pub after_runtime_wired: fn(&mut World, &GhostRuntime),
+    /// 席を据えたとき（入力の結線を席へ移した直後）に、本体が預かった結線をその席の表へ移す。
+    pub bind_seat: fn(&mut World, GhostSeatId),
+    /// 席を忘れるときに、本体の席の表から席を消す。
+    pub forget_seat: fn(&mut World, GhostSeatId),
     /// 切替を終えたとき（真は切替先が定常に入った）に更新の窓口へ知らせる。
     pub on_switch_end: fn(&mut World, bool),
     /// 定常に届いたとき、インストール → 更新の順に窓口へ知らせる。
@@ -31,6 +35,21 @@ pub struct BodySystems {
     pub install_busy: fn(&World) -> bool,
     /// 受け口の列の 9・10 番目（インストール・更新の順）。
     pub cue_sinks: fn(&World) -> [Box<dyn BootCueSink>; 2],
+}
+
+/// 席を据えたときの結線の移し（入力の結線 → 本体の結線の順）。
+pub(crate) fn bind_seat_wiring(world: &mut World, seat: GhostSeatId) {
+    areka_input::seat_route::bind_pending_input(world, seat);
+    if let Some(body) = world.get_resource::<BodySystems>().copied() {
+        (body.bind_seat)(world, seat);
+    }
+}
+
+/// 本体の席の表から席を消す（席の消し方として登録する）。
+pub(crate) fn forget_body_seat(world: &mut World, seat: GhostSeatId) {
+    if let Some(body) = world.get_resource::<BodySystems>().copied() {
+        (body.forget_seat)(world, seat);
+    }
 }
 
 impl BodySystems {
@@ -55,6 +74,8 @@ pub(crate) const NO_BODY: BodySystems = BodySystems {
     after_char_pointer: |_, _| {},
     after_balloon_pointer: |_, _| {},
     after_runtime_wired: |_, _| {},
+    bind_seat: |_, _| {},
+    forget_seat: |_, _| {},
     on_switch_end: |_, _| {},
     on_steady: |_| {},
     overwrite_between: |_| {},

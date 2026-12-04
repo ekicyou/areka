@@ -74,7 +74,8 @@ fn decide_reset_classifies_all_seven_answers() {
 #[test]
 fn raise_without_sender_resets_at_once() {
     let mut world = World::new();
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert_eq!(
         outcome_of(&events),
@@ -95,7 +96,8 @@ fn raise_with_closed_sender_resets_at_once() {
         &mut world,
         GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
     );
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert!(
         count(&events, "reset_window_pos_skipped") >= 1,
@@ -111,7 +113,8 @@ fn raise_sends_event_and_holds_one_pending_receiver() {
         &mut world,
         GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
     );
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert_eq!(
         count(&events, "reset_window_pos_skipped"),
         0,
@@ -138,7 +141,10 @@ fn raise_sends_event_and_holds_one_pending_receiver() {
 fn poll_with(answer: Option<RaiseOutcome>, drop_sender: bool) -> (bool, Vec<CapturedEvent>) {
     let (tx, rx) = reply_channel::<RaiseOutcome>();
     let mut world = World::new();
-    world.insert_non_send(PendingResetRaise(rx));
+    world.insert_non_send(PendingResetRaise(vec![(
+        areka_placement::seat::GhostSeatId::FIRST,
+        rx,
+    )]));
     let _alive;
     if let Some(a) = answer {
         tx.send(a).expect("受け手は生きている");
@@ -247,10 +253,15 @@ fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
 
 /// メニューを出したときの「シェル位置初期化」枠の項目（登記が無ければ None）。
 fn reset_item(world: &World) -> Option<crate::menu::MenuItem> {
-    world
-        .non_send::<crate::menu::MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &crate::menu::MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == crate::menu::Frame::ResetPosition).then_some(item))
 }
@@ -295,7 +306,13 @@ fn choosing_places_pending_and_greys_the_item_until_answered() {
     else {
         panic!("葉でない");
     };
-    action(&mut world, &crate::menu::MenuContext { scope: 0 });
+    action(
+        &mut world,
+        &crate::menu::MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
     assert!(matches!(
         rx.try_recv(),
         Ok(KanadeMsg::RaiseEvent { ref id, .. }) if id == "OnResetWindowPos"

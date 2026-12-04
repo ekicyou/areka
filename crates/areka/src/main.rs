@@ -320,6 +320,8 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         after_char_pointer: menu::attach_release_handlers,
         after_balloon_pointer: attach_body_receivers,
         after_runtime_wired: wire_body_after_runtime,
+        bind_seat: menu::bind_pending_menu,
+        forget_seat: menu::forget_seat_menu,
         on_switch_end: update::desk::on_switch_end,
         on_steady: tell_desks_steady,
         overwrite_between: install::desk::run_overwrite_between,
@@ -346,7 +348,7 @@ fn attach_body_receivers(world: &mut World, seat: areka_placement::seat::GhostSe
 fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntime) {
     // 右クリックメニューの結線: 終了の項目が先に済んだ入力の結線（`wire_mouse_input`）を使う。
     menu::wire_menu(world, runtime.kanade().clone());
-    // 枠の登記: `wire_menu` が登記の口を新品にするので、起こすたびにやり直す。
+    // 枠の登記: `wire_menu` が預ける登記の口は新品なので、起こすたびにやり直す（席を据えるとき `bind_pending_menu` がその席へ移す）。
     menu::ghost_frame::register(world);
     menu::shell_frame::register(world);
     menu::balloon_frame::register(world);

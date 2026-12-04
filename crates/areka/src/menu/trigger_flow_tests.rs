@@ -1,7 +1,7 @@
 //! 右ボタンの解放から計画ができるまでの流れ（[`handle_release`]・[`poll_once`]）の決定論テスト。
 //!
 //! 合成した `PointerState` で解放ハンドラを直接呼び、運行（kanade）宛ての受信端と
-//! [`MenuWiring`] の中身で結果を観測する。実窓も OS のメニューも使わない: 窓ハンドルは偽の値で、
+//! [`MenuDesk`] の中身で結果を観測する。実窓も OS のメニューも使わない: 窓ハンドルは偽の値で、
 //! 画面座標への写しはテスト用の関数を差し込む。時刻は引数で渡すので、どのテストも待たない。
 //!
 //! 期待値（名前の並び・項目名・座標・記録の綴り）はすべて書き下した値で、実装の表から導かない。
@@ -20,7 +20,7 @@ use wintf::ecs::{Point, WindowHandle};
 use super::*;
 use crate::menu::captions::QUERY_TIMEOUT;
 use crate::menu::plan::PlanEntry;
-use crate::menu::{ItemBody, MenuWiring};
+use crate::menu::{ItemBody, MenuDesk, MenuWiring};
 use areka_input::{MouseWiring, RegionSource};
 use areka_runtime::hit_region::HitRegion;
 
@@ -69,14 +69,15 @@ fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
     let (tx, kanade) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
-    let mut wiring = MenuWiring::with_to_screen(tx, to_screen);
+    let mut wiring = MenuWiring::new(tx);
     wiring
         .registry
         .register(Frame::Close, supplier("終了", "closebutton.caption"));
     wiring
         .registry
         .register(Frame::Readme, supplier("説明書", "readmebutton.caption"));
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
+    crate::menu::use_to_screen_for_test(&mut world, to_screen);
     let window = world
         .spawn((
             areka_input::pointer_test_support::first_seat_char(0),
@@ -141,10 +142,10 @@ fn deferred_double_click_remains(world: &mut World) -> bool {
         .is_some()
 }
 
-fn menu_wiring(world: &World) -> &MenuWiring {
+fn menu_wiring(world: &World) -> &MenuDesk {
     world
-        .get_non_send::<MenuWiring>()
-        .expect("MenuWiring は挿入済み")
+        .get_non_send::<MenuDesk>()
+        .expect("MenuDesk は挿入済み")
 }
 
 fn in_flight(world: &World) -> bool {
@@ -307,7 +308,7 @@ fn a_release_before_the_mouse_wiring_is_ignored() {
 #[test]
 fn a_release_before_the_menu_wiring_is_ignored() {
     let mut f = fixture();
-    f.world.remove_non_send::<MenuWiring>();
+    f.world.take_first_seat_map::<MenuWiring>();
 
     let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
         handle_release(&mut f.world, f.window, &right_released(), Instant::now())

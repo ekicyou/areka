@@ -14,7 +14,7 @@ use bevy_ecs::world::World;
 use super::shell_frame::skin_frame;
 use super::{Frame, MenuContext, MenuItem};
 use areka_session::boot_config::BootContext;
-use areka_session::ghost_session::{only_seat, seat_current};
+use areka_session::ghost_session::seat_current;
 use areka_session::shell_balloon_switch::SkinKind;
 
 /// 「バルーン」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
@@ -23,13 +23,12 @@ pub(crate) fn register(world: &mut World) {
 }
 
 /// 「バルーン」枠の項目。起動の文脈か席の決めが無ければ選べない見出しだけ。
-fn balloon_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
-    let seat = only_seat(world);
-    let current = seat.and_then(|seat| seat_current(world, seat));
+fn balloon_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
+    let current = seat_current(world, menu.seat);
     let (Some(ctx), Some(current)) = (world.get_resource::<BootContext>(), current) else {
         tracing::trace!(
             event = "menu_balloon_frame_no_context",
-            seat = ?seat,
+            seat = %menu.seat,
             "[menu] 起動の文脈か席の決めが無いので「バルーン」枠は選べない見出しだけを出す"
         );
         return skin_frame(Frame::Balloon, SkinKind::Balloon, Vec::new(), None);

@@ -164,7 +164,7 @@ pub fn rebuild_runtime_in_place(
         &balloon,
         scope_scale,
     );
-    areka_input::seat_route::bind_pending_input(world, seat);
+    crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
