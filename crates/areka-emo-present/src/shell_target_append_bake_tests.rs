@@ -180,3 +180,28 @@ fn image_named_only_by_an_append_brace_import_is_baked() {
     );
     assert!(target.atlas().resolve(SetId(0), "part.png").is_some());
 }
+
+#[test]
+fn non_overlapping_clip_record_carries_its_own_brace_heading() {
+    let (_, events) = log_capture_kit::capture(|| {
+        bake(&format!(
+            "{BASE_ONLY}surface5\n{{\nelement1,overlay,part.png,0,0,--clipping,20,20,30,30\n}}\n\
+             surface.append5\n{{\nelement2,overlay,part.png,0,0,--clipping,20,20,30,30\n}}\n"
+        ))
+    });
+
+    let mut got: Vec<(String, String)> = events
+        .iter()
+        .filter(|e| e.target == "areka_emo_atlas" && e.message().contains("重ならない"))
+        .map(|e| {
+            (
+                e.field_str("heading").unwrap_or_default().to_owned(),
+                e.field("element").unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    got.sort();
+    let want =
+        [("surface.append5", "2"), ("surface5", "1")].map(|(h, e)| (h.to_owned(), e.to_owned()));
+    assert_eq!(got, want);
+}
