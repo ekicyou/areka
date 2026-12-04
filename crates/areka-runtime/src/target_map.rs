@@ -12,8 +12,28 @@ use areka_emo_present::TargetId;
 use areka_sakura::ActorKey;
 use tracing::warn;
 
-/// scope の上限（`balloon_target` の `2*scope+1` が u32 に収まる最大）。台本の側と窓の側の正本。
-const MAX_SCOPE: u32 = i32::MAX as u32;
+use areka_placement::scope_set::MAX_WINDOW_SCOPE as MAX_SCOPE;
+
+/// 合図の actor の判定結果（収まる・上限越え・数でない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActorScope {
+    /// 上限に収まる scope 番号。
+    Fits(u32),
+    /// 数だが上限を越える。
+    OverCap,
+    /// 数でない。
+    NotNumber,
+}
+
+/// `ActorKey` を 3 値に分ける（名指しの送り出しと上限越えの包みが同じ答えを使う）。
+pub fn classify_actor(key: &ActorKey) -> ActorScope {
+    match key.as_str().parse::<u32>() {
+        Ok(s) if s <= MAX_SCOPE => ActorScope::Fits(s),
+        Ok(_) => ActorScope::OverCap,
+        Err(e) if *e.kind() == std::num::IntErrorKind::PosOverflow => ActorScope::OverCap,
+        Err(_) => ActorScope::NotNumber,
+    }
+}
 
 /// scope 番号 → シェル表示対象（正本）。
 ///
@@ -40,7 +60,10 @@ pub fn balloon_target(scope: u32) -> TargetId {
 /// 非数値（例 `"側"`・`"kero"`・空文字・負値・混在）と `i32::MAX` を越える番号は `None` を返し、呼び手（adapter）が
 /// `warn!` ＋当該指令 drop で握り潰さず観測する（log-first）。
 pub fn scope_of(key: &ActorKey) -> Option<u32> {
-    key.as_str().parse::<u32>().ok().filter(|&s| s <= MAX_SCOPE)
+    match classify_actor(key) {
+        ActorScope::Fits(s) => Some(s),
+        _ => None,
+    }
 }
 
 /// 窓の印の scope（`CharWindowMarker.scope` ほか）→ scope 番号。`MAX_SCOPE` を越えると
@@ -81,6 +104,21 @@ pub fn target_scope(target: TargetId) -> (u32, TargetWindow) {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn classify_actor_splits_fits_over_cap_and_not_number() {
+        let k = |s: &str| ActorKey::from(s);
+        assert_eq!(classify_actor(&k("0")), ActorScope::Fits(0));
+        assert_eq!(
+            classify_actor(&k("2147483647")),
+            ActorScope::Fits(i32::MAX as u32)
+        );
+        assert_eq!(classify_actor(&k("2147483648")), ActorScope::OverCap);
+        assert_eq!(classify_actor(&k("99999999999999")), ActorScope::OverCap);
+        for bad in ["", "kero", "-1", "1a"] {
+            assert_eq!(classify_actor(&k(bad)), ActorScope::NotNumber, "{bad}");
+        }
+    }
 
     #[test]
     fn shell_target_is_double_scope() {
