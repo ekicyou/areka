@@ -16,7 +16,7 @@ use tracing::{info, warn};
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
 use areka_placement::reset_pos::reset_window_positions;
 use areka_placement::spawn::GhostWindows;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 
 /// 「シェル位置初期化」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
 pub(crate) fn register(world: &mut World) {
@@ -75,9 +75,8 @@ pub(crate) fn decide_reset(outcome: Result<Option<RaiseOutcome>, ReplyError>) ->
 /// 送り口が無い・送れないときは答えが無いのと同じく `warn!` のうえ並べ直す。
 pub(crate) fn raise_reset_window_pos(world: &mut World) {
     let (tx, rx) = reply_channel();
-    let sent = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let sent = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.kanade())
         .is_some_and(|k| {
             k.send(KanadeMsg::RaiseEvent {

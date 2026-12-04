@@ -13,7 +13,7 @@ use bevy_ecs::world::World;
 
 use super::dump_surface::{Work, work_elsewhere};
 use super::resolve::ActiveGhost;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 
 /// 既定の名前（SSP の日本語の表と同じ 15 件・ID の昇順）。言語の設定は読まない。
 const DEFAULT_NAMES: [(u32, &str); 15] = [
@@ -105,9 +105,8 @@ fn load(shell_dir: &Path) -> SurfaceTable {
 /// 15 件をその場で答える。World は読むだけで、送り口・SHIORI・サーフェスに触れず、ファイルを書かない。
 /// `ghost`・`args` は入口で解決済みなので使わない。
 pub(super) fn handle(world: &mut World, _ghost: &ActiveGhost, _args: Args, reply: ReplyTo) {
-    let shell_dir = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let shell_dir = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.runtime())
         .map(|runtime| runtime.mount().shell.dir.clone());
     let Some(dir) = shell_dir else {

@@ -15,6 +15,7 @@ use super::*;
 use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::count_event;
+use crate::ghost_seats_test_support::seat_slot_for_test;
 use crate::session_end::test_support::levels_of;
 
 fn set_stage_to(world: &mut World, stage: SwitchStage) {
@@ -298,7 +299,7 @@ fn steady_without_slot_warns_once_and_clears_reservation() {
     let tmp = TempPath::new("ghost-switch-steady-no-slot");
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
-    world.remove_non_send::<GhostSlot>();
+    seat_slot_for_test(&mut world, None);
     set_stage_to(
         &mut world,
         SwitchStage::Welcoming {

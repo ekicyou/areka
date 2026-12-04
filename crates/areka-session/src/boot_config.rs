@@ -183,6 +183,7 @@ pub struct BootContext {
 }
 
 /// 今のゴースト（構成入力・ゴーストの決定・バルーンの決定）。
+#[derive(Clone)]
 pub struct CurrentGhost {
     pub cfg: ConfigInputs,
     pub ghost: crate::boot_resolve::GhostDecision,

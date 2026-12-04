@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::{BootContext, BootResolved, resolve_boot_with};
 use areka_session::boot_resolve::{BalloonRoute, GhostRoute};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::roots::{ResolvedRoots, RootError};
 pub(crate) use areka_session::session_end::test_support::{put_memory, reservation};
 use areka_sylphya::store::fs_backend;
@@ -103,10 +103,7 @@ pub(crate) fn read_back(
 
 /// 動いているゴーストの記憶の書き手。
 pub(crate) fn publisher_of(world: &World) -> SylphyaPublisher {
-    world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    session_for_test(&world)
         .and_then(|s| s.runtime())
         .expect("ゴーストの実行系が起きている")
         .sylphya_publisher()

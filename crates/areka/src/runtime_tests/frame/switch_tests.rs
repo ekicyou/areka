@@ -7,6 +7,7 @@
 //! 判定は集めてから 1 回。
 
 use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -35,7 +36,7 @@ use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchStage;
 use areka_session::shell_balloon_switch::SkinKind;
 
@@ -655,9 +656,7 @@ fn no_frame_time_at_commit_drops_with_one_error() {
 fn seriko_send_failure_empties_the_slot() {
     let mut rig = rig(SkinKind::Balloon);
     // 置き場のゴーストの seriko を先に止める（送り手は残るが受信端が消える）。
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .and_then(|s| s.0.as_ref())
+    session_for_test(&rig.world)
         .and_then(GhostSession::seriko_sink)
         .unwrap()
         .close()

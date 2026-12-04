@@ -12,7 +12,7 @@ use bevy_ecs::world::World;
 
 use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, record_last_balloon, record_last_shell};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::{GhostSeats, GhostSession, only_seat};
 use crate::ghost_switch::SwitchInFlight;
 use crate::reload;
 use areka_runtime::session_hooks::SessionHooks;
@@ -39,7 +39,7 @@ pub fn install(world: &mut World) {
 
 /// 置き場のゴースト（無ければ `None`）。
 pub(super) fn session(world: &World) -> Option<&GhostSession> {
-    world.get_non_send::<GhostSlot>()?.0.as_ref()
+    world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)
 }
 
 fn kanade_of(world: &World) -> Option<&Sender<KanadeMsg>> {
@@ -72,9 +72,12 @@ fn ghost_folder(world: &World) -> Option<String> {
 }
 
 fn set_shell_dir(world: &mut World, dir: PathBuf) -> bool {
+    let Some(seat) = only_seat(world) else {
+        return false;
+    };
     world
-        .get_non_send_mut::<GhostSlot>()
-        .is_some_and(|mut slot| slot.0.as_mut().is_some_and(|s| s.set_shell_dir(dir)))
+        .get_non_send_mut::<GhostSeats>()
+        .is_some_and(|mut seats| seats.get_mut(seat).is_some_and(|s| s.set_shell_dir(dir)))
 }
 
 /// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。

@@ -15,7 +15,7 @@ use wintf::ecs::window::OnFilesDropped;
 use crate::install::judge::SEPARATOR;
 use crate::install::{self, InstallOrder, InstallOrigin};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 
 /// `GhostWindowMarker` を持つ全 entity へ受け手 [`on_ghost_files_dropped`] を差す。
 ///
@@ -119,9 +119,8 @@ pub(crate) fn on_ghost_files_dropped(world: &mut World, entity: Entity, paths: V
 /// kanade が止まっていれば `file_drop_send_failed` を warn に 1 件残して送らない（送り直さない）。
 /// 定常かどうかは見ない（kanade が定常以外を捨てて記録する）。
 fn send_event(world: &World, id: &'static str, references: Vec<String>, scope: usize) {
-    let Some(kanade) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let Some(kanade) = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade().cloned())
     else {
         tracing::warn!(

@@ -163,10 +163,11 @@ pub(super) fn switch_to_default(world: &mut World, fallen_name: &str) {
 /// 置き場のゴーストを同期で降ろす（SHIORI の解放を待つ）。所要 ms を残す。
 /// 置き場が空なら何もしない。降ろす失敗は `shutdown` が `error!` 済みで、戻す先が無いので続ける。
 pub(super) fn take_down(world: &mut World) {
-    let Some(session) = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.take())
-    else {
+    let Some(session) = only_seat(world).and_then(|seat| {
+        world
+            .get_non_send_mut::<GhostSeats>()
+            .and_then(|mut seats| seats.take(seat))
+    }) else {
         tracing::debug!(
             event = "ghost_switch_nothing_to_down",
             "置き場が空——降ろすゴーストは無い"
@@ -252,13 +253,21 @@ pub(super) fn boot_into(
         return failed("boot", String::new());
     };
     commit_ghost_windows(world, prepared);
-    world.insert_non_send(GhostSlot(Some(session)));
+    let current = CurrentGhost {
+        cfg,
+        ghost,
+        balloon,
+    };
+    match only_seat(world) {
+        Some(seat) => {
+            crate::ghost_session::ghost_seats::reseat_session(world, seat, session, current.clone())
+        }
+        None => {
+            seat_session(world, session, current.clone(), GhostSeatOrigin::Startup);
+        }
+    }
     if let Some(mut ctx) = world.get_resource_mut::<BootContext>() {
-        ctx.current = CurrentGhost {
-            cfg,
-            ghost,
-            balloon,
-        };
+        ctx.current = current;
     }
     true
 }

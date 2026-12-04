@@ -5,6 +5,7 @@
 //! 答えの文の正本は `doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表で、
 //! 写しの関数の答えをその表の行（「場合」で引く）の `isError` と本文に突き合わせる。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -499,7 +500,7 @@ fn the_peek_answers_failed_with_one_error_when_the_job_vanished() {
 
 mod real_runtime {
     use areka_mcp::tools::{Pending, get_property};
-    use areka_session::ghost_session::{GhostSlot, RuntimeRebuild, rebuild_runtime_in_place};
+    use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
     use areka_session::ghost_switch::SwitchInFlight;
     use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
     use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -761,9 +762,7 @@ mod real_runtime {
     #[test]
     fn a_stopped_guardian_answers_failed_with_one_sylphya_record_in_the_pushers_log() {
         let mut rig = rig_with(r"\0A\e");
-        rig.world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
+        session_for_test(&rig.world)
             .and_then(|session| session.runtime())
             .expect("置き場に実行系がある")
             .sylphya_publisher()

@@ -9,6 +9,7 @@
 //! 通る）。後半は起動と切り替えの通しで、読み込みの記録の行の
 //! 数を固定する。
 
+use crate::ghost_seats_test_support::session_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -20,7 +21,7 @@ use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_s
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
-use super::{BootShellChoice, GhostSlot, prepare_ghost_windows};
+use super::{BootShellChoice, prepare_ghost_windows};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch::SwitchInFlight;
@@ -113,10 +114,7 @@ fn loaded_shell_dirs(events: &[CapturedEvent]) -> Vec<PathBuf> {
 
 /// 置き場のゴーストのマウントのシェル。
 fn mounted_shell(rig: &SwitchRig) -> Option<PathBuf> {
-    rig.world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .map(|runtime| runtime.mount().shell.dir.clone())
 }

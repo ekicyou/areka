@@ -11,6 +11,7 @@
 //!    （終了要求）を知らせる＝予約は `info!(ghost_switch_cancelled)` で下り、後の停止は
 //!    終了になる（警告は出ない）。
 
+use crate::ghost_seats_test_support::session_for_test;
 use std::sync::mpsc;
 
 use areka_kanade::{
@@ -23,7 +24,6 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::app_exit::FirstExit;
-use crate::ghost_session::GhostSlot;
 use crate::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict, request_ghost_switch,
 };
@@ -94,11 +94,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
     );
     // A の起動記録のトーク（採番 1）は再生の完了まで切替を保留させる。フレームを回さない土台では
     // 再生が終わらないので、再生の完了を kanade へ直に届けて保留を消化させる。
-    let talk_done_sent = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let talk_done_sent = session_for_test(&rig.world)
         .and_then(|s| s.kanade())
         .is_some_and(|k| {
             k.send(KanadeMsg::TalkDone(TalkDone {

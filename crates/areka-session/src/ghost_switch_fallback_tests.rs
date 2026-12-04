@@ -3,6 +3,7 @@
 //! 実ゴーストは起こさない。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{first_seat, session_for_test};
 use areka_ghost::BasewareRoot;
 use areka_kanade::{ChangeHandoff, ShioriFaultKind};
 use bevy_ecs::world::World;
@@ -15,7 +16,7 @@ use crate::app_exit::{ExitOrigin, FirstExit};
 use crate::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 
 /// 根に `folders` のゴーストを組む（`ghost/<名>/ghost/master/descript.txt` だけ）。
 pub(super) fn root_with(tmp: &TempPath, folders: &[&str]) -> BasewareRoot {
@@ -141,9 +142,7 @@ fn switch_to_without_inputs_source_falls_back_to_default() {
             count_event(&events, "ghost_switch_boot_failed"),
             count_event(&events, "windows_closed_for_restart"),
             count_event(&events, "ghost_switch_booted"),
-            world
-                .get_non_send::<GhostSlot>()
-                .is_some_and(|s| s.0.is_none()),
+            (first_seat(&world).is_some() && session_for_test(&world).is_none()),
         ),
         (1, 2, 2, 2, 0, true),
         "(降ろした ms・文脈なし・起動の失敗・窓を閉じた・起動・置き場は空): {events:?}"

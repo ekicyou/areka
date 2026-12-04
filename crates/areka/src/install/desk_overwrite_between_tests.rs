@@ -4,6 +4,7 @@
 //! 背景のスレッドの代わりにテストが窓口へ直接頼み、「降ろした」を受けてから自分で展開する（展開の段で
 //! 止めて、窓口と切替の道筋の振る舞いを段ごとに見る）。窓口と切替の道筋は切替の土台の上の本物。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::sync::mpsc::Sender;
 use std::thread;
 
@@ -12,7 +13,6 @@ use crate::install::destination::install_into;
 use crate::install::worker::{DeskAsk, OrderGuard};
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 use areka_session::exit_wait::begin_close;
-use areka_session::ghost_session::GhostSlot;
 
 fn asks(rig: &SwitchRig) -> Sender<DeskAsk> {
     rig.world.non_send::<InstallDesk>().asks_tx.clone()
@@ -52,9 +52,7 @@ fn extract(answer: Option<OverwriteAnswer>) -> bool {
 
 /// 置き場にゴーストが居ない（降ろしたまま起こしていない）。
 fn ghost_down(rig: &SwitchRig) -> bool {
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .is_none_or(|slot| slot.0.is_none())
+    session_for_test(&rig.world).is_none()
 }
 
 /// 窓口は「降ろした」を返して起こすのを待たせ、窓もゴーストも無い間も取り出しの系を回す。展開し終えた

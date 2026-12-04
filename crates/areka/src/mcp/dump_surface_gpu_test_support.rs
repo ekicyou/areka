@@ -11,6 +11,7 @@
 //! 印の NOTIFY）も持つ。ERROR の記録を捕まえる口は土台に持たず、呼ぶ側のテストが
 //! `log_capture_kit`（`capture`・`count_levels`）を直接使う。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::panic::Location;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -36,7 +37,6 @@ use crate::sample_test_support::switch_rig;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
 use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     pump_messages, spawn_windows,
 };
@@ -232,9 +232,7 @@ impl GpuRig {
                 }
             }
             let (tx, rx) = reply_channel();
-            let sent = world
-                .get_non_send::<GhostSlot>()
-                .and_then(|slot| slot.0.as_ref())
+            let sent = session_for_test(&world)
                 .and_then(|session| session.kanade())
                 .is_some_and(|kanade| {
                     kanade

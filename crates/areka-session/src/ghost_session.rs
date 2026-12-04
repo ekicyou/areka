@@ -34,6 +34,12 @@ pub use ghost_session_runtime::{RuntimeRebuild, rebuild_runtime_in_place};
 #[path = "ghost_session_handle.rs"]
 mod handle;
 
+#[path = "ghost_seats.rs"]
+pub mod ghost_seats;
+pub use ghost_seats::{
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, only_seat, seat_session, unseat,
+};
+
 /// 系の登録をプロセスに 1 回・1 か所から行う。
 ///
 /// 各系の並び（`before`／`after`・`chain`）は各登録関数が持つ。ここは順に呼ぶだけ。
@@ -48,6 +54,7 @@ pub fn register_systems(
     body: BodySystems,
 ) {
     crate::hooks::install(world);
+    ghost_seats::install(world);
     crate::app_exit::install_input_hooks(world);
     world.insert_resource(body);
     areka_runtime::register_frame_system(world);
@@ -393,10 +400,6 @@ impl GhostBootInputs {
 /// [`GhostBootInputs::production`] を helper のパスと停止通知の送り口の写しで閉じたもの、
 /// テストは根のフォルダごとに偽の SHIORI を返すものを据える。
 pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> GhostBootInputs>);
-
-/// 起こしたゴーストの置き場（World の NonSend・プロセスに 1 つ）。`main` が据え、切替が
-/// 入れ替え、`main` が `run()` の後に取り出して降ろす。
-pub struct GhostSlot(pub Option<GhostSession>);
 
 /// 結線ありの起動が成立しなかった（理由は `wire_runtime` が `warn!`／`error!` で記録済み）。
 #[derive(Debug, thiserror::Error)]

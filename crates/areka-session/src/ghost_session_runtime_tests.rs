@@ -9,6 +9,7 @@ use areka_kanade::KanadeMsg;
 
 use super::*;
 use crate::boot_config::ConfigInputs;
+use crate::ghost_seats_test_support::{session_for_test, session_for_test_mut};
 use crate::ghost_session::GhostBootInputsSource;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_runtime::spine::RecordedCall;
@@ -29,8 +30,7 @@ fn running_a() -> SwitchRig {
 
 /// 置き場の単位の窓の側（seriko・loop ticker・束）と実行系の有無。単位が無ければ `None`。
 fn slot_shape(rig: &SwitchRig) -> Option<(bool, bool, bool, bool)> {
-    let slot = rig.world.non_send::<GhostSlot>();
-    slot.0.as_ref().map(|s| {
+    session_for_test(&rig.world).map(|s| {
         (
             s.seriko.is_some(),
             s.loop_ticker.is_some(),
@@ -59,8 +59,7 @@ fn kanade_answers(kanade: &std::sync::mpsc::Sender<KanadeMsg>) -> bool {
 fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
     let mut rig = running_a();
     let (first, sender_gone, second_none) = {
-        let mut slot = rig.world.non_send_mut::<GhostSlot>();
-        let session = slot.0.as_mut().expect("A が置き場に在る");
+        let session = session_for_test_mut(&mut rig.world).expect("A が置き場に在る");
         let first = session.split_runtime();
         (
             first,
@@ -87,20 +86,11 @@ fn split_runtime_drops_the_sender_and_a_second_split_is_none() {
 #[test]
 fn rebuilt_runtime_is_attached_to_the_same_unit() {
     let mut rig = running_a();
-    let old_kanade = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .and_then(|s| s.kanade().cloned());
+    let old_kanade = session_for_test(&rig.world).and_then(|s| s.kanade().cloned());
 
     let answer = rebuild_runtime_in_place(&mut rig.world, "A");
     let shape = slot_shape(&rig);
-    let new_answers = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let new_answers = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .is_some_and(|k| kanade_answers(&k));
     let old_dead = old_kanade.is_some_and(|k| !kanade_answers(&k));

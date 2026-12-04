@@ -193,7 +193,7 @@ impl WindowsClosed {
 ///
 /// 外さないもの（プロセスに属する・または起こすたびに差し替わる）:
 /// - [`WindowsEpoch`]: 閉じた回数。投函済みの古い窓を作らない照合に使うので、進めて残す。
-/// - `FirstExit`・`SessionEnded`: 終了の記録。`BootContext`・`GhostSlot`・`SwitchInFlight`・
+/// - `FirstExit`・`SessionEnded`: 終了の記録。`BootContext`・`GhostSeats`・`SwitchInFlight`・
 ///   `GhostBootInputsSource`・`AppExit`・`Schedules`・描画の装置（`GraphicsCore` ほか）・
 ///   `ZOrderPairStrategy`（系の登録と一緒にプロセスに 1 回）も同じ。
 /// - `MonitorSnapshot`・`MonitorDpiTable`: 画面の表。毎フレーム同期し、窓を開くたびにも据え直す。

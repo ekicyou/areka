@@ -12,6 +12,7 @@
 //! 進まなかった時間」で決める。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -47,8 +48,7 @@ use crate::boot_config::{BootContext, CurrentGhost};
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_quit::{KanadeNoticeRx, run_ghost_quit_phase};
 use crate::ghost_session::{
-    GhostBootInputs, GhostBootInputsSource, GhostSlot, StartupDescriptValues, boot_ghost,
-    register_systems,
+    GhostBootInputs, GhostBootInputsSource, StartupDescriptValues, boot_ghost, register_systems,
 };
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
@@ -641,11 +641,8 @@ impl SwitchRig {
     pub fn inject_talk_tick(&mut self, step_ms: u64) {
         self.talk_clock = self.talk_clock + dola::TimeSpan::from_millis(step_ms as u32);
         let now = self.talk_clock;
-        if let Some(dispatcher) = self
-            .world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
-            .and_then(|session| session.dispatcher())
+        if let Some(dispatcher) =
+            session_for_test(&self.world).and_then(|session| session.dispatcher())
         {
             // 降ろしている最中の dispatcher は閉じていてよい（次の反復で次のゴーストへ届く）。
             let _ = dispatcher.send(DispatcherMsg::Tick { now });
@@ -710,11 +707,7 @@ impl SwitchRig {
 
     /// 置き場のゴーストを有界に降ろす（成功で `true`・置き場が空でも `true`）。
     pub fn shutdown(&mut self) -> bool {
-        let Some(session) = self
-            .world
-            .get_non_send_mut::<GhostSlot>()
-            .and_then(|mut slot| slot.0.take())
-        else {
+        let Some(session) = take_session_for_test(&mut self.world) else {
             return true;
         };
         let (tx, rx) = mpsc::channel();

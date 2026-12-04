@@ -27,7 +27,7 @@ use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::GhostSlot;
+use crate::ghost_session::{GhostSeats, only_seat};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
     SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
@@ -336,9 +336,8 @@ impl SwitchContext {
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
-        let Some(session) = world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
+        let Some(session) =
+            only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         else {
             missing("ghost_slot");
             return None;

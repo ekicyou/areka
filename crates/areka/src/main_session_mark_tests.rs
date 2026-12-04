@@ -32,9 +32,7 @@ use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
     read_last_ghost, read_session_mark, write_session_mark,
 };
-use areka_session::ghost_session::{
-    GhostBootInputsSource, GhostSession, GhostSlot, StartupDescriptValues,
-};
+use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_session::session_end::test_support::fault;
 use areka_session::session_mark::{
@@ -197,7 +195,12 @@ fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
 fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
     seat_slot_for_test(&mut rig.world, after.session.take());
-    rig.shutdown()
+    let down = rig.shutdown();
+    // 次の初回の起動は新しいプロセスの起動の席に据えるので、降ろした席は残さない。
+    if let Some(seat) = areka_session::ghost_seats_test_support::first_seat(&rig.world) {
+        areka_placement::seat::forget_seat(&mut rig.world, seat);
+    }
+    down
 }
 
 /// 同じ根で次に起動した結果。

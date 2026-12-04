@@ -3,6 +3,7 @@
 //! 偽の SHIORI を持つゴースト A（`ghost_switch_test_support` の土台）を本番と同じ入口
 //! （[`areka_session::ghost_session::boot_ghost`]）で起こし、同じ World の上でセッションの持ち物と降ろし方を判定する。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
@@ -10,7 +11,7 @@ use super::write_descript;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
@@ -40,12 +41,7 @@ fn session_holding_seriko_sink_shuts_down_within_bound() {
         FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
     )]);
     rig.boot("A");
-    let held = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(|session| session.seriko_sink().is_some());
+    let held = session_for_test(&rig.world).map(|session| session.seriko_sink().is_some());
     let shutdown_ok = rig.shutdown();
     let for_test_held = GhostSession::for_test(None, PathBuf::from("for_test"))
         .seriko_sink()

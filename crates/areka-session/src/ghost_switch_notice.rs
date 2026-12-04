@@ -150,13 +150,10 @@ pub fn on_notice(world: &mut World, notice: KanadeNotice) {
 /// 文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
 pub(super) fn record_steady_memory(world: &World) {
     let ctx = world.get_resource::<BootContext>();
-    let slot = world.get_non_send::<GhostSlot>();
-    let runtime = slot
-        .as_ref()
-        .and_then(|s| s.0.as_ref())
-        .and_then(|s| s.runtime());
+    let session = only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
+    let runtime = session.and_then(|s| s.runtime());
     let (Some(ctx), Some(runtime)) = (ctx, runtime) else {
-        let reason = match (ctx.is_some(), slot.as_ref().map(|s| s.0.is_some())) {
+        let reason = match (ctx.is_some(), session.map(|_| true)) {
             (false, _) => "boot_context",
             (true, None | Some(false)) => "ghost_slot",
             (true, Some(true)) => "runtime",

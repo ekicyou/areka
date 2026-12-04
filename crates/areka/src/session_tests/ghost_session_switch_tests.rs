@@ -342,14 +342,8 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
     let notice_live = notice_rx_live(&mut rig.world);
     let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
     // 切替先の新しい単位は LogSink へ倒れた旗を持たない（倒れた理由を引き継がない）。
-    let fallback = rig
-        .world
-        .get_non_send::<areka_session::ghost_session::GhostSlot>()
-        .and_then(|slot| {
-            slot.0
-                .as_ref()
-                .map(areka_session::ghost_session::GhostSession::logsink_fallback)
-        });
+    let fallback = areka_session::ghost_seats_test_support::session_for_test(&rig.world)
+        .map(areka_session::ghost_session::GhostSession::logsink_fallback);
     let expected_changing = Some(vec![
         "Bのさくら".to_owned(),
         "automatic".to_owned(),

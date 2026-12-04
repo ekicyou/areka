@@ -3,6 +3,7 @@
 //! 起動の後に毎フレームの配線（`RuntimeWiring`）の表へ手で書き、MCP の `get_property`（受け口から汲む）と
 //! ゴーストの道（本番の `\![get,property]` の受け口 `PropGetCueSink` が kanade へ頼む返し）の答えを見る。実の窓・実の画面は使わない。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::sync::mpsc::{self, Sender};
 
 use areka_ghost::prop_get_sink::PropGetCueSink;
@@ -17,7 +18,7 @@ use super::ghost_session_switch_tests::{A_TO_B, ask, ghost_a, ghost_b, lap_rig, 
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::TargetWindow;
 use areka_session::ghost_session::ghost_session_scope_scale::test_support::applied;
-use areka_session::ghost_session::{GhostSlot, RuntimeRebuild, rebuild_runtime_in_place};
+use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig};
 
 const NAMES: [&str; 5] = [
@@ -68,10 +69,7 @@ const OWN_KEY: &str = "probe.owner";
 /// 今の実行系の読み口と問い手で組んだ本番の受け口へ `NAMES` と [`OWN_KEY`] を問う合図を 1 つ流し、
 /// kanade へ頼んだ返しを取る。倍率の名前は問い手に依らないので、問い手の取り違えは [`OWN_KEY`] で見る。
 fn ghost_path(rig: &SwitchRig) -> Vec<(String, Vec<String>)> {
-    let runtime = rig
-        .world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let runtime = session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある");
     let asker = ghost_asker_id(&runtime.mount().shiori.dir);

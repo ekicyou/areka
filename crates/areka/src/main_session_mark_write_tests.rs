@@ -3,6 +3,7 @@
 //! `main_session_mark_tests.rs` の子モジュール。World の組み方（`world_with`）は親のものを使い、
 //! `run()` の後に組むもの（[`after_run`]）と終了コードの判断（[`finish_after_run`]）を踏む。
 
+use areka_session::ghost_seats_test_support::{seat_slot_for_test, session_for_test};
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistKey, PersistScope};
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
@@ -13,7 +14,7 @@ use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::GhostRoute;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::session_mark::{MarkVerdict, Teardown, session_mark_verdict};
 
 /// 根 `tmp`・ゴースト A（記憶の経路）・置き場に単位 1 つ・最初の出所 `first` を組んだ World。
@@ -71,11 +72,9 @@ fn first_is_write_failed(world: &World) -> bool {
     )
 }
 
-/// 置き場（`GhostSlot`）が空か（据えていないのも空）。
+/// 置き場（`GhostSeats`）が空か（据えていないのも空）。
 fn slot_empty(world: &World) -> bool {
-    world
-        .get_non_send::<GhostSlot>()
-        .is_none_or(|slot| slot.0.is_none())
+    session_for_test(&world).is_none()
 }
 
 /// ⑴ 起動の時点（由来 `Plain`）・⑵ 前回の印が残る起動（由来 `Halted`）で印を書けない
@@ -92,7 +91,7 @@ fn boot_mark_unwritable_does_not_boot_for_plain_and_halted() {
     for origin in origins {
         let tmp = TempPath::under_target("mark-write-boot");
         let mut world = world_with(&tmp, ExitOrigin::Escape);
-        world.remove_non_send::<GhostSlot>();
+        seat_slot_for_test(&mut world, None);
         let (cfg, ghost, balloon, app) = {
             let ctx = world.resource::<BootContext>();
             (

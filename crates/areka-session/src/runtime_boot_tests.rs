@@ -5,6 +5,7 @@
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::session_for_test_mut;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -23,7 +24,7 @@ use areka_seriko::{BindResolver, SerikoLoopConfig, SurfaceResolver, spawn_seriko
 use bevy_ecs::world::World;
 
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::ChangeRx;
 use crate::ghost_switch_test_support::{TICK_EVERY, TICK_STEP_MS};
 use crate::readme::ReadmeWiring;
@@ -275,9 +276,8 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     assert!((hooks.set_current_balloon)(&mut world, &candidate(&first)));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
-    let runtime = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().and_then(GhostSession::split_runtime))
+    let runtime = session_for_test_mut(&mut world)
+        .and_then(GhostSession::split_runtime)
         .expect("置き場の実行系");
     shut_down("balloon layer ghost shutdown", runtime, handle);
 

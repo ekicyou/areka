@@ -6,6 +6,7 @@
 //! 入れた素の World で見る（予約と先に指示した失敗の場面は `areka-session` の `session_end_tests.rs`）。
 
 use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::{first_seat, session_for_test};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, write_session_mark,
 };
 use areka_session::ghost_quit::KanadeNoticeRx;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::session_end::test_support::{fault, on_close_ref0};
 use areka_session::session_end::{SessionEnded, end_session_within, on_os_session_end};
@@ -72,9 +73,7 @@ fn first_exit(world: &World) -> Option<ExitOrigin> {
 }
 
 fn slot_empty(world: &World) -> bool {
-    world
-        .get_non_send::<GhostSlot>()
-        .is_some_and(|slot| slot.0.is_none())
+    first_seat(world).is_some() && session_for_test(world).is_none()
 }
 
 /// 定常の A にセッションの終了 → `OnClose`（NOTIFY・Ref0＝`system`）が 1 件・最初の出所は

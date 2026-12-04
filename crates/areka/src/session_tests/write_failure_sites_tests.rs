@@ -16,6 +16,7 @@ use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_kanade::{ChangeHandoff, KanadeNotice};
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_sakura::contract::CueSink;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use temp_path_kit::TempPath;
 
@@ -32,7 +33,7 @@ use areka_session::boot_resolve::{
     BalloonRoute, GhostRoute, LastUsed, record_last_balloon, record_last_shell,
 };
 use areka_session::boot_seam::insert_persist_wiring;
-use areka_session::ghost_session::{GhostSlot, StartupDescriptValues};
+use areka_session::ghost_session::StartupDescriptValues;
 use areka_session::ghost_switch::{SwitchStage, WelcomeAttempt, on_notice, switch_to};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::session_mark::{MarkInputs, Teardown, settle_session_mark};
@@ -324,9 +325,7 @@ fn every_write_kind_reaches_the_desk() {
         &ghost_decision,
         &balloon_decision,
     );
-    let slot_empty = world
-        .get_non_send::<GhostSlot>()
-        .is_none_or(|slot| slot.0.is_none());
+    let slot_empty = session_for_test(&world).is_none();
     let got = boot.err().filter(|failure| {
         stop_boot_with(failure.clone(), true).code() == windows::Win32::Foundation::E_FAIL
             && slot_empty

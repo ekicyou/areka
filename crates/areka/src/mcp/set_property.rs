@@ -8,7 +8,7 @@ use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::set_property::{Args, Layer};
 use areka_mcp::tools::{ReplyTo, outcome};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_sylphya::WriteOutcome;
 use areka_sylphya::keytable::{ByName, KEY_TABLE, Refusal, rule_of};
 use areka_sylphya::persist::PersistScope;
@@ -144,9 +144,8 @@ fn answer(
 ///
 /// UI スレッドでは書きの返事を待たない。名前と値は手直しせずに渡す。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
-    let kvs = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let kvs = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.runtime())
         .map(|runtime| {
             runtime

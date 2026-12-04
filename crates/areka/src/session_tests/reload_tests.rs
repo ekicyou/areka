@@ -3,6 +3,7 @@
 //! 置き場のゴーストは kanade の送出端だけを持つテスト用の組み立て（名前が無いので、記録のゴースト名は
 //! ルートフォルダの絶対パス）。判定は集めてから 1 回。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -28,7 +29,6 @@ use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch::{SwitchEnd, SwitchStage, WelcomeAttempt};
 use areka_session::log_history::TARGET_ERROR;
@@ -335,11 +335,7 @@ fn accepted_leaves_one_started_record() {
             )
         })
         .collect::<Vec<_>>();
-    let dir = rig
-        .world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
-        .map(|session| session.ghost_dir().display().to_string());
+    let dir = session_for_test(&rig.world).map(|session| session.ghost_dir().display().to_string());
     assert_eq!(
         (
             verdict,

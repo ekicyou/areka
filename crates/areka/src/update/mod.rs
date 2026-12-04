@@ -13,7 +13,7 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_session::ghost_switch::SwitchInFlight;
 
 pub(crate) mod desk;
@@ -195,9 +195,7 @@ fn judge(world: &mut World, raw: RawUpdateRequest, reason: UpdateReason) -> Subm
     if world.get_non_send::<SwitchInFlight>().is_some() {
         return SubmitVerdict::NotSteady;
     }
-    let session = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref());
+    let session = only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
     let (Some(ctx), Some(session)) = (world.get_resource::<BootContext>(), session) else {
         return SubmitVerdict::NoContext;
     };

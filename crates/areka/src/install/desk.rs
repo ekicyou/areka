@@ -38,7 +38,7 @@ use super::{InstallOrder, InstallOrigin, RawInstallRequest, submit};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_session::ghost_switch::{SwitchInFlight, record_last_installed};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
@@ -524,7 +524,7 @@ fn reply_to<T: Send>(reply: ReplySender<T>, value: T) -> bool {
 /// 今のゴーストの素性（起動の文脈と置き場のゴーストから引く・どちらかが無ければ None）。
 fn ghost_facts(world: &World) -> Option<GhostFacts> {
     let ctx = world.get_resource::<BootContext>()?;
-    let session = world.get_non_send::<GhostSlot>()?.0.as_ref()?;
+    let session = world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)?;
     let dir = session.ghost_dir();
     let folder = ctx.current.ghost.folder.clone();
     let name = session
@@ -546,9 +546,8 @@ fn ghost_facts(world: &World) -> Option<GhostFacts> {
 /// 手元のイベントの頼みを、条件がそろっていれば送る時点の置き場のゴーストへ GET で送る。
 fn send_held(world: &mut World) {
     let switching = world.get_non_send::<SwitchInFlight>().is_some();
-    let kanade = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let kanade = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade().cloned());
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;

@@ -16,7 +16,7 @@ use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::{GhostSeats, GhostSession, only_seat};
 use crate::ghost_switch::SwitchInFlight;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
@@ -107,9 +107,8 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
     run_ghost_quit_phase(world);
     quit_app(world, ExitOrigin::SessionEnd);
 
-    let session = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.take());
+    let session =
+        only_seat(world).and_then(|seat| world.get_non_send_mut::<GhostSeats>()?.take(seat));
     // 倒れた旗は単位を消費する前に読む。
     let logsink_fallback = session.as_ref().is_some_and(GhostSession::logsink_fallback);
     let (down_ok, shiori_cut) = match session {

@@ -115,6 +115,10 @@ impl<T> GhostSeatMap<T> {
     pub fn remove(&mut self, seat: GhostSeatId) -> Option<T> {
         self.0.remove(&seat)
     }
+
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (GhostSeatId, &T)> {
+        self.0.iter().map(|(seat, value)| (*seat, value))
+    }
 }
 
 /// 各クレートが自分の器の消し方を登録する表（系の登録のときに 1 回）。

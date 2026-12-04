@@ -1,7 +1,7 @@
 //! 厳格な起動の入口と起動入力の作り口の決定論テスト。
 
 use areka_kanade::{BootOrigin, ChangedFrom};
-use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
@@ -113,11 +113,7 @@ fn strict_boot_returns_err_without_falling_back() {
     let lenient_has_runtime = lenient.kanade().is_some();
     // 置き場（NonSend）へ置いて読み返す。実行系が無くても起動に渡した根は読める。
     seat_for_test(&mut lenient_world, lenient);
-    let slot_dir = lenient_world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(|s| s.ghost_dir().to_path_buf());
+    let slot_dir = session_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
 
     assert_eq!(
         (
@@ -258,12 +254,7 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
 
     // 結線ありの腕（切替と同じ経路・同じ土台で起こし直す）とテスト用の組み立て。
     rig.boot("A");
-    let wired_flag = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(GhostSession::logsink_fallback);
+    let wired_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
     let wired_down = rig.shutdown();
     let for_test = GhostSession::for_test(None, PathBuf::from("ghost_session_strict_tests/ghost"))
         .logsink_fallback();

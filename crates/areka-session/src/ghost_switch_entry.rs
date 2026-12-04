@@ -210,9 +210,7 @@ pub(crate) fn accept_switch(
         return no_boot_context();
     };
     let current_folder = ctx.current.ghost.folder.clone();
-    let session = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref());
+    let session = only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat));
     let Some((kanade, prev)) = session.and_then(|s| {
         let names = s.names();
         let prev = PrevGhost {

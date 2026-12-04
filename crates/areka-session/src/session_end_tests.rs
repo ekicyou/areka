@@ -4,6 +4,7 @@
 //! 偽の SHIORI の土台で起こした A に当てる場面は本体の `session_tests/session_end_tests.rs` が見る。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{first_seat, session_for_test};
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -20,7 +21,7 @@ use super::test_support::{event_field, fault, levels_of, reservation};
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_resolve::{read_session_mark, write_session_mark};
 use crate::ghost_quit::KanadeNoticeRx;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
 
@@ -49,9 +50,7 @@ fn first_exit(world: &World) -> Option<ExitOrigin> {
 }
 
 fn slot_empty(world: &World) -> bool {
-    world
-        .get_non_send::<GhostSlot>()
-        .is_some_and(|slot| slot.0.is_none())
+    first_seat(world).is_some() && session_for_test(world).is_none()
 }
 
 /// 切替の予約が在る World → 予約が消え `info!(ghost_switch_cancelled, reason=session_end)` 1 件・

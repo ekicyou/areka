@@ -14,7 +14,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, request_skin_switch,
 };
@@ -26,9 +26,8 @@ pub(crate) fn register(world: &mut World) {
 
 /// 「シェル」枠の項目。置き場のゴーストが無ければ選べない見出しだけ。
 fn shell_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
-    let Some(session) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let Some(session) =
+        only_seat(world).and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
     else {
         tracing::trace!(
             event = "menu_shell_frame_no_ghost",

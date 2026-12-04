@@ -220,8 +220,8 @@ fn main() -> Result<()> {
     areka_session::smoke_exit::arm(&app);
 
     // ゴーストごとの結線（`ghost_session::boot_ghost`）: 実 sink 結線を試み、成立しなければ `LogSink` 1 本と `DiscardSink` 1 本の
-    // fallback へ倒す。3 ハンドル（ゴースト実行系・seriko・loop ticker）は `GhostSession` に束ねて置き場
-    // （`GhostSlot`）へ入れる（切替が入れ替え、`run()` の後にここへ取り出して降ろす）。印の値が在れば
+    // fallback へ倒す。3 ハンドル（ゴースト実行系・seriko・loop ticker）は `GhostSession` に束ねて起動の席
+    // （`GhostSeats`）へ入れる（切替が入れ替え、`run()` の後にここへ取り出して降ろす）。印の値が在れば
     // 由来は「前回落ちた」。起こす前に起動中の印を書く（argv で始まったプロセスは書かない）。
     boot_first_ghost(
         app.world().borrow_mut().world_mut(),
@@ -442,7 +442,7 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
 }
 
 /// 初回の起動: 起動入力の作り口で入力を組んで起こし（fallback へ倒れる `boot_ghost`）、
-/// 置き場（`GhostSlot`）へ入れる。作り口は [`install_boot_context`] が先に据えている。
+/// 起動の席として据える（`GhostSeats`）。作り口は [`install_boot_context`] が先に据えている。
 ///
 /// 起こす前（ゴーストの実行系がまだ 1 つも無い時点）に、argv で始まったプロセスでなければ
 /// 起動中の印＝起こすゴーストの名前を書く。
@@ -489,7 +489,17 @@ fn boot_first_ghost(
             );
         }
     }
-    world.insert_non_send(ghost_session::GhostSlot(Some(session)));
+    let current = areka_session::boot_config::CurrentGhost {
+        cfg: cfg.clone(),
+        ghost: ghost.clone(),
+        balloon: balloon.clone(),
+    };
+    ghost_session::seat_session(
+        world,
+        session,
+        current,
+        ghost_session::GhostSeatOrigin::Startup,
+    );
     Ok(())
 }
 
@@ -517,9 +527,11 @@ fn after_run(world: &mut World) -> AfterRun {
         alert, app_exit, boot_config, boot_resolve, ghost_session, session_end,
         session_mark::MarkInputs,
     };
-    let session = world
-        .get_non_send_mut::<ghost_session::GhostSlot>()
-        .and_then(|mut slot| slot.0.take());
+    let session = ghost_session::only_seat(world).and_then(|seat| {
+        world
+            .get_non_send_mut::<ghost_session::GhostSeats>()?
+            .take(seat)
+    });
     let first = world
         .get_resource::<app_exit::FirstExit>()
         .map(|first| first.0.clone());

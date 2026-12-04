@@ -32,7 +32,7 @@ use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::GhostSlot;
+use crate::ghost_session::{GhostSeats, only_seat};
 use crate::log_history::TARGET_ERROR;
 use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
@@ -647,9 +647,13 @@ fn reload_names(world: &mut World) -> bool {
             return true;
         }
     };
-    let replaced = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().map(|s| s.set_names(model.names)))
+    let replaced = only_seat(world)
+        .and_then(|seat| {
+            world
+                .get_non_send_mut::<GhostSeats>()?
+                .get_mut(seat)
+                .map(|s| s.set_names(model.names))
+        })
         .unwrap_or(false);
     if replaced {
         crate::readme::set_path(

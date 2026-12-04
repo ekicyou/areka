@@ -2,7 +2,7 @@
 //!
 //! ⑴ 解決の判断（名前・本体側名・英字の大小・前後の空白・フルパス・省略・空と空白だけ・0 体・`Reject`）
 //! ⑵ 一覧の値（名前あり・`name` 無し）が同じゴーストへ戻ること
-//! ⑶ World からの読み取り（GhostSlot 無し・置き場が空・実行系の無い単位は無し）
+//! ⑶ World からの読み取り（GhostSeats 無し・置き場が空・実行系の無い単位は無し）
 //! ⑷ `ask_kanade`（預けて後から答える・返信端の落ち・送れない・送り口が無い・`ghost_name` の有無で 2 通りの「降りた」）
 
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};

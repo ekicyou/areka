@@ -224,7 +224,7 @@ fn poll_dropped_receiver_warns_without_reset_and_clears_pending() {
 // ---------------------------------------------------------------- 項目の登記
 
 /// メニューを結線し「シェル位置初期化」枠を登記した World（`windows` が真なら窓の組も置く）。
-/// 運行への送り口は `GhostSlot` に置き、その受信端を返す。
+/// 運行への送り口は `GhostSeats` に置き、その受信端を返す。
 fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
     let mut world = World::new();
     world.init_resource::<bevy_ecs::schedule::Schedules>();

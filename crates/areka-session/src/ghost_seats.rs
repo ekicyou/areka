@@ -1,0 +1,204 @@
+//! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
+
+use std::path::Path;
+
+use areka_kanade::CloseReason;
+use areka_placement::seat::{
+    GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames, forget_seat,
+};
+use bevy_ecs::prelude::*;
+
+use super::GhostSession;
+use crate::boot_config::CurrentGhost;
+
+/// 席ごとのゴーストのセッションの表（World の NonSend）。
+///
+/// ゴーストの切り替えの間は席が残り、セッションだけが外れる（`get` が `None`）。
+#[derive(Default)]
+pub struct GhostSeats(GhostSeatMap<GhostSession>);
+
+impl GhostSeats {
+    pub fn get(&self, seat: GhostSeatId) -> Option<&GhostSession> {
+        self.0.get(seat)
+    }
+
+    pub fn get_mut(&mut self, seat: GhostSeatId) -> Option<&mut GhostSession> {
+        self.0.get_mut(seat)
+    }
+
+    /// 席を残したままセッションだけを取り出す（降ろすのは呼び手）。
+    pub fn take(&mut self, seat: GhostSeatId) -> Option<GhostSession> {
+        self.0.remove(seat)
+    }
+
+    /// 残した席へセッションを入れる（居たセッションは落ちるので、先に取り出しておくこと）。
+    pub fn put(&mut self, seat: GhostSeatId, session: GhostSession) {
+        self.0.insert(seat, session);
+    }
+
+    /// セッションの居る席を起きた順に。
+    pub fn in_boot_order<'a>(
+        &'a self,
+        index: &'a GhostSeatIndex,
+    ) -> impl Iterator<Item = (GhostSeatId, &'a GhostSession)> {
+        index
+            .in_boot_order()
+            .filter_map(|seat| self.get(seat).map(|session| (seat, session)))
+    }
+
+    /// 同じゴーストのフォルダのセッションの居る席。
+    pub fn seat_of_folder(&self, ghost_dir: &Path) -> Option<GhostSeatId> {
+        let want = absolute_text(ghost_dir);
+        self.0
+            .iter()
+            .find(|(_, session)| same_folder(&want, &absolute_text(session.ghost_dir())))
+            .map(|(seat, _)| seat)
+    }
+
+    /// セッションの居る席のうち最も後に起きた席。
+    pub fn latest(&self, index: &GhostSeatIndex) -> Option<GhostSeatId> {
+        self.in_boot_order(index).last().map(|(seat, _)| seat)
+    }
+}
+
+/// 席の由来。
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GhostSeatOrigin {
+    Startup,
+    TestEntry,
+}
+
+/// 席の今のゴースト・シェル・バルーンの決め。
+#[derive(Component, Clone)]
+pub struct GhostSeatCurrent(pub CurrentGhost);
+
+/// ゴーストのフォルダの比べ（大小・区切りの向き・末尾の区切りを区別しない）。
+pub fn same_folder(a: &str, b: &str) -> bool {
+    fn norm(s: &str) -> String {
+        s.to_lowercase()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_string()
+    }
+    norm(a) == norm(b)
+}
+
+fn absolute_text(path: &Path) -> String {
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {
+    let name = session
+        .ghost_name()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| {
+            session
+                .ghost_dir()
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        });
+    let sakura_name = session
+        .names()
+        .and_then(|n| n.sakura_name.clone())
+        .unwrap_or_default();
+    GhostSeatNames { name, sakura_name }
+}
+
+/// 席を据える。席の entity に名前・由来・今のゴーストの決めを付け、席の識別子を返す。
+pub fn seat_session(
+    world: &mut World,
+    session: GhostSession,
+    current: CurrentGhost,
+    origin: GhostSeatOrigin,
+) -> GhostSeatId {
+    let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session));
+    world
+        .entity_mut(entity)
+        .insert((origin, GhostSeatCurrent(current)));
+    put_session(world, seat, session);
+    seat
+}
+
+/// 残した席へ新しいセッションを入れ、席の名前と今のゴーストの決めを書き直す。
+pub(crate) fn reseat_session(
+    world: &mut World,
+    seat: GhostSeatId,
+    session: GhostSession,
+    current: CurrentGhost,
+) {
+    let names = seat_names(&session);
+    if let Some(entity) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+    {
+        world
+            .entity_mut(entity)
+            .insert((names, GhostSeatCurrent(current)));
+    }
+    put_session(world, seat, session);
+}
+
+fn put_session(world: &mut World, seat: GhostSeatId, session: GhostSession) {
+    if !world.contains_non_send::<GhostSeats>() {
+        world.insert_non_send(GhostSeats::default());
+    }
+    world.non_send_mut::<GhostSeats>().put(seat, session);
+}
+
+/// 席を降ろす。窓を閉じて席を忘れ、席に居たセッションを返す（セッションを降ろすのは呼び手）。
+pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
+    let session = world
+        .get_non_send_mut::<GhostSeats>()
+        .and_then(|mut seats| seats.take(seat));
+    // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
+    let _ = crate::app_exit::close_windows_for_restart(world);
+    forget_seat(world, seat);
+    session
+}
+
+/// ただ 1 つの席。席の識別子をまだ引数で受けられない読み手のための仮の口で、席が 1 つでなければ `None`。
+pub fn only_seat(world: &World) -> Option<GhostSeatId> {
+    let index = world.get_resource::<GhostSeatIndex>()?;
+    let mut seats = index.in_boot_order();
+    let seat = seats.next()?;
+    if seats.next().is_some() {
+        tracing::warn!(
+            event = "only_seat_ambiguous",
+            seats = index.len(),
+            "席が 2 つ以上あるので、ただ 1 つの席を引けない"
+        );
+        return None;
+    }
+    Some(seat)
+}
+
+/// 席の表の消し方を登録する（系の登録のときに 1 回）。
+pub(crate) fn install(world: &mut World) {
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(forget_session);
+}
+
+fn forget_session(world: &mut World, seat: GhostSeatId) {
+    let Some(session) = world
+        .get_non_send_mut::<GhostSeats>()
+        .and_then(|mut seats| seats.take(seat))
+    else {
+        return;
+    };
+    tracing::warn!(
+        event = "seat_forgotten_with_session",
+        seat = %seat,
+        ghost = %seat_names(&session).name,
+        "セッションの居る席が忘れられた——セッションを降ろす"
+    );
+    let _ = session.shutdown(CloseReason::System);
+}
+
+#[cfg(test)]
+#[path = "ghost_seats_tests.rs"]
+mod tests;

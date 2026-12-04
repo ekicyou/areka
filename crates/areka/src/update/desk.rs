@@ -32,7 +32,7 @@ use super::{
 use crate::menu::captions::{QueryReply, send_query};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_session::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
@@ -230,9 +230,8 @@ fn send_tail(world: &World, tail: UpdateTail, when: &'static str) {
     if tail.is_empty() {
         return;
     }
-    let Some(kanade) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let Some(kanade) = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade())
     else {
         return drop_tail(&tail, "no_ghost");
@@ -319,9 +318,8 @@ fn reload_folder(world: &World, ghost_dir: &Path) -> Result<String, &'static str
     if world.get_non_send::<SwitchInFlight>().is_some() {
         return Err("switching");
     }
-    let running = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let running = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .map(|s| s.ghost_dir());
     if running != Some(ghost_dir) {
         return Err("other_ghost");
@@ -359,9 +357,8 @@ pub(super) fn refuse_executing(world: &World, raw: &RawUpdateRequest, reason: Up
         RawUpdateRequest::Other(names) => names.first().map(|(kind, _)| *kind),
     }
     .unwrap_or(TargetKind::Ghost);
-    let kanade = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let kanade = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade());
     let notified = kanade.is_some_and(|kanade| {
         kanade
@@ -439,9 +436,8 @@ pub(crate) fn on_steady(world: &mut World) {
     {
         return;
     }
-    let query = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let query = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade())
         .and_then(|kanade| send_query(kanade, vec![HOMEURL]).ok());
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
@@ -625,7 +621,7 @@ pub(crate) fn resolve_targets(world: &World, raw: &RawUpdateRequest) -> Vec<Targ
 
 fn here(world: &World) -> Option<Here> {
     let ctx = world.get_resource::<BootContext>()?;
-    let session = world.get_non_send::<GhostSlot>()?.0.as_ref()?;
+    let session = world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)?;
     Some(Here {
         roots: ctx.roots.clone(),
         ghost_dir: session.ghost_dir().to_path_buf(),

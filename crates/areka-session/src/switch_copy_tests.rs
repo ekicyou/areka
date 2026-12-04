@@ -6,6 +6,7 @@
 //! その `dir` 欄が「どのフォルダから起こしたか」を答える。根は `target\` の下に掘る。
 
 use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::session_for_test;
 use std::fs;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -19,7 +20,7 @@ use wintf::AppExit;
 
 use super::*;
 use crate::boot_resolve::boot_resolve_tests::{count_event, events_named};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{
     GhostSpec, PrevGhost, SwitchRequest, SwitchTarget, SwitchVerdict, accept_switch,
     request_ghost_switch,
@@ -218,9 +219,7 @@ fn copied_after_stop_waits_then_boots_from_the_copy() {
         stage(&world),
         count_event(&stopped, "ghost_switch_copy_wait"),
         count_event(&stopped, "ghost_switch_down_ms"),
-        world
-            .get_non_send::<GhostSlot>()
-            .is_some_and(|s| s.0.is_some()),
+        session_for_test(&world).is_some(),
     );
     poll(&mut world);
     let still = stage(&world);

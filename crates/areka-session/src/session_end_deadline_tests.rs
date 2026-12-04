@@ -31,6 +31,7 @@
 //! 補助プロセスが終わった後の観測は areka-shiori-client の短絡のテストが固定する）。
 //! 呼び出しの外（`idle`）の段は見張り部品のテスト（`areka-kanade` の `probe_tests.rs`）が見る。
 
+use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -41,7 +42,7 @@ use log_capture_kit::capture;
 use super::test_support::{event_field, on_close_ref0};
 use super::{SESSION_END_SHIORI_LIMIT, end_session_within};
 use crate::boot_resolve::{read_session_mark, write_session_mark};
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_runtime::spine::hold_support::HoldAt;
 use areka_runtime::spine::{
@@ -109,10 +110,7 @@ fn boot_held(hold: HoldAt) -> SwitchRig {
 
 /// 置き場の A の見張り部品（`cut_now` の口）。
 fn probe_of(rig: &SwitchRig) -> ShioriProbe {
-    rig.world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    session_for_test(&rig.world)
         .and_then(GhostSession::runtime)
         .expect("置き場の A に実行系が在る")
         .shiori_probe()
@@ -154,11 +152,7 @@ fn held_stage(hold: HoldAt) -> (bool, Option<ShioriCut>, usize) {
     let mut rig = boot_held(hold);
     let handle = rig.handle("A");
     let cutter = cut_when_held(handle.clone(), probe_of(&rig));
-    let session = rig
-        .world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.take())
-        .expect("置き場に A が在る");
+    let session = take_session_for_test(&mut rig.world).expect("置き場に A が在る");
     let budget = WaitBudget {
         started: Instant::now(),
         limit: WIDE,
@@ -321,11 +315,7 @@ fn unbounded_shutdown_never_cuts() {
             held
         })
     };
-    let session = rig
-        .world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.take())
-        .expect("置き場に A が在る");
+    let session = take_session_for_test(&mut rig.world).expect("置き場に A が在る");
     let _ = session.shutdown(CloseReason::System);
     let held_seen = releaser.join().expect("補助のスレッドは panic しない");
     let calls_after_shutdown = handle.unblock_calls();

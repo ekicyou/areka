@@ -12,7 +12,7 @@ use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSlot};
+use super::{GhostBootInputsSource, GhostSeats, only_seat};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
@@ -90,13 +90,15 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     if !world.contains_non_send::<GhostBootInputsSource>() {
         return no_context("inputs_source");
     }
-    let Some(mut slot) = world.get_non_send_mut::<GhostSlot>() else {
+    let Some(seat) = only_seat(world) else {
+        return no_context("slot");
+    };
+    let Some(mut slot) = world.get_non_send_mut::<GhostSeats>() else {
         return no_context("slot");
     };
     // 束が無い単位（LogSink へ倒れた腕など）は組み直せない。単位はそのまま置き場に残す。
     let Some((session, sources)) = slot
-        .0
-        .as_mut()
+        .get_mut(seat)
         .and_then(|s| s.sink_sources().cloned().map(|sources| (s, sources)))
     else {
         drop(slot);
@@ -140,8 +142,8 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     };
     drop(sources);
     rewire_runtime_consumers(world, &runtime, &ghost, &balloon);
-    let mut slot = world.get_non_send_mut::<GhostSlot>();
-    if let Some(session) = slot.as_mut().and_then(|slot| slot.0.as_mut()) {
+    let mut slot = world.get_non_send_mut::<GhostSeats>();
+    if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.attach_runtime(runtime);
         return RuntimeRebuild::Rebuilt;
     }

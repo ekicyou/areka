@@ -17,7 +17,7 @@ use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_s
 use bevy_ecs::world::World;
 
 use areka_session::boot_config::BootContext;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots};
 use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
 
@@ -290,9 +290,8 @@ fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let app_profile_dir = ctx.app_profile_dir.clone();
 
     let entries = vec![(PersistKey::BasewareRoots, value)];
-    let runtime = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let runtime = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.runtime());
     match runtime {
         // 動いているゴーストの記憶の書き手を通す（同じファイルを 2 か所から書かない）。

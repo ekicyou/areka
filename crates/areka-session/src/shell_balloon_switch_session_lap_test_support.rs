@@ -316,9 +316,7 @@ pub fn got(rig: &SwitchRig, id: &str, n: usize) -> bool {
 
 /// 置き場のゴーストの今のシェルのフォルダ名。
 pub fn current_shell(rig: &SwitchRig) -> Option<String> {
-    rig.world
-        .get_non_send::<crate::ghost_session::GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    crate::ghost_seats_test_support::session_for_test(&rig.world)
         .and_then(|session| session.current_shell_folder())
 }
 

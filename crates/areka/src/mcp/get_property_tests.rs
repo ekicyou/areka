@@ -14,18 +14,16 @@ use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_runtime::spine::SPIN_WAIT;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::AskerId;
 use log_capture_kit::capture;
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
 use crate::session_tests::events_named;
-use areka_session::ghost_session::GhostSlot;
 
 fn runtime_of(world: &World) -> &areka_ghost::GhostRuntime {
-    world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    session_for_test(&world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
 }

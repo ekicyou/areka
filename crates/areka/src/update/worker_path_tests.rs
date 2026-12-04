@@ -11,6 +11,7 @@
 //!
 //! 実時間に依らない: 進みは偽の SHIORI の記録・窓口の段・kanade の返信端の受け取りで揃える。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::{Path, PathBuf};
 
 use log_capture_kit::capture;
@@ -24,7 +25,6 @@ use crate::menu::captions::send_query;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::events_named;
 use areka_runtime::spine::{HOMEURL_RESOURCE, RecordedCall, SPIN_WAIT};
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -184,11 +184,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     // 予約の切替は kanade へ送ってある。同じ送出端で照会を 1 往復させ、返事を受けた時点で kanade は
     // 切替の要求を捌き終えている。まだ定常（再生中）なら照会は SHIORI まで届く＝切替は台詞の完了待ち。
     let before = homeurl_gets(&rig);
-    let kanade = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let kanade = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .expect("A の kanade の送出端");
     send_query(&kanade, vec![HOMEURL_RESOURCE])

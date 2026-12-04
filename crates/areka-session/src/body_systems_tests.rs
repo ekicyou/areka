@@ -181,6 +181,26 @@ fn input_systems_between_menu_poll_and_after_input() -> usize {
         .map_or(0, |s| s.systems_len())
 }
 
+/// 系の登録が席の器の消し方を登録する数（器を足したら数え直す）。
+#[test]
+fn registration_registers_one_seat_forgetter_per_seat_store() {
+    reset();
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    world.insert_non_send(AppExit::new());
+    let (_kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
+
+    register_systems(&mut world, kanade_stop_rx, RECORDING);
+
+    assert_eq!(
+        world
+            .resource::<areka_placement::seat::GhostSeatForgetters>()
+            .len(),
+        1,
+        "席の器（GhostSeats）の消し方の登録の数が違う"
+    );
+}
+
 /// `menu_poll` は `user_break` の汲み出しと `balloon` の離脱の間、`after_input` は入力の系の後で、
 /// 1 回ずつこの順に呼ばれる。
 #[test]

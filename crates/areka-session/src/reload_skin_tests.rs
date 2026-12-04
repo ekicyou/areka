@@ -6,7 +6,7 @@
 //! 口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通って届く）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
 //! 判定は集めてから 1 回。
 
-use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -471,7 +471,7 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
     std::fs::write(&descript, rewritten.join("\r\n")).unwrap();
 
     let verdict = request_reload(&mut rig.world, req(parts(true, false, false)));
-    let session = rig.world.non_send::<GhostSlot>().0.as_ref().unwrap();
+    let session = session_for_test(&rig.world).unwrap();
     let sakura = session.names().and_then(|n| n.sakura_name.clone());
     let shell_dir = session.runtime().map(|r| r.mount().shell.dir.clone());
     let readme = rig

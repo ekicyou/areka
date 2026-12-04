@@ -8,7 +8,7 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::{GhostSeats, only_seat};
 
 /// 起動中のゴースト 1 体（World も実行系も持たない値）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub(crate) const CANNOT_FIND: &str = "Cannot find active ghost from specified na
 /// World から起動中のゴーストを読む（置き場が空・実行系が無ければ None）。
 /// LogSink へ倒れた単位も実行系があれば数える。切替の途中は置き場が空。
 pub(crate) fn active(world: &World) -> Option<ActiveGhost> {
-    let session = world.get_non_send::<GhostSlot>()?.0.as_ref()?;
+    let session = world.get_non_send::<GhostSeats>()?.get(only_seat(world)?)?;
     session.runtime()?;
     let names = session.names();
     let name = names.and_then(|n| n.name.clone()).filter(|n| !n.is_empty());
@@ -84,9 +84,8 @@ pub(crate) fn ask_kanade<T: Send + 'static>(
     let gone = resolve(None, ghost_name, Omitted::UseActive)
         .err()
         .unwrap_or(NOT_ACTIVE);
-    let kanade = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let kanade = only_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.kanade())
         .cloned();
     let Some(kanade) = kanade else {
@@ -159,13 +158,7 @@ pub(crate) fn listed_value(ghost: &ActiveGhost) -> String {
 
 /// フルパスの照合（大文字小文字・区切り・末尾の区切りの差を同じとみなす）。
 fn same_path(given: &str, root: &std::path::Path) -> bool {
-    fn norm(s: &str) -> String {
-        s.to_lowercase()
-            .replace('/', "\\")
-            .trim_end_matches('\\')
-            .to_string()
-    }
-    norm(given) == norm(&root.to_string_lossy())
+    areka_session::ghost_session::ghost_seats::same_folder(given, &root.to_string_lossy())
 }
 
 #[cfg(test)]

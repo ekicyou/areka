@@ -7,6 +7,7 @@
 //! 段（`frame_system`）をそのまま回す。台詞は置き場のゴーストの dispatcher へ合成の Tick を
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
+use crate::ghost_seats_test_support::session_for_test;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -17,7 +18,6 @@ use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::WindowPos;
 
-use super::GhostSlot;
 use super::shell_balloon_switch_session_lap_test_support::*;
 use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -140,10 +140,7 @@ fn sizes(of: [(i32, i32); 2]) -> Vec<Option<(i32, i32)>> {
 
 /// 置き場のゴーストの記憶の書き手へ柵を掛ける（書き終えた記憶を実 fs から読めるようにする）。
 pub(super) fn fence(rig: &SwitchRig) {
-    let fenced = rig
-        .world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let fenced = session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .is_some_and(|runtime| runtime.sylphya_publisher().barrier().is_ok());
     assert!(fenced, "記憶の書き手へ柵を掛けられない");

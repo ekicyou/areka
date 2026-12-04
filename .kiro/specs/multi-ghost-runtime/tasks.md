@@ -46,7 +46,7 @@
   - _Requirements: 10.2_
 
 - [ ] 3. 席の表への置き換えと、起動ごとの知らせの受け口（1 体の World で今の振る舞い）
-- [ ] 3.1 ゴーストの置き場を席の表へ置き換え、席の由来と今のゴーストの決めを席の entity に持たせる
+- [x] 3.1 ゴーストの置き場を席の表へ置き換え、席の由来と今のゴーストの決めを席の entity に持たせる
   - 置き場を席ごとのセッションの表へ置き換え、据える手続きは席の entity・名前・由来（起動の席か検査用の入口の席か）・今のゴースト・シェル・バルーンの決めを付けて席の識別子を返し、降ろす手続きは窓を閉じて席を忘れる
   - 同じゴーストのフォルダの席を引く判定（MCP と同じ正規化・大小を区別しない）と、最も後に起きた席を引く口を持つ
   - 置き場を読む本番の約 15 ファイルを、席の表から席の識別子で引く形へ移す（1 体の World では席は 1 つ）
@@ -297,3 +297,6 @@
 
 - 純移動でテスト用の再輸出を `#[cfg(test)]` だけに絞ると、`test-support` の feature で読むコードが壊れる。門は `#[cfg(any(test, feature = "test-support"))]` にし、`cargo build --workspace --tests` で確かめる（1.1）
 - `cargo test -p areka` は実機の areka.exe を起こす結合テスト（`startup_install_real_run`）を含む。机なしで回すのは `cargo test -p areka --bins` に絞る（2.2）
+- `unseat` は今は `close_windows_for_restart` で World の窓を全部閉じる。4.4 で席を受ける閉じへ切り替える（3.1 の審査）
+- `main_session_mark_write_tests.rs` の `slot_empty` は最初の席だけを見る。全部の席が空かを見る形にするとより固い（3.1 の審査・任意）
+- 範囲外: areka-runtime の `film_playback_e2e_tests::{shell,balloon}_films_play_from_the_real_reader_to_the_composer` が WIC で読んだ `alpha.webp` の画素が 254 でなく 255 になり赤（この spec の差分は areka-runtime に 0 行・WIC は OS の部品）。`/kiro-complete` の棚卸で起票する（3.1）

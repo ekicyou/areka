@@ -7,6 +7,7 @@
 //!
 //! 最後は本物のシェルを装着したゴースト（実 GPU・x64 だけ）で、無い surface に診断が出ること。
 
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_seriko::SkinFacts;
@@ -149,17 +150,13 @@ fn omitted_or_matching_name_answers_with_the_running_ghost() {
 // ---- 何もさせない（偽の SHIORI で起こした本物の単位） ----
 
 use crate::sample_test_support::switch_rig;
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 /// kanade に今の実行の状態を問い、台詞の再生中かを答える。問いは受信の順に処理されるので、先に送られた
 /// 依頼が済むまで待つ口にもなる（状態の問い合わせは SHIORI を呼ばない・呼出の記録からも除かれる）。
 fn talking(world: &World) -> bool {
-    let kanade = world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let kanade = session_for_test(&world)
         .and_then(|session| session.kanade())
         .expect("起動したゴーストには kanade の送り口がある")
         .clone();
