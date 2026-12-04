@@ -110,17 +110,6 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - 画素の比べは実 GPU で行う。
 - **優先度**: 区分 A・v0.2.0。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- **前提の変化**（初めての測定）: 起票の後に ✅ `shiori4-api` が着地し、`windows` を使う crate が増えた＝helper の `areka-shiori-host` は x64・arm64・i686 の 3 つになり、窓と中継（`window.rs` 571・`relay_host.rs`・`uplink.rs`・`engine.rs`・`discover.rs`）が増えた。試験の `areka-shiori-testdll-v4` も増えた。✅ `compose-f16-precision` が wintf の描画の入れ物を f16・scRGB にした＝新旧の画素の比べの相手が変わった。`crates/areka/src/main.rs:86` の `human_panic::setup_panic!()`・`viewbox_draw_underline.rs` の `UnderlineRecorder`・`typewriter/mod.rs` はそのまま。
-- **触るファイル**: `windows::` を書く `.rs` が 474（`crates/pilot` を除く・試験を含む・`windows::` を含む行は 1,421）。crate ごと＝wintf 250・`areka-emo-text` 41・本体 34・`areka-placement` 32・`areka-session` 17・`areka-emo-present` 15・`areka-shiori-client` 12・`areka-shiori-host` 11・`areka-runtime` 11・`areka-emo-atlas` 6・`shiori-abi` 5・`areka-update` 5・`areka-input` 5・`areka-ghost` 4・ほかの 16 の crate が 1〜3。`windows` を依存に書く `Cargo.toml` が 25（`crates/pilot` を含む）と workspace の `Cargo.toml`（`windows-core` 0.62.2・`windows-numerics`・`[workspace.dependencies.windows]`）・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`・新しい共有の束縛の crate。上限の近く＝wintf の `ecs/window/command.rs` 945・`areka-session` の `ghost_switch.rs` 970・`areka-emo-text` の `draw_line_store_tests.rs` 943（書き換えで行が増えれば分ける）。
-- **規模**: 1 本なら 22〜28 タスク（束縛の crate と生成 2・`wintf-winmsg-executor` と `dola` 1・wintf 5〜6・文字と描画 3・SHIORI の側 2・残りの crate 3〜4・`Send`／`Sync` 2・`human-panic` 1・0.62 の撤去と文書 1・実 GPU の画素の比べ 1・`crates/pilot` 1）。20 を超える。
-- **分割の案**（「混ぜない」の決まりを守る形）: ① `windows-rs-boundary-prep`（0.62 のまま着地・8〜11）＝描画の一族の外の crate の公開の口から `windows` の型を外す（`areka-shiori-host-ipc` 9・`wintf-winmsg-executor` 8 ほか・`HWND` は `WindowHandle` か `*mut c_void`）・自前の Component に `unsafe impl Send`／`Sync` を不変条件つきで付ける（全数を数える）・COM の受け手を `'static + Send + Sync` にする（`UnderlineRecorder`・試験の `GlyphRecorder`）・`HWND` の `.cast()` を狭める・`human-panic` の代わり（議題 4）。② `windows-rs-migration`（入れ替えの本体・PR 1 本・14〜18）＝共有の束縛の crate と生成・全 crate の書き換え・0.62 の撤去・文書・画素の比べ。① は `windows` の版を変えないので main で 0.62 と 0.101 は混ざらない（議題 1 の「PR 1 本で入れ替え」とも合う）。
-- **先に要るもの**: `shiori4-com-retire`（未完了・`shiori-abi` と `shiori4-testdll` の COM が消える）。v0.2.0 のほかの spec 全部とファイルで重なる＝最後に単独のウェーブ（① も公開の口を広く触るので単独が無難）。`instant-to-interrupt-ticks` の後に置くと、`GetTickCount64` の 2 か所と `Instant` の読み取りが先に片づく（ファイルの順だけ）。
-- **席**: `Cargo.lock` の席を使う（① も `human-panic` を外せば使う）。emo-text に新しいソースファイルは足さない見込み（束縛は共有の crate に置く）。
-- **優先度の区分**: A（版の目標を開発者が決めた・brief の区分 A）。版は v0.2.0。
-- **要件定義のモデル**: Opus＝束縛の境界・`as_interface`・`Send` の扱いは開発者の【決まり】と先進坑の実測で決まっていて、骨組みを決める分かれ道は残っていない。書き換えが主。
-- **見つけた穴・古くなった記述**: 「境界を越える型」の数は 12-01 の字面の数で、`shiori4-api` の新しい口は数えていない（`HostRequestSink` は `windows` の型を出さないが、`host_inbox.rs` と helper の `window.rs` は `windows` を直に使う）。`crates/pilot` は workspace の一員（`members = ["crates/*"]`）で、完了の条件 C に効く。
-
 ## 2026-12-03 棚卸㊼の分割
 上の「分割の案」のとおり 2 本に割った。前を `windows-rs-boundary-prep`（新しい brief）、後をこの spec に残す。この節が上の Scope・Boundary Candidates・要件の議題より優先する（本文は起票のときのまま残す）。
 
@@ -142,3 +131,14 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 ## 申し送り（shiori4-com-retire より）
 
 - `crates/shiori-abi/`・`crates/shiori4-testdll/`・`areka-ghost` の `shiori_inproc.rs` は消え、`areka-ghost` は `windows`・`windows-core` に依存しなくなった。COM の数の `shiori-abi` 4 と、「先に要るもの」の `shiori4-com-retire`（未完了）はもう当たらない。`#[implement]`／`#[interface]` と x64 側の `SetThreadErrorMode` の使い手が無くなった前提で数え直す。
+
+## 2026-12-04 棚卸㊾の再測定（main 0a2e1536）
+- **前提の変化**: ✅ `shiori4-com-retire`（PR#547）が着地し、`shiori-abi`・`shiori4-testdll` のクレートと `areka-ghost` の `shiori_inproc.rs`（と試験）が消えた（上の申し送り）。✅ `multi-ghost-runtime`（PR#552）が `ghost_switch.rs` を割り（970→242 行）、`windows::` を書くファイルを 5 つ足した（`areka-session` の `ghost_seats_shutdown.rs`・本体の `menu/seat_pair_tests.rs`・wintf の `zorder_chain_apply_{nudge,os}.rs` と `zorder_chain_apply_keyed_tests.rs`）。`main.rs` の `human_panic::setup_panic!()` は 92 行（`windows-rs-boundary-prep` が外す）。
+- **触るファイル**: `windows::` を書く `.rs` が 471（`crates/pilot` を除く・試験を含む・`windows::` を含む行は 1,421・`seat_windows::` のような名前の一部は数えない）。crate ごと＝wintf 253・`areka-emo-text` 41・本体 35・`areka-placement` 32・`areka-session` 18・`areka-emo-present` 15・`areka-shiori-client` 12・`areka-shiori-host` 11・`areka-runtime` 11・`areka-emo-atlas` 6・`areka-update` 5・`areka-input` 5・`areka-ghost` 2（試験の足場だけ）・ほかの crate が 1〜3。`windows`・`windows-core` を依存に書く `Cargo.toml` は 38（`crates/pilot` の例を含む・`areka-ghost`・`shiori-abi`・`shiori4-testdll` の 3 つが抜けた）と workspace の `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`・新しい共有の束縛の crate。上限の近く（書き換えで行が増えれば分ける）＝wintf の `ecs/window/command.rs` 945・`zorder_pair.rs` 931・`zorder_chain_order_tests.rs` 952・`areka-emo-text` の `draw_line_store_tests.rs` 943・`viewbox_draw_decoration_tests.rs` 973・`actor_underline_present_tests.rs` 957・`areka-runtime` の `frame_test_support.rs` 953・`areka-nar` の `install_tests.rs` 950。`ghost_switch.rs` は上限の近くから外れた。
+- **規模**: 14〜18 タスクのまま（SHIORI の側 2 は helper と client の `windows` の使い手として残る）。
+- **先に要るもの**: `windows-rs-boundary-prep`（未完了）。v0.2.0 のほかの spec 全部とファイルで重なる＝最後に単独のウェーブ。`extra-character-windows`・`mcp-ssp-catch-up` も、この spec より前に着地させる。
+- **席**: `Cargo.lock` の席を使う。emo-text に新しいソースファイルは足さない見込み（束縛は共有の crate に置く）。
+- **優先度の区分**: A（版の目標を開発者が決めた）。版は v0.2.0。
+- **要件定義のモデル**: Opus＝束縛の境界・`as_interface`・`Send` の扱いは開発者の【決まり】と先進坑の実測で決まっていて、骨組みを決める分かれ道は残っていない。書き換えが主。
+- **分割の案**: 済み（上の「棚卸㊼の分割」）。これ以上は割らない。
+- **見つけた穴・古くなった記述**: 「境界を越える型」の数は 12-01 の字面の数で、`shiori4-api` の新しい口は数えていない（`host_inbox.rs` と helper の `window.rs` は `windows` を直に使う）。`crates/pilot` は workspace の一員（`members = ["crates/*"]`）で、完了の条件 C に効く。「棚卸㊼の分割」の節の「先に要るもの」の `shiori4-com-retire`（未完了）と、Upstream の同じ記述は着地済みで古い。Current State の「`shiori-abi` 4」・`main.rs:86` も古い。
