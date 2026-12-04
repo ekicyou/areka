@@ -5,6 +5,8 @@
 //! 答えの文の正本は `doc/ssp-mcp/areka-tools.md` の印 `set-property-answers` の表で、
 //! 写しの関数の答えをその表の行（「場合」で引く）の `isError` と本文に突き合わせる。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -677,7 +679,7 @@ mod real_runtime {
         let switched = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         let now = crate::mcp::resolve::active(&rig.world)
             .into_iter()
@@ -690,7 +692,7 @@ mod real_runtime {
             get(&mut rig.world, "test.ghost_only"),
         ];
 
-        let rebuilt = rebuild_runtime_in_place(&mut rig.world, "B");
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "B");
         let after_reload = [
             get(&mut rig.world, "test.app_only"),
             get(&mut rig.world, "test.ghost_only"),
@@ -874,7 +876,7 @@ mod real_runtime {
             let switched = rig.pump_talking_until(|rig| {
                 rig.exit_requested()
                     || (!rig.calls("B").is_empty()
-                        && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                        && rig.world.first_seat_map::<SwitchInFlight>().is_none())
             });
             crate::mcp::drain(&mut rig.world);
             (pending, held, switched)

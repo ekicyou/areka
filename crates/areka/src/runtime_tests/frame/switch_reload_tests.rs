@@ -14,7 +14,7 @@ use areka_session::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 
 /// 窓口の印を置く（`reserved` は窓口自身が `accept_skin` で立てた予約の鍵）。
 fn plant_reload(world: &mut World, kind: SkinKind, reserved: PathBuf) {
-    world.insert_non_send(ReloadInFlight {
+    world.put_first_seat_map(ReloadInFlight {
         target: match kind {
             SkinKind::Shell => ReloadTarget::Shell,
             SkinKind::Balloon => ReloadTarget::Balloon,
@@ -75,7 +75,7 @@ fn reload_mark_skips_memory_and_events_and_ends_done() {
             ends(&events),
             count(&events, "skin_switch_done", Level::INFO),
             stage(&rig.world),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
             raised(&rig),
             route,
         );
@@ -120,7 +120,7 @@ fn phase_end_without_swap_fails_the_reload_once() {
         let (gap_tx, gap) = reply_channel::<TalkGap>();
         let (_build_tx, build) = mpsc::channel();
         gap_tx.send(TalkGap::CancelledByUser).unwrap();
-        rig.world.insert_non_send(SkinSwitchInFlight {
+        rig.world.put_first_seat_map(SkinSwitchInFlight {
             kind,
             target: match kind {
                 SkinKind::Shell => shell_target(),

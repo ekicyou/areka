@@ -6,6 +6,7 @@
 
 use areka_mcp::ToolContent;
 use areka_mcp::tools::{ToolCall, ToolRequest};
+use areka_placement::seat::SeatMapForTest as _;
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -435,7 +436,7 @@ fn switch_to_another_ghost_answers_not_active_without_mcp_errors() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let answered = try_outcome(&pending);
@@ -524,7 +525,8 @@ fn switch_after_the_copy_still_answers_the_copied_picture() {
     let steady = rig.wait_steady();
     let welcomed = rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || (!rig.calls("B").is_empty() && rig.world.get_non_send::<SwitchInFlight>().is_none())
+            || (!rig.calls("B").is_empty()
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     });
     let now = resolve::active(&rig.world)
         .into_iter()
@@ -588,7 +590,7 @@ fn switch_to_the_same_ghost_keeps_waiting_for_attachment() {
 
     let welcomed = rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || (rig.calls("A").len() >= 2 && rig.world.get_non_send::<SwitchInFlight>().is_none())
+            || (rig.calls("A").len() >= 2 && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     });
     // 起こし直した後の巡でも覗かれている（組が残り、答えはまだ）。
     rig.world.run_schedule(Input);

@@ -10,6 +10,8 @@
 //! 予約中・メニューのフォルダ名）は実 fs の目録で確かめる。
 
 use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 
@@ -206,11 +208,12 @@ fn accepted_request_reserves_once_and_sends_one_change() {
     let (verdict, events) = capture(|| {
         request_ghost_switch(
             &mut world,
+            GhostSeatId::FIRST,
             request(name("Alice"), true, ChangeOrigin::Automatic),
         )
     });
 
-    let reserved = world.get_non_send::<SwitchInFlight>().map(|r| {
+    let reserved = world.first_seat_map::<SwitchInFlight>().map(|r| {
         (
             r.target.folder.clone(),
             r.target.sakura_name.clone(),
@@ -258,6 +261,7 @@ fn accepted_folder_request_without_names_sends_folder_and_empty_sakura_name() {
 
     let verdict = request_ghost_switch(
         &mut world,
+        GhostSeatId::FIRST,
         request(folder("B"), false, ChangeOrigin::Manual),
     );
 
@@ -288,6 +292,7 @@ fn unknown_names_warn_once_and_send_nothing() {
     let (verdict, events) = capture(|| {
         request_ghost_switch(
             &mut world,
+            GhostSeatId::FIRST,
             request(name("Nobody"), true, ChangeOrigin::Automatic),
         )
     });
@@ -303,14 +308,19 @@ fn second_request_while_reserved_warns_once() {
 
     let first = request_ghost_switch(
         &mut world,
+        GhostSeatId::FIRST,
         request(name("Alice"), true, ChangeOrigin::Automatic),
     );
     let (second, events) = capture(|| {
-        request_ghost_switch(&mut world, request(folder("B"), true, ChangeOrigin::Manual))
+        request_ghost_switch(
+            &mut world,
+            GhostSeatId::FIRST,
+            request(folder("B"), true, ChangeOrigin::Manual),
+        )
     });
 
     let reserved = world
-        .get_non_send::<SwitchInFlight>()
+        .first_seat_map::<SwitchInFlight>()
         .map(|r| r.target.folder.clone());
     assert_eq!(
         (first, second, sent_changes(&rx).len(), reserved),
@@ -334,6 +344,7 @@ fn accept_while_reserved_is_busy_and_keeps_the_reservation() {
     let (mut world, rx) = world_with_slot(&root);
     let first = request_ghost_switch(
         &mut world,
+        GhostSeatId::FIRST,
         request(name("Alice"), true, ChangeOrigin::Automatic),
     );
     let first_sent = sent_changes(&rx).len();
@@ -347,13 +358,14 @@ fn accept_while_reserved_is_busy_and_keeps_the_reservation() {
     let (second, events) = capture(|| {
         accept_switch(
             &mut world,
+            GhostSeatId::FIRST,
             target,
             request(folder("B"), false, ChangeOrigin::Automatic),
         )
     });
 
     let reserved = world
-        .get_non_send::<SwitchInFlight>()
+        .first_seat_map::<SwitchInFlight>()
         .map(|r| r.target.folder.clone());
     assert_eq!(
         (first, first_sent, second, sent_changes(&rx).len(), reserved),
@@ -408,11 +420,12 @@ fn missing_context_or_slot_warns_and_reserves_nothing() {
         let (verdict, events) = capture(|| {
             request_ghost_switch(
                 &mut world,
+                GhostSeatId::FIRST,
                 request(name("Alice"), true, ChangeOrigin::Automatic),
             )
         });
         assert_eq!(
-            (verdict, world.get_non_send::<SwitchInFlight>().is_some()),
+            (verdict, world.first_seat_map::<SwitchInFlight>().is_some()),
             (SwitchVerdict::NoContext, false),
             "{what}: {events:?}"
         );
@@ -437,6 +450,7 @@ fn send_failure_logs_error_and_leaves_no_reservation() {
     let (verdict, events) = capture(|| {
         request_ghost_switch(
             &mut world,
+            GhostSeatId::FIRST,
             request(name("Alice"), true, ChangeOrigin::Automatic),
         )
     });
@@ -444,7 +458,7 @@ fn send_failure_logs_error_and_leaves_no_reservation() {
     assert_eq!(
         (
             verdict,
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(&events, "ghost_switch_requested"),
         ),
         (SwitchVerdict::NoContext, false, 0),
@@ -468,7 +482,7 @@ fn register_change_drain_adds_exactly_one_input_system() {
     assert_eq!(
         (
             input_systems_len(&world),
-            world.get_non_send::<ChangeRx>().is_some()
+            world.first_seat_map::<ChangeRx>().is_some()
         ),
         (1, false),
         "(入力の段の系の数, 受信端の有無)"
@@ -482,12 +496,12 @@ fn wire_change_rx_inserts_the_receiver_without_registering() {
     world.init_resource::<Schedules>();
     let (_tx, rx) = mpsc::channel::<ChangeRequestRaw>();
 
-    wire_change_rx(&mut world, rx);
+    wire_change_rx(&mut world, GhostSeatId::FIRST, rx);
 
     assert_eq!(
         (
             input_systems_len(&world),
-            world.get_non_send::<ChangeRx>().is_some()
+            world.first_seat_map::<ChangeRx>().is_some()
         ),
         (0, true)
     );
@@ -503,7 +517,7 @@ fn drain_passes_each_request_to_the_entry_as_automatic() {
     world.init_resource::<Schedules>();
     register_change_drain(&mut world);
     let (tx, rx) = mpsc::channel();
-    wire_change_rx(&mut world, rx);
+    wire_change_rx(&mut world, GhostSeatId::FIRST, rx);
     for name in ["Alice", "B"] {
         tx.send(ChangeRequestRaw {
             name: name.to_owned(),
@@ -522,7 +536,7 @@ fn drain_passes_each_request_to_the_entry_as_automatic() {
         (
             sent,
             world
-                .get_non_send::<SwitchInFlight>()
+                .first_seat_map::<SwitchInFlight>()
                 .map(|r| r.target.folder.clone()),
             count_event(&events, "ghost_switch_busy"),
         ),
@@ -543,7 +557,7 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
     let root = fixture_root(&tmp);
     let (mut world, _kanade_rx) = world_with_slot(&root);
     let (tx, rx) = mpsc::channel();
-    wire_change_rx(&mut world, rx);
+    wire_change_rx(&mut world, GhostSeatId::FIRST, rx);
     for name in ["Nobody", "Nobody", "Nobody", "Alice", "Nobody"] {
         tx.send(ChangeRequestRaw {
             name: name.to_owned(),
@@ -563,18 +577,20 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
         count_event(&events, "ghost_switch_busy"),
         reads.get(),
     );
-    world.remove_non_send::<SwitchInFlight>();
+    world.take_first_seat_map::<SwitchInFlight>();
     let mut catalog = None;
     let accepted = request_ghost_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         request(name("Alice"), false, ChangeOrigin::Automatic),
         no_pick,
         &mut catalog,
         &mut read,
     );
-    world.remove_non_send::<SwitchInFlight>();
+    world.take_first_seat_map::<SwitchInFlight>();
     let after = request_ghost_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         request(name("Nobody"), false, ChangeOrigin::Automatic),
         no_pick,
         &mut catalog,
@@ -601,7 +617,14 @@ fn entry_with(
     req: SwitchRequest,
     pick: impl FnOnce(usize) -> usize,
 ) -> SwitchVerdict {
-    request_ghost_switch_with(world, req, pick, &mut None, &mut list_ghosts)
+    request_ghost_switch_with(
+        world,
+        GhostSeatId::FIRST,
+        req,
+        pick,
+        &mut None,
+        &mut list_ghosts,
+    )
 }
 
 /// `fixture_root` の `A`／`B` へ切り替える kanade への要求。
@@ -644,7 +667,7 @@ fn assert_switched(
     position: &str,
 ) {
     let reserved = world
-        .get_non_send::<SwitchInFlight>()
+        .first_seat_map::<SwitchInFlight>()
         .map(|r| r.target.folder.clone());
     assert_eq!(
         (verdict, sent_changes(rx), reserved),
@@ -674,7 +697,7 @@ fn assert_ignored(
         (
             verdict,
             sent_changes(rx).len(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(events, "ghost_switch_resolved"),
             count_event(events, "ghost_switch_requested"),
         ),
@@ -805,6 +828,7 @@ fn special_name_while_reserved_is_busy_without_resolving() {
     let (mut world, rx) = world_with_slot(&root);
     let first = request_ghost_switch(
         &mut world,
+        GhostSeatId::FIRST,
         request(name("Alice"), true, ChangeOrigin::Automatic),
     );
     let (second, events) = capture(|| {
@@ -875,8 +899,13 @@ fn updating_refuses_menu_requests_only() {
             update_busy: |_| true,
             ..NO_BODY
         });
-        let (verdict, events) =
-            capture(|| request_ghost_switch(&mut world, request(spec.clone(), false, origin)));
+        let (verdict, events) = capture(|| {
+            request_ghost_switch(
+                &mut world,
+                GhostSeatId::FIRST,
+                request(spec.clone(), false, origin),
+            )
+        });
         assert_eq!(
             (
                 verdict,

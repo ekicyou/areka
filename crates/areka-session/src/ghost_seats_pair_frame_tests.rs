@@ -165,12 +165,12 @@ fn follow_offsets(world: &World, seat: GhostSeatId) -> Vec<(i32, i32)> {
         .collect()
 }
 
-/// 本体への口は席を引数で受ける。「ただ 1 つの席」を引くのは、読み直しが使う置き場のゴーストの読み口だけ。
+/// 本体への口は席を引数で受け、「ただ 1 つの席」を引かない。
 #[test]
-fn hooks_reach_for_the_only_seat_only_in_the_reload_reader() {
+fn hooks_never_reach_for_the_only_seat() {
     let lines: Vec<&str> = include_str!("hooks.rs")
         .lines()
         .filter(|line| line.contains("only_seat(") && !line.trim_start().starts_with("//"))
         .collect();
-    assert_eq!(lines, vec!["    session_of(world, only_seat(world)?)"]);
+    assert_eq!(lines, Vec::<&str>::new());
 }

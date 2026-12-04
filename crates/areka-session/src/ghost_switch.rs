@@ -2,7 +2,7 @@
 //!
 //! 切替要求は台本の `\![change,ghost,…]` とメニューの「ゴースト」枠の 2 つの出どころから、
 //! ここの [`request_ghost_switch`] 1 本だけを通る。入口は降ろす前・`OnGhostChanging`
-//! を送る前に目録と突き合わせ、受理したら切替の予約 [`SwitchInFlight`] を
+//! を送る前に目録と突き合わせ、受理したら求めた席に切替の予約 [`SwitchInFlight`] を
 //! 立てて kanade へ切替の要求を送る。台本からの要求は受け口 `ChangeCueSink` から受信端
 //! [`ChangeRx`] を経て、入力の段の取り出しの系 [`drain_change_requests`] が入口へ渡す。
 //! 送り出しの握手が済んだら [`switch_to`] が降ろして切替先を起こし、失敗なら
@@ -35,9 +35,11 @@ use crate::boot_resolve::{
     DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_name, write_switch_drop,
 };
 use crate::ghost_session::{
-    GhostBootInputsSource, GhostSeatOrigin, GhostSeats, RuntimeRebuild, boot_ghost_strict,
-    commit_ghost_windows, only_seat, rebuild_runtime_in_place, reopen_ghost_windows, seat_current,
-    seat_session,
+    GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
+    rebuild_runtime_in_place, reopen_ghost_windows, seat_current,
+};
+use areka_placement::seat::{
+    GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;
@@ -73,6 +75,8 @@ pub enum SwitchVerdict {
     NoContext,
     /// メニューからの要求をネットワーク更新の実行中に断った。
     Updating,
+    /// 2 体以上が動いている間なので断った（どの席も降ろさない）。
+    MultipleSeats,
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
@@ -112,7 +116,7 @@ pub enum WelcomeAttempt {
     Default,
 }
 
-/// 切替の予約（World の NonSend・在れば切替中）。二重要求の判定はこの有無で行う。
+/// 切替の予約（席の表に席ごと・在ればその席は切替中）。二重要求の判定はその席の予約の有無で行う。
 #[derive(Debug)]
 pub struct SwitchInFlight {
     pub target: SwitchTarget,
@@ -143,15 +147,16 @@ pub enum SwitchEnd {
     WriteFailure,
 }
 
-fn current_of_only_seat(world: &World) -> Option<&CurrentGhost> {
-    seat_current(world, only_seat(world)?)
+/// 席の切替の予約（無ければ `None`）。
+pub fn switch_in_flight(world: &World, seat: GhostSeatId) -> Option<&SwitchInFlight> {
+    in_seat_map::<SwitchInFlight>(world, seat)
 }
 
 /// 予約を下ろす唯一の口（OS のセッションの終了の 1 か所 `session_end` を除く）。
 /// 読み直しの窓口へ終わりを告げてから下ろす（窓口は予約の鍵を照合する）。
-fn end_switch(world: &mut World, end: SwitchEnd) {
-    super::reload::on_switch_end(world, end);
-    world.remove_non_send::<SwitchInFlight>();
+fn end_switch(world: &mut World, seat: GhostSeatId, end: SwitchEnd) {
+    super::reload::on_switch_end(world, seat, end);
+    take_from_seat_map::<SwitchInFlight>(world, seat);
 }
 
 /// 最後に入れたゴーストのフォルダ名を記録する（前の記録は置き換わる＝最後の 1 件だけ残る）。
@@ -175,7 +180,6 @@ pub use boot::switch_to;
 #[cfg(test)]
 use boot::take_down;
 use boot::{boot_into, fatal, set_stage, switch_to_default};
-#[cfg(test)]
 pub(crate) use entry::ChangeRx;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use entry::drain_change_requests;
@@ -231,3 +235,7 @@ mod reload_tests;
 #[cfg(test)]
 #[path = "ghost_switch_last_resort_tests.rs"]
 mod last_resort_tests;
+
+#[cfg(test)]
+#[path = "ghost_switch_pair_tests.rs"]
+mod pair_tests;

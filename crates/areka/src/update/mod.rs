@@ -15,7 +15,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
 use areka_session::ghost_session::{GhostSeats, seat_current};
-use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_switch::switch_in_flight;
 
 pub(crate) mod desk;
 mod procedure;
@@ -203,7 +203,7 @@ fn judge(
         }
         (desk::Stage::Idle, _) => {}
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if switch_in_flight(world, seat).is_some() {
         return SubmitVerdict::NotSteady;
     }
     let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));

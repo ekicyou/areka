@@ -1,0 +1,439 @@
+//! 2 体の World で、片方の席の切り替え・読み直しがもう片方の席を変えないことと、席の名前の書き直しの兄弟テスト。
+//!
+//! A は切替の土台（[`SwitchRig`]）の最初の席、B は検査用の入口で起こした 2 つ目の席（どちらも偽の SHIORI）。
+
+use std::path::Path;
+use std::sync::mpsc;
+
+use areka_kanade::CloseReason;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map};
+use areka_placement::seat_windows::seat_windows_epoch;
+use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget};
+use areka_runtime::skin_switch::SkinSwitchInFlight;
+use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
+use log_capture_kit::capture;
+
+use super::boot_event_tests::running_a;
+use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight};
+use crate::ghost_seat_extra::boot_extra_seat;
+use crate::ghost_seats_test_support::first_seat;
+use crate::ghost_session::GhostSeats;
+use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
+use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::shell_balloon_switch::{
+    SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+};
+use areka_kanade::ChangeOrigin;
+
+/// A の台本（shiori の読み直しの `OnDestroy` と、ghost の読み直しの `OnGhostChanged` に応える）。
+fn a_script() -> FakeShiori {
+    FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0A\e")
+            .notify("OnDestroy", Ok(()))
+            .get("OnGhostChanged", Ok(Some(r"\0A\e".to_owned())))
+            .get("OnGhostChanging", Ok(None))
+    }))
+}
+
+fn b_script() -> FakeShiori {
+    FakeShiori::Scripted(Box::new(|| standard_script(r"\0B\e")))
+}
+
+fn booted(rig: &SwitchRig, folder: &str) -> bool {
+    rig.calls(folder).last().is_some_and(|calls| {
+        calls
+            .iter()
+            .any(|c| matches!(c, RecordedCall::Notify { id, .. } if id == "basewareversion"))
+    })
+}
+
+/// A を定常に着かせ、B を 2 つ目の席として起こした足場。
+fn pair() -> (SwitchRig, GhostSeatId, GhostSeatId) {
+    let mut rig = running_a(vec![("A", a_script()), ("B", b_script())]);
+    let a = first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+    (rig, a, b)
+}
+
+/// B の台本（SHIORI の呼出列）・窓を閉じた回数・実行系が動いているか。
+type SeatView = (Vec<Vec<String>>, Option<u64>, bool);
+
+fn b_view(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
+    (
+        rig.calls("B").iter().map(|c| kinds(c)).collect(),
+        seat_windows_epoch(&rig.world, b),
+        rig.world
+            .non_send::<GhostSeats>()
+            .get(b)
+            .is_some_and(|s| s.runtime().is_some()),
+    )
+}
+
+/// 席のセッションを取り出して有界に降ろす。
+fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
+    let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
+        return true;
+    };
+    let (session, _wiring) = session.into_sendable_for_test();
+    let (tx, rx) = mpsc::channel();
+    let probe = rig.progress_probe();
+    run_bounded_watching(
+        "席のゴーストを降ろす",
+        Progress::Count(&probe),
+        move || {
+            let _ = tx.send(
+                session
+                    .into_inner()
+                    .shutdown(CloseReason::User { scope: 0 })
+                    .is_ok(),
+            );
+        },
+    );
+    rx.recv().unwrap_or(false)
+}
+
+fn shut_down_pair(rig: &mut SwitchRig, a: GhostSeatId, b: GhostSeatId) {
+    let down = (shut_down(rig, b), shut_down(rig, a));
+    assert_eq!(down, (true, true), "B・A を降ろせる");
+}
+
+fn reload(rig: &mut SwitchRig, seat: GhostSeatId, target: ReloadTarget) -> ReloadVerdict {
+    request_reload(
+        &mut rig.world,
+        seat,
+        ReloadRequest {
+            target,
+            origin: ReloadOrigin::Script,
+            notes: DescriptNotes::default(),
+        },
+    )
+}
+
+/// A が 2 回目に起き、A の切替の予約と読み直しの印が下りた（定常到達）。
+fn a_reloaded(rig: &SwitchRig, a: GhostSeatId) -> bool {
+    rig.exit_requested()
+        || (rig.calls("A").len() == 2
+            && switch_in_flight(&rig.world, a).is_none()
+            && in_seat_map::<ReloadInFlight>(&rig.world, a).is_none())
+}
+
+/// （判定・届いた・終了の指示）・A の窓を閉じた回数の前後・B の前後。
+type ReloadWatch = (
+    (ReloadVerdict, bool, bool),
+    (Option<u64>, Option<u64>),
+    (SeatView, SeatView),
+);
+
+/// A の `target` の読み直しを終わりまで回して見る。
+fn reload_a_and_watch_b(target: ReloadTarget) -> ReloadWatch {
+    let (mut rig, a, b) = pair();
+    let b_before = b_view(&rig, b);
+    let a_epoch = seat_windows_epoch(&rig.world, a);
+
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, a, target);
+        (verdict, rig.pump_talking_until(|rig| a_reloaded(rig, a)))
+    });
+    let exited = rig.exit_requested();
+    let a_epoch_after = seat_windows_epoch(&rig.world, a);
+    let b_after = b_view(&rig, b);
+    shut_down_pair(&mut rig, a, b);
+    assert!(
+        flow.1,
+        "A の読み直しが終わらない: {:?}",
+        events.iter().map(|e| e.message()).collect::<Vec<_>>()
+    );
+    (
+        (flow.0, flow.1, exited),
+        (a_epoch, a_epoch_after),
+        (b_before, b_after),
+    )
+}
+
+/// A の `\![reload,shiori]` は A の実行系だけを組み直し、B の台本・窓・SHIORI に触れない。
+#[test]
+fn a_shiori_reload_leaves_b_alone() {
+    let (flow, a_epochs, (b_before, b_after)) = reload_a_and_watch_b(ReloadTarget::Shiori);
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true, false));
+    assert_eq!(
+        a_epochs.0, a_epochs.1,
+        "shiori の読み直しは A の窓も閉じない"
+    );
+    assert_eq!(b_after, b_before, "B の台本・窓・SHIORI");
+}
+
+/// A の `\![reload,ghost]` は A の窓だけを閉じて起こし直し、B の台本・窓・SHIORI に触れない。
+///
+/// # 非空虚性
+/// A の窓を閉じた回数が進むこと（閉じる道を通った）を同じテストで見る。
+#[test]
+fn a_ghost_reload_closes_only_a_windows_and_leaves_b_alone() {
+    let (flow, a_epochs, (b_before, b_after)) = reload_a_and_watch_b(ReloadTarget::Ghost);
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true, false));
+    assert_ne!(a_epochs.0, a_epochs.1, "A の窓は閉じて作り直す");
+    assert_eq!(b_after, b_before, "B の台本・窓・SHIORI");
+}
+
+/// 席の今のシェル・バルーンのフォルダ名。
+fn current_skins(rig: &SwitchRig, seat: GhostSeatId) -> (String, String) {
+    let shell = rig
+        .world
+        .non_send::<GhostSeats>()
+        .get(seat)
+        .and_then(|s| s.current_shell_folder())
+        .expect("今のシェル");
+    let balloon = crate::ghost_session::seat_current(&rig.world, seat)
+        .and_then(|c| c.balloon.folder.clone())
+        .expect("今のバルーン");
+    (shell, balloon)
+}
+
+fn skin(rig: &mut SwitchRig, seat: GhostSeatId, kind: SkinKind, folder: &str) -> SkinVerdict {
+    request_skin_switch(
+        &mut rig.world,
+        seat,
+        SkinRequest {
+            kind,
+            target: SkinSpec::Folder(folder.to_owned()),
+            origin: SkinOrigin::Script { raise_event: false },
+        },
+    )
+}
+
+fn skin_switching(rig: &SwitchRig, seat: GhostSeatId) -> bool {
+    in_seat_map::<SkinSwitchInFlight>(&rig.world, seat).is_some()
+}
+
+/// A のシェルの切り替えは A の席にだけ印を立て、B の台本・窓・SHIORI に触れない。A の最中に B の
+/// バルーンの切り替えは通り、A の 2 つ目の切り替えは A の印で断られる。
+#[test]
+fn a_shell_switch_leaves_b_alone_and_b_switch_goes_through_meanwhile() {
+    let (mut rig, a, b) = pair();
+    let (a_shell, a_balloon) = current_skins(&rig, a);
+    let (_, b_balloon) = current_skins(&rig, b);
+    let b_before = b_view(&rig, b);
+
+    let a_verdict = skin(&mut rig, a, SkinKind::Shell, &a_shell);
+    let b_after_a = b_view(&rig, b);
+    let marks_after_a = (skin_switching(&rig, a), skin_switching(&rig, b));
+    let b_verdict = skin(&mut rig, b, SkinKind::Balloon, &b_balloon);
+    let a_again = skin(&mut rig, a, SkinKind::Balloon, &a_balloon);
+    let marks = (skin_switching(&rig, a), skin_switching(&rig, b));
+    shut_down_pair(&mut rig, a, b);
+
+    assert_eq!(
+        (a_verdict, marks_after_a, b_verdict, a_again, marks),
+        (
+            SkinVerdict::Accepted,
+            (true, false),
+            SkinVerdict::Accepted,
+            SkinVerdict::Busy,
+            (true, true),
+        ),
+        "A の受理・その後の印（A・B）・B の受理・A の 2 つ目・印（A・B）"
+    );
+    assert_eq!(b_after_a, b_before, "B の台本・窓・SHIORI");
+}
+
+/// B の席に求めたシェルの切り替えは B の席で始まり、A の台本・窓・印に触れない。
+#[test]
+fn shell_switch_requested_for_b_starts_on_b_only() {
+    let (mut rig, a, b) = pair();
+    let (b_shell, _) = current_skins(&rig, b);
+    let a_view = |rig: &SwitchRig| {
+        (
+            rig.calls("A").iter().map(|c| kinds(c)).collect::<Vec<_>>(),
+            seat_windows_epoch(&rig.world, a),
+        )
+    };
+    let a_before = a_view(&rig);
+
+    let verdict = skin(&mut rig, b, SkinKind::Shell, &b_shell);
+    let marks = (skin_switching(&rig, a), skin_switching(&rig, b));
+    let a_after = a_view(&rig);
+    shut_down_pair(&mut rig, a, b);
+
+    assert_eq!(
+        (verdict, marks),
+        (SkinVerdict::Accepted, (false, true)),
+        "B の受理・印（A・B）"
+    );
+    assert_eq!(a_after, a_before, "A の台本・窓");
+}
+
+/// A のバルーンの切り替えは B の台本・窓・SHIORI に触れず、A の最中に B の読み直しは始まる。
+#[test]
+fn a_balloon_switch_leaves_b_alone_and_b_reload_starts_meanwhile() {
+    let (mut rig, a, b) = pair();
+    let (_, a_balloon) = current_skins(&rig, a);
+    let b_before = b_view(&rig, b);
+
+    let a_verdict = skin(&mut rig, a, SkinKind::Balloon, &a_balloon);
+    let b_after_a = b_view(&rig, b);
+    let b_marked_after_a = skin_switching(&rig, b);
+    let b_reload = reload(&mut rig, b, ReloadTarget::Balloon);
+    let b_reloading = in_seat_map::<ReloadInFlight>(&rig.world, b).is_some();
+    shut_down_pair(&mut rig, a, b);
+
+    assert_eq!(
+        (a_verdict, b_marked_after_a, b_reload, b_reloading),
+        (SkinVerdict::Accepted, false, ReloadVerdict::Accepted, true),
+        "A の受理・B の印・B の読み直しの判定・B の読み直しの印"
+    );
+    assert_eq!(b_after_a, b_before, "B の台本・窓・SHIORI");
+}
+
+fn seat_names(rig: &SwitchRig, seat: GhostSeatId) -> Option<(String, String)> {
+    let entity = rig.world.resource::<GhostSeatIndex>().entity(seat)?;
+    rig.world
+        .get::<GhostSeatNames>(entity)
+        .map(|n| (n.name.clone(), n.sakura_name.clone()))
+}
+
+/// ゴーストの切り替えは席の識別子を保ち、席の名前を切替先の名前へ書き直す。
+#[test]
+fn ghost_switch_keeps_the_seat_and_renames_it() {
+    let a = FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\![change,ghost,B]\e")));
+    let b = FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0B\e").get("OnGhostChanged", Ok(None))
+    }));
+    let mut rig = running_a(vec![("A", a), ("B", b)]);
+    let seat = first_seat(&rig.world).expect("A の席");
+    let before = seat_names(&rig, seat);
+
+    let switched = rig.pump_talking_until(|rig| {
+        rig.exit_requested()
+            || (!rig.calls("B").is_empty() && switch_in_flight(&rig.world, seat).is_none())
+    });
+    let observed = (
+        switched,
+        rig.exit_requested(),
+        first_seat(&rig.world),
+        seat_names(&rig, seat),
+    );
+    assert!(rig.shutdown());
+
+    assert_eq!(before, Some(("A".to_owned(), "Aのさくら".to_owned())));
+    assert_eq!(
+        observed,
+        (
+            true,
+            false,
+            Some(seat),
+            Some(("B".to_owned(), "Bのさくら".to_owned()))
+        ),
+        "届いた・終了の指示・席の識別子・席の名前"
+    );
+}
+
+/// `\![reload,descript,ghost]` は読み直した descript の名前で席の名前を書き直す。
+#[test]
+fn descript_reload_rewrites_the_seat_names() {
+    let mut rig = running_a(vec![("A", a_script())]);
+    let seat = first_seat(&rig.world).expect("A の席");
+    let root = rig
+        .world
+        .non_send::<GhostSeats>()
+        .get(seat)
+        .map(|s| s.ghost_dir().to_path_buf())
+        .expect("A のフォルダ");
+    rename_in_descript(&root, "A2");
+
+    let verdict = reload(
+        &mut rig,
+        seat,
+        ReloadTarget::Descript(DescriptParts {
+            ghost: true,
+            shell: false,
+            balloon: false,
+        }),
+    );
+    let names = seat_names(&rig, seat);
+    assert!(rig.shutdown());
+
+    assert_eq!(
+        (verdict, names),
+        (
+            ReloadVerdict::Accepted,
+            Some(("A2".to_owned(), "A2のさくら".to_owned()))
+        )
+    );
+}
+
+fn rename_in_descript(root: &Path, name: &str) {
+    let path = root.join("ghost").join("master").join("descript.txt");
+    let text = std::fs::read_to_string(&path).expect("descript は UTF-8");
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if line.starts_with("name,") {
+                format!("name,{name}")
+            } else if line.starts_with("sakura.name,") {
+                format!("sakura.name,{name}のさくら")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    std::fs::write(&path, lines.join("\r\n")).expect("descript を書き換える");
+}
+
+/// 2 体が動いている間は、台本からもメニューからもゴーストの切り替えを断って 1 行だけ記録し、どの席も降ろさない。
+#[test]
+fn ghost_switch_is_refused_while_two_seats_run() {
+    for origin in [ChangeOrigin::Automatic, ChangeOrigin::Manual] {
+        let (mut rig, a, b) = pair();
+        let b_before = b_view(&rig, b);
+
+        let (verdict, events) = capture(|| {
+            request_ghost_switch(
+                &mut rig.world,
+                a,
+                SwitchRequest {
+                    ghost: GhostSpec::Folder("B".to_owned()),
+                    raise_event: true,
+                    origin,
+                    boot_event: None,
+                },
+            )
+        });
+        let refused: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("ghost_switch_refused"))
+            .map(|e| {
+                (
+                    e.field("seat").map(str::to_owned),
+                    e.field_str("reason").map(str::to_owned),
+                )
+            })
+            .collect();
+        let observed = (
+            verdict,
+            refused,
+            switch_in_flight(&rig.world, a).is_some(),
+            rig.world.non_send::<GhostSeats>().get(a).is_some(),
+            b_view(&rig, b) == b_before,
+        );
+        shut_down_pair(&mut rig, a, b);
+
+        assert_eq!(
+            observed,
+            (
+                SwitchVerdict::MultipleSeats,
+                vec![(
+                    Some(a.to_string()),
+                    Some("multiple_seats_running".to_owned())
+                )],
+                false,
+                true,
+                true,
+            ),
+            "{origin:?}: 判定・記録（席・理由）・予約・A が居る・B が変わらない"
+        );
+    }
+}

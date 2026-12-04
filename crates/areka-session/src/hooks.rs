@@ -12,8 +12,8 @@ use areka_seriko::SerikoSink;
 use bevy_ecs::world::World;
 
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, record_last_balloon, record_last_shell};
-use crate::ghost_session::{GhostSeats, GhostSession, only_seat, seat_current, seat_current_mut};
-use crate::ghost_switch::SwitchInFlight;
+use crate::ghost_session::{GhostSeats, GhostSession, seat_current, seat_current_mut};
+use crate::ghost_switch::switch_in_flight;
 use crate::reload;
 use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::shell_balloon_resolve::SkinCandidate;
@@ -37,12 +37,8 @@ pub fn install(world: &mut World) {
     world.insert_resource(HOOKS);
 }
 
-/// 置き場のゴースト（無ければ `None`）。
-pub(super) fn session(world: &World) -> Option<&GhostSession> {
-    session_of(world, only_seat(world)?)
-}
-
-fn session_of(world: &World, seat: GhostSeatId) -> Option<&GhostSession> {
+/// 席のゴースト（無ければ `None`）。
+pub(super) fn session_of(world: &World, seat: GhostSeatId) -> Option<&GhostSession> {
     world.get_non_send::<GhostSeats>()?.get(seat)
 }
 
@@ -104,20 +100,20 @@ fn record_last_skin(world: &World, seat: GhostSeatId, kind: SkinKind, folder: &s
     true
 }
 
-fn ghost_switch_in_flight(world: &World, _seat: GhostSeatId) -> bool {
-    world.get_non_send::<SwitchInFlight>().is_some()
+fn ghost_switch_in_flight(world: &World, seat: GhostSeatId) -> bool {
+    switch_in_flight(world, seat).is_some()
 }
 
-fn reload_skin_applied(world: &mut World, _seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
-    if !reload::skin_is_reload(world, kind, dir) {
+fn reload_skin_applied(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
+    if !reload::skin_is_reload(world, seat, kind, dir) {
         return false;
     }
-    reload::skin_applied(world);
+    reload::skin_applied(world, seat);
     true
 }
 
-fn skin_phase_ended(world: &mut World, _seat: GhostSeatId, kind: SkinKind, dir: &Path) {
-    reload::skin_phase_ended(world, kind, dir)
+fn skin_phase_ended(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) {
+    reload::skin_phase_ended(world, seat, kind, dir)
 }
 
 #[cfg(test)]

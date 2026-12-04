@@ -3,6 +3,8 @@
 //! 偽の SHIORI を持つゴースト A（`ghost_switch_test_support` の土台）を本番と同じ入口
 //! （[`areka_session::ghost_session::boot_ghost`]）で起こし、同じ World の上でセッションの持ち物と降ろし方を判定する。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 
@@ -80,6 +82,7 @@ fn menu_shell_request_raises_on_shell_changing_with_the_current_shell_as_ref1() 
 
     let verdict = request_skin_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SkinRequest {
             kind: SkinKind::Shell,
             target: SkinSpec::Folder("second".to_owned()),
@@ -180,7 +183,7 @@ fn menu_shell_frame_marks_the_mounted_shell_and_selecting_requests_a_switch() {
     let requested = requested(&events);
     let in_flight = rig
         .world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| (f.kind, f.target.folder.clone()));
     let handle = rig.handle("A");
     let arrived = rig.wait_for(|| {
@@ -248,7 +251,7 @@ fn menu_balloon_frame_marks_the_current_balloon_and_selecting_requests_a_switch(
     let requested = requested(&events);
     let in_flight = rig
         .world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| (f.kind, f.target.folder.clone()));
     let shutdown_ok = rig.shutdown();
 

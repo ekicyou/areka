@@ -8,6 +8,7 @@
 //! 本番の結線（`ghost_session::boot_wired` が `wire_menu` の直後に登記する）は
 //! `ghost_session_restart_tests.rs` の 2 周の登記の一覧が確かめる。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc::{self, Receiver};
 
@@ -229,7 +230,7 @@ fn selecting_a_child_sends_a_manual_request_through_the_entrance() {
         })
         .collect();
     let reserved = world
-        .get_non_send::<SwitchInFlight>()
+        .first_seat_map::<SwitchInFlight>()
         .map(|r| r.target.folder.clone());
     assert_eq!(
         (sent, reserved),

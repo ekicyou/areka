@@ -5,6 +5,7 @@
 //! （Ref1 の実物は `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 //! 目録は一時フォルダに実物の `descript.txt` を置いて読む。判定は集めてから 1 回。
 
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
@@ -177,7 +178,7 @@ fn changing(to_name: &str, current_name: &str, to_dir: &Path) -> GapRaise {
 
 /// 進行中の印を直に据える（受信端は空の線）。
 fn plant_marker(world: &mut World) {
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind: SkinKind::Shell,
         target: SkinCandidate {
             dir: PathBuf::from("planted"),
@@ -196,7 +197,7 @@ fn plant_marker(world: &mut World) {
 
 fn marker_folder(world: &World) -> Option<String> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| m.target.folder.clone())
 }
 
@@ -204,7 +205,8 @@ fn marker_folder(world: &World) -> Option<String> {
 
 /// 1 件の要求を記録つきで出し、(判定, 名指しの `warn!` の件数, `warn!` の総数, kanade への便りの数)。
 fn refuse(rig: &mut Rig, request: SkinRequest, event: &str) -> (SkinVerdict, usize, usize, usize) {
-    let (verdict, events) = capture(|| request_skin_switch(&mut rig.world, request));
+    let (verdict, events) =
+        capture(|| request_skin_switch(&mut rig.world, GhostSeatId::FIRST, request));
     (
         verdict,
         count(&events, event, Level::WARN),
@@ -220,23 +222,27 @@ fn refusals_in_order_leave_one_warning_each_and_send_nothing() {
     let mut rig = rig("areka-skin-entry-refusals");
     plant_marker(&mut rig.world);
     rig.world
-        .insert_non_send(super::reservation(SwitchStage::SendOff));
+        .put_first_seat_map(super::reservation(SwitchStage::SendOff));
     insert_running_desk_for_test(&mut rig.world);
     rig.world.take_first_seat_map::<RuntimeWiring>();
     let unknown = || req(SkinKind::Shell, name("無い"), PLAIN);
 
     let mut got = Vec::new();
     got.push(refuse(&mut rig, unknown(), "skin_switch_busy"));
-    rig.world.remove_non_send::<SkinSwitchInFlight>();
+    rig.world.take_first_seat_map::<SkinSwitchInFlight>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_ghost_switching"));
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_updating"));
     rig.world.remove_non_send::<UpdateDesk>();
     got.push(refuse(&mut rig, unknown(), "skin_switch_no_context"));
     rig.world.put_first_seat_map(wiring().1);
     got.push(refuse(&mut rig, unknown(), "skin_switch_unknown"));
     let marker_before_accept = marker_folder(&rig.world);
-    let accepted = request_skin_switch(&mut rig.world, req(SkinKind::Shell, name("夏服"), PLAIN));
+    let accepted = request_skin_switch(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        req(SkinKind::Shell, name("夏服"), PLAIN),
+    );
 
     assert_eq!(
         (got, marker_before_accept, accepted, sent(&rig.kanade).len()),
@@ -338,14 +344,15 @@ fn acceptance_starts_one_wait_marked_only_for_menu_and_raise_event_shells() {
         let summer = rig.root.ghost_dir("A").join("shell").join("summer");
         let raise = marked.then(|| changing("夏服", "", &summer));
         let kind = request.kind;
-        let (verdict, events) = capture(|| request_skin_switch(&mut rig.world, request));
+        let (verdict, events) =
+            capture(|| request_skin_switch(&mut rig.world, GhostSeatId::FIRST, request));
         got.push((
             verdict,
             count(&events, "skin_switch_requested", Level::INFO),
             level_count(&events, Level::WARN) + level_count(&events, Level::ERROR),
             sent(&rig.kanade),
             rig.world
-                .get_non_send::<SkinSwitchInFlight>()
+                .first_seat_map::<SkinSwitchInFlight>()
                 .map(|m| (m.kind, m.target.folder.clone())),
         ));
         want.push((
@@ -372,10 +379,14 @@ fn balloon_switch_targets_the_ghost_inner_balloon() {
         let mut rig = rig("areka-skin-entry-inner");
         let inner = rig.root.ghost_dir("A").join("balloon").join("inner");
         write_descript(&inner, "name,かくかく");
-        let verdict = request_skin_switch(&mut rig.world, req(SkinKind::Balloon, target, origin));
+        let verdict = request_skin_switch(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(SkinKind::Balloon, target, origin),
+        );
         let marker = rig
             .world
-            .get_non_send::<SkinSwitchInFlight>()
+            .first_seat_map::<SkinSwitchInFlight>()
             .map(|m| (m.kind, m.target.folder.clone(), m.target.dir.clone()));
         assert_eq!(
             (verdict, marker),
@@ -393,8 +404,13 @@ fn send_failure_leaves_one_error_and_no_marker() {
     let mut rig = rig("areka-skin-entry-send-failed");
     let (_, dead) = mpsc::channel();
     drop(std::mem::replace(&mut rig.kanade, dead));
-    let (verdict, events) =
-        capture(|| request_skin_switch(&mut rig.world, req(SkinKind::Shell, name("夏服"), RAISE)));
+    let (verdict, events) = capture(|| {
+        request_skin_switch(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(SkinKind::Shell, name("夏服"), RAISE),
+        )
+    });
     assert_eq!(
         (
             verdict,
@@ -424,10 +440,10 @@ fn drain_hands_every_script_request_to_the_entry() {
     register_switch_drain(&mut rig.world);
     let registered = (
         input_systems_len(&rig.world),
-        rig.world.get_non_send::<SwitchRx>().is_some(),
+        rig.world.first_seat_map::<SwitchRx>().is_some(),
     );
     let (tx, rx) = mpsc::channel();
-    wire_switch_rx(&mut rig.world, rx);
+    wire_switch_rx(&mut rig.world, GhostSeatId::FIRST, rx);
     for raw in [
         SkinRequestRaw {
             kind: SkinKind::Shell,
@@ -471,6 +487,7 @@ fn exit_cleanup_drops_the_marker_with_one_info() {
     register_switch_drain(&mut rig.world);
     let accepted = request_skin_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         req(SkinKind::Balloon, name("fluffy"), PLAIN),
     );
     let had = marker_folder(&rig.world);

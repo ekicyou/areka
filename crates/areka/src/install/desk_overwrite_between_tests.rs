@@ -68,7 +68,7 @@ fn the_desk_hands_down_resumes_on_extracted_and_answers_on_steady() {
         let down = ask_until_answered(&mut rig, archive);
         let held = (
             ghost_down(&rig),
-            rig.world.get_non_send::<SwitchInFlight>().is_some(),
+            rig.world.first_seat_map::<SwitchInFlight>().is_some(),
             rig.calls("A").len(),
         );
         let (reply, facts) = reply_channel();
@@ -95,7 +95,7 @@ fn the_desk_hands_down_resumes_on_extracted_and_answers_on_steady() {
     });
     let boots = boots_of(&rig, "A").len();
     let current = current_of(&rig);
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let pending = rig.world.non_send::<InstallDesk>().overwrite.is_some();
     let body = std::fs::read(rig.root.ghost_dir("A").join(MARKER)).ok();
     assert!(rig.shutdown());
@@ -223,7 +223,7 @@ fn a_worker_that_panics_while_extracting_lets_the_switch_boot_the_ghost() {
             panic!("展開の最中に倒れる");
         });
         let finished = rig.pump_talking_until(|rig| {
-            rig.calls("A").len() == 2 && rig.world.get_non_send::<SwitchInFlight>().is_none()
+            rig.calls("A").len() == 2 && rig.world.first_seat_map::<SwitchInFlight>().is_none()
         });
         let panicked = join_thread_bounded("倒れる背景のスレッド", None, worker).is_err();
         let down = down_rx.recv_timeout(SPIN_WAIT).unwrap_or(false);

@@ -57,7 +57,8 @@ fn asks_after_exit_reach_kanade_zero_times() {
     let tmp = TempPath::new("desk-exit-asks");
     let mut rig = Rig::new();
     let kanade = rig.put_ghost(tmp.path().to_path_buf());
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
     let before = rig.ask_raise("OnInstallBegin", false);
     rig.drain();
     assert!(
@@ -81,7 +82,7 @@ fn asks_after_exit_reach_kanade_zero_times() {
     rig.asks
         .send(DeskAsk::Facts { reply: facts_reply })
         .unwrap();
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     rig.drain();
     rig.drain();
 

@@ -4,6 +4,8 @@
 //! 直接入れる。kanade の代わりは置き場の中身に持たせた送出端の受信端。取り出しの系は `drain` を
 //! 直接呼ぶ（フレームは回さない）。どの受け取りも待たない（`try_recv`）。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -267,7 +269,8 @@ fn raw_sender_without_desk_has_no_receiver() {
 fn raise_waits_for_the_switch_and_goes_to_the_ghost_at_send_time() {
     let mut rig = Rig::new();
     let old_kanade = rig.put_ghost("ghost/A".into());
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
 
     let answer = rig.ask_raise("OnInstallBegin", false);
     rig.drain();
@@ -282,7 +285,7 @@ fn raise_waits_for_the_switch_and_goes_to_the_ghost_at_send_time() {
     );
 
     let new_kanade = rig.put_ghost("ghost/B".into());
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     rig.drain();
     assert!(raised(&old_kanade, RaiseOutcome::Script).is_empty());
     assert_eq!(
@@ -348,7 +351,7 @@ fn resend_goes_at_once_when_steady_arrived_since_the_last_send() {
     rig.drain();
     assert_eq!(raised(&kanade, RaiseOutcome::NotSteady).len(), 1);
 
-    on_notice(&mut rig.world, KanadeNotice::Steady);
+    on_notice(&mut rig.world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let _again = rig.ask_raise("OnInstallBegin", true);
     rig.drain();
     assert_eq!(raised(&kanade, RaiseOutcome::Script).len(), 1);
@@ -484,6 +487,7 @@ fn a_cancelled_overwrite_switch_goes_back_to_held_and_retries_on_the_next_steady
         assert_eq!(change_requests(&kanade), vec![same.clone()], "切替を頼む");
         on_notice(
             &mut rig.world,
+            GhostSeatId::FIRST,
             KanadeNotice::ChangeCancelled {
                 reason: CancelReason::Rejected,
             },
@@ -494,7 +498,7 @@ fn a_cancelled_overwrite_switch_goes_back_to_held_and_retries_on_the_next_steady
             change_requests(&kanade).is_empty(),
             "中止の後の tick では頼み直さない"
         );
-        on_notice(&mut rig.world, KanadeNotice::Steady);
+        on_notice(&mut rig.world, GhostSeatId::FIRST, KanadeNotice::Steady);
         assert_eq!(
             change_requests(&kanade),
             vec![same.clone()],
@@ -503,11 +507,12 @@ fn a_cancelled_overwrite_switch_goes_back_to_held_and_retries_on_the_next_steady
         // 中止と定常到達が tick を挟まずに届いても、定常到達で戻して頼み直す。
         on_notice(
             &mut rig.world,
+            GhostSeatId::FIRST,
             KanadeNotice::ChangeCancelled {
                 reason: CancelReason::Rejected,
             },
         );
-        on_notice(&mut rig.world, KanadeNotice::Steady);
+        on_notice(&mut rig.world, GhostSeatId::FIRST, KanadeNotice::Steady);
         assert_eq!(change_requests(&kanade), vec![same.clone()]);
     });
     assert!(
@@ -540,12 +545,13 @@ fn a_busy_overwrite_is_not_retried_after_the_exit_was_instructed() {
             &root,
         ));
     let kanade = rig.put_ghost(root.ghost_dir("A"));
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
     let _answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
     rig.drain();
     assert!(change_requests(&kanade).is_empty(), "予約の間は頼まない");
 
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     rig.world
         .insert_resource(areka_session::app_exit::FirstExit(
             areka_session::app_exit::ExitOrigin::Escape,
@@ -637,7 +643,8 @@ fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
     );
     let marker = root.ghost_dir("A").join("ghost/master/overwritten.txt");
 
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
     let ((), other) = capture(|| run_overwrite_between(&mut rig.world));
     assert_eq!(
         events_named(&other, "install_overwrite_skipped").len(),
@@ -649,7 +656,11 @@ fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
         "背景のスレッドは待ったまま"
     );
 
-    rig.world.non_send_mut::<SwitchInFlight>().target.folder = "a".to_owned();
+    rig.world
+        .first_seat_map_mut::<SwitchInFlight>()
+        .expect("席の表に在る")
+        .target
+        .folder = "a".to_owned();
     let ((), ours) = capture(|| run_overwrite_between(&mut rig.world));
     assert!(
         events_named(&ours, "install_overwrite_done").is_empty(),

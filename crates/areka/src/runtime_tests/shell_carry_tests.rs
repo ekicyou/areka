@@ -7,6 +7,7 @@
 //! 面の決め方・控えの組み方・着せ替えの決め方（`decide_binds`）は、`areka-runtime` の同じ名前のファイルにある。
 
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_seriko::{
     BindResolver, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver,
@@ -28,7 +29,7 @@ fn nothing_is_carried_without_a_ghost_reload() {
     let carry = capture_for_reload(
         &world,
         areka_placement::seat::only_seat(&world),
-        carries_shell_state(&world),
+        carries_shell_state(&world, GhostSeatId::FIRST),
     );
     assert_eq!(carry, None);
     let seat = areka_placement::seat::only_seat(&world);

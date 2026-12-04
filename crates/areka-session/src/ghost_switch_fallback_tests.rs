@@ -6,6 +6,8 @@ use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::{first_seat, session_for_test};
 use areka_ghost::BasewareRoot;
 use areka_kanade::{ChangeHandoff, ShioriFaultKind};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
@@ -64,7 +66,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
         &mut world,
         GhostSession::for_test(None, root.ghost_dir("A")),
     );
-    world.insert_non_send(SwitchInFlight {
+    world.put_first_seat_map(SwitchInFlight {
         target: SwitchTarget {
             dir: root.ghost_dir(target),
             folder: target.to_owned(),
@@ -97,7 +99,7 @@ fn assert_fatal(world: &World, events: &[CapturedEvent]) {
     assert_eq!(
         (
             world.non_send::<AppExit>().is_requested(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(events, "alert"),
         ),
         (true, false, 0),
@@ -118,7 +120,7 @@ fn switch_to_default_without_default_ghost_is_fatal() {
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
 
-    let ((), events) = capture(|| switch_to_default(&mut world, "B"));
+    let ((), events) = capture(|| switch_to_default(&mut world, GhostSeatId::FIRST, "B"));
 
     assert_fatal(&world, &events);
 }
@@ -133,7 +135,13 @@ fn switch_to_without_inputs_source_falls_back_to_default() {
     let root = root_with(&tmp, &["A", "B", crate::boot_resolve::DEFAULT_GHOST_FOLDER]);
     let mut world = switching_world(&root, "B");
 
-    let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
 
     assert_eq!(
         (
@@ -172,7 +180,13 @@ fn switch_to_default_ghost_failure_is_fatal_without_retry() {
     let root = root_with(&tmp, &["A", crate::boot_resolve::DEFAULT_GHOST_FOLDER]);
     let mut world = switching_world(&root, crate::boot_resolve::DEFAULT_GHOST_FOLDER);
 
-    let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
 
     assert_eq!(
         count_event(&events, "ghost_switch_no_context"),
@@ -195,7 +209,13 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
         let profile = world.resource::<BootContext>().app_profile_dir.clone();
         crate::boot_resolve::write_session_mark(&profile, "A").expect("前から在る印を書く");
 
-        let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+        let ((), events) = capture(|| {
+            switch_to(
+                &mut world,
+                GhostSeatId::FIRST,
+                ChangeHandoff { script: None },
+            )
+        });
 
         (
             count_event(&events, "switch_drop_recorded"),

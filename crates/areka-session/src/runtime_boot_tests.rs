@@ -98,9 +98,9 @@ fn installed(world: &World) -> usize {
     [
         world.first_seat_map::<ReadmeWiring>().is_some(),
         world.first_seat_map::<UserBreakWiring>().is_some(),
-        world.get_non_send::<ChangeRx>().is_some(),
-        world.get_non_send::<SwitchRx>().is_some(),
-        world.get_non_send::<ReloadRx>().is_some(),
+        world.first_seat_map::<ChangeRx>().is_some(),
+        world.first_seat_map::<SwitchRx>().is_some(),
+        world.first_seat_map::<ReloadRx>().is_some(),
     ]
     .into_iter()
     .filter(|b| *b)
@@ -219,6 +219,10 @@ fn successful_boot_installs_receivers() {
         areka_placement::seat::GhostSeatId::FIRST,
     );
     crate::readme::bind_pending_readme(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    crate::switch_seat::bind_pending_switch_lines(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);

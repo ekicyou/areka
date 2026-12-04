@@ -11,7 +11,9 @@
 
 use areka_actor::reply_channel;
 use areka_nar::InstallKind;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
+use areka_session::ghost_switch::SwitchInFlight;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
@@ -164,7 +166,7 @@ fn a_balloon_only_install_rewrites_the_running_ghosts_balloon_memory() {
         Some(&LastInstalledBalloon("Fluffy".to_owned())),
         "バルーンの lastinstalled の控えは目録の綴り"
     );
-    assert!(rig.world.get_non_send::<SwitchInFlight>().is_none());
+    assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
         Some(LastInstallNames {
@@ -203,7 +205,7 @@ fn a_shell_install_only_records_names() {
         Some(BALLOON)
     );
     assert_eq!(count(&events, "install_balloon_remembered", Level::INFO), 0);
-    assert!(rig.world.get_non_send::<SwitchInFlight>().is_none());
+    assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
         Some(LastInstallNames {

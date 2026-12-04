@@ -6,6 +6,7 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::BTreeMap;
@@ -83,7 +84,7 @@ fn rig(kind: SkinKind) -> Rig {
     );
     let (gap_tx, gap_rx) = reply_channel();
     let (build_tx, build_rx) = mpsc::channel();
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target: SkinCandidate {
             dir: PathBuf::from("target/B"),
@@ -208,7 +209,7 @@ fn build_failure() -> BuildResult {
 /// 進行中の印の段（`None`＝印が無い）。
 fn stage(world: &World) -> Option<&'static str> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| match m.stage {
             SkinSwitchStage::Waiting { .. } => "waiting",
             SkinSwitchStage::Committed { .. } => "committed",
@@ -246,7 +247,7 @@ fn slot(rig: &Rig) -> Option<(u64, Vec<(u32, u16)>, Vec<u32>)> {
 /// 頼んだ段の世代と返信の受け手の scope（頼んだ段でなければ `None`）。
 fn committed(world: &World) -> Option<(u64, Vec<u32>, Option<MarkedEnd>)> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .and_then(|m| match &m.stage {
             SkinSwitchStage::Committed {
                 epoch,
@@ -569,7 +570,7 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     deliver(&mut rig, Ok(shell_built()));
     frame(&mut rig);
     rig.world
-        .insert_non_send(crate::session_tests::reservation(SwitchStage::SendOff));
+        .put_first_seat_map(crate::session_tests::reservation(SwitchStage::SendOff));
     reply(&mut rig, TalkGap::Reached { marked: None });
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);

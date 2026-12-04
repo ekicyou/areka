@@ -162,8 +162,8 @@ impl UiSeen {
             })
             .unwrap_or_default();
         let held = [
-            world.get_non_send::<SkinSwitchInFlight>().is_some(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SkinSwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ];
         self.note(text, held, moves);
     }
@@ -327,5 +327,5 @@ pub fn current_shell(rig: &SwitchRig) -> Option<String> {
 
 /// 切替の進行中の印が無い。
 pub fn idle(rig: &SwitchRig) -> bool {
-    rig.world.get_non_send::<SkinSwitchInFlight>().is_none()
+    rig.world.first_seat_map::<SkinSwitchInFlight>().is_none()
 }

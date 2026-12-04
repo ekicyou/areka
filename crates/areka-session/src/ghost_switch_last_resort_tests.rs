@@ -4,6 +4,8 @@
 //! バルーンは検体の同梱バルーンから写し、写した木は消さない。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -66,6 +68,7 @@ fn switch_to_b(
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -76,7 +79,7 @@ fn switch_to_b(
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls(settled).len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, done)
     });

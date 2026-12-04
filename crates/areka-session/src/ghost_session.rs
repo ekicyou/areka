@@ -508,11 +508,12 @@ pub fn boot_ghost(
     }
 }
 
-/// 切替用の入口: 結線が成立しなければ fallback の骨格へ倒れず
+/// 切替用の入口（`seat` は切り替える席）: 結線が成立しなければ fallback の骨格へ倒れず
 /// `Err(BootWiringFailed)` を返す（呼び手が既定ゴーストへ戻すか致命で終える）。成立したときの
 /// 状態の載せ替えは [`boot_ghost`] の結線ありの腕と同じ（[`boot_wired`]）。
 pub fn boot_ghost_strict(
     world: &mut World,
+    seat: GhostSeatId,
     inputs: GhostBootInputs,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
@@ -525,7 +526,10 @@ pub fn boot_ghost_strict(
         modules: _,
     } = inputs;
     let shell = take_boot_shell(world, &wiring.ghost_root);
-    let target = BootTarget::of_only_seat(world);
+    let target = BootTarget {
+        seat: Some(seat),
+        origin: ghost_seats::seat_origin(world, seat).unwrap_or(GhostSeatOrigin::Startup),
+    };
     boot_wired(
         world,
         wiring,
@@ -570,7 +574,7 @@ struct BootTarget {
 }
 
 impl BootTarget {
-    /// 1 体の起動・切り替え: ただ 1 つの席（初回は無い）へ、その席の由来（無ければ起動の席）で。
+    /// 起動: ただ 1 つの席（初回は無い）へ、その席の由来（無ければ起動の席）で。
     fn of_only_seat(world: &World) -> Self {
         let seat = only_seat(world);
         let origin = seat

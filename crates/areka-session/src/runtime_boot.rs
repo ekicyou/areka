@@ -19,15 +19,14 @@ use areka_parsers::charset::DefaultEncoding;
 use bevy_ecs::world::World;
 use tracing::{error, warn};
 
-use super::ghost_switch::{self, ChangeRequestRaw};
-use super::shell_balloon_switch;
+use super::ghost_switch::ChangeRequestRaw;
 use crate::body_systems::BodySystems;
 use crate::readme::readme_cue::ReadmeCueSink;
 use areka_runtime::RuntimeInputs;
 use areka_runtime::change_cue::ChangeCueSink;
 use areka_runtime::move_cue::MoveCueSink;
 use areka_runtime::reload_args::ScriptReload;
-use areka_runtime::reload_cue::{ReloadCueSink, wire_reload_rx};
+use areka_runtime::reload_cue::ReloadCueSink;
 use areka_runtime::skin_switch::SkinRequestRaw;
 use areka_runtime::switch_cue::SwitchCueSink;
 use areka_runtime::talk_clock::TalkClock;
@@ -178,6 +177,7 @@ pub fn runtime_boot_options(
 }
 
 /// 実行系の成立後に受信端を World へ据える（どれもゴーストごとに新品・前の受信端は置き換わって落ちる）。
+/// 切り替え・読み直しの受信端は席を据えるまで預ける。
 /// 取り出しの系の登録は `ghost_session::register_systems` がプロセスに 1 度だけ行う。
 fn install_lines(
     world: &mut World,
@@ -196,8 +196,8 @@ fn install_lines(
     } = lines;
     let readme_path = crate::readme::resolve_path(ghost_root, runtime.mount().readme.as_deref());
     crate::readme::wire_readme(world, readme_path, readme_rx);
-    ghost_switch::wire_change_rx(world, change_rx);
-    shell_balloon_switch::wire_switch_rx(world, switch_rx);
+    // 席を据える所（`put_session`・実行系の組み直し）がその席の表へ移す。
+    crate::switch_seat::hold_switch_lines(world, change_rx, switch_rx, reload_rx);
     // 「最後に届けた旗」は新しい実行系の初期値から始まる。
     areka_input::user_break::wire_user_break(
         world,
@@ -206,7 +206,6 @@ fn install_lines(
         runtime.kanade().clone(),
         clock,
     );
-    wire_reload_rx(world, reload_rx);
 }
 
 #[cfg(test)]

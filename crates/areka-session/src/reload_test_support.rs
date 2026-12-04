@@ -1,5 +1,6 @@
 //! 読み直しのテストが分け合う小道具（`#[test]` を持たない）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -52,7 +53,7 @@ pub fn boot_context_named(
 
 /// 他人のシェル／バルーンの切替の予約を直に置く（利用者の `\![change,shell,…]` の代わり）。
 pub fn plant_skin_switch(world: &mut World, kind: SkinKind, dir: &Path) {
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target: SkinCandidate {
             dir: dir.to_path_buf(),

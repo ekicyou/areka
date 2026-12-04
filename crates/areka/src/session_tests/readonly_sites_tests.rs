@@ -13,6 +13,8 @@
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_kanade::{ChangeHandoff, KanadeNotice};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_sakura::contract::CueSink;
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -171,9 +173,9 @@ fn every_write_kind_is_withheld_under_the_guard() {
     );
 
     routes(world, GhostRoute::Argv, BalloonRoute::Argv);
-    world.insert_non_send(welcoming);
+    world.put_first_seat_map(welcoming);
     let desk = reached_desk(world, Some(&publisher), |w| {
-        on_notice(w, KanadeNotice::Steady)
+        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
     });
     let running = running_name(
         &areka_session::ghost_seats_test_support::current_for_test(world)
@@ -346,9 +348,9 @@ fn every_write_kind_is_withheld_under_the_guard() {
     );
 
     // 降ろした直後: 最後のゴースト＝既定・印＝切替先を書き、切替先 B を起こす。
-    world.insert_non_send(send_off);
+    world.put_first_seat_map(send_off);
     let desk = reached_desk(world, None, |w| {
-        switch_to(w, ChangeHandoff { script: None })
+        switch_to(w, GhostSeatId::FIRST, ChangeHandoff { script: None })
     });
     let kind = "降ろした直後";
     judge(

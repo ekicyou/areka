@@ -67,9 +67,9 @@ pub(super) fn skin_frame(
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
                 body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
-                    // shortcut: 切り替えの要求はメニューの席をまだ運ばないので、席が 2 つあると入口が断る。入口が席を取るようになったら menu.seat を渡す。
                     let verdict = request_skin_switch(
                         world,
+                        menu.seat,
                         SkinRequest {
                             kind,
                             target: SkinSpec::Folder(folder.clone()),

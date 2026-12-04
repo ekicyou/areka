@@ -5,6 +5,7 @@
 //! `drain` を直接呼ぶ（フレームは回さない）。受け取りは `try_recv` で、背景スレッドを起こす 1 件だけ
 //! 本物のスレッドの照会を `wait_recv` で待つ。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_ghost::BasewareRoot;
@@ -236,7 +237,8 @@ fn a_request_while_running_sends_one_executing_and_no_summary() {
 #[test]
 fn a_switch_reservation_refuses_with_no_event_and_one_warning() {
     let mut rig = Rig::new("areka-update-desk-switching");
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
     let (verdict, events) = capture(|| rig.submit(UpdateReason::Manual));
     assert_eq!(verdict, SubmitVerdict::NotSteady);
     assert!(rig.raised().is_empty());

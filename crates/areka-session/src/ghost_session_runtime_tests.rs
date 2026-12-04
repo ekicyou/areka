@@ -6,6 +6,7 @@
 //! seriko・loop ticker・束が残って、最後に降ろすと seriko の join が戻る。
 
 use areka_kanade::KanadeMsg;
+use areka_placement::seat::GhostSeatId;
 
 use super::*;
 use crate::boot_config::ConfigInputs;
@@ -88,7 +89,7 @@ fn rebuilt_runtime_is_attached_to_the_same_unit() {
     let mut rig = running_a();
     let old_kanade = session_for_test(&rig.world).and_then(|s| s.kanade().cloned());
 
-    let answer = rebuild_runtime_in_place(&mut rig.world, "A");
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
     let new_answers = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
@@ -151,7 +152,7 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
         },
     )));
 
-    let answer = rebuild_runtime_in_place(&mut rig.world, "A");
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let shape = slot_shape(&rig);
     let down = rig.shutdown();
 

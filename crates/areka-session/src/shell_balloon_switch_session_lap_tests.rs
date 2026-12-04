@@ -8,6 +8,7 @@
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
 use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -344,7 +345,7 @@ pub(super) fn look_of(rig: &SwitchRig, windows: &GhostWindows) -> Look {
 /// 段の名前（`None`＝印が無い）。
 fn stage(rig: &SwitchRig) -> Option<&'static str> {
     rig.world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| match &f.stage {
             SkinSwitchStage::Waiting { built: None, .. } => "waiting",
             SkinSwitchStage::Waiting { built: Some(_), .. } => "built",
@@ -467,6 +468,7 @@ fn menu_switch_to_the_current_shell_rebuilds_and_raises_both_events() {
     });
     let verdict = request_skin_switch(
         &mut lap.rig.world,
+        GhostSeatId::FIRST,
         SkinRequest {
             kind: SkinKind::Shell,
             target: SkinSpec::Folder("master".to_owned()),

@@ -6,6 +6,8 @@ use areka_kanade::{
     CancelReason, ChangeHandoff, KanadeNotice, KanadeStopCause, KanadeStopped, ShioriFault,
     ShioriFaultKind,
 };
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
@@ -19,7 +21,10 @@ use crate::ghost_seats_test_support::seat_slot_for_test;
 use crate::session_end::test_support::levels_of;
 
 fn set_stage_to(world: &mut World, stage: SwitchStage) {
-    world.non_send_mut::<SwitchInFlight>().stage = stage;
+    world
+        .first_seat_map_mut::<SwitchInFlight>()
+        .expect("席の表に在る")
+        .stage = stage;
 }
 
 fn fault() -> KanadeStopCause {
@@ -44,12 +49,12 @@ fn cancel_notice_clears_reservation_with_one_info() {
         reason: CancelReason::UserBreak,
     };
 
-    let ((), events) = capture(|| on_notice(&mut world, notice()));
-    let ((), again) = capture(|| on_notice(&mut world, notice()));
+    let ((), events) = capture(|| on_notice(&mut world, GhostSeatId::FIRST, notice()));
+    let ((), again) = capture(|| on_notice(&mut world, GhostSeatId::FIRST, notice()));
 
     assert_eq!(
         (
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&events, "ghost_switch_cancelled"),
             levels_of(&again, "ghost_switch_cancelled"),
             world.non_send::<AppExit>().is_requested(),
@@ -78,7 +83,8 @@ fn default_welcome_fault_quits_with_shiori_fault_origin() {
         },
     );
 
-    let ((), events) = capture(|| on_ghost_stopped(&mut world, stopped(fault(), None)));
+    let ((), events) =
+        capture(|| on_ghost_stopped(&mut world, GhostSeatId::FIRST, stopped(fault(), None)));
 
     let origin = world.get_resource::<FirstExit>().map(|f| f.0.clone());
     assert!(
@@ -92,7 +98,7 @@ fn default_welcome_fault_quits_with_shiori_fault_origin() {
     assert_eq!(
         (
             world.non_send::<AppExit>().is_requested(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(&events, "ghost_switch_down_ms"),
             levels_of(&events, "ghost_switch_default_fault"),
             count_event(&events, "ghost_switch_target_fault"),
@@ -111,22 +117,24 @@ fn steady_clears_welcoming_reservation_only() {
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
 
-    let ((), send_off) = capture(|| on_notice(&mut world, KanadeNotice::Steady));
-    let kept_in_send_off = world.get_non_send::<SwitchInFlight>().is_some();
+    let ((), send_off) =
+        capture(|| on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady));
+    let kept_in_send_off = world.first_seat_map::<SwitchInFlight>().is_some();
     set_stage_to(
         &mut world,
         SwitchStage::Welcoming {
             attempt: WelcomeAttempt::Target,
         },
     );
-    let ((), welcoming) = capture(|| on_notice(&mut world, KanadeNotice::Steady));
-    let ((), none) = capture(|| on_notice(&mut world, KanadeNotice::Steady));
+    let ((), welcoming) =
+        capture(|| on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady));
+    let ((), none) = capture(|| on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady));
 
     assert_eq!(
         (
             kept_in_send_off,
             levels_of(&send_off, "ghost_switch_done"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&welcoming, "ghost_switch_done"),
             levels_of(&none, "ghost_switch_done"),
         ),
@@ -154,6 +162,7 @@ fn send_off_fault_with_handoff_continues_switch() {
     let ((), events) = capture(|| {
         on_ghost_stopped(
             &mut world,
+            GhostSeatId::FIRST,
             stopped(fault(), Some(ChangeHandoff { script: None })),
         )
     });
@@ -184,7 +193,8 @@ fn target_welcome_fault_falls_back_to_default() {
         },
     );
 
-    let ((), events) = capture(|| on_ghost_stopped(&mut world, stopped(fault(), None)));
+    let ((), events) =
+        capture(|| on_ghost_stopped(&mut world, GhostSeatId::FIRST, stopped(fault(), None)));
 
     let origin = world.get_resource::<FirstExit>().map(|f| f.0.clone());
     assert!(
@@ -216,7 +226,8 @@ fn default_as_target_fault_quits_without_retry() {
         },
     );
 
-    let ((), events) = capture(|| on_ghost_stopped(&mut world, stopped(fault(), None)));
+    let ((), events) =
+        capture(|| on_ghost_stopped(&mut world, GhostSeatId::FIRST, stopped(fault(), None)));
 
     assert_eq!(
         (
@@ -224,7 +235,7 @@ fn default_as_target_fault_quits_without_retry() {
                 world.get_resource::<FirstExit>().map(|f| &f.0),
                 Some(ExitOrigin::KanadeStopped(KanadeStopCause::Fault(_)))
             ),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(&events, "ghost_switch_down_ms"),
             levels_of(&events, "ghost_switch_default_fault"),
             count_event(&events, "ghost_switch_target_fault"),
@@ -247,13 +258,18 @@ fn welcoming_non_fault_stop_quits() {
         },
     );
 
-    let ((), events) =
-        capture(|| on_ghost_stopped(&mut world, stopped(KanadeStopCause::Quit, None)));
+    let ((), events) = capture(|| {
+        on_ghost_stopped(
+            &mut world,
+            GhostSeatId::FIRST,
+            stopped(KanadeStopCause::Quit, None),
+        )
+    });
 
     assert_eq!(
         (
             world.get_resource::<FirstExit>().map(|f| f.0.clone()),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&events, "ghost_switch_target_quit"),
         ),
         (
@@ -272,10 +288,15 @@ fn stop_without_reservation_logs_error_and_quits() {
     let tmp = TempPath::new("ghost-switch-stop-no-reservation");
     let root = root_with(&tmp, &["A", "B"]);
     let mut world = switching_world(&root, "B");
-    world.remove_non_send::<SwitchInFlight>();
+    world.take_first_seat_map::<SwitchInFlight>();
 
-    let ((), events) =
-        capture(|| on_ghost_stopped(&mut world, stopped(KanadeStopCause::Quit, None)));
+    let ((), events) = capture(|| {
+        on_ghost_stopped(
+            &mut world,
+            GhostSeatId::FIRST,
+            stopped(KanadeStopCause::Quit, None),
+        )
+    });
 
     assert_eq!(
         (
@@ -307,12 +328,12 @@ fn steady_without_slot_warns_once_and_clears_reservation() {
         },
     );
 
-    let ((), events) = capture(|| on_notice(&mut world, KanadeNotice::Steady));
+    let ((), events) = capture(|| on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady));
 
     assert_eq!(
         (
             levels_of(&events, "steady_memory_not_recorded"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             levels_of(&events, "ghost_switch_done"),
         ),
         (

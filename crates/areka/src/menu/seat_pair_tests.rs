@@ -291,3 +291,109 @@ fn waiting_for_reset_on_a_greys_only_a() {
     assert!(reset_item_on(&mut world, a.id).enabled, "A の待ちが外れる");
     assert!(!reset_item_on(&mut world, b.id).enabled, "B はまだ待つ");
 }
+
+fn rig_booted(rig: &areka_session::ghost_switch_test_support::SwitchRig, folder: &str) -> bool {
+    rig.calls(folder).last().is_some_and(|calls| {
+        calls.iter().any(|c| {
+            matches!(c, areka_runtime::spine::RecordedCall::Notify { id, .. } if id == "basewareversion")
+        })
+    })
+}
+
+/// 席のセッションを取り出して有界に降ろす（降りたか）。
+fn rig_shut_down(
+    rig: &mut areka_session::ghost_switch_test_support::SwitchRig,
+    seat: GhostSeatId,
+) -> bool {
+    let Some(session) = rig
+        .world
+        .non_send_mut::<areka_session::ghost_session::GhostSeats>()
+        .take(seat)
+    else {
+        return true;
+    };
+    let (session, _wiring) = session.into_sendable_for_test();
+    let (tx, rx) = mpsc::channel();
+    let probe = rig.progress_probe();
+    areka_runtime::spine::run_bounded_watching(
+        "席のゴーストを降ろす",
+        areka_runtime::spine::Progress::Count(&probe),
+        move || {
+            let _ = tx.send(
+                session
+                    .into_inner()
+                    .shutdown(CloseReason::User { scope: 0 })
+                    .is_ok(),
+            );
+        },
+    );
+    rx.recv().unwrap_or(false)
+}
+
+/// 実際に起こした 2 体で、B の窓のメニューから選んだシェルの切り替えは B の席で始まり、A の席には印を立てない。
+#[test]
+fn a_shell_chosen_on_b_menu_starts_the_switch_on_b() {
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+    let script = |on_boot: &'static str| {
+        FakeShiori::Scripted(Box::new(move || {
+            standard_script(on_boot).get("OnShellChanging", Ok(None))
+        }))
+    };
+    let mut rig = crate::sample_test_support::switch_rig(vec![
+        ("A", script(r"\0A\e")),
+        ("B", script(r"\0B\e")),
+    ]);
+    rig.world
+        .insert_resource(wintf::ecs::widget::bitmap_source::WintfTaskPool::new());
+    rig.world
+        .resource_mut::<bevy_ecs::schedule::Schedules>()
+        .add_systems(
+            wintf::ecs::Input,
+            wintf::ecs::widget::bitmap_source::systems::drain_task_pool_commands,
+        );
+    rig.boot("A");
+    assert!(rig.pump_until(|rig| rig_booted(rig, "A")), "A が起きない");
+    let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = areka_session::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir)
+        .expect("B を起こす");
+    assert!(rig.pump_until(|rig| rig_booted(rig, "B")), "B が起きない");
+    assert!(
+        rig.pump_input_until(|rig| seat_windows(&rig.world, b).is_some()),
+        "B の窓が据わらない"
+    );
+    let _menu_a = put_fake_menu_for_test(&mut rig.world, a);
+    let _menu_b = put_fake_menu_for_test(&mut rig.world, b);
+    use_to_screen_for_test(&mut rig.world, shifted_to_screen);
+
+    let window = char_window(&mut rig.world, b);
+    right_click(&mut rig.world, window);
+    let (seat, snapshot) = opened(&mut rig.world);
+    let shell = &snapshot
+        .iter()
+        .find(|(f, _)| *f == Frame::Shell)
+        .expect("「シェル」の枠")
+        .1;
+    let ItemBody::Submenu(children) = &shell.body else {
+        panic!("「シェル」枠は子を持つ見出しのはず");
+    };
+    let ItemBody::Action(choose) = &children.first().expect("シェルの子").body else {
+        panic!("シェルの子は葉のはず");
+    };
+    choose(&mut rig.world, &MenuContext { seat, scope: 0 });
+
+    let switching = |world: &World, seat: GhostSeatId| {
+        areka_placement::seat::in_seat_map::<areka_runtime::skin_switch::SkinSwitchInFlight>(
+            world, seat,
+        )
+        .is_some()
+    };
+    let observed = (seat, switching(&rig.world, a), switching(&rig.world, b));
+    let down = (rig_shut_down(&mut rig, b), rig_shut_down(&mut rig, a));
+
+    assert_eq!(
+        (observed, down),
+        ((b, false, true), (true, true)),
+        "メニューの席・A の印・B の印・降りたか（B・A）"
+    );
+}

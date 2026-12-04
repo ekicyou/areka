@@ -37,7 +37,7 @@ use areka_session::exit_wait::WorkGate;
 use areka_session::ghost_session::ghost_seats::app_scope_seat;
 use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch,
+    GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
 
 /// UI 側の窓口（World の NonSend・プロセスに 1 つ）。
@@ -188,15 +188,16 @@ fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
         }
     };
     let head = (!tail.is_empty()).then(|| tail.remove(0));
-    let verdict = request_ghost_switch(
-        world,
-        SwitchRequest {
-            ghost: GhostSpec::Folder(folder.clone()),
-            raise_event: false,
-            origin: ChangeOrigin::Automatic,
-            boot_event: head.clone(),
-        },
-    );
+    let req = SwitchRequest {
+        ghost: GhostSpec::Folder(folder.clone()),
+        raise_event: false,
+        origin: ChangeOrigin::Automatic,
+        boot_event: head.clone(),
+    };
+    let verdict = match seat {
+        Some(seat) => request_ghost_switch(world, seat, req),
+        None => SwitchVerdict::NoContext,
+    };
     if verdict == SwitchVerdict::Accepted {
         if let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() {
             desk.after_switch = Some((ghost_dir.to_path_buf(), tail));
@@ -328,7 +329,7 @@ fn reload_folder(
     {
         return Err("closing");
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if seat.is_some_and(|seat| switch_in_flight(world, seat).is_some()) {
         return Err("switching");
     }
     let running = seat

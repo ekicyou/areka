@@ -9,6 +9,8 @@
 //! 終了の後・別のゴーストなら捨てる／切替が既定へ戻ると列は捨てる。読み直しの切替が終わると成功した
 //! 走行の残り（印つき）が消え、読み直しでない切替・失敗した切替では消さない。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::PathBuf;
 
 use areka_kanade::ChangeOrigin;
@@ -105,10 +107,11 @@ fn a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_aft
         rig.world.run_schedule(Input);
         let reserved = rig
             .world
-            .get_non_send::<SwitchInFlight>()
+            .first_seat_map::<SwitchInFlight>()
             .map(|f| f.target.folder.clone());
         let midway = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: true,
@@ -119,7 +122,7 @@ fn a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_aft
         let finished = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none()
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none()
                     && gets(rig, "A", "OnUpdateResult") == 1)
         });
         (reserved, midway, finished)
@@ -301,9 +304,9 @@ fn a_reload_that_cannot_run_sends_or_drops_the_tail_by_reason() {
     let mut switching = reservation(SwitchStage::SendOff);
     switching.target.dir = rig.root.ghost_dir("B");
     switching.prev.dir = a_dir.clone();
-    rig.world.insert_non_send(switching);
+    rig.world.put_first_seat_map(switching);
     assert_not_reloaded(&mut rig, a_dir.clone(), skipped("switching"), Fate::Sent);
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
 
     // 引数の起動（根の目録の外＝フォルダ名が無い）→ 今のゴーストへ送る。
     let ghost = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
@@ -351,7 +354,7 @@ fn a_reload_that_cannot_run_sends_or_drops_the_tail_by_reason() {
     );
 
     let (a, exited) = (boots_of(&rig, "A").len(), rig.exit_requested());
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     assert!(rig.shutdown());
     assert_eq!((a, exited, reserved), (1, false, false));
 }
@@ -402,7 +405,7 @@ fn a_finished_reload_purges_the_marked_leftover_once() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let remembered = rig.world.non_send::<UpdateDesk>().after_switch.clone();
@@ -442,6 +445,7 @@ fn a_switch_without_a_reload_leaves_the_marked_leftover() {
     let ((verdict, finished), events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("A".to_owned()),
                 raise_event: false,
@@ -452,7 +456,7 @@ fn a_switch_without_a_reload_leaves_the_marked_leftover() {
         let finished = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, finished)
     });
@@ -501,7 +505,7 @@ fn a_failed_reload_switch_drops_the_remembered_folder_and_the_tail() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls(DEFAULT_GHOST_FOLDER).len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let exited = rig.exit_requested();

@@ -229,7 +229,7 @@ fn real_unit_answers_two_scripts_without_running_them() {
             .into_iter()
             .next()
             .and_then(|g| g.name),
-        rig.world.get_non_send::<SwitchInFlight>().is_none(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_none(),
         rig.exit_requested(),
         rig.calls("B").len(),
     );

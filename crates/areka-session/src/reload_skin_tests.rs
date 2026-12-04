@@ -7,6 +7,7 @@
 //! 判定は集めてから 1 回。
 
 use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,7 @@ fn parts(ghost: bool, shell: bool, balloon: bool) -> ReloadTarget {
 
 /// 印の段の写し（列・applied・予約の鍵）。印が無い・別の段なら `None`。
 fn skins(world: &World) -> Option<(Vec<SkinStep>, bool, Option<(SkinKind, PathBuf)>)> {
-    match &world.get_non_send::<ReloadInFlight>()?.stage {
+    match &world.first_seat_map::<ReloadInFlight>()?.stage {
         ReloadStage::Skins {
             queue,
             applied,
@@ -105,7 +106,7 @@ fn skins(world: &World) -> Option<(Vec<SkinStep>, bool, Option<(SkinKind, PathBu
 
 /// 列の途中の印を直に置く（相の合図の判定用）。
 fn plant(world: &mut World, queue: &[SkinStep], applied: bool, reserved: (SkinKind, PathBuf)) {
-    world.insert_non_send(ReloadInFlight {
+    world.put_first_seat_map(ReloadInFlight {
         target: parts(false, true, true),
         origin: ReloadOrigin::Script,
         ghost: "planted".to_owned(),
@@ -129,7 +130,7 @@ fn waits(rx: &Receiver<KanadeMsg>) -> Vec<bool> {
 
 fn skin_in_flight(world: &World) -> Option<(SkinKind, PathBuf)> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| (f.kind, f.target.dir.clone()))
 }
 
@@ -212,11 +213,20 @@ fn steps_are_built_from_the_target() {
 fn balloon_reload_reserves_the_current_balloon() {
     let mut rig = rig("areka-reload-skin-balloon");
     let kaku = rig.root.balloon_dir("kaku");
-    let verdict = request_reload(&mut rig.world, req(ReloadTarget::Balloon));
+    let verdict = request_reload(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        req(ReloadTarget::Balloon),
+    );
     let preds = (
-        skin_is_reload(&rig.world, SkinKind::Balloon, &kaku),
-        skin_is_reload(&rig.world, SkinKind::Balloon, Path::new("other")),
-        skin_is_reload(&rig.world, SkinKind::Shell, &kaku),
+        skin_is_reload(&rig.world, GhostSeatId::FIRST, SkinKind::Balloon, &kaku),
+        skin_is_reload(
+            &rig.world,
+            GhostSeatId::FIRST,
+            SkinKind::Balloon,
+            Path::new("other"),
+        ),
+        skin_is_reload(&rig.world, GhostSeatId::FIRST, SkinKind::Shell, &kaku),
     );
     assert_eq!(
         (
@@ -225,7 +235,7 @@ fn balloon_reload_reserves_the_current_balloon() {
             skins(&rig.world),
             skin_in_flight(&rig.world),
             rig.world
-                .get_non_send::<SkinSwitchInFlight>()
+                .first_seat_map::<SkinSwitchInFlight>()
                 .map(|f| f.target.folder.clone()),
             preds,
         ),
@@ -245,11 +255,15 @@ fn balloon_reload_reserves_the_current_balloon() {
 fn applied_phase_end_with_empty_queue_is_done() {
     let mut rig = rig("areka-reload-skin-done");
     let kaku = rig.root.balloon_dir("kaku");
-    request_reload(&mut rig.world, req(ReloadTarget::Balloon));
+    request_reload(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        req(ReloadTarget::Balloon),
+    );
     let (_, events) = capture(|| {
-        skin_applied(&mut rig.world);
-        rig.world.remove_non_send::<SkinSwitchInFlight>();
-        skin_phase_ended(&mut rig.world, SkinKind::Balloon, &kaku);
+        skin_applied(&mut rig.world, GhostSeatId::FIRST);
+        rig.world.take_first_seat_map::<SkinSwitchInFlight>();
+        skin_phase_ended(&mut rig.world, GhostSeatId::FIRST, SkinKind::Balloon, &kaku);
     });
     assert_eq!(
         (
@@ -258,7 +272,7 @@ fn applied_phase_end_with_empty_queue_is_done() {
                 .first()
                 .and_then(|e| e.field("target").map(str::to_owned)),
             events.iter().filter(|e| e.level <= Level::WARN).count(),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
         ),
         (
             vec![(
@@ -288,8 +302,8 @@ fn applied_phase_end_starts_the_next_step() {
         (SkinKind::Shell, shell.clone()),
     );
     let (_, events) = capture(|| {
-        skin_applied(&mut rig.world);
-        skin_phase_ended(&mut rig.world, SkinKind::Shell, &shell);
+        skin_applied(&mut rig.world, GhostSeatId::FIRST);
+        skin_phase_ended(&mut rig.world, GhostSeatId::FIRST, SkinKind::Shell, &shell);
     });
     assert_eq!(
         (
@@ -318,12 +332,13 @@ fn phase_end_without_applied_fails_and_stops() {
         false,
         (SkinKind::Shell, shell.clone()),
     );
-    let (_, events) = capture(|| skin_phase_ended(&mut rig.world, SkinKind::Shell, &shell));
+    let (_, events) =
+        capture(|| skin_phase_ended(&mut rig.world, GhostSeatId::FIRST, SkinKind::Shell, &shell));
     assert_eq!(
         (
             ends(&events),
             waits(&rig.kanade),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
             skin_in_flight(&rig.world),
         ),
         (
@@ -348,9 +363,16 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
         false,
         (SkinKind::Balloon, kaku.clone()),
     );
-    let is_reload = skin_is_reload(&rig.world, SkinKind::Balloon, &other);
-    let (_, foreign) = capture(|| skin_phase_ended(&mut rig.world, SkinKind::Balloon, &other));
-    let first_mark_gone = rig.world.get_non_send::<ReloadInFlight>().is_none();
+    let is_reload = skin_is_reload(&rig.world, GhostSeatId::FIRST, SkinKind::Balloon, &other);
+    let (_, foreign) = capture(|| {
+        skin_phase_ended(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            SkinKind::Balloon,
+            &other,
+        )
+    });
+    let first_mark_gone = rig.world.first_seat_map::<ReloadInFlight>().is_none();
 
     // 段の間: 次の段を始めようとしたら他人の予約が既に在る。
     plant(
@@ -360,7 +382,8 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
         (SkinKind::Shell, kaku.clone()),
     );
     super::test_support::plant_skin_switch(&mut rig.world, SkinKind::Balloon, &other);
-    let (_, between) = capture(|| skin_phase_ended(&mut rig.world, SkinKind::Shell, &kaku));
+    let (_, between) =
+        capture(|| skin_phase_ended(&mut rig.world, GhostSeatId::FIRST, SkinKind::Shell, &kaku));
 
     assert_eq!(
         (
@@ -368,7 +391,7 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
             ends(&foreign),
             first_mark_gone,
             ends(&between),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
             skin_in_flight(&rig.world),
             waits(&rig.kanade),
         ),
@@ -390,7 +413,13 @@ fn foreign_reservation_is_false_and_ends_as_overtaken() {
 #[test]
 fn names_step_read_failure_keeps_going_and_no_runtime_fails() {
     let mut rig = rig("areka-reload-skin-names");
-    let (_, unread) = capture(|| request_reload(&mut rig.world, req(parts(true, false, false))));
+    let (_, unread) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(parts(true, false, false)),
+        )
+    });
     let read_failed: Vec<_> = events_named(&unread, "reload_descript_read_failed")
         .into_iter()
         .map(|e| {
@@ -411,7 +440,13 @@ fn names_step_read_failure_keeps_going_and_no_runtime_fails() {
         &rig.root.ghost_dir("A").join("shell").join("master"),
         "name,通常",
     );
-    let (_, readable) = capture(|| request_reload(&mut rig.world, req(parts(true, false, false))));
+    let (_, readable) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(parts(true, false, false)),
+        )
+    });
 
     let file = rig
         .root
@@ -426,7 +461,7 @@ fn names_step_read_failure_keeps_going_and_no_runtime_fails() {
             read_failed,
             ends(&unread),
             ends(&readable),
-            rig.world.get_non_send::<ReloadInFlight>().is_none(),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none(),
             waits(&rig.kanade),
         ),
         (
@@ -470,7 +505,11 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
         .collect();
     std::fs::write(&descript, rewritten.join("\r\n")).unwrap();
 
-    let verdict = request_reload(&mut rig.world, req(parts(true, false, false)));
+    let verdict = request_reload(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        req(parts(true, false, false)),
+    );
     let session = session_for_test(&rig.world).unwrap();
     let sakura = session.names().and_then(|n| n.sakura_name.clone());
     let shell_dir = session.runtime().map(|r| r.mount().shell.dir.clone());
@@ -480,7 +519,7 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
         .map(|w| w.path().to_path_buf());
     let marked = skins(&rig.world);
     let reserved = skin_in_flight(&rig.world);
-    rig.world.remove_non_send::<ReloadInFlight>();
+    rig.world.take_first_seat_map::<ReloadInFlight>();
     let shutdown_ok = rig.shutdown();
 
     let shell_dir = shell_dir.expect("実行系のマウントにシェルが在る");
@@ -524,17 +563,22 @@ fn balloon_reload_keeps_the_ghost_inner_balloon_in_place() {
         dir: inner.clone(),
         folder: Some("inner".to_owned()),
     };
-    let verdict = request_reload(&mut rig.world, req(ReloadTarget::Balloon));
+    let verdict = request_reload(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        req(ReloadTarget::Balloon),
+    );
     assert_eq!(
         (
             verdict,
             skin_in_flight(&rig.world),
             rig.world
-                .get_non_send::<SkinSwitchInFlight>()
+                .first_seat_map::<SkinSwitchInFlight>()
                 .map(|f| (f.target.dir.clone(), f.target.folder.clone())),
-            skin_is_reload(&rig.world, SkinKind::Balloon, &inner),
+            skin_is_reload(&rig.world, GhostSeatId::FIRST, SkinKind::Balloon, &inner),
             skin_is_reload(
                 &rig.world,
+                GhostSeatId::FIRST,
                 SkinKind::Balloon,
                 &rig.root.balloon_dir("inner")
             ),
@@ -563,15 +607,25 @@ fn reload_requests_after_kanade_died_fail_once_and_leave_no_mark() {
         ReloadTarget::Ghost,
         ReloadTarget::Balloon,
     ] {
-        let (_, events) = capture(|| request_reload(&mut rig.world, req(target)));
+        let (_, events) =
+            capture(|| request_reload(&mut rig.world, GhostSeatId::FIRST, req(target)));
         let failed: Vec<_> = ends(&events)
             .into_iter()
             .filter(|e| e.0 == "reload_failed")
             .map(|e| e.3.unwrap_or_default())
             .collect();
-        got.push((failed, rig.world.get_non_send::<ReloadInFlight>().is_some()));
+        got.push((
+            failed,
+            rig.world.first_seat_map::<ReloadInFlight>().is_some(),
+        ));
     }
-    let (_, events) = capture(|| request_reload(&mut rig.world, req(ReloadTarget::Shiori)));
+    let (_, events) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(ReloadTarget::Shiori),
+        )
+    });
     let fourth_refused = count_event(&events, "reload_refused");
     assert_eq!(
         (got, fourth_refused),

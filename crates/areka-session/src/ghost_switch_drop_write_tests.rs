@@ -5,6 +5,8 @@
 //! 切替先を起こさない（窓を閉じない・起こさない・既定へ戻さない）。
 
 use areka_kanade::ChangeHandoff;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
@@ -23,7 +25,13 @@ fn switch_drop_write_failure_is_fatal_and_does_not_boot_target() {
     let profile = world.resource::<BootContext>().app_profile_dir.clone();
     std::fs::write(&profile, "x").expect("置き場の位置にファイルを置く");
 
-    let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
 
     let origin = world.get_resource::<FirstExit>().map(|f| f.0.clone());
     assert!(
@@ -33,7 +41,7 @@ fn switch_drop_write_failure_is_fatal_and_does_not_boot_target() {
     assert_eq!(
         (
             world.non_send::<AppExit>().is_requested(),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
             count_event(&events, "switch_drop_record_degraded"),
             count_event(&events, "memory_write_failed"),
             count_event(&events, "windows_closed_for_restart"),

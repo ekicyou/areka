@@ -5,6 +5,8 @@
 //! （残っていると記憶の段が勝ち、場面が成り立たない）。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
@@ -38,6 +40,7 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -48,7 +51,7 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("B").len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, done)
     });

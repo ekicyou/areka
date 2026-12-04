@@ -33,7 +33,7 @@ pub struct SessionHooks {
     pub set_current_balloon: fn(&mut World, GhostSeatId, &SkinCandidate) -> bool,
     /// 記憶の書き手で `LastShell`／`LastBalloon` を書く（書き手が無ければ偽）。
     pub record_last_skin: fn(&World, GhostSeatId, SkinKind, &str) -> bool,
-    /// ゴースト切替の予約（`SwitchInFlight`）が在るか。
+    /// 席にゴースト切替の予約（`SwitchInFlight`）が在るか。
     pub ghost_switch_in_flight: fn(&World, GhostSeatId) -> bool,
     /// 読み直しの差し替えなら済んだ印を付けて真（`reload::skin_is_reload` → `reload::skin_applied`）。
     pub reload_skin_applied: fn(&mut World, GhostSeatId, SkinKind, &Path) -> bool,

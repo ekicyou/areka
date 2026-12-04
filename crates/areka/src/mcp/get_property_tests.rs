@@ -13,6 +13,7 @@
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ToolCall, ToolRequest};
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::AskerId;
@@ -329,7 +330,7 @@ mod scope_rect {
         let ask_both =
             |rig: &mut SwitchRig| [NAMES[0], "test.marker"].map(|n| ask(&mut rig.world, &ghost, n));
         let before = ask_both(&mut rig);
-        let rebuilt = rebuild_runtime_in_place(&mut rig.world, "A");
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
         let after = ask_both(&mut rig);
         let down = rig.shutdown();
 

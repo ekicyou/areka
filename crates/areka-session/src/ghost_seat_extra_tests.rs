@@ -1,5 +1,6 @@
 //! 検査用の入口で 2 体目を起こす決定論テスト（偽の SHIORI・実際の窓は作らない）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use areka_kanade::CloseReason;
@@ -246,7 +247,7 @@ fn switch_a_to_b_on(origin: GhostSeatOrigin) -> (Option<String>, Option<String>,
             || (!rig.calls("B").is_empty()
                 && rig
                     .world
-                    .get_non_send::<crate::ghost_switch::SwitchInFlight>()
+                    .first_seat_map::<crate::ghost_switch::SwitchInFlight>()
                     .is_none())
     });
     assert!(switched && !rig.exit_requested(), "B へ切り替わらない");

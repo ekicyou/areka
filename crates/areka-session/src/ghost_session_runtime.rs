@@ -13,7 +13,7 @@ use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, only_seat, seat_current};
+use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, seat_current};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
@@ -70,13 +70,16 @@ pub enum RuntimeRebuild {
 ///
 /// 外している間も単位は置き場に戻しておく＝失敗して呼び手が既定へ戻す `take_down` は seriko・ticker
 /// を正しく降ろす。起動の失敗の記録は `boot_runtime` が 1 度だけ残す（ここでは記録し直さない）。
-pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> RuntimeRebuild {
-    let seat = only_seat(world);
+pub fn rebuild_runtime_in_place(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_name: &str,
+) -> RuntimeRebuild {
     let no_context = |reason: &str| {
         tracing::error!(
             event = "reload_runtime_no_context",
             reason,
-            seat = ?seat,
+            seat = %seat,
             ghost = %target_name,
             "実行系を組み直す材料が無い（置き場の単位には手を付けていない）"
         );
@@ -92,9 +95,6 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
     if !world.contains_non_send::<GhostBootInputsSource>() {
         return no_context("inputs_source");
     }
-    let Some(seat) = seat else {
-        return no_context("slot");
-    };
     let Some(current) = seat_current(world, seat) else {
         return no_context("seat_current");
     };
@@ -165,6 +165,7 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
         scope_scale,
     );
     crate::body_systems::bind_seat_wiring(world, seat);
+    crate::switch_seat::bind_pending_switch_lines(world, seat);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.drain_notices_on_remove(seat);
