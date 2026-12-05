@@ -6,8 +6,18 @@ use crate::consumer_ledger::test_support::actor_carrier_cue;
 use crate::frame::test_support::{capture_logs, count_level, tick_wake_lock};
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
 
-fn named_sink() -> (Box<dyn BootCueSink>, Receiver<ScopeNamed>) {
+fn line() -> (ScopeNamingTx, Receiver<ScopeNamed>, Arc<AtomicU64>) {
     let (tx, rx) = channel();
+    let generation = Arc::default();
+    (
+        ScopeNamingTx::new(tx, Arc::clone(&generation)),
+        rx,
+        generation,
+    )
+}
+
+fn named_sink() -> (Box<dyn BootCueSink>, Receiver<ScopeNamed>) {
+    let (tx, rx, _) = line();
     (ScopeCueSink::new(tx).clone_box(), rx)
 }
 
@@ -38,7 +48,7 @@ fn each_scope_is_named_once_per_script() {
 
 #[test]
 fn the_next_script_names_the_same_scope_again() {
-    let (tx, rx) = channel();
+    let (tx, rx, _) = line();
     let registered = ScopeCueSink::new(tx);
     for _ in 0..2 {
         let mut sink = registered.clone_box();
@@ -58,6 +68,19 @@ fn scopes_zero_and_one_and_non_numbers_are_not_named() {
 }
 
 #[test]
+fn a_switch_commit_makes_the_running_script_name_its_scopes_again() {
+    let (tx, rx, generation) = line();
+    let mut sink = ScopeCueSink::new(tx).clone_box();
+    sink.emit(cue("2"));
+    sink.emit(cue("3"));
+    generation.fetch_add(1, Ordering::Relaxed);
+    for actor in ["2", "2", OVER, "3"] {
+        sink.emit(cue(actor));
+    }
+    assert_eq!(named(&rx), vec![2, 3, 2, 3]);
+}
+
+#[test]
 fn naming_raises_the_present_wake_flag() {
     let _wake = tick_wake_lock();
     let (mut sink, _rx) = named_sink();
@@ -68,7 +91,7 @@ fn naming_raises_the_present_wake_flag() {
 
 #[test]
 fn over_cap_warns_once_per_script_with_number_and_ghost() {
-    let (tx, rx) = channel();
+    let (tx, rx, _) = line();
     let registered = ScopeCueSink::new(tx);
     for _ in 0..2 {
         let mut sink = registered.clone_box();
@@ -103,7 +126,7 @@ fn a_closed_line_warns_and_does_not_panic() {
 struct Calls {
     emitted: Vec<String>,
     with_probe: Vec<String>,
-    previewed: usize,
+    previewed: Vec<String>,
     choice_waits: usize,
     origins: usize,
     talks: Vec<String>,
@@ -127,7 +150,11 @@ impl CueSink for Recorder {
             .push(cue.actor.as_str().to_owned());
     }
     fn preview(&mut self, upcoming: &[TalkCue]) {
-        self.0.lock().unwrap().previewed += upcoming.len();
+        self.0
+            .lock()
+            .unwrap()
+            .previewed
+            .extend(upcoming.iter().map(|c| c.actor.as_str().to_owned()));
     }
     fn choice_wait_began(&mut self) {
         self.0.lock().unwrap().choice_waits += 1;
@@ -166,7 +193,7 @@ fn the_gate_drops_only_over_cap_cues() {
 }
 
 #[test]
-fn the_gate_passes_the_other_entry_points_through() {
+fn the_gate_passes_the_other_entry_points_through_and_previews_what_it_delivers() {
     let calls = Arc::new(Mutex::new(Calls::default()));
     let mut gate = ScopeGate::new(Recorder(Arc::clone(&calls))).clone_box();
     talk(gate.as_mut(), "emo2");
@@ -175,7 +202,21 @@ fn the_gate_passes_the_other_entry_points_through() {
     gate.origin_set(OriginNotice::first(dola::TimePoint::ZERO));
     let calls = calls.lock().unwrap();
     assert_eq!(calls.talks, vec!["emo2"]);
-    assert_eq!(calls.previewed, 2);
+    assert_eq!(calls.previewed, vec!["0"]);
     assert_eq!(calls.choice_waits, 1);
     assert_eq!(calls.origins, 1);
+}
+
+#[test]
+fn the_gate_previews_exactly_the_cues_it_delivers() {
+    let calls = Arc::new(Mutex::new(Calls::default()));
+    let mut gate = ScopeGate::new(Recorder(Arc::clone(&calls))).clone_box();
+    let script: Vec<TalkCue> = ["0", OVER, "1", OVER, "2"].map(cue).into();
+    gate.preview(&script);
+    for c in script {
+        gate.emit(c);
+    }
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.previewed, calls.emitted);
+    assert_eq!(calls.emitted, vec!["0", "1", "2"]);
 }

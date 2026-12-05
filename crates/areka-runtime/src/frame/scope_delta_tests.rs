@@ -191,6 +191,14 @@ fn the_pending_at_commit_is_cancelled_and_its_late_result_makes_no_window() {
 
     assert!(rig.wiring.scope_adds.pending.is_empty());
     assert!(rig.wiring.attached(), "作成待ちが無くなった");
+    assert_eq!(
+        rig.wiring
+            .scope_adds
+            .naming_generation
+            .load(std::sync::atomic::Ordering::Relaxed),
+        1,
+        "走っている台本に名指しし直させる"
+    );
     assert!(
         logs.iter().any(|l| l.contains("level=DEBUG")
             && l.contains("scope=3")
@@ -278,6 +286,65 @@ fn a_window_named_after_the_request_is_removed_and_a_naming_after_commit_remakes
         })
         .count();
     assert_eq!(threes, 2, "seriko が今の面を出し直す: {shown:#?}");
+}
+
+#[test]
+fn a_new_scope_surface_between_commit_and_finish_is_dropped_quietly_and_reshown_after_the_finish() {
+    let mut rig = Rig::new();
+    let seriko = seat_seriko(&mut rig.world);
+    put_in_seat_map(
+        &mut rig.world,
+        SEAT,
+        SkinSwitchInFlight {
+            kind: SkinKind::Balloon,
+            target: candidate(PathBuf::from("balloon/next")),
+            stage: SkinSwitchStage::Committed {
+                epoch: 1,
+                replies: vec![(0, reply_channel::<PresentOutcome>().1)],
+                kept: [0, 1].into(),
+                finish: SwapFinish::Balloon {
+                    scopes: Vec::new(),
+                    author_dpi: 192,
+                },
+                marked: None,
+                committed_at: Instant::now(),
+            },
+        },
+    );
+    let mut sink = seriko.sink.clone();
+    sink.emit(cue(2, CueCommand::ShowSurface { id: 10 }));
+    rig.name(2);
+
+    let logs = capture_logs(|| {
+        rig.route(show(shell_target(2), 10));
+        rig.phase();
+    });
+
+    assert_eq!(count_level(&logs, "ERROR"), 0, "{logs:#?}");
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("level=DEBUG") && l.contains("scope=2")),
+        "{logs:#?}"
+    );
+    assert!(rig.requested().is_empty(), "確定から後始末までは作らない");
+
+    rig.switch_balloon(&[0, 1]);
+
+    assert_eq!(rig.requested(), vec![2], "後始末で名指しを取り出して足す");
+    rig.route(show(shell_target(2), 10));
+    assert_eq!(
+        rig.wiring.scope_adds.pending[&2].held.len(),
+        1,
+        "出し直した面は窓ができるまで預かる"
+    );
+    let shown = seriko.finish();
+    let twos = shown
+        .iter()
+        .filter(|c| {
+            matches!(c, DisplayCommand::Show { scope, surface_id: 10, .. } if scope.as_str() == "2")
+        })
+        .count();
+    assert_eq!(twos, 2, "seriko が読み捨てられた面を出し直す: {shown:#?}");
 }
 
 #[test]

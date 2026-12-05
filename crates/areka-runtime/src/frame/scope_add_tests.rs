@@ -230,6 +230,7 @@ impl Rig {
         let (named, rx) = mpsc::channel();
         wiring.install_scope_adds(
             rx,
+            Arc::default(),
             ScopeSources {
                 ghost_root: emo2_root(),
                 shell,
@@ -260,7 +261,7 @@ impl Rig {
     }
 
     fn route(&mut self, cmd: PresentCommand) {
-        if let Some(cmd) = self.wiring.scope_adds.route(cmd) {
+        if let Some(cmd) = self.wiring.scope_adds.route(&self.world, SEAT, cmd) {
             self.wiring.presenter.apply(&mut self.world, cmd);
         }
     }
@@ -711,13 +712,7 @@ fn settling_a_switch_without_seat_windows_warns_once_and_asks_for_no_build() {
     let declared = BTreeSet::from([0, 1, 2]);
 
     let logs = capture_logs(|| {
-        settle_after_switch(
-            &mut wiring,
-            SEAT,
-            &mut world,
-            Some(&declared),
-            &BTreeSet::new(),
-        );
+        settle_after_switch(&mut wiring, SEAT, &mut world, Some(&declared));
     });
 
     let warns = logs

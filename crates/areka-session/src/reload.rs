@@ -37,6 +37,7 @@ use crate::log_history::TARGET_ERROR;
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };
+use areka_placement::seat_windows::seat_windows;
 use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
 use areka_runtime::shell_balloon_resolve::SkinCandidate;
@@ -633,8 +634,13 @@ fn advance_skins(world: &mut World, seat: GhostSeatId) {
             return end_skins(world, seat, "no_context");
         };
         let dir = to.dir.clone();
-        if accept_skin(world, seat, &ctx, kind, to, None) != SkinVerdict::Accepted {
-            return end_skins(world, seat, "kanade_gone");
+        match accept_skin(world, seat, &ctx, kind, to, None) {
+            SkinVerdict::Accepted => {}
+            // 窓の表の無い席と kanade の止まりは同じ断りで返る（どちらも warn／error が先に理由を残す）。
+            SkinVerdict::NoContext if seat_windows(world, seat).is_none() => {
+                return end_skins(world, seat, "no_context");
+            }
+            _ => return end_skins(world, seat, "kanade_gone"),
         }
         if let Some(flight) = in_seat_map_mut::<ReloadInFlight>(world, seat)
             && let ReloadStage::Skins {

@@ -178,7 +178,7 @@ pub struct CueSinkSources {
     /// 常に手前の線の送出端（受信端は `RuntimeWiring`・SHIORI だけの読み直しでも同じ線に届く）。
     pub window_state_tx: Sender<WindowStateDirective>,
     /// 名指しの線の送出端（受信端は `RuntimeWiring`）。
-    pub scope_tx: Sender<scope_cue::ScopeNamed>,
+    pub scope_tx: scope_cue::ScopeNamingTx,
 }
 
 /// 実行系の側の起動（本番は `areka_session::runtime_boot::boot_runtime`・[`wire_runtime`] の手順 5 で呼ぶ）。
@@ -530,6 +530,9 @@ pub fn wire_runtime(
     let (window_state_tx, window_state_rx) =
         std::sync::mpsc::channel::<window_state_cue::WindowStateDirective>();
     let (scope_tx, scope_rx) = std::sync::mpsc::channel::<scope_cue::ScopeNamed>();
+    let scope_generation = std::sync::Arc::<std::sync::atomic::AtomicU64>::default();
+    let scope_tx =
+        scope_cue::ScopeNamingTx::new(scope_tx, std::sync::Arc::clone(&scope_generation));
     let BootAssets {
         shells,
         balloons,
@@ -676,7 +679,7 @@ pub fn wire_runtime(
     // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
     wiring.attach_window_state_rx(window_state_rx);
     if let Some(scope_sources) = scope_sources {
-        wiring.install_scope_adds(scope_rx, scope_sources);
+        wiring.install_scope_adds(scope_rx, scope_generation, scope_sources);
     }
 
     // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko

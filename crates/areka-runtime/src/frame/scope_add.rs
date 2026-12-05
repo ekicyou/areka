@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use areka_emo_compose::{BoxName, ComposeMode};
@@ -45,6 +47,8 @@ pub struct ScopeSources {
 /// 作成待ち・作れなかったスコープ・席の窓の表は互いに重ならない。
 pub(super) struct ScopeAdds {
     rx: Receiver<ScopeNamed>,
+    /// 名指しの受け口と分け合う世代（切り替えの確定で進め、走っている台本に名指しし直させる）。
+    naming_generation: Arc<AtomicU64>,
     /// 作成待ちのスコープ（番号で引く疎な表）。
     pending: BTreeMap<u32, PendingScope>,
     /// 作れなかったスコープ（次の名指しまで）。
@@ -67,6 +71,7 @@ impl Default for ScopeAdds {
     fn default() -> Self {
         Self {
             rx: mpsc::channel().1,
+            naming_generation: Arc::default(),
             pending: BTreeMap::new(),
             failed: BTreeSet::new(),
             sources: None,
@@ -85,9 +90,15 @@ impl ScopeAdds {
         self.pending.keys().copied().collect()
     }
 
-    /// 表示の指令を振り分ける: 作成待ちのスコープ宛ては預かり、作れなかったスコープ宛ては読み捨て、
-    /// それ以外は呼び手が今どおり表示の層へ当てるように返す。
-    pub(super) fn route(&mut self, cmd: PresentCommand) -> Option<PresentCommand> {
+    /// 表示の指令を振り分ける: 作成待ちのスコープ宛ては預かり、作れなかったスコープ宛てと、切り替えの
+    /// 確定から後始末までに窓の無いスコープ 2 以降へ宛てたものは読み捨て、それ以外は呼び手が今どおり
+    /// 表示の層へ当てるように返す（読み捨てた面は、後始末がそのスコープを足して seriko に出し直させる）。
+    pub(super) fn route(
+        &mut self,
+        world: &World,
+        seat: GhostSeatId,
+        cmd: PresentCommand,
+    ) -> Option<PresentCommand> {
         if let Some(target) = command_target(&cmd) {
             let scope = target_scope(target).0;
             if let Some(pending) = self.pending.get_mut(&scope) {
@@ -99,6 +110,19 @@ impl ScopeAdds {
                     scope,
                     ?target,
                     "scope_add: 作れなかったスコープ宛ての表示の指令を読み捨てる"
+                );
+                return None;
+            }
+            if scope >= 2
+                && switch_committed(world, seat)
+                && !seat_windows(world, seat)
+                    .is_some_and(|gw| gw.char_window(scope as usize).is_some())
+            {
+                debug!(
+                    seat = %seat,
+                    scope,
+                    ?target,
+                    "scope_add: 切り替えの確定から後始末までに、窓の無いスコープ宛ての表示の指令を読み捨てる"
                 );
                 return None;
             }
@@ -133,8 +157,14 @@ impl ScopeAdds {
 
 impl RuntimeWiring {
     /// 名指しの線の受信端と組み立ての材料を据える（起動の結線の口）。
-    pub fn install_scope_adds(&mut self, rx: Receiver<ScopeNamed>, sources: ScopeSources) {
+    pub fn install_scope_adds(
+        &mut self,
+        rx: Receiver<ScopeNamed>,
+        naming_generation: Arc<AtomicU64>,
+        sources: ScopeSources,
+    ) {
         self.scope_adds.rx = rx;
+        self.scope_adds.naming_generation = naming_generation;
         self.scope_adds.sources = Some(sources);
     }
 
@@ -238,11 +268,14 @@ fn apply_noting(
 /// 名指しの線を取り出し、1 件ごとにスコープを足す口を呼ぶ。起動の装着が済むまでと、シェルとバルーンの
 /// 切り替えの確定から後始末までは線が預かる（後始末が新しい材料で取り出す）。
 pub(super) fn sync_named_scopes(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
-    let committed = in_seat_map::<SkinSwitchInFlight>(world, seat)
-        .is_some_and(|f| matches!(f.stage, SkinSwitchStage::Committed { .. }));
-    if !committed {
+    if !switch_committed(world, seat) {
         drain_named(wiring, seat, world);
     }
+}
+
+fn switch_committed(world: &World, seat: GhostSeatId) -> bool {
+    in_seat_map::<SkinSwitchInFlight>(world, seat)
+        .is_some_and(|f| matches!(f.stage, SkinSwitchStage::Committed { .. }))
 }
 
 fn drain_named(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
@@ -471,8 +504,12 @@ fn fail_scope(
 }
 
 /// シェルとバルーンの切り替えの確定で、作成待ちを取り消す（受信端・預かり・位置の預かりを捨て、文字の層に
-/// 忘れさせる）。預かりは終わった台本の古い材料の指令で、名指しの窓は次の名指しで作る。
+/// 忘れさせる）。預かりは古い材料の指令で、名指しの窓は次の名指しで作る。走っている台本にも名指しし直させる。
 pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+    wiring
+        .scope_adds
+        .naming_generation
+        .fetch_add(1, Ordering::Relaxed);
     for (scope, pending) in std::mem::take(&mut wiring.scope_adds.pending) {
         let dropped_moves = forget_scope_cues(&mut wiring.move_held.borrow_mut(), scope);
         wiring
@@ -489,35 +526,35 @@ pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, worl
     }
 }
 
-/// 切り替えの後始末の初め: 今の窓のうち荷物に無かったスコープを外し、外したスコープを返す（スコープ 0 は外さない）。
+/// 切り替えの後始末の初め: 今の窓のうち荷物に無かったスコープを外す（スコープ 0 は外さない）。
 pub(super) fn remove_unkept(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
     world: &mut World,
     kept: &BTreeSet<u32>,
     reason: &'static str,
-) -> BTreeSet<u32> {
+) {
     let gone: BTreeSet<u32> = seat_windows(world, seat)
         .into_iter()
         .flat_map(GhostWindows::scopes)
         .filter_map(window_scope)
         .filter(|scope| *scope != 0 && !kept.contains(scope))
         .collect();
-    for &scope in &gone {
+    for scope in gone {
         wiring.remove_scope(seat, world, scope, reason);
     }
-    gone
 }
 
 /// 切り替えの後始末の終わり（材料を入れ替えた後）: 新しい集まりにあって窓の無いスコープを足し、確定の後の
-/// 名指しを取り出して足し、外して作り直すスコープの今の面を seriko に出し直させる。
+/// 名指しを取り出して足し、ここで作成待ちに入ったスコープの今の面を seriko に出し直させる（確定から後始末
+/// までに読み捨てた面と、外して作り直すスコープの面）。
 pub(super) fn settle_after_switch(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
     world: &mut World,
     declared: Option<&BTreeSet<usize>>,
-    removed: &BTreeSet<u32>,
 ) {
+    let before = wiring.scope_adds.pending_scopes();
     let missing: Vec<u32> = match (declared, seat_windows(world, seat)) {
         (Some(declared), Some(windows)) => declared
             .iter()
@@ -541,15 +578,15 @@ pub(super) fn settle_after_switch(
     }
     drain_named(wiring, seat, world);
     let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
-    for &scope in removed {
-        if !wiring.scope_adds.pending.contains_key(&scope) {
+    for &scope in wiring.scope_adds.pending.keys() {
+        if before.contains(&scope) {
             continue;
         }
         if !sink.is_some_and(|s| s.send_reshow(ActorKey::from(scope.to_string()))) {
             warn!(
                 seat = %seat,
                 scope,
-                "scope_add: 作り直すスコープの面の出し直しを seriko へ頼めなかった（受け口が無い）"
+                "scope_add: 後始末で足すスコープの面の出し直しを seriko へ頼めなかった（受け口が無い）"
             );
         }
     }

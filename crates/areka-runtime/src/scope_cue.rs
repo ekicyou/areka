@@ -1,6 +1,8 @@
 //! スコープの名指しを UI へ送り出す受け口と、上限を越えるスコープの合図を落とす包み。
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
 use areka_ghost::sink::{BootCueSink, TalkMeta};
@@ -19,22 +21,43 @@ pub struct ScopeNamed {
     pub scope: u32,
 }
 
+/// 名指しの線の送出端と、席のシェルとバルーンの切り替えが確定するたびに進む世代。
+#[derive(Clone)]
+pub struct ScopeNamingTx {
+    tx: Sender<ScopeNamed>,
+    generation: Arc<AtomicU64>,
+}
+
+impl ScopeNamingTx {
+    /// 送出端と、受信端の側（席の `RuntimeWiring`）が切り替えの確定で進める世代を組む。
+    pub fn new(tx: Sender<ScopeNamed>, generation: Arc<AtomicU64>) -> Self {
+        Self { tx, generation }
+    }
+
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
+    }
+}
+
 /// 合図の actor を見て、台本 1 回につきスコープごとに 1 度だけ名指しを送る受け口。
 ///
 /// 配送は台本ごとに [`BootCueSink::clone_box`] で複製するので、見たスコープの集まりは
 /// 複製ごとに空から始まる（`Clone` を持たず、`begin_talk` でゴーストの名前を受け取る）。
+/// 席の切り替えが確定して世代が進んだら、台本の途中でも見たスコープを忘れて名指しし直す。
 pub struct ScopeCueSink {
-    tx: Sender<ScopeNamed>,
+    line: ScopeNamingTx,
+    generation: u64,
     seen: BTreeSet<u32>,
     seen_over_cap: BTreeSet<String>,
     ghost: String,
 }
 
 impl ScopeCueSink {
-    /// 送信端（受信端は席の `RuntimeWiring`）から受け口を組む。
-    pub fn new(tx: Sender<ScopeNamed>) -> Self {
+    /// 送出端（受信端は席の `RuntimeWiring`）から受け口を組む。
+    pub fn new(line: ScopeNamingTx) -> Self {
         Self {
-            tx,
+            generation: line.generation(),
+            line,
             seen: BTreeSet::new(),
             seen_over_cap: BTreeSet::new(),
             ghost: String::new(),
@@ -44,7 +67,7 @@ impl ScopeCueSink {
 
 impl BootCueSink for ScopeCueSink {
     fn clone_box(&self) -> Box<dyn BootCueSink> {
-        Box::new(Self::new(self.tx.clone()))
+        Box::new(Self::new(self.line.clone()))
     }
 
     fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, meta: &TalkMeta) {
@@ -54,9 +77,15 @@ impl BootCueSink for ScopeCueSink {
 
 impl CueSink for ScopeCueSink {
     fn emit(&mut self, cue: TalkCue) {
+        let generation = self.line.generation();
+        if generation != self.generation {
+            // 確定は作成待ちを取り消し、後始末は荷物に無い窓を外す。台本の残りの名指しを後始末に拾わせる。
+            self.seen.clear();
+            self.generation = generation;
+        }
         match classify_actor(&cue.actor) {
             ActorScope::Fits(scope) if scope >= 2 && self.seen.insert(scope) => {
-                if self.tx.send(ScopeNamed { scope }).is_err() {
+                if self.line.tx.send(ScopeNamed { scope }).is_err() {
                     warn!(
                         scope,
                         ghost = %self.ghost,
@@ -81,7 +110,8 @@ impl CueSink for ScopeCueSink {
 
 /// seriko と文字の受け口を包み、上限を越えるスコープの合図だけを内側へ渡さない包み。
 ///
-/// ほかの口（`emit_with`・`preview`・選択待ち・起点の知らせ・`begin_talk`・複製）は内側へそのまま渡す。
+/// `emit`・`emit_with`・`preview` は上限を越えるスコープの合図を除いて渡す（先渡しの列と届く合図をそろえる）。
+/// ほかの口（選択待ち・起点の知らせ・`begin_talk`・複製）は内側へそのまま渡す。
 pub struct ScopeGate {
     inner: Box<dyn BootCueSink>,
 }
@@ -133,7 +163,13 @@ impl CueSink for ScopeGate {
     }
 
     fn preview(&mut self, upcoming: &[TalkCue]) {
-        self.inner.preview(upcoming);
+        let over_cap = |c: &TalkCue| classify_actor(&c.actor) == ActorScope::OverCap;
+        if upcoming.iter().any(over_cap) {
+            let kept: Vec<TalkCue> = upcoming.iter().filter(|c| !over_cap(c)).cloned().collect();
+            self.inner.preview(&kept);
+        } else {
+            self.inner.preview(upcoming);
+        }
     }
 
     fn choice_wait_began(&mut self) {

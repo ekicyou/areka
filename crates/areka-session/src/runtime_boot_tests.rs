@@ -75,6 +75,7 @@ fn rig() -> Rig {
     let (zorder_tx, zorder_rx) = mpsc::channel();
     let (window_state_tx, window_state_rx) = mpsc::channel();
     let (scope_tx, scope_rx) = mpsc::channel();
+    let scope_tx = areka_runtime::scope_cue::ScopeNamingTx::new(scope_tx, Arc::default());
     Rig {
         sources: CueSinkSources {
             surface,

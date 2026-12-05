@@ -643,3 +643,27 @@ fn reload_requests_after_kanade_died_fail_once_and_leave_no_mark() {
         "(要求ごとの (reload_failed の理由, 印が残る), 4 回目の reload_refused の数)"
     );
 }
+
+/// 窓の無い席のバルーンの読み直しは、切替の断りの理由（窓の表が無い）どおり `no_context` で閉じる。
+#[test]
+fn a_skin_reload_on_a_seat_without_windows_fails_as_no_context() {
+    let mut rig = rig("areka-reload-no-windows");
+    areka_placement::seat_windows::remove_seat_state::<areka_placement::spawn::GhostWindows>(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+    );
+    let (_, events) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(ReloadTarget::Balloon),
+        )
+    });
+    assert_eq!(
+        (
+            ends(&events),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none()
+        ),
+        (vec![failed_end("no_context", &rig.ghost)], true)
+    );
+}

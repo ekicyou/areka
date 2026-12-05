@@ -560,7 +560,7 @@ fn step_committed(
         SkinKind::Balloon => "balloon_switch",
     };
     // 見た目の値の入れ直しより前に外す（残る窓だけを入れ直す）。
-    let removed = scope_add::remove_unkept(wiring, seat, world, &kept, reason);
+    scope_add::remove_unkept(wiring, seat, world, &kept, reason);
     match finish {
         SwapFinish::Shell {
             source,
@@ -578,14 +578,14 @@ fn step_committed(
             wiring
                 .scope_adds
                 .swap_shell_sources(shell_source, author_dpi);
-            scope_add::settle_after_switch(wiring, seat, world, Some(&declared), &removed);
+            scope_add::settle_after_switch(wiring, seat, world, Some(&declared));
         }
         SwapFinish::Balloon { scopes, author_dpi } => {
             finish_balloon(wiring, world, hooks, seat, &target, scopes, author_dpi);
             wiring
                 .scope_adds
                 .swap_balloon_sources(&target.dir, author_dpi);
-            scope_add::settle_after_switch(wiring, seat, world, None, &removed);
+            scope_add::settle_after_switch(wiring, seat, world, None);
         }
     }
     info!(
