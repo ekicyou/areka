@@ -78,7 +78,7 @@
   - _Dispatch: standard — 分けの規則と比べを新しく書く_
   - _Requirements: 6.3, 10.1, 10.2, 10.5_
 
-- [ ] 3.4 (P) 副指標の床 `noise_floor` を採否に足す
+- [x] 3.4 (P) 副指標の床 `noise_floor` を採否に足す
   - 目標の定義の `[secondary_metrics] noise_floor` を、今の `perf-compare.py` が目標を読むのと同じ形（自前の `tomllib`）で読み（`GOAL_SCHEMA` の足しは 3.5）、床を持つ副指標は B の平均が A の平均を `max(1.05 倍の幅, |A1−A2|, 床)` より大きく超えたときだけ悪化とする
   - 完了の形: `perf_compare_selftest.py` に床の有無の両方の見本が足されて通り、床が無いときの既存の見本の結果が 1 つも変わらない
   - _Boundary: perf-compare_
