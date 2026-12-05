@@ -32,7 +32,7 @@
   - _Dispatch: standard — 既存の駆動の経路に守り付きで差し込む_
   - _Requirements: 3.1, 4.1, 4.2, 4.3, 7.1, 7.2_
 
-- [ ] 2.3 (P) areka-seriko の `[cost]` 行を作り、SERIKO の刻みに差し込む
+- [x] 2.3 (P) areka-seriko の `[cost]` 行を作り、SERIKO の刻みに差し込む
   - target `areka_seriko::cost`・区分の語 `seriko_tick`、行の形・守り・窓・しきい値は wintf と同じ小さな写しを置く
   - `SerikoMsg::Tick` の腕の `on_tick` と表示の指令の発行の所要を渡す。窓の状態はアクターのスレッドの局所に持ち、刻みの時刻・順序・回数には触らない
   - 完了の形: 兄弟のテストで wintf と同じ見本の行が字で一致し、守りが真でも偽でも `on_tick` の返す指令と発行の順が同じで、areka-seriko のテストが全部緑

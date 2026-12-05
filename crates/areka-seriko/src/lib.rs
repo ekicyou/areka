@@ -26,6 +26,7 @@ mod actor;
 mod bind;
 // 働きのコマを時刻の順に当てる係。
 mod calls;
+mod cost_diag;
 mod looper;
 mod output;
 // 後から見えた部品の起点と時計の控え。
