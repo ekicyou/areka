@@ -176,3 +176,23 @@ fn replaced_builder_returns_a_hand_made_result() {
         (5, SizePx { w: 100, h: 200 })
     );
 }
+
+#[test]
+fn a_poisoned_shell_lock_is_used_with_one_warn() {
+    let request = request(2, emo2_balloon_root());
+    let target = Arc::clone(&request.shell.target);
+    let _ = std::thread::spawn(move || {
+        let _held = target.lock().expect("錠は取れる");
+        panic!("錠を握ったまま倒れる");
+    })
+    .join();
+    assert!(request.shell.target.is_poisoned(), "前提: 錠が毒されている");
+
+    let (built, lines) = capture_lines(LineFormat::LevelTargetFields, || build_scope(&request));
+    assert!(built.is_ok(), "毒された錠でも中身で組める");
+    let warns = lines
+        .iter()
+        .filter(|l| l.contains("level=WARN") && l.contains("scope_build_lock_poisoned"))
+        .count();
+    assert_eq!(warns, 1, "{lines:?}");
+}

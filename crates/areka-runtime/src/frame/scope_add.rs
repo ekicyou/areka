@@ -418,6 +418,12 @@ fn finish_scope(
             .flat_map(|gw| gw.scopes())
             .filter_map(window_scope);
         sink.set_facts(skin_facts_copy::copy(wiring.presenter(), scopes));
+    } else {
+        warn!(
+            seat = %seat,
+            scope,
+            "scope_add: seriko の送り手が無いので、足したスコープのバルーンのアニメ表と事実を送らない"
+        );
     }
     wiring.scope_adds.box_markers.insert(actor, box_markers);
     wiring
@@ -518,7 +524,17 @@ pub(super) fn settle_after_switch(
             .filter(|&&scope| windows.char_window(scope).is_none())
             .filter_map(|&scope| window_scope(scope))
             .collect(),
-        _ => Vec::new(),
+        (Some(declared), None) => {
+            warn!(
+                event = "scope_add_settle_no_windows",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                ?declared,
+                "scope_add: 切り替えの後始末で席の窓の表が無いので、新しいシェルのスコープを足さない"
+            );
+            Vec::new()
+        }
+        (None, _) => Vec::new(),
     };
     for scope in missing {
         ensure_scope(wiring, seat, world, scope, ScopeOrigin::Declared);

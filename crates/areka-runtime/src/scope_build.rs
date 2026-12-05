@@ -20,7 +20,7 @@ use areka_placement::{
 use areka_sakura::ActorKey;
 use areka_seriko::AnimationTable;
 use areka_sylphya::PersistKey;
-use tracing::error;
+use tracing::{error, warn};
 use wintf::ecs::world::tick_wake;
 
 use super::BootWiringError;
@@ -125,7 +125,14 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
             .shell
             .target
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(|poisoned| {
+                warn!(
+                    event = "scope_build_lock_poisoned",
+                    scope,
+                    "scope_build: シェルの面の表の元の錠が毒されている（握った側が倒れた）——中身をそのまま使う"
+                );
+                poisoned.into_inner()
+            });
         (
             target.build_world(),
             target.atlas().clone(),

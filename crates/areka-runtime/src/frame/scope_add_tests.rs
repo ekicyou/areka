@@ -687,6 +687,48 @@ fn a_closed_seriko_leaves_one_warn_and_the_scope_is_still_added() {
 }
 
 #[test]
+fn no_seriko_sink_leaves_one_warn_and_the_scope_is_still_added() {
+    let mut rig = Rig::new();
+    rig.name(3);
+    rig.phase();
+    rig.deliver(0, Ok(built(3)));
+    let logs = capture_logs(|| rig.phase());
+
+    let warns = logs
+        .iter()
+        .filter(|l| l.contains("level=WARN") && l.contains("seriko の送り手が無い"))
+        .count();
+    assert_eq!(warns, 1, "{logs:#?}");
+    assert_eq!(rig.window_scopes(), vec![0, 1, 3]);
+}
+
+#[test]
+fn settling_a_switch_without_seat_windows_warns_once_and_asks_for_no_build() {
+    let mut world = World::new();
+    world.insert_resource(NO_BODY);
+    let mut wiring = bare_wiring(boot_assets());
+    let requests = with_fake_builder(&mut wiring);
+    let declared = BTreeSet::from([0, 1, 2]);
+
+    let logs = capture_logs(|| {
+        settle_after_switch(
+            &mut wiring,
+            SEAT,
+            &mut world,
+            Some(&declared),
+            &BTreeSet::new(),
+        );
+    });
+
+    let warns = logs
+        .iter()
+        .filter(|l| l.contains("level=WARN") && l.contains("scope_add_settle_no_windows"))
+        .count();
+    assert_eq!(warns, 1, "{logs:#?}");
+    assert!(requests.borrow().is_empty());
+}
+
+#[test]
 fn the_added_scope_box_markers_join_the_boot_ones_and_reach_the_text_layer() {
     let boot = BTreeMap::from([(
         ActorKey::from("0"),
