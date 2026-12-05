@@ -51,7 +51,7 @@
   - _Requirements: 3.1, 3.3, 4.2_
 
 - [ ] 3. 測りの道具
-- [ ] 3.1 (P) 相手のプロセスと WorkingSet の採取、走りの前の確かめ、条件の欄を足す
+- [x] 3.1 (P) 相手のプロセスと WorkingSet の採取、走りの前の確かめ、条件の欄を足す
   - `invoke-perf-run.ps1` に `-Companions`・`-CompanionGhost`・`-CompanionSurface` を足し、採取の輪の同じ `Get-Counter` の結果から `procs.csv`（設計の見出し）を書く。`cpu.csv` の書き方・見出し・刻みは変えない
   - 走りの前の確かめ `companion_absent`・`companion_ghost_mismatch`（SSTP `GetProperty` の `activeghostlist` の各ゴーストの `path` の末尾のフォルダ名を `-CompanionGhost` のフォルダ名と比べる）・`sample_version_mismatch`（`pasta.dll` の sha256）を行い、失敗なら areka を起こさず理由の語を残して終了コード 6（共通の定義に `$EXIT_COMPANION = 6`）で終える
   - `run-meta.txt` の末尾に `[conditions]` の節（設計の欄の表・`companion_ssp_path` を含む）を足し、途中で相手が消えたら相手の欄を空にして `companion_lost_at` を残す
@@ -210,3 +210,4 @@
 ## Implementation Notes
 - 4.2 への申し送り: SKILL.md の `skipped_candidates` の語の一覧に `no_candidate`（区分に当たる候補が無い）を足し、`--event no_candidate`（全部除外）と書き分ける。`templates/agent-prompts.md` の「候補の中身は C16〜C20」と SKILL.md の例の目標名 `draw-load-parity` を目標の定義に従う書き方へ直す。
 - 3.3 への申し送り: 印を出さない走りに `idle-breakdown.py run` をかけると、tick の `[cost]` が無いのに apply・compose・present を和に足すため `other` が detail の和より小さく出る。tick の行が無いときの扱いを detail と揃えるか考える。
+- 範囲外（完了の棚卸へ）: invoke-perf-run.ps1 の既存の `Stop-Run` の文（trap の `Format-UnexpectedError`・出力先や `-BinDir` のパス・静かさの確かめの起動の失敗）は、日本語の環境や非 ASCII のパスで端末に非 ASCII を出しうる。`Stop-Run` の中で 1 度 `ConvertTo-PrintableAscii` を通せばまとめて覆える。

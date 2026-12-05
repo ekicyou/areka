@@ -69,6 +69,8 @@ CPU の「1 コア換算」について:
   3 … 引数・前提の不正（水準/ビルド種別の指定誤り・パス不正・出力先の作成不能。
       -AutoQuiet と -ConfirmQuiet の同時指定・-BinDir の不正もここ）
   4 … CPU カウンタの取得失敗（-AutoQuiet の自動静寂確認がカウンタを読めなかった、または確かめそのものが想定外に落ちた場合を含む）
+  6 … 相手のプロセスの確かめの失敗（-Companions）。areka を起こさず、理由の語を
+      '[invoke-perf-run] failed: companion check failed: reason=<語> …' の行と run-meta.txt の [conditions] の precheck に残す
   ※ judge-perf.py の終了コード（0=合格 / 1=不合格 / 2=判定不能 / 3=引数不正）とは
      別体系である。本スクリプトは合否を判定しない。
 
@@ -121,6 +123,15 @@ CPU の「1 コア換算」について:
       段③の採取を 1 回始め、'[invoke-perf-run] sampling start: code=<n> reason=<語>' を出す
       （始められなくても走行は続ける）。止めるのは perf-loop（-Stop）。この後の失敗の道では
       出力先を退ける前に -Cancel で取り消す。-DryRun とは一緒に使えない（3）。
+
+  -Companions <名前,…> [-CompanionGhost <フォルダ名>] [-CompanionSurface <番号>]（spec idle-cpu-load）
+      相手のプロセス（例 ssp）を areka と同じ Get-Counter の呼び出しで採り、procs.csv に書く
+      （areka と 32bit SHIORI ヘルパの行は -Companions が無くても書く）。名前は [A-Za-z0-9_-]+。
+      走りの前に、相手が 1 つだけ居ること（companion_absent・companion_ambiguous）、
+      -CompanionGhost を渡したら SSP の起動中のゴーストにそのフォルダ名のものが居ること（companion_ghost_mismatch）と
+      その ghost\master\pasta.dll が -GhostRoot のものと同じこと（sample_version_mismatch）を確かめ、
+      通らなければ 6 で終える。-CompanionSurface（0 以上の整数）を渡したら毎回の採取の後に SSP の面を読む。
+      ゴーストと面は先頭の相手（SSP）の SSTP 127.0.0.1:9801 から読む。run-meta.txt の末尾に [conditions] を足す。
 ================================================================================
 #>
 
@@ -155,6 +166,12 @@ param(
     [switch]$DryRun,
     # 段③の採取の出力先（ETL）。在れば areka を起こす直前に採取を始める（-DryRun と排他）
     [string]$SampleEtl,
+    # 相手のプロセス名の列（procs.csv に並べる・走りの前に確かめる）
+    [string[]]$Companions,
+    # SSP の ghost\ の下のゴーストのフォルダ名（ゴーストの名前ではない）
+    [string]$CompanionGhost,
+    # SSP が出しているはずの面の番号（字で受けて自分で確かめる）
+    [string]$CompanionSurface,
     # 道具そのものの点検（中身は invoke-perf-run.selftest.ps1）。静かさの関門より前で終わる
     [switch]$SelfTest
 )
@@ -178,11 +195,12 @@ $PSNativeCommandUseErrorActionPreference = $false
 # 表示・時刻・子の起こし方・目標定義の読みは共通部品から（子の pwsh の前置きもここ経由で読まれる）
 . (Join-Path $PSScriptRoot 'perf-tool-base.ps1')
 . (Join-Path $PSScriptRoot 'invoke-perf-run.facts.ps1')
+. (Join-Path $PSScriptRoot 'invoke-perf-run.procs.ps1')
 
 # =============================================================================
 # 較正値・調整値（上部の一覧と対応。変更はここだけ）
 # =============================================================================
-$SCRIPT_VERSION                 = '1.2.0'
+$SCRIPT_VERSION                 = '1.3.0'
 $SMOKE_EXIT_MS_SHORT            = 420000
 $SMOKE_EXIT_MS_LONG             = 1500000
 $SMOKE_EXIT_ENV_NAME            = 'AREKA_APP_SMOKE_EXIT_MS'
@@ -217,11 +235,13 @@ $EXIT_RUN_FAILED        = 1
 $EXIT_QUIET_UNCONFIRMED = 2
 $EXIT_BAD_ARGS          = 3
 $EXIT_COUNTER_FAILED    = 4
+$EXIT_COMPANION         = 6
 
 # 出力ファイル名
 $FILE_RUN_LOG    = 'run.log'
 $FILE_RUN_ERRLOG = 'run.stderr.log'
 $FILE_CPU_CSV    = 'cpu.csv'
+$FILE_PROCS_CSV  = 'procs.csv'
 $FILE_RUN_META   = 'run-meta.txt'
 
 # =============================================================================
@@ -340,8 +360,10 @@ function Get-ProcessCpuPercent1Core {
         [string]$CpuCounterTemplate
     )
 
-    $paths = @(($IdCounterTemplate -f $InstanceFilter), ($CpuCounterTemplate -f $InstanceFilter))
+    $paths = @(($IdCounterTemplate -f $InstanceFilter), ($CpuCounterTemplate -f $InstanceFilter)) + $script:ProcsCounterPaths
     $set = Get-Counter -Counter $paths -MaxSamples 1 -ErrorAction Stop
+    # procs.csv は同じ呼び出しの結果から書く
+    $script:LastCounterSamples = $set.CounterSamples
     return Select-ProcessCpuValue -Samples $set.CounterSamples -TargetProcessId $TargetProcessId
 }
 
@@ -360,7 +382,7 @@ function Select-ProcessCpuValue {
         $key = $path.Substring(0, $cut)          # 例: \\HOST\process(areka#1)
         if ($path -like '*\id process') {
             $idByKey[$key] = [int]$s.CookedValue
-        } else {
+        } elseif ($path -like '*\% processor time') {
             $cpuByKey[$key] = [double]$s.CookedValue
         }
     }
@@ -581,6 +603,10 @@ if (-not (Test-Path -LiteralPath $BalloonRoot -PathType Container)) {
 }
 $balloonRootFull = [System.IO.Path]::GetFullPath($BalloonRoot).TrimEnd('\')
 
+$companionArgs = Test-CompanionArgs -Companions $Companions -CompanionGhost $CompanionGhost -CompanionSurface $CompanionSurface
+if ($companionArgs.Error) { Stop-Run $EXIT_BAD_ARGS $companionArgs.Error }
+$companionNames = @($companionArgs.Names)
+
 # =============================================================================
 # 3. 出力先の作成（毎回まっさらな新規フォルダ・既存を上書きしない）
 # =============================================================================
@@ -733,6 +759,15 @@ $metaHead += Format-Section "`u{30DE}`u{30B7}`u{30F3}" (Get-MachineFacts)
 $metaHead += Format-Section "`u{30BD}`u{30FC}`u{30B9}" (Get-SourceFacts -RepoRoot $repoRoot)
 Set-Content -LiteralPath $metaPath -Value $metaHead -Encoding utf8
 
+# 相手のプロセスの確かめ（areka を起こす前）。条件の欄は通らなくても残す
+$precheck = if ($companionNames.Count) { Invoke-CompanionPrecheck -Names $companionNames -Ghost $CompanionGhost -ArekaGhostRoot $ghostRootFull } else { $null }
+$conditions = New-Conditions -Names $companionNames -Ghost $CompanionGhost -Surface $companionArgs.Surface -Precheck $precheck `
+    -GhostRoot $ghostRootFull -RepoRoot $repoRoot -RustLog $rustLogValue
+if ($precheck -and $precheck.Reason -ne 'ok') {
+    Add-Content -LiteralPath $metaPath -Value (Format-Section 'conditions' $conditions) -Encoding utf8
+    Stop-Run $EXIT_COMPANION (Format-CompanionFailure -Precheck $precheck)
+}
+
 Write-Info "[invoke-perf-run] profile=$runProfile build=$runBuild smoke_exit=${smokeExitMs}ms"
 Write-Info "[invoke-perf-run] exe      : $exePath"
 Write-Info "[invoke-perf-run] ghost    : $ghostRootFull"
@@ -758,6 +793,7 @@ if ($DryRun) {
         "time: $(Get-UtcStamp)"
     ) -join [Environment]::NewLine
     Set-Content -LiteralPath (Join-Path $script:OutDirPath 'DRY-RUN.txt') -Value $dryText -Encoding utf8
+    Add-Content -LiteralPath $metaPath -Value (Format-Section 'conditions' $conditions) -Encoding utf8
     Write-Info "[invoke-perf-run] -DryRun: areka not started. Only checked preconditions and recorded run conditions (not a measurement)."
     exit $EXIT_OK
 }
@@ -766,6 +802,11 @@ if ($DryRun) {
 # 6. 実走の起動と CPU 時系列の採取
 # =============================================================================
 Set-Content -LiteralPath $cpuCsvPath -Value $CSV_HEADER -Encoding utf8
+$procsCsvPath = Join-Path $script:OutDirPath $FILE_PROCS_CSV
+Set-Content -LiteralPath $procsCsvPath -Value $PROCS_CSV_HEADER -Encoding utf8
+$script:ProcsCounterPaths = Get-ProcsCounterPaths -ArekaFilter "$instanceName*" -Names $companionNames `
+    -Gpu ([bool](Get-Counter -ListSet $COUNTER_GPU_SET -ErrorAction Ignore))
+$procsState = New-ProcsState -CsvPath $procsCsvPath -Precheck $(if ($precheck) { $precheck } else { [pscustomobject]@{ Pids = [ordered]@{} } }) -SurfaceNum $companionArgs.Surface
 
 $proc = $null
 $prevSmokeEnv = [Environment]::GetEnvironmentVariable($SMOKE_EXIT_ENV_NAME)
@@ -818,7 +859,9 @@ try {
         }
         Start-Sleep -Seconds $COUNTER_RETRY_WAIT_SEC
     }
-    Add-Content -LiteralPath $cpuCsvPath -Value ("{0},{1}" -f (Get-UtcStamp), $firstValue.ToString('F2', [Globalization.CultureInfo]::InvariantCulture)) -Encoding utf8
+    $stamp = Get-UtcStamp
+    Add-Content -LiteralPath $cpuCsvPath -Value ("{0},{1}" -f $stamp, $firstValue.ToString('F2', [Globalization.CultureInfo]::InvariantCulture)) -Encoding utf8
+    Add-ProcsRows -State $procsState -Samples $script:LastCounterSamples -ArekaPid $proc.Id -Stamp $stamp
     $sampleCount = 1
 
     # --- 一定間隔での採取と終了監視 ---
@@ -851,7 +894,9 @@ try {
                 Start-Sleep -Seconds $COUNTER_RETRY_WAIT_SEC
             }
             if ($null -ne $value) {
-                Add-Content -LiteralPath $cpuCsvPath -Value ("{0},{1}" -f (Get-UtcStamp), $value.ToString('F2', [Globalization.CultureInfo]::InvariantCulture)) -Encoding utf8
+                $stamp = Get-UtcStamp
+                Add-Content -LiteralPath $cpuCsvPath -Value ("{0},{1}" -f $stamp, $value.ToString('F2', [Globalization.CultureInfo]::InvariantCulture)) -Encoding utf8
+                Add-ProcsRows -State $procsState -Samples $script:LastCounterSamples -ArekaPid $proc.Id -Stamp $stamp
                 $sampleCount++
             }
             # 採取自体に約 1 秒かかるため、次回時刻は絶対時刻で積み上げてずれを溜めない。
@@ -914,8 +959,11 @@ $resultSection = [ordered]@{
     'cpu_csv'              = $cpuCsvPath
 }
 Add-Content -LiteralPath $metaPath -Value (Format-Section "`u{7D50}`u{679C}" $resultSection) -Encoding utf8
+Complete-Conditions -Conditions $conditions -State $procsState -Names $companionNames -ReadSstp ([bool]($CompanionGhost -or $null -ne $companionArgs.Surface))
+Add-Content -LiteralPath $metaPath -Value (Format-Section 'conditions' $conditions) -Encoding utf8
 
 Write-Info "[invoke-perf-run] done ($([math]::Round($elapsedSec)) s, $sampleCount CPU samples)."
 Write-Info "[invoke-perf-run] output: $($script:OutDirPath)"
 Write-Info "[invoke-perf-run]   $FILE_RUN_LOG / $FILE_CPU_CSV / $FILE_RUN_META"
+Write-Info "[invoke-perf-run]   $FILE_PROCS_CSV"
 exit $EXIT_OK

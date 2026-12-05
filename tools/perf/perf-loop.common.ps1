@@ -73,6 +73,7 @@ $EXIT_NOT_QUIET      = 2
 $EXIT_BAD_ARGS       = 3
 $EXIT_MEASURE_FAILED = 4
 $EXIT_UNAVAILABLE    = 5
+$EXIT_COMPANION      = 6
 
 #: 計測するビルドの種類（-Build の語彙）
 $BUILD_KINDS = @('dev', 'release')

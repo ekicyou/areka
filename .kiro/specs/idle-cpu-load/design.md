@@ -344,7 +344,8 @@ sequenceDiagram
 - 相手のプロセスは名前の列（`-Companions ssp`）で受け、`ID Process` で pid を引く。同じ名前のプロセスが 2 つ以上あれば確かめの失敗とする。
 - 走りの前の確かめ（どれか 1 つでも通らなければ areka を起こさず、理由の語を `run-meta.txt` と端末の 1 行に残して**終了コード 6**〔`$EXIT_COMPANION`・新しい値。「静かでない」の 2 とは分ける〕で終える）:
   - `companion_absent`: 相手のプロセスが居ない。
-  - `companion_ghost_mismatch`: 求めたゴースト（`-CompanionGhost` のフォルダ名。emo2 の走りは `emo2`・面 1002 の走りは `pasta-in-windows`）が SSP の起動中のゴーストに居ない。SSTP の `GetProperty` で `activeghostlist` の名前を読み、それぞれの `activeghostlist(<名前>).path` の末尾のフォルダ名を `-CompanionGhost` と比べ、同じものが 1 つも無ければ失敗とする（ほかのゴーストが並んでいてもよい）。SSP の名前（`えも？？` など）では比べない。
+  - `companion_ambiguous`: 同じ名前の相手のプロセスが 2 つ以上居る（どれを測るか決められない）。
+  - `companion_ghost_mismatch`: 求めたゴースト（`-CompanionGhost` のフォルダ名。emo2 の走りは `emo2`・面 1002 の走りは `pasta-in-windows`）が SSP の起動中のゴーストに居ない。SSTP の `GetProperty` で `activeghostlist.count` を読み、`activeghostlist.index(<i>).path`（i は 0 から count−1）の末尾のフォルダ名を `-CompanionGhost` と比べ、同じものが 1 つも無ければ失敗とする（ほかのゴーストが並んでいてもよい）。SSP の名前（`えも？？` など）では比べない。
   - `sample_version_mismatch`: areka が使う検体と SSP のゴーストの `ghost\master` の `pasta.dll` の sha256 が違う。
 - 採取の途中で相手のプロセスが消えたら、その行から相手の欄を空にし、走りの終わりに `companion_lost_at` を記録する（走りは止めない。採否の主指標は areka の数だけなので）。
 
@@ -357,7 +358,7 @@ sequenceDiagram
 - Idempotency & recovery: 出力先は空であること（今の `-OutDir` の決まりのまま）。
 
 **Implementation Notes**
-- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `activeghostlist`・`currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（汎用プロパティ名 `path`＝`activeghostlist(<ゴースト名>).path`。末尾「着手のときに引いた名前と値」）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
+- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `activeghostlist.count`・`currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（汎用プロパティ名 `path`＝`activeghostlist.index(<i>).path`。末尾「着手のときに引いた名前と値」）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
 - `\GPU Process Memory(pid_<pid>_*)\…` は実体ごとに分かれるので、pid の頭で当たる実体を足し合わせる。
 - 画面の更新周期は `Win32_VideoController.CurrentRefreshRate`（全部の出力）、拡大率は `HKCU:\Control Panel\Desktop\WindowMetrics\AppliedDPI` を 96 で割った値で採る。
 - 端末へ出す文は ASCII だけ。
@@ -648,7 +649,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 
 ### Error Strategy
 
-- **走りの前の確かめの失敗**: 走りを始めない。静かでないときは既存の終了コード 2（`not_quiet`）。相手のプロセスの確かめ（`companion_absent`・`companion_ghost_mismatch`・`sample_version_mismatch`）は終了コード 6 と理由の語を `run-meta.txt` と端末の 1 行に残す。ループは 6 を道具の不具合として扱わない（TOOLFIX に入らない）。ループは前提 A2 のとおり SSP を起こし直して 1 度だけ回し直し、それでも 6 なら `STOPPED reason=companion_missing` で止まる。
+- **走りの前の確かめの失敗**: 走りを始めない。静かでないときは既存の終了コード 2（`not_quiet`）。相手のプロセスの確かめ（`companion_absent`・`companion_ambiguous`・`companion_ghost_mismatch`・`sample_version_mismatch`）は終了コード 6 と理由の語を `run-meta.txt` と端末の 1 行に残す。端末の 1 行は印字できる ASCII だけにする（SSTP の地域語の例外文やゴーストのフォルダ名の ASCII でない字は `?` に替える）。`companion_ambiguous` は同じ名前の相手のプロセスが 2 つ以上居るとき。ループは 6 を道具の不具合として扱わない（TOOLFIX に入らない）。ループは前提 A2 のとおり SSP を起こし直して 1 度だけ回し直し、それでも 6 なら `STOPPED reason=companion_missing` で止まる。
 - **採取の途中の失敗**: 相手のプロセスが消えたら相手の欄を空にして続け、`companion_lost_at` を残す。areka の `Get-Counter` が読めなければ既存のとおり計測失敗（終了コード 4）。
 - **集計の失敗**: `idle-breakdown.py` が読めない走りは終了コード 4 と理由を残す。ループでは警告にとどめ、採否は `perf-compare.py` だけで決める。
 - **印**: 時刻の取得に失敗の道は無い。登録の失敗は `warn!`（既存の名簿の扱い）。印は表示・刻みの経路の結果を変えない。
@@ -706,6 +707,7 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 | 項目 | 値 | 出どころ |
 |---|---|---|
 | SSP のゴーストのフォルダを引くプロパティ | 汎用プロパティ名 `path`（「対象のパス。」）。起動中のゴーストは `activeghostlist(<ゴースト名>).path`、入っているゴーストは `ghostlist(<ゴースト名>).path`。値は末尾が `\` のフォルダ（例: `C:\wintools\ssp\ghost\emo2\`）で、`pasta.dll` はその下の `ghost\master\pasta.dll` | ukadoc https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html#path ・ https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html#activeghostlist 。SSP の MCP の `get_property` で `ghostlist(えも？？).path` が上の値を返すことを確かめた |
+| 道具が SSTP で起動中のゴーストを引く名前 | `activeghostlist.count` と `activeghostlist.index(<i>).path`（i は 0 から count−1）。この SSP は飾りの無い SSTP の `GetProperty[activeghostlist]` に 204（No Content）を返し、名前の並びが取れないため、`activeghostlist(<ゴースト名>).path` の形は道具では使わない | 実装の時に SSTP（127.0.0.1:9801）へ送って確かめた |
 | SSP の emo2 のゴーストの名前 | `えも？？`（フォルダ `emo2`）。`\![call,ghost,…]`・`\![change,ghost,…]` にはこの名前を、`-CompanionGhost`・`[companions] ghost` にはフォルダ名 `emo2` を渡す | SSP の `ghostlist`（31 体）と `ghost\emo2\ghost\master\descript.txt` の `name` |
 | SSP のぱすたのゴーストの名前 | `窓際のぱすたさん`（フォルダ `pasta-in-windows`）。`\![change,ghost,…]` にはこの名前を、`-CompanionGhost` にはフォルダ名 `pasta-in-windows` を渡す | SSP の `ghostlist(窓際のぱすたさん).path` ＝ `C:\wintools\ssp\ghost\pasta-in-windows\` |
 | `ComputeTaskPool` の既定のスレッド数 | 論理 CPU 数（この机では 22）。bevy_tasks 0.19.1（`multi_threaded` が有効）の `TaskPool::default` は `TaskPool::new` で、`TaskPoolBuilder` の `num_threads` が無ければ `available_parallelism()`＝`std::thread::available_parallelism()` を使う。bevy_ecs 0.19.1 の多スレッドの実行器と wintf の `tree_system.rs:132` はどちらも `ComputeTaskPool::get_or_init(TaskPool::default)`。`WintfTaskPool::new` も `TaskPool::new()` で同じ数 | `bevy_tasks-0.19.1/src/task_pool.rs`（`new_internal`・`impl Default`）・`src/lib.rs`（`available_parallelism`）・`bevy_ecs-0.19.1/src/schedule/executor/multi_threaded.rs:274` |
