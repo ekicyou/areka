@@ -127,6 +127,16 @@ impl CharCursors {
     }
 }
 
+/// 消えたキャラクターの窓の形の状態を消す。
+pub(crate) fn forget_dead_windows(world: &World) {
+    if let Some(cursors) = world.get_non_send::<CharCursors>() {
+        cursors
+            .windows
+            .borrow_mut()
+            .retain(|e, _| world.get::<CharWindowMarker>(*e).is_some());
+    }
+}
+
 /// 問い合わせへの答え（`CursorQuery` の関数）。キャラクターの窓でなければ、または結線や資源が
 /// 無ければ `None`（今の振る舞い）。透けた所は `Keep`。
 pub(crate) fn answer_char_cursor(
@@ -140,10 +150,7 @@ pub(crate) fn answer_char_cursor(
     let assets = in_seat_map::<ShellCursorAssets>(world, seat)?;
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。
-    cursors
-        .windows
-        .borrow_mut()
-        .retain(|e, _| world.get::<CharWindowMarker>(*e).is_some());
+    forget_dead_windows(world);
     let prev = cursors.windows.borrow().get(&window).cloned();
 
     let resolve = || {

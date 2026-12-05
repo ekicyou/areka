@@ -58,6 +58,11 @@ impl ShellBoxHover {
             *injected = ordinal;
         }
     }
+
+    /// `keep` が偽を返すスコープの滞在と強調の記録を落とす（窓を外したスコープの掃除）。
+    pub fn retain_scopes(&mut self, keep: impl Fn(usize) -> bool) {
+        self.0.retain(|scope, _| keep(*scope));
+    }
 }
 
 #[cfg(test)]

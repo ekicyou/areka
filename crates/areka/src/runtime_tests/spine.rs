@@ -407,8 +407,8 @@ impl SpineHarness {
         // ── move channel＋実 MoveCueSink（wire_runtime 手順4 と同型） ──
         // talk スレッドの MoveCueSink が送出端、UI スレッドの RuntimeWiring が受信端 move_rx（frame 相
         // drain＝run_move_drain_phase）を保持する。送出端は throwaway でなく実 MoveCueSink を
-        // 登録する。本番の sink（`runtime_boot.rs` の `runtime_sinks`）のうち、spine は先頭 4 本（surface・text・
-        // move・lifecycle）だけを同じ順で渡す（Z 順・readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
+        // 登録する。本番の sink（`runtime_boot.rs` の `runtime_sinks`）のうち、spine は surface・text・
+        // move・lifecycle の 4 本だけを同じ順で渡す（名指しの受け口と上限越えの包みは渡さない）（Z 順・readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
         // 届け先が無い）。
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
         let move_sink = MoveCueSink::new(move_tx);
@@ -422,7 +422,7 @@ impl SpineHarness {
 
         // ── scripted boot（実 sink 注入・TickerMode::Disabled＝Tick 注入で駆動） ──
         // sinks は broadcast 登録先で surface（seriko）／text（EmoTextSink）／move（MoveCueSink）／
-        // lifecycle（BalloonLifecycleSink）の 4 sink を第 1〜4 要素として渡す（本番の `runtime_sinks` のうち先頭 4 本だけを同じ順で・残りは渡さない）。
+        // lifecycle（BalloonLifecycleSink）の 4 sink を第 1〜4 要素として渡す（本番の `runtime_sinks` のうちこの 4 本だけを同じ順で・残りは渡さない）。
         // 起動の選択肢は本番の窓の在るゴーストと同じ組み立て（strict の判定・FromSylphya・Ansi）を使う。
         // App スコープ root は不要（None＝App 層不在縮退・ghost/shell スコープは emo2 mount 由来）。
         let options = areka_session::runtime_boot::runtime_boot_options(

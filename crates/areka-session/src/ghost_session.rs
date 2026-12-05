@@ -244,20 +244,8 @@ pub fn prepare_ghost_windows(
                 restored_scopes: &restored_scopes,
             },
         );
-        // キャラ窓へのポインタハンドラ結線は areka_input 側が担う。spawn 直後の同一クロージャ内で
-        // 同期実行するので、キャラ窓は既に在り async race はない。
-        areka_input::attach_char_pointer_handlers(world, seat);
-        // 右クリックメニューの解放ハンドラ（本体の `menu::attach_release_handlers`）も同じ場所で付ける。
-        // このクロージャが動くのは `app.run()` の中＝`menu::wire_menu` より後で、結線の無い起動では
-        // 解放を無視するだけ。
-        (BodySystems::of(world).after_char_pointer)(world, seat);
-        // バルーン窓へもポインタハンドラを装着する（標的は `BalloonWindowMarker` 窓のみ・キャラ窓配線は
-        // 不変）。タイミング契約はキャラ窓ハンドラ装着と同じ。
-        areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
-        // 投げ込みの受け手（本体の `file_drop::attach_file_drop_receivers`）と位置初期化の近道の受け手
-        // （本体の `menu::shortcut::attach_shortcut_receivers`）をゴースト窓（キャラ窓・バルーン窓）へ差す。
-        // 起こし直しもこの閉包を通るので、回数によらず新しい窓に差さる。
-        (BodySystems::of(world).after_balloon_pointer)(world, seat);
+        // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
+        attach_window_receivers(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             seat = %seat,
@@ -277,6 +265,19 @@ pub fn prepare_ghost_windows(
         ghost_root,
         spawn,
     })
+}
+
+/// 席の窓へ受け手（キャラ窓のポインタ・メニューの解放・バルーン窓のポインタ・投げ込み・位置初期化の
+/// 近道）を付ける。どれも席の今の窓へ付け直すだけなので、既に付いた窓へ重ねて呼んでも害が無い。
+///
+/// メニューの解放の受け手は本体の `menu::attach_release_handlers`、投げ込みと近道は本体の
+/// `file_drop::attach_file_drop_receivers`・`menu::shortcut::attach_shortcut_receivers`。
+/// 起動の閉包は `app.run()` の中＝`menu::wire_menu` より後で動き、結線の無い起動では解放を無視するだけ。
+pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
+    areka_input::attach_char_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_char_pointer)(world, seat);
+    areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_balloon_pointer)(world, seat);
 }
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。

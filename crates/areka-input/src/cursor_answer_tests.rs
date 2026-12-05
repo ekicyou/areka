@@ -190,6 +190,21 @@ fn vanished_windows_are_pruned_on_every_answer() {
 }
 
 #[test]
+fn forgetting_dead_windows_drops_only_the_vanished_window() {
+    let mut world = wired_world(Some(ShellCursorAssets::default()));
+    let gone = char_window(&mut world, 0);
+    let stay = char_window(&mut world, 1);
+    show(&world, gone, 60);
+    show(&world, stay, 60);
+    world.despawn(gone);
+    super::forget_dead_windows(&world);
+    let cursors = world.non_send::<CharCursors>();
+    let windows = cursors.windows.borrow();
+    assert!(!windows.contains_key(&gone));
+    assert!(windows.contains_key(&stay));
+}
+
+#[test]
 fn watcher_and_answer_resolve_the_same_region_at_the_same_point() {
     let mut world = wired_world(Some(ShellCursorAssets::default()));
     let w = char_window(&mut world, 0);

@@ -36,6 +36,11 @@ impl BalloonHover {
     pub fn clear_balloon_hover(&mut self, scope: usize) {
         self.0.remove(&scope);
     }
+
+    /// `keep` が偽を返すスコープの滞在の記録を落とす（窓を外したスコープの掃除）。
+    pub fn retain_scopes(&mut self, keep: impl Fn(usize) -> bool) {
+        self.0.retain(|scope| keep(*scope));
+    }
 }
 
 #[cfg(test)]

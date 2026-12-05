@@ -215,7 +215,7 @@
   - _Dispatch: standard, effort high — 起動の導きを差し替え、多数のクレートのテストの前提を改める_
   - _Requirements: 1.1, 1.2, 1.4, 1.6, 5.3, 5.5, 5.7, 9.2, 9.4_
 
-- [ ] 6.5 セッションで、名指しの受け口を先頭に登録し、seriko と文字の受け口を包み、窓の受け手を付ける手続きを窓の増減の hook からも呼ぶ
+- [x] 6.5 セッションで、名指しの受け口を先頭に登録し、seriko と文字の受け口を包み、窓の受け手を付ける手続きを窓の増減の hook からも呼ぶ
   - 受け口の並びの先頭に名指しの受け口を置き、seriko と文字の受け口を上限越えの包みで包む
   - 窓の受け手を付ける手続き（キャラクターの窓のポインタ・メニューの解放・バルーンのポインタ・投げ込み・近道）を 1 つの関数に出し、起動の閉包と窓の増減の hook の両方が呼ぶ
   - 窓の増減の hook は、外したスコープの入力の側の覚え（バルーンのホバー・マウスの間引き・キャラクターのカーソル）を入力のクレートの関数で掃除する（5.5 の片付けで実行系からは触れない分）。5.4 で入れた何もしない中身をこの本当の中身へ替える
@@ -290,3 +290,4 @@
 - 範囲外: `areka` の `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が機械の負荷が高いときに 1 回赤になった（単独では緑・答えるスレッドの時間に依る）。完了の棚卸で起票を判断する。
 - 6.3: 切り替えの依頼は席の窓のスコープの列を運ぶ（`accept_skin_with` が `seat_windows` から取る・窓が無い席は warn `skin_switch_no_context reason=seat_windows` で断る）。シェルの結果は `SwapFinish::Shell { declared, shell_source }`（`shell_source` は `Option<ShellWorldSource>`・本番は常に Some）で、`finish_shell` は今 `..` で読み捨てる（6.6 が使う）。テストの席に窓を据える口は `areka_session` の `ghost_seats_pair_test_support::spawn_seat_windows_for_test`。読み直し（`reload.rs`）は Accepted 以外を `end_skins("kanade_gone")` で閉じるので、窓の無い席では印が実情と合わない（warn が先に本当の理由を残す・6.6 で触るなら `no_context` を分ける）。
 - 6.4: 起動の集まりは `StartupDescriptValues.scopes`（`PreparedPlacement.scopes` から）→ `wire_runtime(.., scopes)`。起動でスコープ 2 以降のバルーンが作れないと error を残してそのスコープを外し、`run_attach_phase` が装着の計画の前に `RuntimeWiring::remove_scope(.., "boot_assets_missing")` で窓を片付ける（このとき `scope_windows_changed` の hook が起動の装着の前に走る・6.5 で中身を入れるときにこの順で困らないか確かめる）。scope 0 だけのゴーストは装着の info の `unused` が 1→0 になり debug 1 行が消える（窓・位置・入力・メニューは同じ・完了の検証で要件 1.6 の「記録」の読み方として触れる）。`reseed_tests` は新しいシェルが立てるスコープ 2 に `reseed_scope_not_running` が 1 件出る前提（6.6 で変わりうる）。
+- 6.5: 窓の受け手を付ける口は `ghost_session::attach_window_receivers`（起動の閉包と `hooks::scope_windows_changed` の両方が呼ぶ・何度呼んでも害が無い）。hook は席の窓が残るスコープだけを残す形で入力の覚えを消す（`areka_input::seat_route::forget_gone_windows`・`BalloonHover`/`ShellBoxHover` の `retain_scopes` も）。スコープ n≥2 の窓へのドロップの Reference は一本の通しのテストが無く、3 つの檻のつなぎで担保している（実機の確かめは 7.4 で）。本体の spine の足場は 4 本の受け口だけを渡し、名指しの受け口と ScopeGate を持たない（本番の並びは `zorder_wiring_tests` と `first_sink_sends_scope_naming` が固定）。

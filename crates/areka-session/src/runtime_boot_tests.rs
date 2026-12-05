@@ -1,6 +1,6 @@
 //! 実行系の側の起動（`boot_runtime`）の決定論テスト。
 //!
-//! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、最後から 2 本目が読み直しの
+//! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、先頭が名指しの受け口・最後から 2 本目が読み直しの
 //! 受け口・最後が常に手前の受け口（線へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
@@ -51,6 +51,7 @@ struct Rig {
     _zorder_rx: Receiver<areka_runtime::zorder_cue::ZOrderDirective>,
     /// 常に手前の線の受信端（窓の側が 1 度だけ作る・読み直しで組み直した受け口も同じ線へ送る）。
     window_state_rx: Receiver<areka_runtime::window_state_cue::WindowStateDirective>,
+    scope_rx: Receiver<areka_runtime::scope_cue::ScopeNamed>,
     _text: Box<dyn std::any::Any>,
     _runtime: Rc<RefCell<TextLayerRuntime>>,
 }
@@ -73,6 +74,7 @@ fn rig() -> Rig {
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
     let (zorder_tx, zorder_rx) = mpsc::channel();
     let (window_state_tx, window_state_rx) = mpsc::channel();
+    let (scope_tx, scope_rx) = mpsc::channel();
     Rig {
         sources: CueSinkSources {
             surface,
@@ -82,13 +84,14 @@ fn rig() -> Rig {
             lifecycle_tx,
             zorder_tx,
             window_state_tx,
-            scope_tx: mpsc::channel().0,
+            scope_tx,
         },
         _present_rx: present_rx,
         _move_rx: move_rx,
         _lifecycle_rx: lifecycle_rx,
         _zorder_rx: zorder_rx,
         window_state_rx,
+        scope_rx,
         _text: Box::new(text_pump),
         _runtime: runtime,
     }
@@ -108,20 +111,36 @@ fn installed(world: &World) -> usize {
     .count()
 }
 
+/// 受け口の列の先頭は名指しの受け口で、スコープ 2 以降の合図を名指しの線へ送る。
+#[test]
+fn first_sink_sends_scope_naming() {
+    let rig = rig();
+    let world = World::new();
+    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
+    sinks[0].emit(
+        areka_runtime::consumer_ledger::test_support::actor_carrier_cue("2", "reload", &["ghost"]),
+    );
+
+    assert_eq!(
+        rig.scope_rx.try_iter().collect::<Vec<_>>(),
+        vec![areka_runtime::scope_cue::ScopeNamed { scope: 2 }]
+    );
+}
+
 /// 束から組まれる受け口の列は、最後から 2 本目が読み直しの受け口・最後が常に手前の受け口（どちらも
 /// 受信端へ届く）である。
 #[test]
-fn sinks_are_thirteen_with_reload_then_window_state_last() {
+fn sinks_are_fourteen_with_reload_then_window_state_last() {
     let rig = rig();
     let world = World::new();
     let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
     assert_eq!(
         sinks.len(),
-        13,
-        "11 本の並びの後ろに読み直しの受け口、その後ろに常に手前の受け口"
+        14,
+        "名指しの受け口と 11 本の並びの後ろに読み直しの受け口、その後ろに常に手前の受け口"
     );
 
-    sinks[11].emit(carrier_cue("reload", &["ghost"]));
+    sinks[12].emit(carrier_cue("reload", &["ghost"]));
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         1,
