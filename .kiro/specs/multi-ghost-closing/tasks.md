@@ -225,3 +225,4 @@
 - 完了時にその場で解決: 1 席で止まりかけの席の切り替え先が迎え入れ中に落ちたとき、`ghost_switch_notice.rs` の切り替え先の失敗の腕で `is_closing` を先に見て `stop_closing_target` へ元の `ShioriFault` を渡す（最初の終了の出所が `Internal` でなく元の種類になる）。`seat_closing_switch_tests.rs` の `a_lone_closing_seat_whose_switch_target_fails_ends_the_app_with_that_fault` で確かめる
 - 完了時にその場で解決: 2 体のとき切り替え先が起きない／迎え入れで失敗した席だけを既定へ戻し、ほかの席を変えないことを直接確かめるテスト `seat_closing_switch_tests.rs` の `a_failed_switch_target_falls_back_only_its_seat_to_the_default` を足した（起きない・迎え入れの失敗の両方）
 - 完了時にその場で解決: `doc/COMPAT_ARCHITECTURE.md` §8 の終了コードの行の「その席だけを降ろして」を、その席を既定へ戻し、既定がほかの席で動いている・起きないときだけ降ろす、の形へ直した
+- 完了時にその場で解決: `seat_unseated` の `how=Forced` はコードどおり warn に据え置き、design.md の記録の表を「きれいでない止まり `Fault`・`Forced`・`Lost` は warn」に直した（`Forced` は期限での強制終了で、要件 7.5 のきれいに止まらなかった止まりとして名簿の `fall` で印に残る・kanade の `force_quit` も warn）

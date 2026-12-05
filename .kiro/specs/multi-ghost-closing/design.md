@@ -515,7 +515,7 @@ pub fn begin_app_ending(world: &mut World);
 |---|---|---|
 | 受け付けて送った | `close_request_accepted`（`all`・`scope`） | info |
 | 重なって捨てた | `close_request_duplicate`・`close_all_duplicate` | info |
-| 席を降ろした | `seat_unseated`（`how`・`folder`・`clean`） | info（`Fault`・`Lost` は warn） |
+| 席を降ろした | `seat_unseated`（`how`・`folder`・`clean`） | info（きれいでない止まり `Fault`・`Forced`・`Lost` は warn） |
 | 降ろしに失敗した | `seat_unseat_failed`（`error`） | error |
 | 背景で降ろし終えた | `seat_down_ms`（`ms`） | info |
 | 背景の降ろしが失敗した | `seat_down_failed`（`error`） | error |
