@@ -51,6 +51,8 @@ pub(super) struct ScopeAdds {
     naming_generation: Arc<AtomicU64>,
     /// 作成待ちのスコープ（番号で引く疎な表）。
     pending: BTreeMap<u32, PendingScope>,
+    /// 切り替えの確定から後始末までに、窓の無いスコープ 2 以降へ宛てた表示の指令（後始末で作成待ちへ移す）。
+    committed_held: BTreeMap<u32, VecDeque<PresentCommand>>,
     /// 作れなかったスコープ（次の名指しまで）。
     failed: BTreeSet<u32>,
     sources: Option<ScopeSources>,
@@ -73,6 +75,7 @@ impl Default for ScopeAdds {
             rx: mpsc::channel().1,
             naming_generation: Arc::default(),
             pending: BTreeMap::new(),
+            committed_held: BTreeMap::new(),
             failed: BTreeSet::new(),
             sources: None,
             builder: production_scope_builder(),
@@ -90,9 +93,9 @@ impl ScopeAdds {
         self.pending.keys().copied().collect()
     }
 
-    /// 表示の指令を振り分ける: 作成待ちのスコープ宛ては預かり、作れなかったスコープ宛てと、切り替えの
-    /// 確定から後始末までに窓の無いスコープ 2 以降へ宛てたものは読み捨て、それ以外は呼び手が今どおり
-    /// 表示の層へ当てるように返す（読み捨てた面は、後始末がそのスコープを足して seriko に出し直させる）。
+    /// 表示の指令を振り分ける: 作成待ちのスコープ宛てと、切り替えの確定から後始末までに窓の無いスコープ
+    /// 2 以降へ宛てたものは預かり、作れなかったスコープ宛ては読み捨て、それ以外は呼び手が今どおり表示の層へ
+    /// 当てるように返す（確定から後始末までの預かりは、後始末がそのスコープを足したときに作成待ちへ移す）。
     pub(super) fn route(
         &mut self,
         world: &World,
@@ -122,8 +125,9 @@ impl ScopeAdds {
                     seat = %seat,
                     scope,
                     ?target,
-                    "scope_add: 切り替えの確定から後始末までに、窓の無いスコープ宛ての表示の指令を読み捨てる"
+                    "scope_add: 切り替えの確定から後始末までに、窓の無いスコープ宛ての表示の指令を預かる"
                 );
+                hold(self.committed_held.entry(scope).or_default(), cmd);
                 return None;
             }
         }
@@ -194,7 +198,8 @@ impl RuntimeWiring {
         self.scope_scale.forget(scope);
         let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
         let adds = &mut self.scope_adds;
-        let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len());
+        let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len())
+            + adds.committed_held.remove(&scope).map_or(0, |h| h.len());
         adds.failed.remove(&scope);
         adds.box_markers.remove(&actor);
 
@@ -503,13 +508,15 @@ fn fail_scope(
     wiring.scope_adds.failed.insert(scope);
 }
 
-/// シェルとバルーンの切り替えの確定で、作成待ちを取り消す（受信端・預かり・位置の預かりを捨て、文字の層に
-/// 忘れさせる）。預かりは古い材料の指令で、名指しの窓は次の名指しで作る。走っている台本にも名指しし直させる。
+/// シェルとバルーンの切り替えの確定で、作成待ちを取り消す（作成待ちごとの組み立ての受信端・預かり・位置の
+/// 預かりを捨て、文字の層に忘れさせる。名指しの線は空にしない）。預かりは古い材料の指令で、名指しの窓は次の
+/// 名指しで作る。走っている台本にも名指しし直させる。
 pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     wiring
         .scope_adds
         .naming_generation
         .fetch_add(1, Ordering::Relaxed);
+    wiring.scope_adds.committed_held.clear();
     for (scope, pending) in std::mem::take(&mut wiring.scope_adds.pending) {
         let dropped_moves = forget_scope_cues(&mut wiring.move_held.borrow_mut(), scope);
         wiring
@@ -546,8 +553,8 @@ pub(super) fn remove_unkept(
 }
 
 /// 切り替えの後始末の終わり（材料を入れ替えた後）: 新しい集まりにあって窓の無いスコープを足し、確定の後の
-/// 名指しを取り出して足し、ここで作成待ちに入ったスコープの今の面を seriko に出し直させる（確定から後始末
-/// までに読み捨てた面と、外して作り直すスコープの面）。
+/// 名指しを取り出して足し、確定から後始末までに預かった指令をその作成待ちへ移し、ここで作成待ちに入った
+/// スコープの今の面を seriko に出し直させる（外して作り直すスコープの面も）。
 pub(super) fn settle_after_switch(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -577,6 +584,19 @@ pub(super) fn settle_after_switch(
         ensure_scope(wiring, seat, world, scope, ScopeOrigin::Declared);
     }
     drain_named(wiring, seat, world);
+    for (scope, held) in std::mem::take(&mut wiring.scope_adds.committed_held) {
+        match wiring.scope_adds.pending.get_mut(&scope) {
+            Some(pending) => held
+                .into_iter()
+                .for_each(|cmd| hold(&mut pending.held, cmd)),
+            None => debug!(
+                seat = %seat,
+                scope,
+                dropped = held.len(),
+                "scope_add: 後始末で足さなかったスコープ宛ての、確定から後始末までの表示の指令を読み捨てる"
+            ),
+        }
+    }
     let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
     for &scope in wiring.scope_adds.pending.keys() {
         if before.contains(&scope) {

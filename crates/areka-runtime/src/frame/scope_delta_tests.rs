@@ -289,7 +289,7 @@ fn a_window_named_after_the_request_is_removed_and_a_naming_after_commit_remakes
 }
 
 #[test]
-fn a_new_scope_surface_between_commit_and_finish_is_dropped_quietly_and_reshown_after_the_finish() {
+fn a_new_scope_surface_between_commit_and_finish_is_held_quietly_and_reshown_after_the_finish() {
     let mut rig = Rig::new();
     let seriko = seat_seriko(&mut rig.world);
     put_in_seat_map(
@@ -317,6 +317,7 @@ fn a_new_scope_surface_between_commit_and_finish_is_dropped_quietly_and_reshown_
 
     let logs = capture_logs(|| {
         rig.route(show(shell_target(2), 10));
+        rig.route(show(crate::target_map::balloon_target(2), 0));
         rig.phase();
     });
 
@@ -331,11 +332,16 @@ fn a_new_scope_surface_between_commit_and_finish_is_dropped_quietly_and_reshown_
     rig.switch_balloon(&[0, 1]);
 
     assert_eq!(rig.requested(), vec![2], "後始末で名指しを取り出して足す");
+    assert_eq!(
+        rig.wiring.scope_adds.pending[&2].held.len(),
+        2,
+        "確定から後始末までのシェルとバルーンの指令は作成待ちへ移る"
+    );
     rig.route(show(shell_target(2), 10));
     assert_eq!(
         rig.wiring.scope_adds.pending[&2].held.len(),
-        1,
-        "出し直した面は窓ができるまで預かる"
+        2,
+        "出し直した面は同じ表示対象の面へ畳んで、窓ができるまで預かる"
     );
     let shown = seriko.finish();
     let twos = shown
