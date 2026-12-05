@@ -147,7 +147,7 @@
   - _Requirements: 1.2, 1.3, 1.5, 1.6, 1.7, 1.8, 4.1, 4.3, 4.4_
 
 - [ ] 6. 直す前の数と内訳と件 2
-- [ ] 6.1 emo2 の直す前の走りを取り、内訳を出す
+- [x] 6.1 emo2 の直す前の走りを取り、内訳を出す
   - release・`short`・SSP の emo2 と同時で、印を出さない 2 本と印を出す 2 本を回す（ループの init と BASELINE・RANK を使ってよい）
   - 印を出さない 2 本で ⑷a・⑴〜⑶（`judge-perf.py --mode verdict`）、印を出す 2 本で `breakdown.txt`（`--marks-off` で印の費用）を出す
   - テクスチャが WorkingSet に数えられるかを `working_set_bytes` と GPU のカウンタで決める。「そのほか」が 25% 以上なら段③で割るか、割れない理由を数と並べる

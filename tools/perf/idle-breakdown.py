@@ -83,6 +83,8 @@ MULTI_THREADED_SCHEDULES = 7
 COMPOSE_PIXEL_BYTES = {"U8": 4, "F16": 8}
 #: 入れ物のほかに描画面ごとに持つもの: WUC の描画面 4 B と当たりの ID の描き先 4 B。
 SURFACE_EXTRA_PIXEL_BYTES = 4 + 4
+#: 内蔵 GPU の共有のメモリにある D3D の資源は working_set_bytes に数えられない（実機で測った）ので、そのほかから引かない。
+TEXTURES_IN_WORKING_SET = False
 IMAGE_CACHE_ENTRIES = 3
 GROWING_SLOPE_MB_PER_MIN = 0.1
 MIB = 1024 * 1024
@@ -417,18 +419,19 @@ def workingset_lines(log: RunLog, meta: dict[str, str], procs: list[dict[str, st
     px = COMPOSE_PIXEL_BYTES.get(mode, COMPOSE_PIXEL_BYTES["U8"])
     textures = sum(last_area.values()) * (px + SURFACE_EXTRA_PIXEL_BYTES) / MIB
     image_cache = IMAGE_CACHE_ENTRIES * max(last_area.values(), default=0) * 4 / MIB
+    in_ws = (textures if TEXTURES_IN_WORKING_SET else 0.0) + image_cache
     ws = mean("working_set_bytes")
     measured = mean("gpu_dedicated_bytes") + mean("gpu_shared_bytes")
     out += [
         f"ws area=textures est_mb={textures:.2f} measured_mb={measured:.2f} compose_mode={mode}",
         f"ws area=image_cache est_mb={image_cache:.2f}",
-        f"ws area=other mb={ws - textures - image_cache:.2f}",
+        f"ws area=other mb={ws - in_ws:.2f}",
         f"ws total_mb={ws:.2f} private_mb={mean('private_bytes'):.2f} rows={len(areka)}",
     ]
     for name, other_ws in companion_ws.items():
         diff = ws - other_ws
         out.append(f"ws companion={name} diff_mb={diff:.2f} textures_mb={textures:.2f} "
-                   f"image_cache_mb={image_cache:.2f} other_mb={diff - textures - image_cache:.2f}")
+                   f"image_cache_mb={image_cache:.2f} other_mb={diff - in_ws:.2f}")
     series = [CpuSample(at=r["_at"], percent=(_num(r, "working_set_bytes") or 0.0) / MIB)  # type: ignore[arg-type]
               for r in areka]
     slope = judge_perf.regression_slope_per_min(series)
