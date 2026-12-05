@@ -186,7 +186,7 @@
   - _Dispatch: standard — 既存の消し方の口に新しい消し方を組む_
   - _Requirements: 9.1, 9.2, 9.3, 12.2_
 
-- [ ] 7. 互換の文書と網羅台帳を直す
+- [x] 7. 互換の文書と網羅台帳を直す
   - `doc/COMPAT_ARCHITECTURE.md` §8 の OS のシャットダウンの行と終了コードの行を新しい振る舞いに直し、areka が決めた点（ほぼ同時の「終了」・ほかのゴーストへ渡す Reference1・2・OS の終了の順と上限・複数が落ちたときの Reference7・2 つの鍵の値の形と古い値の読み）と、SSP/2.9.42 が `OnCloseAll` を送らないことと areka が送ることを行として足す（§8 の行だけ）
   - 網羅台帳の `OnCloseAll` の行を実装済みにし、台帳の検査が通る
   - _Dispatch: mechanical — 要件と設計が書く中身を与えている_
@@ -219,3 +219,4 @@
 - 席を忘れる前のゴースト名は `ghost_seats::UnseatingGhost`（`unseat` が `forget_seat` の間だけ据える・`pub(crate)`）。6.2／6.3 は areka crate の側から読むので公開の範囲か渡し方を決める
 - 1 席で止まりかけの席の切り替え先が迎え入れ中に落ちると `quit_app(KanadeStopped(Fault(Internal)))` で終わる。告知の失敗の種類は `Internal`（元の種類は直前の `ghost_switch_target_fault` の記録にだけ残る）。直すなら `ghost_switch_notice.rs` の切り替え先の失敗の腕で `is_closing` を先に見て元の `ShioriFault` を渡す
 - 席を忘れる前のゴースト名は areka crate からは `areka_session::ghost_seats::unseating_ghost_name(&World)` で読む。消し方の「席が 0 になる腕」は本番から通らない備え（最後の席はアプリの終わりで `discard_for_exit` が捨てる）
+- §8 の終了コードの行（303）「ほかの席にゴーストが動いているときの 1 体の Fault は、その席だけを降ろして」はやや粗い（実際はその席を既定へ戻し、既定がほかの席に居る・起きないときだけ降ろす）。完了の棚卸で文言を直すかを決める
