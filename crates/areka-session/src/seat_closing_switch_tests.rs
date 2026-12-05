@@ -262,3 +262,62 @@ fn a_closing_seat_whose_switch_target_fails_is_taken_down_without_the_default() 
         "(止まりかけ, 終えない, 残った席, 残った席が動く, 既定を起こした回数, 降ろした席, 落ちた C は印に残る): {events:?}"
     );
 }
+
+fn welcoming_target(rig: &SwitchRig, seat: GhostSeatId) -> bool {
+    matches!(
+        switch_in_flight(&rig.world, seat).map(|f| f.stage),
+        Some(SwitchStage::Welcoming {
+            attempt: WelcomeAttempt::Target
+        })
+    )
+}
+
+/// 1 体だけの止まりかけの席の切り替え先が迎え入れで失敗したら、その失敗の種類のままアプリを終える。
+#[test]
+fn a_lone_closing_seat_whose_switch_target_fails_ends_the_app_with_that_fault() {
+    let default = DEFAULT_GHOST_FOLDER;
+    let mut rig = rig(vec![
+        ("A", leaving("A")),
+        ("C", FakeShiori::ConnectFail),
+        (default, ghost(default)),
+    ]);
+    rig.add_ghost_copy("C");
+    rig.boot("A");
+    assert!(pump(&mut rig, |rig| booted(rig, "A")), "A が起きない");
+    let a = first_seat(&rig.world).expect("A の席");
+
+    let (closing, events) = capture(|| {
+        switch(&mut rig, a, "C");
+        assert!(
+            pump(&mut rig, |rig| welcoming_target(rig, a)),
+            "切り替え先を迎え入れない"
+        );
+        request_close(&mut rig.world, a, 0);
+        let closing = is_closing(&rig.world, a);
+        assert!(
+            pump(&mut rig, SwitchRig::exit_requested),
+            "アプリが終わらない"
+        );
+        closing
+    });
+
+    let first_exit = rig.world.get_resource::<FirstExit>().map(|f| match &f.0 {
+        ExitOrigin::KanadeStopped(KanadeStopCause::Fault(fault)) => Some(fault.kind),
+        _ => None,
+    });
+    let observed = (
+        closing,
+        first_exit,
+        rig.calls(default).len(),
+        count(&events, "ghost_switch_default_skipped_closing"),
+    );
+    let shutdown_ok = rig.shutdown();
+    assert_eq!(
+        (observed, shutdown_ok),
+        (
+            (true, Some(Some(ShioriFaultKind::ConnectFailed)), 0, 1),
+            true
+        ),
+        "((止まりかけ, 最初の出所の失敗の種類, 既定を起こした回数, 既定へ戻さなかった記録), 降ろせた): {events:?}"
+    );
+}

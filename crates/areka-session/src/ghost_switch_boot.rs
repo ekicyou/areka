@@ -121,22 +121,11 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
 /// [`boot_into`]（由来＝前回落ちた・経路＝既定）。成功なら段を「迎え入れ（既定）」に。
 pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
     if crate::seat_closing::is_closing(world, seat) {
-        tracing::warn!(
-            event = "ghost_switch_default_skipped_closing",
-            seat = %seat,
-            ghost = %fallen_name,
-            "止まりかけの席の切替先が失敗した——既定へ戻さずに席を降ろす"
-        );
-        end_switch(world, seat, SwitchEnd::Closing);
         let fault = ShioriFault {
             kind: ShioriFaultKind::Internal,
             reason: format!("止まりかけの席の切替先 {fallen_name} が失敗した"),
         };
-        let stopped = KanadeStopped {
-            cause: KanadeStopCause::Fault(fault),
-            handoff: None,
-        };
-        crate::seat_closing::on_seat_stopped(world, seat, stopped);
+        stop_closing_target(world, seat, fallen_name, fault);
         return;
     }
     if crate::seat_closing::default_elsewhere(world, seat) {
@@ -195,6 +184,28 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
             ),
         );
     }
+}
+
+/// 止まりかけの席の切替先の失敗: 既定へ戻さず、予約を下ろして `fault` の止まりとして判定へ渡す。
+pub(super) fn stop_closing_target(
+    world: &mut World,
+    seat: GhostSeatId,
+    fallen_name: &str,
+    fault: ShioriFault,
+) {
+    tracing::warn!(
+        event = "ghost_switch_default_skipped_closing",
+        seat = %seat,
+        ghost = %fallen_name,
+        kind = ?fault.kind,
+        "止まりかけの席の切替先が失敗した——既定へ戻さずに席を降ろす"
+    );
+    end_switch(world, seat, SwitchEnd::Closing);
+    let stopped = KanadeStopped {
+        cause: KanadeStopCause::Fault(fault),
+        handoff: None,
+    };
+    crate::seat_closing::on_seat_stopped(world, seat, stopped);
 }
 
 /// SHIORI が失敗して止まった席を既定ゴーストへ戻す（`OnBoot` の Reference6＝halt・Reference7＝`fallen_name`）。

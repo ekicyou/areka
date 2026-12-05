@@ -184,7 +184,7 @@ pub(crate) use boot::fall_back_seat;
 pub use boot::switch_to;
 #[cfg(test)]
 use boot::take_down;
-use boot::{boot_into, fatal, set_stage, switch_to_default};
+use boot::{boot_into, fatal, set_stage, stop_closing_target, switch_to_default};
 pub(crate) use entry::ChangeRx;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use entry::drain_change_requests;

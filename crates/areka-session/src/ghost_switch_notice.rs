@@ -7,7 +7,8 @@ use super::*;
 /// 送り出し＋中身あり → [`switch_to`]（握手の途中の失敗でも中身があれば続ける）。ただし席が
 /// 止まりかけ（「終了」を受け付けた後）なら切り替えず `info!(switch_dropped_for_close)`・予約を下ろして止まりとして扱う。
 /// 送り出し＋中身なし → `warn!(ghost_switch_not_accepted)`・予約を下ろして止まりとして扱う。
-/// 迎え入れ（切替先）＋失敗 → `error!(ghost_switch_target_fault)` の上で [`switch_to_default`]。
+/// 迎え入れ（切替先）＋失敗 → `error!(ghost_switch_target_fault)` の上で [`switch_to_default`]（席が止まりかけなら
+/// 既定へ戻さず、元の失敗のまま止まりとして扱う）。
 /// 迎え入れ（既定）か、既定ゴーストへの切替の迎え入れ＋失敗 → 予約を下ろし（戻す試みは 1 回だけ）、
 /// ほかに席が在ればその席を既定へ戻せなかった席として降ろし、無ければ失敗の経路（告知・終了コード 1）で終了。
 /// 記録は既定ゴーストの失敗を表す `error!(ghost_switch_default_fault)`（切替先の失敗 `ghost_switch_target_fault` とは別の語）。
@@ -60,7 +61,11 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
                     reason = %fault.reason,
                     "切替先の SHIORI が失敗した——既定ゴーストへ戻す"
                 );
-                switch_to_default(world, seat, &target_name);
+                if closing {
+                    stop_closing_target(world, seat, &target_name, fault);
+                } else {
+                    switch_to_default(world, seat, &target_name);
+                }
             }
             (_, KanadeStopCause::Fault(fault)) => {
                 tracing::error!(
