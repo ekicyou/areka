@@ -128,7 +128,7 @@
   - _Dispatch: standard — ループの相の扱いを設計どおりに足す_
   - _Requirements: 1.8, 6.2, 6.4, 9.6_
 
-- [ ] 5. 道具と印を確かめる
+- [x] 5. 道具と印を確かめる
 - [x] 5.1 自己較正とテストで既存の判定と行が変わらないことを確かめる
   - `judge-perf.py --selftest`・`perf-loop.ps1 selftest`・`perf_compare_selftest.py`・`perf_ledger_selftest.py`・`invoke-perf-run.ps1 -SelfTest`・`idle-breakdown.py --selftest` を回す
   - 触ったクレート（wintf・areka-seriko）と、既存の行の形を固定するクレートのテストを回す
@@ -138,7 +138,7 @@
   - _Dispatch: standard — 結果次第で perf-rank の役割の扱いを直す_
   - _Requirements: 4.2, 4.5_
 
-- [ ] 5.2 実機で採取と確かめと印の行を確かめる
+- [x] 5.2 実機で採取と確かめと印の行を確かめる
   - 静かな机で SSP の emo2 を動かしたまま、`invoke-perf-run.ps1 -Companions ssp -DryRun` と短い 1 本（印を出す）を回す
   - SSP を止めた状態で走りが始まらず `companion_absent` と終了コード 6 が残ることを確かめる（終わったら SSP を起こして emo2 に戻す）
   - 完了の形: `procs.csv` と `[conditions]` の欄が出て `cpu.csv` が前と同じ形、`run.log` に `[cost]` の 3 つの語の行と `compute_pool`・`decode_pool` の `perf(thread)` の行が出て、`idle-breakdown.py run` と `gaps` がその走りで code=0 で終わる
@@ -212,3 +212,4 @@
 - 3.3 への申し送り: 印を出さない走りに `idle-breakdown.py run` をかけると、tick の `[cost]` が無いのに apply・compose・present を和に足すため `other` が detail の和より小さく出る。tick の行が無いときの扱いを detail と揃えるか考える。
 - 範囲外（完了の棚卸へ）: invoke-perf-run.ps1 の既存の `Stop-Run` の文（trap の `Format-UnexpectedError`・出力先や `-BinDir` のパス・静かさの確かめの起動の失敗）は、日本語の環境や非 ASCII のパスで端末に非 ASCII を出しうる。`Stop-Run` の中で 1 度 `ConvertTo-PrintableAscii` を通せばまとめて覆える。
 - 3.7 への申し送り: `breakdown.txt` の apply・compose・present の行は、tick の `[cost]` が無い走りで `inner=ui` を持つ（和に足さない）。README に書く。
+- 6.1 への申し送り: t52-marks の `[conditions]` の `companion_ssp_ghost`・面は直す前の道具で書いたもの（えも2DEBUG）なので verification.md へ写さない。SSP のゴーストと面は直した後の走りの値を使う。

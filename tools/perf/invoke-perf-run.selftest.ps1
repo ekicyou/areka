@@ -297,6 +297,47 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($null -eq (Select-CompanionGhostPath -ActivePaths @() -Ghost 'emo2')) 'no ghosts matched'
     } }
 
+    # 相手のゴーストの名前と面は、前に居るゴーストでなく確かめで選んだゴーストの位置から読む
+    [pscustomobject]@{ Name = 'companion-ghost-by-index'; Body = {
+        $debug = "`u{3048}`u{3082}2DEBUG"
+        $emo = "`u{3048}`u{3082}`u{FF1F}`u{FF1F}"
+        $emoPath = 'C:\wintools\ssp\ghost\emo2\'
+        $script:FakeSstp = @{}
+        function Invoke-SstpGetProperty { param([string]$Property) if ($script:FakeSstp.ContainsKey($Property)) { $script:FakeSstp[$Property] } else { $null } }
+        $fill = {
+            param([string]$Current)
+            $script:FakeSstp = @{
+                'activeghostlist.count' = '2'
+                'activeghostlist.index(0).path' = 'C:\home\x\debug\emo2-debug\'; 'activeghostlist.index(0).name' = $debug; 'activeghostlist.index(0).scope(0).surface.num' = '5'
+                'activeghostlist.index(1).path' = $emoPath; 'activeghostlist.index(1).name' = $emo; 'activeghostlist.index(1).scope(0).surface.num' = '1000'
+            }
+            $script:FakeSstp['currentghost.name'] = $script:FakeSstp["activeghostlist.index($Current).name"]
+            $script:FakeSstp['currentghost.scope(0).surface.num'] = $script:FakeSstp["activeghostlist.index($Current).scope(0).surface.num"]
+        }
+        $root = Join-Path $script:SelfTestRoot 'byindex'
+        foreach ($current in 0, 1) {
+            & $fill $current
+            $pre = Invoke-CompanionPrecheck -Names @() -Ghost 'emo2' -ArekaGhostRoot $root
+            Assert-SelfTest ($pre.GhostPath -eq $emoPath -and $pre.GhostIndex -eq 1) "current $($current): matched '$($pre.GhostPath)' at $($pre.GhostIndex)"
+            $pre.Reason = 'ok'
+            $pre.Pids['ssp'] = 500
+            $c = New-Conditions -Names @('ssp') -Ghost 'emo2' -Surface 1002 -Precheck $pre -GhostRoot $root -RepoRoot $root -RustLog ''
+            Assert-SelfTest ($c['companion_ssp_ghost'] -eq $emo -and $c['companion_ssp_surface_start'] -eq '1000') "current $($current): ghost '$(ConvertTo-SelfTestAscii $c['companion_ssp_ghost'])' surface '$($c['companion_ssp_surface_start'])'"
+            $csv = Join-Path $script:SelfTestRoot "byindex-$current.csv"
+            $state = New-ProcsState -CsvPath $csv -Precheck $pre -SurfaceNum 1002
+            Add-ProcsRows -State $state -Samples @([pscustomobject]@{ Path = '\\HOST\process(ssp)\ID Process'; CookedValue = 500 }) -ArekaPid 100 -Stamp 'T'
+            Complete-Conditions -Conditions $c -State $state -Names @('ssp') -ReadSstp $true
+            Assert-SelfTest ((Get-Content -LiteralPath $csv) -eq 'T,ssp,500,,,,0,0,1000' -and $c['companion_ssp_surface_end'] -eq '1000') "current $($current): row '$(Get-Content -LiteralPath $csv)' end '$($c['companion_ssp_surface_end'])'"
+        }
+        # 走りの途中で並びが変わったら、別のゴーストの値を書かない
+        $script:FakeSstp['activeghostlist.index(1).path'] = 'C:\wintools\ssp\ghost\other\'
+        $v = Get-SstpValueOrNote $pre 'scope(0).surface.num'
+        Assert-SelfTest ($v -like '(unavailable: ghost list changed*') "list changed: got '$v'"
+        # -CompanionGhost が無ければ前に居るゴースト
+        $v = Get-SstpValueOrNote ([pscustomobject]@{ GhostPath = ''; GhostIndex = -1 }) 'scope(0).surface.num'
+        Assert-SelfTest ($v -eq '1000') "no ghost named: got '$v'"
+    } }
+
     [pscustomobject]@{ Name = 'procs-lines'; Body = {
         $f = { param($inst, $c, $v) [pscustomobject]@{ Path = "\\HOST\$inst\$c"; CookedValue = $v } }
         $samples = @(

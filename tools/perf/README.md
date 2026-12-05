@@ -1340,6 +1340,11 @@ timestamp,process,pid,cpu_percent_1core,working_set_bytes,private_bytes,gpu_dedi
 
 `process` は `areka`・`helper`・相手の名前（`ssp`）。`surface` は `-CompanionSurface` を渡したときだけ、
 相手（SSP）の面の番号を毎回の採取の後に読んで入れます。採取の途中で相手が消えるとその行から欄が空になります。
+面は `-CompanionGhost` で選んだゴーストの `activeghostlist.index(<i>).scope(0).surface.num` です（i は走りの前の確かめで
+そのフォルダが見つかった位置）。前に居るゴースト（`currentghost`）ではないので、ほかのゴーストが並んでいても
+相手のゴーストの面です。読むたびに `activeghostlist.index(<i>).path` が同じフォルダかを確かめ、並びが変わって
+違っていれば（読めないときも）欄を空にします。`-CompanionGhost` を渡さない走りだけ
+`currentghost.scope(0).surface.num` を読みます。
 
 ### `run-meta.txt` の `[conditions]`
 
@@ -1352,6 +1357,12 @@ timestamp,process,pid,cpu_percent_1core,working_set_bytes,private_bytes,gpu_dedi
 `companion_ssp_surface_start`・`companion_ssp_surface_end`・`companion_lost_at`・
 `sample_name`・`sample_sha256`・`sample_commit`・`sample_pasta_dll_sha256`・`compose_mode`・
 `rust_log_profile`（印を出す走りは `marks-on`、出さない走りは `marks-off`）・`precheck`。
+
+`companion_ssp_ghost` は相手のゴーストの名前（`activeghostlist.index(<i>).name`・emo2 なら `えも？？`）、
+`companion_ssp_ghost_path` はそのフォルダ（`activeghostlist.index(<i>).path`）、
+`companion_ssp_surface_start`／`_end` は走りの最初と最後の `activeghostlist.index(<i>).scope(0).surface.num` です
+（i と読み方は `procs.csv` の `surface` と同じ。`-CompanionGhost` を渡さない走りは `currentghost.name` と
+`currentghost.scope(0).surface.num`）。読めないときと並びが変わったときは `(unavailable: <理由>)` が入ります。
 
 ### 終了コード 6 — 相手のプロセスの確かめの失敗
 

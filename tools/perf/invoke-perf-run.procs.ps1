@@ -11,6 +11,8 @@ procs.csv は cpu.csv と同じ Get-Counter の呼び出しの結果から書く
 SSP のゴーストと面は SSTP の EXECUTE（GetProperty）を 127.0.0.1:9801 へ送って読む。
   - 起動中のゴーストは activeghostlist.count と activeghostlist.index(<i>).path で引く
     （この SSP は素の activeghostlist に 204 を返す。index で引けばゴーストの名前を送らずに済む）。
+  - 相手のゴーストの名前と面は、確かめで選んだゴーストの位置 i の activeghostlist.index(<i>).name と
+    .scope(0).surface.num で読む。currentghost は前に居るゴーストで、ほかのゴーストが並ぶと相手と違う。
   - 答えは Charset の見出しが無ければ送った Charset（UTF-8）で読む。
 ================================================================================
 #>
@@ -109,25 +111,35 @@ function Invoke-SstpGetProperty {
     }
 }
 
+# 確かめで選んだゴースト（-CompanionGhost が無ければ前に居るゴースト）の汎用プロパティ。読めなければ投げる
+function Invoke-CompanionGhostProperty {
+    param($Precheck, [string]$Property)
+    if (-not $Precheck.GhostPath) { return Invoke-SstpGetProperty -Property "currentghost.$Property" }
+    $i = $Precheck.GhostIndex
+    if ((Invoke-SstpGetProperty -Property "activeghostlist.index($i).path") -ne $Precheck.GhostPath) {
+        throw "ghost list changed: index $i is no longer $(Get-PathLeafName $Precheck.GhostPath)"
+    }
+    return Invoke-SstpGetProperty -Property "activeghostlist.index($i).$Property"
+}
+
 # 読めなければ '(unavailable: <理由>)'（記録用・走りは止めない）
 function Get-SstpValueOrNote {
-    param([string]$Property)
+    param($Precheck, [string]$Property)
     try {
-        $v = Invoke-SstpGetProperty -Property $Property
+        $v = Invoke-CompanionGhostProperty -Precheck $Precheck -Property $Property
         if ($null -eq $v) { return '(unavailable: 204 No Content)' }
         return $v
     } catch { return "(unavailable: $($_.Exception.Message -replace '\s*\r?\n\s*', ' '))" }
 }
 
-# SSP の起動中のゴーストのフォルダ（path）の並び。読めなければ投げる
+# SSP の起動中のゴーストのフォルダ（path）の並び（位置は activeghostlist.index の i）。読めなければ投げる
 function Get-SspActiveGhostPaths {
     $count = 0
     $raw = Invoke-SstpGetProperty -Property 'activeghostlist.count'
     if (-not [int]::TryParse([string]$raw, [ref]$count)) { throw "activeghostlist.count is not a number: '$raw'" }
     $paths = @()
     for ($i = 0; $i -lt $count; $i++) {
-        $p = Invoke-SstpGetProperty -Property "activeghostlist.index($i).path"
-        if ($p) { $paths += $p }
+        $paths += [string](Invoke-SstpGetProperty -Property "activeghostlist.index($i).path")
     }
     return $paths
 }
@@ -151,7 +163,7 @@ function Get-FileSha256OrNull {
 function Invoke-CompanionPrecheck {
     param([string[]]$Names, [string]$Ghost, [string]$ArekaGhostRoot)
     $r = [pscustomobject]@{ Reason = 'ok'; Message = ''; Pids = [ordered]@{}; Paths = [ordered]@{}; Versions = [ordered]@{}
-                            GhostPath = ''; ArekaDll = $null; SspDll = $null }
+                            GhostPath = ''; GhostIndex = -1; ArekaDll = $null; SspDll = $null }
     foreach ($n in $Names) {
         $procs = @(Get-Process -Name $n -ErrorAction Ignore)
         if ($procs.Count -eq 0) { $r.Reason = 'companion_absent'; $r.Message = "no process named $n is running."; return $r }
@@ -169,6 +181,7 @@ function Invoke-CompanionPrecheck {
         $r.Message = "no running ghost has the folder name $Ghost (running: $((@($active) | ForEach-Object { Get-PathLeafName $_ }) -join ','))."
         return $r
     }
+    $r.GhostIndex = [array]::IndexOf($active, $r.GhostPath)
     $rel = Join-Path 'ghost' (Join-Path 'master' 'pasta.dll')
     $r.ArekaDll = Get-FileSha256OrNull (Join-Path $ArekaGhostRoot $rel)
     $r.SspDll = Get-FileSha256OrNull (Join-Path $r.GhostPath $rel)
@@ -259,7 +272,7 @@ function Format-ProcsLines {
 # 採取の状態（走りの前の確かめの後に作る）
 function New-ProcsState {
     param([string]$CsvPath, $Precheck, $SurfaceNum)
-    return [pscustomobject]@{ CsvPath = $CsvPath; Pids = $Precheck.Pids; ReadSurface = ($null -ne $SurfaceNum)
+    return [pscustomobject]@{ CsvPath = $CsvPath; Pids = $Precheck.Pids; Precheck = $Precheck; ReadSurface = ($null -ne $SurfaceNum)
                               MachineCpu = [System.Collections.Generic.List[double]]::new(); LostAt = '' }
 }
 
@@ -276,7 +289,7 @@ function Add-ProcsRows {
     }
     $surface = ''
     if ($State.ReadSurface) {
-        try { $surface = [string](Invoke-SstpGetProperty -Property 'currentghost.scope(0).surface.num') } catch { $surface = '' }
+        try { $surface = [string](Invoke-CompanionGhostProperty -Precheck $State.Precheck -Property 'scope(0).surface.num') } catch { $surface = '' }
     }
     Add-Content -LiteralPath $State.CsvPath -Value (Format-ProcsLines -Parsed $parsed -Stamp $Stamp -ArekaPid $ArekaPid -CompanionPids $State.Pids -Surface $surface) -Encoding utf8
 }
@@ -332,9 +345,9 @@ function New-Conditions {
     $sstp = $Names.Count -and ($Ghost -or $null -ne $Surface) -and $Precheck -and $Precheck.Reason -eq 'ok'
     if ($Names.Count) {
         $n = $Names[0]
-        $c["companion_${n}_ghost"] = if ($sstp) { Get-SstpValueOrNote 'currentghost.name' } else { '-' }
+        $c["companion_${n}_ghost"] = if ($sstp) { Get-SstpValueOrNote $Precheck 'name' } else { '-' }
         $c["companion_${n}_ghost_path"] = if ($Precheck -and $Precheck.GhostPath) { $Precheck.GhostPath } else { '-' }
-        $c["companion_${n}_surface_start"] = if ($sstp) { Get-SstpValueOrNote 'currentghost.scope(0).surface.num' } else { '-' }
+        $c["companion_${n}_surface_start"] = if ($sstp) { Get-SstpValueOrNote $Precheck 'scope(0).surface.num' } else { '-' }
         $c["companion_${n}_surface_end"] = '-'
     }
     $c['companion_lost_at'] = '-'
@@ -354,5 +367,5 @@ function Complete-Conditions {
         $Conditions['machine_cpu_mean_pct'] = ($State.MachineCpu | Measure-Object -Average).Average.ToString('F2', [Globalization.CultureInfo]::InvariantCulture)
     }
     if ($State.LostAt) { $Conditions['companion_lost_at'] = $State.LostAt }
-    if ($Names.Count -and $ReadSstp) { $Conditions["companion_$($Names[0])_surface_end"] = Get-SstpValueOrNote 'currentghost.scope(0).surface.num' }
+    if ($Names.Count -and $ReadSstp) { $Conditions["companion_$($Names[0])_surface_end"] = Get-SstpValueOrNote $State.Precheck 'scope(0).surface.num' }
 }
