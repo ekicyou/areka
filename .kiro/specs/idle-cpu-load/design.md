@@ -2,7 +2,7 @@
 
 > 本設計が決めるのは 4 つだけである: ⑴ 足す時間の印（置き場・target・行の形・既定の INFO で費用 0 にする守り）、⑵ 測り方（道具の足し方・WorkingSet の採り方・走りごとの条件の記録）、⑶ 判定の手順（⑷a の合否・交互の測りの採否）、⑷ 直しの候補の順の付いた一覧（仮説）。**直しそのものは設計しない。** 直しのタスクは、内訳の数が出た後に足す。
 >
-> コードの位置と行の番号は、C33（`multi-ghost-closing`・`extra-character-windows`）の着地の後の main で引き直す（末尾「C33 の着地の後に確かめ直すこと」）。
+> コードの位置と行の番号は、C33（`multi-ghost-closing`・`extra-character-windows`）の着地の後の main（`bfeb69459`）で引き直した（末尾「C33 の着地の後に確かめ直すこと」）。
 
 ## Overview
 
@@ -192,7 +192,7 @@ crates/areka-seriko/src/
 - `crates/wintf/src/ecs/world/mod.rs` — World を組む所で `ComputeTaskPool` を `TaskPoolBuilder`（スレッド数は今の既定と同じ）と `on_thread_spawn` で初期化し、ワーカーを `compute_pool` で登録する。
 - `crates/wintf/src/ecs/widget/bitmap_source/task_pool.rs` — `WintfTaskPool::new` のワーカーを `decode_pool` で登録する（スレッド数は変えない）。
 - `crates/areka-seriko/src/actor.rs` — `dispatch_message` の `SerikoMsg::Tick` の腕の `on_tick` の所要を `cat=seriko_tick` へ渡す。
-- `vendors/sample_ghost/emo2.nar` — 差し替え済み（pasta v0.6.6）。測りの前の確かめで版を記録する。
+- `vendors/sample_ghost/emo2.nar` — 差し替え済み（pasta v0.6.6・上流の `.sha256` と一致をタスク 1 で確かめた）。測りの前の確かめで版を記録する。
 - 直しのファイル — 内訳の後に、ループの周ごとに決まる（「直しの候補」の表が見込みを並べる）。
 
 ## System Flows
@@ -344,20 +344,20 @@ sequenceDiagram
 - 相手のプロセスは名前の列（`-Companions ssp`）で受け、`ID Process` で pid を引く。同じ名前のプロセスが 2 つ以上あれば確かめの失敗とする。
 - 走りの前の確かめ（どれか 1 つでも通らなければ areka を起こさず、理由の語を `run-meta.txt` と端末の 1 行に残して**終了コード 6**〔`$EXIT_COMPANION`・新しい値。「静かでない」の 2 とは分ける〕で終える）:
   - `companion_absent`: 相手のプロセスが居ない。
-  - `companion_ghost_mismatch`: 求めたゴースト（emo2・面 1002 の走りではぱすた）が SSP の `activeghostlist` に居ない（ほかのゴーストが並んでいてもよい）。
+  - `companion_ghost_mismatch`: 求めたゴースト（`-CompanionGhost` のフォルダ名。emo2 の走りは `emo2`・面 1002 の走りは `pasta-in-windows`）が SSP の起動中のゴーストに居ない。SSTP の `GetProperty` で `activeghostlist` の名前を読み、それぞれの `activeghostlist(<名前>).path` の末尾のフォルダ名を `-CompanionGhost` と比べ、同じものが 1 つも無ければ失敗とする（ほかのゴーストが並んでいてもよい）。SSP の名前（`えも？？` など）では比べない。
   - `sample_version_mismatch`: areka が使う検体と SSP のゴーストの `ghost\master` の `pasta.dll` の sha256 が違う。
 - 採取の途中で相手のプロセスが消えたら、その行から相手の欄を空にし、走りの終わりに `companion_lost_at` を記録する（走りは止めない。採否の主指標は areka の数だけなので）。
 
 **Contracts**: Batch [x]
 
 ##### Batch / Job Contract
-- Trigger: `invoke-perf-run.ps1 -Companions <名前,…> [-CompanionGhost <名前>] [-CompanionSurface <番号>]`。ループからは目標の定義の `[companions]` が渡す。
-- Input / validation: 名前は `[A-Za-z0-9_-]+` だけ。`-CompanionSurface` は 0 以上の整数。
+- Trigger: `invoke-perf-run.ps1 -Companions <名前,…> [-CompanionGhost <フォルダ名>] [-CompanionSurface <番号>]`。ループからは目標の定義の `[companions]` が渡す。
+- Input / validation: 名前は `[A-Za-z0-9_-]+` だけ。`-CompanionGhost` は SSP の `ghost\` の下のゴーストのフォルダ名（`emo2`・`pasta-in-windows`）で、SSP の名前（`えも？？`・`窓際のぱすたさん`）は受けない。`-CompanionSurface` は 0 以上の整数。
 - Output / destination: `<OutDir>\procs.csv`（下の「データの形」）と `run-meta.txt` の足した欄。
 - Idempotency & recovery: 出力先は空であること（今の `-OutDir` の決まりのまま）。
 
 **Implementation Notes**
-- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `activeghostlist`・`currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（名前は実装の着手時に ukadoc で引く）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
+- SSP のゴーストと面と場所は、SSTP の `EXECUTE`（`GetProperty`）を 127.0.0.1:9801 へ送って読む（PowerShell の道具は MCP を呼べない。先例は完了 `animated-surface-log-flood` の 5.3 の測り）。読む名前は `activeghostlist`・`currentghost.name`・`currentghost.scope(0).surface.num` と、SSP 側の `ghost\master\pasta.dll` の場所を引くためのゴーストのフォルダのプロパティ（汎用プロパティ名 `path`＝`activeghostlist(<ゴースト名>).path`。末尾「着手のときに引いた名前と値」）。走りの最初と最後と、`-CompanionSurface` を渡したときは毎回の採取の後に読む。MCP は手で回す面 1002 の面合わせ（`sakurascript`）にだけ使う。
 - `\GPU Process Memory(pid_<pid>_*)\…` は実体ごとに分かれるので、pid の頭で当たる実体を足し合わせる。
 - 画面の更新周期は `Win32_VideoController.CurrentRefreshRate`（全部の出力）、拡大率は `HKCU:\Control Panel\Desktop\WindowMetrics\AppliedDPI` を 96 で割った値で採る。
 - 端末へ出す文は ASCII だけ。
@@ -440,7 +440,7 @@ sequenceDiagram
 
 ##### State Management
 - 役割名 `compute_pool`（`ComputeTaskPool`）と `decode_pool`（`WintfTaskPool`）を固定語彙に足す。`perf(thread)` の行の欄・順・文言は変わらず、役割名の値が増えるだけ。
-- `ComputeTaskPool` は World を組む所で、最初の `get_or_init` より前に `TaskPoolBuilder`（スレッド数は今の `TaskPool::default` と同じ＝論理 CPU 数）と `on_thread_spawn` で初期化する。プールの形（スレッド数・名前以外の設定）は変えない。
+- `ComputeTaskPool` は World を組む所で、最初の `get_or_init` より前に `TaskPoolBuilder`（スレッド数は今の `TaskPool::default` と同じ＝論理 CPU 数〔bevy_tasks 0.19.1 の `available_parallelism()`・この机では 22〕）と `on_thread_spawn` で初期化する。プールの形（スレッド数・名前以外の設定）は変えない。
 - 登録はスレッド 1 本につき 1 度。tick の経路には入らない。登録の失敗は `warn!` を出して続ける（既存の登録と同じ扱い）。
 - 既に初期化済みなら（テストで World を 2 度組むとき）何もしない。
 
@@ -472,7 +472,7 @@ sequenceDiagram
 | `[secondary_metrics] noise_floor`（足す） | `{ frame_interval_p95_ms = 10.0 }` | 床を持たない（今の 1.05 倍の規則だけ） | perf-compare・perf-loop.measure |
 | `[quiet]` | `draw-load-parity` と同じ値（`heavy_process_presence` に SSP を入れない） | — | 既存 |
 | `[companions] names`（足す） | `["ssp"]` | 相手を採らない | invoke-perf-run |
-| `[companions] ghost`（足す） | `emo2` | 確かめない | invoke-perf-run |
+| `[companions] ghost`（足す） | `emo2`（SSP の `ghost\` の下のフォルダ名。`-CompanionGhost` へ渡す） | 確かめない | invoke-perf-run・perf-loop-iteration |
 | `[levels] recheck_profile`（足す） | `long` | 測り直さない | perf-loop.measure・perf-loop-iteration |
 | `[levels] recheck_noise_pct`（足す） | `1.0` | 測り直さない | perf-loop-iteration |
 
@@ -492,7 +492,7 @@ sequenceDiagram
 - `perf-measure`: `breakdown.txt`・`breakdown-compare.txt` の要点（区分ごとの CPU と差）を数行で返す。
 - `perf-implement`・`perf-review`: 制約（Cargo.toml を変えない・13 本の順序・Z 指令のテスト・既存の行の語彙・前置ガード・1,000 行・兄弟の置き場）はそのまま本 spec の要件 4.2・4.3・7 に合う。目標の名前の書き込みだけを外す。
 - `perf-loop-iteration`: 出力の根を目標の定義から引く。開発者に質問しない決まりは今のまま（要件 6.2）。足す扱いは次の 3 つ。
-  - **終了コード 6（相手のプロセス）**: ループが自分で直してから 1 度だけ同じ走りを回し直す。`companion_absent` なら、直前の走りの `run-meta.txt` の `companion_ssp_path`（走っている SSP の `Get-Process` の `Path` から記録）の SSP を起こし、SSTP が答えるまで待つ（上限 60 秒）。`companion_ghost_mismatch` なら、SSP の MCP の `sakurascript` で `\![call,ghost,emo2]` を送る。SSP とほかのゴーストを閉じることはしない。回し直しでもまた 6 なら `STOPPED reason=companion_missing`。
+  - **終了コード 6（相手のプロセス）**: ループが自分で直してから 1 度だけ同じ走りを回し直す。`companion_absent` なら、直前の走りの `run-meta.txt` の `companion_ssp_path`（走っている SSP の `Get-Process` の `Path` から記録）の SSP を起こし、SSTP が答えるまで待つ（上限 60 秒）。`companion_ghost_mismatch` なら、SSP の `ghostlist` で `path` の末尾のフォルダ名が `[companions] ghost` と同じゴーストの名前を引いて `\![call,ghost,<その名前>]`（emo2 なら `\![call,ghost,えも？？]`）を SSP の MCP の `sakurascript` で送る。SSP とほかのゴーストを閉じることはしない。回し直しでもまた 6 なら `STOPPED reason=companion_missing`。
   - **差が見えないときの測り直し**: 交互の比較が `NO_DIFF` で、その `noise` が `[levels] recheck_noise_pct` 以上なら、同じ候補を `measure-ab -Iter <n> -Recheck`（水準は `recheck_profile`・出力は `iter-<n>\ab-recheck\`）で 1 度だけ測り直し、その結果で採否を決める。測り直しは 1 周に 1 度で、周の数は増やさない。
   - **止まりの規則に当たったとき**（`plateau`・`iteration_cap`）: spec の完了にしない。`STOPPED` の報告に、最後の `breakdown.txt` の区分の表・⑷a までの残りの差・試した候補と結果を数で並べる。これは承認を仰ぐ問いではなく、進めなくなったことの報告。段③（昇格が要る）が要るときは、開発者の手が要る旨を添える。
 
@@ -513,12 +513,12 @@ sequenceDiagram
 
 | Field | Detail |
 |---|---|
-| Intent | ぱすた（`pasta-in-windows`）の面 1002 を areka と SSP の両方で出したまま、同時に測る |
+| Intent | ぱすた（フォルダ `pasta-in-windows`・SSP の名前 `窓際のぱすたさん`）の面 1002 を areka と SSP の両方で出したまま、同時に測る |
 | Requirements | 2.2, 2.3, 9.5 |
 
 - 根は `doc/pasta-real-run.md` の手順で `target\` の下に組み、検体は最新（`target\nar-samples\fetched\` に取り寄せ、sha256 を記録）。
 - areka は `invoke-perf-run.ps1 -GhostRoot <ぱすたの根> -Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002` で起こす。areka と SSP の面は、それぞれの MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる（前提 A3）。
-- SSP のゴーストは、対の走りの前に SSP の MCP の `sakurascript` で emo2 からぱすたへ `\![change,ghost,…]` で替え、測り終えたら emo2 へ戻す（ゴーストの名前は実装の着手時に SSP の `ghostlist` で引く）。どちらも AI が行う。
+- SSP のゴーストは、対の走りの前に SSP の MCP の `sakurascript` で emo2 からぱすたへ `\![change,ghost,…]` で替え、測り終えたら emo2 へ戻す（`\![change,ghost,…]` には SSP の名前を渡す。`ghostlist` で `path` の末尾のフォルダ名から引き、emo2＝`えも？？`・ぱすた＝`窓際のぱすたさん`。末尾「着手のときに引いた名前と値」）。どちらも AI が行う。
 - 判定は `judge-perf.py --mode baseline` の ⑷a の値だけを読み、⑴ は使わない（系列が emo2 の定義に決まっているため）。合否には使わない。
 - 直す前と直した後に、対（areka と SSP の同時）を 2 本ずつ。
 
@@ -690,23 +690,37 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 
 実装は C33（`multi-ghost-closing`・`extra-character-windows`）の着地の後に、main を取り込んでから始める。そのときに次を今の木で引き直し、違えば設計とタスクを直す。
 
-| 前提 | 確かめる所 | 違ったときの効き |
+| 前提 | 確かめる所 | 違ったときの効き | 確かめた結果（`bfeb69459`＝#555・#556 の取り込みの後） |
+|---|---|---|---|
+| 走りの終わり方（`AREKA_APP_SMOKE_EXIT_MS` と目印の文言・終了コード） | `crates/areka-session/src/smoke_exit.rs`・`app_exit.rs`・`session_end.rs` | `invoke-perf-run.ps1` の採取が終わらない・失敗する。`-DryRun` と短い 1 本で確かめる | **同じ**。環境変数の名前 `AREKA_APP_SMOKE_EXIT_MS`（`smoke_exit.rs:41`）・目印の文言「smoke 自動 close ゲート有効」（`smoke_exit.rs:17`・`invoke-perf-run.ps1` の `$LOG_MARKER_SMOKE_GATE`）・閉じ方 `app_exit::quit_app(.., ExitOrigin::Smoke)`（`app_exit.rs:111`）は変わらない。#555 は OS の閉鎖要求とメニューの「終了」を席の止まりの判定へ回しただけで、smoke の経路と終了コード 0 は変わらない。短い 1 本はタスク 5.2 |
+| 発話区間の印の `event=` の名前 | `crates/areka-kanade/src/schedule/*.rs` | `judge-perf.py` の `talk_peak_cpu_pct` が黙って空になる | **同じ**。`judge-perf.py` の `J_TALK_START_EVENTS`・`J_TALK_END_EVENTS` の 19 語は全部、書いてあるファイル（`boot.rs`・`steady.rs`・`sstp.rs`・`steady_choice_script.rs`・`close.rs`・`change.rs`・`mod.rs`）にそのまま在る。#555 の `close_all.rs` が足した語（`close_all_no_content`・`close_all_pending_input_ignored`）は発話区間の印ではない |
+| 門の読みと `perf(thread)` の報告器の起動の場所 | `crates/areka/src/main.rs` | F1 と役割名の登録の場所 | **同じ**。報告器は `perf_thread_report::start()`（`main.rs:125`・役割名の宣言 `thread_roles::install()` の直後）、門の読みは `tick_gate_config::apply_from_env`（`main.rs:195`・`WinApp` を組んだ直後・最初の窓の準備の前） |
+| SERIKO の 16ms の刻みの結線 | `crates/areka-runtime/src/lib.rs` | seriko の cost 印と F4 の場所 | **同じ**。`spawn_loop_ticker`（`areka-ghost/src/ticker.rs:295`）を `areka-runtime/src/lib.rs:688` で 16ms・`dola::now` で起こし、`SerikoSink` の写しへ `Tick` を送る。席ごとに 1 本 |
+| emo2 の窓の数（3 人目からの窓）とクリック透過の評価の対象の数・描画面の数 | `extra-character-windows` の変更・実機の `wintf::damage` の entity の数 | `clickthrough` と WorkingSet の見積もり | **同じ**。emo2（`vendors/sample_ghost/emo2.nar` の `ghost/master/descript.txt`）は `sakura.name`・`kero.name` だけで `char2.*` が無い。#556 は `char{n}`（n≧2）を持つか台本が `\p[n]`（n≧2）を名指したときだけ窓を足すので、emo2 の窓はキャラクター 2・バルーン 2 のまま、クリック透過の評価の対象と描画面の数も前と同じ。ぱすた（`pasta-in-windows`）も sakura・kero の 2 人。実機の `wintf::damage` の entity の数はタスク 5.2 の走りで確かめる |
+| スレッドの数と役割名（席ごとの kanade・seriko の束） | 直す前の最初の印を出す走りの `perf(thread)` | 区分の算定の `actor:*` の割り当て | **同じ**（コードで登録の形を確かめた。実機の `perf(thread)` の行はタスク 5.2）。固定語彙は `thread_registry.rs` の `vblank`・`cursor_monitor`・`ui`・`ticker_dispatcher_kanade`・`ticker_loop`・`actor:`・`perf_report`・`unregistered_rest`。アクターは `thread_roles.rs` が名前から割り当てる（`ticker`→`ticker_dispatcher_kanade`・`loop-ticker`→`ticker_loop`・ほかは `actor:<名前>`）。席ごとに `actor:kanade`・`actor:shiori`・`actor:seriko`・`actor:ghost-dispatcher`・`actor:prop-write-queue` と 2 本の ticker が立つ。#555・#556 は新しいスレッドを足していない |
+| 記録の層の場所 | `crates/areka-session/src/log_history.rs` | F7 の場所 | **同じ**。`init`（`log_history.rs:555`）が標準出力の層・履歴の層（`HistoryLayer`・`:427`）・写しの層を据える |
+| `tick_one_frame_with`・`run_click_through`・`dispatch_message` の Tick の腕の形 | 各ファイル | 印の差し込み口 | **同じ**。`tick_one_frame_with`（`wintf/src/runtime/tick_bridge.rs:221`）と `run_click_through`（`wintf/src/ecs/clickthrough/controller.rs:320`・`evaluate_targets` の呼び出しは `:349`）は wintf ごと設計の後に変更なし。`dispatch_message`（`areka-seriko/src/actor.rs:646`）の `SerikoMsg::Tick { now }` の腕（`:659`）は `loop_runtime.on_tick` を回して `emit_display` で出す形のまま。#556 は別の腕（`ScopeAdded`・`Reshow`）を足しただけ |
+
+### 着手のときに引いた名前と値
+
+| 項目 | 値 | 出どころ |
 |---|---|---|
-| 走りの終わり方（`AREKA_APP_SMOKE_EXIT_MS` と目印の文言・終了コード） | `crates/areka-session/src/smoke_exit.rs`・`app_exit.rs`・`session_end.rs` | `invoke-perf-run.ps1` の採取が終わらない・失敗する。`-DryRun` と短い 1 本で確かめる |
-| 発話区間の印の `event=` の名前 | `crates/areka-kanade/src/schedule/*.rs` | `judge-perf.py` の `talk_peak_cpu_pct` が黙って空になる |
-| 門の読みと `perf(thread)` の報告器の起動の場所 | `crates/areka/src/main.rs` | F1 と役割名の登録の場所 |
-| SERIKO の 16ms の刻みの結線 | `crates/areka-runtime/src/lib.rs` | seriko の cost 印と F4 の場所 |
-| emo2 の窓の数（3 人目からの窓）とクリック透過の評価の対象の数・描画面の数 | `extra-character-windows` の変更・実機の `wintf::damage` の entity の数 | `clickthrough` と WorkingSet の見積もり |
-| スレッドの数と役割名（席ごとの kanade・seriko の束） | 直す前の最初の印を出す走りの `perf(thread)` | 区分の算定の `actor:*` の割り当て |
-| 記録の層の場所 | `crates/areka-session/src/log_history.rs` | F7 の場所 |
-| `tick_one_frame_with`・`run_click_through`・`dispatch_message` の Tick の腕の形 | 各ファイル | 印の差し込み口 |
+| SSP のゴーストのフォルダを引くプロパティ | 汎用プロパティ名 `path`（「対象のパス。」）。起動中のゴーストは `activeghostlist(<ゴースト名>).path`、入っているゴーストは `ghostlist(<ゴースト名>).path`。値は末尾が `\` のフォルダ（例: `C:\wintools\ssp\ghost\emo2\`）で、`pasta.dll` はその下の `ghost\master\pasta.dll` | ukadoc https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html#path ・ https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html#activeghostlist 。SSP の MCP の `get_property` で `ghostlist(えも？？).path` が上の値を返すことを確かめた |
+| SSP の emo2 のゴーストの名前 | `えも？？`（フォルダ `emo2`）。`\![call,ghost,…]`・`\![change,ghost,…]` にはこの名前を、`-CompanionGhost`・`[companions] ghost` にはフォルダ名 `emo2` を渡す | SSP の `ghostlist`（31 体）と `ghost\emo2\ghost\master\descript.txt` の `name` |
+| SSP のぱすたのゴーストの名前 | `窓際のぱすたさん`（フォルダ `pasta-in-windows`）。`\![change,ghost,…]` にはこの名前を、`-CompanionGhost` にはフォルダ名 `pasta-in-windows` を渡す | SSP の `ghostlist(窓際のぱすたさん).path` ＝ `C:\wintools\ssp\ghost\pasta-in-windows\` |
+| `ComputeTaskPool` の既定のスレッド数 | 論理 CPU 数（この机では 22）。bevy_tasks 0.19.1（`multi_threaded` が有効）の `TaskPool::default` は `TaskPool::new` で、`TaskPoolBuilder` の `num_threads` が無ければ `available_parallelism()`＝`std::thread::available_parallelism()` を使う。bevy_ecs 0.19.1 の多スレッドの実行器と wintf の `tree_system.rs:132` はどちらも `ComputeTaskPool::get_or_init(TaskPool::default)`。`WintfTaskPool::new` も `TaskPool::new()` で同じ数 | `bevy_tasks-0.19.1/src/task_pool.rs`（`new_internal`・`impl Default`）・`src/lib.rs`（`available_parallelism`）・`bevy_ecs-0.19.1/src/schedule/executor/multi_threaded.rs:274` |
+| 検体 `vendors/sample_ghost/emo2.nar` | 上流と同じ（差し替え不要）。sha256 `54ba08c5aa3a9e59c5bbc5cd68cefd9d42ceb834d6d0c989af2b7d8ff5bc6c99`・4,899,203 バイト | https://ekicyou.github.io/ghost_dev/emo2/emo2.nar.sha256 の値と一致 |
+| 検体の `ghost\master\pasta.dll` の sha256 | `5f43f6931a904011da7e2ac2e3fe1a0fde30623cd316d244835f9f38823c9bc7` | 書庫を `target\` の下に展開して測った |
+| SSP の emo2 の `ghost\master\pasta.dll` の sha256 | `5f43f6931a904011da7e2ac2e3fe1a0fde30623cd316d244835f9f38823c9bc7`（検体と同じ） | 着手の時は `917b68b5…`（古い版）だったので、SSP の MCP の `sakurascript` で `\![execute,install,path,<検体の写し>]` を送り、上書きの問い 2 つ（ゴースト `emo2`・同梱のバルーン `emo2-kakukaku`）に「はい」で答えて入れ直した。SSP は閉じていない |
+
+着手の時、SSP で動いていたのは `えも2DEBUG`（`C:\home\maz\git\ghost_dev\debug\emo2-debug\`・`pasta.dll` は検体と同じ `5f43f693…`）で、`えも？？` ではなかった。走りの前の確かめ（`companion_ghost_mismatch`）は `path` の末尾のフォルダ名が `emo2` のゴーストを求め、`えも2DEBUG` のフォルダ名は `emo2-debug` なので通らない。測りの前に `\![call,ghost,えも？？]` で呼ぶ（前提 A2）。ぱすた（`窓際のぱすたさん`）の `pasta.dll` は `917b68b5…` のままで、面 1002 の走りの前に更新する（タスク 6.2）。
 
 ## 前提（設計討議で確定）
 
 | 番号 | 前提 | 決めた形 |
 |---|---|---|
 | A1 | ループの出力の根 | 目標の定義に `out_root = "target/perf-loop"` を足し、ワークツリーの `target\` の下へ出す |
-| A2 | ループの前に SSP を起こすのは誰か | ループ（AI）が起こす。居なければ SSP を起こし、emo2 が居なければ `\![call,ghost,emo2]` で呼ぶ。SSP とほかのゴーストは閉じない。直して 1 度回し直してもまた 6 なら `STOPPED reason=companion_missing` |
+| A2 | ループの前に SSP を起こすのは誰か | ループ（AI）が起こす。居なければ SSP を起こし、起動中のゴーストに `path` の末尾のフォルダ名が `emo2` のものが居なければ、SSP の `ghostlist` で `path` の末尾のフォルダ名が `[companions] ghost` と同じゴーストの名前を引いて `\![call,ghost,<その名前>]`（emo2 なら `\![call,ghost,えも？？]`）で呼ぶ。SSP とほかのゴーストは閉じない。直して 1 度回し直してもまた 6 なら `STOPPED reason=companion_missing` |
 | A3 | SSP と areka の面とゴーストの確かめ方 | SSP は SSTP の `GetProperty`（127.0.0.1:9801）で、走りの最初と最後（面 1002 の走りは毎回の採取の後）に読む。areka の面 1002 は MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる（手で回す走りだけ） |
 | A4 | スレッド単位の区分（`task_pool`・`seriko` の CPU）の 1 回の所要の中央値と p95 | `task_pool` は CPU ÷ 起床の回数の平均だけを書き、中央値と p95 は「スレッドの区分のため無し」と書く。`seriko` は `[cost]` の分布を書く |
 | A5 | 「そのほか」が大きいの線 | `areka.exe` の CPU の 25% 以上で段③へ進む |
@@ -716,5 +730,5 @@ marks_cost_pct=…（--marks-off を渡したときだけ）
 | A9 | WorkingSet が「増え続けていない」の線 | 定常の窓の傾きが 0.1 MB/分以下 |
 | A10 | 件 2 の分けの規則 | 長い間隔の中に `[cost] kind=slow`・`[tick]` の `max_us`・`apply`・`wintf::damage` の所要が、間隔の超過（間隔 − 走りの中央値）の半分以上を持っていれば areka の側（最大の区分の名を書く）、持っていなければ外 |
 | A11 | 交互の走りで印を出すこと | A/B の 4 本とも印を出す（区分の差を同じ走りで出すため）。完了の判定は印を出さない走りで取る |
-| A12 | 面 1002 の走りの SSP の状態 | AI が SSP のゴーストを emo2 からぱすた（`pasta-in-windows`）へ替えて面 1002 に合わせ、測り終えたら emo2 へ戻す（emo2 の走りとは別の時に取る） |
+| A12 | 面 1002 の走りの SSP の状態 | AI が SSP のゴーストを emo2（`えも？？`）からぱすた（フォルダ `pasta-in-windows`・SSP の名前 `窓際のぱすたさん`）へ替えて面 1002 に合わせ、測り終えたら emo2 へ戻す（emo2 の走りとは別の時に取る） |
 | A13 | 差が見えないとき・ループが止まりそうなとき | 短い交互で `NO_DIFF` かつ `noise` ≥ 1.0 ポイントなら `long` の交互で 1 度だけ測り直す。止まりの規則（3 周続けて効果なし・30 周）に当たったら完了にせず、内訳と残りの差を数で報告して止まる |
