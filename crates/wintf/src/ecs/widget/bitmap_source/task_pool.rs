@@ -3,6 +3,7 @@
 //! TaskPoolでバックグラウンド実行し、mpsc channelでコマンドをECSへ送信。
 //! Input scheduleの`drain_task_pool_commands`で受け取って適用する。
 
+use crate::ecs::world::thread_registry::{ROLE_DECODE_POOL, register_pool_worker};
 use bevy_ecs::prelude::*;
 use bevy_tasks::{TaskPool, TaskPoolBuilder};
 use std::future::Future;
@@ -38,7 +39,7 @@ pub struct WintfTaskPool {
 impl WintfTaskPool {
     /// 新しいWintfTaskPoolを作成
     pub fn new() -> Self {
-        Self::from_pool(TaskPool::new())
+        Self::from_builder(TaskPoolBuilder::new())
     }
 
     /// スレッドの数を指定してWintfTaskPoolを作成
@@ -46,10 +47,13 @@ impl WintfTaskPool {
     /// `new()` は論理CPUの数だけスレッドを作る。閉包を走らせないテストの足場など、
     /// スレッドを多く持つ必要が無い呼び手が数を絞るための作り口。
     pub fn with_threads(n: usize) -> Self {
-        Self::from_pool(TaskPoolBuilder::new().num_threads(n).build())
+        Self::from_builder(TaskPoolBuilder::new().num_threads(n))
     }
 
-    fn from_pool(pool: TaskPool) -> Self {
+    fn from_builder(builder: TaskPoolBuilder) -> Self {
+        let pool = builder
+            .on_thread_spawn(register_pool_worker(ROLE_DECODE_POOL))
+            .build();
         let (sender, receiver) = mpsc::channel();
         Self {
             pool,
@@ -92,7 +96,7 @@ impl Default for WintfTaskPool {
     }
 }
 
-/// `with_threads` の檻
+/// `WintfTaskPool` の檻
 #[cfg(test)]
 #[path = "task_pool_tests.rs"]
 mod tests;

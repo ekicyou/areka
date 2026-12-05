@@ -40,7 +40,7 @@
   - _Dispatch: standard — 写しの形は 2.1 と同じだが刻みの経路への差し込みを含む_
   - _Requirements: 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 7.1, 7.2, 10.1_
 
-- [ ] 2.4 bevy のタスクプールのワーカーをスレッドの名簿に載せる
+- [x] 2.4 bevy のタスクプールのワーカーをスレッドの名簿に載せる
   - 固定語彙に `compute_pool`・`decode_pool` を足す（既存の語の値と順は変えない）
   - World を組む所で、最初の `get_or_init` より前に `ComputeTaskPool` を今の既定と同じスレッド数の `TaskPoolBuilder` と `on_thread_spawn` で初期化し、ワーカーを `compute_pool` で登録する。初期化済みなら何もしない
   - `WintfTaskPool` のワーカーを `decode_pool` で登録する（スレッド数は変えない）。登録の失敗は `warn!` で続ける

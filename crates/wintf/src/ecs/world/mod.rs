@@ -64,6 +64,19 @@ pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 6] {
 /// （ファクトリ生成）/ 旧 `WinThreadMgr` 経路（no-op）を分岐する。
 pub struct EcsWorldSelfRef(pub Weak<RefCell<EcsWorld>>);
 
+/// `ComputeTaskPool` を既定と同じスレッド数で作り、ワーカーを `compute_pool` で名簿に載せる。
+///
+/// bevy の実行器や `tree_system` の `get_or_init(TaskPool::default)` より先に呼ぶ。作り済みなら何もしない。
+fn init_compute_task_pool() {
+    bevy_tasks::ComputeTaskPool::get_or_init(|| {
+        bevy_tasks::TaskPoolBuilder::new()
+            .on_thread_spawn(thread_registry::register_pool_worker(
+                thread_registry::ROLE_COMPUTE_POOL,
+            ))
+            .build()
+    });
+}
+
 /// ECSワールドのラッパー
 /// 初期化ロジックや拡張機能をここに集約
 pub struct EcsWorld {
@@ -89,6 +102,7 @@ pub struct EcsWorld {
 impl EcsWorld {
     /// 新しいEcsWorldを作成
     pub fn new() -> Self {
+        init_compute_task_pool();
         let mut world = World::new();
 
         world.insert_resource(crate::ecs::app::App::new());
