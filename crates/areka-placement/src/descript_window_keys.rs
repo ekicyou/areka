@@ -15,6 +15,7 @@ use super::scope_set::{CharKey, char_key_scope};
 
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.seriko.defaultsurface_2c_6570_5024:1
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.seriko.defaultsurface_2c_6570_5024:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.seriko.defaultsurface_2c_6570_5024:1
 /// 既定の面のキーのスコープの後ろの綴り。
 const DEFAULT_SURFACE_SUFFIX: &str = "seriko.defaultsurface";
 
