@@ -87,6 +87,30 @@ def _check_no_tick(main: Callable[[list[str]], int], work: Path, ng: list[str]) 
         ng.append(f"no_tick: other does not match the sum of its detail: {other!a}")
 
 
+def _frame_cost_case(main: Callable[[list[str]], int], work: Path, ng: list[str]) -> None:
+    """`[frame_cost]` の窓を足して席 1 回あたりへ割り、大きい順に並べる。窓の外の行は数えない。"""
+    run = work / "frame_cost"
+    shutil.copytree(FIXTURES / "marks_on", run)
+    head = "DEBUG areka_runtime::frame_cost: [frame_cost] kind=window t_ms=1000"
+    with (run / "run.log").open("a", encoding="utf-8", newline="\n") as f:
+        f.write(f"2026-12-05T00:00:30.000000Z {head} runs=50 total_us=9000 text_us=9000 drain_us=0\n")
+        f.write(f"2026-12-05T00:02:00.000000Z {head} runs=100 total_us=4000 text_us=3000 drain_us=1000\n")
+        f.write(f"2026-12-05T00:02:10.000000Z {head} runs=100 total_us=2000 text_us=1000 drain_us=1000\n")
+    got = _invoke_ok(main, ["run", str(run)], run / "breakdown.txt", "frame_cost", ng)
+    if got is None:
+        return
+    lines = [line for line in got.splitlines() if line.startswith("frame_phase")]
+    want = [
+        "frame_phases windows=2 runs=200 total_us_per_run=30.0",
+        "frame_phase name=text us_per_run=20.0 share_pct=66.67",
+        "frame_phase name=drain us_per_run=10.0 share_pct=33.33",
+    ]
+    if lines != want:
+        ng.append(f"frame_cost: want {want!a}, got {lines!a}")
+    if any(line.startswith("frame_phase") for line in (FIXTURES / "expected_marks_on.txt").read_text(encoding="utf-8").splitlines()):
+        ng.append("frame_cost: the marks_on fixture should have no frame_phase lines")
+
+
 def _gaps_case(main: Callable[[list[str]], int], work: Path, ng: list[str]) -> None:
     run = work / "gaps"
     got = _invoke_ok(main, ["gaps", str(run)], run / "gaps.txt", "gaps", ng)
@@ -133,6 +157,7 @@ def run_selftest(main: Callable[[list[str]], int]) -> int:
         # other が 0 でも 0.00 と書き、行の無い区分は '-' と書く。
         _run_case(main, work, "other_zero", [], "expected_other_zero.txt", ng)
         _check_no_tick(main, work, ng)
+        _frame_cost_case(main, work, ng)
         # 区分の行が重なる長い間隔は held_by=<区分>、重ならない長い間隔は held_by=none、
         # 1 つでは超過の半分に届かず和で届く長い間隔は held_by=<最大の区分>。
         _gaps_case(main, work, ng)

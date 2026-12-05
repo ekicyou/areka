@@ -1415,6 +1415,9 @@ python tools/perf/idle-breakdown.py compare --a <A1> <A2> --b <B1> <B2> --out <o
   このとき `clickthrough` は `cursor_monitor` のスレッドの分だけで、UI スレッドの分は `other` に残ります。
   印を出す走りでは 3 区分は壁時計の所要の和で、
   `tick_fixed` からだけ引きます。
+- `run.log` に `[frame_cost]` の行（`RUST_LOG` の `areka_runtime::frame_cost=debug`）があれば、`breakdown.txt` に
+  `frame_phases`（窓の数・席を回した回数・1 回あたりの和）と、`frame_phase name=<相> us_per_run=… share_pct=…` を
+  大きい順に足します。毎フレームの処理（`Update` 相の `frame_system`）の 21 の相の壁時計で、区分の和には入りません。
 - `gaps.txt` の行は `series`・`start`・`end`・`dur_ms`・`excess_ms`・`held_by`・`held_us`・`evidence`。
 
 `perf-loop.ps1 rank-run`／`compare` は、この後に `idle-breakdown.py` を自分で呼びます（失敗は警告の 1 行で続く）。

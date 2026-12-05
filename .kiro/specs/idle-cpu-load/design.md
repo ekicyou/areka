@@ -467,7 +467,7 @@ sequenceDiagram
 | `[target] final_criteria`（足す） | `["4a"]` | 判定式の全部 | perf-loop.measure・perf_ledger_goal |
 | `[levels] short_profile`・`long_profile` | どちらも `short` | — | 既存 |
 | `[levels] verdict_runs`（足す） | `2`（BASELINE と FINAL の release の本数） | `1` | perf-loop.measure |
-| `[levels] rank_rust_log_extra`（足す） | `wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug` | 今の定数 | perf-loop.measure |
+| `[levels] rank_rust_log_extra`（足す） | `wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug,areka_runtime::frame_cost=debug` | 今の定数 | perf-loop.measure |
 | `[levels] ab_rust_log_extra`（足す） | 上と同じ | 空（印を出さない） | perf-loop.measure |
 | `[primary_metric]`・`[secondary_metrics]`・`[stop]`・`[followup]` | `draw-load-parity` と同じ値 | — | 既存 |
 | `[secondary_metrics] noise_floor`（足す） | `{ frame_interval_p95_ms = 10.0 }` | 床を持たない（今の 1.05 倍の規則だけ） | perf-compare・perf-loop.measure |

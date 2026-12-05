@@ -74,6 +74,8 @@ COMPARE_FILENAME = "breakdown-compare.txt"
 
 #: `wintf::damage` の行の文言（権威は crates/wintf/src/ecs/graphics/systems/render.rs の `log_damage`）。
 DAMAGE_LINE_MESSAGE = "[render_surface] damage"
+#: 毎フレームの処理の相別の所要（areka_runtime::frame_cost・1 秒の窓に 1 行）。
+FRAME_COST_MESSAGE = "[frame_cost] kind=window"
 #: 名簿外の残り（perf_thread_report.rs）。行の値は使わず、プロセス − 名簿で出す（TID の使い回しで膨らむため）。
 ROLE_REST = "unregistered_rest"
 #: tick 1 回で起こしうるワーカーの係の数＝13 本のうち SingleThreaded に固定していない本数
@@ -131,6 +133,7 @@ class RunLog:
         self.apply: list[tuple[datetime, int]] = []
         self.damage: list[tuple[datetime, dict[str, str]]] = []
         self.cost: list[tuple[datetime, CostLine]] = []
+        self.frame_cost: list[tuple[datetime, dict[str, str]]] = []
         self.process: dict[int, tuple[datetime, int, int]] = {}  # snap -> (at, wall_ms, cpu_us)
         self.roles: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
@@ -161,6 +164,8 @@ def scan_log(path: Path) -> RunLog:
             log.roles[_int_field(f, "snap", line)][f.get("role", NA)] += _int_field(f, "cpu_us", line)
         elif (tail := split_after_message(line, DAMAGE_LINE_MESSAGE)) is not None:
             log.damage.append((at, parse_fields(tail)))
+        elif (tail := split_after_message(line, FRAME_COST_MESSAGE)) is not None:
+            log.frame_cost.append((at, parse_fields(tail)))
         elif (cost := parse_cost_line(line, measure_failed)) is not None:
             log.cost.append((at, cost))
     if not log.times:
@@ -362,10 +367,29 @@ def breakdown_lines(run: Path, marks_off: list[Path]) -> list[str]:
         out.append(f"cat=other cpu_pct={f2(other)} share_pct={f2(share)} detail={detail}")
     out.append(f"categories_sum_pct={f2(cat_sum)} other_pct={f2(other)} process_cpu_pct={f2(process_pct)}")
 
+    out.extend(frame_phase_lines([f for at, f in log.frame_cost if inside(at)]))
     out.extend(workingset_lines(log, meta, procs, steady_from))
     if marks_cost is not None:
         out.append(f"marks_cost_pct={f2(marks_cost)} marks_off_runs={len(marks_off)} "
                    f"marks_off_cpu_mean_pct={f2(off_mean)}")
+    return out
+
+
+def frame_phase_lines(windows: list[dict[str, str]]) -> list[str]:
+    """`[frame_cost]` の窓を足し、席 1 回あたりの相の所要（壁時計 µs）を大きい順に並べる。行が無ければ何も出さない。"""
+    runs = sum(int(w.get("runs", 0)) for w in windows)
+    if runs == 0:
+        return []
+    sums: dict[str, int] = defaultdict(int)
+    for w in windows:
+        for key, value in w.items():
+            if key.endswith("_us") and key != "total_us":
+                sums[key[:-3]] += int(value)
+    total = sum(sums.values())
+    out = [f"frame_phases windows={len(windows)} runs={runs} total_us_per_run={total / runs:.1f}"]
+    for name, value in sorted(sums.items(), key=lambda kv: (-kv[1], kv[0])):
+        share = value / total * 100 if total else 0.0
+        out.append(f"frame_phase name={name} us_per_run={value / runs:.1f} share_pct={share:.2f}")
     return out
 
 

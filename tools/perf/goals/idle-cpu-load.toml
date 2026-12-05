@@ -62,9 +62,9 @@ long_profile = "short"
 # BASELINE と FINAL で回す release の本数（無ければ 1）。
 verdict_runs = 2
 # 順位付けの走りの RUST_LOG に足す印（無ければ道具の定数）。
-rank_rust_log_extra = "wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug"
+rank_rust_log_extra = "wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug,areka_runtime::frame_cost=debug"
 # 交互の走りの RUST_LOG に足す印（無ければ印を出さない）。
-ab_rust_log_extra = "wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug"
+ab_rust_log_extra = "wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug,areka_runtime::frame_cost=debug"
 # 交互の比較が NO_DIFF で noise がこれ以上なら、この水準で 1 度だけ測り直す（無ければ測り直さない）。
 recheck_profile = "long"
 recheck_noise_pct = 1.0
