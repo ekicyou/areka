@@ -216,4 +216,4 @@
   - 残る最大項: `phase:update:37.0%`（120Hz の何もしない tick。13 本に薄く広がり、1 か所で雑音を越えて削れる所が無い）。
   - 残る直し: 刻みを省く門（F1）と、背景の結果で tick を起こす口。要件 8.1・8.2 により本 spec（idle-cpu-load）の中で行う。ループは期限で中断しただけで、頭打ちではない（`streak_no_gain` 2/3）。
   - 再開の手順: 最初に門を入れた走り 1 本で省略率を測る。開発者の前提として、毎 tick 1 回を前提にする仕組みを先に挙げ、決定論テストで固めてから門を入れる。
-  - `tick-gate-adoption`・`background-result-tick-wake`（どちらも brief だけ）へ移すなら、開発者の裁定が要る。
+  - `tick-gate-adoption`・`background-result-tick-wake`（どちらも brief だけ）へは移さない（開発者の裁定）。F1 と背景の結果での起床は本 spec のループの続きの周で入れ、引き取った範囲を台帳と `verification.md` に書く。
