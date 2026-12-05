@@ -47,6 +47,57 @@ pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build relea
 - 印を出さない走りの `RUST_LOG` は `info,areka_emo_present=debug`、印を出す走りは `info,areka_emo_present=debug,wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug`（目標の `rank_rust_log_extra` と同じ）。
 - 走りの順は、印なし→印あり→印なし→印ありの交互にした。
 
+### 直す前（面 1002・ぱすた・release・`short`・SSP のぱすたの面 1002 と同時）
+
+| 走り | 出力先 | 印 | 始まり（UTC） | SSP のゴースト（起動中の数） | SSP の面（始め→終わり・`procs.csv` の `surface`） | areka の面（`run.log`） | 機械ぜんたいの CPU | precheck | 扱い |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `target\perf\idle-cpu-load\b62-1002-nomarks-1` | なし（`marks-off`） | 2026-12-05T08:53:22Z | 窓際のぱすたさん（1 体） | 1002→1000（28 行のうち 08:53:26〜08:54:12 の 4 行が 1002、08:54:27 から終わりまで 1000） | 08:53:31 から 1002 | 9.88% | ok | **SSP の側は無効**（参考に残す） |
+| 2 | `target\perf\idle-cpu-load\b62-1002-nomarks-2` | なし（`marks-off`） | 2026-12-05T09:03:40Z | 窓際のぱすたさん（1 体） | 1002→1002（28 行すべて 1002） | 09:03:49 から 1002 | 8.69% | ok | 有効 |
+| 3 | `target\perf\idle-cpu-load\b62-1002-marks-1` | あり（`marks-on`） | 2026-12-05T09:12:58Z | 窓際のぱすたさん（1 体） | 1002→1002（28 行すべて 1002） | 09:13:06 から 1002 | 6.62% | ok | 有効 |
+
+- 対として使うのは走り 2（印なし）と走り 3（印あり）。
+- 走り 1 の SSP の側が無効な理由: 定常の窓（08:54:25 から）のあいだ、SSP はずっと面 1000 だった（`run-meta.txt` の `companion_ssp_surface_end = 1000`）。SSP のぱすたが話して面を替えたため。SSP のぱすたの記憶 `C:\wintools\ssp\ghost\pasta-in-windows\ghost\master\profile\pasta\save\save.toml` で `pasta_talk_interval_min = 60`・`pasta_talk_interval_max = 90` になっていて（`pasta.toml` の `talk_interval_min = 180`・`talk_interval_max = 300` より短い）、60〜90 秒ごとに話していた。走り 1 では自動トークを止めていなかった。areka の側は、窓のあいだずっと面 1002 でトークも無かったので、areka の数は参考に残す。
+- areka の面は、起動のトークで 1000→1001→1002 と替わり、1002 になった後の面 0（`TargetId(0)`）の `apply(ShowSurface)` の行は、終わりまで `surface_id=1002` だけ（3 本とも。動く絵のコマ替えごとに DEBUG の行が続き、1002 になった時からの行は走り 1・2・3 で 5,916・5,919・5,920 行）。どの走りでも、areka の面は areka の MCP で送らずに 1002 になっていた。トークの始まりの行（`event="steady_talk"`）も 3 本とも 0 件。
+
+3 本に共通の条件（各走りの `run-meta.txt` の `[対象]`・`[ソース]`・`[conditions]`）:
+
+| 項目 | 値 |
+|---|---|
+| 版 | release（`target\release\areka.exe`・`exe_sha256` `55022BB6B570F2353D93A21750C4FDC93870BBF29521512113657EF4BC5F0C94`。emo2 の 4 本と同じ実行体） |
+| コミット | `f96ede7c7255c6c63a30d2f5721d65dd0ce65900`（`git_dirty_files = 0`）。`217219ed0` からの違いは spec の文書と `tools/perf/idle-breakdown.py` とその見本だけで、areka のコードは同じ |
+| 32bit SHIORI ヘルパ | `target\release\areka-shiori-host.x86.exe`・`shiori_helper_present = True`。CPU は 3 本とも全部の採取で 0.0% |
+| ゴーストと面 | ぱすた（`target\nar-samples\manual\pasta-in-windows\ghost\pasta-in-windows`・バルーン `…\ghost\pasta-in-windows\balloon\pasta_tategaki`）・面 1002 |
+| 検体 | `pasta-in-windows.nar`・sha256 `28bcac1811a487d00031ea162f91be79dcf61512b8c3649ef1a93318d80a9f12`・3,412,031 バイト。`pwsh -NoProfile -File <W>\tools\sample-fetch.ps1` で取り寄せた（置き場の書庫は古い `49df1114…3ea1` だったので取り直した）。`cargo run -q --locked -p sample-ghost-kit --bin nar-sample-path -- pasta-in-windows` で `target\nar-samples\manual\pasta-in-windows` に開いた |
+| `pasta.dll` | areka と SSP の両方 `5f43f6931a904011da7e2ac2e3fe1a0fde30623cd316d244835f9f38823c9bc7`（同じ・各 `run-meta.txt` の `sample_pasta_dll_sha256`） |
+| SSP のぱすたの更新 | 着手の時の SSP の `C:\wintools\ssp\ghost\pasta-in-windows\ghost\master\pasta.dll` は `917b68b5be91cb97a225eda4b3a1dc8e78819f5e6b9ebe0e718a0693f5b87943`（古い版）。SSP が止まっていることを確かめてから、検体のゴーストのフォルダを `robocopy <検体の根> C:\wintools\ssp\ghost\pasta-in-windows /E /XD balloon profile` で上書きした（87 ファイル）。同梱のバルーンは `robocopy <検体の根>\balloon\pasta_tategaki C:\wintools\ssp\balloon\pasta_tategaki /E` で写した（20 ファイル）。写した後の `pasta.dll` は `5f43f693…c9bc7`（検体と同じ）で、もう 1 度 `robocopy … /L` をかけると差は 0。SSP の記憶（`profile`）は残した |
+| 合成の色空間 | `U8` |
+| SSP | 2.9.42（`2, 9, 42, 3000`）・`C:\wintools\ssp\ssp.exe`・ゴーストは窓際のぱすたさん（フォルダ `pasta-in-windows`）だけ |
+| 画面 | 更新周期 120Hz・拡大率 200% |
+| 静かさ | `-AutoQuiet -Goal idle-cpu-load`、3 本とも 1 回目で QUIET（各フォルダの `quiet-before.txt`） |
+
+SSP の扱い（3 本とも）: SSP を起こすと、えも？？の 1 体で起きた。そこで、SSP の MCP の `sakurascript` でえも？？へ `\![change,ghost,窓際のぱすたさん]\e` を送ってぱすたへ替え、`get_active_ghost_list` が窓際のぱすたさんの 1 体だけであることを確かめた。続けて `\0\s[1002]\e` を送り、`get_property` の `activeghostlist.index(0).scope(0).surface.num` が 1002 を返すことを確かめた。30 秒置いてから始めた。終わった後は、`\![change,ghost,えも？？]\e` でえも？？へ戻し、`\-` を送って SSP を終わらせ、プロセスが消えたことを確かめた。起動中の数（1 体）は `target\` の下のどのファイルにも残っておらず、根拠はこの `get_active_ghost_list` の確かめだけ。
+
+自動トークの止め方（走り 2・3）: ぱすたの自動トークの一時停止を使った。この停止は時報も止め、記憶には書かれない（SSP を終わらせると解ける）ので、戻すものは無い。
+
+- SSP: ぱすたへ替えた後、`get_property` の `baseware.name` が `SSP` であることを確かめてから、SSP の MCP の `raise_event` で `OnPastaCallFunction`（Reference0 = `自動トーク停止`）を送った。答えは「the ghost returned no script」で、`get_log`（error）に新しい行は出なかった。その後に `\0\s[1002]\e` を送り、`get_status` が空（talking・scriptbusy が無い）になってから 30 秒置いて始めた。
+- areka: `run.log` に起動のトークの終わり（`event="steady_talk_done"`）が出た後、areka の MCP の `get_property` で `baseware.name` が `areka` であることを確かめてから、areka の MCP の `raise_event` で同じイベントを送った（答えは同じく no script）。走り 1 の areka はトークしなかったが、念のため送った。
+- 効いたことの確かめ: 走り 2・3 では、SSP の `surface` の欄が 28 行すべて 1002 で、areka の `run.log` にトークの始まりの行が無い。
+- 代わりの手（`OnPastaSetSaveVariable` で `pasta_talk_interval_min`・`_max` を 3600 にして SHIORI を読み直す）は使っていない。SSP のぱすたの記憶の 60・90 は変えていない。
+
+道具の呼び方（印を出さない走り。印を出す走り 3 は末尾に `-RustLogExtra` を足す）:
+
+```powershell
+pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build release `
+    -GhostRoot <W>\target\nar-samples\manual\pasta-in-windows\ghost\pasta-in-windows `
+    -BalloonRoot <W>\target\nar-samples\manual\pasta-in-windows\ghost\pasta-in-windows\balloon\pasta_tategaki `
+    -OutDir <W>\target\perf\idle-cpu-load\<走り> -AutoQuiet -Goal idle-cpu-load `
+    -Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002 `
+    [-RustLogExtra 'wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug']
+```
+
+- 起こした PowerShell では、利用者の環境変数 `PASTA_DEBUG` を消してから SSP と道具を起こした（`doc/pasta-real-run.md` の 2 節）。
+- `RUST_LOG` は emo2 の走りと同じ（走り 3 の `env_RUST_LOG` は `info,areka_emo_present=debug,wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug`）。
+
 ## 2. 直す前の数
 
 ### emo2（SSP の emo2 と同時）
@@ -94,6 +145,35 @@ pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build relea
 - 同じ実行体・同じ条件で、印なしの 2 本は 8.48% と 10.82%（差 2.34 ポイント）、印ありの 2 本は 9.51% と 15.22%（差 5.71 ポイント）だった。機械ぜんたいの CPU は 8.77%・8.28%・7.13%・6.48% で、ぶれの向きと合わない（CPU の高い走り 4 で機械は最も静か）。
 - このぶれは、交互の採否（`perf-compare.py` の `noise = max(|A1−A2|, 0.30)`）の幅に直接効く。
 
+### 面 1002（SSP のぱすたの面 1002 と同時）
+
+出どころ: areka の CPU は `python tools/perf/judge-perf.py <走り>\run.log <走り>\cpu.csv --mode baseline --build release`（出力を各フォルダの `judge-baseline.txt` に残した）の「[10] CPU 時系列」の「定常状態」（⑷a の値）と、`python tools/perf/idle-breakdown.py run <走り>`（各フォルダの `breakdown.txt` の `cpu_csv_*`。同じ窓の同じ値を小数 2 桁で出す）。SSP の CPU と WorkingSet と areka の WorkingSet は同じ `breakdown.txt` の `companion=ssp`・`ws total_mb`。⑴ は使わない（系列が emo2 の面に決まっているため・要件 2.5）。面 1002 の数は記録だけで、合否には使わない（要件 9.5）。
+
+| 走り | areka の定常の平均（⑷a の値） | p50 | p95 | 最大 | SSP の定常の平均 | SSP の p50 | SSP の最大 | areka の WorkingSet | SSP の WorkingSet |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 `b62-1002-nomarks-2`（印なし） | **13.91%** | 13.99% | 23.27% | 24.88% | **5.63%** | 6.22% | 9.33% | 258.64 MB | 90.96 MB |
+| 3 `b62-1002-marks-1`（印あり） | 14.64% | 12.45% | 23.30% | 27.98% | 4.53% | 3.11% | 9.32% | 259.14 MB | 90.35 MB |
+| 2 本の平均 | 14.28% | | | | 5.08% | | | 258.89 MB | 90.66 MB |
+| 参考: 1 `b62-1002-nomarks-1`（印なし・SSP の側は無効） | 18.96% | 18.64% | 30.87% | 32.65% | 6.80%（面 1000） | 6.21% | 15.55% | 258.75 MB | 91.70 MB（面 1000） |
+
+- 定常の窓は `judge-perf.py` の定常（最初の perf の行＋60 秒から）で、各 n=24 の採取（15 秒刻み）。
+- 走り 2 の定常の窓を 4 等分した平均（`judge-baseline.txt` の「窓別平均」）は 18.65%→16.81%→11.66%→8.55% と下がった。
+- 印を出さない走りは走り 2 の 1 本だけ（走り 1 は SSP の側が無効）。走り 1 と走り 2 の areka は、同じ実行体・同じ面 1002 で 18.96% と 13.91%（差 5.05 ポイント）。emo2 の走りどうしのぶれ（節 2「走りごとのぶれ」）と同じく、1 本の値の幅は大きい。
+
+### 面 1002 の brief の数との並び
+
+| | brief（2026-10-31・SSP 2.9.26・完了 `animated-surface-log-flood`） | 今回（`f96ede7c7`・走り 2／走り 3） |
+|---|---|---|
+| areka の CPU | 中央値 15.4%（直した後の 2 本・最大 30.0%。直す前は中央値 15.9%） | 平均 13.91%・中央値 13.99%（走り 2）／平均 14.64%・中央値 12.45%（走り 3） |
+| areka の WorkingSet | 176 MB | 258.64 MB／259.14 MB |
+| SSP の面 1002 の CPU | 中央値 5.6%（最大 7.2%） | 平均 5.63%・中央値 6.22%（走り 2）／平均 4.53%・中央値 3.11%（走り 3） |
+| SSP の WorkingSet | 94 MB | 90.96 MB／90.35 MB |
+| CPU の比（areka ÷ SSP） | 約 2.75 倍（15.4 ÷ 5.6） | 約 2.47 倍（走り 2）・約 3.23 倍（走り 3）・2 本の平均どうしで約 2.81 倍（14.28 ÷ 5.08） |
+| WorkingSet の比 | 約 1.87 倍（176 ÷ 94） | 約 2.84 倍（258.64 ÷ 90.96） |
+
+- 数え方が違う。brief は 5 秒ごとの値の中央値（`health.csv`）、今回は 15 秒ごとの `Get-Counter` の値で、⑷a の値は平均。中央値どうしで並べても、areka は 15.4% と 13.99%・12.45%。
+- CPU は SSP の約 3 倍のまま。WorkingSet は brief の 176 MB から 259 MB へ約 83 MB 増え、SSP との比は約 2.8 倍に広がった。増えた理由はこのタスクでは調べていない（WorkingSet を縮める直しはしない・要件 5.5）。内訳は節 5。
+
 ## 3. 待機の CPU の内訳
 
 ### emo2（印を出す 2 本）
@@ -139,7 +219,34 @@ pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build relea
 
 ### 面 1002
 
-（タスク 6.2 で埋める）
+出どころ: `python tools/perf/idle-breakdown.py run <W>\target\perf\idle-cpu-load\b62-1002-marks-1 --marks-off <W>\target\perf\idle-cpu-load\b62-1002-nomarks-2`（`b62-1002-marks-1\breakdown.txt`）。CPU は定常の窓（300 秒）の 1 コアに対する %。印を出す走りは走り 3 の 1 本だけ。
+
+| 区分（語） | 走り 3 `b62-1002-marks-1` cpu_pct | `perf(process)` に占める割合 | 回数（/秒） | 1 回の所要 p50／p95 | 参考: emo2 の 2 本の平均（節 3） |
+|---|---|---|---|---|---|
+| `tick_fixed` | 5.32 | 32.0% | 119.94 | 499／2,911µs | 5.00 |
+| `task_pool` | 6.05 | 36.4% | 839.61（起床の上限） | 無し（スレッドの区分・前提 A4） | 4.72 |
+| `apply` | 1.80 | 10.8% | 14.29 | 1,276／2,994µs | 0.05 |
+| `compose` | 0.30 | 1.8% | 14.29 | 204／271µs | 0.03 |
+| `present` | 0.34 | 2.0% | 14.29 | 226／324µs | 0.06 |
+| `ui_outside_tick` | 1.19 | 7.2% | —（差し引き） | — | 0.62 |
+| `clickthrough` | 0.32 | 1.9% | 119.62 | 9／15µs | 0.28 |
+| `seriko` | 0.72 | 4.3% | 62.53 | 35／67µs | 0.57 |
+| `logging`（内数・和に足さない） | 1.79 | — | 48.09 行 | — | 読めない |
+| `other`（そのほか） | 0.58 | 3.5% | — | — | 0.18 |
+| 区分の和（`logging` を除く） | 16.05 | | | | 11.33 |
+| `perf(process)` | 16.63 | | | | 11.52 |
+| `cpu.csv` の定常の平均 | 14.64 | | | | 12.37 |
+
+- 割合は各区分の cpu_pct ÷ `perf(process)` 16.63。区分の和と `perf(process)` の差は `other` の 0.58。`other` の内訳は `unregistered_rest` 0.55・`actor:ghost-dispatcher` 0.03・`perf_report` 0.01・ほか 0.00。
+- 読み: `tick_fixed` と `task_pool` の 2 区分で 11.37%＝`perf(process)` の 68%。面 1002 でも、emo2 と同じく tick の固定費とプールのワーカーが大部分を占める。面 1002 に特有の分は、動く WebP のコマ替え（14.29 回/秒）ごとに回る `apply`・`compose`・`present` の和 2.44%（15%）。`ui_outside_tick` も emo2 の約 2 倍（1.19 と 0.62）。
+- brief の「表示の適用が説明できるのは 1 コアの約 3%」は、今回の `apply` で 1.80%（1 回の p50 1,276µs × 14.29 回/秒）。
+- `apply`・`compose`・`present` は壁時計の所要の和で、`tick_fixed` からだけ引いている（`tools/perf/README.md` §18）。
+- 印を出さない走り 2 の `breakdown.txt` は、印の行が無いので `apply` のほかの区分が出ない。`perf(apply_show)` の行は印なしでも出るので、`apply` だけが 2.13%（14.28 回/秒・p50 1,315µs・p95 3,022µs）と出る。走り 3 は 1.80%。
+
+#### 「そのほか」の割合と印の費用（面 1002）
+
+- `other` は `perf(process)` の 3.50%（`breakdown.txt` の `share_pct`）。25% の線よりずっと下で、段③は要らない（要件 3.4・前提 A5）。
+- 印の費用は `marks_cost_pct = 0.72` ポイント（走り 3 の 14.64% − 走り 2 の 13.91%・`breakdown.txt` の `marks_off_cpu_mean_pct`）。印あり・印なしが 1 本ずつの組なので、emo2 と同じ理由（走りどうしのぶれが同じかそれより大きい）で読めない。同じく、この差から割る `logging` の 1.79%（行は 48.09 行/秒）も読めない。上限は置かない（要件 3.5）。
 
 ## 4. 刻みを省く門の採否の根拠
 
@@ -233,7 +340,43 @@ WorkingSet には目標の値を置かない。本 spec では WorkingSet を縮
 
 ### 面 1002
 
-（タスク 6.2 で埋める）
+出どころ: 各フォルダの `breakdown.txt` の `ws` の行（呼び方は節 2・節 3）と `procs.csv`。テクスチャを WorkingSet に数えない扱い（`TEXTURES_IN_WORKING_SET = False`）は上の emo2 の根拠のまま。
+
+| 区分 | 走り 3 `b62-1002-marks-1` | 走り 2 `b62-1002-nomarks-2`（印なし） | WorkingSet に入るか |
+|---|---|---|---|
+| 描画面と入れ物のテクスチャ（見積もり） | 26.56 MB | 0（`wintf::damage` の行が無い） | 入らない |
+| 描画面と入れ物のテクスチャ（実測・`gpu_dedicated`＋`gpu_shared` の平均） | 195.93 MB | 193.95 MB | 入らない |
+| 画像の覚え（見積もり・前提 A7） | 17.35 MB | 0（同上） | 見積もりだけ |
+| そのほか（`working_set_bytes` − 画像の覚え） | 241.79 MB | 258.64 MB | 入る |
+| `working_set_bytes`（定常の平均） | 259.14 MB | 258.64 MB | — |
+| `private_bytes`（定常の平均） | 226.83 MB | 225.89 MB | — |
+
+- `gpu_dedicated_bytes` は areka・SSP とも 2 本で 0、SSP の `gpu_shared_bytes` も 0。
+- テクスチャの見積もり（26.56 MB）は emo2（11〜15 MB）の約 2 倍、画像の覚え（17.35 MB）は emo2（6〜10 MB）の約 2 倍。実測のテクスチャ（194〜196 MB）は emo2（175〜178 MB）より約 20 MB 多い。
+- `working_set_bytes` − `private_bytes` は 32.31 MB（走り 3）・32.75 MB（走り 2）で、emo2 と同じく共有の写像の約 32 MB。
+
+#### SSP との差（面 1002）
+
+| 走り | areka の WorkingSet | SSP の WorkingSet | 差 | 差のうち画像の覚え（見積もり） | 差のうちそのほか | 差のうちテクスチャ |
+|---|---|---|---|---|---|---|
+| 3 `b62-1002-marks-1` | 259.14 MB | 90.35 MB | 168.79 MB | 17.35 MB | 151.45 MB | 0 MB（WorkingSet の外。道具の `textures_mb=26.56` は見積もりで、差から引いていない） |
+| 2 `b62-1002-nomarks-2` | 258.64 MB | 90.96 MB | 167.68 MB | — | 167.68 MB | 0 MB（WorkingSet の外） |
+| 参考: 1 `b62-1002-nomarks-1`（SSP は面 1000） | 258.75 MB | 91.70 MB | 167.05 MB | — | 167.05 MB | 0 MB |
+
+- 差・画像の覚え・そのほかは各 `breakdown.txt` の `ws companion=ssp` の行の `diff_mb`・`image_cache_mb`・`other_mb`。
+- 差の大部分（151〜168 MB）は WorkingSet の「そのほか」＝areka のプロセスの private のメモリ。テクスチャは WorkingSet の外に、別に 194〜196 MB ある。
+- brief の差（176 MB と 94 MB＝82 MB）から、今回は約 168 MB に広がった。広がりはほぼ areka の側（176→259 MB）で、SSP は 94→約 91 MB。
+
+#### 増え続けていないことの確かめ（面 1002）
+
+| 走り | 傾き（MB/分） | 最大 − 最小 | `growing` | 定常の窓の WorkingSet の最小〜最大（`procs.csv`） |
+|---|---|---|---|---|
+| 2 `b62-1002-nomarks-2` | 0.332 | 1.78 MB | yes | 257.71〜259.49 MB |
+| 3 `b62-1002-marks-1` | 0.332 | 1.80 MB | yes | 258.20〜260.01 MB |
+| 参考: 1 `b62-1002-nomarks-1` | 0.343 | 1.75 MB | yes | — |
+
+- 3 本とも傾きが 0.1 MB/分の線を超え、「増え続けていない」とは言えない（`breakdown.txt` の `ws slope_mb_per_min`）。ただし定常の窓の中の幅は 1.8 MB 以下で、emo2 の走りに出た約 28 MB の段は無い。
+- WorkingSet には目標の値を置かず、本 spec では縮める直しをしない（要件 5.5）。
 
 ## 6. 改善ループの各周
 

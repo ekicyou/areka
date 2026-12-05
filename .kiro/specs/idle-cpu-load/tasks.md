@@ -158,7 +158,7 @@
   - _Dispatch: standard — 実機の測りと数の読み_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 1.7, 1.8, 2.1, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 5.1, 5.2, 5.3, 5.4, 5.5, 11.1, 11.2, 11.3_
 
-- [ ] 6.2 面 1002 の直す前の対の走りを取る
+- [x] 6.2 面 1002 の直す前の対の走りを取る
   - 最新のぱすたの検体で根を `target\` の下に組み（sha256 を記録）、SSP に入っているぱすたの `pasta.dll` の sha256 が同じかを確かめ（違えば SSP のぱすたを同じ版へ更新する）、SSP のゴーストを MCP で emo2 からぱすたへ替え、areka と SSP の両方で面 1002 を出して、`-Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002` の対を 2 本取る。測り終えたら SSP を emo2 へ戻す
   - `judge-perf.py --mode baseline` の ⑷a の値と `breakdown.txt` を出す（⑴ は使わない）
   - 完了の形: `verification.md` の節 1〜3・5 に面 1002 の areka と SSP の CPU と WorkingSet と内訳が brief の数（15.4%・176 MB／5.6%・94 MB）と並んで入り、SSP が測りのあいだ面 1002 を出していたことが `surface` の欄で示されている
@@ -213,3 +213,4 @@
 - 範囲外（完了の棚卸へ）: invoke-perf-run.ps1 の既存の `Stop-Run` の文（trap の `Format-UnexpectedError`・出力先や `-BinDir` のパス・静かさの確かめの起動の失敗）は、日本語の環境や非 ASCII のパスで端末に非 ASCII を出しうる。`Stop-Run` の中で 1 度 `ConvertTo-PrintableAscii` を通せばまとめて覆える。
 - 3.7 への申し送り: `breakdown.txt` の apply・compose・present の行は、tick の `[cost]` が無い走りで `inner=ui` を持つ（和に足さない）。README に書く。
 - 6.1 への申し送り: t52-marks の `[conditions]` の `companion_ssp_ghost`・面は直す前の道具で書いたもの（えも2DEBUG）なので verification.md へ写さない。SSP のゴーストと面は直した後の走りの値を使う。
+- 面 1002 の測りで SSP・areka のぱすたがランダムトークで面を戻す（SSP のぱすたは 60〜90 秒ごと）。走りの前に両方へ `OnPastaCallFunction`「自動トーク停止」を送る（保存されない・SSP を落とせば元どおり）。8.1 も同じ手順。
