@@ -215,3 +215,4 @@
 - 6.1 への申し送り: t52-marks の `[conditions]` の `companion_ssp_ghost`・面は直す前の道具で書いたもの（えも2DEBUG）なので verification.md へ写さない。SSP のゴーストと面は直した後の走りの値を使う。
 - 面 1002 の測りで SSP・areka のぱすたがランダムトークで面を戻す（SSP のぱすたは 60〜90 秒ごと）。走りの前に両方へ `OnPastaCallFunction`「自動トーク停止」を送る（保存されない・SSP を落とせば元どおり）。8.1 も同じ手順。
 - 7・8 への申し送り: ⑴ の窓 C（`judge-perf.py` の `judge_window_intervals`）は、まばたきのアニメの空白（bind が 1400 を止めた所や 1402 の 1 巡の終わりから、次の bind の適用まで）を長い間隔として数え、トークとの重なりしだいで p95 が跳ぶ。タスク 7 の ⑴ の採否と FINAL の BASELINE との比べが歪みうるので、窓 C を直すか判定のときに ⑴ を確かめ直すかを 7・8 で決める。
+- 範囲外（完了の棚卸へ）: カーソルがキャラ窓の上で止まっている間、`on_char_pointer_moved`（`crates/areka-input/src/lib.rs`）が毎 tick 当たり判定を解き、間引きがその結果を捨てている。解く前に間引きと同じ位置の比べで返す直しとそのテストは `target\perf-loop\idle-cpu-load\iter-4\deferred-hit-test` に置いてある（README に根拠と変異の確かめ）。採るには、A/B の走りでカーソルをキャラ窓の上に置く選択肢が道具に要る（測りの走りはカーソルを窓の外の定位置へ置く）。

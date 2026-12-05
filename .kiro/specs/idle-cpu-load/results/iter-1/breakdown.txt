@@ -1,0 +1,19 @@
+run=C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\perf-loop\idle-cpu-load\baseline-20261205\rank window_sec=300.44 process_cpu_pct=8.33 cpu_csv_mean_pct=10.95 cpu_csv_p50_pct=10.89 cpu_csv_p95_pct=21.74 cpu_csv_max_pct=24.90
+cat=tick_fixed cpu_pct=3.65 rate_per_s=120.00 p50_us=515 p95_us=1648 source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=3.22 rate_per_s=840.01 p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=0.06 rate_per_s=0.93 p50_us=264 p95_us=2820 source=perf_apply_show.t_total_us
+cat=compose cpu_pct=0.03 rate_per_s=3.09 p50_us=89 p95_us=251 source=damage.compose_us
+cat=present cpu_pct=0.05 rate_per_s=3.09 p50_us=188 p95_us=309 source=damage.present_us
+cat=ui_outside_tick cpu_pct=0.48 rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=0.25 rate_per_s=120.00 p50_us=10 p95_us=17 source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=0.43 rate_per_s=62.49 p50_us=24 p95_us=85 source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=11.58 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=0.15 share_pct=1.81 detail=unregistered_rest:0.12;actor:ghost-dispatcher:0.03;perf_report:0.01;actor:choice-wake-relay:0.00;actor:down-relay:0.00;actor:kanade:0.00;actor:mcp:0.00;actor:prop-write-queue:0.00;actor:sakura-talk-*:0.00;actor:shiori:0.00;actor:start-relay:0.00;actor:sylphya:0.00
+categories_sum_pct=8.18 other_pct=0.15 process_cpu_pct=8.33
+companion=ssp rows=24 cpu_mean_pct=1.55 cpu_p50_pct=1.55 cpu_p95_pct=3.11 cpu_max_pct=3.11 ws_mb=77.82
+ws area=textures est_mb=11.17 measured_mb=197.13 compose_mode=U8
+ws area=image_cache est_mb=6.15
+ws area=other mb=272.60
+ws total_mb=278.75 private_mb=247.13 rows=24
+ws companion=ssp diff_mb=200.93 textures_mb=11.17 image_cache_mb=6.15 other_mb=194.78
+ws slope_mb_per_min=0.665 range_mb=3.98 growing=yes

@@ -1,0 +1,76 @@
+perf-rank 0.2.0 run=rank stages=process,thread,function,phase top=10
+
+[1] プロセス  unit=cpu  1 コア換算 %  出所=cpu.csv  基準=steady
+  steady_mean_pct                     3.50
+  p50_pct                             3.10
+  p95_pct                            10.87
+  max_pct                            10.89
+  samples_total                         28
+  samples_steady                        24
+  注記: 定常＝起点から 60.0 秒（WARMUP_EXCLUDE_SEC）を除く。起点=perf_apply_show 2026-12-05T15:57:16Z ／ 定常の始まり 2026-12-05T15:58:16Z
+  注記: SSP 参考値 idle=3.05 talk_peak=4.64（2026-08-15 実測・参考値・合否外）
+  注記: 実行条件 build=release logical_processors=22
+
+[2] スレッド  unit=cpu  出所=perf(thread)／perf(process)  基準=delta
+  window_s                            60.0
+  process_cpu_s                      0.766
+  registry_cpu_s                     0.703
+  unregistered_rest_cpu_s            0.062
+  snapshots                              8
+  役割別（上位 10）
+    rank  role                             cpu_s    share_pct
+       1  ui                               0.328        42.86
+       2  actor:seriko                     0.141        18.37
+       3  ticker_loop                      0.141        18.37
+       4  cursor_monitor                   0.062         8.16
+       5  unregistered_rest                0.062         8.16
+       6  actor:ghost-dispatcher           0.016         2.04
+       7  ticker_dispatcher_kanade         0.016         2.04
+       8  actor:choice-wake-relay          0.000         0.00
+       9  actor:down-relay                 0.000         0.00
+      10  actor:kanade                     0.000         0.00
+    … 他 10 件
+  スレッド別（上位 10）
+    rank       tid  name                      role                           cpu_s    share_pct
+       1     38448  main                      ui                             0.328        42.86
+       2         0  -                         unregistered_rest              0.062         8.16
+       3      2680  TaskPool_(13)             decode_pool                    0.000         0.00
+       4      4212  TaskPool_(2)              decode_pool                    0.000         0.00
+       5      4356  TaskPool_(17)             decode_pool                    0.000         0.00
+       6      4816  TaskPool_(4)              compute_pool                   0.000         0.00
+       7      7052  areka-perf-report         perf_report                    0.000         0.00
+       8      8456  TaskPool_(1)              decode_pool                    0.000         0.00
+       9     10580  TaskPool_(15)             decode_pool                    0.000         0.00
+      10     11612  TaskPool_(20)             decode_pool                    0.000         0.00
+    … 他 38 件
+
+[3] 関数 UNAVAILABLE reason=not_elevated
+  注記: 段③（CPU サンプリング）の成果物が無いので関数別の帰属は出せない。昇格した PowerShell から回すと採れる。
+
+[4] 相  unit=wall  出所=[tick] kind=window
+  windows                              417
+  ticks_total                        50273
+  skipped_total                          0
+  heartbeat_total                        0
+  window_s                         418.854
+  ticks_per_s                       120.03
+  skip_ratio_pct                      0.00
+  heartbeat_ratio_pct                 0.00
+  avg_tick_wall_us                   285.2
+  max_tick_wall_us                  140134
+  ui_cpu_us_per_s                  34991.3
+  wall_us_total                   14338626
+  13 本のスケジュール（上位 10）
+    rank  name                    sum_us   share_pct      avg_us
+       1  update                 5305415       37.00       105.5
+       2  input                  1850899       12.91        36.8
+       3  prerendersurface       1691461       11.80        33.6
+       4  postlayout             1227423        8.56        24.4
+       5  rendersurface           847921        5.91        16.9
+       6  framefinalize           814425        5.68        16.2
+       7  graphicssetup           521290        3.64        10.4
+       8  composition             435239        3.04         8.7
+       9  layout                  365658        2.55         7.3
+      10  draw                    288061        2.01         5.7
+    … 他 3 件
+  注記: 13 本は壁時計 µs（GPU 待ちを含む）。ui_cpu_us だけが UI スレッドの CPU 時間。
