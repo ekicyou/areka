@@ -235,7 +235,7 @@
   - _Requirements: 1.4, 1.6, 5.1, 5.2, 5.4, 6.8_
 
 - [ ] 7. 通しの確かめ・文書・実機
-- [ ] 7.1 本体の通しのテストで 3〜4 人の構成を起こし、面・入力・メニュー・重なり順の指令を確かめる
+- [x] 7.1 本体の通しのテストで 3〜4 人の構成を起こし、面・入力・メニュー・重なり順の指令を確かめる
   - 通しの支えを N スコープで起こせるようにする（emo2 のシェルとバルーン・偽の境界の配置）
   - 完了の姿: 起動で装着の件数が N・`\p[2]\s[…]` の画素が出る・スコープ 2 の窓のポインタの移動とクリックの Reference に 2・右クリックで `char2.popupmenu.visible` の照会が 1 件・`\![set,sticky-window,2,0]` と `\![set,zorder,2,0]` で panic せずほかの窓の位置が変わらない、の通しのテストが緑
   - _Depends: 6.5, 6.2_
@@ -292,3 +292,4 @@
 - 6.4: 起動の集まりは `StartupDescriptValues.scopes`（`PreparedPlacement.scopes` から）→ `wire_runtime(.., scopes)`。起動でスコープ 2 以降のバルーンが作れないと error を残してそのスコープを外し、`run_attach_phase` が装着の計画の前に `RuntimeWiring::remove_scope(.., "boot_assets_missing")` で窓を片付ける（このとき `scope_windows_changed` の hook が起動の装着の前に走る・6.5 で中身を入れるときにこの順で困らないか確かめる）。scope 0 だけのゴーストは装着の info の `unused` が 1→0 になり debug 1 行が消える（窓・位置・入力・メニューは同じ・完了の検証で要件 1.6 の「記録」の読み方として触れる）。`reseed_tests` は新しいシェルが立てるスコープ 2 に `reseed_scope_not_running` が 1 件出る前提（6.6 で変わりうる）。
 - 6.5: 窓の受け手を付ける口は `ghost_session::attach_window_receivers`（起動の閉包と `hooks::scope_windows_changed` の両方が呼ぶ・何度呼んでも害が無い）。hook は席の窓が残るスコープだけを残す形で入力の覚えを消す（`areka_input::seat_route::forget_gone_windows`・`BalloonHover`/`ShellBoxHover` の `retain_scopes` も）。スコープ n≥2 の窓へのドロップの Reference は一本の通しのテストが無く、3 つの檻のつなぎで担保している（実機の確かめは 7.4 で）。本体の spine の足場は 4 本の受け口だけを渡し、名指しの受け口と ScopeGate を持たない（本番の並びは `zorder_wiring_tests` と `first_sink_sends_scope_naming` が固定）。
 - 6.6: 切り替えの確定で `scope_add::cancel_pending`（受信端・預かった表示と位置の指令を捨て `forget_actor`）、確定の段のあいだ `sync_named_scopes` は線から取り出さない。後始末は `remove_unkept` → `finish_*` → `swap_*_sources` → `settle_after_switch`（Declared の足しと確定の後の名指し）→ seriko の `Reshow`。`ensure_scope` はいつも作れなかった印を外す（呼び手は名指しと後始末の 2 か所・毎フレームの試し直しは無い）。確定から後始末までの 1〜2 フレームに、窓の無い新しいスコープ宛ての面の指令が来ると表示の層の失敗の記録で終わりうる（設計は扱っていない・完了の検証で触れる候補）。seriko の `actor.rs` は 989 行。
+- 7.1: 本体の通しの足場は `SpineHarness::boot_scopes(backend, handle, n)`（2 のときは今までの配置）で、5 本目の受け口に `ZOrderCueSink`（受信端は `SpineHarness.zorder_rx`・テストが `run_zorder_drain_phase` を回す）。名指しの受け口と ScopeGate は今も持たない。入力の結線・sticky の帳簿はテストが据える（`ghost_session::attach_window_receivers` は `areka-session` の `pub(crate)` で本体から呼べない）。7.2 の名指しの通しは、名指しの受け口と ScopeGate を足場に足すかどうかから決める。
