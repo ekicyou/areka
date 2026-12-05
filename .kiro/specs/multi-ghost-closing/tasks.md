@@ -164,7 +164,7 @@
   - _Dispatch: standard — 新しい枠と既存テストの書き直しを伴う結線_
   - _Requirements: 1.1, 2.2, 10.1, 10.2, 10.3, 10.4, 11.1, 11.3_
 
-- [ ] 6.2 (P) 降りた席あてのインストールの仕掛かりを捨てて記録する
+- [x] 6.2 (P) 降りた席あてのインストールの仕掛かりを捨てて記録する
   - 席の消し方としてインストールの机の側から登録し、その席あての注文・保留を `seat_work_dropped`（席・ゴースト・種類・段）に残す
   - 席が 1 つも残らなくなるときは席なしの保留を捨てて記録する
   - 机の側の後で結果を捨てる所の記録に席の識別子とゴースト名を足す
@@ -218,3 +218,4 @@
 - 3.2 の振り分け `on_seat_stopped`／`on_seat_lost`／`on_unwired_close` は本番から未接続。4.1 は終わる相の予約の無い止まりを `quit_without_reservation` でなく `on_seat_stopped` へ、`ghost_switch_boot::fatal` と `ghost_switch_default_fault` を `on_seat_lost` へ付け替える（テストの汲み手 `seat_closing_stop_tests::route` が手本）。ほかの席が既定へ切り替える途中は `default_elsewhere` が既定を「居ない」と見る細い競合が残る
 - 席を忘れる前のゴースト名は `ghost_seats::UnseatingGhost`（`unseat` が `forget_seat` の間だけ据える・`pub(crate)`）。6.2／6.3 は areka crate の側から読むので公開の範囲か渡し方を決める
 - 1 席で止まりかけの席の切り替え先が迎え入れ中に落ちると `quit_app(KanadeStopped(Fault(Internal)))` で終わる。告知の失敗の種類は `Internal`（元の種類は直前の `ghost_switch_target_fault` の記録にだけ残る）。直すなら `ghost_switch_notice.rs` の切り替え先の失敗の腕で `is_closing` を先に見て元の `ShioriFault` を渡す
+- 席を忘れる前のゴースト名は areka crate からは `areka_session::ghost_seats::unseating_ghost_name(&World)` で読む。消し方の「席が 0 になる腕」は本番から通らない備え（最後の席はアプリの終わりで `discard_for_exit` が捨てる）

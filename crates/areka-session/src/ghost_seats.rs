@@ -264,6 +264,13 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
 #[derive(Resource)]
 pub(crate) struct UnseatingGhost(pub(crate) String);
 
+/// 降ろしている席のゴーストの名前（席の消し方の中でだけ空でない）。
+pub fn unseating_ghost_name(world: &World) -> &str {
+    world
+        .get_resource::<UnseatingGhost>()
+        .map_or("", |g| g.0.as_str())
+}
+
 /// 席の表の消し方を登録する（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {
     let mut forgetters = world.get_resource_or_init::<GhostSeatForgetters>();
