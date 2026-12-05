@@ -200,7 +200,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 # =============================================================================
 # 較正値・調整値（上部の一覧と対応。変更はここだけ）
 # =============================================================================
-$SCRIPT_VERSION                 = '1.3.0'
+$SCRIPT_VERSION                 = '1.4.0'
 $SMOKE_EXIT_MS_SHORT            = 420000
 $SMOKE_EXIT_MS_LONG             = 1500000
 $SMOKE_EXIT_ENV_NAME            = 'AREKA_APP_SMOKE_EXIT_MS'
@@ -700,6 +700,7 @@ $exeSha256    = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash
 $binDirShown  = if ($binDirFull) { $binDirFull } else { '-' }
 # -RustLogExtra は既定値の末尾へ「,」で連結する。較正値 RUST_LOG_VALUE 自体は変えない。
 $rustLogValue = if ($RustLogExtra) { "$RUST_LOG_VALUE,$RustLogExtra" } else { $RUST_LOG_VALUE }
+$cursorPark   = if ($DryRun) { 'skipped (dry run)' } else { Move-CursorToPark }
 
 $runSection = [ordered]@{
     'script'                 = 'tools/perf/invoke-perf-run.ps1'
@@ -713,6 +714,7 @@ $runSection = [ordered]@{
     'out_dir'                = $script:OutDirPath
     'quiet_mode'             = $quietMode
     'quiet_attempts'         = $quietAttempts
+    'cursor_park'            = $cursorPark
 }
 $targetSection = [ordered]@{
     'exe_path'               = $exePath
@@ -778,6 +780,9 @@ if ($BinDir) {
 }
 if ($RustLogExtra) {
     Write-Info "[invoke-perf-run] RUST_LOG : $rustLogValue (with -RustLogExtra appended)"
+}
+if ($cursorPark -like '(not parked*') {
+    Write-Info "[invoke-perf-run] warning: the cursor could not be parked at $CURSOR_PARK_X,$CURSOR_PARK_Y. If it rests on an areka window the CPU level differs (cursor_park in run-meta.txt)."
 }
 if (-not $helperExists) {
     Write-Info "[invoke-perf-run] note: 32bit SHIORI helper $helperPath not found. The run has no real SHIORI and no talk, so it measures a different condition (recorded in run-meta.txt)."

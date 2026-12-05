@@ -406,6 +406,19 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($r.Code -eq 0) "none: exit code $($r.Code) (want 0): $($r.LastLine)"
         $tail = ($text -split '\[conditions\]')[-1]
         Assert-SelfTest ($text -match '(?m)^\[conditions\]\r?$' -and $tail -match '(?m)^companions = none\r?$' -and $tail -match '(?m)^precheck = ok\r?$' -and $tail -notmatch '(?m)^\[') "none: [conditions] is not the last section with companions = none / precheck = ok"
+        # -DryRun はカーソルを動かさず、動かさなかったことを run-meta.txt に残す
+        Assert-SelfTest ($text -match '(?m)^cursor_park = skipped \(dry run\)\r?$') 'none: run-meta has no cursor_park = skipped (dry run)'
+    } }
+
+    [pscustomobject]@{ Name = 'cursor-park-wiring'; Body = {
+        # 測る走りは毎回、areka を起こす前に 1 度だけカーソルを定位置へ置き、その値を run-meta.txt の [実行] に書く
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'invoke-perf-run.ps1'), [ref]$null, [ref]$null)
+        $calls = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Move-CursorToPark' }, $true))
+        $starts = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Start-Process' }, $true))
+        Assert-SelfTest ($calls.Count -eq 1) "Move-CursorToPark called $($calls.Count) times in the runner (want 1)"
+        Assert-SelfTest ($starts.Count -ge 1 -and $calls[0].Extent.StartOffset -lt ($starts | ForEach-Object { $_.Extent.StartOffset } | Measure-Object -Minimum).Minimum) 'Move-CursorToPark is not before Start-Process'
+        $keyed = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] -and @($n.KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq "'cursor_park'" }).Count -eq 1 }, $true))
+        Assert-SelfTest ($keyed.Count -eq 1 -and @($keyed[0].KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq "'quiet_mode'" }).Count -eq 1) 'cursor_park is not in the run section of run-meta.txt'
     } }
 )
 
