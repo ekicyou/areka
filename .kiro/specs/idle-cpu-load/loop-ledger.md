@@ -1,7 +1,7 @@
 ## 状態
 - goal: idle-cpu-load
-- iteration: 5
-- phase: FINAL
+- iteration: 6
+- phase: IMPLEMENT
 - pending_run: -
 - streak_no_gain: 2
 - best_idle_cpu_pct: 3.75
@@ -84,3 +84,21 @@
 - skipped_candidates: stage=phase rank=2 item=balloon_visibility share=20.5% reason=not_reached（重い 1 か所が無く小さな費用が散る: 場所ごとの to_string・PlaceKey の写し・観測の Vec と BTreeMap・observe_dragging の毎フレームの QueryState）; stage=phase rank=3 item=text_scale share=11.2% reason=not_reached（doc が第 2 の決めを断る・残るのは to_string・BalloonModel の深い比べ・sync_boxes の写し）; stage=phase item=drain/move_drain/status_report/reconcile_sizes/resnap_shell reason=no_signal（各 4.8µs 以下）; stage=phase rank=2 item=input(止まったカーソルの毎 tick の当たり判定) reason=deferred（iter-4\deferred-hit-test）; ui(main)=no_signal(段③ not_elevated); actor:seriko/ticker_loop(F4)=out_of_scope(開発者の順); cursor_monitor(F3)=out_of_scope; compute_pool(F2)=already_tried(周 2 ADOPTED); postlayout=already_tried(周 3 NO_DIFF); compose/present/apply(F5)=out_of_scope; tick門(F1)=out_of_scope(開発者の順 2)
 - duration_min: 85
 - reason: NO_DIFF: Δ +0.59 はばらつき 1.24 の内（採否は工程の CPU のまま）; recheck_skipped: ばらつき 1.24 ≧ recheck_noise_pct 1.0 なので long（25 分）の測り直しが要るが、期限の内に収まらない（A/B 4 本で約 40 分のところ long は 4 本で約 1 時間 50 分。06:00 の期限と 05:10 より後は新しい交互を始めない決めのもとで、残りの時間を次の候補選びに使う）ので測り直さない; rank_used: iter-4\rank（6598e58b8・[frame_cost] 入り・カーソル退避 8,8・定常 3.50%）; secondary_frame_cost(µs/run, A 平均→B 平均): text 28.65→22.90（−5.75・−20%）・frame_system 計 75.45→70.70（−4.75）・balloon_visibility 14.40→14.95・text_scale 8.00→8.05; secondary_tick: avg_tick_wall_us A 270.8/283.3 → B 272.0/284.3（+1.1・雑音の内）・ticks/s 120.03 で同じ; dashboard: SSP CPU A1 2.27 B1 1.62 A2 1.68 B2 1.23・SSP WS 約 78.3〜78.9MB・areka WS 約 278.5〜279.2MB; kept: 直しとテストは iter-4\nodiff-overhang-memo（change.diff と 8 ファイル）・HEAD へ byte で戻した; rank_retaken: SELECT から RANK へ戻し、[frame_cost] 入りの 6598e58b8 で順位付けを採り直した（前の rank は iter-4\rank-reused-before-frame-cost・bin-A も 6598e58b8 で作り直し、前の bin-A は bin-A-reused-pre-frame-cost）; direction=coordinator: 文字・可視性・文字の拡大率の何もしない仕事（約 50µs/idle tick）を入力が変わらない間は省く・採否は今の規則（工程の CPU）のまま・NO_DIFF も正直に記録し frame_phase と [tick] wall_us の差を副の証拠に; expected=NO_DIFF on process CPU（A/B の雑音の床は約 160µs/tick）; deferred_earlier: deferred_candidate: 止まったカーソルの当たり判定（実装・316 本緑・変異の確かめ・perf-review APPROVED の後に、進行役の決め (c) で見送り・HEAD へ戻した）; direction=coordinator+developer: 何もしない tick を軽くする・ポインタをゴーストの上に置いたままの実際のアイドルの形; rank: iter-4\rank-reused-before-frame-cost（当時の iter-4\rank・カーソル退避 8,8・hit_region_client 0 行・6.35%）; level_drift: 同じコードで周 2 の B 3.69/3.82・周 3 の rank 3.89・周 4 の rank 6.35。周 4 の rank は 15:16:30 を境に 9〜10% から 0〜1.5% へ割れ、tick の壁時計は変わらない（% Processor Time は 1.5625% 刻み＝15.6ms の時計割り込みの抜き取り）→ 採否は周の中の交互の 4 本だけで決める; ab_needs: 道具はカーソルを (8,8) に置くので、この候補の差を見るには A/B の走りでカーソルをキャラ窓の上へ置く手段が要る; gate_effect: ⑷a の FINAL はカーソル退避で測るので、採ってもゲートの数字は動かない; handoff: mouse-hover-event / shell-hover-animation（crates/areka-input/src/lib.rs）; next_if_rejected: Update 相の係ごとの所要を出し、毎 tick QueryState を作り直す所を使い回す形へ
+
+## 周 6 — 2026-12-05T23:46:24Z
+- hypothesis: 刻みを省く門（F1）を既定で入れる前の準備。毎画面更新に 1 回 tick が回ることを前提にする所を全部挙げ、門で問題が出ない所は決定論テストで固め、穴は門の周で直す一覧にする（CPU は変えない）
+- candidate: prep=F1（開発者の前提・requirements.md の改訂欄 2026-12-06）
+- files_changed: crates/wintf/src/ecs/dola/mod.rs, crates/wintf/src/ecs/dola/anim_wake_tests.rs(new), crates/wintf/src/ecs/world/world_tick_gate_tests.rs, crates/wintf/src/ecs/world/tick_gate_tests.rs, .kiro/specs/idle-cpu-load/verification.md
+- runs: -
+- before_idle_cpu_pct: -
+- after_idle_cpu_pct: -
+- delta_pct: -
+- noise_pct: -
+- secondary: -
+- tests: green (cargo test -p wintf・lib 1,791 passed 0 failed 22 ignored; 新しい 3 本: a_running_animator_marks_the_anim_wake・removals_made_during_skipped_frames_are_seen_by_the_next_run・tooltip_arms_the_deadline; 振る舞いの 2 本は壊すと赤を確かめた; fmt ok)
+- followup: -
+- verdict: NA
+- commit: -
+- skipped_candidates: -
+- duration_min: -
+- reason: prep_no_measurement: 計測なしの準備の周（製品のコードは変えずテストだけ）; reopened: FINAL（STOPPED reason=deadline）から set-phase IMPLEMENT --iteration 6（周 5 は SELECT から期限で FINAL へ進み記録なし・作業場 iter-5 と分ける）; enumeration: verification.md §6 周 6（回数 N・時刻 T・変化 C・入力 I・描画 P・背景の結果 B・診断 D と付録の 370 か所の洗い出し）; review: 3 回目で APPROVED（1・2 回目は P5〜P7・P8〜P12 の抜けで差し戻し）; gaps_for_gate_iter: N2・T8・T11・C3・P3・P5・P6・P8・P10・P11・P13・B1〜B25（T6 は扱いを決める）; next: AREKA_TICK_GATE=1 の rank 1 本で省略率 → 穴の直しと決定論テスト → 門を既定で入れる → A/B → FINAL; takeover: tick-gate-adoption・background-result-tick-wake の範囲を本 spec で行う（要件 8.1〜8.3）

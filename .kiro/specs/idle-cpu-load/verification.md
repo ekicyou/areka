@@ -553,6 +553,301 @@ WorkingSet には目標の値を置かない。本 spec では WorkingSet を縮
 - ⒞ 試した候補: 周 1 単スレッドの実行器（`TESTS_RED`）／周 2 同じ直しの再挑戦（`ADOPTED`・15.54 → 3.75・ばらつき 1.82・2a9b11ec5）／周 3 PostLayout のプールを使わない歩き（`NO_DIFF`・+0.39・ばらつき 1.94）／周 4 文字の相のはみ出しの覚え（`NO_DIFF`・+0.59・ばらつき 1.24）／周 5 候補なし。
 - 段③（関数別）は昇格が要って `UNAVAILABLE` のまま。ただし相別の所要（`[frame_cost]`）で `frame_system` の中まで割れ、1 か所に固まった重い所は無いと分かったので、昇格しても雑音を越える 1 か所が出る見込みは小さい。残る直し（刻みを省く門 F1 と背景の結果で tick を起こす口）は本 spec に残る（要件 8.1・8.2・`requirements.md` の改訂欄）。本 spec は完了しない（要件 9.6）。
 
+#### 周 6（準備・毎 tick 1 回を前提にする所の洗い出しと固め・計測なし）
+
+- 何のための周か: 刻みを省く門（F1）を既定で入れる前に、開発者の前提（「ECS は仕組みの芯なので、tick を省くと問題が出うる」）に従い、毎画面更新に 1 回 tick が回ることを前提にしている所を全部挙げ、決定論テストで固める。CPU を変える直しではないので交互の測りはしない。
+- 台帳: FINAL（期限で止めた）から `set-phase IMPLEMENT --iteration 6` で開き直した。周 5 は SELECT から期限で FINAL へ進んだので周の記録が無く、作業場 `iter-5`（rank の写し）と分けるため 6 から始める。
+- 門が省いた画面更新で起きること（`tick_bridge.rs` の `tick_one_frame_with`）: 13 本のスケジュールはどれも回らない（どの crate の係も走らない）。`FrameCount`・`FrameTime`・`TickStart` は進まない。窓の書き込みの流し（`flush_window_pos_commands`）だけは毎回走る。回るのは、旗（`tick_wake::mark`）が立った・預けた期限（`arm_deadline`／`arm_after`）が来た・起動から 600 回以内・前に回してから 30 回（120Hz で約 250ms）の心拍、のどれかのときだけ。
+- 下の表の「穴」は、門を入れると心拍まで（最大約 250ms・中継の段ごとに）遅れる所。要件 7.2・8.2 により門を既定で入れる周で直し、直しと同じ周に決定論テストで固める。穴を残したまま門を既定で入れない。
+
+##### 回数（フレームの番号・回数で測る待ち）
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| N1 | `wintf` `ecs/world/mod.rs` `try_tick_world` | `FrameCount` は回した回だけ進む。読み手は記録の `frame=` と、`graphics/systems/surface.rs` の `mark_dirty_surfaces` の変化の印（値は読まない） | 番号は「回した回の数」になる。正しさには効かない | 既存 `world_tick_gate_tests.rs` `skipped_frames_advance_neither_frame_count_nor_frame_time_nor_tick_start` |
+| N2 | `areka-placement` `dpi_sync.rs` | DPI の食い違いの待ちを `FrameCount` で 30 フレームまで数える（`DPI_SYNC_HOLD_MAX_FRAMES`） | **穴**: 回した回しか数えないので、ほかに起こす物が無いと打ち切りが 30 回の心拍（約 7.5 秒）まで延びる | 既存 `dpi_sync_tests` 3 本（打ち切りの境・番号の一周）。直し（待つ間は毎フレーム回す予約）とテストは門の周 |
+| N3 | `areka-placement` `chain_finalize.rs` | 止まりの診断を 600 フレームで数える（`CHAIN_FINALIZE_STALL_FRAMES`） | 診断だけ。数えるのが回した回になり、報告が遅れる。doc に「門を既定で入れたら時刻で測る」と書いてある | 既存 `chain_finalize_tests` `resetting_the_stall_lets_a_second_wait_report_once_again`。時刻へ替えるかは門の周で決める |
+
+##### 時刻とアニメ（コマ送り・文字送り・待ち時間）
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| T1 | `wintf` `FrameTime` の読み手 | 回した回に `dola::now()` を入れ、読み手は絶対時刻で進める | 省いた後の回は正しい時刻へ飛ぶ。丸めない | 既存 N1 と同じテスト（`FrameTime` も見る） |
+| T2 | SERIKO のコマ送り | SERIKO は自分の時計で回り、表示は `PresentBridge::deliver`（`areka-runtime` `adapter.rs`）で ECS へ届く | `PRESENT` の旗で次の画面更新に回る | 既存 `tick_gate_config_producers_tests.rs` `every_areka_producer_marks_the_tick_wake`（字面） |
+| T3 | `wintf` `ecs/dola/mod.rs` `tick_dola_animators` | 動いているアニメータは毎 tick 進む | 動いている間は `ANIM` を立て続ける | **新** `dola/anim_wake_tests.rs` `a_running_animator_marks_the_anim_wake`（旗を消すと赤を確かめた）と既存の字面の名簿 |
+| T4 | 文字送り・バルーンの見え方・ホイールの溜め | 次の時刻を毎 tick 見る | 期限（`arm_deadline`／`arm_after`）と `REARM` で起きる | 既存 `frame_receiver_wake_tests.rs` 4 本・`frame_text_advance_tests` `wake_deadline_is_the_cue_time_capped_at_one_hour_after_the_frame`・`balloon_visibility_phase_wake_tests.rs`・`char_watch_tests` `pending_wheel_arms_the_wake_deadline_for_the_rest_of_the_interval`・字面の `balloon_visibility_phase_arms_the_deadline`・`text_phases_arm_the_deadline` |
+| T5 | `wintf` ツールチップ（`tooltip/system.rs`） | 出す待ち・巡回・試し直しを時刻で見る | 期限を預けて起きる | 既存 `turn_tests.rs` `deadline_is_rearmed_every_step_while_waiting_and_active`・`system_apply_tests.rs` `past_deadlines_are_not_rearmed_in_the_past`。**新** `tick_gate_tests.rs` `tooltip_arms_the_deadline`（旗の名簿は `mark` しか数えず、期限の呼出は見ていなかった） |
+| T6 | `wintf` `widget/text/typewriter_draw.rs` `update_typewriters` | 文字を `FrameTime` で 1 字ずつ出す | **穴**（wintf の中だけ）: 旗も期限も無い。areka は使わない（使うのは wintf の例だけ。areka の文字の層は T4 の形で起きる） | 門の周で、既定を入れる場所（wintf か areka か）と合わせて扱いを決める |
+| T7 | `wintf` 描画木の自動の格上げ（`graphics/visual/systems.rs`・`promotion_round.rs`） | 静かになって 3 秒で格下げ | 格下げが心拍 1 回ぶん遅れうる。絵は変わらない | 影響は CPU の持ち方だけなので固めない（理由をここに残す） |
+| T8 | `areka` `menu/trigger.rs` の問い合わせの期限（1000ms・`Instant` で見る） | 返事が来ないときの打ち切りを毎 tick 見る | **穴**: 期限を預けていない | 直し（`arm_deadline`）とテストは門の周 |
+| T9 | `areka-runtime` `frame/scale_text.rs` `text_layer_free`（47 行）・`frame/status_report.rs`（112・127 行） | 文字の層を借りられないフレームは仕事を見送り、次の画面更新で試し直す | 文字の相は見送るときに `REARM` を立てる。届けの相（`status_report`）は旗を立てないが、同じフレームのすぐ前の文字の相が同じ借りの不成立を見て `REARM` を立てるので、次のフレームは回る。害なし | 字面の名簿 `every_areka_producer_marks_the_tick_wake`（`frame/scale_text.rs` の `REARM`） |
+| T10 | `areka-emo-text` の作り直し・描き始め（`actor.rs` 240・452 行の拡大率の再追従と全消しの後、`actor_attach.rs` 126・293・307・416 行の描画範囲の戻りと再追従、`actor_scroll.rs` の手動の送り） | 「次のフレームで作り直す・描く」 | 害なし: 作り直しの契機（拡大率の変化＝`WM_DPICHANGED`・表示指令＝`PRESENT`・押下とホイール＝`POINTER`）は旗の立つ回に起き、同じフレームの後ろの相（`frame.rs` の 21 の相で、文字の拡大率の相と文字の相は drain・装着より後）が同じ回のうちに作り直して描く | 固めない（相の並びが理由。並びは `frame.rs` `run_seat_phases` と既存 `phase_cost_tests` `run_seat_phases_laps_once_per_phase`） |
+| T11 | `areka-runtime` `frame/move_hold.rs`・`frame/drain_resnap.rs` `run_move_drain_phase` の `\![move]` の預かり | 動かす窓と基準の窓の両方が最初の面を表示して拡大率が取れるまで預かり、毎フレーム解けるかを見る | 同じ席の窓を待つ預かりは害なし: 解ける契機（最初の面の表示）は同じ席の drain（`PRESENT`）で届き、同じフレームの後ろの相が見る。**穴**: 基準がほかの席の窓（`--base` がほかのゴースト）で、その席が席の繰り返しで後ろに回ると、解けるのは次に旗が立つ回か心拍になる | 直し（ほかの席の窓を待つ預かりが残る間は `REARM` を立てる）と、その腕で旗が立つ決定論テストは門の周。待つ相手の窓が出ないまま残ると門が省かなくなるので、P13 と同じく門を入れた走りで待機中に預かりが残らないことを確かめる |
+
+##### 変化の検出
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| C1 | `Changed`／`Added`（窓の手続きが書く `PointerState`・`WindowPos`・DPI など） | 次の tick で拾う | 書いたメッセージ自体が旗になり、省いた間の変化も次の回で 1 度だけ拾う | 既存 `world_tick_gate_tests.rs` `changes_made_during_skipped_frames_are_seen_by_the_next_run` |
+| C2 | `RemovedComponents`（`tree_system.rs`・`surface.rs`・`visual_sync.rs`・ドラッグの終わりほか） | 外した記録は次の tick で読む | `clear_trackers` をどこも呼ばないので、省いた間に外した記録も残る | **新** `world_tick_gate_tests.rs` `removals_made_during_skipped_frames_are_seen_by_the_next_run`（省いた回に `clear_trackers` を呼ぶと赤を確かめた） |
+| C3 | World を借りている間（tick の中）に届いたメッセージ（`wintf` `runtime/wndproc_bridge.rs` の借用中の枝） | 門の前から、受け手を呼ばずに既定の手続きへ流す（ドラッグの終わり 5 種だけ旗を立てる）。旗の写像（`dispatch_window_message` の頭の `tick_wake::mark`）を通らない | **穴**: tick の中で作った窓の `WM_SIZE`・`WM_MOVE`・`WM_SHOWWINDOW` など、その tick の仕事が起こしたメッセージが旗を立てない。前は次の画面更新が必ず回ったので拾えた。新しい窓を待つ相（P8・P11・預かりの列）は、次に誰かが旗を立てるか心拍まで待つ | 既存 `reentry_tests.rs` `handled_messages_raise_the_same_wake_bits_as_the_dispatch_table`・`wndproc_bridge_drag_cancel_tests.rs` の t07・t07b。直し（借用中の枝でも `wake_bits_for_message` の旗を立てる。受け手は呼ばないまま）と、その枝で旗が立つ決定論テストは門の周 |
+
+##### 入力と当たり
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| I1 | `wintf` `pointer/buffers.rs` → `transfer_buffers_to_world` | 窓の手続きが溜めた入力を毎 tick World へ移す | 6 つの入口がどれも `POINTER` を立てる | 既存 `tick_gate_tests.rs` `every_pointer_entry_point_calls_the_wake_helper`・`window_proc_dispatch_maps_the_message_to_bits` |
+| I2 | ドラッグ | ドラッグ中は毎フレーム動かす | tick の末尾で `DRAG` を立て直す | 既存 `drag/systems.rs` `dragging_entity_rearms_the_next_frame`・`no_dragging_entity_leaves_the_flag_down` |
+| I3 | `NCHITTEST` の覚え（`clear_nchittest_cache`） | 回した tick の終わりで消す | 省いた間は配置も変わらないので、覚えた答えは正しいまま。ボタンの変化は `POINTER` で回す | 変わらない（覚えの鍵は画面の点で、配置が変わるのは回した回だけ） |
+| I4 | クリック透過（`relay_vblank`） | — | tick の外で毎 vblank 回るので門の影響を受けない | 変わらない |
+| I5 | 押した・選んだの受け取り（`areka-input` `user_break.rs`・`balloon.rs`・`choice_drain.rs`） | 押した tick の中で受ける | `POINTER` で回った同じ tick の中で片付く | 変わらない |
+
+##### 描画・提示
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| P1 | 窓の書き込みの流し | 毎フレーム流す | 省いた回も流す。積む側は `WINDOW_CMD` を立てる | 既存 `tick_bridge.rs` `tick_one_frame_skips_the_world_tick_when_the_gate_finds_no_reason` |
+| P2 | 描画基盤の初期化・喪失・描画の失敗（`graphics/core.rs`・`init.rs`・`render.rs`） | 毎 tick 試し直す | `GRAPHICS` を立てる | 既存の字面の名簿 `every_wintf_producer_marks_the_tick_wake` |
+| P3 | `wintf` `graphics/composite.rs` `lose_present` → `surface_tone.rs` `retry_lost_present` | 描画面への写しに失敗すると透明にし、次の tick で試し直す | **穴**: 旗を立てないので、心拍まで透明のまま | 直し（`GRAPHICS` を立てる）とテストは門の周 |
+| P4 | 表示の構成・出力の色合いの変化（`app.rs`） | — | `WM_GEOMETRY` を立てる | 既存の字面の名簿 |
+| P5 | `wintf` `ecs/layout/systems/monitor_systems.rs` `detect_display_change_system`（219〜224 行） | モニタが 0 台と数えられたら表を保ち、表示の構成の変化の印を下ろさずに次の tick で読み直す | **穴**: 旗を立てないので、読み直しが心拍（約 4 回/秒）まで延びる。P3 と同じ形 | 直し（読み直しを待つ間は `REARM` で次のフレームを予約する）と、その腕で旗が立つ決定論テストは門の周 |
+| P6 | `areka-placement` `follow/move_shift.rs` `apply_char_shift`・バルーンの同じ口（163・177・272 行。相は毎フレーム回る前提の `areka-runtime` `frame/move_shift.rs`） | 窓・位置・寸・作業領域のどれかが無いと `warn!` して当てず、当て直し待ちの印を残して次のフレームで当て直す | **穴**: 材料の多くは窓のメッセージ（`WM_GEOMETRY`）や表示の作り直しで届くが、同じ tick の後ろの係で付く材料は新しい旗を伴わない。疑わしいときは回す | 直し（当て直し待ちが残る間は `REARM` を立てる）と、材料の無い腕で旗が立つ決定論テストは門の周 |
+| P7 | `areka-runtime` `frame/work_area_sync.rs`（93 行） | 見張りの印を進められないと、次のフレームで 1 回作り直す | 害なし: この回の作業領域の作り直しは済んでいて、次の作り直しは同じ表から同じ値を作る余分の 1 回（印のための作り直しで、出る値は変わらない）。遅れても見た目・位置は変わらないので直さない。診断ではなく見張りの印 | 固めない（理由をここに残す） |
+| P8 | `areka-runtime` `frame/attach.rs` `run_attach_phase`（146〜166 行） | 席の窓・`GraphicsCore`・`WucGraphicsResource` が揃うまで資産を持ったまま、次のフレームで試し直す | **穴**: 起動から 600 回の間と、描画基盤の無効の間（P2 の `GRAPHICS`）は回るが、reload と切り替えの後に窓ができるのを待つ間は旗が無い（窓は tick の中で作るので C3 にも当たる） | 直し（資産を持って待つ間は `REARM` を立てる。装着か破棄で待ちは必ず終わる）と、その腕で旗が立つ決定論テストは門の周 |
+| P9 | `areka-runtime` `frame/attach.rs`（503・553 行）・`areka-emo-text` `state_decoration.rs`（683 行）・`frame/scale_text.rs`（173 行）の `text_slot_view` が None の見送り | 文字の層の接続（拡大率の追従）を次のフレームへ回す | 害なし: 繋ぎ直しは置き場が取れた最初のフレームの文字の拡大率の相（`connect_balloon_text`）が行う。置き場は表示の確立（`ShowSurface`）で取れ、それは装着の相の中の同期の適用か、drain が受ける表示指令（`PRESENT`）で起きる。文字の拡大率の相はどちらよりも後ろで同じフレームに走る | 固めない（相の並びが理由・T10 と同じ） |
+| P10 | `areka-runtime` `frame/scale_text.rs` `run_text_phase`（302・321〜327 行）・`areka-emo-text` `actor_present.rs`（68 行）・`lib.rs`（70 行） | `present_frame` が `Err` を返すと記録して次のフレームで試し直す | **穴**: `REARM`・期限を置くのは次に現れる字（`next_reveal`）が在るときだけ。全部の字が出た後の失敗は心拍まで描き直されない | 直し（`Err` のときも `REARM` を立てる。失敗が続く間は回り続けるが、失敗は `error!` で残る）と、`Err` の腕で旗が立つ決定論テストは門の周 |
+| P11 | `areka-emo-text` `actor_present.rs`（57・113〜131・328 行）・`actor_attach.rs`（135・179 行）・`lib.rs`（79 行）の未解決の actor | 状態を溜めて描かず、次のフレームで試し直す | **穴**（P10 と同じ形）: 作っている途中の窓（`expected`）を待つ間も旗が無い。窓は tick の中で作るので C3 にも当たる | 直し（作っている途中の窓を待つ間は `REARM` を立てる）と、その腕で旗が立つ決定論テストは門の周。作る予定に無い未解決（`warn!` の腕）は `REARM` を立てない——解ける契機（窓の作成・登録）は C3 の直しと同じフレームの登録で起き、立て続けると解けない actor が 1 つあるだけで門が二度と省かなくなるため |
+| P12 | `areka-emo-text` `viewbox_draw.rs`（95 行）・`viewbox_draw_record.rs`（57 行）・`viewbox_draw_render.rs`（57 行）・`viewbox.rs` の失敗の後の全部の行の記録し直し | 失敗したフレームは位置を確定せず、次のフレームで全部の行を記録し直す | 害なし（P10 の直しの後）: 装置の喪失は `wintf` `graphics/core.rs` `check_device_removed` が `GRAPHICS` を立てて次のフレームを回す（P2）。それ以外の記録の失敗は `present_frame` の `Err` として返り、P10 の直しで `REARM` が立つ。独自の直しは要らない | P2 の字面の名簿と、P10 の門の周のテスト |
+| P13 | `areka-runtime` `frame/drain_resnap.rs`（487〜549・743・761 行）・`drain_resnap_defer.rs`・`areka-placement` `chain_realign.rs`（268・274・505 行）・`chain_finalize.rs` の連鎖の確定と並べ直しの見送り | 表示が出ていない・寸の反映が着地していない・窓が無いなどで見送り、次のフレームで試し直す | **穴**: 解ける契機の多く（表示＝`PRESENT`・窓の位置の反映＝`WM_WINDOWPOSCHANGED`・拡大率の待ち＝N2）は旗を立てるが、tick の中で作った窓（C3）と、ほかの席の窓を待つ形は旗が無い。疑わしいときは回す | 直し（見送りの印が残る間は `REARM` を立てる）と、見送りの腕で旗が立つ決定論テストは門の周。待ちが解けないまま残ると門が省かなくなるので、門を入れた走りで見送りの記録（`chain_finalize` の止まりの診断・N3）が待機中に出ないことを確かめる |
+| P14 | `wintf` `window/zorder_pair_maintain.rs`（322・512 行） | 重なりの要求を残したまま、次の巡で実測して照合する | 要求か孤児が残る巡は `ZORDER` を立て直す（370〜378 行）。後ろの係が足した要求は次に回る回（最悪で心拍）まで待つと doc に書いてあり、`areka-placement` の確立は先に走る | 既存の字面の名簿 `every_wintf_producer_marks_the_tick_wake`（`ZORDER`） |
+| P15 | `wintf` `graphics/systems/surface.rs` `deferred_surface_creation_system`（`visual_manager.rs` の説明・`world/mod.rs` の登録） | 寸が無効な実体・作成に失敗した実体を飛ばす | 害なし: この係は変化の印（`Changed<GlobalArrangement>` ほか）で絞っていて、毎 tick 試し直す形ではない。試し直すのは次に変化が起きた回で、門の前と同じ | 固めない（門の前から変化で動く） |
+
+##### 背景の結果（他のスレッドが送り、ECS の係が毎 tick 汲む）
+
+旗を立てている送り口（立てる所・固め）: SERIKO の表示 `adapter.rs`（`PRESENT`）・`move_cue.rs`（`PRESENT`）・`talk_lifecycle.rs`（`PRESENT`・既存 `frame_receiver_wake_tests` `a_text_message_taken_after_a_lifecycle_driven_frame_wakes_the_next_frame`）・`zorder_cue.rs`（`ZORDER`・既存 `the_zorder_wake_is_marked_after_the_self_selection`）・`window_state_cue.rs`（`ZORDER`・既存 `zorder_wake_is_marked_once_after_the_send`）・`scope_cue.rs`（`PRESENT`・既存 `naming_raises_the_present_wake_flag`）・`scope_build.rs`（既存 `emo2_scope_two_builds_on_worker_then_raises_the_wake_flag`）・`areka-emo-text` `actor_held.rs`（`PRESENT`・既存 `receipt_holds_without_applying_and_marks_present`）。どれも名簿の字面の検査（`every_areka_producer_marks_the_tick_wake` と逆向きの照合）にも載っている。
+
+旗を立てていない送り口（**穴**・どれも門の周で直す。送った直後に旗を立てる形を先にとる）:
+
+| 番号 | 送る所 | 汲む所 | 遅れると |
+|---|---|---|---|
+| B1 | `areka-runtime` `switch_cue.rs`（話のスレッド） | `areka-session` `shell_balloon_switch.rs` | シェル・バルーンの切り替えの始まり |
+| B2 | `areka-runtime` `change_cue.rs` | `areka-session` `ghost_switch_entry.rs` | ゴーストの切り替えの始まり |
+| B3 | `areka-runtime` `reload_cue.rs` | `areka-session` `reload.rs` | `\![reload]` |
+| B4 | `areka-session` `readme/readme_cue.rs` | `areka-session` `readme.rs` | readme を開く |
+| B5 | `areka` `install/install_cue.rs`・`update/update_cue.rs` | `areka` `seat_cues.rs` | 台本からのインストール・更新 |
+| B6 | `areka-runtime` `user_break_cue.rs` | `areka-input` `user_break.rs` | 入力は同じ tick で正しい。kanade への状態の知らせだけ遅れる |
+| B7 | `areka-runtime` `switch_assets.rs`（組み立てのスレッド・送った後の手が空） | `areka-runtime` `frame/switch.rs` | 皮の差し替え（`scope_build.rs` と同じく送った後の手で旗を立てれば足りる） |
+| B8 | `areka-session` `switch_copy.rs`（写しのスレッド） | `switch_copy.rs` の受け（`ghost_switch_entry.rs` から） | brief `background-result-tick-wake` の元の件 |
+| B9 | kanade の知らせ（`Stopped`・`Steady`・`ChangeCancelled`。線は `areka-session` `ghost_session.rs`・`ghost_session_runtime.rs` で作る） | `areka-session` `ghost_quit.rs` | 終わり・切り替えの受け渡し |
+| B10 | `areka-session` `seat_reaper.rs`（片付けのスレッド） | `seat_reaper.rs` の受け（`ghost_quit.rs` から） | 席の片付けの帳簿 |
+| B11 | 保存の書き手の失敗（`ghost_session.rs`・`runtime_boot.rs` で線を張る） | `areka-session` `write_failure.rs` | 失敗の知らせ |
+| B12 | `areka` `install/worker.rs`（問いは答えが来るまで worker を止める） | `areka` `install/desk.rs` | 問いの往復ごとに遅れる |
+| B13 | `areka` `install/fetch_url.rs`（取り寄せのスレッド） | `install/desk.rs`・`take_fetched` | 取り寄せた書庫 |
+| B14 | ファイルを選ぶ画面のスレッド（`install/desk.rs` `spawn_pick`・`roots/desk.rs`） | `install/desk.rs`・`seat_cues.rs`・`roots/desk.rs` | 選んだファイル |
+| B15 | `areka` `update/worker.rs` | `areka` `update/desk.rs` | 更新 |
+| B16 | kanade の返事（メニューの見出し `menu/captions.rs`） | `areka` `menu/trigger.rs` | 右クリックからメニューが出るまで（マウスが止まっていると最大約 250ms） |
+| B17 | kanade の返事（`menu/reset_pos_frame.rs`） | 同じファイルの受け | 位置の初期化 |
+| B18 | kanade の返事（話の切れ目の待ち・`frame/switch.rs`・`shell_balloon_switch.rs`） | `areka-runtime` `frame/switch.rs` | 切り替えの待ち |
+| B19 | kanade の返事（話の切れ目の待ち・`areka-session` `reload.rs`） | 同じファイルの受け | reload の待ち |
+| B20 | kanade の返事（homeurl・`update/desk.rs`） | 同じファイルの受け | 更新先の問い |
+| B21 | MCP の要求（`areka-mcp` `tools/bridge.rs`・wintf に依存しない） | `areka` `mcp/mod.rs` | MCP の道具の呼出ごと |
+| B22 | MCP の後回しの答え（`mcp/resolve.rs` の kanade の返事・`dump_surface.rs` の符号化のスレッド・`set_property.rs` の仕事のスレッド） | `mcp/mod.rs` `poll_later` | 後回しの段ごと |
+| B23 | 送る側の無い待ち（GPU の読み戻し `dump_balloon.rs`・席の結線を待つ段） | `poll_later` | 待つ間は毎フレーム回す予約が要る |
+| B24 | 1 回で汲む上限（`frame/drain_resnap.rs` の `MAX_DRAIN_PER_FRAME`＝1024）を超えた残り | 次の汲み | 上限に当たったら次のフレームを予約する |
+| B25 | `wintf` `widget/bitmap_source/task_pool.rs`（画像の復号・当たりの α の型・`EcsWorld::spawn`） | `drain_task_pool_commands`（Input） | 復号した絵と新しい当たりの型（見た目に出る） |
+
+- B9・B16〜B20・B22 の送り手（kanade・`areka-actor`）は wintf に依存しない。送り口ごとに旗を立てる手を渡すか、受け取り口（線を作る所）を包むかは門の周で決める（brief `background-result-tick-wake` の Approach の 3 と同じ論点）。B21 は `main.rs` の `all_entrances` から起こす手を渡す形と、`areka-mcp` に wintf を足す形がある。
+- 疑わしいときは回す: 送り手に手を渡せない所は、待ちが残る間は `REARM` で毎フレーム回す（B23 と同じ形）。背景の結果を門のために遅らせない（要件 8.2）。
+
+##### 診断
+
+| 番号 | 場所 | 毎 tick を前提にしている所 | 門を入れた形で | 固め |
+|---|---|---|---|---|
+| D1 | `wintf` `tick_diag`（`[tick] kind=window`） | 1 秒窓の数 | 省いた回を `skipped`、心拍を `heartbeat` で数える。判定の `tick_skip_ratio` はこれを読む | 既存 `tick_diag_tests.rs` `window_close_reports_counters_and_then_resets_them` |
+| D2 | `wintf` `cost_diag` の `cat=tick`（`run_async_tick`） | 1 回の所要の p50・p95 | 回した回と省いた回が混ざる（`n` は vblank の数）。CPU の割合（サイクルの和）は正しい | 内訳の読み方として記録する（`tick_fixed` の所要の中央値は省いた回へ寄る） |
+| D3 | `wintf` `transition_diag` の刻印 | 刻印の `frame=` と tick の始まりからの経過 | 省いた間の刻印は前に回した回の番号と始まりを使う（経過が 1 フレームより長く出る） | 診断だけ。直さない |
+| D4 | `areka-runtime` `frame/phase_cost.rs`（`[frame_cost]`） | 1 秒窓は次に回した回で閉じる | 何もしない間は行が出ず、窓が長くなる | 既存 `phase_cost_tests` `the_window_closes_after_one_second_with_the_sums`。診断だけ |
+
+##### 付録: 「次のフレームで試し直す」の洗い出し
+
+- 引き方: `crates/` の下の `.rs` から、名前が `_test.rs`・`_tests.rs`・`/tests/`・`/examples/`・`test_support`・`testkit`・`/benches/` のものと、道具の crate（`areka-impl-watch`・`ukadoc-survey`・`surface-compare`・`real-run-kit`・`pilot`・`sample-ghost-kit`・`crash-report-kit`・`log-capture-kit`・`temp-path-kit`・`areka-shiori-testdll*`）を除き、`次フレーム|次の ?tick|次の刻み|次のフレーム|再試行|委ね|next frame|next tick|retry|retrie|defer|try again|試し直|やり直` を grep した（370 か所）。下の各行は「ファイル:行 → 行き先」。行き先は上の表の番号か、毎 tick の再試行に当たらない理由。
+- 毎フレームの相の早い `return` も見た: `areka-runtime` `frame.rs` `run_seat_phases` の 21 の相（文字送り・装着・名指しのスコープ・装置の変化・DPI・作業領域・drain・差し替え・可視性・寸の突合・重なり・常に手前・シェルの再スナップ・move の取り出し・move のずれ・連鎖の確定・並べ直し・文字の拡大率・文字・届け・倍率の知らせ）。待ちの印を残したまま戻るのは P6・P8・P13・N2 と、`move_hold.rs` の預かり（T11）・`scope_add.rs` の作成待ちの列（窓の作成を待つ＝C3 の直しで起きる・資産の失敗は `fail_scope` で待ちを捨てる）・`switch.rs` の差し替えの段（B7・B18 の結果の到着で進む）・`window_state.rs`・`zorder_drain.rs`（受け口が空なら戻るだけで待ちを持たない）・`scale_notice.rs`（積まれた変化が無ければ戻るだけ）で、表に無い待ちは無かった。
+
+- `crates/areka/src/main.rs`:380 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/mcp/check_script.rs`:40 → B22
+- `crates/areka/src/mcp/dump_balloon.rs`:42 → B23
+- `crates/areka/src/mcp/dump_surface.rs`:104,286 → B22
+- `crates/areka/src/menu/ghost_frame.rs`:6 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/menu/install_frame.rs`:6 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/menu/mod.rs`:141 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/menu/roots_frame.rs`:6 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/menu/shell_frame.rs`:7 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/menu/trigger.rs`:77,107,247 → T8・B16
+- `crates/areka/src/menu/trigger.rs`:275,292,350,364,368,370,371,377,380,383,388,390,392,545,547,549 → B16（右の二度押しの預け）
+- `crates/areka/src/menu/trigger.rs`:469 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/areka/src/menu/update_frame.rs`:7 → 起こすたびの登記・結線のやり直し（tick ごとではない）
+- `crates/areka/src/update/procedure.rs`:177,214,221,341 → 毎 tick の再試行ではない（イベントの後送りの列）
+- `crates/areka-actor/src/lib.rs`:52 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-actor/src/ui.rs`:15 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-emo-atlas/src/pack.rs`:69,97,123 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-emo-compose/src/lib.rs`:169 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-emo-present/src/mount.rs`:5,38,170 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-present/src/presenter/refresh.rs`:61 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-present/src/presenter/show.rs`:233 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-present/src/shell_target.rs`:9 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/actor.rs`:240,452 → T10
+- `crates/areka-emo-text/src/actor.rs`:633 → 毎 tick の再試行ではない（空回しのやり直し）
+- `crates/areka-emo-text/src/actor_attach.rs`:126,293,307,416 → T10
+- `crates/areka-emo-text/src/actor_attach.rs`:135,179 → P11
+- `crates/areka-emo-text/src/actor_present.rs`:57,113,119,125,131,328 → P11
+- `crates/areka-emo-text/src/actor_present.rs`:68 → P10
+- `crates/areka-emo-text/src/actor_present.rs`:294,647 → P2
+- `crates/areka-emo-text/src/actor_scroll.rs`:4 → T10
+- `crates/areka-emo-text/src/balloon_overrides.rs`:44 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/canvas.rs`:296,516 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/draw_metrics.rs`:80,255,281,318,392 → 再試行しない（台詞の切れ目まで試し直さない）
+- `crates/areka-emo-text/src/layout.rs`:72,203,375 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）（改行の遅延）
+- `crates/areka-emo-text/src/layout_scan.rs`:123,130,209,421 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）（改行の遅延）
+- `crates/areka-emo-text/src/layout_scan_glyph.rs`:39 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）（改行の遅延）
+- `crates/areka-emo-text/src/lib.rs`:70 → P10
+- `crates/areka-emo-text/src/lib.rs`:79 → P11
+- `crates/areka-emo-text/src/lookahead.rs`:162,169,178,183,213 → 毎 tick の再試行ではない（空回しのやり直し）
+- `crates/areka-emo-text/src/marker_surface.rs`:68 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/sink.rs`:24 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/state.rs`:16 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/state_decoration.rs`:683 → P9
+- `crates/areka-emo-text/src/viewbox.rs`:6,67,75 → P12
+- `crates/areka-emo-text/src/viewbox_draw.rs`:95,96 → P12
+- `crates/areka-emo-text/src/viewbox_draw_decoration.rs`:19,20 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/viewbox_draw_record.rs`:57 → P12
+- `crates/areka-emo-text/src/viewbox_draw_render.rs`:57 → P12
+- `crates/areka-emo-text/src/wrap.rs`:91 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-emo-text/src/writing.rs`:368 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-input/src/lib.rs`:303,477,507,557 → B16
+- `crates/areka-kanade/src/schedule/balloon_events.rs`:233,249 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/schedule/resources.rs`:207 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/schedule/sstp.rs`:145 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/schedule/steady.rs`:774 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/schedule/translate.rs`:51,210,215,226,284,303,318 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/schedule/wait_queue.rs`:79 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-kanade/src/shiori/mod.rs`:38 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-mcp/src/handler.rs`:4 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-mcp-bridge/src/service.rs`:543,544 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-nar/src/install.rs`:731 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-nar/src/lib.rs`:70,99 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-parsers/src/balloon/model.rs`:694 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-parsers/src/kv/parse.rs`:12 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-parsers/src/package/resolve_shell.rs`:5 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-parsers/src/sakura/decode.rs`:198 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-parsers/src/shell/model.rs`:5 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-placement/src/chain_finalize.rs`:530,663,667,668 → N3・P13
+- `crates/areka-placement/src/chain_realign.rs`:82,268,274,505,520,523,527 → P13
+- `crates/areka-placement/src/dpi_sync.rs`:261,277 → N2
+- `crates/areka-placement/src/follow/drag_follow.rs`:300 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-placement/src/follow/move_shift.rs`:111 → N2
+- `crates/areka-placement/src/follow/move_shift.rs`:137,152,181,281 → I2
+- `crates/areka-placement/src/follow/move_shift.rs`:163,177,272 → P6
+- `crates/areka-placement/src/follow/window_move.rs`:43,471,483,503,582,621,639 → N2・P6（見送りの経路の分類）
+- `crates/areka-placement/src/follow.rs`:181 → N2・P6（見送りの経路の分類）
+- `crates/areka-placement/src/measure.rs`:232,237 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-placement/src/resolver.rs`:389,496 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-placement/src/script_balloon.rs`:412,414,425,428,431,435 → 毎 tick の再試行ではない（台本の値を持ったまま、次に置き直す契機で使う）
+- `crates/areka-placement/src/spawn.rs`:689,825,826 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-placement/src/transition_diag.rs`:153 → P13（見送りの段の名前）
+- `crates/areka-placement/src/transition_diag.rs`:743 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-placement/src/zorder_group_ledger.rs`:728,729 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/adapter.rs`:104 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/assets.rs`:173 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/balloon_visibility.rs`:237,289,323,382,455,465 → T4
+- `crates/areka-runtime/src/balloon_visibility_held.rs`:5 → T4
+- `crates/areka-runtime/src/balloon_visibility_phase.rs`:688,766 → T4
+- `crates/areka-runtime/src/balloon_visibility_timeout_suppression_cases.rs`:578,580,607 → T4
+- `crates/areka-runtime/src/balloon_visibility_wait.rs`:125,249 → T4
+- `crates/areka-runtime/src/frame/attach.rs`:146,161 → P8
+- `crates/areka-runtime/src/frame/attach.rs`:503,553 → P9
+- `crates/areka-runtime/src/frame/balloon_offset_follow.rs`:6 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/frame/drain_resnap.rs`:100,112 → B24
+- `crates/areka-runtime/src/frame/drain_resnap.rs`:425 → N2
+- `crates/areka-runtime/src/frame/drain_resnap.rs`:487,499,504,549,743,761,771,772,773 → P13
+- `crates/areka-runtime/src/frame/drain_resnap_defer.rs`:3,17,22,25,29 → P13
+- `crates/areka-runtime/src/frame/move_shift.rs`:10,78 → N2
+- `crates/areka-runtime/src/frame/scale_text.rs`:47 → T9
+- `crates/areka-runtime/src/frame/scale_text.rs`:57,62,82,305 → T4
+- `crates/areka-runtime/src/frame/scale_text.rs`:117 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/frame/scale_text.rs`:173 → P9
+- `crates/areka-runtime/src/frame/scale_text.rs`:239 → N2
+- `crates/areka-runtime/src/frame/scale_text.rs`:302,325 → P10
+- `crates/areka-runtime/src/frame/status_report.rs`:112,127 → T9
+- `crates/areka-runtime/src/frame/work_area_sync.rs`:11,191 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/frame/work_area_sync.rs`:93 → P7
+- `crates/areka-runtime/src/frame/work_area_sync.rs`:199,248 → N2
+- `crates/areka-runtime/src/move_cue.rs`:101 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/areka-runtime/src/placement_tests/mod.rs`:11 → テストのファイル
+- `crates/areka-runtime/src/placement_tests/transition_judge.rs`:646 → テストのファイル
+- `crates/areka-seriko/src/calls.rs`:52,71,117 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-seriko/src/looper_refresh.rs`:104,188,231 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-seriko/src/parts_refresh.rs`:153 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-seriko/src/state.rs`:203 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-session/src/boot_seam.rs`:44,109 → 結線のやり直し・実行系へ委ねる説明（tick ごとではない）
+- `crates/areka-session/src/ghost_quit.rs`:30 → B9
+- `crates/areka-session/src/ghost_session_handle.rs`:58,69,110 → 結線のやり直し・実行系へ委ねる説明（tick ごとではない）
+- `crates/areka-session/src/ghost_session_runtime.rs`:24,58,69 → 結線のやり直し・実行系へ委ねる説明（tick ごとではない）
+- `crates/areka-shiori-client/src/charset.rs`:5,47 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-shiori-client/src/error.rs`:92 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-shiori-client/src/helper_select.rs`:78 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-shiori-client/src/lib.rs`:15 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-shiori-client/src/shiori3.rs`:181 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-shiori-host/src/window.rs`:258,396,428,455,456,468 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-sylphya/src/store/read.rs`:83,86,93,98 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/areka-sylphya/src/store/write.rs`:242,340 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/dola/src/cue/schedule/tests.rs`:110 → ECS の係でない（毎 tick の再試行ではない）
+- `crates/wintf/src/api.rs`:228 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/app.rs`:48 → P4
+- `crates/wintf/src/ecs/clickthrough/controller.rs`:42,45,47,108,114,191 → I4
+- `crates/wintf/src/ecs/dola/mod.rs`:93,333 → T3（再試行ではない）
+- `crates/wintf/src/ecs/drag/state/mod.rs`:50 → I2
+- `crates/wintf/src/ecs/graphics/systems/init.rs`:102,169,190 → P2
+- `crates/wintf/src/ecs/graphics/systems/surface.rs`:117,159,178,186,207,216,229,235,240,247,253,265,271,279 → P15
+- `crates/wintf/src/ecs/graphics/systems/surface_tone.rs`:188 → P3
+- `crates/wintf/src/ecs/graphics/visual_manager.rs`:14 → P15
+- `crates/wintf/src/ecs/graphics/wuc_resource.rs`:43,120 → P2
+- `crates/wintf/src/ecs/layout/hit_test/mod.rs`:154,226 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/layout/systems/monitor_systems.rs`:165,219,222 → P5
+- `crates/wintf/src/ecs/pointer/buffers.rs`:416,425 → I1
+- `crates/wintf/src/ecs/pointer/dispatch/mod.rs`:254 → I1
+- `crates/wintf/src/ecs/pointer/dispatch/tests.rs`:226 → テストのファイル
+- `crates/wintf/src/ecs/widget/bitmap_source/resource.rs`:67 → P2
+- `crates/wintf/src/ecs/widget/bitmap_source/tests.rs`:261,265 → テストのファイル
+- `crates/wintf/src/ecs/widget/text/draw_labels.rs`:72 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/wintf/src/ecs/widget/text/typewriter_draw.rs`:174 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/wintf/src/ecs/widget/text/typewriter_layout.rs`:106,114 → T6
+- `crates/wintf/src/ecs/window/window_band.rs`:10 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/window/window_pos/mod.rs`:72,96,221,222,274 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）（SWP_DEFERERASE の旗）
+- `crates/wintf/src/ecs/window/window_pos/tests.rs`:49,110,120,168 → テストのファイル
+- `crates/wintf/src/ecs/window/zorder_chain.rs`:12 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/window/zorder_chain_apply_exec.rs`:170,171 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/wintf/src/ecs/window/zorder_pair.rs`:727,728,893,930,931 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/wintf/src/ecs/window/zorder_pair_establish.rs`:30,35,99 → 再試行しない（失敗は記録だけ・同じ失敗を繰り返さない）
+- `crates/wintf/src/ecs/window/zorder_pair_maintain.rs`:33,171,265,318,322,512 → P14
+- `crates/wintf/src/ecs/window_proc/lifecycle.rs`:234 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/window_proc/mouse_click.rs`:101 → I1
+- `crates/wintf/src/ecs/window_proc/mouse_move.rs`:182,290,348 → 窓の手続きの中で済む（tick の外）
+- `crates/wintf/src/ecs/window_proc/window_pos.rs`:418 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/ecs/world/mod.rs`:342,343,351,354,356 → P3・P15（係の登録の行）
+- `crates/wintf/src/ecs/world/tick_wake.rs`:29,139 → P2（旗の説明）
+- `crates/wintf/src/runtime/message_loop.rs`:13 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/runtime/tick_bridge.rs`:167 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）（DwmFlush の説明）
+- `crates/wintf/src/runtime/window_factory.rs`:59 → 再試行しない（印を外す所が無い）
+- `crates/wintf/src/runtime/wndproc_bridge.rs`:6 → 語の別の意味（委ねる・遅延・やり直しの説明で、毎 tick の再試行ではない）
+- `crates/wintf/src/runtime/wndproc_bridge.rs`:80,161 → C3
+
+##### 次（門の周）
+
+1. 門を入れた走り（`AREKA_TICK_GATE=1`・印あり・rank の 7 分）を 1 本採り、`[tick]` の `skipped` と判定の `tick_skip_ratio` で省略率を測る（待機には背景の結果が来ないので、穴が残っていても省略率は変わらない）。
+2. その後で、上の穴（N2・T8・T11・C3・P3・P5・P6・P8・P10・P11・P13・B1〜B25、T6 は扱いを決める）を直して決定論テストで固め、門を既定で入れる。既定を入れる場所（wintf の `EcsWorld::new` か、areka の `tick_gate_config`）もこのとき決める。`AREKA_TICK_GATE=0` で戻せる安全弁は残す。
+   - P11 は 2 つの腕を決定論テストで固める: 作っている途中の窓（`expected`）を待つ間に `REARM` が立つ腕と、資産の失敗などで `scope_add.rs` の `fail_scope` が待ちを捨てた後は待ちが残らない（`REARM` を立て続けない）腕。
+3. 交互の測り（A＝門なし・B＝門あり）と FINAL へ。
+
 ## 7. 件 2
 
 出どころ: 長い間隔と `held_by` は `python tools/perf/idle-breakdown.py gaps <走り>`（各フォルダの `gaps.txt`）。間隔の中の tick の窓と、間隔の前後の台本と SERIKO の動きは、同じフォルダの `run.log` の `[tick] kind=window` の行（`ticks`・`skipped`・`heartbeat`・`max_us`）と、`kanade: 応答にスクリプト`・`areka_seriko` の `loop 抽選発火`・`loop 末尾残留`・`bind 適用`・`bind から外れた`・`loop 停止` の行を時刻で並べて読んだ。分けの規則は設計の前提 A10（tick が重なる間隔では apply・compose・present を和に足さない）。走りは節 1 の 4 本（SSP の emo2 と同時）で、SSP を止めた走りは取っていない。

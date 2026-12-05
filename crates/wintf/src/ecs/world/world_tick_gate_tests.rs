@@ -358,6 +358,41 @@ fn changes_made_during_skipped_frames_are_seen_by_the_next_run() {
     );
 }
 
+/// 外した記録は `clear_trackers` を呼ばない限り捨てられない。省略の回にそれを呼ぶ所が
+/// できると、省略の間に外した部品を次の tick が拾えなくなる。
+#[test]
+fn removals_made_during_skipped_frames_are_seen_by_the_next_run() {
+    let mut ecs = EcsWorld::new();
+    ecs.set_tick_gate(true);
+
+    ecs.world_mut().insert_resource(ChangedSeen::default());
+    let entity = ecs.world_mut().spawn(ChangeProbe(0)).id();
+    ecs.add_systems(
+        Update,
+        |mut seen: ResMut<ChangedSeen>, mut removed: RemovedComponents<ChangeProbe>| {
+            seen.0.extend(removed.read());
+        },
+    );
+
+    fast_forward_warmup(&mut ecs);
+    ecs.try_tick_world();
+
+    ecs.world_mut().entity_mut(entity).remove::<ChangeProbe>();
+    for _ in 0..3 {
+        assert_eq!(ecs.decide_tick_with(no_wake()), TickDecision::Skip);
+        ecs.note_skipped_tick();
+    }
+    assert!(ecs.world().resource::<ChangedSeen>().0.is_empty());
+
+    ecs.try_tick_world();
+    ecs.try_tick_world();
+    assert_eq!(
+        ecs.world().resource::<ChangedSeen>().0,
+        vec![entity],
+        "省略を挟んでも、外した記録は次に回した tick でちょうど 1 度だけ拾えるべき"
+    );
+}
+
 // ------------------------------------------- 省略経路でも 13 本の順序は不変
 
 /// 省略と全走が交互に来ても、回した tick の 13 本は毎回同じ順序で走る。

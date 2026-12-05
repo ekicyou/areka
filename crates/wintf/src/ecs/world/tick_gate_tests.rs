@@ -419,6 +419,21 @@ fn every_wintf_producer_marks_the_tick_wake() {
     }
 }
 
+/// 期限で起きる側（ツールチップの待ち）。旗の名簿は `mark` しか数えないので、期限を預ける
+/// 呼出が消えても名簿の検査は緑のまま通る。
+#[test]
+fn tooltip_arms_the_deadline() {
+    for (label, src) in [
+        ("tooltip/mod.rs", include_str!("../tooltip/mod.rs")),
+        ("tooltip/system.rs", include_str!("../tooltip/system.rs")),
+    ] {
+        assert!(
+            code_only(src).contains("tick_wake::arm_after("),
+            "{label}: 期限を預ける呼出（tick_wake::arm_after(）が無い"
+        );
+    }
+}
+
 /// `pointer/buffers.rs` は投入の入口が 6 つあり、旗を立てるのはその全部である。
 ///
 /// 呼出は私設ヘルパー 1 本に束ねてあるので、`tick_wake::mark(` が在るだけでは
