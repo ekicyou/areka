@@ -1,23 +1,33 @@
 //! 単一スレッドで回すスケジュールの一覧のテスト。
 //!
-//! bevy 0.19 には実行器を読む公開の口が無いので、`set_executor` の 1 行を消しても
-//! 実行のテストは緑のまま通る。そこで一覧の中身と、`EcsWorld::new` の本文が一覧から
+//! bevy 0.19 には実行器を読む公開の口が無いので、係が走ったスレッドを記録して確かめるほか、
+//! 一覧の中身と、`EcsWorld::new` の本文が一覧から
 //! `set_executor` を回していること（本文を読む構造の検査・`tick_diag_tests.rs` と同じやり方）を固定する。
 
 use super::*;
 
-/// 一覧は窓を作る `UISetup` と WUC に触る 5 本の 6 本で、この順。
-#[test]
-fn single_threaded_schedules_are_the_six_wuc_and_window_schedules() {
-    let expected = [
+fn all_in_run_order() -> [InternedScheduleLabel; 13] {
+    [
+        Input.intern(),
+        Update.intern(),
+        PreLayout.intern(),
+        Layout.intern(),
+        PostLayout.intern(),
         UISetup.intern(),
         GraphicsSetup.intern(),
+        Draw.intern(),
         PreRenderSurface.intern(),
         RenderSurface.intern(),
         Composition.intern(),
         CommitComposition.intern(),
-    ];
-    assert_eq!(single_threaded_schedules(), expected);
+        FrameFinalize.intern(),
+    ]
+}
+
+/// 一覧は 13 本すべてで、`try_tick_world` が回す順と同じ並び。
+#[test]
+fn single_threaded_schedules_are_all_thirteen_in_run_order() {
+    assert_eq!(single_threaded_schedules(), all_in_run_order());
 }
 
 /// 一覧のスケジュールは全部 `EcsWorld::new` が入れている（一覧が空振りしない）。
@@ -53,4 +63,39 @@ fn ecs_world_new_sets_executor_only_from_the_list() {
         .expect("EcsWorld::new が一覧を回していない");
     let set = body.find("set_executor(").unwrap();
     assert!(list < set, "set_executor は一覧の繰り返しの中に在るべき");
+}
+
+#[derive(Resource, Clone, Default)]
+struct ObservedThreads(
+    std::sync::Arc<std::sync::Mutex<Vec<(InternedScheduleLabel, std::thread::ThreadId)>>>,
+);
+
+/// `try_tick_world` 1 回で、13 本の係はすべて呼び出し元のスレッドで走る。
+#[test]
+fn every_schedule_runs_on_the_calling_thread() {
+    let labels = all_in_run_order();
+    let mut ecs = EcsWorld::new();
+    let sink = ObservedThreads::default();
+    ecs.world_mut().insert_resource(sink.clone());
+    for label in labels {
+        ecs.add_systems(label, move |out: Res<ObservedThreads>| {
+            out.0
+                .lock()
+                .expect("観測バッファの毒化なし")
+                .push((label, std::thread::current().id()));
+        });
+    }
+
+    assert!(ecs.try_tick_world());
+
+    let caller = std::thread::current().id();
+    let observed = sink.0.lock().expect("観測バッファの毒化なし").clone();
+    let ran: Vec<_> = observed.iter().map(|(label, _)| *label).collect();
+    assert_eq!(ran, labels, "13 本が 1 度ずつ回る順に走る");
+    for (label, thread) in &observed {
+        assert_eq!(
+            *thread, caller,
+            "{label:?} が呼び出し元以外のスレッドで走った"
+        );
+    }
 }

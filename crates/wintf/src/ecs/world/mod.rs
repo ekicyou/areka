@@ -23,8 +23,12 @@ use std::rc::Weak;
 use std::time::Instant;
 use tracing::{error, info};
 
-/// 単一スレッドで回すスケジュール（WUC に触る係と窓を作る係はここに置く）。
+/// 単一スレッドで回すスケジュール（13 本すべてを回る順に並べる）。
 /// `intern()` が const でないため、定数の代わりに固定の配列を返す関数にする。
+///
+/// 理由は 2 つある。WUC に触る 6 本（UISetup・GraphicsSetup・PreRenderSurface・
+/// RenderSurface・Composition・CommitComposition）は UI スレッドに固定しなければならない（下記）。
+/// 残る 7 本は、待機中の tick では係の仕事よりワーカーを起こして待ち合わせる費用のほうが大きい。
 ///
 /// WUC（Windows.UI.Composition）はスレッド親和 API であり、かつ DispatcherQueue は
 /// 「メッセージポンプが回るスレッド」に居ないと合成 commit が永遠に flush されない。
@@ -38,14 +42,21 @@ use tracing::{error, info};
 /// DispatcherQueue がポンプの無い worker に紐づき、エラーを一切出さないまま
 /// 画面へ何も合成されない（ECS 経由の試作: 窓は visible・SetBrush/SetRoot 全成功・
 /// 内容だけ出ない／ECS 非依存でメインスレッド生成の試作: 表示される、で切り分け確定）。
-pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 6] {
+pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 13] {
     [
+        Input.intern(),
+        Update.intern(),
+        PreLayout.intern(),
+        Layout.intern(),
+        PostLayout.intern(),
         UISetup.intern(),
         GraphicsSetup.intern(),
+        Draw.intern(),
         PreRenderSurface.intern(),
         RenderSurface.intern(),
         Composition.intern(),
         CommitComposition.intern(),
+        FrameFinalize.intern(),
     ]
 }
 
@@ -163,7 +174,7 @@ impl EcsWorld {
             schedules.insert(Schedule::new(CommitComposition));
             schedules.insert(Schedule::new(FrameFinalize));
 
-            // WUC に触る係と窓を作る係は UI スレッドで回す（理由は single_threaded_schedules）。
+            // 13 本とも UI スレッドで回す（理由は single_threaded_schedules）。
             for label in single_threaded_schedules() {
                 match schedules.get_mut(label) {
                     Some(sc) => {

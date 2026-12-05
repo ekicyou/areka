@@ -168,9 +168,9 @@ fn monitor_box_style(monitor: &crate::ecs::Monitor) -> BoxStyle {
 ///
 /// # 遷移観測の刻印は World 資源から組む
 ///
-/// 本システムは `Update` に登録されており、`Update` は**既定の多スレッド実行器**で回る。
-/// ワーカースレッドからは `transition_diag` のスレッド局所ミラーが見えない（`frame=0` の
-/// 行が出る）ため、刻印は必ず `Res<FrameCount>`＋`Res<TickStart>` から
+/// 本システムは `Update` に登録されている。`Update` は今は UI スレッドで回るが、
+/// 多スレッドの実行器に載ればワーカースレッドからは `transition_diag` のスレッド局所ミラーが
+/// 見えない（`frame=0` の行が出る）ため、刻印は必ず `Res<FrameCount>`＋`Res<TickStart>` から
 /// [`transition_diag::stamp_from_world`] で組む——`transition_diag::stamp()` を呼ぶのは
 /// 退行である。
 #[allow(clippy::too_many_arguments)]
@@ -279,8 +279,8 @@ fn monitors_or_log_failure(
 ///
 /// # `stamp`
 /// 値変化更新の `monitor` レコードと、窓の拡大率再導出の `windpi` レコードに載せる刻印。
-/// **呼出側が World 資源から組んで渡す**——本関数は多スレッド実行器で
-/// ワーカースレッドに載り得るため、自分でスレッド局所ミラーを読んではならない。
+/// **呼出側が World 資源から組んで渡す**——呼ぶシステムが多スレッドの実行器に載れば
+/// 本関数はワーカースレッドで走るため、自分でスレッド局所ミラーを読んではならない。
 pub(crate) fn apply_monitor_snapshot(
     commands: &mut Commands,
     root_entity: Entity,

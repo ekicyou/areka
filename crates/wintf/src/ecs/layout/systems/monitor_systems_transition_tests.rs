@@ -6,18 +6,17 @@
 //!   レコードが 1 行出て、新旧の DPI と作業領域が復元できること。既存の `debug` 行・
 //!   窓の拡大率再導出（`redrive`）はそのまま残ること。
 //! - **無変化では記録しない**——値が動いていないモニタでは 1 行も出ないこと。
-//! - **刻印の出所**——`detect_display_change_system` は `Update` に載り、
-//!   `Update` は**既定の多スレッド実行器**で回る。ワーカースレッドからはスレッド局所
-//!   ミラーが見えないため、刻印は World 資源（`FrameCount`＋`TickStart`）から組まねば
-//!   ならない。
+//! - **刻印の出所**——`detect_display_change_system` が tick を回したのとは別のスレッドで
+//!   走ってもずれないよう、刻印は World 資源（`FrameCount`＋`TickStart`）から組まねばならない。
+//!   別のスレッドからはスレッド局所ミラーが見えない。
 //!
-//! # 多スレッド実行の相ではログ捕捉を根拠にしない
+//! # 別のスレッドの相ではログ捕捉を根拠にしない
 //!
 //! `capture_under_filter` は `tracing::subscriber::with_default`＝**スレッド局所**の
-//! 差替であり、bevy の既定実行器がシステムをワーカースレッドへ載せると 1 行も届かない。
-//! そこで多スレッドの相の検証は**ログではなくデータ**で行う——レコード純関数へ渡す
+//! 差替であり、システムが別のスレッドで走ると 1 行も届かない。
+//! そこで別のスレッドの相の検証は**ログではなくデータ**で行う——レコード純関数へ渡す
 //! `Stamp` そのものを共有資源へ書き出し、`FrameCount` と突き合わせる
-//! （雛形＝`transition_diag_tests::world_stamps_match_frame_count_under_the_default_multi_threaded_executor`）。
+//! （雛形＝`transition_diag_tests::world_stamps_match_frame_count_on_a_thread_other_than_the_ticking_one`）。
 //! 逆に、行の字面を見るテストは**シングルスレッド実行器を明示**して捕捉を成立させる。
 //!
 //! 「出ない」を見るテストには、同じ捕捉窓の内側に必ず拾えるはずの**対照行**を置く。
@@ -25,9 +24,6 @@
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
-/// 本番の `World` 構築の逐語。`Update` が既定の実行器のまま挿入されていることを字面で
-/// 見張るために読む（bevy 0.19 で `Schedule::get_executor_kind` が撤去されたため）。
-const WORLD_CONSTRUCTION_SRC: &str = include_str!("../../world/mod.rs");
 use windows::Win32::Foundation::RECT;
 
 use super::tests::{
@@ -39,7 +35,7 @@ use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::transition_diag::{
     KIND_MONITOR, KIND_WINDPI, RECORD_PREFIX_TAG, TRANSITION_TARGET,
 };
-use crate::ecs::world::{EcsWorld, Update};
+use crate::ecs::world::EcsWorld;
 use crate::ecs::{DPI, Monitor, WindowPos};
 
 /// 実機サインオフが用いる directive のうち、本チャネルを点灯させるもの。
@@ -285,7 +281,7 @@ fn the_window_origin_is_silent_under_the_default_directives() {
 }
 
 // ---------------------------------------------------------------------------
-// 多スレッド実行器のままの相（データで見る）
+// tick を回したのとは別のスレッドの相（データで見る）
 // ---------------------------------------------------------------------------
 
 /// 観測点が 1 回の実行で使った刻印。
@@ -299,12 +295,12 @@ struct StampObservation {
     thread: ThreadId,
 }
 
-/// 観測の集積先（共有参照＋内部可変＝実行器が直列化しない形）。
+/// 観測の集積先（共有参照＋内部可変。試験側のスレッドから読み出す）。
 #[derive(Resource, Clone, Default)]
 struct ObservedMonitorStamps(Arc<Mutex<Vec<StampObservation>>>);
 
 /// **本番と同じ資源から刻印を組み、本番と同じ `apply_monitor_snapshot` を呼ぶ**観測系
-/// システム。`Update` へ登録して既定の多スレッド実行器のまま回す。
+/// システム。tick を回したのとは別のスレッドで回る Schedule に載せる。
 #[allow(clippy::too_many_arguments)]
 fn observe_monitor_stamp(
     mut commands: Commands,
@@ -340,8 +336,10 @@ fn observe_monitor_stamp(
     );
 }
 
-/// 既定の多スレッド実行器のまま `Update` を回し、モニタ表更新の観測点が使う刻印の
-/// フレーム番号が `FrameCount` と一致することを、**ログ捕捉に依らず**確かめる。
+/// tick を 1 回回した World を、tick を回したのとは別のスレッドで回る Schedule に渡し、
+/// モニタ表更新の観測点が使う刻印のフレーム番号が `FrameCount` と一致し、そのスレッドからは
+/// 写しが見えないことを、**ログ捕捉に依らず**確かめる。別のスレッドを使い捨ての
+/// `std::thread::scope` で起こす理由は `transition_diag_tests` の同名の雛形と同じ。
 ///
 /// # 本テストが示さないこと
 ///
@@ -355,7 +353,7 @@ fn observe_monitor_stamp(
 /// 「実在モニタは現状のまま＋探針だけ値を変えたもの」にする——実在モニタは
 /// `differs_in_value` が偽で無操作、探針だけが値変化更新の分岐へ入る。
 #[test]
-fn monitor_stamps_match_frame_count_under_the_default_multi_threaded_executor() {
+fn monitor_stamps_match_frame_count_on_a_thread_other_than_the_ticking_one() {
     let mut ecs = EcsWorld::new();
 
     let mut query = ecs.world_mut().query::<&Monitor>();
@@ -367,44 +365,43 @@ fn monitor_stamps_match_frame_count_under_the_default_multi_threaded_executor() 
     let sink = ObservedMonitorStamps::default();
     ecs.world_mut().insert_resource(sink.clone());
     ecs.world_mut().insert_resource(InjectedMonitors(injected));
-    ecs.add_systems(Update, observe_monitor_stamp);
 
-    // 検証が空振りしていないこと——`Update` は既定の実行器（多スレッド）のままである。
-    // bevy 0.19 で `Schedule::get_executor_kind` が撤去され（実行器は `Box<dyn SystemExecutor>`
-    // として私有）、実行形態を実行時に読む手段が無くなった。ゆえに**構築側の字面**で見張る——
-    // `Update` だけは実行器を差し替えずに挿入されている、という形をそのまま固定する。
-    // 誰かが `Update` を `set_executor` で単スレッドへ落とせば、この逐語が消えて赤になる。
-    assert!(
-        WORLD_CONSTRUCTION_SRC.contains("schedules.insert(Schedule::new(Update));"),
-        "本番の World 構築が `Update` の実行器を差し替えている。既定の多スレッド実行器を前提とする本テストは空振りする"
-    );
-
-    assert!(
-        ecs.try_tick_world(),
-        "システム登録済みの World は tick する"
-    );
+    assert!(ecs.try_tick_world(), "World は tick する");
     let expected = ecs.world().resource::<FrameCount>().0;
     assert_eq!(expected, 1, "1 周で FrameCount は 1 になる");
+
+    let world = ecs.world_mut();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut schedule = Schedule::default();
+            schedule.set_executor(bevy_ecs::schedule::SingleThreadedExecutor::new());
+            schedule.add_systems(observe_monitor_stamp);
+            schedule.run(world);
+        })
+        .join()
+        .expect("別のスレッドの観測が完了する");
+    });
 
     let observations = sink.0.lock().expect("観測バッファの毒化なし").clone();
     assert!(
         !observations.is_empty(),
         "観測系システムが 1 度も走っていない（空虚に緑になっている）"
     );
+    // 別のスレッドでは写しが見えない（frame=0）ことをその場の実測で示す＝
+    // `stamp()` へ退行したときに何が起きるかの直接証拠。
+    let ui_thread = std::thread::current().id();
     for observation in &observations {
+        assert_ne!(
+            observation.thread, ui_thread,
+            "観測は tick を回したのとは別のスレッドで走る: {observation:?}"
+        );
         assert_eq!(
             observation.from_world.frame, expected,
-            "多スレッド実行でもモニタ表更新点の刻印は FrameCount とずれない: {observation:?}"
+            "別のスレッドでもモニタ表更新点の刻印は FrameCount とずれない: {observation:?}"
         );
-    }
-
-    // ワーカースレッドに載った観測があれば、そこでは写しが見えない（frame=0）ことを
-    // その場の実測で示す＝`stamp()` へ退行したときに何が起きるかの直接証拠。
-    let ui_thread = std::thread::current().id();
-    for observation in observations.iter().filter(|o| o.thread != ui_thread) {
         assert_eq!(
             observation.from_mirror, 0,
-            "ワーカースレッドからは写しが読めない（World を持つ点が stamp() を呼ぶ退行の検出）: {observation:?}"
+            "別のスレッドからは写しが読めない（World を持つ点が stamp() を呼ぶ退行の検出）: {observation:?}"
         );
     }
 
@@ -438,14 +435,14 @@ fn code_only(source: &str) -> String {
 
 /// **本テストは補助ではなく、この性質の唯一の担い手である。**
 ///
-/// 上の多スレッドテストは `stamp()` への退行を**原理的に一度も捕まえられない**——
+/// 上の別のスレッドのテストは `stamp()` への退行を**原理的に一度も捕まえられない**——
 /// 実測でも変異を入れて 8/8 緑のままだった。理由は載るスレッドの運ではなく配線である:
-/// 変異が入る行は `detect_display_change_system` の中にあるが、多スレッドテストが走らせる
+/// 変異が入る行は `detect_display_change_system` の中にあるが、別のスレッドのテストが走らせる
 /// のは探針システム `observe_monitor_stamp`（自分で刻印を組み `apply_monitor_snapshot` を
 /// 直に呼ぶ）であり、本番システムのほうは同 tick で
 /// `display_configuration_changed()` が偽ゆえ早期 return して記録点に到達しない。
 ///
-/// つまり多スレッドテストが示すのは「モニタ表更新点の**形**で組んだ刻印はワーカースレッド
+/// つまり別のスレッドのテストが示すのは「モニタ表更新点の**形**で組んだ刻印は別のスレッド
 /// でも `FrameCount` と一致する」までであり、「本番の記録点が**実際にその組み方をしている**」
 /// を示すのは本テストだけである。両者は役割が違い、どちらも落とせない。
 #[test]
