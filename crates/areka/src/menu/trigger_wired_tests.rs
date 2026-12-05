@@ -167,8 +167,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
 
 /// えみりの形の固定入力から組んだ配置の全 scope の窓で、右クリックの道（押して離す →
 /// 照会への返事 → メニューの組み立て）を通しても panic しない。窓の scope は手で書かず、配置の設定が
-/// 返した scope の全部で作る。scope 2 以上の窓があると `char_scope` と
-/// `visible_resource_for` の `debug_assert!(scope <= 1)` で落ちる。
+/// 返した scope の全部で作る。
 #[test]
 fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
     let (menu_tx, menu_rx) = channel::<KanadeMsg>();
@@ -241,4 +240,104 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
         vec![0, 1],
         "メニューは scope 0 と 1 の窓でだけ組まれる"
     );
+}
+
+/// スコープ 2 の窓を 1 枚作って右クリックし、照会の名前を取り出す。`reply` が `Some` ならそれを返事にし、
+/// 受け取るまでの tick（`None` は返事なしで上限時間を過ぎた tick）の結果を返す。
+fn right_click_on_scope_two(reply: Option<ResourceOutcome>) -> (Vec<ResourceId>, bool) {
+    let (menu_tx, menu_rx) = channel::<KanadeMsg>();
+    let (mouse_tx, _mouse_rx) = channel::<KanadeMsg>();
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
+    let dir = TempPath::new("menu-wired-scope-two");
+    let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
+    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::bind_pending_readme(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
+    crate::menu::wire_first_seat_menu(&mut world, menu_tx, shifted_to_screen);
+    let window = world
+        .spawn((
+            CharWindowMarker { scope: 2 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            WindowHandle {
+                hwnd: HWND(0x1002 as *mut _),
+            },
+        ))
+        .id();
+    crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+
+    let now = Instant::now();
+    let press = Phase::Bubble(PointerState {
+        client_point: Point { x: 30, y: 40 },
+        double_click: wintf::ecs::pointer::DoubleClick::Right,
+        ..Default::default()
+    });
+    assert!(areka_input::on_char_pointer_pressed(
+        &mut world, window, window, &press
+    ));
+    let release = PointerState {
+        client_point: Point { x: 30, y: 40 },
+        released: ButtonReleased {
+            right: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(handle_release(&mut world, window, &release, now));
+    let KanadeMsg::ResourceQuery { ids, reply: tx } = menu_rx.try_recv().expect("照会が 1 件届く")
+    else {
+        panic!("ResourceQuery を期待");
+    };
+    assert!(menu_rx.try_recv().is_err(), "照会はちょうど 1 件");
+    let tick = match reply {
+        Some(outcome) => {
+            tx.send(
+                ids.iter()
+                    .map(|id| {
+                        let o = if id.as_str() == "char2.popupmenu.visible" {
+                            outcome.clone()
+                        } else {
+                            ResourceOutcome::NoContent
+                        };
+                        (id.clone(), o)
+                    })
+                    .collect(),
+            )
+            .expect("受け口は生きている");
+            now + Duration::from_millis(16)
+        }
+        None => now + QUERY_TIMEOUT + Duration::from_millis(16),
+    };
+    let ready = poll_once(&mut world, tick);
+    if let Some(ready) = &ready {
+        assert_eq!(ready.request.scope, 2);
+    }
+    (ids, ready.is_some())
+}
+
+/// スコープ 2 の窓の右クリックは `char2.popupmenu.visible` を 1 件だけ尋ね、値 `0` だけがメニューを止める。
+#[test]
+fn a_right_click_on_a_scope_two_window_asks_char2_visible_and_only_zero_suppresses() {
+    let cases = [
+        (Some(ResourceOutcome::Value("0".to_string())), false),
+        (Some(ResourceOutcome::Value("1".to_string())), true),
+        (Some(ResourceOutcome::Value("".to_string())), true),
+        (Some(ResourceOutcome::NoContent), true),
+        (Some(ResourceOutcome::Failed("boom".to_string())), true),
+        (None, true),
+    ];
+    for (reply, shown) in cases {
+        let (ids, built) = right_click_on_scope_two(reply.clone());
+        let visible = ids
+            .iter()
+            .filter(|id| id.as_str() == "char2.popupmenu.visible")
+            .count();
+        assert_eq!(visible, 1, "{reply:?}: {ids:?}");
+        assert_eq!(built, shown, "{reply:?}");
+    }
 }

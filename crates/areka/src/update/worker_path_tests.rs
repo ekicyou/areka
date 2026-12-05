@@ -25,6 +25,7 @@ use crate::install::fetch_url_test_support::FakeFetch;
 use crate::menu::captions::send_query;
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::events_named;
+use areka_kanade::resources::ResourceId;
 use areka_runtime::spine::{HOMEURL_RESOURCE, RecordedCall, SPIN_WAIT};
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use areka_session::ghost_switch::SwitchInFlight;
@@ -190,7 +191,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     let kanade = session_for_test(&rig.world)
         .and_then(|s| s.kanade().cloned())
         .expect("A の kanade の送出端");
-    send_query(&kanade, vec![HOMEURL_RESOURCE])
+    send_query(&kanade, vec![ResourceId::Fixed(HOMEURL_RESOURCE)])
         .expect("kanade へ照会を送れる")
         .recv_timeout(SPIN_WAIT)
         .expect("kanade が照会に答える");

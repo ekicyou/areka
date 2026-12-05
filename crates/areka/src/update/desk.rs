@@ -20,7 +20,7 @@ use areka_ghost::BasewareRoots;
 use areka_ghost::catalog::{descript_name, homeurl, list_shells};
 use areka_ghost::catalog_roots::balloons_for;
 use areka_kanade::online::OnlineCounter;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{ChangeOrigin, KanadeMsg, ShioriMethod};
 use bevy_ecs::world::World;
 
@@ -468,7 +468,7 @@ pub(crate) fn on_steady(world: &mut World) {
         for (seat, session) in seats.in_boot_order(index) {
             match session
                 .kanade()
-                .and_then(|kanade| send_query(kanade, vec![HOMEURL]).ok())
+                .and_then(|kanade| send_query(kanade, vec![ResourceId::Fixed(HOMEURL)]).ok())
             {
                 Some(query) => queries.push((seat, query)),
                 None => tracing::debug!(
