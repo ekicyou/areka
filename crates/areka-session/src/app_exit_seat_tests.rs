@@ -106,6 +106,7 @@ fn closing_one_of_two_seats_leaves_the_other_seats_windows_ledgers_and_epoch() {
 fn fake_prepared(world_seat_marker: fn(&mut World, GhostSeatId)) -> PreparedWindows {
     PreparedWindows {
         descript: StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -252,5 +253,31 @@ fn closing_a_seat_drops_only_that_seats_chain_and_quitting_drops_the_receiver() 
         (after_close, chain_keys(&world)),
         ((Some(vec![b.chain_key()]), true), None),
         "((席 A を閉じた後の鍵, B の鎖が同じ), 終了の後の鍵)"
+    );
+}
+
+/// 席の窓の片付け（切り替え・降ろす・終了）は、スコープ 2 以降の窓も同じ席の窓として閉じる。
+#[test]
+fn closing_and_quitting_take_down_the_extra_scope_windows_too() {
+    use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
+
+    let mut world = World::new();
+    world.insert_non_send(AppExit::new());
+    let (a, b) = (seat(&mut world, "A"), seat(&mut world, "B"));
+    spawn_seat_windows_for_test(&mut world, a, &[0, 1, 2, 3], "a");
+    spawn_seat_windows_for_test(&mut world, b, &[0, 1, 2], "b");
+
+    let closed = close_windows_for_restart(&mut world, a);
+    let after_close = (
+        closed.closed(),
+        window_entities(&mut world, a).len(),
+        window_entities(&mut world, b).len(),
+    );
+    let quit = quit_app(&mut world, ExitOrigin::Smoke);
+
+    assert_eq!(
+        (after_close, quit, window_entities(&mut world, b).len()),
+        ((8, 0, 6), 6, 0),
+        "((閉じた A の枚数, A の残り, B の残り), 終了で閉じた枚数, B の残り)"
     );
 }

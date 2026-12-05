@@ -512,6 +512,7 @@ impl SwitchRig {
             },
         });
         let descript = StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),

@@ -39,6 +39,7 @@ fn unwirable_inputs() -> GhostBootInputs {
 fn decisions() -> (StartupDescriptValues, GhostDecision, BalloonDecision) {
     (
         StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),

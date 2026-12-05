@@ -97,6 +97,8 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
 /// 違う宣言を見うる）。
 #[derive(Clone)]
 pub struct StartupDescriptValues {
+    /// 窓を作るスコープの集まり（昇順・採寸で外したスコープは含まない）。起動の資産も同じ集まりで組む。
+    pub scopes: Vec<u32>,
     /// 採寸 k₀ と attach（`attach_target`）が共有する作者基準 DPI。
     pub author_dpi: areka_placement::AuthorDpi,
     /// shell descript の `seriko.zorder` の生の値（未指定なら `None`）。解釈は台帳の層が行う。
@@ -197,6 +199,8 @@ pub fn prepare_ghost_windows(
     // `restored_scope_marks` の順で保存位置を反映した placements を得て、titles と一緒に closure へ
     // move する。作者基準 DPI は `prepared` を分解する前に取り出して呼び手へ返す。
     let author_dpi = prepared.author_dpi;
+    // 上限（`MAX_WINDOW_SCOPE`）は配置の導きが掛け済みなので u32 に収まる。
+    let scopes: Vec<u32> = prepared.scopes.iter().map(|&scope| scope as u32).collect();
     // 重なりの基底の生の値も同じ読取から取り出す（解釈は結線の先＝台帳の層が行う）。
     let zorder_raw = prepared.zorder_raw.clone();
     // 窓の組の descript の値も同じ読取から取り出し、窓を作る閉包で帳簿へ据える（解釈は帳簿の層）。
@@ -265,6 +269,7 @@ pub fn prepare_ghost_windows(
 
     Ok(PreparedWindows {
         descript: StartupDescriptValues {
+            scopes,
             author_dpi,
             zorder_raw,
             default_surfaces,
@@ -615,6 +620,7 @@ fn boot_wired(
     let outcome = areka_runtime::wire_runtime(
         world,
         wiring,
+        &descript.scopes,
         descript.author_dpi,
         descript.zorder_raw.as_deref(),
         kanade_stop,
@@ -673,6 +679,10 @@ fn boot_wired(
 #[cfg(test)]
 #[path = "boot_shell_tests.rs"]
 mod boot_shell_tests;
+
+#[cfg(test)]
+#[path = "boot_scopes_tests.rs"]
+mod boot_scopes_tests;
 
 #[cfg(test)]
 #[path = "shell_balloon_switch_session_lap_tests.rs"]

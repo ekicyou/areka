@@ -166,10 +166,10 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
 }
 
 /// えみりの形の固定入力から組んだ配置の全 scope の窓で、右クリックの道（押して離す →
-/// 照会への返事 → メニューの組み立て）を通しても panic しない。窓の scope は手で書かず、配置の設定が
-/// 返した scope の全部で作る。
+/// 照会への返事 → メニューの組み立て）を通ると、どの窓でもその scope のメニューが組まれる。窓の scope は
+/// 手で書かず、配置の設定が返した scope の全部で作る。
 #[test]
-fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
+fn a_right_click_on_every_emily_shaped_window_builds_its_scope_menu() {
     let (menu_tx, menu_rx) = channel::<KanadeMsg>();
     let (mouse_tx, _mouse_rx) = channel::<KanadeMsg>();
     let mut world = World::new();
@@ -237,8 +237,8 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
     }
     assert_eq!(
         built,
-        vec![0, 1],
-        "メニューは scope 0 と 1 の窓でだけ組まれる"
+        vec![0, 1, 2, 3, 4],
+        "メニューは窓ごとにその scope で組まれる"
     );
 }
 

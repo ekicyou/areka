@@ -203,7 +203,7 @@
   - _Dispatch: standard — 依頼と結果の型に列と集まりを通す_
   - _Requirements: 1.4_
 
-- [ ] 6.4 起動で、宣言されたスコープの集まりの窓を作って装着する
+- [x] 6.4 起動で、宣言されたスコープの集まりの窓を作って装着する
   - 配置の設定の読みを 1.1 の関数へ替え、起動の descript の値にスコープの集まりを載せ、実行系の結線が引数で受けて資産を組む。固定の `[0, 1]` の導きを消す
   - 起動の結線で、組み立ての材料と、seriko へ名指しの既定の面の候補を渡す
   - 起動でスコープ 2 以降の資産づくりに失敗したら、そのスコープの窓を作らずに続ける（窓づくりの後に分かったときは装着の計画の前に片付ける）。理由は error に残す
@@ -289,3 +289,4 @@
 - 6.1: メニューの `send_query` は今も `Vec<&'static str>` を受けて中で `ResourceId::Fixed` に包む。6.2 で `char2.popupmenu.visible` を送るには `query_ids`・`send_query`・`interpret` の `visible_id` を `ResourceId` に替える。`interpret` の `menu_resource_unexpected_id` の warn の道にはテストが無い。
 - 範囲外: `areka` の `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が機械の負荷が高いときに 1 回赤になった（単独では緑・答えるスレッドの時間に依る）。完了の棚卸で起票を判断する。
 - 6.3: 切り替えの依頼は席の窓のスコープの列を運ぶ（`accept_skin_with` が `seat_windows` から取る・窓が無い席は warn `skin_switch_no_context reason=seat_windows` で断る）。シェルの結果は `SwapFinish::Shell { declared, shell_source }`（`shell_source` は `Option<ShellWorldSource>`・本番は常に Some）で、`finish_shell` は今 `..` で読み捨てる（6.6 が使う）。テストの席に窓を据える口は `areka_session` の `ghost_seats_pair_test_support::spawn_seat_windows_for_test`。読み直し（`reload.rs`）は Accepted 以外を `end_skins("kanade_gone")` で閉じるので、窓の無い席では印が実情と合わない（warn が先に本当の理由を残す・6.6 で触るなら `no_context` を分ける）。
+- 6.4: 起動の集まりは `StartupDescriptValues.scopes`（`PreparedPlacement.scopes` から）→ `wire_runtime(.., scopes)`。起動でスコープ 2 以降のバルーンが作れないと error を残してそのスコープを外し、`run_attach_phase` が装着の計画の前に `RuntimeWiring::remove_scope(.., "boot_assets_missing")` で窓を片付ける（このとき `scope_windows_changed` の hook が起動の装着の前に走る・6.5 で中身を入れるときにこの順で困らないか確かめる）。scope 0 だけのゴーストは装着の info の `unused` が 1→0 になり debug 1 行が消える（窓・位置・入力・メニューは同じ・完了の検証で要件 1.6 の「記録」の読み方として触れる）。`reseed_tests` は新しいシェルが立てるスコープ 2 に `reseed_scope_not_running` が 1 件出る前提（6.6 で変わりうる）。

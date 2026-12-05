@@ -137,8 +137,10 @@ use areka_ghost::ticker::{LoopTickerConfig, Tick, TickerMsg, spawn_loop_ticker};
 use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_parsers::package::MountError;
+use areka_sakura::ActorKey;
 use areka_seriko::{
-    AnimationTable, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng, spawn_seriko,
+    AnimationTable, NamingDefaults, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng,
+    spawn_seriko,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -327,10 +329,16 @@ pub struct RuntimeInputs {
     pub boot_origin: BootOrigin,
 }
 
-/// 起動の scope 集合。placement の `detect_scopes` が返しうる最大の組 `[0, 1]` を固定で返し、
-/// ゴーストの中身は読まない（scope 1 が無いゴーストでは [`frame::plan_attachments`] が unused に分ける）。
-fn derive_scopes() -> Vec<u32> {
-    vec![0, 1]
+/// 名指しで出す既定の面の候補（名指しはスコープ 2 以降だけなので、書かれていない側は 2 の候補）。
+fn naming_defaults(default_surfaces: &DefaultSurfaces) -> NamingDefaults {
+    NamingDefaults {
+        written: default_surfaces
+            .written_candidates()
+            .into_iter()
+            .map(|(scope, candidates)| (ActorKey::from(scope.to_string()), candidates))
+            .collect(),
+        others: DefaultSurfaces::unwritten_candidates(2),
+    }
 }
 
 /// [`build_boot_assets_with_shell`] へ作者基準 DPI を供給する**唯一の呼び出し点**。
@@ -405,7 +413,7 @@ const _: fn() = || {
 /// ——構築入力の組立と各エンジンの結線＋二段の観測に徹する。
 ///
 /// # 手順
-/// 1. `build_boot_assets_for`（`scopes` は `derive_scopes` の固定の `[0, 1]`。作者基準 DPI は
+/// 1. `build_boot_assets_for`（`scopes` は配置の準備が descript から導いた窓のスコープの集まり。作者基準 DPI は
 ///    引数 `author_dpi`＝placement の準備が読んだ値をそのまま搬送。シェルは引数 `shell`＝配置の準備が
 ///    決めた起動のシェルで、手順5 の起動へも同じ値を渡す）。`Err` は `classify_wiring_error`
 ///    （起点不在＝`warn!`・他＝`error!`）の上 `wired=false` を呼び手へ返す
@@ -439,9 +447,11 @@ const _: fn() = || {
 /// `ghost_session::boot_ghost_strict` は `Err` を返す）。boot の前に
 /// 起こした seriko は、boot 失敗時 `surface_sink` drop で inbox 切断→worker 自然終了ゆえ handle を
 /// drop（非 RAII・detach）して打ち切る（hang させない）。
+#[allow(clippy::too_many_arguments)]
 pub fn wire_runtime(
     world: &mut World,
     inputs: RuntimeInputs,
+    scopes: &[u32],
     author_dpi: AuthorDpi,
     zorder_descript: Option<&str>,
     kanade_stop: Sender<KanadeNotice>,
@@ -464,7 +474,6 @@ pub fn wire_runtime(
         }
     }
 
-    let scopes = derive_scopes();
     // 作者基準 DPI は placement の準備が **1 度だけ**読んだ値を
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
@@ -473,7 +482,7 @@ pub fn wire_runtime(
     let assets = match build_boot_assets_for(
         &inputs.ghost_root,
         &inputs.balloon_root,
-        &scopes,
+        scopes,
         author_dpi,
         shell,
         default_surfaces,
@@ -560,7 +569,7 @@ pub fn wire_runtime(
         rng: seeded_rng(seed),
         pick_rng: seeded_rng(pick_seed),
         text_routing: boxes.text_routing(),
-        naming_defaults: Default::default(),
+        naming_defaults: naming_defaults(default_surfaces),
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
     // `CueSink` を実装し `#[derive(Clone)]` 済みゆえ spawn_seriko の戻り値を直接 surface sink として束へ載せる。

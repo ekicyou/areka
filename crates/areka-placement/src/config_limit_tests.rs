@@ -42,7 +42,7 @@ fn scope_config_default_enables_limit_and_side_mode() {
 /// 取得経路（`merge_scope_windowpositions`）が行う。
 #[test]
 fn build_placement_config_keeps_canonical_defaults_for_all_scopes() {
-    // emo2 実測相当（scope0/1）＋ char2（scope は足さない）
+    // emo2 実測相当（scope0/1）＋ char2
     let ghost = kv(&[("kero.name", "エモ"), ("char2.name", "三人目")]);
     let shell = kv(&[
         ("seriko.alignmenttodesktop", "bottom"),
@@ -53,7 +53,10 @@ fn build_placement_config_keeps_canonical_defaults_for_all_scopes() {
     ]);
     let cfg = build_placement_config(&ghost, &shell);
 
-    assert_eq!(cfg.scopes.keys().copied().collect::<Vec<_>>(), vec![0, 1]);
+    assert_eq!(
+        cfg.scopes.keys().copied().collect::<Vec<_>>(),
+        vec![0, 1, 2]
+    );
     for (scope, sc) in &cfg.scopes {
         assert!(
             sc.balloon_limit,

@@ -173,10 +173,10 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
 
     // GhostWindows は Clone（小さな Entity 写像）。apply が `&mut World` を要するため、
     // 窓写像を先に clone して world の不変借用をループへ跨がせない（借用衝突回避）。
-    let ghost_windows = seat_windows(world, seat)
+    let mut ghost_windows = seat_windows(world, seat)
         .expect("ゲートで存在確認済み")
         .clone();
-    let window_scopes: Vec<usize> = ghost_windows.scopes().collect();
+    let mut window_scopes: Vec<usize> = ghost_windows.scopes().collect();
 
     // 資産は高々 1 回消費（ゲート成立後にのみ take）。既に None（二重 attach の異常）なら log-first で
     // 観測して打ち切る（panic しない・attached を立てて以降の空回りを止める）。
@@ -189,6 +189,22 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
         wiring.attached = true;
         return;
     };
+
+    // 起動で資産を作れなかったスコープ 2 以降の窓は、装着の計画の前に片付ける（理由は資産づくりが記録済み）。
+    let unbuilt: Vec<u32> = window_scopes
+        .iter()
+        .filter_map(|&scope| window_scope(scope))
+        .filter(|&scope| scope >= 2 && !assets.shells.iter().any(|shell| shell.scope == scope))
+        .collect();
+    if !unbuilt.is_empty() {
+        for scope in unbuilt {
+            wiring.remove_scope(seat, world, scope, "boot_assets_missing");
+        }
+        ghost_windows = seat_windows(world, seat)
+            .expect("スコープ 0 の窓は残る")
+            .clone();
+        window_scopes = ghost_windows.scopes().collect();
+    }
 
     let plan = plan_attachments(&window_scopes, &assets);
 

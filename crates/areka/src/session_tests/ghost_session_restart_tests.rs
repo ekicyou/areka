@@ -383,6 +383,7 @@ fn commit_without_task_pool_logs_error() {
     let mut world = World::new();
     let prepared = PreparedWindows {
         descript: StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -410,6 +411,7 @@ pub(super) fn boot_round(
     sample: &SampleRoot,
 ) -> (GhostSession, ScriptedShioriHandle) {
     let descript = StartupDescriptValues {
+        scopes: vec![0, 1],
         author_dpi: areka_placement::AuthorDpi::DEFAULT,
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),
