@@ -808,7 +808,7 @@ python tools/perf/perf-ledger.py goal-text --goal draw-load-parity
 
 ```
   PERF-LOOP FINAL: GOAL_MET run=<token> idle_cpu=<x.xx> judge=PASS iters=<n> commits=<k>
-  PERF-LOOP FINAL: STOPPED run=<token> reason=<plateau|safety|measure_failed|iteration_cap|companion_missing>
+  PERF-LOOP FINAL: STOPPED run=<token> reason=<plateau|safety|measure_failed|iteration_cap|companion_missing|deadline>
       best_idle_cpu=<x.xx> top_remaining=<stage:item:share> iters=<n>
 ```
 

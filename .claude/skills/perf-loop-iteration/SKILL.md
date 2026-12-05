@@ -393,7 +393,7 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
        終える（要件 1.4 に無い理由でループを止めないため。ここだけは `next-phase` に行がない）。
      - それ以外 → 未達を登記して止める。
        ```
-       python tools/perf/perf-ledger.py final --goal <goal> --outcome STOPPED --reason <plateau|safety|measure_failed|iteration_cap> --top-remaining <stage:item:share>
+       python tools/perf/perf-ledger.py final --goal <goal> --outcome STOPPED --reason <plateau|safety|measure_failed|iteration_cap|deadline> --top-remaining <stage:item:share>
        ```
        あわせて `<spec_dir>\requirements.md` の `## 改訂欄` へ 1 項を `Edit` で足す（要件 5.7）:
        日付・**未達の判定式**（⑵／⑷a など）・到達値と目標値・**残る最大項**（順位表の
@@ -465,6 +465,19 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
 （`NO_DIFF`・`WORSE`）を読んで判断する（`perf-ledger.py entries --goal <goal>`）。
 稼働していない spec の担当ファイルを触ったら、その spec の `brief.md` へ申し送る旨を
 `entry.json` の `reason` へ `handoff:<spec 名>:<ファイル>` として残す。
+
+### 期限で最終判定へ移るとき
+
+開発者が FINAL へ移る時刻を決めたときは、それより前は ⑷a を満たしていても周を続け、時刻を過ぎた後の
+最初の相の境で出来事 `deadline` を使う（`next-phase --phase <相> --event deadline`）。
+
+- RANK・SELECT・RECORD の境 → FINAL。
+- 変更を抱えた相（IMPLEMENT・TEST・REMEASURE・DECIDE）→ RECORD。その変更は採らない。RECORD の 2 と同じ手で
+  戻し、`verdict: NA`・`reason: deadline` で記録してから、RECORD で `deadline` を使って FINAL へ。
+- 最終判定の走りが決めた終わりの時刻までに収まらない周（テスト・追随・交互の 4 本）は始めない。
+- FINAL が PASS でなければ、`goal_met_candidate` で来たときの「止まらない」は使わず、
+  `final --outcome STOPPED --reason deadline` で数と残る最大項を登記して止める。
+- 時刻と開発者の言葉は、その周の `reason`（`deadline:<時刻>`）と spec の検証の記録に残す。
 
 ### 走行ごとに机を取るとき
 

@@ -169,27 +169,42 @@ VERDICTS = ("ADOPTED", "NO_DIFF", "WORSE", "TESTS_RED", "FOLLOWUP_FAIL", "MEASUR
 #: 相の遷移表（設計 C2・純関数）。`next-phase` と `status` の既定の `next=` はここだけを見る。
 #: 行き先 `@PREVIOUS@` は「直前の相へ戻る」（`--previous` で渡すか、台帳の `previous_phase` を読む）。
 #: `FINAL` は終端で行き先が無い。
+#: `deadline` は開発者が決めた時刻を過ぎたときの出来事。周の境（RANK・SELECT・RECORD）からは FINAL へ、
+#: 変更を抱えた相（IMPLEMENT〜DECIDE）からは採らずに戻して RECORD を経てから FINAL へ行く。
 #: TOOLFIX を何回まで許すか（`[stop].toolfix_retry`）は台帳を持つ呼び手が数え、上限に達したら
 #: `toolfix_fail` を渡す——回数は相の関数の外にある（純関数を状態に依存させない）。
 PREVIOUS_PHASE_MARKER = "@PREVIOUS@"
 PHASE_TRANSITIONS: dict[str, dict[str, str]] = {
     "PREFLIGHT": {"ok": "BASELINE", "toolfix_needed": "TOOLFIX"},
     "BASELINE": {"ok": "RANK", "measure_failed": "TOOLFIX"},
-    "RANK": {"ok": "SELECT"},
-    "SELECT": {"ok": "IMPLEMENT", "no_candidate": "FINAL"},
+    "RANK": {"ok": "SELECT", "deadline": "FINAL"},
+    "SELECT": {"ok": "IMPLEMENT", "no_candidate": "FINAL", "deadline": "FINAL"},
     # `implement_blocked` は task 7.5 の追加。実装係が計画を実物へ当てられずに止まった周も、
     # 「差し戻して記録して次の周へ」の 1 本道へ戻す必要がある（行き先の無い出来事があると、
     # スキルが表に聞かずに自分で行き先を決めることになる）。設計 C2 の表へは 9.4 で追補済み。
-    "IMPLEMENT": {"ok": "TEST", "implement_blocked": "RECORD"},
+    "IMPLEMENT": {"ok": "TEST", "implement_blocked": "RECORD", "deadline": "RECORD"},
     "TEST": {
         "tests_green_followup_pass": "REMEASURE",
         "tests_red": "RECORD",
         "followup_fail": "RECORD",
         "review_rejected": "RECORD",
+        "deadline": "RECORD",
     },
-    "REMEASURE": {"ok": "DECIDE", "measure_failed": "TOOLFIX"},
-    "DECIDE": {"adopted": "RECORD", "no_diff": "RECORD", "worse": "RECORD", "measure_failed": "RECORD"},
-    "RECORD": {"ok": "RANK", "plateau": "FINAL", "iteration_cap": "FINAL", "goal_met_candidate": "FINAL"},
+    "REMEASURE": {"ok": "DECIDE", "measure_failed": "TOOLFIX", "deadline": "RECORD"},
+    "DECIDE": {
+        "adopted": "RECORD",
+        "no_diff": "RECORD",
+        "worse": "RECORD",
+        "measure_failed": "RECORD",
+        "deadline": "RECORD",
+    },
+    "RECORD": {
+        "ok": "RANK",
+        "plateau": "FINAL",
+        "iteration_cap": "FINAL",
+        "goal_met_candidate": "FINAL",
+        "deadline": "FINAL",
+    },
     "TOOLFIX": {"toolfix_ok": PREVIOUS_PHASE_MARKER, "toolfix_fail": "FINAL"},
     "FINAL": {},
 }
@@ -209,7 +224,7 @@ STATUS_PREFIX = "PERF-LOOP STATUS "
 FINAL_PREFIX = "PERF-LOOP FINAL: "
 JUDGE_RESULTS = ("PASS", "FAIL", "INCONCLUSIVE", "NA")
 FINAL_OUTCOMES = ("GOAL_MET", "STOPPED")
-FINAL_REASONS = ("plateau", "safety", "measure_failed", "iteration_cap", "companion_missing")
+FINAL_REASONS = ("plateau", "safety", "measure_failed", "iteration_cap", "companion_missing", "deadline")
 
 #: 走行固有トークン（周 0 に `goal-check` が作る 8 桁）。`00000000` は文書の見本専用で、
 #: `goal-check` は生成しない（見本が本物のトークンと衝突しないようにするため）。
