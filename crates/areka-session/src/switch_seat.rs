@@ -10,7 +10,7 @@ use areka_runtime::skin_switch::{SkinRequestRaw, SkinSwitchInFlight, SkinSwitchS
 use bevy_ecs::world::World;
 
 use crate::ghost_session::ghost_seats::UnseatingGhost;
-use crate::ghost_switch::{ChangeRx, SwitchInFlight, wire_change_rx};
+use crate::ghost_switch::{ChangeRx, SwitchInFlight, SwitchStage, WelcomeAttempt, wire_change_rx};
 use crate::reload::{ReloadInFlight, ReloadStage};
 use crate::shell_balloon_switch::{SwitchRx, wire_switch_rx};
 
@@ -89,7 +89,17 @@ pub(crate) fn forget_switch_seat(world: &mut World, seat: GhostSeatId) {
     if let Some(work) = take_from_seat_map::<SwitchInFlight>(world, seat) {
         let own = work.prev.name.as_deref();
         let name = ghost(world, own);
-        drop_work(seat, &name, "switch", &format!("{:?}", work.stage), 0);
+        let stage = match work.stage {
+            SwitchStage::SendOff => "send_off",
+            SwitchStage::Welcoming {
+                attempt: WelcomeAttempt::Target,
+            } => "welcoming_target",
+            SwitchStage::Welcoming {
+                attempt: WelcomeAttempt::Default,
+            } => "welcoming_default",
+            SwitchStage::CopyWait => "copy_wait",
+        };
+        drop_work(seat, &name, "switch", stage, 0);
     }
     if let Some(work) = take_from_seat_map::<SkinSwitchInFlight>(world, seat) {
         let stage = match work.stage {
@@ -125,3 +135,7 @@ fn drop_work(seat: GhostSeatId, ghost: &str, kind: &str, stage: &str, unread: us
         "降りる席の切り替え・読み直しの仕掛かりを捨てました"
     );
 }
+
+#[cfg(test)]
+#[path = "switch_seat_tests.rs"]
+mod tests;

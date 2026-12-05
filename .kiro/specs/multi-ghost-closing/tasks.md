@@ -226,3 +226,4 @@
 - 完了時にその場で解決: 2 体のとき切り替え先が起きない／迎え入れで失敗した席だけを既定へ戻し、ほかの席を変えないことを直接確かめるテスト `seat_closing_switch_tests.rs` の `a_failed_switch_target_falls_back_only_its_seat_to_the_default` を足した（起きない・迎え入れの失敗の両方）
 - 完了時にその場で解決: `doc/COMPAT_ARCHITECTURE.md` §8 の終了コードの行の「その席だけを降ろして」を、その席を既定へ戻し、既定がほかの席で動いている・起きないときだけ降ろす、の形へ直した
 - 完了時にその場で解決: `seat_unseated` の `how=Forced` はコードどおり warn に据え置き、design.md の記録の表を「きれいでない止まり `Fault`・`Forced`・`Lost` は warn」に直した（`Forced` は期限での強制終了で、要件 7.5 のきれいに止まらなかった止まりとして名簿の `fall` で印に残る・kanade の `force_quit` も warn）
+- 完了時にその場で解決: 降りる席の切り替えの仕掛かりの `seat_work_dropped` の `stage` を `{:?}` から兄弟（読み直し・皮の切り替え）と同じ小文字の語（`send_off`・`welcoming_target`・`welcoming_default`・`copy_wait`）へ揃えた。`switch_seat_tests.rs` で確かめる
