@@ -52,7 +52,7 @@ prepare-ab／measure-ab／compare／followup／final）が呼び出し側の sco
   MEASURE_AREKA_*／MEASURE_HELPER_*  A/B ビルドで作って複製するもの（実行体・PDB・
                                32bit SHIORI ヘルパの crate 名・実行体名・ターゲット）
   MEASURE_RUN_RETRY            実走の採り直し回数（1＝合計 2 回まで）
-  MEASURE_RANK_RUSTLOG_EXTRA   順位付け走行で点灯させる target（Flow 2）
+  MEASURE_RANK_RUSTLOG_EXTRA   順位付け走行で点灯させる target（Flow 2・目標定義の [levels] rank_rust_log_extra が無いとき）
   MEASURE_*_DEFAULT            目標定義ファイルに節・鍵が無いときの既定値
   MEASURE_FOLLOWUP_CHECKS_ALL  見た目の追随チェックの固定語彙（[followup] required の検算）
 ================================================================================
@@ -107,6 +107,9 @@ $MEASURE_TRACE_SUFFIX      = '-trace.etl'
 
 #: A/B の側 → 出力先の小部屋（design C5 の配置）
 $MEASURE_SIDE_LEAF = @{ 'A' = 'bin-A'; 'B' = 'bin-B' }
+
+# -Recheck の真偽。入口（perf-loop.ps1）が引数を読んだ後で上書きする（読み込んだだけなら偽）
+$script:RecheckMode = $false
 
 # 実行体の用意と出力先の扱い（自分の較正値 $MEASURE_* を置いた後で読み込む）
 . (Join-Path $PSScriptRoot 'perf-loop.build.ps1')
@@ -235,9 +238,14 @@ function Invoke-MeasureRun {
         if ($BinDir)       { $arguments += @('-BinDir', $BinDir) }
         if ($RustLogExtra) { $arguments += @('-RustLogExtra', $RustLogExtra) }
         if ($SampleEtl)    { $arguments += @('-SampleEtl', $SampleEtl) }
+        $arguments += Get-MeasureCompanionArgs
 
         Write-Info "[perf-loop] capturing $Label ($attempt/$attempts, level $RunProfile, build $Build, out $OutDir)"
         $result = Invoke-PwshChild -ScriptPath $runnerPath -Arguments $arguments
+        # 相手のプロセスが居ない・違うゴーストは採り直しても変わらない（直すのはループの側）
+        if ($result.Code -eq $EXIT_COMPANION) {
+            Stop-Run -Code $EXIT_COMPANION -Message "${Label}: the companion process check did not pass, areka was not started: $($result.LastLine)"
+        }
         if ($result.Code -eq 0) {
             if (-not $SampleEtl) { return [pscustomobject]@{ SamplingStarted = $false; SamplingReason = $PERF_LOOP_EMPTY } }
             $startCode = Get-MeasureLineWord -Lines $result.Lines -Pattern '^\[invoke-perf-run\] sampling start: code=(-?\d+) '
@@ -332,6 +340,13 @@ function Invoke-MeasureJudge {
     $verdictPath = Join-Path $RunDir $MEASURE_FILE_VERDICT
     Set-Content -LiteralPath $verdictPath -Value ((@($result.Lines) -join "`n") + "`n") -Encoding utf8 -NoNewline
     foreach ($line in $result.Lines) { Write-Info $line }
+    # [target] final_criteria があれば、総合の語でなく選んだ判定式だけで決める（ほかの判定式の判定不能で止めない）
+    $criteria = @(Get-MeasureFinalCriteria)
+    if ($criteria.Count -gt 0 -and $result.Code -in 0, 1, 2) {
+        $word = Get-MeasureCriteriaVerdict -Lines $result.Lines -Criteria $criteria
+        if ($word) { Write-Info "[perf-loop] verdict $word criteria=$($criteria -join ',') ($verdictPath)"; return $word }
+        Stop-Run -Code $EXIT_MEASURE_FAILED -Message "no verdict for criteria $($criteria -join ',') (judge-perf.py exit code $($result.Code), $verdictPath)"
+    }
     if ($result.Code -eq 0) { Write-Info "[perf-loop] verdict PASS ($verdictPath)"; return 'PASS' }
     if ($result.Code -eq 1) { Write-Info "[perf-loop] verdict FAIL ($verdictPath)"; return 'FAIL' }
     Stop-Run -Code $EXIT_MEASURE_FAILED `
@@ -421,6 +436,7 @@ function Invoke-MeasureRank {
             -Message "could not build the rank table (perf-rank.py exit code $($result.Code)): $($result.LastLine)"
     }
     Write-Info "[perf-loop] rank table: $outPath"
+    $null = Invoke-MeasureBreakdown -Arguments @('run', $RunDir)
     return $outPath
 }
 
@@ -433,28 +449,37 @@ function Invoke-MeasureRank {
 function Invoke-SubMeasureBaseline {
     $build = $script:BuildKind
     $dir = Resolve-RunDir -RunDir $script:RunDirArg -Kind 'baseline' -Date $script:DateStamp -Leaf $build
-    $script:CurrentDir = $dir
+    $runDirs = @(Get-MeasureVerdictRunDirs -Dir $dir)
+    $script:CurrentDir = if ($runDirs.Count -eq 1) { $dir } else { Split-Path -Parent $dir }
     $longProfile = Get-MeasureToml -Section 'levels' -Key 'long_profile' -Default $MEASURE_LONG_PROFILE_DEFAULT
 
     Write-Info "[perf-loop] measure-baseline goal $($script:GoalName) / build $build / level $longProfile / out $dir"
 
-    if ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $dir)) {
-        Write-Info "[perf-loop] -Resume: using the existing run: $dir"
-    } else {
+    $todo = @()
+    foreach ($runDir in $runDirs) {
+        if ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $runDir)) { Write-Info "[perf-loop] -Resume: using the existing run: $runDir" }
+        else { $todo += $runDir }
+    }
+    if ($todo.Count -gt 0) {
         # 11: ビルドを先に回してから実行体を確かめる（走行の本体はビルドを呼ばない）
-        Assert-MeasureRunDirFree -Dir $dir
+        foreach ($runDir in $todo) { Assert-MeasureRunDirFree -Dir $runDir }
         Sync-MeasureWorktreeBuild -Build $build -BinDir $script:BinDirArg
         if (-not (Test-MeasureExeReady -BinDir $script:BinDirArg -Build $build)) {
-            Write-MeasureDryRunMark -Dir $dir -Reason "no executable, so the run was skipped (-DryRun)"
-            Exit-WithResult -Code $EXIT_OK -Dir $dir
+            foreach ($runDir in $todo) { Write-MeasureDryRunMark -Dir $runDir -Reason "no executable, so the run was skipped (-DryRun)" }
+            Exit-WithResult -Code $EXIT_OK -Dir $script:CurrentDir
         }
-        $null = Invoke-MeasureRun -OutDir $dir -RunProfile $longProfile -Build $build -BinDir $script:BinDirArg -Label "baseline ($build)"
-        Invoke-MeasureQuietAfter -RunDir $dir
+        foreach ($runDir in $todo) {
+            $label = if ($runDirs.Count -eq 1) { "baseline ($build)" } else { "baseline ($build-$([array]::IndexOf($runDirs, $runDir) + 1))" }
+            $null = Invoke-MeasureRun -OutDir $runDir -RunProfile $longProfile -Build $build -BinDir $script:BinDirArg -Label $label
+            Invoke-MeasureQuietAfter -RunDir $runDir
+        }
     }
 
-    $verdict = Invoke-MeasureJudge -RunDir $dir -Build $build
-    Write-Info "[perf-loop] baseline build=$build verdict=$verdict dir=$dir"
-    Exit-WithResult -Code $EXIT_OK -Dir $dir
+    foreach ($runDir in $runDirs) {
+        $verdict = Invoke-MeasureJudge -RunDir $runDir -Build $build
+        Write-Info "[perf-loop] baseline build=$build verdict=$verdict dir=$runDir"
+    }
+    Exit-WithResult -Code $EXIT_OK -Dir $script:CurrentDir
 }
 
 # =============================================================================
@@ -512,8 +537,9 @@ function Invoke-SubRankRun {
     $pdbDir = Get-MeasureBinDir -BinDir $script:BinDirArg -Build $build
 
     # --- 順位付けの走行（点灯・可否が真ならランナーが採取を始める） -----------
+    $rustLogExtra = Get-MeasureToml -Section 'levels' -Key 'rank_rust_log_extra' -Default $MEASURE_RANK_RUSTLOG_EXTRA
     $run = Invoke-MeasureRun -OutDir $dir -RunProfile $shortProfile -Build $build -BinDir $script:BinDirArg `
-        -RustLogExtra $MEASURE_RANK_RUSTLOG_EXTRA -SampleEtl $sampleEtl -Label 'rank run'
+        -RustLogExtra $rustLogExtra -SampleEtl $sampleEtl -Label 'rank run'
 
     # --- 段③の停止と記号解決（採取が動いたまま返ったら次の 1 手で必ず止める） ---
     $sampling = $false
@@ -594,10 +620,17 @@ function Invoke-SubPrepareAb {
 function Invoke-SubMeasureAb {
     Assert-MeasureIter
     $iterDir = Get-LoopDir -Kind 'iter' -Iter $script:IterArg
-    $script:CurrentDir = $iterDir
+    # -Recheck: 同じ bin-A／bin-B を recheck_profile の水準で iter-<n>\ab-recheck\ へ採り直す
+    $runRoot = if ($script:RecheckMode) { Join-Path $iterDir $PERF_LOOP_RECHECK_LEAF } else { $iterDir }
+    $script:CurrentDir = $runRoot
     $binA = Join-Path $iterDir $MEASURE_SIDE_LEAF['A']
     $binB = Join-Path $iterDir $MEASURE_SIDE_LEAF['B']
     $shortProfile = Get-MeasureToml -Section 'levels' -Key 'short_profile' -Default $MEASURE_SHORT_PROFILE_DEFAULT
+    if ($script:RecheckMode) {
+        $shortProfile = Get-MeasureToml -Section 'levels' -Key 'recheck_profile'
+        if (-not $shortProfile) { Stop-Run -Code $EXIT_BAD_ARGS -Message 'measure-ab -Recheck needs goal [levels] recheck_profile' }
+    }
+    $rustLogExtra = Get-MeasureToml -Section 'levels' -Key 'ab_rust_log_extra'
     $abBuild = Get-MeasureAbBuild
     $sequence = Get-MeasureTomlArray -Section 'levels' -Key 'ab_sequence' -Default $MEASURE_AB_SEQUENCE_DEFAULT
     Write-Info "[perf-loop] measure-ab iter $($script:IterArg) / level $shortProfile / build $abBuild / order $($sequence -join ' ')"
@@ -615,7 +648,7 @@ function Invoke-SubMeasureAb {
         if ($PERF_LOOP_ITER_LEAVES -notcontains $name) {
             Stop-Run -Code $EXIT_BAD_ARGS -Message "run name is not in the output folder vocabulary: '$name' (allowed: $($PERF_LOOP_ITER_LEAVES -join ', '))"
         }
-        $runs += [pscustomobject]@{ Name = $name; Side = $key; Dir = (Join-Path $iterDir $name) }
+        $runs += [pscustomobject]@{ Name = $name; Side = $key; Dir = (Join-Path $runRoot $name) }
     }
     if ($counts['A'] -ne 2 -or $counts['B'] -ne 2) {
         # 34: 4 本の突き合わせは A と B が 2 本ずつのときだけ成り立つ
@@ -631,8 +664,8 @@ function Invoke-SubMeasureAb {
         if (-not ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $run.Dir))) { Assert-MeasureRunDirFree -Dir $run.Dir }
     }
 
-    # B 側（＝いまのツリー）を作り、A と同じ実行体なら走る前に止める（-DryRun では比べない・15）
-    Invoke-MeasureBuildSide -Side 'B' -BinDir $binB | Out-Null
+    # B 側（＝いまのツリー）を作り、A と同じ実行体なら走る前に止める（-DryRun では比べない・15）。-Recheck は揃った bin-B を使う
+    if (-not ($script:RecheckMode -and (Test-MeasureBinDirComplete -Dir $binB))) { Invoke-MeasureBuildSide -Side 'B' -BinDir $binB | Out-Null }
     if (-not $script:DryRunMode) { Assert-MeasureAbDistinct -BinA $binA -BinB $binB }
 
     foreach ($run in $runs) {
@@ -645,14 +678,14 @@ function Invoke-SubMeasureAb {
             Write-MeasureDryRunMark -Dir $run.Dir -Reason "no $($run.Side) side executable, so the run was skipped (-DryRun)"
             continue
         }
-        $null = Invoke-MeasureRun -OutDir $run.Dir -RunProfile $shortProfile -Build $abBuild -BinDir $binDir -Label "run $($run.Name)"
+        $null = Invoke-MeasureRun -OutDir $run.Dir -RunProfile $shortProfile -Build $abBuild -BinDir $binDir -RustLogExtra $rustLogExtra -Label "run $($run.Name)"
         Assert-MeasureShioriHelper -RunDir $run.Dir -Label "run $($run.Name)" | Out-Null
         Invoke-MeasureQuietAfter -RunDir $run.Dir
     }
-    $script:CurrentDir = $iterDir
+    $script:CurrentDir = $runRoot
 
-    Invoke-MeasureCompareCore -IterDir $iterDir
-    Exit-WithResult -Code $EXIT_OK -Dir $iterDir
+    Invoke-MeasureCompareCore -IterDir $runRoot
+    Exit-WithResult -Code $EXIT_OK -Dir $runRoot
 }
 
 # =============================================================================
@@ -697,6 +730,7 @@ function Invoke-MeasureCompareCore {
             -Message "could not decide accept/reject (perf-compare.py exit code $($result.Code)): $($result.LastLine)" -Dir $IterDir
     }
     Write-Info "[perf-loop] accept/reject: $IterDir\$MEASURE_FILE_COMPARE"
+    Invoke-MeasureBreakdownCompare -IterDir $IterDir
 }
 
 function Invoke-SubCompare {
@@ -706,6 +740,7 @@ function Invoke-SubCompare {
     Write-Info "[perf-loop] compare iter $($script:IterArg) / $iterDir"
     # 周の作業場そのものが無いのは -Iter の打ち間違い（計測の失敗の 4 にしない）
     if (-not (Test-Path -LiteralPath $iterDir -PathType Container)) { Stop-Run -Code $EXIT_BAD_ARGS -Message "iteration folder not found: $iterDir (check -Iter)" }
+    if ($script:RecheckMode) { $iterDir = Join-Path $iterDir $PERF_LOOP_RECHECK_LEAF; $script:CurrentDir = $iterDir }
     Invoke-MeasureCompareCore -IterDir $iterDir
     Exit-WithResult -Code $EXIT_OK -Dir $iterDir
 }
@@ -857,31 +892,61 @@ function Invoke-SubFinal {
     if (@($builds | Sort-Object -Unique).Count -ne @($builds).Count) {
         Stop-Run -Code $EXIT_BAD_ARGS -Message "goal [target] builds_final names a build twice: $($builds -join ', ')" -Dir $dir
     }
+    # final_criteria は ⑴〜⑶ を BASELINE の 2 本と比べる（perf-compare.py は 2 本ずつを受ける）
+    $criteria = @(Get-MeasureFinalCriteria)
+    $runCount = @(Get-MeasureVerdictRunDirs -Dir $dir).Count
+    if ($criteria.Count -gt 0 -and $runCount -ne 2) {
+        Stop-Run -Code $EXIT_BAD_ARGS -Dir $dir -Message "goal [target] final_criteria compares (1)-(3) with the 2 BASELINE runs, so [levels] verdict_runs must be 2 (got: $runCount)"
+    }
     # どのビルドの出力先も空いていることを 1 本目を測る前に確かめる（-Resume で使う済みの走行は除く）
     foreach ($build in $builds) {
-        $buildDir = Join-Path $dir $build
-        if (-not ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $buildDir))) { Assert-MeasureRunDirFree -Dir $buildDir }
+        foreach ($runDir in @(Get-MeasureVerdictRunDirs -Dir (Join-Path $dir $build))) {
+            if (-not ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $runDir))) { Assert-MeasureRunDirFree -Dir $runDir }
+        }
     }
 
     $summary = @()
+    $allVerdicts = @()
+    $worse = @()
     foreach ($build in $builds) {
-        $buildDir = Join-Path $dir $build
-        if ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $buildDir)) {
-            Write-Info "[perf-loop] -Resume: using the existing run: $buildDir"
-        } else {
-            Assert-MeasureRunDirFree -Dir $buildDir
-            Sync-MeasureWorktreeBuild -Build $build -BinDir $script:BinDirArg
-            if (-not (Test-MeasureExeReady -BinDir $script:BinDirArg -Build $build)) {
-                Write-MeasureDryRunMark -Dir $buildDir -Reason "no executable, so the run was skipped (-DryRun)"
-                $summary += "final build=$build verdict=$PERF_LOOP_EMPTY dir=$buildDir"
-                continue
+        $runDirs = @(Get-MeasureVerdictRunDirs -Dir (Join-Path $dir $build))
+        $verdicts = @()
+        $ready = $null
+        foreach ($runDir in $runDirs) {
+            if ($script:ResumeMode -and (Test-MeasureRunComplete -Dir $runDir)) {
+                Write-Info "[perf-loop] -Resume: using the existing run: $runDir"
+            } else {
+                Assert-MeasureRunDirFree -Dir $runDir
+                if ($null -eq $ready) {
+                    Sync-MeasureWorktreeBuild -Build $build -BinDir $script:BinDirArg
+                    $ready = Test-MeasureExeReady -BinDir $script:BinDirArg -Build $build
+                }
+                if (-not $ready) {
+                    Write-MeasureDryRunMark -Dir $runDir -Reason "no executable, so the run was skipped (-DryRun)"
+                    $summary += "final build=$build verdict=$PERF_LOOP_EMPTY dir=$runDir"
+                    $verdicts += $PERF_LOOP_EMPTY
+                    continue
+                }
+                $label = if ($runDirs.Count -eq 1) { "final verdict ($build)" } else { "final verdict ($(Split-Path -Leaf $runDir))" }
+                $null = Invoke-MeasureRun -OutDir $runDir -RunProfile $longProfile -Build $build -BinDir $script:BinDirArg -Label $label
+                Invoke-MeasureQuietAfter -RunDir $runDir
             }
-            $null = Invoke-MeasureRun -OutDir $buildDir -RunProfile $longProfile -Build $build -BinDir $script:BinDirArg -Label "final verdict ($build)"
-            Invoke-MeasureQuietAfter -RunDir $buildDir
+            $verdict = Invoke-MeasureJudge -RunDir $runDir -Build $build
+            Copy-MeasureVerdictToResults -RunDir $runDir -Build (Split-Path -Leaf $runDir)
+            $summary += "final build=$build verdict=$verdict dir=$runDir"
+            $verdicts += $verdict
         }
-        $verdict = Invoke-MeasureJudge -RunDir $buildDir -Build $build
-        Copy-MeasureVerdictToResults -RunDir $buildDir -Build $build
-        $summary += "final build=$build verdict=$verdict dir=$buildDir"
+        if ($criteria.Count -gt 0 -and $verdicts -notcontains $PERF_LOOP_EMPTY) {
+            $worse += @(Invoke-MeasureVsBaseline -FinalDirs $runDirs -Build $build -OutDir (Join-Path $dir "vs-baseline-$build"))
+        }
+        $allVerdicts += $verdicts
+    }
+    if ($criteria.Count -gt 0) {
+        # 合格は、全部の走行が選んだ判定式で通り、⑴〜⑶ が BASELINE より悪くないときだけ
+        $overall = if ($allVerdicts -contains $PERF_LOOP_EMPTY) { $PERF_LOOP_EMPTY }
+                   elseif (@($allVerdicts | Where-Object { $_ -ne 'PASS' }).Count -eq 0 -and $worse.Count -eq 0) { 'PASS' }
+                   else { 'FAIL' }
+        $summary += "final overall=$overall criteria=$($criteria -join ',') worse=$(Format-LoopValue ($worse -join ',')) dir=$dir"
     }
     $script:CurrentDir = $dir
     foreach ($line in $summary) { Write-Info "[perf-loop] $line" }

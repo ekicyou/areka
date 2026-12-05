@@ -101,7 +101,8 @@ GOAL_OPTIONAL_SCHEMA = {
         "noise_floor": lambda v: isinstance(v, dict) and all(_is_number(item) and item >= 0 for item in v.values()),
     },
     "companions": {
-        "names": lambda v: isinstance(v, list) and all(_is_text(item) and item != "" for item in v),
+        # 空の配列は perf-loop.ps1 の Get-MeasureTomlArray が止めるので、ここでも断る
+        "names": lambda v: isinstance(v, list) and bool(v) and all(_is_text(item) and item != "" for item in v),
         "ghost": lambda v: _is_text(v) and v != "",
     },
 }
@@ -623,45 +624,69 @@ def check_goal_text(text: str) -> None:
 
 
 def _results_dir(args, ledger):
-    """最終判定の置き場。目標定義があれば `<spec_dir>/<results_dir>`、無ければ台帳の隣の `results`。"""
+    """最終判定の置き場と走りの本数。
+
+    置き場は目標定義があれば `<spec_dir>/<results_dir>`、無ければ台帳の隣の `results`。
+    本数は `[levels].verdict_runs`（無ければ 1）で、目標定義が無ければ None（在る走りを全部読む）。
+    """
     toml_path = CORE.goal_toml_path(args)
     if toml_path is None:
-        return ledger.path.parent / "results"
+        return ledger.path.parent / "results", None
     table = CORE.goal_path_table(toml_path, ("spec_dir", "results_dir"),
                                  "summary は [goal].results_dir の最終判定を読みます。")
-    return CORE.repo_root(args) / table["spec_dir"] / table["results_dir"]
+    levels = CORE.load_goal_toml(toml_path).get("levels")
+    runs = levels.get("verdict_runs", 1) if isinstance(levels, dict) else 1
+    if not GOAL_OPTIONAL_SCHEMA["levels"]["verdict_runs"](runs):
+        runs = None
+    return CORE.repo_root(args) / table["spec_dir"] / table["results_dir"], runs
 
 
-def _final_release_idle_text(results_dir):
-    """最新の final-<date>/release/verdict.txt の「定常状態の CPU: … 平均=xx.x%」を読む。
+#: 最終判定の写し先の走りのディレクトリ名（verdict_runs が 1 なら `release`、n なら `release-1` … `release-n`）
+FINAL_RELEASE_RUN_RE = re.compile(r"release(?:-([0-9]+))?")
 
-    最終判定がまだ無ければ None。在るのに拾えない・開けないときも None だが、理由を stderr へ
+
+def _final_release_idle_text(results_dir, runs=None):
+    """最新の final-<date>/ の release 走り（`release/` か `release-<n>/`）の verdict.txt の定常平均を読む。
+
+    `runs` が分かっていれば、その本数の走り（1 なら `release`、n なら `release-1` … `release-n`）が全部
+    在るはずとして読む。走りが複数なら走りごとの値を並べる（FINAL は全部の走りの合格で決まるため）。
+    最終判定がまだ無ければ None。在るのに欠ける・拾えない・開けないときも None だが、理由を stderr へ
     出す（黙って 7 分の値へ倒れると、25 分の不合格が隠れる）。
     """
-    finals = sorted(results_dir.glob("final-*/release/verdict.txt"))
-    if not finals:
+    run_dirs = [d for d in results_dir.glob("final-*/release*") if d.is_dir() and FINAL_RELEASE_RUN_RE.fullmatch(d.name)]
+    if not run_dirs:
         return None
-    try:
-        text = finals[-1].read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        CORE.report(f"cannot open the final verdict (using the last iteration's 7-min value): {finals[-1]}: {exc}")
-        return None
-    m = re.search(r"定常状態の CPU:.*?平均=([0-9.]+)%", text)
-    if not m:
-        CORE.report(f"no steady-state CPU mean in the final verdict (using the last iteration's 7-min value): {finals[-1]}")
-        return None
-    return m.group(1) + "（25 分最終判定・" + finals[-1].parent.parent.name + "）"
+    final_dir = max((d.parent for d in run_dirs), key=lambda d: d.name)
+    if runs is None:
+        names = sorted((d.name for d in run_dirs if d.parent == final_dir),
+                       key=lambda name: int(FINAL_RELEASE_RUN_RE.fullmatch(name).group(1) or 0))
+    else:
+        names = ["release"] if runs == 1 else [f"release-{n}" for n in range(1, runs + 1)]
+    values = []
+    for name in names:
+        verdict = final_dir / name / "verdict.txt"
+        try:
+            text = verdict.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            CORE.report(f"cannot open the final verdict (using the last iteration's 7-min value): {verdict}: {exc}")
+            return None
+        m = re.search(r"定常状態の CPU:.*?平均=([0-9.]+)%", text)
+        if not m:
+            CORE.report(f"no steady-state CPU mean in the final verdict (using the last iteration's 7-min value): {verdict}")
+            return None
+        values.append(m.group(1) if names == ["release"] else f"{name}={m.group(1)}")
+    return "・".join(values) + "（25 分最終判定・" + final_dir.name + "）"
 
 
-def build_summary(ledger, goal_name: str, results_dir) -> str:
+def build_summary(ledger, goal_name: str, results_dir, runs=None) -> str:
     """まとめの Markdown を組む（台帳と最新の最終判定の verdict.txt だけを読む・時計は読まない）。"""
     baseline = CORE.state_number_text(ledger, "baseline_idle_cpu_pct")
     best = CORE.state_number_text(ledger, "best_idle_cpu_pct")
     latest = _latest_entry(ledger)
-    # 最終列は 25 分の最終判定（<results_dir>/final-*/release/verdict.txt の定常平均）を優先する。
+    # 最終列は 25 分の最終判定（<results_dir>/final-*/release[-<n>]/verdict.txt の定常平均）を優先する。
     # 無ければ最後の周の 7 分 A/B の値（after_idle_cpu_pct）。2026-08-23 に 7 分値 8.91 が 25 分の
     # 不合格 22.3% を隠して読める形になった穴（要件 5.7「未達が内側から見えない」）の是正。
-    final = _final_release_idle_text(results_dir) or _entry_number(latest, "after_idle_cpu_pct", ledger)
+    final = _final_release_idle_text(results_dir, runs) or _entry_number(latest, "after_idle_cpu_pct", ledger)
 
     lines = [
         f"# {goal_name} — 改善ループの結果まとめ",
@@ -715,7 +740,7 @@ def build_summary(ledger, goal_name: str, results_dir) -> str:
 def cmd_summary(args) -> int:
     """`<results_dir>/summary.md` を書く（`--out -` なら標準出力へ）。"""
     ledger = CORE.load_ledger(args)
-    text = build_summary(ledger, ledger.state["goal"], _results_dir(args, ledger))
+    text = build_summary(ledger, ledger.state["goal"], *_results_dir(args, ledger))
     if args.out == "-":
         print(text, end="" if text.endswith("\n") else "\n")
         return CORE.EXIT_OK

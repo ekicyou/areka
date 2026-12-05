@@ -93,7 +93,7 @@
   - _Dispatch: standard — スキーマと文の雛形の組み立てを広げる_
   - _Requirements: 1.1, 1.3, 2.1, 9.1, 9.2_
 
-- [ ] 3.6 ループの測りの手順に新しい鍵と内訳の呼び出しと測り直しを足す
+- [x] 3.6 ループの測りの手順に新しい鍵と内訳の呼び出しと測り直しを足す
   - `perf-loop.measure.ps1`・`perf-loop.common.ps1` が出力の根・相手のプロセス・順位付けと交互の走りの `RUST_LOG` の足し・判定の走りの本数と判定式の選びを目標の定義から読む
   - BASELINE と FINAL で release を `verdict_runs` 本回し、FINAL は `final_criteria` が全部で通り、⑴〜⑶ が BASELINE の 2 本より悪くない（床を持つ副指標は BASELINE の 2 本のぶれを幅にする）ときだけ合格にする
   - `rank` と `compare` の後に `idle-breakdown.py` を呼び、失敗は警告の 1 行で続ける。`measure-ab -Iter <n> -Recheck` で `recheck_profile` の水準の A→B→A→B を `iter-<n>\ab-recheck\` へ出す
