@@ -5,6 +5,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 
@@ -78,6 +79,7 @@ fn menu_shell_request_raises_on_shell_changing_with_the_current_shell_as_ref1() 
         .and_then(|e| e.identity.name)
         .expect("検体のシェル master に name が在る");
     rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();
 
     let verdict = request_skin_switch(
@@ -167,6 +169,7 @@ fn menu_shell_frame_marks_the_mounted_shell_and_selecting_requests_a_switch() {
         .and_then(|e| e.identity.name)
         .expect("検体のシェル master に name が在る");
     rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Shell, "二つ目");
@@ -235,6 +238,7 @@ fn menu_balloon_frame_marks_the_current_balloon_and_selecting_requests_a_switch(
     .map(|e| e.identity.name.unwrap_or(e.identity.folder))
     .expect("検体のバルーンが根に在る");
     rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();
 
     let (children, action) = menu_children(&rig.world, crate::menu::Frame::Balloon, "二つ目");

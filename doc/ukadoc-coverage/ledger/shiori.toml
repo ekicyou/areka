@@ -1872,24 +1872,27 @@ force_quit を通る）。
 """
 
 [entry."ukadoc:list_shiori_event:OnCloseAll:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = ""
 priority = "A8"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
+ので、黙って消えることはない。
+根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、crates/areka-kanade/src/schedule/events_close_all.rs の構築関数がこの呼び出しを組み立てる。
+送出は crates/areka-kanade/src/actor.rs の round_trip_request。
+返事を待つ段と終わりの順: crates/areka-kanade/src/schedule/close_all.rs（OnCloseAll の返事が台本なら
+別れの台詞として流し OnClose は送らない・204 なら続けて OnClose を同じ Reference で送る）。
+どの席へ送るか: crates/areka-session/src/seat_closing.rs（唯一起動中のゴーストの「終了」・「すべて終了」・
+ほぼ同時の「終了」でちょうど 1 回）。OS のセッションの終了では crates/areka-session/src/session_end.rs が
+動いている全ゴーストへ Ref0＝system の通知（NOTIFY）で OnCloseAll→OnClose を送る。
+決めた点: doc/COMPAT_ARCHITECTURE.md の §8（SSP/2.9.42 は送らず areka は ukadoc どおり送る・
+ほぼ同時の「終了」・ほかのゴーストへ渡す Reference1・2・OS の終了の順と上限）。
 無いと失うもの: すべてを終わらせるときの最後の一言が無く、まとめて黙って消える。
 """
 
@@ -12464,20 +12467,18 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.popupmenu.type:1" },
 ]
 note = """
-語彙のみ。理由が 2 つ重なる。⑴ 問い合わせないと決めた（popup-menu-residue の裁定）——値 1 が指す
-「省略した形」の中身を正典が定めていないので、どの値でも同じメニューを出す。⑵ この名前が
-受け持つ 3 人目以降（n≧2）の窓が今は 1 枚も無い。名前は問い合わせない名前の表
-（crates/areka/src/menu/captions.rs の UNQUERIED_POPUPMENU_RESOURCES）に置き、運行の許可表に
-入っていないことを兄弟テストが確かめている。
+語彙のみ。理由: 問い合わせないと決めた（popup-menu-residue の裁定）——値 1 が指す「省略した形」の
+中身を正典が定めていないので、どの値でも同じメニューを出す。この名前が受け持つ 3 人目以降（n≧2）の
+窓は extra-character-windows が作ったが、決めは同じで、3 人目以降の窓でも尋ねない。名前は問い合わせ
+ない名前の表（crates/areka/src/menu/captions.rs の UNQUERIED_POPUPMENU_RESOURCES）に置き、運行の
+許可表に入っていないことを兄弟テストが確かめている。
 裁定: 省略した形のメニューを作り分けない（popup-menu-residue の裁定・2026-10-31）。理由: 正典は
 値 1 を「省略メニュー」と名前だけ挙げ、中身を定めていない。見直す条件: popup-menu-shell-look が
 オーナードローのメニューを入れたとき（正典はこの値を「オーナードローメニューの変更」と書く）、または
 中身を決める根拠が得られたとき。どちらも新しく起票する。
-3 人目以降の窓の部分の引受先は extra-character-windows（3 人目以降のキャラクター窓を作る spec）。
-同 spec が引き取らないと決めたら、そのときに新しく起票する。
-宛先の欄は空にした。台帳の非空の宛先は roadmap-draft.md の [[spec]] の名前か、briefing.md の
-完了済み spec の列挙（[[owner_completed]]）の名前でなければならず、表へ足すのは棚卸の仕事である。
-壊れ方: 見た目の差。該当する窓が無いので、今日の利用者に見える違いは無い。
+3 人目以降の窓の部分も同じ扱いで、引き取り手は無い（見直す条件は上の裁定のとおり）。
+宛先の欄は空にした。
+壊れ方: 見た目の差。3 人目以降の窓でも値 1 の省略した形は作り分けず、通常と同じメニューが出る。
 ログ: 1 行も出ない。引かない名前は記録にも現れない。
 画面の材料: 3 人目以降または \\p[*] 側の右クリックのメニューそのものの出し方。通常の形で出すか省略した形で出すかを決める。
 無いと失うもの: 3 人目以降または \\p[*] 側の右クリックのメニューを通常の形にするか省略した形にするか
@@ -12485,9 +12486,9 @@ note = """
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.popupmenu.visible:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "extra-character-windows"
 priority = "A11"
 values = ["装い"]
 links = [
@@ -12495,19 +12496,16 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.popupmenu.visible:1" },
 ]
 note = """
-語彙のみ。理由: 今のキャラクター窓はスコープ 0 と 1 の 2 枚だけで、この名前が受け持つ 3 人目以降
-（n≧2）の窓が 1 枚も無い。尋ねる先が無いので引かない。名前は問い合わせない名前の表
-（crates/areka/src/menu/captions.rs の UNQUERIED_POPUPMENU_RESOURCES）に置き、運行の許可表に
-入っていないことを兄弟テストが確かめている。
-引受先: extra-character-windows（3 人目以降のキャラクター窓を作る spec）。同 spec が引き取らないと
-決めたら、そのときに新しく起票する。決めたのは popup-menu-residue（2026-10-31）。
-宛先の欄は空にした。台帳の非空の宛先は roadmap-draft.md の [[spec]] の名前か、briefing.md の
-完了済み spec の列挙（[[owner_completed]]）の名前でなければならず、表へ足すのは棚卸の仕事である。
-壊れ方: 見た目の差。該当する窓が無いので、今日の利用者に見える違いは無い。
-ログ: 1 行も出ない。引かない名前は記録にも現れない。
-画面の材料: 3 人目以降または \\p[*] 側の右クリックのメニューそのものの出し方。出すか出さないかを決める。
-無いと失うもの: 3 人目以降または \\p[*] 側の右クリックのメニューを出すか出さないかがゴーストの指定ど
-おりにならず、作者が隠したメニューが出てしまう。
+実装済み。3 人目以降（スコープ n≧2）の窓で右クリックしたとき、メニューを組み立てる前に
+char{n}.popupmenu.visible（n はその窓のスコープ番号）を引き、値が 0 のときだけ出さない。0 以外・空・
+値なし・失敗・時間切れのときは出す。値は持ち越さず、出そうとするたびに引き直す。番号つきの名前は
+固定の名前とは別の型（ResourceId::Numbered）で運び、運行の許可表には載せず、番号の上限
+（areka_placement::scope_set::MAX_WINDOW_SCOPE）の内で引く。
+壊れ方: 無い。作者が 0 を返せばメニューは出ない。
+ログ: 0 で抑止したときに info! を 1 行残す。抑止しないときは残さない。
+根拠の場所: crates/areka-kanade/src/schedule/resource_id.rs の ResourceId::popupmenu_visible と
+crates/areka/src/menu/captions.rs の visible_resource_for。
+画面の材料: 3 人目以降の窓の右クリックのメニューそのものの出し方。出すか出さないかを決める。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.recommendbuttoncaption:1"]

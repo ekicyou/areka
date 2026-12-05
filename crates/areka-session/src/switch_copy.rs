@@ -8,14 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use areka_ghost::{BasewareRoots, StoreKind};
-use areka_kanade::ChangeHandoff;
+use areka_kanade::{ChangeHandoff, KanadeStopCause};
 use areka_placement::seat::{
     GhostSeatId, forget_in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map,
     take_from_seat_map,
 };
 use bevy_ecs::world::World;
 
-use super::ghost_switch::{SwitchInFlight, SwitchStage, switch_to};
+use super::ghost_switch::{SwitchInFlight, SwitchStage, drop_switch_for_close, switch_to};
 use crate::roots::user_root::{CopyPlan, copy_for_write, copy_unless_readonly, plan_copy};
 
 /// 写しの見込み（予約 [`SwitchInFlight`] に持たせる）。
@@ -31,6 +31,9 @@ pub enum SwitchCopy {
 
 /// 写し待ちの間に席ごとに預かった握手の中身（[`poll`] が受け取った時点で `switch_to` へ渡す）。
 struct CopyWaitHandoff(ChangeHandoff);
+
+/// 写し待ちに入った前のゴーストの止まりの起因（写し待ちの間に席が止まりかけになったとき止まりとして渡す）。
+struct CopyWaitCause(KanadeStopCause);
 
 /// 受理の直後に呼ぶ。`plan_copy` が `Copy` なら `std::thread` で `copy_for_write` を走らせる。
 /// 読み取りだけの走りでは写さず、スレッドも起こさず `Done(dir)`（写すはずだったときだけ
@@ -128,6 +131,7 @@ fn poll_seat(world: &mut World, seat: GhostSeatId) {
     if try_take(flight).is_none() || flight.stage != SwitchStage::CopyWait {
         return;
     }
+    let cause = take_from_seat_map::<CopyWaitCause>(world, seat);
     let Some(CopyWaitHandoff(handoff)) = take_from_seat_map::<CopyWaitHandoff>(world, seat) else {
         tracing::error!(
             event = "ghost_switch_copy_wait_lost",
@@ -136,12 +140,41 @@ fn poll_seat(world: &mut World, seat: GhostSeatId) {
         );
         return;
     };
+    if crate::seat_closing::is_closing(world, seat) {
+        let cause = cause.map_or_else(
+            || {
+                tracing::error!(
+                    event = "ghost_switch_copy_wait_cause_lost",
+                    seat = %seat,
+                    "写し待ちの止まりの起因が無い——正規の終了として止まりへ渡す"
+                );
+                KanadeStopCause::Quit
+            },
+            |CopyWaitCause(cause)| cause,
+        );
+        let target = flight_target_name(world, seat);
+        drop_switch_for_close(world, seat, &target, cause, handoff);
+        return;
+    }
     switch_to(world, seat, handoff);
+}
+
+fn flight_target_name(world: &mut World, seat: GhostSeatId) -> String {
+    in_seat_map_mut::<SwitchInFlight>(world, seat)
+        .map_or_else(String::new, |f| f.target.name.clone())
+}
+
+/// 写し待ちに入った席に、前のゴーストの止まりの起因を預ける（写し待ちでなければ何もしない）。
+pub(crate) fn keep_cause(world: &mut World, seat: GhostSeatId, cause: KanadeStopCause) {
+    if in_seat_map_mut::<CopyWaitHandoff>(world, seat).is_some() {
+        put_in_seat_map(world, seat, CopyWaitCause(cause));
+    }
 }
 
 /// 席の預かった握手の中身を消す（席の消し方から）。
 pub(crate) fn forget(world: &mut World, seat: GhostSeatId) {
     forget_in_seat_map::<CopyWaitHandoff>(world, seat);
+    forget_in_seat_map::<CopyWaitCause>(world, seat);
 }
 
 #[cfg(test)]

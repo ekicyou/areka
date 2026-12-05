@@ -283,7 +283,7 @@ fn request_outside_steady_or_with_pending_close_is_not_steady() {
         (
             "ClosePending",
             State {
-                phase: Phase::ClosePending,
+                phase: Phase::ClosePending { then: None },
                 ..steady_none()
             },
         ),

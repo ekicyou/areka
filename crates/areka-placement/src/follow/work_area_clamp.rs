@@ -417,7 +417,7 @@ pub(crate) struct GroupShift {
 ///
 /// 組は 2 つの線をつないだ束: 印の線は n が鎖に入り
 /// 印が `left`／`right` のときの、鎖の前の窓（`ChainView::Saved`・記憶の窓のときだけ）との組。
-/// 矩形の線は番号の続く窓どうしの記憶の矩形の `judge_adjacency` が左・右・重なりのとき（左右の辺の
+/// 矩形の線は直前に窓のあるスコープとの記憶の矩形の `judge_adjacency` が左・右・重なりのとき（左右の辺の
 /// スコープにも当たる）。どちらの線も無い窓は窓ごと。束の全員が
 /// 今の判定で寄せられている（`shown != projected`）ときだけ、`projected` の和の矩形を和の矩形の
 /// モニタの作業領域へ収めの式で収め、その差を全員に足す。見えている窓のある束は
@@ -448,7 +448,7 @@ pub(crate) fn keep_restored_groups(
             link(j, i, &mut bundle);
         }
         if let Some(prev) = i.checked_sub(1).map(|j| windows[j])
-            && prev.scope.checked_add(1) == Some(cur.scope)
+            && chain.before(cur.scope) == Some(prev.scope)
             && !matches!(
                 judge_adjacency(prev.remembered, cur.remembered),
                 Adjacency::Apart { .. }

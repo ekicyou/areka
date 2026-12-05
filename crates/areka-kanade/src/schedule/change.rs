@@ -379,7 +379,7 @@ fn yield_to_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>)
                 }),
             }
         }
-        Phase::ChangeClosePending => Phase::ClosePending,
+        Phase::ChangeClosePending => Phase::ClosePending { then: None },
         Phase::ChangeCloseTalkWait { talk_id, deadline } => {
             Phase::CloseTalkWait { talk_id, deadline }
         }

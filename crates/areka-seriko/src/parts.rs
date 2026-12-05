@@ -230,6 +230,24 @@ enum Transient {
     KeepWords,
 }
 
+/// 再生中の時計を animation ごとに「表の差し替えで捨てた」と記録する。
+fn log_replaced(container: &Container, table: &AnimationTable, scope: &ActorKey, slot: Slot) {
+    for (&(part, id), clock) in &container.clocks {
+        if let PartAnim::Playing { .. } = clock
+            && let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id)
+        {
+            log_part_stop(
+                StopCause::TableReplaced,
+                scope,
+                slot,
+                part,
+                id,
+                &anim.trigger,
+            );
+        }
+    }
+}
+
 /// 入れ物 1 つの「見えなくなったら捨てる時計」（回数つきの `always`・3 語・取り込んだ絵の子）のうち、
 /// `drop(部品)` が真のものを捨てる（`which` が `KeepWords` なら 3 語は残す）。抽選の時計と、取り込んだ
 /// 絵の子でない終わりなしの `always` の時計は残す。`record` が在れば捨てた時計をその時刻で控えに足す。
@@ -831,24 +849,33 @@ impl PartClocks {
             if let Some(container) = slots.remove(&slot)
                 && let Some(table) = table_of(scope)
             {
-                for (&(part, id), clock) in &container.clocks {
-                    if let PartAnim::Playing { .. } = clock
-                        && let Some(anim) = table.part_animations(part).iter().find(|a| a.id == id)
-                    {
-                        log_part_stop(
-                            StopCause::TableReplaced,
-                            scope,
-                            slot,
-                            part,
-                            id,
-                            &anim.trigger,
-                        );
-                    }
-                }
+                log_replaced(&container, table, scope, slot);
             }
             !slots.is_empty()
         });
         self.warned_negative.retain(|(_, s, _)| *s != slot);
+    }
+
+    /// `keep` に無いスコープの時計と負の番号の `warn!` の記録を捨てる。再生中の時計は `table_of(スコープ, 面の種類)`
+    /// で animation ごとに「表の差し替えで捨てた」と記録する。
+    pub(crate) fn retain_scopes<'t>(
+        &mut self,
+        keep: &BTreeSet<ActorKey>,
+        table_of: impl Fn(&ActorKey, Slot) -> Option<&'t AnimationTable>,
+    ) {
+        self.clocks.retain(|scope, slots| {
+            let kept = keep.contains(scope);
+            if !kept {
+                for (&slot, container) in slots.iter() {
+                    if let Some(table) = table_of(scope, slot) {
+                        log_replaced(container, table, scope, slot);
+                    }
+                }
+            }
+            kept
+        });
+        self.warned_negative
+            .retain(|(scope, _, _)| keep.contains(scope));
     }
 
     /// `scope` の `slot` の面で引き金の状態を持つ部品（昇順・テストの観測用）。

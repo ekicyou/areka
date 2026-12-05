@@ -444,7 +444,7 @@ fn clear_degraded_foretells_crash_only_when_mark_remains() {
 
     // 印が残る: 印を書いた後、記憶のファイルを読み取り専用にする（本体は読めるまま）。
     let kept = tmp.child("kept");
-    write_session_mark(&kept, "動いている子").expect("印を書く");
+    seed_session_mark(&kept, "動いている子").expect("印を書く");
     let restore = make_memory_read_only(&kept);
     let (cleared, kept_events) = capture(|| clear_session_mark(&kept));
     let remains = read_session_mark(&kept);
@@ -499,7 +499,7 @@ fn keep_mark_foretells_ref6_7_only_when_mark_exists() {
     let tmp = TempPath::under_target("mark-text-keep");
 
     let marked = tmp.child("marked");
-    write_session_mark(&marked, "動いている子").expect("印を書く");
+    seed_session_mark(&marked, "動いている子").expect("印を書く");
     let ((), marked_events) = capture(|| keep_session_mark(&marked, "run_failed", None));
     let marked_text = one_message(&marked_events, "session_mark_kept");
 

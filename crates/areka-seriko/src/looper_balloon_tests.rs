@@ -25,6 +25,7 @@ fn runtime(shell: AnimationTable) -> LoopRuntime {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     })
 }
 
@@ -194,6 +195,7 @@ fn runtime_of(text: &str, rng: LoopRng) -> LoopRuntime {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     })
 }
 

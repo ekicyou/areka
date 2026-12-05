@@ -5,7 +5,7 @@
 //!   致命の机の送り手つきで起きる）、書く置き場を普通のファイルに替えてから書き込みの場所を呼ぶ。
 //!   反映の柵の後、机に届いていない（最初の出所が無い）ことを見てから汲み出しの系を 1 回回し、
 //!   最初の出所が `MemoryWriteFailed` になることを判定する。
-//! - 直の物（UI スレッドが置き場へ直に書く）: 置き場を普通のファイルにして書き込みの場所を呼び、
+//! - 直の物（UI スレッドが置き場へ直に書く・App の範囲の記憶の名簿を含む）: 置き場を普通のファイルにして書き込みの場所を呼び、
 //!   途中の物は最初の出所が `MemoryWriteFailed`、起動の時点は起動を止める口、後始末は告知を選ぶ口が
 //!   失敗を返すことを判定する。
 //!
@@ -122,33 +122,24 @@ fn every_write_kind_reaches_the_desk() {
     let mut judged: Vec<(&str, PersistScope, PersistKey, Option<PersistFailure>)> = Vec::new();
     let world = &mut rig.world;
 
-    // --- 投函（ゴーストの記憶の書き手を通る）: アプリの記憶 ---
+    // --- 直（名簿が UI スレッドから置き場へ書く）: 定常到達は最後のゴーストと印を 1 回で書く ---
     unwritable(&app);
     routes(world, GhostRoute::Memory, BalloonRoute::Argv);
-    let got = posted(world, &publisher, |w| {
-        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
-        LastUsed {
-            ghost: &ctx.ghost,
-            balloon: &ctx.balloon,
-            shell_folder: "master",
-        }
-        .record(&publisher);
+    world.put_first_seat_map(reservation(SwitchStage::Welcoming {
+        attempt: WelcomeAttempt::Target,
+    }));
+    let got = direct(world, |w| {
+        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
     });
     judged.push((
         "最後に使ったゴースト",
         PersistScope::App,
         PersistKey::LastGhost,
-        got,
+        got.clone(),
     ));
-
-    routes(world, GhostRoute::Argv, BalloonRoute::Argv);
-    world.put_first_seat_map(reservation(SwitchStage::Welcoming {
-        attempt: WelcomeAttempt::Target,
-    }));
-    let got = posted(world, &publisher, |w| {
-        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
-    });
     judged.push(("定常の印", PersistScope::App, PersistKey::LastRunning, got));
+
+    // --- 投函（ゴーストの記憶の書き手を通る）: アプリの記憶 ---
 
     world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
     let got = posted(world, &publisher, |w| {
@@ -282,10 +273,10 @@ fn every_write_kind_reaches_the_desk() {
         got,
     ));
 
-    // 印を消す: 後始末が失敗を受け、告知を選ぶ口が失敗を返す（終了コード 1）。消しだけの書きは
-    // 記憶のファイルの無い置き場では何も書かずに済むので、印の在る記憶のファイルを読み取り専用にする。
+    // 印を消す: 本番と同じく World の名簿の終わりの書き込みを通り、後始末が失敗を受け、告知を選ぶ口が
+    // 失敗を返す（終了コード 1）。印の在る記憶のファイルを読み取り専用にして書けなくする。
     writable(&app);
-    areka_session::boot_resolve::write_session_mark(&app, "A").expect("印を書く");
+    areka_session::boot_resolve::seed_session_mark(&app, "A").expect("印を書く");
     let memory = app.join("sylphya.sqlite");
     let mut permissions = std::fs::metadata(&memory).unwrap().permissions();
     permissions.set_readonly(true);
@@ -297,11 +288,13 @@ fn every_write_kind_reaches_the_desk() {
             first: Some(ExitOrigin::Escape),
             logsink_fallback: false,
         },
-        Teardown {
+        &Teardown {
             run_ok: true,
-            down_ok: true,
-            shiori_cut: false,
+            unclean: Vec::new(),
         },
+        world
+            .get_resource_mut::<areka_session::seat_roster::SeatRoster>()
+            .as_deref_mut(),
     );
     #[expect(
         clippy::permissions_set_readonly_false,
@@ -320,11 +313,14 @@ fn every_write_kind_reaches_the_desk() {
     ));
 
     // 起動中の印を書く: 起こす前に書けず、起動を止める口が失敗を返す。ゴーストは起こさない。
+    // 新しいプロセスの名簿は空から始まる。
+    world.remove_resource::<areka_session::seat_roster::SeatRoster>();
     let (cfg, ghost_decision, balloon_decision) = {
         let c = areka_session::ghost_seats_test_support::current_for_test(world).expect("席の決め");
         (c.cfg.clone(), c.ghost.clone(), c.balloon.clone())
     };
     let descript = StartupDescriptValues {
+        scopes: vec![0, 1],
         author_dpi: AuthorDpi::DEFAULT,
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),

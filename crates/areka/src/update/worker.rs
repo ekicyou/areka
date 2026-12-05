@@ -19,7 +19,7 @@ use std::sync::mpsc::Sender;
 use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::online::{OnlineCounter, OnlineGuard};
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use areka_update::{Fetch, FetchError, Progress, UpdateRequest, WinHttpFetch};
 
@@ -194,7 +194,7 @@ impl UpdatePorts for KanadePorts {
         }
         let (reply, answer) = reply_channel();
         let sent = self.kanade.send(KanadeMsg::ResourceQuery {
-            ids: vec![HOMEURL, USEORIGIN1],
+            ids: vec![ResourceId::Fixed(HOMEURL), ResourceId::Fixed(USEORIGIN1)],
             reply,
         });
         let Some(pairs) = sent.ok().and_then(|()| answer.recv().ok()) else {
@@ -212,14 +212,14 @@ impl UpdatePorts for KanadePorts {
                 ResourceOutcome::Failed(reason) => {
                     tracing::warn!(
                         event = "update_resource_failed",
-                        id,
+                        id = id.as_str(),
                         reason = %reason,
                         "[update] リソースを照会できなかったので、無いとして扱います"
                     );
                     None
                 }
             };
-            if id == HOMEURL {
+            if id.as_str() == HOMEURL {
                 found.homeurl = value.as_deref().and_then(trimmed_homeurl);
             } else {
                 found.useorigin1 = value;

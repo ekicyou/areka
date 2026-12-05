@@ -10,7 +10,7 @@ use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, MouseButton, MouseEventKind, MouseInput};
 use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::drag::{DragState, end_dragging, start_preparing, update_drag_state};
@@ -176,15 +176,18 @@ fn assert_ignored(lines: &[String], reason: &str) {
 /// 届いた照会を取り出し、問い合わせた名前と返信端を返す。
 fn take_query(
     kanade: &Receiver<KanadeMsg>,
-) -> (Vec<&'static str>, areka_actor::ReplySender<QueryReply>) {
+) -> (Vec<ResourceId>, areka_actor::ReplySender<QueryReply>) {
     match kanade.try_recv().expect("照会が 1 件届く") {
         KanadeMsg::ResourceQuery { ids, reply } => (ids, reply),
         _ => panic!("ResourceQuery を期待"),
     }
 }
 
-fn value(id: &'static str, body: &str) -> (&'static str, ResourceOutcome) {
-    (id, ResourceOutcome::Value(body.to_string()))
+fn value(id: &'static str, body: &str) -> (ResourceId, ResourceOutcome) {
+    (
+        ResourceId::Fixed(id),
+        ResourceOutcome::Value(body.to_string()),
+    )
 }
 
 /// 既定名のままの計画（説明書・区切り線・終了）。
@@ -223,9 +226,9 @@ fn right_release_keeps_one_pending_query_and_sends_one_resource_query() {
     assert_eq!(
         ids,
         [
-            "sakura.popupmenu.visible",
-            "readmebutton.caption",
-            "closebutton.caption"
+            ResourceId::Fixed("sakura.popupmenu.visible"),
+            ResourceId::Fixed("readmebutton.caption"),
+            ResourceId::Fixed("closebutton.caption")
         ]
     );
     assert!(f.kanade.try_recv().is_err(), "照会はちょうど 1 件");
@@ -571,7 +574,7 @@ fn the_tick_that_sees_the_reply_builds_the_plan_with_the_captions() {
             value("sakura.popupmenu.visible", "1"),
             value("readmebutton.caption", "よんでね(&R)"),
             (
-                "closebutton.caption",
+                ResourceId::Fixed("closebutton.caption"),
                 ResourceOutcome::Value("おわる".to_string()),
             ),
         ])

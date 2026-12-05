@@ -42,14 +42,14 @@ fn the_boot_wires_the_channel_the_sink_and_the_handoff() {
         "指令の受け渡し口（チャネル 1 組）が本文に無い: {squeezed}"
     );
     assert!(
-        squeezed.contains("zorder_tx, window_state_tx, };"),
+        squeezed.contains("zorder_tx, window_state_tx, scope_tx, };"),
         "送出端が受け口の送出端の束（CueSinkSources）へ渡されていない"
     );
     assert!(
         runtime_squeezed.contains(
-            "vec![ Box::new(surface), Box::new(text), Box::new(MoveCueSink::new(move_tx)), Box::new(BalloonLifecycleSink::new(lifecycle_tx, clock)), Box::new(ZOrderCueSink::new(zorder_tx)), Box::new(ReadmeCueSink::new(readme_tx)), Box::new(NoUserBreakCueSink::new(no_user_break_tx)), Box::new(ChangeCueSink::new(change_tx)), install_sink, update_sink, Box::new(SwitchCueSink::new(switch_tx)), Box::new(ReloadCueSink::new(reload_tx)), Box::new(WindowStateCueSink::new(window_state_tx)), ];"
+            "vec![ Box::new(ScopeCueSink::new(scope_tx)), Box::new(ScopeGate::new(surface)), Box::new(ScopeGate::new(text)), Box::new(MoveCueSink::new(move_tx)), Box::new(BalloonLifecycleSink::new(lifecycle_tx, clock)), Box::new(ZOrderCueSink::new(zorder_tx)), Box::new(ReadmeCueSink::new(readme_tx)), Box::new(NoUserBreakCueSink::new(no_user_break_tx)), Box::new(ChangeCueSink::new(change_tx)), install_sink, update_sink, Box::new(SwitchCueSink::new(switch_tx)), Box::new(ReloadCueSink::new(reload_tx)), Box::new(WindowStateCueSink::new(window_state_tx)), ];"
         ),
-        "入口の登録（配送の sinks）が既存 4 本＋重なりの受け口＋説明書の受け口＋中断を禁じる旗の受け口＋切替の受け口＋インストールの受け口＋更新の受け口＋シェル・バルーンの切替の受け口＋読み直しの受け口＋常に手前の受け口の形になっていない"
+        "入口の登録（配送の sinks）が名指しの受け口＋包んだ seriko と文字＋move と lifecycle の 2 本＋重なりの受け口＋説明書の受け口＋中断を禁じる旗の受け口＋切替の受け口＋インストールの受け口＋更新の受け口＋シェル・バルーンの切替の受け口＋読み直しの受け口＋常に手前の受け口の形になっていない"
     );
     assert!(
         squeeze(&code_only(include_str!("../seat_cues.rs"))).contains(

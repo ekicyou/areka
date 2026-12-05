@@ -3,17 +3,17 @@
 //! 確かめること: 枠とリソース名と既定名の対応表・表示可否の名前をスコープで選ぶこと・
 //! 問い合わせる名前の並びと重複の潰し方・返り値から項目名への 4 通りの写し・失敗の記録が
 //! 1 回の表示につき 1 行であること・上限超過（`Timeout`）で全件が既定名になること・
-//! 表示可否が `0` のときだけ抑止されること・問い合わせない 4 名が運行の許可表に無いこと。
+//! 表示可否が `0` のときだけ抑止されること・問い合わせない 3 名が運行の許可表に無いこと。
 //!
 //! 期待値はすべて書き下した値で、対応表や [`Frame::ORDER`] から導かない（表を書き換えたら
-//! 赤になるように）。ただし「問い合わせない 4 名」だけは運行（kanade）の本物の許可表と
+//! 赤になるように）。ただし「問い合わせない 3 名」だけは運行（kanade）の本物の許可表と
 //! 突き合わせる——写しを置くと、許可表が増えた日に気付けないからである。
 
 use std::rc::Rc;
 use std::sync::mpsc::{TryRecvError, channel};
 
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::{ResourceOutcome, is_allowed_resource_id};
+use areka_kanade::resources::{ResourceId, ResourceOutcome, is_allowed_resource_id};
 use log_capture_kit::{LineFormat, capture_lines};
 
 use super::*;
@@ -49,14 +49,25 @@ fn readme_and_close_snapshot() -> Vec<(Frame, MenuItem)> {
     ]
 }
 
+/// 名前の綴りだけを並べる。
+fn names(ids: &[ResourceId]) -> Vec<&str> {
+    ids.iter().map(ResourceId::as_str).collect()
+}
+
 /// 値が返った 1 件。
-fn value(id: &'static str, body: &str) -> (&'static str, ResourceOutcome) {
-    (id, ResourceOutcome::Value(body.to_string()))
+fn value(id: &'static str, body: &str) -> (ResourceId, ResourceOutcome) {
+    (
+        ResourceId::Fixed(id),
+        ResourceOutcome::Value(body.to_string()),
+    )
 }
 
 /// 失敗した 1 件。
-fn failed(id: &'static str, reason: &str) -> (&'static str, ResourceOutcome) {
-    (id, ResourceOutcome::Failed(reason.to_string()))
+fn failed(id: &'static str, reason: &str) -> (ResourceId, ResourceOutcome) {
+    (
+        ResourceId::Fixed(id),
+        ResourceOutcome::Failed(reason.to_string()),
+    )
 }
 
 /// 指定のレベルの行だけを拾う。
@@ -68,20 +79,21 @@ fn lines_at<'a>(lines: &'a [String], level: &str) -> Vec<&'a String> {
 /// 本体側（スコープ 0）の写しを取りつつ、記録された行も返す。
 fn interpret_capturing(reply: Result<QueryReply, QueryFailure>) -> (Interpreted, Vec<String>) {
     capture_lines(LineFormat::LevelFields, || {
-        interpret(reply, SAKURA_POPUPMENU_VISIBLE, 0)
+        interpret(reply, ResourceId::popupmenu_visible(0), 0)
     })
 }
 
 /// 表示可否だけを 1 件返す照会結果から、表示するかどうかと記録を得る。
 fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
-    let (interpreted, lines) = interpret_capturing(Ok(vec![(SAKURA_POPUPMENU_VISIBLE, outcome)]));
+    let (interpreted, lines) =
+        interpret_capturing(Ok(vec![(ResourceId::popupmenu_visible(0), outcome)]));
     (interpreted.visibility, lines)
 }
 
-/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠
+/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
 /// （SHIORI のリソース名を持たない）を並べる。
 #[test]
-fn frame_captions_table_is_the_twelve_rows() {
+fn frame_captions_table_is_the_thirteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
         Frame::ORDER.len(),
@@ -122,6 +134,7 @@ fn frame_captions_table_is_the_twelve_rows() {
             (None, Frame::RootRemove, "置き場を外す"),
             (Some("readmebutton.caption"), Frame::Readme, "説明書"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
+            (None, Frame::CloseAll, "すべて終了"),
         ]
         .as_slice()
     );
@@ -163,19 +176,19 @@ fn resource_for_and_default_label_read_the_table() {
 /// 表示可否の問い合わせ先はスコープで選ぶ。
 #[test]
 fn visible_resource_is_chosen_by_scope() {
-    assert_eq!(SAKURA_POPUPMENU_VISIBLE, "sakura.popupmenu.visible");
-    assert_eq!(KERO_POPUPMENU_VISIBLE, "kero.popupmenu.visible");
-    assert_eq!(visible_resource_for(0), "sakura.popupmenu.visible");
-    assert_eq!(visible_resource_for(1), "kero.popupmenu.visible");
+    assert_eq!(visible_resource_for(0).as_str(), "sakura.popupmenu.visible");
+    assert_eq!(visible_resource_for(1).as_str(), "kero.popupmenu.visible");
+    assert_eq!(visible_resource_for(2).as_str(), "char2.popupmenu.visible");
+    assert_eq!(visible_resource_for(9).as_str(), "char9.popupmenu.visible");
+    assert!(visible_resource_for(2).is_allowed());
 }
 
-/// 問い合わせない 4 名は運行の許可表に 1 つも無く、引く 10 名はすべて許可表にある。
+/// 問い合わせない 3 名は運行の許可表に 1 つも無く、引く 10 名はすべて許可表にある。
 #[test]
 fn unqueried_resources_are_absent_from_the_real_allow_table() {
     assert_eq!(
         UNQUERIED_POPUPMENU_RESOURCES,
         [
-            "char*.popupmenu.visible",
             "sakura.popupmenu.type",
             "kero.popupmenu.type",
             "char*.popupmenu.type",
@@ -191,8 +204,8 @@ fn unqueried_resources_are_absent_from_the_real_allow_table() {
     for id in FRAME_CAPTIONS.iter().filter_map(|row| row.0) {
         assert!(is_allowed_resource_id(id), "{id} を引けない");
     }
-    assert!(is_allowed_resource_id(SAKURA_POPUPMENU_VISIBLE));
-    assert!(is_allowed_resource_id(KERO_POPUPMENU_VISIBLE));
+    assert!(is_allowed_resource_id("sakura.popupmenu.visible"));
+    assert!(is_allowed_resource_id("kero.popupmenu.visible"));
     assert_eq!(
         LEGACY_CAPTION_RESOURCES,
         [("updatebutton.caption", "updatebuttoncaption")].as_slice()
@@ -208,7 +221,7 @@ fn unqueried_resources_are_absent_from_the_real_allow_table() {
 fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
     let snapshot = readme_and_close_snapshot();
     assert_eq!(
-        query_ids(&snapshot, 0),
+        names(&query_ids(&snapshot, 0)),
         [
             "sakura.popupmenu.visible",
             "readmebutton.caption",
@@ -216,7 +229,7 @@ fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
         ]
     );
     assert_eq!(
-        query_ids(&snapshot, 1),
+        names(&query_ids(&snapshot, 1)),
         [
             "kero.popupmenu.visible",
             "readmebutton.caption",
@@ -248,7 +261,7 @@ fn query_ids_collects_submenu_children_and_collapses_duplicates() {
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ];
     assert_eq!(
-        query_ids(&snapshot, 0),
+        names(&query_ids(&snapshot, 0)),
         [
             "sakura.popupmenu.visible",
             "ghostrootbutton.caption",
@@ -276,7 +289,7 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ];
     assert_eq!(
-        query_ids(&snapshot, 0),
+        names(&query_ids(&snapshot, 0)),
         [
             "sakura.popupmenu.visible",
             "readmebutton.caption",
@@ -291,14 +304,14 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
 #[test]
 fn query_ids_omits_the_legacy_name_without_the_update_item() {
     let ids = query_ids(&readme_and_close_snapshot(), 0);
-    assert!(!ids.contains(&"updatebuttoncaption"), "{ids:?}");
+    assert!(!names(&ids).contains(&"updatebuttoncaption"), "{ids:?}");
 }
 
 /// 値が非空ならその文言をそのまま使う（`&` もそのまま）。
 #[test]
 fn non_empty_value_becomes_the_caption_verbatim() {
     let (interpreted, lines) = interpret_capturing(Ok(vec![
-        value(SAKURA_POPUPMENU_VISIBLE, "1"),
+        value("sakura.popupmenu.visible", "1"),
         value("readmebutton.caption", "取扱説明書(&R)"),
     ]));
     assert_eq!(
@@ -316,8 +329,10 @@ fn empty_value_and_no_content_fall_back_to_the_default_label_with_debug() {
         ResourceOutcome::Value(String::new()),
         ResourceOutcome::NoContent,
     ] {
-        let (interpreted, lines) =
-            interpret_capturing(Ok(vec![("readmebutton.caption", outcome.clone())]));
+        let (interpreted, lines) = interpret_capturing(Ok(vec![(
+            ResourceId::Fixed("readmebutton.caption"),
+            outcome.clone(),
+        )]));
         assert_eq!(
             interpreted.captions.get("readmebutton.caption"),
             None,
@@ -346,7 +361,7 @@ fn failed_resource_falls_back_to_the_default_label() {
 #[test]
 fn two_failed_ids_are_reported_in_a_single_warn_line() {
     let (interpreted, lines) = interpret_capturing(Ok(vec![
-        value(SAKURA_POPUPMENU_VISIBLE, "1"),
+        value("sakura.popupmenu.visible", "1"),
         failed("readmebutton.caption", "broken reply"),
         failed("closebutton.caption", "shiori down"),
     ]));
@@ -444,15 +459,18 @@ fn everything_other_than_zero_shows_the_menu() {
 /// 表示可否の名前は文言の表へ入れない（項目名に化けない）。
 #[test]
 fn the_visible_name_never_becomes_a_caption() {
-    let (interpreted, _) = interpret_capturing(Ok(vec![value(SAKURA_POPUPMENU_VISIBLE, "1")]));
-    assert_eq!(interpreted.captions.get(SAKURA_POPUPMENU_VISIBLE), None);
+    let (interpreted, _) = interpret_capturing(Ok(vec![value("sakura.popupmenu.visible", "1")]));
+    assert_eq!(interpreted.captions.get("sakura.popupmenu.visible"), None);
 }
 
 /// 照会は 1 通だけ送り、待たずに受信端を返す。返事は受信端から覗ける。
 #[test]
 fn send_query_posts_exactly_one_message_and_returns_a_receiver() {
     let (tx, kanade) = channel::<KanadeMsg>();
-    let ids = vec!["sakura.popupmenu.visible", "readmebutton.caption"];
+    let ids = vec![
+        ResourceId::popupmenu_visible(2),
+        ResourceId::Fixed("readmebutton.caption"),
+    ];
     let rx = send_query(&tx, ids.clone()).expect("受け手が生きていれば送れる");
 
     assert!(
@@ -482,7 +500,7 @@ fn send_query_reports_send_failed_when_kanade_is_gone() {
     let (tx, kanade) = channel::<KanadeMsg>();
     drop(kanade);
     assert!(matches!(
-        send_query(&tx, vec!["readmebutton.caption"]),
+        send_query(&tx, vec![ResourceId::Fixed("readmebutton.caption")]),
         Err(QueryFailure::SendFailed)
     ));
 }
@@ -495,7 +513,7 @@ const OLD_UPDATE: &str = "updatebuttoncaption";
 #[test]
 fn update_caption_uses_the_new_name_when_only_it_answers() {
     let (interpreted, _) = interpret_capturing(Ok(vec![
-        (OLD_UPDATE, ResourceOutcome::NoContent),
+        (ResourceId::Fixed(OLD_UPDATE), ResourceOutcome::NoContent),
         value(NEW_UPDATE, "新しい名前"),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), Some("新しい名前"));
@@ -506,7 +524,7 @@ fn update_caption_uses_the_new_name_when_only_it_answers() {
 fn update_caption_falls_back_to_the_old_name_verbatim() {
     let (interpreted, _) = interpret_capturing(Ok(vec![
         value(OLD_UPDATE, " 更新(&U) "),
-        (NEW_UPDATE, ResourceOutcome::NoContent),
+        (ResourceId::Fixed(NEW_UPDATE), ResourceOutcome::NoContent),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), Some(" 更新(&U) "));
 }
@@ -525,9 +543,9 @@ fn update_caption_prefers_the_new_name_when_both_answer() {
 #[test]
 fn update_caption_without_either_value_defaults_with_one_debug_line() {
     let (interpreted, lines) = interpret_capturing(Ok(vec![
-        value(SAKURA_POPUPMENU_VISIBLE, "1"),
-        (OLD_UPDATE, ResourceOutcome::NoContent),
-        (NEW_UPDATE, ResourceOutcome::NoContent),
+        value("sakura.popupmenu.visible", "1"),
+        (ResourceId::Fixed(OLD_UPDATE), ResourceOutcome::NoContent),
+        (ResourceId::Fixed(NEW_UPDATE), ResourceOutcome::NoContent),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), None);
     let debug = lines_at(&lines, "DEBUG");

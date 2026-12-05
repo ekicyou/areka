@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use areka_actor::reply_channel;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 
 use super::*;
 use crate::menu::captions::QUERY_TIMEOUT;
@@ -51,11 +51,11 @@ fn pending_query(rx: Option<ReplyReceiver<QueryReply>>, base: Instant) -> Pendin
 fn reply() -> QueryReply {
     vec![
         (
-            "sakura.popupmenu.visible",
+            ResourceId::Fixed("sakura.popupmenu.visible"),
             ResourceOutcome::Value("1".to_string()),
         ),
         (
-            "closebutton.caption",
+            ResourceId::Fixed("closebutton.caption"),
             ResourceOutcome::Value("おわる".to_string()),
         ),
     ]

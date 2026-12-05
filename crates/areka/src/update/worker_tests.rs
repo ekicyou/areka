@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use areka_kanade::resources::{ResourceOutcome, is_allowed_resource_id};
+use areka_kanade::resources::{ResourceId, ResourceOutcome, is_allowed_resource_id};
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod, WaitBudget};
 use areka_runtime::spine::{Progress, SPIN_WAIT, join_bounded, join_thread_bounded, wait_recv};
 use areka_update::{Fetch, FetchError};
@@ -213,7 +213,14 @@ fn resources_answered(
     let answerer = thread::spawn(move || {
         match recv_within("照会が 1 件届く", &rx) {
             KanadeMsg::ResourceQuery { ids, reply } => {
-                assert_eq!(ids, ["homeurl", "useorigin1"], "2 つを 1 回で照会する");
+                assert_eq!(
+                    ids,
+                    [
+                        ResourceId::Fixed("homeurl"),
+                        ResourceId::Fixed("useorigin1")
+                    ],
+                    "2 つを 1 回で照会する"
+                );
                 let _ = reply.send(ids.into_iter().zip(answers).collect());
             }
             _ => panic!("ResourceQuery のはず"),
@@ -539,8 +546,8 @@ fn run_one(
 fn take_query(
     rx: &Receiver<KanadeMsg>,
 ) -> (
-    Vec<&'static str>,
-    areka_actor::ReplySender<Vec<(&'static str, ResourceOutcome)>>,
+    Vec<ResourceId>,
+    areka_actor::ReplySender<Vec<(ResourceId, ResourceOutcome)>>,
 ) {
     match recv_within("仕事の送出端へ照会が届く", rx) {
         KanadeMsg::ResourceQuery { ids, reply } => (ids, reply),

@@ -762,3 +762,105 @@ fn attach_hands_the_box_bundle_and_the_balloon_folder_name_to_the_text_layer() {
         "警告の名前の欄はバルーンのフォルダ名 {balloon_name}: {warned:?}"
     );
 }
+
+/// `scopes` の窓（偽の窓の取っ手つき）と GPU の資源を持つ World（許可は装置より後に捨てる順で返す）。
+fn gpu_world_with_scope_windows(
+    scopes: &[usize],
+) -> (crate::spine::GpuPermit, World, GhostWindows) {
+    use areka_placement::follow::OffsetBase;
+    use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
+    use areka_placement::source::GhostTitles;
+
+    let placement = |scope: usize| ScopePlacement {
+        scope,
+        char_pos: PointPx {
+            x: 100 + 300 * scope as i32,
+            y: 100,
+        },
+        char_size: SizePx { w: 200, h: 300 },
+        balloon_pos: PointPx { x: 320, y: 100 },
+        balloon_size: SizePx { w: 180, h: 120 },
+        balloon_offset: PointPx { x: 220, y: 0 },
+        balloon_offset_base: OffsetBase::unpinned(PointPx { x: 220, y: 0 }),
+        balloon_limit: false,
+        anchor: Anchor::Bottom,
+        balloon_keyword_base: None,
+    };
+    let mut world = World::new();
+    let placements: Vec<_> = scopes.iter().copied().map(placement).collect();
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
+        &mut world,
+        &placements,
+        &GhostTitles::from_scope_titles(scopes.iter().map(|&s| (s, "t".to_string()))),
+    );
+    areka_placement::test_support::give_fake_handles(&mut world, &gw);
+    let gpu = super::test_support::gpu_on(&mut world);
+    (gpu, world, gw)
+}
+
+fn fresh_text_runtime() -> Rc<RefCell<TextLayerRuntime>> {
+    Rc::new(RefCell::new(TextLayerRuntime::new(
+        TextLayerConfig::default(),
+    )))
+}
+
+/// 3 人目・4 人目のある起動では、窓と同じ数の資産が組まれ、全部の窓が装着される。
+#[test]
+fn attach_plans_and_attaches_every_declared_scope() {
+    let (_gpu, mut world, _gw) = gpu_world_with_scope_windows(&[0, 1, 2, 3]);
+    let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1, 2, 3], 96, 96)
+        .expect("emo2 fixture の BootAssets 組立は成功する");
+    let mut wiring = wiring_with(assets, fresh_text_runtime(), EmoPresenter::new());
+
+    let lines = capture_logs(|| run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
+
+    assert!(wiring.attached);
+    assert_eq!(wiring.balloon_model_scopes(), vec![0u32, 1, 2, 3]);
+    assert!(
+        lines.iter().any(|l| l.contains("planned=4")
+            && l.contains("attached=4")
+            && l.contains("missing=0")
+            && l.contains("unused=0")),
+        "{lines:#?}"
+    );
+}
+
+/// 起動で資産を作れなかったスコープ 2 以降の窓は装着の計画の前に片付き、残りの窓は装着される
+/// （「窓はあるが資産が無い」の縮退には落とさない）。
+#[test]
+fn attach_removes_extra_scope_windows_without_boot_assets_before_planning() {
+    let (_gpu, mut world, gw) = gpu_world_with_scope_windows(&[0, 1, 2]);
+    let mut wiring = wiring_with(
+        synth_assets(&[(0, 0), (1, 10)]),
+        fresh_text_runtime(),
+        EmoPresenter::new(),
+    );
+
+    let lines = capture_logs(|| run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
+
+    assert!(wiring.attached);
+    assert_eq!(
+        areka_placement::seat_windows::seat_windows(&world, GhostSeatId::FIRST)
+            .unwrap()
+            .scopes()
+            .collect::<Vec<_>>(),
+        [0, 1]
+    );
+    assert!(world.get_entity(gw.char_window(2).unwrap()).is_err());
+    let removed: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("scope_removed") && l.contains("boot_assets_missing"))
+        .collect();
+    assert_eq!(removed.len(), 1, "{lines:#?}");
+    assert!(removed[0].contains("scope=2"), "{removed:?}");
+    assert!(
+        !lines.iter().any(|l| l.contains("窓はあるが対応資産が無い")),
+        "{lines:#?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("planned=2") && l.contains("attached=2")),
+        "{lines:#?}"
+    );
+}

@@ -7,7 +7,7 @@
 //! 呼び出しを当てない。同じ時刻の 2 度目の開始の止めはこの順が前提）。
 //! 欄に置くのは描くコマだけ（働きのコマは絵を重ねず、前の絵を残す）。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
@@ -34,6 +34,11 @@ pub(super) struct Shifts {
 }
 
 impl Shifts {
+    /// `keep` に無いスコープの今のずれを捨てる。
+    pub(super) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) {
+        self.now.retain(|(scope, _), _| keep.contains(scope));
+    }
+
     /// 一番上と部品を合わせた結果に move があれば、その段のずれにする（部品の move もキャラクター
     /// 全体のずれ）。
     pub(super) fn apply(&mut self, scope: &ActorKey, slot: Slot, outcome: CallOutcome) {

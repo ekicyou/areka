@@ -244,6 +244,8 @@ pub struct TextLayerRuntime {
     config: TextLayerConfig,
     /// 未解決 actor の warn を actor ごと初回のみに抑える記録（以降は debug!）。
     unresolved_warned: BTreeSet<PlaceKey>,
+    /// 窓を作っている途中の actor（未解決を debug で記録する・`actor_forget.rs`・装着先の登録で消える）。
+    expected: BTreeSet<ActorKey>,
     /// actor → hover 注入状態（`None`＝ハイライト無し・[`inject_choice_hover`](Self::inject_choice_hover)
     /// で更新・present_actor の装飾が読む・UI スレッド専用）。
     choice_hover: HashMap<PlaceKey, Option<usize>>,
@@ -355,6 +357,7 @@ impl TextLayerRuntime {
             surfaces: HashMap::new(),
             config: config.normalized(),
             unresolved_warned: BTreeSet::new(),
+            expected: BTreeSet::new(),
             choice_hover: HashMap::new(),
             choice_snapshot: HashMap::new(),
             cursor_warn: CursorWarnGuard::default(),
@@ -695,6 +698,9 @@ mod attach;
 #[path = "actor_box.rs"]
 mod boxes;
 
+#[path = "actor_forget.rs"]
+mod forget;
+
 #[path = "actor_held.rs"]
 mod held;
 
@@ -734,6 +740,10 @@ pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "actor_runtime_frame_tests.rs"]
 mod runtime_frame_tests;
+
+#[cfg(test)]
+#[path = "actor_forget_tests.rs"]
+mod forget_tests;
 
 #[cfg(test)]
 #[path = "actor_choice_contract_tests.rs"]

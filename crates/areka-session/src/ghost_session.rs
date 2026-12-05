@@ -97,6 +97,8 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
 /// 違う宣言を見うる）。
 #[derive(Clone)]
 pub struct StartupDescriptValues {
+    /// 窓を作るスコープの集まり（昇順・採寸で外したスコープは含まない）。起動の資産も同じ集まりで組む。
+    pub scopes: Vec<u32>,
     /// 採寸 k₀ と attach（`attach_target`）が共有する作者基準 DPI。
     pub author_dpi: areka_placement::AuthorDpi,
     /// shell descript の `seriko.zorder` の生の値（未指定なら `None`）。解釈は台帳の層が行う。
@@ -197,6 +199,8 @@ pub fn prepare_ghost_windows(
     // `restored_scope_marks` の順で保存位置を反映した placements を得て、titles と一緒に closure へ
     // move する。作者基準 DPI は `prepared` を分解する前に取り出して呼び手へ返す。
     let author_dpi = prepared.author_dpi;
+    // 上限（`MAX_WINDOW_SCOPE`）は配置の導きが掛け済みなので u32 に収まる。
+    let scopes: Vec<u32> = prepared.scopes.iter().map(|&scope| scope as u32).collect();
     // 重なりの基底の生の値も同じ読取から取り出す（解釈は結線の先＝台帳の層が行う）。
     let zorder_raw = prepared.zorder_raw.clone();
     // 窓の組の descript の値も同じ読取から取り出し、窓を作る閉包で帳簿へ据える（解釈は帳簿の層）。
@@ -240,20 +244,8 @@ pub fn prepare_ghost_windows(
                 restored_scopes: &restored_scopes,
             },
         );
-        // キャラ窓へのポインタハンドラ結線は areka_input 側が担う。spawn 直後の同一クロージャ内で
-        // 同期実行するので、キャラ窓は既に在り async race はない。
-        areka_input::attach_char_pointer_handlers(world, seat);
-        // 右クリックメニューの解放ハンドラ（本体の `menu::attach_release_handlers`）も同じ場所で付ける。
-        // このクロージャが動くのは `app.run()` の中＝`menu::wire_menu` より後で、結線の無い起動では
-        // 解放を無視するだけ。
-        (BodySystems::of(world).after_char_pointer)(world, seat);
-        // バルーン窓へもポインタハンドラを装着する（標的は `BalloonWindowMarker` 窓のみ・キャラ窓配線は
-        // 不変）。タイミング契約はキャラ窓ハンドラ装着と同じ。
-        areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
-        // 投げ込みの受け手（本体の `file_drop::attach_file_drop_receivers`）と位置初期化の近道の受け手
-        // （本体の `menu::shortcut::attach_shortcut_receivers`）をゴースト窓（キャラ窓・バルーン窓）へ差す。
-        // 起こし直しもこの閉包を通るので、回数によらず新しい窓に差さる。
-        (BodySystems::of(world).after_balloon_pointer)(world, seat);
+        // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
+        attach_window_receivers(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             seat = %seat,
@@ -265,6 +257,7 @@ pub fn prepare_ghost_windows(
 
     Ok(PreparedWindows {
         descript: StartupDescriptValues {
+            scopes,
             author_dpi,
             zorder_raw,
             default_surfaces,
@@ -272,6 +265,19 @@ pub fn prepare_ghost_windows(
         ghost_root,
         spawn,
     })
+}
+
+/// 席の窓へ受け手（キャラ窓のポインタ・メニューの解放・バルーン窓のポインタ・投げ込み・位置初期化の
+/// 近道）を付ける。どれも席の今の窓へ付け直すだけなので、既に付いた窓へ重ねて呼んでも害が無い。
+///
+/// メニューの解放の受け手は本体の `menu::attach_release_handlers`、投げ込みと近道は本体の
+/// `file_drop::attach_file_drop_receivers`・`menu::shortcut::attach_shortcut_receivers`。
+/// 起動の閉包は `app.run()` の中＝`menu::wire_menu` より後で動き、結線の無い起動では解放を無視するだけ。
+pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
+    areka_input::attach_char_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_char_pointer)(world, seat);
+    areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_balloon_pointer)(world, seat);
 }
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
@@ -553,20 +559,18 @@ pub fn boot_ghost_strict(
     )
 }
 
-/// 検査用の入口の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こし
-/// （席の結線は据える所が結ぶ）、App スコープの記憶を書かない。
+/// 2 体目以降の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こす
+/// （席の結線と App スコープの記憶は据える所が書く）。
 pub(crate) fn boot_extra_strict(
     world: &mut World,
     inputs: GhostBootInputs,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
+    origin: GhostSeatOrigin,
 ) -> Result<GhostSession, BootWiringFailed> {
     let shell = take_boot_shell(world, &inputs.wiring.ghost_root);
-    let target = BootTarget {
-        seat: None,
-        origin: GhostSeatOrigin::TestEntry,
-    };
+    let target = BootTarget { seat: None, origin };
     boot_wired(
         world,
         inputs.wiring,
@@ -615,6 +619,7 @@ fn boot_wired(
     let outcome = areka_runtime::wire_runtime(
         world,
         wiring,
+        &descript.scopes,
         descript.author_dpi,
         descript.zorder_raw.as_deref(),
         kanade_stop,
@@ -673,6 +678,10 @@ fn boot_wired(
 #[cfg(test)]
 #[path = "boot_shell_tests.rs"]
 mod boot_shell_tests;
+
+#[cfg(test)]
+#[path = "boot_scopes_tests.rs"]
+mod boot_scopes_tests;
 
 #[cfg(test)]
 #[path = "shell_balloon_switch_session_lap_tests.rs"]

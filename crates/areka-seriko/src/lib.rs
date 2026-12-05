@@ -61,7 +61,7 @@ mod sample_test_support;
 mod test_support;
 
 pub use actor::{BIND_COMMAND, BIND_NOEVENT_COMMAND};
-pub use actor::{SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
+pub use actor::{NamingDefaults, SerikoMsg, SerikoReplace, SerikoSink, spawn_seriko};
 pub use bind::{
     BindChoicePolicy, BindNamespace, BindResolver, DefaultBinds, NamedBindResult, apply_named_bind,
     build_static_bindset, scope_namespace,

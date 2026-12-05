@@ -239,6 +239,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         rng: loop_rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = empty_states();
 

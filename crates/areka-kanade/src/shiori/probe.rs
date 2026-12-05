@@ -249,8 +249,8 @@ fn try_fire(inner: &ProbeInner, budget: WaitBudget) -> Option<ShioriCut> {
             );
             return None;
         }
-        // 後始末の通知は NOTIFY の OnClose だけ（前から待っていた OnClose の GET は在来の往復）。
-        ShioriBusy::Request { id, notify: true } if id == "OnClose" => {
+        // 後始末の通知は NOTIFY の OnCloseAll・OnClose だけ（前から待っていた GET は在来の往復）。
+        ShioriBusy::Request { id, notify: true } if id == "OnClose" || id == "OnCloseAll" => {
             ("on_close_notify", Some(id))
         }
         ShioriBusy::Request { id, .. } => ("in_flight_request", Some(id)),

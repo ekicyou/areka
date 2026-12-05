@@ -18,6 +18,7 @@ use areka_placement::chain_realign;
 use areka_placement::chain_rule::{BootChain, boot_chain};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
+use areka_placement::first_show::awaits_first_show;
 use areka_placement::follow::{
     ClampScene, move_window_to, place_chain_in_work_area, resize_window_to,
 };
@@ -30,8 +31,8 @@ use areka_placement::script_balloon::{
     apply_script_balloon_align, apply_script_balloon_offset, resettle_script_balloons,
 };
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::seat_windows::{put_seat_state, seat_state};
-use areka_placement::seat_windows::{seat_windows, seat_windows_mut};
 use areka_placement::sticky_group_ledger::{
     StickyGroupLedger, apply_reset_sticky, apply_set_sticky,
 };
@@ -47,7 +48,8 @@ use crate::target_map::window_scope;
 ///
 /// attach 前はチャネルが保留バッファを兼ねる（取りこぼしなし・FIFO）ため **`attached` が立つまで
 /// drain しない**。装着後は届いている指令を非ブロックで**先に集めてから**到着順に
-/// `presenter.apply(world, cmd)` する（集め方・畳み方は [`drain_present_commands`]）。`apply` は `()` を返し、失敗は
+/// `presenter.apply(world, cmd)` する（集め方・畳み方は [`drain_present_commands`]）。集めた後・当てる前に
+/// 名指しの線を取り出し、作成待ちのスコープ宛ては預ける（`scope_add`）。`apply` は `()` を返し、失敗は
 /// `cmd.reply`（本経路は常に `None`＝撃ちっぱなし）経由で、未装着等の異常は presenter 内部で
 /// `error!` 済み。本フェーズは panic しない（`SurfaceOutput`→UI の非ブロック配送契約）。
 ///
@@ -64,17 +66,24 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     if !wiring.attached {
         return;
     }
+    let mut cmds = Vec::new();
+    drain_present_commands(&wiring.rx, |cmd| cmds.push(cmd));
+    // 集めた指令の名指しは先に送られているので、ここで取り出せば捌く時点で作成待ちが分かっている。
+    super::scope_add::sync_named_scopes(wiring, seat, world);
     // このフレームで ShowSurface を適用した target を控え、適用の後に今の定義の書き手へ渡す
     // （drain → 書き手 → 文字層スケール相 → 文字の相）。
     let mut shown: Vec<TargetId> = Vec::new();
-    drain_present_commands(&wiring.rx, |cmd| {
+    for cmd in cmds {
+        let Some(cmd) = wiring.scope_adds.route(world, seat, cmd) else {
+            continue;
+        };
         if let PresentCommand::ShowSurface { target, .. } = &cmd
             && !shown.contains(target)
         {
             shown.push(*target);
         }
         wiring.presenter.apply(world, cmd);
-    });
+    }
     super::balloon_face::after_drain(wiring, seat, world, &shown);
 }
 
@@ -152,12 +161,29 @@ pub(super) fn drain_present_commands(
 /// 作業領域/主モニタ/並べ直しの材料の不在はいずれも同関数内で `warn!`＋`false`（非 panic）ゆえ、本フェーズは
 /// 戻り値を捨てて次 directive へ進む（1 件の縮退が他 directive・talk を巻き込まない）。`try_iter` は
 /// チャネルが空か全送信端 drop で尽きる（ブロックしない・empty/disconnected でも panic しない）。
-pub fn run_move_drain_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World) {
-    run_move_drain_with(wiring, &wiring.presenter, seat, world);
+///
+/// 届いた指令を集めた後に名指しの線を取り出す。集めた指令の名指しは先に送られているので、判定の時点で
+/// 作成待ちのスコープが分かっている（作成待ちに関わる指令は窓ができるまで預かる）。
+pub fn run_move_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+    let Some(arrived) = take_arrived(wiring, seat, world) else {
+        return;
+    };
+    super::scope_add::sync_named_scopes(wiring, seat, world);
+    release_and_apply(wiring, &wiring.presenter, &WiredSeats, seat, world, arrived);
+}
+
+/// この巡に届いた位置の指令（非ブロック）。席の窓の表が無い間は取り出さない（チャネルが預かる）。
+fn take_arrived(
+    wiring: &RuntimeWiring,
+    seat: GhostSeatId,
+    world: &World,
+) -> Option<Vec<PositionCue>> {
+    seat_windows(world, seat).map(|_| wiring.move_rx.try_iter().collect())
 }
 
 /// [`run_move_drain_phase`] の本体（表示の拡大率を読み口で受ける形・GPU 無しの檻へ入れるためのシーム）。
 /// 他の席の表示は席の表の結線から読む。
+#[cfg(any(test, feature = "test-support"))]
 pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
     wiring: &RuntimeWiring,
     shown: &S,
@@ -168,6 +194,7 @@ pub fn run_move_drain_with<S: ShownRatioSource + ?Sized>(
 }
 
 /// [`run_move_drain_with`] の他の席の表示も読み口で受ける形（2 体の檻へ入れるためのシーム）。
+#[cfg(any(test, feature = "test-support"))]
 pub fn run_move_drain_seats_with<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     wiring: &RuntimeWiring,
     shown: &S,
@@ -175,19 +202,34 @@ pub fn run_move_drain_seats_with<S: ShownRatioSource + ?Sized, O: SeatShownSourc
     seat: GhostSeatId,
     world: &mut World,
 ) {
+    let Some(arrived) = take_arrived(wiring, seat, world) else {
+        return;
+    };
+    release_and_apply(wiring, shown, others, seat, world, arrived);
+}
+
+fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
+    wiring: &RuntimeWiring,
+    shown: &S,
+    others: &O,
+    seat: GhostSeatId,
+    world: &mut World,
+    arrived: Vec<PositionCue>,
+) {
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
     let landed = Landed::of(world, seat, shown);
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
-    // 前の巡から預かった指令を先に、この巡に届いた指令（try_iter・非ブロック）を後に、順のまま判定する。
+    // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
     let ready = release_ready(
         &mut wiring.move_held.borrow_mut(),
-        wiring.move_rx.try_iter(),
+        arrived,
         wiring.move_talk_ends_seen.replace(wiring.talk_ends),
         wiring.talk_ends,
         windows,
+        &wiring.scope_adds.pending_scopes(),
         &landed,
         seat_state::<StickyGroupLedger>(world, seat),
         &resolve_base,
@@ -439,7 +481,8 @@ pub(super) fn finalize_chain_once(presenter: &EmoPresenter, seat: GhostSeatId, w
 ///
 /// - [`ChainFinalized`] 未挿入（＝まだ確定していない）。
 /// - [`GhostWindows`] が在り、スコープが 1 つ以上ある。
-/// - **全スコープ**について実表示寸が引け、かつ char 窓の `WindowPos` の寸が**それと一致**して
+/// - **全スコープ**（1 度も表示していないスコープ 2 以降の窓を除く）について実表示寸が引け、
+///   かつ char 窓の `WindowPos` の寸が**それと一致**して
 ///   いる。一致しない間は [`resnap_from_sizes`] の再適用が未 landing＝位置が確定していないため
 ///   見送る（次フレームで再挑戦する）。この条件により「resize の反映を待たずに古い位置で連鎖を
 ///   解く」取り違えが構造的に起こらない。
@@ -466,12 +509,18 @@ pub(super) fn finalize_chain_once(presenter: &EmoPresenter, seat: GhostSeatId, w
 /// 走査はスコープの昇順で最初に躓いた理由 1 つで打ち切るので、仕分けもその 1 つで決まる。
 /// 同じ巡に areka 自身の理由と未表示が重なっていれば、先に躓いたスコープの側で決まる。
 ///
+/// # 初めての表示の詰め直し
+///
+/// 頭で毎巡 [`first_show::note_first_shows`] を呼ぶ。確定の後に初めて表示したスコープ 2 以降の
+/// 窓は、ここから番号の大きい側を詰め直す（確定の一度きりとは別）。
+///
 /// [`CHAIN_FINALIZE_STALL_FRAMES`]: areka_placement::chain_finalize::CHAIN_FINALIZE_STALL_FRAMES
 pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     source: &S,
     seat: GhostSeatId,
     world: &mut World,
 ) {
+    first_show::note_first_shows(source, seat, world);
     // 一度きり。確定後のサーフェス切替では駆動しない＝会話中に位置が動かない。
     if seat_state::<ChainFinalized>(world, seat).is_some() {
         return;
@@ -580,41 +629,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         move_window_to(world, entity, m.to.x, m.to.y);
     }
 
-    // 台帳の既定位置を確定値へ揃える（以後の「既定配置のまま」判定が確定後を基準に働く）。
-    //
-    // ここを明示的に書くのは、上の反映が `move_window_to`＝`PlacementRoute::MoveCue`
-    // ＝**明示操作**の経路を通るからである。単一の窓書込口の追随規則は
-    // システム由来の再アンカーにしか効かないので、両者は重ならない（二重に書かない）。
-    //
-    // Y は今の窓の Y でなく**元の既定位置の Y** を載せる（寄せが縦に収めたときだけ寄せた後の Y）。台本の `\![move]` が置いた窓は印
-    // （`ScriptPlaced`）で並べ直しから外れるので、ここへ来るのは台本の置いていない窓だけで、普段は
-    // 今の Y と既定の Y が等しく結果は変わらない。今の Y を載せる形にすると、既定と違う Y が既定へ
-    // 入り得て、並べ終えた時点の保存の「動かされていない」の判定を化かす。
-    let ghost = seat_ghost_name(world, seat).to_owned();
-    if !moves.is_empty()
-        && let Some(mut ghost_windows) = seat_windows_mut(world, seat)
-    {
-        for m in &moves {
-            // 既定の位置が無いのは記憶から戻した窓を覚えた印で隣り合わせた組。既定の位置を
-            // 付けないので、並べ終えた時点の保存はこの窓の位置を書かない。
-            let Some(old_default) = ghost_windows.default_char_pos(m.scope) else {
-                debug!(
-                    seat = %seat,
-                    ghost = ghost.as_str(),
-                    scope = m.scope,
-                    "chain_finalize: 記憶から戻した窓を隣り合わせたので既定の位置を付けない（記憶に書かない・6.6）"
-                );
-                continue;
-            };
-            // Y は既定の Y を残し、寄せが縦に収めたときだけ寄せた後の Y を載せる。
-            let y = if m.to.y != m.from.y {
-                m.to.y
-            } else {
-                old_default.y
-            };
-            ghost_windows.set_default_char_pos(m.scope, PointPx { x: m.to.x, y });
-        }
-    }
+    first_show::carry_moves_to_defaults(world, seat, &moves);
 
     put_seat_state(world, seat, ChainFinalized);
     // 記憶に位置が無い窓の位置をここで書く。
@@ -707,6 +722,10 @@ fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
             return Err(ChainDeferReason::NotShownYet { scope });
         };
         let Some((w, h)) = source.physical_size(shell_target(s)) else {
+            // スコープ 2 以降は初めての表示まで鎖の外（初めての表示の巡に `first_show` が詰め直す）。
+            if awaits_first_show(world, scope, char_window) {
+                continue;
+            }
             return Err(ChainDeferReason::NotShownYet { scope });
         };
         let (Ok(iw), Ok(ih)) = (i32::try_from(w), i32::try_from(h)) else {
@@ -752,6 +771,9 @@ mod tests;
 #[path = "drain_resnap_defer.rs"]
 mod defer;
 use defer::defer_chain_finalize;
+
+#[path = "drain_resnap_first_show.rs"]
+mod first_show;
 
 // 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の関数（中で記録を出す相の部品）へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。

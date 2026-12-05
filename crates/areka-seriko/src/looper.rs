@@ -100,6 +100,8 @@ pub struct SerikoLoopConfig {
     pub pick_rng: LoopRng,
     /// 文字の層と同じ箱の材料（箱の無いシェルでは空）。
     pub text_routing: TextRouting,
+    /// 名指しで出す既定の面の候補（空なら名指しで面を出さない）。
+    pub naming_defaults: crate::NamingDefaults,
 }
 
 impl SerikoLoopConfig {
@@ -114,6 +116,7 @@ impl SerikoLoopConfig {
             rng: seeded_rng(0),
             pick_rng: seeded_rng(0),
             text_routing: TextRouting::default(),
+            naming_defaults: crate::NamingDefaults::default(),
         }
     }
 }
@@ -602,6 +605,7 @@ impl LoopRuntime {
             rng,
             pick_rng,
             text_routing: _,
+            naming_defaults: _,
         } = config;
         // 不在 scope へ貸す空表（抽選対象ゼロ・乱数非消費・panic なし＝`disabled()` と同じ不活性）。
         // `BTreeMap::new()` は確保を伴わないため tick ごとの構築コストは無い。

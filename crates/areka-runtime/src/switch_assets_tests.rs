@@ -1,5 +1,6 @@
 //! 背景の資産づくりと荷物の置き場のテスト。
 
+use std::collections::BTreeSet;
 use std::sync::mpsc::RecvError;
 
 use log_capture_kit::{LineFormat, capture_lines};
@@ -62,6 +63,7 @@ fn shell_build_runs_on_worker_and_returns_named_shell() {
         folder: "second".to_string(),
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
     });
     let built = rx
         .recv()
@@ -72,15 +74,25 @@ fn shell_build_runs_on_worker_and_returns_named_shell() {
         assets,
         source,
         balloon,
+        declared,
         ..
     } = built
     else {
         panic!("シェルの依頼にはシェルの結果が返る");
     };
     assert_eq!(
+        declared,
+        BTreeSet::from([0, 1]),
+        "前提: 検体は scope 0・1 のゴースト"
+    );
+    assert_eq!(
         assets.shells.iter().map(|s| s.scope).collect::<Vec<_>>(),
         vec![0, 1],
-        "scope の集合は起動の結線（derive_scopes）と同じ"
+        "scope 0・1 の窓の依頼には scope 0・1 の面の表を作る"
+    );
+    assert!(
+        assets.shell_source.is_some(),
+        "結果は新しいシェルの面の表の元を持つ"
     );
     for scope_assets in &assets.shells {
         assert!(
@@ -146,6 +158,7 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
         folder: "master".to_string(),
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
     })
     .expect("同じシェルの資産づくりは成功する");
     let SwapBuilt::Shell {
@@ -165,13 +178,14 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
     );
 }
 
-/// バルーン: 背景のスレッドがバルーンの資産（scope ごとの文字の模型・背景色・アニメ表）を作る。
-/// アニメ表は装着の全 scope ぶん作る（装着の全 scope ぶんの合図の `shows` がこれを前提にする）。
+/// バルーン: 背景のスレッドがバルーンの資産（scope ごとの文字の模型・背景色・アニメ表）を、
+/// 依頼の列のスコープぶん作る（アニメ表も同じ列）。
 #[test]
 fn balloon_build_runs_on_worker_and_builds_every_scope() {
     let rx = spawn_switch_build(SwitchBuildRequest::Balloon {
         dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 2],
     });
     let built = rx
         .recv()
@@ -183,13 +197,83 @@ fn balloon_build_runs_on_worker_and_builds_every_scope() {
     };
     assert_eq!(
         assets.balloons.iter().map(|b| b.scope).collect::<Vec<_>>(),
-        vec![0, 1],
-        "scope の集合は起動の結線（derive_scopes）と同じ"
+        vec![0, 2],
+        "バルーンの資産は依頼の列のスコープぶん"
     );
     assert_eq!(
         assets.loop_tables.keys().copied().collect::<Vec<_>>(),
-        vec![0, 1],
-        "アニメ表は装着の全 scope ぶん作る"
+        vec![0, 2],
+        "アニメ表も依頼の列のスコープぶん"
+    );
+}
+
+/// シェル: 新しい descript の集まりと依頼の列の交わりのスコープだけ面の表と windowposition を作り、
+/// 集まりを結果に載せる（集まりに無い依頼のスコープは作らない・依頼に無い集まりのスコープも作らない）。
+#[test]
+fn shell_build_covers_declared_scopes_that_were_requested() {
+    enter_mta();
+    let rpost =
+        sample_ghost_kit::SampleRoot::acquire("R_POST_and_KOMAINU").expect("登記済みの検体");
+    rpost
+        .add_shell_copy("master", "second", "second")
+        .expect("2 つ目のシェルを写せるはず");
+    let descript = rpost
+        .folder()
+        .join("shell")
+        .join("second")
+        .join("descript.txt");
+    let mut bytes = std::fs::read(&descript).expect("写したシェルの descript を読めるはず");
+    bytes.extend_from_slice(b"\r\nchar2.balloon.offsetx,0\r\nchar3.balloon.offsetx,0\r\n");
+    std::fs::write(&descript, bytes).expect("写したシェルの descript を書けるはず");
+
+    let built = build_swap(&SwitchBuildRequest::Shell {
+        ghost_root: rpost.folder().to_path_buf(),
+        folder: "second".to_string(),
+        balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1, 2, 5],
+    })
+    .expect("資産づくりは成功する");
+    let SwapBuilt::Shell {
+        assets,
+        balloon,
+        declared,
+        ..
+    } = built
+    else {
+        panic!("シェルの依頼にはシェルの結果が返る");
+    };
+    assert_eq!(
+        declared,
+        BTreeSet::from([0, 1, 2, 3]),
+        "集まりは新しいシェルの descript から導く"
+    );
+    assert_eq!(
+        assets.shells.iter().map(|s| s.scope).collect::<Vec<_>>(),
+        vec![0, 1, 2],
+        "面の表は集まりかつ依頼の列のスコープ"
+    );
+    assert_eq!(
+        balloon.windowpositions.keys().copied().collect::<Vec<_>>(),
+        vec![0, 1, 2],
+        "windowposition も同じスコープ"
+    );
+
+    let narrowed = build_swap(&SwitchBuildRequest::Shell {
+        ghost_root: rpost.folder().to_path_buf(),
+        folder: "second".to_string(),
+        balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0],
+    })
+    .expect("資産づくりは成功する");
+    let SwapBuilt::Shell { assets, .. } = narrowed else {
+        panic!("シェルの依頼にはシェルの結果が返る");
+    };
+    assert_eq!(
+        assets.shells.iter().map(|s| s.scope).collect::<Vec<_>>(),
+        vec![0],
+        "依頼に無いスコープは集まりにあっても作らない"
     );
 }
 
@@ -214,6 +298,7 @@ fn missing_shell_folder_fails_with_one_error() {
         folder: "no-such-shell".to_string(),
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -245,6 +330,7 @@ fn undecodable_balloon_image_fails_with_one_error() {
     let request = SwitchBuildRequest::Balloon {
         dir: broken,
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -292,6 +378,7 @@ fn undecodable_shell_image_fails_with_one_error() {
         folder: "second".to_string(),
         balloon_dir: emo2_balloon_root(),
         compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
     };
 
     let (result, lines) = capture_lines(LineFormat::LevelTargetFields, || build_swap(&request));
@@ -315,7 +402,14 @@ fn undecodable_shell_image_fails_with_one_error() {
 /// スレッドが倒れたら（結果を送らずに送り手が落ちたら）、受け手に「送り手が落ちた」が見える。
 #[test]
 fn worker_panic_is_seen_as_sender_gone() {
-    let rx = spawn_build_worker(|| panic!("資産づくりのスレッドが倒れた（テストの注入）"));
+    let rx = spawn_build_worker(
+        "areka-switch-assets",
+        FAILED_MARK,
+        || -> Result<SwapBuilt, SwitchBuildError> {
+            panic!("資産づくりのスレッドが倒れた（テストの注入）")
+        },
+        || {},
+    );
     assert_eq!(
         rx.recv().err(),
         Some(RecvError),
@@ -335,21 +429,26 @@ fn worker_enters_the_mta_itself_instead_of_riding_an_implicit_one() {
 
     // SAFETY: このテストのスレッドを MTA に入れる。成功したときだけ最後に対で解く。
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let rx = spawn_build_worker(|| {
-        let mut kind = APTTYPE::default();
-        let mut qualifier = APTTYPEQUALIFIER::default();
-        // SAFETY: 出力先は生きている局所変数。
-        let got = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
-        assert_eq!(
-            (got.map_err(|e| e.code()), kind, qualifier),
-            (Ok(()), APTTYPE_MTA, APTTYPEQUALIFIER_NONE),
-            "背景のスレッドが自分で MTA に入っていない"
-        );
-        Err(SwitchBuildError::ShellUndecodable {
-            shell_dir: PathBuf::new(),
-            failures: Vec::new(),
-        })
-    });
+    let rx = spawn_build_worker(
+        "areka-switch-assets",
+        FAILED_MARK,
+        || {
+            let mut kind = APTTYPE::default();
+            let mut qualifier = APTTYPEQUALIFIER::default();
+            // SAFETY: 出力先は生きている局所変数。
+            let got = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
+            assert_eq!(
+                (got.map_err(|e| e.code()), kind, qualifier),
+                (Ok(()), APTTYPE_MTA, APTTYPEQUALIFIER_NONE),
+                "背景のスレッドが自分で MTA に入っていない"
+            );
+            Err::<SwapBuilt, _>(SwitchBuildError::ShellUndecodable {
+                shell_dir: PathBuf::new(),
+                failures: Vec::new(),
+            })
+        },
+        || {},
+    );
     let received = rx.recv();
     if com.is_ok() {
         // SAFETY: 上の初期化が成功したときだけ対にして解く。

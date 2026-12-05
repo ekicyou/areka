@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 12 種とその並び（[`Frame::ORDER`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 13 種とその並び（[`Frame::ORDER`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -16,10 +16,12 @@
 //! [`update_frame`]（「ネットワーク更新」枠の供給関数）・
 //! [`roots_frame`]（「置き場を追加…」「置き場を外す」枠の供給関数）・
 //! [`reset_pos_frame`]（「シェル位置初期化」枠の供給関数）・
-//! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）。
+//! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）・
+//! [`close_all_frame`]（「すべて終了」枠の供給関数）。
 
 pub(crate) mod balloon_frame;
 pub(crate) mod captions;
+pub(crate) mod close_all_frame;
 pub(crate) mod ghost_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
@@ -36,17 +38,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
-use areka_kanade::{CloseReason, KanadeMsg};
+use areka_kanade::KanadeMsg;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use windows::Win32::Foundation::HWND;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
-use areka_input::MouseWiring;
-use areka_placement::seat::{
-    GhostSeatId, forget_in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name,
-};
+use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_session::readme;
 use trigger::PendingQuery;
@@ -78,11 +77,13 @@ pub(crate) enum Frame {
     Readme,
     /// ⑫ 終了
     Close,
+    /// ⑬ すべて終了
+    CloseAll,
 }
 
 impl Frame {
     /// 枠の並び順。並びを決める場所はここだけで、写しも計画もこの順に従う。
-    pub(crate) const ORDER: [Frame; 12] = [
+    pub(crate) const ORDER: [Frame; 13] = [
         Frame::Ghost,
         Frame::Shell,
         Frame::Balloon,
@@ -95,6 +96,7 @@ impl Frame {
         Frame::RootRemove,
         Frame::Readme,
         Frame::Close,
+        Frame::CloseAll,
     ];
 }
 
@@ -416,20 +418,10 @@ fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     }
 }
 
-/// 「終了」の動作。既存の終了指示の経路（`MouseWiring::send_close_request`）へ、メニューを
-/// 出した窓のスコープを載せた終了指示を 1 件送る。メニューだけの終了の道は
-/// 作らない——窓を閉じるのは、終了の握手が終わったことを受けた側である。
+/// 「終了」の動作。終了の指示の受け付けの判定へ、メニューを出した窓の席とスコープを渡す。
+/// 窓を閉じるのは、終了の握手が終わったことを受けた側である。
 fn request_close(world: &mut World, ctx: &MenuContext) {
-    let Some(wiring) = in_seat_map_mut::<MouseWiring>(world, ctx.seat) else {
-        tracing::warn!(
-            event = "menu_close_no_mouse_wiring",
-            scope = ctx.scope,
-            seat = ?ctx.seat,
-            "[menu] MouseWiring absent: the close request is not sent"
-        );
-        return;
-    };
-    wiring.send_close_request(CloseReason::User { scope: ctx.scope });
+    areka_session::seat_closing::request_close(world, ctx.seat, ctx.scope);
 }
 
 #[cfg(test)]

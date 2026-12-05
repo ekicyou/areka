@@ -111,7 +111,12 @@ fn rebuilding_b_drains_only_b_notices() {
     assert!(rig.wait_steady(), "A が定常に着く");
     let a = crate::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = crate::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = crate::ghost_seat_extra::boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(
         rig.pump_until(|rig| rig.calls("B").last().is_some_and(|calls| {
             calls.iter().any(|c| {

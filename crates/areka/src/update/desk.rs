@@ -20,7 +20,7 @@ use areka_ghost::BasewareRoots;
 use areka_ghost::catalog::{descript_name, homeurl, list_shells};
 use areka_ghost::catalog_roots::balloons_for;
 use areka_kanade::online::OnlineCounter;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{ChangeOrigin, KanadeMsg, ShioriMethod};
 use bevy_ecs::world::World;
 
@@ -34,7 +34,7 @@ use crate::menu::captions::{QueryReply, send_query};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
-use areka_session::ghost_session::ghost_seats::app_scope_seat;
+use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
@@ -56,7 +56,9 @@ pub(crate) struct UpdateDesk {
     /// 答え待ちの間に届いた要求の預かり（高々 1 件・対象はまだ解かない）。
     pub(super) held: Option<(GhostSeatId, RawUpdateRequest, UpdateReason)>,
     /// 背景スレッドへ最後に渡した依頼の席（読み直しと後送りの列の宛先）。
-    order_seat: Option<GhostSeatId>,
+    pub(super) order_seat: Option<GhostSeatId>,
+    /// 背景スレッドへ最後に渡した依頼の宛先のゴーストの名前（席が降りた後の記録に使う）。
+    order_ghost: String,
     /// 終了の待ちへ登記した門（背景スレッドと共有）。
     pub(super) gate: Arc<WorkGate>,
     /// 定常到達のたびに照会した席ごとの SHIORI の `homeurl` の写し（灰色の判定用）。
@@ -80,6 +82,7 @@ impl UpdateDesk {
             stage: Stage::Idle,
             held: None,
             order_seat: None,
+            order_ghost: String::new(),
             gate,
             ghost_homeurl: BTreeMap::new(),
             homeurl_query: Vec::new(),
@@ -166,22 +169,23 @@ fn answer(world: &mut World, ask: DeskAsk) {
 /// 理由つきの `warn!(update_reload_skipped)` で頼まない。頼み直しはしない（終了の後に届いた頼みも落とす）。
 /// 列の行き先: `Accepted` ならゴーストのフォルダと列の残りを覚え、その切替が終わったら
 /// [`on_switch_end`] が残りを消して列の残りを送る／`argv`・`switching`・入口が受け付けない
-/// （`Busy`・`NotFound`・`NoContext`）なら列を今のゴーストへ送る／`closing`・`other_ghost` なら捨てる。
+/// （`Busy`・`NotFound`・`NoContext`）なら列を今のゴーストへ送る／`closing`・`seat_gone`・`other_ghost` なら捨てる。
 fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
     let seat = order_seat(world);
+    let ghost = order_ghost(world, seat);
     let folder = match reload_folder(world, seat, ghost_dir) {
         Ok(folder) => folder,
         Err(reason) => {
             tracing::warn!(
                 event = "update_reload_skipped",
                 seat = seat.map(GhostSeatId::get),
-                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
+                ghost,
                 reason,
                 ghost_dir = %ghost_dir.display(),
                 "[update] 読み直しの条件を満たさないので、読み直しません（更新した中身は次の起動で効きます）"
             );
             match reason {
-                "closing" | "other_ghost" => drop_tail(&tail, reason),
+                "closing" | "other_ghost" | "seat_gone" => drop_tail(seat, &ghost, &tail, reason),
                 _ => send_tail(world, seat, tail, "no_reload"),
             }
             return;
@@ -234,7 +238,7 @@ fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &
         .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|s| s.kanade())
     else {
-        return drop_tail(&tail, "no_ghost");
+        return drop_tail(seat, &order_ghost(world, seat), &tail, "no_ghost");
     };
     let count = tail.len();
     let mut rest = tail.into_iter();
@@ -247,7 +251,7 @@ fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &
         };
         if kanade.send(raise).is_err() {
             let left: UpdateTail = std::iter::once((id, Vec::new())).chain(rest).collect();
-            return drop_tail(&left, "no_ghost");
+            return drop_tail(seat, &order_ghost(world, seat), &left, "no_ghost");
         }
     }
     tracing::info!(
@@ -260,14 +264,21 @@ fn send_tail(world: &World, seat: Option<GhostSeatId>, tail: UpdateTail, when: &
     );
 }
 
-/// 後送りの列を捨てる（空でなければ `warn!(update_tail_dropped, reason)` を 1 件）。
-fn drop_tail(tail: &[(&'static str, Vec<String>)], reason: &'static str) {
+/// 席 `seat`（ゴースト `ghost`）あての後送りの列を捨てる（空でなければ `warn!(update_tail_dropped, reason)` を 1 件）。
+fn drop_tail(
+    seat: Option<GhostSeatId>,
+    ghost: &str,
+    tail: &[(&'static str, Vec<String>)],
+    reason: &'static str,
+) {
     if tail.is_empty() {
         return;
     }
     let ids: Vec<&str> = tail.iter().map(|(id, _)| *id).collect();
     tracing::warn!(
         event = "update_tail_dropped",
+        seat = seat.map(GhostSeatId::get),
+        ghost,
         reason,
         ids = ?ids,
         "[update] 後送りの列を捨てます"
@@ -313,11 +324,22 @@ fn order_seat(world: &World) -> Option<GhostSeatId> {
     world
         .get_non_send::<UpdateDesk>()
         .and_then(|desk| desk.order_seat)
-        .or_else(|| app_scope_seat(world))
+        .or_else(|| orderless_target_seat(world))
 }
 
-/// 読み直す先のフォルダ名。終了が始まった → 切替の予約が在る → 席のゴーストが頼みのゴーストと
-/// 違う → フォルダ名が無い（引数の起動）の順に理由を返す。
+/// 依頼の宛先のゴーストの名前（席が降りていれば依頼を渡したときに控えた名前）。
+fn order_ghost(world: &World, seat: Option<GhostSeatId>) -> String {
+    match seat.map(|s| seat_ghost_name(world, s)) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => world
+            .get_non_send::<UpdateDesk>()
+            .map(|desk| desk.order_ghost.clone())
+            .unwrap_or_default(),
+    }
+}
+
+/// 読み直す先のフォルダ名。終了が始まった → 席が降りた → 切替の予約が在る → 席のゴーストが頼みの
+/// ゴーストと違う → フォルダ名が無い（引数の起動）の順に理由を返す。
 fn reload_folder(
     world: &World,
     seat: Option<GhostSeatId>,
@@ -328,6 +350,10 @@ fn reload_folder(
         .is_none_or(|desk| desk.gate.is_closing())
     {
         return Err("closing");
+    }
+    let index = world.get_resource::<GhostSeatIndex>();
+    if seat.is_some_and(|seat| index.is_none_or(|index| index.entity(seat).is_none())) {
+        return Err("seat_gone");
     }
     if seat.is_some_and(|seat| switch_in_flight(world, seat).is_some()) {
         return Err("switching");
@@ -403,6 +429,7 @@ pub(super) fn refuse_executing(
 /// 受けた依頼を背景スレッドへ渡す（最初の依頼でスレッドを起こす）。渡せたらメニューは答え待ち、
 /// 台本は走っているの段へ（台本は `OnUpdateProcessExec` を送らないので待つ段が無い）。
 pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
+    let ghost = seat_ghost_name(world, job.order.seat).to_owned();
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
         return SubmitVerdict::NoDesk;
     };
@@ -428,13 +455,14 @@ pub(super) fn hand_over(world: &mut World, job: UpdateJob) -> SubmitVerdict {
         tracing::error!(
             event = "update_worker_gone",
             seat = %seat,
-            ghost = seat_ghost_name(world, seat),
+            ghost,
             targets = ?names,
             "[update] 背景スレッドが居ないので依頼を扱えません（次の依頼で起こし直します）"
         );
         return SubmitVerdict::WorkerGone;
     }
     desk.order_seat = Some(seat);
+    desk.order_ghost = ghost;
     tracing::info!(
         event = "update_order_started",
         seat = %seat,
@@ -468,7 +496,7 @@ pub(crate) fn on_steady(world: &mut World) {
         for (seat, session) in seats.in_boot_order(index) {
             match session
                 .kanade()
-                .and_then(|kanade| send_query(kanade, vec![HOMEURL]).ok())
+                .and_then(|kanade| send_query(kanade, vec![ResourceId::Fixed(HOMEURL)]).ok())
             {
                 Some(query) => queries.push((seat, query)),
                 None => tracing::debug!(
@@ -546,7 +574,7 @@ fn copy_homeurl(
     let outcome = reply.map(|reply| {
         reply
             .into_iter()
-            .find(|(id, _)| *id == HOMEURL)
+            .find(|(id, _)| id.as_str() == HOMEURL)
             .map(|(id, answer)| match answer {
                 ResourceOutcome::Value(v) => (
                     id,

@@ -45,6 +45,15 @@ pub struct BalloonStatusLedger {
     last_stage: BTreeMap<u32, StageTuple>,
 }
 
+impl BalloonStatusLedger {
+    /// スコープ `scope` について覚えたこと（最後の面・知らせた窓の組・警告済み）を忘れる。
+    pub(crate) fn forget_scope(&mut self, scope: u32) {
+        self.last_surface.remove(&scope);
+        self.last_stage.remove(&scope);
+        self.surface_unknown_warned.remove(&scope);
+    }
+}
+
 /// 窓の知らせの組（開いているか, 面の番号, 出番の世代）。
 type StageTuple = (bool, u32, u64);
 

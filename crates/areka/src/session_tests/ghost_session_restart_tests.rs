@@ -383,6 +383,7 @@ fn commit_without_task_pool_logs_error() {
     let mut world = World::new();
     let prepared = PreparedWindows {
         descript: StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -410,6 +411,7 @@ pub(super) fn boot_round(
     sample: &SampleRoot,
 ) -> (GhostSession, ScriptedShioriHandle) {
     let descript = StartupDescriptValues {
+        scopes: vec![0, 1],
         author_dpi: areka_placement::AuthorDpi::DEFAULT,
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -445,7 +447,7 @@ pub(super) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &Scrip
 /// 同じプロセスで 2 周する。
 ///
 /// 1 周目を降ろして全窓を閉じ、2 周目を結線した後に、⑴ 系が二重に登録されていない
-/// ⑵ 状態が 2 周目のものへ載せ替わっている（説明書の経路が 2 周目の根の下・メニューが 12 枠で、
+/// ⑵ 状態が 2 周目のものへ載せ替わっている（説明書の経路が 2 周目の根の下・メニューが 13 枠で、
 /// 2 周目の登記が置き換えを 1 件も残さない・2 周目の知らせの受信端と中断の旗の受信端が生きた送出端につながっている）
 /// ⑶ 終了が指示されていない、を確かめる。判定は集めてから 1 回。
 #[test]
@@ -553,7 +555,8 @@ fn boots_twice_in_one_process_without_double_registration() {
                 Frame::RootFront,
                 Frame::RootRemove,
                 Frame::Readme,
-                Frame::Close
+                Frame::Close,
+                Frame::CloseAll
             ]),
             lens_before,
             true,
@@ -569,7 +572,8 @@ fn boots_twice_in_one_process_without_double_registration() {
                 Frame::RootFront,
                 Frame::RootRemove,
                 Frame::Readme,
-                Frame::Close
+                Frame::Close,
+                Frame::CloseAll
             ]),
             0,
             true,

@@ -38,12 +38,12 @@
 //! を返すが、`unwrap`／`expect` で panic させず [`tracing::error!`] で観測して戻る
 //! （log-first／通常入力で panic しない）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use areka_sakura::strict::DetectionPoint;
-use areka_sakura::{ActorKey, CueCommand, CueTarget, TalkCue, cue_target_of};
+use areka_sakura::{ActorKey, CueCommand, CueTarget, SCOPE_TAG_CARRIER, TalkCue, cue_target_of};
 use dola::TimePoint;
 use dola::cue::OriginNotice;
 
@@ -92,6 +92,13 @@ pub enum SerikoMsg {
     ///
     /// シェルの差し替えで預かった箱の材料をこの時刻で入れ替える。
     TextRoutingApplied { at: TimePoint },
+    /// 足したスコープのバルーンのアニメ表（[`SerikoSink::send_scope_added`]）。
+    ScopeAdded {
+        actor: ActorKey,
+        balloon_table: Box<AnimationTable>,
+    },
+    /// 外して作り直したスコープの今の面の出し直しの依頼（[`SerikoSink::send_reshow`]）。
+    Reshow { actor: ActorKey },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
 }
@@ -117,6 +124,8 @@ pub enum SerikoReplace {
         fallback: crate::ShellSurfaceFallback,
         /// 新しいシェルの箱の材料（[`SerikoMsg::TextRoutingApplied`] が届いたときに効く）。
         text_routing: crate::TextRouting,
+        /// 差し替えの後も残すスコープ（残さないスコープの状態は `Rebased` の前に忘れる）。
+        keep: BTreeSet<ActorKey>,
     },
     /// バルーンの定義（スコープごとのバルーンのアニメ表）。
     Balloon {
@@ -124,6 +133,8 @@ pub enum SerikoReplace {
         /// 差し替えの相が依頼を渡したフレームの時刻。
         at: TimePoint,
         balloon_tables: BTreeMap<ActorKey, AnimationTable>,
+        /// 差し替えの後も残すスコープ（`Shell` の同名の欄と同じ）。
+        keep: BTreeSet<ActorKey>,
     },
 }
 
@@ -236,6 +247,17 @@ impl SerikoSink {
         let mut cell = self.facts.write().unwrap_or_else(PoisonError::into_inner);
         *cell = Some(facts);
         self.tx.send(SerikoMsg::Replace(Box::new(replace))).is_ok()
+    }
+
+    /// 足したスコープのバルーンのアニメ表を inbox へ送る。受信端が消えていれば `false` を返す
+    /// （呼び手が `error!` を残す）。
+    pub fn send_scope_added(&self, actor: ActorKey, balloon_table: AnimationTable) -> bool {
+        self.tx
+            .send(SerikoMsg::ScopeAdded {
+                actor,
+                balloon_table: Box::new(balloon_table),
+            })
+            .is_ok()
     }
 
     /// 1 発火を inbox へ橋渡しする送出本体（infallible）——単一の出力契約
@@ -383,6 +405,12 @@ where
                 return Ok(ControlFlow::Continue(()));
             }
             if let SerikoMsg::Replace(replace) = msg {
+                let keep = match &*replace {
+                    SerikoReplace::Shell { keep, .. } | SerikoReplace::Balloon { keep, .. } => {
+                        keep.clone()
+                    }
+                };
+                scope_arm::forget_unkept(&keep, &mut states, &mut loop_runtime);
                 // `extra` は合図に必ず載せるスコープ（バルーンは新しい表の鍵＝装着の全スコープ）。
                 let (epoch, at, kind, extra) = match *replace {
                     SerikoReplace::Shell {
@@ -394,6 +422,7 @@ where
                         shell_table,
                         fallback,
                         text_routing,
+                        keep: _,
                     } => {
                         loop_runtime.stop_slot_kind(Slot::Shell, &states);
                         resolver = new_resolver;
@@ -413,8 +442,10 @@ where
                     SerikoReplace::Balloon {
                         epoch,
                         at,
-                        balloon_tables,
+                        mut balloon_tables,
+                        keep: _,
                     } => {
+                        balloon_tables.retain(|scope, _| keep.contains(scope));
                         loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
@@ -650,6 +681,17 @@ fn dispatch_message<O: SurfaceOutput>(
             on_stage(states, loop_runtime, out, note, at);
             return ControlFlow::Continue(());
         }
+        SerikoMsg::ScopeAdded {
+            actor,
+            balloon_table,
+        } => {
+            scope_arm::on_scope_added(states, loop_runtime, actor, *balloon_table);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::Reshow { actor } => {
+            scope_arm::on_reshow(states, out, actor);
+            return ControlFlow::Continue(());
+        }
         SerikoMsg::OriginSet(notice) => {
             loop_runtime.apply_origin_notice(&notice);
             return ControlFlow::Continue(());
@@ -716,8 +758,12 @@ fn dispatch_message<O: SurfaceOutput>(
                     }
                     return ControlFlow::Continue(());
                 }
-                // 正準キャリア（`Custom` の String Array）。名前自己選別で bind のみ消費する。
+                // 正準キャリア（`Custom` の String Array）。名前自己選別で `\p`（名指し）と bind を消費する。
                 Some((name, tokens)) => {
+                    if name == SCOPE_TAG_CARRIER {
+                        scope_arm::on_scope_named(states, loop_runtime, out, &cue, &tokens);
+                        return ControlFlow::Continue(());
+                    }
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bbind-noevent_2c_30ab_30c6_30b4_30ea_540d_2c_30d1_30fc_30c4_540d_2c_6570_5024_5d:1
                     if name != BIND_COMMAND && name != BIND_NOEVENT_COMMAND {
@@ -829,32 +875,43 @@ fn dispatch_message<O: SurfaceOutput>(
         target.for_text(&loop_runtime.text_routing().surface_ids),
     );
 
-    // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
-    let at = cue.fire_time;
-    let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
-    let (left, cause) = leaving(states, &cue.actor, Slot::Shell, &target);
+    show_shell(states, loop_runtime, out, &cue.actor, cue.fire_time, target);
+
+    ControlFlow::Continue(())
+}
+
+/// シェルの面を `target` へ替え、変わったら出す（`\s` と名指しの既定の面の共通の道）。出来事の時刻は `at`。
+fn show_shell<O: SurfaceOutput>(
+    states: &mut ScopeStates,
+    loop_runtime: &mut LoopRuntime,
+    out: &mut O,
+    scope: &ActorKey,
+    at: TimePoint,
+    target: SurfaceTarget,
+) {
+    // `at` までの区切りを今の面で判定してから替える。
+    let caught = loop_runtime.catch_up(scope, Slot::Shell, at, states);
+    let (left, cause) = leaving(states, scope, Slot::Shell, &target);
     // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等ガード）。
-    let outcome = states.apply(&cue.actor, target);
+    let outcome = states.apply(scope, target);
     on_surface_shown(
         states,
         loop_runtime,
         out,
-        (&cue.actor, Slot::Shell, at),
+        (scope, Slot::Shell, at),
         &outcome,
         caught,
     );
     if let ApplyOutcome::Changed(command) = outcome {
         // シェル面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
         // PatternState クリアは apply の責務、playback クリアはループ統括器の責務。部品の時計は捨てない。
-        loop_runtime.on_surface_changed(&cue.actor, Slot::Shell, left, cause);
+        loop_runtime.on_surface_changed(scope, Slot::Shell, left, cause);
         // 部品のコマが在ればそれを載せた Show に差し替えて、切り替えの発行は 1 件だけ。
         let command = loop_runtime
-            .refresh(&cue.actor, Slot::Shell, at, states)
+            .refresh(scope, Slot::Shell, at, states)
             .unwrap_or(command);
         emit_display(out, command);
     }
-
-    ControlFlow::Continue(())
 }
 
 /// `target` へ替える前の面の番号と、離れる理由。
@@ -875,6 +932,10 @@ fn leaving(
 
 #[path = "actor_bind.rs"]
 mod bind_arm;
+
+#[path = "actor_scope.rs"]
+mod scope_arm;
+pub use scope_arm::NamingDefaults;
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;
@@ -899,6 +960,9 @@ mod parts_tests;
 #[cfg(test)]
 #[path = "actor_replace_tests.rs"]
 mod replace_tests;
+#[cfg(test)]
+#[path = "actor_scope_tests.rs"]
+mod scope_tests;
 #[cfg(test)]
 #[path = "actor_stage_close_tests.rs"]
 mod stage_close_tests;

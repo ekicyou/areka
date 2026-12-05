@@ -116,6 +116,7 @@ fn remove_entry_of_unregistered_entity_is_noop() {
         // 含めるため、レジストリの値をそのまま引く。
         default_char_pos: gw.default_char_pos(0),
         remembered_adjacency: gw.remembered_adjacency(0),
+        origin: gw.origin(0).unwrap(),
     };
     assert_eq!(
         reg.remove_entry_of(expected0.balloon_window),

@@ -26,6 +26,7 @@ use super::super::talk_lifecycle::TalkLifecycleSignal;
 use super::super::window_state_cue::WindowStateDirective;
 use super::super::zorder_cue::ZOrderDirective;
 use super::move_hold::HeldCue;
+use super::scope_add::ScopeAdds;
 use super::status_report::BalloonStatusLedger;
 use super::window_state::StayOnTopState;
 use super::zorder_descript::{apply_descript_base, apply_descript_rebase};
@@ -138,6 +139,8 @@ pub struct RuntimeWiring {
     /// スコープの倍率と DPI の表（ゴーストの起動ごとに新しい）。
     /// 書き手は毎フレームの相、読み手は実行系の読み口（`rewire_runtime_consumers` が登録する）。
     pub(super) scope_scale: ScopeScaleCells,
+    /// 作成待ちのスコープの表・作れなかったスコープ・組み立ての材料（名指しの相が使う）。
+    pub(super) scope_adds: ScopeAdds,
 }
 
 impl RuntimeWiring {
@@ -187,6 +190,7 @@ impl RuntimeWiring {
             shell_carry: None,
             static_binds,
             scope_scale: ScopeScaleCells::default(),
+            scope_adds: ScopeAdds::default(),
         }
     }
 
@@ -233,10 +237,11 @@ impl RuntimeWiring {
         self.balloon_visibility.talk_id()
     }
 
-    /// 装着の相（`run_attach_phase`）が済んだか。済む前は表示の層に target が 1 つも無い
-    /// （MCP の `dump_surface`／`dump_balloon` が、済むまで答えを後回しにするのに読む）。
+    /// 起動の装着（`run_attach_phase`）が済み、作成待ちのスコープも無いか。起動の装着が済む前は表示の層に
+    /// target が 1 つも無く、作成待ちのスコープは窓がまだ無い（MCP の `dump_surface`／`dump_balloon` が、
+    /// 済むまで答えを後回しにするのに読む）。
     pub fn attached(&self) -> bool {
-        self.attached
+        self.attached && !self.scope_adds.has_pending()
     }
 
     /// 文字層 runtime への共有ハンドル読み口。
@@ -329,9 +334,13 @@ impl RuntimeWiring {
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
 pub mod test_support {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
+    use areka_emo_compose::BoxName;
+    use areka_emo_present::balloon_marker::MarkerPair;
     use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
+    use areka_sakura::ActorKey;
 
     use super::super::window_state::StayOnTopState;
     use super::RuntimeWiring;
@@ -364,6 +373,13 @@ pub mod test_support {
     /// [`RuntimeWiring`] の装着の相が済んだ印（`attached`）を書く。
     pub fn attached_mut(wiring: &mut RuntimeWiring) -> &mut bool {
         &mut wiring.attached
+    }
+
+    /// [`RuntimeWiring`] が持つ箱の矢印の絵の写し（`scope_adds.box_markers`）を読む。
+    pub fn box_markers(
+        wiring: &RuntimeWiring,
+    ) -> &BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>> {
+        &wiring.scope_adds.box_markers
     }
 
     /// 1 フレームの drain が受信端から取り出す指令の上限。

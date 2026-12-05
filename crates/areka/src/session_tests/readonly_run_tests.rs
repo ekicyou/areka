@@ -205,11 +205,11 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         let verdict = after.mark.as_ref().map(|mark| {
             settle_session_mark(
                 mark,
-                Teardown {
+                &Teardown {
                     run_ok: true,
-                    down_ok,
-                    shiori_cut: false,
+                    unclean: Vec::new(),
                 },
+                after.roster.as_mut(),
             )
         });
         check(
@@ -250,6 +250,8 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         ("readonly_refused", 2),
         ("user_data_copied", 0),
         ("user_data_copy_withheld", 0),
+        ("session_mark_clear_withheld", 1),
+        ("session_mark_kept", 0),
     ] {
         check(
             count(name) == want,

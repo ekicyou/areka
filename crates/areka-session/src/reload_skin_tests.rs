@@ -6,6 +6,7 @@
 //! 口の束（`areka-runtime` の `session_hooks.rs`。中身は `hooks.rs` が据える）を通って届く）。名前と readme とシェルの段の実物は、偽の SHIORI で起こしたゴースト（`ghost_switch_test_support`）で突き合わせる。
 //! 判定は集めてから 1 回。
 
+use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -62,6 +63,7 @@ fn rig(label: &str) -> Rig {
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
     );
     world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
+    spawn_seat_windows_for_test(&mut world, GhostSeatId::FIRST, &[0, 1], "A");
     register(&mut world);
     let ghost = std::path::absolute(root.ghost_dir("A"))
         .unwrap()
@@ -488,6 +490,7 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
         FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
     )]);
     rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
     let steady = rig.wait_steady();
     let ghost_root = rig.root.ghost_dir("A");
     let descript = ghost_root.join("ghost").join("master").join("descript.txt");
@@ -638,5 +641,29 @@ fn reload_requests_after_kanade_died_fail_once_and_leave_no_mark() {
             0,
         ),
         "(要求ごとの (reload_failed の理由, 印が残る), 4 回目の reload_refused の数)"
+    );
+}
+
+/// 窓の無い席のバルーンの読み直しは、切替の断りの理由（窓の表が無い）どおり `no_context` で閉じる。
+#[test]
+fn a_skin_reload_on_a_seat_without_windows_fails_as_no_context() {
+    let mut rig = rig("areka-reload-no-windows");
+    areka_placement::seat_windows::remove_seat_state::<areka_placement::spawn::GhostWindows>(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+    );
+    let (_, events) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(ReloadTarget::Balloon),
+        )
+    });
+    assert_eq!(
+        (
+            ends(&events),
+            rig.world.first_seat_map::<ReloadInFlight>().is_none()
+        ),
+        (vec![failed_end("no_context", &rig.ghost)], true)
     );
 }

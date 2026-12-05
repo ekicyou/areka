@@ -2,15 +2,16 @@
 
 use std::sync::mpsc::Receiver;
 
-use areka_placement::seat::{GhostSeatId, forget_in_seat_map, seat_ghost_name, take_from_seat_map};
+use areka_placement::seat::{GhostSeatId, seat_ghost_name, take_from_seat_map};
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::reload_cue::{ReloadRx, wire_reload_rx};
-use areka_runtime::skin_switch::{SkinRequestRaw, SkinSwitchInFlight};
+use areka_runtime::skin_switch::{SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage};
 use bevy_ecs::world::World;
 
-use crate::ghost_switch::{ChangeRx, SwitchInFlight, wire_change_rx};
-use crate::reload::ReloadInFlight;
+use crate::ghost_session::ghost_seats::UnseatingGhost;
+use crate::ghost_switch::{ChangeRx, SwitchInFlight, SwitchStage, WelcomeAttempt, wire_change_rx};
+use crate::reload::{ReloadInFlight, ReloadStage};
 use crate::shell_balloon_switch::{SwitchRx, wire_switch_rx};
 
 /// 起動は席を据えるより先に走るので、起動で作った受信端は席を据えるまでここで預かる。
@@ -66,13 +67,75 @@ fn warn_dropped_requests(world: &mut World, seat: GhostSeatId) {
     }
 }
 
-/// 席の受信端と最中の印を全部消す（席の消し方として登録する）。
+/// 席の受信端と最中の印を、捨てる仕掛かりを記録してから全部消す（席の消し方として登録する）。
 pub(crate) fn forget_switch_seat(world: &mut World, seat: GhostSeatId) {
-    forget_in_seat_map::<ChangeRx>(world, seat);
-    forget_in_seat_map::<SwitchRx>(world, seat);
-    forget_in_seat_map::<ReloadRx>(world, seat);
-    forget_in_seat_map::<SwitchInFlight>(world, seat);
-    forget_in_seat_map::<SkinSwitchInFlight>(world, seat);
-    forget_in_seat_map::<ReloadInFlight>(world, seat);
+    let ghost = |world: &World, own: Option<&str>| {
+        own.filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                world
+                    .get_resource::<UnseatingGhost>()
+                    .map_or_else(String::new, |g| g.0.clone())
+            })
+    };
+    if let Some(work) = take_from_seat_map::<ReloadInFlight>(world, seat) {
+        let stage = match work.stage {
+            ReloadStage::AwaitingDestroy { .. } => "awaiting_destroy",
+            ReloadStage::Switching { .. } => "switching",
+            ReloadStage::Skins { .. } => "skins",
+        };
+        drop_work(seat, &ghost(world, Some(&work.ghost)), "reload", stage, 0);
+    }
+    if let Some(work) = take_from_seat_map::<SwitchInFlight>(world, seat) {
+        let own = work.prev.name.as_deref();
+        let name = ghost(world, own);
+        let stage = match work.stage {
+            SwitchStage::SendOff => "send_off",
+            SwitchStage::Welcoming {
+                attempt: WelcomeAttempt::Target,
+            } => "welcoming_target",
+            SwitchStage::Welcoming {
+                attempt: WelcomeAttempt::Default,
+            } => "welcoming_default",
+            SwitchStage::CopyWait => "copy_wait",
+        };
+        drop_work(seat, &name, "switch", stage, 0);
+    }
+    if let Some(work) = take_from_seat_map::<SkinSwitchInFlight>(world, seat) {
+        let stage = match work.stage {
+            SkinSwitchStage::Waiting { .. } => "waiting",
+            SkinSwitchStage::Committed { .. } => "committed",
+        };
+        drop_work(seat, &ghost(world, None), "skin", stage, 0);
+    }
+    let change =
+        take_from_seat_map::<ChangeRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
+    let skin = take_from_seat_map::<SwitchRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
+    let reload = take_from_seat_map::<ReloadRx>(world, seat).map_or(0, |rx| rx.try_iter().count());
+    for (kind, unread) in [
+        ("change_request", change),
+        ("skin_request", skin),
+        ("reload_request", reload),
+    ] {
+        if unread > 0 {
+            drop_work(seat, &ghost(world, None), kind, "unread", unread);
+        }
+    }
     crate::switch_copy::forget(world, seat);
 }
+
+fn drop_work(seat: GhostSeatId, ghost: &str, kind: &str, stage: &str, unread: usize) {
+    tracing::info!(
+        event = "seat_work_dropped",
+        seat = %seat,
+        ghost,
+        kind,
+        stage,
+        unread,
+        "降りる席の切り替え・読み直しの仕掛かりを捨てました"
+    );
+}
+
+#[cfg(test)]
+#[path = "switch_seat_tests.rs"]
+mod tests;

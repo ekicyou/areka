@@ -379,16 +379,15 @@ pub fn attach_char_pointer_handlers(world: &mut World, seat: GhostSeatId) {
 // （伝播続行）。キャラ窓への登録は `attach_char_pointer_handlers` で行う。
 // ---------------------------------------------------------------------------
 
-/// キャラ窓 `CharWindowMarker.scope`（usize→u32）を取り出す（実値 {0,1} を `debug_assert`）。
+/// キャラ窓 `CharWindowMarker.scope`（usize→u32）を上限つきの採番で取り出す。
 ///
-/// マーカー不在（本来キャラ窓には常在）は `None` を返し、呼び手は no-op で縮退する（panic しない）。
+/// マーカー不在（本来キャラ窓には常在）と上限越え（`window_scope` が理由を記録する）は `None` を返し、
+/// 呼び手は no-op で縮退する（panic しない）。
 ///
 /// モジュール外から呼べるのは、メニュー側も「右クリックされた窓のスコープ」を同じ規則で
 /// 引くためである。
 pub fn char_scope(world: &World, entity: Entity) -> Option<u32> {
-    let scope = world.get::<CharWindowMarker>(entity)?.scope;
-    debug_assert!(scope <= 1, "scope は {{0,1}} を想定: {scope}");
-    Some(scope as u32)
+    areka_runtime::target_map::window_scope(world.get::<CharWindowMarker>(entity)?.scope)
 }
 
 /// (scope, 窓 client 物理 px) → [`HitRegion`] を owned で解決する。
@@ -580,6 +579,9 @@ mod menu_tests;
 #[cfg(test)]
 #[path = "char_clamp_tests.rs"]
 mod char_clamp_tests;
+
+#[cfg(test)]
+mod char_scope_tests;
 
 #[cfg(test)]
 mod spawn_assembly_tests;

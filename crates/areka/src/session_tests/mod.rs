@@ -237,6 +237,7 @@ mod boot_config_copy_tests;
 mod boot_config_input_tests;
 mod boot_config_module_policy_tests;
 mod boot_config_option_tests;
+mod boot_config_restore_tests;
 mod boot_resolve_mark_text_tests;
 mod ghost_session_reload_tests;
 mod ghost_session_restart_tests;

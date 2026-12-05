@@ -17,6 +17,7 @@
 use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 
+use areka_kanade::resources::ResourceId;
 use areka_kanade::{ClickButton, CloseReason, MouseButton, MouseEventKind, MouseInput};
 use bevy_ecs::schedule::Schedules;
 use log_capture_kit::{LineFormat, capture_lines};
@@ -186,11 +187,12 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
     );
 }
 
-/// 「終了」の動作は、メニューを出した窓のスコープを載せた終了指示をちょうど 1 件送る。
+/// 1 体のときの「終了」の動作は、メニューを出した窓のスコープを載せた全体の終了指示をちょうど 1 件送る。
 #[test]
 fn the_close_action_sends_exactly_one_close_request_with_the_window_scope() {
     for scope in [1, 0] {
         let (mut world, menu_rx) = wired_world();
+        world.init_resource::<areka_session::seat_closing::SeatClosing>();
         let mouse_rx = insert_mouse_wiring(&mut world);
 
         let action = action_of(&world, Frame::Close);
@@ -204,9 +206,9 @@ fn the_close_action_sends_exactly_one_close_request_with_the_window_scope() {
 
         match mouse_rx.try_recv().expect("終了指示が 1 件届く") {
             KanadeMsg::CloseRequest {
-                reason: CloseReason::User { scope: sent },
+                reason: CloseReason::UserAll { scope: sent },
             } => assert_eq!(sent, scope),
-            _ => panic!("CloseRequest{{User}} を期待"),
+            _ => panic!("CloseRequest{{UserAll}} を期待"),
         }
         assert!(mouse_rx.try_recv().is_err(), "終了指示はちょうど 1 件");
         assert!(
@@ -232,7 +234,7 @@ fn the_close_action_without_the_mouse_wiring_warns_and_sends_nothing() {
         );
     });
 
-    let warns = lines_of(&lines, "menu_close_no_mouse_wiring");
+    let warns = lines_of(&lines, "close_no_mouse_wiring");
     assert_eq!(warns.len(), 1, "{lines:?}");
     assert!(warns[0].contains("level=WARN"), "{:?}", warns[0]);
     assert!(menu_rx.try_recv().is_err(), "何も送らない");
@@ -602,7 +604,7 @@ fn answer_visible(visible: &str) -> (World, Receiver<KanadeMsg>, Vec<String>) {
         });
     reply
         .send(vec![(
-            "sakura.popupmenu.visible",
+            ResourceId::Fixed("sakura.popupmenu.visible"),
             areka_kanade::resources::ResourceOutcome::Value(visible.to_string()),
         )])
         .expect("受け口は生きている");

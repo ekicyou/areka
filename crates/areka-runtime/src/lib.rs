@@ -23,6 +23,10 @@ pub mod move_cue;
 pub mod reload_args;
 /// `\![reload,…]`・`\![reloadsurface]` の受け口。
 pub mod reload_cue;
+/// 1 スコープぶんの資産と採寸を背景のスレッドで作る。
+pub mod scope_build;
+/// スコープの名指しの受け口と上限越えを落とす包み。
+pub mod scope_cue;
 /// スコープの倍率の表と倍率の文字（読み手と倍率の通知が引く）。
 pub mod scope_scale;
 /// 出どころで実行を制限するタグの判定の表。
@@ -133,8 +137,10 @@ use areka_ghost::ticker::{LoopTickerConfig, Tick, TickerMsg, spawn_loop_ticker};
 use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_parsers::package::MountError;
+use areka_sakura::ActorKey;
 use areka_seriko::{
-    AnimationTable, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng, spawn_seriko,
+    AnimationTable, NamingDefaults, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng,
+    spawn_seriko,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -171,6 +177,8 @@ pub struct CueSinkSources {
     pub zorder_tx: Sender<ZOrderDirective>,
     /// 常に手前の線の送出端（受信端は `RuntimeWiring`・SHIORI だけの読み直しでも同じ線に届く）。
     pub window_state_tx: Sender<WindowStateDirective>,
+    /// 名指しの線の送出端（受信端は `RuntimeWiring`）。
+    pub scope_tx: scope_cue::ScopeNamingTx,
 }
 
 /// 実行系の側の起動（本番は `areka_session::runtime_boot::boot_runtime`・[`wire_runtime`] の手順 5 で呼ぶ）。
@@ -321,10 +329,16 @@ pub struct RuntimeInputs {
     pub boot_origin: BootOrigin,
 }
 
-/// 起動の scope 集合。placement の `detect_scopes` が返しうる最大の組 `[0, 1]` を固定で返し、
-/// ゴーストの中身は読まない（scope 1 が無いゴーストでは [`frame::plan_attachments`] が unused に分ける）。
-fn derive_scopes() -> Vec<u32> {
-    vec![0, 1]
+/// 名指しで出す既定の面の候補（名指しはスコープ 2 以降だけなので、書かれていない側は 2 の候補）。
+fn naming_defaults(default_surfaces: &DefaultSurfaces) -> NamingDefaults {
+    NamingDefaults {
+        written: default_surfaces
+            .written_candidates()
+            .into_iter()
+            .map(|(scope, candidates)| (ActorKey::from(scope.to_string()), candidates))
+            .collect(),
+        others: DefaultSurfaces::unwritten_candidates(2),
+    }
 }
 
 /// [`build_boot_assets_with_shell`] へ作者基準 DPI を供給する**唯一の呼び出し点**。
@@ -399,7 +413,7 @@ const _: fn() = || {
 /// ——構築入力の組立と各エンジンの結線＋二段の観測に徹する。
 ///
 /// # 手順
-/// 1. `build_boot_assets_for`（`scopes` は `derive_scopes` の固定の `[0, 1]`。作者基準 DPI は
+/// 1. `build_boot_assets_for`（`scopes` は配置の準備が descript から導いた窓のスコープの集まり。作者基準 DPI は
 ///    引数 `author_dpi`＝placement の準備が読んだ値をそのまま搬送。シェルは引数 `shell`＝配置の準備が
 ///    決めた起動のシェルで、手順5 の起動へも同じ値を渡す）。`Err` は `classify_wiring_error`
 ///    （起点不在＝`warn!`・他＝`error!`）の上 `wired=false` を呼び手へ返す
@@ -433,9 +447,11 @@ const _: fn() = || {
 /// `ghost_session::boot_ghost_strict` は `Err` を返す）。boot の前に
 /// 起こした seriko は、boot 失敗時 `surface_sink` drop で inbox 切断→worker 自然終了ゆえ handle を
 /// drop（非 RAII・detach）して打ち切る（hang させない）。
+#[allow(clippy::too_many_arguments)]
 pub fn wire_runtime(
     world: &mut World,
     inputs: RuntimeInputs,
+    scopes: &[u32],
     author_dpi: AuthorDpi,
     zorder_descript: Option<&str>,
     kanade_stop: Sender<KanadeNotice>,
@@ -458,7 +474,6 @@ pub fn wire_runtime(
         }
     }
 
-    let scopes = derive_scopes();
     // 作者基準 DPI は placement の準備が **1 度だけ**読んだ値を
     // `main` から `ghost_session::boot_ghost` 経由で受け取る（採寸 k₀ と attach が同じ宣言を見る）。
     // 隣接 u16 2 引数への落とし込みは [`build_boot_assets_for`] 1 箇所に閉じる。
@@ -467,7 +482,7 @@ pub fn wire_runtime(
     let assets = match build_boot_assets_for(
         &inputs.ghost_root,
         &inputs.balloon_root,
-        &scopes,
+        scopes,
         author_dpi,
         shell,
         default_surfaces,
@@ -514,6 +529,10 @@ pub fn wire_runtime(
     let (zorder_tx, zorder_rx) = std::sync::mpsc::channel::<ZOrderDirective>();
     let (window_state_tx, window_state_rx) =
         std::sync::mpsc::channel::<window_state_cue::WindowStateDirective>();
+    let (scope_tx, scope_rx) = std::sync::mpsc::channel::<scope_cue::ScopeNamed>();
+    let scope_generation = std::sync::Arc::<std::sync::atomic::AtomicU64>::default();
+    let scope_tx =
+        scope_cue::ScopeNamingTx::new(scope_tx, std::sync::Arc::clone(&scope_generation));
     let BootAssets {
         shells,
         balloons,
@@ -525,6 +544,7 @@ pub fn wire_runtime(
         balloon_author_dpi,
         boxes,
         cursors,
+        shell_source,
     } = assets;
     // SERIKO ループ構成: シェル／バルーンの 2 表は
     // `BootAssets.loop_tables`（`EmoWorld` スナップショットから `from_world` で構築）を
@@ -552,6 +572,7 @@ pub fn wire_runtime(
         rng: seeded_rng(seed),
         pick_rng: seeded_rng(pick_seed),
         text_routing: boxes.text_routing(),
+        naming_defaults: naming_defaults(default_surfaces),
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
     // `CueSink` を実装し `#[derive(Clone)]` 済みゆえ spawn_seriko の戻り値を直接 surface sink として束へ載せる。
@@ -585,6 +606,7 @@ pub fn wire_runtime(
         boxes,
         // シェルのカーソルも装着の相が箱の束の隣で入れる。
         cursors,
+        shell_source,
     };
 
     // loop ticker 用の tick 送出端: SerikoSink を 1 本 clone して保持する。全 clone は単一 seriko
@@ -604,7 +626,22 @@ pub fn wire_runtime(
         lifecycle_tx,
         zorder_tx,
         window_state_tx,
+        scope_tx,
     };
+
+    // スコープを後から足すときの組み立ての材料（面の表の元を残さない合成の資産では据えない＝名指しは
+    // 材料なしの失敗として記録される）。
+    let scope_sources = wiring_assets
+        .shell_source
+        .clone()
+        .map(|shell| frame::ScopeSources {
+            ghost_root: inputs.ghost_root.clone(),
+            shell,
+            balloon_root: inputs.balloon_root.clone(),
+            author_dpi,
+            compose_mode,
+            default_surfaces: default_surfaces.clone(),
+        });
 
     // 実行系の側の起動（引数 `boot_runtime`）。sink の並び・boot の失敗の分類と記録・
     // 受信端が窓の側に無い線（readme・中断・ghost の切替・shell/balloon の切替・読み直し）の
@@ -641,6 +678,9 @@ pub fn wire_runtime(
     wiring.seed_zorder_descript_base(zorder_descript);
     // 常に手前の指令の受信端も同じ所で渡す（状態は既定のオフから）。
     wiring.attach_window_state_rx(window_state_rx);
+    if let Some(scope_sources) = scope_sources {
+        wiring.install_scope_adds(scope_rx, scope_generation, scope_sources);
+    }
 
     // SERIKO ループ ticker 起動: 既定の 16ms・時計 `dola::now`（`TalkClock` と同じ関数）で駆動し、各 Tick を tick_sink（SerikoSink クローン）経由で seriko
     // へ届ける。ghost の loop ticker は seriko を一切知らず、クロージャがその継ぎ目（依存方向: areka が

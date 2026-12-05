@@ -579,6 +579,7 @@ fn balloon_window_reopen_keeps_runonce_silent_and_restarts_periodic() {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = empty_states();
     let note = |states: &mut ScopeStates, open: bool| note_balloon(states, open, 0);
@@ -650,6 +651,7 @@ fn runonce_playing_when_it_becomes_visible_is_skipped_for_good() {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = empty_states();
     states.apply_balloon(&scope(), SurfaceTarget::Show(0));

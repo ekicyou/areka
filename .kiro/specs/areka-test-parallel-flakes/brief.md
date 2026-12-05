@@ -18,11 +18,14 @@
 - **件 2**: `crates/areka/tests/startup_install_real_run.rs` の 2 本（`install_option_installs_calls_ghost_and_deletes_source`・`install_option_into_empty_root_boots_the_only_ghost`）は、どちらも同じ書庫 `konnoyayame.nar` を入れて本物の areka を起動する。cargo は同じ実行ファイルの中のテストを並べて回すので、紺野ややめが 2 人同時に起き、同じ起動の台詞が 2 組のバルーン（emo2 の根の既定のバルーンと、空の根に置いた `areka-balloon`）に同時に出る。
   - どちらのテストも緑。`call_until("get_active_ghost_list", …)` のつなぎ先は走りごとに中継の `scan` で名乗りを確かめた `Link`（`crates/real-run-kit/src/mcp.rs`）なので、相手の areka の答えで通ることは無い。
   - ほかの実機のテストの実行ファイル（`smoke_boot_loop_exit` の 5 本など）も中のテストを並べて回している。並べること自体が誤りかどうかは決まっていない。
+- **件 3**（申し送り・extra-character-windows より）: `crates/areka/src/mcp/check_script_tests.rs` の `omitted_or_matching_name_answers_with_the_running_ghost` が、機械の負荷が高いときに 1 回赤になった。単独で回すと緑。
+  - 答えは製品の中の閉包が符号化のスレッドへ渡して作るので、テストは目印なしの待ち（`Progress::Unknown`・総時間 `SPIN_WAIT` の 30 秒）で答えを待つ（`dispatch_and_wait`）。赤の文は残っていない。待ちが打ち切られたのか、答えの中身が違ったのかは分かっていない。
 
 ## Desired Outcome
 
 - 件 1: 原因を突き止め、並べて回しても単独で回しても同じ結果になる。製品の側の誤り（読み取りだけの守りが書き込みを漏らす・書き込みが済む前に読める）だったら製品を直し、テストの側の共有の状態だったらテストを直す。どちらだったかを記録する。
 - 件 2: 同じゴーストを同時に 2 つ起こす形をやめるか、今の形のままにするかを決める。やめるなら、2 本の所要時間（今は並べて 27.8 秒）がどれだけ延びるかを示す。
+- 件 3: 赤の形（待ちの打ち切りか、答えの中身の違いか）を突き止め、並べて回しても単独で回しても同じ結果になる。
 
 ## Approach
 

@@ -29,6 +29,7 @@ fn same_surface_reshow_restarts_a_stopped_always_at_the_event_time() {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     rig.hear(emote_cue(ms(0), "0", "0"));
     rig.tick(at_ms(10));
@@ -70,6 +71,7 @@ fn surface_cue_emits_the_shift_after_the_show_and_reshow_resets_it() {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     rig.tick(at_ms(0));
     let cmds = rig.hear_fired(at_ms(10), emote_cue(ms(0), "0", "0"));
@@ -115,6 +117,7 @@ fn shell_replace_resets_the_shift_after_the_rebased() {
             shell_table: table_of(MOVE),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         no_facts()
     ));

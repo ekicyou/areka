@@ -49,6 +49,7 @@ mod balloon_offset_scale;
 /// 窓ごとの整合ゲート（窓の拡大率とモニタ別拡大率表が揃うまで窓書込を見送る）。
 pub mod dpi_sync;
 pub mod face_windowposition;
+pub mod first_show;
 pub mod follow;
 pub mod measure;
 pub mod persist;
@@ -59,6 +60,8 @@ pub mod reset_balloon_pos;
 /// 既定の位置への並べ直し。
 pub mod reset_pos;
 pub mod resolver;
+pub mod scope_add;
+pub mod scope_set;
 mod scope_windowposition;
 /// 台本からの吸着の向きの変更。
 pub mod script_alignment;
@@ -223,6 +226,8 @@ impl AuthorDpi {
 /// COM/WIC 等のスレッド親和リソースは持たない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedPlacement {
+    /// 窓を作るスコープの集まり（採寸で外したスコープは含まない・`placements` のスコープと同じ）。
+    pub scopes: BTreeSet<usize>,
     /// スコープごとの解決済み配置（`resolve_placement` の出力そのまま・scope 昇順）。
     pub placements: Vec<ScopePlacement>,
     /// 窓タイトルの正本（spawn が消費）。
@@ -284,6 +289,7 @@ impl PreparedStages {
         let placements =
             resolver::resolve_placement(&self.cfg, work_area, &self.sizes.scopes, self.measure_dpi);
         PreparedPlacement {
+            scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,
             titles: self.titles,
             author_dpi: self.author_dpi,
@@ -323,38 +329,7 @@ impl PreparedStages {
 /// 追従オフセットの基準 DPI を作る側が同じ判断をもう一度書くことになり、片方だけ直した
 /// ときに採寸 k₀ と基準 DPI が静かに食い違う。単一の決定点をここに置く。
 fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (MeasureScaling, u32) {
-    let dpi = match primary_dpi {
-        Some(dpi) if dpi > 0 => dpi,
-        unobtainable => {
-            error!(
-                primary_dpi = ?unobtainable,
-                fallback_dpi = FALLBACK_PRIMARY_DPI,
-                shell_author_dpi = author_dpi.shell,
-                balloon_author_dpi = author_dpi.balloon,
-                "placement: primary モニタ DPI を取得できない——96 相当で k₀ を導いて採寸を続行する\
-                 （窓が生えれば窓の実 DPI が k を自己補正する。モニタ 0 台なら後で作業領域が無く失敗する・要件 1.4）"
-            );
-            FALLBACK_PRIMARY_DPI
-        }
-    };
-    // 軸ごとに自分の作者基準 DPI で割る（shell の k を balloon へ漏らさない）。
-    let ratio = |author: u16, axis: &'static str| {
-        ScaleRatio::new(dpi, u32::from(author)).unwrap_or_else(|| {
-            // 到達＝上流の縮退梯子（`parse_author_dpi` は常に非ゼロを返す）が破れた場合のみ。
-            // 無言で落とさず観測可能にしたうえで恒等へ縮退する（log-first・表示を失わない）。
-            error!(
-                axis,
-                primary_dpi = dpi,
-                author_dpi = author,
-                "placement: k₀ を有理数化できない（0 を含む入力）——恒等 k=1/1 へ縮退する"
-            );
-            ScaleRatio::ONE
-        })
-    };
-    let scaling = MeasureScaling {
-        shell: ratio(author_dpi.shell, "shell"),
-        balloon: ratio(author_dpi.balloon, "balloon"),
-    };
+    let (scaling, dpi) = measure_scaling(primary_dpi, author_dpi);
     // 起動時 k₀ の観測点（表示成立点ログと同じ語彙・RUST_LOG grep 対象）。
     // `k_shell`/`k_balloon`（f32）は grep 用の出口ビューで、寸法計算には用いない。
     info!(
@@ -368,6 +343,52 @@ fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (Me
         "placement: 起動時 k₀ を導出（primary モニタ DPI ÷ 作者基準 DPI・D7）"
     );
     (scaling, dpi)
+}
+
+/// 採寸の倍率（主モニタの DPI ÷ 軸ごとの作者基準 DPI）と、分子に採った DPI。
+///
+/// 起動の採寸とスコープの追加が同じ判断で倍率を決めるための唯一の口。縮退は
+/// [`build_measure_scaling`] の「縮退」と同じ（取れない DPI は error を残して 96 相当）。
+pub fn measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (MeasureScaling, u32) {
+    let dpi = measure_dpi(primary_dpi, author_dpi);
+    let scaling = MeasureScaling {
+        shell: author_scale(dpi, author_dpi.shell, "shell"),
+        balloon: author_scale(dpi, author_dpi.balloon, "balloon"),
+    };
+    (scaling, dpi)
+}
+
+/// 採寸の DPI（主モニタの DPI が取れなければ error を残して [`FALLBACK_PRIMARY_DPI`]）。
+fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
+    match primary_dpi {
+        Some(dpi) if dpi > 0 => dpi,
+        unobtainable => {
+            error!(
+                primary_dpi = ?unobtainable,
+                fallback_dpi = FALLBACK_PRIMARY_DPI,
+                shell_author_dpi = author_dpi.shell,
+                balloon_author_dpi = author_dpi.balloon,
+                "placement: primary モニタ DPI を取得できない——96 相当で k₀ を導いて採寸を続行する\
+                 （窓が生えれば窓の実 DPI が k を自己補正する。モニタ 0 台なら後で作業領域が無く失敗する・要件 1.4）"
+            );
+            FALLBACK_PRIMARY_DPI
+        }
+    }
+}
+
+/// 軸ごとに自分の作者基準 DPI で割る（shell の k を balloon へ漏らさない）。
+fn author_scale(dpi: u32, author: u16, axis: &'static str) -> ScaleRatio {
+    ScaleRatio::new(dpi, u32::from(author)).unwrap_or_else(|| {
+        // 到達＝上流の縮退梯子（`parse_author_dpi` は常に非ゼロを返す）が破れた場合のみ。
+        // 無言で落とさず観測可能にしたうえで恒等へ縮退する（log-first・表示を失わない）。
+        error!(
+            axis,
+            primary_dpi = dpi,
+            author_dpi = author,
+            "placement: k₀ を有理数化できない（0 を含む入力）——恒等 k=1/1 へ縮退する"
+        );
+        ScaleRatio::ONE
+    })
 }
 
 /// 準備パイプラインの work area 非依存部を同期実行する:

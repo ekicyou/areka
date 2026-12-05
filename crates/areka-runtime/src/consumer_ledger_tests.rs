@@ -1,5 +1,5 @@
 use areka_parsers::sakura::{JUMP_TAG_CARRIER, RAISE_TAG_CARRIER};
-use areka_sakura::contract::FONT_TAG_CARRIER;
+use areka_sakura::contract::{FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK};
 
 use super::*;
 
@@ -333,6 +333,19 @@ fn canonical_registers_the_font_tag_for_the_text_layer() {
         Some(CommandConsumer::TextLayer),
         "選別子なしの登記なので第 1 引数によらず同じ担当"
     );
+}
+
+/// 正準台帳はスコープ 2 以降の名指し（`\p`）を、印の有無によらず seriko の担当として登記する。
+#[test]
+fn canonical_registers_the_scope_naming_for_seriko() {
+    let ledger = ConsumerLedger::canonical();
+    for selector in [None, Some(SURFACE_FOLLOWS_MARK)] {
+        assert_eq!(
+            ledger.consumer_of(SCOPE_TAG_CARRIER, selector),
+            Some(CommandConsumer::Seriko),
+            "{selector:?}"
+        );
+    }
 }
 
 /// 正準台帳は

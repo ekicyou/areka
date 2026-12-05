@@ -346,7 +346,7 @@ fn anchor_outside_steady_is_rejected_and_nothing_is_queued() {
     let phases = [
         Phase::Idle,
         Phase::BootMain,
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::ChangePending,
         Phase::Unloading {
             cause: TermCause::Quit,

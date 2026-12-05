@@ -44,10 +44,10 @@ use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::ghost_switch::{record_last_installed, switch_in_flight};
 
 /// 手元に置いたイベントの頼み（送る条件がそろうまで待つ）。
-struct HeldRaise {
+pub(super) struct HeldRaise {
     /// 送る先の席（注文の席）。
-    seat: Option<GhostSeatId>,
-    id: &'static str,
+    pub(super) seat: Option<GhostSeatId>,
+    pub(super) id: &'static str,
     references: Vec<String>,
     resend: bool,
     reply: ReplySender<RaiseOutcome>,
@@ -61,16 +61,18 @@ pub(crate) struct InstallDesk {
     /// 待っている依頼（届いた順）。
     pub(super) queue: VecDeque<InstallOrder>,
     /// 背景のスレッドへの依頼の送出端（最初の依頼で起こす・倒れた・居なくなったら捨てて起こし直す）。
-    worker: Option<Sender<InstallOrder>>,
+    pub(super) worker: Option<Sender<InstallOrder>>,
     /// 背景のスレッドが依頼を扱っている最中か。
     pub(super) busy: bool,
     /// 背景のスレッドへ最後に渡した依頼の席。
     pub(super) order_seat: Option<GhostSeatId>,
+    /// 背景のスレッドへ最後に渡した依頼の宛先のゴーストの名前（席が降りた後の記録に使う）。
+    order_ghost: String,
     /// 背景のスレッドの頼みの送出端（スレッドへ渡す）と、その受信端。
-    asks_tx: Sender<DeskAsk>,
+    pub(super) asks_tx: Sender<DeskAsk>,
     asks_rx: Receiver<DeskAsk>,
     /// 手元に置いたイベントの頼み（高々 1 件）。
-    held: Option<HeldRaise>,
+    pub(super) held: Option<HeldRaise>,
     /// 届いた定常到達の回数。
     steady_count: u64,
     /// 最後にイベントを送ったときの定常到達の回数（まだ送っていなければ None）。
@@ -82,11 +84,11 @@ pub(crate) struct InstallDesk {
     /// 起動中のゴーストへ入れる、預かった書庫と段（高々 1 件・中身は [`overwrite`]）。
     overwrite: Option<overwrite::Pending>,
     /// 取得を待っている URL と頼んだ席（届いた順）。
-    fetch_queue: VecDeque<(Option<GhostSeatId>, String)>,
+    pub(super) fetch_queue: VecDeque<(Option<GhostSeatId>, String)>,
     /// 取得のスレッドへの送出端（最初の URL で起こす・倒れたら捨てて起こし直す）。
     fetch_tx: Option<Sender<FetchJob>>,
     /// 取得のスレッドへ渡した URL ごとの、落とした書庫の受信端と頼んだ席（送出端が落ちたら捨てる）。
-    fetched: Vec<(Option<GhostSeatId>, Receiver<RawInstallRequest>)>,
+    pub(super) fetched: Vec<(Option<GhostSeatId>, Receiver<RawInstallRequest>)>,
     /// 取得のスレッドが URL を扱っている最中か。
     fetching: bool,
     /// 終了の待ちへ登記した取得の門（取得のスレッドと共有）。
@@ -105,6 +107,7 @@ impl InstallDesk {
             worker: None,
             busy: false,
             order_seat: None,
+            order_ghost: String::new(),
             asks_tx,
             asks_rx,
             held: None,
@@ -588,14 +591,12 @@ fn send_held(world: &mut World) {
         return;
     };
     if is_gone(world, seat) {
-        let id = world
-            .non_send_mut::<InstallDesk>()
-            .held
-            .take()
-            .map(|held| held.id);
+        let mut desk = world.non_send_mut::<InstallDesk>();
+        let id = desk.held.take().map(|held| held.id);
         tracing::warn!(
             event = "install_event_seat_gone",
             seat = %seat,
+            ghost = desk.order_ghost,
             id,
             "[install] 注文の席のゴーストが降りたので、イベントを捨てます"
         );
@@ -672,6 +673,9 @@ fn hand_next_order(world: &mut World) {
         Ok(()) => {
             desk.busy = true;
             desk.order_seat = seat;
+            let ghost = order_seat(world).map_or("", |s| seat_ghost_name(world, s));
+            let ghost = ghost.to_owned();
+            world.non_send_mut::<InstallDesk>().order_ghost = ghost;
         }
         Err(SendError(order)) => {
             desk.worker = None;

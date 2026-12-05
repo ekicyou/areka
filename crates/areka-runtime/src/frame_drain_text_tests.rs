@@ -86,9 +86,14 @@ fn run_text_phase_override_reaches_present_frame_without_panic() {
     // FrameTime 資源を持たない素の World（override 経路と skip 経路の双方を踏む）。
     let mut world = World::new();
 
-    run_text_phase(&mut wiring, &mut world, Some(at_ms(2_000)));
+    run_text_phase(
+        &mut wiring,
+        GhostSeatId::FIRST,
+        &mut world,
+        Some(at_ms(2_000)),
+    );
 
-    run_text_phase(&mut wiring, &mut world, None);
+    run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, None);
 
     // present_frame は borrow を残さない（RefCell を再借用できる＝lingering borrow / poison なし）。
     assert!(
@@ -156,12 +161,12 @@ fn fixture_move_directive() -> MoveDirective {
 /// gate 閉で未消費の実証）。move はキャラ窓生成後に一括適用され OnFirstBoot 移動を取りこぼさない。
 #[test]
 fn run_move_drain_phase_buffers_until_ghost_windows_present() {
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     tx.send(PositionCue::Move(fixture_move_directive()))
         .expect("送出は成功する（受信端は wiring 保持）");
 
     let mut world = World::new();
-    run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world);
+    run_move_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
     let remaining = wiring.drain_move_directives();
     assert_eq!(
@@ -253,13 +258,13 @@ fn run_move_drain_phase_routes_reset_and_continues_after_its_failure() {
 fn run_move_drain_phase_logs_ratio_unset_and_applied_scale_and_size() {
     let (mut world, gw) = resnap_world();
     let target = gw.char_window(1).unwrap();
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     tx.send(PositionCue::Move(fixture_move_directive()))
         .expect("送出は成功する");
 
     // 表示していない presenter（拡大率が取れない）→ 預かって記録だけ残す。
-    let before = capture_logs(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
-    let again = capture_logs(|| run_move_drain_phase(&wiring, GhostSeatId::FIRST, &mut world));
+    let before = capture_logs(|| run_move_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
+    let again = capture_logs(|| run_move_drain_phase(&mut wiring, GhostSeatId::FIRST, &mut world));
 
     let unset: Vec<&String> = before
         .iter()

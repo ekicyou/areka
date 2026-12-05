@@ -182,6 +182,7 @@ pub fn standard_script(on_boot: &str) -> ScriptedShioriBackendBuilder {
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some(on_boot.to_owned())))
         .notify("basewareversion", Ok(()))
+        .notify("OnCloseAll", Ok(()))
         .notify("OnClose", Ok(()))
         .unload(Ok(ExitKind::Clean))
 }
@@ -385,6 +386,17 @@ impl SwitchRig {
         }
     }
 
+    /// 根に検体のゴーストの複製 `ghost/<folder>` を A・B と同じ書き換えで足す（3 体目の切替先）。
+    #[cfg(test)]
+    pub(crate) fn add_ghost_copy(&self, folder: &str) {
+        copy_ghost(
+            &self.sample.ghost,
+            &self.root.ghost_dir(folder),
+            folder,
+            &self.sample.ghost.join("balloon"),
+        );
+    }
+
     /// `folder` に起動記録（`[boot] count`）を先に書く（次の起動は `OnFirstBoot` を飛ばす）。
     pub fn plant_boot_record(&self, folder: &str) {
         self.write_boot_record(folder, "");
@@ -512,6 +524,7 @@ impl SwitchRig {
             },
         });
         let descript = StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),

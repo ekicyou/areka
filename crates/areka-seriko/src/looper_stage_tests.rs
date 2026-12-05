@@ -186,6 +186,7 @@ fn balloon_table_replacement_logs_playing_top_animations_with_the_old_table() {
         rng,
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = crate::test_support::empty_states();
     states.apply_balloon(

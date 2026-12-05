@@ -1,7 +1,4 @@
-//! `char2` 以降の鍵を持つゴーストでも、配置の scope は 0・1 だけ。
-//!
-//! 3 人目以降の窓は作らない。作ると debug 版の `debug_assert!(scope <= 1)`
-//! （`areka_input::char_scope`・`menu::captions::visible_resource_for`）で落ちる。
+//! `char2` 以降の鍵を持つゴーストは、その番号のスコープにも窓を置く。
 
 use std::fs;
 
@@ -13,15 +10,15 @@ use crate::test_support::{
     synth_declared_dpi_ghost, with_com_initialized,
 };
 
-/// えみりの形の固定入力から、配置の設定は scope 0・1 だけを返す。
+/// えみりの形の固定入力から、配置の設定は `char2.`〜`char4.` の番号も返す。
 #[test]
-fn emily_shaped_config_has_scopes_zero_and_one_only() {
-    assert_eq!(emily_shaped_scopes(), vec![0, 1]);
+fn emily_shaped_config_has_scopes_zero_to_four() {
+    assert_eq!(emily_shaped_scopes(), vec![0, 1, 2, 3, 4]);
 }
 
-/// シェルの切替の準備（`prepare_ghost_windows_for_shell`）でも、配置は scope 0・1 だけ。
+/// シェル名つきの準備（`prepare_ghost_windows_for_shell`）は、宣言された全スコープに窓を置く。
 #[test]
-fn emily_shaped_shell_switch_prepare_places_scopes_zero_and_one_only() {
+fn emily_shaped_shell_prepare_places_scopes_zero_to_four() {
     with_com_initialized(|| {
         let root = TempDir::new();
         let (ghost_root, balloon_dir) =
@@ -41,6 +38,7 @@ fn emily_shaped_shell_switch_prepare_places_scopes_zero_and_one_only() {
             .expect("えみりの形のゴーストの準備は成功する");
 
         let scopes: Vec<usize> = prepared.placements.iter().map(|p| p.scope).collect();
-        assert_eq!(scopes, vec![0, 1]);
+        assert_eq!(scopes, vec![0, 1, 2, 3, 4]);
+        assert_eq!(prepared.scopes.into_iter().collect::<Vec<_>>(), scopes);
     });
 }

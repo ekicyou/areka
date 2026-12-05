@@ -55,6 +55,18 @@ pub struct BalloonLockLedger {
     script: BTreeSet<u32>,
 }
 
+impl BalloonLockLedger {
+    pub(crate) fn lock_descript(&mut self, scope: u32) {
+        self.descript.insert(scope);
+    }
+
+    /// 片付けたスコープを descript の段と台本の段の両方から外す。
+    pub(crate) fn forget_scope(&mut self, scope: u32) {
+        self.descript.remove(&scope);
+        self.script.remove(&scope);
+    }
+}
+
 /// 起動（窓を作る閉包・`seed_sticky_descript` の直後）: 席の帳簿を新しく据え、書き手を呼ぶ。
 /// 窓に受け手は付けない（バルーンの窓の受け手は今の `OnDrag`・`OnDragEnd` のまま）。
 pub fn seed_balloon_lock(world: &mut World, seat: GhostSeatId, descript: &BTreeSet<u32>) {

@@ -463,6 +463,12 @@ impl TextLayerState {
         });
     }
 
+    /// actor の全部の場所の文字と今のサーフェス番号を外す（消した回数は `clears` の理由で残す）。
+    pub(crate) fn forget_actor(&mut self, actor: &ActorKey) {
+        self.actors.retain(|key, _| key.actor != *actor);
+        self.routes.remove(actor);
+    }
+
     /// 全部の場所の選択肢を済みにする。
     pub(crate) fn settle_all_choices(&mut self) {
         for state in self.actors.values_mut() {

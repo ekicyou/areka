@@ -200,6 +200,7 @@ fn cfg(shell_table: AnimationTable, rng: LoopRng) -> SerikoLoopConfig {
         rng,
         pick_rng: areka_seriko::seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     }
 }
 

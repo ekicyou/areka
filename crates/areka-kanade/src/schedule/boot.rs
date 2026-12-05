@@ -71,7 +71,10 @@ fn on_reply(state: State, outcome: ShioriOutcome, config: &KanadeConfig) -> (Sta
             ShioriOutcome::Notified => {
                 let mut state = state;
                 state.phase = Phase::BootPrefetch;
-                let call = resources::resource_get("username", &state.snapshot_without_talk());
+                let call = resources::resource_get(
+                    &super::resource_id::ResourceId::Fixed("username"),
+                    &state.snapshot_without_talk(),
+                );
                 (state, vec![Action::ShioriRequest(call)])
             }
             other => unexpected_reply(state, "BootInit", other),
@@ -150,7 +153,8 @@ fn on_prefetch_reply(
     config: &KanadeConfig,
 ) -> (State, Vec<Action>) {
     // 写像はメニューの照会と同じ 1 つ（想定外の答えの warn もそちら）。boot は失敗の warn と完了の記録だけ持つ。
-    let resource_outcome = resources::outcome_of("username", outcome);
+    let resource_outcome =
+        resources::outcome_of(&super::resource_id::ResourceId::Fixed("username"), outcome);
     let label = match &resource_outcome {
         ResourceOutcome::Value(_) => "value",
         ResourceOutcome::NoContent => "no_content",

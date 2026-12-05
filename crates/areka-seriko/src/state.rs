@@ -647,6 +647,28 @@ impl ScopeStates {
         }
     }
 
+    /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控えを捨て、捨てたスコープ（昇順）を返す。
+    pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
+        let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
+            .chain(self.balloon.keys())
+            .filter(|scope| !keep.contains(*scope))
+            .cloned()
+            .collect();
+        self.scopes.retain(|scope, _| keep.contains(scope));
+        self.balloon.retain(|scope, _| keep.contains(scope));
+        self.dynamic_binds.retain(|scope, _| keep.contains(scope));
+        self.pattern_states
+            .retain(|(scope, _), _| keep.contains(scope));
+        self.balloon_windows.retain(|scope, _| keep.contains(scope));
+        self.text_surfaces.retain(|scope, _| keep.contains(scope));
+        forgotten
+    }
+
+    /// `scope` のシェルの面が表示とも非表示とも決まっているか（面の指令を 1 度でも受けたか）。
+    pub(crate) fn shell_decided(&self, scope: &ActorKey) -> bool {
+        self.scopes.contains_key(scope)
+    }
+
     /// 表示中（`Shown`）の全 (scope, slot, surface_id) を列挙する読み取り専用アクセサ
     /// （`LoopRuntime` の抽選の対象の列挙・進行の対象は [`ScopeStates::stage_slots`]）。
     ///

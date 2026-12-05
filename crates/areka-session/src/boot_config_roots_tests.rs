@@ -145,7 +145,7 @@ fn default_ghost_and_balloon_are_adopted_from_the_lower_root() {
             |_, dir| dir.to_path_buf(),
         )
     });
-    let (cfg, ghost, balloon, _, _) = got.expect("決まる");
+    let (cfg, ghost, balloon, _, _, _) = got.expect("決まる");
     assert_eq!((ghost.route, ghost.dir), (GhostRoute::Default, emo2));
     assert_eq!(
         (balloon.route, balloon.dir),

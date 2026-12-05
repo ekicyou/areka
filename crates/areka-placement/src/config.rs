@@ -6,7 +6,7 @@
 //! 依存規約（lib.rs）: areka-parsers の出力形（`kv::parse_kv` の
 //! `BTreeMap<String, String>`）のみを消費し、wintf/bevy_ecs を import しない。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use tracing::warn;
 
@@ -128,7 +128,7 @@ pub fn build_placement_config(
     shell_kv: &BTreeMap<String, String>,
 ) -> PlacementConfig {
     let mut scopes = BTreeMap::new();
-    for scope in detect_scopes(ghost_kv, shell_kv) {
+    for scope in crate::scope_set::declared_scopes(ghost_kv, shell_kv) {
         scopes.insert(scope, resolve_scope(scope, ghost_kv, shell_kv));
     }
 
@@ -140,26 +140,6 @@ pub fn build_placement_config(
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#seriko.sticky-window_2c_30b9_30b3_30fc_30d7ID_2c_30b9_30b3_30fc_30d7ID_2c...:1
         sticky_window_raw: shell_kv.get("seriko.sticky-window").cloned(),
     }
-}
-
-/// スコープ検出: scope0 常設・scope1 は「ghost `kero.name` **or** shell の
-/// `kero.` 接頭キー存在」。`char0.`/`char1.` は別名（値の受理のみ）でありスコープ検出
-/// シグナルではない。
-///
-/// `char{n}.`（n≥2）接頭キーからは scope を足さない。3 人目以降の窓はまだ作らない——作ると入力とメニューの
-/// `debug_assert!(scope <= 1)` に当たる。TODO: 3 人目以降の窓を作るときに絞りを外す。
-fn detect_scopes(
-    ghost_kv: &BTreeMap<String, String>,
-    shell_kv: &BTreeMap<String, String>,
-) -> BTreeSet<usize> {
-    let mut set = BTreeSet::new();
-    set.insert(0usize);
-
-    if ghost_kv.contains_key("kero.name") || shell_kv.keys().any(|k| k.starts_with("kero.")) {
-        set.insert(1);
-    }
-
-    set
 }
 
 /// スコープ別キーのプレフィックス（正典, 別名）。scope0=`sakura.`（別名 `char0.`）・
@@ -589,14 +569,17 @@ mod tests {
         assert_eq!(cfg.scopes.keys().copied().collect::<Vec<_>>(), vec![0, 1]);
     }
 
-    /// `char{n}.`（n≥2）キーは ghost/shell どちら側でも scope を足さない。
-    /// scope 3 の設定は無い。
+    /// `char{n}.`（n≥2）キーは ghost/shell どちら側でも scope n を足し、その段の値を読む。
     #[test]
-    fn char_n_prefix_does_not_add_scope_n() {
+    fn char_n_prefix_adds_scope_n() {
         let ghost = kv(&[("kero.name", "エモ"), ("char2.name", "三人目")]);
-        let shell = kv(&[("char3.defaultx", "0")]);
+        let shell = kv(&[("char3.defaultx", "7")]);
         let cfg = build_placement_config(&ghost, &shell);
-        assert_eq!(cfg.scopes.keys().copied().collect::<Vec<_>>(), vec![0, 1]);
+        assert_eq!(
+            cfg.scopes.keys().copied().collect::<Vec<_>>(),
+            vec![0, 1, 2, 3]
+        );
+        assert_eq!(cfg.scopes[&3].default_x, Some(7));
     }
 
     /// `charset` キーは `char{n}.` 検出に誤マッチしない。

@@ -84,6 +84,7 @@ pub mod events {
         on_mouse_drag_end, on_mouse_drag_start, on_mouse_move, on_second_change, on_translate,
         raise,
     };
+    pub use crate::schedule::events_close_all::{on_close_all, on_close_all_notify};
 }
 
 /// SHIORI Resource 照会増分の公開ファサード（[`events`] と同じ露出規律）。
@@ -94,6 +95,7 @@ pub mod events {
 /// （`expected_call(resources::resource_get("username", ..))`）に用いる唯一の経路。
 /// 運行状態機械の内部（Phase／State／Action／step 本体）は `pub(crate)` のまま非公開に保つ。
 pub mod resources {
+    pub use crate::schedule::resource_id::{NumberedResource, ResourceId};
     pub use crate::schedule::resources::{
         ALLOWED_RESOURCE_IDS, ResourceOutcome, ResourceSink, is_allowed_resource_id, resource_get,
     };

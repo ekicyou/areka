@@ -35,7 +35,10 @@ fn full_boot_sequence_carries_greeting_talk_into_steady() {
     assert_eq!(actions.len(), 1);
     assert_get(
         &actions[0],
-        &resources::resource_get("username", &ExecutionSnapshot::INACTIVE),
+        &resources::resource_get(
+            &crate::schedule::resource_id::ResourceId::Fixed("username"),
+            &ExecutionSnapshot::INACTIVE,
+        ),
     );
 
     let (s, actions) = step(
@@ -534,7 +537,7 @@ fn run_boot_version_talkdone_then_close(reason: crate::talk::TalkEndReason) {
         &actions[0],
         &events::on_close(CloseReason::User { scope: 0 }, &ExecutionSnapshot::INACTIVE),
     );
-    assert!(matches!(s.phase, Phase::ClosePending));
+    assert!(matches!(s.phase, Phase::ClosePending { .. }));
 }
 
 #[test]
@@ -583,6 +586,6 @@ fn boot_version_talkdone_keeps_pending_close_until_steady_tick() {
         &actions[0],
         &events::on_close(CloseReason::System, &ExecutionSnapshot::INACTIVE),
     );
-    assert!(matches!(s.phase, Phase::ClosePending));
+    assert!(matches!(s.phase, Phase::ClosePending { .. }));
     assert!(s.pending_close.is_none());
 }

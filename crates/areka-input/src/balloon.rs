@@ -248,6 +248,11 @@ impl BalloonWiring {
     pub(crate) fn set_hover(&mut self, scope: usize, ordinal: Option<usize>) {
         self.hover.insert(scope, ordinal);
     }
+
+    /// `keep` が偽を返すスコープの注入の記録を消す。
+    pub(crate) fn retain_hover(&mut self, keep: impl Fn(usize) -> bool) {
+        self.hover.retain(|scope, _| keep(*scope));
+    }
 }
 
 /// 選択確定通知の受け口。

@@ -51,7 +51,7 @@ fn event_not_in_allowed_table_is_dropped_with_one_warn() {
 fn request_outside_steady_is_dropped_with_one_warn_and_not_queued() {
     let phases = [
         Phase::BootMain,
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::ChangePending,
         Phase::Unloading {
             cause: TermCause::Quit,

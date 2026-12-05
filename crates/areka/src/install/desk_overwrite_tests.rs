@@ -625,13 +625,8 @@ fn an_overwritten_default_ghost_that_cannot_boot_is_fatal() {
         1,
         "{events:?}"
     );
-    let end = areka_session::session_mark::Teardown {
-        run_ok: true,
-        down_ok: true,
-        shiori_cut: false,
-    };
     assert_eq!(
-        areka_session::session_mark::session_mark_verdict(first.as_ref(), false, false, end),
+        areka_session::session_mark::session_mark_verdict(first.as_ref(), false, false, true),
         areka_session::session_mark::MarkVerdict::Keep("switch_fatal")
     );
 }

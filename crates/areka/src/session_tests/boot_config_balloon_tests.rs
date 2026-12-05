@@ -63,7 +63,7 @@ fn boot(tmp: &TempPath, rest: &[&Path]) -> (BalloonRoute, PathBuf, Vec<CapturedE
             |_, dir| dir.to_path_buf(),
         )
     });
-    let (cfg, _, balloon, _, _) = got.expect("決まる");
+    let (cfg, _, balloon, _, _, _) = got.expect("決まる");
     assert_eq!(cfg.balloon_root, balloon.dir);
     (balloon.route, balloon.dir, events)
 }
