@@ -11,7 +11,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::{self, WorkGate};
 use areka_session::ghost_session::{GhostSeats, seat_current};
@@ -21,6 +21,7 @@ pub(crate) mod desk;
 mod procedure;
 mod readonly_refusal;
 mod refs;
+mod seat_gone;
 /// `\![update…]` の受け口。
 pub(crate) mod update_cue;
 mod worker;
@@ -242,8 +243,8 @@ fn judge(
 }
 
 /// 窓口を据え、取り出しの系を Input の段（`dispatch_pointer_events` の後＝投げ込みの捌きの後）へ
-/// 登録し、門 `update` を片付けの関数と一緒に終了の待ちへ登記する（プロセスに 1 回・呼び手は
-/// `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを起こし直しても作り直さない。
+/// 登録し、門 `update` を片付けの関数と一緒に終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・
+/// 呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
     world.insert_non_send(desk::UpdateDesk::new(gate.clone()));
@@ -251,6 +252,9 @@ pub(crate) fn register(world: &mut World) {
         .resource_mut::<Schedules>()
         .add_systems(Input, desk::drain.after(dispatch_pointer_events));
     exit_wait::register_gate(world, "update", gate, desk::discard_for_exit);
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(seat_gone::forget_update_seat);
 }
 
 #[cfg(test)]

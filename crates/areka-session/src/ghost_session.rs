@@ -559,20 +559,18 @@ pub fn boot_ghost_strict(
     )
 }
 
-/// 検査用の入口の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こし
-/// （席の結線は据える所が結ぶ）、App スコープの記憶を書かない。
+/// 2 体目以降の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こす
+/// （席の結線と App スコープの記憶は据える所が書く）。
 pub(crate) fn boot_extra_strict(
     world: &mut World,
     inputs: GhostBootInputs,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
+    origin: GhostSeatOrigin,
 ) -> Result<GhostSession, BootWiringFailed> {
     let shell = take_boot_shell(world, &inputs.wiring.ghost_root);
-    let target = BootTarget {
-        seat: None,
-        origin: GhostSeatOrigin::TestEntry,
-    };
+    let target = BootTarget { seat: None, origin };
     boot_wired(
         world,
         inputs.wiring,

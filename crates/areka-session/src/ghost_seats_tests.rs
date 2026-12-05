@@ -167,3 +167,24 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         "(席のバルーン・起動の決めのバルーン・今のゴーストのフォルダ)"
     );
 }
+
+#[test]
+fn orderless_target_is_the_earliest_remaining_seat_whatever_its_origin() {
+    let mut world = World::new();
+    let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
+    let b = seat(&mut world, r"C:\ghosts\b", GhostSeatOrigin::TestEntry);
+    assert_eq!(orderless_target_seat(&world), Some(a));
+
+    let _ = unseat(&mut world, a);
+
+    assert_eq!(orderless_target_seat(&world), Some(b));
+    assert_eq!(app_scope_writer_seat(&world), None);
+}
+
+#[test]
+fn writer_seat_is_the_earliest_startup_seat() {
+    let mut world = World::new();
+    let _t = seat(&mut world, r"C:\ghosts\t", GhostSeatOrigin::TestEntry);
+    let s = seat(&mut world, r"C:\ghosts\s", GhostSeatOrigin::Startup);
+    assert_eq!(app_scope_writer_seat(&world), Some(s));
+}

@@ -1872,24 +1872,27 @@ force_quit を通る）。
 """
 
 [entry."ukadoc:list_shiori_event:OnCloseAll:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = ""
 priority = "A8"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
+ので、黙って消えることはない。
+根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、crates/areka-kanade/src/schedule/events_close_all.rs の構築関数がこの呼び出しを組み立てる。
+送出は crates/areka-kanade/src/actor.rs の round_trip_request。
+返事を待つ段と終わりの順: crates/areka-kanade/src/schedule/close_all.rs（OnCloseAll の返事が台本なら
+別れの台詞として流し OnClose は送らない・204 なら続けて OnClose を同じ Reference で送る）。
+どの席へ送るか: crates/areka-session/src/seat_closing.rs（唯一起動中のゴーストの「終了」・「すべて終了」・
+ほぼ同時の「終了」でちょうど 1 回）。OS のセッションの終了では crates/areka-session/src/session_end.rs が
+動いている全ゴーストへ Ref0＝system の通知（NOTIFY）で OnCloseAll→OnClose を送る。
+決めた点: doc/COMPAT_ARCHITECTURE.md の §8（SSP/2.9.42 は送らず areka は ukadoc どおり送る・
+ほぼ同時の「終了」・ほかのゴーストへ渡す Reference1・2・OS の終了の順と上限）。
 無いと失うもの: すべてを終わらせるときの最後の一言が無く、まとめて黙って消える。
 """
 

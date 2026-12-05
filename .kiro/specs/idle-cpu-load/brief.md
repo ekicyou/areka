@@ -1,11 +1,15 @@
-# Brief: pasta-idle-surface-cost-measure
+# Brief: idle-cpu-load
 
-> 2026-11-14 `wintf-visual-damage-redraw` の完了の棚卸で `/kiro-discovery` で起票。同 spec の要件の討議（議題 3）で、件 1 を同 spec から外し、測ることが本体の spec として別に起こすと決めた（`.kiro/specs/completed/wintf-visual-damage-redraw/requirements.md` の 14 行目と Out of scope）。同 spec の brief の「件 1」の節は、下の「出どころ」へそのまま移した。
+> 2026-11-14 `wintf-visual-damage-redraw` の完了の棚卸で `/kiro-discovery` で起票（起票の名前は `pasta-idle-surface-cost-measure`）。同 spec の要件の討議（議題 3）で、件 1 を同 spec から外し、測ることが本体の spec として別に起こすと決めた（`.kiro/specs/completed/wintf-visual-damage-redraw/requirements.md` の 14 行目と Out of scope）。同 spec の brief の「件 1」の節は、下の「出どころ」へそのまま移した。
+> 2026-12-05 棚卸㊾の後の計測を受けて、v0.2.0 へ移し、範囲を emo2 の待機まで広げ、待機の CPU を SSP の水準まで下げることを完了の形にした。名前も中身に合わせて `idle-cpu-load` に改めた。件 2（コマの適用の間隔の遅れ）を足した。
 
 ## Problem
 
-- ぱすた（`pasta-in-windows`）が面 1002（動く WebP の玉）を出したまま何もしていないあいだ、areka の release 版の CPU は SSP 2.9.26 の約 3 倍、WorkingSet は約 2 倍だった（2026-10-31 の測り・下の「出どころ」）。
-- そのうち表示の適用（emo-present の `ShowSurface`）で説明できるのは 1 コアの約 3% だけで、残りの約 12 ポイントがどこで使われているかは測っていない。どこを直せば SSP の水準に近づくかが決められない。
+- areka は何もしていないあいだに、SSP の約 3〜10 倍の CPU を使う。v0.2.0 は基礎を固める版なので、この重さを残したまま公開しない。
+  - emo2（release・7 分の短い計測・main `e4522ac0` と同じ木）: 定常の待機 CPU の平均 10.88% と 14.83%（1 コアに対して・2 本）。2 本目は SSP 2.9 の emo2 と同時に動かし、SSP は同じ数え方で 1.55%（最大 4.67%）。areka の SHIORI helper は 0.00% で、差はほぼ全部 `areka.exe` の中にある。合格の上限は 3.0%（`tools/perf/judge-perf.py` の判定式 ⑷a）。
+  - ぱすた（`pasta-in-windows`）の面 1002（動く WebP の玉）: areka の release 版の CPU は SSP 2.9.26 の約 3 倍、WorkingSet は約 2 倍だった（2026-10-31 の測り・下の「出どころ」）。
+- 刻みの追いつき（進行境界スキップ）は 2 本とも 0 件だった（11-07 の計測では 31 件・全部 `loop_ticker`）。刻みの起こし方を dola の時刻へ移した後も CPU は減っていない＝重さの元は刻みの回し方の外にある見込み。
+- 面 1002 で表示の適用（emo-present の `ShowSurface`）が説明できるのは 1 コアの約 3% だけで、残りがどこで使われているかは測っていない。どこを直せば SSP の水準に近づくかが決められない。
 
 ## Current State（2026-11-14・main で `wintf-visual-damage-redraw` の着地の直前）
 
@@ -17,19 +21,21 @@
 
 ## Desired Outcome
 
-- 面 1002 で何もしていないあいだの areka の CPU の内訳（emo-present の適用・wintf の入れ物への合成・WUC の描画面への写し・DComp の commit・seriko と刻み・記録・そのほか）が、今の main の数字で分かる。
+- emo2 と面 1002 で何もしていないあいだの areka の CPU の内訳（emo-present の適用・wintf の入れ物への合成・WUC の描画面への写し・DComp の commit・seriko と刻み・記録・そのほか）が、今の main の数字で分かる。
+- **待機の CPU が SSP の水準まで下がっている**＝emo2 の release の短い計測で judge-perf の判定式 ⑷a（定常の平均 3.0% 未満）が通り、同じ時に測った SSP と並べた数が記録に残る。これが本 spec の完了の形。
 - WorkingSet の内訳（描画面と入れ物のテクスチャ・画像の覚え・そのほか）が数字で分かり、SSP との差（2026-10-31 は 176 MB と 94 MB）のどこが何かが分かる。
-- 内訳を記録して開発者に仰ぐ。直すのは数字が出てから（直しが小さければ本 spec で、大きければ別に起票）。
+- 直しが本 spec に収まらないと分かったら、測りと内訳の記録で本 spec を閉じず、直す側の spec を v0.2.0 へ起票して、その着地を v0.2.0 の公開の条件にする。
 
 ## Approach
 
 1. **直す前の数を取り直す**: 今の main の release 版で、面 1002 の何もしていない走りの CPU と WorkingSet を `tools/perf/` の交互の手順で測る。SSP の同じ面も同じ手順で取り直してよい（2026-10-31 の 5.6%・94 MB と比べる）。
 2. **内訳を測る**: `wintf::damage` の行（`compose_us`・`present_us`）と emo-present の perf の行を並べ、足りない所（DComp の commit・seriko のコマ送りと刻み・記録）に時間の印を足す。WorkingSet は描画面と入れ物の数と大きさ・形式から見積もった値と、測った値を並べる。
-3. **記録して仰ぐ**: 内訳を `verification.md` などに残し、どこを直すかを開発者に仰ぐ。
+3. **記録して直す**: 内訳を `verification.md` などに残し、どこを直すかを要件か設計の議題で開発者に仰いでから、大きい所から直す。直しの前後は交互に測る。
+4. **SSP と同時に確かめる**: 直した後、emo2 の短い計測を SSP の emo2 と同時に回し（ぱすたのデバッグの口 127.0.0.1:9276 が空いていることを確かめる）、判定式 ⑷a の合格と SSP との並びを記録する。
 
 ## Scope
 
-- **In**: 直す前の数の取り直し（areka と SSP）・CPU と WorkingSet の内訳の測り・足りない所への時間の印・内訳の記録。数字の後に決めた小さな直し。
+- **In**: 直す前の数の取り直し（areka と SSP・emo2 と面 1002）・CPU と WorkingSet の内訳の測り・足りない所への時間の印・内訳の記録・待機の CPU を SSP の水準へ下げる直し・件 2。
 - **Out**: 差分の描き直しそのもの（`wintf-visual-damage-redraw`）・適用の中の 16 ms を超える尾（`present-emit-tail-latency`）・動く絵の再生の決まり（完了 `animated-image-playback`）・コマ送りの回数を減らすこと。
 
 ## Boundary Candidates
@@ -45,7 +51,7 @@
 ## Upstream / Downstream
 
 - **Upstream**: `wintf-visual-damage-redraw`（`wintf::damage` の行・完了の手続き中）・✅ `wintf-d2d-composite-rules`（入れ物）・✅ `animated-surface-log-flood`（2026-10-31 の測り）。
-- **Downstream**: 内訳から起こす直しの spec・`tick-gate-adoption`（描かないフレームを作る話）・`compose-f16-precision`（入れ物の形式を変えると WorkingSet が変わる）。
+- **Downstream**: 内訳から起こす直しの spec（起こすなら v0.2.0）・`tick-gate-adoption`（刻みを省く門・入れるかは本 spec の内訳の後に決める）・v0.2.0 の公開（本 spec の着地を待つ）。
 
 ## Existing Spec Touchpoints
 
@@ -60,6 +66,13 @@
 - SSP でぱすたを起こしているあいだは 127.0.0.1:9276 を握るので、areka のぱすたと同時に起こさない（交互に測る）。
 - 実機の根・一時フォルダはワークツリーの `target\` の下だけ。
 - 測りのための印で perf の行の形を変えない。
+- 版は v0.2.0。C33 の着地の後に、単独のウェーブで取る（`windows-rs-boundary-prep`・`windows-rs-migration` より前）。
+
+## 件 2（2026-12-05 棚卸㊾の後の計測）: SSP と同時に動かした走りで、コマの適用の間隔が遅れた
+
+- emo2 の release の短い計測を 2 本回した。1 本目（SSP なし・`target\perf\inv49-idle`）はコマの適用の間隔の p95 が 167.1ms（103 本）で、判定式 ⑴（172.5ms 以下）を通った。2 本目（SSP の emo2 と同時・`target\perf\inv49-pair\areka`）は p95 が 883.7ms（98 本・最大 8,191ms・p50 158ms）で落ちた。どちらも同じ実行体（main `e4522ac0` と同じ木）。
+- 原因は見ていない。SSP が同時に動いていたこと（GPU・DWM・CPU の取り合い）か、emo2 のアニメの巡り合わせかは分かっていない。待機の CPU の内訳を測るときに、同じ道（emo-present の適用・wintf の合成と写し）で長い間隔が出た時刻を並べて確かめる。areka の側の遅れなら本 spec で直し、外の取り合いなら記録して閉じる。
+- 区分 B（アニメのコマが遅れる）。
 
 ## 2026-11-14 起票時の見立て
 
@@ -70,6 +83,14 @@
 - 席: ウェーブの外（測ることが本体・静かな机で 1 本ずつ）。
 - 要件定義のモデル: Opus（測ることが本体）。
 - 分割の案: 無し。直しが大きいと分かったら、測りと記録で閉じて直しを別に起票する（`present-emit-tail-latency` の「分割の案」と同じ形）。
+
+## 2026-12-05 v0.2.0 へ移したときの見立て
+
+- 触るファイル: 測りと印は上のとおり。直しの場所は内訳しだい（見込みは emo-present の適用・wintf の合成と写しと DComp の commit・seriko のコマ送り）。
+- 規模: 測り 4〜6（取り直し・印・交互の測り・SSP と同時の確かめ・記録）＋直し（内訳しだい）＝M〜L。20 を越えると分かったら、直す側を v0.2.0 へ別に起票する。
+- 先に要るもの: 働きの上では無し。測りを汚すので、ほかの spec と同じウェーブに置かない（静かな机で単独）。
+- 優先度の区分: B。
+- 要件定義のモデル: Opus（測ることが本体・時刻や並行の新しい決まりは作らない）。
 
 ## 出どころ（`wintf-visual-damage-redraw` の brief から移した節・そのまま）
 

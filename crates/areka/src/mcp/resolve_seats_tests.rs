@@ -200,8 +200,12 @@ fn active_lists_both_running_seats_in_boot_order() {
     assert!(rig.pump_until(|rig| booted(rig, "A")), "A が起きない");
     let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = areka_session::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir)
-        .expect("B を起こす");
+    let b = areka_session::ghost_seat_extra::boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        areka_session::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
 
     let listed: Vec<_> = active(&rig.world)

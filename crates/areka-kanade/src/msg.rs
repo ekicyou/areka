@@ -34,16 +34,38 @@ use dola::{TimeDelta, TimePoint, TimeSpan};
 /// Ref1／Ref2 へ載る（[`crate::events::on_close`]）。`System` はスコープを持たない。
 #[derive(Debug, Clone, Copy)]
 pub enum CloseReason {
-    User { scope: u32 },
+    User {
+        scope: u32,
+    },
     System,
+    /// 最後の 1 体の「終了」・「すべて終了」（`OnCloseAll`・Ref0＝user を先に送る）。
+    UserAll {
+        scope: u32,
+    },
+    /// OS のセッションの終了（`OnCloseAll`・Ref0＝system の通知を先に送る）。
+    SystemAll,
 }
 
 impl CloseReason {
-    /// ukadoc OnClose Ref0 への写像文字列（`User`→`"user"`・`System`→`"system"`）。
+    /// ukadoc OnClose Ref0 への写像文字列（`User`／`UserAll`→`"user"`・`System`／`SystemAll`→`"system"`）。
     pub fn as_ref_str(self) -> &'static str {
         match self {
-            CloseReason::User { .. } => "user",
-            CloseReason::System => "system",
+            CloseReason::User { .. } | CloseReason::UserAll { .. } => "user",
+            CloseReason::System | CloseReason::SystemAll => "system",
+        }
+    }
+
+    /// 「すべて」の値（`UserAll`・`SystemAll`）か。
+    pub fn is_all(self) -> bool {
+        matches!(self, CloseReason::UserAll { .. } | CloseReason::SystemAll)
+    }
+
+    /// 「すべて」の値を対応する「1 体」の値へ直す（「1 体」の値はそのまま）。
+    pub fn one(self) -> CloseReason {
+        match self {
+            CloseReason::UserAll { scope } => CloseReason::User { scope },
+            CloseReason::SystemAll => CloseReason::System,
+            r => r,
         }
     }
 }

@@ -151,3 +151,10 @@
 - 要件定義のモデル: Opus（棚卸㉓〜12-04 は Fable）。「起動・配置・入力・メニューの 4 か所で窓の数をそろえる」は触るクレートの数の話で、Fable の基準に当たらない（placement の答えを runtime へ渡すのは今のクレートの向きのまま・席ごとの窓の形は `multi-ghost-runtime` の前例）。議題 4 で「名指された時点で窓を作る」を選ぶと、台本の再生の途中で窓を立てる新しい骨組みになりうる＝要件の段の前に SSP の MCP で測り、作る側に決まったら設計で測り直す。
 - 分割の案: 切らない。起票の逃げ道「20 を超えたらメニューの n≧2 を `popup-menu-residue` へ戻す」は、向こうが完了したので使えない。
 - 見つけた穴・古くなった記述: Current State・起票の節の `crates/areka/src/{emo2_boot,placement,input_events}` のパスは古い（今の場所は上の 12-04 の節）。10-18 の申し送りの `input_events_char_clamp_tests.rs` は `crates/areka-input/src/char_clamp_tests.rs` に在る（12-04 の節の「見当たらない」の答え）。Upstream/Downstream の `popup-menu-residue` は完了済み。
+
+## 申し送り（multi-ghost-closing より）
+
+- `crates/areka-session/src/ghost_session.rs` の `boot_extra_strict` に引数 `origin: GhostSeatOrigin` が増えた（呼び手が席の起こりを渡す。起動の 2 体目は `Startup`、検査用の入口は `TestEntry`）。こちらが `boot_extra_strict` を呼ぶなら起こりを渡す。
+- 閉じる要求の振り分け: `areka-session` の `seat_closing::request_close` は、`SeatClosing` が据わっていない World（または席の表が無い World）では今どおり `User { scope }` を 1 件送る。本番の系の登録（`ghost_seats::install`）は `SeatClosing` を据えるので、本番では席ごとの止まりの判定を通る。こちらのテスト（`menu/trigger_wired_tests.rs`・`runtime_tests/spine_third_scope_talk_tests.rs`・`areka-input` の `seat_route_tests.rs`）は main のまま緑。
+- `areka-input` の `lib.rs`（`send_close_request`）は変えていない＝ファイルの重なりは 0 のまま。
+- 参照: `.kiro/specs/completed/multi-ghost-closing/design.md`（席ごとの終わり・`SeatClosing` の節）。

@@ -277,7 +277,7 @@ fn mouse_input_in_non_steady_phases_is_ignored() {
     for phase in [
         Phase::Idle,
         Phase::BootMain,
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::Stopped,
     ] {
         let before = std::mem::discriminant(&phase);
@@ -360,7 +360,7 @@ fn choice_input_in_non_steady_phases_is_rejected_without_changing_state() {
                 script: String::new(),
             }),
         },
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::Stopped,
     ] {
         let before = std::mem::discriminant(&phase);
@@ -518,7 +518,7 @@ fn choice_waiting_in_non_steady_phase_does_not_establish_ledger() {
                 script: String::new(),
             }),
         },
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
     ] {
         let before = std::mem::discriminant(&phase);
         let (next, actions) = step(

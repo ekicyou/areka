@@ -7,7 +7,7 @@ use crate::session_tests::{no_pick, put_ghost, save_scope};
 use areka_session::alert::AlertScene;
 use areka_session::boot_config::{BootResolved, resolve_boot_with};
 use areka_session::boot_resolve::{
-    DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, write_session_mark,
+    DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, seed_session_mark,
 };
 use std::path::PathBuf;
 use temp_path_kit::TempPath;
@@ -75,7 +75,7 @@ fn call_ghost_comes_before_the_remembered_ghost() {
 #[test]
 fn call_ghost_is_chosen_even_with_the_session_mark() {
     let tmp = installed("cfg-callghost-mark");
-    write_session_mark(&tmp.child("app-profile"), "落ちた子").expect("印を書く");
+    seed_session_mark(&tmp.child("app-profile"), "落ちた子").expect("印を書く");
     assert_eq!(
         answer(boot(&tmp, &[], Some("g2"))),
         (

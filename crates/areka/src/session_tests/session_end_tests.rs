@@ -23,7 +23,7 @@ use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::ConfigInputs;
 use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
-    BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, write_session_mark,
+    BalloonDecision, BalloonRoute, GhostDecision, GhostRoute, read_session_mark, seed_session_mark,
 };
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
@@ -63,7 +63,7 @@ fn bare_world(tmp: &TempPath) -> (World, mpsc::Sender<KanadeNotice>) {
     });
     seat_for_test(&mut world, GhostSession::for_test(None, ghost_dir));
     areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
-    write_session_mark(&tmp.child("app-profile"), "A").expect("印を書く");
+    seed_session_mark(&tmp.child("app-profile"), "A").expect("印を書く");
     (world, tx)
 }
 
@@ -88,7 +88,7 @@ fn session_end_takes_ghost_down_with_system_close_and_clears_mark() {
     rig.plant_boot_record("A");
     rig.boot("A");
     let app = rig.world.resource::<BootContext>().app_profile_dir.clone();
-    write_session_mark(&app, "A").expect("印を書く");
+    seed_session_mark(&app, "A").expect("印を書く");
     let steady = rig.wait_steady();
 
     let ((), first_events) =

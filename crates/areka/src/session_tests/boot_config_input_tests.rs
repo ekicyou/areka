@@ -64,7 +64,7 @@ mod boot {
                 |_, dir| dir.to_path_buf(),
             )
         });
-        let (cfg, g, b, _halted, _) = got.expect("argv で決まる");
+        let (cfg, g, b, _halted, _, _) = got.expect("argv で決まる");
         assert_eq!((g.route, b.route), (GhostRoute::Argv, BalloonRoute::Argv));
         assert_eq!((cfg.ghost_root, cfg.balloon_root), (ghost, balloon));
         let warned: Vec<_> = events
@@ -141,7 +141,7 @@ mod switch_balloon {
     use areka_session::boot_config::resolve_balloon_for_ghost;
     use areka_session::boot_resolve::{
         BalloonRoute, DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, read_session_mark,
-        write_session_mark,
+        seed_session_mark,
     };
     use log_capture_kit::capture;
     use std::path::{Path, PathBuf};
@@ -191,7 +191,7 @@ mod switch_balloon {
             ghost.display().to_string(),
             argv_balloon.display().to_string(),
         ];
-        let (_, _, b, _, _) = resolve_boot_from(
+        let (_, _, b, _, _, _) = resolve_boot_from(
             areka_session::roots::single_env(tmp.path().to_path_buf()),
             &args,
             tmp.path(),
@@ -216,7 +216,7 @@ mod switch_balloon {
         let ghost = fixture(&tmp);
         put_companion(&ghost, "b1");
         let args = vec!["areka.exe".to_owned()];
-        let (cfg, g, b, mark, _) = resolve_boot_from(
+        let (cfg, g, b, mark, _, _) = resolve_boot_from(
             areka_session::roots::single_env(tmp.path().to_path_buf()),
             &args,
             tmp.path(),
@@ -250,7 +250,7 @@ mod switch_balloon {
         two_ghosts_remembering_g1(&tmp, &app_dir);
         let args = vec!["areka.exe".to_owned()];
         let boot = || {
-            let (_, g, _, mark, _) = resolve_boot_from(
+            let (_, g, _, mark, _, _) = resolve_boot_from(
                 areka_session::roots::single_env(tmp.path().to_path_buf()),
                 &args,
                 &app_dir,
@@ -261,7 +261,7 @@ mod switch_balloon {
             (g.route, g.folder, mark)
         };
         let without_mark = boot();
-        write_session_mark(&app_dir, "落ちた子").expect("印を書く");
+        seed_session_mark(&app_dir, "落ちた子").expect("印を書く");
         let (first, events) = capture(boot);
         let second = boot();
         let found = crate::session_tests::levels_of(&events, "session_mark_found");
@@ -295,7 +295,7 @@ mod switch_balloon {
         let tmp = TempPath::new("switch-balloon-mark-argv");
         let ghost = fixture(&tmp);
         let app_dir = tmp.child("app-profile");
-        write_session_mark(&app_dir, "落ちた子").expect("印を書く");
+        seed_session_mark(&app_dir, "落ちた子").expect("印を書く");
         let args = vec!["areka.exe".to_owned(), ghost.display().to_string()];
         let (got, events) = capture(|| {
             resolve_boot_from(

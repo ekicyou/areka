@@ -18,7 +18,7 @@ use bevy_ecs::world::World;
 
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
-use areka_session::ghost_session::ghost_seats::app_scope_seat;
+use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots};
 use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
 
@@ -291,7 +291,7 @@ fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let app_profile_dir = ctx.app_profile_dir.clone();
 
     let entries = vec![(PersistKey::BasewareRoots, value)];
-    let runtime = app_scope_seat(world)
+    let runtime = app_scope_writer_seat(world)
         .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.runtime());
     match runtime {

@@ -32,7 +32,7 @@ fn first_boot_falling_back_pins_mark_with_one_warn() {
             .mark
             .as_ref()
             .map(|m| (m.argv_session, m.logsink_fallback));
-        let down_ok = down(rig, &mut after);
+        let down_ok = down(rig, &mut after).unclean.is_empty();
         (pinned, slot_flag, mark, down_ok)
     }
 
@@ -126,7 +126,7 @@ fn fallen_lap(fake: FakeShiori) -> (FallenLap, NextBoot, NextBoot) {
     // 最後に使ったゴーストの記憶が A でも、印が在る次の起動はそれを読まない。
     save_scope(&app, "A");
     let next = next_boot(&mut rig);
-    let expected = expected_halted_next(&rig, "A");
+    let expected = expected_halted_next("A");
     (lap, next, expected)
 }
 
@@ -216,7 +216,7 @@ fn logsink_fallback_ended_by_os_session_end_keeps_mark() {
 fn argv_session_falling_back_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::BalloonMissing);
     let app = app_dir(&rig);
-    let _ = write_session_mark(&app, "前の印");
+    let _ = seed_session_mark(&app, "前の印");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),

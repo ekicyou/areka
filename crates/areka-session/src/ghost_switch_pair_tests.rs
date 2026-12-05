@@ -14,7 +14,7 @@ use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use log_capture_kit::capture;
 
 use super::boot_event_tests::running_a;
-use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight};
+use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch_with, switch_in_flight};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::first_seat;
@@ -54,7 +54,12 @@ fn pair() -> (SwitchRig, GhostSeatId, GhostSeatId) {
     let mut rig = running_a(vec![("A", a_script()), ("B", b_script())]);
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
     spawn_seat_windows_for_test(&mut rig.world, a, &[0, 1], "A");
     spawn_seat_windows_for_test(&mut rig.world, b, &[0, 1], "B");
@@ -279,7 +284,12 @@ fn script_balloon_change_on_b_starts_on_b_only() {
     rig.add_balloon_copy("pair-balloon", "ペアのバルーン");
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     spawn_seat_windows_for_test(&mut rig.world, b, &[0, 1], "B");
 
     let mut now = rig.frame_time();
@@ -419,31 +429,123 @@ fn rename_in_descript(root: &Path, name: &str) {
     std::fs::write(&path, lines.join("\r\n")).expect("descript を書き換える");
 }
 
-/// 2 体が動いている間は、台本からもメニューからもゴーストの切り替えを断って 1 行だけ記録し、どの席も降ろさない。
+fn c_script() -> FakeShiori {
+    FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0C\e").get("OnGhostChanged", Ok(None))
+    }))
+}
+
+/// 目録に C を足し、A を定常に、B を 2 つ目の席として起こした足場。
+fn trio() -> (SwitchRig, GhostSeatId, GhostSeatId) {
+    let mut rig = running_a(vec![
+        ("A", a_script()),
+        ("B", b_script()),
+        ("C", c_script()),
+    ]);
+    rig.add_ghost_copy("C");
+    rig.plant_boot_record("C");
+    let a = first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
+    assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+    (rig, a, b)
+}
+
+/// A の席の切替の要求（乱数は `pick`）と、そのときの記録。
+fn switch_a(
+    rig: &mut SwitchRig,
+    a: GhostSeatId,
+    ghost: GhostSpec,
+    origin: ChangeOrigin,
+    pick: impl FnOnce(usize) -> usize,
+) -> (SwitchVerdict, Vec<log_capture_kit::CapturedEvent>) {
+    capture(|| {
+        request_ghost_switch_with(
+            &mut rig.world,
+            a,
+            SwitchRequest {
+                ghost,
+                raise_event: true,
+                origin,
+                boot_event: None,
+            },
+            pick,
+            &mut None,
+            &mut areka_ghost::catalog_roots::list_ghosts,
+        )
+    })
+}
+
+/// A の席が切替を終えるまで回し、A の席の名前を返す。
+fn finish_switch(rig: &mut SwitchRig, a: GhostSeatId) -> Option<(String, String)> {
+    let switched = rig.pump_talking_until(|rig| {
+        rig.exit_requested()
+            || (!rig.calls("C").is_empty() && switch_in_flight(&rig.world, a).is_none())
+    });
+    assert!(switched && !rig.exit_requested(), "A の席が C へ切り替わる");
+    seat_names(rig, a)
+}
+
+/// 2 体が動いている間も、台本からもメニューからも A の席だけを切り替え、B を止めない。
 #[test]
-fn ghost_switch_is_refused_while_two_seats_run() {
+fn ghost_switch_goes_through_on_one_seat_while_two_seats_run() {
     for origin in [ChangeOrigin::Automatic, ChangeOrigin::Manual] {
-        let (mut rig, a, b) = pair();
+        let (mut rig, a, b) = trio();
         let b_before = b_view(&rig, b);
 
-        let (verdict, events) = capture(|| {
-            request_ghost_switch(
-                &mut rig.world,
-                a,
-                SwitchRequest {
-                    ghost: GhostSpec::Folder("B".to_owned()),
-                    raise_event: true,
-                    origin,
-                    boot_event: None,
-                },
-            )
-        });
+        let (verdict, _) = switch_a(
+            &mut rig,
+            a,
+            GhostSpec::Folder("C".to_owned()),
+            origin,
+            |_| 0,
+        );
+        let names = finish_switch(&mut rig, a);
+        let observed = (
+            verdict,
+            names,
+            first_seat(&rig.world),
+            b_view(&rig, b) == b_before,
+        );
+        shut_down_pair(&mut rig, a, b);
+
+        assert_eq!(
+            observed,
+            (
+                SwitchVerdict::Accepted,
+                Some(("C".to_owned(), "Cのさくら".to_owned())),
+                Some(a),
+                true,
+            ),
+            "{origin:?}: 判定・A の席の名前・A の席の識別子・B が変わらない"
+        );
+    }
+}
+
+/// 切替先がほかの席で動いていれば、台本からもメニューからも断って理由つきで 1 行だけ記録し、何も送らない。
+#[test]
+fn ghost_switch_to_a_ghost_running_in_another_seat_is_refused() {
+    for (origin, ghost) in [
+        (ChangeOrigin::Automatic, GhostSpec::Name("B".to_owned())),
+        (ChangeOrigin::Manual, GhostSpec::Folder("B".to_owned())),
+    ] {
+        let (mut rig, a, b) = pair();
+        let a_calls = rig.calls("A").len();
+        let b_before = b_view(&rig, b);
+
+        let (verdict, events) = switch_a(&mut rig, a, ghost, origin, |_| 0);
         let refused: Vec<_> = events
             .iter()
             .filter(|e| e.field_str("event") == Some("ghost_switch_refused"))
             .map(|e| {
                 (
                     e.field("seat").map(str::to_owned),
+                    e.field("other_seat").map(str::to_owned),
                     e.field_str("reason").map(str::to_owned),
                 )
             })
@@ -452,7 +554,8 @@ fn ghost_switch_is_refused_while_two_seats_run() {
             verdict,
             refused,
             switch_in_flight(&rig.world, a).is_some(),
-            rig.world.non_send::<GhostSeats>().get(a).is_some(),
+            rig.calls("A").len() == a_calls,
+            seat_names(&rig, a),
             b_view(&rig, b) == b_before,
         );
         shut_down_pair(&mut rig, a, b);
@@ -460,18 +563,51 @@ fn ghost_switch_is_refused_while_two_seats_run() {
         assert_eq!(
             observed,
             (
-                SwitchVerdict::MultipleSeats,
+                SwitchVerdict::RunningInOtherSeat { seat: b },
                 vec![(
                     Some(a.to_string()),
-                    Some("multiple_seats_running".to_owned())
+                    Some(b.to_string()),
+                    Some("running_in_other_seat".to_owned())
                 )],
                 false,
                 true,
+                Some(("A".to_owned(), "Aのさくら".to_owned())),
                 true,
             ),
-            "{origin:?}: 判定・記録（席・理由）・予約・A が居る・B が変わらない"
+            "{origin:?}: 判定・記録（席・ほかの席・理由）・予約・A へ何も送らない・A の名前・B が変わらない"
         );
     }
+}
+
+/// `random` はほかの席で動いているゴーストを候補から外す（乱数が先頭を引いても B を選ばない）。
+#[test]
+fn random_skips_a_ghost_running_in_another_seat() {
+    let (mut rig, a, b) = trio();
+
+    let (verdict, events) = switch_a(
+        &mut rig,
+        a,
+        GhostSpec::Name("random".to_owned()),
+        ChangeOrigin::Automatic,
+        |_| 0,
+    );
+    let resolved: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_switch_resolved"))
+        .map(|e| e.field("to").map(str::to_owned))
+        .collect();
+    let names = finish_switch(&mut rig, a);
+    shut_down_pair(&mut rig, a, b);
+
+    assert_eq!(
+        (verdict, resolved, names),
+        (
+            SwitchVerdict::Accepted,
+            vec![Some("C".to_owned())],
+            Some(("C".to_owned(), "Cのさくら".to_owned()))
+        ),
+        "判定・解いた先・A の席の名前"
+    );
 }
 
 /// B を降ろすと B の席の受信端に残った知らせだけを B の席の行で汲み、A の席の受信端の知らせは残る。

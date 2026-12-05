@@ -11,18 +11,22 @@ use super::boot_resolve_tests::{count_event, events_named};
 use super::*;
 use crate::readonly::tests::tree;
 
-/// 根の取っ手の下で、印の 3 関数は成功を返し、書いたときの記録を出さず、控えたときの記録を出し、
-/// 置き場に何も作らない。
+/// 根の取っ手の下で、名簿の書き込み（起こす前の追加・切替の書き換え）と印の消去は成功を返し、
+/// 書いたときの記録を出さず、控えたときの記録を出し、置き場に何も作らない。
 #[test]
-fn three_mark_writers_withhold_under_the_guard() {
+fn mark_writers_withhold_under_the_guard() {
     let tmp = TempPath::under_target("mark-readonly-writers");
     let app = tmp.child("app");
     let _guard = WithholdGuard::under(&app);
+    let seat = crate::seat_roster::tests::seats(1)[0];
+    let mut roster = crate::seat_roster::SeatRoster::new(true);
 
     let (results, events) = capture(|| {
+        let added = roster.add(&app, "動いている子");
+        roster.bind("動いている子", seat);
         (
-            write_session_mark(&app, "動いている子"),
-            write_switch_drop(&app, Some("切替先")),
+            added,
+            roster.replace(&app, seat, "切替先"),
             clear_session_mark(&app),
         )
     });
@@ -31,11 +35,9 @@ fn three_mark_writers_withhold_under_the_guard() {
         "{results:?}"
     );
     let counts: Vec<(&str, usize)> = [
-        "session_mark_written",
-        "switch_drop_recorded",
+        "roster_written",
         "session_mark_cleared",
-        "session_mark_withheld",
-        "switch_drop_withheld",
+        "roster_withheld",
         "session_mark_clear_withheld",
     ]
     .into_iter()
@@ -44,11 +46,9 @@ fn three_mark_writers_withhold_under_the_guard() {
     assert_eq!(
         counts,
         vec![
-            ("session_mark_written", 0),
-            ("switch_drop_recorded", 0),
+            ("roster_written", 0),
             ("session_mark_cleared", 0),
-            ("session_mark_withheld", 1),
-            ("switch_drop_withheld", 1),
+            ("roster_withheld", 2),
             ("session_mark_clear_withheld", 1),
         ]
     );
@@ -60,13 +60,16 @@ fn three_mark_writers_withhold_under_the_guard() {
 fn planted_mark_is_read_and_file_stays_after_cleanup() {
     let tmp = TempPath::under_target("mark-readonly-planted");
     let app = tmp.child("app");
-    write_session_mark(&app, "前の子").expect("ふつうの走りで印を書く");
+    seed_session_mark(&app, "前の子").expect("ふつうの走りで印を書く");
     let before = tree(&app);
 
     let _guard = WithholdGuard::under(&app);
     assert_eq!(read_session_mark(&app), Some("前の子".to_owned()));
-    write_session_mark(&app, "今の子").expect("控える");
-    write_switch_drop(&app, Some("切替先")).expect("控える");
+    let seat = crate::seat_roster::tests::seats(1)[0];
+    let mut roster = crate::seat_roster::SeatRoster::new(true);
+    roster.add(&app, "今の子").expect("控える");
+    roster.bind("今の子", seat);
+    roster.replace(&app, seat, "切替先").expect("控える");
     clear_session_mark(&app).expect("控える");
     keep_session_mark(&app, "run_failed", None);
     drop(_guard);
@@ -82,7 +85,7 @@ fn keep_mark_says_readonly_without_foretelling() {
     let tmp = TempPath::under_target("mark-readonly-keep");
     let app = tmp.child("app");
     let _guard = WithholdGuard::under(&app);
-    write_session_mark(&app, "動いている子").expect("控える");
+    seed_session_mark(&app, "動いている子").expect("控える");
 
     let ((), events) = capture(|| keep_session_mark(&app, "run_failed", None));
     let kept = events_named(&events, "session_mark_kept");

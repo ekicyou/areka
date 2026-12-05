@@ -12,7 +12,7 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
 
 mod before_boot_ports;
@@ -28,6 +28,7 @@ pub(crate) mod names;
 pub(crate) mod order_seat;
 pub(crate) mod pick;
 mod procedure;
+mod seat_gone;
 pub(crate) mod startup;
 mod terms;
 mod worker;
@@ -139,7 +140,7 @@ pub(crate) fn queued_orders(world: &World) -> Vec<InstallOrder> {
 }
 
 /// 窓口を据え、取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録し、門 2 つ（依頼と
-/// 取得）を終了の待ちへ登記する（プロセスに 1 回・呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを
+/// 取得）を終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを
 /// 起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
@@ -150,6 +151,9 @@ pub(crate) fn register(world: &mut World) {
         .add_systems(Input, desk::drain.after(dispatch_pointer_events));
     exit_wait::register_gate(world, "install", gate, desk::discard_for_exit);
     exit_wait::register_gate(world, "install-fetch", fetch_gate, |_| {});
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(seat_gone::forget_install_seat);
 }
 
 #[cfg(test)]

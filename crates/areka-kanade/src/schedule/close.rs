@@ -2,17 +2,18 @@
 //!
 //! 本モジュールは close 各待ち点（[`Phase::ClosePending`] の OnClose 応答待ち・
 //! [`Phase::CloseTalkWait`] の close talk 再生完了待ち／期限判定）の遷移本体を担う。
-//! OnClose GET 自体は、steady 側（`begin_close`）が ClosePending への遷移時に、または切替の
-//! 相（`change.rs`）が `OnGhostChanging` の 204 で `ChangeClosePending` へ移るときに発行済みで
-//! （後者は終了要求で `yield_to_close` が `ClosePending` へ移す）、本モジュールはその応答
-//! （Value／NoContent）分岐から先を実装する。
+//! 握手の始め（[`begin_close`]）は「すべて」の値なら `OnCloseAll` の GET、そうでなければ
+//! `OnClose` の GET を送る。切替の相（`change.rs`）が `OnGhostChanging` の 204 で
+//! `ChangeClosePending` へ移るときにも `OnClose` は送られ（終了要求で `yield_to_close` が
+//! `ClosePending` へ移す）、本モジュールはその応答（Value／NoContent）分岐から先を実装する。
+//! `OnCloseAll` の返事待ち（`ClosePending { then: Some(..) }`）の捌きは [`close_all`] に置く。
 //!
 //! # close 握手の状態遷移
 //! - `ClosePending` + `ShioriReply{Value(script)}` → 応答スクリプトを一意 talk_id
 //!   で再生起動要求（StartTalk）として配送し、`CloseTalkWait` へ遷移して再生完了通知を
 //!   待つ（運行保留）。
 //! - `ClosePending` + `ShioriReply{NoContent}`（204）→ **応答なし＝無言終了**
-//!   （204 は拒否ではない・OnCloseAll は発行しない）。追加イベントを発行せず
+//!   （204 は拒否ではない）。追加イベントを発行せず
 //!   `Unloading{CloseSilent}` へ直行する。
 //! - `CloseTalkWait{talk_id}` + `TalkDone{talk_id, reason: Ended | Interrupted}` →
 //!   **終了へ進む**。別れの台詞は末尾に `\-` が在るのと同じ結果として扱うため、
@@ -26,8 +27,10 @@
 //! # ログ規律
 //! すべての遷移・防御アームは `tracing` を発行する。沈黙の失敗経路は存在しない。
 
-use super::{Action, Input, Phase, State, TermCause, to_unloading_quit};
-use crate::msg::{KanadeConfig, ShioriOutcome};
+use super::{
+    Action, Input, Phase, State, TermCause, close_all, events, events_close_all, to_unloading_quit,
+};
+use crate::msg::{CloseReason, KanadeConfig, ShioriOutcome};
 use crate::talk::{StartTalk, TalkId};
 use dola::{TimeDelta, TimePoint};
 
@@ -41,7 +44,8 @@ use dola::{TimeDelta, TimePoint};
 /// `TalkEndReason::Quit`・ForceQuit・ShioriDown・Failed は横断アームで捌かれ本層には届かない。
 pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
     match state.phase {
-        Phase::ClosePending => on_close_pending(state, input, config),
+        Phase::ClosePending { then: Some(one) } => close_all::step(state, input, config, one),
+        Phase::ClosePending { then: None } => on_close_pending(state, input, config),
         Phase::CloseTalkWait { talk_id, deadline } => {
             on_close_talk_wait(state, input, config, talk_id, deadline)
         }
@@ -63,16 +67,7 @@ pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State,
 fn on_close_pending(mut state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
     match input {
         Input::ShioriReply { outcome, .. } => match outcome {
-            ShioriOutcome::Value(script, _) => {
-                let talk_id = super::take_talk_id(&mut state);
-                let deadline = deadline_from(state.last_now, config);
-                tracing::info!(target: "kanade", event = "close_talk_start", talk_id = talk_id.0, "OnClose 応答スクリプト——close talk を再生起動し完了を待機");
-                state.phase = Phase::CloseTalkWait { talk_id, deadline };
-                (
-                    state,
-                    vec![Action::StartTalk(StartTalk::new(talk_id, script))],
-                )
-            }
+            ShioriOutcome::Value(script, _) => start_close_talk(state, script, config),
             ShioriOutcome::NoContent => {
                 tracing::info!(target: "kanade", event = "close_silent", "OnClose 応答なし（204）——追加イベントなしで無言終了へ");
                 state.phase = Phase::Unloading {
@@ -100,6 +95,45 @@ fn on_close_pending(mut state: State, input: Input, config: &KanadeConfig) -> (S
             (state, Vec::new())
         }
     }
+}
+
+/// 別れの台詞の再生を起こし `CloseTalkWait` へ移る（期限は入口で決める）。
+pub(super) fn start_close_talk(
+    mut state: State,
+    script: String,
+    config: &KanadeConfig,
+) -> (State, Vec<Action>) {
+    let talk_id = super::take_talk_id(&mut state);
+    let deadline = deadline_from(state.last_now, config);
+    tracing::info!(target: "kanade", event = "close_talk_start", talk_id = talk_id.0, "OnClose 応答スクリプト——close talk を再生起動し完了を待機");
+    state.phase = Phase::CloseTalkWait { talk_id, deadline };
+    (
+        state,
+        vec![Action::StartTalk(StartTalk::new(talk_id, script))],
+    )
+}
+
+/// close 握手開始: 「すべて」の値なら `OnCloseAll`、そうでなければ `OnClose` の GET を送り
+/// `ClosePending` へ遷移する。
+pub(super) fn begin_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
+    // close 系遷移の掃除点。`CloseRequest` の**受領**（active talk 中の保留記録）では
+    // 掃除しない——保留は遷移ではなく、そこで帳簿を消すと選択が棄却されてバリアが解けず、
+    // 待っている `TalkDone` が永遠に来ないため握手そのものが進まなくなる。
+    super::clear_choice_ledger(&mut state, "close_handshake_begin");
+    // 通常 close 握手は会話なしの作り方で行う（online と balloon だけ写しから残す）。
+    let snapshot = state.snapshot_without_talk();
+    let call = if reason.is_all() {
+        tracing::info!(target: "kanade", event = "close_all_handshake_begin", reason = reason.as_ref_str(), "OnCloseAll GET を発行し握手を開始");
+        state.phase = Phase::ClosePending {
+            then: Some(reason.one()),
+        };
+        events_close_all::on_close_all(reason, &snapshot)
+    } else {
+        tracing::info!(target: "kanade", event = "close_handshake_begin", reason = reason.as_ref_str(), "OnClose GET を発行し握手を開始");
+        state.phase = Phase::ClosePending { then: None };
+        events::on_close(reason.one(), &snapshot)
+    };
+    (state, vec![Action::ShioriRequest(call)])
 }
 
 /// `CloseTalkWait`（close talk 再生完了待ち／期限判定）の遷移。
@@ -218,7 +252,7 @@ mod tests {
     /// なので、応答の元のイベントの控え（`reply_source`）も `OnClose` にしておく（台詞の応答は翻訳を経る）。
     fn close_pending(last_now: Option<TimePoint>) -> State {
         State {
-            phase: Phase::ClosePending,
+            phase: Phase::ClosePending { then: None },
             last_now,
             next_talk_id: 5,
             reply_source: Some(SourceEvent {
@@ -384,7 +418,7 @@ mod tests {
         );
         assert!(
             matches!(actions.as_slice(), [Action::ShioriUnload]),
-            "無言終了は追加イベントを発行しない（OnCloseAll 非発行・DD-11）"
+            "OnClose の 204 は追加のイベントを出さない"
         );
     }
 
@@ -477,7 +511,7 @@ mod tests {
             &config(),
         );
         assert!(
-            matches!(next.phase, Phase::ClosePending),
+            matches!(next.phase, Phase::ClosePending { .. }),
             "ClosePending を維持"
         );
         assert_eq!(next.last_now, Some(at_ms(2_000)), "last_now は更新される");
@@ -511,7 +545,7 @@ mod tests {
             },
             &config(),
         );
-        assert!(matches!(next.phase, Phase::ClosePending));
+        assert!(matches!(next.phase, Phase::ClosePending { .. }));
         assert!(actions.is_empty());
     }
 

@@ -16,7 +16,7 @@ use bevy_ecs::world::World;
 use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, seat_current};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
-use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
+use crate::boot_resolve::{BalloonDecision, GhostDecision};
 use crate::runtime_boot;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::scope_scale::ScopeScaleCells;
@@ -64,9 +64,9 @@ pub enum RuntimeRebuild {
 }
 
 /// shiori だけの読み直しの本体: 置き場の単位から実行系だけを外して
-/// 降ろし（窓・seriko・loop ticker・束は残る）、降ろした直後の記憶を `switch_to` と同じ引数で書き、
+/// 降ろし（窓・seriko・loop ticker・束は残る）、降ろした直後の名簿の書き換えを `switch_to` と同じ意味で行い、
 /// 起動時と同じ作り口（[`GhostBootInputsSource`]）で由来 `Reloaded{Shiori}` の実行系を今のシェルで
-/// 起こし、付け直して [`rewire_runtime_consumers`] をやり直す。`target_name` は印に書く切替先の名前。
+/// 起こし、付け直して [`rewire_runtime_consumers`] をやり直す。`target_name` は記録に載せる切替先の名前。
 ///
 /// 外している間も単位は置き場に戻しておく＝失敗して呼び手が既定へ戻す `take_down` は seriko・ticker
 /// を正しく降ろす。起動の失敗の記録は `boot_runtime` が 1 度だけ残す（ここでは記録し直さない）。
@@ -85,13 +85,9 @@ pub fn rebuild_runtime_in_place(
         );
         RuntimeRebuild::BootFailed
     };
-    let Some(ctx) = world.get_resource::<BootContext>() else {
+    if !world.contains_resource::<BootContext>() {
         return no_context("boot_context");
-    };
-    let (app_profile_dir, mark) = (
-        ctx.app_profile_dir.clone(),
-        (!ctx.argv_session).then_some(target_name),
-    );
+    }
     if !world.contains_non_send::<GhostBootInputsSource>() {
         return no_context("inputs_source");
     }
@@ -139,8 +135,16 @@ pub fn rebuild_runtime_in_place(
             "実行系を降ろした"
         );
     }
-    // `switch_to` の降ろした直後の記憶と同じ意味・同じ引数で書く。
-    if let Err(failure) = write_switch_drop(&app_profile_dir, mark) {
+    // `switch_to` の降ろした直後の名簿の書き換えと同じ意味で書く。
+    let folder = crate::boot_resolve::running_folder(&ghost);
+    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
+    if let Err(failure) = crate::seat_roster::try_update(world, |roster, dir| {
+        if writes_app {
+            roster.replace(dir, seat, &folder)
+        } else {
+            Ok(())
+        }
+    }) {
         return RuntimeRebuild::WriteFailed(failure);
     }
     let inputs = (world.non_send::<GhostBootInputsSource>().0)(

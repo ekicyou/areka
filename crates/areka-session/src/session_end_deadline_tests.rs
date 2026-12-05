@@ -41,7 +41,7 @@ use log_capture_kit::capture;
 
 use super::test_support::{event_field, on_close_ref0};
 use super::{SESSION_END_SHIORI_LIMIT, end_session_within};
-use crate::boot_resolve::{read_session_mark, write_session_mark};
+use crate::boot_resolve::{read_session_mark, seed_session_mark};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use areka_runtime::spine::hold_support::HoldAt;
@@ -80,7 +80,7 @@ fn boot_a(
     let mut rig = SwitchRig::new(vec![("A", FakeShiori::Scripted(Box::new(script)))]);
     rig.plant_boot_record("A");
     rig.boot("A");
-    let _ = write_session_mark(&rig.app_dir(), "A");
+    let _ = seed_session_mark(&rig.app_dir(), "A");
     let ready = match hold {
         Some(HoldAt::Get(_)) => {
             let handle = rig.handle("A");
@@ -264,6 +264,7 @@ fn on_close_times_out_by_itself() -> ScriptedShioriBackendBuilder {
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some("\\0A\\e".to_owned())))
         .notify("basewareversion", Ok(()))
+        .notify("OnCloseAll", Ok(()))
         .notify("OnClose", Err(RequestError::Timeout))
         .unload(Ok(ExitKind::Clean))
 }

@@ -31,7 +31,7 @@ fn all_phases() -> Vec<Phase> {
         Phase::Steady {
             talk: Some(active_talk()),
         },
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::CloseTalkWait {
             talk_id: TalkId(7),
             deadline: None,
@@ -67,7 +67,7 @@ fn expected_queryable(phase: &Phase) -> bool {
         | Phase::BootType
         | Phase::BootMain
         | Phase::BootVersion { .. }
-        | Phase::ClosePending
+        | Phase::ClosePending { .. }
         | Phase::CloseTalkWait { .. }
         | Phase::ChangePending
         | Phase::ChangeTalkWait { .. }

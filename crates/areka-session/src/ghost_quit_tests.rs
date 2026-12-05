@@ -7,7 +7,7 @@
 //! 6 本の構成:
 //!
 //! 1. 通知 1 件 → 窓 0・`info!(event="ghost_quit")` 1 行。
-//! 2. 2 件目は `debug!` で打ち切る（窓を 2 度閉じない）。
+//! 2. 2 件目も判定へ渡るが窓を 2 度閉じず、最初の出所が残る。
 //! 3. 通知なし・席なしのフレームは無操作（定常フレームで窓が消えない）。
 //! 4. 窓が既に無ければ `debug!` で打ち切る（失敗にしない）。
 //! 5. 原因が Fault でも同じ 1 本道で終わり、記録と最初の出所に種類と理由が載る。
@@ -102,12 +102,12 @@ fn one_notification_closes_every_ghost_window_and_logs_once() {
     );
 }
 
-/// 2 件目以降の通知は `debug!` で打ち切られ、窓を 2 度閉じにいかない。
+/// 2 件目の通知も判定へ渡るが、窓を 2 度閉じにいかず、最初の終了の出所が残る。
 ///
 /// # 非空虚性
-/// 全件 drain せずに 1 件ずつ処理していれば、2 件目の記録（`ghost_quit_extra`）が出ない。
+/// 全件 drain せずに 1 件ずつ処理していれば、2 件目の「閉じる窓が無い」記録が出ない。
 #[test]
-fn a_second_notification_is_cut_off_with_a_debug_line() {
+fn a_second_notification_does_not_close_twice_and_keeps_the_first_origin() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = world_with_ghost_windows(2, Some(rx));
     for cause in [KanadeStopCause::Quit, KanadeStopCause::Forced] {
@@ -121,16 +121,16 @@ fn a_second_notification_is_cut_off_with_a_debug_line() {
     assert!(consumed);
     assert_eq!(ghost_count(&mut world), 0);
     assert_eq!(
-        logs.iter()
-            .filter(|l| l.contains("ghost_quit_extra"))
-            .count(),
+        event_lines(&logs, "ghost_quit_no_windows").len(),
         1,
-        "2 件目は打ち切りとして 1 行だけ記録される: {logs:?}"
+        "2 件目は閉じる窓が無いとして 1 行だけ記録される: {logs:?}"
     );
-    assert_eq!(
-        event_lines(&logs, "ghost_quit").len(),
-        1,
-        "窓を閉じる記録は 1 行だけ（2 度閉じない）: {logs:?}"
+    assert!(
+        matches!(
+            world.get_resource::<FirstExit>().map(|f| &f.0),
+            Some(ExitOrigin::KanadeStopped(KanadeStopCause::Quit))
+        ),
+        "最初の出所は 1 件目の原因のまま"
     );
 
     let (consumed_again, logs_again) = capture_lines(LineFormat::LevelTargetFields, || {

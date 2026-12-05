@@ -125,7 +125,7 @@ fn request(world: &mut World) {
         SwitchVerdict::NotFound
         | SwitchVerdict::NoContext
         | SwitchVerdict::Updating
-        | SwitchVerdict::MultipleSeats => {
+        | SwitchVerdict::RunningInOtherSeat { .. } => {
             tracing::warn!(
                 event = "install_overwrite_unavailable",
                 verdict = ?verdict,
