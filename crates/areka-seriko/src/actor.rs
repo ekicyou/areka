@@ -97,6 +97,8 @@ pub enum SerikoMsg {
         actor: ActorKey,
         balloon_table: Box<AnimationTable>,
     },
+    /// 外して作り直したスコープの今の面の出し直しの依頼（[`SerikoSink::send_reshow`]）。
+    Reshow { actor: ActorKey },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
 }
@@ -684,6 +686,10 @@ fn dispatch_message<O: SurfaceOutput>(
             balloon_table,
         } => {
             scope_arm::on_scope_added(states, loop_runtime, actor, *balloon_table);
+            return ControlFlow::Continue(());
+        }
+        SerikoMsg::Reshow { actor } => {
+            scope_arm::on_reshow(states, out, actor);
             return ControlFlow::Continue(());
         }
         SerikoMsg::OriginSet(notice) => {

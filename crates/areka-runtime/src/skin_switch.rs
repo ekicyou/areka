@@ -112,6 +112,8 @@ pub enum SkinSwitchStage {
         epoch: u64,
         /// scope ごとの置き換えの返信の受け手。
         replies: Vec<(u32, ReplyReceiver<PresentOutcome>)>,
+        /// 荷物に載せたスコープ（後始末はこれに無い今の窓を外す）。
+        kept: BTreeSet<u32>,
         /// 後始末に使う、荷物と seriko の定義に入らなかった残り。
         finish: SwapFinish,
         /// 1 度目の切れ目の返事の印の台詞の終わり方（記録用）。

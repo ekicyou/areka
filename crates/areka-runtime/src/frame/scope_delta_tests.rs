@@ -1,0 +1,318 @@
+//! シェルとバルーンの切り替えの後始末で、窓の集まりを新しい答えに合わせる檻。
+
+use std::time::Instant;
+
+use areka_placement::reseed::BalloonPlacementInputs;
+use areka_placement::resolver::PointPx;
+use areka_placement::scope_set::declared_scopes;
+use areka_placement::seat::put_in_seat_map;
+use areka_placement::source::{DescriptSource, GhostTitles};
+use areka_sylphya::{Axis, PersistKey};
+use wintf::ecs::WindowPos;
+
+use super::*;
+use crate::frame::switch::run_switch_phase;
+use crate::shell_balloon_resolve::SkinCandidate;
+use crate::shell_box_assets::ShellBoxAssets;
+use crate::shell_cursor_assets::ShellCursorAssets;
+use crate::skin_switch::{SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish};
+
+fn kv(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|&(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
+fn candidate(dir: PathBuf) -> SkinCandidate {
+    SkinCandidate {
+        folder: "next".to_owned(),
+        dir,
+        name: None,
+        hidden: false,
+    }
+}
+
+impl Rig {
+    fn shell_source(&self) -> ShellWorldSource {
+        self.wiring
+            .scope_adds
+            .sources
+            .as_ref()
+            .expect("材料が据わっている")
+            .shell
+            .clone()
+    }
+
+    /// 頼んだ段の印を置き、返信を待たずに後始末まで差し替えの相を回す。
+    fn finish_switch(&mut self, kind: SkinKind, kept: &[u32], finish: SwapFinish) -> Vec<String> {
+        let target = candidate(match kind {
+            SkinKind::Shell => emo2_root().join("shell").join("next"),
+            SkinKind::Balloon => PathBuf::from("balloon/next"),
+        });
+        put_in_seat_map(
+            &mut self.world,
+            SEAT,
+            SkinSwitchInFlight {
+                kind,
+                target,
+                stage: SkinSwitchStage::Committed {
+                    epoch: 1,
+                    replies: Vec::new(),
+                    kept: kept.iter().copied().collect(),
+                    finish,
+                    marked: None,
+                    committed_at: Instant::now(),
+                },
+            },
+        );
+        capture_logs(|| run_switch_phase(&mut self.wiring, SEAT, &mut self.world))
+    }
+
+    /// 新しいシェルへの切り替えを後始末まで回す（集まりは起動と同じ関数で descript から導く）。
+    fn switch_shell(
+        &mut self,
+        ghost_kv: &[(&str, &str)],
+        shell_kv: &[(&str, &str)],
+        kept: &[u32],
+    ) -> Vec<String> {
+        let source = DescriptSource {
+            ghost_kv: kv(ghost_kv),
+            shell_kv: kv(shell_kv),
+            shell_dir: PathBuf::from("shell/next"),
+            titles: GhostTitles::from_scope_titles((0..5).map(|s| (s, format!("s{s}")))),
+        };
+        let finish = SwapFinish::Shell {
+            declared: declared_scopes(&source.ghost_kv, &source.shell_kv),
+            shell_source: Some(self.shell_source()),
+            source,
+            balloon: BalloonPlacementInputs {
+                author_dpi: 96,
+                windowpositions: BTreeMap::new(),
+            },
+            restored: Vec::new(),
+            boxes: ShellBoxAssets::default(),
+            cursors: ShellCursorAssets::default(),
+        };
+        self.finish_switch(SkinKind::Shell, kept, finish)
+    }
+
+    fn switch_balloon(&mut self, kept: &[u32]) -> Vec<String> {
+        let finish = SwapFinish::Balloon {
+            scopes: Vec::new(),
+            author_dpi: 192,
+        };
+        self.finish_switch(SkinKind::Balloon, kept, finish)
+    }
+
+    /// 名指しで窓を足し終えた席にする。
+    fn add_named(&mut self, scope: u32) {
+        self.name(scope);
+        self.phase();
+        let index = self.requests.borrow().len() - 1;
+        self.deliver(index, Ok(built(scope)));
+        self.phase();
+    }
+
+    fn request(&self, index: usize) -> std::cell::Ref<'_, ScopeBuildRequest> {
+        std::cell::Ref::map(self.requests.borrow(), |r| &r[index].0)
+    }
+
+    fn char_x(&self, scope: usize) -> i32 {
+        let gw = seat_windows(&self.world, SEAT).expect("席の窓の表");
+        let window = gw.char_window(scope).expect("窓");
+        self.world
+            .get::<WindowPos>(window)
+            .and_then(|p| p.position)
+            .expect("位置")
+            .x
+    }
+}
+
+fn removed_scopes(logs: &[String]) -> Vec<&String> {
+    logs.iter()
+        .filter(|l| l.contains("scope_removed"))
+        .collect()
+}
+
+#[test]
+fn a_shell_switch_removes_windows_outside_the_new_set_and_adds_the_missing_ones() {
+    let mut rig = Rig::new();
+    rig.add_named(3);
+    assert_eq!(rig.window_scopes(), vec![0, 1, 3], "前提");
+    let new_shell = rig.shell_source();
+
+    let logs = rig.switch_shell(
+        &[],
+        &[
+            ("kero.balloon.offsetx", "0"),
+            ("char2.balloon.offsetx", "0"),
+            ("seriko.dpi", "192"),
+        ],
+        &[0, 1],
+    );
+
+    assert_eq!(
+        rig.window_scopes(),
+        vec![0, 1],
+        "新しい集まりに無い 3 が外れる"
+    );
+    assert_eq!(rig.has_targets(3), (false, false));
+    let removed = removed_scopes(&logs);
+    assert_eq!(removed.len(), 1, "{logs:#?}");
+    assert!(
+        removed[0].contains("scope=3") && removed[0].contains("reason=\"shell_switch\""),
+        "{removed:#?}"
+    );
+    assert_eq!(rig.requested(), vec![3, 2], "新しい集まりの 2 を足す");
+    {
+        let request = rig.request(1);
+        assert!(
+            Arc::ptr_eq(&request.shell.target, &new_shell.target),
+            "足す窓は入れ替えた材料で組む"
+        );
+        assert_eq!(request.author_dpi.shell, 192, "新しいシェルの作者の DPI");
+    }
+    rig.deliver(1, Ok(built(2)));
+    rig.phase();
+    assert_eq!(rig.window_scopes(), vec![0, 1, 2]);
+    assert_eq!(rig.has_targets(2), (true, true));
+}
+
+#[test]
+fn the_pending_at_commit_is_cancelled_and_its_late_result_makes_no_window() {
+    let mut rig = Rig::new();
+    rig.name(3);
+    rig.phase();
+    rig.route(show(shell_target(3), 0));
+    rig.say(3, "古い台本");
+
+    let logs = capture_logs(|| cancel_pending(&mut rig.wiring, SEAT, &mut rig.world));
+
+    assert!(rig.wiring.scope_adds.pending.is_empty());
+    assert!(rig.wiring.attached(), "作成待ちが無くなった");
+    assert!(
+        logs.iter().any(|l| l.contains("level=DEBUG")
+            && l.contains("scope=3")
+            && l.contains("dropped_held=1")),
+        "{logs:#?}"
+    );
+    assert!(
+        rig.wiring
+            .runtime
+            .borrow()
+            .state()
+            .actor_state(&ActorKey::from("3"))
+            .is_none(),
+        "文字の層が溜めた文字を忘れる"
+    );
+    assert!(
+        rig.requests.borrow()[0].1.send(Ok(built(3))).is_err(),
+        "受信端を捨てた"
+    );
+    rig.phase();
+    assert_eq!(rig.window_scopes(), vec![0, 1]);
+}
+
+#[test]
+fn a_naming_after_commit_stays_on_the_line_until_the_finish_and_is_made_with_the_new_materials() {
+    let mut rig = Rig::new();
+    put_in_seat_map(
+        &mut rig.world,
+        SEAT,
+        SkinSwitchInFlight {
+            kind: SkinKind::Balloon,
+            target: candidate(PathBuf::from("balloon/next")),
+            stage: SkinSwitchStage::Committed {
+                epoch: 1,
+                replies: vec![(0, reply_channel::<PresentOutcome>().1)],
+                kept: [0, 1].into(),
+                finish: SwapFinish::Balloon {
+                    scopes: Vec::new(),
+                    author_dpi: 192,
+                },
+                marked: None,
+                committed_at: Instant::now(),
+            },
+        },
+    );
+    rig.name(3);
+    rig.phase();
+    assert!(
+        rig.requested().is_empty(),
+        "確定から後始末までは取り出さない"
+    );
+
+    rig.switch_balloon(&[0, 1]);
+
+    assert_eq!(rig.requested(), vec![3], "後始末の最後に取り出して足す");
+    let request = rig.request(0);
+    assert_eq!(request.balloon_root, PathBuf::from("balloon/next"));
+    assert_eq!(request.author_dpi.balloon, 192);
+}
+
+#[test]
+fn a_window_named_after_the_request_is_removed_and_a_naming_after_commit_remakes_it_with_its_surface()
+ {
+    let mut rig = Rig::new();
+    let seriko = seat_seriko(&mut rig.world);
+    rig.add_named(3);
+    let mut sink = seriko.sink.clone();
+    sink.emit(cue(3, CueCommand::ShowSurface { id: 10 }));
+    rig.name(3);
+
+    let logs = rig.switch_balloon(&[0, 1]);
+
+    assert_eq!(removed_scopes(&logs).len(), 1, "{logs:#?}");
+    assert_eq!(rig.window_scopes(), vec![0, 1]);
+    assert_eq!(
+        rig.requested(),
+        vec![3, 3],
+        "外したスコープを名指しで作り直す"
+    );
+    let shown = seriko.finish();
+    let threes = shown
+        .iter()
+        .filter(|c| {
+            matches!(c, DisplayCommand::Show { scope, surface_id: 10, .. } if scope.as_str() == "3")
+        })
+        .count();
+    assert_eq!(threes, 2, "seriko が今の面を出し直す: {shown:#?}");
+}
+
+#[test]
+fn scope_one_standing_on_shell_kero_keys_goes_with_a_keyless_shell_and_returns_at_its_memory() {
+    let mut rig = Rig::new();
+    let logs = rig.switch_shell(&[], &[], &[0]);
+    assert_eq!(rig.window_scopes(), vec![0], "鍵の無いシェルで相方が外れる");
+    assert_eq!(removed_scopes(&logs).len(), 1, "{logs:#?}");
+    assert!(rig.requested().is_empty());
+
+    rig.switch_shell(&[], &[("kero.balloon.offsetx", "0")], &[0]);
+    assert_eq!(rig.requested(), vec![1], "鍵のあるシェルで相方が戻る");
+    let at = PointPx { x: 700, y: 300 };
+    let remembered = [(Axis::X, at.x + 150), (Axis::Y, at.y)]
+        .map(|(axis, v)| (PersistKey::WindowPos { scope: 1, axis }, v.to_string()));
+    rig.deliver(
+        0,
+        Ok(ScopeBuilt {
+            restored: remembered.into(),
+            ..built(1)
+        }),
+    );
+    rig.phase();
+    assert_eq!(rig.window_scopes(), vec![0, 1]);
+    assert_eq!(rig.has_targets(1), (true, true));
+    assert_eq!(rig.char_x(1), at.x, "戻った窓は記憶の位置に立つ");
+}
+
+#[test]
+fn scope_one_of_a_ghost_with_kero_name_stays_across_shells() {
+    let mut rig = Rig::new();
+    for shell in [&[][..], &[("kero.balloon.offsetx", "0")][..]] {
+        let logs = rig.switch_shell(&[("kero.name", "相方")], shell, &[0, 1]);
+        assert!(removed_scopes(&logs).is_empty(), "{logs:#?}");
+        assert_eq!(rig.window_scopes(), vec![0, 1]);
+        assert!(rig.requested().is_empty());
+    }
+}

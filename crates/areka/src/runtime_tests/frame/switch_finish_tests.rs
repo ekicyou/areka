@@ -212,6 +212,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
         stage: SkinSwitchStage::Committed {
             epoch: 7,
             replies: receivers,
+            kept: [0, 1].into(),
             finish,
             marked: None,
             committed_at: Instant::now(),

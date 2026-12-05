@@ -324,3 +324,39 @@ fn forgetting_a_scope_logs_each_playing_part_clock() {
         assert!(lines[0].contains(field), "{field} in {}", lines[0]);
     }
 }
+
+#[test]
+fn reshow_shows_the_current_surface_again_and_nothing_for_an_undecided_or_hidden_scope() {
+    let mut rig = rig();
+    rig.hear(emote_cue(ms(0), "2", "214"));
+    rig.hear(emote_cue(ms(0), "3", "-1"));
+    let reshow = |scope: &str| SerikoMsg::Reshow {
+        actor: ActorKey::from(scope),
+    };
+    assert_eq!(shown(&rig.send(reshow("2"))), [("2", 214)]);
+    assert!(rig.send(reshow("3")).is_empty(), "隠したスコープ");
+    assert!(
+        rig.send(reshow("4")).is_empty(),
+        "面の決まっていないスコープ"
+    );
+}
+
+#[test]
+fn send_reshow_reaches_the_actor() {
+    use dola::cue::CueSink;
+    let out = MockSurfaceOutput::new();
+    let records = out.records();
+    let (mut sink, handle) = spawn_seriko(
+        SurfaceResolver::new(BTreeMap::new()),
+        crate::DefaultBinds::uniform(BindSet::default()),
+        BindResolver::empty(),
+        SerikoLoopConfig::disabled(),
+        out,
+    );
+    CueSink::emit(&mut sink, emote_cue(ms(0), "2", "10"));
+    assert!(sink.send_reshow(ActorKey::from("2")));
+    sink.close().expect("Close を送れること");
+    handle.join().expect("Close で正常終了する");
+    let recorded = records.lock().unwrap().clone();
+    assert_eq!(shown(&recorded), [("2", 10), ("2", 10)]);
+}

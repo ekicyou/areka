@@ -766,3 +766,6 @@ mod hold;
 
 #[path = "scope_add_move_hold_tests.rs"]
 mod move_hold;
+
+#[path = "scope_delta_tests.rs"]
+mod delta;

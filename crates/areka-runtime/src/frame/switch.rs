@@ -4,10 +4,12 @@
 //!
 //! - 待ちの段: 台詞の切れ目の返事と背景の資産づくりの結果を `try_recv` だけで覗く（UI スレッドを
 //!   塞がない）。中止・取りやめ・無視・失敗なら記録を 1 件残して印を消す（差し替え・イベント・
-//!   記憶は 0）。資産がそろった後に切れ目を受けたら seriko へ差し替えを頼み、頼んだ段へ進む。
+//!   記憶は 0）。資産がそろった後に切れ目を受けたら seriko へ差し替えを頼み、スコープの作成待ちを
+//!   取り消して頼んだ段へ進む。
 //! - 頼んだ段（完了の段）: 置き換えの返信を `try_recv` だけで覗き、どれかが失敗・脱落なら
-//!   `error!` を 1 件残して印を消す（記憶・通知 0）。全部そろえば後始末（順は `finish_shell`／
-//!   `finish_balloon` のとおり）をして `info!(skin_switch_done)` を残し、印を消す。
+//!   `error!` を 1 件残して印を消す（記憶・通知 0）。全部そろえば後始末（荷物に無い今の窓を外し、
+//!   `finish_shell`／`finish_balloon` の順で入れ直し、材料を入れ替えて窓の集まりを新しい答えに
+//!   合わせる）をして `info!(skin_switch_done)` を残し、印を消す。
 //!
 //! 切替の経路は終了の指示を出さない。
 
@@ -28,6 +30,7 @@ use dola::TimePoint;
 use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
+use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
 use crate::session_hooks::SessionHooks;
@@ -77,7 +80,11 @@ mod test_open {
         let key = (flight.kind, flight.target.dir.clone());
         let keep = match flight.stage {
             SkinSwitchStage::Waiting { .. } => {
-                step_waiting(&mut flight, wiring, world, hooks, seat).then_some(flight)
+                let keep = step_waiting(&mut flight, wiring, world, hooks, seat);
+                if matches!(flight.stage, SkinSwitchStage::Committed { .. }) {
+                    scope_add::cancel_pending(wiring, seat, world);
+                }
+                keep.then_some(flight)
             }
             SkinSwitchStage::Committed { .. } => step_committed(flight, wiring, world, hooks, seat),
         };
@@ -420,6 +427,7 @@ fn commit(
         .collect();
     let facts = skin_facts_copy::swapped(wiring.presenter(), &scopes, &built);
     let (targets, replace, finish) = split(built, epoch, at);
+    let kept = targets.iter().map(|&(scope, ..)| scope).collect();
     // seriko は差し替えの依頼で静的な着せ替えを新しいシェルの既定へ置き直す。結線の写しも依頼が届いた
     // 時点で置き直す（ghost の読み直しで控える着せ替えの基準）。
     let new_static = match &replace {
@@ -474,6 +482,7 @@ fn commit(
     flight.stage = SkinSwitchStage::Committed {
         epoch,
         replies: receivers,
+        kept,
         finish,
         marked,
         committed_at: Instant::now(),
@@ -497,6 +506,7 @@ fn step_committed(
     let SkinSwitchStage::Committed {
         epoch,
         mut replies,
+        kept,
         finish,
         marked,
         committed_at,
@@ -517,6 +527,7 @@ fn step_committed(
                 stage: SkinSwitchStage::Committed {
                     epoch,
                     replies,
+                    kept,
                     finish,
                     marked,
                     committed_at,
@@ -544,6 +555,12 @@ fn step_committed(
     // UI スレッドを止めた時間 `swap_ms`＝このフレームの drain（置き換えの適用はこの中で返信を
     // そろえた）＋後始末。drain は他の指令も捌くので上限の見積もり（実機サインオフで記録）。
     let started = Instant::now();
+    let reason = match kind {
+        SkinKind::Shell => "shell_switch",
+        SkinKind::Balloon => "balloon_switch",
+    };
+    // 見た目の値の入れ直しより前に外す（残る窓だけを入れ直す）。
+    let removed = scope_add::remove_unkept(wiring, seat, world, &kept, reason);
     match finish {
         SwapFinish::Shell {
             source,
@@ -551,12 +568,24 @@ fn step_committed(
             restored,
             boxes,
             cursors,
-            ..
-        } => finish_shell(
-            wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
-        ),
+            declared,
+            shell_source,
+        } => {
+            finish_shell(
+                wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
+            );
+            let author_dpi = source.shell_author_dpi();
+            wiring
+                .scope_adds
+                .swap_shell_sources(shell_source, author_dpi);
+            scope_add::settle_after_switch(wiring, seat, world, Some(&declared), &removed);
+        }
         SwapFinish::Balloon { scopes, author_dpi } => {
-            finish_balloon(wiring, world, hooks, seat, &target, scopes, author_dpi)
+            finish_balloon(wiring, world, hooks, seat, &target, scopes, author_dpi);
+            wiring
+                .scope_adds
+                .swap_balloon_sources(&target.dir, author_dpi);
+            scope_add::settle_after_switch(wiring, seat, world, None, &removed);
         }
     }
     info!(

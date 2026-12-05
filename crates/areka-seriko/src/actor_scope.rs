@@ -1,14 +1,14 @@
-//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）・スコープを足す・忘れる。
+//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）・スコープを足す・出し直す・忘れる。
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_sakura::{ActorKey, SURFACE_FOLLOWS_MARK, TalkCue};
 
-use super::show_shell;
+use super::{SerikoMsg, SerikoSink, emit_display, show_shell};
 use crate::looper::LoopRuntime;
-use crate::output::SurfaceOutput;
+use crate::output::{DisplayCommand, SurfaceOutput};
 use crate::resolve::SurfaceTarget;
-use crate::state::ScopeStates;
+use crate::state::{ScopeStates, Slot};
 use crate::table::AnimationTable;
 
 /// 名指しで出す既定の面の候補（前から試す）。どちらも空なら名指しで面を出さない。
@@ -88,4 +88,27 @@ pub(super) fn forget_unkept(
             "seriko: 差し替えで残さないスコープの状態を忘れた"
         );
     }
+}
+
+impl SerikoSink {
+    /// 外して作り直したスコープの今の面の出し直しを inbox へ送る。受信端が消えていれば `false` を返す
+    /// （呼び手が記録を残す）。
+    pub fn send_reshow(&self, actor: ActorKey) -> bool {
+        self.tx.send(SerikoMsg::Reshow { actor }).is_ok()
+    }
+}
+
+/// スコープのシェルの今の面をもう 1 度出す（面が決まっていない・隠したスコープは何も出さない）。
+pub(super) fn on_reshow<O: SurfaceOutput>(states: &ScopeStates, out: &mut O, scope: ActorKey) {
+    let Some(surface_id) = states.surface_of(&scope, Slot::Shell) else {
+        tracing::debug!(scope = %scope, "seriko: 出し直す面が無い");
+        return;
+    };
+    let command = DisplayCommand::Show {
+        binds: states.current_binds(&scope).clone(),
+        pattern: states.current_pattern(&scope, Slot::Shell).clone(),
+        scope,
+        surface_id,
+    };
+    emit_display(out, command);
 }

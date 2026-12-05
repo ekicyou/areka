@@ -224,7 +224,7 @@
   - _Dispatch: standard — 既存の起動の受け口の並びと受け手の付け方を関数に出して 2 か所から呼ぶ_
   - _Requirements: 4.3, 4.6, 5.1, 6.1, 6.9_
 
-- [ ] 6.6 シェルとバルーンの切り替えの後始末で、窓の集まりを新しい答えに合わせる
+- [x] 6.6 シェルとバルーンの切り替えの後始末で、窓の集まりを新しい答えに合わせる
   - 確定の時点の作成待ちは取り消す（受信端と預かりを捨て、件数を debug に残し、文字の層に忘れさせる）。確定から後始末までの名指しは線に預けたまま取り出さない
   - 後始末は、今の窓のうち荷物に無かったスコープを見た目の値の入れ直しより前に外し、組み立ての材料を入れ替え、シェルなら標準の位置の材料を置き換えた後に、新しい集まりにあって窓の無いスコープを足し、最後に確定の後の名指しを取り出して足す。外して作り直したスコープは seriko に今の面の出し直しを頼む
   - seriko への差し替えの依頼に残すスコープの集まりを渡す
@@ -291,3 +291,4 @@
 - 6.3: 切り替えの依頼は席の窓のスコープの列を運ぶ（`accept_skin_with` が `seat_windows` から取る・窓が無い席は warn `skin_switch_no_context reason=seat_windows` で断る）。シェルの結果は `SwapFinish::Shell { declared, shell_source }`（`shell_source` は `Option<ShellWorldSource>`・本番は常に Some）で、`finish_shell` は今 `..` で読み捨てる（6.6 が使う）。テストの席に窓を据える口は `areka_session` の `ghost_seats_pair_test_support::spawn_seat_windows_for_test`。読み直し（`reload.rs`）は Accepted 以外を `end_skins("kanade_gone")` で閉じるので、窓の無い席では印が実情と合わない（warn が先に本当の理由を残す・6.6 で触るなら `no_context` を分ける）。
 - 6.4: 起動の集まりは `StartupDescriptValues.scopes`（`PreparedPlacement.scopes` から）→ `wire_runtime(.., scopes)`。起動でスコープ 2 以降のバルーンが作れないと error を残してそのスコープを外し、`run_attach_phase` が装着の計画の前に `RuntimeWiring::remove_scope(.., "boot_assets_missing")` で窓を片付ける（このとき `scope_windows_changed` の hook が起動の装着の前に走る・6.5 で中身を入れるときにこの順で困らないか確かめる）。scope 0 だけのゴーストは装着の info の `unused` が 1→0 になり debug 1 行が消える（窓・位置・入力・メニューは同じ・完了の検証で要件 1.6 の「記録」の読み方として触れる）。`reseed_tests` は新しいシェルが立てるスコープ 2 に `reseed_scope_not_running` が 1 件出る前提（6.6 で変わりうる）。
 - 6.5: 窓の受け手を付ける口は `ghost_session::attach_window_receivers`（起動の閉包と `hooks::scope_windows_changed` の両方が呼ぶ・何度呼んでも害が無い）。hook は席の窓が残るスコープだけを残す形で入力の覚えを消す（`areka_input::seat_route::forget_gone_windows`・`BalloonHover`/`ShellBoxHover` の `retain_scopes` も）。スコープ n≥2 の窓へのドロップの Reference は一本の通しのテストが無く、3 つの檻のつなぎで担保している（実機の確かめは 7.4 で）。本体の spine の足場は 4 本の受け口だけを渡し、名指しの受け口と ScopeGate を持たない（本番の並びは `zorder_wiring_tests` と `first_sink_sends_scope_naming` が固定）。
+- 6.6: 切り替えの確定で `scope_add::cancel_pending`（受信端・預かった表示と位置の指令を捨て `forget_actor`）、確定の段のあいだ `sync_named_scopes` は線から取り出さない。後始末は `remove_unkept` → `finish_*` → `swap_*_sources` → `settle_after_switch`（Declared の足しと確定の後の名指し）→ seriko の `Reshow`。`ensure_scope` はいつも作れなかった印を外す（呼び手は名指しと後始末の 2 か所・毎フレームの試し直しは無い）。確定から後始末までの 1〜2 フレームに、窓の無い新しいスコープ宛ての面の指令が来ると表示の層の失敗の記録で終わりうる（設計は扱っていない・完了の検証で触れる候補）。seriko の `actor.rs` は 989 行。

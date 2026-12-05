@@ -1,16 +1,16 @@
-//! 席ごとの作成待ちの表と預かりの列、名指しでスコープを足す相。
+//! 席ごとの作成待ちの表と預かりの列、名指しでスコープを足す相、切り替えの後に窓の集まりを合わせる差分。
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use areka_emo_compose::{BoxName, ComposeMode};
 use areka_emo_present::balloon_marker::MarkerPair;
 use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_placement::scope_add::{AddedScope, add_scope_windows, remove_scope_windows};
-use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
-use areka_placement::spawn::ScopeOrigin;
+use areka_placement::spawn::{GhostWindows, ScopeOrigin};
 use areka_placement::{AuthorDpi, DefaultSurfaces, primary_monitor};
 use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
@@ -27,6 +27,7 @@ use crate::scope_build::{
 use crate::scope_cue::ScopeNamed;
 use crate::session_hooks::SessionHooks;
 use crate::skin_facts_copy;
+use crate::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use crate::target_map::{target_scope, window_scope};
 
 /// 組み立ての材料（起動で据え、シェルとバルーンの切り替えの後始末が入れ替える）。
@@ -103,6 +104,30 @@ impl ScopeAdds {
             }
         }
         Some(cmd)
+    }
+
+    /// シェルの切り替えの材料へ入れ替える（新しいシェルの面の表の元が無ければ材料を外す）。
+    pub(super) fn swap_shell_sources(&mut self, shell: Option<ShellWorldSource>, author_dpi: u16) {
+        self.sources = self
+            .sources
+            .take()
+            .zip(shell)
+            .map(|(sources, shell)| ScopeSources {
+                shell,
+                author_dpi: AuthorDpi {
+                    shell: author_dpi,
+                    ..sources.author_dpi
+                },
+                ..sources
+            });
+    }
+
+    /// バルーンの切り替えの材料へ入れ替える。
+    pub(super) fn swap_balloon_sources(&mut self, root: &Path, author_dpi: u16) {
+        if let Some(sources) = &mut self.sources {
+            sources.balloon_root = root.to_path_buf();
+            sources.author_dpi.balloon = author_dpi;
+        }
     }
 }
 
@@ -210,8 +235,17 @@ fn apply_noting(
     presenter.apply(world, cmd);
 }
 
-/// 名指しの線を取り出し、1 件ごとにスコープを足す口を呼ぶ。起動の装着が済むまでは線が預かる。
+/// 名指しの線を取り出し、1 件ごとにスコープを足す口を呼ぶ。起動の装着が済むまでと、シェルとバルーンの
+/// 切り替えの確定から後始末までは線が預かる（後始末が新しい材料で取り出す）。
 pub(super) fn sync_named_scopes(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+    let committed = in_seat_map::<SkinSwitchInFlight>(world, seat)
+        .is_some_and(|f| matches!(f.stage, SkinSwitchStage::Committed { .. }));
+    if !committed {
+        drain_named(wiring, seat, world);
+    }
+}
+
+fn drain_named(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     if !wiring.attached {
         return;
     }
@@ -221,8 +255,8 @@ pub(super) fn sync_named_scopes(wiring: &mut RuntimeWiring, seat: GhostSeatId, w
     }
 }
 
-/// スコープを足す口。窓がある・作成待ち・作れなかった印つきなら何もしない。そうでなければ組み立てを頼み、
-/// 作成待ちに入れ、文字の層へ伝える。名指しで呼ばれたときは作れなかった印を外してから試みる。
+/// スコープを足す口。窓がある・作成待ちなら何もしない。そうでなければ組み立てを頼み、作成待ちに入れ、
+/// 文字の層へ伝える。作れなかった印は外してから試みる（呼ぶのは名指しと、材料を入れ替えた切り替えの後始末）。
 pub(super) fn ensure_scope(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -231,11 +265,8 @@ pub(super) fn ensure_scope(
     origin: ScopeOrigin,
 ) {
     let adds = &mut wiring.scope_adds;
-    if origin == ScopeOrigin::Named {
-        adds.failed.remove(&scope);
-    }
+    adds.failed.remove(&scope);
     if adds.pending.contains_key(&scope)
-        || adds.failed.contains(&scope)
         || seat_windows(world, seat).is_some_and(|gw| gw.char_window(scope as usize).is_some())
     {
         return;
@@ -431,6 +462,81 @@ fn fail_scope(
         (SessionHooks::of(world).scope_windows_changed)(world, seat);
     }
     wiring.scope_adds.failed.insert(scope);
+}
+
+/// シェルとバルーンの切り替えの確定で、作成待ちを取り消す（受信端・預かり・位置の預かりを捨て、文字の層に
+/// 忘れさせる）。預かりは終わった台本の古い材料の指令で、名指しの窓は次の名指しで作る。
+pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+    for (scope, pending) in std::mem::take(&mut wiring.scope_adds.pending) {
+        let dropped_moves = forget_scope_cues(&mut wiring.move_held.borrow_mut(), scope);
+        wiring
+            .runtime
+            .borrow_mut()
+            .forget_actor(world, &ActorKey::from(scope.to_string()));
+        debug!(
+            seat = %seat,
+            scope,
+            dropped_held = pending.held.len(),
+            dropped_moves,
+            "scope_add: 切り替えの確定で作成待ちを取り消した"
+        );
+    }
+}
+
+/// 切り替えの後始末の初め: 今の窓のうち荷物に無かったスコープを外し、外したスコープを返す（スコープ 0 は外さない）。
+pub(super) fn remove_unkept(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+    kept: &BTreeSet<u32>,
+    reason: &'static str,
+) -> BTreeSet<u32> {
+    let gone: BTreeSet<u32> = seat_windows(world, seat)
+        .into_iter()
+        .flat_map(GhostWindows::scopes)
+        .filter_map(window_scope)
+        .filter(|scope| *scope != 0 && !kept.contains(scope))
+        .collect();
+    for &scope in &gone {
+        wiring.remove_scope(seat, world, scope, reason);
+    }
+    gone
+}
+
+/// 切り替えの後始末の終わり（材料を入れ替えた後）: 新しい集まりにあって窓の無いスコープを足し、確定の後の
+/// 名指しを取り出して足し、外して作り直すスコープの今の面を seriko に出し直させる。
+pub(super) fn settle_after_switch(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+    declared: Option<&BTreeSet<usize>>,
+    removed: &BTreeSet<u32>,
+) {
+    let missing: Vec<u32> = match (declared, seat_windows(world, seat)) {
+        (Some(declared), Some(windows)) => declared
+            .iter()
+            .filter(|&&scope| windows.char_window(scope).is_none())
+            .filter_map(|&scope| window_scope(scope))
+            .collect(),
+        _ => Vec::new(),
+    };
+    for scope in missing {
+        ensure_scope(wiring, seat, world, scope, ScopeOrigin::Declared);
+    }
+    drain_named(wiring, seat, world);
+    let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
+    for &scope in removed {
+        if !wiring.scope_adds.pending.contains_key(&scope) {
+            continue;
+        }
+        if !sink.is_some_and(|s| s.send_reshow(ActorKey::from(scope.to_string()))) {
+            warn!(
+                seat = %seat,
+                scope,
+                "scope_add: 作り直すスコープの面の出し直しを seriko へ頼めなかった（受け口が無い）"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
