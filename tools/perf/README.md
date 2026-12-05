@@ -20,12 +20,15 @@
 （`perf-loop.ps1`・`check-quiet.ps1`・`invoke-cpu-sample.ps1`・`invoke-followup-checks.ps1`・
 `perf-rank.py`・`perf-compare.py`・`perf-ledger.py`・`judge-followup.py`・`goals/`）は
 第 13 節以降で扱います（spec `areka-P0-draw-load-parity`・対応する要件 4.7・5.2・7.1〜7.4・8.4）。
+**待機の CPU の内訳を採る道具** `idle-breakdown.py`（見本は `fixtures-breakdown/`）は第 18 節で扱います
+（spec `idle-cpu-load`・対応する要件 4.6）。
 
 どの道具からも読まれ、単独では動かさない兄弟の部品もここにあります。`perf_lines.py` はログの行と
 `cpu.csv` の読み方（`judge-perf.py`・`perf-rank.py`・`perf-compare.py`・`judge-followup.py` と
 `fixtures/generate.py` が共有）、`perf_selftest_common.py` は `perf-rank.py`・`perf-compare.py`・
 `judge-followup.py`・`perf-ledger.py` の自己較正の支えです。`judge_perf_catchup.py`・
-`judge_perf_selftest_inproc.py`・`perf_rank_dump.py`・`perf_ledger_goal.py`・`*_selftest.py` は、
+`judge_perf_selftest_inproc.py`・`perf_rank_dump.py`・`perf_ledger_goal.py`・`*_selftest.py`・
+`invoke-perf-run.procs.ps1`（`invoke-perf-run.ps1` の相手のプロセスと `procs.csv`・`[conditions]` の部分）は、
 名前の頭の道具から切り分けた部分です。
 
 ---
@@ -1196,7 +1199,15 @@ areka 側（15 秒ごと）と SSP 側（1 分ごと）で違い**、SSP 側で�
    別のゴーストで採った値を並べてはいけません。
 2. **拡大率**: areka 側の走行と**同じモニタ・同じ拡大率（200%）**で走らせます。areka は
    DPI 追従が基本設計なので、拡大率が違う走行は別の条件です。
-3. **採り方**: `invoke-perf-run.ps1` は areka を起動する作りなので SSP には使えません。
+3. **採り方（`-Companions`・推奨）**: areka の走りに `-Companions ssp` を付けると、SSP を
+   **areka と同じ呼び出し・同じ刻み**で採って `procs.csv` へ書きます（第 18 節）。SSP は手で
+   起動したまま動かし続け、同じゴースト（`-CompanionGhost emo2`）を出させておきます。
+   SSP が居ない・2 つ居る・別のゴーストだと走りの前に終了コード 6 で止まります。
+   ゴーストの `ghost\master\pasta.dll` が areka の検体と違うときも `sample_version_mismatch` で 6 です。
+   これなら下の手動の採り方は要りません。
+
+   **手動の採り方**: `-Companions` を使わないときは、`invoke-perf-run.ps1` は areka を起動する
+   作りなので SSP には使えません。
    SSP は手で起動し、**同じカウンタ**（`\Process(<SSP のプロセス名>)\% Processor Time`）を
    **同じ刻み**（15 秒ごと）で 25 分採ります。このカウンタは 1 コアを 100% とする値なので、
    論理プロセッサ数で割らないでください（第 11 節）。
@@ -1284,3 +1295,126 @@ python tools/perf/judge-followup.py <ワークツリー>\target\perf\followup-00
 - 窓の種別の実値は `char`／`balloon` です（`shell` ではありません）。
 - **窓の基準が `alignment,free` のゴーストでは、`drag` が健全なコードでも FAIL し得ます**
   （areka がキャラ窓の書込行を出さないため）。計測に使っている emo2 は下端固定なので問題ありません。
+
+---
+
+## 18. 待機の CPU の内訳を採る道具（spec idle-cpu-load・要件 4.6）
+
+areka が何もしていないあいだの CPU と WorkingSet を、区分に割って読むための道具です。
+**合否は出しません**（合否は `judge-perf.py` の ⑷a）。目標は `tools/perf/goals/idle-cpu-load.toml`
+（`-Goal idle-cpu-load`）、台帳と結果は `.kiro/specs/idle-cpu-load/` です。
+
+### `[cost]` 行（時間の印）
+
+`RUST_LOG` に target `wintf::cost`・`areka_seriko::cost` を `debug` で足すと出ます（既定は出さない）。
+目標の定義の `rank_rust_log_extra`・`ab_rust_log_extra` がこの 2 つを足しています。1 区分の
+1 回の所要を 1 秒の窓に集めた行です。
+
+```text
+[cost] kind=window cat=tick t_ms=1003 n=120 sum_us=69360 p50_us=541 p95_us=812 max_us=1904 cyc=171840000 thread_cyc=243600000
+[cost] kind=slow cat=clickthrough dur_us=17250
+```
+
+- 区分（`cat`）は `tick`・`clickthrough`（target `wintf::cost`）と `seriko_tick`（target `areka_seriko::cost`）。
+- `kind=window` の欄の順は `t_ms`・`n`・`sum_us`・`p50_us`・`p95_us`・`max_us`・`cyc`・`thread_cyc`。
+  `cyc` は窓の中で計った回のスレッドのサイクルの和、`thread_cyc` は窓のあいだのそのスレッドの
+  全サイクルで、区分の CPU は `perf(thread)` の CPU × `cyc ÷ thread_cyc` で読みます。
+- `kind=slow` は 1 回が **16,000 µs 以上**かかったときだけ 1 本出ます。欄は `cat`・`dur_us`。
+- 欄の名前と順の権威は `crates/wintf/src/ecs/world/cost_diag.rs` の `format_line`
+  （`areka-seriko` の `cost_diag.rs` も同じ形）。
+
+### 役割名
+
+`perf(thread)` の名簿の役割名に、タスクプールの 2 つが並びます: `compute_pool`（ComputeTaskPool の
+ワーカー）と `decode_pool`（画像のデコード用プール）。`idle-breakdown.py` はこの 2 つの和を
+区分 `task_pool` に入れます。名簿に載らない残りは `unregistered_rest` です。
+
+### `procs.csv`（`-Companions`）
+
+`invoke-perf-run.ps1 -Companions ssp` を付けた走りが、15 秒ごとに areka・32bit SHIORI ヘルパ・
+相手のプロセスを同じ呼び出しで採って書きます（areka とヘルパの行は `-Companions` が無くても出ます）。
+
+```text
+timestamp,process,pid,cpu_percent_1core,working_set_bytes,private_bytes,gpu_dedicated_bytes,gpu_shared_bytes,surface
+```
+
+`process` は `areka`・`helper`・相手の名前（`ssp`）。`surface` は `-CompanionSurface` を渡したときだけ、
+相手（SSP）の面の番号を毎回の採取の後に読んで入れます。採取の途中で相手が消えるとその行から欄が空になります。
+
+### `run-meta.txt` の `[conditions]`
+
+どの走りも（`-DryRun` と、走りの前の確かめで止まったときも含めて）`run-meta.txt` の末尾に
+`[conditions]` を足し、どの条件で採ったかを残します。欄は次の順です（相手の名前を `ssp` として）。
+`-Companions` を付けない走りでは `companions=none`・`precheck=ok` で、`companion_ssp_*` の欄は出ません。
+
+`display_refresh_hz`・`display_scale_pct`・`machine_cpu_mean_pct`・`companions`・
+`companion_ssp_version`・`companion_ssp_path`・`companion_ssp_ghost`・`companion_ssp_ghost_path`・
+`companion_ssp_surface_start`・`companion_ssp_surface_end`・`companion_lost_at`・
+`sample_name`・`sample_sha256`・`sample_commit`・`sample_pasta_dll_sha256`・`compose_mode`・
+`rust_log_profile`（印を出す走りは `marks-on`、出さない走りは `marks-off`）・`precheck`。
+
+### 終了コード 6 — 相手のプロセスの確かめの失敗
+
+走りの前の確かめが通らなかったときは、areka を起こさず終了コード **6** で終えます
+（2 の「静かでない」とは別）。理由の語は `[invoke-perf-run] failed: companion check failed: reason=<語> …` の行と、
+`[conditions]` の `precheck` に残ります。
+
+| 語 | 意味 |
+|---|---|
+| `companion_absent` | 相手のプロセスが居ない |
+| `companion_ambiguous` | 同じ名前の相手が 2 つ以上居る |
+| `companion_ghost_mismatch` | `-CompanionGhost` のフォルダ名のゴーストが SSP の起動中に居ない（SSP の名前ではなく `ghost\` の下のフォルダ名で比べる）。起動中のゴーストを SSTP で読めなかったときもこの語 |
+| `sample_version_mismatch` | areka の検体と SSP のゴーストの `ghost\master\pasta.dll` の sha256 が違う。areka の検体の `pasta.dll` が無いときもこの語 |
+
+表の後ろの 2 語（ゴーストと `pasta.dll` の確かめ）は `-CompanionGhost` を渡したときだけ行います。
+
+### `idle-breakdown.py` の 3 つの使い方
+
+```powershell
+# ① 1 本の走りの内訳（-> <run-dir>\breakdown.txt）。印を出さない走りの出力先を --marks-off に並べると印の費用も出る
+python tools/perf/idle-breakdown.py run <run-dir> [--marks-off <run-dir> ...]
+
+# ② 長い間隔の分け（-> <run-dir>\gaps.txt）。held_by は間隔に重なる区分の所要の和で決め、届かなければ none
+python tools/perf/idle-breakdown.py gaps <run-dir>
+
+# ③ 直す前後の区分ごとの差（-> <out>\breakdown-compare.txt）
+python tools/perf/idle-breakdown.py compare --a <A1> <A2> --b <B1> <B2> --out <out>
+```
+
+- 読むのは `run.log`・`cpu.csv`（必須）と `procs.csv`・`run-meta.txt`（任意）。判定はしません。
+  端末へは `IDLE-BREAKDOWN <sub> code=<n> out=<path>` の 1 行だけ出ます。
+  終了コードは 0 完了／1 自己較正の食い違い／3 引数の誤り／4 必須の記録が無い・読めない。
+  `idle-breakdown.py --selftest` で道具そのものを点検します（見本は `fixtures-breakdown/`）。
+- `breakdown.txt` の区分は `tick_fixed`・`task_pool`・`apply`・`compose`・`present`・`ui_outside_tick`・
+  `clickthrough`・`seriko`・`logging`・`other`。`logging` は内数で和に足しません。
+- **tick の `[cost]` が無い走り（印を出さない走り）では、`apply`・`compose`・`present` の行は
+  `inner=ui` を持ち、和に足しません**（`ui` を割れず、`ui` が丸ごと `other` に残るため）。
+  このとき `clickthrough` は `cursor_monitor` のスレッドの分だけで、UI スレッドの分は `other` に残ります。
+  印を出す走りでは 3 区分は壁時計の所要の和で、
+  `tick_fixed` からだけ引きます。
+- `gaps.txt` の行は `series`・`start`・`end`・`dur_ms`・`excess_ms`・`held_by`・`held_us`・`evidence`。
+
+`perf-loop.ps1 rank-run`／`compare` は、この後に `idle-breakdown.py` を自分で呼びます（失敗は警告の 1 行で続く）。
+
+### 面 1002 の対の走り（ぱすた）
+
+ぱすた（フォルダ `pasta-in-windows`・SSP の名前 `窓際のぱすたさん`）の面 1002 を areka と SSP の
+両方で出したまま、同時に測ります。**合否には使いません**（判定は `judge-perf.py --mode baseline` の
+⑷a の値だけを読み、⑴ は使わない）。
+
+1. 根を `doc/pasta-real-run.md` の手順で `target\` の下に組み、検体は最新を使う（sha256 を記録）。
+2. SSP のぱすたの `ghost\master\pasta.dll` の sha256 が areka の根のものと同じか確かめる。違えば
+   `sample_version_mismatch` で 6 になるので、SSP のぱすたを同じ版へ更新しておく。
+3. SSP のゴーストを emo2 からぱすたへ、SSP の MCP の `sakurascript` で `\![change,ghost,窓際のぱすたさん]` と送って替える。
+4. areka を起こして走らせる。
+
+   ```powershell
+   pwsh -File tools/perf/invoke-perf-run.ps1 -Profile short -Build release `
+       -GhostRoot <ぱすたの根> -BalloonRoot <バルーンの根> -OutDir <target\perf\idle-cpu-load\…> `
+       -Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002 -AutoQuiet
+   ```
+
+5. areka と SSP の面は、それぞれの MCP の `sakurascript` で `\0\s[1002]\e` を送って合わせる
+   （`procs.csv` の `surface` の欄と `[conditions]` の `companion_ssp_surface_start`／`_end` で、SSP が
+   測りのあいだ 1002 を出していたことを確かめる）。
+6. 直す前と直した後に、対（areka と SSP の同時）を 2 本ずつ取る。測り終えたら SSP を emo2（`えも？？`）へ戻す。

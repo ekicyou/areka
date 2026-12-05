@@ -102,7 +102,7 @@
   - _Dispatch: standard, effort high — ループの相の分岐を複数の鍵で広げる_
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 3.5, 6.3, 6.5, 9.1, 9.2, 9.4, 9.6_
 
-- [ ] 3.7 `tools/perf/README.md` に新しい行と道具の節を書く
+- [x] 3.7 `tools/perf/README.md` に新しい行と道具の節を書く
   - `[cost]` 行（target・欄・語）、役割名 `compute_pool`・`decode_pool`、`procs.csv`、`run-meta.txt` の `[conditions]`、終了コード 6、`idle-breakdown.py` の 3 つの使い方、目標 `idle-cpu-load`、面 1002 の対の走りの手順、§16 の `-Companions` での SSP の採り方を書く
   - 完了の形: README に上の節があり、書いた欄の名前と順がコードとテストの見本と字で一致する
   - _Depends: 2.2, 2.3, 2.4, 3.6_
