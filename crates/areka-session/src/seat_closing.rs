@@ -479,3 +479,7 @@ mod switch_tests;
 #[cfg(test)]
 #[path = "seat_closing_app_end_tests.rs"]
 mod app_end_tests;
+
+#[cfg(test)]
+#[path = "seat_closing_whole_end_tests.rs"]
+mod whole_end_tests;

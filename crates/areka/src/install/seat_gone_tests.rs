@@ -166,3 +166,32 @@ fn forgetting_the_last_seat_drops_orderless_work_with_a_record() {
     );
     assert!(held.recv().is_err(), "捨てた保留の返事は閉じる");
 }
+
+#[test]
+fn after_the_startup_seat_goes_down_an_orderless_order_lands_on_the_remaining_seat() {
+    let (mut world, orders, asks) = desk_with_worker();
+    let a = seat(&mut world, "a");
+    let b = seat(&mut world, "b");
+    submit(&mut world, order(None));
+    drain(&mut world);
+    assert_eq!(orders.try_iter().count(), 1, "席なしの注文を背景へ渡す");
+    let _first = ask_raise(&asks, false);
+    drain(&mut world);
+    let at_a: Vec<_> = a.kanade.try_iter().collect();
+    assert_eq!(at_a.len(), 1, "席が揃っているうちは起動の席へ当たる");
+    assert_eq!(b.kanade.try_iter().count(), 0);
+
+    areka_session::seat_closing::on_unwired_close(&mut world, a.id, 0);
+    let _second = ask_raise(&asks, false);
+    drain(&mut world);
+
+    assert_eq!(
+        (
+            crate::install::order_seat::order_seat(&world),
+            a.kanade.try_iter().count(),
+            b.kanade.try_iter().count(),
+        ),
+        (Some(b.id), 0, 1),
+        "起動の席が降りた後は残った席へ当たる"
+    );
+}
