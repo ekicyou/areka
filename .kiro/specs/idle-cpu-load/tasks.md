@@ -60,7 +60,7 @@
   - _Dispatch: standard — 採取の輪と SSTP の読みを新しく足す_
   - _Requirements: 1.4, 1.5, 1.6, 1.7, 1.8, 2.1, 2.2, 2.3, 5.2, 5.4_
 
-- [ ] 3.2 (P) 内訳の集計 `idle-breakdown.py run` と WorkingSet の内訳を作る
+- [x] 3.2 (P) 内訳の集計 `idle-breakdown.py run` と WorkingSet の内訳を作る
   - `run.log`・`cpu.csv`・`procs.csv`・`run-meta.txt` から、設計の 10 区分（`logging` は内数）の CPU・回数・中央値・p95 と、`other`（0 でも `0.00`）、`perf(process)` と `cpu.csv` の定常の平均を `breakdown.txt` に書く。定常の窓は `judge-perf.py` と同じ、行の読み方は `perf_lines.py` に `[cost]` 行の読みだけを足す
   - `--marks-off` を渡したとき印の費用を書き、SSP の数を同じ窓の同じ時刻の行だけで出す
   - WorkingSet の 3 区分の見積もりと実測、SSP との差、傾きと最大 − 最小と `growing` を書く
@@ -209,3 +209,4 @@
 
 ## Implementation Notes
 - 4.2 への申し送り: SKILL.md の `skipped_candidates` の語の一覧に `no_candidate`（区分に当たる候補が無い）を足し、`--event no_candidate`（全部除外）と書き分ける。`templates/agent-prompts.md` の「候補の中身は C16〜C20」と SKILL.md の例の目標名 `draw-load-parity` を目標の定義に従う書き方へ直す。
+- 3.3 への申し送り: 印を出さない走りに `idle-breakdown.py run` をかけると、tick の `[cost]` が無いのに apply・compose・present を和に足すため `other` が detail の和より小さく出る。tick の行が無いときの扱いを detail と揃えるか考える。
