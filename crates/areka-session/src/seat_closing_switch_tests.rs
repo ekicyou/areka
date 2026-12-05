@@ -321,3 +321,65 @@ fn a_lone_closing_seat_whose_switch_target_fails_ends_the_app_with_that_fault() 
         "((止まりかけ, 最初の出所の失敗の種類, 既定を起こした回数, 既定へ戻さなかった記録), 降ろせた): {events:?}"
     );
 }
+
+/// 2 体のとき、切り替え先が起きない／迎え入れで失敗した席だけを既定のゴーストへ戻し、ほかの席は変えない。
+#[test]
+fn a_failed_switch_target_falls_back_only_its_seat_to_the_default() {
+    let default = DEFAULT_GHOST_FOLDER;
+    for (label, target) in [
+        ("welcome_fault", FakeShiori::ConnectFail),
+        ("boot_failed", FakeShiori::WiringFail),
+    ] {
+        let mut rig = rig(vec![
+            ("A", ghost("A")),
+            ("B", leaving("B")),
+            ("C", target),
+            (default, ghost(default)),
+        ]);
+        rig.add_ghost_copy("C");
+        let (a, b) = boot_pair(&mut rig, "A", "B");
+        assert!(
+            pump(&mut rig, |rig| booted(rig, "B")),
+            "{label}: B が起きない"
+        );
+        let a_before = rig.calls("A");
+
+        let (verdict, events) = capture(|| {
+            let verdict = switch(&mut rig, b, "C");
+            assert!(
+                pump(&mut rig, |rig| booted(rig, default)
+                    && switch_in_flight(&rig.world, b).is_none()),
+                "{label}: 既定へ戻らない"
+            );
+            verdict
+        });
+
+        let folder = |seat| seat_current(&rig.world, seat).and_then(|c| c.ghost.folder.clone());
+        let observed = (
+            verdict,
+            rig.exit_requested(),
+            seats(&rig),
+            (alive(&rig, a), alive(&rig, b)),
+            (folder(a), folder(b)),
+            rig.calls("A") == a_before,
+            rig.calls(default).len(),
+            unseated(&events),
+        );
+        finish(&mut rig);
+        assert_eq!(
+            observed,
+            (
+                SwitchVerdict::Accepted,
+                false,
+                vec![a, b],
+                (true, true),
+                (Some("A".to_owned()), Some(default.to_owned())),
+                true,
+                1,
+                vec![],
+            ),
+            "{label}: (受理, 終えない, 席を保つ, 両方動く, B の席だけ既定, A へは何も届かない, \
+             既定を起こした回数, 降ろした席は無い): {events:?}"
+        );
+    }
+}
