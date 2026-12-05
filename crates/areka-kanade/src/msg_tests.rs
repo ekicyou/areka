@@ -74,6 +74,32 @@ fn close_reason_maps_to_onclose_ref0() {
     assert_eq!(CloseReason::System.as_ref_str(), "system");
 }
 
+#[test]
+fn close_reason_all_values_keep_one_values_ref0_and_fold_to_one() {
+    let cases = [
+        (CloseReason::User { scope: 1 }, "user", false),
+        (CloseReason::System, "system", false),
+        (CloseReason::UserAll { scope: 1 }, "user", true),
+        (CloseReason::SystemAll, "system", true),
+    ];
+    for (r, ref0, all) in cases {
+        assert_eq!(r.as_ref_str(), ref0);
+        assert_eq!(r.is_all(), all);
+        assert!(!r.one().is_all());
+        assert_eq!(r.one().as_ref_str(), r.as_ref_str());
+    }
+    assert!(matches!(
+        CloseReason::UserAll { scope: 1 }.one(),
+        CloseReason::User { scope: 1 }
+    ));
+    assert!(matches!(CloseReason::SystemAll.one(), CloseReason::System));
+    assert!(matches!(
+        CloseReason::User { scope: 1 }.one(),
+        CloseReason::User { scope: 1 }
+    ));
+    assert!(matches!(CloseReason::System.one(), CloseReason::System));
+}
+
 /// `KanadeConfig::new`（既定構築経路）が入れる既定値をまとめて固定する。
 ///
 /// 選択肢タイムアウトの既定 30_000 ms 。正典（ukadoc）は数値を

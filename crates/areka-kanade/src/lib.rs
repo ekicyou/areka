@@ -84,6 +84,7 @@ pub mod events {
         on_mouse_drag_end, on_mouse_drag_start, on_mouse_move, on_second_change, on_translate,
         raise,
     };
+    pub use crate::schedule::events_close_all::{on_close_all, on_close_all_notify};
 }
 
 /// SHIORI Resource 照会増分の公開ファサード（[`events`] と同じ露出規律）。

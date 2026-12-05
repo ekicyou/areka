@@ -20,19 +20,18 @@ use areka_kanade::{
     BootOrigin, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, ChangedFrom, CloseReason,
     KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind,
 };
-use areka_sylphya::{PersistKey, PersistScope};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use crate::app_exit::{ExitOrigin, WindowsClosed, close_windows_for_restart, quit_app};
+use crate::app_exit::{WindowsClosed, close_windows_for_restart};
 use crate::body_systems::BodySystems;
 use crate::boot_config::{
     BootContext, ConfigInputs, CurrentGhost, LastResort, resolve_balloon_or_last_resort,
 };
 use crate::boot_resolve::{
-    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_name, write_switch_drop,
+    DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute, pick_index, running_folder,
 };
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
@@ -76,8 +75,10 @@ pub enum SwitchVerdict {
     NoContext,
     /// メニューからの要求をネットワーク更新の実行中に断った。
     Updating,
-    /// 2 体以上が動いている間なので断った（どの席も降ろさない）。
-    MultipleSeats,
+    /// 切り替え先がほかの席（`seat`）で動いているので断った（どの席も降ろさない）。
+    RunningInOtherSeat {
+        seat: GhostSeatId,
+    },
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
@@ -140,6 +141,8 @@ pub enum SwitchEnd {
     NotAccepted,
     /// 迎え入れたゴーストが失敗以外で止まった。
     TargetQuit,
+    /// 止まりかけの席なので引き継ぎを捨てた。
+    Closing,
     /// 既定ゴーストの SHIORI が失敗した。
     DefaultFault,
     /// 既定ゴーストへ戻せなかった。
@@ -177,10 +180,11 @@ mod entry;
 #[path = "ghost_switch_notice.rs"]
 mod notice;
 
+pub(crate) use boot::fall_back_seat;
 pub use boot::switch_to;
 #[cfg(test)]
 use boot::take_down;
-use boot::{boot_into, fatal, set_stage, switch_to_default};
+use boot::{boot_into, fatal, set_stage, stop_closing_target, switch_to_default};
 pub(crate) use entry::ChangeRx;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use entry::drain_change_requests;
@@ -190,8 +194,8 @@ pub(crate) use entry::{
 };
 #[cfg(test)]
 use entry::{drain_change_requests_with, request_ghost_switch_with};
-pub(crate) use notice::on_ghost_stopped;
 pub use notice::on_notice;
+pub(crate) use notice::{drop_switch_for_close, on_ghost_stopped};
 
 #[path = "ghost_switch_between.rs"]
 mod between;

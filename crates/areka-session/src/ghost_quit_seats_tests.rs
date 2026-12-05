@@ -1,4 +1,4 @@
-//! 2 体の World の終了相: 知らせは送り主の席で捌かれ、どの席の止まりでもアプリを 1 度だけ終える。
+//! 2 体の World の終了相: 知らせは送り主の席で捌かれ、止まった席だけが降り、最後の席の止まりでアプリを 1 度だけ終える。
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
@@ -62,8 +62,16 @@ fn quit_lines(events: &[log_capture_kit::CapturedEvent]) -> Vec<Option<String>> 
         .collect()
 }
 
+fn unseated(events: &[log_capture_kit::CapturedEvent]) -> Vec<Option<String>> {
+    events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("seat_unseated"))
+        .map(|e| e.field("seat").map(str::to_owned))
+        .collect()
+}
+
 #[test]
-fn a_stop_and_b_steady_in_one_pass_end_the_app_on_a() {
+fn a_stop_and_b_steady_in_one_pass_take_down_only_a() {
     let mut p = pair();
     p.a.1.send(stopped()).unwrap();
     p.b.1.send(KanadeNotice::Steady).unwrap();
@@ -79,18 +87,18 @@ fn a_stop_and_b_steady_in_one_pass_end_the_app_on_a() {
         (
             consumed,
             exit_requested(&p.world),
-            quit_seat(&p.world),
+            unseated(&events),
             quit_lines(&events),
             left_in_b,
         ),
         (
             true,
-            true,
-            Some(p.a.0),
+            false,
             vec![Some(p.a.0.to_string())],
+            Vec::new(),
             Some(0),
         ),
-        "消化した・終了の指示・終わりを起こした席・記録の席・B に残った知らせ"
+        "消化した・終了の指示・降ろした席・終わりの記録・B に残った知らせ"
     );
 }
 
@@ -103,8 +111,8 @@ fn b_stop_during_a_handshake_is_recorded_as_b_not_a() {
     let (_, events) = capture(|| run_ghost_quit_phase(&mut p.world));
 
     assert_eq!(
-        (quit_seat(&p.world), quit_lines(&events)),
-        (Some(p.b.0), vec![Some(p.b.0.to_string())])
+        (exit_requested(&p.world), unseated(&events)),
+        (false, vec![Some(p.b.0.to_string())])
     );
 }
 
@@ -123,20 +131,21 @@ fn steady_notices_from_both_seats_do_not_end_the_app() {
 }
 
 #[test]
-fn stops_from_both_seats_end_the_app_once_on_the_first_seat() {
+fn stops_from_both_seats_take_down_the_first_and_end_the_app_once_on_the_last() {
     let mut p = pair();
     p.b.1.send(stopped()).unwrap();
     p.a.1.send(stopped()).unwrap();
 
     let (_, events) = capture(|| run_ghost_quit_phase(&mut p.world));
 
-    let extra = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("ghost_quit_extra"))
-        .count();
     assert_eq!(
-        (quit_seat(&p.world), quit_lines(&events).len(), extra),
-        (Some(p.a.0), 1, 1),
-        "席は起きた順に捌くので、送った順に関わらず先に起きた A が終わりを起こす"
+        (
+            unseated(&events),
+            quit_seat(&p.world),
+            quit_lines(&events).len(),
+            exit_requested(&p.world),
+        ),
+        (vec![Some(p.a.0.to_string())], Some(p.b.0), 1, true),
+        "席は起きた順に捌くので、送った順に関わらず先に起きた A が降り、残った B がアプリを終える"
     );
 }

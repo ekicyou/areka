@@ -156,7 +156,7 @@ fn d2_next_talk_started_and_ended_refuses_the_old_notice() {
 fn d1_not_steady_phases_send_nothing_and_record_why() {
     let phases = [
         ("BootVersion", Phase::BootVersion { talk: None }),
-        ("ClosePending", Phase::ClosePending),
+        ("ClosePending", Phase::ClosePending { then: None }),
         ("ChangePending", Phase::ChangePending),
         ("ChangeClosePending", Phase::ChangeClosePending),
         (

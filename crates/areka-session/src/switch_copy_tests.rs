@@ -374,3 +374,126 @@ fn accept_switch_passes_the_readonly_mark_to_the_copy() {
         )
     );
 }
+
+/// 写し待ちの段の席 1 へ「終了」を届け、写しの答えを渡して `poll` を回す。`extra` なら席の表へもう 1 席を足す。
+/// 返すのは（World・止まった後の段・送った終了の数・`poll` の記録）。
+fn close_during_copy_wait(
+    f: &Fixture,
+    extra: bool,
+) -> (World, Option<SwitchStage>, usize, Vec<CapturedEvent>) {
+    let (tx, rx) = mpsc::channel();
+    let mut world = f.world(SwitchCopy::Running(rx));
+    crate::ghost_session::ghost_seats::install(&mut world);
+    if extra {
+        areka_placement::seat::GhostSeatIndex::allocate(
+            &mut world,
+            areka_placement::seat::GhostSeatNames {
+                name: "C".to_owned(),
+                sakura_name: "C".to_owned(),
+            },
+        );
+    }
+    let (mouse_tx, mouse_rx) = mpsc::channel();
+    world.put_first_seat_map(areka_input::MouseWiring::new(
+        mouse_tx,
+        areka_input::RegionSource::Mock(|scope, _, _| areka_runtime::hit_region::HitRegion {
+            scope,
+            region: None,
+            surface_point: (0, 0),
+        }),
+    ));
+
+    crate::ghost_switch::on_ghost_stopped(
+        &mut world,
+        GhostSeatId::FIRST,
+        areka_kanade::KanadeStopped {
+            cause: areka_kanade::KanadeStopCause::CloseSilent,
+            handoff: Some(handoff()),
+        },
+    );
+    let waiting = stage(&world);
+    crate::seat_closing::request_close(&mut world, GhostSeatId::FIRST, 0);
+    let sent = mouse_rx.try_iter().count();
+    tx.send(f.copied("B")).unwrap();
+    let ((), resumed) = capture(|| poll(&mut world));
+    (world, waiting, sent, resumed)
+}
+
+/// 写し待ちの間に届いた「終了」: 写しが終わっても切替先を起こさず、切替を捨てて止まりとして扱う
+/// （1 席ならアプリを終え、止まりかけの印を残さない）。
+#[test]
+fn a_close_during_the_copy_wait_drops_the_switch_and_ends_the_app() {
+    let f = Fixture::new("switch-copy-close");
+    let (world, waiting, sent, resumed) = close_during_copy_wait(&f, false);
+
+    let first_exit = world
+        .get_resource::<crate::app_exit::FirstExit>()
+        .map(|e| format!("{:?}", e.0));
+    assert_eq!(
+        (
+            waiting,
+            sent,
+            first_boot_dir(&resumed),
+            count_event(&resumed, "switch_dropped_for_close"),
+            stage(&world),
+            crate::seat_closing::is_closing(&world, GhostSeatId::FIRST),
+            first_exit,
+        ),
+        (
+            Some(SwitchStage::CopyWait),
+            1,
+            None,
+            1,
+            None,
+            false,
+            Some(format!(
+                "{:?}",
+                crate::app_exit::ExitOrigin::KanadeStopped(
+                    areka_kanade::KanadeStopCause::CloseSilent
+                )
+            )),
+        ),
+        "(段・送った終了・起こしたフォルダ・切替を捨てた記録・予約・止まりかけ・最初の出所): {resumed:?}"
+    );
+}
+
+/// 2 席で写し待ちの席へ届いた「終了」: 切替先を起こさずその席だけを降ろし、もう 1 席とアプリは残る。
+#[test]
+fn a_close_during_the_copy_wait_with_two_seats_takes_down_only_that_seat() {
+    let f = Fixture::new("switch-copy-close-two");
+    let (world, waiting, sent, resumed) = close_during_copy_wait(&f, true);
+
+    let seats: Vec<GhostSeatId> = world
+        .get_resource::<areka_placement::seat::GhostSeatIndex>()
+        .map(|index| index.in_boot_order().collect())
+        .unwrap_or_default();
+    assert_eq!(
+        (
+            waiting,
+            sent,
+            first_boot_dir(&resumed),
+            count_event(&resumed, "switch_dropped_for_close"),
+            count_event(&resumed, "seat_unseated"),
+            count_event(&resumed, "app_exit"),
+            stage(&world),
+            crate::seat_closing::is_closing(&world, GhostSeatId::FIRST),
+            seats.contains(&GhostSeatId::FIRST),
+            seats.len(),
+            world.contains_resource::<crate::app_exit::FirstExit>(),
+        ),
+        (
+            Some(SwitchStage::CopyWait),
+            1,
+            None,
+            1,
+            1,
+            0,
+            None,
+            false,
+            false,
+            1,
+            false,
+        ),
+        "(段・送った終了・起こしたフォルダ・切替を捨てた記録・降ろした席・アプリの終わり・予約・止まりかけ・         席 1 が残る・残った席の数・最初の出所): {resumed:?}"
+    );
+}

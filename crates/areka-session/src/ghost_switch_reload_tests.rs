@@ -441,7 +441,7 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
     assert_eq!(in_flight, (false, false), "予約と印は下りる: {events:?}");
     assert_eq!(
         (
-            count_event(&events, "switch_drop_record_degraded"),
+            count_event(&events, "roster_write_failed"),
             count_event(&events, "windows_closed_for_restart"),
             count_event(&events, "ghost_switch_fatal"),
         ),

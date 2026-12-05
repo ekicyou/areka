@@ -1,4 +1,4 @@
-//! 検査用の入口: 指定したゴーストを 2 体目以降の席として起こす本番の関数と、その断り。
+//! 2 体目以降の席: 指定したゴーストを起こす本番の関数（検査用の入口・前回の並びの復元）と、その断り。
 
 use std::path::Path;
 
@@ -28,13 +28,15 @@ pub enum ExtraSeatRefusal {
     BootFailed { reason: String },
 }
 
-/// 指定したゴーストを 2 体目以降の席（由来は検査用の入口）として起こす。
+/// 指定したゴーストを `origin` の 2 体目以降の席として起こす。
 ///
 /// すでに動いている席の窓・台本・SHIORI には触れない。断るときは理由を記録してから `Err` を返し、
 /// 席も窓も残さない。起動のイベントは 1 体目と同じ順で、前回はきれいに終わった扱い。
+/// App の範囲を書く由来なら、起こす前に起動中の印へ加え、起こせなければ外す。
 pub fn boot_extra_seat(
     world: &mut World,
     ghost_dir: &Path,
+    origin: GhostSeatOrigin,
 ) -> Result<GhostSeatId, ExtraSeatRefusal> {
     let dir = ghost_dir.display().to_string();
     if let Some(seated) = world
@@ -77,22 +79,37 @@ pub fn boot_extra_seat(
     };
     let prepared = prepare_ghost_windows(world, &cfg)
         .map_err(|err| unreadable(&dir, "windows", err.to_string()))?;
+    let folder = crate::boot_resolve::running_folder(&ghost);
+    if origin.writes_app_scope()
+        && let Err(failure) =
+            crate::seat_roster::try_update(world, |roster, app| roster.add(app, &folder))
+    {
+        crate::write_failure::fatal(world, failure);
+        return Err(boot_failed(&dir, "roster_write".to_owned()));
+    }
     let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
-    let session = boot_extra_strict(world, inputs, &prepared.descript, &ghost, &balloon)
-        .map_err(|_| boot_failed(&dir, "boot".to_owned()))?;
+    let Ok(session) =
+        boot_extra_strict(world, inputs, &prepared.descript, &ghost, &balloon, origin)
+    else {
+        if origin.writes_app_scope() {
+            crate::seat_roster::update(world, |roster, app| roster.withdraw(app, &folder));
+        }
+        return Err(boot_failed(&dir, "boot".to_owned()));
+    };
     let current = CurrentGhost {
         cfg,
         ghost,
         balloon,
     };
-    let seat = seat_session(world, session, current, GhostSeatOrigin::TestEntry);
+    let seat = seat_session(world, session, current, origin);
     commit_ghost_windows(world, prepared, seat);
     tracing::info!(
         event = "extra_seat_booted",
         seat = %seat,
         ghost = seat_ghost_name(world, seat),
         root = %dir,
-        "検査用の入口でゴーストを起こした"
+        origin = ?origin,
+        "2 体目以降のゴーストを起こした"
     );
     Ok(seat)
 }
@@ -121,3 +138,7 @@ fn boot_failed(dir: &str, reason: String) -> ExtraSeatRefusal {
 #[cfg(test)]
 #[path = "ghost_seat_extra_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ghost_seat_extra_roster_tests.rs"]
+mod roster_tests;

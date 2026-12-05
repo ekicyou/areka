@@ -4,15 +4,18 @@ use super::*;
 
 /// 席の予約の下で届いた停止通知を切替の段で振り分ける。
 ///
-/// 送り出し＋中身あり → [`switch_to`]（握手の途中の失敗でも中身があれば続ける）。
-/// 送り出し＋中身なし → `warn!(ghost_switch_not_accepted)`・予約を下ろして終了。
-/// 迎え入れ（切替先）＋失敗 → `error!(ghost_switch_target_fault)` の上で [`switch_to_default`]。
-/// 迎え入れ（既定）か、既定ゴーストへの切替の迎え入れ＋失敗 → 予約を下ろし失敗の経路
-/// （告知・終了コード 1）で終了（戻す試みは 1 回だけ）。記録は既定ゴーストの失敗を表す
-/// `error!(ghost_switch_default_fault)`（切替先の失敗 `ghost_switch_target_fault` とは別の語）。
-/// 迎え入れ＋失敗以外 → `info!(ghost_switch_target_quit)`・予約を下ろして終了。
-/// 呼び手は予約が在るときだけ呼ぶ。無ければ `error!(ghost_switch_no_reservation)` の上で終了相 `ghost_quit` と
-/// 同じ出所で終了する。エラー応答は停止通知を生まないので、ここに判断は無い。
+/// 送り出し＋中身あり → [`switch_to`]（握手の途中の失敗でも中身があれば続ける）。ただし席が
+/// 止まりかけ（「終了」を受け付けた後）なら切り替えず `info!(switch_dropped_for_close)`・予約を下ろして止まりとして扱う。
+/// 送り出し＋中身なし → `warn!(ghost_switch_not_accepted)`・予約を下ろして止まりとして扱う。
+/// 迎え入れ（切替先）＋失敗 → `error!(ghost_switch_target_fault)` の上で [`switch_to_default`]（席が止まりかけなら
+/// 既定へ戻さず、元の失敗のまま止まりとして扱う）。
+/// 迎え入れ（既定）か、既定ゴーストへの切替の迎え入れ＋失敗 → 予約を下ろし（戻す試みは 1 回だけ）、
+/// ほかに席が在ればその席を既定へ戻せなかった席として降ろし、無ければ失敗の経路（告知・終了コード 1）で終了。
+/// 記録は既定ゴーストの失敗を表す `error!(ghost_switch_default_fault)`（切替先の失敗 `ghost_switch_target_fault` とは別の語）。
+/// 迎え入れ＋失敗以外 → `info!(ghost_switch_target_quit)`・予約を下ろして止まりとして扱う。
+/// 止まりは席の止まりの判定（[`seat_closing`](crate::seat_closing)）が「その席を降ろす」と「アプリを終える」に振り分ける。
+/// 呼び手は予約が在るときだけ呼ぶ。無ければ `error!(ghost_switch_no_reservation)` の上で予約の無い止まりとして判定へ渡す。
+/// エラー応答は停止通知を生まないので、ここに判断は無い。
 pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: KanadeStopped) {
     let Some((stage, target_name, target_is_default)) = switch_in_flight(world, seat).map(|f| {
         let is_default = same_folder_name(&f.target.folder, DEFAULT_GHOST_FOLDER);
@@ -23,15 +26,20 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
             cause = ?stopped.cause,
-            "切替の予約が無いのに停止通知を切替の段で捌く指示が来た——そのまま終了する"
+            "切替の予約が無いのに停止通知を切替の段で捌く指示が来た——予約の無い止まりとして扱う"
         );
-        quit_app(world, ExitOrigin::KanadeStopped(stopped.cause));
+        crate::seat_closing::on_seat_stopped(world, seat, stopped);
         return;
     };
+    let closing = crate::seat_closing::is_closing(world, seat);
     let cause = stopped.cause;
     match (stage, stopped.handoff) {
+        (SwitchStage::SendOff | SwitchStage::CopyWait, Some(handoff)) if closing => {
+            drop_switch_for_close(world, seat, &target_name, cause, handoff);
+        }
         (SwitchStage::SendOff | SwitchStage::CopyWait, Some(handoff)) => {
-            switch_to(world, seat, handoff)
+            switch_to(world, seat, handoff);
+            crate::switch_copy::keep_cause(world, seat, cause);
         }
         (SwitchStage::SendOff | SwitchStage::CopyWait, None) => {
             tracing::warn!(
@@ -39,10 +47,10 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
                 seat = %seat,
                 ghost = seat_ghost_name(world, seat),
                 cause = ?cause,
-                "kanade が切替の要求を受理しないまま止まった（終了要求と競合）——切替をやめてそのまま終了する"
+                "kanade が切替の要求を受理しないまま止まった（終了要求と競合）——切替をやめて止まりとして扱う"
             );
             end_switch(world, seat, SwitchEnd::NotAccepted);
-            quit_app(world, ExitOrigin::KanadeStopped(cause));
+            crate::seat_closing::on_seat_stopped(world, seat, stopped_without(cause));
         }
         (SwitchStage::Welcoming { attempt }, _) => match (attempt, cause) {
             (WelcomeAttempt::Target, KanadeStopCause::Fault(fault)) if !target_is_default => {
@@ -53,7 +61,11 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
                     reason = %fault.reason,
                     "切替先の SHIORI が失敗した——既定ゴーストへ戻す"
                 );
-                switch_to_default(world, seat, &target_name);
+                if closing {
+                    stop_closing_target(world, seat, &target_name, fault);
+                } else {
+                    switch_to_default(world, seat, &target_name);
+                }
             }
             (_, KanadeStopCause::Fault(fault)) => {
                 tracing::error!(
@@ -62,13 +74,16 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
                     ghost = %DEFAULT_GHOST_FOLDER,
                     attempt = ?attempt,
                     reason = %fault.reason,
-                    "既定ゴーストの SHIORI が失敗した（戻す試みは済んだ／切替先が既定）——失敗の経路（告知・終了コード 1）で終了する"
+                    "既定ゴーストの SHIORI が失敗した（戻す試みは済んだ／切替先が既定）——既定へ戻せなかった席として扱う"
                 );
                 end_switch(world, seat, SwitchEnd::DefaultFault);
-                quit_app(
-                    world,
-                    ExitOrigin::KanadeStopped(KanadeStopCause::Fault(fault)),
-                );
+                // 最後の席は今までどおり SHIORI の失敗を最初の出所にする（告知の種類と終了コードを変えない）。
+                if crate::seat_closing::has_other_seat(world, seat) {
+                    crate::seat_closing::on_seat_lost(world, seat, fault.reason);
+                } else {
+                    let cause = KanadeStopCause::Fault(fault);
+                    crate::seat_closing::on_seat_stopped(world, seat, stopped_without(cause));
+                }
             }
             (attempt, cause) => {
                 tracing::info!(
@@ -77,12 +92,43 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
                     ghost = seat_ghost_name(world, seat),
                     attempt = ?attempt,
                     cause = ?cause,
-                    "迎え入れたゴーストが失敗以外で止まった——そのまま終了する"
+                    "迎え入れたゴーストが失敗以外で止まった——止まりとして扱う"
                 );
                 end_switch(world, seat, SwitchEnd::TargetQuit);
-                quit_app(world, ExitOrigin::KanadeStopped(cause));
+                crate::seat_closing::on_seat_stopped(world, seat, stopped_without(cause));
             }
         },
+    }
+}
+
+/// 止まりかけの席の切替を捨て、止まりとして席の止まりの判定へ渡す（切替先は起こさない）。
+pub(crate) fn drop_switch_for_close(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_name: &str,
+    cause: KanadeStopCause,
+    handoff: ChangeHandoff,
+) {
+    tracing::info!(
+        event = "switch_dropped_for_close",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        target = %target_name,
+        cause = ?cause,
+        "止まりかけの席に切替の引き継ぎが届いた——切り替えずに止まりとして扱う"
+    );
+    end_switch(world, seat, SwitchEnd::Closing);
+    let stopped = KanadeStopped {
+        cause,
+        handoff: Some(handoff),
+    };
+    crate::seat_closing::on_seat_stopped(world, seat, stopped);
+}
+
+fn stopped_without(cause: KanadeStopCause) -> KanadeStopped {
+    KanadeStopped {
+        cause,
+        handoff: None,
     }
 }
 
@@ -97,7 +143,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
         KanadeNotice::Steady => {
             match stage {
                 Some(SwitchStage::Welcoming { attempt }) => {
-                    record_steady_memory(world, seat);
+                    record_steady_memory(world, seat, attempt);
                     end_switch(world, seat, SwitchEnd::Steady { attempt });
                     let ghost = seat_current(world, seat).and_then(|c| c.ghost.folder.clone());
                     tracing::info!(
@@ -159,11 +205,12 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
 
 /// 迎え入れたゴーストが定常に入った時点の記憶。
 ///
-/// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（ゴースト・バルーン・
-/// シェル）と、argv で始まったプロセスでなく App スコープを書く席なら印＝今のゴーストの名前を投函する。実行系が動いて
-/// いるので UI スレッドから App スコープへ直接は書かない（書き手の中で直列にする）。置き場・実行系・
-/// 文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
-pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
+/// 段を問わず同じ手順で、席のゴーストの記憶の書き手へ最後に使ったもの（バルーン・シェル）を投函し、
+/// argv で始まったプロセスでなく App スコープを書く席なら名簿の定常到達を書く（最後のゴースト・印＝
+/// 今のゴースト）。既定へ戻した迎え入れは、名簿のこの席の位置を既定へ書き換えてから定常到達にし、
+/// halt で伝え終えた落ちた項目を印から外す。
+/// 置き場・実行系・文脈が無ければ `warn!(steady_memory_not_recorded)` で続ける（最後のゴーストは既定のまま）。
+pub(super) fn record_steady_memory(world: &mut World, seat: GhostSeatId, attempt: WelcomeAttempt) {
     let ctx = world.get_resource::<BootContext>();
     let current = seat_current(world, seat);
     let session = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat));
@@ -184,42 +231,45 @@ pub(super) fn record_steady_memory(world: &World, seat: GhostSeatId) {
         );
         return;
     };
-    let publisher = runtime.sylphya_publisher();
-    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
     crate::boot_seam::record_last_used(
-        publisher,
+        runtime.sylphya_publisher(),
         &runtime.mount().shell.dir,
         &current.ghost,
         &current.balloon,
-        writes_app,
     );
-    if ctx.argv_session {
+    let argv_session = ctx.argv_session;
+    let folder = running_folder(&current.ghost);
+    if argv_session {
         tracing::debug!(
             event = "session_mark_untouched_argv",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "argv で始まったプロセスなので定常到達でも起動中の印に触れない"
+            "argv で始まったプロセスなので定常到達でも App の範囲の記憶に触れない"
         );
         return;
     }
-    if !writes_app {
+    if !crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat)) {
         tracing::debug!(
             event = "session_mark_untouched_seat",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "App スコープを書かない席なので定常到達でも起動中の印に触れない"
+            "App スコープを書かない席なので定常到達でも App の範囲の記憶に触れない"
         );
         return;
     }
-    let name = running_name(&current.ghost);
-    publisher.persist_put(
-        PersistScope::App,
-        vec![(PersistKey::LastRunning, name.clone())],
-    );
+    crate::seat_roster::update(world, |roster, dir| {
+        if attempt == WelcomeAttempt::Default {
+            roster.replace(dir, seat, &folder)?;
+            roster.running(dir, seat)?;
+            roster.told_by_halt(dir, seat)
+        } else {
+            roster.running(dir, seat)
+        }
+    });
     tracing::info!(
         event = "session_mark_steady",
         seat = %seat,
-        ghost = %name,
-        "定常に入ったゴーストの名前を起動中の印へ投函した"
+        ghost = %folder,
+        "定常に入ったゴーストを名簿の起動中の印と最後のゴーストへ書いた"
     );
 }

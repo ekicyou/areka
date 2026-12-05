@@ -6,7 +6,7 @@ use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
     GhostSeatForgetters, GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames,
-    forget_in_seat_map, forget_seat, put_in_seat_map,
+    forget_in_seat_map, forget_seat, put_in_seat_map, seat_ghost_name,
 };
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
@@ -91,8 +91,16 @@ pub fn writes_app_scope(world: &World, seat: Option<GhostSeatId>) -> bool {
         .is_none_or(GhostSeatOrigin::writes_app_scope)
 }
 
-/// App スコープの記憶を書く席のうち最も先に起きた席（起動の席・由来の無い席も含む）。
-pub fn app_scope_seat(world: &World) -> Option<GhostSeatId> {
+/// 席を持たない注文の宛先（残っている席のうち最も先に起きた席・由来を問わない）。
+pub fn orderless_target_seat(world: &World) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .next()
+}
+
+/// App スコープの記憶の書き手の席（記憶を書く席のうち最も先に起きた席・検査用の入口の席は除く）。
+pub fn app_scope_writer_seat(world: &World) -> Option<GhostSeatId> {
     world
         .get_resource::<GhostSeatIndex>()?
         .in_boot_order()
@@ -152,6 +160,8 @@ pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {
 }
 
 /// 席を据える。席の entity に名前・由来・今のゴーストの決めを付け、席の識別子を返す。
+/// App の範囲を書く由来なら、起こす前に名簿へ加えた項目にこの席を結び、起動が成功していれば
+/// 名簿の定常到達を書く（最後のゴーストに載る）。
 pub fn seat_session(
     world: &mut World,
     session: GhostSession,
@@ -159,14 +169,27 @@ pub fn seat_session(
     origin: GhostSeatOrigin,
 ) -> GhostSeatId {
     let (seat, entity) = GhostSeatIndex::allocate(world, seat_names(&session));
+    let folder = crate::boot_resolve::running_folder(&current.ghost);
+    let remembered = current.ghost.route != crate::boot_resolve::GhostRoute::Switched;
     world
         .entity_mut(entity)
         .insert((origin, GhostSeatCurrent(current)));
+    let booted = session.runtime().is_some();
     if let Some(runtime) = session.runtime() {
         crate::ghost_session::ghost_session_scope_rect::wire(world, seat, runtime);
         crate::boot_seam::insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
     }
     put_session(world, seat, session);
+    if origin.writes_app_scope() {
+        crate::seat_roster::update(world, |roster, dir| {
+            roster.bind(&folder, seat);
+            if booted && remembered {
+                roster.running(dir, seat)
+            } else {
+                Ok(())
+            }
+        });
+    }
     seat
 }
 
@@ -231,11 +254,24 @@ pub fn unseat(world: &mut World, seat: GhostSeatId) -> Option<GhostSession> {
     }
     // 降ろす席は起こし直さないので、閉じた印は窓の作り直しへ渡さない。
     let _ = crate::app_exit::close_windows_for_restart(world, seat);
+    world.insert_resource(UnseatingGhost(seat_ghost_name(world, seat).to_owned()));
     forget_seat(world, seat);
+    world.remove_resource::<UnseatingGhost>();
     session
 }
 
-/// 席の表の消し方を登録する（系の登録のときに 1 回）。
+/// 席を降ろす間だけ在る、降ろす席のゴーストの名前（席の消し方が動く時には席の表から引けない）。
+#[derive(Resource)]
+pub(crate) struct UnseatingGhost(pub(crate) String);
+
+/// 降ろしている席のゴーストの名前（席の消し方の中でだけ空でない）。
+pub fn unseating_ghost_name(world: &World) -> &str {
+    world
+        .get_resource::<UnseatingGhost>()
+        .map_or("", |g| g.0.as_str())
+}
+
+/// 席の表の消し方を登録し、席の止まりの判定を据える（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {
     let mut forgetters = world.get_resource_or_init::<GhostSeatForgetters>();
     forgetters.register(forget_session);
@@ -246,6 +282,8 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(forget_in_seat_map::<crate::readme::ReadmeWiring>);
     forgetters.register(crate::switch_seat::forget_switch_seat);
     forgetters.register(crate::body_systems::forget_body_seat);
+    forgetters.register(crate::seat_closing::forget_closing_seat);
+    world.init_resource::<crate::seat_closing::SeatClosing>();
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

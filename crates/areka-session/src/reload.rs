@@ -536,6 +536,7 @@ pub fn on_switch_end(world: &mut World, seat: GhostSeatId, end: SwitchEnd) {
         SwitchEnd::Cancelled => "cancelled",
         SwitchEnd::NotAccepted => "not_accepted",
         SwitchEnd::TargetQuit => "target_quit",
+        SwitchEnd::Closing => "closing",
         SwitchEnd::DefaultFault | SwitchEnd::Fatal | SwitchEnd::WriteFailure => "fatal",
     };
     failed(seat, &flight.ghost, &flight.target, flight.origin, reason);

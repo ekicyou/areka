@@ -118,6 +118,11 @@ fn a_drop_on_b_reaches_only_b_and_a_result_for_a_gone_seat_is_logged_and_dropped
     let gone = events_named(&events, "install_event_seat_gone");
     assert_eq!(gone.len(), 1, "降りた席への結果を記録する: {events:?}");
     assert_eq!(gone[0].field("seat"), Some(b.id.to_string().as_str()));
+    assert_eq!(
+        gone[0].field_str("ghost"),
+        Some("b"),
+        "注文の宛先のゴーストで辿れる"
+    );
     assert!(
         event_ids(&a.kanade).is_empty() && event_ids(&b.kanade).is_empty(),
         "降りた席への結果はどこへも送らない"

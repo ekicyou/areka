@@ -146,7 +146,10 @@ pub(crate) enum Phase {
         talk: Option<ActiveTalk>,
     },
     /// `OnClose` の応答待ち（終了の理由は `OnClose` を組んだ時点で使い切る）。
-    ClosePending,
+    /// `then` が `Some` のときは `OnCloseAll` の応答待ちで、204 で続けて `OnClose` を送る。
+    ClosePending {
+        then: Option<CloseReason>,
+    },
     CloseTalkWait {
         talk_id: TalkId,
         deadline: Option<TimePoint>,

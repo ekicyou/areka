@@ -433,7 +433,7 @@ fn boot_with_positional_ghost_falls_back_to_the_default_ghost_balloon() {
     let (roots, ghost) = empty_root(&tmp);
     let (_, inner) = put_default_ghost(&tmp, &["inner"]);
     let (got, events) = boot_positional(&tmp, &roots, &ghost, None);
-    let (cfg, _, balloon, _, _) = got.expect("決まる");
+    let (cfg, _, balloon, _, _, _) = got.expect("決まる");
     assert_eq!(
         (balloon.route, &balloon.dir, &cfg.balloon_root),
         (BalloonRoute::DefaultGhost, &inner[0], &inner[0])
@@ -485,7 +485,7 @@ fn boot_with_positional_balloon_skips_the_last_resort() {
     put_default_ghost(&tmp, &["inner"]);
     let given = put_balloon(&tmp.child("given"));
     let (got, events) = boot_positional(&tmp, &roots, &ghost, Some(&given));
-    let (_, _, balloon, _, _) = got.expect("決まる");
+    let (_, _, balloon, _, _, _) = got.expect("決まる");
     assert_eq!((balloon.route, &balloon.dir), (BalloonRoute::Argv, &given));
     assert!(
         events_named(&events, "last_resort_balloon_used").is_empty(),

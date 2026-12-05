@@ -17,7 +17,9 @@ pub fn seat_for_test(world: &mut World, session: GhostSession) {
 }
 
 /// 1 体の World の席を据える（2 度目からは同じ席の中身を替える）。席に決めが無ければ起動の文脈の起動の決めを付ける。`None` は降ろした後（ゴーストが居ない）の席。
+/// 起動の文脈が在れば、初めて据える席を `fn main` と同じく名簿へ加えて結ぶ（起動が成功していれば定常到達も書く）。
 pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
+    let booted = session.as_ref().is_some_and(|s| s.runtime().is_some());
     let seat = first_seat(world).unwrap_or_else(|| {
         let names = session
             .as_ref()
@@ -28,6 +30,7 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
             });
         let (seat, entity) = GhostSeatIndex::allocate(world, names);
         world.entity_mut(entity).insert(GhostSeatOrigin::Startup);
+        add_to_roster(world, seat, booted);
         seat
     });
     let entity = world.resource::<GhostSeatIndex>().entity(seat);
@@ -51,6 +54,24 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
             }
         }
     }
+}
+
+fn add_to_roster(world: &mut World, seat: GhostSeatId, booted: bool) {
+    let Some(folder) = world
+        .get_resource::<BootContext>()
+        .map(|ctx| crate::boot_resolve::running_folder(&ctx.startup.ghost))
+    else {
+        return;
+    };
+    crate::seat_roster::update(world, |roster, dir| {
+        roster.add(dir, &folder)?;
+        roster.bind(&folder, seat);
+        if booted {
+            roster.running(dir, seat)
+        } else {
+            Ok(())
+        }
+    });
 }
 
 /// 最初の席の知らせの受信端を `notices` に替える（席が無ければ実行系の無いセッションで据える）。

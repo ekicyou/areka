@@ -7,8 +7,8 @@ use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
 use super::{
-    balloon_frame, bind_pending_menu, ghost_frame, reset_balloon_pos_frame, reset_pos_frame,
-    shell_frame, wire_menu,
+    balloon_frame, bind_pending_menu, close_all_frame, ghost_frame, reset_balloon_pos_frame,
+    reset_pos_frame, shell_frame, wire_menu,
 };
 
 /// 本番と同じ結線の口で席のメニューの結線を作って枠を登記し、席の表へ移して照会の受け端を返す。
@@ -20,6 +20,7 @@ pub(crate) fn put_fake_menu_for_test(world: &mut World, seat: GhostSeatId) -> Re
     balloon_frame::register(world);
     reset_pos_frame::register(world);
     reset_balloon_pos_frame::register(world);
+    close_all_frame::register(world);
     bind_pending_menu(world, seat);
     rx
 }

@@ -263,14 +263,18 @@ fn undecodable_shell_keeps_the_old_mount_and_records_one_error() {
 /// 待ちの間の閉鎖要求: `raise-event` 無しの切替を受理し、命令を運んだ台本の
 /// 終わりを待つ間に、キャラ窓への OS の閉鎖要求（メニューの「終了」と同じ終了要求）が届くと、
 /// 切替は取りやめ（`closing`）で差し替え・イベント・記憶は 0。台本が終わると通常の終了
-/// 経路（`GET OnClose` → kanade の停止 → 全窓を閉じて終了の指示）で終わる。
+/// 経路（`GET OnCloseAll` の 204 → `GET OnClose` → kanade の停止 → 全窓を閉じて終了の指示）で終わる。
 ///
 /// # 非空虚性
 /// 待ちの見張りが終了の保留を見ないと（kanade の見極めの終了の保留の段を外す）、台詞の時計を止めた
 /// 間に取りやめが届かず、取りやめの記録も出ないまま終わって赤。
 #[test]
 fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
-    let mut lap = lap_rig(|| standard_script(BOOT_TO_SECOND_PLAIN).get("OnClose", Ok(None)));
+    let mut lap = lap_rig(|| {
+        standard_script(BOOT_TO_SECOND_PLAIN)
+            .get("OnCloseAll", Ok(None))
+            .get("OnClose", Ok(None))
+    });
     let steady = lap.rig.wait_steady();
     let mut log = LookLog::default();
     let windows = lap.windows.clone();
@@ -327,6 +331,7 @@ fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
+                "GET OnCloseAll".to_owned(),
                 "GET OnClose".to_owned(),
                 "UNLOAD".to_owned(),
             ],

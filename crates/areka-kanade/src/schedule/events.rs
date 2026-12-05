@@ -23,6 +23,7 @@
 //! | `basewareversion` | NOTIFY | Ref0=`config.baseware_version`・Ref1=`config.baseware_name`（Ref2 省略） |
 //! | `OnSecondChange` | GET（talk 再生可能時）／NOTIFY（talk 再生不能時） | Ref0=`now の 100ns の数 / 36_000_000_000` の 10 進文字列・Ref1=`"0"`・Ref2=`"0"`・Ref3=`"1"`(GET)/`"0"`(NOTIFY) |
 //! | `OnClose` | GET | Ref0=`reason.as_ref_str()`（"user"/"system"）・"user" のみ Ref1=Ref2=スコープ番号（ForceQuit の NOTIFY は Ref0 のみ） |
+//! | `OnCloseAll` | GET／NOTIFY | `OnClose` と同じ並び（NOTIFY は Ref0 のみ・組み立ては `events_close_all.rs`） |
 //! | `OnDestroy` | NOTIFY（台詞の切れ目の口の印） | Ref0=`reload`（SHIORI だけの読み直し・`areka_session::reload` が渡す列のまま） |
 //! | `OnChoiceSelectEx` | GET | Ref0=ラベル・Ref1=選択肢 ID・Ref2 以降=付随参照列（空なら位置なし） |
 //! | `OnChoiceSelect` | GET | Ref0=選択肢 ID |
@@ -135,6 +136,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnSecondChange",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnClose:1
     "OnClose",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnCloseAll:1
+    "OnCloseAll",
     // shiori の読み直しの 1 語。NOTIFY・Ref0=`reload`。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnDestroy:1
     "OnDestroy",

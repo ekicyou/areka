@@ -16,7 +16,7 @@ use crate::ghost_session::ghost_seats::seat_origin;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
-fn booted(rig: &SwitchRig, folder: &str) -> bool {
+pub(super) fn booted(rig: &SwitchRig, folder: &str) -> bool {
     rig.calls(folder).last().is_some_and(|calls| {
         calls
             .iter()
@@ -34,7 +34,7 @@ fn on_boot_refs(rig: &SwitchRig, folder: &str) -> Option<usize> {
 }
 
 /// A を 1 体目として起こした足場（B の SHIORI は `b`）。App スコープの置き場を実行系へ渡す。
-fn rig_with_a(b: FakeShiori) -> (SwitchRig, GhostSeatId) {
+pub(super) fn rig_with_a(b: FakeShiori) -> (SwitchRig, GhostSeatId) {
     let mut rig = SwitchRig::new(vec![
         (
             "A",
@@ -65,7 +65,7 @@ fn running(rig: &SwitchRig, seat: GhostSeatId) -> bool {
 }
 
 /// 席のセッションを取り出して有界に降ろす。
-fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
+pub(super) fn shut_down(rig: &mut SwitchRig, seat: GhostSeatId) -> bool {
     let Some(session) = rig.world.non_send_mut::<GhostSeats>().take(seat) else {
         return true;
     };
@@ -100,7 +100,8 @@ fn second_ghost_boots_like_the_first_and_writes_only_its_ghost_scope() {
     })));
     let b_dir = rig.root.ghost_dir("B");
 
-    let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    let b =
+        boot_extra_seat(&mut rig.world, &b_dir, GhostSeatOrigin::TestEntry).expect("B を起こす");
     let reached = rig.pump_until(|rig| booted(rig, "B"));
     barrier(&rig, a);
     barrier(&rig, b);
@@ -142,7 +143,8 @@ fn same_folder_is_refused_and_leaves_the_first_running() {
     let (mut rig, a) = rig_with_a(FakeShiori::ConnectFail);
     let a_dir = rig.root.ghost_dir("A");
 
-    let (got, events) = capture(|| boot_extra_seat(&mut rig.world, &a_dir));
+    let (got, events) =
+        capture(|| boot_extra_seat(&mut rig.world, &a_dir, GhostSeatOrigin::TestEntry));
     let observed = (
         got,
         seat_count(&rig),
@@ -171,7 +173,8 @@ fn missing_folder_is_refused_without_a_seat() {
     let (mut rig, a) = rig_with_a(FakeShiori::ConnectFail);
     let missing = rig.root.ghost_dir("無い");
 
-    let (got, events) = capture(|| boot_extra_seat(&mut rig.world, &missing));
+    let (got, events) =
+        capture(|| boot_extra_seat(&mut rig.world, &missing, GhostSeatOrigin::TestEntry));
     let observed = (
         got,
         seat_count(&rig),
@@ -192,7 +195,8 @@ fn boot_failure_leaves_no_seat_and_the_first_running() {
     let (mut rig, a) = rig_with_a(FakeShiori::WiringFail);
     let b_dir = rig.root.ghost_dir("B");
 
-    let (got, events) = capture(|| boot_extra_seat(&mut rig.world, &b_dir));
+    let (got, events) =
+        capture(|| boot_extra_seat(&mut rig.world, &b_dir, GhostSeatOrigin::TestEntry));
     let observed = (
         matches!(got, Err(ExtraSeatRefusal::BootFailed { .. })),
         seat_count(&rig),
@@ -265,7 +269,7 @@ fn switch_a_to_b_on(origin: GhostSeatOrigin) -> (Option<String>, Option<String>,
 fn switch_on_a_test_entry_seat_writes_no_app_scope() {
     assert_eq!(
         switch_a_to_b_on(GhostSeatOrigin::TestEntry),
-        (Some("A".to_owned()), None, true),
+        (Some("A".to_owned()), Some("A".to_owned()), true),
         "最後のゴースト・起動中の印・B のシェルの記憶"
     );
 }

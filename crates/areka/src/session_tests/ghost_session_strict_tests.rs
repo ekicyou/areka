@@ -184,13 +184,13 @@ fn origin_given_to_source_reaches_wiring_inputs() {
 ///
 /// 倒れた先が成功する形は、ゴーストの根は本物・バルーンの根だけが無い入力で作る（結線は資産の
 /// 組立で失敗し、LogSink の起動は mount が通るので成功する。SHIORI は使わない helper の経路で
-/// 接続に失敗し、kanade は非同期に止まる）。このとき LogSink の腕の App スコープの置き場は結線の
-/// 入力のもの＝起動の直後の「最後に使ったゴースト」はその置き場へ書かれる（実行体の隣の既定の
-/// 置き場へは書かない）。書き込みは降ろすときに反映されるので、降ろした後に読む。
+/// 接続に失敗し、kanade は非同期に止まる）。このとき LogSink の腕の実行系の記憶の書き手は、結線の
+/// 入力の App スコープの置き場へ「最後に使ったゴースト」を書かない（App の範囲は席の名簿が書く）。
+/// 書き込みは降ろすときに反映されるので、降ろした後に読む。
 ///
 /// # 非空虚性
-/// fallback の腕で旗を立てないと 1・2 番目が偽で赤。App スコープの置き場を結線の入力から写さないと
-/// 既定の置き場（`default_app_profile_dir`）へ書かれ、読み返しが `None` で赤。
+/// fallback の腕で旗を立てないと 1・2 番目が偽で赤。起動の直後の記憶が App の範囲を書くと、結線の
+/// 入力の置き場の読み返しが `Some` で赤。
 #[test]
 fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
     use crate::sample_test_support::switch_rig;
@@ -269,7 +269,7 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             (true, false),
             (true, true),
             true,
-            Some("A".to_owned()),
+            None,
             Some(false),
             true,
             false,

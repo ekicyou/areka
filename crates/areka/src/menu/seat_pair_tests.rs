@@ -236,6 +236,41 @@ fn items_chosen_on_b_act_on_b_only() {
     );
 }
 
+/// 2 体のとき B の窓のメニューには「終了」と「すべて終了」がどちらも選べる形で出て、
+/// 「すべて終了」は起きた順に A・B の両方へ全体の終了を送る。
+#[test]
+fn with_two_ghosts_both_close_items_show_and_close_all_reaches_both() {
+    let tmp = TempPath::under_target("menu-seat-pair-close-all");
+    let (mut world, a, b) = two_seats(&tmp);
+    let window = char_window(&mut world, b.id);
+    right_click(&mut world, window);
+    let (seat, snapshot) = opened(&mut world);
+    let enabled = |frame: Frame| {
+        snapshot
+            .iter()
+            .find(|(f, _)| *f == frame)
+            .map(|(_, item)| item.enabled)
+    };
+    let shown = (enabled(Frame::Close), enabled(Frame::CloseAll));
+
+    leaf(&snapshot, Frame::CloseAll)(&mut world, &MenuContext { seat, scope: 0 });
+
+    let all_to = |s: &Seat| {
+        let sent: Vec<KanadeMsg> = s.input.kanade.try_iter().collect();
+        matches!(
+            sent.as_slice(),
+            [KanadeMsg::CloseRequest {
+                reason: CloseReason::UserAll { scope: 0 }
+            }]
+        )
+    };
+    assert_eq!(
+        (shown, all_to(&a), all_to(&b)),
+        ((Some(true), Some(true)), true, true),
+        "出た項目（終了・すべて終了）・A と B へ全体の終了がちょうど 1 件ずつ"
+    );
+}
+
 /// 席のキャラ窓でメニューを開き、「シェル位置初期化」の葉を返す。
 fn reset_item_on(world: &mut World, seat: GhostSeatId) -> MenuItem {
     let window = char_window(world, seat);
@@ -355,8 +390,12 @@ fn a_shell_chosen_on_b_menu_starts_the_switch_on_b() {
     assert!(rig.pump_until(|rig| rig_booted(rig, "A")), "A が起きない");
     let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
-    let b = areka_session::ghost_seat_extra::boot_extra_seat(&mut rig.world, &b_dir)
-        .expect("B を起こす");
+    let b = areka_session::ghost_seat_extra::boot_extra_seat(
+        &mut rig.world,
+        &b_dir,
+        areka_session::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("B を起こす");
     assert!(rig.pump_until(|rig| rig_booted(rig, "B")), "B が起きない");
     assert!(
         rig.pump_input_until(|rig| seat_windows(&rig.world, b).is_some()),

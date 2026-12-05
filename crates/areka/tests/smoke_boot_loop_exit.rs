@@ -307,7 +307,7 @@ fn unwritable_direction_stops_boot_with_memory_write_alert() {
         "「areka を起動できません」（記憶を書けないので）の告知の記録はちょうど 1 件のはずが {alerts} 件。\
          \n--- child output ---\n{all}"
     );
-    for mark in [REAL_WINDOWS, "session_mark_written"] {
+    for mark in [REAL_WINDOWS, "roster_written"] {
         let n = all.lines().filter(|l| l.contains(mark)).count();
         assert_eq!(
             n, 0,

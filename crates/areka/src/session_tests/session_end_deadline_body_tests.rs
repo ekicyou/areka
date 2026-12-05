@@ -18,7 +18,7 @@ const DEADLINE_CALL_TOKENS: [&str; 4] = [
 /// 全部の席を降ろす繰り返しが期限つきで降ろす 1 行・`GhostSession` の委譲の 4 行だけ。
 const ALLOWED_DEADLINE_CALLS: [(&str, &str); 4] = [
     (
-        "areka-session/ghost_session_handle.rs",
+        "areka-session/seat_reaper.rs",
         "let (result, fired) = runtime.shutdown_within(reason, budget);",
     ),
     (

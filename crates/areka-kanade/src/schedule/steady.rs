@@ -17,7 +17,7 @@
 //! - `Steady{talk: None}` の次 Tick（Steady 遷移直後の握手開始）
 //! - active talk の `TalkDone{reason: Ended | Interrupted}` 受領時
 //!
-//! 握手開始＝`OnClose` GET 発行＋`ClosePending` への遷移（ClosePending 以降は close.rs の責務）。
+//! 握手開始（`OnCloseAll` か `OnClose` の GET と `ClosePending` への遷移）は close.rs の `begin_close`。
 
 use super::choice::{CascadePlan, choice_deadline, plan_cascade};
 use super::{Action, CascadeNext, ChoicePhase, ChoiceState, Input, Phase, State, events};
@@ -692,7 +692,7 @@ fn on_tick(mut state: State, now: TimePoint) -> (State, Vec<Action>) {
     if matches!(state.phase, Phase::Steady { talk: None })
         && let Some(reason) = state.pending_close.take()
     {
-        return begin_close(state, reason);
+        return super::close::begin_close(state, reason);
     }
     // GET/NOTIFY・Ref3・Status を単一スナップショットから導出する。State::snapshot は
     // Steady{None}→talk 非アクティブ（GET・Ref3=1・status 空）、Steady{Some}→talk アクティブ
@@ -843,7 +843,7 @@ fn on_talk_done(mut state: State, _done: TalkDone) -> (State, Vec<Action>) {
             super::clear_choice_ledger(&mut state, "steady_talk_done");
             if let Some(reason) = state.pending_close.take() {
                 tracing::info!(target: "kanade", event = "steady_talk_done_close", reason = reason.as_ref_str(), "talk 完了——保留 close を消化し握手開始");
-                begin_close(state, reason)
+                super::close::begin_close(state, reason)
             } else {
                 tracing::info!(target: "kanade", event = "steady_talk_done", "talk 完了——定常運転へ復帰");
                 state.phase = Phase::Steady { talk: None };
@@ -862,7 +862,7 @@ fn on_close_request(mut state: State, reason: CloseReason) -> (State, Vec<Action
     match state.phase {
         Phase::Steady { talk: None } => {
             tracing::info!(target: "kanade", event = "steady_close_now", reason = reason.as_ref_str(), "close 指示——active talk なし・即握手開始");
-            begin_close(state, reason)
+            super::close::begin_close(state, reason)
         }
         Phase::Steady { talk: Some(_) } => {
             tracing::info!(target: "kanade", event = "steady_close_pending", reason = reason.as_ref_str(), "close 指示——active talk あり・保留記録（TalkDone を待つ）");
@@ -871,22 +871,6 @@ fn on_close_request(mut state: State, reason: CloseReason) -> (State, Vec<Action
         }
         _ => steady_phase_unexpected(state, "CloseRequest"),
     }
-}
-
-/// close 握手開始: `OnClose` GET を発行し `ClosePending` へ遷移する。
-///
-/// この Steady→ClosePending 遷移は本層の責務である。ClosePending 以降の握手
-/// （応答処理・CloseTalkWait・期限・別れの台詞の完了→終了・204→無言終了）は close.rs が実装する。
-fn begin_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
-    tracing::info!(target: "kanade", event = "close_handshake_begin", reason = reason.as_ref_str(), "OnClose GET を発行し握手を開始");
-    state.phase = Phase::ClosePending;
-    // close 系遷移の掃除点。`CloseRequest` の**受領**（active talk 中の保留記録）では
-    // 掃除しない——保留は遷移ではなく、そこで帳簿を消すと選択が棄却されてバリアが解けず、
-    // 待っている `TalkDone` が永遠に来ないため握手そのものが進まなくなる。
-    super::clear_choice_ledger(&mut state, "close_handshake_begin");
-    // 通常 close 握手は会話なしの作り方で行う（online と balloon だけ写しから残す）。
-    let call = events::on_close(reason, &state.snapshot_without_talk());
-    (state, vec![Action::ShioriRequest(call)])
 }
 
 /// Steady 以外の Phase が steady::step に届いた場合の防御アーム（構造上発生しない）。

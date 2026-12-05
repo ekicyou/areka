@@ -9,8 +9,7 @@
 //!
 //! 既定の定数 [`DEFAULT_GHOST_FOLDER`]／[`DEFAULT_BALLOON_FOLDER`] はこのファイルだけが持ち、
 //! 解決の判断での参照はそれぞれゴーストの段 4・バルーンの段 6 の 1 か所だけ。
-//! 判断の外では、切替の降ろした直後の記憶 [`write_switch_drop`] が既定ゴーストを最後のゴーストの
-//! 書き先に使う。
+//! 判断の外では、席の名簿（`seat_roster`）が切替の途中の最後のゴーストに既定ゴーストを使う。
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -22,7 +21,7 @@ use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
     PersistFailure, PersistKey, PersistOutcome, PersistScope, ScopeRoots, SylphyaPublisher,
-    load_scope, remove_scope_keys, save_scope,
+    load_scope, remove_scope_keys,
 };
 
 // 判断と記憶の直読みの消費者は起動前の解決（`install::startup::resolve_boot`）。記憶の書き込み
@@ -448,20 +447,10 @@ fn app_roots(app_profile_dir: &Path) -> ScopeRoots {
     }
 }
 
-/// App スコープへ実 fs で直接書く。失敗は `save_scope` がログ済み・結末の `warn!` は呼び手が残す。
-fn save_app(app_profile_dir: &Path, entries: Vec<(PersistKey, String)>) -> PersistOutcome {
-    save_scope(
-        PersistScope::App,
-        &app_roots(app_profile_dir),
-        &fs_backend(),
-        entries,
-    )
-}
-
 // ---------------------------------------------------------------- 起動中の印
 //
-// 印（App スコープ `areka.last.running`）は「今動いているゴーストの名前」。起こす前に書き、
-// きれいな終わりでだけ消す（強制終了・クラッシュ・電源断では消えずに残る）。次の起動で残って
+// 印（App スコープ `areka.last.running`）は「今動いているゴーストのフォルダ名の並び」。起こす前に
+// 名簿（`seat_roster`）が書き、きれいな終わりでだけ消す（強制終了・クラッシュ・電源断では消えずに残る）。次の起動で残って
 // いれば前回はきれいに終わらなかった＝最後のゴーストの記憶を読まずに解き、`OnBoot` の Ref7 に載せる。
 
 /// 起動中の印（App スコープ `areka.last.running`）。空文字・無しは `None`。読むだけで消さない。
@@ -473,81 +462,17 @@ pub fn read_session_mark(app_profile_dir: &Path) -> Option<String> {
     )
 }
 
-/// 印を書く（初回の起動の前・呼び手は argv で始まったプロセスでないときだけ呼ぶ）。
-/// 書けなければ失敗の中身を返す（呼び手が起動を止める）。
-pub fn write_session_mark(app_profile_dir: &Path, running: &str) -> Result<(), PersistFailure> {
-    match save_app(
-        app_profile_dir,
+/// 前の走りが残した印を置き場へ直に書く（テストが前の状態を据える）。本番の書き手は名簿だけ。
+#[cfg(any(test, feature = "test-support"))]
+pub fn seed_session_mark(app_profile_dir: &Path, running: &str) -> Result<(), PersistFailure> {
+    match areka_sylphya::save_scope(
+        PersistScope::App,
+        &app_roots(app_profile_dir),
+        &fs_backend(),
         vec![(PersistKey::LastRunning, running.to_owned())],
     ) {
-        PersistOutcome::Saved => {
-            tracing::info!(
-                event = "session_mark_written",
-                ghost = running,
-                "[boot_resolve] 起動中の印を書きました"
-            );
-            Ok(())
-        }
-        PersistOutcome::Withheld => {
-            tracing::info!(
-                event = "session_mark_withheld",
-                ghost = running,
-                "[boot_resolve] 読み取りだけなので、起動中の印を書きませんでした"
-            );
-            Ok(())
-        }
-        PersistOutcome::Degraded(failure) => {
-            tracing::warn!(
-                event = "session_mark_write_degraded",
-                ghost = running,
-                dir = %app_profile_dir.display(),
-                reason = ?failure.cause,
-                "[boot_resolve] 起動中の印を記憶へ書けませんでした（起動を止めます）"
-            );
-            Err(failure)
-        }
-    }
-}
-
-/// 切替で前のゴーストを降ろした直後: 最後に使ったゴースト＝既定と（`mark` が在れば）印＝切替先を
-/// 1 回の書き込みで書く。argv で始まったプロセスは `mark` に `None` を渡す（印に触れない）。
-/// 呼び手は `ghost_switch::switch_to`。書けなければ失敗の中身を返す（呼び手が終える）。
-pub(crate) fn write_switch_drop(
-    app_profile_dir: &Path,
-    mark: Option<&str>,
-) -> Result<(), PersistFailure> {
-    let mut entries = vec![(PersistKey::LastGhost, DEFAULT_GHOST_FOLDER.to_owned())];
-    entries.extend(mark.map(|m| (PersistKey::LastRunning, m.to_owned())));
-    match save_app(app_profile_dir, entries) {
-        PersistOutcome::Saved => {
-            tracing::info!(
-                event = "switch_drop_recorded",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                "[boot_resolve] 降ろした直後の記憶を書きました（最後のゴーストは既定・印は切替先・- は argv なので印に触れていない）"
-            );
-            Ok(())
-        }
-        PersistOutcome::Withheld => {
-            tracing::info!(
-                event = "switch_drop_withheld",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                "[boot_resolve] 読み取りだけなので、降ろした直後の記憶を書きませんでした"
-            );
-            Ok(())
-        }
-        PersistOutcome::Degraded(failure) => {
-            tracing::warn!(
-                event = "switch_drop_record_degraded",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                dir = %app_profile_dir.display(),
-                reason = ?failure.cause,
-                "[boot_resolve] 降ろした直後の記憶を書けませんでした（終了します）"
-            );
-            Err(failure)
-        }
+        PersistOutcome::Degraded(failure) => Err(failure),
+        PersistOutcome::Saved | PersistOutcome::Withheld => Ok(()),
     }
 }
 
@@ -626,18 +551,22 @@ pub fn keep_session_mark(app_profile_dir: &Path, reason: &'static str, first: Op
     }
 }
 
-/// 印に書く名前: 決まったゴーストの場所の descript の `name`、無ければフォルダ名（argv 以外の決定だけが来る）。
-/// 和は引かない（同じフォルダ名が別の根から見えても、動いているゴーストの名前を書く）。
-pub fn running_name(ghost: &GhostDecision) -> String {
-    let folder = ghost.folder.clone().unwrap_or_else(|| {
-        // argv の決定は印を書かない（呼び手が旗で止める）。来たらフォルダの末尾で代える。
+/// 印の項目に載るフォルダ名（argv の決定はフォルダの末尾）。
+pub fn running_folder(ghost: &GhostDecision) -> String {
+    ghost.folder.clone().unwrap_or_else(|| {
         ghost
             .dir
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
-    });
-    areka_ghost::catalog::descript_name(&ghost.dir.join("ghost").join("master")).unwrap_or(folder)
+    })
+}
+
+/// 動いているゴーストの名前: 決まったゴーストの場所の descript の `name`、無ければフォルダ名。
+/// 和は引かない（同じフォルダ名が別の根から見えても、動いているゴーストの名前を返す）。
+pub fn running_name(ghost: &GhostDecision) -> String {
+    areka_ghost::catalog::descript_name(&ghost.dir.join("ghost").join("master"))
+        .unwrap_or_else(|| running_folder(ghost))
 }
 
 /// 起動成功時に書く内容。
@@ -649,27 +578,12 @@ pub struct LastUsed<'a> {
 }
 
 impl LastUsed<'_> {
-    /// App へ `LastGhost`（argv 以外のとき）、Ghost へ `LastBalloon`（[`BalloonRoute::writes_memory`] が真のときだけ＝argv と最後の段は書かない）＋`LastShell`
-    /// （常に）を投函する。argv で決まった側は書かず info を残す。投函だけで待たない
-    /// （反映は `GhostRuntime::shutdown` の barrier に任せる）。
+    /// Ghost へ `LastBalloon`（[`BalloonRoute::writes_memory`] が真のときだけ＝argv と最後の段は書かない）＋`LastShell`
+    /// （常に）を投函する。App の範囲（最後のゴースト・起動中の印）は席の名簿（`seat_roster`）が書く。
+    /// 投函だけで待たない（反映は `GhostRuntime::shutdown` の barrier に任せる）。
     /// `areka.last.shell` は次の起動のシェルの決定（[`decide_boot_shell`]）が読む。
     /// 記憶の先が無かった起動では、ここで今マウントした既定のシェルへ書き直る。
     pub fn record(&self, publisher: &SylphyaPublisher) {
-        self.record_in(publisher, true);
-    }
-
-    /// [`LastUsed::record`] の、App スコープを書くかを選べる形（検査用の入口の席は書かない）。
-    pub fn record_in(&self, publisher: &SylphyaPublisher, app_scope: bool) {
-        let ghost = if app_scope {
-            remembered(
-                self.ghost.route == GhostRoute::Argv,
-                "ghost",
-                &self.ghost.dir,
-                &self.ghost.folder,
-            )
-        } else {
-            None
-        };
         let balloon = if self.balloon.route.writes_memory() {
             remembered(false, "balloon", &self.balloon.dir, &self.balloon.folder)
         } else if self.balloon.route == BalloonRoute::Argv {
@@ -683,12 +597,6 @@ impl LastUsed<'_> {
             );
             None
         };
-        if let Some(folder) = ghost {
-            publisher.persist_put(
-                PersistScope::App,
-                vec![(PersistKey::LastGhost, folder.to_owned())],
-            );
-        }
         let mut entries: Vec<_> = balloon
             .map(|folder| (PersistKey::LastBalloon, folder.to_owned()))
             .into_iter()
@@ -697,11 +605,10 @@ impl LastUsed<'_> {
         publisher.persist_put(PersistScope::Ghost, entries);
         tracing::info!(
             event = "last_used_recorded",
-            ghost = ghost.unwrap_or("-"),
+            ghost = ?self.ghost.folder,
             balloon = balloon.unwrap_or("-"),
             shell = self.shell_folder,
-            app_scope,
-            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv か最後の段で決まったか、App スコープを書かない席なので書いていない）"
+            "[boot_resolve] 最後に使ったバルーンとシェルを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
         );
     }
 }

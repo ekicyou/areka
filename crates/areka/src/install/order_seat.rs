@@ -1,7 +1,7 @@
 //! インストールの注文の席（イベントと結果の知らせの宛先・素性と記録を読むゴースト）。
 
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
-use areka_session::ghost_session::ghost_seats::app_scope_seat;
+use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use bevy_ecs::world::World;
 
 use super::desk::InstallDesk;
@@ -12,7 +12,7 @@ pub(crate) fn order_seat(world: &World) -> Option<GhostSeatId> {
     world
         .get_non_send::<InstallDesk>()
         .and_then(|desk| desk.order_seat)
-        .or_else(|| app_scope_seat(world))
+        .or_else(|| orderless_target_seat(world))
 }
 
 /// 席が降りているか（席の表に無いか）。

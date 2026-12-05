@@ -79,7 +79,7 @@ fn can_send(phase: &Phase) -> bool {
     matches!(
         phase,
         Phase::Steady { .. }
-            | Phase::ClosePending
+            | Phase::ClosePending { .. }
             | Phase::CloseTalkWait { .. }
             | Phase::ChangePending
             | Phase::ChangeTalkWait { .. }
