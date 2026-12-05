@@ -179,7 +179,7 @@
   - _Requirements: 3.8_
 
 - [ ] 6. 起動・セッション・切り替え・メニューへの結線
-- [ ] 6.1 SHIORI の資源の照会の id と返信を資源名の型で運び、照会の呼び手を追従させる
+- [x] 6.1 SHIORI の資源の照会の id と返信を資源名の型で運び、照会の呼び手を追従させる
   - 照会の欄と返信の型を替え、照会を組む・照合する所（更新の担い手・メニューの照会・それらのテスト）を追従させる。欄を `..` で受けるだけの所は変えない
   - 起動の先読みの口は固定の名前のまま変えない
   - 完了の姿: 照会を使う本体と運行のテストが中身の意図を変えずに緑
@@ -286,3 +286,5 @@
 - 5.6: `run_text_phase` は `seat` を受けるようになった（呼び手は `GhostSeatId` を渡す）。振り分けのループは `drain_resnap.rs` に残す（`wiring.presenter.apply(world, cmd)` を字面で読む檻があるため）。順の檻は `frame/scope_add_hold_tests.rs`（実 GPU の足場 22 通り・約 11 秒）。
 - 5.7: 位置の預かりは作成待ちのスコープを動かす・基準にする・対象にする指令（SetAlignment を含む）を預かる。SetSticky の組の相手が作成待ちだと `sticky_member_absent` の warn が 1 件出る（働きは壊れない）。作成待ちのスコープに位置の記憶があると、`\p[3]\![execute,resetwindowpos]` の後でもその窓は記憶の位置に立つ（端のケース）。
 - 5.8: 初めての表示の印は配置の `first_show::ShownOnce`（`awaits_first_show`）。起動の保存は未表示のスコープ 2 以降の仮の位置を書かない。初めての表示の詰め直しでは、記憶から戻した窓は印（Left/Right）があっても付け直さない（「記憶から戻した窓は動かさない」の字面どおり・起動の確定とは違う）。開発者の意図と違えば要相談。
+- 6.1: メニューの `send_query` は今も `Vec<&'static str>` を受けて中で `ResourceId::Fixed` に包む。6.2 で `char2.popupmenu.visible` を送るには `query_ids`・`send_query`・`interpret` の `visible_id` を `ResourceId` に替える。`interpret` の `menu_resource_unexpected_id` の warn の道にはテストが無い。
+- 範囲外: `areka` の `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が機械の負荷が高いときに 1 回赤になった（単独では緑・答えるスレッドの時間に依る）。完了の棚卸で起票を判断する。

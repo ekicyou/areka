@@ -10,7 +10,7 @@ use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{CloseReason, KanadeMsg};
 use bevy_ecs::schedule::Schedules;
 use temp_path_kit::TempPath;
@@ -91,9 +91,9 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
             assert_eq!(
                 ids,
                 [
-                    "kero.popupmenu.visible",
-                    "readmebutton.caption",
-                    "closebutton.caption"
+                    ResourceId::Fixed("kero.popupmenu.visible"),
+                    ResourceId::Fixed("readmebutton.caption"),
+                    ResourceId::Fixed("closebutton.caption")
                 ]
             );
             reply
@@ -102,12 +102,18 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     };
     reply
         .send(vec![
-            ("kero.popupmenu.visible", ResourceOutcome::NoContent),
             (
-                "readmebutton.caption",
+                ResourceId::Fixed("kero.popupmenu.visible"),
+                ResourceOutcome::NoContent,
+            ),
+            (
+                ResourceId::Fixed("readmebutton.caption"),
                 ResourceOutcome::Value("取扱説明書(&R)".to_string()),
             ),
-            ("closebutton.caption", ResourceOutcome::Value(String::new())),
+            (
+                ResourceId::Fixed("closebutton.caption"),
+                ResourceOutcome::Value(String::new()),
+            ),
         ])
         .expect("受け口は生きている");
 
@@ -223,7 +229,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_a_menu_without_panic() {
         reply
             .send(
                 ids.iter()
-                    .map(|id| (*id, ResourceOutcome::NoContent))
+                    .map(|id| (id.clone(), ResourceOutcome::NoContent))
                     .collect(),
             )
             .expect("受け口は生きている");

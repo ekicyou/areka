@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 
 use super::{Frame, ItemBody, MenuItem};
 
@@ -228,7 +228,7 @@ impl QueryFailure {
 }
 
 /// 照会の返り値（問い合わせた名前と、その結果の組）。
-pub(crate) type QueryReply = Vec<(&'static str, ResourceOutcome)>;
+pub(crate) type QueryReply = Vec<(ResourceId, ResourceOutcome)>;
 
 /// 運行（kanade）へ照会を送る。**送るだけで返事は待たない**。
 ///
@@ -242,6 +242,7 @@ pub(crate) fn send_query(
     ids: Vec<&'static str>,
 ) -> Result<ReplyReceiver<QueryReply>, QueryFailure> {
     let (reply, receiver) = reply_channel::<QueryReply>();
+    let ids = ids.into_iter().map(ResourceId::Fixed).collect();
     kanade
         .send(KanadeMsg::ResourceQuery { ids, reply })
         .map_err(|_| QueryFailure::SendFailed)?;
@@ -283,11 +284,11 @@ pub(crate) fn interpret(
     let mut captions = CaptionMap::default();
     let mut visibility = Visibility::Show;
     // 記録は表示 1 回につき 1 行ずつなので、名前をここへ貯めてから最後にまとめて出す。
-    let mut empty: Vec<&'static str> = Vec::new();
-    let mut failed: Vec<(&'static str, String)> = Vec::new();
+    let mut empty: Vec<String> = Vec::new();
+    let mut failed: Vec<(String, String)> = Vec::new();
 
     for (id, outcome) in reply {
-        if id == visible_id {
+        if id.as_str() == visible_id {
             if let ResourceOutcome::Value(value) = &outcome
                 && value == "0"
             {
@@ -295,19 +296,28 @@ pub(crate) fn interpret(
                 tracing::info!(
                     event = "menu_suppressed_by_visible",
                     scope = scope,
-                    id = id,
+                    id = id.as_str(),
                     "[menu] suppressed by popupmenu.visible"
                 );
             }
             if let ResourceOutcome::Failed(reason) = outcome {
-                failed.push((id, reason));
+                failed.push((id.as_str().to_owned(), reason));
             }
             continue;
         }
+        let ResourceId::Fixed(id) = id else {
+            tracing::warn!(
+                event = "menu_resource_unexpected_id",
+                scope = scope,
+                id = id.as_str(),
+                "[menu] resource answered for an id that was not asked: ignored"
+            );
+            continue;
+        };
         match outcome {
             ResourceOutcome::Value(value) if !value.is_empty() => captions.insert(id, value),
-            ResourceOutcome::Value(_) | ResourceOutcome::NoContent => empty.push(id),
-            ResourceOutcome::Failed(reason) => failed.push((id, reason)),
+            ResourceOutcome::Value(_) | ResourceOutcome::NoContent => empty.push(id.to_owned()),
+            ResourceOutcome::Failed(reason) => failed.push((id.to_owned(), reason)),
         }
     }
 

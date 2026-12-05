@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
@@ -365,7 +365,7 @@ fn resolve_targets_without_a_context_resolves_nothing() {
 const COPY_URL: &str = "https://shiori.example/emo/";
 
 /// kanade に届いた照会（名前の列と返信端）。照会でない送出は無い。
-fn queries(kanade: &Receiver<KanadeMsg>) -> Vec<(Vec<&'static str>, ReplySender<QueryReply>)> {
+fn queries(kanade: &Receiver<KanadeMsg>) -> Vec<(Vec<ResourceId>, ReplySender<QueryReply>)> {
     kanade
         .try_iter()
         .map(|msg| match msg {
@@ -480,13 +480,13 @@ fn reaching_steady_sends_one_query_and_the_reply_lands_in_the_copy() {
     let mut sent = queries(&kanade);
     assert_eq!(sent.len(), 1);
     let (ids, reply) = sent.remove(0);
-    assert_eq!(ids, vec!["homeurl"]);
+    assert_eq!(ids, vec![ResourceId::Fixed("homeurl")]);
 
     drain(&mut world);
     assert_eq!(copy(&world), None, "返事の前");
     reply
         .send(vec![(
-            "homeurl",
+            ResourceId::Fixed("homeurl"),
             ResourceOutcome::Value(format!("{COPY_URL} ")),
         )])
         .expect("返事待ちは生きている");
@@ -504,7 +504,10 @@ fn reaching_steady_sends_one_query_and_the_reply_lands_in_the_copy() {
         assert_eq!(sent.len(), 1);
         let (_, reply) = sent.remove(0);
         reply
-            .send(vec![("homeurl", ResourceOutcome::Value(blank.to_owned()))])
+            .send(vec![(
+                ResourceId::Fixed("homeurl"),
+                ResourceOutcome::Value(blank.to_owned()),
+            )])
             .expect("返事待ちは生きている");
         drain(&mut world);
         assert_eq!(copy(&world), None, "{blank:?}");
@@ -535,7 +538,7 @@ fn exit_discards_the_pending_query_reply() {
     assert!(
         reply
             .send(vec![(
-                "homeurl",
+                ResourceId::Fixed("homeurl"),
                 ResourceOutcome::Value(COPY_URL.to_owned())
             )])
             .is_err(),
@@ -579,11 +582,11 @@ fn steady_notice_sends_one_homeurl_query_each_time() {
     on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let first = queries(&kanade);
     assert_eq!(first.len(), 1);
-    assert_eq!(first[0].0, vec!["homeurl"]);
+    assert_eq!(first[0].0, vec![ResourceId::Fixed("homeurl")]);
     on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let second = queries(&kanade);
     assert_eq!(second.len(), 1, "2 度目の定常到達で 1 件（計 2 件）");
-    assert_eq!(second[0].0, vec!["homeurl"]);
+    assert_eq!(second[0].0, vec![ResourceId::Fixed("homeurl")]);
 }
 
 /// 照会の失敗と返信端の断は、どちらも `warn!(update_homeurl_query_failed)` を 1 件残して写しを空のまま
@@ -599,7 +602,7 @@ fn a_failed_or_dropped_reply_warns_once_and_leaves_the_copy_empty() {
     let (_, reply) = queries(&kanade).remove(0);
     reply
         .send(vec![(
-            "homeurl",
+            ResourceId::Fixed("homeurl"),
             ResourceOutcome::Failed("timeout".to_owned()),
         )])
         .expect("返事待ちは生きている");

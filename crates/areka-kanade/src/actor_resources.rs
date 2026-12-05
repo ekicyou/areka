@@ -43,8 +43,8 @@ fn queryable(phase: &Phase) -> bool {
 pub(crate) fn answer(
     state: &State,
     shiori: &Sender<ShioriMsg>,
-    ids: Vec<&'static str>,
-    reply: ReplySender<Vec<(&'static str, ResourceOutcome)>>,
+    ids: Vec<ResourceId>,
+    reply: ReplySender<Vec<(ResourceId, ResourceOutcome)>>,
 ) {
     let can_query = queryable(&state.phase);
     if !can_query {
@@ -56,27 +56,26 @@ pub(crate) fn answer(
         );
     }
     let snapshot = state.snapshot();
-    let answers: Vec<(&'static str, ResourceOutcome)> = ids
+    let answers: Vec<(ResourceId, ResourceOutcome)> = ids
         .into_iter()
-        .map(|id| {
-            let resource = ResourceId::Fixed(id);
+        .map(|resource| {
             let outcome = if !can_query {
                 ResourceOutcome::NoContent
             } else if !resource.is_allowed() {
                 tracing::error!(
                     target: "kanade",
                     event = "resource_id_not_allowed",
-                    id = %id,
+                    id = %resource.as_str(),
                     "リソース許可表に無い id——SHIORI へ送らずその id だけ失敗として返す"
                 );
-                ResourceOutcome::Failed(format!("resource_id_not_allowed: {id}"))
+                ResourceOutcome::Failed(format!("resource_id_not_allowed: {}", resource.as_str()))
             } else {
                 outcome_of(
                     &resource,
                     round_trip_request(shiori, resource_get(&resource, &snapshot)),
                 )
             };
-            (id, outcome)
+            (resource, outcome)
         })
         .collect();
     if reply.send(answers).is_err() {

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{TryRecvError, channel};
 
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::{ResourceOutcome, is_allowed_resource_id};
+use areka_kanade::resources::{ResourceId, ResourceOutcome, is_allowed_resource_id};
 use log_capture_kit::{LineFormat, capture_lines};
 
 use super::*;
@@ -50,13 +50,19 @@ fn readme_and_close_snapshot() -> Vec<(Frame, MenuItem)> {
 }
 
 /// 値が返った 1 件。
-fn value(id: &'static str, body: &str) -> (&'static str, ResourceOutcome) {
-    (id, ResourceOutcome::Value(body.to_string()))
+fn value(id: &'static str, body: &str) -> (ResourceId, ResourceOutcome) {
+    (
+        ResourceId::Fixed(id),
+        ResourceOutcome::Value(body.to_string()),
+    )
 }
 
 /// 失敗した 1 件。
-fn failed(id: &'static str, reason: &str) -> (&'static str, ResourceOutcome) {
-    (id, ResourceOutcome::Failed(reason.to_string()))
+fn failed(id: &'static str, reason: &str) -> (ResourceId, ResourceOutcome) {
+    (
+        ResourceId::Fixed(id),
+        ResourceOutcome::Failed(reason.to_string()),
+    )
 }
 
 /// 指定のレベルの行だけを拾う。
@@ -74,7 +80,10 @@ fn interpret_capturing(reply: Result<QueryReply, QueryFailure>) -> (Interpreted,
 
 /// 表示可否だけを 1 件返す照会結果から、表示するかどうかと記録を得る。
 fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
-    let (interpreted, lines) = interpret_capturing(Ok(vec![(SAKURA_POPUPMENU_VISIBLE, outcome)]));
+    let (interpreted, lines) = interpret_capturing(Ok(vec![(
+        ResourceId::Fixed(SAKURA_POPUPMENU_VISIBLE),
+        outcome,
+    )]));
     (interpreted.visibility, lines)
 }
 
@@ -316,8 +325,10 @@ fn empty_value_and_no_content_fall_back_to_the_default_label_with_debug() {
         ResourceOutcome::Value(String::new()),
         ResourceOutcome::NoContent,
     ] {
-        let (interpreted, lines) =
-            interpret_capturing(Ok(vec![("readmebutton.caption", outcome.clone())]));
+        let (interpreted, lines) = interpret_capturing(Ok(vec![(
+            ResourceId::Fixed("readmebutton.caption"),
+            outcome.clone(),
+        )]));
         assert_eq!(
             interpreted.captions.get("readmebutton.caption"),
             None,
@@ -467,7 +478,13 @@ fn send_query_posts_exactly_one_message_and_returns_a_receiver() {
     let KanadeMsg::ResourceQuery { ids: sent, reply } = msg else {
         panic!("送るのは ResourceQuery");
     };
-    assert_eq!(sent, ids);
+    assert_eq!(
+        sent,
+        ids.iter()
+            .copied()
+            .map(ResourceId::Fixed)
+            .collect::<Vec<_>>()
+    );
 
     reply
         .send(vec![value("readmebutton.caption", "取扱説明書")])
@@ -495,7 +512,7 @@ const OLD_UPDATE: &str = "updatebuttoncaption";
 #[test]
 fn update_caption_uses_the_new_name_when_only_it_answers() {
     let (interpreted, _) = interpret_capturing(Ok(vec![
-        (OLD_UPDATE, ResourceOutcome::NoContent),
+        (ResourceId::Fixed(OLD_UPDATE), ResourceOutcome::NoContent),
         value(NEW_UPDATE, "新しい名前"),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), Some("新しい名前"));
@@ -506,7 +523,7 @@ fn update_caption_uses_the_new_name_when_only_it_answers() {
 fn update_caption_falls_back_to_the_old_name_verbatim() {
     let (interpreted, _) = interpret_capturing(Ok(vec![
         value(OLD_UPDATE, " 更新(&U) "),
-        (NEW_UPDATE, ResourceOutcome::NoContent),
+        (ResourceId::Fixed(NEW_UPDATE), ResourceOutcome::NoContent),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), Some(" 更新(&U) "));
 }
@@ -526,8 +543,8 @@ fn update_caption_prefers_the_new_name_when_both_answer() {
 fn update_caption_without_either_value_defaults_with_one_debug_line() {
     let (interpreted, lines) = interpret_capturing(Ok(vec![
         value(SAKURA_POPUPMENU_VISIBLE, "1"),
-        (OLD_UPDATE, ResourceOutcome::NoContent),
-        (NEW_UPDATE, ResourceOutcome::NoContent),
+        (ResourceId::Fixed(OLD_UPDATE), ResourceOutcome::NoContent),
+        (ResourceId::Fixed(NEW_UPDATE), ResourceOutcome::NoContent),
     ]));
     assert_eq!(interpreted.captions.get(NEW_UPDATE), None);
     let debug = lines_at(&lines, "DEBUG");

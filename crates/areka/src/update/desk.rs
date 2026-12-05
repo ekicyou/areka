@@ -546,7 +546,7 @@ fn copy_homeurl(
     let outcome = reply.map(|reply| {
         reply
             .into_iter()
-            .find(|(id, _)| *id == HOMEURL)
+            .find(|(id, _)| id.as_str() == HOMEURL)
             .map(|(id, answer)| match answer {
                 ResourceOutcome::Value(v) => (
                     id,
