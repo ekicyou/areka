@@ -220,3 +220,5 @@
 - 1 席で止まりかけの席の切り替え先が迎え入れ中に落ちると `quit_app(KanadeStopped(Fault(Internal)))` で終わる。告知の失敗の種類は `Internal`（元の種類は直前の `ghost_switch_target_fault` の記録にだけ残る）。直すなら `ghost_switch_notice.rs` の切り替え先の失敗の腕で `is_closing` を先に見て元の `ShioriFault` を渡す
 - 席を忘れる前のゴースト名は areka crate からは `areka_session::ghost_seats::unseating_ghost_name(&World)` で読む。消し方の「席が 0 になる腕」は本番から通らない備え（最後の席はアプリの終わりで `discard_for_exit` が捨てる）
 - §8 の終了コードの行（303）「ほかの席にゴーストが動いているときの 1 体の Fault は、その席だけを降ろして」はやや粗い（実際はその席を既定へ戻し、既定がほかの席に居る・起きないときだけ降ろす）。完了の棚卸で文言を直すかを決める
+- 写し待ちの間に届いた「終了」: 写しの答えが届いた時点（`switch_copy::poll_seat`）で `is_closing` を見て、止まりかけなら切替先を起こさず `drop_switch_for_close`（送り出しの段と同じ `switch_dropped_for_close`→`end_switch(Closing)`→`on_seat_stopped`）。止まりの起因は写し待ちに入るとき `switch_copy::keep_cause` が席ごとに預ける
+- 相手の `trigger_wired_tests.rs`・`spine_third_scope_talk_tests.rs` は main のまま。相手の World は席の表に席が在る（`ensure_first_seat`）ので、判定の有無を `SeatClosing` が据わっているか（`ghost_seats::install`＝本番の系の登録で据える）で見分け、据わっていなければ今どおり `User { scope }` を 1 件。design.md もこの形で書いてある

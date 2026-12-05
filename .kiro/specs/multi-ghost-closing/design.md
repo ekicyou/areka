@@ -224,7 +224,7 @@ sequenceDiagram
 
 - 判定は送った時点で止まりかけに数える（3.1）。指示を受け付けた順で決まるので、ほぼ同時の 2 件は先が `OnClose`・後が `OnCloseAll` になる（3.2）。
 - 「すべて終了」の `scope` はメニューを出した窓のスコープ番号で、全員へ同じ値を渡す（2.2）。
-- 席の表（`GhostSeatIndex`）の無い World では判定できないので、今と同じ `User { scope }` を 1 件送る（相手の `menu/trigger_wired_tests.rs` の形・研究ログ D13）。
+- 止まりの判定（`SeatClosing`）を据えていない World では判定できないので、今と同じ `User { scope }` を 1 件送る（相手の `menu/trigger_wired_tests.rs` の形・研究ログ D13）。`SeatClosing` は本番の系の登録（`ghost_seats::install`）が据える。席の表（`GhostSeatIndex`）が無い World も同じ。
 
 ### kanade の閉じの段
 
@@ -492,7 +492,7 @@ pub fn begin_app_ending(world: &mut World);
 
 - `request_close`:
   - 前提: `seat` は指示を受けた窓の席。
-  - 席の表が無い → 今と同じ `User { scope }` を 1 件送る（`debug!(close_judge_unavailable)`）。
+  - 止まりの判定（`SeatClosing`）を据えていないか席の表が無い → 今と同じ `User { scope }` を 1 件送る（`debug!(close_judge_unavailable)`）。
   - `seat` が止まりかけ、または `all` が立っている、または `app_ending` → 送らず `info!(close_request_duplicate)`（1.6・2.7）。
   - ほかに止まりかけでない席が在る → `User { scope }`。無い → `UserAll { scope }`（2.1・3.2・10.2）。
   - 送った後に `seat` を止まりかけに数え、`info!(close_request_accepted, seat, ghost, scope, all)`。
@@ -717,7 +717,7 @@ pub fn boot_extra_seat(world: &mut World, ghost_dir: &Path, origin: GhostSeatOri
 
 - `CloseReason`: `as_ref_str`・`is_all`・`one` の全値（`msg.rs` の兄弟テスト）。
 - kanade の段（`close_all.rs` の兄弟テスト）: `UserAll` で `OnCloseAll` の GET → 台本で `CloseTalkWait`（`OnClose` 無し・2.3）／204 で `OnClose` の GET（Reference0〜2 が同じ・2.4）／重なった指示は捨てる。`force_quit_calls`: `SystemAll` で `OnCloseAll`→`OnClose` の NOTIFY・`ClosePending`／`ChangeClosePending` からは `OnCloseAll` を足さない（2.5・4.1）。`ALLOWED_EVENT_IDS` の集合のテストに `OnCloseAll`。`OnCloseAll` の返事が段で捌かれる（`awaits_reply` に漏れが無い・捨てられない）こと。`OnClose` を組む所は必ず `one()` を通す（`events::on_close` は `User` のときだけ Ref1・Ref2 を載せる）: `UserAll { scope: 2 }` の 204 の後の `OnClose` に Ref1・Ref2 が載ること。
-- 判定（`seat_closing_tests.rs`）: 2 席で 1 席の「終了」→ `User`（1.1）／残りの 1 席 → `UserAll`（2.1）／ほぼ同時の 2 件の両方の順で `UserAll` がちょうど 1 件（3.2）／同じ席の 2 件目を捨てる（1.6）／「すべて終了」で全員へ同じスコープの `UserAll`・止まりかけの席へは送らない（2.2・2.5）／最中の重なりを捨てる（2.7）／席の表の無い World で `User` を 1 件（研究ログ D13）。
+- 判定（`seat_closing_tests.rs`）: 2 席で 1 席の「終了」→ `User`（1.1）／残りの 1 席 → `UserAll`（2.1）／ほぼ同時の 2 件の両方の順で `UserAll` がちょうど 1 件（3.2）／同じ席の 2 件目を捨てる（1.6）／「すべて終了」で全員へ同じスコープの `UserAll`・止まりかけの席へは送らない（2.2・2.5）／最中の重なりを捨てる（2.7）／止まりの判定を据えていない World（席の表に席が在っても）と席の表の無い World で `User` を 1 件（研究ログ D13）。
 - 名簿（`seat_roster_tests.rs`）: `decode` の古い値・空・重なり（8.3）／起こす前の `add`（7.2）／`remove_clean`（7.3）／`end_in_all` の席は印から外れ並びに残る（7.4）／`replace` が位置を保つ（7.6）／`finish` の全体の理由と席ごとの理由（7.4・7.5・4.4）／`halted_name` が最も先の 1 つ（8.5）／引数の起動で書かない（7.8）。
 - 切り替えの入口: 2 席で切り替えを受け付ける（6.1）／切り替え先がほかの席で動いていれば断り何も送らない（6.3）／`random` がほかの席のゴーストを選ばない（6.5）。
 

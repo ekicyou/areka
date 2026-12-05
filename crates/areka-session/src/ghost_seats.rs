@@ -271,7 +271,7 @@ pub fn unseating_ghost_name(world: &World) -> &str {
         .map_or("", |g| g.0.as_str())
 }
 
-/// 席の表の消し方を登録する（系の登録のときに 1 回）。
+/// 席の表の消し方を登録し、席の止まりの判定を据える（系の登録のときに 1 回）。
 pub(crate) fn install(world: &mut World) {
     let mut forgetters = world.get_resource_or_init::<GhostSeatForgetters>();
     forgetters.register(forget_session);
@@ -283,6 +283,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(crate::switch_seat::forget_switch_seat);
     forgetters.register(crate::body_systems::forget_body_seat);
     forgetters.register(crate::seat_closing::forget_closing_seat);
+    world.init_resource::<crate::seat_closing::SeatClosing>();
 }
 
 fn forget_session(world: &mut World, seat: GhostSeatId) {

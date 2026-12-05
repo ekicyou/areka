@@ -65,12 +65,15 @@ impl SeatClosing {
 
 /// メニューの「終了」・窓への Alt+F4 の受け付け。
 pub fn request_close(world: &mut World, seat: GhostSeatId, scope: u32) {
-    let Some(index) = world.get_resource::<GhostSeatIndex>() else {
+    let index = world
+        .get_resource::<GhostSeatIndex>()
+        .filter(|_| world.contains_resource::<SeatClosing>());
+    let Some(index) = index else {
         tracing::debug!(
             event = "close_judge_unavailable",
             seat = %seat,
             scope,
-            "[seat_closing] 席の表が無い: 1 体の終了の指示をそのまま送る"
+            "[seat_closing] 席の表か止まりの判定が据わっていない: 1 体の終了の指示をそのまま送る"
         );
         send(world, seat, CloseReason::User { scope });
         return;

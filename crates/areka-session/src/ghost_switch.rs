@@ -194,8 +194,8 @@ pub(crate) use entry::{
 };
 #[cfg(test)]
 use entry::{drain_change_requests_with, request_ghost_switch_with};
-pub(crate) use notice::on_ghost_stopped;
 pub use notice::on_notice;
+pub(crate) use notice::{drop_switch_for_close, on_ghost_stopped};
 
 #[path = "ghost_switch_between.rs"]
 mod between;

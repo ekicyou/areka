@@ -26,6 +26,7 @@ fn one_seat_world() -> (World, Receiver<KanadeMsg>) {
     super::register(&mut world);
     let (tx, rx) = channel();
     areka_placement::test_support::ensure_first_seat(&mut world);
+    world.init_resource::<areka_session::seat_closing::SeatClosing>();
     world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_region)));
     (world, rx)
 }

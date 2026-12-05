@@ -34,23 +34,11 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
     let cause = stopped.cause;
     match (stage, stopped.handoff) {
         (SwitchStage::SendOff | SwitchStage::CopyWait, Some(handoff)) if closing => {
-            tracing::info!(
-                event = "switch_dropped_for_close",
-                seat = %seat,
-                ghost = seat_ghost_name(world, seat),
-                target = %target_name,
-                cause = ?cause,
-                "止まりかけの席に切替の引き継ぎが届いた——切り替えずに止まりとして扱う"
-            );
-            end_switch(world, seat, SwitchEnd::Closing);
-            let stopped = KanadeStopped {
-                cause,
-                handoff: Some(handoff),
-            };
-            crate::seat_closing::on_seat_stopped(world, seat, stopped);
+            drop_switch_for_close(world, seat, &target_name, cause, handoff);
         }
         (SwitchStage::SendOff | SwitchStage::CopyWait, Some(handoff)) => {
-            switch_to(world, seat, handoff)
+            switch_to(world, seat, handoff);
+            crate::switch_copy::keep_cause(world, seat, cause);
         }
         (SwitchStage::SendOff | SwitchStage::CopyWait, None) => {
             tracing::warn!(
@@ -106,6 +94,30 @@ pub(crate) fn on_ghost_stopped(world: &mut World, seat: GhostSeatId, stopped: Ka
             }
         },
     }
+}
+
+/// 止まりかけの席の切替を捨て、止まりとして席の止まりの判定へ渡す（切替先は起こさない）。
+pub(crate) fn drop_switch_for_close(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_name: &str,
+    cause: KanadeStopCause,
+    handoff: ChangeHandoff,
+) {
+    tracing::info!(
+        event = "switch_dropped_for_close",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        target = %target_name,
+        cause = ?cause,
+        "止まりかけの席に切替の引き継ぎが届いた——切り替えずに止まりとして扱う"
+    );
+    end_switch(world, seat, SwitchEnd::Closing);
+    let stopped = KanadeStopped {
+        cause,
+        handoff: Some(handoff),
+    };
+    crate::seat_closing::on_seat_stopped(world, seat, stopped);
 }
 
 fn stopped_without(cause: KanadeStopCause) -> KanadeStopped {

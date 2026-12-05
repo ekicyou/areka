@@ -31,6 +31,7 @@ fn wiring(world: &mut World, seat: GhostSeatId) -> mpsc::Receiver<KanadeMsg> {
 }
 
 fn bare_seat(world: &mut World, name: &str) -> GhostSeatId {
+    world.init_resource::<SeatClosing>();
     GhostSeatIndex::allocate(
         world,
         GhostSeatNames {
@@ -228,6 +229,24 @@ fn a_world_without_the_seat_table_sends_one_user_close() {
     request_close(&mut world, GhostSeatId::FIRST, 4);
 
     assert_eq!(closes(&rx), user(4));
+}
+
+#[test]
+fn a_world_without_the_close_judge_sends_one_user_close_to_its_only_seat() {
+    let mut world = World::new();
+    GhostSeatIndex::allocate(
+        &mut world,
+        GhostSeatNames {
+            name: "a".into(),
+            sakura_name: "a".into(),
+        },
+    );
+    let rx = wiring(&mut world, GhostSeatId::FIRST);
+
+    request_close(&mut world, GhostSeatId::FIRST, 1);
+
+    assert_eq!(closes(&rx), user(1));
+    assert!(!is_closing(&world, GhostSeatId::FIRST));
 }
 
 #[test]

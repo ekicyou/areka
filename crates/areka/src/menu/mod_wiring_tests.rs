@@ -191,6 +191,7 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
 fn the_close_action_sends_exactly_one_close_request_with_the_window_scope() {
     for scope in [1, 0] {
         let (mut world, menu_rx) = wired_world();
+        world.init_resource::<areka_session::seat_closing::SeatClosing>();
         let mouse_rx = insert_mouse_wiring(&mut world);
 
         let action = action_of(&world, Frame::Close);
