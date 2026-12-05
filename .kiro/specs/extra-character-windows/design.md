@@ -156,7 +156,7 @@ crates/areka-runtime/src/
 ├── scope_build_tests.rs
 ├── frame/scope_add.rs           # 作成待ちの表・預かり・名指しの相・切り替えの差分
 ├── frame/scope_add_tests.rs
-└── frame_scope_add_hold_tests.rs  # 順の約束（O1〜O3）の檻
+└── frame/scope_add_hold_tests.rs  # 順の約束（O1〜O3）の檻
 crates/areka-seriko/src/
 ├── actor_scope.rs               # `\p` のキャリアの腕・ScopeAdded の腕（actor_bind.rs と同じ分け方）
 └── actor_scope_tests.rs
@@ -167,8 +167,9 @@ crates/areka-emo-text/src/
 ├── actor_forget.rs              # forget_actor・expect_actor
 └── actor_forget_tests.rs
 crates/areka/src/runtime_tests/
-├── spine_named_scope_tests.rs   # 名指しで窓ができる通し
 └── spine_many_scope_tests.rs    # 3〜4 人の構成の起動・入力・メニュー
+crates/areka/src/mcp/
+└── named_scope_gpu_tests.rs     # 名指しで窓ができる通し（本番の起動と受け口の並びを回す GpuRig で）
 ```
 
 ### Modified Files
@@ -307,7 +308,7 @@ stateDiagram-v2
     Pending --> Absent: skin switch cancels
 ```
 
-- `Failed` のスコープ宛ての指令は debug で読み捨てる。次の名指し（`ScopeNamed` は台本 1 回につきスコープごとに 1 件）で作り直しを試みる。
+- `Failed` のスコープ宛ての指令は debug で読み捨てる。次の名指し（`ScopeNamed` は台本ごと・切り替えの確定ごとにスコープごとに 1 件。確定で世代が進むと、走っている台本も名指しし直す）で作り直しを試みる。
 - `Attached` から `Absent` へ戻るのは、シェルとバルーンの切り替えの後始末だけ（ゴーストの切り替え・降ろす・終了は席ごと片付く）。
 
 ### シェルの切り替えの差分
@@ -330,6 +331,7 @@ flowchart TB
 - 後始末で外すのは、今の窓のうち荷物に無かったもの（D に無い窓＝名指しで作った窓を含む。依頼の後に名指しで増えた窓も含む）。位置の記憶は消さない。
 - D にあって窓の無いスコープは `ensure_scope` で足す（面の表は新しいシェルの読み込みから組み直す＝絵の復号はし直さない）。
 - 確定（台本の切れ目）の時点の作成待ちは取り消す: 受信端を捨て、預かった指令を捨て（件数を debug に残す）、文字の層に `forget_actor` を呼ぶ。預かりは終わった台本の、古いシェルの面の指令だからである（要件 6.8: 名指しの窓は次の名指しで作る）。
+- 確定から後始末までのあいだに、窓の無いスコープ 2 以降へ宛てた表示の指令は `route` が預かり、後始末でそのスコープが作成待ちに入ればその預かりへ移す（足さなかったスコープ宛ては debug で読み捨てる）。
 - 確定から後始末までのあいだに届いた名指しは、線に預けたまま取り出さず、後始末の最後（材料を入れ替えた後）に取り出して `ensure_scope` する。後始末が外した窓のスコープもここで作り直され、その台本の残りの指令は作成待ちが預かる。外して作り直したスコープは、seriko に今の面の出し直しを頼む（差し替えの後の出し直しと同じ道）。
 - 差分はスコープ 1 にも同じ規則で当てる。D のスコープ 1 は起動と同じ条件（ゴーストの `kero.name`、またはシェルの `kero.` で始まる鍵）で決まるので、`kero.name` を持つゴーストでは何も変わらない。シェルの鍵だけで相方が立つゴーストは、鍵の無いシェルへ切り替えると相方の窓が外れ、鍵のあるシェルへ切り替えると足される（起動と同じ答え）。スコープ 0 は常に D に入り、外れない。
 - バルーンの切り替えも同じ形: 依頼にスコープの列を載せ、後始末で「荷物に無い今の窓」を外す（バルーンの切り替えでは descript の集まりは変わらないので、外れるのは依頼の後に名指しで増えた窓だけ）。
@@ -598,7 +600,7 @@ pub type ScopeBuilder =
 - 席の `RuntimeWiring` の欄として持つ（席ごと・ほかの席に触らない）。
 - `sync_named_scopes`: 名指しの線を取り出し、1 件ごとに `ensure_scope` を呼ぶ。起動の装着が済むまでは取り出さない（線が預かる）。
 - `ensure_scope(n)`: 窓がある・作成待ちである、なら何もしない。そうでなければ組み立てを頼み、作成待ちに入れ、文字の層へ `expect_actor` を呼ぶ。名指し（`ScopeNamed`）で呼ばれたときは `failed` の印を外してから試みる。
-- `route(cmd)`（表示の指令の取り出しから呼ばれる）: 指令のスコープが作成待ちなら預かりの列へ入れる。`failed` なら debug で読み捨てる。それ以外は今どおり表示の層へ当てる。
+- `route(cmd)`（表示の指令の取り出しから呼ばれる）: 指令のスコープが作成待ちなら預かりの列へ入れる。`failed` なら debug で読み捨てる。切り替えの確定から後始末までに窓の無いスコープ 2 以降へ宛てたものは確定の段の預かりへ入れる。それ以外は今どおり表示の層へ当てる。
 - 名指しの相（装着の相の直後・取り出しの前）: 組み立ての結果が届いた作成待ちについて、窓を作る（`add_scope_windows`）→ 窓の受け手を付ける（`SessionHooks::scope_windows_changed`）→ 装着（`attach_scope`）→ seriko へバルーンのアニメ表を足し（`send_scope_added`）、strict の判定の事実を入れ直す（`set_facts`）→ 箱の矢印の絵を文字の層へ足す → 預かった指令を順に当てる（当てた `ShowSurface` は、取り出しと同じく `balloon_face::after_drain` の控えへ入れる）→ 作成待ちから外す。
 - `remove_scope(n)`: 表示対象 2 つを外す（`detach_target`）→ 文字の層に actor を忘れさせる（`forget_actor`）→ 席の欄（`balloon_models`・`balloon_definitions`・`balloon_faces`・`unconnected_text`・`text_scale_warned`・バルーンの可視性の覚え）と、入力の側の覚え（`BalloonWiring.hover`・`MouseWiring.throttle`・`CharCursors.windows`）、位置の預かりの列（`move_held`）に残るそのスコープ宛ての指令からそのスコープを外す → 窓を片付ける（`remove_scope_windows`）→ `scope_windows_changed`。
 - `RuntimeWiring::attached()` は「起動の装着が済み、作成待ちが無い」を返す（MCP の `dump_surface`・`dump_balloon`・`check_script` は、今と同じ後回しで作成待ちが済むのを待つ。MCP のファイルは触らない）。
@@ -637,7 +639,7 @@ pub struct ScopeSources {
 
 **Implementation Notes**
 - Integration: 預かりの列へ入れるとき、同じ表示対象へ続く返信の無い `ShowSurface` は最後の 1 件に畳む（seriko のアニメのコマで列が伸びない）。
-- Validation: `frame_scope_add_hold_tests.rs` で、名指し → 面の指令 → 文字 → 資産の到着、の順をフレームの切れ目を変えて回し、当たる順と件数が同じことを見る。
+- Validation: `frame/scope_add_hold_tests.rs` で、名指し → 面の指令 → 文字 → 資産の到着、の順をフレームの切れ目を変えて回し、当たる順と件数が同じことを見る。
 - 鎖の走査: 起動の確定と拡大率の後の詰め直しの走査（`frame/drain_resnap.rs` の `collect_chain_states`）は、スコープ 2 以降の窓を、由来（`Declared`／`Named`）を問わず、1 度も表示していないあいだ読み飛ばす（待たせず、動かさず、次の窓の基準にもしない）。スコープ 0・1 の待ち方は今と同じ。
 - 初めての表示の詰め直し: スコープ 2 以降の窓が初めて表示されて大きさが決まった巡に、その窓から番号の大きい側へ、実際の大きさで左隣を詰め直す。基準にするのは、番号の小さい側で直前の、1 度は表示した窓（無ければスコープ 0）の今の位置。動かさない窓の決まりは起動の確定と同じ（記憶から戻した窓・利用者が動かした窓は動かさない）。置いた位置は、記憶に無ければ今の書き方で保存する（3.8）。窓を作った時の位置（`add_scope_windows`）は、この詰め直しまでの仮の位置である。
 - Risks: 窓の entity を `Update` の排他の系の中で作る。起動は作業プール経由（`Input` 段）だが、装着は窓を作った巡の `Update` で既に走っているので、HWND を待つ前提は無い。実装の最初に 1 スコープを足す通しで確かめる。同じ巡に作れない事情が出たら、起動と同じ作業プール経由（次の `Input` 段）へ倒せる（そのあいだも作成待ちが預かるので、順の約束は変わらない）。
@@ -823,7 +825,7 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 - areka-sakura の compile のテスト: `\p[2]` はキャリア 1 件・`\0`／`\1`／`\p[1]` は 0 件・時刻の列が変わらない（1.6）。`\p[2]\s[5]` は印つき・`\p[2]文字\s[5]` と `\p[2]\p[3]\s[5]` の 2 は印なし（2.1）。
 
 ### Integration Tests
-- `frame_scope_add_hold_tests.rs`: 順の約束。名指し → `\s[3]` → 文字 → 資産の到着を、フレームの切れ目と線の取り出しの前後を変えて回し、当たる指令の順と件数が同じ・ERROR 0 件（2.8・6.4）。`\p[3]\s[-1]` で窓ができて非表示のまま（6.5）。`\p[5]` だけで 2〜4 ができない（6.2）。組み立ての失敗で `failed`・次の名指しでやり直し（5.7）。
+- `frame/scope_add_hold_tests.rs`: 順の約束。名指し → `\s[3]` → 文字 → 資産の到着を、フレームの切れ目と線の取り出しの前後を変えて回し、当たる指令の順と件数が同じ・ERROR 0 件（2.8・6.4）。`\p[3]\s[-1]` で窓ができて非表示のまま（6.5）。`\p[5]` だけで 2〜4 ができない（6.2）。組み立ての失敗で `failed`・次の名指しでやり直し（5.7）。
 - `frame/scope_add_tests.rs`: `remove_scope` の後に席の欄・表示対象・文字の層にそのスコープが残らない。2 つの席で片方の足し外しがもう片方の窓を変えない（5.6）。
 - `switch_assets_tests.rs`・切り替えのテスト: シェルの切り替えで D に無い窓が外れ、D にある窓が足される。確定の時点の作成待ちは取り消され、確定の後の名指しは後始末で作り直される。シェルの `kero.` の鍵だけで立つスコープ 1 が、鍵の無いシェルで外れ、鍵のあるシェルで戻る。`kero.name` を持つゴーストのスコープ 1 は変わらない。位置の記憶が残る（1.6・5.1・5.2・6.8）。
 - `frame_move_hold_*`: 作成待ちのスコープを動かす窓・基準にした `\![move]` が、窓ができて表示された後に当たる（3.5）。
@@ -832,7 +834,7 @@ brief は「変えない見込み」としていた。足す理由と中身は�
 
 ### E2E（本体の `runtime_tests/`）
 - `spine_many_scope_tests.rs`: 3〜4 人の構成（emo2 のシェルとバルーンを使い、N スコープの配置を偽の境界で組む）で起動 → 装着の件数が N → `\p[2]\s[…]` の画素が出る → スコープ 2 の窓のポインタの移動・クリックの Reference に 2 → 右クリックで `char2.popupmenu.visible` の照会が 1 件（2.2・4.1・4.4・4.5・9.1）。
-- `spine_named_scope_tests.rs`: descript に無い `\p[3]\s[…]文字` で窓とバルーンができ、文字が出る。`dump_surface`／`dump_balloon` の判定がスコープ 3 を返す（2.7・6.1）。
+- `mcp/named_scope_gpu_tests.rs`（本体の `GpuRig`。`SpineHarness` は名指しの線を持たないので）: descript に無い `\p[3]\s[…]文字` で窓とバルーンができ、文字が出る。`dump_surface`／`dump_balloon` の判定がスコープ 3 を返す（2.7・6.1）。
 - `spine_third_scope_talk_tests.rs` を「3 人目の窓がある」前提へ改める。`menu/trigger_wired_tests.rs`・`char_clamp_tests.rs`・`placement_char_clamp_tests.rs` は `emily_shaped_scopes()` が `[0, 1, 2, 3, 4]` を返す前提へ改める（9.2）。
 - `\![set,sticky-window,2,0]`・`\![set,zorder,2,0]` を 3 人の構成で流し、panic せず、ほかの窓の位置が変わらない（5.8）。
 
