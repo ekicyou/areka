@@ -169,7 +169,7 @@ fn answer(world: &mut World, ask: DeskAsk) {
 /// 理由つきの `warn!(update_reload_skipped)` で頼まない。頼み直しはしない（終了の後に届いた頼みも落とす）。
 /// 列の行き先: `Accepted` ならゴーストのフォルダと列の残りを覚え、その切替が終わったら
 /// [`on_switch_end`] が残りを消して列の残りを送る／`argv`・`switching`・入口が受け付けない
-/// （`Busy`・`NotFound`・`NoContext`）なら列を今のゴーストへ送る／`closing`・`other_ghost` なら捨てる。
+/// （`Busy`・`NotFound`・`NoContext`）なら列を今のゴーストへ送る／`closing`・`seat_gone`・`other_ghost` なら捨てる。
 fn reload(world: &mut World, ghost_dir: &Path, mut tail: UpdateTail) {
     let seat = order_seat(world);
     let ghost = order_ghost(world, seat);

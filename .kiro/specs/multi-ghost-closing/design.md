@@ -572,7 +572,7 @@ pub fn halted_name(mark: &[String], names: impl Fn(&str) -> Option<String>) -> O
 ```
 
 - 値の書き方:
-  - `areka.last.running`＝`state` が `Booting`・`Running`・`Fallen` の項目の `folder` を起きた順に `|` で並べた値（空なら鍵を消す）。
+  - `areka.last.running`＝`state` が `Booting`・`Running`・`Fallen` の項目の `folder` を起きた順に `|` で並べた値（空なら空文字を書き、読みは無しとする）。
   - `areka.last.ghost`＝`state` が `Running`・`Ended` で `last` が `Some` の項目の値を起きた順に `|` で並べた値（`Ended`＝`OnCloseAll` の握手で先に降りた席。「すべて終了」で先に握手を終えた席も並びに残る）。
   - 切り替えの途中の席の `last` は既定のゴースト（今の `write_switch_drop` の 1 席ぶんの規則を席ごとに保つ・11.1）。
 - `finish`: `app_keep` が `Some`（アプリ全体の理由＝倒れた旗・出所の無い終わり・最後の 1 体の失敗・切り替えの致命・`run()` の失敗）なら印を今のまま残す。`None` なら `Running` の項目のうち `unclean_seats` に無いものを印から外し、`Fallen` と `unclean_seats` の項目は残す。`areka.last.ghost` は `Running` と `Ended` の項目の並びのまま（7.4）。
