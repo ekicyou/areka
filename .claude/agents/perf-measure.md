@@ -27,12 +27,13 @@ model: opus
 - モード: `rank` または `compare`
 - `rank` のとき: 走行ディレクトリ（`...\iter-<n>\rank` など）
 - `compare` のとき: 周番号（または A1／B1／A2／B2 の 4 ディレクトリと目標定義ファイルのパス）
+- `recheck: yes`（`compare` のときだけ・測り直しの後）: `compare` に `-Recheck` を付けて回し、生成物は `iter-<n>\ab-recheck\` の下を読む
 
 ## 手順
 
 1. モードに応じて 1 回だけ実行する。
    - `pwsh -File tools/perf/perf-loop.ps1 rank -Goal <goal> -RunDir <dir>`
-   - `pwsh -File tools/perf/perf-loop.ps1 compare -Goal <goal> -Iter <n>`
+   - `pwsh -File tools/perf/perf-loop.ps1 compare -Goal <goal> -Iter <n>`（`recheck: yes` なら末尾に `-Recheck`）
 2. 標準出力の末尾にある `PERF-LOOP RESULT <sub> code=<n> dir=<path>` の 1 行を控える。
 3. 生成物を読む。`rank` は `<dir>\rank.txt`、`compare` は `compare.txt` と `compare.json`。あわせて内訳を読む: `rank` は `<dir>\breakdown.txt`、`compare` は `RESULT` の `dir=` にある `breakdown-compare.txt`。内訳は出ない目標・走りもあり、無ければ `BREAKDOWN: absent` と書いて続ける。
 4. 下の書式へ写す。段③が `UNAVAILABLE` のときは理由語をそのまま写す（空欄にしない・推測で埋めない）。

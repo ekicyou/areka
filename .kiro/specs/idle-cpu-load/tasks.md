@@ -118,7 +118,7 @@
   - _Dispatch: standard — 係の手順を目標の定義に従わせる書き換え_
   - _Requirements: 6.1, 6.2, 8.1, 8.3_
 
-- [ ] 4.2 (P) スキル `perf-loop-iteration` に出力の根・終了コード 6・測り直し・止まりの報告を足す
+- [x] 4.2 (P) スキル `perf-loop-iteration` に出力の根・終了コード 6・測り直し・止まりの報告を足す
   - 出力の根を目標の定義から引く（`%LOCALAPPDATA%` の書き込みを外す）。終了コード 6 は TOOLFIX へ入れない
   - 終了コード 6 のとき、`companion_absent` なら `run-meta.txt` の `companion_ssp_path` の SSP を起こして SSTP を最大 60 秒待ち、`companion_ghost_mismatch` なら SSP の `ghostlist` で `path` の末尾のフォルダ名が `[companions] ghost` と同じゴーストの名前を引き、SSP の MCP で `\![call,ghost,<その名前>]`（emo2 なら `えも？？`）を送り、1 度だけ回し直す。また 6 なら `STOPPED reason=companion_missing`。SSP とほかのゴーストは閉じない
   - `NO_DIFF` で `noise` ≥ `recheck_noise_pct` なら `-Recheck` で 1 度だけ測り直して採否を決める。`plateau`・`iteration_cap` では完了にせず、最後の内訳・⑷a までの残りの差・試した候補と結果を数で並べて止まる

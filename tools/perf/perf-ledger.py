@@ -209,7 +209,7 @@ STATUS_PREFIX = "PERF-LOOP STATUS "
 FINAL_PREFIX = "PERF-LOOP FINAL: "
 JUDGE_RESULTS = ("PASS", "FAIL", "INCONCLUSIVE", "NA")
 FINAL_OUTCOMES = ("GOAL_MET", "STOPPED")
-FINAL_REASONS = ("plateau", "safety", "measure_failed", "iteration_cap")
+FINAL_REASONS = ("plateau", "safety", "measure_failed", "iteration_cap", "companion_missing")
 
 #: 走行固有トークン（周 0 に `goal-check` が作る 8 桁）。`00000000` は文書の見本専用で、
 #: `goal-check` は生成しない（見本が本物のトークンと衝突しないようにするため）。

@@ -32,7 +32,7 @@ python tools/perf/perf-ledger.py goal-text  --goal idle-cpu-load          # 貼�
 
 ## 長さ
 
-`/goal` の条件文は 4,000 字以内。下の本文は 1,007 字で、`goal-text` は 4,000 字を
+`/goal` の条件文は 4,000 字以内。下の本文は 1,018 字で、`goal-text` は 4,000 字を
 超える文を組んだ時点で exit 3 にするので、長さの確認を人が行う必要はない。
 
 ## セッション側の設定（推奨）
@@ -57,7 +57,7 @@ python tools/perf/perf-ledger.py goal-text  --goal idle-cpu-load          # 貼�
 毎ターンの手順: プロジェクトスキル `perf-loop-iteration` を引数 `idle-cpu-load` で 1 回だけ呼び、その最後に出る `PERF-LOOP STATUS …` の行を一字も変えずに返答の最後の行として書く。スキルは背景コマンド（計測・最終判定）を起動するところまで相を進めてターンを終える（相の境界ごとに台帳を更新し状態行を印字する）。背景コマンドが走っている間は待つ——check-in が届いたターンは出力の末尾を読み、進行中なら「待つ」と答える。
 
 達成の判定: 会話に `PERF-LOOP FINAL: GOAL_MET run=<token>` で始まる行が現れたとき。
-不可能の判定: 会話に `PERF-LOOP FINAL: STOPPED run=<token> reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障・周数上限 30 のいずれか）。
+不可能の判定: 会話に `PERF-LOOP FINAL: STOPPED run=<token> reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障・相手のプロセスの不在・周数上限 30 のいずれか）。
 注意: 文書・スキル本文・README に載っている書式見本は山括弧つき（例 run=<token>）で、実出力とは一致しない。判定は上の実トークン <token> を含む字面でのみ行う。
 
 制約:

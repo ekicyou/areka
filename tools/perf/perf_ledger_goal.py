@@ -124,7 +124,7 @@ GOAL_TEXT_TEMPLATE = """目標: {goal_name} — areka の release アイドル C
 毎ターンの手順: プロジェクトスキル `{skill}` を引数 `{goal_name}` で 1 回だけ呼び、その最後に出る `{status_prefix}…` の行を一字も変えずに返答の最後の行として書く。スキルは背景コマンド（計測・最終判定）を起動するところまで相を進めてターンを終える（相の境界ごとに台帳を更新し状態行を印字する）。背景コマンドが走っている間は待つ——check-in が届いたターンは出力の末尾を読み、進行中なら「待つ」と答える。
 
 達成の判定: 会話に `{final_prefix}GOAL_MET run={token}` で始まる行が現れたとき。
-不可能の判定: 会話に `{final_prefix}STOPPED run={token} reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障・周数上限 {max_iterations} のいずれか）。
+不可能の判定: 会話に `{final_prefix}STOPPED run={token} reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障{companion_reason}・周数上限 {max_iterations} のいずれか）。
 注意: 文書・スキル本文・README に載っている書式見本は山括弧つき（例 run=<token>）で、実出力とは一致しない。判定は上の実トークン {token} を含む字面でのみ行う。
 
 制約:
@@ -590,6 +590,7 @@ def cmd_goal_text(args) -> int:
         ledger=data["goal"]["ledger"],
         max_streak=stop["max_no_gain_streak"],
         max_iterations=stop["max_iterations"],
+        companion_reason="・相手のプロセスの不在" if "companions" in data else "",
         checkin_minutes=data["goal_runtime"]["checkin_minutes"],
     )
     check_goal_text(text)
