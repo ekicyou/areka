@@ -22,7 +22,7 @@ use areka_session::crate_source;
 ///
 /// 1 つのファイルが 2 種類の旗を立てることがあるので、その場合は**旗ごとに 1 行**を
 /// 置く——旗の欄は 1 つしか持てず、片方だけ載せると残りの旗が名簿から落ちて静かにずれる。
-const AREKA_PRODUCERS: [(&str, &str, &str); 9] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 11] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -51,6 +51,16 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 9] = [
     (
         "areka-runtime/move_cue.rs",
         crate_source!("areka-runtime", "src/move_cue.rs"),
+        "PRESENT",
+    ),
+    (
+        "areka-runtime/scope_cue.rs",
+        crate_source!("areka-runtime", "src/scope_cue.rs"),
+        "PRESENT",
+    ),
+    (
+        "areka-runtime/scope_build.rs",
+        crate_source!("areka-runtime", "src/scope_build.rs"),
         "PRESENT",
     ),
     (

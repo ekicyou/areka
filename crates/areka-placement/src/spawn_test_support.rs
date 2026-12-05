@@ -45,6 +45,36 @@ pub fn two_scope_placements() -> Vec<ScopePlacement> {
     ]
 }
 
+/// scope 0..n の n スコープぶんの解決済み配置（scope ごとに位置と大きさをずらした合成値）。
+pub fn n_scope_placements(n: usize) -> Vec<ScopePlacement> {
+    (0..n)
+        .map(|i| {
+            let x = 1483 - 217 * i as i32;
+            let offset = PointPx { x: -412, y: -25 };
+            ScopePlacement {
+                scope: i,
+                char_pos: PointPx { x, y: 733 },
+                char_size: SizePx { w: 434, h: 687 },
+                balloon_pos: PointPx {
+                    x: x + offset.x,
+                    y: 733 + offset.y,
+                },
+                balloon_size: SizePx { w: 223, h: 158 },
+                balloon_offset: offset,
+                balloon_offset_base: OffsetBase::unpinned(offset),
+                balloon_limit: true,
+                anchor: Anchor::Bottom,
+                balloon_keyword_base: None,
+            }
+        })
+        .collect()
+}
+
+/// scope 0..n の題（`窓n`）。
+pub fn n_titles(n: usize) -> GhostTitles {
+    GhostTitles::from_scope_titles((0..n).map(|i| (i, format!("窓{i}"))))
+}
+
 pub fn titles() -> GhostTitles {
     GhostTitles::from_scope_titles([(0, "むらさき".to_string()), (1, "エモ".to_string())])
 }

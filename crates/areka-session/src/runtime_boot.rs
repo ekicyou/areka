@@ -27,6 +27,7 @@ use areka_runtime::change_cue::ChangeCueSink;
 use areka_runtime::move_cue::MoveCueSink;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::reload_cue::ReloadCueSink;
+use areka_runtime::scope_cue::{ScopeCueSink, ScopeGate};
 use areka_runtime::skin_switch::SkinRequestRaw;
 use areka_runtime::switch_cue::SwitchCueSink;
 use areka_runtime::talk_clock::TalkClock;
@@ -50,8 +51,9 @@ struct RuntimeLines {
 
 /// 束の複製から sink の列を組む（並びは旗の順序の保証を担うので変えない）。
 ///
-/// 1. surface（seriko）2. 文字 3. `\![move]` 4. 表示ライフサイクル（文字より**後**——
-/// 起床旗 PRESENT が文字 cue より先に倒れないため）5. 重なり
+/// 0. スコープの名指し（先頭——名指しが、その後に続く合図より先に UI の線へ入るため）
+/// 1. surface（seriko）2. 文字（1・2 は上限を越えるスコープの合図を落とす包みの中）3. `\![move]`
+/// 4. 表示ライフサイクル（文字より**後**——起床旗 PRESENT が文字 cue より先に倒れないため）5. 重なり
 /// 6. 開く系（readme）7. 中断を禁じる旗 8. ゴーストの切替 9. インストール 10. 更新
 /// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前。重なりから後ろはどれも
 /// 「名前＋第 1 引数」で自分宛だけを拾い、文字 cue に依存しないため末尾に足して構わない。
@@ -68,6 +70,7 @@ fn runtime_sinks(
         lifecycle_tx,
         zorder_tx,
         window_state_tx,
+        scope_tx,
     } = sources.clone();
     let (readme_tx, readme_rx) = std::sync::mpsc::channel();
     let (no_user_break_tx, no_user_break_rx) = std::sync::mpsc::channel();
@@ -77,8 +80,9 @@ fn runtime_sinks(
     let user_break_lifecycle_tx = lifecycle_tx.clone();
     let [install_sink, update_sink] = (BodySystems::of(world).cue_sinks)(world);
     let sinks: Vec<Box<dyn BootCueSink>> = vec![
-        Box::new(surface),
-        Box::new(text),
+        Box::new(ScopeCueSink::new(scope_tx)),
+        Box::new(ScopeGate::new(surface)),
+        Box::new(ScopeGate::new(text)),
         Box::new(MoveCueSink::new(move_tx)),
         Box::new(BalloonLifecycleSink::new(lifecycle_tx, clock)),
         Box::new(ZOrderCueSink::new(zorder_tx)),

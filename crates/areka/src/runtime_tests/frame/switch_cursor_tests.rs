@@ -67,6 +67,8 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
         restored,
         boxes,
         cursors: head_cursor(SystemCursor::Cross),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     // 起動の装着の相が入れた前のシェルのカーソル。

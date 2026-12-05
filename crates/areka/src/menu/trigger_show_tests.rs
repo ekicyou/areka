@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use log_capture_kit::{LineFormat, capture_lines};
 use windows::Win32::Foundation::E_ACCESSDENIED;
 
@@ -504,7 +504,7 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
     let (reply, rx) = areka_actor::reply_channel::<QueryReply>();
     reply
         .send(vec![(
-            "kero.popupmenu.visible",
+            ResourceId::Fixed("kero.popupmenu.visible"),
             ResourceOutcome::Value("1".to_string()),
         )])
         .expect("受け口は生きている");

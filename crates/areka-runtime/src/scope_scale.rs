@@ -81,6 +81,15 @@ impl ScopeScaleCells {
         self.tables(window).1.get(scope).map(|b| b.0)
     }
 
+    /// スコープ `scope` の行を 4 つの表から消す（窓が無くなったスコープ）。
+    pub fn forget(&self, scope: u32) {
+        for window in [TargetWindow::Shell, TargetWindow::Balloon] {
+            let (ratio, dpi) = self.tables(window);
+            ratio.set(scope, None);
+            dpi.set(scope, None);
+        }
+    }
+
     /// 4 つの表の値を全部捨てる。
     pub fn clear(&self) {
         self.character_ratio.clear();

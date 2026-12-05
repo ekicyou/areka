@@ -13,7 +13,9 @@
 //!   接頭辞連鎖もディレクトリ走査も持たない（列挙が 2 実装に分かれると採寸窓寸と実際に
 //!   合成される枠がずれる）
 //! - 合成失敗したスコープは scope0 の寸法で代替し `warn!`（窓自体は生やす。寸法だけ暫定）
-//! - scope0 の採寸自体／いずれかのスコープのバルーン面 0 の採寸が成立しない場合は
+//! - スコープ 2 以降の採寸（バルーン面 0・k 適用）が成立しないときは、`error!` を 1 件残して
+//!   そのスコープを結果から外す（窓を作らずに起動を続ける）
+//! - scope0 の採寸自体／スコープ 0・1 のバルーン面 0 の採寸が成立しない場合は
 //!   代替の根拠が無いため [`PlacementError::Measure`]（呼び手へ `Err` を返す。初回の
 //!   起動では `main` が「起動窓を開けない」を告知して終え、ゴーストの切り替えでは切り替えの失敗になる）
 //! - 採寸に使ったアセット（`EmoWorld`／`AtlasTable`／WIC デコーダ）は採寸後に破棄される。
@@ -60,7 +62,7 @@ mod first_frame;
 /// （採寸後破棄の契約を型で担保する）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeasuredSizes {
-    /// スコープごとの採寸入力（`scope_ids` と同順・同長）。
+    /// スコープごとの採寸入力（`scope_ids` と同順。採寸で外したスコープは含まない）。
     pub scopes: Vec<ScopeInput>,
 }
 
@@ -111,7 +113,9 @@ impl SizeKind {
 /// そのスコープが解決したバルーン面 0 を bind なし合成して原寸（物理 px）を得る。
 ///
 /// - 合成失敗したスコープは scope0 の寸法で代替し `warn!`（窓自体は生やす）
-/// - scope0 の採寸自体（shell アセット構築含む）・いずれかのスコープのバルーン面 0 の
+/// - スコープ 2 以降の採寸が成立しないときは `error!` を 1 件残してそのスコープを結果から外す
+///   （結果の `scopes` は `scope_ids` の部分列になる）
+/// - scope0 の採寸自体（shell アセット構築含む）・スコープ 0・1 のバルーン面 0 の
 ///   採寸が成立しない場合は代替根拠が無いため `Err(PlacementError::Measure)`
 ///   （呼び手へ返す。初回の起動では `main` が「起動窓を開けない」を告知して終え、
 ///   ゴーストの切り替えでは切り替えの失敗になる）。
@@ -139,8 +143,108 @@ pub fn measure_scope_sizes(
     scaling: &MeasureScaling,
 ) -> Result<MeasuredSizes, PlacementError> {
     let natives = measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
-    let scopes = apply_scaling(natives, scaling)?;
+    let scopes = keep_measured(
+        natives
+            .into_iter()
+            .map(|input| scale_scope_input(input, scaling)),
+    )?;
     Ok(MeasuredSizes { scopes })
+}
+
+/// 採寸の失敗をスコープに閉じて外せる最初のスコープ番号（0・1 の失敗は採寸全体の失敗）。
+const FIRST_EXCLUDABLE_SCOPE: usize = 2;
+
+/// 失敗をそのスコープの内側で記録するか（外せるスコープは [`keep_measured`] が 1 件だけ記録する）。
+fn logs_own_failure(scope: usize) -> bool {
+    scope < FIRST_EXCLUDABLE_SCOPE
+}
+
+/// スコープごとの採寸の結果を集める。スコープ 2 以降の失敗は `error!` を 1 件残してそのスコープを外し、
+/// スコープ 0・1 の失敗はそのまま返す。
+fn keep_measured(
+    results: impl IntoIterator<Item = Result<ScopeInput, PlacementError>>,
+) -> Result<Vec<ScopeInput>, PlacementError> {
+    let mut kept = Vec::new();
+    for result in results {
+        match result {
+            Ok(input) => kept.push(input),
+            Err(PlacementError::Measure { scope, reason }) if !logs_own_failure(scope) => {
+                error!(
+                    event = "scope_measure_excluded",
+                    scope,
+                    reason = %reason,
+                    "measure: スコープの採寸に失敗——このスコープの窓を作らずに続ける"
+                );
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(kept)
+}
+
+/// 組んだ面の表（シェルとそのスコープのバルーン）から 1 スコープの窓の大きさを測る。
+///
+/// キャラクターの面は `default_surfaces` の候補の並びからシェルに在る最初の面で測り、合成に
+/// 失敗したらスコープ 0 の既定の面の大きさで代える（起動と同じ）。バルーンは面 0 で測る。
+/// `scaling` の k を掛けた物理 px を返す。スコープ 2 以降の失敗は記録せずに `Err` を返す
+/// （記録は呼び手が 1 件残す）。
+pub fn measure_scope_in_tables(
+    scope: usize,
+    shell: (&EmoWorld, &AtlasTable),
+    balloon: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+    scaling: &MeasureScaling,
+) -> Result<ScopeInput, PlacementError> {
+    let (shell_world, shell_atlas) = shell;
+    let mut composer = Composer::new();
+    let surface_id = initial_surface_of(shell_world, default_surfaces, scope);
+    let char_size = match compose_size(&mut composer, shell_world, shell_atlas, surface_id) {
+        Ok(size) => size,
+        Err(reason) => {
+            warn!(
+                scope,
+                surface_id,
+                reason = %reason,
+                "measure: スコープの採寸合成に失敗（scope0 の寸法で代替）"
+            );
+            let scope0_id = initial_surface_of(shell_world, default_surfaces, 0);
+            compose_size(&mut composer, shell_world, shell_atlas, scope0_id)
+                .map_err(|reason| PlacementError::Measure { scope, reason })?
+        }
+    };
+    let balloon_size = compose_size(&mut composer, balloon.0, balloon.1, 0).map_err(|reason| {
+        PlacementError::Measure {
+            scope,
+            reason: format!("{}{reason}", SizeKind::Balloon.reason_prefix()),
+        }
+    })?;
+    scale_scope_input(
+        ScopeInput {
+            scope,
+            char_size,
+            balloon_size,
+        },
+        scaling,
+    )
+}
+
+/// 候補の並びのうちシェルに在る最初の面。どれも無ければ組み込みの面で合成し、
+/// 失敗の扱い（本体側は Err・相方側は本体側の大きさ）へ委ねる。
+fn initial_surface_of(world: &EmoWorld, default_surfaces: &DefaultSurfaces, scope: usize) -> u32 {
+    let exists = |id| world.surface(id).is_some();
+    let id = default_surfaces.initial_surface(scope, exists);
+    let wanted = default_surfaces.surface(scope);
+    // どの候補も無いときは記録せず、合成の失敗の扱いへ委ねる。
+    if id != wanted && exists(id) {
+        warn!(
+            event = "default_surface_missing",
+            scope,
+            missing = wanted,
+            to = id,
+            "default_surface_missing: descript の既定の面がシェルに無い——組み込みの面で測る"
+        );
+    }
+    id
 }
 
 /// native 採寸（k 非適用の原寸・[`measure_scope_sizes`] の第 1 段）。
@@ -203,25 +307,7 @@ fn measure_baked(
 ) -> Result<Vec<ScopeInput>, PlacementError> {
     let (shell_world, shell_atlas) = build_shell_assets(shell_dir, decoder)?;
     let mut composer = Composer::new();
-
-    // 候補の並びのうちシェルに在る最初の面。どれも無ければ組み込みの面で
-    // 合成し、失敗の扱い（本体側は Err・相方側は本体側の大きさ）へ委ねる。
-    let initial_surface = |scope: usize| {
-        let exists = |id| shell_world.surface(id).is_some();
-        let id = default_surfaces.initial_surface(scope, exists);
-        let wanted = default_surfaces.surface(scope);
-        // どの候補も無いときは記録せず、合成の失敗の扱いへ委ねる。
-        if id != wanted && exists(id) {
-            warn!(
-                event = "default_surface_missing",
-                scope,
-                missing = wanted,
-                to = id,
-                "default_surface_missing: descript の既定の面がシェルに無い——組み込みの面で測る"
-            );
-        }
-        id
-    };
+    let initial_surface = |scope: usize| initial_surface_of(&shell_world, default_surfaces, scope);
 
     // 基準採寸。失敗は代替根拠が無いので hard Err。
     let scope0_id = initial_surface(0);
@@ -233,7 +319,7 @@ fn measure_baked(
 
     // バルーンの基層の宣言は 1 回だけ読む（記録は出さない）。
     let balloon_declarations = load_balloon_declarations_quiet(balloon_root);
-    let mut scopes = Vec::with_capacity(scope_ids.len());
+    let mut measured = Vec::with_capacity(scope_ids.len());
     for &scope in scope_ids {
         let char_size = if scope == 0 {
             scope0_size
@@ -254,22 +340,25 @@ fn measure_baked(
             }
         };
         // バルーンは当該 scope が解決した系列の面 0（全 scope 共通の 1 回へ畳まない）。
-        // 失敗は代替根拠が無く hard Err で、帰属は実 scope 番号。
-        let balloon_size = measure_balloon_surface0(
+        // 失敗は代替根拠が無く、帰属は実 scope 番号（外せるかは `keep_measured` が決める）。
+        let balloon_size = match measure_balloon_surface0(
             balloon_root,
             decoder,
             &mut composer,
             scope,
             balloon_declarations,
-        )?;
-        scopes.push(ScopeInput {
+        ) {
+            Err(e) if logs_own_failure(scope) => return Err(e),
+            measured_size => measured_size,
+        };
+        measured.push(balloon_size.map(|balloon_size| ScopeInput {
             scope,
             char_size,
             balloon_size,
-        });
+        }));
     }
 
-    Ok(scopes)
+    keep_measured(measured)
 }
 
 /// k 適用（[`measure_scope_sizes`] の第 2 段・per-scope 写像）。
@@ -281,6 +370,7 @@ fn measure_baked(
 /// 共通だから 1 回だけ計算する」形へ畳むと、相方側の寸が本体側の寸で上書きされる。
 ///
 /// 純関数（I/O・COM 非依存）なので GPU/WIC 無しの単体テストで全分岐を網羅できる。
+#[cfg(test)]
 fn apply_scaling(
     natives: Vec<ScopeInput>,
     scaling: &MeasureScaling,
@@ -331,13 +421,15 @@ fn scale_size_px(
     kind: SizeKind,
 ) -> Result<SizePx, PlacementError> {
     let fail = |reason: String| {
-        error!(
-            scope,
-            kind = ?kind,
-            k = k.as_f32(),
-            reason = %reason,
-            "measure: k 適用に失敗（物理 px 通貨へ収まらない）"
-        );
+        if logs_own_failure(scope) {
+            error!(
+                scope,
+                kind = ?kind,
+                k = k.as_f32(),
+                reason = %reason,
+                "measure: k 適用に失敗（物理 px 通貨へ収まらない）"
+            );
+        }
         PlacementError::Measure {
             scope,
             reason: format!("{}{reason}", kind.reason_prefix()),
@@ -414,12 +506,14 @@ fn measure_balloon_surface0(
     declarations: BalloonDeclarations,
 ) -> Result<SizePx, PlacementError> {
     let balloon_err = |reason: String| {
-        error!(
-            balloon_root = %balloon_root.display(),
-            scope,
-            reason = %reason,
-            "measure: scope のバルーン面 0 の採寸に失敗"
-        );
+        if logs_own_failure(scope) {
+            error!(
+                balloon_root = %balloon_root.display(),
+                scope,
+                reason = %reason,
+                "measure: scope のバルーン面 0 の採寸に失敗"
+            );
+        }
         PlacementError::Measure {
             scope,
             reason: format!("{}{reason}", SizeKind::Balloon.reason_prefix()),
@@ -498,6 +592,11 @@ mod template_tests;
 #[cfg(test)]
 #[path = "measure_default_surface_tests.rs"]
 mod default_surface_tests;
+
+// スコープ 2 以降の採寸の失敗をそのスコープに閉じることと、組んだ面の表からの 1 スコープの測り。
+#[cfg(test)]
+#[path = "measure_scope_exclude_tests.rs"]
+mod scope_exclude_tests;
 
 // 採寸の読み手 FirstFrameDecoder の檻。
 #[cfg(test)]

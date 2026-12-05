@@ -12,6 +12,7 @@ use wintf::ecs::WindowPos;
 use super::super::chain_finalize::{AdjacencyMark, ChainRect, ScriptPlaced, judge_chain_adjacency};
 use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
+use super::super::first_show::awaits_first_show;
 use super::super::follow::origin_position;
 use super::super::resolver::{PointPx, SizePx};
 use super::super::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
@@ -294,8 +295,10 @@ fn push_adjacency_marks(
 /// 起動の最後の並べ直しが済んだ直後と、既定の位置への並べ直し（`reset_pos` の
 /// `reset_window_positions`）の後に呼ばれ、記憶に位置が無いキャラクター窓の位置を記憶へ送る。
 /// [`GhostWindows`] に居る全スコープを昇順に回り（数を決め打ちしない）、
-/// 書くのは次の 3 つを満たすスコープだけ:
+/// 書くのは次の 4 つを満たすスコープだけ:
 ///
+/// - スコープ 2 以降なら 1 度は表示した（[`ShownOnce`](super::super::first_show::ShownOnce)）。
+///   未表示の窓の位置は初めての表示までの仮の位置なので書かない。
 /// - 既定の位置 [`GhostWindows::default_char_pos`] が `Some`＝記憶に位置が無い。`None` は
 ///   記憶から戻したスコープで、位置は書き換えない（寄せ直して表示している場合を含む）。
 ///   ただし印の無い古い記憶には、画面の並びから決めた隣り合いの印だけを足す
@@ -370,6 +373,16 @@ pub fn persist_unremembered_char_positions(world: &World, seat: GhostSeatId) {
             skip("キャラ窓");
             continue;
         };
+        if awaits_first_show(world, scope, entity) {
+            info!(
+                target: "areka::persist::save",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope,
+                "並べ終えた時点の保存: まだ 1 度も表示していない窓なので書かない"
+            );
+            continue;
+        }
         let Some(window_pos) = world.get::<WindowPos>(entity) else {
             skip("WindowPos");
             continue;

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use bevy_ecs::prelude::*;
 
 use areka_placement::seat::{
-    GhostSeatId, forget_in_seat_map, in_seat_map, put_in_seat_map, seat_ghost_name, seat_scope,
-    take_from_seat_map,
+    GhostSeatId, forget_in_seat_map, in_seat_map, in_seat_map_mut, put_in_seat_map,
+    seat_ghost_name, seat_scope, take_from_seat_map,
 };
 
 use areka_runtime::balloon_hover::BalloonHover;
@@ -131,9 +131,36 @@ pub fn forget_seat_input(world: &mut World, seat: GhostSeatId) {
     forget_in_seat_map::<UserBreakWiring>(world, seat);
 }
 
+/// 席の窓に今は無いスコープと窓の入力の覚え（バルーンのホバー・マウスの間引き・キャラクターの
+/// カーソル）を消す。席の窓が増減した後に呼ぶ（何度呼んでも同じ）。窓の entity を鍵にするマウスの
+/// 覚えは見張り（`char_watch`）が毎フレーム刈る。
+pub fn forget_gone_windows(world: &mut World, seat: GhostSeatId) {
+    let scopes: HashSet<usize> = areka_placement::seat_windows::seat_windows(world, seat)
+        .map(|gw| gw.scopes().collect())
+        .unwrap_or_default();
+    let keep = |scope: usize| scopes.contains(&scope);
+    if let Some(mouse) = in_seat_map_mut::<MouseWiring>(world, seat) {
+        mouse.throttle.retain(|&scope, _| keep(scope as usize));
+    }
+    if let Some(balloon) = in_seat_map_mut::<BalloonWiring>(world, seat) {
+        balloon.retain_hover(keep);
+    }
+    if let Some(hover) = in_seat_map_mut::<BalloonHover>(world, seat) {
+        hover.retain_scopes(keep);
+    }
+    if let Some(hover) = in_seat_map_mut::<ShellBoxHover>(world, seat) {
+        hover.retain_scopes(keep);
+    }
+    super::char_watch::cursor_answer::forget_dead_windows(world);
+}
+
 #[cfg(test)]
 #[path = "seat_route_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "seat_route_forget_tests.rs"]
+mod forget_tests;
 
 #[cfg(test)]
 #[path = "seat_route_pair_tests.rs"]

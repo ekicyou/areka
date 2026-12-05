@@ -235,8 +235,8 @@ fn menu_poll_and_after_input_sit_in_the_registration_order() {
     );
 }
 
-/// 窓を作るクロージャの中で、キャラ窓の差し込み → `after_char_pointer` → バルーン窓の差し込み →
-/// `after_balloon_pointer` の順に並ぶ。
+/// 窓を作るクロージャは受け手を付ける関数を呼び、その関数の中で、キャラ窓の差し込み →
+/// `after_char_pointer` → バルーン窓の差し込み → `after_balloon_pointer` の順に並ぶ。
 #[test]
 fn window_slots_sit_between_the_input_attachments() {
     reset();
@@ -246,16 +246,19 @@ fn window_slots_sit_between_the_input_attachments() {
         "let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {",
     );
     let closure = &code[start..start + index_of(&code[start..], "Ok(PreparedWindows {")];
+    index_of(closure, "attach_window_receivers(world, seat);");
+    let start = index_of(&code, "fn attach_window_receivers(");
+    let body = &code[start..start + index_of(&code[start..], "pub fn commit_ghost_windows(")];
     let at = [
         "areka_input::attach_char_pointer_handlers(world, seat);",
         "(BodySystems::of(world).after_char_pointer)(world, seat);",
         "areka_input::balloon::attach_balloon_pointer_handlers(world, seat);",
         "(BodySystems::of(world).after_balloon_pointer)(world, seat);",
     ]
-    .map(|needle| index_of(closure, needle));
+    .map(|needle| index_of(body, needle));
     assert!(
         at.is_sorted(),
-        "窓を作るクロージャの中の差し込みと口の順が違う（位置: {at:?}）"
+        "受け手を付ける関数の中の差し込みと口の順が違う（位置: {at:?}）"
     );
 }
 

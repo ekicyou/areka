@@ -35,7 +35,10 @@ fn full_boot_sequence_carries_greeting_talk_into_steady() {
     assert_eq!(actions.len(), 1);
     assert_get(
         &actions[0],
-        &resources::resource_get("username", &ExecutionSnapshot::INACTIVE),
+        &resources::resource_get(
+            &crate::schedule::resource_id::ResourceId::Fixed("username"),
+            &ExecutionSnapshot::INACTIVE,
+        ),
     );
 
     let (s, actions) = step(

@@ -7,6 +7,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -115,6 +116,7 @@ fn rig(label: &str) -> Rig {
     let (tx, kanade) = mpsc::channel();
     seat_for_test(&mut world, session(&root, Some(tx), true));
     world.put_first_seat_map(wiring().1);
+    spawn_seat_windows_for_test(&mut world, GhostSeatId::FIRST, &[0, 1], "A");
     Rig {
         world,
         kanade,

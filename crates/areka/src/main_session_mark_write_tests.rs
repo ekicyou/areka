@@ -106,6 +106,7 @@ fn boot_mark_unwritable_does_not_boot_for_plain_and_halted() {
         };
         unwritable(&app);
         let descript = areka_session::ghost_session::StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),

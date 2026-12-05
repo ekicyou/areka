@@ -106,7 +106,7 @@ fn text_layer_phases_skip_and_log_once_per_streak_while_the_layer_is_borrowed() 
             let _ = run_text_scale_phase(w, world);
         }),
         ("text", |w, world| {
-            run_text_phase(w, world, Some(at_ms(1_000)))
+            run_text_phase(w, GhostSeatId::FIRST, world, Some(at_ms(1_000)))
         }),
     ];
     for (name, phase) in phases {

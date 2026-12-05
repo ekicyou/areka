@@ -305,6 +305,7 @@ pub(super) fn next_reveal<'a>(
 /// 予約する。まだ現れていない字が在れば、次に現れる字の時刻に次のフレームを起こす予約を置く。
 pub fn run_text_phase(
     wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
     world: &mut World,
     frame_now_override: Option<TimePoint>,
 ) {
@@ -314,6 +315,8 @@ pub fn run_text_phase(
     if !text_layer_free(&wiring.runtime, &mut wiring.text_busy_logged.text, "text") {
         return;
     }
+    // 描く文字の actor が作成待ちなら、未解決を warn にしないよう描く前に知っておく。
+    super::scope_add::sync_named_scopes(wiring, seat, world);
     let mut runtime = wiring.runtime.borrow_mut();
     if let Err(e) = present_frame(&mut runtime, world, frame_now) {
         error!(

@@ -26,13 +26,17 @@
 //! であり、[`query_before_boot_returns_no_content_for_every_id`] はそこを踏む。
 
 use areka_actor::reply_channel;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{CloseReason, KanadeConfig, KanadeMsg};
 
 use super::common::{
     CallMethod, DEFAULT_TIMEOUT, FailKind, FailOn, Fixture, Harness, QuitPolicy, RecordedCall,
     send, spawn_harness, spawn_harness_failing,
 };
+
+fn menu_ids() -> Vec<ResourceId> {
+    MENU_IDS.into_iter().map(ResourceId::Fixed).collect()
+}
 
 /// 1 度に問う項目名（表示可否・説明書・終了）。順序・長さの突合に使う正本でもある。
 const MENU_IDS: [&str; 3] = [
@@ -60,10 +64,10 @@ enum QueryAt {
 fn run_query(
     harness: Harness,
     at: QueryAt,
-) -> (Vec<(&'static str, ResourceOutcome)>, Vec<RecordedCall>) {
-    let (reply, receiver) = reply_channel::<Vec<(&'static str, ResourceOutcome)>>();
+) -> (Vec<(ResourceId, ResourceOutcome)>, Vec<RecordedCall>) {
+    let (reply, receiver) = reply_channel::<Vec<(ResourceId, ResourceOutcome)>>();
     let query = KanadeMsg::ResourceQuery {
-        ids: MENU_IDS.to_vec(),
+        ids: menu_ids(),
         reply,
     };
 
@@ -102,20 +106,17 @@ fn menu_gets(recorded: &[RecordedCall]) -> Vec<&str> {
 }
 
 /// 応答から 1 名分の結果語彙を取り出す（不在は説明付きで落とす）。
-fn outcome_for<'a>(
-    answers: &'a [(&'static str, ResourceOutcome)],
-    id: &str,
-) -> &'a ResourceOutcome {
+fn outcome_for<'a>(answers: &'a [(ResourceId, ResourceOutcome)], id: &str) -> &'a ResourceOutcome {
     answers
         .iter()
-        .find(|(answered, _)| *answered == id)
+        .find(|(answered, _)| answered.as_str() == id)
         .map(|(_, outcome)| outcome)
         .unwrap_or_else(|| panic!("応答に {id} が含まれていない: {answers:?}"))
 }
 
 /// 応答が入力の id と同じ順・同じ長さであることを確かめる（全部の檻が通る共通契約）。
-fn assert_same_order_and_length(answers: &[(&'static str, ResourceOutcome)]) {
-    let answered: Vec<&str> = answers.iter().map(|(id, _)| *id).collect();
+fn assert_same_order_and_length(answers: &[(ResourceId, ResourceOutcome)]) {
+    let answered: Vec<&str> = answers.iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(
         answered,
         MENU_IDS.to_vec(),
@@ -272,7 +273,7 @@ fn query_before_boot_returns_no_content_for_every_id() {
         assert_eq!(
             outcome,
             &ResourceOutcome::NoContent,
-            "会話できる状態でない照会は全件 NoContent で返るはず（要件 3.10）: {id} → {outcome:?}"
+            "会話できる状態でない照会は全件 NoContent で返るはず（要件 3.10）: {id:?} → {outcome:?}"
         );
     }
     assert!(

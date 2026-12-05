@@ -67,6 +67,17 @@ fn installing_refuses_menu_requests_only() {
     );
 }
 
+fn spawn_windows(world: &mut World, scopes: &[usize]) {
+    let seat = areka_placement::test_support::ensure_first_seat(world);
+    crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test(world, seat, scopes, "A");
+}
+
+fn world_with_windows(scopes: &[usize]) -> World {
+    let mut world = World::new();
+    spawn_windows(&mut world, scopes);
+    world
+}
+
 fn context(kanade: mpsc::Sender<KanadeMsg>) -> SwitchContext {
     SwitchContext {
         roots: areka_ghost::BasewareRoots::single(PathBuf::from("root")),
@@ -94,7 +105,7 @@ fn accept_once(receiver_alive: bool) -> (SkinVerdict, usize, usize, bool) {
     let (tx, rx) = mpsc::channel::<KanadeMsg>();
     let _rx = receiver_alive.then_some(rx);
     let ctx = context(tx);
-    let mut world = World::new();
+    let mut world = world_with_windows(&[0, 1]);
     let spawned = Cell::new(0);
     let (verdict, logs) = capture_lines(LineFormat::LevelTargetFields, || {
         accept_skin_with(
@@ -138,7 +149,7 @@ fn both_skin_kinds_carry_the_ghosts_compose_mode() {
         let (tx, _rx) = mpsc::channel::<KanadeMsg>();
         let mut seen = None;
         accept_skin_with(
-            &mut World::new(),
+            &mut world_with_windows(&[0, 1]),
             GhostSeatId::FIRST,
             &context(tx),
             kind,
@@ -182,6 +193,7 @@ fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>, temp_path_kit::Tem
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
     );
     world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
+    spawn_windows(&mut world, &[0, 1]);
     (world, kanade, tmp)
 }
 
@@ -260,5 +272,69 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
             2
         ),
         "((取り出しの該当なし, 進行中, 読んだ回数), 受理, 受理の後, 読んだ回数の合計, 組み立ての回数): {logs:?}"
+    );
+}
+
+/// シェルとバルーンの組み立ての依頼は、受理の時点の席の窓のスコープの列を運ぶ。
+#[test]
+fn both_skin_kinds_carry_the_seats_window_scopes() {
+    let carried = |kind: SkinKind| {
+        let mut world = world_with_windows(&[0, 2]);
+        let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+        let mut seen = None;
+        accept_skin_with(
+            &mut world,
+            GhostSeatId::FIRST,
+            &context(tx),
+            kind,
+            candidate(),
+            None,
+            |request| {
+                seen = Some(match request {
+                    SwitchBuildRequest::Shell { scopes, .. }
+                    | SwitchBuildRequest::Balloon { scopes, .. } => scopes,
+                });
+                mpsc::channel().1
+            },
+        );
+        seen
+    };
+    assert_eq!(
+        (carried(SkinKind::Shell), carried(SkinKind::Balloon)),
+        (Some(vec![0, 2]), Some(vec![0, 2]))
+    );
+}
+
+/// 席の窓が無ければ文脈なしの断りを 1 行だけ残し、kanade へ何も送らず組み立ても印も起こさない。
+#[test]
+fn a_seat_without_windows_starts_no_build() {
+    let (tx, rx) = mpsc::channel::<KanadeMsg>();
+    let mut world = World::new();
+    let spawned = Cell::new(0);
+    let (verdict, logs) = capture_lines(LineFormat::LevelTargetFields, || {
+        accept_skin_with(
+            &mut world,
+            GhostSeatId::FIRST,
+            &context(tx),
+            SkinKind::Shell,
+            candidate(),
+            None,
+            |_| {
+                spawned.set(spawned.get() + 1);
+                mpsc::channel().1
+            },
+        )
+    });
+    assert_eq!(
+        (
+            verdict,
+            lines_with(&logs, "skin_switch_no_context"),
+            logs.iter().filter(|l| l.contains("seat_windows")).count(),
+            rx.try_recv().is_ok(),
+            spawned.get(),
+            world.first_seat_map::<SkinSwitchInFlight>().is_some(),
+        ),
+        (SkinVerdict::NoContext, 1, 1, false, 0, false),
+        "(判定, 文脈なしの行, 窓の理由の行, kanade へ送ったか, 組み立ての回数, 印): {logs:?}"
     );
 }

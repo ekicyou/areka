@@ -114,6 +114,7 @@ fn synth_boot_assets() -> BootAssets {
         balloon_author_dpi: 96,
         boxes: areka_runtime::shell_box_assets::ShellBoxAssets::default(),
         cursors: areka_runtime::shell_cursor_assets::ShellCursorAssets::default(),
+        shell_source: None,
         loop_tables: LoopTables {
             shell: AnimationTable::empty(),
             balloon: BTreeMap::new(),

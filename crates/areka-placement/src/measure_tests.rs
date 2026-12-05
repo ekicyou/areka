@@ -548,10 +548,10 @@ fn apply_scaling_rejects_negative_balloon_extent_with_prefix() {
 /// 出るため、実機ログだけで「どのスコープのどの寸が溢れたか」が確定する。
 #[test]
 fn scale_size_px_failure_emits_error_log_with_attribution() {
-    // char 起因（scope=3・k=2/1）。
+    // char 起因（scope=1・k=2/1）。
     let (res, events) = capture(|| {
         apply_scaling(
-            vec![scope_input(3, (i32::MAX, 10), (10, 10))],
+            vec![scope_input(1, (i32::MAX, 10), (10, 10))],
             &MeasureScaling {
                 shell: k(2, 1),
                 balloon: ScaleRatio::ONE,
@@ -562,7 +562,7 @@ fn scale_size_px_failure_emits_error_log_with_attribution() {
     match res {
         Ok(v) => panic!("i32 超過で Ok は誤成功（wrap している）: {v:?}"),
         Err(PlacementError::Measure { scope, reason }) => {
-            assert_eq!(scope, 3, "帰属スコープを報告する");
+            assert_eq!(scope, 1, "帰属スコープを報告する");
             assert!(reason.contains("i32 を超過"), "理由: {reason}");
             assert!(
                 !reason.starts_with("balloon:"),
@@ -577,7 +577,7 @@ fn scale_size_px_failure_emits_error_log_with_attribution() {
         tracing::Level::ERROR,
         "採寸失敗は error 格（無言 wrap の禁止）: {ev:?}"
     );
-    assert_eq!(ev.expect_field("scope"), "3");
+    assert_eq!(ev.expect_field("scope"), "1");
     assert_eq!(ev.expect_field("kind"), "Char");
     assert_eq!(ev.expect_field("k"), "2.0");
     assert!(ev.expect_field("reason").contains("i32 を超過"), "{ev:?}");
@@ -658,32 +658,6 @@ fn native_stage_balloon_failure_reports_real_scope() {
                     "採寸ループが最初に倒れたスコープ番号を載せる（scope0 固定ではない）"
                 );
                 assert!(reason.starts_with("balloon: "), "接頭辞: {reason}");
-            }
-            Err(other) => panic!("Measure であるべき: {other:?}"),
-        }
-    });
-}
-
-/// 権威（`areka-emo-present`）の scope 通貨 `u32` に収まらないスコープ番号は、
-/// **無言で切り詰めず**失敗として報告される（別 scope の系列を採る事故を作らない）。
-///
-/// 64bit 限定の檻——`usize == u32` の環境では超過そのものが起こり得ない。
-#[cfg(target_pointer_width = "64")]
-#[test]
-fn scope_beyond_u32_is_measure_error() {
-    with_com_initialized(|| {
-        let huge = usize::MAX;
-        match measure_builtin(
-            &emo2("shell/master"),
-            &balloon_root(),
-            &[huge],
-            &MeasureScaling::IDENTITY,
-        ) {
-            Ok(v) => panic!("u32 超過 scope で Ok は誤成功（切り詰めている）: {v:?}"),
-            Err(PlacementError::Measure { scope, reason }) => {
-                assert_eq!(scope, huge, "帰属は要求されたスコープ番号そのもの");
-                assert!(reason.starts_with("balloon: "), "接頭辞: {reason}");
-                assert!(reason.contains("u32 に収まらない"), "理由: {reason}");
             }
             Err(other) => panic!("Measure であるべき: {other:?}"),
         }

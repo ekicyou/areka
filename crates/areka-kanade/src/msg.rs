@@ -275,9 +275,11 @@ pub enum KanadeMsg {
     /// 1 回だけ返る。会話できる状態でなければ SHIORI へ送らず全件 `NoContent`。
     ResourceQuery {
         /// 照会するリソース ID の列（許可表の要素・許可外はその id だけ `Failed`）。
-        ids: Vec<&'static str>,
+        ids: Vec<crate::schedule::resource_id::ResourceId>,
         /// 返信端（oneshot・[`ShioriMsg::Request`] と同じ envelope 規約）。
-        reply: areka_actor::ReplySender<Vec<(&'static str, ResourceOutcome)>>,
+        reply: areka_actor::ReplySender<
+            Vec<(crate::schedule::resource_id::ResourceId, ResourceOutcome)>,
+        >,
     },
     /// ゴーストの切替の要求（UI → kanade）。名前の突き合わせは UI 側で済んでいる。
     /// 受理しなかったときは運行の通知で「切替の中止（受理しなかった）」が返る。
@@ -393,6 +395,8 @@ pub enum EventId {
     Property(String),
     /// post の完了の知らせ（`OnHostComplete`）。`ID` の直後に書く追加のヘッダ（名前と値）を運ぶ。
     HostComplete(Vec<(String, String)>),
+    /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
+    NumberedResource(crate::schedule::resource_id::NumberedResource),
 }
 
 impl EventId {
@@ -405,6 +409,7 @@ impl EventId {
             EventId::Translate(_) => "OnTranslate",
             EventId::Property(name) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+            EventId::NumberedResource(numbered) => numbered.as_str(),
         }
     }
 

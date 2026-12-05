@@ -92,6 +92,7 @@ pub fn synth_assets_with_balloons(shells: &[(u32, u32)], balloon_scopes: &[u32])
         balloon_author_dpi: 96,
         boxes: crate::shell_box_assets::ShellBoxAssets::default(),
         cursors: crate::shell_cursor_assets::ShellCursorAssets::default(),
+        shell_source: None,
     }
 }
 

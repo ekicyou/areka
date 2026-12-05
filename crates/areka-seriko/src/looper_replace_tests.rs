@@ -50,6 +50,7 @@ fn replace_balloon_tables_keeps_shell_loop() {
         rng: always_fire(),
         pick_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = crate::test_support::empty_states();
     states.apply(&scope, SurfaceTarget::Show(10));

@@ -101,10 +101,45 @@ impl Groups<'_> {
 
 /// 預かった位置の指令と、届いたときのトークの終わりの通し番号。
 pub(super) struct HeldCue {
-    cue: PositionCue,
+    pub(super) cue: PositionCue,
     talk_ends: u64,
     /// 並べ直しの `reset_window_pos_held` を残したか（待つ間に 1 度だけ残す）。
     held_logged: bool,
+}
+
+/// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
+pub(super) fn forget_scope_cues(held: &mut VecDeque<HeldCue>, scope: u32) -> usize {
+    let before = held.len();
+    held.retain(|h| match &h.cue {
+        PositionCue::Move(d) => d.scope != scope,
+        PositionCue::SetAlignment { scope: s, .. }
+        | PositionCue::BalloonMoveLock { scope: s, .. }
+        | PositionCue::SetBalloonOffset { scope: s, .. }
+        | PositionCue::SetBalloonAlign { scope: s, .. } => *s != scope,
+        _ => true,
+    });
+    before - held.len()
+}
+
+/// 指令が待つ作成待ちのスコープ（動かす窓・自分の席の基準の窓・スコープ宛ての指令の対象のうち最初の 1 つ）。
+fn pending_target(
+    cue: &PositionCue,
+    pending: &BTreeSet<u32>,
+    base_at: BaseResolver,
+) -> Option<u32> {
+    match cue {
+        PositionCue::Move(d) => std::iter::once(d.scope)
+            .chain(match base_at(&d.base) {
+                BaseAt::Own(base) => Some(base),
+                _ => None,
+            })
+            .find(|s| pending.contains(s)),
+        PositionCue::SetAlignment { scope, .. }
+        | PositionCue::BalloonMoveLock { scope, .. }
+        | PositionCue::SetBalloonOffset { scope, .. }
+        | PositionCue::SetBalloonAlign { scope, .. } => pending.contains(scope).then_some(*scope),
+        _ => None,
+    }
 }
 
 /// `\![set,sticky-window,…]` が組にする窓（読めない並びは何も組まないので空）。
@@ -275,7 +310,8 @@ impl Blocked {
 /// 前の巡から預かっている指令（先）と、この巡に届いた指令（後）を順に判定し、今当てる指令を順のまま
 /// 返す。当てない指令は `held` へ順のまま戻す（取りこぼさない）。
 ///
-/// 預かる理由は 3 つ: 移動の対象か基準の窓の表示がまだ決まっていない（表示しないまま決まった窓への
+/// 預かる理由は 4 つ: 動かす窓・基準の窓・スコープ宛ての指令の対象が作成待ち（`pending`・窓ができた後は
+/// 次の理由へ続く）／移動の対象か基準の窓の表示がまだ決まっていない（表示しないまま決まった窓への
 /// 移動は預からずに位置だけ置く）／並べ直しのとき窓のある
 /// どれかのスコープの表示がまだ決まっていない／それより前に預かった指令と同じ窓に関わる（追い越さない）。
 /// 記録は届いた巡に 1 度だけ残す（預かり続ける巡ごとには出さない）。塞がれて届いた並べ直しは、自分が
@@ -296,6 +332,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     arrived_talk_ends: u64,
     talk_ends: u64,
     windows: &GhostWindows,
+    pending: &BTreeSet<u32>,
     shown: &S,
     ledger: Option<&StickyGroupLedger>,
     base_at: BaseResolver,
@@ -370,6 +407,15 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                     event = "move_hold_behind",
                     cue = ?h.cue,
                     "先に預かった指令と同じ窓に関わるので追い越さずに預かる"
+                );
+            }
+        } else if let Some(waiting) = pending_target(&h.cue, pending, base_at) {
+            if just_arrived {
+                info!(
+                    event = "move_hold_scope_pending",
+                    cue = ?h.cue,
+                    waiting,
+                    "作成待ちのスコープに関わる位置の指令を、窓ができるまで預かる"
                 );
             }
         } else if let Some((scope, waiting, waiting_seat)) = unshown {

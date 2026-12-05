@@ -39,6 +39,8 @@ pub struct SessionHooks {
     pub reload_skin_applied: fn(&mut World, GhostSeatId, SkinKind, &Path) -> bool,
     /// 差し替えの相が終わったことを読み直しの窓口へ告げる（`reload::skin_phase_ended`）。
     pub skin_phase_ended: fn(&mut World, GhostSeatId, SkinKind, &Path),
+    /// 席の窓が増減した（スコープの窓を足した直後・外した直後に呼ぶ）。
+    pub scope_windows_changed: fn(&mut World, GhostSeatId),
 }
 
 impl SessionHooks {
@@ -69,6 +71,7 @@ pub const NO_BODY: SessionHooks = SessionHooks {
     ghost_switch_in_flight: |_, _| false,
     reload_skin_applied: |_, _, _, _| false,
     skin_phase_ended: |_, _, _, _| {},
+    scope_windows_changed: |_, _| {},
 };
 
 #[cfg(test)]

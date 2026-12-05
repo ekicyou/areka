@@ -383,3 +383,18 @@ fn unwritten_syncscale_is_unspecified_silently() {
     assert!(!sync.is_synced(0));
     assert!(events.is_empty(), "{events:?}");
 }
+
+/// 書かれたスコープと書かれていないスコープの候補の並びの口。
+#[test]
+fn written_and_unwritten_candidate_accessors() {
+    let ds = read_default_surfaces(&kv(&[
+        ("kero.seriko.defaultsurface", "5"),
+        ("char3.seriko.defaultsurface", "10"),
+    ]));
+    let written = ds.written_candidates();
+    assert_eq!(written.keys().copied().collect::<Vec<_>>(), [1, 3]);
+    assert_eq!(written[&1], [5, 10]);
+    assert_eq!(written[&3], [10]);
+    assert_eq!(DefaultSurfaces::unwritten_candidates(0), [0]);
+    assert_eq!(DefaultSurfaces::unwritten_candidates(4), [10]);
+}

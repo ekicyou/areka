@@ -320,6 +320,7 @@ fn every_write_kind_reaches_the_desk() {
         (c.cfg.clone(), c.ghost.clone(), c.balloon.clone())
     };
     let descript = StartupDescriptValues {
+        scopes: vec![0, 1],
         author_dpi: AuthorDpi::DEFAULT,
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),

@@ -1,30 +1,31 @@
 //! 毎フレーム結線の排他 system `frame_system` と、その状態 `RuntimeWiring`。
 //!
 //! `frame_system` は巡の頭で作業領域の同期（`work_area_sync`）を 1 回行い、席ごとに `RuntimeWiring` を
-//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 20 の相をこの順に駆動して戻す。相の順の
+//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 21 の相をこの順に駆動して戻す。相の順の
 //! 所有者は本ファイルで、順そのものが振る舞いの一部である（理由は `run_seat_phases` の中の各相の前に書く）。
 //!
 //! 1. 文字の層を進める（`scale_text::run_text_advance_phase`・フレームの時刻までに時刻の来た物を届いた順に当てる）
 //! 2. 装着（`attach`・GPU 資源と `GhostWindows` が揃うまで何もしない。バルーンは不可視のまま確立し、
 //!    シェルは最初の `\s` の台本まで非表示を保つ）
-//! 3. 装置の作り直し（presenter の `refresh_after_device_change`）
-//! 4. 拡大率の相（`dpi`・`Changed<DPI>` の窓の target を再スケールして窓寸を反映）
-//! 5. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）
-//! 6. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
-//! 7. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
-//! 8. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
-//! 9. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
-//! 10. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
-//! 11. 常に手前の状態（`window_state`）
-//! 12. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
-//! 13. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
-//! 14. 面の `move` のずれ（`move_shift`）
-//! 15. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ）
-//! 16. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
-//! 17. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
-//! 18. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
-//! 19. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
-//! 20. 拡大率の知らせ（`scale_notice`）
+//! 3. 名指し（`scope_add`・組み立ての結果が届いた作成待ちのスコープの窓を作って装着し、預かった表示の指令を当てる）
+//! 4. 装置の作り直し（presenter の `refresh_after_device_change`）
+//! 5. 拡大率の相（`dpi`・`Changed<DPI>` の窓の target を再スケールして窓寸を反映）
+//! 6. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）
+//! 7. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
+//! 8. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
+//! 9. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
+//! 10. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
+//! 11. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
+//! 12. 常に手前の状態（`window_state`）
+//! 13. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
+//! 14. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
+//! 15. 面の `move` のずれ（`move_shift`）
+//! 16. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
+//! 17. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
+//! 18. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
+//! 19. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
+//! 20. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
+//! 21. 拡大率の知らせ（`scale_notice`）
 //!
 //! `plan_attachments`（`GhostWindows::scopes()` を正とする純関数）は装着の計画で、`attach` にある。
 
@@ -45,6 +46,7 @@ pub mod scale_notice;
 #[cfg(not(feature = "test-support"))]
 mod scale_notice;
 mod scale_text;
+mod scope_add;
 mod seat_loop;
 pub mod status_report;
 #[cfg(feature = "test-support")]
@@ -114,6 +116,7 @@ pub use self::drain_resnap::{run_drain_phase, run_move_drain_phase};
 #[cfg(any(test, feature = "test-support"))]
 pub use self::drain_resnap::{run_move_drain_seats_with, run_move_drain_with};
 pub use self::scale_text::{run_text_advance_phase, run_text_phase, run_text_scale_phase};
+pub use self::scope_add::ScopeSources;
 // 窓がどれも表示した前提の読み口（spine の檻も同じものを使う）。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::test_support::all_shown;
@@ -197,6 +200,9 @@ fn run_seat_phases(
     // 差し替え・可視性・文字の拡大率・文字）の全部が、このフレームの時刻まで進めた後の状態を見る。
     run_text_advance_phase(wiring, world, None);
     run_attach_phase(wiring, seat, world);
+    // 装着の直後・取り出しの前に置く。組み立ての結果が届いた巡のうちに窓を作って装着し、預かった表示の
+    // 指令を当ててから、同じ巡の取り出しが新しい指令を当てる。
+    scope_add::run_scope_add_phase(wiring, seat, world);
     // 装着の後（target が在る）・拡大率と取り出しの前に置く。この回の再スケールと表示の指令が、
     // 新しい装置の上で重ねて描くため。
     wiring.presenter.refresh_after_device_change(world);
@@ -258,7 +264,7 @@ fn run_seat_phases(
     // 新 k へ組み直され、旧寸の文字が 1 フレーム残らない。戻り値（再構築 scope）は観測用で、
     // 本番は捨てる。
     let _ = run_text_scale_phase(wiring, world);
-    run_text_phase(wiring, world, None);
+    run_text_phase(wiring, seat, world, None);
     // 提示の直後に置く。窓の可視（可視性の相が発行済み）と箱の写し（直前の提示で作り直し済み）が
     // どちらもこのフレームの最終の姿になってから組を作るので、届けが画面から 1 フレーム遅れない。
     // 可視性の相の中で届けると、箱の同期と提示より前なので写しが 1 フレーム古い。
@@ -416,6 +422,10 @@ mod chain_finalize_tests;
 #[cfg(test)]
 #[path = "frame_chain_finalize_align_tests.rs"]
 mod chain_finalize_align_tests;
+
+#[cfg(test)]
+#[path = "frame_chain_first_show_tests.rs"]
+mod chain_first_show_tests;
 
 #[cfg(test)]
 #[path = "frame_chain_rule_tests.rs"]

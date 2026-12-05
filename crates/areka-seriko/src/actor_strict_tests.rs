@@ -176,6 +176,7 @@ fn replace_swaps_facts_between_cues() {
             shell_table: AnimationTable::empty(),
             fallback: crate::ShellSurfaceFallback::default(),
             text_routing: crate::TextRouting::default(),
+            keep: super::test_support::keep_both(),
         },
         old.with_shells(SurfaceKeys::default(), shell_ids),
     ));
@@ -200,6 +201,7 @@ fn replace_swaps_facts_between_cues() {
             epoch: 2,
             at: at_ms(0),
             balloon_tables: BTreeMap::from([(ActorKey::from("0"), AnimationTable::empty())]),
+            keep: super::test_support::keep_both(),
         },
         shell_now.with_balloons(BTreeMap::from([(0, BTreeSet::from([0, 2]))])),
     ));

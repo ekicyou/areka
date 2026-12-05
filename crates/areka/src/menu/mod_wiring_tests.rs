@@ -17,6 +17,7 @@
 use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 
+use areka_kanade::resources::ResourceId;
 use areka_kanade::{ClickButton, CloseReason, MouseButton, MouseEventKind, MouseInput};
 use bevy_ecs::schedule::Schedules;
 use log_capture_kit::{LineFormat, capture_lines};
@@ -603,7 +604,7 @@ fn answer_visible(visible: &str) -> (World, Receiver<KanadeMsg>, Vec<String>) {
         });
     reply
         .send(vec![(
-            "sakura.popupmenu.visible",
+            ResourceId::Fixed("sakura.popupmenu.visible"),
             areka_kanade::resources::ResourceOutcome::Value(visible.to_string()),
         )])
         .expect("受け口は生きている");
