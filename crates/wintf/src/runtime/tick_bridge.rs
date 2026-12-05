@@ -31,6 +31,7 @@ use tracing::{debug, error, trace};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 
 use crate::ecs::world::EcsWorld;
+use crate::ecs::world::cost_diag;
 
 /// VSync 専用スレッドの vblank 検出を共有 `event_listener::Event` へ橋渡しする
 /// RAII ユニット。
@@ -286,6 +287,7 @@ pub(crate) async fn run_async_tick(
     running: Rc<Cell<bool>>,
 ) {
     debug!("tick task started (vblank-driven UI-thread tick loop)");
+    let mut cost = cost_diag::CostWindow::new("tick");
     loop {
         // 先に listen() を arm（処理中に届く notify を落とさない）。
         let listener = event.listen();
@@ -301,7 +303,11 @@ pub(crate) async fn run_async_tick(
             return;
         };
 
+        let mark = cost_diag::begin();
         tick_one_frame(&world);
+        if let Some(mark) = mark {
+            cost.finish(mark);
+        }
     }
 }
 

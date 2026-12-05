@@ -24,7 +24,7 @@
   - _Dispatch: standard — 窓の集計とサイクルの読みを新しく書く_
   - _Requirements: 3.1, 3.2, 4.1, 4.3, 4.4, 10.1_
 
-- [ ] 2.2 wintf の tick とクリック透過の評価に印を差し込む
+- [x] 2.2 wintf の tick とクリック透過の評価に印を差し込む
   - tick の駆動の 1 回（門の判定・13 本・窓の位置の流し出しの全体）の所要を `cat=tick` へ、`evaluate_targets` 1 回の所要を `cat=clickthrough` へ渡す。窓の状態はそれぞれ呼ぶ側の局所に持つ
   - 既存の `[tick] kind=window` と `tick_diag.rs` には触らない
   - 完了の形: wintf のテストが全部緑で、既存の行（`[tick]`・`wintf::damage`）の形を固定するテストが変更なしで通り、`RUST_LOG=wintf::cost=debug` の短い起動で `[cost] kind=window cat=tick` と `cat=clickthrough` の行が出る
