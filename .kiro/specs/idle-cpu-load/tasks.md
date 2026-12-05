@@ -85,7 +85,7 @@
   - _Dispatch: mechanical — 設計が規則の式を与えている_
   - _Requirements: 4.5, 6.3, 6.4_
 
-- [ ] 3.5 (P) 目標の定義の鍵と目標 `idle-cpu-load` を足す
+- [x] 3.5 (P) 目標の定義の鍵と目標 `idle-cpu-load` を足す
   - `GOAL_SCHEMA` に任意の鍵（`out_root`・`final_criteria`・`verdict_runs`・`rank_rust_log_extra`・`ab_rust_log_extra`・`noise_floor`・`[companions]`・`recheck_profile`・`recheck_noise_pct`）を足し、`GOAL_TEXT_TEMPLATE` の合否の文を `final_criteria`・`verdict_runs`・水準から組む
   - `goals/idle-cpu-load.toml` を設計の表の値で、`goals/idle-cpu-load.goal.md` を `goal-text` の出力と字で一致させて置く
   - 完了の形: `perf_ledger_selftest.py` が通り、`draw-load-parity` の `goal-text` の出力が `draw-load-parity.goal.md` と字で一致したままで、`idle-cpu-load` の出力が新しい `.goal.md` と字で一致する

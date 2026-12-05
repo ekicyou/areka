@@ -1,0 +1,2 @@
+title=任意の鍵を持つ目標定義は goal-check を通り、goal-text の合否の文が final_criteria・verdict_runs・水準から組まれる
+stderr_substr=/goal text: 

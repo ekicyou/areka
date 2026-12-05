@@ -66,6 +66,46 @@ GOAL_SCHEMA: dict[str, tuple[str, ...]] = {
     "sampling": ("backend",),
 }
 
+#: 判定式の名前（`[target].final_criteria` の値）と、条件文での書き方。
+CRITERIA_LABELS = {"1": "⑴", "2": "⑵", "3": "⑶", "4a": "⑷a", "4b": "⑷b"}
+#: `final_criteria` が無いときの条件文の判定式（判定式の全部）。
+ALL_CRITERIA_LABEL = "⑴〜⑷b"
+#: 水準の名前と走りの分数（条件文の「<分> 分の最終判定」）。
+PROFILE_MINUTES = {"short": 7, "long": 25}
+
+
+def _is_text(value) -> bool:
+    return isinstance(value, str)
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+#: 目標定義の任意の鍵と、その値として受け付ける形。鍵が無ければ今までの振る舞いのまま
+#: （`draw-load-parity` の結果は変わらない）。在るのに形が違えば goal-check／goal-text は exit 3。
+GOAL_OPTIONAL_SCHEMA = {
+    "goal": {"out_root": lambda v: _is_text(v) and v != ""},
+    "target": {
+        "final_criteria": lambda v: isinstance(v, list) and bool(v)
+        and all(_is_text(item) and item in CRITERIA_LABELS for item in v),
+    },
+    "levels": {
+        "verdict_runs": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+        "rank_rust_log_extra": _is_text,
+        "ab_rust_log_extra": _is_text,
+        "recheck_profile": lambda v: _is_text(v) and v in PROFILE_MINUTES,
+        "recheck_noise_pct": lambda v: _is_number(v) and v >= 0,
+    },
+    "secondary_metrics": {
+        "noise_floor": lambda v: isinstance(v, dict) and all(_is_number(item) and item >= 0 for item in v.values()),
+    },
+    "companions": {
+        "names": lambda v: isinstance(v, list) and all(_is_text(item) and item != "" for item in v),
+        "ghost": lambda v: _is_text(v) and v != "",
+    },
+}
+
 #: 判定スクリプト（`judge-perf.py`）から**字面で**読む 2 つの値。
 #: import しないのは、判定スクリプトが重く Windows 前提の定数を持つため（自己較正は偽物を読む）。
 #: 版の読みは `perf-loop.common.ps1` の読みと同じ規則（行頭・二重引用符・空白までの全部）。
@@ -78,7 +118,7 @@ TOP_REMAINING_BAD_RE = re.compile(r"[^A-Za-z0-9_.:%+-]")
 
 #: `/goal` へ貼る条件文の雛形（要旨は設計 C1）。**波括弧は書式指定にしか使わない**。
 #: 終端行の字面はどの行も行頭に来ないように書く（この文自体が判定役に終端と誤読されないため）。
-GOAL_TEXT_TEMPLATE = """目標: {goal_name} — areka の release アイドル CPU（1 コア換算・定常平均）を {target_pct}% 未満にし、判定式⑴〜⑷b が 25 分の最終判定で全て合格すること。合否は judge-perf.py {judge_version} の出力だけで決め、人の目視や主観を使わない。
+GOAL_TEXT_TEMPLATE = """目標: {goal_name} — areka の release アイドル CPU（1 コア換算・定常平均）を {target_pct}% 未満にし、判定式{criteria} が {minutes} 分の最終判定{runs}で全て合格すること。合否は judge-perf.py {judge_version} の出力だけで決め、人の目視や主観を使わない。
 
 毎ターンの手順: プロジェクトスキル `{skill}` を引数 `{goal_name}` で 1 回だけ呼び、その最後に出る `{status_prefix}…` の行を一字も変えずに返答の最後の行として書く。スキルは背景コマンド（計測・最終判定）を起動するところまで相を進めてターンを終える（相の境界ごとに台帳を更新し状態行を印字する）。背景コマンドが走っている間は待つ——check-in が届いたターンは出力の末尾を読み、進行中なら「待つ」と答える。
 
@@ -390,6 +430,47 @@ def _missing_goal_keys(data: dict) -> list[str]:
     return missing
 
 
+def _malformed_optional_keys(data: dict) -> list[str]:
+    malformed: list[str] = []
+    for section, checks in GOAL_OPTIONAL_SCHEMA.items():
+        table = data.get(section)
+        if table is None:
+            continue
+        if not isinstance(table, dict):
+            malformed.append(f"[{section}]")
+            continue
+        malformed.extend(f"{section}.{key}" for key, ok in checks.items() if key in table and not ok(table[key]))
+    return malformed
+
+
+def _check_goal_keys(data: dict, toml_path, hint: str) -> None:
+    """必須キーの欠けと任意の鍵の形の違いを、鍵を挙げて exit 3 にする。"""
+    if missing := _missing_goal_keys(data):
+        raise CORE.bad_input(f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}", [str(toml_path), hint])
+    if malformed := _malformed_optional_keys(data):
+        raise CORE.bad_input(
+            f"目標定義ファイルの任意の鍵の値の形が違います: {'・'.join(malformed)}",
+            [str(toml_path), "受け付ける形は perf_ledger_goal.GOAL_OPTIONAL_SCHEMA です。"],
+        )
+
+
+def _verdict_wording(data: dict, toml_path) -> dict:
+    """条件文の合否の文の 3 つの欄（判定式・水準の分数・判定の走りの本数）。"""
+    criteria = data["target"].get("final_criteria")
+    profile = data["levels"]["long_profile"]
+    if not _is_text(profile) or profile not in PROFILE_MINUTES:
+        raise CORE.bad_input(
+            f"[levels].long_profile の水準が分かりません: {profile!r}",
+            [str(toml_path), f"使える水準は {'・'.join(PROFILE_MINUTES)} です。"],
+        )
+    runs = data["levels"].get("verdict_runs", 1)
+    return {
+        "criteria": "・".join(CRITERIA_LABELS[c] for c in criteria) if criteria else ALL_CRITERIA_LABEL,
+        "minutes": PROFILE_MINUTES[profile],
+        "runs": f" {runs} 本" if runs > 1 else "",
+    }
+
+
 def _read_judge_constants(path) -> tuple[str, float]:
     """判定スクリプトの版と閾値を**字面で**読む（import しない）。"""
     text = CORE.read_judge_text(path)
@@ -408,12 +489,7 @@ def _read_judge_constants(path) -> tuple[str, float]:
 def cmd_goal_check(args) -> int:
     """目標定義を確かめ、周 0 に走行トークンを作って状態ブロックへ書く（設計 C1）。"""
     toml_path, data = _require_goal_file(args)
-    missing = _missing_goal_keys(data)
-    if missing:
-        raise CORE.bad_input(
-            f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}",
-            [str(toml_path), f"必須の全体は perf_ledger_goal.GOAL_SCHEMA（{len(GOAL_SCHEMA)} 節）です。"],
-        )
+    _check_goal_keys(data, toml_path, f"必須の全体は perf_ledger_goal.GOAL_SCHEMA（{len(GOAL_SCHEMA)} 節）です。")
 
     goal_table, target_table = data["goal"], data["target"]
     judge_path = CORE.resolve_judge_script(args, goal_table)
@@ -496,12 +572,7 @@ def _new_run_token(requested: str | None) -> str:
 def cmd_goal_text(args) -> int:
     """走行トークンを埋めた `/goal` 条件文を出す（要件 1.6・4,000 字以内）。"""
     toml_path, data = _require_goal_file(args)
-    missing = _missing_goal_keys(data)
-    if missing:
-        raise CORE.bad_input(
-            f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}",
-            [str(toml_path), "先に `goal-check` を通してください。"],
-        )
+    _check_goal_keys(data, toml_path, "先に `goal-check` を通してください。")
     ledger = CORE.load_ledger(args)
     token = _run_token(ledger)
     stop = data["stop"]
@@ -509,6 +580,7 @@ def cmd_goal_text(args) -> int:
     text = GOAL_TEXT_TEMPLATE.format(
         goal_name=data["goal"]["name"],
         target_pct=data["target"]["idle_cpu_release_max_pct"],
+        **_verdict_wording(data, toml_path),
         judge_version=data["goal"]["judge_version"],
         skill=LOOP_SKILL_NAME,
         status_prefix=CORE.STATUS_PREFIX,
