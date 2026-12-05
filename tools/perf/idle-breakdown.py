@@ -3,6 +3,8 @@
 """待機の CPU と WorkingSet の内訳を 1 本の走りの記録から出す道具（判定はしない）。
 
     python tools/perf/idle-breakdown.py run <run-dir> [--marks-off <run-dir> ...]   # -> <run-dir>/breakdown.txt
+    python tools/perf/idle-breakdown.py gaps <run-dir>                               # -> <run-dir>/gaps.txt
+    python tools/perf/idle-breakdown.py compare --a <A1> <A2> --b <B1> <B2> --out <dir>  # -> <dir>/breakdown-compare.txt
     python tools/perf/idle-breakdown.py --selftest
 
 読むのは `run.log`・`cpu.csv`（必須）と `procs.csv`・`run-meta.txt`（任意）だけ。定常の窓・行の
@@ -12,7 +14,14 @@
 ＋WARMUP_EXCLUDE_SEC）に入った最初の perf(process) の snapshot から最後の snapshot まで。
 `apply`・`compose`・`present` は壁時計の所要の和で、tick の中で回る（frame_system と
 render_surface）ので `tick_fixed` からだけ引く。UI スレッドの 3 区分はサイクルの割合で割るので
-和が perf(thread) の `ui` に一致する。`logging` は内数で和に足さない。
+和が perf(thread) の `ui` に一致する。`logging` は内数で和に足さない。tick の `[cost]` が無い走り
+（印を出さない走り）では `ui` を割れないので `ui` は丸ごと `other` に残り、`apply`・`compose`・
+`present` と `clickthrough` の UI スレッドの分はその内数として和に足さない。
+
+`gaps` の長い間隔の分けは、間隔に重なる区分の所要（区分ごとの最大）の和が超過（間隔 − 走りの
+中央値）の半分以上なら、和に入れた区分のうち最大の名を `held_by` に書き、届かなければ none と書く。
+tick の `max_us` は apply・compose・present を中に含むので、tick が重なる間隔ではその 3 つを和に
+足さない（二重に数えない）。`held_us` はその和、`evidence` は重なった区分を全部並べる。
 
 端末には `IDLE-BREAKDOWN <sub> code=<n> out=<path>` の 1 行だけを出す（失敗の理由は stderr）。
 終了コード: 0 完了／1 自己較正の食い違い／3 引数の誤り／4 必須の記録（run.log・cpu.csv）が無い・読めない。
@@ -60,6 +69,8 @@ judge_perf = _load_judge_perf()
 
 EXIT_OK, EXIT_SELFTEST_FAIL, EXIT_BAD_INPUT, EXIT_MEASURE_FAILED = 0, 1, 3, 4
 OUTPUT_FILENAME = "breakdown.txt"
+GAPS_FILENAME = "gaps.txt"
+COMPARE_FILENAME = "breakdown-compare.txt"
 
 #: `wintf::damage` の行の文言（権威は crates/wintf/src/ecs/graphics/systems/render.rs の `log_damage`）。
 DAMAGE_LINE_MESSAGE = "[render_surface] damage"
@@ -277,7 +288,7 @@ def breakdown_lines(run: Path, marks_off: list[Path]) -> list[str]:
         ui_outside = ui * (1.0 - tick["share"] - zero(click, "share"))
     cursor = roles("cursor_monitor")
     click_pct = None
-    if click is not None and ui is not None:
+    if click is not None and ui is not None and tick is not None:
         click_pct = ui * click["share"] + (cursor or 0.0)
     elif cursor is not None:
         click_pct = cursor
@@ -308,9 +319,10 @@ def breakdown_lines(run: Path, marks_off: list[Path]) -> list[str]:
         f"cpu_csv_p50_pct={f2(pct_of(steady, 0.50))} "
         f"cpu_csv_p95_pct={f2(pct_of(steady, 0.95))} cpu_csv_max_pct={f2(pct_of(steady, None))}"
     ]
+    ui_inner = {"apply", "compose", "present"} if tick is None else set()
     for name, pct, rate, p50, p95, source in cats:
         out.append(f"cat={name} cpu_pct={f2(pct)} rate_per_s={f2(rate)} p50_us={us(p50)} p95_us={us(p95)} "
-                   f"source={source}")
+                   f"source={source}" + (" inner=ui" if name in ui_inner else ""))
 
     rate_on = line_rate(log, steady_from)
     marks_cost = logging_pct = off_mean = None
@@ -332,7 +344,7 @@ def breakdown_lines(run: Path, marks_off: list[Path]) -> list[str]:
     out.append(f"cat=logging cpu_pct={f2(logging_pct)} rate_per_s={f2(rate_on)} p50_us=- p95_us=- "
                "source=line_rate*marks_cost/line_rate_diff inner=yes")
 
-    cat_sum = sum(c[1] for c in cats if c[1] is not None)
+    cat_sum = sum(c[1] for c in cats if c[1] is not None and c[0] not in ui_inner)
     if process_pct is None:
         out.append("cat=other cpu_pct=- share_pct=- detail=no_perf_process_snapshots")
         other = None
@@ -427,6 +439,120 @@ def workingset_lines(log: RunLog, meta: dict[str, str], procs: list[dict[str, st
     return out
 
 
+# --- 長い間隔の並べ（gaps） -----------------------------------------------------
+
+
+TICK_INNER = frozenset({"apply", "compose", "present"})
+
+
+def _ms(value: float) -> str:
+    return f"{value:.{judge_perf.FRAME_INTERVAL_COMPARE_DECIMALS}f}"
+
+
+def _stamp(at: datetime) -> str:
+    return at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def gaps_lines(run: Path) -> list[str]:
+    log, cpu, _steady_from = require_run(run)
+    try:
+        scan = judge_perf.scan_log(run / "run.log")
+        if not scan.perf:
+            raise measure_failed(f"run.log has no perf(apply_show) line: {run / 'run.log'}")
+        agg = judge_perf.aggregate(scan, cpu)
+    except judge_perf.JudgeError as exc:
+        raise measure_failed(f"judge-perf could not read the run: {exc.message}", exc.details) from None
+    pool = judge_perf.judged_interval_pool(agg)
+    if not pool:
+        raise measure_failed(f"no frame interval in the judged window: {run}")
+    decimals = judge_perf.FRAME_INTERVAL_COMPARE_DECIMALS
+    limit = round(judge_perf.FRAME_INTERVAL_MAX_WAIT_MS * (1.0 + judge_perf.FRAME_INTERVAL_TOLERANCE), decimals)
+    median = percentile(pool, 0.50)
+    out = [f"run={run} count={len(pool)} p50_ms={_ms(median)} p95_ms={_ms(percentile(pool, 0.95))} "
+           f"max_ms={_ms(max(pool))} limit_ms={_ms(limit)}"]
+
+    fires = scan.fire_times_by_scope()
+    timelines = judge_perf.judged_scope_timelines(scan)
+    for key in judge_perf.FRAME_INTERVAL_JUDGED_SERIES:
+        group = sorted((r for r in agg.steady_perf if r.series_key == key), key=lambda r: r.at)
+        for prev, rec in zip(group, group[1:]):
+            # 2 本だけを渡して、窓 C の定義が残す間隔かどうかを judge-perf に決めさせる。
+            kept = judge_perf.judge_window_intervals([prev, rec], fires, timelines).get(key)
+            if not kept or round(kept[0], decimals) <= limit:
+                continue
+            a, b, dur = prev.at, rec.at, kept[0]
+            held = _held_in(log, scan, a, b)
+            ranked = sorted(held.items(), key=lambda kv: (-kv[1], kv[0]))
+            summed = [(c, v) for c, v in ranked if not ("tick" in held and c in TICK_INNER)]
+            held_us = sum(v for _c, v in summed)
+            excess_ms = dur - median
+            held_by = summed[0][0] if summed and held_us / 1000.0 >= excess_ms / 2 else "none"
+            evidence = ",".join(f"{c}:{v}" for c, v in ranked) or "none"
+            out.append(f"series={key[0]}/{key[1]} start={_stamp(a)} end={_stamp(b)} dur_ms={_ms(dur)} "
+                       f"excess_ms={_ms(excess_ms)} held_by={held_by} held_us={held_us} evidence={evidence}")
+    return out
+
+
+def _held_in(log: RunLog, scan, a: datetime, b: datetime) -> dict[str, int]:
+    """区間 (a, b] に終わった区分の行の所要（区分ごとの最大・us）。`[tick]` は窓が区間に重なれば数える。"""
+    held: dict[str, int] = {}
+
+    def put(cat: str, value: int | None) -> None:
+        if value:
+            held[cat] = max(held.get(cat, 0), value)
+
+    for at, cost in log.cost:
+        if cost.kind == "slow" and a < at <= b:
+            put(cost.cat, cost.values["dur_us"])
+    for window in scan.tick_windows:
+        start = window.at - timedelta(seconds=window.span_sec or 0.0)
+        if start < b and window.at > a:
+            put("tick", window.max_us)
+    for at, value in log.apply:
+        if a < at <= b:
+            put("apply", value)
+    for at, fields in log.damage:
+        if a < at <= b:
+            put("compose", int(fields.get("compose_us", 0)))
+            put("present", int(fields.get("present_us", 0)))
+    return held
+
+
+# --- 区分の差（compare） ---------------------------------------------------------
+
+
+def _read_categories(run: Path) -> dict[str, float | None]:
+    path = run / OUTPUT_FILENAME
+    if not path.is_file():
+        raise measure_failed(f"required record is missing: {path}")
+    cats: dict[str, float | None] = {}
+    for line in read_text_lines(path, "breakdown (breakdown.txt)", measure_failed):
+        if line.startswith("cat="):
+            f = parse_fields(line)
+            raw = f.get("cpu_pct", NA)
+            try:
+                cats[f["cat"]] = None if raw == NA else float(raw)
+            except ValueError:
+                raise measure_failed(f"breakdown.txt cpu_pct is not a number: {path}", [ascii(line)]) from None
+    return cats
+
+
+def compare_lines(a_runs: list[Path], b_runs: list[Path]) -> list[str]:
+    a_cats = [_read_categories(r) for r in a_runs]
+    b_cats = [_read_categories(r) for r in b_runs]
+
+    def mean(side: list[dict[str, float | None]], cat: str) -> float | None:
+        values = [c.get(cat) for c in side]
+        return None if any(v is None for v in values) else sum(values) / len(values)  # type: ignore[arg-type]
+
+    out = [f"a={','.join(map(str, a_runs))} b={','.join(map(str, b_runs))}"]
+    for cat in a_cats[0]:
+        am, bm = mean(a_cats, cat), mean(b_cats, cat)
+        diff = None if am is None or bm is None else bm - am
+        out.append(f"cat={cat} a_mean_pct={f2(am)} b_mean_pct={f2(bm)} diff_pct={f2(diff)}")
+    return out
+
+
 # --- 入口 --------------------------------------------------------------------
 
 
@@ -451,9 +577,23 @@ def main(argv: list[str]) -> int:
         run_p = subs.add_parser("run")
         run_p.add_argument("run_dir", type=Path)
         run_p.add_argument("--marks-off", type=Path, nargs="+", default=[])
+        gaps_p = subs.add_parser("gaps")
+        gaps_p.add_argument("run_dir", type=Path)
+        cmp_p = subs.add_parser("compare")
+        cmp_p.add_argument("--a", type=Path, nargs=2, required=True)
+        cmp_p.add_argument("--b", type=Path, nargs=2, required=True)
+        cmp_p.add_argument("--out", type=Path, required=True)
         args = parser.parse_args(argv)
-        lines = breakdown_lines(args.run_dir, args.marks_off)
-        out = args.run_dir / OUTPUT_FILENAME
+        if args.sub == "run":
+            lines = breakdown_lines(args.run_dir, args.marks_off)
+            out = args.run_dir / OUTPUT_FILENAME
+        elif args.sub == "gaps":
+            lines = gaps_lines(args.run_dir)
+            out = args.run_dir / GAPS_FILENAME
+        else:
+            lines = compare_lines(args.a, args.b)
+            args.out.mkdir(parents=True, exist_ok=True)
+            out = args.out / COMPARE_FILENAME
         out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         return _terminal(args.sub, EXIT_OK, str(out))
     except ToolError as exc:

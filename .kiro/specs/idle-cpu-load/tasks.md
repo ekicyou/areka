@@ -70,7 +70,7 @@
   - _Dispatch: standard, effort high — 区分の差し引きの算定を新しく書く_
   - _Requirements: 1.7, 3.1, 3.2, 3.3, 3.4, 3.5, 5.1, 5.2, 5.3, 5.4_
 
-- [ ] 3.3 `idle-breakdown.py` に件 2 の並べと前後の区分の差を足す
+- [x] 3.3 `idle-breakdown.py` に件 2 の並べと前後の区分の差を足す
   - `gaps` は ⑴ の系列を `judge-perf.py` の定義から `importlib` で読み、間隔の `count p50 p95 max` と、172.5ms を超えた間隔ごとの `held_by`（前提 A10 の規則）を `gaps.txt` に書く
   - `compare` は A の 2 本と B の 2 本の `breakdown.txt` から区分ごとの平均と差を `breakdown-compare.txt` に書く
   - 完了の形: 自己較正に長い間隔の見本（区分の行が重なる間隔は `held_by=<区分>`・重ならない間隔は `held_by=none`）と比べの見本が足されて通る
@@ -211,3 +211,4 @@
 - 4.2 への申し送り: SKILL.md の `skipped_candidates` の語の一覧に `no_candidate`（区分に当たる候補が無い）を足し、`--event no_candidate`（全部除外）と書き分ける。`templates/agent-prompts.md` の「候補の中身は C16〜C20」と SKILL.md の例の目標名 `draw-load-parity` を目標の定義に従う書き方へ直す。
 - 3.3 への申し送り: 印を出さない走りに `idle-breakdown.py run` をかけると、tick の `[cost]` が無いのに apply・compose・present を和に足すため `other` が detail の和より小さく出る。tick の行が無いときの扱いを detail と揃えるか考える。
 - 範囲外（完了の棚卸へ）: invoke-perf-run.ps1 の既存の `Stop-Run` の文（trap の `Format-UnexpectedError`・出力先や `-BinDir` のパス・静かさの確かめの起動の失敗）は、日本語の環境や非 ASCII のパスで端末に非 ASCII を出しうる。`Stop-Run` の中で 1 度 `ConvertTo-PrintableAscii` を通せばまとめて覆える。
+- 3.7 への申し送り: `breakdown.txt` の apply・compose・present の行は、tick の `[cost]` が無い走りで `inner=ui` を持つ（和に足さない）。README に書く。
