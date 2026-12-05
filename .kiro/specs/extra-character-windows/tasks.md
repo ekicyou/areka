@@ -259,7 +259,7 @@
   - _Dispatch: mechanical — 設計が書き直す行と中身を与える_
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
 
-- [ ] 7.4 えみりの検体で実機を確かめ、記録の無い失敗が無いことを見る
+- [x] 7.4 えみりの検体で実機を確かめ、記録の無い失敗が無いことを見る
   - 置き場の根・記憶・一時フォルダはワークツリーの `target\char3-verify\` の下に置き、`RUST_LOG` を `areka_runtime::frame=debug` まで開け、有界で自動終了する走らせ方で回す
   - 完了の姿: 3 人目の窓とバルーンが出る・ERROR「未装着ターゲット」0 件・descript に `char3` の無い `\p3` で `scope_added scope=3 origin=Named` が出る・スコープ 2 をドラッグして終えた位置が次の起動に残る、を記録で確かめ、本 spec で足した失敗の経路がどれも理由つきの記録を持つことを差分で見直す
   - _Depends: 7.1, 7.2_
@@ -295,3 +295,4 @@
 - 7.1: 本体の通しの足場は `SpineHarness::boot_scopes(backend, handle, n)`（2 のときは今までの配置）で、5 本目の受け口に `ZOrderCueSink`（受信端は `SpineHarness.zorder_rx`・テストが `run_zorder_drain_phase` を回す）。名指しの受け口と ScopeGate は今も持たない。入力の結線・sticky の帳簿はテストが据える（`ghost_session::attach_window_receivers` は `areka-session` の `pub(crate)` で本体から呼べない）。7.2 の名指しの通しは、名指しの受け口と ScopeGate を足場に足すかどうかから決める。
 - 7.2: 名指しの通しのテストは設計の `runtime_tests/spine_named_scope_tests.rs` でなく `crates/areka/src/mcp/named_scope_gpu_tests.rs` に置いた（`GpuRig` が本番の起動・受け口の並び（名指しが先頭・ScopeGate）・作成待ちの相・MCP の口をそのまま回すため・`SpineHarness` は名指しの線を持たない）。`GpuRig` の World には主の画面の Monitor と席の `DefaultPlacementBasis` が無いので、テストが本番と同じ準備の値で足す（本番は窓を作る閉包の `seed_seat_windows_state` と wintf の monitor の段が据える）。`check_script` の後の「窓が増えない」の表明は台詞の時計を止めた 30 フレームで回すので単独では空になりうる（答えが診断 0 件と等しいことと既存の `check_script_tests` で担保）。6.10 の warn の欄（スコープ番号・ゴースト名）は単体の `scope_cue_tests.rs` だけが見る。
 - 7.4（途中）: えみりの実機（根は `target\char3-verify\` の rootA＝手を加えないえみり・rootB＝シェルの descript から `char3.`/`char4.` を抜いた写し・走らせ方はスクラッチパッドの `char3-run.ps1`）で、3 人目の窓とバルーン・未装着ターゲット 0 件（3 回とも）・rootB の `\p3` で `scope_added scope=3 origin=Named`・ERROR/panic/足す失敗 0 件を確かめた。手を加えないえみりはシェルの descript に `char3.`/`char4.` があり起動でスコープ 0〜4 を作るので、名指しの確かめには rootB が要る。スコープ 2 のドラッグの確定位置が次の起動に残るか（要件 9.3）は、走行中にスクリーンセーバーが動いていて SendInput を送れず未確認（画面の鍵が外れた状態で A1（ドラッグ）と A2 を回し直す）。台本の `\![move]` の位置は記憶に書かれない（本 spec より前からの作り・スコープ 0/1 も同じ・記憶へ書くのはドラッグの確定・バルーンのドラッグの確定・起動で並べ終えた時点の 3 か所だけ）。差分の見直しで記録の無い枝 3 つに warn を足した。
+- 7.4: ドラッグの確かめは画面の鍵を外した状態で回し直して合格（A1 で SendInput のドラッグ → `char DragEnd 保存 scope=2 char_x=812 saved_x=1088` → A2 で `merge_scope restore scope=2 saved_win_x=Some(1088)`・rect が同じ）。A1・A2・B1 とも未装着ターゲット・ERROR・panic は 0 件。位置の記憶は `AREKA_PROFILE_DIR` でなくゴーストの中の `ghost\master\profile\areka\sylphya.sqlite` にあり、空の記憶から回すときはこれも消す。
