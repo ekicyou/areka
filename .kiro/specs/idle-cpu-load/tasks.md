@@ -129,7 +129,7 @@
   - _Requirements: 1.8, 6.2, 6.4, 9.6_
 
 - [ ] 5. 道具と印を確かめる
-- [ ] 5.1 自己較正とテストで既存の判定と行が変わらないことを確かめる
+- [x] 5.1 自己較正とテストで既存の判定と行が変わらないことを確かめる
   - `judge-perf.py --selftest`・`perf-loop.ps1 selftest`・`perf_compare_selftest.py`・`perf_ledger_selftest.py`・`invoke-perf-run.ps1 -SelfTest`・`idle-breakdown.py --selftest` を回す
   - 触ったクレート（wintf・areka-seriko）と、既存の行の形を固定するクレートのテストを回す
   - `perf-rank.py` の段②が役割名 `compute_pool`・`decode_pool` を名簿の役割として数える（`unregistered_rest` に落ちない）ことを確かめ、落ちるなら段②の役割の扱いを直して自己較正に見本を足す
