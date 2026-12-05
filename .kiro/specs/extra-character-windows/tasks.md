@@ -242,7 +242,7 @@
   - _Dispatch: standard — 既存の通しの支えを N スコープへ広げてテストを書く_
   - _Requirements: 2.2, 4.1, 4.4, 4.5, 5.8, 9.1_
 
-- [ ] 7.2 本体の通しのテストで、descript に無いスコープの名指しで窓ができることと、`check_script` の答えを確かめる
+- [x] 7.2 本体の通しのテストで、descript に無いスコープの名指しで窓ができることと、`check_script` の答えを確かめる
   - 3 人目の発話のテストを「3 人目の窓がある」前提へ改める
   - 完了の姿: descript に無い `\p[3]\s[…]文字` で窓とバルーンができ文字が出る・`dump_surface`／`dump_balloon` がスコープ 3 を返す・`check_script` が同じ台本に 0 件の診断を返しゴーストに再生させない・上限を越える `\p` の台本が最後まで進み warn 1 件で ERROR 0 件、の通しのテストが緑
   - _Depends: 6.6_
@@ -293,3 +293,4 @@
 - 6.5: 窓の受け手を付ける口は `ghost_session::attach_window_receivers`（起動の閉包と `hooks::scope_windows_changed` の両方が呼ぶ・何度呼んでも害が無い）。hook は席の窓が残るスコープだけを残す形で入力の覚えを消す（`areka_input::seat_route::forget_gone_windows`・`BalloonHover`/`ShellBoxHover` の `retain_scopes` も）。スコープ n≥2 の窓へのドロップの Reference は一本の通しのテストが無く、3 つの檻のつなぎで担保している（実機の確かめは 7.4 で）。本体の spine の足場は 4 本の受け口だけを渡し、名指しの受け口と ScopeGate を持たない（本番の並びは `zorder_wiring_tests` と `first_sink_sends_scope_naming` が固定）。
 - 6.6: 切り替えの確定で `scope_add::cancel_pending`（受信端・預かった表示と位置の指令を捨て `forget_actor`）、確定の段のあいだ `sync_named_scopes` は線から取り出さない。後始末は `remove_unkept` → `finish_*` → `swap_*_sources` → `settle_after_switch`（Declared の足しと確定の後の名指し）→ seriko の `Reshow`。`ensure_scope` はいつも作れなかった印を外す（呼び手は名指しと後始末の 2 か所・毎フレームの試し直しは無い）。確定から後始末までの 1〜2 フレームに、窓の無い新しいスコープ宛ての面の指令が来ると表示の層の失敗の記録で終わりうる（設計は扱っていない・完了の検証で触れる候補）。seriko の `actor.rs` は 989 行。
 - 7.1: 本体の通しの足場は `SpineHarness::boot_scopes(backend, handle, n)`（2 のときは今までの配置）で、5 本目の受け口に `ZOrderCueSink`（受信端は `SpineHarness.zorder_rx`・テストが `run_zorder_drain_phase` を回す）。名指しの受け口と ScopeGate は今も持たない。入力の結線・sticky の帳簿はテストが据える（`ghost_session::attach_window_receivers` は `areka-session` の `pub(crate)` で本体から呼べない）。7.2 の名指しの通しは、名指しの受け口と ScopeGate を足場に足すかどうかから決める。
+- 7.2: 名指しの通しのテストは設計の `runtime_tests/spine_named_scope_tests.rs` でなく `crates/areka/src/mcp/named_scope_gpu_tests.rs` に置いた（`GpuRig` が本番の起動・受け口の並び（名指しが先頭・ScopeGate）・作成待ちの相・MCP の口をそのまま回すため・`SpineHarness` は名指しの線を持たない）。`GpuRig` の World には主の画面の Monitor と席の `DefaultPlacementBasis` が無いので、テストが本番と同じ準備の値で足す（本番は窓を作る閉包の `seed_seat_windows_state` と wintf の monitor の段が据える）。`check_script` の後の「窓が増えない」の表明は台詞の時計を止めた 30 フレームで回すので単独では空になりうる（答えが診断 0 件と等しいことと既存の `check_script_tests` で担保）。6.10 の warn の欄（スコープ番号・ゴースト名）は単体の `scope_cue_tests.rs` だけが見る。

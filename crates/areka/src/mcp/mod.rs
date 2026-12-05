@@ -156,3 +156,7 @@ mod kanade_fake_test_support;
 #[cfg(test)]
 #[path = "mcp_tests.rs"]
 mod mcp_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "named_scope_gpu_tests.rs"]
+mod named_scope_gpu_tests;

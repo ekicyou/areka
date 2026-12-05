@@ -1,13 +1,12 @@
-//! 窓もバルーンも無い scope を名指す台本（`\p[2]`）の会話が止まらずに最後まで進み、`\-` で終わる
+//! 3 人目の窓のある scope 2 を名指す台本（`\p[2]`）の会話が止まらずに最後まで進み、`\-` で終わる
 //! 終了の台本の後に「終了」で終わる。
 //!
-//! 足場（`SpineHarness`）はえみりの形を使わず、emo2 の 2 scope（0・1）で窓と資産を組む。emo2 は
-//! `char2.` の鍵を持たないので、台本の `\p[2]` は「窓もバルーンも無い scope」を指す。
+//! 足場（`SpineHarness`）は emo2 のシェルとバルーンで scope 0・1・2 の窓と資産を組む（3 人の構成）。
 //! 本檻はその結線（scripted SHIORI・実 sink・実 presenter）に、
 //! scope 2 を挟む起動の台本と終了の台本を流し、次を確かめる:
 //!
-//! 1. scope 2 の合図は areka の側まで届き（shell 表示対象 `shell_target(2)` への面の指令）、
-//!    窓の無い対象として適用されても、その後ろの scope 0 の合図（目印の面 2100）が届く。
+//! 1. scope 2 の合図は scope 2 の窓（shell 表示対象 `shell_target(2)`）まで届いて ERROR を残さず当たり、
+//!    その後ろの scope 0 の合図（目印の面 2100）が届く。
 //! 2. 再生の終わりの知らせ（`TalkEnded`）が来る＝待つ側が止まらない。
 //! 3. 終了の台本の後に解放（`Unload`）へ進み、最初の終了の出所が `KanadeStopped(Quit)`
 //!    （告知なし・終了コード 0）になる。期限超過（`DeadlineExceeded`）や強制終了ではない。
@@ -29,8 +28,8 @@ use areka_shiori_client::ExitKind;
 
 use super::{
     CloseReason, LoopDriver, PresentCommand, Progress, RecordedCall, ScriptedShioriBackend,
-    ShowGateKey, SpineHarness, TalkLifecycleSignal, shell_target, show_gate, wait_until,
-    wait_until_paced,
+    ShowGateKey, SpineHarness, TalkLifecycleSignal, capture_logs, count_level, shell_target,
+    show_gate, wait_until, wait_until_paced,
 };
 use areka_session::app_exit::{ExitOrigin, FirstExit, fault_of};
 use areka_session::ghost_quit::run_ghost_quit_phase;
@@ -55,7 +54,7 @@ const TALK_SPAN_CAP_MS: u64 = 10_000;
 
 /// 起動の台本と、`\-` で終わる終了の台本を返す台本を組む（`OnClose` は正規の握手の GET）。
 ///
-/// scope 0 の目印の面の Show を 1 回だけ止める門をつけて起こし、その鍵を返す。
+/// scope 0・1・2 の窓で、scope 0 の目印の面の Show を 1 回だけ止める門をつけて起こし、その鍵を返す。
 fn third_scope_backend() -> (SpineHarness, ShowGateKey) {
     let (backend, shiori_handle) = ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
@@ -67,7 +66,7 @@ fn third_scope_backend() -> (SpineHarness, ShowGateKey) {
         .build();
     let (gate, key) = show_gate("0", MARKER_SURFACE);
     let harness =
-        SpineHarness::boot_with_gate(backend, shiori_handle, LoopDriver::Inert, Some(gate));
+        SpineHarness::boot_scoped(backend, shiori_handle, LoopDriver::Inert, Some(gate), 3);
     (harness, key)
 }
 
@@ -103,7 +102,7 @@ impl TalkSeen {
 
 /// 注入 Tick で会話を運び、`done` が真になるまで面の指令と表示の知らせを集める。
 ///
-/// 受けた面の指令は本番の取り出しと同じく presenter へ適用する（窓の無い scope 2 の対象も含む）。
+/// 受けた面の指令は本番の取り出しと同じく presenter へ適用する（scope 2 の窓の対象も含む）。
 /// 注入時刻は会話の始まり（`TalkStarted`）を見るまで据え置き、その後は `*now` から
 /// [`TALK_SPAN_CAP_MS`] で頭打ち。進みの目印は SHIORI の呼び出しの数と受けた指令・知らせの数の和で、打ち切りは待ちの芯が決める
 /// （Tick を入れる輪なので [`wait_until_paced`]・`areka-runtime` の `spine_wait.rs`）。
@@ -183,12 +182,13 @@ fn assert_ran_past_scope_two(seen: &TalkSeen, third_surface: u32, what: &str) {
     unreachable!("{what}: 上の 3 つの表明は ran_past_scope_two と同じ式");
 }
 
-/// 足場の窓が emo2 の 0・1 だけのうえで、`\p[2]` を挟む起動の会話が最後まで進み、`\p[2]` を
-/// 挟んで `\-` で終わる終了の会話の後に「終了」で終わる。
+/// 足場の窓が 0・1・2 の 3 人のうえで、`\p[2]` を挟む起動の会話が最後まで進んで scope 2 の窓に
+/// ERROR を残さず当たり、`\p[2]` を挟んで `\-` で終わる終了の会話の後に「終了」で終わる。
 ///
 /// # 非空虚性
 ///
 /// - 台本が scope 2 を通らなければ、`shell_target(2)` の面の指令が無く落ちる。
+/// - scope 2 の窓が装着されていなければ、面の指令の適用が「未装着ターゲット」の ERROR を残して落ちる。
 /// - scope 2 の区間で再生が止まれば、目印の面も `TalkEnded` も来ず、頭打ちの時刻のまま待ちの芯が
 ///   `［止まった］` で落とす。
 /// - 目印の面は seriko のスレッドから来て `TalkEnded` より後に届くことがある。門がその順を毎回起こし、
@@ -198,26 +198,40 @@ fn assert_ran_past_scope_two(seen: &TalkSeen, third_surface: u32, what: &str) {
 fn spine_third_scope_talk_runs_to_the_end_and_the_farewell_quits() {
     let (mut harness, key) = third_scope_backend();
 
-    // ── 足場の窓は emo2 の 2 scope（窓もバルーンも scope 2 には無い） ──
+    // ── 足場の窓とバルーンは 3 人（scope 2 にもある） ──
     let window_scopes: Vec<usize> = harness.world.first_seat_windows().scopes().collect();
-    assert_eq!(window_scopes, vec![0, 1], "足場の窓は emo2 の 2 scope");
+    assert_eq!(window_scopes, vec![0, 1, 2], "足場の窓は 3 人");
     harness.attach_all();
     assert_eq!(
         harness.wiring.balloon_model_scopes(),
-        vec![0, 1],
-        "バルーンは scope 0・1 だけ（scope 2 には無い）"
+        vec![0, 1, 2],
+        "バルーンも scope 0・1・2 にある"
     );
 
-    // ── 起動の会話: scope 2 を越えて最後まで進み、終わりの知らせが来る ──
+    // ── 起動の会話: scope 2 の窓に当たって最後まで進み、終わりの知らせが来る ──
     let mut now = 0u64;
-    let boot = drive_talk(&mut harness, &mut now, "起動の会話", |seen, _| {
-        // 門は目印の面を止めている。`TalkEnded` を見たときに開け、目印が後から届く順を毎回起こす。
-        if matches!(seen.first_talk(), Some((_, true))) {
-            key.open();
-        }
-        ran_past_scope_two(seen, 0)
+    let mut boot = None;
+    let logs = capture_logs(|| {
+        boot = Some(drive_talk(
+            &mut harness,
+            &mut now,
+            "起動の会話",
+            |seen, _| {
+                // 門は目印の面を止めている。`TalkEnded` を見たときに開け、目印が後から届く順を毎回起こす。
+                if matches!(seen.first_talk(), Some((_, true))) {
+                    key.open();
+                }
+                ran_past_scope_two(seen, 0)
+            },
+        ));
     });
+    let boot = boot.expect("起動の会話を運んだ");
     assert_ran_past_scope_two(&boot, 0, "起動の会話");
+    assert_eq!(
+        count_level(&logs, "ERROR"),
+        0,
+        "scope 2 の面の指令は scope 2 の窓に当たる（未装着ターゲットの ERROR が無い）: {logs:?}"
+    );
 
     // ── 終了指示（製品では右クリックメニューの「終了」が送るのと同じ 1 件） ──
     harness
