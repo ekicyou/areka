@@ -31,6 +31,7 @@ use super::{
     persist_unremembered_char_positions,
 };
 use crate::chain_finalize::AdjacencyMark;
+use crate::first_show::ShownOnce;
 use crate::follow::{Anchored, on_char_drag_end};
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::shared_test_support::placement_sized;
@@ -139,11 +140,14 @@ impl Rig {
                 )
             })
             .collect();
-        crate::test_support::spawn_first_seat_windows(
+        let gw = crate::test_support::spawn_first_seat_windows(
             &mut world,
             &placements,
             &GhostTitles::from_scope_titles(SCOPES.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
         );
+        // どの窓も絵が出ている（スコープ 2 は 1 度は表示した窓）。
+        let shown = gw.char_window(2).expect("char 窓がある");
+        world.entity_mut(shown).insert(ShownOnce);
         if wired {
             store.wire(&mut world);
         }
@@ -238,6 +242,26 @@ pub(super) fn find<'a>(
                 && e.field("scope") == Some(scope.to_string().as_str())
         })
         .collect()
+}
+
+/// まだ 1 度も表示していないスコープ 2 の窓は、記憶に位置が無く既定の位置のままでも書かず、
+/// ほかのスコープは書く。
+#[test]
+fn unshown_extra_scope_is_not_written() {
+    let mut rig = Rig::new(true);
+    let window = rig.char_window(2);
+    rig.world.entity_mut(window).remove::<ShownOnce>();
+
+    persist_unremembered_char_positions(&rig.world, crate::seat::GhostSeatId::FIRST);
+    let after = rig.load();
+
+    assert_eq!(window_pos(&after, 1), Some(expected_saved(1)));
+    assert_eq!(
+        window_pos(&after, 2),
+        None,
+        "未表示の窓の仮の位置は書かない"
+    );
+    rig.finish();
 }
 
 /// 記憶に位置が無いスコープ 1・2 だけが書かれ、記憶に位置がある

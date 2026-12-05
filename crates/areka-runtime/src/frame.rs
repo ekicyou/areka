@@ -20,7 +20,7 @@
 //! 13. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
 //! 14. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
 //! 15. 面の `move` のずれ（`move_shift`）
-//! 16. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ）
+//! 16. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
 //! 17. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
 //! 18. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
 //! 19. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
@@ -422,6 +422,10 @@ mod chain_finalize_tests;
 #[cfg(test)]
 #[path = "frame_chain_finalize_align_tests.rs"]
 mod chain_finalize_align_tests;
+
+#[cfg(test)]
+#[path = "frame_chain_first_show_tests.rs"]
+mod chain_first_show_tests;
 
 #[cfg(test)]
 #[path = "frame_chain_rule_tests.rs"]

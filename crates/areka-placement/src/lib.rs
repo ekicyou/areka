@@ -49,6 +49,7 @@ mod balloon_offset_scale;
 /// 窓ごとの整合ゲート（窓の拡大率とモニタ別拡大率表が揃うまで窓書込を見送る）。
 pub mod dpi_sync;
 pub mod face_windowposition;
+pub mod first_show;
 pub mod follow;
 pub mod measure;
 pub mod persist;
