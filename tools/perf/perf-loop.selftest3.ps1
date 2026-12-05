@@ -276,6 +276,25 @@ $SelfTestChecks = @(
         $script:GoalConfig = $null
     } }
 
+    [pscustomobject]@{ Name = 'one-run'; Body = {
+        # -OneRun: verdict_runs = 2 の measure-baseline は 1 本だけ採り、判定の前に 0 で返す。-OneRun が無ければ 2 本とも
+        . $SelfTestRunFakes
+        $base = Join-Path $script:SelfTestRoot 'or-baseline'
+        $script:RunDirArg = Join-Path $base 'release'
+        $script:GoalConfig = New-SelfTestGoal $SelfTestKeysToml
+        foreach ($case in @(@{ One = $true; Runs = 'release-1'; Judged = 0 }, @{ One = $false; Runs = 'release-1,release-2'; Judged = 2 })) {
+            $script:SelfTestCalls.Clear()
+            $script:OneRunMode = $case.One
+            $code = Get-SelfTestExitCode { Invoke-SubMeasureBaseline }
+            $runs = @(Get-SelfTestCalls 'run' | ForEach-Object { Split-Path -Leaf $_.Arguments[0] }) -join ','
+            $judged = @(Get-SelfTestCalls 'judge').Count
+            Assert-SelfTest ($code -eq 0 -and $runs -eq $case.Runs -and $judged -eq $case.Judged) "one-run $($case.One): exit $code runs '$runs' judged $judged"
+        }
+        Assert-SelfTest ([bool]($script:SelfTestInfo -match '^\[perf-loop\] one-run: captured 1 run, 1 left')) 'one-run: no one-run line'
+        $script:OneRunMode = $false
+        $script:GoalConfig = $null
+    } }
+
     [pscustomobject]@{ Name = 'final-criteria'; Body = {
         # final: final_criteria が有れば release を 2 本採り、選んだ判定式が全部通り ⑴〜⑶ が最も新しい済んだ BASELINE より悪くないときだけ合格
         . $SelfTestRunFakes

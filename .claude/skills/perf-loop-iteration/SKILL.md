@@ -466,6 +466,13 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
 稼働していない spec の担当ファイルを触ったら、その spec の `brief.md` へ申し送る旨を
 `entry.json` の `reason` へ `handoff:<spec 名>:<ファイル>` として残す。
 
+### 走行ごとに机を取るとき
+
+1 本の走行ごとに机を取り直す運用では、`measure-baseline`・`measure-ab`・`final` に `-OneRun` を付ける。
+道具は 1 本採るたびに `[perf-loop] one-run: captured 1 run, <n> left` を出して `code=0` で返すので、
+`<n>` が 0 でなければ相を `WAIT_<相>` のまま、次の机で同じコマンドに `-Resume -OneRun` を付けて回す。
+最後の 1 本の後は判定・比べまで進み、いつもの `code=` で次の相を決める。
+
 ### git の規則（このスキルだけが git を動かす）
 
 - 採用は **選択的な `git add <ファイル>` ＋ 1 周 1 コミット**。

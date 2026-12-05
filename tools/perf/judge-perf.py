@@ -158,8 +158,8 @@ from perf_lines import (  # noqa: E402
 
 #: 本スクリプトの版（レポート先頭に出す。較正値を変えたら上げる）。
 SCRIPT_VERSION = (
-    "0.5.0 (行の読みを perf_lines へ寄せ（非有限 CPU・BOM・行番号）、入力の関門・profile の関門・"
-    "catchup_count の `-`・関門の順・想定外の例外の終了コード 3・結果行の ASCII 化・発話区間の語を直した)"
+    "0.6.0 (窓 C に条件 5 を足した: a で同じ scope のアニメが 1 本も走っていない間隔"
+    "（アニメが止まった後の、次の bind の適用までの空白）を判定に使わない)"
 )
 
 #: 終了コード表（バナーが唯一の所在であるため、docstring だけでなくここにも置く）。
@@ -284,11 +284,19 @@ FRAME_INTERVAL_IDLE_MAX_ACTIVE = 1
 #:   4. a で、**その系列に対応する scope の**（＝条件 1 と同じ scope の）推定活性アニメ本数が
 #:      FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下（b の本数は条件 3 により a 以下＝(a, b] には停止しか無い）
 #:      （＝同じ鍵に 2 本のアニメが混ざった区間を落とす。別 scope のアニメは数えない）
+#:   5. a で、条件 4 と同じ推定活性アニメ本数が 1 以上
+#:      （＝a の時点でアニメが既に止まっている間隔を落とす）
 #:
 #: 条件 3 が「まばたきは数秒に 1 回しか起きない」という **正常な空白** を落とし、
 #: 条件 2 が発火と無関係な適用（会話で別の絵に切り替わる等）を落とす。
 #: 条件 4 が「隣り合う差がどちらのアニメの間隔でもない」区間を落とす（上の
-#: FRAME_INTERVAL_IDLE_MAX_ACTIVE の但し書き）。条件 4 が **同じ scope しか数えない** のは、
+#: FRAME_INTERVAL_IDLE_MAX_ACTIVE の但し書き）。条件 5 は、アニメが止まった後の空白を落とす
+#: ——bind がアニメを途中で止めた所や、末尾残留で 1 巡を終えた最後のコマから、トークの bind が
+#: 次にコマを適用するまでの数秒は、条件 2・3 を通ってしまう（発火から 172ms 以内に始まり、
+#: 区間に次の発火が無い）。トークと重なる走りではこの空白が判定窓の 5% を超え、p95 が
+#: 数百 ms に跳ぶ（コマの遅れではない）。終わりのコマ b ではなく
+#: 始めの a で見るので、停止ログが最後のコマの適用より先に出ても最後の間隔は落ちない。
+#: 条件 4 が **同じ scope しか数えない** のは、
 #: 別 scope のアニメは別の系列鍵へコマを出すからである（0.3.2 の是正。全 scope で数えて
 #: いた 0.3.1 は、ケロが動いているだけでキャラの間隔を落としていた）。
 #: **停止ログ（J_SERIKO_STOP_MESSAGES）は窓の終端に使わない**——停止は最後のコマの適用より
@@ -298,8 +306,8 @@ FRAME_INTERVAL_WINDOW = (
     "窓 C（発火起点）: 「loop 抽選発火」時刻 f を起点に、a - f <= "
     "FRAME_INTERVAL_CYCLE_SPAN_MS かつ区間 (a, b] に次の発火を含まず、"
     "さらに a で **同じ scope の** 推定活性アニメ本数が "
-    "FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下の間隔だけを判定に使う"
-    "（別 scope のアニメは数えない）。"
+    "FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下かつ 1 以上の間隔だけを判定に使う"
+    "（別 scope のアニメは数えない。0 本＝アニメが止まった後の空白は落とす）。"
     "停止ログは終端に使わない（最後のコマの適用より先に出るため。活性本数の収支には使う）。"
     "窓 A（起動過渡のみ除外）は参考表示にとどめる"
 )
@@ -1260,6 +1268,7 @@ def judge_window_intervals(
       3. 区間 (a, b] に次の発火が無い
       4. a で、**1 と同じ scope の** 推定活性アニメ本数が FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下
          （別 scope は数えない。b の本数は条件 3 により a 以下。b だけで数えると途中で止まる 2 本目を見逃す・P16）
+      5. a で、4 と同じ本数が 1 以上（アニメが止まった後の空白を落とす・P17。遅れた最後のコマは残す・P18）
 
     【なぜこの形か（task 3.2）】この系列の生の差分は性質の違う 4 種類を混ぜている——
     サイクル内のコマ間隔（判定したいのはこれ）／サイクルとサイクルの間の空白（まばたきは
@@ -1312,7 +1321,7 @@ def judge_window_intervals(
             if _has_time_in_half_open(fires, a, b):
                 continue
             # b は見ない: 条件 3 で (a, b] に発火が無いので、b の本数は a 以下である。
-            if active_count_at(timeline, a) > FRAME_INTERVAL_IDLE_MAX_ACTIVE:
+            if not 1 <= active_count_at(timeline, a) <= FRAME_INTERVAL_IDLE_MAX_ACTIVE:
                 continue
             by_series[key].append((b - a).total_seconds() * 1000.0)
     return by_series

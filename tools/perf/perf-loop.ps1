@@ -103,6 +103,11 @@ perf-loop.ps1 — 自走改善ループの 1 入口（10 サブコマンド）
   pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-ab -Iter 3 -Resume
   pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-ab -Iter 3 -Recheck -Goal idle-cpu-load
 
+-OneRun（measure-baseline／measure-ab／final）:
+  新しい走行を 1 本だけ採り、まだ採る走行が残っていれば判定・比べの前に
+  `[perf-loop] one-run: captured 1 run, <n> left …` を出して 0 で返す。走行ごとに机を取り直すときに使い、
+  残りは同じコマンドに -Resume -OneRun を付けて回す。最後の 1 本の後は判定・比べまで進む。
+
 -DryRun（**試験専用**・測定にはならない）:
   areka を起動せず、cargo build・サンプリング・追随チェック・静寂確認も行わずに、
   出力先の階層と -Resume と RESULT 行だけを安く確かめる。証跡（quiet-*.txt）は
@@ -163,6 +168,10 @@ param(
     # **試験専用**。areka を起動せず、配管（出力先・-Resume・RESULT 行）だけを確かめる。
     # 静寂確認・cargo build・サンプリング・追随チェックも行わない（測定にはならない）
     [switch]$DryRun,
+
+    # measure-baseline／measure-ab／final: 新しい走行を 1 本だけ採って 0 で返す（残りは同じコマンドに -Resume -OneRun）。
+    # 走行ごとに机を取り直すため
+    [switch]$OneRun,
 
     # 知らない引数・余った位置引数の受け皿（打ち間違いを 3 と RESULT 行で返すため。使い道はほかに無い）
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -602,6 +611,10 @@ $SUBCOMMANDS_RUNDIR = @('measure-baseline', 'rank-run', 'rank', 'final')
 if ($RunDir -and $SUBCOMMANDS_RUNDIR -notcontains $Sub) {
     Stop-Run -Code $EXIT_BAD_ARGS -Message "-RunDir is read only by $($SUBCOMMANDS_RUNDIR -join ', ') (got it with '$Sub')"
 }
+$SUBCOMMANDS_ONERUN = @('measure-baseline', 'measure-ab', 'final')
+if ($OneRun -and $SUBCOMMANDS_ONERUN -notcontains $Sub) {
+    Stop-Run -Code $EXIT_BAD_ARGS -Message "-OneRun is read only by $($SUBCOMMANDS_ONERUN -join ', ') (got it with '$Sub')"
+}
 $SUBCOMMANDS_RECHECK = @('measure-ab', 'compare')
 if ($Recheck -and $SUBCOMMANDS_RECHECK -notcontains $Sub) {
     Stop-Run -Code $EXIT_BAD_ARGS -Message "-Recheck is read only by $($SUBCOMMANDS_RECHECK -join ', ') (got it with '$Sub')"
@@ -649,6 +662,7 @@ $script:BalloonRootArg = $BalloonRoot
 $script:ResumeMode     = [bool]$Resume
 $script:DryRunMode     = [bool]$DryRun
 $script:RecheckMode    = [bool]$Recheck
+$script:OneRunMode     = [bool]$OneRun
 
 # 目標定義。selftest は道具の較正が主目的なので、目標定義ファイルが無くても
 # そこで止めず「goal-text の検査が赤」として 4 で返す（道具の不具合と同じ扱い）。

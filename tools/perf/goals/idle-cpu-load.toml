@@ -38,7 +38,7 @@ results_dir = "results"
 # 合否を決める唯一の判定スクリプト。
 judge_script = "tools/perf/judge-perf.py"
 # 版が違えば判定式か較正値が違う＝合否の意味が変わるので MEASURE_FAILED として止める。
-judge_version = "0.5.0"
+judge_version = "0.6.0"
 # 走りの出力の根（リポジトリ根＝ワークツリーからの相対）。無ければ %LOCALAPPDATA%\areka-diag\perf-loop。
 out_root = "target/perf-loop"
 

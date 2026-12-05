@@ -73,6 +73,7 @@ $MEASURE_HELPER_BUILT_EXE      = 'areka-shiori-host.exe'
 $MEASURE_HELPER_EXE            = 'areka-shiori-host.x86.exe'
 $MEASURE_HELPER_TARGET         = 'i686-pc-windows-msvc'
 $MEASURE_RUN_RETRY             = 1
+$script:OneRunMode = $false
 $MEASURE_RANK_RUSTLOG_EXTRA    = 'wintf::tick=debug,areka::perf=debug'
 $MEASURE_AB_SEQUENCE_DEFAULT   = @('A', 'B', 'A', 'B')
 $MEASURE_BUILDS_FINAL_DEFAULT  = @('release', 'dev')
@@ -268,6 +269,14 @@ function Invoke-MeasureRun {
         if ($attempt -lt $attempts) { Write-Info "[perf-loop] capturing once more." }
     }
     Stop-Run -Code $EXIT_MEASURE_FAILED -Message "$Label failed all $attempts times (MEASURE_FAILED)"
+}
+
+# -OneRun: 1 本採った後にまだ採る走行が残っていれば、判定や比べの前に 0 で返す
+function Exit-MeasureOneRun {
+    param([int]$Left)
+    if (-not $script:OneRunMode -or $Left -le 0) { return }
+    Write-Info "[perf-loop] one-run: captured 1 run, $Left left (run the same command with -Resume -OneRun)"
+    Exit-WithResult -Code $EXIT_OK
 }
 
 # 走行の後の静寂確認。「静かでない」なら目標定義の回数だけ待って確かめ直す（design C6）。
@@ -468,10 +477,12 @@ function Invoke-SubMeasureBaseline {
             foreach ($runDir in $todo) { Write-MeasureDryRunMark -Dir $runDir -Reason "no executable, so the run was skipped (-DryRun)" }
             Exit-WithResult -Code $EXIT_OK -Dir $script:CurrentDir
         }
-        foreach ($runDir in $todo) {
+        for ($i = 0; $i -lt $todo.Count; $i++) {
+            $runDir = $todo[$i]
             $label = if ($runDirs.Count -eq 1) { "baseline ($build)" } else { "baseline ($build-$([array]::IndexOf($runDirs, $runDir) + 1))" }
             $null = Invoke-MeasureRun -OutDir $runDir -RunProfile $longProfile -Build $build -BinDir $script:BinDirArg -Label $label
             Invoke-MeasureQuietAfter -RunDir $runDir
+            Exit-MeasureOneRun -Left ($todo.Count - 1 - $i)
         }
     }
 
@@ -681,6 +692,7 @@ function Invoke-SubMeasureAb {
         $null = Invoke-MeasureRun -OutDir $run.Dir -RunProfile $shortProfile -Build $abBuild -BinDir $binDir -RustLogExtra $rustLogExtra -Label "run $($run.Name)"
         Assert-MeasureShioriHelper -RunDir $run.Dir -Label "run $($run.Name)" | Out-Null
         Invoke-MeasureQuietAfter -RunDir $run.Dir
+        Exit-MeasureOneRun -Left ($runs.Count - 1 - [array]::IndexOf($runs, $run))
     }
     $script:CurrentDir = $runRoot
 
@@ -905,6 +917,7 @@ function Invoke-SubFinal {
         }
     }
 
+    $allRunDirs = @(foreach ($build in $builds) { Get-MeasureVerdictRunDirs -Dir (Join-Path $dir $build) })
     $summary = @()
     $allVerdicts = @()
     $worse = @()
@@ -933,6 +946,7 @@ function Invoke-SubFinal {
             }
             $verdict = Invoke-MeasureJudge -RunDir $runDir -Build $build
             Copy-MeasureVerdictToResults -RunDir $runDir -Build (Split-Path -Leaf $runDir)
+            if ($null -ne $ready) { Exit-MeasureOneRun -Left ($allRunDirs.Count - 1 - [array]::IndexOf($allRunDirs, $runDir)) }
             $summary += "final build=$build verdict=$verdict dir=$runDir"
             $verdicts += $verdict
         }
