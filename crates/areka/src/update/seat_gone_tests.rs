@@ -4,6 +4,7 @@ use areka_ghost::BasewareRoot;
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use areka_placement::seat::GhostSeatId;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use areka_session::ghost_session::ghost_seats::unseat;
 use areka_session::reload::test_support::boot_context_named;
 use areka_session::seat_closing::on_unwired_close;
 use bevy_ecs::schedule::Schedules;
@@ -163,4 +164,60 @@ fn an_orderless_reload_after_the_startup_seat_left_goes_to_the_remaining_seat() 
     );
     assert_eq!(asked[0].field_str("ghost"), Some("b"));
     assert_eq!(asked[0].field("verdict"), Some("Accepted"));
+}
+
+#[test]
+fn unseating_the_last_seat_leaves_no_update_work_and_drops_the_late_result() {
+    let root = TempPath::new("areka-update-seat-gone-last");
+    let base = BasewareRoot::new(root.path().to_path_buf());
+    let (mut world, jobs) = desk_world(&root, &base);
+    let a = seat(&mut world, &base, "a");
+    update_current(&mut world, a.id);
+    assert_eq!(jobs.try_iter().count(), 1, "A の依頼を背景へ渡す");
+    a.script
+        .send(RawUpdateRequest::Current(vec![TargetKind::Ghost]))
+        .expect("受け端は生きている");
+    drain(&mut world);
+    world.non_send_mut::<UpdateDesk>().after_switch = Some((base.ghost_dir("a"), tail()));
+
+    let (session, events) = capture(|| unseat(&mut world, a.id));
+
+    assert!(session.is_some(), "A の席を忘れる");
+    let mut kinds: Vec<_> = events_named(&events, "seat_work_dropped")
+        .iter()
+        .map(|e| {
+            (
+                e.field_str("kind").unwrap_or(""),
+                e.field_str("stage").unwrap_or(""),
+                e.field_str("ghost").unwrap_or(""),
+            )
+        })
+        .collect();
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        vec![
+            ("update_order", "awaiting_exec", "a"),
+            ("update_request", "held", "a"),
+            ("update_tail", "after_switch", "a"),
+        ],
+        "席が 0 になっても A あての仕掛かりを記録して捨てる: {events:?}"
+    );
+    let desk = world.non_send::<UpdateDesk>();
+    assert!(
+        desk.held.is_none() && desk.after_switch.is_none(),
+        "宛先の無い預かりは残らない"
+    );
+
+    ask_reload_for_test(&world, base.ghost_dir("a"), tail());
+    let ((), events) = capture(|| drain(&mut world));
+
+    let late = events_named(&events, "update_tail_dropped");
+    assert_eq!(late.len(), 1, "後で届いた結果を捨てる: {events:?}");
+    assert_eq!(late[0].field_str("reason"), Some("seat_gone"));
+    assert_eq!(late[0].field_str("ghost"), Some("a"), "{events:?}");
+    assert!(
+        events_named(&events, "update_reload_requested").is_empty(),
+        "席の無い読み直しは頼まない: {events:?}"
+    );
 }

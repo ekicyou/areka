@@ -228,3 +228,4 @@
 - 完了時にその場で解決: `seat_unseated` の `how=Forced` はコードどおり warn に据え置き、design.md の記録の表を「きれいでない止まり `Fault`・`Forced`・`Lost` は warn」に直した（`Forced` は期限での強制終了で、要件 7.5 のきれいに止まらなかった止まりとして名簿の `fall` で印に残る・kanade の `force_quit` も warn）
 - 完了時にその場で解決: 降りる席の切り替えの仕掛かりの `seat_work_dropped` の `stage` を `{:?}` から兄弟（読み直し・皮の切り替え）と同じ小文字の語（`send_off`・`welcoming_target`・`welcoming_default`・`copy_wait`）へ揃えた。`switch_seat_tests.rs` で確かめる
 - 完了時にその場で解決: design.md の値の書き方の `areka.last.running` の行の「空なら鍵を消す」を実装と同じ「空なら空文字を書き、読みは無しとする」に直し、更新の机の `reload` の文書（`update/desk.rs` の doc と `doc/COMPAT_ARCHITECTURE.md` §8 の読み直しの行）に、依頼の宛先の席が降りたときの捨て（`reason`＝`seat_gone`）を足した
+- 完了時にその場で解決: 更新の側の「席が 0 になる忘れ方」を構造の主張だけでなく振る舞いで確かめるテスト `update/seat_gone_tests.rs` の `unseating_the_last_seat_leaves_no_update_work_and_drops_the_late_result` を足した（最後の席を忘れると預かり・後送り・走っている依頼を記録して捨て、後で届いた結果は `seat_gone` で捨て、読み直しを頼まない）
