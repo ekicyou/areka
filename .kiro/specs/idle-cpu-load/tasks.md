@@ -15,7 +15,7 @@
   - _Requirements: 1.1, 4.1, 4.2_
 
 - [ ] 2. 時間の印とスレッドの名簿
-- [ ] 2.1 (P) wintf の `[cost]` 行の集計と組み立てを作る
+- [x] 2.1 (P) wintf の `[cost]` 行の集計と組み立てを作る
   - target `wintf::cost`・debug、`kind=window` と `kind=slow`（16,000µs 以上）の 2 つの行を、設計の欄の順のまま組み立てる 1 つの関数を置く
   - 1 秒窓（壁時計・次の記録で閉じる）、所要の列から中央値と p95、`QueryThreadCycleTime` の差の和 `cyc` と窓の `thread_cyc` を持つ（`unsafe` には `// SAFETY:`）
   - 守りが偽のとき時刻も取らず窓にも触らない形にする

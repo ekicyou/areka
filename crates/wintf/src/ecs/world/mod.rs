@@ -5,6 +5,7 @@
 
 mod vsync;
 
+pub mod cost_diag;
 pub mod schedule_labels;
 pub mod thread_registry;
 pub mod tick_diag;
