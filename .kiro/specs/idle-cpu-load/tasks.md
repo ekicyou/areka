@@ -110,7 +110,7 @@
   - _Requirements: 4.6_
 
 - [ ] 4. 改善ループの係とスキル
-- [ ] 4.1 (P) ループの係 4 つから目標の名前の書き込みを外し、内訳と候補を読ませる
+- [x] 4.1 (P) ループの係 4 つから目標の名前の書き込みを外し、内訳と候補を読ませる
   - `perf-analyze` は台帳と設計の在り処を目標の定義の `spec_dir` から引き、`spec_dir` の `design.md` の「直しの候補」と `breakdown.txt` を読み、大きい区分から選んで選ばなかった区分と理由を `skipped_candidates` に返す。ほかの spec の持ち物を直すときはその spec の名前を返す
   - `perf-measure` は `breakdown.txt`・`breakdown-compare.txt` の要点を数行で返す。`perf-implement`・`perf-review` は目標の名前の書き込みだけを外す（制約の中身は変えない）
   - 完了の形: 4 つの係の文書に `draw-load-parity` の決め打ちが残らず、`draw-load-parity` の目標で読んだときの手順が今と同じになっている
@@ -206,3 +206,6 @@
   - _Depends: 6.4, 8.1_
   - _Dispatch: mechanical — 台帳と走りの出力を構成どおりに写す_
   - _Requirements: 8.3, 9.3, 10.5, 11.1, 11.2, 11.3, 11.4_
+
+## Implementation Notes
+- 4.2 への申し送り: SKILL.md の `skipped_candidates` の語の一覧に `no_candidate`（区分に当たる候補が無い）を足し、`--event no_candidate`（全部除外）と書き分ける。`templates/agent-prompts.md` の「候補の中身は C16〜C20」と SKILL.md の例の目標名 `draw-load-parity` を目標の定義に従う書き方へ直す。

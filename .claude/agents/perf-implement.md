@@ -38,7 +38,7 @@ model: opus
    | 通常のファイル `foo.rs` | `foo`（basename） | `foo_tests.rs` |
    | `bar/mod.rs` | `bar`（**親ディレクトリ名**） | `bar/bar_tests.rs` |
    | `main.rs` ／ `lib.rs` | そのまま | `main_tests.rs` ／ `lib_tests.rs` |
-   - **`mod_tests.rs` という名前は作らない**（この木に 1 つも無い）。`crates/wintf/src/ecs/world/mod.rs` に足すなら `world/world_<テーマ>_tests.rs`（実在例 `world/world_tick_gate_tests.rs`）。C17 の単スレッド実行器はここに当たる。
+   - **`mod_tests.rs` という名前は作らない**（この木に 1 つも無い）。`crates/wintf/src/ecs/world/mod.rs` に足すなら `world/world_<テーマ>_tests.rs`（実在例 `world/world_tick_gate_tests.rs`）。実行器（スケジュールの回し方）の直しはここに当たる。
    - 同一ディレクトリに `foo.rs` と `foo_bar.rs` の両方が在るときは**最長 stem 優先**。付けるテーマ名が別の本番ファイルから導出しうる名前と衝突してはならない。
    - **既存の兄弟ファイルがあればそこへ足す**（新しい名前を増やさない）。本番ファイル末尾の `#[cfg(test)] #[path = "..."] mod <モジュール名>;` の接続も忘れずに書く。
 4. 対象 crate のテストを回す。

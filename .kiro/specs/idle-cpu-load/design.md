@@ -488,7 +488,7 @@ sequenceDiagram
 
 #### ループの係とスキルの直し
 
-- `perf-analyze`: 台帳と設計の在り処を目標の定義の `spec_dir` から引く。候補の一覧は `spec_dir` の `design.md` の「直しの候補」の表を読む（`draw-load-parity` は今の C16〜C20 のまま）。順位表に加えて `breakdown.txt` を読み、大きい区分から選び、選ばなかった区分と理由を `skipped_candidates` に返す。自分を除く spec の名前を目標の名前から作る。
+- `perf-analyze`: 台帳と設計の在り処を目標の定義の `spec_dir` から引く。候補の一覧は `spec_dir` の `design.md` の「直しの候補」の表を読む（`draw-load-parity` は今の C16〜C20 のまま）。順位表に加えて `breakdown.txt` を読み、大きい区分から選び、選ばなかった区分と理由を `skipped_candidates` に返す。自分を除く spec の名前を `spec_dir` の末尾のフォルダ名から作る。
 - `perf-measure`: `breakdown.txt`・`breakdown-compare.txt` の要点（区分ごとの CPU と差）を数行で返す。
 - `perf-implement`・`perf-review`: 制約（Cargo.toml を変えない・13 本の順序・Z 指令のテスト・既存の行の語彙・前置ガード・1,000 行・兄弟の置き場）はそのまま本 spec の要件 4.2・4.3・7 に合う。目標の名前の書き込みだけを外す。
 - `perf-loop-iteration`: 出力の根を目標の定義から引く。開発者に質問しない決まりは今のまま（要件 6.2）。足す扱いは次の 3 つ。
