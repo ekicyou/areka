@@ -123,6 +123,8 @@ fn shell_finish() -> SwapFinish {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     }
 }
 
@@ -595,6 +597,8 @@ fn shell_finish_moves_char_windows_to_the_new_alignment() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     answer(&mut rig, 0, Ok(()));
@@ -664,6 +668,8 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let run = |setup: &dyn Fn(&mut World), sticky: Option<&str>| {
         let (mut world, _windows) = reseed_tests::booted_world(96);
@@ -741,6 +747,8 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     answer(&mut rig, 0, Ok(()));

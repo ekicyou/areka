@@ -76,6 +76,7 @@ fn switched_modes(ghost_root: &Path, boot: ComposeMode) -> (Vec<ComposeMode>, Ve
         folder: "second".to_string(),
         balloon_dir: emo2_balloon_root(),
         compose_mode: boot,
+        scopes: vec![0, 1],
     })
     .expect("シェルの切り替えの資産づくりは成功する");
     let SwapBuilt::Shell { assets: shell, .. } = shell else {
@@ -84,6 +85,7 @@ fn switched_modes(ghost_root: &Path, boot: ComposeMode) -> (Vec<ComposeMode>, Ve
     let balloon = build_swap(&SwitchBuildRequest::Balloon {
         dir: emo2_balloon_root(),
         compose_mode: boot,
+        scopes: vec![0, 1],
     })
     .expect("バルーンの切り替えの資産づくりは成功する");
     let SwapBuilt::Balloon { assets: balloon } = balloon else {

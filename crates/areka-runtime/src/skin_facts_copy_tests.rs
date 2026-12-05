@@ -82,6 +82,7 @@ fn shell_built() -> SwapBuilt {
             windowpositions: BTreeMap::new(),
         },
         restored: Vec::new(),
+        declared: [0, 1, 2].into(),
     }
 }
 

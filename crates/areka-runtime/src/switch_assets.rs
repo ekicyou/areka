@@ -13,6 +13,7 @@
 //! 荷物 [`SwapPayload`] と置き場 [`SwapSlot`] は、UI が置いてから seriko へ差し替えを頼み、
 //! seriko のスレッドの表示の橋渡しが合図の世代と突き合わせて取り出すための器である。
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -35,6 +36,7 @@ use areka_placement::descript_window_keys::read_default_surfaces;
 use areka_placement::load_scope_windowpositions;
 use areka_placement::persist::load_restored_state;
 use areka_placement::reseed::BalloonPlacementInputs;
+use areka_placement::scope_set::declared_scopes;
 use areka_placement::source::{
     DescriptSource, load_balloon_author_dpi, load_descript_source_for_shell,
 };
@@ -43,17 +45,20 @@ use areka_placement::source::{
 pub enum SwitchBuildRequest {
     /// シェル: ゴーストの根と、`shell/` の下のフォルダ名（目録に在る名前だけを渡す＝
     /// `resolve_with_shell` は名前を検査しない）、走っているバルーンのフォルダ（配置の値の
-    /// `windowposition` と作者の DPI をここで読む）、走っているゴーストの合成の色空間。
+    /// `windowposition` と作者の DPI をここで読む）、走っているゴーストの合成の色空間、
+    /// 依頼の時点の窓のスコープの列。
     Shell {
         ghost_root: PathBuf,
         folder: String,
         balloon_dir: PathBuf,
         compose_mode: ComposeMode,
+        scopes: Vec<u32>,
     },
-    /// バルーン: バルーンのフォルダと、走っているゴーストの合成の色空間。
+    /// バルーン: バルーンのフォルダと、走っているゴーストの合成の色空間、依頼の時点の窓のスコープの列。
     Balloon {
         dir: PathBuf,
         compose_mode: ComposeMode,
+        scopes: Vec<u32>,
     },
 }
 
@@ -81,15 +86,16 @@ impl SwitchBuildRequest {
 pub enum SwapBuilt {
     /// シェル: scope ごとの `EmoWorld`・アトラス・作者の DPI（新しいシェルの `seriko.dpi`）と
     /// 別名表・静的な着せ替え・着せ替えの名前表・アニメ表（[`ShellAssets`]）、配置の値
-    /// （新しいシェルの `descript.txt`）、走っているバルーンの配置の値、位置の記憶（読むだけ）。
+    /// （新しいシェルの `descript.txt`）、走っているバルーンの配置の値、位置の記憶（読むだけ）、
+    /// 新しい descript から導いたスコープの集まり。
     Shell {
         assets: ShellAssets,
         source: DescriptSource,
         balloon: BalloonPlacementInputs,
         restored: Vec<(PersistKey, String)>,
+        declared: BTreeSet<usize>,
     },
-    /// バルーン: scope ごとの `EmoWorld`・アトラス・文字の模型・背景色と、装着の全 scope ぶんの
-    /// アニメ表、作者の DPI（新しいバルーンの `dpi`）（[`BalloonAssets`]）。
+    /// バルーン: 依頼の列の scope ごとの `EmoWorld`・アトラス・文字の模型・背景色・アニメ表、作者の DPI（新しいバルーンの `dpi`）（[`BalloonAssets`]）。
     Balloon { assets: BalloonAssets },
 }
 
@@ -193,18 +199,19 @@ where
 /// 失敗は `error!`（`event = "switch_assets_failed"`）を 1 件残して返す。
 pub(crate) fn build_swap(request: &SwitchBuildRequest) -> Result<SwapBuilt, SwitchBuildError> {
     let started = Instant::now();
-    // scope の集合は起動の結線と同じ導出（バルーンのアニメ表は装着の全 scope ぶん作る）。
-    let scopes = super::derive_scopes();
     let result = match request {
         SwitchBuildRequest::Shell {
             ghost_root,
             folder,
             balloon_dir,
             compose_mode,
-        } => build_shell(ghost_root, folder, balloon_dir, *compose_mode, &scopes),
-        SwitchBuildRequest::Balloon { dir, compose_mode } => {
-            build_balloon(dir, *compose_mode, &scopes)
-        }
+            scopes,
+        } => build_shell(ghost_root, folder, balloon_dir, *compose_mode, scopes),
+        SwitchBuildRequest::Balloon {
+            dir,
+            compose_mode,
+            scopes,
+        } => build_balloon(dir, *compose_mode, scopes),
     };
     match &result {
         Ok(_) => info!(
@@ -227,15 +234,22 @@ pub(crate) fn build_swap(request: &SwitchBuildRequest) -> Result<SwapBuilt, Swit
 
 /// シェル: 配置の値 → 資産（作者の DPI は新しいシェルの `seriko.dpi`）→ 走っているバルーンの
 /// 配置の値（`windowposition`・作者の DPI。UI スレッドで読まないためここで読む）→ 位置の記憶
-/// （読むだけ）。
+/// （読むだけ）。資産を作るのは、新しい descript の集まりかつ `requested` のスコープだけ。
 fn build_shell(
     ghost_root: &Path,
     folder: &str,
     balloon_dir: &Path,
     compose_mode: ComposeMode,
-    scopes: &[u32],
+    requested: &[u32],
 ) -> Result<SwapBuilt, SwitchBuildError> {
     let source = load_descript_source_for_shell(ghost_root, Some(folder))?;
+    let declared = declared_scopes(&source.ghost_kv, &source.shell_kv);
+    let scopes: Vec<u32> = requested
+        .iter()
+        .copied()
+        .filter(|&scope| declared.contains(&(scope as usize)))
+        .collect();
+    let scopes = scopes.as_slice();
     let decoder = WicDecoderArm::new().map_err(BootWiringError::Decoder)?;
     // 既定の面はゴーストの descript から起動と同じ関数で読み直す（同じファイルなので値も同じ）。
     let default_surfaces = read_default_surfaces(&source.ghost_kv);
@@ -266,6 +280,7 @@ fn build_shell(
         source,
         balloon,
         restored,
+        declared,
     })
 }
 

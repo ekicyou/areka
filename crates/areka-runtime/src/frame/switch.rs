@@ -100,6 +100,7 @@ mod test_open {
                 source,
                 balloon,
                 restored,
+                declared,
             } => {
                 let keep = assets
                     .shells
@@ -133,6 +134,8 @@ mod test_open {
                         restored,
                         boxes: assets.boxes,
                         cursors: assets.cursors,
+                        declared,
+                        shell_source: assets.shell_source,
                     },
                 )
             }
@@ -548,6 +551,7 @@ fn step_committed(
             restored,
             boxes,
             cursors,
+            ..
         } => finish_shell(
             wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
         ),

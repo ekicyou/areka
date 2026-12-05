@@ -95,6 +95,8 @@ fn shell_switch_hands_the_new_box_bundle_to_the_text_layer() {
         restored,
         boxes: box_bundle(NEW_SHELL),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
     // 起動の装着の相が渡した前のシェルの束と、面 10 の箱 `old` に出ている文字。
@@ -164,6 +166,8 @@ fn shell_switch_falls_the_text_layer_back_to_the_bundle_candidates() {
         restored,
         boxes,
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
     box_bundle(OLD_SHELL_WITH_20).hand_to(&mut rig.wiring.runtime().borrow_mut(), &mut rig.world);
@@ -228,6 +232,8 @@ fn shell_switch_replaces_the_kept_copy_of_the_box_markers() {
         restored,
         boxes,
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
     assert!(

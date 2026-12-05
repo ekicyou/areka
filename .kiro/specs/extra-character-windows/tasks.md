@@ -195,7 +195,7 @@
   - _Dispatch: mechanical — 設計が返す値と外す行を与える_
   - _Requirements: 4.4, 4.5, 9.2_
 
-- [ ] 6.3 シェルとバルーンの切り替えの資産づくりの依頼に、依頼の時点の窓のスコープの列を載せる
+- [x] 6.3 シェルとバルーンの切り替えの資産づくりの依頼に、依頼の時点の窓のスコープの列を載せる
   - シェルは背景のスレッドが新しい descript からスコープの集まりを導き、「集まりかつ依頼の列」のスコープの面の表を作る。バルーンは依頼の列のスコープの資産を作る。切り替えの完了の結果に新しい集まりとシェルの面の表の元を載せる
   - 切り替えの道から固定の `[0, 1]` の導きを外す
   - 完了の姿: 切り替えの資産のテストが、依頼の列と新しい集まりの交わりで作る形に改まって緑で、scope 0・1 のゴーストの切り替えは今と同じ
@@ -288,3 +288,4 @@
 - 5.8: 初めての表示の印は配置の `first_show::ShownOnce`（`awaits_first_show`）。起動の保存は未表示のスコープ 2 以降の仮の位置を書かない。初めての表示の詰め直しでは、記憶から戻した窓は印（Left/Right）があっても付け直さない（「記憶から戻した窓は動かさない」の字面どおり・起動の確定とは違う）。開発者の意図と違えば要相談。
 - 6.1: メニューの `send_query` は今も `Vec<&'static str>` を受けて中で `ResourceId::Fixed` に包む。6.2 で `char2.popupmenu.visible` を送るには `query_ids`・`send_query`・`interpret` の `visible_id` を `ResourceId` に替える。`interpret` の `menu_resource_unexpected_id` の warn の道にはテストが無い。
 - 範囲外: `areka` の `mcp::check_script::check_script_tests::omitted_or_matching_name_answers_with_the_running_ghost` が機械の負荷が高いときに 1 回赤になった（単独では緑・答えるスレッドの時間に依る）。完了の棚卸で起票を判断する。
+- 6.3: 切り替えの依頼は席の窓のスコープの列を運ぶ（`accept_skin_with` が `seat_windows` から取る・窓が無い席は warn `skin_switch_no_context reason=seat_windows` で断る）。シェルの結果は `SwapFinish::Shell { declared, shell_source }`（`shell_source` は `Option<ShellWorldSource>`・本番は常に Some）で、`finish_shell` は今 `..` で読み捨てる（6.6 が使う）。テストの席に窓を据える口は `areka_session` の `ghost_seats_pair_test_support::spawn_seat_windows_for_test`。読み直し（`reload.rs`）は Accepted 以外を `end_skins("kanade_gone")` で閉じるので、窓の無い席では印が実情と合わない（warn が先に本当の理由を残す・6.6 で触るなら `no_context` を分ける）。

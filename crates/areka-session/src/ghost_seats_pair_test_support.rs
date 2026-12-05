@@ -37,7 +37,7 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
         notices,
         scopes,
     } = fixture;
-    let titles = GhostTitles::from_scope_titles(scopes.iter().map(|&s| (s, name.clone())));
+    let title = name.clone();
     let (seat, entity) = GhostSeatIndex::allocate(world, GhostSeatNames { name, sakura_name });
     world.entity_mut(entity).insert(GhostSeatOrigin::TestEntry);
     if let Some(ctx) = world.get_resource::<BootContext>() {
@@ -52,9 +52,20 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     }
     world.non_send_mut::<GhostSeats>().put(seat, session);
 
-    let placements: Vec<_> = scopes.into_iter().map(placement).collect();
-    spawn_ghost_windows(world, seat, &placements, &titles);
+    spawn_seat_windows_for_test(world, seat, &scopes, &title);
     seat
+}
+
+/// 席に `scopes` の窓（HWND の無い偽の窓・題は `title`）を生やす。
+pub fn spawn_seat_windows_for_test(
+    world: &mut World,
+    seat: GhostSeatId,
+    scopes: &[usize],
+    title: &str,
+) {
+    let titles = GhostTitles::from_scope_titles(scopes.iter().map(|&s| (s, title.to_owned())));
+    let placements: Vec<_> = scopes.iter().copied().map(placement).collect();
+    spawn_ghost_windows(world, seat, &placements, &titles);
 }
 
 fn placement(scope: usize) -> ScopePlacement {

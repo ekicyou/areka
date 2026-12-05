@@ -31,6 +31,7 @@ use crate::ghost_session::{GhostSeats, seat_current};
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, put_in_seat_map, seat_ghost_name, seats_in_map, take_from_seat_map,
 };
+use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
     SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
@@ -272,6 +273,7 @@ fn request_skin_switch_with(
 }
 
 /// 受理の後半: 席の kanade へ台詞の切れ目の待ち（`raise` の印つき）→ 背景の資産づくり → 席の進行中の印、の順。
+/// 席の窓が無ければ `warn!(skin_switch_no_context, reason=seat_windows)` で何も送らない。
 /// 送れなければ `error!(skin_switch_send_failed)` で資産づくりを起こさず印も置かない。
 /// 判定はしない（呼び手が済ませる）。
 ///
@@ -298,6 +300,21 @@ fn accept_skin_with(
     raise: Option<GapRaise>,
     spawn: impl FnOnce(SwitchBuildRequest) -> Receiver<Result<SwapBuilt, SwitchBuildError>>,
 ) -> SkinVerdict {
+    let Some(scopes) = seat_windows(world, seat).map(|windows| {
+        windows
+            .scopes()
+            .map(|scope| scope as u32)
+            .collect::<Vec<u32>>()
+    }) else {
+        tracing::warn!(
+            event = "skin_switch_no_context",
+            reason = "seat_windows",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
+        );
+        return SkinVerdict::NoContext;
+    };
     let (reply, gap) = reply_channel();
     if ctx
         .kanade
@@ -320,10 +337,12 @@ fn accept_skin_with(
             folder: target.folder.clone(),
             balloon_dir: ctx.balloon_dir.clone(),
             compose_mode: ctx.compose_mode,
+            scopes,
         },
         SkinKind::Balloon => SwitchBuildRequest::Balloon {
             dir: target.dir.clone(),
             compose_mode: ctx.compose_mode,
+            scopes,
         },
     });
     put_in_seat_map(

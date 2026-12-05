@@ -16,6 +16,7 @@ use log_capture_kit::capture;
 use super::boot_event_tests::running_a;
 use super::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight};
 use crate::ghost_seat_extra::boot_extra_seat;
+use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
@@ -55,6 +56,8 @@ fn pair() -> (SwitchRig, GhostSeatId, GhostSeatId) {
     let b_dir = rig.root.ghost_dir("B");
     let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+    spawn_seat_windows_for_test(&mut rig.world, a, &[0, 1], "A");
+    spawn_seat_windows_for_test(&mut rig.world, b, &[0, 1], "B");
     (rig, a, b)
 }
 
@@ -277,6 +280,7 @@ fn script_balloon_change_on_b_starts_on_b_only() {
     let a = first_seat(&rig.world).expect("A の席");
     let b_dir = rig.root.ghost_dir("B");
     let b = boot_extra_seat(&mut rig.world, &b_dir).expect("B を起こす");
+    spawn_seat_windows_for_test(&mut rig.world, b, &[0, 1], "B");
 
     let mut now = rig.frame_time();
     let started = rig.pump_input_until(|rig| {

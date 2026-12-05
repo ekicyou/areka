@@ -197,6 +197,8 @@ fn shell_switch_resolves_with_the_current_face_windowposition() {
             restored: Vec::new(),
             boxes: ShellBoxAssets::default(),
             cursors: ShellCursorAssets::default(),
+            declared: [0, 1].into(),
+            shell_source: None,
         };
         let mut rig = rig_on(world, SkinKind::Shell, false, finish);
         for scope in [0, 1] {

@@ -177,6 +177,7 @@ fn shell_built() -> SwapBuilt {
             windowpositions: BTreeMap::new(),
         },
         restored: Vec::new(),
+        declared: [0, 1].into(),
     }
 }
 
@@ -804,6 +805,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
                 source,
                 balloon,
                 restored,
+                declared,
             } => {
                 assets.static_binds = areka_seriko::DefaultBinds::uniform(BindSet::from_ids([100]));
                 SwapBuilt::Shell {
@@ -811,6 +813,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
                     source,
                     balloon,
                     restored,
+                    declared,
                 }
             }
             other => other,
@@ -849,6 +852,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         source,
         balloon,
         restored,
+        declared,
     } = shell_built()
     else {
         unreachable!("shell_built はシェルの資産")
@@ -863,6 +867,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         source,
         balloon,
         restored,
+        declared,
     };
     let (_, replace, finish) = super::split(built, 1, FRAME_AT);
     let areka_seriko::SerikoReplace::Shell { fallback, .. } = replace else {
