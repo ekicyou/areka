@@ -31,6 +31,7 @@
 //! | `OnChoiceTimeout` | GET | Ref0=タイムアウトした選択肢を含むトークの起動スクリプト |
 //! | `OnGhostChanging` | GET | Ref0〜3=切替先の本体側の名前・出どころ・名前・フォルダの絶対パス |
 //! | `OnGhostChanged` | GET | Ref0〜3=直前のゴーストの本体側の名前・切替時の台本・名前・パス・Ref4〜6=空・Ref7=シェルのフォルダ名 |
+//! | `OnGhostCalled` | GET | Ref0〜3=呼んだゴーストの本体側の名前・`OnGhostCalling` の台本・名前・パス・Ref4〜6=空・Ref7=シェルのフォルダ名 |
 //! | 汎用の入口（許可表の名前） | GET／NOTIFY | 渡された列のまま |
 //! | 返しのイベント（`\![get,property]` の逐語の名前） | GET | Ref0 以降=値の列（欠番は空・詰めない） |
 //! | `OnInstallBegin` | GET（汎用の入口） | References なし |
@@ -155,6 +156,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnGhostChanging",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostChanged:1
     "OnGhostChanged",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCalled:1
+    "OnGhostCalled",
     // インストール系の 8 語。汎用の入口から送る。送り先を他の
     // ゴーストへ移す場面は作らないので `OnInstallReroute` は載せない。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallBegin:1

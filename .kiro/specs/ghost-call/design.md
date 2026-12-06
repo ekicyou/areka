@@ -28,7 +28,7 @@
 - 起こされた席ごとの起き終わりの控え `ArrivalPending`（呼ばれた席の `OnGhostCallComplete`／`OnOtherGhostBooted`、切り替わった席の `OnOtherGhostChanged`）。
 - 周りへの知らせの受け手の絞りと Reference の組み立て（`OnOtherGhostClosed` を含む）。
 - 二重起動の判定 `seat_running`（1 つの関数）と、それを起こすすべての道と受け付けの道に当てること。
-- kanade の語彙の追加: `BootOrigin::Called`（既存の `ChangedFrom` を使い回す）・`KanadeNotice::BootTalkEnded`・`TalkGap::Reached.script`・`KanadeStopped.closing_script`、`OnGhostCalled` の起動の根の行、5 つのイベントと 1 つのリソースの許可表の行、台本の控え（`talk_record`）。
+- kanade の語彙の追加: `BootOrigin::Called`（既存の `ChangedFrom` を使い回す）・`KanadeNotice::BootTalkEnded`・`TalkGap::Reached.script`・`KanadeStopped.closing_script`、`OnGhostCalled` の起動の根の行、6 つのイベント（起動の根の `OnGhostCalled` を含む）と 1 つのリソースの許可表の行、台本の控え（`talk_record`）。
 - `check_script` の表の行、網羅台帳の 7 行、`doc/COMPAT_ARCHITECTURE.md` §8 の行、`dist/README.txt` の該当の行。
 
 ### Out of Boundary
@@ -616,8 +616,8 @@ pub struct KanadeStopped {
 }
 ```
 
-- 起動の根: `boot_root` に `BootOrigin::Called(from) => Some(events::on_ghost_called(from, &config.shell_folder, snapshot))`。`first_boot` は先に返るので初めての起動は `OnFirstBoot`（5.4）。BootType の `NoContent` は既存の腕で `OnBoot`（Ref6・7 は `Plain` と同じ＝前回きれいに終わった扱い・5.2）。台本なら `OnBoot` を飛ばす既存の腕（5.3）。根は許可表を通さない（`OnGhostChanged` と同じ）。
-- 許可表: `ALLOWED_EVENT_IDS` に 5 行、`ALLOWED_RESOURCE_IDS` に 1 行。
+- 起動の根: `boot_root` に `BootOrigin::Called(from) => Some(events::on_ghost_called(from, &config.shell_folder, snapshot))`。`first_boot` は先に返るので初めての起動は `OnFirstBoot`（5.4）。BootType の `NoContent` は既存の腕で `OnBoot`（Ref6・7 は `Plain` と同じ＝前回きれいに終わった扱い・5.2）。台本なら `OnBoot` を飛ばす既存の腕（5.3）。根も殻の送り出しで許可表を通る（`OnGhostChanged` と同じ）ので、`OnGhostCalled` も許可表に載せる。
+- 許可表: `ALLOWED_EVENT_IDS` に 6 行（5 つのイベントと起動の根の `OnGhostCalled`）、`ALLOWED_RESOURCE_IDS` に 1 行。
 - 台本の控え `talk_record`（`State.talk_record`）:
   - `note_closing(state, script)`: 終わりの系列に入るとき、きっかけの台本を控える。「終了」の握手は `OnClose` が返した台本（204 なら控えない）、台本の `\-` は `\-` を含む今のトーク。強制・SHIORI の失敗では控えない。
   - `begin_boot(state, talk: Option<(TalkId, String)>)`: `to_baseware_version` が起動の台詞（無ければ `None`）を控える。
@@ -678,7 +678,7 @@ pub struct KanadeStopped {
 ### Unit Tests
 - kanade `boot_root_tests`: `Called` の根の Reference（0〜7）、204 → `OnBoot`（Ref6・7 が `Plain` と同じ）、台本 → `OnBoot` なし、`first_boot` → `OnFirstBoot` が勝つ（5.1〜5.4）。
 - kanade `talk_record_tests`: `BootTalkEnded` が 204 の起動で `Steady` の直後に 1 回、起動の台詞が起動中に終わった・定常で終わった・中断・置き換わったで 1 回、終了の保留・切替・`\-` で 0 回。`closing_script` が握手の `OnClose` の台本・`\-` を含む台本で、`OnClose` の 204・強制・失敗で `None`（6.1・7.1）。
-- kanade `talk_gap_tests`: `Reached.script` が印の台詞の台本・`NoTalk` で `None`・印なしで `None`（4.2・4.4）。許可表の数の試験（5 行・1 行）。
+- kanade `talk_gap_tests`: `Reached.script` が印の台詞の台本・`NoTalk` で `None`・印なしで `None`（4.2・4.4）。許可表の数の試験（6 行・1 行）。
 - runtime `call_cue_tests`: 自己選別・名前・空の名前・`raise-event`・知らない option・刻みを起こす（2.1〜2.6）。台帳の見本と `check_script` の判定（12.1）。
 - session `other_ghost_notice_tests`: 5 つの Reference の並び（欠番の空文字・Ref14/15 の位置）と受け手の絞り（止まりかけ・切り替え中・呼び出しの起動の途中・除く席）（4.1・6.1・7.1・8.1・7.4・8.4）。
 
