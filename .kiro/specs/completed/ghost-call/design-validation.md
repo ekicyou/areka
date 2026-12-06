@@ -1,6 +1,6 @@
 # 設計の検証: ghost-call
 
-- 対象: `.kiro/specs/ghost-call/design.md`（要件は承認済み・設計は未承認）
+- 対象: `.kiro/specs/completed/ghost-call/design.md`（要件は承認済み・設計は未承認）
 - 検証日: 2026-12-06
 - 進め方: `kiro-validate-design`（分析 → 重大な指摘 → 良い点 → GO/NO-GO）。対話なしで実行した。設計の主張のうち土台になるものをコードで確かめた。
 

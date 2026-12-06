@@ -1,6 +1,6 @@
 # ギャップ分析: ghost-call
 
-- 対象: `.kiro/specs/ghost-call/requirements.md`（要件 1〜13・未決の点 1〜13）
+- 対象: `.kiro/specs/completed/ghost-call/requirements.md`（要件 1〜13・未決の点 1〜13）
 - 基準: ワークツリーの `main` 相当（`28f5e9e06` の上の `a6fd638ad`）
 - 調べ方: 既存コードを Grep/Read で読み、ukadoc は MCP（`list_shiori_event`・`list_sakura_script`）で引き直した。SSP の測りはしていない（★の議題は要件討議の前に SSP/2.9.42 の MCP で測る前提のまま）。
 
