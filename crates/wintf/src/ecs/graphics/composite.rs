@@ -54,11 +54,18 @@ pub(crate) struct SurfaceComposite {
     present_lost: Cell<bool>,
 }
 
-// SAFETY: 入れ物と写し先とまとめの作業用の絵と DC は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列（GraphicsCore の装置）の
-// 資源で、同じ工場の系列への COM 呼び出しは D2D が内部で直列化する。写し先と控えは `Mutex` の中に置き、
-// 世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印は UI スレッドの係の
-// 写し（`copy_to`・`copy_rect_to`）と読み（`presented`）でだけ触る。
+// SAFETY: SurfaceComposite は D2D の DC・絵（入れ物・写し先・まとめの作業用）・命令の列と、`Sync` でない `Cell` を持つ。
+// 作る: UI スレッド（RenderSurface の `render_surface` が `SurfaceGraphics` の中に作る。`single_threaded_schedules` が
+// 13 本のスケジュールを UI スレッドに固定する）。例外として `render_tree_offscreen` は呼んだスレッドで関数の中だけに作る。
+// 使う: 作ったスレッドだけ（UI スレッドでは RenderSurface の `render_surface`、PreRenderSurface の `resolve_surface_tone`・
+// `retry_lost_present`、`&World` から読む読み戻し `surface_alpha_at`・`enqueue_surface_read`・`SurfaceReadback`。
+// どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: 作ったスレッド（UI スレッドでは `SurfaceGraphics` の
+// 入れ替え・`clear`・UI スレッドが持つ World と一緒に落ちる。`render_tree_offscreen` では関数の終わり）。
+// 健全な理由: D2D の資源は MULTI_THREADED の工場の系列（`GraphicsCore` の装置）で、D2D が工場の中で呼び出しを直列化する。
+// 写し先と控えは `Mutex` の中に置き、世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印（`Cell`）は
+// UI スレッドの `render_surface` の写し（`copy_to`・`copy_rect_to`）と読み（`presented`）と `retry_lost_present` の読みでだけ触る。
 unsafe impl Send for SurfaceComposite {}
+// SAFETY: 共有の参照 `&SurfaceComposite` を持つのは作ったスレッドの係と読み手だけ（上と同じ）で、D2D の資源は工場が直列化し、`Cell` は同じスレッドでしか触らない。
 unsafe impl Sync for SurfaceComposite {}
 
 impl std::fmt::Debug for SurfaceComposite {

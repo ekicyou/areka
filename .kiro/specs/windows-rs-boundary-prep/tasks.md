@@ -72,7 +72,7 @@
   - _Dispatch: standard — スレッドの事実をコードで確かめて SAFETY を書く_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.7_
 
-- [ ] 5.2 (P) wintf の描画の系統の今ある SAFETY を書き直す
+- [x] 5.2 (P) wintf の描画の系統の今ある SAFETY を書き直す
   - グラフィックスの係（クリップ・コマンドリスト・Component・合成・中核・ID の描画先・WUC の資源・Visual の描画の中身と木）と WIC の中核の今ある明示の impl の SAFETY を、設計の形へ書き直す
   - `// SAFETY 条件:` の形のものは `// SAFETY:` の形へ替え、古くなった中身は今のコードに合わせる。`propagate_parent_transforms` の `par_iter_mut` の例外を要る所で名指す
   - 完了の状態: 対象のファイルのすべての明示の impl の直前に形のそろった SAFETY があり、impl の数は変わらず、wintf の試験が緑
@@ -158,3 +158,8 @@
   - _Dispatch: mechanical — 組み立てと差分の確かめを回すだけ_
   - _Depends: 4.3, 8.1_
   - _Requirements: 1.5, 1.7, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
+
+## Implementation Notes
+
+- SAFETY の「使う」は Draw に限らず、その型を引くすべての係（Update など別のスケジュール・hook の commands）を grep で洗って名指す（5.1 で Update の読み手が抜けて差し戻し）。
+- SAFETY の読み手は query だけでなく `run_if` の実行の条件（`wuc_ready`・`graphics_core_ready`）と `Res` の読み手も数える（5.2 の差し戻し）。
