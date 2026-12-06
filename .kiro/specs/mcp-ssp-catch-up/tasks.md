@@ -109,7 +109,7 @@
   - _Dispatch: mechanical — 行の中身を設計が与える文書の書き換え_
   - _Requirements: 4.2, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 6. 全体を確かめる
+- [x] 6. 全体を確かめる
   - kanade・areka-session・areka-mcp・本体のテストを回して緑を確かめる
   - 語 `scriptbusy` の綴りが返事の型のモジュールにしか無く、SHIORI の語の写像・運行表の起動と切替・中継の口に差分が無いことを確かめる
   - 同じウェーブの約束（触らないファイル）を差分で確かめ、テストの名前とコメントに spec の文書・要件の番号が無いことを確かめる
@@ -123,3 +123,4 @@
 - 1.3: 翻訳の待ちは知らせの切れ目で見えない（`drive_translating` が同じ知らせの中で `TranslateDone` まで往復し、`StatusQuery` は知らせの間でだけ答える）。`reply_of` の翻訳の待ちの数えは他の条件と重なるだけで、殻のテストでは固定しない。
 - 3.2: `active_or_reloading` は設計の `(world)` でなく `(world, actives)` を取る（手で組んだ actives を渡す既存の dispatch のテストのため）。本番では actives＝active(world) なので結果は設計どおり。送り口が無い時・送れなかった時の覆いは問い合わせの前の 1 回で兼ねる（その間に World は変わらない）。
 - 範囲外: areka-session の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が全体の回しで 1 回赤・単独では緑（この spec は areka-session の当該部分に触れていない）。完了の棚卸で扱う。
+- 6: 全体の確かめ（12-06）: areka-kanade 791＋84・areka-session 714（ignore 3）・areka-mcp 144＋1・areka --bins 1367 すべて緑、fmt 緑、clippy は差分に警告なし。`scriptbusy` の定義は status_query.rs だけ。status.rs・schedule/・areka-mcp の bridge.rs・server.rs・areka-mcp-bridge は main からの差分 0 行。追加のコードに spec・要件・タスクの参照 0 件。
