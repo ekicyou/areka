@@ -2018,3 +2018,13 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 #### Specs (dependency order)
 
 - [ ] seat-switch-target-race -- 2 体以上のとき、同じ既定・切り替え先が 2 つの席で二重に起きうる競合を、受け付けの入口と既定へ戻す処理の同じ規則で断つ（区分 B）。Dependencies: none
+
+### idle-cpu-load の持ち越し（2026-12-06 実装中に `/kiro-discovery` で起票）
+
+> 出どころは `idle-cpu-load` の 25 分の長い走り。待機中の areka の private ヒープがトーク 1 回あたり約 8〜10 KB ずつ底を上げる疑いがあり、25 分では頭打ちと遅い増えを分けられなかった。着手の席は次の棚卸で組む。
+
+- **版**: 版に縛らない（測ることが本体）。測りと原因の調べは必須、直しは並走の開発 spec の完了と `main` の取り込みの後。メモリの測りなので排他テストの机は取らない（SSP と画面だけ他のセッションと合わせる）。
+
+#### Specs (dependency order)
+
+- [ ] idle-memory-growth -- 1 時間の待機の走りで areka の private ヒープが頭打ちになるか増え続けるかを確かめ、増えるなら溜まる物を診断と決定論テストで特定し、並走の開発 spec の後に直す（区分 B・版に縛らない・M）。Dependencies: idle-cpu-load
