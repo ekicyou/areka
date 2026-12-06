@@ -35,7 +35,11 @@ fn fault() -> KanadeStopCause {
 }
 
 fn stopped(cause: KanadeStopCause, handoff: Option<ChangeHandoff>) -> KanadeStopped {
-    KanadeStopped { cause, handoff }
+    KanadeStopped {
+        cause,
+        handoff,
+        closing_script: None,
+    }
 }
 
 /// 中止の通知 → 予約が消え `info!(ghost_switch_cancelled)` 1 件・終了は指示しない。

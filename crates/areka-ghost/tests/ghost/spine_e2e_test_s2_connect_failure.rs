@@ -96,6 +96,7 @@ fn s2_connect_failure_drives_autonomous_kanade_termination_and_full_teardown() {
     let KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Fault(ShioriFault { kind, reason }),
         handoff: None,
+        closing_script: None,
     }) = &stopped
     else {
         panic!("the stop notice must be a Fault, got {stopped:?}");

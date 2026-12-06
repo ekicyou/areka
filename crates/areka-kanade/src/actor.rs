@@ -34,11 +34,10 @@ use std::sync::mpsc::Sender;
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 
 use crate::actor_sstp::{FirstReply, SstpReply, first_reply_of};
-use crate::actor_stop::{handoff_of, notify_stop, send_notice, stop_cause_of};
-use crate::change::{ChangeHandoff, KanadeNotice, RaiseOutcome, TalkGap};
+use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
+use crate::change::{KanadeNotice, RaiseOutcome, TalkGap};
 use crate::msg::{
-    EventId, KanadeConfig, KanadeMsg, KanadeStopCause, ShioriCall, ShioriFailure, ShioriMsg,
-    ShioriOutcome,
+    EventId, KanadeConfig, KanadeMsg, ShioriCall, ShioriFailure, ShioriMsg, ShioriOutcome,
 };
 use crate::online::OnlineCounter;
 use crate::schedule::resources::ResourceSink;
@@ -321,7 +320,7 @@ fn drive_translating(
     // `Phase::Unloading` の先行アームだけ）。その遷移で `Phase` は `Stopped` へ書き換わり原因が
     // 消えるため、**step へ渡す直前**の運行状態から原因を控えておき、StopSelf の実行点で通知へ載せる。
     // 切替の中身（帳簿の `change`）も同じ時点で控える（原因と中身が別の時点の状態を指さない）。
-    let mut term = (stop_cause_of(state), handoff_of(state));
+    let mut term = stop_term(state);
     let (mut st, mut actions) = step(std::mem::replace(state, State::initial()), input, config);
     let mut first_batch = true;
     let mut first_reply = None;
@@ -358,7 +357,7 @@ fn drive_translating(
                 return (Drive::Continue, first_reply);
             }
         };
-        term = (stop_cause_of(&st), handoff_of(&st));
+        term = stop_term(&st);
         let (s, a) = step(st, input, config);
         st = s;
         actions = a;
@@ -451,7 +450,7 @@ struct BatchResult {
 /// # 停止通知
 /// `stop_sink` が `Some` のとき、[`Action::StopSelf`] の実行点で [`KanadeNotice::Stopped`] を
 /// 1 度だけ送る。[`Action::Notice`] はそのままの値で同じ送出端へ流す（[`send_notice`]）。
-/// `term` は呼び手（[`drive_translating`]）が step へ渡す直前の運行状態から控えた（原因, 切替の中身）である。
+/// `term` は呼び手（[`drive_translating`]）が step へ渡す直前の運行状態から控えた（原因, 切替の中身, 閉じるきっかけの台本）である。
 ///
 /// [`Action::Translate`] は `actor_translate::run_translate` で実行し、その結果をこのバッチの
 /// 「入れ直すもの」にする。
@@ -462,7 +461,7 @@ fn execute_batch(
     sakura: &Sender<TalkCommand>,
     resource_sink: &ResourceSink,
     stop_sink: Option<&Sender<KanadeNotice>>,
-    term: (Option<KanadeStopCause>, Option<ChangeHandoff>),
+    term: StopTerm,
     seams: &TranslateSeams,
     choice_wake: Option<&Sender<dola::TimePoint>>,
 ) -> BatchResult {
@@ -531,7 +530,7 @@ fn execute_batch(
                 let _ = shiori.send(ShioriMsg::Close);
                 // 終了系列の完了を UI へ 1 度だけ知らせる。shiori を畳んだ**後**に置く
                 // ——受け手はこの通知で窓を閉じるので、通知が先に出ると解放より先に窓が消え得る。
-                notify_stop(stop_sink, term.0, term.1);
+                notify_stop(stop_sink, term.0, term.1, term.2);
                 return BatchResult {
                     last_reply,
                     translated,
@@ -555,7 +554,7 @@ fn execute_actions(
     sakura: &Sender<TalkCommand>,
     resource_sink: &ResourceSink,
     stop_sink: Option<&Sender<KanadeNotice>>,
-    term: (Option<KanadeStopCause>, Option<ChangeHandoff>),
+    term: StopTerm,
 ) -> BatchResult {
     let seams = TranslateSeams::passthrough();
     execute_batch(

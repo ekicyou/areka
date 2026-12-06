@@ -17,9 +17,22 @@ use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
 use areka_session::ghost_switch::{GhostSpec, SwitchRequest, request_ghost_switch};
 
-/// 「ゴースト」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
+/// 「ゴースト」枠と「他のゴーストを呼ぶ」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の直後）。
 pub(crate) fn register(world: &mut World) {
     super::register(world, Frame::Ghost, Rc::new(ghost_frame_item));
+    super::call_ghost_frame::register(world);
+}
+
+/// ゴーストの一覧の（フォルダ名, ラベル）。並びは根の並びの和で、ラベルは `name`（無ければフォルダ名）。
+pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String)> {
+    areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
+        .into_iter()
+        .map(|entry| {
+            let folder = entry.identity.folder;
+            let label = entry.identity.name.unwrap_or_else(|| folder.clone());
+            (folder, label)
+        })
+        .collect()
 }
 
 /// 「ゴースト」枠の項目。子のラベルは `descript.txt` の `name`（無ければフォルダ名）で、
@@ -42,36 +55,33 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         return frame(false, Vec::new());
     };
     let current = seat_current(world, menu.seat).and_then(|c| c.ghost.folder.as_deref());
-    let children: Vec<MenuItem> = areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
+    let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|entry| {
-            let folder = entry.identity.folder;
-            MenuItem {
-                label: entry.identity.name.unwrap_or_else(|| folder.clone()),
-                caption_resource: None,
-                enabled: true,
-                checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
-                    let verdict = request_ghost_switch(
-                        world,
-                        menu.seat,
-                        SwitchRequest {
-                            ghost: GhostSpec::Folder(folder.clone()),
-                            raise_event: true,
-                            origin: ChangeOrigin::Manual,
-                            boot_event: None,
-                        },
-                    );
-                    tracing::debug!(
-                        event = "menu_ghost_selected",
-                        seat = %menu.seat,
-                        ghost = seat_ghost_name(world, menu.seat),
-                        folder = %folder,
-                        verdict = ?verdict,
-                        "[menu] 「ゴースト」枠の子を選んだ"
-                    );
-                })),
-            }
+        .map(|(folder, label)| MenuItem {
+            label,
+            caption_resource: None,
+            enabled: true,
+            checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
+            body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
+                let verdict = request_ghost_switch(
+                    world,
+                    menu.seat,
+                    SwitchRequest {
+                        ghost: GhostSpec::Folder(folder.clone()),
+                        raise_event: true,
+                        origin: ChangeOrigin::Manual,
+                        boot_event: None,
+                    },
+                );
+                tracing::debug!(
+                    event = "menu_ghost_selected",
+                    seat = %menu.seat,
+                    ghost = seat_ghost_name(world, menu.seat),
+                    folder = %folder,
+                    verdict = ?verdict,
+                    "[menu] 「ゴースト」枠の子を選んだ"
+                );
+            })),
         })
         .collect();
     frame(!children.is_empty(), children)

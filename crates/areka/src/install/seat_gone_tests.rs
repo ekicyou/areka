@@ -13,6 +13,7 @@ use crate::install::desk::{InstallDesk, desk_world, drain};
 use crate::install::worker::DeskAsk;
 use crate::install::{InstallOrder, InstallOrigin, submit};
 use crate::session_tests::events_named;
+use crate::update::update_test_support::raised;
 
 struct Seat {
     id: GhostSeatId,
@@ -39,6 +40,10 @@ fn seat(world: &mut World, name: &str) -> Seat {
         kanade: kanade_rx,
         _notices: notice_tx,
     }
+}
+
+fn ids(kanade: &Receiver<KanadeMsg>) -> Vec<String> {
+    raised(kanade).into_iter().map(|(id, _, _)| id).collect()
 }
 
 fn ask_raise(asks: &WakingSender<DeskAsk>, resend: bool) -> ReplyReceiver<RaiseOutcome> {
@@ -131,7 +136,11 @@ fn closing_one_seat_drops_its_install_work_and_records_it_under_the_unseated_sea
     );
     assert!(held.recv().is_err(), "捨てた保留の返事は閉じる");
     drain(&mut world);
-    assert_eq!(a.kanade.try_iter().count(), 0, "A へは何も届かない");
+    assert_eq!(
+        ids(&a.kanade),
+        ["OnOtherGhostClosed"],
+        "A へは B が閉じた知らせだけが届き、インストールの仕事は届かない"
+    );
 }
 
 #[test]
@@ -189,10 +198,17 @@ fn after_the_startup_seat_goes_down_an_orderless_order_lands_on_the_remaining_se
     assert_eq!(
         (
             crate::install::order_seat::order_seat(&world),
-            a.kanade.try_iter().count(),
-            b.kanade.try_iter().count(),
+            ids(&a.kanade),
+            ids(&b.kanade),
         ),
-        (Some(b.id), 0, 1),
-        "起動の席が降りた後は残った席へ当たる"
+        (
+            Some(b.id),
+            vec![],
+            vec![
+                "OnOtherGhostClosed".to_owned(),
+                "OnInstallComplete".to_owned()
+            ]
+        ),
+        "起動の席が降りた後は残った席へ当たる（その前に A が閉じた知らせが届く）"
     );
 }

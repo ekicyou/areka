@@ -153,6 +153,7 @@ fn stop_with_handoff_without_reservation_quits() {
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: Some(ChangeHandoff { script: None }),
+        closing_script: None,
     }))
     .expect("停止通知を投函できる");
 
@@ -181,6 +182,7 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: None,
+        closing_script: None,
     }))
     .expect("停止通知を投函できる");
 
@@ -225,6 +227,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
         KanadeNotice::Stopped(KanadeStopped {
             cause: KanadeStopCause::Quit,
             handoff: None,
+            closing_script: None,
         }),
     ] {
         tx.send(notice).expect("通知を投函できる");

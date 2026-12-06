@@ -158,6 +158,7 @@ fn pending_fault_notice_wins_over_session_end() {
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Fault(fault(ShioriFaultKind::Disconnected)),
         handoff: None,
+        closing_script: None,
     }))
     .expect("停止通知を積める");
 

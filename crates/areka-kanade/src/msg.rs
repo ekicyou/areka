@@ -102,6 +102,8 @@ pub struct KanadeStopped {
     pub cause: KanadeStopCause,
     /// 切替の相を経て止まったときの切替の中身（それ以外の停止は `None`）。
     pub handoff: Option<crate::change::ChangeHandoff>,
+    /// 閉じるきっかけになった台本（`OnClose` の返した台本か `\-` を含む台本。強制・失敗・無ければ `None`）。
+    pub closing_script: Option<String>,
 }
 
 /// マウス入力（UI 配線層 → kanade の境界メッセージ）。

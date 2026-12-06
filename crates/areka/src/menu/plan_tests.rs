@@ -75,14 +75,15 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     (frame, trace)
 }
 
-/// 13 枠すべてが登記されているとき、並びは ①〜⑬で、群 {①②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
-/// 区切り線が 1 本ずつ入る（置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
+/// 14 枠すべてが登記されているとき、並びは ①・①'・②〜⑬で、群 {①①'②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
+/// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
 /// バルーンと同じ群・「バルーン位置初期化」は「シェル位置初期化」と
 /// 同じ群・「すべて終了」は「終了」と同じ群）。先頭と末尾には入らない。
 #[test]
-fn all_thirteen_frames_follow_the_declared_order_with_three_separators() {
+fn all_fourteen_frames_follow_the_declared_order_with_three_separators() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
+        (Frame::CallGhost, leaf("他のゴーストを呼ぶ", "call_ghost")),
         (Frame::Shell, leaf("シェル", "shell")),
         (Frame::Balloon, leaf("バルーン", "balloon")),
         (Frame::ResetPosition, leaf("シェル位置初期化", "reset_pos")),
@@ -106,24 +107,25 @@ fn all_thirteen_frames_follow_the_declared_order_with_three_separators() {
         plan.entries,
         vec![
             plain(1, "ゴースト"),
-            plain(2, "シェル"),
-            plain(3, "バルーン"),
-            plain(4, "シェル位置初期化"),
-            plain(5, "バルーン位置初期化"),
+            plain(2, "他のゴーストを呼ぶ"),
+            plain(3, "シェル"),
+            plain(4, "バルーン"),
+            plain(5, "シェル位置初期化"),
+            plain(6, "バルーン位置初期化"),
             PlanEntry::Separator,
-            plain(6, "ネットワーク更新"),
-            plain(7, "インストール…"),
-            plain(8, "置き場を追加…"),
-            plain(9, "置き場を先頭へ"),
-            plain(10, "置き場を外す"),
+            plain(7, "ネットワーク更新"),
+            plain(8, "インストール…"),
+            plain(9, "置き場を追加…"),
+            plain(10, "置き場を先頭へ"),
+            plain(11, "置き場を外す"),
             PlanEntry::Separator,
-            plain(11, "説明書"),
+            plain(12, "説明書"),
             PlanEntry::Separator,
-            plain(12, "終了"),
-            plain(13, "すべて終了"),
+            plain(13, "終了"),
+            plain(14, "すべて終了"),
         ]
     );
-    assert_eq!(plan.item_count(), 13);
+    assert_eq!(plan.item_count(), 14);
 }
 
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。

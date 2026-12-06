@@ -76,6 +76,7 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
 fn group_of(frame: Frame) -> u8 {
     match frame {
         Frame::Ghost
+        | Frame::CallGhost
         | Frame::Shell
         | Frame::Balloon
         | Frame::ResetPosition

@@ -982,10 +982,10 @@ items = 166
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 65
+implemented = 71
 vocabulary_only = 0
 degraded = 1
-absent = 221
+absent = 215
 alias = 3
 not_applicable = 0
 

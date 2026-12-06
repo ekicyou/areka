@@ -131,6 +131,34 @@ fn switch(rig: &mut SwitchRig, seat: GhostSeatId, folder: &str) -> SwitchVerdict
     )
 }
 
+fn other_ghost_changed(rig: &SwitchRig, folder: &str) -> Vec<Vec<String>> {
+    rig.calls(folder)
+        .last()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| match c {
+            RecordedCall::Get { id, references } if id == "OnOtherGhostChanged" => {
+                Some(references.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn without_notice(boots: Vec<Vec<RecordedCall>>) -> Vec<Vec<RecordedCall>> {
+    boots
+        .into_iter()
+        .map(|calls| {
+            calls
+                .into_iter()
+                .filter(
+                    |c| !matches!(c, RecordedCall::Get { id, .. } if id == "OnOtherGhostChanged"),
+                )
+                .collect()
+        })
+        .collect()
+}
+
 fn unseated(events: &[CapturedEvent]) -> Vec<(String, String)> {
     events
         .iter()
@@ -348,7 +376,8 @@ fn a_failed_switch_target_falls_back_only_its_seat_to_the_default() {
             let verdict = switch(&mut rig, b, "C");
             assert!(
                 pump(&mut rig, |rig| booted(rig, default)
-                    && switch_in_flight(&rig.world, b).is_none()),
+                    && switch_in_flight(&rig.world, b).is_none()
+                    && !other_ghost_changed(rig, "A").is_empty()),
                 "{label}: 既定へ戻らない"
             );
             verdict
@@ -361,7 +390,11 @@ fn a_failed_switch_target_falls_back_only_its_seat_to_the_default() {
             seats(&rig),
             (alive(&rig, a), alive(&rig, b)),
             (folder(a), folder(b)),
-            rig.calls("A") == a_before,
+            without_notice(rig.calls("A")) == a_before,
+            other_ghost_changed(&rig, "A")
+                .iter()
+                .map(|refs| (refs[2].clone(), refs[4].clone()))
+                .collect::<Vec<_>>(),
             rig.calls(default).len(),
             unseated(&events),
         );
@@ -375,11 +408,13 @@ fn a_failed_switch_target_falls_back_only_its_seat_to_the_default() {
                 (true, true),
                 (Some("A".to_owned()), Some(default.to_owned())),
                 true,
+                vec![(String::new(), "B".to_owned())],
                 1,
                 vec![],
             ),
-            "{label}: (受理, 終えない, 席を保つ, 両方動く, B の席だけ既定, A へは何も届かない, \
-             既定を起こした回数, 降ろした席は無い): {events:?}"
+            "{label}: (受理, 終えない, 席を保つ, 両方動く, B の席だけ既定, A へは知らせのほか何も届かない, \
+             A への OnOtherGhostChanged の (Ref2 空, 前＝切り替えの元 B), 既定を起こした回数, \
+             降ろした席は無い): {events:?}"
         );
     }
 }

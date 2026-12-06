@@ -272,6 +272,7 @@ fn notice_kind(notice: &KanadeNotice) -> &'static str {
         KanadeNotice::Stopped(_) => "Stopped",
         KanadeNotice::Steady => "Steady",
         KanadeNotice::ChangeCancelled { .. } => "ChangeCancelled",
+        KanadeNotice::BootTalkEnded { .. } => "BootTalkEnded",
     }
 }
 

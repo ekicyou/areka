@@ -157,6 +157,12 @@ fn row05_property_read_is_known() {
 }
 
 #[test]
+fn row05_call_ghost_is_known() {
+    silent(r"\![call,ghost,B]");
+    silent(r"\![call,ghost,B,--option=raise-event]");
+}
+
+#[test]
 fn row06_raw_surface_id_missing_or_out_of_range() {
     fires(r"\s[99999]", Kind::MissingSurface, MSG_MISSING_SURFACE);
     fires(r"\s[-2]", Kind::MissingSurface, MSG_MISSING_SURFACE);

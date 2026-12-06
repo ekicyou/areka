@@ -39,8 +39,8 @@ mod handle;
 #[path = "ghost_seats.rs"]
 pub mod ghost_seats;
 pub use ghost_seats::{
-    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_session,
-    unseat,
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_running,
+    seat_session, unseat,
 };
 
 /// 系の登録をプロセスに 1 回・1 か所から行う。
@@ -65,6 +65,7 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::ghost_switch::register_change_drain(world);
     crate::shell_balloon_switch::register_switch_drain(world);
     crate::reload::register(world);
+    crate::ghost_call_progress::register(world);
     areka_input::user_break::register_user_break_drain(world);
     (body.menu_poll)(world);
     areka_input::balloon::register_balloon_leave_system(world);

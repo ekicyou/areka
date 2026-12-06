@@ -67,6 +67,7 @@ fn boot_root_table_picks_one_root_per_origin() {
     for origin in [
         BootOrigin::Plain,
         BootOrigin::ChangedFrom(from()),
+        BootOrigin::Called(from()),
         BootOrigin::Halted {
             ghost_name: "B".to_string(),
         },
@@ -180,6 +181,70 @@ fn changed_from_with_script_skips_on_boot() {
 }
 
 #[test]
+fn called_root_carries_the_caller_in_ref0_to_3_and_the_shell_in_ref7() {
+    let c = cfg(false, BootOrigin::Called(from()));
+    assert_eq!(
+        parts(boot_root(&State::initial(), &c)),
+        Some((
+            "OnGhostCalled".to_string(),
+            [
+                "かなで",
+                r"\0じゃあね\e",
+                "Kanade Ghost",
+                r"C:\areka\ghost\kanade",
+                "",
+                "",
+                "",
+                &c.shell_folder,
+            ]
+            .map(String::from)
+            .to_vec()
+        ))
+    );
+}
+
+#[test]
+fn called_204_falls_through_to_on_boot_as_a_clean_previous_exit() {
+    let c = cfg(false, BootOrigin::Called(from()));
+    let (s, actions) = drive_past_prefetch(&c);
+    assert!(matches!(s.phase, Phase::BootType));
+    assert_eq!(get_ids(&actions), vec!["OnGhostCalled".to_string()]);
+    let (s, next) = reply(s, ShioriOutcome::NoContent, &c);
+    assert!(matches!(s.phase, Phase::BootMain));
+    assert_get(&next[0], &events::on_boot(&c, &ExecutionSnapshot::INACTIVE));
+    match &next[0] {
+        Action::ShioriRequest(ShioriCall::Get { references, .. }) => {
+            assert_eq!(references, &vec!["master".to_string()])
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn called_with_script_skips_on_boot() {
+    let c = cfg(false, BootOrigin::Called(from()));
+    let (s, _) = drive_past_prefetch(&c);
+    let (s, next) = reply(
+        s,
+        ShioriOutcome::Value("よろしく".to_string(), areka_talk::SecurityLevel::Local),
+        &c,
+    );
+    assert!(matches!(s.phase, Phase::BootVersion { talk: Some(_) }));
+    assert!(get_ids(&next).is_empty(), "OnBoot は 0 件のはず");
+    assert!(matches!(next[0], Action::StartTalk(_)));
+}
+
+#[test]
+fn first_boot_wins_over_called_and_sends_no_on_ghost_called() {
+    let c = cfg(true, BootOrigin::Called(from()));
+    let (s, actions) = drive_past_prefetch(&c);
+    assert!(matches!(s.phase, Phase::BootType));
+    assert_eq!(get_ids(&actions), vec!["OnFirstBoot".to_string()]);
+    let (_, next) = reply(s, ShioriOutcome::NoContent, &c);
+    assert_eq!(get_ids(&next), vec!["OnBoot".to_string()]);
+}
+
+#[test]
 fn halted_sends_on_boot_with_ref6_halt_and_ref7_name_directly() {
     let c = cfg(
         false,
@@ -241,8 +306,14 @@ fn steady_notice_is_emitted_exactly_once_when_entering_steady() {
         let (s, done) = reply(s, ShioriOutcome::Notified, &c); // BootVersion → Steady
         assert!(matches!(s.phase, Phase::Steady { talk: None }));
         assert!(
-            matches!(done.as_slice(), [Action::Notice(KanadeNotice::Steady)]),
-            "定常到達の通知がちょうど 1 件のはず（実際 {} 件）",
+            matches!(
+                done.as_slice(),
+                [
+                    Action::Notice(KanadeNotice::Steady),
+                    Action::Notice(KanadeNotice::BootTalkEnded { script: None })
+                ]
+            ),
+            "定常到達の通知がちょうど 1 件で、起動の台詞の終わりが続くはず（実際 {} 件）",
             done.len()
         );
     }
@@ -301,12 +372,15 @@ fn updated_204_goes_to_steady_without_on_boot() {
     assert_eq!(next.len(), 1, "[basewareversion] の 1 件");
     assert_notify(&next[0], &events::baseware_version(&c, &s.snapshot()));
     logged_once(&events, tracing::Level::INFO, "boot_update_no_content");
-    // 定常到達の通知がちょうど 1 件。
+    // 定常到達の通知がちょうど 1 件で、起動の台詞が無いので起動の台詞の終わりが続く。
     let (s, done) = reply(s, ShioriOutcome::Notified, &c);
     assert!(matches!(s.phase, Phase::Steady { talk: None }));
     assert!(matches!(
         done.as_slice(),
-        [Action::Notice(KanadeNotice::Steady)]
+        [
+            Action::Notice(KanadeNotice::Steady),
+            Action::Notice(KanadeNotice::BootTalkEnded { script: None })
+        ]
     ));
 }
 

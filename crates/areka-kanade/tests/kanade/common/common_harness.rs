@@ -332,6 +332,7 @@ pub fn single_stop_cause(rx: &Receiver<KanadeNotice>) -> KanadeStopCause {
         KanadeNotice::Stopped(KanadeStopped {
             cause,
             handoff: None,
+            closing_script: None,
         }) => cause,
         other => panic!("停止の通知（切替の中身は無し）のはず: {other:?}"),
     }

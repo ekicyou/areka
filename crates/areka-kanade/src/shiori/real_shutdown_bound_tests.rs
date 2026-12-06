@@ -140,6 +140,13 @@ fn force_quit_with_held_completions_ends_after_the_single_watchdog_cut() {
         KanadeNotice::Steady => {}
         other => panic!("定常の前に想定外の通知: {other:?}"),
     }
+    match notices
+        .recv_timeout(LIMIT)
+        .expect("起動の台詞の終わりの通知が届く")
+    {
+        KanadeNotice::BootTalkEnded { script: None } => {}
+        other => panic!("起動の台詞の無い起動の終わりの通知のはず: {other:?}"),
+    }
     kanade
         .send(post("t0".into(), false))
         .expect("kanade に届く");

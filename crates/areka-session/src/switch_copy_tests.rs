@@ -99,6 +99,7 @@ impl Fixture {
                 dir: a,
                 name: Some("A".to_owned()),
                 sakura_name: None,
+                shell_folder: String::new(),
             },
             stage: SwitchStage::SendOff,
             boot_event: None,
@@ -409,6 +410,7 @@ fn close_during_copy_wait(
         areka_kanade::KanadeStopped {
             cause: areka_kanade::KanadeStopCause::CloseSilent,
             handoff: Some(handoff()),
+            closing_script: None,
         },
     );
     let waiting = stage(&world);

@@ -3036,72 +3036,51 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnGhostCallComplete:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D1"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/seat_arrival.rs の on_boot_talk_ended が、呼ばれた席の起動の台詞が終わったあと呼んだ側へ送る（Reference は other_ghost_notice.rs の arrived_refs）。呼んだ側が居ない・変わった・止まりかけのときは送らず記録だけ残す。ALLOWED_EVENT_IDS に名前が載っている。
 テーマの直し: 名前の頭 OnGhost の既定は記憶だが、この項目は呼んだ相手の起動を知る出来事なので交わり
 に直した。
 無いと失うもの: 呼んだ相手が立ち上がり切ったことに気づけず、迎える言葉が出ない。
 """
 
 [entry."ukadoc:list_shiori_event:OnGhostCalled:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D1"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-kanade/src/schedule/events.rs の on_ghost_called が組み立て、crates/areka-kanade/src/schedule/boot.rs が呼ばれて起きた席の起動の根（BootOrigin::Called）として送る。
 テーマの直し: 名前の頭 OnGhost の既定は記憶だが、この項目は他のゴーストに呼ばれた出来事そのものなの
 で交わりに直した。
 無いと失うもの: 他のゴーストに呼ばれても、呼んだ相手を知らないまま黙って現れる。
 """
 
 [entry."ukadoc:list_shiori_event:OnGhostCalling:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D1"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/ghost_call.rs が呼ぶ側の席へ GET で送り、返った台本の台詞の切れ目を待ってから呼ばれる側を起こす（Reference の組み立ては crates/areka-session/src/other_ghost_notice.rs の calling_refs）。--option=raise-event を付けたときだけ送る。送れなかったときは ghost_call_progress.rs が呼び出しを取りやめて記録する。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
 テーマの直し: 名前の頭 OnGhost の既定は記憶だが、この項目は他のゴーストを呼ぶ出来事そのものなので交
 わりに直した。
 無いと失うもの: 他のゴーストを呼ぶときに、呼ぶ側からの一言が出ない。
@@ -4673,69 +4652,48 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnOtherGhostBooted:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D4"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
-無いと失うもの: 隣に別のゴーストが立ち上がったことに気づかず、迎える言葉も出ない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/seat_arrival.rs の on_boot_talk_ended が、起きた席と呼んだ席以外の動いている席へ送る（Reference は other_ghost_notice.rs の arrived_refs）。ALLOWED_EVENT_IDS に名前が載っている。
+無いと失うもの: ほかのゴーストが起きたことに気づけない。
 """
 
 [entry."ukadoc:list_shiori_event:OnOtherGhostChanged:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D4"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
-無いと失うもの: 隣のゴーストが入れ替わったことに気づかず、誰が来たのかに触れられない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/seat_arrival.rs の on_boot_talk_ended が、切り替わった席のほかの動いている席へ送る（Reference は other_ghost_notice.rs の changed_refs）。ALLOWED_EVENT_IDS に名前が載っている。
+無いと失うもの: ほかのゴーストが別のゴーストへ替わったことに気づけない。
 """
 
 [entry."ukadoc:list_shiori_event:OnOtherGhostClosed:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "ghost-call"
 priority = "D4"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
-無いと失うもの: 隣のゴーストが帰っていったことに気づかず、見送りの言葉も出ない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
+残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/seat_closing.rs が、席と窓を降ろす前にほかの動いている席へ送る（Reference は other_ghost_notice.rs の arrived_refs）。ALLOWED_EVENT_IDS に名前が載っている。
+無いと失うもの: ほかのゴーストが閉じたことに気づけない。
 """
 
 [entry."ukadoc:list_shiori_event:OnOtherGhostTalk:1"]

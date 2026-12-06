@@ -1,6 +1,7 @@
 //! ゴーストの切替先の起動・既定への戻り・降ろし・致命の扱い。
 
 use super::*;
+use crate::seat_arrival::{ArrivalPending, GhostFace};
 
 /// 切替先を起こす。
 ///
@@ -32,7 +33,10 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
     // `take_down`・`close_windows_for_restart`・`run_overwrite_between` は呼ばない。
     if crate::reload::wants_runtime_only(world, seat) {
         match rebuild_runtime_in_place(world, seat, &target.name) {
-            RuntimeRebuild::Rebuilt => set_stage(world, seat, WelcomeAttempt::Target),
+            RuntimeRebuild::Rebuilt => {
+                crate::seat_arrival::on_seat_booted(world, seat, None);
+                set_stage(world, seat, WelcomeAttempt::Target);
+            }
             RuntimeRebuild::WriteFailed(failure) => {
                 end_switch(world, seat, SwitchEnd::WriteFailure);
                 crate::write_failure::fatal(world, failure);
@@ -76,9 +80,13 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
     }
     let closed = Some(close_windows_for_restart(world, seat));
     // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
-    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の印は先に消す。
-    super::between::clear_hold(world);
+    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の材料の無い印は先に消す。
+    super::between::clear_stale_hold(world);
     (BodySystems::of(world).overwrite_between)(world);
+    let arrival = ArrivalPending::Changed {
+        prev: prev_face(&prev),
+        script: handoff.script.clone(),
+    };
     // 読み直しの窓口自身の予約なら読み直しの由来。それ以外は、起動の知らせが在れば
     // （ネットワーク更新の読み直し）それを根に、無ければ「切替で来た」。
     let origin =
@@ -94,6 +102,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
                     .to_string(),
             }),
         });
+    let arrival = matches!(origin, BootOrigin::ChangedFrom(_)).then_some(arrival);
     let ghost = GhostDecision {
         route: GhostRoute::Switched,
         dir,
@@ -107,6 +116,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
             ghost,
             origin,
             carry,
+            arrival,
             name: target.name,
             folder: target.folder,
         },
@@ -126,6 +136,25 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
             reason: format!("止まりかけの席の切替先 {fallen_name} が失敗した"),
         };
         stop_closing_target(world, seat, fallen_name, fault);
+        return;
+    }
+    if crate::seat_arrival::is_call_booting(world, seat) {
+        tracing::warn!(
+            event = "ghost_switch_default_skipped_call_booting",
+            seat = %seat,
+            ghost = %fallen_name,
+            "呼ばれて起動の台詞を終えていない席の切替先が失敗した——既定へ戻さずに席を降ろす"
+        );
+        end_switch(world, seat, SwitchEnd::Fatal);
+        let stopped = KanadeStopped {
+            cause: KanadeStopCause::Fault(ShioriFault {
+                kind: ShioriFaultKind::Internal,
+                reason: format!("呼ばれた席の切替先 {fallen_name} が失敗した"),
+            }),
+            handoff: None,
+            closing_script: None,
+        };
+        crate::seat_closing::on_seat_stopped(world, seat, stopped);
         return;
     }
     if crate::seat_closing::default_elsewhere(world, seat) {
@@ -173,7 +202,12 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
     let origin = BootOrigin::Halted {
         ghost_name: fallen_name.to_owned(),
     };
+    let arrival = switch_in_flight(world, seat).map(|flight| ArrivalPending::Changed {
+        prev: prev_face(&flight.prev),
+        script: None,
+    });
     if boot_into(world, seat, closed, ghost, origin) {
+        crate::seat_arrival::on_seat_booted(world, seat, arrival);
         set_stage(world, seat, WelcomeAttempt::Default);
     } else {
         fatal(
@@ -183,6 +217,14 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
                 "既定ゴースト {DEFAULT_GHOST_FOLDER} を起こせなかった（落ちたゴースト: {fallen_name}）"
             ),
         );
+    }
+}
+
+fn prev_face(prev: &PrevGhost) -> GhostFace {
+    GhostFace {
+        sakura_name: prev.sakura_name.clone().unwrap_or_default(),
+        name: prev.name.clone().unwrap_or_default(),
+        shell_folder: prev.shell_folder.clone(),
     }
 }
 
@@ -204,6 +246,7 @@ pub(super) fn stop_closing_target(
     let stopped = KanadeStopped {
         cause: KanadeStopCause::Fault(fault),
         handoff: None,
+        closing_script: None,
     };
     crate::seat_closing::on_seat_stopped(world, seat, stopped);
 }
@@ -219,6 +262,9 @@ pub(crate) fn fall_back_seat(world: &mut World, seat: GhostSeatId, fallen_name: 
             .unwrap_or_default(),
         name: Some(fallen_name.to_owned()),
         sakura_name: session.and_then(|s| s.names()?.sakura_name.clone()),
+        shell_folder: session
+            .and_then(|s| s.current_shell_folder())
+            .unwrap_or_default(),
     };
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
         areka_ghost::catalog_roots::find_ghost(&ctx.roots, DEFAULT_GHOST_FOLDER).map(|e| e.dir)
@@ -282,8 +328,9 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
     }
 }
 
-/// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → バルーンの解決 → 窓の準備 → 厳格な起動。
+/// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → ほかの席で動いていないか → バルーンの解決 → 窓の準備 → 厳格な起動。
 /// 成功したときだけ窓を投函し、席へ入れ（席の識別子は保ち、名前と今のゴーストの決めを書き直す）て `true`。
+/// ほかの席で動いていれば `warn!(ghost_switch_boot_refused)` の上で `false`。
 /// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
 pub(super) fn boot_into(
     world: &mut World,
@@ -326,6 +373,18 @@ pub(super) fn boot_into(
         );
         return failed("no_context", reason.to_owned());
     };
+    let folder = running_folder(&ghost);
+    if let Some(other) = seat_running(world, &folder, Some(seat)) {
+        tracing::warn!(
+            event = "ghost_switch_boot_refused",
+            seat = %seat,
+            ghost = %folder,
+            other_seat = %other,
+            reason = "running_in_other_seat",
+            "ゴーストがほかの席で動いているので起こさない（窓も SHIORI も起こしていない）"
+        );
+        return false;
+    }
     let last = LastResort::Kept(&kept);
     let balloon = match resolve_balloon_or_last_resort(&roots, &ghost.dir, last, pick_index) {
         Ok(balloon) => balloon,

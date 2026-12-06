@@ -149,7 +149,12 @@ fn balloon_switch_on_b_finishes_only_on_b() {
     let a_balloon = balloon_folder(&world, a.id);
 
     build_b.send(Ok(balloon_built())).unwrap();
-    gap_b.send(TalkGap::Reached { marked: None }).unwrap();
+    gap_b
+        .send(TalkGap::Reached {
+            marked: None,
+            script: None,
+        })
+        .unwrap();
     frame(&mut world, &mut [&mut a, &mut b]);
     let payload = b
         .swap_slot

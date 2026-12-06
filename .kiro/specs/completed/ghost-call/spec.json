@@ -1,0 +1,26 @@
+{
+  "feature_name": "ghost-call",
+  "created_at": "2026-12-06T06:12:20Z",
+  "updated_at": "2026-12-06T22:35:16Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-06T22:35:16Z"
+    }
+  },
+  "ready_for_implementation": true
+}

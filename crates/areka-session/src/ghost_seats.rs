@@ -1,7 +1,6 @@
 //! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
 
-use std::path::Path;
-
+use areka_ghost::same_folder_name;
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
@@ -50,19 +49,32 @@ impl GhostSeats {
             .filter_map(|seat| self.get(seat).map(|session| (seat, session)))
     }
 
-    /// 同じゴーストのフォルダのセッションの居る席。
-    pub fn seat_of_folder(&self, ghost_dir: &Path) -> Option<GhostSeatId> {
-        let want = absolute_text(ghost_dir);
-        self.0
-            .iter()
-            .find(|(_, session)| same_folder(&want, &absolute_text(session.ghost_dir())))
-            .map(|(seat, _)| seat)
-    }
-
     /// セッションの居る席のうち最も後に起きた席。
     pub fn latest(&self, index: &GhostSeatIndex) -> Option<GhostSeatId> {
         self.in_boot_order(index).last().map(|(seat, _)| seat)
     }
+}
+
+/// ほかの席でそのゴースト（フォルダ名）が動いているか。`except` の席は数えない。
+///
+/// 動いている＝席がセッションを持つ。比べ方は目録と同じフォルダ名（置き場の写しと元の置き場を同じゴーストとみなす）。
+pub fn seat_running(
+    world: &World,
+    folder: &str,
+    except: Option<GhostSeatId>,
+) -> Option<GhostSeatId> {
+    let seats = world.get_non_send::<GhostSeats>()?;
+    let index = world.get_resource::<GhostSeatIndex>()?;
+    seats
+        .in_boot_order(index)
+        .filter(|&(seat, _)| Some(seat) != except)
+        .find(|(_, session)| {
+            session
+                .ghost_dir()
+                .file_name()
+                .is_some_and(|name| same_folder_name(&name.to_string_lossy(), folder))
+        })
+        .map(|(seat, _)| seat)
 }
 
 /// 席の由来。
@@ -70,12 +82,13 @@ impl GhostSeats {
 pub enum GhostSeatOrigin {
     Startup,
     TestEntry,
+    Called,
 }
 
 impl GhostSeatOrigin {
     /// App スコープの記憶（最後のゴースト・起動中の印）を書く席か。
     pub fn writes_app_scope(self) -> bool {
-        self == Self::Startup
+        matches!(self, Self::Startup | Self::Called)
     }
 }
 
@@ -132,13 +145,6 @@ pub fn same_folder(a: &str, b: &str) -> bool {
             .to_string()
     }
     norm(a) == norm(b)
-}
-
-fn absolute_text(path: &Path) -> String {
-    std::path::absolute(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
 }
 
 pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {
@@ -283,6 +289,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(crate::switch_seat::forget_switch_seat);
     forgetters.register(crate::body_systems::forget_body_seat);
     forgetters.register(crate::seat_closing::forget_closing_seat);
+    forgetters.register(crate::seat_arrival::forget_arrival);
     world.init_resource::<crate::seat_closing::SeatClosing>();
 }
 

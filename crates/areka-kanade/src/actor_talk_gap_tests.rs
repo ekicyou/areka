@@ -86,7 +86,10 @@ fn outcome_arrives_exactly_once_when_idle() {
     settle(&rig);
     assert_eq!(
         rx.try_recv().expect("送り手は結果を送ってから消える"),
-        Some(TalkGap::Reached { marked: None }),
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        }),
         "依頼の処理の後に結果が届いている"
     );
     settle(&rig);
@@ -109,7 +112,10 @@ fn outcome_arrives_at_the_end_of_the_playing_talk() {
     talk_ended(&rig, talk);
     assert_eq!(
         rx.recv_timeout(LIMIT).expect("台詞の終わりで届く"),
-        TalkGap::Reached { marked: None }
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        }
     );
     close(rig);
 }
@@ -140,7 +146,10 @@ fn second_request_drops_the_first_sender_and_watches_the_new_one() {
     talk_ended(&rig, talk);
     assert_eq!(
         second.recv_timeout(LIMIT).expect("新しい依頼に届く"),
-        TalkGap::Reached { marked: None }
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        }
     );
     close(rig);
 }

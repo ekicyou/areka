@@ -533,6 +533,41 @@ fn boot_prefetch_issues_username_between_initialize_and_firstboot_and_calls_sink
     drop(shiori_handle);
 }
 
+#[test]
+fn called_boot_sends_on_ghost_called_as_the_boot_root() {
+    use crate::change::{BootOrigin, ChangedFrom};
+
+    let (shiori_tx, rec_rx, shiori_handle) = spawn_mock_shiori(benign);
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let mut cfg = config();
+    cfg.first_boot = false;
+    cfg.boot_origin = BootOrigin::Called(ChangedFrom {
+        sakura_name: "かなで".to_string(),
+        script: r"\0じゃあね\e".to_string(),
+        name: "Kanade Ghost".to_string(),
+        dir: r"C:\areka\ghost\kanade".to_string(),
+    });
+
+    let (kanade_tx, kanade_handle) = spawn_kanade(cfg, shiori_tx, sakura_tx, noop_sink());
+    kanade_tx.send(KanadeMsg::Boot).expect("send Boot");
+    kanade_tx.send(KanadeMsg::Close).expect("send Close");
+    drop(kanade_tx);
+    run_bounded("kanade join", Duration::from_secs(5), move || {
+        kanade_handle.join().expect("kanade stops cleanly");
+    });
+
+    let mut seq: Vec<Recorded> = Vec::new();
+    while let Ok(r) = rec_rx.recv_timeout(Duration::from_secs(1)) {
+        seq.push(r);
+    }
+    assert!(
+        seq.contains(&Recorded::Get("OnGhostCalled".to_string())),
+        "呼ばれた起動は OnGhostCalled を根として送るはず（実際 {seq:?}）"
+    );
+    assert!(!seq.contains(&Recorded::Get("OnFirstBoot".to_string())));
+    drop(shiori_handle);
+}
+
 // --- 9. egress ガードの出所カテゴリ分岐 ---
 //
 // submit ガードが `EventId` の出所カテゴリで分かれることを、両カテゴリの実送出パスから
@@ -683,7 +718,7 @@ fn choice_actions_map_to_talk_commands_and_preserve_order() {
         &sakura_tx,
         &noop_sink(),
         None,
-        (None, None),
+        (None, None, None),
     );
 
     assert!(
@@ -754,7 +789,7 @@ fn talk_command_send_failure_does_not_abort_the_action_batch() {
             &noop_sink(),
             // 停止通知は結線しない（`None`）——本檻の対象は talk 指示の送出失敗の記録である。
             None,
-            (None, None),
+            (None, None, None),
         ));
     });
 

@@ -43,6 +43,7 @@ fn stopped() -> KanadeNotice {
     KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: None,
+        closing_script: None,
     })
 }
 

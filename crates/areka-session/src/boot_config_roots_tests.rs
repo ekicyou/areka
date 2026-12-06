@@ -139,7 +139,6 @@ fn default_ghost_and_balloon_are_adopted_from_the_lower_root() {
         resolve_boot_with(
             Ok(resolved(&roots)),
             &BootRequest::default(),
-            None,
             &app_dir,
             no_pick,
             |_, dir| dir.to_path_buf(),
@@ -163,7 +162,6 @@ fn no_ghost_in_any_root_carries_every_ghost_store() {
     let got = resolve_boot_with(
         Ok(resolved(&roots)),
         &BootRequest::default(),
-        None,
         &app_dir,
         no_pick,
         |_, dir| dir.to_path_buf(),

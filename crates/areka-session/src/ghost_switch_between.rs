@@ -20,6 +20,8 @@ pub(super) struct BootPlan {
     pub(super) ghost: GhostDecision,
     pub(super) origin: BootOrigin,
     pub(super) carry: Option<ShellCarry>,
+    /// 起こせたら席に置く起き終わりの控え（切替で来たときだけ）。
+    pub(super) arrival: Option<crate::seat_arrival::ArrivalPending>,
     pub(super) name: String,
     pub(super) folder: String,
 }
@@ -44,15 +46,21 @@ pub fn resume_between(world: &mut World) {
     boot_target(world, plan);
 }
 
-pub(super) fn clear_hold(world: &mut World) {
-    world.remove_non_send::<BetweenHold>();
+/// 材料の無い古い印だけを消す。ほかの席の切替が預けた材料は `resume_between` まで残す。
+pub(super) fn clear_stale_hold(world: &mut World) {
+    if world
+        .get_non_send::<BetweenHold>()
+        .is_some_and(|hold| hold.0.is_none())
+    {
+        world.remove_non_send::<BetweenHold>();
+    }
 }
 
-/// 印が立っていれば材料を預けて戻り、無ければその場で起こす。
+/// 材料の無い印が立っていれば材料を預けて戻り、無ければ（ほかの席の材料だけなら）その場で起こす。
 pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
     match world.get_non_send_mut::<BetweenHold>() {
-        Some(mut hold) => hold.0 = Some(plan),
-        None => boot_target(world, plan),
+        Some(mut hold) if hold.0.is_none() => hold.0 = Some(plan),
+        _ => boot_target(world, plan),
     }
 }
 
@@ -61,6 +69,7 @@ pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
 fn boot_target(world: &mut World, plan: BootPlan) {
     let seat = plan.seat;
     if boot_into(world, seat, plan.closed, plan.ghost, plan.origin) {
+        crate::seat_arrival::on_seat_booted(world, seat, plan.arrival);
         areka_runtime::shell_carry::hand_over(world, Some(seat), plan.carry);
         set_stage(world, seat, WelcomeAttempt::Target);
     } else if same_folder_name(&plan.folder, DEFAULT_GHOST_FOLDER) {

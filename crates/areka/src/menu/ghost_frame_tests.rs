@@ -244,8 +244,8 @@ fn selecting_a_child_sends_a_manual_request_through_the_entrance() {
 
 // ---------------------------------------------------------------- 登記のやり直し
 
-/// 結線をやり直すと登記は新品: 1 周目の余分な登記は消え、「ゴースト」枠は置き換えの記録なしに
-/// 登記し直される。
+/// 結線をやり直すと登記は新品: 1 周目の余分な登記は消え、「ゴースト」枠と「他のゴーストを呼ぶ」枠は
+/// 置き換えの記録なしに登記し直される。
 #[test]
 fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
     let tmp = TempPath::new("ghost-frame-rewire");
@@ -281,7 +281,11 @@ fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
             replaced,
             ghost_item(&world).map(|i| shape(&i).3.len()),
         ),
-        (vec![Frame::Ghost, Frame::Readme, Frame::Close], 0, Some(2)),
+        (
+            vec![Frame::Ghost, Frame::CallGhost, Frame::Readme, Frame::Close],
+            0,
+            Some(2)
+        ),
         "{events:?}"
     );
 }

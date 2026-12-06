@@ -153,7 +153,10 @@ fn queued_nobreak_script_is_busy_without_talking_before_it_starts() {
     assert_eq!(
         gap.recv_timeout(DEFAULT_TIMEOUT)
             .expect("切れ目の結果が届く"),
-        TalkGap::Reached { marked: None }
+        TalkGap::Reached {
+            marked: None,
+            script: None
+        }
     );
     assert_eq!(
         status(&harness),

@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bevy_ecs::schedule::common_conditions::resource_exists;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -30,6 +31,7 @@ pub(crate) mod pick;
 mod procedure;
 mod seat_gone;
 pub(crate) mod startup;
+pub(crate) mod startup_call;
 mod terms;
 mod worker;
 
@@ -149,6 +151,10 @@ pub(crate) fn register(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, desk::drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        startup_call::run.run_if(resource_exists::<startup_call::StartupCallGhost>),
+    );
     exit_wait::register_gate(world, "install", gate, desk::discard_for_exit);
     exit_wait::register_gate(world, "install-fetch", fetch_gate, |_| {});
     world

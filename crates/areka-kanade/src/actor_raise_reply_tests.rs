@@ -127,6 +127,17 @@ pub(super) fn boot_to_steady(rig: &Rig) {
         KanadeNotice::Steady => {}
         other => panic!("定常の前に想定外の通知: {other:?}"),
     }
+    // 起動の台詞が無ければ起動の台詞の終わりの知らせが定常の知らせと同じ一括で続くので、状態の往復で一括を
+    // 出し終えたのを待ってから読み捨てる（起動の台詞を流している間は来ない）。
+    let (reply, status) = areka_actor::reply_channel();
+    rig.kanade
+        .send(KanadeMsg::StatusQuery { reply })
+        .expect("kanade に届く");
+    status.recv_timeout(LIMIT).expect("状態の答えが届く");
+    match rig.notices.try_recv() {
+        Ok(KanadeNotice::BootTalkEnded { .. }) | Err(_) => {}
+        Ok(other) => panic!("定常の後に想定外の通知: {other:?}"),
+    }
     // 定常の通知は起動系列の往復がすべて済んだ後に出るので、ここで残りを読み捨てられる。
     while rig.calls.try_recv().is_ok() {}
 }
