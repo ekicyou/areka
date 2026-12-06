@@ -230,3 +230,4 @@
 - 7.1（範囲外の欠陥・未修正）: `BetweenHold`（ghost_switch_between.rs）は World に 1 つ。`switch_to` が `clear_hold` を無条件に呼ぶので、席 A の切り替えが `hold_between`（上書きインストールの展開中）で待つ間に席 B が切り替えると A の材料が捨てられ、`resume_between` は `ghost_switch_no_hold` だけ残して A の席はセッション無し・切り替え中のまま残る。multi-ghost-runtime 由来で二重起動ではない。完了の棚卸で直すか起票するかを決める
 - 7.1→7.2: 4.3 の `fall_back_seat`→`OnOtherGhostChanged` の道は競合の試験に合わないので 7.2 の通しの試験で拾う
 - 8.2: 要件 4.2 の「再生が終わって（完了か中断）から」は 4.3（利用者の中断は取りやめ）と食い違う書きぶり。コードと設計・§8 は 4.3 どおり（中断は取りやめ）。完了の棚卸で要件 4.2 の文を直す
+- 最終検証（GO）: 設計討議の決め 10「呼ぶ側が切り替わり始めても続ける」は写しの待ち（`Reached` の後）の段だけに当たる。`OnGhostCalling` の台詞の再生中の切替は `ghost_change` で取りやめる（GhostCallProgress 節・§8・コードはこちら）。完了の棚卸で決め 10 の文に段を明記する
