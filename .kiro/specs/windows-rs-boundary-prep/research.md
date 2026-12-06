@@ -352,9 +352,408 @@ wintf の 55 個のコメントの形（要件 4.5 で揃える対象）:
 - 記録の層の中の panic で受け手の `error!` が固まる・二重の panic になる — ファイルを先に書く。`log_history` はウェーブの約束で触らないので、残る危険として記録する（討議の OPEN QUESTION 6）。
 - `Cargo.lock` の作り直しでほかの版が動く — `cargo update` を使わず、差分が 22 の削除だけかを確かめる。
 
-## 9. 着地の数え（実装の最後のタスクが埋める）
+## 9. 着地の数え
 
-> 数えのスクリプトの全文（標準ライブラリだけの python・端末へ出すのは ASCII だけ）と、結果の表（一族の外の crate ごとの公開の口の束縛の型の数〔0 も明記〕・COM を持つ自前の型と明示の impl・`#[implement]` の数・`HWND(…)` の作り直しの所・取っ手の `.cast()` の数）と、② への申し送りの一覧をここに書く。数えの範囲と期待の結果は `design.md` の BoundaryCountRecord。
+ブランチ `claude/kiro-start-windows-rs-boundary-prep-f9c2d1`（`3a8f23744` の上・タスク 1〜7 の書き換えの後）で数えた。回し方はワークツリーの根で `python -I <このスクリプト> .`（標準ライブラリだけ・端末へ出すのは ASCII だけ・読むだけ）。② の着手のときも、この節から写して同じに回す。
+
+### 9.1 数えの範囲と数え方
+
+- 数えない: 試験のファイル（`*_tests.rs`・`*_test.rs`・`*test_support*`・`tests/` の下・`tests.rs`）・本番のファイルの中の `#[cfg(test)]` の付いた項目（mod・関数・impl・use）・試験用の DLL（`areka-shiori-testdll`・`-loadu`・`-v4`）・`examples/`・`crates/pilot/`。コメントと文字列・文字の中身は数える前に空白へ替える。
+- 一族＝`wintf`・`areka-emo-text`・`areka-emo-present`・`areka-runtime`・`areka`（本体）。
+- (1) 公開の口: ファイルごとに `use windows::…` で入れた名前（`windows::core`・`windows_core` の下は共有の型なので除く。`*` の glob は Win32 の名づけの正規表現で補う）を集め、`pub`（`pub(crate)` などを除く）の `fn`／`struct`／`enum`／`type`／`const`／`static`／`use`／`impl`／`trait`／欄の頭と、`impl … for` の頭に、その名前か `windows::`（`windows::core::` を除く）が出るものを拾う。`src/lib.rs` から `pub mod`（または `pub use <mod>::` で出し直す mod）だけで辿れるファイルを「公開」、それ以外を「非公開の mod」に分ける。
+- (2) 取っ手の作り直し: `HWND(` の字面（名前の一部と `::HWND(` を除く）。
+- (3) 取っ手の `.cast()`: 受け手の名に `hwnd`・`handle`・`hinst`・`hmodule`・`hmonitor` を含む `.cast`（`.0.cast` を含む）と `.cast::<H…>`。
+- (4) `#[implement]`: 試験のファイルも含めて数える（`crates/pilot/` と `examples/` は除く）。
+- (5) COM を持つ自前の型: struct／enum の本体に Win32 の COM の型（`ID2D1*`・`IDWrite*`・`ID3D11*`・`ID3D*`・`IWIC*`・`IDXGI*`・`IDComposition*`・`IUnknown`）が出るものを拾い、それを持つ型へ不動点まで広げる（明示の `Send`＋`Sync` を持つ型が持つものは、そこで止める）。そのうち `#[derive(Component|Resource|Event|Message)]` が付くもの・`static` の型に出るもの・`#[implement]` の受け手の欄に出るものを、明示の `unsafe impl` の有る無しとともに出す。束縛の型を直に入れる `static` も出す。WinRT の合成の型は 0.101 の束縛でも `Send` が付くので数えない。
+- (6) 参考: `Cargo.lock` の `human-panic`・`sysinfo` と、`human-panic` を名指す `Cargo.toml` の数。
+- 較正: 同じスクリプトを、この spec の前の main（`28f5e9e0`）を `git archive` で出した木に回し、ギャップ分析の数（ipc 8・executor 10・host の非公開 2・`HWND(…)` 4〔wintf `zorder_chain_apply_os.rs:38`・ipc・client・`areka-session`〕・`#[implement]` 3・明示の impl の欠け `TypewriterLayoutCache`／`BitmapSourceGraphics`／`Painter`／`RecordedUnderline` と WARP の `static`・`human-panic` 1）がそのまま出ることを確かめた。スクリプトの頭の `assert` は、取っ手の `.cast` の正規表現とコメント・文字列の除去の自己確かめ。
+
+```python
+"""windows-rs boundary landing count. Usage: python -I boundary_count.py <repo root>"""
+import os
+import re
+import sys
+
+FAMILY = {"wintf", "areka-emo-text", "areka-emo-present", "areka-runtime", "areka"}
+UNTOUCHED = {"areka-session", "areka-kanade", "areka-mcp"}
+COM_RE = re.compile(r"\b(I(?:D2D1|DWrite|D3D11|D3D|WIC|DXGI|DComposition|Unknown)\w*)\b")
+GLOB_TYPE_RE = re.compile(r"\b(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,}[0-9]*|I[A-Z][A-Za-z0-9]+)\b")
+WIN_PATH_RE = re.compile(r"\bwindows::(?!core::)")
+HANDLE_CAST_RE = re.compile(r"(?i)\b\w*(?:hwnd|handle|hinst\w*|hmodule|hmonitor)\w*(?:\.0)?\.cast\b|\.cast::<\s*H[A-Z]+\s*>")
+
+
+def out(s=""):
+    sys.stdout.write(s.encode("ascii", "backslashreplace").decode("ascii") + "\n")
+
+
+def strip(src):
+    """Blank comments and string/char literal contents, keeping newlines and offsets."""
+    o, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            o.append(" " * (j - i)); i = j
+        elif src.startswith("/*", i):
+            d, j = 1, i + 2
+            while j < n and d:
+                if src.startswith("/*", j): d += 1; j += 2
+                elif src.startswith("*/", j): d -= 1; j += 2
+                else: j += 1
+            o.append(re.sub(r"[^\n]", " ", src[i:j])); i = j
+        elif re.match(r"b?r#*\"", src[i:i + 40]) and not (i and (src[i - 1].isalnum() or src[i - 1] == "_")):
+            m = re.match(r"b?r(#*)\"", src[i:])
+            end = src.find('"' + m.group(1), i + m.end())
+            end = n if end < 0 else end + 1 + len(m.group(1))
+            o.append('""' + re.sub(r"[^\n]", " ", src[i + 2:end])); i = end
+        elif c == '"':
+            j = i + 1
+            while j < n and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            o.append('"' + re.sub(r"[^\n]", " ", src[i + 1:j]) + '"'); i = j + 1
+        elif c == "'":
+            m = re.match(r"'(?:\\u\{[0-9a-fA-F]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'", src[i:])
+            if m:
+                o.append("' '" + " " * (m.end() - 3)); i += m.end()
+            else:
+                o.append(c); i += 1
+        else:
+            o.append(c); i += 1
+    return "".join(o)
+
+
+def match_brace(t, i):
+    """t[i] == '{' -> index after the matching '}'."""
+    d = 0
+    for j in range(i, len(t)):
+        if t[j] == "{": d += 1
+        elif t[j] == "}":
+            d -= 1
+            if d == 0: return j + 1
+    return len(t)
+
+
+def drop_cfg_test(t):
+    """Blank every item carrying #[cfg(test)] (mods, fns, impls, uses)."""
+    t = list(t)
+    s = "".join(t)
+    for m in reversed(list(re.finditer(r"#\[cfg\(test\)\]", s))):
+        j = m.end()
+        while True:
+            k = j
+            while k < len(s) and s[k].isspace(): k += 1
+            if s.startswith("#[", k):
+                d = 0
+                for q in range(k, len(s)):
+                    if s[q] == "[": d += 1
+                    elif s[q] == "]":
+                        d -= 1
+                        if d == 0: j = q + 1; break
+                continue
+            break
+        a, b = s.find("{", j), s.find(";", j)
+        end = b + 1 if b >= 0 and (a < 0 or b < a) else match_brace(s, a)
+        for q in range(m.start(), end):
+            if t[q] != "\n": t[q] = " "
+        s = "".join(t)
+    return s
+
+
+def is_test_path(rel):
+    parts = rel.split("/")
+    name = parts[-1]
+    return ("tests" in parts or "examples" in parts or "benches" in parts or name == "tests.rs"
+            or name.endswith("_tests.rs") or name.endswith("_test.rs") or "test_support" in name)
+
+
+def line_of(t, pos):
+    return t.count("\n", 0, pos) + 1
+
+
+def use_leaves(t):
+    """(imported leaf names except windows::core, has_glob) for `use windows...;` / `use ::windows...;`."""
+    names, glob = set(), False
+    for m in re.finditer(r"\buse\s+(?:::)?(windows(?:_core)?\s*::[^;]*);", t):
+        toks = re.findall(r"[A-Za-z_]\w*|::|[{},*]", m.group(1))
+        stack, cur = [[]], []
+        for k, tok in enumerate(toks):
+            if tok == "::":
+                continue
+            if tok == "{":
+                stack.append(list(cur)); continue
+            if tok == "}":
+                cur = stack.pop(); continue
+            if tok == ",":
+                cur = list(stack[-1]); continue
+            nxt = toks[k + 1] if k + 1 < len(toks) else None
+            if tok == "as":
+                continue
+            if tok == "*":
+                if not (cur[:2] == ["windows", "core"] or cur[:1] == ["windows_core"]): glob = True
+                continue
+            path = cur + [tok]
+            if nxt == "::":
+                cur = path; continue
+            core = path[:2] == ["windows", "core"] or path[:1] == ["windows_core"]
+            if not core and tok not in ("self", "_"):
+                names.add(tok)
+        # `X as Y`: keep Y too
+        for a, b in re.findall(r"(\w+)\s+as\s+(\w+)", m.group(1)):
+            if a in names: names.add(b)
+    return names, glob
+
+
+def mod_tree(crate_dir):
+    """rel path -> True if reachable from src/lib.rs through `pub mod` only."""
+    vis = {}
+    lib = os.path.join(crate_dir, "src", "lib.rs")
+    if not os.path.exists(lib):
+        return vis
+    stack = [(lib, True)]
+    while stack:
+        f, pub = stack.pop()
+        rel = os.path.relpath(f, crate_dir).replace("\\", "/")
+        vis[rel] = pub
+        t = drop_cfg_test(strip(open(f, encoding="utf-8").read()))
+        base = os.path.dirname(f) if os.path.basename(f) in ("lib.rs", "mod.rs", "main.rs") else f[:-3]
+        for m in re.finditer(r"(?m)^\s*(pub(?:\s*\([^)]*\))?\s+)?mod\s+(\w+)\s*;", t):
+            for cand in (os.path.join(base, m.group(2) + ".rs"), os.path.join(base, m.group(2), "mod.rs")):
+                if os.path.exists(cand):
+                    p = (m.group(1) or "").strip()
+                    reexp = re.search(r"\bpub\s+use\s+(?:self::)?%s::" % m.group(2), t)
+                    stack.append((cand, pub and (p == "pub" or bool(reexp)))); break
+    return vis
+
+
+def pub_items(t):
+    """Yield (pos, text) of each `pub` item header / field / `impl .. for` header."""
+    for m in re.finditer(r"\bpub\b(?!\s*\()", t):
+        rest = t[m.end():]
+        kw = re.match(r"\s*(?:(?:unsafe|async|const|extern\s*(?:\"[^\"]*\")?)\s+)*(\w+)", rest)
+        word = kw.group(1) if kw else ""
+        if word == "trait":
+            a = t.find("{", m.end())
+            yield m.start(), t[m.start():match_brace(t, a)]; continue
+        if word in ("fn", "struct", "enum", "type", "const", "static", "use", "union", "mod", "impl"):
+            d, j = 0, m.end()
+            while j < len(t):
+                ch = t[j]
+                if ch in "([": d += 1
+                elif ch in ")]": d -= 1
+                elif d == 0 and ch in "{;": break
+                j += 1
+            yield m.start(), t[m.start():j]; continue
+        # field (named or tuple)
+        d, j = 0, m.end()
+        while j < len(t):
+            ch = t[j]
+            if ch in "([{" or (ch == "<" and t[j - 1] not in "-="): d += 1
+            elif ch in ")]}" or (ch == ">" and t[j - 1] not in "-="):
+                if d == 0: break
+                d -= 1
+            elif d == 0 and ch in ",;": break
+            j += 1
+        yield m.start(), t[m.start():j]
+    for m in re.finditer(r"\bimpl\b[^{;]*?\bfor\b[^{;]*", t):
+        yield m.start(), m.group(0)
+
+
+def main(root):
+    assert HANDLE_CAST_RE.search("hwnd.0.cast()") and not HANDLE_CAST_RE.search("factory.cast()")
+    assert strip('a("HWND(") // HWND(\n').count("HWND(") == 0
+    crates_dir = os.path.join(root, "crates")
+    crates = sorted(d for d in os.listdir(crates_dir) if os.path.isdir(os.path.join(crates_dir, d)) and d != "pilot")
+    prod = {}   # crate -> list of (rel, stripped-no-test text)
+    tests_all = []  # (crate, rel, stripped text) incl. test files, for #[implement]
+    for c in crates:
+        cd = os.path.join(crates_dir, c)
+        prod[c] = []
+        for dp, dn, fn in os.walk(cd):
+            dn[:] = [x for x in dn if x != "target"]
+            for f in fn:
+                if not f.endswith(".rs"): continue
+                full = os.path.join(dp, f)
+                rel = os.path.relpath(full, cd).replace("\\", "/")
+                if rel.startswith("examples/"): continue
+                t = strip(open(full, encoding="utf-8").read())
+                tests_all.append((c, rel, t))
+                if c.startswith("areka-shiori-testdll") or is_test_path(rel): continue
+                prod[c].append((rel, drop_cfg_test(t)))
+
+    out("== 1. bindings types in public API (outside the family) ==")
+    for c in crates:
+        if c in FAMILY or c.startswith("areka-shiori-testdll"): continue
+        vis = mod_tree(os.path.join(crates_dir, c))
+        priv_hits, pub_hits = [], []
+        for rel, t in prod[c]:
+            names, glob = use_leaves(t)
+            for pos, txt in pub_items(t):
+                hit = WIN_PATH_RE.search(txt) or any(re.search(r"\b%s\b" % re.escape(x), txt) for x in names) \
+                    or (glob and GLOB_TYPE_RE.search(txt))
+                if not hit: continue
+                rec = "%s:%d %s" % (rel, line_of(t, pos), " ".join(txt.split())[:110])
+                (pub_hits if vis.get(rel) else priv_hits).append(rec)
+        out("%-28s public=%d private_mod=%d%s" % (c, len(pub_hits), len(priv_hits), "  (untouched)" if c in UNTOUCHED else ""))
+        for r in pub_hits: out("    PUB  " + r)
+        for r in priv_hits: out("    priv " + r)
+
+    out("\n== 2. raw value -> HWND(...) in production code ==")
+    for c in crates:
+        if c.startswith("areka-shiori-testdll"): continue
+        for rel, t in prod[c]:
+            for m in re.finditer(r"(?:^|[^A-Za-z_:])HWND\(", t):
+                ln = line_of(t, m.start() + 1)
+                out("%-22s %s:%d%s" % (c, rel, ln, "  (untouched)" if c in UNTOUCHED else ""))
+
+    out("\n== 3. .cast() on handles (production) ==")
+    total = 0
+    for c in crates:
+        for rel, t in prod[c]:
+            total += len(re.findall(r"\.cast\b", t))
+            for m in HANDLE_CAST_RE.finditer(t):
+                out("HANDLE-CAST %s/%s:%d %s" % (c, rel, line_of(t, m.start()), m.group(0)))
+    out("all .cast in production: %d (COM QueryInterface / raw pointer casts)" % total)
+
+    out("\n== 4. #[implement] (all non-pilot sources incl. tests, excl. examples) ==")
+    impl_n = 0
+    for c, rel, t in tests_all:
+        for m in re.finditer(r"#\[\s*(?:(?:::)?windows(?:_core)?::(?:core::)?)?implement\s*\(", t):
+            impl_n += 1
+            sm = re.search(r"\bstruct\s+(\w+)", t[m.end():])
+            out("implement %s/%s:%d -> %s%s" % (c, rel, line_of(t, m.start()), sm.group(1) if sm else "?",
+                                              "  (test)" if is_test_path(rel) else ""))
+    out("total #[implement]: %d" % impl_n)
+
+    out("\n== 5. self-owned types holding COM (production, all crates) ==")
+    bodies, derives, impls, statics = {}, {}, {}, []
+    for c in crates:
+        if c.startswith("areka-shiori-testdll"): continue
+        for rel, t in prod[c]:
+            for m in re.finditer(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\s*\([^)]*\))?\s+)?(struct|enum)\s+(\w+)[^;{]*([;{])", t):
+                body = t[m.end(4) - 1:match_brace(t, m.end(4) - 1)] if m.group(4) == "{" else t[m.start():m.end()]
+                tup = re.match(r"[^;{(]*\(([^;]*)\)\s*;", t[m.start(2):m.end()])
+                if tup: body = tup.group(1)
+                key = (c, m.group(3))
+                bodies[key] = (rel, line_of(t, m.start(2)), body)
+                derives[key] = " ".join(re.findall(r"\b(Component|Resource|Event|Message)\b",
+                                                   " ".join(re.findall(r"derive\(([^)]*)\)", m.group(1)))))
+            for m in re.finditer(r"\bunsafe\s+impl\b[^{;]*?\b(Send|Sync)\s+for\s+(\w+)", t):
+                impls.setdefault(m.group(2), set()).add(m.group(1))
+            for m in re.finditer(r"\bstatic\s+(?:mut\s+)?\w+\s*:([^=;]*)", t):
+                statics.append((c, rel, line_of(t, m.start()), m.group(1)))
+    holds = {k for k, v in bodies.items() if COM_RE.search(v[2])}
+    while True:
+        # a holder with explicit Send+Sync covers what it holds
+        names = {k[1] for k in holds if impls.get(k[1], set()) != {"Send", "Sync"}}
+        grown = {k for k, v in bodies.items() if k not in holds and any(re.search(r"\b%s\b" % n, v[2]) for n in names)}
+        if not grown: break
+        holds |= grown
+    names = {k[1] for k in holds}
+    in_static = {n for (_, _, _, ty) in statics for n in names if re.search(r"\b%s\b" % n, ty)}
+    receivers = set()
+    for c, rel, t in tests_all:
+        for m in re.finditer(r"#\[\s*\w*:*\w*:*implement\s*\([^\]]*\]\s*(?:pub(?:\s*\([^)]*\))?\s+)?struct\s+\w+", t):
+            a = t.find("{", m.end()); p = t.find("(", m.end()); s = t.find(";", m.end())
+            body = t[a:match_brace(t, a)] if a >= 0 and (p < 0 or a < p) and (s < 0 or a < s) else t[p:s]
+            receivers |= {n for n in names if re.search(r"\b%s\b" % n, body)}
+    out("%-20s %-34s %-22s %-10s %s" % ("crate", "type", "needs (why)", "explicit", "where"))
+    missing = 0
+    for k in sorted(holds):
+        why = [x for x in [derives.get(k, ""), "static" if k[1] in in_static else "",
+                           "COM receiver field" if k[1] in receivers else ""] if x]
+        if not why: continue
+        ex = "+".join(sorted(impls.get(k[1], ()))) or "-"
+        if ex == "-": missing += 1
+        rel, ln, _ = bodies[k]
+        out("%-20s %-34s %-22s %-10s %s:%d%s" % (k[0], k[1], ",".join(why), ex, rel, ln,
+                                               "  (untouched)" if k[0] in UNTOUCHED else ""))
+    raw = [(c, rel, ln, ty) for (c, rel, ln, ty) in statics if COM_RE.search(ty)]
+    for c, rel, ln, ty in raw:
+        out("RAW-STATIC %s/%s:%d :%s" % (c, rel, ln, " ".join(ty.split())))
+    out("needing types without explicit impl: %d / raw COM in static: %d" % (missing, len(raw)))
+    n_impl = sum(len(re.findall(r"\bunsafe\s+impl\b[^{;]*?\b(?:Send|Sync)\s+for\b", t)) for c in crates for _, t in prod[c])
+    out("explicit unsafe impl Send/Sync in production: %d" % n_impl)
+
+    out("\n== 6. human-panic in Cargo.lock / Cargo.toml ==")
+    lock = open(os.path.join(root, "Cargo.lock"), encoding="utf-8").read()
+    out("Cargo.lock human-panic=%d sysinfo=%d" % (lock.count('name = "human-panic"'), lock.count('name = "sysinfo"')))
+    toml_hits = 0
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [x for x in dn if x not in ("target", ".git", "node_modules")]
+        if "Cargo.toml" in fn and "human-panic" in open(os.path.join(dp, "Cargo.toml"), encoding="utf-8").read():
+            toml_hits += 1
+    out("Cargo.toml naming human-panic: %d" % toml_hits)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else ".")
+```
+
+### 9.2 結果
+
+**(1) 一族の外の crate ごとの公開の口の束縛の型**（すべて 0）
+
+| crate | 公開の口 | 非公開の mod |
+|---|---|---|
+| `areka-shiori-host-ipc` | **0**（前は 8） | 0 |
+| `wintf-winmsg-executor` | **0**（前は 10） | 0 |
+| `areka-shiori-host` | 0 | 2（`shiori_proxy.rs:218` の `open -> Result<HMODULE, …>`・`:230` の `from_module(HMODULE, …)`。`mod shiori_proxy;` は非公開で出し直しも無い） |
+| `areka-session`（触らない） | 0 | 0（`windows::core::Result`／`Error` を返す `pub fn`・欄は共有の型なので数えない） |
+| `areka-kanade`（触らない） | 0 | 0 |
+| `areka-mcp`（触らない） | 0 | 0 |
+| `areka-actor`・`areka-emo-atlas`・`areka-emo-compose`・`areka-ghost`・`areka-impl-watch`・`areka-input`・`areka-mcp-bridge`・`areka-nar`・`areka-parsers`・`areka-placement`・`areka-sakura`・`areka-seriko`・`areka-shiori-client`・`areka-sylphya`・`areka-talk`・`areka-update`・`areka-user-data`・`crash-report-kit`・`dola`・`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`surface-compare`・`temp-path-kit`・`ukadoc-survey` | 0 | 0 |
+
+**(2) 生の値からの取っ手の作り直し（本番の `HWND(…)`）**
+
+| crate | 所 | 数 |
+|---|---|---|
+| `wintf` | `ecs/window/window_handle.rs:49`（取っ手の型の中） | 1 |
+| `areka-shiori-host-ipc` | `src/lib.rs:406` | 1 |
+| `areka-shiori-client` | `src/parent_window.rs:121` | 1 |
+| `areka-shiori-host` | `src/window.rs:70` | 1 |
+| `areka-session`（触らない） | `src/ghost_session_scope_rect.rs:270` | 1（申し送り） |
+| ほかの crate | — | 0 |
+
+`wintf` の `ecs/window_proc/` の中は 0、`window_handle.rs` の外は 0。一族の外は crate ごとに 1 か所。
+
+**(3) 取っ手の `.cast()`**: 0（本番の `.cast` は 58 で、どれも COM の QueryInterface か生のポインタの cast）。
+
+**(4) `#[implement]`**: 3（ほかに areka が実装する COM の受け手は 0）
+
+| 受け手 | 所 |
+|---|---|
+| `UnderlineRecorder` | `areka-emo-text/src/viewbox_draw_underline.rs:213` |
+| `ArtRenderer` | `areka-emo-text/src/viewbox_draw_glyphs.rs:427` |
+| `GlyphRecorder`（試験） | `areka-emo-text/src/draw_line_store_tests.rs:543` |
+
+**(5) COM を持つ自前の型で `Send`／`Sync` が要るもの**（明示の impl の欠けは 0・束縛の型を直に入れる `static` は 0・本番の明示の `unsafe impl Send`／`Sync` は 65）
+
+| crate | 型 | 要る所 | 明示の impl |
+|---|---|---|---|
+| `areka-emo-text` | `Painter` | COM の受け手の欄 | `Send`＋`Sync` |
+| `areka-emo-text` | `RecordedUnderline` | COM の受け手の欄（`Mutex<Vec<…>>` の中身＝`Send` で足りる） | `Send` |
+| `wintf` | `BitmapSourceGraphics` | Component | `Send`＋`Sync` |
+| `wintf` | `BitmapSourceResource` | Component | `Send`＋`Sync` |
+| `wintf` | `DrawTree` | Component | `Send`＋`Sync` |
+| `wintf` | `GraphicsCommandList` | Component | `Send`＋`Sync` |
+| `wintf` | `GraphicsCore` | Resource | `Send`＋`Sync` |
+| `wintf` | `TypewriterLayoutCache` | Component | `Send`＋`Sync` |
+| `wintf` | `VisualDrawContent` | Component | `Send`＋`Sync` |
+| `wintf` | `WarpDevice` | `static`（`offscreen.rs:39`） | `Send`＋`Sync` |
+| `wintf` | `WicCore` | Resource | `Send`＋`Sync` |
+
+`areka-session`・`areka-kanade`・`areka-mcp` の中で数えに当たった型は 0。
+
+**(6) 参考**: `Cargo.lock` の `human-panic` 0・`sysinfo` 0・`human-panic` を名指す `Cargo.toml` 0。
+
+期待（一族の外の公開の口 0・wintf 1・ipc／client／host 各 1・`areka-session` 1 は申し送り・`.cast()` 0・`#[implement]` 3）とすべて一致した。
+
+### 9.3 ② への申し送り
+
+- `areka-session/src/ghost_session_scope_rect.rs:270` の `GetWindowRect(HWND(key.0 as *mut _), …)` — 生の値から取っ手を作り直す所（crate の中の 1 か所）。
+- `areka-session` の公開の口に出る `windows::core::Result`／`Error`（`ghost_seats_shutdown.rs`・`ghost_session_handle.rs`・`seat_reaper.rs`・`write_failure.rs` の `pub fn` と欄）— 共有の型として数えていない。共有の束縛の crate へ入れ替えるときに合わせる。
+- 公開の口の束縛の型と、COM を持つ型で `Send`／`Sync` が要るものは、`areka-session`・`areka-kanade`・`areka-mcp` の中に 0。
 
 ## 設計の討議（2026-12-06）
 
