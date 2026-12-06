@@ -115,7 +115,7 @@
   - _Dispatch: standard — 溜まりの分けと残りの傾きの計算で枝を決める_
   - _Requirements: 5.4, 6.1, 6.6, 6.7, 6.8_
 
-- [ ] 5. 再現と直しの検討（上限の無い溜まりが見つかったときだけ）
+- [x] 5. 再現と直しの検討（上限の無い溜まりが見つかったときだけ）
 - [x] 5.1 トークを繰り返す決定論テストで溜まりを赤で再現する
   - 特定した集まりを持つ crate のその集まりのファイルの兄弟に、実時間・実機・SSP に頼らず、トーク 1 回で作り直す実体や記録の経路を K 回繰り返し、集まりの長さが 2 回目の後の上限の内にあることを assert するテストを書く（`#[global_allocator]` の差し替えは使わない）
   - 直しの無い状態で赤になることを確かめ、assert の出力（2 回目の後の長さ・K 回目の後の長さ・上限）を `record.md` に写す。テストのファイルは枝にコミットせず、テストのファイルの写しと本番のファイルの宣言の `git diff` を作業場の `target\perf\idle-memory-growth\repro\` に patch として残し、その置き場を `record.md` に書く。コミットは `record.md` だけを pathspec で名指しして行う（本番のファイルの宣言を巻き込まない）
@@ -123,7 +123,7 @@
   - _Dispatch: standard — 溜まる経路を繰り返す再現の形を新しく書く_
   - _Requirements: 6.5_
 
-- [ ] 5.2 直しの形と確かめる点を記録に書く
+- [x] 5.2 直しの形と確かめる点を記録に書く
   - 溜まりの元・直しの置き場と形（1 フレーム遅らせる直しは取らない・利用者に見える動きを変えない）・直しの前に確かめる点を `record.md` に書く
   - 最有力の候補（bevy の除去の記録）のときは、tick の末尾で `clear_trackers` を 1 度呼ぶ形と、確かめる点 ⑴ 除去の記録を読む系の全部が毎回の tick で走るか ⑵ 系の外から World の変化の印を読む所が無いか ⑶ 「どこでも呼ばない」と書く doc の直しを、今の木を grep した結果つきで書く
   - 直す所がほかの 3 本の触るファイルに当たるかを書く
@@ -172,3 +172,4 @@
 - 4.2: bevy_ecs 0.19.1 は `debug` 機能が無いと部品の名前を伏せ字にする。製品の実行体と普段のメモリを変えないため、名前は wintf の既定 OFF の機能 `mem-names`（`bevy_ecs/debug`）で点け、調べの組みは `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build -p areka --release --features wintf/mem-names`。行には設計の欄に加えて `removed_max_id`（ComponentId の番号）を出す。この 2 点は design.md の MemDiag 節へ追って書く。wintf の製品コードは `World::clear_trackers` をどこでも呼ばない（除去の記録が消えない本命の候補）
 - 4.3: 調べの走り memdiag-1 は 36 分の `probe`（判定に使わないので 1 時間にしなかった）。除去の記録は 670 件/分で上限なく伸び、最も長いのは `MonitorWatch`（`frame_system` の `resource_scope` が毎フレーム 1 件積む）。1 件 16 バイトで計算すると private の伸びの約 2 割しか説明しない。分あたりの値はフレームの回数に比例するので、CPU 負荷の違う走りどうしでは揺れうる
 - 4.4: 枝は「上限の無い溜まり（除去の記録）を直す」。直しで消えるのは後半の傾きの約 2 割の見込みで、7.2 の後も 0.03〜0.04 MB/分が残りタスク 4 に戻る公算が大きい（残りはドライバの確保と未特定の分）。起票が要る 2 件（`log_history` と `DWriteMetrics::cache` の上限をバイトで持つ）は本 spec の直しの的にしない
+- 5.2: 7.1 で確かめ ⑵ の grep を回し直すときは `QueryState<…(Changed|Added)` と `SystemState<` も加える（`other_chars.rs:25`・`window_move.rs:415`・`dpi.rs:326`・`wiring.rs:120`・`visual/systems.rs:451・477` は今の grep に掛からない。どれも系か自前の `last_run` で読むので結論は変わらない）。`clip_sync_system` は WUC が無い間に記録を読む前に戻るので、装置を失う経路のテストで確かめる

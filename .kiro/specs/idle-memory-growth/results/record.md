@@ -290,3 +290,94 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1833 filtered ou
 - `target\perf\idle-memory-growth\repro\world_removed_messages_tests.rs`: テストのファイルの写し
 
 戻した後の枝の上: `git status --short` は `record.md` だけ・`cargo test -p wintf` は緑・`cargo fmt --all -- --check` は通る。
+
+### 直しの形と確かめる点（タスク 5.2）
+
+今の木（`540a38e56`。`origin/main` の `ca95e08c0` はまだ取り込んでいない）を読んで書いた。直しのコードはまだ入れていない（タスク 7.1）。grep はワークツリーの根で `git grep` を回した。
+
+溜まりの元: A-1（上の分けの表）。bevy_ecs 0.19.1 の World の除去の記録（`RemovedComponentMessages`）は、資源の取り出し・部品の取り外し・despawn のたびに `messages_b` へ 1 件積まれ（`bundle/remove.rs:208`・`message/messages.rs:142`）、捨てる口は `World::clear_trackers` だけである。製品コードはこれを呼ばないので、20 種類の記録が起動からの累計を持ち続ける（`memdiag-1` で 35 本の間に一度も減らない・5.1 の赤で 200 回のトークで 600 件）。
+
+#### 直しの置き場と形
+
+- 置き場: `crates/wintf/src/ecs/world/mod.rs` の `EcsWorld::try_tick_world`（559 行）。13 本のスケジュールの最後 `try_run_schedule(FrameFinalize)`（640 行）、NCHITTEST のキャッシュの掃除（644 行）、相別観測 `tick_diag` の集計と行（651〜659 行）、`mem_diag::emit_if_enabled`（661 行）の後、`true`（663 行）の直前に `self.world.clear_trackers();` を 1 行足す。5.1 で試した置き場と同じ。
+- `mem_diag` の後に置く理由: `[mem]` 行は読み手が読める記録（2 つのバッファの和）を数え続け、行の欄の形も変わらない。`clear_trackers` の後に置くと、この tick に積んだ記録が数から抜ける。
+- bevy_ecs 0.19.1 の `clear_trackers` の中身（`src/world/mod.rs:1735〜1738`）は 2 つ: ⒜ `self.removed_components.update()`（`src/lifecycle.rs:451〜455`。部品の種類ごとに `Messages::update` を呼ぶ）、⒝ `self.last_change_tick = self.increment_change_tick()`。`Messages::update`（`src/message/messages.rs:193〜201`）は 2 つのバッファを入れ替えて古い方を空にする（容量は残す）。毎 tick 呼べば、記録は書かれた tick と次の tick の 2 回分だけ残る。除去の記録だけを捨てる公開の口は無い（`removed_components` の欄は `pub(crate)`）ので `clear_trackers` を使い、外部の crate はフォークも `[patch]` もしない。
+- 1 フレーム遅らせる直しではない: 読み手が読む時点は変わらない。今と同じく、同じ tick の前段で書かれた記録はその tick の中で、後段や tick の間（窓の手続き）で書かれた記録は次の tick で読む。`clear_trackers` が捨てるのは、毎 tick 走る読み手が読み終えた記録（`RemovedComponents` は系ごとの読みのカーソルを持ち、2 tick の間にカーソルが必ず記録を越える）だけで、読む前に捨てる記録は無い（下の ⑴）。何かを次のフレームへ送る形もない。
+- 利用者に見える動き（台本の再生・表示・記録の行の形）を変えない: ⒜ は読み手が読み終えた記録だけを捨てる（⑴）。⒝ の `last_change_tick` を読むのは、系の外から World を直に引いて変化の印を読む所だけで、製品コードにそういう所は無い（⑵）。`increment_change_tick` で World の時刻が tick ごとに 1 進むが、系の変化の見分けは系ごとの `last_run` と比べるので変わらない。時刻の一周は `Schedule::run` が毎回呼ぶ `world.check_change_ticks()`（`src/schedule/schedule.rs:564`）が今と同じく手当てする。tick の門が省いた回（`note_skipped_tick`・`crates/wintf/src/runtime/tick_bridge.rs:238`）は `try_tick_world` を通らないので捨てず、省いている間に積んだ記録は次に回った tick で読める（`crates/wintf/src/ecs/world/world_tick_gate_tests.rs:363` の `removals_made_during_skipped_frames_are_seen_by_the_next_run` は直しの後も同じ形で通る見込み: 外したのは tick の間なので `messages_b` に入り、次の tick で読まれ、2 度目の tick の末尾で捨てられる）。記録の行に出す欄は増減しない。
+- 待機の CPU: tick ごとに部品の種類（`memdiag-1` で 20）の数だけバッファを入れ替える。計りは 7.2 の judge の数で見る（設計の Performance の節と同じ）。
+
+#### 確かめる点 ⑴: 除去の記録を読む系の全部が毎回の tick で走るか
+
+grep:
+
+- `git grep -n "RemovedComponents<" -- 'crates/*.rs'` → 34 行。うちテストのファイル 4 行（`world_tick_gate_tests.rs` ほか）、doc の文だけの行 4 行（`crates/wintf/src/ecs/drag/mod.rs:111`・`crates/wintf/src/ecs/window/window_handle.rs:265`・`crates/wintf/src/ecs/window_proc/lifecycle.rs:64`・`crates/wintf/src/runtime/mod.rs:246`。`drag/mod.rs:111` は `RemovedComponents<WindowDragging>` と書くが、その型を引数に持つ系は木に無い）、系の引数 26 行。
+- `git grep -nE "\.removed::<|removed_with_id|removed_components\(\)|RemovedComponentMessages" -- 'crates/*.rs'` → 3 行。製品コードの読みは `crates/wintf/src/ecs/world/mem_diag.rs:60` の `world.removed_components().iter()`（長さを数えるだけ・`try_tick_world` の中で `clear_trackers` より前）の 1 か所。残り 2 行は doc（`mem_diag.rs:7`）とテストの名前（`crates/wintf/tests/ecs/tree_propagation_test.rs:139`）。
+- `git grep -nE "run_if" -- 'crates/*.rs'`（テストのファイルを除く）→ 4 行（`crates/wintf/src/ecs/world/mod.rs:294・295・340・348`）。付く系は `init_wuc_resource`・`init_window_graphics`・`visual_resource_management_system`・`deferred_surface_creation_system` で、どれも `RemovedComponents` を引数に持たない（上の 26 行に無い）。
+- `git grep -nE "run_schedule\(|\.run_system(_once)?\(|sched(ule)?\.run\(|register_system\(" -- 'crates/*.rs'`（テストのファイルを除く）→ 30 行。どれも `*_test_support.rs`・`examples/`・`crates/pilot/`・`#[cfg(test)]` の mod の中で、製品が `try_tick_world` の外でスケジュールを回す所は無い。`FixedUpdate`／`FixedMain` は 0 件で、固定の刻みのスケジュールは無い。
+
+読み手の一覧（系の名前・スケジュール・読む部品・読みの行）。13 本のスケジュールは `try_tick_world` が毎回全部回す（616〜640 行）:
+
+| スケジュール | 系 | 読む部品 | 読みの行 | 毎 tick 読むか |
+|---|---|---|---|---|
+| Layout | `build_taffy_styles_system`（`crates/wintf/src/ecs/layout/systems/taffy_systems.rs:23`） | `BoxStyle` | 32 行の引数を 39 行で読む | 読む（`run_if` なし・前に戻る所なし） |
+| Layout | `sync_taffy_tree_system`（同 78 行） | `ChildOf`・`TaffyStyle` | 154 行 | 読む（同） |
+| Layout | `compute_taffy_layout_system`（同 165 行） | `ChildOf`・`TaffyStyle` | 177 行 | 読む（同） |
+| Layout | `cleanup_removed_entities_system`（同 347 行） | `TaffyStyle` | 351 行 | 読む（同） |
+| PostLayout | `sync_simple_arrangements`（`crates/wintf/src/ecs/layout/systems/arrangement_systems.rs:12`。中身は `crates/wintf/src/ecs/common/tree_system.rs:16` の `sync_simple_transforms`） | `ChildOf` | `tree_system.rs:41` | 読む（同） |
+| PostLayout | `mark_dirty_arrangement_trees`（同 32 行。中身は `tree_system.rs:52` の `mark_dirty_trees`） | `ChildOf` | `tree_system.rs:61` | 読む（同） |
+| PreRenderSurface | `sync_surface_owner_parts`（`crates/wintf/src/ecs/graphics/visual/systems.rs:47`） | `OwnSurface`・`GraphicsCommandList` | 110 行 | 読む（同） |
+| PreRenderSurface | `update_draw_trees`（同 233 行。引数の `TreeEdits` の `any`（184〜196 行）が 6 種類を毎回読み切る） | `VisualDrawContent`・`VisualTransform`・`VisualGroup`・`ChildOf`・`OwnSurface`・`VisualGraphics` | 248 行（本文の先頭） | 読む（同） |
+| PreRenderSurface | `cleanup_surface_on_commandlist_removed`（`crates/wintf/src/ecs/graphics/systems/surface.rs:300`） | `GraphicsCommandList`・`DrawTree` | 313 行 | 読む（同） |
+| Composition | `visual_property_sync_system`（`crates/wintf/src/ecs/graphics/systems/visual_sync.rs:323`） | `SurfacePlacement`・`VisualTransform` | 331〜332 行 | 読む（同） |
+| Composition | `clip_sync_system`（`crates/wintf/src/ecs/graphics/systems/clip_sync.rs:65`） | `SurfacePlacement`・`VisualTransform` | 81〜82 行 | **WUC の資源か合成器が無い回は 73〜78 行で読む前に戻る**（下） |
+| FrameFinalize | `reconcile_window_registry::<Window<WndState>>`（`crates/wintf/src/runtime/window_registry.rs:80`。登録は `crates/wintf/src/runtime/mod.rs:266` の `wire_new_path`） | `Window` | 85 行 | 読む（同） |
+| FrameFinalize | `sync_scope_window_table`（`crates/areka-session/src/ghost_session_scope_rect.rs:119`。登録は同 163 行） | `WindowHandle` | 131 行 | 読む（同） |
+
+設計の一覧（wintf の 8 ファイルと areka-session の 1 ファイル）と同じファイルの集まりで、増えていない。
+
+一部の tick にしか読まない読み手は `clip_sync_system` の 1 本だけで、WUC の資源（`WucGraphicsResource`）か合成器が無い間は記録を読まずに戻る。直しの後は、その間に 2 tick より前に積まれた `SurfacePlacement`・`VisualTransform` の除去は読まれずに捨てられる。これは見える動きを変えない: ⒜ 同じ系の `Changed<…>` の問い合わせ（`ClipSyncFilter`・34〜42 行）も、戻った回に系の `last_run` が進むので、今でも WUC の無い間の変化の印は読まれずに消えている。WUC の無い間の取りこぼしは、今も除去の記録の側だけが残していたことになる。⒝ WUC の無い間は合成の木が無く、切り抜きを当てる相手が無い。装置を失ったときは `invalidate_dependent_components`（`crates/wintf/src/ecs/graphics/systems/window_pos.rs:126`）が有効な `VisualGraphics` を全部倒し（変化の印が立つ）、作り直された見た目は `Changed<VisualGraphics>` で全部の切り抜きを今の部品から組み直す。外れた `SurfacePlacement`・`VisualTransform` は、組み直しの時点で部品が無い形として読まれる。7.1 では、この 1 本を実際の失いの経路（`check_device_removed` → `invalidate_dependent_components`）のテストで緑のまま確かめる。
+
+読み手を後から足す所: 系の登録が最初の tick より後になると、今は起動からの全部の記録を初回に読むが、直しの後は直近 2 tick の分しか読めない。製品の登録は、wintf の分が `EcsWorld::new`（`crates/wintf/src/ecs/world/mod.rs` の 230〜405 行）、`reconcile_window_registry` が `WinApp::run`（`crates/wintf/src/runtime/mod.rs:343`）の先頭の `wire_new_path`、`sync_scope_window_table` が `crates/areka/src/main.rs:171` の `ghost_session::register_systems`（`run()` より前）で、どれもメッセージの回し（最初の `try_tick_world`）より前に済む。
+
+#### 確かめる点 ⑵: 系の外から World の変化の印を読む所が無いか
+
+grep（テストのファイル・`*_test_support.rs`・`examples/`・`crates/pilot/` を除く）:
+
+- `git grep -nE "is_resource_changed|is_resource_added|last_change_tick|read_change_tick|clear_trackers|clear_all\(|check_change_ticks|FixedUpdate|FixedMain" -- 'crates/*.rs'` → 3 行: `crates/areka-emo-present/src/presenter/refresh.rs:165`・`crates/areka-emo-text/src/actor_present.rs:165` の `world.read_change_tick()` と、⑶ の doc（`crates/wintf/src/runtime/mod.rs:246`）。
+- `git grep -nE "(query|query_filtered)::<[^;]*(Changed|Added)<" -- 'crates/*.rs'` → 1 行: `crates/wintf/src/ecs/window/window_band.rs:120`。
+- `git grep -nE "\.is_changed\(\)|\.is_added\(\)|last_changed\(\)|\.added\(\)|change_ticks|get_ref::<|resource_ref::<|ComponentTicks|\.has_changed_since|is_changed_since|\.changed_by\(" -- 'crates/*.rs'` → 34 行。
+
+読み:
+
+- `window_band.rs:120` の `world.query_filtered::<…, (Added<WindowHandle>, With<StayOnTop>)>()` は排他の系 `apply_window_band(world: &mut World)`（109 行。`crates/areka-placement/src/spawn.rs:718〜722` で `FrameFinalize` に登録）の中。bevy は排他の系を回す間 `last_change_tick` を系の `last_run` に置き換える（`src/system/exclusive_function_system.rs:113` の `last_change_tick_scope`）ので、`clear_trackers` の ⒝ の影響を受けない。
+- `read_change_tick` の 2 か所と `get_resource_change_ticks` の 5 か所（`refresh.rs:160`・`actor_present.rs:160・198・299・620`）は、資源の変化の時刻を自分で控えた時刻か前の値と比べる（`is_newer_than(seen, now)` か値の一致）。World の `last_change_tick` を使わない。
+- `crates/areka-runtime/src/frame/work_area_sync.rs:81〜82` の `is_changed()` は、`MonitorWatch` に持つ `SystemState` の `get(world)` で引いた `Res` の印で、`SystemState` が自分の `last_run` を持つ（bevy の `src/system/function_system.rs:464`）。しかも呼ぶのは排他の系 `frame_system`（`crates/areka-runtime/src/frame.rs:168`・`Update`）の中。
+- 残りの `is_changed()`／`is_added()` は、どれも系の引数の `Query`・`Res`・`Ref`・`Mut` の印（`tree_system.rs:43・64・261`・`surface.rs:86〜88`・`surface_tone.rs:125・129`・`visual_sync.rs:355`・`visual/systems.rs:250・261・280・282`・`world_visual.rs:365〜392・430`（`update_draw_trees` から渡る `Query`）・`taffy_systems.rs:281`・`bitmap_source/systems.rs:119`・`typewriter_layout.rs:68`・`zorder_pair_establish.rs:139`・`ghost_session_scope_rect.rs:135`）で、系ごとの `last_run` と比べる。
+- 系の外で除去の記録を読む所は `mem_diag.rs:60` の 1 か所で、`clear_trackers` より前に置く（上）。
+
+テストの側: `try_tick_world` を呼ぶファイル 25 本のうち、World を直に引いて変化の印や除去の記録を読むもの（`query::<…Changed|Added…>`・`is_resource_changed`・`.removed::<`・`last_change_tick`）は 0 本。`clear_trackers()` を自分で呼ぶテストの 8 ファイル（`git grep -nE "\.clear_trackers\(\)" -- crates` → 26 行・すべてテスト）は、どれも `try_tick_world` を呼ばない（ファイルごとに数えて 0）。
+
+#### 確かめる点 ⑶: 「どこでも呼ばない」と書く doc の直し
+
+`git grep -n "clear_trackers" -- crates doc` のうちテストの外は `crates/wintf/src/runtime/mod.rs` の 1 行（246 行）だけ。直しと同じコミットで直すもの:
+
+- `crates/wintf/src/runtime/mod.rs:245〜251`（`wire_new_path` の doc の「reconcile を `FrameFinalize` に置く理由」）: 「本クレートは `clear_trackers`/`clear_all` を **どこでも呼ばない**。bevy の `RemovedComponents<Window>` は `clear_trackers` までバッファに残り」を、`try_tick_world` が回した tick の末尾で `clear_trackers` を 1 度呼び、除去の記録は書かれた tick と次の tick の 2 回分残るので、毎 tick 走る `FrameFinalize` の系は取りこぼさない、という事実に合わせる。`clear_all` は今も製品コードで呼ばない（`git grep -nE "\.clear_all\(\)" -- crates` の製品コード 0 件）。
+- `crates/wintf/src/ecs/world/world_tick_gate_tests.rs:361〜362` のテストの前の文: 「外した記録は `clear_trackers` を呼ばない限り捨てられない」を、回した tick の末尾でだけ捨て、省略の回には捨てない、という形に合わせる（テストの本文と名前はそのまま）。
+- 記録の側: このファイルの 4.2〜4.4 の「本番で呼ばない」は直しの前の観測の記録なので書き換えない。`mem_diag.rs` の doc（7〜9 行）は「記録の長さ」と書くだけで、直しの後も正しい。
+
+#### 直す所とほかの 3 本の重なり
+
+直しが触るファイル: `crates/wintf/src/ecs/world/mod.rs`（1 行と 5.1 のテストの `#[path]` 宣言）・`crates/wintf/src/ecs/world/world_removed_messages_tests.rs`（5.1 のテスト・新しいファイル）・`crates/wintf/src/runtime/mod.rs`（doc）・`crates/wintf/src/ecs/world/world_tick_gate_tests.rs`（doc）。
+
+| spec | 着地 | 触るファイル（調べた所） | 重なり |
+|---|---|---|---|
+| `mcp-ssp-catch-up` | 着地済み。`git fetch origin` の後の `origin/main` の先頭 `ca95e08c0`（PR #560）。この枝にはまだ取り込んでいない（`git merge-base --is-ancestor origin/main HEAD` は偽・分かれ目は `28f5e9e06`） | `git show --name-only ca95e08c0` の 60 ファイル。crate は `areka-kanade`・`areka-mcp`・`areka/src/mcp`・`areka-session/src/reload.rs` と `doc/ssp-mcp/` で、`crates/wintf` は 0 ファイル。足した行に `RemovedComponents`・`clear_trackers`・`removed::<`・`is_resource_changed`・`last_change_tick`・`query_filtered::<…Changed|Added…>` は 0 件 | 無い |
+| `ghost-call` | 着地していない。枝 `claude/kiro-start-ghost-call-23f574`（ワークツリー `C:\home\maz\git\areka\.claude\worktrees\kiro-next-07f799`）・`spec.json` の `phase` は `tasks-generated`・タスク 16/32 が `[x]`・分かれ目 `28f5e9e06` から 28 コミット | 枝の差分 92 ファイル（`areka-kanade`・`areka-runtime`・`areka-session`・`areka` ほか。`crates/wintf` は 0）。design.md が挙げる `crates/(wintf|areka-session|areka-runtime)/src` のファイル 16 本に、直す 4 ファイルと読み手の 13 系のファイルは無い。tasks.md・design.md に `ecs/world/mod.rs`・`runtime/mod.rs`・`try_tick_world`・`clear_trackers`・`RemovedComponents`・`ghost_session_scope_rect`・`work_area_sync`・`window_registry` は 0 件。ワークツリーの未コミットの 4 ファイル（`areka-session` の `ghost_call_progress.rs`・`ghost_seats_pair_switch_test_support.rs`・`runtime_boot.rs`・`switch_seat.rs`）にも当たらず、足した行の読み手の語は 0 件 | 無い |
+| `windows-rs-boundary-prep` | 着地していない。枝 `claude/kiro-start-windows-rs-boundary-prep-f9c2d1`（ワークツリー `C:\home\maz\git\areka\.claude\worktrees\kiro-start-bottom-row-text-clip-461b51`・未コミット 0）・`phase` は `tasks-generated`・タスク 21/21 が `[x]`・分かれ目 `28f5e9e06` から 26 コミット | 枝の差分 97 ファイル。`crates/wintf` は `ecs/window`・`window_proc`・`graphics`・`drag` ほかを触るが、直す 4 ファイルは 0。読み手の 13 系のファイルも 0。design.md は `try_tick_world` と `ecs/world/mod.rs` を「13 本は `SingleThreadedExecutor`」の説明（67 行）で挙げるだけで、変えない。足した行の読み手の語は 0 件。触る `crates/wintf/src/ecs/window/window_handle.rs` は 265 行に `RemovedComponents<Window>` を書く doc があるが、直しはこの文を変えない | 無い |
+
+3 本とも直す所と重ならない（要件 7.3）。直しのコードはタスク 6 で 3 本の着地と `main` の取り込みを確かめてから入れる（要件 7.1）。取り込みの後に、⑴ の 2 つの grep（`RemovedComponents<`・`run_if`）と ⑵ の 3 つの grep をもう一度回し、読み手と系の外の読みが増えていないことを確かめ直す（7.1）。
+
+#### 直しで消えると見込む分と 7.2 の見込み
+
+- 消えると見込むのは A-1 の除去の記録の伸びで、`hour-before-1` の後半の傾き 0.0526 MB/分の約 2 割（長さで数えて 0.0104 MB/分・Vec の容量で数えて最大約 4 割の 0.0208 MB/分。上の 4.4 の節の計算）。直しの後は種類ごとの記録が 2 tick 分になり、トークや時間に比例して伸びない（5.1 のテストが緑になる形）。
+- 7.2 の `hour-after-1` の後半の傾きは約 0.032〜0.042 MB/分、上限のある集まり（A-2・A-3）を引いた残りの傾きも 0.028〜0.039 MB/分と見込む。上限 0.010 MB/分を超えるので、7.2 の判定はまだ `rising` になる公算が大きく、その場合は 7.2 の決まりどおりタスク 4 に戻って残り（A-5 のドライバの確保と、まだ当てていない分）を調べる。
