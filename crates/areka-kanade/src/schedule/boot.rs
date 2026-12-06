@@ -308,6 +308,10 @@ fn to_baseware_version(
         // 204 かつ epilogue 空（通常起動・既存全ケース）: StartTalk なし・BootVersion{talk: None}（不変）。
         None
     };
+    super::talk_record::begin_boot(
+        &mut state,
+        talk.as_ref().map(|t| (t.talk_id, t.script.clone())),
+    );
     // フェーズを先に確定してからスナップショットを撮る（送出時点の phase）。
     state.phase = Phase::BootVersion { talk };
     actions.push(Action::ShioriRequest(events::baseware_version(

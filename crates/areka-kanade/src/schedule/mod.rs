@@ -206,6 +206,7 @@ fn step_with(
     translate::note_last_round_trip(&mut state, &actions);
     talk_meta::stamp_runner(config, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
+    actions.extend(talk_record::observe_boot_talk(&mut state));
     balloon_events::settle(&mut state, &actions);
     script_log::record(config, &actions, queued_source.or(talk_source).as_ref());
     (state, actions)

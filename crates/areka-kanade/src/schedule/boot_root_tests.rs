@@ -306,8 +306,14 @@ fn steady_notice_is_emitted_exactly_once_when_entering_steady() {
         let (s, done) = reply(s, ShioriOutcome::Notified, &c); // BootVersion → Steady
         assert!(matches!(s.phase, Phase::Steady { talk: None }));
         assert!(
-            matches!(done.as_slice(), [Action::Notice(KanadeNotice::Steady)]),
-            "定常到達の通知がちょうど 1 件のはず（実際 {} 件）",
+            matches!(
+                done.as_slice(),
+                [
+                    Action::Notice(KanadeNotice::Steady),
+                    Action::Notice(KanadeNotice::BootTalkEnded { script: None })
+                ]
+            ),
+            "定常到達の通知がちょうど 1 件で、起動の台詞の終わりが続くはず（実際 {} 件）",
             done.len()
         );
     }
@@ -366,12 +372,15 @@ fn updated_204_goes_to_steady_without_on_boot() {
     assert_eq!(next.len(), 1, "[basewareversion] の 1 件");
     assert_notify(&next[0], &events::baseware_version(&c, &s.snapshot()));
     logged_once(&events, tracing::Level::INFO, "boot_update_no_content");
-    // 定常到達の通知がちょうど 1 件。
+    // 定常到達の通知がちょうど 1 件で、起動の台詞が無いので起動の台詞の終わりが続く。
     let (s, done) = reply(s, ShioriOutcome::Notified, &c);
     assert!(matches!(s.phase, Phase::Steady { talk: None }));
     assert!(matches!(
         done.as_slice(),
-        [Action::Notice(KanadeNotice::Steady)]
+        [
+            Action::Notice(KanadeNotice::Steady),
+            Action::Notice(KanadeNotice::BootTalkEnded { script: None })
+        ]
     ));
 }
 

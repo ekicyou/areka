@@ -33,7 +33,7 @@
   - _Dispatch: standard — 終わりの系列の入口ごとの控えの分岐を組む_
   - _Requirements: 7.1, 7.2_
 
-- [ ] 1.5 起動の台詞を終えたことを kanade が 1 回だけ押し出す
+- [x] 1.5 起動の台詞を終えたことを kanade が 1 回だけ押し出す
   - 起動の終わり（`basewareversion` へ進むとき）に起動の台詞を控え、毎回の運行の末尾で、定常に入り終了・切替の保留が無く今のトークが起動の台詞でなくなったときに「起動の台詞を終えた」を起動の台本つきで 1 回だけ送る
   - 終了の系列・切替の相へ入ったら送らない
   - 台本の控えの試験で、204 の起動は定常の直後に 1 回、起動の台詞が起動中に終わった・定常で終わった・中断・置き換わったで 1 回、終了の保留・切替・`\-` で 0 回
@@ -216,3 +216,4 @@
 ## Implementation Notes
 - 1.1: `areka-runtime/src/frame/switch.rs` は控え直す `TalkGap::Reached` を `script: None` で組む（設計どおり値は使わない）。`ghost_switch_notice::on_notice` の `BootTalkEnded` の腕は空で、4.2 で受け手を結ぶ。`cargo test -p areka` は実窓の `smoke_boot_loop_exit` まで回すので、机なしでは `--lib --bins`＋`--test <名>` に絞る。
 - 1.1: 共有メモ `ghost-call-kanade-touch.md` に mcp-ssp-catch-up の返事は無く、12-06 時点で mcp-ssp-catch-up は main に未着地。先に着地した方へ後の方が rebase で合わせる約束のまま進めた。
+- 1.5: 起動の台詞の再生中に切替を受け、切替の相へ入った後に送り出しの台詞の中断で切替が取りやめになって定常へ戻ると、`BootTalkEnded` は送られない（設計の「切替の相へ入ったら送らない」どおり・試験 `change_during_the_boot_talk_reports_nothing_even_if_cancelled` で固定）。呼ばれた席は `call_booting` の断りで入らないが、切り替わった席（Changed の控え）はこの稀な道で `OnOtherGhostChanged` が出ず控えが残る。4.2・4.3 で扱いを確かめる。読み直しの起動も `BootTalkEnded{None}` を 1 回出す（控えの無い席では UI が何もしない）。
