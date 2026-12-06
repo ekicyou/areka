@@ -1,0 +1,8 @@
+areka_pid = 27008
+areka_start_utc = 2026-12-06T22:32:38.284Z
+trace_start_utc = 2026-12-06T22:43:48.009Z
+trace_stop_utc = 2026-12-06T23:05:44.005Z
+talk_done_seen = True
+merged_etl = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\heap-2\heap.etl
+runner_exit_code = 0
+HEAP-TRACE RESULT code=0 pid=27008 trace_start=2026-12-06T22:43:48.009Z trace_stop=2026-12-06T23:05:44.005Z runner_code=0 etl=C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\heap-2\heap.etl

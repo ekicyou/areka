@@ -382,3 +382,24 @@ grep（テストのファイル・`*_test_support.rs`・`examples/`・`crates/pi
 
 - 消えると見込むのは A-1 の除去の記録の伸びで、`hour-before-1` の後半の傾き 0.0526 MB/分の約 2 割（長さで数えて 0.0104 MB/分・Vec の容量で数えて最大約 4 割の 0.0208 MB/分。上の 4.4 の節の計算）。直しの後は種類ごとの記録が 2 tick 分になり、トークや時間に比例して伸びない（5.1 のテストが緑になる形）。
 - 7.2 の `hour-after-1` の後半の傾きは約 0.032〜0.042 MB/分、上限のある集まり（A-2・A-3）を引いた残りの傾きも 0.028〜0.039 MB/分と見込む。上限 0.010 MB/分を超えるので、7.2 の判定はまだ `rising` になる公算が大きく、その場合は 7.2 の決まりどおりタスク 4 に戻って残り（A-5 のドライバの確保と、まだ当てていない分）を調べる。
+
+### VirtualAlloc つきのヒープの記録（heap-2・タスク 7 の前の調べの足し）
+
+元のファイル: `results/heap-2/`（`heap-trace.txt`・`tracestats.txt`・`run-meta.txt`）。ETL（6.4 GB）と書き出し（`virtalloc-stacks.txt`・`heap-stacks.txt`・`va-events.txt`）は `target\perf\idle-memory-growth\heap-2\` に置いた（git に入れない）。取り方は `heap-trace.ps1 -Broker`（昇格なし・仲介役のカーネルの記録に `VIRT_ALLOC` を足した）。build は直しの前（`clear_trackers` 無し）。
+
+| 項目 | 値 |
+|---|---|
+| 走り | areka pid 27008・起動 2026-12-06T22:32:38Z・`-Profile probe`・SSP なし・机なし |
+| 記録の窓 | 22:43:45.16Z〜23:04:38.67Z（20 分 53.5 秒・失った buffer 0・失った event 0） |
+| ヒープの残り（`-a heap`） | 3,451.9 KB・4,993 塊（`heap-1` は 2,896.4 KB） |
+| VirtualAlloc の残り（`-a virtualalloc -stacks soc`） | 7,592 KB・97 回。最大は 1 回の 3,328 KB（`igd10umt64xe.dll` > `d3d11.dll` > `dcomp.dll` > `CoreMessaging.dll` > `user32.dll` > win32k の呼び戻し > `areka::main`）。ほかもほとんど `igd10umt64xe.dll`・`dxgkrnl.sys` の下 |
+| VirtualAlloc の正味（`va-events.txt` の確定と解放をページで数えた・窓の中で確定して終わりまで残った量） | 窓の 0〜14 分は 0.3〜0.6 MB で横ばい。14.5 分（22:58:14Z）に 3,328 KB・1,600 KB・256 KB×2・268 KB の確定がまとまって来て 2.9 MB → 7.2 MB に上がり、そのまま残った |
+| private の毎分の底（`procs.csv`） | 窓の 0〜14 分: 246.21 → 246.64 MB（0.031 MB/分）。15 分目: 252.12 MB（**＋5.5 MB の段**・戻らない）。15〜24 分: 252.12 → 252.60 MB |
+| 段の時刻の areka | トーク 65（22:58:09Z・`OnSecondChange`）の再生中。run.log に変わった行は無い。本文の長さ（423 字）はそれまでの最大（521 字）より短い |
+| 1,600 KB の確定 | 窓の中に 10 回（約 100 秒ごと）。多くは後で解放され、トークの後に戻る約 1.5 MB の段（A-6）と時刻と大きさが合う |
+
+読み:
+
+- 待機の private の増えは、なだらかな伸び（この窓の 0〜14 分で約 0.031 MB/分。A-1 の除去の記録を含む）と、まれに来て戻らない数 MB の段の重ね合わせである。段の正体は Intel の GPU のドライバの VirtualAlloc で、areka のメッセージの回しから DirectComposition の確定（commit）の中で確保される。`heap-1` のトーク 49 の段（ドライバの確保・A-5）と同じ形である。
+- A-6（戻る約 1.5 MB の段）の正体は、ドライバの 1,600 KB の VirtualAlloc と読める（大きさと時刻が合う）。
+- 残る問い: この段が上限のある集まり（ドライバが一番大きい要求に合わせて池を広げ、そこで止まる）か、上限の無い溜まりか。`hour-before-1` の後半の傾き 0.0526 MB/分のうち、どれだけが段かは、毎分の底を段と伸びに分けて数え直すと分かる（次の調べ）。段を起こすのが DirectComposition の面（大きさの変わる面の作り直し）なら、areka の側に面の作り方の手当ての余地がある。
