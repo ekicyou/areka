@@ -167,6 +167,7 @@ fn probe_for(consumer: CommandConsumer) -> Probe {
         | CommandConsumer::TextLayer
         | CommandConsumer::ChangeSink
         | CommandConsumer::SwitchSink
+        | CommandConsumer::CallSink
         | CommandConsumer::InstallSink
         | CommandConsumer::UpdateSink
         | CommandConsumer::ScriptCompile

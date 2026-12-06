@@ -53,6 +53,8 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("change", Some("ghost"), vec!["ghost", "B"]),
         ("change", Some("shell"), vec!["shell", "S"]),
         ("change", Some("balloon"), vec!["balloon", "Y"]),
+        // call_cue_tests.rs
+        ("call", Some("ghost"), vec!["ghost", "B"]),
         // install_cue_tests.rs の script_string_becomes_one_script_request_with_the_path
         (
             "execute",

@@ -78,7 +78,7 @@
   - _Dispatch: mechanical — 切り替えの受け口の兄弟を写す_
   - _Requirements: 2.1, 2.4, 2.5, 2.6_
 
-- [ ] 3.2 `check_script` の表に `\![call,ghost]` を載せる
+- [x] 3.2 `check_script` の表に `\![call,ghost]` を載せる
   - 消費者の表に呼び出しの受け口の行と見本を足し、到達の探りの腕を足す
   - 出どころの制限の表には行を足さない
   - `check_script` が `\![call,ghost,B]` を知っている命令と答え、台帳の合意の試験と出どころの試験が緑

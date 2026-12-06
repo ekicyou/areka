@@ -113,6 +113,12 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bchange_2cshell_2c_30b7_30a7_30eb_540d_28_2c--option_3draise-event_29_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bchange_2cballoon_2c_30d0_30eb_30fc_30f3_540d_5d:1
     SwitchSink,
+    /// ゴーストの呼び出しのタグの担当消費者
+    /// （[`CallCueSink`](super::call_cue::CallCueSink)）。名前だけでは決まらず、
+    /// 第 1 引数が `ghost` の出現だけを担当する。
+    ///
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bcall_2cghost_2c_30b4_30fc_30b9_30c8_540d_28_2c--option_3draise-event_29_5d:1
+    CallSink,
     /// 書庫を入れるタグの担当消費者
     /// （本体の `install::install_cue::InstallCueSink`）。名前だけでは決まらず、
     /// 第 1 引数が `install` の出現だけを担当する（`execute` の別の第 1 引数は担当外）。
@@ -345,6 +351,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("change", Some("ghost"), ChangeSink),
         ("change", Some("shell"), SwitchSink),
         ("change", Some("balloon"), SwitchSink),
+        ("call", Some("ghost"), CallSink),
         ("execute", Some("install"), InstallSink),
         ("execute", Some("resetwindowpos"), MoveSink),
         ("updatebymyself", None, UpdateSink),
