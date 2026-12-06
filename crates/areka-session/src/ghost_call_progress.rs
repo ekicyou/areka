@@ -2,21 +2,27 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
-use areka_kanade::{BootOrigin, ChangedFrom, GapLeft, TalkGap};
+use areka_ghost::catalog_roots::list_ghosts;
+use areka_ghost::{BasewareRoots, GhostEntry};
+use areka_kanade::{BootOrigin, ChangeOrigin, ChangedFrom, GapLeft, TalkGap};
 use areka_placement::seat::{
-    GhostSeatForgetters, GhostSeatId, in_seat_map_mut, put_in_seat_map, seat_ghost_name,
-    seats_in_map, take_from_seat_map,
+    GhostSeatForgetters, GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map,
+    seat_ghost_name, seats_in_map, take_from_seat_map,
 };
+use areka_runtime::call_cue::CallRequestRaw;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
+use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_call::{CallGap, CallInFlight};
+use crate::ghost_call::{CallGap, CallInFlight, CallRequest, request_ghost_call_with};
 use crate::ghost_seat_extra::{ExtraSeatRefusal, boot_extra_seat_with};
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_switch::GhostSpec;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::is_closing;
 use crate::switch_copy::{SwitchCopy, take_done};
@@ -38,8 +44,33 @@ pub(crate) fn register(world: &mut World) {
     );
 }
 
-/// 呼び出しの控えを持つ席ごとに [`advance`] を 1 回呼ぶ（Input の系）。
+/// 台本からの呼び出し要求の受信端（席の表に席ごと・ゴーストごとに新品）。
+pub(crate) struct CallRx(pub(crate) Receiver<CallRequestRaw>);
+
+/// 席ごとに台本の呼び出し要求を汲んで「自動」の出どころで入口へ渡し、次に呼び出しの控えを持つ席ごとに
+/// [`advance`] を 1 回呼ぶ（Input の系）。
 pub(crate) fn drain_call_requests(world: &mut World) {
+    drain_call_requests_with(world, list_ghosts);
+}
+
+/// 系の中身。目録の読み方を外から受ける（決定論テスト用）。
+pub(crate) fn drain_call_requests_with(
+    world: &mut World,
+    mut read: impl FnMut(&BasewareRoots) -> Vec<GhostEntry>,
+) {
+    for caller in seats_in_map::<CallRx>(world) {
+        let pending: Vec<CallRequestRaw> = in_seat_map::<CallRx>(world, caller)
+            .map(|rx| rx.0.try_iter().collect())
+            .unwrap_or_default();
+        for raw in pending {
+            let req = CallRequest {
+                ghost: GhostSpec::Name(raw.name),
+                raise_event: raw.raise_event,
+                origin: ChangeOrigin::Automatic,
+            };
+            let _ = request_ghost_call_with(world, caller, req, pick_index, &mut read);
+        }
+    }
     for caller in seats_in_map::<CallInFlight>(world) {
         let _ = advance(world, caller);
     }

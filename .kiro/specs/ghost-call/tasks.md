@@ -140,7 +140,7 @@
   - _Dispatch: standard, effort high — 待ちの組み合わせと取りやめの道が多い_
   - _Requirements: 2.1, 2.6, 4.2, 4.3, 4.4, 5.1, 9.3, 9.5, 10.5_
 
-- [ ] 5.3 台本の受け口を席と刻みの系に結ぶ
+- [x] 5.3 台本の受け口を席と刻みの系に結ぶ
   - 受け口の送り出しの線を受け口の列の末尾に足し、受信端を預かって席に結び、席を忘れるときの数えに入れる
   - 5.2 の系の先頭で、呼ぶ側の席ごとに受信端を汲み、台本の依頼として入口へ渡す（自動・raise-event は受け口の読みどおり）
   - 受け口の列の字面の見張りの試験を直す
@@ -225,3 +225,4 @@
 - 4.3: 古い `Changed` の控えは、席で起こし直すたび（`seat_arrival::on_seat_booted`）に捨てる。1.5 の稀な道（起動の台詞の途中で切替の相へ入り取りやめ）では周りに `OnOtherGhostChanged` が出ないまま、次の起動で控えを捨てる。SHIORI の失敗で落ちたゴーストを前にする道（`fall_back_seat`→`OnOtherGhostChanged`）は 7.x の結合の試験で拾う。
 - 4.4: 1 体が閉じると残りの席へ `OnOtherGhostClosed` が届く。偽の SHIORI の台本で 2 席以上を使う試験（session の `script()`・areka の install／update の seat_gone_tests）は、この知らせを台本に足すかイベント名で数える。session の振る舞いを変えたら `cargo test -p areka --bins` まで回す。
 - 5.1→5.2: 入口は受け付けで控え（`CallInFlight`）を置いて Accepted を返すまで。`CallVerdict::Booted/Failed`・`CallGap::Done`・写しも raise-event も無いときに同じ系の中で起こすこと・呼ぶ側の席を忘れたときに控えを捨てる忘れの口の登録は 5.2 で足す。lib.rs の `ghost_call` と `other_ghost_notice::calling_refs` の `allow(dead_code)` は本番の呼び手が付いたら外す。
+- 5.3→6.x: `ghost_call::request_ghost_call` は本番の呼び手（6.1 のメニュー・6.2 の起動オプション）が付いたら項目の `allow(dead_code)` を外す。`CallInFlight.origin` は本番で読む所が無い（設計の State Management にある欄）。記録（`ghost_call_booted`／`ghost_call_cancelled`）に載せて使うか、7.x で決める。

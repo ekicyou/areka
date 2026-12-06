@@ -6,6 +6,7 @@ use areka_ghost::{BasewareRoot, GhostEntry};
 use areka_input::{MouseWiring, RegionSource};
 use areka_kanade::{ChangeOrigin, CloseReason, KanadeMsg, KanadeNotice, MarkedEnd, RaiseOutcome};
 use areka_placement::seat::{GhostSeatIndex, forget_seat, in_seat_map};
+use areka_runtime::call_cue::CallRequestRaw;
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use log_capture_kit::{CapturedEvent, capture};
@@ -554,4 +555,83 @@ fn the_reached_gap_hands_its_script_to_on_ghost_called() {
         ]]
     );
     assert_eq!(down, (true, true));
+}
+
+#[test]
+fn a_script_call_request_boots_the_called_seat_within_the_same_system() {
+    let (mut rig, a) = rig_with_a();
+    let entries = vec![b_entry(&rig)];
+    let (tx, rx) = mpsc::channel();
+    put_in_seat_map(&mut rig.world, a, CallRx(rx));
+    tx.send(CallRequestRaw {
+        name: "B".into(),
+        raise_event: false,
+    })
+    .unwrap();
+
+    let ((), events) = capture(|| {
+        drain_call_requests_with(&mut rig.world, |_| entries.clone());
+    });
+    let b = crate::ghost_session::seat_running(&rig.world, "B", None);
+    let requested: Vec<_> = events_named(&events, "ghost_call_requested")
+        .iter()
+        .map(|e| e.field_str("origin"))
+        .collect();
+    let booted_events = events_named(&events, "ghost_call_booted").len();
+    let down = (
+        b.is_none_or(|b| shut_down(&mut rig, b)),
+        shut_down(&mut rig, a),
+    );
+
+    assert!(b.is_some(), "同じ系の中で B が起きていない: {events:?}");
+    assert_eq!(requested, vec![Some("automatic")]);
+    assert_eq!(booted_events, 1);
+    assert_eq!(down, (true, true));
+}
+
+#[test]
+fn the_call_tag_in_a_script_reaches_the_entry_and_boots_the_called_ghost() {
+    let mut rig = SwitchRig::new(vec![
+        (
+            "A",
+            FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\![call,ghost,B]\e"))),
+        ),
+        (
+            "B",
+            FakeShiori::Scripted(Box::new(|| {
+                standard_script(r"\0B\e").get("OnGhostCalled", Ok(None))
+            })),
+        ),
+    ]);
+    rig.world.insert_resource(WintfTaskPool::new());
+    rig.plant_boot_record("A");
+    rig.plant_boot_record("B");
+    rig.boot("A");
+    let a = first_seat(&rig.world).expect("A の席");
+    let steady = rig.wait_steady();
+    let (reached, events) = capture(|| {
+        rig.pump_talking_until(|rig| {
+            crate::ghost_session::seat_running(&rig.world, "B", None).is_some()
+        })
+    });
+    let b = crate::ghost_session::seat_running(&rig.world, "B", None);
+    let origins: Vec<_> = events_named(&events, "ghost_call_requested")
+        .iter()
+        .map(|e| (e.field_str("origin"), e.field("raise_event")))
+        .collect();
+    let down = (
+        b.is_none_or(|b| shut_down(&mut rig, b)),
+        shut_down(&mut rig, a),
+    );
+
+    assert_eq!(
+        (steady, reached, origins, down),
+        (
+            true,
+            true,
+            vec![(Some("automatic"), Some("false"))],
+            (true, true)
+        ),
+        "{events:?}"
+    );
 }

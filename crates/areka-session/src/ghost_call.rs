@@ -91,12 +91,14 @@ pub(crate) enum CallGap {
 pub(crate) struct CallInFlight {
     pub target: CallTarget,
     pub caller: CallerFace,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub origin: ChangeOrigin,
     pub gap: CallGap,
     pub copy: SwitchCopy,
 }
 
 /// 呼び出しの唯一の入口（`caller` は呼ぶ側の席）。乱数は本番の `pick_index`。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn request_ghost_call(world: &mut World, caller: GhostSeatId, req: CallRequest) -> CallVerdict {
     request_ghost_call_with(world, caller, req, pick_index, list_ghosts)
 }

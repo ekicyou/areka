@@ -31,7 +31,6 @@ pub(crate) fn recipients(world: &World, exclude: &[GhostSeatId]) -> Vec<GhostSea
 }
 
 /// `OnGhostCalling` の Reference（Ref0〜3＝呼ばれる側）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn calling_refs(target: &CallTarget, origin: ChangeOrigin) -> Vec<String> {
     vec![
         target.sakura_name.clone().unwrap_or_default(),

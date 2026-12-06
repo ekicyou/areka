@@ -89,7 +89,6 @@ pub mod seat_reaper;
 pub mod seat_closing;
 
 /// ゴーストの呼び出しの型。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod ghost_call;
 
 /// ゴーストの呼び出しの進み。

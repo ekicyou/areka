@@ -1,14 +1,16 @@
-//! 切り替え・読み直しの受信端と最中の印を席の表に置く手続き（起動から席を据えるまでの預かりと、席の消し方）。
+//! 切り替え・読み直し・呼び出しの受信端と最中の印を席の表に置く手続き（起動から席を据えるまでの預かりと、席の消し方）。
 
 use std::sync::mpsc::Receiver;
 
-use areka_placement::seat::{GhostSeatId, seat_ghost_name, take_from_seat_map};
+use areka_placement::seat::{GhostSeatId, put_in_seat_map, seat_ghost_name, take_from_seat_map};
+use areka_runtime::call_cue::CallRequestRaw;
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::reload_cue::{ReloadRx, wire_reload_rx};
 use areka_runtime::skin_switch::{SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage};
 use bevy_ecs::world::World;
 
+use crate::ghost_call_progress::CallRx;
 use crate::ghost_session::ghost_seats::UnseatingGhost;
 use crate::ghost_switch::{ChangeRx, SwitchInFlight, SwitchStage, WelcomeAttempt, wire_change_rx};
 use crate::reload::{ReloadInFlight, ReloadStage};
@@ -19,6 +21,7 @@ struct PendingSwitchLines {
     change: Receiver<ChangeRequestRaw>,
     switch: Receiver<SkinRequestRaw>,
     reload: Receiver<ScriptReload>,
+    call: Receiver<CallRequestRaw>,
 }
 
 /// 起動で作った受信端を預ける（前に預けた分は落ちる）。
@@ -27,11 +30,13 @@ pub(crate) fn hold_switch_lines(
     change: Receiver<ChangeRequestRaw>,
     switch: Receiver<SkinRequestRaw>,
     reload: Receiver<ScriptReload>,
+    call: Receiver<CallRequestRaw>,
 ) {
     world.insert_non_send(PendingSwitchLines {
         change,
         switch,
         reload,
+        call,
     });
 }
 
@@ -44,6 +49,7 @@ pub(crate) fn bind_pending_switch_lines(world: &mut World, seat: GhostSeatId) {
     wire_change_rx(world, seat, lines.change);
     wire_switch_rx(world, seat, lines.switch);
     wire_reload_rx(world, seat, lines.reload);
+    put_in_seat_map(world, seat, CallRx(lines.call));
 }
 
 /// 据え直す席の前の受信端に汲んでいない要求が残っていれば、捨てる数を記録する。
@@ -54,7 +60,8 @@ fn warn_dropped_requests(world: &mut World, seat: GhostSeatId) {
         take_from_seat_map::<ChangeRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
     let skin = take_from_seat_map::<SwitchRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
     let reload = take_from_seat_map::<ReloadRx>(world, seat).map_or(0, |rx| rx.try_iter().count());
-    if change + skin + reload > 0 {
+    let call = take_from_seat_map::<CallRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
+    if change + skin + reload + call > 0 {
         tracing::warn!(
             event = "switch_requests_dropped",
             seat = %seat,
@@ -62,6 +69,7 @@ fn warn_dropped_requests(world: &mut World, seat: GhostSeatId) {
             change,
             skin,
             reload,
+            call,
             "据え直す席の切り替え・読み直しの受信端に汲んでいない要求が残っていたので捨てました"
         );
     }
@@ -112,10 +120,12 @@ pub(crate) fn forget_switch_seat(world: &mut World, seat: GhostSeatId) {
         take_from_seat_map::<ChangeRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
     let skin = take_from_seat_map::<SwitchRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
     let reload = take_from_seat_map::<ReloadRx>(world, seat).map_or(0, |rx| rx.try_iter().count());
+    let call = take_from_seat_map::<CallRx>(world, seat).map_or(0, |rx| rx.0.try_iter().count());
     for (kind, unread) in [
         ("change_request", change),
         ("skin_request", skin),
         ("reload_request", reload),
+        ("call_request", call),
     ] {
         if unread > 0 {
             drop_work(seat, &ghost(world, None), kind, "unread", unread);
