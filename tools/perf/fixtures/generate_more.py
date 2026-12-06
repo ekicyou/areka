@@ -67,13 +67,13 @@ def case_U1() -> g.Fixture:
     )
 
 
-def _long(name: str, count: int, values=None) -> g.Fixture:
+def _long(name: str, count: int, values=None, profile: str = "long") -> g.Fixture:
     f = _healthy(name).cpu_series(count=count)
     if values:
         f.cpu = []
         for i, v in enumerate(values):
             f.cpu_point(62.0 + 15.0 * i, v)
-    return f.run_meta(profile="long")
+    return f.run_meta(profile=profile)
 
 
 def case_L1() -> g.Fixture:
@@ -127,6 +127,26 @@ def case_L5() -> g.Fixture:
             "窓 1・2 の 44 点を 1.5%、窓 3・4 の 45 点を 1.0% から 2.0% へ直線で上げた。",
             "後半窓の傾きは約 0.09 %/分（上限 0.05 越え）、末尾窓 − 中間窓は約 0.25%（上限 0.3% の内側）。",
             "⑷b の 2 つの条件のうち傾きだけで不合格（1）になる（傾きの符号を逆に読むと合格に化ける）。",
+        ],
+    )
+
+
+def case_L6() -> g.Fixture:
+    return _long("L6_hour_cut_short", 89, profile="hour").declare(
+        "verdict", 2, "hour を名乗るのに 55 分に届かない走行は判定不能", build="release",
+        notes=[
+            "profile = hour・CPU 89 点（15 秒おき・定常 1,320 秒・1.50%）。long の下限の 20 分は",
+            "越えるが hour の下限の 55 分（3,300 秒）には届かないので、黙って通さず判定不能（2）にする。",
+        ],
+    )
+
+
+def case_L7() -> g.Fixture:
+    return _long("L7_hour_flat_pass", 229, profile="hour").declare(
+        "verdict", 0, "hour で 57 分超の平坦な CPU は合格", build="release",
+        notes=[
+            "profile = hour・CPU 229 点（15 秒おき・3,420 秒・1.50%）。hour の下限の 3,300 秒を越え、",
+            "平均も傾きも基準の内側なので、判定式⑷b まで適用されて合格（0）になる。",
         ],
     )
 
@@ -478,7 +498,7 @@ for _bad in (["", "a"], ["a", "a"]):  # 自己確認: 空の名と重なる名�
         raise AssertionError(f"check_names let {_bad} through")
 
 
-CASES = (case_N1, case_U1, case_L1, case_L2, case_L3, case_L4, case_L5, case_V1,
+CASES = (case_N1, case_U1, case_L1, case_L2, case_L3, case_L4, case_L5, case_L6, case_L7, case_V1,
          case_S1, case_S2, case_S3, case_B2, case_X3, case_K1, case_K2, case_K3,
          case_M1, case_M2, case_C3, case_C4, case_E4, case_A1,
          case_R1, case_R2, case_R3, case_P15, case_P16, case_P17, case_P18)

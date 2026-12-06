@@ -15,7 +15,7 @@
   - _Dispatch: mechanical — 設計が腕・定数・関門の条件の形を与えている_
   - _Requirements: 1.3, 1.5, 2.1, 2.2, 2.3, 2.7_
 
-- [ ] 1.2 (P) 判定の道具が `hour` を長時間の走りとして受け付ける
+- [x] 1.2 (P) 判定の道具が `hour` を長時間の走りとして受け付ける
   - 水準ごとの定常の下限（`long` 1,200 秒・`hour` 3,300 秒）と知っている水準の一覧を定数で持ち、水準の門は一覧に無い値を今と同じく判定不能（2）で拒む
   - ⑷b の「途中で切れた長い走り」の枝を、名乗った水準の下限に届かなければ判定不能とする形に一般化する。理由の文言は水準の名前と定数の名前を差し込む形にし、`long` の差し込み結果が今の文字列と一致する
   - 較正値の一覧に `HOUR_RUN_MIN_SPAN_SEC` の行を足す。発話の印を「既定 OFF の観測」と書く docstring とレポートの文言を、既定の `RUST_LOG` でも出る事実に合わせる
@@ -161,3 +161,6 @@
   - 完了の形: `record.md` の節がそろい、自己試験と触った crate のテストが緑で、`tasks.md` のタスクがすべて `[x]` になっている
   - _Dispatch: mechanical — 記録の節と自己試験の結果を確かめる_
   - _Requirements: 5.3, 5.4, 5.6, 6.6_
+
+## Implementation Notes
+- 1.2: `tools/perf/perf-compare.py` 53 行付近の docstring が発話の印を「既定 OFF」と書いたまま（judge-perf.py だけ直した）。judge の `SCRIPT_VERSION` は goals の `judge_version` と結びつくため上げていない
