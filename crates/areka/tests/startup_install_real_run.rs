@@ -3,7 +3,8 @@
 //! `--install` は起動の前（根を解いた後・ゴーストを決める前）に入れる。
 //! - emo2 の居る根に `--install <写し> --option callghost,deletesource`: 入れたゴーストが起動中・
 //!   置き場に在る・写しが消えた・開始と終わり方と消去と callghost を選んだ記録・起動の後に起動の席から
-//!   2 体目として呼んで起こした記録・最後の段で決まった既定のゴーストのバルーン（経路 `DefaultGhost`・`emo2-kakukaku`）。
+//!   2 体目として呼んで起こした記録・呼ばれた席が起動の台詞を終えて呼んだ側へ `OnGhostCallComplete` を送った記録・
+//!   呼ばれた席を `\-` で降ろした記録・最後の段で決まった既定のゴーストのバルーン（経路 `DefaultGhost`・`emo2-kakukaku`）。
 //! - 空の根（既定のバルーンだけ）に `--install <写し>`: 入れたゴーストが起動中・置き場に在る・
 //!   経路 `Only`・写しが残る。
 //!
@@ -32,6 +33,10 @@ const GHOST_NAME: &str = "はろーYAYAわーるど";
 const BALLOON: &str = "areka-balloon";
 /// emo2 が同梱するバルーンのフォルダ名。
 const DEFAULT_BALLOON: &str = "emo2-kakukaku";
+/// 呼ばれた席が起動の台詞を終え、呼んだ側へ知らせた記録。
+const CALL_COMPLETE: &str = "notice=\"OnGhostCallComplete\"";
+/// 席を 1 つだけ降ろした記録。
+const UNSEATED: &str = "event=\"seat_unseated\"";
 
 /// `target\` の下に書庫の写しを作る（写しの置き場の取っ手と写しの道）。
 fn archive_copy(dir: &str) -> (TempPath, PathBuf) {
@@ -66,9 +71,10 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
         .arg(&archive)
         .arg("--option")
         .arg("callghost,deletesource")
-        // 緑の走りで 40 秒近く掛かったので、負荷の下でも保険の自動終了に掛からない幅を取る。
-        .safety_exit(Duration::from_secs(90))
-        .deadline(Duration::from_secs(90))
+        .rust_log("info,areka_session::other_ghost_notice=debug")
+        // 呼んだゴーストの起動の台詞（約 20 秒）を待ってから閉じるので、負荷の下でも保険の自動終了に掛からない幅を取る。
+        .safety_exit(Duration::from_secs(150))
+        .deadline(Duration::from_secs(120))
         .before_spawn(move |s| {
             *seen.lock().unwrap() = Some(s.root().to_path_buf());
         })
@@ -85,6 +91,29 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
     let installed = root.join("ghost").join(FOLDER);
     let installed_present = installed.join("ghost").join("master").is_dir();
     let archive_present = archive.exists();
+
+    // 閉じる知らせ 1 回で降りるのは 1 席だけ。起動の台詞の前に降ろすと呼び出しの失敗になるので、
+    // 呼んだ側への知らせを待ってから呼ばれた席を台本の `\-` で降ろし、残った emo2 を閉じる。
+    run.wait_for(CALL_COMPLETE).unwrap_or_else(|e| {
+        panic!(
+            "OnGhostCallComplete の前に子が終わりました（{:?}）。\n{}",
+            e.status,
+            run.output()
+        )
+    });
+    run.call_until(
+        "sakurascript",
+        &format!(r#"{{"script":"\\-","ghost_name":"{GHOST_NAME}"}}"#),
+        "OK",
+    )
+    .unwrap_or_else(|e| panic!("呼ばれたゴーストへ \\- を流せません: {e}\n{}", run.output()));
+    run.wait_for(UNSEATED).unwrap_or_else(|e| {
+        panic!(
+            "呼ばれたゴーストの席が降りる前に子が終わりました（{:?}）。\n{}",
+            e.status,
+            run.output()
+        )
+    });
 
     let ended = run.close();
     let out = run.output();
@@ -115,6 +144,8 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
         ("startup_callghost_chosen", &[FOLDER][..]),
         ("startup_callghost_requested", &[FOLDER][..]),
         ("ghost_call_booted", &[FOLDER][..]),
+        ("other_ghost_notice_sent", &[CALL_COMPLETE][..]),
+        ("seat_unseated", &[GHOST_NAME][..]),
         (
             "last_resort_balloon_used",
             &["route=DefaultGhost", DEFAULT_BALLOON, FOLDER][..],
