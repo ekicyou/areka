@@ -28,7 +28,7 @@
 - 起こされた席ごとの起き終わりの控え `ArrivalPending`（呼ばれた席の `OnGhostCallComplete`／`OnOtherGhostBooted`、切り替わった席の `OnOtherGhostChanged`）。
 - 周りへの知らせの受け手の絞りと Reference の組み立て（`OnOtherGhostClosed` を含む）。
 - 二重起動の判定 `seat_running`（1 つの関数）と、それを起こすすべての道と受け付けの道に当てること。
-- kanade の語彙の追加: `BootOrigin::Called`・`CalledBy`・`KanadeNotice::BootTalkEnded`・`TalkGap::Reached.script`・`KanadeStopped.last_script`、`OnGhostCalled` の起動の根の行、5 つのイベントと 1 つのリソースの許可表の行、台本の控え（`talk_record`）。
+- kanade の語彙の追加: `BootOrigin::Called`（既存の `ChangedFrom` を使い回す）・`KanadeNotice::BootTalkEnded`・`TalkGap::Reached.script`・`KanadeStopped.closing_script`、`OnGhostCalled` の起動の根の行、5 つのイベントと 1 つのリソースの許可表の行、台本の控え（`talk_record`）。
 - `check_script` の表の行、網羅台帳の 7 行、`doc/COMPAT_ARCHITECTURE.md` §8 の行、`dist/README.txt` の該当の行。
 
 ### Out of Boundary
@@ -42,6 +42,7 @@
 - 層の向き: `areka-kanade`（語彙・運行表）→ `areka-runtime`（台本の受け口・台帳）→ `areka-session`（呼び出し・控え・知らせ・席の表）→ `areka` 本体（メニュー・起動オプション）。逆向きの参照は作らない。
 - `areka-session` は `areka_runtime::skin_switch::SkinSwitchInFlight` と `reload::ReloadInFlight` を**読むだけ**（呼ぶ側の席の台詞の切れ目が使用中かの判定）。
 - 既存の部品を使い回す: `resolve_switch_target`・`resolve_special_name`・`LastInstalledGhost`・`switch_copy::start`・`boot_extra_seat` の内側・`seat_session`・`SeatRoster`・`KanadeMsg::RaiseEvent`／`AwaitTalkGap`・`exit_wait::register_gate`・`GhostSeatForgetters`。
+- kanade で触るのは `change.rs`・`schedule/boot.rs`・`schedule/events.rs`・`schedule/resources.rs`・`schedule/talk_gap.rs`・`schedule/mod.rs`・`schedule/types.rs`・新しい `schedule/talk_record.rs`・`msg.rs`・`actor.rs`・`actor_stop.rs`。`lib.rs` には触らない。`msg.rs`・`actor.rs`・`schedule/` の行と着地の順は、実装の前に `mcp-ssp-catch-up` と共有メモで合わせる。
 - 本体の `main.rs` に触らない。areka-session の `reload.rs`・areka-mcp に触らない。`Cargo.lock` に触らない。新しい依存のクレートは足さない。
 
 ### Revalidation Triggers
@@ -122,8 +123,8 @@ graph TB
 | D3 | 呼び出しの控え `CallInFlight` を呼ぶ側の席の表に置く（呼ぶ側 1 席に 1 つ） | 呼ばれる側の席は起こすまで無い。呼ぶ側の止まり・席の忘れで一緒に片付く | `SwitchInFlight` を広げる（握手の段と噛み合わず、`end_switch` が読み直しの窓口へ告げる約束に混ざる） |
 | D4 | `OnGhostCalling` は印つきの `AwaitTalkGap` で送り、印の台詞の台本を `TalkGap::Reached.script` で返す | `OnShellChanging` の前例どおり台詞の終わり・利用者の中断・終了の割り込みを kanade が決める。台本は kanade の `ActiveTalk.script` に既にある | `RaiseEvent`（台詞の終わりを待てず、台本も返らない） |
 | D5 | 起動の台詞を終えたことは kanade が `KanadeNotice::BootTalkEnded { script }` で押し出す（起動ごとにちょうど 1 回・止まった起動では送らない） | 終わりの時点を知っているのは kanade だけ。UI から `AwaitTalkGap` で待つと見張りが 1 つのため、同じ席のシェルの切り替え・読み直しと重なって落ちる | 印なしの `AwaitTalkGap`／`Steady` を目印にする（台詞の再生の完了ではない） |
-| D6 | 止まったゴーストの最後の台本は `KanadeStopped.last_script` に載せる | 止まりの知らせが止まりの中身を全部運ぶ（`handoff` と同じ型） | 止まる直前の別の知らせ（2 通の順に頼る） |
-| D7 | `OnGhostCalled` は `BootOrigin::Called(CalledBy)` と `boot_root` の 1 行。204 → `OnBoot` は既存の BootType の腕がそのまま効く | §8「範囲外の根は表に行を足すだけで入る」の前例 | 呼ばれた後に UI から `OnGhostCalled` を送る（起動の根が 2 つになる） |
+| D6 | 止まったゴーストの閉じるきっかけになった台本（「終了」の握手で `OnClose` が返した台本・`\-` を含む台本）は `KanadeStopped.closing_script` に載せる。強制・失敗・きっかけの台本が無いときは `None` | 止まりの知らせが止まりの中身を全部運ぶ（`handoff` と同じ型） | 止まる直前の別の知らせ（同じ線で順は保たれるが、UI が 2 通の間の控えを持つことになる） |
+| D7 | `OnGhostCalled` は `BootOrigin::Called(ChangedFrom)` と `boot_root` の 1 行（欄が同じ既存の `ChangedFrom` を使い回し、kanade の `lib.rs` に触らない）。204 → `OnBoot` は既存の BootType の腕がそのまま効く | §8「範囲外の根は表に行を足すだけで入る」の前例 | 呼ばれた後に UI から `OnGhostCalled` を送る（起動の根が 2 つになる） |
 | D8 | 呼ばれるゴーストのフォルダは `switch_copy::start` で背景に写してから起こす | 切り替えと同じユーザーの置き場の決まり。写しは UI スレッドの外（ゴーストの大きさを甘く見ない） | 同期の `writable_copy`（UI を止める）／写さない（保存が置き場の外へ書かれる） |
 | D9 | 周りへの知らせ（`OnGhostCallComplete` を含む 5 つ）は session が Reference を組み、各席の kanade へ `RaiseEvent`（GET）で送る | 受け手の絞りと順は席の表を持つ session の仕事。kanade の汎用の入口の決まり（定常でだけ送る・台本が返れば今の台詞を置き換える）にそのまま乗る | kanade どうしで直に送る（席を知らない） |
 | D10 | `OnOtherGhostClosed` は `take_down_seat` の先頭、`unseat` の前に送る | 閉じる席のすべての道（握手・`\-`・SHIORI の失敗・強制・既定へ戻せない）が通る 1 点で、閉じる席の名前とシェルがまだ読める | 終了の要求の時点（`\-`・失敗の道が通らない・別れの台詞がまだ無い） |
@@ -145,7 +146,7 @@ graph TB
 ```
 crates/
 ├── areka-kanade/src/schedule/
-│   ├── talk_record.rs              # 台本の控え: 最後に始めた台本・起動の台詞の見張りと BootTalkEnded の押し出し
+│   ├── talk_record.rs              # 台本の控え: 閉じるきっかけの台本・起動の台詞の見張りと BootTalkEnded の押し出し
 │   └── talk_record_tests.rs
 ├── areka-runtime/src/
 │   ├── call_cue.rs                 # \![call,ghost,…] の受け口（自己選別・名前と option の読み・送り出し・刻みを起こす）
@@ -168,14 +169,14 @@ crates/
 ```
 
 ### Modified Files
-- `crates/areka-kanade/src/change.rs` — `BootOrigin::Called(CalledBy)`・`CalledBy`・`KanadeNotice::BootTalkEnded { script }`・`TalkGap::Reached` に `script` を足す。
+- `crates/areka-kanade/src/change.rs` — `BootOrigin::Called(ChangedFrom)`（型は既存）・`KanadeNotice::BootTalkEnded { script }`・`TalkGap::Reached` に `script` を足す。
 - `crates/areka-kanade/src/schedule/boot.rs` — `boot_root` に `Called` の行。`to_baseware_version` で起動の台詞の見張りを始める（`talk_record::begin_boot`）。
 - `crates/areka-kanade/src/schedule/events.rs` — `on_ghost_called` の組み立て。`ALLOWED_EVENT_IDS` に `OnGhostCalling`・`OnGhostCallComplete`・`OnOtherGhostBooted`・`OnOtherGhostClosed`・`OnOtherGhostChanged` の 5 行。
 - `crates/areka-kanade/src/schedule/resources.rs` — `ALLOWED_RESOURCE_IDS` に `callghostrootbutton.caption`（数の試験を 16 へ）。
 - `crates/areka-kanade/src/schedule/talk_gap.rs` — 印の台詞を控えるときに `ActiveTalk.script` を写し、`Reached { marked, script }` で返す。
-- `crates/areka-kanade/src/schedule/mod.rs` — `mod talk_record;` と、`step` の末尾で `talk_record::note_started`・`talk_record::observe_boot_talk` を呼ぶ 2 行。
+- `crates/areka-kanade/src/schedule/mod.rs` — `mod talk_record;` と、終わりの系列の入口で `talk_record::note_closing`、`step` の末尾で `talk_record::observe_boot_talk` を呼ぶ 2 行。
 - `crates/areka-kanade/src/schedule/types.rs` — `State` に `talk_record: TalkRecord` の 1 欄。
-- `crates/areka-kanade/src/msg.rs` — `KanadeStopped` に `last_script: Option<String>`。
+- `crates/areka-kanade/src/msg.rs` — `KanadeStopped` に `closing_script: Option<String>`。
 - `crates/areka-kanade/src/actor_stop.rs`・`crates/areka-kanade/src/actor.rs`（552 行の 1 行） — 止まりの知らせに最後の台本を載せる。
 - `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`script_restriction_tests.rs`・`lib.rs` — `CommandConsumer::CallSink` と `("call", Some("ghost"))` の行・見本・`probe_for` の腕・`pub mod call_cue`。
 - `crates/areka-runtime/src/frame/switch.rs` — `TalkGap::Reached` の照合を `script` を含む形に（値は使わない）。
@@ -196,7 +197,7 @@ crates/
 - `crates/areka/src/menu/mod.rs`・`captions.rs`・`plan.rs`・`ghost_frame.rs` — `Frame::CallGhost`（`Ghost` の直後・`ORDER` は 14）・見出しの行・区切りの群・`ghost_frame::register` から呼ぶ枠を登録。一覧の作りは `ghost_frame.rs` の関数を分け合う。
 - `crates/areka/src/install/startup.rs`・`install/mod.rs` — `decide_call_ghost` の結果を起動の選びへ渡さず `StartupCallGhost` として残し、`install::register` が 1 回きりの系を登録する。
 - 文字の見張りの試験: `crates/areka/src/runtime_tests/zorder_wiring_tests.rs`（受け口の列の字面）・`tick_gate_config_producers_tests.rs`（刻みを起こすファイルの表 42 → 43）・`runtime_tests/consumer_ledger_agreement_tests.rs`・`menu/mod_registry_tests.rs`・`menu/captions_tests.rs`。
-- 文書: `doc/ukadoc-coverage/ledger/sakura-script.toml`（`call,ghost` の行）・`shiori.toml`（6 行）・`doc/COMPAT_ARCHITECTURE.md` §8・`dist/README.txt`。
+- 文書: `doc/ukadoc-coverage/ledger/sakura-script.toml`（`call,ghost` の行）・`shiori.toml`（6 行）・`doc/COMPAT_ARCHITECTURE.md` §8・`dist/README.txt`。§8 には、台本の Reference を展開の前の形で載せること（SSP は展開の後）、`OnOtherGhostClosed` を「席と窓を降ろす前」に送ること（areka は閉じるときに `OnDestroy` を送らない）、背景で降ろし中の席を動いていない扱いにすることを書く。
 
 ## System Flows
 
@@ -284,7 +285,7 @@ stateDiagram-v2
 | 4.3 | 中断・終了で取りやめ | GhostCallProgress | `TalkGap::CancelledByUser`・`Left` | 呼び出し |
 | 4.4 | 204・送らないときは待たない | GhostCallProgress・kanade talk_gap | `MarkedEnd::NoTalk` | 呼び出し |
 | 4.5 | 止まりかけ・切り替え中は断る | GhostCallEntry | `CallVerdict::CallerUnavailable` | — |
-| 5.1 | `OnGhostCalled` の Reference | kanade boot・events | `BootOrigin::Called(CalledBy)`・`on_ghost_called` | 呼び出し |
+| 5.1 | `OnGhostCalled` の Reference | kanade boot・events | `BootOrigin::Called(ChangedFrom)`・`on_ghost_called` | 呼び出し |
 | 5.2 | 204 なら `OnBoot` | kanade boot（既存の腕） | `boot_root` | 呼び出し |
 | 5.3 | 台本なら起動の台詞・`OnBoot` を送らない | kanade boot（既存の腕） | — | 呼び出し |
 | 5.4 | 初めての起動は `OnFirstBoot` | kanade boot（`first_boot` 最優先） | `boot_root` | — |
@@ -296,7 +297,8 @@ stateDiagram-v2
 | 6.4 | 起動の台詞の前に止まったら送らず呼べなかった | SeatArrival・SeatClosing | `is_call_booting`・`ghost_call_failed` | 周り |
 | 6.5 | 呼んだ側が居なければ送らず記録 | SeatArrival | `ghost_call_complete_skipped` | 周り |
 | 6.6 | 呼び出しでない起動では送らない | SeatArrival（控えが無い） | — | — |
-| 7.1 | 1 体の終了で `OnOtherGhostClosed`（降ろす前・最後の台本） | SeatClosing・OtherGhostNotice・kanade talk_record | `take_down_seat`・`KanadeStopped.last_script` | 周り |
+| 6.7 | 起動の台詞を終えていない呼ばれた席への切り替えを断る | SwitchBoot（`request_ghost_switch_with`）・SeatArrival | `call_booting` | 周り |
+| 7.1 | 1 体の終了で `OnOtherGhostClosed`（降ろす前・閉じるきっかけの台本） | SeatClosing・OtherGhostNotice・kanade talk_record | `take_down_seat`・`KanadeStopped.closing_script` | 周り |
 | 7.2 | 既定へ戻さず降ろしたとき（Ref1 空） | SeatClosing | `StopHow::Fault`・`Lost` | 周り |
 | 7.3 | 全員が止まる場面では送らない | SeatClosing | `CloseScope::All`・`app_ending` | 周り |
 | 7.4 | 止まりかけには送らない | OtherGhostNotice | `recipients` | — |
@@ -438,7 +440,7 @@ pub fn request_ghost_call(world: &mut World, caller: GhostSeatId, req: CallReque
   - 呼ぶ側の席が止まりかけ → 取りやめ `closing`（4.3）。
   - 台詞の切れ目: `Ok(None)` 待つ／`Reached{script}` → 台本を控えて揃い待ちへ／`CancelledByUser` → `user_break`（4.3）／`Left{Closing}` → `closing`／`Left{GhostChange}` → `ghost_change`／`Left{NotSteady}` → `not_steady`／`NotSent` → `error!` で `not_sent`／受信端が切れた → 席がセッションを持てば `gap_overtaken`、持たなければ `caller_stopped`。
   - 写し: `SwitchCopy::Running` は答えを覗く（`switch_copy::take_done`）。答えの無いまま切れた → 元のフォルダで起こす（`error!(ghost_call_copy_lost)`・切り替えの前例と同じ）。
-  - 台詞と写しが揃ったら `boot_extra_seat_with(dir, GhostSeatOrigin::Called, BootOrigin::Called(CalledBy{caller の sakura_name, script（無ければ空）, caller の name, caller のフォルダの絶対パス}))`。成功 → 呼ばれた席に `ArrivalPending::Called` を置き `info!(ghost_call_booted)`。`Err` → `warn!(ghost_call_failed{reason})`（`DuplicateGhost` は `running_in_other_seat`・10.5）。どちらでも `CallInFlight` を外す。
+  - 台詞と写しが揃ったら `boot_extra_seat_with(dir, GhostSeatOrigin::Called, BootOrigin::Called(ChangedFrom{caller の sakura_name, script（無ければ空）, caller の name, caller のフォルダの絶対パス}))`。成功 → 呼ばれた席に `ArrivalPending::Called` を置き `info!(ghost_call_booted)`。`Err` → `warn!(ghost_call_failed{reason})`（`DuplicateGhost` は `running_in_other_seat`・10.5）。どちらでも `CallInFlight` を外す。
 - 席を忘れる口: 呼ぶ側の席が忘れられたら控えを捨て `warn!(ghost_call_dropped{reason: caller_gone})`。
 - 終わりの門: `exit_wait::register_gate(world, "ghost-call", …)` で、アプリの終わりに全部の控えを捨てて記録する。
 
@@ -482,6 +484,7 @@ pub fn boot_extra_seat_with(
 - `boot_into` の先頭（前提の確かめの後・`reopen_ghost_windows` の前）で `seat_running(&running_folder(ghost), Some(seat))`（`GhostDecision.folder` は `Option` なので、`None` のときも `boot_resolve::running_folder` がフォルダの末尾を返す）。席が返れば `warn!(ghost_switch_boot_refused{seat, ghost, other_seat, reason: running_in_other_seat})` を残して `false` を返す。呼び手の今の道がそのまま効く: 切り替え先なら `switch_to_default`（既定へ 1 回）、既定なら `fatal` → `on_seat_lost`（10.4）。
 - `switch_to_default` の「既定はほかの席に居るか」と `seat_closing::default_elsewhere` は `seat_running(DEFAULT, Some(seat))` を呼ぶ（判定の 1 本化）。
 - `request_ghost_switch_with` の `other_seat_of` と候補の絞りも `seat_running` を呼ぶ（10.3）。
+- `request_ghost_switch_with` は、席が `ArrivalPending::Called` を持つ間（呼ばれて起動の台詞を終えていない間）の切り替えを受け付けの時点で断る（`warn!(ghost_switch_refused{seat, reason: call_booting})`）。台本の `\![change,ghost]`・メニューのどちらの切り替えも同じ。呼び出しの控えが切り替えで上書きされる道を作らない。
 - `accept_switch` は `PrevGhost` に前のゴーストのシェルのフォルダ名（`runtime().mount().shell.dir` のフォルダ名）を控える。
 - `switch_to` は起動の由来が `ChangedFrom` のときだけ（読み直し・ネットワーク更新を除く）、席に `ArrivalPending::Changed{prev: PrevGhost の名前とシェル, script: handoff.script}` を置く。`switch_to_default` は控えの `script` を `None` にする（8.2 の Ref2＝空）。`fall_back_seat`（動いていたゴーストの SHIORI の失敗）は落ちたゴーストを `prev` にした控えを置く。
 
@@ -545,8 +548,8 @@ pub(crate) fn send_get(world: &World, seat: GhostSeatId, id: &'static str, refs:
 
 **Responsibilities & Constraints**
 - `on_seat_stopped` の先頭近く（アプリの終わりの腕の後・既定への戻しの判定の前）に腕を足す: `is_call_booting(seat)` なら、既定へ戻さず `take_down_seat` で降ろし、名簿から席の項目を外し（11.2）、`warn!(ghost_call_failed{reason: stopped_before_boot_talk_end, how})`。周りへの `OnOtherGhostClosed` は送らない（D12）。
-- `take_down_seat(world, seat, how, scope, reason, last_script)` の先頭（`unseat` の前）で、`scope == One` かつ `app_ending` でなく呼び出しの起動の途中でないとき、`recipients(exclude: [seat])` へ `OnOtherGhostClosed` を起きた順に送る。Ref1 は `how` が `Handshake`／`ScriptEnd`／`Forced` なら `last_script`、`Fault`／`Lost`／`Unwired`（kanade と結線していない席の `close_unwired`）なら空（7.1・7.2）。「すべて終了」は `CloseScope::All` で送らない。最後の 1 体は `quit_without_reservation` の道で `take_down_seat` に来ない（7.3）。
-- `last_script` は `on_seat_stopped` が `KanadeStopped.last_script` から渡し、`on_seat_lost` は `None` を渡す。
+- `take_down_seat(world, seat, how, scope, reason, closing_script)` の先頭（`unseat` の前）で、`scope == One` かつ `app_ending` でなく呼び出しの起動の途中でないとき、`recipients(exclude: [seat])` へ `OnOtherGhostClosed` を起きた順に送る。Ref1 は `how` が `Handshake`／`ScriptEnd`／`Forced` なら `closing_script`、`Fault`／`Lost`／`Unwired`（kanade と結線していない席の `close_unwired`）なら空（7.1・7.2）。「すべて終了」は `CloseScope::All` で送らない。最後の 1 体は `quit_without_reservation` の道で `take_down_seat` に来ない（7.3）。
+- `closing_script` は `on_seat_stopped` が `KanadeStopped.closing_script` から渡し、`on_seat_lost` は `None` を渡す。
 
 ### runtime（台本の受け口と台帳）
 
@@ -589,9 +592,8 @@ impl dola::cue::CueSink for CallCueSink { fn emit(&mut self, cue: TalkCue); }
 
 ```rust
 // change.rs
-pub enum BootOrigin { /* 既存 */ Called(CalledBy) }
-/// 呼んだゴーストの情報（`OnGhostCalled` の Ref0〜3）。
-pub struct CalledBy { pub sakura_name: String, pub script: String, pub name: String, pub dir: String }
+/// 呼ばれた起動。中身は呼んだゴーストの情報（`OnGhostCalled` の Ref0〜3）で、欄が同じ既存の `ChangedFrom` を使う。
+pub enum BootOrigin { /* 既存 */ Called(ChangedFrom) }
 
 pub enum KanadeNotice {
     /* 既存 */
@@ -609,18 +611,18 @@ pub enum TalkGap {
 pub struct KanadeStopped {
     pub cause: KanadeStopCause,
     pub handoff: Option<ChangeHandoff>,
-    /// このゴーストが最後に始めた台本（1 つも無ければ None）。
-    pub last_script: Option<String>,
+    /// 閉じるきっかけになった台本（`OnClose` の返した台本か `\-` を含む台本。強制・失敗・無ければ None）。
+    pub closing_script: Option<String>,
 }
 ```
 
 - 起動の根: `boot_root` に `BootOrigin::Called(from) => Some(events::on_ghost_called(from, &config.shell_folder, snapshot))`。`first_boot` は先に返るので初めての起動は `OnFirstBoot`（5.4）。BootType の `NoContent` は既存の腕で `OnBoot`（Ref6・7 は `Plain` と同じ＝前回きれいに終わった扱い・5.2）。台本なら `OnBoot` を飛ばす既存の腕（5.3）。根は許可表を通さない（`OnGhostChanged` と同じ）。
 - 許可表: `ALLOWED_EVENT_IDS` に 5 行、`ALLOWED_RESOURCE_IDS` に 1 行。
 - 台本の控え `talk_record`（`State.talk_record`）:
-  - `note_started(state, &actions)`: `step` の出す `Action::StartTalk` の台本を「最後に始めた台本」として控える（空の台本の起動の記録だけのトークは控えない）。
+  - `note_closing(state, script)`: 終わりの系列に入るとき、きっかけの台本を控える。「終了」の握手は `OnClose` が返した台本（204 なら控えない）、台本の `\-` は `\-` を含む今のトーク。強制・SHIORI の失敗では控えない。
   - `begin_boot(state, talk: Option<(TalkId, String)>)`: `to_baseware_version` が起動の台詞（無ければ `None`）を控える。
   - `observe_boot_talk(state) -> Option<Action>`: 見張りがあり、相が `Steady` で、終了・切替の保留が無く、今のトークが起動の台詞でない（終わった・中断・置き換わった・無かった）とき、`Action::Notice(KanadeNotice::BootTalkEnded{script})` を 1 回だけ返して見張りを外す。`step` の末尾で `talk_gap::observe` の後に呼ぶ。終了系列・切替の相へ入ったら送らない（止まる）。
-  - 止まりの知らせ: 殻が `notify_stop` に `last_script` を渡す。
+  - 止まりの知らせ: 殻が `notify_stop` に `closing_script` を渡す。
 - 台詞の切れ目: `observe` が印の応答の後に今のトークを印の台詞として控えるとき、その `ActiveTalk.script` を見張りに写し、`Reached` に載せる。
 
 **Implementation Notes**
@@ -633,11 +635,11 @@ pub struct KanadeStopped {
 - **呼び出し**（呼ぶ側の席に属す・寿命＝受け付けから起こすか取りやめるまで）: `CallInFlight`。
 - **起き終わりの控え**（起きた席に属す・寿命＝起こしてから `BootTalkEnded` か止まりまで）: `ArrivalPending`。
 - **席の同一性**: フォルダ名（`fold_key`）。どの時点でも、セッションを持つ席どうしでフォルダ名は重ならない（不変条件・10.1）。
-- **台本の控え**（kanade の `State` に属す）: 最後に始めた台本・起動の台詞の見張り。
+- **台本の控え**（kanade の `State` に属す）: 閉じるきっかけの台本・起動の台詞の見張り。
 
 ### Data Contracts & Integration
 - UI → kanade: `AwaitTalkGap{raise: GapRaise{id: "OnGhostCalling", references, method: Get}}`・`RaiseEvent{id, references, method: Get, reply: None}`。
-- kanade → UI: `KanadeNotice::BootTalkEnded{script}`・`TalkGap::Reached{marked, script}`・`KanadeStopped{.., last_script}`。
+- kanade → UI: `KanadeNotice::BootTalkEnded{script}`・`TalkGap::Reached{marked, script}`・`KanadeStopped{.., closing_script}`。
 - 台本の文字列は SHIORI が返した台本そのもの（環境変数の展開の前・未決の点 3）。
 
 ## Error Handling
@@ -663,6 +665,7 @@ pub struct KanadeStopped {
 | 呼んだ側が居ない・変わった・止まりかけ | `info ghost_call_complete_skipped{reason}` | `OnOtherGhostBooted` だけ送る |
 | 呼ぶ側の席が忘れられた・アプリの終わり | `warn ghost_call_dropped{reason}` | 控えを捨てる |
 | 切り替え先が起こす時点でほかの席で動いている | `warn ghost_switch_boot_refused{reason: running_in_other_seat}` | 既定へ 1 回戻す（今の道） |
+| 呼ばれて起動の台詞を終えていない席への切り替え | `warn ghost_switch_refused{reason: call_booting}` | 切り替えない |
 | 周りへの知らせを送れなかった | `warn other_ghost_notice_send_failed` | 次の受け手へ続ける |
 
 ### Monitoring
@@ -674,7 +677,7 @@ pub struct KanadeStopped {
 
 ### Unit Tests
 - kanade `boot_root_tests`: `Called` の根の Reference（0〜7）、204 → `OnBoot`（Ref6・7 が `Plain` と同じ）、台本 → `OnBoot` なし、`first_boot` → `OnFirstBoot` が勝つ（5.1〜5.4）。
-- kanade `talk_record_tests`: `BootTalkEnded` が 204 の起動で `Steady` の直後に 1 回、起動の台詞が起動中に終わった・定常で終わった・中断・置き換わったで 1 回、終了の保留・切替・`\-` で 0 回。`last_script` が最後の `StartTalk` の台本（起動の記録だけのトークは控えない）（6.1・7.1）。
+- kanade `talk_record_tests`: `BootTalkEnded` が 204 の起動で `Steady` の直後に 1 回、起動の台詞が起動中に終わった・定常で終わった・中断・置き換わったで 1 回、終了の保留・切替・`\-` で 0 回。`closing_script` が握手の `OnClose` の台本・`\-` を含む台本で、`OnClose` の 204・強制・失敗で `None`（6.1・7.1）。
 - kanade `talk_gap_tests`: `Reached.script` が印の台詞の台本・`NoTalk` で `None`・印なしで `None`（4.2・4.4）。許可表の数の試験（5 行・1 行）。
 - runtime `call_cue_tests`: 自己選別・名前・空の名前・`raise-event`・知らない option・刻みを起こす（2.1〜2.6）。台帳の見本と `check_script` の判定（12.1）。
 - session `other_ghost_notice_tests`: 5 つの Reference の並び（欠番の空文字・Ref14/15 の位置）と受け手の絞り（止まりかけ・切り替え中・呼び出しの起動の途中・除く席）（4.1・6.1・7.1・8.1・7.4・8.4）。
@@ -682,7 +685,7 @@ pub struct KanadeStopped {
 ### Integration Tests（session）
 - `ghost_call_tests`: 名前の解決の分かれ目（ふつう・`lastinstalled` の控え無し／指す先無し／動いている・`random` の候補の絞りと空・`sequential` の回しと飛ばしと空・自分自身）と断りの順（止まりかけ・切り替え中・控え済み・台詞の切れ目が使用中・文脈無し）。断りで席・窓・名簿が増えず、どのイベントも送られず、記録が 1 件以上（3.1〜3.5・4.5・9.1・9.2・9.5・9.6）。
 - `ghost_call_progress_tests`: 台詞の切れ目の結果 × 写し（無し・走っている・切れた）の表。`raise-event` 無しで写しが要らなければ同じ系の中で `Booted`。取りやめの各理由。起こした席の `OnGhostCalled` の Ref1（台本・空）（2.6・4.2〜4.4・5.1）。
-- `seat_arrival_tests`: `OnGhostCallComplete` → `OnOtherGhostBooted` の順と受け手（呼んだ側には `OnOtherGhostBooted` を送らない）、呼んだ側が止まった・切り替わった・止まりかけ、起動の台詞の前に止まった（既定へ戻さない・名簿から外す・`OnOtherGhostClosed` を送らない）、呼び出しでない起動で送らない、`OnOtherGhostChanged` の送る時点（`BootTalkEnded`）と既定への戻しの Ref2 空、1 体で送らない（6.1〜6.6・8.1〜8.4・9.3・11.2・13.1）。
+- `seat_arrival_tests`: `OnGhostCallComplete` → `OnOtherGhostBooted` の順と受け手（呼んだ側には `OnOtherGhostBooted` を送らない）、呼んだ側が止まった・切り替わった・止まりかけ、起動の台詞の前に止まった（既定へ戻さない・名簿から外す・`OnOtherGhostClosed` を送らない）、呼び出しでない起動で送らない、起動の台詞を終えていない呼ばれた席への切り替え（台本・メニュー）が `call_booting` で断られ控えが残る、`OnOtherGhostChanged` の送る時点（`BootTalkEnded`）と既定への戻しの Ref2 空、1 体で送らない（6.1〜6.6・8.1〜8.4・9.3・11.2・13.1）。
 - `seat_closing` の既存の試験に足す: `OnOtherGhostClosed` の握手・`\-`・失敗（既定がほかの席・既定も起きない）の Ref1、「すべて終了」・最後の 1 体・アプリの終わりで 0 件、送る時点が `unseat` の前（7.1〜7.4）。
 - `seat_running_race_tests`（件 1）: 席 A の切り替え先 X の受け付け後・起こす前に、席 B が X への切り替え／X の呼び出し／既定への戻しを受け付ける各組み合わせ。結果＝先に起こした方が X を持ち、後の方は起こす時点で断られ（切り替えは既定へ 1 回・既定もほかの席なら降ろす／呼び出しは席を残さない）、同時に 2 席が X を持つ時点が無い。先回りの断り（動いている X の受け付け・候補・メニューの印）。`hold_between` で起動がずれた場合。1 体のときの切り替えと既定への戻しが今と同じ。比べ方がフォルダ名（元の置き場と写しのパスが違っても同じゴースト）（10.1〜10.8）。
 - `ghost_seat_extra` の既存の試験: `Called` の由来で名簿の `add`／`bind`／`running`／失敗の `withdraw`、引数指定の起動で触れない（11.1〜11.3）。
@@ -699,21 +702,22 @@ pub struct KanadeStopped {
 - `--option callghost` の意味が「起動するゴーストを選ぶ」から「起動の後に 2 体目として呼ぶ」へ変わる。`GhostRoute::CallGhost`・`GhostInputs.call_ghost`・その試験（`boot_resolve_option_tests` ほか）は撤去し、`startup_call_tests` に置き換える。`dist/README.txt` の 44・75 行を直す。
 - 前回の並びに既に居るゴーストを `--install`＋`callghost` で入れ直したときは、復元で起きるので重ねて呼ばない（11.5）。
 
-## Open Questions / Risks
+## 設計討議で決めたこと（2026-12-06）
 
-設計の討議で決める点（各項に下書きで置いた仮定を書く）。
+設計の下書きの未決の点と検証の重大な指摘を、推奨案で一括して決めた。
 
-1. **kanade のウェーブの約束の外のファイル**: 理想の形では `schedule/talk_gap.rs`・`schedule/mod.rs`（2 行）・`schedule/types.rs`（1 欄）・新しい `schedule/talk_record.rs`・`msg.rs`（`KanadeStopped` の 1 欄）・`actor.rs`（552 行の 1 行）・`actor_stop.rs` に触る。`msg.rs`・`actor.rs` は約束で `mcp-ssp-catch-up` の持ち場、`schedule/mod.rs` もその「キューの持ち主」に当たりうる。**仮定**: 理想の形で設計し、触る行と着地の順を `mcp-ssp-catch-up` のセッションと合わせる（約束を理由に回避の形へ逃げない）。代わりの形（`msg.rs`・`actor.rs` を避ける）は「止まる直前に別の知らせで最後の台本を送る」だが、2 通の順に頼るので推さない。
-2. **台詞の切れ目の見張りが kanade ごとに 1 つ**: 呼ぶ側の席でシェルの切り替えか読み直しが進んでいれば `raise_event` の呼び出しを先回りで断る（`talk_gap_busy`）。呼び出しの待ちの間に向こうが始まって見張りを置き換えたら、呼び出しを取りやめる（`gap_overtaken`）。**仮定**: シェルの切り替え・読み直しの側は直さない（`reload.rs` は約束の外）。見張りを複数持てる形にするかは別の件。
-3. **台本の Reference は展開の前か後か**: SSP/2.9.42 は `OnGhostCallComplete` の Ref1 に環境変数を展開した後の台本（`%username` → 名前）を載せた。**仮定**: SHIORI が返した台本そのもの（展開の前）を載せ、SSP との違いを §8 に登記する（今の `OnGhostChanged` の Ref1 と同じ扱い）。
-4. **`OnOtherGhostClosed` の Ref1 で別れの台詞が無いとき**: `OnClose` が 204 だった握手では「最後に始めた台本」はずっと前のトークになりうる。**仮定**: kanade が最後に始めた台本をそのまま載せる（「無ければ空」は 1 つも台本を始めていないとき）。代わりの形は「終わりの系列で始めた台本だけ・無ければ空」。
-5. **切り替え先が起動できずに既定へ戻ったときの `OnOtherGhostChanged` の Ref0・4・14**: **仮定**: 周りが最後に見ていた前のゴースト（切り替えの元）を載せ、Ref2 は空（8.2）。動いていたゴーストの SHIORI の失敗で既定へ戻ったときは、落ちたゴーストを載せる。
-6. **呼び出しの起動を終えていない席が利用者の「終了」や台本の `\-` で閉じたとき**: **仮定**: 失敗の道と同じく `OnOtherGhostClosed` を送らない（周りは `OnOtherGhostBooted` を受けていない・6.4 の「呼べなかった」）。名簿からも外す。
-7. **周りへの知らせの受け手から切り替え中の席を外す**: 要件 7.1 は「残って動いている全部」だが、切り替え中の kanade は定常でなく汎用の入口が捨てる。**仮定**: 受け手の絞りを 5 つのイベントで 1 つにそろえ、切り替え中・止まりかけ・呼び出しの起動の途中の席を外す。
-8. **メニューの枠の位置**: **仮定**: 「ゴースト」の直後（SSP のメニューの並び）。区切りの群も「ゴースト」と同じ群。
-9. **呼ぶ側の席が待ちの間に切り替わり始めたとき（`raise_event` 無し・写しの待ち）**: **仮定**: 受け付けた時点の呼ぶ側の名前で呼び出しを続ける（取りやめるのは呼ぶ側の終了だけ・4.3）。`OnGhostCallComplete` は呼んだゴーストが変わっていれば送らない（6.5）。
-10. **呼ばれた席の由来**: **仮定**: `GhostSeatOrigin::Called` を足し、App の範囲の書き方は `Startup` と同じにする（記録で起動の席・復元と見分ける）。
-11. **閉じるときの順の読み**: 要件 7.1 の「終わるゴーストの `OnDestroy` より前」について、areka は閉じるときに `OnDestroy` を送らず、UI が止まりを知るのは閉じるゴーストの SHIORI を降ろした後。**仮定**: 「席を降ろす前（窓を閉じる前）」と読み、`take_down_seat` の `unseat` の前で送る。受け手から見た違いは無い（閉じるゴーストの SHIORI はほかのゴーストの知らせを受けない）。§8 に登記する。
+1. **kanade の約束の外のファイル**: 呼ばれた起動の中身は欄が同じ既存の `ChangedFrom` を使い回し、`lib.rs` に触らない。閉じるきっかけの台本は止まりの知らせ `KanadeStopped` に載せる（止まりの知らせ 1 通が中身を全部運ぶ）。`msg.rs`・`actor.rs`・`actor_stop.rs`・`schedule/` で触る行と着地の順は、実装の前に `mcp-ssp-catch-up` と共有メモで合わせる。
+2. **呼ばれた席の起動の途中の切り替え**: 呼ばれて起動の台詞を終えていない席への切り替えは、受け付けの時点で `call_booting` として断り記録する（起き終わりの控えが記録なしに上書きされる道を作らない）。
+3. **台詞の切れ目の見張りが 1 つ**: 呼ぶ側の席でシェルの切り替えか読み直しが進んでいれば `OnGhostCalling` つきの呼び出しを先回りで断り（`talk_gap_busy`）、待ちの間に見張りが置き換わったら取りやめる（`gap_overtaken`）。見張りを複数にはしない。
+4. **Reference の台本**: SHIORI が返したままの台本（環境変数の展開の前）を載せ、SSP との違いを §8 に書く。
+5. **`OnOtherGhostClosed` の Ref1**: 閉じるきっかけになった台本だけを載せる（握手の `OnClose` の台本・`\-` を含む台本）。`OnClose` の 204・強制・失敗では空。古いトークを載せない。
+6. **既定へ戻ったときの `OnOtherGhostChanged`**: 前の欄（Ref0・4・14）は周りが最後に見ていたゴースト（切り替えの元）、Ref2 は空。動いていたゴーストの SHIORI の失敗で戻ったときは落ちたゴースト。
+7. **起動の台詞の前に閉じた呼ばれた席**: `OnOtherGhostClosed` を送らず、呼べなかったとして記録し、名簿から外す。
+8. **受け手の絞り**: 5 つのイベントで 1 つの決まりにそろえ、止まりかけ・切り替え中・呼び出しの起動の途中の席を外す（要件 7.4 も同じ形に直した）。
+9. **メニューの位置**: 「ゴースト」の直後・同じ区切りの群。
+10. **待ちの間に呼ぶ側が切り替わり始めたとき**: 受け付けた時点の呼ぶ側で続け、取りやめるのは呼ぶ側の終了だけ。呼んだゴーストが変わっていれば `OnGhostCallComplete` を送らず記録する。
+11. **呼ばれた席の由来**: `GhostSeatOrigin::Called` を足し、名簿の書き方は起動の席と同じ。
+12. **「`OnDestroy` より前」の読み**: 「席と窓を降ろす前」と読み、§8 に書く。
 
 **Risks**
 - `KanadeNotice`・`TalkGap`・`KanadeStopped` の形の変更で、試験の構造体の字面が約 26 か所動く（機械的）。

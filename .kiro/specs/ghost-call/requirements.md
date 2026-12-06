@@ -108,15 +108,16 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 4. If 呼ばれたゴーストが起動の台詞を終える前に止まったとき, the areka shall `OnGhostCallComplete`・`OnOtherGhostBooted` を送らず、要件 9 の「呼べなかった」として扱う。
 5. If `OnGhostCallComplete` を送る時点で呼んだゴーストがもう動いていないとき（止まった・別のゴーストへ切り替わった）, the areka shall `OnGhostCallComplete` を送らず、そのことを記録し、`OnOtherGhostBooted` は要件 6.2 のとおり送る（切り替わった後の席の新しいゴーストにも送らない）。
 6. Where 呼び出しでなく起きたゴーストのとき（起動の席・前回の並びの復元・検査用の入口・切り替え先）, the areka shall `OnGhostCallComplete`・`OnOtherGhostBooted` を送らない（ukadoc の `OnOtherGhostBooted` は呼び出しの `OnGhostCallComplete` と同じときだけ）。
+7. While 呼ばれたゴーストが起動の台詞を終えていない間, the areka shall その席への切り替え（台本の `\![change,ghost]`・メニュー）を受け付けずに断り、そのことを記録する（起き終わりの知らせの筋を崩さない）。
 
 ### Requirement 7: 周りへの `OnOtherGhostClosed`
 **Objective:** As a ゴーストの作者, I want 並んでいたゴーストが 1 体で終わったことを残りのゴーストが知れること, so that 相方が帰ったときの台詞を書ける
 
 #### Acceptance Criteria
-1. When 2 体以上が動いている間に、あるゴーストの席が 1 体だけの終了で降ろされたとき（「終了」の握手・台本の `\-`）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed` を、Reference0＝終わったゴーストの本体側の名前、Reference1＝終わったゴーストが最後に再生した台本（別れの台詞・`\-` を含む台本・無ければ空）、Reference2＝終わったゴーストの名前、Reference7＝終わったゴーストのシェル名で、席が起きた順に、終わったゴーストを降ろす前に送る（SSP/2.9.42 の測りと同じ＝終わるゴーストの `OnDestroy` より前）。
+1. When 2 体以上が動いている間に、あるゴーストの席が 1 体だけの終了で降ろされたとき（「終了」の握手・台本の `\-`）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed` を、Reference0＝終わったゴーストの本体側の名前、Reference1＝終わったゴーストの閉じるきっかけになった台本（「終了」の握手で `OnClose` が返した別れの台詞・`\-` を含む台本・無ければ空）、Reference2＝終わったゴーストの名前、Reference7＝終わったゴーストのシェル名で、席が起きた順に、終わったゴーストを降ろす前に送る（SSP/2.9.42 の測りと同じ＝終わるゴーストの `OnDestroy` より前）。
 2. When SHIORI の失敗などで、既定のゴーストへ戻さずに席が降ろされたとき（既定のゴーストがほかの席で動いている・既定のゴーストも起きない）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed`（Reference1＝空）を送る。
 3. While 「すべて終了」・最後の 1 体の「終了」・OS のシャットダウンで全部のゴーストが止まる間, the areka shall `OnOtherGhostClosed` を送らない（全員が止まる場面では「他が終わった」の知らせを受けて話すゴーストが残らない）。
-4. The areka shall 止まりかけ（終わりの握手の途中）のゴーストへ `OnOtherGhostClosed` を送らない。
+4. The areka shall 止まりかけ（終わりの握手の途中）のゴースト・自分の席の切り替えの途中のゴースト・呼ばれて起動の台詞を終えていないゴーストへ `OnOtherGhostClosed` を送らない。
 
 ### Requirement 8: 周りへの `OnOtherGhostChanged`
 **Objective:** As a ゴーストの作者, I want 並んでいたゴーストが別のゴーストへ切り替わったことを残りのゴーストが知れること, so that 相方の入れ替わりに反応できる

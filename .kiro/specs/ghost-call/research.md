@@ -355,3 +355,11 @@
 ### 10.5 ウェーブの約束との関係（未決の点 1）
 
 kanade で約束（`change.rs`・`schedule/boot.rs`・`schedule/events.rs`・`schedule/resources.rs`）の外に触るのは `schedule/talk_gap.rs`・`schedule/mod.rs`（2 行）・`schedule/types.rs`（1 欄）・新しい `schedule/talk_record.rs`・`msg.rs`（1 欄）・`actor.rs`（1 行）・`actor_stop.rs`。`msg.rs`・`actor.rs` は約束で `mcp-ssp-catch-up` の持ち場なので、触る行と着地の順をそのセッションと合わせる（設計の討議の議題）。
+
+## 11. 設計討議の決め（2026-12-06）
+
+設計の未決の点 11 件と検証の重大な指摘 2 件を、推奨案で一括して決めた（中身は `design.md` 末尾の「設計討議で決めたこと」）。下書きから変えたのは 3 点。
+
+- 呼ばれた起動の中身は新しい型を作らず既存の `ChangedFrom` を使う（欄と意味が同じ・kanade の `lib.rs` に触らない）。
+- `OnOtherGhostClosed` の Ref1 は「最後に始めた台本」から「閉じるきっかけになった台本」へ（`OnClose` の 204 で何分も前のトークを載せない）。`KanadeStopped` の欄の名前も `closing_script` に変えた。
+- 呼ばれて起動の台詞を終えていない席への切り替えを `call_booting` で断る（要件 6.7 を足した）。
