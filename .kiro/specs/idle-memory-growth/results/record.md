@@ -9,6 +9,7 @@
 | `memlong-1-recount` | long（25 分・`idle-cpu-load` の走りの生の採取を数え直したもの） | 数え直し済み | 使わない（道具の確かめと要件の数の突き合わせ） |
 | `hour-before-1-FAILED` | hour（60 分） | 始まってすぐ終わった（areka の終了コード 1・2026-12-06T09:15:13.483Z。run-meta は `shiori_helper_present = False`＝32bit の SHIORI ヘルパ `areka-shiori-host.x86.exe` が無かった）。採取は `target\perf\idle-memory-growth\hour-before-1-FAILED\` の `FAILED.txt`・`run-meta.txt` に残し、`results/` へは写さない | 使わない |
 | `hour-before-1` | hour（60 分） | 判定済み（`rising`） | 使う（直しの前の 1 本） |
+| `heap-1` | hour（60 分・ヒープの記録つきの調べの走り。昇格した端末で `tools/perf/heap-trace.ps1` を開発者が回した） | ヒープの記録を読んだ（記録の窓は 2026-12-06T10:50:58.781Z〜11:11:45.421Z。走りが 60 分の自動終了に届く前に読んだ） | 使わない（記録が確保の振る舞いを変えうる） |
 
 ## 条件の表
 
@@ -87,3 +88,62 @@ WorkingSet の刈り込み（`hour-before-1`）: `hour-before-1/procs.csv` の a
 ## 原因・直しと確かめ・閉じ方
 
 直しの前の 1 時間の走りは `rising` で、原因の調べ（タスク 4）から書く。
+
+### ヒープの記録（`heap-1`・タスク 4.1）
+
+要約は `results/heap-1/heap-top.txt`（上位 20 経路・トークあたりの残り・数え方）。ETL（3.3 GB）と全経路の出力 `heap-stacks.txt` は `target\perf\idle-memory-growth\heap-1\` に置いたまま、`results/` へは写さない。
+
+条件:
+
+| 項目 | 値（出どころ） |
+|---|---|
+| 実行体 | `hour-before-1` と同じ（`exe_sha256` 2D6C9C448D22D65D8D97F7D86D9ACCBF4BE6DF395B9F8E31F4E1BF261E18DE47・`heap-1/run-meta.txt`） |
+| 走り | `-Profile hour -Build release`・SSP なし・`git_head` 095270e47fb463dc654f0e60cdffa29729826e0a・areka の pid 40128・起動 2026-12-06T10:39:56.95Z（`run.log` の最初の行） |
+| カーソル退避 `cursor_park` | 退避できなかった（`not parked: SetCursorPos returned True, cursor at 5,8`・`heap-1/run-meta.txt`）。`hour-before-1` は 8,8。CPU の水準が変わりうる違いだが、この走りは CPU を使わない |
+| 記録の窓 | 10:50:58.781Z〜11:11:45.421Z（20 分 46.6 秒。`xperf -a tracestats`。失われたバッファと事象は 0）。起動から 11 分＝定常の始まり（起動 + 60 秒）から 10 分で始めた |
+| 窓の中のトーク | `steady_talk` 55 回（talk_id 30〜84）・`steady_talk_done` 55 回（`heap-1/run.log` を時刻で絞って数えた）。記録の終わりは talk_id=84 の終わり（11:11:37.035Z）の 8 秒後で、talk_id=85（11:11:46.737Z）の前（話している途中のトークは無い）。`procs.csv` の private は 11:11:30.064Z と 11:11:45.045Z でどちらも 250.50 MB で、終わりに段はかかっていない。道具の止め方（20 分の後の最初の `steady_talk_done` の 30 秒後）はトークの間隔より長く、段が戻った後に止まる保証は無い（README §20） |
+| 記号 | 解けた。1,343 経路のうち 1,284 経路に `areka.exe!` のフレームがある（`_NT_SYMBOL_PATH` は `target\release`、記号の控えは `target\perf\idle-memory-growth\symcache`） |
+
+設計との違い（design.md「HeapTraceProcedure」）:
+
+- 道具の script を 1 本作った（`tools/perf/heap-trace.ps1`）。設計は「新しい道具の script は作らない」だった。進行役が、開発者の手を昇格した端末での 1 コマンドに減らすために作らせた。昇格していなければ何も始めず 5 で終わり、途中の失敗や Ctrl+C でも xperf の記録を必ず止め、自己試験が 18 件ある（`-SelfTest`）。
+- xperf の引数が設計の手順 2・3 と違う。カーネルの記録とヒープの記録を別のセッションで同時に始め（`-on PROC_THREAD+LOADER … -f <heap-1>\kernel.etl -start AreKaHeap -heap -Pids <pid> -stackwalk HeapAlloc+HeapRealloc … -f <heap-1>\heap.raw.etl`）、カーネルの記録にも `-f` を付けた（省くとドライブの直下の `\kernel.etl` に書かれ、置き場を作業場の `target\` の下に限る決まりに反する）。止めは `-stop AreKaHeap -heap -stop -d <heap-1>\heap.etl` で 2 本を 1 本にまとめた（記号を解くのにカーネルの記録の読み込みの事象が要る）。引数は README §20 に書いた。
+- `heap-1` は §19 と同じ `-Profile hour`（60 分）で取り、記録を止めた後も約 29 分走り続けた。その後、道具は `-Profile probe`（36 分で自動で終わる判定に使わない水準。`tools/perf/invoke-perf-run.ps1` に足した）を使うように改め、全部で約 37 分になった。記録の窓（定常の始まりから 10 分後に始めて 20 分）は変えていない。終わりの `HEAP-TRACE RESULT` の行は `heap-trace.txt` の末尾にも足す（README §20）。
+
+数え方: `xperf -a heap -stacks so` の「残り」（窓の中で確保され、窓の終わりにまだ生きている量）を経路ごとに読み、55 回で割ってトークあたりにした。窓の前に確保された物は見えないので、窓の中で作り直された長生きの物は丸ごと残りに数えられる。トークあたりの値は、その経路が 1 トークで残す量の上限の目安である。
+
+全体: 残り 2,896.4 KB（4,813 個）＝ 1 トークあたり 52.7 KB。同じ長さの窓で `hour-before-1` の後半の傾き（0.0526 MB/分）が増やす量は約 1,119 KB ＝ 1 トークあたり 20.3 KB で、残りの方が大きい（上の数え方のため。残りの全部が溜まりではない）。
+
+当てた先（`heap-top.txt` の「attributed to」ごとのまとめ）:
+
+| 集まり・経路 | 残り | トークあたり | 当てられたか |
+|---|---|---|---|
+| bevy の除去の記録（`bevy_ecs::lifecycle::RemovedComponentMessages::write`・6 経路） | 469.0 KB（17 個） | 8.53 KB | 当てられた（集まりと書き手）。窓の中の確保は 0 回で、再確保だけが 32 回ある＝定常の間も除去の記録の Vec の容量が伸び続けている。捨てる口が無い（`World::clear_trackers` を本番で呼ばない・`research.md`）ことと合う。書き手は `areka_emo_text` の `ViewboxExecutor::render_styled` からの `World::despawn`（トークごとの文字の行の節の作り直し）・`areka_runtime::frame::frame_system`・コマンドの `BundleRemover::remove`。どの部品（ComponentId）の記録かは経路に出ない（実行時の値のため） |
+| Intel の GPU のドライバ（`igd10umt64xe.dll`。`areka.exe` のフレームが無い 19 経路 900.8 KB と、areka のメッセージの回しから win32k の呼び戻しで入る 31 経路 536.2 KB） | 1,437.0 KB | 26.1 KB | areka の外（ドライバ・DirectComposition）。この 1 本の記録では上限があるか（頭打ちになるキャッシュか）は分からない |
+| Direct2D・DirectWrite（`ID2D1RenderTarget::EndDraw` 290.7 KB・`ID2D1DeviceContext::CreateBitmap` 147.7 KB・`IDWriteTextLayout::Draw` 54.2 KB。どれも `areka_emo_text` の文字の行の描画の下） | 492.6 KB | 8.96 KB | 型は D2D・DWrite の中で止まる。段のあるトーク 32 の窓（下）では、段の標本の時点で `CreateBitmap` 234.7 KB・`render_surface` 190.7 KB・`IDWriteTextLayout::Draw` 70.8 KB が今の文字の絵として生きており、次のトークで作り直される物と読める |
+| wintf の面の描画（`wintf::ecs::graphics::systems::render::render_surface`・87 経路） | 190.3 KB | 3.46 KB | 中はドライバの確保。上限があるかは分からない |
+| ログの履歴（`areka_session::log_history::body_text`・6 経路） | 26.2 KB（56 個） | 0.48 KB | 上限のある集まり。1 トークに 1 件、種類ごとに 1,000 件まで（`PER_KIND_CAP`）・本文は 4,096 字まで（`BODY_CAP_CHARS`）（`crates/areka-session/src/log_history.rs`） |
+
+トークと private の段（`-range` で読んだ。数は記録の始め 10:50:58.781034Z からのマイクロ秒で区切り、残り＝範囲の中で確保され範囲の終わりにまだ生きている塊（範囲の後の解放は見ない）、Extents＝範囲の中で作られ終わりにまだあるヒープの広がり（`Out Ext KB`）。元は `target\perf\idle-memory-growth\heap-1\` の `step-<トーク>-<時点>-totals.txt`・`step-talk32-atstep-stacks.txt`・`step-talk49-later-stacks.txt`・`talk56-*.txt`。private は `heap-1/procs.csv` の 15 秒ごとの標本）:
+
+| トーク | 話している間 | private の動き | 範囲の始め → 終わり | 残り | Extents |
+|---|---|---|---|---|---|
+| 32（戻る段） | 10:51:46.726Z〜10:51:53.921Z | 247.08 MB（10:51:48.219Z）→ 248.60（10:52:00.318Z・+1.52 MB）→ 248.66（10:52:16.132Z）→ 247.18（10:52:30.367Z・−1.48 MB）。間にトーク 33・34 | 10:51:46.000Z → 話し終わり 10:51:54.000Z | 637.5 KB（1,638 個） | 68.0 KB |
+| | | | 同 → 段の標本 10:52:00.318Z | 637.5 KB（1,638 個） | 68.0 KB |
+| | | | 同 → 段の戻った標本 10:52:30.367Z | 736.2 KB（1,725 個） | 172.0 KB |
+| 44（戻る段） | 10:56:04.726Z〜10:56:11.424Z | 247.21 MB（10:55:59.833Z）→ 248.92（10:56:14.828Z・+1.71 MB）→ 248.97（10:56:33.061Z）→ 247.35（10:56:44.867Z・−1.62 MB）。間にトーク 45 | 10:56:04.000Z → 話し終わり 10:56:12.000Z | 587.0 KB（1,486 個） | 0.0 KB |
+| | | | 同 → 段の標本 10:56:14.828Z | 587.0 KB（1,486 個） | 0.0 KB |
+| | | | 同 → 段の戻った標本 10:56:44.867Z | 376.1 KB（1,142 個） | 0.0 KB |
+| 49（残る段） | 10:58:19.735Z〜10:58:25.526Z | 247.56 MB（10:58:16.140Z）→ 249.89（10:58:29.959Z・+2.33 MB）。その後 11:02:44.784Z まで 249.88〜250.21 で戻らない | 10:58:19.000Z → 話し終わり 10:58:26.000Z | 1,892.1 KB（2,101 個） | 1,464.0 KB |
+| | | | 同 → 段の標本 10:58:29.959Z | 1,899.0 KB（2,105 個） | 1,464.0 KB |
+| | | | 同 → 1 分後 10:59:30.000Z | 2,176.2 KB（2,191 個） | 1,732.0 KB |
+| 56（段の無いトーク・比べ） | 11:00:59.734Z〜11:01:03.528Z | 250.13 MB（11:00:54.699Z）・250.18（11:01:00.079Z）・250.13（11:01:15.183Z）で段は無い | 11:00:59.000Z → 11:01:04.000Z | 196.7 KB（557 個） | 0.0 KB |
+| | | | 同 → 11:01:20.000Z | 214.4 KB（564 個） | 0.0 KB |
+
+窓の中で段（±1.5 MB 前後）が見えた標本は 10:52:00・10:53:14・10:54:15・10:56:14・10:57:44・10:58:29・11:02:59 で、10:58:29 のもの（トーク 49）だけが戻らなかった（11:02:59 のトーク 61 の段は戻った後に 0.26 MB 残った）。
+
+トーク直後の約 1.5 MB の段（戻る段）: 段のあるトーク 32 と 44 で読んだ。トークの始めから確保されて段の標本の時点で生きているヒープの塊は 637.5 KB と 587.0 KB で、段（1.52 MB と 1.71 MB）に足りない（多くて約 41 % と約 34 %）。中身はトーク 32 で `CreateBitmap` 234.7 KB・`render_surface` 190.7 KB・`IDWriteTextLayout::Draw` 70.8 KB ほかの文字の行の絵。ヒープの広がりの増えは 68 KB と 0 KB。private が 1.48 MB と 1.62 MB 戻ったとき、同じ塊は一緒には減っていない（+98.7 KB と −210.9 KB）。よって、段のうち来ては戻る部分は、これらの標本の時点で生きているヒープの塊ではない。除けていないもの: 標本の間だけ生きる塊（2 つの時点の間で確保されて解放されたもの）、解放の後もヒープが持ち続ける確保済みの領域、VirtualAlloc（今の記録はカーネルの旗 `VIRT_ALLOC` を付けておらず取っていない）。段の正体はこの記録では分からない。段は直さない（要件 6.8）。
+
+残る段（トーク 49）: 窓の全体の private の増え（246.93 MB（10:50:59.994Z）→ 250.50 MB（11:11:45.045Z）＝ +3.57 MB）の約 3 分の 2 がこの 1 つの段で、ヒープの上にある。ヒープの広がりが 1,464 KB 増え、段の標本の時点で生きている塊は 1,899.0 KB。1 分後（10:59:30.000Z）の 2,176.2 KB の内訳は、`areka.exe` のフレームの無い Intel のドライバ 701.0 KB・areka のメッセージの回しから入るドライバ（DirectComposition・d3d11）520.1 KB・D2D の `EndDraw` 271.3 KB・bevy の `RemovedComponentMessages::write` 264.0 KB（2 個。窓の全体の 3 位の 256 KB の再確保 1 回はここで起きた）・`render_surface` 152.3 KB・`CreateBitmap` 120.4 KB。窓の全体の 1〜3 位（408.4・399.4・256.0 KB）はほとんどこの範囲のもの（404.3・399.4・256.0 KB）で、上のトークあたりの値は、一度に来た物を 55 回に均した数である。
+
+結論（タスク 4.1）: 集まりと書き手は見つかった。定常の間も容量が伸び続ける（再確保だけの）bevy の除去の記録（`RemovedComponentMessages`）で、書き手は `areka_emo_text` の `ViewboxExecutor::render_styled` からの `World::despawn`・`areka_runtime::frame::frame_system`・コマンドの `BundleRemover::remove`。ただし経路は bevy の内部の `RemovedComponentMessages::write` で止まり、どの部品の種類（ComponentId）の記録が伸びているかも、記録の長さ（件数）も指せない。これは設計の HeapTraceProcedure の「当てられないとき」（経路が bevy の内部で止まり、どの部品の記録かを指せない）の枝にあたる。次はタスク 4.2（MemDiag・既定 OFF の `[mem]` 行）へ進む。Intel の GPU のドライバの確保は areka の外で、上限があるかはこの記録では決められない。

@@ -1,0 +1,188 @@
+heap-top.txt -- idle-memory-growth heap-1 (xperf heap trace, not used for the verdict)
+
+source  : target/perf/idle-memory-growth/heap-1/heap.etl (merged, 3.3 GB, lost buffers 0, lost events 0)
+command : xperf -i heap.etl -tle -symbols -a heap -pid 40128 -stacks so
+          _NT_SYMBOL_PATH=<worktree>/target/release  _NT_SYMCACHE_PATH=<worktree>/target/perf/idle-memory-growth/symcache
+process : areka.exe pid 40128 (release, CARGO_PROFILE_RELEASE_DEBUG=line-tables-only, run hour, no SSP)
+window  : 2026-12-06T10:50:58.781Z .. 2026-12-06T11:11:45.421Z (20 min 46.6 s; from xperf -a tracestats)
+          areka started 10:39:56.95Z -> trace began 11 min after launch (steady start + 10 min)
+talks   : 55 steady_talk marks in the window (run.log, event="steady_talk"); 55 steady_talk_done too;
+          the trace stopped 8 s after the done mark of talk_id=84 and before talk_id=85, so no talk was in flight
+symbols : resolved; 1284 of 1343 stacks contain an areka.exe! frame
+
+How to read:
+  out_kb / out#   bytes / blocks allocated (or realloc-grown) inside the window and still live at its end.
+  per_talk_kb     out_kb / 55 talks. An upper bound of what the path keeps per talk: blocks allocated
+                  before the window are not seen, so a replaced long-lived buffer counts here in full.
+  alloc# realloc# all allocations / reallocations of the path in the window (freed ones included).
+  attributed to   innermost areka.exe frame that is not alloc/core/std/hashbrown (generics stripped);
+                  for stacks with no areka.exe frame, the module chain from the innermost frame.
+  The element type in RawVec::grow_one<...> is not trustworthy: identical code is folded by the linker
+  (the same machine code serves every element type), so the symbol name picks one of them.
+
+totals  : out 2896.4 KB in 4813 blocks over 1343 stacks -> 52.7 KB per talk (upper bound, see above)
+compare : private floor slope of the latter half of hour-before-1 = 0.0526 MB/min = 1119 KB over this window = 20.3 KB per talk
+
+Top 20 paths by outstanding bytes
+rank  out_kb  out#  per_talk_kb  alloc#  realloc#  first_module    attributed to / areka.exe caller chain
+   1   408.4    47         7.43      72         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+   2   399.4    22         7.26      22         0  igd10umt64xe.dll  areka.exe!areka::main
+                                                          <- areka::main
+                                                          <- main
+                                                          <- __scrt_common_main_seh
+   3   256.0     1         4.65       0         1  areka.exe       areka.exe!bevy_ecs::lifecycle::RemovedComponentMessages::write
+                                                          <- bevy_ecs::lifecycle::RemovedComponentMessages::write
+                                                          <- areka_runtime::frame::frame_system
+                                                          <- bevy_ecs::system::exclusive_function_system::impl$2::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::__rust_begin_short_backtrace::run_unsafe
+   4   199.7    11         3.63      11         0  igd10umt64xe.dll  areka.exe!windows::Win32::Graphics::Direct2D::ID2D1RenderTarget::EndDraw
+                                                          <- windows::Win32::Graphics::Direct2D::ID2D1RenderTarget::EndDraw
+                                                          <- areka_emo_text::viewbox_draw::record::impl$0::sync_lines::closure$2
+                                                          <- areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled
+                                                          <- areka_emo_text::actor::present::present_frame
+   5   192.0    13         3.49       0        25  areka.exe       areka.exe!bevy_ecs::lifecycle::RemovedComponentMessages::write
+                                                          <- bevy_ecs::lifecycle::RemovedComponentMessages::write
+                                                          <- bevy_ecs::world::entity_access::world_mut::EntityWorldMut::despawn_with_caller
+                                                          <- bevy_ecs::world::World::despawn
+                                                          <- areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled
+   6   149.0   581         2.71     666         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+   7   111.1   278         2.02     286         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+   8    94.7   256         1.72     256         0  igd10umt64xe.dll  areka.exe!areka::main
+                                                          <- areka::main
+                                                          <- main
+                                                          <- __scrt_common_main_seh
+   9    86.5     6         1.57       6         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+  10    70.0    15         1.27      15         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+  11    57.1    30         1.04    1980         0  -               no areka.exe frame: 
+  12    48.7     9         0.89   10978         0  ucrtbase.dll    areka.exe!windows::Win32::Graphics::DirectWrite::IDWriteTextLayout::Draw
+                                                          <- windows::Win32::Graphics::DirectWrite::IDWriteTextLayout::Draw
+                                                          <- areka_emo_text::viewbox_draw::record::impl$0::sync_lines::closure$2
+                                                          <- areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled
+                                                          <- areka_emo_text::actor::present::present_frame
+  13    47.4   128         0.86     128         0  igd10umt64xe.dll  areka.exe!windows::Win32::Graphics::Direct2D::ID2D1RenderTarget::EndDraw
+                                                          <- windows::Win32::Graphics::Direct2D::ID2D1RenderTarget::EndDraw
+                                                          <- areka_emo_text::viewbox_draw::record::impl$0::sync_lines::closure$2
+                                                          <- areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled
+                                                          <- areka_emo_text::actor::present::present_frame
+  14    36.8    37         0.67    1611         0  igd10umt64xe.dll  areka.exe!wintf::ecs::graphics::systems::render::render_surface
+                                                          <- wintf::ecs::graphics::systems::render::render_surface
+                                                          <- bevy_ecs::system::function_system::impl$12::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::__rust_begin_short_backtrace::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::single_threaded::impl$0::run
+  15    26.7    16         0.49     716         0  igd10umt64xe.dll  areka.exe!wintf::ecs::graphics::systems::render::render_surface
+                                                          <- wintf::ecs::graphics::systems::render::render_surface
+                                                          <- bevy_ecs::system::function_system::impl$12::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::__rust_begin_short_backtrace::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::single_threaded::impl$0::run
+  16    26.1    55         0.47      55         0  areka.exe       areka.exe!areka_session::log_history::body_text
+                                                          <- areka_session::log_history::body_text
+                                                          <- tracing_subscriber::layer::layered::impl$1::event
+                                                          <- tracing_core::event::Event::dispatch
+                                                          <- areka_kanade::schedule::step
+  17    24.5  1077         0.45    1618         0  igd10umt64xe.dll  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+  18    20.8     4         0.38     179         0  igd10umt64xe.dll  areka.exe!wintf::ecs::graphics::systems::render::render_surface
+                                                          <- wintf::ecs::graphics::systems::render::render_surface
+                                                          <- bevy_ecs::system::function_system::impl$12::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::__rust_begin_short_backtrace::run_unsafe
+                                                          <- bevy_ecs::schedule::executor::single_threaded::impl$0::run
+  19    20.5     1         0.37       1         0  areka.exe       areka.exe!areka_emo_text::draw::metrics::DWriteMetrics::measure
+                                                          <- areka_emo_text::draw::metrics::DWriteMetrics::measure
+                                                          <- areka_emo_text::draw::metrics::impl$1::advance
+                                                          <- areka_emo_text::layout::styled::glyph_style_advance::closure$0
+                                                          <- areka_emo_text::layout::styled::glyph_style_advance
+  20    20.5     1         0.37       1         0  areka.exe       areka.exe!areka_emo_text::draw::metrics::DWriteMetrics::measure
+                                                          <- areka_emo_text::draw::metrics::DWriteMetrics::measure
+                                                          <- areka_emo_text::draw::metrics::impl$1::advance
+                                                          <- areka_emo_text::layout::styled::glyph_style_advance::closure$0
+                                                          <- areka_emo_text::layout::styled::glyph_style_advance
+
+Outstanding grouped by the attributed frame (all 1343 stacks, top 15)
+  out_kb  out#  stacks  per_talk_kb  attributed to
+   900.8  2141      19        16.38  no areka.exe frame: igd10umt64xe.dll > kernel32.dll
+   536.2   363      31         9.75  areka.exe!areka::main
+   469.0    17       6         8.53  areka.exe!bevy_ecs::lifecycle::RemovedComponentMessages::write
+   290.7   232      62         5.29  areka.exe!windows::Win32::Graphics::Direct2D::ID2D1RenderTarget::EndDraw
+   190.3   419      87         3.46  areka.exe!wintf::ecs::graphics::systems::render::render_surface
+   147.7   408     110         2.69  areka.exe!windows::Win32::Graphics::Direct2D::ID2D1DeviceContext::CreateBitmap
+    57.4    31       2         1.04  no areka.exe frame: 
+    54.2    59       8         0.99  areka.exe!windows::Win32::Graphics::DirectWrite::IDWriteTextLayout::Draw
+    48.8   334       4         0.89  areka.exe!areka_emo_text::draw::metrics::DWriteMetrics::measure
+    45.6   100      73         0.83  areka.exe!bevy_ecs::system::function_system::impl$12::run_unsafe
+    26.2    56       6         0.48  areka.exe!areka_session::log_history::body_text
+     9.7     2      25         0.18  no areka.exe frame: areka.exe > kernel32.dll
+     8.9     4       6         0.16  no areka.exe frame: igd10umt64xe.dll > igdgmm64.dll > kernel32.dll
+     8.7    38      41         0.16  areka.exe!wintf::ecs::graphics::composite::SurfaceComposite::present
+     8.4   169       5         0.15  areka.exe!tracing_subscriber::layer::layered::impl$1::event
+
+Notes
+  areka::main as the attributed frame (ranks 2 and 8): the innermost frames are igd10umt64xe.dll (Intel GPU
+  user-mode driver) > d3d11 > dcomp > CoreMessaging > user32 > win32k callback; areka.exe only appears as
+  the message loop that dispatched the callback. These are driver/DirectComposition allocations.
+  RemovedComponentMessages::write (ranks 3 and 5, 469.0 KB in 6 stacks): only reallocations (realloc# 32,
+  alloc# 0), i.e. the bevy removal-record Vecs keep growing their capacity during steady state. Writers:
+  World::despawn from areka_emo_text ViewboxExecutor::render_styled (text line nodes rebuilt per talk),
+  frame_system, and command-queue BundleRemover::remove. Which ComponentId each Vec belongs to is not visible
+  in the stacks (the ComponentId is a runtime value).
+
+Talks and the private steps (procs.csv private, 15 s samples; ranges read with
+  xperf -i heap.etl -tle -a heap -pid 40128 -range <from_us> <to_us> -totals   (us from 10:50:58.781034Z)
+  out_kb = blocks allocated inside the range and still live at its end (frees after the range are not seen);
+  ext_kb = heap extents (Out Ext KB) created inside the range and still outstanding at its end.
+  raw outputs: target/perf/idle-memory-growth/heap-1/step-<talk>-<point>-totals.txt, step-talk32-atstep-stacks.txt,
+  step-talk49-later-stacks.txt, talk56-*.txt)
+
+Steps that come back (the ~1.5 MB step after a talk)
+  talk 32  speaking 10:51:46.726Z..10:51:53.921Z (talks 33 and 34 follow at 10:52:05.7Z and 10:52:23.8Z)
+           private 247.08 MB @10:51:48.219Z -> 248.60 @10:52:00.318Z (+1.52 MB) -> 248.66 @10:52:16.132Z
+                   -> 247.18 @10:52:30.367Z (-1.48 MB)
+    range from 10:51:46.000Z to        out_kb   out#  ext_kb
+      10:51:54.000Z (talk end)          637.5   1638    68.0
+      10:52:00.318Z (step sample)       637.5   1638    68.0
+      10:52:30.367Z (step returned)     736.2   1725   172.0
+    (from 10:51:30.000Z to the step sample: 674.5 KB, 1808 blocks, ext 136.0 KB)
+    at the step sample by attributed frame: D2D CreateBitmap 234.7 KB, wintf render_surface 190.7 KB,
+    DWrite TextLayout::Draw 70.8 KB, bevy run_unsafe 46.5 KB, D2D EndDraw 17.3 KB (text line bitmaps of the talk)
+  talk 44  speaking 10:56:04.726Z..10:56:11.424Z (talk 45 follows at 10:56:31.7Z)
+           private 247.21 MB @10:55:59.833Z -> 248.92 @10:56:14.828Z (+1.71 MB) -> 248.97 @10:56:33.061Z
+                   -> 247.35 @10:56:44.867Z (-1.62 MB)
+    range from 10:56:04.000Z to        out_kb   out#  ext_kb
+      10:56:12.000Z (talk end)          587.0   1486     0.0
+      10:56:14.828Z (step sample)       587.0   1486     0.0
+      10:56:44.867Z (step returned)     376.1   1142     0.0
+  Reading: heap blocks born since the talk began and live at the step sample are 637.5 KB / 587.0 KB, short of the
+  step (1.52 / 1.71 MB; at most ~41 % / ~34 % of it), with heap extent growth 68 / 0 KB. When private fell back
+  by 1.48 / 1.62 MB the same blocks did not fall with it (+98.7 KB / -210.9 KB). So the part of the step that
+  comes and goes is not heap blocks live at these sample points. Not excluded: blocks that live only between
+  the endpoints (allocated and freed between two of them), commit the heap keeps after a free, and VirtualAlloc
+  (not recorded: kernel flag VIRT_ALLOC off). The identity of the step is not found in this trace.
+
+A step that stays
+  talk 49  speaking 10:58:19.735Z..10:58:25.526Z
+           private 247.56 MB @10:58:16.140Z -> 249.89 @10:58:29.959Z (+2.33 MB), then 249.88..250.21 until
+           11:02:44.784Z (it does not come back). Over the whole window private went 246.93 @10:50:59.994Z ->
+           250.50 @11:11:45.045Z (+3.57 MB), so this one step is about two thirds of it.
+    range from 10:58:19.000Z to        out_kb   out#  ext_kb
+      10:58:26.000Z (talk end)         1892.1   2101  1464.0
+      10:58:29.959Z (step sample)      1899.0   2105  1464.0
+      10:59:30.000Z (one minute on)    2176.2   2191  1732.0
+    at 10:59:30.000Z by attributed frame: Intel driver with no areka.exe frame 701.0 KB, driver reached through
+    areka::main (win32k callback > DirectComposition > d3d11) 520.1 KB, D2D EndDraw 271.3 KB,
+    bevy RemovedComponentMessages::write 264.0 KB (2 blocks; the single 256 KB realloc under frame_system is
+    rank 3 of the whole window), wintf render_surface 152.3 KB, D2D CreateBitmap 120.4 KB.
+  Reading: this step is on the heap: the heap grew new extents of 1464 KB and the blocks live at the step sample
+  are 1899.0 KB. Ranks 1, 2 and 3 of the whole window (408.4, 399.4, 256.0 KB) are almost all from this range
+  (404.3, 399.4, 256.0 KB here), so per_talk_kb above spreads over 55 talks what mostly arrived at once.
+
+A talk without a step (control)
+  talk 56  speaking 11:00:59.734Z..11:01:03.528Z; private 250.13 @11:00:54.699Z, 250.18 @11:01:00.079Z,
+           250.13 @11:01:15.183Z (no step)
+    11:00:59.000Z..11:01:04.000Z  out 196.7 KB (557 blocks), ext 0.0 KB
+    11:00:59.000Z..11:01:20.000Z  out 214.4 KB (564 blocks), ext 0.0 KB
+
+Conclusion (task 4.1)
+  The collection and its writers are found: the bevy removal-record Vecs (RemovedComponentMessages::write) grow
+  their capacity in steady state (realloc only), written by World::despawn from areka_emo_text
+  ViewboxExecutor::render_styled, by frame_system and by the command queue. The paths stop inside bevy, so the
+  component kind (ComponentId) whose record grows and the record length cannot be named. This is the design's
+  "cannot attribute" case (HeapTraceProcedure): next is task 4.2 (MemDiag, the [mem] line). The Intel driver
+  allocations are outside areka and this trace cannot tell whether they are bounded.

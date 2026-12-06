@@ -425,10 +425,27 @@ $PerfRunSelfTestChecks = @(
         }
     } }
 
+    [pscustomobject]@{ Name = 'probe-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'pbin'
+        $ghost = Join-Path $script:SelfTestRoot 'pghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'probe-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'probe', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "probe dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = probe', 'env_smoke_exit_ms = 2160000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "probe dry run: run-meta has no '$want'"
+        }
+    } }
+
     [pscustomobject]@{ Name = 'hour-profile-quiet-gate'; Body = {
         $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'hour', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 3) "hour without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'probe', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "probe without quiet args: exit code $($r.Code) (want 3)"
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'short', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 2) "short without quiet args: exit code $($r.Code) (want 2)"
     } }

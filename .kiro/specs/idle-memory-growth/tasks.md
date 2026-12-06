@@ -85,7 +85,7 @@
   - _Requirements: 1.2, 4.1, 4.4, 5.1, 5.2, 5.3, 5.5, 5.6_
 
 - [ ] 4. 原因の調べ（直しの前の走りが `rising` のときだけ）
-- [ ] 4.1 ヒープの記録で溜まる経路に当たりをつける
+- [x] 4.1 ヒープの記録で溜まる経路に当たりをつける
   - `xperf -help` で旗と引数（ヒープの記録・経路の取り方・バッファ）を確かめ、README の新しい節にヒープの記録の手順を絶対パスのコマンドで書く
   - 同じ条件の調べの走り（判定に使わない）を始め、定常に入って 10 分後から 20 分間ヒープの記録を取る。昇格した端末が無ければ開発者に絶対パスのコマンドで頼む
   - 記号を解いて残りの大きい経路順に並べ、`areka.exe!` のフレームが 1 本も無ければやり直す。上位 20 経路をトークあたりの残りに直して `results/heap-1/heap-top.txt` に写す。トーク直後の約 1.5 MB の段の正体が分かればそれも書く
@@ -168,3 +168,4 @@
 - 1.6: 自己試験は前 ok=14／48／code=0 → 後 ok=16／50／code=0、idle_memory の自己試験 code=0 ng=0、`perf-loop.ps1 selftest` ok=13 ng=0。足した件のほかは結果が同じ（進行役がその場で回して確かめた・別のレビューは立てていない）
 - 2: 25 分の数え直しは `rising`（後半 0.0511 MB/分・差 0.619 MB）。record.md の条件の表に `precheck` の行がまだ無い（3.2 で hour-before-1 を足すときに足す）。生の採取の元は clip-bake-warn-append-heading の作業場の target（消えうる）
 - 3.1: release の組みだけでは 32bit SHIORI ヘルパが隣に無く、areka は SHIORI の接続に失敗して起動直後に止まる（`hour-before-1-FAILED`）。`cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc` の後に `target\i686-pc-windows-msvc\release\areka-shiori-host.exe` を `target\release\areka-shiori-host.x86.exe` へ写してから走らせる。README §19 の手順にまだ書かれていない
+- 4.1: 管理者の端末が要るヒープの記録は `tools/perf/heap-trace.ps1`（開発者が 1 回打つ・走りは `invoke-perf-run.ps1 -Profile probe` の 36 分で記録の後すぐ終わる・結果の行は `heap-trace.txt` にも残る）。経路は bevy の `RemovedComponentMessages::write` で止まり部品と件数を指せない＝4.2 へ。窓の増えの約 2/3 はトーク 49 の戻らない +2.33 MB の段（ドライバの確保と除去の記録の 256 KB の再確保）で、トークあたりの値は均した見かけの数
