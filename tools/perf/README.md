@@ -1572,6 +1572,29 @@ SSP は動かしません。走りは排他テストの机も静かな机も取�
 製品のコードは変えません。判定に使う走りではありません（記録が確保の振る舞いを少し変えるため、
 増えの大きさは目安です）。
 
+### 昇格なしで取る（仲介役・`-Broker`）
+
+一度だけ、昇格した PowerShell で `heap-trace-broker-install.ps1` を走らせて、仲介役を登録します。
+登録すると、予定のタスク `areka-heap-trace`（最上位の特権・トリガー無し）ができます。
+あわせて、管理者と SYSTEM だけが書けるフォルダ `C:\ProgramData\areka-heap-trace\` に、`heap-trace-broker.ps1` の写しが置かれます。
+登録が済めば、`heap-trace.ps1 -Broker` を昇格なしで走らせるだけで、記録の開始と停止を仲介役に頼めます。
+
+- 頼み方: `%LOCALAPPDATA%\areka-heap-trace\request.json` に依頼を書き、`schtasks /run /tn areka-heap-trace` でタスクを起こします。仲介役は同じフォルダの `result.txt` に `BROKER RESULT id=… code=…` の行を足します。
+- 仲介役が管理者でするのは、`xperf` の開始と停止だけです。引数は決まっていて、依頼の中身は先に検査します。
+  - pid は動いている `areka` であること
+  - 出力先は `C:\home\maz\git\areka\` の下で、`\target\perf\` を含むこと
+  - 作業場のスクリプトや areka は、昇格では動きません。
+- 仲介役のカーネルの記録には、`VIRT_ALLOC`（呼出スタックつき）が足してあります。`xperf -a virtualalloc -stacks soc` で、VirtualAlloc の残りも読めます。
+- 片付け（spec の終わり）: 昇格した PowerShell で `heap-trace-broker-install.ps1 -Uninstall` を走らせます。
+- 仲介役の点検: `powershell -NoProfile -File <worktree>\tools\perf\heap-trace-broker.ps1 -SelfTest` で確かめます。昇格は要りません。
+
+```powershell
+# 一度だけ（昇格した PowerShell で）
+& <worktree>\tools\perf\heap-trace-broker-install.ps1
+# 以後は昇格なしで
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <worktree>\target\perf\idle-memory-growth\heap-N
+```
+
 ### 取り方（昇格した PowerShell で 1 回打つ）
 
 `heap-trace.ps1` が、§19 と同じ条件で長さだけ短い調べの走り（`-Profile probe -Build release`・静寂の引数も
