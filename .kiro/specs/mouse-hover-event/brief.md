@@ -62,3 +62,10 @@
 ## 版
 
 - v0.4.0。同じ版の `shell-hover-animation`（当たり判定に乗っている間だけ動くアニメ）と、カーソルが当たり判定の上に居るかの判定を分け合う＝要件の段でどちらが持つかを決める。
+
+## 申し送り（idle-cpu-load より）
+- **事実**: カーソルがキャラ窓の上で止まっていても、`dispatch_pointer_events` は毎 tick `OnPointerMoved` を配り、`crates/areka-input/src/lib.rs` の `on_char_pointer_moved` がそのたびに当たり判定（`hit_region_client`）を解き直す。位置が変わっていないので、結果は間引き（`throttle.rs` の `plan_mouse_move`）が捨てる。上の Current State の `crates/areka/src/input_events/` は、今は `crates/areka-input/src/` にある。
+- **測った費用**: `idle-cpu-load` の改善ループの周 3 の 4 本は、カーソルがキャラ窓の不透明部に載ったまま走り、`[hit_region_client]` の DEBUG 行が毎秒約 120 行出た。同じコードの定常のアイドル CPU は、カーソルあり 5.44%・カーソルなし 3.75%（どちらも平均）。ただし印ありの走りで、DEBUG 行を書く費用が大きく混ざっている＝当たり判定だけの費用は分けて測れていない。
+- **直し**（実装とテストは済み・採っていない）: `MouseMoveThrottle::seen_at(pos)` を足し、その scope の間引きが同じ位置を見ていれば、`on_char_pointer_moved` は当たり判定を解く前に false を返す。間引きと同じ位置の比べを使うので、返り値・間引きの状態・送るものは前と同じ（`OnMouseMove` の間引きの決まりは変えない）。テストは `char_pointer_tests.rs` の `a_resting_cursor_is_resolved_once` と `skipping_a_resting_cursor_sends_what_the_throttle_alone_would` の 2 本（`cargo test -p areka-input` 316 本緑・判定の前の返しを無効にすると 2 本とも赤）。差分は同じフォルダの `deferred-hit-test.patch`、説明は `deferred-hit-test.md`。
+- **採るのに要るもの**: カーソルをキャラ窓の上に置いた A/B の走り。`tools/perf` の A/B と最終判定はカーソルを窓の外（(8,8)）に置いて走るので、この差を見られない。カーソルを置く場所を選ぶ口（例 `-CursorAt client:<x>,<y>`）は今の道具に無い。
+- **この spec との関わり**: 静止の判定は、止まっている間も「今どの当たり判定の上か」を要る。この直しを採るなら、止まっている間は最初に解いた結果（間引きが覚えている当たり）を読み、毎 tick 解き直さない形で組める。
