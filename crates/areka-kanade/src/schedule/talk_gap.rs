@@ -225,13 +225,16 @@ fn decide(state: &State, marked: &Marked) -> Option<TalkGap> {
         // 上の腕で返している。
         Marked::AwaitingReply(_) | Marked::BrokenByUser => return None,
     };
-    Some(TalkGap::Reached { marked })
+    Some(TalkGap::Reached {
+        marked,
+        script: None,
+    })
 }
 
 /// 結果を見張りへ書き込み、決まったことを記録する。
 fn settle(watch: &mut GapWatch, outcome: TalkGap) {
     match &outcome {
-        TalkGap::Reached { marked } => {
+        TalkGap::Reached { marked, .. } => {
             tracing::info!(target: "kanade", event = "talk_gap_reached", marked = ?marked, "台詞の切れ目に達した");
         }
         TalkGap::CancelledByUser => {

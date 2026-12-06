@@ -204,6 +204,7 @@ pub(super) fn stop_closing_target(
     let stopped = KanadeStopped {
         cause: KanadeStopCause::Fault(fault),
         handoff: None,
+        closing_script: None,
     };
     crate::seat_closing::on_seat_stopped(world, seat, stopped);
 }

@@ -451,7 +451,10 @@ fn operation_waiting_for_a_talk_gap_takes_the_gap_before_the_queue() {
 
     assert_eq!(
         take_outcome(&mut s),
-        Some(TalkGap::Reached { marked: None })
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        })
     );
     let (_, actions) = step(s, nudge(), &cfg);
     assert_eq!(

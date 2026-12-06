@@ -25,7 +25,7 @@ fn deliveries_during(f: impl FnOnce()) -> usize {
 #[test]
 fn a_delivered_stop_notice_reports_the_delivery() {
     let (tx, _rx) = mpsc::channel::<KanadeNotice>();
-    let n = deliveries_during(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None));
+    let n = deliveries_during(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None, None));
     assert_eq!(n, 1);
 }
 

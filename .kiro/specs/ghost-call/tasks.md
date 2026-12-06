@@ -1,7 +1,7 @@
 # Implementation Plan
 
 - [ ] 1. kanade の語彙と運行表
-- [ ] 1.1 呼び出しの語彙を kanade に足し、照合の腕をそろえる
+- [x] 1.1 呼び出しの語彙を kanade に足し、照合の腕をそろえる
   - 着手の前に共有メモ `ghost-call-kanade-touch.md` で `mcp-ssp-catch-up` の返事（同じ行に触るか・着地の順）を確かめ、先に着地した方へ rebase で合わせる
   - 知らせに「起動の台詞を終えた」（起動の台本つき）、台詞の切れ目の到達に印の台詞の台本、止まりの知らせに閉じるきっかけの台本の欄を足す（値はまだ常に空・起動の由来の「呼ばれた」は 1.2 で根の行と一緒に足す）
   - 新しい形に合わせて、UI 側の照合の腕（切り替えの知らせ・知らせの名前・runtime の台詞の切れ目の照合）と試験の構造体の字面を直す
@@ -212,3 +212,7 @@
   - _Boundary: COMPAT_ARCHITECTURE, README_
   - _Dispatch: mechanical — 設計が文言の中身を与える文書の行_
   - _Requirements: 12.3, 12.4_
+
+## Implementation Notes
+- 1.1: `areka-runtime/src/frame/switch.rs` は控え直す `TalkGap::Reached` を `script: None` で組む（設計どおり値は使わない）。`ghost_switch_notice::on_notice` の `BootTalkEnded` の腕は空で、4.2 で受け手を結ぶ。`cargo test -p areka` は実窓の `smoke_boot_loop_exit` まで回すので、机なしでは `--lib --bins`＋`--test <名>` に絞る。
+- 1.1: 共有メモ `ghost-call-kanade-touch.md` に mcp-ssp-catch-up の返事は無く、12-06 時点で mcp-ssp-catch-up は main に未着地。先に着地した方へ後の方が rebase で合わせる約束のまま進めた。

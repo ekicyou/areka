@@ -121,6 +121,7 @@ pub(crate) fn drop_switch_for_close(
     let stopped = KanadeStopped {
         cause,
         handoff: Some(handoff),
+        closing_script: None,
     };
     crate::seat_closing::on_seat_stopped(world, seat, stopped);
 }
@@ -129,6 +130,7 @@ fn stopped_without(cause: KanadeStopCause) -> KanadeStopped {
     KanadeStopped {
         cause,
         handoff: None,
+        closing_script: None,
     }
 }
 
@@ -200,6 +202,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
             }
         }
         KanadeNotice::Stopped(stopped) => on_ghost_stopped(world, seat, stopped),
+        KanadeNotice::BootTalkEnded { .. } => {}
     }
 }
 

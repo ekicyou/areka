@@ -259,16 +259,19 @@ fn step_waiting(
     };
     *gap = None;
     match reply {
-        TalkGap::Reached { marked } => {
+        TalkGap::Reached { marked, .. } => {
             // 印の台詞の終わり方は 1 度目の返事のもの（送り直しの返事は印なし）。
             let first = match gap_result.take() {
-                Some(TalkGap::Reached { marked: first }) => first,
+                Some(TalkGap::Reached { marked: first, .. }) => first,
                 _ => marked,
             };
             match built.take() {
                 Some(assets) => commit(flight, assets, first, wiring, world, hooks, seat),
                 None => {
-                    *gap_result = Some(TalkGap::Reached { marked: first });
+                    *gap_result = Some(TalkGap::Reached {
+                        marked: first,
+                        script: None,
+                    });
                     true
                 }
             }

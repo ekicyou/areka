@@ -36,6 +36,7 @@ fn stopped(cause: KanadeStopCause) -> KanadeNotice {
     KanadeNotice::Stopped(KanadeStopped {
         cause,
         handoff: None,
+        closing_script: None,
     })
 }
 
@@ -99,7 +100,7 @@ fn a_state_outside_the_termination_sequence_carries_no_cause() {
 fn notify_stop_delivers_exactly_one_message_and_logs_nothing() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
 
-    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None));
+    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None, None));
 
     assert_eq!(
         rx.try_recv(),
@@ -117,7 +118,7 @@ fn notify_stop_delivers_exactly_one_message_and_logs_nothing() {
 /// 通知端が無い構成（既存の呼び手）では何も送らず何も記録しない。
 #[test]
 fn notify_stop_without_a_sink_is_a_silent_no_op() {
-    let events = capture(|| notify_stop(None, Some(KanadeStopCause::Forced), None));
+    let events = capture(|| notify_stop(None, Some(KanadeStopCause::Forced), None, None));
     assert!(
         events.is_empty(),
         "通知端が無い構成では記録も発生しない: {events:#?}"
@@ -132,7 +133,14 @@ fn notify_stop_warns_once_when_the_receiver_is_gone_and_does_not_panic() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     drop(rx);
 
-    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::DeadlineExceeded), None));
+    let events = capture(|| {
+        notify_stop(
+            Some(&tx),
+            Some(KanadeStopCause::DeadlineExceeded),
+            None,
+            None,
+        )
+    });
 
     let warned = logged_once(&events, Level::WARN, "stop_notify_failed");
     assert_eq!(
@@ -147,7 +155,7 @@ fn notify_stop_warns_once_when_the_receiver_is_gone_and_does_not_panic() {
 fn notify_stop_without_a_cause_sends_an_unknown_fault() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
 
-    let events = capture(|| notify_stop(Some(&tx), None, None));
+    let events = capture(|| notify_stop(Some(&tx), None, None, None));
 
     assert_eq!(
         rx.try_recv(),
@@ -266,6 +274,7 @@ fn stop_notice_carries_the_change_handoff_taken_from_the_state() {
             handoff: Some(ChangeHandoff {
                 script: Some(r"\0またね\e".to_string()),
             }),
+            closing_script: None,
         })),
         "停止通知は原因と切替の中身を運ぶ"
     );

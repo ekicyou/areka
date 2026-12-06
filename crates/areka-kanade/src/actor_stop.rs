@@ -54,6 +54,7 @@ pub(crate) fn notify_stop(
     sink: Option<&Sender<KanadeNotice>>,
     cause: Option<KanadeStopCause>,
     handoff: Option<ChangeHandoff>,
+    closing_script: Option<String>,
 ) {
     let Some(tx) = sink else {
         return;
@@ -67,7 +68,11 @@ pub(crate) fn notify_stop(
     }
     let cause = cause.unwrap_or_else(|| KanadeStopCause::Fault(ShioriFault::unknown()));
     // 送出に失敗した値は SendError に載って戻るので、記録にはそれを使う（clone しない）。
-    let stopped = KanadeStopped { cause, handoff };
+    let stopped = KanadeStopped {
+        cause,
+        handoff,
+        closing_script,
+    };
     // 戻ってくるのは送った「停止」そのものなので、腕は 1 つで足りる。
     if let Err(std::sync::mpsc::SendError(KanadeNotice::Stopped(unsent))) =
         tx.send(KanadeNotice::Stopped(stopped))

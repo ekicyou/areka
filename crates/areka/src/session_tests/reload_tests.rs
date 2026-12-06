@@ -688,7 +688,10 @@ fn shiori_reload_raises_on_destroy_and_reached_reserves_the_switch() {
     drain(&mut rig.world);
     let pending = awaiting(&rig.world);
     reply
-        .send(TalkGap::Reached { marked: None })
+        .send(TalkGap::Reached {
+            marked: None,
+            script: None,
+        })
         .expect("受け手は印にある");
     let ((), events) = capture(|| drain(&mut rig.world));
     let sent = rig

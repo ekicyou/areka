@@ -409,6 +409,7 @@ fn close_during_copy_wait(
         areka_kanade::KanadeStopped {
             cause: areka_kanade::KanadeStopCause::CloseSilent,
             handoff: Some(handoff()),
+            closing_script: None,
         },
     );
     let waiting = stage(&world);

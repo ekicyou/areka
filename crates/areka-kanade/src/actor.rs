@@ -549,7 +549,7 @@ fn execute_batch(
                 let _ = shiori.send(ShioriMsg::Close);
                 // 終了系列の完了を UI へ 1 度だけ知らせる。shiori を畳んだ**後**に置く
                 // ——受け手はこの通知で窓を閉じるので、通知が先に出ると解放より先に窓が消え得る。
-                notify_stop(stop_sink, term.0, term.1);
+                notify_stop(stop_sink, term.0, term.1, None);
                 return BatchResult {
                     last_reply,
                     translated,

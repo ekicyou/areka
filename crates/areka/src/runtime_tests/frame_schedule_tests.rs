@@ -47,6 +47,7 @@ fn ghost_quit_system_without_the_frame_system_quits_on_one_notice() {
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: None,
+        closing_script: None,
     }))
     .expect("停止通知を投函できる");
     world.run_schedule(Update);
