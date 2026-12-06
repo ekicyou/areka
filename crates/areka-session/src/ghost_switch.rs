@@ -35,7 +35,7 @@ use crate::boot_resolve::{
 };
 use crate::ghost_session::{
     GhostBootInputsSource, GhostSeats, RuntimeRebuild, boot_ghost_strict, commit_ghost_windows,
-    rebuild_runtime_in_place, reopen_ghost_windows, seat_current,
+    rebuild_runtime_in_place, reopen_ghost_windows, seat_current, seat_running,
 };
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,

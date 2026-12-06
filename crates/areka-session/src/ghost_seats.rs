@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use areka_ghost::same_folder_name;
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
 use areka_placement::seat::{
@@ -63,6 +64,28 @@ impl GhostSeats {
     pub fn latest(&self, index: &GhostSeatIndex) -> Option<GhostSeatId> {
         self.in_boot_order(index).last().map(|(seat, _)| seat)
     }
+}
+
+/// ほかの席でそのゴースト（フォルダ名）が動いているか。`except` の席は数えない。
+///
+/// 動いている＝席がセッションを持つ。比べ方は目録と同じフォルダ名（置き場の写しと元の置き場を同じゴーストとみなす）。
+pub fn seat_running(
+    world: &World,
+    folder: &str,
+    except: Option<GhostSeatId>,
+) -> Option<GhostSeatId> {
+    let seats = world.get_non_send::<GhostSeats>()?;
+    let index = world.get_resource::<GhostSeatIndex>()?;
+    seats
+        .in_boot_order(index)
+        .filter(|&(seat, _)| Some(seat) != except)
+        .find(|(_, session)| {
+            session
+                .ghost_dir()
+                .file_name()
+                .is_some_and(|name| same_folder_name(&name.to_string_lossy(), folder))
+        })
+        .map(|(seat, _)| seat)
 }
 
 /// 席の由来。

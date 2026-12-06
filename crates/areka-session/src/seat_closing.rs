@@ -1,6 +1,5 @@
 //! 席の止まりの判定（終了の指示の受け付け）。
 
-use areka_ghost::same_folder_name;
 use areka_input::MouseWiring;
 use areka_kanade::{CloseReason, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind};
 use areka_placement::seat::{
@@ -10,7 +9,7 @@ use bevy_ecs::prelude::*;
 
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
-use crate::ghost_session::{ghost_seats, seat_current};
+use crate::ghost_session::{ghost_seats, seat_current, seat_running};
 use crate::seat_reaper::SeatReaper;
 
 /// 止まりかけの席へ送った指示が 1 体（`User`）か全体（`UserAll`）か。
@@ -389,13 +388,7 @@ pub(crate) fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
 
 /// 既定のゴーストがほかの席で動いているか。
 pub(crate) fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
-    world.get_resource::<GhostSeatIndex>().is_some_and(|index| {
-        index
-            .in_boot_order()
-            .filter(|&other| other != seat)
-            .filter_map(|other| seat_current(world, other)?.ghost.folder.as_deref())
-            .any(|folder| same_folder_name(folder, DEFAULT_GHOST_FOLDER))
-    })
+    seat_running(world, DEFAULT_GHOST_FOLDER, Some(seat)).is_some()
 }
 
 pub(crate) fn forget_closing_seat(world: &mut World, seat: GhostSeatId) {

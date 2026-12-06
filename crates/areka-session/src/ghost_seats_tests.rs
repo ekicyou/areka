@@ -93,6 +93,35 @@ fn seat_of_folder_matches_case_and_separator_insensitively() {
 }
 
 #[test]
+fn seat_running_compares_folder_names_and_skips_the_excepted_seat() {
+    let mut world = World::new();
+    let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);
+    assert_eq!(seat_running(&world, "a", Some(a)), None, "ほかの席が無い");
+    assert_eq!(seat_running(&world, "a", None), Some(a));
+
+    let b = seat(
+        &mut world,
+        r"D:\copy\ghost\Emily",
+        GhostSeatOrigin::TestEntry,
+    );
+    assert_eq!(
+        seat_running(&world, "emily", Some(a)),
+        Some(b),
+        "置き場が違ってもフォルダ名が同じなら同じゴースト"
+    );
+    assert_eq!(seat_running(&world, "emily", Some(b)), None);
+    assert_eq!(seat_running(&world, "other", None), None);
+
+    let taken = world.non_send_mut::<GhostSeats>().take(b);
+    assert!(taken.is_some());
+    assert_eq!(
+        seat_running(&world, "emily", Some(a)),
+        None,
+        "セッションの外れた席は動いていない"
+    );
+}
+
+#[test]
 fn latest_is_the_last_seated_seat() {
     let mut world = World::new();
     let a = seat(&mut world, r"C:\ghosts\a", GhostSeatOrigin::Startup);

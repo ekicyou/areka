@@ -150,7 +150,7 @@ pub(super) fn request_ghost_switch_with(
                 .map(|r| r.0.as_str());
             let candidates: Vec<GhostEntry> = entries
                 .iter()
-                .filter(|e| other_seat_of(world, seat, &e.dir).is_none())
+                .filter(|e| seat_running(world, &e.identity.folder, Some(seat)).is_none())
                 .cloned()
                 .collect();
             match resolve_special_name(name, &candidates, current_folder.as_deref(), last, pick) {
@@ -198,7 +198,7 @@ pub(super) fn request_ghost_switch_with(
         Some(current) => crate::same_folder_pin::pin_to_current(target, current),
         None => target,
     };
-    if let Some(other) = other_seat_of(world, seat, &target.dir) {
+    if let Some(other) = seat_running(world, &target.folder, Some(seat)) {
         tracing::warn!(
             event = "ghost_switch_refused",
             seat = %seat,
@@ -331,12 +331,4 @@ pub(crate) fn accept_switch(
         },
     );
     SwitchVerdict::Accepted
-}
-
-/// `dir` のゴーストが動いている、`seat` でない席。
-fn other_seat_of(world: &World, seat: GhostSeatId, dir: &std::path::Path) -> Option<GhostSeatId> {
-    world
-        .get_non_send::<GhostSeats>()?
-        .seat_of_folder(dir)
-        .filter(|other| *other != seat)
 }

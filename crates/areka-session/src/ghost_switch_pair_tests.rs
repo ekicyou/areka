@@ -579,6 +579,46 @@ fn ghost_switch_to_a_ghost_running_in_another_seat_is_refused() {
     }
 }
 
+/// ほかの席の B が目録の B と別の場所の写しから起きていても、フォルダ名が同じなので同じゴーストとして断る。
+#[test]
+fn ghost_switch_to_a_copy_running_elsewhere_is_refused_by_folder_name() {
+    let mut rig = running_a(vec![("A", a_script()), ("B", b_script())]);
+    let a = first_seat(&rig.world).expect("A の席");
+    let catalog_b = rig.root.ghost_dir("B");
+    let copy_b = catalog_b
+        .parent()
+        .and_then(Path::parent)
+        .expect("根")
+        .join("copy")
+        .join("B");
+    crate::ghost_switch_test_support::copy_tree(&catalog_b, &copy_b, None);
+    let b = boot_extra_seat(
+        &mut rig.world,
+        &copy_b,
+        crate::ghost_session::GhostSeatOrigin::TestEntry,
+    )
+    .expect("写しの B を起こす");
+    assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+
+    let (verdict, _) = switch_a(
+        &mut rig,
+        a,
+        GhostSpec::Folder("B".to_owned()),
+        ChangeOrigin::Manual,
+        |_| 0,
+    );
+    let pending = switch_in_flight(&rig.world, a).is_some();
+    if !pending {
+        shut_down_pair(&mut rig, a, b);
+    }
+
+    assert_eq!(
+        (verdict, pending),
+        (SwitchVerdict::RunningInOtherSeat { seat: b }, false),
+        "判定・予約"
+    );
+}
+
 /// `random` はほかの席で動いているゴーストを候補から外す（乱数が先頭を引いても B を選ばない）。
 #[test]
 fn random_skips_a_ghost_running_in_another_seat() {
