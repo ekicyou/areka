@@ -4,7 +4,7 @@
 > **タスク 6 で実装は一度止まる。** `ghost-call`・`windows-rs-boundary-prep`・`mcp-ssp-catch-up` の 3 本が `main` に着地し、この枝に `main` を取り込むまで、直しのコードの変更（タスク 7）に入らない。タスク 5 までの原因の調べと直しの検討は待たずに進める。
 > 実機の走りは排他テストの机を取らない。合わせるのは SSP と画面を使うほかのセッションとの時間だけ。走りの根・記録・一時のフォルダはワークツリーの `target\` の下だけ。SSP は普段落としてあり、走りの直前に起こして終わったら落とす。
 
-- [ ] 1. 測りと読みの道具
+- [x] 1. 測りと読みの道具
 - [x] 1.1 (P) 測りの道具に 1 時間の水準 `hour` を足す
   - 自動終了 60 分の水準を `-Profile hour` で受け付け、ほかの振る舞い（RUST_LOG・カーソルの退避・印の既定 OFF・`procs.csv`・SSP の確かめ）は `long` と同じにする
   - 水準の正規化を静寂の関門より前へ上げ、`hour` では静寂の引数が無くても関門を素通りして run-meta に `quiet_mode = not_required` を書く。`-AutoQuiet` を付けたときは今と同じく機械の確かめを回す
@@ -54,7 +54,7 @@
   - _Dispatch: mechanical — 設計が書く中身を与えている_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 2.7_
 
-- [ ] 1.6 道具の自己試験を全部回して前と変わらないことを確かめる
+- [x] 1.6 道具の自己試験を全部回して前と変わらないことを確かめる
   - 測りの道具の自己試験、判定の道具の fixture の比べ、内訳の自己試験（private の読みの自己試験を含む）を回す
   - 完了の形: 3 つとも通り、既存の件の結果と既存の出力の行が前と同じで、新しい行と新しい件が足されたことだけが差分に残る
   - _Dispatch: mechanical — 既存の自己試験を回して結果を確かめる_
@@ -165,3 +165,4 @@
 ## Implementation Notes
 - 1.2: `tools/perf/perf-compare.py` 53 行付近の docstring が発話の印を「既定 OFF」と書いたまま（judge-perf.py だけ直した）。judge の `SCRIPT_VERSION` は goals の `judge_version` と結びつくため上げていない
 - 1.3: `tools/perf/idle_memory_selftest.py` は行まるごとの比べ（`_expect_text`）で固定する。欄ごとの比べだけだと 1 点変異の半分が生き残り、差し戻しが 3 回続いた。`PROCS_OWN` は idle_memory.py と idle-breakdown.py に重複（1.4 で 1 本にする）
+- 1.6: 自己試験は前 ok=14／48／code=0 → 後 ok=16／50／code=0、idle_memory の自己試験 code=0 ng=0、`perf-loop.ps1 selftest` ok=13 ng=0。足した件のほかは結果が同じ（進行役がその場で回して確かめた・別のレビューは立てていない）
