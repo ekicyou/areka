@@ -38,9 +38,10 @@ try {
     if ($LASTEXITCODE -ne 0) { Finish 1 "icacls_failed:$LASTEXITCODE" }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'heap-trace-broker.ps1') -Destination (Join-Path $DIR 'heap-trace-broker.ps1') -Force
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $tr = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -File `"$DIR\heap-trace-broker.ps1`""
-    $o = & schtasks.exe /create /tn $TASK /tr $tr /sc once /st 00:00 /sd 2000/01/01 /rl HIGHEST /ru $User /it /f 2>&1
-    if ($LASTEXITCODE -ne 0) { Finish 1 "schtasks_failed:$($o -join ' ')" }
+    # No trigger: runs only on `schtasks /run` (schtasks /create /st rejects locale-dependent times).
+    $action = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$DIR\heap-trace-broker.ps1`""
+    $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName $TASK -Action $action -Principal $principal -Force | Out-Null
     Finish 0 "installed task=$TASK dir=$DIR user=$User"
 } catch {
     Finish 1 $_.Exception.Message
