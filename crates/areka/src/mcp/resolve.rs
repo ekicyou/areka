@@ -8,8 +8,9 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
 use areka_session::ghost_session::GhostSeats;
+use areka_session::reload::ReloadInFlight;
 
 /// 起動中のゴースト 1 体（World も実行系も持たない値）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,16 +55,46 @@ pub(crate) fn active(world: &World) -> Vec<ActiveGhost> {
             let sakura_name = names
                 .and_then(|n| n.sakura_name.clone())
                 .filter(|n| !n.is_empty());
-            let dir = session.ghost_dir();
-            let root = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
             Some(ActiveGhost {
                 seat,
                 name,
                 sakura_name,
-                root,
+                root: absolute(session.ghost_dir()),
             })
         })
         .collect()
+}
+
+/// 起きた順の席のうち、`actives` に在る席と、実行系が無くても読み直しの印のある席を数える（get_status の宛先）。
+///
+/// 印だけの席の名前は印の `ghost` 欄（本体側名は無し）、ルートフォルダは席の `ghost_dir`（席が無ければ空）。
+pub(crate) fn active_or_reloading(world: &World, actives: &[ActiveGhost]) -> Vec<ActiveGhost> {
+    let Some(index) = world.get_resource::<GhostSeatIndex>() else {
+        return actives.to_vec();
+    };
+    let seats = world.get_non_send::<GhostSeats>();
+    index
+        .in_boot_order()
+        .filter_map(|seat| {
+            if let Some(ghost) = actives.iter().find(|g| g.seat == seat) {
+                return Some(ghost.clone());
+            }
+            let mark = in_seat_map::<ReloadInFlight>(world, seat)?;
+            Some(ActiveGhost {
+                seat,
+                name: Some(mark.ghost.clone()),
+                sakura_name: None,
+                root: seats
+                    .and_then(|s| s.get(seat))
+                    .map(|s| absolute(s.ghost_dir()))
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+fn absolute(dir: &std::path::Path) -> PathBuf {
+    std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
 }
 
 /// kanade へ 1 通送って返事を `later` で覗くツールの、名・答えの文言・記録の `event`。
@@ -94,8 +125,30 @@ pub(crate) fn ask_kanade<T: Send + 'static>(
     ask: KanadeAsk,
     reply: ReplyTo,
     msg: impl FnOnce(ReplySender<T>) -> KanadeMsg,
-    mut answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
+    answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
 ) {
+    ask_kanade_covered(world, ghost, ghost_name, ask, reply, msg, answer, |_| None);
+}
+
+/// `ask_kanade` に覆いを足したもの。`cover` が `Some` を返したら、その場でそれを答えにする。
+///
+/// 覆いは送る前（送り口が無い・送れない場合を含む）と、返事を覗く毎フレームに確かめる。覗く枝では返事を
+/// 先に受け取ってから覆いを確かめる（返事より先に送られた変化を覆いが見落とさないため）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ask_kanade_covered<T: Send + 'static>(
+    world: &mut World,
+    ghost: &ActiveGhost,
+    ghost_name: Option<&str>,
+    ask: KanadeAsk,
+    reply: ReplyTo,
+    msg: impl FnOnce(ReplySender<T>) -> KanadeMsg,
+    mut answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
+    mut cover: impl FnMut(&mut World) -> Option<ToolOutcome> + 'static,
+) {
+    if let Some(covered) = cover(world) {
+        reply.send(covered);
+        return;
+    }
     let gone = resolve(&[], ghost_name, Omitted::UseActive)
         .err()
         .unwrap_or(NOT_ACTIVE);
@@ -125,17 +178,23 @@ pub(crate) fn ask_kanade<T: Send + 'static>(
         reply.send(outcome::ng(gone));
         return;
     }
-    super::later(world, reply, move |_| match rx.try_recv() {
-        Ok(None) => None,
-        Ok(Some(value)) => Some(answer(value, gone)),
-        // `Timeout` は `try_recv` からは返らない。型の上の腕は「降りた」に倒す。
-        Err(ReplyError::Dropped | ReplyError::Timeout) => {
-            tracing::debug!(
-                event = ask.dropped_event,
-                "[mcp] {}: 返事の前に kanade の返信端が落ちた",
-                ask.tool
-            );
-            Some(outcome::ng(gone))
+    super::later(world, reply, move |world| {
+        let got = rx.try_recv();
+        if let Some(covered) = cover(world) {
+            return Some(covered);
+        }
+        match got {
+            Ok(None) => None,
+            Ok(Some(value)) => Some(answer(value, gone)),
+            // `Timeout` は `try_recv` からは返らない。型の上の腕は「降りた」に倒す。
+            Err(ReplyError::Dropped | ReplyError::Timeout) => {
+                tracing::debug!(
+                    event = ask.dropped_event,
+                    "[mcp] {}: 返事の前に kanade の返信端が落ちた",
+                    ask.tool
+                );
+                Some(outcome::ng(gone))
+            }
         }
     });
 }

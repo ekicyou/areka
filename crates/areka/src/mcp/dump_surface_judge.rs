@@ -98,6 +98,13 @@ pub(in crate::mcp) fn balloon_text(scope: u32) -> String {
     )
 }
 
+/// `hide` を指定した `dump_balloon` の `OK:` の後ろ。
+pub(in crate::mcp) fn balloon_redrawn_text(scope: u32) -> String {
+    format!(
+        "balloon of scope {scope} redrawn from its current state without the hidden items (before scaling and transparency)"
+    )
+}
+
 #[cfg(test)]
 #[path = "dump_surface_judge_tests.rs"]
 mod tests;

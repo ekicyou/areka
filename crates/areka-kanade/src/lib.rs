@@ -44,6 +44,7 @@ pub mod shiori;
 // SSTP の入口の外向けの型と検査（MCP の側と送出の檻が使う正本・std だけ）。
 pub mod sstp;
 pub mod status;
+pub mod status_query;
 pub mod talk;
 pub mod translate;
 
@@ -65,6 +66,7 @@ pub use shiori::{
     spawn_shiori_actor,
 };
 pub use status::{BalloonBinding, ExecutionSnapshot, ExecutionStateUpdate, ExecutionStatus};
+pub use status_query::{SCRIPT_BUSY, StatusQueryReply};
 pub use talk::{StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId};
 pub use translate::{ScriptExpander, TranslateSeams};
 

@@ -10,8 +10,8 @@
 
 use areka_actor::{ReplyError, reply_channel};
 use areka_kanade::{
-    ChoiceInput, CloseReason, ExecutionSnapshot, ExecutionStateUpdate, ExecutionStatus,
-    KanadeConfig, KanadeMsg, TalkId, events,
+    ChoiceInput, CloseReason, ExecutionSnapshot, ExecutionStateUpdate, KanadeConfig, KanadeMsg,
+    StatusQueryReply, TalkId, events,
 };
 use dola::time::testing::at_ms;
 
@@ -26,11 +26,12 @@ const CHOICE_ID: &str = "頻度変更";
 
 /// 問い合わせを 1 通送り、その場で返る答えを上限つきで受け取る（wire の形 `render()` で返す）。
 fn query(harness: &Harness) -> Option<String> {
-    let (reply, receiver) = reply_channel::<ExecutionStatus>();
+    let (reply, receiver) = reply_channel::<StatusQueryReply>();
     send(harness, KanadeMsg::StatusQuery { reply });
     receiver
         .recv_timeout(DEFAULT_TIMEOUT)
         .expect("問い合わせは期限内にその場で答えられるはず（再生の終わりを待たない）")
+        .status
         .render()
 }
 
@@ -296,7 +297,7 @@ fn k4_query_after_close_ends_with_reply_dropped() {
     );
     send(&harness, KanadeMsg::Boot);
     send(&harness, KanadeMsg::Close);
-    let (reply, receiver) = reply_channel::<ExecutionStatus>();
+    let (reply, receiver) = reply_channel::<StatusQueryReply>();
     // 送れなくても（kanade が先に受信箱を捨てても）返信端は捨てられ、受け手には `Dropped` が届く。
     let _ = harness.sender.send(KanadeMsg::StatusQuery { reply });
 

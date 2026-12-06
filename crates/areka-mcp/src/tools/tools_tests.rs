@@ -225,6 +225,7 @@ fn parse_fills_typed_args() {
             ToolCall::DumpBalloon(dump_balloon::Args {
                 scope: Some(0),
                 ghost_name: g("emo2"),
+                hide: vec![],
             }),
         ),
         (
@@ -233,12 +234,71 @@ fn parse_fills_typed_args() {
             ToolCall::DumpBalloon(dump_balloon::Args {
                 scope: None,
                 ghost_name: None,
+                hide: vec![],
             }),
         ),
     ];
     for (name, args, want) in cases {
         assert_eq!(parse_by_name(name, args.clone()), want, "{name} {args}");
     }
+}
+
+/// `dump_balloon` の `hide` は大小文字を問わず照らし、重複を除いて昇順の列にする。空・省略・`null` は空の列。
+#[test]
+fn dump_balloon_hide_is_case_insensitive_sorted_and_deduplicated() {
+    use dump_balloon::HideItem::{BalloonMarker, BalloonNum};
+    let cases = [
+        (json!({}), vec![]),
+        (json!({ "hide": null }), vec![]),
+        (json!({ "hide": [] }), vec![]),
+        (
+            json!({ "hide": ["balloonmarker", "balloonmarker"] }),
+            vec![BalloonMarker],
+        ),
+        (json!({ "hide": ["BalloonMarker"] }), vec![BalloonMarker]),
+        (
+            json!({ "hide": ["BALLOONNUM", "balloonNum"] }),
+            vec![BalloonNum],
+        ),
+        (
+            json!({ "hide": ["balloonnum", "balloonmarker"] }),
+            vec![BalloonMarker, BalloonNum],
+        ),
+    ];
+    for (args, want) in cases {
+        let ToolCall::DumpBalloon(got) = parse_by_name("dump_balloon", args.clone()) else {
+            panic!("dump_balloon でない: {args}");
+        };
+        assert_eq!(got.hide, want, "{args}");
+    }
+}
+
+/// 値の検査は `dump_balloon` の `hide` の項目でない値だけを断り、ほかのツールは通す。
+#[test]
+fn check_values_rejects_only_unknown_hide_items() {
+    let reason = "argument hide items must be one of balloonmarker, balloonnum";
+    let check = |name: &str, args: Value| check_values(name, &obj(args));
+    assert_eq!(check("dump_balloon", json!({})), Ok(()));
+    assert_eq!(check("dump_balloon", json!({ "hide": null })), Ok(()));
+    assert_eq!(
+        check(
+            "dump_balloon",
+            json!({ "hide": ["BalloonNum", "balloonmarker"] })
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        check("dump_balloon", json!({ "hide": ["bogus"] })),
+        Err(reason.to_owned())
+    );
+    assert_eq!(
+        check(
+            "dump_balloon",
+            json!({ "hide": ["balloonnum", " balloonnum"] })
+        ),
+        Err(reason.to_owned())
+    );
+    assert_eq!(check("dump_surface", json!({ "hide": ["bogus"] })), Ok(()));
 }
 
 /// 12 本（SSP の 10 本と独自のツール）の詰め替えの結果の `ToolCall::name` が、その行の定義の名前と一致する。

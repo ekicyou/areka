@@ -83,9 +83,12 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
     let ToolRequest { call, reply } = request;
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
-        ($tool:ident, $args:expr, $omitted:expr) => {{
+        ($tool:ident, $args:expr, $omitted:expr) => {
+            resolved!($tool, $args, $omitted, actives)
+        };
+        ($tool:ident, $args:expr, $omitted:expr, $actives:expr) => {{
             let args = $args;
-            match resolve::resolve(actives, args.ghost_name.as_deref(), $omitted) {
+            match resolve::resolve($actives, args.ghost_name.as_deref(), $omitted) {
                 Err(reason) => reply.send(outcome::ng(reason)),
                 Ok(ghost) => {
                     let reply = reply.for_ghost(resolve::listed_value(ghost));
@@ -99,7 +102,11 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
         ToolCall::GetExpressionTable(args) => {
             resolved!(get_expression_table, args, Omitted::Reject)
         }
-        ToolCall::GetStatus(args) => resolved!(get_status, args, Omitted::UseActive),
+        // 読み直しの間は実行系の無い席にも答える。
+        ToolCall::GetStatus(args) => {
+            let reloading = resolve::active_or_reloading(world, actives);
+            resolved!(get_status, args, Omitted::UseActive, &reloading)
+        }
         ToolCall::GetProperty(args) => resolved!(get_property, args, Omitted::UseActive),
         ToolCall::Sakurascript(args) => resolved!(sakurascript, args, Omitted::UseActive),
         ToolCall::RaiseEvent(args) => resolved!(raise_event, args, Omitted::UseActive),

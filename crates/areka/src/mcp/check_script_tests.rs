@@ -167,6 +167,7 @@ fn talking(world: &World) -> bool {
         .expect("kanade に届く");
     rx.recv_timeout(std::time::Duration::from_secs(20))
         .expect("状態の返事が届く")
+        .status
         .render()
         .is_some_and(|states| states.split(',').any(|s| s == "talking"))
 }
