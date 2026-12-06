@@ -61,7 +61,7 @@
   - _Dispatch: mechanical — 既存の処理の前半をそのまま関数に切り出す_
   - _Requirements: 3.7_
 
-- [ ] 3.2 本体の `get_status` に読み直しの覆いと宛先の解決を足す
+- [x] 3.2 本体の `get_status` に読み直しの覆いと宛先の解決を足す
   - 覆いつきの問い合わせを足し、既存の問い合わせは覆い無しでそれに委ねる（他のツールの答えは変えない）
   - 覆いは台本の読み直しの要求を窓口へ渡してから宛先の席の印を読み、在れば `scriptbusy` だけで答える
   - 覆いは問い合わせの前・返事を待つ毎フレーム・返事が届いた時・返信端が落ちた時・送れなかった時・送り口が無い時に確かめる
@@ -121,3 +121,5 @@
 ## Implementation Notes
 
 - 1.3: 翻訳の待ちは知らせの切れ目で見えない（`drive_translating` が同じ知らせの中で `TranslateDone` まで往復し、`StatusQuery` は知らせの間でだけ答える）。`reply_of` の翻訳の待ちの数えは他の条件と重なるだけで、殻のテストでは固定しない。
+- 3.2: `active_or_reloading` は設計の `(world)` でなく `(world, actives)` を取る（手で組んだ actives を渡す既存の dispatch のテストのため）。本番では actives＝active(world) なので結果は設計どおり。送り口が無い時・送れなかった時の覆いは問い合わせの前の 1 回で兼ねる（その間に World は変わらない）。
+- 範囲外: areka-session の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が全体の回しで 1 回赤・単独では緑（この spec は areka-session の当該部分に触れていない）。完了の棚卸で扱う。
