@@ -5,7 +5,7 @@
 
 use std::sync::mpsc;
 
-use areka_kanade::{BalloonBinding, ExecutionSnapshot};
+use areka_kanade::{BalloonBinding, ExecutionSnapshot, ExecutionStatus};
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use log_capture_kit::{CapturedEvent, capture, count_levels};
@@ -26,7 +26,7 @@ fn call(world: &mut World, ghost_name: Option<&str>) -> (Pending, Vec<CapturedEv
 }
 
 /// 偽の受信端に届いた問い合わせの返信端（`StatusQuery` 以外が届いたら落ちる）。
-fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> areka_actor::ReplySender<ExecutionStatus> {
+fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> areka_actor::ReplySender<StatusQueryReply> {
     match rx.try_recv() {
         Ok(KanadeMsg::StatusQuery { reply }) => reply,
         other => panic!(
@@ -37,7 +37,7 @@ fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> areka_actor::ReplySender<Execut
 }
 
 /// 値を送って 1 フレーム回した後の答え（その間の記録の warn 以上も返す）。
-fn answer_with(status: ExecutionStatus) -> (ToolOutcome, usize) {
+fn answer_with(status: StatusQueryReply) -> (ToolOutcome, usize) {
     let (mut world, rx) = rig();
     let (pending, called) = call(&mut world, Some("Emily/Phase4.5"));
     take_query(&rx)
@@ -54,7 +54,10 @@ fn answer_with(status: ExecutionStatus) -> (ToolOutcome, usize) {
 /// 値なし（どの状態も立っていない）→ 空の本文・isError: false。
 #[test]
 fn no_state_is_an_empty_body() {
-    let (outcome, warns) = answer_with(ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE));
+    let (outcome, warns) = answer_with(StatusQueryReply {
+        status: ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE),
+        script_busy: false,
+    });
     assert_eq!(outcome.content, text(""));
     assert!(!outcome.is_error);
     assert_eq!(warns, 0);
@@ -80,10 +83,32 @@ fn states_are_the_rendered_value_verbatim() {
     let rendered = status.render().expect("状態が立っている");
     assert_eq!(rendered, "talking,balloon(0=0/1=0)");
 
-    let (outcome, warns) = answer_with(status);
+    let (outcome, warns) = answer_with(StatusQueryReply {
+        status,
+        script_busy: false,
+    });
     assert_eq!(outcome.content, text(&rendered));
     assert!(!outcome.is_error);
     assert_eq!(warns, 0);
+}
+
+/// 返事の本文がそのまま答えになる（`scriptbusy` は末尾・状態が無くても単独で出る）。
+#[test]
+fn script_busy_is_answered_as_the_reply_renders_it() {
+    let talking = ExecutionStatus::derive(&ExecutionSnapshot {
+        talk_active: true,
+        ..ExecutionSnapshot::INACTIVE
+    });
+    let idle = ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE);
+    for (status, expected) in [(talking, "talking,scriptbusy"), (idle, "scriptbusy")] {
+        let (outcome, warns) = answer_with(StatusQueryReply {
+            status,
+            script_busy: true,
+        });
+        assert_eq!(outcome.content, text(expected));
+        assert!(!outcome.is_error);
+        assert_eq!(warns, 0);
+    }
 }
 
 /// 置き場に問い合わせ先が無い（空の World）→ `NG:Status is not available`・isError: true・

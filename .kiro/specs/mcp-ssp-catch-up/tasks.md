@@ -12,7 +12,7 @@
   - _Dispatch: standard — 返事の型の差し替えと判定の新しい分岐_
   - _Requirements: 2.1, 2.3, 2.4, 2.5, 2.6, 2.7, 2.9, 4.1, 4.3, 7.1, 7.3_
 
-- [ ] 1.2 本体の `get_status` と MCP のテストを新しい返事の型に合わせる
+- [x] 1.2 本体の `get_status` と MCP のテストを新しい返事の型に合わせる
   - 返事の型を組む本体のテスト（`get_status`・宛先の解決・台本の検査・MCP 全体・`get_property` ほか）を新しい型に合わせる
   - 偽の kanade の返事の本文がそのまま答えになることと、2 つの席で他の席だけが忙しいとき宛先の答えに `scriptbusy` が無いことをテストで固定する
   - 台本の再生中に `currentghost.status` を `get_property` で読んだ答えに `scriptbusy` が無い（今の `NG:Cannot find such property name.` のまま）ことをテストで固定する

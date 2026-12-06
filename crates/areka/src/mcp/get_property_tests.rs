@@ -141,6 +141,43 @@ fn reads_values_through_the_ghost_own_asker_on_a_real_runtime() {
     );
 }
 
+/// 台本の再生中でも `currentghost.status` は無い名前のまま（`scriptbusy` を答える口ではない）。
+#[test]
+fn currentghost_status_stays_unknown_during_script_playback() {
+    use crate::sample_test_support::switch_rig;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.boot("A");
+    assert!(rig.wait_steady(), "A が定常に着く");
+    let kanade = session_for_test(&rig.world)
+        .and_then(|session| session.kanade())
+        .expect("kanade の送り口がある")
+        .clone();
+    let (reply, rx) = areka_actor::reply_channel();
+    kanade
+        .send(areka_kanade::KanadeMsg::StatusQuery { reply })
+        .expect("kanade に届く");
+    let status = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("状態の返事が届く");
+    assert!(status.script_busy, "起動の台詞の再生中: {status:?}");
+
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("起動中のゴーストがある");
+    let answer = ask(&mut rig.world, &ghost, "currentghost.status");
+    let down = rig.shutdown();
+    assert_eq!(
+        (answer, down),
+        (Some(outcome::ng("Cannot find such property name.")), true)
+    );
+}
+
 // ---- 窓の矩形 ----
 
 mod scope_rect {
