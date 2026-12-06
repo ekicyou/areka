@@ -221,3 +221,59 @@ OS の道具: `wpr.exe`（`C:\WINDOWS\system32`）と `xperf.exe`（Windows Perf
 
 - 要件討議（`/kiro-requirements-discussion idle-memory-growth`）で上の 9. を決める。
 - その後、設計（`/kiro-design idle-memory-growth`）で 8. の案を選び、R-1〜R-5 を調べる。
+
+## 10. 設計の段の調べ（design 生成時）
+
+- **Discovery Scope**: Extension（既存の `tools/perf` の道具の延長と、調べの結果で決まる直し）。light の調べに、R-1・R-3・R-4 の実物の読みを足した。
+- **使った手引き**: `kiro-spec-design` の規則（design-principles・discovery-light・synthesis・review-gate）。領域のスキル（perf-loop-iteration・pasta 系）は範囲外のため読んでいない。
+
+### 10.1 R-1: bevy_ecs 0.19.1 の除去の記録
+
+- **読んだ物**: `C:\rust\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bevy_ecs-0.19.1\src\lifecycle.rs`（439〜475 行）・`world\mod.rs`（109・298・1735 行）・`message\messages.rs`（95〜245 行）。
+- **外から長さを読めるか**: 読める。`World::removed_components()`（pub）が `&RemovedComponentMessages` を返し、`iter()` が部品ごとの `(&ComponentId, &Messages<RemovedComponentEntity>)` を返す。`Messages::len()`（pub）は 2 つのバッファの和。容量（`MessageSequence`）は `pub(crate)` で読めない。数え上げに要るのは長さだけなので足りる。
+- **捨てる口**: `World::clear_trackers()` だけ（中身は `removed_components.update()` と `last_change_tick = increment_change_tick()`）。`removed_components` の欄は `pub(crate)` で、除去の記録だけを捨てる公開の口は無い。`Messages::update` は 2 つのバッファを入れ替えて古い方を空にする＝毎回呼べば記録は 2 回分だけ残る。呼ばなければ新しい方のバッファが際限なく伸びる（今の wintf）。
+- **毎 tick 呼んだときの取りこぼし**: `try_tick_world` は 13 本のスケジュールを毎回すべて回すので、毎回走る系の `RemovedComponents` の読み手は、書かれた tick とその次の tick のどちらかで必ず読む。取りこぼしうるのは `run_if` で走らない回がある読み手だけ。`run_if` が付くのは `init_wuc_resource`・`init_window_graphics`・`visual_resource_management_system`・`deferred_surface_creation_system`（`ecs/world/mod.rs` 291〜345 行）で、後の 2 つが除去の記録を読むかは直しの段で確かめる。tick の門が省いた回は `try_tick_world` そのものが走らないので記録は捨てられない。
+- **`last_change_tick` が進む影響**: 系はそれぞれの `last_run` で変化を読むので影響しない。影響するのは系の外から World を直に引いて `Changed`／`Added` を読む所だけ。見つけた `window_band.rs` 120 行の `Added<WindowHandle>` の問い合わせは排他の系 `apply_window_band(world: &mut World)` の中（bevy は排他の系の間 `last_change_tick` を系の時刻に置き換える）。`read_change_tick` を使う `areka-emo-text/src/actor_present.rs` 165 行・`areka-emo-present/src/presenter/refresh.rs` 165 行は、自分で控えた時刻と比べるので影響しない。
+- **含意**: 直しの形は `try_tick_world` の末尾の `clear_trackers` 1 呼び出し。数え上げは公開の口だけで組める。外部の crate はそのまま使う。
+
+### 10.2 R-3: release の記号（PDB）と xperf のヒープの記録
+
+- **読んだ物**: `Cargo.toml` の `[profile.release]`（`opt-level='z'`・`lto=true`・`codegen-units=1`・`panic='unwind'`・`strip=false`・`debug` の指定なし）、`tools/perf/perf-loop.build.ps1`（144〜153・211〜214 行）、`invoke-cpu-sample.ps1` の冒頭。memlong-1 の実行体の置き場（別の作業場の `target\perf-loop\idle-cpu-load\iter-7\bin-B\`）に `areka.pdb`（42 MB）と `BUILD.txt`（`release_debug_env=line-tables-only`）がある。
+- **結論**: 記号つきの release は、`Cargo.toml` に触らずに環境変数 `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組む（perf-loop と CPU のサンプリングの道具の前例）。25 分の走りの実行体もこの組み方なので、本 spec の走りも同じ組み方にすると条件がそろう（要件 1.1）。
+- **ヒープの記録**: この機械の `xperf.exe`（Windows Kits 10 の WPT）の `-help start` に `-heap`・`-Pids`（走っているプロセスに付ける）・`-PidNewProcess` がある。`-help heap` に `-a heap -pid N -stacks so`（残りの大きさの順に経路で束ねる）・`-range`・`-lifetime`・`-size` がある。areka は `#[global_allocator]` を差し替えていない（`send_timeout_tests.rs` のテストだけ）ので、確保は Windows のヒープ（`HeapAlloc`）を通り、記録に乗る。開始と停止は昇格が要る（`invoke-cpu-sample.ps1` の前例＝昇格していなければ UNAVAILABLE）。`wpaexporter.exe` も同じ所にある（使わない）。
+- **含意**: 新しい script は作らず、手順を README に書く。昇格の要る 2 手は開発者に頼みうる。ETL は `target\` の下。
+
+### 10.3 R-4 と判定の較正: memlong-1 の毎分の底
+
+- **読んだ物**: 別の作業場に残っていた memlong-1 の `procs.csv`（areka 100 行・定常 96 行）と `run.log`。定常の始まり＝最初の `perf(apply_show)`（02:58:17.894）＋ 60 秒。定常の `steady_talk` は 63 回。
+- **毎分の底（定常の始まりから 1 分ごと・MB）**: 246.871, 247.031, 245.500, 245.695, 247.055, 247.129, 247.184, 247.230, 247.438, 247.590, 247.633, 247.633, 247.633, 247.738, 247.738, 247.777, 247.777, 247.859, 247.906, 247.906, 248.160, 248.160, 248.129, 248.160。3〜4 区間目の凹みは起動直後の落ち着き。
+- **4 窓の判定の形で読むと**: 後半の窓（3〜4）の傾き 0.0511 MB/分、窓の平均 246.547／247.451／247.754／248.070、末尾 − 中間 0.619 MB。後半の残差の標準偏差 0.0545 MB。2 分の底でも後半の傾き 0.0554 MB/分・残差 0.0543 MB でほぼ同じ。
+- **R-4 の答え**: 1 分の底は、トーク直後の約 1.5 MB の段に乗っていない（後半の隣り合う底の上がりは最大 0.25 MB）。1 分の底を採る。
+- **較正**: 60 分の走りの後半は約 29 点。残差 0.055 MB から傾きの標準誤差は約 0.0012 MB/分、3σ で約 0.004 MB/分。出発点の上限 0.010 MB/分（1 日 14.4 MB）はぶれの外にあるので、そのまま採る。25 分の走り（後半約 12 点）では 3σ が約 0.014 MB/分で上限に届くため、25 分の判定は参考に留める。差の上限は傾きの上限 × 窓の中心の間の分（60 分で約 0.29 MB）で、差のぶれ（約 0.02 MB）の外にある。
+- **WS − private**: 定常の始め 31.2 MB・終わり 32.1 MB。
+- **含意**: memlong-1 は新しい読みで `rising`（0.0511 > 0.010・0.619 > 約 0.12）。要件 4.2 の「25 分の後半は増え続ける側」と合う。要件の「前半 10 分 0.109・後半 10 分 0.064」「トークあたり約 22 KB（5〜24 分目）」は窓の取り方が新しい読みと違うので、記録では両方を並べて違いを書く。
+
+### 10.4 道具の今の形（設計で引き直した所）
+
+- `invoke-perf-run.ps1` は 976 行。静寂の関門は節 1（水準の検証より前）で、`-ConfirmQuiet`／`-AutoQuiet` が無く `-DryRun` でもなければ 2 で止まる。水準の正規化を関門の前へ上げれば、`hour` だけ関門を越えられる。自己試験は子の pwsh で本体を回せる（`-Build bogus` で関門を越えたかを 3 と 2 で見分けられる）。
+- `idle-breakdown.py` の自己試験で `run` を丸ごと比べるのは `marks_on`（`procs.csv` あり）と `other_zero`（なし）の 2 件。`no_tick` は `cat=other` の行だけを見る。`breakdown.txt` を読むほかの道具（`compare`・`perf-analyze`・`perf-measure`）は `cat=` の行だけを読むので、`mem` の行を足しても動きは変わらない。
+- judge の fixture は `case.txt` の終了コードで比べる。新しい検体は `generate_more.py` に足す決まり。
+- `areka` の走りの採取は PID で絞るので、ほかの areka が走っていても数は混ざらない。静寂の関門を外すと「ほかの areka が在る」ことの機械の検出が無くなるので、走りの前に `Get-Process areka` で確かめる手順を置いた。
+
+## 11. 設計の総合（Synthesis）
+
+- **一般化**: 「長時間の走りの下限」を水準ごとの表 `PROFILE_MIN_SPAN_SEC` にし、judge の ⑷b と内訳の private の判定の両方が同じ表を読む。`long` だけの特別な枝を表の 1 行にした。
+- **作るか使うか**: 窓・傾き・定常の始まり・発話の印の読みは `judge-perf.py` の物を使う（写しを持たない）。原因の調べは OS の道具（xperf のヒープの記録）を使い、製品の観測は xperf で指せない物に限る。除去の記録の捨て方は bevy の `clear_trackers` を使う（フォークも `[patch]` もしない）。ヒープの記録の要約は `xperf -a heap` を使い、`wpaexporter` の設定ファイルは作らない。
+- **削ったもの**: ヒープの記録の script（手順で足りる）・毎分の底の別のファイル（`breakdown.txt` の `mem floors` の行で足りる）・`[mem]` 行を内訳の道具で読む口（grep で足りる）・`perf-loop` の `hour` 対応（使わない）・水準ごとの関門の引数（`hour` に結びつけた）。
+
+## 12. 設計の段で決めたこと（§8 の 1〜8 の答え）
+
+| § 8 | 決め | 根拠 |
+|---|---|---|
+| 1 出し方 | `run` の出力の**末尾**に `mem ` の頭の行で足す（A2）。既存の行は 1 文字も変えない | 要件討議で要件 2.7 を「新しい読みの行が足されることは除く」に直した。新しいサブコマンドにすると要件 3 の「内訳を出す」が 2 つのファイルに割れる |
+| 2 判定の書き方 | 内訳の側の兄弟 `idle_memory.py` に書き、窓の定数と `split_windows`・`regression_slope_per_min` は `judge_perf` から読む（B3） | judge（3,817 行）を広く触らない。窓の切り方が 2 か所にずれない |
+| 3 1 時間の下限 | `HOUR_RUN_MIN_SPAN_SEC = 3300`、⑷b の切れた枝を `PROFILE_MIN_SPAN_SEC` で一般化 | `long` の余裕（1,438.7 − 1,200 ≒ 240 秒）にそろえた |
+| 4・8 静寂の関門 | `hour` は関門を求めず `quiet_mode = not_required`（C3）。`short`・`long` は変えない | 要件 1.3。関門の前に水準を正規化するだけで済む |
+| 5 数え上げの置き場 | xperf のヒープの記録が先。指せないときだけ wintf の `ecs/world/mem_diag.rs`（D3 → D1）。決定論テストで赤を立てる（D4） | 要件 6.2。`ecs/world/` は兄弟の触るファイルにも約束 ⑷ の禁じたファイルにも無い |
+| 6 毎分の底の残し方 | `breakdown.txt` の `mem floors` の行 | 要件 5.1。別のファイルを足さずに済む |
+| 7 トークの数え方 | `steady_talk` だけ。トークあたりは判定と同じ後半の窓 | R-5 の数え直しと同じ印。`steady_talk_replace` は差し替えで二重になる。起動直後の凹みを避ける |
