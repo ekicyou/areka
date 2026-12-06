@@ -251,3 +251,21 @@ SSP 2.9.42 の `dump_balloon` の `hide`（このセッションの MCP クラ�
 
 - 分析の方法: 要件・brief・steering（product・roadmap のウェーブ C35 の行と重なりの行。tech・structure は MCP に関わる決まりが無いことを前提に深くは読んでいない）を読み、コードを Grep／Read で追った。外の依存の調べは不要だった（SSP の `hide` の schema だけ、このセッションの MCP クライアントの表示で確かめた）。
 - 次の段: 要件の討議（`/kiro-requirements-discussion mcp-ssp-catch-up`）で上の決めの候補を扱い、承認の後に `/kiro-design mcp-ssp-catch-up`。
+
+## 9. SSP の MCP の実測（2026-12-06・要件の討議の前）
+
+ukadoc が黙る所（MCP は ukadoc に載らないので `survey.md` の実測が正本）を、要件の討議の前に SSP の MCP で測った。SSP は落としてあったので起こし、測り終えて SSP 自身の終わり方（`\-`）で落とした。ゴーストは emo2（「えも？？」）1 体。`reload` は打っていない（SSP で `reload` を打つのは 1 回ごとに開発者の許可が要る）。版は読んでいない（`dump_balloon`・`get_status` の説明文はクライアントの表示で brief の 2.9.42 の逐語と同じ）。同じウェーブの `idle-memory-growth` とぱすたの開発のセッションには測る前に伝え、どちらも SSP を使っていないことを確かめた。
+
+| 測ったこと | 送ったもの | SSP の答え | 要件への効き |
+|---|---|---|---|
+| 旗の並び | 起動の台詞の再生中に `get_status` | `talking,balloon(0=0/1=0),scriptbusy` | `scriptbusy` は `balloon(…)` の後ろ＝Requirement 2.7 の前提どおり |
+| `\x` のクリック待ち | `\0\s[0]測りのテストやで。\x\e` → `get_status` 2 回 | 2 回とも `talking,balloon(0=0),scriptbusy` | クリック待ちは再生中＝Requirement 2.5 どおり |
+| 選択肢の待ち | `\0\s[0]えらんでな。\n\q[はい,…]\q[いいえ,…]\e` → `get_status` | `choosing,balloon(0=0)`（`talking` も `scriptbusy` も無い） | 選択肢の待ちは台本の再生が終わった扱い。areka は選択肢の待ちの間も再生の枠が立ったまま（§2.3）なので、枠から導くと SSP と違う答えになる |
+| `raise_event` の直後 | `OnMouseDoubleClick`（Reference4 `Head`）→ 直後に `get_status` | `OK:the ghost returned a script and it is being played.` の後、`talking,balloon(0=0),scriptbusy` | `raise_event` の `OK` の直後も必ず見える（ukadoc が保証を書くのは SEND だけ） |
+| 列の台本の合間 | `sakurascript` を 2 本続けて送り `get_status` | 2 本とも `OK`、直後は `talking,balloon(0=0),scriptbusy`。合間は手の問い合わせでは捉えられなかった | 正典（ukadoc の GetStatus）の記述に従う |
+| `hide` が空の配列 | `hide: []` | `OK:balloon of scope 0 as last drawn (before scaling and transparency; kept even if the balloon is hidden now)`＋絵 | `hide` 無しと同じ文＝Requirement 5.8 の前提どおり |
+| `hide` の重複 | `hide: ["balloonmarker","balloonmarker"]` | `OK:balloon of scope 0 redrawn from its current state without the hidden items (before scaling and transparency)`＋絵 | 1 回と同じ＝Requirement 5.9 の前提どおり |
+| `hide` の大小文字 | `hide: ["BalloonMarker"]` | `OK:balloon of scope 0 redrawn from its current state without the hidden items (before scaling and transparency)`＋絵 | **大小文字を問わず受ける**＝Requirement 5.10 の前提（綴りの完全一致だけ受ける）と違う |
+| `hide` が配列でない | `hide: "balloonmarker"` | クライアント（Claude Code の MCP クライアント）が送る前に断った。SSP には届いていない | 測れず。生の HTTP で測るなら設計か実装の段 |
+
+測れていないもの: `reload` の対象ごとの `get_status`（Requirement 3.7・3.8・読み直しの間の他の旗）・`tools/list` の生の応答（§7 の R1）・隠したバルーンへの `hide`。

@@ -26,7 +26,7 @@ areka の MCP は「SSP と同じ 10 本のツールを、同じ定義・同じ�
 
 ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 
-正典に書いてない所（旗の並び順・`hide` が空の配列のとき・値の重複と大小文字・読み直しの間の振る舞いなど）は SSP の振る舞いを写す。それらのうち SSP でまだ測っていないものは、本書では仮の決めを「前提」と明記して置き、要件の討議と設計の段で SSP の MCP を測って確かめる（測るときは、その SSP で動いているぱすたの開発のセッションに一声かける）。
+正典に書いてない所（旗の並び順・`hide` が空の配列のとき・値の重複と大小文字・読み直しの間の振る舞いなど）は SSP の振る舞いを写す。旗の並び順・`hide` の空の配列と重複は要件の討議の前に SSP の MCP で測った（research.md §9）。まだ測っていないものは、本書では仮の決めを「前提」と明記して置き、要件の討議と設計の段で SSP の MCP を測って確かめる（測るときは、その SSP で動いているぱすたの開発のセッションに一声かける）。
 
 用語:
 
@@ -93,7 +93,7 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 4. When 宛先のゴーストの再生待ちと再生中の台本がすべて無くなったとき, the areka shall その後の `get_status` の答えから `scriptbusy` を外す。
 5. While 宛先のゴーストの台本の再生が `\x` のクリック待ちで止まっているとき, the areka shall その台本を再生中として扱い、`scriptbusy` を外さない。
 6. The areka shall `scriptbusy` 以外の旗の出る条件と、答えの書式（語をカンマでつなぐ・何も無ければ空の本文・`isError: false`）を今のまま保つ。
-7. The areka shall `scriptbusy` を、答えに含まれる他の旗の後ろ（`balloon(…)` があればその後ろ）に置く。（前提: SSP 2.9.42 の説明文の旗の並びに従った仮の決め。SSP の MCP で並び順を測って確かめる。）
+7. The areka shall `scriptbusy` を、答えに含まれる他の旗の後ろ（`balloon(…)` があればその後ろ）に置く。（SSP の MCP で測って確かめた: `talking,balloon(0=0/1=0),scriptbusy`。research.md §9。）
 8. Where 2 体以上のゴーストが起きているとき, the areka shall `scriptbusy` を宛先のゴーストの台本だけで決め、他の席のゴーストの台本では立てない。
 
 ### Requirement 3: 読み直しの間の `get_status`
@@ -135,8 +135,8 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 5. If `hide` の要素に hide の項目でない文字列が含まれるとき, then the areka shall ツールの結果でなく、JSON-RPC のエラー（番号 `-32602`）で断る。（前提: 番号は SSP と同じにし、`message` の文は areka の今の引数の検査の決まり〔理由の文〕に従う仮の決め。SSP は `message` も `data` も `Invalid params`。）
 6. If `hide` が配列でないとき、または要素に文字列でないものが含まれるとき, then the areka shall 今の引数の検査と同じく JSON-RPC のエラー（番号 `-32602`）で断る。
 7. If `hide` 付きの `dump_balloon` の宛先やスコープが見つからないとき（無いスコープ・宛先のゴーストが居ない など）, then the areka shall `hide` 無しのときと同じ `NG:` の断りを返す。
-8. When `hide` が空の配列のとき, the areka shall `hide` 無しと同じ答えを返す。（前提: 仮の決め。SSP の MCP で空の配列の答えを測って確かめる。）
-9. When `hide` に同じ項目が重なって含まれるとき, the areka shall 1 回だけ指定したのと同じ答えを返す。（前提: 仮の決め。SSP の MCP で測って確かめる。）
+8. When `hide` が空の配列のとき, the areka shall `hide` 無しと同じ答えを返す。（SSP の MCP で測って確かめた: 空の配列は `hide` 無しと同じ `as last drawn` の文。research.md §9。）
+9. When `hide` に同じ項目が重なって含まれるとき, the areka shall 1 回だけ指定したのと同じ答えを返す。（SSP の MCP で測って確かめた。research.md §9。）
 10. The areka shall hide の項目の綴りを大小文字まで一致したときだけ受け、違う綴り（`BalloonMarker` など）は 5 と同じく断る。（前提: 仮の決め。SSP の MCP で測って確かめる。）
 
 ### Requirement 6: 文書を今の振る舞いに合わせる
@@ -148,7 +148,7 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 1. The areka shall `doc/ssp-mcp/survey.md` に SSP 2.9.42 の実測の節を足し、少なくとも次を書く: `tools/list` の 2.9.05 との違い（上の 2 つ）、`get_status` の `scriptbusy` の実測（読み直しの直後の `talking,scriptbusy` を含む）、`dump_balloon` の `hide` の実測（成功の文と `-32602` の断り）、2.9.05 から変わっていないと確かめた文言と輸送、SSP の側で直った欠陥（`get_log` の逆斜線・`get_expression_table` の文字化け）。
 2. The areka shall 利用者向けの MCP の説明（`doc/ssp-mcp/areka-tools.md` など）に、`scriptbusy` の意味（読み直しの間を含む）、読み直しの後の待ち方（`talking` と `scriptbusy` が両方消えるまで待つ）、`dump_balloon` の `hide` を書く。
 3. The areka shall `doc/ssp-mcp/areka-tools.md` の「`ghost_name` を省くと起動中の 1 体」の記述を、2 体以上が起きているときは最も後に起きた席が宛先になる今の決まりに直す。
-4. The areka shall SSP との差の一覧（`get-status-diff-areka.md`・`dump-images-diff-areka.md`）に、本 spec で SSP と違うまま残る所と、SSP でまだ測っていない所を行として書く（少なくとも、Requirement 5.5 の `message` の文の違い、Requirement 2.7・3.7・3.8・5.8・5.9・5.10 のうち測って確かめなかった所）。
+4. The areka shall SSP との差の一覧（`get-status-diff-areka.md`・`dump-images-diff-areka.md`）に、本 spec で SSP と違うまま残る所と、SSP でまだ測っていない所を行として書く（少なくとも、Requirement 5.5 の `message` の文の違い、Requirement 3.7・3.8 のうち測って確かめなかった所、`hide` に配列でない値を渡したときの SSP の答え〔クライアントが送る前に断るので測れていない〕）。あわせて、`dump-images-diff-areka.md` の「矢印を描かない」の古い行を、矢印の面を重ねる今の振る舞いに直す。
 5. The areka shall 保存した `tools/list` を指す文書の記述（`survey.md`・`areka-tools.md`・`get-status-diff-areka.md`・`doc/README.md` など）を、SSP 2.9.42 の保存に向ける。
 
 ### Requirement 7: 決定論テスト
