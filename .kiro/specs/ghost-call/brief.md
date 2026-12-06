@@ -73,15 +73,28 @@
 1. もう動いているゴーストをメニューでどう見せるか（出さない・選べない・印を付ける）。
 2. 周りへの知らせの順（呼んだ側の `OnGhostCallComplete` と、無関係なゴーストの `OnOtherGhostBooted` は「同じとき」＝どちらを先に送るか）。
 3. 呼んだ履歴のメニュー（`callghosthistorybutton`）を本 spec に入れるか。
+4. 件 1 の直し方（(i) 途中の行き先も「居る」と数える／(ii) `boot_into` の時点で確かめ直す）。
+
+## 件 1: 席の行き先の判定の競合（2026-12-06 棚卸㊿の後に `seat-switch-target-race` からまとめた・区分 B）
+
+- **出どころ**: `multi-ghost-closing` の完了の棚卸で別の spec（`seat-switch-target-race`）として起票し、棚卸㊿の後に開発者の決め（「まとめましょう」）でこの spec の件にした。2 体目を起こすこの spec の入口が同じ判定を使い、触る場所も同じため。
+- **問題**: 2 体以上のゴーストが動いているとき、ある席の切り替え（または既定のゴーストへの戻し）を受け付けてから、切り替え先を実際に起こす（`boot_into`）までの間がある。その間にほかの席が同じ既定・同じ切り替え先への切り替えを受け付けると、同じゴーストが 2 つの席で二重に起きうる。例＝席 A でぱすたへの切り替えを受け付け、ぱすたが起きる前に席 B でもぱすたへの切り替えを受け付けると、どちらの確かめにも「ぱすたはどこにも居ない」と見えて 2 体起きる。細い競合で、実機ではまだ見ていない。
+- **今の形**（main `a03fe3d2`）: 「行き先はほかの席に居るか」の判定は 3 か所で、どれも動いている席しか見ない＝`crates/areka-session/src/ghost_switch_entry.rs` の `other_seat_of`（受け付けと、`random`・`lastinstalled` の候補の絞り）・`seat_closing.rs` の `default_elsewhere`（`ghost_switch_boot.rs` の既定へ戻すときと `seat_closing.rs` の中）・`ghost_seat_extra.rs` の `boot_extra_seat` の `DuplicateGhost`（`ghost_seats.rs` の `GhostSeats::seat_of_folder`）。切り替えの途中の行き先は席ごとの予約 `SwitchInFlight`（`ghost_switch.rs`）に在る。`boot_into`（`ghost_switch_boot.rs`）は確かめ直さない。
+- **望む形**: 同じゴーストが 2 つの席で同時に起きることが無い。受け付けの入口・既定へ戻す処理・2 体目を起こす口（この spec の新しい入口を含む）が、1 か所にまとめた同じ規則で判定する。判定の分かれ目は決定論のテストで固める。
+- **直し方は 2 通り**（振る舞いが違う＝議題 4）: (i) 切り替えの途中の行き先も「居る」と数える。相手の切り替えが失敗すると、落ちた席は既定へ戻れずに降ろされる。(ii) `boot_into` の時点で確かめ直し、後から来た方を断るか、行き先を変える。受け付け済みの切り替えの結果が変わる。
+- **範囲**: In＝3 か所の判定を共有の 1 つにそろえること・二重起動の競合を再現する決定論のテスト。Out＝1 体だけのときの振る舞い・席の結線や窓の作りかた（`multi-ghost-runtime` の持ち物）・止まり方と記憶（`multi-ghost-closing` の持ち物）。
+- **触るファイル**: `ghost_switch_entry.rs`・`seat_closing.rs`・`ghost_seat_extra.rs`・共有の判定の置き場（`ghost_seats.rs` か `ghost_switch.rs`）・(ii) なら `ghost_switch_boot.rs`・決定論テストの新しいファイル。`ghost_switch_notice.rs` は判定を持たない（`has_other_seat` だけ）。
+- **規模**: 4〜6 タスク（この spec の 14〜20 に含む）。
+- **決まり**: 1 フレーム遅らせる解は取らない（状態の持ち方で 0 フレームで解く）。ベースウェアに判断やモードを足さない（イベントを投げ、台本を再生する仕組みのまま直す）。
 
 ## 2026-12-06 棚卸㊿の再測定（main a03fe3d2）
 - 前提の変化: ✅ `multi-ghost-closing`（PR#555）が着地した。席ごとの切り替えが入り、2 体以上での `MultipleSeats` の断りは無くなった（`OnOtherGhostChanged` はその上に乗る）。席を降ろすのは `crates/areka-session/src/seat_closing.rs` の `take_down_seat`（`OnOtherGhostClosed` の起点は `ghost_quit.rs` でなくここ）。前回の並びの復元（`seat_extra_boot.rs` の `boot_restored`・由来 `Startup`）と名簿 `seat_roster.rs` が入った＝由来「呼ばれた」が名簿と起動中の印を書くか（`ghost_seats.rs` の `GhostSeatOrigin::writes_app_scope`・今は `Startup` だけ）を決める要がある。✅ `idle-cpu-load`（PR#557）で刻みを省く門が既定で入った＝台本の受け取り手は送った後に `TickWaker::new().wake()` を呼ぶ（`change_cue.rs` 118 行が手本・呼ばないと次の刻みまで待つ）。そのほかは前回のとおり（2 体目を起こす口 `boot_extra_seat`・`--test-extra-ghost`・席を持つメニュー・知らせは今の `KanadeMsg::RaiseEvent`・kanade の `BootOrigin` に「呼ばれた」を 1 種足す）。
 - 触るファイル: `crates/areka-runtime/src/{consumer_ledger 404, consumer_ledger_test_support 163, script_restriction 122}.rs` と受け取り手の新しいファイル（`change_cue.rs` 125 には触らない・結線は `areka-session/src/runtime_boot.rs`）・`crates/areka/src/menu/{mod.rs 439, ghost_frame.rs 82}` と新しい枠（枠の登録は今 `main.rs` 383〜387 行に並ぶ＝`main.rs` に足すと `windows-rs-boundary-prep` と重なるので、`ghost_frame::register` の中か `menu/mod.rs` から登録する）・`crates/areka-session/src/{ghost_seat_extra 144, ghost_seats 307（由来）, ghost_switch_notice 275（`Steady`＝`OnGhostCallComplete`・`OnOtherGhostChanged`）, seat_closing 488（`OnOtherGhostClosed`）}.rs`・kanade の `change.rs` 188・`schedule/boot.rs` 357（`OnGhostCalled` が 204 なら `OnBoot`）・`crates/areka/src/install/startup.rs` 478・`dist/README.txt`（75 行の `--option callghost`）・網羅台帳 `sakura-script.toml`・`shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。`ghost_quit.rs` は触らない見込み。
-- 規模: 10〜14 タスクのまま。`seat-switch-target-race` を件として入れると 14〜20。
-- 先に要るもの: 働きの上では無い（依存の木の先頭）。`seat-switch-target-race` と同じ「行き先はほかの席に居るか」の判定を 3 か所（`random`・`lastinstalled` の候補の絞り・メニューの印・`boot_extra_seat` の `DuplicateGhost`）で使う。今の判定は動いている席しか見ず、切り替えの途中の行き先を数えない＝別々に進めると、この spec が新しい入口へ同じ競合を写すか、共有の規則を自分で決めることになる。ファイルの重なり: `seat-switch-target-race`（`ghost_seats.rs`・`ghost_seat_extra.rs`・`seat_closing.rs`）・`windows-rs-migration`（全部）。`windows-rs-boundary-prep` とは本体の `main.rs` に触らなければ 0。`mcp-ssp-catch-up` とは、こちらが kanade の `msg.rs`・`actor.rs`・`lib.rs` に、あちらが `schedule/boot.rs`・`change.rs` に触らなければ 0。`idle-memory-growth` とは、あちらの測りの段が `tools/perf/` と診断のファイルだけなら 0。依存の席・emo-text の席は使わない。
+- 規模: 14〜20 タスク（本体 10〜14 ＋ 件 1 の 4〜6・上限 20 の際＝設計で越えそうなら件 1 を判定の共有と 3 か所への当てはめに絞る）。件 1 で `ghost_switch_entry.rs`（342）・(ii) なら `ghost_switch_boot.rs`（399）が触るファイルに加わる。
+- 先に要るもの: 働きの上では無い（依存の木の先頭）。席の行き先の判定の競合は件 1 として自分で直す。ファイルの重なり: `windows-rs-migration`（全部）だけ。`windows-rs-boundary-prep` とは本体の `main.rs` に触らなければ 0（メニューの枠は `ghost_frame::register` の中か `menu/mod.rs` から登録する）。`mcp-ssp-catch-up` とは、こちらが kanade の `msg.rs`・`actor.rs`・`lib.rs` に、あちらが `schedule/boot.rs`・`change.rs` に触らなければ 0。`idle-memory-growth` とは、あちらの測りの段が `tools/perf/` と診断のファイルだけなら 0。依存の席・emo-text の席は使わない。
 - 優先度の区分: A（開発者「複数ゴーストの同時起動→アプリ設計として可能だが、まだ出来ていない」）。
 - 要件定義のモデル: Opus のまま（イベントと Reference の並びは ukadoc、名前の解決は完了 `ghost-change-name-resolution` の使い回し、起こす口と席の由来は `multi-ghost-runtime` の前例、起動の出どころの 1 種は `Reloaded`・`Updated` の前例どおり、知らせは今の kanade の行列に乗る）。
-- 分割の案: 切らない。`seat-switch-target-race` を件として入れるかは棚卸の裁定（入れれば裁定の (i)／(ii) を要件の議題に足す）。
+- 分割の案: 切らない。`seat-switch-target-race` は件 1 としてまとめた（直し方の (i)／(ii) は議題 4）。
 - 見つけた穴・古くなった記述: Current State と Constraints の `emo2_boot/` のパスと行数（`consumer_ledger.rs` 943 行・テストを兄弟へ出す）は古い（今は `crates/areka-runtime/src/consumer_ledger.rs` 404 行）。`reference_brain.rs` は無い。メニューの印は `BootContext.current` でなく席の `seat_current`。Scope の Out と Out of Boundary の「1 体の終了・すべて終了・止まる流れ・記憶（`multi-ghost-runtime`）」は `multi-ghost-closing` の持ち物。下の申し送りの `callghost_request` は無くなり、`--option callghost` は今は「起動するゴーストを選ぶ」だけ（`install/startup.rs` の `CallGhost::Choose`・切り替えも 2 体目の起動もしない＝`dist/README.txt` 75 行目）。2 体目として呼ぶ形へ移すかは要件の段で決める。
 
 ## 2026-10-30 `startup-install-option` からの申し送り
