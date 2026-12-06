@@ -30,6 +30,7 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
 
 使い方:
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
+  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker   （昇格なし。heap-trace-broker-install.ps1 で登録した仲介役が xperf を起こす）
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest   （昇格も areka も要らない）
 ================================================================================
 #>
@@ -38,6 +39,7 @@ param(
     [string]$GhostRoot,
     [string]$BalloonRoot,
     [string]$OutDir,
+    [switch]$Broker,
     [switch]$SelfTest
 )
 
@@ -65,6 +67,11 @@ $TALK_DONE_PATTERN    = 'event="steady_talk_done"'
 $PROBE_RUN_SEC        = 2160
 $STOP_FLUSH_SEC       = 60
 $RUN_END_WAIT_SEC     = $PROBE_RUN_SEC + 600
+
+$BROKER_TASK          = 'areka-heap-trace'
+$BROKER_IO            = Join-Path $env:LOCALAPPDATA 'areka-heap-trace'
+# 停止は ETL の併合を含むので長く待つ
+$BROKER_WAIT_SEC      = @{ start = 120; stop = 1800 }
 
 $EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3; $EXIT_UNAVAILABLE = 5
 
@@ -208,8 +215,51 @@ function Invoke-SelfTest {
     Check 'result_line_appended_to_file' ($resultLines.Count -eq 2 -and $resultLines[0] -ceq 'areka_pid = 1' -and $resultLines[1] -ceq 'HEAP-TRACE RESULT code=1 pid=1')
     Remove-Item -LiteralPath $resultFile -Force
 
+    Check 'broker_request_start' ((Format-BrokerRequest 'i1' 'start' 42 'C:\o') -ceq '{"id":"i1","action":"start","out_dir":"C:\\o","pid":42}')
+    Check 'broker_request_stop' ((Format-BrokerRequest 'i1' 'stop' 0 'C:\o') -ceq '{"id":"i1","action":"stop","out_dir":"C:\\o"}')
+    $bl = @('BROKER RESULT id=i10 action=start code=0 detail=x', 'BROKER RESULT id=i1 action=start code=3 detail=y')
+    Check 'broker_result_exact_id' ((Get-BrokerResultCode $bl 'i1') -eq 3)
+    Check 'broker_result_missing' ($null -eq (Get-BrokerResultCode $bl 'i2'))
+
     Write-Info "HEAP-TRACE SELFTEST ok=$($script:stOk) ng=$($script:stNg)"
     if ($script:stNg -eq 0) { return $EXIT_OK } else { return $EXIT_FAILED }
+}
+
+function Format-BrokerRequest {
+    param([string]$Id, [string]$Action, [int]$ArekaPid, [string]$Dir)
+    $r = [ordered]@{ id = $Id; action = $Action; out_dir = $Dir }
+    if ($Action -ceq 'start') { $r.pid = $ArekaPid }
+    return ($r | ConvertTo-Json -Compress)
+}
+
+function Get-BrokerResultCode {
+    param([string[]]$Lines, [string]$Id)
+    foreach ($l in $Lines) {
+        if ($l -match "^BROKER RESULT id=$([regex]::Escape($Id)) action=\S+ code=(-?[0-9]+) ") { return [int]$Matches[1] }
+    }
+    return $null
+}
+
+function Invoke-Broker {
+    param([string]$Action, [int]$ArekaPid)
+    $id = [guid]::NewGuid().ToString()
+    $null = New-Item -ItemType Directory -Force -Path $BROKER_IO
+    [System.IO.File]::WriteAllText((Join-Path $BROKER_IO 'request.json'), (Format-BrokerRequest $id $Action $ArekaPid $OutDir))
+    $o = & schtasks.exe /run /tn $BROKER_TASK 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "schtasks /run $BROKER_TASK failed (code=$LASTEXITCODE): $($o -join ' ')" }
+    $resultFile = Join-Path $BROKER_IO 'result.txt'
+    $deadline = (Get-Date).AddSeconds($BROKER_WAIT_SEC[$Action])
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 1
+        if (-not (Test-Path -LiteralPath $resultFile)) { continue }
+        $lines = [System.IO.File]::ReadAllLines($resultFile)
+        $c = Get-BrokerResultCode $lines $id
+        if ($null -ne $c) {
+            if ($c -ne 0) { throw "broker $Action failed: $(($lines | Where-Object { $_ -like "*id=$id *" }) -join ' ')" }
+            return
+        }
+    }
+    throw "broker $Action gave no result within $($BROKER_WAIT_SEC[$Action]) s (id=$id)"
 }
 
 if ($SelfTest) {
@@ -228,7 +278,7 @@ $helper   = Join-Path $TARGET 'release\areka-shiori-host.x86.exe'
 $runner   = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
 $xperf    = Get-XperfPath
 
-$reason = Get-RefusalReason -Elevated (Test-Elevated) -Xperf $xperf `
+$reason = Get-RefusalReason -Elevated ($Broker -or (Test-Elevated)) -Xperf $xperf `
     -MustExist @($GhostRoot, $BalloonRoot, $exe, $helper, (Join-Path $TARGET 'release\areka.pdb')) `
     -MustBeUnderTarget @($GhostRoot, $BalloonRoot, $OutDir) -Out $OutDir
 if ($reason) {
@@ -248,8 +298,10 @@ $traceOn = $false; $proc = $null; $code = $EXIT_FAILED; $extra = ''
 $traceStartUtc = '-'; $traceStopUtc = '-'
 
 function Stop-HeapTrace {
-    $out = & $xperf @(Get-HeapStopArguments -MergedEtl $merged) 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "xperf stop failed (code=$LASTEXITCODE): $($out -join ' ')" }
+    if ($Broker) { Invoke-Broker 'stop' 0 } else {
+        $out = & $xperf @(Get-HeapStopArguments -MergedEtl $merged) 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "xperf stop failed (code=$LASTEXITCODE): $($out -join ' ')" }
+    }
     $script:traceOn = $false
     $script:traceStopUtc = Get-UtcStamp
 }
@@ -281,8 +333,10 @@ try {
     Write-Info "areka pid=$($areka.Id) trace_start_at=$($traceAt.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
     while ((Get-Date) -lt $traceAt) { Assert-RunnerAlive; Start-Sleep -Seconds 5 }
 
-    $out = & $xperf @(Get-HeapStartArguments -ArekaPid $areka.Id -KernelEtl $kernelEtl -HeapEtl $heapRaw) 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "xperf start failed (code=$LASTEXITCODE): $($out -join ' ')" }
+    if ($Broker) { Invoke-Broker 'start' $areka.Id } else {
+        $out = & $xperf @(Get-HeapStartArguments -ArekaPid $areka.Id -KernelEtl $kernelEtl -HeapEtl $heapRaw) 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "xperf start failed (code=$LASTEXITCODE): $($out -join ' ')" }
+    }
     $traceOn = $true
     $traceStartUtc = Get-UtcStamp
     Write-Info "heap trace on: $traceStartUtc (for $TRACE_SEC s)"
