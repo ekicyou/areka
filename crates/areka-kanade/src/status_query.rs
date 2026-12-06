@@ -5,7 +5,7 @@ use areka_actor::ReplySender;
 use crate::schedule::State;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
-/// `get_status`（と SSTP の GetStatus）だけが出す旗の綴り。SHIORI の `Status` には出さない。
+/// `get_status` の答えだけに付く旗の綴り。SHIORI の `Status` には出さない。
 pub const SCRIPT_BUSY: &str = "scriptbusy";
 
 /// 状態の問い合わせの返事（同じ時点の値の組）。

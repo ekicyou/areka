@@ -5,13 +5,34 @@ SSP の MCP サーバに無く、areka だけが出すツールの約束の正�
 - **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
 
+## SSP と同じツールの使い方（`get_status`・`dump_balloon`）
+
+SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。差の一覧は [get-status-diff-areka.md](get-status-diff-areka.md)・[dump-images-diff-areka.md](dump-images-diff-areka.md)。
+
+### `scriptbusy`（`get_status`）
+
+- 意味: 台本が再生待ちか再生中であること。`get_status` の答えでは語の並びの**末尾**に付く（例: `talking,balloon(0=0/1=0),scriptbusy`）。`\x` のクリック待ちは再生中なので付く。選択肢の待ちの間、areka は `talking,choosing` と答える（再生の枠が残るため。SSP は `choosing` だけ）。このとき `scriptbusy` は付かない。ただし別の台本が再生待ちなら `talking,choosing,scriptbusy` になる。
+- ゴーストの読み直しの間は、ほかの旗なしで `scriptbusy` だけを返す。この間も `get_status` は `NG:` にならない。
+- SHIORI へ送る要求の `Status` には `scriptbusy` を出さない（`scriptbusy` が付くのは `get_status` の答えだけ）。
+
+### 読み直しの後の待ち方
+
+台本を送ってから「`talking` と `scriptbusy` が両方消えるまで」待てばよい。areka は読み直しの間も `scriptbusy` を返すので、読み直しの途中の空の答えで待ちを抜けることがない。SSP はゴーストの読み直しの間 `get_status` に `NG:Cannot find active ghost from specified name` を返す（[get-status-diff-areka.md](get-status-diff-areka.md)）ので、SSP にも使う待ち方は `NG:` の間も続けて問う形にする。
+
+### `dump_balloon` の `hide`
+
+- `hide` は文字列の配列で、`balloonmarker`（SSTP の送り主の印）と `balloonnum`（`\![set,balloonnum]` の文字）を受ける。大小文字は問わず、重複は 1 つにまとめ、空の配列は `hide` 無しと同じ。
+- 指定すると、答えの 1 行目が `OK:balloon of scope <N> redrawn from its current state without the hidden items (before scaling and transparency)` になる（指定が無ければ `... as last drawn (...)`）。画面の表示は変えない。
+- 今の areka はこの 2 つの印を描かないので、`hide` の有無で絵は変わらない（本文の文だけが変わる）。
+- 知らない値・配列でない値・文字列でない要素は、ツールの結果でなく JSON-RPC の `-32602` で断る。
+
 ## ⑴ 独自のツールとは
 
 - SSP に無い、areka だけのツール。名前に接頭辞は付けない（`check_script` のまま）。
-- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 12 本で、11 本目が `check_script`・12 本目が `set_property`）。先頭の 10 本の定義と並びは SSP 2.9.05 の `tools/list`（[tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)）と同じのまま変えない。
+- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 12 本で、11 本目が `check_script`・12 本目が `set_property`）。先頭の 10 本の定義と並びは SSP 2.9.42 の `tools/list`（[tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)）と同じのまま変えない。
 - 引数の検査・`ghost_name` の解決・答えの待ちの上限・記録は、SSP と同じ 10 本と同じ規則で動く。
   - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。12 本に無い名前も `-32602`。
-  - `ghost_name` を省くと起動中の 1 体が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
+  - `ghost_name` を省くと、起動中のゴーストのうち最も後に起きた席が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
   - 10 秒のうちに答えが出なければ `NG:areka did not respond within 10 seconds`、終了の途中なら `NG:areka is shutting down`（どちらも `isError: true`）。
 - 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
 
@@ -24,7 +45,7 @@ SSP の MCP サーバに無く、areka だけが出すツールの約束の正�
 | 名前 | 型 | 必須 | 中身 |
 |---|---|---|---|
 | `script` | string | 必須 | 確かめる台本 |
-| `ghost_name` | string | 任意 | 宛先のゴーストの名前か、ゴーストのフォルダのフルパス。省くと起動中の 1 体 |
+| `ghost_name` | string | 任意 | 宛先のゴーストの名前か、ゴーストのフォルダのフルパス。省くと最も後に起きた席 |
 
 結果:
 
@@ -320,7 +341,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | `property_name` | 文字列 | 必須 | 書く名前（`get_property` と同じ名前）。手直しせずに値の置き場へ渡す（空の文字列もそのまま渡し、その結果で答える） |
 | `value` | 文字列 | 必須 | 書く値。空の文字列は空の値として書く（値を消す操作にはしない） |
 | `layer` | 文字列 | 任意 | 書く層。`app`・`ghost`・`shell`・`balloon` のどれか。省くか `null` なら `ghost` |
-| `ghost_name` | 文字列 | 任意 | 宛先のゴースト（`get_property` と同じ意味）。省くと起動中の 1 体 |
+| `ghost_name` | 文字列 | 任意 | 宛先のゴースト（`get_property` と同じ意味）。省くと最も後に起きた席 |
 
 ### 答えの文
 
