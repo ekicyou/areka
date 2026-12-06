@@ -276,6 +276,7 @@ fn monitors_or_log_failure(
 ///
 /// `new_monitors` が空（0 台の列挙・列挙の失敗を含む）なら表を変えずに `None` を返す
 /// （全部の `Monitor` を消して次の構成の変わり目まで表を空にしないため）。
+/// 読み直しのために次の画面更新を予約する（`REARM`）。
 ///
 /// # `stamp`
 /// 値変化更新の `monitor` レコードと、窓の拡大率再導出の `windpi` レコードに載せる刻印。
@@ -290,6 +291,8 @@ pub(crate) fn apply_monitor_snapshot(
     stamp: Stamp,
 ) -> Option<usize> {
     if new_monitors.is_empty() {
+        // 構成の変化の旗は呼出側が下ろさずに残すが、読み直すには次の画面更新が回る必要がある。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         return None;
     }
 

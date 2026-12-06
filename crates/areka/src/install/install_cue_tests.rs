@@ -3,7 +3,7 @@
 use super::*;
 use crate::session_tests::{events_named, play_into, warns};
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use areka_kanade::online::OnlineCounter;
 use bevy_ecs::world::World;
@@ -28,7 +28,7 @@ const BODY: &[u8] = b"PK\x03\x04 nar body";
 
 /// 読み取りだけでない受け口（取りに行くのは窓口なので、受け口だけではネットへ出ない）。
 fn sink() -> (InstallCueSink, Receiver<RawInstallRequest>) {
-    let (tx, rx) = channel();
+    let (tx, rx) = wintf::ecs::world::waking_channel();
     (InstallCueSink::with_readonly(tx, false), rx)
 }
 
@@ -276,7 +276,7 @@ fn url_refusals_warn_once_and_start_nothing() {
 /// info を 1 件残す。受け口を落とすと受信端は閉じる＝送り物 0。
 #[test]
 fn readonly_fetch_refuses_the_url_without_sending_or_warning() {
-    let (tx, rx) = channel();
+    let (tx, rx) = wintf::ecs::world::waking_channel();
     let mut sink = InstallCueSink::with_readonly(tx, true);
     let ((), events) =
         capture(|| sink.emit(carrier_cue("execute", &["install", "url", URL, "nar"])));

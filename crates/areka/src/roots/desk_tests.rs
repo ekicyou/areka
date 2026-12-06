@@ -84,7 +84,7 @@ fn pick_results_are_logged_and_only_a_choice_is_sent() {
     ];
     for (result, event, level, sent) in cases {
         let label = format!("{result:?}");
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = wintf::ecs::world::waking_channel();
         let ((), events) = capture(|| send_pick(result, &tx));
         assert_eq!(rx.try_iter().count(), sent, "{label}");
         if event.is_empty() {

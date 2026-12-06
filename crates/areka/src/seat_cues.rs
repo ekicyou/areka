@@ -4,7 +4,7 @@
 //! [`bind_pending`] がその席の表へ移す。窓口の取り出しは [`take_install`]・[`take_update`] で席を起きた順に汲む。
 
 use std::cell::RefCell;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
 use areka_ghost::sink::BootCueSink;
 use areka_placement::seat::{
@@ -13,6 +13,7 @@ use areka_placement::seat::{
 };
 use bevy_ecs::world::World;
 use tracing::warn;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 use crate::install::RawInstallRequest;
 use crate::install::install_cue::InstallCueSink;
@@ -22,7 +23,7 @@ use crate::update::update_cue::UpdateCueSink;
 /// 席の台本の要求の受け端（席の表 `GhostSeatMap` に席ごとに置く）。
 pub(crate) struct SeatCueInbox {
     /// 席のインストールの送り口の写し（メニューの選ぶ画面が席の注文として送る）。
-    install_tx: Sender<RawInstallRequest>,
+    install_tx: WakingSender<RawInstallRequest>,
     install_rx: Receiver<RawInstallRequest>,
     update_rx: Receiver<RawUpdateRequest>,
 }
@@ -39,8 +40,8 @@ pub(crate) fn register(world: &mut World) {
 /// 受け口の列の 9・10 番目（インストール → 更新の順）を作り、受け端を預ける。預かりの置き場が無ければ
 /// 受け端の無い送り口で作る（受け口が送れないことを記録する）。
 pub(crate) fn cue_sinks(world: &World) -> [Box<dyn BootCueSink>; 2] {
-    let (install_tx, install_rx) = mpsc::channel();
-    let (update_tx, update_rx) = mpsc::channel();
+    let (install_tx, install_rx) = waking_channel();
+    let (update_tx, update_rx) = waking_channel();
     let sinks: [Box<dyn BootCueSink>; 2] = [
         Box::new(InstallCueSink::new(install_tx.clone())),
         Box::new(UpdateCueSink::new(update_tx)),
@@ -90,7 +91,7 @@ pub(crate) fn forget(world: &mut World, seat: GhostSeatId) {
 pub(crate) fn install_sender(
     world: &World,
     seat: GhostSeatId,
-) -> Option<Sender<RawInstallRequest>> {
+) -> Option<WakingSender<RawInstallRequest>> {
     in_seat_map::<SeatCueInbox>(world, seat).map(|inbox| inbox.install_tx.clone())
 }
 

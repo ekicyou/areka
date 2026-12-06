@@ -34,6 +34,7 @@
 - **内訳と測りの記録**: `.kiro/specs/idle-cpu-load/verification.md`・`loop-ledger.md`・`results/`。
 - **直し**: ループが内訳から選んで入れる直し。場所がほかの spec の持ち物（刻みを省く門〔`tick-gate-adoption`〕・背景の結果で tick を起こす仕組み〔`background-result-tick-wake`〕）でも、本 spec の中で入れる。
 - **件 2 の切り分け**と、areka の側なら直し。
+- **刻みを省く門の公開の口（F1）**: wintf の公開の口 `TickWaker`・`WakingSender`・`waking_channel`（背景のスレッドから次の tick を起こす）と `EcsWorld::set_tick_gate`（門の有効をアプリが組み立て時に決める）。門を有効にしても wintf の部品がすべて正しく動くこと（文字送りを含む）。
 
 ### Out of Boundary
 
@@ -50,6 +51,7 @@
 - `tracing` の debug の行と `tracing::enabled!` の前置ガード（`tick_diag.rs`・`render.rs` と同じ型）。
 - wintf のスレッド名簿 `thread_registry::register_current_thread`、bevy_tasks 0.19 の `TaskPoolBuilder::on_thread_spawn`（wintf は `bevy_tasks` を既に直接の依存に持つ）。
 - 依存の向き: `areka` → `areka-runtime` → `areka-seriko`／`wintf`。areka-seriko は wintf に依存しない（印の集計の型は各クレートに置く）。
+- 門の起こし方でも依存は足さない: kanade・`areka-sylphya`・`areka-mcp`・`areka-actor` は wintf に依存しない。これらは線へ届けた後に `areka-actor` の配送の呼ばれ口（`delivered`）を呼ぶだけで、呼ばれ口へ `TickWaker::wake` を結ぶのは areka の 1 か所（`tick_gate_config::install_delivery_wake`）。areka が自分で線を作る所は `WakingSender` に包む。
 
 ### Revalidation Triggers
 
@@ -325,6 +327,7 @@ sequenceDiagram
 | wintf の cost 印 | wintf（Rust） | `cat=tick`・`cat=clickthrough` の `[cost]` 行 | 3.1・3.2・4.1〜4.4・10.1 | tracing（P0） | Event |
 | seriko の cost 印 | areka-seriko（Rust） | `cat=seriko_tick` の `[cost]` 行 | 3.1・3.2・4.1〜4.4・10.1 | tracing（P0） | Event |
 | プールの役割名 | wintf（Rust） | bevy のプールのワーカーを名簿に載せる | 3.1・3.3 | bevy_tasks（P0）・thread_registry（P0） | State |
+| 門の公開の口 | wintf（Rust） | 背景のスレッドから次の tick を起こす・門の有効をアプリが決める | 8.2 | tick_wake（P0） | Service |
 | 判定の手順 | 手順（本設計） | 直す前・印の費用・採否・完了・件 2 の規則 | 1.1・3.5・6.3・6.4・9.2・9.4・10.3 | judge-perf（P0）・perf-compare（P0） | — |
 | 面 1002 の手順 | 手順（本設計） | 面 1002 の対の走り | 2.2・2.3・9.5 | MCP（areka・SSP）（P1） | — |
 | 直しの候補 | 一覧（本設計） | 内訳から選ぶ直しの仮説 | 6.1・8.1・8.2 | — | — |
@@ -445,6 +448,68 @@ sequenceDiagram
 - 登録はスレッド 1 本につき 1 度。tick の経路には入らない。登録の失敗は `warn!` を出して続ける（既存の登録と同じ扱い）。
 - 既に初期化済みなら（テストで World を 2 度組むとき）何もしない。
 
+### 刻みを省く門の公開の口（wintf）
+
+#### `TickWaker`・`WakingSender`・`waking_channel`（`crates/wintf/src/ecs/world/tick_waker.rs`）と `EcsWorld::set_tick_gate`
+
+| Field | Detail |
+|---|---|
+| Intent | wintf を areka 以外のアプリも使える汎用の部品のまま、門を有効にしたアプリが背景のスレッドの結果で次の tick を起こせるようにする |
+| Requirements | 8.2 |
+
+**Contracts**: Service [x]
+
+##### Service Interface
+```rust
+// wintf::ecs::world
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TickWaker { /* 中身は持たない */ }
+impl TickWaker {
+    pub const fn new() -> Self;
+    pub fn wake(&self);                    // 次の画面更新で tick を回させる
+    pub fn wake_after(&self, after: Duration); // after 経った後の最初の画面更新で回させる
+    pub fn wake_at(&self, at: TimePoint);      // 時刻 at の後の最初の画面更新で回させる
+}
+pub struct WakingSender<T> { /* mpsc::Sender<T> の包み */ }
+impl<T> WakingSender<T> {
+    pub fn new(inner: mpsc::Sender<T>) -> Self;
+    pub fn send(&self, value: T) -> Result<(), mpsc::SendError<T>>; // 送ってから起こす
+}
+impl<T> Clone for WakingSender<T>;
+pub fn waking_channel<T>() -> (WakingSender<T>, mpsc::Receiver<T>);
+impl EcsWorld {
+    pub fn set_tick_gate(&mut self, enabled: bool); // 既定は無効
+    pub fn tick_gate_enabled(&self) -> bool;
+}
+
+// 機能 `test-support` でだけ組む（アプリのテストが公開の口で起こしたかを確かめる）
+pub mod tick_waker::testing {
+    pub fn lock() -> MutexGuard<'static, ()>; // 起こした跡を読むテストどうしの錠
+    pub fn clear();                           // 旗と期限をすべて倒す
+    pub fn woken() -> bool;                   // 公開の口で起こされていたか
+    pub fn due_by(at: TimePoint) -> bool;     // 時刻 at で期限が来ているか
+}
+```
+- 事前条件: なし。どのスレッドからでも、門が無効でも呼んでよい（無効なら回す回は変わらない）。
+- 事後条件: `wake` の後の最初の画面更新で tick が回る。`send` は値が受け手の列に入った後に起こすので、回った tick の汲みで値が見える。受け手が居ないと起こさずに値を返す。
+- 不変: アプリは起床の旗（`tick_wake`）に直に触らない。`tick_wake` は `pub(crate)` で、wintf の外からは見えない。公開の口が立てる旗は `APP`（ビット 5・ログの起床の理由の名前に出る）の 1 本で、旗は全部で 10 本。
+- 旗の名前 `APP`: 以前は areka の表示の受け渡し（`PresentBridge`）が `PRESENT` を立てていた。公開の口を通すと、tick の中の areka の系の起こしと背景のスレッドの起こしを wintf は区別できない（区別する理由も無い）ので、別の旗（`BACKGROUND`）を足さずに `PRESENT` を `APP`（アプリが公開の口で起こした）へ改名して 1 本にまとめた。
+- 試しの口 `testing` は機能 `test-support`（`#[cfg(any(test, feature = "test-support"))]`）の中だけに組む。本番の利用者には旗の掃除と錠を見せない。areka の各クレートは開発時の依存でだけこの機能を点ける。
+- `WintfTaskPool` の送り口（`CommandSender`）はこの `WakingSender` で、画像の復号などのプールの結果は送るだけで tick を起こす。
+
+##### 決め（門の周・開発者の裁定）
+- 門の正しさは wintf の持ち物: 門を有効にしても wintf の部品はすべて正しく動く。文字送り（`update_typewriters`）は次の文字の時刻を期限に預け、控えの無いトーク・入れた直後・再開・飛ばしでは次の画面更新を予約する。描画面への写しの失敗・モニタ 0 台の読み直し・tick の中で届いたメッセージも旗を立てる。
+- 起こし方は公開の口: アプリは背景のスレッドの結果を `TickWaker`・`WakingSender` で知らせる。tick の中の areka の系（文字の層の期限・待ちの間の次のフレームの予約など）も同じ口を使う（案 (i)）。wintf の外に `tick_wake` を使う所が無くなったので `pub(crate)` にした。
+- areka の結び方は 3 つ:
+  - 台本の指令の受け口（切り替え・reload・readme・ユーザーの中断・移動など）は、送れた後に `TickWaker::new().wake()` を呼ぶ。
+  - areka が作る線（インストール・更新・根の選択・写し・席の片付け）は、作る所で `waking_channel()` にする。資産の組み立てのスレッドは送った後の手で起こす。
+  - wintf に依存しないエンジンの線（kanade の知らせ・保存の失敗・MCP の要求・返信端 `ReplySender`）は、届けた後に `areka_actor::delivered()` を呼ぶ。`ReplySender` は `Drop` で呼ぶので、送った返事も送らずに落ちた返信端（受け手には「切断」という答え）も起こす。呼ばれ口は `areka_actor::install_delivery_hook`（プロセスに 1 度・最初の導入が勝つ）で、areka が起動の早い段階で `TickWaker::wake` を結ぶ。
+- 送る側の無い待ち（MCP の後回しの答えのうち GPU の読み戻し・席の結線を待つもの）は、待ちが残る間 `poll_later` が毎フレーム次のフレームを起こす。待ちは MCP の側の上限で捨てられるので有界である。
+- 見送りの次のフレームの予約は有界にする: 連鎖の確定と並べ直しの見送りは、止まりの診断を報告する（`CHAIN_FINALIZE_STALL_FRAMES`＝600 巡）までだけ起こす。報告の後は心拍で試し直す。
+- 文字送りの `REARM` は配置の控え（`TypewriterLayoutCache`）を作ったときに 1 度だけ立てる。控えの無い再生中のトークに毎フレーム立てると、控えを作れないトークが門を開けっ放しにする。
+- 有効にする口は公開の API: wintf の既定は無効（使うアプリが選ぶ）。areka は組み立て時に `set_tick_gate(true)` を呼び、`AREKA_TICK_GATE` は上書き（安全弁）としてだけ残す。
+- 順: areka で門を有効にするのは最後。穴をすべてテストつきで直した後に入れる。
+
 ### 改善ループ
 
 #### ループの目標（`goals/idle-cpu-load.toml` と道具の足し）
@@ -538,6 +603,7 @@ sequenceDiagram
 | F7 | 記録を書く処理（既定の水準で出る行・同期の書き込み） | 記録（内数） | 待機中に出る行の数と 1 行の費用 | `crates/areka-session/src/log_history.rs`・行を出す所 | 既存の行の形を変えない（4.2） | なし |
 
 - F1 を選んだときは、`tick-gate-adoption` と `background-result-tick-wake` の範囲を本 spec の中で行い、引き取った範囲を台帳と `verification.md` に書く。完了の手続きで両 spec の brief を閉じるか狭める材料にする。
+- F1 の形は「刻みを省く門の公開の口（wintf）」の節の決めに従う（門の正しさは wintf が持つ・起こし方は公開の口・wintf の既定は無効で areka が組み立て時に有効にする・有効にするのは最後）。
 - 1 周に 1 つの直し。採ったら次の周の RANK で内訳を測り直してから選ぶ（要件 6.5）。
 
 ## Data Models

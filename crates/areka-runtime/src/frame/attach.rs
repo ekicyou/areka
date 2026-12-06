@@ -10,6 +10,7 @@ use areka_emo_present::{PresentCommand, TargetId, TextSlotView};
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::ActorKey;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
 use crate::session_hooks::SessionHooks;
@@ -168,6 +169,11 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
             .map(|r| r.is_valid())
             .unwrap_or(false);
     if !gate_ready {
+        // 窓は tick の中で作られることがあり（reload・切り替え）、そのときは旗が届かない。
+        // 資産を持つ限り装着か破棄で待ちは終わる。
+        if wiring.assets.is_some() {
+            TickWaker::new().wake();
+        }
         return;
     }
 

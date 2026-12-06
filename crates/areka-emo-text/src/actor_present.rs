@@ -5,6 +5,7 @@ use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
 use tracing::{debug, error, info, warn};
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
 use crate::TextLayerError;
@@ -118,6 +119,9 @@ pub fn present_frame(
                         %frame_now,
                         "actor の窓を作っている途中——蓄積継続・描画スキップ・次フレーム再試行"
                     );
+                    // 窓は tick の中で作られるので、できたことの旗は届かない。作り終えるか、
+                    // 作れずに忘れる（印が消える）まで毎フレーム見直す。
+                    TickWaker::new().wake();
                 } else if runtime.unresolved_warned.insert(place.clone()) {
                     warn!(
                         actor = %actor,

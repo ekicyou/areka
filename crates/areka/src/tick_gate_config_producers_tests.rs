@@ -1,142 +1,277 @@
-//! areka 側で起床の旗を立てる側（生産者）が現に在るかの字面検査。
+//! areka 側で次の tick を起こす側（wintf の公開の口 `TickWaker`・`WakingSender` を使う所）が
+//! 現に在るかの字面検査。
 //!
 //! 判断の中身は見ない——回すか省略するかの正しさは wintf の純関数の全組合せが見ており、
-//! ここが守るのは**配線の抜け**だけである。旗を立て忘れると、門は正しく判断したまま
+//! ここが守るのは**配線の抜け**だけである。起こし忘れると、門は正しく判断したまま
 //! 反応しない画面更新を作ってしまう（発話中に表示が固まる形）。
 //!
-//! wintf 側の同種の検査（`tick_gate_tests.rs` の `WINTF_PRODUCERS`）は別クレートの
-//! ファイルを読めないため、areka の生産者はこの表が受け持つ。両者は同じ書き方
-//! （`include_str!` ＋註釈行の除去＋期待する旗の名前）で揃えてある。
-//!
-//! 「立っていないはず」は**主張しない**。旗はプロセスで 1 組しか無く、本番経路が同じ
-//! 旗を立てるため、そちらの主張は他の検査の巻き添えで揺れる。
+//! 「起きていないはず」は**主張しない**。起こした跡はプロセスで 1 組しか無く、本番経路が
+//! 同じ跡を残すため、そちらの主張は他の検査の巻き添えで揺れる。
 
 use areka_runtime::source_text_test_support::code_only;
 use areka_session::crate_source;
+use std::path::{Path, PathBuf};
 
-/// 旗を立てる側（areka-emo-text・areka-runtime 内）の一覧（見出し・中身・期待する旗の名前）。並びは見出しの辞書順。
+/// 起こす側の一覧（見出し・中身・期待する呼出の字面）。並びは見出しの辞書順。
 ///
-/// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である（読み先は読み口
-/// `crate_source!` で引く）。木の走査は本体・`areka-emo-text`・`areka-runtime`・`areka-input`・`areka-session`・`areka-placement` の
-/// `src` を歩くので、見出しに crate の名前を付けて木の間で取り違えないようにする。
-///
-/// 1 つのファイルが 2 種類の旗を立てることがあるので、その場合は**旗ごとに 1 行**を
-/// 置く——旗の欄は 1 つしか持てず、片方だけ載せると残りの旗が名簿から落ちて静かにずれる。
-const AREKA_PRODUCERS: [(&str, &str, &str); 11] = [
+/// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
+/// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
+const AREKA_PRODUCERS: [(&str, &str, &str); 42] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
-        "PRESENT",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-emo-text/actor_present.rs",
+        crate_source!("areka-emo-text", "src/actor_present.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-input/char_watch.rs",
+        crate_source!("areka-input", "src/char_watch.rs"),
+        "TickWaker::new().wake_after(",
+    ),
+    (
+        "areka-placement/chain_realign.rs",
+        crate_source!("areka-placement", "src/chain_realign.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-placement/dpi_sync.rs",
+        crate_source!("areka-placement", "src/dpi_sync.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-placement/follow/move_shift.rs",
+        crate_source!("areka-placement", "src/follow/move_shift.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/adapter.rs",
         crate_source!("areka-runtime", "src/adapter.rs"),
-        "PRESENT",
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/balloon_visibility_phase.rs",
         crate_source!("areka-runtime", "src/balloon_visibility_phase.rs"),
-        "REARM",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/balloon_visibility_phase.rs",
+        crate_source!("areka-runtime", "src/balloon_visibility_phase.rs"),
+        "TickWaker::new().wake_at(",
+    ),
+    (
+        "areka-runtime/change_cue.rs",
+        crate_source!("areka-runtime", "src/change_cue.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/attach.rs",
+        crate_source!("areka-runtime", "src/frame/attach.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/drain_resnap.rs",
+        crate_source!("areka-runtime", "src/frame/drain_resnap.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/drain_resnap_defer.rs",
+        crate_source!("areka-runtime", "src/frame/drain_resnap_defer.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/move_hold.rs",
+        crate_source!("areka-runtime", "src/frame/move_hold.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/frame/scale_text.rs",
         crate_source!("areka-runtime", "src/frame/scale_text.rs"),
-        "REARM",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/scale_text.rs",
+        crate_source!("areka-runtime", "src/frame/scale_text.rs"),
+        "TickWaker::new().wake_at(",
     ),
     (
         "areka-runtime/hover_inject.rs",
         crate_source!("areka-runtime", "src/hover_inject.rs"),
-        "REARM",
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/move_cue.rs",
         crate_source!("areka-runtime", "src/move_cue.rs"),
-        "PRESENT",
+        "TickWaker::new().wake()",
     ),
     (
-        "areka-runtime/scope_cue.rs",
-        crate_source!("areka-runtime", "src/scope_cue.rs"),
-        "PRESENT",
+        "areka-runtime/reload_cue.rs",
+        crate_source!("areka-runtime", "src/reload_cue.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/scope_build.rs",
         crate_source!("areka-runtime", "src/scope_build.rs"),
-        "PRESENT",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/scope_cue.rs",
+        crate_source!("areka-runtime", "src/scope_cue.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/switch_assets.rs",
+        crate_source!("areka-runtime", "src/switch_assets.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/switch_cue.rs",
+        crate_source!("areka-runtime", "src/switch_cue.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/talk_lifecycle.rs",
         crate_source!("areka-runtime", "src/talk_lifecycle.rs"),
-        "PRESENT",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/user_break_cue.rs",
+        crate_source!("areka-runtime", "src/user_break_cue.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/window_state_cue.rs",
         crate_source!("areka-runtime", "src/window_state_cue.rs"),
-        "ZORDER",
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/zorder_cue.rs",
         crate_source!("areka-runtime", "src/zorder_cue.rs"),
-        "ZORDER",
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-session/readme/readme_cue.rs",
+        crate_source!("areka-session", "src/readme/readme_cue.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-session/seat_reaper.rs",
+        crate_source!("areka-session", "src/seat_reaper.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka-session/switch_copy.rs",
+        crate_source!("areka-session", "src/switch_copy.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka/install/desk.rs",
+        crate_source!("areka", "src/install/desk.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka/install/fetch_url.rs",
+        crate_source!("areka", "src/install/fetch_url.rs"),
+        "WakingSender<",
+    ),
+    (
+        "areka/install/install_cue.rs",
+        crate_source!("areka", "src/install/install_cue.rs"),
+        "WakingSender<",
+    ),
+    (
+        "areka/install/worker.rs",
+        crate_source!("areka", "src/install/worker.rs"),
+        "WakingSender<",
+    ),
+    (
+        "areka/mcp/mod.rs",
+        crate_source!("areka", "src/mcp/mod.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka/menu/trigger.rs",
+        crate_source!("areka", "src/menu/trigger.rs"),
+        "TickWaker::new().wake_after(",
+    ),
+    (
+        "areka/roots/desk.rs",
+        crate_source!("areka", "src/roots/desk.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka/seat_cues.rs",
+        crate_source!("areka", "src/seat_cues.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka/tick_gate_config.rs",
+        crate_source!("areka", "src/tick_gate_config.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka/update/desk.rs",
+        crate_source!("areka", "src/update/desk.rs"),
+        "waking_channel()",
+    ),
+    (
+        "areka/update/update_cue.rs",
+        crate_source!("areka", "src/update/update_cue.rs"),
+        "WakingSender<",
+    ),
+    (
+        "areka/update/worker.rs",
+        crate_source!("areka", "src/update/worker.rs"),
+        "WakingSender<",
     ),
 ];
 
 #[test]
-fn every_areka_producer_marks_the_tick_wake() {
-    for (label, src, flag) in AREKA_PRODUCERS {
-        let code = code_only(src);
+fn every_areka_producer_wakes_the_tick() {
+    for (label, src, call) in AREKA_PRODUCERS {
         assert!(
-            code.contains("tick_wake::mark("),
-            "{label}: 旗を立てる呼出（tick_wake::mark(）が無い"
-        );
-        assert!(
-            code.contains(&format!("tick_wake::{flag}")),
-            "{label}: 期待する旗 {flag} を立てていない"
+            code_only(src).contains(call),
+            "{label}: 起こす呼出（{call}）が無い"
         );
     }
 }
 
-/// バルーンの待ち時間は旗ではなく**期限**で預ける。
-///
-/// 期限の枠は最も早い 1 つしか持てず到来で倒れるので、待っている限り相が走るたびに
-/// 預け直す必要がある。ここでは預ける呼出が在ることだけを見る（預け直しの回数は
-/// 相の側の決定論テストが `visibility_wake` の答えとして固定する）。
+/// wintf に依存できない背景のエンジンで、線へ届けた後に配送の知らせ（`areka_actor::delivered`）を
+/// 出す所（見出し・中身・呼出の数）。知らせは本体の `tick_gate_config` が次の tick の起床へ結ぶ。
+const DELIVERY_REPORTERS: [(&str, &str, usize); 3] = [
+    (
+        "areka-kanade/actor_stop.rs",
+        crate_source!("areka-kanade", "src/actor_stop.rs"),
+        2,
+    ),
+    (
+        "areka-mcp/tools/bridge.rs",
+        crate_source!("areka-mcp", "src/tools/bridge.rs"),
+        1,
+    ),
+    (
+        "areka-sylphya/guardian.rs",
+        crate_source!("areka-sylphya", "src/guardian.rs"),
+        1,
+    ),
+];
+
 #[test]
-fn balloon_visibility_phase_arms_the_deadline() {
-    let code = code_only(crate_source!(
-        "areka-runtime",
-        "src/balloon_visibility_phase.rs"
-    ));
-    assert!(
-        code.contains("tick_wake::arm_deadline("),
-        "balloon_visibility_phase.rs: 待ち時間を預ける呼出（tick_wake::arm_deadline(）が無い"
-    );
+fn every_background_engine_reports_its_deliveries() {
+    for (label, src, calls) in DELIVERY_REPORTERS {
+        assert_eq!(
+            code_only(src).matches("areka_actor::delivered()").count(),
+            calls,
+            "{label}: 届けた後の知らせの数が違う"
+        );
+    }
 }
 
-/// 文字の層を進める相と文字の相も、次に時刻の来る物・次に現れる字の時刻を**期限**で預ける。
-#[test]
-fn text_phases_arm_the_deadline() {
-    let code = code_only(crate_source!("areka-runtime", "src/frame/scale_text.rs"));
-    assert!(
-        code.contains("tick_wake::arm_deadline("),
-        "frame/scale_text.rs: 次の時刻を預ける呼出（tick_wake::arm_deadline(）が無い"
-    );
-}
-
-// ==================================== 名簿の完全性（現物の木から逆向きに照合する）
-
-// 上の 2 本は「表に載っている行が現に旗を立てるか」を見る。それだけでは**表から落ちた
-// 生産者**を捕まえられない——行を回すだけの検査は、載っていないファイルについて何も
-// 言わないからである。ここから下は逆向き、すなわち「木の中で旗を立てているファイルが
-// 全部名簿に載っているか」を見る。wintf 側の `tick_gate_tests.rs` に同じ対の検査がある。
-//
-// 見るのは 2 つの書き方である——`tick_wake::mark` とパスで書いた参照と、
-// `tick_wake::` を含む `use` 行が `mark` を名指している形（`use …tick_wake::{ZORDER, mark};`）である。
-// 呼出の字面 `tick_wake::mark(` だけでは、**表に載せていない新設の生産者が
-// `use` 形だと両向とも緑で抜ける**（表の側の検査は表に在る行しか見ないので助けに
-// ならない）。なおモジュールごと別名にする形（`use …tick_wake as tw;`）までは見ていない
-// ——その形が要るときは [`uses_tick_wake_name`] を広げること。
-
-use std::path::{Path, PathBuf};
+// 上の検査は表に載っている行しか見ない。ここから下は逆向きに、木の中で公開の口を使う
+// ファイルが全部名簿に載っているかを見る。
 
 /// `dir` 配下の本番 `.rs` を集める（テストのファイルは除く）。
 fn production_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -161,42 +296,11 @@ fn production_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// この本文が `tick_wake` の名前 `name` を使っているか。
-///
-/// 見るのは 2 つ——`tick_wake::name` と書いた参照と、`use …tick_wake::…name…` で
-/// 引き込んでから素の `name` で書く形の `use` 行である。
-fn uses_tick_wake_name(code: &str, name: &str) -> bool {
-    if code.contains(&format!("tick_wake::{name}")) {
-        return true;
-    }
-    code.lines().any(|line| {
-        let line = line.trim_start();
-        line.starts_with("use ") && line.contains("tick_wake::") && line.contains(name)
-    })
-}
-
-/// 走査の判定子は 2 つの書き方をどちらも見る（`use` 形が抜けないことの自己検査）。
-///
-/// この 3 行が無いと、広げたはずの走査が実は広がっていなくても誰も気づかない
-/// （現物の木に `use` 形の生産者が 1 つも無いため）。
-#[test]
-fn the_scan_sees_both_the_path_form_and_the_use_form() {
-    assert!(
-        uses_tick_wake_name("tick_wake::mark(tick_wake::ZORDER);", "mark"),
-        "パス形の呼出を見落としている"
-    );
-    assert!(
-        uses_tick_wake_name(
-            "use crate::ecs::world::tick_wake::{ZORDER, mark};
-mark(ZORDER);",
-            "mark"
-        ),
-        "`use` 形で引き込んだ生産者を見落としている（この形は両向とも緑で抜ける）"
-    );
-    assert!(
-        !uses_tick_wake_name("use crate::ecs::world::tick_wake;", "mark"),
-        "モジュールを引き込んだだけの `use` 行を生産者と見なしている"
-    );
+/// この本文が wintf の起こす口を使っているか。
+fn uses_the_waker(code: &str) -> bool {
+    ["TickWaker", "WakingSender", "waking_channel"]
+        .iter()
+        .any(|name| code.contains(name))
 }
 
 /// 本体・`areka-emo-text`・`areka-runtime`・`areka-input`・`areka-session`・`areka-placement` の `src` を歩く。
@@ -226,11 +330,9 @@ fn walk_roots() -> [(&'static str, PathBuf); 6] {
     ]
 }
 
-/// `crates/` からの相対パス（`<crate>/<src の中のパス>`・区切りは `/`）で、旗を立てている
+/// `crates/` からの相対パス（`<crate>/<src の中のパス>`・区切りは `/`）で、起こす口を使う
 /// 本番ファイルを列挙する。
-///
-/// `flag` が空文字なら「どれかの旗を立てている」、それ以外なら「その旗を立てている」。
-fn files_marking(flag: &str) -> Vec<String> {
+fn files_waking() -> Vec<String> {
     let mut found = Vec::new();
     for (krate, root) in walk_roots() {
         let mut files = Vec::new();
@@ -244,9 +346,7 @@ fn files_marking(flag: &str) -> Vec<String> {
                 .iter()
                 .filter(|path| {
                     let src = std::fs::read_to_string(path).expect("本番ファイルが読めない");
-                    let code = code_only(&src);
-                    uses_tick_wake_name(&code, "mark")
-                        && (flag.is_empty() || uses_tick_wake_name(&code, flag))
+                    uses_the_waker(&code_only(&src))
                 })
                 .map(|path| {
                     let rel = path
@@ -263,75 +363,27 @@ fn files_marking(flag: &str) -> Vec<String> {
     found
 }
 
-/// 本体・`areka-emo-text`・`areka-runtime`・`areka-input`・`areka-session`・`areka-placement` の木の中で旗を立てている
-/// 本番ファイルは、1 つ残らず `AREKA_PRODUCERS` に載っている。
+/// 木の中で起こす口を使う本番ファイルは、1 つ残らず `AREKA_PRODUCERS` に載っている。
 ///
 /// 逆向きも同時に見る——表の行が現物のどのファイルにも当たらなければ、走査が壊れて
-/// 0 件を返している（そのときは何を消しても緑になる）。両側から挟んでおく。
+/// 0 件を返している（そのときは何を消しても緑になる）。
 #[test]
-fn the_areka_table_lists_every_file_that_marks_the_wake() {
-    let found = files_marking("");
+fn the_areka_table_lists_every_file_that_wakes_the_tick() {
+    let found = files_waking();
     assert!(
         !found.is_empty(),
         "走査が 1 件も見つけていない（検査そのものが壊れている）"
     );
-
     for rel in &found {
         assert!(
             AREKA_PRODUCERS.iter().any(|(label, _, _)| rel == label),
-            "旗を立てているのに AREKA_PRODUCERS に載っていない: {rel}"
+            "起こす口を使っているのに AREKA_PRODUCERS に載っていない: {rel}"
         );
     }
     for (label, _, _) in AREKA_PRODUCERS {
         assert!(
             found.iter().any(|rel| rel == label),
             "AREKA_PRODUCERS の行が現物のどのファイルにも当たらない: {label}"
-        );
-    }
-}
-
-/// wintf の `tick_wake.rs` 冒頭の散文名簿は、areka 側の `ZORDER` 生産者も名指ししている。
-///
-/// あの名簿は**クロスクレートの生産者も対象**である（`PRESENT` の行が areka 側を名指し
-/// している）。
-///
-/// wintf からは areka のファイルが読めないので、この向きの照合は areka 側にしか置けない。
-/// 名簿の現物はワークスペース相対で読む（読めなければその場で落ちる＝静かには壊れない）。
-#[test]
-fn the_wintf_module_roster_names_every_areka_zorder_producer() {
-    let path =
-        areka_session::crate_source_test_support::crate_path("wintf", "src/ecs/world/tick_wake.rs");
-    let src = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "起床の旗の名簿が読めない（置き場所が変わったか）: {} — {e}",
-            path.display()
-        )
-    });
-    let normalized = src.replace("\r\n", "\n");
-
-    let mut lines = normalized
-        .lines()
-        .skip_while(|l| !l.contains("- [`ZORDER`]"));
-    let head = lines.next().expect("散文名簿に ZORDER の項が無い");
-    let rest: Vec<&str> = lines
-        .take_while(|l| l.starts_with("//!") && !l.contains("- ["))
-        .collect();
-    let bullet = format!("{head}\n{}", rest.join("\n"));
-
-    let producers = files_marking("ZORDER");
-    assert!(
-        !producers.is_empty(),
-        "areka 側の ZORDER 生産者が 1 件も見つからない（検査そのものが壊れている）"
-    );
-    for rel in &producers {
-        let stem = rel
-            .rsplit('/')
-            .next()
-            .and_then(|name| name.strip_suffix(".rs"))
-            .expect("相対パスが .rs で終わっていない");
-        assert!(
-            bullet.contains(stem),
-            "wintf の tick_wake.rs 冒頭の ZORDER の名簿が areka の {rel} を名指ししていない"
         );
     }
 }

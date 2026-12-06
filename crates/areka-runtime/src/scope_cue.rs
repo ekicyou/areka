@@ -10,7 +10,7 @@ use areka_sakura::TalkId;
 use areka_sakura::contract::ScriptOrigin;
 use dola::cue::{CueProbe, CueSink, OriginNotice, TalkCue};
 use tracing::{debug, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use crate::target_map::{ActorScope, classify_actor};
 
@@ -93,7 +93,7 @@ impl CueSink for ScopeCueSink {
                     );
                     return;
                 }
-                tick_wake::mark(tick_wake::PRESENT);
+                TickWaker::new().wake();
             }
             ActorScope::OverCap if self.seen_over_cap.insert(cue.actor.as_str().to_owned()) => {
                 warn!(

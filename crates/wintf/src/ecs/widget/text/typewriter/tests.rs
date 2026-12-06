@@ -13,6 +13,7 @@ mod draw;
 mod events;
 mod talk;
 mod timeline;
+mod wake;
 
 /// グリフ N 個を等間隔 `step` で表示するだけの timeline を、DirectWrite を通さずに組む。
 fn make_glyph_timeline(glyph_count: u32, step: TimeSpan) -> TypewriterTimeline {

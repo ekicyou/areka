@@ -848,6 +848,89 @@ WorkingSet には目標の値を置かない。本 spec では WorkingSet を縮
    - P11 は 2 つの腕を決定論テストで固める: 作っている途中の窓（`expected`）を待つ間に `REARM` が立つ腕と、資産の失敗などで `scope_add.rs` の `fail_scope` が待ちを捨てた後は待ちが残らない（`REARM` を立て続けない）腕。
 3. 交互の測り（A＝門なし・B＝門あり）と FINAL へ。
 
+#### 周 7（門の周）・省略率の測り（門を環境変数で入れた走り・採否の走りではない）
+
+- これは採否の走りではない。門の既定は今も切で、`AREKA_TICK_GATE=1` を環境変数で渡して門を入れた順位付けの走り（印あり・`short`・7 分）を 1 本採り、門を入れたときに待機の画面更新がどれだけ省かれるかを測った。A と B を交互に採っていないので、CPU の値は採否に使わない（参考）。周 6 の一覧の穴（背景の結果ほか）はまだ直していない。待機には背景の結果が来ないので、省略率は穴の有無で変わらない。
+- 台帳: 周 6 の記録の後に `set-phase WAIT_RANK --iteration 7` で周 7 を始め、回収して `RANK` にした。
+- 走り: `target\perf-loop\idle-cpu-load\iter-7\rank`（写しは `results\iter-7\rank\`）。実行体は aa56e320f から作った release（sha256 `77C54AA2…`）。カーソルは (8,8)。SSP は走りの直前に起こし、ゴーストがえも？？であることを確かめ、走りの後に `\-` で落とした。`run.log` の頭に `[set_tick_gate] tick gate enabled=true` と `[tick_gate_config] AREKA_TICK_GATE=1 -> gate=true` がある。
+
+| 項目 | 値 |
+|---|---|
+| 省略率（判定の `tick_skip_ratio`・418 窓） | 0.939 |
+| 省略率（`[tick]` の 61 窓目から・回した 2,121 回・省いた 41,027 回） | 0.951 |
+| 回した回のうち心拍 | 1,106 回（約 52%・残り約 1,015 回は旗か期限で起きた回＝毎秒約 2.8 回） |
+| 定常のアイドル CPU（`steady_mean`・p50／p95） | 1.69%（1.55／6.23） |
+| `perf(process)` | 1.38% |
+| SSP の CPU（平均・p50／p95） | 2.14%（1.56／4.67） |
+| areka の WorkingSet（private） | 278.17 MB（246.37 MB） |
+| SSP の WorkingSet | 80.17 MB |
+| ⑴ の p95・⑵ catch-up・⑶ allocs | 166.697ms（108 本）・0・0 |
+| 内訳 | `tick_fixed` 0.06%・`task_pool` 0.00%・`seriko` 0.54%・`clickthrough` 0.27%・`ui_outside_tick` 0.21%・`other` 0.16% |
+
+- 参考の並び（交互ではない）: 同じ印ありの門なしの rank は、周 4 で 3.50%（`iter-4\rank`）・6.35%（`rank-reused-before-frame-cost`）、周 3 で 3.89%。走りごとの水準のずれ（約 ±2 点）があるので、差は門の周の交互の測りで決める。
+- 待機中の見送り・預かりの記録: 周 6 の一覧の診断の語（連鎖の確定と並べ直しの見送り・move のずれの見送り・台本のバルーンの見送り・モニタ 0 台・`text_slot_view` が None・`present_frame` の失敗・未解決の actor・文字の層の借りの不成立・DPI の待ち・見張りの印・届けの借りの不成立・move の預かり・drain の上限）はどれも 0 件。`chain_finalize` の行は起動 4 秒目の確定の 1 行（INFO）だけ。WARN は 3 行（起動の SHIORI の版の注記・バルーンの折り返しの注記・終わりの強制終了）、ERROR は 0 行。
+
+##### 回した 1 回の所要が約 4 倍に見える理由（積み残しではない）
+
+- 見え方: `[frame_cost]` の 1 回あたりは、文字の相 170.4µs・drain 118.1µs・21 の相の計 372.0µs（周 4 の門なしの rank は 27.4µs・5.3µs・74.6µs）。`[tick]` の壁時計も 1 回あたり約 1,120µs（門なしは約 270µs）。
+- 1 秒あたりに直すと減っている（`[frame_cost]` の 61 窓目から）:
+
+| | 回数/秒 | 21 の相の計 µs/秒 | 文字 µs/秒 | drain µs/秒 | 可視性 µs/秒 |
+|---|---|---|---|---|---|
+| 周 4 の rank（門なし） | 120.0 | 8,955 | 3,293 | 637 | 1,798 |
+| 周 7 の rank（門あり） | 5.9 | 2,183 | 1,000 | 693 | 210 |
+
+- 話している窓（drain が 200µs を超えるか文字が 1 回 60µs を超える窓）と、話していない窓に分けると: 話している窓は、門なし 120.5 回/秒で文字 4,171µs/秒・drain 1,495µs/秒、門あり 8.7 回/秒で文字 2,046µs/秒・drain 1,510µs/秒。話していない窓は、門なし文字 2,838µs/秒・drain 175µs/秒、門あり 4.0 回/秒（心拍）で文字 142µs/秒・drain 11µs/秒。
+- 読み: drain の 1 秒あたりの仕事は門の有無で同じ（話している窓で 1,495 と 1,510）。届く SERIKO のコマと表示指令の数は変わらず、省いた回の分が後の回に溜まって増えてはいない。1 回あたりが増えたのは、門なしでは毎秒 120 回のうち大半を占めていた何もしない回（文字の相で約 25µs）が消え、平均が仕事のある回（字が現れる期限・表示指令の到着）だけになったため。門ありの 1 回あたりの分布も二つの山（話していない窓は 1 回 50µs 未満が 247 窓、話している窓は 1 回 150〜500µs が 80 窓）。話している窓は OnSecondChange のトーク（例 23:55:42〜47）と重なる。
+- 積み残しの道の確かめ: 字の時刻は期限（`arm_deadline`）で起きるので、字ごとに 1 回ずつ回る（周 6 の T4）。1 秒あたりの文字の仕事は門ありの方が小さい（何もしない回の分だけ）。コマ送りの時刻・回数は変えていない。直しは要らない。
+- `[tick]` の壁時計も同じ: 1 秒あたりでは門なし約 32.4ms（270µs × 120 回）、門あり約 7.9ms（1,120µs × 7.07 回）。
+
+##### 開発者の決め（門の周）と直しの 2 つの山
+
+- 決め: 門の正しさは wintf の持ち物（文字送り T6 も直す）。背景のスレッドの結果は wintf の公開の口（`TickWaker`・`WakingSender`・`waking_channel`）で知らせ、アプリは起床の旗に直に触らない。門の有効は公開の API（`EcsWorld::set_tick_gate`）で、wintf の既定は無効、areka は組み立て時に有効にし `AREKA_TICK_GATE` は上書きにだけ残す。areka で門を有効にするのは最後。中身は design.md の「刻みを省く門の公開の口（wintf）」の節。
+- 直しは 2 つに分けて見てもらう。山 1 は wintf の口と中の直し、山 2 は areka の結線（N2・T8・P6・P8・P10・P11・P13・T11・B1〜B24、最後に門を有効にする）。
+
+##### 山 1（wintf の口と中の直し）
+
+| 行 | 直し | テスト（兄弟のファイル） |
+|---|---|---|
+| 口 | `world/tick_waker.rs` を足す。`TickWaker`（`wake`・`wake_after`・`wake_at`）・`WakingSender`（送ってから起こす）・`waking_channel`。公開の口が立てる旗は `APP`（ビット 5）で、旗は 10 本のまま。`APP` は以前の `PRESENT`（areka の表示の受け渡しが立てていた）の改名で、tick の中の areka の起こしと背景の起こしを同じ口が立てるので 1 本にまとめた（別の旗 `BACKGROUND` は足さない）。`tick_wake` は `pub(crate)`。試しの口 `tick_waker::testing`（`lock`・`clear`・`woken`・`due_by`）は機能 `test-support` の中だけ | `tick_waker_tests.rs` 6 本（`wake` の旗・`wake_after` の期限・届いた送りの旗と値・受け手が居ない送りは値を返す・`wake_at` の期限・試しの口が読む跡）。旗の表と総なめ（147,456 通り）は 10 本のまま |
+| B25 | `WintfTaskPool` の送り口 `CommandSender` を `WakingSender` にした（プールの結果は送るだけで起こす） | `task_pool_tests.rs` `a_command_sent_from_a_task_wakes_the_next_tick` |
+| T6 | `update_typewriters` が再生中のトークの次の時刻（`TypewriterTalk::next_due`）を期限に預ける。配置の控え（`TypewriterLayoutCache`）を作ったとき・トークを入れたとき・再開・飛ばしでは `REARM`（控えの無い再生中のトークに毎フレーム立てる形は取らない。控えを作れないトークが門を開けっ放しにするため） | `typewriter/tests/wake.rs` 6 本（次の時刻の算定 2・期限を預ける・控えを作ったとき・入れたときと再開・飛ばし） |
+| C3 | tick の中で届いたメッセージは、5 種に限らず `wake_bits_for_message` の旗を立てる（`drag/reentry.rs`） | `reentry_tests.rs` `messages_outside_the_five_kinds_still_raise_the_wake_bits` |
+| P3 | `lose_present` が `GRAPHICS` を立てる（`graphics/composite.rs`） | `composite_tone_tests.rs` `lost_present_wakes_the_next_frame` |
+| P5 | モニタが 0 台のとき `REARM` を立てて次の画面更新で読み直す（`apply_monitor_snapshot`） | `monitor_systems_tests.rs` `empty_snapshot_asks_for_the_next_frame_to_read_again` |
+| 名簿 | wintf の旗を立てるファイルの名簿を 16 件にした（`composite.rs`・`monitor_systems.rs`・`typewriter/mod.rs`・`typewriter_layout.rs`・`tick_waker.rs` を足す） | 既存の双方向の照合 `the_wintf_table_lists_every_file_that_marks_the_wake` |
+
+- 変異の確かめ: 文字送りの期限を預ける行を消すと `a_playing_talk_arms_the_time_of_its_next_glyph` が赤、`WakingSender::send` の起こす行を消すとプールと口の 2 本が赤、`TypewriterTalk::skip` の `REARM` を消すと `skipping_a_talk_asks_for_the_next_frame` が赤。
+- `cargo test -p wintf` は全部緑。areka の各クレートと wintf の例は組み上がる（`CommandSender` の型を替えても呼び手は `send` と複製だけ）。
+
+##### 山 2（areka の結線と門を入れる）
+
+areka の tick の中の系も公開の口を使う（案 (i)）。結び方は design.md の「刻みを省く門の公開の口（wintf）」の節の 3 つ（受け口は送れた後に起こす・areka が作る線は `waking_channel`・wintf に依存しないエンジンは `areka_actor::delivered`）。
+
+| 行 | 直し | テスト（兄弟のファイル） |
+|---|---|---|
+| 移し替え | areka の各クレートの `tick_wake::mark`・`arm_*` を `TickWaker` の `wake`・`wake_after`・`wake_at` へ移した。テストの跡読みは `tick_waker::testing` | 既存の各テスト（錠は `testing::lock`） |
+| N2 | 拡大率の食い違いを待つ間（`apply_dpi_phase_gate` の待ちの腕）は次のフレームを起こす（`dpi_sync.rs`） | `dpi_sync_tests.rs` `holding_wakes_the_next_frame` |
+| P6 | 材料が欠けて当てるのを見送ったら次のフレームを起こす（`follow/move_shift.rs` の 2 か所） | `follow_move_shift_tests.rs` `a_skipped_shift_wakes_the_next_frame` |
+| P8 | 門の準備が整わず資産を持って待つ間は次のフレームを起こす（`frame/attach.rs`） | `frame_attach_tests.rs` `waiting_at_the_gate_with_assets_wakes_the_next_frame` |
+| P10 | 文字の相で `present_frame` が失敗したら次のフレームを起こす（`frame/scale_text.rs`） | `frame_receiver_wake_tests.rs` `a_failed_present_in_the_text_phase_wakes_the_next_frame` |
+| P11 | 作っている途中の窓（`expected`）を待つ間は次のフレームを起こす（`actor_present.rs`） | `actor_forget_tests.rs` `an_expected_actor_wakes_the_next_frame_while_unresolved`・`scope_add_tests.rs` の待ちの検査 |
+| P13 | 連鎖の確定と並べ直しを見送る間は、止まりの診断を報告するまで（600 巡）次のフレームを起こす（`drain_resnap_defer.rs`・`chain_realign.rs`） | `frame_chain_finalize_tests.rs` `a_deferred_finalize_wakes_the_next_frame_until_the_report`・`frame_chain_realign_tests.rs` `a_deferred_realign_wakes_the_next_frame` |
+| T11 | ほかの席の窓を待つ `\![move]` の預かりの間は次のフレームを起こす（`frame/move_hold.rs`） | `move_base_wait_tests.rs` `a_move_waiting_on_another_seat_wakes_the_next_frame` |
+| T8 | メニューの問い合わせの期限（1000ms）に起きるよう `wake_after` を預ける（`menu/trigger.rs`） | `trigger_flow_tests.rs` `a_pending_query_arms_a_wake_at_its_deadline` |
+| B1〜B4・B6 | 台本の指令の受け口（切り替え・ゴーストの切り替え・reload・readme・ユーザーの中断）は送れた後に起こす | 名簿 `AREKA_PRODUCERS`（双方向の照合） |
+| B5・B12〜B15 | インストール・更新・根の選択の線を `waking_channel` で作り、送り口の型を `WakingSender` にした | 名簿 `AREKA_PRODUCERS` |
+| B7・B8・B10 | 資産の組み立ては送った後の手で起こす（`switch_assets.rs`）。写し（`switch_copy.rs`）と席の片付け（`seat_reaper.rs`）は `waking_channel` | 名簿 `AREKA_PRODUCERS` |
+| B9・B11・B16〜B22 | `areka-actor` に配送の呼ばれ口（`install_delivery_hook`・`delivered`）を足し、`ReplySender` は `Drop` で呼ぶ（送った返事も、送らずに落ちた返信端も）。kanade の知らせ（`notify_stop`・`send_notice`）・保存の失敗（`areka-sylphya` `guardian.rs`）・MCP の要求（`areka-mcp` `tools/bridge.rs`）は届けた後に呼ぶ。areka は起動の早い段階で呼ばれ口へ `TickWaker::wake` を結ぶ（`tick_gate_config::install_delivery_wake`） | `areka-actor` `delivery_tests.rs` 4 本・`areka-kanade` `actor_stop_delivery_tests.rs` 3 本・`tick_gate_config_tests.rs` `the_delivery_hook_wakes_the_next_tick`（フックを導入すると同じ実行体の返信端がすべて旗を立てるので、導入はせず結ぶ先の関数を見る）・名簿 `DELIVERY_REPORTERS`（呼出の数） |
+| B23 | MCP の後回しの待ちが残る間は `poll_later` が次のフレームを起こす（送る側の無い待ちを含む。待ちは MCP の側の上限で捨てられるので有界） | `mcp_tests.rs` `a_wait_left_after_polling_wakes_the_next_frame` |
+| B24 | 1 回で汲む上限（1024）に当たったら次のフレームを起こす（`frame/drain_resnap.rs`） | `drain_resnap_tests.rs` `hitting_the_cap_wakes_the_next_frame` |
+| 門を入れる | areka は起動時に `set_tick_gate(true)` を据える（`tick_gate_config::apply`・既定 `TICK_GATE_DEFAULT`＝有効）。`AREKA_TICK_GATE`（`1`・`0`）は上書き（A/B と安全弁）としてだけ残す | `tick_gate_config_tests.rs` `the_gate_is_on_unless_the_env_turns_it_off` |
+
+- 名簿 `AREKA_PRODUCERS` は 42 行（公開の口を使う本番ファイルと呼出の種類ごと）。逆向きの照合が、口を使うのに名簿に無いファイルを赤にする。
+- 門の周より前の調べの表（「背景の結果」ほか）に出る旗 `PRESENT` は、今の `APP`。
+
 ## 7. 件 2
 
 出どころ: 長い間隔と `held_by` は `python tools/perf/idle-breakdown.py gaps <走り>`（各フォルダの `gaps.txt`）。間隔の中の tick の窓と、間隔の前後の台本と SERIKO の動きは、同じフォルダの `run.log` の `[tick] kind=window` の行（`ticks`・`skipped`・`heartbeat`・`max_us`）と、`kanade: 応答にスクリプト`・`areka_seriko` の `loop 抽選発火`・`loop 末尾残留`・`bind 適用`・`bind から外れた`・`loop 停止` の行を時刻で並べて読んだ。分けの規則は設計の前提 A10（tick が重なる間隔では apply・compose・present を和に足さない）。走りは節 1 の 4 本（SSP の emo2 と同時）で、SSP を止めた走りは取っていない。

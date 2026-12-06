@@ -40,7 +40,7 @@ use std::sync::mpsc::Sender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 /// 重なりの指令（この層は解釈しないので、受け取ったトークンをそのまま運ぶ）。
 ///
@@ -147,8 +147,8 @@ impl dola::cue::CueSink for ZOrderCueSink {
             warn!("ZOrderCueSink: 重なりの指令を送り出せなかった（受信端が閉じている）");
         }
 
-        // 重なりに仕事が増えた旗を送り出しの後に立てる（`MoveCueSink` と同じ順序）。
-        tick_wake::mark(tick_wake::ZORDER);
+        // 送り出しの後に起こす（`MoveCueSink` と同じ順序）。
+        TickWaker::new().wake();
     }
 }
 

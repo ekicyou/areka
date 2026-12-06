@@ -392,15 +392,17 @@ impl Guardian {
         reply: Option<ReplySender<WriteOutcome>>,
         earlier: Option<WriteFailed>,
     ) {
-        if let (PersistOutcome::Degraded(failure), Some(failures)) = (&outcome, &self.failures)
-            && failures.send(failure.clone()).is_err()
-        {
-            // 失敗そのものは書きの側が記録済み。受け手が落ちていても続ける。
-            tracing::warn!(
-                target: PERSIST_LOG_TARGET,
-                scope = ?failure.scope,
-                "persist failure receiver closed; failure not forwarded (continuing)"
-            );
+        if let (PersistOutcome::Degraded(failure), Some(failures)) = (&outcome, &self.failures) {
+            if failures.send(failure.clone()).is_ok() {
+                areka_actor::delivered();
+            } else {
+                // 失敗そのものは書きの側が記録済み。受け手が落ちていても続ける。
+                tracing::warn!(
+                    target: PERSIST_LOG_TARGET,
+                    scope = ?failure.scope,
+                    "persist failure receiver closed; failure not forwarded (continuing)"
+                );
+            }
         }
         if let Some(reply) = reply {
             let _ = reply.send(outcome_of(earlier, outcome));

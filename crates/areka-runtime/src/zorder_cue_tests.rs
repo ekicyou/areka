@@ -383,16 +383,12 @@ fn the_zorder_wake_is_marked_after_the_self_selection() {
 
     // 呼出はちょうど 1 つ——後ろに残したまま先頭でも叩く形を塞ぐ。
     assert_eq!(
-        code.matches("tick_wake::mark(").count(),
+        code.matches("TickWaker::new().wake()").count(),
         1,
-        "旗を立てる呼出はちょうど 1 つ"
-    );
-    assert!(
-        code.contains("tick_wake::mark(tick_wake::ZORDER)"),
-        "立てるのは重なりの旗"
+        "起こす呼出はちょうど 1 つ"
     );
 
-    let mark_at = index_of(&code, "tick_wake::mark(");
+    let mark_at = index_of(&code, "TickWaker::new().wake()");
     let skip_at = index_of(&code, "担当外のコマンドを良性に読み飛ばす");
     let send_at = index_of(&code, "self.tx.send(");
     assert!(

@@ -16,16 +16,14 @@
 //! - [`DRAG`] — ドラッグ中（毎画面更新で回す必要があるので、tick の末尾で自分で立て直す）
 //!   World を借りられない間のドラッグの扱い（`drag/reentry.rs`）は、受けたメッセージを配送表と同じ写像で立てる
 //! - [`WINDOW_CMD`] — 窓書込指令の積み上げ（`command.rs` の enqueue）
-//! - [`ZORDER`] — Z 順の要求（`window/zorder_pair_maintain.rs` の `ReassertZOrder` 維持・
-//!   `areka-runtime` の `zorder_cue.rs`・`window_state_cue.rs` のタグ入口）
-//!   この行は**ファイル名で**書く。決定論テストが「旗を立てているファイルの名前がこの行に
-//!   現れるか」を機械で照合しているので、型名や関数名へ言い換えるとその照合が落ちる
-//!   （wintf 側は `tick_gate_tests.rs`、areka 側は `tick_gate_config_producers_tests.rs`）。
+//! - [`ZORDER`] — Z 順の要求（`window/zorder_pair_maintain.rs` の `ReassertZOrder` 維持）
+//!   この行は**ファイル名で**書く。決定論テスト（`tick_gate_tests.rs`）が「旗を立てている
+//!   ファイルの名前がこの行に現れるか」を機械で照合しているので、型名や関数名へ言い換えると
+//!   その照合が落ちる。
 //! - [`WM_GEOMETRY`] — 幾何・DPI・表示構成・活性化・表示／破棄系メッセージの受理
-//! - [`PRESENT`] — 表示指令の到着（areka 側の `PresentBridge`／`MoveCueSink`／lifecycle 送信端）と、
-//!   文字の層の受け取り（`areka-emo-text` の `actor_held.rs`）
+//! - [`APP`] — アプリが公開の口（`tick_waker.rs` の `TickWaker`・`WakingSender`）で起こした
 //! - [`ANIM`] — dola アニメータに活性がある
-//! - [`REARM`] — 「まだ仕事がある」ので次の画面更新を予約する（talk 進行中の文字層など）
+//! - [`REARM`] — 「まだ仕事がある」ので次の画面更新を予約する（文字送りの控え待ちなど）
 //! - [`GRAPHICS`] — 描画基盤が無効・初期化待ち、作り直しや描画の失敗の試し直し
 //! - [`FORCE`] — 明示の全走要求（起動直後・テスト・素性の分からない入来）
 //!
@@ -93,6 +91,7 @@ impl WakeBits {
     }
 
     /// `other` の旗をすべて含むか（部分集合の判定）。
+    #[cfg(test)]
     pub const fn contains(self, other: WakeBits) -> bool {
         self.0 & other.0 == other.0
     }
@@ -126,12 +125,12 @@ pub const WINDOW_CMD: WakeBits = WakeBits(1 << 2);
 /// Z 順の要求（スコープ内ペアの維持・タグ入口）。
 ///
 /// 生産者の名前はここに書かない——名簿はモジュール冒頭のただ 1 つとし、写しを増やさない
-/// （[`PRESENT`] と同じ流儀。写しが 2 つあると片方だけが古くなり、しかも静かに古くなる）。
+/// （[`APP`] と同じ流儀。写しが 2 つあると片方だけが古くなり、しかも静かに古くなる）。
 pub const ZORDER: WakeBits = WakeBits(1 << 3);
 /// 幾何・DPI・表示構成・活性化・表示／破棄系メッセージの受理。
 pub const WM_GEOMETRY: WakeBits = WakeBits(1 << 4);
-/// 表示指令の到着（areka 側の送信端）。
-pub const PRESENT: WakeBits = WakeBits(1 << 5);
+/// アプリが公開の口で起こした。
+pub const APP: WakeBits = WakeBits(1 << 5);
 /// dola アニメータに活性がある。
 pub const ANIM: WakeBits = WakeBits(1 << 6);
 /// 次の画面更新の予約（「まだ仕事がある」系）。
@@ -148,7 +147,7 @@ pub const ALL: [(&str, WakeBits); 10] = [
     ("WINDOW_CMD", WINDOW_CMD),
     ("ZORDER", ZORDER),
     ("WM_GEOMETRY", WM_GEOMETRY),
-    ("PRESENT", PRESENT),
+    ("APP", APP),
     ("ANIM", ANIM),
     ("REARM", REARM),
     ("GRAPHICS", GRAPHICS),

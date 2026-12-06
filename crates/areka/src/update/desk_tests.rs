@@ -6,7 +6,8 @@
 //! 本物のスレッドの照会を `wait_recv` で待つ。
 
 use areka_placement::seat::SeatMapForTest as _;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
+use wintf::ecs::world::WakingSender;
 
 use areka_ghost::BasewareRoot;
 use areka_kanade::KanadeMsg;
@@ -34,11 +35,11 @@ struct Rig {
     /// 背景スレッドの代わり（仕事の受信端）。
     jobs: Receiver<UpdateJob>,
     /// 背景スレッドの頼みの送出端。
-    asks: Sender<DeskAsk>,
+    asks: WakingSender<DeskAsk>,
     /// kanade の代わり（置き場のゴーストの送出端の受信端）。
     kanade: Receiver<KanadeMsg>,
     /// 席の台本の受け口と同じ送り口。
-    script: Sender<RawUpdateRequest>,
+    script: WakingSender<RawUpdateRequest>,
     _root: TempPath,
 }
 

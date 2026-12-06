@@ -20,6 +20,7 @@ use areka_placement::seat::{GhostSeatId, put_in_seat_map};
 use bevy_ecs::world::World;
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 use super::reload_args::{ScriptReload, parse_script};
 
@@ -80,6 +81,8 @@ impl dola::cue::CueSink for ReloadCueSink {
                 target = ?reload.target,
                 "[ReloadCueSink] 読み直しの要求を送り出せなかった（受信端が閉じている）"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }

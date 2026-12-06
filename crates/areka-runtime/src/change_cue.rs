@@ -21,6 +21,7 @@ use std::sync::mpsc::Sender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 /// 台本の `\![change,ghost,名(,--option=raise-event)]` から届く切替要求（受け口
 /// `ChangeCueSink` が talk スレッドから送る）。名前は台本の字面のまま（無変形）。
@@ -113,6 +114,8 @@ impl dola::cue::CueSink for ChangeCueSink {
                 event = "change_cue_send_failed",
                 ghost, "[ChangeCueSink] 切替要求を送り出せなかった（受信端が閉じている）"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }

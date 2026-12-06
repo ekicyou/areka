@@ -326,8 +326,8 @@ fn disconnected_receiver_is_recorded_and_does_not_panic() {
 #[test]
 fn zorder_wake_is_marked_once_after_the_send() {
     let code = code_only(include_str!("window_state_cue.rs"));
-    assert_eq!(code.matches("tick_wake::mark(").count(), 1);
-    let mark_at = index_of(&code, "tick_wake::mark(tick_wake::ZORDER)");
+    assert_eq!(code.matches("TickWaker::new().wake()").count(), 1);
+    let mark_at = index_of(&code, "TickWaker::new().wake()");
     let send_at = index_of(&code, "self.tx.send(");
     assert!(
         send_at < mark_at,

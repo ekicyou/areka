@@ -5,8 +5,8 @@
 //! 止めて、窓口と切替の道筋の振る舞いを段ごとに見る）。窓口と切替の道筋は切替の土台の上の本物。
 
 use areka_session::ghost_seats_test_support::session_for_test;
-use std::sync::mpsc::Sender;
 use std::thread;
+use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::install::destination::install_into;
@@ -14,7 +14,7 @@ use crate::install::worker::{DeskAsk, OrderGuard};
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 use areka_session::exit_wait::begin_close;
 
-fn asks(rig: &SwitchRig) -> Sender<DeskAsk> {
+fn asks(rig: &SwitchRig) -> WakingSender<DeskAsk> {
     rig.world.non_send::<InstallDesk>().asks_tx.clone()
 }
 

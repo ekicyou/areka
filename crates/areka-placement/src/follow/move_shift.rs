@@ -10,6 +10,7 @@ use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
 use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
 use wintf::ecs::drag::DraggingState;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowPos};
 
 use super::super::balloon_limit::clamp_rect_to_work_area;
@@ -176,6 +177,8 @@ pub fn apply_char_shift(
             reason,
             "面の move のずれを当てる材料が無いので当てない（次のフレームで当て直す）"
         );
+        // 材料は同じ tick の後ろの係で付くことがあり、そのときは旗が届かない。
+        TickWaker::new().wake();
         false
     };
     if defers_for_drag(world, window) {
@@ -271,6 +274,8 @@ pub fn apply_balloon_shift(
             reason,
             "バルーンの面の move のずれを当てる材料が無いので当てない（次のフレームで当て直す）"
         );
+        // 材料は同じ tick の後ろの係で付くことがあり、そのときは旗が届かない。
+        TickWaker::new().wake();
         false
     };
     // 窓の無い（破棄済み・`WindowHandle` の付く前の）バルーンへは書けない。当てたと記録すると

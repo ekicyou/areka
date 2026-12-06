@@ -6,7 +6,7 @@
 use std::sync::mpsc;
 
 use areka_sakura::held::HeldQueue;
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::tick_waker::testing;
 
 use super::super::BalloonVisibilityState;
 use super::super::test_support::{Frame, TIMEOUT, at_ms, hovered, ms, seen};
@@ -201,11 +201,11 @@ fn the_phase_arms_the_held_signal_time() {
         talk_id: None,
     })
     .expect("受信端は wiring が保持している");
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
 
     run_balloon_visibility_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
-        tick_wake::take(at_ms(1_250)).deadline_due,
+        testing::due_by(at_ms(1_250)),
         "列の頭の時刻で読むと期限が来ている"
     );
 }

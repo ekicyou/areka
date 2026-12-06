@@ -48,7 +48,7 @@ fn ten_flags_are_distinct_single_bits_in_declaration_order() {
         WINDOW_CMD,
         ZORDER,
         WM_GEOMETRY,
-        PRESENT,
+        APP,
         ANIM,
         REARM,
         GRAPHICS,
@@ -99,14 +99,17 @@ fn none_is_empty_and_contains_is_a_subset_test() {
     assert_eq!(WakeBits::NONE.bits(), 0, "NONE は空のはず");
 
     let both = POINTER | DRAG;
-    assert!(both.contains(POINTER), "OR した旗は両方を含むはず");
-    assert!(both.contains(DRAG), "OR した旗は両方を含むはず");
+    assert!(
+        both.bits() & POINTER.bits() != 0,
+        "OR した旗は両方を含むはず"
+    );
+    assert!(both.bits() & DRAG.bits() != 0, "OR した旗は両方を含むはず");
     assert!(!both.contains(ZORDER), "立てていない旗は含まないはず");
 
     let mut acc = WakeBits::NONE;
-    acc |= PRESENT;
-    acc |= PRESENT;
-    assert_eq!(acc, PRESENT, "同じ旗を 2 度立てても結果は同じはず（冪等）");
+    acc |= APP;
+    acc |= APP;
+    assert_eq!(acc, APP, "同じ旗を 2 度立てても結果は同じはず（冪等）");
 }
 
 // ------------------------------------------------------------ 立てる／倒す
@@ -116,13 +119,13 @@ fn mark_then_take_returns_the_bits_and_clears_them() {
     let wake = Wake::new();
     let now = base();
 
-    wake.mark(PRESENT);
+    wake.mark(APP);
     wake.mark(ZORDER);
 
     let first = wake.take(now);
     assert_eq!(
         first.bits,
-        (PRESENT | ZORDER).bits(),
+        (APP | ZORDER).bits(),
         "立てた旗がそのまま読めるはず"
     );
     assert!(
@@ -158,14 +161,14 @@ fn a_flag_marked_on_another_thread_is_seen_by_the_next_take() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            wake.mark(PRESENT);
+            wake.mark(APP);
         });
     });
 
     let snapshot = wake.take(now);
     assert_eq!(
         snapshot.bits,
-        PRESENT.bits(),
+        APP.bits(),
         "別スレッドで立てた旗が次の読み取りで見えるはず"
     );
 }

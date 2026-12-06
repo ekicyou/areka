@@ -20,7 +20,7 @@ use windows::Win32::Foundation::HWND;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::drag::snapshot_drag_state;
 use wintf::ecs::pointer::{Phase, PointerState};
-use wintf::ecs::world::{EcsWorld, EcsWorldSelfRef};
+use wintf::ecs::world::{EcsWorld, EcsWorldSelfRef, TickWaker};
 
 use areka_input::seat_route::seat_wiring;
 use areka_input::{MouseWiring, PendingDoubleClick, char_scope};
@@ -263,6 +263,7 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
         now + QUERY_TIMEOUT,
         guard,
     ));
+    TickWaker::new().wake_after(QUERY_TIMEOUT);
     true
 }
 

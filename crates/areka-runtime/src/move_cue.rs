@@ -15,7 +15,7 @@ use std::sync::mpsc::Sender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use areka_placement::script_alignment::{AlignmentWord, parse_alignment_word};
 use areka_placement::script_balloon::{
@@ -397,7 +397,7 @@ impl MoveCueSink {
         }
         // 窓を動かす指令が UI へ届いた＝次の画面更新に仕事がある。送出の後に立てる理由は
         // `PresentBridge::deliver` と同じ。
-        tick_wake::mark(tick_wake::PRESENT);
+        TickWaker::new().wake();
     }
 }
 

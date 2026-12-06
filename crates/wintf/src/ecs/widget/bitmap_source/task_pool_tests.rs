@@ -31,3 +31,27 @@ fn a_worker_that_runs_a_task_is_in_the_roster_as_decode_pool() {
         .collect();
     assert_eq!(roles, [ROLE_DECODE_POOL]);
 }
+
+/// 仕事の結果を送ると次の tick が起きる（汲む係は回った tick でしか見ない）
+#[test]
+fn a_command_sent_from_a_task_wakes_the_next_tick() {
+    use crate::ecs::world::{TICK_WAKE_TEST_LOCK, tick_wake};
+    use std::time::Duration;
+
+    let _guard = TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let pool = WintfTaskPool::with_threads(1);
+    let _ = tick_wake::take(dola::now());
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    pool.spawn(move |tx| async move {
+        let _ = tx.send(Box::new(|_: &mut bevy_ecs::world::World| {}));
+        let _ = done_tx.send(());
+    });
+    done_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("ワーカーがタスクを走らせる");
+    let flag = tick_wake::APP.bits();
+    assert_eq!(tick_wake::take(dola::now()).bits & flag, flag);
+    assert_eq!(pool.drain_commands().len(), 1);
+}

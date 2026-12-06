@@ -40,6 +40,13 @@ impl<T: Send> ReplySender<T> {
     }
 }
 
+// 送らずに落ちた返信端も受け手には「切断」という答えになるので、送ったときと同じく知らせる。
+impl<T> Drop for ReplySender<T> {
+    fn drop(&mut self) {
+        crate::delivery::delivered();
+    }
+}
+
 /// request/reply の返信用受信端（oneshot 相当・応答は高々 1 回受け取る）。
 ///
 /// 対応する [`ReplySender`] が応答を送れば必ず受け取れる（mpsc の配送保証）。

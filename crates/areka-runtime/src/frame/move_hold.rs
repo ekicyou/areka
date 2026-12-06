@@ -21,6 +21,7 @@ use std::collections::{BTreeSet, VecDeque};
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{EmoPresenter, NeverShown};
 use tracing::{debug, info};
+use wintf::ecs::world::TickWaker;
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::spawn::GhostWindows;
@@ -419,6 +420,10 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                 );
             }
         } else if let Some((scope, waiting, waiting_seat)) = unshown {
+            // ほかの席の窓の表示は、その席が席の繰り返しで後ろに回るとこの巡の後で届き、旗が来ない。
+            if waiting_seat.is_some() {
+                TickWaker::new().wake();
+            }
             if just_arrived {
                 // 拡大率が取れない（表示の前）ので預かったことを、測りの語で残す。
                 info!(

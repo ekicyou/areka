@@ -7,7 +7,7 @@
 //! 警告しないこと・開けない自分宛の荷物と受信端の落ちた送出は `warn!` 1 件で台本を殺さないこと。
 
 use super::*;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 
 use areka_ghost::BasewareRoot;
 use bevy_ecs::world::World;
@@ -26,7 +26,7 @@ use crate::update::update_test_support::slot_world;
 // ---------------------------------------------------------------- 道具立て
 
 fn sink() -> (UpdateCueSink, Receiver<RawUpdateRequest>) {
-    let (tx, rx) = channel();
+    let (tx, rx) = wintf::ecs::world::waking_channel();
     (UpdateCueSink::new(tx), rx)
 }
 

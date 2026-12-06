@@ -32,7 +32,7 @@ mod sample_test_support;
 #[cfg(test)]
 mod session_tests;
 
-/// tick の門の既定を起動時に上書きする読み口（`AREKA_TICK_GATE=1|0`）。
+/// tick の門を起動時に入れる口と、それを上書きする読み口（`AREKA_TICK_GATE=1|0`）。
 mod tick_gate_config;
 
 mod mcp;
@@ -119,6 +119,8 @@ fn main() -> Result<()> {
     // 自分の役割名を宣言して wintf のスレッド名簿へ載る。**すべての結線より前**に置くのは、
     // これより前に起きたスレッドが名簿から漏れるため。
     thread_roles::install();
+    // 背景のエンジンが届けた答えを、刻みを省いている間でも次の刻みで汲む。
+    tick_gate_config::install_delivery_wake();
 
     // スレッド別 CPU の報告器。点灯の判定はここで 1 度だけ行い、`RUST_LOG` に `areka::perf=debug` が
     // 無ければ報告スレッドを起こさない（既定運転の費用 0）。取っ手は終了直前まで持ち回り、最後の 1 枚を出す。
@@ -191,8 +193,8 @@ fn main() -> Result<()> {
         opts.modules,
     );
 
-    // tick の門の既定を起動時に一度だけ上書きする（`AREKA_TICK_GATE=1|0`・A/B と安全弁）。
-    tick_gate_config::apply_from_env(&mut app.world().borrow_mut());
+    // tick の門を入れる（`AREKA_TICK_GATE=1|0` が A/B と安全弁として上書きする）。
+    tick_gate_config::apply(&mut app.world().borrow_mut());
 
     // 起動窓シーム: ゴースト定義から本物のゴースト窓（キャラ窓＋バルーン窓）を配置・生成する。
     // 準備が通らなければ（モニタ 0 台・起動中の削除等）「起動窓を開けない」を告知して終了コード 1 で

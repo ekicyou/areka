@@ -377,3 +377,15 @@ fn the_explicit_move_is_not_watched_on_a_waiting_window() {
     );
     let _residue = wintf::ecs::window::drain_window_pos_commands();
 }
+
+/// 待つ間は次のフレームを起こす（回した回しか数えないので、起こさないと打ち切りが心拍まで延びる）。
+#[test]
+fn holding_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _guard = testing::lock();
+    let (mut world, window) =
+        world_with_window(Point { x: 1000, y: 0 }, SizeI::new(200, 200), LOW as u16);
+    testing::clear();
+    assert!(!apply_dpi_phase_gate(&mut world, window, 7), "前提: 待つ");
+    assert!(testing::woken(), "待つ間に次のフレームを起こしていない");
+}

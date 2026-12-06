@@ -1,7 +1,7 @@
 ## 状態
 - goal: idle-cpu-load
-- iteration: 6
-- phase: IMPLEMENT
+- iteration: 7
+- phase: RANK
 - pending_run: -
 - streak_no_gain: 2
 - best_idle_cpu_pct: 3.75

@@ -75,12 +75,16 @@
 //!   `install_thread_start_hook`・`ThreadStartHook`・`ThreadStartHookAlreadyInstalled`
 //!   （スレッド開始フック＝生成点で 1 度呼ばれる呼ばれ口。何を登録するかは統合側が決める）
 //! - 純粋層 [`reply`]: `reply_channel`・`ReplySender`・`ReplyReceiver`・`ReplyError`
+//! - 純粋層 [`delivery`]: `install_delivery_hook`・`delivered`・`DeliveryHook`・
+//!   `DeliveryHookAlreadyInstalled`（届けた後の呼ばれ口。返信端は送るか落ちるときに自ら呼ぶ）
 //! - UI ブリッジ層 [`ui`]: `spawn_ui`・`UiSender`・`UiSendError`
 
+pub mod delivery;
 pub mod reply;
 pub mod spawn;
 pub mod ui;
 
+pub use delivery::{DeliveryHook, DeliveryHookAlreadyInstalled, delivered, install_delivery_hook};
 pub use reply::{ReplyError, ReplyReceiver, ReplySender, reply_channel};
 pub use spawn::{
     ActorError, ActorHandle, CarriedLog, ThreadStartHook, ThreadStartHookAlreadyInstalled,

@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, SendError, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, SendError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 
 use areka_actor::ReplySender;
@@ -27,6 +27,7 @@ use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use areka_nar::InstallKind;
 use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use bevy_ecs::world::World;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 use super::fetch_url::{self, FetchJob, FetchTools};
 use super::judge::GhostFacts;
@@ -56,7 +57,7 @@ pub(super) struct HeldRaise {
 /// UI 側の窓口（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct InstallDesk {
     /// 入口へ配る生の要求の送出端と、その受信端。
-    raw_tx: Sender<RawInstallRequest>,
+    raw_tx: WakingSender<RawInstallRequest>,
     raw_rx: Receiver<RawInstallRequest>,
     /// 待っている依頼（届いた順）。
     pub(super) queue: VecDeque<InstallOrder>,
@@ -69,7 +70,7 @@ pub(crate) struct InstallDesk {
     /// 背景のスレッドへ最後に渡した依頼の宛先のゴーストの名前（席が降りた後の記録に使う）。
     order_ghost: String,
     /// 背景のスレッドの頼みの送出端（スレッドへ渡す）と、その受信端。
-    pub(super) asks_tx: Sender<DeskAsk>,
+    pub(super) asks_tx: WakingSender<DeskAsk>,
     asks_rx: Receiver<DeskAsk>,
     /// 手元に置いたイベントの頼み（高々 1 件）。
     pub(super) held: Option<HeldRaise>,
@@ -98,8 +99,8 @@ pub(crate) struct InstallDesk {
 
 impl InstallDesk {
     pub(super) fn new(gate: Arc<WorkGate>, fetch_gate: Arc<WorkGate>) -> Self {
-        let (raw_tx, raw_rx) = mpsc::channel();
-        let (asks_tx, asks_rx) = mpsc::channel();
+        let (raw_tx, raw_rx) = waking_channel();
+        let (asks_tx, asks_rx) = waking_channel();
         InstallDesk {
             raw_tx,
             raw_rx,
@@ -185,10 +186,10 @@ pub(crate) fn run_overwrite_between(world: &mut World) {
 
 /// 窓口の生の要求の送出端（窓口が無ければ受信端の無い送出端・テストが席の無い入口として使う）。
 #[cfg(test)]
-pub(crate) fn raw_sender(world: &World) -> Sender<RawInstallRequest> {
+pub(crate) fn raw_sender(world: &World) -> WakingSender<RawInstallRequest> {
     match world.get_non_send::<InstallDesk>() {
         Some(desk) => desk.raw_tx.clone(),
-        None => mpsc::channel().0,
+        None => waking_channel().0,
     }
 }
 
@@ -352,7 +353,7 @@ impl Drop for PickingFlag {
 
 /// 選ぶ画面の結果を窓口へ流す（選ぶ画面のスレッド）。選ばれたら出どころ「メニュー」の生の要求 1 件、
 /// 取り消しは `info!`、出せなければ `error!` でどちらも 0 件。
-fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &Sender<RawInstallRequest>) {
+fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &WakingSender<RawInstallRequest>) {
     match result {
         Ok(Some(path)) => {
             let shown = path.display().to_string();
@@ -727,7 +728,7 @@ fn hand_next_fetch(world: &mut World) {
         let Some((seat, url)) = desk.fetch_queue.pop_front() else {
             return;
         };
-        let (reply, fetched) = mpsc::channel();
+        let (reply, fetched) = waking_channel();
         desk.fetched.push((seat, fetched));
         let job = match &desk.fetch_tx {
             Some(tx) => match tx.send((url, reply)) {

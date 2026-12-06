@@ -21,6 +21,7 @@ use std::sync::mpsc::Sender;
 
 use dola::cue::TalkCue;
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 use super::skin_switch::{SkinKind, SkinRequestRaw};
 
@@ -112,6 +113,8 @@ impl dola::cue::CueSink for SwitchCueSink {
                 target,
                 "[SwitchCueSink] 切替要求を送り出せなかった（受信端が閉じている）"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }

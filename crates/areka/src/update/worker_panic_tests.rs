@@ -79,7 +79,7 @@ fn panic_in_get_reports_worker_panicked_and_leaves_the_write_stage() {
     std::fs::create_dir_all(target.path()).expect("対象のフォルダ");
     let gate = Arc::new(WorkGate::default());
     let new_fetch: NewFetch = Arc::new(|| Ok(Box::new(PanickingGet) as Box<dyn Fetch>));
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let (jobs, handle) = spawn_worker(desk, gate.clone(), new_fetch, &ONLINE);
     let (kanade, rx) = mpsc::channel();
     let answerer = thread::spawn(move || answer_kanade(rx));

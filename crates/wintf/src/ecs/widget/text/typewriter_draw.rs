@@ -17,6 +17,7 @@ use crate::ecs::widget::text::typewriter::{
 use crate::ecs::widget::text::typewriter_ir::{
     TypewriterEvent, TypewriterEventKind, TypewriterToken,
 };
+use crate::ecs::world::tick_wake;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
@@ -63,6 +64,7 @@ fn fill_background(
 /// FrameTime リソースから現在フレームの時刻を取得し、TypewriterTalk の状態を更新する。
 /// FireEvent トークンを処理して対象エンティティの TypewriterEvent を設定する。
 /// 見せる数か状態が変わったときだけ変化の印を立てる（止まった表示を描き直させない）。
+/// 再生中は次に時間表が進む時刻を門に預ける。
 pub fn update_typewriters(
     mut commands: Commands,
     frame_time: Option<Res<FrameTime>>,
@@ -87,6 +89,14 @@ pub fn update_typewriters(
         }
 
         deliver_typewriter_events(&mut commands, entity, events);
+
+        if talk.state() == TypewriterState::Playing {
+            // 開始前で時間表が空なら、開始の時刻に起きて完了へ進める。
+            let due = talk
+                .next_due(layout_cache.timeline())
+                .unwrap_or(talk.start_time());
+            tick_wake::arm_deadline(due);
+        }
     }
 }
 

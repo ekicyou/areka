@@ -249,6 +249,25 @@ fn right_release_keeps_one_pending_query_and_sends_one_resource_query() {
     );
 }
 
+/// 返事を待つ間、期限の時刻に次の tick が起きるよう預ける（返事が来なくても打ち切れる）。
+#[test]
+fn a_pending_query_arms_a_wake_at_its_deadline() {
+    use wintf::ecs::world::tick_waker::testing;
+    let mut f = fixture();
+    let _guard = testing::lock();
+    testing::clear();
+
+    assert!(handle_release(
+        &mut f.world,
+        f.window,
+        &right_released(),
+        Instant::now()
+    ));
+
+    let margin = dola::TimeSpan::try_from(Duration::from_millis(1_100)).unwrap();
+    assert!(testing::due_by(dola::now() + margin));
+}
+
 /// 公開の入口は Bubble 相だけを処理する（Tunnel 相は伝播を続けるため常に `false`）。
 #[test]
 fn the_handler_only_acts_on_the_bubble_phase() {

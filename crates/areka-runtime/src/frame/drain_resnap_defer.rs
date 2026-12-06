@@ -5,6 +5,7 @@ use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_state_or_default;
 use bevy_ecs::world::World;
 use tracing::warn;
+use wintf::ecs::world::TickWaker;
 
 /// 見送りを 1 フレームぶん記録し、有界の待ちを超えていれば**一度だけ**診断を出す。
 ///
@@ -19,7 +20,13 @@ pub(super) fn defer_chain_finalize(world: &mut World, seat: GhostSeatId, reason:
     let Some(mut stall) = seat_state_or_default::<ChainFinalizeStall>(world, seat) else {
         return;
     };
-    if !note_chain_deferral(&mut stall) {
+    let report = note_chain_deferral(&mut stall);
+    // 解ける契機（tick の中で作った窓・ほかの席の窓）には旗が無いことがあるので、報告までの
+    // 有界の間だけ毎フレーム見直す。報告の後はほかの旗と心拍に任せる。
+    if !stall.reported {
+        TickWaker::new().wake();
+    }
+    if !report {
         return;
     }
     let deferrals = stall.deferrals;

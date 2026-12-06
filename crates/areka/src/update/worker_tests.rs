@@ -82,7 +82,7 @@ fn ports_counting(
     new_fetch: NewFetch,
     online: &'static OnlineCounter,
 ) -> (KanadePorts, Receiver<DeskAsk>) {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     (
         KanadePorts {
             kanade,
@@ -529,7 +529,7 @@ fn run_one(
     mpsc::Sender<UpdateJob>,
     ActorHandle,
 ) {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let (jobs, handle) = spawn_worker(desk, gate, new_fetch, online);
     let (kanade, rx) = mpsc::channel();
     jobs.send(UpdateJob {

@@ -3,6 +3,7 @@
 //! TaskPoolでバックグラウンド実行し、mpsc channelでコマンドをECSへ送信。
 //! Input scheduleの`drain_task_pool_commands`で受け取って適用する。
 
+use crate::ecs::world::WakingSender;
 use crate::ecs::world::thread_registry::{ROLE_DECODE_POOL, register_pool_worker};
 use bevy_ecs::prelude::*;
 use bevy_tasks::{TaskPool, TaskPoolBuilder};
@@ -13,8 +14,8 @@ use std::sync::mpsc;
 /// Box化されたECSコマンド型（クロージャベース）
 pub type BoxedCommand = Box<dyn FnOnce(&mut World) + Send>;
 
-/// コマンド送信用チャネル型
-pub type CommandSender = mpsc::Sender<BoxedCommand>;
+/// コマンド送信用チャネル型（送ると次の tick を起こす）
+pub type CommandSender = WakingSender<BoxedCommand>;
 
 /// 非同期タスク実行用リソース
 ///
@@ -31,7 +32,7 @@ pub type CommandSender = mpsc::Sender<BoxedCommand>;
 #[derive(Resource)]
 pub struct WintfTaskPool {
     pool: TaskPool,
-    sender: mpsc::Sender<BoxedCommand>,
+    sender: CommandSender,
     // MutexでラップしてSyncを満たす
     receiver: Mutex<mpsc::Receiver<BoxedCommand>>,
 }
@@ -54,7 +55,7 @@ impl WintfTaskPool {
         let pool = builder
             .on_thread_spawn(register_pool_worker(ROLE_DECODE_POOL))
             .build();
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = crate::ecs::world::waking_channel();
         Self {
             pool,
             sender,

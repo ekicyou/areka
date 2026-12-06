@@ -5,6 +5,7 @@ use super::*;
 use crate::consumer_ledger::test_support::actor_carrier_cue;
 use crate::frame::test_support::{capture_logs, count_level, tick_wake_lock};
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
+use wintf::ecs::world::tick_waker::testing;
 
 fn line() -> (ScopeNamingTx, Receiver<ScopeNamed>, Arc<AtomicU64>) {
     let (tx, rx) = channel();
@@ -84,9 +85,9 @@ fn a_switch_commit_makes_the_running_script_name_its_scopes_again() {
 fn naming_raises_the_present_wake_flag() {
     let _wake = tick_wake_lock();
     let (mut sink, _rx) = named_sink();
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
     sink.emit(cue("2"));
-    assert!(tick_wake::take(dola::now()).bits & tick_wake::PRESENT.0 != 0);
+    assert!(testing::woken());
 }
 
 #[test]

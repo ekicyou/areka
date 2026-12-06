@@ -11,6 +11,7 @@ use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
+use wintf::ecs::world::WakingSender;
 
 use crate::seat_cues::test_support::put_fake_cues_for_test;
 use crate::session_tests::{events_named, write_descript};
@@ -22,7 +23,7 @@ use crate::update::{RawUpdateRequest, TargetKind, UpdateTail};
 struct Seat {
     id: GhostSeatId,
     kanade: Receiver<KanadeMsg>,
-    script: Sender<RawUpdateRequest>,
+    script: WakingSender<RawUpdateRequest>,
     _notices: Sender<KanadeNotice>,
 }
 

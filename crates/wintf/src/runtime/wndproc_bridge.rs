@@ -15,6 +15,7 @@
 //! `WM_CANCELMODE`・非活性化の `WM_ACTIVATE`・`WM_CAPTURECHANGED`・`WM_LBUTTONUP`）だけは捨てずに、
 //! World を使わないドラッグの扱い（`crate::ecs::drag::handle_message_while_world_busy`）へ渡してから
 //! `None` を返す。画面更新の途中の非活性化などでドラッグの状態が休まず残るのを防ぐため。
+//! 5 種に限らず、再入のときに届いたメッセージはどれも起床の旗を立てる（同じ扱いの中で）。
 //! World の破棄中は例外なく飛ばす。
 //!
 //! `try_borrow` 失敗（再入）のときに届いた `WM_CLOSE` は、閉じる要求が捨てられたことを

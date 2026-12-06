@@ -226,6 +226,8 @@ pub fn apply_dpi_phase_gate(world: &mut World, window: Entity, now: u32) -> bool
     let outcome = evaluate(world, window, now);
     match outcome.decision {
         DpiSyncDecision::Hold => {
+            // 待ちはフレームの回数で打ち切るので、待つ間は毎フレーム回して数を進める。
+            wintf::ecs::world::TickWaker::new().wake();
             if world.get::<DpiSyncHold>(window).is_none() {
                 world.entity_mut(window).insert(DpiSyncHold {
                     since_frame: outcome.since_frame,

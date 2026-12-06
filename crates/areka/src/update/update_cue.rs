@@ -13,7 +13,7 @@
 //! 開けない自分宛の荷物・断り・読み飛ばした指定・送出の失敗のいずれも `warn!` で記録する。
 //! 受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use std::sync::mpsc::Sender;
+use wintf::ecs::world::WakingSender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
@@ -47,11 +47,11 @@ fn is_update_option(param: &str) -> bool {
 #[derive(Clone)]
 pub(crate) struct UpdateCueSink {
     /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
-    tx: Sender<RawUpdateRequest>,
+    tx: WakingSender<RawUpdateRequest>,
 }
 
 impl UpdateCueSink {
-    pub(crate) fn new(tx: Sender<RawUpdateRequest>) -> Self {
+    pub(crate) fn new(tx: WakingSender<RawUpdateRequest>) -> Self {
         Self { tx }
     }
 }

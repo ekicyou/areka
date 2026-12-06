@@ -8,6 +8,7 @@ use tracing::{debug, info, trace, warn};
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{SizeI, WindowPos};
 
 use areka_placement::balloon_lock::apply_script_balloon_lock;
@@ -111,6 +112,7 @@ pub(super) fn drain_present_commands(
             cap = MAX_DRAIN_PER_FRAME,
             "drain: 1 フレームに取り出す上限に達した（残りがあれば次のフレームで到着順に適用する）"
         );
+        TickWaker::new().wake();
     }
     // 後ろから見て、区切りまでのあいだに後の ShowSurface を持つ target を控える。
     let mut kept = Vec::with_capacity(cmds.len());

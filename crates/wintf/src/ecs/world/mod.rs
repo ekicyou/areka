@@ -10,9 +10,11 @@ pub mod schedule_labels;
 pub mod thread_registry;
 pub mod tick_diag;
 pub mod tick_gate;
-pub mod tick_wake;
+pub(crate) mod tick_wake;
+pub mod tick_waker;
 
 pub use schedule_labels::*;
+pub use tick_waker::{TickWaker, WakingSender, waking_channel};
 pub use vsync::*;
 
 use bevy_ecs::prelude::*;
@@ -96,8 +98,7 @@ pub struct EcsWorld {
     tick_diag: tick_diag::TickDiag,
     /// tick の門が有効か（既定 **無効**＝門を入れる前と同じ挙動）。
     ///
-    /// 既定値は周 1 の A/B（既定 ON 対 既定 OFF）で決める。areka は起動時に
-    /// `AREKA_TICK_GATE=1|0` を読んで [`set_tick_gate`](Self::set_tick_gate) で上書きできる。
+    /// 有効にするかはアプリが組み立て時に [`set_tick_gate`](Self::set_tick_gate) で決める。
     tick_gate_enabled: bool,
     /// 起動からの画面更新の回数（**省略した回も含む**・起動直後かどうかの物差し）。
     frames_since_boot: u32,
@@ -461,10 +462,11 @@ impl EcsWorld {
 
     // ────────────────────────────────────── tick の門
 
-    /// tick の門の有効を切り替える（起動時に 1 度・`AREKA_TICK_GATE` の上書き口）。
+    /// tick の門の有効を切り替える（アプリが組み立て時に決める・既定は無効）。
     ///
     /// 無効なら判断そのものを行わず必ず回す（＝門を入れる前と同じ挙動）。切り替えは
-    /// 起動時の 1 回を想定しているので、呼ばれたことを 1 行残す。
+    /// 起動時の 1 回を想定しているので、呼ばれたことを 1 行残す。有効にするアプリは、
+    /// 背景のスレッドの結果を [`TickWaker`]・[`WakingSender`] で知らせる。
     pub fn set_tick_gate(&mut self, enabled: bool) {
         self.tick_gate_enabled = enabled;
         info!("[set_tick_gate] tick gate enabled={enabled}");
@@ -490,7 +492,7 @@ impl EcsWorld {
 
     /// 画面更新 1 回ぶんの判断（旗を読んで倒す → 純関数 → 数を数える）。
     ///
-    /// 旗の読み取りは原子的な swap（[`tick_wake::take`]）で、**失敗しうる経路が無い**
+    /// 旗の読み取りは原子的な swap（`tick_wake::take`）で、**失敗しうる経路が無い**
     /// ——錠を取らず、OS も呼ばず、`Result` も返さない。したがってここに `Err` の腕は
     /// 存在しない。将来ここへ失敗しうる経路（別プロセスからの読み出し・OS 問い合わせ
     /// など）を足すときは、**`error!` を残して「回す」側**
@@ -505,7 +507,7 @@ impl EcsWorld {
     /// 旗を注入できるので、プロセス共有の実体に触れずに決定論テストが書ける。
     /// 判断そのものは純関数 [`tick_gate::should_run`] に閉じており、ここがするのは
     /// 入力を組むことと、答えに応じて 2 つの回数を進めることだけである。
-    pub fn decide_tick_with(
+    pub(crate) fn decide_tick_with(
         &mut self,
         snapshot: tick_wake::WakeSnapshot,
     ) -> tick_gate::TickDecision {
@@ -685,7 +687,7 @@ impl Default for EcsWorld {
 ///
 /// 取るときは毒化に耐えること（`lock().unwrap_or_else(|p| p.into_inner())`）——
 /// 錠を持ったまま 1 本が落ちたときに、無関係な検査まで連鎖して赤くしないため。
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) static TICK_WAKE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
