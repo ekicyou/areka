@@ -1,10 +1,10 @@
 //! `get_status` の処理。
 //!
 //! 置き場のゴーストの kanade へ今の実行の状態を問い、返事を後から答える口（`super::later`）で
-//! 毎フレーム覗く。届いた値は `Status` の語のカンマ連結をそのまま本文にする（無ければ空の本文）。
+//! 毎フレーム覗く。届いた値は旗の語のカンマ連結をそのまま本文にする（無ければ空の本文）。
 //! 答える前にゴーストが降りたら、宛先の解決に失敗したときと同じ文言で答える。
 
-use areka_kanade::{ExecutionStatus, KanadeMsg};
+use areka_kanade::{KanadeMsg, StatusQueryReply};
 use areka_mcp::tools::get_status::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
@@ -35,7 +35,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
         ASK,
         reply,
         |reply| KanadeMsg::StatusQuery { reply },
-        |status: ExecutionStatus, _| outcome::value(status.render().unwrap_or_default()),
+        |status: StatusQueryReply, _| outcome::value(status.render()),
     );
 }
 
