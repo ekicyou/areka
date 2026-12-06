@@ -747,18 +747,17 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bcall_2cghost_2c_30b4_30fc_30b9_30c8_540d_28_2c--option_3draise-event_29_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.4.74"
-owner = ""
+owner = "ghost-call"
 priority = "D1"
 values = ["交わり"]
 links = [
   { kind = "triggers", to = "ukadoc:list_shiori_event:OnGhostCalling:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、別のゴーストを呼び出せず、相方が現れないまま会話が進む）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。CallSink（crates/areka-runtime/src/call_cue.rs）が名前と第 1 引数の組（call・ghost）で自分を選び、名前を無変形のまま呼び出し要求として UI 側へ運ぶ。UI 側は crates/areka-session/src/ghost_call.rs で目録と突き合わせ、呼ばれる側を 2 体目の席として起こす（--option=raise-event があれば呼ぶ側へ OnGhostCalling を送る）。
+ログ: 出る（名前が無い・知らない option・送出の失敗はそれぞれ CallSink が記録を残す。第 1 引数が ghost でない call は担当外として debug! を残す。呼べなかった呼び出しは ghost_call_progress.rs が理由つきで記録して取りやめる）。
 [群: ゴーストの切り替え]
 [テーマ: 別のゴーストを呼べず、相方が現れないまま会話が進む]
 [頻度: 里々 2 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![call。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
