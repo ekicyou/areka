@@ -167,3 +167,4 @@
 - 1.3: `tools/perf/idle_memory_selftest.py` は行まるごとの比べ（`_expect_text`）で固定する。欄ごとの比べだけだと 1 点変異の半分が生き残り、差し戻しが 3 回続いた。`PROCS_OWN` は idle_memory.py と idle-breakdown.py に重複（1.4 で 1 本にする）
 - 1.6: 自己試験は前 ok=14／48／code=0 → 後 ok=16／50／code=0、idle_memory の自己試験 code=0 ng=0、`perf-loop.ps1 selftest` ok=13 ng=0。足した件のほかは結果が同じ（進行役がその場で回して確かめた・別のレビューは立てていない）
 - 2: 25 分の数え直しは `rising`（後半 0.0511 MB/分・差 0.619 MB）。record.md の条件の表に `precheck` の行がまだ無い（3.2 で hour-before-1 を足すときに足す）。生の採取の元は clip-bake-warn-append-heading の作業場の target（消えうる）
+- 3.1: release の組みだけでは 32bit SHIORI ヘルパが隣に無く、areka は SHIORI の接続に失敗して起動直後に止まる（`hour-before-1-FAILED`）。`cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc` の後に `target\i686-pc-windows-msvc\release\areka-shiori-host.exe` を `target\release\areka-shiori-host.x86.exe` へ写してから走らせる。README §19 の手順にまだ書かれていない
