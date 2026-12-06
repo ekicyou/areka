@@ -265,6 +265,8 @@ Wave C37（見込み）リリース（v0.2.0 の spec は 0 本）
 | `areka-test-wait-wording`（**11-02 起票**・`areka-test-binary-stability` の完了時の棚卸＝同 spec の要件 7.6） | バグ・区分 B | `crates/areka/src` のテストの文言の無い待ち 31 か所（自前の `recv_timeout` 13・`Instant::now() +` の締切 14・古い呼び名 `run_bounded` の呼び手 1・`Progress::Unknown` 3）を待ちの部品（`wait_until`・`wait_recv`・`run_bounded_watching` と `Progress::Count`）へ移し、負荷の下の赤を文言で読み分けられるようにする（目印を持てない待ちは理由つきの例外） | S〜M（6〜10） | いつでも（`crates/areka` のテストを触る spec と同じウェーブに置かない） | ✅ `areka-test-binary-stability` | − |
 | `areka-test-parallel-flakes`（**12-03 起票**・`animated-image-import` の完了の全体テストで見つけた 2 件） | バグ・区分 B | ⑴ `readonly_sites_tests.rs` の `every_write_kind_is_withheld_under_the_guard` が全体テストの中でだけ赤（置き場の並び〔`BasewareRoots`〕の読み返しが空・単独では緑）＝原因を突き止め、製品とテストのどちらの誤りかを記録して直す ⑵ `startup_install_real_run.rs` の 2 本が同じ `konnoyayame.nar` を入れた areka を同時に起こし、同じ台詞が 2 組のバルーンに同時に出る（緑・MCP のつなぎ先は走りごとに名乗りを確かめるので取り違えは無い）＝順に回すか今のままかを決める。細部は brief の「件 1・2」 | S（3〜6・⑴ の原因しだい） | いつでも（`crates/areka` のテストを触る spec と同じウェーブに置かない＝`areka-test-wait-wording` と直列） | − | − |
 | `idle-memory-growth`（**12-06 起票**・`idle-cpu-load` の 25 分の長い走り） | バグ・区分 B | 待機中（emo2 が話し SERIKO が回る）の areka の private ヒープが、トーク 1 回あたり約 8〜10 KB ずつ底を上げる疑い。1 時間の待機の走りの水準を道具に足して頭打ちか増え続けるかを確かめ、増えるなら溜まる物を診断と決定論テストで特定して根本の 1 か所を直す（直しは並走の開発 spec の着地と `main` の取り込みの後）。細部は brief | M（測り 5〜8・直しが要れば 7〜12） | 版に縛らない・測ることが本体（C35 の割り込み＝開発者が並走で入れると決めた・排他テストの机は取らず SSP と画面だけ他の走りと合わせる・`windows-rs-migration` と `cost_diag.rs` で重なる） | − | − |
+| `log-history-byte-cap`（**12-07 起票**・`idle-memory-growth` の溜まりの分け） | バグ・区分 B | MCP の記録の履歴（`areka-session` の `log_history`）が件数と本文の字数でしか上限を持たず、`label`・`name` は切らない＝コードが許す最大で約 79 MB（private の底の約 32 %）。バイトの合計でも上限を持たせ、`get_log` の `since_id` の意味は保つ。細部は brief | S | いつでも（`audit-app-leftovers` と同じファイル＝同じウェーブなら直列） | − | − |
+| `dwrite-metrics-cache-cap`（**12-07 起票**・`idle-memory-growth` の溜まりの分け） | バグ・区分 B | 字の幅の控え（`areka-emo-text` の `DWriteMetrics::cache`）が文字の場所ごとに 1 つずつあり、場所をまたいだ上限が無い＝割り当て済みの字だけで場所 2 つ約 18.6〜34.3 MB（private の底の 7.5〜13.9 %）・場所の数に比例して伸びる。場所をまたいだ上限を持たせ、描画の結果は変えない。細部は brief | S〜M | いつでも（`areka-emo-text` の文字層を触る spec と同じウェーブに置かない） | − | − |
 | `wintf-gpu-test-load-flakes`（**12-03 起票**・`shiori4-api` の完了の全体テストで見つけた） | バグ・区分 B | 全体テストの `x64 workspace tests` の中でだけ、`wintf` の GPU の描画の試験 10 本（`emit_layer_tests`・`emit_read_layer_tests`・`emit_blend_tests`・`emit_read_tests`・`emit_precision_tests`・`emit_promotion_tests`・`composite_damage_bitmap_tests`）が赤になる（単独の `cargo test -p wintf --lib` は 1760 本全部緑・α が半分・中身がまるごと読み戻せない形がある）＝原因を突き止め、根を 1 か所で直す。WARP に替えない・許す誤差を広げない。細部は brief | S〜M（原因しだい） | いつでも（`hdr-active-color-mode` と触るファイルが重なれば直列） | − | − |
 | `install-live-target-hazards` | その他・区分 C | 表示中のシェル・使用中のバルーンへの上書きと、起動中のゴーストへ入れる途中の Windows の終了を**実測してから**扱いを決める | S〜M（8〜14・うち計測 5〜6） | ウェーブの外（測ってから扱いを決める・`balloon-font-file` を待たない） | なし | − |
 | `shell-companion-balloon`（**10-03 起票**・同 3/3） | 優先・区分 C | シェルの書庫の同梱バルーンをそのシェルに紐づけ、着替えと起動で使う（今はシェルごとのバルーンが無い） | M（10〜14） | カタログの鎖の最後（5 本目・棚卸㉔）・`emo2_boot` の列 | `baseware-root-list`・✅ `ghost-inner-balloon`〔10-23 着地＝済み〕（同じ `catalog.rs`・`boot_resolve.rs`・`boot_config.rs`） | − |
@@ -2030,3 +2032,14 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 #### Specs (dependency order)
 
 - [ ] idle-memory-growth -- 1 時間の待機の走りで areka の private ヒープが頭打ちになるか増え続けるかを確かめ、増えるなら溜まる物を診断と決定論テストで特定し、並走の開発 spec の後に直す（区分 B・版に縛らない・M）。Dependencies: なし
+
+### idle-memory-growth の持ち越し（2026-12-07 実装中に `/kiro-discovery` で起票）
+
+> 出どころは `idle-memory-growth` のタスク 4.4 の溜まりの分け（`.kiro/specs/idle-memory-growth/results/record.md`）。どちらも待機の増えの元ではないが、上限での大きさが private の底の 10 % を超えるので起票した。着手の席は次の棚卸で組む。
+
+- **版**: 版に縛らない（区分 B）。2 本は触るファイルが重ならない。
+
+#### Specs (dependency order)
+
+- [ ] log-history-byte-cap -- 記録の履歴にバイトの合計の上限を持たせる（区分 B・版に縛らない・S）。Dependencies: なし
+- [ ] dwrite-metrics-cache-cap -- 字の幅の控えに文字の場所をまたいだ上限を持たせる（区分 B・版に縛らない・S〜M）。Dependencies: なし
