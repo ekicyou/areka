@@ -140,7 +140,7 @@ doc/ssp-mcp/
 - `crates/areka/src/mcp/mod.rs` — `ToolCall::GetStatus` の腕だけ、宛先を `active_or_reloading` の一覧で解く。
 - `crates/areka/src/mcp/dump_balloon.rs` — `hide` が空でなければ答えの本文を描き直しの文にする。
 - `crates/areka/src/mcp/dump_surface_judge.rs` — 描き直しの文 `balloon_redrawn_text(scope)` を足す。
-- `crates/areka/src/mcp/{get_status_tests,resolve_tests,check_script_tests,mcp_tests,dump_balloon_tests,dump_surface_gpu_test_support,get_property_tests}.rs` — 返事の型と `Args::hide` の追加に合わせる。`hide` の本文と `currentghost.status` のテストを足す。
+- `crates/areka/src/mcp/{get_status_tests,resolve_tests,check_script_tests,mcp_tests,dump_balloon_tests,dump_balloon_gpu_tests,dump_surface_gpu_test_support,get_property_tests}.rs` — 返事の型と `Args::hide` の追加に合わせる（`dump_balloon_gpu_tests.rs` は実 GPU のテストで、`Args` のリテラルを 3 か所組む）。`hide` の本文と `currentghost.status` のテストを足す。
 - `doc/ssp-mcp/survey.md` — 「SSP 2.9.42 の実測」の節。
 - `doc/ssp-mcp/areka-tools.md` — SSP と同じツールの使い方の節（`scriptbusy`・待ち方・`hide`）と、`ghost_name` を省いたときの宛先の記述の直し。
 - `doc/ssp-mcp/get-status-diff-areka.md`・`doc/ssp-mcp/dump-images-diff-areka.md` — 差の行と古い行の直し。
@@ -542,7 +542,8 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 
 ## Open Questions / Risks
 
-- **台本の読み直しの隙間の前提**: 受け口の送り出しが、その台本の `TalkDone` より前に同じ再生のスレッドで行われること。崩れると、台本の `\![reload,…]` の直後に一瞬だけ空の答えが出うる。実装の段で再生の配線を読んで確かめ、`get_status_reload_tests.rs` の隙間のテストで固定する。
+- **台本の読み直しの隙間の前提（確かめ済み）**: 受け口の送り出しは、その台本の `TalkDone` より前に同じ再生のスレッドで行われる（`player.tick` が合図を同期で出し、その後に `send_done`＝`areka-sakura/src/drive.rs` 357〜372 行。合図の `emit` は `tx.send`＝`areka-runtime/src/reload_cue.rs` 79〜80 行。配り手は Done を受けてから `TalkDone` を送る＝`areka-ghost/src/dispatcher.rs` 312〜322 行）。`get_status_reload_tests.rs` の隙間のテストで固定する。
+- **UI スレッドが止まる間の待ちの上限**: 「`NG:` と 10 秒の待ちの上限が出ない」は UI スレッドが回っていることが前提。10 秒の上限は中継の側（`areka-mcp` の `tools/bridge.rs` 113〜116 行）にあり、`switch_to`・`rebuild_runtime_in_place` が UI スレッドで長く同期で走れば、覆いが確かめる前に上限に掛かりうる。本設計はこの上限を変えない（UI スレッドを長く止めないことは読み直しの側の持ち物）。
 - **読み直しの対象ごとの SSP の測り（3.7）**: 未実施。結果によらず areka の振る舞いは変えず、差の一覧に書く。
 - **翻訳の待ちを数えること**: 意味の上で「受け付けて再生を始めていない台本」なので数える。知らせの切れ目で見えなければ重なるだけ。
 
