@@ -82,7 +82,7 @@
   - _Dispatch: standard — 窓口と偽の kanade を組む新しい結合テスト_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 4.2, 7.2, 7.3_
 
-- [ ] 4. (P) 本体の `dump_balloon` の答えの本文を `hide` で分ける
+- [x] 4. (P) 本体の `dump_balloon` の答えの本文を `hide` で分ける
   - 描き直しの文 `balloon of scope <N> redrawn from its current state without the hidden items (before scaling and transparency)` を足す
   - 窓・スコープ・宛先の判定は今のまま先に行い、成功のとき `hide` が空でなければ描き直しの文、空なら今の文にする（絵は今の重ね合わせのまま・画面に触らない）
   - テストで、`hide` 無しと空の配列は `as last drawn` の文、`balloonmarker`・重複・大小文字違いは描き直しの文、無いスコープに `hide` を付けても同じ `NG:` になることを固定する
