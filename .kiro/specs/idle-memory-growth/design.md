@@ -129,7 +129,7 @@ crates/wintf/src/ecs/world/
 
 - `tools/perf/invoke-perf-run.ps1` — `$SMOKE_EXIT_MS_HOUR = 3600000` と `-Profile hour` の腕・較正値の行・案内文。水準の正規化を静寂の関門より前へ上げ、`hour` では関門を求めず `quiet_mode = not_required` を書く。足す量は 15 行以内（976 → 991 以内）。超えるなら静寂の確かめの関数 3 本（`Read-QuietRetrySettingsFromToml`・`Get-QuietAttemptStep`・`Invoke-CheckQuietOnce`）を兄弟 `invoke-perf-run.quiet.ps1` へ移す。
 - `tools/perf/invoke-perf-run.selftest.ps1` — `-Profile hour -DryRun` の run-meta（`profile = hour`・`env_smoke_exit_ms = 3600000`・`SMOKE_EXIT_MS_HOUR`）と、静寂の関門の扱い（`hour` は関門で止まらず、`short` は止まる）の 2 件。
-- `tools/perf/judge-perf.py` — `HOUR_RUN_MIN_SPAN_SEC`・`PROFILE_MIN_SPAN_SEC`・`KNOWN_PROFILES` の定数、水準の門、⑷b の途中で切れた枝の一般化、較正値の一覧の行。
+- `tools/perf/judge-perf.py` — `HOUR_RUN_MIN_SPAN_SEC`・`PROFILE_MIN_SPAN_SEC`・`KNOWN_PROFILES` の定数、水準の門、⑷b の途中で切れた枝の一般化、較正値の一覧の行。発話の印（`steady_talk` ほか）を「既定 OFF の観測」と書く docstring とレポートの文言（53・522・1730・3178 行付近）を、info! で既定の `RUST_LOG` でも出る事実に合わせる（本 spec のトークの数えはこの印に頼る）。
 - `tools/perf/fixtures/generate_more.py` — `case_L6`・`case_L7` を足す。
 - `tools/perf/idle-breakdown.py` — `RunLog.talks`（発話の印の時刻と名前）を `scan_log` で集め、`breakdown_lines` の最後に `idle_memory.memory_lines` の行を足す。docstring の「判定はしない」に private の判定の例外を書く。
 - `tools/perf/idle_breakdown_selftest.py` — `idle_memory_selftest.run_cases` を呼ぶ 1 行。
@@ -371,7 +371,7 @@ mem plateau level_mb=<x> at_min=<分>
 
 **Implementation Notes**
 - Integration: `idle-breakdown.py` は 633 行 → 約 645 行。`idle_memory.py` は約 250 行の見込み。docstring の「判定はしない」を「CPU の区分は判定しない。private の頭打ちだけは `mem verdict` で出す（judge の総合判定と終了コードには入らない）」に書き換える。
-- Validation: `idle_memory_selftest.py` が合成の走りのフォルダ（`run.log`・`cpu.csv`・`procs.csv`・`run-meta.txt`）を `perf_selftest_common.work_dir` の下に作り、`main(["run", dir])` の `mem` の行を比べる。件: ⑴ `hour` 平坦（±0.05 MB のぶれ）→ `settled` と水準・時刻 ⑵ `hour` で 0.05 MB/分 → `rising` ⑶ `hour` で 40 分 → `inconclusive`・`steady_below_required` ⑷ `long` 25 分で後半 0.064 MB/分 → `rising`（4.2 の例） ⑸ 後半の窓に steady_talk N 回 → `per_talk_kb` の手で検算した値 ⑹ 発話の印なし → `-`・`no_talk_events` ⑺ トーク直後に +1.5 MB・20 秒の段を 23 秒ごとに入れても毎分の底と判定が変わらない ⑻ SSP の private が増えても判定は変わらず `companion=ssp` の行にだけ出る ⑼ 前半と後半を時間で分ける（欠けた区間があっても中点で分ける）。既存の `expected_marks_on.txt`（短い走り → `verdict=-`・`reason=short_run`）と `expected_other_zero.txt`（`mem unavailable=no_procs_csv`）には末尾に行を足すだけ。
+- Validation: `idle_memory_selftest.py` が合成の走りのフォルダ（`run.log`・`cpu.csv`・`procs.csv`・`run-meta.txt`）を `perf_selftest_common.work_dir` の下に作り、`main(["run", dir])` の `mem` の行を比べる。件: ⑴ `hour` 平坦（±0.05 MB のぶれ）→ `settled` と水準・時刻 ⑵ `hour` で 0.05 MB/分 → `rising` ⑶ `hour` で 40 分 → `inconclusive`・`steady_below_required` ⑷ `long` 25 分で後半 0.064 MB/分 → `rising`（4.2 の例） ⑸ 後半の窓に steady_talk N 回 → `per_talk_kb` の手で検算した値 ⑹ 発話の印なし → `-`・`no_talk_events` ⑺ トーク直後に +1.5 MB・20 秒の段を 60 秒ごとに入れても毎分の底と判定が変わらない（15 秒ごとの採取の 4 点のうち段に乗るのは 2 点まで） ⑻ SSP の private が増えても判定は変わらず `companion=ssp` の行にだけ出る ⑼ 前半と後半を時間で分ける（欠けた区間があっても中点で分ける）。既存の `expected_marks_on.txt`（短い走り → `verdict=-`・`reason=short_run`）と `expected_other_zero.txt`（`mem unavailable=no_procs_csv`）には末尾に行を足すだけ。
 - Risks: 25 分の走りでは後半の窓が約 12 点で、底のぶれ（残差の標準偏差 約 0.055 MB）から傾きの 3σ が約 0.014 MB/分になり上限 0.010 に届く。25 分の判定は参考に留め、判定に使う走りは 1 時間（後半約 29 点・3σ 約 0.004 MB/分）とする（5.6）。
 
 ### 手順と記録
@@ -516,7 +516,7 @@ mem plateau level_mb=<x> at_min=<分>
 - 直しの置き場は調べで決まる。1 フレーム遅らせる直しは取らない。利用者に見える動き（台本の再生・表示・記録の行の形）を変えない（7.4）。
 - **最有力の候補（bevy の除去の記録）のときの直しの形**:
   - `EcsWorld::try_tick_world` の末尾（13 本のスケジュールの後）で `self.world.clear_trackers()` を 1 度呼ぶ。除去の記録は 2 tick の 2 重のバッファになり、毎回すべてのスケジュールを回す tick の中で読む系は取りこぼさない。tick の門が省いた回は呼ばれないので、省いている間に積んだ記録も次に回った tick で読める。
-  - 直しの前に確かめる点（設計で先に決める）: ⑴ `RemovedComponents` を読む系の全部が毎回の tick で走るか（`run_if(wuc_ready)` の付いた系 `visual_resource_management_system`・`deferred_surface_creation_system` が除去の記録を読むかを確かめ、読むなら装置の準備の前に積まれた記録を 2 tick より長く待たないかを確かめる）。読み手は wintf の `tree_system.rs`・`clip_sync.rs`・`surface.rs`・`visual_sync.rs`・`visual/systems.rs`・`arrangement_systems.rs`・`taffy_systems.rs`・`window_registry.rs` と、areka-session の `ghost_session_scope_rect.rs`。⑵ `clear_trackers` は World の `last_change_tick` も進める。系の外から World を直に引いて `Changed`／`Added` を読む所が無いことを確かめる（見つけた `window_band.rs` の `Added<WindowHandle>` の問い合わせは排他の系 `apply_window_band` の中で、系ごとの時刻で読まれる。`read_change_tick` を使う 2 か所は自分で控えた時刻と比べる）。⑶ `wintf/src/runtime/mod.rs` の「どこでも呼ばない」と書く doc を直す。
+  - 直しの前に確かめる点（設計で先に決める）: ⑴ `RemovedComponents` を読む系の全部が毎回の tick で走るか（`run_if(wuc_ready)` の付いた系 `visual_resource_management_system`・`deferred_surface_creation_system` は除去の記録を読まないと設計の検証で確かめた。直しの段では、`main` の取り込みの後に読み手の一覧が増えていないかを grep で確かめ直す）。読み手は wintf の `tree_system.rs`・`clip_sync.rs`・`surface.rs`・`visual_sync.rs`・`visual/systems.rs`・`arrangement_systems.rs`・`taffy_systems.rs`・`window_registry.rs` と、areka-session の `ghost_session_scope_rect.rs`。⑵ `clear_trackers` は World の `last_change_tick` も進める。系の外から World を直に引いて `Changed`／`Added` を読む所が無いことを確かめる（見つけた `window_band.rs` の `Added<WindowHandle>` の問い合わせは排他の系 `apply_window_band` の中で、系ごとの時刻で読まれる。`read_change_tick` を使う 2 か所は自分で控えた時刻と比べる）。⑶ `wintf/src/runtime/mod.rs` の「どこでも呼ばない」と書く doc を直す。
   - bevy_ecs 0.19.1 には除去の記録だけを捨てる公開の口が無い（`removed_components` の欄は `pub(crate)`）ので、`clear_trackers` を使う。外部の crate はフォークも `[patch]` もしない。
 - 上限のある集まり（記録の履歴の Script の列・字の幅の控え）は直しの的にしない（6.7）。
 
