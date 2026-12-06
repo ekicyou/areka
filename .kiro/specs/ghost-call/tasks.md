@@ -121,7 +121,7 @@
   - _Requirements: 6.4, 7.1, 7.2, 7.3, 9.3, 11.2_
 
 - [ ] 5. 呼び出しの入口と進み
-- [ ] 5.1 呼び出しの入口（名前の解決・断り・受け付け）を作る
+- [x] 5.1 呼び出しの入口（名前の解決・断り・受け付け）を作る
   - 呼び出しの依頼・判定・呼ぶ側の席の控えの型を置き、判定の順（止まりかけ・切り替え中 → 控え済み → raise-event で台詞の切れ目が使用中 → 文脈無し → 名前の解決 → もう動いている）で断る
   - 名前の解決は切り替えと同じ決まりを使い、`lastinstalled` は控えから、`random` は動いていない項目から、`sequential` は呼ぶ側の次から回した並びの動いていない最初の項目から選ぶ。候補が無ければ呼べなかった
   - 受け付けで、呼ばれる側の本体側の名前を控え、写しを始め、raise-event なら呼ぶ側へ `OnGhostCalling` つきの台詞の切れ目を求めて控えを置く
@@ -224,3 +224,4 @@
 - 4.3→4.4: 呼ばれて起動の台詞を終えていない席の読み直しが失敗して `switch_to_default` へ落ちると、`on_seat_booted` の早い戻りで `Called` の控えが残り、既定のゴーストが呼ばれたゴーストとして `OnGhostCallComplete` を出しうる。4.4（呼び出しの起動の途中の席は既定へ戻さずに降ろす）で同じ道として扱う。読み直しそのものは `call_booting` の断りを通らない（要件 6.7 は切替だけを断る）。
 - 4.3: 古い `Changed` の控えは、席で起こし直すたび（`seat_arrival::on_seat_booted`）に捨てる。1.5 の稀な道（起動の台詞の途中で切替の相へ入り取りやめ）では周りに `OnOtherGhostChanged` が出ないまま、次の起動で控えを捨てる。SHIORI の失敗で落ちたゴーストを前にする道（`fall_back_seat`→`OnOtherGhostChanged`）は 7.x の結合の試験で拾う。
 - 4.4: 1 体が閉じると残りの席へ `OnOtherGhostClosed` が届く。偽の SHIORI の台本で 2 席以上を使う試験（session の `script()`・areka の install／update の seat_gone_tests）は、この知らせを台本に足すかイベント名で数える。session の振る舞いを変えたら `cargo test -p areka --bins` まで回す。
+- 5.1→5.2: 入口は受け付けで控え（`CallInFlight`）を置いて Accepted を返すまで。`CallVerdict::Booted/Failed`・`CallGap::Done`・写しも raise-event も無いときに同じ系の中で起こすこと・呼ぶ側の席を忘れたときに控えを捨てる忘れの口の登録は 5.2 で足す。lib.rs の `ghost_call` と `other_ghost_notice::calling_refs` の `allow(dead_code)` は本番の呼び手が付いたら外す。
