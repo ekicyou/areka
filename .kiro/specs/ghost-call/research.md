@@ -169,3 +169,131 @@
   2. 台本の文字列の Reference（6 の 1）を本 spec で埋めるか、空で送って §8 に登記するか。埋めるなら kanade のどのファイルに足すか（約束の広げ方）。
   3. 共有の判定の比べ方（フォルダ名か絶対パスか）。
   4. 約束の外のファイル（`schedule/events.rs`・`schedule/resources.rs`、要るなら `talk_gap.rs`・`msg.rs`、`--option callghost` の差し込みで `main.rs`）をどう扱うか。
+
+## 9. SSP/2.9.42 の測り（2026-12-06）
+
+測り方: SSP/2.9.42（2.9.42.3000）を起こし、SSP の MCP の `sakurascript` で動いているゴーストに台本を流し、`ghost\master\ssp_shiori_log.txt`（`．さくら`＝dot_sakura・華和梨・SHIORI/2.x、`Emily/Phase4.5`＝emily4・AYA・SHIORI/3.0 の 2 体だけが持つ）の流す前のバイト位置からの差分を読んだ。時刻はログの値（ミリ秒）。空の Reference は書いていない。長い Reference は頭の約 80 字に切り、長さを（字数）で添える。呼ばれる側の候補で記録の無いものは hello-pasta（本体側 `女の子`）を使った。
+
+- 起こしたときの並び: `えも？？`（emo2）1 体。測りの間は `えも？？` に `\![change,ghost,．さくら]` を流して `．さくら` 1 体から始めた。終わりに `えも？？` 1 体へ戻し、`えも？？` の `\-` で SSP を落とした（ssp.exe が無いことを確かめた）。
+- 華和梨・AYA とも、測った呼び出しのイベントには 204 か台本を返すだけで、SSP の動きを変える返し方はしていない。
+
+### 9.1 呼ぶ側の記録（`--option=raise-event` つき）
+
+台本（`．さくら` 1 体のとき、`．さくら` に流す）: `\![call,ghost,Emily/Phase4.5,--option=raise-event]\e`
+
+- `．さくら` 15:26:00.245 `OnGhostCalling`（BaseEvent: OnGhostChanging）→ 204
+  - Reference0: `Emily` / Reference1: `automatic` / Reference2: `Emily/Phase4.5` / Reference3: `C:/wintools/ssp/ghost/emily4/`
+- `Emily/Phase4.5` 15:26:00.360 読み込み開始（load）→ 01.080 load 完了 → OnInitialize ほか → 15:26:01.264 `OnGhostCalled` → 200（起動の台本を返した）
+  - Reference0: `さくら` / Reference1: （空）/ Reference2: `．さくら` / Reference3: `C:/wintools/ssp/ghost/dot_sakura/` / Reference7: `Phase4.5[新]`
+  - 200 を返したので `OnBoot` は来なかった。
+- `．さくら` 15:26:10.080 `OnGhostCallComplete` → 204（`OnGhostCalled` の約 8.8 秒後＝起動の台本を流し終えた後）
+  - Reference0: `Emily` / Reference1: `\p2\s[-1]\p3\s[-1]\p[4]\s[700]\0\![set,trayicon,img/batt_online_10.ico,"Emily/Phase4.5\n▲AC - 78％"]…`（249 字＝`OnGhostCalled` の返した台本と一字一句同じ）/ Reference2: `Emily/Phase4.5` / Reference7: `Phase4.5[新]`（呼ばれた側のシェル名）
+
+呼ぶ側を入れ替えた測り（`Emily/Phase4.5` 1 体のとき、`Emily/Phase4.5` に流す）: `\![call,ghost,．さくら,--option=raise-event]\e`
+
+- `Emily/Phase4.5` 15:33:01.380 `OnGhostCalling` → 204（AYA の辞書は名前ごとの台詞が無い相手には空を返す）
+  - Reference0: `さくら` / Reference1: `automatic` / Reference2: `．さくら` / Reference3: `C:/wintools/ssp/ghost/dot_sakura/`
+- `．さくら` 15:33:01.402 load 開始 → 15:33:01.567 `OnGhostCalled`（BaseEvent: OnGhostChanged,OnBoot）→ 204
+  - Reference0: `Emily` / Reference1: （空）/ Reference2: `Emily/Phase4.5` / Reference3: `C:/wintools/ssp/ghost/emily4/` / Reference7: `master`
+- `．さくら` 15:33:01.570 `OnBoot` → 200（Reference0: `master`）＝`OnGhostCalled` が 204 なら続けて `OnBoot`（BaseEvent に `OnGhostChanged,OnBoot` と出る）
+- `Emily/Phase4.5` 15:33:10.336 `OnGhostCallComplete` → 204
+  - Reference0: `さくら` / Reference1: `\t\h\s[0]やっと逢えたね。\w8私が居ない間に、ユーザーさんに素敵な女性が現れたらと思うと‥‥…`（142 字）/ Reference2: `．さくら` / Reference7: `master`
+  - `OnBoot` の返した台本は `%username` を含み、Reference1 では `ユーザーさん` に置き換わっていた＝**流した後の台本（環境変数を展開した形）**が入る。
+
+起動の順（呼ばれる側）: load → `version`（SHIORI/3.0 の GET）→ `enable_debug`（AYA だけ）→ `OnLanguageChange` → `OnInitialize` → `ownerghostname` → `basewareversion` → `capability` → `otherghostname` → `OnBatteryNotify` → `OnScheduleTodayNotify` → `OnGhostCalled`（204 なら `OnBoot`）。
+
+結論: `OnGhostCalling` の Reference0・2・3 は**呼ばれる側**を指し、Reference1 は台本の呼び出しで `automatic`（ukadoc の「システムにより切り替えられた場合」）。`OnGhostCalled` の Reference7 は呼ばれた側自身のシェル名、`OnGhostCallComplete` は呼ばれた側の起動の台本を流し終えた後に来て Reference1 はその台本（展開後）。**`OnGhostCalling` の台詞を待ってから呼ぶかは測れなかった**（記録を持つ 2 体とも `OnGhostCalling` に 204 を返した。204 の後は 0.02〜0.12 秒で呼ばれる側の load が始まった）。
+
+### 9.2 `--option=raise-event` なし
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）: `\![call,ghost,hello-pasta]\e` ／ 台本（`Emily/Phase4.5` 1 体のとき、`Emily/Phase4.5` に流す）: `\![call,ghost,．さくら]\e`
+
+- どちらも呼ぶ側に `OnGhostCalling` は来なかった（差分に無い）。
+- `．さくら` 15:34:20.048 `OnGhostCalled`（BaseEvent: OnGhostChanged,OnBoot）→ 204 → 15:34:20.050 `OnBoot`
+  - Reference0: `Emily` / Reference1: `\![call,ghost,．さくら]\e` / Reference2: `Emily/Phase4.5` / Reference3: `C:/wintools/ssp/ghost/emily4/` / Reference7: `master`
+- `Emily/Phase4.5` 15:34:28.815 `OnGhostCallComplete`（Reference は 9.1 の 2 つ目と同じ形）
+
+結論: raise-event なしでは `OnGhostCalling` は送られず、`OnGhostCalled` の Reference1 は**呼び出しのタグを含む流していた台本そのもの**（`OnGhostChanged` の Reference1 と同じ扱い）。raise-event つきなら Reference1 は `OnGhostCalling` の台本で、204 なら空。`OnGhostCallComplete` は raise-event の有無にかかわらず来る。
+
+### 9.3 `OnGhostCallComplete` と `OnOtherGhostBooted` の順
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）: `\![call,ghost,hello-pasta]\e`
+
+- hello-pasta が `otherghostname` に現れたのが 15:27:18.722（`Emily/Phase4.5` 側）
+- `．さくら` 15:27:22.002 `OnGhostCallComplete` → 204
+  - Reference0: `女の子` / Reference1: `\p[0]いらっしゃいませ！\_w[450]　本日のおすすめは、\_w[450]わたしです。\_w[950]\e` / Reference2: `hello-pasta` / Reference7: `master`
+- `Emily/Phase4.5` 15:27:22.003 `OnOtherGhostBooted` → 204
+  - Reference0: `女の子` / Reference1: （上と同じ台本）/ Reference2: `hello-pasta` / Reference7: `master`
+- `sequential` で呼んだとき（9.8）も 15:29:39.641 `OnGhostCallComplete` → 39.642 `OnOtherGhostBooted` の順。
+
+結論: 呼んだゴーストへの `OnGhostCallComplete` が先、その 1 ms 後に他のゴーストへ `OnOtherGhostBooted`。どちらも呼ばれた側の起動の台本を流し終えた後で、Reference の形（0＝本体側の名前・1＝起動の台本・2＝ゴースト名・7＝シェル名）も同じ。呼んだゴーストには `OnOtherGhostBooted` は来なかった。
+
+### 9.4 1 体だけ閉じる
+
+台本（`．さくら`・`Emily/Phase4.5`・hello-pasta のとき、hello-pasta に流す）: `\0さようなら\-`
+
+- `．さくら` 15:27:47.041 `OnOtherGhostClosed` → 204 ／ `Emily/Phase4.5` 15:27:47.043 `OnOtherGhostClosed` → 200（`\u\s[10]\h\s[5]女の子さん、\w5おつかれさま～。\e`）
+  - どちらも Reference0: `女の子` / Reference1: `\0さようなら\-` / Reference2: `hello-pasta` / Reference7: `master`
+- 2 体の `otherghostname` から hello-pasta が消えたのは 15:27:47.710。
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）: `\-`
+
+- `Emily/Phase4.5` 15:32:46.732 `OnOtherGhostClosed` → 200（Reference0: `さくら` / Reference1: `\-` / Reference2: `．さくら` / Reference7: `master`）
+- `．さくら` 15:32:47.262 `OnDestroy` → unload。台本の `\-` で閉じたので `．さくら` に `OnClose` は来なかった。
+
+結論: `OnOtherGhostClosed` は閉じるゴーストの最後の台本（`\-` を含む・流した形）を Reference1 に載せ、閉じるゴーストの `OnDestroy`／unload より**前**に残りの全員へ送られる（送る順は並びの順・差 2 ms）。
+
+**全部が終わるときの `OnOtherGhostClosed` は測れなかった**: SSP の MCP には「すべて終了」を指示する道が無い（`\-` は流したゴーストだけを閉じ、最後の 1 体の `\-` は `OnCloseAll` の側）。最後の落としは `えも？？` 1 体の `\-` で、記録を持つ 2 体はその時点で動いていなかった。
+
+### 9.5 切替のときの `OnOtherGhostChanged`
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`Emily/Phase4.5` に流す）: `\![change,ghost,hello-pasta]\e`
+
+- `Emily/Phase4.5` 15:31:54.482 台本の翻訳 → 15:31:55.046 `OnDestroy` → unload（raise-event なしなので `OnGhostChanging`・`OnClose` は来ない）
+- hello-pasta が `．さくら` の `OtherGhostName` に現れたのが 15:31:55.244
+- `．さくら` 15:31:59.676 `OnOtherGhostChanged` → 204
+  - Reference0: `Emily` / Reference1: `女の子` / Reference2: `\![change,ghost,hello-pasta]\e` / Reference3: `\p[0]\s[0]Emilyさんから、\_w[450]お席を引き継ぎました！\_w[450]\p[1]\s[10]ご注文は、\_w[450]ぼくたちがうかがうよ。\_w[950]\e`（新しいゴーストの `OnGhostChanged` の台本）/ Reference4: `Emily/Phase4.5` / Reference5: `hello-pasta` / Reference14: `Phase4.5[新]` / Reference15: `master`
+
+戻し（hello-pasta に流す）: `\![change,ghost,Emily/Phase4.5]\e`
+
+- `Emily/Phase4.5` 15:32:22.430 `OnGhostChanged` → 200（Reference0: `女の子` / Reference1: `\![change,ghost,Emily/Phase4.5]\e` / Reference2: `hello-pasta` / Reference3: `C:/wintools/ssp/ghost/hello-pasta/` / Reference7: `Phase4.5[新]`）
+- `．さくら` 15:32:31.251 `OnOtherGhostChanged` → 204（`OnGhostChanged` の約 8.8 秒後）
+  - Reference0: `女の子` / Reference1: `Emily` / Reference2: `\![change,ghost,Emily/Phase4.5]\e` / Reference3: `\p2\s[-1]\p3\s[-1]\p[4]\s[700]\0\![set,trayicon,img/batt_online_11.ico,…`（249 字）/ Reference4: `hello-pasta` / Reference5: `Emily/Phase4.5` / Reference14: `master` / Reference15: `Phase4.5[新]`
+
+結論: `OnOtherGhostChanged` は新しいゴーストの起動の台本を流し終えた後に周りへ届く。Reference は 0＝前の本体側の名前・1＝新しい本体側の名前・2＝前のゴーストの最後の台本（切替のタグを含む）・3＝新しいゴーストの起動の台本・4＝前のゴースト名・5＝新しいゴースト名・14＝前のシェル名・15＝新しいシェル名。切替のときに周りへ `OnOtherGhostClosed`／`OnOtherGhostBooted` は来なかった。
+
+### 9.6 もう動いているゴースト・自分自身を呼ぶ
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）: `\![call,ghost,Emily/Phase4.5]\e` → `\![call,ghost,．さくら]\e` → `\![call,ghost,Emily/Phase4.5,--option=raise-event]\e` → `\![call,ghost,．さくら,--option=raise-event]\e`
+
+- 4 つとも 2 体の記録に呼び出しのイベント（`OnGhostCalling`・`OnGhostCalled`・`OnGhostCallComplete`・`OnOtherGhost*`）は無く、`get_log` の error にも何も出ず、並びも変わらなかった（台本は流れた・script の記録に残る）。
+
+結論: 動いているゴースト（自分を含む）を呼ぶと、raise-event の有無にかかわらず何も起きず、何も知らされない（`OnGhostCalling` も送られない）。
+
+### 9.7 無いゴーストを呼ぶ
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）: `\![call,ghost,NoSuchGhostXYZ]\e` ／ `\![call,ghost,NoSuchGhostXYZ,--option=raise-event]\e`
+
+- 差分の全部（雑音のイベントを含めて数えた）は `OnSecondChange`・`OnSurfaceChange`・`OtherGhostName`／`otherghostname`・`OnMinuteChange`・`OnBatteryNotify`・`rateofusegraph`・`OnTranslate` だけ。`get_log` の error と status にも新しい行は無く、ダイアログ・バルーンの知らせも無かった。
+
+結論: 無い名前の呼び出しは raise-event の有無にかかわらず黙って無視され、呼んだゴーストへイベントは来ない（`OnGhostCalling` も送られない＝名前の解決が先）。
+
+### 9.8 `sequential`・`random`・`lastinstalled`
+
+台本（`．さくら` と `Emily/Phase4.5` のとき、`．さくら` に流す）
+
+- `\![call,ghost,sequential]\e` 2 回（間に呼ばれた側を `\-` で閉じた）: 2 回とも hello-pasta が呼ばれた（15:29:39.641・15:30:09.602 の `OnGhostCallComplete` の Reference2: `hello-pasta`）。フォルダ名の順で `dot_sakura` の次は `doudemoiiyone` なので、フォルダ名の順ではない。どの並びの「次」かは決められなかった。
+- `\![call,ghost,random]\e` 2 回: 1 回目 `Ｒポストと狛犬`（R_POST_and_KOMAINU・初回起動の台詞「はじめまして。」）、2 回目 `強いドラゴン`（Snako）。どちらも動いていないゴーストで、もう動いている 2 体は選ばれなかった（試行が 2 回なので、動いているゴーストを除くとまでは言えない）。
+- `\![call,ghost,lastinstalled]\e`: 何も起きなかった（この起動中にインストールしていないので無効・イベントも error も無し）。
+
+結論: 特別な名前は呼び出しでも切替と同じく解決され、`OnGhostCallComplete`／`OnOtherGhostBooted` は解決後のゴーストで来る。`lastinstalled` は SSP を起こしてからインストールが無ければ黙って無視。
+
+### 9.9 起動の時の復元（2 体以上）
+
+測っていない。起こしたときの並びは `えも？？` 1 体で、2 体以上の復元は起きなかった。2 体を残して SSP を落とすには「すべて終了」が要るが、SSP の MCP からは指示できない（ゴーストごとの `\-` では最後に 1 体だけが残る）ため、きれいに測れる形が無く、行わなかった。
+
+### 9.10 申し送り（要件討議へ）
+
+- 決まったこと: Reference の中身（9.1〜9.5 の各節の結論）、`OnGhostCallComplete` → `OnOtherGhostBooted` の順（9.3）、`OnOtherGhostClosed` は閉じる前に送る（9.4）、動いている・無いゴーストの呼び出しは黙って無視（9.6・9.7）。
+- 決まらなかったこと: `OnGhostCalling` の台詞を待つか（9.1）、全部が終わるときの `OnOtherGhostClosed`（9.4）、`sequential` の順（9.8）、起動の時の復元での `OnOtherGhostBooted`／`OnGhostCalled`（9.9）。いずれも ukadoc の字面で決めるか、`OnGhostCalling` に台詞を返すゴーストで測り直す。
+- 副作用: `random` で `Ｒポストと狛犬`（初回起動の台詞が出た）と `強いドラゴン` が起動され、それぞれの保存データに起動の記録が残った。
