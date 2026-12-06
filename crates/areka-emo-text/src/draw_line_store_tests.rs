@@ -15,7 +15,7 @@
 //!
 //! §4 の較正は実装を実際に摂動して赤になることを確かめてある。
 
-use std::cell::{Cell, RefCell};
+use std::{cell::Cell, sync::Mutex};
 
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Graphics::DirectWrite::{
@@ -542,7 +542,7 @@ fn only_vertical_lines_carry_the_column_recipe() {
 /// 縦書きの行は `IDWriteTextRenderer1` を持たない受け手を断るので 2 つの口を持ち、どちらも同じ記録へ流す。
 #[implement(IDWriteTextRenderer1)]
 struct GlyphRecorder {
-    runs: RefCell<Vec<(Vec<u16>, Vec<f32>)>>,
+    runs: Mutex<Vec<(Vec<u16>, Vec<f32>)>>,
 }
 
 impl GlyphRecorder {
@@ -552,7 +552,7 @@ impl GlyphRecorder {
         let n = run.glyphCount as usize;
         let indices = unsafe { std::slice::from_raw_parts(run.glyphIndices, n) }.to_vec();
         let advances = unsafe { std::slice::from_raw_parts(run.glyphAdvances, n) }.to_vec();
-        self.runs.borrow_mut().push((indices, advances));
+        self.runs.lock().unwrap().push((indices, advances));
     }
 }
 
@@ -694,13 +694,13 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
 /// 行を描いて字形の並びを集める。
 fn glyph_runs(layout: &IDWriteTextLayout) -> Vec<(Vec<u16>, Vec<f32>)> {
     let recorder: IDWriteTextRenderer1 = GlyphRecorder {
-        runs: RefCell::new(Vec::new()),
+        runs: Mutex::new(Vec::new()),
     }
     .into();
     unsafe { layout.Draw(None, &recorder, 0.0, 0.0) }.expect("行が描ける");
     // SAFETY: 上で作った受け手そのもの（GlyphRecorder の実装）。
     let recorded: &GlyphRecorder = unsafe { recorder.as_impl() };
-    recorded.runs.borrow().clone()
+    recorded.runs.lock().unwrap().clone()
 }
 
 /// L4: 縦書きで、絵文字の ZWJ 列と国旗の字形番号と送り幅が、typography 無しの既定（生成口を通らない
