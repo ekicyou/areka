@@ -347,6 +347,17 @@ pub struct TypewriterLayoutCache {
     timeline: TypewriterTimeline,
 }
 
+// SAFETY: TypewriterLayoutCache は `IDWriteTextLayout` を持つ。
+// 作る: UI スレッド（Draw の `init_typewriter_layout`。`single_threaded_schedules` が 13 本のスケジュールを
+// SingleThreadedExecutor で UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（Draw の `draw_typewriters`
+// と Update の `update_typewriters`。どちらも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。
+// 捨てる: UI スレッド（Draw の `invalidate_typewriter_layout_on_arrangement_change`、`Typewriter`／`TypewriterTalk`
+// の hook `on_typewriter_talk_insert`／`on_typewriter_talk_remove` が commands で外すか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
+unsafe impl Send for TypewriterLayoutCache {}
+// SAFETY: 共有の参照 `&TypewriterLayoutCache` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
+unsafe impl Sync for TypewriterLayoutCache {}
+
 impl TypewriterLayoutCache {
     /// 新規作成
     pub fn new(text_layout: IDWriteTextLayout, timeline: TypewriterTimeline) -> Self {
