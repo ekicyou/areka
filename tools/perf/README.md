@@ -1314,7 +1314,7 @@ python tools/perf/judge-followup.py <ワークツリー>\target\perf\followup-00
 
 areka が何もしていないあいだの CPU と WorkingSet を、区分に割って読むための道具です。
 **合否は出しません**（合否は `judge-perf.py` の ⑷a）。目標は `tools/perf/goals/idle-cpu-load.toml`
-（`-Goal idle-cpu-load`）、台帳と結果は `.kiro/specs/idle-cpu-load/` です。
+（`-Goal idle-cpu-load`）、台帳と結果は `.kiro/specs/completed/idle-cpu-load/` です。
 
 ### `[cost]` 行（時間の印）
 
