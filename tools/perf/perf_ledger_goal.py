@@ -27,6 +27,7 @@ import は作らないので循環しない）。**行の文法・語彙・遷�
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import secrets
 
@@ -98,7 +99,7 @@ GOAL_OPTIONAL_SCHEMA = {
         "recheck_noise_pct": lambda v: _is_number(v) and v >= 0,
     },
     "secondary_metrics": {
-        "noise_floor": lambda v: isinstance(v, dict) and all(_is_number(item) and item >= 0 for item in v.values()),
+        "noise_floor": lambda v: isinstance(v, dict) and all(_is_number(item) and 0 < item < math.inf for item in v.values()),
     },
     "companions": {
         # 空の配列は perf-loop.ps1 の Get-MeasureTomlArray が止めるので、ここでも断る
