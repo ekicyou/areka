@@ -164,3 +164,5 @@
 - SAFETY の「使う」は Draw に限らず、その型を引くすべての係（Update など別のスケジュール・hook の commands）を grep で洗って名指す（5.1 で Update の読み手が抜けて差し戻し）。
 - SAFETY の読み手は query だけでなく `run_if` の実行の条件（`wuc_ready`・`graphics_core_ready`）と `Res` の読み手も数える（5.2 の差し戻し）。
 - 申し送り（完了の棚卸で起票）: panic の知らせの `error!` は、記録の層の中で起きた panic では同じ層へ再入し得る（ファイルは先に書く。設計の残る危険）。
+- 一時パスの見張り（`crates/log-capture-kit/tests/temp_path_guard_test.rs`）の例外表に、本番の panic の知らせの置き場 `crates/areka/src/panic_report.rs` を ProcessUnique で足した（全体テストの赤で判明）。
+- 着地のとき roadmap の C35 の約束 ⑶ の「main.rs は 1 行」を、承認済みの要件 8.5 の 2 行に合わせて直す。
