@@ -1,4 +1,4 @@
-//! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）。
+//! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）と、受け手の境界・錠を取れないときの失敗。
 
 use super::*;
 
@@ -398,8 +398,8 @@ fn run_pixels(
             row: row.clone(),
             world: Matrix3x2::identity(),
             brush: b.brush(TEXT, ComposeMode::F16),
-            art: RefCell::default(),
-            failure: RefCell::default(),
+            art: Default::default(),
+            failure: Default::default(),
         };
         draw(&painter, &run);
         painter.to_row().expect("閉じる");
@@ -585,4 +585,75 @@ fn art_in_a_right_to_left_line_and_under_decorations_matches_the_u8_draw() {
         let allowed = if decorated { 2 } else { 0 };
         assert!(rows.len() <= allowed, "{what}: 外れた画素の行 {rows:?}");
     }
+}
+
+#[test]
+fn the_receiver_is_send_sync_static() {
+    fn assert_bounds<T: Send + Sync + 'static>() {}
+    assert_bounds::<ArtRenderer>();
+}
+
+fn poison<T>(lock: &std::sync::Mutex<T>) {
+    let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = lock.lock();
+        panic!("錠を毒にする");
+    }));
+    assert!(poisoned.is_err() && lock.is_poisoned());
+}
+
+/// 単色の字 1 つの行を `paint` で描き、結果と `error!` の件数を返す。
+fn paint_one(
+    paint: impl FnOnce(Arc<Painter>, &IDWriteTextLayout, Vector2) -> Result<()>,
+) -> (Result<()>, usize) {
+    let b = Bench::new();
+    let layout = b.layout(w!("MS Gothic"), "漢", false);
+    let (world, brush) = (scaled(1.0, 0.0), b.brush(TEXT, ComposeMode::F16));
+    let mut out = None;
+    b.raw_target(ComposeMode::F16, world, |row| {
+        let painter = Painter::new(&b.dc, &b.factory, row, &brush, world).expect("描き手");
+        let at = Vector2 { X: 3.3, Y: 2.6 };
+        out = Some(log_capture_kit::count_levels(|| {
+            paint(Arc::new(painter), &layout, at)
+        }));
+    });
+    let (result, counts) = out.expect("描いた");
+    (result, counts.error)
+}
+
+#[test]
+fn a_poisoned_art_lock_fails_in_the_receiver_and_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        poison(&painter.art);
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn an_art_lock_held_by_the_caller_fails_in_the_receiver_and_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        let held = Arc::clone(&painter);
+        let _held = held.art.try_lock().expect("錠を持つ");
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn a_poisoned_failure_lock_fails_in_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        poison(&painter.failure);
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 1, "呼び手が 1 行");
+}
+
+#[test]
+fn a_healthy_painter_draws_without_errors() {
+    let (result, errors) = paint_one(|painter, layout, at| draw_with(layout, painter, at));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(errors, 0);
 }

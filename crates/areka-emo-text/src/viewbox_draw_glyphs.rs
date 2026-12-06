@@ -3,10 +3,10 @@
 //! 色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの透明な絵へ描き、
 //! ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
 
-use std::cell::RefCell;
 use std::mem::ManuallyDrop;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use windows::Win32::Foundation::{DWRITE_E_NOCOLOR, E_INVALIDARG};
+use windows::Win32::Foundation::{DWRITE_E_NOCOLOR, E_FAIL, E_INVALIDARG};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
     D2D1_PIXEL_FORMAT,
@@ -55,10 +55,19 @@ struct Painter {
     row: ID2D1Bitmap1,
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
-    art: RefCell<Option<ID2D1Bitmap1>>,
+    art: Mutex<Option<ID2D1Bitmap1>>,
     /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
-    failure: RefCell<Option<windows_core::Error>>,
+    failure: Mutex<Option<windows_core::Error>>,
 }
+
+// SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆を持つ。
+// 作る: `draw_layout` を呼んだスレッド。使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で
+// 同期に受け手を呼ぶ）と、その後の `draw_layout` の後始末。捨てる: 同じスレッドで、`draw_layout` から戻るとき。
+// 健全な理由: `Send` が要るのは受け手の欄 `Arc<Painter>` の型の上の制約のためで、描き手は `Draw` の 1 回の間に
+// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることは無い。
+unsafe impl Send for Painter {}
+// SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
+unsafe impl Sync for Painter {}
 
 /// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く。
 pub(super) fn draw_layout(
@@ -70,43 +79,79 @@ pub(super) fn draw_layout(
     brush: &ID2D1SolidColorBrush,
     world: Matrix3x2,
 ) -> Result<()> {
-    let painter = std::rc::Rc::new(Painter {
-        dc: dc.cast()?,
-        factory: factory.cast()?,
-        // SAFETY: 生きている工場から作るだけ。
-        analyzer: unsafe { factory.CreateTextAnalyzer()? }.cast()?,
-        paint: factory.cast().ok().zip(dc.cast().ok()),
-        row: row.clone(),
-        world,
-        brush: brush.clone(),
-        art: RefCell::default(),
-        failure: RefCell::default(),
-    });
-    let renderer: IDWriteTextRenderer1 = ArtRenderer(painter.clone()).into();
+    let painter = Painter::new(dc, factory, row, brush, world)?;
+    draw_with(layout, Arc::new(painter), origin)
+}
+
+/// `painter` を受け手にして `Draw` し、的と変換を戻す。描き手の錠を取れなければ `error!`＋`Err`。
+fn draw_with(layout: &IDWriteTextLayout, painter: Arc<Painter>, origin: Vector2) -> Result<()> {
+    let renderer: IDWriteTextRenderer1 = ArtRenderer(Arc::clone(&painter)).into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     let drawn = unsafe { layout.Draw(None, &renderer, origin.X, origin.Y) };
     // 失敗しても的と変換を戻す。
     let closed = painter.to_row();
     // SAFETY: 描いている最中の DC の変換を戻す。
-    unsafe { painter.dc.SetTransform(&world) };
-    match painter.failure.take() {
+    unsafe { painter.dc.SetTransform(&painter.world) };
+    let failure = match painter.failure.try_lock() {
+        Ok(mut failure) => failure.take(),
+        Err(_) => {
+            tracing::error!("字の描き手の失敗を読む錠を取れない(毒か再入)");
+            return Err(E_FAIL.into());
+        }
+    };
+    match failure {
         Some(e) => Err(e),
         None => drawn.and(closed),
     }
 }
 
 impl Painter {
+    fn new(
+        dc: &ID2D1DeviceContext,
+        factory: &IDWriteFactory2,
+        row: &ID2D1Bitmap1,
+        brush: &ID2D1SolidColorBrush,
+        world: Matrix3x2,
+    ) -> Result<Self> {
+        Ok(Painter {
+            dc: dc.cast()?,
+            factory: factory.cast()?,
+            // SAFETY: 生きている工場から作るだけ。
+            analyzer: unsafe { factory.CreateTextAnalyzer()? }.cast()?,
+            paint: factory.cast().ok().zip(dc.cast().ok()),
+            row: row.clone(),
+            world,
+            brush: brush.clone(),
+            art: Mutex::default(),
+            failure: Mutex::default(),
+        })
+    }
+
     /// 失敗を覚えてから返す。
     fn noted(&self, result: Result<()>) -> Result<()> {
         if let Err(e) = &result {
-            self.failure.borrow_mut().get_or_insert_with(|| e.clone());
+            match self.failure.try_lock() {
+                Ok(mut failure) => {
+                    failure.get_or_insert_with(|| e.clone());
+                }
+                // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
+                Err(_) => tracing::error!("字の描き手の失敗を残す錠を取れない(毒か再入)"),
+            }
         }
         result
     }
 
+    /// 続きの絵の錠（取れなければ `error!`＋`Err`）。
+    fn art(&self) -> Result<MutexGuard<'_, Option<ID2D1Bitmap1>>> {
+        self.art.try_lock().map_err(|_| {
+            tracing::error!("字の描き手の続きの絵の錠を取れない(毒か再入)");
+            E_FAIL.into()
+        })
+    }
+
     /// 開いている続きの絵を、ガンマを外して的へ重ねて閉じる。
     fn to_row(&self) -> Result<()> {
-        let Some(art) = self.art.take() else {
+        let Some(art) = self.art()?.take() else {
             return Ok(());
         };
         // SAFETY: 描いている最中の DC の的と変換を替える。
@@ -136,7 +181,7 @@ impl Painter {
 
     /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
     fn to_art(&self) -> Result<()> {
-        if self.art.borrow().is_some() {
+        if self.art()?.is_some() {
             return Ok(());
         }
         let props = D2D1_BITMAP_PROPERTIES1 {
@@ -155,7 +200,7 @@ impl Painter {
             let art = self.dc.CreateBitmap(size, None, 0, &props)?;
             self.dc.SetTarget(&art);
             self.dc.Clear(None);
-            *self.art.borrow_mut() = Some(art);
+            *self.art()? = Some(art);
         }
         Ok(())
     }
@@ -380,7 +425,7 @@ impl Painter {
 
 /// 行の字形の走りと打ち消し線を順に [`Painter`] へ渡す受け手（`Draw` の 1 回の間だけ生きる）。
 #[implement(IDWriteTextRenderer1)]
-struct ArtRenderer(std::rc::Rc<Painter>);
+struct ArtRenderer(Arc<Painter>);
 
 impl IDWritePixelSnapping_Impl for ArtRenderer_Impl {
     fn IsPixelSnappingDisabled(&self, _context: *const core::ffi::c_void) -> Result<BOOL> {
