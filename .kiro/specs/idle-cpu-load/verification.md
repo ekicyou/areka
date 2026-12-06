@@ -1000,6 +1000,31 @@ areka の tick の中の系も公開の口を使う（案 (i)）。結び方は 
 - 目標定義（`tools/perf/goals/idle-cpu-load.toml`）は最終判定の水準を `long_profile = "short"`、最終判定の判定式を `final_criteria = ["4a"]` にしている。このため ⑷b は本 spec の完了の条件に入らず、この結果は記録だけにする。
 - ⑴〜⑶ は合格（系列 TargetId(0)/1000 の p95 161.6ms・定常の取り返し 0 件・新しい割り当て 0）。
 
+#### 最終判定（FINAL・2026-12-06・目標に届いた）
+
+- 走り: release を 2 本、印なし（`marks-off`）、`short`。2 本とも走る直前に SSP を起こし（ゴーストはえも？？）、カーソルを (8,8) へ退け、走った後に SSP を `\-` で閉じた。実行体は HEAD（61102d75f・コードは 3695b2a13 と同じ）から作った同じもの（`sha256=bdbc56ed…`・門は既定で有効・`AREKA_TICK_GATE=unset -> gate=true`）。出力は `final-20261207\release-1`・`release-2`（`-Date 20261207` で名付けた。判定の写しは `results/final-20261207/`）。
+
+| 走り | 定常のアイドル CPU（⑷a） | ⑴ の p95 | ⑵ catch-up | ⑶ allocs | SSP の CPU | SSP の WorkingSet | areka の WorkingSet |
+|---|---|---|---|---|---|---|---|
+| release-1 | 0.71%（合格） | 161.040ms（合格） | 0 件（合格） | 0（合格） | 1.36% | 78.71 MB | 277.82 MB |
+| release-2 | 1.62%（合格） | 161.047ms（合格） | 0 件（合格） | 0（合格） | 1.42% | 78.98 MB | 277.80 MB |
+
+- 走った後の静かさの確かめは 2 本とも `verdict=QUIET`（機械全体の CPU の平均 2.3%・3.3%）。⑷b は 20 分に満たないので適用外。
+- 総合: `final overall=PASS criteria=4a worse=-`。⑷a は 2 本とも上限 3.0% の内。
+- BASELINE（`baseline-20261205\release-1`・`release-2`）との比べ（`final-20261207\vs-baseline-release\compare.txt`）: 定常のアイドル CPU の平均 6.45%（6.48・6.42）→ 1.17%（0.71・1.62）、差 −5.28 点、ばらつき 0.30（床。|A1−A2| は 0.06）。副の指標は画面更新の間隔の p95 が 161.255ms → 161.043ms（改善）、取り返しと割り当ては両側とも 0（同等）。悪くなったものは無い（`verdict = ADOPTED`）。
+- 台帳: `PERF-LOOP FINAL: GOAL_MET run=46098416 idle_cpu=1.62 judge=PASS iters=7 commits=2`（`idle_cpu` は 2 本のうち高い方）。
+
+##### 最初の 1 本目（採り直した・`release-1-NOTQUIET-20261206034301904`）
+
+- 最初に採った 1 本目は、走りそのものは終わった（421 秒・CPU の採取 28 点・`gate=true`）が、走った後の静かさの確かめで性能カウンタ `\Processor(_Total)\% Processor Time` が読めず、`check-quiet` が終了コード 4 を返した（`quiet-after.txt` は `verdict=MEASURE_FAILED`・`reason=counter_read_failed`・`machine_cpu_mean_pct=n/a`・`heavy_processes_found=0`）。perf-loop はここで 4 で止まり、判定と写しまで進まなかった。
+- この 1 本の数値（手で `judge-perf.py --mode verdict --build release` を回したもの）: ⑷a 1.62%（合格）・p50 1.55%・⑴ の p95 160.971ms・⑵ 0 件・⑶ 0、SSP の CPU 2.59%・SSP の WorkingSet 78.31 MB・areka の WorkingSet 277.86 MB。走る前の静かさの確かめは `QUIET`。
+- 道具の `-Resume` は、走った後の確かめが `QUIET` でない走りを使い回さず、`release-1-NOTQUIET-<時刻>` へ退けて採り直す。この走りを数えるには、道具の外で release-2 を採り、判定・BASELINE との比べ・写しを手で行う必要があった。手の段を証跡の鎖に入れるより 1 本多く走らせる方が安いので、道具の決まった道で 1 本目から採り直した（進行役の決め）。退けた出力先は消さずに残してある。
+- 確かめの道具は、カウンタが 1 回読めないだけの終了コード 4 を採り直さずに止まる（静かでない 2 は待って確かめ直す）。4 も同じ回数の内で確かめ直すのが小さな直しだが、本 spec では道具を変えず、申し送りだけにする。
+
+##### メモリ
+
+- 2 本とも areka の WorkingSet は窓の中で増える（`ws slope_mb_per_min` 0.586・0.696・`growing=yes`）。周 7 の後の 25 分の走りと同じ形で、原因の調べと直しは `idle-memory-growth` へ渡してある。本 spec の完了の条件には入れない。
+
 ## 7. 件 2
 
 出どころ: 長い間隔と `held_by` は `python tools/perf/idle-breakdown.py gaps <走り>`（各フォルダの `gaps.txt`）。間隔の中の tick の窓と、間隔の前後の台本と SERIKO の動きは、同じフォルダの `run.log` の `[tick] kind=window` の行（`ticks`・`skipped`・`heartbeat`・`max_us`）と、`kanade: 応答にスクリプト`・`areka_seriko` の `loop 抽選発火`・`loop 末尾残留`・`bind 適用`・`bind から外れた`・`loop 停止` の行を時刻で並べて読んだ。分けの規則は設計の前提 A10（tick が重なる間隔では apply・compose・present を和に足さない）。走りは節 1 の 4 本（SSP の emo2 と同時）で、SSP を止めた走りは取っていない。

@@ -1,7 +1,7 @@
 ## 状態
 - goal: idle-cpu-load
 - iteration: 7
-- phase: RECORD
+- phase: FINAL
 - pending_run: -
 - streak_no_gain: 0
 - best_idle_cpu_pct: 3.43
@@ -9,7 +9,7 @@
 - started_at: 2026-12-05T09:50:57Z
 - run: 46098416
 - capabilities: elevated:false;xperf:true;pdb:true;function_stage:UNAVAILABLE;reason:not_elevated;judge:0.6.0;python:3.13.17;pwsh:7.7.0;checkin_min:30;selftest:ok
-- previous_phase: DECIDE
+- previous_phase: RECORD
 - toolfix_used: 0
 - not_quiet_retries: 0
 
