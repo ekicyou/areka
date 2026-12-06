@@ -268,3 +268,25 @@ WorkingSet の刈り込み（`hour-before-1`）: `hour-before-1/procs.csv` の a
 - 進む: タスク 5.1（A-1 をトークの繰り返しの決定論テストで赤にする。置き場は design.md の ReproTest の `crates/wintf/src/ecs/world/world_removed_messages_tests.rs`）→ 5.2（直しの形 `clear_trackers` と確かめる点 ⑴〜⑶ を今の木の grep つきで書く）→ 6（並走の 3 本の着地を待ち `main` を取り込む）→ 7.1（直し）→ 7.2（`hour-after-1`。上の見込みと並べる）→ 8。
 - 行わない: 「areka の外」の閉じ方（上の 1）と「上限のある集まりだけで説明がつく」の閉じ方（上の 2）。タスク 4.2・4.3 は行った（4.1 で当てられなかったため）。
 - 起票（進行役が行う）: A-2 の記録の履歴のバイトの上限の 1 件と、A-3 の字の幅の控えの場所をまたいだ上限の 1 件の、計 2 件（上）。
+
+### 除去の記録の赤の再現（タスク 5.1）
+
+テスト: `crates/wintf/src/ecs/world/world_removed_messages_tests.rs` の `removed_records_stay_bounded_over_repeated_talks`（`mod.rs` の宣言は `#[cfg(test)] #[path = "world_removed_messages_tests.rs"] mod removed_messages_tests;`）。`EcsWorld::new()` の上で、1 回のトークを「部品 `TextRow` を持つ実体を作る → `try_tick_world` → 消す → `try_tick_world`」とし、`Update` に毎 tick の `resource_scope`（`frame_system` の `MonitorWatch` と同じ積み方）を差して、トークを K ＝ 200 回繰り返す。除去の記録の長さは `mem_diag::MemCounts::read(..).removed_total`（部品の種類ごとの記録の長さの和）で数え、上限は 2 回目の後の長さの 2 倍。実時間・実機・SSP に頼らず、`#[global_allocator]` は差し替えない。
+
+直しの無い今の木（`a6b76f6bf`）での赤の出力（`cargo test -p wintf --lib removed_messages_tests`）:
+
+```
+removed records after talk 2 = 6, after talk 200 = 600, bound = 12
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1833 filtered out
+```
+
+- 2 回目の後の長さ 6（トーク 1 回で tick 2 回の `resource_scope` 2 件＋ despawn 1 件 ＝ 3 件）・K 回目の後の長さ 600（3 件 × 200 回。繰り返しの回数に比例して伸び、一度も減らない）・上限 12。
+- 試しに `try_tick_world` の末尾（`mem_diag::emit_if_enabled` の後）へ `self.world.clear_trackers();` を 1 行足すと同じテストは緑になった（`test result: ok. 1 passed`）。その 1 行はすぐ戻し、枝には入れていない（直しはタスク 7.1）。
+
+テストのファイルは枝にコミットしていない。置き場（作業場の `target\` の下・消えうる）:
+
+- `target\perf\idle-memory-growth\repro\removed-messages-repro.patch`: テストのファイルの追加と `mod.rs` の宣言の 2 つをまとめた `git diff`。`git apply --check` が `a6b76f6bf` に通ることを確かめた。タスク 7.1 ではこれを `git apply` で当て直す
+- `target\perf\idle-memory-growth\repro\mod-declaration.patch`: `mod.rs` の宣言だけの `git diff`
+- `target\perf\idle-memory-growth\repro\world_removed_messages_tests.rs`: テストのファイルの写し
+
+戻した後の枝の上: `git status --short` は `record.md` だけ・`cargo test -p wintf` は緑・`cargo fmt --all -- --check` は通る。
