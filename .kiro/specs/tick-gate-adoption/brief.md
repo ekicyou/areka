@@ -71,3 +71,11 @@ dlp が建てた自走ループ（perf-loop）を**測定側 3 是正を先に�
 - **要件定義のモデル**: Fable（省いた刻みの追いつき方＝時刻の決まりを新しく組む）。
 - **分割の案**: 本文どおり「測る側の直し」と「門の既定を入れる側」の 2 つ。今は切らない。
 - **見つけた穴・古くなった記述**: なし。
+
+## 申し送り（idle-cpu-load より）
+- **引き取って済んだ範囲**: `idle-cpu-load` が刻みを省く門を既定で入れた。wintf の公開の口 `EcsWorld::set_tick_gate`、areka の `tick_gate_config` で既定で有効（`AREKA_TICK_GATE` は上書きに残す）、毎 tick 1 回を前提にする所の穴（T6・C3・P3・P5・N2・P6・P8・P10・P11・P13・T11・T8）の直しと決定論テスト。交互の比べは `ADOPTED`（差 −2.37・ばらつき 2.14）、最終判定の ⑷a は release 2 本で 0.71% と 1.62%。Desired Outcome の 1・2 はこれで満たした。背景の結果で tick を起こす口も同じ spec が入れた（`background-result-tick-wake` は取り下げ）。正本は `.kiro/specs/completed/idle-cpu-load/verification.md` §9。
+- **残る範囲**（`idle-cpu-load` は行っていない）:
+  - 副指標の数の決まりの是正: `tools/perf/perf-compare.py` の `count` の規則は今も「mean(B) > mean(A) なら悪化・許容なし」で、n=2 の 1 件差を悪化と読む。
+  - Desired Outcome の 4: 段③（関数別の帰属）は昇格が要って `UNAVAILABLE` のまま（`idle-cpu-load` は `[frame_cost]` の相別の所要で代えた）。
+  - Scope の「`draw-load-parity` の未計測 4 項目の採取」（発話中の頂・Private メモリ／ハンドル／スレッド数・catch-up の系統別の点灯走行・dev の単調上昇）。待機中の WorkingSet の増えは `idle-memory-growth` が持つ。
+- この残りを本 spec の範囲として残すか、閉じるかは次の棚卸で決める。
