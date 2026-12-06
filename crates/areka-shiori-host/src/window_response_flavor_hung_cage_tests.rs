@@ -43,12 +43,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::time::Instant;
 
-use super::{HWND, LPARAM, LRESULT, WPARAM, read_copydata};
+use super::{c_void, read_copydata};
 use areka_shiori_host_ipc::{
     IpcError, MsgTag, ResponseSlot, copydata_payload, encode_hwnd_le, hwnd_from_u32,
     send_copydata_response, send_request,
 };
-use windows::Win32::Foundation::HINSTANCE;
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE,
@@ -94,7 +94,7 @@ unsafe extern "system" fn host_wnd_proc(
 ) -> LRESULT {
     if msg == WM_COPYDATA {
         // SAFETY: WM_COPYDATA 契約により lparam は有効な COPYDATASTRUCT を指す。
-        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam) }
+        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam.0) }
             && let Ok((MsgTag::Response, p)) = copydata_payload(dw, len, &payload)
         {
             let bytes = p.to_vec();
@@ -120,14 +120,14 @@ unsafe extern "system" fn helper_wnd_proc(
     }
     if msg == WM_COPYDATA {
         // SAFETY: WM_COPYDATA 契約により lparam は有効な COPYDATASTRUCT を指す。
-        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam) }
+        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam.0) }
             && let Ok((MsgTag::Request, p)) = copydata_payload(dw, len, &payload)
         {
             HELPER_REQUESTS_SEEN.fetch_add(1, Ordering::SeqCst);
             let target = hwnd_from_u32(HOST_HWND_WIRE.load(Ordering::SeqCst));
             let body = p.to_vec();
             // 本番の応答経路と同じ関数・同じ旗。
-            if send_copydata_response(target, hwnd, MsgTag::Response, &body, ROUND_TRIP_TIMEOUT)
+            if send_copydata_response(target, hwnd.0, MsgTag::Response, &body, ROUND_TRIP_TIMEOUT)
                 .is_err()
             {
                 HELPER_RESPONSE_SEND_FAILURES.fetch_add(1, Ordering::SeqCst);
@@ -175,7 +175,7 @@ fn create_message_window(
 }
 
 /// ホスト役の往復 1 回（本番と同じ [`send_request`]）。
-fn round_trip(host: HWND, helper: HWND, body: &[u8]) -> Result<Vec<u8>, IpcError> {
+fn round_trip(host: *mut c_void, helper: *mut c_void, body: &[u8]) -> Result<Vec<u8>, IpcError> {
     HOST_SLOT.with(|slot| {
         send_request(
             helper,
@@ -203,7 +203,7 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     let (tx, rx) = mpsc::channel::<u32>();
     let helper_thread = std::thread::spawn(move || {
         let hwnd = create_message_window(w!("areka-shiori-hung-cage-helper"), helper_wnd_proc);
-        tx.send(u32::from_le_bytes(encode_hwnd_le(hwnd)))
+        tx.send(u32::from_le_bytes(encode_hwnd_le(hwnd.0)))
             .expect("helper 役の HWND 送出に失敗した");
         // SAFETY: Win32 境界。WM_QUIT が来るまでメッセージを取り出して配る。
         unsafe {
@@ -227,24 +227,24 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     // --- ホスト役＝このスレッド。窓を作るが GetMessage は 1 度も呼ばない（本番のアクターと同型）---
     let host_hwnd = create_message_window(w!("areka-shiori-hung-cage-host"), host_wnd_proc);
     HOST_HWND_WIRE.store(
-        u32::from_le_bytes(encode_hwnd_le(host_hwnd)),
+        u32::from_le_bytes(encode_hwnd_le(host_hwnd.0)),
         Ordering::SeqCst,
     );
 
     // ① 20 秒 pump せず待つ（プロセスは約 20 秒＝猶予期間の内）→ 往復。
     std::thread::sleep(IDLE);
     let uptime_at_first = started.elapsed();
-    let first = round_trip(host_hwnd, helper_hwnd, b"first");
+    let first = round_trip(host_hwnd.0, helper_hwnd, b"first");
 
     // ② さらに 20 秒 pump せず待つ（プロセスは約 40 秒＝猶予期間の外）→ 往復。
     std::thread::sleep(IDLE);
     let uptime_at_second = started.elapsed();
-    let second = round_trip(host_hwnd, helper_hwnd, b"second");
+    let second = round_trip(host_hwnd.0, helper_hwnd, b"second");
 
     // --- 後始末（主張の前に必ず畳む。panic しても helper スレッドが残らないようにする）---
     // SAFETY: Win32 境界。自プロセスの窓へ posted メッセージを送り、自スレッドの窓を破棄する。
     unsafe {
-        let _ = PostMessageW(Some(helper_hwnd), WM_CAGE_QUIT, WPARAM(0), LPARAM(0));
+        let _ = PostMessageW(Some(HWND(helper_hwnd)), WM_CAGE_QUIT, WPARAM(0), LPARAM(0));
         let _ = DestroyWindow(host_hwnd);
     }
     let _ = helper_thread.join();

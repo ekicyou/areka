@@ -8,11 +8,16 @@ use taffy::prelude::*;
 #[repr(transparent)]
 pub struct TaffyStyle(pub(crate) Style);
 
-// SAFETY: taffy 0.13 の Style は CompactLength（calc 式用の *const () タグ付きポインタ）を含むため
-// 自動では Send/Sync にならない。`TaffyStyle::new` は公開なので calc の値も入りうるが、
-// wintf が使う `TaffyTree<()>` は calc のポインタを一度も読まない（`resolve_calc_value` は
-// 0 を返すだけ）。ポインタの先に触れないので、スレッドをまたいでも安全。
+// SAFETY: TaffyStyle は taffy 0.13 の `Style` を持ち、その `CompactLength`（calc 式用の `*const ()` のタグ付きポインタ）が
+// 自動で Send にならない。
+// 作る: UI スレッド（Layout の `build_taffy_styles_system` が commands で入れて書き換える。`single_threaded_schedules` が
+// 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（Layout の `build_taffy_styles_system` と、
+// 写しを木へ渡す `sync_taffy_tree_system`。ほかの係は変化と有無で絞るだけ。どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。
+// 捨てる: UI スレッド（`build_taffy_styles_system` が commands で外すか、実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: `TaffyStyle::new` は公開なので calc の値も入りうるが、wintf が使う `TaffyTree<()>` は calc のポインタを一度も読まない
+// （`resolve_calc_value` は 0 を返すだけ）。ポインタの先に触れないので、スレッドをまたいでも安全。
 unsafe impl Send for TaffyStyle {}
+// SAFETY: 共有の参照 `&TaffyStyle` を持つのは UI スレッドの Layout の係だけ（上と同じスケジュールの固定）で、calc のポインタの先は誰も読まないので同時の読みも安全。
 unsafe impl Sync for TaffyStyle {}
 
 impl TaffyStyle {
@@ -46,12 +51,15 @@ pub struct TaffyLayoutResource {
     entity_to_node: HashMap<Entity, NodeId>,
 }
 
-// SAFETY: TaffyTree は内部のノードに taffy::Style を保持し、taffy 0.13 の Style は
-// CompactLength（calc 式用の *const () タグ付きポインタ）を含むため自動では Send/Sync に
-// ならない。`TaffyTree<()>` は calc のポインタを一度も読まない（`resolve_calc_value` は
-// 0 を返すだけ）ので、スレッドをまたいでも安全。
-// （同根の根拠は上記 `unsafe impl ... for TaffyStyle` を参照）
+// SAFETY: TaffyLayoutResource は `TaffyTree<()>` を持ち、その節の taffy 0.13 の `Style` の `CompactLength`（calc 式用の
+// `*const ()` のタグ付きポインタ）が自動で Send にならない。
+// 作る: UI スレッド（`EcsWorld::new` が資源として入れる。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持つ）。
+// 使う: 同じ UI スレッドの係だけ（Layout の `sync_taffy_tree_system`・`compute_taffy_layout_system`・`cleanup_removed_entities_system`。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。
+// 捨てる: UI スレッド（UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: `TaffyTree<()>` は calc のポインタを一度も読まない（`resolve_calc_value` は 0 を返すだけ）ので、スレッドをまたいでも安全。
 unsafe impl Send for TaffyLayoutResource {}
+// SAFETY: 共有の参照 `&TaffyLayoutResource` を持つのは UI スレッドの Layout の係だけ（上と同じスケジュールの固定）で、calc のポインタの先は誰も読まないので同時の読みも安全。
 unsafe impl Sync for TaffyLayoutResource {}
 
 impl Default for TaffyLayoutResource {

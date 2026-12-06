@@ -52,7 +52,7 @@ use std::time::Duration;
 use areka_shiori_client::{ParentMessageWindow, SendError};
 use areka_shiori_host_ipc::{IpcError, MsgTag, hwnd_from_u32, send_copydata};
 
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
 
@@ -88,9 +88,9 @@ unsafe fn send_raw_frame_with_tag(target_hwnd: u32, dw_data: usize, data: &[u8])
     // from_raw_parts(lpData, cbData) は実バッファ内に収まる。SendMessageW は同期配送。
     unsafe {
         let _ = SendMessageW(
-            target,
+            HWND(target),
             WM_COPYDATA,
-            Some(WPARAM(target.0 as usize)),
+            Some(WPARAM(target as usize)),
             Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
         );
     }

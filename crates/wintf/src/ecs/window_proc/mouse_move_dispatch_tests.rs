@@ -13,6 +13,7 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, SendMessageW, WM_MOUSEMOVE};
 
 use super::super::window_pos::window_pos_transition_tests::{DISPATCH_TARGET, create_test_window};
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::{
     DragState, WindowDragContext, WindowDragContextResource, cancel_dragging, snapshot_drag_state,
     start_dragging, start_preparing, update_dragging,
@@ -22,7 +23,6 @@ use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::{Window, WindowHandle};
 use crate::ecs::window_proc::lifecycle::DESPAWNED_SKIP_TAG;
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// 同じ窓へ `WM_MOUSEMOVE` を 2 回配ると、離脱の見張り（`TME_LEAVE`）を 2 回掛ける——
 /// 見張りの行（成功の `trace` か失敗の `debug`）が 2 本残る。

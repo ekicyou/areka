@@ -18,12 +18,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WA_INACTIVE, WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN, WM_LBUTTONUP,
 };
 
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::{
     DragClose, cancel_dragging, cancel_dragging_on_capture_lost, end_dragging_on_release,
 };
 use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::world::tick_wake;
-use crate::executor::util::WindowMessage;
 
 /// World を借りられないときに入口が呼ぶ。5 種のどれかなら扱って `true`、違えば旗だけ立てて `false`
 /// （記録は出さない）。

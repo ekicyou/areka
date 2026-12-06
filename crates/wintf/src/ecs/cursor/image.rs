@@ -15,7 +15,16 @@ use windows::core::{HSTRING, PCWSTR};
 #[derive(Debug)]
 pub struct OwnedCursor(HCURSOR);
 
-// SAFETY: HCURSOR はプロセスのどのスレッドからでも使えるハンドルで、捨てるのは持ち主 1 つだけ。
+// SAFETY: OwnedCursor は自分で作った `HCURSOR` を持つ。
+// 作る: 例外として作るスレッドと使うスレッドが違うことがある。UI スレッドでは areka-input の `CharCursors::bundled` と
+// areka-runtime の `ShellCursorAssets::cursor_for` が `from_cur_bytes` で作り、起動の `wire_runtime` が `load_file` で作る。
+// 着替えでは areka-runtime の作業スレッド `areka-switch-assets`（`spawn_switch_build` の `build_swap` → `build_shell` →
+// `build_shell_assets` → `build_shell_cursors`）が `.ani` を `load_file` で作り、mpsc で UI スレッドへ移す。使う: UI スレッドだけ
+// （`handle()` を NonSend の `CharCursors`・`GhostSeatMap<ShellCursorAssets>` の持ち主がカーソルの答えで読む）。捨てる: たいていは
+// UI スレッド（NonSend の入れ物の入れ替えか World と一緒に落ちる）。着替えが取りやめられて送れなかったときや、作った後に
+// `build_shell` が断ったときは作業スレッドで落ちる。
+// 健全な理由: HCURSOR はプロセスのどのスレッドからでも使える USER のハンドルで、持ち主は 1 つだけなので捨てるのも 1 度だけ
+// （`DestroyCursor` の失敗は `warn!` に残る）。共有のカーソルは持たない。
 unsafe impl Send for OwnedCursor {}
 
 impl OwnedCursor {

@@ -129,14 +129,14 @@ impl EcsWindowFactory {
             entity,
         };
         let wndproc = make_wndproc();
-        let lib_window = match LibWindow::new_ex(WindowType::TopLevel, ex_style, state, wndproc) {
+        let lib_window = match LibWindow::new_ex(WindowType::TopLevel, ex_style.0, state, wndproc) {
             Ok(w) => w,
             Err(e) => {
                 mark_creation_failed(world, entity, e);
                 return;
             }
         };
-        let hwnd = lib_window.hwnd();
+        let hwnd = WindowHandle::from_raw(lib_window.hwnd()).hwnd;
 
         Self::apply_initial_state(hwnd, &style, &pos, ex_style, &title);
 

@@ -13,7 +13,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LRESULT};
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA;
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 
@@ -36,15 +36,15 @@ pub struct HelperShared {
 /// 窓の手続き: WM_COPYDATA を判別子で分ける。応答は 1 通だけ返してすぐ戻る。
 ///
 /// RESPONSE は起動時に受けた `parent_hwnd` へ返す（`wParam` の送り主は見ない）。
-fn handle_message(s: &HelperShared, msg: &WindowMessage) -> Option<LRESULT> {
+fn handle_message(s: &HelperShared, msg: &WindowMessage) -> Option<isize> {
     if msg.msg != WM_COPYDATA {
         return None; // 対象外は DefWindowProc へ。
     }
 
     // SAFETY: WM_COPYDATA の lparam は COPYDATASTRUCT を指す（OS の約束）。
-    let (tag_raw, payload) = match unsafe { ipc::copydata_payload(msg.lparam) } {
+    let (tag_raw, payload) = match unsafe { ipc::copydata_payload(LPARAM(msg.lparam)) } {
         Some(v) => v,
-        None => return Some(LRESULT(0)),
+        None => return Some(0),
     };
 
     match MsgTag::try_from_u32(tag_raw) {
@@ -58,29 +58,33 @@ fn handle_message(s: &HelperShared, msg: &WindowMessage) -> Option<LRESULT> {
             };
             if let Some(bytes) = response {
                 let target = ipc::hwnd_from_u32(s.parent_hwnd);
-                if let Err(e) =
-                    ipc::send_copydata(target, msg.hwnd, MsgTag::Response, &bytes, SEND_TIMEOUT)
-                {
+                if let Err(e) = ipc::send_copydata(
+                    target,
+                    HWND(msg.hwnd),
+                    MsgTag::Response,
+                    &bytes,
+                    SEND_TIMEOUT,
+                ) {
                     eprintln!("[helper] RESPONSE 送出失敗: {e:?}");
                 }
             } else {
                 eprintln!("[helper] REQUEST 処理失敗（応答なし）");
             }
-            Some(LRESULT(0))
+            Some(0)
         }
         Ok(MsgTag::Unload) => {
             // ループを抜ける印。pasta の後片付けは外側（`clean_unload`）でする。
             s.want_quit.set(true);
-            Some(LRESULT(0))
+            Some(0)
         }
         Ok(other) => {
             // HELLO／RESPONSE は親から helper へは来ない。記録だけ。
             eprintln!("[helper] 想定外タグ受領（無視）: {other:?}");
-            Some(LRESULT(0))
+            Some(0)
         }
         Err(raw) => {
             eprintln!("[helper] 未知タグ受領（無視）: {raw:#x}");
-            Some(LRESULT(0))
+            Some(0)
         }
     }
 }
@@ -103,13 +107,13 @@ impl HelperMessageWindow {
         let window = Window::new_checked(
             WindowType::MessageOnly,
             shared,
-            move |state: Pin<&HelperShared>, msg: WindowMessage| -> Option<LRESULT> {
+            move |state: Pin<&HelperShared>, msg: WindowMessage| -> Option<isize> {
                 handle_message(state.get_ref(), &msg)
             },
         )
         .map_err(|e| format!("message-only 窓の生成に失敗: {e:?}"))?;
 
-        let self_hwnd: HWND = window.hwnd();
+        let self_hwnd = HWND(window.hwnd());
         let hello_payload = ipc::hwnd_to_u32(self_hwnd).to_le_bytes();
         let target = ipc::hwnd_from_u32(parent_hwnd);
         if let Err(e) = ipc::send_copydata(
@@ -126,7 +130,7 @@ impl HelperMessageWindow {
     }
 
     pub fn hwnd(&self) -> HWND {
-        self.window.hwnd()
+        HWND(self.window.hwnd())
     }
 
     pub fn shared(&self) -> Pin<&HelperShared> {
@@ -137,7 +141,7 @@ impl HelperMessageWindow {
     /// UNLOAD を受けて抜けたら真、`max_run` で抜けたら偽。戻っても窓は生きている。
     pub fn run_until_unload_or(&self, max_run: Duration) -> bool {
         let s = self.window.state();
-        ipc::pump_until(self.window.hwnd(), Instant::now() + max_run, || {
+        ipc::pump_until(HWND(self.window.hwnd()), Instant::now() + max_run, || {
             s.want_quit.get()
         })
     }
@@ -219,24 +223,26 @@ pub fn selftest_loop(secs: u64) -> Result<(), String> {
         Window::new_checked(
             WindowType::MessageOnly,
             (),
-            move |_state: Pin<&()>, msg: WindowMessage| -> Option<LRESULT> {
+            move |_state: Pin<&()>, msg: WindowMessage| -> Option<isize> {
                 if msg.msg == WM_COPYDATA {
                     // SAFETY: WM_COPYDATA の約束。
-                    if let Some((tag_raw, payload)) = unsafe { ipc::copydata_payload(msg.lparam) } {
+                    if let Some((tag_raw, payload)) =
+                        unsafe { ipc::copydata_payload(LPARAM(msg.lparam)) }
+                    {
                         if MsgTag::try_from_u32(tag_raw) == Ok(MsgTag::Hello) && payload.len() == 4
                         {
                             let bytes = [payload[0], payload[1], payload[2], payload[3]];
                             received.set(Some(u32::from_le_bytes(bytes)));
                         }
                     }
-                    return Some(LRESULT(0));
+                    return Some(0);
                 }
                 None
             },
         )
         .map_err(|e| format!("stand-in parent 窓生成に失敗: {e:?}"))?
     };
-    let parent_hwnd_u32 = ipc::hwnd_to_u32(parent.hwnd());
+    let parent_hwnd_u32 = ipc::hwnd_to_u32(HWND(parent.hwnd()));
     println!("[selftest] stand-in parent 窓 生成: hwnd(u32)={parent_hwnd_u32:#010x}");
 
     // --- 2. HelperMessageWindow（pasta は使わない）---

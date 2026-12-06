@@ -182,8 +182,8 @@ fn deliver_while_world_borrowed_warns_without_call() {
 /// 戻り値は既定処理（`None`）でない `Some(LRESULT(0))`。取っ手が無いので `DragFinish` は呼ばない。
 #[test]
 fn dispatch_null_hdrop_warns_once_without_call() {
+    use crate::ecs::WindowMessage;
     use crate::ecs::window_proc::dispatch_window_message;
-    use crate::executor::util::WindowMessage;
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::WM_DROPFILES;
 
@@ -281,8 +281,8 @@ fn build_hdrop(paths: &[Vec<u16>]) -> usize {
 /// （コンソールの文字コードに依らない）。長さを 1 つ間違えると最後の 1 文字が欠けて赤になる。
 #[test]
 fn dispatch_real_hdrop_delivers_the_same_two_paths() {
+    use crate::ecs::WindowMessage;
     use crate::ecs::window_proc::dispatch_window_message;
-    use crate::executor::util::WindowMessage;
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::WM_DROPFILES;

@@ -26,10 +26,16 @@ impl GraphicsCommandList {
     }
 }
 
-// SAFETY 条件: windows-rs の COM スマートポインタは自動では Send/Sync にならない
-// （だからこそこの unsafe impl が必要）。健全性は対象 API の同期特性に依拠する:
-// ID2D1CommandList は GraphicsCore の装置から作られ、その装置は D2D1_FACTORY_TYPE_MULTI_THREADED
-// の工場（GraphicsCore::new → create_d2d_factory）の CreateDevice で作られる。同じ工場に属する
-// オブジェクトへの COM 呼び出しは D2D が内部で直列化するため、跨スレッド移動・参照共有とも安全。
+// SAFETY: GraphicsCommandList は `ID2D1CommandList` を持つ。
+// 作る: UI スレッド（Draw の `draw_rectangles`・`draw_labels`・`draw_typewriters`・`draw_typewriter_backgrounds`・
+// `draw_bitmap_sources` が `GraphicsCore` の装置で記録して commands で入れる。`single_threaded_schedules` が 13 本の
+// スケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（PreRenderSurface の `sync_surface_owner_parts`・
+// `mark_dirty_surfaces`・`deferred_surface_creation_system`・`cleanup_surface_on_commandlist_removed`・`update_draw_trees`、
+// RenderSurface の `render_surface`、Composition の `visual_hierarchy_sync_system`、hook の `on_visual_add`）。
+// 捨てる: UI スレッド（GraphicsSetup の `invalidate_dependent_components` が commands で外すか、hook の `on_rectangle_remove`・
+// `on_label_remove`・`on_typewriter_talk_remove`・`on_bitmap_source_remove` が空の列へ替えるか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 命令の列は MULTI_THREADED の工場（`create_d2d_factory`）の `CreateDevice` で作った装置の資源で、D2D が工場の中で
+// 呼び出しを直列化するので、どのスレッドから同時に呼んでもよい。
 unsafe impl Send for GraphicsCommandList {}
+// SAFETY: 共有の参照 `&GraphicsCommandList` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、MULTI_THREADED の工場が直列化するので同時の読みも安全。
 unsafe impl Sync for GraphicsCommandList {}

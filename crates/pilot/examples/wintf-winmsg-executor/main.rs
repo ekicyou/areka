@@ -30,7 +30,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use event_listener::Event;
-use windows::Win32::Foundation::{COLORREF, HWND, LRESULT, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HGDIOBJ, InvalidateRect,
@@ -38,8 +38,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, HWND_TOPMOST, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SendMessageW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_APP, WM_ERASEBKGND, WM_PAINT,
-    WM_WINDOWPOSCHANGED,
+    SendMessageW, SetWindowPos, ShowWindow, WM_APP, WM_ERASEBKGND, WM_PAINT, WM_WINDOWPOSCHANGED,
 };
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 use wintf_winmsg_executor::{block_on, spawn_local};
@@ -151,9 +150,9 @@ fn frame(s: &Shared, hwnd: HWND) {
 fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
     let win = Window::new_checked_ex(
         WindowType::TopLevel,
-        WINDOW_EX_STYLE(0), // redirected（GDI WM_PAINT を見せるため NOREDIRECTIONBITMAP は付けない）
+        0, // redirected（GDI WM_PAINT を見せるため NOREDIRECTIONBITMAP は付けない）
         shared,
-        move |state: Pin<&Rc<Shared>>, msg: WindowMessage| -> Option<LRESULT> {
+        move |state: Pin<&Rc<Shared>>, msg: WindowMessage| -> Option<isize> {
             let s: &Shared = state.get_ref();
             match msg.msg {
                 WM_WINDOWPOSCHANGED => {
@@ -165,22 +164,22 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
                     // RefCell が借用中ゆえ再入は DefWindowProc へフォワードされ body は走らないはず。
                     if !s.reentry_probe_sent.replace(true) {
                         unsafe {
-                            SendMessageW(msg.hwnd, WM_REENTRY_PROBE, None, None);
+                            SendMessageW(HWND(msg.hwnd), WM_REENTRY_PROBE, None, None);
                         }
                     }
-                    Some(LRESULT(0))
+                    Some(0)
                 }
                 WM_REENTRY_PROBE => {
                     s.reentry_body_ran.set(true); // 走ったら RefCell が阻止できていない（NG）
-                    Some(LRESULT(0))
+                    Some(0)
                 }
-                WM_ERASEBKGND => Some(LRESULT(1)),
+                WM_ERASEBKGND => Some(1),
                 WM_PAINT => {
                     unsafe {
                         let mut ps = PAINTSTRUCT::default();
-                        let hdc = BeginPaint(msg.hwnd, &mut ps);
+                        let hdc = BeginPaint(HWND(msg.hwnd), &mut ps);
                         let mut rc = RECT::default();
-                        let _ = GetClientRect(msg.hwnd, &mut rc);
+                        let _ = GetClientRect(HWND(msg.hwnd), &mut rc);
                         let prof = &PROFILES[s.idx];
                         let pulse = (s.frames.get().wrapping_mul(prof.pulse_k) % 256) as u32;
                         let (mut r, mut g, mut b) = (40u32, 40u32, 40u32);
@@ -192,9 +191,9 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
                         let brush = CreateSolidBrush(COLORREF(r | (g << 8) | (b << 16)));
                         FillRect(hdc, &rc, brush);
                         let _ = DeleteObject(HGDIOBJ(brush.0));
-                        let _ = EndPaint(msg.hwnd, &ps);
+                        let _ = EndPaint(HWND(msg.hwnd), &ps);
                     }
-                    Some(LRESULT(0))
+                    Some(0)
                 }
                 _ => None,
             }
@@ -206,7 +205,7 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
     let y = BASE_Y + idx as i32 * (WIN_H + GAP);
     unsafe {
         let _ = SetWindowPos(
-            win.hwnd(),
+            HWND(win.hwnd()),
             Some(HWND_TOPMOST),
             BASE_X,
             y,
@@ -214,7 +213,7 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
             WIN_H,
             SWP_SHOWWINDOW,
         );
-        let _ = ShowWindow(win.hwnd(), SW_SHOW);
+        let _ = ShowWindow(HWND(win.hwnd()), SW_SHOW);
     }
     win
 }
@@ -265,7 +264,7 @@ fn main() {
             let event = event.clone();
             let done = done.clone();
             let shared = s.clone();
-            let hwnd = _wins[shared.idx].hwnd();
+            let hwnd = HWND(_wins[shared.idx].hwnd());
             spawn_local(async move {
                 loop {
                     let listener = event.listen();

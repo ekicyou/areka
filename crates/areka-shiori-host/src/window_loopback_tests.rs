@@ -21,7 +21,7 @@ pub(super) fn stand_in_parent() -> (Window<()>, ParentRecord) {
     let parent = Window::new(
         WindowType::MessageOnly,
         (),
-        move |_state: Pin<&()>, msg: WindowMessage| -> Option<LRESULT> {
+        move |_state: Pin<&()>, msg: WindowMessage| -> Option<isize> {
             if msg.msg != WM_COPYDATA {
                 return None;
             }
@@ -40,7 +40,7 @@ pub(super) fn stand_in_parent() -> (Window<()>, ParentRecord) {
                     _ => {}
                 }
             }
-            Some(LRESULT(0))
+            Some(0)
         },
     )
     .expect("stand-in parent 窓生成に失敗");
@@ -317,9 +317,9 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
         // SAFETY: helper.hwnd() は有効。&cds は本呼び出し中生存。
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                helper.hwnd(),
+                HWND(helper.hwnd()),
                 WM_COPYDATA,
-                Some(windows::Win32::Foundation::WPARAM(parent.hwnd().0 as usize)),
+                Some(windows::Win32::Foundation::WPARAM(parent.hwnd() as usize)),
                 Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
             );
         }
@@ -343,7 +343,7 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
     for _ in 0..PUMP_N {
         unsafe {
             let _ = PostMessageW(
-                Some(helper.hwnd()),
+                Some(HWND(helper.hwnd())),
                 0, // WM_NULL
                 windows::Win32::Foundation::WPARAM(0),
                 LPARAM(0),
@@ -485,7 +485,7 @@ fn wake_self_logs_a_post_failure() {
     let gone = Window::new(
         WindowType::MessageOnly,
         (),
-        |_state: Pin<&()>, _msg: WindowMessage| -> Option<LRESULT> { None },
+        |_state: Pin<&()>, _msg: WindowMessage| -> Option<isize> { None },
     )
     .expect("窓生成に失敗");
     let hwnd = gone.hwnd();
@@ -501,14 +501,14 @@ fn wake_self_logs_a_post_failure() {
 fn an_empty_copydata_is_counted_as_bad() {
     let s = HelperShared::new(0, PathBuf::new(), String::new(), QUERY_TIMEOUT);
     let msg = WindowMessage {
-        hwnd: HWND::default(),
+        hwnd: std::ptr::null_mut(),
         msg: WM_COPYDATA,
-        wparam: WPARAM(0),
-        lparam: LPARAM(0),
+        wparam: 0,
+        lparam: 0,
     };
 
     take_helper_log();
-    assert_eq!(handle_message(&s, HWND::default(), &msg), Some(LRESULT(0)));
+    assert_eq!(handle_message(&s, std::ptr::null_mut(), &msg), Some(0));
     assert_eq!(s.bad_frames.get(), 1, "空の lparam は不正なメッセージ");
     assert_logged(&take_helper_log(), "lparam");
 }
@@ -585,7 +585,7 @@ fn reenter(
     take_helper_log();
     let req = format!(
         "GET SHIORI/3.0\r\nCharset: UTF-8\r\nID: OnTestReenter\r\nReference0: {}\r\nReference1: {}\r\n\r\n",
-        helper.hwnd().0 as usize,
+        helper.hwnd() as usize,
         tag as usize
     );
     send_copydata(

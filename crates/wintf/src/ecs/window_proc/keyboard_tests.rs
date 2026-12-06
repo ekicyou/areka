@@ -15,6 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN,
 };
 
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::seen_test_support::{take, watch};
 use crate::ecs::drag::{
     DragAccumulatorResource, DragEndEvent, DragState, DragTransition, cancel_dragging,
@@ -22,7 +23,6 @@ use crate::ecs::drag::{
 };
 use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// 閾値到達の直後（`JustStarted`＝次の tick の配送前）に窓が非アクティブになっても、
 /// `Dragging` と同じく `Ended { cancelled: true }` を積んでからドラッグを中断する。

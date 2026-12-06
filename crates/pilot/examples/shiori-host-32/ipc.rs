@@ -290,10 +290,10 @@ mod tests {
         let window = Window::new_checked(
             WindowType::MessageOnly,
             (),
-            |_s: Pin<&()>, _m: WindowMessage| -> Option<LRESULT> { None },
+            |_s: Pin<&()>, _m: WindowMessage| -> Option<isize> { None },
         )
         .expect("message-only 窓を作れる");
-        let hwnd = window.hwnd();
+        let hwnd = HWND(window.hwnd());
         drop(window); // DestroyWindow
 
         let got = send_copydata(
@@ -316,16 +316,16 @@ mod tests {
             let window = Window::new_checked(
                 WindowType::MessageOnly,
                 (),
-                |_s: Pin<&()>, m: WindowMessage| -> Option<LRESULT> {
+                |_s: Pin<&()>, m: WindowMessage| -> Option<isize> {
                     if m.msg == WM_COPYDATA {
                         std::thread::sleep(Duration::from_secs(1));
-                        return Some(LRESULT(0));
+                        return Some(0);
                     }
                     None
                 },
             )
             .expect("message-only 窓を作れる");
-            tx.send(hwnd_to_u32(window.hwnd())).unwrap();
+            tx.send(hwnd_to_u32(HWND(window.hwnd()))).unwrap();
             MessageLoop::run(|msg_loop, _msg| {
                 if stop_thread.load(Ordering::Relaxed) {
                     msg_loop.quit();
@@ -364,7 +364,7 @@ mod tests {
         Window::new_checked(
             WindowType::MessageOnly,
             (),
-            |_s: Pin<&()>, _m: WindowMessage| -> Option<LRESULT> { None },
+            |_s: Pin<&()>, _m: WindowMessage| -> Option<isize> { None },
         )
         .expect("message-only 窓を作れる")
     }
@@ -374,9 +374,11 @@ mod tests {
     fn pump_until_returns_false_at_deadline_without_waker_thread() {
         let window = message_only_window();
         let started = Instant::now();
-        let got = pump_until(window.hwnd(), started + Duration::from_millis(150), || {
-            false
-        });
+        let got = pump_until(
+            HWND(window.hwnd()),
+            started + Duration::from_millis(150),
+            || false,
+        );
         let elapsed = started.elapsed();
         assert!(!got);
         assert!(
@@ -391,10 +393,14 @@ mod tests {
         let window = message_only_window();
         let calls = core::cell::Cell::new(0u32);
         let started = Instant::now();
-        let got = pump_until(window.hwnd(), started + Duration::from_secs(5), || {
-            calls.set(calls.get() + 1);
-            calls.get() >= 3
-        });
+        let got = pump_until(
+            HWND(window.hwnd()),
+            started + Duration::from_secs(5),
+            || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 3
+            },
+        );
         let elapsed = started.elapsed();
         assert!(got);
         assert_eq!(calls.get(), 3, "真になった後は呼ばない");

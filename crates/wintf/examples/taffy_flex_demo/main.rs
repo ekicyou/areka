@@ -111,8 +111,6 @@ pub(crate) fn window_label(world: &World, entity: Entity) -> String {
 }
 
 fn main() -> Result<()> {
-    human_panic::setup_panic!();
-
     // 例: RUST_LOG=wintf=debug,info
     tracing_subscriber::fmt()
         .with_env_filter(

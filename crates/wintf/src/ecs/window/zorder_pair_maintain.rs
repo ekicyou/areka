@@ -112,14 +112,14 @@ pub struct IssuedPairFix {
     pub(crate) insert_after: InsertSpec,
 }
 
-// SAFETY: `IssuedPairFix` は [`InsertSpec`] を保持し、その `After` バリアントが `HWND`
-// （windows-rs では `*mut c_void` の newtype）を内包するため自動では Send/Sync が導出されず、
-// `Component`（ECS は Send+Sync を要求）にするためこの手動 impl は必須である。
-// 健全性: 保持するのは**出した指令の写し**にすぎず、窓の所有権も破棄責務も伴わない。
-// この値を Win32 へ渡すのは本モジュールの維持系だけであり、当該 system は NonSend
-// パラメータで UI スレッド固定されている。[`OwnerLink`](super::OwnerLink) と同根の
-// crate 標準の HWND 取り扱い方針。
+// SAFETY: IssuedPairFix は [`InsertSpec`]（`After(HWND)` の枝）を持つ。
+// 作る: UI スレッド（FrameFinalize の [`apply_zorder_pair_maintenance`] が是正を出した巡に commands で入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
+// （次の巡に `record_verification` へ渡す。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（同じ係が
+// commands で要求ごと外すか、窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for IssuedPairFix {}
+// SAFETY: 共有の参照 `&IssuedPairFix` を持つのは UI スレッドの `apply_zorder_pair_maintenance` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for IssuedPairFix {}
 
 // ============================================================================

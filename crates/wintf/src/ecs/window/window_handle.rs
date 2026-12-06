@@ -23,18 +23,32 @@ pub struct WindowHandle {
     pub hwnd: HWND,
 }
 
-// SAFETY: `WindowHandle` は `hwnd: HWND` を保持し、これは
-// windows-rs では `*mut c_void` の newtype で、自動では Send/Sync を実装しない
-// （windows-rs 0.62.2）ため、自動導出されない。よってこの手動 impl は冗長ではなく
-// 必須である。健全性: HWND は不透明な OS ハンドル（値渡しで所有権・解放
-// 責務を伴わない。ウィンドウ破棄は WM_NCDESTROY / DestroyWindow が担い、本構造体の
-// Drop ではない）であり、`WindowHandle` は ECS コンポーネントとしてメインスレッドの
-// システム・ライフサイクルフックからのみ参照される。`drag/context.rs` の
-// `WindowDragContext` と同じ crate 標準の HWND 取り扱い方針。
+// SAFETY: WindowHandle は `hwnd: HWND` を持つ。
+// 作る: UI スレッド（UISetup の `create_windows` が呼ぶ `EcsWindowFactory::create_window` が入れ、窓の手続きの
+// `WindowMessage::from_executor` が値を写すために一時に作る。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
+// 使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`、GraphicsSetup の
+// `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
+// `apply_window_band`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`、hook の `on_window_handle_add`・
+// `on_window_handle_remove`、窓の手続きの `WM_WINDOWPOSCHANGED`、`spawn_local` で UI スレッドに回るクリック透過の判定
+// `prune_dead_targets` とカーソルの答え `push_cursor`、`WindowPos::to_window_coords`。wintf の外では areka-placement の
+// FrameFinalize の `register_ghost_windows_click_through` とドラッグの observer が呼ぶ `balloon_drag_held`・`apply_balloon_shift`・
+// `enqueue_window_set_pos`、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
+// 分ける表へは `WindowKey` の整数に写して渡す）、本体のメニューの Input の `poll_menu_query` と押し離しの受け手が呼ぶ
+// `handle_release`・`poll_once`・`finish`。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。
+// 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる。窓そのものを壊すのは `WM_NCDESTROY`／
+// `DestroyWindow` で、この型の Drop ではない）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for WindowHandle {}
+// SAFETY: 共有の参照 `&WindowHandle` を持つのは UI スレッドの係と関数だけ（上と同じ World の持ち方とスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for WindowHandle {}
 
 impl WindowHandle {
+    /// 生の値から取っ手を作る（wintf の本番で `HWND` を組む唯一の所）。
+    pub(crate) fn from_raw(raw: *mut core::ffi::c_void) -> WindowHandle {
+        WindowHandle { hwnd: HWND(raw) }
+    }
+
     /// ウィンドウのDPI値を取得
     pub fn get_dpi(&self) -> u32 {
         unsafe { GetDpiForWindow(self.hwnd) }

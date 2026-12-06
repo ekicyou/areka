@@ -345,7 +345,7 @@ pub(crate) mod tests {
     };
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::pin::Pin;
-    use windows::Win32::Foundation::{HANDLE, LRESULT};
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::COPYDATASTRUCT;
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
@@ -368,12 +368,12 @@ pub(crate) mod tests {
         let window = Window::new(
             WindowType::MessageOnly,
             (),
-            move |_: Pin<&()>, msg: WindowMessage| -> Option<LRESULT> {
+            move |_: Pin<&()>, msg: WindowMessage| -> Option<isize> {
                 if msg.msg != WM_COPYDATA {
                     return None;
                 }
                 // SAFETY: WM_COPYDATA の lparam は COPYDATASTRUCT を指す（OS の約束）。
-                let tag = unsafe { (*(msg.lparam.0 as *const COPYDATASTRUCT)).dwData };
+                let tag = unsafe { (*(msg.lparam as *const COPYDATASTRUCT)).dwData };
                 if tag == MsgTag::Unload.as_u32() as usize {
                     match &on_unload {
                         OnUnload::Ack(ack) => send_copydata_response(
@@ -390,7 +390,7 @@ pub(crate) mod tests {
                         }
                     }
                 }
-                Some(LRESULT(0))
+                Some(0)
             },
         )
         .expect("偽の helper の窓を作れる");

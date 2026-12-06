@@ -46,12 +46,21 @@ pub struct WucGraphicsResource {
     inner: Option<WucGraphicsResourceInner>,
 }
 
-// SAFETY 条件: 保持する COM/WinRT ポインタの跨スレッド移動（Send）・参照共有（Sync）は
-// 「同一オブジェクトへの呼び出しが同時に実行されない」ことを前提とする。
-// WUC の Compositor / CompositionGraphicsDevice / DispatcherQueueController は
-// UI スレッドアフィニティを持ち、ワーカーからは channel marshal（schedule 上で
-// 並行アクセスを排除）する構成が安全性条件を担う。
+// SAFETY: WucGraphicsResource は `Compositor`・`CompositionGraphicsDevice`・`DispatcherQueueController` を持つ。
+// 作る: UI スレッド（GraphicsSetup の `init_wuc_resource`。controller は `DQTYPE_THREAD_CURRENT` で UI スレッドに結び付く。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（GraphicsSetup の
+// `init_window_graphics`・`invalidate_dependent_components`、PreRenderSurface の `visual_resource_management_system`・
+// `update_draw_trees`・`deferred_surface_creation_system`、GraphicsSetup・PreRenderSurface の実行の条件 `wuc_ready`
+// （`is_valid` を読む）、Composition の `clip_sync_system`、wintf の外では
+// areka-runtime の `run_attach_phase`・areka-emo-text の `present_actor`／`present_markers` が UI スレッドの World から読む。
+// 係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。例外の PostLayout の `sync_simple_arrangements`・
+// `propagate_global_arrangements`（`sync_simple_transforms`・`propagate_parent_transforms` の `par_iter_mut`）は COM を持たない
+// `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（`invalidate_dependent_components` が `invalidate` で放すか、`init_wuc_resource` が入れ替えるか、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: WUC のオブジェクトは UI スレッドに結び付き中で同期しないが、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for WucGraphicsResource {}
+// SAFETY: 共有の参照 `&WucGraphicsResource` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for WucGraphicsResource {}
 
 impl std::fmt::Debug for WucGraphicsResource {
