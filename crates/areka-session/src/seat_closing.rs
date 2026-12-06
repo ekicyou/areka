@@ -10,6 +10,8 @@ use bevy_ecs::prelude::*;
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
 use crate::ghost_session::{ghost_seats, seat_current, seat_running};
+use crate::other_ghost_notice::{arrived_refs, send_to_recipients};
+use crate::seat_arrival::seat_face;
 use crate::seat_reaper::SeatReaper;
 
 /// 止まりかけの席へ送った指示が 1 体（`User`）か全体（`UserAll`）か。
@@ -44,6 +46,14 @@ impl StopHow {
     fn clean(self) -> bool {
         matches!(self, Self::Handshake | Self::ScriptEnd | Self::Unwired)
     }
+}
+
+/// 降ろす席の終わり方（周りへの知らせと名簿の書き方を決める）。
+enum SeatEnd {
+    /// 閉じた（閉じるきっかけの台本を添える）。
+    Closed(Option<String>),
+    /// 呼ばれて起動の台詞を終えていない（周りへ知らせず名簿から外す）。
+    CallBooting,
 }
 
 /// 止まりかけの席と、すべて終了・アプリの終わりの最中（UI スレッドの Resource）。
@@ -179,11 +189,23 @@ pub fn on_seat_stopped(world: &mut World, seat: GhostSeatId, stopped: KanadeStop
         (_, Some(_)) => StopHow::Handshake,
         (_, None) => StopHow::ScriptEnd,
     };
+    let called = crate::seat_arrival::take_stopped_call(world, seat, how);
     if !has_other_seat(world, seat) {
-        if how == StopHow::Handshake && scope == Some(CloseScope::One) {
+        if called || (how == StopHow::Handshake && scope == Some(CloseScope::One)) {
             crate::seat_roster::update(world, |roster, dir| roster.remove_clean(dir, seat));
         }
         crate::ghost_quit::quit_without_reservation(world, seat, stopped);
+        return;
+    }
+    if called {
+        take_down_seat(
+            world,
+            seat,
+            how,
+            CloseScope::One,
+            CloseReason::System,
+            SeatEnd::CallBooting,
+        );
         return;
     }
     if let Some(reason) = fault
@@ -208,21 +230,32 @@ pub fn on_seat_stopped(world: &mut World, seat: GhostSeatId, stopped: KanadeStop
         how,
         scope.unwrap_or(CloseScope::One),
         CloseReason::System,
+        SeatEnd::Closed(stopped.closing_script),
     );
 }
 
 /// 既定へ戻せなかった席: ほかに席が在ればその席だけを降ろし、無ければアプリを終える。
 pub fn on_seat_lost(world: &mut World, seat: GhostSeatId, reason: String) {
     release(world, seat);
+    let called = crate::seat_arrival::take_stopped_call(world, seat, StopHow::Lost);
     if has_other_seat(world, seat) {
+        let end = if called {
+            SeatEnd::CallBooting
+        } else {
+            SeatEnd::Closed(None)
+        };
         take_down_seat(
             world,
             seat,
             StopHow::Lost,
             CloseScope::One,
             CloseReason::System,
+            end,
         );
         return;
+    }
+    if called {
+        crate::seat_roster::update(world, |roster, dir| roster.remove_clean(dir, seat));
     }
     tracing::error!(
         event = "seat_lost_last",
@@ -327,24 +360,39 @@ fn close_unwired(world: &mut World, seat: GhostSeatId, scope: u32, close: CloseS
             StopHow::Unwired,
             close,
             CloseReason::User { scope },
+            SeatEnd::Closed(None),
         );
     } else {
         quit_app(world, ExitOrigin::OsClose);
     }
 }
 
-/// その席だけを降ろす: 名簿を止まり方で書き、窓を閉じて席を忘れ、残りの後始末を背景へ渡す。
+/// その席だけを降ろす: 1 体の終了なら周りへ知らせ、名簿を止まり方で書き、窓を閉じて席を忘れ、残りの後始末を背景へ渡す。
 fn take_down_seat(
     world: &mut World,
     seat: GhostSeatId,
     how: StopHow,
     close: CloseScope,
     reason: CloseReason,
+    end: SeatEnd,
 ) {
+    if let SeatEnd::Closed(script) = &end
+        && close == CloseScope::One
+        && !app_ending(world)
+    {
+        let script = match how {
+            StopHow::Handshake | StopHow::ScriptEnd | StopHow::Forced => script.as_deref(),
+            StopHow::Fault | StopHow::Lost | StopHow::Unwired => None,
+        };
+        let refs = arrived_refs(&seat_face(world, seat), script);
+        send_to_recipients(world, &[seat], "OnOtherGhostClosed", refs);
+    }
     let ghost = seat_ghost_name(world, seat).to_owned();
     let folder = seat_current(world, seat).map(|c| running_folder(&c.ghost));
     let listed = ghost_seats::writes_app_scope(world, Some(seat));
+    let called = matches!(end, SeatEnd::CallBooting);
     crate::seat_roster::update(world, |roster, dir| match (how, close) {
+        _ if called => roster.remove_clean(dir, seat),
         (StopHow::Handshake | StopHow::Unwired, CloseScope::All) => roster.end_in_all(dir, seat),
         (StopHow::Handshake | StopHow::Unwired | StopHow::ScriptEnd, _) => {
             roster.remove_clean(dir, seat)
@@ -479,3 +527,7 @@ mod app_end_tests;
 #[cfg(test)]
 #[path = "seat_closing_whole_end_tests.rs"]
 mod whole_end_tests;
+
+#[cfg(test)]
+#[path = "seat_closing_notice_tests.rs"]
+mod notice_tests;

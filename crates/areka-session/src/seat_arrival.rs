@@ -1,13 +1,14 @@
 //! 起き終わりの控え（呼ばれた席・切り替わった席）と、呼び出しの起動の途中かの問い。
 
 use areka_placement::seat::{
-    GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map, take_from_seat_map,
+    GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map, seat_ghost_name,
+    take_from_seat_map,
 };
 use bevy_ecs::world::World;
 
 use crate::ghost_session::GhostSeats;
 use crate::other_ghost_notice::{arrived_refs, changed_refs, send_get, send_to_recipients};
-use crate::seat_closing::is_closing;
+use crate::seat_closing::{StopHow, is_closing};
 use areka_ghost::same_folder_name;
 
 /// 起き終わりに周りへ知らせる控え（起きた席の表に 1 席 1 つ）。
@@ -101,7 +102,7 @@ fn caller_skip_reason(world: &World, caller: GhostSeatId, folder: &str) -> Optio
     }
 }
 
-fn seat_face(world: &World, seat: GhostSeatId) -> GhostFace {
+pub(crate) fn seat_face(world: &World, seat: GhostSeatId) -> GhostFace {
     let names = world
         .get_resource::<GhostSeatIndex>()
         .and_then(|index| index.entity(seat))
@@ -138,6 +139,28 @@ pub(crate) fn on_seat_booted(world: &mut World, seat: GhostSeatId, next: Option<
     if let Some(next) = next {
         put_in_seat_map(world, seat, next);
     }
+}
+
+/// 呼ばれて起動の台詞を終えていない席が止まったら、控えを使い切り呼べなかったと記録する（そういう席だったか）。
+pub(crate) fn take_stopped_call(world: &mut World, seat: GhostSeatId, how: StopHow) -> bool {
+    if !is_call_booting(world, seat) {
+        return false;
+    }
+    let Some(ArrivalPending::Called { caller, .. }) =
+        take_from_seat_map::<ArrivalPending>(world, seat)
+    else {
+        return false;
+    };
+    tracing::warn!(
+        event = "ghost_call_failed",
+        reason = "stopped_before_boot_talk_end",
+        how = ?how,
+        caller = %caller,
+        seat = %seat,
+        ghost = %seat_ghost_name(world, seat),
+        "[seat_arrival] 呼ばれたゴーストが起動の台詞を終える前に止まった——既定へ戻さず降ろす・呼べなかった"
+    );
+    true
 }
 
 /// 席を忘れるときに起き終わりの控えを捨てる（呼ばれた席の控えが残っていれば呼べなかった）。

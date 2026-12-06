@@ -20,13 +20,16 @@ use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch::switch_in_flight;
 use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig, standard_script};
 
-fn script(on_boot: &str) -> Box<dyn Fn() -> areka_runtime::spine::ScriptedShioriBackendBuilder> {
+pub(super) fn script(
+    on_boot: &str,
+) -> Box<dyn Fn() -> areka_runtime::spine::ScriptedShioriBackendBuilder> {
     let text = on_boot.to_owned();
     Box::new(move || {
         standard_script(&text)
             .get("OnCloseAll", Ok(None))
             .get("OnClose", Ok(None))
             .get("OnOtherGhostChanged", Ok(None))
+            .get("OnOtherGhostClosed", Ok(None))
     })
 }
 
@@ -41,7 +44,7 @@ pub(super) fn rig(scripts: Vec<(&str, FakeShiori)>) -> SwitchRig {
     rig
 }
 
-fn calls(rig: &SwitchRig, folder: &str) -> Vec<RecordedCall> {
+pub(super) fn calls(rig: &SwitchRig, folder: &str) -> Vec<RecordedCall> {
     rig.calls(folder).last().cloned().unwrap_or_default()
 }
 
@@ -56,7 +59,7 @@ pub(super) fn booted(rig: &SwitchRig, folder: &str) -> bool {
     got(rig, folder, "basewareversion")
 }
 
-fn unloaded(rig: &SwitchRig, folder: &str) -> bool {
+pub(super) fn unloaded(rig: &SwitchRig, folder: &str) -> bool {
     calls(rig, folder)
         .iter()
         .any(|c| matches!(c, RecordedCall::Unload))
@@ -72,7 +75,7 @@ fn gets(rig: &SwitchRig, folder: &str) -> Vec<String> {
         .collect()
 }
 
-fn route(world: &mut World) {
+pub(super) fn route(world: &mut World) {
     crate::ghost_quit::run_ghost_quit_phase(world);
 }
 
@@ -264,7 +267,7 @@ fn a_script_end_takes_down_only_that_seat() {
 
 /// 台詞の時計を進めるだけで知らせは汲まずに `done` まで待つ（同じ巡で汲む止まりを溜める）。
 #[track_caller]
-fn settle(rig: &mut SwitchRig, mut done: impl FnMut(&SwitchRig) -> bool) -> bool {
+pub(super) fn settle(rig: &mut SwitchRig, mut done: impl FnMut(&SwitchRig) -> bool) -> bool {
     let probe = rig.progress_probe();
     let what = format!("{}", std::panic::Location::caller());
     let mut clock = dola::now();

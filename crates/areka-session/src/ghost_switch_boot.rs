@@ -138,6 +138,25 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
         stop_closing_target(world, seat, fallen_name, fault);
         return;
     }
+    if crate::seat_arrival::is_call_booting(world, seat) {
+        tracing::warn!(
+            event = "ghost_switch_default_skipped_call_booting",
+            seat = %seat,
+            ghost = %fallen_name,
+            "呼ばれて起動の台詞を終えていない席の切替先が失敗した——既定へ戻さずに席を降ろす"
+        );
+        end_switch(world, seat, SwitchEnd::Fatal);
+        let stopped = KanadeStopped {
+            cause: KanadeStopCause::Fault(ShioriFault {
+                kind: ShioriFaultKind::Internal,
+                reason: format!("呼ばれた席の切替先 {fallen_name} が失敗した"),
+            }),
+            handoff: None,
+            closing_script: None,
+        };
+        crate::seat_closing::on_seat_stopped(world, seat, stopped);
+        return;
+    }
     if crate::seat_closing::default_elsewhere(world, seat) {
         tracing::warn!(
             event = "ghost_switch_default_elsewhere",

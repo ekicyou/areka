@@ -141,7 +141,12 @@ fn unseating_the_running_update_seat_records_its_work_and_drops_the_late_result(
     );
     assert_eq!(late[0].field_str("ghost"), Some("b"), "{events:?}");
     assert_eq!(late[0].field_str("reason"), Some("seat_gone"));
-    assert!(raised(&a.kanade).is_empty(), "A へは何も届かない");
+    let at_a: Vec<_> = raised(&a.kanade).into_iter().map(|(id, _, _)| id).collect();
+    assert_eq!(
+        at_a,
+        ["OnOtherGhostClosed"],
+        "A へは B が閉じた知らせだけが届き、更新の仕事は届かない"
+    );
 }
 
 #[test]
