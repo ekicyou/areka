@@ -243,8 +243,9 @@ impl WinApp {
     ///
     /// # reconcile を `FrameFinalize` に置く理由
     /// `try_tick_world`（`ecs/world/mod.rs`）は 13 本スケジュールを `Input … FrameFinalize`
-    /// の順で回し、本クレートは `clear_trackers`/`clear_all` を **どこでも呼ばない**。bevy の `RemovedComponents<Window>` は `clear_trackers` まで
-    /// バッファに残り、各登録システムは自分の read カーソルで「各除去を一度だけ」観測する。
+    /// の順で回し、回した tick の末尾で `clear_trackers` を 1 度呼ぶ（`clear_all` は呼ばない）。
+    /// bevy の `RemovedComponents<Window>` は書かれた tick と次の tick の 2 回分バッファに残り、
+    /// 毎 tick 走る各登録システムは自分の read カーソルで「各除去を一度だけ」観測する。
     /// よって配置による取りこぼしは構造的に起きないが、WM_CLOSE の despawn が
     /// `UISetup`（create と同じ）等の前段で起きても **同一 tick の最終段**で確実に
     /// reconcile される `FrameFinalize`（13 本目）を選ぶ（破棄→registry drop→空遷移 hook→

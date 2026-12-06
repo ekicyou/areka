@@ -660,6 +660,10 @@ impl EcsWorld {
 
         mem_diag::emit_if_enabled(&mut self.mem_diag, &self.world, Instant::now);
 
+        // bevy の除去の記録はこれを呼ぶまで捨てられず、起動からの累計が溜まり続ける。
+        // `[mem]` 行がこの tick の記録まで数えるよう、その後に置く。
+        self.world.clear_trackers();
+
         true
     }
 }
@@ -703,6 +707,10 @@ mod tick_gate_wiring_tests;
 #[cfg(test)]
 #[path = "world_schedule_tests.rs"]
 mod schedule_tests;
+
+#[cfg(test)]
+#[path = "world_removed_messages_tests.rs"]
+mod removed_messages_tests;
 
 impl std::fmt::Debug for EcsWorld {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
