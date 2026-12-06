@@ -950,6 +950,56 @@ areka の tick の中の系も公開の口を使う（案 (i)）。結び方は 
 - メモリ: areka の WS は短い走り（約 5 分の窓）の中で両側とも増える（A 0.788・0.772 MB/分、B 0.462・0.566 MB/分。内訳の `growing=yes`）。門を入れる前からあり、門でおよそ半分になる。原因はまだ調べていない。
 - 生の結果: `results/iter-7/`（`compare.txt`・`compare.json`・`breakdown-compare.txt`・`followup.txt`・`legs-frame-cost.txt`・走りごとの `judge.txt`・`breakdown.txt`・`run-meta.txt`）。
 
+#### 周 7 の後: 待機の WorkingSet の増えを長い走りで見る（`memlong-1`・計測 1 本・直しなし）
+
+上の短い走りで出た WS の増え（0.46〜0.79 MB/分）が頭打ちになるかを、25 分の走りで確かめた。直しはしていない。
+
+- 走り: 3695b2a13 の release（`iter-7\bin-B`・門は既定で有効）、`long`（25 分）、印なし（`rust_log_profile = marks-off`）。走る直前に SSP を起こし（ゴーストはえも？？）、カーソルを (8,8) へ退け、走った後に SSP を `\-` で閉じた。1500.8 秒・CPU の採取 100 点・終了コード 0・台本の再生 131 回（`steady_talk`）。
+- 呼び方: `pwsh -NoProfile -File tools\perf\invoke-perf-run.ps1 -Profile long -Build release -GhostRoot <emo2 の folder=> -BalloonRoot <balloon.emo2-kakukaku=> -OutDir target\perf-loop\idle-cpu-load\iter-7\memlong-1 -AutoQuiet -Goal idle-cpu-load -BinDir target\perf-loop\idle-cpu-load\iter-7\bin-B -Companions ssp -CompanionGhost emo2`（パスは実際には絶対パスで渡した）。内訳は `python tools/perf/idle-breakdown.py run <出力先>`、判定は `python tools/perf/judge-perf.py <出力先>\run.log <出力先>\cpu.csv --mode verdict --build release`。
+- 出どころ: `target\perf-loop\idle-cpu-load\iter-7\memlong-1\procs.csv`（15 秒刻み）。`judge.txt`・`breakdown.txt`・`run-meta.txt` は `results/iter-7/memlong-1/` へ写した。
+
+##### 先に見た短い走りの形（周 7 の 4 本と順位付けの 1 本）
+
+- 起動の直後（最初の 15 秒）に約 +32 MB の段があり、これはウォームアップの中。定常の窓では、約 +1.6 MB 増えて 15〜30 秒で戻る山が 1 本に 2〜4 回あり、ときどき約 +1.0〜1.7 MB の段が戻らずに底が上がる。
+- 1 分ごとの private の底は、A1 で 245.5 → 246.7 → 246.7 → 248.0 → 249.1 → 249.1 MB、順位付けの走りで 244.9 → 245.2 → 245.3 → 246.6 → 246.7 → 246.8 MB（最後の 3 分は平ら）。7 分の走りでは、頭打ちか増え続けかを分けられない。
+- この待機は台本が多い。emo2 は 15〜30 秒ごとに OnSecondChange で話し（1 本に約 36 回）、そのたびにバルーンを隠して出し直す。山は台本の始まりの少し後に出るが、全部の台本の後に出るわけではない。
+- MCP の記録の置き場（`areka_session::log_history`）は種別ごとに 1000 件の上限があり、1 本に入る台本の記録は約 19 件なので、増えの元ではない。
+
+##### areka の 1 分ごとの底（MB・その分の中の最小）
+
+| 分 | 1 | 3 | 5 | 8 | 10 | 12 | 15 | 18 | 20 | 21 | 24 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `private_bytes` | 246.9 | 245.5 | 247.1 | 247.2 | 247.6 | 247.6 | 247.7 | 247.9 | 247.9 | 248.2 | 248.2 |
+| `working_set_bytes` | 278.1 | 276.9 | 278.8 | 279.1 | 279.4 | 279.5 | 279.7 | 280.0 | 280.1 | 280.3 | 280.4 |
+
+- `working_set_bytes` − `private_bytes` は走りを通して約 32 MB（31.9〜32.2 MB）。増えは全部 private のヒープにある。
+- 底の上に、約 +1.5 MB 増えて戻る山が短い走りと同じく乗る。分の中の最大は 249〜250 MB に届き、走りの最後の採取（250.04 MB）もこの山に当たる。
+
+##### 傾き（MB/分・最小二乗）
+
+| 窓 | `private_bytes` | `working_set_bytes` |
+|---|---|---|
+| 最初の 10 分（1.0〜10.8 分） | 0.109 | 0.181 |
+| 最後の 10 分（14.8〜24.8 分） | 0.064 | 0.080 |
+| 定常の全体（1.0〜24.8 分） | 0.065 | 0.102 |
+
+- 道具の行は `ws slope_mb_per_min=0.102 range_mb=5.23 growing=yes`（`breakdown.txt`）。0.1 MB/分の線をわずかに超える。
+- 5 分から 24 分までの底の増えは約 1.1 MB で、その間の台本は 108 回。台本 1 回あたり約 10 KB で、1 つの山（約 1.5 MB）より小さい。
+- 同じ走りの SSP（えも？？）の `private_bytes` は 48.8 → 56.6 MB で、傾きは最初の 10 分 0.415 MB/分・最後の 10 分 0.183 MB/分・全体 0.357 MB/分（`working_set_bytes` は 77.2 → 84.4 MB・全体 0.312 MB/分）。同じ条件で SSP の方が速く増える。
+
+##### 判断
+
+- 短い走りの 0.46〜0.79 MB/分は、起動の後の落ち着きと、6 分の窓に入った山が大半だった。25 分では 0.06〜0.08 MB/分まで下がり、後半は前半の約半分の速さになる。
+- ただし底はまだ少しずつ上がっており（約 0.06 MB/分）、25 分の中で頭打ちになったとは示せていない。台本ごとに数 KB ずつ残り、その増え方が鈍っていく形で、割り当て器の落ち着きに見えるが、確かめていない。
+- 原因の調べと直しは新しい spec `idle-memory-growth`（brief は 1bdcfdc99）へ渡す。本 spec では記録だけで閉じ、コードは変えない（WorkingSet を縮める直しをしないのは §5 の「目標と直し」と同じ）。
+
+##### 同じ走りの CPU（⑷a・⑷b）
+
+- ⑷a は合格（定常の平均 2.62%・上限 3.0%・採取 96 点・1425 秒）。
+- ⑷b（20 分を超えて上がり続けない）は不合格。後半窓の傾きは +0.0596 %/分で上限 0.05 %/分をわずかに超えた。もう 1 つの条件の末尾窓 − 中間窓は 3.30% − 3.24% = +0.07% で上限 0.3% の内。
+- 目標定義（`tools/perf/goals/idle-cpu-load.toml`）は最終判定の水準を `long_profile = "short"`、最終判定の判定式を `final_criteria = ["4a"]` にしている。このため ⑷b は本 spec の完了の条件に入らず、この結果は記録だけにする。
+- ⑴〜⑶ は合格（系列 TargetId(0)/1000 の p95 161.6ms・定常の取り返し 0 件・新しい割り当て 0）。
+
 ## 7. 件 2
 
 出どころ: 長い間隔と `held_by` は `python tools/perf/idle-breakdown.py gaps <走り>`（各フォルダの `gaps.txt`）。間隔の中の tick の窓と、間隔の前後の台本と SERIKO の動きは、同じフォルダの `run.log` の `[tick] kind=window` の行（`ticks`・`skipped`・`heartbeat`・`max_us`）と、`kanade: 応答にスクリプト`・`areka_seriko` の `loop 抽選発火`・`loop 末尾残留`・`bind 適用`・`bind から外れた`・`loop 停止` の行を時刻で並べて読んだ。分けの規則は設計の前提 A10（tick が重なる間隔では apply・compose・present を和に足さない）。走りは節 1 の 4 本（SSP の emo2 と同時）で、SSP を止めた走りは取っていない。
