@@ -177,6 +177,39 @@ fn omitted_script_reaches_only_the_latest_seat() {
     assert!(got_script(&kanades[1]));
 }
 
+/// 2 体のうち片方だけが忙しくても、宛先の席の答えに `scriptbusy` は混ざらない（問い合わせは宛先の席にだけ届く）。
+#[test]
+fn status_answer_of_a_seat_ignores_the_other_seat_being_busy() {
+    let (mut world, actives, kanades) = two_seat_world();
+    let (req, pending) =
+        ToolRequest::new(ToolCall::GetStatus(areka_mcp::tools::get_status::Args {
+            ghost_name: Some("ぱすた".to_string()),
+        }));
+    dispatch(&mut world, &actives, req);
+    assert!(kanades[1].try_recv().is_err(), "もう一方の席へは届かない");
+    let Ok(KanadeMsg::StatusQuery { reply }) = kanades[0].try_recv() else {
+        panic!("宛先の席へ問い合わせが届くはず");
+    };
+    reply
+        .send(areka_kanade::StatusQueryReply {
+            status: areka_kanade::ExecutionStatus::derive(
+                &areka_kanade::ExecutionSnapshot::INACTIVE,
+            ),
+            script_busy: false,
+        })
+        .expect("返信端は生きている");
+    crate::mcp::drain(&mut world);
+    let answered = pending
+        .try_answer()
+        .ok()
+        .flatten()
+        .expect("答えが届いている");
+    assert_eq!(
+        answered.outcome.content,
+        vec![areka_mcp::ToolContent::Text(String::new())]
+    );
+}
+
 /// 実際に起こした 2 体の World では、起動中のゴーストは A・B の 2 件が起きた順に、それぞれの席と根で並ぶ。
 #[test]
 fn active_lists_both_running_seats_in_boot_order() {

@@ -9,7 +9,7 @@ use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test}
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use areka_kanade::{ExecutionSnapshot, ExecutionStatus};
+use areka_kanade::{ExecutionSnapshot, ExecutionStatus, StatusQueryReply};
 use areka_mcp::tools::get_status::Args;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use bevy_ecs::world::World;
@@ -385,13 +385,13 @@ fn ask(world: &mut World, ghost_name: Option<&str>) -> (Pending, Vec<CapturedEve
             ASK,
             req.reply,
             |reply| KanadeMsg::StatusQuery { reply },
-            |_: ExecutionStatus, gone| outcome::value(gone),
+            |_: StatusQueryReply, gone| outcome::value(gone),
         )
     });
     (pending, events)
 }
 
-fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<ExecutionStatus> {
+fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<StatusQueryReply> {
     match rx.try_recv() {
         Ok(KanadeMsg::StatusQuery { reply }) => reply,
         other => panic!(
@@ -401,8 +401,11 @@ fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<ExecutionStatus> {
     }
 }
 
-fn idle() -> ExecutionStatus {
-    ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE)
+fn idle() -> StatusQueryReply {
+    StatusQueryReply {
+        status: ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE),
+        script_busy: false,
+    }
 }
 
 /// 「降りた」の文言は `ghost_name` の有無で 2 通り（返事を受けた `answer` へも同じ文言を渡す）。

@@ -195,6 +195,60 @@ fn sakurascript_missing_script_and_string_strict_are_invalid_params() {
     );
 }
 
+/// `dump_balloon` の `hide` の項目でない値・配列でない値・文字列でない要素は `-32602`・受け手へ届かない。
+#[test]
+fn dump_balloon_bad_hide_is_invalid_params() {
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": ["bogus"] }),
+        "argument hide items must be one of balloonmarker, balloonnum",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": "balloonmarker" }),
+        "argument hide must be array",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": [1] }),
+        "argument hide must be array of string",
+    );
+}
+
+/// 大小文字の違う `hide` の値は通り、型の付いた `hide` として受け手へ届く。
+#[test]
+fn dump_balloon_hide_in_other_case_reaches_the_receiver() {
+    let (registry, rx) = all_entrances(LONG_WAIT);
+    let (_server, addr) = serve(registry);
+    let receiver = thread::spawn(move || {
+        let request = rx.recv_timeout(RECV_WAIT).expect("受け手へ届いた");
+        let call = request.call.clone();
+        request.reply.send(outcome::ng("not implemented yet"));
+        call
+    });
+    let result = Response::result(&post_legacy(
+        addr,
+        "tools/call",
+        1,
+        Some(call_params(
+            "dump_balloon",
+            json!({ "hide": ["BalloonNum"] }),
+        )),
+    ));
+    assert_eq!(result["isError"], true, "{result}");
+    assert_eq!(
+        receiver.join().expect("偽の受け手が panic しなかった"),
+        ToolCall::DumpBalloon(dump_balloon::Args {
+            scope: None,
+            ghost_name: None,
+            hide: vec![dump_balloon::HideItem::BalloonNum],
+        })
+    );
+}
+
 /// 12 本のどれでもない名前は `-32602`・受け手へ届かない。
 #[test]
 fn name_outside_twelve_is_invalid_params() {
@@ -301,6 +355,7 @@ fn each_of_nine_reaches_the_receiver_with_typed_args() {
             ToolCall::DumpBalloon(dump_balloon::Args {
                 scope: Some(0),
                 ghost_name: emo(),
+                hide: vec![],
             }),
         ),
     ];

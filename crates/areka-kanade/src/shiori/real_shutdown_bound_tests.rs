@@ -152,7 +152,7 @@ fn force_quit_with_held_completions_ends_after_the_single_watchdog_cut() {
             .send(post(format!("t{index}"), true))
             .expect("kanade に届く");
     }
-    let (status_reply, status) = areka_actor::reply_channel();
+    let (status_reply, status) = areka_actor::reply_channel::<crate::StatusQueryReply>();
     kanade
         .send(KanadeMsg::StatusQuery {
             reply: status_reply,

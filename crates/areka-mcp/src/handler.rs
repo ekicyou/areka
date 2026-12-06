@@ -66,8 +66,10 @@ impl ArekaHandler {
                 move |ctx: ToolCallContext<'_, Self>| {
                     // `arguments` が無ければ `{}` として検査し、そのまま渡す（registry の約束）。
                     let args = ctx.arguments.unwrap_or_default();
-                    if let Err(reason) = check_arguments(&schema, &args) {
-                        debug!(tool = %name, reason = %reason, "MCP: 引数が inputSchema に合わない");
+                    if let Err(reason) = check_arguments(&schema, &args)
+                        .and_then(|()| crate::tools::check_values(&name, &args))
+                    {
+                        debug!(tool = %name, reason = %reason, "MCP: 引数が inputSchema か値の表に合わない");
                         return Box::pin(std::future::ready(Err(ErrorData::invalid_params(
                             reason, None,
                         ))));
