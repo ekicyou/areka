@@ -1,4 +1,4 @@
-//! SSP 2.9.05 と同じ 10 本のツールの入口。
+//! SSP 2.9.42 と同じ 10 本のツールの入口。
 //!
 //! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script` と `set_property`）・
 //! 検査を通った呼び出し・登録表を組む受け口・中継へ渡す定義の列（[`all_specs`]）を置く。
@@ -77,7 +77,7 @@ impl ToolCall {
 /// 検査を通った arguments を `ToolCall` へ詰め替える関数。
 pub(crate) type Parse = fn(&Map<String, Value>) -> ToolCall;
 
-/// 10 本の表（定義の文字列, 詰め替え）。並びの正本＝SSP 2.9.05 の `tools/list` の並び。
+/// 10 本の表（定義の文字列, 詰め替え）。並びの正本＝SSP 2.9.42 の `tools/list` の並び。
 pub(crate) const TABLE: [(&str, Parse); 10] = [
     (
         get_active_ghost_list::DEFINITION,

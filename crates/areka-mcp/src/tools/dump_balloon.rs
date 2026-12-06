@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use super::ToolCall;
 
-/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.05.json）のこのツールの 1 個ぶんを逐語で貼る。
+/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.42.json）のこのツールの 1 個ぶんを逐語で貼る。
 pub(super) const DEFINITION: &str = r##"{
     "name": "dump_balloon",
     "title": "Dump Balloon Image",
@@ -15,6 +15,13 @@ pub(super) const DEFINITION: &str = r##"{
             "scope": {
                 "type": "integer",
                 "description": "Optional: character scope whose balloon is captured (0 = \\0, 1 = \\1, ...). Default 0"
+            },
+            "hide": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                },
+                "description": "Optional: items to leave out; the balloon is then redrawn from its current state without them (the screen is not affected). \"balloonmarker\" = SSTP marker (sender of a script received via SSTP, or \\![set,balloonmarker] text), \"balloonnum\" = \\![set,balloonnum] text"
             },
             "ghost_name": {
                 "type": "string",
