@@ -29,12 +29,12 @@
 
 ### This Spec Owns
 
-- **測りの道具の足し**: `invoke-perf-run.ps1` の相手のプロセスと WorkingSet の採取（`procs.csv`）と走りの条件の欄、内訳の集計 `idle-breakdown.py`、自走の改善ループの目標 `idle-cpu-load` とその目標を回すための道具の足し。
-- **新しい時間の印**: target `wintf::cost`（tick・クリック透過の評価）と `areka_seriko::cost`（SERIKO の刻み）の `[cost]` 行。bevy のタスクプールのワーカーをスレッド名簿へ載せること。
+- **測りの道具の足し**: `invoke-perf-run.ps1` の相手のプロセスと WorkingSet の採取（`procs.csv`）と走りの条件の欄、走りの前にカーソルを定位置へ置くこと（`invoke-perf-run.facts.ps1`）とその自己較正（`invoke-perf-run.selftest.ps1`）、内訳の集計 `idle-breakdown.py`、自走の改善ループの目標 `idle-cpu-load` とその目標を回すための道具の足し。
+- **新しい時間の印**: target `wintf::cost`（tick・クリック透過の評価）と `areka_seriko::cost`（SERIKO の刻み）の `[cost]` 行。target `areka_runtime::frame_cost` の `[frame_cost]` 行（毎フレームの処理の相別の所要・`crates/areka-runtime/src/frame/phase_cost.rs`）。bevy のタスクプールのワーカーをスレッド名簿へ載せること（確かめは専用のテストバイナリ `crates/wintf/tests/compute_pool.rs`）。
 - **内訳と測りの記録**: `.kiro/specs/idle-cpu-load/verification.md`・`loop-ledger.md`・`results/`。
 - **直し**: ループが内訳から選んで入れる直し。場所がほかの spec の持ち物（刻みを省く門〔`tick-gate-adoption`〕・背景の結果で tick を起こす仕組み〔`background-result-tick-wake`〕）でも、本 spec の中で入れる。
 - **件 2 の切り分け**と、areka の側なら直し。
-- **刻みを省く門の公開の口（F1）**: wintf の公開の口 `TickWaker`・`WakingSender`・`waking_channel`（背景のスレッドから次の tick を起こす）と `EcsWorld::set_tick_gate`（門の有効をアプリが組み立て時に決める）。門を有効にしても wintf の部品がすべて正しく動くこと（文字送りを含む）。
+- **刻みを省く門の公開の口（F1）**: wintf の公開の口 `TickWaker`・`WakingSender`・`waking_channel`（背景のスレッドから次の tick を起こす）と `EcsWorld::set_tick_gate`（門の有効をアプリが組み立て時に決める）。wintf に依存しないエンジンが届けた後に呼ぶ `areka-actor` の配送の呼ばれ口（`crates/areka-actor/src/delivery.rs` の `install_delivery_hook`・`delivered`）。門を有効にしても wintf の部品がすべて正しく動くこと（文字送りを含む）。
 
 ### Out of Boundary
 
@@ -48,7 +48,7 @@
 ### Allowed Dependencies
 
 - `tools/perf/` の既存の道具（`invoke-perf-run.ps1`・`check-quiet.ps1`・`judge-perf.py`・`perf-rank.py`・`perf-compare.py`・`perf-loop.ps1`・`perf-ledger.py`・`perf_lines.py`）を呼び、その出力を読む。
-- Windows の性能カウンタ（`Get-Counter` の `\Process(*)\…`・`\GPU Process Memory(*)\…`）。新しい外部の依存は足さない（Cargo.toml・Python のパッケージともに変更 0）。
+- Windows の性能カウンタ（`Get-Counter` の `\Process(*)\…`・`\GPU Process Memory(*)\…`）。新しい外部の依存は足さない（Python のパッケージは変更 0）。Cargo.toml は 7 本を変える: wintf に機能 `test-support`（試しの口 `tick_waker::testing`）を足し、areka・areka-runtime・areka-session・areka-input・areka-placement・areka-emo-text の 6 本が wintf をその機能つきで dev-dependency に足す。外部のクレートは足さない。
 - `tracing` の debug の行と `tracing::enabled!` の前置ガード（`tick_diag.rs`・`render.rs` と同じ型）。
 - wintf のスレッド名簿 `thread_registry::register_current_thread`、bevy_tasks 0.19 の `TaskPoolBuilder::on_thread_spawn`（wintf は `bevy_tasks` を既に直接の依存に持つ）。
 - 依存の向き: `areka` → `areka-runtime` → `areka-seriko`／`wintf`。areka-seriko は wintf に依存しない（印の集計の型は各クレートに置く）。
@@ -166,6 +166,21 @@ crates/wintf/src/ecs/world/
 ├── cost_diag.rs                   # 新規。[cost] 行の 1 秒窓の集計と行の組み立て（target wintf::cost）
 └── cost_diag_tests.rs             # 新規。行の形・窓の閉じ方・守りが偽のとき何もしないこと
 
+crates/wintf/src/ecs/world/
+├── tick_waker.rs                  # 新規。TickWaker・WakingSender・waking_channel と試しの口 tick_waker::testing（機能 test-support）
+└── tick_waker_tests.rs            # 新規。起こしの旗と期限・届いた送りの旗
+
+crates/wintf/tests/
+└── compute_pool.rs                # 新規。World を組むと ComputeTaskPool のワーカーが名簿に載る（プールはプロセスに 1 つなので専用のテストバイナリ）
+
+crates/areka-runtime/src/frame/
+├── phase_cost.rs                  # 新規。[frame_cost] 行（target areka_runtime::frame_cost・席ごとの相の壁時計を 1 秒の窓でまとめる・既定 OFF）
+└── phase_cost_tests.rs            # 新規。行の形・窓の閉じ方
+
+crates/areka-actor/src/
+├── delivery.rs                    # 新規。配送の呼ばれ口（install_delivery_hook・delivered）
+└── delivery_tests.rs              # 新規。フックの導入と呼び出し
+
 crates/areka-seriko/src/
 ├── cost_diag.rs                   # 新規。同じ形の [cost] 行（target areka_seriko::cost・cat=seriko_tick）
 └── cost_diag_tests.rs             # 新規。wintf 側と同じ見本の行で形を固定
@@ -179,6 +194,8 @@ crates/areka-seriko/src/
 ### Modified Files
 
 - `tools/perf/invoke-perf-run.ps1` — `-Companions`（相手のプロセス名の列）を受け、採取の輪で `invoke-perf-run.procs.ps1` を呼ぶ。`run-meta.txt` に条件の欄を足す（既存の欄は変えない）。走りの前の確かめが通らなければ走りを始めない。
+- `tools/perf/invoke-perf-run.facts.ps1` — 走りの前にカーソルを定位置（物理 px (8,8)）へ置き、`run-meta.txt` の `cursor_park` に書く（`Move-CursorToPark`）。
+- `tools/perf/invoke-perf-run.selftest.ps1` — 相手のプロセスの引数の確かめ・静かさの確かめの答えの扱いほか、足した道の自己較正。
 - `tools/perf/perf-loop.measure.ps1`・`perf-loop.common.ps1` — 目標の定義の新しい鍵（下の「目標の定義」）を読む: 出力の根、相手のプロセス、順位付けと交互の走りの `RUST_LOG` の足し、判定の走りの本数と判定式の選び。`rank` と `compare` の後に `idle-breakdown.py` を呼ぶ。
 - `tools/perf/perf_ledger_goal.py` — `GOAL_SCHEMA` に任意の鍵を足す。`GOAL_TEXT_TEMPLATE` の合否の文を目標の定義（判定の走りの本数・判定式・水準）から組む。
 - `tools/perf/perf-loop.selftest*.ps1`・`perf_ledger_selftest.py` — 新しい鍵の有無の両方で今までの結果が変わらないことを足す。
