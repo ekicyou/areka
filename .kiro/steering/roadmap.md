@@ -132,7 +132,7 @@ Wave C33 0本（2 本とも着地・次のウェーブは /kiro-next で組む�
 | ウェーブ | spec | 入る条件 | 要件定義 |
 |---|---|---|---|
 | C34（見込み・1 本） | `idle-cpu-load` | C33 の全部の着地。測ることが本体＝静かな机で単独（ほかの spec と並べない） | Opus |
-| C35（見込み・4 本） | `ghost-call`・`windows-rs-boundary-prep`・`mcp-ssp-catch-up`・`background-result-tick-wake` | C34 の着地（`ghost-call` は `multi-ghost-closing` の後、`windows-rs-boundary-prep` と `mcp-ssp-catch-up` は `multi-ghost-closing` と `main.rs`・kanade の `msg.rs`／`actor.rs`、`background-result-tick-wake` は `extra-character-windows` と `switch_assets.rs`）。4 本の間は約束つきで重なり 0＝`ghost-call` は受け口を新しいファイルに置き `change_cue.rs` に触らない・`background-result-tick-wake` は本体の `main.rs` と `Cargo.lock` に触らない（MCP の送り口の旗は依存を足さずに起こす。無理なら `windows-rs-boundary-prep` の着地を待つ）・`mcp-ssp-catch-up` は `areka-mcp` の `tools/bridge.rs`・`server.rs` に触らない。`Cargo.lock` の席は `windows-rs-boundary-prep`。`idle-cpu-load` が直しの spec を v0.2.0 へ起票したら、その spec と触るファイルを突き合わせる | どれも Opus |
+| C35（見込み・5 本） | `ghost-call`・`windows-rs-boundary-prep`・`mcp-ssp-catch-up`・`background-result-tick-wake`・`idle-memory-growth` | C34 の着地。`idle-memory-growth` は測りと原因の調べが先で、直しは並走の spec の着地の後に `main` を取り込んでから入れる＝ほかの 4 本とファイルが重ならない（机は取らず、SSP と画面だけ他の走りと伝言で合わせる）（`ghost-call` は `multi-ghost-closing` の後、`windows-rs-boundary-prep` と `mcp-ssp-catch-up` は `multi-ghost-closing` と `main.rs`・kanade の `msg.rs`／`actor.rs`、`background-result-tick-wake` は `extra-character-windows` と `switch_assets.rs`）。4 本の間は約束つきで重なり 0＝`ghost-call` は受け口を新しいファイルに置き `change_cue.rs` に触らない・`background-result-tick-wake` は本体の `main.rs` と `Cargo.lock` に触らない（MCP の送り口の旗は依存を足さずに起こす。無理なら `windows-rs-boundary-prep` の着地を待つ）・`mcp-ssp-catch-up` は `areka-mcp` の `tools/bridge.rs`・`server.rs` に触らない。`Cargo.lock` の席は `windows-rs-boundary-prep`。`idle-cpu-load` が直しの spec を v0.2.0 へ起票したら、その spec と触るファイルを突き合わせる | どれも Opus |
 | C36（見込み・1 本） | `windows-rs-migration` | C35 の全部の着地（`windows-rs-boundary-prep` の後・ほかの全部の spec とファイルが重なる＝単独・`Cargo.lock` の席） | Opus |
 
 C36 で v0.2.0 の spec は 0 本になる見込み＝その次のウェーブが `/update` → `/release 0.2.0`（`idle-cpu-load` が直しの spec を起票したら、その分だけ後ろへずれる）。`doc-compat-architecture-rename` は、`doc/COMPAT_ARCHITECTURE.md` に行を足す・書き直す spec と同じウェーブに置けない（C33 は 2 本とも §8 に行を足しうる）。
@@ -145,13 +145,16 @@ Opus
 ```
 
 ```
-Wave C35（見込み）4本（v0.2.0 4本）
+Wave C35（見込み）5本（v0.2.0 4本・版に縛らない 1本）
 【本来の次の版 v0.2.0】
 Opus
 /kiro-start ghost-call
 /kiro-start windows-rs-boundary-prep
 /kiro-start mcp-ssp-catch-up
 /kiro-start background-result-tick-wake
+【版に縛らない（測ることが本体）】
+Opus
+/kiro-start idle-memory-growth
 ```
 
 ```
@@ -2024,6 +2027,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 > 出どころは `idle-cpu-load` の 25 分の長い走り。待機中の areka の private ヒープがトーク 1 回あたり約 8〜10 KB ずつ底を上げる疑いがあり、25 分では頭打ちと遅い増えを分けられなかった。着手の席は次の棚卸で組む。
 
 - **版**: 版に縛らない（測ることが本体）。測りと原因の調べは必須、直しは並走の開発 spec の完了と `main` の取り込みの後。メモリの測りなので排他テストの机は取らない（SSP と画面だけ他のセッションと合わせる）。
+- **席**: C35（`idle-cpu-load` の着地の次のウェーブ）に並走で入れる。
 
 #### Specs (dependency order)
 
