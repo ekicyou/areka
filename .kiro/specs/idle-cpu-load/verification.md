@@ -931,6 +931,25 @@ areka の tick の中の系も公開の口を使う（案 (i)）。結び方は 
 - 名簿 `AREKA_PRODUCERS` は 42 行（公開の口を使う本番ファイルと呼出の種類ごと）。逆向きの照合が、口を使うのに名簿に無いファイルを赤にする。
 - 門の周より前の調べの表（「背景の結果」ほか）に出る旗 `PRESENT` は、今の `APP`。
 
+##### 確かめと交互の比べ（採用）
+
+- 全体テスト: `cargo test --workspace --no-fail-fast` 16,366 本緑・0 赤・80 無視、整形の検査も緑（コミット 3695b2a13）。
+- 見た目の追随: `FOLLOWUP RESULT overall=PASS clickthrough=PASS drag=PASS dpi=PASS balloon_follow=PASS`（3695b2a13 の release・`AREKA_TICK_GATE=unset -> gate=true`）。
+- 交互の比べは A＝aa56e320f（門を入れる前のコミット・門は無効）、B＝3695b2a13（門は既定で有効）。A の実行体は `git archive` で書き出したツリーから同じ release の設定（`line-tables-only`・32bit の SHIORI の手伝いつき）で組んだ。4 本とも走る直前に SSP を起こし（ゴーストはえも？？）、カーソルを (8,8) へ退け、走った後に SSP を `\-` で閉じた。
+
+| 走り | 側 | areka CPU 定常の平均 | p50 | 回した tick/秒 | 省いた割合 | 回した 1 回の壁時計 | 1 秒あたりの壁時計 | SSP CPU | SSP WS | areka WS | 毎フレームの処理（回数・1 回・1 秒あたり） |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1 | A | 4.73% | 3.11% | 120.02 | 0.000 | 278µs | 33.3ms | 1.88% | 78.27MB | 279.25MB | 50,257 回・76.5µs・9.18ms |
+| B1 | B | 2.20% | 1.56% | 7.65 | 0.936 | 1,099µs | 8.41ms | 1.55% | 78.54MB | 277.52MB | 3,208 回・308.7µs・2.36ms |
+| A2 | A | 6.87% | 6.22% | 120.02 | 0.000 | 277µs | 33.3ms | 1.81% | 78.34MB | 278.38MB | 50,259 回・73.9µs・8.86ms |
+| B2 | B | 4.66% | 4.66% | 7.53 | 0.937 | 1,081µs | 8.14ms | 2.27% | 78.13MB | 278.41MB | 3,156 回・297.0µs・2.24ms |
+
+- 比べの結果: `PERF-COMPARE RESULT verdict=ADOPTED delta=-2.37 noise=2.14 code=0`（A の平均 5.80%・B の平均 3.43%・ばらつきは |A1−A2|）。差がばらつきの外なので、ばらつきが測り直しの閾値（1.0）を超えていても測り直さない（採否は変わらない）。
+- 副の指標: 画面更新の間隔の p95 は A 161.0ms・B 161.2ms、取り返しと割り当ては両側とも 0。
+- A1 と A2 の差 2.14 は、ほぼ全部が tick の固定費（1.46% → 5.96%）に乗っている。tick の数と 1 回の壁時計は同じなので、UI スレッドの CPU の割り付けの揺れと見ている（確かめていない）。
+- メモリ: areka の WS は短い走り（約 5 分の窓）の中で両側とも増える（A 0.788・0.772 MB/分、B 0.462・0.566 MB/分。内訳の `growing=yes`）。門を入れる前からあり、門でおよそ半分になる。原因はまだ調べていない。
+- 生の結果: `results/iter-7/`（`compare.txt`・`compare.json`・`breakdown-compare.txt`・`followup.txt`・`legs-frame-cost.txt`・走りごとの `judge.txt`・`breakdown.txt`・`run-meta.txt`）。
+
 ## 7. 件 2
 
 出どころ: 長い間隔と `held_by` は `python tools/perf/idle-breakdown.py gaps <走り>`（各フォルダの `gaps.txt`）。間隔の中の tick の窓と、間隔の前後の台本と SERIKO の動きは、同じフォルダの `run.log` の `[tick] kind=window` の行（`ticks`・`skipped`・`heartbeat`・`max_us`）と、`kanade: 応答にスクリプト`・`areka_seriko` の `loop 抽選発火`・`loop 末尾残留`・`bind 適用`・`bind から外れた`・`loop 停止` の行を時刻で並べて読んだ。分けの規則は設計の前提 A10（tick が重なる間隔では apply・compose・present を和に足さない）。走りは節 1 の 4 本（SSP の emo2 と同時）で、SSP を止めた走りは取っていない。

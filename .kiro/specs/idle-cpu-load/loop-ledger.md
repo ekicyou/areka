@@ -1,15 +1,15 @@
 ## 状態
 - goal: idle-cpu-load
 - iteration: 7
-- phase: RANK
+- phase: RECORD
 - pending_run: -
-- streak_no_gain: 2
-- best_idle_cpu_pct: 3.75
+- streak_no_gain: 0
+- best_idle_cpu_pct: 3.43
 - baseline_idle_cpu_pct: 6.45
 - started_at: 2026-12-05T09:50:57Z
 - run: 46098416
 - capabilities: elevated:false;xperf:true;pdb:true;function_stage:UNAVAILABLE;reason:not_elevated;judge:0.6.0;python:3.13.17;pwsh:7.7.0;checkin_min:30;selftest:ok
-- previous_phase: -
+- previous_phase: DECIDE
 - toolfix_used: 0
 - not_quiet_retries: 0
 
@@ -102,3 +102,21 @@
 - skipped_candidates: -
 - duration_min: -
 - reason: prep_no_measurement: 計測なしの準備の周（製品のコードは変えずテストだけ）; reopened: FINAL（STOPPED reason=deadline）から set-phase IMPLEMENT --iteration 6（周 5 は SELECT から期限で FINAL へ進み記録なし・作業場 iter-5 と分ける）; enumeration: verification.md §6 周 6（回数 N・時刻 T・変化 C・入力 I・描画 P・背景の結果 B・診断 D と付録の 370 か所の洗い出し）; review: 3 回目で APPROVED（1・2 回目は P5〜P7・P8〜P12 の抜けで差し戻し）; gaps_for_gate_iter: N2・T8・T11・C3・P3・P5・P6・P8・P10・P11・P13・B1〜B25（T6 は扱いを決める）; next: AREKA_TICK_GATE=1 の rank 1 本で省略率 → 穴の直しと決定論テスト → 門を既定で入れる → A/B → FINAL; takeover: tick-gate-adoption・background-result-tick-wake の範囲を本 spec で行う（要件 8.1〜8.3）
+
+## 周 7 — 2026-12-06T02:41:24Z
+- hypothesis: 何も変わらない画面更新では 13 本のスケジュールを回さない（刻みを省く門・F1）。門は wintf の公開の口（TickWaker・WakingSender・waking_channel・EcsWorld::set_tick_gate）として整え、周 6 で挙げた穴（N2・T8・P3・P5・P6・P8・P10・P11・P13・T11・C3・B1〜B25・T6）を決定論テストつきで直してから、areka で既定で有効にする（AREKA_TICK_GATE は上書きの安全弁）
+- candidate: F1（刻みを省く門・開発者の順・requirements.md の改訂欄 2026-12-06）・省略率の測りは iter-7\rank（AREKA_TICK_GATE=1）
+- files_changed: commit 3695b2a13 の 132 ファイル（wintf の world/tick_waker.rs(new)・tick_wake.rs（pub(crate)・PRESENT→APP）・typewriter・composite・monitor_systems・drag/reentry・task_pool、areka-actor の delivery.rs(new)・reply.rs（ReplySender の Drop）、kanade・sylphya・mcp の delivered、areka-runtime・areka-placement・areka-emo-text・areka-input・areka-session の結線、areka の tick_gate_config（既定で有効）・install/update/roots/seat_cues の waking_channel・mcp poll_later・menu trigger、各兄弟テスト）と spec の design.md・verification.md
+- runs: A1=iter-7\A1(4.73) B1=iter-7\B1(2.20) A2=iter-7\A2(6.87) B2=iter-7\B2(4.66)
+- before_idle_cpu_pct: 5.80
+- after_idle_cpu_pct: 3.43
+- delta_pct: -2.37
+- noise_pct: 2.14
+- secondary: p95_ms=161.023/161.174, catchup=0/0, allocs=0/0
+- tests: green (cargo test --workspace --no-fail-fast 16,366 passed, 0 failed, 80 ignored; fmt ok)
+- followup: PASS clickthrough=PASS drag=PASS dpi=PASS balloon_follow=PASS（3695b2a13・gate=true）
+- verdict: ADOPTED
+- commit: 3695b2a13
+- skipped_candidates: -
+- duration_min: -
+- reason: ADOPTED: Δ −2.37 はばらつき 2.14 の外（PERF-COMPARE RESULT verdict=ADOPTED delta=-2.37 noise=2.14）; A=bin-A aa56e320f（git archive で書き出し・target-A で release＋line-tables-only・32bit helper は経路長の LNK1104 を避けて target\hA で組んだ）・gate=false、B=bin-B 3695b2a13・gate=true（run.log の tick_gate_config 行で確かめた）; skip_ratio: B1 0.936・B2 0.937（回した tick 7.65/7.53 回/秒）・A は 0.000; secondary_tick: avg_tick_wall_us A 278/277 → B 1,099/1,081（回した回だけ・1 秒あたりの壁時計は 33.3/33.3ms → 8.41/8.14ms）; secondary_frame_cost: µs/run A 76.5/73.9 → B 308.7/297.0・1 秒あたり 9.18/8.86ms → 2.36/2.24ms; dashboard: SSP CPU A1 1.88 B1 1.55 A2 1.81 B2 2.27・SSP WS 78.1〜78.5MB・areka WS 277.5〜279.3MB; ws_growth: areka WS は短い走り（約 5 分の窓）の中で両側とも増える（A 0.788/0.772・B 0.462/0.566 MB/分・breakdown の growing=yes）。門より前からある（A 側）・門でおよそ半分になる・原因は未調査; noise_note: A1 と A2 の差 2.14 は tick_fixed（1.46→5.96）にほぼ全部が乗り、tick 数と 1 回の壁時計は同じ（UI スレッドの CPU の割り付けの揺れの見立て・未確かめ）; recheck_skipped: ばらつき 2.14 ≧ recheck_noise_pct 1.0 だが Δ がばらつきの外で採否は変わらないので測り直さない; review: 門の差分は進行役のレビューで APPROVED（part 1 差し戻しの後に 1 つの差分で）; next: メモリの増え（漏れの調べ）を FINAL の前に行うかを開発者に仰ぐ・FINAL の前で止める
