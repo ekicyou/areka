@@ -26,13 +26,13 @@ areka の MCP は「SSP と同じ 10 本のツールを、同じ定義・同じ�
 
 ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 
-正典に書いてない所（旗の並び順・`hide` が空の配列のとき・値の重複と大小文字・読み直しの間の振る舞いなど）は SSP の振る舞いを写す。旗の並び順・`hide` の空の配列と重複は要件の討議の前に SSP の MCP で測った（research.md §9）。まだ測っていないものは、本書では仮の決めを「前提」と明記して置き、要件の討議と設計の段で SSP の MCP を測って確かめる（測るときは、その SSP で動いているぱすたの開発のセッションに一声かける）。
+正典に書いてない所（旗の並び順・`hide` が空の配列のとき・値の重複と大小文字・読み直しの間の振る舞いなど）は SSP の振る舞いを写す。旗の並び順・`hide` の空の配列と重複は要件の討議の前に SSP の MCP で測った（research.md §9）。読み直しの対象ごとの振る舞いは設計の段の頭で測る（Requirement 3.7）。測るときは、その SSP で動いているぱすたの開発のセッションに一声かける。
 
 用語:
 
 - **宛先のゴースト**: ツールの `ghost_name` で引くゴースト。省いたときは最も後に起きた席のゴースト（今の宛先の決まりのまま）。
 - **台本**: ゴーストが再生するさくらスクリプトの 1 本。出どころ（MCP の `sakurascript`、`raise_event` でゴーストが返した台本、ゴースト自身のイベントの台本など）を問わない。
-- **再生待ち・再生中**: 台本を受け付けてキューに積んでから、その台本の再生が終わるまでの間。再生の終わりは、areka が今 `talking` を下ろす台本の終わりの時点と同じ。
+- **再生待ち・再生中**: 台本を受け付けてキューに積んでから、その台本の再生が終わるまでの間。再生の終わりは、areka が今 `talking` を下ろす台本の終わりの時点と同じ。ただし、台本を終わりまで再生して選択肢の選びを待っている間は、再生の終わった後として扱う（SSP の MCP の実測で選択肢の待ちは `choosing` だけ・research.md §9）。
 - **読み直し**: `reload` のツール、または台本の `\![reload,…]` で受け付けた、ゴースト・SHIORI・シェル・バルーン・descript の読み直し。
 - **読み直しの間**: 読み直しを受け付けてから、読み込みが終わって（成功でも失敗でも）ゴーストが台本とイベントを受け付けられるようになるまでの間。
 - **hide の項目**: `dump_balloon` の `hide` に渡せる値。`balloonmarker`（SSTP の印＝SSTP で受けた台本の送り主、または `\![set,balloonmarker]` の文字）と `balloonnum`（`\![set,balloonnum]` の文字）の 2 つ。
@@ -56,6 +56,7 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
   - 読み直しの間の `sakurascript`・`raise_event` など、`get_status` 以外のツールの答え（今のまま）。
   - `reload` の直後の `raise_event` が SSP で空振りや時間切れになる弱さを写すこと（写さない）。
   - `get_active_ghost_list` の答えの形を SSP 2.9.42 に合わせること（複数体の並びと宛先の決まりは今のまま）。
+  - 実機の走りを受け入れの条件にすること（受け入れは決定論テストで行う。SSP から取るのは 2.9.42 の `tools/list` と、Requirement 3.7 の測りだけ）。
 - **Adjacent expectations**:
   - 上流は着地済み。本 spec はその答えの形と取り決めをそのまま使う。
     - `mcp-kanade-tools`・`mcp-get-status`: `get_status` の答えの書式（語をカンマでつなぐ・空なら空の本文・`isError: false`）と宛先の決まり。
@@ -77,8 +78,8 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 
 1. When MCP のクライアントが `tools/list` を呼んだとき, the areka shall `get_status` と `dump_balloon` の定義（名前・title・description・inputSchema）を、保存した SSP 2.9.42 の `tools/list` の同じツールと 1 字も違わないものにする。
 2. The areka shall 先頭の 10 本の定義と並びを、保存した SSP 2.9.42 の `tools/list` と同じにし、areka 独自のツールをその後ろに今の順で並べる。
-3. The areka shall SSP 2.9.42 の `tools/list` の応答の全文（名前・title・description・inputSchema の逐語）を、リポジトリの `doc/ssp-mcp/` に保存する。
-4. The areka shall 各ツールの定義の逐語の出典の記述と、定義が保存と一致することを確かめるテストを、SSP 2.9.42 の保存に向ける。
+3. The areka shall SSP 2.9.42 の `tools/list` の応答の全文（名前・title・description・inputSchema の逐語）を、リポジトリの `doc/ssp-mcp/` に新しいファイルとして保存する。2.9.05 の保存（`tools-list-ssp-2.9.05.json`）は 2.9.05 の調べの記録として消さずに残す。
+4. The areka shall 各ツールの定義の逐語の出典の記述と、定義が保存と一致することを確かめるテストを、SSP 2.9.42 の保存に向ける（完了した spec の文書が 2.9.05 の保存を指す記述は直さない）。
 5. If 先頭の 10 本のどれかの定義が SSP 2.9.42 の保存と 1 字でも違うとき, then the areka shall テストを失敗させる。
 
 ### Requirement 2: `get_status` の `scriptbusy`（台本の待ちと再生）
@@ -88,13 +89,14 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 #### Acceptance Criteria
 
 1. While 宛先のゴーストに再生待ちまたは再生中の台本があるとき, the areka shall MCP の `get_status` の答えに旗 `scriptbusy` を含める。
-2. When `sakurascript` が `OK` を返した後に、同じ宛先へ `get_status` を呼んだとき, the areka shall その台本の再生が終わる前であれば、答えに `scriptbusy` を含める（`OK` の直後の 1 回目の `get_status` でも必ず含める）。
+2. When `sakurascript` が `OK` を返した後、または `raise_event` がゴーストの返した台本を再生する旨の `OK` を返した後に、同じ宛先へ `get_status` を呼んだとき, the areka shall その台本の再生が終わる前であれば、答えに `scriptbusy` を含める（`OK` の直後の 1 回目の `get_status` でも必ず含める）。
 3. While キューに積まれた台本と台本の合間（前の台本が終わり、次の台本の再生がまだ始まっていない間）にあるとき, the areka shall `scriptbusy` を外さない。`talking` が外れていても `scriptbusy` は残す。
 4. When 宛先のゴーストの再生待ちと再生中の台本がすべて無くなったとき, the areka shall その後の `get_status` の答えから `scriptbusy` を外す。
 5. While 宛先のゴーストの台本の再生が `\x` のクリック待ちで止まっているとき, the areka shall その台本を再生中として扱い、`scriptbusy` を外さない。
 6. The areka shall `scriptbusy` 以外の旗の出る条件と、答えの書式（語をカンマでつなぐ・何も無ければ空の本文・`isError: false`）を今のまま保つ。
 7. The areka shall `scriptbusy` を、答えに含まれる他の旗の後ろ（`balloon(…)` があればその後ろ）に置く。（SSP の MCP で測って確かめた: `talking,balloon(0=0/1=0),scriptbusy`。research.md §9。）
 8. Where 2 体以上のゴーストが起きているとき, the areka shall `scriptbusy` を宛先のゴーストの台本だけで決め、他の席のゴーストの台本では立てない。
+9. While 宛先のゴーストが台本を終わりまで再生して選択肢の選びを待っているとき, the areka shall その台本のために `scriptbusy` を立てない（再生待ちの別の台本があればその台本で立てる）。
 
 ### Requirement 3: 読み直しの間の `get_status`
 
@@ -108,9 +110,10 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 4. When 読み直しの間が終わったとき（読み込みに成功しても失敗しても）, the areka shall それ以降の `get_status` の答えから、読み直しのために立てた `scriptbusy` を外す。読み込みに失敗した後も `scriptbusy` を立てたままにしない。
 5. When 読み直しの間が終わって `get_status` から `talking` と `scriptbusy` が両方消えた後に `raise_event` を送ったとき, the areka shall そのイベントを読み込みの終わったゴーストへ届ける（読み直しが原因の空振りや時間切れにしない）。
 6. If 読み直しの要求が断られたとき（別の読み直し・切替・更新・インストールの途中など、今の窓口の断り）, then the areka shall その要求のために `scriptbusy` を立てない。
-7. The areka shall 読み直しの間の `scriptbusy` を、要求の出どころ（MCP の `reload`・台本の `\![reload,…]`）と対象（ゴースト・SHIORI・シェル・バルーン・descript）を問わず同じに扱う。（前提: brief.md の Desired Outcome の「`reload`（MCP・`\![reload,…]`）」を全対象と読んだ仮の決め。SSP の MCP で対象ごとの振る舞いを測って確かめる。）
-8. While 読み直しの間にあるとき, the areka shall `talking` を読み直しのために新たに立てない。（前提: brief.md の Desired Outcome が `scriptbusy` だけを求めることに従った仮の決め。SSP は読み直しの直後に `talking,scriptbusy` を返した。）
+7. The areka shall 読み直しの間の `scriptbusy` を、要求の出どころ（MCP の `reload`・台本の `\![reload,…]`）と対象（ゴースト・SHIORI・シェル・バルーン・descript）を問わず同じに扱う。（SSP の MCP で測ったのは SHIORI だけ。ゴースト・シェル・バルーン・descript は、設計の段の頭で開発者の許可を 1 回ずつ得て SSP の `reload` を測り、research.md §9 に書き足す。測った結果が違っても本項の扱いは変えず、違いを差の一覧に書く。）
+8. While 読み直しの間にあるとき, the areka shall `talking` を読み直しのために新たに立てない。SSP は読み直しの直後に `talking,scriptbusy` を返すが（`\![reload,…]` を台本として再生するため）、areka はこの違いを差の一覧に書いて残す。
 9. Where 2 体以上のゴーストが起きているとき, the areka shall 読み直しの間の `scriptbusy` を、読み直し中のゴーストへの `get_status` にだけ出し、他の席のゴーストへの答えには出さない。
+10. While 読み直しの間にあるとき, the areka shall 答えに `scriptbusy` を必ず含める。`balloon(…)` など `scriptbusy` 以外の旗を答えに含めるかは保証しない（設計で決める）。
 
 ### Requirement 4: SHIORI には `scriptbusy` を見せない
 
@@ -132,12 +135,12 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
 2. When `dump_balloon` が hide の項目（`balloonmarker`・`balloonnum` の 1 つ以上）だけから成る `hide` で呼ばれ、宛先のバルーンの絵を返せるとき, the areka shall 本文を SSP の実測と同じ `OK:balloon of scope <N> redrawn from its current state without the hidden items (before scaling and transparency)` とし、そのバルーンの今の状態から、指定した項目を除いて描き直した絵（透明を持つ PNG）を返す。
 3. When `hide` 付きの `dump_balloon` に答えたとき, the areka shall 画面に出ているバルーンの表示を変えない。
 4. The areka shall 2 の絵に、`hide` で指定した項目を描かない。areka がまだ描かない項目（今は 2 つとも）を指定したときは、除くものの無い今の状態の絵を返す。
-5. If `hide` の要素に hide の項目でない文字列が含まれるとき, then the areka shall ツールの結果でなく、JSON-RPC のエラー（番号 `-32602`）で断る。（前提: 番号は SSP と同じにし、`message` の文は areka の今の引数の検査の決まり〔理由の文〕に従う仮の決め。SSP は `message` も `data` も `Invalid params`。）
+5. If `hide` の要素に hide の項目でない文字列が含まれるとき, then the areka shall ツールの結果でなく、JSON-RPC のエラー（番号 `-32602`）で断る。番号は SSP と同じにし、`message` の文は areka の今の引数の検査の決まり（理由の文）に従う。SSP は `message` も `data` も `Invalid params` と答えるので、この違いを差の一覧に書く。
 6. If `hide` が配列でないとき、または要素に文字列でないものが含まれるとき, then the areka shall 今の引数の検査と同じく JSON-RPC のエラー（番号 `-32602`）で断る。
 7. If `hide` 付きの `dump_balloon` の宛先やスコープが見つからないとき（無いスコープ・宛先のゴーストが居ない など）, then the areka shall `hide` 無しのときと同じ `NG:` の断りを返す。
 8. When `hide` が空の配列のとき, the areka shall `hide` 無しと同じ答えを返す。（SSP の MCP で測って確かめた: 空の配列は `hide` 無しと同じ `as last drawn` の文。research.md §9。）
 9. When `hide` に同じ項目が重なって含まれるとき, the areka shall 1 回だけ指定したのと同じ答えを返す。（SSP の MCP で測って確かめた。research.md §9。）
-10. The areka shall hide の項目の綴りを大小文字まで一致したときだけ受け、違う綴り（`BalloonMarker` など）は 5 と同じく断る。（前提: 仮の決め。SSP の MCP で測って確かめる。）
+10. The areka shall hide の項目の綴りを大小文字を問わずに照らし、`BalloonMarker` なども `balloonmarker` と同じに受ける。（SSP の MCP で測って確かめた: `["BalloonMarker"]` を受けて描き直しの文を返した。research.md §9。）
 
 ### Requirement 6: 文書を今の振る舞いに合わせる
 
@@ -161,6 +164,8 @@ ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
    - `sakurascript` の `OK` の直後（有り）。
    - キューの台本の合間（有り・`talking` は無し）。
    - `\x` のクリック待ち（有り）。
+   - 選択肢の選びの待ち（無し）。
+   - `raise_event` が台本を再生する旨の `OK` を返した直後（有り）。
    - すべての台本の再生が終わった後（無し）。
    - 他の席のゴーストだけが台本を再生しているとき（無し）。
 2. The areka shall 読み直しの受理から読み直しの間の終わりまで `scriptbusy` が立ち続け、`get_status` が `NG:` にならないこと、終わり（成功と失敗の両方）で外れること、断られた要求では立たないことを、決定論テストで固定する。

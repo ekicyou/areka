@@ -239,6 +239,8 @@ SSP 2.9.42 の `dump_balloon` の `hide`（このセッションの MCP クラ�
 12. 利用者向けの説明の置き場: `areka-tools.md` は独自のツールの文書なので、`scriptbusy`・待ち方・`hide` を `get-status-diff-areka.md`・`dump-images-diff-areka.md`・`survey.md` に書くか、`areka-tools.md` に共通の節を足すか。
 13. Requirement 7.1 の「列の台本の合間」を作る手段（kanade の単体で組む・`nobreak` の SEND で作る）。MCP の `sakurascript` だけでは列が生まれない。
 
+要件の討議で確定したもの（requirements.md に反映済み）: 7＝areka の理由の文（違いは差の一覧へ）・8＝空の配列は `hide` 無しと同じ・重複は 1 回と同じ・大小文字は問わない（§9 の実測）・10＝2.9.05 の保存は残す。3 のうち「読み直しの間は `scriptbusy` を必ず含め、`talking` は立てない」は要件で決まり、他の旗を含めるかは設計に残る。
+
 ### Research Needed
 
 - **R1**: SSP 2.9.42 の `tools/list` を生の HTTP 応答で取る（クライアントの表示では `scope` が `number` に見えた。brief の突き合わせと照らす）。測るときはぱすたの開発のセッションに一声かけ、`idle-memory-growth` の走りと時間をずらす。
