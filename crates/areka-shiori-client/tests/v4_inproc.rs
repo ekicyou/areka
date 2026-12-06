@@ -24,7 +24,7 @@ use areka_shiori_host_ipc::{MsgTag, hwnd_from_u32, send_copydata};
 use common::{HANDSHAKE_TIMEOUT, TestRoot};
 use log_capture_kit::{CapturedEvent, install_global_capture_all};
 use shiori4_host::shiori4::SHIORI_E_PANIC;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -261,7 +261,7 @@ impl InProc {
             .iter()
             .map(|i| {
                 // SAFETY: 受信窓は生きている。出力のプロセス番号は要らない。
-                unsafe { GetWindowThreadProcessId(hwnd_from_u32(i.hwnd_u32()), None) }
+                unsafe { GetWindowThreadProcessId(HWND(hwnd_from_u32(i.hwnd_u32())), None) }
             })
             .collect();
         known.extend(self.helper.iter().map(|h| {
