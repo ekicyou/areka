@@ -40,6 +40,7 @@
 
 - 既存の行（`wintf::damage`・`perf(apply_show)`・`[tick] kind=window`・`perf(thread)`／`perf(process)`・発話区間の `event=`）の文言・欄・順・水準・target。
 - `cpu.csv` の見出し（`timestamp,cpu_percent_1core`）と、`judge-perf.py` の判定式と較正値（⑷a の 3.0%・⑴ の 172.5ms・ウォームアップ 60 秒ほか）。
+  - 例外: ⑴ の窓 C の条件 5（アニメが止まった後の空白を間隔に数えない・`judge-perf.py` 0.6.0）。較正値は変えない（`requirements.md` の改訂欄 2026-12-06）。
 - コマ送りの回数と時刻、差分の描き直しの条件、動く絵の再生の決まり。
 - WorkingSet を縮める直し。描画面の数と大きさを変えること（`wintf-surface-auto-promotion`・`balloon-text-visual-tree` の持ち物）。
 - SSP とぱすたの検体の中身（取り寄せて使うだけ）。
