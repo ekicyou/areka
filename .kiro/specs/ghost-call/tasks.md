@@ -86,7 +86,7 @@
   - _Requirements: 2.7, 12.1_
 
 - [ ] 4. 周りへの知らせと起き終わりの控え
-- [ ] 4.1 周りへの知らせの受け手・Reference・送りを作る
+- [x] 4.1 周りへの知らせの受け手・Reference・送りを作る
   - 起き終わりの控え（呼ばれた席・切り替わった席）とゴーストの顔の型、「呼び出しの起動の途中か」の問いを置く
   - 受け手を、起きた順に回し、セッションを持ち、止まりかけでも切り替え中でも呼び出しの起動の途中でもなく、除く席でない席に絞る
   - `OnGhostCalling`・`OnGhostCallComplete`／`OnOtherGhostBooted`／`OnOtherGhostClosed`・`OnOtherGhostChanged` の Reference を純粋な関数で組み（欠番は空文字・詰めない）、各席の kanade へ GET で送る。受け手 0 は debug だけ
@@ -218,3 +218,4 @@
 - 1.1: 共有メモ `ghost-call-kanade-touch.md` に mcp-ssp-catch-up の返事は無く、12-06 時点で mcp-ssp-catch-up は main に未着地。先に着地した方へ後の方が rebase で合わせる約束のまま進めた。
 - 1.5: 起動の台詞の再生中に切替を受け、切替の相へ入った後に送り出しの台詞の中断で切替が取りやめになって定常へ戻ると、`BootTalkEnded` は送られない（設計の「切替の相へ入ったら送らない」どおり・試験 `change_during_the_boot_talk_reports_nothing_even_if_cancelled` で固定）。呼ばれた席は `call_booting` の断りで入らないが、切り替わった席（Changed の控え）はこの稀な道で `OnOtherGhostChanged` が出ず控えが残る。4.2・4.3 で扱いを確かめる。読み直しの起動も `BootTalkEnded{None}` を 1 回出す（控えの無い席では UI が何もしない）。
 - 2.2: 切り替え先が既定そのもので既定がほかの席で動いているときは、`boot_target` → `fatal` → `on_seat_lost` の既存の道を通る。専用の試験は無いので 7.1 の競合の試験で拾う。
+- 4.1: `ghost_call`・`seat_arrival`・`other_ghost_notice` の lib.rs の宣言に `#[cfg_attr(not(test), allow(dead_code))]` を付けてある。4.2〜4.4・5.x で呼び手を結んだら外す。記録の欄はイベント名を `notice` に載せる（`event` は記録の名前の鍵）。

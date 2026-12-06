@@ -88,6 +88,18 @@ pub mod seat_reaper;
 /// 終了の指示の受け付けと席の止まりの判定。
 pub mod seat_closing;
 
+/// ゴーストの呼び出しの型。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod ghost_call;
+
+/// 起き終わりの控えと、呼び出しの起動の途中かの問い。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod seat_arrival;
+
+/// 周りへの知らせの受け手・Reference・送り。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod other_ghost_notice;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
