@@ -160,9 +160,19 @@ impl GpuRig {
 
     /// `dump_balloon` を要求として作り、本番の `handle` へ渡す。
     pub(in crate::mcp) fn dump_balloon(&mut self, scope: Option<i64>) -> Pending {
+        self.dump_balloon_hiding(scope, vec![])
+    }
+
+    /// `hide` を添えた `dump_balloon` を要求として作り、本番の `handle` へ渡す。
+    pub(in crate::mcp) fn dump_balloon_hiding(
+        &mut self,
+        scope: Option<i64>,
+        hide: Vec<dump_balloon::HideItem>,
+    ) -> Pending {
         let args = dump_balloon::Args {
             scope,
             ghost_name: None,
+            hide,
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpBalloon(args.clone()));
         let ghost = resolve::active(&self.rig.world)

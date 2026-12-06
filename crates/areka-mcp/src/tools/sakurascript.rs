@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use super::ToolCall;
 
-/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.05.json）のこのツールの 1 個ぶんを逐語で貼る。
+/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.42.json）のこのツールの 1 個ぶんを逐語で貼る。
 pub(super) const DEFINITION: &str = r##"{
     "name": "sakurascript",
     "title": "Send SakuraScript",

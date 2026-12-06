@@ -2,7 +2,7 @@
 
 areka へ SSP の MCP サーバを移植する spec 群（`.kiro/steering/roadmap.md`「SSP MCP の移植」）の**事実の正本**。全て開発者の机の SSP 2.9.05（`C:\wintools\ssp`・ゴースト Emily/Phase4.5 起動中）へ `curl` と MCP クライアントで当てて得た。仕様文書は ukadoc の「その他の機能」（<https://ssp.shillest.net/ukadoc/ssphelp/other.html>）と SSTP 仕様（<https://ssp.shillest.net/ukadoc/manual/spec_sstp.html>）。**ukadoc MCP（仕様検索）には MCP の節が索引されていない**（`search_docs("MCP")` は 0 件）＝仕様の出典は上の 2 ページと本実測。
 
-`tools/list` の応答全文は同じフォルダの [tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)（名前・title・description・inputSchema を逐語で保存）。
+`tools/list` の応答全文は同じフォルダに版ごとに保存した（名前・title・description・inputSchema を逐語で保存）。今の基準は SSP 2.9.42 の [tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)（§9・areka の定義の一致のテストが読む）、§1〜§6 の 2.9.05 の実測の分は [tools-list-ssp-2.9.05.json](tools-list-ssp-2.9.05.json)。
 
 ## 1. 構成
 
@@ -179,3 +179,71 @@ areka の宛先の解決（`crates/areka/src/mcp/resolve.rs` の `resolve`・`mc
   | `2026-07-28` | HTTP 400・`id: 7` の `-32602`（`Invalid params: _meta requires protocolVersion and clientCapabilities`） | 同じ |
 
 - 無状態の版の 400 は、`params` の形より先に `_meta` の有無を確かめた答えで、`{}` でも同じ。`params` の形そのものへの答えは、どの版でも SSP からは見えない。
+
+## 9. SSP 2.9.42 の実測（2026-12-06・`mcp-ssp-catch-up` の要件・設計の段）
+
+`initialize` の `serverInfo.version` が `2.9.42` の SSP（ゴーストは emo2 1 体）へ MCP と生の HTTP（`POST http://127.0.0.1:9801/api/mcp/v1`・`MCP-Protocol-Version: 2025-06-18`）で当てて得た。`tools/list` の `result` は [tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json) に保存した（2.9.05 の保存は残す）。areka の定義の一致のテストの基準はこの 2.9.42 の保存。
+
+### 9.1 `tools/list` の 2.9.05 との違い
+
+10 本の名前と並びは 2.9.05 と同じ。違いは次の 2 つだけ（`scope` は `integer` のまま）。
+
+- `get_status` の説明文に旗 `scriptbusy` の句が増えた。
+- `dump_balloon` の `inputSchema` に `hide` が増えた（`scope` と `ghost_name` の間・`{"type":"array","items":{"type":"string"},"description":…}`）。
+
+### 9.2 `get_status` の `scriptbusy`
+
+| 測ったこと | 送ったもの | SSP の答え |
+|---|---|---|
+| 旗の並び | 起動の台詞の再生中に `get_status` | `talking,balloon(0=0/1=0),scriptbusy`（`scriptbusy` は `balloon(…)` の後ろ） |
+| `\x` のクリック待ち | `\0\s[0]測りのテストやで。\x\e` の後に `get_status` を 2 回 | 2 回とも `talking,balloon(0=0),scriptbusy`（クリック待ちは再生中） |
+| 選択肢の待ち | `\0\s[0]えらんでな。\n\q[はい,…]\q[いいえ,…]\e` の後に `get_status` | `choosing,balloon(0=0)`（`talking` も `scriptbusy` も無い） |
+| `raise_event` の直後 | `OnMouseDoubleClick`（Reference4 `Head`）の後、間を空けず `get_status` | `raise_event` は `OK:the ghost returned a script and it is being played.`、続く `get_status` は `talking,balloon(0=0),scriptbusy` |
+| 列の台本の合間 | `sakurascript` を 2 本続けて送り、直後に `get_status` | 2 本とも `OK`、直後は `talking,balloon(0=0),scriptbusy`。合間は手の問い合わせでは捉えられなかった |
+| `reload`（ghost）の直後 | 下の 9.3 | `+928ms` に `talking,scriptbusy`（`balloon(…)` は付かない） |
+
+選択肢の待ちは台本の再生が終わった扱いで、`scriptbusy` が出ない。
+
+### 9.3 `reload` の対象ごとの `get_status`
+
+`reload` を 4 回（ghost・shell・balloon・descript）打ち、`reload` の答えが返った時点から `get_status` を間を空けずに 25 秒問い続けて、答えが変わった所だけを控えた（1 回の問い合わせに 60〜150ms かかるので、それより短い隙間は捉えられない）。SHIORI の `reload` は打っていない。どの対象も `reload` の答えは `OK:reload requested. It runs asynchronously; …`。
+
+| 対象 | `reload` の答え | その後の `get_status`（`reload` の答えからの経過） |
+|---|---|---|
+| shell | 62ms | +106ms で空（idle）。旗は捉えられない |
+| balloon | 61ms | +77ms で空。旗は捉えられない |
+| descript | 96ms | +165ms で空。+7.4 秒からのトーク（`talking,scriptbusy` → `talking,balloon(1=0),scriptbusy` → … → `balloon(0=0/1=0)`）は読み直しと別のランダムトークと見られる |
+| ghost | 67ms | +84ms〜約 0.9 秒は `NG:Cannot find active ghost from specified name`（`isError: true`）、+928ms に `talking,scriptbusy`、+1048ms で空 |
+
+- shell・balloon・descript の読み直しは 100ms ほどで済み、その間の旗はこの測り方では見えない。
+- ghost の読み直しの間、SSP は `get_status` に `NG:` で答える。「`talking` と `scriptbusy` が両方消えるまで待つ」待ち方は、この `NG:` の間に抜けうる。
+
+### 9.4 `dump_balloon` の `hide`
+
+| 送ったもの | SSP の答え |
+|---|---|
+| `hide` 無し | `OK:balloon of scope 0 as last drawn (before scaling and transparency; kept even if the balloon is hidden now)`＋絵 |
+| `hide: []` | 上と同じ文＋絵 |
+| `hide: ["balloonmarker","balloonnum"]` | `OK:balloon of scope 0 redrawn from its current state without the hidden items (before scaling and transparency)`＋絵 |
+| `hide: ["balloonmarker","balloonmarker"]`（重複） | 上の「描き直し」の文＋絵（1 回と同じ） |
+| `hide: ["BalloonMarker"]`（大小文字） | 上の「描き直し」の文＋絵（**大小文字を問わず受ける**） |
+| `hide: ["bogus"]`（知らない値） | ツールの結果でなく JSON-RPC のエラー `{"code":-32602,"message":"Invalid params","data":"Invalid params"}` |
+| `hide: "balloonmarker"`（配列でない）・`hide: [1]`（文字列でない要素） | どちらも上と同じ `-32602`・`Invalid params` |
+
+測っていない: 隠したバルーンへの `hide`。
+
+### 9.5 変わっていないと確かめたもの
+
+2.9.42 の答えを areka の文言の定数と 1 字ずつ照合して、次は 2.9.05（§3）から変わっていなかった。
+
+- `get_status` の `NG:Cannot find active ghost from specified name`、`get_expression_table` の `NG:Specified ghost is not active`、`get_property` の `NG:Cannot find such property name.`、`reload` の `NG:Unknown target (...)`。
+- `get_log` の `NG:Unknown log_type (...)`・`(no log entries)`・行の形 `#id yyyy/mm/dd hh:mm [種別] 名 : 本文`（`\r\n` 区切り）。
+- `dump_surface` の `OK:scope 0, surface N as currently shown (...)`・`... rendered alone in its initial state (not what is on the screen now)`・`NG:No such surface ID. ...`・`NG:No such scope in this ghost`、`dump_balloon` の `NG:No such scope in this ghost`。
+- 輸送: `POST /api/mcp/v1`・`protocolVersion 2025-06-18`・`Content-Type: application/json`・9801 と 9821 の両方で応答。`resources/list`・`prompts/list` はどちらも空。
+
+### 9.6 SSP の側で直った欠陥（§4）
+
+- §4 の 2（`get_log` の script の逆斜線）: JSON の逆斜線が正しく逃がされるようになった。
+- §4 の 1（`get_expression_table` の文字化け）: 今回の表では出なかった。
+
+areka は元から正しい字で返しているので、どちらも何もしない（記録のみ）。

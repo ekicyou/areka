@@ -4,11 +4,11 @@ use serde_json::{Map, Value};
 
 use super::ToolCall;
 
-/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.05.json）のこのツールの 1 個ぶんを逐語で貼る。
+/// 保存した JSON（doc/ssp-mcp/tools-list-ssp-2.9.42.json）のこのツールの 1 個ぶんを逐語で貼る。
 pub(super) const DEFINITION: &str = r##"{
     "name": "get_status",
     "title": "Get Ghost Status",
-    "description": "Get current status of a ghost as comma separated flags (same as SSTP EXECUTE GetStatus). Empty means idle. Flags: talking, choosing, minimizing, changing, induction, passive, timecritical, nouserbreak, online, opening(...), balloon(...). Sending SakuraScript while talking / choosing / timecritical / opening may interrupt the ghost or be rejected.",
+    "description": "Get current status of a ghost as comma separated flags (same as SSTP EXECUTE GetStatus). Empty means idle. Flags: talking, choosing, minimizing, changing, induction, passive, timecritical, nouserbreak, online, opening(...), balloon(...), scriptbusy (a script is queued or playing; unlike talking it does not drop between queued scripts). Sending SakuraScript while talking / choosing / timecritical / opening may interrupt the ghost or be rejected.",
     "inputSchema": {
         "type": "object",
         "properties": {

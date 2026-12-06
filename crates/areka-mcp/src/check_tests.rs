@@ -364,7 +364,7 @@ fn ten_definitions_table() {
 }
 
 /// 表のどの欄を調べたかの釘。必須の欄（`ghost_name` を除く）は 4 本だけ、
-/// `array` の欄は `raise_event` の `references` だけ、欄の無いツールは `get_active_ghost_list` だけ。
+/// `array` の欄は `raise_event` の `references` と `dump_balloon` の `hide` だけ、欄の無いツールは `get_active_ghost_list` だけ。
 #[test]
 fn ten_definitions_cover_the_named_fields() {
     let mut required = Vec::new();
@@ -395,7 +395,7 @@ fn ten_definitions_cover_the_named_fields() {
             "reload.target"
         ]
     );
-    assert_eq!(arrays, ["raise_event.references"]);
+    assert_eq!(arrays, ["raise_event.references", "dump_balloon.hide"]);
     assert_eq!(no_props, ["get_active_ghost_list"]);
 }
 
