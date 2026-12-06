@@ -272,6 +272,22 @@ ukadoc が黙る所（MCP は ukadoc に載らないので `survey.md` の実測
 
 測れていないもの: `reload` の対象ごとの `get_status`（Requirement 3.7・3.8・読み直しの間の他の旗）・`tools/list` の生の応答（§7 の R1）・隠したバルーンへの `hide`。
 
+### 9.2 設計の段の追加の測り（2026-12-06・SSP 2.9.42〔`initialize` の `serverInfo.version`〕・emo2 1 体）
+
+開発者の承認を得て、`reload` を 4 回（ゴースト・シェル・バルーン・descript）打った。SHIORI の `reload` は打っていない（ぱすたの開発のセッションの実測がある）。生の HTTP（`curl`・`POST http://127.0.0.1:9801/api/mcp/v1`・`MCP-Protocol-Version: 2025-06-18`）で、`reload` の答えが返った時点から `get_status` を間を空けずに 25 秒問い続け、答えが変わった所だけを控えた（1 回の問い合わせに 60〜150ms かかるので、それより短い隙間は捉えられない）。測る前に `idle-memory-growth` とぱすたの開発のセッションに伝え、終わって `\-` で SSP を落とした。
+
+| 対象 | `reload` の答え | その後の `get_status`（`reload` の答えからの経過） |
+|---|---|---|
+| shell | `OK:reload requested. It runs asynchronously; …`（62ms） | +106ms で空（idle）。旗は捉えられない |
+| balloon | 同じ文（61ms） | +77ms で空。旗は捉えられない |
+| descript | 同じ文（96ms） | +165ms で空。+7.4 秒からのトーク（`talking,scriptbusy` → `talking,balloon(1=0),scriptbusy` → … → `balloon(0=0/1=0)`）は読み直しと別のランダムトークと見られる |
+| ghost | 同じ文（67ms） | +84ms〜約 0.9 秒は `NG:Cannot find active ghost from specified name`（`isError: true`）、+928ms に `talking,scriptbusy`、+1048ms で空 |
+
+- SSP のシェル・バルーン・descript の読み直しは 100ms ほどで済み、その間の旗はこの測り方では見えない。ゴーストの読み直しの間、SSP は `get_status` に `NG:` で答える。「`talking` と `scriptbusy` が両方消えるまで待つ」待ち方は、SSP のゴーストの読み直しでは `NG:` の間に抜けうる。areka は要件どおり、対象を問わず読み直しの間ずっと `scriptbusy` を返す（Requirement 3.2・3.7）。違いは `get-status-diff-areka.md` に書く。
+- `tools/list` の生の応答: 10 本・名前と並びは 2.9.05 と同じ。違いは `get_status` の説明文（`scriptbusy` の句）と `dump_balloon` の `inputSchema` の `hide`（`scope` と `ghost_name` の間・`{"type":"array","items":{"type":"string"},"description":…}`）の 2 つだけ。`scope` は `integer` のまま（クライアントの表示の `number` は書き換え）。`result` を `doc/ssp-mcp/tools-list-ssp-2.9.42.json` に保存した。
+- `hide` の型の誤り: `hide:"balloonmarker"`・`hide:[1]` はどちらも `{"code":-32602,"message":"Invalid params","data":"Invalid params"}`。
+
+
 ## 10. 設計の段の調べと決め（2026-12-06・`/kiro-spec-design -y`）
 
 ### 10.1 要約
@@ -315,7 +331,7 @@ ukadoc が黙る所（MCP は ukadoc に載らないので `survey.md` の実測
 - 受け口の送りが `TalkDone` より前という前提が崩れると、台本の `\![reload,…]` の直後に一瞬の空の答えが出うる → 実装の段で配線を読み、決定論テストで固定する。
 - 返事の型の変更が kanade・本体のテストへ波及する → 型を推論で受ける所は変更不要。
 - 2.9.42 の生の `tools/list` に、クライアント経由の突き合わせで見えなかった違いがあるかもしれない → 定義の一致のテストが見つける。
-- 読み直しの対象ごとの SSP の測り（3.7）は未実施 → 結果によらず areka の振る舞いは変えず、差の一覧へ書く。
+- 読み直しの対象ごとの SSP の測り（3.7）は設計の段で済ませた（§9.2）→ areka の振る舞いは変えず、差の一覧へ書く。
 
 ## 11. 設計の討議で確定したこと（2026-12-06）
 

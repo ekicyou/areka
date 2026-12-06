@@ -119,7 +119,7 @@ crates/areka-kanade/tests/kanade/
 crates/areka/src/mcp/
 └── get_status_reload_tests.rs   # 新: 読み直しの間の答え・宛先の解決・台本の読み直しの隙間
 doc/ssp-mcp/
-└── tools-list-ssp-2.9.42.json   # 新: SSP 2.9.42 の tools/list の結果（生の HTTP の応答の result）
+└── tools-list-ssp-2.9.42.json   # 新（設計の段で取得済み）: SSP 2.9.42 の tools/list の結果（生の HTTP の応答の result）
 ```
 
 ### Modified Files
@@ -283,7 +283,7 @@ flowchart TD
 
 **依存**
 - Outbound: `doc/ssp-mcp/tools-list-ssp-2.9.42.json` — 定義の一致のテストの基準（P0）
-- External: SSP 2.9.42 の MCP サーバー — 保存を取る 1 回だけ（P1・実装の段で SSP を起こして取る）
+- External: SSP 2.9.42 の MCP サーバー — 保存は設計の段で取得済み（P1・research.md §9.2）
 
 **契約**: Service [x]
 
@@ -322,7 +322,7 @@ pub(crate) fn check_values(args: &serde_json::Map<String, serde_json::Value>) ->
 
 **実装の注意**
 - 結線: `Args` の構造体のリテラルで組む所（areka-mcp と本体のテスト・支え）に `hide` の欄が要る。
-- 確かめ: 保存を取るときは SSP を走りの直前に起こし、終わったら落とす。その SSP で動いているぱすたの開発のセッションと、同じウェーブの `idle-memory-growth` の SSP を使う走りに先に伝える。生の HTTP で取れるので、同じ機会に `hide` に配列でない値を送ったときの SSP の答えも測れれば survey と差の一覧に書く（測れなければ未実測の行のまま・6.4）。
+- 確かめ: 保存は設計の段で SSP 2.9.42（`serverInfo.version`）から生の HTTP で取り、2.9.05 の保存と同じ書式（2 字下げ・非 ASCII をそのまま・末尾に改行）で `doc/ssp-mcp/tools-list-ssp-2.9.42.json` に置いた。2.9.05 との違いは `get_status` の説明文と `dump_balloon` の `hide` の 2 つだけ（`scope` は `integer` のまま）。`hide` に配列でない値・文字列でない要素を送ったときの SSP の答えは `-32602`・`Invalid params`（research.md §9.2）。
 - 危うさ: 2.9.42 の生の応答に、brief の機械の突き合わせで見えなかった違いがあれば、定義の一致のテストが落ちて見つかる（そのときは違いを survey に書き、定義を逐語に合わせる）。
 
 #### `hide` の値の検査
@@ -487,10 +487,10 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 ### 文書
 
 **責務**（要件 4.2, 6.1, 6.2, 6.3, 6.4, 6.5）
-- `survey.md`: 新しい節「SSP 2.9.42 の実測」に、`tools/list` の 2.9.05 との違い 2 つ、`scriptbusy` の実測（旗の並び・`\x`・選択肢の待ち・`raise_event` の直後・列の合間・読み直しの直後の `talking,scriptbusy`）、`hide` の実測（成功の文・空・重複・大小文字・`-32602`）、変わっていないと確かめた文言と輸送、SSP の側で直った欠陥（`get_log` の逆斜線・`get_expression_table` の文字化け）を書く。読み直しの対象ごとの測り（3.7）が済めばその結果も同じ節に書く。保存を指す記述を 2.9.42 へ。
+- `survey.md`: 新しい節「SSP 2.9.42 の実測」に、`tools/list` の 2.9.05 との違い 2 つ、`scriptbusy` の実測（旗の並び・`\x`・選択肢の待ち・`raise_event` の直後・列の合間・読み直しの直後の `talking,scriptbusy`）、`hide` の実測（成功の文・空・重複・大小文字・`-32602`）、変わっていないと確かめた文言と輸送、SSP の側で直った欠陥（`get_log` の逆斜線・`get_expression_table` の文字化け）を書く。読み直しの対象ごとの測り（3.7・research.md §9.2）も同じ節に書く。保存を指す記述を 2.9.42 へ。
 - `areka-tools.md`: 新しい節「SSP と同じツールの使い方」に、`scriptbusy` の意味（読み直しの間を含む）、読み直しの後の待ち方（`talking` と `scriptbusy` が両方消えるまで待つ）、`dump_balloon` の `hide` を書く。14・27・323 行の「`ghost_name` を省くと起動中の 1 体」を「2 体以上が起きているときは最も後に起きた席」に直す。
-- `get-status-diff-areka.md`: 行を足す — `scriptbusy` の出る条件、読み直しの間の答え（areka は `scriptbusy` だけ・SSP は `talking,scriptbusy`・3.8）、読み直しの対象のうち SSP で測っていないもの（3.7）、選択肢の待ちの間の `talking`（areka は `talking,choosing`・SSP は `choosing`）、`currentghost.status` は areka に無いこと（4.2）。「ゴーストの切替の途中に届いた呼び出し」の行に、読み直しの間は `NG:` でなく `scriptbusy` と答えることを書き分ける。
-- `dump-images-diff-areka.md`: 行を足す — `hide` の知らない値の `message` の文（5.5）、`hide` に配列でない値（未実測、または測った答え）、隠したバルーンへの `hide`（未実測）。「矢印を描かない」の古い行を、矢印の面を重ねる今の振る舞いに直す。
+- `get-status-diff-areka.md`: 行を足す — `scriptbusy` の出る条件、読み直しの間の答え（areka は `scriptbusy` だけ・SSP は `talking,scriptbusy`・3.8）、読み直しの対象ごとの SSP の答え（ゴーストは約 0.9 秒 `NG:Cannot find active ghost…` の後に `talking,scriptbusy`・シェル・バルーン・descript は 100ms 以内に済み旗を捉えられない・SHIORI はぱすたの開発のセッションの実測で `talking,scriptbusy`。areka は対象を問わず読み直しの間ずっと `scriptbusy`・3.7）、選択肢の待ちの間の `talking`（areka は `talking,choosing`・SSP は `choosing`）、`currentghost.status` は areka に無いこと（4.2）。「ゴーストの切替の途中に届いた呼び出し」の行に、読み直しの間は `NG:` でなく `scriptbusy` と答えることを書き分ける。
+- `dump-images-diff-areka.md`: 行を足す — `hide` の知らない値の `message` の文（5.5）、`hide` に配列でない値・文字列でない要素（SSP は `-32602`・`Invalid params`、areka は既存の理由の文）、隠したバルーンへの `hide`（未実測）。「矢印を描かない」の古い行を、矢印の面を重ねる今の振る舞いに直す。
 - `transport-diff-areka.md`・`doc/README.md`: 保存を指す記述を 2.9.42 へ。
 
 ## Data Models
@@ -546,7 +546,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 
 - **台本の読み直しの隙間の前提（確かめ済み）**: 受け口の送り出しは、その台本の `TalkDone` より前に同じ再生のスレッドで行われる（`player.tick` が合図を同期で出し、その後に `send_done`＝`areka-sakura/src/drive.rs` 357〜372 行。合図の `emit` は `tx.send`＝`areka-runtime/src/reload_cue.rs` 79〜80 行。配り手は Done を受けてから `TalkDone` を送る＝`areka-ghost/src/dispatcher.rs` 312〜322 行）。`get_status_reload_tests.rs` の隙間のテストで固定する。
 - **UI スレッドが止まる間の待ちの上限**: 「`NG:` と 10 秒の待ちの上限が出ない」は UI スレッドが回っていることが前提。10 秒の上限は中継の側（`areka-mcp` の `tools/bridge.rs` 113〜116 行）にあり、`switch_to`・`rebuild_runtime_in_place` が UI スレッドで長く同期で走れば、覆いが確かめる前に上限に掛かりうる。本設計はこの上限を変えない（UI スレッドを長く止めないことは読み直しの側の持ち物）。
-- **読み直しの対象ごとの SSP の測り（3.7）**: 未実施。結果によらず areka の振る舞いは変えず、差の一覧に書く。
+- **読み直しの対象ごとの SSP の測り（3.7）**: 設計の段で済ませた（research.md §9.2）。areka の振る舞いは変えず、違いを差の一覧に書く。
 - **翻訳の待ちを数えること**: 意味の上で「受け付けて再生を始めていない台本」なので数える。知らせの切れ目で見えなければ重なるだけ。
 
 ### 設計の討議で確定したこと
