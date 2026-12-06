@@ -67,8 +67,8 @@
   - _Dispatch: mechanical — 設計が読み方と表の欄を与えている_
   - _Requirements: 1.2, 5.1, 5.2_
 
-- [ ] 3. 直しの前の 1 時間の走り
-- [ ] 3.1 実行体を組み、走りの前の確かめを通して 1 時間の走りを取る
+- [x] 3. 直しの前の 1 時間の走り
+- [x] 3.1 実行体を組み、走りの前の確かめを通して 1 時間の走りを取る
   - release 版を `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組み（`Cargo.toml` に触らない）、同梱の emo2 とバルーンの根を `target\` の下に置く
   - 走りの前に、実行体と検体の根が `target\` の下に在ることを確かめる。通らなければ始めず、理由と時刻を `record.md` に書く。SSP は動かさず、ほかのセッションへの伝言・帯・`Get-Process areka` の確かめは要らない
   - 静寂の引数も `-Companions` も付けない `-Profile hour` で `target\perf\idle-memory-growth\hour-before-1` へ走らせる（裏で回す。机は取らず、ほかの作業と並走してよい）
@@ -76,7 +76,7 @@
   - _Dispatch: standard — 実機の走りの準備と前の確かめを手順どおりに回す_
   - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.6_
 
-- [ ] 3.2 1 時間の走りを判定し、結果を記録して枝を決める
+- [x] 3.2 1 時間の走りを判定し、結果を記録して枝を決める
   - 判定の道具と内訳の道具を回し、`breakdown.txt`・`judge.txt`・`run-meta.txt`・`procs.csv` を `results/hour-before-1/` に写す（`run.log` は `target\` に置いたまま）
   - `record.md` の条件の表に run-meta の欄を写し、比べの表に 1 時間の数（毎分の底・前半と後半の傾き・トークあたりの増え・WS − private・判定）を 25 分の数と並べる
   - `inconclusive` なら理由を書き、理由を取り除いて同じ条件で `hour-before-2` として走り直す（3.1 に戻る）。`settled` なら頭打ちの水準と時刻と閉じてよい根拠を書き、タスク 4〜7 を行わない理由を書いてタスク 8 へ進む。`rising` ならタスク 4 へ進む
