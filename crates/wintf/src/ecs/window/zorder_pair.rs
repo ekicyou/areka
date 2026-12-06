@@ -74,16 +74,14 @@ pub struct ExpectedOrder {
     pub below: HWND,
 }
 
-// SAFETY: `ExpectedOrder` は 2 つの `HWND`（windows-rs では `*mut c_void` の newtype）を
-// 保持するため、自動では Send/Sync が導出されない（windows-rs 0.62.2 は HWND に
-// Send/Sync を実装しない）。よってこの手動 impl は冗長ではなく必須である
-// （これが無いと [`ReassertZOrder`] が `Component` の `Send + Sync` 要求を満たせない）。
-// 健全性: ここでの HWND は**期待隣接を記録した値**であり、窓の所有権も解放責務も伴わない
-// 不透明なウィンドウ識別子にすぎない（読み書きは値のコピーのみ）。この値を実際に Win32 へ
-// 渡すのは維持系の system であり、Win32 を呼ぶ system は NonSend パラメータで UI スレッド
-// 固定されている——他スレッドが HWND を用いて窓を操作する経路は存在しない。
-// `ZOrder::InsertAfter(HWND)` と同根の crate 標準の HWND 取り扱い方針。
+// SAFETY: ExpectedOrder は `above`・`below` の 2 つの HWND を持つ（[`ReassertZOrder`] の欄として Component に入る）。
+// 作る: UI スレッド（FrameFinalize の `apply_zorder_pair_maintenance` の `plan_pair_fix` が作り `pending_verify` へ置く。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
+// （次の巡に `record_verification`・`log_unbacked_verification_dropped` が読む。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。
+// 捨てる: UI スレッド（同じ係が commands で要求ごと外すか、窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for ExpectedOrder {}
+// SAFETY: 共有の参照 `&ExpectedOrder` を持つのは UI スレッドの `apply_zorder_pair_maintenance` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for ExpectedOrder {}
 
 /// 重なりの再断行の一時要求（one-shot）。本番で挿すのは `establish_owner_links`
@@ -143,13 +141,16 @@ pub struct OwnerLink {
     pub owner_hwnd: HWND,
 }
 
-// SAFETY: `OwnerLink` は `HWND`（`*mut c_void` の newtype）を保持するため、自動では
-// Send/Sync が導出されず、この手動 impl は `Component`（ECS は Send+Sync を要求）に
-// するために必須である。健全性: 保持するのは owner 窓の不透明な識別子の**値の写し**で
-// あり、所有権も破棄責務も持たない（窓の破棄は `WindowRegistry`／`Window` drop が担う）。
-// この HWND を Win32 へ渡すのは owner 確立系・切離し系であり、いずれも NonSend パラメータで
-// UI スレッド固定された system である。`ZOrder::InsertAfter(HWND)` と同根。
+// SAFETY: OwnerLink は `owner_hwnd: HWND` を持つ。
+// 作る: UI スレッド（FrameFinalize の `establish_owner_links` と `apply_zorder_chain` の `restore_pair` が commands で入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、どちらの係も `NonSendMarker` を取る）。
+// 使う: 同じ UI スレッドの係だけ（FrameFinalize の `apply_zorder_chain` の `release_pair` と `apply_zorder_pair_maintenance` の
+// `detach_owner_links_for_lost_peers` が読む。`establish_owner_links` は `Without<OwnerLink>` で絞るだけ。どれも
+// `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（`release_pair`・`detach_owner_links_for_lost_peers` が
+// commands で外すか、窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for OwnerLink {}
+// SAFETY: 共有の参照 `&OwnerLink` を持つのは UI スレッドの FrameFinalize の係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for OwnerLink {}
 
 // ============================================================================

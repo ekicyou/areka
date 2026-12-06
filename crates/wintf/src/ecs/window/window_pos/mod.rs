@@ -38,15 +38,15 @@ pub enum ZOrder {
     InsertAfter(HWND),
 }
 
-// SAFETY: `ZOrder::InsertAfter(HWND)` バリアントが `HWND`（windows-rs では
-// `*mut c_void` の newtype）を保持するため、自動では Send/Sync が導出されない
-// （windows-rs 0.62.2 は HWND に Send/Sync を実装しない）。よってこの手動 impl は
-// 冗長ではなく必須である。健全性: HWND は実質的にウィンドウを指す不透明な整数値で
-// あり、スレッド間で値として受け渡しても所有権・解放責務を伴わない。`ZOrder` は
-// `WindowPos` コンポーネント（ECS は Send+Sync を要求）のフィールドとして
-// メインスレッドのシステムからのみ参照・更新される。`drag/context.rs` の
-// `WindowDragContext` と同じ crate 標準の HWND 取り扱い方針。
+// SAFETY: ZOrder は `InsertAfter(HWND)` の枝で HWND を持つ。
+// 作る: UI スレッド（`WindowPos` の欄として下の `WindowPos` と同じ所で作り、FrameFinalize の `apply_zorder_chain` の
+// `nudge_command` と `apply_zorder_pair_maintenance` の `pair_fix_command` が局所の `WindowPos` に入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドだけ（枝の HWND を読むのは
+// `get_hwnd_insert_after` で、呼ぶのは UISetup の `apply_window_pos_changes` と上の 2 つ。どれも `SetWindowPosCommand` へ写す）。
+// 捨てる: UI スレッド（`WindowPos` と一緒に落ちるか、局所の値は上の 2 つの係の中で落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for ZOrder {}
+// SAFETY: 共有の参照 `&ZOrder` を持つのは `WindowPos` を読む UI スレッドの係と関数だけ（`WindowPos` と同じ）で、同時の読みが起きない。
 unsafe impl Sync for ZOrder {}
 
 // ============================================================================
@@ -99,14 +99,23 @@ impl Default for WindowPos {
     }
 }
 
-// SAFETY: `WindowPos` は `zorder: ZOrder` を保持し、`ZOrder::InsertAfter(HWND)` が
-// `HWND`（`*mut c_void` の newtype）を内包するため、自動では Send/Sync が導出されない。
-// この手動 impl は冗長ではなく必須である。健全性は `ZOrder` の impl と同根:
-// HWND は不透明なウィンドウ識別子（値渡しで所有権・解放責務を伴わない）であり、
-// `WindowPos` は ECS コンポーネントとしてメインスレッドのシステムからのみ
-// 参照・更新される。残りのフィールド（Option<Point>/Option<SizeI>/各 bool）は
-// プレーンデータで自動的に Send+Sync。
+// SAFETY: WindowPos は `zorder: ZOrder`（`InsertAfter(HWND)` の枝）を持つ。
+// 作る: UI スレッド（hook の `on_window_add` が既定値を入れ、areka-placement の `spawn_scope_windows` が World へ spawn する。
+// World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを
+// UI スレッドに固定する）。使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、Update の
+// `detect_display_change_system`、UISetup の `create_windows`（`EcsWindowFactory::create_window`）・`apply_window_pos_changes`、
+// PostLayout の `sync_window_arrangement_from_window_pos`・`window_pos_sync_system`、FrameFinalize の `tooltip_frame`・
+// `apply_zorder_chain`・`apply_zorder_pair_maintenance`、窓の手続き（`WM_WINDOWPOSCHANGED` が書き、クリックの `screen_point` と
+// 当たり判定の `hit_test_in_window_ex` が読む）、`spawn_local` で UI スレッドに回るクリック透過の判定 `evaluate_targets`。
+// wintf の外では areka-placement・areka-runtime・areka-input の係・observer と `&World`／`&mut World` を取る関数（areka-runtime の
+// Update の `frame_system` の段、areka-placement のドラッグの observer `on_char_drag`・`on_balloon_drag` と終わりの対・
+// `enqueue_window_set_pos`・`resize_window_to`・`reset_window_positions`、areka-input の `on_char_pointer_released`・`notify_drag`）で、
+// どれも UI スレッドの World を通る。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない（例外の PostLayout の
+// `sync_simple_arrangements`・`propagate_global_arrangements` の `par_iter_mut` は COM も HWND も持たない `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄の HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for WindowPos {}
+// SAFETY: 共有の参照 `&WindowPos` を持つのは UI スレッドの係と関数だけ（上と同じ World の持ち方とスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for WindowPos {}
 
 impl WindowPos {

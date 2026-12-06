@@ -113,14 +113,16 @@ impl Default for Window {
     }
 }
 
-// SAFETY: `Window` は `parent: Option<HWND>` を保持し、`HWND`（windows-rs では
-// `*mut c_void` の newtype）は自動では Send/Sync を実装しない（windows-rs 0.62.2）
-// ため、自動導出されない。よってこの手動 impl は冗長ではなく必須である。
-// 健全性: 親 HWND は不透明なウィンドウ識別子（値渡しで所有権・解放責務を伴わない）
-// であり、`Window` は ECS コンポーネントとしてメインスレッドのシステム・フックから
-// のみ参照される。`title: String` はプレーンデータで自動的に Send+Sync。
-// `drag/context.rs` の `WindowDragContext` と同じ HWND の扱い。
+// SAFETY: Window は `parent: Option<HWND>` を持つ。
+// 作る: UI スレッド（areka-placement の `spawn_scope_windows` と wintf の例が World へ spawn する。World は UI スレッドの `WinApp` が
+// `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
+// 使う: 同じ UI スレッドだけ（欄を読むのは UISetup の `create_windows` が呼ぶ `EcsWindowFactory::create_window` だけ。hook の
+// `on_window_add` は commands を積むだけで、ほかの係・関数は `Window` が在るかを見るだけで欄を読まない）。
+// 捨てる: UI スレッド（窓の手続きの `WM_CLOSE` か areka-placement の scope と席の片付けが実体を despawn するか、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for Window {}
+// SAFETY: 共有の参照 `&Window` を持つのは UI スレッドの係と関数だけ（上と同じ World の持ち方とスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for Window {}
 
 // ============================================================================
