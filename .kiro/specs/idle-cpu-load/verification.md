@@ -1097,7 +1097,61 @@ python tools/perf/idle-breakdown.py gaps <W>\target\perf\idle-cpu-load\b61-nomar
 
 ## 8. 完了の確かめ
 
-（後のタスクで埋める）
+（FINAL の 2 本の ⑷a・SSP と同じ表・⑴〜⑶ の比べは後のタスクで埋める）
+
+### 面 1002 の直した後の数（記録だけ・合否には使わない）
+
+面 1002 の数は記録だけで、合否には使わない（要件 9.5）。⑷a の 3.0% は emo2 の待機で較正した値で、判定式 ⑴ の系列も emo2 の面に決まっているため。合否は emo2 の FINAL の 2 本の ⑷a だけで決める。
+
+手順は節 2「直す前（面 1002・ぱすた・release・`short`・SSP のぱすたの面 1002 と同時）」と同じ。違いは実行体と、2 本とも初めから両側の自動トークを止めたことだけ。
+
+| 走り | 出力先 | 印 | 始まり（UTC） | SSP のゴースト（起動中の数） | SSP の面（始め→終わり・`procs.csv` の `surface`） | areka の面（`run.log`） | 機械ぜんたいの CPU | precheck | 扱い |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `target\perf\idle-cpu-load\a81-1002-nomarks-1` | なし（`marks-off`） | 2026-12-06T04:14:16Z | 窓際のぱすたさん（1 体） | 1002→1002（28 行すべて 1002） | 04:14:27 から 1002 | 7.93% | ok | 有効 |
+| 2 | `target\perf\idle-cpu-load\a81-1002-marks-1` | あり（`marks-on`） | 2026-12-06T04:23:51Z | 窓際のぱすたさん（1 体） | 1002→1002（28 行すべて 1002） | 04:24:00 から 1002 | 7.09% | ok | 有効 |
+
+2 本に共通の条件（各走りの `run-meta.txt`）:
+
+| 項目 | 値 |
+|---|---|
+| 版 | release（`target\release\areka.exe`・`exe_sha256` `BDBC56ED991A0631DEACC2D6E79E88867DE79A5617FFB7B1CCF485DDB6280DC4`。FINAL の 2 本と同じ実行体） |
+| コミット | `c636eb42e1fc37a2f4ffcbaeb94ce87dcf2347cc`（`git_dirty_files = 0`）。`3695b2a13`（刻みを省く門を既定で有効にした周 7）からの違いは spec の文書だけで、`crates`・`tools`・`Cargo.lock` は同じ |
+| ゴーストと面 | 直す前と同じぱすたの根とバルーン・面 1002 |
+| `pasta.dll` | areka と SSP の両方 `5f43f6931a904011da7e2ac2e3fe1a0fde30623cd316d244835f9f38823c9bc7`（直す前と同じ・各 `run-meta.txt` の `sample_pasta_dll_sha256`） |
+| SSP | 2.9.42（`2, 9, 42, 3000`）・`C:\wintools\ssp\ssp.exe` |
+| 静かさ | `-AutoQuiet -Goal idle-cpu-load`、2 本とも 1 回目で QUIET（各フォルダの `quiet-before.txt`） |
+| カーソル | 走りの前に (8, 8) へ置いた |
+
+SSP と自動トークの扱い（2 本とも）: 利用者の環境変数 `PASTA_DEBUG` を消した PowerShell から SSP を起こすと、えも？？の 1 体で起きた。SSP の MCP の `sakurascript` で `\![change,ghost,窓際のぱすたさん]\e` を送り、`get_active_ghost_list` が窓際のぱすたさんの 1 体だけであることと、`baseware.name` が `SSP` であることを確かめた。`raise_event` で `OnPastaCallFunction`（Reference0 = `自動トーク停止`）を送り（答えは「the ghost returned no script」・`get_log`（error）に新しい行なし）、`\0\s[1002]\e` を送って `activeghostlist.index(0).scope(0).surface.num` が 1002、`get_status` が空であることを確かめ、30 秒置いて道具を起こした。areka には、`run.log` に `event="steady_talk_done"` が出た後、`baseware.name` が `areka` であることを確かめてから同じイベントを送った（答えは同じく no script）。終わった後は `\![change,ghost,えも？？]\e` でえも？？へ戻したことを `get_active_ghost_list` で確かめ、`\-` を送って SSP を終わらせ、プロセスが消えたことを確かめた。
+
+- 効いたことの確かめ: 2 本とも SSP の `surface` の欄が 28 行すべて 1002。areka の面 0（`TargetId(0)`）の `apply(ShowSurface)` の行は、起動のトークで 1000→1001→1002 と替わり、1002 になってからは終わりまで `surface_id=1002` だけ（`TargetId(0)` の `apply(ShowSurface)` の行を数えた。走り 1・2 で 5,910・5,917 行）。トークの始まりの行（`event="steady_talk"`）は 2 本とも 0 件。
+
+道具の呼び方（印を出さない走り 1。印を出す走り 2 は末尾に `-RustLogExtra 'wintf::tick=debug,areka::perf=debug,wintf::damage=debug,wintf::cost=debug,areka_seriko::cost=debug'` を足す）:
+
+```powershell
+pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build release `
+    -GhostRoot <W>\target\nar-samples\manual\pasta-in-windows\ghost\pasta-in-windows `
+    -BalloonRoot <W>\target\nar-samples\manual\pasta-in-windows\ghost\pasta-in-windows\balloon\pasta_tategaki `
+    -OutDir <W>\target\perf\idle-cpu-load\<走り> -AutoQuiet -Goal idle-cpu-load `
+    -Companions ssp -CompanionGhost pasta-in-windows -CompanionSurface 1002
+```
+
+出どころ: areka の CPU は `python tools/perf/judge-perf.py <走り>\run.log <走り>\cpu.csv --mode baseline --build release`（各フォルダの `judge-baseline.txt`）の「[10] CPU 時系列」の「定常状態」と、`python tools/perf/idle-breakdown.py run <走り>`（各フォルダの `breakdown.txt` の `cpu_csv_*`。同じ窓の同じ値を小数 2 桁で出す）。SSP の CPU と WorkingSet と areka の WorkingSet は同じ `breakdown.txt` の `companion=ssp`・`ws total_mb`。2 本の `run-meta.txt`・`judge-baseline.txt`・`breakdown.txt`・`quiet-before.txt` を `results/after-1002-20261206/` に写した。
+
+| 走り | areka の定常の平均（⑷a の値） | p50 | p95 | 最大 | SSP の定常の平均 | SSP の p50 | SSP の最大 | areka の WorkingSet | SSP の WorkingSet |
+|---|---|---|---|---|---|---|---|---|---|
+| 直した後 1 `a81-1002-nomarks-1`（印なし） | **4.86%** | 4.66% | 7.78% | 9.33% | **5.44%** | 6.22% | 10.89% | 258.00 MB | 90.41 MB |
+| 直した後 2 `a81-1002-marks-1`（印あり） | **5.05%** | 4.66% | 7.77% | 17.09% | **5.18%** | 4.66% | 10.90% | 257.52 MB | 90.88 MB |
+| 直した後の 2 本の平均 | 4.96% | | | | 5.31% | | | 257.76 MB | 90.65 MB |
+| 直す前 2 `b62-1002-nomarks-2`（印なし・節 2） | 13.91% | 13.99% | 23.27% | 24.88% | 5.63% | 6.22% | 9.33% | 258.64 MB | 90.96 MB |
+| 直す前 3 `b62-1002-marks-1`（印あり・節 2） | 14.64% | 12.45% | 23.30% | 27.98% | 4.53% | 3.11% | 9.32% | 259.14 MB | 90.35 MB |
+| 直す前の 2 本の平均 | 14.28% | | | | 5.08% | | | 258.89 MB | 90.66 MB |
+
+- 定常の窓は `judge-perf.py` の定常（最初の perf の行＋60 秒から）で、各 n=24 の採取（15 秒刻み）。`judge-baseline.txt` の丸め（小数 1 桁）では 4.9% と 5.1%。
+- 窓を 4 等分した平均（`judge-baseline.txt` の「窓別平均」）は、走り 1 が 4.92%→5.44%→3.88%→5.18%、走り 2 が 7.51%→4.15%→5.18%→3.37%。直す前の走り 2 のような下がり続け（18.65%→8.55%）は無い。
+- 走り 2 の最大 17.09% は 1 点だけ（p95 は 7.77%）。
+- areka の CPU は、2 本の平均どうしで 14.28% から 4.96% へ 9.32 ポイント（約 65%）下がった。SSP との比（areka ÷ SSP）は約 2.81 倍から約 0.93 倍（4.96 ÷ 5.31）になり、同じ時の SSP と同じ水準になった。
+- WorkingSet は直す前とほぼ同じ（areka は 258.89 MB から 257.76 MB・SSP との比は約 2.84 倍）。WorkingSet を縮める直しはしていない（要件 5.5）。2 本とも増え続けていない（`breakdown.txt` の `ws slope_mb_per_min` が 0.095・0.097、`growing=no`）。
 
 ## 9. 引き取った範囲
 
