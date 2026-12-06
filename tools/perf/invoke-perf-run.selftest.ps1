@@ -410,6 +410,29 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($text -match '(?m)^cursor_park = skipped \(dry run\)\r?$') 'none: run-meta has no cursor_park = skipped (dry run)'
     } }
 
+    [pscustomobject]@{ Name = 'hour-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'hbin'
+        $ghost = Join-Path $script:SelfTestRoot 'hghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'hour-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'hour', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "hour dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = hour', 'env_smoke_exit_ms = 3600000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "hour dry run: run-meta has no '$want'"
+        }
+    } }
+
+    [pscustomobject]@{ Name = 'hour-profile-quiet-gate'; Body = {
+        $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'hour', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "hour without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'short', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 2) "short without quiet args: exit code $($r.Code) (want 2)"
+    } }
+
     [pscustomobject]@{ Name = 'stop-run-ascii'; Body = {
         # 失敗の理由に地域語のパスが混ざっても、端末へ出る行は印字できる ASCII だけ
         $ghost = Join-Path $script:SelfTestRoot 'aghost'
