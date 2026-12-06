@@ -301,8 +301,7 @@ fn temp_root_lists_requirement_8_1_layout() {
 
 /// 検体の根（emo2＝ゴースト 1・バルーン 1・同梱の install.txt）。同梱バルーンはゴーストの中の
 /// `balloon\` に入るので根の `balloon\` は空。期待値は
-/// `vendors/sample_ghost/emo2.nar` の実物から取った（ゴーストの descript の `id.emo2` は
-/// カンマが無いので `id` は無し）。
+/// 登記した検体（ghost_dev の emo2）の実物から取った（ゴーストの descript は `id,emo2`）。
 #[test]
 fn sample_root_emo2_lists_one_ghost_one_balloon() {
     let emo2 = sample_ghost_kit::SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -331,7 +330,7 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 name: Some("えも？？".into()),
                 craftman: Some("ekicyou".into()),
                 craftmanw: Some("えちょ".into()),
-                id: None,
+                id: Some("emo2".into()),
                 readme: Some(ghost.join("readme.txt")),
                 has_thumbnail: false,
             },

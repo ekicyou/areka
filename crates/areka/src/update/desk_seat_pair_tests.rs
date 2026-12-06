@@ -8,6 +8,7 @@ use areka_session::reload::test_support::boot_context_named;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
+use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::seat_cues::test_support::put_fake_cues_for_test;
@@ -18,7 +19,7 @@ use crate::update::update_test_support::raised;
 struct Seat {
     id: GhostSeatId,
     kanade: Receiver<KanadeMsg>,
-    script: Sender<RawUpdateRequest>,
+    script: WakingSender<RawUpdateRequest>,
     _notices: Sender<KanadeNotice>,
 }
 

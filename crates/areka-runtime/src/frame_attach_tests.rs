@@ -212,6 +212,27 @@ fn run_attach_phase_without_gpu_does_not_attach_or_consume_assets() {
     assert!(wiring.assets.is_some(), "再試行でも assets を保持");
 }
 
+/// 資産を持って門を待つ間は、次のフレームを起こして試し直させる。
+#[test]
+fn waiting_at_the_gate_with_assets_wakes_the_next_frame() {
+    let _wake = super::test_support::tick_wake_lock();
+    let mut wiring = wiring_with(
+        synth_assets(&[(0, 0)]),
+        Rc::new(RefCell::new(TextLayerRuntime::new(
+            TextLayerConfig::default(),
+        ))),
+        EmoPresenter::new(),
+    );
+    let mut world = World::new();
+    wintf::ecs::world::tick_waker::testing::clear();
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
+    assert!(wiring.assets.is_some(), "前提: 門の前で資産を持つ");
+    assert!(
+        wintf::ecs::world::tick_waker::testing::woken(),
+        "門を待つ間に次のフレームを起こしていない"
+    );
+}
+
 /// 装着の門は装置の有無でなく有効性を見る: 窓と WUC が揃っていても、失った（無効な）
 /// `GraphicsCore` では装着せず資産も消費しない。
 #[test]

@@ -427,6 +427,21 @@ fn a_pending_dpi_sync_hold_defers_the_realign_until_it_is_released() {
     );
 }
 
+/// 解き直しを見送る間は、報告までの有界の間だけ次のフレームを起こす。
+#[test]
+fn a_deferred_realign_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _wake = super::test_support::tick_wake_lock();
+    let mut harness = FrameHarness::new();
+    let mut source = FakeReports::default();
+    boot_at_high(&mut harness, &mut source);
+    lower_the_scale(&mut harness, &mut source);
+    hold_char_window(&mut harness, 0);
+    testing::clear();
+    harness.run_chain_realign(&low_sizes());
+    assert!(testing::woken(), "見送りの間に次のフレームを起こしていない");
+}
+
 /// 見送りの警告は**有界を超えたところで一度だけ**出て、武装のたびに数え直される。
 ///
 /// 捕捉はスレッド局所の subscriber で行い、駆動も同一スレッドの直接呼出である

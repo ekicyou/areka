@@ -71,8 +71,8 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
     let (user_break_tx, user_break_rx) = channel();
     let (change_tx, change_rx) = channel();
     let (switch_tx, switch_rx) = channel();
-    let (install_tx, install_rx) = channel();
-    let (update_tx, update_rx) = channel();
+    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
+    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
     let (lifecycle_tx, lifecycle_rx) = channel();
     let (reload_tx, reload_rx) = channel();
     let (window_state_tx, window_state_rx) = channel();

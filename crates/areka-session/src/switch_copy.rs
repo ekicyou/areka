@@ -5,7 +5,7 @@
 //! UI スレッドは写しを待って止まらない。
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::{ChangeHandoff, KanadeStopCause};
@@ -14,6 +14,7 @@ use areka_placement::seat::{
     take_from_seat_map,
 };
 use bevy_ecs::world::World;
+use wintf::ecs::world::waking_channel;
 
 use super::ghost_switch::{SwitchInFlight, SwitchStage, drop_switch_for_close, switch_to};
 use crate::roots::user_root::{CopyPlan, copy_for_write, copy_unless_readonly, plan_copy};
@@ -56,7 +57,7 @@ pub(crate) fn start(
     if plan_copy(roots, exe_dir, StoreKind::Ghost, dir) == CopyPlan::AsIs {
         return SwitchCopy::None;
     }
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = waking_channel();
     let (roots, exe_dir, dir) = (
         roots.clone(),
         exe_dir.map(Path::to_path_buf),

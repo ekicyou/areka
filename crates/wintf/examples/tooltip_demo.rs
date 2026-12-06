@@ -58,7 +58,7 @@ use wintf::ecs::widget::brushes::Brushes;
 use wintf::ecs::widget::shapes::Rectangle;
 use wintf::ecs::widget::text::label::Label;
 use wintf::ecs::window::WindowStyle;
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{
     FrameFinalize, KeepDirectlyAbove, OnTooltip, Point, ReassertZOrder, Rect, TooltipArea,
     TooltipNotice, TooltipRange, TooltipRangeId, TooltipTurnToken, Update, Window, WindowHandle,
@@ -179,7 +179,7 @@ fn main() -> Result<()> {
 
     world.borrow().spawn(|tx| async move {
         let _ = tx.send(Box::new(setup));
-        tick_wake::arm_after(Duration::ZERO);
+        TickWaker::new().wake_after(Duration::ZERO);
         poll_keys(tx).await;
     });
     if let Some(ms) = std::env::var("TOOLTIP_DEMO_EXIT_MS")
@@ -190,7 +190,7 @@ fn main() -> Result<()> {
             async_io::Timer::after(Duration::from_millis(ms)).await;
             info!("[tooltip_demo] TOOLTIP_DEMO_EXIT_MS={ms} に達したので終わる");
             let _ = tx.send(Box::new(close_all));
-            tick_wake::arm_after(Duration::ZERO);
+            TickWaker::new().wake_after(Duration::ZERO);
         });
     }
 
@@ -443,7 +443,7 @@ fn on_tooltip(world: &mut World, notice: &TooltipNotice) {
         let ready_at = Instant::now() + wait;
         world.resource_mut::<Demo>().pending = Some((turn.token, ready_at));
         // マウスが止まっていても、その時刻に画面更新が回るよう期限を預ける。
-        tick_wake::arm_after(wait);
+        TickWaker::new().wake_after(wait);
     }
 }
 
@@ -503,7 +503,7 @@ async fn poll_keys(tx: CommandSender) {
                 if tx.send(Box::new(*command)).is_err() {
                     return;
                 }
-                tick_wake::arm_after(Duration::ZERO);
+                TickWaker::new().wake_after(Duration::ZERO);
             }
             *was = down;
         }

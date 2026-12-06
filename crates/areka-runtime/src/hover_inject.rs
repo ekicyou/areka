@@ -26,7 +26,7 @@ use areka_emo_text::actor::TextLayerRuntime;
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 use tracing::{info, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 /// hover 注入導線を駆動する env 変数（`AREKA_` 名前空間規約）。
 const ENV_KEY: &str = "AREKA_CHOICE_HOVER_INJECT";
@@ -194,7 +194,7 @@ pub fn drive(runtime: &mut TextLayerRuntime, frame_time: TimePoint) {
     // 注入が有効な間は周期巡回を進めるために毎画面更新で回る必要があるので、次の画面更新を
     // 予約する。無効（本番既定）なら旗も立てない。
     if !matches!(config, HoverInjectConfig::Disabled) {
-        tick_wake::mark(tick_wake::REARM);
+        TickWaker::new().wake();
     }
     thread_local! {
         static LOGGED: RefCell<BTreeMap<ActorKey, Option<usize>>> = RefCell::default();

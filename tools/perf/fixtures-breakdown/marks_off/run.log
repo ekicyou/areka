@@ -1,0 +1,17 @@
+2026-12-05T00:00:00.000000Z DEBUG actor{actor="emo-text"}: areka_emo_present::presenter::timing: perf(apply_show): 段階別計時 target_id=TargetId(0) surface_id=1000 cache_hit=false t_cache_us=0 t_compose_us=0 t_mask_us=0 t_upload_us=0 t_total_us=1000
+2026-12-05T00:01:00.000000Z INFO areka: idle
+2026-12-05T00:01:06.000000Z INFO areka: idle
+2026-12-05T00:01:12.000000Z INFO areka: idle
+2026-12-05T00:01:18.000000Z INFO areka: idle
+2026-12-05T00:01:24.000000Z INFO areka: idle
+2026-12-05T00:01:30.000000Z INFO areka: idle
+2026-12-05T00:01:36.000000Z INFO areka: idle
+2026-12-05T00:01:42.000000Z INFO areka: idle
+2026-12-05T00:01:48.000000Z INFO areka: idle
+2026-12-05T00:01:54.000000Z INFO areka: idle
+2026-12-05T00:02:00.000000Z INFO areka: idle
+2026-12-05T00:02:06.000000Z INFO areka: idle
+2026-12-05T00:02:12.000000Z INFO areka: idle
+2026-12-05T00:02:18.000000Z INFO areka: idle
+2026-12-05T00:02:24.000000Z INFO areka: idle
+2026-12-05T00:02:40.000000Z INFO areka: idle

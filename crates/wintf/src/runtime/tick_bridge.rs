@@ -31,6 +31,7 @@ use tracing::{debug, error, trace};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 
 use crate::ecs::world::EcsWorld;
+use crate::ecs::world::cost_diag;
 
 /// VSync 専用スレッドの vblank 検出を共有 `event_listener::Event` へ橋渡しする
 /// RAII ユニット。
@@ -186,8 +187,8 @@ fn vsync_loop(event: Arc<event_listener::Event>, stop: Arc<AtomicBool>) {
 /// 4. どちらの側でも `flush_window_pos_commands()` は**常に**呼ぶ。積まれている窓書込
 ///    指令は、この画面更新で 13 本を回したかどうかとは無関係に掃き出す。
 ///
-/// 門の既定は無効なので、既定の運転では毎フレーム `Run(Disabled)` が返り、挙動は門を
-/// 入れる前と同じである（`AREKA_TICK_GATE=1` で有効化する）。
+/// 門の既定は無効なので、`EcsWorld::set_tick_gate(true)` で入れない限り毎フレーム
+/// `Run(Disabled)` が返り、挙動は門を入れる前と同じである。
 ///
 /// # 戻り値
 /// `true` = このフレームを門が処理した（**回した／省略した**のいずれか）。
@@ -286,6 +287,7 @@ pub(crate) async fn run_async_tick(
     running: Rc<Cell<bool>>,
 ) {
     debug!("tick task started (vblank-driven UI-thread tick loop)");
+    let mut cost = cost_diag::CostWindow::new("tick");
     loop {
         // 先に listen() を arm（処理中に届く notify を落とさない）。
         let listener = event.listen();
@@ -301,7 +303,11 @@ pub(crate) async fn run_async_tick(
             return;
         };
 
+        let mark = cost_diag::begin();
         tick_one_frame(&world);
+        if let Some(mark) = mark {
+            cost.finish(mark);
+        }
     }
 }
 

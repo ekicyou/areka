@@ -13,7 +13,7 @@ use std::sync::PoisonError;
 use areka_emo_compose::BindSet;
 use areka_emo_present::PresentCommand;
 use areka_seriko::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use crate::switch_assets::{SwapPayload, SwapSlot};
 use crate::target_map::{balloon_target, scope_of, shell_target};
@@ -163,7 +163,7 @@ impl PresentBridge {
         }
         // 表示指令が UI へ届いた＝次の画面更新に仕事がある。送出の**後**に立てる——先に立てると、
         // 読み取りと送出の隙間で旗だけが倒れ、指令が次の起床まで置き去りになる。逆順なら余分に 1 回回るだけで済む。
-        tick_wake::mark(tick_wake::PRESENT);
+        TickWaker::new().wake();
     }
 
     /// 合図 `Rebased` を、置き場の世代の一致する荷物と突き合わせて scope ごとの

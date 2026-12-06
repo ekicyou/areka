@@ -15,7 +15,7 @@
 //! `path`／`url` 以外・相対パスと空・形の悪い URL・`nar` 以外の種別・読まない後ろの引数・送出の失敗の
 //! いずれも記録する。受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use std::sync::mpsc::Sender;
+use wintf::ecs::world::WakingSender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, info, warn};
@@ -34,18 +34,18 @@ const SELECTOR_INSTALL: &str = "install";
 #[derive(Clone)]
 pub(crate) struct InstallCueSink {
     /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
-    tx: Sender<RawInstallRequest>,
+    tx: WakingSender<RawInstallRequest>,
     /// 読み取りだけの走りか（`url` の腕を断る）。
     readonly: bool,
 }
 
 impl InstallCueSink {
-    pub(crate) fn new(tx: Sender<RawInstallRequest>) -> Self {
+    pub(crate) fn new(tx: WakingSender<RawInstallRequest>) -> Self {
         Self::with_readonly(tx, areka_session::readonly::is_on())
     }
 
     /// 読み取りだけかを差し替える口（テストが読み取りだけの走りを差す）。
-    pub(crate) fn with_readonly(tx: Sender<RawInstallRequest>, readonly: bool) -> Self {
+    pub(crate) fn with_readonly(tx: WakingSender<RawInstallRequest>, readonly: bool) -> Self {
         Self { tx, readonly }
     }
 }

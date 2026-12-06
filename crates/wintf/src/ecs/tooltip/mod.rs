@@ -76,7 +76,7 @@
 //! ```no_run
 //! use bevy_ecs::prelude::*;
 //! use std::time::{Duration, Instant};
-//! use wintf::ecs::world::tick_wake;
+//! use wintf::ecs::world::TickWaker;
 //! use wintf::ecs::{TooltipNotice, TooltipSupply, TooltipTurnToken, Update};
 //!
 //! /// 文字を待っている出す番の印と、文字が出来る時刻。
@@ -93,7 +93,7 @@
 //!             // マウスが止まっていても、その時刻に画面更新が回るよう期限を預ける。出す番の間は
 //!             // 画面更新がおよそ 100 ミリ秒ごとに回るので、渡すのはその時刻から最大 100 ミリ秒ほど
 //!             // 遅れうる。
-//!             tick_wake::arm_after(wait);
+//!             TickWaker::new().wake_after(wait);
 //!         }
 //!         TooltipNotice::TurnEnded { token, .. } => {
 //!             // 文字が出来る前に終わった。待つのをやめる（やめずに渡しても StaleTurn が返るだけ）。

@@ -5,11 +5,12 @@
 //! [`SeatReaper::wait`] が降ろし中の席を期限まで待つ。背景の仕事の門（`exit_wait`）とは別の口で、門は閉じない。
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use areka_kanade::{CloseReason, KanadeMsg, KanadeNotice, ShioriCut, WaitBudget};
 use areka_placement::seat::GhostSeatId;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 /// UI スレッドの段を済ませたセッションの残り（実行系と seriko の握り）。背景のスレッドへ渡せる。
 ///
@@ -104,13 +105,13 @@ pub struct ReapWait {
 /// 降ろしの手（UI スレッドが 1 つ持つ）。
 pub struct SeatReaper {
     reaping: Vec<(GhostSeatId, String)>,
-    done_tx: Sender<ReapedSeat>,
+    done_tx: WakingSender<ReapedSeat>,
     done_rx: Receiver<ReapedSeat>,
 }
 
 impl Default for SeatReaper {
     fn default() -> Self {
-        let (done_tx, done_rx) = mpsc::channel();
+        let (done_tx, done_rx) = waking_channel();
         Self {
             reaping: Vec::new(),
             done_tx,

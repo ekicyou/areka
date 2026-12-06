@@ -17,7 +17,7 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::Input;
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use super::balloon_wheel::os_wheel_lines;
 use super::hover_region::{HoverSend, HoverSighting, plan_hover};
@@ -271,7 +271,7 @@ fn watch_seat(
     // 溜めが残っていれば最も早い期限で起こしを預け直す（預かりは到来すると倒れる）。
     // `Wait` は `now_ms < until_ms` のときだけ返るので、期限は常に未来。
     if let Some(until_ms) = earliest {
-        tick_wake::arm_after(Duration::from_millis(until_ms - now_ms));
+        TickWaker::new().wake_after(Duration::from_millis(until_ms - now_ms));
     }
 }
 

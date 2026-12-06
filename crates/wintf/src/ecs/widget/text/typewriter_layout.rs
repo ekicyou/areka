@@ -10,6 +10,7 @@ use crate::ecs::layout::Arrangement;
 use crate::ecs::widget::text::label::{TextDirection, apply_direction};
 use crate::ecs::widget::text::typewriter::{Typewriter, TypewriterLayoutCache, TypewriterTalk};
 use crate::ecs::widget::text::typewriter_ir::{TimelineItem, TypewriterTimeline, TypewriterToken};
+use crate::ecs::world::tick_wake;
 use bevy_ecs::entity::EntityHashSet;
 use bevy_ecs::prelude::*;
 use dola::TimeSpan;
@@ -139,6 +140,8 @@ pub fn init_typewriter_layout(
                     "[init_typewriter_layout] LayoutCache created"
                 );
                 commands.entity(entity).insert(cache);
+                // 控えは進める係（`Update`）の後で作るので、次の tick を回して読み始めさせる。
+                tick_wake::mark(tick_wake::REARM);
             }
             Err(e) => {
                 warn!(entity = ?entity, direction = ?typewriter.direction, error = ?e, "Failed to build typewriter layout");

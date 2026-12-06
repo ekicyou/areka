@@ -151,3 +151,36 @@ def percentile(values: Sequence[float], q: float) -> float:
     ordered = sorted(values)
     rank = max(1, math.ceil(q * len(ordered)))
     return ordered[min(rank, len(ordered)) - 1]
+
+
+#: `[cost]` 行（target `wintf::cost`・`areka_seriko::cost`）の行頭。欄の名前と順の権威は
+#: crates/wintf/src/ecs/world/cost_diag.rs の `format_line`（areka-seriko の写しも同じ形）。
+COST_LINE_MARKER = "[cost] "
+COST_WINDOW_FIELDS = ("t_ms", "n", "sum_us", "p50_us", "p95_us", "max_us", "cyc", "thread_cyc")
+COST_SLOW_FIELDS = ("dur_us",)
+
+
+@dataclass(frozen=True)
+class CostLine:
+    kind: str
+    cat: str
+    values: dict[str, int]
+
+
+def parse_cost_line(line: str, fail: Fail) -> CostLine | None:
+    """`[cost]` 行を読む。`[cost]` 行でなければ None。知らない kind・欠けた欄・整数でない値は `fail`。"""
+    tail = split_after_message(line, COST_LINE_MARKER)
+    if tail is None:
+        return None
+    fields = parse_fields(tail)
+    kind, cat = fields.get("kind", ""), fields.get("cat", "")
+    names = {"window": COST_WINDOW_FIELDS, "slow": COST_SLOW_FIELDS}.get(kind)
+    if names is None or not cat:
+        raise fail("[cost] line has unknown kind or no cat", [ascii(line)])
+    values: dict[str, int] = {}
+    for name in names:
+        try:
+            values[name] = int(fields[name])
+        except (KeyError, ValueError):
+            raise fail(f"[cost] line field {name} is missing or not an integer", [ascii(line)]) from None
+    return CostLine(kind=kind, cat=cat, values=values)

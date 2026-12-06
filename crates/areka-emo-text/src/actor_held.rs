@@ -10,7 +10,7 @@ use std::ops::ControlFlow;
 use areka_sakura::contract::{TalkCue, TimePoint};
 use areka_sakura::strict::DetectionPoint;
 use dola::cue::{CueProbe, OriginNotice};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use crate::sink::{TextMsg, handle_text_msg_with};
 
@@ -74,7 +74,7 @@ impl TextLayerRuntime {
 }
 
 /// UI のスレッドの受け取りの口（[`super::spawn_emo_text`] の取り出しが呼ぶ）。終了の決まりは
-/// [`handle_text_msg_with`] のまま。足した後（その場で当てた時は当てた後）に `PRESENT` の旗を立てる。
+/// [`handle_text_msg_with`] のまま。足した後（その場で当てた時は当てた後）に次の tick を起こす。
 /// 文字の層が借用中なら `Err` を返し（基盤が `error!`＋継続）、その物は失われる。
 pub(super) fn receive_msg(
     runtime: &RefCell<TextLayerRuntime>,
@@ -119,7 +119,7 @@ fn hold(
     rt.hold(at, item);
     drop(rt);
     // 足した後に立てる（先に立てると、足す前にフレームが回って旗だけが倒れる）。
-    tick_wake::mark(tick_wake::PRESENT);
+    TickWaker::new().wake();
     Ok(())
 }
 

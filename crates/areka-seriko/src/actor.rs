@@ -657,9 +657,11 @@ fn dispatch_message<O: SurfaceOutput>(
         // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、返る指令列を単一発行点 `emit_display`
         // だけで発行する。表示中 slot が 1 つもない tick は on_tick が空を返す＝完全 no-op。
         SerikoMsg::Tick { now } => {
-            for cmd in loop_runtime.on_tick(now, states) {
-                emit_display(out, cmd);
-            }
+            crate::cost_diag::measure_seriko_tick(|| {
+                for cmd in loop_runtime.on_tick(now, states) {
+                    emit_display(out, cmd);
+                }
+            });
             return ControlFlow::Continue(());
         }
         // 差し替えの依頼は spawn_seriko の殻が先に捌く。ここへ届くのは殻を経ない誤配だけ。

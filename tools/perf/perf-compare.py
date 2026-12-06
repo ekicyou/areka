@@ -254,6 +254,7 @@ class Goal:
     primary_metric: str
     noise_floor_pct: float
     must_not_regress: list[str]
+    noise_floor: dict[str, float]
     iteration_build: str | None
     judge_version: str | None
     judge_script: str
@@ -311,13 +312,18 @@ def load_goal(path: Path) -> Goal:
     must = secondary.get("must_not_regress", [])
     if not isinstance(must, list) or any(not isinstance(m, str) for m in must):
         raise bad_input(f"{path}: [secondary_metrics].must_not_regress must be an array of strings")
-
+    floors = secondary.get("noise_floor", {})
+    if not isinstance(floors, dict) or any(
+            isinstance(v, bool) or not isinstance(v, (int, float)) or not (v > 0 and math.isfinite(v))
+            for v in floors.values()):
+        raise bad_input(f"{path}: [secondary_metrics].noise_floor must be a table of numbers greater than 0")
     return Goal(
         name=str(goal.get("name") or path.stem),
         path=path,
         primary_metric=name,
         noise_floor_pct=float(floor),
         must_not_regress=list(must),
+        noise_floor={k: float(v) for k, v in floors.items()},
         iteration_build=levels.get("iteration_build"),
         judge_version=goal.get("judge_version"),
         judge_script=str(goal.get("judge_script") or DEFAULT_JUDGE_SCRIPT),
@@ -493,14 +499,15 @@ def secondary_rule(metric: str) -> str:
     return "ratio" if metric.endswith(SECONDARY_RATIO_SUFFIXES) else "count"
 
 
-def judge_secondary(metric: str, mean_a: float | None,
-                    mean_b: float | None) -> SecondaryResult:
-    """副指標 1 つの前後を比べる。片側でも `-` なら NA（採用を止めない）。"""
+def judge_secondary(metric: str, mean_a: float | None, mean_b: float | None,
+                    spread_a: float = 0.0, floor: float | None = None) -> SecondaryResult:
+    """副指標 1 つの前後を比べる。片側でも `-` なら NA。床があれば幅は max(1.05 倍の幅, |A1-A2|, 床)。"""
     rule = secondary_rule(metric)
     if mean_a is None or mean_b is None:
         return SecondaryResult(metric, label_of(metric), rule, mean_a, mean_b, "NA", None)
     if rule == "ratio":
-        threshold = mean_a * (1.0 + SECONDARY_RATIO_TOLERANCE)
+        width = mean_a * SECONDARY_RATIO_TOLERANCE
+        threshold = mean_a + (width if floor is None else max(width, spread_a, floor))
         worse = mean_b > threshold + COMPARE_EPS
     else:
         threshold = mean_a
@@ -571,14 +578,12 @@ def decide(runs: dict[str, RunResult], goal: Goal) -> Decision:
         noise = round_pct(max(spread, goal.noise_floor_pct))
     delta = round_pct(mean_b - mean_a) if (mean_a is not None and mean_b is not None) else None
 
-    secondaries = [
-        judge_secondary(
-            metric,
-            side_mean(runs, A_RUNS, metric) if a_ok else None,
-            side_mean(runs, B_RUNS, metric) if b_ok else None,
-        )
-        for metric in goal.must_not_regress
-    ]
+    secondaries = []
+    for metric in goal.must_not_regress:
+        ma = side_mean(runs, A_RUNS, metric) if a_ok else None
+        mb = side_mean(runs, B_RUNS, metric) if b_ok else None
+        spread_a = abs(runs["a1"].number(metric) - runs["a2"].number(metric)) if ma is not None else 0.0
+        secondaries.append(judge_secondary(metric, ma, mb, spread_a, goal.noise_floor.get(metric)))
     worse = [s.name for s in secondaries if s.status == "悪化"]
 
     if undecidable:

@@ -766,15 +766,19 @@ fn the_added_scope_box_markers_join_the_boot_ones_and_reach_the_text_layer() {
 
 #[test]
 fn text_for_a_pending_scope_waits_without_a_warn_and_a_failed_build_forgets_it() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _wake = crate::frame::test_support::tick_wake_lock();
     let mut rig = Rig::new();
     rig.name(3);
     rig.phase();
     rig.say(3, "待つ");
+    testing::clear();
     assert_eq!(
         rig.text_warns(),
         0,
         "作成待ちのスコープの未解決は warn にしない"
     );
+    assert!(testing::woken(), "作成待ちの間は次のフレームを起こす");
 
     rig.deliver(0, Err(build_error()));
     rig.phase();
@@ -791,7 +795,7 @@ fn text_for_a_pending_scope_waits_without_a_warn_and_a_failed_build_forgets_it()
     assert_eq!(
         rig.text_warns(),
         1,
-        "作成待ちの印も消え、未解決は warn に戻る"
+        "作成待ちの印も消え、未解決は warn に戻る（起こすのは印のある腕だけなので、起こし続けない）"
     );
 }
 

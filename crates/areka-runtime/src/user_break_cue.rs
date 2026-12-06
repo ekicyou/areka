@@ -43,6 +43,7 @@ use areka_sakura::TalkId;
 use areka_sakura::contract::ScriptOrigin;
 use dola::cue::TalkCue;
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 use super::script_restriction::{command_row, permits};
 
@@ -108,6 +109,8 @@ impl NoUserBreakCueSink {
                 ?signal,
                 "NoUserBreakCueSink: 旗の合図を送り出せなかった（受信端が閉じている）——台本は続ける"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }

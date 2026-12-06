@@ -27,6 +27,7 @@ tracing = { workspace = true }
 windows = { workspace = true }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # テストの実行ファイルの落ちの報告の本体。テスト専用の leaf で、[dependencies] へは置かない。
 crash-report-kit = { path = "../crash-report-kit" }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。

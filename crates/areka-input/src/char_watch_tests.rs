@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 use wintf::ecs::pointer::{Phase, PointerState, WheelDelta};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::tick_waker::testing;
 use wintf::ecs::{PhysicalPoint, Window};
 
 thread_local! {
@@ -363,14 +363,14 @@ fn pending_wheel_arms_the_wake_deadline_for_the_rest_of_the_interval() {
     let mut r = rig();
     let (_win, child) = r.window(0);
     r.point_wheel(child, 10, 5, 120, 0);
+    let _guard = testing::lock();
     r.run();
-    tick_wake::take(dola::now() + TimeSpan::try_from(Duration::from_secs(3600)).unwrap());
+    testing::clear();
     r.clock.set(60);
     r.point_wheel(child, 10, 5, 120, 0);
     assert_eq!(r.run(), vec![]);
     assert!(
-        tick_wake::take(dola::now() + TimeSpan::try_from(Duration::from_millis(40)).unwrap())
-            .deadline_due,
+        testing::due_by(dola::now() + TimeSpan::try_from(Duration::from_millis(40)).unwrap()),
         "残り 40ms の後に起こす"
     );
 }

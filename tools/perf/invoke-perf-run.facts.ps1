@@ -78,6 +78,41 @@ public static extern IntPtr LocalFree(IntPtr mem);
     }
 }
 
+# 測る走りの前にカーソルを置く定位置（物理 px・主モニタの左上の隅）。カーソルが areka の窓に
+# 載っていると毎 tick 当たり判定を解き直すので、置き場所で走りの CPU の水準が変わる。
+# shortcut: 窓の矩形は見ていない。ゴーストを主モニタの左上へ置く検体を測るなら、窓から外れる点を選ぶ形にする。
+$CURSOR_PARK_X = 8
+$CURSOR_PARK_Y = 8
+
+# カーソルを定位置へ置き、run-meta.txt の cursor_park に書く値を返す（置けたら 'x,y'・
+# 置けなければ '(not parked: …)'。走りは止めない）。
+function Move-CursorToPark {
+    try {
+        if (-not ('ArekaPerfRun.Cursor' -as [type])) {
+            Add-Type -Namespace ArekaPerfRun -Name Cursor -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
+'@
+        }
+        $api = [ArekaPerfRun.Cursor]
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4（座標を物理 px で扱う）。前の値へ戻す
+        $previous = $api::SetThreadDpiAwarenessContext([IntPtr](-4))
+        try {
+            $set = $api::SetCursorPos($CURSOR_PARK_X, $CURSOR_PARK_Y)
+            $landed = New-Object ArekaPerfRun.Cursor+POINT
+            $null = $api::GetCursorPos([ref]$landed)
+        } finally {
+            if ($previous -ne [IntPtr]::Zero) { $null = $api::SetThreadDpiAwarenessContext($previous) }
+        }
+        if ($landed.X -eq $CURSOR_PARK_X -and $landed.Y -eq $CURSOR_PARK_Y) { return "$CURSOR_PARK_X,$CURSOR_PARK_Y" }
+        return "(not parked: SetCursorPos returned $set, cursor at $($landed.X),$($landed.Y))"
+    } catch {
+        return "(not parked: $($_.Exception.Message))"
+    }
+}
+
 # ソース識別（同一手順の再測が同一コードに対して行われたかを後から突き合わせるため）
 function Get-SourceFacts {
     param([string]$RepoRoot)

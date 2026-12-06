@@ -476,6 +476,8 @@ impl SurfaceComposite {
             "copy to drawing surface failed: cleared to transparent"
         );
         self.present_lost.set(true);
+        // 描き直しを頼む係（`retry_lost_present`）は回った tick でしか見ないので、次の画面更新を起こす。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::GRAPHICS);
     }
 
     /// [`Self::copy_to`] と同じ置き方で、色を変えずに描く（読み戻し用）。

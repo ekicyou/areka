@@ -1,0 +1,11 @@
+a=C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\perf-loop\idle-cpu-load\iter-7\A1,C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\perf-loop\idle-cpu-load\iter-7\A2 b=C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\perf-loop\idle-cpu-load\iter-7\B1,C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\perf-loop\idle-cpu-load\iter-7\B2
+cat=tick_fixed a_mean_pct=3.71 b_mean_pct=0.86 diff_pct=-2.85
+cat=task_pool a_mean_pct=0.18 b_mean_pct=0.01 diff_pct=-0.17
+cat=apply a_mean_pct=0.05 b_mean_pct=0.04 diff_pct=-0.01
+cat=compose a_mean_pct=0.03 b_mean_pct=0.03 diff_pct=0.00
+cat=present a_mean_pct=0.06 b_mean_pct=0.06 diff_pct=0.00
+cat=ui_outside_tick a_mean_pct=0.78 b_mean_pct=0.67 diff_pct=-0.11
+cat=clickthrough a_mean_pct=0.28 b_mean_pct=0.36 diff_pct=0.08
+cat=seriko a_mean_pct=0.52 b_mean_pct=0.63 diff_pct=0.11
+cat=logging a_mean_pct=- b_mean_pct=- diff_pct=-
+cat=other a_mean_pct=0.18 b_mean_pct=0.20 diff_pct=0.02

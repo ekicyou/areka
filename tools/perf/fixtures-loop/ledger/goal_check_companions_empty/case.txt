@@ -1,0 +1,2 @@
+title=[companions] names が空の配列なら goal-check も goal-text も鍵を挙げて exit 3（perf-loop.ps1 の読みと同じく、相手を採らないなら [companions] ごと書かない）
+stderr_substr=companions.names

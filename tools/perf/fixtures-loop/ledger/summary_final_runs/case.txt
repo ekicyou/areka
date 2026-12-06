@@ -1,0 +1,3 @@
+title=verdict_runs が 2 なら summary の最終列は final-<date>/release-1・release-2 の値を走りごとに並べ、欠けた走りは理由を stderr へ出して 7 分の値を出す
+stderr_substr=cannot open the final verdict
+stderr_substr=release-2

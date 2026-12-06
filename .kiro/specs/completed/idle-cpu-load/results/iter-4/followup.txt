@@ -1,0 +1,12 @@
+invoke-followup-checks.ps1 0.3.0
+executable: C:\home\maz\git\areka\.claude\worktrees\kiro-start-clip-bake-warn-append-heading-3b4656\target\release\areka.exe
+checks    : clickthrough, drag, dpi, balloon_follow
+input injection: available (SetCursorPos ret=True moved=True / SendInput sent=1 lasterr=0)
+PID 32404 has 4 visible windows (2 of known kind)
+target: character window 0x4A04CA / balloon window 0x4AB0B72 (scope=0)
+clickthrough transparent point (2066,612): ex=0x2800B0 transparent=true expect=true -> match
+clickthrough opaque point (2446,1694): ex=0x280090 transparent=false expect=false -> match
+drag: (2446,1694) -> (2526,1694) cursor_reached=True
+monitors 2, distinct DPI 144,192
+dpi: moved 192 -> 144 and back (out=True back=True)
+cursor restored to (8,8)

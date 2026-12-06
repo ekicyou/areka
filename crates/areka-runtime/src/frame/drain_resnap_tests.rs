@@ -245,3 +245,17 @@ fn exactly_the_cap_is_applied_in_one_frame_and_the_next_frame_has_nothing() {
     assert!(second.is_empty(), "次のフレームは 0 件");
     assert_eq!(count_level(&logs, "WARN"), 0, "{logs:?}");
 }
+
+/// 上限に当たったフレームは、残りを汲むために次のフレームを起こす。
+#[test]
+fn hitting_the_cap_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    for t in 0..MAX_DRAIN_PER_FRAME as u32 + 1 {
+        tx.send(hide(t)).expect("受信端は生きている");
+    }
+    let _guard = testing::lock();
+    testing::clear();
+    drain_present_commands(&rx, |_| {});
+    assert!(testing::woken());
+}

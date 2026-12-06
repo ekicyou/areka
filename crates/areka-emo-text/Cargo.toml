@@ -54,6 +54,7 @@ areka-emo-present = { path = "../areka-emo-present" }
 areka-emo-compose = { path = "../areka-emo-compose" }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # 統合テストと例（tests/ の実 GPU の結線・検体のテストと examples/）: EmoPresenter へ渡す
 # 合成入力（EmoWorld/AtlasTable）を上流公開 API（bake→EmoWorld）で組む
 # （emo-present presenter.rs テストと同技法・テストと例の専用）。

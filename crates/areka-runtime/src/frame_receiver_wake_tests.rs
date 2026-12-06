@@ -11,7 +11,7 @@ use areka_sakura::{CueCommand, TalkCue};
 use dola::cue::CueSink;
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
-use wintf::ecs::world::tick_wake::{self, WakeBits};
+use wintf::ecs::world::tick_waker::testing;
 
 use super::scale_text::{next_reveal, wake_deadline};
 use super::test_support::{
@@ -58,7 +58,7 @@ fn a_frame_that_leaves_a_cue_waiting_arms_a_wake_at_its_fire_time() {
     let (mut sink, _drain) = spawn_emo_text(Rc::clone(wiring.runtime()));
     sink.emit(three_glyphs(at_ms(1_250)));
     crate::spine::pump_until_idle();
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
 
     run_text_advance_phase(&mut wiring, &mut world, Some(at_ms(1_000)));
     assert_eq!(visible(&wiring, TimePoint::MAX), 0, "列に残る");
@@ -68,7 +68,7 @@ fn a_frame_that_leaves_a_cue_waiting_arms_a_wake_at_its_fire_time() {
         "相が預ける時刻"
     );
     assert!(
-        tick_wake::take(at_ms(1_250)).deadline_due,
+        testing::due_by(at_ms(1_250)),
         "発火時刻で読むと期限が来ている"
     );
 
@@ -91,14 +91,11 @@ fn a_text_message_taken_after_a_lifecycle_driven_frame_wakes_the_next_frame() {
     let mut life = BalloonLifecycleSink::new(tx, TalkClock::new(Arc::new(|| at_ms(0))));
     let (mut text, _drain) = spawn_emo_text(Rc::clone(wiring.runtime()));
     let cue = three_glyphs(at_ms(1_000));
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
 
     life.emit(cue.clone());
     text.emit(cue);
-    assert!(
-        WakeBits(tick_wake::take(dola::now()).bits).contains(tick_wake::PRESENT),
-        "寿命の受け口の旗"
-    );
+    assert!(testing::woken(), "寿命の受け口の旗");
     run_text_advance_phase(&mut wiring, &mut world, Some(at_ms(1_000)));
     assert_eq!(
         visible(&wiring, TimePoint::MAX),
@@ -112,10 +109,7 @@ fn a_text_message_taken_after_a_lifecycle_driven_frame_wakes_the_next_frame() {
     );
 
     crate::spine::pump_until_idle();
-    assert!(
-        WakeBits(tick_wake::take(dola::now()).bits).contains(tick_wake::PRESENT),
-        "取り出して列に入れた時の旗"
-    );
+    assert!(testing::woken(), "取り出して列に入れた時の旗");
     run_text_advance_phase(&mut wiring, &mut world, Some(at_ms(1_016)));
     assert_eq!(visible(&wiring, at_ms(1_016)), 1, "次のフレームで当たる");
 }
@@ -130,17 +124,14 @@ fn a_frame_that_cannot_borrow_the_layer_rearms_and_the_next_frame_applies_the_qu
     let (mut sink, _drain) = spawn_emo_text(Rc::clone(wiring.runtime()));
     sink.emit(three_glyphs(at_ms(1_000)));
     crate::spine::pump_until_idle();
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
 
     let runtime = Rc::clone(wiring.runtime());
     let held = runtime.borrow();
     let logs = capture_logs(|| run_text_advance_phase(&mut wiring, &mut world, Some(at_ms(1_000))));
     drop(held);
     assert_eq!(count_level(&logs, "ERROR"), 1, "{logs:?}");
-    assert!(
-        WakeBits(tick_wake::take(dola::now()).bits).contains(tick_wake::REARM),
-        "次の画面の更新を予約する"
-    );
+    assert!(testing::woken(), "次の画面の更新を予約する");
     assert_eq!(visible(&wiring, TimePoint::MAX), 0, "見送ったフレーム");
 
     run_text_advance_phase(&mut wiring, &mut world, Some(at_ms(1_016)));
@@ -170,11 +161,11 @@ fn the_text_phase_arms_the_next_glyph_until_every_glyph_has_appeared() {
     let next = |frame: TimePoint| next_reveal([&times[..]].into_iter(), frame);
 
     for (&shown, &upcoming) in times.iter().zip(&times[1..]) {
-        let _ = tick_wake::take(dola::now());
+        testing::clear();
         run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, Some(shown));
         assert_eq!(next(shown), Some(upcoming), "{shown} の次の字");
         assert!(
-            tick_wake::take(upcoming).deadline_due,
+            testing::due_by(upcoming),
             "{shown} のフレームは {upcoming} に起こす"
         );
     }
@@ -182,4 +173,18 @@ fn the_text_phase_arms_the_next_glyph_until_every_glyph_has_appeared() {
     run_text_phase(&mut wiring, GhostSeatId::FIRST, &mut world, Some(last));
     assert_eq!(next(last), None, "字が現れ切ったら予約しない");
     assert_eq!(visible(&wiring, last), 3);
+}
+
+/// 文字の相で `present_frame` が失敗したら、字の予約の有無に関わらず次のフレームを起こす。
+///
+/// 装置の失敗は headless では作れないので、失敗の腕の中に起こす呼出が在ることを字面で押さえる。
+#[test]
+fn a_failed_present_in_the_text_phase_wakes_the_next_frame() {
+    use crate::source_text_test_support::{code_only, index_of};
+    let code = code_only(include_str!("frame/scale_text.rs"));
+    let phase = &code[index_of(&code, "pub fn run_text_phase(")..];
+    let failed = index_of(phase, "if let Err(e) = present_frame(");
+    let reserve = index_of(phase, "if let Some(next) = next_reveal(");
+    let wake = phase[failed..reserve].find("TickWaker::new().wake()");
+    assert!(wake.is_some(), "失敗の腕で次のフレームを起こしていない");
 }

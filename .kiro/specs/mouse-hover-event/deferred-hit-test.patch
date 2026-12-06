@@ -1,0 +1,157 @@
+diff --git a/crates/areka-input/src/char_pointer_tests.rs b/crates/areka-input/src/char_pointer_tests.rs
+index dba1c0f11..81063d0a8 100644
+--- a/crates/areka-input/src/char_pointer_tests.rs
++++ b/crates/areka-input/src/char_pointer_tests.rs
+@@ -388,3 +388,106 @@ fn handlers_ignore_tunnel_phase() {
+     assert!(!exit_requested(&world), "Tunnel 相では退避しない");
+     assert!(rx.try_recv().is_err(), "Tunnel 相は何も送出しない");
+ }
++
++thread_local! {
++    static RESOLVES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
++}
++
++/// 呼ばれた回数を数え、呼ぶたびに `Head` と当たり無しを入れ替える偽の当たり判定。
++fn counting_alternating(_: u32, x: i64, y: i64) -> HitRegion {
++    let n = RESOLVES.with(|c| {
++        c.set(c.get() + 1);
++        c.get()
++    });
++    HitRegion {
++        scope: 0,
++        region: (n % 2 == 1).then(|| "Head".to_string()),
++        surface_point: (x, y),
++    }
++}
++
++/// 時刻を外から決める clock（呼んだ回数では進まない）。
++fn shared_clock() -> (std::rc::Rc<std::cell::Cell<u64>>, Box<dyn FnMut() -> u64>) {
++    let now = std::rc::Rc::new(std::cell::Cell::new(0));
++    let read = std::rc::Rc::clone(&now);
++    (now, Box::new(move || read.get()))
++}
++
++/// 止まったカーソルに毎 tick 配られても、当たり判定は最初の 1 回しか解かず、送るのも 1 件だけ。
++#[test]
++fn a_resting_cursor_is_resolved_once() {
++    RESOLVES.with(|c| c.set(0));
++    let (now, clock) = shared_clock();
++    let (mut world, rx) = world_with_wiring(counting_alternating, clock);
++    let e = world
++        .spawn(crate::pointer_test_support::first_seat_char(0))
++        .id();
++
++    let ev = bubble_pointer(10, 20, DoubleClick::None, false);
++    let sent: Vec<bool> = (0..3)
++        .map(|i| {
++            now.set(1000 + i * 1000);
++            on_char_pointer_moved(&mut world, e, e, &ev)
++        })
++        .collect();
++
++    assert_eq!(sent, [true, false, false]);
++    assert_eq!(RESOLVES.with(|c| c.get()), 1, "止まった後は解かない");
++    assert_eq!(drain_mouse(&rx).len(), 1);
++}
++
++/// 動いた tick だけを解き、送る列は「止まった tick は送らない・動いた tick は解いた当たりで
++/// `plan_mouse_move` に通す」列と同じ（止まった tick は当たりが何であっても送らない）。
++#[test]
++fn skipping_a_resting_cursor_sends_what_the_throttle_alone_would() {
++    RESOLVES.with(|c| c.set(0));
++    let (now, clock) = shared_clock();
++    let (mut world, rx) = world_with_wiring(counting_alternating, clock);
++    let e = world
++        .spawn(crate::pointer_test_support::first_seat_char(0))
++        .id();
++    // (時刻 ms, client 点)。間隔 100ms の内と外、止まりと動きを混ぜる。
++    let steps: [(u64, (i32, i32)); 7] = [
++        (1000, (10, 20)),
++        (1010, (10, 20)),
++        (1300, (10, 20)),
++        (1310, (11, 20)),
++        (1320, (11, 20)),
++        (1330, (12, 20)),
++        (1500, (13, 20)),
++    ];
++
++    let mut expected = Vec::new();
++    let mut throttle = throttle::MouseMoveThrottle::default();
++    let mut regions = (1..).map(|n: u32| (n % 2 == 1).then(|| "Head".to_string()));
++    for &(t, (x, y)) in &steps {
++        let pos = (i64::from(x), i64::from(y));
++        let region = if throttle.seen_at(pos) {
++            None
++        } else {
++            regions.next().expect("無限列")
++        };
++        let (next, send) = throttle::plan_mouse_move(&throttle, pos, &region, t);
++        throttle = next;
++        if send {
++            expected.push((pos, region));
++        }
++    }
++
++    for &(t, (x, y)) in &steps {
++        now.set(t);
++        on_char_pointer_moved(
++            &mut world,
++            e,
++            e,
++            &bubble_pointer(x, y, DoubleClick::None, false),
++        );
++    }
++    let got: Vec<_> = drain_mouse(&rx)
++        .into_iter()
++        .map(|m| ((m.x, m.y), m.region))
++        .collect();
++
++    assert_eq!(RESOLVES.with(|c| c.get()), 4, "動いた 4 回だけ解く");
++    assert_eq!(got, expected);
++}
+diff --git a/crates/areka-input/src/lib.rs b/crates/areka-input/src/lib.rs
+index e08453faf..00cfafa35 100644
+--- a/crates/areka-input/src/lib.rs
++++ b/crates/areka-input/src/lib.rs
+@@ -462,6 +462,14 @@ pub fn on_char_pointer_moved(
+     let x = state.client_point.x as i64;
+     let y = state.client_point.y as i64;
+ 
++    // 止まったカーソルにも毎 tick 配られる。間引きは位置が同じなら何も送らず状態も変えないので、解かずに返す。
++    if window_mouse_wiring(world, entity)
++        .and_then(|w| w.throttle.get(&scope))
++        .is_some_and(|t| t.seen_at((x, y)))
++    {
++        return false;
++    }
++
+     // presenter 借用を解いて解決結果を owned で取り出してから &mut MouseWiring を取る。
+     let hit = resolve_hit_owned(world, entity, scope, x, y);
+     let wiring = mouse_wiring_mut(world, seat);
+diff --git a/crates/areka-input/src/throttle.rs b/crates/areka-input/src/throttle.rs
+index 15a0b857b..05cc22242 100644
+--- a/crates/areka-input/src/throttle.rs
++++ b/crates/areka-input/src/throttle.rs
+@@ -19,6 +19,13 @@ pub(crate) struct MouseMoveThrottle {
+     last_sent_ms: Option<u64>,
+ }
+ 
++impl MouseMoveThrottle {
++    /// 前回観測した位置が `pos` と同じか（同じなら [`plan_mouse_move`] は送らない）。
++    pub(crate) fn seen_at(&self, pos: (i64, i64)) -> bool {
++        self.last_pos == Some(pos)
++    }
++}
++
+ /// 送出上限間隔（10Hz）。touch_detect.lua の 2 秒規律に対し 20 サンプル/2s の余裕。
+ pub(crate) const MOUSE_MOVE_MIN_INTERVAL_MS: u64 = 100;
+ 
+@@ -36,7 +43,7 @@ pub(crate) fn plan_mouse_move(
+     region: &Option<String>,
+     now_ms: u64,
+ ) -> (MouseMoveThrottle, bool) {
+-    let moved = state.last_pos != Some(pos);
++    let moved = !state.seen_at(pos);
+     let region_changed = match &state.last_sent_region {
+         None => true,
+         Some(prev) => prev != region,

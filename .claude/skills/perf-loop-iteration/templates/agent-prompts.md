@@ -19,6 +19,7 @@ goal: <goal>
 mode: rank            # DECIDE 相では compare
 run_dir: <順位付けの走行ディレクトリ>     # rank のとき
 iteration: <n>                            # compare のとき
+recheck: yes                              # DECIDE の測り直しの後だけ（compare に -Recheck を付け、<iter>\ab-recheck\ を読む）
 `## Measure` ブロックだけを返してください。順位表の全文は貼らないでください。
 ```
 
@@ -32,7 +33,7 @@ goal: <goal>
 iteration: <n>
 rank_txt: <rank.txt の絶対パス>
 ledger: <loop-ledger.md の絶対パス>
-design: .kiro/specs/<spec>/design.md   # 候補の中身は C16〜C20
+design: <目標の定義の [goal] spec_dir>/design.md   # 候補の中身はその「直しの候補」の表
 順位表の最上位から順に候補カタログへ引き当て、除外の規則（Out of scope／担当 spec が
 稼働中／既に試して差なし・悪化／信号が弱い）を当てて 1 つだけ選んでください。
 選ばなかったものは全部 SKIPPED に理由つきで挙げてください。

@@ -1,0 +1,14 @@
+run=<RUN> window_sec=100.00 process_cpu_pct=1.00 cpu_csv_mean_pct=1.00 cpu_csv_p50_pct=1.00 cpu_csv_p95_pct=1.00 cpu_csv_max_pct=1.00
+cat=tick_fixed cpu_pct=0.50 rate_per_s=0.10 p50_us=1 p95_us=2 source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=perf_apply_show.t_total_us
+cat=compose cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.compose_us
+cat=present cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.present_us
+cat=ui_outside_tick cpu_pct=0.00 rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=0.50 rate_per_s=0.10 p50_us=3 p95_us=4 source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=0.06 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=0.00 share_pct=0.00 detail=unregistered_rest:0.00
+categories_sum_pct=1.00 other_pct=0.00 process_cpu_pct=1.00
+companion=none
+ws unavailable=no_procs_csv

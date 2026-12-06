@@ -78,6 +78,8 @@ pub(crate) fn notify_stop(
             cause = ?unsent.cause,
             "停止通知の送出に失敗（受信端＝UI は既に切断）——停止は完走する"
         );
+    } else {
+        areka_actor::delivered();
     }
 }
 
@@ -102,5 +104,11 @@ pub(crate) fn send_notice(sink: Option<&Sender<KanadeNotice>>, notice: KanadeNot
             notice = ?unsent,
             "運行の通知の送出に失敗（受信端＝UI は既に切断）——運行は続ける"
         );
+    } else {
+        areka_actor::delivered();
     }
 }
+
+#[cfg(test)]
+#[path = "actor_stop_delivery_tests.rs"]
+mod delivery_tests;

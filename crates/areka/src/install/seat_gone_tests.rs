@@ -7,6 +7,7 @@ use areka_placement::seat::{GhostSeatId, forget_seat};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
+use wintf::ecs::world::WakingSender;
 
 use crate::install::desk::{InstallDesk, desk_world, drain};
 use crate::install::worker::DeskAsk;
@@ -40,7 +41,7 @@ fn seat(world: &mut World, name: &str) -> Seat {
     }
 }
 
-fn ask_raise(asks: &Sender<DeskAsk>, resend: bool) -> ReplyReceiver<RaiseOutcome> {
+fn ask_raise(asks: &WakingSender<DeskAsk>, resend: bool) -> ReplyReceiver<RaiseOutcome> {
     let (reply, answer) = reply_channel();
     asks.send(DeskAsk::Raise {
         id: "OnInstallComplete",
@@ -60,7 +61,7 @@ fn order(seat: Option<GhostSeatId>) -> InstallOrder {
     }
 }
 
-fn desk_with_worker() -> (World, Receiver<InstallOrder>, Sender<DeskAsk>) {
+fn desk_with_worker() -> (World, Receiver<InstallOrder>, WakingSender<DeskAsk>) {
     let mut world = desk_world();
     let (worker, orders) = mpsc::channel();
     let asks = {

@@ -13,6 +13,8 @@ categories = ["gui", "graphics", "rendering", "os::windows-apis"]
 
 [features]
 serde = ["dep:serde"]
+# アプリのテストが、公開の口で次の tick を起こしたかを確かめる口（`tick_waker::testing`）。
+test-support = []
 
 [dependencies]
 event-listener = { workspace = true }

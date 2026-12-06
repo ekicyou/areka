@@ -24,7 +24,7 @@ use areka_session::ghost_session::GhostSession;
 /// 守り手を持ったスレッドが panic すると、窓口へ倒れの知らせが届き、門には名が残らない。
 #[test]
 fn panicking_thread_reports_and_clears_the_gate() {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let gate = Arc::new(WorkGate::default());
     let thread_gate = gate.clone();
     let handle = thread::spawn(move || {
@@ -51,7 +51,7 @@ fn panicking_thread_reports_and_clears_the_gate() {
 /// 倒れずに抜けた守り手は何も知らせない。
 #[test]
 fn guard_without_panic_sends_nothing() {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     drop(OrderGuard {
         gate: Arc::new(WorkGate::default()),
         desk,

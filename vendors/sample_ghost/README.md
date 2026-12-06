@@ -13,7 +13,7 @@
 
 | ファイル | 種別 | 中のファイル数 | 大きさ |
 |---|---|---|---|
-| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 113 | 4,568,887 バイト |
+| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 119 | 4,899,203 バイト |
 | `R_POST_and_KOMAINU.nar` | ゴースト（里々・「Ｒポストと狛犬 with 里々Unicode版」・UTF-8・**配布物そのまま**＝下の節） | 42 | 823,413 バイト |
 | `emo2-kakukaku-offsetdpi.nar` | バルーン | 20 | 35,788 バイト |
 | `emo2-kakukaku-wplimit.nar` | バルーン | 20 | 33,906 バイト |
@@ -75,8 +75,8 @@ URL の行の検体:
 
 ### `emo2.nar` の出どころ
 
-- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev の `release/emo2/emo2.nar`（コミット `26415a2`・2026-10-25・pasta.dll v0.4.3）。隣の `emo2.nar.sha256` と同じハッシュ。
-  sha256 `24456269ea525c8a64784c8108728a7cb942fe7c94cd704712d8f8872a3c45f7`
+- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev の `release/emo2/emo2.nar`（コミット `bcfb27b`・2026-12-04・pasta v0.6.6）。隣の `emo2.nar.sha256` と同じハッシュ。公開の写しは https://ekicyou.github.io/ghost_dev/emo2/emo2.nar（隣に `.sha256`）。pasta v0.5.0 からデバッグの待受（127.0.0.1:9276）を開かない。
+  sha256 `54ba08c5aa3a9e59c5bbc5cd68cefd9d42ceb834d6d0c989af2b7d8ff5bc6c99`
 - 差し替えるとき: ghost_dev の新しい `release/emo2/emo2.nar` をそのまま置き、この節のコミット・ハッシュと上の表の 2 つの数を書き直す。
 
 ### `R_POST_and_KOMAINU.nar` の出どころとライセンス

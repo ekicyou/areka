@@ -21,6 +21,7 @@ use areka_ghost::catalog::master_install_keys;
 use areka_ghost::catalog_roots::{balloons_for, find_balloon, find_ghost, same_folder_name};
 use areka_kanade::RaiseOutcome;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
+use wintf::ecs::world::WakingSender;
 
 use super::destination::install_into;
 use super::fetch_url::download_dir;
@@ -83,7 +84,7 @@ pub(crate) enum OverwriteAnswer {
 /// 依頼 1 件の守り手。倒れて落ちるときだけ、門を手放して窓口へ倒れを知らせる。
 pub(super) struct OrderGuard {
     pub(super) gate: Arc<WorkGate>,
-    pub(super) desk: Sender<DeskAsk>,
+    pub(super) desk: WakingSender<DeskAsk>,
 }
 
 impl Drop for OrderGuard {
@@ -108,7 +109,7 @@ impl Drop for OrderGuard {
 /// 背景のスレッド `install` を起こし、依頼の送出端と join の取っ手を返す。
 /// 窓口がスレッドの居ないとき（最初の依頼と、倒れた後）に呼ぶ。依頼の送出端が全部落ちたらスレッドは終わる。
 pub(crate) fn spawn_worker(
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
 ) -> (Sender<InstallOrder>, ActorHandle) {
     spawn_actor("install", move |orders| {
@@ -156,7 +157,7 @@ pub(super) fn remove_downloaded(order: &InstallOrder, dir: &Path) {
 
 /// 本物の口: 窓口へ頼んで返事を待つ。
 pub(crate) struct DeskPorts {
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
     /// ベースウェアの根の並びの写し（素性を最後に尋ねたときの値）。
     roots: Option<BasewareRoots>,
@@ -169,7 +170,7 @@ pub(crate) struct DeskPorts {
 }
 
 impl DeskPorts {
-    pub(crate) fn new(desk: Sender<DeskAsk>, gate: Arc<WorkGate>) -> Self {
+    pub(crate) fn new(desk: WakingSender<DeskAsk>, gate: Arc<WorkGate>) -> Self {
         DeskPorts {
             desk,
             gate,

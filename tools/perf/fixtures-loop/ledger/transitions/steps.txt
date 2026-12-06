@@ -1,4 +1,4 @@
-# 遷移表の全 25 遷移を 1 つずつ通す（表の一括出力と個別の解決の両方を固定する）
+# 遷移表の全 33 遷移を 1 つずつ通す（表の一括出力と個別の解決の両方を固定する）
 0 :: next-phase --table
 0 :: next-phase --phase PREFLIGHT --event ok
 0 :: next-phase --phase PREFLIGHT --event toolfix_needed
@@ -25,11 +25,23 @@
 0 :: next-phase --phase RECORD --event goal_met_candidate
 0 :: next-phase --phase TOOLFIX --event toolfix_ok --previous IMPLEMENT
 0 :: next-phase --phase TOOLFIX --event toolfix_fail
+# 期限: 周の境からは FINAL、変更を抱えた相からは RECORD（戻して記録してから FINAL）
+0 :: next-phase --phase RANK --event deadline
+0 :: next-phase --phase SELECT --event deadline
+0 :: next-phase --phase IMPLEMENT --event deadline
+0 :: next-phase --phase TEST --event deadline
+0 :: next-phase --phase REMEASURE --event deadline
+0 :: next-phase --phase DECIDE --event deadline
+0 :: next-phase --phase RECORD --event deadline
+0 :: next-phase --phase WAIT_TEST --event deadline
 # WAIT_ を冠した相は素の相として解く（背景待ちは相の意味を変えない）
 0 :: next-phase --phase WAIT_REMEASURE --event ok
 # 表に無い組・終端・直前の相の指定漏れ・語彙外は黙って進めず exit 3
 3 :: next-phase --phase DECIDE --event ok
 3 :: next-phase --phase FINAL --event ok
+3 :: next-phase --phase FINAL --event deadline
+3 :: next-phase --phase BASELINE --event deadline
+3 :: next-phase --phase TOOLFIX --event deadline
 3 :: next-phase --phase TOOLFIX --event toolfix_ok
 3 :: next-phase --phase NOPE --event ok
 3 :: next-phase --phase RANK --event nosuchevent

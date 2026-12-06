@@ -9,7 +9,7 @@
 //!    （`stayontop`→オン・`!stayontop`→オフ・それ以外は読めない＝状態を変えず `warn!`）。
 //!    第 3 引数以降は第 2 引数で決めた上で余りとして `debug!` に残す。`\v` は引数の有無に
 //!    関わらず手前へ出す。
-//! 3. **送り出し**——指令を送り、重なりの仕事が増えた旗（兄弟と共用の `ZORDER`）を立てる。
+//! 3. **送り出し**——指令を送り、次の tick を起こす。
 //!
 //! # 書いたスコープを読まない
 //!
@@ -31,7 +31,7 @@ use std::sync::mpsc::Sender;
 use areka_parsers::sakura::RAISE_TAG_CARRIER;
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 /// 常に手前の指令（取り出しの相が状態へ当てる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,8 +159,8 @@ impl dola::cue::CueSink for WindowStateCueSink {
             );
         }
 
-        // 重なりの仕事が増えた旗（兄弟の重なりの受け口と共用）は送り出しの後に立てる。
-        tick_wake::mark(tick_wake::ZORDER);
+        // 送り出しの後に起こす。
+        TickWaker::new().wake();
     }
 }
 

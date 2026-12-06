@@ -24,6 +24,7 @@ use crate::ecs::PointF;
 use crate::ecs::drag::{DragState, snapshot_drag_state};
 use crate::ecs::hit_test_in_window;
 use crate::ecs::world::EcsWorld;
+use crate::ecs::world::cost_diag;
 use crate::ecs::{PhysicalPoint, Window, WindowHandle, WindowPos};
 use crate::win_style::{apply_click_through, apply_layered_companion};
 use windows::Win32::Foundation::{HWND, POINT};
@@ -325,6 +326,7 @@ async fn run_click_through(
     running: Rc<Cell<bool>>,
 ) {
     debug!("ClickThrough eval loop started (dual-wake: cursor notify + VSync tick)");
+    let mut cost = cost_diag::CostWindow::new("clickthrough");
     loop {
         let listener = wake_event.listen();
 
@@ -346,9 +348,13 @@ async fn run_click_through(
         match world_rc.try_borrow() {
             Ok(ecs_world) => {
                 let mut reg = registry.borrow_mut();
+                let mark = cost_diag::begin();
                 evaluate_targets(ecs_world.world(), &mut reg, |hwnd| {
                     screen_to_client_point(hwnd, cursor)
                 });
+                if let Some(mark) = mark {
+                    cost.finish(mark);
+                }
             }
             Err(_) => {
                 trace!("clickthrough: World borrow 失敗 — このサイクルを安全スキップ");

@@ -1,0 +1,12 @@
+run=X window_sec=100.00 process_cpu_pct=1.00
+cat=tick_fixed cpu_pct=1.20 rate_per_s=- p50_us=- p95_us=- source=x
+cat=task_pool cpu_pct=0.80 rate_per_s=- p50_us=- p95_us=- source=x
+cat=apply cpu_pct=0.60 rate_per_s=- p50_us=- p95_us=- source=x
+cat=compose cpu_pct=0.80 rate_per_s=- p50_us=- p95_us=- source=x
+cat=present cpu_pct=0.20 rate_per_s=- p50_us=- p95_us=- source=x
+cat=ui_outside_tick cpu_pct=4.00 rate_per_s=- p50_us=- p95_us=- source=x
+cat=clickthrough cpu_pct=1.30 rate_per_s=- p50_us=- p95_us=- source=x
+cat=seriko cpu_pct=0.70 rate_per_s=- p50_us=- p95_us=- source=x
+cat=logging cpu_pct=3.60 rate_per_s=- p50_us=- p95_us=- source=x
+cat=other cpu_pct=8.00 rate_per_s=- p50_us=- p95_us=- source=x
+categories_sum_pct=1.00 other_pct=1.00 process_cpu_pct=1.00

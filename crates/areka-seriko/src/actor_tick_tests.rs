@@ -256,3 +256,52 @@ fn emote_surface_change_resets_loop_playback() {
         other => panic!("Show を期待: {other:?}"),
     }
 }
+
+fn tick_commands(cost_mark_on: bool) -> Vec<DisplayCommand> {
+    let resolver = tiny_resolver();
+    let table = table_single(
+        10,
+        0,
+        Interval::Random { k: 4 },
+        &[(2106, 50), (2107, 50), (2108, 0)],
+    );
+    let mut loop_runtime = LoopRuntime::new(cfg(table, always_fire()));
+    let (mut states, _scope) = shown_shell_with_binds(10, BindSet::from_ids([1100, 1207]));
+    let mut out = MockSurfaceOutput::new();
+    let records = out.records();
+    let mut run = || {
+        assert_eq!(crate::cost_diag::is_enabled(), cost_mark_on);
+        for now in [0, 1000, 1030, 1060, 1110, 2000, 2075].map(at_ms) {
+            let flow = handle_message(
+                &resolver,
+                &BindResolver::empty(),
+                &mut states,
+                &mut loop_runtime,
+                &mut out,
+                SerikoMsg::Tick { now },
+            );
+            assert_eq!(flow, ControlFlow::Continue(()));
+        }
+    };
+    if cost_mark_on {
+        let before = crate::cost_diag::seriko_tick_recorded();
+        log_capture_kit::capture(run);
+        assert_eq!(
+            crate::cost_diag::seriko_tick_recorded(),
+            before + 7,
+            "刻み 1 回ごとに窓へ 1 件"
+        );
+    } else {
+        log_capture_kit::ensure_interest_probes();
+        run();
+    }
+    records.lock().expect("records mutex poisoned").clone()
+}
+
+#[test]
+fn tick_commands_and_order_same_with_cost_mark_on_and_off() {
+    let off = tick_commands(false);
+    let on = tick_commands(true);
+    assert!(off.len() >= 2, "比べる指令が 2 件以上ある: {off:?}");
+    assert_eq!(on, off);
+}

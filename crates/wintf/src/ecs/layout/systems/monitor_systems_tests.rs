@@ -636,3 +636,21 @@ fn monitor_info_failures_are_logged_once_per_streak() {
         "{out}"
     );
 }
+
+#[test]
+fn empty_snapshot_asks_for_the_next_frame_to_read_again() {
+    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let (mut world, _) = probe_world(Vec::new());
+    let flag = crate::ecs::world::tick_wake::REARM.bits();
+    let _ = crate::ecs::world::tick_wake::take(dola::now());
+    run_apply(&mut world);
+    assert_eq!(redrive_count(&world), None);
+    let woke = crate::ecs::world::tick_wake::take(dola::now()).bits;
+    assert_eq!(
+        woke & flag,
+        flag,
+        "0 台のときは読み直しの REARM を立てるべき: {woke:#x}"
+    );
+}

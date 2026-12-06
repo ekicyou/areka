@@ -160,6 +160,8 @@ impl TypewriterTalk {
         if self.state == TypewriterState::Paused {
             self.start_time = current_time - self.paused_elapsed;
             self.state = TypewriterState::Playing;
+            // 進める係より後の係から再開されると、この tick では次の期限を誰も預けない。
+            crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         }
     }
 
@@ -177,6 +179,8 @@ impl TypewriterTalk {
             return Vec::new();
         }
         self.state = TypewriterState::Playing;
+        // 描く係より後の係で飛ばされても、全文の描き直しを次の tick で拾わせる。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         self.advance(timeline.end(), timeline)
     }
 
@@ -210,6 +214,19 @@ impl TypewriterTalk {
     /// 開始時刻を取得
     pub fn start_time(&self) -> TimePoint {
         self.start_time
+    }
+
+    /// 次に時間表が進む時刻（再生中でない・残りが無いなら None）
+    pub fn next_due(&self, timeline: &TypewriterTimeline) -> Option<TimePoint> {
+        if self.state != TypewriterState::Playing {
+            return None;
+        }
+        let offset = match timeline.items.get(self.next_item_index)? {
+            TimelineItem::Glyph { show_at, .. } => *show_at,
+            TimelineItem::Wait { start_at, duration } => *start_at + *duration,
+            TimelineItem::FireEvent { fire_at, .. } => *fire_at,
+        };
+        Some(self.start_time + offset)
     }
 
     // === 内部更新（TypewriterLayoutCache と連携） ===
@@ -294,6 +311,7 @@ impl TypewriterTalk {
 
 /// トークを入れるたびに控えを外し、次の `Draw` で新しいトークの控えを作らせる（初めてなら外す物が無い）。
 fn on_typewriter_talk_insert(mut world: DeferredWorld, hook: HookContext) {
+    crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
     world
         .commands()
         .entity(hook.entity)

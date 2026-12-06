@@ -1,0 +1,20 @@
+IDLE-BREAKDOWN run code=0 out=target\perf\idle-cpu-load\a81-1002-nomarks-1\breakdown.txt
+sv_mean_pct=4.86 cpu_csv_p50_pct=4.66 cpu_csv_p95_pct=7.78 cpu_csv_max_pct=9.33
+cat=tick_fixed cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=2.16 rate_per_s=14.28 p50_us=1254 p95_us=3020 source=perf_apply_show.t_total_us inner=ui
+cat=compose cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.compose_us inner=ui
+cat=present cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.present_us inner=ui
+cat=ui_outside_tick cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=28.60 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=- share_pct=- detail=no_perf_process_snapshots
+categories_sum_pct=0.00 other_pct=- process_cpu_pct=-
+companion=ssp rows=24 cpu_mean_pct=5.44 cpu_p50_pct=6.22 cpu_p95_pct=10.88 cpu_max_pct=10.89 ws_mb=90.41
+ws area=textures est_mb=0.00 measured_mb=191.33 compose_mode=U8
+ws area=image_cache est_mb=0.00
+ws area=other mb=258.00
+ws total_mb=258.00 private_mb=225.42 rows=24
+ws companion=ssp diff_mb=167.59 textures_mb=0.00 image_cache_mb=0.00 other_mb=167.59
+ws slope_mb_per_min=0.095 range_mb=0.44 growing=no

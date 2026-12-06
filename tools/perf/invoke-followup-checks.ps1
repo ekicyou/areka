@@ -123,7 +123,7 @@ $script:OutDirPath = '-'
 # =============================================================================
 # 較正値
 # =============================================================================
-$SCRIPT_VERSION        = '0.2.0'
+$SCRIPT_VERSION        = '0.3.0'
 $RUST_LOG_VALUE        = 'info,wintf::ecs::clickthrough=debug,wintf::transition=debug,areka_emo_present=debug'
 $SMOKE_EXIT_ENV_NAME   = 'AREKA_APP_SMOKE_EXIT_MS'
 $SAMPLE_NAME            = 'emo2'
@@ -425,6 +425,16 @@ function Invoke-FollowupSelfChecks {
             $got = (Get-ShowReadyMissFields -Exited $false -WaitedMs 1234) -join ' '
             if ($got -ne "waited_ms=$SHOW_READY_TIMEOUT_MS result=timeout") { throw "timeout: $got" }
         }
+        'cursor-restore-wiring' = {
+            # 始めの位置は areka を起こす前に読み、止まった道でも通る finally で戻す
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$null)
+            $try = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TryStatementAst] -and $n.Finally -and
+                @($n.Body.FindAll({ param($m) $m -is [System.Management.Automation.Language.CommandAst] -and $m.GetCommandName() -eq 'Start-Process' }, $true)).Count -gt 0 }, $true))
+            if ($try.Count -ne 1) { throw "try with Start-Process and finally: found $($try.Count)" }
+            if ($try[0].Finally.Extent.Text -notmatch 'SetCursorPos\(\$cursorStart\.X, \$cursorStart\.Y\)') { throw 'finally does not restore $cursorStart' }
+            $read = $ast.Extent.Text.IndexOf('GetCursorPos([ref]$cursorStart)')
+            if ($read -lt 0 -or $read -gt $try[0].Extent.StartOffset) { throw 'the start position is not read before the try that starts areka' }
+        }
         'judge-exit-map' = {
             foreach ($pair in @(@(0, 0), @(1, 1), @(2, 2), @(3, 1), @(4, 1), @(-1, 1), @(255, 1))) {
                 $got = Convert-FollowupJudgeExit -Code $pair[0]
@@ -578,6 +588,8 @@ $proc = $null
 $prevSmoke = [Environment]::GetEnvironmentVariable($SMOKE_EXIT_ENV_NAME)
 $prevRustLog = $env:RUST_LOG
 $prevNoColor = $env:NO_COLOR
+# 検査はカーソルをキャラ窓の上で止める。そのまま残すと次の走りが窓の上のカーソルで測られる
+$cursorStart = New-Object AkFollowupW32+POINT; $cursorStartRead = [AkFollowupW32]::GetCursorPos([ref]$cursorStart)
 
 try {
     [Environment]::SetEnvironmentVariable($SMOKE_EXIT_ENV_NAME, "$ExitMs")
@@ -960,6 +972,7 @@ try {
     [Environment]::SetEnvironmentVariable($SMOKE_EXIT_ENV_NAME, $prevSmoke)
     if ($null -eq $prevRustLog) { Remove-Item Env:\RUST_LOG -ErrorAction SilentlyContinue } else { $env:RUST_LOG = $prevRustLog }
     if ($null -eq $prevNoColor) { Remove-Item Env:\NO_COLOR -ErrorAction SilentlyContinue } else { $env:NO_COLOR = $prevNoColor }
+    if ($cursorStartRead -and [AkFollowupW32]::SetCursorPos($cursorStart.X, $cursorStart.Y)) { Write-Note "cursor restored to ($($cursorStart.X),$($cursorStart.Y))" }
     # 途中で止まった道でも、子孫（32bit の SHIORI ヘルパ）まで止めて終わるまで待つ
     if ($proc -and -not (Stop-ChildProcess -Process $proc -WaitMs $KILL_WAIT_MS)) {
         Write-Problem "[invoke-followup-checks] areka (process ID $($proc.Id)) or its descendants did not exit within $KILL_WAIT_MS ms."

@@ -26,6 +26,7 @@ use areka_emo_present::PresentOutcome;
 use areka_sylphya::PersistKey;
 use tracing::{debug, error, info};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use wintf::ecs::world::TickWaker;
 
 use super::BootWiringError;
 use super::assets::{BalloonAssets, ShellAssets, build_balloon_assets, build_shell_assets};
@@ -142,7 +143,7 @@ pub fn spawn_switch_build(
         "areka-switch-assets",
         "switch_assets_failed",
         move || build_swap(&request),
-        || {},
+        || TickWaker::new().wake(),
     )
 }
 

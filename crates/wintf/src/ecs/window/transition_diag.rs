@@ -737,8 +737,8 @@ pub fn begin_tick(frame: u32, start: Instant) {
 /// 直近 tick のフレーム番号（**World を借りられない観測点専用**）。
 ///
 /// 読んでよいのは一括 flush（World の借用を解放した後に走る）と wndproc の同期経路
-/// だけである。World を借りられる観測点は既定の**多スレッド**実行器でワーカースレッドへ
-/// 載り得て、そこからは UI スレッドの写しが見えない（frame=0 の行が出る）ため、必ず
+/// だけである。World を借りられる観測点は多スレッドの実行器に載ればワーカースレッドで
+/// 走り、そこからは UI スレッドの写しが見えない（frame=0 の行が出る）ため、必ず
 /// [`stamp_from_world`] を使うこと。
 ///
 /// tick 前は `0`。tick の外で読むと「直近 tick の番号」になるため、判定は
@@ -761,7 +761,7 @@ pub fn since_tick_start_us() -> u64 {
 /// スレッド局所の写しから刻印を組む（**World を借りられない観測点専用**）。
 ///
 /// 一括 flush（`command.rs`）と wndproc の同期経路のためのもの。World を借りられる
-/// 観測点がこれを呼ぶのは退行であり、多スレッド実行器のままで刻印を検査する回帰テスト
+/// 観測点がこれを呼ぶのは退行であり、tick を回したのとは別のスレッドで刻印を検査する回帰テスト
 /// （`transition_diag_tests.rs`）が赤にする。
 pub fn stamp() -> Stamp {
     Stamp {
@@ -772,7 +772,7 @@ pub fn stamp() -> Stamp {
 
 /// World 資源から刻印を組む（**World を借りられる観測点はこちら**）。
 ///
-/// 既定の実行器は多スレッドであり、ワーカースレッドからは UI スレッドの写しが見えない。
+/// 多スレッドの実行器に載ったシステムはワーカースレッドで走り、そこからは UI スレッドの写しが見えない。
 /// `Res<FrameCount>`＋`Res<TickStart>` から組めば、どのスレッドに載っても同一 tick の
 /// 全レコードが同じ `frame` を持つ。
 pub fn stamp_from_world(frame: &FrameCount, start: &TickStart) -> Stamp {

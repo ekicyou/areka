@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender};
 
 use areka_actor::ReplyReceiver;
 use areka_ghost::BasewareRoots;
@@ -23,6 +23,7 @@ use areka_kanade::online::OnlineCounter;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{ChangeOrigin, KanadeMsg, ShioriMethod};
 use bevy_ecs::world::World;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 use super::refs::{ON_UPDATE_FAILURE, executing_refs};
 use super::worker::{DeskAsk, HOMEURL, NewFetch, UpdateJob, spawn_worker, winhttp_fetch};
@@ -43,7 +44,7 @@ use areka_session::ghost_switch::{
 /// UI 側の窓口（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct UpdateDesk {
     /// 背景スレッドの頼みの送出端（スレッドへ渡す）と、その受信端。
-    asks_tx: Sender<DeskAsk>,
+    asks_tx: WakingSender<DeskAsk>,
     asks_rx: Receiver<DeskAsk>,
     /// 背景スレッドへの仕事の送出端（最初の依頼で 1 度だけ起こす）。
     pub(super) worker: Option<Sender<UpdateJob>>,
@@ -72,7 +73,7 @@ pub(crate) struct UpdateDesk {
 
 impl UpdateDesk {
     pub(super) fn new(gate: Arc<WorkGate>) -> Self {
-        let (asks_tx, asks_rx) = mpsc::channel();
+        let (asks_tx, asks_rx) = waking_channel();
         UpdateDesk {
             asks_tx,
             asks_rx,

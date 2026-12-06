@@ -22,6 +22,7 @@ use areka_kanade::online::{OnlineCounter, OnlineGuard};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use areka_update::{Fetch, FetchError, Progress, UpdateRequest, WinHttpFetch};
+use wintf::ecs::world::WakingSender;
 
 use super::procedure::{EngineRun, GhostResources, Raised, UpdatePorts, run_order};
 use super::{TargetKind, TargetSpec, UpdateOrder, UpdateTail, trimmed_homeurl};
@@ -61,7 +62,7 @@ pub(crate) enum DeskAsk {
 /// 依頼 1 件の守り手。倒れて落ちるときだけ、門を手放して窓口へ倒れを知らせる。
 struct OrderGuard {
     gate: Arc<WorkGate>,
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
 }
 
 impl Drop for OrderGuard {
@@ -90,7 +91,7 @@ pub(crate) fn winhttp_fetch() -> NewFetch {
 /// 仕事の送出端が全部落ちたらスレッドは終わる。`online` は標準の手続きの間だけ立てる通信中の数
 /// （本番はプロセスの数）。
 pub(crate) fn spawn_worker(
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
     new_fetch: NewFetch,
     online: &'static OnlineCounter,
@@ -126,7 +127,7 @@ pub(crate) fn spawn_worker(
 pub(crate) struct KanadePorts {
     kanade: Sender<KanadeMsg>,
     gate: Arc<WorkGate>,
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     new_fetch: NewFetch,
     /// 通信中の数（本番はプロセスの数）。
     online: &'static OnlineCounter,
@@ -303,7 +304,7 @@ impl UpdatePorts for KanadePorts {
 }
 
 /// 窓口へ頼む（返事は待たない）。窓口が居なければ `debug!` で落とす。
-fn ask_desk(desk: &Sender<DeskAsk>, ask: DeskAsk) {
+fn ask_desk(desk: &WakingSender<DeskAsk>, ask: DeskAsk) {
     if let Err(err) = desk.send(ask) {
         tracing::debug!(
             event = "update_desk_gone",

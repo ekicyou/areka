@@ -406,6 +406,62 @@ def case_P16() -> g.Fixture:
     )
 
 
+_TAIL = "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4）"
+
+
+def _cycles_with_tail(name: str, last_ms: float, odd: int, after_tail_ms: float | None) -> g.Fixture:
+    """実物と同じく各巡の終わりに末尾残留を置く 1400 の巡（f+0・f+150・f+171 に末尾残留・f+172）。
+
+    70 巡の後に `odd` 巡を 4 秒おきに足す。その巡の最後のコマは f+`last_ms`、末尾残留は f+171 のまま。
+    `after_tail_ms` があれば、その巡の f+`after_tail_ms` に発火の無い適用（トークの bind の適用）を置く。
+    """
+    f = g.Fixture(name).boot()
+
+    def cycle(fired, last):
+        f._add(fired, g.fire_line(fired))
+        for ms in (0.0, 150.0, last):
+            at = fired + g.timedelta(milliseconds=ms)
+            f._add(at, g.perf_line(at, g.JUDGED_TARGET, g.JUDGED_SURFACE))
+        tail = fired + g.timedelta(milliseconds=171.0)
+        f._add(tail, _seriko(tail, f'{_TAIL} scope="0" slot=Shell animation_id=1400'))
+
+    for c in range(g.MAIN_CYCLES):
+        cycle(_at(g.STEADY_START_SEC + c), 172.0)
+    for c in range(odd):
+        fired = _at(g.STEADY_START_SEC + g.MAIN_CYCLES + 4 * c)
+        cycle(fired, last_ms)
+        if after_tail_ms is not None:
+            at = fired + g.timedelta(milliseconds=after_tail_ms)
+            f._add(at, g.perf_line(at, g.JUDGED_TARGET, g.JUDGED_SURFACE))
+    return f.cpu_series().run_meta()
+
+
+def case_P17() -> g.Fixture:
+    return _cycles_with_tail("P17_gap_after_animation_stopped", 172.0, 10, 3000.0).declare(
+        "verdict", 0, "アニメが止まった後の、次の bind の適用までの空白は判定に使わない", build="release",
+        notes=[
+            "実物と同じく各巡の終わりに末尾残留を置いた 1400 の 80 巡のうち 10 巡で、最後のコマ（f+172）の",
+            "後、次の発火の前の f+3000 に発火の無い適用（トークの bind の適用）が来る。",
+            "区間 (f+172, f+3000] は発火から 172ms 以内に始まり次の発火を含まないので、条件 2・3 だけでは",
+            "2,828ms の間隔として 10 本残り（170 本の 5.9%）、上位 5% が 2,828ms＝不合格（1）になる。",
+            "a＝f+172 では末尾残留の後でアニメが 1 本も走っていないので、窓 C の条件 5 がこの 10 本を落とし、",
+            "残る 160 本で合格（0）になる。",
+        ],
+    )
+
+
+def case_P18() -> g.Fixture:
+    return _cycles_with_tail("P18_late_last_frame_after_tail", 400.0, 10, None).declare(
+        "verdict", 1, "末尾残留が先に出ても、遅れた最後のコマの間隔は残る", build="release",
+        notes=[
+            "P17 と同じ 80 巡のうち 10 巡で、最後のコマが f+172 でなく f+400 に遅れる（末尾残留は f+171 のまま）。",
+            "区間 (f+150, f+400] の始め a＝f+150 ではアニメがまだ走っているので、条件 5 は落とさない。",
+            "250ms の間隔 10 本が残り（160 本の 6.25%）、上位 5% が 250ms＝不合格（1）。",
+            "停止ログを区間の終わりに使う（(a, b] に停止があれば落とす）と、この 10 本が消えて合格（0）に化ける。",
+        ],
+    )
+
+
 def check_names(names: list[str]) -> set[str]:
     """検体の名が空でなく重ならないことを確かめる（generate.py の main() が書く前に呼ぶ）。"""
     if "" in names or len(set(names)) != len(names):  # 空の名は write() が fixtures/ ごと消す・重なりは黙って上書き
@@ -425,4 +481,4 @@ for _bad in (["", "a"], ["a", "a"]):  # 自己確認: 空の名と重なる名�
 CASES = (case_N1, case_U1, case_L1, case_L2, case_L3, case_L4, case_L5, case_V1,
          case_S1, case_S2, case_S3, case_B2, case_X3, case_K1, case_K2, case_K3,
          case_M1, case_M2, case_C3, case_C4, case_E4, case_A1,
-         case_R1, case_R2, case_R3, case_P15, case_P16)
+         case_R1, case_R2, case_R3, case_P15, case_P16, case_P17, case_P18)

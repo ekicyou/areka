@@ -5,6 +5,8 @@
 3 :: set-phase RANK --ledger @LEDGER@ --run 11111111
 0 :: set-phase FINAL --ledger @LEDGER@ --best 6.12
 0 :: final --ledger @LEDGER@ --outcome STOPPED --reason plateau --top-remaining phase:tick_all:0.41
+0 :: final --ledger @LEDGER@ --outcome STOPPED --reason companion_missing --top-remaining phase:tick_all:0.41
+0 :: final --ledger @LEDGER@ --outcome STOPPED --reason deadline --top-remaining phase:tick_all:0.41
 0 :: final --ledger @LEDGER@ --outcome GOAL_MET --idle-cpu 2.84
 3 :: final --ledger @LEDGER@ --outcome GOAL_MET --commits 4
 3 :: final --ledger @LEDGER@ --outcome GOAL_MET --iters 9

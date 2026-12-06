@@ -85,6 +85,19 @@ fn an_expected_actor_is_not_warned_while_unresolved() {
 }
 
 #[test]
+fn an_expected_actor_wakes_the_next_frame_while_unresolved() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _guard = testing::lock();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.expect_actor(ActorKey::from("2"));
+    rt.apply_cue(&cue("2", ms(0), CueCommand::Text("待つ".into())));
+    let mut world = World::new();
+    testing::clear();
+    present_frame(&mut rt, &mut world, at_ms(0)).expect("未解決の見送り");
+    assert!(testing::woken(), "窓を作っている途中は次のフレームを起こす");
+}
+
+#[test]
 fn forgetting_an_actor_also_removes_its_expect_mark() {
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     let actor = ActorKey::from("2");

@@ -245,3 +245,22 @@ fn a_seat_without_wiring_or_window_is_not_waited_for() {
         }
     ));
 }
+
+/// ほかの席の窓の表示を待つ間は、次のフレームを起こして見直す。
+#[test]
+fn a_move_waiting_on_another_seat_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _wake = crate::frame::test_support::tick_wake_lock();
+    let (mut world, a, _b, _gwa) = two_seats();
+    let (tx, wiring) = wiring();
+    tx.send(move_to(0, "べ", 1)).expect("送出は成功する");
+    testing::clear();
+
+    run_move_drain_seats_with(&wiring, &all_own, &others_none, a, &mut world);
+
+    assert_eq!(wiring.move_held.borrow().len(), 1, "前提: 預かる");
+    assert!(
+        testing::woken(),
+        "ほかの席の窓を待つ間に次のフレームを起こしていない"
+    );
+}

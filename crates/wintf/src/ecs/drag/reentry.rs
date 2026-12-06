@@ -25,12 +25,16 @@ use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::world::tick_wake;
 use crate::executor::util::WindowMessage;
 
-/// World を借りられないときに入口が呼ぶ。5 種のどれかなら扱って `true`、違えば何もせず `false`
-/// （記録も出さない）。
+/// World を借りられないときに入口が呼ぶ。5 種のどれかなら扱って `true`、違えば旗だけ立てて `false`
+/// （記録は出さない）。
 ///
-/// 5 種のときは、状態を休ませ（終了の種は休ませる関数が積む）、配送表の入口と同じ式で
-/// 起床の旗を立て、扱いの記録を 1 行出す。World には触らない。
+/// どのメッセージも配送表の入口と同じ式で起床の旗を立てる。5 種のときはさらに状態を休ませ
+/// （終了の種は休ませる関数が積む）、扱いの記録を 1 行出す。World には触らない。
 pub(crate) fn handle_message_while_world_busy(window_entity: Entity, msg: &WindowMessage) -> bool {
+    // tick の中で作った窓や寸の変化のメッセージもここへ来る。旗が無いと、刻みを省く門が
+    // 次の画面更新を省いてその仕事を心拍まで待たせる。
+    tick_wake::mark(tick_wake::wake_bits_for_message(msg.msg));
+
     let (kind, close) = match msg.msg {
         WM_KEYDOWN if msg.wparam.0 == VK_ESCAPE.0 as usize => {
             ("WM_KEYDOWN(ESC)", cancel_dragging())
@@ -48,9 +52,6 @@ pub(crate) fn handle_message_while_world_busy(window_entity: Entity, msg: &Windo
         ),
         _ => return false,
     };
-
-    // 配送表の入口（window_proc/mod.rs）と同じ式で立てる
-    tick_wake::mark(tick_wake::wake_bits_for_message(msg.msg));
 
     let window = format!("{window_entity:?}");
     match close {

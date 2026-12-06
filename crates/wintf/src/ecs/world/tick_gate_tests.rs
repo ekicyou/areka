@@ -22,8 +22,7 @@
 use super::*;
 
 use crate::ecs::world::tick_wake::{
-    ANIM, DRAG, FORCE, GRAPHICS, POINTER, PRESENT, REARM, WINDOW_CMD, WM_GEOMETRY, WakeSnapshot,
-    ZORDER,
+    ANIM, APP, DRAG, FORCE, GRAPHICS, POINTER, REARM, WINDOW_CMD, WM_GEOMETRY, WakeSnapshot, ZORDER,
 };
 
 // ------------------------------------------------------------ 総なめの目盛り
@@ -165,7 +164,7 @@ fn disabled_outranks_every_other_reason() {
 
 #[test]
 fn warmup_outranks_wake_deadline_and_heartbeat() {
-    let i = inputs(PRESENT.bits(), true, u32::MAX, 0, true);
+    let i = inputs(APP.bits(), true, u32::MAX, 0, true);
     assert_eq!(should_run(&i), TickDecision::Run(RunReason::Warmup));
 
     let i = inputs(0, false, 0, 599, true);
@@ -251,7 +250,7 @@ fn constants_are_fixed() {
 
 #[test]
 fn wake_carries_the_exact_bits() {
-    let bits = (POINTER | PRESENT | ZORDER).bits();
+    let bits = (POINTER | APP | ZORDER).bits();
     let i = inputs(bits, false, 0, TICK_GATE_WARMUP_FRAMES, true);
     match should_run(&i) {
         TickDecision::Run(RunReason::Wake(carried)) => assert_eq!(carried, bits),
@@ -261,9 +260,9 @@ fn wake_carries_the_exact_bits() {
 
 #[test]
 fn wake_names_joins_flag_names_in_bit_order() {
-    assert_eq!(wake_names((POINTER | PRESENT).bits()), "POINTER|PRESENT");
+    assert_eq!(wake_names((POINTER | APP).bits()), "POINTER|APP");
     // 並びはビットの若い順で、渡した順ではない。
-    assert_eq!(wake_names((PRESENT | POINTER).bits()), "POINTER|PRESENT");
+    assert_eq!(wake_names((APP | POINTER).bits()), "POINTER|APP");
     assert_eq!(wake_names(FORCE.bits()), "FORCE");
     assert_eq!(
         wake_names((DRAG | WINDOW_CMD | WM_GEOMETRY | ANIM | REARM | GRAPHICS).bits()),
@@ -276,7 +275,7 @@ fn wake_names_covers_all_ten_flags_and_the_empty_case() {
     assert_eq!(wake_names(0), "NONE");
     assert_eq!(
         wake_names(BITS_COUNT - 1),
-        "POINTER|DRAG|WINDOW_CMD|ZORDER|WM_GEOMETRY|PRESENT|ANIM|REARM|GRAPHICS|FORCE"
+        "POINTER|DRAG|WINDOW_CMD|ZORDER|WM_GEOMETRY|APP|ANIM|REARM|GRAPHICS|FORCE"
     );
 }
 
@@ -347,7 +346,7 @@ fn is_run_distinguishes_run_from_skip() {
 ///
 /// 並びは見出しの辞書順。areka 側の生産者は別クレートなのでここからは読めず、
 /// areka 側の同種の検査が受け持つ。
-const WINTF_PRODUCERS: [(&str, &str, &str); 11] = [
+const WINTF_PRODUCERS: [(&str, &str, &str); 16] = [
     ("app.rs", include_str!("../app.rs"), "WM_GEOMETRY"),
     ("dola/mod.rs", include_str!("../dola/mod.rs"), "ANIM"),
     ("drag/reentry.rs", include_str!("../drag/reentry.rs"), ""),
@@ -355,6 +354,11 @@ const WINTF_PRODUCERS: [(&str, &str, &str); 11] = [
         "drag/systems.rs",
         include_str!("../drag/systems.rs"),
         "DRAG",
+    ),
+    (
+        "graphics/composite.rs",
+        include_str!("../graphics/composite.rs"),
+        "GRAPHICS",
     ),
     (
         "graphics/core.rs",
@@ -372,9 +376,24 @@ const WINTF_PRODUCERS: [(&str, &str, &str); 11] = [
         "GRAPHICS",
     ),
     (
+        "layout/systems/monitor_systems.rs",
+        include_str!("../layout/systems/monitor_systems.rs"),
+        "REARM",
+    ),
+    (
         "pointer/buffers.rs",
         include_str!("../pointer/buffers.rs"),
         "POINTER",
+    ),
+    (
+        "widget/text/typewriter/mod.rs",
+        include_str!("../widget/text/typewriter/mod.rs"),
+        "REARM",
+    ),
+    (
+        "widget/text/typewriter_layout.rs",
+        include_str!("../widget/text/typewriter_layout.rs"),
+        "REARM",
     ),
     (
         "window/command.rs",
@@ -386,6 +405,7 @@ const WINTF_PRODUCERS: [(&str, &str, &str); 11] = [
         include_str!("../window/zorder_pair_maintain.rs"),
         "ZORDER",
     ),
+    ("world/tick_waker.rs", include_str!("tick_waker.rs"), "APP"),
     // 配送点は個別の旗ではなく写像表で立てる（旗の名前は次の検査が見る）。
     (
         "window_proc/mod.rs",
@@ -416,6 +436,21 @@ fn every_wintf_producer_marks_the_tick_wake() {
                 "{label}: 期待する旗 {flag} を立てていない"
             );
         }
+    }
+}
+
+/// 期限で起きる側（ツールチップの待ち）。旗の名簿は `mark` しか数えないので、期限を預ける
+/// 呼出が消えても名簿の検査は緑のまま通る。
+#[test]
+fn tooltip_arms_the_deadline() {
+    for (label, src) in [
+        ("tooltip/mod.rs", include_str!("../tooltip/mod.rs")),
+        ("tooltip/system.rs", include_str!("../tooltip/system.rs")),
+    ] {
+        assert!(
+            code_only(src).contains("tick_wake::arm_after("),
+            "{label}: 期限を預ける呼出（tick_wake::arm_after(）が無い"
+        );
     }
 }
 
@@ -598,7 +633,7 @@ fn the_module_roster_names_every_wintf_zorder_producer() {
 /// `ZORDER` 定数の doc は生産者を 1 人も名指ししない（名簿はモジュール冒頭のただ 1 つ）。
 ///
 /// 写しが 2 つあると片方だけが古くなり、しかも古くなったことが誰にも見えない
-/// （`PRESENT` 定数の doc が生産者を挙げていないのと同じ流儀）。
+/// （`APP` 定数の doc が生産者を挙げていないのと同じ流儀）。
 #[test]
 fn the_zorder_constant_doc_keeps_no_second_roster() {
     let doc = const_doc_of("ZORDER");

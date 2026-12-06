@@ -32,6 +32,7 @@ use std::sync::mpsc::Sender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 use areka_ghost::sink::{BootCueSink, TalkMeta, TalkRunner};
 use areka_kanade::talk::{ScriptOrigin, TalkId};
@@ -154,6 +155,8 @@ impl dola::cue::CueSink for ReadmeCueSink {
                 event = "readme_cue_send_failed",
                 "[readme] 開く系の要求を送り出せなかった（受信端が閉じている）"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }

@@ -175,6 +175,25 @@ fn finalize_defers_while_any_scope_has_not_shown_yet() {
     );
 }
 
+/// areka 自身の理由で見送る間は、報告までの有界の間だけ次のフレームを起こす。
+#[test]
+fn a_deferred_finalize_wakes_the_next_frame_until_the_report() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _wake = super::test_support::tick_wake_lock();
+    let (mut world, _gw) = resnap_world();
+    let stuck = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
+    testing::clear();
+    finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
+    assert!(testing::woken(), "見送りの間に次のフレームを起こしていない");
+    assert!(
+        !world
+            .first_seat_state::<areka_placement::chain_finalize::ChainFinalizeStall>()
+            .expect("見送りを数える")
+            .reported,
+        "前提: まだ報告していない"
+    );
+}
+
 /// 実表示寸と窓の寸が食い違う間は確定しない（再アンカーが未 landing＝位置が未確定）。
 #[test]
 fn finalize_defers_until_resnap_has_landed() {

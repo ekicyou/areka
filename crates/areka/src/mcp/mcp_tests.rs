@@ -182,6 +182,19 @@ fn later_answers_on_the_next_frame() {
 }
 
 #[test]
+fn a_wait_left_after_polling_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let (mut world, _tx) = installed();
+    let (request, _pending) = later_pair();
+    later(&mut world, request.reply, |_| None);
+
+    let _guard = testing::lock();
+    testing::clear();
+    drain(&mut world);
+    assert!(testing::woken());
+}
+
+#[test]
 fn later_answers_in_the_same_frame_when_ready() {
     let (mut world, _tx) = installed();
     let (request, pending) = later_pair();

@@ -27,6 +27,7 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::TickWaker;
 
 use resolve::{ActiveGhost, Omitted};
 
@@ -147,6 +148,10 @@ fn poll_later(world: &mut World) {
     if let Some(mut pairs) = world.get_non_send_mut::<McpLater>() {
         kept.append(&mut pairs.0);
         pairs.0 = kept;
+        // 待ちには送る側の無いもの（GPU の読み戻し・席の結線）もあるので、残る間は毎フレーム覗く。
+        if !pairs.0.is_empty() {
+            TickWaker::new().wake();
+        }
     }
 }
 

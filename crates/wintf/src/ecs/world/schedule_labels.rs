@@ -10,37 +10,36 @@ pub struct FrameCount(pub u32);
 // 各段の ScheduleLabel。`EcsWorld::try_tick_world` は毎回この順で 13 本を回す:
 //   Input → Update → PreLayout → Layout → PostLayout → UISetup → GraphicsSetup
 //   → Draw → PreRenderSurface → RenderSurface → Composition → CommitComposition → FrameFinalize
-// 単一スレッド（UI スレッド）で回すのは `world::single_threaded_schedules()` の 6 本
-// （UISetup・GraphicsSetup・PreRenderSurface・RenderSurface・Composition・CommitComposition）。
-// WUC（Windows.UI.Composition）はスレッド親和なので、WUC に触る係はこの 6 本にだけ置く。
-// 残りの 7 本は多スレッドで回りうる。
+// 13 本とも単一スレッド（UI スレッド）で回す（`world::single_threaded_schedules()`）。
+// WUC（Windows.UI.Composition）はスレッド親和なので、WUC に触る係は
+// UISetup・GraphicsSetup・PreRenderSurface・RenderSurface・Composition・CommitComposition の 6 本にだけ置く。
 
-/// 入力の段（多スレッド）。
+/// 入力の段（単一スレッド・UI スレッド）。
 ///
 /// 非同期の仕事の結果を取り込み、ポインタとドラッグの出来事を配る。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Input;
 
-/// 状態の更新の段（多スレッド）。
+/// 状態の更新の段（単一スレッド・UI スレッド）。
 ///
 /// 表示構成の変化の検知・モニターの配置の更新・タイプライターの進行を行う。
 /// 使い手のクレートも自分のロジックをここへ足す。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Update;
 
-/// レイアウトの前の段（多スレッド）。
+/// レイアウトの前の段（単一スレッド・UI スレッド）。
 ///
 /// wintf 自身の係は置いていない。使い手がレイアウトの前に済ませたい処理を足す口。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PreLayout;
 
-/// レイアウトの段（多スレッド）。
+/// レイアウトの段（単一スレッド・UI スレッド）。
 ///
 /// taffy の型と木を作り、大きさと位置を計算して配置（Arrangement）へ写す。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Layout;
 
-/// レイアウトの後の段（多スレッド）。
+/// レイアウトの後の段（単一スレッド・UI スレッド）。
 ///
 /// 配置を木へ伝え、窓の位置（WindowPos）へ写す。WUC には触らない。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -60,7 +59,7 @@ pub struct UISetup;
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GraphicsSetup;
 
-/// 描画の命令の段（多スレッド）。
+/// 描画の命令の段（単一スレッド・UI スレッド）。
 ///
 /// 部品ごとに D2D の命令の列（ID2D1CommandList）を作るだけで、描画面にも WUC にも触らない。
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -92,7 +91,7 @@ pub struct Composition;
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CommitComposition;
 
-/// 回の終わりの片付けの段（多スレッド）。
+/// 回の終わりの片付けの段（単一スレッド・UI スレッド）。
 ///
 /// 1 回だけ有効なポインタの状態（MouseLeave・DoubleClick・Wheel など）を消し、
 /// ドラッグ中は次の回を予約し、ドラッグの出来事の列（Messages）を進め、ツールチップを判定する。

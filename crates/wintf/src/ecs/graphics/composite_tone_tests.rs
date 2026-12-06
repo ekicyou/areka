@@ -201,3 +201,20 @@ fn lost_present_keeps_presented_false_until_next_copy() {
     });
     assert!(comp.presented());
 }
+
+#[test]
+fn lost_present_wakes_the_next_frame() {
+    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let comp = composed();
+    let flag = crate::ecs::world::tick_wake::GRAPHICS.bits();
+    let _ = crate::ecs::world::tick_wake::take(dola::now());
+    comp.lose_present(&windows::core::Error::from(E_FAIL));
+    let woke = crate::ecs::world::tick_wake::take(dola::now()).bits;
+    assert_eq!(
+        woke & flag,
+        flag,
+        "写しを失ったら GRAPHICS を立てるべき: {woke:#x}"
+    );
+}

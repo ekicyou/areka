@@ -242,7 +242,7 @@ fn the_visibility_phase_does_not_name_the_zorder_machinery() {
         "表示の発行の字面が本文に無い（檻の前提が崩れている）"
     );
 
-    for needle in ["ZOrderGroups", "ZOrderChainPlan", "tick_wake::ZORDER"] {
+    for needle in ["ZOrderGroups", "ZOrderChainPlan"] {
         assert!(
             !code.contains(needle),
             "重なりの機構の綴り `{needle}` が配線層の本文に在る（この相は重なりへ触れない）"

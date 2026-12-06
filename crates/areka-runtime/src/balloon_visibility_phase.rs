@@ -38,7 +38,7 @@ use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{error, info, warn};
 use wintf::ecs::WindowDragging;
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
@@ -121,13 +121,13 @@ pub fn run_balloon_visibility_phase(
     // 待っている限り**本相が走るたびに預け直す**。1 度預けて済ませると、後から預けられた
     // 別の期限に押し出されたときに黙って落ちる。
     match visibility_wake(frame_now, state.deadline, state.prev_suppressed) {
-        VisibilityWake::At(at) => tick_wake::arm_deadline(at),
-        VisibilityWake::Now => tick_wake::mark(tick_wake::REARM),
+        VisibilityWake::At(at) => TickWaker::new().wake_at(at),
+        VisibilityWake::Now => TickWaker::new().wake(),
         VisibilityWake::None => {}
     }
     // 列の頭の知らせが待つ時刻にも同じ枠で預ける（枠は早い方を残す）。
     if let Some(at) = head_deadline(lifecycle_held, frame_now) {
-        tick_wake::arm_deadline(at);
+        TickWaker::new().wake_at(at);
     }
 
     let issued = issue_actions(

@@ -12,6 +12,7 @@ use crate::assets::build_shell_assets;
 use crate::frame::test_support::{synth_assets_with_balloons, tick_wake_lock};
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use areka_placement::resolver::SizePx;
+use wintf::ecs::world::tick_waker::testing;
 
 const FAILED_MARK: &str = "scope_build_failed";
 
@@ -75,7 +76,7 @@ fn shell_source_request_and_result_can_cross_threads() {
 fn emo2_scope_two_builds_on_worker_then_raises_the_wake_flag() {
     let _wake = tick_wake_lock();
     let request = request(2, emo2_balloon_root());
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
 
     let built = spawn_scope_build(request)
         .recv()
@@ -93,7 +94,7 @@ fn emo2_scope_two_builds_on_worker_then_raises_the_wake_flag() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut raised = false;
     while !raised && Instant::now() < deadline {
-        raised = tick_wake::take(dola::now()).bits & tick_wake::PRESENT.0 != 0;
+        raised = testing::woken();
         std::thread::yield_now();
     }
     assert!(raised, "結果を送った後に起床の旗が立つ");

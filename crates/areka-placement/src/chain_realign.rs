@@ -75,6 +75,7 @@ use bevy_ecs::world::{DeferredWorld, World};
 use tracing::{debug, info, warn};
 use wintf::ecs::WindowPos;
 use wintf::ecs::drag::DraggingState;
+use wintf::ecs::world::TickWaker;
 
 use super::chain_finalize::{
     Adjacency, ChainDeferReason, ChainFinalizeStall, ChainFinalized, ChainRect, ChainSlot,
@@ -517,7 +518,13 @@ fn defer_chain_realign(world: &mut World, seat: GhostSeatId, reason: ChainDeferR
     let Some(mut stall) = seat_state_or_default::<ChainFinalizeStall>(world, seat) else {
         return;
     };
-    if !note_chain_deferral(&mut stall) {
+    let report = note_chain_deferral(&mut stall);
+    // 解ける契機（tick の中で作った窓・ほかの席の窓）には旗が無いことがあるので、報告までの
+    // 有界の間だけ毎フレーム見直す。報告の後はほかの旗と心拍に任せる。
+    if !stall.reported {
+        TickWaker::new().wake();
+    }
+    if !report {
         return;
     }
     let deferrals = stall.deferrals;

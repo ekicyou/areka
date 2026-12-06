@@ -8,7 +8,7 @@ use tracing::{debug, error, info, warn};
 use areka_emo_text::actor::{TextLayerRuntime, present_frame};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{FrameTime, WindowPos};
 
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
@@ -47,7 +47,7 @@ fn text_layer_free(runtime: &RefCell<TextLayerRuntime>, logged: &mut bool, phase
             "[text-layer] 文字の層がほかの処理に借りられていて、このフレームの仕事を見送る（次の画面の更新で再試行・同じ縮みの間は記録 1 回）"
         );
     }
-    tick_wake::mark(tick_wake::REARM);
+    TickWaker::new().wake();
     false
 }
 
@@ -62,8 +62,8 @@ pub(super) fn wake_deadline(at: TimePoint, frame_now: TimePoint) -> Option<TimeP
 /// `at` に次のフレームを起こす予約を置く（預けられる期限は最も早い 1 つだけなので、相が走るたびに預け直す）。
 fn arm_wake_at(at: TimePoint, frame_now: TimePoint) {
     match wake_deadline(at, frame_now) {
-        Some(deadline) => tick_wake::arm_deadline(deadline),
-        None => tick_wake::mark(tick_wake::REARM),
+        Some(deadline) => TickWaker::new().wake_at(deadline),
+        None => TickWaker::new().wake(),
     }
 }
 
@@ -88,7 +88,7 @@ pub fn run_text_advance_phase(
     frame_now_override: Option<TimePoint>,
 ) {
     let Some(frame_now) = resolve_frame_now(frame_now_override, world) else {
-        tick_wake::mark(tick_wake::REARM);
+        TickWaker::new().wake();
         return;
     };
     if !text_layer_free(
@@ -324,6 +324,8 @@ pub fn run_text_phase(
             frame_now = %frame_now,
             "runtime text: present_frame が失敗（他 actor 非破壊・次フレーム再試行・R2.3）"
         );
+        // 字が現れ切った後の失敗は次の字の予約が無いので、試し直しを自分で予約する。
+        TickWaker::new().wake();
     }
     if let Some(next) = next_reveal(
         runtime

@@ -1,6 +1,6 @@
 //! 2 体の World の席ごとに、台本のインストール・更新の要求の偽の受け端を据えるテストの支え。
 
-use std::sync::mpsc::{self, Sender};
+use wintf::ecs::world::WakingSender;
 
 use areka_placement::seat::{GhostSeatId, put_in_seat_map};
 use bevy_ecs::world::World;
@@ -13,9 +13,12 @@ use crate::update::RawUpdateRequest;
 pub(crate) fn put_fake_cues_for_test(
     world: &mut World,
     seat: GhostSeatId,
-) -> (Sender<RawInstallRequest>, Sender<RawUpdateRequest>) {
-    let (install_tx, install_rx) = mpsc::channel();
-    let (update_tx, update_rx) = mpsc::channel();
+) -> (
+    WakingSender<RawInstallRequest>,
+    WakingSender<RawUpdateRequest>,
+) {
+    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
+    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
     put_in_seat_map(
         world,
         seat,

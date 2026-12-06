@@ -8,7 +8,8 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
+use wintf::ecs::world::WakingSender;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_ghost::BasewareRoot;
@@ -35,7 +36,7 @@ use areka_session::ghost_switch::{SwitchInFlight, SwitchStage, on_notice};
 struct Rig {
     world: World,
     orders: Receiver<InstallOrder>,
-    asks: Sender<DeskAsk>,
+    asks: WakingSender<DeskAsk>,
 }
 
 impl Rig {

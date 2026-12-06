@@ -21,7 +21,7 @@ use areka_sakura::ActorKey;
 use areka_seriko::AnimationTable;
 use areka_sylphya::PersistKey;
 use tracing::{error, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use super::BootWiringError;
 use super::assets::{BalloonScopeAssets, ScopeAssets, build_balloon_assets};
@@ -97,7 +97,7 @@ pub fn spawn_scope_build(
         "areka-scope-build",
         "scope_build_failed",
         move || build_scope(&request),
-        || tick_wake::mark(tick_wake::PRESENT),
+        || TickWaker::new().wake(),
     )
 }
 

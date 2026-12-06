@@ -63,6 +63,10 @@ pub const ROLE_ACTOR_PREFIX: &str = "actor:";
 pub const ROLE_PERF_REPORT: &str = "perf_report";
 /// 名簿に載っていない残り（報告器がプロセス CPU との差として 1 行で出す）。
 pub const ROLE_UNREGISTERED_REST: &str = "unregistered_rest";
+/// bevy の `ComputeTaskPool` のワーカー。
+pub const ROLE_COMPUTE_POOL: &str = "compute_pool";
+/// 画像デコードを回す `WintfTaskPool` のワーカー。
+pub const ROLE_DECODE_POOL: &str = "decode_pool";
 
 /// 固定語彙の全件（アクターは接頭辞 [`ROLE_ACTOR_PREFIX`] の形で 1 件として並ぶ）。
 ///
@@ -78,6 +82,8 @@ pub const ALL_ROLES: &[&str] = &[
     ROLE_ACTOR_PREFIX,
     ROLE_PERF_REPORT,
     ROLE_UNREGISTERED_REST,
+    ROLE_COMPUTE_POOL,
+    ROLE_DECODE_POOL,
 ];
 
 /// 名簿の 1 項目（役割名・OS 名・TID・複製ハンドル）。
@@ -393,6 +399,22 @@ pub fn register_current_thread(role: impl Into<String>) -> Result<()> {
         "スレッドを名簿へ登録した"
     );
     Ok(())
+}
+
+/// タスクプールの `on_thread_spawn` に渡す、ワーカー自身を役割名で登録する閉包を返す。
+///
+/// 登録に失敗してもワーカーは止めず、`warn!` を残して続ける。
+pub fn register_pool_worker(role: &'static str) -> impl Fn() + Send + Sync + 'static {
+    move || {
+        if let Err(err) = register_current_thread(role) {
+            warn!(
+                target: "wintf::thread_registry",
+                role,
+                error = %err,
+                "タスクプールのワーカーを名簿へ載せられなかった（CPU は unregistered_rest へ回る・ワーカーは継続）"
+            );
+        }
+    }
 }
 
 /// 掃除の後の生きた項目の一覧（スナップショット）を返す。

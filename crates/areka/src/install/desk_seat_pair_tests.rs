@@ -8,6 +8,7 @@ use areka_placement::seat_windows::seat_windows;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
+use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::file_drop::{ON_FILE_DROP2, on_ghost_files_dropped};
@@ -51,7 +52,7 @@ fn event_ids(kanade: &Receiver<KanadeMsg>) -> Vec<String> {
         .collect()
 }
 
-fn ask_raise(asks: &Sender<DeskAsk>) -> ReplyReceiver<RaiseOutcome> {
+fn ask_raise(asks: &WakingSender<DeskAsk>) -> ReplyReceiver<RaiseOutcome> {
     let (reply, answer) = reply_channel();
     asks.send(DeskAsk::Raise {
         id: "OnInstallComplete",

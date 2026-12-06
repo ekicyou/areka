@@ -1,0 +1,41 @@
+run=target\perf-loop\idle-cpu-load\iter-7\B2 window_sec=300.44 process_cpu_pct=3.77 cpu_csv_mean_pct=4.66 cpu_csv_p50_pct=4.66 cpu_csv_p95_pct=10.87 cpu_csv_max_pct=14.01
+cat=tick_fixed cpu_pct=1.41 rate_per_s=119.62 p50_us=3 p95_us=1475 source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=0.02 rate_per_s=837.32 p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=0.04 rate_per_s=0.79 p50_us=273 p95_us=2868 source=perf_apply_show.t_total_us
+cat=compose cpu_pct=0.03 rate_per_s=3.01 p50_us=79 p95_us=226 source=damage.compose_us
+cat=present cpu_pct=0.05 rate_per_s=3.01 p50_us=185 p95_us=326 source=damage.present_us
+cat=ui_outside_tick cpu_pct=0.98 rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=0.45 rate_per_s=119.98 p50_us=16 p95_us=32 source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=0.62 rate_per_s=62.49 p50_us=25 p95_us=71 source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=12.10 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=0.16 share_pct=4.14 detail=actor:ghost-dispatcher:0.08;unregistered_rest:0.05;actor:sakura-talk-*:0.02;perf_report:0.01;actor:choice-wake-relay:0.00;actor:down-relay:0.00;actor:kanade:0.00;actor:mcp:0.00;actor:prop-write-queue:0.00;actor:shiori:0.00;actor:start-relay:0.00;actor:sylphya:0.00
+categories_sum_pct=3.61 other_pct=0.16 process_cpu_pct=3.77
+frame_phases windows=268 runs=1837 total_us_per_run=329.5
+frame_phase name=text us_per_run=159.3 share_pct=48.35
+frame_phase name=drain us_per_run=93.6 share_pct=28.41
+frame_phase name=balloon_visibility us_per_run=31.0 share_pct=9.40
+frame_phase name=text_scale us_per_run=13.3 share_pct=4.03
+frame_phase name=reconcile_sizes us_per_run=5.6 share_pct=1.70
+frame_phase name=move_drain us_per_run=5.0 share_pct=1.51
+frame_phase name=status_report us_per_run=4.6 share_pct=1.39
+frame_phase name=dpi us_per_run=2.5 share_pct=0.76
+frame_phase name=resnap_shell us_per_run=2.0 share_pct=0.62
+frame_phase name=zorder_drain us_per_run=1.9 share_pct=0.57
+frame_phase name=scope_add us_per_run=1.9 share_pct=0.56
+frame_phase name=text_advance us_per_run=1.8 share_pct=0.55
+frame_phase name=device_refresh us_per_run=1.7 share_pct=0.52
+frame_phase name=move_shift us_per_run=1.5 share_pct=0.47
+frame_phase name=finalize_chain us_per_run=1.2 share_pct=0.37
+frame_phase name=switch us_per_run=1.1 share_pct=0.33
+frame_phase name=window_state us_per_run=0.6 share_pct=0.20
+frame_phase name=realign_chain us_per_run=0.5 share_pct=0.15
+frame_phase name=scale_notice us_per_run=0.2 share_pct=0.07
+frame_phase name=work_area_resnap us_per_run=0.2 share_pct=0.06
+frame_phase name=attach us_per_run=0.0 share_pct=0.01
+companion=ssp rows=24 cpu_mean_pct=2.27 cpu_p50_pct=1.56 cpu_p95_pct=6.22 cpu_max_pct=7.77 ws_mb=78.13
+ws area=textures est_mb=14.03 measured_mb=199.90 compose_mode=U8
+ws area=image_cache est_mb=9.57
+ws area=other mb=268.84
+ws total_mb=278.41 private_mb=246.88 rows=24
+ws companion=ssp diff_mb=200.27 textures_mb=14.03 image_cache_mb=9.57 other_mb=190.71
+ws slope_mb_per_min=0.566 range_mb=4.34 growing=yes

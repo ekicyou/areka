@@ -264,7 +264,7 @@ mod tests {
     }
 
     /// 0.0 時点で `fade_in` を開始済みの `DolaAnimator` を返すヘルパー。
-    fn started_animator() -> DolaAnimator {
+    pub(super) fn started_animator() -> DolaAnimator {
         let mut rt = loaded_runtime();
         rt.start("fade_in", at_ms(0)).unwrap();
         DolaAnimator::with_runtime(rt)
@@ -570,3 +570,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "anim_wake_tests.rs"]
+mod anim_wake_tests;
