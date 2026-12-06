@@ -12,9 +12,10 @@
 //!   overflow を回避する。
 //!
 //! 送信は `SendMessageTimeoutW` の上限時間で無限待機を構造的に排除する。
-//! 旗は**送出の向き**で分ける（[`SendFlavor`]・[`send_flags`]）。
+//! 旗は**送出の向き**で分ける（[`SendFlavor`]・`send_flags`）。
 
 use core::cell::RefCell;
+use core::ffi::c_void;
 use core::time::Duration;
 
 use windows::Win32::Foundation::{
@@ -86,8 +87,8 @@ impl MsgTag {
 /// HWND は USER ハンドルゆえ 32bit 有意であり、x64/arm64 でも下位 32bit のみをワイヤへ載せる。
 /// 抽出は `u64` cast 経由で mask し、i686 の `usize` = 32bit での shift overflow を回避する。
 #[inline]
-pub fn encode_hwnd_le(hwnd: HWND) -> [u8; 4] {
-    let raw = hwnd.0 as usize as u64;
+pub fn encode_hwnd_le(hwnd: *mut c_void) -> [u8; 4] {
+    let raw = hwnd as usize as u64;
     let low = (raw & 0xFFFF_FFFF) as u32;
     low.to_le_bytes()
 }
@@ -98,12 +99,12 @@ pub fn decode_hwnd_le(bytes: [u8; 4]) -> u32 {
     u32::from_le_bytes(bytes)
 }
 
-/// u32 の 32bit 有意値を、当該プロセスのポインタ幅の `HWND` へ復元する。
+/// u32 の 32bit 有意値を、当該プロセスのポインタ幅の窓の取っ手（生のポインタ）へ復元する。
 ///
 /// x64/arm64 では上位 32bit を zero-extend する（`value as usize` 経由）。
 #[inline]
-pub fn hwnd_from_u32(value: u32) -> HWND {
-    HWND(value as usize as *mut core::ffi::c_void)
+pub fn hwnd_from_u32(value: u32) -> *mut c_void {
+    value as usize as *mut c_void
 }
 
 /// 受信 WM_COPYDATA フレームを検証し payload を取り出す純粋 framing 関数。
@@ -143,11 +144,11 @@ pub fn copydata_payload(
 /// （host の親窓と helper の窓が共に使う）。`lparam` が空なら `None`（呼び手が記録して捨てる）。
 ///
 /// # Safety
-/// `lparam` は 0 か、WM_COPYDATA の配送中に OS が渡した `*const COPYDATASTRUCT` であること。
+/// `lparam` は 0 か、WM_COPYDATA の配送中に OS が渡した `*const COPYDATASTRUCT` の番地であること。
 /// その `lpData` が空でなければ `cbData` バイト分読めること（OS が受け手の側へ写した領域）。
 /// どちらも WndProc が WM_COPYDATA を処理している間だけ有効なので、その中で呼ぶこと。
-pub unsafe fn read_copydata(lparam: LPARAM) -> Option<(usize, usize, Vec<u8>)> {
-    let cds = lparam.0 as *const COPYDATASTRUCT;
+pub unsafe fn read_copydata(lparam: isize) -> Option<(usize, usize, Vec<u8>)> {
+    let cds = lparam as *const COPYDATASTRUCT;
     if cds.is_null() {
         return None;
     }
@@ -180,7 +181,7 @@ pub enum FramingError {
 /// **一様な失敗報告**: peer の生死やハングを distinct なバリアントで区別せず、
 /// 期限切れは `Timeout`、到達不能・ハング peer の中断（`SMTO_ABORTIFHUNG`）は
 /// `SendFailed` に集約する（distinct な PeerGone は設けない）。
-/// ハング打ち切りが起きうるのは**要求方向だけ**である（[`send_flags`]）。
+/// ハング打ち切りが起きうるのは**要求方向だけ**である（`send_flags`）。
 /// peer の生死は送信結果に混ぜず、上位の `ExitKind`（ProcessHost）で観測する。
 ///
 /// [`FramingError`] は `CorruptFrame` へ `From` で持ち上げ、呼び出し側が `?` で一様に扱う。
@@ -274,7 +275,7 @@ fn timeout_millis(timeout: Duration) -> u32 {
 /// 送出の**向き**。
 ///
 /// 向きによって `SendMessageTimeoutW` へ渡す旗が変わる。どちらの向きにどの旗が付くかは
-/// [`send_flags`] が単独で決める（呼び出し側に旗を書かせない）。
+/// `send_flags` が単独で決める（呼び出し側に旗を書かせない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendFlavor {
     /// 要求方向（ホスト → helper）。相手はメッセージループを常時回している。
@@ -294,7 +295,7 @@ pub enum SendFlavor {
 ///   誤検知にしかならない。
 #[inline]
 #[must_use]
-pub const fn send_flags(flavor: SendFlavor) -> SEND_MESSAGE_TIMEOUT_FLAGS {
+pub(crate) const fn send_flags(flavor: SendFlavor) -> SEND_MESSAGE_TIMEOUT_FLAGS {
     match flavor {
         SendFlavor::Request => SMTO_ABORTIFHUNG,
         SendFlavor::Response => SMTO_NORMAL,
@@ -303,7 +304,7 @@ pub const fn send_flags(flavor: SendFlavor) -> SEND_MESSAGE_TIMEOUT_FLAGS {
 
 /// 生バイト payload を WM_COPYDATA として**要求方向**へ片道送出する。
 ///
-/// 旗は [`send_flags`]`(`[`SendFlavor::Request`]`)`＝`SMTO_ABORTIFHUNG` ＋上限時間。送出先が
+/// 旗は `send_flags(SendFlavor::Request)`＝`SMTO_ABORTIFHUNG` ＋上限時間。送出先が
 /// ハング中でも上限時間で復帰する（無限待機の構造的排除）。戻り 0 のうち期限切れは
 /// [`IpcError::Timeout`]、それ以外（失敗 / hung peer）は [`IpcError::SendFailed`] とする。
 ///
@@ -318,8 +319,8 @@ pub const fn send_flags(flavor: SendFlavor) -> SEND_MESSAGE_TIMEOUT_FLAGS {
 /// `SendMessageTimeoutW` は FFI。`target` は有効な HWND（ハンドシェイク確定済）であること、
 /// `payload` は本呼び出し中生存すること（`SendMessage` は同期ゆえ復帰まで生存が保証される）。
 pub fn send_copydata(
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     tag: MsgTag,
     payload: &[u8],
     timeout: Duration,
@@ -345,8 +346,8 @@ pub fn send_copydata(
 /// # 前提
 /// [`send_copydata`] の前提（有効 `target`・`payload` 生存）を引き継ぐ。
 pub fn send_copydata_response(
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     tag: MsgTag,
     payload: &[u8],
     timeout: Duration,
@@ -367,8 +368,8 @@ pub fn send_copydata_response(
 /// [`send_copydata`] の前提（有効 `target`・`payload` 生存）を引き継ぐ。
 fn send_copydata_with(
     flavor: SendFlavor,
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     tag: MsgTag,
     payload: &[u8],
     timeout: Duration,
@@ -376,7 +377,7 @@ fn send_copydata_with(
     let cds = COPYDATASTRUCT {
         dwData: tag.as_u32() as usize,
         cbData: payload.len() as u32,
-        lpData: payload.as_ptr() as *mut core::ffi::c_void,
+        lpData: payload.as_ptr() as *mut c_void,
     };
     send_cds(flavor, target, self_hwnd, &cds, timeout)
 }
@@ -387,8 +388,8 @@ fn send_copydata_with(
 /// `cds` の `lpData` は `cbData` バイト読めること（送りの間）。
 fn send_cds(
     flavor: SendFlavor,
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     cds: &COPYDATASTRUCT,
     timeout: Duration,
 ) -> Result<(), IpcError> {
@@ -402,9 +403,9 @@ fn send_cds(
     // payload も同期送信中生存する。timeout_ms により無期限ブロックしない。
     let ret: LRESULT = unsafe {
         SendMessageTimeoutW(
-            target,
+            HWND(target),
             WM_COPYDATA,
-            WPARAM(self_hwnd.0 as usize),
+            WPARAM(self_hwnd as usize),
             LPARAM(cds as *const COPYDATASTRUCT as isize),
             send_flags(flavor),
             timeout_ms,
@@ -435,8 +436,8 @@ fn send_cds(
 /// # 前提
 /// [`send_copydata`] の前提（有効 `target`・`payload` 生存）を引き継ぐ。
 pub fn send_request(
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     tag: MsgTag,
     payload: &[u8],
     timeout: Duration,

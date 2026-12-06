@@ -111,7 +111,7 @@ fn close_and_join(hwnd: HWND, done_rx: mpsc::Receiver<()>, handle: JoinHandle<()
 #[test]
 fn send_to_a_window_that_does_not_return_in_time_is_timeout() {
     let (hwnd, done_rx, handle) = spawn_sleepy_window();
-    let result = send_copydata(hwnd, hwnd, MsgTag::Request, b"late", SEND_TIMEOUT);
+    let result = send_copydata(hwnd.0, hwnd.0, MsgTag::Request, b"late", SEND_TIMEOUT);
     close_and_join(hwnd, done_rx, handle);
     assert!(
         matches!(result, Err(IpcError::Timeout)),
@@ -123,7 +123,7 @@ fn send_to_a_window_that_does_not_return_in_time_is_timeout() {
 fn send_to_a_destroyed_window_is_send_failed() {
     let (hwnd, done_rx, handle) = spawn_sleepy_window();
     close_and_join(hwnd, done_rx, handle);
-    let result = send_copydata(hwnd, hwnd, MsgTag::Request, b"gone", SEND_TIMEOUT);
+    let result = send_copydata(hwnd.0, hwnd.0, MsgTag::Request, b"gone", SEND_TIMEOUT);
     assert!(
         matches!(result, Err(IpcError::SendFailed)),
         "存在しない窓への送出は SendFailed: got {result:?}"
@@ -196,7 +196,7 @@ unsafe extern "system" fn recording_wnd_proc(
                 }
             });
             // SAFETY: WM_COPYDATA の配送中に OS が渡した lparam をその中で読む。
-            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam) } {
+            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam.0) } {
                 RECEIVED.with(|r| r.borrow_mut().push((dw_data, payload)));
             }
             LRESULT(1)
@@ -290,8 +290,13 @@ fn detached_send_read_after_timeout_is_what_was_sent_and_not_freed() {
     let payload = b"delivered-late".to_vec();
     let sent = payload.clone();
     watch(&sent);
-    let result =
-        frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostPost, sent, DETACHED_SEND_TIMEOUT);
+    let result = frames::send_copydata_detached(
+        hwnd.0,
+        hwnd.0,
+        MsgTag::HostPost,
+        sent,
+        DETACHED_SEND_TIMEOUT,
+    );
     assert!(
         matches!(result, Err(IpcError::Timeout)),
         "受け手の手続きが戻らない間の送りは上限で Timeout: got {result:?}"
@@ -314,7 +319,7 @@ fn detached_send_to_a_pumping_window_is_ok_and_freed() {
     let payload = b"on-time".to_vec();
     let sent = payload.clone();
     watch(&sent);
-    let result = frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostLog, sent, JOIN_BOUND);
+    let result = frames::send_copydata_detached(hwnd.0, hwnd.0, MsgTag::HostLog, sent, JOIN_BOUND);
     let freed = watched_freed();
     let received = close_and_collect(hwnd, done_rx, handle);
     assert!(
@@ -333,7 +338,8 @@ fn detached_send_to_a_destroyed_window_is_send_failed_and_freed() {
     close_and_collect(hwnd, done_rx, handle);
     let sent = b"gone".to_vec();
     watch(&sent);
-    let result = frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostLog, sent, SEND_TIMEOUT);
+    let result =
+        frames::send_copydata_detached(hwnd.0, hwnd.0, MsgTag::HostLog, sent, SEND_TIMEOUT);
     assert!(
         matches!(result, Err(IpcError::SendFailed)),
         "存在しない窓への送りは SendFailed: got {result:?}"
