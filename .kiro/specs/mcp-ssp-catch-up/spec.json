@@ -1,0 +1,22 @@
+{
+  "feature_name": "mcp-ssp-catch-up",
+  "created_at": "2026-12-06T06:09:40Z",
+  "updated_at": "2026-12-06T06:25:00Z",
+  "language": "ja",
+  "phase": "requirements-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": false,
+      "approved": false
+    },
+    "tasks": {
+      "generated": false,
+      "approved": false
+    }
+  },
+  "ready_for_implementation": false
+}
