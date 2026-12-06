@@ -237,3 +237,121 @@ fn switch_to_records_drop_once_and_fallback_keeps_it() {
         "(降ろした直後の記録の件数・最後のゴースト・印) を ふつう・argv の順に"
     );
 }
+
+/// `switching_world` に起動入力の作り口（呼ばれない）と、`folders` のゴーストが動いているほかの席を足す。
+fn with_other_seats(world: &mut World, root: &BasewareRoot, folders: &[&str]) -> Vec<GhostSeatId> {
+    use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+    world.insert_non_send(crate::ghost_session::GhostBootInputsSource(Box::new(
+        |_, _| panic!("窓を開く前に断るので起動入力は作らない"),
+    )));
+    folders
+        .iter()
+        .map(|folder| {
+            let (kanade, _kanade_rx) = std::sync::mpsc::channel();
+            let (_notice_tx, notices) = std::sync::mpsc::channel();
+            add_seat_for_test(
+                world,
+                SeatFixture {
+                    name: (*folder).to_owned(),
+                    sakura_name: String::new(),
+                    ghost_dir: root.ghost_dir(folder),
+                    kanade,
+                    notices,
+                    scopes: vec![0],
+                },
+            )
+        })
+        .collect()
+}
+
+/// 起こす時点の二重の断り（`ghost_switch_boot_refused`）の (席・ゴースト・ほかの席・理由・warn か)。
+fn boot_refusals(events: &[CapturedEvent]) -> Vec<(String, String, String, String, bool)> {
+    events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_switch_boot_refused"))
+        .map(|e| {
+            (
+                e.field("seat").unwrap_or_default().to_owned(),
+                e.field("ghost").unwrap_or_default().to_owned(),
+                e.field("other_seat").unwrap_or_default().to_owned(),
+                e.field_str("reason").unwrap_or_default().to_owned(),
+                e.level == tracing::Level::WARN,
+            )
+        })
+        .collect()
+}
+
+/// 切替先が起こす時点でほかの席で動いていれば、窓を開かずに断って既定へ 1 回戻す（既定は起こす段へ進む）。
+#[test]
+fn switch_target_running_elsewhere_at_boot_falls_back_to_default_once() {
+    let tmp = TempPath::new("ghost-switch-target-elsewhere");
+    let root = root_with(&tmp, &["A", "B", crate::boot_resolve::DEFAULT_GHOST_FOLDER]);
+    let mut world = switching_world(&root, "B");
+    let others = with_other_seats(&mut world, &root, &["B"]);
+
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
+
+    let tried: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_switch_boot_failed"))
+        .map(|e| e.field("ghost").unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(
+        (
+            boot_refusals(&events),
+            tried,
+            count_event(&events, "ghost_switch_default_elsewhere"),
+        ),
+        (
+            vec![(
+                GhostSeatId::FIRST.to_string(),
+                "B".to_owned(),
+                others[0].to_string(),
+                "running_in_other_seat".to_owned(),
+                true,
+            )],
+            vec![crate::boot_resolve::DEFAULT_GHOST_FOLDER.to_owned()],
+            0,
+        ),
+        "(断りの記録・起こせなかったゴーストの順・既定がほかに居る): {events:?}"
+    );
+}
+
+/// 切替先も既定もほかの席で動いていれば、既定を起こさずに席を降ろす（アプリは終えない）。
+#[test]
+fn switch_target_and_default_running_elsewhere_take_the_seat_down() {
+    let tmp = TempPath::new("ghost-switch-both-elsewhere");
+    let default = crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    let root = root_with(&tmp, &["A", "B", default]);
+    let mut world = switching_world(&root, "B");
+    with_other_seats(&mut world, &root, &["B", default]);
+
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
+
+    assert_eq!(
+        (
+            boot_refusals(&events).len(),
+            count_event(&events, "ghost_switch_default_elsewhere"),
+            count_event(&events, "ghost_switch_booted"),
+            world
+                .resource::<areka_placement::seat::GhostSeatIndex>()
+                .entity(GhostSeatId::FIRST)
+                .is_some(),
+            world.non_send::<AppExit>().is_requested(),
+        ),
+        (1, 1, 0, false, false),
+        "(断り・既定がほかに居る・起動・A の席が残る・終了の指示): {events:?}"
+    );
+}

@@ -283,8 +283,9 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
     }
 }
 
-/// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → バルーンの解決 → 窓の準備 → 厳格な起動。
+/// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → ほかの席で動いていないか → バルーンの解決 → 窓の準備 → 厳格な起動。
 /// 成功したときだけ窓を投函し、席へ入れ（席の識別子は保ち、名前と今のゴーストの決めを書き直す）て `true`。
+/// ほかの席で動いていれば `warn!(ghost_switch_boot_refused)` の上で `false`。
 /// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
 pub(super) fn boot_into(
     world: &mut World,
@@ -327,6 +328,18 @@ pub(super) fn boot_into(
         );
         return failed("no_context", reason.to_owned());
     };
+    let folder = running_folder(&ghost);
+    if let Some(other) = seat_running(world, &folder, Some(seat)) {
+        tracing::warn!(
+            event = "ghost_switch_boot_refused",
+            seat = %seat,
+            ghost = %folder,
+            other_seat = %other,
+            reason = "running_in_other_seat",
+            "ゴーストがほかの席で動いているので起こさない（窓も SHIORI も起こしていない）"
+        );
+        return false;
+    }
     let last = LastResort::Kept(&kept);
     let balloon = match resolve_balloon_or_last_resort(&roots, &ghost.dir, last, pick_index) {
         Ok(balloon) => balloon,

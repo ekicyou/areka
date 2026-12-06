@@ -50,7 +50,7 @@
   - _Dispatch: standard — 3 か所の判定を 1 本にし比べ方を変える_
   - _Requirements: 10.1, 10.3, 10.6, 10.8_
 
-- [ ] 2.2 切り替え先と既定の起きる時点で二重起動を断る
+- [x] 2.2 切り替え先と既定の起きる時点で二重起動を断る
   - 切り替えの起動の先頭（窓と SHIORI を起こす前）で判定を当て、ほかの席で動いていれば理由つきで記録して起動できなかったと返す
   - 切り替え先なら今の道どおり既定へ 1 回戻し、既定もほかの席で動いていれば席を降ろす
   - 試験で、起こす時点に切り替え先がほかの席で動いていると既定へ戻り、既定も動いていれば席が降りる
@@ -217,3 +217,4 @@
 - 1.1: `areka-runtime/src/frame/switch.rs` は控え直す `TalkGap::Reached` を `script: None` で組む（設計どおり値は使わない）。`ghost_switch_notice::on_notice` の `BootTalkEnded` の腕は空で、4.2 で受け手を結ぶ。`cargo test -p areka` は実窓の `smoke_boot_loop_exit` まで回すので、机なしでは `--lib --bins`＋`--test <名>` に絞る。
 - 1.1: 共有メモ `ghost-call-kanade-touch.md` に mcp-ssp-catch-up の返事は無く、12-06 時点で mcp-ssp-catch-up は main に未着地。先に着地した方へ後の方が rebase で合わせる約束のまま進めた。
 - 1.5: 起動の台詞の再生中に切替を受け、切替の相へ入った後に送り出しの台詞の中断で切替が取りやめになって定常へ戻ると、`BootTalkEnded` は送られない（設計の「切替の相へ入ったら送らない」どおり・試験 `change_during_the_boot_talk_reports_nothing_even_if_cancelled` で固定）。呼ばれた席は `call_booting` の断りで入らないが、切り替わった席（Changed の控え）はこの稀な道で `OnOtherGhostChanged` が出ず控えが残る。4.2・4.3 で扱いを確かめる。読み直しの起動も `BootTalkEnded{None}` を 1 回出す（控えの無い席では UI が何もしない）。
+- 2.2: 切り替え先が既定そのもので既定がほかの席で動いているときは、`boot_target` → `fatal` → `on_seat_lost` の既存の道を通る。専用の試験は無いので 7.1 の競合の試験で拾う。
