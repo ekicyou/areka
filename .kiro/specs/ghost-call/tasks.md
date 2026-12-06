@@ -205,7 +205,7 @@
   - _Dispatch: mechanical — 既存の行の型で状態を直す_
   - _Requirements: 12.2_
 
-- [ ] 8.2 (P) 互換の文書 §8 と説明書を直す
+- [x] 8.2 (P) 互換の文書 §8 と説明書を直す
   - §8 に、知らせの順・呼べなかったときに記録だけにすること・台本の Reference を展開の前の形で載せること（SSP との違い）・もう動いているゴーストを呼んだとき・知らせを送らない場面・`OnGhostCalling` の Reference の読み・`OnOtherGhostClosed` を席と窓を降ろす前に送ること・`sequential` と UUID の扱い・件 1 の判定（背景で降ろし中の席は動いていない扱い）の行を足す
   - 説明書に「他のゴーストを呼ぶ」の説明、`--option callghost` の新しい振る舞い、複数のゴーストのときの「終了」「すべて終了」と並びの復元の説明を足す
   - §8 と説明書に該当の行が入る
@@ -229,3 +229,4 @@
 - 6.2→7.3: `crates/areka/tests/startup_install_real_run.rs` の期待を書き換えた（`route=CallGhost`・`balloon_resolved` を外し `startup_callghost_requested`・`ghost_call_booted` を足した）が、机が要るため未実行。7.3 で机を取ったときに確かめる
 - 7.1（範囲外の欠陥・未修正）: `BetweenHold`（ghost_switch_between.rs）は World に 1 つ。`switch_to` が `clear_hold` を無条件に呼ぶので、席 A の切り替えが `hold_between`（上書きインストールの展開中）で待つ間に席 B が切り替えると A の材料が捨てられ、`resume_between` は `ghost_switch_no_hold` だけ残して A の席はセッション無し・切り替え中のまま残る。multi-ghost-runtime 由来で二重起動ではない。完了の棚卸で直すか起票するかを決める
 - 7.1→7.2: 4.3 の `fall_back_seat`→`OnOtherGhostChanged` の道は競合の試験に合わないので 7.2 の通しの試験で拾う
+- 8.2: 要件 4.2 の「再生が終わって（完了か中断）から」は 4.3（利用者の中断は取りやめ）と食い違う書きぶり。コードと設計・§8 は 4.3 どおり（中断は取りやめ）。完了の棚卸で要件 4.2 の文を直す
