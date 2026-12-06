@@ -1,7 +1,5 @@
 //! ゴーストの席の表（席ごとのセッション）と、席を据える・降ろす手続き。
 
-use std::path::Path;
-
 use areka_ghost::same_folder_name;
 use areka_kanade::CloseReason;
 use areka_placement::persist::PersistWiring;
@@ -51,15 +49,6 @@ impl GhostSeats {
             .filter_map(|seat| self.get(seat).map(|session| (seat, session)))
     }
 
-    /// 同じゴーストのフォルダのセッションの居る席。
-    pub fn seat_of_folder(&self, ghost_dir: &Path) -> Option<GhostSeatId> {
-        let want = absolute_text(ghost_dir);
-        self.0
-            .iter()
-            .find(|(_, session)| same_folder(&want, &absolute_text(session.ghost_dir())))
-            .map(|(seat, _)| seat)
-    }
-
     /// セッションの居る席のうち最も後に起きた席。
     pub fn latest(&self, index: &GhostSeatIndex) -> Option<GhostSeatId> {
         self.in_boot_order(index).last().map(|(seat, _)| seat)
@@ -93,12 +82,13 @@ pub fn seat_running(
 pub enum GhostSeatOrigin {
     Startup,
     TestEntry,
+    Called,
 }
 
 impl GhostSeatOrigin {
     /// App スコープの記憶（最後のゴースト・起動中の印）を書く席か。
     pub fn writes_app_scope(self) -> bool {
-        self == Self::Startup
+        matches!(self, Self::Startup | Self::Called)
     }
 }
 
@@ -155,13 +145,6 @@ pub fn same_folder(a: &str, b: &str) -> bool {
             .to_string()
     }
     norm(a) == norm(b)
-}
-
-fn absolute_text(path: &Path) -> String {
-    std::path::absolute(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
 }
 
 pub(crate) fn seat_names(session: &GhostSession) -> GhostSeatNames {

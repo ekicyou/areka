@@ -8,7 +8,7 @@ use areka_runtime::spine::{Progress, RecordedCall, run_bounded_watching};
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_session::GhostSeats;
-use areka_session::ghost_session::ghost_seats::seat_origin;
+use areka_session::ghost_session::ghost_seats::{seat_origin, seat_running};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -93,11 +93,7 @@ fn restored_rest_boots_in_order_after_the_startup_seat() {
     let order = seats(&rig);
     let by_folder: Vec<_> = ["A", "B"]
         .iter()
-        .map(|f| {
-            rig.world
-                .non_send::<GhostSeats>()
-                .seat_of_folder(&rig.root.ghost_dir(f))
-        })
+        .map(|f| seat_running(&rig.world, f, None))
         .collect();
     let origins: Vec<_> = order.iter().map(|&s| seat_origin(&rig.world, s)).collect();
     shut_all(&mut rig);
