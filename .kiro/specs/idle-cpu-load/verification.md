@@ -1051,7 +1051,19 @@ python tools/perf/idle-breakdown.py gaps <W>\target\perf\idle-cpu-load\b61-nomar
 | 4 `b61-marks-2`（印あり） | 115 | 158.255ms | 169.022ms | 7,883.665ms | 4 本（3.5%） |
 
 - 今回の 4 本の数は各 `gaps.txt` の先頭行（`count`・`p50_ms`・`p95_ms`・`max_ms`）で、節 2 の `judge-verdict.txt` の ⑴ と同じ。brief の 2 本は brief の数の写し（そのフォルダはこのワークツリーに無い）。
-- 直した後の数は FINAL の走りで節 8 と並べてここへ足す（タスク 8）。
+- 直した後の数は次の 4 行（BASELINE の 2 本と FINAL の 2 本・SSP の emo2 と同時・印なし）。
+
+| 走り | 本数 | p50 | p95 | 最大 | 上限を超えた間隔 |
+|---|---|---|---|---|---|
+| 直す前の対 `baseline-20261205\release-1`（印なし・門は無効） | 89 | 158.201ms | 161.132ms | 169.581ms | 0 本 |
+| 直す前の対 `baseline-20261205\release-2`（印なし・門は無効） | 114 | 158.314ms | 161.377ms | 162.096ms | 0 本 |
+| 直した後 `final-20261207\release-1`（印なし・門は既定で有効） | 71 | 158.273ms | 161.040ms | 161.518ms | 0 本 |
+| 直した後 `final-20261207\release-2`（印なし・門は既定で有効） | 76 | 158.226ms | 161.047ms | 162.415ms | 0 本 |
+
+- 出どころ: 4 本とも `python tools/perf/idle-breakdown.py gaps target\perf-loop\idle-cpu-load\<baseline-20261205 か final-20261207>\release-<1 か 2>` の `gaps.txt` の先頭行（系列 TargetId(0)/1000・上限 172.5ms）。FINAL の 2 本の ⑴ の p95（161.040ms・161.047ms）は `results/final-20261207/release-<1・2>/verdict.txt` と同じ値。`gaps.txt` は `target\` の下の走りのフォルダにあり、`results/` へは写していない。
+- 上の表の「直す前」は節 2 の `b61-*` の 4 本ではなく、改善ループの BASELINE の 2 本。`b61-*` の 4 本（上の表）では 3〜5 本あった 172.5ms 超の間隔（最大 7,883.665ms）が、BASELINE と FINAL の 4 本には 1 本も無い。`b61-*` と BASELINE・FINAL では実行体・カーソルの退避・⑴ の窓の切り方（0.6.0）・走る直前に SSP を起こす手順が違い、長い間隔が消えた理由は切り分けていない。
+- 直した後の p95 は BASELINE の 2 本の p95（161.132ms・161.377ms）と同じ水準。本数の違い（71・76 と 89・114）の理由は調べていない。件 2 の結論（areka の側の遅れではない）は変わらない。
+- brief の SSP なしの走り（103 本・p95 167.1ms）に対し、SSP と同時の直した後の p95 は 161.04〜161.05ms で、上限 172.5ms の内。
 
 ### 長い間隔ごとの並べ
 
@@ -1097,7 +1109,47 @@ python tools/perf/idle-breakdown.py gaps <W>\target\perf\idle-cpu-load\b61-nomar
 
 ## 8. 完了の確かめ
 
-（FINAL の 2 本の ⑷a・SSP と同じ表・⑴〜⑶ の比べは後のタスクで埋める）
+### emo2 の最終判定（FINAL の 2 本・SSP の emo2 と同時）
+
+走りの条件は節 6「最終判定（FINAL・2026-12-06・目標に届いた）」と同じ（release・印なし・`short`・カーソル (8,8)・走る直前に SSP を起こしゴーストはえも？？・実行体 `sha256=bdbc56ed…`・門は既定で有効）。FINAL の判定の写しは `results/final-20261207/release-<1・2>/`（`verdict.txt`・`run-meta.txt`・`quiet-after.txt`）、走りの出力は `target\perf-loop\idle-cpu-load\final-20261207\release-<1・2>`。
+
+出どころ: areka の CPU と ⑴〜⑶ は `python tools/perf/judge-perf.py <走り>\run.log <走り>\cpu.csv --mode verdict --build release`（perf-loop が走りの後に呼んだ出力が各 `verdict.txt`）。SSP の CPU と WorkingSet は `python tools/perf/idle-breakdown.py run <走り>`（各フォルダの `breakdown.txt` の `companion=ssp`・`ws total_mb`）。直す前は節 6「直す前（周 0・BASELINE）」の 2 本（`baseline-20261205\release-1`・`release-2`）で、同じ道具の同じ呼び方。比べは `target\perf-loop\idle-cpu-load\final-20261207\vs-baseline-release\compare.txt`（`perf-compare.py`）。
+
+SSP と同じ表（areka の ⑷a の値と SSP の同じ時の CPU）:
+
+| 走り | areka の定常の平均（⑷a・< 3.0%） | p50 | p95 | 最大 | SSP の定常の平均 | SSP の p50 | SSP の p95 | SSP の最大 | areka の WorkingSet | SSP の WorkingSet |
+|---|---|---|---|---|---|---|---|---|---|---|
+| FINAL release-1 | **0.71%（合格）** | 0.00% | 1.56% | 3.11% | 1.36% | 1.55% | 3.11% | 3.11% | 277.82 MB | 78.71 MB |
+| FINAL release-2 | **1.62%（合格）** | 1.55% | 6.22% | 7.77% | 1.42% | 1.55% | 3.11% | 3.11% | 277.80 MB | 78.98 MB |
+| FINAL の 2 本の平均 | **1.17%** | | | | 1.39% | | | | 277.81 MB | 78.85 MB |
+| 直す前 `baseline-20261205\release-1` | 6.48% | | | | 0.58% | | | | 278.13 MB | |
+| 直す前 `baseline-20261205\release-2` | 6.42% | | | | 1.75% | | | | 278.31 MB | |
+| 直す前の 2 本の平均 | 6.45% | | | | 1.17% | | | | 278.22 MB | |
+
+- 定常の窓は `judge-perf.py` の定常（最初の perf の行＋60 秒から）で、各 n=24 の採取（15 秒刻み）。p50・p95・最大は各 `breakdown.txt` の `cpu_csv_*` と `companion=ssp` の行。直す前の p50 以降は節 6 の表に載せていないので空欄にした。
+- areka ÷ SSP は直す前が約 5.5 倍（6.45 ÷ 1.17）、直した後が約 0.84 倍（1.17 ÷ 1.39）。同じ時に動かした SSP の emo2 と同じ水準に下がった。
+- ⑷a は 2 本とも上限 3.0% の内（`final overall=PASS criteria=4a worse=-`）。
+- WorkingSet は直す前（278.22 MB）とほぼ同じ（277.81 MB）で、SSP との比は約 3.5 倍のまま。WorkingSet を縮める直しはしていない（要件 5.5・節 5「目標と直し」）。
+
+⑴〜⑶ の比べ（直す前の対と同じ条件・同じ道具）:
+
+| 走り | ⑴ 系列 TargetId(0)/1000 の p95（上限 172.5ms） | 本数 | ⑵ 追いつき | ⑶ 新規確保 |
+|---|---|---|---|---|
+| 直す前 `baseline-20261205\release-1` | 161.132ms（合格） | 89 | 0 件（合格） | 0（合格） |
+| 直す前 `baseline-20261205\release-2` | 161.377ms（合格） | 114 | 0 件（合格） | 0（合格） |
+| FINAL release-1 | 161.040ms（合格） | 71 | 0 件（合格） | 0（合格） |
+| FINAL release-2 | 161.047ms（合格） | 76 | 0 件（合格） | 0（合格） |
+
+- `compare.txt` の副の指標（A＝直す前の 2 本の平均・B＝FINAL の 2 本の平均）は、画面更新の間隔の p95 が 161.255ms → 161.043ms（改善）、取り返しが 0 → 0（同等）、割り当てが 0 → 0（同等）。悪くなったものは無い（要件 9.4）。
+- 主指標は 6.45% → 1.17%、差 −5.28 点、ばらつき 0.30（床。|A1−A2| は 0.06）で `verdict = ADOPTED`。
+- 走りのあとの静かさの確かめは 2 本とも `verdict=QUIET`（機械全体の CPU の平均 2.3%・3.3%）。
+- 1 本目を採り直した経緯（走った後の `check-quiet` が終了コード 4）は節 6 の同じ小節に書いた。
+
+### 完了の判定（まとめ）
+
+- 要件 9.2（⑷a が 2 本とも通る）・9.3（SSP の CPU を同じ表へ）・9.4（⑴〜⑶ が直す前より悪くない）は上の 2 つの表で満たす。要件 9.5（面 1002）は下の小節で記録だけ残した。
+- 台帳の最終行は `PERF-LOOP FINAL: GOAL_MET run=46098416 idle_cpu=1.17 judge=PASS iters=7 commits=2`。
+- 本 spec の完了の条件に入らないもの: ⑷b・WorkingSet の増え（節 10）。
 
 ### 面 1002 の直した後の数（記録だけ・合否には使わない）
 
@@ -1155,8 +1207,63 @@ pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build relea
 
 ## 9. 引き取った範囲
 
-（後のタスクで埋める）
+要件 8.1〜8.3 により、内訳から選んだ直しがほかの spec の持ち物に当たったので本 spec の中で行った。出どころは台帳 `loop-ledger.md` の周 7 の `reason` の `takeover:` の項、周 1・2 の `handoff:tick-gate-adoption`、要件の改訂欄、本書の節 6 の周 7（「確かめと交互の比べ（採用）」の「引き取った範囲」）。
+
+| 引き取った spec | 本 spec が行った範囲 | 入れたコミットと確かめ |
+|---|---|---|
+| `tick-gate-adoption` | wintf の公開の口 `EcsWorld::set_tick_gate`。areka の `tick_gate_config` で刻みを省く門を既定で有効にすること（環境変数 `AREKA_TICK_GATE` は上書きに残す）。毎 tick 1 回を前提にする所の穴 T6・C3・P3・P5・N2・P6・P8・P10・P11・P13・T11・T8 の直し | 周 7 の 3695b2a13。交互の比べ `PERF-COMPARE RESULT verdict=ADOPTED delta=-2.37 noise=2.14`（A＝aa56e320f・門は無効、B＝3695b2a13・門は既定で有効）。省略率 0.936・0.937。全体テスト 16,366 本緑 |
+| `background-result-tick-wake` | 背景の結果で tick を起こす口 `TickWaker`・`WakingSender`・`waking_channel`、`areka_actor::delivered` と `ReplySender` の Drop の口、穴 B1〜B25 の直し（背景の結果の反映を門のために遅らせない・要件 8.2） | 同じ 3695b2a13。見た目の追随 `FOLLOWUP RESULT overall=PASS`（clickthrough・drag・dpi・balloon_follow すべて PASS） |
+
+- 周 1・周 2 の台帳の `handoff:tick-gate-adoption:crates/wintf/src/ecs/world/mod.rs` は、実行器の設定だけを引き取り、門には触らない形だった。周 2（`ADOPTED`・15.54 → 3.75）の直し（2a9b11ec5）がこれに当たる。
+- 周 5 までのループが期限で止まった時点（改訂欄 2026-12-06）で、`tick-gate-adoption`・`background-result-tick-wake`（どちらも brief だけ）の持ち物へは移さず、本 spec のループの続きの周で入れると決めてあった。入れた範囲は上の表。
+- 持ち物を引き取ったことで、`.kiro/specs/tick-gate-adoption/brief.md` と `.kiro/specs/background-result-tick-wake/brief.md` は、完了の手続き（要件 8.3）で閉じるか範囲を狭める材料になる。この小節は材料の記録で、その 2 つの brief はこのタスクでは書き換えていない。
+- 引き取らなかった範囲: 面 1002 の止まったカーソルの当たり判定の直し（節 10）。
 
 ## 10. 未解決の点
 
-（後のタスクで埋める）
+要件 11.4 の「直さなかった区分・閉じた件 2 の判断・残りの差」を、理由と数とともに書く。待機の CPU は目標（⑷a < 3.0%）に届いたので、ここの項目は本 spec の完了の条件には入らない。
+
+### 直さなかった区分と残りの差（CPU）
+
+出どころ: 門を入れた後の印ありの順位付け `target\perf-loop\idle-cpu-load\iter-7\rank`（周 7・`results/iter-7/rank/` に写し・`python tools/perf/idle-breakdown.py run <走り>`）。FINAL の 2 本は印なしなので、`breakdown.txt` の区分は `apply` 0.05%（0.66〜0.74 回/秒）のほかは `-`（`other` は `detail=no_perf_process_snapshots`）で、区分ごとの数は出ない。
+
+| 区分 | 直した後の値（周 7 の rank・印あり） | 直し方 |
+|---|---|---|
+| `seriko`（SERIKO の刻み） | 0.54% | 直していない（全部消しても ⑷a の水準に対して小さい。周 5 の判断） |
+| `clickthrough`（クリック透過） | 0.27% | 直していない（同上） |
+| `ui_outside_tick` | 0.21% | 直していない（0.21% は目標に対して小さく、周 5 の選びで雑音の 1.2〜2 点を越える候補が無かった） |
+| `other` | 0.16% | 直していない（0.16% と小さく、どの区分にも入らない残りで 1 か所を指せない。関数別の段③は昇格が要り `UNAVAILABLE` のまま・節 6 周 5） |
+| `tick_fixed` | 0.06%（周 7 の A（門なし）3.71% → B（門あり）0.86%・周 7 の交互の内訳の差） | 門で下げた（周 7） |
+| `task_pool` | 0.00%（周 7 の A（門なし）0.18% → B（門あり）0.01%・周 7 の交互の内訳の差） | 門で下げた（周 7） |
+
+- 周 7 の rank の定常のアイドル CPU は 1.69%（`perf(process)` 1.38%）。FINAL の 2 本は 0.71% と 1.62%（平均 1.17%）で、SSP の同じ時の平均 1.39% 以下。CPU の残りの差は無い。
+- 周 3（PostLayout のプールを使わない歩き・`NO_DIFF`・+0.39・ばらつき 1.94）と周 4（文字の相のはみ出しの覚え・`NO_DIFF`・+0.59・ばらつき 1.24）は、効きがばらつきの内で戻した（`crates/` は HEAD の中身へ）。周 4 の観測では何もしないアイドルの 1 席 1 回が 73.1µs で、周 4 の直しは文字の相を 1 回 28.65µs → 22.90µs に下げたが、1 tick 約 6µs は雑音（約 150µs 相当）より小さかった。
+- 走りごとの水準のずれ（約 ±2 点・`% Processor Time` が 15.6ms の時計割り込みの抜き取り）は残る。FINAL の 2 本の 0.71% と 1.62% の差もこの幅の内。採否は周の中の交互の 4 本でだけ決め、周をまたぐ水準の比べに使わない（節 6）。
+
+### 面 1002（ぱすた）の CPU
+
+- 直した後 4.96%（2 本平均）で SSP の 5.31% と同じ水準（節 8）。記録だけで、合否には使わない（要件 9.5）。残りの差は無い。
+
+### WorkingSet（直さない・要件 5.5）
+
+- areka の WorkingSet は直す前 278.22 MB・直した後 277.81 MB で、SSP の 78.85 MB の約 3.5 倍のまま。差の大部分（184〜195 MB）は private のメモリで、テクスチャは WorkingSet の外（節 5）。縮める直しは本 spec の対象にしない。
+- 待機中の増え（`ws slope_mb_per_min`）: FINAL の 2 本は 0.586・0.696 MB/分（`growing=yes`）。25 分の走り `memlong-1`（節 6）は private の傾きが最初の 10 分 0.109・最後の 10 分 0.064 MB/分で、底はまだ少しずつ上がり、頭打ちになったとは示せていない。台本 1 回あたり約 10 KB。原因の調べと直しは新しい spec `idle-memory-growth`（`.kiro/specs/idle-memory-growth/brief.md`）へ渡した。本 spec は記録だけで閉じ、完了の条件には入れない。
+
+### 閉じた件 2
+
+- 件 2 は areka の側の遅れではないとして閉じた（節 7・要件 10.4）。間隔は FINAL の 2 本で p95 161.04〜161.05ms・最大 162.4ms 以下・上限超過 0 本で、直す前の対と同じ水準。`b61-*` の 4 本にあった長い間隔が BASELINE 以降に出ない理由は切り分けていない（節 7）。SSP を止めた走りは取っていない。
+
+### ⑷b（20 分を超えて上がり続けない）
+
+- 周 7 の後の 25 分の走り（`memlong-1`）で ⑷a は合格（平均 2.62%・採取 96 点）、⑷b は不合格（後半窓の傾き +0.0596 %/分 > 上限 0.05 %/分。末尾窓 − 中間窓は +0.07% で上限 0.3% の内）。目標定義は最終判定の水準を `short`・判定式を `["4a"]` にしているので、⑷b は完了の条件に入らない（節 6「同じ走りの CPU」）。長い水準の傾きは、メモリの増えと同じ形で 25 分では収まらなかった。
+
+### 道具と記録の点
+
+- 走った後の静かさの確かめ（`check-quiet`）が、性能カウンタ `\Processor(_Total)\% Processor Time` を 1 回読めないだけで終了コード 4 を返し、採り直しもせず止まる（FINAL の最初の 1 本目）。4 も同じ回数の内で確かめ直す形が小さな直しだが、本 spec では道具を変えず、申し送りだけにした（節 6 の FINAL）。
+- 印を出さない走り（`marks-off`）の内訳（`idle-breakdown.py run`）は、tick の `[cost]` が無いので区分が `-` になる。FINAL の `breakdown.txt` は `other` を `-`（`detail=no_perf_process_snapshots`）と出し、`apply`・`compose`・`present` の行は `inner=ui` を持つ（和に足さない・`tools/perf/README.md`）。この形で記録に使った。`other` が detail の和より小さく出る件（印なしの走りに `run` をかけたときの扱い）は、FINAL の数では `other` が `-` になり、数としては現れていない。区分の数は印を出す走りで取る。
+- `tools/perf/invoke-perf-run.ps1` の既存の `Stop-Run` が出す文（trap の `Format-UnexpectedError`・出力先や `-BinDir` のパス・静かさの確かめの起動の失敗）は、日本語の環境や非 ASCII のパスで端末に非 ASCII を出しうる。`Stop-Run` の中で 1 度 `ConvertTo-PrintableAscii` を通せばまとめて覆えるが、本 spec では直していない（`tools/perf/invoke-perf-run.ps1` に `ConvertTo-PrintableAscii` は無い）。完了の棚卸の対象。
+
+### 見送った直し（面の当たり判定）
+
+- カーソルがキャラ窓の上で止まっている間、`dispatch_pointer_events` が毎 tick `OnPointerMoved` を配り、そのたびに `hit_region_client` を解き直す（周 3 の 4 本で `[hit_region_client]` の DEBUG 行が毎秒約 120 行・各走り 48,467〜50,348 行）。直しは `MouseMoveThrottle::seen_at(pos)` を足し、同じ位置なら解く前に返す形で、`cargo test -p areka-input` 316 本緑・変異で 2 本赤・`perf-review` は APPROVED だったが、周 4 の A/B はカーソルを (8,8) に置くので差が見えず、⑷a の FINAL も同じ置き方で測るのでゲートの数字は動かない。入れずに見送った。
+- 直しとテストの置き場: `target\perf-loop\idle-cpu-load\iter-4\deferred-hit-test`（`README.md`・`change.diff`・`lib.rs`・`throttle.rs`・`char_pointer_tests.rs`）。持ち主の候補は `mouse-hover-event`・`shell-hover-animation`（台帳の周 4 の `handoff:`・`crates/areka-input/src/lib.rs`）。効くのは、ポインタをゴーストの上に置いたままの実際のアイドルだけで、その形の測りは A/B の走りでカーソルをキャラ窓の上へ置く道具（例 `-CursorAt client:<x>,<y>`）が要る。

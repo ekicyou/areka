@@ -14,7 +14,7 @@
   - _Dispatch: standard — 今の木を読んで設計との差を判断する_
   - _Requirements: 1.1, 4.1, 4.2_
 
-- [ ] 2. 時間の印とスレッドの名簿
+- [x] 2. 時間の印とスレッドの名簿
 - [x] 2.1 (P) wintf の `[cost]` 行の集計と組み立てを作る
   - target `wintf::cost`・debug、`kind=window` と `kind=slow`（16,000µs 以上）の 2 つの行を、設計の欄の順のまま組み立てる 1 つの関数を置く
   - 1 秒窓（壁時計・次の記録で閉じる）、所要の列から中央値と p95、`QueryThreadCycleTime` の差の和 `cyc` と窓の `thread_cyc` を持つ（`unsafe` には `// SAFETY:`）
@@ -50,7 +50,7 @@
   - _Dispatch: standard — プールの初期化の順を既存の get_or_init の前へ置く_
   - _Requirements: 3.1, 3.3, 4.2_
 
-- [ ] 3. 測りの道具
+- [x] 3. 測りの道具
 - [x] 3.1 (P) 相手のプロセスと WorkingSet の採取、走りの前の確かめ、条件の欄を足す
   - `invoke-perf-run.ps1` に `-Companions`・`-CompanionGhost`・`-CompanionSurface` を足し、採取の輪の同じ `Get-Counter` の結果から `procs.csv`（設計の見出し）を書く。`cpu.csv` の書き方・見出し・刻みは変えない
   - 走りの前の確かめ `companion_absent`・`companion_ghost_mismatch`（SSTP `GetProperty` の `activeghostlist` の各ゴーストの `path` の末尾のフォルダ名を `-CompanionGhost` のフォルダ名と比べる）・`sample_version_mismatch`（`pasta.dll` の sha256）を行い、失敗なら areka を起こさず理由の語を残して終了コード 6（共通の定義に `$EXIT_COMPANION = 6`）で終える
@@ -109,7 +109,7 @@
   - _Dispatch: mechanical — 設計の文言を写す_
   - _Requirements: 4.6_
 
-- [ ] 4. 改善ループの係とスキル
+- [x] 4. 改善ループの係とスキル
 - [x] 4.1 (P) ループの係 4 つから目標の名前の書き込みを外し、内訳と候補を読ませる
   - `perf-analyze` は台帳と設計の在り処を目標の定義の `spec_dir` から引き、`spec_dir` の `design.md` の「直しの候補」と `breakdown.txt` を読み、大きい区分から選んで選ばなかった区分と理由を `skipped_candidates` に返す。ほかの spec の持ち物を直すときはその spec の名前を返す
   - `perf-measure` は `breakdown.txt`・`breakdown-compare.txt` の要点を数行で返す。`perf-implement`・`perf-review` は目標の名前の書き込みだけを外す（制約の中身は変えない）
@@ -146,7 +146,7 @@
   - _Dispatch: standard — 実機の確かめで失敗の切り分けがありうる_
   - _Requirements: 1.2, 1.3, 1.5, 1.6, 1.7, 1.8, 4.1, 4.3, 4.4_
 
-- [ ] 6. 直す前の数と内訳と件 2
+- [x] 6. 直す前の数と内訳と件 2
 - [x] 6.1 emo2 の直す前の走りを取り、内訳を出す
   - release・`short`・SSP の emo2 と同時で、印を出さない 2 本と印を出す 2 本を回す（ループの init と BASELINE・RANK を使ってよい）
   - 印を出さない 2 本で ⑷a・⑴〜⑶（`judge-perf.py --mode verdict`）、印を出す 2 本で `breakdown.txt`（`--marks-off` で印の費用）を出す
@@ -192,7 +192,7 @@
   - _Dispatch: standard, effort high — 直しはループの周ごとに内訳から決まる_
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 8.1, 8.2, 8.3, 9.1, 9.2, 9.3, 9.4, 9.6_
 
-- [ ] 8. 完了の記録をまとめる
+- [x] 8. 完了の記録をまとめる
 - [x] 8.1 面 1002 の直した後の対の走りを取る
   - 6.2 と同じ手順で、直した後の areka と SSP の対を 2 本取る（終わったら SSP を emo2 へ戻す）
   - 完了の形: `verification.md` の節 8 に面 1002 の直した後の CPU と WorkingSet が直す前と SSP と並んで入り、合否に使わないことが書かれている
@@ -200,7 +200,7 @@
   - _Dispatch: standard — 実機の手順と数の読み_
   - _Requirements: 9.5, 11.1, 11.2_
 
-- [ ] 8.2 `verification.md` を仕上げる
+- [x] 8.2 `verification.md` を仕上げる
   - 節 8 に FINAL の 2 本の ⑷a・SSP と同じ表・⑴〜⑶ の比べ、節 7 に件 2 の直した後の間隔（直す前と並べて）、節 9 に引き取った範囲（spec の名前と範囲）、節 10 に未解決の点（直さなかった区分・残りの差・理由と数）を書く
   - 完了の形: 設計の `verification.md` の構成の 10 節が全部埋まり、どの数にも出どころの走りと道具の呼び方がある
   - _Depends: 6.4, 8.1_
