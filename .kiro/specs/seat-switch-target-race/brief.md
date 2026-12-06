@@ -41,3 +41,14 @@
 - ベースウェアに判断やモードを足さない。イベントを投げ、台本を再生する仕組みのまま直す。
 
 - **優先度の区分**: B（バグ・`multi-ghost-closing` の完了の棚卸で、直し方が 2 通りあり裁定が要るので起票）。版は次の棚卸で決める。
+
+## 2026-12-06 棚卸㊿の再測定（main a03fe3d2）
+- 前提の変化: 起票の後の初めての測り。「行き先はほかの席に居るか」の判定は 3 か所で、どれも動いている席しか見ない＝`crates/areka-session/src/ghost_switch_entry.rs` 337 行の `other_seat_of`（受け付け 201 行と、`random`・`lastinstalled` の候補の絞り 153 行）・`seat_closing.rs` 391 行の `default_elsewhere`（`ghost_switch_boot.rs` 131 行の既定へ戻すときと `seat_closing.rs` 192 行）・`ghost_seat_extra.rs` 44 行の `boot_extra_seat` の `DuplicateGhost`（`ghost_seats.rs` 54 行の `GhostSeats::seat_of_folder`）。切り替えの途中の行き先は席ごとの予約 `SwitchInFlight`（`ghost_switch.rs` 123 行）に在る。`boot_into`（`ghost_switch_boot.rs` 288 行）は確かめ直さない。
+- 触るファイル: `crates/areka-session/src/{ghost_switch_entry 342, seat_closing 488, ghost_seat_extra 144}.rs` と共有の判定の置き場（`ghost_seats.rs` 307 か `ghost_switch.rs` 246）・(ii) を選べば `ghost_switch_boot.rs` 399・決定論テストの新しいファイル。`ghost_switch_notice.rs` は判定を持たない（`has_other_seat` だけ）＝触らない見込み。
+- 規模: 4〜6 タスク（共有の判定 1・3 か所への当てはめ 1〜2・(ii) の確かめ直しと断り 0〜2・競合を再現する決定論テスト 1〜2）。
+- 先に要るもの: 働きの上では無い（✅ `multi-ghost-runtime`・✅ `multi-ghost-closing`）。ファイルの重なり: `ghost-call`（`ghost_seats.rs`・`ghost_seat_extra.rs`・`seat_closing.rs`）・`windows-rs-migration`（`seat_closing.rs` ほか）。`windows-rs-boundary-prep`・`mcp-ssp-catch-up`・`idle-memory-growth` とは 0。
+- `ghost-call` との関係: `ghost-call` は 2 体目を起こす入口を足し、同じ判定を候補の絞り・メニューの印・`DuplicateGhost` で使う。この直しが先に無いと、`ghost-call` は競合を新しい入口へ写すか、共有の規則を自分で決めることになる。`ghost-call`（10〜14）へ件として入れると 14〜20＝上限に収まる。別の spec のまま `ghost-call` の前に置くと、同じウェーブに置けないので v0.2.0 の着地が 1 ウェーブ延びる。
+- 優先度の区分: B（二重起動の細い競合・`multi-ghost-closing` の実装の注）。
+- 要件定義のモデル: Opus（UI スレッドの 1 つの World の中で予約 `SwitchInFlight` を読むだけで、スレッドや新しい順の保証は作らない・(i)／(ii) は振る舞いの裁定）。
+- 分割の案: 無し。`ghost-call` へ件として入れる案は棚卸の裁定。
+- 見つけた穴・古くなった記述: Current State に 3 つ目の判定（`boot_extra_seat` の `DuplicateGhost`）が無い。Existing Spec Touchpoints の「`ghost_switch_notice.rs`・`ghost_seats.rs` を分け合う」の前半は判定の上では当たらない（分け合うのは `ghost_seats.rs`・`ghost_seat_extra.rs`・`seat_closing.rs`）。
