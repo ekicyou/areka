@@ -202,7 +202,9 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
             }
         }
         KanadeNotice::Stopped(stopped) => on_ghost_stopped(world, seat, stopped),
-        KanadeNotice::BootTalkEnded { .. } => {}
+        KanadeNotice::BootTalkEnded { script } => {
+            crate::seat_arrival::on_boot_talk_ended(world, seat, script)
+        }
     }
 }
 

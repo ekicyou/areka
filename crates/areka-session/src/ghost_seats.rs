@@ -289,6 +289,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(crate::switch_seat::forget_switch_seat);
     forgetters.register(crate::body_systems::forget_body_seat);
     forgetters.register(crate::seat_closing::forget_closing_seat);
+    forgetters.register(crate::seat_arrival::forget_arrival);
     world.init_resource::<crate::seat_closing::SeatClosing>();
 }
 

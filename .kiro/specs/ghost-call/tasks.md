@@ -94,7 +94,7 @@
   - _Dispatch: standard — 受け手の絞りと Reference の組み立てを新しく書く_
   - _Requirements: 4.1, 6.2, 7.4, 8.3, 8.4, 13.1, 13.2_
 
-- [ ] 4.2 起動の台詞を終えた知らせを受けて呼んだ側と周りへ配る
+- [x] 4.2 起動の台詞を終えた知らせを受けて呼んだ側と周りへ配る
   - 切り替えの知らせの受け口に「起動の台詞を終えた」の腕を足し、起き終わりの控えへ渡す
   - 呼ばれた席: 呼んだ側の席がセッションを持ち、フォルダ名が同じで止まりかけでなければ `OnGhostCallComplete` を先に送り、違えば理由つきで記録して送らない。続けて呼んだ側と呼ばれた席を除く受け手へ `OnOtherGhostBooted` を起きた順に送る
   - 切り替わった席: その席を除く受け手へ `OnOtherGhostChanged` を送る
@@ -219,3 +219,5 @@
 - 1.5: 起動の台詞の再生中に切替を受け、切替の相へ入った後に送り出しの台詞の中断で切替が取りやめになって定常へ戻ると、`BootTalkEnded` は送られない（設計の「切替の相へ入ったら送らない」どおり・試験 `change_during_the_boot_talk_reports_nothing_even_if_cancelled` で固定）。呼ばれた席は `call_booting` の断りで入らないが、切り替わった席（Changed の控え）はこの稀な道で `OnOtherGhostChanged` が出ず控えが残る。4.2・4.3 で扱いを確かめる。読み直しの起動も `BootTalkEnded{None}` を 1 回出す（控えの無い席では UI が何もしない）。
 - 2.2: 切り替え先が既定そのもので既定がほかの席で動いているときは、`boot_target` → `fatal` → `on_seat_lost` の既存の道を通る。専用の試験は無いので 7.1 の競合の試験で拾う。
 - 4.1: `ghost_call`・`seat_arrival`・`other_ghost_notice` の lib.rs の宣言に `#[cfg_attr(not(test), allow(dead_code))]` を付けてある。4.2〜4.4・5.x で呼び手を結んだら外す。記録の欄はイベント名を `notice` に載せる（`event` は記録の名前の鍵）。
+- 4.2→4.4: 起動の台詞の前に止まった呼ばれた席は、`on_seat_stopped` の腕で `take_from_seat_map::<ArrivalPending>` を先に取り、`ghost_call_failed{reason: stopped_before_boot_talk_end, how}` を 1 本だけ記録する。`forget_arrival`（席の忘れの網）は止まりの知らせなしに席を失った道だけに残し、記録を二重にしない。
+- 4.2→4.3: 起動の台詞の途中で切替の相へ入って取りやめになると `Changed` の控えが残り、後の読み直しの `BootTalkEnded{None}` で古い顔の `OnOtherGhostChanged` が遅れて出うる。4.3 で、切替の相へ入る（または取りやめた）時点で控えを捨てるか、読み直しの起動で控えを使わないかを決め、試験で固定する。
