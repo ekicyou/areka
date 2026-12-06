@@ -25,7 +25,7 @@
   - _Dispatch: mechanical — 設計が定数と枝の形と fixture の値を与えている_
   - _Requirements: 2.2, 2.4, 2.5, 2.6, 2.7, 4.5_
 
-- [ ] 1.3 private ヒープの読みと頭打ちの判定を兄弟モジュールに作る
+- [x] 1.3 private ヒープの読みと頭打ちの判定を兄弟モジュールに作る
   - 定常の区間を 60 秒ごとに区切った private と WorkingSet の毎分の底、時間の中点で分けた前半と後半の傾き、始めと終わりの WorkingSet − private の差、SSP の private の後半の傾き（参考）を、設計の `mem` の行の形と桁で出す
   - トークは `steady_talk` の印だけを数え、後半の窓の傾きと時間幅と回数からトークあたりの増え（KB）を出す。印が 1 本も無ければ `-` と `no_talk_events`、後半の窓に 0 回なら `no_talks_in_latter`
   - 判定は判定の道具の窓の定数と傾きの式を読んで行い（写しを持たない）、傾きの上限 0.010 MB/分と走りごとに窓の時刻から求めた差の上限で `settled`／`rising`／`inconclusive`／`-` を出す。長さが足りない・底が少ない・傾きが出せないときは理由の語を並べる。`settled` のときだけ頭打ちの水準と時刻を出す
@@ -164,3 +164,4 @@
 
 ## Implementation Notes
 - 1.2: `tools/perf/perf-compare.py` 53 行付近の docstring が発話の印を「既定 OFF」と書いたまま（judge-perf.py だけ直した）。judge の `SCRIPT_VERSION` は goals の `judge_version` と結びつくため上げていない
+- 1.3: `tools/perf/idle_memory_selftest.py` は行まるごとの比べ（`_expect_text`）で固定する。欄ごとの比べだけだと 1 点変異の半分が生き残り、差し戻しが 3 回続いた。`PROCS_OWN` は idle_memory.py と idle-breakdown.py に重複（1.4 で 1 本にする）
