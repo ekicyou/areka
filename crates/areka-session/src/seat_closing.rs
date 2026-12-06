@@ -531,3 +531,7 @@ mod whole_end_tests;
 #[cfg(test)]
 #[path = "seat_closing_notice_tests.rs"]
 mod notice_tests;
+
+#[cfg(test)]
+#[path = "seat_running_race_tests.rs"]
+mod race_tests;

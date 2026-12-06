@@ -171,7 +171,7 @@
   - _Requirements: 11.3, 11.4, 11.5_
 
 - [ ] 7. 件 1 と全体の確かめ
-- [ ] 7.1 二重起動の競合を決定論のテストで固める
+- [x] 7.1 二重起動の競合を決定論のテストで固める
   - 席 A の切り替え先 X の受け付け後・起こす前に、席 B が X への切り替え／X の呼び出し／既定への戻しを受け付ける各組み合わせを再現する
   - 先に起こした方が X を持ち、後の方は起こす時点で断られ（切り替えは既定へ 1 回・既定もほかの席なら降りる／呼び出しは席を残さない）、同時に 2 席が X を持つ時点が無い
   - 先回りの断り（動いている X の受け付け・候補・メニューの印）、起動が後へずれた場合、1 体のときの切り替えと既定への戻しが今と同じことも固める
@@ -227,3 +227,5 @@
 - 5.1→5.2: 入口は受け付けで控え（`CallInFlight`）を置いて Accepted を返すまで。`CallVerdict::Booted/Failed`・`CallGap::Done`・写しも raise-event も無いときに同じ系の中で起こすこと・呼ぶ側の席を忘れたときに控えを捨てる忘れの口の登録は 5.2 で足す。lib.rs の `ghost_call` と `other_ghost_notice::calling_refs` の `allow(dead_code)` は本番の呼び手が付いたら外す。
 - 5.3→6.x: `ghost_call::request_ghost_call` は本番の呼び手（6.1 のメニュー・6.2 の起動オプション）が付いたら項目の `allow(dead_code)` を外す。`CallInFlight.origin` は本番で読む所が無い（設計の State Management にある欄）。記録（`ghost_call_booted`／`ghost_call_cancelled`）に載せて使うか、7.x で決める。
 - 6.2→7.3: `crates/areka/tests/startup_install_real_run.rs` の期待を書き換えた（`route=CallGhost`・`balloon_resolved` を外し `startup_callghost_requested`・`ghost_call_booted` を足した）が、机が要るため未実行。7.3 で机を取ったときに確かめる
+- 7.1（範囲外の欠陥・未修正）: `BetweenHold`（ghost_switch_between.rs）は World に 1 つ。`switch_to` が `clear_hold` を無条件に呼ぶので、席 A の切り替えが `hold_between`（上書きインストールの展開中）で待つ間に席 B が切り替えると A の材料が捨てられ、`resume_between` は `ghost_switch_no_hold` だけ残して A の席はセッション無し・切り替え中のまま残る。multi-ghost-runtime 由来で二重起動ではない。完了の棚卸で直すか起票するかを決める
+- 7.1→7.2: 4.3 の `fall_back_seat`→`OnOtherGhostChanged` の道は競合の試験に合わないので 7.2 の通しの試験で拾う
