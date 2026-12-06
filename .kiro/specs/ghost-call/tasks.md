@@ -10,7 +10,7 @@
   - _Dispatch: mechanical — 既存の型に欄と腕を足し字面を追う_
   - _Requirements: 4.2, 6.1, 7.1_
 
-- [ ] 1.2 `OnGhostCalled` の起動の根と許可表の行を足す
+- [x] 1.2 `OnGhostCalled` の起動の根と許可表の行を足す
   - 起動の由来に「呼ばれた」（既存の `ChangedFrom` を使い回す）を足し、起動の根の表に「呼ばれた」の行を足し、Reference0〜7（呼んだ側の本体側の名前・台本・名前・フォルダの絶対パス・空 3 つ・呼ばれた側のシェル名）を組む
   - 初めての起動は `OnFirstBoot` が勝ち、204 は既存の腕で `OnBoot`（前回きれいに終わった扱いの値）、台本なら `OnBoot` を送らない
   - 許可表に 5 つのイベントの行と項目名のリソース `callghostrootbutton.caption` の行を足し、数の試験を直す

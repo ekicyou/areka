@@ -80,6 +80,8 @@ pub enum BootOrigin {
     Plain,
     /// 切替で来た。
     ChangedFrom(ChangedFrom),
+    /// 他のゴーストから呼ばれた（`OnGhostCalled` の根・中身は呼んだゴーストの情報）。
+    Called(ChangedFrom),
     /// 前回のゴーストが落ちて既定へ戻った（`OnBoot` の Ref6＝`halt`・Ref7＝落ちたゴースト名）。
     Halted { ghost_name: String },
     /// ネットワーク更新で読み直した。`id`（許可表の綴り）と Reference を起動の知らせとして送る
