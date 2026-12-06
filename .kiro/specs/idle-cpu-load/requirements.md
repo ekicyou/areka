@@ -217,3 +217,8 @@
   - 残る直し: 刻みを省く門（F1）と、背景の結果で tick を起こす口。要件 8.1・8.2 により本 spec（idle-cpu-load）の中で行う。ループは期限で中断しただけで、頭打ちではない（`streak_no_gain` 2/3）。
   - 再開の手順: 最初に門を入れた走り 1 本で省略率を測る。開発者の前提として、毎 tick 1 回を前提にする仕組みを先に挙げ、決定論テストで固めてから門を入れる。
   - `tick-gate-adoption`・`background-result-tick-wake`（どちらも brief だけ）へは移さない（開発者の裁定）。F1 と背景の結果での起床は本 spec のループの続きの周で入れ、引き取った範囲を台帳と `verification.md` に書く。
+- 2026-12-06: 周 6 と周 7 で刻みを省く門を入れ、最終判定は `GOAL_MET` に届いた。前の項の「⑷a が未達なので本 spec は完了しない」はこれで解ける。
+  - 周 6 で毎 tick 1 回を前提にする所を洗い出して決定論テストで固め、周 7 で門を wintf の公開の口（`EcsWorld::set_tick_gate`・`TickWaker`・`WakingSender`・`waking_channel`）として整え、areka で既定で有効にした（`AREKA_TICK_GATE` は上書きに残す・3695b2a13）。周 7 の交互の比べは `ADOPTED`（差 −2.37・ばらつき 2.14）。
+  - `tick-gate-adoption` と `background-result-tick-wake` の範囲は本 spec で引き取った（台帳の周 7 と `verification.md` §6 周 7）。
+  - 最終判定: release 2 本の ⑷a は 0.71% と 1.62% で 2 本とも合格、⑴〜⑶ も合格（`final overall=PASS criteria=4a worse=-`）。BASELINE との比べで定常のアイドル CPU の平均は 6.45% → 1.17%（差 −5.28・ばらつき 0.30）、副の指標に悪化は無い。
+  - 待機中の WorkingSet の増えは本 spec の完了の条件に入れず、`idle-memory-growth` へ渡した。

@@ -525,6 +525,7 @@ WorkingSet には目標の値を置かない。本 spec では WorkingSet を縮
 | B2 | B（はみ出しを覚える） | 6.29% | 284.3µs | 23.6µs | 70.9µs | 1.23% | 278.6 MB |
 
 - 採否（`iter-4\compare.txt`）: 平均 A 6.25% → 平均 B 6.84%、差 +0.59、ばらつき 1.24。副指標は p95 166.704 → 167.288ms・catch-up 0 → 0・allocs 0 → 0。`NO_DIFF`。`crates/` は HEAD の中身へ byte で戻し、新しいテストのファイルは消した（直しは `iter-4\nodiff-overhang-memo`）。台帳の `streak_no_gain` は 2。
+- 内訳の差（`iter-4\breakdown-compare.txt`）: `tick_fixed` 3.72% → 5.02%（+1.29）、`ui_outside_tick` 0.79% → 1.00%（+0.21）、`seriko` 0.54% → 0.61%（+0.08）。ほかは ±0.02 以内。差はばらつきの内側。
 - 測り直し: ばらつき 1.24 は目標の `recheck_noise_pct` 1.0 以上なので、決まりでは long（25 分）の水準で 1 度測り直す。だが long の 4 本は約 1 時間 50 分かかり（short の 4 本は約 40 分）、06:00 の期限と 05:10 より後は新しい交互を始めない決めのもとでは、残りの時間を次の候補選びに使う方を採った。測り直さなかった理由は期限の予算。
 - 副の証拠: 文字の相は 1 回 28.65µs → 22.90µs（−20%）、21 の相の計は 75.45µs → 70.70µs。tick の壁時計は +1.1µs で雑音の内。直しは効いたが、1 tick 約 6µs は工程の CPU の雑音（1 tick 約 150µs 相当）よりずっと小さい。
 - 次: 数 µs の相を削る直しは工程の CPU に映らない。周 5 は、雑音を越える大きさ（UI スレッドで 1 tick 約 150µs 以上、または tick の外の仕事）の候補を探し、無ければ早めに FINAL へ移る（進行役の決め）。
@@ -946,6 +947,8 @@ areka の tick の中の系も公開の口を使う（案 (i)）。結び方は 
 
 - 比べの結果: `PERF-COMPARE RESULT verdict=ADOPTED delta=-2.37 noise=2.14 code=0`（A の平均 5.80%・B の平均 3.43%・ばらつきは |A1−A2|）。差がばらつきの外なので、ばらつきが測り直しの閾値（1.0）を超えていても測り直さない（採否は変わらない）。
 - 副の指標: 画面更新の間隔の p95 は A 161.0ms・B 161.2ms、取り返しと割り当ては両側とも 0。
+- 内訳の差（`iter-7\breakdown-compare.txt`）: `tick_fixed` 3.71% → 0.86%（−2.85）、`task_pool` 0.18% → 0.01%（−0.17）、`ui_outside_tick` 0.78% → 0.67%（−0.11）、`clickthrough` 0.28% → 0.36%（+0.08）、`seriko` 0.52% → 0.63%（+0.11）。`apply`・`compose`・`present`・`other` は ±0.02 以内。
+- 引き取った範囲: `tick-gate-adoption` からは、公開の `EcsWorld::set_tick_gate`、areka の `tick_gate_config` で門を既定で有効にすること（`AREKA_TICK_GATE` は上書きに残す）、穴 T6・C3・P3・P5・N2・P6・P8・P10・P11・P13・T11・T8 の直し。`background-result-tick-wake` からは、`TickWaker`・`WakingSender`・`waking_channel`、`areka_actor::delivered` と `ReplySender` の Drop の口、穴 B1〜B25 の直し。
 - A1 と A2 の差 2.14 は、ほぼ全部が tick の固定費（1.46% → 5.96%）に乗っている。tick の数と 1 回の壁時計は同じなので、UI スレッドの CPU の割り付けの揺れと見ている（確かめていない）。
 - メモリ: areka の WS は短い走り（約 5 分の窓）の中で両側とも増える（A 0.788・0.772 MB/分、B 0.462・0.566 MB/分。内訳の `growing=yes`）。門を入れる前からあり、門でおよそ半分になる。原因はまだ調べていない。
 - 生の結果: `results/iter-7/`（`compare.txt`・`compare.json`・`breakdown-compare.txt`・`followup.txt`・`legs-frame-cost.txt`・走りごとの `judge.txt`・`breakdown.txt`・`run-meta.txt`）。
@@ -1012,7 +1015,7 @@ areka の tick の中の系も公開の口を使う（案 (i)）。結び方は 
 - 走った後の静かさの確かめは 2 本とも `verdict=QUIET`（機械全体の CPU の平均 2.3%・3.3%）。⑷b は 20 分に満たないので適用外。
 - 総合: `final overall=PASS criteria=4a worse=-`。⑷a は 2 本とも上限 3.0% の内。
 - BASELINE（`baseline-20261205\release-1`・`release-2`）との比べ（`final-20261207\vs-baseline-release\compare.txt`）: 定常のアイドル CPU の平均 6.45%（6.48・6.42）→ 1.17%（0.71・1.62）、差 −5.28 点、ばらつき 0.30（床。|A1−A2| は 0.06）。副の指標は画面更新の間隔の p95 が 161.255ms → 161.043ms（改善）、取り返しと割り当ては両側とも 0（同等）。悪くなったものは無い（`verdict = ADOPTED`）。
-- 台帳: `PERF-LOOP FINAL: GOAL_MET run=46098416 idle_cpu=1.62 judge=PASS iters=7 commits=2`（`idle_cpu` は 2 本のうち高い方）。
+- 台帳: `PERF-LOOP FINAL: GOAL_MET run=46098416 idle_cpu=1.17 judge=PASS iters=7 commits=2`（`idle_cpu` は release の 2 本の定常のアイドル CPU の平均 0.71% と 1.62% の平均）。
 
 ##### 最初の 1 本目（採り直した・`release-1-NOTQUIET-20261206034301904`）
 

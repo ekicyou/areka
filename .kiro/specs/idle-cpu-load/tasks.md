@@ -183,7 +183,7 @@
   - _Dispatch: standard, effort high — 直しの中身は数が出るまで決まらない_
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 10.3, 10.5_
 
-- [ ] 7. 改善ループを回して ⑷a を通す
+- [x] 7. 改善ループを回して ⑷a を通す
   - 目標 `idle-cpu-load` でスキル `perf-loop-iteration` を、開発者の承認を待たずに FINAL の合格か `STOPPED` まで回す。1 周に 1 つの直し、採ったら次の周で内訳を測り直してから選ぶ
   - 直しは要件 7 の守り（コマ送りの時刻と回数・時刻を遅らせない・絵・当たりとクリック透過と窓・イベントの流れ・失敗の記録）の下で入れ、ほかの spec の持ち物（F1 の `tick-gate-adoption`・`background-result-tick-wake` を含む）も本 spec の中で直し、その spec の名前と引き取った範囲を台帳に書く
   - 各周の選んだ理由・数・採否・区分の差を `verification.md` の節 6 へ写す
