@@ -1,0 +1,286 @@
+# ギャップ分析: windows-rs-boundary-prep
+
+> 2026-12-06・ブランチ `claude/kiro-start-windows-rs-boundary-prep-f9c2d1`（main `28f5e9e0` の上）。コードは読んだだけ。数はすべて下の「数え方」で取り直せる。
+> 要件の段の資料なので、決めはしない。選択肢と、設計の段で決めることを並べる。
+
+## 1. 要旨
+
+- **公開の口**: 一族の外で windows の束縛の型を公開の口に出している crate は、Rust から使える口では `areka-shiori-host-ipc`（8 か所）と `wintf-winmsg-executor`（10 か所）の 2 つだけ。brief の見立てより executor の口が広い（`LRESULT` を返す閉包・`WINDOW_EX_STYLE` の引数がある）。ほかの一族の外の crate は 0（試験用 DLL の C の口と、非公開の mod の中を除く）。
+- **`Send`／`Sync`**: 明示の `unsafe impl` は今 60 個・24 ファイル（wintf 55・`areka-session` の試験用 1・pilot の先進坑 4）。brief の「66・27」はコメントの中の語まで数えた数だった。COM を欄に持つのに自動の `Send` に頼っている ECS の Component は **2 つ**（`TypewriterLayoutCache`・`BitmapSourceGraphics`）。このほかに、束縛の型を直に `static` の `OnceLock` に入れている本番の所が 1 つある（`wintf/src/ecs/graphics/offscreen.rs` の WARP の装置）。ここは要件 4.4（束縛の型そのものには付けない）があるので、自前の型で包まないと ② で組めない。
+- **COM の受け手**: `#[implement]` は本線で 3 つだけ（emo-text の 3 ファイル）。`'static + Send + Sync` にするには、`Rc`／`RefCell`／`Cell` を替えるだけでは足りない。受け手が持つ自前の型（`RecordedUnderline` は `ID2D1Brush` を持つ・`Painter` は D2D のコンテキストを持つ）にも `Send`／`Sync` が要る。
+- **`HWND` の作り直し**: brief の「本番で 20 前後」は、本番のファイルの中にある `#[cfg(test)] mod tests` の分を数えていた。本当に本番で `HWND(…)` を作り直しているのは、wintf では `ecs/window/zorder_chain_apply_os.rs:38` の 1 か所だけ。一族の外では 4 か所（ipc 1・client 1・試験用 DLL 1・`areka-session` 1）。`.cast()` で取っ手をつなぐ所は 0。
+- **human-panic**: デバッグのビルドでは何もしない。リリースのビルドでは標準の受け手を差し替えて、`%TEMP%\report-<uuid>.toml` を書く（`RUST_BACKTRACE` か `CI` が立っていると書かない）。`log_history` が**ファイルを書く**というのは誤りで、書くのは標準出力と記憶の中の履歴だけ。だから、プロセスが終わった後も残る知らせは今、この `%TEMP%` の TOML だけである。外すと `Cargo.lock` から 22 のパッケージが抜ける（`windows` 0.62 は直の依存が残るので抜けない）。
+
+## 2. 数え方（再現の手順）
+
+作業ディレクトリはワークツリーの根。スクリプトは使い捨てなので、設計の段で `tools/` に置くか、rustdoc の JSON（nightly は入っている）で取り直すかを決める（議題 D-9）。
+
+| 対象 | 数え方 |
+|---|---|
+| 公開の口の windows の型 | 各 `.rs` から ① `use windows::…` で入れた名前（`*` の glob は Win32 の名づけの型の正規表現で補う）を集め、② `pub`（`pub(crate)` などを除く）の `fn`／`struct`／`enum`／`type`／`const`／`static`／`use`／欄を、括弧の深さ 0 の `{`・`;` まで（欄は `,` まで）切り出す。コメントは除き、①の名前か `windows::`（`windows::core::` を除く）が現れるものを拾う。拾えたものは `mod` が公開されているかを目で確かめる。`impl … for` の頭に束縛の型が出るものも拾う |
+| 明示の `Send`／`Sync` | `grep -rnE "^\s*unsafe\s+impl\b.*\b(Send\|Sync)\s+for" --include=*.rs crates`（コメントの行は数えない）→ 60 |
+| COM を持つ自前の型 | struct／enum の本体に `ID2D1*`・`IDWrite*`・`ID3D11*`・`IWIC*`・`IDXGI*`・WinRT の合成の型が現れるものを拾い、それを欄に持つ型へ不動点まで広げる。そのうち `#[derive(Component\|Resource\|Event\|Message)]` が付くもの・`static` に入るものを、明示の impl の有る無しで分ける（`Copy` の型と、enum の変種の名が当たっただけのものは目で外した） |
+| `HWND(…)` の作り直し | `grep -rnE "(^\|[^A-Za-z_:])HWND\(" --include=*.rs crates`。`crates/pilot/`・`*_tests.rs`・`*test_support*`・`tests/`・`examples/`・`tests.rs` を除いた後、各ファイルの `#[cfg(test)] mod tests` の行より後ろのものも除く |
+| human-panic だけが引くクレート | `cargo metadata --locked` の解決の木を、ワークスペースの一員から辿る。`human-panic` への辺を切った場合と切らない場合の差 |
+
+## 3. 現状
+
+### 3.1 一族の外の crate の公開の口（要件 1〜3）
+
+要件の定義では、描画の一族は `wintf`・`areka-emo-text`・`areka-emo-present`・`areka-runtime`・`areka`（本体）。
+
+| crate | 公開の口の束縛の型 | 中身 |
+|---|---|---|
+| `areka-shiori-host-ipc` | **8** | `lib.rs`: `encode_hwnd_le(HWND)`:89・`hwnd_from_u32 -> HWND`:105・`unsafe read_copydata(LPARAM)`:149・`const send_flags -> SEND_MESSAGE_TIMEOUT_FLAGS`:297・`send_copydata(target: HWND, self_hwnd: HWND, …)`:320・`send_copydata_response`:347・`send_request`:437。`frames.rs`: `send_copydata_detached`:175 |
+| `wintf-winmsg-executor` | **10** | `lib.rs`: `MessageLoop::run(filter: impl Fn(&MessageLoop, &MSG) …)`:225。`util/window.rs`: `get_instance_handle -> HINSTANCE`:18・`WindowMessage { pub hwnd: HWND, pub wparam: WPARAM, pub lparam: LPARAM }`:38〜41・`Window::new`／`new_checked`（閉包が `Option<LRESULT>` を返す）:96／177・`new_ex`／`new_checked_ex`（それに加えて `ex_style: WINDOW_EX_STYLE`）:113／191・`Window::hwnd -> HWND`:216。`util::MsgFilterHook`（`&MSG`）は `pub(crate) use` なので外に出ない |
+| `areka-shiori-host` | 0（公開の口として） | `shiori_proxy.rs` の `open -> HMODULE`・`from_module(HMODULE)` は `mod shiori_proxy;`（非公開）の中。lib の外の使い手は `HelperParams`・`run` だけ |
+| `areka-shiori-testdll`・`-loadu` | C の口 2・3 | `#[no_mangle] extern "C" fn load(HGLOBAL…)`・`request` ほか。cdylib の書き出し（SHIORI の C の約束）で、Rust から使う側は 0。② では、それぞれが自分の束縛を持てば済む |
+| `areka-session` | 0（束縛の型として） | `windows::core::Result`／`Error` を返す `pub fn` が 5・欄が 1 つ（`ghost_seats_shutdown.rs:32`・`ghost_session_handle.rs:214`・`seat_reaper.rs:35`・`write_failure.rs:102/107/206`）。要件の定義では共有の型なので数えない |
+| `areka-emo-atlas` | 0（束縛の型として） | `WicDecoderArm::new -> windows::core::Result<Self>` だけ |
+| `areka-actor`・`areka-ghost`・`areka-input`・`areka-placement`・`areka-update`・`areka-nar`・`areka-user-data`・`areka-shiori-client`・`dola`・`areka-kanade`・`areka-mcp`・`areka-mcp-bridge`・`areka-parsers`・`areka-sakura`・`areka-seriko`・`areka-sylphya`・`areka-talk`・`areka-emo-compose`・`areka-impl-watch`・`crash-report-kit`・`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`temp-path-kit`・`surface-compare`・`ukadoc-survey`・`areka-shiori-testdll-v4` | **0** | — |
+
+参考（要件では一族・この spec の範囲外）: `areka-runtime` 1（`shell_cursor_assets.rs:184` の `cursor_for -> Option<HCURSOR>`）・本体 1（`menu/trigger.rs:42` の `pub hwnd: HWND`・`menu/` には触らない約束）。依頼の文面では一族が 3 つ（wintf・emo-text・emo-present）だったが、要件は 5 つにしている。3 つで読むと、この 2 か所も一族の外になる（議題 D-10）。
+
+**一族の外から一族の型を使う所**（② の話・この spec の要件の外）: `areka-placement`（本番 19 ファイル）・`areka-input`（4）・`areka-session`（7）は wintf に依存していて、wintf の口へ `HWND`・`RECT` を渡したり受けたりする（例: `areka-placement/src/follow/work_area.rs:187` の `impl wintf の MonitorBounds for MonitorDpiEntry { fn monitor_bounds -> RECT }`・`spawn.rs:747` の `ClickThroughRegistryHandle::register(window, hwnd)`）。自分の公開の口には出していないので要件 3 の数には入らない。ただ ② では、この 3 つが「自分の束縛」ではなく一族の共有の束縛（wintf の公開の型）を名指す必要がある。
+
+### 3.2 使い手（要件 1.5・2.5）
+
+**`areka-shiori-host-ipc` の束縛の型を通る口の使い手**（`MsgTag`・`frames::*`・`IpcError` だけを使うファイルは書き換えが要らない）:
+
+- 本番: `areka-shiori-client/src/{host_inbox, lifecycle, parent_window}.rs`・`areka-shiori-host/src/{relay_host, uplink, window}.rs`
+- 試験: `areka-shiori-client/src/{host_inbox_tests, parent_window_tests}.rs`・`areka-shiori-client/tests/{error_paths, v4_inproc}.rs`・`areka-shiori-host/src/{relay_host_tests, uplink_tests, window_load_ack_tests, window_loopback_tests, window_response_flavor_hung_cage_tests, window_v4_tests}.rs`・ipc 自身の `send_timeout_tests.rs`（`HWND` を直に組む）
+- kanade の試験: `crates/areka-kanade/tests/kanade/idle_pump_test.rs`（`hwnd_from_u32(actor.hwnd)` の戻りをそのまま `send_copydata`／`send_copydata_response` へ渡す。`HWND` の名は書いていない）。`real_helper_test.rs`・`src/shiori/real_tests.rs` は `MsgTag`・`LoadAck`・`IpcError` だけ
+- 書き換えが要らない: `areka-ghost/src/shiori_wiring.rs`（`MsgTag`・`frames`）・client の `client.rs`・`error.rs`・`shiori4.rs`・host の `engine.rs`・`lib.rs`
+- pilot は `areka_shiori_host_ipc` を使わない（`shiori-host-32` は自前の ipc を持つ）
+- `send_flags` を使うのは `lib.rs` の中だけ
+
+**`wintf-winmsg-executor` の束縛の型を通る口の使い手**（`spawn_local`・`block_on`・`JoinHandle`・`FilterResult` だけを使うものは書き換えが要らない）:
+
+- `WindowMessage`／`Window`（閉包の `LRESULT`・`hwnd()`）を使う本番: `areka-shiori-client/src/{host_inbox, lifecycle, parent_window}.rs`・`areka-shiori-host/src/window.rs`・wintf の `ecs/window_proc/mod.rs`・`runtime/wndproc_bridge.rs`・`ecs/drag/reentry.rs`・`runtime/window_factory.rs`（`new_ex(…, ex_style: WINDOW_EX_STYLE, …)`・`hwnd()`）
+- 試験: `areka-shiori-host/src/window_loopback_tests.rs`・wintf の `ecs/window_proc/{drop_files, keyboard, lifecycle, mouse_click, mouse_dblclick_wheel, mouse_move_dispatch, window_pos, window_pos_transition}_tests.rs`・`ecs/drag/reentry_tests.rs`・`ecs/tooltip/system_tests.rs`・`ecs/window/zorder_pair_sink_tests.rs`・`runtime/wndproc_bridge_drag_test_support.rs`、それと本番のファイルの中の試験（`window_proc/mod.rs`・`wndproc_bridge.rs` が `WindowMessage { hwnd: HWND(null), … }` を組む）
+- pilot の例（ワークスペースの一員の `crates/pilot` の例）: `pilot-clickthrough-alpha-toggle/main.rs`・`shiori-host-32/{helper_window, ipc, main, parent_window, parent_window_tests}.rs`・`wintf-winmsg-executor/main.rs`。`pilot-windows-rs-next/q1-winmsg`・`q10-winmsg` は executor の写しで、ワークスペースの一員ではない（`members = ["crates/*"]` は 1 段だけ）
+- `MessageLoop::run` の閉包で `&MSG` を読んでいる使い手は **0**（どれも `_` で受ける）
+- executor 自身の例 `basic.rs`・`threads.rs` は `block_on`・`spawn_local` だけ＝書き換えは要らない
+- `wintf/src/lib.rs:10` の `pub use wintf_winmsg_executor as executor;` があるので、executor の口が変わると wintf の公開の口も変わる
+
+### 3.3 `Send`／`Sync`（要件 4）
+
+**明示の `unsafe impl`**: 60 個・24 ファイル。wintf 55（22 ファイル）・`areka-session/src/ghost_session_handle.rs:292`（`SendableSessionForTest`・試験専用）・pilot の `q5-hwnd` 4。`areka-emo-present` の `presenter.rs`・`presenter/hub.rs`、wintf の `runtime/window_registry.rs` には impl が**無い**（「`!Send` に保つので付けない」というコメントがあるだけ）。
+
+wintf の 55 個のコメントの形（要件 4.5 で揃える対象）:
+
+| 形 | 数 | 例 |
+|---|---|---|
+| `// SAFETY:` | 29 | `window_handle.rs:34`・`taffy.rs:15`・`cursor/image.rs:19`（`Send` だけ） |
+| `// SAFETY 条件:`（語は在るが形が違う） | 24 | `graphics/core.rs:140`・`clip.rs:50`・`dola/mod.rs:98`（`SAFETY 条件:` の段落が 25 行上から始まる） |
+| 無し | 2 | `ecs/drag/context.rs:29-30`（`WindowDragContext`・地の文で理由を書いているだけ） |
+
+多くは、どのスレッドから触るかではなく、API の同期の性質（D2D の MULTI_THREADED の工場・DWRITE_FACTORY_TYPE_SHARED など）を根拠に書いている。要件 4.3 の「作る・使う・捨てるスレッド」の書き方へ全部を合わせると、55 個のコメントを書き直すことになる（議題 D-5）。
+
+**COM を持つのに自動の `Send` に頼っているもの（② で組めなくなる所）**:
+
+| 所 | 型 | 持つ COM | 何が `Send`／`Sync` を要るか |
+|---|---|---|---|
+| `wintf/src/ecs/widget/text/typewriter/mod.rs:341` | `TypewriterLayoutCache` | `IDWriteTextLayout` | `#[derive(Component)]` |
+| `wintf/src/ecs/widget/bitmap_source/resource.rs:68` | `BitmapSourceGraphics` | `Option<ID2D1Bitmap1>` | `#[derive(Component)]` |
+| `wintf/src/ecs/graphics/offscreen.rs:39` | （束縛の型を直に） | `windows::core::Result<ID2D1Device>` | `static WARP: OnceLock<…>`（`Sync` と `Send` を要る）。束縛の型には付けられない（要件 4.4）ので、この所だけの自前の型で包む必要がある |
+| `wintf/src/ecs/graphics/visual/draw/emit_test_support.rs:32`（試験） | （束縛の型を直に） | `ID2D1Device` | `static DEVICE: OnceLock<ID2D1Device>` |
+| emo-text の COM の受け手（3.4） | `RecordedUnderline`・`Painter` | `ID2D1Brush`・D2D のコンテキストほか | 受け手の `Send + Sync` |
+
+調べて「要らない」と分かったもの（記録のため）:
+
+- Component／Resource で COM を持つほかの 11 個は、すでに明示の impl がある: `GraphicsCommandList`・`WindowGraphics`・`VisualGraphics`・`SurfaceGraphics`・`GraphicsCore`・`WucGraphicsResource`・`VisualDrawContent`・`DrawTree`・`BitmapSourceResource`・`WicCore`。wintf の `Visual` は `ClipShape`（明示）を通して持つ。
+- 明示の impl を持つ入れ物の中だけに居る自前の型（`DrawCommand`・`DrawItem`・`ClipGeometry`・`GroupWork`・`WorkSlot`・`PixelReadState`・`GraphicsCoreInner`・`DeviceLostWatch`・`WucGraphicsResourceInner` ほか）は、入れ物の impl が覆うので、単独の impl は要らない。
+- emo-text・emo-present・`areka-runtime`・本体の COM を持つ型は、NonSend の資源か UI スレッドの中だけで使われている（`ActorRender`・`LineLayoutStore`・`GpuAtlas`・`OffscreenRenderer` ほか）。`#[derive(Component/Resource)]` が付くものは 0。
+- 背景のスレッド: `areka-runtime/src/switch_assets.rs` の作業のスレッドは `WicDecoderArm` をスレッドの中で作って捨てる（送るのは結果だけ）。wintf の `WintfTaskPool::spawn` の閉包が捕まえるのは `WicCore`（明示）と、await をまたがない局所の値だけ。
+- `Local<T>` の系の引数（`WorkQueue`・`TreeScan` ほか）は COM を持たない。
+- WinRT の合成の型（`Compositor`・`Visual` ほか）は、0.101 の束縛でも `Send` が付く（brief の実測）。
+- `windows_core::Error`（0.62 の `windows-result` 0.4.1 では `ErrorInfo` に明示の `Send`／`Sync`）は `Send + Sync`。
+
+まとめると、要件 4.2 で新しく付ける impl は Component 2 つと、`static` 1 か所のための自前の型 1 つ（試験の足場も数えれば 2 つ）。これに COM の受け手のための `RecordedUnderline`・`Painter` が加わる（要件 5 と重なる）。**Research Needed**: この数え方は字面の数え方で、拾えないものがありうる（マクロで作る型・ジェネリクスの引数を通して入るもの・閉包が捕まえるもの）。最後の確かめは ② の入れ替えのコンパイルで、これは要件の「隣への期待」と同じ。
+
+### 3.4 COM の受け手（要件 5）
+
+`#[implement]` は本線で 3 つだけ（pilot の `q6-com` の 2 つを除く）。ほかの COM の実装（手で組んだ vtable）は無い。WinRT の閉包は `wintf/src/com/display_info.rs:93` の `TypedEventHandler::new` の 1 つで、0.62 でもすでに `Send + 'static` を要求している。
+
+| 受け手 | 今の中身 | `'static + Send + Sync` にするのに要るもの |
+|---|---|---|
+| `viewbox_draw_underline.rs:191` の `UnderlineRecorder` | `scale: f32`・`recorded: Rc<RefCell<Vec<RecordedUnderline>>>`・`failure: Rc<Cell<Option<HRESULT>>>`・`bitmap_faces: Rc<Cell<bool>>`。作るのは `:85`（`bitmap_faces` だけを持つ問い）と `:150`。呼び手は `recorded.take()` で取り出す | `Rc`→`Arc`、`Cell<bool>`→`AtomicBool`、`Cell<Option<HRESULT>>`→`Mutex` か `AtomicI32`、`RefCell<Vec<…>>`→`Mutex`。**それに加えて** `RecordedUnderline` が `brush: Option<ID2D1Brush>` を持つ。② では `ID2D1Brush` が `!Send` になるので、`Mutex<Vec<RecordedUnderline>>` は `Sync` にならない。`RecordedUnderline` に明示の `unsafe impl Send` が要る（要件 4 の一覧に入る自前の型） |
+| `viewbox_draw_glyphs.rs:382` の `ArtRenderer(Rc<Painter>)` | `Painter` は `ID2D1DeviceContext4`・`IDWriteFactory4`・`IDWriteTextAnalyzer2`・`Option<(IDWriteFactory8, ID2D1DeviceContext7)>`・`ID2D1Bitmap1`・`ID2D1SolidColorBrush`・`RefCell<Option<ID2D1Bitmap1>>`・`RefCell<Option<Error>>`。`draw_layout` が `Rc::new` して、`Draw` の後に `painter.to_row()`・`painter.failure.take()` を読む | D2D のコンテキストは本当にスレッド安全ではない。`Painter` に `Send + Sync` を付ける理由は「`Draw` の 1 回の間に、作ったスレッドの上でだけ呼ばれる」で、型では保証できない（DirectWrite が受け手を保持しない前提）。中の `RefCell` は `Mutex` へ替える |
+| `draw_line_store_tests.rs:543` の `GlyphRecorder`（試験） | `runs: RefCell<Vec<(Vec<u16>, Vec<f32>)>>` | `Mutex` に替えるだけ（中身はもともと `Send`）。ファイルは 943 行で、行を増やさない（要件 8.6）＝`borrow_mut()`→`lock()` の置き換えで済むかを確かめる |
+
+0.62 のままでは、`Send`／`Sync` が足りていてもいなくてもコンパイルは通る。0.101 で要るものを 0.62 のうちに確かめるなら、`const _: fn() = || { fn f<T: Send + Sync + 'static>() {} f::<UnderlineRecorder>(); };` のような静的な確かめを置くしかない。ところが 0.62 では COM の型が `Send` なので、確かめが当たってほしい所で当たらない（議題 D-6）。
+
+### 3.5 取っ手の作り直し（要件 6）
+
+本番のコードで `HWND(…)` を組む所（`#[cfg(test)]` の中を除く）:
+
+| 所 | 中身 | 要件 6 との関係 |
+|---|---|---|
+| `wintf/src/ecs/window/zorder_chain_apply_os.rs:38` | `get_window_long_ptr(hwnd, GWLP_HWNDPARENT).map(\|v\| HWND(v as *mut _))` | `window_proc/`・`window_handle.rs` の外にある、wintf の本番の唯一の所。要件 6.1 の字面どおりなら動かす |
+| `areka-shiori-host-ipc/src/lib.rs:106` | `hwnd_from_u32` | 口を替えると、自前の形→束縛の取っ手の戻しが crate の中の 1 か所になる |
+| `areka-shiori-client/src/parent_window.rs:192` | `HWND(msg.wparam.0 as *mut c_void)`（WM_COPYDATA の送り手） | executor／ipc の口を替えると形が変わる。crate ごとに 1 か所（要件 6.2） |
+| `areka-shiori-testdll/src/lib.rs:228` | 試験用 DLL の本番のコード（`SendMessageW(HWND(hwnd as _), …)`） | 「試験のコードは数えない」に入れるかどうか（議題 D-8） |
+| `areka-session/src/ghost_session_scope_rect.rs:270` | `GetWindowRect(HWND(key.0 as *mut _), …)` | 触らない crate＝一覧に載せて ② へ申し送り |
+
+- brief の「wintf の `window_proc/mod.rs` 6・`nchittest_cache.rs` 5・`lifecycle.rs` 4・`command.rs` 3・`wndproc_bridge.rs` 1」は、どれもそのファイルの中の `#[cfg(test)] mod tests` の中にある（`mod tests` は `mod.rs:111`・`nchittest_cache.rs:173`・`lifecycle.rs:229`・`command.rs:898`・`wndproc_bridge.rs:103` から）。だから `command.rs`（945 行）は**触らなくてよい**。
+- 試験のコードの `HWND(…)`: 76（pilot を除く）。
+- `.cast()` で取っ手をつなぐ所: 0（本番の `.cast()` 66 個は、COM の QueryInterface か、引数へ渡す `*mut c_void` への生のポインタの cast）。
+- `window_handle.rs` 自身には `HWND(…)` が無い（`pub hwnd: HWND` を持つだけ）。
+- **新しくできる所に注意**: executor の `WindowMessage` を生の値にすると、wintf が受け取ったところ（`runtime/wndproc_bridge.rs:55` の `make_wndproc`）で生の値→`HWND` の作り直しが要る。`wndproc_bridge.rs` は `runtime/` にあって、要件 6.1 の 2 か所の外になる（議題 D-3）。
+
+### 3.6 human-panic と落ちたときの知らせ（要件 7）
+
+**human-panic 2.0.8 の振る舞い**（`C:\rust\cargo\registry\src\index.crates.io-…\human-panic-2.0.8\src\panic.rs`・`report.rs` を読んだ）:
+
+- `PanicStyle::default()`: `cfg!(debug_assertions)` なら `Debug`＝**何もしない**（標準の受け手のまま）。リリースでも `RUST_BACKTRACE` が立っていれば `Debug`。
+- `Human`（リリース・`RUST_BACKTRACE` 無し）: `panic::set_hook` で**標準の受け手を差し替える**（前の受け手は呼ばない）。`CI` が立っていなければ `Report::persist()` が `env::temp_dir()` に `report-<uuid v4>.toml` を書く。中身は名前・版・OS（`sysinfo::System::long_os_version`・`cpu_arch`）・方法・場所（「Panic occurred in file '…' at line …」）・中身（`&str`／`String` の payload か "Unknown"）・積み上げ（`backtrace` クレート）。書けなければ TOML を標準エラーへ出す。最後に、色つきの「…had a problem and crashed…」を標準エラーへ出す。それに失敗すると `expect` で panic する（受け手の中なので、プロセスは即座に abort する）。
+- スレッドの名前は書かない。tracing のログにも書かない。
+- 本体はリリースで `windows_subsystem = "windows"`（`main.rs:1`）なので、標準エラーの文は普段どこにも出ない。
+- `catch_unwind` で捕まえる panic（`mcp/dump_surface.rs:277`・`mcp/set_property.rs:42`・`roots/edit.rs:353`、executor の `MessageLoop::run` の閉包・bevy の係）でも受け手は呼ばれるので、今のリリースでは**捕まえた panic でも TOML が 1 つ書かれる**。
+
+**areka 側**:
+
+- `log_history::init()`（`areka-session/src/log_history.rs:555`）が据えるのは、標準出力の fmt の層と、記憶の中の履歴の層（`get_log`）と、写しの層だけ。**ファイルへは書かない**。ワークスペースに `tracing-appender` は無い。brief の「`log_history` が出すファイル」は存在しない。
+- `main.rs:92` の `setup_panic!()` は `log_history::init()`（`:95`）より前にある。受け手は panic の時点で全体の tracing の受け口を使うので、順は問題にならない。
+- `crates/areka` は bin だけの crate で、`mod` はすべて `main.rs` で宣言している（`:24`〜`:78`）。新しいファイルに受け手を置くと、`main.rs` に `mod` の行が 1 つ増える。要件 8.5 の「92 行の 1 行だけ」と食い違う（議題 D-2）。既存の mod（例: `thread_roles.rs` 81 行）の中へ置けば 1 行で済む。
+- プロセスが終わった後も読める置き場の候補:
+  - (a) `%TEMP%`（`std::env::temp_dir()`・錠も他の crate も要らない・今の human-panic と同じ場所）
+  - (b) app の profile（`areka_session::boot_config::default_app_profile_dir()`）。ただ、中で `readonly`・`roots::user_root::layout()`・`OnceLock` に触る。受け手の中で呼ぶと、二重の panic や錠の再入の危険がある（要件 7.7）。受け手を据える 92 行の時点では `readonly::engage`（`:108`）がまだ走っていない
+  - (c) exe の隣（Program Files に置かれると書けない）
+- release の profile は `panic = 'unwind'`・`strip = false`（`Cargo.toml:91-101`）。終わり方は今のまま（要件 7.8）。
+- SSP の流儀の「次の起動で前回きれいに終わらなかったと分かる」仕組みは、起動中の印として別にある（`dist/README.txt:14`）。この spec では触らない。
+- 試験の落ちの報告には `crash-report-kit`（試験専用・`.CRT$XCU`・標準エラーの OS のハンドルへ直に書く）がすでにある。設計の参考になる（割り当ての無い行から先に書く）が、本番には使っていない。
+
+**撤去で抜けるもの**（`cargo metadata` で数えた・22）: `human-panic` 2.0.8・`sysinfo` 0.38.4・`ntapi`・`winapi` 0.3.9（と `winapi-*-gnu` 2）・`backtrace`・`addr2line`・`gimli`・`object`・`rustc-demangle`・`anstream`・`anstyle`（`-parse`・`-query`・`-wincon`）・`colorchoice`・`is_terminal_polyfill`・`once_cell_polyfill`・`utf8parse`・`objc2-core-foundation`・`objc2-io-kit`。`toml`・`uuid`・`serde` はほかが使うので残る。`windows` 0.62 は直の依存が残る。`THIRD-PARTY-NOTICES.md` は `cargo about generate about.hbs -o THIRD-PARTY-NOTICES.md` で作り直す（手で直さない）。
+
+**使う所**: `crates/areka/src/main.rs:92`・`crates/areka/Cargo.toml:39`（`[dependencies]`）・`crates/wintf/Cargo.toml:41`（`[dev-dependencies]`）・workspace の `Cargo.toml:16`（`2.0.6`）・wintf の例 7 本（`examples/{clip_demo, graphics_reinit_test, postmessage_click_demo, tooltip_demo, typewriter_demo, visual_tree_demo}.rs`・`examples/taffy_flex_demo/main.rs`）・`THIRD-PARTY-NOTICES.md:2805`・`.kiro/steering/tech.md:45`。`human-panic` の文言や TOML を読む試験・道具は 0。
+
+### 3.7 1,000 行の上限に近いファイル（要件 8.6）
+
+| ファイル | 行数 | 触るか |
+|---|---|---|
+| `crates/wintf/src/ecs/graphics/composite_damage_tests.rs` | 946 | 触らない見込み |
+| `crates/wintf/src/ecs/window/command.rs` | 945 | **触らなくてよい**（`HWND(…)` は試験の mod の中だけ） |
+| `crates/areka-emo-text/src/draw_line_store_tests.rs` | 943 | `GlyphRecorder` の `RefCell`→`Mutex`（増やさない形で） |
+| `crates/wintf/src/ecs/window/zorder_pair.rs` | 931 | `ExpectedOrder`・`OwnerLink` の 4 個の SAFETY を書き直すなら（要件 4.5）。69 行の余裕 |
+| `crates/wintf/src/ecs/window/zorder_chain.rs` | 786 | SAFETY の書き直し（2 個） |
+| `crates/areka-shiori-host-ipc/src/lib.rs` | 640 | 口の型 |
+| `crates/areka/src/main.rs` | 664 | 1〜2 行 |
+| `crates/wintf/src/ecs/graphics/composite.rs` | 627 | SAFETY の書き直し（2 個） |
+| `crates/areka-shiori-host/src/window.rs` | 571 | 口の型 |
+
+ほかに触るファイルは、どれも 550 行以下（`viewbox_draw_glyphs.rs` 541・`lifecycle.rs` 507・`parent_window.rs` 463・`viewbox_draw_underline.rs` 454・`window_factory.rs` 435・`typewriter/mod.rs` 379・`util/window.rs` 362 ほか）。
+
+## 4. 要件と資産の対応
+
+| 要件 | 今ある資産 | ギャップ |
+|---|---|---|
+| 1.1〜1.3 ipc の口 | `lib.rs`・`frames.rs` の 8 か所 | **Missing**: 束縛の型でない取っ手・`lparam`・旗の型。`send_flags` は使い手が `lib.rs` だけなので、`pub(crate)` にするか整数を返すかを選べる |
+| 1.4 4 バイトの札 | `encode_hwnd_le`・`decode_hwnd_le`・`hwnd_from_u32`（下 32 ビット・zero-extend） | **Constraint**: 取っ手の型を替えても、札の写し方（`u64` を経る mask）を保つ |
+| 1.5 同じ結果 | ipc の試験（`send_timeout_tests`・`frames_tests`）・client／host の e2e・kanade の `idle_pump_test` | 名前（`hwnd_from_u32`・`send_copydata`・`send_copydata_response`）と引数の並びを保てば、kanade の試験は**手を入れずに**組める（3.2）。これは要件 8.5 と OPEN QUESTION 5 を解く |
+| 1.6 `# Safety` | `read_copydata` に既にある | 生のポインタを受ける口が増えれば足す |
+| 2.1〜2.3 executor の口 | 10 か所 | **Missing**: `MSG`・`HINSTANCE`・`HWND`・`WPARAM`・`LPARAM`・`LRESULT`・`WINDOW_EX_STYLE` の代わり。brief には `LRESULT` と `WINDOW_EX_STYLE` が無かった |
+| 2.4 版と公開 | executor は crates.io に **0.0.5** が出ている（ワークスペースの版は 0.1.0・まだ出していない）。wintf は **0.1.0 が出ている** | **Constraint**: wintf は executor を `pub use` で再び出しているので、次に wintf を公開するときは版を上げる必要がある。この spec では公開しない |
+| 2.5 使い手が組める | 3.2 の一覧 | 本番 8 ファイル・試験 15 ファイル前後・pilot の例 3 本 |
+| 3.1〜3.4 数え直し | — | **Missing**: 数え方を記録に残す形（使い捨ての python／rustdoc の JSON）。数え直しの結果、書き換えの対象はほかに無い（0）。触らない crate の分（`areka-session`）は束縛の型としては 0 |
+| 4.1〜4.2 全数と impl | 明示 55（wintf） | **Missing**: Component 2・`static` の包み 1（試験 1）・COM の受け手が持つ型 2 |
+| 4.3・4.5 SAFETY の中身 | 29 が `// SAFETY:`・24 が `// SAFETY 条件:`・2 が無し（wintf の 55） | **Missing**: スレッドを書く形へ揃える（議題 D-5） |
+| 4.4 汎用の包みを使わない | 今は無い | **Constraint**: `offscreen.rs` の `static` は、この所だけの型で包む |
+| 4.6 触らない crate | `areka-session` の試験用 1 つは要件で除外済み | 新たな該当は 0 |
+| 5.1〜5.4 COM の受け手 | 3 つ・ほかに 0 | **Missing**: `Arc`／`Mutex`／原子の型への置き換えと、`RecordedUnderline`・`Painter` の `Send`／`Sync`。**Unknown**: `Mutex` の毒（中身を読めない）を要件 5.3 の「読み書きできない」と見なす扱い |
+| 6.1 wintf の 2 か所 | 本番は `zorder_chain_apply_os.rs:38` の 1 か所だけが外 | **Missing**: これを動かすか、許す所を足すか。executor の口を替えると `wndproc_bridge.rs` に新しい所ができる |
+| 6.2 一族の外は crate ごとに 1 か所 | ipc 1・client 1・試験用 DLL 1 | 口を替えた後の形しだい |
+| 6.3 `.cast()` 0 | 0 | 保つだけ |
+| 6.4 再現できる数え | 3.5 の grep に、`mod tests` の後ろを除く手順が要る | **Missing**: 本番のファイルの中の試験の mod を除く方法を決める |
+| 7.1〜7.2 撤去 | 3.6 | Cargo の 3 ファイル・`Cargo.lock`（22 抜ける）・NOTICES は `cargo about` で作り直す・`tech.md:45` |
+| 7.3 ログへ書く | tracing（`log_history` の層を通れば `get_log` の error 種別と標準出力に乗る） | **Missing**: 受け手（`std::panic::set_hook`）。スレッドの名前は `std::thread::current().name()` |
+| 7.4 残るファイル | 今は human-panic の `%TEMP%` の TOML（リリースだけ） | **Missing**: 置き場（議題 D-1）。`log_history` のファイルは**無い** |
+| 7.5 窓を出さない | human-panic も出していない | 保つだけ |
+| 7.6 デバッグで標準の文 | 今はデバッグで human-panic が何もしない | 前の受け手（`take_hook`）を呼べば満たせる |
+| 7.7 二重の panic を起こさない | human-panic は `expect` で abort しうる | 受け手の中で `expect`／`unwrap` を使わない・profile の解決を呼ばない |
+| 7.9 wintf の例 | 7 本 | 行を消すだけか、足場を置くか（議題 D-7） |
+| 7.10 決定論の試験 | `log_history::capture_begin`／`capture_finish`（`areka-session` の `test-support`）・置き場の注入 | 受け手の中身を純粋な関数（場所・中身・スレッドの名前→行）と書き手（置き場を引数で受ける）に分ける。試験の置き場はワークツリーの `target\` の下 |
+| 8.1〜8.2 依存 | — | 足すものは 0（`std` だけで済む） |
+| 8.5 触らない範囲 | — | kanade の試験は名前を保てば 0。`main.rs` は `mod` の行で 2 行になりうる（議題 D-2） |
+| 8.6 1,000 行 | 3.7 | `command.rs` は触らない。`draw_line_store_tests.rs`・`zorder_pair.rs` に注意 |
+
+## 5. 実装の選択肢
+
+### 5.1 ipc の取っ手（要件 1.2）
+
+| 案 | 形 | 長所 | 短所 |
+|---|---|---|---|
+| **A1 生のポインタ** | `target: *mut c_void`。`hwnd_from_u32 -> *mut c_void`・`encode_hwnd_le(*mut c_void)` | executor の `Window::hwnd()` も生のポインタにすれば、client／host の間に変換が 0（`encode_hwnd_le(window.hwnd())` がそのまま組める）。kanade の試験も組める | null・無効な値が型で区別できない。`*mut c_void` は何でも通るので、ほかの生のポインタを取り違えても通る |
+| **A2 自前の取っ手の型** | `pub struct PeerHwnd(u32)`（札の値そのもの）か `(*mut c_void)` の newtype。`hwnd_from_u32 -> PeerHwnd` | 札（u32）と 1 対 1 で、意味が型に出る。kanade の試験は名前を保てば組める | executor の取っ手との間に変換が要る（`PeerHwnd::from_raw(window.hwnd())` のような 1 か所）。ipc が executor に依存するか、変換を使い手が持つか |
+| A3 整数 | `usize`／`isize` | 単純 | 取り違えが一番起きやすい。札の u32 とも別の幅になる |
+
+`lparam` は `isize`（`LPARAM` の中身と同じ幅）か、`*const c_void`。旗は、使い手が `lib.rs` だけなので `pub(crate)` にするのが一番小さい（要件 1.3 は「自前の型か整数で受ける」なので、公開をやめても満たす）。
+
+### 5.2 executor のメッセージと窓（要件 2）
+
+| 案 | 形 | 長所 | 短所 |
+|---|---|---|---|
+| **B1 生の値** | `WindowMessage { hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize }`・閉包は `Option<isize>`・`ex_style: u32`・`hwnd() -> *mut c_void`・`get_instance_handle() -> *mut c_void`・`run` の閉包へは自前の小さな構造体か `&WindowMessage` を渡す | winit／raw-window-handle と同じ流儀。② で executor が自分の束縛を持っても、外へ漏れない | wintf の受け口（`window_proc/mod.rs:36-40`・`drag/reentry.rs`・`wndproc_bridge.rs`）と試験 12 ファイル前後で、生の値→`HWND`／`WPARAM`／`LPARAM` の写しが要る。写す所は `window_proc/` の中の 1 つの関数に集められる（要件 6.1） |
+| B2 自前の newtype | `RawHwnd(*mut c_void)`・`RawWparam(usize)` … | 取り違えが型で防げる | 型が増える。使い手はどのみち束縛の型へ写す |
+| B3 wintf の側に新しい型を置き、executor は生の値 | wintf が `WindowMessage` を `window_proc::Message`（束縛の型）へ 1 か所で写し、wintf の中はその型で回す | wintf の 12 ファイルの試験の書き換えが、組み立ての関数の 1 か所に寄る | wintf の中に型が 1 つ増える |
+
+`MessageLoop::run` の `&MSG` を読む使い手は 0 なので、渡すものを減らしても誰も困らない。
+
+### 5.3 COM の受け手（要件 5）
+
+| 案 | 形 | 長所 | 短所 |
+|---|---|---|---|
+| **C1 `Arc` と `Mutex`／原子の型** | brief の案。`UnderlineRecorder` は `Arc<Mutex<Vec<RecordedUnderline>>>`・`Arc<AtomicBool>`・`Arc<Mutex<Option<HRESULT>>>`。`ArtRenderer(Arc<Painter>)` で、`Painter` の `RefCell` は `Mutex` | 形が素直で、`'static` を自然に満たす | `RecordedUnderline` と `Painter` に `unsafe impl Send`／`Sync` が要る。`Painter` は D2D のコンテキストを持つので、根拠は「`Draw` の間、作ったスレッドでだけ呼ばれる」になる。`Mutex` の毒の扱い（要件 5.3）が要る |
+| C2 呼び手の持つ状態を指す生のポインタ | 受け手は `NonNull<State>` を持ち、受け手自身に `unsafe impl Send`／`Sync`。SAFETY は「`Draw` は同期で、受け手は `Draw` から戻る前に捨てられる」 | 自前の型（`Painter`・`RecordedUnderline`）に `Send` を付けずに済み、スレッド安全でない物を `Send` にしない。`RefCell` のまま使える | 「DirectWrite が受け手の参照を `Draw` の後まで持たない」に頼る。`'static` は満たすが、ぶら下がりを型で防げない。`unsafe` の量が増える |
+| C3 混ぜる | `UnderlineRecorder`・`GlyphRecorder` は C1（中身がほぼ値）、`ArtRenderer` だけ C2 | 受け手ごとに一番安全な形 | 2 つの流儀が並ぶ |
+
+### 5.4 `Send`／`Sync`（要件 4）
+
+- **D1 型ごとの impl だけ**: Component 2 つに impl を付け、`offscreen.rs` の `static` は `struct WarpDevice(ID2D1Device)` のようなこの所だけの型で包んで impl を付ける。既存の 55 個は、コメントだけを要件 4.3 の形へ書き直す。
+- D2 既存の 55 個は形（`// SAFETY:` の語）だけ揃え、中身の書き直しは ② へ回す。要件 4.5 を緩めることになる。
+- どちらでも、数え漏れは ② のコンパイルで見つかる（要件の「隣への期待」）。
+
+### 5.5 取っ手の作り直し（要件 6.1）
+
+- **E1** `zorder_chain_apply_os.rs:38` の作り直しを、`window_handle.rs` に置く関数（例: 生の値から取っ手を作る `pub(crate)` の関数）を呼ぶ形に替える。executor の口を替えたときの `wndproc_bridge.rs` の写しも `window_proc/` の関数へ寄せる。
+- E2 要件 6.1 の許す所に、OS の境界のファイル（`zorder_chain_apply_os.rs`・`wndproc_bridge.rs`）を足す。
+
+### 5.6 落ちたときの知らせ（要件 7）
+
+| 案 | 中身 | 長所 | 短所 |
+|---|---|---|---|
+| **F1 `%TEMP%` へ 1 ファイル＋tracing** | `set_hook` の中で、前の受け手を呼ぶ（デバッグの標準の文・要件 7.6）→ `tracing::error!`（場所・中身・スレッドの名前）→ `std::env::temp_dir()` に `areka-panic-<時刻とpid>.txt` を書く。書けなければ記録に残して続ける | 錠も他の crate も要らず、二重の panic の危険が一番小さい。置き場は今の human-panic と同じ＝「今と同じかそれ以上」 | `%TEMP%` は利用者が探しにくい。捕まえた panic でもファイルが増える（今と同じ） |
+| F2 app の profile の下 | `default_app_profile_dir()` の下の `crash\` など | 利用者のデータの隣で見つけやすい | 受け手の中で `areka-session` の解決（`readonly`・`roots`・`OnceLock`）を呼ぶ＝二重の panic と錠の再入の危険（要件 7.7）。据える 92 行の時点では `readonly` が決まっていない。前もって置き場を決めて渡すと、`main.rs` の 92 行の後ろも触ることになる |
+| F3 tracing だけ | ファイルは書かない | 一番小さい | 要件 7.4（残るファイル）を満たさない。リリースでは標準出力がどこにも出ないので、今より後退する |
+
+受け手を置く場所: (i) 本体の新しいファイル（`main.rs` に `mod` の 1 行が増える）・(ii) 本体の既存の mod（例: `thread_roles.rs`・役目が違う）・(iii) wintf（一族・公開の crate に panic の受け手の API が増える・wintf の例 7 本でも使える）。
+
+## 6. 規模と危険度
+
+- **規模: M（8〜11 タスク・brief と同じ）**。ipc の口と使い手 2・executor の口と使い手（wintf の受け口を含む）2〜3・`Send`／`Sync`（新しい impl と、55 個のコメントの書き直し）1〜2・COM の受け手 1・取っ手の集約 1・human-panic の代わりと撤去 1〜2。決め手は、executor の口を替えたときの wintf の試験 12 ファイル前後の書き換えの量（5.2 の B3 なら減る）。
+- **危険度: 中**。動きは変えない書き換えで、試験の網も厚い。危ないのは次の 3 つ。① executor の閉包の戻り値と `WindowMessage` を替えると、wintf の窓の手続きの全部の道に触る（試験は厚い）。② COM の受け手の `Send`／`Sync` の根拠が「`Draw` の間だけ」で、型では閉じられない。③ panic の受け手は、二重の panic の道を作ると、プロセスが即座に abort するようになる。
+
+## 7. 設計の段への申し送り
+
+### 7.1 決めること（要件の討議の議題の候補）
+
+- **D-1 残すファイルの置き場**（要件 7.4・OPEN QUESTION 1）: `%TEMP%`（F1）／app の profile（F2）／両方。名前・中身の形（今の TOML と同じ欄か、1 行の文か）、捕まえた panic でも書くか。`log_history` のファイルは無いので、brief の【推す】（「`log_history` が出すファイル」）はこのままでは成り立たない。
+- **D-2 受け手を置く所と、`main.rs` の行数**（要件 8.5・OPEN QUESTION 6）: 新しいファイル＋`mod` の 1 行（`main.rs` が 2 行変わる。C35 でほかに `main.rs` に触る spec は無い）／既存の mod の中（1 行で済むが、役目が混ざる）／wintf に置く。
+- **D-3 executor の口の形**（要件 2）: B1／B2／B3。あわせて、wintf の中で生の値→束縛の型の写しを 1 か所に集めるか（要件 6.1 の `window_proc/` に置けば、`wndproc_bridge.rs` に作り直しが出ない）。
+- **D-4 ipc の取っ手の形**（要件 1.2・OPEN QUESTION 2）: A1 生のポインタ／A2 自前の型。executor の取っ手の形と揃えるか。どちらにしても、関数の名前と引数の並びを保てば kanade の試験は触らずに済む（OPEN QUESTION 5 は「触らない」で閉じられる）。
+- **D-5 既存の 55 個の SAFETY を、どこまで書き直すか**（要件 4.3・4.5）: 全部をスレッドを書く形へ（`zorder_pair.rs` 931 行に注意）／`// SAFETY 条件:` を `// SAFETY:` へ揃え、無い 2 つ（`drag/context.rs`）を足すだけ。
+- **D-6 COM の受け手の形**（要件 5）: C1／C2／C3。`Painter` に `Send`／`Sync` を付けてよいか（D2D のコンテキストを持つ）。`Mutex` の毒を要件 5.3 の「読み書きできない」として、記録と `Err` にするか。0.62 のうちに `Send + Sync + 'static` を静的に確かめる手立ては実質無い（0.62 では COM の型が `Send`）ので、確かめは ② のコンパイルに任せてよいか。
+- **D-7 wintf の例 7 本**（要件 7.9）: 行を消すだけ／同じ受け手を使う（D-2 で wintf に置くときだけ意味がある）。
+- **D-8 要件 6 の数に、試験用 DLL（`areka-shiori-testdll` の本番のコード）を入れるか**。あわせて、「本番のファイルの中の `#[cfg(test)] mod tests`」を試験として数えないことを要件 6.4 に明記するか。
+- **D-9 数え方を記録に残す形**（要件 3.1・4.1・6.4）: 使い捨てのスクリプトを research に書き写す／`tools/` に置く（道具が増える）／rustdoc の JSON（nightly は入っている）。
+- **D-10 一族の定義**: 要件は 5 crate（`areka-runtime`・本体を含む）。依頼の文面の 3 crate で読むと、`areka-runtime` の `cursor_for -> Option<HCURSOR>` と、本体の `menu/trigger.rs` の `pub hwnd: HWND`（`menu/` には触らない約束）が一族の外の公開の口になる。要件のとおり 5 crate で確定させるか。
+- **D-11 `zorder_chain_apply_os.rs:38`**（要件 6.1）: `window_handle.rs` の関数を通す形へ動かす（E1）／許す所に足す（E2）。
+
+### 7.2 Research Needed
+
+- 字面の数え方で拾えない `Send` の要件（マクロで作る型・ジェネリクスを通るもの・閉包が捕まえるもの）。最後は ② のコンパイル。
+- 0.101 の `windows-core` の `IUnknown`・`Error` の `Send`／`Sync`（0.62 では `Error` は `Send + Sync`、`IUnknown` は付かない）。受け手の `failure` に `Error`／`HRESULT` を入れる形が 0.101 で通るか。
+- 0.101 の COM の実装の要件が受け手の構造体そのものに掛かるのか、`_Impl` の包みに掛かるのか（C2 の生のポインタの案が通るかどうか）。
+- `wintf/src/com/display_info.rs:93` の `TypedEventHandler` の閉包が、0.101（`windows-future`）でも `Send` で足りるか（`Sync` まで要るか）。
+- `areka-placement`・`areka-input`・`areka-session` が wintf の口で束縛の型をやりとりしていること（3.1 の末尾）を、② の「一族の外」の定義と突き合わせる（この spec の外・② の brief へ申し送る候補）。
