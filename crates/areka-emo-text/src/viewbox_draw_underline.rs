@@ -13,10 +13,10 @@
 //!   失敗しても区間の下線を立てる前の状態へ必ず戻す。失敗は `error!`＋`Err`（当該フレームを見送る）。
 //! - 描画効果は `ID2D1Brush` へ写して持つ。写せない効果は既定の文字色で塗る印（`None`・`debug!`）。
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use windows::Win32::Foundation::E_INVALIDARG;
+use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG};
 use windows::Win32::Graphics::Direct2D::ID2D1Brush;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_JPEG, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
@@ -42,6 +42,14 @@ pub(crate) struct RecordedUnderline {
     /// 区間の描画効果のブラシ（無い・写せないときは `None`＝既定の文字色）。
     pub brush: Option<ID2D1Brush>,
 }
+
+// SAFETY: RecordedUnderline は `ID2D1Brush` を持つ。
+// 作る: `collect_underlines` を呼んだスレッド（`IDWriteTextLayout::Draw` は呼んだスレッドの上で同期に受け手の
+// `DrawUnderline` を呼ぶ）。使う: 同じスレッドの呼び手（`ViewboxExecutor` の行の生成と描画）が戻り値で受けて塗る。
+// 捨てる: 同じスレッドで、塗り終えたとき。
+// 健全な理由: `Send` が要るのは受け手の欄 `Arc<Mutex<…>>` の型の上の制約のためで、記録は `Draw` の 1 回の間に
+// 作ったスレッドの外へ出ず、D2D のブラシが別のスレッドから触られることは無い。
+unsafe impl Send for RecordedUnderline {}
 
 /// 区間に下線を立て、`IDWriteTextLayout::Draw` を記録の受け手へ渡し、区間の下線を戻す。
 ///
@@ -81,18 +89,18 @@ pub(crate) fn draws_bitmap_glyphs(
     scale: f32,
     origin: (f32, f32),
 ) -> Result<bool, TextLayerError> {
-    let bitmap_faces = Rc::new(Cell::new(false));
+    let bitmap_faces = Arc::new(AtomicBool::new(false));
     let renderer: IDWriteTextRenderer1 = UnderlineRecorder {
         scale,
-        recorded: Rc::default(),
-        failure: Rc::default(),
-        bitmap_faces: Rc::clone(&bitmap_faces),
+        recorded: Arc::default(),
+        failure: Arc::default(),
+        bitmap_faces: Arc::clone(&bitmap_faces),
     }
     .into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
         .map_err(device_err("IDWriteTextLayout::Draw(字形の顔の形を見る)"))?;
-    Ok(bitmap_faces.get())
+    Ok(bitmap_faces.load(Ordering::Relaxed))
 }
 
 /// 絵の形（PNG・JPEG・TIFF・α 掛けの BGRA）の字形を含む形の組か。
@@ -145,24 +153,38 @@ fn set_and_draw(
         unsafe { layout.SetUnderline(true, range) }
             .map_err(device_err("SetUnderline(下線を集める区間)"))?;
     }
-    let recorded = Rc::new(RefCell::new(Vec::new()));
-    let failure = Rc::new(Cell::new(None));
-    let renderer: IDWriteTextRenderer1 = UnderlineRecorder {
+    let recorder = UnderlineRecorder {
         scale,
-        recorded: Rc::clone(&recorded),
-        failure: Rc::clone(&failure),
-        bitmap_faces: Rc::default(),
-    }
-    .into();
+        recorded: Arc::default(),
+        failure: Arc::default(),
+        bitmap_faces: Arc::default(),
+    };
+    draw_recording(layout, recorder, origin)
+}
+
+/// `recorder` で `Draw` し、集めた線を取り出す。記録の錠を取れなければ `error!`＋`Err`。
+fn draw_recording(
+    layout: &IDWriteTextLayout,
+    recorder: UnderlineRecorder,
+    origin: (f32, f32),
+) -> Result<Vec<RecordedUnderline>, TextLayerError> {
+    let recorded = Arc::clone(&recorder.recorded);
+    let failure = Arc::clone(&recorder.failure);
+    let renderer: IDWriteTextRenderer1 = recorder.into();
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
         .map_err(device_err("IDWriteTextLayout::Draw(下線を集める)"))?;
     // DirectWrite は `DrawUnderline` の失敗を `Draw` の戻り値へ伝えないので、受け手の側で見張る。
-    if let Some(hresult) = failure.get() {
+    let failure = failure.try_lock().map(|failure| *failure).map_err(|_| {
+        device_err("下線の記録の失敗を読む錠(毒か再入)")(E_FAIL.into())
+    })?;
+    if let Some(hresult) = failure {
         return Err(device_err("DrawUnderline(下線を記録する)")(
             hresult.into(),
         ));
     }
-    Ok(recorded.take())
+    Ok(std::mem::take(&mut *recorded.try_lock().map_err(|_| {
+        device_err("下線の記録を読む錠(毒か再入)")(E_FAIL.into())
+    })?))
 }
 
 /// 写した状態へ戻す。1 つ失敗しても残りを戻し、最初の失敗を返す。
@@ -193,11 +215,11 @@ struct UnderlineRecorder {
     /// 描画の拡大率 k（画素への寄せの問いの答え）。
     scale: f32,
     /// 集めた線（呼び手と共有）。
-    recorded: Rc<RefCell<Vec<RecordedUnderline>>>,
+    recorded: Arc<Mutex<Vec<RecordedUnderline>>>,
     /// 記録の失敗（呼び手と共有・`Draw` が伝えないため）。
-    failure: Rc<Cell<Option<HRESULT>>>,
+    failure: Arc<Mutex<Option<HRESULT>>>,
     /// 字形の走りの書体の顔のどれかが絵の形の字形を持つ（か形が読めない）とき真。
-    bitmap_faces: Rc<Cell<bool>>,
+    bitmap_faces: Arc<AtomicBool>,
 }
 
 impl UnderlineRecorder {
@@ -210,7 +232,7 @@ impl UnderlineRecorder {
             // SAFETY: 生きている顔の、引数を取らない問い合わせ。
             .map(|face| unsafe { face.GetGlyphImageFormats2() });
         if formats.is_none_or(has_bitmap_formats) {
-            self.bitmap_faces.set(true);
+            self.bitmap_faces.store(true, Ordering::Relaxed);
         }
     }
 
@@ -402,16 +424,26 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         underline: *const DWRITE_UNDERLINE,
         effect: Ref<IUnknown>,
     ) -> windows_core::Result<()> {
-        match self.record(x, y, angle, underline, effect) {
-            Ok(line) => {
-                self.recorded.borrow_mut().push(line);
-                Ok(())
+        let stored = self
+            .record(x, y, angle, underline, effect)
+            .and_then(|line| match self.recorded.try_lock() {
+                Ok(mut recorded) => {
+                    recorded.push(line);
+                    Ok(())
+                }
+                Err(_) => {
+                    tracing::error!("下線の記録の錠を取れない(毒か再入)");
+                    Err(E_FAIL)
+                }
+            });
+        stored.map_err(|hresult| {
+            match self.failure.try_lock() {
+                Ok(mut failure) => *failure = Some(hresult),
+                // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
+                Err(_) => tracing::error!("下線の記録の失敗を残す錠を取れない(毒か再入)"),
             }
-            Err(hresult) => {
-                self.failure.set(Some(hresult));
-                Err(hresult.into())
-            }
-        }
+            hresult.into()
+        })
     }
 
     fn DrawStrikethrough(
