@@ -77,6 +77,7 @@ pub(super) fn switching_world(root: &BasewareRoot, target: &str) -> World {
             dir: root.ghost_dir("A"),
             name: Some("A".to_owned()),
             sakura_name: None,
+            shell_folder: String::new(),
         },
         stage: SwitchStage::SendOff,
         boot_event: None,

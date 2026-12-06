@@ -277,3 +277,74 @@ fn a_changed_seat_forgotten_before_its_boot_talk_ends_is_dropped_quietly() {
     assert_eq!(count_event(&events, "ghost_call_failed"), 0);
     assert!(areka_placement::seat::in_seat_map::<ArrivalPending>(&world, seats[1].id).is_none());
 }
+
+#[test]
+fn a_switch_on_a_called_seat_before_its_boot_talk_ends_is_refused_and_keeps_the_record() {
+    use crate::ghost_switch::{GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch};
+    use areka_kanade::ChangeOrigin;
+
+    for (origin, ghost) in [
+        (ChangeOrigin::Automatic, GhostSpec::Name("X".into())),
+        (ChangeOrigin::Manual, GhostSpec::Folder("X".into())),
+    ] {
+        let (mut world, seats) = world_with(&["A", "B"]);
+        put_in_seat_map(&mut world, seats[1].id, called_by(seats[0].id, "A"));
+
+        let (verdict, events) = capture(|| {
+            request_ghost_switch(
+                &mut world,
+                seats[1].id,
+                SwitchRequest {
+                    ghost,
+                    raise_event: true,
+                    origin,
+                    boot_event: None,
+                },
+            )
+        });
+
+        let refused = events_named(&events, "ghost_switch_refused");
+        assert_eq!(verdict, SwitchVerdict::CallBooting, "{origin:?}");
+        assert_eq!(refused.len(), 1, "{origin:?}: {events:?}");
+        assert_eq!(refused[0].level, tracing::Level::WARN);
+        assert_eq!(refused[0].field_str("reason"), Some("call_booting"));
+        assert!(
+            is_call_booting(&world, seats[1].id),
+            "{origin:?}: 控えが残る"
+        );
+        assert!(seats.iter().all(|s| got(s).is_empty()), "{origin:?}");
+    }
+}
+
+#[test]
+fn a_reboot_drops_a_stale_changed_record_and_places_the_next_one() {
+    let (mut world, seats) = world_with(&["A", "B"]);
+    let stale = ArrivalPending::Changed {
+        prev: face_of("P"),
+        script: Some("old".into()),
+    };
+    put_in_seat_map(&mut world, seats[1].id, stale.clone());
+
+    on_seat_booted(&mut world, seats[1].id, None);
+    boot_talk_ended(&mut world, seats[1].id, None);
+    assert!(got(&seats[0]).is_empty(), "古い控えで知らせない");
+
+    put_in_seat_map(&mut world, seats[1].id, stale);
+    let next = ArrivalPending::Changed {
+        prev: face_of("Q"),
+        script: None,
+    };
+    on_seat_booted(&mut world, seats[1].id, Some(next.clone()));
+    assert_eq!(
+        areka_placement::seat::in_seat_map::<ArrivalPending>(&world, seats[1].id),
+        Some(&next)
+    );
+}
+
+#[test]
+fn a_reboot_keeps_a_called_record() {
+    let (mut world, seats) = world_with(&["A", "B"]);
+    put_in_seat_map(&mut world, seats[1].id, called_by(seats[0].id, "A"));
+    on_seat_booted(&mut world, seats[1].id, None);
+    assert!(is_call_booting(&world, seats[1].id));
+}

@@ -1,7 +1,7 @@
 //! 起き終わりの控え（呼ばれた席・切り替わった席）と、呼び出しの起動の途中かの問い。
 
 use areka_placement::seat::{
-    GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, take_from_seat_map,
+    GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map, take_from_seat_map,
 };
 use bevy_ecs::world::World;
 
@@ -114,6 +114,29 @@ fn seat_face(world: &World, seat: GhostSeatId) -> GhostFace {
         sakura_name: names.map(|n| n.sakura_name.clone()).unwrap_or_default(),
         name: names.map(|n| n.name.clone()).unwrap_or_default(),
         shell_folder: shell_folder.unwrap_or_default(),
+    }
+}
+
+/// 席でゴーストを起こし直したときの控えの置き換え（切り替わった席の古い控えは捨て、`next` を置く）。
+///
+/// 起動の台詞の途中で切替の相へ入った起動には kanade が `BootTalkEnded` を送らないので、その控えを次の起動の
+/// `BootTalkEnded` に使わせない。呼ばれた席の控えは残す（呼ばれた席への切替は入口で断る）。
+pub(crate) fn on_seat_booted(world: &mut World, seat: GhostSeatId, next: Option<ArrivalPending>) {
+    if is_call_booting(world, seat) {
+        return;
+    }
+    if let Some(ArrivalPending::Changed { prev, .. }) =
+        take_from_seat_map::<ArrivalPending>(world, seat)
+    {
+        tracing::debug!(
+            event = "arrival_dropped",
+            seat = %seat,
+            prev = %prev.name,
+            "[seat_arrival] 前の切り替わりの起動の台詞を終える前に起こし直した——古い控えは周りへ知らせずに捨てる"
+        );
+    }
+    if let Some(next) = next {
+        put_in_seat_map(world, seat, next);
     }
 }
 

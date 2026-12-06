@@ -26,6 +26,7 @@ fn script(on_boot: &str) -> Box<dyn Fn() -> areka_runtime::spine::ScriptedShiori
         standard_script(&text)
             .get("OnCloseAll", Ok(None))
             .get("OnClose", Ok(None))
+            .get("OnOtherGhostChanged", Ok(None))
     })
 }
 

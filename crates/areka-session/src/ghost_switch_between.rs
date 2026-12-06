@@ -20,6 +20,8 @@ pub(super) struct BootPlan {
     pub(super) ghost: GhostDecision,
     pub(super) origin: BootOrigin,
     pub(super) carry: Option<ShellCarry>,
+    /// 起こせたら席に置く起き終わりの控え（切替で来たときだけ）。
+    pub(super) arrival: Option<crate::seat_arrival::ArrivalPending>,
     pub(super) name: String,
     pub(super) folder: String,
 }
@@ -61,6 +63,7 @@ pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
 fn boot_target(world: &mut World, plan: BootPlan) {
     let seat = plan.seat;
     if boot_into(world, seat, plan.closed, plan.ghost, plan.origin) {
+        crate::seat_arrival::on_seat_booted(world, seat, plan.arrival);
         areka_runtime::shell_carry::hand_over(world, Some(seat), plan.carry);
         set_stage(world, seat, WelcomeAttempt::Target);
     } else if same_folder_name(&plan.folder, DEFAULT_GHOST_FOLDER) {

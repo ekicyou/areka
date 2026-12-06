@@ -103,7 +103,7 @@
   - _Dispatch: standard — 知らせの受け口と配りの分岐を組む_
   - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.6, 8.1_
 
-- [ ] 4.3 切り替わった席の控えと呼ばれた席への切り替えの断りを足す
+- [x] 4.3 切り替わった席の控えと呼ばれた席への切り替えの断りを足す
   - 切り替えの受け付けで前のゴーストのシェルのフォルダ名を控え、切り替え先を起こしたら（由来が切り替えのときだけ）切り替わった席の控えを置く
   - 既定へ戻したときは前の台本を空にし、動いていたゴーストの SHIORI の失敗で戻したときは落ちたゴーストを前にする
   - 呼ばれて起動の台詞を終えていない席への切り替え（台本・メニュー）を受け付けの時点で `call_booting` として断り記録する
@@ -221,3 +221,5 @@
 - 4.1: `ghost_call`・`seat_arrival`・`other_ghost_notice` の lib.rs の宣言に `#[cfg_attr(not(test), allow(dead_code))]` を付けてある。4.2〜4.4・5.x で呼び手を結んだら外す。記録の欄はイベント名を `notice` に載せる（`event` は記録の名前の鍵）。
 - 4.2→4.4: 起動の台詞の前に止まった呼ばれた席は、`on_seat_stopped` の腕で `take_from_seat_map::<ArrivalPending>` を先に取り、`ghost_call_failed{reason: stopped_before_boot_talk_end, how}` を 1 本だけ記録する。`forget_arrival`（席の忘れの網）は止まりの知らせなしに席を失った道だけに残し、記録を二重にしない。
 - 4.2→4.3: 起動の台詞の途中で切替の相へ入って取りやめになると `Changed` の控えが残り、後の読み直しの `BootTalkEnded{None}` で古い顔の `OnOtherGhostChanged` が遅れて出うる。4.3 で、切替の相へ入る（または取りやめた）時点で控えを捨てるか、読み直しの起動で控えを使わないかを決め、試験で固定する。
+- 4.3→4.4: 呼ばれて起動の台詞を終えていない席の読み直しが失敗して `switch_to_default` へ落ちると、`on_seat_booted` の早い戻りで `Called` の控えが残り、既定のゴーストが呼ばれたゴーストとして `OnGhostCallComplete` を出しうる。4.4（呼び出しの起動の途中の席は既定へ戻さずに降ろす）で同じ道として扱う。読み直しそのものは `call_booting` の断りを通らない（要件 6.7 は切替だけを断る）。
+- 4.3: 古い `Changed` の控えは、席で起こし直すたび（`seat_arrival::on_seat_booted`）に捨てる。1.5 の稀な道（起動の台詞の途中で切替の相へ入り取りやめ）では周りに `OnOtherGhostChanged` が出ないまま、次の起動で控えを捨てる。SHIORI の失敗で落ちたゴーストを前にする道（`fall_back_seat`→`OnOtherGhostChanged`）は 7.x の結合の試験で拾う。

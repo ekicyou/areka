@@ -79,6 +79,8 @@ pub enum SwitchVerdict {
     RunningInOtherSeat {
         seat: GhostSeatId,
     },
+    /// 呼ばれて起動の台詞を終えていない席なので断った。
+    CallBooting,
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
@@ -98,6 +100,8 @@ pub struct PrevGhost {
     pub dir: PathBuf,
     pub name: Option<String>,
     pub sakura_name: Option<String>,
+    /// シェルのフォルダ名（無ければ空）。
+    pub shell_folder: String,
 }
 
 /// 切替の段。

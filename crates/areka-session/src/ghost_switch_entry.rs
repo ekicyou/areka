@@ -115,6 +115,7 @@ pub fn request_ghost_switch(
 /// 名前の要求は特別な名前を解いてから目録と突き合わせ（解けたら `info!(ghost_switch_resolved)`）、切替先が決まらない（該当なし・特別な名前が解けない）
 /// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。特別な名前はほかの席で動いているゴーストを候補から外して解き、
 /// 決まった切替先がほかの席で動いていれば `warn!(ghost_switch_refused)` で断る（何も送らない）。決まったら [`accept_switch`] へ。
+/// 呼ばれて起動の台詞を終えていない席の要求は、何より先に `warn!(ghost_switch_refused{reason: call_booting})` で断る。
 pub(super) fn request_ghost_switch_with(
     world: &mut World,
     seat: GhostSeatId,
@@ -123,6 +124,17 @@ pub(super) fn request_ghost_switch_with(
     catalog: &mut Option<Vec<GhostEntry>>,
     read: &mut impl FnMut(&BasewareRoots) -> Vec<GhostEntry>,
 ) -> SwitchVerdict {
+    if crate::seat_arrival::is_call_booting(world, seat) {
+        tracing::warn!(
+            event = "ghost_switch_refused",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            spec = ?req.ghost,
+            reason = "call_booting",
+            "呼ばれたゴーストが起動の台詞を終えていないので切替を断る（何も送らない）"
+        );
+        return SwitchVerdict::CallBooting;
+    }
     if reserved(world, seat, &req.ghost) {
         return SwitchVerdict::Busy;
     }
@@ -265,6 +277,7 @@ pub(crate) fn accept_switch(
             dir: s.ghost_dir().to_path_buf(),
             name: names.and_then(|n| n.name.clone()).or(current_folder),
             sakura_name: names.and_then(|n| n.sakura_name.clone()),
+            shell_folder: s.current_shell_folder().unwrap_or_default(),
         };
         s.kanade().map(|k| (k.clone(), prev))
     }) else {

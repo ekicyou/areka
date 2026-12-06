@@ -159,6 +159,7 @@ fn switching(seat: GhostSeatId) -> (GhostSeatId, SwitchInFlight) {
                 dir: ghost("B"),
                 name: None,
                 sakura_name: None,
+                shell_folder: String::new(),
             },
             stage: SwitchStage::SendOff,
             boot_event: None,

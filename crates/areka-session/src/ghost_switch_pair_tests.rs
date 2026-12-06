@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use areka_kanade::CloseReason;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map};
+use areka_placement::seat::{
+    GhostSeatId, GhostSeatIndex, GhostSeatNames, in_seat_map, put_in_seat_map,
+};
 use areka_placement::seat_windows::seat_windows_epoch;
 use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget};
 use areka_runtime::skin_switch::SkinSwitchInFlight;
@@ -21,7 +23,9 @@ use crate::ghost_seats_test_support::first_seat;
 use crate::ghost_session::GhostSeats;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::other_ghost_notice::changed_refs;
 use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
+use crate::seat_arrival::{ArrivalPending, GhostFace};
 use crate::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
@@ -38,7 +42,11 @@ fn a_script() -> FakeShiori {
 }
 
 fn b_script() -> FakeShiori {
-    FakeShiori::Scripted(Box::new(|| standard_script(r"\0B\e")))
+    FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0B\e")
+            .get("OnOtherGhostChanged", Ok(None))
+            .get("OnOtherGhostChanged", Ok(None))
+    }))
 }
 
 fn booted(rig: &SwitchRig, folder: &str) -> bool {
@@ -78,6 +86,43 @@ fn b_view(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
             .get(b)
             .is_some_and(|s| s.runtime().is_some()),
     )
+}
+
+/// `folder` の最後の起動が受けた `OnOtherGhostChanged` の Reference。
+fn other_ghost_changed(rig: &SwitchRig, folder: &str) -> Vec<Vec<String>> {
+    rig.calls(folder)
+        .last()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| match c {
+            RecordedCall::Get { id, references } if id == "OnOtherGhostChanged" => {
+                Some(references.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// [`b_view`] から `OnOtherGhostChanged` を除いた形（届く時点は台詞の時計しだい）。
+fn b_view_without_notice(rig: &SwitchRig, b: GhostSeatId) -> SeatView {
+    let (calls, epoch, alive) = b_view(rig, b);
+    let calls = calls
+        .into_iter()
+        .map(|boot| {
+            boot.into_iter()
+                .filter(|kind| !kind.contains("OnOtherGhostChanged"))
+                .collect()
+        })
+        .collect();
+    (calls, epoch, alive)
+}
+
+fn shell_of(rig: &SwitchRig, seat: GhostSeatId) -> String {
+    rig.world
+        .non_send::<GhostSeats>()
+        .get(seat)
+        .and_then(|s| s.current_shell_folder())
+        .expect("今のシェル")
 }
 
 /// 席のセッションを取り出して有界に降ろす。
@@ -496,7 +541,7 @@ fn finish_switch(rig: &mut SwitchRig, a: GhostSeatId) -> Option<(String, String)
 fn ghost_switch_goes_through_on_one_seat_while_two_seats_run() {
     for origin in [ChangeOrigin::Automatic, ChangeOrigin::Manual] {
         let (mut rig, a, b) = trio();
-        let b_before = b_view(&rig, b);
+        let b_before = b_view_without_notice(&rig, b);
 
         let (verdict, _) = switch_a(
             &mut rig,
@@ -510,7 +555,7 @@ fn ghost_switch_goes_through_on_one_seat_while_two_seats_run() {
             verdict,
             names,
             first_seat(&rig.world),
-            b_view(&rig, b) == b_before,
+            b_view_without_notice(&rig, b) == b_before,
         );
         shut_down_pair(&mut rig, a, b);
 
@@ -696,4 +741,96 @@ fn taking_b_down_drains_only_b_notices() {
         (vec![b.to_string()], 1),
         "汲んだ行の席・A に残る知らせの数"
     );
+}
+
+/// A の席が切り替わったら、C が起動の台詞を終えた後に B へ `OnOtherGhostChanged` を 1 回だけ送る（C には送らない）。
+#[test]
+fn a_ghost_switch_tells_the_other_seat_once_the_boot_talk_ends() {
+    let (mut rig, a, b) = trio();
+    let a_shell = shell_of(&rig, a);
+
+    let (verdict, _) = switch_a(
+        &mut rig,
+        a,
+        GhostSpec::Folder("C".to_owned()),
+        ChangeOrigin::Automatic,
+        |_| 0,
+    );
+    finish_switch(&mut rig, a);
+    let told = rig.pump_talking_until(|rig| {
+        rig.exit_requested() || !other_ghost_changed(rig, "B").is_empty()
+    });
+    let c_shell = shell_of(&rig, a);
+    let observed = (
+        verdict,
+        told,
+        other_ghost_changed(&rig, "B"),
+        other_ghost_changed(&rig, "C"),
+        in_seat_map::<ArrivalPending>(&rig.world, a).is_none(),
+    );
+    shut_down_pair(&mut rig, a, b);
+
+    let face = |folder: &str, shell: &str| GhostFace {
+        sakura_name: format!("{folder}のさくら"),
+        name: folder.to_owned(),
+        shell_folder: shell.to_owned(),
+    };
+    let refs = changed_refs(
+        &face("A", &a_shell),
+        None,
+        &face("C", &c_shell),
+        Some(r"\0C\e"),
+    );
+    assert_eq!(
+        observed,
+        (SwitchVerdict::Accepted, true, vec![refs], vec![], true),
+        "(受理, 届いた, B へ 1 回, C へは送らない, 控えを使い切った)"
+    );
+}
+
+/// 起動の台詞を終える前に残った切り替わりの控えは、読み直しの起動で捨て、周りへ知らせない。
+#[test]
+fn a_reload_drops_a_changed_record_left_from_an_unfinished_boot_talk() {
+    let plant = |rig: &mut SwitchRig, a: GhostSeatId| {
+        put_in_seat_map(
+            &mut rig.world,
+            a,
+            ArrivalPending::Changed {
+                prev: GhostFace {
+                    sakura_name: "P".to_owned(),
+                    name: "P".to_owned(),
+                    shell_folder: String::new(),
+                },
+                script: None,
+            },
+        );
+    };
+    for target in [ReloadTarget::Ghost, ReloadTarget::Shiori] {
+        let (mut rig, a, b) = pair();
+        // A 自身の起動の台詞の終わりを先に使い切らせる（読み直しの前に届く知らせを読み直しの起動と取り違えない）。
+        plant(&mut rig, a);
+        assert!(
+            rig.pump_talking_until(|rig| !other_ghost_changed(rig, "B").is_empty()),
+            "{target:?}: A の起動の台詞が終わらない"
+        );
+        plant(&mut rig, a);
+
+        let (flow, events) = capture(|| {
+            let verdict = reload(&mut rig, a, target.clone());
+            let done = rig.pump_talking_until(|rig| {
+                a_reloaded(rig, a) && in_seat_map::<ArrivalPending>(&rig.world, a).is_none()
+            });
+            (verdict, done)
+        });
+        let sent = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("other_ghost_notice_sent"))
+            .count();
+        shut_down_pair(&mut rig, a, b);
+        assert_eq!(
+            (flow, sent),
+            ((ReloadVerdict::Accepted, true), 0),
+            "{target:?}: (受理・控えが無くなる, 周りへ送った数)"
+        );
+    }
 }

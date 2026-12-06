@@ -99,6 +99,7 @@ impl Fixture {
                 dir: a,
                 name: Some("A".to_owned()),
                 sakura_name: None,
+                shell_folder: String::new(),
             },
             stage: SwitchStage::SendOff,
             boot_event: None,
