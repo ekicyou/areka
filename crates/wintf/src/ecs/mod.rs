@@ -54,6 +54,7 @@ pub use window::{
     ZOrderPairStrategy, apply_zorder_pair_maintenance, establish_owner_links, find_owner_window,
     flush_window_pos_commands, guarded_set_window_pos, is_self_initiated,
 };
+pub(crate) use window_proc::WindowMessage;
 pub(crate) use window_proc::dispatch_window_message;
 pub use world::{
     FrameCount, FrameFinalize, Input, Layout, PostLayout, PreLayout, PreRenderSurface, UISetup,

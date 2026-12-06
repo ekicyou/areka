@@ -26,15 +26,13 @@ use std::cell::RefCell;
 use std::pin::Pin;
 use std::rc::Weak;
 
-use crate::executor::util::WindowMessage;
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
-use windows::Win32::Foundation::LRESULT;
 use windows::Win32::UI::WindowsAndMessaging::{WM_CLOSE, WM_ENDSESSION};
 
-use crate::ecs::dispatch_window_message;
 use crate::ecs::drag::handle_message_while_world_busy;
 use crate::ecs::world::EcsWorld;
+use crate::ecs::{WindowMessage, dispatch_window_message};
 
 /// wndproc クロージャが生成時に capture する共有状態。
 ///
@@ -52,8 +50,10 @@ pub(crate) struct WndState {
 /// ライブラリの `new_ex`（wndproc 再入可）へ渡す。再入を阻止する `new_checked_ex` を使わない
 /// 理由は `window_factory` の `create_window` にある。`try_borrow` 失敗時は `WM_ENDSESSION`
 /// （wParam 真）を `warn!(os_session_end_world_busy)` に残してから飛ばす。
-pub(crate) fn make_wndproc() -> impl Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT> {
-    move |state: Pin<&WndState>, msg: WindowMessage| -> Option<LRESULT> {
+pub(crate) fn make_wndproc()
+-> impl Fn(Pin<&WndState>, crate::executor::util::WindowMessage) -> Option<isize> {
+    move |state: Pin<&WndState>, raw: crate::executor::util::WindowMessage| -> Option<isize> {
+        let msg = WindowMessage::from_executor(&raw);
         let entity = state.entity;
 
         let world = state.world.upgrade()?;
@@ -83,7 +83,7 @@ pub(crate) fn make_wndproc() -> impl Fn(Pin<&WndState>, WindowMessage) -> Option
             return None;
         }
 
-        dispatch_window_message(&world, entity, &msg)
+        dispatch_window_message(&world, entity, &msg).map(|r| r.0)
     }
 }
 
@@ -102,8 +102,8 @@ mod wndproc_bridge_drag_release_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::executor::util::WindowMessage;
     use std::rc::Rc;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_USER};
 
     fn make_state(world: &Rc<RefCell<EcsWorld>>) -> WndState {
@@ -117,10 +117,10 @@ mod tests {
     /// hwnd 等は配送に無関係。
     fn msg(message: u32) -> WindowMessage {
         WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
+            hwnd: std::ptr::null_mut(),
             msg: message,
-            wparam: WPARAM(0),
-            lparam: LPARAM(0),
+            wparam: 0,
+            lparam: 0,
         }
     }
 
@@ -181,7 +181,7 @@ mod tests {
 
         let _held = world.borrow_mut();
         let session_end = WindowMessage {
-            wparam: WPARAM(1),
+            wparam: 1,
             ..msg(WM_ENDSESSION)
         };
         assert_eq!(busy_warns(session_end), (None, 1));
@@ -238,8 +238,8 @@ mod tests {
         let handled = wndproc(boxed.as_ref(), msg(WM_ERASEBKGND));
         assert_eq!(
             handled,
-            Some(LRESULT(1)),
-            "代表メッセージ WM_ERASEBKGND は Some(LRESULT(1)) を返すべき"
+            Some(1),
+            "代表メッセージ WM_ERASEBKGND は Some(1) を返すべき"
         );
 
         let unhandled = wndproc(boxed.as_ref(), msg(WM_USER));

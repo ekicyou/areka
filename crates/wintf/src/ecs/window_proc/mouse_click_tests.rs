@@ -11,6 +11,7 @@ use bevy_ecs::prelude::Entity;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP;
 
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::seen_test_support::{take, watch};
 use crate::ecs::drag::{
     DragAccumulatorResource, DragEndEvent, DragStartEvent, DragState, DragTransition,
@@ -19,7 +20,6 @@ use crate::ecs::drag::{
 use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::window::Window;
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// 窓の印（`Window`）を持つ entity を 1 つ作り、World の累積器の複製と一緒に返す。
 ///

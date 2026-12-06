@@ -35,6 +35,11 @@ unsafe impl Send for WindowHandle {}
 unsafe impl Sync for WindowHandle {}
 
 impl WindowHandle {
+    /// 生の値から取っ手を作る（wintf の本番で `HWND` を組む唯一の所）。
+    pub(crate) fn from_raw(raw: *mut core::ffi::c_void) -> WindowHandle {
+        WindowHandle { hwnd: HWND(raw) }
+    }
+
     /// ウィンドウのDPI値を取得
     pub fn get_dpi(&self) -> u32 {
         unsafe { GetDpiForWindow(self.hwnd) }

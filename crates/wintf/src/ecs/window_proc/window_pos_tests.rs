@@ -1,7 +1,7 @@
+use crate::ecs::WindowMessage;
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::DPI;
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 use bevy_ecs::prelude::Entity;
 use std::cell::RefCell;
 use std::rc::Rc;
