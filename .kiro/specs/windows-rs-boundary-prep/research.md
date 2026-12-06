@@ -286,3 +286,72 @@ wintf の 55 個のコメントの形（要件 4.5 で揃える対象）:
 - 0.101 の COM の実装の要件が受け手の構造体そのものに掛かるのか、`_Impl` の包みに掛かるのか（C2 の生のポインタの案が通るかどうか）。
 - `wintf/src/com/display_info.rs:93` の `TypedEventHandler` の閉包が、0.101（`windows-future`）でも `Send` で足りるか（`Sync` まで要るか）。
 - `areka-placement`・`areka-input`・`areka-session` が wintf の口で束縛の型をやりとりしていること（3.1 の末尾）を、② の「一族の外」の定義と突き合わせる（この spec の外・② の brief へ申し送る候補）。
+
+## 8. 設計の段の調べと決め（2026-12-06）
+
+### 8.1 Summary
+- **Feature**: `windows-rs-boundary-prep`
+- **Discovery Scope**: Extension（既存の crate の公開の口と中の持ち方の書き換え・新しい依存なし）＝light discovery。外の調べ（WebSearch）は要らなかった（新しいライブラリを入れない・`windows` 0.62 のまま）。
+- **Key Findings**:
+  - executor の公開の口の欄の名前と型を、wintf の中の新しい型（`crate::ecs::WindowMessage`・束縛の型）にそのまま写せば、wintf の試験 12 ファイル前後は `use` の 1 行の付け替えだけで済む（構造体の字面は替わらない）。
+  - wintf の本番で `HWND(…)` を組む所を `WindowHandle::from_raw` の 1 つにまとめられる（使う所は `WindowMessage::from_executor`・`window_factory.rs`・`zorder_chain_apply_os.rs`）。executor は中で `HWND` を持ち続けるので作り直しは 0。client は `parent_window.rs` の `win32_hwnd`、host は `window.rs` の `wake_self`、ipc は `send_cds` の中の 1 か所。
+  - `tracing` の全体の受け口の速い道（スコープの受け口が 0 のとき）には再入の見張りが無い。記録の層（`log_history` は `std::sync::Mutex` を使う）の中で panic が起きると、受け手の `error!` が層の錠へ再び入る。ファイルを先に書く順にした。
+
+### 8.2 Research Log
+- **executor の口**: `util/window.rs` を読んだ。`Window` は `hwnd: HWND` を持ち、`wndproc_typed` が `WindowMessage` を組んで閉包を呼ぶ。`MessageLoop::run` は `MsgFilterHook` の道と `run_loop` の道の 2 つで閉包に `&MSG` を渡す。使い手で `&MSG` を読むのは 0（areka-actor の試験の足場・emo-text の試験の足場・`areka-runtime/src/spine.rs`・client の 2 か所は `_`）。
+- **wintf の受け口**: `runtime/wndproc_bridge.rs` の `make_wndproc` と `ecs/window_proc/mod.rs` の `dispatch_window_message`、`ecs/drag/reentry.rs` の `handle_message_while_world_busy` が executor の `WindowMessage` を受ける。`runtime/window_factory.rs` は `new_ex(…, WINDOW_EX_STYLE, …)` と `hwnd()` を使う。`window_registry.rs`・`runtime/mod.rs` は `Window<WndState>` を持つだけ。
+- **wintf のスレッドの約束**: `ecs/world/mod.rs` の `single_threaded_schedules` が 13 本（`FrameFinalize` を含む）を `SingleThreadedExecutor` に固定し、`try_tick_world` は UI スレッドから呼ばれる。`dola/mod.rs` の SAFETY の「スケジュールは既定でマルチスレッド」は今のコードと合わない（書き直しで直す）。
+- **ipc**: `send_cds` が `SendMessageTimeoutW` を呼ぶ唯一の所。`send_flags` の使い手は `lib.rs` の中（試験の mod を含む）だけ。`send_request` の引数は `(target, self_hwnd, tag, payload, timeout, slot)`。
+- **client・host**: client の本番で束縛の取っ手が要るのは `hello_rejection`（`GetWindowThreadProcessId`）・心拍の `PostMessageW`（`parent_window.rs`）・`HostInbox::drop` の `PostMessageW`（`host_inbox.rs`）。host は `wake_self` の `PostMessageW` だけ。どちらも、スレッドをまたぐ所は u32 の札で運んでいる。
+- **COM の受け手**: `viewbox_draw_underline.rs` の `UnderlineRecorder`（`Rc<RefCell<Vec<RecordedUnderline>>>`・`Rc<Cell<Option<HRESULT>>>`・`Rc<Cell<bool>>`）、`viewbox_draw_glyphs.rs` の `ArtRenderer(Rc<Painter>)`（`Painter` は `RefCell` を 2 つ）、`draw_line_store_tests.rs` の `GlyphRecorder`（`RefCell` 1 つ・`use std::cell::{Cell, RefCell};` の 1 行）。兄弟の試験 `viewbox_draw_underline_tests.rs` は 857 行・`viewbox_draw_glyphs_tests.rs` は 588 行で、確かめを足す余裕がある。
+- **WARP の装置**: `warp_d2d_device` は公開で、emo-present の試験 3 本ほかが別々のスレッドから呼ぶ。装置は MULTI_THREADED の工場から作る。
+- **本体**: `main.rs` の `human_panic::setup_panic!()` は 92 行。試験は `capture_begin`（`offline_dump`）と `temp-path-kit`（`cli/help_tests.rs` ほか）を今も使っている。`edition = "2024"` なので `PanicHookInfo` が使える。
+- **使ったスキルと手引き**: `kiro-spec-design`（`rules/design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）、設計の型 `.kiro/settings/templates/specs/design.md`、CLAUDE.md の `## Comments`（コードに spec・要件の番号を書かない・`unsafe` に `// SAFETY:`）。描画・UX の領域のスキルは、動きを変えない書き換えなので使っていない。
+
+### 8.3 Synthesis
+- **Generalization**: 要件 1・2・6 は「境界では生の値、束縛の型へ戻すのは crate の中の決めた 1 か所」という 1 つの形の変種。ipc・executor・wintf・client・host のどれにも同じ形を当て、crate ごとの戻す所を 1 つの関数に名指した（`send_cds`・`WindowHandle::from_raw`・`win32_hwnd`・`wake_self`）。要件 4 と 5 は「自動の `Send` に頼らず、型ごとにスレッドの約束を書く」の 1 つの形で、COM の受け手は中の型に impl を付ければ受け手そのものは自動で満たす。
+- **Build vs Adopt**: panic の知らせは `std::panic::set_hook`＋`std::backtrace` で組む。`human-panic` の版上げは `sysinfo` が `windows` 0.62 に縛るので道が消えない。ほかの panic の報告のクレートは依存を足すことになり 8.2 に反する。数えの道具は `tools/` に作らず、記録にスクリプトを貼る。
+- **Simplification**: newtype の取っ手（`RawHwnd` ほか）を作らない（要件の討議 D-4）。wintf の型は executor の型と欄を揃え、試験の字面を替えない。COM の受け手は 3 つとも同じ形（`Arc`＋`Mutex`／`AtomicBool`）にし、受け手ごとに流儀を分けない。emo-text に新しいファイルを足さない（ウェーブの席 ⑵）。`main.rs` に試験の mod の行を足さない（試験は `panic_report.rs` の中から兄弟のファイルを指す）。
+
+### 8.4 Design Decisions
+
+#### Decision: wintf の中の写し方（D-3）
+- **Context**: executor の口を生の値にすると、wintf の配送表と受け手（束縛の型で書かれている）との間に写しが要る。要件 6.1 は作り直しを `window_proc/` と `window_handle.rs` に限る。
+- **Alternatives Considered**:
+  1. 配送表と受け手を生の値で書き直す — 受け手の全部と試験の全部に触る。
+  2. `wndproc_bridge.rs` で写す — `runtime/` は 6.1 の許す所の外。
+  3. `window_proc/` に wintf の型を置き、1 つの関数で写す（B3）。
+- **Selected Approach**: 3。型の名前と欄を executor の今の型と同じにする。
+- **Rationale**: 書き換えが `use` の行に集まり、写す所が 1 つになる。
+- **Trade-offs**: wintf の中に同じ名の型が 2 つ見える。executor の型は全部の道で書く所を 3 つに限る。
+- **Follow-up**: 名前を変えるかは討議の OPEN QUESTION 1。
+
+#### Decision: `zorder_chain_apply_os.rs:38`（D-11）
+- **Selected Approach**: `WindowHandle::from_raw` を通す（E1）。許す所を足す案（E2）は見張る範囲を広げるので採らない。
+
+#### Decision: COM の受け手の形（D-6）
+- **Alternatives Considered**: C1（`Arc`＋`Mutex`／原子の型）・C2（呼び手の状態を指す生のポインタ）・C3（混ぜる）。
+- **Selected Approach**: 3 つとも C1。`RecordedUnderline` に `Send`、`Painter` に `Send`＋`Sync` の明示の impl。錠は `try_lock` で取り、毒と再入を `error!`＋`Err` にする。
+- **Rationale**: C2 は `unsafe` の参照外しが増え、ぶら下がりを型で防げない。C1 は要件 4.1 が見込む「COM の受け手が持つ自前の型」への impl で閉じる。`try_lock` は再入のときに固まらず記録へ出る。
+- **Trade-offs**: `Painter` の `Send`／`Sync` の根拠は型で保証できない（`Draw` の 1 回の中で作ったスレッドだけが呼ぶ）。SAFETY に書き、② のコンパイルで要件を確かめる。
+- **Follow-up**: 0.62 のうちは兄弟の試験の `Send + Sync + 'static` の確かめで `Rc`／`RefCell` の戻りだけを捕まえる。
+
+#### Decision: 数え方の記録（D-9）
+- **Selected Approach**: 着地のタスクが、標準ライブラリだけの python のスクリプトの全文と結果を本ファイルの節「着地の数え」に貼り、触らない crate の分を `windows-rs-migration` の brief へ写す。`tools/` に置かず、常設の試験にしない。
+- **Rationale**: 6.4 は常設の見張りを置かない。数えは ① の着地と ② の着手の 2 回だけ使う。rustdoc の JSON は nightly への依存が増えるわりに結論が変わらない。
+
+#### Decision: 知らせのファイルの名前と中身
+- **Selected Approach**: `%TEMP%\areka-panic-<unix ミリ秒>-<pid>-<連番>.txt`（`create_new`）。UTF-8 の `鍵: 値` の行（版・時刻・pid・スレッド・場所・中身）を書いて flush してから `Backtrace::force_capture()` を足す。ファイル → error の記録 → 前の受け手の順。
+- **Rationale**: 錠も他の crate も要らない。human-panic の TOML にあった積み上げを保つ。要の行を先に書き切るので、積み上げや記録で失敗しても要の行は残る。
+- **Trade-offs**: OS の版は書かない（`sysinfo` の代わりが要る）。討議の OPEN QUESTION 3。
+
+### 8.5 Risks & Mitigations
+- executor の口の替えで wintf の窓の手続きの全部の道に触る — 欄の名前と型を揃えた wintf の型で、受け手と試験の字面を替えない。窓の手続きの試験群で押さえる。
+- ipc と executor の口を替える間、client・host が組めない — 口と使い手を同じタスク（か続くタスク）に入れ、各タスクの終わりで組めることを守る。
+- SAFETY のスレッドの事実の取り違え — 書き直しのタスクで、根拠の仕組みをコードで確かめてから書く。
+- 記録の層の中の panic で受け手の `error!` が固まる・二重の panic になる — ファイルを先に書く。`log_history` はウェーブの約束で触らないので、残る危険として記録する（討議の OPEN QUESTION 6）。
+- `Cargo.lock` の作り直しでほかの版が動く — `cargo update` を使わず、差分が 22 の削除だけかを確かめる。
+
+## 9. 着地の数え（実装の最後のタスクが埋める）
+
+> 数えのスクリプトの全文（標準ライブラリだけの python・端末へ出すのは ASCII だけ）と、結果の表（一族の外の crate ごとの公開の口の束縛の型の数〔0 も明記〕・COM を持つ自前の型と明示の impl・`#[implement]` の数・`HWND(…)` の作り直しの所・取っ手の `.cast()` の数）と、② への申し送りの一覧をここに書く。数えの範囲と期待の結果は `design.md` の BoundaryCountRecord。
