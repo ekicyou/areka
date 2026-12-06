@@ -21,7 +21,7 @@
   - _Dispatch: mechanical — 型の差し替えの追随と、期待値を設計が与えるテスト_
   - _Requirements: 2.6, 2.8, 4.2, 7.1, 7.3_
 
-- [ ] 1.3 (P) kanade の殻を通して `scriptbusy` の時点を固定する
+- [x] 1.3 (P) kanade の殻を通して `scriptbusy` の時点を固定する
   - 台本を送る要求の返事の直後、イベントの台本を再生する返事の直後に問い合わせると `scriptbusy` が有る
   - 割り込まない送りで列に積んだ台本が始まる前は `talking` が無く `scriptbusy` が有る
   - `\x` のクリック待ちでは有り、選択肢の選びの待ちでは無く、`TalkDone` の後は無い
@@ -117,3 +117,7 @@
   - _Depends: 1.3, 3.3, 4, 5.1, 5.2_
   - _Dispatch: mechanical — テストと差分の確かめだけ_
   - _Requirements: 1.5, 4.1, 4.3, 7.1, 7.2, 7.3, 7.4, 7.5_
+
+## Implementation Notes
+
+- 1.3: 翻訳の待ちは知らせの切れ目で見えない（`drive_translating` が同じ知らせの中で `TranslateDone` まで往復し、`StatusQuery` は知らせの間でだけ答える）。`reply_of` の翻訳の待ちの数えは他の条件と重なるだけで、殻のテストでは固定しない。
