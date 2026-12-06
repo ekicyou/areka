@@ -82,7 +82,7 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 
 #### Acceptance Criteria
 1. When メニューからの呼び出し、または `--option=raise-event` 付きの `\![call,ghost]` で呼び出しが指示されたとき, the areka shall 呼ぶ相手が決まり、どの席でも動いていない（要件 10）と確かめた後に、呼ぶゴーストへ `OnGhostCalling` を、Reference0＝呼ばれるゴーストの本体側の名前、Reference1＝`manual`（メニュー）／`automatic`（台本）、Reference2＝呼ばれるゴーストの名前、Reference3＝呼ばれるゴーストのフォルダの絶対パスで送る（ukadoc の「呼び出すゴースト」は呼ばれる側を指す＝`OnGhostChanging` の Reference0・2・3 が切り替え先を指すのと同じ・SSP/2.9.42 の測りと同じ）。呼ぶ相手が決まらないとき・もう動いているときは `OnGhostCalling` を送らない（SSP/2.9.42 の測りと同じ・`\![change,ghost]` の名前が合わないときに `OnGhostChanging` を送らないのと同じ）。
-2. When 呼ぶゴーストが `OnGhostCalling` にスクリプトを返したとき, the areka shall それを今の `OnGhostChanging` の台詞と同じ決まりで再生し、再生が終わって（完了か中断）から呼ばれるゴーストを起こす（切り替えの `OnGhostChanging` と同じく台詞の後に起こす）。
+2. When 呼ぶゴーストが `OnGhostCalling` にスクリプトを返したとき, the areka shall それを今の `OnGhostChanging` の台詞と同じ決まりで再生し、再生を完了してから呼ばれるゴーストを起こす（利用者の中断は 4.3 の取りやめ）（切り替えの `OnGhostChanging` と同じく台詞の後に起こす）。
 3. If `OnGhostCalling` の台詞の再生中に利用者が中断したとき、または呼ぶゴーストへ終了が指示されたとき, the areka shall 今の切り替えの取りやめと同じ決まりで呼び出しを取りやめ、取りやめたことを理由つきで記録する（切り替えの前例に合わせる）。
 4. When 呼ぶゴーストが `OnGhostCalling` にスクリプトを返さなかったとき（204）, または `OnGhostCalling` を送らない呼び出しのとき, the areka shall 待たずに呼ばれるゴーストを起こす。
 5. If 呼ぶゴーストが止まりかけ（終わりの握手の途中）か、自分の席の切り替えの途中のとき, the areka shall 呼び出しを受け付けず、断ったことを理由つきで記録する。
