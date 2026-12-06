@@ -80,8 +80,8 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
     }
     let closed = Some(close_windows_for_restart(world, seat));
     // 起動中のゴーストへ入れる一周（本体の `install::desk::run_overwrite_between`）。口の中で
-    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の印は先に消す。
-    super::between::clear_hold(world);
+    // [`hold_between`] が呼ばれたら、起こすのは [`resume_between`] まで待つ。前の切替の材料の無い印は先に消す。
+    super::between::clear_stale_hold(world);
     (BodySystems::of(world).overwrite_between)(world);
     let arrival = ArrivalPending::Changed {
         prev: prev_face(&prev),

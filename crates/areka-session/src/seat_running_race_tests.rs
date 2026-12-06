@@ -550,6 +550,59 @@ fn a_held_switch_whose_target_was_called_meanwhile_falls_back_when_resumed() {
     );
 }
 
+struct HeldOnce;
+
+/// 本体の上書きの受け付けと同じく、待ちを立てるのは最初の 1 回だけ。
+fn hold_once(world: &mut World) {
+    if world.get_non_send::<HeldOnce>().is_none() {
+        world.insert_non_send(HeldOnce);
+        hold_between(world);
+    }
+}
+
+/// A の切り替えが降ろした後の待ちで止まっている間に B が切り替えても、B はその場で起き、待ちを解いた A も起きる。
+#[test]
+fn a_held_switch_survives_another_seats_switch() {
+    const HOLDING_ONCE: BodySystems = BodySystems {
+        overwrite_between: hold_once,
+        ..NO_BODY
+    };
+    let mut rig = rig_on(HOLDING_ONCE, ghost("A"), ghost("B"));
+    let (a, b) = pair(&mut rig);
+    let mut peak = 0;
+
+    let (settled, events) = capture(|| {
+        let switched_a = switch(&mut rig, a, X, false);
+        assert!(
+            pump(&mut rig, &mut peak, |rig| {
+                switch_in_flight(&rig.world, a).is_some()
+                    && rig.world.non_send::<GhostSeats>().get(a).is_none()
+            }),
+            "A が降ろした後の待ちに入らない"
+        );
+        let switched_b = switch(&mut rig, b, DEFAULT_GHOST_FOLDER, false);
+        let b_settled = pump(&mut rig, &mut peak, |rig| {
+            settled_on(rig, b, DEFAULT_GHOST_FOLDER)
+        });
+        resume_between(&mut rig.world);
+        let a_settled = pump(&mut rig, &mut peak, |rig| settled_on(rig, a, X));
+        (switched_a, switched_b, b_settled, a_settled)
+    });
+    let no_hold = count(&events, "ghost_switch_no_hold");
+    let exit = rig.exit_requested();
+    finish(&mut rig);
+
+    assert_eq!(
+        (settled, no_hold, exit),
+        (
+            (SwitchVerdict::Accepted, SwitchVerdict::Accepted, true, true),
+            0,
+            false
+        ),
+        "((A の受理, B の受理, B が既定で定常, A が C で定常), 待ち無しの記録, 終了の指示): {events:?}"
+    );
+}
+
 /// 1 体だけのとき、切り替えも切り替え先の失敗からの既定への戻しも、二重の断りを通らずに今のとおり進む。
 #[test]
 fn with_one_seat_a_switch_and_a_return_to_the_default_refuse_nothing() {
