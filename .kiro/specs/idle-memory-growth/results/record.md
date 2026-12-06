@@ -10,6 +10,7 @@
 | `hour-before-1-FAILED` | hour（60 分） | 始まってすぐ終わった（areka の終了コード 1・2026-12-06T09:15:13.483Z。run-meta は `shiori_helper_present = False`＝32bit の SHIORI ヘルパ `areka-shiori-host.x86.exe` が無かった）。採取は `target\perf\idle-memory-growth\hour-before-1-FAILED\` の `FAILED.txt`・`run-meta.txt` に残し、`results/` へは写さない | 使わない |
 | `hour-before-1` | hour（60 分） | 判定済み（`rising`） | 使う（直しの前の 1 本） |
 | `heap-1` | hour（60 分・ヒープの記録つきの調べの走り。昇格した端末で `tools/perf/heap-trace.ps1` を開発者が回した） | ヒープの記録を読んだ（記録の窓は 2026-12-06T10:50:58.781Z〜11:11:45.421Z。走りが 60 分の自動終了に届く前に読んだ） | 使わない（記録が確保の振る舞いを変えうる） |
+| `memdiag-1` | probe（36 分・`[mem]` 行を点けた調べの走り。`wintf/mem-names` の機能で組み直した実行体・`RUST_LOG` に `wintf::mem=debug`） | `[mem]` 行を数えた（35 本・`areka_exit_code` 0） | 使わない（実行体と記録の量が違う） |
 
 ## 条件の表
 
@@ -147,3 +148,61 @@ WorkingSet の刈り込み（`hour-before-1`）: `hour-before-1/procs.csv` の a
 残る段（トーク 49）: 窓の全体の private の増え（246.93 MB（10:50:59.994Z）→ 250.50 MB（11:11:45.045Z）＝ +3.57 MB）の約 3 分の 2 がこの 1 つの段で、ヒープの上にある。ヒープの広がりが 1,464 KB 増え、段の標本の時点で生きている塊は 1,899.0 KB。1 分後（10:59:30.000Z）の 2,176.2 KB の内訳は、`areka.exe` のフレームの無い Intel のドライバ 701.0 KB・areka のメッセージの回しから入るドライバ（DirectComposition・d3d11）520.1 KB・D2D の `EndDraw` 271.3 KB・bevy の `RemovedComponentMessages::write` 264.0 KB（2 個。窓の全体の 3 位の 256 KB の再確保 1 回はここで起きた）・`render_surface` 152.3 KB・`CreateBitmap` 120.4 KB。窓の全体の 1〜3 位（408.4・399.4・256.0 KB）はほとんどこの範囲のもの（404.3・399.4・256.0 KB）で、上のトークあたりの値は、一度に来た物を 55 回に均した数である。
 
 結論（タスク 4.1）: 集まりと書き手は見つかった。定常の間も容量が伸び続ける（再確保だけの）bevy の除去の記録（`RemovedComponentMessages`）で、書き手は `areka_emo_text` の `ViewboxExecutor::render_styled` からの `World::despawn`・`areka_runtime::frame::frame_system`・コマンドの `BundleRemover::remove`。ただし経路は bevy の内部の `RemovedComponentMessages::write` で止まり、どの部品の種類（ComponentId）の記録が伸びているかも、記録の長さ（件数）も指せない。これは設計の HeapTraceProcedure の「当てられないとき」（経路が bevy の内部で止まり、どの部品の記録かを指せない）の枝にあたる。次はタスク 4.2（MemDiag・既定 OFF の `[mem]` 行）へ進む。Intel の GPU のドライバの確保は areka の外で、上限があるかはこの記録では決められない。
+
+### 除去の記録の数え上げ（`memdiag-1`・タスク 4.3）
+
+元のファイル: `results/memdiag-1/mem-lines.txt`（`run.log` の `[mem]` 行 35 本をそのまま抜いた）・`results/memdiag-1/mem-growth.txt`（下の表と数を手で書いた script で計算した結果・ASCII）・`results/memdiag-1/run-meta.txt`（`target\perf\idle-memory-growth\memdiag-1\run-meta.txt` と同一のバイトであることを `cmp` で確かめた）。`run.log`・`cpu.csv`・`procs.csv` は `target\perf\idle-memory-growth\memdiag-1\` に置いたまま、`results/` へは写さない。
+
+条件（`memdiag-1/run-meta.txt`）と `hour-before-1` との違い:
+
+| 項目 | memdiag-1 | hour-before-1 との違い |
+|---|---|---|
+| 水準 `profile` | probe（`env_smoke_exit_ms` 2,160,000・`elapsed_sec` 2161.7・`areka_exit_code` 0） | 違う。タスクの文は「3.1 と同じ条件」（60 分）だが、この走りは判定に使わないので、開発者の時間を省くために 36 分の `probe` で取った |
+| ビルド | release・`git_head` 951eb5d43382ff010c0cf5a99546b621eaf7fe17・`git_dirty_files` 0。`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build -p areka --release --features wintf/mem-names` で組んだ（組み方は run-meta に欄が無い） | 違う。`mem-names`（`bevy_ecs/debug`）で実行体が変わる（`exe_size_bytes` 15,294,976 と 15,071,744・`exe_sha256` BF15C772E8511C6361FF70BD2E104ADCBD61B307B7E993A79E01EFD02216442C と 2D6C9C44…） |
+| `RUST_LOG` | `info,areka_emo_present=debug,wintf::mem=debug` | `wintf::mem=debug` を足した |
+| 機械全体の CPU の平均 `machine_cpu_mean_pct` | 47.31 | 65.00。どちらも机なしでほかの作業と並走 |
+| 開始時刻 `started_utc` | 2026-12-06T12:43:05.165Z（areka の最初の記録の行は 12:43:14.104811Z） | — |
+| 同じもの | 検体 emo2（`sample_sha256` 54ba08c5…・`sample_commit` a03fe3d2…）・`ghost_root`・`balloon_root`・SSP なし（`companions = none`）・`precheck = ok`・`cursor_park` 8,8・32bit の SHIORI ヘルパあり・`compose_mode` U8・`quiet_mode = not_required` | — |
+
+読み方: `[mem]` 行の `t_ms` は窓の長さ（約 60 秒）で、走りの経過ではない。経過は記録の行の時刻から areka の最初の記録の行の時刻を引いて出した。トーク数は `event="steady_talk"` の行をその `[mem]` 行の時刻まで数えた（走りの全体で 93 回）。`removed_total` は `Messages::len()`（2 つのバッファの長さの和）の全部の種類の和で、`World::clear_trackers` を本番で呼ばない（タスク 4.2 の記録）ので、起動からの累計の件数である。
+
+始めと終わり（`memdiag-1/mem-growth.txt`）:
+
+| 量 | 1 本目（経過 1.01 分・トーク 2） | 35 本目（経過 35.07 分・トーク 90） | 伸び（34.06 分・88 トーク） | 分あたり | トークあたり |
+|---|---|---|---|---|---|
+| `removed_total`（20 種類の和） | 1,221 | 24,050 | 22,829 | 670.3 | 259.4 |
+| `removed_max`（`areka_runtime::frame::work_area_sync::MonitorWatch`・`removed_max_id` 126） | 961 | 13,851 | 12,890 | 378.4 | 146.5 |
+| ほかの 19 種類（`removed_total − removed_max`） | 260 | 10,199 | 9,939 | 291.8 | 112.9 |
+| `removed_kinds` | 20 | 20 | 0 | — | — |
+| `entities` | 128 | 256（3 本目から 256 のまま） | — | — | — |
+| `archetypes` | 142 | 142 | 0 | — | — |
+
+35 本すべてで最も長い記録は `MonitorWatch` だった（`mem-lines.txt`）。伸びた記録の部品の名前で行から読めるのは `MonitorWatch` だけで、ほかの 19 種類は和しか分からない（行は最も長い 1 種類だけを名指す）。
+
+トークか時間か（`memdiag-1/mem-growth.txt` の末尾 3 行。窓ごとの増えをその窓のトーク数に直線で当てた）:
+
+- `MonitorWatch`: 窓あたり 295.9 件 ＋ トークあたり 32.1 件（相関 0.541）。トークが 2 回の窓 14 本の平均 360 件、3 回の窓 20 本の平均 392 件。増えのほとんどは時間（毎フレーム）で決まり、トークで少し増える。
+- ほかの 19 種類: 窓あたり 62.7 件 ＋ トークあたり 88.7 件（相関 0.466）。2 回の窓の平均 240 件、3 回の窓の平均 329 件。増えのほとんどはトークで決まる。
+- 窓のトーク数は 2 か 3 だけなので、この当てはめの分け方は粗い。どちらの種類も 35 本の間に増えが鈍る様子は無い（窓ごとの増えは `MonitorWatch` 328〜446 件、全体 494〜962 件）。
+
+`MonitorWatch` を毎回記録に積む書き手（ソースを読んで当てた。直していない）:
+
+- `crates/areka-runtime/src/frame.rs:187` の `frame_system`（`Update` の系・巡ごとに 1 回）が `work_area_sync::sync_monitor_snapshot(world)` を呼ぶ。
+- `crates/areka-runtime/src/frame/work_area_sync.rs:73` の `world.resource_scope(|world, mut watch: Mut<MonitorWatch>| …)` が、モニターの変化の有無に関係なく毎回 `MonitorWatch` の資源を取り出して戻す。
+- bevy_ecs 0.19.1 では資源は実体の上の部品で、`World::try_resource_scope`（`src/world/mod.rs:2882`）が `entity_mut.take::<R>()` で取り出す。`take`（`src/world/entity_access/world_mut.rs:1246`）は `BundleRemover::remove` を通り、`src/bundle/remove.rs:208` の `world.removed_components.write(component_id, entity)` で除去の記録を 1 件積む。戻すのは挿し直しで、記録は消えない。
+- よって `frame_system` が 1 回回るごとに `MonitorWatch` の記録が 1 件増える。この走りでは分あたり 378.4 件（`mem-growth.txt`）。ほかの 19 種類の書き手は行から名指せない（タスク 4.1 の経路の書き手 `ViewboxExecutor::render_styled` からの `World::despawn`・コマンドの `BundleRemover::remove` はトークごとの増えと合うが、種類ごとには当てていない）。
+
+大きさ（計算。測っていない）: 記録 1 件は `Messages<RemovedComponentEntity>` の `Vec<MessageInstance<RemovedComponentEntity>>` の 1 要素で、`MessageInstance` は `MessageId { id: usize, caller: MaybeLocation, _marker }` と `RemovedComponentEntity(Entity)`（bevy_ecs 0.19.1 の `src/message/mod.rs:104`・`src/lifecycle.rs:402`）。この組みでは bevy_ecs の `track_location` 機能が点いていない（`cargo tree -e features` で確かめた）ので `MaybeLocation` は大きさ 0、`Entity` は 8 バイトで、1 件 16 バイトになる。書き込みは `messages_b` へ積むだけ（`src/message/messages.rs:142`）で、`update` を呼ばない限り捨てられない。
+
+| 量 | 件数から計算した大きさ（16 バイト × 件数） | 比べる相手（測った値） |
+|---|---|---|
+| 終わりの全体 | 24,050 件 → 375.8 KB | — |
+| 伸び（34.06 分） | 22,829 件 → 356.7 KB ＝ 10.47 KB/分 ＝ 4.05 KB/トーク | `hour-before-1` の後半の private の傾き 0.0526 MB/分（＝約 53.9 KB/分）・トークあたり 20.5 KB（`hour-before-1/breakdown.txt`）。長さで数えた記録の伸びは、その約 19〜20 % |
+| `MonitorWatch` の伸び | 12,890 件 → 201.4 KB ＝ 5.91 KB/分 ＝ 2.29 KB/トーク | — |
+| ほかの 19 種類の伸び | 9,939 件 → 155.3 KB ＝ 4.56 KB/分 ＝ 1.77 KB/トーク | — |
+| `MonitorWatch` の Vec の容量（終わり） | 13,851 件を収める 2 の冪の容量 16,384 件 → 256 KB（Rust の `Vec` は容量を倍に伸ばす。計算） | `heap-1` の `RemovedComponentMessages::write` の 3 位の 256 KB の再確保 1 回（`heap-1/heap-top.txt`）。`memdiag-1` では `MonitorWatch` が 8,192 件を超えて 16,384 件の容量へ伸びるのは経過 19.05〜20.05 分の間で、`heap-1` の再確保はトーク 49（起動から約 18.4 分）だった。走りが別なので同じ Vec だとは確かめていない（推定） |
+| 20.8 分ぶんの伸び | 10.47 KB/分 × 20.8 分 ＝ 約 218 KB（長さで数えた量） | `heap-1` の記録の窓で `RemovedComponentMessages::write` の残り 469.0 KB（再確保 32 回・`heap-1/heap-top.txt`）。残りは再確保した Vec の容量の全部（使っていない後ろ半分を含む）を数えるので、長さの伸びより大きく出る |
+
+測った値と計算した値の分け: `[mem]` 行の件数（`removed_total`・`removed_max`・`removed_kinds`・`entities`・`archetypes`）・トーク数・経過は `run.log` から読んだ観測の値である。バイトの大きさ（1 件 16 バイト・容量 16,384 件・KB の値）と、窓ごとの増えのトークと時間への分け方は、bevy_ecs 0.19.1 のソースと上の当てはめから計算した値で、プロセスの中で測っていない。容量はほかの 19 種類については分からない（長さの和しか無いので、容量は長さの 1〜2 倍の間）。
+
+結論（タスク 4.3）: 除去の記録の和（`removed_total`）と `MonitorWatch` の件数は 35 本の間に一度も減らなかった。捨てる口（`World::clear_trackers`）を本番で呼ばないので、20 種類とも起動からの累計を持ち続けると読める（種類ごとの件数は `MonitorWatch` のほかは行に出ない）。最も長いのは `MonitorWatch` で、`frame_system` が巡ごとに `resource_scope` で資源を取り出すたびに 1 件ずつ積まれ、時間に比例して増える（トークへの依りは小さい）。ほかの 19 種類はトークに比例して増える。長さで数えた伸びは 10.47 KB/分・4.05 KB/トークで、private の伸び（約 53.9 KB/分・20.5 KB/トーク）の約 2 割にあたり、Vec の容量の倍々の伸びを入れると段のように大きく見える（`heap-1` の 256 KB の再確保と大きさが合う）。残りの約 8 割はこの行では説明がつかない。分けと閉じるか直すかはタスク 4.4 で決める。
