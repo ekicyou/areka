@@ -31,7 +31,7 @@
   - _Dispatch: standard — 写しの型を新しく置き、配送の道と試験の足場をつなぎ替える_
   - _Requirements: 2.3, 2.5, 6.1, 8.6_
 
-- [ ] 4. SHIORI の client・helper と pilot の例を新しい口へ合わせる
+- [x] 4. SHIORI の client・helper と pilot の例を新しい口へ合わせる
 - [x] 4.1 (P) `areka-shiori-client` を生の値の取っ手で回す
   - 中の取っ手を生の値で持ち、Win32 を呼ぶ所（Hello の断りのスレッドの照合・心拍の送り・受け箱の `Drop` の送り）でだけ取っ手を組む関数を 1 つ置いて通す
   - メッセージの `wparam` から取っ手を作り直していた所は生の値のまま渡し、作り直しを消す
@@ -52,7 +52,7 @@
   - _Dispatch: standard — 生の値の取っ手を中で回し、作り直しを 1 か所へ寄せる_
   - _Requirements: 1.5, 2.5, 6.2, 8.8_
 
-- [ ] 4.3 (P) pilot の例を新しい executor と ipc の口で組めるようにする
+- [x] 4.3 (P) pilot の例を新しい executor と ipc の口で組めるようにする
   - クリック透過の例・32 ビットの host の例（窓・ipc・親の窓とその試験）・executor の例を、動きを変えずに新しい口へ合わせる
   - 完了の状態: pilot の例がすべて組め、pilot の例の試験が緑
   - _Boundary: PilotExamples_

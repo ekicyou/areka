@@ -17,7 +17,7 @@ use std::thread;
 use std::time::Duration;
 
 use event_listener::Event;
-use windows::Win32::Foundation::{HMODULE, HWND, LRESULT, POINT, RECT};
+use windows::Win32::Foundation::{HMODULE, HWND, POINT, RECT};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ELLIPSE, D2D1CreateDevice, ID2D1Device, ID2D1DeviceContext,
@@ -42,10 +42,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
     IDC_CROSS, LoadCursorW, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
-    WM_CAPTURECHANGED, WM_CLOSE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_SETCURSOR, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
-    WS_POPUP,
+    SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CAPTURECHANGED,
+    WM_CLOSE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_SETCURSOR,
+    WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Interface, Result};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
@@ -205,15 +204,14 @@ impl AppState {
 /// ライブラリの `wndproc_typed` は `WM_CLOSE` で `DestroyWindow` を呼ばず `LRESULT(0)` を返すため、
 /// 窓の実破棄は `Window` の `Drop`（`block_on` 復帰後の drop）が担う。
 fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
-    let ex_style = WINDOW_EX_STYLE(
-        WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0,
-    );
+    let ex_style =
+        WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
 
     Window::new_ex(
         WindowType::TopLevel,
         ex_style,
         state,
-        move |state: Pin<&Rc<AppState>>, msg: WindowMessage| -> Option<LRESULT> {
+        move |state: Pin<&Rc<AppState>>, msg: WindowMessage| -> Option<isize> {
             let s: &AppState = state.get_ref();
             match msg.msg {
                 WM_SETCURSOR => {
@@ -225,21 +223,21 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                             let _ = SetCursor(Some(cross));
                         }
                     }
-                    Some(LRESULT(1))
+                    Some(1)
                 }
                 WM_CLOSE => {
                     s.shutdown.notify(usize::MAX);
-                    Some(LRESULT(0))
+                    Some(0)
                 }
                 WM_LBUTTONDOWN => {
                     // 期待では不透明円の内側を踏んだクリックだけがここへ届く（円外は
                     // WS_EX_TRANSPARENT で背面へ抜ける）。「円外なのに受領」が出れば透過漏れ。
-                    let lp = msg.lparam.0;
+                    let lp = msg.lparam;
                     let click_x = (lp & 0xFFFF) as i16 as i32;
                     let click_y = ((lp >> 16) & 0xFFFF) as i16 as i32;
                     let mut cr = RECT::default();
-                    // SAFETY: read-only。msg.hwnd は有効窓。
-                    let _ = unsafe { GetClientRect(msg.hwnd, &mut cr) };
+                    // SAFETY: read-only。HWND(msg.hwnd) は有効窓。
+                    let _ = unsafe { GetClientRect(HWND(msg.hwnd), &mut cr) };
                     // cr は左上 0 のクライアント矩形ゆえ中心は (right/2, bottom/2)＝判定と同じ。
                     let (ccx, ccy) = (cr.right / 2, cr.bottom / 2);
                     let inside = alpha_is_opaque(POINT { x: click_x, y: click_y }, cr);
@@ -270,22 +268,22 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                     // 崩壊する）。
                     let mut cur = POINT::default();
                     let mut win = RECT::default();
-                    // SAFETY: read-only。msg.hwnd は有効窓。
+                    // SAFETY: read-only。HWND(msg.hwnd) は有効窓。
                     let anchored = unsafe {
-                        GetCursorPos(&mut cur).is_ok() && GetWindowRect(msg.hwnd, &mut win).is_ok()
+                        GetCursorPos(&mut cur).is_ok() && GetWindowRect(HWND(msg.hwnd), &mut win).is_ok()
                     };
                     if anchored {
                         s.drag_anchor.set((cur.x - win.left, cur.y - win.top));
                         // SAFETY: 窓所有スレッド（UI）から自窓へキャプチャ。
                         unsafe {
-                            let _ = SetCapture(msg.hwnd);
+                            let _ = SetCapture(HWND(msg.hwnd));
                         }
                         s.dragging.store(true, Ordering::Release);
                         println!(
                             "[drag] 開始（SetCapture・dragging=true・以降は位置に関わらず WS_EX_TRANSPARENT を外したまま維持）"
                         );
                     }
-                    Some(LRESULT(0))
+                    Some(0)
                 }
                 WM_MOUSEMOVE => {
                     // ドラッグ中のみ窓を追従移動（DComp 合成内容・判定円も窓と一緒に動く）。
@@ -298,7 +296,7 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                             // アクティブ化は変えない。
                             unsafe {
                                 let _ = SetWindowPos(
-                                    msg.hwnd,
+                                    HWND(msg.hwnd),
                                     None,
                                     cur.x - ax,
                                     cur.y - ay,
@@ -308,7 +306,7 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                                 );
                             }
                         }
-                        Some(LRESULT(0))
+                        Some(0)
                     } else {
                         None
                     }
@@ -331,7 +329,7 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                         println!(
                             "[drag] 終了（{why}・ReleaseCapture・dragging=false・透過状態を再収束）"
                         );
-                        Some(LRESULT(0))
+                        Some(0)
                     } else {
                         None
                     }
@@ -341,7 +339,7 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                     // 同じ経路。円（不透明部）上でのみ届く。
                     println!("[window] ダブルクリック → shutdown（正常終了）");
                     s.shutdown.notify(usize::MAX);
-                    Some(LRESULT(0))
+                    Some(0)
                 }
                 _ => None,
             }
@@ -658,9 +656,9 @@ fn main() {
     // SAFETY: 窓所有スレッド（UI）から自窓へ。GWL_STYLE/GWL_EXSTYLE は独立で LAYERED/
     // TRANSPARENT 等 ex_style には触れない。SWP_FRAMECHANGED で非クライアント再計算を反映。
     unsafe {
-        let _ = SetWindowLongPtrW(_window.hwnd(), GWL_STYLE, WS_POPUP.0 as isize);
+        let _ = SetWindowLongPtrW(HWND(_window.hwnd()), GWL_STYLE, WS_POPUP.0 as isize);
         let _ = SetWindowPos(
-            _window.hwnd(),
+            HWND(_window.hwnd()),
             None,
             0,
             0,
@@ -675,11 +673,11 @@ fn main() {
     // DComp 描画が済んでいても画面に何も出ない。
     // SAFETY: 窓所有スレッド（UI）から自窓の HWND に対して呼ぶ。
     unsafe {
-        let _ = ShowWindow(_window.hwnd(), SW_SHOW);
+        let _ = ShowWindow(HWND(_window.hwnd()), SW_SHOW);
     }
     println!("[window] ShowWindow(SW_SHOW) で可視化");
 
-    match build_pipeline(_window.hwnd()) {
+    match build_pipeline(HWND(_window.hwnd())) {
         Ok(pipeline) => {
             let color = state.current_color();
             if let Err(e) = draw_circle(&pipeline, color) {
@@ -700,7 +698,7 @@ fn main() {
     let desired_passthrough = Arc::new(AtomicBool::new(true));
     let worker_done = Arc::new(AtomicBool::new(false));
     let worker = spawn_cursor_worker(
-        _window.hwnd(),
+        HWND(_window.hwnd()),
         desired_passthrough.clone(),
         state_changed.clone(),
         worker_done.clone(),
@@ -712,7 +710,7 @@ fn main() {
     // spawn 順（worker → applier）には依らない: applier は listener-first poll-then-await なので、
     // worker の初回 notify が applier の最初の listen より先に発火しても取りこぼさない。
     spawn_state_applier(
-        _window.hwnd(),
+        HWND(_window.hwnd()),
         desired_passthrough.clone(),
         state_changed.clone(),
         dragging.clone(),
