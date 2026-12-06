@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 13 種とその並び（[`Frame::ORDER`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 14 種とその並び（[`Frame::ORDER`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -11,6 +11,7 @@
 //! 配下の module は役割ごとに分かれる: [`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
+//! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
 //! [`shell_frame`]・[`balloon_frame`]（「シェル」「バルーン」枠の供給関数）・
 //! [`install_frame`]（「インストール」枠の供給関数）・
 //! [`update_frame`]（「ネットワーク更新」枠の供給関数）・
@@ -20,6 +21,7 @@
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）。
 
 pub(crate) mod balloon_frame;
+pub(crate) mod call_ghost_frame;
 pub(crate) mod captions;
 pub(crate) mod close_all_frame;
 pub(crate) mod ghost_frame;
@@ -55,6 +57,8 @@ use trigger::PendingQuery;
 pub(crate) enum Frame {
     /// ① ゴースト
     Ghost,
+    /// ①' 他のゴーストを呼ぶ
+    CallGhost,
     /// ② シェル
     Shell,
     /// ③ バルーン
@@ -83,8 +87,9 @@ pub(crate) enum Frame {
 
 impl Frame {
     /// 枠の並び順。並びを決める場所はここだけで、写しも計画もこの順に従う。
-    pub(crate) const ORDER: [Frame; 13] = [
+    pub(crate) const ORDER: [Frame; 14] = [
         Frame::Ghost,
+        Frame::CallGhost,
         Frame::Shell,
         Frame::Balloon,
         Frame::ResetPosition,

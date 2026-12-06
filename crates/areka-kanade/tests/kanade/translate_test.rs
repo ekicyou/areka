@@ -553,6 +553,7 @@ fn transport_failure_on_translate_stops_like_the_source_event_fault() {
     let expected = Some(KanadeStopped {
         cause: fault,
         handoff: None,
+        closing_script: None,
     });
     assert_eq!(stopped, expected, "OnTranslate の輸送路の失敗は故障");
     assert_eq!(stopped, source_fault, "停止の原因は元の GET の故障と同じ");
@@ -601,6 +602,7 @@ fn change_handoff_carries_translated_script_or_none_on_transport_failure() {
         Some(KanadeStopped {
             cause: fault,
             handoff: Some(ChangeHandoff { script: None }),
+            closing_script: None,
         }),
         "表示しなかった送り出しの台詞は次のゴーストへ渡さない"
     );

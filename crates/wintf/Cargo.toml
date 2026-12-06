@@ -40,7 +40,6 @@ windows-numerics = { workspace = true }
 dola = { workspace = true, features = ["test-support"] }
 # テストの実行ファイルの落ちの報告の本体。テスト専用の leaf で、[dependencies] へは置かない。
 crash-report-kit = { path = "../crash-report-kit" }
-human-panic = { workspace = true }
 async-io = { workspace = true }
 tracing-subscriber = { workspace = true }
 # default-features を無効化し必要なフォーマットのみ有効化。

@@ -29,8 +29,12 @@ use windows_numerics::Matrix3x2;
 
 /// WARP の D2D の装置（プロセスで 1 つ）。入れ物や読み戻しのテストが自分で DC を作るときに使う。
 pub(crate) fn warp_device() -> &'static ID2D1Device {
-    static DEVICE: OnceLock<ID2D1Device> = OnceLock::new();
-    DEVICE.get_or_init(|| crate::ecs::warp_d2d_device().expect("WARP の D2D の装置"))
+    static DEVICE: OnceLock<crate::ecs::WarpDevice> = OnceLock::new();
+    &DEVICE
+        .get_or_init(|| {
+            crate::ecs::WarpDevice(crate::ecs::warp_d2d_device().expect("WARP の D2D の装置"))
+        })
+        .0
 }
 
 /// `warp_device` とは別の D2D の装置の DC（同じ工場・96 DPI）。装置をまたぐ資源の確かめに使う。

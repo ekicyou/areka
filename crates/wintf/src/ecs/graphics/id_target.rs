@@ -130,10 +130,14 @@ struct PixelReadState {
     failed: bool,
 }
 
-// SAFETY: 描き先と写し先は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列（GraphicsCore の装置）の
-// 資源で、同じ工場の系列への COM 呼び出しは D2D が内部で直列化する。写し先と控えは `Mutex` の中に置き、
-// 世代は `&mut self` で、読んだ回数は原子の値でだけ変わる。
+// SAFETY: IdTarget は D2D の絵（描き先と 1×1 の写し先）を持つ。
+// 作る: UI スレッド（areka-emo-present の `PresentTarget::paint_hit` が `IdTarget::new` で作る。持ち主の `EmoPresenter` は
+// NonSend で UI スレッドを出ない）。使う: 同じ UI スレッドだけ（`paint_hit` の塗りと、`EmoPresenter` の当たり判定の `read`）。
+// 捨てる: UI スレッド（塗り直しで入れ替えるか、装置の作り直しで `hit_picture` ごと捨てるか、`EmoPresenter` と一緒に落ちる）。
+// 健全な理由: 絵は MULTI_THREADED の工場の系列（`GraphicsCore` の装置）の資源で、D2D が工場の中で呼び出しを直列化する。
+// 写し先と控えは `Mutex` の中に置き、世代は `&mut self` で、読んだ回数は原子の値でだけ変わる。
 unsafe impl Send for IdTarget {}
+// SAFETY: 共有の参照 `&IdTarget` を持つのは UI スレッドの `EmoPresenter` だけ（NonSend）で、工場の直列化と `Mutex` が同時の読みも安全にする。
 unsafe impl Sync for IdTarget {}
 
 impl std::fmt::Debug for IdTarget {
@@ -155,9 +159,14 @@ pub struct IdMaskPictures {
     created: u64,
 }
 
-// SAFETY: 絵は IdTarget と同じ工場の系列の資源で、同じ根拠で D2D が呼び出しを直列化する。
-// 中身が変わるのは `&mut self` のときだけ。
+// SAFETY: IdMaskPictures は D2D の絵（`ID2D1Bitmap1`）と装置の `IUnknown` を持つ。
+// 作る: UI スレッド（areka-emo-present の `HitMasks` が持ち、`HitMasks` は NonSend の `EmoPresenter` の中で UI スレッドを出ない）。
+// 使う: 同じ UI スレッドだけ（`PresentTarget::paint_hit` が `IdTarget::paint` へ渡して絵を載せる）。捨てる: UI スレッド
+// （装置の作り直しで `discard_pictures` が入れ替えるか、`EmoPresenter` と一緒に落ちる）。
+// 健全な理由: 絵は `IdTarget` と同じ MULTI_THREADED の工場の系列の資源で、D2D が工場の中で呼び出しを直列化する。中身が変わるのは
+// `&mut self` のときだけ。
 unsafe impl Send for IdMaskPictures {}
+// SAFETY: 共有の参照 `&IdMaskPictures` を持つのは UI スレッドの `EmoPresenter` だけ（NonSend）で、`&self` からは中身が変わらない。
 unsafe impl Sync for IdMaskPictures {}
 
 impl std::fmt::Debug for IdMaskPictures {

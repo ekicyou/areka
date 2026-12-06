@@ -51,10 +51,13 @@ fn reload_sends_no_talk_get_even_on_first_boot() {
                 Action::ResourceOutcome { id: "username", .. }
             ));
             assert_notify(&prefetch[1], &events::baseware_version(&c, snap));
-            // 定常に入った通知がちょうど 1 件。
+            // 定常に入った通知がちょうど 1 件で、起動の台詞が無いので起動の台詞の終わりが続く。
             assert!(matches!(
                 steps[3].as_slice(),
-                [Action::Notice(KanadeNotice::Steady)]
+                [
+                    Action::Notice(KanadeNotice::Steady),
+                    Action::Notice(KanadeNotice::BootTalkEnded { script: None })
+                ]
             ));
         }
     }

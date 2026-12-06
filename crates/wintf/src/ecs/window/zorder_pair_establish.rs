@@ -51,12 +51,14 @@ pub struct OwnerEstablishFailed {
     pub owner_hwnd: HWND,
 }
 
-// SAFETY: `OwnerEstablishFailed` は 2 つの `HWND`（windows-rs では `*mut c_void` の
-// newtype）を保持するため自動では Send/Sync が導出されず、`Component`（ECS は Send+Sync を
-// 要求）にするためこの手動 impl は必須である。健全性: 保持するのは**試した組の値の写し**
-// にすぎず、窓の所有権も破棄責務も伴わない。この値は比較にしか使わず Win32 へは渡さない。
-// [`OwnerLink`] と同根の crate 標準の HWND 取り扱い方針。
+// SAFETY: OwnerEstablishFailed は `owned_hwnd`・`owner_hwnd` の 2 つの HWND を持つ。
+// 作る: UI スレッド（FrameFinalize の `establish_owner_links` が確立に失敗したとき commands で入れる。`single_threaded_schedules` が
+// 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ（次の巡に今のハンドルの組と比べるだけで、
+// Win32 へは渡さない。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（同じ係が別の組で入れ直すか、
+// 窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for OwnerEstablishFailed {}
+// SAFETY: 共有の参照 `&OwnerEstablishFailed` を持つのは UI スレッドの `establish_owner_links` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for OwnerEstablishFailed {}
 
 // ============================================================================

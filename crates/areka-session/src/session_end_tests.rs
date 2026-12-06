@@ -100,6 +100,7 @@ fn pending_switch_stop_is_quit_not_switch() {
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: Some(ChangeHandoff { script: None }),
+        closing_script: None,
     }))
     .expect("停止通知を積める");
 

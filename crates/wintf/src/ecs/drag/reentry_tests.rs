@@ -17,11 +17,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::handle_message_while_world_busy;
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::{DragState, snapshot_drag_state, update_drag_state};
 use crate::ecs::drag::{start_dragging, start_preparing};
 use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::world::tick_wake;
-use crate::executor::util::WindowMessage;
 
 const PRESS: PhysicalPoint = PhysicalPoint { x: 10, y: 20 };
 const MOVED: PhysicalPoint = PhysicalPoint { x: 40, y: 70 };

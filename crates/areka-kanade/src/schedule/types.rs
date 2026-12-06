@@ -7,7 +7,7 @@ use super::host_complete::CompleteState;
 use super::wait_queue::WaitQueue;
 use super::{
     anchor, balloon_events, change, events, mouse_events, resources, sstp, talk_active_of,
-    talk_gap, translate,
+    talk_gap, talk_record, translate,
 };
 use crate::msg::{ChoiceInput, CloseReason, MouseInput, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStateUpdate, ExternalStates};
@@ -254,6 +254,8 @@ pub(crate) struct State {
     pub pending_change: Option<crate::change::ChangeRequest>,
     /// 台詞の切れ目の見張り（高々 1 つ・[`talk_gap`]）。
     pub talk_gap: Option<talk_gap::GapWatch>,
+    /// 台本の控え（[`talk_record`]）。
+    pub talk_record: talk_record::TalkRecord,
     /// 外から届いた実行状態の写し（中断の旗・通信中・見えているバルーンの組）。ゴーストごとに新品。
     pub external: ExternalStates,
     /// 翻訳の待ちの帳簿（高々 1 つ・[`translate::TranslateWait`]）。
@@ -292,6 +294,7 @@ impl State {
             change: None,
             pending_change: None,
             talk_gap: None,
+            talk_record: talk_record::TalkRecord::default(),
             external: ExternalStates::default(),
             translate: None,
             reply_source: None,

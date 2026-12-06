@@ -1,7 +1,7 @@
+use crate::ecs::WindowMessage;
 use crate::ecs::dispatch_window_message;
 use crate::ecs::window::{OnCloseRequest, OnSessionEnd};
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 use bevy_ecs::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -69,6 +69,8 @@ pub enum KanadeNotice {
     ChangeCancelled { reason: CancelReason },
     /// kanade が止まった。
     Stopped(KanadeStopped),
+    /// 起動の台詞を終えた（起動ごとに 1 回・定常に入った後）。`script` は起動の台本（無ければ `None`）。
+    BootTalkEnded { script: Option<String> },
 }
 
 /// 起動の由来（`KanadeConfig::boot_origin`）。起動の根を選ぶ表の入力。
@@ -78,6 +80,8 @@ pub enum BootOrigin {
     Plain,
     /// 切替で来た。
     ChangedFrom(ChangedFrom),
+    /// 他のゴーストから呼ばれた（`OnGhostCalled` の根・中身は呼んだゴーストの情報）。
+    Called(ChangedFrom),
     /// 前回のゴーストが落ちて既定へ戻った（`OnBoot` の Ref6＝`halt`・Ref7＝落ちたゴースト名）。
     Halted { ghost_name: String },
     /// ネットワーク更新で読み直した。`id`（許可表の綴り）と Reference を起動の知らせとして送る
@@ -152,7 +156,11 @@ pub struct GapRaise {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TalkGap {
     /// 定常・再生中のトーク無し・終了とゴースト切替の保留無しに達した。
-    Reached { marked: Option<MarkedEnd> },
+    /// `script` は印の台詞の台本（印の無い依頼・印が台詞を返さなかったときは `None`）。
+    Reached {
+        marked: Option<MarkedEnd>,
+        script: Option<String>,
+    },
     /// 印の台詞を利用者が中断した（終了系列へは進んでいない）。
     CancelledByUser,
     /// 切れ目に達しないと決まった。

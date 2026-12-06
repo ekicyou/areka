@@ -13,6 +13,8 @@ mod balloon_background;
 /// バルーンの上の滞在の集合（可視性の相が読み、入力の側が書く）。
 pub mod balloon_hover;
 pub mod balloon_visibility;
+/// `\![call,ghost,…]` の受け口。
+pub mod call_cue;
 /// `\![change,ghost,…]` の受け口。
 pub mod change_cue;
 pub mod consumer_ledger;

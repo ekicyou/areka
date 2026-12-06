@@ -23,6 +23,7 @@ pub fn reservation(stage: SwitchStage) -> SwitchInFlight {
             dir: "ghost/A".into(),
             name: Some("A".to_owned()),
             sakura_name: None,
+            shell_folder: String::new(),
         },
         stage,
         boot_event: None,

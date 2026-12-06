@@ -23,6 +23,8 @@ pub(crate) struct StartupInstall {
     pending: Option<Pending>,
     /// 起動の前に入れた物の控え（入れた順・起動の後に World へ移す）。
     carried: Vec<CarriedInstall>,
+    /// `callghost` で起動の後に呼ぶゴーストのフォルダ名（起動の後に World へ移す）。
+    call_after_boot: Option<String>,
 }
 
 #[derive(Debug)]
@@ -107,14 +109,15 @@ impl StartupInstall {
                 exe_dir,
             }),
             carried: Vec::new(),
+            call_after_boot: None,
         }
     }
 
     /// 根が決まった後に 1 回だけ（2 回目からは何もせず None）。`initial_install.nar` の依頼を先に、
     /// `--install` の並びを後に、別々の依頼として起動の前の口で手続きへ渡し、入った書庫を消し
     /// （`initial_install.nar` はいつも・`--install` は `deletesource` のときだけ）、控えを self に残す。
-    /// 読み取りだけなら出どころごとに断り、何も入れず何も消さない。答えは `callghost` で起こす
-    /// ゴーストのフォルダ名（使うときだけ）。
+    /// 読み取りだけなら出どころごとに断り、何も入れず何も消さない。答えは `callghost` で起動の後に
+    /// 呼ぶゴーストのフォルダ名（使うときだけ）。
     pub(crate) fn run_before_boot(
         &mut self,
         roots: &BasewareRoots,
@@ -240,8 +243,9 @@ pub(crate) fn resolve_boot(
 }
 
 /// 中身（テストは根の結果・旗・選び方を差し込む）。根が決まれば起動の前の道を通し、決まらなければ
-/// 入れる物があれば取り出して warn `startup_install_not_submitted`（`reason=root_missing`）を 1 件残す。どちらの後も、`callghost` の相手を添えて
-/// 起動の解決へ渡す（根の記録と告知の場面は `resolve_boot_with` が出す）。
+/// 入れる物があれば取り出して warn `startup_install_not_submitted`（`reason=root_missing`）を 1 件残す。どちらの後も
+/// 起動の解決へ進む（根の記録と告知の場面は `resolve_boot_with` が出す）。`callghost` の相手は起動の選びへ渡さず
+/// `startup` に残す。
 pub(crate) fn resolve_boot_with_env(
     resolved: Result<areka_session::roots::ResolvedRoots, areka_session::roots::RootError>,
     request: &BootRequest,
@@ -251,19 +255,19 @@ pub(crate) fn resolve_boot_with_env(
     pick: fn(usize) -> usize,
     prepare_ghost: fn(&BasewareRoots, &Path) -> PathBuf,
 ) -> Result<areka_session::boot_config::BootResolved, areka_session::alert::AlertScene> {
-    let call_ghost = match &resolved {
-        Ok(found) => startup.run_before_boot(&found.roots, request, before),
+    match &resolved {
+        Ok(found) => {
+            startup.call_after_boot = startup.run_before_boot(&found.roots, request, before)
+        }
         Err(_) => {
             if let Some(pending) = startup.pending.take() {
                 pending.record_not_submitted("root_missing");
             }
-            None
         }
-    };
+    }
     areka_session::boot_config::resolve_boot_with(
         resolved,
         request,
-        call_ghost.as_deref(),
         app_profile_dir,
         pick,
         prepare_ghost,
@@ -279,8 +283,12 @@ impl Drop for StartupInstall {
 }
 
 /// `main` から 1 度だけ（系の登録の後）。控えを入れた順に、窓口の記録と同じ受け皿と置換語へ置き
-/// （最後の 1 本が「最後に入れた物」）、持ち物を落とす。記憶へは書かず、ゴーストへイベントは送らない。
+/// （最後の 1 本が「最後に入れた物」）、`callghost` の相手を起動の後の呼び出しへ渡し、持ち物を落とす。
+/// 記憶へは書かず、ゴーストへイベントは送らない。
 pub(crate) fn install(world: &mut World, mut startup: StartupInstall) {
+    if let Some(folder) = startup.call_after_boot.take() {
+        world.insert_resource(super::startup_call::StartupCallGhost(folder));
+    }
     let carried = std::mem::take(&mut startup.carried);
     if !carried.is_empty() {
         tracing::info!(
@@ -396,7 +404,7 @@ impl BootTarget {
 /// `callghost` の判断の答え。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CallGhost {
-    /// 起こすゴーストのフォルダ名（並びの最後に入ったゴーストの書庫の本体の `place` の末尾）。
+    /// 起動の後に呼ぶゴーストのフォルダ名（並びの最後に入ったゴーストの書庫の本体の `place` の末尾）。
     Choose {
         folder: String,
     },
@@ -450,7 +458,7 @@ pub(crate) fn decide_call_ghost(facts: &CallGhostFacts<'_>) -> CallGhost {
             event = "startup_callghost_chosen",
             folder = %folder,
             origin = ?InstallOrigin::StartupArgs,
-            "[install] 最後に入ったゴーストを起こすゴーストに選びました"
+            "[install] 最後に入ったゴーストを起動の後に呼ぶゴーストに選びました"
         ),
         CallGhost::Skip(reason) => {
             let target = match reason {

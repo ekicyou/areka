@@ -8,6 +8,7 @@ use crate::relay_host::{QuerySlot, RelayHost};
 use crate::uplink::Uplink;
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -20,7 +21,7 @@ use areka_shiori_host_ipc::{
     FramingError, IpcError, MsgTag, copydata_payload, encode_hwnd_le, hwnd_from_u32, read_copydata,
     send_copydata, send_copydata_response,
 };
-use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_COPYDATA, WM_NULL};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 #[cfg(test)]
@@ -64,9 +65,9 @@ fn log_response_send_failure(what: &str, e: &IpcError) {
 
 /// 自窓へ `PostMessageW(WM_NULL)` を置き、メッセージループを起こす。
 /// 置けなければ `[helper]` の行で書いて偽を返す。
-pub(crate) fn wake_self(hwnd: HWND) -> bool {
-    // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。失敗は Err で返る。
-    match unsafe { PostMessageW(Some(hwnd), 0, WPARAM(0), LPARAM(0)) } {
+pub(crate) fn wake_self(hwnd: *mut c_void) -> bool {
+    // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。無効な窓なら失敗は Err で返る。
+    match unsafe { PostMessageW(Some(HWND(hwnd)), 0, WPARAM(0), LPARAM(0)) } {
         Ok(()) => true,
         Err(e) => {
             helper_log(&format!(
@@ -255,7 +256,7 @@ fn pump(s: &HelperShared) {
 /// DLL の呼び出しが戻ったとき、最中に来た UNLOAD があれば後始末して真を返す（呼び手は遅れた応答を
 /// 送らない・host はもう待っていない）。ack [1] は UNLOAD の受領のときに返し済み。
 /// まだ外側の呼び出しの最中（入れ子の腕）なら何もしない。後始末は外側が戻ってから行う。
-fn finish_deferred_unload(s: &HelperShared, self_hwnd: HWND, late: &str) -> bool {
+fn finish_deferred_unload(s: &HelperShared, self_hwnd: *mut c_void, late: &str) -> bool {
     if !s.unload_pending.get() || s.in_dll_call.get() {
         return false;
     }
@@ -277,7 +278,7 @@ fn error_response(s: &HelperShared) -> Vec<u8> {
 }
 
 /// 応答を親へ返す。応答方向なのでハング打ち切りの旗を付けず上限時間のみ。
-fn send_response(s: &HelperShared, self_hwnd: HWND, what: &str, payload: &[u8]) -> bool {
+fn send_response(s: &HelperShared, self_hwnd: *mut c_void, what: &str, payload: &[u8]) -> bool {
     match send_copydata_response(
         hwnd_from_u32(s.parent_hwnd),
         self_hwnd,
@@ -295,7 +296,7 @@ fn send_response(s: &HelperShared, self_hwnd: HWND, what: &str, payload: &[u8]) 
 
 /// LOAD の腕: 受信窓を読み、送りの列と `RelayHost` を組んで SHIORI を読み、流し切ってから読んだ口を返す。
 /// 送りの列は v4 のときだけ残す。
-fn load(s: &HelperShared, self_hwnd: HWND, payload: &[u8]) -> LoadAck {
+fn load(s: &HelperShared, self_hwnd: *mut c_void, payload: &[u8]) -> LoadAck {
     let inbox = frames::decode_load_params(payload).ok().flatten();
     if inbox.is_none() && !payload.is_empty() {
         helper_log(&format!(
@@ -343,7 +344,7 @@ fn load(s: &HelperShared, self_hwnd: HWND, payload: &[u8]) -> LoadAck {
 
 /// WndProc 本体。RESPONSE の宛先は起動時に決まった `parent_hwnd`、送信元は `self_hwnd`。
 /// 1 通返したらそれ以上の跨プロセス `SendMessage` は発行しない（循環待ちを作らない）。
-fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Option<LRESULT> {
+fn handle_message(s: &HelperShared, self_hwnd: *mut c_void, msg: &WindowMessage) -> Option<isize> {
     if msg.msg == WM_NULL {
         pump(s);
         return None;
@@ -356,7 +357,7 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
     let Some((dw_data, declared_len, payload)) = (unsafe { read_copydata(msg.lparam) }) else {
         s.bad_frames.set(s.bad_frames.get() + 1);
         helper_log("[helper] lparam が空の WM_COPYDATA を受領（無視）");
-        return Some(LRESULT(0));
+        return Some(0);
     };
 
     match classify_inbound(dw_data, declared_len, payload) {
@@ -394,7 +395,7 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
                 s.exit_code.set(EXIT_POISONED);
             }
             if finish_deferred_unload(s, self_hwnd, "RESPONSE") {
-                return Some(LRESULT(0));
+                return Some(0);
             }
 
             if send_response(s, self_hwnd, "RESPONSE", &response_bytes) {
@@ -426,7 +427,7 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
             };
             // 最中に UNLOAD が来ていれば、読めた SHIORI をそのまま外し、遅れた ack は送らない。
             if finish_deferred_unload(s, self_hwnd, "load-ack") {
-                return Some(LRESULT(0));
+                return Some(0);
             }
 
             if ack == LoadAck::Failed {
@@ -477,7 +478,7 @@ fn handle_message(s: &HelperShared, self_hwnd: HWND, msg: &WindowMessage) -> Opt
             helper_log(&format!("[helper] 不正フレーム受領（無視）: {err}"));
         }
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// message-only 窓を生成し、起動時に親へ HELLO を送る helper の窓。
@@ -499,14 +500,14 @@ impl HelperMessageWindow {
         let window = Window::new(
             WindowType::MessageOnly,
             shared,
-            move |state: Pin<&HelperShared>, msg: WindowMessage| -> Option<LRESULT> {
+            move |state: Pin<&HelperShared>, msg: WindowMessage| -> Option<isize> {
                 let self_hwnd = msg.hwnd;
                 handle_message(state.get_ref(), self_hwnd, &msg)
             },
         )
         .map_err(|e| format!("message-only 窓の生成に失敗: {e:?}"))?;
 
-        let self_hwnd: HWND = window.hwnd();
+        let self_hwnd = window.hwnd();
         let hello_payload = encode_hwnd_le(self_hwnd);
         let target = hwnd_from_u32(parent_hwnd);
         send_copydata(
@@ -537,7 +538,7 @@ impl HelperMessageWindow {
 
     /// 自窓 HWND（loopback セルフテストからの観測用）。
     #[cfg(test)]
-    fn hwnd(&self) -> HWND {
+    fn hwnd(&self) -> *mut c_void {
         self.window.hwnd()
     }
 

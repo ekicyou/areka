@@ -664,7 +664,7 @@ mod decide_tests {
     /// 窓のメッセージの配送点を通ったダブルクリックが押下の印を立てる（押下でない種は立てない）。
     #[test]
     fn dispatched_button_message_sets_press_mark() {
-        use crate::executor::util::WindowMessage;
+        use crate::ecs::WindowMessage;
         use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDBLCLK, WM_USER};
 

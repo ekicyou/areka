@@ -97,6 +97,21 @@ fn startup_seats_keep_both_in_boot_order_whichever_boots_first() {
 }
 
 #[test]
+fn called_seat_joins_mark_and_last_like_a_startup_seat() {
+    let both = "A|B".to_owned();
+    assert_eq!(
+        boot_pair(rig_for("A", "B"), "A", "B", GhostSeatOrigin::Called),
+        (
+            Some(both.clone()),
+            Some(both.clone()),
+            vec![(both.clone(), "A".to_owned()), pair(&both)],
+            0,
+        ),
+        "印・記憶・起こす前に印へ加えてから定常で記憶へ"
+    );
+}
+
+#[test]
 fn test_entry_seat_stays_out_of_mark_and_last() {
     assert_eq!(
         boot_pair(rig_for("A", "B"), "A", "B", GhostSeatOrigin::TestEntry),
@@ -105,56 +120,62 @@ fn test_entry_seat_stays_out_of_mark_and_last() {
 }
 
 #[test]
-fn argv_session_writes_neither_key_for_a_startup_seat() {
-    let mut rig = rig_for("A", "B");
-    rig.world.insert_resource(SeatRoster::new(false));
-    assert_eq!(
-        boot_pair(rig, "A", "B", GhostSeatOrigin::Startup),
-        (None, None, Vec::new(), 0)
-    );
+fn argv_session_writes_neither_key_for_a_startup_or_called_seat() {
+    for origin in [GhostSeatOrigin::Startup, GhostSeatOrigin::Called] {
+        let mut rig = rig_for("A", "B");
+        rig.world.insert_resource(SeatRoster::new(false));
+        assert_eq!(
+            boot_pair(rig, "A", "B", origin),
+            (None, None, Vec::new(), 0),
+            "{origin:?}"
+        );
+    }
 }
 
 #[test]
-fn readonly_run_writes_neither_key_for_a_startup_seat() {
-    let rig = rig_for("A", "B");
-    let app = rig.app_dir();
-    let _guard = WithholdGuard::under(&app);
-    let (_, _, writes, withheld) = boot_pair(rig, "A", "B", GhostSeatOrigin::Startup);
-    assert_eq!(
-        (writes, withheld, app.exists()),
-        (Vec::new(), 2, false),
-        "書いた記録・控えた記録（起こす前と定常）・置き場"
-    );
+fn readonly_run_writes_neither_key_for_a_startup_or_called_seat() {
+    for origin in [GhostSeatOrigin::Startup, GhostSeatOrigin::Called] {
+        let rig = rig_for("A", "B");
+        let app = rig.app_dir();
+        let _guard = WithholdGuard::under(&app);
+        let (_, _, writes, withheld) = boot_pair(rig, "A", "B", origin);
+        assert_eq!(
+            (writes, withheld, app.exists()),
+            (Vec::new(), 2, false),
+            "書いた記録・控えた記録（起こす前と定常）・置き場: {origin:?}"
+        );
+    }
 }
 
 #[test]
-fn refused_startup_boot_takes_the_ghost_back_out_of_the_mark() {
-    let (mut rig, a) = rig_with_a(FakeShiori::WiringFail);
-    let b_dir = rig.root.ghost_dir("B");
+fn refused_startup_or_called_boot_takes_the_ghost_back_out_of_the_mark() {
+    for origin in [GhostSeatOrigin::Startup, GhostSeatOrigin::Called] {
+        let (mut rig, a) = rig_with_a(FakeShiori::WiringFail);
+        let b_dir = rig.root.ghost_dir("B");
 
-    let (got, events) =
-        capture(|| boot_extra_seat(&mut rig.world, &b_dir, GhostSeatOrigin::Startup));
-    let marks: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("roster_written"))
-        .filter_map(|e| e.field("running").map(str::to_owned))
-        .collect();
-    let observed = (
-        matches!(got, Err(ExtraSeatRefusal::BootFailed { .. })),
-        marks,
-        read_session_mark(&rig.app_dir()),
-        read_last_ghost(&rig.app_dir()),
-    );
-    assert!(shut_down(&mut rig, a));
+        let (got, events) = capture(|| boot_extra_seat(&mut rig.world, &b_dir, origin));
+        let marks: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("roster_written"))
+            .filter_map(|e| e.field("running").map(str::to_owned))
+            .collect();
+        let observed = (
+            matches!(got, Err(ExtraSeatRefusal::BootFailed { .. })),
+            marks,
+            read_session_mark(&rig.app_dir()),
+            read_last_ghost(&rig.app_dir()),
+        );
+        assert!(shut_down(&mut rig, a));
 
-    assert_eq!(
-        observed,
-        (
-            true,
-            vec!["A|B".to_owned(), "A".to_owned()],
-            Some("A".to_owned()),
-            Some("A".to_owned()),
-        ),
-        "断り・起こす前に加えて断りで外す・印・記憶"
-    );
+        assert_eq!(
+            observed,
+            (
+                true,
+                vec!["A|B".to_owned(), "A".to_owned()],
+                Some("A".to_owned()),
+                Some("A".to_owned()),
+            ),
+            "断り・起こす前に加えて断りで外す・印・記憶: {origin:?}"
+        );
+    }
 }

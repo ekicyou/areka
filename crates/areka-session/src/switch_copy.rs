@@ -71,25 +71,37 @@ pub(crate) fn start(
     SwitchCopy::Running(rx)
 }
 
-/// 写しの答えを 1 回だけ覗く（届いていなければ `None`）。受信端が切れていたら元のフォルダ（error）。
-fn try_take(flight: &mut SwitchInFlight) -> Option<PathBuf> {
-    let SwitchCopy::Running(rx) = &flight.copy else {
+/// 写しの答えを 1 回だけ覗く（写し中でない・届いていなければ `None`）。受け取ったら `Done` にする。
+/// 受信端が切れていたら `lost` を呼んで元のフォルダ `origin` を答えにする（切り替えと呼び出しで分け合う）。
+pub(crate) fn take_done(
+    copy: &mut SwitchCopy,
+    origin: &Path,
+    lost: impl FnOnce(),
+) -> Option<PathBuf> {
+    let SwitchCopy::Running(rx) = copy else {
         return None;
     };
     let dir = match rx.try_recv() {
         Ok(dir) => dir,
         Err(TryRecvError::Empty) => return None,
         Err(TryRecvError::Disconnected) => {
-            tracing::error!(
-                event = "ghost_switch_copy_lost",
-                ghost = %flight.target.folder,
-                "写しのスレッドが答えを返さずに終わった——元のフォルダから起こす"
-            );
-            flight.target.dir.clone()
+            lost();
+            origin.to_path_buf()
         }
     };
-    flight.copy = SwitchCopy::Done(dir.clone());
+    *copy = SwitchCopy::Done(dir.clone());
     Some(dir)
+}
+
+fn try_take(flight: &mut SwitchInFlight) -> Option<PathBuf> {
+    let folder = &flight.target.folder;
+    take_done(&mut flight.copy, &flight.target.dir, || {
+        tracing::error!(
+            event = "ghost_switch_copy_lost",
+            ghost = %folder,
+            "写しのスレッドが答えを返さずに終わった——元のフォルダから起こす"
+        );
+    })
 }
 
 /// `switch_to` の先頭で呼ぶ。起こすフォルダを答える（写す要なし＝切替先のまま・写し終えた＝答えの

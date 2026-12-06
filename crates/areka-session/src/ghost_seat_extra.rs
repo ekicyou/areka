@@ -11,8 +11,8 @@ use crate::boot_config::{
 };
 use crate::boot_resolve::{GhostDecision, GhostRoute, pick_index};
 use crate::ghost_session::{
-    GhostBootInputsSource, GhostSeatOrigin, GhostSeats, boot_extra_strict, commit_ghost_windows,
-    prepare_ghost_windows, seat_session,
+    GhostBootInputsSource, GhostSeatOrigin, boot_extra_strict, commit_ghost_windows,
+    prepare_ghost_windows, seat_running, seat_session,
 };
 
 /// 2 体目以降を起こさなかった理由。
@@ -28,25 +28,42 @@ pub enum ExtraSeatRefusal {
     BootFailed { reason: String },
 }
 
-/// 指定したゴーストを `origin` の 2 体目以降の席として起こす。
-///
-/// すでに動いている席の窓・台本・SHIORI には触れない。断るときは理由を記録してから `Err` を返し、
-/// 席も窓も残さない。起動のイベントは 1 体目と同じ順で、前回はきれいに終わった扱い。
-/// App の範囲を書く由来なら、起こす前に起動中の印へ加え、起こせなければ外す。
+/// 指定したゴーストを `origin` の 2 体目以降の席として、kanade へはふつうの起動として起こす。
 pub fn boot_extra_seat(
     world: &mut World,
     ghost_dir: &Path,
     origin: GhostSeatOrigin,
 ) -> Result<GhostSeatId, ExtraSeatRefusal> {
+    boot_extra_seat_with(world, ghost_dir, origin, BootOrigin::Plain)
+}
+
+/// 指定したゴーストを `origin` の 2 体目以降の席として、kanade への起動の由来 `boot` で起こす。
+///
+/// すでに動いている席の窓・台本・SHIORI には触れない。断るときは理由を記録してから `Err` を返し、
+/// 席も窓も残さない。同じゴースト（フォルダ名）がほかの席で動いていれば、窓・名簿・SHIORI より前に断る。
+/// 起動のイベントは 1 体目と同じ順で、前回はきれいに終わった扱い。
+/// App の範囲を書く由来なら、起こす前に起動中の印へ加え、起こせなければ外す。
+pub fn boot_extra_seat_with(
+    world: &mut World,
+    ghost_dir: &Path,
+    origin: GhostSeatOrigin,
+    boot: BootOrigin,
+) -> Result<GhostSeatId, ExtraSeatRefusal> {
     let dir = ghost_dir.display().to_string();
-    if let Some(seated) = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.seat_of_folder(ghost_dir))
-    {
+    let ghost = GhostDecision {
+        route: GhostRoute::Pointed,
+        dir: ghost_dir.to_path_buf(),
+        folder: ghost_dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned()),
+    };
+    let folder = crate::boot_resolve::running_folder(&ghost);
+    if let Some(seated) = seat_running(world, &folder, None) {
         tracing::warn!(
             event = "extra_seat_duplicate",
             seat = %seated,
             ghost = %dir,
+            reason = "running_in_other_seat",
             "同じゴーストがもう動いているので、2 体目として起こさない"
         );
         return Err(ExtraSeatRefusal::DuplicateGhost { seated });
@@ -63,13 +80,6 @@ pub fn boot_extra_seat(
     let (Some(roots), true) = (roots, world.contains_non_send::<GhostBootInputsSource>()) else {
         return Err(boot_failed(&dir, "no_context".to_owned()));
     };
-    let ghost = GhostDecision {
-        route: GhostRoute::Pointed,
-        dir: ghost_dir.to_path_buf(),
-        folder: ghost_dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned()),
-    };
     let last = LastResort::DefaultGhost { booting: &ghost };
     let balloon = resolve_balloon_or_last_resort(&roots, ghost_dir, last, pick_index)
         .map_err(|unresolved| unreadable(&dir, "balloon", unresolved.to_string()))?;
@@ -79,7 +89,6 @@ pub fn boot_extra_seat(
     };
     let prepared = prepare_ghost_windows(world, &cfg)
         .map_err(|err| unreadable(&dir, "windows", err.to_string()))?;
-    let folder = crate::boot_resolve::running_folder(&ghost);
     if origin.writes_app_scope()
         && let Err(failure) =
             crate::seat_roster::try_update(world, |roster, app| roster.add(app, &folder))
@@ -87,7 +96,7 @@ pub fn boot_extra_seat(
         crate::write_failure::fatal(world, failure);
         return Err(boot_failed(&dir, "roster_write".to_owned()));
     }
-    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, BootOrigin::Plain);
+    let inputs = (world.non_send::<GhostBootInputsSource>().0)(&cfg, boot);
     let Ok(session) =
         boot_extra_strict(world, inputs, &prepared.descript, &ghost, &balloon, origin)
     else {

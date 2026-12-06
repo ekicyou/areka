@@ -34,17 +34,31 @@ fn create() -> windows::core::Result<ID2D1Device> {
     }
 }
 
+/// `static` に置く WARP の D2D の装置（MULTI_THREADED の工場から作ったものだけを持つ）。
+#[derive(Clone)]
+pub(crate) struct WarpDevice(pub(crate) ID2D1Device);
+
+// SAFETY: WarpDevice は `ID2D1Device` を持つ。
+// 作る: `warp_d2d_device` を最初に呼んだスレッド（`OnceLock` が 1 度だけ作る）。使う: 呼ぶどのスレッドも
+// （複製した参照を返す）。捨てる: 捨てない（`static`）。
+// 健全な理由: 装置は MULTI_THREADED の工場（`D2D1_FACTORY_TYPE_MULTI_THREADED`）から作るので、
+// D2D が工場の中で呼び出しを直列化し、どのスレッドから同時に呼んでもよい。
+unsafe impl Send for WarpDevice {}
+// SAFETY: 共有の参照 `&WarpDevice` は `static` を通してどのスレッドも持つが、MULTI_THREADED の工場が直列化するので同時の呼び出しも安全。
+unsafe impl Sync for WarpDevice {}
+
 /// WARP の D2D の装置（プロセスで 1 つ・MULTI_THREADED の工場）を返す。作れなければ `error!` を残して `Err`。
 pub fn warp_d2d_device() -> windows::core::Result<ID2D1Device> {
-    static WARP: OnceLock<windows::core::Result<ID2D1Device>> = OnceLock::new();
+    static WARP: OnceLock<windows::core::Result<WarpDevice>> = OnceLock::new();
     WARP.get_or_init(|| {
-        let device = create();
+        let device = create().map(WarpDevice);
         if let Err(e) = &device {
             error!(error = ?e, "[Offscreen] WARP D2D device creation failed");
         }
         device
     })
     .clone()
+    .map(|d| d.0)
 }
 
 /// 画面の外へ描いた絵（乗算済み BGRA・1 行＝幅×4 バイト）。

@@ -3,9 +3,9 @@
 //! 境界を越えるのはバイト列だけで、数は全部リトルエンディアンの固定の幅。
 //! 時刻は引数で受け、この中では時計を呼ばない。
 
+use core::ffi::c_void;
 use core::time::Duration;
 
-use windows::Win32::Foundation::HWND;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 
 use crate::{IpcError, MsgTag, SendFlavor, send_cds};
@@ -173,8 +173,8 @@ pub fn remaining(now_tick: u64, deadline_tick: u64) -> Option<Duration> {
 /// （同じプロセスの中では WM_COPYDATA は写されずポインタがそのまま渡る）。そのときだけ枠と
 /// 中身を手放して読む先を生かす（漏れるのはその 1 通ぶん）。ほかの戻りでは解放する。
 pub fn send_copydata_detached(
-    target: HWND,
-    self_hwnd: HWND,
+    target: *mut c_void,
+    self_hwnd: *mut c_void,
     tag: MsgTag,
     payload: Vec<u8>,
     timeout: Duration,

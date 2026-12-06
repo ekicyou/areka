@@ -23,10 +23,16 @@ pub struct WindowDragContext {
     pub constraint: Option<DragConstraint>,
 }
 
-// HWND は *mut c_void を含むため自動的に Send/Sync を実装しないが、
-// Resource に置くには Send/Sync が要る。ウィンドウハンドルは実質的にただの整数値で、読み書きはどれも同じ UI スレッド。
-// Arc<Mutex> でラップされているため、データ競合も発生しない。
+// SAFETY: WindowDragContext は `hwnd: Option<HWND>` を持つ（`WindowDragContextResource` の `Arc<Mutex<…>>` の中に入る）。
+// 作る: UI スレッド（`EcsWorld::new` が既定値の資源を入れ、Input の `dispatch_drag_events` がドラッグの始まりに `set` で書く。
+// World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを
+// UI スレッドに固定する）。使う: 同じ UI スレッドだけ（`get` の写しを `update_dragging` が読み、それを呼ぶのは Input の
+// `dispatch_drag_events` と窓の手続きの `WM_MOUSEMOVE`。areka-placement ではバルーンのドラッグの observer が呼ぶ
+// `balloon_drag_held` が `&World` から読む）。捨てる: UI スレッド（`dispatch_drag_events` がドラッグの終わりに `clear` で既定値へ戻し、
+// 資源は UI スレッドが持つ World と一緒に落ちる。`get` の写しは読んだ関数の中で落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、読み書きは `Mutex` が直列にする。
 unsafe impl Send for WindowDragContext {}
+// SAFETY: 共有の参照 `&WindowDragContext` を持つのは錠を取った UI スレッドの関数だけ（上と同じ World の持ち方とスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for WindowDragContext {}
 
 impl WindowDragContext {

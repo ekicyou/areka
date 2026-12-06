@@ -278,7 +278,7 @@ mod window_tests {
         // SAFETY: parent.hwnd() は有効。&cds と payload は本呼び出し中生存。
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                parent.hwnd(),
+                win32_hwnd(parent.hwnd()),
                 WM_COPYDATA,
                 Some(WPARAM(sender as usize)),
                 Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
@@ -300,7 +300,7 @@ mod window_tests {
             // SAFETY: parent.hwnd() は有効。lparam が空の WM_COPYDATA を同期送出するだけ。
             unsafe {
                 let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                    parent.hwnd(),
+                    win32_hwnd(parent.hwnd()),
                     WM_COPYDATA,
                     Some(WPARAM(parent.hwnd_u32() as usize)),
                     Some(LPARAM(0)),

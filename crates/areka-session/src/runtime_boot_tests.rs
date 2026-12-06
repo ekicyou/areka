@@ -106,6 +106,9 @@ fn installed(world: &World) -> usize {
         world.first_seat_map::<ChangeRx>().is_some(),
         world.first_seat_map::<SwitchRx>().is_some(),
         world.first_seat_map::<ReloadRx>().is_some(),
+        world
+            .first_seat_map::<crate::ghost_call_progress::CallRx>()
+            .is_some(),
     ]
     .into_iter()
     .filter(|b| *b)
@@ -128,39 +131,46 @@ fn first_sink_sends_scope_naming() {
     );
 }
 
-/// 束から組まれる受け口の列は、最後から 2 本目が読み直しの受け口・最後が常に手前の受け口（どちらも
-/// 受信端へ届く）である。
+/// 束から組まれる受け口の列は、末尾の 3 本が読み直し・常に手前・呼び出しの受け口の順で、どれも
+/// 受信端へ届く。
 #[test]
-fn sinks_are_fourteen_with_reload_then_window_state_last() {
+fn sinks_are_fifteen_ending_with_reload_window_state_and_call() {
     let rig = rig();
     let world = World::new();
     let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
     assert_eq!(
         sinks.len(),
-        14,
-        "名指しの受け口と 11 本の並びの後ろに読み直しの受け口、その後ろに常に手前の受け口"
+        15,
+        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出しの受け口"
     );
 
     sinks[12].emit(carrier_cue("reload", &["ghost"]));
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         1,
-        "最後から 2 本目の受け口は読み直しの受信端へ送る"
+        "13 本目の受け口は読み直しの受信端へ送る"
     );
 
-    sinks
-        .last_mut()
-        .expect("最後の受け口")
-        .emit(carrier_cue("set", &["windowstate", "stayontop"]));
+    sinks[13].emit(carrier_cue("set", &["windowstate", "stayontop"]));
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
         1,
-        "最後の受け口は常に手前の受信端へ送る"
+        "14 本目の受け口は常に手前の受信端へ送る"
     );
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         0,
         "常に手前の指令は読み直しの線へ行かない"
+    );
+
+    sinks
+        .last_mut()
+        .expect("最後の受け口")
+        .emit(carrier_cue("call", &["ghost", "B"]));
+    assert_eq!(
+        lines.call_rx.try_iter().count(),
+        1,
+        "最後の受け口は呼び出しの受信端へ送る"
     );
 }
 
@@ -173,10 +183,10 @@ fn rebuilt_window_state_sink_reaches_the_same_line() {
     let on = || carrier_cue("set", &["windowstate", "stayontop"]);
 
     let (mut first, _) = runtime_sinks(&world, &rig.sources);
-    first.last_mut().expect("最後の受け口").emit(on());
+    first[13].emit(on());
     drop(first);
     let (mut rebuilt, _) = runtime_sinks(&world, &rig.sources);
-    rebuilt.last_mut().expect("最後の受け口").emit(on());
+    rebuilt[13].emit(on());
 
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
@@ -244,7 +254,7 @@ fn successful_boot_installs_receivers() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
-    assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
+    assert_eq!(installed(&world), 6, "成功で受信端 6 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);
     drop(sample);

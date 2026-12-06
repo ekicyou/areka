@@ -11,6 +11,7 @@
 //! | §7 | 既定の見た目が下線つきのバルーンでは、飾りの無い行にも線が出る＝全部の字に下線を積んだ行とバイトで一致し、線の無い行とは違う |
 //! | §8 | 線を面の内側へ寄せた最下行の後に 1 行送ったフレームが、同じ中身を 1 フレームで全部描いた面とバイトで一致する（寄せた線が送られて字の下に残らない・実 GPU） |
 //! | §9 | 右から左の横書き（右から左の段落のアラビア文字・左から右の段落の中のアラビア文字の区間）の areka の塗り方を `offset` だけ下げると、D2D 自身の下線と覆う画素の範囲が同じ・各成分の差 4/255 以下で一致する（実 GPU） |
+//! | §10 | 受け手は `Send + Sync + 'static`。記録の錠が毒か再入で取れないと、受け手と呼び手が `error!` を残し、集めは `Err` |
 
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Brush};
@@ -27,7 +28,7 @@ use wintf::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
 use super::super::test_support::{
     Rig, default_and_decorated_strokes, draw_offscreen, live_diff_model_font,
 };
-use super::{FAIL_RECORDING, FAIL_RESTORE, collect_underlines};
+use super::{FAIL_RECORDING, FAIL_RESTORE, UnderlineRecorder, collect_underlines, draw_recording};
 use crate::TextLayerError;
 use crate::draw::{ResolvedFont, create_text_format};
 use crate::underline::{ReadingAxis, stroke_rect};
@@ -854,4 +855,84 @@ fn right_to_left_span_in_a_left_to_right_paragraph_matches_d2d_own_underline_dra
         readings.iter().all(|&r| r == ReadingAxis::RightToLeft),
         "左から右の段落の中の右から左の区間の線の向き: {readings:?}"
     );
+}
+
+// ────────────────────────── §10 受け手の境界と、錠を取れないときの失敗
+
+#[test]
+fn the_receiver_is_send_sync_static() {
+    fn assert_bounds<T: Send + Sync + 'static>() {}
+    assert_bounds::<UnderlineRecorder>();
+}
+
+fn recorder() -> UnderlineRecorder {
+    UnderlineRecorder {
+        scale: 1.0,
+        recorded: Default::default(),
+        failure: Default::default(),
+        bitmap_faces: Default::default(),
+    }
+}
+
+fn poison<T>(lock: &std::sync::Mutex<T>) {
+    let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = lock.lock();
+        panic!("錠を毒にする");
+    }));
+    assert!(poisoned.is_err() && lock.is_poisoned());
+}
+
+/// 下線を立てた行を `recorder` で集め、結果と `error!` の件数を返す。
+fn draw_underlined(recorder: UnderlineRecorder) -> (Result<usize, TextLayerError>, usize) {
+    let factory = factory();
+    let (_format, layout) = layout(&factory, "ＭＳ ゴシック", 12, "あいう");
+    unsafe { layout.SetUnderline(true, range(0, 3)) }.expect("下線を立てる");
+    let (result, counts) = log_capture_kit::count_levels(|| {
+        draw_recording(&layout, recorder, (0.0, 0.0)).map(|lines| lines.len())
+    });
+    (result, counts.error)
+}
+
+#[test]
+fn a_poisoned_record_lock_fails_in_the_receiver_and_the_caller() {
+    let recorder = recorder();
+    poison(&recorder.recorded);
+    let (result, errors) = draw_underlined(recorder);
+    assert!(
+        matches!(result, Err(TextLayerError::Device { .. })),
+        "{result:?}"
+    );
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn a_record_lock_held_by_the_caller_fails_in_the_receiver_and_the_caller() {
+    let recorder = recorder();
+    let recorded = std::sync::Arc::clone(&recorder.recorded);
+    let _held = recorded.try_lock().expect("錠を持つ");
+    let (result, errors) = draw_underlined(recorder);
+    assert!(
+        matches!(result, Err(TextLayerError::Device { .. })),
+        "{result:?}"
+    );
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn a_poisoned_failure_lock_fails_in_the_caller() {
+    let recorder = recorder();
+    poison(&recorder.failure);
+    let (result, errors) = draw_underlined(recorder);
+    assert!(
+        matches!(result, Err(TextLayerError::Device { .. })),
+        "{result:?}"
+    );
+    assert_eq!(errors, 1, "呼び手が 1 行");
+}
+
+#[test]
+fn a_healthy_receiver_records_one_line() {
+    let (result, errors) = draw_underlined(recorder());
+    assert_eq!(result.expect("集められる"), 1);
+    assert_eq!(errors, 0);
 }

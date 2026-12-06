@@ -93,7 +93,7 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
 /// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
 /// （SHIORI のリソース名を持たない）を並べる。
 #[test]
-fn frame_captions_table_is_the_thirteen_rows() {
+fn frame_captions_table_is_the_fourteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
         Frame::ORDER.len(),
@@ -103,6 +103,11 @@ fn frame_captions_table_is_the_thirteen_rows() {
         FRAME_CAPTIONS,
         [
             (Some("ghostrootbutton.caption"), Frame::Ghost, "ゴースト"),
+            (
+                Some("callghostrootbutton.caption"),
+                Frame::CallGhost,
+                "他のゴーストを呼ぶ"
+            ),
             (Some("shellrootbutton.caption"), Frame::Shell, "シェル"),
             (
                 Some("balloonrootbutton.caption"),

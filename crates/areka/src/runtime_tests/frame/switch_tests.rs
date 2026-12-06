@@ -497,6 +497,7 @@ fn reached_after_assets_requests_one_replace_per_kind() {
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Completed),
+                script: None,
             },
         );
         let second = frame(&mut rig);
@@ -548,7 +549,13 @@ fn reached_after_assets_requests_one_replace_per_kind() {
 fn assets_and_reached_in_one_frame_commit_without_recheck() {
     let mut rig = rig(SkinKind::Balloon);
     deliver(&mut rig, Ok(balloon_built()));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);
     let got = (
@@ -573,7 +580,13 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     frame(&mut rig);
     rig.world
         .put_first_seat_map(crate::session_tests::reservation(SwitchStage::SendOff));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);
     let got = (records(&events), stage(&rig.world), kanade, slot(&rig));
@@ -604,7 +617,13 @@ fn bridge_gone_at_commit_drops_with_one_error() {
     let mut rig = rig(SkinKind::Shell);
     rig.wiring.swap_slot = Weak::new();
     deliver(&mut rig, Ok(shell_built()));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let got = (records(&events), stage(&rig.world), slot(&rig));
     assert_eq!(
@@ -639,7 +658,13 @@ fn no_frame_time_at_commit_drops_with_one_error() {
         let mut rig = rig(kind);
         rig.world.remove_resource::<wintf::ecs::FrameTime>();
         deliver(&mut rig, Ok(built));
-        reply(&mut rig, TalkGap::Reached { marked: None });
+        reply(
+            &mut rig,
+            TalkGap::Reached {
+                marked: None,
+                script: None,
+            },
+        );
         let events = frame(&mut rig);
         let seen = (records(&events), stage(&rig.world), slot(&rig));
         got.push((kind, seen, replaces(rig)));
@@ -678,7 +703,13 @@ fn seriko_send_failure_empties_the_slot() {
         rig.seriko.is_finished()
     })
     .expect("seriko が閉鎖の便りを処理して終わる");
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let got = (records(&events), stage(&rig.world), slot(&rig));
     assert_eq!(
@@ -713,7 +744,10 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
             None,
         ),
         (
-            TalkGap::Reached { marked: None },
+            TalkGap::Reached {
+                marked: None,
+                script: None,
+            },
             rec("skin_switch_replace_sent", Level::DEBUG, None, None),
             Some("committed"),
         ),
@@ -723,6 +757,7 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Replaced),
+                script: None,
             },
         );
         let early = frame(&mut rig);
@@ -763,7 +798,13 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
 #[test]
 fn recheck_send_failure_drops_with_one_error() {
     let mut rig = rig(SkinKind::Balloon);
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     frame(&mut rig);
     let (_, dead) = mpsc::channel();
     drop(std::mem::replace(&mut rig.kanade, dead));
@@ -824,6 +865,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Completed),
+                script: None,
             },
         );
         frame(&mut rig);

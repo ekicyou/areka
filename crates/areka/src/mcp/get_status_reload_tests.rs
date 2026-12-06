@@ -392,8 +392,11 @@ fn script_reload_waiting_in_the_receiver_covers_an_idle_reply() {
 fn cover_does_not_advance_the_mark_waiting_for_the_gap() {
     let mut rig = context_rig("areka-mcp-status-gap-stays");
     let gap = start_shiori(&mut rig);
-    gap.send(TalkGap::Reached { marked: None })
-        .expect("受け手は印にある");
+    gap.send(TalkGap::Reached {
+        marked: None,
+        script: None,
+    })
+    .expect("受け手は印にある");
 
     let pending = ask_active(&mut rig.world);
     drain(&mut rig.world);

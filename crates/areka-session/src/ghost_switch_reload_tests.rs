@@ -361,6 +361,124 @@ fn a_failed_shiori_rebuild_falls_back_to_the_default_ghost() {
     );
 }
 
+/// 呼ばれて起動の台詞を終えていない席の組み直しの失敗: 既定へ戻さず席を降ろし、呼べなかったと 1 本だけ記録する。
+#[test]
+fn a_failed_shiori_rebuild_of_a_called_seat_still_booting_does_not_fall_back() {
+    use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    use crate::seat_arrival::ArrivalPending;
+
+    let mut rig = boot_event_tests::running_a(vec![
+        ("A", a_shiori_script()),
+        (
+            DEFAULT_GHOST_FOLDER,
+            FakeShiori::Scripted(Box::new(|| standard_script(r"\0emo2\e"))),
+        ),
+    ]);
+    // 最初の起動の台詞の終わりの知らせに控えを使わせないよう、捨て札の控えが使い切られるまで回す。
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Changed {
+            prev: crate::seat_arrival::GhostFace {
+                sakura_name: String::new(),
+                name: String::new(),
+                shell_folder: String::new(),
+            },
+            script: None,
+        },
+    );
+    assert!(rig.pump_talking_until(|rig| {
+        areka_placement::seat::in_seat_map::<ArrivalPending>(&rig.world, GhostSeatId::FIRST)
+            .is_none()
+    }));
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Called {
+            caller: GhostSeatId::FIRST,
+            caller_folder: "caller".into(),
+        },
+    );
+    break_boot(&mut rig, "A");
+
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(SwitchRig::exit_requested))
+    });
+    let default_loads = rig.calls(DEFAULT_GHOST_FOLDER).len();
+    assert!(rig.shutdown());
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    assert_eq!(default_loads, 0, "既定を起こさない: {events:?}");
+    assert_eq!(
+        (
+            count_event(&events, "ghost_switch_default_skipped_call_booting"),
+            count_event(&events, "ghost_call_failed"),
+        ),
+        (1, 1),
+        "{events:?}"
+    );
+}
+
+/// 呼ばれて起動の台詞を終えていない既定の席が最後の席で組み直しに失敗: 呼べなかったと記録し、
+/// アプリを終える前に名簿から外す（起動中の印に残らない）。
+#[test]
+fn a_failed_shiori_rebuild_of_the_last_called_default_seat_leaves_the_roster() {
+    use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    use crate::seat_arrival::ArrivalPending;
+
+    let mut rig = SwitchRig::new(vec![(DEFAULT_GHOST_FOLDER, a_shiori_script())]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    rig.plant_boot_record(DEFAULT_GHOST_FOLDER);
+    rig.boot(DEFAULT_GHOST_FOLDER);
+    assert!(rig.wait_steady(), "既定が定常に着く");
+    // 最初の起動の台詞の終わりの知らせに控えを使わせないよう、捨て札の控えが使い切られるまで回す。
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Changed {
+            prev: crate::seat_arrival::GhostFace {
+                sakura_name: String::new(),
+                name: String::new(),
+                shell_folder: String::new(),
+            },
+            script: None,
+        },
+    );
+    assert!(rig.pump_talking_until(|rig| {
+        areka_placement::seat::in_seat_map::<ArrivalPending>(&rig.world, GhostSeatId::FIRST)
+            .is_none()
+    }));
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Called {
+            caller: GhostSeatId::FIRST,
+            caller_folder: "caller".into(),
+        },
+    );
+    break_boot(&mut rig, DEFAULT_GHOST_FOLDER);
+    let profile = rig.app_dir();
+
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(SwitchRig::exit_requested))
+    });
+    let mark = crate::boot_resolve::read_session_mark(&profile);
+    assert!(rig.shutdown());
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    assert_eq!(
+        (
+            count_event(&events, "ghost_switch_fatal"),
+            count_event(&events, "ghost_call_failed"),
+        ),
+        (1, 1),
+        "{events:?}"
+    );
+    assert_eq!(mark, None, "起動中の印に残らない: {events:?}");
+}
+
 /// 組み直しの失敗・切替先が既定: 既定のゴーストの新しい SHIORI を起こせなければ、既定へ
 /// 戻す試みをせずに致命で終わる（`ghost_switch_fatal` の 1 件・組み直しの後に起こす試みが無い）。
 ///

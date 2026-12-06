@@ -206,7 +206,8 @@ fn on_prefetch_reply(
 /// 起動の根の表（ukadoc の「204 なら続けて」の木の根を 1 つ選ぶ）。
 ///
 /// 起動記録なし（`first_boot`）→ `OnFirstBoot`（由来を問わず最優先）。切替で来た
-/// （[`BootOrigin::ChangedFrom`]）→ `OnGhostChanged`。ネットワーク更新で読み直した
+/// （[`BootOrigin::ChangedFrom`]）→ `OnGhostChanged`。呼ばれた（[`BootOrigin::Called`]）→
+/// `OnGhostCalled`。ネットワーク更新で読み直した
 /// （[`BootOrigin::Updated`]）→ 渡された名前と Reference の GET（204 でも `OnBoot` へ続けない）。
 /// それ以外（`Plain`・`Halted`）→ 根なし
 /// （`OnBoot` だけ。`Halted` の Ref6/7 は [`events::on_boot`] が載せる）。範囲外の根は
@@ -219,6 +220,11 @@ fn boot_root(state: &State, config: &KanadeConfig) -> Option<ShioriCall> {
     }
     match &config.boot_origin {
         BootOrigin::ChangedFrom(from) => Some(events::on_ghost_changed(
+            from,
+            &config.shell_folder,
+            snapshot,
+        )),
+        BootOrigin::Called(from) => Some(events::on_ghost_called(
             from,
             &config.shell_folder,
             snapshot,
@@ -302,6 +308,10 @@ fn to_baseware_version(
         // 204 かつ epilogue 空（通常起動・既存全ケース）: StartTalk なし・BootVersion{talk: None}（不変）。
         None
     };
+    super::talk_record::begin_boot(
+        &mut state,
+        talk.as_ref().map(|t| (t.talk_id, t.script.clone())),
+    );
     // フェーズを先に確定してからスナップショットを撮る（送出時点の phase）。
     state.phase = Phase::BootVersion { talk };
     actions.push(Action::ShioriRequest(events::baseware_version(

@@ -69,6 +69,7 @@ mod cli;
 
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
+mod panic_report;
 
 /// 起動の引数の 2 体目以降を、1 体目の起動の直後に起こす。
 mod seat_extra_boot;
@@ -89,7 +90,7 @@ fn main() -> Result<()> {
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
-    human_panic::setup_panic!();
+    panic_report::install();
 
     // RUST_LOG が未設定・非UTF-8・不正な構文なら "info" へフォールバックする（panic 経路なし）。
     log_history::init();

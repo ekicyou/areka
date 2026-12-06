@@ -142,16 +142,22 @@ const ALLOWED_ENTRY_POINT_USES: &[(&str, Why, &str)] = &[
         "本番の落とし場所 %TEMP%\\areka\\download\\（areka-P0-network-update 要件 6.6）。フォルダは 7 日の掃除のために固定、\
          中のファイル名はプロセス識別子＋単調連番で一意化済み。テストは差し替えの口で窓口の一時フォルダを渡す",
     ),
+    (
+        "crates/areka/src/panic_report.rs",
+        Why::ProcessUnique,
+        "本番の panic の知らせの落とし場所 %TEMP%（本番へ dev-dependency は持ち込めない）。\
+         ファイル名は時刻＋プロセス識別子＋単調連番で一意化し create_new で作る。テストは書き先の口で窓口の一時フォルダを渡す",
+    ),
 ];
 
 /// [`ALLOWED_ENTRY_POINT_USES`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_COUNT: usize = 1;
+const ALLOWED_COUNT: usize = 2;
 
 /// 種別ごとの件数（逐語）。表の**中身**が黙って入れ替わらないようにする。
 ///
 /// 件数の合計だけを縛ると、一意化を止めた 1 件を「読み出しのみ」と言い換えて総数を保つ、
 /// という書き換えが通ってしまう。種別ごとに割っておけば分類の移動も明示的な編集になる。
-const PROCESS_UNIQUE_COUNT: usize = 1;
+const PROCESS_UNIQUE_COUNT: usize = 2;
 /// 同上（読み出しのみ）。
 const READ_ONLY_COUNT: usize = 0;
 

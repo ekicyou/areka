@@ -70,6 +70,7 @@ pub(crate) mod talk_gap;
 mod talk_meta;
 /// SHIORI の応答で始まるトークの出どころ（出口の付与と引き下げの記録）。
 mod talk_origin;
+mod talk_record;
 /// 運行表の翻訳（`OnTranslate`）——帳簿の型・元のイベントの控え・応答の読み。
 pub(crate) mod translate;
 /// 既存テスト用の「翻訳を台詞そのままで通す」補助と、SSTP・切れ目・翻訳の経路のテストの下ごしらえ（テスト専用）。
@@ -196,13 +197,16 @@ fn step_with(
     // この入力で始まるトークの出どころ（script 種別のログの表示の語の素・入力が消費される前に控える）。
     let talk_source = script_log::source_of(&state, &input, &replied);
     let reply_origin = replied.reply_origin();
+    let closing = talk_record::closing_candidate(&state, &input);
     let (mut state, actions) = route(state, input, config);
+    talk_record::note_closing(&mut state, closing);
     let actions = talk_origin::stamp(reply_origin, actions);
     let actions = translate::after(&mut state, replied, actions);
     let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
     talk_meta::stamp_runner(config, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
+    actions.extend(talk_record::observe_boot_talk(&mut state));
     balloon_events::settle(&mut state, &actions);
     script_log::record(config, &actions, queued_source.or(talk_source).as_ref());
     (state, actions)
