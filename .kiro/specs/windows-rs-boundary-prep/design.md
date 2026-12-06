@@ -637,7 +637,7 @@ pub(crate) fn record_panic(dir: &std::path::Path, report: &PanicReport, backtrac
 - Trigger: 実装の最後のタスク（全部の書き換えの後）。② の着手のときにもう一度回せる。
 - Input / validation: ワークツリーの根の `crates/` の下の `.rs`・`Cargo.toml`。
 - Output / destination: `research.md` の節「着地の数え」に、(a) スクリプトの全文（標準ライブラリだけの python・端末へ出すのは ASCII だけ）、(b) 数えごとの結果の表（一族の外の crate ごとの公開の口の束縛の型の数・0 も明記／COM を持つ自前の型の一覧と明示の impl の有る無し／`#[implement]` の数／`HWND(…)` の作り直しの所／取っ手の `.cast()` の数）、(c) 申し送りの一覧。`.kiro/specs/windows-rs-migration/brief.md` の「この spec に残るもの」へ (c) を写す。
-- 数えの範囲: 試験のファイル（`*_tests.rs`・`*_test_support.rs`・`tests/`・`tests.rs`）・本番のファイルの中の `#[cfg(test)]` の mod・`areka-shiori-testdll` を数えない（要件の討議で確定）。`examples/` と `crates/pilot/`（出荷しない例と先進坑の記録）も数えない（**前提**・OPEN QUESTION 5）。
+- 数えの範囲: 試験のファイル（`*_tests.rs`・`*_test_support.rs`・`tests/`・`tests.rs`）・本番のファイルの中の `#[cfg(test)]` の mod・`areka-shiori-testdll` を数えない（要件の討議で確定）。`examples/` と `crates/pilot/`（出荷しない例と先進坑の記録）も数えない（設計の討議で確定）。
 - 数えの中身: ギャップ分析 §2 の表の 5 つの数え方を 1 本のスクリプトにまとめる。期待する結果は、公開の口の束縛の型＝一族の外で 0（`areka-session` は `windows::core` の型だけ＝数えない）、wintf の本番の `HWND(…)`＝`window_handle.rs` の 1、一族の外＝ipc 1・client 1・host 1・`areka-session` 1（申し送り）、`.cast()`＝0、`#[implement]`＝本線で 3。
 - Idempotency & recovery: 読むだけ。期待と違えば、見つかった所を要件 3.2・6.1・6.2 の形に直してから数え直す（触らない crate の分は申し送り）。
 
@@ -683,7 +683,7 @@ backtrace:
 - panic の受け手の中で二重の panic を起こさない（`unwrap`・`expect` を使わない・`write!` は `String` へ書く）。
 
 ### 残る危険（panic の受け手）
-- 記録の層（`log_history`）の中で panic が起きたとき、受け手の `error!` が層の錠へ再び入る。`std::sync::Mutex` の再入は固まるか panic になり、受け手の中の panic はプロセスを即座に止める。ファイルを先に書くので、残る知らせはどちらの場合も残る。`log_history` はウェーブの約束で触らないので、この spec では手当てしない（OPEN QUESTION 6）。
+- 記録の層（`log_history`）の中で panic が起きたとき、受け手の `error!` が層の錠へ再び入る。`std::sync::Mutex` の再入は固まるか panic になり、受け手の中の panic はプロセスを即座に止める。ファイルを先に書くので、残る知らせはどちらの場合も残る。`log_history` はウェーブの約束で触らないので、この spec では手当てせず、着地の棚卸（`/kiro-complete`）で `/kiro-discovery` により起票する（設計の討議で確定）。
 
 ### Monitoring
 - panic は `get_log` の error 種別と標準出力に `event = "panic"` で出る。残るファイルは `%TEMP%` の `areka-panic-*.txt`。
@@ -727,12 +727,12 @@ flowchart LR
 - `Send`／`Sync`・COM の受け手・panic の知らせは、窓の口と独立に進められる。
 - 数えは最後。
 
-## OPEN QUESTIONS（設計の討議へ）
+## 設計の討議で確定したこと
 
-1. **wintf の中の型の名前**（D-3）: **前提**＝`crate::ecs::WindowMessage`（executor の型と同じ名前・同じ欄の名前）。試験の書き換えが `use` の 1 行で済む。名前の重なりが紛らわしいなら別の名（例: `WinMessage`）にできるが、試験の構造体の字面も替わる。
-2. **COM の受け手の錠を `try_lock` で取る**（D-6）: **前提**＝毒と再入をどちらも「読み書きできない」として `error!`＋`Err`。`lock()` にすると再入のときに固まる。
-3. **知らせのファイルに積み上げを書く**: **前提**＝書く（`std::backtrace::Backtrace::force_capture`・依存は足さない・要の行を書いて flush してから）。今の human-panic の TOML にある OS の版は書かない（`sysinfo` の代わりが要る）。OS の版も要るか。
-4. **前の受け手をリリースでも呼ぶ**: **前提**＝呼ぶ（デバッグの標準の文のため。リリースは標準エラーがどこにも出ないので見えない）。リリースでは呼ばない形も取れる。
-5. **数えの範囲から `examples/` と `crates/pilot/` を外す**（要件 6.4・3.1）: **前提**＝外す（出荷しない例と先進坑の記録）。要件の討議で確定した除外は試験のファイル・試験の mod・`areka-shiori-testdll` だけ。
-6. **記録の層の中の panic の残る危険**: **前提**＝この spec では手当てせず、ファイルを先に書くことで残る知らせを確保し、残る危険として記録する。`log_history` 側の再入の見張りが要るなら、ウェーブの約束の外なので別の起票になる。
-7. **数えのスクリプトを `research.md` に貼る**（D-9）: **前提**＝貼る（`tools/` に置かない・常設の試験にしない）。② でも回すなら `tools/` に置く案もある。
+1. **wintf の中の型の名前**（D-3）: `crate::ecs::WindowMessage`（executor の型と同じ名前・同じ欄の名前）。executor の型を名指す所（`wndproc_bridge.rs`・`from_executor`・試験の足場）は `crate::executor::util::WindowMessage` と全部の道で書く。
+2. **COM の受け手の錠**（D-6）: `try_lock` で取り、毒と再入をどちらも「読み書きできない」として `error!`＋`Err`。毒から中身を取り戻さない。
+3. **知らせのファイルの中身**: 要の行（版・時刻・pid・スレッド・場所・中身）を書いて flush してから `std::backtrace::Backtrace::force_capture` の積み上げを足す。OS の版は書かない（受け手の中で Win32 を呼ぶ道を増やさない）。
+4. **前の受け手**: デバッグでもリリースでも呼ぶ。
+5. **数えの範囲**: 試験のファイル・本番のファイルの中の `#[cfg(test)]` の mod・`areka-shiori-testdll` に加えて、`examples/` と `crates/pilot/` も数えない。
+6. **記録の層の中の panic**: この spec では手当てしない。ファイルを先に書くことで残る知らせを確保し、`log_history` 側の再入の見張りは着地の棚卸で起票する。
+7. **数えのスクリプト**（D-9）: `research.md` の「着地の数え」に全文と結果を貼る。`tools/` に置かず、常設の試験にしない。② はそこから写して回す。
