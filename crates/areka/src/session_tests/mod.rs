@@ -27,7 +27,6 @@ pub(crate) fn resolve_boot_from(
     resolve_boot_with(
         resolved,
         &crate::cli::parse::parse(args).options.boot,
-        None,
         app_profile_dir,
         pick,
         prepare_ghost,
@@ -232,7 +231,6 @@ pub(crate) fn routes(world: &mut World, ghost: GhostRoute, balloon: BalloonRoute
 
 mod body_systems_tests;
 mod boot_config_balloon_tests;
-mod boot_config_callghost_tests;
 mod boot_config_copy_tests;
 mod boot_config_input_tests;
 mod boot_config_module_policy_tests;

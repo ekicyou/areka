@@ -33,16 +33,11 @@ fn installed(label: &str) -> TempPath {
     tmp
 }
 
-fn boot(tmp: &TempPath, rest: &[&str], call_ghost: Option<&str>) -> BootResolved {
-    boot_with(tmp, rest, call_ghost, no_pick)
+fn boot(tmp: &TempPath, rest: &[&str]) -> BootResolved {
+    boot_with(tmp, rest, no_pick)
 }
 
-fn boot_with(
-    tmp: &TempPath,
-    rest: &[&str],
-    call_ghost: Option<&str>,
-    pick: fn(usize) -> usize,
-) -> BootResolved {
+fn boot_with(tmp: &TempPath, rest: &[&str], pick: fn(usize) -> usize) -> BootResolved {
     let args: Vec<String> = std::iter::once("areka.exe")
         .chain(rest.iter().copied())
         .map(str::to_owned)
@@ -50,7 +45,6 @@ fn boot_with(
     let got: Result<BootResolved, AlertScene> = resolve_boot_with(
         areka_session::roots::single_env(tmp.path().to_path_buf()),
         &crate::cli::parse::parse(&args).options.boot,
-        call_ghost,
         &tmp.child("app-profile"),
         pick,
         |_, dir| dir.to_path_buf(),
@@ -83,7 +77,7 @@ fn clean_previous_list_boots_first_and_returns_the_rest() {
     let tmp = installed("cfg-restore-clean");
     save_scope(&tmp.child("app-profile"), "g2|g1|g3");
     assert_eq!(
-        answer(&boot(&tmp, &[], None)),
+        answer(&boot(&tmp, &[])),
         (
             GhostRoute::Memory,
             "g2".to_owned(),
@@ -98,7 +92,7 @@ fn missing_first_falls_to_remaining_stages_and_keeps_the_rest() {
     let tmp = installed("cfg-restore-first-missing");
     save_scope(&tmp.child("app-profile"), "gone|g1|lost|g3");
     assert_eq!(
-        answer(&boot(&tmp, &[], None)),
+        answer(&boot(&tmp, &[])),
         (
             GhostRoute::Default,
             DEFAULT_GHOST_FOLDER.to_owned(),
@@ -116,7 +110,7 @@ fn mark_present_does_not_restore_and_names_the_earliest() {
     save_scope(&app, "g1|g2");
     seed_session_mark(&app, "g2|g1").expect("印を据える");
     assert_eq!(
-        answer(&boot(&tmp, &[], None)),
+        answer(&boot(&tmp, &[])),
         (
             GhostRoute::Default,
             DEFAULT_GHOST_FOLDER.to_owned(),
@@ -149,7 +143,7 @@ fn ghost_stopped_alone_earlier_is_not_in_reference7() {
     }
     roster.remove_clean(&app, seats[0]).expect("1 体だけの終了");
     assert_eq!(
-        answer(&boot(&tmp, &[], None)),
+        answer(&boot(&tmp, &[])),
         (
             GhostRoute::Default,
             DEFAULT_GHOST_FOLDER.to_owned(),
@@ -161,33 +155,18 @@ fn ghost_stopped_alone_earlier_is_not_in_reference7() {
 }
 
 #[test]
-fn ghost_option_random_and_call_ghost_do_not_restore() {
+fn ghost_option_and_random_do_not_restore() {
     let tmp = installed("cfg-restore-selectors");
     save_scope(&tmp.child("app-profile"), "g1|g2|g3");
     assert_eq!(
-        answer(&boot(&tmp, &["--ghost", "g3"], None)),
+        answer(&boot(&tmp, &["--ghost", "g3"])),
         (GhostRoute::Pointed, "g3".to_owned(), None, Vec::new())
     );
-    let random = boot_with(&tmp, &["--random"], None, |_| 0);
+    let random = boot_with(&tmp, &["--random"], |_| 0);
     assert_eq!(
         (random.1.route, random.5.len()),
         (GhostRoute::Random, 0),
         "--random は復元しない"
-    );
-    assert_eq!(
-        answer(&boot(&tmp, &[], Some("g3"))),
-        (GhostRoute::CallGhost, "g3".to_owned(), None, Vec::new())
-    );
-}
-
-#[test]
-fn call_ghost_target_missing_restores_from_memory() {
-    let tmp = installed("cfg-restore-callghost-missing");
-    save_scope(&tmp.child("app-profile"), "g1|g2");
-    assert_eq!(
-        answer(&boot(&tmp, &[], Some("gone"))),
-        (GhostRoute::Memory, "g1".to_owned(), None, names(&["g2"])),
-        "callghost が決めなかったら記憶の並びをそのまま復元する"
     );
 }
 
@@ -200,7 +179,6 @@ fn restored_folders_go_through_the_copy_step() {
         &crate::cli::parse::parse(&["areka.exe".to_owned()])
             .options
             .boot,
-        None,
         &tmp.child("app-profile"),
         no_pick,
         |_, dir| dir.join("prepared"),
@@ -221,7 +199,7 @@ fn old_single_value_boots_as_before() {
     let tmp = installed("cfg-restore-old-value");
     save_scope(&tmp.child("app-profile"), "g3");
     assert_eq!(
-        answer(&boot(&tmp, &[], None)),
+        answer(&boot(&tmp, &[])),
         (GhostRoute::Memory, "g3".to_owned(), None, Vec::new())
     );
 }

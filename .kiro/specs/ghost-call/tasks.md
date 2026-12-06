@@ -160,7 +160,7 @@
   - _Dispatch: standard — 既存の枠の型で新しい枠と一覧の分け合いを組む_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 
-- [ ] 6.2 (P) `--option callghost` を「起動の後に 2 体目として呼ぶ」形へ移す
+- [x] 6.2 (P) `--option callghost` を「起動の後に 2 体目として呼ぶ」形へ移す
   - 起動の経路の「呼ぶゴーストで起動」と、それで前回の並びの復元を飛ばす枝と、その入力・試験を撤去する
   - インストールの起動の前の決めを起動の選びへ渡さず資源に残し、インストールの登録から 1 回きりの系を足す
   - 最初の刻みで、起動の席を呼ぶ側に、入れたゴーストが動いていなければ raise-event 無しで呼び、動いていれば記録して呼ばない。起動の席が無ければ記録する
@@ -226,3 +226,4 @@
 - 4.4: 1 体が閉じると残りの席へ `OnOtherGhostClosed` が届く。偽の SHIORI の台本で 2 席以上を使う試験（session の `script()`・areka の install／update の seat_gone_tests）は、この知らせを台本に足すかイベント名で数える。session の振る舞いを変えたら `cargo test -p areka --bins` まで回す。
 - 5.1→5.2: 入口は受け付けで控え（`CallInFlight`）を置いて Accepted を返すまで。`CallVerdict::Booted/Failed`・`CallGap::Done`・写しも raise-event も無いときに同じ系の中で起こすこと・呼ぶ側の席を忘れたときに控えを捨てる忘れの口の登録は 5.2 で足す。lib.rs の `ghost_call` と `other_ghost_notice::calling_refs` の `allow(dead_code)` は本番の呼び手が付いたら外す。
 - 5.3→6.x: `ghost_call::request_ghost_call` は本番の呼び手（6.1 のメニュー・6.2 の起動オプション）が付いたら項目の `allow(dead_code)` を外す。`CallInFlight.origin` は本番で読む所が無い（設計の State Management にある欄）。記録（`ghost_call_booted`／`ghost_call_cancelled`）に載せて使うか、7.x で決める。
+- 6.2→7.3: `crates/areka/tests/startup_install_real_run.rs` の期待を書き換えた（`route=CallGhost`・`balloon_resolved` を外し `startup_callghost_requested`・`ghost_call_booted` を足した）が、机が要るため未実行。7.3 で机を取ったときに確かめる

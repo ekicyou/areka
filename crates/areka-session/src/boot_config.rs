@@ -202,13 +202,9 @@ pub struct CurrentGhost {
 /// 位置の引数のゴーストがある側は列挙も記憶も読まない。位置の引数のゴーストは
 /// 「ゴーストか」の 1 検査だけ。起動中の印は位置の引数のゴーストが無く `nobootcheck` でない
 /// ときに読む。決まるたびに経路と場所を info に残す。
-///
-/// `call_ghost` は起こすゴーストのフォルダ名（起動の前に入れた道が決めたときだけ `Some`）。
-/// `GhostInputs` へ渡すだけで、記憶より先・起動中の印に関わらず目録から引かれる。
 pub fn resolve_boot_with(
     resolved: Result<crate::roots::ResolvedRoots, crate::roots::RootError>,
     request: &crate::boot_request::BootRequest,
-    call_ghost: Option<&str>,
     app_profile_dir: &std::path::Path,
     pick: fn(usize) -> usize,
     prepare_ghost: fn(&areka_ghost::BasewareRoots, &std::path::Path) -> std::path::PathBuf,
@@ -312,7 +308,6 @@ pub fn resolve_boot_with(
             argv: argv_ghost,
             pointed: pointed_at,
             random: request.random,
-            call_ghost,
             memory: plan.first.as_deref(),
             listed: &listed,
             stores: &ghost_stores,
@@ -338,11 +333,7 @@ pub fn resolve_boot_with(
         tracing::info!(event = "random_unused", route = ?ghost.route, "指されたゴーストを起こすので --random は使いません");
     }
     tracing::info!(event = "ghost_resolved", route = ?ghost.route, dir = %ghost.dir.display(), "起動するゴーストを決めました");
-    let restore = if ghost.route == boot_resolve::GhostRoute::CallGhost {
-        Vec::new()
-    } else {
-        restore_dirs(&plan.rest, &resolved.roots, prepare_ghost)
-    };
+    let restore = restore_dirs(&plan.rest, &resolved.roots, prepare_ghost);
 
     let balloon = match argv_balloon {
         Some(argv) => boot_resolve::resolve_balloon(

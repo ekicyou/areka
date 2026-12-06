@@ -413,7 +413,6 @@ fn boot_positional(
         resolve_boot_with(
             Ok(resolved(roots)),
             &request,
-            None,
             &app_dir,
             no_pick,
             |_, dir| dir.to_path_buf(),

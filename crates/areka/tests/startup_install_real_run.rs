@@ -2,8 +2,8 @@
 //!
 //! `--install` は起動の前（根を解いた後・ゴーストを決める前）に入れる。
 //! - emo2 の居る根に `--install <写し> --option callghost,deletesource`: 入れたゴーストが起動中・
-//!   置き場に在る・写しが消えた・開始と終わり方と消去と callghost を選んだ記録・経路 `CallGhost`・
-//!   最後の段で決まった既定のゴーストのバルーン（経路 `DefaultGhost`・`emo2-kakukaku`）。
+//!   置き場に在る・写しが消えた・開始と終わり方と消去と callghost を選んだ記録・起動の後に起動の席から
+//!   2 体目として呼んで起こした記録・最後の段で決まった既定のゴーストのバルーン（経路 `DefaultGhost`・`emo2-kakukaku`）。
 //! - 空の根（既定のバルーンだけ）に `--install <写し>`: 入れたゴーストが起動中・置き場に在る・
 //!   経路 `Only`・写しが残る。
 //!
@@ -113,11 +113,8 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
         ("startup_install_done", &["before_boot", "installed"][..]),
         ("startup_source_deleted", &[NAR][..]),
         ("startup_callghost_chosen", &[FOLDER][..]),
-        ("ghost_resolved", &["route=CallGhost", FOLDER][..]),
-        (
-            "balloon_resolved",
-            &["route=DefaultGhost", DEFAULT_BALLOON][..],
-        ),
+        ("startup_callghost_requested", &[FOLDER][..]),
+        ("ghost_call_booted", &[FOLDER][..]),
         (
             "last_resort_balloon_used",
             &["route=DefaultGhost", DEFAULT_BALLOON, FOLDER][..],
