@@ -39,18 +39,18 @@
 ### Out of Boundary
 
 - `ExecutionStatus::derive` と正典の 10 語の写像（`crates/areka-kanade/src/status.rs`）。触らない。
-- 読み直しの印 `ReloadInFlight` の置き方・下ろし方（`crates/areka-session/src/reload.rs`）。読むだけで、変えない。
+- 読み直しの印 `ReloadInFlight` の置き方・下ろし方（`crates/areka-session/src/reload.rs`）。読むだけで、変えない。`reload.rs` に足すのは、`drain` の前半（台本の読み直しの要求を窓口へ渡す所）を切り出した公開の関数 `accept_script_requests` 1 つだけ（`drain` はそれを呼んでから `poll_destroy` を回す・振る舞いは今のまま）。
 - kanade の運行表（`schedule/` の各ファイル）。状態は `State` の既存の欄を読むだけで、運行の判断を足さない。
 - バルーンの印の描画と、その層を `hide` で外す処理（`balloon-markers` が印の層を足すときに、本設計の `Args::hide` を読んで外す）。
 - 中継（`areka-mcp-bridge`）と `areka-mcp` の `tools/bridge.rs`・`server.rs`。
 
 ### Allowed Dependencies
 
-- 本体の `mcp/` → `areka_session::reload::{ReloadInFlight, drain}`（読むだけ・`drain` は台本の読み直しの要求の取り出し）、`areka_placement::seat::in_seat_map`、`areka_kanade::{KanadeMsg, StatusQueryReply, SCRIPT_BUSY}`。
+- 本体の `mcp/` → `areka_session::reload::{ReloadInFlight, accept_script_requests}`（印は読むだけ・`accept_script_requests` は溜まった台本の読み直しの要求を窓口へ渡すだけで、`poll_destroy` を回さない）、`areka_placement::seat::in_seat_map`、`areka_kanade::{KanadeMsg, StatusQueryReply, SCRIPT_BUSY}`。
 - kanade の `status_query.rs` → `crate::schedule::State`（`snapshot()`・`waits`・`translate` を読むだけ）と `crate::status::{ExecutionStatus, ExecutionSnapshot}`。
 - `areka-mcp` の `handler.rs` → `crate::tools::check_values`（ツールの名前で引く値の検査）。
 - 新しい外部のクレートは足さない。外部クレートのフォークや `[patch]` もしない。
-- 同じウェーブ（C35）の約束: kanade の `schedule/boot.rs`・`change.rs` に触らない。areka-session は `reload.rs` を含めて触らない（読むだけ）。`areka-mcp` の `tools/bridge.rs`・`server.rs` に触らない。
+- 同じウェーブ（C35）の約束: kanade の `schedule/boot.rs`・`change.rs` に触らない。areka-session は `reload.rs` に `accept_script_requests` を切り出す所だけ触る（ウェーブの約束の「本体が `reload.rs` から席の読み直しの最中を読む関数を 1 つ足す」の内）。`areka-mcp` の `tools/bridge.rs`・`server.rs` に触らない。
 
 ### Revalidation Triggers
 
@@ -83,7 +83,7 @@ graph TB
     Drain --> GetStatus[areka get status]
     Drain --> DumpBalloon[areka dump balloon]
     GetStatus --> ReloadMark[ReloadInFlight read only]
-    GetStatus --> ReloadDrain[reload drain]
+    GetStatus --> ReloadAccept[accept script requests]
     GetStatus --> Kanade[kanade status query]
     Kanade --> Reply[StatusQueryReply]
     Reply --> Derive[ExecutionStatus derive unchanged]
@@ -124,6 +124,7 @@ doc/ssp-mcp/
 
 ### Modified Files
 
+- `crates/areka-session/src/reload.rs` — `drain` の前半を公開の `accept_script_requests` に切り出し、`drain` はそれを呼んでから `poll_destroy` を回す（振る舞いは今のまま）。
 - `crates/areka-mcp/src/tools/get_status.rs` — `DEFINITION` を 2.9.42 の逐語へ。出典の記述を 2.9.42 の保存へ。
 - `crates/areka-mcp/src/tools/dump_balloon.rs` — `DEFINITION` を 2.9.42 の逐語へ。`HideItem` と `Args::hide`、`parse` の `hide` の詰め替え（大小文字を問わず・重複を除く）、`check_values`（知らない値の理由の文）。
 - `crates/areka-mcp/src/tools/{get_active_ghost_list,get_expression_table,get_property,get_log,sakurascript,raise_event,reload,dump_surface}.rs` — `DEFINITION` の出典の記述だけを 2.9.42 の保存へ（定義の中身は 2.9.42 と同じ・1.4）。
@@ -158,16 +159,16 @@ sequenceDiagram
     participant Kanade
     Agent->>Ui: get_status
     Ui->>Ui: resolve by active_or_reloading
-    Ui->>Reload: drain script reload requests
+    Ui->>Reload: accept script reload requests
     alt mark on seat
         Ui-->>Agent: scriptbusy
     else no mark
         Ui->>Kanade: StatusQuery
         loop every frame until reply
-            Ui->>Reload: drain and read mark
+            Ui->>Reload: accept requests and read mark
         end
         Kanade-->>Ui: StatusQueryReply
-        Ui->>Reload: drain and read mark
+        Ui->>Reload: accept requests and read mark
         alt mark on seat
             Ui-->>Agent: scriptbusy
         else no mark
@@ -179,8 +180,9 @@ sequenceDiagram
 **流れの決め**:
 - 覆いは「印があれば `scriptbusy` だけ」と答える（案 R1）。kanade に問わないので、古い kanade が止まった間・SHIORI との往復の最中・席に実行系が無い間のどれでも、`NG:` と 10 秒の待ちの上限が出ない（3.2）。覆いは問い合わせの前・返事を待つ毎フレーム・返事が届いた時・返信端が落ちた時・送れなかった時に確かめる。
 - 読み直しの間の答えは `scriptbusy` だけで、`talking` も `balloon(…)` も載せない（3.8・3.10）。
-- **台本の読み直しの隙間の閉じ方**: 台本の `\![reload,…]` の受け口は、再生のスレッドでその台本の `TalkDone` より前に受信端へ送る。kanade が `TalkDone` の後に答えた返事が UI に届いた時点で、受信端には要求が入っている（送りの順が届きの順を保つ）。そこで返事が届いた時に `reload::drain` で要求を窓口へ渡してから印を読む。受理されれば印があるので `scriptbusy`、断られれば印は無いので kanade の答えのまま（3.6）。1 フレーム待つ形ではなく、届いた返事を読む前に取り出しを済ませる順の決めである。
-- `reload::drain` を `get_status` から呼んでも、窓口へ渡る要求と判定は同じ Input 段の通常の取り出しと同じ（取り出しは消費なので二重には渡らない）。
+- **台本の読み直しの隙間の閉じ方**: 台本の `\![reload,…]` の受け口は、再生のスレッドでその台本の `TalkDone` より前に受信端へ送る。kanade が `TalkDone` の後に答えた返事が UI に届いた時点で、受信端には要求が入っている（送りの順が届きの順を保つ）。そこで返事が届いた時に `reload::accept_script_requests` で要求を窓口へ渡してから印を読む。受理されれば印があるので `scriptbusy`、断られれば印は無いので kanade の答えのまま（3.6）。1 フレーム待つ形ではなく、届いた返事を読む前に取り出しを済ませる順の決めである。
+- 一次情報源は窓口が置く印だけで、「送ったがまだ受理していない数」のような第 2 の持ち物は作らない。`accept_script_requests` は席を起きた順に回して全席の要求を渡す（通常の `drain` と同じ順なので、席をまたぐ断りの結果も変わらない）。取り出しは消費なので二重には渡らない。`poll_destroy`（切れ目の返事を覗き、ゴースト切替の予約へ進みうる処理）は回さないので、読み取りのツールが切替を進めることは無い。
+- 決定論テストで、`get_status` の覆いが `poll_destroy` を進めないこと（切れ目を待つ印が覆いの後も同じ段にあること）を固定する。
 
 ### `scriptbusy` の判定（kanade）
 
@@ -421,14 +423,14 @@ pub(crate) fn answer(state: &State, reply: ReplySender<StatusQueryReply>);
 | 要件 | 2.8, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10 |
 
 **責務と制約**
-- 覆い: `areka_session::reload::drain(world)` で溜まった台本の読み直しの要求を窓口へ渡してから、`in_seat_map::<ReloadInFlight>(world, seat)` を読む。在れば本文 `scriptbusy`（`isError: false`）。
+- 覆い: `areka_session::reload::accept_script_requests(world)` で溜まった台本の読み直しの要求を窓口へ渡してから、`in_seat_map::<ReloadInFlight>(world, seat)` を読む。在れば本文 `scriptbusy`（`isError: false`）。
 - 覆いは問い合わせの前・返事を待つ毎フレーム・返事が届いた時・返信端が落ちた時・送れなかった時・送り口が無い時に確かめ、在ればそれで答える。無ければ今の答え方（返事の本文・「降りた」の `NG:`・送り口が無いときの `NG:Status is not available` と `warn!`）。
 - 宛先の解決: `ToolCall::GetStatus` だけ、`active_or_reloading(world)` の一覧で解く。起きた順の席のうち、実行系のある席は `active()` と同じ値、実行系が無くても印のある席は、名前に印の `ghost` 欄（`get_active_ghost_list` と同じ綴り）、ルートフォルダに席の `GhostSession::ghost_dir()`（席が無ければ空のパス）を使う。省いたときの宛先は起きた順で最も後の席（今の決まりのまま）。
 - 他のツールの解決と答えは変えない（`ask_kanade` は覆い無しで `ask_kanade_covered` に委ねる）。
 
 **依存**
 - Inbound: `mcp::dispatch`（P0）
-- Outbound: `areka_session::reload::{ReloadInFlight, drain}`（読むだけ・P0）、`areka_kanade::StatusQueryReply`（P0）、`areka_placement::seat::{in_seat_map, GhostSeatIndex}`（P0）
+- Outbound: `areka_session::reload::{ReloadInFlight, accept_script_requests}`（印は読むだけ・P0）、`areka_kanade::StatusQueryReply`（P0）、`areka_placement::seat::{in_seat_map, GhostSeatIndex}`（P0）
 
 **契約**: Service [x]
 
@@ -460,7 +462,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 - 不変条件: 覆いの答えは `scriptbusy` だけ（`talking` を含めない）。他の席の印は読まない。
 
 **実装の注意**
-- 結線: `mod.rs` の `GetStatus` の腕で一覧を替えるだけ。系の登録の順（`mcp::drain` と `reload::drain` の前後）は変えない（覆いが取り出しを自分で済ませるので順に頼らない）。
+- 結線: `mod.rs` の `GetStatus` の腕で一覧を替えるだけ。系の登録の順（`mcp::drain` と `reload::drain` の前後）は変えない（覆いが要求の受け渡しを自分で済ませるので順に頼らない）。
 - 確かめ: 席が実行系の無いままフレームをまたぐ場面（切替先を起こすのを待つ場合）が読み直しで起きるかは未確かめ。起きなくても `active_or_reloading` は `active()` と同じ一覧を返すだけで害は無い。
 - 危うさ: 実行系の無い間は `sakura.name` で引けない（印に無いため）。差の一覧には載せず、決定論テストで名前と省略の 2 つを固定する。
 
@@ -547,11 +549,12 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
 - **読み直しの対象ごとの SSP の測り（3.7）**: 未実施。結果によらず areka の振る舞いは変えず、差の一覧に書く。
 - **翻訳の待ちを数えること**: 意味の上で「受け付けて再生を始めていない台本」なので数える。知らせの切れ目で見えなければ重なるだけ。
 
-### 設計の討議へ渡す問い（下書きの仮定つき）
+### 設計の討議で確定したこと
 
-1. **読み直しの間の答えの形**: 仮定＝`scriptbusy` だけを返し、kanade に問わない（案 R1）。shell・balloon・descript の読み直しでは kanade は生きているので、問えば `balloon(…)` なども出せる（案 R2）が、古い kanade が SHIORI と往復している間は返事が来ず待ちの上限に掛かりうるので、対象で分けずに R1 に揃えた。SHIORI の読み直しで台詞の切れ目を待つ間に古いゴーストがまだ話していても、答えは `scriptbusy` だけで `talking` は消える（3.8・3.10 の許す範囲）。
-2. **台本の `\![reload,…]` の隙間の閉じ方**: 仮定＝`get_status` が kanade の返事を受けた時点で `reload::drain` を呼び、既に届いた台本の読み直しの要求を窓口へ渡してから印を読む。読み取りのツールが読み直しの受理を早めることになる（同じフレームの通常の取り出しと結果は同じ）。他の案は、受け口に「送ったがまだ受理していない数」を持たせる形（`areka-runtime` の受け口と、同じウェーブの `ghost-call` が触る `runtime_boot.rs` の結線に波及）か、受理までの一瞬の空の答えを受け入れる形。
-3. **`hide` の知らない値の断りの文**: 仮定＝置き場は `handler.rs` の検査の段で、ツールの名前で引く値の検査（案 H1）。`message` は `argument hide items must be one of balloonmarker, balloonnum`（SSP は `Invalid params`・違いは差の一覧へ）。
-4. **`hide` の絵**: 仮定＝今の重ね合わせのまま本文だけを描き直しの文にする（案 D1）。印を描く層が無いので、今は `hide` 無しと同じ絵。画面と別に描き直す経路（案 D2）は作らない（層で組む areka では、項目を除くことは層を外すことに当たる）。隠したバルーンでも、最後に表示した背景と今の文字の面の重ね合わせを「描き直し」の文で返す（SSP は未実測）。
-5. **`currentghost.status` のテストの形（4.2・7.3）**: 仮定＝areka にはまだこの名前が無いので、台本の再生中に `get_property` で読んだ答え（今は `NG:Cannot find such property name.`）に `scriptbusy` が無いことを固定し、実装する spec（`currentghost-property-others`）は値を `ExecutionStatus` から作ることを Revalidation Triggers に置く。
-6. **実行系の無い読み直し中の席の宛先**: 仮定＝`get_status` だけ、印のある席を宛先の一覧に入れ、名前は印の `ghost` 欄で引く。その間は `sakura.name` では引けない。そもそも読み直しで席が実行系の無いままフレームをまたぐかは未確かめ。
+1. **読み直しの間の答えの形**: `scriptbusy` だけを返し、kanade に問わない（案 R1）。どの対象でも `NG:` と待ちの上限が出ないことを構造で保つ。読み直しの間に `talking`・`balloon(…)` が答えから消えることは 3.8・3.10 の許す範囲。
+2. **台本の `\![reload,…]` の隙間の閉じ方**: `reload.rs` に要求の受け渡しだけの `accept_script_requests` を切り出し、`get_status` の覆いはそれを呼んでから印を読む。`reload::drain` 全体（`poll_destroy` を含む）は呼ばない。受け口に「送ったがまだ受理していない数」を持たせる案は、読み直しの最中を表す持ち物が 2 つに分かれるので採らない。
+3. **`hide` の値の検査**: `handler.rs` の検査の段で、ツールの名前で引く値の検査（案 H1）。`message` は `argument hide items must be one of balloonmarker, balloonnum`（SSP は `Invalid params`・違いは差の一覧へ）。
+4. **`hide` の絵**: 今の重ね合わせのまま本文だけを描き直しの文にする（案 D1）。印の層を外すのは `balloon-markers` の持ち物（Revalidation Triggers）。
+5. **`currentghost.status` のテストの形（4.2・7.3）**: 台本の再生中に `get_property` で読んだ答えに `scriptbusy` が無いことを固定し、`currentghost-property-others` には値を `ExecutionStatus` から作ることを Revalidation Triggers で申し送る。
+6. **実行系の無い読み直し中の席の宛先**: `get_status` だけ、印のある席を宛先の一覧に入れ、名前は印の `ghost` 欄で引く。ほかのツールの宛先は今のまま。
+7. **SSP の測り**: 読み直しの対象ごとの測り（3.7）、2.9.42 の `tools/list` の生の HTTP での保存、`hide` に配列でない値を渡したときの答えを、設計の段で 1 回の SSP の起動にまとめて測る（`reload` 4 回は開発者の承認を得た）。結果は research.md §9 に書く。
