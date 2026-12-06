@@ -49,12 +49,12 @@
   - `areka-shiori-host-ipc` → `areka-shiori-client`・`areka-shiori-host`
   - ipc は executor に依存しない（i686 の helper も使う最下層のまま）。executor は wintf を知らない。
 - 使ってよいもの: 標準ライブラリ（`std::panic`・`std::backtrace`・`std::sync`・`std::fs`・`std::env::temp_dir`）・今の `windows` 0.62・今の `tracing`。
-- 試験で使ってよいもの: 今ある開発専用の依存（`temp-path-kit`・`areka-session` の `log_history::capture_begin`／`capture_finish`）。
+- 試験で使ってよいもの: 今ある開発専用の依存（`temp-path-kit`・`log-capture-kit` の `capture`＝`roots/edit_tests.rs` と同じ書き方）。`log_history::capture_begin`／`capture_finish` は `log_history::init()` の据えた受け口を通った記録しか拾わず、本体の試験の実行ファイルでは誰も `init()` を呼ばないので使わない。
 - 依存のクレートを足さない（8.2）。外すのは `human-panic` とその下だけ。
 
 ### Revalidation Triggers
 - `wintf-winmsg-executor`・`areka-shiori-host-ipc` の公開の口の形が変わる（② の executor・ipc・client・host の束縛の境界に直に効く）。
-- 明示の `unsafe impl` の SAFETY が前提にするスレッドの約束が変わる（例: wintf の 13 本のスケジュールのどれかを UI スレッドから外す・`WintfTaskPool` の閉包が捕まえる物が増える・COM の受け手が `Draw` の外まで生きる）。
+- 明示の `unsafe impl` の SAFETY が前提にするスレッドの約束が変わる（例: wintf の 13 本のスケジュールのどれかを UI スレッドから外す・`WintfTaskPool` の閉包が捕まえる物が増える・COM を持つ Component を触るシステムが `par_iter`／`ComputeTaskPool` で作業スレッドへ仕事を出し始める・COM の受け手が `Draw` の外まで生きる）。
 - 落ちたときの知らせのファイルの名前・置き場・中身の形が変わる（それを読む道具や手順ができたとき）。
 - ② の入れ替えのコンパイルで、この spec の数えに無い `Send`／`Sync` の不足が見つかる（② で足し、この spec の記録には戻らない）。
 
@@ -64,7 +64,7 @@
 - ipc（`lib.rs` 640 行・`frames.rs` 193 行）は `HWND`・`LPARAM`・`SEND_MESSAGE_TIMEOUT_FLAGS` を 8 か所の公開の口に出している。送りの本体は非公開の `send_cds` の 1 つで、`SendMessageTimeoutW` を呼ぶのもここだけ。
 - executor（`util/window.rs` 362 行・`lib.rs` 585 行）は 10 か所。`MessageLoop::run` の閉包の `&MSG` を読む使い手は 0（どれも `_` で受ける）。
 - wintf の窓の手続きは `runtime/wndproc_bridge.rs` の `make_wndproc` が executor の閉包として受け、`ecs/window_proc/mod.rs` の `dispatch_window_message`（配送表）へ渡す。配送表とその下の受け手は `HWND`・`WPARAM`・`LPARAM` で書かれ、試験 12 ファイル前後が `crate::executor::util::WindowMessage { hwnd: HWND(…), … }` を組んで配送表を呼ぶ。
-- wintf の 13 本のスケジュールはすべて `SingleThreadedExecutor` で、`try_tick_world` は UI スレッドから呼ばれる（`ecs/world/mod.rs` の `single_threaded_schedules`）。World の持ち主は `WinApp`（UI スレッドの `Rc`）。背景のスレッドへ渡るのは `WintfTaskPool::spawn` の閉包が捕まえる `WicCore` と局所の値だけ。
+- wintf の 13 本のスケジュールはすべて `SingleThreadedExecutor` で、`try_tick_world` は UI スレッドから呼ばれる（`ecs/world/mod.rs` の `single_threaded_schedules`）。World の持ち主は `WinApp`（UI スレッドの `Rc`）。背景のスレッドへ渡るのは `WintfTaskPool::spawn` の閉包が捕まえる `WicCore` と局所の値だけ。例外が 2 つある: `ecs/common/tree_system.rs` の `propagate_parent_transforms` は単一スレッドのスケジュールの中から `par_iter_mut`・`ComputeTaskPool::scope` で作業スレッドへ仕事を出す（触るのは `Arrangement`／`GlobalArrangement` だけで COM を持たない）。`BitmapSourceResource` は `WintfTaskPool` の作業スレッドで作られ、mpsc で UI スレッドへ移る。
 - 本体は bin だけの crate で、`mod` は `main.rs` に並ぶ。`human_panic::setup_panic!()` は `main.rs:92`、`log_history::init()` はその次の行。
 
 ### Architecture Pattern & Boundary Map
@@ -124,7 +124,7 @@ graph LR
 | Win32 の呼び出し | `windows` 0.62（据え置き） | 境界の crate の中だけで使う | 版は変えない（8.1） |
 | COM の実装 | `windows-core` 0.62 の `#[implement]` | 受け手 3 つ | 中の状態を `Arc`／`Mutex`／`AtomicBool` へ |
 | panic の知らせ | `std::panic::set_hook`／`take_hook`・`std::backtrace`・`std::fs`・`tracing` | 本体の受け手 | 依存を足さない。`human-panic` 2.0.8 を含む 22 のパッケージを外す |
-| 試験 | 今の開発専用の依存（`temp-path-kit`・`log_history` の写し） | 知らせの決定論の試験 | 試験の置き場はワークツリーの `target\` の下 |
+| 試験 | 今の開発専用の依存（`temp-path-kit`・`log-capture-kit`） | 知らせの決定論の試験 | 試験の置き場はワークツリーの `target\` の下 |
 
 ## File Structure Plan
 
@@ -524,7 +524,7 @@ unsafe impl Sync for T {}
 ```
 
 - `Send` の impl の直前に 3 項目（作る・使う・捨てる）と理由を書く。`Sync` の impl の直前には 1 行の `// SAFETY:` で、共有の参照を誰が持つかと理由を書く。
-- スレッドの根拠は、コードに在る仕組みを名指す（例: `single_threaded_schedules` が 13 本を UI スレッドへ固定する・`WintfTaskPool::spawn` の閉包が捕まえるのは `WicCore` だけ・`WindowRegistry` は NonSend）。API の同期の性質（MULTI_THREADED の工場・`DWRITE_FACTORY_TYPE_SHARED`）は「健全な理由」に残してよい。
+- スレッドの根拠は 2 つに分けて、コードに在る仕組みを名指す。① スケジュールが UI スレッドに固定されている（`single_threaded_schedules` が 13 本を固定する）。② その型を触るシステムが作業スレッドへ仕事を出さない（`par_iter`／`ComputeTaskPool` を使わない）。例外は名指しで書く（`propagate_parent_transforms` の `par_iter_mut` は COM を持たない `Arrangement` だけを触る・`BitmapSourceResource` は `WintfTaskPool` の作業スレッドで作られ mpsc で UI スレッドへ移る＝作るスレッドと使うスレッドが違う）。ほかの仕組み（`WintfTaskPool::spawn` の閉包が捕まえるのは `WicCore` だけ・`WindowRegistry` は NonSend）も同じく名指す。API の同期の性質（MULTI_THREADED の工場・`DWRITE_FACTORY_TYPE_SHARED`）は「健全な理由」に残してよい。
 - `// SAFETY 条件:` の 24 個は `// SAFETY:` の形へ、SAFETY の無い `drag/context.rs` の 2 個は新しく書く。古くなった中身（例: `dola/mod.rs` の「スケジュールは既定でマルチスレッド」）は今のコードに合わせる。
 - `zorder_pair.rs`（931 行）は書き直しで 1,000 行を超えない形にする（`Sync` の 1 行が増えるだけなら余裕は 69 行）。
 
@@ -693,7 +693,7 @@ backtrace:
 ### Unit Tests
 - `panic_report_tests.rs`: `message_from_payload` が `&str`・`String`・ほかの payload をそれぞれ写す。`format_header` が版・pid・スレッド・場所・中身の行を決まった順で書き、場所や名前が無いときに `<unknown>`／`<unnamed>` を書く（7.3・7.10）。
 - `panic_report_tests.rs`: `write_report` がワークツリーの `target\` の下の一時の置き場（`temp-path-kit`）に 1 つのファイルを作り、続けて呼ぶと別の名前のファイルができる（7.4）。置き場が無いときは `Err` を返し、何も壊さない（7.7）。
-- `panic_report_tests.rs`: `record_panic` が `log_history` の写し（`capture_begin`／`capture_finish`）に `event = "panic"` の error の記録を、場所・中身・スレッドの名前つきで残し、書けないときは理由つきの記録を残して panic しない（7.3・7.7）。
+- `panic_report_tests.rs`: `record_panic` が `log_capture_kit::capture` の写しに `event = "panic"` の error の記録を、場所・中身・スレッドの名前つきで残し、書けないときは理由つきの記録を残して panic しない（7.3・7.7）。
 - ipc: 札の往復（`encode_hwnd_le(hwnd_from_u32(v))`）と旗の試験を、新しい型で緑のまま（1.4）。
 - emo-text: 本番の 2 つの受け手の `Send + Sync + 'static` のコンパイルの確かめ（5.1）と、錠を取れないときに `error!` と `Err` が出ること（5.3）。
 
