@@ -36,7 +36,14 @@ fn run_batch(actions: Vec<Action>) -> (super::BatchResult, Vec<String>) {
     });
     let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
     let sink: ResourceSink = Box::new(|_, _| {});
-    let result = execute_actions(actions, &shiori_tx, &sakura_tx, &sink, None, (None, None));
+    let result = execute_actions(
+        actions,
+        &shiori_tx,
+        &sakura_tx,
+        &sink,
+        None,
+        (None, None, None),
+    );
     drop(shiori_tx);
     (result, helper.join().expect("fake shiori thread"))
 }

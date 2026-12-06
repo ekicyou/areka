@@ -18,7 +18,8 @@ use std::sync::mpsc;
 
 use tracing::Level;
 
-use super::{Drive, drive, execute_actions, notify_stop, stop_cause_of};
+use super::{Drive, drive, execute_actions, notify_stop};
+use crate::actor_stop::stop_cause_of;
 use crate::change::{
     CancelReason, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, KanadeNotice,
 };
@@ -175,7 +176,7 @@ fn run_notice(sink: Option<&mpsc::Sender<KanadeNotice>>, notice: KanadeNotice) -
         &sakura_tx,
         &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
         sink,
-        (None, None),
+        (None, None, None),
     );
     assert!(
         result.last_reply.is_none(),
@@ -279,4 +280,38 @@ fn stop_notice_carries_the_change_handoff_taken_from_the_state() {
         "停止通知は原因と切替の中身を運ぶ"
     );
     assert!(rx.try_recv().is_err(), "停止通知は 1 件だけ");
+}
+
+#[test]
+fn stop_notice_carries_the_closing_script_taken_from_the_state() {
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+    let (shiori_tx, _shiori_rx) = mpsc::channel::<ShioriMsg>();
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let mut state = state_in(Phase::Unloading {
+        cause: TermCause::Quit,
+    });
+    state.talk_record.closing = Some(r"\0じゃあね\-".to_string());
+
+    let (outcome, _) = drive(
+        &mut state,
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Unloaded,
+            origin: "Unload",
+        },
+        &config(),
+        &shiori_tx,
+        &sakura_tx,
+        &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
+        Some(&tx),
+    );
+
+    assert!(matches!(outcome, Drive::Stop));
+    assert_eq!(
+        rx.try_recv(),
+        Ok(KanadeNotice::Stopped(KanadeStopped {
+            cause: KanadeStopCause::Quit,
+            handoff: None,
+            closing_script: Some(r"\0じゃあね\-".to_string()),
+        })),
+    );
 }

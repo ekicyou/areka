@@ -1,6 +1,7 @@
-//! 殻の停止と通知の手（4 関数）。
+//! 殻の停止と通知の手。
 //!
-//! 終了系列の原因の写し（[`stop_cause_of`]）・切替の中身の写し（[`handoff_of`]）・停止通知の投函
+//! 終了系列の原因の写し（[`stop_cause_of`]）・切替の中身の写し（[`handoff_of`]）・その 2 つと
+//! 閉じるきっかけの台本の組（[`stop_term`]）・停止通知の投函
 //! （[`notify_stop`]）・運行の通知の送出（[`send_notice`]）。殻（`actor.rs`）は同じ名前で使う。
 
 use std::sync::mpsc::Sender;
@@ -38,6 +39,25 @@ pub(crate) fn handoff_of(state: &State) -> Option<ChangeHandoff> {
     state.change.as_ref().map(|change| ChangeHandoff {
         script: change.script.clone(),
     })
+}
+
+/// 停止通知に載せる（原因, 切替の中身, 閉じるきっかけの台本）。
+pub(crate) type StopTerm = (
+    Option<KanadeStopCause>,
+    Option<ChangeHandoff>,
+    Option<String>,
+);
+
+/// 運行状態から停止通知に載せる組を控える（終了系列でなければ全部 `None`）。
+pub(crate) fn stop_term(state: &State) -> StopTerm {
+    let closing = match state.phase {
+        Phase::Unloading {
+            cause: TermCause::Forced | TermCause::Fault(_),
+        } => None,
+        Phase::Unloading { .. } => state.talk_record.closing.clone(),
+        _ => None,
+    };
+    (stop_cause_of(state), handoff_of(state), closing)
 }
 
 /// 停止通知を投函する。
