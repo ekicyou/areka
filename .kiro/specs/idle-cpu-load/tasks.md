@@ -216,3 +216,8 @@
 - 面 1002 の測りで SSP・areka のぱすたがランダムトークで面を戻す（SSP のぱすたは 60〜90 秒ごと）。走りの前に両方へ `OnPastaCallFunction`「自動トーク停止」を送る（保存されない・SSP を落とせば元どおり）。8.1 も同じ手順。
 - 7・8 への申し送り: ⑴ の窓 C（`judge-perf.py` の `judge_window_intervals`）は、まばたきのアニメの空白（bind が 1400 を止めた所や 1402 の 1 巡の終わりから、次の bind の適用まで）を長い間隔として数え、トークとの重なりしだいで p95 が跳ぶ。タスク 7 の ⑴ の採否と FINAL の BASELINE との比べが歪みうるので、窓 C を直すか判定のときに ⑴ を確かめ直すかを 7・8 で決める。
 - 範囲外（完了の棚卸へ）: カーソルがキャラ窓の上で止まっている間、`on_char_pointer_moved`（`crates/areka-input/src/lib.rs`）が毎 tick 当たり判定を解き、間引きがその結果を捨てている。解く前に間引きと同じ位置の比べで返す直しとそのテストは `target\perf-loop\idle-cpu-load\iter-4\deferred-hit-test` に置いてある（README に根拠と変異の確かめ）。採るには、A/B の走りでカーソルをキャラ窓の上に置く選択肢が道具に要る（測りの走りはカーソルを窓の外の定位置へ置く）。
+- 完了時にその場で解決: check-quiet.ps1 の 4（カウンタの読み損ね）を、走行の前（invoke-perf-run.ps1 の `Get-QuietAttemptStep`）と後（perf-loop.measure.ps1 の `Invoke-MeasureQuietAfter`）の両方で 2 と同じく `[quiet] retry_max` の回数だけ確かめ直すようにした。使い切ってもなお 4 なら今までどおり MEASURE_FAILED。
+- 完了時にその場で解決: invoke-perf-run.ps1 の `Stop-Run` の入口で理由の文に `ConvertTo-PrintableAscii` を 1 度通し、端末の failed: の行を ASCII だけにした（perf-loop が読む moved to: の行は実在のパスのまま）。
+- 完了時にその場で解決: perf_ledger_goal.py の `[secondary_metrics] noise_floor` の検査を perf-compare.py と同じ「0 より大きく有限」にそろえた（goal-check が 0 を通さない）。
+- 完了時にその場で解決: invoke-perf-run.ps1 の使い方の `-Companions` の行の spec 名と、perf-loop.ps1 の自己較正の一覧の `Task = 'idle-cpu-load 3.6'` を外した（Task はどこからも読まれないので検査の束の名前 `goal-optional-keys` にした）。
+- 完了時にその場で解決: 3.3 の申し送り（印を出さない走りで `other` が detail の和より小さく出る）は 3.3 で直っていた（tick の `[cost]` が無ければ apply・compose・present を和に足さず `inner=ui` を付け、`idle_breakdown_selftest.py` の no_tick が other と detail の和の一致を固定する）。コードは変えていない。
