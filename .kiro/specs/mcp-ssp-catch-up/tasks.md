@@ -42,7 +42,7 @@
   - _Dispatch: mechanical — 保存の JSON の逐語の貼り付けと参照の差し替え_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 7.5_
 
-- [ ] 2.2 `dump_balloon` の `hide` の詰め替えと値の検査を足す
+- [x] 2.2 `dump_balloon` の `hide` の詰め替えと値の検査を足す
   - hide の項目の列挙（`balloonmarker`・`balloonnum`・大小文字を問わず照らす）と、引数の型に除く項目の列（昇順・重複なし・空なら `hide` 無しと同じ）を足す
   - ツールの名前で振り分ける値の検査を足し、hide の項目でない値を理由の文 `argument hide items must be one of balloonmarker, balloonnum` で断る
   - MCP の要求の検査の段で、引数の検査の後に値の検査を呼び、誤りを同じ `-32602` にする

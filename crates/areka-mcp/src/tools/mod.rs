@@ -112,6 +112,14 @@ pub(crate) const OWN_TABLE: [(&str, Parse, &str); 2] = [
     ),
 ];
 
+/// 検査を通った arguments の値をツールの名前で調べる（schema に `enum` を書けない値の検査）。
+pub(crate) fn check_values(tool: &str, args: &Map<String, Value>) -> Result<(), String> {
+    match tool {
+        "dump_balloon" => dump_balloon::check_values(args),
+        _ => Ok(()),
+    }
+}
+
 /// 定義の文字列（MCP のツール定義 1 個ぶん）を `ToolSpec` にする。`name` と `inputSchema`（object）は必須。
 pub(crate) fn spec_from_definition(definition: &str) -> Result<ToolSpec, String> {
     let value: Value = serde_json::from_str(definition).map_err(|e| e.to_string())?;

@@ -15,6 +15,7 @@ fn answers_no_window_with_an_empty_world() {
     let args = Args {
         scope: Some(0),
         ghost_name: Some("Emily/Phase4.5".to_string()),
+        hide: vec![],
     };
     let (req, pending) = ToolRequest::new(ToolCall::DumpBalloon(args.clone()));
 

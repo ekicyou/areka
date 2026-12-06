@@ -503,6 +503,7 @@ fn read_after_talk() -> ReadAfterTalk {
     let args = Args {
         scope: None,
         ghost_name: None,
+        hide: vec![],
     };
     let Some(Step::Read(_, mut reader)) = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args)
     else {
@@ -726,6 +727,7 @@ fn arrows_not_yet_composed_wait_for_the_next_frame() {
     let args = Args {
         scope: None,
         ghost_name: None,
+        hide: vec![],
     };
     let waiting = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args).is_none();
     gpu.draw_surfaces = true;

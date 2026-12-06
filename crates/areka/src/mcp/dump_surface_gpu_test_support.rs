@@ -163,6 +163,7 @@ impl GpuRig {
         let args = dump_balloon::Args {
             scope,
             ghost_name: None,
+            hide: vec![],
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpBalloon(args.clone()));
         let ghost = resolve::active(&self.rig.world)

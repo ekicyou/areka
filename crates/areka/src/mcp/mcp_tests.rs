@@ -54,6 +54,7 @@ fn eight(ghost_name: Option<&str>) -> Vec<ToolCall> {
         ToolCall::DumpBalloon(dump_balloon::Args {
             scope: None,
             ghost_name: g,
+            hide: vec![],
         }),
     ]
 }
