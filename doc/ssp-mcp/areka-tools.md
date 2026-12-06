@@ -12,7 +12,7 @@ SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。
 ### `scriptbusy`（`get_status`）
 
 - 意味: 台本が再生待ちか再生中であること。`get_status` の答えでは語の並びの**末尾**に付く（例: `talking,balloon(0=0/1=0),scriptbusy`）。`\x` のクリック待ちは再生中なので付く。選択肢の待ちの間、areka は `talking,choosing` と答える（再生の枠が残るため。SSP は `choosing` だけ）。このとき `scriptbusy` は付かない。ただし別の台本が再生待ちなら `talking,choosing,scriptbusy` になる。
-- ゴーストの読み直しの間は、ほかの旗なしで `scriptbusy` だけを返す。この間も `get_status` は `NG:` にならない。
+- 読み直しの間は、対象（ゴースト・SHIORI・シェル・バルーン・descript）を問わず、ほかの旗なしで `scriptbusy` だけを返す。この間も `get_status` は `NG:` にならない。
 - SHIORI へ送る要求の `Status` には `scriptbusy` を出さない（`scriptbusy` が付くのは `get_status` の答えだけ）。
 
 ### 読み直しの後の待ち方
