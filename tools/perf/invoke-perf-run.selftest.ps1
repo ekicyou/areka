@@ -410,6 +410,20 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($text -match '(?m)^cursor_park = skipped \(dry run\)\r?$') 'none: run-meta has no cursor_park = skipped (dry run)'
     } }
 
+    [pscustomobject]@{ Name = 'stop-run-ascii'; Body = {
+        # 失敗の理由に地域語のパスが混ざっても、端末へ出る行は印字できる ASCII だけ
+        $ghost = Join-Path $script:SelfTestRoot 'aghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master')
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt')
+        $bin = Join-Path $script:SelfTestRoot ('bin-' + [char]0x3042)
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun',
+            '-OutDir', (Join-Path $script:SelfTestRoot 'ascii-out'), '-Profile', 'short', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $ghost)
+        $lines = @($r.Out) + @($r.Err)
+        $bad = @($lines | Where-Object { $_ -match '[^ -~]' })
+        Assert-SelfTest ($r.Code -eq 3 -and $r.LastLine -match '-BinDir') "missing -BinDir: exit code $($r.Code) (want 3): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        Assert-SelfTest ($bad.Count -eq 0) "non-ASCII console lines: $(ConvertTo-SelfTestAscii ($bad -join ' | '))"
+    } }
+
     [pscustomobject]@{ Name = 'cursor-park-wiring'; Body = {
         # 測る走りは毎回、areka を起こす前に 1 度だけカーソルを定位置へ置き、その値を run-meta.txt の [実行] に書く
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'invoke-perf-run.ps1'), [ref]$null, [ref]$null)

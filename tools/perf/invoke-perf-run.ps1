@@ -314,6 +314,7 @@ function Move-FailedOutDir {
 function Stop-Run {
     param([int]$Code, [string]$Message, [System.Diagnostics.Process]$Process)
 
+    $Message = ConvertTo-PrintableAscii $Message
     if ($Process) { Stop-ArekaProcess -Process $Process }
     Stop-RunSampling
     # 理由の行は後始末の警告の後に出す（perf-loop が最後の行を失敗の理由として写す）
