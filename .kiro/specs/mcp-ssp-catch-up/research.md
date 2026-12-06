@@ -271,3 +271,48 @@ ukadoc が黙る所（MCP は ukadoc に載らないので `survey.md` の実測
 | `hide` が配列でない | `hide: "balloonmarker"` | クライアント（Claude Code の MCP クライアント）が送る前に断った。SSP には届いていない | 測れず。生の HTTP で測るなら設計か実装の段 |
 
 測れていないもの: `reload` の対象ごとの `get_status`（Requirement 3.7・3.8・読み直しの間の他の旗）・`tools/list` の生の応答（§7 の R1）・隠したバルーンへの `hide`。
+
+## 10. 設計の段の調べと決め（2026-12-06・`/kiro-spec-design -y`）
+
+### 10.1 要約
+
+- **調べの種類**: 軽い調べ（既存の仕組みの拡張）。外の依存は足さないので外部の調べはしていない。コードを Grep／Read で追い、§2〜§7 の事実を確かめ直した。
+- **使ったスキル・指針**: `kiro-spec-design` の規則（設計の原則・軽い調べ・統合・審査の門）。領域のスキル（描画・UI）は関わる所が無いので読んでいない。
+- **主な新しい事実**:
+  - 選択待ちの帳簿 `State.choice` は、台本を終わりまで表示した知らせ（`choice_waiting_established`・`steady.rs`）で置かれる。よって「再生の枠が立ち、選択待ちでない」が SSP の「台本の再生中」に当たる（選択肢の待ちは再生の終わった後）。
+  - 台本の `\![reload,…]` の受け口（`areka-runtime` の `reload_cue.rs`）は、再生のスレッド（台本ごとの再生の actor）から受信端へ送る。`TalkDone` は同じ再生の actor → dispatcher → kanade と流れ、UI を通らない。受け口の送りは `TalkDone` より前。
+  - `ReloadInFlight` は `pub` の型・`pub` の欄で、`areka_placement::seat::in_seat_map` で本体から読める。`reload.rs` に問う関数を足さなくてよい。`reload::drain` も `pub`。
+  - `StatusQuery` の返信端を使う所: kanade の殻と 3 つのテスト、本体の `get_status`・`resolve_tests`・`check_script_tests`、areka-session の `ghost_switch_talk_clock_tests.rs`（型は推論で受けるので変更不要）。
+  - `-32602` を出せるのは `handler.rs` の検査の段だけ（`dispatch.rs` の `-32602` は `params` の形の検査で、ツールの引数は見ない）。`-32602` のテストは `handler_tests.rs` にある。
+  - 保存の JSON（2.9.05）は `tools/list` の `result`（`{"tools":[…]}`）の形。SSP の輸送は無状態の単発の JSON 応答（survey §2）なので、生の HTTP で `tools/list` を 1 回送れば取れる。
+
+### 10.2 決め（design.md に反映）
+
+| 決め | 選んだもの | 選ばなかったもの | 理由 |
+|---|---|---|---|
+| `scriptbusy` の運び方 | 案 A: `StatusQuery` の返事を `StatusQueryReply { status, script_busy }` へ（新しい `status_query.rs`） | 案 B（`status.rs` に MCP 用の型）・案 C（別の知らせ） | 1 回の問い合わせで同じ時点の値がそろう。`scriptbusy` は `ExecutionState` の語でないので SHIORI へ出る型に入りようが無い（4.x を型で守る）。`status.rs` は無改変 |
+| `scriptbusy` に数えるもの | `(talk_active && !choice_active) || 列に台本 || 翻訳の待ち` | 枠だけ・枠＋列だけ | 選択肢の待ちは SSP の実測（§9）で台本の終わった後。列は正典（合間で消えない）。翻訳の待ちは「受け付けて再生前」の意味で数える（重なっても害なし） |
+| 判定の置き場 | kanade の `status_query.rs` の純粋な関数（`State` の既存の欄を読むだけ） | `schedule/types.rs` に `State::script_busy` | 運行表（`schedule/`）に触らない。同じウェーブの `ghost-call` とファイルが重ならない |
+| `actor.rs` の行数 | `answer_status` を `status_query::answer` へ移す | `actor.rs` の中で直す | 890 行で上限に近い。腕は 1 行の呼び出しになる |
+| 読み直しの間の答え | 案 R1: 印があれば kanade に問わず `scriptbusy` だけ | R2（問って足す）・R3（対象で分ける） | `NG:` と待ちの上限を構造で出さない（3.2）。3.8・3.10 の範囲。設計の討議の問い 1 |
+| 台本の読み直しの隙間 | kanade の返事が届いた時に `reload::drain` してから印を読む | 受け口に未受理の数を持たせる・一瞬の空を受け入れる・系の順を決める | 送りの順（受け口の送り → `TalkDone` → kanade の返事）により、返事を受けた時点で要求は受信端にある。1 フレーム待つ形でなく順の決め。`runtime_boot.rs`（`ghost-call` の持ち場）に触らない。設計の討議の問い 2 |
+| 読み直し中の宛先 | `get_status` だけ `active_or_reloading`（印のある席も数える・名前は印の `ghost` 欄） | 解決に手を入れない | 3.3。読み直しで実行系の無いままフレームをまたぐかは未確かめ（R4）だが、起きなければ一覧は `active()` と同じ |
+| `reload.rs` | 触らない（`in_seat_map` と `drain` を使う） | 問う関数を 1 つ足す | 型も欄も `pub` で、読むだけで足りる |
+| `hide` の値の検査 | 案 H1: `handler.rs` が `tools::check_values(name, args)` を呼ぶ・値の表の正本は `HideItem` | H2（行に検査の口）・H3（検査用の schema） | `-32602` は検査の段でしか出せない。H2 は `ToolSpec`・中継に波及、H3 は schema が 2 つになる |
+| `-32602` の文 | `argument hide items must be one of balloonmarker, balloonnum` | SSP と同じ `Invalid params` | 要件 5.5（areka の理由の文・違いは差の一覧へ） |
+| `hide` の絵 | 案 D1: 今の重ね合わせのまま本文だけ分ける。層に `hide` を渡す口は今は置かない | D2（描き直しの経路）・除く層の継ぎ目を先に置く | 層で組む areka では項目を除く＝層を外す。印の層はまだ無いので継ぎ目は使い手が居ない。`balloon-markers` が層を足すときに `Args::hide` を読む |
+| `currentghost.status` のテスト | 再生中に `get_property` で読んだ答えに `scriptbusy` が無いこと（今は名前が無い `NG:`）を固定 | テストを置かない | 4.2・7.3。実装する spec へ Revalidation Triggers で申し送る |
+| 利用者向けの説明の置き場 | `areka-tools.md` に「SSP と同じツールの使い方」の節を足し、差は 2 つの差の一覧へ | 新しい文書 | 要件 6.2 が `areka-tools.md` を挙げている |
+
+### 10.3 統合の 3 つの見方
+
+- **一般化**: `StatusQueryReply` と `render` は、後の `sstp-receive`（EXECUTE GetStatus）がそのまま使える形にした（口を一般化し、SSTP の実装はしない）。
+- **作るか採るか**: 新しいクレートは採らない。MCP の検査・返信端・席の表は既存の仕組みに乗る。保存の JSON は SSP の生の応答を採る。
+- **簡素化**: `reload.rs` への問う関数・系の登録の順の変更・`hide` の層の継ぎ目・`schedule/` への関数は、どれも要らないので置かない。
+
+### 10.4 危うさ
+
+- 受け口の送りが `TalkDone` より前という前提が崩れると、台本の `\![reload,…]` の直後に一瞬の空の答えが出うる → 実装の段で配線を読み、決定論テストで固定する。
+- 返事の型の変更が kanade・本体のテストへ波及する → 型を推論で受ける所は変更不要。
+- 2.9.42 の生の `tools/list` に、クライアント経由の突き合わせで見えなかった違いがあるかもしれない → 定義の一致のテストが見つける。
+- 読み直しの対象ごとの SSP の測り（3.7）は未実施 → 結果によらず areka の振る舞いは変えず、差の一覧へ書く。
