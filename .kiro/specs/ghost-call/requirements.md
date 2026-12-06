@@ -13,7 +13,7 @@
 
 意味論は ukadoc を正典とする。ukadoc（`\![call,ghost,ゴースト名(,--option=raise-event)]`）: ゴースト名で指定されたゴーストを呼び出す。`lastinstalled` で最後にインストールしたゴースト、`random` でランダム。`--option=raise-event` を付けるとメニューから操作した場合と同じく `OnGhostCalling` が通知され、付けなければ通知されない（SSP 2.4.74 以降）。ukadoc（`OnGhostCalled`）: SSP では、スクリプトが返されなかった（204）場合、続けて `OnBoot` が発生する。ukadoc（`OnOtherGhostBooted`）: 呼び出したゴーストに `OnGhostCallComplete` が発生するタイミングで、無関係なゴーストに発生する。
 
-ukadoc で読めない点（知らせの順・失敗の伝え方・もう動いているゴーストを呼んだとき・周りへの知らせを送らない場面など）は areka が決め、`doc/COMPAT_ARCHITECTURE.md` §8 に行として残す。本 spec の下書きの段では SSP を測っていない。SSP で手で再現できる点は要件討議の前に SSP/2.9.42 の MCP で測り、結果で要件を直す（「未決の点」を参照）。
+ukadoc で読めない点（知らせの順・失敗の伝え方・もう動いているゴーストを呼んだとき・周りへの知らせを送らない場面など）は areka が決め、`doc/COMPAT_ARCHITECTURE.md` §8 に行として残す。SSP で手で再現できる点は要件討議の前に SSP/2.9.42 の MCP で測った（2026-12-06・`research.md` §9）。測りで決まった点は各受け入れ基準に「（SSP/2.9.42 の測りと同じ）」と書く。
 
 **下書きの前提**: brief の「議題」と、brief から決まらない点は、各受け入れ基準に「（仮定: …）」と書いた形で下書きした。末尾の「未決の点」に議題として並べる。
 
@@ -81,7 +81,7 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 **Objective:** As a ゴーストの作者, I want 呼ぶ指示のときに ukadoc どおり `OnGhostCalling` が届くこと, so that 相方を呼ぶ前の台詞を言わせられる
 
 #### Acceptance Criteria
-1. When メニューからの呼び出し、または `--option=raise-event` 付きの `\![call,ghost]` で呼び出しが指示されたとき, the areka shall 呼ぶゴーストへ `OnGhostCalling` を、Reference0＝呼ばれるゴーストの本体側の名前、Reference1＝`manual`（メニュー）／`automatic`（台本）、Reference2＝呼ばれるゴーストの名前、Reference3＝呼ばれるゴーストのフォルダの絶対パスで送る（仮定: ukadoc の「呼び出すゴースト」は呼ばれる側を指すと読む＝`OnGhostChanging` の Reference0・2・3 が切り替え先を指すのと同じ・未決の点 8）。
+1. When メニューからの呼び出し、または `--option=raise-event` 付きの `\![call,ghost]` で呼び出しが指示されたとき, the areka shall 呼ぶ相手が決まり、どの席でも動いていない（要件 10）と確かめた後に、呼ぶゴーストへ `OnGhostCalling` を、Reference0＝呼ばれるゴーストの本体側の名前、Reference1＝`manual`（メニュー）／`automatic`（台本）、Reference2＝呼ばれるゴーストの名前、Reference3＝呼ばれるゴーストのフォルダの絶対パスで送る（ukadoc の「呼び出すゴースト」は呼ばれる側を指す＝`OnGhostChanging` の Reference0・2・3 が切り替え先を指すのと同じ・SSP/2.9.42 の測りと同じ）。呼ぶ相手が決まらないとき・もう動いているときは `OnGhostCalling` を送らない（SSP/2.9.42 の測りと同じ・`\![change,ghost]` の名前が合わないときに `OnGhostChanging` を送らないのと同じ）。
 2. When 呼ぶゴーストが `OnGhostCalling` にスクリプトを返したとき, the areka shall それを今の `OnGhostChanging` の台詞と同じ決まりで再生し、再生が終わって（完了か中断）から呼ばれるゴーストを起こす（仮定: 切り替えと同じく台詞の後に起こす・未決の点 8）。
 3. If `OnGhostCalling` の台詞の再生中に利用者が中断したとき、または呼ぶゴーストへ終了が指示されたとき, the areka shall 今の切り替えの取りやめと同じ決まりで呼び出しを取りやめ、取りやめたことを理由つきで記録する（仮定: 切り替えの前例に合わせる）。
 4. When 呼ぶゴーストが `OnGhostCalling` にスクリプトを返さなかったとき（204）, または `OnGhostCalling` を送らない呼び出しのとき, the areka shall 待たずに呼ばれるゴーストを起こす。
@@ -102,9 +102,9 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 **Objective:** As a ゴーストの作者, I want 呼んだ相手が起き終わったことを呼んだゴーストも無関係なゴーストも知れること, so that 相方が起きた後の掛け合いの続きや、周りの反応を書ける
 
 #### Acceptance Criteria
-1. When 呼ばれたゴーストが起動の台詞を終えたとき（台詞の再生の完了か中断・起動の根がどれもスクリプトを返さなかったときは起動のイベントを送り終えたとき）, the areka shall 呼んだゴーストへ `OnGhostCallComplete` を、Reference0＝呼ばれたゴーストの本体側の名前、Reference1＝呼ばれたゴーストの起動の台本（無ければ空）、Reference2＝呼ばれたゴーストの名前、Reference7＝呼ばれたゴーストのシェル名で送る。
+1. When 呼ばれたゴーストが起動の台詞を終えたとき（台詞の再生の完了か中断・起動の根がどれもスクリプトを返さなかったときは起動のイベントを送り終えたとき・SSP/2.9.42 の測りでも起動の台詞の再生が終わった後）, the areka shall 呼んだゴーストへ `OnGhostCallComplete` を、Reference0＝呼ばれたゴーストの本体側の名前、Reference1＝呼ばれたゴーストの起動の台本（無ければ空）、Reference2＝呼ばれたゴーストの名前、Reference7＝呼ばれたゴーストのシェル名で送る。
 2. When `OnGhostCallComplete` を送るとき, the areka shall 呼んだゴーストでも呼ばれたゴーストでもない、動いている全部のゴーストへ `OnOtherGhostBooted` を、`OnGhostCallComplete` と同じ Reference0・1・2・7 で送る。
-3. The areka shall `OnGhostCallComplete` を呼んだゴーストへ先に送り、続けて `OnOtherGhostBooted` をほかのゴーストへ席が起きた順に送る（仮定: 議題 2・未決の点 2）。
+3. The areka shall `OnGhostCallComplete` を呼んだゴーストへ先に送り、続けて `OnOtherGhostBooted` をほかのゴーストへ席が起きた順に送る（SSP/2.9.42 の測りと同じ＝呼んだゴーストが先・呼んだゴーストには `OnOtherGhostBooted` を送らない）。
 4. If 呼ばれたゴーストが起動の台詞を終える前に止まったとき, the areka shall `OnGhostCallComplete`・`OnOtherGhostBooted` を送らず、要件 9 の「呼べなかった」として扱う。
 5. If `OnGhostCallComplete` を送る時点で呼んだゴーストがもう動いていないとき（止まった・別のゴーストへ切り替わった）, the areka shall `OnGhostCallComplete` を送らず、そのことを記録し、`OnOtherGhostBooted` は要件 6.2 のとおり送る（仮定: 切り替わった後の席の新しいゴーストにも送らない）。
 6. Where 呼び出しでなく起きたゴーストのとき（起動の席・前回の並びの復元・検査用の入口・切り替え先）, the areka shall `OnGhostCallComplete`・`OnOtherGhostBooted` を送らない（仮定: ukadoc の `OnOtherGhostBooted` は呼び出しの `OnGhostCallComplete` と同じときだけ・未決の点 10）。
@@ -113,7 +113,7 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 **Objective:** As a ゴーストの作者, I want 並んでいたゴーストが 1 体で終わったことを残りのゴーストが知れること, so that 相方が帰ったときの台詞を書ける
 
 #### Acceptance Criteria
-1. When 2 体以上が動いている間に、あるゴーストの席が 1 体だけの終了で降ろされたとき（「終了」の握手・台本の `\-`）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed` を、Reference0＝終わったゴーストの本体側の名前、Reference1＝終わったゴーストが最後に再生した台本（別れの台詞・`\-` を含む台本・無ければ空）、Reference2＝終わったゴーストの名前、Reference7＝終わったゴーストのシェル名で、席が起きた順に送る。
+1. When 2 体以上が動いている間に、あるゴーストの席が 1 体だけの終了で降ろされたとき（「終了」の握手・台本の `\-`）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed` を、Reference0＝終わったゴーストの本体側の名前、Reference1＝終わったゴーストが最後に再生した台本（別れの台詞・`\-` を含む台本・無ければ空）、Reference2＝終わったゴーストの名前、Reference7＝終わったゴーストのシェル名で、席が起きた順に、終わったゴーストを降ろす前に送る（SSP/2.9.42 の測りと同じ＝終わるゴーストの `OnDestroy` より前）。
 2. When SHIORI の失敗などで、既定のゴーストへ戻さずに席が降ろされたとき（既定のゴーストがほかの席で動いている・既定のゴーストも起きない）, the areka shall 残って動いている全部のゴーストへ `OnOtherGhostClosed`（Reference1＝空）を送る（仮定: 未決の点 11）。
 3. While 「すべて終了」・最後の 1 体の「終了」・OS のシャットダウンで全部のゴーストが止まる間, the areka shall `OnOtherGhostClosed` を送らない（仮定: 全員が止まる場面では「他が終わった」の知らせを受けて話すゴーストが残らない）。
 4. The areka shall 止まりかけ（終わりの握手の途中）のゴーストへ `OnOtherGhostClosed` を送らない。
@@ -122,7 +122,7 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 **Objective:** As a ゴーストの作者, I want 並んでいたゴーストが別のゴーストへ切り替わったことを残りのゴーストが知れること, so that 相方の入れ替わりに反応できる
 
 #### Acceptance Criteria
-1. When 2 体以上が動いている間に、ある席のゴーストが切り替わり、切り替え先のゴーストが起動の台詞を終えたとき, the areka shall その席でない動いている全部のゴーストへ `OnOtherGhostChanged` を、Reference0＝直前のゴーストの本体側の名前、Reference1＝切り替わったゴーストの本体側の名前、Reference2＝直前のゴーストの `OnGhostChanging` の台本（無ければ空）、Reference3＝切り替わったゴーストの起動の台本（無ければ空）、Reference4＝直前のゴーストの名前、Reference5＝切り替わったゴーストの名前、Reference6〜13＝空、Reference14＝直前のゴーストのシェル名、Reference15＝切り替わったゴーストのシェル名で、席が起きた順に送る。
+1. When 2 体以上が動いている間に、ある席のゴーストが切り替わり、切り替え先のゴーストが起動の台詞を終えたとき, the areka shall その席でない動いている全部のゴーストへ `OnOtherGhostChanged` を、Reference0＝直前のゴーストの本体側の名前、Reference1＝切り替わったゴーストの本体側の名前、Reference2＝直前のゴーストの `OnGhostChanging` の台本（無ければ空）、Reference3＝切り替わったゴーストの起動の台本（無ければ空）、Reference4＝直前のゴーストの名前、Reference5＝切り替わったゴーストの名前、Reference6〜13＝空、Reference14＝直前のゴーストのシェル名、Reference15＝切り替わったゴーストのシェル名で、席が起きた順に送る（送る時点と Reference の並びは SSP/2.9.42 の測りと同じ）。
 2. When SHIORI の失敗でその席が既定のゴーストへ戻され、既定のゴーストが起動の台詞を終えたとき, the areka shall ほかの動いているゴーストへ `OnOtherGhostChanged`（Reference0・4・14＝落ちたゴースト、Reference2＝空）を送る（仮定: 既定への戻しも席の中の切り替えとして扱う・未決の点 11）。
 3. While 1 体だけが動いている間, the areka shall `OnOtherGhostChanged` を送らない（受け取るゴーストが居ない）。
 4. The areka shall 止まりかけのゴーストと、自分の席の切り替えの途中のゴーストへ `OnOtherGhostChanged` を送らない。
@@ -131,8 +131,8 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 **Objective:** As a 利用者, I want 呼べなかったことがメッセージボックスでなくゴーストの台詞で分かること, so that 何が起きたか分かり、並べていたゴーストはそのまま使える
 
 #### Acceptance Criteria
-1. If 呼ぶ相手を決められなかったとき（ゴースト名に合うゴーストが無い・`lastinstalled` の控えが無いか指す先が無い・`random` の候補が無い）, the areka shall 何も起こさず、呼んだゴーストを動かし続け、理由と求められた名前を記録する。
-2. If 呼ぶ相手がいずれかの席ですでに動いているとき（切り替えや呼び出しの途中の行き先を含む・呼んだゴースト自身を含む）, the areka shall 新しい席を起こさず、呼んだゴーストを動かし続け、断ったことを理由つきで記録する。
+1. If 呼ぶ相手を決められなかったとき（ゴースト名に合うゴーストが無い・`lastinstalled` の控えが無いか指す先が無い・`random` の候補が無い）, the areka shall 何も起こさず（`OnGhostCalling` も送らない）、呼んだゴーストを動かし続け、理由と求められた名前を記録する。
+2. If 呼ぶ相手がいずれかの席ですでに動いているとき（切り替えや呼び出しの途中の行き先を含む・呼んだゴースト自身を含む）, the areka shall 新しい席を起こさず（`OnGhostCalling` も送らない・SSP/2.9.42 の測りと同じ）、呼んだゴーストを動かし続け、断ったことを理由つきで記録する。
 3. If 呼ばれたゴーストのフォルダ・バルーン・設定が読めない、または SHIORI が起きない・起動の途中で止まったとき, the areka shall 呼ばれたゴーストの席を残さず（窓・バルーン・SHIORI・中継のプロセスを残さない）、呼んだゴーストとほかの席を止めず、理由を記録し、その席を既定のゴーストへ戻さない（仮定: 呼び出しの失敗で利用者が求めていない既定のゴーストを足さない）。
 4. The areka shall 呼べなかったことをメッセージボックスやダイアログで知らせない。
 5. When 要件 9.1〜9.3 のどれかで呼べなかったとき, the areka shall 呼んだゴーストへ、呼べなかったことと理由と求められた名前を Reference に載せた知らせのイベントを送り、呼んだゴーストがスクリプトを返せばそれを再生する（仮定: ukadoc に呼び出しの失敗のイベントは無い＝areka が名前と Reference を決めて §8 に登記する areka の拡張のイベントとする・スクリプトを返さないゴーストでは記録だけが残る・未決の点 5）。
@@ -181,18 +181,17 @@ ukadoc で読めない点（知らせの順・失敗の伝え方・もう動い�
 
 ## 未決の点（要件討議の議題）
 
-下書きでは各項の「仮定」で書いた。答えで要件が変わるものだけを挙げる。★は SSP/2.9.42 の MCP で手で測れる点（要件討議の前に測る）。
+下書きでは各項の「仮定」で書いた。答えで要件が変わるものだけを挙げる。SSP/2.9.42 の測りで決まった点（`OnGhostCalling` の Reference の向き・`OnGhostCallComplete` と `OnOtherGhostBooted` の順・周りへの知らせの時点）は受け入れ基準へ移した。
 
-1. ★もう動いているゴーストをメニューでどう見せるか（brief 議題 1）。仮定: 印を付けて選べない形（要件 1.3）。ほかの案＝一覧に出さない・印だけ付けて選べる（選べば要件 9.2 で断る）。
-2. ★`OnGhostCallComplete` と `OnOtherGhostBooted` の順（brief 議題 2）。仮定: 呼んだゴーストが先、無関係なゴーストは席が起きた順（要件 6.3）。
-3. 呼んだ履歴のメニュー（`callghosthistorybutton`）を本 spec に入れるか（brief 議題 3）。仮定: 入れない（範囲外）。
-4. 件 1 の直し方（brief 議題 4）。仮定: (i) 途中の行き先も「居る」と数える（要件 10.3・10.5）。(ii) は `boot_into` の時点で確かめ直す形で、受け付け済みの切り替えの結果が後から変わる。
-5. ★呼べなかったときの伝え方。ukadoc に失敗のイベントが無く、今の areka にも「呼んだゴーストの台詞で伝える」仕組みは無い（`\![change,ghost]` の名前の誤りは記録だけ）。仮定: areka の拡張の知らせのイベントを呼んだゴーストへ送る（要件 9.5）。ほかの案＝記録だけにする（SSP の振る舞いを測って決める）・既定のゴースト（emo2）の台詞で伝える。
-6. ゴーストの UUID での指定（ukadoc の SSP 2.9.35 の追記）。仮定: 範囲外（`\![change,ghost]` も UUID を受けず、areka は descript の UUID を読まない）。
-7. ★`\![call,ghost,sequential]` の扱い。仮定: 特別な名前にしない（要件 3.5）。
-8. ★`OnGhostCalling` の Reference0・2・3 が指すもの（ukadoc の「呼び出すゴースト」）と、`OnGhostCalling` の台詞を待ってから起こすか。仮定: 呼ばれる側を指し、台詞の後に起こす（要件 4.1・4.2）。
-9. 同じウェーブの約束と触るファイル: 6 つのイベントの許可の表と組み立ては kanade の `schedule/events.rs`、項目名のリソースの許可の表は `schedule/resources.rs` に在り、約束の「kanade は `change.rs`・`schedule/boot.rs` だけ」の外になる。`mcp-ssp-catch-up` のセッションと触る行を合わせるか、約束を広げるかを決める（要件の振る舞いは変わらない）。
-10. ★`OnOtherGhostBooted` を呼び出し以外の起動（前回の並びの復元・検査用の入口）でも送るか。仮定: 送らない（要件 6.6）。
-11. ★SHIORI の失敗で席が既定のゴーストへ戻る・降ろされるときの周りへの知らせ。仮定: 既定へ戻すときは `OnOtherGhostChanged`、降ろすときは `OnOtherGhostClosed`（要件 7.2・8.2）。
-12. `--option callghost` を「2 体目として呼ぶ」形へ移すか（brief の申し送りと棚卸㊿の再測定）。仮定: 移す（要件 11.4・11.5）。移さないなら今の「起動するゴーストを選ぶ」のまま、説明書の行も今のまま。
-13. 説明書へ複数のゴーストのときの「終了」「すべて終了」と並びの復元の説明を本 spec で足すか（`multi-ghost-closing` の要件の Boundary に「`ghost-call` の brief へ申し送る」とあるが、brief に申し送りの節が無い）。仮定: 足す（要件 12.4）。
+1. もう動いているゴーストをメニューでどう見せるか。仮定: 印を付けて選べない形（要件 1.3）。
+2. 呼んだ履歴のメニュー（`callghosthistorybutton`）を本 spec に入れるか。仮定: 入れない。
+3. 件 1 の直し方。仮定: (i) 途中の行き先も「居る」と数える（要件 10.3・10.5）。
+4. 呼べなかったときの伝え方。SSP/2.9.42 は名前が無い・もう動いているとき、イベントも記録もダイアログも出さず黙って無視する。§8 の前例は失敗の新しいイベントを作らない。仮定（下書き）: areka の拡張の知らせのイベント（要件 9.5）。
+5. `\![call,ghost,sequential]` の扱い。SSP/2.9.42 は特別な名前として解いた。仮定（下書き）: 特別な名前にしない（要件 3.5）。
+6. `OnGhostCalling` の台詞を待ってから呼ばれるゴーストを起こすか（SSP では測れなかった）。仮定: 待つ（要件 4.2）。
+7. 台本の文字列の Reference（`OnGhostCalled` の Ref1・`OnGhostCallComplete`／`OnOtherGhostBooted` の Ref1・`OnOtherGhostChanged` の Ref2／Ref3・`OnOtherGhostClosed` の Ref1）を本 spec で埋めるか。SSP/2.9.42 はどれも埋める。
+8. SSP で測れなかった周りへの知らせの場面（呼び出し以外の起動での `OnOtherGhostBooted`・SHIORI の失敗での席の戻し／降ろし・全員が止まるときの `OnOtherGhostClosed`）。仮定: 要件 6.6・7.2・7.3・8.2 のとおり。
+9. `--option callghost` を「2 体目として呼ぶ」形へ移すか。仮定: 移す（要件 11.4・11.5）。
+10. 説明書へ複数のゴーストのときの「終了」「すべて終了」と並びの復元の説明を本 spec で足すか。仮定: 足す（要件 12.4）。
+11. ゴーストの UUID での指定。仮定: 範囲外。
+12. 同じウェーブの約束の外のファイル（kanade の `schedule/events.rs`・`schedule/resources.rs`、議題 7 しだいで kanade の台詞の終わりと止まりの通知のファイル、議題 9 しだいで起動の順を持つ所）。

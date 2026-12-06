@@ -170,6 +170,17 @@
   3. 共有の判定の比べ方（フォルダ名か絶対パスか）。
   4. 約束の外のファイル（`schedule/events.rs`・`schedule/resources.rs`、要るなら `talk_gap.rs`・`msg.rs`、`--option callghost` の差し込みで `main.rs`）をどう扱うか。
 
+
+### 8.1 要件討議で設計の段へ回した事項（2026-12-06）
+
+1. 台本の文字列を UI へ返す道を kanade のどこに通すか（`MarkedEnd`・起動の通知・止まりの通知のどれに載せるか）。
+2. 「起動の台詞を終えた」の目印の取り方と、切れ目の口の見張りが kanade ごとに 1 つであることの扱い（同じ席のシェル切替・読み直し・`OnGhostCalling` の印と重なったとき）。
+3. 件 1 の共有の判定で「同じゴースト」をどう比べるか（フォルダ名か絶対パスか・ユーザーの置き場への写しとの関係）と、「途中の行き先」に数える段の細目（`Welcoming{Default}`・`CopyWait`・呼び出しの途中）。
+4. 呼ばれたゴーストのフォルダをユーザーの置き場へ写してから起こすか（切替の `switch_copy`・既定への戻しの `writable_copy` との揃え方）。
+5. 呼び出しの入口と席ごとの予約の作り（案 C の `CallInFlight` か、`SwitchInFlight` を広げるか）。
+6. `--option callghost` を本体の `main.rs` に触らずに「起動の後に呼ぶ」へ差し込む場所。
+7. `doc/shiori/fragments/events/01.lifecycle.toml` は生成物で実装の状態の欄を持たない＝要件 12 の書き直す文書に入れない（6 の 8 の確かめの結論）。
+
 ## 9. SSP/2.9.42 の測り（2026-12-06）
 
 測り方: SSP/2.9.42（2.9.42.3000）を起こし、SSP の MCP の `sakurascript` で動いているゴーストに台本を流し、`ghost\master\ssp_shiori_log.txt`（`．さくら`＝dot_sakura・華和梨・SHIORI/2.x、`Emily/Phase4.5`＝emily4・AYA・SHIORI/3.0 の 2 体だけが持つ）の流す前のバイト位置からの差分を読んだ。時刻はログの値（ミリ秒）。空の Reference は書いていない。長い Reference は頭の約 80 字に切り、長さを（字数）で添える。呼ばれる側の候補で記録の無いものは hello-pasta（本体側 `女の子`）を使った。
