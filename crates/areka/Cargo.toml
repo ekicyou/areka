@@ -35,8 +35,6 @@ areka-runtime = { path = "../areka-runtime" }
 areka-input = { path = "../areka-input" }
 # 切替・読み直し・起動・終わる相の層。
 areka-session = { path = "../areka-session" }
-# 異常終了の報告の表示（main.rs）。
-human-panic = { workspace = true }
 # インストールの URL 取得の失敗の型（install/fetch_url.rs）。
 thiserror = { workspace = true }
 tracing = { workspace = true }

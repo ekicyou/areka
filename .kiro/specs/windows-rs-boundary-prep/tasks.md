@@ -120,7 +120,7 @@
   - _Dispatch: mechanical — 借用の呼び出しを錠へ置き換えるだけ_
   - _Requirements: 5.1, 8.6_
 
-- [ ] 7. `human-panic` を自前の知らせに替えて外す
+- [x] 7. `human-panic` を自前の知らせに替えて外す
 - [x] 7.1 (P) 本体に panic の知らせを置く
   - どのスレッドの panic でも、版・時刻・pid・スレッドの名前・場所・中身の要の行を `%TEMP%` の panic ごとの新しいファイルへ書いて flush し、続けて積み上げを足す。名前は時刻・pid・連番で重ならない
   - ファイルの道（書けなければ理由）と場所・中身・スレッドを `event = "panic"` の error の記録に残し、そのあと前の受け手を呼ぶ。受け手の中で `unwrap`・`expect` を使わず、書く途中の失敗で二重の panic を起こさない。窓は出さず、終わり方を変えない
@@ -132,7 +132,7 @@
   - _Dispatch: standard — 新しい受け手と書き出しの道を設計の形で組む_
   - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.10, 8.5, 8.8_
 
-- [ ] 7.2 `human-panic` の依存と呼び出しを外す
+- [x] 7.2 `human-panic` の依存と呼び出しを外す
   - 本体・wintf・workspace の Cargo の 3 ファイルから `human-panic` の行を消し、wintf の例 7 本から呼び出しの行だけを消す（代わりの受け手は置かない）
   - 通常の組み立てで `Cargo.lock` を作り直し（`cargo update` は使わない）、差分が `human-panic` とそれだけが引いていたパッケージの削除だけで、ほかの版が動いていないことを確かめる
   - `THIRD-PARTY-NOTICES.md` を `cargo about` で作り直し、`.kiro/steering/tech.md` の `human-panic` の行を消す
@@ -163,3 +163,4 @@
 
 - SAFETY の「使う」は Draw に限らず、その型を引くすべての係（Update など別のスケジュール・hook の commands）を grep で洗って名指す（5.1 で Update の読み手が抜けて差し戻し）。
 - SAFETY の読み手は query だけでなく `run_if` の実行の条件（`wuc_ready`・`graphics_core_ready`）と `Res` の読み手も数える（5.2 の差し戻し）。
+- 申し送り（完了の棚卸で起票）: panic の知らせの `error!` は、記録の層の中で起きた panic では同じ層へ再入し得る（ファイルは先に書く。設計の残る危険）。
