@@ -1,5 +1,6 @@
 use std::{
     cell::RefCell,
+    ffi::c_void,
     marker::PhantomData,
     mem,
     pin::Pin,
@@ -10,18 +11,24 @@ use std::{
 use windows::core::w;
 use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
-/// Returns the [`HINSTANCE`] of the module that contains the calling code.
+/// Returns the raw `HINSTANCE` of the module that contains the calling code.
 ///
 /// Unlike `GetModuleHandleW(None)`, this also works correctly inside DLLs.
 // Taken from:
 // https://github.com/rust-windowing/winit/blob/v0.30.0/src/platform_impl/windows/util.rs#L140
-pub fn get_instance_handle() -> HINSTANCE {
+pub fn get_instance_handle() -> *mut c_void {
+    image_base().0
+}
+
+fn image_base() -> HINSTANCE {
     // Gets the instance handle by taking the address of the
     // pseudo-variable created by the Microsoft linker:
     // https://devblogs.microsoft.com/oldnewthing/20041025-00/?p=37483
     extern "C" {
         static __ImageBase: u8;
     }
+    // SAFETY: `__ImageBase` is provided by the MSVC linker for every image and is only
+    // read for its address.
     HINSTANCE(ptr::from_ref(unsafe { &__ImageBase }) as _)
 }
 
@@ -32,13 +39,13 @@ struct SubClassInformation {
     user_data: *const (),
 }
 
-/// Wrapper for the arguments to the [`WNDPROC callback function`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-wndproc).
+/// Raw values of the arguments to the [`WNDPROC callback function`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-wndproc).
 #[derive(Debug, Clone)]
 pub struct WindowMessage {
-    pub hwnd: HWND,
+    pub hwnd: *mut c_void,
     pub msg: u32,
-    pub wparam: WPARAM,
-    pub lparam: LPARAM,
+    pub wparam: usize,
+    pub lparam: isize,
 }
 
 #[repr(C)]
@@ -52,7 +59,7 @@ struct UserData<S, F> {
 /// Dropping the handle destroys the window.
 #[derive(Debug)]
 pub struct Window<S> {
-    hwnd: HWND,
+    pub(crate) hwnd: HWND,
     _state: PhantomData<S>,
 }
 
@@ -99,9 +106,9 @@ impl<S> Window<S> {
         wndproc: F,
     ) -> Result<Self, WindowCreationError>
     where
-        F: Fn(Pin<&S>, WindowMessage) -> Option<LRESULT> + 'static,
+        F: Fn(Pin<&S>, WindowMessage) -> Option<isize> + 'static,
     {
-        Self::new_ex(window_type, WINDOW_EX_STYLE(0), state, wndproc)
+        Self::new_ex(window_type, 0, state, wndproc)
     }
 
     /// Same as [`Window::new()`] but allows specifying extended window styles
@@ -112,12 +119,12 @@ impl<S> Window<S> {
     /// https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles
     pub fn new_ex<F>(
         window_type: WindowType,
-        ex_style: WINDOW_EX_STYLE,
+        ex_style: u32,
         state: S,
         wndproc: F,
     ) -> Result<Self, WindowCreationError>
     where
-        F: Fn(Pin<&S>, WindowMessage) -> Option<LRESULT> + 'static,
+        F: Fn(Pin<&S>, WindowMessage) -> Option<isize> + 'static,
     {
         let class_name = w!("wintf-winmsg-executor");
 
@@ -128,7 +135,7 @@ impl<S> Window<S> {
             let mut wnd_class: WNDCLASSW = unsafe { std::mem::zeroed() };
             wnd_class.style = CS_DBLCLKS;
             wnd_class.lpfnWndProc = Some(wndproc_setup);
-            wnd_class.hInstance = get_instance_handle();
+            wnd_class.hInstance = image_base();
             wnd_class.hCursor = unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default();
             wnd_class.lpszClassName = class_name;
             unsafe { RegisterClassW(&wnd_class) };
@@ -141,7 +148,7 @@ impl<S> Window<S> {
 
         let hwnd = unsafe {
             CreateWindowExW(
-                ex_style,
+                WINDOW_EX_STYLE(ex_style),
                 class_name,
                 None,
                 WINDOW_STYLE(0),
@@ -154,7 +161,7 @@ impl<S> Window<S> {
                     WindowType::MessageOnly => Some(HWND_MESSAGE),
                 },
                 None,
-                Some(get_instance_handle()),
+                Some(image_base()),
                 // The subclass info can be passed as a pointer to the
                 // stack-allocated variable because it will only be accessed
                 // during the `CreateWindowExW()` call and not afterwards.
@@ -180,9 +187,9 @@ impl<S> Window<S> {
         wndproc: F,
     ) -> Result<Self, WindowCreationError>
     where
-        F: FnMut(Pin<&S>, WindowMessage) -> Option<LRESULT> + 'static,
+        F: FnMut(Pin<&S>, WindowMessage) -> Option<isize> + 'static,
     {
-        Self::new_checked_ex(window_type, WINDOW_EX_STYLE(0), state, wndproc)
+        Self::new_checked_ex(window_type, 0, state, wndproc)
     }
 
     /// Same as [`Window::new_checked()`] but allows specifying extended window
@@ -190,12 +197,12 @@ impl<S> Window<S> {
     /// See [`Window::new_ex()`].
     pub fn new_checked_ex<F>(
         window_type: WindowType,
-        ex_style: WINDOW_EX_STYLE,
+        ex_style: u32,
         state: S,
         wndproc: F,
     ) -> Result<Self, WindowCreationError>
     where
-        F: FnMut(Pin<&S>, WindowMessage) -> Option<LRESULT> + 'static,
+        F: FnMut(Pin<&S>, WindowMessage) -> Option<isize> + 'static,
     {
         let wndproc = RefCell::new(wndproc);
         Self::new_ex(window_type, ex_style, state, move |state, msg| {
@@ -213,8 +220,8 @@ impl<S> Window<S> {
     }
 
     /// Returns this window's raw window handle.
-    pub fn hwnd(&self) -> HWND {
-        self.hwnd
+    pub fn hwnd(&self) -> *mut c_void {
+        self.hwnd.0
     }
 
     /// Returns a reference to the state shared with the `wndproc` closure.
@@ -256,7 +263,7 @@ unsafe extern "system" fn wndproc_typed<S, F>(
     lparam: LPARAM,
 ) -> LRESULT
 where
-    F: Fn(Pin<&S>, WindowMessage) -> Option<LRESULT> + 'static,
+    F: Fn(Pin<&S>, WindowMessage) -> Option<isize> + 'static,
 {
     let user_data_ptr: NonNull<UserData<S, F>> = if mem::size_of::<UserData<S, F>>() == 0 {
         NonNull::dangling()
@@ -268,10 +275,10 @@ where
     let ret = (user_data.wndproc)(
         Pin::new_unchecked(&user_data.state),
         WindowMessage {
-            hwnd,
+            hwnd: hwnd.0,
             msg,
-            wparam,
-            lparam,
+            wparam: wparam.0,
+            lparam: lparam.0,
         },
     );
 
@@ -289,7 +296,7 @@ where
         return LRESULT(0);
     }
 
-    ret.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
+    ret.map_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam), LRESULT)
 }
 
 #[cfg(test)]
@@ -341,8 +348,9 @@ mod test {
                     // here we would get the second mutable alias
                     if w.state().try_borrow_mut().is_err() {
                         *state = true;
-                        let _ =
-                            unsafe { PostMessageW(Some(w.hwnd()), WM_USER, WPARAM(0), LPARAM(0)) };
+                        let _ = unsafe {
+                            PostMessageW(Some(HWND(w.hwnd())), WM_USER, WPARAM(0), LPARAM(0))
+                        };
                     }
                 }
                 None
@@ -351,7 +359,7 @@ mod test {
         });
 
         // Emulate a message from a user clicking on the window somewhere.
-        let _ = unsafe { PostMessageW(Some(w.hwnd()), WM_USER, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(Some(HWND(w.hwnd())), WM_USER, WPARAM(0), LPARAM(0)) };
         MessageLoop::run(|msg_loop, _| {
             if *w.state().borrow() {
                 msg_loop.quit();
