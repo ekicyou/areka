@@ -44,14 +44,14 @@ areka の開発者は、Windows の API の呼び方を `windows` クレート 0
 2. The areka-shiori-host-ipc shall 窓の取っ手を、windows の束縛の型でない 1 つの形（自前の取っ手の型か生のポインタ。どちらにするかは設計の段で決める・OPEN QUESTION 2）で受け渡す。
 3. The areka-shiori-host-ipc shall 窓のメッセージの引数（`WM_COPYDATA` の `lparam`）と送りの旗を、windows の束縛の型でない自前の型か整数で受ける。
 4. The areka-shiori-host-ipc shall 取っ手を運ぶ 4 バイトの札（下 32 ビットの little-endian）のバイト列を今と同じに保つ。
-5. When 使い手（`areka-shiori-client`・`areka-shiori-host`・`areka-kanade` の試験・`pilot` の例）が新しい口で送り・受けをしたとき, the areka-shiori-host-ipc shall 届く中身・応答の待ち・期限切れ・相手の窓が無いときの失敗を今と同じ結果で返す。
+5. When 使い手（`areka-shiori-client`・`areka-shiori-host`・`areka-kanade` の試験）が新しい口で送り・受けをしたとき, the areka-shiori-host-ipc shall 届く中身・応答の待ち・期限切れ・相手の窓が無いときの失敗を今と同じ結果で返す。
 6. Where 公開の口が呼び手の渡した生の取っ手や引数を読む `unsafe` の関数である, the areka-shiori-host-ipc shall 呼び手が守る前提を doc の `# Safety` に書く。
 
 ### Requirement 2: `wintf-winmsg-executor` の公開の口
 **Objective:** As an areka の開発者, I want メッセージループと窓の口が windows の束縛の型を出さないこと, so that ② で executor が自分だけの束縛を持っても `areka-actor`・`wintf`・SHIORI の側の使い手と型が合う
 
 #### Acceptance Criteria
-1. The wintf-winmsg-executor shall 公開の関数・型・定数の引数と戻り値と公開の欄（メッセージループの振り分けの受け手に渡すメッセージ・インスタンスの取っ手・窓のメッセージの中身・窓の取っ手を含む）に、windows の束縛の型を出さない。
+1. The wintf-winmsg-executor shall 公開の関数・型・定数の引数と戻り値と公開の欄（メッセージループの振り分けの受け手に渡すメッセージ・インスタンスの取っ手・窓のメッセージの中身・窓の取っ手・窓の手続きの閉包が返す戻り値・窓の拡張の様式の引数を含む）に、windows の束縛の型を出さない。
 2. The wintf-winmsg-executor shall 今の使い手が読んでいるメッセージの値（窓の取っ手・メッセージの番号・`wparam`・`lparam` ほか）を、windows の束縛の型を使わずに今と同じ値で渡す。
 3. When 使い手が新しい口でメッセージループ・振り分け・終了の頼み・UI スレッドの非同期の実行を使ったとき, the wintf-winmsg-executor shall 今と同じ順と結果で動く。
 4. The wintf-winmsg-executor shall 版の番号を変えず、crates.io へ公開しない（公開は ② の後の v0.2.0 のリリースで行う）（仮定・OPEN QUESTION 4）。
@@ -70,7 +70,7 @@ areka の開発者は、Windows の API の呼び方を `windows` クレート 0
 **Objective:** As an areka の開発者, I want ② で `Send` でなくなる型を持つ自前の Component と Resource に、不変条件を書いた明示の `Send`／`Sync` が付いていること, so that ② の入れ替えで自動の `Send` が消えても、スレッド安全でない物を通さずに組める
 
 #### Acceptance Criteria
-1. The areka ワークスペース shall Win32 の COM のインターフェース（D2D・DirectWrite・D3D11・WIC ほか、② の束縛が `Send` を付けない型）を欄に持つ自前の型のうち、`Send` か `Sync` を要する所（ECS の Component・Resource とその欄の自前の型）で使われるものを全部数え、一覧を再現できる数え方とともに記録に残す。
+1. The areka ワークスペース shall Win32 の COM のインターフェース（D2D・DirectWrite・D3D11・WIC ほか、② の束縛が `Send` を付けない型）を欄に持つ自前の型のうち、`Send` か `Sync` を要する所（ECS の Component・Resource とその欄の自前の型・`static` に置く値・COM の受け手が持つ自前の型）で使われるものを全部数え、一覧を再現できる数え方とともに記録に残す。
 2. The areka ワークスペース shall 一覧のすべての型に、明示の `unsafe impl Send`／`Sync` を型ごとに付ける。
 3. The areka ワークスペース shall 各 `unsafe impl` の直前の `// SAFETY:` に、その型をどのスレッドから触るか（作る・使う・捨てるスレッド）と、それで健全である理由を書く。
 4. The areka ワークスペース shall windows の束縛の型そのものと、任意の型をまとめて包む汎用の包み型に `Send`／`Sync` を付けない。
