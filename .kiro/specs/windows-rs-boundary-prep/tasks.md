@@ -141,7 +141,7 @@
   - _Dispatch: mechanical — 行を消して生成器で作り直すだけ_
   - _Requirements: 7.1, 7.2, 7.9, 8.2_
 
-- [ ] 8. 着地の数えと全体の確かめ
+- [x] 8. 着地の数えと全体の確かめ
 - [x] 8.1 数えのスクリプトを回して記録と申し送りを残す
   - ギャップ分析の 5 つの数え方を、標準ライブラリだけの python の 1 本にまとめる（端末へ出すのは ASCII だけ・試験のファイルと試験の mod・試験用の DLL・`examples/`・`crates/pilot/` を数えない）
   - 一族の外の crate ごとの公開の口の束縛の型の数（0 も明記）・COM を持つ自前の型と明示の impl の有る無し・`#[implement]` の数・生の値からの取っ手の作り直しの所・取っ手の `.cast()` の数を数え、期待（一族の外 0・wintf 1・ipc/client/host 各 1・`areka-session` 1 は申し送り・`.cast()` 0・`#[implement]` 3）と照らす。違えば要件の形へ直してから数え直す
@@ -151,7 +151,7 @@
   - _Dispatch: standard — 数え方をまとめたスクリプトを書いて結果を照らす_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 4.1, 4.6, 5.4, 6.3, 6.4_
 
-- [ ] 8.2 workspace 全体が組めて試験が緑であることを確かめる
+- [x] 8.2 workspace 全体が組めて試験が緑であることを確かめる
   - workspace の全体の試験を 1 回回す（i686 と aarch64 の helper・pilot の例・wintf の例・executor の例の組み立てを含む）。触っていない下流の crate（`areka-kanade` の `idle_pump_test.rs` を含む・`areka-session`・`areka-runtime`・`areka-emo-present`・`areka-placement`・`areka-input`・`areka-ghost`・本体）も含める
   - `windows` が 0.62 のままで依存が増えていないこと・`[patch]` が無いこと・触らない範囲（`areka-session`・`areka-kanade`・`areka-mcp`・`tools/perf`・本体の `menu/`）の差分が 0 で `main.rs` が 2 行だけであること・触ったファイルが 1,000 行以下で `window/command.rs` と `draw_line_store_tests.rs` が増えていないことを差分で確かめる
   - 完了の状態: 組み立てと試験が緑で、上の確かめがすべて満たされている
