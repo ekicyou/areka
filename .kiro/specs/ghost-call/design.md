@@ -372,6 +372,7 @@ pub fn seat_running(world: &World, folder: &str, except: Option<GhostSeatId>) ->
 - Preconditions: `folder` は目録の項目のフォルダ名（パスでない）。
 - Postconditions: 返る席は `except` でなく、セッションを持ち、フォルダ名が一致する最も早く起きた席。
 - Invariants: 他の席が無ければ常に `None`（要件 10.8・1 体のときの振る舞いは今と同じ）。
+- 背景で降ろしている途中の席（`SeatReaper` が窓を片付けている席）はセッションを持たないので「動いていない」と数える。SHIORI の unload は `Stopped` の前に済んでいるので、同じゴーストを呼び直しても SHIORI が 2 つ同時に動くことはない。この扱いは `doc/COMPAT_ARCHITECTURE.md` §8 の件 1 の行に書く。
 
 #### GhostCallEntry
 
@@ -398,6 +399,8 @@ pub fn seat_running(world: &World, folder: &str, except: Option<GhostSeatId>) ->
 | `random` | 動いていない項目 | `resolve_special_name(current: None)`。候補 0 → `RandomEmpty`（3.3・3.4） |
 | `sequential` | 呼ぶ側のゴーストの次から回した目録の並びのうち、動いていない項目 | `resolve_special_name(current: None)` が先頭を選ぶ＝呼ぶ側の次で動いていない最初の項目。候補 0 → `SequentialEmpty`（3.5） |
 | メニュー・起動オプション | — | `GhostSpec::Folder`（目録の項目そのもの） |
+
+- `resolve_special_name` の `UnresolvedReason` は切り替え用の文言（「切替を無視する」）を持つので、呼び出しの記録には `reason` の綴りだけを使い、`event` は `ghost_call_unknown` にする。
 
 ##### Service Interface
 ```rust
@@ -476,7 +479,7 @@ pub fn boot_extra_seat_with(
 #### SwitchBoot（`ghost_switch_boot.rs`・`ghost_switch_entry.rs` の拡張）
 
 **Responsibilities & Constraints**
-- `boot_into` の先頭（前提の確かめの後・`reopen_ghost_windows` の前）で `seat_running(&ghost.folder, Some(seat))`。席が返れば `warn!(ghost_switch_boot_refused{seat, ghost, other_seat, reason: running_in_other_seat})` を残して `false` を返す。呼び手の今の道がそのまま効く: 切り替え先なら `switch_to_default`（既定へ 1 回）、既定なら `fatal` → `on_seat_lost`（10.4）。
+- `boot_into` の先頭（前提の確かめの後・`reopen_ghost_windows` の前）で `seat_running(&running_folder(ghost), Some(seat))`（`GhostDecision.folder` は `Option` なので、`None` のときも `boot_resolve::running_folder` がフォルダの末尾を返す）。席が返れば `warn!(ghost_switch_boot_refused{seat, ghost, other_seat, reason: running_in_other_seat})` を残して `false` を返す。呼び手の今の道がそのまま効く: 切り替え先なら `switch_to_default`（既定へ 1 回）、既定なら `fatal` → `on_seat_lost`（10.4）。
 - `switch_to_default` の「既定はほかの席に居るか」と `seat_closing::default_elsewhere` は `seat_running(DEFAULT, Some(seat))` を呼ぶ（判定の 1 本化）。
 - `request_ghost_switch_with` の `other_seat_of` と候補の絞りも `seat_running` を呼ぶ（10.3）。
 - `accept_switch` は `PrevGhost` に前のゴーストのシェルのフォルダ名（`runtime().mount().shell.dir` のフォルダ名）を控える。
@@ -542,7 +545,7 @@ pub(crate) fn send_get(world: &World, seat: GhostSeatId, id: &'static str, refs:
 
 **Responsibilities & Constraints**
 - `on_seat_stopped` の先頭近く（アプリの終わりの腕の後・既定への戻しの判定の前）に腕を足す: `is_call_booting(seat)` なら、既定へ戻さず `take_down_seat` で降ろし、名簿から席の項目を外し（11.2）、`warn!(ghost_call_failed{reason: stopped_before_boot_talk_end, how})`。周りへの `OnOtherGhostClosed` は送らない（D12）。
-- `take_down_seat(world, seat, how, scope, reason, last_script)` の先頭（`unseat` の前）で、`scope == One` かつ `app_ending` でなく呼び出しの起動の途中でないとき、`recipients(exclude: [seat])` へ `OnOtherGhostClosed` を起きた順に送る。Ref1 は `how` が `Handshake`／`ScriptEnd`／`Forced` なら `last_script`、`Fault`／`Lost` なら空（7.1・7.2）。「すべて終了」は `CloseScope::All` で送らない。最後の 1 体は `quit_without_reservation` の道で `take_down_seat` に来ない（7.3）。
+- `take_down_seat(world, seat, how, scope, reason, last_script)` の先頭（`unseat` の前）で、`scope == One` かつ `app_ending` でなく呼び出しの起動の途中でないとき、`recipients(exclude: [seat])` へ `OnOtherGhostClosed` を起きた順に送る。Ref1 は `how` が `Handshake`／`ScriptEnd`／`Forced` なら `last_script`、`Fault`／`Lost`／`Unwired`（kanade と結線していない席の `close_unwired`）なら空（7.1・7.2）。「すべて終了」は `CloseScope::All` で送らない。最後の 1 体は `quit_without_reservation` の道で `take_down_seat` に来ない（7.3）。
 - `last_script` は `on_seat_stopped` が `KanadeStopped.last_script` から渡し、`on_seat_lost` は `None` を渡す。
 
 ### runtime（台本の受け口と台帳）
