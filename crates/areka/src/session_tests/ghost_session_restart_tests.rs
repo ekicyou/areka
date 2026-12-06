@@ -545,6 +545,7 @@ fn boots_twice_in_one_process_without_double_registration() {
             true,
             Some(vec![
                 Frame::Ghost,
+                Frame::CallGhost,
                 Frame::Shell,
                 Frame::Balloon,
                 Frame::ResetPosition,
@@ -562,6 +563,7 @@ fn boots_twice_in_one_process_without_double_registration() {
             true,
             Some(vec![
                 Frame::Ghost,
+                Frame::CallGhost,
                 Frame::Shell,
                 Frame::Balloon,
                 Frame::ResetPosition,

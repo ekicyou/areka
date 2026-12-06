@@ -89,7 +89,7 @@ pub mod seat_reaper;
 pub mod seat_closing;
 
 /// ゴーストの呼び出しの型。
-pub(crate) mod ghost_call;
+pub mod ghost_call;
 
 /// ゴーストの呼び出しの進み。
 pub(crate) mod ghost_call_progress;

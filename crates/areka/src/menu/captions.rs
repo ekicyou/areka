@@ -31,6 +31,11 @@ use super::{Frame, ItemBody, MenuItem};
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
 pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (Some("ghostrootbutton.caption"), Frame::Ghost, "ゴースト"),
+    (
+        Some("callghostrootbutton.caption"),
+        Frame::CallGhost,
+        "他のゴーストを呼ぶ",
+    ),
     (Some("shellrootbutton.caption"), Frame::Shell, "シェル"),
     (
         Some("balloonrootbutton.caption"),
