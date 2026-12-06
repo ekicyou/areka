@@ -6,6 +6,7 @@
 mod vsync;
 
 pub mod cost_diag;
+pub mod mem_diag;
 pub mod schedule_labels;
 pub mod thread_registry;
 pub mod tick_diag;
@@ -96,6 +97,8 @@ pub struct EcsWorld {
     world: World,
     /// フレーム駆動の相別観測（既定 OFF・`RUST_LOG` に `wintf::tick=debug` で点く）。
     tick_diag: tick_diag::TickDiag,
+    /// ECS の中の記録の数え上げ（既定 OFF・`RUST_LOG` に `wintf::mem=debug` で点く）。
+    mem_diag: mem_diag::MemDiag,
     /// tick の門が有効か（既定 **無効**＝門を入れる前と同じ挙動）。
     ///
     /// 有効にするかはアプリが組み立て時に [`set_tick_gate`](Self::set_tick_gate) で決める。
@@ -399,6 +402,7 @@ impl EcsWorld {
         Self {
             world,
             tick_diag: tick_diag::TickDiag::default(),
+            mem_diag: mem_diag::MemDiag::default(),
             tick_gate_enabled: false,
             frames_since_boot: 0,
             frames_since_run: 0,
@@ -653,6 +657,8 @@ impl EcsWorld {
                 tick_diag::emit_line(&line);
             }
         }
+
+        mem_diag::emit_if_enabled(&mut self.mem_diag, &self.world, Instant::now);
 
         true
     }

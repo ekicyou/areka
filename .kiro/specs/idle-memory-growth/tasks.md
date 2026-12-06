@@ -93,7 +93,7 @@
   - _Dispatch: standard — 記録を取り経路を型と集まりに当てて読む_
   - _Requirements: 6.1, 6.2, 6.8_
 
-- [ ] 4.2 （4.1 で当てられないときだけ）既定 OFF の `[mem]` 行の数え上げを作る
+- [x] 4.2 （4.1 で当てられないときだけ）既定 OFF の `[mem]` 行の数え上げを作る
   - wintf の World の兄弟に数え上げを置き、tick の末尾で前置きの判定が真のときだけ 60 秒ごとに 1 行（実体の数・アーキタイプの数・除去の記録の総数・記録を持つ部品の種類の数・最も長い記録とその部品の名前）を target `wintf::mem` の debug で出す
   - 消えているときは数えず時刻も取らず行も組まない。既存の行（`[tick]`・`[cost]`・`perf(...)`）の形を変えず、windows の型を書かない
   - 兄弟のテストを置く（消えているとき 0 本・点いて 60 秒で 1 本と欄がそろう・部品を足して外すと除去の記録の総数が増える）
@@ -169,3 +169,4 @@
 - 2: 25 分の数え直しは `rising`（後半 0.0511 MB/分・差 0.619 MB）。record.md の条件の表に `precheck` の行がまだ無い（3.2 で hour-before-1 を足すときに足す）。生の採取の元は clip-bake-warn-append-heading の作業場の target（消えうる）
 - 3.1: release の組みだけでは 32bit SHIORI ヘルパが隣に無く、areka は SHIORI の接続に失敗して起動直後に止まる（`hour-before-1-FAILED`）。`cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc` の後に `target\i686-pc-windows-msvc\release\areka-shiori-host.exe` を `target\release\areka-shiori-host.x86.exe` へ写してから走らせる。README §19 の手順にまだ書かれていない
 - 4.1: 管理者の端末が要るヒープの記録は `tools/perf/heap-trace.ps1`（開発者が 1 回打つ・走りは `invoke-perf-run.ps1 -Profile probe` の 36 分で記録の後すぐ終わる・結果の行は `heap-trace.txt` にも残る）。経路は bevy の `RemovedComponentMessages::write` で止まり部品と件数を指せない＝4.2 へ。窓の増えの約 2/3 はトーク 49 の戻らない +2.33 MB の段（ドライバの確保と除去の記録の 256 KB の再確保）で、トークあたりの値は均した見かけの数
+- 4.2: bevy_ecs 0.19.1 は `debug` 機能が無いと部品の名前を伏せ字にする。製品の実行体と普段のメモリを変えないため、名前は wintf の既定 OFF の機能 `mem-names`（`bevy_ecs/debug`）で点け、調べの組みは `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build -p areka --release --features wintf/mem-names`。行には設計の欄に加えて `removed_max_id`（ComponentId の番号）を出す。この 2 点は design.md の MemDiag 節へ追って書く。wintf の製品コードは `World::clear_trackers` をどこでも呼ばない（除去の記録が消えない本命の候補）
