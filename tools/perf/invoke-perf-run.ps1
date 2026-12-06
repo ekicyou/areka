@@ -68,7 +68,7 @@ CPU の「1 コア換算」について:
       -AutoQuiet のときは、待って確かめ直しても静かにならなかった場合もこの 2 を返す（要件 2.8）
   3 … 引数・前提の不正（水準/ビルド種別の指定誤り・パス不正・出力先の作成不能。
       -AutoQuiet と -ConfirmQuiet の同時指定・-BinDir の不正もここ）
-  4 … CPU カウンタの取得失敗（-AutoQuiet の自動静寂確認がカウンタを読めなかった、または確かめそのものが想定外に落ちた場合を含む）
+  4 … CPU カウンタの取得失敗（-AutoQuiet の自動静寂確認が確かめ直してもカウンタを読めなかった、または確かめそのものが想定外に落ちた場合を含む）
   6 … 相手のプロセスの確かめの失敗（-Companions）。areka を起こさず、理由の語を
       '[invoke-perf-run] failed: companion check failed: reason=<語> …' の行と run-meta.txt の [conditions] の precheck に残す
   ※ judge-perf.py の終了コード（0=合格 / 1=不合格 / 2=判定不能 / 3=引数不正）とは
@@ -420,15 +420,15 @@ function Read-QuietRetrySettingsFromToml {
 }
 
 # 静かさの確かめ 1 回の答えから次の手を決める（-SelfTest の quiet-attempt-step が固定する）。
-# 戻り: 'go'（静か）・'bad'（3＝引数・前提の不正）・'counter'（4＝カウンタが読めない、ほかの想定外の終わり方も
-#       走行の後の確かめと同じく 4 に寄せる）・
-#       'unconfirmed'（2 で、確かめた回数が retry_max + 1 に届いた）・'wait'（2 で、まだ確かめ直せる）
+# 戻り: 'go'（静か）・'bad'（3＝引数・前提の不正）・'counter'（4 で確かめた回数が retry_max + 1 に届いた、
+#       ほかの想定外の終わり方はすぐ。走行の後の確かめと同じく 4 に寄せる）・
+#       'unconfirmed'（2 で、確かめた回数が retry_max + 1 に届いた）・'wait'（2 か 4 で、まだ確かめ直せる）
 function Get-QuietAttemptStep {
     param([int]$Code, [int]$Attempt, [int]$RetryMax)
     if ($Code -eq 0) { return 'go' }
     if ($Code -eq 3) { return 'bad' }
-    if ($Code -ne 2) { return 'counter' }
-    if ($Attempt -ge $RetryMax + 1) { return 'unconfirmed' }
+    if ($Code -ne 2 -and $Code -ne 4) { return 'counter' }
+    if ($Attempt -ge $RetryMax + 1) { return $(if ($Code -eq 4) { 'counter' } else { 'unconfirmed' }) }
     return 'wait'
 }
 
@@ -677,7 +677,8 @@ if ($AutoQuiet) {
         if ($step -eq 'unconfirmed') {
             Stop-Run $EXIT_QUIET_UNCONFIRMED "quiet check failed (checked $maxQuietAttempts times, never quiet). A CPU series taken while other load runs measures the machine, not areka, so areka is not started. The evidence is in quiet-$QUIET_STAGE_BEFORE.txt (in the folder of the moved to: line below)."
         }
-        Write-Info "[invoke-perf-run] not quiet yet. Waiting $quietRetryWait s and checking again ($($maxQuietAttempts - $quietAttempts) left)."
+        $notYet = if ($quietCode -eq 4) { 'counters could not be read' } else { 'not quiet yet' }
+        Write-Info "[invoke-perf-run] $notYet. Waiting $quietRetryWait s and checking again ($($maxQuietAttempts - $quietAttempts) left)."
         Start-Sleep -Seconds $quietRetryWait
     }
     Write-Info "[invoke-perf-run] machine is quiet (attempt $quietAttempts, evidence in $quietPath)."

@@ -25,7 +25,7 @@ prepare-ab／measure-ab／compare／followup／final）が呼び出し側の sco
     1 度だけの採り直しは同じ出力先で行える。その行が無く出力先が残っていれば採り直さずに 4。
  ⒝ 静寂の確認は前後 2 回。前（quiet-before.txt）はランナーの `-AutoQuiet` が書く。
     後（quiet-after.txt）は**ここの仕事**で、check-quiet.ps1 -Stage after を呼ぶ。
-    「静かでない」なら目標定義 [quiet] の retry_max 回だけ待って確かめ直し、
+    「静かでない」とカウンタの読み損ね（4）は目標定義 [quiet] の retry_max 回だけ待って確かめ直し、
     それでも静かでなければ 2（静寂でない）で終わる（要件 2.8・design C6）。
  ⒞ 実走の失敗は 1 度だけ採り直し、なお失敗なら 4（計測失敗＝MEASURE_FAILED）。
     引数・前提の不正は 3、静寂でないは 2 をそのまま返す（tasks.md 7.3）。
@@ -302,14 +302,18 @@ function Invoke-MeasureQuietAfter {
         if ($result.Code -eq 3) {
             Stop-Run -Code $EXIT_BAD_ARGS -Message "quiet check after the run stopped on bad arguments or settings: $($result.LastLine)"
         }
-        if ($result.Code -eq 4) {
-            Stop-Run -Code $EXIT_MEASURE_FAILED -Message "quiet check after the run could not read the performance counters (measure failed): $($result.LastLine)"
-        }
-        # 静かでない（2）のほかは道具が回らなかった（落ちた・起こせない）。待って確かめ直さない
-        if ($result.Code -ne 2) {
+        # 静かでない（2）とカウンタの読み損ね（4）のほかは道具が回らなかった（落ちた・起こせない）。待って確かめ直さない
+        if ($result.Code -ne 2 -and $result.Code -ne 4) {
             Stop-Run -Code $EXIT_MEASURE_FAILED -Message "quiet check after the run did not run (exit code $($result.Code), measure failed): $($result.LastLine)"
         }
-        Write-Info "[perf-loop] quiet check after the run: not quiet ($($i + 1)/$($retryMax + 1)): $($result.LastLine)"
+        if ($result.Code -eq 4) {
+            if ($i -ge $retryMax) {
+                Stop-Run -Code $EXIT_MEASURE_FAILED -Message "quiet check after the run could not read the performance counters (measure failed): $($result.LastLine)"
+            }
+            Write-Info "[perf-loop] quiet check after the run: counters could not be read ($($i + 1)/$($retryMax + 1)): $($result.LastLine)"
+        } else {
+            Write-Info "[perf-loop] quiet check after the run: not quiet ($($i + 1)/$($retryMax + 1)): $($result.LastLine)"
+        }
         if ($i -lt $retryMax) {
             Write-Info "[perf-loop] waiting $waitSec s and checking again."
             Start-Sleep -Seconds $waitSec
