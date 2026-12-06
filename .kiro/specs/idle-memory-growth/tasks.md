@@ -36,7 +36,7 @@
   - _Dispatch: standard — 窓の判定と頭打ちの時刻の求め方を新しく書く_
   - _Requirements: 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [ ] 1.4 内訳の道具に private の読みをつなぐ
+- [x] 1.4 内訳の道具に private の読みをつなぐ
   - 記録の走査で発話の印の時刻と名前を集め、内訳の行の最後（既存の最後の行の後）に private の読みの行を足す。既存の行の中身と順は変えない
   - docstring の「判定はしない」に、private の頭打ちだけは `mem verdict` で出し judge の総合判定と終了コードには入らないことを書く
   - 内訳の自己試験から private の読みの自己試験を呼び、既存の期待のファイル 2 本の末尾に `mem` の行を足す（短い走りは `verdict=-`・`reason=short_run`、`procs.csv` の無い走りは `mem unavailable=no_procs_csv`）

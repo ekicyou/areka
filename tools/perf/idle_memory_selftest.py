@@ -23,7 +23,6 @@ if str(_TOOLS_DIR) not in sys.path:
 
 import idle_memory  # noqa: E402
 import perf_selftest_common as common  # noqa: E402
-from perf_lines import parse_timestamp  # noqa: E402
 
 T0 = datetime(2026, 12, 5, tzinfo=timezone.utc)
 MIB = 1024 * 1024
@@ -69,12 +68,7 @@ def _write_run(run: Path, profile: str, floors: list[float | None], *, talks: tu
 
 def _read(breakdown: ModuleType, run: Path) -> dict[str, str]:
     log, _cpu, steady_from = breakdown.require_run(run)
-    talks = []
-    for line in (run / "run.log").read_text(encoding="utf-8").splitlines():
-        kind = breakdown.judge_perf._talk_kind(line)
-        if kind is not None and (at := parse_timestamp(line)) is not None:
-            talks.append((at, kind[1]))
-    lines = idle_memory.memory_lines(breakdown.judge_perf, talks, breakdown.read_meta(run / "run-meta.txt"),
+    lines = idle_memory.memory_lines(breakdown.judge_perf, log.talks, breakdown.read_meta(run / "run-meta.txt"),
                                      breakdown.read_procs(run / "procs.csv"), log.times[0], steady_from)
     out: dict[str, str] = {}
     for line in lines:

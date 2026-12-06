@@ -18,3 +18,9 @@ ws total_mb=100.09 private_mb=80.00 rows=4
 ws companion=ssp diff_mb=40.09 textures_mb=4.50 image_cache_mb=3.00 other_mb=37.09
 ws slope_mb_per_min=0.125 range_mb=0.19 growing=yes
 marks_cost_pct=2.00 marks_off_runs=1 marks_off_cpu_mean_pct=19.00
+mem floors basis=private_min_per_min unit=mb values=1:80.000,2:80.000
+mem halves split=time private_first_mb_per_min=- private_second_mb_per_min=- ws_first_mb_per_min=- ws_second_mb_per_min=-
+mem talks marker=steady_talk steady_count=- latter_count=- per_talk_kb=- basis=latter_windows reason=no_talk_events
+mem ws_minus_private start_mb=20.031 end_mb=20.156
+mem companion=ssp private_latter_slope_mb_per_min=- reference=yes
+mem verdict=- quantity=private_floor_per_min windows=4 slope_windows=3-4 middle_window=2 latter_slope_mb_per_min=- slope_max_mb_per_min=0.010 tail_mean_mb=- middle_mean_mb=- diff_mb=- diff_max_mb=- budget_mb_per_day=14.4 steady_sec=90 required_sec=1200 reason=short_run
