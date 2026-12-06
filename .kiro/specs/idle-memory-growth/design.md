@@ -169,7 +169,7 @@ stateDiagram-v2
 
 - **Tools**: 道具の変更と自己試験。ほかの 3 本とファイルの重なりは 0。
 - **Recount**: 25 分の走り（memlong-1）の生の採取を作業場の `target\` へ写し、新しい読みで数え直して `results/memlong-1-recount/` に残す。
-- **BeforeRun／AfterRun**: 判定に使う走り（5.6）。走りの前に、`mcp-ssp-catch-up`・`ghost-call` のセッションへ伝言で SSP と画面の時間を合わせ、`Get-Process areka` が空であることを確かめる（1.6）。通らなければ始めず、理由を `record.md` に書く。
+- **BeforeRun／AfterRun**: 判定に使う走り（5.6）。走りの前に、実行体と検体の根が `target\` の下に在ることを確かめる（1.6）。通らなければ始めず、理由を `record.md` に書く。ほかのセッションとの時間合わせ・SSP・`Get-Process areka` の確かめは要らない。
 - **HeapTrace**: 判定に使わない調べの走り。同じ条件で走らせ、定常に入ってから xperf のヒープの記録をかける。
 - **MemDiag**: xperf の経路が bevy の内部（`Messages::write` など）で止まり、どの部品の記録が溜まるかを指せないときだけ `[mem]` 行を足して数える。
 - **Classify**: 見つけた溜まりを上限の無い物と上限のある物に分け、上限のある物は上限と上限に届いたときの大きさ（MB）を記録する。
@@ -188,7 +188,7 @@ stateDiagram-v2
 | 1.3 | 排他テストの机を取らず、静寂を前提にしない | HourProfileRunner, MeasurementProcedure | `-Profile hour` の関門の扱い・`quiet_mode = not_required` | BeforeRun |
 | 1.4 | 根・記録・一時は `target\` の下 | MeasurementProcedure | `-OutDir` の置き場の決まり | 全部 |
 | 1.5 | 走りごとの条件を記録 | HourProfileRunner, MeasurementProcedure | run-meta（既存の欄）・`record.md` | BeforeRun, AfterRun |
-| 1.6 | 走りの前の確かめが通らなければ始めない | HourProfileRunner, MeasurementProcedure | 既存の `Invoke-CompanionPrecheck`・伝言と `Get-Process` の確かめ | BeforeRun |
+| 1.6 | 走りの前の確かめが通らなければ始めない | HourProfileRunner, MeasurementProcedure | 実行体と検体の根の確かめ | BeforeRun |
 | 2.1 | 60 分の水準を受け付ける | HourProfileRunner | `-Profile hour` | Tools |
 | 2.2 | `short`・`long` を変えない | HourProfileRunner, JudgeProfileGate | 既存の腕と定数をそのまま | Tools |
 | 2.3 | run-meta に水準と長さ | HourProfileRunner | `profile = hour`・`env_smoke_exit_ms = 3600000` | Tools |
@@ -200,7 +200,7 @@ stateDiagram-v2
 | 3.2 | 前半と後半の傾き（private・WS） | PrivateHeapReading | `mem halves` 行 | BeforeRun |
 | 3.3 | トークの回数とトークあたりの増え・数えた印 | PrivateHeapReading | `mem talks` 行 | BeforeRun |
 | 3.4 | WS − private の始めと終わり | PrivateHeapReading | `mem ws_minus_private` 行 | BeforeRun |
-| 3.5 | SSP の private の傾き（参考） | PrivateHeapReading | `mem companion=` 行 | BeforeRun |
+| 3.5 | 相手のプロセスの private の傾き（相手が居た走りだけ・参考） | PrivateHeapReading | `mem companion=` 行 | BeforeRun |
 | 3.6 | 数えられないなら明示 | PrivateHeapReading | `-` と `reason=` | BeforeRun |
 | 3.7 | 起動直後を同じ決まりで除く | PrivateHeapReading | `require_run` の `steady_from` | BeforeRun |
 | 3.8 | 既存の行を変えず新しい行で足す | PrivateHeapReading | `mem ` の頭の行を最後に足す | Tools |
@@ -254,7 +254,7 @@ stateDiagram-v2
 | Requirements | 1.1, 1.3, 1.5, 1.6, 2.1, 2.2, 2.3, 2.7 |
 
 **Responsibilities & Constraints**
-- `hour` は `$SMOKE_EXIT_MS_HOUR = 3600000`（60 分）の自動終了で areka を起こす。ほかの振る舞い（RUST_LOG・カーソルの退避・印の既定 OFF・`procs.csv`・SSP の確かめ）は `long` と同じ。
+- `hour` は `$SMOKE_EXIT_MS_HOUR = 3600000`（60 分）の自動終了で areka を起こす。ほかの振る舞い（RUST_LOG・カーソルの退避・印の既定 OFF・`procs.csv`）は `long` と同じ。`-Companions` は付けず、SSP は動かさない。
 - 水準の正規化（`Trim().ToLowerInvariant()`）を静寂の関門より前に置く。関門の拒否の条件に `$runProfile -ne 'hour'` を足す。`hour` で `-ConfirmQuiet`／`-AutoQuiet` のどちらも無いときは関門を素通りし、run-meta の `quiet_mode` に `not_required` を書く（`quiet_confirmed = False` は今のまま）。`hour` に `-AutoQuiet` を付ければ今と同じく機械の確かめを回す（CPU の数も採否に使いたい走りのため）。
 - `short`・`long` の腕・定数・関門の振る舞いは 1 文字も変えない。不正な `-Profile` の案内文は 3 つの水準を挙げる形に変える（終了コード 3 は同じ）。
 - `[較正値]` 節に `SMOKE_EXIT_MS_HOUR` の行を足す。ファイル冒頭の較正値の一覧にも 1 行足す。
@@ -262,8 +262,8 @@ stateDiagram-v2
 **Contracts**: Batch [x]
 
 ##### Batch / Job Contract
-- Trigger: `pwsh -File <worktree>\tools\perf\invoke-perf-run.ps1 -Profile hour -Build release -GhostRoot <絶対パス> -BalloonRoot <絶対パス> -BinDir <絶対パス> -OutDir <worktree>\target\perf\idle-memory-growth\<run> -Companions ssp -CompanionGhost emo2 -CompanionSurface <面>`
-- Input / validation: `-Profile` は `short`／`long`／`hour`。それ以外は 3 で止まる。`-OutDir` は既存なら 3（今のまま）。SSP の確かめ（`Invoke-CompanionPrecheck`）が通らなければ今のまま始めず、`precheck` に理由が残る（1.6）。
+- Trigger: `pwsh -File <worktree>\tools\perf\invoke-perf-run.ps1 -Profile hour -Build release -GhostRoot <絶対パス> -BalloonRoot <絶対パス> -BinDir <絶対パス> -OutDir <worktree>\target\perf\idle-memory-growth\<run>`
+- Input / validation: `-Profile` は `short`／`long`／`hour`。それ以外は 3 で止まる。`-OutDir` は既存なら 3（今のまま）。`-Companions` を付けない走りの run-meta は `companions = none`・`precheck = ok` を書く（1.6）。相手を付けた走りで確かめが通らなければ今のまま始めず、`precheck` に理由が残る。
 - Output / destination: `-OutDir` に `run-meta.txt`（`profile = hour`・`env_smoke_exit_ms = 3600000`・`quiet_mode = not_required`）・`run.log`・`cpu.csv`・`procs.csv`。
 - Idempotency & recovery: 走りごとに新しい `-OutDir`。途中で切れた走りは judge と内訳が判定不能にし、番号を進めて走り直す。
 
@@ -320,7 +320,7 @@ KNOWN_PROFILES: tuple[str, ...]          # ("short", "long", "hour")
 - **前半と後半**（3.2）: 使える区間を、定常の始まりと最後の区間の始まりの中点で時間で 2 つに分け、それぞれの private の底と WorkingSet の底の回帰の傾き（MB/分・`regression_slope_per_min`）を出す。
 - **トーク**（3.3・3.6）: 1 回のトークは `event="steady_talk"` の印 1 本（待機のトークの再生の始まり）。`steady_talk_replace` は走っているトークの差し替えで、数えると二重になるので数えない。ほかの始まりの印（`boot_talk`・`sstp_*`・`choice_script_started` ほか）は待機の繰り返しでないので数えない。数えた印の名前を `marker=steady_talk` として出す。トークあたりの増えは判定と同じ後半の窓で求める: `per_talk_kb = 後半の窓の傾き × 後半の窓の時間幅（分） × 1024 / 後半の窓の中の steady_talk の数`。`run.log` に発話の印が 1 本も無ければ数えられないとして回数と増えを `-`、`reason=no_talk_events`。後半の窓に 0 回なら回数は 0、増えは `-`、`reason=no_talks_in_latter`。
 - **WS − private**（3.4）: 最初と最後の使える区間の、各採取点の `working_set_bytes − private_bytes` の平均（MB）。
-- **SSP**（3.5）: `PROCS_OWN` に無いプロセスごとに、同じ区間の private の底の後半の窓の傾きを出し、`reference=yes` を付ける。判定には使わない。
+- **相手のプロセス**（3.5・相手が居た走りだけ。SSP を付けない走りでは出ない）: `PROCS_OWN` に無いプロセスごとに、同じ区間の private の底の後半の窓の傾きを出し、`reference=yes` を付ける。判定には使わない。
 - **判定**（4.1〜4.3）: 量は private の毎分の底。窓は `judge_perf` の `CONVERGENCE_WINDOW_COUNT`（4）で `split_windows`（個数で等分・毎分 1 点なので時間の等分とほぼ一致）。後半の窓（`CONVERGENCE_SLOPE_WINDOW_FROM` 以降）の回帰の傾きと、末尾の窓の平均 − 中間の窓（`CONVERGENCE_MIDDLE_WINDOW_INDEX`）の平均を上限と比べ、ともに以下なら `settled`、どちらか超えれば `rising`。
   - 上限は 1 日あたりの増え `MEM_PLATEAU_BUDGET_MB_PER_DAY = 14.4` から決める。傾きの上限 = 14.4 / 1440 = 0.010 MB/分。差の上限 = 0.010 MB/分 × 中間の窓の中心と末尾の窓の中心の間の分（走りごとに窓の時刻から求める・60 分の走りで約 29 分 → 約 0.29 MB）。
   - 必要な長さ: `required_sec = PROFILE_MIN_SPAN_SEC.get(profile, LONG_RUN_MIN_SPAN_SEC)`。`steady_sec`（定常の areka の採取の最初から最後まで）が `LONG_RUN_MIN_SPAN_SEC` 未満で、水準が `long`・`hour` でなければ適用外（`verdict=-`・`reason=short_run`）。`steady_sec < required_sec` なら `inconclusive`・`reason=steady_below_required`（2.5 の内訳の側）。使える区間が `CONVERGENCE_MIN_SAMPLES_PER_WINDOW × CONVERGENCE_WINDOW_COUNT`（12）未満なら `inconclusive`・`reason=too_few_floors`。傾きが出せなければ `inconclusive`・`reason=slope_undefined`。
@@ -387,19 +387,19 @@ mem plateau level_mb=<x> at_min=<分>
 | Requirements | 1.1〜1.6, 7.5 |
 
 **Responsibilities & Constraints**
-- 条件（1.1）: release 版を `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組む（25 分の走り memlong-1 の実行体と同じ組み方・PDB が出る・`Cargo.toml` に触らない）。同梱の emo2（`nar-sample-path` の検体）。`-Companions ssp -CompanionGhost emo2` で SSP の emo2 を動かし続ける。カーソルの退避は道具が行う。印は既定 OFF（`-RustLogExtra` を付けない）。
+- 条件（1.1）: release 版を `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組む（25 分の走り memlong-1 の実行体と同じ組み方・PDB が出る・`Cargo.toml` に触らない）。同梱の emo2（`nar-sample-path` の検体）。SSP は動かさず `-Companions` を付けない。カーソルの退避は道具が行う。印は既定 OFF（`-RustLogExtra` を付けない）。
 - 比べ（1.2）: 比べるのは同じ条件の走り同士だけ。条件が違う走り（25 分と 60 分・静寂の確認の有無・ビルドの違い）を並べるときは、`record.md` の条件の表に違いを書く。
-- 机と静寂（1.3）: 排他テストの机を取らない。`-Profile hour` を静寂の引数なしで回す。合わせるのは SSP と画面を使うほかのセッション（`mcp-ssp-catch-up` の SSP の測り・`ghost-call` の実機の確かめ）との時間だけで、伝言で合わせる。
+- 机と静寂（1.3）: 排他テストの机を取らない。`-Profile hour` を静寂の引数なしで回す。ほかのセッションと時間を合わせず、伝言も帯も要らない。ほかの作業と並走で回す。測りに使う pid は起こした areka のもので、ほかの areka のプロセスは混ざらない。
 - 置き場（1.4）: `-OutDir` は `<worktree>\target\perf\idle-memory-growth\<run>`。ヒープの記録の ETL・記号の控えも同じ下。
-- 記録（1.5）: run-meta の既存の欄（`build`・`git_head`・`exe_sha256`・`companion_ssp_ghost`・`precheck`・`profile`・`env_smoke_exit_ms`・`out_dir`）をそのまま使い、`record.md` の条件の表に写す。
-- 前の確かめ（1.6）: ⑴ 道具の SSP の確かめ（`precheck = ok`）⑵ 伝言で兄弟のセッションに SSP と画面の走りが無いことを確かめる ⑶ `Get-Process areka` が空（ほかの areka の実機の走りが無い）。通らなければ始めず、理由と時刻を `record.md` に書く。
+- 記録（1.5）: run-meta の既存の欄（`build`・`git_head`・`exe_sha256`・`companions`・`precheck`・`profile`・`env_smoke_exit_ms`・`out_dir`）をそのまま使い、`record.md` の条件の表に写す。
+- 前の確かめ（1.6）: 実行体と検体の根が `target\` の下に在る。`-Companions` が無いので run-meta の `precheck` は `ok`。通らなければ始めず、理由と時刻を `record.md` に書く。
 - 開発者に渡すコマンドは絶対パスで、どのディレクトリからでも動く形にする。
 
 **Contracts**: Batch [x]（HourProfileRunner の Batch Contract を使う）
 
 **Implementation Notes**
 - Integration: README に新しい節「待機の private ヒープの読み方とヒープの記録」を足し、走りのコマンド・前の確かめ・`mem` の行の読み方・判定の基準を書く。§3 の水準の表に `hour` の行を足す。
-- Risks: 1 時間の席が SSP を使う兄弟の走りと重なる。伝言で時間を分け、重なったら走り直す。
+- Risks: 並走する別の重い作業で areka の走りが遅れうる。private の読みには効かないので走り直しは要らない。
 
 #### RunRecord
 
@@ -552,7 +552,7 @@ mem plateau level_mb=<x> at_min=<分>
 ### Error Categories and Responses
 - 引数の誤り: 知らない `-Profile` → 測りの道具 3、judge 2（今のまま）。
 - データ不足: `procs.csv` が無い → `mem unavailable=no_procs_csv`。途中で切れた `hour` → judge の ⑷b 判定不能（終了 2）と `mem verdict=inconclusive`。
-- 走りの前の確かめの失敗: SSP の確かめは道具が止める（今のまま）。伝言と `Get-Process` の確かめは手順で止め、`record.md` に理由を書く。
+- 走りの前の確かめの失敗: 根が無いときは手順で止め、`record.md` に理由を書く。
 - 調べの失敗: 記号が解けない（`areka.exe!` が 0 本）→ やり直す。昇格が無い → 開発者に頼む。
 
 ### Monitoring
@@ -561,7 +561,7 @@ mem plateau level_mb=<x> at_min=<分>
 ## Testing Strategy
 
 - **単体（Python・自己試験）**
-  - `idle_memory_selftest.py`: PrivateHeapReading の ⑴〜⑼（頭打ち・増え続ける・切れた `hour`・25 分の後半 0.064 MB/分が `rising`・トークあたりの検算・印なし・トーク直後の段が底を動かさない・SSP は参考だけ・時間の中点で分ける）。
+  - `idle_memory_selftest.py`: PrivateHeapReading の ⑴〜⑼（頭打ち・増え続ける・切れた `hour`・25 分の後半 0.064 MB/分が `rising`・トークあたりの検算・印なし・トーク直後の段が底を動かさない・相手のプロセスは参考だけ・時間の中点で分ける）。
   - 既存の `expected_marks_on.txt`・`expected_other_zero.txt` の既存の行が 1 文字も変わらず、末尾に `mem` の行が足されるだけであること（`idle_breakdown_selftest.py` の丸ごとの比べで固定）。
   - judge の `case_L6`（`hour` で 1,320 秒 → 2）・`case_L7`（`hour` で 3,420 秒・平坦 → 0）と、既存の `L1`〜`L5`・`M1`・`M2` の終了コードが変わらないこと。
 - **単体（PowerShell・自己試験）**

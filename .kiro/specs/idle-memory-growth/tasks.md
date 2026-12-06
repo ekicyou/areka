@@ -2,11 +2,11 @@
 
 > 流れは design.md の「走りと調べと直しの流れ」のとおり、走りの判定で枝分かれする。タスク 4〜7 は直しの前の 1 時間の走りが「増え続ける」（`rising`）のときだけ行い、タスク 4.2・4.3 はヒープの記録で溜まりの場所を指せないときだけ、タスク 5〜7 は上限の無い溜まりが見つかったときだけ行う。行わなかったタスクは、行わなかった理由を `results/record.md` に書いて `[x]` にする。
 > **タスク 6 で実装は一度止まる。** `ghost-call`・`windows-rs-boundary-prep`・`mcp-ssp-catch-up` の 3 本が `main` に着地し、この枝に `main` を取り込むまで、直しのコードの変更（タスク 7）に入らない。タスク 5 までの原因の調べと直しの検討は待たずに進める。
-> 実機の走りは排他テストの机を取らない。合わせるのは SSP と画面を使うほかのセッションとの時間だけ。走りの根・記録・一時のフォルダはワークツリーの `target\` の下だけ。SSP は普段落としてあり、走りの直前に起こして終わったら落とす。
+> 実機の走りは SSP を動かさず、排他テストの机を取らず、ほかのセッションと時間を合わせず、ほかの作業と並走で回す。走りの根・記録・一時のフォルダはワークツリーの `target\` の下だけ。
 
 - [x] 1. 測りと読みの道具
 - [x] 1.1 (P) 測りの道具に 1 時間の水準 `hour` を足す
-  - 自動終了 60 分の水準を `-Profile hour` で受け付け、ほかの振る舞い（RUST_LOG・カーソルの退避・印の既定 OFF・`procs.csv`・SSP の確かめ）は `long` と同じにする
+  - 自動終了 60 分の水準を `-Profile hour` で受け付け、ほかの振る舞い（RUST_LOG・カーソルの退避・印の既定 OFF・`procs.csv`）は `long` と同じにする
   - 水準の正規化を静寂の関門より前へ上げ、`hour` では静寂の引数が無くても関門を素通りして run-meta に `quiet_mode = not_required` を書く。`-AutoQuiet` を付けたときは今と同じく機械の確かめを回す
   - 較正値の一覧（ファイル冒頭と `[較正値]` 節）に `SMOKE_EXIT_MS_HOUR` の行を足し、不正な水準の案内文に 3 つの水準を挙げる。`short`・`long` の腕・定数・関門の振る舞いは変えない
   - 足す行は 15 行以内に収め、超えるなら静寂の確かめの関数 3 本を兄弟のファイルへ移して 1,000 行の目安を守る
@@ -47,7 +47,7 @@
 
 - [x] 1.5 道具の README に `hour` の水準と private の読み方を書く
   - §3 の水準の表に `hour` の行と使い分け（判定に使う走りは 1 時間・静寂の確認は前提にしない・CPU の数は参考）を足す
-  - 新しい節に、走りのコマンド（絶対パス）・走りの前の確かめ（SSP の確かめ・ほかのセッションとの時間の合わせ・`Get-Process areka` が空）・置き場（`target\` の下）・`mem` の行の読み方・判定の基準（量・窓・上限）を書く
+  - 新しい節に、走りのコマンド（絶対パス）・走りの前の確かめ（実行体と検体の根が `target\` の下に在る）・SSP を動かさず机も取らないこと・置き場（`target\` の下）・`mem` の行の読み方・判定の基準（量・窓・上限）を書く
   - §9 の fixture の表に `hour` の 2 件と private の読みの自己試験を足す
   - 完了の形: README だけで `hour` の走りを始められ、`mem` の各行の欄の意味と判定の基準が読める
   - _Depends: 1.1, 1.2, 1.3, 1.4_
@@ -70,9 +70,9 @@
 - [ ] 3. 直しの前の 1 時間の走り
 - [ ] 3.1 実行体を組み、走りの前の確かめを通して 1 時間の走りを取る
   - release 版を `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組み（`Cargo.toml` に触らない）、同梱の emo2 とバルーンの根を `target\` の下に置く
-  - 走りの前に、`mcp-ssp-catch-up`・`ghost-call` のセッションへ伝言で SSP と画面の時間を合わせ、`Get-Process areka` が空であることを確かめ、SSP を起こして emo2 が動いていることを確かめる。どれかが通らなければ始めず、理由と時刻を `record.md` に書く
-  - 静寂の引数なしの `-Profile hour` で `target\perf\idle-memory-growth\hour-before-1` へ走らせる（裏で回す）。走りのあいだだけ画面上端に「触らないで」の帯を出し、終わったら帯を消して SSP を落とす
-  - 完了の形: 走りのフォルダに `run-meta.txt`（`profile = hour`・`quiet_mode = not_required`・`precheck = ok`）・`run.log`・`cpu.csv`・`procs.csv` がそろい、areka が 60 分の自動終了で終わっている
+  - 走りの前に、実行体と検体の根が `target\` の下に在ることを確かめる。通らなければ始めず、理由と時刻を `record.md` に書く。SSP は動かさず、ほかのセッションへの伝言・帯・`Get-Process areka` の確かめは要らない
+  - 静寂の引数も `-Companions` も付けない `-Profile hour` で `target\perf\idle-memory-growth\hour-before-1` へ走らせる（裏で回す。机は取らず、ほかの作業と並走してよい）
+  - 完了の形: 走りのフォルダに `run-meta.txt`（`profile = hour`・`quiet_mode = not_required`・`companions = none`・`precheck = ok`）・`run.log`・`cpu.csv`・`procs.csv` がそろい、areka が 60 分の自動終了で終わっている
   - _Dispatch: standard — 実機の走りの準備と前の確かめを手順どおりに回す_
   - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.6_
 

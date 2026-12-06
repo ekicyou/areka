@@ -21,7 +21,7 @@
 | 実行体 | `idle-cpu-load` の `iter-7` の `bin-B\areka.exe`（15,071,744 バイト） | |
 | `exe_sha256` | BDBC56ED991A0631DEACC2D6E79E88867DE79A5617FFB7B1CCF485DDB6280DC4 | |
 | 検体 | emo2 | |
-| 同時に動かすもの | SSP 2.9.42.3000 の えも？？（`companion_ssp_ghost`・面 1000 のまま） | |
+| 同時に動かすもの | SSP 2.9.42.3000 の えも？？（`companion_ssp_ghost`・面 1000 のまま） | SSP なし |
 | `RUST_LOG` | `info,areka_emo_present=debug` | |
 | カーソル退避 `cursor_park` | 8,8 | |
 | 静かな机の確認 `quiet_confirmed` | False（`quiet_mode = auto`） | |
@@ -29,7 +29,7 @@
 | 採取の置き場 | `target\perf\idle-memory-growth\memlong-1-recount\`（元は別の作業場の `target\perf-loop\idle-cpu-load\iter-7\memlong-1\`・同一のバイトであることを `cmp` で確かめた） | |
 | 内訳の道具 | `tools/perf/idle-breakdown.py run`（`mem` の行あり） | |
 
-比べるときの違い: 走りの長さ（25 分と 60 分）、静かな机の確認の有無、ビルドと `git_head` の違いは、`hour-before-1` を足すときに本表へ書く。
+比べるときの違い: 走りの長さ（25 分と 60 分）、同時に動かすもの（memlong-1 は SSP の emo2 が同時に動いていた・hour-before-1 は SSP なし）、静かな机の確認の有無、ビルドと `git_head` の違いは、`hour-before-1` を足すときに本表へ書く。
 
 ## 25 分の数え直しと比べの表
 

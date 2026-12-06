@@ -1484,12 +1484,11 @@ areka が何もしていないあいだの private バイト（プロセスが�
 # ① 検体の絶対パスを得る（folder= と balloon.emo2-kakukaku= の 2 行が出る）
 cargo run --manifest-path <worktree>\Cargo.toml -p sample-ghost-kit --bin nar-sample-path -- emo2
 
-# ② 60 分走らせる（-ConfirmQuiet は要らない。SSP の emo2 を動かしたまま、その private も並べて採る）
+# ② 60 分走らせる（-ConfirmQuiet も -Companions も付けない。SSP は動かさない）
 pwsh -File <worktree>\tools\perf\invoke-perf-run.ps1 `
     -Profile hour -Build release `
     -GhostRoot <①の folder= の値> `
     -BalloonRoot <①の balloon.emo2-kakukaku= の値> `
-    -Companions ssp -CompanionGhost emo2 `
     -OutDir <worktree>\target\perf\idle-memory-growth\<run>
 
 # ③ 内訳と private の読み（-> <worktree>\target\perf\idle-memory-growth\<run>\breakdown.txt）
@@ -1504,20 +1503,17 @@ python <worktree>\tools\perf\judge-perf.py <worktree>\target\perf\idle-memory-gr
 - 出力先・検体の根・一時ファイルは、作業場の `target\` の下だけに置きます（`C:\` 直下や `C:\tmp` は使いません）。
 - 発話の印（`steady_talk`）は既定の `RUST_LOG` でも出るので、`-RustLogExtra` は付けません。
 - ビルドは `-Build release`（先に `cargo build -p areka --release`）。走りどうしを比べるときは、
-  ビルドの種類・`git_head`・`exe_sha256`・`companion_ssp_ghost` が同じものだけを並べ、違う走り（25 分と 60 分など）を
+  ビルドの種類・`git_head`・`exe_sha256`・相手の有無（SSP を動かしたか）が同じものだけを並べ、違う走り（25 分と 60 分など）を
   並べるときは違いを書きます。
 
 ### 走りの前に確かめること
 
-次が 1 つでも通らなければ始めません（理由と時刻を記録に書きます）。
+実行体と検体の根（①の 2 つの値）が `target\` の下に在ることだけ確かめます。通らなければ始めません（理由と時刻を記録に書きます）。
+`-Companions` を付けないので `run-meta.txt` の `precheck` は `ok`（`companions = none`）です。
 
-1. SSP が 1 つだけ起きていて、emo2 を出していること（`-Companions ssp -CompanionGhost emo2` の確かめが
-   通れば `run-meta.txt` の `precheck` が `ok` になる。通らなければ終了コード 6 で、areka は起きません）。
-2. SSP と画面を使うほかのセッション（SSP の測り・実機の確かめ）が走っていないこと。1 時間のあいだ重ならないよう、
-   時間を伝言で合わせます。重なったら走り直します。
-3. `Get-Process areka` の出力が空であること（ほかの areka の走りが残っていない）。
-
-排他テストの机と静かな机は取りません。`hour` は静かな測定マシンを前提にしないからです。
+SSP は動かしません。走りは排他テストの机も静かな机も取らず、ほかのセッションと時間を合わせる必要も、
+帯を出す必要も、`Get-Process areka` を確かめる必要もありません。ほかの作業と並走してよい走りです。
+`procs.csv` は起こした areka の pid を追うので、ほかの areka のプロセスは混ざりません。
 
 ### `mem` の行の読み方
 
@@ -1531,7 +1527,7 @@ python <worktree>\tools\perf\judge-perf.py <worktree>\target\perf\idle-memory-gr
 | `mem halves split=time private_first_mb_per_min=… private_second_mb_per_min=… ws_first_…` | 底の並びを時間の中点で前半と後半に分けた最小二乗の傾き（MB/分）。private と WorkingSet（`ws_`）の 4 つ。欠けた区間があっても中点で分ける |
 | `mem talks marker=steady_talk steady_count=… latter_count=… per_talk_kb=… basis=latter_windows reason=…` | 定常のトークの回数（`steady_count`）、判定の後半の窓に入った回数（`latter_count`）、後半の窓の傾きをトーク 1 回あたりの増えにしたもの（KB）。`reason` は `no_talk_events`（発話の印が 1 つも無い）・`no_talks_in_latter`（後半の窓に 0 回） |
 | `mem ws_minus_private start_mb=… end_mb=…` | WorkingSet − private の最初の分と最後の分の値。private に数えられないメモリ（共有・マップ）の動き |
-| `mem companion=<名前> private_latter_slope_mb_per_min=… reference=yes` | 相手のプロセス（SSP）の private の、判定と同じ後半の窓での傾き。**参考**で、判定には入らない |
+| `mem companion=<名前> private_latter_slope_mb_per_min=… reference=yes` | 相手のプロセスが同時に動いた走り（`-Companions` を付けた走り）にだけ出る行。その private の、判定と同じ後半の窓での傾き。**参考**で、判定には入らない |
 | `mem verdict=… quantity=… windows=… latter_slope_mb_per_min=… slope_max_mb_per_min=… tail_mean_mb=… middle_mean_mb=… diff_mb=… diff_max_mb=… budget_mb_per_day=… steady_sec=… required_sec=… reason=…` | 判定。下の「判定の基準」 |
 | `mem plateau level_mb=… at_min=…` | `settled` のときだけ。頭打ちの水準（末尾の窓の底の平均）と、それ以降の底がずっと「水準 − 差の上限」以上になる最初の分 |
 
