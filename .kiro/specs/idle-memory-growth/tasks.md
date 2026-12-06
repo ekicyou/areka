@@ -60,7 +60,7 @@
   - _Dispatch: mechanical — 既存の自己試験を回して結果を確かめる_
   - _Requirements: 2.2, 2.7, 3.8_
 
-- [ ] 2. 25 分の走りを新しい読みで数え直し、記録を始める
+- [x] 2. 25 分の走りを新しい読みで数え直し、記録を始める
   - 25 分の走り（memlong-1）の生の採取を作業場の `target\` の下に置き、新しい内訳の道具で読んで `results/memlong-1-recount/` に `breakdown.txt` を残す（`procs.csv` は既に在る）。生の採取が消えていたら、消えていたことを書いて要件の数だけを並べる
   - `results/record.md` を作り、条件の表と、要件の「いま何が起きているか」の数え直した数・新しい読みの 25 分の数を並べた比べの表を書く。窓の取り方の違いを表に書く
   - 完了の形: `breakdown.txt` に `mem verdict` の行と毎分の底の並びがあり、`record.md` の比べの表に 25 分の数が 2 つの定義で並び、判定が書かれている。判定が `rising` でなければ、要件 4.2 の見込みとの違いとその理由を `record.md` に書く（失敗としない）
@@ -166,3 +166,4 @@
 - 1.2: `tools/perf/perf-compare.py` 53 行付近の docstring が発話の印を「既定 OFF」と書いたまま（judge-perf.py だけ直した）。judge の `SCRIPT_VERSION` は goals の `judge_version` と結びつくため上げていない
 - 1.3: `tools/perf/idle_memory_selftest.py` は行まるごとの比べ（`_expect_text`）で固定する。欄ごとの比べだけだと 1 点変異の半分が生き残り、差し戻しが 3 回続いた。`PROCS_OWN` は idle_memory.py と idle-breakdown.py に重複（1.4 で 1 本にする）
 - 1.6: 自己試験は前 ok=14／48／code=0 → 後 ok=16／50／code=0、idle_memory の自己試験 code=0 ng=0、`perf-loop.ps1 selftest` ok=13 ng=0。足した件のほかは結果が同じ（進行役がその場で回して確かめた・別のレビューは立てていない）
+- 2: 25 分の数え直しは `rising`（後半 0.0511 MB/分・差 0.619 MB）。record.md の条件の表に `precheck` の行がまだ無い（3.2 で hour-before-1 を足すときに足す）。生の採取の元は clip-bake-warn-append-heading の作業場の target（消えうる）
