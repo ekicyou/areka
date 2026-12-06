@@ -180,7 +180,7 @@
   - _Dispatch: standard, effort high — 2 席の割り込みの組み合わせを決定論で組む_
   - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8_
 
-- [ ] 7.2 呼び出しの筋を通しで確かめる
+- [x] 7.2 呼び出しの筋を通しで確かめる
   - 3 席の足場で、raise-event つきの呼び出しが `OnGhostCalling` → 台詞の後に呼ばれた席の `OnGhostCalled` → 起動の台詞の後に `OnGhostCallComplete` → `OnOtherGhostBooted` の順で届く
   - `OnGhostCalled` の 204 で `OnBoot` に落ち、呼ばれた席が MCP の一覧と宛先の解決に含まれる
   - 1 体だけで呼び出しを使わないとき、起動・切り替え・終了のイベントが今と同じで 6 つのイベントがどれも送られない

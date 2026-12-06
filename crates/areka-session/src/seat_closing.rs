@@ -535,3 +535,7 @@ mod notice_tests;
 #[cfg(test)]
 #[path = "seat_running_race_tests.rs"]
 mod race_tests;
+
+#[cfg(test)]
+#[path = "ghost_call_flow_tests.rs"]
+mod call_flow_tests;

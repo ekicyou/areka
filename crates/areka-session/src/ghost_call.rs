@@ -91,7 +91,6 @@ pub(crate) enum CallGap {
 pub(crate) struct CallInFlight {
     pub target: CallTarget,
     pub caller: CallerFace,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub origin: ChangeOrigin,
     pub gap: CallGap,
     pub copy: SwitchCopy,

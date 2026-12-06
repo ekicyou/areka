@@ -225,6 +225,68 @@ fn active_lists_both_running_seats_in_boot_order() {
     );
 }
 
+/// 呼び出しで起きた席も、ほかの席と同じく起動中のゴーストの一覧に起きた順で並び、名前で宛先に解ける。
+#[test]
+fn a_called_seat_is_listed_and_resolved_like_any_other_seat() {
+    use areka_session::ghost_call::{CallRequest, CallVerdict, request_ghost_call};
+    use areka_session::ghost_switch::GhostSpec;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+    let script = |on_boot: &'static str| {
+        FakeShiori::Scripted(Box::new(move || {
+            standard_script(on_boot)
+                .get("OnGhostCalled", Ok(None))
+                .get("OnGhostCallComplete", Ok(None))
+        }))
+    };
+    let mut rig = crate::sample_test_support::switch_rig(vec![
+        ("A", script(r"\0A\e")),
+        ("B", script(r"\0B\e")),
+    ]);
+    rig.world
+        .insert_resource(wintf::ecs::widget::bitmap_source::WintfTaskPool::new());
+    rig.plant_boot_record("B");
+    let booted = |rig: &areka_session::ghost_switch_test_support::SwitchRig, folder: &str| {
+        rig.calls(folder).last().is_some_and(|calls| {
+            calls.iter().any(|c| {
+                matches!(c, areka_runtime::spine::RecordedCall::Notify { id, .. } if id == "basewareversion")
+            })
+        })
+    };
+    rig.boot("A");
+    assert!(rig.pump_until(|rig| booted(rig, "A")), "A が起きない");
+    let a = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+    let verdict = request_ghost_call(
+        &mut rig.world,
+        a,
+        CallRequest {
+            ghost: GhostSpec::Folder("B".to_owned()),
+            raise_event: false,
+            origin: areka_kanade::ChangeOrigin::Automatic,
+        },
+    );
+    let CallVerdict::Booted(b) = verdict else {
+        panic!("呼び出しが同じ系の中で起きない: {verdict:?}");
+    };
+    assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
+    let called_root = rig.calls("B").last().is_some_and(|calls| {
+        calls.iter().any(|c| {
+            matches!(c, areka_runtime::spine::RecordedCall::Get { id, .. } if id == "OnGhostCalled")
+        })
+    });
+
+    let actives = active(&rig.world);
+    let listed: Vec<_> = actives.iter().map(|g| g.seat).collect();
+    let by_name = resolve(&actives, Some("B"), Omitted::Reject).map(|g| g.seat);
+    let omitted = resolve(&actives, None, Omitted::UseActive).map(|g| g.seat);
+    let down = [b, a].map(|seat| shut_down(&mut rig, seat));
+
+    assert_eq!(
+        (called_root, listed, by_name, omitted, down),
+        (true, vec![a, b], Ok(b), Ok(b), [true, true]),
+        "(B が OnGhostCalled で起きた, 起動中のゴーストの席, 名前の宛先, 省いた宛先, 降りたか)"
+    );
+}
+
 fn shut_down(
     rig: &mut areka_session::ghost_switch_test_support::SwitchRig,
     seat: GhostSeatId,

@@ -126,7 +126,11 @@ fn most_seats_on_one_ghost(rig: &SwitchRig) -> usize {
 
 /// 全部の席の台詞を進め、知らせと入力の段を回して `done` まで待つ。巡ごとに [`most_seats_on_one_ghost`] の最大を `peak` に残す。
 #[track_caller]
-fn pump(rig: &mut SwitchRig, peak: &mut usize, mut done: impl FnMut(&SwitchRig) -> bool) -> bool {
+pub(super) fn pump(
+    rig: &mut SwitchRig,
+    peak: &mut usize,
+    mut done: impl FnMut(&SwitchRig) -> bool,
+) -> bool {
     let probe = rig.progress_probe();
     let what = format!("{}", std::panic::Location::caller());
     let mut clock = dola::now();
@@ -171,7 +175,12 @@ fn switch(
     )
 }
 
-fn call(rig: &mut SwitchRig, caller: GhostSeatId, folder: &str, raise_event: bool) -> CallVerdict {
+pub(super) fn call(
+    rig: &mut SwitchRig,
+    caller: GhostSeatId,
+    folder: &str,
+    raise_event: bool,
+) -> CallVerdict {
     request_ghost_call(
         &mut rig.world,
         caller,
@@ -211,7 +220,7 @@ fn refusal(seat: GhostSeatId, folder: &str, other: GhostSeatId) -> Vec<(String, 
     vec![(seat.to_string(), folder.to_owned(), other.to_string())]
 }
 
-fn count(events: &[CapturedEvent], name: &str) -> usize {
+pub(super) fn count(events: &[CapturedEvent], name: &str) -> usize {
     events
         .iter()
         .filter(|e| e.field_str("event") == Some(name))

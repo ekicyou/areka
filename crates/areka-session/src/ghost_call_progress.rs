@@ -190,6 +190,7 @@ fn boot(
                 caller = %caller,
                 ghost = seat_ghost_name(world, caller),
                 to = %flight.target.name,
+                origin = flight.origin.as_ref_str(),
                 seat = %seat,
                 dir = %dir.display(),
                 "呼ばれたゴーストを起こした"
@@ -226,6 +227,7 @@ fn cancelled(world: &World, caller: GhostSeatId, flight: &CallInFlight, reason: 
             caller = %caller,
             ghost,
             to = %to,
+            origin = flight.origin.as_ref_str(),
             reason,
             "OnGhostCalling を送れなかったので呼び出しを取りやめる"
         );
@@ -235,6 +237,7 @@ fn cancelled(world: &World, caller: GhostSeatId, flight: &CallInFlight, reason: 
             caller = %caller,
             ghost,
             to = %to,
+            origin = flight.origin.as_ref_str(),
             reason,
             "OnGhostCalling の台詞の切れ目に達しなかったので呼び出しを取りやめる"
         );
