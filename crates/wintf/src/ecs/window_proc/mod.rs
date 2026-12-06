@@ -11,7 +11,6 @@ mod mouse_dblclick_wheel;
 mod mouse_move;
 mod window_pos;
 
-use crate::executor::util::WindowMessage;
 use bevy_ecs::prelude::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
@@ -20,7 +19,28 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::{EcsWorld, tick_wake};
+
+/// 窓の手続きが受けるメッセージ（executor の生の値を束縛の型へ写したもの）。
+#[derive(Debug, Clone)]
+pub(crate) struct WindowMessage {
+    pub hwnd: HWND,
+    pub msg: u32,
+    pub wparam: WPARAM,
+    pub lparam: LPARAM,
+}
+
+impl WindowMessage {
+    pub(crate) fn from_executor(raw: &crate::executor::util::WindowMessage) -> Self {
+        Self {
+            hwnd: WindowHandle::from_raw(raw.hwnd).hwnd,
+            msg: raw.msg,
+            wparam: WPARAM(raw.wparam),
+            lparam: LPARAM(raw.lparam),
+        }
+    }
+}
 
 /// Windows メッセージを Entity 配送する純関数。
 ///

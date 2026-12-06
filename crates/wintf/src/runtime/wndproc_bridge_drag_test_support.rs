@@ -20,12 +20,12 @@ use std::pin::Pin;
 use std::rc::{Rc, Weak};
 
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_ACTIVATE, WM_CANCELMODE,
-    WM_CAPTURECHANGED, WM_KEYDOWN, WM_MOUSEMOVE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED,
+    WM_KEYDOWN, WM_MOUSEMOVE,
 };
 
 use super::{WndState, make_wndproc};
@@ -46,7 +46,7 @@ pub(super) const PRESS: PhysicalPoint = PhysicalPoint { x: 100, y: 100 };
 pub(super) const MOVED: PhysicalPoint = PhysicalPoint { x: 130, y: 140 };
 
 /// 本番の入口のクロージャ（`make_wndproc` の戻り）。
-type Entrance = Box<dyn Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT>>;
+type Entrance = Box<dyn Fn(Pin<&WndState>, WindowMessage) -> Option<isize>>;
 
 /// 本番の World・ドラッグの対象・その窓の入口を 1 組にしたもの。
 pub(super) struct Rig {
@@ -120,7 +120,7 @@ impl Rig {
     }
 
     /// 入口へメッセージを渡す（対象の窓として・hwnd は [`Rig::hwnd`]）。
-    pub fn send(&self, msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+    pub fn send(&self, msg: u32, wparam: usize, lparam: isize) -> Option<isize> {
         self.send_as(self.state.as_ref(), self.hwnd, msg, wparam, lparam)
     }
 
@@ -132,20 +132,20 @@ impl Rig {
         msg: u32,
         wparam: usize,
         lparam: isize,
-    ) -> Option<LRESULT> {
+    ) -> Option<isize> {
         (self.entrance)(
             state,
             WindowMessage {
-                hwnd,
+                hwnd: hwnd.0,
                 msg,
-                wparam: WPARAM(wparam),
-                lparam: LPARAM(lparam),
+                wparam,
+                lparam,
             },
         )
     }
 
     /// World を可変で借りたまま（＝再入の状態で）入口へ渡し、借用を返す。
-    pub fn send_while_borrowed(&self, msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+    pub fn send_while_borrowed(&self, msg: u32, wparam: usize, lparam: isize) -> Option<isize> {
         let _held = self.world.borrow_mut();
         self.send(msg, wparam, lparam)
     }
@@ -318,19 +318,19 @@ impl RealWindow {
         world: &Rc<RefCell<EcsWorld>>,
         entity: Entity,
         at: PhysicalPoint,
-        wndproc: impl Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT> + 'static,
+        wndproc: impl Fn(Pin<&WndState>, WindowMessage) -> Option<isize> + 'static,
     ) -> Self {
         let _held = world.borrow_mut();
         let state = WndState {
             world: Rc::downgrade(world),
             entity,
         };
-        let window = LibWindow::new_ex(WindowType::TopLevel, WINDOW_EX_STYLE(0), state, wndproc)
+        let window = LibWindow::new_ex(WindowType::TopLevel, 0, state, wndproc)
             .expect("隠れた実物の窓を作れる");
         // SAFETY: Win32 境界。作ったばかりの自分の窓を、表示も活性化もせずに置くだけ。
         unsafe {
             SetWindowPos(
-                window.hwnd(),
+                HWND(window.hwnd()),
                 None,
                 at.x,
                 at.y,
@@ -347,7 +347,7 @@ impl RealWindow {
     }
 
     pub fn hwnd(&self) -> HWND {
-        self.window.as_ref().expect("窓は生きている").hwnd()
+        HWND(self.window.as_ref().expect("窓は生きている").hwnd())
     }
 
     /// クライアント領域の左上の画面の座標（OS から読む）。

@@ -27,8 +27,6 @@ static PASSED: AtomicBool = AtomicBool::new(false);
 fn main() -> Result<()> {
     println!("\n========== GraphicsCore Reinitialization Test ==========\n");
 
-    human_panic::setup_panic!();
-
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),

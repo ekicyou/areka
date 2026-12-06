@@ -58,6 +58,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::ecs::App;
+use crate::ecs::WindowMessage;
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::transition_diag::{
     self, KIND_MSG, KIND_WINDPI, KIND_WRITE, MISSING, MSG_DISPLAYCHANGE, MSG_DPICHANGED,
@@ -65,7 +66,6 @@ use crate::ecs::window::transition_diag::{
 };
 use crate::ecs::window::{DPI, DpiSuggestedRectPolicy, SetWindowPosCommand, WindowHandle};
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// 実機サインオフが用いる directive のうち、本チャネルを点灯させるもの。
 const SIGNOFF_DIRECTIVES: &str = "info,wintf::transition=debug";

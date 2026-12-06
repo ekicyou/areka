@@ -39,6 +39,7 @@ use windows::core::{PCWSTR, w};
 
 use super::{SinkObservationPending, is_behind_foreground, mark_pair_sink_observation};
 use crate::api::get_window_below;
+use crate::ecs::WindowMessage;
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::zorder_pair::{FrontScan, measure_windows_in_front};
 use crate::ecs::window::zorder_pair_test_support::{
@@ -49,7 +50,6 @@ use crate::ecs::window::zorder_pair_test_support::{
 };
 use crate::ecs::window::{ZOrderPairStrategy, flush_window_pos_commands};
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// ペア宣言の無い窓に付いていた目印を落とした記録。
 const ORPHAN_MARK: &str = "沈降観測の目印がペア宣言の無い窓";

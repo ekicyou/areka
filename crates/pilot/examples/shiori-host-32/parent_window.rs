@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LRESULT};
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA;
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 
@@ -50,13 +50,13 @@ struct ParentShared {
 }
 
 /// 親の窓の手続き。HELLO と RESPONSE を記録してすぐ戻る。
-fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<LRESULT> {
+fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<isize> {
     if msg.msg != WM_COPYDATA {
         return None; // DefWindowProc へ。
     }
     // SAFETY: WM_COPYDATA の lparam は COPYDATASTRUCT を指す（OS の約束）。
-    let Some((tag_raw, payload)) = (unsafe { ipc::copydata_payload(msg.lparam) }) else {
-        return Some(LRESULT(0));
+    let Some((tag_raw, payload)) = (unsafe { ipc::copydata_payload(LPARAM(msg.lparam)) }) else {
+        return Some(0);
     };
 
     match MsgTag::try_from_u32(tag_raw) {
@@ -72,7 +72,7 @@ fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<LRESULT> {
         Ok(other) => eprintln!("[parent] 想定外のタグ（無視）: {other:?}"),
         Err(raw) => eprintln!("[parent] 未知のタグ（無視）: {raw:#x}"),
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// 親の message-only 窓。Drop で窓を壊す。
@@ -86,7 +86,7 @@ impl ParentMessageWindow {
         let window = Window::new_checked(
             WindowType::MessageOnly,
             ParentShared::default(),
-            move |state: Pin<&ParentShared>, msg: WindowMessage| -> Option<LRESULT> {
+            move |state: Pin<&ParentShared>, msg: WindowMessage| -> Option<isize> {
                 handle_message(state.get_ref(), &msg)
             },
         )
@@ -96,14 +96,14 @@ impl ParentMessageWindow {
 
     /// 窓の HWND の下 32 ビット（helper へ引数で渡す値）。
     pub fn hwnd_u32(&self) -> u32 {
-        ipc::hwnd_to_u32(self.window.hwnd())
+        ipc::hwnd_to_u32(HWND(self.window.hwnd()))
     }
 
     /// HELLO を受けるか `timeout` までメッセージのループを回す。戻り値は helper の HWND（下 32 ビット）・
     /// 期限までに来なければ `None`。
     pub fn pump_until_hello_or(&self, timeout: Duration) -> Option<u32> {
         let s = self.window.state();
-        ipc::pump_until(self.window.hwnd(), Instant::now() + timeout, || {
+        ipc::pump_until(HWND(self.window.hwnd()), Instant::now() + timeout, || {
             s.helper_hwnd.get().is_some()
         });
         s.helper_hwnd.get()
@@ -121,7 +121,7 @@ impl ParentMessageWindow {
         slot.clear();
         ipc::send_copydata(
             helper,
-            self.window.hwnd(),
+            HWND(self.window.hwnd()),
             MsgTag::Request,
             payload,
             timeout,

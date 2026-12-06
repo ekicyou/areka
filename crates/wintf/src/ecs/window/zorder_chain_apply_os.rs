@@ -35,7 +35,8 @@ pub(super) fn os_read_owner(hwnd: HWND) -> windows::core::Result<HWND> {
     if let Some(scripted) = double::read_owner(hwnd) {
         return scripted;
     }
-    get_window_long_ptr(hwnd, GWLP_HWNDPARENT).map(|value| HWND(value as *mut _))
+    get_window_long_ptr(hwnd, GWLP_HWNDPARENT)
+        .map(|value| super::WindowHandle::from_raw(value as *mut _).hwnd)
 }
 
 /// 所有関係を外す。

@@ -48,20 +48,16 @@ pub struct WicCore {
     factory: IWICImagingFactory2,
 }
 
-// SAFETY 条件: windows-rs 0.62.2 は WIC インターフェイス（`IWICImagingFactory2` 等）に
-// Send/Sync を自動生成しない（Imaging モジュールに `unsafe impl Send` が存在しない）ため、
-// この手動 impl は必須である。健全性は WIC の free-threaded（thread-free marshaling）特性に
-// 依拠する: ファクトリは `CLSCTX_INPROC_SERVER` で生成され、跨スレッドで直接アクセス可能。
-// 呼び元スレッドの apartment 状態に依存しない: `WicCore::new` は `CoCreateInstance` の前に
-// `ensure_process_mta`（`CoIncrementMTAUsage`）を呼び、**自ら**プロセス寿命の暗黙 MTA を
-// 強制する（cookie を leak＝decrement しない）。これにより factory は「呼び元が
-// `CoInitializeEx(COINIT_MULTITHREADED)` 済みである前提」に依存せず、**常に生存する COM
-// ランタイム上に在る**。借り物 MTA（並走テストの副作用で立つ一時的 MTA）の解体で COM が
-// factory ごと解放され、drop 時の `IUnknown::Release` が use-after-free（0xC0000005）を
-// 起こす経路を構造的に根絶する。実利用上、`WicCore` は clone されて `WintfTaskPool`
-// のバックグラウンドワーカーへ move され（Send）、`factory()` の読み取り参照でデコードに
-// 用いられる（Sync）。
+// SAFETY: WicCore は `IWICImagingFactory2` を持つ。
+// 作る: UI スレッド（`EcsWorld::new` が資源として入れる）。使う: 例外として作るスレッドと使うスレッドが違う。UI スレッドの hook
+// `on_bitmap_source_add` が複製し、`WintfTaskPool` の作業スレッドへ移して `factory()` で解読に使う（wintf の中で
+// `WintfTaskPool::spawn` の閉包が捕まえる COM はこの型だけ）。捨てる: 資源は UI スレッド（UI スレッドが持つ World と一緒に落ちる）、
+// 複製は作業スレッド（仕事の終わりに落ちる）。
+// 健全な理由: WIC のオブジェクトは free-threaded で、`WicCore::new` は `CoCreateInstance` の前に `ensure_process_mta`
+// （`CoIncrementMTAUsage`）でプロセス寿命の暗黙の MTA を自ら確立するので、工場は呼び手のアパートメントに依らず生きた COM の上に在り、
+// どのスレッドから同時に呼んでも、どのスレッドで解放してもよい。
 unsafe impl Send for WicCore {}
+// SAFETY: 共有の参照 `&WicCore` は UI スレッドの係と、複製を持つ作業スレッドの解読が同時に使いうるが、WIC のオブジェクトは free-threaded なので同時の呼び出しも安全。
 unsafe impl Sync for WicCore {}
 
 impl WicCore {

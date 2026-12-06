@@ -25,7 +25,7 @@ pub(crate) const STATELESS: &str = "2026-07-28";
 /// 保存した SSP の定義（テストだけが読む。本番はクレートの外のファイルを読まない）。
 const SAVED_LIST: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../doc/ssp-mcp/tools-list-ssp-2.9.05.json"
+    "/../../doc/ssp-mcp/tools-list-ssp-2.9.42.json"
 );
 /// 受け手の要求を待つ上限。届かなければテストを止めずに失敗させる（正しさは待ち時間に頼らない）。
 pub(crate) const RECV_WAIT: Duration = Duration::from_secs(10);

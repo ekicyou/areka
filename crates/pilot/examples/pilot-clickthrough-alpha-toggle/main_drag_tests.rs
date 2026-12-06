@@ -20,7 +20,7 @@ fn assert_drag_ends_on(msg: u32) {
 
     // SAFETY: 自分のスレッドが作った有効な窓へ同期で送る。
     unsafe {
-        SendMessageW(window.hwnd(), msg, Some(WPARAM(0)), Some(LPARAM(0)));
+        SendMessageW(HWND(window.hwnd()), msg, Some(WPARAM(0)), Some(LPARAM(0)));
     }
 
     assert!(

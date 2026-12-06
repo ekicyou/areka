@@ -51,7 +51,7 @@ unsafe extern "system" fn recording_wnd_proc(
                 }
             });
             // SAFETY: WM_COPYDATA の配送中に OS が渡した lparam をその中で読む。
-            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam) } {
+            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam.0) } {
                 RECEIVED.with(|r| r.borrow_mut().push((dw_data, payload)));
             }
             LRESULT(1)

@@ -24,9 +24,9 @@ use super::mouse_test::test_support::mouse_input;
 use areka_actor::reply_channel;
 use areka_kanade::{
     ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, CloseReason, ExecutionSnapshot,
-    ExecutionStatus, KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped,
-    MouseButton, MouseEventKind, ShioriCall, ShioriFailure, ShioriFault, ShioriMethod, ShioriMsg,
-    ShioriOutcome, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams, events,
+    KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, MouseButton,
+    MouseEventKind, ShioriCall, ShioriFailure, ShioriFault, ShioriMethod, ShioriMsg, ShioriOutcome,
+    StatusQueryReply, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams, events,
     spawn_kanade_translating,
 };
 use areka_shiori_client::{Charset, Method, RequestHeaders, ShioriRequest, build_request};
@@ -195,11 +195,12 @@ impl Rig {
     /// 状態の問い合わせを 1 通送り、答え（線に載せる形）を上限つきで受ける。問い合わせは他の入力と
     /// 同じ受信箱に並ぶので、先に送った入力の処理が済んだ後の状態が返る。
     fn status(&self) -> Option<String> {
-        let (reply, receiver) = reply_channel::<ExecutionStatus>();
+        let (reply, receiver) = reply_channel::<StatusQueryReply>();
         self.send(KanadeMsg::StatusQuery { reply });
         receiver
             .recv_timeout(DEFAULT_TIMEOUT)
             .expect("問い合わせは期限内に答えられる（再生の終わりを待たない）")
+            .status
             .render()
     }
 

@@ -127,17 +127,20 @@ pub struct GraphicsCore {
     inner: Option<GraphicsCoreInner>,
 }
 
-// SAFETY 条件: 保持する COM ポインタの跨スレッド移動（Send）・参照共有（Sync）の健全性は
-// 各 API の同期特性に依拠する。d2d_factory は D2D1_FACTORY_TYPE_MULTI_THREADED で生成され、
-// d2d はその工場の CreateDevice で作り、d2d_device_context はその d2d から作る。同じ工場に
-// 属するオブジェクトへの COM 呼び出しは D2D が内部で直列化する。
-// d3d は D3D11_CREATE_DEVICE_SINGLETHREADED を指定せず生成されるため
-// ID3D11Device はスレッドセーフ（dxgi は同一オブジェクトへの別インターフェース）。
-// dwrite_factory（DWRITE_FACTORY_TYPE_SHARED）もスレッドセーフ。
-// _lost_watch のイベントと待ちの handle は Drop でしか触らず、待ちの係は `fn()` を呼ぶだけ。
-// よって全フィールドが内部同期を持ち、外部同期前提の WUC 系（wuc_resource.rs）とは
-// 異なり ECS スケジュール構成への追加前提を要しない。
+// SAFETY: GraphicsCore は D3D11 と DXGI の装置・D2D の工場と装置と DC・DirectWrite の工場・装置の失いの知らせを持つ。
+// 作る: UI スレッド（GraphicsSetup の `init_graphics_core`。`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに
+// 固定する）。例外として `GraphicsCore::new` を直に呼ぶ使い手（areka-emo-present の `hardware_device`）は呼んだスレッドで作り、
+// 装置を複製して同じスレッドで捨てる。使う: UI スレッドの係（GraphicsSetup・PreRenderSurface の実行の条件
+// `graphics_core_ready`・`wuc_ready` も含む）と、UI スレッドで `&World` から読む読み戻しと当たり判定。
+// 装置の失いの待ちの係（スレッドプールのスレッド）は `fn()` を呼ぶだけでこの型に触らない。
+// 捨てる: UI スレッド（GraphicsSetup の `check_device_removed` が `invalidate` で放すか、`init_graphics_core` が入れ替えるか、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄はすべて中で同期する。D2D の工場は `D2D1_FACTORY_TYPE_MULTI_THREADED` で、装置と DC はその工場の系列なので
+// D2D が呼び出しを直列化する。D3D11 の装置は `D3D11_CREATE_DEVICE_SINGLETHREADED` を付けずに作るのでスレッド安全で、DXGI は
+// 同じオブジェクトの別のインターフェース。DirectWrite の工場は `DWRITE_FACTORY_TYPE_SHARED`。知らせのイベントと待ちの handle は
+// Drop でしか触らない。よって作ったスレッドの外から同時に触られても安全。
 unsafe impl Send for GraphicsCore {}
+// SAFETY: 共有の参照 `&GraphicsCore` を持つのは UI スレッドの係と読み手だけ（上と同じスケジュールの固定）で、欄はすべて中で同期するので同時の読みも安全。
 unsafe impl Sync for GraphicsCore {}
 
 impl GraphicsCore {

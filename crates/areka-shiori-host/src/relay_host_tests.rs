@@ -39,7 +39,7 @@ unsafe extern "system" fn inbox_wnd_proc(
         return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     }
     // SAFETY: WM_COPYDATA の配送中に OS が渡した lparam をその中で読む。
-    let Some((dw_data, _, payload)) = (unsafe { read_copydata(lparam) }) else {
+    let Some((dw_data, _, payload)) = (unsafe { read_copydata(lparam.0) }) else {
         return LRESULT(0);
     };
     assert_eq!(dw_data, MsgTag::HostRequest.as_u32() as usize);

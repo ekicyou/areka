@@ -182,13 +182,15 @@ pub struct CrossOwnerLink {
     pub segment: ChainSegment,
 }
 
-// SAFETY: `CrossOwnerLink` は `HWND`（`*mut c_void` の newtype）を 2 つ保持するため、
-// 自動では Send/Sync が導出されず、この手動 impl は `Component`（ECS は Send+Sync を
-// 要求）にするために必須である。健全性: 保持するのは窓の不透明な識別子の**値の写し**で
-// あり、所有権も破棄責務も持たない。この HWND を Win32 へ渡すのは鎖の適用系であり、
-// UI スレッド固定された system である。既存の `OwnerLink`／`ZOrder::InsertAfter(HWND)`
-// と同根の扱いである。
+// SAFETY: CrossOwnerLink は `owned_hwnd`・`owner_hwnd` の 2 つの HWND を持つ。
+// 作る: UI スレッド（FrameFinalize の `apply_zorder_chain` の `execute_ops`・`refresh_ledger_segments` が commands で入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
+// （`detach_cross_owner_links_for_departing`・`detach_one` が Win32 へ渡し、`plan_keyed_chain_ops` が写しを比べる。
+// `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（`detach_one` が commands で外すか、窓の実体の despawn か、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for CrossOwnerLink {}
+// SAFETY: 共有の参照 `&CrossOwnerLink` を持つのは UI スレッドの `apply_zorder_chain` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for CrossOwnerLink {}
 
 // ============================================================================

@@ -148,9 +148,17 @@ pub fn register(world: &mut World) {
 
 /// 席を起きた順に回し、溜まった台本の読み直しの要求を全件取り出して 1 件ごとにその席の要求として窓口へ
 /// 「台本」の出どころで渡してから、席ごとに shiori の切れ目の返事を覗く（[`poll_destroy`]・Input の系）。
-///
-/// 受信端がどの席にも無ければ取り出しは無操作（LogSink の起動・結線の前）。受信端の借用を切ってから窓口を呼ぶ。
 pub fn drain(world: &mut World) {
+    accept_script_requests(world);
+    for seat in seats_in_map::<ReloadInFlight>(world) {
+        poll_destroy(world, seat);
+    }
+}
+
+/// 席を起きた順に回し、溜まった台本の読み直しの要求を全件取り出して 1 件ごとにその席の要求として窓口へ「台本」の出どころで渡す。
+///
+/// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから窓口を呼ぶ。
+pub fn accept_script_requests(world: &mut World) {
     let seats = seats_in_map::<ReloadRx>(world);
     if seats.is_empty() {
         tracing::trace!(
@@ -173,9 +181,6 @@ pub fn drain(world: &mut World) {
                 },
             );
         }
-    }
-    for seat in seats_in_map::<ReloadInFlight>(world) {
-        poll_destroy(world, seat);
     }
 }
 

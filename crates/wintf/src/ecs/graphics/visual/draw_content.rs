@@ -41,13 +41,17 @@ pub struct VisualDrawContent {
     pub mix_mode: MixMode,
 }
 
-// SAFETY 条件: windows-rs の COM スマートポインタは自動では Send/Sync にならない。
-// `ID2D1CommandList` は GraphicsCore の装置から作り、その装置は D2D1_FACTORY_TYPE_MULTI_THREADED の
-// 工場（GraphicsCore::new → create_d2d_factory）の CreateDevice で作られる。同じ工場の系列への COM
-// 呼び出しは D2D が内部で直列化するため、跨スレッド移動・参照共有とも安全。別の装置で作った命令の列を
-// 入れる道は型では閉じられないので、「GraphicsCore の装置で作り、閉じてから入れる」を使い手の約束とする
-// （command_list.rs と同じ根拠）。
+// SAFETY: VisualDrawContent は `ID2D1CommandList` を持つ。
+// 作る: World を持つスレッド（UI スレッドが持つ World へは areka-emo-present の `draw_nodes`・areka-emo-text の
+// `marker_surface`／`viewbox_draw_nodes` が UI スレッドで入れる。`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに
+// 固定する。`render_tree_offscreen` に渡す使い捨ての World へは、それを組んだスレッドで入れる）。使う: 同じスレッドの係だけ
+// （PreRenderSurface の `update_draw_trees` が命令の列を複製して描画の木へ写す。使い捨ての World では `render_tree_offscreen` の中）。
+// 捨てる: 同じスレッド（GraphicsSetup の `invalidate_dependent_components` が commands で外すか、World と一緒に落ちる）。
+// 健全な理由: 命令の列は MULTI_THREADED の工場（`create_d2d_factory`）の `CreateDevice` で作った装置の資源で、D2D が工場の中で
+// 呼び出しを直列化するので、どのスレッドから同時に呼んでもよい。別の装置で作った命令の列を入れる道は型で閉じられないので、
+// 「`GraphicsCore` の装置で作り、閉じてから入れる」を使い手の約束とする。
 unsafe impl Send for VisualDrawContent {}
+// SAFETY: 共有の参照 `&VisualDrawContent` を持つのは World を持つスレッドの係だけ（上と同じ）で、MULTI_THREADED の工場が直列化するので同時の読みも安全。
 unsafe impl Sync for VisualDrawContent {}
 
 impl VisualDrawContent {

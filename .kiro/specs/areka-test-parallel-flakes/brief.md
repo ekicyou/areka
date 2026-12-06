@@ -20,6 +20,7 @@
   - ほかの実機のテストの実行ファイル（`smoke_boot_loop_exit` の 5 本など）も中のテストを並べて回している。並べること自体が誤りかどうかは決まっていない。
 - **件 3**（申し送り・extra-character-windows より）: `crates/areka/src/mcp/check_script_tests.rs` の `omitted_or_matching_name_answers_with_the_running_ghost` が、機械の負荷が高いときに 1 回赤になった。単独で回すと緑。
   - 答えは製品の中の閉包が符号化のスレッドへ渡して作るので、テストは目印なしの待ち（`Progress::Unknown`・総時間 `SPIN_WAIT` の 30 秒）で答えを待つ（`dispatch_and_wait`）。赤の文は残っていない。待ちが打ち切られたのか、答えの中身が違ったのかは分かっていない。
+- **件 4**（申し送り・mcp-ssp-catch-up より）: `crates/areka-session/src/shell_balloon_switch_session_balloon_tests.rs` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が、`cargo test -p areka-session` を回したときに 1 回赤になった（713 緑・1 赤）。単独で回すと緑、その後の全体テストでも緑。赤の文は残っていない。`areka-test-binary-stability` の `load-repro.md` に、同じテストが待ちの打ち切り（`shell_balloon_switch_session_balloon_tests.rs:246`）で赤になった記録がある。
 
 ## Desired Outcome
 

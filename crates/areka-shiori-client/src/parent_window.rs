@@ -30,6 +30,7 @@
 //! 内部可変は [`Cell`] で足りる。
 
 use std::cell::Cell;
+use std::ffi::c_void;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,7 +43,7 @@ use areka_shiori_host_ipc::{
 
 use crate::error::HandshakeError;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
     TranslateMessage, WM_COPYDATA,
@@ -107,12 +108,17 @@ fn classify_inbound(dw_data: usize, declared_len: usize, data: &[u8]) -> Inbound
 /// `helper_hwnd_wire` が `None`（HELLO 未受領＝ハンドシェイク未完）なら
 /// [`SendError::Handshake`]（[`HandshakeError::Incomplete`]）で拒否し、往復を開始させない
 /// （「ハンドシェイクが未完了である間は往復を開始しない」）。確定済なら
-/// [`hwnd_from_u32`] で当該プロセスの `HWND` へ復元して返す。
-fn resolve_send_target(helper_hwnd_wire: Option<u32>) -> Result<HWND, SendError> {
+/// [`hwnd_from_u32`] で当該プロセスの窓の値へ復元して返す。
+fn resolve_send_target(helper_hwnd_wire: Option<u32>) -> Result<*mut c_void, SendError> {
     match helper_hwnd_wire {
         Some(wire) => Ok(hwnd_from_u32(wire)),
         None => Err(SendError::Handshake(HandshakeError::Incomplete)),
     }
+}
+
+/// 窓の生の値を Win32 を呼ぶための `HWND` へ組む（client で `HWND` を組むのはここだけ）。
+pub(crate) fn win32_hwnd(raw: *mut c_void) -> HWND {
+    HWND(raw)
 }
 
 /// WndProc と外側（呼び出し側）で共有する親窓の状態。
@@ -146,7 +152,7 @@ impl ParentShared {
 /// 伝えられていれば、送り手の窓のプロセス番号も確かめる。
 fn hello_rejection(
     s: &ParentShared,
-    sender: HWND,
+    sender: *mut c_void,
     sender_wire: u32,
     hello: u32,
 ) -> Option<&'static str> {
@@ -159,7 +165,7 @@ fn hello_rejection(
     if let Some(pid) = s.expected_pid.get() {
         let mut sender_pid = 0u32;
         // SAFETY: sender は任意の値でよい（無効な窓なら 0 を返し sender_pid も 0 のまま）。
-        unsafe { GetWindowThreadProcessId(sender, Some(&mut sender_pid)) };
+        unsafe { GetWindowThreadProcessId(win32_hwnd(sender), Some(&mut sender_pid)) };
         if sender_pid != pid {
             return Some("hello_from_other_process");
         }
@@ -172,7 +178,7 @@ fn hello_rejection(
 ///
 /// **非ブロッキング**（記録／store して即 return・跨プロセス SendMessage を発行しない）。不正フレーム／
 /// 未知タグ／想定外タグは crash させず WARN の記録を残すのみ（上位へ渡さない）。
-fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<LRESULT> {
+fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<isize> {
     if msg.msg != WM_COPYDATA {
         return None; // 非対象は DefWindowProc へ委譲（closure が None を返すと lib が委譲）。
     }
@@ -185,11 +191,11 @@ fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<LRESULT> {
             reason = "null_lparam",
             "lparam が空の WM_COPYDATA を無視した"
         );
-        return Some(LRESULT(0));
+        return Some(0);
     };
 
     // 送り手の窓（WM_COPYDATA の wParam・ipc の送り手は自分の窓を書く）。
-    let sender = HWND(msg.wparam.0 as *mut core::ffi::c_void);
+    let sender = msg.wparam as *mut c_void;
     let sender_wire = u32::from_le_bytes(encode_hwnd_le(sender));
 
     match classify_inbound(dw_data, declared_len, &payload) {
@@ -254,7 +260,7 @@ fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<LRESULT> {
             "中身が 4 バイトでない HELLO を無視した"
         ),
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// ParentMessageWindow。
@@ -279,7 +285,7 @@ impl ParentMessageWindow {
         let window = Window::new(
             WindowType::MessageOnly,
             shared,
-            move |state: Pin<&ParentShared>, msg: WindowMessage| -> Option<LRESULT> {
+            move |state: Pin<&ParentShared>, msg: WindowMessage| -> Option<isize> {
                 handle_message(state.get_ref(), &msg)
             },
         )
@@ -330,7 +336,7 @@ impl ParentMessageWindow {
                 while !stop.load(Ordering::Relaxed) {
                     // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。hwnd は自窓（生存中）。
                     unsafe {
-                        let _ = PostMessageW(Some(hwnd), 0, WPARAM(0), LPARAM(0));
+                        let _ = PostMessageW(Some(win32_hwnd(hwnd)), 0, WPARAM(0), LPARAM(0));
                     }
                     std::thread::sleep(HEARTBEAT_INTERVAL);
                 }
@@ -422,7 +428,7 @@ impl ParentMessageWindow {
 
     /// 自窓 HWND（loopback セルフテストからの観測用）。
     #[cfg(test)]
-    fn hwnd(&self) -> HWND {
+    fn hwnd(&self) -> *mut c_void {
         self.window.hwnd()
     }
 

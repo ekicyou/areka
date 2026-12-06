@@ -401,10 +401,10 @@ fn drive_err_ipc_timeout() -> Result<(), String> {
             (),
             move |_state: Pin<&()>,
                   msg: wintf_winmsg_executor::util::WindowMessage|
-                  -> Option<windows::Win32::Foundation::LRESULT> {
+                  -> Option<isize> {
                 if msg.msg == windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA {
                     std::thread::sleep(ERR_WEDGE_SLEEP);
-                    return Some(windows::Win32::Foundation::LRESULT(0));
+                    return Some(0);
                 }
                 None
             },
@@ -415,7 +415,7 @@ fn drive_err_ipc_timeout() -> Result<(), String> {
                 return;
             }
         };
-        let hwnd_u32 = ipc::hwnd_to_u32(window.hwnd());
+        let hwnd_u32 = ipc::hwnd_to_u32(windows::Win32::Foundation::HWND(window.hwnd()));
         let _ = hwnd_tx.send(hwnd_u32);
 
         // main が stop を立ててから投函する WM_NULL で起き、stop を見て抜ける。

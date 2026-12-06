@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows_numerics::Matrix3x2;
 
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::seen_test_support::{take, watch};
 use crate::ecs::drag::{
     DragConfig, DragEndEvent, DragStartEvent, DragState, cancel_dragging, dispatch_drag_events,
@@ -27,7 +28,6 @@ use crate::ecs::pointer::{PhysicalPoint, PointerState, transfer_buffers_to_world
 use crate::ecs::window::{Window, WindowPos};
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{Point, Rect, SizeI};
-use crate::executor::util::WindowMessage;
 
 /// 窓の左上の画面座標。
 const WINDOW_X: i32 = 100;

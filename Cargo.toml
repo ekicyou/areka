@@ -13,7 +13,6 @@ repository = "https://github.com/ekicyou/areka"
 
 [workspace.dependencies]
 encoding_rs = "0.8"
-human-panic = "2.0.6"
 rand = "0.10"
 rectangle-pack = "=0.4.2"
 windows-numerics = "0.3.1"
