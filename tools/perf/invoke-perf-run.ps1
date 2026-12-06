@@ -124,7 +124,7 @@ CPU の「1 コア換算」について:
       （始められなくても走行は続ける）。止めるのは perf-loop（-Stop）。この後の失敗の道では
       出力先を退ける前に -Cancel で取り消す。-DryRun とは一緒に使えない（3）。
 
-  -Companions <名前,…> [-CompanionGhost <フォルダ名>] [-CompanionSurface <番号>]（spec idle-cpu-load）
+  -Companions <名前,…> [-CompanionGhost <フォルダ名>] [-CompanionSurface <番号>]
       相手のプロセス（例 ssp）を areka と同じ Get-Counter の呼び出しで採り、procs.csv に書く
       （areka と 32bit SHIORI ヘルパの行は -Companions が無くても書く）。名前は [A-Za-z0-9_-]+。
       走りの前に、相手が 1 つだけ居ること（companion_absent・companion_ambiguous）、

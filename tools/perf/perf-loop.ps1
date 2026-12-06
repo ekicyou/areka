@@ -219,7 +219,7 @@ $SUBCOMMANDS = $SUBCOMMANDS_ENTRY + $SUBCOMMANDS_MEASURE
 
 # 自己較正を回す道具の一覧（順序も較正値＝この順で回す）。
 #   Task  … その道具を作ったタスク（数字だけは areka-P0-draw-load-parity の tasks.md 5.1〜6.4・
-#           'spec 名 番号' の形はその spec の tasks.md の番号）
+#           'spec 名 番号' の形はその spec の tasks.md の番号・ほかは検査の束の名前。どこからも読まない）
 #   Kind  … py＝python スクリプト／ps＝PowerShell スクリプト
 $SELFTEST_TOOLS = @(
     [pscustomobject]@{ Task = '6.1'; Kind = 'py'; File = 'judge-perf.py';             Arguments = @('--selftest') }
@@ -233,7 +233,7 @@ $SELFTEST_TOOLS = @(
     [pscustomobject]@{ Task = 'audit-tools-perf-run 1.4'; Kind = 'ps'; File = 'perf-loop.selftest.ps1'; Arguments = @() }
     [pscustomobject]@{ Task = 'audit-tools-perf-run 6.2'; Kind = 'ps'; File = 'perf-loop.selftest2.ps1'; Arguments = @() }
     [pscustomobject]@{ Task = 'audit-tools-perf-run 2.1'; Kind = 'ps'; File = 'invoke-perf-run.ps1'; Arguments = @('-SelfTest') }
-    [pscustomobject]@{ Task = 'idle-cpu-load 3.6'; Kind = 'ps'; File = 'perf-loop.selftest3.ps1'; Arguments = @() }
+    [pscustomobject]@{ Task = 'goal-optional-keys'; Kind = 'ps'; File = 'perf-loop.selftest3.ps1'; Arguments = @() }
 )
 
 #: 自己較正の最後に回す自前の検査（道具ではなく文書との一致を見る＝tasks.md (7.1)）。
