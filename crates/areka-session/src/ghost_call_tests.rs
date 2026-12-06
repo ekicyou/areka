@@ -76,10 +76,11 @@ fn catalog(folders: &[&str]) -> Vec<GhostEntry> {
         .collect()
 }
 
+/// raise-event つきの依頼（raise-event 無しは受け付けた系の中で起こしにいくので、控えを見る試験では待たせる）。
 fn name(n: &str) -> CallRequest {
     CallRequest {
         ghost: GhostSpec::Name(n.to_owned()),
-        raise_event: false,
+        raise_event: true,
         origin: ChangeOrigin::Automatic,
     }
 }
@@ -141,7 +142,7 @@ fn a_plain_name_matches_the_descript_name_then_the_folder_and_is_accepted() {
     assert_eq!(rig.target_folder().as_deref(), Some("X"));
     assert_eq!(events_named(&events, "ghost_call_requested").len(), 1);
     let flight = in_seat_map::<CallInFlight>(&rig.world, rig.caller()).unwrap();
-    assert!(matches!(flight.gap, CallGap::NotRaised));
+    assert!(matches!(flight.gap, CallGap::Waiting(_)));
     assert!(matches!(flight.copy, SwitchCopy::None));
     assert_eq!(
         flight.caller,
@@ -152,7 +153,6 @@ fn a_plain_name_matches_the_descript_name_then_the_folder_and_is_accepted() {
             dir: ghost_dir("A"),
         }
     );
-    assert!(rig.sent().is_empty(), "raise-event 無しでは何も送らない");
 }
 
 #[test]
@@ -400,8 +400,12 @@ fn plant_busy(rig: &mut Rig) {
 }
 
 fn raised(n: &str) -> CallRequest {
+    name(n)
+}
+
+fn not_raised(n: &str) -> CallRequest {
     CallRequest {
-        raise_event: true,
+        raise_event: false,
         ..name(n)
     }
 }
@@ -487,10 +491,12 @@ fn a_busy_talk_gap_refuses_only_calls_that_raise_the_event() {
         },
     );
 
-    let (verdict, _) = rig.call(name("X"), &entries);
+    let (verdict, _) = rig.call(not_raised("X"), &entries);
     assert_eq!(
         verdict,
-        CallVerdict::Accepted,
-        "raise-event 無しなら待ちを使わない"
+        CallVerdict::Failed {
+            reason: "not_found"
+        },
+        "raise-event 無しなら待ちを使わず、同じ系の中で（無いフォルダを）起こしにいく"
     );
 }

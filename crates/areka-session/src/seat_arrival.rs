@@ -12,7 +12,6 @@ use crate::seat_closing::{StopHow, is_closing};
 use areka_ghost::same_folder_name;
 
 /// 起き終わりに周りへ知らせる控え（起きた席の表に 1 席 1 つ）。
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ArrivalPending {
     /// 呼び出しで起きた席。

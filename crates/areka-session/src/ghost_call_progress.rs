@@ -1,0 +1,242 @@
+//! ゴーストの呼び出しの進み（台詞の切れ目と写しの待ち・起こす・取りやめ・門と席の忘れ）。
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use areka_kanade::{BootOrigin, ChangedFrom, GapLeft, TalkGap};
+use areka_placement::seat::{
+    GhostSeatForgetters, GhostSeatId, in_seat_map_mut, put_in_seat_map, seat_ghost_name,
+    seats_in_map, take_from_seat_map,
+};
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
+use bevy_ecs::world::World;
+use wintf::ecs::Input;
+use wintf::ecs::pointer::dispatch_pointer_events;
+
+use crate::exit_wait::{self, WorkGate};
+use crate::ghost_call::{CallGap, CallInFlight};
+use crate::ghost_seat_extra::{ExtraSeatRefusal, boot_extra_seat_with};
+use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::seat_arrival::ArrivalPending;
+use crate::seat_closing::is_closing;
+use crate::switch_copy::{SwitchCopy, take_done};
+
+/// 進めの系を入力の段（`dispatch_pointer_events` の後）へ登録し、席の忘れの口と終わりの門を据える
+/// （プロセスに 1 回・呼び手は `ghost_session::register_systems`）。
+pub(crate) fn register(world: &mut World) {
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, drain_call_requests.after(dispatch_pointer_events));
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(forget_call);
+    exit_wait::register_gate(
+        world,
+        "ghost-call",
+        Arc::new(WorkGate::default()),
+        discard_for_exit,
+    );
+}
+
+/// 呼び出しの控えを持つ席ごとに [`advance`] を 1 回呼ぶ（Input の系）。
+pub(crate) fn drain_call_requests(world: &mut World) {
+    for caller in seats_in_map::<CallInFlight>(world) {
+        let _ = advance(world, caller);
+    }
+}
+
+/// 控えを 1 回進めた決まり。
+enum Step {
+    Wait,
+    Cancel(&'static str),
+    Boot(PathBuf),
+}
+
+/// 呼ぶ側の席の控えを 1 回進める。待つなら `None`。起こしたら呼ばれた席、起こせない・取りやめたら理由。
+/// どちらでも控えを外し、理由つきで記録する（イベントは送らない）。
+pub(crate) fn advance(
+    world: &mut World,
+    caller: GhostSeatId,
+) -> Option<Result<GhostSeatId, &'static str>> {
+    let closing = is_closing(world, caller);
+    let has_session = world
+        .get_non_send::<GhostSeats>()
+        .is_some_and(|seats| seats.get(caller).is_some());
+    let flight = in_seat_map_mut::<CallInFlight>(world, caller)?;
+    let step = if closing {
+        Step::Cancel("closing")
+    } else {
+        step(flight, has_session)
+    };
+    match step {
+        Step::Wait => None,
+        Step::Cancel(reason) => {
+            let flight = take_from_seat_map::<CallInFlight>(world, caller)?;
+            cancelled(world, caller, &flight, reason);
+            Some(Err(reason))
+        }
+        Step::Boot(dir) => {
+            let flight = take_from_seat_map::<CallInFlight>(world, caller)?;
+            Some(boot(world, caller, flight, dir))
+        }
+    }
+}
+
+fn step(flight: &mut CallInFlight, has_session: bool) -> Step {
+    if let CallGap::Waiting(rx) = &flight.gap {
+        flight.gap = match rx.try_recv() {
+            Ok(None) => return Step::Wait,
+            Ok(Some(TalkGap::Reached { script, .. })) => CallGap::Done { script },
+            Ok(Some(TalkGap::CancelledByUser)) => return Step::Cancel("user_break"),
+            Ok(Some(TalkGap::Left { reason })) => {
+                return Step::Cancel(match reason {
+                    GapLeft::Closing => "closing",
+                    GapLeft::GhostChange => "ghost_change",
+                    GapLeft::NotSteady => "not_steady",
+                });
+            }
+            Ok(Some(TalkGap::NotSent { .. })) => return Step::Cancel("not_sent"),
+            Err(_) if has_session => return Step::Cancel("gap_overtaken"),
+            Err(_) => return Step::Cancel("caller_stopped"),
+        };
+    }
+    wait_copy(flight).map_or(Step::Wait, Step::Boot)
+}
+
+/// 起こすフォルダ（写す要なし＝目録のまま・写し終えた＝答え・写し中＝`None`）。
+fn wait_copy(flight: &mut CallInFlight) -> Option<PathBuf> {
+    let folder = &flight.target.folder;
+    let _ = take_done(&mut flight.copy, &flight.target.dir, || {
+        tracing::error!(
+            event = "ghost_call_copy_lost",
+            ghost = %folder,
+            "写しのスレッドが答えを返さずに終わった——元のフォルダから起こす"
+        );
+    });
+    match &flight.copy {
+        SwitchCopy::None => Some(flight.target.dir.clone()),
+        SwitchCopy::Done(dir) => Some(dir.clone()),
+        SwitchCopy::Running(_) => None,
+    }
+}
+
+fn boot(
+    world: &mut World,
+    caller: GhostSeatId,
+    flight: CallInFlight,
+    dir: PathBuf,
+) -> Result<GhostSeatId, &'static str> {
+    let script = match flight.gap {
+        CallGap::Done { script } => script,
+        CallGap::NotRaised | CallGap::Waiting(_) => None,
+    };
+    let from = ChangedFrom {
+        sakura_name: flight.caller.sakura_name,
+        script: script.unwrap_or_default(),
+        name: flight.caller.name,
+        dir: std::path::absolute(&flight.caller.dir)
+            .unwrap_or(flight.caller.dir)
+            .display()
+            .to_string(),
+    };
+    match boot_extra_seat_with(
+        world,
+        &dir,
+        GhostSeatOrigin::Called,
+        BootOrigin::Called(from),
+    ) {
+        Ok(seat) => {
+            put_in_seat_map(
+                world,
+                seat,
+                ArrivalPending::Called {
+                    caller,
+                    caller_folder: flight.caller.folder,
+                },
+            );
+            tracing::info!(
+                event = "ghost_call_booted",
+                caller = %caller,
+                ghost = seat_ghost_name(world, caller),
+                to = %flight.target.name,
+                seat = %seat,
+                dir = %dir.display(),
+                "呼ばれたゴーストを起こした"
+            );
+            Ok(seat)
+        }
+        Err(refusal) => {
+            let reason = match refusal {
+                ExtraSeatRefusal::DuplicateGhost { .. } => "running_in_other_seat",
+                ExtraSeatRefusal::NotFound => "not_found",
+                ExtraSeatRefusal::Unreadable { .. } => "unreadable",
+                ExtraSeatRefusal::BootFailed { .. } => "boot_failed",
+            };
+            tracing::warn!(
+                event = "ghost_call_failed",
+                caller = %caller,
+                ghost = seat_ghost_name(world, caller),
+                to = %flight.target.name,
+                dir = %dir.display(),
+                reason,
+                "呼ばれたゴーストを起こせなかった（席を残さない・既定へ戻さない）"
+            );
+            Err(reason)
+        }
+    }
+}
+
+fn cancelled(world: &World, caller: GhostSeatId, flight: &CallInFlight, reason: &'static str) {
+    let ghost = seat_ghost_name(world, caller);
+    let to = &flight.target.name;
+    if reason == "not_sent" {
+        tracing::error!(
+            event = "ghost_call_cancelled",
+            caller = %caller,
+            ghost,
+            to = %to,
+            reason,
+            "OnGhostCalling を送れなかったので呼び出しを取りやめる"
+        );
+    } else {
+        tracing::warn!(
+            event = "ghost_call_cancelled",
+            caller = %caller,
+            ghost,
+            to = %to,
+            reason,
+            "OnGhostCalling の台詞の切れ目に達しなかったので呼び出しを取りやめる"
+        );
+    }
+}
+
+/// 席を忘れるときに呼び出しの控えを捨てる。
+fn forget_call(world: &mut World, caller: GhostSeatId) {
+    if let Some(flight) = take_from_seat_map::<CallInFlight>(world, caller) {
+        dropped(caller, &flight, "caller_gone");
+    }
+}
+
+/// アプリの終わりに全部の控えを捨てる。
+fn discard_for_exit(world: &mut World) {
+    for caller in seats_in_map::<CallInFlight>(world) {
+        if let Some(flight) = take_from_seat_map::<CallInFlight>(world, caller) {
+            dropped(caller, &flight, "exit");
+        }
+    }
+}
+
+fn dropped(caller: GhostSeatId, flight: &CallInFlight, reason: &'static str) {
+    tracing::warn!(
+        event = "ghost_call_dropped",
+        caller = %caller,
+        ghost = %flight.caller.name,
+        to = %flight.target.name,
+        reason,
+        "呼び出しの控えを捨てた（呼ばない）"
+    );
+}
+
+#[cfg(test)]
+#[path = "ghost_call_progress_tests.rs"]
+mod tests;

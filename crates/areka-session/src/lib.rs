@@ -92,6 +92,9 @@ pub mod seat_closing;
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod ghost_call;
 
+/// ゴーストの呼び出しの進み。
+pub(crate) mod ghost_call_progress;
+
 /// 起き終わりの控えと、呼び出しの起動の途中かの問い。
 pub(crate) mod seat_arrival;
 

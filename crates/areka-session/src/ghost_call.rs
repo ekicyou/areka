@@ -46,8 +46,14 @@ pub struct CallRequest {
 /// 入口の判定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallVerdict {
-    /// 呼ぶ側の席に控えを置いた。
+    /// 呼ぶ側の席に控えを置いた（台詞の切れ目か写しを待つ）。
     Accepted,
+    /// 待つものが無く、同じ系の中で起こした（呼ばれた席）。
+    Booted(GhostSeatId),
+    /// 待つものが無く、同じ系の中で起こせなかった。
+    Failed {
+        reason: &'static str,
+    },
     /// 呼ぶ側の席に控えが既に在る。
     Busy,
     /// 呼ぶ側の席が受け付けられない（`closing`・`switching`・`talk_gap_busy`・`no_session`）。
@@ -75,6 +81,10 @@ pub(crate) struct CallerFace {
 pub(crate) enum CallGap {
     NotRaised,
     Waiting(ReplyReceiver<TalkGap>),
+    /// 台詞の切れ目に達した（表示した `OnGhostCalling` の台本・台詞が無ければ `None`）。
+    Done {
+        script: Option<String>,
+    },
 }
 
 /// 呼ぶ側の席の呼び出しの控え（1 席に 1 つ）。
@@ -147,7 +157,8 @@ pub(crate) fn request_ghost_call_with(
         return unavailable(world, caller, &req, "no_session");
     };
     target.sakura_name = areka_ghost::catalog::sakura_name(&target.dir);
-    let gap = if req.raise_event {
+    let raise_event = req.raise_event;
+    let gap = if raise_event {
         let (reply, rx) = reply_channel();
         let raise = Some(GapRaise {
             id: "OnGhostCalling".to_owned(),
@@ -207,7 +218,14 @@ pub(crate) fn request_ghost_call_with(
             copy,
         },
     );
-    CallVerdict::Accepted
+    if raise_event {
+        return CallVerdict::Accepted;
+    }
+    match crate::ghost_call_progress::advance(world, caller) {
+        None => CallVerdict::Accepted,
+        Some(Ok(seat)) => CallVerdict::Booted(seat),
+        Some(Err(reason)) => CallVerdict::Failed { reason },
+    }
 }
 
 /// 名前を目録の項目へ解く（切り替えと同じ決まり・特別な名前は動いていない項目だけから選ぶ）。
