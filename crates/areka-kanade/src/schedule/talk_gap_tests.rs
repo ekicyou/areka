@@ -259,6 +259,7 @@ fn undecided_watch_outside_steady_is_ghost_change_only_while_changing() {
             change,
             talk_gap: Some(GapWatch {
                 marked: Marked::Talk(TALK),
+                marked_script: None,
                 outcome: None,
             }),
             ..steady_none()
@@ -544,7 +545,7 @@ fn marked_talk_played_to_the_end_is_reached_completed() {
         take_outcome(&mut s),
         Some(TalkGap::Reached {
             marked: Some(MarkedEnd::Completed),
-            script: None,
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 
@@ -559,7 +560,7 @@ fn marked_talk_played_to_the_end_is_reached_completed() {
         take_outcome(&mut s),
         Some(TalkGap::Reached {
             marked: Some(MarkedEnd::Completed),
-            script: None,
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 }
@@ -581,7 +582,7 @@ fn marked_talk_replaced_by_another_reply_is_reached_replaced_at_the_end_of_the_r
         take_outcome(&mut s),
         Some(TalkGap::Reached {
             marked: Some(MarkedEnd::Replaced),
-            script: None,
+            script: Some(MARKED_SCRIPT.to_string()),
         }),
         "置き換えた台詞の終わりで「置き換え」"
     );
@@ -637,7 +638,7 @@ fn replacement_by_a_choice_is_detected_apart_from_the_one_generation_stale_slot(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
             marked: Some(MarkedEnd::Replaced),
-            script: None,
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 }
@@ -663,7 +664,7 @@ fn choice_timeout_release_of_the_marked_talk_is_completed() {
         take_outcome(&mut s),
         Some(TalkGap::Reached {
             marked: Some(MarkedEnd::Completed),
-            script: None,
+            script: Some(MARKED_SCRIPT.to_string()),
         }),
         "時間切れの解除は利用者の中断でないので「最後まで」"
     );
