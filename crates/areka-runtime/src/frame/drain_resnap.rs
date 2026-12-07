@@ -67,7 +67,7 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
         return;
     }
     let mut buffers = std::mem::take(&mut wiring.present_drain);
-    drain_present_commands(&wiring.rx, &mut buffers.fold, |cmd| buffers.cmds.push(cmd));
+    let took_talk = buffers.collect(&wiring.rx);
     // 集めた指令の名指しは先に送られているので、ここで取り出せば捌く時点で作成待ちが分かっている。
     super::scope_add::sync_named_scopes(wiring, seat, world);
     // このフレームで ShowSurface を適用した target を控え、適用の後に今の定義の書き手へ渡す
@@ -85,6 +85,7 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     }
     super::balloon_face::after_drain(wiring, seat, world, &buffers.shown);
     buffers.shown.clear();
+    buffers.settle_capacity(&wiring.rx, took_talk);
     wiring.present_drain = buffers;
 }
 
@@ -94,6 +95,52 @@ pub(super) struct PresentDrainBuffers {
     fold: DrainFold,
     cmds: Vec<PresentCommand>,
     shown: Vec<TargetId>,
+    /// 待機の大きさ（トークの列から何も取らなかったフレームで見た容量の最大・順は [`Self::capacities`]）。
+    idle: [usize; 5],
+}
+
+impl PresentDrainBuffers {
+    fn capacities(&self) -> [usize; 5] {
+        [
+            self.fold.received.capacity(),
+            self.fold.kept.capacity(),
+            self.fold.shown_later.capacity(),
+            self.cmds.capacity(),
+            self.shown.capacity(),
+        ]
+    }
+
+    /// 受け口から取り出して畳み、当てる指令を `cmds` へ集める。受け口のトークの列
+    /// （`PresentBridge::send_talk` が積む）から 1 つでも取ったら真を返す。
+    fn collect(&mut self, rx: &RetainedReceiver<PresentCommand>) -> bool {
+        let before = rx.burst_taken();
+        drain_present_commands(rx, &mut self.fold, |cmd| self.cmds.push(cmd));
+        rx.burst_taken() != before
+    }
+
+    /// フレームの終わり（`cmds` と `shown` は空）に呼ぶ。
+    ///
+    /// トークの列から取ったフレーム（`took_talk`）なら、受け口のトークの列の容量を返し（山が残って
+    /// いれば取り終えたフレームで返る）、作業の入れ物を待機の大きさへ戻す。戻す時の確保はトークの間の
+    /// 一時の確保。取らなかったフレームの指令は定常の列の物だけなので、その容量を待機の大きさに数える。
+    fn settle_capacity(&mut self, rx: &RetainedReceiver<PresentCommand>, took_talk: bool) {
+        if !took_talk {
+            let now = self.capacities();
+            for (idle, now) in self.idle.iter_mut().zip(now) {
+                *idle = (*idle).max(now);
+            }
+            return;
+        }
+        rx.release_burst();
+        let [received, kept, shown_later, cmds, shown] = self.idle;
+        self.fold.received.shrink_to(received);
+        self.fold.kept.shrink_to(kept);
+        // 畳みは次の取り出しの頭で空にするので、中身は捨ててよい。
+        self.fold.shown_later.clear();
+        self.fold.shown_later.shrink_to(shown_later);
+        self.cmds.shrink_to(cmds);
+        self.shown.shrink_to(shown);
+    }
 }
 
 /// [`drain_present_commands`] がフレームをまたいで使い回す入れ物（戻る時には空）。
@@ -242,7 +289,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
-    let landed = Landed::of(world, seat, shown);
+    let landed = Landed::reusing(world, seat, shown, wiring.landed_sizes.take());
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
     // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
@@ -312,6 +359,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
             .unwrap_or(ScaleRatio::ONE);
         apply_move_directive(world, seat, &directive, k);
     }
+    wiring.landed_sizes.replace(landed.into_window_sizes());
 }
 
 /// 合成寸法列を受け、shell サーフェス寸が変わった scope の char 窓のみ [`resize_window_to`] を
@@ -479,6 +527,13 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
                 scope,
                 "resnap: 物理寸が 0 → skip（Req3.4・try_from(0)=Ok を明示的に弾く）"
             );
+            continue;
+        }
+        let current = ghost_windows
+            .char_window(scope)
+            .and_then(|window| world.get::<WindowPos>(window))
+            .and_then(|wp| wp.size);
+        if current == Some(SizeI::new(w, h)) {
             continue;
         }
         sizes.push((scope, SizePx { w, h }));
@@ -794,6 +849,10 @@ mod tests;
 #[cfg(test)]
 #[path = "drain_resnap_alloc_tests.rs"]
 mod alloc_tests;
+
+#[cfg(test)]
+#[path = "drain_resnap_capacity_tests.rs"]
+mod capacity_tests;
 
 #[path = "drain_resnap_defer.rs"]
 mod defer;

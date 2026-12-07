@@ -174,4 +174,73 @@ heap-base の注記:
 - 見えている名前: 記録の区間（`actor{actor=sakura-talk-N}`）はトークごとに今のまま。OS のスレッドの名前とスレッドの名簿の役割名は、そのスレッドを起こした最初のトークの番号のまま残る（系統の名は `actor:sakura-talk-*` で変わらない）。
 - **直していない物**: 山（`EndDraw` の中の DWrite の一時の塊）は D2D が呼ぶ DWrite の中の確保で、areka のコードからは無くせない。この直しの後の記録で山だけで足される段が残る時（上の見立てが外れた時を含む）の次の候補は、字が進むたびの `bake_tile` の `CreateBitmap`（`heap-4` の断片で 1 回につきドライバの 255〜5,319 B の塊を 15 ほど確保し、行が記録し直されるか台詞が替わるまで生きる）を行ごとに使い回す形。持ち場は emo-text の行の絵で、見た目のテスト（6.3）に触るので、記録で要ると分かってから入れる。ドライバの自分のスレッド（38816）の 20・256 B は areka のコードの外。
 
+## 系の全体の檻（spine の足場の届く範囲）
+
+檻は `crates/areka/src/runtime_tests/alloc_idle_tests.rs`（本体の lib のテストのバイナリ・割り当て器は `crates/areka/src/main.rs` の `#[cfg(test)]`）。emo2 を spine の足場で起こし、台本 `\0\s[1000]\1\s[10]\e` で面を出した後、60 秒・33〜67 ms ごとの待機の並びを 2 回回し、2 回目の 1,200 刻みをそれぞれ 1 つの区間で数える。
+
+### spine の足場が回す物・回さない物
+
+- **回す**: seriko のアクター（`spawn_seriko`・本番の種 `seeded_rng(20_261_004)`・刻みはテストのスレッドから `send_tick` で直に入れる）と、UI の役のテストのスレッドで回す `areka-runtime` の `frame_system`（作業領域の同期と席ごとの 21 の相の全部・表示の指令の取り出しと `apply_show` を含む）。フレームの終わりに本番の 1 巡と同じく `clear_trackers` を呼ぶ。
+- **回さない**: wintf の描画のスケジュール（`try_tick_world` の 13 本の段・レイアウト・面の描き・提示）。`frame_system` は本番では wintf の `Update` 段の 1 つの系として回るが、spine はそれだけを直に呼ぶ。刻みを送るスレッド（loop-ticker は起こさない）と vblank のスレッド（`vsync_once`）も回さない。
+- 1 刻みの区間には、seriko がその刻みを処理し終えるまで（次の刻みの頭で止まるまで）と、UI の 1 フレームが入る。seriko の刻みの頭は所要の観測の前置ガード（target `areka_seriko::cost`）で知り、受け手がそこで seriko を止める（本番のコードに差し込み口は足していない）。
+
+### 待機の毎フレームの 4 本のスレッドと、数える檻
+
+| スレッド | 数える檻 |
+|---|---|
+| UI スレッド | `areka/src/runtime_tests/alloc_idle_tests.rs`（`frame_system` の全部の相）／`areka-emo-present/src/presenter/show_alloc_tests.rs`（コマの提示・実 GPU・`apply_show` から wintf の描き直しまで）／`areka-emo-text/src/actor_present_alloc_tests.rs`（文字の提示・実 GPU）／`wintf/tests/alloc_count.rs`（装置なしの `try_tick_world`）・`wintf/tests/graphics/draw_tree_alloc_test.rs`（実 GPU の描画の木）／`areka-runtime/src/balloon_visibility_phase_alloc_tests.rs`・`areka-runtime/src/frame/drain_resnap_alloc_tests.rs`（相の単体） |
+| seriko のアクター | `areka/src/runtime_tests/alloc_idle_tests.rs`／`areka-seriko/src/looper_alloc_tests.rs`（`LoopRuntime`）／`areka-seriko/tests/alloc_count.rs`（inbox を通る刻み） |
+| 刻みを送るスレッド（loop-ticker） | `areka-runtime/tests/alloc_count.rs` |
+| vblank のスレッド | `wintf/src/runtime/tick_bridge_alloc_tests.rs` |
+
+`areka-input` の 3 本（`char_watch.rs`・`choice_drain.rs`・`user_break.rs`）と `areka-session` の席を回る系は wintf のスケジュールに載り、spine は回さない。待機のフレームでこれらが呼ぶのは `seats_in_map`（席の一覧）で、戻りを席が 8 つまではヒープを使わない写し（`areka-placement/src/seat.rs` の `SeatIds`）に替えた。同じ檻のファイルの `listing_up_to_eight_seats_allocates_nothing` が 0〜8 席で確保 0 を、`listing_a_ninth_seat_allocates_and_turns_the_seat_cage_red` が 9 席で確保が出ること（較正）を数で固定する。
+
+### どの檻も数えていない系（ヒープの記録で見張る穴）
+
+wintf のスケジュールに本体が載せる `frame_system` 以外の系のうち、次はどの檻の区間にも入らない。待機で毎フレーム回るので、繰り返しの段の短い窓のヒープの記録でこれらの関数が確保の場所に出ないかを見る。
+
+- `areka-session`: `drain_call_requests`・`ghost_quit_system`・`accept_script_requests`・シェルとバルーンの切り替えの取り出し・`switch_copy::poll`
+- `areka`: メニュー・MCP・インストール・更新・机の取り出しの系
+- `areka-placement`: `rejudge_balloons_after_chain_finalize`・`reload_balloon_syncscale`
+
+文字が出ている間は `areka-emo-text/src/actor_box.rs` の `sync_box_bindings`（あるべき箱の表 `desired` と古い箱の一覧 `stale`）と、バルーンが見えている間の `status_report.rs` の `collect_bindings`（組の `Vec`）が毎フレーム確保する。どちらもこの檻の待機の場面（文字なし・バルーンなし）の外。
+
+### 本番と同じ形にした所と、消したままにした観測
+
+- モニターの表（`s2_monitors(96)` の 2 台）を World に置く。置かないと作業領域の同期が毎フレーム「モニタ表が空」で作り直しの腕へ入り、本番では通らない確保が数に入る。
+- キャラ窓の大きさ（`WindowPos` の `size`）を、表示している面の実表示寸にする（`land_char_windows`）。本番は窓の書き込みを OS が当てて大きさが着地するが、足場には OS の窓が無く、着地しないまま毎フレーム窓の大きさの当て直しの腕（`resnap_with` が列に積む）へ入り、本番の待機では通らない確保が数に入る。
+- 席のゴーストに seriko の送り手を持たせる（`with_seriko_sink`）。持たせないと窓の知らせ（`report_stages`）が毎フレーム送り先なしで見送られ、台帳が進まずに本番では通らない確保が数に入る。
+- 数える窓の受け手はどの線にも「点いている」と答えるので、包む受け手（`IdleChannels`）で次の 2 つを消したままにする。どちらも `DEBUG` の段の前置ガードで、本番の既定の絞り（`RUST_LOG` が無ければ `info`・`main.rs`）では消えている:
+  - `areka_runtime::frame_cost`（`areka-runtime/src/frame/phase_cost.rs` の `is_enabled`・`tracing::Level::DEBUG`）
+  - `areka_seriko::cost`（`areka-seriko/src/cost_diag.rs` の `is_enabled`・`tracing::Level::DEBUG`。門の印に使い、答えは常に「消えている」）
+
+### 今の数（`frame_system` が待機の毎フレームに確保する物）
+
+直しの前は 2 回目の 1,200 刻みのすべてで確保 22・再確保 0（コマが進む刻みも進まない刻みも同じ数）。seriko のアクターの確保は 0。
+
+| 場所（相） | 直しの前 | 今 | 直し |
+|---|---|---|---|
+| `areka-runtime/src/frame/seat_loop.rs`（`any_seat_wired`・`for_each_wired_seat`）→ `areka-placement/src/seat.rs` の `seats_in_map` | 2 | 0 | 戻りをヒープを使わない写し（`SeatIds`）へ |
+| `areka-runtime/src/frame/status_report.rs`（`run_status_report_phase`・`report_stages`・`report_balloons`） | 8 | 0 | scope の一覧・観測・scope ごとの `ActorKey` を台帳に持って使い回す |
+| `areka-emo-text/src/actor_box.rs`（`sync_boxes`） | 1 | 0 | 箱も箱の文字も無いフレームは `shells` を組まずに戻る |
+| `areka-runtime/src/frame/scale_text.rs`（`reconcile_reported_sizes`） | 1 | 0 | `GhostWindows` の表を `Arc` で持ち、写しは参照の数の上げ下げだけ |
+| `areka-placement/src/script_balloon.rs`（`resettle_script_balloons`・`release_and_apply` から） | 1 | 0 | 同上 |
+| `areka-runtime/src/frame/move_shift.rs`（`run_move_shift_with`） | 1 | 0 | 窓の `Vec` を作らず `GhostWindows` の写しを直に回る |
+| `areka-runtime/src/frame/scale_text.rs`（`run_text_scale_phase`） | 6 | 0 | scope の一覧・`shell_views`・scope ごとの `ActorKey` を結線（`RuntimeWiring::text_scale`）に持って使い回す |
+| `areka-runtime/src/frame/drain_resnap.rs`（`resnap_with`・`resnap_from_sizes`） | 2 | 0 | キャラ窓の大きさがすでに実表示寸と同じ scope は列に積まない（同じ大きさは下流でも書かない） |
+| `areka-runtime/src/frame/move_base_wait.rs`（`Landed::of`・`drain_resnap.rs` の `release_and_apply` から） | 1 | 0 | 窓の大きさの写しの入れ物を結線（`RuntimeWiring::landed_sizes`）に持って使い回す |
+
+今は 2 回目の 1,200 刻みのすべてで確保 0・再確保 0。檻（`every_idle_tick_of_the_whole_system_allocates_nothing_after_warm_up`）は緑で、3 回続けて回して同じ。
+
+較正: 2 回目の 5 番目の刻みで seriko のスレッドに確保を 1 つ足すと、その刻みだけが 1 増え、ほかの 1,199 刻みは変わらない。区間が seriko のスレッドの刻みの仕事を取りこぼさずに含むことの裏付け。較正のテスト（`one_allocation_on_the_seriko_thread_in_one_tick_turns_the_cage_red`）も緑。
+
 ## 直しの前後の比べ
+
+### トークのスレッドの使い回し（`850a63707`）の後の短い窓
+
+- 走り: `heap-13`。実行体は `850a63707` で作った release（sha256 `f08390c3…`）。窓は起動から 6 分（trace on 21:06:35.997Z〜off 21:14:02.240Z）で、heap-base（定常の始まりから 10 分後・20 分）と窓の置き方が違う。段の数の比べには使わない。
+- 読み: `HEAP-MAP RESULT code=0 steps=7 areka_steps=5 external_steps=1 unpinned_steps=3 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`。書き出しは `target\verify13\target\perf\heap-13\map\` の下だけ。
+- **事実: 54,200 B は段の書き出しに 1 つだけ。** 段 3（225.2 s・24 KB・external）の留め具で、窓の終わりまで生きている。使い回すスレッドが起動の後に 1 度起きた時の TLS の領域と合う。heap-base では段の範囲に置かれた 54,200 B が 22 本（スレッドの番号が毎回違う）あった。トークごとにスレッドを起こす経路は消えた。
+- **事実: 段 15 の型（54,200 B の確保が足しを起こす）は、起動の後の 1 回（段 3）だけ。** トークごとには起きていない。
+- **事実: 山だけの段は残る。** 段 4・6・7 は、UI のスレッド（5112）の areka-called の 5〜35 KB の塊（16,596・15,672・11,424・10,400・34,640 B ほか、1〜4 ms で解放）がまとめて確保された時の足しで、54,200 B は範囲に生きていない。heap-base の「手がかり 2」の山と同じ形。
+- **見立ての判定**: 段 9・10・12・13・14・16・17・18 を「生きていた 54,200 B が穴を塞いだ」で説明する見立ては、この窓では確かめられない。54,200 B が無くても山だけで足しが起きている。山だけの段は 14.1 の繰り返しの的として残す（次の候補は上の「直していない物」のとおり）。

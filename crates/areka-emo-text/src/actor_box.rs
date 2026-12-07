@@ -317,6 +317,14 @@ impl TextLayerRuntime {
         world: &mut World,
         shell_views: &[(ActorKey, Option<(TextSlotView, u32)>)],
     ) {
+        let no_box_text = !self
+            .state
+            .places()
+            .any(|(key, state)| key.place != TextPlace::Balloon && !state.items().is_empty());
+        if self.box_sites.is_empty() && no_box_text {
+            self.inline_marker_changed.clear();
+            return;
+        }
         let shells: Vec<(ActorKey, Option<(TextSlotBinding, u32)>)> = shell_views
             .iter()
             .map(|(actor, shown)| {

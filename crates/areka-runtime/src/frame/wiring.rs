@@ -54,6 +54,10 @@ pub struct RuntimeWiring {
     pub(super) move_rx: Receiver<PositionCue>,
     /// 対象か基準の窓が最初の面を表示するまで預かった位置の指令（順のまま・`move_hold.rs`）。
     pub(super) move_held: RefCell<VecDeque<HeldCue>>,
+    /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
+    pub(super) landed_sizes: RefCell<super::move_base_wait::WindowSizes>,
+    /// 文字層 k 追従の相の入れ物（フレームをまたいで使い回す）。
+    pub(super) text_scale: super::scale_text::TextScaleBuffers,
     /// トークの終わりの通し番号（バルーン可視性の相が `TalkEnded` を数えて進め、位置の指令の相が読む）。
     pub talk_ends: u64,
     /// 位置の指令の相が前に指令の線を取り出したときの [`Self::talk_ends`]。その後に届いた指令の届いたときの番号。
@@ -165,6 +169,8 @@ impl RuntimeWiring {
             present_drain: Default::default(),
             move_rx,
             move_held: RefCell::default(),
+            landed_sizes: RefCell::default(),
+            text_scale: Default::default(),
             talk_ends: 0,
             move_talk_ends_seen: Cell::new(0),
             lifecycle_rx,

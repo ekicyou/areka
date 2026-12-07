@@ -50,41 +50,51 @@ pub(super) fn run_move_shift_with<S: MoveShiftSource + ?Sized>(
     seat: GhostSeatId,
     world: &mut World,
 ) {
-    let Some(gw) = seat_windows(world, seat) else {
+    let Some(gw) = seat_windows(world, seat).cloned() else {
         return;
     };
-    let mut windows: Vec<(Entity, TargetId, bool)> = Vec::new();
     for scope in gw.scopes() {
         let Some(s) = window_scope(scope) else {
             continue;
         };
-        if let Some(w) = gw.char_window(scope) {
-            windows.push((w, shell_target(s), false));
-        }
-        if let Some(b) = gw.balloon_window(scope) {
-            windows.push((b, balloon_target(s), true));
+        let pair = [
+            (gw.char_window(scope), shell_target(s), false),
+            (gw.balloon_window(scope), balloon_target(s), true),
+        ];
+        for (window, target, is_balloon) in pair {
+            let Some(window) = window else {
+                continue;
+            };
+            shift_one(source, world, window, target, is_balloon);
         }
     }
-    for (window, target, is_balloon) in windows {
-        // 破棄済みの窓（終了処理の途中）は当てる先が無い。正常系ゆえ何も残さない。
-        if world.get_entity(window).is_err() {
-            continue;
-        }
-        let Some(k) = source.applied_ratio(target) else {
-            continue;
-        };
-        let want = source.move_shift(target);
-        if shift_is_current(world, window, want, k)
-            || dpi_sync::defers_window_write(world, window, HoldSite::PatternMove)
-        {
-            continue;
-        }
-        // 材料が無ければ warn!、ドラッグ中の見送りは debug!。どちらも記録を変えない。
-        if is_balloon {
-            apply_balloon_shift(world, window, want, k);
-        } else {
-            apply_char_shift(world, window, want, k);
-        }
+}
+
+fn shift_one<S: MoveShiftSource + ?Sized>(
+    source: &S,
+    world: &mut World,
+    window: Entity,
+    target: TargetId,
+    is_balloon: bool,
+) {
+    // 破棄済みの窓（終了処理の途中）は当てる先が無い。正常系ゆえ何も残さない。
+    if world.get_entity(window).is_err() {
+        return;
+    }
+    let Some(k) = source.applied_ratio(target) else {
+        return;
+    };
+    let want = source.move_shift(target);
+    if shift_is_current(world, window, want, k)
+        || dpi_sync::defers_window_write(world, window, HoldSite::PatternMove)
+    {
+        return;
+    }
+    // 材料が無ければ warn!、ドラッグ中の見送りは debug!。どちらも記録を変えない。
+    if is_balloon {
+        apply_balloon_shift(world, window, want, k);
+    } else {
+        apply_char_shift(world, window, want, k);
     }
 }
 

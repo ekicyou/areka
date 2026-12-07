@@ -19,6 +19,10 @@ use bevy_ecs::prelude::*;
 use windows::core::Result;
 use wintf::*;
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 /// 配置の crate は本体を使えないので、配置と本体のほかの部分をまたぐテストと判定器はここに置く。
 #[cfg(test)]
 mod placement_tests;

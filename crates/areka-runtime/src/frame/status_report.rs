@@ -43,6 +43,12 @@ pub struct BalloonStatusLedger {
     runtime_busy_logged: bool,
     /// スコープ → 前に seriko へ知らせた窓の組。
     last_stage: BTreeMap<u32, StageTuple>,
+    /// フレームをまたいで使い回す入れ物（中身は相の頭で作り直す）。
+    scopes: Vec<u32>,
+    stage_observed: Vec<StageObservation>,
+    balloon_observed: Vec<BalloonObservation>,
+    /// scope ごとの文字層の鍵（scope を初めて観測した時に 1 度だけ作る）。
+    actors: BTreeMap<u32, ActorKey>,
 }
 
 impl BalloonStatusLedger {
@@ -51,6 +57,7 @@ impl BalloonStatusLedger {
         self.last_surface.remove(&scope);
         self.last_stage.remove(&scope);
         self.surface_unknown_warned.remove(&scope);
+        self.actors.remove(&scope);
     }
 }
 
@@ -112,11 +119,19 @@ fn collect_bindings(
 /// フレームは誤りの段で 1 度だけ記録して届けを次のフレームへ回し、借りられたら記録の印を戻す。
 pub fn run_status_report_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &World) {
     // `HashMap` の列挙順は不定なので、組の並びを決定論にするため昇順へ固定する。
-    let mut scopes: Vec<u32> = wiring.balloon_models.keys().copied().collect();
+    let ledger = &mut wiring.balloon_status;
+    let mut scopes = std::mem::take(&mut ledger.scopes);
+    scopes.clear();
+    scopes.extend(wiring.balloon_models.keys().copied());
     scopes.sort_unstable();
+    report_scopes(wiring, seat, world, &scopes);
+    wiring.balloon_status.scopes = scopes;
+}
+
+fn report_scopes(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &World, scopes: &[u32]) {
     let ledger = &mut wiring.balloon_status;
     // 窓の知らせは文字の層を借りる手前（借りられないフレームでも届ける）。
-    report_stages(&wiring.presenter, world, seat, ledger, &scopes);
+    report_stages(&wiring.presenter, world, seat, ledger, scopes);
     let Ok(runtime) = wiring.runtime.try_borrow() else {
         if !ledger.runtime_busy_logged {
             ledger.runtime_busy_logged = true;
@@ -130,7 +145,7 @@ pub fn run_status_report_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, wo
         return;
     };
     ledger.runtime_busy_logged = false;
-    report_balloons(&wiring.presenter, &runtime, world, seat, ledger, &scopes);
+    report_balloons(&wiring.presenter, &runtime, world, seat, ledger, scopes);
 }
 
 /// 窓の知らせ。装着済みバルーンの
@@ -145,18 +160,27 @@ pub fn report_stages(
     ledger: &mut BalloonStatusLedger,
     scopes: &[u32],
 ) {
-    let observed: Vec<StageObservation> = scopes
-        .iter()
-        .filter_map(|&scope| {
-            let target = balloon_target(scope);
-            Some(StageObservation {
-                scope,
-                open: presenter.target_visible(target)?,
-                surface_id: presenter.current_surface_id(target),
-                generation: presenter.stage_generation(target)?,
-            })
+    let mut observed = std::mem::take(&mut ledger.stage_observed);
+    observed.clear();
+    observed.extend(scopes.iter().filter_map(|&scope| {
+        let target = balloon_target(scope);
+        Some(StageObservation {
+            scope,
+            open: presenter.target_visible(target)?,
+            surface_id: presenter.current_surface_id(target),
+            generation: presenter.stage_generation(target)?,
         })
-        .collect();
+    }));
+    send_stages(world, seat, ledger, &observed);
+    ledger.stage_observed = observed;
+}
+
+fn send_stages(
+    world: &World,
+    seat: GhostSeatId,
+    ledger: &mut BalloonStatusLedger,
+    observed: &[StageObservation],
+) {
     let Some(frame_now) = resolve_frame_now(None, world) else {
         error!(
             event = "balloon_stage_no_frame_time",
@@ -169,7 +193,7 @@ pub fn report_stages(
     let sink = (SessionHooks::of(world).seriko_sink)(world, seat);
     report_stage_observed(
         ledger,
-        &observed,
+        observed,
         sink.map(|sink| move |note| sink.send_stage(note, frame_now)),
     );
 }
@@ -223,21 +247,23 @@ pub fn report_balloons(
     ledger: &mut BalloonStatusLedger,
     scopes: &[u32],
 ) {
-    let observed: Vec<BalloonObservation> = scopes
-        .iter()
-        .map(|&scope| {
-            let target = balloon_target(scope);
-            BalloonObservation {
-                scope,
-                visible: presenter.target_visible(target),
-                surface_id: presenter.current_surface_id(target),
-                box_showing: !runtime
-                    .shown_boxes(&ActorKey::from(scope.to_string()))
-                    .is_empty(),
-            }
-        })
-        .collect();
+    let mut observed = std::mem::take(&mut ledger.balloon_observed);
+    observed.clear();
+    for &scope in scopes {
+        let actor = ledger
+            .actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()));
+        let target = balloon_target(scope);
+        observed.push(BalloonObservation {
+            scope,
+            visible: presenter.target_visible(target),
+            surface_id: presenter.current_surface_id(target),
+            box_showing: !runtime.shown_boxes(actor).is_empty(),
+        });
+    }
     report_observed(world, seat, ledger, &observed);
+    ledger.balloon_observed = observed;
 }
 
 /// 観測から先の段。照会を持たない檻が直接踏む。

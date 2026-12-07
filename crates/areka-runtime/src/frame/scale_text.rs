@@ -1,6 +1,7 @@
 //! 文字の層を進める相・文字層 k 追従フェーズ・text フェーズ（[`run_text_advance_phase`]・[`run_text_scale_phase`]・[`run_text_phase`] ほか）。
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use bevy_ecs::world::World;
 use tracing::{debug, error, info, warn};
@@ -141,6 +142,7 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
         text_scale_warned,
         unconnected_text,
         text_busy_logged,
+        text_scale: buffers,
         ..
     } = wiring;
 
@@ -148,15 +150,23 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
     if !text_layer_free(runtime, &mut text_busy_logged.scale, "text-scale") {
         return refreshed;
     }
+    let TextScaleBuffers {
+        scopes,
+        actors,
+        shell_views,
+    } = buffers;
     // BTreeMap ではなく HashMap ゆえ列挙順は不定。観測（戻り値）と warn 順を決定論にするため昇順化する。
-    let mut scopes: Vec<u32> = balloon_models.keys().copied().collect();
+    scopes.clear();
+    scopes.extend(balloon_models.keys().copied());
     scopes.sort_unstable();
 
-    let mut shell_views = Vec::with_capacity(scopes.len());
-    for scope in scopes {
+    for &scope in scopes.iter() {
         let target = balloon_target(scope);
         // attach と同一の写像で組む。別式だと存在しない actor を指し、未登録 skip で静かに何も起きなくなる。
-        let actor = ActorKey::from(scope.to_string());
+        let actor = actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()))
+            .clone();
         // 箱の同期の材料。バルーンの縮退 skip より前に集める。
         let shell = shell_target(scope);
         let shown = presenter
@@ -194,8 +204,26 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
             refreshed.push(scope);
         }
     }
-    runtime.borrow_mut().sync_boxes(world, &shell_views);
+    runtime.borrow_mut().sync_boxes(world, shell_views);
+    shell_views.clear();
     refreshed
+}
+
+/// [`run_text_scale_phase`] がフレームをまたいで使い回す入れ物。
+#[derive(Default)]
+pub(super) struct TextScaleBuffers {
+    /// 装着済みバルーンの scope（昇順）。
+    scopes: Vec<u32>,
+    /// scope ごとの文字層の鍵（scope を初めて観測した時に 1 度だけ作る）。
+    actors: BTreeMap<u32, ActorKey>,
+    /// `scopes` と同じ並びの、シェルの窓がいま表示している絵。
+    shell_views: Vec<(ActorKey, Option<(areka_emo_present::TextSlotView, u32)>)>,
+}
+
+impl TextScaleBuffers {
+    pub(super) fn forget_scope(&mut self, scope: u32) {
+        self.actors.remove(&scope);
+    }
 }
 
 /// 窓寸 reconcile の第 2 経路（状態照合）。
