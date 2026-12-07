@@ -398,6 +398,20 @@ fn ghost_roots(ghost_dir: &Path) -> ScopeRoots {
     }
 }
 
+/// 組み直しと読み直しのシェルの欄。今のシェルのフォルダ名がこのゴーストのシェルのエイリアスに当たれば
+/// 先の絶対パス、当たらなければ名前のまま。
+pub(crate) fn running_shell_field(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+    folder: Option<String>,
+) -> Option<String> {
+    folder.map(|name| {
+        roots
+            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, Some(&name)))
+            .map_or(name, |dir| dir.to_string_lossy().into_owned())
+    })
+}
+
 /// 起動のシェル。記憶の名前がこのゴーストのシェルのエイリアスに当たればその先の絶対パス。
 /// 当たらなければ記憶の名の `shell/<名>/descript.txt` が在ればその名（`menu,hidden` でも可）。
 /// 記憶が無ければ既定のシェル名のエイリアスの先、それも無ければ `None`（既定のシェル）。記憶の先が

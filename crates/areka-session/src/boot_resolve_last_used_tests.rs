@@ -534,3 +534,29 @@ fn decide_boot_shell_missing_memory_falls_back_to_default_alias() {
     assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
     assert_eq!(decide_boot_shell(None, &ghost_dir), None);
 }
+
+/// 組み直しと読み直しのシェルの欄: 今のシェルのフォルダ名がエイリアスに当たれば先の絶対パス、
+/// 当たらなければ名前のまま、実行系が無ければ `None`。
+#[test]
+fn running_shell_field_follows_shell_alias() {
+    let tmp = TempPath::new("boot-resolve-running-shell-alias");
+    let ghost_dir = tmp.child("ghost-a");
+    let dev = tmp.child("work").join("dev");
+    put_descript(&dev, "charset,UTF-8\n");
+    let roots = shell_aliases("ghost-a", &[&dev]);
+    let name = |s: &str| Some(s.to_owned());
+
+    assert_eq!(
+        running_shell_field(Some(&roots), &ghost_dir, name("dev")),
+        Some(dev.to_string_lossy().into_owned())
+    );
+    assert_eq!(
+        running_shell_field(Some(&roots), &ghost_dir, name("local")),
+        name("local")
+    );
+    assert_eq!(running_shell_field(Some(&roots), &ghost_dir, None), None);
+    assert_eq!(
+        running_shell_field(None, &ghost_dir, name("dev")),
+        name("dev")
+    );
+}
