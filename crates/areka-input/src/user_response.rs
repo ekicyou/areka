@@ -1,9 +1,11 @@
 //! 利用者の応答（選択肢・アンカーの答えとマウスの操作）の履歴の型と上限。
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use areka_kanade::{AcceptedAnswer, AnswerKind, MouseEventKind, MouseInput};
+use wintf::ecs::world::TickWaker;
 
 /// 応答の履歴の種別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +201,7 @@ pub(crate) struct Lane {
 }
 
 /// 応答の履歴の置き場（種別ごとの列・通し番号・起こす種別）。
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ResponseHistory {
     last_id: u64,
     pub(crate) lanes: [Lane; 7],
@@ -207,8 +209,17 @@ pub struct ResponseHistory {
 }
 
 impl ResponseHistory {
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        const LANE: Lane = Lane {
+            records: VecDeque::new(),
+            bytes: 0,
+            dropped_through: 0,
+        };
+        Self {
+            last_id: 0,
+            lanes: [LANE; 7],
+            wake_kinds: KindSet(0),
+        }
     }
 
     /// 記録を積み、同じ種別の列を上限の内まで古い順に捨てる。出入りは積まず None。
@@ -280,4 +291,57 @@ impl ResponseHistory {
     pub fn set_wake_kinds(&mut self, kinds: KindSet) {
         self.wake_kinds = kinds;
     }
+}
+
+impl Default for ResponseHistory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+static STORE: Mutex<ResponseHistory> = Mutex::new(ResponseHistory::new());
+
+// 積む口は kanade と UI のスレッドから呼ばれるので、毒されてもパニックせず中身を使い続ける。
+fn store() -> MutexGuard<'static, ResponseHistory> {
+    STORE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn push_to_store(ghost: Arc<str>, body: ResponseBody) {
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let pushed = store().push(ghost, body, at);
+    if pushed.is_some_and(|p| p.wake) {
+        TickWaker::new().wake();
+    }
+}
+
+/// kanade の外の口へ [`push_answer`] を設置する（2 度目以降は何もしない）。
+pub fn connect_kanade() {
+    let _ = areka_kanade::install_answer_outlet(push_answer);
+}
+
+/// kanade の外の口として設置する、受けた答えを積む関数。
+pub fn push_answer(ghost: &str, answer: AcceptedAnswer) {
+    push_to_store(Arc::from(ghost), ResponseBody::Answer(answer));
+}
+
+/// 送れたマウスの操作を積む。出入り（Hover）は捨てる。
+pub fn push_mouse(ghost: &Arc<str>, input: MouseInput) {
+    push_to_store(Arc::clone(ghost), ResponseBody::Mouse(input));
+}
+
+/// プロセスの履歴から、選んだ種別の `since_id` より後の記録を読む。
+pub fn snapshot(kinds: KindSet, since_id: u64) -> Snapshot {
+    store().snapshot(kinds, since_id)
+}
+
+/// プロセスの履歴の最新の通し番号。
+pub fn latest_id() -> u64 {
+    store().latest_id()
+}
+
+/// プロセスの履歴で、積んだときに tick を起こす種別の集合を差し替える。
+pub fn set_wake_kinds(kinds: KindSet) {
+    store().set_wake_kinds(kinds);
 }

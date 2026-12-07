@@ -378,3 +378,50 @@ fn wake_follows_the_wake_kind_set() {
     h.set_wake_kinds(KindSet::default());
     assert!(!push(&mut h, choice("c")).wake);
 }
+
+#[test]
+fn push_answer_lands_in_the_process_store() {
+    let ghost = "push_answer_lands_in_the_process_store";
+    let before = latest_id();
+    let ResponseBody::Answer(a) = choice("store") else {
+        unreachable!()
+    };
+    push_answer(ghost, a);
+
+    let snap = snapshot(KindSet::ALL, before);
+    let mine: Vec<_> = snap.records.iter().filter(|r| &*r.ghost == ghost).collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].kind(), ResponseKind::Choice);
+    assert!(mine[0].at_unix_secs > 0);
+    assert!(latest_id() >= mine[0].id);
+}
+
+#[test]
+fn push_mouse_drops_hover_in_the_process_store() {
+    let ghost: Arc<str> = Arc::from("push_mouse_drops_hover_in_the_process_store");
+    let before = latest_id();
+    let ResponseBody::Mouse(hover) = mouse(MouseEventKind::Hover(HoverEdge::Enter), None) else {
+        unreachable!()
+    };
+    push_mouse(&ghost, hover);
+    let ResponseBody::Mouse(moved) = mouse(MouseEventKind::Move, None) else {
+        unreachable!()
+    };
+    push_mouse(&ghost, moved);
+
+    let snap = snapshot(KindSet::ALL, before);
+    let kinds: Vec<_> = snap
+        .records
+        .iter()
+        .filter(|r| r.ghost == ghost)
+        .map(|r| r.kind())
+        .collect();
+    assert_eq!(kinds, [ResponseKind::Move]);
+}
+
+#[test]
+fn connect_kanade_installs_once() {
+    connect_kanade();
+    connect_kanade();
+    assert!(!areka_kanade::install_answer_outlet(push_answer));
+}
