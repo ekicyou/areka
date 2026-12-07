@@ -177,10 +177,11 @@ pub struct Draft {
 
 /// 本文・表示の語・名の上限（`char` の数）。
 pub(crate) const TEXT_CAP_CHARS: usize = 4096;
-/// 上限を超えた本文の末尾に付ける印。
+/// 上限を超えた欄の末尾に付ける印。
 pub(crate) const TRUNCATED_SUFFIX: &str = " ...(truncated)";
 /// 種別ごとの握るバイト数の上限。
 pub(crate) const PER_KIND_BYTE_CAP: usize = 2 * 1024 * 1024;
+// 1 字は最大 4 バイト。積んだばかりの 1 件が上限で捨てられないための前提。
 const _: () = assert!(3 * (TEXT_CAP_CHARS * 4 + TRUNCATED_SUFFIX.len()) <= PER_KIND_BYTE_CAP);
 
 /// 欄を [`TEXT_CAP_CHARS`] 字に切って印を付け、確保を長さに縮める。
