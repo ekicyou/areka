@@ -572,3 +572,5 @@ grep（テストのファイル・`*_test_support.rs`・`examples/`・`crates/pi
 - 閉じ方の枝は 7.3 のまま（要件 6.6）。残りの確保の繰り返しの削減は `idle-alloc-churn` に残す（brief の上位の数は直しの前の `heap-3` のもの）。
 
 `hour-after-3` の後の足しの直し（コミット 2ff0935f0）: seriko の `LoopRuntime::on_tick` が毎刻み確保していた下ごしらえの `Vec`（`heap-3` で 80,063 回・51,818 KB）を、`LoopRuntime` の持つ積み場で使い回す。`areka-seriko` のテスト 790 件ほか緑。この直しは `hour-after-3` にも `heap-4` にも入っていない（どちらもその前に組んだ実行体）。
+
+続く足しの直し（コミット ac32ea569）: 描画の木の更新の `run_round`（昇格の段の列）と `fill_world_visuals`（木を辿る積み場）の作業の `Vec` を thread_local で使い回し、seriko の `shown_slots` の `BTreeSet` は抽選の境を跨いだ刻みでだけ集める。`wintf`・`areka-seriko` のテスト緑（`wintf` の GPU のテスト 10 件が `heap-4` の走りと並べて回したときだけ赤になり、絞って回し直して緑）。これも `heap-4` には入っていない。
