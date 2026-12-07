@@ -198,3 +198,4 @@
 5. **協定世界時の暦の計算と試験**（§7 の 4）。
 6. **触るファイルの一覧の改め**: `char_watch.rs` を加え `wheel.rs` を外す（§4 の 5）。議題 1・3 の答えで kanade・文字の層に触れるなら、そのファイルも加える。roadmap の C36 ⑥ の行は設計の確定で直す。
 7. **steering の古い本数**: `structure.md` の「本番のツールは 11 本」（今 12 本・この spec で 13 本）を実装で直す。
+8. **要件の議論の決めが設計へ渡すもの**: 選択・アンカーは kanade が受けたものだけ（決め D3）＝受けを拾う段（kanade の受理の点・`ResolveChoice` の流れ・文字の層）を設計で比べる。「使われない引数」の警告を止める（決め D4）＝`crates/areka-kanade/src/schedule/steady_choice_script.rs` に触れる。kanade に触れるなら、同じウェーブで kanade を触る `sakura-raise-directive`（`msg.rs`・`schedule/events.rs`・`request_origin.rs`）とファイルが重ならないことを確かめ、伝言で順を合わせて roadmap の C36 の約束 ⑷ の行を直す。
