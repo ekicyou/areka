@@ -3,8 +3,10 @@
 //! 記録は起動と並びの変更のときだけ残す。判断の関数は失敗を値で返し、
 //! 記録はここで残す（起動が失敗した値からも控えと「既定へ倒した」を warn に出す）。
 
-use areka_ghost::{Hidden, RootMark};
+use areka_ghost::catalog_roots::ShellHidden;
+use areka_ghost::{AliasKind, AliasUnusable, Hidden, RootMark};
 
+use super::alias::{ALIAS_SPECS, AliasSkip, DecodedAliases};
 use super::resolve::{ResolvedRoots, RootError, RootSkip, RootsOrigin};
 use super::user_root::kind_name;
 
@@ -148,6 +150,78 @@ pub fn log_hidden(hidden: &[Hidden], occasion: ReportOccasion) {
         occasion = occ,
         "[RootsReport] 隠れの件数"
     );
+}
+
+fn alias_kind_str(kind: AliasKind) -> &'static str {
+    match kind {
+        AliasKind::Ghost => "ghost",
+        AliasKind::Balloon => "balloon",
+        AliasKind::Shell => "shell",
+    }
+}
+
+/// エイリアスの表の出どころを種類ごとに info、飛ばした行と使えない先を 1 件 1 行で warn。
+pub fn log_aliases(decoded: &DecodedAliases, unusable: &[AliasUnusable]) {
+    for (origin, spec) in decoded.origins.iter().zip(ALIAS_SPECS) {
+        tracing::info!(
+            event = "alias_table",
+            kind = alias_kind_str(origin.kind),
+            origin = if origin.from_env { "env" } else { "memory" },
+            var = if origin.from_env { spec.env } else { spec.key },
+            rows = origin.rows,
+            "[RootsReport] エイリアスの表の出どころ"
+        );
+    }
+    for skip in &decoded.skipped {
+        match skip {
+            AliasSkip::Unreadable { kind, row, reason } => tracing::warn!(
+                event = "alias_row_skipped",
+                kind = alias_kind_str(*kind),
+                row = row.as_str(),
+                reason = *reason,
+                "[RootsReport] エイリアスの読めない行を飛ばした"
+            ),
+            AliasSkip::Duplicate {
+                kind,
+                name,
+                row,
+                kept,
+            } => tracing::warn!(
+                event = "alias_row_skipped",
+                kind = alias_kind_str(*kind),
+                name = name.as_str(),
+                row = row.as_str(),
+                reason = "duplicate",
+                kept = %kept.display(),
+                "[RootsReport] 上に同じ名前のエイリアスがあるので飛ばした"
+            ),
+        }
+    }
+    for u in unusable {
+        tracing::warn!(
+            event = "alias_unusable",
+            kind = alias_kind_str(u.kind),
+            name = u.name.as_str(),
+            dir = %u.dir.display(),
+            ghost = u.ghost.as_deref().unwrap_or(""),
+            reason = u.reason,
+            "[RootsReport] エイリアスの先が使えないので飛ばした"
+        );
+    }
+}
+
+/// シェルのエイリアスがゴーストのフォルダの下の同じ名前のシェルを隠したことを 1 件 1 行で info。
+pub fn log_shell_hidden(hidden: &[ShellHidden]) {
+    for h in hidden {
+        tracing::info!(
+            event = "shell_alias_hides_shell",
+            ghost = h.ghost.as_str(),
+            folder = h.folder.as_str(),
+            hidden = %h.hidden.display(),
+            by = %h.by.display(),
+            "[RootsReport] シェルのエイリアスがゴーストの下の同じ名前のシェルを隠した"
+        );
+    }
 }
 
 #[cfg(test)]

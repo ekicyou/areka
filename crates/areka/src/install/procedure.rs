@@ -15,8 +15,9 @@ use areka_nar::{
 };
 
 use super::judge::{
-    AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, complete_ex_refs,
-    complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word, refuse_refs,
+    AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
+    complete_ex_refs, complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word,
+    refuse_refs,
 };
 use super::terms::{TermsNotice, find_terms, nested_terms};
 use super::{InstallOrder, InstallOrigin};
@@ -244,6 +245,24 @@ fn archive_steps(
             .map(go_on);
         }
     };
+
+    if alias_target_refused(manifest, &facts) {
+        tracing::warn!(
+            event = "install_alias_target_refused",
+            archive = %path.display(),
+            kind = ?kind,
+            ghost = ?target_ghost,
+            dir = %facts.dir.display(),
+            "[install] 宛先のゴーストは開発中のフォルダ（エイリアス）なので書き込まずに断ります"
+        );
+        let word = FailureWord::Unsupported;
+        send(
+            ports,
+            ON_INSTALL_FAILURE,
+            vec![word.as_ref_str().to_owned()],
+        )?;
+        return Ok(go_on(ArchiveEnd::Failed(word)));
+    }
 
     // 利用条件（`OnInstallBegin` と照合の後・展開の前）。
     if let Some(end) = terms_step(ports, path, &archive)? {
@@ -545,3 +564,7 @@ mod procedure_branch_tests;
 #[cfg(test)]
 #[path = "procedure_skip_tests.rs"]
 mod procedure_skip_tests;
+
+#[cfg(test)]
+#[path = "procedure_alias_tests.rs"]
+mod procedure_alias_tests;

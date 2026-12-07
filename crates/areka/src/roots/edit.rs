@@ -100,7 +100,7 @@ pub(crate) fn decide_add(roots: &BasewareRoots, origin: RootsOrigin, picked: &Pa
     let mut list = roots.roots().to_vec();
     list.push(added);
     AddVerdict::Added {
-        roots: BasewareRoots::new(list),
+        roots: roots.with_roots(list),
         empty,
     }
 }
@@ -130,7 +130,7 @@ pub(crate) fn decide_remove(
     let mut list = roots.roots().to_vec();
     let removed = list.remove(index).dir().to_path_buf();
     RemoveVerdict::Removed {
-        roots: BasewareRoots::new(list),
+        roots: roots.with_roots(list),
         removed,
     }
 }
@@ -167,7 +167,7 @@ pub(crate) fn decide_front(
             let picked = list.remove(index);
             list.insert(front, picked);
             FrontVerdict::Moved {
-                roots: BasewareRoots::new(list),
+                roots: roots.with_roots(list),
             }
         }
     }

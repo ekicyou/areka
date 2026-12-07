@@ -281,12 +281,11 @@ impl UpdatePorts for KanadePorts {
 
     /// バルーンの対象を写す口へ通して答えのフォルダへ替える。
     /// ゴースト・シェルは起こしたフォルダ（写し）なので通さない。バルーンの更新先は descript の homeurl
-    /// だけなので、それの無いもの（表示だけ・`run_target` が飛ばす）も写さない。
+    /// だけなので、それの無いもの（表示だけ・`run_target` が飛ばす）も写さない。エイリアス由来は断るので写さない。
     fn prepare_targets(&self, targets: &mut [TargetSpec]) {
-        for spec in targets
-            .iter_mut()
-            .filter(|spec| spec.kind == TargetKind::Balloon && spec.descript_homeurl.is_some())
-        {
+        for spec in targets.iter_mut().filter(|spec| {
+            spec.kind == TargetKind::Balloon && spec.descript_homeurl.is_some() && !spec.alias
+        }) {
             spec.dir = areka_session::roots::user_root::copy_for_write(
                 &self.roots,
                 self.exe_dir.as_deref(),

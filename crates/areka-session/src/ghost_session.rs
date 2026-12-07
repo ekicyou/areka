@@ -126,7 +126,12 @@ fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
         .and_then(|mut choices| choices.0.remove(ghost_root))
     {
         Some(shell) => shell,
-        None => crate::boot_resolve::decide_boot_shell(ghost_root),
+        None => crate::boot_resolve::decide_boot_shell(
+            world
+                .get_resource::<crate::boot_config::BootContext>()
+                .map(|ctx| &ctx.roots),
+            ghost_root,
+        ),
     }
 }
 
@@ -174,7 +179,12 @@ pub fn prepare_ghost_windows(
     }
     // 起動のシェルはここで 1 度だけ決め（記憶の先が無ければ `warn!` もここの 1 件）、配置の
     // 情報源へ渡したうえで資源に置く。起こす処理の入口が取り出し、同じ値を資産と実行系へ運ぶ。
-    let shell = crate::boot_resolve::decide_boot_shell(&cfg.ghost_root);
+    let shell = crate::boot_resolve::decide_boot_shell(
+        world
+            .get_resource::<crate::boot_config::BootContext>()
+            .map(|ctx| &ctx.roots),
+        &cfg.ghost_root,
+    );
     let prepared = areka_placement::prepare_ghost_windows_for_shell(
         &cfg.ghost_root,
         &cfg.balloon_root,
