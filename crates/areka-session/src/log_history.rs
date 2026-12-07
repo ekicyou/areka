@@ -616,3 +616,7 @@ mod convention_tests;
 #[cfg(test)]
 #[path = "log_history_capture_tests.rs"]
 mod capture_tests;
+
+#[cfg(test)]
+#[path = "log_history_cap_tests.rs"]
+mod cap_tests;
