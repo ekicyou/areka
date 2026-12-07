@@ -197,3 +197,4 @@
 - 4.4: 枝は「上限の無い溜まり（除去の記録）を直す」。直しで消えるのは後半の傾きの約 2 割の見込みで、7.2 の後も 0.03〜0.04 MB/分が残りタスク 4 に戻る公算が大きい（残りはドライバの確保と未特定の分）。起票が要る 2 件（`log_history` と `DWriteMetrics::cache` の上限をバイトで持つ）は本 spec の直しの的にしない
 - 5.2: 7.1 で確かめ ⑵ の grep を回し直すときは `QueryState<…(Changed|Added)` と `SystemState<` も加える（`other_chars.rs:25`・`window_move.rs:415`・`dpi.rs:326`・`wiring.rs:120`・`visual/systems.rs:451・477` は今の grep に掛からない。どれも系か自前の `last_run` で読むので結論は変わらない）。`clip_sync_system` は WUC が無い間に記録を読む前に戻るので、装置を失う経路のテストで確かめる
 - 8: 自己試験 invoke-perf-run ok=17・judge-perf ok=50・idle_breakdown_selftest 0・idle_memory ng=0・heap-trace 0・heap-trace-broker ok=12、`cargo fmt --check` 0、`cargo test -p wintf` 赤なし（12-07）
+- 完了時の棚卸（12-07）: 未解決の残り 3 件（1.2 の perf-compare.py の文・3.1 の README §19 の手順・4.2 の design.md の追記）を見直した。perf-compare.py の文は C14・C15 の観測（今も既定 OFF）だけを指していて、直す要は無かった。ほかの 2 件は直し済みだった。その場で解決 0 件・申し送り 0 件・起票 0 件。待機の確保とヒープの広がりの残りは、起票済みの `idle-alloc-churn` の brief を「広がりの原因を追う手段を作り、設計で取り除く」形に書き直して渡した。
