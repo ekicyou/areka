@@ -54,7 +54,7 @@
   - _Dispatch: mechanical — 既存の引数の型に沿って 2 つ足す_
   - _Requirements: 8.1, 8.5, 9.1_
 
-- [ ] 3. (P) テストのバイナリの中だけで確保を数える仕掛けを作る
+- [x] 3. (P) テストのバイナリの中だけで確保を数える仕掛けを作る
   - ワークスペースの中にテスト専用のクレート（`publish = false`・依存は std・tracing・`log-capture-kit` だけ）を足す。外のクレートは足さない
   - 檻を置くクレート（seriko・emo-text・runtime・wintf・areka・areka-actor・emo-present。placement は要る時だけ後で足す）の `[dev-dependencies]` に、このクレートの 1 行をこのタスクでまとめて足す。`Cargo.lock` はこのタスクで 1 度だけ、このクレートの行だけ変わる。後のタスクは `#[cfg(test)] #[global_allocator]` の宣言とテストだけを足す
   - 数える割り当て器は確保の結果を変えずに `System` へ渡し、区間が開いていて今の世代の印のあるスレッドの Rust の確保・再確保・解放の回数と大きさだけを数える。区間の外・印の無いスレッド・仕掛け自身の中は数えない
@@ -322,3 +322,4 @@
 
 ## Implementation Notes
 - heap-map: Extents は `HeapExtend` − `HeapContract` だけ（`HeapCommit` は対で出るので足さない）。dumper の `Stack` の行は事象の直後とは限らない（スレッド・時刻・フレーム番号で結ぶ）。LFH の区画の事象は記述子の番地しか持たず、塊は常に区画不明。実データは 1 件約 68 フレーム・約 14k 件/秒なので、20 分の dump は 10 億行規模（2.2 の読みの速さに注意）。
+- alloc-count-kit: 数える窓の受け手は `enabled` が常に真なので、区間の中では本番なら絞りで落ちる `debug!`／`trace!` の欄の式も評価されて数に入る（偽の赤の向き）。0 の檻が tracing の欄で赤になったら、受け手を `meta.is_span()` だけ真にする直しを先に考える。場所の採取（`max_sites > 0`）は TLS の破棄中・panic のバックトレース中の確保で固まりうるので、檻の失敗の時だけ使う。
