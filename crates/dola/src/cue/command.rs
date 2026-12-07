@@ -3,6 +3,8 @@
 //! dola cue モジュールの演出コマンド体系と演出パイプラインのドメイン概念を
 //! ECS 非依存な型で提供する。
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::time::{TimeDelta, TimePoint, TimeSpan};
@@ -19,13 +21,14 @@ use crate::value::DynamicValue;
 ///
 /// `Ord` は内部文字列の辞書順（`BTreeMap<ActorKey, _>` 等の決定論的順序付けを
 /// 下流——emo テキスト層の actor 別状態 map など——が要求する）。
+// 待機の毎フレームで鍵として何度も複製されるので、複製で確保しない `Arc<str>` で持つ。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct ActorKey(String);
+pub struct ActorKey(Arc<str>);
 
 impl ActorKey {
     /// 新しい ActorKey を生成する。
     pub fn new(key: impl Into<String>) -> Self {
-        Self(key.into())
+        Self(Arc::from(key.into()))
     }
 
     /// 文字列スライスとして取得
@@ -36,13 +39,13 @@ impl ActorKey {
 
 impl From<&str> for ActorKey {
     fn from(s: &str) -> Self {
-        Self(s.to_string())
+        Self(Arc::from(s))
     }
 }
 
 impl From<String> for ActorKey {
     fn from(s: String) -> Self {
-        Self(s)
+        Self(Arc::from(s))
     }
 }
 

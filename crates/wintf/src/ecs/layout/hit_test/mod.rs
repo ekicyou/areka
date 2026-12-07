@@ -509,18 +509,21 @@ pub fn hit_test_in_window(world: &World, window: Entity, client_point: PointF) -
 /// - `Some(HitTestResult)`: ヒットした最前面エンティティと領域名
 /// - `None`: ヒットなし
 pub fn hit_test_ex(world: &World, root: Entity, screen_point: PointF) -> Option<HitTestResult> {
-    let mut traversal = DepthFirstReversePostOrder::new(root);
-
+    // クリック透過の判定から毎フレーム呼ばれるので、走査の積み場をスレッドごとに使い回す
+    // （入れ子で呼ばれたときは空の積み場を取るだけで、結果は変わらない）。
+    thread_local! {
+        static STACK: std::cell::Cell<Vec<(Entity, bool)>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut traversal = DepthFirstReversePostOrder::with_stack(root, STACK.take());
+    let mut hit = None;
     while let Some(entity) = traversal.next(world) {
-        match hit_test_entity_ex(world, entity, screen_point) {
-            RegionHit::Hit(region) => {
-                return Some(HitTestResult { entity, region });
-            }
-            RegionHit::Miss => continue,
+        if let RegionHit::Hit(region) = hit_test_entity_ex(world, entity, screen_point) {
+            hit = Some(HitTestResult { entity, region });
+            break;
         }
     }
-
-    None
+    STACK.set(traversal.into_stack());
+    hit
 }
 
 // ============================================================================

@@ -65,6 +65,18 @@ impl DepthFirstReversePostOrder {
         }
     }
 
+    /// 走査の積み場を `stack` で使い回して作成（中身は捨てる）
+    pub fn with_stack(root: Entity, mut stack: Vec<(Entity, bool)>) -> Self {
+        stack.clear();
+        stack.push((root, false));
+        Self { stack }
+    }
+
+    /// 積み場を返す（[`Self::with_stack`] で使い回す）
+    pub fn into_stack(self) -> Vec<(Entity, bool)> {
+        self.stack
+    }
+
     /// World を使用して次のエンティティを取得（走査完了時は None）
     pub fn next(&mut self, world: &World) -> Option<Entity> {
         loop {

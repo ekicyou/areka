@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use event_listener::Event;
+use event_listener::{Event, listener};
 use tracing::{debug, trace, warn};
 
 use crate::ecs::PointF;
@@ -126,12 +126,20 @@ pub(crate) fn evaluate_targets(
     let drag = snapshot_drag_state();
 
     // `iter` の不変借用と `set_last_applied` の可変借用が重なるので、対象を先に集める。
-    let targets: Vec<(Entity, windows::Win32::Foundation::HWND, DesiredState, bool)> = registry
-        .iter()
-        .map(|t| (t.window, t.hwnd, t.last_applied, t.layered_applied))
-        .collect();
+    // 毎フレーム回るので、集める先はスレッドごとに使い回す。
+    type Target = (Entity, windows::Win32::Foundation::HWND, DesiredState, bool);
+    thread_local! {
+        static TARGETS: std::cell::Cell<Vec<Target>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut targets = TARGETS.take();
+    targets.clear();
+    targets.extend(
+        registry
+            .iter()
+            .map(|t| (t.window, t.hwnd, t.last_applied, t.layered_applied)),
+    );
 
-    for (window, hwnd, last_applied, layered_applied) in targets {
+    for &(window, hwnd, last_applied, layered_applied) in &targets {
         if !layered_applied {
             match apply_layered_companion(hwnd) {
                 Ok(()) => {
@@ -183,6 +191,7 @@ pub(crate) fn evaluate_targets(
             }
         }
     }
+    TARGETS.set(targets);
 }
 
 /// screen physical → client physical を OS(`ScreenToClient`)へ委譲する変換（production 用）。
@@ -312,7 +321,7 @@ impl ClickThroughRegistryHandle {
 /// 二重起床の判定・適用ループ本体（`spawn_local` で UI スレッドに駆動される async）。
 ///
 /// `run_async_tick` と同一の listen-before-work 規律: await の **前** に
-/// `listener = wake_event.listen()` を arm する（処理中に届く notify を落とさない）。
+/// `listener!` で待ち手を arm する（処理中に届く notify を落とさない）。
 /// 起きたらまず `running` を見て、下りていれば判定を回さずに終える。World とカーソル監視の
 /// `Weak` は起きてから `upgrade()` し（待ちの間に強参照を握らない）、`None`（shutdown で
 /// strong 所有者 drop 済み）でも終える。
@@ -328,10 +337,10 @@ async fn run_click_through(
     debug!("ClickThrough eval loop started (dual-wake: cursor notify + VSync tick)");
     let mut cost = cost_diag::CostWindow::new("clickthrough");
     loop {
-        let listener = wake_event.listen();
+        listener!(wake_event => woke);
 
         // 待ちの間は `Weak` のまま（強参照を握ると handle drop でワーカが止まらない）。
-        listener.await;
+        woke.await;
 
         // `WinApp::run` のループが戻った後の起床では判定を回さない（tick タスクと同じ守り）。
         if !running.get() {
