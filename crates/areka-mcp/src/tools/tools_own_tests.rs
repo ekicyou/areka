@@ -1,4 +1,4 @@
-//! 独自のツールの表と 12 本の登録の決定論テスト（実ソケットなし）。
+//! 独自のツールの表と 13 本の登録の決定論テスト（実ソケットなし）。
 
 use std::collections::BTreeSet;
 
@@ -8,16 +8,17 @@ fn specs(registry: &ToolRegistry) -> Vec<ToolSpec> {
     registry.entries().iter().map(|(s, _)| s.clone()).collect()
 }
 
-/// 12 本・先頭 10 本は SSP の表（`TABLE`）と同じ並びと定義・11 本目は `check_script`・12 本目は `set_property`。
+/// 13 本・先頭 10 本は SSP の表（`TABLE`）と同じ並びと定義・11 本目は `check_script`・12 本目は `set_property`・13 本目は `wait_user_response`。
 #[test]
 fn all_entrances_is_ssp_ten_then_own_rows() {
     let (all, _rx) = all_entrances(REPLY_WAIT);
     let (ssp, _rx) = register_rows(TABLE, REPLY_WAIT);
     let all = specs(&all);
-    assert_eq!(all.len(), 12);
+    assert_eq!(all.len(), 13);
     assert_eq!(&all[..10], specs(&ssp).as_slice());
     assert_eq!(all[10].name, "check_script");
     assert_eq!(all[11].name, "set_property");
+    assert_eq!(all[12].name, "wait_user_response");
 }
 
 /// 名前の重複 0（登録口は後勝ちで畳むので、表の全行の名前で見る）・独自の表の各行が登録表に在る。
@@ -44,4 +45,5 @@ fn all_specs_equals_the_specs_of_the_production_registry() {
     let (all, _rx) = all_entrances(REPLY_WAIT);
     assert_eq!(all_specs(), specs(&all));
     assert_eq!(all_specs()[11].name, "set_property");
+    assert_eq!(all_specs()[12].name, "wait_user_response");
 }
