@@ -474,7 +474,7 @@ def write_reports(out_dir: Path, steps: list[Step], bins: list[float], hm: HeapM
 | 要件 | 3.6, 8.1, 8.5, 9.1 |
 
 - `heap-trace.ps1` に `-DelayMinutes`（既定 10＝今の 600 秒）・`-TraceMinutes`（既定 20＝今の 1,200 秒）を足す。判定に使う記録（要件 4.2）は既定のまま取る。繰り返しの確かめは `-TraceMinutes` を短く取る（仮定: 6 分）。
-- 記録を止めて `heap.etl` をまとめた時点で、`HEAP-TRACE RESULT` に `trace_done=1` を出す。areka の走りはプローブの形（36 分の自動終了）のまま裏で終わりまで回り、その間に `heap-map` を読ませてよい（要件 8.2）。
+- 記録を止めて `heap.etl` をまとめた時点で、別の行 `HEAP-TRACE TRACE-DONE trace_stop=<utc> etl=<heap.etl>` を端末と `heap-trace.txt` に出す（`HEAP-TRACE RESULT` は走りの終わりの合図のまま残す）。areka の走りはプローブの形（36 分の自動終了）のまま裏で終わりまで回り、その間に `heap-map` を読ませてよい（要件 8.2）。
 - 出力先は今の検査（`-OutDir` が `target\` の下）のまま。この spec の置き場は `target\perf\idle-alloc-churn\<run>\`。自己試験に、2 つの引数の検査（正の整数・止めの時刻が自動終了より前）を足す。
 - 仲介役（`-Broker`）は今のまま使う。外す案は出さない。
 

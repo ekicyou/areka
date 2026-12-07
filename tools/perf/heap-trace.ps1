@@ -7,12 +7,12 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
 何をするか（昇格した PowerShell で 1 回打つ）:
   1. invoke-perf-run.ps1 で 36 分の調べの走り（-Profile probe -Build release・静寂の引数も -Companions も無し）を裏で始める
   2. 起こした areka の pid を実行体の所在で見つける（ほかの areka は数えない）
-  3. 定常の始まり（areka の起動 + 60 秒＝judge-perf.py の WARMUP_EXCLUDE_SEC）から 10 分たったら
+  3. 定常の始まり（areka の起動 + 60 秒＝judge-perf.py の WARMUP_EXCLUDE_SEC）から -DelayMinutes（既定 10）分たったら
      xperf のヒープの記録（その pid だけ・HeapAlloc と HeapRealloc の呼出スタック）を始める
-  4. 20 分たったら、次の steady_talk_done の 30 秒後（トーク直後の段が戻った後）に止めて heap.etl にまとめる
-     （印が 120 秒来なければそのまま止める）
+  4. -TraceMinutes（既定 20）分たったら、次の steady_talk_done の 30 秒後（トーク直後の段が戻った後）に止めて heap.etl にまとめる
+     （印が 120 秒来なければそのまま止める）。まとめた時点で HEAP-TRACE TRACE-DONE の行を出し、heap-trace.txt にも足す（走りはそのまま続く）
   5. 走りの終わり（areka の起動から 36 分の自動終了）を待ち、pid と記録の始めと終わりの時刻を heap-trace.txt に書く
-     全部で約 37 分
+     全部で約 37 分（窓の長さで変わる。止めは自動終了より前でなければ始めない）
   判定に使う走りではない（記録は確保の振る舞いを変えうる）。記号を解くのは後で別に行う（README §20）。
 
 置き場: 出力はすべて作業場の target\ の下。既定は target\perf\idle-memory-growth\heap-1\
@@ -31,6 +31,7 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
 使い方:
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker   （昇格なし。heap-trace-broker-install.ps1 で登録した仲介役が xperf を起こす）
+  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\<spec>\<run>
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest   （昇格も areka も要らない）
 ================================================================================
 #>
@@ -40,6 +41,8 @@ param(
     [string]$BalloonRoot,
     [string]$OutDir,
     [switch]$Broker,
+    [int]$DelayMinutes = 10,
+    [int]$TraceMinutes = 20,
     [switch]$SelfTest
 )
 
@@ -57,8 +60,6 @@ $MIN_BUFFERS          = 128
 $MAX_BUFFERS          = 1024
 # judge-perf.py の WARMUP_EXCLUDE_SEC と同じ（定常の始まり）
 $WARMUP_SEC           = 60
-$TRACE_DELAY_SEC      = 600
-$TRACE_SEC            = 1200
 $AFTER_TALK_DONE_SEC  = 30
 $TALK_DONE_WAIT_SEC   = 120
 $PID_WAIT_SEC         = 120
@@ -97,13 +98,28 @@ function Get-HeapStopArguments {
 }
 
 function Get-TraceStartTime {
-    param([datetime]$ArekaStart)
-    return $ArekaStart.AddSeconds($WARMUP_SEC + $TRACE_DELAY_SEC)
+    param([datetime]$ArekaStart, [int]$DelayMin)
+    return $ArekaStart.AddSeconds($WARMUP_SEC + $DelayMin * 60)
 }
 
 # areka の起動から止めのコマンドまでの最も遅い秒（印を待ち切った場合）
 function Get-LatestStopSec {
-    return $WARMUP_SEC + $TRACE_DELAY_SEC + $TRACE_SEC + $TALK_DONE_WAIT_SEC + $AFTER_TALK_DONE_SEC
+    param([int]$DelayMin, [int]$TraceMin)
+    return $WARMUP_SEC + $DelayMin * 60 + $TraceMin * 60 + $TALK_DONE_WAIT_SEC + $AFTER_TALK_DONE_SEC
+}
+
+# 窓の引数の不正の語（空なら良い）。正の整数で、止めが走りの自動終了より前
+function Get-WindowArgsReason {
+    param([int]$DelayMin, [int]$TraceMin)
+    if ($DelayMin -lt 1) { return "bad_delay_minutes:$DelayMin" }
+    if ($TraceMin -lt 1) { return "bad_trace_minutes:$TraceMin" }
+    if ((Get-LatestStopSec $DelayMin $TraceMin) + $STOP_FLUSH_SEC -gt $PROBE_RUN_SEC) { return 'window_past_probe_end' }
+    return ''
+}
+
+function Format-TraceDoneLine {
+    param([string]$StopUtc, [string]$Etl)
+    return "HEAP-TRACE TRACE-DONE trace_stop=$StopUtc etl=$Etl"
 }
 
 function Test-UnderTarget {
@@ -178,8 +194,16 @@ function Invoke-SelfTest {
     $stop = (Get-HeapStopArguments -MergedEtl 'M.etl') -join ' '
     Check 'stop_args' ($stop -ceq '-stop AreKaHeap -heap -stop -d M.etl')
     $t0 = [datetime]::new(2026, 12, 6, 9, 17, 58, [System.DateTimeKind]::Utc)
-    Check 'trace_start_is_launch_plus_11min' ((Get-TraceStartTime $t0) -eq $t0.AddMinutes(11))
-    Check 'run_outlives_latest_stop' ((Get-LatestStopSec) + $STOP_FLUSH_SEC -le $PROBE_RUN_SEC)
+    Check 'trace_start_is_launch_plus_11min' ((Get-TraceStartTime $t0 10) -eq $t0.AddMinutes(11))
+    Check 'run_outlives_latest_stop' ((Get-LatestStopSec 10 20) + $STOP_FLUSH_SEC -le $PROBE_RUN_SEC)
+    Check 'window_args_default_ok' ((Get-WindowArgsReason 10 20) -ceq '')
+    Check 'window_args_zero_delay' ((Get-WindowArgsReason 0 20) -ceq 'bad_delay_minutes:0')
+    Check 'window_args_negative_trace' ((Get-WindowArgsReason 10 -5) -ceq 'bad_trace_minutes:-5')
+    Check 'window_args_zero_trace' ((Get-WindowArgsReason 10 0) -ceq 'bad_trace_minutes:0')
+    Check 'window_args_stop_after_probe_end' ((Get-WindowArgsReason 10 40) -ceq 'window_past_probe_end')
+    Check 'window_args_short_ok' ((Get-WindowArgsReason 1 1) -ceq '')
+    Check 'trace_start_follows_delay' ((Get-TraceStartTime $t0 3) -eq $t0.AddMinutes(4))
+    Check 'trace_done_line' ((Format-TraceDoneLine 'T' 'M.etl') -ceq 'HEAP-TRACE TRACE-DONE trace_stop=T etl=M.etl')
     $runnerText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'invoke-perf-run.ps1'))
     Check 'probe_run_sec_matches_runner' ($runnerText -match ('(?m)^\$SMOKE_EXIT_MS_PROBE\s*=\s*' + ($PROBE_RUN_SEC * 1000) + '\s*$'))
 
@@ -278,9 +302,10 @@ $helper   = Join-Path $TARGET 'release\areka-shiori-host.x86.exe'
 $runner   = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
 $xperf    = Get-XperfPath
 
-$reason = Get-RefusalReason -Elevated ($Broker -or (Test-Elevated)) -Xperf $xperf `
+$reason = Get-WindowArgsReason $DelayMinutes $TraceMinutes
+if (-not $reason) { $reason = Get-RefusalReason -Elevated ($Broker -or (Test-Elevated)) -Xperf $xperf `
     -MustExist @($GhostRoot, $BalloonRoot, $exe, $helper, (Join-Path $TARGET 'release\areka.pdb')) `
-    -MustBeUnderTarget @($GhostRoot, $BalloonRoot, $OutDir) -Out $OutDir
+    -MustBeUnderTarget @($GhostRoot, $BalloonRoot, $OutDir) -Out $OutDir }
 if ($reason) {
     $code = if ($reason -in 'not_elevated', 'xperf_missing') { $EXIT_UNAVAILABLE } else { $EXIT_BAD_ARGS }
     if ($reason -eq 'not_elevated') { Write-Problem 'error: heap tracing needs an elevated PowerShell (Run as administrator). Nothing was started.' }
@@ -329,7 +354,7 @@ try {
         $areka = Get-Process -Name 'areka' -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $exe -and $_.StartTime -ge $scriptStart } | Select-Object -First 1
     }
-    $traceAt = Get-TraceStartTime $areka.StartTime
+    $traceAt = Get-TraceStartTime $areka.StartTime $DelayMinutes
     Write-Info "areka pid=$($areka.Id) trace_start_at=$($traceAt.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
     while ((Get-Date) -lt $traceAt) { Assert-RunnerAlive; Start-Sleep -Seconds 5 }
 
@@ -339,9 +364,9 @@ try {
     }
     $traceOn = $true
     $traceStartUtc = Get-UtcStamp
-    Write-Info "heap trace on: $traceStartUtc (for $TRACE_SEC s)"
+    Write-Info "heap trace on: $traceStartUtc (for $TraceMinutes min)"
 
-    $stopAt = (Get-Date).AddSeconds($TRACE_SEC)
+    $stopAt = (Get-Date).AddMinutes($TraceMinutes)
     while ((Get-Date) -lt $stopAt) { Assert-RunnerAlive; Start-Sleep -Seconds 5 }
     $offset = [long]0
     if (Test-Path -LiteralPath $runLog) { $offset = (Get-Item -LiteralPath $runLog).Length }
@@ -354,6 +379,9 @@ try {
     if ($seen) { Start-Sleep -Seconds $AFTER_TALK_DONE_SEC }
     Stop-HeapTrace
     Write-Info "heap trace off: $traceStopUtc talk_done_seen=$seen -> $merged"
+    $doneLine = Format-TraceDoneLine $traceStopUtc $merged
+    Write-Info $doneLine
+    Add-ResultLine (Join-Path $OutDir 'heap-trace.txt') $doneLine
 
     if (-not $proc.WaitForExit($RUN_END_WAIT_SEC * 1000)) { throw "the run did not end within $RUN_END_WAIT_SEC s" }
     $proc.WaitForExit()
@@ -366,7 +394,7 @@ try {
         "merged_etl = $merged",
         "runner_exit_code = $($proc.ExitCode)"
     )
-    [System.IO.File]::WriteAllLines((Join-Path $OutDir 'heap-trace.txt'), $lines)
+    [System.IO.File]::AppendAllLines((Join-Path $OutDir 'heap-trace.txt'), [string[]]$lines)
     $code = if ($proc.ExitCode -eq 0) { $EXIT_OK } else { $EXIT_FAILED }
     $extra = "pid=$($areka.Id) trace_start=$traceStartUtc trace_stop=$traceStopUtc runner_code=$($proc.ExitCode) etl=$merged"
 } catch {
