@@ -199,3 +199,66 @@
 6. **触るファイルの一覧の改め**: `char_watch.rs` を加え `wheel.rs` を外す（§4 の 5）。議題 1・3 の答えで kanade・文字の層に触れるなら、そのファイルも加える。roadmap の C36 ⑥ の行は設計の確定で直す。
 7. **steering の古い本数**: `structure.md` の「本番のツールは 11 本」（今 12 本・この spec で 13 本）を実装で直す。
 8. **要件の議論の決めが設計へ渡すもの**: 選択・アンカーは kanade が受けたものだけ（決め D3）＝受けを拾う段（kanade の受理の点・`ResolveChoice` の流れ・文字の層）を設計で比べる。「使われない引数」の警告を止める（決め D4）＝`crates/areka-kanade/src/schedule/steady_choice_script.rs` に触れる。kanade に触れるなら、同じウェーブで kanade を触る `sakura-raise-directive`（`msg.rs`・`schedule/events.rs`・`request_origin.rs`）とファイルが重ならないことを確かめ、伝言で順を合わせて roadmap の C36 の約束 ⑷ の行を直す。
+
+## 11. 設計の段の調べと決め（2026-12-07 `kiro-spec-design`）
+
+### 11.1 要約
+
+- **Feature**: `mcp-user-response`
+- **Discovery Scope**: Extension（既存の kanade・入力の層・MCP の層への追加）。調べは light（新しい外部の依存なし・Web の調べは不要）。
+- **使ったスキル・規則**: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`。兄弟 spec のメモ `log-history-byte-cap-shape-for-mcp-user-response.md`（「設計の段で確定した形」の節）を写した（コードは共有しない）。
+- **主な発見**:
+  - kanade の受理の点（`steady.rs` の `on_choice` の受理の腕・`anchor.rs` の `on_anchor`）は sibling の持ち場の外だが、副作用は `Action`（`schedule/types.rs`）と殻（`actor.rs` の `execute_batch`）を通す作りで、どちらも `sakura-raise-directive` の持ち場。
+  - kanade から UI 側への既存の線 `KanadeNotice` は、受け手の網羅の `match`（`areka-session/src/ghost_session_handle.rs` の `notice_kind`）が `windows` を使うファイルにあり、変種を足せない。
+  - `KanadeConfig::ghost_name` は `get_active_ghost_list` と同じ一覧の値（`areka_ghost::config::listed_name`）を既に持つ。kanade にはプロセスに 1 つの静的な値の先例（`online::PROCESS`）がある。
+  - マウスの 5 種別と出入りは全部 `MouseWiring::send_mouse` を通る。`wire_mouse_input` の本番の呼び手 `areka-session/src/ghost_session_runtime.rs` は実行系（`mount()`）を持つ。
+  - 受理の一括は `[ShioriRequest]`・`[ResolveChoice, StartTalk?]` で、棄却は「状態不変・`Action` 無し」。`Action` を網羅で読む本番のコードは `execute_batch` だけ（試験は 3 ファイル）。
+  - `ReplyTo` は `Send` で後から送れる。`McpLater` は残る間は毎フレーム tick を起こす。`TickWaker::wake_after` は全体で最も早い 1 つだけを預かる。
+  - `areka` にも `areka-input` にも `serde_json` は無い（`Cargo.toml` に触れないので足せない）＝答えの文字列の逃がしは手で書く。
+
+### 11.2 受理を拾う段の比べ（決め D3）
+
+| 案 | 中身 | 長所 | 短所 | 結論 |
+|---|---|---|---|---|
+| K-1 `Action::Answered`＋殻が外の口へ | 受理の腕が一括の末尾に `Answered` を足し、殻が `ghost_name` を添えて kanade の `OnceLock<fn>` の口へ渡す。口は入力の層が設置する | 一次情報（受理）そのもの・状態機械は純粋なまま・`script:` の判定を写さない（`plan_cascade` の結論を使う） | `types.rs`・`actor.rs`（sibling の持ち場）に足す・受理の一括を丸ごと照合する既存の試験を直す | **採る** |
+| K-2 `KanadeNotice` に変種 | 既存の kanade → UI の線に乗せる | 席とゴーストが UI 側で分かる | 受け手の網羅の `match` が `windows` を使うファイル（触れない） | 却下 |
+| K-3 `ResolveChoice` の流れ | 解決の指示を拾う | kanade を触らない | ラベル・引数・席が無い・カスケードの後まで遅れる・アンカーに無い | 却下 |
+| K-4 一括が空でないことから受理を推す | `step` の出口で入力と一括を見る | `Action` を足さない | 暗黙の推論・`schedule/mod.rs`（sibling）を触る | 却下 |
+| K-5 受理の腕から直に静的な口を呼ぶ | `steady.rs` の中で `publish` | `types.rs`・`actor.rs` を触らない | 状態機械が副作用を持つ・ゴースト名が手元に無い | 却下 |
+| K-6 tracing の `choice_accepted` を層で拾う | ログを API にする | kanade を触らない | 記録の絞りに依存・引数の列を運べない | 却下 |
+
+- 置く順: `Answered` は受理の一括の**末尾**。殻は順に実行するので、SHIORI への GET を出した後に積む＝要件 6.4 を構造で満たす。
+
+### 11.3 履歴の置き場（§5.1 の H-1 を採る）
+
+- 置き場は `areka-input` の新しいモジュール `user_response`（`static Mutex`）。kanade は依存の向きで届かないので、kanade の口（関数ポインタ）へ `push_answer` を設置する（`wire_mouse_input` が冪等に呼ぶ）。
+- 記録の本体は kanade の型をそのまま持つ（`ResponseBody::Answer(AcceptedAnswer)`・`ResponseBody::Mouse(MouseInput)`）＝写しの型を作らず、要件 3.8 の値の一致を形で保つ。
+- 上限の形は兄弟 `log-history-byte-cap` の確定した形に揃える: `fit_text`（1,024 字＋` ...(truncated)`＋`shrink_to_fit`・冪等）を記録を作る所で当てる・種別ごとの `bytes` を積む／捨てるで加減・積んでから「件数か バイトが上限を超える間」先頭を捨てる・tracing を呼ばない・const の確かめ・試験で `capacity() == len()`。
+- 違い: 積む入口が `push_answer`／`push_mouse` の 2 つだけで、どちらも記録を作るのが置き場のモジュールの中なので、`push` 側で 2 度当てる必要は無い。ゴースト名は `Arc<str>`（読むだけの値を共有）。
+- 引数の数に上限が無いと「積んだばかりは残す」と「256 KiB 以下」が両立しない。32 個に絞る仮定を置き、議題にした（設計の OPEN QUESTION 2）。
+
+### 11.4 待ち（§10.1 の W-2 を詰めた）
+
+- 置き場は本体の World の NonSend `ResponseWaits`。`mcp::install` が置き、`close` が外す（`ReplyTo` が落ちて "areka is shutting down"）。
+- 積む側は「起こす種別の集合」`wake_kinds` に入る種別のときだけ `TickWaker::new().wake()` を呼ぶ（待ちが無い・見ていない種別では起こさない）。期限は `wake_after`。覗きは `drain` の末尾で、置き場が空なら即抜ける。`wake_after` は最も早い 1 つだけを預かるので、覗くたびに残る最も早い期限を入れ直す。
+- 登録は「起こす集合を先に入れてから照会」の順で、照会と積みの間に積まれた記録で起こされない窓を作らない。
+- 却下: `McpLater`（待つ間は毎フレーム起きる）・MCP のスレッドで `Condvar` で待つ（`areka-mcp` は履歴を知らない葉）・待ちごとにスレッドを起こす（ゴースト名の解決は UI スレッドの World が要り、置き場が 2 か所に割れる）。
+- 上限 `WAIT_CAP` は 8 秒（`REPLY_WAIT` 10 秒に 2 秒の余裕を const で確かめる）。
+
+### 11.5 ゴースト名
+
+- 答えは kanade の `KanadeConfig::ghost_name`（一覧の値）。マウスは `wire_mouse_input` に名の引数を足し、`ghost_session_runtime.rs` が `areka_ghost::config::listed_ghost_name(runtime.mount())`（`pub` にする）を渡す＝両方とも実行系の起動の時点の同じ作りの値。`seat_ghost_name`（`name` が無いとフォルダ名）は使わない（§2.7 の食い違いを避ける）。
+- 照合は `resolve(.., Omitted::Reject)` で解いた `listed_value` に `fit_text` を当ててから比べる（記録の名と同じ切り方）。
+
+### 11.6 Synthesis（一般化・作るか借りるか・簡素化）
+
+- 一般化: 選択肢とアンカーは同じ「受けた答え」1 つの型（`AnswerKind` で分ける）。マウスの 5 種別は `MouseInput` 1 つ。種別の名前の列は 1 か所（`ResponseKind`）。
+- 借りる: 暦の計算は `areka-impl-watch` の `civil` を写す（依存にしない）。続き読みの形は `get_log`、ゴースト名の解決は `resolve`、独自ツールの登録は `OWN_TABLE`、起こしは `TickWaker`。
+- 簡素化: `choice_drain.rs`・`click.rs`・`drag.rs`・`wheel.rs`・`char_watch.rs` に積む行を置かない（積む所は kanade の受理の点と `send_mouse` の 2 か所だけ）。`script:` の綴りを入力の層に持たない。記録の写しの型を作らない。
+
+### 11.7 危険と手当て
+
+- sibling `sakura-raise-directive` と `types.rs`・`actor.rs` が重なる → 足すだけの小さな変更に留め、着地の順を進行役が合わせる（設計の OPEN QUESTION 1）。
+- プロセスに 1 つの状態（kanade の口・履歴）が試験の間で混ざる → 型を直に作る試験を主にし、置き場を通す試験は固有のゴースト名で自分の記録だけを見る。
+- `idle-alloc-churn` との重なり → 待ちが無い間の毎フレームの追加は置き場の取り出し 1 回（確保 0）。移動の記録の確保は利用者が動かしている間だけ。
+- roadmap の C36 ⑥ の触るファイルの一覧が変わる（加: kanade の 6 ファイルと試験・`areka-session` の 2 ファイル・`areka-ghost/src/config.rs`。外: `choice_drain.rs`・`drag.rs`・`click.rs`・`wheel.rs`）→ 設計の確定で直す。
