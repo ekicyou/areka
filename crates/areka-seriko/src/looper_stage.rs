@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -101,7 +102,34 @@ impl LoopRuntime {
     /// 門が閉から開へ替わったら真を返す（呼び手が [`LoopRuntime::seed_talk_routes`] を呼ぶ）。
     pub(crate) fn replace_shell_table(&mut self, table: AnimationTable) -> bool {
         self.config.shell_table = table;
+        self.drop_interned_patterns();
         self.rebuild_talk_gate()
+    }
+
+    fn drop_interned_patterns(&mut self) {
+        tracing::debug!(
+            entries = self.patterns.len(),
+            "seriko: dropped interned pattern states"
+        );
+        self.patterns.clear();
+    }
+
+    /// 同じ中身のコマの状態の共有の表を引く（無ければ覚える）。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the tick does not look states up yet")
+    )]
+    pub(crate) fn intern_pattern(&mut self, state: &PatternState) -> PatternState {
+        self.patterns.intern(state)
+    }
+
+    /// 覚えているコマの状態の組の数。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the tick does not look states up yet")
+    )]
+    pub(crate) fn interned_patterns(&self) -> usize {
+        self.patterns.len()
     }
 
     /// 窓の新しい出番: 一番上の引き金の状態を隠し、部品は窓が閉じたのと同じ（回数つきと取り込んだ絵の子の
@@ -122,6 +150,7 @@ impl LoopRuntime {
         tables: BTreeMap<ActorKey, AnimationTable>,
     ) -> bool {
         self.config.balloon_tables = tables;
+        self.drop_interned_patterns();
         self.rebuild_talk_gate()
     }
 

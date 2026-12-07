@@ -29,6 +29,8 @@ mod calls;
 mod cost_diag;
 mod looper;
 mod output;
+// コマの状態を内容で引く表。
+mod pattern_intern;
 // 後から見えた部品の起点と時計の控え。
 mod origin;
 // 部品の時計。持ち主は looper。

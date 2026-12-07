@@ -38,6 +38,7 @@ use crate::calls::CallOutcome;
 use crate::origin::{CellClock, CellHistory};
 use crate::output::DisplayCommand;
 use crate::parts::{PartClocks, TopOrigin};
+use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
 use crate::stop_log::{StopCause, log_top_stop};
@@ -173,6 +174,8 @@ pub(crate) struct LoopRuntime {
     binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
+    /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
+    patterns: PatternInterner,
 }
 
 /// 刻みの下ごしらえ 1 面分（進めた pattern・当てた働きのコマ・文字の窓の数え）。
@@ -481,6 +484,7 @@ impl LoopRuntime {
             entered_faces: HashSet::new(),
             binds_on: HashMap::new(),
             staged_buf: Vec::new(),
+            patterns: PatternInterner::default(),
         }
     }
 

@@ -29,7 +29,7 @@ use crate::nesting::{FilmId, PartKey};
 /// [`Default`] は空マップ＝「pattern 寄与なし」で、空を渡した合成・キャッシュは拡張前と観測等価。`Send + 'static` 所有。
 ///
 /// 中身は `Arc` で共有し、複製は参照の数え上げだけで済む。書き換えは値が変わる時にだけ写す。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PatternState {
     tables: Arc<Tables>,
 }
@@ -43,7 +43,7 @@ impl Default for PatternState {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Tables {
     /// animation id → 現在コマか「消えている」。各アニメは同時に最大 1 コマ（現在コマ 1 枚）。
     frames: BTreeMap<u32, Slot>,
@@ -60,7 +60,7 @@ struct Tables {
 
 /// 欄 1 つに載るもの（載っていない＝経過 0 は「表に無い」で表す）。コマと「消えている」は同じ欄で
 /// 入れ替わり、両方が残ることは無い。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Slot {
     Frame(PatternFrame),
     Import(ImportFrame),
@@ -115,7 +115,7 @@ pub struct ImportFrame {
 /// `surface_id` は常に 0 以上（負値センチネル `-1` 等は評価器が停止／非駆動として解決済みで、
 /// コマとしてはここへ載らない）。`method` は完全語彙を保持し、描くかは
 /// 下流 plan の method ゲートが `is_implemented()` で選別する。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PatternFrame {
     /// コマの surface_id（0 以上のみ・センチネルは評価器が解決済み）。
     pub surface_id: u32,
@@ -138,6 +138,11 @@ impl PatternState {
     /// 中身が同じか（表を共有していれば中身を見ずに真）。
     pub fn same_content(&self, other: &PatternState) -> bool {
         Arc::ptr_eq(&self.tables, &other.tables) || self.tables == other.tables
+    }
+
+    /// 同じ表を共有しているか（中身は見ない）。
+    pub fn shares_tables_with(&self, other: &PatternState) -> bool {
+        Arc::ptr_eq(&self.tables, &other.tables)
     }
 
     /// 全部の欄が「載っていない」（＝全部が経過 0・コマも「消えている」も子のコマも持たない）か。

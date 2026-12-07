@@ -112,7 +112,7 @@
   - _Dispatch: mechanical — 設計が型の形を決めた置き換えとその追随_
   - _Requirements: 5.3_
 
-- [ ] 6.2 コマの状態を内容で引く表を作る
+- [x] 6.2 コマの状態を内容で引く表を作る
   - seriko の側に、同じ中身のコマの状態の共有の表を使い回す表を作る。上限は置かず、シェルの定義が入った時（apply）に捨てる
   - 表の組の数を外から読めるようにし、記録に書けるようにする
   - 完了の状態: 同じ中身を 2 度引くと同じ共有の表が返り、apply の後は表が空になることを確かめるテストが緑
@@ -327,3 +327,4 @@
 - emo-compose: `PatternState::from_shared`／`same_content` は派生の `Clone`／`PartialEq` と同じ働き（Arc の参照の足し・Arc の等価は先に番地を比べる）。`PatternState`／`Tables` は `Hash` を持たないので、内容で引く表（6.2）は emo-compose へ `Hash` を足すか線形の比べにする。
 - 範囲外: 今のツールチェーン（rustc 1.100.1）の clippy `-D warnings` が触っていない既存の行で赤（wintf 64 件・emo-text 27 件ほか）。全体テストは clippy を回さない。完了の棚卸で扱う。
 - emo-text の行の文字列: 字ごとの代わりの字を繋ぐので借りては返せない。`line_text_into` と入れ物（`text_buf`）の使い回しで確保 0 にした（設計の「借りて返す」と字面が違う）。確保 0 は 8.3 の檻で確かめる。
+- seriko の内容で引く表: `intern`／`intern_pattern`／`interned_patterns` は tick へ繋ぐまで `#[cfg_attr(not(test), expect(dead_code, …))]` を付けてある。6.4 で繋いだら外す（外さないと満たされない expect の警告が出る）。表はシェルの差し替えとバルーンの表の差し替えの両方で空にする。
