@@ -164,16 +164,25 @@ pub struct BalloonEntry {
 pub(crate) fn scan_ghosts(root: &BasewareRoot) -> Vec<GhostEntry> {
     subdirs(&root.ghost_store())
         .into_iter()
-        .filter_map(|(folder, dir)| {
-            let descript = read_descript(&master_descript(&dir))?;
-            let identity = identity(folder, &dir, &descript);
+        .filter_map(|(_, dir)| {
+            let entry = ghost_at(&dir).ok()?;
             Some(GhostEntry {
-                dir,
                 root: root.dir().to_path_buf(),
-                identity,
+                ..entry
             })
         })
         .collect()
+}
+
+/// 1 つのフォルダをゴーストとして読む。`root` はそのフォルダ自身。
+/// 断りの理由は `missing`（フォルダが無い）・`no_descript`。
+pub(crate) fn ghost_at(dir: &Path) -> Result<GhostEntry, &'static str> {
+    let descript = descript_of(dir, &master_descript(dir))?;
+    Ok(GhostEntry {
+        dir: dir.to_path_buf(),
+        root: dir.to_path_buf(),
+        identity: identity(folder_name(dir), dir, &descript),
+    })
 }
 
 /// `<ゴースト>/shell/` の直下で descript.txt を持ち、`menu` が `hidden` でないフォルダ。
@@ -189,19 +198,25 @@ pub fn list_all_shells(ghost_dir: &Path) -> Vec<ShellEntry> {
 }
 
 /// シェルの列挙の本体。`include_hidden` が偽なら `menu,hidden` を除く。
-fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEntry> {
+pub(crate) fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEntry> {
     subdirs(&ghost_dir.join("shell"))
         .into_iter()
-        .filter_map(|(folder, dir)| {
-            let descript = read_descript(&dir.join(DESCRIPT_FILE))?;
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#menu_2chidden:1
-            if !include_hidden && folded(&descript, "menu").as_deref() == Some("hidden") {
-                return None;
-            }
-            let identity = identity(folder, &dir, &descript);
-            Some(ShellEntry { dir, identity })
-        })
+        .filter_map(|(_, dir)| shell_at(&dir, include_hidden).ok())
         .collect()
+}
+
+/// 1 つのフォルダをシェルとして読む。断りの理由は `missing`・`no_descript`・`hidden`
+/// （`include_hidden` が偽で `menu,hidden`）。
+pub(crate) fn shell_at(dir: &Path, include_hidden: bool) -> Result<ShellEntry, &'static str> {
+    let descript = descript_of(dir, &dir.join(DESCRIPT_FILE))?;
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#menu_2chidden:1
+    if !include_hidden && folded(&descript, "menu").as_deref() == Some("hidden") {
+        return Err("hidden");
+    }
+    Ok(ShellEntry {
+        dir: dir.to_path_buf(),
+        identity: identity(folder_name(dir), dir, &descript),
+    })
 }
 
 /// `<根>/balloon/` の直下で descript.txt を持ち、`type` が無いか `balloon` のフォルダ。
@@ -223,26 +238,50 @@ pub(crate) fn scan_ghost_balloons(ghost_dir: &Path) -> Vec<BalloonEntry> {
 fn scan_balloon_store(store: &Path, base: &Path) -> Vec<BalloonEntry> {
     subdirs(store)
         .into_iter()
-        .filter_map(|(folder, dir)| {
-            let descript = read_descript(&dir.join(DESCRIPT_FILE))?;
-            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#type_2c_7a2e_5225:1
-            if let Some(r#type) = folded(&descript, "type").filter(|t| t != "balloon") {
-                tracing::warn!(
-                    event = "catalog_type_not_balloon",
-                    path = %dir.display(),
-                    r#type = %r#type,
-                    "type が balloon でないフォルダはバルーンの列挙から除く"
-                );
-                return None;
-            }
-            let identity = identity(folder, &dir, &descript);
+        .filter_map(|(_, dir)| {
+            let entry = balloon_at(&dir).ok()?;
             Some(BalloonEntry {
-                dir,
                 root: base.to_path_buf(),
-                identity,
+                ..entry
             })
         })
         .collect()
+}
+
+/// 1 つのフォルダをバルーンとして読む。`root` はそのフォルダ自身。
+/// 断りの理由は `missing`・`no_descript`・`not_balloon`（`type` が `balloon` 以外・`warn!`）。
+pub(crate) fn balloon_at(dir: &Path) -> Result<BalloonEntry, &'static str> {
+    let descript = descript_of(dir, &dir.join(DESCRIPT_FILE))?;
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#type_2c_7a2e_5225:1
+    if let Some(r#type) = folded(&descript, "type").filter(|t| t != "balloon") {
+        tracing::warn!(
+            event = "catalog_type_not_balloon",
+            path = %dir.display(),
+            r#type = %r#type,
+            "type が balloon でないフォルダはバルーンの列挙から除く"
+        );
+        return Err("not_balloon");
+    }
+    Ok(BalloonEntry {
+        dir: dir.to_path_buf(),
+        root: dir.to_path_buf(),
+        identity: identity(folder_name(dir), dir, &descript),
+    })
+}
+
+/// 1 フォルダの口の共通の入口: フォルダが無ければ `missing`、descript が無い・読めなければ `no_descript`。
+fn descript_of(dir: &Path, descript: &Path) -> Result<BTreeMap<String, String>, &'static str> {
+    if !dir.is_dir() {
+        return Err("missing");
+    }
+    read_descript(descript).ok_or("no_descript")
+}
+
+/// フォルダの末尾の名前。走査は UTF-8 の名前だけを渡し、エイリアスの先は UTF-8 の文字列から来る。
+pub(crate) fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// `<ゴースト>/install.txt` の同梱の最初の 1 個の `*.directory` の値（鍵は小文字化・値は trim）。
@@ -378,7 +417,7 @@ fn master_descript(ghost_dir: &Path) -> PathBuf {
 
 /// 格納フォルダの直下 1 段のフォルダを（フォルダ名, パス）でバイト順に返す。
 /// 格納フォルダが無ければ 0 件。非 UTF-8 のフォルダ名は `warn!`＋除外。
-fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
     let entries = match std::fs::read_dir(store) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),

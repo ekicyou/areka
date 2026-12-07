@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use areka_ghost::catalog_roots::is_alias_origin;
 use areka_ghost::{BasewareRoots, same_folder_name};
 use areka_nar::{ElementKind, InstallKind, InstallManifest, IoPhase, NarError, RefuseReason};
 
@@ -69,7 +70,11 @@ pub(crate) enum Destination {
 }
 
 /// 宛先が起動中のゴーストのフォルダそのものか。
+/// エイリアスで動いているゴーストは降ろして上書きせず、置き場の方へ入れる。
 pub(crate) fn destination_of(manifest: &InstallManifest, ghost: &GhostFacts) -> Destination {
+    if runs_from_alias(ghost) {
+        return Destination::Elsewhere;
+    }
     let Some(folder) = &ghost.folder else {
         // argv で根の外から起こしたゴーストは根の下に居ない＝降ろして入れる一周へは入らない。
         return Destination::Elsewhere;
@@ -81,6 +86,15 @@ pub(crate) fn destination_of(manifest: &InstallManifest, ghost: &GhostFacts) -> 
         }
         InstallKind::Ghost | InstallKind::Shell | InstallKind::Balloon => Destination::Elsewhere,
     }
+}
+
+/// シェル・追加ファイルの宛先（今のゴースト）がエイリアス由来なら真（書き込まずに断る）。
+pub(crate) fn alias_target_refused(manifest: &InstallManifest, ghost: &GhostFacts) -> bool {
+    matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement) && runs_from_alias(ghost)
+}
+
+fn runs_from_alias(ghost: &GhostFacts) -> bool {
+    is_alias_origin(&ghost.roots, &ghost.dir)
 }
 
 /// 正典の失敗理由の語（3 値と、書けない失敗の `fileio`）。

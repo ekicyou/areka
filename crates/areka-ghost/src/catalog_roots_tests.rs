@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
 
 use super::{
-    BasewareRoots, Hidden, InstallRoot, StoreKind, find_balloon, find_ghost, fold_key,
-    install_root, list_balloons, list_ghosts, same_folder_name, same_root, survey,
+    AliasKind, AliasUnusable, Aliases, BasewareRoots, Hidden, InstallRoot, ShellAlias, StoreKind,
+    find_balloon, find_ghost, fold_key, install_root, is_alias_origin, list_balloons, list_ghosts,
+    same_folder_name, same_root, shells_for, strip_verbatim, survey, vet_aliases,
 };
-use crate::catalog::test_support::{put_balloon, put_ghost_in, two_roots};
+use crate::catalog::test_support::{put, put_balloon, put_ghost_in, two_roots};
 use crate::catalog::{BasewareRoot, GhostEntry, scan_balloons, scan_ghosts};
 
 /// ASCII・全角英字・ギリシアは大文字小文字を区別しない。
@@ -267,4 +268,373 @@ fn marked_item_is_found_in_the_list() {
     assert_eq!(roots.user_root(), Some(&marked));
     // 同じ場所でも印の有無で別の項目（並びを組み直す呼び手が印を落とさないための目印）。
     assert_ne!(marked, BasewareRoot::new(PathBuf::from(r"C:\user")));
+}
+
+/// 作業フォルダ `work` の下にゴースト `ghost` とバルーン `balloon` のエイリアスを組み、2 つの根に付ける。
+fn roots_with_aliases(
+    label: &str,
+    ghost: &str,
+    balloon: &str,
+) -> (TempPath, PathBuf, PathBuf, BasewareRoots, PathBuf, PathBuf) {
+    let (tmp, a, b, roots) = two_roots(label);
+    let work = tmp.child("work");
+    let ag = put_ghost_in(&work, ghost, "name,AliasG");
+    let ab = put_balloon(&work, balloon, "AliasB");
+    let roots = roots.with_aliases(Aliases {
+        ghosts: vec![ag.clone()],
+        balloons: vec![ab.clone()],
+        shells: Vec::new(),
+    });
+    (tmp, a, b, roots, ag, ab)
+}
+
+/// エイリアスは大小違いの同じ名前の置き場の項目を隠し、一覧・名前での引き当て・まとめての調べが
+/// エイリアスを返す。エイリアスの項目の `root` はエイリアスのフォルダそのもの。
+#[test]
+fn alias_hides_same_name_root_items_in_union_and_lookup() {
+    let (_tmp, a, b, roots, ag, ab) = roots_with_aliases("catalog-roots-alias-hide", "Emo2", "Bal");
+    let gb = put_ghost_in(&b.join("ghost"), "emo2", "name,G");
+    let ba = put_balloon(&a, "bal", "B");
+    let other = put_ghost_in(&a.join("ghost"), "other", "name,G");
+
+    let s = survey(&roots);
+    assert_eq!(ghost_dirs(&s.ghosts), [ag.clone(), other]);
+    assert_eq!(s.ghosts[0].root, ag);
+    let balloon_dirs: Vec<PathBuf> = s.balloons.iter().map(|e| e.dir.clone()).collect();
+    assert_eq!(balloon_dirs, std::slice::from_ref(&ab));
+    assert_eq!(s.balloons[0].root, ab);
+    assert_eq!(
+        s.hidden,
+        [
+            Hidden {
+                kind: StoreKind::Ghost,
+                folder: "emo2".into(),
+                hidden: gb,
+                by: ag.clone(),
+            },
+            Hidden {
+                kind: StoreKind::Balloon,
+                folder: "bal".into(),
+                hidden: ba,
+                by: ab.clone(),
+            },
+        ]
+    );
+    assert_eq!(list_ghosts(&roots), s.ghosts);
+    assert_eq!(list_balloons(&roots), s.balloons);
+    assert_eq!(find_ghost(&roots, "emo2").unwrap().dir, ag);
+    assert_eq!(find_balloon(&roots, "BAL").unwrap().dir, ab);
+
+    // 並びにはエイリアスが載らない。
+    assert_eq!(
+        roots.roots(),
+        [BasewareRoot::new(a.clone()), BasewareRoot::new(b.clone())]
+    );
+    assert_eq!(roots.ghost_stores(), [a.join("ghost"), b.join("ghost")]);
+}
+
+/// エイリアスの項目は毎回今のフォルダから読み直す: 消えたら和から外れ、置き場の項目が見える。
+#[test]
+fn alias_entry_is_reread_and_vanished_alias_unhides_root_item() {
+    let (_tmp, _a, b, roots, ag, _ab) = roots_with_aliases("catalog-roots-alias-reread", "g", "x");
+    let gb = put_ghost_in(&b.join("ghost"), "g", "name,G");
+    assert_eq!(find_ghost(&roots, "g").unwrap().dir, ag);
+
+    std::fs::remove_dir_all(&ag).unwrap();
+    assert_eq!(find_ghost(&roots, "g").unwrap().dir, gb);
+    assert!(survey(&roots).hidden.is_empty());
+}
+
+/// `new` は層が無く、`with_roots` は並びだけを替えて層を持ち越し、`without_aliases` は層を落とす。
+#[test]
+fn with_roots_carries_and_without_aliases_drops_the_layer() {
+    let aliases = Aliases {
+        ghosts: vec![PathBuf::from(r"C:\work\g")],
+        balloons: vec![PathBuf::from(r"C:\work\b")],
+        shells: vec![ShellAlias {
+            ghost: "g".into(),
+            dir: PathBuf::from(r"C:\work\s"),
+        }],
+    };
+    let plain = BasewareRoots::single(PathBuf::from(r"C:\a"));
+    assert_eq!(plain.aliases(), &Aliases::default());
+
+    let roots = plain.with_aliases(aliases.clone());
+    assert_eq!(roots.aliases(), &aliases);
+
+    let swapped = roots.with_roots(vec![BasewareRoot::new(PathBuf::from(r"C:\z"))]);
+    assert_eq!(swapped.roots(), [BasewareRoot::new(PathBuf::from(r"C:\z"))]);
+    assert_eq!(swapped.aliases(), &aliases);
+
+    let dropped = roots.without_aliases();
+    assert_eq!(dropped.roots(), roots.roots());
+    assert_eq!(dropped.aliases(), &Aliases::default());
+}
+
+/// 入れ先はエイリアスを見ない: エイリアスに隠れた置き場の項目があればその根、無ければ先頭の根。
+#[test]
+fn install_root_answers_the_root_hidden_by_an_alias() {
+    let (_tmp, a, b, roots, _ag, _ab) =
+        roots_with_aliases("catalog-roots-alias-install", "G", "Bal");
+    put_ghost_in(&b.join("ghost"), "g", "name,G");
+    put_balloon(&b, "bal", "B");
+    let at = |root: &PathBuf| {
+        Some(InstallRoot {
+            root: root.clone(),
+            head_skipped: None,
+        })
+    };
+
+    assert_eq!(install_root(&roots, StoreKind::Ghost, "g"), at(&b));
+    assert_eq!(install_root(&roots, StoreKind::Balloon, "bal"), at(&b));
+    // 置き場に無ければエイリアスがあっても先頭の根。
+    std::fs::remove_dir_all(b.join(r"ghost\g")).unwrap();
+    assert_eq!(install_root(&roots, StoreKind::Ghost, "G"), at(&a));
+}
+
+fn unusable(
+    kind: AliasKind,
+    name: &str,
+    ghost: Option<&str>,
+    dir: &Path,
+    reason: &'static str,
+) -> AliasUnusable {
+    AliasUnusable {
+        kind,
+        name: name.into(),
+        ghost: ghost.map(str::to_owned),
+        dir: dir.to_path_buf(),
+        reason,
+    }
+}
+
+/// テストの側で実体のパスを求める（`\\?\` の頭は外す）。
+fn real(dir: &Path) -> PathBuf {
+    let real = std::fs::canonicalize(dir).expect("実体を引ける");
+    let s = real.to_str().expect("UTF-8 のパス");
+    PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s))
+}
+
+/// 先が無い・descript が無い・バルーンでない行は理由つきで外れ、使える行だけが表の順のまま
+/// 実体のパスで残る。外した後は置き場の同じ名前の項目が見える。
+#[test]
+fn vet_drops_unusable_rows_and_root_items_show_again() {
+    let (tmp, _a, b, roots) = two_roots("catalog-roots-vet-unusable");
+    let gb = put_ghost_in(&b.join("ghost"), "g", "name,G");
+    let hb = put_ghost_in(&b.join("ghost"), "h", "name,H");
+    let bb = put_balloon(&b, "bal", "B");
+    let emo2 = put_ghost_in(&b.join("ghost"), "emo2", "name,E");
+    put(&emo2.join(r"shell\dev\descript.txt"), "name,InnerDev\r\n");
+
+    let work = tmp.child("work");
+    let ok2 = put_ghost_in(&work, "ok2", "name,O2");
+    let missing = work.join("gone").join("g");
+    let no_descript = work.join("h");
+    std::fs::create_dir_all(&no_descript).unwrap();
+    let ok1 = put_ghost_in(&work, "ok1", "name,O1");
+    let plugin = work.join(r"bals\bal");
+    put(&plugin.join("descript.txt"), "type,plugin\r\nname,P\r\n");
+    let bare_shell = work.join(r"shells\dev");
+    std::fs::create_dir_all(&bare_shell).unwrap();
+
+    let (kept, dropped) = vet_aliases(
+        &roots,
+        Aliases {
+            ghosts: vec![
+                ok2.clone(),
+                missing.clone(),
+                no_descript.clone(),
+                ok1.clone(),
+            ],
+            balloons: vec![plugin.clone()],
+            shells: vec![ShellAlias {
+                ghost: "emo2".into(),
+                dir: bare_shell.clone(),
+            }],
+        },
+    );
+    assert_eq!(
+        kept,
+        Aliases {
+            ghosts: vec![real(&ok2), real(&ok1)],
+            balloons: Vec::new(),
+            shells: Vec::new(),
+        }
+    );
+    assert_eq!(
+        dropped,
+        [
+            unusable(AliasKind::Ghost, "g", None, &missing, "missing"),
+            unusable(AliasKind::Ghost, "h", None, &no_descript, "no_descript"),
+            unusable(AliasKind::Balloon, "bal", None, &plugin, "not_balloon"),
+            unusable(
+                AliasKind::Shell,
+                "dev",
+                Some("emo2"),
+                &bare_shell,
+                "no_descript"
+            ),
+        ]
+    );
+
+    let roots = roots.with_aliases(kept);
+    assert_eq!(find_ghost(&roots, "g").unwrap().dir, gb);
+    assert_eq!(find_ghost(&roots, "h").unwrap().dir, hb);
+    assert_eq!(find_balloon(&roots, "bal").unwrap().dir, bb);
+    let shells: Vec<PathBuf> = shells_for(&roots, &emo2, true)
+        .listed
+        .into_iter()
+        .map(|e| e.dir)
+        .collect();
+    assert_eq!(shells, [emo2.join(r"shell\dev")]);
+}
+
+/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
+fn junction(link: &Path, target: &Path) {
+    std::fs::create_dir_all(link.parent().expect("親")).unwrap();
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
+}
+
+/// 置き場の項目と実体が同じ（綴りが大小違い・置き場の項目が作業フォルダへのジャンクション）・
+/// その下（置き場のゴーストの中のシェル）・その上（置き場の `balloon\` そのもの）の行は
+/// `inside_root` で外れ、無関係な行は実体のパスで残る。
+#[test]
+fn vet_drops_aliases_overlapping_root_items_by_real_path() {
+    let (tmp, a, b, roots) = two_roots("catalog-roots-vet-overlap");
+    let emo2 = put_ghost_in(&a.join("ghost"), "emo2", "name,E");
+    put(&emo2.join(r"shell\dev\descript.txt"), "name,InnerDev\r\n");
+    put_balloon(&a, "bal", "B");
+    put(&a.join(r"balloon\descript.txt"), "name,Store\r\n");
+
+    let work = tmp.child("work");
+    let linked = put_ghost_in(&work, "linked", "name,L");
+    junction(&b.join(r"ghost\linked"), &linked);
+    let other = put_ghost_in(&work, "other", "name,O");
+
+    let same = a.join(r"GHOST\EMO2");
+    let under = emo2.join(r"shell\dev");
+    let above = a.join("balloon");
+    let (kept, dropped) = vet_aliases(
+        &roots,
+        Aliases {
+            ghosts: vec![same.clone(), linked.clone(), other.clone()],
+            balloons: vec![above.clone()],
+            shells: vec![ShellAlias {
+                ghost: "emo2".into(),
+                dir: under.clone(),
+            }],
+        },
+    );
+    assert_eq!(
+        kept,
+        Aliases {
+            ghosts: vec![real(&other)],
+            balloons: Vec::new(),
+            shells: Vec::new(),
+        }
+    );
+    assert!(!kept.ghosts[0].to_string_lossy().starts_with(r"\\?\"));
+    assert_eq!(
+        dropped,
+        [
+            unusable(AliasKind::Ghost, "EMO2", None, &same, "inside_root"),
+            unusable(AliasKind::Ghost, "linked", None, &linked, "inside_root"),
+            unusable(AliasKind::Balloon, "balloon", None, &above, "inside_root"),
+            unusable(AliasKind::Shell, "dev", Some("emo2"), &under, "inside_root"),
+        ]
+    );
+}
+
+/// 末尾のフォルダが別の名前のゴーストへのジャンクションでも、残す行は書いた名前のままで、
+/// その名前で引き当てられる。
+#[test]
+fn vet_keeps_the_written_last_folder_when_it_is_a_junction() {
+    let (tmp, _a, _b, roots) = two_roots("catalog-roots-vet-leaf-junction");
+    let src = put_ghost_in(&tmp.child("git"), "ghost-src", "name,S");
+    let written = tmp.child("dev").join("emo2");
+    junction(&written, &src);
+
+    let (kept, dropped) = vet_aliases(
+        &roots,
+        Aliases {
+            ghosts: vec![written.clone()],
+            ..Aliases::default()
+        },
+    );
+    assert!(dropped.is_empty());
+    let kept_dir = real(&tmp.child("dev")).join("emo2");
+    assert_eq!(kept.ghosts, std::slice::from_ref(&kept_dir));
+    let roots = roots.with_aliases(kept);
+    assert_eq!(find_ghost(&roots, "emo2").unwrap().dir, kept_dir);
+    assert!(find_ghost(&roots, "ghost-src").is_none());
+}
+
+/// 長いパスの頭はドライブと UNC だけ外し、ほかの形はそのまま。
+#[test]
+fn verbatim_prefix_is_stripped_for_disk_and_unc_only() {
+    assert_eq!(
+        strip_verbatim(PathBuf::from(r"\\?\C:\work\emo2")),
+        PathBuf::from(r"C:\work\emo2")
+    );
+    assert_eq!(
+        strip_verbatim(PathBuf::from(r"\\?\UNC\srv\share\emo2")),
+        PathBuf::from(r"\\srv\share\emo2")
+    );
+    assert_eq!(
+        strip_verbatim(PathBuf::from(r"C:\work\emo2")),
+        PathBuf::from(r"C:\work\emo2")
+    );
+    let volume = PathBuf::from(r"\\?\Volume{0a1b2c3d-0000-0000-0000-000000000000}\emo2");
+    assert_eq!(strip_verbatim(volume.clone()), volume);
+}
+
+/// 由来はエイリアスのフォルダそのもの、またはゴーストのエイリアスの下。綴りの大小と末尾の
+/// 区切りは問わず、名前の続く別のフォルダ・親・無関係なフォルダは外れる。
+#[test]
+fn alias_origin_matches_alias_dirs_and_ghost_subtrees_by_spelling() {
+    let roots = BasewareRoots::single(PathBuf::from(r"C:\areka")).with_aliases(Aliases {
+        ghosts: vec![PathBuf::from(r"C:\Work\Emo2")],
+        balloons: vec![PathBuf::from(r"C:\Work\Bal")],
+        shells: vec![ShellAlias {
+            ghost: "emo2".into(),
+            dir: PathBuf::from(r"C:\Work\Shells\dev"),
+        }],
+    });
+    let origin = |p: &str| is_alias_origin(&roots, Path::new(p));
+
+    assert!(origin(r"c:\work\emo2\"));
+    assert!(origin(r"C:\WORK\EMO2\shell\master"));
+    assert!(origin(r"c:\work\bal"));
+    assert!(origin(r"C:\Work\Shells\DEV"));
+    assert!(!origin(r"C:\Work\Emo2x"));
+    assert!(!origin(r"C:\Work"));
+    assert!(!origin(r"C:\areka\ghost\emo2"));
+    assert!(!is_alias_origin(
+        &roots.without_aliases(),
+        Path::new(r"C:\Work\Emo2")
+    ));
+}
+
+/// 空のパスはどのエイリアスにも当たらず、記録も出さない。
+#[test]
+fn empty_path_is_not_alias_origin_and_logs_nothing() {
+    let roots = BasewareRoots::single(PathBuf::from(r"C:\areka")).with_aliases(Aliases {
+        ghosts: vec![PathBuf::from(r"C:\Work\Emo2")],
+        balloons: vec![],
+        shells: vec![],
+    });
+    let mut got = true;
+    let events = crate::test_log_capture::capture(|| got = is_alias_origin(&roots, Path::new("")));
+
+    assert!(!got);
+    assert!(events.is_empty(), "{events:?}");
 }

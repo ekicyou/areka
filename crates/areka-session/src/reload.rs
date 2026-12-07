@@ -706,6 +706,13 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
     else {
         return false;
     };
+    let shell = crate::boot_resolve::running_shell_field(
+        world
+            .get_resource::<crate::boot_config::BootContext>()
+            .map(|ctx| &ctx.roots),
+        &root,
+        shell,
+    );
     let model = match resolve_with_shell(&root, DefaultEncoding::Ansi, shell.as_deref()) {
         Ok(model) => model,
         Err(err) => {

@@ -23,7 +23,9 @@ use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
 use areka_placement::seat::GhostSeatId;
-use areka_runtime::shell_balloon_resolve::{SkinCandidate, balloon_candidates, shell_candidates};
+use areka_runtime::shell_balloon_resolve::{
+    SkinCandidate, balloon_candidates, shell_candidates_in,
+};
 
 /// 開く文脈（UI スレッドで組む）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,7 +321,7 @@ fn named_folder(store: Store, name: &str, ctx: &OpenContext) -> Result<PathBuf, 
         )
         .map(|t| t.dir),
         Store::Balloon => skin_by_name(balloon_candidates(root, place_root(ctx)?), name),
-        Store::Shell => skin_by_name(shell_candidates(place_root(ctx)?), name),
+        Store::Shell => skin_by_name(shell_candidates_in(root, place_root(ctx)?), name),
     };
     hit.ok_or_else(|| OpenFailure::NoMatch {
         store,

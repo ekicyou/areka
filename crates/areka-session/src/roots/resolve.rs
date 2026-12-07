@@ -260,7 +260,7 @@ pub fn decode_memory(value: &str, exe_dir: Option<&Path>) -> (Vec<PathBuf>, Vec<
 }
 
 /// Windows のフォルダのパスに使えない字（制御文字・`<>"?*`）を含むか。長いパスの接頭辞 `\\?\` は除いて見る。
-fn has_invalid_chars(item: &str) -> bool {
+pub(super) fn has_invalid_chars(item: &str) -> bool {
     let body = item.strip_prefix(r"\\?\").unwrap_or(item);
     body.chars()
         .any(|c| c < ' ' || matches!(c, '<' | '>' | '"' | '?' | '*'))
