@@ -174,10 +174,24 @@ pub struct Draft {
     pub body: String,
 }
 
-/// 本文の上限（`char` の数）。
-pub(crate) const BODY_CAP_CHARS: usize = 4096;
+/// 本文・表示の語・名の上限（`char` の数）。
+pub(crate) const TEXT_CAP_CHARS: usize = 4096;
 /// 上限を超えた本文の末尾に付ける印。
 pub(crate) const TRUNCATED_SUFFIX: &str = " ...(truncated)";
+/// 種別ごとの握るバイト数の上限。
+pub(crate) const PER_KIND_BYTE_CAP: usize = 2 * 1024 * 1024;
+const _: () = assert!(3 * (TEXT_CAP_CHARS * 4 + TRUNCATED_SUFFIX.len()) <= PER_KIND_BYTE_CAP);
+
+/// 欄を [`TEXT_CAP_CHARS`] 字に切って印を付け、確保を長さに縮める。
+pub(crate) fn fit_text(s: &mut String) {
+    if s.len() > TEXT_CAP_CHARS
+        && let Some((cut, _)) = s.char_indices().nth(TEXT_CAP_CHARS)
+    {
+        s.truncate(cut);
+        s.push_str(TRUNCATED_SUFFIX);
+    }
+    s.shrink_to_fit();
+}
 
 /// 出来事 1 件から記録の下書きを作る。種別に当たらなければ None。欄は出来事に書かれた順で渡す。
 ///
@@ -192,14 +206,15 @@ pub fn draft<'a>(
     let kind = classify(level, target)?;
     let convention = target == TARGET_SCRIPT || target == TARGET_ERROR;
     let (mut body, name, label) = body_text(convention, fields);
-    if let Some((cut, _)) = body.char_indices().nth(BODY_CAP_CHARS) {
-        body.truncate(cut);
-        body.push_str(TRUNCATED_SUFFIX);
-    }
+    fit_text(&mut body);
+    let mut label = label.unwrap_or(kind.default_label()).to_string();
+    fit_text(&mut label);
+    let mut name = name.unwrap_or(kind.default_name()).to_string();
+    fit_text(&mut name);
     Some(Draft {
         kind,
-        label: label.unwrap_or(kind.default_label()).to_string(),
-        name: name.unwrap_or(kind.default_name()).to_string(),
+        label,
+        name,
         body,
     })
 }
