@@ -16,6 +16,7 @@
 //! | §7 | 束縛書式の太さ・斜体（檻 F1） |
 //! | §8 | 計測鍵の試験用書式の顔（檻 F2〜F4） |
 //! | §9 | 横書きの字の箱の上端の実測 |
+//! | §10 | 上限と測り直し |
 //!
 //! **較正**（実測 2026-09-12）——実装を次の
 //! 4 通りに壊すと、それぞれ本ファイルの述語が赤になることを確かめてある。
@@ -632,4 +633,186 @@ fn horizontal_char_box_top_is_measured_from_the_line_baseline() {
             "{mode:?} に束縛した物"
         );
     }
+}
+
+// ────────────────────────── §10 上限と測り直し
+
+fn probe_value(advance: f32) -> super::super::probe_cache::GlyphProbe {
+    super::super::probe_cache::GlyphProbe {
+        advance,
+        ink: crate::layout::GlyphInk {
+            baseline: 0.0,
+            ink_top: 0.0,
+            ink_bottom: 0.0,
+        },
+    }
+}
+
+/// 重みの定数は、`HashMap` の 1 枠（件 ＋ 制御 1 バイト）の伸びた直後の詰まり 7/16 と、
+/// ヒープの塊の頭書き 16 バイト・16 バイト刻みから出した下限を下回らない。型が太ると赤。
+#[test]
+fn probe_cache_weights_cover_the_worst_case_of_their_types() {
+    use std::mem::size_of;
+    use std::sync::Arc;
+
+    use super::super::probe_cache::{
+        CondId, CondSlot, GlyphProbe, KEPT_ENTRY_BYTES, ProbesByText, TALK_KEY_BYTES, cond_bytes,
+        talk_entry_bytes,
+    };
+    use crate::look::FontKey;
+
+    let worst_slot = |entry: usize| ((entry + 1) * 16).div_ceil(7);
+    let block = |len: usize| 16 + len.next_multiple_of(16);
+    let talk_entry = size_of::<(Arc<str>, Option<GlyphProbe>)>();
+
+    assert!(KEPT_ENTRY_BYTES >= worst_slot(size_of::<((CondId, char), GlyphProbe)>()));
+    for len in [1, 3, 4, 15, 16, 40] {
+        assert!(
+            talk_entry_bytes(len) >= worst_slot(talk_entry) + block(16 + len),
+            "字の綴り {len} バイト"
+        );
+        assert!(
+            cond_bytes(len) >= 2 * size_of::<CondSlot>() + block(len),
+            "家族名 {len} バイト"
+        );
+    }
+    let smallest_inner_table = 4 * (talk_entry + 1) + 16 + 16;
+    assert!(
+        TALK_KEY_BYTES >= worst_slot(size_of::<(FontKey, ProbesByText)>()) + smallest_inner_table
+    );
+}
+
+/// 成功だけ手放すと、失敗の件は引けたまま残り、重みは成功の件の分だけ減る。
+#[test]
+fn dropping_successes_keeps_failures_and_frees_exactly_the_successes() {
+    use super::super::probe_cache::{TalkProbes, talk_entry_bytes};
+
+    let key = default_look().font_key();
+    let mut talk = TalkProbes::default();
+    for text in ["あ", "い", "う"] {
+        talk.insert(true, &key, text, Some(probe_value(12.0)));
+    }
+    for text in ["x", "y"] {
+        talk.insert(true, &key, text, None);
+    }
+    let before = talk.weight();
+
+    let freed = talk.drop_successes();
+
+    assert_eq!(freed, 3 * talk_entry_bytes("あ".len()));
+    assert_eq!(talk.weight(), before - freed);
+    for text in ["x", "y"] {
+        assert!(
+            matches!(talk.get(&key, text), Some(None)),
+            "失敗 {text} は残る"
+        );
+    }
+    for text in ["あ", "い", "う"] {
+        assert!(talk.get(&key, text).is_none(), "成功 {text} は手放す");
+    }
+}
+
+/// 小さい上限の控えに失敗だけを入れ続けると、古い台詞の段 → 残す段 → 自分の成功の順に空けても
+/// 足りなくなったところで断られ、その見た目は測らない側へ回る。どの呼び出しの後も帳簿は上限以下で、
+/// 表から数え直した重みと一致する（残す段を空けた直後に同じ条件の字を入れるときも）。
+/// 上限に届いた info は 1 行だけ。
+#[test]
+fn a_small_cap_refuses_failures_by_suppressing_the_look_and_never_exceeds_the_cap() {
+    use std::rc::Rc;
+
+    use log_capture_kit::count_levels;
+
+    use super::super::probe_cache::{
+        KEPT_ENTRY_BYTES, ProbeCache, ProbeCond, TALK_KEY_BYTES, talk_entry_bytes,
+    };
+    use super::super::{FontCatalog, FontFace};
+
+    let cond = ProbeCond::new(
+        &FontFace::regular("Yu Gothic"),
+        false,
+        false,
+        12.0,
+        WritingMode::HorizontalTb,
+    );
+    let entry = talk_entry_bytes("x0".len());
+    let cap = cond.bytes() + 4 * KEPT_ENTRY_BYTES + TALK_KEY_BYTES + 6 * entry;
+    let cache = ProbeCache::with_cap(cap);
+    let check = |cache: &ProbeCache| {
+        assert!(
+            cache.weight() <= cache.cap(),
+            "帳簿 {} が上限を超えた",
+            cache.weight()
+        );
+        assert_eq!(cache.weight(), cache.recount(), "帳簿が表と食い違う");
+    };
+    let key = default_look().font_key();
+    let other = look_with(|l| l.bold = true).font_key();
+
+    let tight = ProbeCache::with_cap(cond.bytes() + 2 * KEPT_ENTRY_BYTES);
+    let tight_talk = tight.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let tight_id = tight.enter(cond.clone());
+    for ch in ['あ', 'い', 'う'] {
+        tight.keep(tight_id, ch, probe_value(12.0), tight_talk);
+        check(&tight);
+    }
+    assert!(
+        tight.kept(tight_id, 'う').is_some(),
+        "空けた後は条件の重みごと入れ直す"
+    );
+
+    let quiet_fonts = Rc::new(FontCatalog::with_faces(&[], &[]));
+    let quiet = cache.join_talk(Rc::clone(&quiet_fonts));
+    cache.talk_insert(quiet, &other, "q", Some(probe_value(1.0)));
+    quiet_fonts.forget_talk();
+    check(&cache);
+
+    let own = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let id = cache.enter(cond);
+    for ch in ['あ', 'い', 'う', 'え'] {
+        cache.keep(id, ch, probe_value(12.0), own);
+        check(&cache);
+    }
+    cache.talk_insert(own, &key, "成功", Some(probe_value(24.0)));
+    check(&cache);
+
+    let (stored, counts) = count_levels(|| {
+        let mut stored = 0;
+        while !cache.talk_suppressed(own, &key) {
+            let text = format!("x{stored}");
+            cache.talk_insert(own, &key, &text, None);
+            check(&cache);
+            if cache.talk_get(own, &key, &text).is_some() {
+                stored += 1;
+            }
+        }
+        stored
+    });
+
+    assert_eq!(counts.info, 1, "上限に届いた記録は控えの寿命で 1 行");
+    assert!(stored > 0, "上限まで失敗は覚える");
+    assert!(
+        cache.talk_get(quiet, &other, "q").is_none(),
+        "黙った場所の古い表を捨てた"
+    );
+    assert!(cache.kept(id, 'あ').is_none(), "残す段を捨てた");
+    assert!(
+        cache.talk_get(own, &key, "成功").is_none(),
+        "自分の成功を捨てた"
+    );
+    for n in 0..stored {
+        assert!(
+            matches!(cache.talk_get(own, &key, &format!("x{n}")), Some(None)),
+            "覚えた失敗 x{n} は残る"
+        );
+    }
+    let refused = format!("x{stored}");
+    assert!(
+        cache.talk_get(own, &key, &refused).is_none(),
+        "断られた失敗は覚えない"
+    );
+    cache.leave_talk(own);
+    cache.leave_talk(quiet);
+    cache.leave(id);
+    check(&cache);
+    assert_eq!(cache.weight(), 0);
 }

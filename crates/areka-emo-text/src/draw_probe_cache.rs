@@ -7,15 +7,19 @@
 //! 重みは「上限の下でその件が実際に占めうる最大のバイト」（std の `HashMap` の枠の詰まりの
 //! 下限 7/16 と、Windows の既定のヒープの 16 バイト刻み・塊ごとの 16 バイトの頭書きを見込む）。
 //!
-//! **層規律**: COM 層の子——UI スレッド専有。測る処理は持たず、入れ物と重みの定数だけを置く。
+//! 上限に届いたら、台詞の番号が進んだ古い台詞の段 → 残す段 → 入れようとしている場所の台詞の段の
+//! 成功、の順に表を丸ごと手放す（表の並びに頼らないので、同じ使い方なら同じ字が残る）。
+//!
+//! **層規律**: COM 層の子——UI スレッド専有。測る処理は持たず、入れ物と重みの帳簿だけを置く。
 
-// 控えの持ち主と引き・入れの口がまだ無いあいだ、型と定数は未使用になる。
-#![allow(dead_code)]
-
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use super::FontFace;
+use tracing::info;
+
+use super::{FontCatalog, FontFace};
 use crate::layout::GlyphInk;
 use crate::look::FontKey;
 use crate::writing::WritingMode;
@@ -72,6 +76,8 @@ pub(super) struct ProbeCond {
     pub(super) mode: WritingMode,
 }
 
+// 計測器がまだ控えを通さないあいだ未使用。
+#[allow(dead_code)]
 impl ProbeCond {
     /// 束縛書式へ渡すのと同じ顔・太字・斜体・大きさ・書字方向から作る。
     pub(super) fn new(
@@ -185,5 +191,333 @@ impl TalkProbes {
         let freed = self.weight;
         *self = TalkProbes::default();
         freed
+    }
+}
+
+/// 条件の表の 1 つの席（`cond` が `None` なら空いた番号）。
+pub(super) struct CondSlot {
+    cond: Option<ProbeCond>,
+    owners: u32,
+    charged: bool,
+}
+
+/// 台詞の段の 1 つの席（台帳の写しと、表の件が属する台詞の番号）。
+struct TalkSlot {
+    fonts: Rc<FontCatalog>,
+    epoch: u64,
+    probes: TalkProbes,
+}
+
+/// 字の幅の控え（全部の文字の場所で 1 つ・UI スレッド専有）。
+pub(crate) struct ProbeCache {
+    cap: usize,
+    weight: Cell<usize>,
+    kept: RefCell<HashMap<(CondId, char), GlyphProbe>>,
+    conds: RefCell<Vec<CondSlot>>,
+    talks: RefCell<Vec<Option<TalkSlot>>>,
+    reached: Cell<bool>,
+    probes: Cell<u64>,
+    overflows: Cell<u64>,
+    peak: Cell<usize>,
+}
+
+// 計測器がまだ控えを通さないあいだ未使用。
+#[allow(dead_code)]
+impl ProbeCache {
+    /// 本番の上限（[`PROBE_CACHE_CAP_BYTES`]）の控え。
+    pub(crate) fn new() -> ProbeCache {
+        ProbeCache::with_cap(PROBE_CACHE_CAP_BYTES)
+    }
+
+    /// 上限 `cap` バイトの控え（本番は [`ProbeCache::new`] を通す）。
+    pub(super) fn with_cap(cap: usize) -> ProbeCache {
+        ProbeCache {
+            cap,
+            weight: Cell::new(0),
+            kept: RefCell::new(HashMap::new()),
+            conds: RefCell::new(Vec::new()),
+            talks: RefCell::new(Vec::new()),
+            reached: Cell::new(false),
+            probes: Cell::new(0),
+            overflows: Cell::new(0),
+            peak: Cell::new(0),
+        }
+    }
+
+    /// 計測器が生まれたときに条件を引き（無ければ足す・重みはまだ足さない）、持ち主を 1 増やす。
+    pub(super) fn enter(&self, cond: ProbeCond) -> CondId {
+        let mut conds = self.conds.borrow_mut();
+        let index = match conds.iter().position(|s| s.cond.as_ref() == Some(&cond)) {
+            Some(i) => i,
+            None => {
+                let slot = CondSlot {
+                    cond: Some(cond),
+                    owners: 0,
+                    charged: false,
+                };
+                match conds.iter().position(|s| s.cond.is_none()) {
+                    Some(i) => {
+                        conds[i] = slot;
+                        i
+                    }
+                    None => {
+                        conds.push(slot);
+                        conds.len() - 1
+                    }
+                }
+            }
+        };
+        conds[index].owners += 1;
+        CondId(index as u32)
+    }
+
+    /// 計測器を捨てるときに持ち主を 1 減らす。字を持たない条件はすぐ空け、字を持つ条件は
+    /// 上限で残す段を空けるまで残す（その字は上限の内に数え続ける）。
+    pub(super) fn leave(&self, id: CondId) {
+        let mut conds = self.conds.borrow_mut();
+        let slot = &mut conds[id.0 as usize];
+        slot.owners -= 1;
+        if slot.owners == 0 && !slot.charged {
+            slot.cond = None;
+        }
+    }
+
+    /// 残す段を引く（書き込みなし）。
+    pub(super) fn kept(&self, id: CondId, ch: char) -> Option<GlyphProbe> {
+        self.kept.borrow().get(&(id, ch)).copied()
+    }
+
+    /// 残す段へ入れる（引いて無かった字だけ）。条件の最初の字なら条件の重みも一緒に通す。
+    /// 断られたら入れない。
+    pub(super) fn keep(&self, id: CondId, ch: char, probe: GlyphProbe, own: TalkId) {
+        let need = |cache: &ProbeCache| {
+            let conds = cache.conds.borrow();
+            let slot = &conds[id.0 as usize];
+            match (&slot.cond, slot.charged) {
+                (Some(cond), false) => KEPT_ENTRY_BYTES + cond.bytes(),
+                _ => KEPT_ENTRY_BYTES,
+            }
+        };
+        if !self.admit_exact(need, own) {
+            return;
+        }
+        self.conds.borrow_mut()[id.0 as usize].charged = true;
+        let previous = self.kept.borrow_mut().insert((id, ch), probe);
+        debug_assert!(previous.is_none(), "残す段の同じ字を 2 度入れた");
+    }
+
+    /// `need` の重みを足せるようにして足す。空けたことで `need` が変わった（条件の重みや台詞の段の
+    /// 鍵の重みが要るようになった）ら、足した分を返して数え直す（2 度目の空けでは変わらない）。
+    fn admit_exact(&self, need: impl Fn(&ProbeCache) -> usize, own: TalkId) -> bool {
+        loop {
+            let bytes = need(self);
+            if !self.admit(bytes, own) {
+                return false;
+            }
+            if need(self) == bytes {
+                return true;
+            }
+            self.weight.set(self.weight.get() - bytes);
+        }
+    }
+
+    /// `bytes` を足せるようにする。足せたら帳簿に足して true。上限を超えるなら、古い台詞の段を
+    /// 全部 → 残す段を丸ごと → `own` の台詞の段の成功、の順に空け、なお足りなければ断る。
+    pub(super) fn admit(&self, bytes: usize, own: TalkId) -> bool {
+        let fits = |cache: &ProbeCache| cache.weight.get() + bytes <= cache.cap;
+        if !fits(self) {
+            if !self.reached.replace(true) {
+                info!(
+                    cap = self.cap,
+                    weight = self.weight.get(),
+                    kept = self.kept.borrow().len(),
+                    conds = self.live_conds(),
+                    "字の幅の控えが上限に届いた——成功した字を捨てて、要るときに測り直す"
+                );
+            }
+            self.overflows.set(self.overflows.get() + 1);
+            self.drop_stale_talks();
+            if !fits(self) {
+                self.drop_kept();
+            }
+            if !fits(self) {
+                let freed = self.with_talk(own, |t| t.probes.drop_successes());
+                self.release(freed);
+            }
+            if !fits(self) {
+                return false;
+            }
+        }
+        self.weight.set(self.weight.get() + bytes);
+        self.peak.set(self.peak.get().max(self.weight.get()));
+        true
+    }
+
+    fn release(&self, bytes: usize) {
+        self.weight.set(self.weight.get() - bytes);
+    }
+
+    fn live_conds(&self) -> usize {
+        self.conds
+            .borrow()
+            .iter()
+            .filter(|s| s.cond.is_some())
+            .count()
+    }
+
+    fn drop_stale_talks(&self) {
+        let mut freed = 0;
+        for slot in self.talks.borrow_mut().iter_mut().flatten() {
+            let epoch = slot.fonts.talk_epoch();
+            if slot.epoch != epoch {
+                freed += slot.probes.reset();
+                slot.epoch = epoch;
+            }
+        }
+        self.release(freed);
+    }
+
+    fn drop_kept(&self) {
+        let mut freed = std::mem::take(&mut *self.kept.borrow_mut()).len() * KEPT_ENTRY_BYTES;
+        for slot in self.conds.borrow_mut().iter_mut() {
+            if slot.charged {
+                slot.charged = false;
+                freed += slot.cond.as_ref().map_or(0, ProbeCond::bytes);
+                if slot.owners == 0 {
+                    slot.cond = None;
+                }
+            }
+        }
+        self.release(freed);
+    }
+
+    fn with_talk<R>(&self, own: TalkId, f: impl FnOnce(&mut TalkSlot) -> R) -> R {
+        let mut talks = self.talks.borrow_mut();
+        f(talks[own.0 as usize]
+            .as_mut()
+            .expect("台詞の段の席は計測器が持つあいだ埋まっている"))
+    }
+
+    /// 計測器が生まれたときに台詞の段の席を 1 つ取る（台帳の写しと今の台詞の番号を持つ）。
+    pub(super) fn join_talk(&self, fonts: Rc<FontCatalog>) -> TalkId {
+        let slot = TalkSlot {
+            epoch: fonts.talk_epoch(),
+            fonts,
+            probes: TalkProbes::default(),
+        };
+        let mut talks = self.talks.borrow_mut();
+        let index = match talks.iter().position(Option::is_none) {
+            Some(i) => {
+                talks[i] = Some(slot);
+                i
+            }
+            None => {
+                talks.push(Some(slot));
+                talks.len() - 1
+            }
+        };
+        TalkId(index as u32)
+    }
+
+    /// 台詞の段を引く。外の `None`＝未測定、内の `None`＝測れなかった。
+    pub(super) fn talk_get(
+        &self,
+        own: TalkId,
+        key: &FontKey,
+        text: &str,
+    ) -> Option<Option<GlyphProbe>> {
+        self.with_talk(own, |t| t.probes.get(key, text))
+    }
+
+    /// この台詞のあいだ測らない見た目か。
+    pub(super) fn talk_suppressed(&self, own: TalkId, key: &FontKey) -> bool {
+        self.with_talk(own, |t| t.probes.is_suppressed(key))
+    }
+
+    /// 台詞の段へ入れる（引いて無かった字だけ）。断られた失敗はその見た目を測らない側へ回す。
+    pub(super) fn talk_insert(
+        &self,
+        own: TalkId,
+        key: &FontKey,
+        text: &str,
+        probe: Option<GlyphProbe>,
+    ) {
+        let admitted = self.admit_exact(
+            |cache| cache.with_talk(own, |t| t.probes.insert_bytes(key, text)),
+            own,
+        );
+        self.with_talk(own, |t| t.probes.insert(admitted, key, text, probe));
+    }
+
+    /// 台詞の切れ目: 席の表を器ごと手放して重みを返し、席の台詞の番号を今の番号にする。
+    pub(super) fn reset_talk(&self, own: TalkId) {
+        let freed = self.with_talk(own, |t| {
+            t.epoch = t.fonts.talk_epoch();
+            t.probes.reset()
+        });
+        self.release(freed);
+    }
+
+    /// 計測器を捨てるとき: 席の表を手放して重みを返し、席を空ける。
+    pub(super) fn leave_talk(&self, own: TalkId) {
+        let slot = self.talks.borrow_mut()[own.0 as usize]
+            .take()
+            .expect("台詞の段の席は計測器が持つあいだ埋まっている");
+        self.release(slot.probes.weight());
+    }
+
+    /// 字を 1 回測ったことを数える（上限で捨てた字の測り直しも含む）。
+    pub(super) fn note_probe(&self) {
+        self.probes.set(self.probes.get() + 1);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn weight(&self) -> usize {
+        self.weight.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probes(&self) -> u64 {
+        self.probes.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cap(&self) -> usize {
+        self.cap
+    }
+
+    /// 帳簿を通さず表から数え直した重み（残す段の件 ＋ 字を持つ条件 ＋ 全部の席の台詞の段）。
+    #[cfg(test)]
+    pub(crate) fn recount(&self) -> usize {
+        let kept = self.kept.borrow().len() * KEPT_ENTRY_BYTES;
+        let conds: usize = self
+            .conds
+            .borrow()
+            .iter()
+            .filter(|s| s.charged)
+            .filter_map(|s| s.cond.as_ref().map(ProbeCond::bytes))
+            .sum();
+        let talks: usize = self
+            .talks
+            .borrow()
+            .iter()
+            .flatten()
+            .map(|s| s.probes.weight())
+            .sum();
+        kept + conds + talks
+    }
+}
+
+impl Drop for ProbeCache {
+    fn drop(&mut self) {
+        if self.probes.get() > 0 {
+            info!(
+                probes = self.probes.get(),
+                overflows = self.overflows.get(),
+                peak = self.peak.get(),
+                cap = self.cap,
+                "字の幅の控えを閉じる"
+            );
+        }
     }
 }
