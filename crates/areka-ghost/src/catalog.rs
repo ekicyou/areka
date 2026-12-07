@@ -198,7 +198,7 @@ pub fn list_all_shells(ghost_dir: &Path) -> Vec<ShellEntry> {
 }
 
 /// シェルの列挙の本体。`include_hidden` が偽なら `menu,hidden` を除く。
-fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEntry> {
+pub(crate) fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEntry> {
     subdirs(&ghost_dir.join("shell"))
         .into_iter()
         .filter_map(|(_, dir)| shell_at(&dir, include_hidden).ok())
@@ -278,7 +278,7 @@ fn descript_of(dir: &Path, descript: &Path) -> Result<BTreeMap<String, String>, 
 }
 
 /// フォルダの末尾の名前。走査は UTF-8 の名前だけを渡し、エイリアスの先は UTF-8 の文字列から来る。
-fn folder_name(dir: &Path) -> String {
+pub(crate) fn folder_name(dir: &Path) -> String {
     dir.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
