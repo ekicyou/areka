@@ -3,6 +3,7 @@
 //! 決め方の判断は [`resolve`]（環境変数と記憶は値で受け、根が在るかと相対の解決だけはその場で見る）。プロセスの環境変数と
 //! 起動前の記憶を読むのは、この下の薄い口だけ。
 
+pub mod alias;
 pub mod report;
 mod resolve;
 pub mod user_root;
