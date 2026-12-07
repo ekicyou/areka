@@ -235,7 +235,7 @@ fn check_for_write_accepts_existing_folders() {
 }
 
 #[test]
-fn check_for_write_refuses_skipped_and_missing_rows_in_table_order() {
+fn check_for_write_refuses_unreadable_and_missing_rows_in_table_order_but_not_duplicates() {
     let tmp = TempPath::under_target("alias-check-refuse");
     let dir = tmp.path().join("emo2");
     std::fs::create_dir_all(&dir).unwrap();
@@ -253,10 +253,6 @@ fn check_for_write_refuses_skipped_and_missing_rows_in_table_order() {
             RowRefusal {
                 row: r"repos\rel".into(),
                 reason: "relative",
-            },
-            RowRefusal {
-                row: format!(r"{ok}\"),
-                reason: "duplicate",
             },
         ]
     );

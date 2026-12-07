@@ -119,7 +119,8 @@ pub fn decode_aliases(env: [Option<OsString>; 3], memory: [Option<String>; 3]) -
     }
 }
 
-/// 書く前の検査: 読みで飛ぶ行と、今フォルダが無い行（`missing`）を表の順に返す。
+/// 書く前の検査: 読めない行と、今フォルダが無い行（`missing`）を表の順に返す。
+/// 重複は断らない（起動の読みで先の行が勝ち、後の行は warn で飛ぶ）。
 pub fn check_for_write(kind: AliasKind, value: &str) -> Result<(), Vec<RowRefusal>> {
     let refusals: Vec<RowRefusal> = decode_rows(kind, memory_rows(value))
         .into_iter()
@@ -131,10 +132,7 @@ pub fn check_for_write(kind: AliasKind, value: &str) -> Result<(), Vec<RowRefusa
                 reason: "missing",
             }),
             Err(AliasSkip::Unreadable { row, reason, .. }) => Some(RowRefusal { row, reason }),
-            Err(AliasSkip::Duplicate { row, .. }) => Some(RowRefusal {
-                row,
-                reason: "duplicate",
-            }),
+            Err(AliasSkip::Duplicate { .. }) => None,
         })
         .collect();
     if refusals.is_empty() {

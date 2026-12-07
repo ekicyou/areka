@@ -252,7 +252,7 @@ SSP のゴーストを使う: SSP のフォルダ（ssp.exe があり、直下�
 ・作業フォルダの名前（パスの最後のフォルダ名）が、探すときと隠すときの名前になります。D:\repos\emo2 なら、フォルダ名 emo2 のゴーストとして扱われ、置き場の emo2 を隠します。メニューに出る名前は、今までどおりゴーストが自分で名乗る名前です。
 
 書き方は 2 通りあります。
-1. areka の MCP の set_property で、App の層の鍵として書く。たとえば名前に areka.alias.ghost、値に D:\repos\emo2|D:\repos\foo を渡します。書けたときは「OK:written to the app layer; aliases take effect from the next start」と返ります。相対パスの行・形の合わない行・今フォルダが無い行・前の行と同じ名前の行が 1 つでもあると、値は丸ごと書かれず（何も書き換わりません）、その行と理由を並べた「NG:alias rows refused: <行> (<理由>); …」が返ります。ゴーストの台本・SHIORI からは、この鍵は書けません。
+1. areka の MCP の set_property で、App の層の鍵として書く。たとえば名前に areka.alias.ghost、値に D:\repos\emo2|D:\repos\foo を渡します。書けたときは「OK:written to the app layer; aliases take effect from the next start」と返ります。相対パスの行・形の合わない行・今フォルダが無い行が 1 つでもあると、値は丸ごと書かれず（何も書き換わりません）、その行と理由を並べた「NG:alias rows refused: <行> (<理由>); …」が返ります。ゴーストの台本・SHIORI からは、この鍵は書けません。
 2. 環境変数で渡す。次の 3 つがあり、設定して起動すると、対応する鍵の値の代わりにその値を使います（書式は同じです）。
 　・AREKA_ALIAS_GHOST（areka.alias.ghost の代わり）
 　・AREKA_ALIAS_BALLOON（areka.alias.balloon の代わり）
