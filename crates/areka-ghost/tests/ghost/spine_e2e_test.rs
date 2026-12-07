@@ -181,16 +181,29 @@ pub(crate) const GREETING: &str = r"\s[0]hello\e";
 /// 初回起動の起動系列（OnInitialize→username の先読み→OnFirstBoot→OnBoot（挨拶）→basewareversion）を
 /// 積んだ台本。username は既定の username の世界を写して 204、OnFirstBoot も 204 で OnBoot へ落ちる。
 pub(crate) fn boot_script() -> ScriptedShioriBackendBuilder {
+    boot_script_with(GREETING)
+}
+
+/// [`boot_script`] の `OnBoot` の挨拶を `greeting` に差し替えた形。
+pub(crate) fn boot_script_with(greeting: &str) -> ScriptedShioriBackendBuilder {
     ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
         .get("username", Ok(None))
         .get("OnFirstBoot", Ok(None))
-        .get("OnBoot", Ok(Some(GREETING.to_string())))
+        .get("OnBoot", Ok(Some(greeting.to_string())))
         .notify("basewareversion", Ok(()))
 }
 
 /// [`boot_script`] の起動系列が SHIORI へ届く順の期待（Status を除く）。events 表から導く。
 pub(crate) fn expected_boot_prefix(config: &areka_kanade::KanadeConfig) -> Vec<RecordedCall> {
+    expected_boot_prefix_with(config, GREETING)
+}
+
+/// [`boot_script_with`] の起動系列が SHIORI へ届く順の期待（Status を除く）。
+pub(crate) fn expected_boot_prefix_with(
+    config: &areka_kanade::KanadeConfig,
+    greeting: &str,
+) -> Vec<RecordedCall> {
     use areka_kanade::{events, resources};
     let inactive = &areka_kanade::ExecutionSnapshot::INACTIVE;
     vec![
@@ -203,7 +216,7 @@ pub(crate) fn expected_boot_prefix(config: &areka_kanade::KanadeConfig) -> Vec<R
         expected_from_shiori_call(events::on_first_boot(inactive, 0)),
         expected_from_shiori_call(events::on_boot(config, inactive)),
         // 挨拶の台詞は再生の前に OnTranslate へかける（偽の SHIORI の既定は 204）。
-        expected_translate(GREETING, &events::on_boot(config, inactive)),
+        expected_translate(greeting, &events::on_boot(config, inactive)),
         expected_from_shiori_call(events::baseware_version(config, inactive)),
     ]
 }

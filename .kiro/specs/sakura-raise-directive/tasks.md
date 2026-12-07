@@ -98,7 +98,7 @@
   - _Requirements: 7.3, 7.4_
 
 - [ ] 5. 本番の結線での通しの試験と仕上げ
-- [ ] 5.1 台本から SHIORI へ送り、返事で置き換える通しの試験を足す
+- [x] 5.1 台本から SHIORI へ送り、返事で置き換える通しの試験を足す
   - mock の SHIORI（spine の通しの試験の部品）で、起動の挨拶の台本 `\0A\![raise,OnX,a,,"b,c"]B\e` から `OnX` の GET が Reference0＝`a`・Reference1＝空・Reference2＝`b,c` で届く
   - `OnX` が台本を返すとその台本が再生され、204 なら `B` まで再生される。置き換えた後に古い台本の後ろの `\![raise,OnZ]` は届かない
   - `\![notify,OnY]` で `OnY` が NOTIFY で届き、台本は止まらない
