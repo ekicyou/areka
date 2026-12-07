@@ -278,6 +278,8 @@ impl ProbeCache {
     /// 残す段を引く（書き込みなし）。
     fn kept(&self, id: CondId, ch: char) -> Option<GlyphProbe>;
     /// 残す段へ入れる（条件の最初の字なら条件の重みも一緒に `admit` へ通す・断られたら入れない）。
+    /// `admit` が残す段を空けて条件の `charged` を下ろした後は、条件の重みの要否を数え直してから入れる
+    /// （空ける前に `charged` だった条件の字を、件の重みだけで入れない）。
     fn keep(&self, id: CondId, ch: char, probe: GlyphProbe, own: &mut TalkProbes);
     /// `bytes` を足せるようにする。足せたら帳簿に足して true。空け方は「入れるときの許し」の図。
     fn admit(&self, bytes: usize, own: &mut TalkProbes) -> bool;
@@ -363,6 +365,7 @@ struct ProbeCond {
 }
 ```
 
+- 作るところでは `let FontFace { family, weight, stretch, style } = &picked.face;` のように `FontFace` の欄を全部ほどく（`is_default_look` と同じ形）。`FontFace` に欄が増えたとき、`ProbeCond` へ足し忘れるとコンパイルが通らない。
 - 作るのは `DWriteMetrics::new_shared` だけで、束縛書式に渡したのと同じ `picked.face`・`looks.default.bold`／`italic`・`font.height`・`mode` から作る。太字と斜体は `FontFace::weight_with`／`style_with` を通した後の値で持つ（`try_create_format` が DirectWrite へ渡す値そのもの・locale は定数 `ja-JP`）。
 - 同じ `ProbeCond` の束縛書式は同じ設定になる（同じ `try_create_format` の引数 ＋ 同じ `DirectionRecipe::for_mode(mode)`）。よって場所 A が測って入れた値を場所 B が引いても、場所 B の束縛書式で測った値とビットで同じ（要件 2.4。試験で固定する）。
 - 書字方向を欄に持つので、横書きと縦書きの場所は同じ字でも別の件になる（要件 2.3）。
@@ -482,7 +485,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 
 ### Integration Tests（実の DirectWrite・`DWriteMetrics` を通す）
 
-1. **3 つ以上の場所で上限を超えない**（6.1・1.1〜1.4・3.3・4.2）: `with_cap(16 KiB)` の控えを、見た目の違う 3 つの計測器（横書き 12・横書き 16・縦書き 12）で共有し、各 300 字の別々の漢字を既定の見た目と既定でない見た目で測る。測るたびに `weight() ≤ cap()`。`count_levels` で上限に届いた info が 1 件だけ。同じ順で 2 回回すと、各回の `probes()` の数が同じ（決定論）。
+1. **3 つ以上の場所で上限を超えない**（6.1・1.1〜1.4・3.3・4.2）: `with_cap(16 KiB)` の控えを、見た目の違う 3 つの計測器（横書き 12・横書き 16・縦書き 12）で共有し、各 300 字の別々の漢字を既定の見た目と既定でない見た目で測る。測るたびに `weight() ≤ cap()` と、帳簿の重みが不変条件の式（残す段の件 ＋ `charged` の条件 ＋ 全部の台詞の段）と一致すること（残す段を空けた直後に、空ける前から `charged` だった条件の字を入れる場合を含む）。`count_levels` で上限に届いた info が 1 件だけ。同じ順で 2 回回すと、各回の `probes()` の数が同じ（決定論）。
 2. **捨てた字の測り直しがビットで同じ**（6.2・2.1・2.2）: 「あ」と「𠮷」とクラスタ 1 つを測って値を控え、上限を超える字を測って空けさせ（`probes()` の増えで空いたことを確かめる）、同じ字を測り直すと送り幅とインクの 4 つの `f32` が `to_bits` で同じ。
 3. **見た目か書字方向の違う場所で取り違えない**（6.3・2.3）: 大きさ 12 と 24、横書きと縦書きの計測器が同じ控えを共有して同じ字を交互に測り、各値が「自前の控えで作った同じ見た目・同じ向きの計測器」の値とビットで同じ。`draw_probe_invariant_tests.rs` に置く。
 4. **同じ条件の場所は残す段を共有し、値は束縛書式の値と同じ**（2.4）: 同じフォントの計測器 2 つで、1 つ目が測った字を 2 つ目が引くと `probes()` が増えず、値は自前の控えの計測器の値とビットで同じ。`draw_probe_invariant_tests.rs` に置く。
@@ -521,6 +524,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 危険:
 
 - `draw_metrics.rs` は 880〜920 行になる見込み（1,000 行の目安の内）。溢れそうなら、試験の観測口の doc を縮める（本番の型は分けない・新しいファイルは足せない）。
+- `draw_format_metrics_tests.rs` の字面の檻は、`draw_metrics.rs` の中の `try_create_format(`（括弧つき）の出現数を 1 と数える。新しい doc ではこの関数名を括弧を付けずに書く。
 - 試験が `ProbeCache` を作って捨てるたびに info が 1 行出る。info を文言や target で絞らずに数える既存の試験は無い（`attach_wiring_test.rs`・`actor_region_collapse_tests.rs`・`tests/areka_balloon_fixture` は文言か target で絞る）。
 
 ## Supporting References
