@@ -58,7 +58,7 @@
   - _Dispatch: standard — プロセスの置き場と口の結線_
   - _Requirements: 1.1, 1.2, 5.3, 5.8, 7.5_
 
-- [ ] 2.3 送れたマウスの操作を履歴に積むよう結線する
+- [x] 2.3 送れたマウスの操作を履歴に積むよう結線する
   - マウスの結線にゴースト名（一覧の値を切り詰めたもの）の欄を足す。既存の構築子は空の名で作り、既存の試験の構築を変えない
   - マウスを kanade へ送る 1 か所で、送る前に入力を写し、送れたときだけ「マウスを積む」を呼ぶ。送れなければ今のとおり警告だけで積まない
   - マウスの結線の口にゴースト名の引数を足し、中で kanade の外の口の設置（冪等）を呼ぶ。呼び手（入力の層の試験 4 つ・セッションの試験の支え）に名を足し、ゴーストのセッションの実行系は一覧の名を渡す（その関数を公開にする）
@@ -140,3 +140,4 @@
 - 並走の sakura-raise-directive も `actor.rs` の `execute_batch` に引数 `boot_record: Option<&BootRecordSink>` と `Action::RecordBoot` を足す（27826a21e）。後から着地する側が両方の引数を並べて合わせ、`Action` の網羅の match の試験には後の側が腕を足す。
 - 殻の試験は空の名を渡す `execute_actions` を通さず、`execute_batch` を固有のゴースト名で直に呼ぶ（共有の記録口をゴースト名で引き分けるため）。
 - 応答の履歴の `ResponseHistory::push` は `Option<PushResult>` を返す（Hover は None）。切り詰め（1,024 字・引数 32 個・ゴースト名）は `push` の中でまとめて行うので、積む口の側で切り直さない。`latest_id()`・`set_wake_kinds()`・`KindSet` の口も型の側にある。
+- `cargo test -p areka-ghost` の shiori4_* はこの作業木の `target` に検体の DLL・ホストが無いと赤になる。先に `cargo build -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host`（i686・x86_64）を建てる。

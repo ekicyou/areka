@@ -34,7 +34,11 @@ pub(crate) fn rewire_runtime_consumers(
     // kanade Sender クローンで MouseWiring を作って預ける（`bind_pending_input` が席の表へ移す）。region は押された時に窓の席の
     // RuntimeWiring（`put_session` が席の表へ据える）の presenter で解く。
     let sender = runtime.kanade().clone();
-    areka_input::wire_mouse_input(world, sender);
+    areka_input::wire_mouse_input(
+        world,
+        sender,
+        &areka_ghost::config::listed_ghost_name(runtime.mount()),
+    );
     // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
     (BodySystems::of(world).after_runtime_wired)(world, runtime);
     // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
