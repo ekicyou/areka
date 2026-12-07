@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""`heap_map` の核の自己試験（手で組んだ出来事の並びを地図へ足し、段・留め具・帰し方・Extents を比べる）。
+"""`heap_map` の核と入口 `heap-map.py` の自己試験（手で組んだ出来事の並びを地図へ足し、段・留め具・帰し方・Extents を比べる）。
 
     python tools/perf/heap_map_selftest.py
 
-ファイルも xperf も使わない。各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。
+xperf は使わない。入口のケースだけ `target\\perf-loop-tmp\\` の下に dumper の断片を書いて読ませる。
+各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。
 """
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 from pathlib import Path
+from unittest import mock
 
 _TOOLS_DIR = Path(__file__).resolve().parent
 if str(_TOOLS_DIR) not in sys.path:
@@ -18,6 +21,7 @@ if str(_TOOLS_DIR) not in sys.path:
 
 import heap_map  # noqa: E402
 from heap_map import DumperEvent, HeapMap, PathClass  # noqa: E402
+from perf_selftest_common import REPO_ROOT, invoke, work_dir  # noqa: E402
 
 TID_UI = 100
 TID_DRIVER = 200
@@ -342,11 +346,147 @@ def case_stack_matching(ng: list[str]) -> None:
              PathClass.AREKA_CALLED)])
 
 
+def case_add_stack_matches_apply(ng: list[str]) -> None:
+    """`add_stack` の速い道は `Stack` の `DumperEvent` を `apply` に渡すのと同じ地図を組む。"""
+    events = _one_step_events()
+    slow, fast = _build(events), HeapMap()
+    for e in events:
+        if e.kind == "Stack":
+            fast.add_stack(e.ts_ms, e.thread_id, int(e.fields["No."]), e.fields["Image!Function"])
+        else:
+            fast.apply(e)
+    _check(ng, "add_stack.same", (heap_map.render_steps(fast.steps(5.0)), fast.kind_counts),
+           (heap_map.render_steps(slow.steps(5.0)), slow.kind_counts))
+
+
+# --- 入口（heap-map.py）---------------------------------------------------------
+
+def _load_entry():
+    spec = importlib.util.spec_from_file_location("heap_map_entry", _TOOLS_DIR / "heap-map.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+DUMP_HEADERS = (
+    "BeginHeader",
+    "              HeapAlloc,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
+    "            Address,       Size, Source",
+    "               HeapFree,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
+    "            Address, __Reserved, Source",
+    "             HeapExtend,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
+    "            Address,  CommittedSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize",
+    "           HeapContract,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
+    "       DeCommitAddr,   DeCommitSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize",
+    "                  Stack,  TimeStamp,   ThreadID, No.,            Address,            Image!Function",
+    "EndHeader",
+)
+#: 範囲 1 つ（64 KB）に areka の留め具 1 つと外のスレッドの解放された塊 1 つ。範囲の前の塊の経路は読み飛ばす。
+DUMP_BODY = (
+    "              HeapAlloc,     900000,        areka.exe (38208),        100, 0x0000000000300000,"
+    " 0x0000000000001000, 0x00000040, LOWFRAG",
+    "                  Stack,     900000,        100,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap",
+    "                  Stack,     900000,        100,   2, 0x00007ff700000005,        areka.exe!main",
+    "             HeapExtend,    1000000,        areka.exe (38208),        100, 0x0000000000300000,"
+    " 0x000000000000ffc0, 65536, 0, 0, 0, 0, 0",
+    "              HeapAlloc,    1100000,        areka.exe (38208),        100, 0x0000000000300000,"
+    " 0x0000000000010020, 0x00000100, LOWFRAG",
+    "                  Stack,    1100000,        100,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap",
+    "                  Stack,    1100000,        100,   2, 0x00007ff700000002,"
+    "        areka.exe!core::ptr::drop_in_place<tuple$<u32,alloc::string::String> >",
+    "                  Stack,    1100000,        100,   3, 0x00007ff700000003,"
+    "        areka.exe!areka_seriko::looper::LoopRuntime::on_tick",
+    "              HeapAlloc,    1200000,        areka.exe (38208),        200, 0x0000000000300000,"
+    " 0x0000000000010200, 0x00000080, LOWFRAG",
+    "                  Stack,    1200000,        200,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap",
+    "                  Stack,    1200000,        200,   2, 0x00007ffb00000004,        igd10umt64xe.dll!0x00007ffb11112222",
+    "               HeapFree,    1500000,        areka.exe (38208),        200, 0x0000000000300000,"
+    " 0x0000000000010200,           , LOWFRAG",
+)
+TRACESTATS = ("Number of Processors : 22", "Total # Lost Buffers : 0", "Total # Lost Events  : {lost}", "")
+
+
+def _entry_inputs(root: Path, name: str, lines: tuple[str, ...], lost: int = 0) -> tuple[Path, Path]:
+    dump, stats = root / f"{name}.dump.txt", root / f"{name}.tracestats.txt"
+    dump.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    stats.write_text("\n".join(TRACESTATS).format(lost=lost), encoding="utf-8")
+    return dump, stats
+
+
+def _result_line(stdout: str) -> str:
+    lines = stdout.splitlines()
+    return lines[-1] if lines else ""
+
+
+def case_entry(ng: list[str]) -> None:
+    entry = _load_entry()
+    with work_dir("heap-map-") as root:
+        dump, stats = _entry_inputs(root, "ok", DUMP_HEADERS + DUMP_BODY)
+        texts = []
+        for out in (root / "out1", root / "out2"):
+            code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                     "--out", str(out)], 9)
+            _check(ng, "entry.ok.code", code, 0)
+            line = _result_line(stdout)
+            want = ("HEAP-MAP RESULT code=0 steps=1 areka_steps=1 external_steps=0 unpinned_steps=0 "
+                    "no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none out=")
+            _check(ng, "entry.ok.result", line[:len(want)], want)
+            _check(ng, "entry.ok.terminal", (stdout.isascii(), len(stdout.splitlines()) <= 3), (True, True))
+            names = sorted(p.name for p in out.iterdir()) if out.is_dir() else []
+            _check(ng, "entry.ok.files", names, sorted(entry.OUTPUT_FILES))
+            texts.append([(out / n).read_bytes() for n in sorted(entry.OUTPUT_FILES)] if names else [])
+        _check(ng, "entry.ok.deterministic", texts[0], texts[1])
+        steps = (root / "out1" / entry.STEPS_FILE).read_text(encoding="utf-8")
+        for want in ("path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick", "free_ms=1500.000",
+                     "class=external-thread"):
+            if want not in steps:
+                ng.append(f"entry.ok.steps: {want!a} missing")
+        summary = (root / "out1" / entry.SUMMARY_FILE).read_text(encoding="utf-8")
+        for want in ("code=0 steps=1 areka_steps=1", "kind HeapAlloc=3", "kind Stack=7", "step_gap_sec=5"):
+            if want not in summary:
+                ng.append(f"entry.ok.summary: {want!a} missing")
+        extents = (root / "out1" / entry.EXTENTS_FILE).read_text(encoding="utf-8")
+        _check(ng, "entry.ok.extents", extents, "T=1 extents_kb=64.0 live_kb=0.3\n")
+
+        no_extend = tuple(line for line in DUMP_HEADERS + DUMP_BODY if "HeapExtend," not in line)
+        dump, stats = _entry_inputs(root, "missing", no_extend)
+        out = root / "out-missing"
+        code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                 "--out", str(out)], 9)
+        _check(ng, "entry.missing", (code, " missing=HeapExtend " in _result_line(stdout), out.exists()),
+               (4, True, False))
+
+        no_stack = tuple(line for line in DUMP_HEADERS + DUMP_BODY if line not in DUMP_BODY or "Stack," not in line)
+        dump, stats = _entry_inputs(root, "nostack", no_stack)
+        code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                 "--out", str(out)], 9)
+        _check(ng, "entry.no_stack_events", (code, " missing=Stack " in _result_line(stdout), out.exists()),
+               (4, True, False))
+
+        dump, stats = _entry_inputs(root, "lost", DUMP_HEADERS + DUMP_BODY, lost=1)
+        code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                 "--out", str(out)], 9)
+        _check(ng, "entry.lost", (code, " lost_events=1 " in _result_line(stdout), out.exists()), (4, True, False))
+
+        code, _out, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                               "--out", str(root / "out1")], 9)
+        _check(ng, "entry.out_exists", code, 3)
+        code, _out, _err = invoke(entry.main, ["--dump", str(dump), "--out", str(out)], 9)
+        _check(ng, "entry.no_tracestats", code, 3)
+        code, _out, _err = invoke(entry.main, [str(dump), "--out", str(REPO_ROOT / "tools" / "heap-map-out")], 9)
+        _check(ng, "entry.etl_out_outside_target", (code, (REPO_ROOT / "tools" / "heap-map-out").exists()), (3, False))
+        with mock.patch.object(entry, "XPERF_DEFAULT_PATH", str(root / "no-xperf.exe")), \
+                mock.patch.dict(entry.os.environ, {"PATH": ""}):
+            code, stdout, _err = invoke(entry.main, [str(dump), "--out", str(out)], 9)
+        _check(ng, "entry.xperf_missing", (code, stdout.isascii(), out.exists()), (1, True, False))
+
+
 def run_cases(ng: list[str]) -> None:
     for case in (case_one_step, case_unpinned_after_free, case_external_only, case_areka_called, case_empty_step,
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
-                 case_extend_offset, case_free_clears_stack):
+                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_entry):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001

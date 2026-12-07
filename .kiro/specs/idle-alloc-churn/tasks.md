@@ -27,7 +27,7 @@
   - _Dispatch: standard, effort high — 番地の地図と帰し方の算法を設計の決まりから組む_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 3.3, 4.2, 5.7_
 
-- [ ] 2.2 道具の入口（読み込み・欠けの検査・書き出し・終了コード）を作る
+- [x] 2.2 道具の入口（読み込み・欠けの検査・書き出し・終了コード）を作る
   - ETL から xperf の dumper（記号つき）と tracestats を 1 回ずつ起こして流し読みする道と、書き出し済みの dumper と tracestats を読み直す道を持つ
   - 地図に要る出来事の種類の欠け、失った buffer・event が 0 でない時は、種類と数を要約の行に出して終了コード 4 で終え、部分の結果のファイルは書かない
   - xperf の失敗は 1、引数の不正・出力先が既に在る・ETL から読む時に出力先が作業木の `target\` の外なら 3 で終える
@@ -323,3 +323,4 @@
 ## Implementation Notes
 - heap-map: Extents は `HeapExtend` − `HeapContract` だけ（`HeapCommit` は対で出るので足さない）。dumper の `Stack` の行は事象の直後とは限らない（スレッド・時刻・フレーム番号で結ぶ）。LFH の区画の事象は記述子の番地しか持たず、塊は常に区画不明。実データは 1 件約 68 フレーム・約 14k 件/秒なので、20 分の dump は 10 億行規模（2.2 の読みの速さに注意）。
 - alloc-count-kit: 数える窓の受け手は `enabled` が常に真なので、区間の中では本番なら絞りで落ちる `debug!`／`trace!` の欄の式も評価されて数に入る（偽の赤の向き）。0 の檻が tracing の欄で赤になったら、受け手を `meta.is_span()` だけ真にする直しを先に考える。場所の採取（`max_sites > 0`）は TLS の破棄中・panic のバックトレース中の確保で固まりうるので、檻の失敗の時だけ使う。
+- heap-map の入口: 全窓の ETL の読みは xperf が律速で heap-4（3 億行）に 69 分。繰り返しは短い窓で取る。記号は記録した実行体の PDB を `--symbol-path` で渡す（基準は `target\perf\idle-alloc-churn\base-exe\`）。範囲の境をまたぐ塊は先頭の番地の範囲だけに属す。

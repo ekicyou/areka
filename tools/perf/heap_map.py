@@ -180,6 +180,15 @@ class HeapMap:
         elif kind == "HeapContract":
             self._add_extent(t, -_int(f["DeCommitSize"]))
 
+    def add_stack(self, t_ms: float, thread_id: int, no: int, frame: str) -> None:
+        """`Stack` の行を `DumperEvent` を作らずに足す（`apply` と同じ結果・行の大半が `Stack` なので速い道）。"""
+        self.kind_counts["Stack"] += 1
+        self._stack(t_ms, thread_id, no, frame)
+
+    def stack_targets(self) -> Mapping[int, object]:
+        """経路の行を待っている確保（スレッドごと）の生きた表。空の間に来た `Stack` の行はどの塊にも付かない。"""
+        return self._stack_target
+
     def extents_at(self, t_ms: float) -> float:
         i = bisect_right(self._extent_t, t_ms) - 1
         return self._extent_bytes[i] / 1024 if i >= 0 else 0.0
@@ -217,7 +226,10 @@ class HeapMap:
         self._live[addr] = rec
         if rec.range_idx is not None:
             self._kept.append(rec)
-        self._stack_target[tid] = (t, rec)
+            self._stack_target[tid] = (t, rec)
+        else:
+            # 新しい範囲の外の塊の経路はどの書き出しにも出ないので結ばない（`stack_targets` が空なら入口は経路の行を解かない）。
+            self._stack_target.pop(tid, None)
         self._mark_live(t, size)
 
     def _free(self, t: float, addr: int) -> None:
