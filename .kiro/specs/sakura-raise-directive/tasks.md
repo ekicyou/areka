@@ -78,7 +78,7 @@
   - _Dispatch: mechanical — 欄・腕・試験を消すだけで一覧を設計が与える_
   - _Requirements: 5.7, 8.2_
 
-- [ ] 4. 道具の台帳と文書
+- [x] 4. 道具の台帳と文書
 - [x] 4.1 (P) `check_script` の消費者台帳に `\![raise]`・`\![notify]` の担当を足す
   - 担当 `CommandConsumer::ScriptRaise`（doc comment に ukadoc の URL の裸の行を 2 つ・設計の綴りのまま）と行 `("raise", None, …)`・`("notify", None, …)`、見本の行 2 つを足す
   - `ukadoc-survey` は担当の doc comment の URL の行を字面で読むので、ほかの行と同じ裸の形で書く
@@ -89,7 +89,7 @@
   - _Dispatch: mechanical — 前例の行に沿って行と腕を足す_
   - _Requirements: 7.1, 7.2, 8.4_
 
-- [ ] 4.2 (P) 網羅台帳と互換の文書を実装に合わせる
+- [x] 4.2 (P) 網羅台帳と互換の文書を実装に合わせる
   - 網羅台帳の `\![raise,イベント名,r0,r1,r2...]` と `\![notify,…]` の行を、実装した状態・持ち主・互いへの `same-feature` の links・壊れ方とログの note に直す
   - `doc/COMPAT_ARCHITECTURE.md` §8 に設計の「互換の文書」の 8 行を、出典と根拠の欄つきで足す
   - 完了: 網羅台帳の検査（台帳を読む既存の試験・道具）が通り、§8 に 8 行が在る
