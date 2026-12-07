@@ -233,7 +233,7 @@
   - _Dispatch: standard — seriko と runtime をまたいで運び手を差し替える結線_
   - _Requirements: 5.1, 6.1_
 
-- [ ] 10.3 アクターをまたぐ刻みの通り道の確保 0 を数で固定する
+- [x] 10.3 アクターをまたぐ刻みの通り道の確保 0 を数で固定する
   - seriko の専用のテストのバイナリで、公開の口で起こしたアクターの inbox を通る刻みの確保が 0
   - runtime の lib のテストのバイナリに割り当て器の宣言を足し、バルーンの見え方の相とコマの提示の受け取りの確保が 0
   - runtime の専用のテストのバイナリで、刻みを送るスレッド＋seriko のアクター＋提示の通り道を実時間の 16 ms の格子で回し、刻みを送るスレッドとアクターの確保が 0（刻みを処理し終えたことを確かめてから区間を閉じる）
@@ -336,3 +336,4 @@
 - seriko の刻みは面ごとの作業の表（`LoopRuntime.drafts`）へ `PatternState::copy_from` で写し込み、中身が変われば interner で共有の表を引いて据える。作業の表は共有しない（共有すると次の書き換えで `Arc::make_mut` が表を写す）。`BTreeMap` は `remove`／`retain` では葉を残すが `clear` は解放する。
 - トークのスレッドは使い回す（`spawn_actor_reused`・`spawn_talk_on`）。alloc-count-kit の印はスレッドに付いたまま残るので、トークの上に組む檻は `spawn_talk_on` に自前の `ActorCarriers` を渡す（素の `spawn_talk` はプロセスで 1 つの持ち主で、別のテストのトークが同じスレッドに乗る）。
 - 文字のトークの物は `TalkOwner`（`talk_owner.rs`）に集め、`TalkEnded` で返す。割り込まれたトークの後に見た目が変わって組み直す時は、届かなかった残りの合図を空回しせず今ある字だけで区間の全文を組む（合図の写しをトークの後まで持たないため。最後まで届いたトークは前と同じ）。
+- 数える窓の受け手は `enabled` にいつも真を返すので、本番の既定（info）で消えている debug の観測が窓の中で点いて確保を出す。kit は直さず、テスト側で受け手を包んでその target だけを消す（`CostChannelOff`・crates/areka-seriko/tests と crates/areka-runtime/tests の alloc_count.rs）。

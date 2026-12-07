@@ -66,25 +66,42 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     if !wiring.attached {
         return;
     }
-    let mut cmds = Vec::new();
-    drain_present_commands(&wiring.rx, |cmd| cmds.push(cmd));
+    let mut buffers = std::mem::take(&mut wiring.present_drain);
+    drain_present_commands(&wiring.rx, &mut buffers.fold, |cmd| buffers.cmds.push(cmd));
     // 集めた指令の名指しは先に送られているので、ここで取り出せば捌く時点で作成待ちが分かっている。
     super::scope_add::sync_named_scopes(wiring, seat, world);
     // このフレームで ShowSurface を適用した target を控え、適用の後に今の定義の書き手へ渡す
     // （drain → 書き手 → 文字層スケール相 → 文字の相）。
-    let mut shown: Vec<TargetId> = Vec::new();
-    for cmd in cmds {
+    for cmd in buffers.cmds.drain(..) {
         let Some(cmd) = wiring.scope_adds.route(world, seat, cmd) else {
             continue;
         };
         if let PresentCommand::ShowSurface { target, .. } = &cmd
-            && !shown.contains(target)
+            && !buffers.shown.contains(target)
         {
-            shown.push(*target);
+            buffers.shown.push(*target);
         }
         wiring.presenter.apply(world, cmd);
     }
-    super::balloon_face::after_drain(wiring, seat, world, &shown);
+    super::balloon_face::after_drain(wiring, seat, world, &buffers.shown);
+    buffers.shown.clear();
+    wiring.present_drain = buffers;
+}
+
+/// [`run_drain_phase`] がフレームをまたいで使い回す入れ物（フレームの終わりには空）。
+#[derive(Default)]
+pub(super) struct PresentDrainBuffers {
+    fold: DrainFold,
+    cmds: Vec<PresentCommand>,
+    shown: Vec<TargetId>,
+}
+
+/// [`drain_present_commands`] がフレームをまたいで使い回す入れ物（戻る時には空）。
+#[derive(Default)]
+pub(super) struct DrainFold {
+    received: Vec<PresentCommand>,
+    kept: Vec<PresentCommand>,
+    shown_later: Vec<TargetId>,
 }
 
 /// 1 フレームの drain が受信端から取り出す指令の上限（送り手が受け手より速いときもフレームを終わらせる）。
@@ -103,12 +120,16 @@ pub(super) const MAX_DRAIN_PER_FRAME: usize = 1024;
 ///    区切りで、それをまたいで畳まない。`reply` 付きの指令は畳まない。
 pub(super) fn drain_present_commands(
     rx: &RetainedReceiver<PresentCommand>,
+    fold: &mut DrainFold,
     mut apply: impl FnMut(PresentCommand),
 ) {
-    let cmds: Vec<PresentCommand> = std::iter::from_fn(|| rx.try_recv().ok())
-        .take(MAX_DRAIN_PER_FRAME)
-        .collect();
-    if cmds.len() == MAX_DRAIN_PER_FRAME {
+    let DrainFold {
+        received,
+        kept,
+        shown_later,
+    } = fold;
+    received.extend(std::iter::from_fn(|| rx.try_recv().ok()).take(MAX_DRAIN_PER_FRAME));
+    if received.len() == MAX_DRAIN_PER_FRAME {
         warn!(
             cap = MAX_DRAIN_PER_FRAME,
             "drain: 1 フレームに取り出す上限に達した（残りがあれば次のフレームで到着順に適用する）"
@@ -116,10 +137,9 @@ pub(super) fn drain_present_commands(
         TickWaker::new().wake();
     }
     // 後ろから見て、区切りまでのあいだに後の ShowSurface を持つ target を控える。
-    let mut kept = Vec::with_capacity(cmds.len());
-    let mut shown_later: Vec<TargetId> = Vec::new();
+    shown_later.clear();
     let mut superseded = 0usize;
-    for cmd in cmds.into_iter().rev() {
+    for cmd in received.drain(..).rev() {
         if let PresentCommand::ShowSurface { target, reply, .. } = &cmd {
             if shown_later.contains(target) {
                 if reply.is_none() {
@@ -140,7 +160,7 @@ pub(super) fn drain_present_commands(
             "drain: 同じ target へ続く ShowSurface を最後の 1 件に畳んだ（途中のコマは画面に載らない）"
         );
     }
-    for cmd in kept.into_iter().rev() {
+    for cmd in kept.drain(..).rev() {
         apply(cmd);
     }
 }
@@ -770,6 +790,10 @@ fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
 #[cfg(test)]
 #[path = "drain_resnap_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "drain_resnap_alloc_tests.rs"]
+mod alloc_tests;
 
 #[path = "drain_resnap_defer.rs"]
 mod defer;

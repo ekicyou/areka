@@ -47,6 +47,8 @@ pub struct RuntimeWiring {
     pub presenter: EmoPresenter,
     /// worker（seriko 経由 `PresentBridge`）からの表示指令受信端（drain の相が消費）。
     pub(super) rx: RetainedReceiver<PresentCommand>,
+    /// drain の相が [`Self::rx`] から取り出した指令を集めて畳む入れ物（フレームをまたいで使い回す）。
+    pub(super) present_drain: super::drain_resnap::PresentDrainBuffers,
     /// talk スレッド（`MoveCueSink`）からの窓の位置の指令（`\![move]`・`\![execute,resetwindowpos]`）
     /// 受信端（[`run_move_drain_phase`] が消費）。
     pub(super) move_rx: Receiver<PositionCue>,
@@ -160,6 +162,7 @@ impl RuntimeWiring {
         Self {
             presenter,
             rx,
+            present_drain: Default::default(),
             move_rx,
             move_held: RefCell::default(),
             talk_ends: 0,

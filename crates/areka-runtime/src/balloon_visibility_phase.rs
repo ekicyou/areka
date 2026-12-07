@@ -902,6 +902,10 @@ pub mod test_support;
 #[path = "balloon_visibility_phase_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "balloon_visibility_phase_alloc_tests.rs"]
+mod alloc_tests;
+
 // 隠れたバルーンが次の台詞の最初の文字とともに現れること。
 // 本物の文字の層と本物の観測の収集を通し、場面ごとの各フレームの行動と記録を見る決定論テスト。
 #[cfg(test)]
