@@ -38,7 +38,7 @@
 - **ウェーブ C36 の約束（実装の制約）**:
   - `windows` クレートを使うファイル・`Cargo.toml`・`Cargo.lock`・`crates/pilot` に触らない。`windows`・`windows-core`・`windows-numerics` を新しく使わない（新しいファイルでも）。
   - 時刻は標準ライブラリで取る。環境変数の読みも標準ライブラリで行う。
-  - `areka-runtime` に新しいファイルを足さない。`areka-ghost` に新しいファイルを足さない（`catalog_roots.rs`・`catalog.rs` の編集はこの spec に許されている）。
+  - `areka-runtime` に新しいファイルを足さない。`areka-ghost` に新しいファイルを足さない（`catalog_roots.rs`・`catalog.rs` の編集はこの spec に許されている）。`areka-ghost` の決定論テストも、新しいファイルにせず今ある兄弟のテストファイル（`catalog_roots_tests.rs` 等）へ足す。
   - `dist/README.txt` はこの spec の行だけを足す・直す。
   - 設計がこれらの制約をどうしても破る形になるなら、その形へ曲げず、この spec を止めて `windows-rs-migration` の着地を待つ。
 
