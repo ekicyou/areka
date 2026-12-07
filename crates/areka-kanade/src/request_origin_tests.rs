@@ -207,3 +207,28 @@ fn response_level_unreadable_warns_once_and_is_local() {
     assert_eq!(ev.fields.get("value").map(String::as_str), Some("remote"));
     assert_eq!(events.len(), 1, "{events:#?}");
 }
+
+#[test]
+fn script_raise_is_areka_internal_raise_with_the_script_level() {
+    let local = EventId::ScriptRaise("OnX".to_string(), SecurityLevel::Local);
+    assert_eq!(
+        RequestOrigin::of_event(&local).wire(),
+        row("local", "areka", "internal,raise")
+    );
+    let external = EventId::ScriptRaise("OnX".to_string(), SecurityLevel::External);
+    assert_eq!(
+        RequestOrigin::of_event(&external).wire(),
+        row("external", "areka", "internal,raise")
+    );
+}
+
+#[test]
+fn script_raise_base_origin_is_raise_lowered_by_the_script_level() {
+    for level in [SecurityLevel::Local, SecurityLevel::External] {
+        let id = EventId::ScriptRaise("OnX".to_string(), level);
+        assert_eq!(
+            RequestOrigin::base_of(&id),
+            ScriptOrigin::RAISE.lowered_by(level)
+        );
+    }
+}

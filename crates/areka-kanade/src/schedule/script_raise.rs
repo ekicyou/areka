@@ -60,3 +60,7 @@ pub(super) fn on_empty_reply(state: State) -> (State, Vec<Action>) {
     tracing::debug!(target: "kanade", event = "script_raise_empty_reply", "台本が書いたイベントの返事が空——何もしない");
     (state, Vec::new())
 }
+
+#[cfg(test)]
+#[path = "script_raise_tests.rs"]
+mod tests;
