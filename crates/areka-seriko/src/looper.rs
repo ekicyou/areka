@@ -171,7 +171,12 @@ pub(crate) struct LoopRuntime {
     entered_faces: HashSet<(ActorKey, Slot)>,
     /// スコープ → 前の評価で見た着せ替えの番号 → 有効になった時刻（後から見えた部品の起点の材料）。
     binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
+    /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
+    staged_buf: Vec<StagedFace>,
 }
+
+/// 刻みの下ごしらえ 1 面分（進めた pattern・当てた働きのコマ・文字の窓の数え）。
+type StagedFace = (Option<PatternState>, CallOutcome, Option<((u64, u64), u64)>);
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
 /// サーフェスを指すコマは今までの欄。
@@ -475,6 +480,7 @@ impl LoopRuntime {
             histories: HashMap::new(),
             entered_faces: HashSet::new(),
             binds_on: HashMap::new(),
+            staged_buf: Vec::new(),
         }
     }
 
@@ -596,6 +602,7 @@ impl LoopRuntime {
             shifts,
             histories,
             binds_on,
+            staged_buf,
             ..
         } = self;
         histories.values_mut().for_each(CellHistory::clear);
@@ -617,7 +624,8 @@ impl LoopRuntime {
         // 時刻に始める再生に、それより前の時刻の呼び出しを当てない。抽選は呼び出しが始めた・止めた再生を
         // 見て引く）。結果は面ごとに下の進行へ渡す。
         let stage = states.stage_slots();
-        let mut staged = Vec::with_capacity(stage.len());
+        let mut staged = std::mem::take(staged_buf);
+        staged.clear();
         for (scope, slot, sid, open) in &stage {
             let key = (scope.clone(), *slot);
             let table: &AnimationTable = match slot {
@@ -766,7 +774,8 @@ impl LoopRuntime {
         // (3)+(4) 進行と commit（進行の対象の面のうち再生中エントリを持つもの・一番上に `always` が在るもの・
         // 部品の経路では動く部品が見えるものだけ）。
         let mut commands = Vec::new();
-        for ((scope, slot, sid, open), (staged_pattern, early, bounds)) in stage.iter().zip(staged)
+        for ((scope, slot, sid, open), (staged_pattern, early, bounds)) in
+            stage.iter().zip(staged.drain(..))
         {
             let key = (scope.clone(), *slot);
             // 再生中エントリを持たない slot（Idle/IdleResidual のみ）は残留を保ったまま無評価・無発行。
@@ -891,6 +900,7 @@ impl LoopRuntime {
         // （表に `talk` が無ければ文字の列は空で、何もしない）。
         settle_talk(feeds, armed, now);
 
+        *staged_buf = staged;
         commands
     }
 
