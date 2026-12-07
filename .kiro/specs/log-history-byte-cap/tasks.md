@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 設計が場面と期待を与え、既存の試験の足場を写す_
   - _Requirements: 3.2, 3.4, 4.6, 4.7, 4.8_
 
-- [ ] 3. 取り決めの文書に上限を書き、文書とコードの値の一致を縛る
+- [x] 3. 取り決めの文書に上限を書き、文書とコードの値の一致を縛る
   - 取り決めの文書の上限の節に、種類ごとのバイトの合計の上限の行（値・数え方・古い順に捨てる・他の種類は減らない・積んだばかりは残る・1 件の最大 49,197 バイト）を足す
   - 本文の上限の行を本文・表示の語・名の上限に広げ、4,096 字を超える名のゴーストは `ghost_name` の絞り込みで当たらなくなることを書く
   - 取り決めのテストに、上限の節に件数・バイト・字数の上限と 1 件の最大を 3 桁区切りにした数（定数から計算）と印が書かれていることを確かめる試験を足す
@@ -56,3 +56,6 @@
   - 完了の姿: 上のすべてが緑で、既存のテストの期待が 1 つも変わっていない
   - _Dispatch: mechanical — 走らせて確かめるだけ_
   - _Requirements: 3.3, 3.5, 4.7, 4.8_
+
+## Implementation Notes
+- `cargo test -p areka-session` の全体を並列で回したとき、席のテスト 3 本（`ghost_quit::seat_notices_tests::rebuilding_b_drains_only_b_notices`・`seat_closing::call_flow_tests::a_seat_fallen_back_to_the_default_tells_the_others_it_changed`・`seat_closing::app_end_tests::a_seat_still_reaping_past_the_deadline_stays_in_the_mark`）が 1 度だけ赤になり、単独の回し直しと次の全体の走りでは緑だった。本 spec の差分は席に触れない（範囲外の揺れ・完了の棚卸で扱う）
