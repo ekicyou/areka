@@ -1,7 +1,7 @@
 # Implementation Plan
 
 - [ ] 1. kanade の道（伝言・判断・札・殻の写し）
-- [ ] 1.1 `\![raise]` の出どころの札を語彙に足す
+- [x] 1.1 `\![raise]` の出どころの札を語彙に足す
   - `ScriptOrigin` に `internal,raise`・SSTP でない・`local` の定数 `RAISE` を、前例 `PROPERTY` の隣に足す
   - 語の組が `internal,raise` と描かれ、SSTP でなく、外からと扱わないことを語彙の試験で固める
   - 完了: `areka-talk` の試験が緑で、`RAISE.sender_type.render()` が `internal,raise` になる
