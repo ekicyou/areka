@@ -3,7 +3,8 @@
 //! ログの出来事を SSP の 5 種別（error・script・network・update・status）へ振り分ける。
 //! 規則は [`RULES`] の 1 表だけに書き、[`classify`] が判定の順に当てる。
 //! 振り分けは tracing の受け口にも World にも触れない純粋な関数で、テストは値を直に渡す。
-//! 記録は [`History`] が全種別で 1 本の通し番号を振り、種別ごとに [`PER_KIND_CAP`] 件まで持つ。
+//! 記録は [`History`] が全種別で 1 本の通し番号を振り、欄を [`TEXT_CAP_CHARS`] 字に切り、
+//! 種別ごとに [`PER_KIND_CAP`] 件かつ [`PER_KIND_BYTE_CAP`] バイトの内に収めて持つ（超えた分は最古から捨てる）。
 //! 入れ物はプロセスに 1 つの置き場に据え、[`record`] で積み [`snapshot`]・[`last_id`] で読む。
 //! 出口は [`init`] が標準出力の層と履歴の層（[`HistoryLayer`]＋[`HistoryFilter`]）と
 //! 写しの層（[`CaptureLayer`]＋[`CaptureFilter`]・[`capture_begin`]／[`capture_finish`] の窓）を重ねて据える。
@@ -273,6 +274,13 @@ pub struct Record {
     pub body: String,
 }
 
+impl Record {
+    /// 上限で数えるバイト数（表示の語・名・本文の UTF-8 の長さの和）。
+    pub(crate) fn counted_bytes(&self) -> usize {
+        self.label.len() + self.name.len() + self.body.len()
+    }
+}
+
 /// 種別ごとに残す件数の上限。
 pub(crate) const PER_KIND_CAP: usize = 1000;
 
@@ -284,6 +292,8 @@ pub struct History {
     last_id: u64,
     /// 添え字は `Kind` の宣言順。
     rows: [VecDeque<Arc<Record>>; 5],
+    /// 種別ごとの `counted_bytes` の和（`rows` と同じ添え字）。
+    bytes: [usize; 5],
 }
 
 impl History {
@@ -291,24 +301,34 @@ impl History {
         History {
             last_id: 0,
             rows: [const { VecDeque::new() }; 5],
+            bytes: [0; 5],
         }
     }
 
-    /// 番号を振って積む。その種別が上限なら最古の 1 件を捨ててから積む。振った番号を返す。
-    pub fn push(&mut self, at: Stamp, draft: Draft) -> u64 {
-        self.last_id += 1;
-        let row = &mut self.rows[draft.kind as usize];
-        if row.len() >= PER_KIND_CAP {
-            row.pop_front();
+    /// 番号を振って積む。欄は [`fit_text`] で切り詰める。その種別の件数かバイトの和が
+    /// 上限を超えたら、最古から捨てて収める。振った番号を返す。
+    pub fn push(&mut self, at: Stamp, mut draft: Draft) -> u64 {
+        for s in [&mut draft.label, &mut draft.name, &mut draft.body] {
+            fit_text(s);
         }
-        row.push_back(Arc::new(Record {
+        self.last_id += 1;
+        let k = draft.kind as usize;
+        let record = Arc::new(Record {
             id: self.last_id,
             at,
             kind: draft.kind,
             label: draft.label,
             name: draft.name,
             body: draft.body,
-        }));
+        });
+        self.bytes[k] += record.counted_bytes();
+        self.rows[k].push_back(record);
+        while self.rows[k].len() > PER_KIND_CAP || self.bytes[k] > PER_KIND_BYTE_CAP {
+            let Some(old) = self.rows[k].pop_front() else {
+                break;
+            };
+            self.bytes[k] -= old.counted_bytes();
+        }
         self.last_id
     }
 
