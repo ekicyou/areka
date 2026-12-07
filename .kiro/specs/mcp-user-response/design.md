@@ -168,6 +168,7 @@ sequenceDiagram
 ```
 
 - 受理の一括では `Action::Answered` を**末尾**に置く。殻は一括を順に実行するので、SHIORI への GET（または `ResolveChoice`・`StartTalk`）を出した後に積む＝積むことで SHIORI へ送る時点を遅らせない。
+- その裏返しとして、SHIORI へ送る選択（`Named`・`Canonical`）とアンカーは、SHIORI の同期の往復が済んでから履歴に載る。SHIORI が遅いと、エージェントに答えが届くのも遅れる（SHIORI へ送る時点を先にする決まりの方を守る）。
 - 棄却は今のとおり「状態不変・`Action` 無し」で、`Answered` も出ない。非定常の相での棄却（`schedule/mod.rs`）も同じ。
 
 ### 待ちの状態
@@ -568,9 +569,10 @@ latest_id=<最新の番号> missed=<true|false>
 
 **Responsibilities & Constraints**
 - World の NonSend `ResponseWaits(Vec<Waiter>)`。`mcp::install` が置き、`mcp::close` が外す（預かった `ReplyTo` が落ちて "areka is shutting down" になる）。外したら `set_wake_kinds(空)`。
-- 登録: 起こす集合へ自分の種別を足して `set_wake_kinds` → 照会 → 合う記録があれば即答（集合を戻す）→ 無ければ `Waiter { query, deadline, checked_through: latest_id, reply }` を積み、`TickWaker::new().wake_after(残り)`。
+- 登録: 起こす集合へ自分の種別を足して `set_wake_kinds` → 照会 → 合う記録があれば即答（集合を戻す）→ 無ければ `Waiter { query, deadline, checked_through, reply }` を積み、`TickWaker::new().wake_after(残り)`。`checked_through` は、その照会に使った同じ `Snapshot` の `latest_id` を入れる（照会の後に `latest_id()` を引き直すと、その間に積まれた記録を期限まで見落とす）。
 - 覗き（`drain` の末尾で毎 tick 呼ぶ）: 置き場が無い・空なら即抜ける。`reply.is_abandoned()` は捨てる。`latest_id() > checked_through` の待ちだけ照会し、合えば答える。期限を過ぎた待ちは `empty_answer` を返す。抜ける前に、残る待ちの種別の和で `set_wake_kinds` を入れ直し、残る最も早い期限で `wake_after` を入れ直す（全体で最も早い 1 つだけを預かる口なので、毎回入れ直して消えないようにする）。
 - 期限の物差しは `std::time::Instant`。覗きの中核は `now` を引数に取る純粋な関数にし、試験は時計を注入する。
+- 期限は UI スレッドで登録した時点から数える。要求が受け口で待った時間の分だけ、`REPLY_WAIT` との 2 秒の余裕が減る（受け口の待ちは 1 フレーム程度で、余裕の内に収まる）。
 
 ##### State Management
 - State model: `Waiter { query: Query, deadline: Instant, checked_through: u64, reply: ReplyTo }`。
@@ -648,7 +650,7 @@ latest_id=<最新の番号> missed=<true|false>
 
 ## Open Questions / Risks
 
-1. **kanade の触るファイルが同じウェーブの `sakura-raise-directive` の持ち場と重なる**: `schedule/types.rs`（`Action` に 1 変種）と `actor.rs`（`execute_batch` の腕 1 つと引数 1 つ・呼び手 2 か所）。ほかに kanade の `steady.rs`・`anchor.rs`・`steady_choice_script.rs`・`lib.rs`・新しい `answer.rs` と既存の試験を触る。ウェーブの約束 ⑷（kanade は ④ だけ）の改めが要る。仮定: どちらも足すだけの小さな変更で、ファイルの中の場所も重ならない。後に着地する側が取り込み直す。進行役が `sakura-raise-directive` のセッションと順を合わせる。
+1. **kanade の触るファイルが同じウェーブの `sakura-raise-directive` の持ち場と重なる**: `schedule/types.rs`（`Action` に 1 変種）と `actor.rs`（`execute_batch` の腕 1 つと引数 1 つ・呼び手 2 か所）と `lib.rs`。ほかに kanade の `steady.rs`・`anchor.rs`・`steady_choice_script.rs`・新しい `answer.rs` と既存の試験を触る。ウェーブの約束 ⑷（kanade は ④ だけ）の改めが要る。`sakura-raise-directive` のセッションに確かめた答え: あちらは `Action` の変種も `execute_batch` の形・引数も変えない（`types.rs` は `Input` に 1 変種、`actor.rs` は網羅の `match` 3 か所に腕、`lib.rs` は `pub use` に 1 語）。どちらも足すだけで、先に着地した側に後の側が rebase で合わせることで合意した。
 2. **答えの引数の数の上限**: 7.2 の「積んだばかりの記録は必ず残し、種別ごと 256 KiB 以下」を構造で保つには、1 件の大きさに上限が要る。仮定: 引数は先頭から 32 個を残し、残さなかった数を `refs_truncated=<n>` で示す（1 件の最大は約 140 KiB）。
 3. **`choice_script_empty` の警告**: 2.1 の勧める使い方（`\q[はい,script:]`）は、選ぶたびに `warn!(choice_script_empty)` を 1 件残し、`get_log` の error に積まれる。決め D4 は `choice_script_unused_args` だけを対象にしている。仮定: この spec では変えない（`info!` へ下げるかは議題）。
 4. **待つ時間の引数と上限**: 仮定: 引数の名前は `wait_ms`（ミリ秒の整数）、上限 `WAIT_CAP` は 8 秒（`REPLY_WAIT` 10 秒に 2 秒の余裕）。
