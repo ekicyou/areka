@@ -102,7 +102,7 @@ crates/areka-session/src/
 ├── log_history.rs                    # 上限の定数・fit_text・counted_bytes・History.bytes・push の捨てる繰り返し・draft の適用（変更）
 ├── log_history_cap_tests.rs          # 新規: バイトの上限・字数の上限・確保の縮めの決定論テスト（子モジュール cap_tests）
 ├── log_history_tests.rs              # 定数の改名の 1 か所だけ（変更）
-├── log_history_capture_tests.rs      # 定数の改名の 1 か所だけ（変更）
+├── log_history_capture_tests.rs      # 定数の改名の 2 か所だけ（変更）
 └── log_history_convention_tests.rs   # 文書 §5 と定数の一致の試験を足す（変更）
 crates/areka/src/mcp/
 └── get_log_tests.rs                  # バイトの上限で捨てた後の since_id の試験を足す（変更）
@@ -114,7 +114,7 @@ doc/ssp-mcp/
 
 - `crates/areka-session/src/log_history.rs` — `BODY_CAP_CHARS` を `TEXT_CAP_CHARS` へ改名し、`PER_KIND_BYTE_CAP` とコンパイル時の確かめ、`fit_text`、`Record::counted_bytes`、`History::bytes`、`push` の新しい形、`draft` の 3 つの欄への適用、`#[path = "log_history_cap_tests.rs"] mod cap_tests;` を足す。`//!` の頭書きの「種別ごとに [`PER_KIND_CAP`] 件まで持つ」の行にバイトの上限を足し、`push` の `///` を新しい振る舞いに合わせる。増えは約 30 行（583 → 約 615 行）。
 - `crates/areka-session/src/log_history_tests.rs` — `body_is_cut_after_4096_chars_counting_characters` の `BODY_CAP_CHARS` を `TEXT_CAP_CHARS` へ（期待は変えない）。
-- `crates/areka-session/src/log_history_capture_tests.rs` — 長い本文を作る行の `BODY_CAP_CHARS` を `TEXT_CAP_CHARS` へ（期待は変えない）。
+- `crates/areka-session/src/log_history_capture_tests.rs` — `BODY_CAP_CHARS` の 2 か所を `TEXT_CAP_CHARS` へ（期待は変えない）。
 - `crates/areka-session/src/log_history_convention_tests.rs` — 文書 §5 の節を読み、定数の値（桁区切りの形）と印が書かれていることを確かめる試験 1 本と小さな補助を足す（344 → 約 380 行）。
 - `crates/areka/src/mcp/get_log_tests.rs` — バイトの上限で error の列の古い記録が捨てられた履歴を作り、`answer` を `since_id` 付きで呼ぶ試験を足す（464 → 約 520 行）。
 - `doc/ssp-mcp/log-convention.md` — §5 の「本文の上限」の行を「本文・表示の語・名の上限」に広げ、「バイトの合計の上限」の行を足す。
@@ -345,10 +345,12 @@ impl History {
 4. **2,097 バイト以下なら 1,000 件残る**（4.4・1.6）: `label`・`name`・本文の和がちょうど 2,097 バイトの記録を 1,001 件以上積み、1,000 件残り、合計が `PER_KIND_BYTE_CAP` 以下であることを確かめる。
 5. **字数の境と直に積む口**（4.5・2.1〜2.6）: `fit_text` を直に、4,096 字ちょうど（変えない・容量だけ縮む）・4,097 字（切って印）・4 バイトの字の 4,097 字（字の境で切れ、結果が「`𠮷`×4,096＋印」）で確かめ、冪等であることも確かめる。`History::push` へ直に、長い `label`・`name` を持つ `Draft` を渡して、残る記録が切られていることを確かめる（`draft` を通らない口）。
 6. **捨てる働きは番号を進めない**（1.7・3.1）: 上限で捨てる `push` の前後で `last_id` がちょうど 1 だけ増えること。
+6a. **1 回の `push` で何件も捨てる**（1.2・1.3・1.4・4.1・4.2）: 1 件 2,097 バイトの記録を 1,000 件積んだ列へ 49,197 バイトの記録を 1 件積み、その 1 回で複数件が捨てられ、件数とバイトの両方が上限の内で、最後に積んだ記録が残ることを確かめる（繰り返しを `if` に戻すと赤になる）。
+6b. **バイトの上限で抑えられた列が件数の上限へ戻る**（1.3・1.6・4.4）: バイトの上限で件数が 1,000 を下回っている列へ、小さな記録を積み続け、最後は件数の上限だけが効いて 1,000 件残ることを確かめる。
 
 ### Integration Tests
 
-7. **文書 §5 と定数の一致**（5.3・5.1・5.2、`log_history_convention_tests.rs`）: 取り決めの文書を読み、「## 5.」から「## 6.」の前までの節に、`PER_KIND_CAP`・`PER_KIND_BYTE_CAP`・`TEXT_CAP_CHARS` を 3 桁区切りにした数（`1,000`・`2,097,152`・`4,096`）と `TRUNCATED_SUFFIX` が書かれていることを確かめる。値を変えて文書を直さなければ赤になる。
+7. **文書 §5 と定数の一致**（5.3・5.1・5.2、`log_history_convention_tests.rs`）: 取り決めの文書を読み、「## 5.」から「## 6.」の前までの節に、`PER_KIND_CAP`・`PER_KIND_BYTE_CAP`・`TEXT_CAP_CHARS` を 3 桁区切りにした数（`1,000`・`2,097,152`・`4,096`）と、定数から計算した 1 件の最大 `3 * (TEXT_CAP_CHARS * 4 + TRUNCATED_SUFFIX.len())` を 3 桁区切りにした数（`49,197`）と、`TRUNCATED_SUFFIX` が書かれていることを確かめる。値を変えて文書を直さなければ赤になる。
 8. **上限で捨てた後の `since_id`**（4.6・3.2・3.4、`crates/areka/src/mcp/get_log_tests.rs`）: error の列に大きな記録を積んで古い記録を捨てさせ、`answer` を `since_id` に「捨てた記録の番号（または 0）」を渡して呼ぶと残る記録だけが古い順に返ること、ある `push` の返した番号を `since_id` に渡すとその後に積んだ記録だけが返ることを確かめる。
 9. **既存のテスト**（3.5）: `log_history_tests.rs`・`log_history_convention_tests.rs`・`log_history_capture_tests.rs`・`get_log_tests.rs`・`raise_event_tests.rs`・`sakurascript_tests.rs` を期待を変えずに通す（改名は識別子だけ）。
 
@@ -366,7 +368,6 @@ impl History {
 
 1. **1.8 の固定を `capacity() == len()` で書くこと**（仮定: `String::shrink_to_fit` の文書の約束に拠る。確保器の内側の丸めは数えない）。将来の標準ライブラリで `capacity()` が確保器の余りを映すように変わると、この試験は赤になる。
 2. **`mcp-user-response` へ伝える中身**（仮定: 設計の確定時に、切る所・数え方・縮め方・捨て方・1 件の最大のコンパイル時の確かめの 5 点を、そのセッションへ伝える）。
-3. **`BODY_CAP_CHARS` の改名**（仮定: `TEXT_CAP_CHARS` へ改名し、既存のテスト 2 ファイルの識別子を 1 か所ずつ直す。期待は変えない）。
 
 ## Supporting References
 
