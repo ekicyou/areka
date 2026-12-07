@@ -78,3 +78,9 @@
 - **要件定義のモデル**: **Opus に改める**（分かれ目にどれも先例がある＝エージェント由来の選択を SHIORI へ送らない形は `script:` の選択肢・待ちは `later`・履歴は `log_history.rs` の型）。
 - **見つけた穴・古くなった記述**: Current State の「`mcp::later` はある（まだ使う側は無い）」と `crates/areka/src/input_events/`・`crates/areka/src/log_history.rs`・`emo2_boot/talk_lifecycle.rs` の位置は古い（上の今の位置）。履歴へ時刻を付けるなら `GetLocalTime` を写さない（`windows` の新しい呼び出しになる）。アンカーには `script:` の約束が無い＝エージェントが出したアンカーの答えでゴーストを煩わせない道は今も無い（履歴に入れるかは要件で決める）。議題は 2 つのまま（入力欄を待つか範囲を絞るか・履歴を UI 側で積むか kanade 側で積むか）。
 - **v0.2.0 の間の割り込み**: 可（触るファイルはどれも移行の一覧に無い。ただし履歴を `areka-input` に置き、`log_history.rs` を使い回さず、時刻に `GetLocalTime` を使わないこと。`script-impact-tiers` とは `areka-tools.md` が重なるので同じウェーブに置かない。選択肢を押して答えが返る実機の確かめは画面の操作の机で足り、静かな机は要らない）。
+
+## 申し送り（log-history-byte-cap より）
+
+- 手本の MCP の記録の履歴は、種類ごとに件数 1,000 件とバイトの合計 2 MiB（`label`・`name`・本文の UTF-8 の長さの和）の両方で上限を持つ形で着地した。積んでから両方が上限の内になるまで同じ種類の最古から捨て、捨てる働きはログを出さず番号を進めない。`label`・`name`・本文はどれも 4,096 字で切って ` ...(truncated)` を付け、`shrink_to_fit` で握る大きさを長さに縮める（`fit_text`・冪等・作る側と積む入口の両方で当てる）。
+- 写すときに見直す論点: 利用者の操作の履歴でも同じ「件数とバイトの両方の上限・積んでから最古を捨てる・1 件の最大が上限の内にあることのコンパイル時の確かめ」を採るか、上限の値と数える欄をどう決めるか。試験は「積むたびに列から数え直した和と持っている和を比べる」「残る全記録の欄で `capacity() == len()`」「1 回の積みで何件も捨てる場面」が手本にある。
+- 参照先: `.kiro/specs/completed/log-history-byte-cap/design.md` の「Components and Interfaces > log_history」・「Testing Strategy」、`crates/areka-session/src/log_history_cap_tests.rs`。

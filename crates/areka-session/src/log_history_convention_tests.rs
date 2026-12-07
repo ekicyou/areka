@@ -299,6 +299,44 @@ fn the_convention_doc_table_equals_the_rules_and_the_two_convention_targets() {
     );
 }
 
+/// 3 桁ごとにカンマで区切った数（`2097152` → `2,097,152`）。
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[test]
+fn the_convention_doc_limits_section_states_the_constants() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CONVENTION_DOC);
+    let doc = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("取り決めの文書 {} を読めない: {e}", path.display()));
+    let from = doc.find("## 5.").expect("文書に 5 章がある");
+    let to = doc.find("## 6.").expect("文書に 6 章がある");
+    assert!(from < to, "5 章が 6 章より前");
+    let section = &doc[from..to];
+
+    let max_record = 3 * (TEXT_CAP_CHARS * 4 + TRUNCATED_SUFFIX.len());
+    for (what, expected) in [
+        ("件数の上限", grouped(PER_KIND_CAP)),
+        ("バイトの合計の上限", grouped(PER_KIND_BYTE_CAP)),
+        ("欄の字数の上限", grouped(TEXT_CAP_CHARS)),
+        ("1 件の最大のバイト数", grouped(max_record)),
+        ("切った印", TRUNCATED_SUFFIX.to_string()),
+    ] {
+        assert!(
+            section.contains(&expected),
+            "文書の 5 章に {what}（{expected}）が書かれていない"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 本物のマクロの形
 // ---------------------------------------------------------------------------
