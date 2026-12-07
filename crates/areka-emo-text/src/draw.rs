@@ -102,6 +102,7 @@ pub(crate) use line_store::LineLayoutStore;
 pub use metrics::DWriteMetrics;
 #[cfg(test)]
 pub(crate) use metrics::measure_font_metrics;
+pub(crate) use probe_cache::ProbeCache;
 
 /// SSP 既定フォント名（**全角表記** ＭＳ ゴシック・ukadoc 既定）。見た目の側の正典の別名（1 か所に書く）。
 pub const DEFAULT_FONT_NAME: &str = crate::look::UKADOC_DEFAULT_FONT_NAME;

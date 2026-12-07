@@ -360,6 +360,7 @@ fn the_shared_catalog_constructor_measures_the_same_as_the_owning_one() {
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         Rc::clone(&shared),
+        Rc::new(super::super::ProbeCache::new()),
     )
     .expect("共有台帳で DWriteMetrics が作れる");
 
@@ -570,6 +571,7 @@ fn f4_all_failed_key_is_measured_with_the_bound_face() {
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         fonts,
+        Rc::new(super::super::ProbeCache::new()),
     )
     .expect("DWriteMetrics 生成");
     let failed = TextLook {

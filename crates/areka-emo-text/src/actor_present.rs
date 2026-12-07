@@ -352,6 +352,7 @@ fn present_actor(
         }
         // GraphicsCore は一時取り外し——attach の &mut World と資源借用の衝突を構造回避する。
         let config = runtime.config;
+        let probes = std::rc::Rc::clone(&runtime.probe_cache);
         let mut attach_failed = false;
         let render = with_graphics_core(
             world,
@@ -379,6 +380,7 @@ fn present_actor(
                     &resolved.font,
                     resolved.mode,
                     &config,
+                    probes,
                     actor,
                 )
             },

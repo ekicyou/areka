@@ -236,6 +236,7 @@ fn assert_line_matches_measurement(
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         std::rc::Rc::clone(&fonts),
+        std::rc::Rc::new(crate::draw::ProbeCache::new()),
     )
     .expect("DWriteMetrics 生成");
     let format = crate::draw::try_create_format(

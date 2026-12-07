@@ -76,8 +76,6 @@ pub(super) struct ProbeCond {
     pub(super) mode: WritingMode,
 }
 
-// 計測器がまだ控えを通さないあいだ未使用。
-#[allow(dead_code)]
 impl ProbeCond {
     /// 束縛書式へ渡すのと同じ顔・太字・斜体・大きさ・書字方向から作る。
     pub(super) fn new(
@@ -186,6 +184,15 @@ impl TalkProbes {
         before - weight
     }
 
+    #[cfg(test)]
+    fn successes(&self) -> usize {
+        self.by_key
+            .values()
+            .flat_map(HashMap::values)
+            .filter(|probe| probe.is_some())
+            .count()
+    }
+
     /// 全部を器ごと手放し、手放した重みを返す。
     pub(super) fn reset(&mut self) -> usize {
         let freed = self.weight;
@@ -221,8 +228,6 @@ pub(crate) struct ProbeCache {
     peak: Cell<usize>,
 }
 
-// 計測器がまだ控えを通さないあいだ未使用。
-#[allow(dead_code)]
 impl ProbeCache {
     /// 本番の上限（[`PROBE_CACHE_CAP_BYTES`]）の控え。
     pub(crate) fn new() -> ProbeCache {
@@ -484,6 +489,13 @@ impl ProbeCache {
     #[cfg(test)]
     pub(crate) fn cap(&self) -> usize {
         self.cap
+    }
+
+    /// 残す段の条件 `id` の件と、`own` の台詞の段の成功の件の数。
+    #[cfg(test)]
+    pub(super) fn cached_successes(&self, id: CondId, own: TalkId) -> usize {
+        let kept = self.kept.borrow().keys().filter(|(c, _)| *c == id).count();
+        kept + self.with_talk(own, |t| t.probes.successes())
     }
 
     /// 帳簿を通さず表から数え直した重み（残す段の件 ＋ 字を持つ条件 ＋ 全部の席の台詞の段）。
