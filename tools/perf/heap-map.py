@@ -3,6 +3,7 @@
 """ヒープの記録から Extents の段を経路と寿命に分ける道具の入口（核は `heap_map.py`）。
 
     python tools/perf/heap-map.py <heap.etl> --out <dir> [--symbol-path <dir>] [--step-gap-sec 5] [--bins 2,4,...,21]
+    python tools/perf/heap-map.py --selftest
     python tools/perf/heap-map.py --dump <dumper.txt> --tracestats <tracestats.txt> --out <dir> [...]
 
 ETL からは `xperf -a tracestats` と `xperf -symbols -a dumper` を 1 回ずつ起こし、dumper の出力を流し読みする
@@ -282,6 +283,10 @@ def _finish(code: int, steps: list[heap_map.Step] | None, lost: tuple[int, int],
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["--selftest"]:
+        import heap_map_selftest
+
+        return heap_map_selftest.main()
     try:
         return run(_parse_args(argv))
     except ToolError as exc:

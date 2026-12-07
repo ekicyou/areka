@@ -1,0 +1,19 @@
+BeginHeader
+              HeapAlloc,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address,       Size, Source
+               HeapFree,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address, __Reserved, Source
+             HeapExtend,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address,  CommittedSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize
+           HeapContract,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,       DeCommitAddr,   DeCommitSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize
+                  Stack,  TimeStamp,   ThreadID, No.,            Address,            Image!Function
+EndHeader
+              HeapAlloc,     900000,        areka.exe (38208),        100, 0x0000000000300000, 0x0000000000001000, 0x00000040, LOWFRAG
+                  Stack,     900000,        100,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap
+                  Stack,     900000,        100,   2, 0x00007ff700000005,        areka.exe!main
+             HeapExtend,    1000000,        areka.exe (38208),        100, 0x0000000000300000, 0x000000000000ffc0, 65536, 0, 0, 0, 0, 0
+              HeapAlloc,    1100000,        areka.exe (38208),        100, 0x0000000000300000, 0x0000000000010020, 0x00000100, LOWFRAG
+                  Stack,    1100000,        100,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap
+                  Stack,    1100000,        100,   2, 0x00007ff700000002,        areka.exe!core::ptr::drop_in_place<tuple$<u32,alloc::string::String> >
+                  Stack,    1100000,        100,   3, 0x00007ff700000003,        areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+              HeapAlloc,    1200000,        areka.exe (38208),        200, 0x0000000000300000, 0x0000000000010200, 0x00000080, LOWFRAG
+                  Stack,    1200000,        200,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap
+                  Stack,    1200000,        200,   2, 0x00007ffb00000004,        igd10umt64xe.dll!0x00007ffb11112222
+               HeapFree,    1500000,        areka.exe (38208),        200, 0x0000000000300000, 0x0000000000010200,           , LOWFRAG

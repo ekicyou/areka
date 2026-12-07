@@ -1,0 +1,10 @@
+BeginHeader
+              HeapAlloc,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address,       Size, Source
+               HeapFree,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address, __Reserved, Source
+             HeapExtend,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,            Address,  CommittedSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize
+           HeapContract,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,       DeCommitAddr,   DeCommitSize,      FreeSpace, CommittedSpace,  ReservedSpace, NoOfUCR,  AllocatedSize
+                  Stack,  TimeStamp,   ThreadID, No.,            Address,            Image!Function
+EndHeader
+              HeapAlloc,     900000,        areka.exe (38208),        100, 0x0000000000300000, 0x0000000000001000, 0x00000040, LOWFRAG
+                  Stack,     900000,        100,   1, 0x00007ffb00000001,        ntdll.dll!RtlAllocateHeap
+                  Stack,     900000,        100,   2, 0x00007ff700000005,        areka.exe!main

@@ -482,21 +482,67 @@ def case_entry(ng: list[str]) -> None:
         _check(ng, "entry.xperf_missing", (code, stdout.isascii(), out.exists()), (1, True, False))
 
 
+FIXTURES = _TOOLS_DIR / "fixtures-heap-map"
+PIN_FREE_LINE = ("               HeapFree,    1700000,        areka.exe (38208),        100, 0x0000000000300000,"
+                 " 0x0000000000010020,           , LOWFRAG")
+
+
+def _fixture_run(entry, dump: Path, stats: Path, out: Path) -> tuple[int, str]:
+    code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats), "--out", str(out)], 9)
+    return code, _result_line(stdout).partition(" out=")[0]
+
+
+def case_fixtures(ng: list[str]) -> None:
+    entry = _load_entry()
+    ok, lost = FIXTURES / "tracestats-ok.txt", FIXTURES / "tracestats-lost.txt"
+    want_ok = ("HEAP-MAP RESULT code=0 steps={n} areka_steps={n} external_steps=0 unpinned_steps=0 no_stack_steps=0 "
+                "lost_buffers=0 lost_events=0 missing=none")
+    with work_dir("heap-map-fx-") as root:
+        for name, steps in (("one-step", 1), ("no-step", 0)):
+            out = root / name
+            code, line = _fixture_run(entry, FIXTURES / f"{name}.dump.txt", ok, out)
+            _check(ng, f"fixture.{name}.result", (code, line), (0, want_ok.format(n=steps)))
+            for want in sorted((FIXTURES / f"expected-{name}").iterdir()):
+                got = (out / want.name).read_bytes() if (out / want.name).is_file() else None
+                _check(ng, f"fixture.{name}.{want.name}", got, want.read_bytes())
+            _check(ng, f"fixture.{name}.files", len(list(out.iterdir())), len(entry.OUTPUT_FILES))
+        code, line = _fixture_run(entry, FIXTURES / "missing-extend.dump.txt", ok, root / "m")
+        _check(ng, "fixture.missing", (code, line.endswith(" missing=HeapExtend"), (root / "m").exists()),
+               (4, True, False))
+        code, line = _fixture_run(entry, FIXTURES / "one-step.dump.txt", lost, root / "l")
+        _check(ng, "fixture.lost", (code, " lost_events=1 " in line + " ", (root / "l").exists()), (4, True, False))
+
+        perturbed = root / "perturbed.dump.txt"
+        perturbed.write_bytes(((FIXTURES / "one-step.dump.txt").read_text(encoding="utf-8").rstrip("\n")
+                               + "\n" + PIN_FREE_LINE + "\n").encode("utf-8"))
+        out = root / "p"
+        code, line = _fixture_run(entry, perturbed, ok, out)
+        pins = (out / entry.PINS_FILE).read_bytes() if out.is_dir() else b""
+        _check(ng, "fixture.perturbed.differs", pins != (FIXTURES / "expected-one-step" / entry.PINS_FILE).read_bytes(),
+               True)
+        _check(ng, "fixture.perturbed.unpinned", (code, " unpinned_steps=1 " in line + " ", b" pins=0" in pins),
+               (0, True, True))
+
+
 def run_cases(ng: list[str]) -> None:
     for case in (case_one_step, case_unpinned_after_free, case_external_only, case_areka_called, case_empty_step,
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
-                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_entry):
+                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_entry, case_fixtures):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001
             ng.append(f"{case.__name__}: raised {type(exc).__name__}: {ascii(str(exc))}")
 
 
-if __name__ == "__main__":
+def main() -> int:
     failures: list[str] = []
     run_cases(failures)
     for item in failures:
         sys.stderr.write(f"[selftest] NG {item}\n")
     print(f"HEAP-MAP selftest code={1 if failures else 0} ng={len(failures)}")
-    sys.exit(1 if failures else 0)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
