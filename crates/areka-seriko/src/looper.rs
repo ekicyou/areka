@@ -617,9 +617,6 @@ impl LoopRuntime {
         // 不在 scope へ貸す空表（抽選対象ゼロ・乱数非消費・panic なし＝`disabled()` と同じ不活性）。
         // `BTreeMap::new()` は確保を伴わないため tick ごとの構築コストは無い。
         let empty_balloon_table = AnimationTable::empty();
-        // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で返る。
-        let shown = states.shown_slots();
-
         // 抽選の前に、面ごとに引き金を判定し、働きのコマを今の時刻まで当てる（抽選と `always` が今の
         // 時刻に始める再生に、それより前の時刻の呼び出しを当てない。抽選は呼び出しが始めた・止めた再生を
         // 見て引く）。結果は面ごとに下の進行へ渡す。
@@ -688,6 +685,9 @@ impl LoopRuntime {
         }
 
         if crossed {
+            // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で返る。抽選の境を跨いだ刻みでだけ要る
+            // ので、ここで集める（ここまで `states` は読むだけ）。
+            let shown = states.shown_slots();
             for (scope, slot, sid) in &shown {
                 let table: &AnimationTable = match slot {
                     Slot::Shell => &*shell_table,
