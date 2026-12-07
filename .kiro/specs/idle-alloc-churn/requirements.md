@@ -138,15 +138,15 @@
 4. When 直しを入れたとき, the idle-alloc-churn の作業 shall ワークスペースの既存のテスト（アニメの時刻・当たり判定・描画の決定論テストを含む）を緑のまま保つ。
 5. If 直しで触った経路の振る舞いを固定するテストが無いとき, the idle-alloc-churn の作業 shall 直しの前の振る舞いを固定するテストを先に足してから直す。
 
-### Requirement 7: 待機の CPU を悪くしない
+### Requirement 7: 待機の CPU を参考として記録する
 
-**Objective:** As a areka を常駐させておく利用者, I want メモリの直しで待機の CPU が増えないこと, so that メモリと引き換えに CPU を食わない
+**Objective:** As a areka を常駐させておく利用者, I want メモリの直しの前後の待機の CPU の数が記録に残ること, so that メモリと引き換えに CPU を食っていないかを、測りの走りを増やさずに見られる
 
 #### Acceptance Criteria
 
-1. When 直しを終えたとき, the idle-alloc-churn の作業 shall 直しの前後の待機の CPU を `judge-perf.py` の数（主指標 `steady_idle_cpu_mean_pct`）で比べ、その数を記録に書く。
-2. If 直しの後の待機の CPU が直しの前より悪いと判定されたとき, the idle-alloc-churn の作業 shall その直しを完了とせず、CPU を悪くしない形に作り直す。（仮定: 比べ方は `perf-compare.py` の A→B→A→B の 4 本で、判定が `WORSE` でないこと。→ OPEN QUESTION 3）
-3. The idle-alloc-churn の作業 shall CPU を比べる走りだけを静かな机で取り、メモリを観測するだけの走り（ヒープの記録・1 時間の走り）は机・伝言・画面の帯なしで並走させる。
+1. When 直しの前後の 1 時間の走りを終えたとき, the idle-alloc-churn の作業 shall その走りが出す `judge-perf.py` の判定（`judge.txt`・主指標 `steady_idle_cpu_mean_pct`）の数を、機械全体の CPU の平均とともに記録に並べる。
+2. The idle-alloc-churn の作業 shall Requirement 7.1 の数を参考として扱い、直しの採否に使わない（机なしで並走する走りなので、機械全体の CPU に揺られる）。
+3. The idle-alloc-churn の作業 shall 静かな机を取らず、CPU を比べるためだけの走り（A→B→A→B の比べ）を回さない。メモリを観測する走り（ヒープの記録・1 時間の走り）は、机・伝言・画面の帯なしで並走させる。
 
 ### Requirement 8: 測りの走りと改善の繰り返しの回し方
 
@@ -184,9 +184,3 @@
 3. The areka shall トークの間に一時的に確保が増えることは許し、トークをまたいで残る物（前のトークの残骸）を設計の誤りとして扱う。
 4. The idle-alloc-churn の作業 shall Requirement 2 の仕掛けを使う決定論テストで、同じトークを 2 回続けた後に生きている確保の量が 1 回の後と同じであること（前のトークの残骸が 0）を数で固定し、残骸を 1 つ残すと赤になる較正を持たせる。
 5. The idle-alloc-churn の作業 shall トークをまたいで使い回す上限のある控え（字の幅の控え・MCP の記録の履歴。どちらも別の spec が持つ）を残骸に数えない。
-
-## 未決（要件の議論で決める）
-
-本文の「→ OPEN QUESTION N」の仮定の一覧。要件の議論で決めて、本文の仮定を書き換える。
-
-3. 待機の CPU の比べ方（Requirement 7.2）。
