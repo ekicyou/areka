@@ -374,7 +374,7 @@ flowchart LR
 **責務と決まり**
 - 入力は ETL（`xperf -i <etl> -a dumper -add_fieldnames -symbols` と `-a tracestats` を自分で起こして流し読み）か、書き出し済みの dumper の文字（`--dump`。自己較正と読み直し用）。ETL は全部を 1 回だけ読む（`-range` は ETL の全体を読むので、何度も読まない）。
 - 地図は 2 つの表で持つ:
-  - **確定した範囲の表**: `HeapExtend`（`Address`・`CommittedSize`）・`HeapCommit`（`Block`・`Size`）で足し、`HeapDecommit`・`HeapContract`（`DeCommitAddr`・`DeCommitSize`）で引く。窓の始めより前から確定していた範囲は「前から」として持ち、新しい範囲だけを段の材料にする。
+  - **確定した範囲の表**: `HeapExtend`（`Address` をページの頭へ切り上げた番地・`CommittedSize`）で足し、`HeapContract`（`DeCommitAddr`・`DeCommitSize`）で引く。`HeapCommit` は `HeapExtend` と 1 対 1 で同じ大きさの対で出るので足さない（両方を足すと `heap-4` の T=2・T=4 で 2 倍になる）。`HeapDecommit` と `HeapContract` の対は `heap-4` の較正で確かめる。窓の始めより前から確定していた範囲は「前から」として持ち、新しい範囲だけを段の材料にする。
   - **生きている塊の表**: `HeapAlloc`（番地・大きさ・スレッド・時刻・直後の `Stack` の行）で足し、`HeapFree` で引き、`HeapRealloc` は古い番地の解放と新しい番地の確保の対にする。新しい範囲に落ちる塊だけ、確保と解放の時刻の履歴を残す（ほかの塊は生きている間だけ表に置く）。
   - LFH の区画（`HeapSubsegment*`）は、区画の番地と塊の大きさが分かる範囲で塊をまとめる。区画に結べない塊は「区画不明」の束に入れる。帰し方は区画に頼らない（下）。
 - **Extents の式（較正で確かめる）**: 窓の始めからの「確定の足し − 返しの引き」の累計。`heap-4` の `heap-extents.txt` の 11 点（T=2〜21 の Extents KB）を同じ ETL から 1 KB 単位で再現できることを、初めの実装の確かめにする。再現できなければ、`HeapExtend` の `CommittedSpace` の差を使う式へ切り替えて同じ確かめをする。
@@ -384,6 +384,7 @@ flowchart LR
   - `areka`: 塊を確保した最も内側の呼び手が areka の Rust の確保（`__rust_alloc` の系）を通る。
   - `areka-called`: 経路に `areka.exe` のフレームがあり、確保したのは外の部品（`dwmapi.dll`・`d2d1.dll`・`DWrite.dll`・ドライバの DLL など）。
   - `external-thread`: 経路に `areka.exe` のフレームが無い（外の部品が自分のスレッドで確保した）。
+  - `unknown`: 確保にスタックが無い（経路が分からない）。帰し方では areka の側に数え、段に `no_stack` の印を付ける（`areka_steps=0` が偽の緑にならないため）。
 - **帰し方（議題 9）**: 段ごとに、窓の終わりに生きていてその段の範囲に残る塊（留め具）の種別で帰す。留め具に `areka` か `areka-called` が 1 つでもあれば「areka に帰す段」。留め具がすべて `external-thread` なら「外に帰す段」。留め具が 0 なら、範囲が最も埋まっていた時点に居た塊の種別で同じ規則を当て、印 `unpinned` を付ける。
 - 端末には ASCII の数行だけ。詳しい一覧はファイルへ。
 
@@ -400,6 +401,7 @@ class PathClass(enum.Enum):
     AREKA = "areka"
     AREKA_CALLED = "areka-called"
     EXTERNAL_THREAD = "external-thread"
+    UNKNOWN = "unknown"
 
 @dataclasses.dataclass(frozen=True)
 class Block:
