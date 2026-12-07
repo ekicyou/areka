@@ -116,7 +116,7 @@
   - _Requirements: 9.3_
 
 - [ ] 6. 確かめ
-- [ ] 6.1 並走の約束と全体のビルド・試験を確かめる
+- [x] 6.1 並走の約束と全体のビルド・試験を確かめる
   - 変更・新規のファイルを語の境界で `windows::`・`windows_core`・`windows_numerics` と grep して 0 件であることを確かめる
   - `main` からの差分に `Cargo.toml`・`Cargo.lock`・`crates/pilot`・`crates/areka-runtime`・`log_history.rs`・`draw_metrics.rs`・`choice_drain.rs`・`click.rs`・`drag.rs`・`wheel.rs`・`char_watch.rs` が 1 つも無いことを確かめる
   - 触ったクレート（`areka-kanade`・`areka-input`・`areka-session`・`areka-ghost`・`areka-mcp`・`areka`）の試験を回す
