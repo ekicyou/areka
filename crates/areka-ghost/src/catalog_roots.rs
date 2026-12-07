@@ -12,15 +12,66 @@ use std::path::{Path, PathBuf};
 
 use crate::catalog::{self, BalloonEntry, BasewareRoot, GhostEntry};
 
-/// 根の順の付いた並び（上ほど先に探す）。重複を除くのは作り手。
+/// エイリアスの層（種類ごとに表の順）。名前はフォルダの末尾。
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Aliases {
+    pub ghosts: Vec<PathBuf>,
+    pub balloons: Vec<PathBuf>,
+    pub shells: Vec<ShellAlias>,
+}
+
+/// シェルのエイリアス 1 行。`ghost` は結び付くゴーストのフォルダ名。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShellAlias {
+    pub ghost: String,
+    pub dir: PathBuf,
+}
+
+/// エイリアスの種類。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AliasKind {
+    Ghost,
+    Balloon,
+    Shell,
+}
+
+/// 根の順の付いた並び（上ほど先に探す）と、その前に探すエイリアスの層。重複を除くのは作り手。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BasewareRoots {
     roots: Vec<BasewareRoot>,
+    aliases: Aliases,
 }
 
 impl BasewareRoots {
+    /// エイリアスの無い並び。
     pub fn new(roots: Vec<BasewareRoot>) -> Self {
-        Self { roots }
+        Self {
+            roots,
+            aliases: Aliases::default(),
+        }
+    }
+
+    /// エイリアスの層を付ける。
+    pub fn with_aliases(self, aliases: Aliases) -> Self {
+        Self { aliases, ..self }
+    }
+
+    /// エイリアスの層。
+    pub fn aliases(&self) -> &Aliases {
+        &self.aliases
+    }
+
+    /// 並びだけを替え、エイリアスの層を持ち越す。
+    pub fn with_roots(&self, roots: Vec<BasewareRoot>) -> Self {
+        Self {
+            roots,
+            aliases: self.aliases.clone(),
+        }
+    }
+
+    /// インストールの入れ先を答える並び。エイリアスの層を落とす。
+    pub fn without_aliases(&self) -> Self {
+        Self::new(self.roots.clone())
     }
 
     /// 根 1 つの並び（テストと単一の根の呼び手のための口）。
@@ -28,6 +79,7 @@ impl BasewareRoots {
         Self::new(vec![BasewareRoot::new(dir)])
     }
 
+    /// 根の並びだけ（エイリアスは載らない）。
     pub fn roots(&self) -> &[BasewareRoot] {
         &self.roots
     }
@@ -85,20 +137,8 @@ pub struct Survey {
 /// 見つかる根を上から走査して和を組み、隠れを控える。
 pub fn survey(roots: &BasewareRoots) -> Survey {
     let mut hidden = Vec::new();
-    let ghosts = union(
-        roots,
-        StoreKind::Ghost,
-        catalog::scan_ghosts,
-        |e: &GhostEntry| (&e.identity.folder, &e.dir),
-        &mut hidden,
-    );
-    let balloons = union(
-        roots,
-        StoreKind::Balloon,
-        catalog::scan_balloons,
-        |e: &BalloonEntry| (&e.identity.folder, &e.dir),
-        &mut hidden,
-    );
+    let ghosts = ghost_union(roots, &mut hidden);
+    let balloons = balloon_union(roots, &mut hidden);
     Survey {
         ghosts,
         balloons,
@@ -108,24 +148,52 @@ pub fn survey(roots: &BasewareRoots) -> Survey {
 
 /// 隠れを除いたゴーストの和（フォルダ名のバイト順）。
 pub fn list_ghosts(roots: &BasewareRoots) -> Vec<GhostEntry> {
-    union(
-        roots,
-        StoreKind::Ghost,
-        catalog::scan_ghosts,
-        |e: &GhostEntry| (&e.identity.folder, &e.dir),
-        &mut Vec::new(),
-    )
+    ghost_union(roots, &mut Vec::new())
 }
 
 /// 隠れを除いたバルーンの和（フォルダ名のバイト順）。
 pub fn list_balloons(roots: &BasewareRoots) -> Vec<BalloonEntry> {
+    balloon_union(roots, &mut Vec::new())
+}
+
+fn ghost_union(roots: &BasewareRoots, hidden: &mut Vec<Hidden>) -> Vec<GhostEntry> {
+    union(
+        roots,
+        StoreKind::Ghost,
+        alias_entries(&roots.aliases.ghosts, catalog::ghost_at),
+        catalog::scan_ghosts,
+        |e: &GhostEntry| (&e.identity.folder, &e.dir),
+        hidden,
+    )
+}
+
+fn balloon_union(roots: &BasewareRoots, hidden: &mut Vec<Hidden>) -> Vec<BalloonEntry> {
     union(
         roots,
         StoreKind::Balloon,
+        alias_entries(&roots.aliases.balloons, catalog::balloon_at),
         catalog::scan_balloons,
         |e: &BalloonEntry| (&e.identity.folder, &e.dir),
-        &mut Vec::new(),
+        hidden,
     )
+}
+
+/// エイリアスの項目を今のフォルダから読み直す（表の順）。起動の後に使えなくなった行は飛ばす。
+fn alias_entries<E>(dirs: &[PathBuf], at: fn(&Path) -> Result<E, &'static str>) -> Vec<E> {
+    dirs.iter()
+        .filter_map(|dir| {
+            at(dir)
+                .inspect_err(|reason| {
+                    tracing::debug!(
+                        event = "alias_entry_unreadable",
+                        path = %dir.display(),
+                        reason = *reason,
+                        "エイリアスの先を読めないので和から飛ばす"
+                    );
+                })
+                .ok()
+        })
+        .collect()
 }
 
 /// 和からフォルダ名で 1 つ（`same_folder_name`）。
@@ -185,6 +253,7 @@ pub struct InstallRoot {
 /// 入れる根を決める。見つかる根が 1 つも無ければ `None`。
 /// 一時の置き場は入れ先にしない。先に並びから除いてから探すので、一時の置き場が
 /// 同じフォルダ名を隠していても、その奥で見えている根を答える。
+/// エイリアスの層を落とした並びで引くので、エイリアスに隠れた置き場の根を答える。
 pub fn install_root(roots: &BasewareRoots, kind: StoreKind, folder: &str) -> Option<InstallRoot> {
     let roots = &BasewareRoots::new(
         roots
@@ -216,31 +285,30 @@ pub fn install_root(roots: &BasewareRoots, kind: StoreKind, folder: &str) -> Opt
     })
 }
 
-/// 見つかる根を上から 1 根ずつ走査して足す。同じフォルダ名がすでにあれば隠れとして控える。
-/// 最後にフォルダ名のバイト順に並べ直す。
+/// エイリアスの項目（表の順）を先に、続けて見つかる根を上から 1 根ずつ走査して足す。
+/// 同じフォルダ名がすでにあれば隠れとして控える。最後にフォルダ名のバイト順に並べ直す。
 fn union<E>(
     roots: &BasewareRoots,
     kind: StoreKind,
+    aliases: Vec<E>,
     scan: fn(&BasewareRoot) -> Vec<E>,
     key: impl Fn(&E) -> (&String, &PathBuf),
     hidden: &mut Vec<Hidden>,
 ) -> Vec<E> {
     let mut seen: HashMap<String, PathBuf> = HashMap::new();
     let mut out = Vec::new();
-    for root in roots.present() {
-        for entry in scan(root) {
-            let (folder, dir) = key(&entry);
-            match seen.get(&fold_key(folder)) {
-                Some(by) => hidden.push(Hidden {
-                    kind,
-                    folder: folder.clone(),
-                    hidden: dir.clone(),
-                    by: by.clone(),
-                }),
-                None => {
-                    seen.insert(fold_key(folder), dir.clone());
-                    out.push(entry);
-                }
+    for entry in aliases.into_iter().chain(roots.present().flat_map(scan)) {
+        let (folder, dir) = key(&entry);
+        match seen.get(&fold_key(folder)) {
+            Some(by) => hidden.push(Hidden {
+                kind,
+                folder: folder.clone(),
+                hidden: dir.clone(),
+                by: by.clone(),
+            }),
+            None => {
+                seen.insert(fold_key(folder), dir.clone());
+                out.push(entry);
             }
         }
     }

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
 
 use super::{
-    BasewareRoots, Hidden, InstallRoot, StoreKind, find_balloon, find_ghost, fold_key,
-    install_root, list_balloons, list_ghosts, same_folder_name, same_root, survey,
+    Aliases, BasewareRoots, Hidden, InstallRoot, ShellAlias, StoreKind, find_balloon, find_ghost,
+    fold_key, install_root, list_balloons, list_ghosts, same_folder_name, same_root, survey,
 };
 use crate::catalog::test_support::{put_balloon, put_ghost_in, two_roots};
 use crate::catalog::{BasewareRoot, GhostEntry, scan_balloons, scan_ghosts};
@@ -267,4 +267,126 @@ fn marked_item_is_found_in_the_list() {
     assert_eq!(roots.user_root(), Some(&marked));
     // 同じ場所でも印の有無で別の項目（並びを組み直す呼び手が印を落とさないための目印）。
     assert_ne!(marked, BasewareRoot::new(PathBuf::from(r"C:\user")));
+}
+
+/// 作業フォルダ `work` の下にゴースト `ghost` とバルーン `balloon` のエイリアスを組み、2 つの根に付ける。
+fn roots_with_aliases(
+    label: &str,
+    ghost: &str,
+    balloon: &str,
+) -> (TempPath, PathBuf, PathBuf, BasewareRoots, PathBuf, PathBuf) {
+    let (tmp, a, b, roots) = two_roots(label);
+    let work = tmp.child("work");
+    let ag = put_ghost_in(&work, ghost, "name,AliasG");
+    let ab = put_balloon(&work, balloon, "AliasB");
+    let roots = roots.with_aliases(Aliases {
+        ghosts: vec![ag.clone()],
+        balloons: vec![ab.clone()],
+        shells: Vec::new(),
+    });
+    (tmp, a, b, roots, ag, ab)
+}
+
+/// エイリアスは大小違いの同じ名前の置き場の項目を隠し、一覧・名前での引き当て・まとめての調べが
+/// エイリアスを返す。エイリアスの項目の `root` はエイリアスのフォルダそのもの。
+#[test]
+fn alias_hides_same_name_root_items_in_union_and_lookup() {
+    let (_tmp, a, b, roots, ag, ab) = roots_with_aliases("catalog-roots-alias-hide", "Emo2", "Bal");
+    let gb = put_ghost_in(&b.join("ghost"), "emo2", "name,G");
+    let ba = put_balloon(&a, "bal", "B");
+    let other = put_ghost_in(&a.join("ghost"), "other", "name,G");
+
+    let s = survey(&roots);
+    assert_eq!(ghost_dirs(&s.ghosts), [ag.clone(), other]);
+    assert_eq!(s.ghosts[0].root, ag);
+    let balloon_dirs: Vec<PathBuf> = s.balloons.iter().map(|e| e.dir.clone()).collect();
+    assert_eq!(balloon_dirs, std::slice::from_ref(&ab));
+    assert_eq!(s.balloons[0].root, ab);
+    assert_eq!(
+        s.hidden,
+        [
+            Hidden {
+                kind: StoreKind::Ghost,
+                folder: "emo2".into(),
+                hidden: gb,
+                by: ag.clone(),
+            },
+            Hidden {
+                kind: StoreKind::Balloon,
+                folder: "bal".into(),
+                hidden: ba,
+                by: ab.clone(),
+            },
+        ]
+    );
+    assert_eq!(list_ghosts(&roots), s.ghosts);
+    assert_eq!(list_balloons(&roots), s.balloons);
+    assert_eq!(find_ghost(&roots, "emo2").unwrap().dir, ag);
+    assert_eq!(find_balloon(&roots, "BAL").unwrap().dir, ab);
+
+    // 並びにはエイリアスが載らない。
+    assert_eq!(
+        roots.roots(),
+        [BasewareRoot::new(a.clone()), BasewareRoot::new(b.clone())]
+    );
+    assert_eq!(roots.ghost_stores(), [a.join("ghost"), b.join("ghost")]);
+}
+
+/// エイリアスの項目は毎回今のフォルダから読み直す: 消えたら和から外れ、置き場の項目が見える。
+#[test]
+fn alias_entry_is_reread_and_vanished_alias_unhides_root_item() {
+    let (_tmp, _a, b, roots, ag, _ab) = roots_with_aliases("catalog-roots-alias-reread", "g", "x");
+    let gb = put_ghost_in(&b.join("ghost"), "g", "name,G");
+    assert_eq!(find_ghost(&roots, "g").unwrap().dir, ag);
+
+    std::fs::remove_dir_all(&ag).unwrap();
+    assert_eq!(find_ghost(&roots, "g").unwrap().dir, gb);
+    assert!(survey(&roots).hidden.is_empty());
+}
+
+/// `new` は層が無く、`with_roots` は並びだけを替えて層を持ち越し、`without_aliases` は層を落とす。
+#[test]
+fn with_roots_carries_and_without_aliases_drops_the_layer() {
+    let aliases = Aliases {
+        ghosts: vec![PathBuf::from(r"C:\work\g")],
+        balloons: vec![PathBuf::from(r"C:\work\b")],
+        shells: vec![ShellAlias {
+            ghost: "g".into(),
+            dir: PathBuf::from(r"C:\work\s"),
+        }],
+    };
+    let plain = BasewareRoots::single(PathBuf::from(r"C:\a"));
+    assert_eq!(plain.aliases(), &Aliases::default());
+
+    let roots = plain.with_aliases(aliases.clone());
+    assert_eq!(roots.aliases(), &aliases);
+
+    let swapped = roots.with_roots(vec![BasewareRoot::new(PathBuf::from(r"C:\z"))]);
+    assert_eq!(swapped.roots(), [BasewareRoot::new(PathBuf::from(r"C:\z"))]);
+    assert_eq!(swapped.aliases(), &aliases);
+
+    let dropped = roots.without_aliases();
+    assert_eq!(dropped.roots(), roots.roots());
+    assert_eq!(dropped.aliases(), &Aliases::default());
+}
+
+/// 入れ先はエイリアスを見ない: エイリアスに隠れた置き場の項目があればその根、無ければ先頭の根。
+#[test]
+fn install_root_answers_the_root_hidden_by_an_alias() {
+    let (_tmp, a, b, roots, _ag, _ab) =
+        roots_with_aliases("catalog-roots-alias-install", "G", "Bal");
+    put_ghost_in(&b.join("ghost"), "g", "name,G");
+    put_balloon(&b, "bal", "B");
+    let at = |root: &PathBuf| {
+        Some(InstallRoot {
+            root: root.clone(),
+            head_skipped: None,
+        })
+    };
+
+    assert_eq!(install_root(&roots, StoreKind::Ghost, "g"), at(&b));
+    assert_eq!(install_root(&roots, StoreKind::Balloon, "bal"), at(&b));
+    // 置き場に無ければエイリアスがあっても先頭の根。
+    std::fs::remove_dir_all(b.join(r"ghost\g")).unwrap();
+    assert_eq!(install_root(&roots, StoreKind::Ghost, "G"), at(&a));
 }

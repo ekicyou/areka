@@ -65,6 +65,6 @@ pub use catalog::{
 };
 // 根の並びと、フォルダ名・根の比べ方。
 pub use catalog_roots::{
-    BasewareRoots, GhostBalloons, Hidden, InstallRoot, StoreKind, Survey, fold_key,
-    same_folder_name, same_root,
+    AliasKind, Aliases, BasewareRoots, GhostBalloons, Hidden, InstallRoot, ShellAlias, StoreKind,
+    Survey, fold_key, same_folder_name, same_root,
 };
