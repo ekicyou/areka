@@ -569,7 +569,7 @@ const DRAW_RS: &str = include_str!("draw.rs");
 /// ファサード `draw.rs` の**本番の子モジュール**の本文（ファイル名付き）。
 ///
 /// 分割と実体化でファサードの本番コードは
-/// 4 ファイルへ分かれた。`draw.rs` 単体だけを走査する檻は、分かれた先に同じ違反が
+/// 5 ファイルへ分かれた。`draw.rs` 単体だけを走査する檻は、分かれた先に同じ違反が
 /// 入っても赤くならない——`@` 前置の禁止はこの一覧の**全ファイル**を走査する。
 /// **ファサードへ本番の子を足したらここへも足すこと。**
 const DRAW_FACADE_SOURCES: &[(&str, &str)] = &[
@@ -577,6 +577,7 @@ const DRAW_FACADE_SOURCES: &[(&str, &str)] = &[
     ("draw_metrics.rs", include_str!("draw_metrics.rs")),
     ("draw_line_store.rs", include_str!("draw_line_store.rs")),
     ("draw_catalog.rs", include_str!("draw_catalog.rs")),
+    ("draw_probe_cache.rs", include_str!("draw_probe_cache.rs")),
 ];
 
 /// 手保守の [`DRAW_FACADE_SOURCES`] が「新設したのに載せない」を塞げない穴を閉じる。
@@ -616,7 +617,7 @@ fn draw_facade_sources_cover_every_draw_production_file() {
          新設したファイルを一覧へ足すこと"
     );
     // 空振り防止: どちらも空なら上の等値は恒真になる。
-    assert_eq!(listed.len(), 4, "走査するファサードの母数");
+    assert_eq!(listed.len(), 5, "走査するファサードの母数");
 }
 
 /// 改行を LF へ正規化した `draw.rs` 本文。ワークツリーは `core.autocrlf` により CRLF で

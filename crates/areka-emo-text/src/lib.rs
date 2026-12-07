@@ -457,6 +457,7 @@ mod tests {
         "draw_probe_invariant_tests.rs",
         "draw_metrics.rs",
         "draw_metrics_styled_tests.rs",
+        "draw_probe_cache.rs",
         "draw_test_support.rs",
         "marker_surface.rs",
         "marker_surface_tests.rs",
