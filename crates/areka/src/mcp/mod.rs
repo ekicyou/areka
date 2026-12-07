@@ -18,6 +18,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod wait_user_response;
 
 use std::sync::mpsc::Receiver;
 
@@ -118,6 +119,8 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
         ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
         // `get_log` は解決しない。
         ToolCall::GetLog(args) => get_log::handle(actives, args, reply),
+        // ゴースト名は省略を全ゴーストと読み、解いた名で記録を絞る。
+        ToolCall::WaitUserResponse(args) => wait_user_response::handle(world, actives, args, reply),
     }
 }
 
