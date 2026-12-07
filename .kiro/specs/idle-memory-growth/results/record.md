@@ -576,3 +576,25 @@ grep（テストのファイル・`*_test_support.rs`・`examples/`・`crates/pi
 続く足しの直し（コミット ac32ea569）: 描画の木の更新の `run_round`（昇格の段の列）と `fill_world_visuals`（木を辿る積み場）の作業の `Vec` を thread_local で使い回し、seriko の `shown_slots` の `BTreeSet` は抽選の境を跨いだ刻みでだけ集める。`wintf`・`areka-seriko` のテスト緑（`wintf` の GPU のテスト 10 件が `heap-4` の走りと並べて回したときだけ赤になり、絞って回し直して緑）。これも `heap-4` には入っていない。
 
 続く足しの直し（コミット 4b3e7b772）: `heap-3` で `exclusive_function_system::run_unsafe` の下の `FilteredAccess::add_read`（Access のビット集合の伸び）が 21 分で約 27 万回あった。入力の段の排他の系 4 つ（`dispatch_pointer_events`・`clear_balloon_hover_on_leave`・`clear_box_hover_on_leave`・`char_watch`）が毎フレーム `world.query` で `QueryState` を組み直していたもので、wintf の `with_cached_query`（World ごとに `QueryState` を thread_local へ持ち越す）に替えた。系の形 `fn(&mut World)` は変えていない。`wintf`・`areka-input`・`areka-emo-text` のテスト緑。`heap-4` には入っていない。
+
+続く足しの直し（コミット e0ade572b）: seriko の刻みごとの `PatternState` の複製（`heap-4` で `on_tick` の 312,064 回・67,626 KB の大半）を軽くした。`PatternState` の表 4 本を `Arc` で共有し、書き換えは値が変わる時にだけ写す形にした。`areka-emo-compose`・`areka-seriko`・`areka-emo-present` のテストは緑。
+
+### 確保の回数を減らした後のヒープの記録（`heap-4`・観測）
+
+`heap-trace.ps1 -Broker` で取った（`-Profile probe`・SSP なし・机なし・`git_head` 7984c37cb）。実行体は `hour-after-3` と同じで、上の 2ff0935f0 以降の直しは入っていない。記録の窓は 2026-12-07T09:06:05.458Z〜09:26:48.641Z（20 分 43.2 秒・失った buffer 0・失った event 0）。元のファイルは `results/heap-4/`（`heap-totals.txt`・`heap-extents.txt`・`heap-alloc-count.txt`・`heap-trace.txt`・`run-meta.txt`・`procs.csv`）にあり、ETL は `target\perf\idle-memory-growth\heap-4\` に置いた。
+
+| 量 | heap-3（20.9 分） | heap-4（20.7 分） |
+|---|---|---|
+| 確保の回数（窓の全体） | 6,411,625 | 3,859,707 |
+| `hit_test_in_window`・`Event::listen`・`run_click_through` | 602,572・451,929・150,643 | 上位に無い |
+| `LoopRuntime::on_tick`・`stage_slots` | 1,141,854・549,248 | 312,064・232,833 |
+| 窓の終わりに生きている塊（Out） | 897 KB | 1,405 KB |
+| Extents（2・4・8・12・16・20 分） | 140・168・248・540・608・608 KB | 92・524・800・908・908・1,264 KB |
+
+読み:
+
+- 確保の回数は約 4 割減った。直した経路は上位から消えた。
+- Extents の広がりは止まっていない。heap-3 より小さくもならず、段（4・8・12・20 分目）を踏んで広がる。確保の回数を割合で減らしても、ヒープの広がりという問題は潰れていない。
+- 何が段を生むのか（どの確保がどの番地に残って、新しい領域の確定を呼ぶのか）は、xperf の集計では追えない。
+
+決め: この spec はここで閉じる。問題そのもの（Extents の段の原因）を追う手段を作り、原因を設計で取り除く仕事は、`idle-alloc-churn` に渡す（brief を書き直した）。
