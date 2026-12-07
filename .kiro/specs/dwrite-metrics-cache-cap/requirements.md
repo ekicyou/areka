@@ -129,7 +129,7 @@
 #### Acceptance Criteria
 
 1. The 変更 shall 文字層の crate（`areka-emo-text`）の中に閉じ、依存を足さず、`Cargo.toml`・`Cargo.lock` に触らない。
-2. The 変更 shall 文字層の crate に新しいソースファイル（テストのファイルを含む）を足さない。
+2. The 変更 shall 文字層の crate に足す新しいソースファイルを、字の幅の控えの型を置く 1 つ（`draw_probe_cache.rs`）だけにする（テストのファイルは足さない・ウェーブ C36 の「`areka-emo-text` に新しいファイルを足す 1 本だけの席」をこの spec が取る）。
 3. The 変更 shall 同じウェーブのほかの spec の持ち場（Boundary Context の Adjacent expectations に挙げたもの）に触らない。
 4. The 変更 shall 1 ファイル 1,000 行の目安を、本番のファイルとテストのファイルの双方で守る。
 5. The 変更 shall 字の測り方そのもの・縦書きや括弧の扱い・フォント名の引き直し・文字の場所の数え方を変えない。

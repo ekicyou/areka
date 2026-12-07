@@ -45,7 +45,7 @@
 
 ### Allowed Dependencies
 
-- 依存の向き（左が下）: `look`（`FontKey`・`TextLook`）・`layout`（`GlyphInk`・`GlyphMetrics`）・`writing`（`WritingMode`）→ `draw::catalog`（`FontCatalog`・`FontFace`）→ `draw::metrics`（`ProbeCache`・`TalkProbes`・`ProbeCond`・`DWriteMetrics`）→ `actor*`（`TextLayerRuntime`・`build_actor_render`・`present_frame`）。上の層が下の層を名指すことは無い（`draw::metrics` は `actor*` を知らない）。
+- 依存の向き（左が下）: `look`（`FontKey`・`TextLook`）・`layout`（`GlyphInk`・`GlyphMetrics`）・`writing`（`WritingMode`）→ `draw::catalog`（`FontCatalog`・`FontFace`）→ `draw::probe_cache`（`ProbeCache`・`TalkProbes`・`ProbeCond`）→ `draw::metrics`（`DWriteMetrics`）→ `actor*`（`TextLayerRuntime`・`build_actor_render`・`present_frame`）。上の層が下の層を名指すことは無い（`draw::probe_cache` は `draw::metrics` と `actor*` を知らない）。
 - 標準ライブラリの `std::collections::HashMap`・`std::cell::{Cell, RefCell}`・`std::rc::Rc`・`std::sync::Arc` と、既に使っている `tracing` だけ。クレートを足さない（`Cargo.toml`・`Cargo.lock` に触らない）。
 - 試験は既存の開発用依存の `log-capture-kit`（`count_levels`）と `wintf::com::dwrite::dwrite_create_factory` だけを使う。
 
@@ -74,8 +74,10 @@ graph TB
     Runtime -->|owns per place| Render[ActorRender]
     Render --> Metrics[DWriteMetrics]
     Metrics -->|shares Rc| Cache
-    Metrics -->|owns| Talk[TalkProbes]
+    Metrics -->|holds TalkId| Talk[TalkProbes per place]
     Metrics -->|shares Rc| Catalog[FontCatalog]
+    Cache -->|owns all places| Talk
+    Talk -->|reads talk epoch| Catalog
     Cache --> Kept[kept table by cond and char]
     Cache --> Conds[cond slots]
     Cache --> Ledger[weight ledger and cap]
@@ -84,10 +86,10 @@ graph TB
 
 **Architecture Integration**:
 - 選んだ形: 2 段の控え（研究の案 A）。台詞をまたいで残す字だけを全部の場所で 1 つの表に置き、台詞の寿命の字は場所ごとに置く。両方を 1 つの重みの帳簿で数え、上限は帳簿が 1 か所で守る。
-- 境界: 残す段と帳簿と条件の表は `ProbeCache` だけが持つ。台詞の段は各場所の `DWriteMetrics` が持ち、入れるときに必ず `ProbeCache` の許しを取る（帳簿を通らずに伸びる表は無い）。`ProbeCache` はほかの場所の台詞の段に手を伸ばさない（共有の持ち主を作らない）。
+- 境界: 残す段と帳簿と条件の表と、全部の場所の台詞の段（場所ごとの席）は `ProbeCache` だけが持つ。各場所の `DWriteMetrics` は自分の席の番号 `TalkId` を持ち、引き・入れ・台詞の切れ目は `ProbeCache` を通す（帳簿を通らずに伸びる表は無い）。席は台帳 `FontCatalog` の写しと、その表が属する台詞の番号を持つので、上限で空けるとき `ProbeCache` は台詞の番号が進んだ（もう用の無い）古い表を見つけて捨てられる。
 - 保つ型: `GlyphMetrics` の契約（失敗の無い trait・縮退値で続ける）、`sync_talk` の遅い揃え、試験用書式の鍵ごとの記憶、`#[cfg(test)]` の観測口、UI スレッド専有（`Rc`・`RefCell`・`Cell`）。
 - 新しい型の理由: `ProbeCache`＝上限を場所をまたいで 1 つにするには持ち主が 1 つ要る。`TalkProbes`＝台詞の段の重みを帳簿と合わせて増減する最小の入れ物。`ProbeCond`＝場所の間で値を共有するには、値を決める入力そのものを鍵にする要がある（`FontKey` は候補列の名前で、全滅の候補列の顔と書字方向を持たない）。
-- steering: 層規律（COM 層は UI スレッド専有・失敗は `error!`＋縮退）、log-first、1 ファイル 1,000 行、新しいソースファイル 0、依存 0。
+- steering: 層規律（COM 層は UI スレッド専有・失敗は `error!`＋縮退）、log-first、1 ファイル 1,000 行（`file_length_guard_test.rs` が赤にする硬い線）、新しいソースファイルは `draw_probe_cache.rs` の 1 つだけ、依存 0。
 
 ### Technology Stack
 
@@ -104,22 +106,28 @@ graph TB
 
 ```
 crates/areka-emo-text/src/
-├── draw_metrics.rs               # 控えの 2 段・重み・上限（新しい型は全部ここ）
+├── draw_probe_cache.rs           # 新: 控えの型（ProbeCache・TalkProbes・TalkSlot・ProbeCond・CondId・TalkId・重みの定数）
+├── draw_metrics.rs               # DWriteMetrics の 2 段の引きと入れ・台詞の切れ目・Drop
 ├── draw_metrics_styled_tests.rs  # 兄弟の試験（§10 上限と測り直し を足す）
 ├── draw_probe_invariant_tests.rs # 兄弟の試験（場所の間の値の一致を足す・行数で溢れた分の受け皿）
-├── draw.rs                       # 再輸出 1 行
+├── draw.rs                       # 子 mod 1 つと再輸出 1 行
+├── draw_format_metrics_tests.rs  # DRAW_FACADE_SOURCES に 1 行・母数 4 → 5
+├── lib.rs                        # ソースの一覧に 1 行（純粋層の一覧に載せるかは走査の決まりに従う）
 ├── actor.rs                      # TextLayerRuntime に控えの欄 1 つ
 ├── actor_decoration.rs           # build_actor_render が控えを受け取って渡す
 ├── actor_present.rs              # 装着の枝で控えを複製して渡す
 └── viewbox_draw_decoration_face_tests.rs  # new_shared の呼び出し 1 か所に控えを足す
 ```
 
-新しいソースファイルは 0（要件 7.2）。
+新しいソースファイルは `draw_probe_cache.rs` の 1 つだけ（要件 7.2・ウェーブ C36 の「emo-text に新しいファイルを足す 1 本だけの席」をこの spec が取る）。`draw.rs` の子として `#[path = "draw_probe_cache.rs"] mod probe_cache;` で置く（`draw_metrics.rs`・`draw_catalog.rs` と同じ形）。依存の向きは `draw::catalog` → `draw::probe_cache` → `draw::metrics`。
 
 ### Modified Files
 
-- `crates/areka-emo-text/src/draw_metrics.rs`（644 行 → 見込み 880〜920 行）— `ProbeCache`・`TalkProbes`・`ProbeCond`・`CondId`・重みの定数を足す。`DWriteMetrics` の `cache` 欄を `probes: Rc<ProbeCache>`・`cond: CondId`・`talk: RefCell<TalkProbes>` に替え、`measure` を 2 段の引きに、`sync_talk` を台詞の段の作り直しに替え、`Drop` を足す。`new_shared` に控えの引数を足して `pub(crate)` にする。`new` は自前の控えを作って委ねる（形は今のまま）。`probe_format_for` と `probe` の本文は変えない。
-- `crates/areka-emo-text/src/draw.rs` — `pub(crate) use metrics::ProbeCache;` を 1 行足す。
+- `crates/areka-emo-text/src/draw_probe_cache.rs`（新・見込み 400〜500 行）— `ProbeCache`・`TalkProbes`・`TalkSlot`・`ProbeCond`・`CondId`・`TalkId`・重みの定数。
+- `crates/areka-emo-text/src/draw_metrics.rs`（644 行 → 見込み 700〜760 行）— `DWriteMetrics` の `cache` 欄を `probes: Rc<ProbeCache>`・`cond: CondId`・`talk: TalkId` に替え、`measure` を 2 段の引きに、`sync_talk` を台詞の段の作り直しに替え、`Drop` を足す。`new_shared` に控えの引数を足して `pub(crate)` にする。`new` は自前の控えを作って委ねる（形は今のまま）。`probe_format_for` と `probe` の本文は変えない。
+- `crates/areka-emo-text/src/draw.rs` — `#[path = "draw_probe_cache.rs"] mod probe_cache;` と `pub(crate) use probe_cache::ProbeCache;` を足す。
+- `crates/areka-emo-text/src/draw_format_metrics_tests.rs`（943 行 → 944 行）— `DRAW_FACADE_SOURCES` に `("draw_probe_cache.rs", include_str!("draw_probe_cache.rs"))` を足し、母数を 4 → 5 にする（`draw_facade_sources_cover_every_draw_production_file` が新しい `draw*.rs` を求める）。
+- `crates/areka-emo-text/src/lib.rs` — ソースの一覧（`draw_metrics.rs` の並び）に `draw_probe_cache.rs` を 1 行足す。純粋層の走査の一覧（`PURE_SOURCES`・母数 90）に載せるかは、その走査の決まり（COM 層を載せない）に新しいファイルが当たるかで実装が決める。
 - `crates/areka-emo-text/src/actor.rs`（850 行 → 853 行）— `TextLayerRuntime` に `probe_cache: Rc<ProbeCache>` を足し、`new` で 1 つ作る。
 - `crates/areka-emo-text/src/actor_decoration.rs` — `build_actor_render` に `probes: Rc<ProbeCache>` を足し、`DWriteMetrics::new_shared` へ渡す。doc の「台帳を 1 つだけ作る」の段に控えの持ち主を 1 行足す。
 - `crates/areka-emo-text/src/actor_present.rs`（864 行 → 866 行）— 装着の枝で `let probes = Rc::clone(&runtime.probe_cache);` を取り、`build_actor_render` へ渡す。
@@ -127,7 +135,7 @@ crates/areka-emo-text/src/
 - `crates/areka-emo-text/src/draw_probe_invariant_tests.rs`（301 行）— 場所の間の値の一致（要件 2.3・2.4）の試験を置く。styled の側が 1,000 行の目安に近づいたときの受け皿も兼ねる。
 - `crates/areka-emo-text/src/viewbox_draw_decoration_face_tests.rs` — `new_shared` の呼び出し 1 か所（233 行）に控えを足す。
 
-`draw_format_metrics_tests.rs`（943 行）・`tests/`・`examples/` は触らない（`DWriteMetrics::new` の形を変えないため）。`draw_catalog.rs`・`viewbox_draw.rs` も触らない。
+`tests/`・`examples/` は触らない（`DWriteMetrics::new` の形を変えないため）。`draw_format_metrics_tests.rs` は上の 1 行と母数だけ。`draw_catalog.rs`・`viewbox_draw.rs` も触らない。
 
 ## System Flows
 
@@ -169,7 +177,10 @@ flowchart TD
     Start[admit bytes] --> Fit{weight plus bytes within cap}
     Fit -->|yes| Accept[accept and add weight]
     Fit -->|no| First[log info once per cache lifetime]
-    First --> ClearKept[drop the whole kept table and free unowned cond slots]
+    First --> ClearStale[drop every stale talk table whose talk epoch has advanced]
+    ClearStale --> Fit1{fits now}
+    Fit1 -->|yes| Accept
+    Fit1 -->|no| ClearKept[drop the whole kept table and free unowned cond slots]
     ClearKept --> Fit2{fits now}
     Fit2 -->|yes| Accept
     Fit2 -->|no| ClearOwn[drop the successes of the own talk table]
@@ -178,6 +189,7 @@ flowchart TD
     Fit3 -->|no| Refuse[refuse and do not store]
 ```
 
+- 最初に捨てるのは、台詞の番号が進んだ場所（黙った場所の前の台詞を含む）の古い台詞の段。どれもその場所が次に字を測るとき `sync_talk` で捨てられる物なので、先に捨てても測り直しは増えない。古い表は全部捨てるので、席の並びにも頼らない。
 - 空け方は「表を丸ごと手放す」だけで、表の並び（`RandomState`）に頼らない。同じ使い方なら同じ字が残り、同じ字が捨てられる（要件 3.3）。
 - 空けた表は器（確保した配列）ごと手放す。器を残すと、重みが 0 でも実のバイトが残り、上限の計算が崩れる。
 - 断ったとき: 成功は覚えずに値だけ返す（次に要るとき測り直す）。失敗はその見た目を「この台詞のあいだ測らない」に入れる（下の「測れなかった字」）。
@@ -213,7 +225,7 @@ flowchart TD
 | 6.5 | 合計を試験から読む・実の測り・窓なし | ProbeCache の観測口 | `#[cfg(test)] weight`・`probes`・`cap` | — |
 | 6.6 | 既存の試験を全部緑 | 試験 | `cargo test -p areka-emo-text` | — |
 | 7.1 | crate の中に閉じ・依存を足さない | File Structure Plan | — | — |
-| 7.2 | 新しいソースファイルを足さない | File Structure Plan | — | — |
+| 7.2 | 新しいソースファイルは控えの 1 つだけ | File Structure Plan（`draw_probe_cache.rs`） | — | — |
 | 7.3 | 並走の持ち場に触らない | Boundary Commitments | — | — |
 | 7.4 | 1 ファイル 1,000 行 | File Structure Plan の行数 | — | — |
 | 7.5 | 測り方・縦書き・候補列・場所の数え方を変えない | Out of Boundary | `probe`・`probe_format_for` の本文を変えない | — |
@@ -222,9 +234,9 @@ flowchart TD
 
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
 |-----------|--------------|--------|--------------|--------------------------|-----------|
-| ProbeCache | draw::metrics（COM 層・UI スレッド） | 残す段・条件の表・重みの帳簿と上限を 1 つ持つ | 1.1〜1.7, 3.2, 3.3, 4.2, 5.1, 5.3, 6.5 | TalkProbes (P0) | Service, State |
-| TalkProbes | draw::metrics | 場所ごとの台詞の寿命の字と、測らない見た目の覚え | 1.4, 1.5, 3.1, 4.1 | ProbeCache (P0) | State |
-| ProbeCond | draw::metrics | 値を決める書式の入力そのもの（場所の間の共有の鍵） | 2.3, 2.4 | FontFace (P0) | — |
+| ProbeCache | draw::probe_cache（UI スレッド） | 残す段・条件の表・重みの帳簿と上限を 1 つ持つ | 1.1〜1.7, 3.2, 3.3, 4.2, 5.1, 5.3, 6.5 | TalkProbes (P0) | Service, State |
+| TalkProbes | draw::probe_cache | 場所ごとの台詞の寿命の字と、測らない見た目の覚え | 1.4, 1.5, 3.1, 4.1 | ProbeCache (P0) | State |
+| ProbeCond | draw::probe_cache | 値を決める書式の入力そのもの（場所の間の共有の鍵） | 2.3, 2.4 | FontFace (P0) | — |
 | DWriteMetrics（改） | draw::metrics | 2 段の引きと入れ・台詞の切れ目・除くときの返し | 1.5, 2.1〜2.4, 3.1, 4.1, 4.3, 5.1 | ProbeCache (P0)・FontCatalog (P0) | Service |
 | TextLayerRuntime（改） | actor | 控えを 1 つ作って持ち、場所の描画資源へ渡す | 1.1, 1.2 | ProbeCache (P0) | State |
 | build_actor_render（改）・present_frame の装着の枝（改） | actor | 控えの `Rc` の写しを計測器へ渡す | 1.1 | ProbeCache (P0) | — |
@@ -241,6 +253,7 @@ flowchart TD
 **Responsibilities & Constraints**
 - 残す段 `kept: RefCell<HashMap<(CondId, char), GlyphProbe>>` の唯一の持ち主。入るのは「場所の既定の見た目の束縛書式で測った、1 スカラーの成功した字」だけ。
 - 条件の表 `conds: RefCell<Vec<CondSlot>>`（`CondSlot { cond: Option<ProbeCond>, owners: u32, charged: bool }`・空いた番号は使い回す）。同じ条件の計測器は同じ番号を引く。条件の重みは、その条件の最初の字を残す段へ入れるときに件の重みと一緒に `admit` へ通す（`charged`）。持ち主が 0 になった条件は、字を持たなければすぐ空け、字を持てば上限で空けるまで残す（その条件の字は上限の内に数え続ける・要件 1.5）。字をまだ持たない条件は、それを持つ計測器（場所）の決まった分として数える。
+- 台詞の段の席 `talks: RefCell<Vec<Option<TalkSlot>>>`（`TalkSlot { fonts: Rc<FontCatalog>, epoch: u64, probes: TalkProbes }`・空いた番号は使い回す）。`epoch` はその表の件が属する台詞の番号で、`fonts.talk_epoch() != epoch` の席は古い（もう用の無い）表。
 - 重みの帳簿 `weight: Cell<usize>` は、残す段の件・字を持つ条件・全部の場所の台詞の段の件と鍵の重みの合計。帳簿を通らずに伸びる表は無い（要件 1.2）。
 - 上限 `cap: usize`（本番は `PROBE_CACHE_CAP_BYTES`＝4 MiB）。入れる前に必ず `admit` を通し、帳簿が `cap` を超える状態を作らない。
 - 1 度だけの記録の印 `reached: Cell<bool>`、累計 `probes: Cell<u64>`（測った回数）・`overflows: Cell<u64>`（空けた回数）・`peak: Cell<usize>`（帳簿の最大）。
@@ -249,7 +262,8 @@ flowchart TD
 **Dependencies**
 - Inbound: DWriteMetrics — 引き・入れ・測った回数・持ち主の出入り (P0)
 - Inbound: TextLayerRuntime — 作る・持つ (P0)
-- Outbound: TalkProbes — 上限で空けるとき、入れようとしている場所の台詞の段の成功を捨てさせる (P0)
+- Outbound: TalkProbes — 上限で空けるとき、古い台詞の段を丸ごと捨て、なお足りなければ入れようとしている場所の台詞の段の成功を捨てる (P0)
+- Outbound: FontCatalog — 席ごとに台詞の番号を読む（`talk_epoch`・読むだけ） (P0)
 - External: `tracing` — info の行 2 つ (P1)
 
 **Contracts**: Service [x] / State [x]
@@ -280,11 +294,19 @@ impl ProbeCache {
     /// 残す段へ入れる（条件の最初の字なら条件の重みも一緒に `admit` へ通す・断られたら入れない）。
     /// `admit` が残す段を空けて条件の `charged` を下ろした後は、条件の重みの要否を数え直してから入れる
     /// （空ける前に `charged` だった条件の字を、件の重みだけで入れない）。
-    fn keep(&self, id: CondId, ch: char, probe: GlyphProbe, own: &mut TalkProbes);
+    fn keep(&self, id: CondId, ch: char, probe: GlyphProbe, own: TalkId);
     /// `bytes` を足せるようにする。足せたら帳簿に足して true。空け方は「入れるときの許し」の図。
-    fn admit(&self, bytes: usize, own: &mut TalkProbes) -> bool;
-    /// 台詞の段が手放した重みを帳簿から引く。
-    fn release(&self, bytes: usize);
+    fn admit(&self, bytes: usize, own: TalkId) -> bool;
+    /// 計測器が生まれたときに台詞の段の席を 1 つ取る（台帳の写しと今の台詞の番号を持つ）。
+    fn join_talk(&self, fonts: Rc<FontCatalog>) -> TalkId;
+    /// 台詞の段を引く・入れる（入れは `admit` を通す・断られた失敗は見た目ごと測らない）。
+    fn talk_get(&self, own: TalkId, key: &FontKey, text: &str) -> Option<Option<GlyphProbe>>;
+    fn talk_insert(&self, own: TalkId, key: &FontKey, text: &str, probe: Option<GlyphProbe>);
+    fn talk_suppressed(&self, own: TalkId, key: &FontKey) -> bool;
+    /// 台詞の切れ目: 席の表を器ごと手放して重みを返し、席の台詞の番号を今の番号にする。
+    fn reset_talk(&self, own: TalkId);
+    /// 計測器を捨てるとき: 席の表を手放して重みを返し、席を空ける。
+    fn leave_talk(&self, own: TalkId);
     /// probe を 1 回測ったことを数える（上限で捨てた字の測り直しも含む）。
     fn note_probe(&self);
 
@@ -298,7 +320,7 @@ impl Drop for ProbeCache { /* 測った回数が 0 でなければ info! を 1 �
 
 - Preconditions: UI スレッドから呼ぶ。`admit` の `own` は入れようとしている計測器自身の台詞の段。
 - Postconditions: どの呼び出しの後も `weight ≤ cap`。`admit` が true のとき帳簿に `bytes` が足されている。空けた表は器ごと手放されている。
-- Invariants: `weight` ＝ 残す段の件数 × `KEPT_ENTRY_BYTES` ＋ `charged` の条件の重みの和 ＋ 全部の生きた `TalkProbes::weight` の和。残す段のどの鍵の `CondId` も `charged` の条件を指す。上限で残す段を空けると、全部の条件の `charged` を下ろして重みを返し、持ち主 0 の条件の番号を空ける。
+- Invariants: `weight` ＝ 残す段の件数 × `KEPT_ENTRY_BYTES` ＋ `charged` の条件の重みの和 ＋ 全部の席の `TalkProbes::weight` の和。残す段のどの鍵の `CondId` も `charged` の条件を指す。上限で残す段を空けると、全部の条件の `charged` を下ろして重みを返し、持ち主 0 の条件の番号を空ける。
 
 ##### State Management
 - 状態: 帳簿の重み・残す段・条件の表・1 度の印・累計。
@@ -314,13 +336,13 @@ impl Drop for ProbeCache { /* 測った回数が 0 でなければ info! を 1 �
 
 | Field | Detail |
 |-------|--------|
-| Intent | 場所ごとの台詞の寿命の字（既定でない見た目・クラスタ・失敗）と、この台詞のあいだ測らない見た目を持つ |
+| Intent | 場所ごとの台詞の寿命の字（既定でない見た目・クラスタ・失敗）と、この台詞のあいだ測らない見た目を持つ（`ProbeCache` の席の中身・計測器は `TalkId` で指す） |
 | Requirements | 1.4, 1.5, 3.1, 4.1 |
 
 **Responsibilities & Constraints**
 - `by_key: HashMap<FontKey, HashMap<Arc<str>, Option<GlyphProbe>>>`（今の `cache` と同じ形・`None`＝測れなかった）、`suppressed: Vec<FontKey>`（この台詞のあいだ測らない見た目）、`weight: usize`（自分の重み）。
 - 入れる: 新しい鍵なら `TALK_KEY_BYTES`、件ごとに `talk_entry_bytes(text.len())` を `admit` に通す。
-- 台詞の切れ目（`reset`）と計測器を捨てるとき: 全部を器ごと手放し、重みを帳簿へ返す。
+- 台詞の切れ目（`reset`）と計測器を捨てるとき、上限で古い表として捨てるとき: 全部を器ごと手放し、重みを帳簿へ返す。
 - 上限で空けるとき（`drop_successes`）: `Some` の件だけを捨てる。失敗（`None`）と `suppressed` は台詞の終わりまで残す。器は作り直して手放す。
 - `suppressed` は試験用書式の記憶（`probe_formats`）と同じく、台詞で使う見た目の種類の数でしか伸びないので帳簿に数えない（要件の範囲外の決まりと同じ扱い）。
 
@@ -337,8 +359,8 @@ struct TalkProbes {
 impl TalkProbes {
     fn get(&self, key: &FontKey, text: &str) -> Option<Option<GlyphProbe>>;
     fn is_suppressed(&self, key: &FontKey) -> bool;
-    /// 入れる。断られた失敗はその見た目を `suppressed` に入れる。断られた成功は捨てる。
-    fn insert(&mut self, cache: &ProbeCache, key: &FontKey, text: &str, probe: Option<GlyphProbe>);
+    /// 入れる（`ProbeCache::talk_insert` が `admit` の後に呼ぶ）。断られた失敗はその見た目を `suppressed` に入れる。断られた成功は捨てる。
+    fn insert(&mut self, admitted: bool, key: &FontKey, text: &str, probe: Option<GlyphProbe>);
     /// 成功の件だけを器ごと手放し、手放した重みを返す（失敗と suppressed は残す）。
     fn drop_successes(&mut self) -> usize;
     /// 全部を器ごと手放し、手放した重みを返す（台詞の切れ目・計測器を捨てるとき）。
@@ -378,12 +400,12 @@ struct ProbeCond {
 | Requirements | 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 4.1, 4.3, 5.1 |
 
 **Responsibilities & Constraints**
-- 欄: `cache` を外し、`probes: Rc<ProbeCache>`・`cond: CondId`・`talk: RefCell<TalkProbes>` を足す。ほかの欄（`format`・`fonts`・`default_key`・`probe_formats`・`seen_epoch` ほか）は今のまま。
+- 欄: `cache` を外し、`probes: Rc<ProbeCache>`・`cond: CondId`・`talk: TalkId`（`ProbeCache` の席の番号）を足す。ほかの欄（`format`・`fonts`・`default_key`・`probe_formats`・`seen_epoch` ほか）は今のまま。
 - 既定の見た目の引き（`advance`・`horizontal_ink`・`advance_styled`／`horizontal_ink_styled` の既定の枝）: 1 スカラーなら残す段 → 台詞の段 → 測らない見た目か → 束縛書式で `probe`。成功の 1 スカラーは残す段へ、それ以外は台詞の段の `default_key` の下へ入れる。
 - 既定でない見た目の引き: 台詞の段 → 測らない見た目か → 試験用書式（`probe_format_for`・今のまま）で `probe`。結果は台詞の段へ入れる。
 - `probe` を呼ぶたびに `note_probe`。
-- `sync_talk`: 台帳の番号が進んでいたら、`probe_formats` を空にし、`talk.reset()` の重みを `release` で返す。残す段には触らない（要件 3.1・3.2）。
-- `Drop`: `talk.reset()` の重みを `release` で返し、`leave(cond)`（要件 1.5）。
+- `sync_talk`: 台帳の番号が進んでいたら、`probe_formats` を空にし、`probes.reset_talk(talk)` を呼ぶ（上限で先に古い表として捨てられていても同じ・空の表を作り直すだけ）。残す段には触らない（要件 3.1・3.2）。
+- `Drop`: `probes.leave_talk(talk)` と `leave(cond)`（要件 1.5）。
 - 失敗の記録は今どおり `probe` の中（`create_line_layout`・`device_err`）で `error!` が 1 件出る。覚えた失敗と測らない見た目は台詞のあいだ測り直さないので、同じ見た目と字の失敗を重ねて記録しない（要件 4.1）。
 
 **Contracts**: Service [x]
@@ -400,7 +422,7 @@ impl DWriteMetrics {
     /// 試験の観測口（今のまま）: 残す段のこの計測器の条件の件と、自分の台詞の段の成功の件の数。
     #[cfg(test)] pub(super) fn cached_probe_count(&self) -> usize;
 }
-impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を減らす */ }
+impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し、条件の持ち主を減らす */ }
 ```
 
 - Preconditions: `new_shared` の `font` は `FontCatalog::pick` を通す前の解決済みフォント（今と同じ）。
@@ -444,7 +466,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 
 - 上限 `PROBE_CACHE_CAP_BYTES` ＝ 4 MiB ＝ 4,194,304（帳簿の重み）。残す段だけなら 65,536 件。
 - 実の大きさの最大 ＝ 帳簿（≤ 4,194,304）＋ 伸びの瞬間の古い枠。1 つの表が伸びる瞬間だけ、古い枠（詰まり 7/8）と新しい枠（2 倍）が並ぶ。残す段で 1 件あたり 25 × 8/7 ＝ 28.6 バイトの上乗せ（重み 64 の 0.45 倍）、台詞の段で 41 × 8/7 ＝ 46.9（重み 144 の 0.33 倍）。よって最大は 4,194,304 × 1.45 ＝ **6,081,741 バイト（約 6.1 MB）**、`idle-memory-growth` の private の底 246.4 MB の **約 2.5 %**（10 % ＝ 24.64 MB より小さい）。
-- 場所ごとの決まった分（空の `TalkProbes` の欄 約 80 バイト・`ProbeCache` の欄）は字の数で伸びず、描画資源の一部として数える（上限の外の伸びではない）。
+- 場所ごとの決まった分（空の `TalkProbes` の欄 約 80 バイト・`TalkSlot` の台帳の写しと台詞の番号・`ProbeCache` の欄）は字の数で伸びず、描画資源の一部として数える（上限の外の伸びではない）。
 - 今との比べ: 割り当て済みの字を全部測ると、今は場所 1 つで約 9.3〜17.1 MB、場所 N つでその N 倍。直した後は場所の数に依らず約 6.1 MB 以下。
 
 ### 上限の値が届かないことの見込み（要件 1.7）
@@ -462,7 +484,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 ### Error Strategy
 
 - **測れない字**（`probe` が `Err`）: 今どおり `create_line_layout`／`device_err` の中で `error!` が 1 件。台詞の段に `None` で覚え、台詞のあいだ測り直さない。上限で空けても失敗の件は捨てない（捨てると測り直して `error!` を重ねる・要件 4.1）。
-- **上限で失敗を覚えられない**（`admit` が断った・ほかの場所の台詞の段と失敗だけで上限が埋まっている）: その見た目を `suppressed` に入れ、その台詞のあいだその見た目は測らずに縮退値（`FixedMetrics` と同じ式）を返す。`error!` はもう出ない。この状態は「同じ台詞のうちに DirectWrite が上限ぶん（約 3 万件）の別々の字の測りに失敗した」ときだけ起きる。**この状態でだけ、その見た目の後の字は、測れば成功したかもしれない字も縮退値になる（要件 2.2・2.4 の字面から外れる唯一の場合）**。上限（1.2・1.4・1.6）と記録の重なりなし（4.1）を同時に守れるのはこの形だけで、どれを譲るかは議論の段で決める（Open Questions 3）。
+- **上限で失敗を覚えられない**（`admit` が古い台詞の段・残す段・自分の成功を全部空けてもなお断った）: その見た目を `suppressed` に入れ、その台詞のあいだその見た目は測らずに縮退値（`FixedMetrics` と同じ式）を返す。`error!` はもう出ない。古い台詞の段は上限で先に捨てるので、上限を埋めうるのは「今の台詞の、全部の場所の失敗と、ほかの場所の今の台詞の成功」だけになる。この状態は、今の台詞のうちに DirectWrite が上限ぶん（約 3 万件）に近い別々の字の測りに失敗したとき（装置が壊れているとき）だけ起きる。**この状態でだけ、その見た目の後の字は、測れば成功したかもしれない字も縮退値になる（要件 2.2・2.4 の字面から外れる唯一の場合）**。上限（1.2・1.4・1.6）と記録の重なりなし（4.1）を同時に守るため、この 1 つの場合を受け入れる（設計の議論で確定）。
 - **上限で成功を覚えられない**: 値をそのまま返し、覚えない（次に要るとき測り直す・値は同じ）。記録しない（字ごとの記録は溢れの元）。
 - **試験用書式を作れない**: 今のまま（`probe_formats` に `None`・`error!` は台詞ごとに 1 回）。
 - panic しない。新しい失敗の経路（`Err` を返す道）は作らない。
@@ -471,6 +493,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 
 - 上限に初めて届いたとき（`admit` が初めて `weight + bytes > cap` を見たとき）、info を 1 行（控えが生きている間に 1 回）: 文言「字の幅の控えが上限に届いた——成功した字を捨てて、要るときに測り直す」、欄 `cap`・`weight`・`kept`（残す段の件数）・`conds`。target は既定（`areka_emo_text::draw::metrics`）。既定の `RUST_LOG`（`info,…`）で実走の記録に載る。字を捨てるたびには出さない（要件 4.2）。
 - 控えを閉じるとき（`ProbeCache` の `Drop`・測った回数が 0 でなければ）、info を 1 行: 文言「字の幅の控えを閉じる」、欄 `probes`（測った回数・上限で捨てた字の測り直しを含む）・`overflows`（空けた回数）・`peak`（帳簿の最大）・`cap`。待機の走りの判定が通らなかったときに並べる数（要件 5.3）の源。
+- この行が本番の終わりで実際に出るか（自動の終わりで `TextLayerRuntime` の最後の `Rc` が記録の流しより先に落ちるか）はコードを読むだけでは決まらない。実装の最初のタスクで短い smoke の走りを 1 本取り、この行が `run.log` に出ることを確かめる。出なければ、同じ欄を `debug` で台詞の切れ目ごと（`reset_talk` の中・控え全体で 1 行）に出す形へ替え、検証の手順の走りに `invoke-perf-run.ps1 -RustLogExtra areka_emo_text::draw::metrics=debug` を足す（`tools/perf` は直さない）。
 - 既存の行（`warn!`・`error!` の文言・欄・レベル・target）は変えない（要件 4.3）。
 
 ## Testing Strategy
@@ -491,6 +514,7 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 4. **同じ条件の場所は残す段を共有し、値は束縛書式の値と同じ**（2.4）: 同じフォントの計測器 2 つで、1 つ目が測った字を 2 つ目が引くと `probes()` が増えず、値は自前の控えの計測器の値とビットで同じ。`draw_probe_invariant_tests.rs` に置く。
 5. **台詞の切れ目の決まりと、上限前の測り直しなし**（6.4・3.1・3.2・5.1）: 既定の 1 スカラー・既定のクラスタ・既定でない見た目を測ってから `fonts().forget_talk()`。既定の 1 スカラーは `probes()` を増やさずに引け、クラスタと既定でない見た目は測り直す（既存の `a_new_talk_*` の 2 本はそのまま緑）。
 6. **場所を除くと台詞の段は上限の外に残らない**（1.5）: 計測器を捨てると帳簿が台詞の段の分だけ減り、残す段の分は残る。同じ条件で作り直した計測器は残す段の字を `probes()` を増やさずに引く。
+7. **黙った場所の古い台詞の段を上限で先に捨てる**（1.2・1.4・2.2・4.1）: 小さい上限の控えを 2 つの計測器で共有し、場所 A が既定でない見た目で多くの字を測ってから台帳の台詞の番号を進め（A は測らない＝遅い揃えが走らない）、場所 B が字を測り続ける。上限に届いたとき A の古い表が先に捨てられ、B の残す段の字は捨てられず、B の失敗を 1 件入れても `suppressed` にならない。
 
 ### 既存の試験（6.6）
 
@@ -512,18 +536,18 @@ impl Drop for DWriteMetrics { /* talk の重みを返し、条件の持ち主を
 
 ## Open Questions / Risks
 
-設計の段で置いた仮定（議論の段で決める）:
+設計の議論で確定した決め（2026-12-07・全部推奨案）:
 
-1. **空け方**: 仮定＝上限を超えたら残す段を丸ごと手放す（研究の ①）。理由＝上限は実の使い方の数倍で、空けるのは病的なゴーストだけ。空けた後の測り直しは台詞 1 本ぶんで、上限ぶんの新しい字の測りに対する上乗せは小さい。引きに書き込みを足さない。代わり＝近似の LRU（1 件に通し番号・引きごとに書き込み）、2 世代（若い表と古い表・古い表の当たりを若い表へ移す）。
-2. **上限の値**: 仮定＝重み 4 MiB（残す段だけなら 65,536 件・実の最大 約 6.1 MB・底の 約 2.5 %）。7,000 字 × 場所 2 つで 25 %、× 場所 6 つで 68 %。代わり＝2 MiB（場所 6 つの重い使い方で届く）・8 MiB（実の最大 約 12.2 MB・約 5 %）。
-3. **上限が失敗で埋まったとき**: 仮定＝その見た目をその台詞のあいだ測らない（上の Error Handling）。代わり＝(a) 失敗は字ごとでなく見た目ごとにいつも覚える（今の試験用書式の失敗と同じ形・error の件数が今より減る・失敗の状態で値が今と変わる）、(b) 失敗だけは上限を超えて覚える（1.6 の「コードが許す最大」が閉じない）、(c) 失敗も捨てる（測り直して error を重ねる・4.1 に反する）。
-4. **ほかの場所の台詞の段には手を伸ばさない**: 仮定＝上限で空けるのは残す段と、入れようとしている場所の台詞の段だけ。ほかの場所（黙った場所の前の台詞を含む）の台詞の段が上限を埋めていたら、入れずに値だけ返す。代わり＝全部の場所の台詞の段を控えが持ち、台帳の番号で古い台詞の表を見つけて捨てる（共有の持ち主が要る・台帳を控えに渡す）。
-5. **控えの寿命**: 仮定＝`TextLayerRuntime` と同じ（再追従・装置の作り直しで残す）。同じ書体の名前のまま書体のファイルが入れ替わる（OS の更新）と、残す段の値が古いまま残りうる（今も場所の描画資源の寿命のあいだは同じ）。
-6. **控えを閉じる記録**: 仮定＝`ProbeCache` の `Drop` で info を 1 行（測った回数・空けた回数・重みの最大）。待機の走りの自動の終わり（smoke の auto-exit）で `TextLayerRuntime` が捨てられることを前提にする。捨てられないなら、上限に届いた記録と同じ欄を debug で台詞の切れ目ごとに出す形へ替える。
+1. **黙った場所の古い台詞の段**: 全部の場所の台詞の段を `ProbeCache` が席として持ち、上限に届いたら、台詞の番号が進んだ古い表を最初に捨てる（上の「入れるときの許し」）。値が縮退値に変わるのは、今の台詞の失敗で上限が埋まったとき（装置が壊れているとき）だけに狭まる（Error Handling）。
+2. **新しいソースファイル 1 つ**: 控えの型（`ProbeCache`・`TalkProbes`・`TalkSlot`・`ProbeCond`・`CondId`・`TalkId`・重みの定数）を `draw_probe_cache.rs` に置く（ウェーブ C36 の「emo-text に新しいファイルを足す 1 本だけの席」はこの spec が取る・要件 7.2 を改めた）。
+3. **空け方**: 上限を超えたら、古い台詞の段 → 残す段 → 自分の台詞の段の成功、の順に表を丸ごと手放す。引きに書き込みを足さない。近似の LRU と 2 世代は採らない。
+4. **上限の値**: 重み 4 MiB（残す段だけなら 65,536 件・実の最大 約 6.1 MB・底の 約 2.5 %）。
+5. **控えの寿命**: `TextLayerRuntime` と同じ（再追従・装置の作り直しで残す）。同じ書体の名前のまま書体のファイルが入れ替わる（OS の更新）と、残す段の値が古いまま残りうる。めったに無いので受け入れる。
+6. **控えを閉じる記録**: `ProbeCache` の `Drop` で info を 1 行。実装の最初のタスクで smoke の走りで出ることを確かめ、出なければ debug の台詞の切れ目ごとの行へ替える（Monitoring）。
 
 危険:
 
-- `draw_metrics.rs` は 880〜920 行になる見込み（1,000 行の目安の内）。溢れそうなら、試験の観測口の doc を縮める（本番の型は分けない・新しいファイルは足せない）。
+- 1,000 行は `file_length_guard_test.rs` が赤にする硬い線。`draw_probe_cache.rs`（見込み 400〜500 行）と `draw_metrics.rs`（見込み 700〜760 行）に分けて収める。試験の 2 ファイルも同じ線を守る（`draw_metrics_styled_tests.rs` が溢れそうなら `draw_probe_invariant_tests.rs` へ）。
 - `draw_format_metrics_tests.rs` の字面の檻は、`draw_metrics.rs` の中の `try_create_format(`（括弧つき）の出現数を 1 と数える。新しい doc ではこの関数名を括弧を付けずに書く。
 - 試験が `ProbeCache` を作って捨てるたびに info が 1 行出る。info を文言や target で絞らずに数える既存の試験は無い（`attach_wiring_test.rs`・`actor_region_collapse_tests.rs`・`tests/areka_balloon_fixture` は文言か target で絞る）。
 
