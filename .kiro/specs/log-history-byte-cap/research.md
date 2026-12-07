@@ -164,4 +164,63 @@
 
 ## 8. 次の段
 
-- 要件ディスカッション（`/kiro-requirements-discussion log-history-byte-cap`）で 7.1 の議題（とくに 1・7・8）を扱い、その後 `/kiro-design log-history-byte-cap` へ進む。
+- 要件ディスカッション（`/kiro-requirements-discussion log-history-byte-cap`）で 7.1 の議題（とくに 1・7・8）を扱い、その後 `/kiro-design log-history-byte-cap` へ進む。（設計の段の決めは §9）
+
+## 9. 設計の段の調べと決め
+
+### 9.1 要約
+
+- **Discovery Scope**: Extension（既存の `History` の入口 1 か所を伸ばす）。discovery は light。依存の追加 0・外部の調べは標準ライブラリの文書と実装の読みだけ。
+- **Key Findings**:
+  - `String::shrink_to_fit` の文書は「容量を長さに合わせて縮める」と書き、例で縮めた後の `capacity()` が長さと等しいことを確かめている。`Vec` の文書は「`capacity()` は求めた容量以上・確保器が渡した大きさ以下」を約束する。→ 1.8 の固定は `capacity() == len()` で書ける（確保器の内側の丸めには依らない）。
+  - 本文の切り方（`char_indices().nth(4096)` → `truncate` → 印）は冪等で、同じ関数を `draft` と `push` の両方に当てても結果が変わらない。→ 切る所を 2 つの口に置いても規則は 1 つで済む。
+  - 1 件の最大（3 × 16,399 ＝ 49,197 バイト）≤ 2 MiB はコンパイル時の `assert!` で縛れる。→ 「積んでから捨てる」繰り返しが新しい記録に届かないことが構造で決まり、長さ 1 の守りは要らない。
+
+### 9.2 調べの記録: `String::shrink_to_fit` の容量の約束（§7.2 の解決）
+
+- **Sources Consulted**: ツールチェーンの標準ライブラリのソース（rustc 1.100.1 の `library/alloc/src/string.rs` の `String::shrink_to_fit`、`library/alloc/src/vec/mod.rs` の `Vec` の Guarantees の節と `Vec::shrink_to_fit`、`library/alloc/src/raw_vec/mod.rs` の縮め）。
+- **Findings**:
+  - `String::shrink_to_fit`: 文書は「この `String` の容量を長さに合わせて縮める」。例は `reserve(100)` の後に縮め、`assert_eq!(3, s.capacity())`。
+  - `Vec::shrink_to_fit`: 「確保器しだいで、縮めた後も余りが残りうる（`with_capacity` と同じく）」と書く。
+  - `Vec` の Guarantees: `with_capacity(n)` 等は「ちょうど n 要素ぶんの大きさを確保器へ求め、ほかの大きさ（2 の冪への丸めなど）は求めない」。「`capacity()` は求めた容量以上で、確保器が実際に渡した大きさ以下を返す」。
+  - 実装: 縮めは確保器の `shrink` を求めた大きさで呼び、容量には求めた値を記す（確保器が大きめに返しても、記すのは求めた値）。`capacity() > len` のときだけ縮める。
+- **Implications**:
+  - 本 spec は「握る大きさ」を、確保器へ求めた大きさ（＝`capacity()`）で数える。確保器の内側の丸め・塊の頭は、要件の裁定 3 と同じく 1 件ごとに決まった大きさに近い部分として数えない。
+  - テストの書き方は `capacity() == len()`。根拠は `String` の文書の約束（長さに合わせる）で、確保器の振る舞いには依らない。`Vec` の文書の「余りが残りうる」は確保器が渡した余りの話で、`capacity()` の値の上限は「渡した大きさ以下」としか言わないため、将来の標準ライブラリが確保器の余りを `capacity()` に映すように変わると赤になりうる。そのときは 1.8 の数え方（求めた大きさ）を守る別の確かめへ移す（議題 1）。
+  - `Box<str>` に替える案は `capacity()` の約束に頼らずに済むが、`Record`・`Draft` の公開の形が変わり `get_log.rs` の `render`・既存テストの比べまで波及するので採らない（§4 の表のとおり）。
+
+### 9.3 7.1 の論点への決め
+
+| # | 論点 | 決め | 理由 |
+|---|---|---|---|
+| 1 | 切り詰めと縮めをどこで当てるか | `draft` で 3 つの欄に `fit_text`（排他の外）、`push` でも 3 つの欄に `fit_text`（どの口でも＝2.4） | `fit_text` は冪等なので 2 か所でも規則は 1 つ。本番の道では排他の中の `fit_text` は比べるだけになり、直に積む口は `push` が守る |
+| 2 | 合計の持ち方 | 種類ごとの欄 `bytes: [usize; 5]` を足し引き | O(1)。足し引きの漏れは、テストが毎回列から数え直して `bytes` と比べて捕まえる |
+| 3 | 縮め方 | `String::shrink_to_fit`（`fit_text` の最後で毎回。余りが無ければ何もしない） | 公開の形を変えない。文書が長さに合わせることを約束する |
+| 4 | 捨てる順 | 積んでから、件数かバイトが上限を超える間、先頭から捨てる | 1 件の最大 ≤ 上限をコンパイル時に確かめるので、新しい記録は必ず残る。`pop_front` の `None` は `break` で抜け、パニックの道を足さない |
+| 5 | 5.3 の固定 | 文書の §5（「## 5.」〜「## 6.」の前）に、定数を 3 桁区切りにした数と印が書かれていることをテストで確かめる。目印のコメントは足さない | 規則の表の一致のテストと同じファイルに置ける。値を変えて文書を直し忘れると赤になる |
+| 6 | テストの置き場 | 新しい兄弟 `log_history_cap_tests.rs`（`#[path]`・子モジュール `cap_tests`）。`since_id` は `get_log_tests.rs`（本物の `answer` を通す）。文書の一致は `log_history_convention_tests.rs` | `log_history_tests.rs` は 755 行で、足すと 1,000 行に迫る（4.8） |
+| 7 | 本文の既存の穴 | 1.8 に含めて直す（`fit_text` の縮めで本文も `capacity() == len()`） | 要件 1.8 の文言が本文を含む |
+| 8 | `mcp-user-response` への伝え方 | 設計の確定時に、切る所（下書きを作る口と積む口の両方・冪等）・数え方（3 つの欄の UTF-8 の長さの和・種類ごとの欄で足し引き）・縮め方（`shrink_to_fit`）・捨て方（積んでから先頭から）・1 件の最大のコンパイル時の確かめ、を伝える | 要件の裁定 7 |
+| 9 | 4,096 字を超える名のゴースト | §5 に書く（5.2 が「同じ節に」と求める）。§3 には足さない | 要件 5.2 |
+
+ほかの決め:
+- `BODY_CAP_CHARS` を `TEXT_CAP_CHARS` へ改名する（本文・表示の語・名の 3 つに当てるので、本文だけの名は中身と合わない）。既存のテスト 2 ファイルの識別子が 1 か所ずつ変わるが、期待は変えない。
+- `Record::counted_bytes`（`pub(crate)`）を積む時と捨てる時の両方で使い、数え方を 1 か所にする。
+
+### 9.4 Synthesis
+
+- **Generalization**: `label`・`name`・本文の上限は同じ規則の 3 つの当て先なので、1 つの関数 `fit_text` と 1 つの定数 `TEXT_CAP_CHARS` にまとめた。件数の上限とバイトの上限は 1 つの捨てる繰り返しの 2 つの条件にまとめた。
+- **Build vs. Adopt**: 上限つきの列のクレートは入れない（依存の追加は禁止・必要な働きは `VecDeque` と数行）。確保の縮めは標準ライブラリの `shrink_to_fit` を使う。
+- **Simplification**: 上限つきの列の新しい型・新しいファイル（§4 の案 B）は作らない（使い手が `History` の 1 か所だけで、`mcp-user-response` は写して持つので共有しない）。長さ 1 の守りはコンパイル時の確かめで置き換えた。文書の目印のコメントは足さず、節の見出しで読む。
+
+### 9.5 Risks & Mitigations
+
+- `bytes` の足し引きの漏れ — テストが積むたびに列から数え直して比べる。
+- 将来の標準ライブラリで `capacity()` が確保器の余りを映すようになる — `capacity() == len()` の試験が赤で知らせる。そのときは 1.8 の数え方を守る別の確かめへ移す（議題 1）。
+- `draft` の `label`・`name` の切り詰めで、4,096 字を超える名のゴーストが `ghost_name` で当たらなくなる — 実際の名では起きない。文書 §5 に書く。
+- `windows-rs-migration` がこのファイルを書き換える — 上限の部分は `windows` に触れず、兄弟のテストが形を見張る。
+
+### 9.6 参照したスキルと規則
+
+- `kiro-spec-design` の規則（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）とひな形（`.kiro/settings/templates/specs/design.md`・`research.md`）。
+- コードの下書きは CLAUDE.md の `## Comments` の決まりに従う（なぜだけを書く・spec や要件番号を書かない・`///` の 1 行目は日本語）。ほかの領域のスキル（UI・アクセシビリティ等）は当てはまらない。
