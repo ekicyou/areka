@@ -586,6 +586,8 @@ mem plateau level_mb=<x> at_min=<分>
 
 - `[mem]` 行に `removed_max_id`（最も長い記録の部品の番号）を足した。release では bevy が部品の名前を伏せ字にするので、名前は wintf の機能 `mem-names`（`bevy_ecs/debug` を点ける）を付けて組んだときだけ出る。番号はいつも出る。既定の組み方は変えない。
 - ヒープの記録は手で xperf を打つ代わりに `tools/perf/heap-trace.ps1` で 1 コマンドにした（調べの走りの水準 `probe`・36 分）。昇格した端末を用意しなくても取れるように、仲介役（`tools/perf/heap-trace-broker.ps1`・管理者だけが書ける置き場へ写してタスクスケジューラに一度登録する `heap-trace-broker-install.ps1`）を足し、`heap-trace.ps1 -Broker` で使う。仲介役が起こす xperf の引数は決まっていて、依頼（pid が areka か・出力先が作業場の `target\perf\` の下か）を先に検査する。仲介役の経路ではカーネルの記録に `VIRT_ALLOC`（呼出スタックつき）を足し、VirtualAlloc の残りも読めるようにした。spec を閉じるときに `heap-trace-broker-install.ps1 -Uninstall` で外す。
+- 直しの検討で、装置を失っている間に外した配置が復帰の後に当たり直さないことを固定するテストを `crates/wintf/src/ecs/graphics/systems/clip_sync_tests.rs` に足し、`world_tick_gate_tests.rs` の「どこでも呼ばない」と書く doc を事実に合わせた（5.2 の確かめる点 ⑶）。
+- `results/` には File Structure Plan の 4 つの走りのほかに、調べの走り `memdiag-1`・`heap-2`・`heap-3` と、直しの後の足しの走り `hour-after-2` を置いた。範囲の外の 3 件を `/kiro-discovery` で起票し、brief 3 本（`log-history-byte-cap`・`dwrite-metrics-cache-cap`・`idle-alloc-churn`）と `roadmap.md` の行を足した。
 - 直しの後の 1 時間の走りが閉じる条件に届かなかったので、2 周目の調べ（タスク 7.3・7.4）を足した。7.3 は直しの入った実行体で仲介役つきの記録 `heap-3` を取り、残る増えの元を当てる。7.4 は areka の側の上限の無い溜まりが当たったときだけ直す。
 
 ## Supporting References

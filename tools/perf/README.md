@@ -1541,7 +1541,7 @@ SSP は動かしません。走りは排他テストの机も静かな机も取�
 | `mem talks marker=steady_talk steady_count=… latter_count=… per_talk_kb=… basis=latter_windows reason=…` | 定常のトークの回数（`steady_count`）、判定の後半の窓に入った回数（`latter_count`）、後半の窓の傾きをトーク 1 回あたりの増えにしたもの（KB）。`reason` は `no_talk_events`（発話の印が 1 つも無い）・`no_talks_in_latter`（後半の窓に 0 回） |
 | `mem ws_minus_private start_mb=… end_mb=…` | WorkingSet − private の最初の分と最後の分の値。private に数えられないメモリ（共有・マップ）の動き |
 | `mem companion=<名前> private_latter_slope_mb_per_min=… reference=yes` | 相手のプロセスが同時に動いた走り（`-Companions` を付けた走り）にだけ出る行。その private の、判定と同じ後半の窓での傾き。**参考**で、判定には入らない |
-| `mem verdict=… quantity=… windows=… latter_slope_mb_per_min=… slope_max_mb_per_min=… tail_mean_mb=… middle_mean_mb=… diff_mb=… diff_max_mb=… budget_mb_per_day=… steady_sec=… required_sec=… reason=…` | 判定。下の「判定の基準」 |
+| `mem verdict=… quantity=… windows=… slope_windows=… middle_window=… latter_slope_mb_per_min=… slope_max_mb_per_min=… tail_mean_mb=… middle_mean_mb=… diff_mb=… diff_max_mb=… budget_mb_per_day=… steady_sec=… required_sec=… reason=…` | 判定。下の「判定の基準」 |
 | `mem plateau level_mb=… at_min=…` | `settled` のときだけ。頭打ちの水準（末尾の窓の底の平均）と、それ以降の底がずっと「水準 − 差の上限」以上になる最初の分 |
 
 `mem unavailable=no_procs_csv`・`mem unavailable=no_areka_rows_in_steady_window` の 1 行だけが出たときは、
@@ -1565,6 +1565,23 @@ SSP は動かしません。走りは排他テストの机も静かな机も取�
 - 判定に使う走りは 1 時間（`hour`）です。25 分の走りは後半の窓が約 12 点で、底のぶれに対して傾きの上限に届くため、
   `long` の読みは参考に留めます。
 - この判定は終了コードにも `judge-perf.py` の総合判定にも出ません。読むのは `mem verdict` の行そのものです。
+
+### ECS の記録の数え上げ（`[mem]` 行・既定 OFF）
+
+`RUST_LOG` に `wintf::mem=debug` を足した走りでだけ、wintf が 60 秒ごとに 1 行出します（target `wintf::mem`）。消えているときは数えず、時刻も取りません。
+
+```text
+[mem] kind=window t_ms=60015 entities=128 archetypes=142 removed_total=1221 removed_kinds=20 removed_max=961 removed_max_id=126 removed_max_component=<部品の型の名前>
+```
+
+| 欄 | 読み方 |
+|---|---|
+| `entities`・`archetypes` | World の実体の数とアーキタイプの数 |
+| `removed_total` | bevy の除去の記録（`World::removed_components()`）の件数の合計 |
+| `removed_kinds` | 記録を 1 件以上持つ部品の種類の数 |
+| `removed_max`・`removed_max_id`・`removed_max_component` | 一番長い記録の件数・部品の番号・部品の型の名前 |
+
+release では bevy が部品の名前を伏せ字にします。名前まで見たいときは、wintf の機能 `mem-names` を付けて組みます（`cargo build -p areka --release --features wintf/mem-names`）。番号はいつも出ます。
 
 ## 20. 待機のヒープの記録（spec idle-memory-growth）
 
