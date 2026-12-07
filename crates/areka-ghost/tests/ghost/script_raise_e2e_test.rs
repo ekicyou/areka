@@ -155,3 +155,139 @@ fn raise_reply_replaces_greeting_drops_later_raise_and_notify_does_not_stop_the_
 
     crate::common::run_bounded_shutdown("shutdown after raise replaced greeting", BOUND, runtime);
 }
+
+fn second_boot_sees_on_boot_not_on_first_boot(root: &std::path::Path) {
+    let (backend, handle) = ScriptedShioriBackend::builder()
+        .notify("OnInitialize", Ok(()))
+        .get("username", Ok(None))
+        .get("OnBoot", Ok(Some(r"\0again\e".to_string())))
+        .notify("basewareversion", Ok(()))
+        .notify("OnClose", Ok(()))
+        .unload(Ok(ExitKind::Clean))
+        .build();
+    let (runtime, records) = boot_with(root, backend);
+
+    let mut now: i64 = 1;
+    spin_pumping_ticks(
+        "2 回目の起動の OnBoot の挨拶が再生されなかった",
+        &mut now,
+        dispatcher_tick(runtime.dispatcher()),
+        || texts(&records).iter().any(|t| t == "again"),
+    );
+
+    let calls = non_status_calls(&handle);
+    assert!(
+        !calls
+            .iter()
+            .any(|c| matches!(c, RecordedCall::Get { id, .. } if id == "OnFirstBoot")),
+        "2 回目の起動に OnFirstBoot は届かない: {calls:?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|c| matches!(c, RecordedCall::Get { id, .. } if id == "OnBoot")),
+        "2 回目の起動に OnBoot が届く: {calls:?}"
+    );
+
+    crate::common::run_bounded_shutdown("shutdown after second boot", BOUND, runtime);
+}
+
+#[test]
+fn first_boot_greeting_replaced_by_raise_reply_then_next_boot_gets_on_boot() {
+    const SHELL_NAME: &str = "RaiseFirstBootShell";
+    const FIRST_BOOT: &str = r"\0A\![raise,OnX]\0B\e";
+
+    let temp = write_ghost_fixture("RaiseFirstBootGhost", SHELL_NAME);
+    let (backend, handle) = ScriptedShioriBackend::builder()
+        .notify("OnInitialize", Ok(()))
+        .get("username", Ok(None))
+        .get("OnFirstBoot", Ok(Some(FIRST_BOOT.to_string())))
+        .notify("basewareversion", Ok(()))
+        .get("OnX", Ok(Some(r"\0X\e".to_string())))
+        .notify("OnClose", Ok(()))
+        .unload(Ok(ExitKind::Clean))
+        .build();
+    let (runtime, records) = boot_with(temp.path(), backend);
+
+    let mut now: i64 = 1;
+    let mut tick = dispatcher_tick(runtime.dispatcher());
+    spin_pumping_ticks(
+        "OnX の GET が届かなかった",
+        &mut now,
+        &mut tick,
+        || non_status_calls(&handle).contains(&get("OnX", &[])),
+    );
+    // B の後の待ちを過ぎない時刻で止め、挨拶が自然に終わる前に返事の台本で置き換わるのを待つ。
+    let frozen = now;
+    spin_pumping_ticks(
+        "OnX の返事の台本が再生されなかった",
+        &mut now,
+        |_| tick(frozen),
+        || texts(&records).iter().any(|t| t == "X"),
+    );
+    drop(tick);
+    assert_eq!(texts(&records), ["A", "B", "X"]);
+    let calls = non_status_calls(&handle);
+    assert!(
+        !calls
+            .iter()
+            .any(|c| matches!(c, RecordedCall::Get { id, .. } if id == "OnBoot")),
+        "初回の挨拶は OnFirstBoot の台本: {calls:?}"
+    );
+    wait_until("起動の記録が書かれなかった", || {
+        boot_record_resolved(&runtime, temp.path())
+    });
+
+    crate::common::run_bounded_shutdown("shutdown after replaced first boot", BOUND, runtime);
+    assert_eq!(boot_record_in_place(temp.path()).as_deref(), Some("1"));
+
+    second_boot_sees_on_boot_not_on_first_boot(temp.path());
+}
+
+#[test]
+fn first_boot_greeting_cut_by_user_break_then_next_boot_gets_on_boot() {
+    const SHELL_NAME: &str = "BreakFirstBootShell";
+    const FIRST_BOOT: &str = r"\0A\_w[86400000]B\e";
+
+    let temp = write_ghost_fixture("BreakFirstBootGhost", SHELL_NAME);
+    let (backend, _handle) = ScriptedShioriBackend::builder()
+        .notify("OnInitialize", Ok(()))
+        .get("username", Ok(None))
+        .get("OnFirstBoot", Ok(Some(FIRST_BOOT.to_string())))
+        .notify("basewareversion", Ok(()))
+        .get("OnBalloonBreak", Ok(None))
+        .get("OnBalloonClose", Ok(None))
+        .notify("OnClose", Ok(()))
+        .unload(Ok(ExitKind::Clean))
+        .build();
+    let (runtime, records) = boot_with(temp.path(), backend);
+
+    let mut now: i64 = 1;
+    spin_pumping_ticks(
+        "長い挨拶の A が再生されなかった",
+        &mut now,
+        dispatcher_tick(runtime.dispatcher()),
+        || texts(&records).iter().any(|t| t == "A"),
+    );
+    assert!(
+        !boot_record_resolved(&runtime, temp.path()),
+        "打ち切る前の挨拶の途中では記録は無い"
+    );
+    runtime
+        .kanade()
+        .send(areka_kanade::KanadeMsg::UserBreak {
+            scope: 0,
+            talk_id: None,
+        })
+        .expect("kanade alive");
+    wait_until(
+        "打ち切りの後に起動の記録が書かれなかった",
+        || boot_record_resolved(&runtime, temp.path()),
+    );
+    assert_eq!(texts(&records), ["A"]);
+
+    crate::common::run_bounded_shutdown("shutdown after cut first boot", BOUND, runtime);
+    assert_eq!(boot_record_in_place(temp.path()).as_deref(), Some("1"));
+
+    second_boot_sees_on_boot_not_on_first_boot(temp.path());
+}
