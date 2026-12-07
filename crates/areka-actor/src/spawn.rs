@@ -1,10 +1,11 @@
 //! 純粋層: 名前付きアクタースレッドの spawn／`ActorHandle`／受信ループヘルパ。
 //!
 //! `std`（[`std::sync::mpsc`]＋[`std::thread`]）のみを用い、wintf/executor 非依存で
-//! 実装される。提供物は次の 6 つ:
+//! 実装される。提供物は次の 7 つ:
 //!
 //! - [`spawn_actor`] — アクターを名前付きスレッドとして起動し、inbox の送信端と
 //!   [`ActorHandle`] を返す原語。
+//! - [`spawn_actor_retained`] — 同じ起こし方で inbox を容量を保つ受け口にした版。
 //! - [`run_inbox`] — worker 側の正準受信ループヘルパ（使用は任意）。
 //! - [`ActorHandle`] — 非 RAII（detach）な join ハンドル。
 //! - [`ActorError`] — join 時に panic を観測可能な失敗として写像するエラー型。
@@ -23,6 +24,8 @@ use std::ops::ControlFlow;
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, RecvError, Sender};
 use std::thread::{self, JoinHandle};
+
+use crate::retained::{RetainedReceiver, RetainedSender, retained_channel};
 
 /// アクタースレッドの走り始めに 1 度だけ呼ばれるフック。引数はアクター名（＝スレッド名）。
 ///
@@ -111,6 +114,29 @@ where
     F: FnOnce(Receiver<M>) + Send + 'static,
 {
     let (tx, rx) = mpsc::channel::<M>();
+    (tx, spawn_named(name, rx, body))
+}
+
+/// [`spawn_actor`] と同じ起こし方で、inbox だけを容量を保つ受け口
+/// （[`crate::retained::RetainedReceiver`]）にしたアクターを起こす。
+///
+/// # Panics
+///
+/// [`spawn_actor`] と同じ。
+pub fn spawn_actor_retained<M, F>(name: &str, body: F) -> (RetainedSender<M>, ActorHandle)
+where
+    M: Send + 'static,
+    F: FnOnce(RetainedReceiver<M>) + Send + 'static,
+{
+    let (tx, rx) = retained_channel::<M>();
+    (tx, spawn_named(name, rx, body))
+}
+
+fn spawn_named<R, F>(name: &str, inbox: R, body: F) -> ActorHandle
+where
+    R: Send + 'static,
+    F: FnOnce(R) + Send + 'static,
+{
     let name: Box<str> = name.into();
     let span_name: String = name.to_string();
     let inherited = tracing::dispatcher::get_default(inheritable);
@@ -124,7 +150,7 @@ where
             if let Some(hook) = THREAD_START_HOOK.get() {
                 hook(&span_name);
             }
-            body(rx);
+            body(inbox);
         });
 
     let handle = match spawn_result {
@@ -135,7 +161,7 @@ where
         }
     };
 
-    (tx, ActorHandle { name, handle })
+    ActorHandle { name, handle }
 }
 
 /// 正準受信ループ。`handler` の戻りで挙動を固定する:
