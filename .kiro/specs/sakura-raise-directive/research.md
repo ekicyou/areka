@@ -284,3 +284,19 @@
 
 - 「置き換えられた」の照合は「今のトークが別の番号か」なので、台本が終わった後・伝言の処理の前に別の台本が始まった場合も送らない側に入る。受け箱の順から、利用者の入力で置き換えた場合のほかは起きない見込み。
 - 空の返事の腕は返事の名札（`&'static str`）の照らし方に乗る。名札の仕組みが変われば作り直し。
+
+### 10.6 起動の記録を書く時点（設計の検証の重大な指摘 1・設計討議で決めた）
+
+- 指摘: 初回起動の記録（`areka.boot.count`）は挨拶の末尾に添えた cue（`first_boot_epilogue`）が流れた時にだけ書かれる。本 spec で挨拶の途中の `\![raise]` の返事が挨拶を置き換えると、記録が書かれず、起動のたびに `OnFirstBoot` が繰り返される（クリック・打ち切りの同じ穴は前から在る）。
+- 決め（開発者の承認・案 b）: 記録を挨拶を最後まで流すことから切り離し、挨拶がどう終わっても（最後まで流れた・置き換えられた・打ち切られた・挨拶が無い）書く。書く時点は kanade が既に 1 回だけ判断している所（`schedule/talk_record.rs` の `observe_boot_talk` が `BootTalkEnded` を出す所）。
+- コードで確かめたこと:
+  - `observe_boot_talk` は `step` の毎回の後段で呼ばれ、定常・終了と切替の保留なし・今のトークが挨拶でない、で 1 回だけ知らせを返す。見張りは `to_baseware_version` の `begin_boot` で必ず立つので、席の数・`areka-session` の控え（`ArrivalPending`）の有無に関わらず、どの起動でも出る。204 の 2 回続き・読み直しの起動でも、定常に入った `step` で出る。終了・切替の相へ入ったら見張りを外して出さない（今の epilogue も、閉じる・切り替える返事で挨拶が置き換えられて流れないので、書かれないのは今と同じ）。
+  - 今の書き手は `PropSetCueSink`（`publisher.persist_put(PersistScope::Ghost, …)`・問い手は使わない）。新しい書き手も同じ `persist_put` を呼ぶので、読み取り専用の置き場・書けないときの扱いは sylphya の中で同じになる。
+  - `first_boot_epilogue` を空でなくするのは `apply_boot_record_gate` だけ。`EpilogueCommand`・`StartTalk::epilogue`・`append_epilogue`・空の台本のトークの腕は、この記録のほかに使い手が無い。
+- 書き手の置き場の比べ:
+  - kanade の見張りが `Action::RecordBoot` を出し、殻が設定の欄 `KanadeConfig::boot_record`（`areka-ghost` が初回のときだけ据えるクロージャ）を呼ぶ（採用）。時点を決める所と書かせる所が 1 か所。kanade は sylphya を知らないまま（前例 `ResourceSink`・`choice_wake`）。spawn の 3 関数の引数は変えない。
+  - `areka-session` の `on_notice` の `BootTalkEnded` の腕で、席の実行系の `sylphya_publisher()` へ書く（不採用）。通知の受け手が無い起動では書かれない・読み（`runtime.rs`）と書きが別の層に割れる・初回かどうかを通知か実行系に載せ直す要がある。
+  - `areka-ghost` で kanade の通知を中継する糸を足して書く（不採用）。公開の `GhostHandles` に欄が増え、それを分解する試験が全部変わる。
+- 撤去: 書く道を 1 本にするため、epilogue の仕組みを全部除く。触るファイルは `areka-talk`・`areka-sakura`・`areka-kanade`・`areka-ghost`・`areka-seriko` の試験の共通部品・本体の試験に及ぶが、どれも欄・腕・試験を消すだけで、`windows` クレートを使うファイルは無い（当たりはスライスの `.windows(2)` だけ）。`PropSetCueSink`（`areka.prop.set`）は台本から書ける命令として残す。
+- 振る舞いの差: 初回で起動の根も `OnBoot` も 204 のとき、空の台本のトークを起こさなくなり、`basewareversion` の `Status: talking` の行が無くなる（ふつうの 204 の起動と同じ）。
+- 残る点: 挨拶の途中で閉じた・切り替えたときは書かない（今と同じ）。変えるなら見張りを外す所で `RecordBoot` を出す 1 か所。

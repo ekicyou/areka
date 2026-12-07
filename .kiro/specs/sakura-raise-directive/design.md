@@ -15,6 +15,7 @@
 - 置き換えられた台本の `\![raise]` は、着いた時点が置き換えの前でも後でも送らない（kanade が処理する時点でトークの番号を照らす）。
 - `SenderType: internal,raise` と、台本の安全度から決めた `SecurityLevel` を付け、返った台本の安全度を上げない。
 - 送らなかったどの道にも記録を残し、トークを止めない。`check_script`・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8 を実装に合わせる。
+- 初回起動の挨拶が `\![raise]` の返事で置き換えられても、次の起動を初回にしない。起動の記録（`areka.boot.count`）は、挨拶が終わった時点（最後まで流れた・置き換えられた・利用者が打ち切った）で kanade が 1 回だけ書かせる。挨拶の末尾に添える cue（epilogue）の仕組みは除き、記録を書く道を 1 本にする。
 
 ### Non-Goals
 
@@ -34,6 +35,8 @@
 - 出どころの札: `ScriptOrigin::RAISE`（`internal,raise`・SSTP でない）と、`RequestOrigin::of_event` の `EventId::ScriptRaise` の腕。
 - 消費者台帳の担当 `CommandConsumer::ScriptRaise` と行 `("raise", None, …)`・`("notify", None, …)`、見本、本体の合わせの檻。
 - 網羅台帳の `\![raise,…]`・`\![notify,…]` の 2 行と、`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+- 起動の記録を書く時点と道: kanade の起動の台詞の見張り（`schedule/talk_record.rs`）が `BootTalkEnded` と同じ所で出す `Action::RecordBoot`、それを実行する殻の腕、ゴーストの側の書き手（`runtime.rs` の `apply_boot_record_gate` が据える `KanadeConfig::boot_record`）。
+- 挨拶の末尾に添える cue の仕組みの撤去（`EpilogueCommand`・`StartTalk::epilogue`・`KanadeConfig::first_boot_epilogue`・空の台本で記録だけを流すトーク・`append_epilogue`）。
 
 ### Out of Boundary
 
@@ -43,12 +46,15 @@
 - dispatcher の置き換え（古いトークの糸を閉じて合流する）と、`\x`・`\_w` の待ち。
 - `\![get,property]` の受け口と `KanadeMsg::PropertyEvent` の道（作りを変えない）。
 - kanade の `schedule/events.rs`（986 行）・`schedule/steady.rs`・`schedule/anchor.rs`・`schedule/steady_choice_script.rs`（同じウェーブの `mcp-user-response` が触りうる）。
+- `areka.prop.set` の受け口（`PropSetCueSink`）と消費者台帳の `PropertyWrite` の行。台本から書ける areka の命令として今のまま残す（起動の記録の道からは外れる）。
+- 起動の台詞の見張りの条件（終了・切替の相へ入ったら見張りを外して `BootTalkEnded` を送らない）と、`areka-session` の `BootTalkEnded` の受け手（`seat_arrival.rs`）。どちらも変えない。
 
 ### Allowed Dependencies
 
 - 受け口（`areka-ghost`）→ `areka_kanade`（`KanadeMsg`・`msg::ScriptRaise`・`ShioriMethod`・`sstp::validate_notify`）・`areka_sakura::contract`（`CueSink`・`TalkCue`・`ScriptOrigin`・`TalkId`）・`areka_talk`（`SecurityLevel`・`TalkMeta`）・`crate::sink::BootCueSink`。
 - kanade（運行表）→ 既存の `change::drop_reason`・`current_talk_id`・`has_script`・`ExecutionStatus::derive`・`sstp::validate_notify`。
 - `areka-runtime` の台帳 → 依存の追加なし（行と担当の名前を足すだけ）。
+- 起動の記録の書き手（`areka-ghost` の `runtime.rs`）→ `areka_sylphya`（`SylphyaPublisher::persist_put`・`PersistKey::BootCount`・`PersistScope::Ghost`）・`areka_kanade::msg::BootRecordSink`。どれも今の依存の内。kanade は sylphya を知らないまま（書き手はクロージャで受ける）。
 - 依存の向き: `areka-talk`（語彙）→ `areka-kanade`（伝言・判断・札）→ `areka-ghost`（受け口・登録）。上流へ向かう参照は作らない。
 - 使わないもの: `windows`・`windows-core`・`windows-numerics` クレート（新しいファイルでも）。`Cargo.toml`・`Cargo.lock` は触らない。`areka-runtime` に新しいファイルを足さない。
 
@@ -59,6 +65,8 @@
 - kanade の「受け箱の伝言は、前の伝言の往復（翻訳を含む）を全部済ませてから読む」作り（`drive_translating`）の変更。起動の挨拶の中の `\![raise]` を送れる根拠がここにある。
 - `value_replaces_active_talk` の決まりと、返事の名札の照らし方の変更。
 - 消費者台帳の「1 つの名前に担当は高々 1」の決まりの変更。
+- 起動の台詞の見張り（`observe_boot_talk`）の条件の変更（定常・終了と切替の保留なし・今のトークが挨拶でない、で 1 回。終了と切替の相では見張りを外す）。起動の記録を書く時点がこれに乗る。
+- `KanadeConfig::boot_record` を据える条件（`apply_boot_record_gate` が初回のときだけ据える）の変更。
 
 ## Architecture
 
@@ -68,6 +76,7 @@
 - 台本の出どころとトークの番号は、dispatcher が複製ごとに `BootCueSink::begin_talk(talk_id, origin, meta)` で受け口へ渡す。`talk_id` は kanade が `take_talk_id` で振った番号そのもので、kanade は `current_talk_id(&phase)` で今のトークの番号を引ける。**新しい識別子は作らず、この `TalkId` を伝言に載せる。**
 - kanade の往復は受け箱の 1 本の糸で行い、`drive_translating` は返事（翻訳を含む）を受け箱の次の伝言より先に戻す。つまり運行表の判断は、ある伝言の処理の間に別の伝言が割り込まない。
 - 返事の振り分けは `&'static str` の名札（`actor.rs` の写し）で行う。定常の腕は名札が `OnSecondChange`・倍率の 2 語でなければ置き換える（`value_replaces_active_talk`）。
+- 起動の記録は今、`apply_boot_record_gate` が初回のときだけ `first_boot_epilogue` に `areka.prop.set` の cue を据え、kanade が挨拶の `StartTalk` の末尾に添え（起動の根も `OnBoot` も 204 なら、空の台本で記録だけを流すトークを起こす）、sakura が末尾の cue まで流したときだけ `PropSetCueSink` が書く。挨拶が最後まで流れないと書かれない。一方 kanade は、起動の台詞の見張り（`talk_record.rs` の `observe_boot_talk`）で「挨拶が今のトークでなくなった」を起動ごとに 1 回だけ判断し、`BootTalkEnded` を出している（最後まで流れた・置き換えられた・打ち切られた・挨拶が無い、のどれでも。終了・切替の相へ入ったら出さない）。
 
 ### Architecture Pattern & Boundary Map
 
@@ -110,10 +119,17 @@ graph TB
 2. **トークの番号で「置き換えられた」を決める（要件 1.8・1.9・2.4）**。kanade は `current_talk_id(&state.phase)` を引き、伝言の `talk_id` と違うトークが今のトークなら送らない。今のトークが無い（終わった・打ち切られて次が無い）か同じなら送る。番号は kanade が振ったものなので、照らすのに新しい状態は要らない（番号を振るのは `schedule/mod.rs` の `take_talk_id` だけで、dispatcher は `start.talk_id` をそのまま `begin_talk` へ渡す）。照合で「別の番号」になるのは利用者の入力などで置き換えられたときだけである: 受け口は台本の糸から、そのトークの完了の知らせより先に同じ受け箱へ伝言を送り、dispatcher は古い糸を閉じて合流してから次のトークを起こすので、「台本が自然に終わった後、kanade が伝言を読む前に無関係のトークが始まる」順は起きない。この順は運行表の試験で固める。
 3. **安全度は台本の出どころの `is_external_treated()` で決め、`SecurityLevel` だけを載せる**。外からと扱う台本（レベルが `external`、または Owned でない SSTP）なら `External`、ほかは `Local`。`level` をそのまま使うと、Owned でない SSTP の受け口が入った時に `local` で送る道が残る。`SenderType`（`internal,raise`）と SSTP でないことは `\![raise]` で決まっているので、`EventId` に `RequestOrigin` 丸ごとは持たせない。
 4. **200 で値が空の返事は、`\![raise]` の返事の名札でだけ「返事なし」にする**（要件 2.2）。運行表の振り分け（`schedule/mod.rs` の `route`）に、名札が `SCRIPT_RAISE_ORIGIN` で値が空の返事を受ける腕を 1 本足し、何もせずに返す。定常の返事の腕（`steady.rs`）は触らず、ふつうのイベントの空の値の扱いは変わらない。
-5. **起動の挨拶の中の `\![raise]` は、作りの保証に頼って送る**（要件 5.4）。挨拶のトークは `BootVersion{talk: Some}` で始まり、`basewareversion` の NOTIFY の返事で定常へ移る。この往復は同じ伝言の処理の中で済むので、挨拶の台本から届く `ScriptRaise` は必ず定常で判断される。`BootVersion` で送る腕は足さない（送ると、その返事が `basewareversion` の返事として起動の腕に取られる）。保証はゴーストの通しの試験で固める。
+5. **起動の挨拶の中の `\![raise]` は、作りの保証に頼って送る**（要件 5.4）。挨拶のトークは `BootVersion{talk: Some}` で始まり、`basewareversion` の NOTIFY の返事で定常へ移る。この往復は同じ伝言の処理の中で済むので、挨拶の台本から届く `ScriptRaise` は必ず定常で判断される。`BootVersion` で送る腕は足さない（送ると、その返事が `basewareversion` の返事として起動の腕に取られる）。保証はゴーストの通しの試験で固める。返事が初回起動の挨拶を置き換えても起動の記録が書かれることは 9 で受ける。
 6. **受け口は `begin_talk` を受ける前は送らない**。登録した原本は配られないので本番では起きないが、番号の無い伝言を作らないよう `warn!` を残して捨てる。既定の出どころを決める必要が無くなる。
 7. **札の定数は `areka-talk` の `ScriptOrigin::RAISE`**。`SenderWord::Raise` と前例 `ScriptOrigin::PROPERTY` が同じファイルに在り、`origin.rs` の決まり「下流は語の組を定数で足す」に合う。
 8. **記録の段**: 送ったときは kanade が `debug!`（名前・Reference の数・GET/NOTIFY・`SenderType`・`SecurityLevel`・トークの番号）。置き換えで送らなかったときは `info!`（利用者の操作の結果で、失敗ではない）。ほかの送らなかった道は `warn!`。
+9. **起動の記録は、挨拶が終わった時点に kanade が書かせる。挨拶の末尾の cue（epilogue）の仕組みは除く**（要件 5.7）。本 spec で台本の途中の `\![raise]` の返事が挨拶を置き換えるようになると、末尾の cue が流れず、記録が書かれないまま起動のたびに `OnFirstBoot` が繰り返される（クリック・打ち切りでも同じ穴が前から在る）。
+   - 時点: `observe_boot_talk` が `BootTalkEnded` を返すのと同じ所で、その前に `Action::RecordBoot` を 1 つ返す。最後まで流れた（`TalkDone` で今のトークが無くなった）・置き換えられた（今のトークが別の番号）・利用者が打ち切った・挨拶が無い（起動の根も `OnBoot` も 204・読み直しの起動）のどれでも、起動ごとに 1 回。終了・切替の相へ入って見張りが外れたら書かない（今と同じ。挨拶の途中で閉じた・切り替えたゴーストは次も初回として起きる）。
+   - 書くか: 見張りを立てる時（`begin_boot`）に `config.boot_record.is_some()` を控える。`apply_boot_record_gate` は初回（記録が無い）ときだけ書き手を据える（今の `first_boot_epilogue` と同じ条件）。既定は `None`＝書かない。
+   - 書き手: `KanadeConfig::boot_record: Option<BootRecordSink>`（`Box<dyn Fn() + Send>`）。殻が `Action::RecordBoot` で同期に呼ぶ。中身は `publisher.persist_put(PersistScope::Ghost, vec![(PersistKey::BootCount, "1")])` で待たない（今の `PropSetCueSink` と同じ書き方。読み取り専用の置き場・書けないときの扱いも同じ sylphya の中）。
+   - 置き場の理由: 挨拶の終わりを決めている所は kanade の見張りの 1 か所だけで、そこで書けば記録の道が 1 本になる。`areka-session` の `BootTalkEnded` の受け手で書く案は採らない: 通知の受け手（UI の毎フレーム）が無い起動（`areka-ghost` の `boot`・その試験）では書かれず、記録の読み（`apply_boot_record_gate`）と書きが別の層に割れ、初回かどうかを通知に載せ直すことになる。`areka-ghost` で通知を中継して書く案も採らない: 糸を 1 本足し、公開の `GhostHandles`（試験が分解する）を変える。選んだ形は、kanade に疎結合の書き手を渡す前例（`ResourceSink`・設定の欄の `choice_wake`）に乗る。spawn の 3 関数の引数は変えず、`choice_wake` と同じく設定の欄にする。
+   - 撤去の理由: `first_boot_epilogue` はこの記録のためだけにあり、ほかに据える所が無い。残すと、空のまま運ばれる `StartTalk::epilogue`・恒等にしか働かない `append_epilogue`・届かない空の台本のトークの腕と、それらを固める試験が残り、同じ記録を書く道が 2 本に見える。触るファイルは広い（File Structure Plan の撤去の一覧）が、どれも欄・腕・試験を消すだけで、`windows` クレートを使うファイルは無い。`PropSetCueSink` は台本から書ける `areka.prop.set` の受け口として残す。
+   - 振る舞いの差: 初回で起動の根も `OnBoot` も 204 のとき、今は空の台本のトークを起こすので `basewareversion` の `Status` が `talking` になる。撤去の後はトークを起こさず `BootVersion{talk: None}` になり、`Status` の行が無い（ふつうの 204 の起動と同じ）。記録は定常に入った時点で書く。
 
 ### Technology Stack
 
@@ -124,6 +140,7 @@ graph TB
 | 語彙 | `areka-talk`（`std` のみ） | `ScriptOrigin::RAISE` | 新しい依存なし |
 | 台帳 | `areka-runtime`（既存ファイルだけ） | `check_script`・strict の担当の表 | 新しいファイルなし |
 | 記録 | `tracing`・試験は `log-capture-kit` | 送った・送らなかったの記録と、その試験 | 既存 |
+| 起動の記録 | `areka-kanade`（見張り・殻）・`areka-ghost`（書き手）・`areka-sylphya`（既存の `persist_put`） | 挨拶が終わった時点で `areka.boot.count` を書く | 新しい依存なし |
 
 ## File Structure Plan
 
@@ -164,7 +181,28 @@ crates/
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` — `\![raise,…]` の行と `\![notify,…]` の行（状態・持ち主・互いへの `same-feature` の `links`・`note` の「壊れ方」「ログ」）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の表に行を足す（下の「互換の文書」）。
 
-どのファイルも `windows` クレートを使わない（`consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`check_script_judge_tests.rs` の `windows` の字は `windowstate` の文字列だけ）。
+起動の記録（書く時点と書き手）:
+
+- `crates/areka-kanade/src/msg.rs` — `pub type BootRecordSink = Box<dyn Fn() + Send>;`、`KanadeConfig::first_boot_epilogue` を `boot_record: Option<BootRecordSink>`（既定 `None`）に置き換える。`use crate::talk::EpilogueCommand` を除く。
+- `crates/areka-kanade/src/schedule/types.rs` — `Action::RecordBoot`（変種を 1 つ足すだけ）。
+- `crates/areka-kanade/src/schedule/talk_record.rs` — `BootWatch` に `record: bool`、`begin_boot` に引数 `record`、`observe_boot_talk` は `Vec<Action>`（`record` なら `RecordBoot` を `Notice(BootTalkEnded)` の前に）を返す。`mod.rs` の `actions.extend(…)` の行はそのまま通る。
+- `crates/areka-kanade/src/schedule/talk_record_tests.rs` — 下の「Testing Strategy」。
+- `crates/areka-kanade/src/schedule/boot.rs` — `to_baseware_version` から epilogue の添付と空の台本のトークの腕を除き、`begin_boot` に `config.boot_record.is_some()` を渡す。読み直しの腕の注記を直す。
+- `crates/areka-kanade/src/actor.rs` — `execute_batch` に引数 `boot_record: Option<&BootRecordSink>`（`choice_wake` の隣・呼び手は `config.boot_record.as_ref()`、試験の入口 `execute_actions` は `None`）と `Action::RecordBoot` の腕。同じウェーブの `mcp-user-response` とは足すだけの約束なので、既存の行の変更はこの引数の 3 か所に限る。
+- `crates/areka-kanade/src/actor_stop_notify_tests.rs` — `RecordBoot` で書き手を 1 回呼ぶ・書き手が無ければ `warn!` で続ける試験。
+- `crates/areka-ghost/src/runtime.rs` — `apply_boot_record_gate` に `&SylphyaPublisher` を渡し、初回のときだけ `config.boot_record` に書き手を据える。`use areka_talk::EpilogueCommand` を除く。
+- `crates/areka-ghost/src/runtime_tests.rs` — 初回は書き手が在り、呼ぶと `BootCount="1"` が Ghost の範囲に書かれる・記録が在れば書き手が無い。
+- `crates/areka-ghost/tests/ghost/script_raise_e2e_test.rs`（新・上に挙げたもの）— 初回起動の挨拶が `\![raise]` の返事で置き換えられた後・利用者が打ち切った後の次の起動が `OnBoot` になる通しの試験。
+
+挨拶の末尾の cue の仕組みの撤去（欄・腕・試験を消すだけ・`StartTalk` の構築の行から `epilogue:` の行を消す）:
+
+- `crates/areka-talk/src/lib.rs`・`tests.rs` — `EpilogueCommand` と `StartTalk::epilogue`。
+- `crates/areka-sakura/src/compile.rs`・`drive.rs`・`compile_sheet_tests.rs`・`drive_choice_tests.rs` — `append_epilogue` とその呼び出し・試験。
+- `crates/areka-kanade/src/msg_tests.rs`・`schedule/boot_reload_tests.rs`・`schedule/boot_reply_branch_tests.rs`・`schedule/talk_meta_tests.rs`・`schedule/translate_path_tests.rs`・`schedule/translate_tests.rs`・`schedule/translate.rs`（注記だけ）・`tests/kanade/common/common_smoke.rs` — epilogue を据える・確かめる所を、書き手と `RecordBoot` の確かめに直すか消す。
+- `crates/areka-ghost/src/prop_sink.rs`（試験の module の epilogue の通し）・`dispatcher_slot_tests.rs`・`tests/ghost/emo2_greeting_e2e_test.rs`・`tests/ghost/spine_e2e_test.rs`（注記）・`tests/ghost/spine_e2e_test_s1_boot_success.rs` — 末尾の `areka.prop.set` の cue を期待の列から除き、記録が書かれたことは置き場で確かめる。
+- `crates/areka-seriko/tests/common/mod.rs`・`crates/areka/src/runtime_tests/spine_conformance_support_stage_tests.rs`（注記）— `StartTalk` の構築の行。
+
+どのファイルも `windows` クレートを使わない（`consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`check_script_judge_tests.rs` の `windows` の字は `windowstate` の文字列だけ。撤去の一覧の `emo2_greeting_e2e_test.rs`・`spine_e2e_test_s1_boot_success.rs`・`compile_sheet_tests.rs` の当たりはスライスの `.windows(2)` だけ）。`Cargo.toml`・`Cargo.lock` は触らない。kanade の `lib.rs` は起動の記録のためには触らない（`msg` は公開の module なので `areka_kanade::msg::BootRecordSink` で届く）。`areka-session` は触らない。ウェーブの約束の外に出るのは撤去の一覧の `areka-talk`・`areka-sakura`・`areka-seriko` の試験の共通部品・本体の試験で、どれも同じウェーブのほかの spec の持ち場に挙がっていない。`areka-seriko` は `idle-alloc-churn` が `looper`・`state` を触りうるが、本 spec が触るのは `tests/common/mod.rs` の `StartTalk` の構築の 1 行だけである。
 
 ## System Flows
 
@@ -210,6 +248,23 @@ flowchart TD
 - `drop_reason` が先: 終了・切替の保留中は、同じトークでも送らない（要件 5.3）。
 - 名前の検査は受け口でも済ませるが、送出の前の最後の檻としてもう一度行う（`PropertyEvent` と同じ二重の檻）。
 
+### 起動の記録
+
+```mermaid
+flowchart TD
+    Boot[to_baseware_version] --> Watch[begin_boot record is boot_record is_some]
+    Watch --> Step[every step observe_boot_talk]
+    Step --> C{phase}
+    C -->|close or change phase| Drop[drop watch no record]
+    C -->|steady no pending and current talk is not greeting| End[RecordBoot if record then Notice BootTalkEnded]
+    C -->|other| Step
+    End --> Shell[shell calls boot_record]
+    Shell --> Put[persist_put Ghost BootCount 1]
+```
+
+- 挨拶が `\![raise]` の返事で置き換えられたときは、返事の台本の `StartTalk` で今のトークが新しい番号になった同じ `step` の中で `RecordBoot` が出る。古い挨拶の後ろの文字が流れなくても記録は書かれる。
+- 書き手は 1 起動に高々 1 回呼ばれる（見張りは `take` で外れる）。値は `"1"` の上書きなので、ゴーストの側が何度書いても結果は同じ。
+
 ## Requirements Traceability
 
 | Requirement | Summary | Components | Interfaces | Flows |
@@ -242,6 +297,7 @@ flowchart TD
 | 5.4 | 起動の挨拶の中は送る | kanade の往復の作り（既存）・script_raise 判断 | `drive_translating` | — |
 | 5.5 | メッセージボックスを出さない | 全体（記録だけ） | — | — |
 | 5.6 | 送らなかったどの道も記録 | ScriptRaiseCueSink・script_raise 判断 | 下の「記録」の表 | — |
+| 5.7 | 初回起動の挨拶がどう終わっても次の起動を初回にしない | 起動の記録（見張り・殻・書き手） | `Action::RecordBoot`・`KanadeConfig::boot_record`・`persist_put` | 起動の記録 |
 | 6.1 | `\![notify]` は NOTIFY を 1 回 | ScriptRaiseCueSink・script_raise 判断 | `ShioriMethod::Notify`・`ShioriCall::Notify` | — |
 | 6.2 | 返した値を使わず止めない | 横断の腕（定常の `Notified` は何もしない・既存） | `ShioriOutcome::Notified` | — |
 | 6.3 | 名前・引数・判断・記録・`SecurityLevel` は raise と同じ | ScriptRaiseCueSink・script_raise 判断 | 同じ伝言・同じ判断 | 送るかの判断 |
@@ -253,7 +309,7 @@ flowchart TD
 | 8.1 | 送ったときの記録 | script_raise 判断 | `debug!` `script_raise_sent` | 送るかの判断 |
 | 8.2 | 使わない台本の振る舞いを保つ | 全体（名札の腕は `SCRIPT_RAISE_ORIGIN` だけ・既存の腕は触らない） | — | — |
 | 8.3 | 許可表と固定名を保つ | `events.rs` を触らない・送出の檻の `Static` の腕は不変 | — | — |
-| 8.4 | 決定論の試験 | 各試験ファイル | 下の「Testing Strategy」 | — |
+| 8.4 | 決定論の試験 | 各試験ファイル | 下の「Testing Strategy」（初回起動の挨拶が置き換えられた・打ち切られた後の次の起動を含む） | — |
 
 ## Components and Interfaces
 
@@ -266,6 +322,7 @@ flowchart TD
 | 殻の写し | `actor.rs` | 伝言→入力・返事の名札・送出の檻 | 1.2, 2.1, 2.6 | `refuse_unless_allowed`（P0） | Service |
 | 消費者台帳 | `areka-runtime` | `check_script`・strict に担当を示す | 7.1, 7.2 | `ConsumerLedger::canonical`（P0） | State |
 | 網羅台帳と互換の文書 | `doc/` | 実装の状態と areka の決めを残す | 7.3, 7.4 | — | — |
+| 起動の記録 | 見張り（`talk_record.rs`）・殻（`actor.rs`）・書き手（`runtime.rs`） | 挨拶が終わった時点で起動の記録を 1 回書かせる | 5.7 | `observe_boot_talk`（P0）・`SylphyaPublisher`（P0） | Service, State |
 
 ### 台本の受け口
 
@@ -437,6 +494,70 @@ EventId::ScriptRaise(_, level) => RequestOrigin {
 - 行: `("raise", None, ScriptRaise)`・`("notify", None, ScriptRaise)`。運搬名 `RAISE_TAG_CARRIER`（`\v`）とは字が違うので一意性の檻に掛からない。
 - 見本の行: `("raise", None, vec!["OnX", "a"])`・`("notify", None, vec!["OnX"])`。
 
+### 起動の記録
+
+#### 見張り・殻・書き手（talk_record.rs・actor.rs・runtime.rs）
+
+| Field | Detail |
+|-------|--------|
+| Intent | 初回起動の挨拶が終わった時点（終わり方を問わない）で、起動の記録を 1 回だけ書かせる |
+| Requirements | 5.7 |
+
+**Responsibilities & Constraints**
+- 書く時点を決めるのは kanade の見張りだけ。殻は指示を実行するだけで、通知（`BootTalkEnded`）の中身を見て書くことはしない。
+- kanade は書く中身（key と値・sylphya）を知らない。書き手は `areka-ghost` が据えるクロージャ。
+- 書き手が据えられていない起動（記録が在る・試験の既定の設定）では `RecordBoot` を出さない。
+
+**Contracts**: Service [x] / State [x]
+
+##### Service Interface
+
+```rust
+// msg.rs
+pub type BootRecordSink = Box<dyn Fn() + Send>;
+
+pub struct KanadeConfig {
+    // 既存の欄…（first_boot_epilogue は除く）
+    pub boot_record: Option<BootRecordSink>,
+}
+
+// schedule/types.rs
+pub(crate) enum Action {
+    // 既存の変種…
+    RecordBoot,
+}
+
+// schedule/talk_record.rs
+pub(super) fn begin_boot(state: &mut State, talk: Option<(TalkId, String)>, record: bool);
+pub(super) fn observe_boot_talk(state: &mut State) -> Vec<Action>;
+
+// actor.rs の execute_batch の腕
+Action::RecordBoot => match boot_record {
+    Some(record) => record(),
+    None => tracing::warn!(target: "kanade", event = "boot_record_no_sink", "…"),
+},
+
+// runtime.rs（初回のときだけ）
+config.boot_record = Some(Box::new(move || {
+    publisher.persist_put(
+        PersistScope::Ghost,
+        vec![(PersistKey::BootCount, "1".to_string())],
+    );
+    tracing::info!(target: "ghost-boot", event = "boot_record_written", "…");
+}));
+```
+- Preconditions: `begin_boot` は `to_baseware_version` の 1 か所だけから、起動ごとに 1 回呼ばれる。
+- Postconditions: `observe_boot_talk` の返す列は `[]`・`[Notice(BootTalkEnded)]`・`[RecordBoot, Notice(BootTalkEnded)]` のどれか。`RecordBoot` は起動ごとに高々 1 つ。
+- Invariants: 終了・切替の相へ入った起動では `RecordBoot` を出さない（見張りを外す今の決まりのまま）。
+
+##### State Management
+- 新しい状態は `BootWatch::record`（見張りを立てた時に控えた「書く起動か」）だけ。見張りが外れれば一緒に消える。
+
+**Implementation Notes**
+- Integration: `mod.rs` の `actions.extend(talk_record::observe_boot_talk(&mut state))` は戻りの型が `Vec` になってもそのまま通る。`boot.rs` の `to_baseware_version` は挨拶が `Some` なら `StartTalk::new` と同じ形（`epilogue` の欄が無くなる）、`None` なら `BootVersion{talk: None}` だけ。
+- Validation: 見張りは運行表の `step` で、殻は `execute_batch` で、書き手は `apply_boot_record_gate` の単体で、全体は通しの試験（2 回起こす）で確かめる。
+- Risks: 書き手は kanade の糸で呼ばれる。`persist_put` は待たないので運行を止めない。書き手の中で待つ形（`barrier` など）へ変えると kanade が止まるので、変えるなら Revalidation Triggers に当たる。
+
 ## Data Models
 
 ### Domain Model
@@ -486,6 +607,8 @@ Reference2: b,c
 | kanade | `script_raise_invalid` | warn | `validate_notify` を破る（受け口を通らない伝言への檻） | id・method・error・reference_count |
 | kanade | `script_raise_sent` | debug | 送った | id・method・reference_count・sender_type・security_level・talk_id |
 | kanade | `script_raise_empty_reply` | debug | `\![raise]` の返事が 200 で値が空 | — |
+| kanade | `boot_record_no_sink` | warn | `RecordBoot` を実行する時に書き手が無い（見張りは書き手が在るときだけ出すので、作りの約束が破れたとき） | — |
+| ゴースト（`ghost-boot`） | `boot_record_written` | info | 初回起動の挨拶が終わり、起動の記録を書く頼みを出した | key（`areka.boot.count`）・value |
 
 - 担当外の cue の `debug!` は記録の数に数えない（`\![raise]` でも `\![notify]` でもない）。
 - ログの `target` は受け口が既定（module path）、kanade は `"kanade"`（今の流儀）。
@@ -512,6 +635,14 @@ Reference2: b,c
 - `request_origin_tests.rs`: `EventId::ScriptRaise(_, Local)` の wire が `areka`・`internal,raise`・`local`、`External` なら `external`。`base_of` は `ScriptOrigin::RAISE` を伝言のレベルで下げた値。
 - `origin_tests.rs`: `ScriptOrigin::RAISE.sender_type.render() == "internal,raise"`・SSTP でない・`is_external_treated()` は偽。
 - 台帳: 本体の合わせの檻（`runtime_sink_of` の網羅）・見本・`check_script_judge_tests.rs` の `\![raise]`／`\![notify]` が黙る試験と、担当の無い命令の試験の差し替え。
+- `talk_record_tests.rs`（起動の記録・運行表の `step` を駆動・書き手は数を数えるクロージャ）:
+  - 書き手が在る起動で、挨拶が最後まで流れた（`TalkDone`）・台本の返事で置き換えられた（今のトークが別の番号）・利用者の打ち切りで終わった、のどれでも `[RecordBoot, Notice(BootTalkEnded)]` がちょうど 1 回出る。その後の入力では出ない。
+  - 起動の根も `OnBoot` も 204（挨拶が無い）・読み直しの起動でも、定常に入った `step` で 1 回出る。`basewareversion` の `Status` の行は無い。
+  - 書き手が無い起動（既定の設定）は今と同じ `[Notice(BootTalkEnded)]` だけ。
+  - 挨拶の途中で終了・切替の相へ入ったら、どちらも出ない（切替が中止されて定常へ戻っても出ない）。
+- `actor_stop_notify_tests.rs`: `execute_batch` に `RecordBoot` を渡すと書き手が 1 回呼ばれ、通知の送出端へは何も流れない。書き手が無ければ `boot_record_no_sink`（warn）を残して残りの指示を続ける。
+- `runtime_tests.rs`: `apply_boot_record_gate` は記録が無ければ書き手を据え、呼ぶと Ghost の範囲に `BootCount="1"` が書かれる（`load_scope` で読む）。記録が在れば書き手は `None`。
+- 撤去に伴う試験: epilogue の添付・空の台本のトーク・`append_epilogue` を固めた試験は消す。挨拶の列の末尾に `areka.prop.set` の cue を期待していた通しの試験（`emo2_greeting_e2e_test.rs`・`spine_e2e_test_s1_boot_success.rs`）は、その cue を期待の列から除き、記録が書かれたことを置き場で確かめる形に直す。
 
 ### Integration Tests（本番の結線・mock の SHIORI）
 
@@ -520,6 +651,8 @@ Reference2: b,c
   - `OnX` が台本を返すと、その台本が再生される（置き換え）。`OnX` が 204 なら `B` まで再生される。
   - `\![notify,OnY]` で `OnY` が NOTIFY で届き、台本は止まらない。
   - 置き換えた後に古い台本の後ろの `\![raise,OnZ]` が SHIORI へ届かない（`OnX` が台本を返し、`OnX` の後ろに待ちなしで `\![raise,OnZ]` を置く）。
+  - 起動の記録の無い一時のゴースト（`spine_e2e_test_s7_second_boot_record_present.rs` と同じ `TempPath` の作り）で、`OnFirstBoot` が `\0A\![raise,OnX]\0B\e` を返し、`OnX` が台本を返して挨拶を置き換える。降ろしてから同じゴーストを起こし直すと、SHIORI に `OnFirstBoot` が届かず `OnBoot` が届く。
+  - 同じ作りで、`OnFirstBoot` の長い挨拶の途中に利用者の打ち切り（`KanadeMsg::UserBreak`）を送る。起こし直すと `OnBoot` が届く。
 
 ### 確かめ方の注記
 
@@ -543,9 +676,12 @@ Reference2: b,c
 | 外から来たと扱う台本の `\![raise]` | 断らずに送り `SecurityLevel: external` を付ける。返った台本の安全度を上げない。MCP の `sakurascript`・`raise_event` の返事の台本は `local`（SSP と同じ） |
 | 空の引数 | 1 つの Reference（空の文字列）として数える（SSP と同じ） |
 | `\![notify]` の札 | `SenderType: internal,raise`（SSP と同じ） |
+| 初回起動の記録を書く時点（ukadoc は `OnFirstBoot` を「初回起動時」と書くだけで、何をもって初回が済んだとするかに沈黙） | 初回起動の挨拶が終わった時点で書く。最後まで流れた・`\![raise]` の返事などの別の台本に置き換えられた・利用者が打ち切った・挨拶が無い（204）のどれでも書く。挨拶の途中でゴーストを閉じた・切り替えたときは書かず、次の起動も `OnFirstBoot` になる。定義点＝`crates/areka-kanade/src/schedule/talk_record.rs` の `observe_boot_talk`・`crates/areka-ghost/src/runtime.rs` の `apply_boot_record_gate`。SSP では測っていない |
 
-出典 spec の欄は `sakura-raise-directive`、根拠の欄は ukadoc の該当の項と `research.md` 9 節の測り。
+出典 spec の欄は `sakura-raise-directive`、根拠の欄は ukadoc の該当の項と `research.md` 9 節の測り（起動の記録の行は `research.md` 10.6 節の決め）。
 
 ## Open Questions / Risks
 
 - 返事の名札で空の返事を受ける腕は、名札の照らし方（`&'static str`）に乗る。名札の仕組みが変われば作り直しになる（Revalidation Triggers に挙げた）。
+- 初回起動の挨拶の途中でゴーストを閉じた・切り替えたときは、今と同じく起動の記録を書かない（見張りが外れる）。次の起動も `OnFirstBoot` になる。この扱いは変えずに §8 に残す。閉じた・切り替えた時も書くことにするなら、見張りを外す所（`observe_boot_talk` の終わりの系列・切替の相の腕）で `RecordBoot` を出す 1 か所の変更になる。
+- 起動の記録の撤去の一覧は `areka-sakura`・`areka-talk`・`areka-seriko` の試験の共通部品に及ぶ。同じウェーブのほかの spec の持ち場には挙がっていないが、`idle-alloc-churn` が `areka-seriko` を触る場合は `tests/common/mod.rs` の 1 行だけが重なりうる（その spec が先に着地していれば、`StartTalk` の構築の行から `epilogue:` を消すだけ）。
