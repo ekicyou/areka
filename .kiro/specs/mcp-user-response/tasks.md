@@ -107,7 +107,7 @@
   - _Dispatch: standard, effort high — 設計が順を与えるが、登録と照会と積みの間の取りこぼしを作らない順が細かい_
   - _Requirements: 5.2, 5.3, 5.4, 5.7, 5.8, 5.9, 5.10_
 
-- [ ] 5. (P) ツールの文書と steering を改める
+- [x] 5. (P) ツールの文書と steering を改める
   - `doc/ssp-mcp/areka-tools.md` の冒頭の本数を直し、節 ⑼ `wait_user_response` を足す（引数・答えの書式・待ちの上限・履歴の上限・取りこぼしの知らせ・`\q[はい,script:]\q[いいえ,script:]` を `sakurascript` で出して待つ例・時刻の形の違い・`max_count` と `latest_id` の注意）
   - `.kiro/steering/structure.md` の本番のツールの本数を 13 本へ、入力の層のモジュールに応答の履歴を足す
   - 完了の状態: 文書の節が設計の書式・上限と一字一句食い違わない

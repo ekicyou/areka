@@ -1,6 +1,6 @@
 # areka 独自の MCP ツール（2026-10-10 時点）
 
-SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property` の 2 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
+SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property`・`wait_user_response` の 3 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 
 - **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
@@ -29,12 +29,12 @@ SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。
 ## ⑴ 独自のツールとは
 
 - SSP に無い、areka だけのツール。名前に接頭辞は付けない（`check_script` のまま）。
-- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 12 本で、11 本目が `check_script`・12 本目が `set_property`）。先頭の 10 本の定義と並びは SSP 2.9.42 の `tools/list`（[tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)）と同じのまま変えない。
+- `tools/list` では、SSP と同じ 10 本の**後ろ**に並ぶ（今は 13 本で、11 本目が `check_script`・12 本目が `set_property`・13 本目が `wait_user_response`）。先頭の 10 本の定義と並びは SSP 2.9.42 の `tools/list`（[tools-list-ssp-2.9.42.json](tools-list-ssp-2.9.42.json)）と同じのまま変えない。
 - 引数の検査・`ghost_name` の解決・答えの待ちの上限・記録は、SSP と同じ 10 本と同じ規則で動く。
-  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。12 本に無い名前も `-32602`。
+  - 引数が `inputSchema` に合わない（必須が無い・型が違う・決まった値のどれでもない）→ JSON-RPC の `-32602`。13 本に無い名前も `-32602`。
   - `ghost_name` を省くと、起動中のゴーストのうち最も後に起きた席が宛先。解決できないときは `isError: true` で、`ghost_name` を省いて起動中のゴーストが居なければ `NG:Specified ghost is not active`、`ghost_name` を渡してそれに当たるゴーストが居なければ（起動中のゴーストが居ないときも）`NG:Cannot find active ghost from specified name`。
   - 10 秒のうちに答えが出なければ `NG:areka did not respond within 10 seconds`、終了の途中なら `NG:areka is shutting down`（どちらも `isError: true`）。
-- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
+- 接続の時点で分かるようにしてある: サーバーの指示文（`initialize` の `instructions`）に `check_script` が SSP に無い areka 独自のツールで、ゴーストに何もさせずに台本を確かめるので `sakurascript` の前に使う、と英文で書いてある。続けて `set_property` も SSP に無い areka 独自のツールで、名前で値を書き、書ける名前は areka が決め、`get_property` で読み返す、`wait_user_response` も SSP に無い areka 独自のツールで、利用者の選択・アンカーの答えとゴーストへのマウスの操作を `since_id` の続きから返し、最大 8 秒待てる、と書いてある（`crates/areka-mcp/src/handler.rs` の `INSTRUCTIONS`）。登録案内のページ（`GET /api/mcp/help`）にも「areka 独自のツール」の節があり、名前と日本語の 1 行が出る（`crates/areka-mcp/src/help.rs`。名前は登録と同じ定義から読む）。
 
 ## ⑵ `check_script` の引数と結果
 
@@ -173,11 +173,12 @@ OK:4 diagnostics
 |---|---|---|
 | `check_script` | 在る（`tools/list` の 11 本目） | 無い |
 | `set_property` | 在る（`tools/list` の 12 本目） | 無い |
+| `wait_user_response` | 在る（`tools/list` の 13 本目） | 無い |
 | 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![raise,…]` は `unknown_command`） | — |
 | 台本の誤りを知る方法 | 再生する前に `check_script` で知る。再生中の誤りは、`sakurascript`・`raise_event` の `strict` でエラーログへ残す（⑺） | `sakurascript` などの `strict` で、再生中の誤りをエラーログへ残す |
 | 種類の名前と文面 | ⑶ のとおり。strict の記録（⑺）も同じ名前と文面 | strict の記録は `[GHOST/Script] surface not found (99999) at position 2 : <その位置から台本の終わりまで>` の形で、areka と違う（⑺ の「SSP の strict との違い」） |
 
-- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目・12 本目が増えたことだけが見える）。
+- SSP と同じ 10 本の答えは、独自のツールが増えても変わらない（SSP 向けの道具からは、11 本目から 13 本目が増えたことだけが見える）。
 
 ## ⑹ あとからツールを 1 本足す手順
 
@@ -403,3 +404,84 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | `set_property` | 在る（areka 独自のツール） | 無い |
 | 書いてよい名前 | areka の値の置き場の鍵の表が決める。書けない名前は `NG:` と理由で答える | — |
 | 書いた値の読み返し | `get_property` で読み返せる（層を重ねて読む） | — |
+
+## ⑼ `wait_user_response` の引数と結果
+
+利用者がゴーストへ返した応答を、古い順に返す。応答は、`\q`・`\_a` の選択肢とアンカーの答え（`choice`・`anchor`）と、ゴーストへのマウスの操作（`click`・`double_click`・`wheel`・`drag`・`move`）の 7 種別。まだ合う応答が無ければ、指定した時間まで待つ。`sakurascript` でゴーストに問わせ、このツールで利用者の答えを受け取れば、答えで次の手を決められる。マウスの出入り（Hover）は履歴に積まない。
+
+- **areka の根拠**: 定義・引数・検査・待つ時間の上限は `crates/areka-mcp/src/tools/wait_user_response.rs`、答えの書式・待ちの置き場は `crates/areka/src/mcp/wait_user_response.rs`、履歴の置き場と上限は `crates/areka-input/src/user_response.rs`。
+- 宛先は **`ghost_name` を省くと全ゴースト**（ほかの独自のツールのように「最も後に起きた席」へは絞らない）。
+
+### 引数
+
+| 名前 | 型 | 必須 | 意味 |
+|---|---|---|---|
+| `kinds` | 文字列の配列 | 任意 | 読む種別。`choice`・`anchor`・`click`・`double_click`・`wheel`・`drag`・`move` のどれか。省くか空なら全種別。知らない名前は JSON-RPC の `-32602`（`argument kinds items must be one of choice, anchor, click, double_click, wheel, drag, move`） |
+| `ghost_name` | 文字列 | 任意 | このゴーストの応答だけを返す（ゴースト名か、ルートのフォルダのフルパス）。省くと全ゴースト。動いていないゴーストの名前は `NG:Cannot find active ghost from specified name`（⑴ と同じ） |
+| `since_id` | 整数 | 任意 | この番号より大きい番号の応答だけを返す。省くと 0 |
+| `max_count` | 整数 | 任意 | 返す最大の件数。多いときは**新しい側**から数えて残す |
+| `wait_ms` | 整数 | 任意 | 合う応答がまだ無いときに待つ時間（ミリ秒）。省くと 8000。8000 を超える値は 8000 に丸める。0 なら待たない |
+
+負の `since_id`・`max_count`・`wait_ms` は JSON-RPC の `-32602`（`argument <名前> must not be negative`）。
+
+### 答えの形
+
+本文は CRLF 区切りの行で、1 行目は `latest_id=N missed=true|false`。
+
+- `latest_id`: 履歴の最新の通し番号（まだ何も積んでいなければ 0）。種別や `ghost_name` で絞る前の、履歴全体の番号。
+- `missed`: 選んだ種別のどれかで、`since_id` より後の記録が履歴の上限で捨てられたことがあれば `true`。`true` のとき、読む前に古い記録が消えている。
+- 2 行目からは記録 1 件が 1 行で、番号の昇順（古い順）: `#<id> <時刻> [<種別>] <ゴースト名> : <詳細>`。
+- 合う記録が無いまま待ちの期限が来たとき（待たない指定の 0 件のときも）の 2 行目は `(no responses)`。`max_count` が 0 で合う記録があるときも、記録 0 件の同じ答え。
+
+時刻は協定世界時の `YYYY-MM-DDTHH:MM:SSZ`（例 `2026-12-08T03:04:05Z`）。**`get_log` の時刻（現地時間・`2026/10/30 12:00` の形）とは形も時間帯も違う**。
+
+詳細は種別ごとに次の欄を、この順で空白区切りに並べる。文字列の値は `"` で囲み、`\`・`"`・CR・LF・TAB を `\\`・`\"`・`\r`・`\n`・`\t` に逃がすので、1 行に収まる。
+
+| 種別 | 詳細 |
+|---|---|
+| `choice`・`anchor` | `scope=<N> to_ghost=<true\|false> id="…" text="…" refs=["…","…"]`。`to_ghost` は答えを SHIORI へ送ったか（`script:` の選択肢だけが `false`）。`text` は選択肢のラベル、またはアンカーの範囲の文字。引数の数が 32 を超えたときは行の末尾に ` refs_truncated=<捨てた数>` が付く |
+| `click` | `scope=<N> x=<X> y=<Y> button=<left\|right\|middle\|x1\|x2> region="…"\|none second_of_double=<true\|false>` |
+| `double_click` | `scope=<N> x=<X> y=<Y> button=<left\|right> region="…"\|none` |
+| `wheel` | `scope=<N> x=<X> y=<Y> delta=<D> region="…"\|none` |
+| `drag` | `scope=<N> x=<X> y=<Y> edge=<start\|end>` |
+| `move` | `scope=<N> x=<X> y=<Y> region="…"\|none` |
+
+### 上限
+
+- 履歴は**種別ごと**に、最大 256 件・文字列の項目の UTF-8 の長さの合計で最大 256 KiB（262,144 バイト）。どちらかを超えると、その種別の古い記録から捨てる（その種別の最新の 1 件は残す）。
+- 文字列の 1 項目（ゴースト名・`id`・`text`・`refs` の各要素・`region`）は 1,024 字まで。超えると切って ` ...(truncated)` を付ける。`refs` は 32 件まで。
+- 待つ時間の上限は 8 秒（返事の待ちの 10 秒より 2 秒以上短くして、待ちの期限が先に来るようにしてある）。
+
+### 取りこぼしの知らせ
+
+`missed=true` は、いま読もうとしている範囲（`since_id` より後・選んだ種別）の記録が、読む前に上限で捨てられたことを示す。全部を取りこぼしなく読みたいときは、`since_id` を進めながら呼び、`missed=true` が返ったら一部が欠けたと扱う。`missed` は `ghost_name` では絞らない。選んだ種別で `since_id` より後の記録が捨てられていれば、どのゴーストの記録であっても `true` になる。
+
+### 例
+
+```
+sakurascript: \0\_q選んでね\n\q[はい,script:]\q[いいえ,script:]\_q\e
+wait_user_response: {"kinds":["choice"],"since_id":<呼ぶ前の latest_id>,"wait_ms":8000}
+```
+
+`sakurascript` で `\q[はい,script:]\q[いいえ,script:]` を出し、続けて `wait_user_response` で利用者の選択を待つ。`script:` の選択肢の答えは areka の履歴にだけ記録し、ゴーストへは送らないので、ゴーストは反応しない。利用者が「はい」を選ぶと、次のような答えが返る。
+
+```
+latest_id=12 missed=false
+#12 2026-12-08T03:04:05Z [choice] 窓際のぱすたさん : scope=0 to_ghost=false id="…" text="はい" refs=[]
+```
+
+`since_id` に渡す番号は、台本を送る前に `wait_ms=0` で呼んで得た `latest_id`。
+
+### 使うときの注意
+
+- **`max_count` が結果を切ると、古い側が落ちる**。返した最後の記録の番号でなく、`latest_id` を次の `since_id` にそのまま渡すと、切って返さなかった古い記録を飛ばす。取りこぼしたくないときは `max_count` を付けないか、返った最後の行の `#<id>` を次の `since_id` にする。
+- `latest_id` は絞り込みの前の履歴全体の番号なので、`kinds`・`ghost_name` で絞ったときも、合う記録が無い答えでも進んでいることがある。
+- 待っている間に答えが返ったら、待たずにすぐ返す。期限までに合う記録が積まれなければ `(no responses)` で返す（`isError` は `false`）。
+- 時刻は協定世界時。`get_log` と突き合わせるときは時間帯を合わせる。
+
+### SSP との違い
+
+| 項目 | areka | SSP |
+|---|---|---|
+| `wait_user_response` | 在る（areka 独自のツール） | 無い |
+| 時刻の形 | 協定世界時 `YYYY-MM-DDTHH:MM:SSZ` | — |
