@@ -141,7 +141,7 @@
   - _Dispatch: standard — 入れ先と判断の新しい腕を書く_
   - _Requirements: 7.1, 7.2, 7.4, 9.2_
 
-- [ ] 5.4 インストールの手続きでエイリアス由来の宛先を断り、入れた物が隠れることを記録する
+- [x] 5.4 インストールの手続きでエイリアス由来の宛先を断り、入れた物が隠れることを記録する
   - 照合の直後・利用条件の前に断りの判断を見て、真なら warn を残し、`OnInstallFailure` を Reference0＝`unsupported` で送り、失敗で終える（`error!` は使わない）
   - 入れたゴースト・バルーンが同じ名前のエイリアスに隠れる、または入れたシェルが今のゴーストのシェルのエイリアスに隠れるとき info を残す。入れた直後の切替と `lastinstalled` は今どおり和から引く
   - 完了の状態: 偽のインストールの口で、エイリアスのゴーストへのシェル・追加ファイルが `unsupported` で断られて何も書かれないこと、同じ名前のゴーストの `.nar` が置き場の根へ入り上書きの一周を呼ばないこと、隠れの info を新しいテストファイルの決定論テストが確かめる
@@ -188,5 +188,5 @@
 - clippy は repo の関門（test-all.ps1）に無く、触らないファイル（wintf・areka-session のほか）に既存の赤がある。確かめは触ったファイルに新しい指摘が無いことだけ。
 - 範囲外: `ghost_session::shell_balloon_switch_session_balloon_tests::script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が areka-session の lib 全体の走りで 1 回赤、単独では緑（負荷で揺れる疑い）。完了の棚卸で扱う。
 - `decide_boot_shell` は前回のシェルの先が無いとき、warn の後で None ではなく既定のシェル名のエイリアスへ戻る（None だと `resolve_with_shell` がゴーストの中の既定のシェルを選び、エイリアスの隠れが効かないため）。
-- `is_alias_origin` は空のパスでも `root_key` の `root_absolute_failed` warn を出す。今は judge.rs の `runs_from_alias` が空を先に外している。根は areka-ghost の `is_alias_origin` の頭で空なら false を返す形（その後 judge の確かめを消す）。最終検証の折に直す。
+- `is_alias_origin` は空のパスでも `root_key` の `root_absolute_failed` warn を出す。今は judge.rs の `runs_from_alias` が空を先に外している。根は areka-ghost の `is_alias_origin` の頭で空なら false を返す形（その後 judge の確かめを消す）。5.4 で直した。
 - 下請けの書き込みの道具がワークツリーのファイルを CRLF で書くことがある。コミット前に `git ls-files --eol` で w/lf を確かめる。

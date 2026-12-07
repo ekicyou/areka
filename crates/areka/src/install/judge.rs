@@ -93,9 +93,8 @@ pub(crate) fn alias_target_refused(manifest: &InstallManifest, ghost: &GhostFact
     matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement) && runs_from_alias(ghost)
 }
 
-/// 起動の前の素性は `dir` が空（空の綴りは絶対化できず warn になるので比べない）。
 fn runs_from_alias(ghost: &GhostFacts) -> bool {
-    !ghost.dir.as_os_str().is_empty() && is_alias_origin(&ghost.roots, &ghost.dir)
+    is_alias_origin(&ghost.roots, &ghost.dir)
 }
 
 /// 正典の失敗理由の語（3 値と、書けない失敗の `fileio`）。

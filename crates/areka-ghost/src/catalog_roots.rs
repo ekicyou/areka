@@ -481,6 +481,9 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
 /// エイリアス由来か: エイリアスのフォルダそのもの、またはエイリアスのゴーストのフォルダの下。
 /// 綴りの比べ（`same_root` と同じ鍵・実体は見ない）。
 pub fn is_alias_origin(roots: &BasewareRoots, dir: &Path) -> bool {
+    if dir.as_os_str().is_empty() {
+        return false;
+    }
     let key = root_key(dir);
     let a = &roots.aliases;
     a.ghosts.iter().any(|g| {

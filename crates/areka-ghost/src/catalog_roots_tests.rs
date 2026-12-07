@@ -623,3 +623,18 @@ fn alias_origin_matches_alias_dirs_and_ghost_subtrees_by_spelling() {
         Path::new(r"C:\Work\Emo2")
     ));
 }
+
+/// 空のパスはどのエイリアスにも当たらず、記録も出さない。
+#[test]
+fn empty_path_is_not_alias_origin_and_logs_nothing() {
+    let roots = BasewareRoots::single(PathBuf::from(r"C:\areka")).with_aliases(Aliases {
+        ghosts: vec![PathBuf::from(r"C:\Work\Emo2")],
+        balloons: vec![],
+        shells: vec![],
+    });
+    let mut got = true;
+    let events = crate::test_log_capture::capture(|| got = is_alias_origin(&roots, Path::new("")));
+
+    assert!(!got);
+    assert!(events.is_empty(), "{events:?}");
+}
