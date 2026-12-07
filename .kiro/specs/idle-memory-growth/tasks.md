@@ -171,7 +171,7 @@
   - _Dispatch: standard, effort high — 当たった元により直しの置き場が決まる_
   - _Requirements: 5.4, 6.5, 7.2, 7.5, 7.6_
 
-- [ ] 8. 閉じ方の確かめ
+- [x] 8. 閉じ方の確かめ
   - どの枝で閉じたか（頭打ち・areka の外・上限のある集まりだけ・直して確かめた）にかかわらず、`record.md` に条件の表・比べの表・判定に使った走りの一覧・閉じ方の根拠がそろい、行わなかったタスクの理由が書かれていることを確かめる
   - 道具の自己試験 3 つと、本 spec で触った crate のテストを回す
   - 完了の形: `record.md` の節がそろい、自己試験と触った crate のテストが緑で、`tasks.md` のタスクがすべて `[x]` になっている
@@ -189,3 +189,4 @@
 - 4.3: 調べの走り memdiag-1 は 36 分の `probe`（判定に使わないので 1 時間にしなかった）。除去の記録は 670 件/分で上限なく伸び、最も長いのは `MonitorWatch`（`frame_system` の `resource_scope` が毎フレーム 1 件積む）。1 件 16 バイトで計算すると private の伸びの約 2 割しか説明しない。分あたりの値はフレームの回数に比例するので、CPU 負荷の違う走りどうしでは揺れうる
 - 4.4: 枝は「上限の無い溜まり（除去の記録）を直す」。直しで消えるのは後半の傾きの約 2 割の見込みで、7.2 の後も 0.03〜0.04 MB/分が残りタスク 4 に戻る公算が大きい（残りはドライバの確保と未特定の分）。起票が要る 2 件（`log_history` と `DWriteMetrics::cache` の上限をバイトで持つ）は本 spec の直しの的にしない
 - 5.2: 7.1 で確かめ ⑵ の grep を回し直すときは `QueryState<…(Changed|Added)` と `SystemState<` も加える（`other_chars.rs:25`・`window_move.rs:415`・`dpi.rs:326`・`wiring.rs:120`・`visual/systems.rs:451・477` は今の grep に掛からない。どれも系か自前の `last_run` で読むので結論は変わらない）。`clip_sync_system` は WUC が無い間に記録を読む前に戻るので、装置を失う経路のテストで確かめる
+- 8: 自己試験 invoke-perf-run ok=17・judge-perf ok=50・idle_breakdown_selftest 0・idle_memory ng=0・heap-trace 0・heap-trace-broker ok=12、`cargo fmt --check` 0、`cargo test -p wintf` 赤なし（12-07）
