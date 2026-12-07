@@ -53,7 +53,7 @@
   - GPU のドライバの確保（areka の外）
 - **Adjacent expectations**:
   - 上流 `idle-memory-growth`（着地済み）の道具 `heap-trace.ps1 -Broker` と `idle-breakdown.py` の `mem` の行を使う。`mem verdict` の判定の式と上限（後半の傾き 0.010 MB/分・差 0.300 MB）は変えない。
-  - 同じウェーブ C36 の約束を守る。MCP の記録の履歴のファイル（`log-history-byte-cap` の持ち場）と字の幅の控えのファイル（`dwrite-metrics-cache-cap` の持ち場）に触らない。割り込みの 3 本の持ち場（kanade・`areka-ghost`・`consumer_ledger.rs`・`areka-mcp`・`areka-input`・`areka-session` の `roots/`・`boot_resolve.rs`）にも触らない。設計がそれらのファイルを要るなら、この spec を優先し、持ち場の spec と伝言で順を合わせる（割り込みの側が譲る）。`Cargo.lock` に触らない（数える仕掛けは依存を足さない）。
+  - 同じウェーブ C36 の約束を守る。MCP の記録の履歴のファイル（`log-history-byte-cap` の持ち場）と字の幅の控えのファイル（`dwrite-metrics-cache-cap` の持ち場）に触らない。割り込みの 3 本の持ち場（kanade・`areka-ghost`・`consumer_ledger.rs`・`areka-mcp`・`areka-input`・`areka-session` の `roots/`・`boot_resolve.rs`）にも触らない。設計がそれらのファイルを要るなら、この spec を優先し、持ち場の spec と伝言で順を合わせる（割り込みの側が譲る）。`Cargo.lock` は、数える仕掛けのテスト専用クレートの行だけ変える（ほかの 5 本は `Cargo.lock` に触らないので衝突しない）。
   - 次のウェーブの `windows-rs-migration` より前に着地する。
 
 ## Requirements
@@ -82,7 +82,7 @@
 2. When テストが数える区間を開いて閉じたとき, the 確保を数える仕掛け shall その区間に、測る対象のスレッドで起きた確保と解放のそれぞれの回数と大きさの合計を返し、区間の終わりに生きている確保の量を出せるようにする。
 3. While 数える区間が開いていないとき, the 確保を数える仕掛け shall 確保を数えに入れず、確保をそのまま `System` へ渡して振る舞いを変えない。
 4. If 測る対象でないスレッド（テストの枠組みの走らせ役など）で確保が起きたとき, the 確保を数える仕掛け shall それを測る対象の数に入れない。
-5. The 確保を数える仕掛け shall 依存の線を足さず（新しいクレートも、既存のクレートへの dev 依存の線も足さない）、`Cargo.lock` のバイトを変えない。
+5. The 確保を数える仕掛け shall 外のクレートを足さない（ワークスペースの中のテスト専用クレートと、それへの dev 依存の線は足してよい）。`Cargo.lock` の変化はそのクレートの分だけにする。
 6. The 確保を数える仕掛け shall 同じ入力で何度回しても同じ数を返す（数える区間の外の揺れを数に入れない）。
 7. The 確保を数える仕掛け shall ほかの既存のテストの結果を変えない。
 

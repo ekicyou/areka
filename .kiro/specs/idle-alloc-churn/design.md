@@ -29,7 +29,7 @@
 ### This Spec Owns
 
 - **道具**: `tools/perf/heap-map.py`（入口）・`tools/perf/heap_map.py`（核）・その自己較正と見本、`heap-trace.ps1` の窓の長さの引数、`perf-loop.ps1` の自己較正の一覧への 1 行、README の §21。
-- **数える仕掛け**: `log-capture-kit` の `alloc_count` モジュール（割り当て器・区間・印・数の型）と、その自己較正のテスト。
+- **数える仕掛け**: テスト専用の新しいクレート `alloc-count-kit`（割り当て器・区間・印・数の型）と、その自己較正のテスト。
 - **運び手**: `areka-actor` の容量を保つ受け口（`RetainedSender`／`RetainedReceiver`・`spawn_actor_retained`）。既存の `spawn_actor` は変えない。
 - **待機の毎フレームの経路の作り**: seriko の刻み（`areka-seriko`・`areka-emo-compose` の `PatternState`／`BindSet`）、コマが進むフレームの UI 側の提示（`areka-emo-present` の presenter の `apply_show` から描く計画・wintf の描き直しの依頼まで）、文字の毎フレームの提示（`areka-emo-text`）、wintf の毎フレームの系（描画の木の更新・昇格の判定・毎フレームの `world.query()`・入力の段・当たり判定・継ぐ筆の解決）、`areka-runtime` のバルーンの見え方の相と `PresentCommand` の通り道、`areka-placement` の追従の系の `world.query()`（毎フレーム通る時）。
 - **トークの寿命の規則**: トークだけの物（合図の写し・文字送りの作業の入れ物・組み上げの途中の物）の持ち主とその返し時。
@@ -47,10 +47,10 @@
 
 ### Allowed Dependencies
 
-- 依存の線は今のまま。新しいクレート・新しい dev 依存の線を足さない（`Cargo.lock` のバイトは変えない）。`alloc_count` は `log-capture-kit` が既に持つ dev 依存の線（seriko・emo-text・runtime・wintf・areka・areka-actor・emo-compose・emo-present）で届く。
+- 外のクレートは足さない。足すのはワークスペースの中のテスト専用クレート `alloc-count-kit`（`publish = false`）1 つと、それへの dev 依存の線（檻を置くクレート: seriko・emo-text・runtime・wintf・areka・areka-actor・emo-present、placement は要る時だけ）だけ。`Cargo.lock` はこの分だけ変わる（同じウェーブのほかの spec は `Cargo.lock` に触らないので衝突しない）。
 - 道具は Python 3.11 の標準ライブラリと xperf（Windows Performance Toolkit）と pwsh 7 だけ。
 - Windows の API は今の `windows` クレートの使い方の範囲。新しい API の面は足さない（原因しだいの枠で `DwmFlush` に替わる待ち方を取るときだけ、足す面を挙げて開発者に諮る）。
-- 依存の向き: `log-capture-kit`（std と tracing だけ・ワークスペースの内に依存しない）← 各クレートの dev 依存。`areka-actor`（std だけ）← seriko・runtime。wintf は `areka-actor` を引かない（wintf の毎フレームの経路にスレッドをまたぐ運び手は無い）。
+- 依存の向き: `alloc-count-kit` → `log-capture-kit`（アクターのスレッドの印に捕捉の窓の引き継ぎを使う）。`log-capture-kit` は今のまま leaf（ワークスペースの内に依存しない）。各クレート → `alloc-count-kit` は dev 依存だけ。`areka-actor`（std だけ）← seriko・runtime。wintf は `areka-actor` を引かない（wintf の毎フレームの経路にスレッドをまたぐ運び手は無い）。
 
 ### Revalidation Triggers
 
@@ -105,7 +105,7 @@ graph TB
 
 **Architecture Integration**:
 - 選んだ形: **測る道具 → 調べ → 作りの直し → 決定論の檻** の 4 段。道具と檻は原因に依らず作り、直しは「原因に依らず要る直し（要件 5・10）」と「原因しだいの直し（要件 4.1）」に分ける。
-- 境の分け方: 道具（`tools/perf`）とテストの仕掛け（`log-capture-kit`）は本番の実行体に入らない。本番の直しは各クレートの持ち場の中で閉じ、クレートをまたぐ型の変化は `PresentCommand`・`PatternState`・`BindSet`・運び手の 4 つに限る。
+- 境の分け方: 道具（`tools/perf`）とテストの仕掛け（`alloc-count-kit`）は本番の実行体に入らない。本番の直しは各クレートの持ち場の中で閉じ、クレートをまたぐ型の変化は `PresentCommand`・`PatternState`・`BindSet`・運び手の 4 つに限る。
 - 守る型: 上の「守る型」。
 - 新しい部品の理由: `heap-map`（段を番地で経路に分ける読み手が無い）、`alloc_count`（発生点の名前で数える `FrameBudget` は発生点の外の確保を数えない）、`RetainedChannel`（std の連結の形は塊を確保する・`sync_channel` は送り手が詰まる・外のクレートは足せない）。
 - steering: 依存を足さない・`Cargo.lock` を変えない・GPU の描画は GPU・道具の端末の文は ASCII・実機の根は `target\` の下・決定論テスト・コメントに spec の名前を書かない。
@@ -115,7 +115,7 @@ graph TB
 | 層 | 選んだ物／版 | この spec での役 | 注記 |
 |---|---|---|---|
 | 道具 | Python 3.11（標準ライブラリ）・xperf（WPT）・pwsh 7 | `heap-map` の読み手・自己較正・`heap-trace.ps1` | `subprocess` で xperf の標準出力を流し読みする。新しいパッケージは足さない |
-| テストの仕掛け | Rust std（`GlobalAlloc`・`System`・`thread_local!` の `const` 初期化・`AtomicU64`・`Mutex`）・tracing（既存） | `alloc_count` | `log-capture-kit` の中。依存 0 の性質を保つ |
+| テストの仕掛け | Rust std（`GlobalAlloc`・`System`・`thread_local!` の `const` 初期化・`AtomicU64`・`Mutex`）・tracing（既存） | `alloc-count-kit` | テスト専用クレート（`publish = false`）。依存は std・tracing・`log-capture-kit` だけ |
 | 運び手 | Rust std（`Mutex<VecDeque<T>>`・`Condvar`） | `RetainedChannel` | Windows では SRWLOCK／条件変数で、待ちに確保しない |
 | 本番の系 | bevy_ecs 0.19・D2D／DWrite（既存） | 毎フレームの経路の作りの直し | 新しい依存なし |
 
@@ -129,8 +129,9 @@ tools/perf/
 ├── heap_map.py                    # 核: dumper の行の解釈・番地の地図・段の検出・帰し方・書き出し（入出力なし）
 ├── heap_map_selftest.py           # 自己較正（見本の再現・欠けと失った数の失敗・摂動）
 └── fixtures-heap-map/             # 見本: 段のある dump・段の無い dump・欠けた dump・失った数の tracestats・期待の出力
-crates/log-capture-kit/
-├── src/alloc_count.rs             # 数える割り当て器・区間・スレッドの印・数の型・確保の場所の採取
+crates/alloc-count-kit/
+├── Cargo.toml                     # publish = false・依存は tracing と log-capture-kit
+├── src/lib.rs                     # 数える割り当て器・区間・スレッドの印・数の型・確保の場所の採取
 └── tests/alloc_count_test.rs      # 仕掛けの自己較正（専用のバイナリ・#[global_allocator] を持つ）
 crates/areka-actor/src/
 ├── retained.rs                    # 容量を保つ受け口（std mpsc と同じ形の送り口・受け口・誤りの型）
@@ -148,8 +149,8 @@ crates/areka-actor/src/
 - `tools/perf/README.md` — §21「Extents の段を番地で読む（heap-map）」を足す。
 
 **数える仕掛け**
-- `crates/log-capture-kit/src/lib.rs` — `pub mod alloc_count;` を足す。
-- `crates/log-capture-kit/src/capture.rs` — 目印 `CaptureWindowMarker` を `alloc_count` からも使えるよう crate の内で共有する（形は変えない）。
+- `crates/log-capture-kit/src/lib.rs`・`capture.rs` — 目印 `CaptureWindowMarker` を `alloc-count-kit` から使えるよう公開の口に出す（形は変えない・依存の向きは `alloc-count-kit` → `log-capture-kit`）。
+- 檻を置く各クレートの `Cargo.toml` — `[dev-dependencies]` に `alloc-count-kit` の 1 行。
 
 **運び手**
 - `crates/areka-actor/src/lib.rs` — `retained` の再輸出。
@@ -293,7 +294,7 @@ flowchart LR
 | 2.2 | 区間の回数・大きさ・生きている量 | AllocCountKit | `AllocTally` | — |
 | 2.3 | 区間の外は数えず `System` へ | AllocCountKit | `CountingAlloc` | — |
 | 2.4 | 測る対象でないスレッドを数えない | AllocCountKit | スレッドの印 | — |
-| 2.5 | 依存の線を足さない | AllocCountKit | `log-capture-kit` の中 | — |
+| 2.5 | 外のクレートを足さない | AllocCountKit | ワークスペースの中のテスト専用クレート | — |
 | 2.6 | 何度回しても同じ数 | AllocCountKit・AllocGates | 温まり・終わりの印 | — |
 | 2.7 | ほかのテストを変えない | AllocCountKit | 区間の外は素通し | — |
 | 3.1 | 段ごとの説明 | InvestigationProcedure・HeapMapReader | `record.md` | 調べと直し |
@@ -375,8 +376,8 @@ flowchart LR
   - **確定した範囲の表**: `HeapExtend`（`Address`・`CommittedSize`）・`HeapCommit`（`Block`・`Size`）で足し、`HeapDecommit`・`HeapContract`（`DeCommitAddr`・`DeCommitSize`）で引く。窓の始めより前から確定していた範囲は「前から」として持ち、新しい範囲だけを段の材料にする。
   - **生きている塊の表**: `HeapAlloc`（番地・大きさ・スレッド・時刻・直後の `Stack` の行）で足し、`HeapFree` で引き、`HeapRealloc` は古い番地の解放と新しい番地の確保の対にする。新しい範囲に落ちる塊だけ、確保と解放の時刻の履歴を残す（ほかの塊は生きている間だけ表に置く）。
   - LFH の区画（`HeapSubsegment*`）は、区画の番地と塊の大きさが分かる範囲で塊をまとめる。区画に結べない塊は「区画不明」の束に入れる。帰し方は区画に頼らない（下）。
-- **Extents の式（仮定・較正で確かめる）**: 窓の始めからの「確定の足し − 返しの引き」の累計。`heap-4` の `heap-extents.txt` の 11 点（T=2〜21 の Extents KB）を同じ ETL から 1 KB 単位で再現できることを、初めの実装の確かめにする。再現できなければ、`HeapExtend` の `CommittedSpace` の差を使う式へ切り替えて同じ確かめをする。
-- **段**: 確定の足しが、前の足しから 5 秒以内に続くものを 1 つの段にまとめる（仮定・引数 `--step-gap-sec` で変えられる）。段の大きさは足した KB の和。
+- **Extents の式（較正で確かめる）**: 窓の始めからの「確定の足し − 返しの引き」の累計。`heap-4` の `heap-extents.txt` の 11 点（T=2〜21 の Extents KB）を同じ ETL から 1 KB 単位で再現できることを、初めの実装の確かめにする。再現できなければ、`HeapExtend` の `CommittedSpace` の差を使う式へ切り替えて同じ確かめをする。
+- **段**: 確定の足しが、前の足しから 5 秒以内に続くものを 1 つの段にまとめる（引数 `--step-gap-sec` で変えられる）。段の大きさは足した KB の和。
 - **経路**: 確保の `Stack` の行を内側から読み、記号の解けた最も内側の `areka.exe` のフレームを経路の名前にする（`heap-alloc-count.txt` と同じ名付け）。`areka.exe` のフレームが無ければ、最も内側の外の部品のフレーム（`image!関数`）を名前にする。
 - **種別（3.3）** `PathClass`:
   - `areka`: 塊を確保した最も内側の呼び手が areka の Rust の確保（`__rust_alloc` の系）を通る。
@@ -451,7 +452,7 @@ def write_reports(out_dir: Path, steps: list[Step], bins: list[float], hm: HeapM
 **実装の注記**
 - Integration: `heap-trace.ps1` の出力（`heap.etl`）をそのまま読む。結果の小さなファイルは `results/<run>/` へ写す（ETL は写さない）。
 - Validation: 初めの実装で `heap-4` の ETL から 11 点の再現を確かめ、`record.md` に書く。
-- Risks: `-symbols` 付きの流し読みの時間（未測定）。長すぎれば短い窓で回す（OQ 5）。
+- Risks: `-symbols` 付きの流し読みの時間（未測定）。長すぎれば短い窓で回す。
 
 #### HeapMapSelfTest
 
@@ -486,7 +487,7 @@ def write_reports(out_dir: Path, steps: list[Step], bins: list[float], hm: HeapM
 | 要件 | 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 5.5, 5.7 |
 
 **責務と決まり**
-- 置き場は `log-capture-kit` の `alloc_count` モジュール（`Cargo.lock` を変えずに 1 か所で定義できる唯一の置き場・名前の食い違いは OQ 1）。本番の `[dependencies]` には現れない（`with_default_guard_test.rs` の見張りのまま）。
+- 置き場はテスト専用の新しいクレート `alloc-count-kit`（名前を中身に合わせ、`*-kit` の並びで引ける）。本番の `[dependencies]` には現れない（`with_default_guard_test.rs` と同じ形の見張りを足す）。
 - 数えるのは Rust の確保（`GlobalAlloc` を通る物）だけ。外の部品が `HeapAlloc` を直に呼ぶ確保は数の外（5.7）で、ヒープの記録で見る。
 - 区間の外、印の無いスレッド、仕掛け自身の中（場所の採取・印の付け）は数えずに `System` へ渡すだけ（2.3・2.4・2.7）。
 - スレッドの印は `thread_local!` の `const` 初期化の `Cell`（初期化も破棄も確保しない）。印は区間の世代の数を持ち、今開いている区間の世代と同じ印のスレッドだけを数える（前の区間で閉じ忘れたアクターが次の区間の数に混ざらない）。区間が開いているかはプロセスの `AtomicBool`、数はプロセスの `AtomicU64`（UI の役のスレッドと seriko のアクターの両方が数に入るため）。
@@ -539,7 +540,7 @@ pub struct AllocSite {
 }
 ```
 
-- 前提: 各テストのバイナリが `#[global_allocator] static ALLOC: log_capture_kit::alloc_count::CountingAlloc = CountingAlloc::new();` を 1 度だけ宣言する（lib のテストは `lib.rs` に `#[cfg(test)]` 付きで、専用のバイナリは入口のファイルに）。宣言の無いバイナリで `begin` を呼ぶと、較正の確保（`Box::new` 1 つ）が 1 と数えられないことで気付いて panic する（空の緑を防ぐ）。
+- 前提: 各テストのバイナリが `#[global_allocator] static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();` を 1 度だけ宣言する（lib のテストは `lib.rs` に `#[cfg(test)]` 付きで、専用のバイナリは入口のファイルに）。宣言の無いバイナリで `begin` を呼ぶと、較正の確保（`Box::new` 1 つ）が 1 と数えられないことで気付いて panic する（空の緑を防ぐ）。
 - 後に保つこと: 区間を閉じた後、数はそのまま変わらない（区間の外の確保は数に入らない）。
 - 不変: 割り当て器は確保の結果（番地・失敗）を変えない。`realloc` は 1 回の `reallocs` と、大きさの差を `bytes_allocated`／`bytes_freed` に足す。
 
@@ -549,7 +550,7 @@ pub struct AllocSite {
 
 **実装の注記**
 - Integration: 割り当て器の宣言が在るバイナリのほかのテストは、区間が開かないので今と同じに動く（`send_timeout_tests.rs` の先例）。
-- Validation（自己較正・`crates/log-capture-kit/tests/alloc_count_test.rs`）: (1) 区間の中で `Box::new` 1 つ → `allocs == 1`、(2) 印の無いスレッドの確保 → 0、(3) 区間の外の確保 → 0、(4) 窓の中で起こしたアクター（`std::thread` と同じ形の引き継ぎを `tracing` の既定で再現）で 1 つ → 1、(5) 同じ本体を 2 回 → 同じ数、(6) `Box` を区間の中で確保して外で解放 → `live_delta` が大きさと一致。
+- Validation（自己較正・`crates/alloc-count-kit/tests/alloc_count_test.rs`）: (1) 区間の中で `Box::new` 1 つ → `allocs == 1`、(2) 印の無いスレッドの確保 → 0、(3) 区間の外の確保 → 0、(4) 窓の中で起こしたアクター（`std::thread` と同じ形の引き継ぎを `tracing` の既定で再現）で 1 つ → 1、(5) 同じ本体を 2 回 → 同じ数、(6) `Box` を区間の中で確保して外で解放 → `live_delta` が大きさと一致。
 - Risks: 印の付き方は `spawn_actor` の作り（受け手を据えてから区間を作る）に頼る。`areka-actor` の側に「窓の中で起こしたアクターが 1 つ確保すると 1 と数える」較正を置き、順が変わると赤になるようにする。
 
 #### AllocGates
@@ -580,10 +581,11 @@ pub struct AllocSite {
 | 相 | `areka-runtime/src/frame_alloc_tests.rs` | テストのスレッド | バルーンの見え方の相・`PresentCommand` の受け取り 0 |
 | 系の全体 | `areka/src/runtime_tests/alloc_idle_tests.rs` | テストのスレッド・seriko のアクター | spine の足場で待機の並びの 2 回目 0。spine の足場が wintf の描画のスケジュールまで回すかを実装の初めに確かめて記録に書き、回さない部分はコマの提示・描画の木・文字の提示の実 GPU の檻で埋める |
 | トークの残骸 | `areka/src/runtime_tests/alloc_talk_tests.rs` | テストのスレッド・seriko のアクター | 同じトークを 2 回。2 回目のトークの始めから表示の終わりまでを 1 つの区間にし、`assert_eq!(tally.live_delta(), 0)` |
+| 高水位の残り | `areka/src/runtime_tests/alloc_talk_tests.rs` | テストのスレッド・seriko のアクター | 長いトーク（合図と行の多いもの）→ 短いトークと、短いトーク → 短いトークを、それぞれ同じ温まりの後に回し、短いトークの終わりに生きている量（区間の始めからの `live_delta` の累計）が 2 つで同じであること（長いトークの山が何も残さない） |
 
 **較正（5.5・10.4）**
 - 0 の檻のそれぞれに、同じ並びの 1 刻みに確保を 1 つ足す（テストの中の差し込み口で `Box::new` を 1 つ・印のあるスレッドで）と `allocs == 1` になり檻の判定が失敗する、という較正のテストを 1 本ずつ置く。アクターのスレッドを数える檻では、差し込みをアクターのスレッドで起こす（試験の足場の出口 `SurfaceOutput` の実装が、指定した刻みで 1 つ確保する。本番のコードに差し込み口は足さない）。
-- 残骸の檻には、2 回目のトークの中で 1 つの確保を区間の外まで持ち越す（テストの中の置き場に入れる）と `live_delta` が 0 でなくなる較正を置く。
+- 残骸の檻には、2 回目のトークの中で 1 つの確保を区間の外まで持ち越す（テストの中の置き場に入れる）と `live_delta` が 0 でなくなる較正を置く。高水位の檻には、トークの終わりの `shrink_to` を外す（試験の足場の切り替え）と長いトークの側の量が大きくなり赤になる較正を置く。
 - 上限のある控え（字の幅の控え・MCP の記録の履歴）は、1 回目のトークで温まった後の 2 回目の区間では増えない（同じトークなので控えは当たる）。それでも増える控えがあれば、それは上限のある控えではない（残骸として直す）。区間を 2 回目に置くことで 10.5 を満たす。
 
 **直す前の振る舞いの固定（6.5）**
@@ -635,7 +637,7 @@ where
 **実装の注記**
 - Integration: `SerikoSink` の送り口の型と `PresentBridge` の送り口・`FrameWiring` の受け口の型が替わる。`spawn_seriko` の戻りの形は変わらない。
 - Validation: std の `mpsc` と同じ振る舞いのテスト（順・切断・時間切れ）と、温まりの後の送受の確保 0。
-- Risks: トークの合図の山で伸びた容量は返らない（上限は同時に積まれる伝言の数・OQ 6）。
+- 容量を返す口: `RetainedReceiver::shrink_to(idle_capacity)`。受け口の持ち主が、トークの終わり（合図の列の終わり）を知った時に呼び、トークの山で伸びた容量を待機の高水位へ戻す（戻す時の確保はトークの間の一時の確保として許す・要件 10.3）。待機の高水位は温まりの後に 1 度だけ測って持つ。
 
 #### SerikoIdleTick
 
@@ -651,7 +653,7 @@ where
 - **毎刻みの作業**: `playing_ids`・`due`・`next_starts`・部品の呼び出しの列は `LoopRuntime` が持つ作業の入れ物を `clear` して使う。
 - **出口**: `on_tick` は指令を `Vec` で返さず、呼び手が渡す出口（`&mut impl FnMut(DisplayCommand)` か `SurfaceOutput`）へ直に出す。
 - **早く抜ける**: 表示中の slot が無い、または期限の来た物も抽選の境も無い刻みは、何も作らずに抜ける。刻みの格子（16 ms）と抽選の境の取り方は変えない（刻みを飛ばすと乱数の引き方が変わりうるため）。
-- **コマの写し**: コマが変わる刻みの `put_top` が `Arc::make_mut` で表を深く写すのは、受け手の控え（`areka-emo-present/src/cache.rs` の描く計画の控えが鍵として `PatternState` を持つ）と送った `PresentCommand` が同じ `Arc` を持ち続けるから。控えの鍵は内容の一致で引く必要があるので、受け手に持つのをやめさせる形は取らない。代わりに seriko の側に**コマの状態を内容で引く表**（同じ中身の `Arc<Tables>` を使い回す・`PatternInterner`）を持つ。次の状態は `LoopRuntime` が持つ作業の表に作り、同じ中身の `Arc` を表から引いて `PatternState` に据える。温まりの後は出る状態の組がみな表に在るので確保しない。表の大きさはシェルの定義が出しうる状態の組で上限があり、シェルの差し替え（apply）で捨てる（上限の確かめは OQ 8）。
+- **コマの写し**: コマが変わる刻みの `put_top` が `Arc::make_mut` で表を深く写すのは、受け手の控え（`areka-emo-present/src/cache.rs` の描く計画の控えが鍵として `PatternState` を持つ）と送った `PresentCommand` が同じ `Arc` を持ち続けるから。控えの鍵は内容の一致で引く必要があるので、受け手に持つのをやめさせる形は取らない。代わりに seriko の側に**コマの状態を内容で引く表**（同じ中身の `Arc<Tables>` を使い回す・`PatternInterner`）を持つ。次の状態は `LoopRuntime` が持つ作業の表に作り、同じ中身の `Arc` を表から引いて `PatternState` に据える。温まりの後は出る状態の組がみな表に在るので確保しない。表に上限は置かない（上限を超えた所で確保が始まると待機の 0 が崩れる）。表の大きさはシェルの定義が出しうる状態の組で決まり、シェルの差し替え（apply）で捨てる。組の数は `record.md` に書き、表の物が範囲の留め具になっていないかを `heap-map` で見る。留め具になっていれば原因しだいの直しの枠で扱う。
 - **着せ替え**: `commit_pattern` の `Changed` で `BindSet` を写すのは、`BindSet` の `Arc<[u32]>` 化（PatternBindShare）で参照の数の写しになる。
 
 **実装の注記**
@@ -741,12 +743,13 @@ where
 **State Management（規則）**
 - **トークの持ち主**: 合図の写し（dola の `CuePlayer` が受け手ごとに配る合図・`EmoTextSink::preview` の先読み）・文字送りの作業の入れ物・組み上げの途中の物は、トークの寿命の持ち主（トークごとに作られて捨てられる物: sakura の per-talk の再生・dola のトークの `CuePlayer`・emo-text のトークの組み上げの状態）の欄に置く。合図の列が終わった時（トークの終わり）に持ち主ごと捨てる。
 - **残してよい物**: 画面に出ている物を描くのに要る物（`TextLayerState` の見えている行・見えている行の絵の控え・面）。次のトークの物に置き換わった時に返す（置き換えは代入で、前の物は捨てられる）。
-- **待機の経路の入れ物**: 毎フレームの作業の入れ物（SerikoIdleTick・TextFrameIdle・DrawTreeIdle・BalloonVisibilityIdle の入れ物、運び手の容量）は長く生きる持ち主が持つ。その大きさは表示の状態（見えている行・scope の数）で上限があり、トークの回数では増えない。
+- **大きさがトークの中身で決まる物**: 運び手の容量（トークの合図の山で伸びる）と、文字の作業の入れ物（トークの行の数で伸びる）は、トークの終わりに待機の大きさへ戻す（`shrink_to`・捨てて作り直す）。戻す時の確保はトークの間の一時の確保として許す（10.3）。
+- **大きさがシェルと scope で決まる物**: seriko・wintf・バルーンの見え方・コマの提示の作業の入れ物は、長く生きる持ち主が持ち続ける（大きさはシェルの定義と scope の数で決まり、トークでは伸びない）。
 - **上限のある控え**: 字の幅の控え・MCP の記録の履歴は残骸に数えない（別の spec が上限を持つ）。
-- **守り方**: AllocGates の「トークの残骸」（同じトークを 2 回・2 回目の区間の `live_delta == 0`）。
+- **守り方**: AllocGates の「トークの残骸」（同じトークを 2 回・2 回目の区間の `live_delta == 0`）と「高水位の残り」（長いトーク → 短いトークと、短いトーク → 短いトークで、短いトークの後に生きている量が同じ）。
 
 **実装の注記**
-- Risks: トークの持ち主の欄へ移すと、今は長く生きる持ち主にある作業の入れ物（文字送りの入れ物）がトークごとに作られ捨てられる。トークの間の確保は許される（10.3）。待機の毎フレームには乗らない（5.6 で文字が進むフレームは許される）。どちらに置くかの線引きは OQ 6。
+- Risks: トークの持ち主の欄へ移すと、今は長く生きる持ち主にある作業の入れ物（文字送りの入れ物）がトークごとに作られ捨てられる。トークの間の確保は許される（10.3）。待機の毎フレームには乗らない（5.6 で文字が進むフレームは許される）。線引きは上の 2 つ（トークの中身で決まる物／シェルと scope で決まる物）。
 
 ### 原因しだいの直し
 
@@ -832,7 +835,7 @@ where
 ## Testing Strategy
 
 - **単体（道具）**: `heap-map.py --selftest` — 段のある見本の出力のバイトの再現（範囲・留め具 1・`areka` に帰す）、段の無い見本で `steps=0`、`HeapExtend` の欠けで終了コード 4 と `missing=HeapExtend`、失った event 1 で `lost_events=1`、留め具に `HeapFree` を足す摂動で `unpinned` に変わること。
-- **単体（仕掛け）**: `log-capture-kit/tests/alloc_count_test.rs` — 区間の中の 1 つの確保が 1、印の無いスレッドと区間の外が 0、窓の中で起こした子のスレッドの確保が 1、同じ本体 2 回で同じ数、`live_delta` が残した大きさと一致。
+- **単体（仕掛け）**: `alloc-count-kit/tests/alloc_count_test.rs` — 区間の中の 1 つの確保が 1、印の無いスレッドと区間の外が 0、窓の中で起こした子のスレッドの確保が 1、同じ本体 2 回で同じ数、`live_delta` が残した大きさと一致。
 - **単体（運び手）**: `areka-actor/src/retained_tests.rs` — std の `mpsc` と同じ順・切断・時間切れ・`try_recv`、温まりの後の送受の確保 0、`spawn_actor_retained` が窓を子へ引き継ぐ（印の較正）。
 - **結合（0 の檻）**: AllocGates の表の 10 本。どれも 2 回目の並びの全刻みで `allocs == 0`・`reallocs == 0` を数の 0 で書き、1 刻みに確保を 1 つ足す較正で赤になることを確かめる。実 GPU の檻（文字の提示・描画の木）は実のハードウェア GPU で回す（WARP にしない）。
 - **結合（残骸の檻）**: 同じトークを 2 回、2 回目の区間の `live_delta == 0`。1 つ持ち越す較正で赤。
@@ -854,20 +857,16 @@ where
 | `areka-ghost`（`spawn_loop_ticker`） | 割り込みの spec | 要らない（運び手は seriko の側で替え、ticker はクロージャのまま） | — |
 | kanade・`areka-mcp`・`consumer_ledger.rs`・`areka-session` の `roots/`・`boot_resolve.rs`・`log_history.rs` | 各 spec | 要らない | — |
 | `areka-actor`（約束の一覧の外） | 共有の機構 | 足すだけ（`spawn_actor_retained`・`retained_channel`）。`spawn_actor` は変えない | kanade・`areka-ghost`・`areka-mcp` の inbox は変わらないので伝言は要らない |
-| `Cargo.lock` | — | 変えない | — |
+| `Cargo.lock` | ウェーブの約束 ⑸（触る spec は 0） | `alloc-count-kit` の行だけ変わる | 同じウェーブのほかの 5 本は触らないので衝突しない。共有の覚え書きで知らせる |
 
-## Open Questions / Risks
+## 設計の議論で決めたこと（2026-12-07）
 
-設計の議論で決める議題（仮定のまま草案を書いた）:
-
-1. **数える仕掛けの置き場の名前**: 仮定は `log-capture-kit` の `alloc_count`。`Cargo.lock` を変えずに 1 か所で定義できる唯一の置き場で、`log-capture-kit` は既に「ワークスペース全体の見張りの置き場」として名前との食い違いを承知している。一方、名前の決まり（中身と合わない語は変える）に照らすと、クレートの名前を付け替えるか新しいクレートにしたいが、それは `Cargo.lock` を変える（要件 2.5 に反する）。
-2. **刻みの通り道の直し方**: 仮定は容量を保つ受け口（`RetainedChannel`）で seriko の inbox と `PresentCommand` の箱を替える形。対案は seriko が自分で時を刻む形（loop-ticker のスレッドと刻みの伝言が無くなる・`PresentCommand` は別に直す・結線と試験の口が 2 つになる）。
-3. **Extents の式と段のまとめ方**: 仮定は「確定の足し − 返しの引き」の累計と、5 秒以内に続く足しを 1 つの段にする形。`heap-4` の 11 点を再現できるかで式を確かめる。
-4. **段の帰し方**: 仮定は「留め具に areka の種別が 1 つでもあれば areka に帰す・留め具が 0 なら最も埋まっていた時点の塊で帰し `unpinned` を付ける」。
-5. **記号の解き方と窓の長さ**: 仮定は `xperf -symbols` で 1 回読む形と、繰り返しの短い窓 6 分。記号つきの読みの時間は未測定。
-6. **容量を返すかどうかの線引き**: 仮定は「待機の毎フレームの入れ物と運び手の容量は長く生きる持ち主が保つ（表示の状態で上限がある）・トークだけの作業の物はトークの持ち主が持ち、トークの終わりに捨てる」。要件 10.1 の「全部返す」に、トークの山で伸びた運び手の容量を含めるか。
-7. **wintf の公開の型の変更**: 当たり判定の名前を `Arc<str>` にする（wintf は crates.io に出す）。仮定は「次の版で版を上げる」。
-8. **コマの状態を内容で引く表の上限**: 仮定は「シェルの定義が出しうる状態の組で上限があり、apply で捨てる」。並んで動く animation が多いシェルでは組の数が大きくなりうる。上限を置くか（置くなら上限を超えた時は確保して渡す＝待機の 0 から外れる）、置かずに組の数を記録で見るか。
+1. **数える仕掛けの置き場**: テスト専用の新しいクレート `alloc-count-kit` に置く（名前を中身に合わせる）。`Cargo.lock` はこの spec の新しいクレートの行だけ変わる（要件 2.5 を「外のクレートを足さない」に改めた）。
+2. **刻みの通り道**: 容量を保つ受け口（`RetainedChannel`）で seriko の inbox と `PresentCommand` の箱を替える。seriko が自分で刻む形は取らない（刻みと合図の順を組み直し、乱数を引く時点が変わりうる）。
+3. **道具の決め**: Extents は「確定の足し − 返しの引き」の累計（`heap-4` の 11 点の再現で較正し、合わなければ `CommittedSpace` の差の式へ）。5 秒以内に続く足しを 1 つの段。留め具に `areka` か `areka-called` が 1 つでもあれば areka に帰す（留め具 0 は最も埋まっていた時点の塊で帰し `unpinned`）。記号は `xperf -symbols` で 1 回読む。繰り返しの短い窓は 6 分。
+4. **トークの山で伸びた容量**: 大きさがトークの中身で決まる物（運び手の容量・文字の作業の入れ物）はトークの終わりに待機の大きさへ戻す。シェルと scope で決まる物は持ち続ける。檻に「高水位の残り」（長いトーク → 短いトーク／短いトーク → 短いトーク）を足す。
+5. **コマの状態の表の上限**: 置かない。組の数を記録に書き、留め具になっていないかを `heap-map` で見る。
+6. **wintf の公開の型**: 当たり判定の名前を `Arc<str>` にし、wintf の版は次のリリースで上げる。
 
 危うさ:
 - 段の原因が外の部品の自分のスレッドだけにある筋（同じヒープを分け合っている）。その時は 3.4 の報告に回る。
