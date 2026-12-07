@@ -7,6 +7,7 @@
 - `idle-memory-growth` で bevy の除去の記録の溜まりを直した後も、1 時間の走り 2 本（`hour-after-1`・`hour-after-2`）の後半の傾きは 0.0417・0.0234 MB/分で、上限 0.010 MB/分を超える。段を除いたなだらかな伸びは 0.0198・0.0155 MB/分。
 - 直しの後のヒープの記録 `heap-3`（20 分 55.9 秒）では、窓の中で確保して生きている塊は 545〜1,068 KB の間を上下するだけで増え続けない。一方で Extents は 140 → 676 KB と段を踏んで広がり、窓の中の private の伸び（0.65 MB）とほぼ同じ大きさ。
 - 確保の回数の上位（20 分 55.9 秒で計 6,411,625 回）: seriko のループの `LoopRuntime::on_tick` 1,141,854 回・`hit_test_in_window` 602,572 回・`ScopeStates::stage_slots` 549,248 回・`event_listener::Event::listen` 451,929 回・`update_draw_trees` 204,084 回・`run_click_through` 150,643 回。どれも確保して同じフレームの内に返す物。
+- `idle-memory-growth` のタスク 7.5 で、上位のうち `ActorKey` の複製（`String` → `Arc<str>`）・当たり判定の走査の積み場・毎フレームの待ち合わせ 3 か所（`listener!`）・クリック透過の対象の集めは直した。その後の 1 時間の走り `hour-after-3` は後半の傾き 0.0075 MB/分（上限未満）・末尾と中間の窓の差 0.470 MB（上限 0.300 超）で `rising`。残る上位は seriko の `on_tick` の `PatternState` の複製と `staged` の `Vec`・`stage_slots`／`shown_slots` の `BTreeSet`・`update_draw_trees` の `Vec`。この spec はまず確保の回数を数え直す記録（直しの後の heap-4）から始める。
 - 根拠は `.kiro/specs/idle-memory-growth/results/record.md` の「直しの後の残る増えの調べ（`heap-3`・`hour-after-2`・タスク 7.3）」と、`results/heap-3/heap-extents.txt`・`heap-alloc-count.txt`。
 
 ## Desired Outcome
