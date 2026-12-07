@@ -26,6 +26,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::{BOOL, HSTRING, Interface};
 use wintf::com::dwrite::DWriteTextLayoutExt;
 
+use super::probe_cache::{GlyphProbe, ProbesByText};
 use super::{
     DirectionRecipe, FontCatalog, FontFace, ResolvedFont, create_line_layout, create_text_format,
     device_err, try_create_format,
@@ -474,15 +475,6 @@ impl GlyphMetrics for DWriteMetrics {
     fn horizontal_char_box_top(&self, font_height: f32) -> f32 {
         self.horizontal_char_box_top_ratio * font_height
     }
-}
-
-type ProbesByText = HashMap<Arc<str>, Option<GlyphProbe>>;
-
-/// 字 1 つの probe layout から読んだ値（記憶の 1 件）。
-#[derive(Clone, Copy)]
-struct GlyphProbe {
-    advance: f32,
-    ink: GlyphInk,
 }
 
 /// 横書きの probe layout（行送りの軸の箱＝`box_height`）の 1 行目の基線と、はみ出しから出すインクの上端・下端。

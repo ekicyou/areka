@@ -8,6 +8,7 @@
 //! | `draw_metrics.rs` | [`DWriteMetrics`]（計測専用 probe layout・行ボックス比の実測） |
 //! | `draw_line_store.rs` | [`LineLayoutStore`]（行 TextLayout の生成・キャッシュ・インクはみ出しの実測） |
 //! | `draw_catalog.rs` | [`FontCatalog`]（フォント候補列→顔（家族・太さ・幅・斜体）の解決＝家族名、無ければ GDI の名前で引く・記憶・記録の 1 度化） |
+//! | `draw_probe_cache.rs` | 字の幅の控えの型（測りの条件・番号・重みの定数・台詞の段の入れ物） |
 //!
 //! 子は `super::` でファサードの定数・型・ヘルパを辿り、ファサードが再輸出するので
 //! crate 内から見た入口は `crate::draw::DWriteMetrics` 等の形になる。
@@ -92,6 +93,9 @@ mod line_store;
 
 #[path = "draw_catalog.rs"]
 mod catalog;
+
+#[path = "draw_probe_cache.rs"]
+mod probe_cache;
 
 pub use catalog::{FontCatalog, FontFace};
 pub(crate) use line_store::LineLayoutStore;
