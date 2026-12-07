@@ -232,3 +232,55 @@
 - ukadoc の `\t` の項（https://ukatech.shillest.net/ukadoc-spec/list_sakura_script.html#t ）を引き直した: 「どうしても途中で解除したい場合は、\![raise,イベント名]を用いて一旦スクリプトを終了させ、別のイベントを発生させる。」＝返事の台本で今の台本が終わる、という読みの裏づけ（4.4 の 1 点目は解けた）。
 - 測れなかったもの: 200 で `Value` が空の返事（このゴーストに空を返す口が無い）。
 - 測らなかったもの: 起動の挨拶（OnBoot の返事）の中の raise・OnClose の返事の中の raise（測るにはゴーストの起動し直し＝reload かゴースト切替が要り、毎回の許可が要る）。SHIORI 2.x の場合の札。
+
+---
+
+## 10. 設計の段（2026-12-07・`/kiro-design`）
+
+- 発見の種類: light（既存の系の拡張・新しい依存なし・外の資料は ukadoc と 9 節の SSP の測りで足りる）。調べの下請けは起こさず、コードを本文で読んだ。
+- 読んだ決まり: steering（`product.md`・`tech.md`・`structure.md`・`logging.md`・`roadmap.md` の C36 の約束 ⑴〜⑺）、開発者の裁定（「イベントを投げ、台本が返ったら再生する」輪を壊さない・遅らせる解を取らず状態の形で解く・あるべき姿で選び作業の量を根拠にしない・`\!` の命令は汎用キャリアを名前で選ぶ・名前は 1 語の検索で一揃いを引ける形）。使ったスキル: `kiro-spec-design`（設計の原則・light の発見・合成・レビューの関門）。
+
+### 10.1 コードで確かめた事実（設計の根拠）
+
+- トークの番号は kanade が振る（`schedule/mod.rs` の `take_talk_id`）。dispatcher は `StartTalk` の番号をそのまま `BootCueSink::begin_talk` へ渡す（`dispatcher.rs` の `on_start`）。kanade は今のトークの番号を `current_talk_id(&phase)` で引ける（`Steady{Some}`・`BootVersion{Some}`・別れの台詞の 3 相）。＝要件 1.9 に要る「トークの識別」は既に在り、新しい識別子は要らない。
+- 受け口の伝言は台本のスレッドから kanade の受け箱へ直に入り、トークの完了の知らせより先に並ぶ（同じトークの中の前後）。置き換えを起こす入力（クリック・選択）が先に並んでいたときだけ、伝言の処理の時点で今のトークが別になる。
+- kanade は `drive_translating` で、往復の返事と翻訳の結果を受け箱の次の伝言より先に処理する。起動の挨拶（`BootVersion{talk: Some}`）は `basewareversion` の返事で同じ処理の中で定常へ移るので、挨拶の台本からの伝言は必ず定常で判断される。
+- 返事の振り分けは `&'static str` の名札（`actor.rs`）。定常の腕は名札が `OnSecondChange`・`OnShellScaling`・`OnBalloonScaling` でなければ台本で置き換える（`events::value_replaces_active_talk`）。空の値も台本として再生する（`has_script` の注記）。
+- `schedule` の子の module は `current_talk_id`（`mod.rs` の非公開の関数）を使える。`change::drop_reason` は兄弟の module からは見えないので `pub(super)` が要る。
+- 受け口が載せる `talk_id` と `TalkId` は `areka_sakura::contract` 経由で同じ型（`areka-talk`）。
+
+### 10.2 8 章の議題（設計で決める分）の決め
+
+| # | 議題 | 決め | 理由 |
+|---|---|---|---|
+| 1 | kanade の道の形 | 案 B（並べる）。伝言は「台本が名前を書いたイベント」の一般の形（`KanadeMsg::ScriptRaise(ScriptRaise)`）にし、後の `\![play,next/mark]` が乗れる口にする | `\![get,property]` の返しとは、Reference の作り方・置き換えの照合・空の値・札・GET/NOTIFY の全部の軸で違い、1 本にまとめても判断・返事・札の全部に種類の分岐が残る。pasta の取り決めは続きの命令を「`\![raise]` と同じ道」で送るので、乗る口は `ScriptRaise` |
+| 2 | 送る `SecurityLevel` | 台本の出どころの `is_external_treated()` で `External`／`Local` を決め、伝言と `EventId` にはレベルだけを載せる | Owned でない SSTP が入った時に `local` で送る道を残さない。`SenderType` と SSTP でないことは `\![raise]` で決まっている |
+| 6 | 起動の挨拶の間 | 作りの保証（`drive_translating`）に頼り、`BootVersion` で送る腕は足さない。通しの試験で固める | `BootVersion` で GET を送ると、その返事が `basewareversion` の返事として起動の腕に取られる |
+| 7 | `begin_talk` の前の既定 | 番号の無い間は送らずに `warn!`（既定の出どころを持たない） | 番号の無い伝言を作らない。本番では起きない |
+| 8 | 札の定数の置き場 | `areka-talk` の `ScriptOrigin::RAISE` | `SenderWord::Raise` と前例 `PROPERTY` が同じファイル・`origin.rs` の「下流は語の組を定数で足す」。`areka-talk` は `windows` を使わず、同じウェーブのほかの spec の持ち場でもない |
+| 9 | 記録の段 | 送った＝kanade の `debug!`（札の 2 語を載せる）・置き換えで送らない＝`info!`・ほかの送らない道＝`warn!` | 置き換えは利用者の操作の結果で失敗ではない。送ったことの札は `shiori_request` の `trace!` に頼らず判断の場所で残す |
+| 10 | 台帳の担当と行 | `CommandConsumer::ScriptRaise`・行 `("raise", None, …)`・`("notify", None, …)`。`check_script_judge_tests.rs` の既存の試験は担当の無い別の正典の命令へ差し替える | 名前だけで選ぶ（選別子なし）。既存の試験の意図（担当の無い命令だけを報告する）を保つ |
+
+要件討議で決まった 3・4・5 の実装:
+
+- 3（200 で値が空）: 運行表の振り分け（`route`）に、名札 `SCRIPT_RAISE_ORIGIN` で値が空の返事を受ける腕を 1 本足す。`steady.rs` は触らない（同じウェーブの `mcp-user-response` の持ち場の見込み）。
+- 4（着いた後・送る前の置き換え）: 伝言の `talk_id` と `current_talk_id` を照らす。違う番号のトークが今のトークなら送らない。無いか同じなら送る。
+- 5（送る場面）: `change::drop_reason` を使い回す（相・終了の保留・切替の保留）。外からと扱う台本でも断らない。
+
+### 10.3 合成（設計の合成の 3 つの見方）
+
+- 一般化: `\![raise]` と `\![notify]` は同じ伝言の GET/NOTIFY の別。後の `\![play,next/mark]` も同じ伝言に乗れる（名前を書かれたまま送る）。伝言の形だけを一般にし、`play` の判断は足さない。
+- 作るか使うか: 新しい仕組みは作らない。受け口の形（`NoUserBreakCueSink` の `BootCueSink` の自前の実装）・名前の検査（`validate_notify`）・相の判断（`drop_reason`）・置き換え（定常の返事の腕と dispatcher）・札（`RequestOrigin::of_event`）を使う。
+- 削ったもの: 受け口の既定の出どころ（番号が無ければ送らないので要らない）、`EventId` に `RequestOrigin` 丸ごとを持たせること（レベルだけで足りる）、`events.rs` への構築関数（新しいファイルの中に置く）、起動の挨拶の相で送る腕、`\![get,property]` の道の作り直し。
+
+### 10.4 ウェーブ C36 の約束との突き合わせ
+
+- 触るファイルに `windows` クレートを使うものは無い（`grep windows` の当たりは `consumer_ledger.rs`・`consumer_ledger_test_support.rs`・`check_script_judge_tests.rs` の `windowstate` の文字列だけ）。`Cargo.toml`・`Cargo.lock` は触らない。
+- `areka-runtime` は既存の 2 ファイルの直しだけ。`areka-ghost` の新しいファイル（受け口・試験・通しの試験）は ④ に許された所。
+- kanade の `schedule/events.rs`（986 行）・`steady.rs`・`anchor.rs`・`steady_choice_script.rs` は触らない。kanade の新しいファイルは `schedule/script_raise.rs` とその試験。
+- roadmap の ④ の一覧に無いファイル: `areka-talk/src/origin.rs`（と試験）・kanade の `actor.rs`・`lib.rs`・`schedule/{types,mod,change}.rs`・`request_origin_tests.rs`・本体の `check_script_judge_tests.rs`・`areka-ghost/tests/ghost.rs`。どれも `windows` を使わず、同じウェーブのほかの spec の持ち場に無い。
+
+### 10.5 残るリスク
+
+- 「置き換えられた」の照合は「今のトークが別の番号か」なので、台本が終わった後・伝言の処理の前に別の台本が始まった場合も送らない側に入る。受け箱の順から、利用者の入力で置き換えた場合のほかは起きない見込み。
+- 空の返事の腕は返事の名札（`&'static str`）の照らし方に乗る。名札の仕組みが変われば作り直し。
