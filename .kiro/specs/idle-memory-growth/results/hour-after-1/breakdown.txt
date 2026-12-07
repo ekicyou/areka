@@ -1,0 +1,23 @@
+run=target\perf\idle-memory-growth\hour-after-1 window_sec=3539.96 process_cpu_pct=- cpu_csv_mean_pct=3.56 cpu_csv_p50_pct=3.10 cpu_csv_p95_pct=10.88 cpu_csv_max_pct=23.57
+cat=tick_fixed cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=0.08 rate_per_s=0.78 p50_us=357 p95_us=2925 source=perf_apply_show.t_total_us inner=ui
+cat=compose cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.compose_us inner=ui
+cat=present cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=damage.present_us inner=ui
+cat=ui_outside_tick cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=- rate_per_s=- p50_us=- p95_us=- source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=2.83 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=- share_pct=- detail=no_perf_process_snapshots
+categories_sum_pct=0.00 other_pct=- process_cpu_pct=-
+companion=none
+ws area=textures est_mb=0.00 measured_mb=193.93 compose_mode=U8
+ws area=image_cache est_mb=0.00
+ws area=other mb=278.43
+ws total_mb=278.43 private_mb=245.67 rows=236
+ws slope_mb_per_min=0.123 range_mb=13.73 growing=yes
+mem floors basis=private_min_per_min unit=mb values=1:237.305,2:238.199,3:238.234,4:241.758,5:243.117,6:243.309,7:243.398,8:243.398,9:243.457,10:243.527,11:243.594,12:245.301,13:243.809,14:243.809,15:243.828,16:243.828,17:243.828,18:243.910,19:245.988,20:245.988,21:245.992,22:246.051,23:246.051,24:247.609,25:246.047,26:246.047,27:246.102,28:246.117,29:246.090,30:246.160,31:246.160,32:246.176,33:246.188,34:246.215,35:246.230,36:246.230,37:246.230,38:246.281,39:246.316,40:246.316,41:246.320,42:246.426,43:246.453,44:246.453,45:246.453,46:246.453,47:246.453,48:246.453,49:246.453,50:246.500,51:246.512,52:246.547,53:246.547,54:246.547,55:246.551,56:247.586,57:247.648,58:247.684,59:247.770
+mem halves split=time private_first_mb_per_min=0.2504 private_second_mb_per_min=0.0417 ws_first_mb_per_min=0.2863 ws_second_mb_per_min=0.0577
+mem talks marker=steady_talk steady_count=156 latter_count=79 per_talk_kb=16.2 basis=latter_windows reason=-
+mem ws_minus_private start_mb=31.643 end_mb=33.267
+mem verdict=rising quantity=private_floor_per_min windows=4 slope_windows=3-4 middle_window=2 latter_slope_mb_per_min=0.0417 slope_max_mb_per_min=0.010 tail_mean_mb=246.810 middle_mean_mb=245.565 diff_mb=1.245 diff_max_mb=0.300 budget_mb_per_day=14.4 steady_sec=3525 required_sec=3300 reason=-

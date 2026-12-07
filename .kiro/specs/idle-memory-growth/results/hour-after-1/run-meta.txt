@@ -1,0 +1,88 @@
+# areka perf run conditions (written by invoke-perf-run.ps1)
+# judge-perf.py shows this content as the conditions of the measuring machine (requirement 4.5).
+[実行]
+script = tools/perf/invoke-perf-run.ps1
+script_version = 1.5.0
+spec = areka-P0-recompose-budget (requirements 2.1 / 2.3 / 2.6 / 2.7 / 4.5)
+dry_run = False
+quiet_confirmed = False
+profile = hour
+build = release
+started_utc = 2026-12-06T23:48:41.032Z
+out_dir = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-1
+quiet_mode = not_required
+quiet_attempts = 0
+cursor_park = 8,8
+[対象]
+exe_path = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka.exe
+exe_size_bytes = 15146496
+exe_last_write_utc = 2026-12-06T23:47:43Z
+working_directory = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release
+ghost_root = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2
+balloon_root = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku
+shiori_helper_path = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka-shiori-host.x86.exe
+shiori_helper_present = True
+areka_profile_dir = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\profile\areka
+command_line = "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka.exe" "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2" "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku"
+env_smoke_exit_name = AREKA_APP_SMOKE_EXIT_MS
+env_smoke_exit_ms = 3600000
+env_RUST_LOG = info,areka_emo_present=debug
+env_NO_COLOR = 1
+bin_dir = -
+exe_sha256 = 80A73207D70E6F8F45806861E0D5479030EF3A722B58E71863776B23914F83F2
+[較正値]
+SMOKE_EXIT_MS_SHORT = 420000
+SMOKE_EXIT_MS_LONG = 1500000
+SMOKE_EXIT_MS_HOUR = 3600000
+CPU_SAMPLE_INTERVAL_SEC = 15
+COUNTER_PATH_PROC_ID = \Process(areka*)\ID Process
+COUNTER_PATH_PROC_CPU = \Process(areka*)\% Processor Time
+COUNTER_FIRST_SAMPLE_GRACE_SEC = 30
+COUNTER_RETRY_MAX = 3
+COUNTER_RETRY_WAIT_SEC = 2
+EXIT_WATCHDOG_MARGIN_SEC = 180
+EARLY_EXIT_TOLERANCE_SEC = 30
+LOG_MARKER_SMOKE_GATE = smoke 自動 close ゲート有効
+cpu_unit = cpu_percent_1core = percent of one core (can exceed 100 when several cores are used). Each row is an instant value over about 1 s, not a 15 s average
+[マシン]
+hostname = NAGI
+logical_processors = 22
+os_version = Microsoft Windows NT 10.0.26300.0
+powershell_version = 7.7.0
+dotnet_version = 11.0.0
+os_caption = Microsoft Windows 11 Pro
+os_build = 26300
+total_memory_mb = 32127
+cpu_model = Intel(R) Core(TM) Ultra 9 185H
+cpu_sockets = 1
+cpu_cores_physical = 16
+cpu_max_clock_mhz = 2500
+power_scheme = d7a728f8-6d8b-4ab7-a3e3-7aaeb0f9871c (Sonos)
+[ソース]
+git_head = 8fe45cb57551df4d9e5d5b5e35715998f220344b
+git_branch = claude/kiro-start-idle-memory-growth-4eec6d
+git_dirty_files = 0
+
+[結果]
+ended_utc = 2026-12-07T00:48:45.942Z
+elapsed_sec = 3601
+areka_exit_code = 0
+cpu_sample_count = 240
+run_log = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-1\run.log
+run_stderr_log = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-1\run.stderr.log
+cpu_csv = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-1\cpu.csv
+
+[conditions]
+display_refresh_hz = 120
+display_scale_pct = 200
+machine_cpu_mean_pct = 21.47
+companions = none
+companion_lost_at = -
+sample_name = emo2.nar
+sample_sha256 = 54ba08c5aa3a9e59c5bbc5cd68cefd9d42ceb834d6d0c989af2b7d8ff5bc6c99
+sample_commit = a03fe3d25abc05d5f1ecb71bac914eddcbff26c7
+sample_pasta_dll_sha256 = -
+compose_mode = U8
+rust_log_profile = marks-off
+precheck = ok
+
