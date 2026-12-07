@@ -124,6 +124,8 @@ pub(crate) enum Input {
         /// 値の列（欠番は空文字列・詰めない）。
         references: Vec<String>,
     },
+    /// 台本が名前を書いたイベント。判断は [`super::script_raise::on_script_raise`] が持つ。
+    ScriptRaise(crate::msg::ScriptRaise),
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した

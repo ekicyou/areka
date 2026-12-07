@@ -227,6 +227,7 @@ pub fn spawn_kanade_translating(
                 KanadeMsg::PropertyEvent { id, references } => {
                     Input::PropertyEvent { id, references }
                 }
+                KanadeMsg::ScriptRaise(raise) => Input::ScriptRaise(raise),
             };
             let wants_first = raise_reply.is_some() || sstp_reply.is_some();
             let (flow, first_reply) = drive_translating(
@@ -498,6 +499,9 @@ fn execute_batch(
                         EventId::Sstp(..) => crate::schedule::sstp::NOTIFY_ORIGIN,
                         EventId::Translate(_) => "OnTranslate",
                         EventId::Property(_) => crate::schedule::events::PROPERTY_EVENT_ORIGIN,
+                        EventId::ScriptRaise(..) => {
+                            crate::schedule::script_raise::SCRIPT_RAISE_ORIGIN
+                        }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
                         EventId::NumberedResource(_) => {
                             crate::schedule::resource_id::NUMBERED_RESOURCE_ORIGIN
@@ -698,10 +702,10 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
                     || crate::schedule::resources::is_allowed_resource_id(s)
             }
             EventId::Choice(name) => crate::schedule::events::is_allowed_choice_event(name),
-            // 外から頼まれた名前（`Sstp`）と `\![get,property]` の返し（`Property`）: 入口・運行表の
+            // 外から頼まれた名前（`Sstp`）・`\![get,property]` の返し（`Property`）・台本が書いた名前（`ScriptRaise`）: 入口・運行表の
             // 腕と同じ検査を満たすかだけで決める。許可の表とスケジューラ起源の恒久禁止は効かせない
             // （呼び手が 1 回ずつ頼むもの＝選択起源と同じ理屈）。
-            EventId::Sstp(name, _) | EventId::Property(name) => {
+            EventId::Sstp(name, _) | EventId::Property(name) | EventId::ScriptRaise(name, _) => {
                 crate::sstp::validate_notify(name, references).is_ok()
             }
             EventId::Translate(_) => crate::schedule::events::is_allowed_event_id("OnTranslate"),

@@ -350,6 +350,24 @@ pub enum KanadeMsg {
         /// 値の列（欠番は空文字列・詰めない）。
         references: Vec<String>,
     },
+    /// 台本が名前を書いたイベント（台本のスレッド → kanade・返信端なし）。
+    ScriptRaise(ScriptRaise),
+}
+
+/// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。
+///
+/// 送るか（相・保留・置き換え）は運行表が決める。名前と Reference は運行表でも検査し直す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptRaise {
+    /// 逐語のイベント名（`On` で始まらなくてよい）。
+    pub id: String,
+    /// 値の列（空の引数も 1 つ・詰めない）。
+    pub references: Vec<String>,
+    pub method: crate::change::ShioriMethod,
+    /// 台本を流していたトークの番号（置き換えられていたら送らない）。
+    pub talk_id: crate::talk::TalkId,
+    /// 台本の安全度（外からと扱う台本なら `External`）。
+    pub level: areka_talk::SecurityLevel,
 }
 
 /// shiori アクター inbox（real／mock が同一型を受ける＝差し替え面）。
@@ -396,6 +414,8 @@ pub enum EventId {
     Translate(crate::request_origin::RequestOrigin),
     /// `\![get,property]` の返しのイベント（`schedule::events::property_event` だけが作る・逐語）。
     Property(String),
+    /// 台本が名前を書いたイベントと台本の安全度（`schedule::script_raise` だけが作る・逐語）。
+    ScriptRaise(String, areka_talk::SecurityLevel),
     /// post の完了の知らせ（`OnHostComplete`）。`ID` の直後に書く追加のヘッダ（名前と値）を運ぶ。
     HostComplete(Vec<(String, String)>),
     /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
@@ -411,6 +431,7 @@ impl EventId {
             EventId::Sstp(name, _) => name.as_str(),
             EventId::Translate(_) => "OnTranslate",
             EventId::Property(name) => name.as_str(),
+            EventId::ScriptRaise(name, _) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
             EventId::NumberedResource(numbered) => numbered.as_str(),
         }

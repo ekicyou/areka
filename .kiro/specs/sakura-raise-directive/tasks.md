@@ -8,7 +8,7 @@
   - _Dispatch: mechanical — 設計が定数の形と前例を与える_
   - _Requirements: 3.1, 3.4, 6.4_
 
-- [ ] 1.2 台本が名前を書いたイベントの伝言と、送るかの判断を kanade に足す
+- [x] 1.2 台本が名前を書いたイベントの伝言と、送るかの判断を kanade に足す
   - 伝言 `ScriptRaise`（名前・Reference・GET/NOTIFY・トークの番号・安全度）と `KanadeMsg::ScriptRaise`・`EventId::ScriptRaise`（wire 形は名前そのもの）・運行表の入力 `Input::ScriptRaise` を足し、`lib.rs` から伝言を公開する
   - 運行表に判断の module を新しく置く: 「相と終了・切替の保留（`drop_reason` を写さずに使い回す）→ 今のトークの番号の照合 → 名前と Reference の検査」の順に止め、止めた道ごとに設計の記録の表どおりの段で 1 件残し、送るときは GET か NOTIFY を 1 つ返す。`EventId::ScriptRaise` を組むのはこの module だけ
   - 返事の名札 `SCRIPT_RAISE_ORIGIN` を定め、振り分けに 2 腕（伝言の入力と、名札が `SCRIPT_RAISE_ORIGIN` で 200 の値が空の返事を何もせずに返す腕）を、控えの腕より後・汎用の返事の腕より前に足す
