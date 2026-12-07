@@ -4,8 +4,14 @@
 //! 2 回回す。1 回目で温め、2 回目のすべての刻みをそれぞれ 1 つの区間で数える。1 刻みの区間には、
 //! seriko のアクターがその刻みを処理し終えるまでと、UI の役のテストのスレッドが回す 1 フレーム
 //! （`frame_system`）が入る。
+//!
+//! トークを出したままの待機も同じ形で数える。台本の字を全部出し終えてから並びを回すので、数える
+//! 2 回目は字が 1 つも進まないフレームだけになる: 話し終わってバルーンが残っている間と、字と字の間の
+//! 長い待ちの間の 2 通り。台本の合図を当てるフレーム（面の切替・字の届き・トークの終わりの知らせ）は
+//! 一時的な処理として温まりの並びの側に置き、数えない。
 
 use std::any::TypeId;
+use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
@@ -27,12 +33,41 @@ use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
 
-use super::{Progress, SpineHarness, shell_target, wait_until_paced};
+use super::{ActorKey, Progress, SpineHarness, pump_until_idle, shell_target, wait_until_paced};
 
 const SEED: u64 = 20_261_004;
 const RUN_MS: i64 = 60_000;
 const SERIKO_TICK_GUARD: &str = "areka_seriko::cost";
 const FRAME_COST_TARGET: &str = "areka_runtime::frame_cost";
+const TALK_CLOCK_STEP_MS: u64 = 50;
+const TALK_CLOCK_CAP_MS: u64 = 2_000;
+
+/// 数える待機の形: 起動の台本と、台本の字を出し終えてから並びを回すか。
+struct Scene {
+    on_boot: &'static str,
+    /// 出し終えるまで待つ \0 の字の数と、温まりの後に届いているはずのトークの終わりの数。
+    talk: Option<(usize, u64)>,
+    /// 1 回目の並びの頭の時刻（ms）。トークの合図はこれより前の時刻に付く。
+    origin_ms: i64,
+}
+
+const NO_TALK: Scene = Scene {
+    on_boot: r"\0\s[1000]\1\s[10]\e",
+    talk: None,
+    origin_ms: 0,
+};
+
+const TALK_FINISHED: Scene = Scene {
+    on_boot: r"\0\s[1000]\1\s[10]\![set,balloontimeout,0]\0あいう\e",
+    talk: Some((3, 1)),
+    origin_ms: 10_000,
+};
+
+const TALK_WAITING: Scene = Scene {
+    on_boot: r"\0\s[1000]\1\s[10]\0あいう\_w[600000]えお\e",
+    talk: Some((3, 0)),
+    origin_ms: 10_000,
+};
 
 fn lap(origin_ms: i64) -> Vec<TimePoint> {
     let mut now = at_ms(origin_ms);
@@ -173,8 +208,8 @@ impl tracing::Subscriber for IdleChannels {
     }
 }
 
-/// 台本で \0 と \1 の面を出し、実 presenter へ当て終えるまで回す。
-fn show_boot_surfaces(harness: &mut SpineHarness) {
+/// 台本で \0 と \1 の面を出し、実 presenter へ当て終えるまで回す。最後に入れた talk の時刻を返す。
+fn show_boot_surfaces(harness: &mut SpineHarness) -> u64 {
     let shiori = harness.shiori_handle.clone();
     let received = std::cell::Cell::new(0u64);
     let probe = || shiori.call_count() + received.get();
@@ -194,6 +229,33 @@ fn show_boot_surfaces(harness: &mut SpineHarness) {
                 && presenter.current_surface_id(shell_target(1)).is_some()
         },
     )
+    .unwrap_or_else(|failure| panic!("{failure}"));
+    now
+}
+
+/// talk の時刻を頭打ちまで進め、\0 に `glyphs` 字が出るまで台本の合図を当てる。
+fn speak(harness: &mut SpineHarness, mut now: u64, glyphs: usize) {
+    let actor = ActorKey::from("0");
+    let shiori = harness.shiori_handle.clone();
+    let received = Cell::new(0u64);
+    let probe = || shiori.call_count() + received.get();
+    wait_until_paced("\\0 の台本の字", Progress::Count(&probe), || {
+        now = (now + TALK_CLOCK_STEP_MS).min(TALK_CLOCK_CAP_MS);
+        harness.inject_dispatcher_tick(now);
+        for cmd in harness.wiring.drain_received() {
+            received.set(received.get() + 1);
+            harness.wiring.apply_present(&mut harness.world, cmd);
+        }
+        harness.pump_text();
+        let at = at_ms(now as i64);
+        harness.present_text(at);
+        now == TALK_CLOCK_CAP_MS
+            && harness
+                .runtime
+                .borrow()
+                .balloon_shown_glyphs(&actor, None, at)
+                == glyphs
+    })
     .unwrap_or_else(|failure| panic!("{failure}"));
 }
 
@@ -276,17 +338,20 @@ struct IdleRun {
 }
 
 /// 2 回目の並びの各刻みを数える。`extra_at` は 2 回目の何番目の刻みで seriko に確保を足すか。
-fn counted_idle_run(extra_at: Option<usize>) -> IdleRun {
+fn counted_idle_run(scene: &Scene, extra_at: Option<usize>) -> IdleRun {
     let session = AllocSession::begin();
     let gate = Arc::new(TickGate::default());
     let _channels = IdleChannels::install(Arc::clone(&gate));
     let mut harness = SpineHarness::boot_live(
-        r"\0\s[1000]\1\s[10]\e",
+        scene.on_boot,
         areka_seriko::seeded_rng(SEED),
         areka_seriko::seeded_rng(0),
     );
     harness.attach_all();
-    show_boot_surfaces(&mut harness);
+    let talk_now = show_boot_surfaces(&mut harness);
+    if let Some((glyphs, _)) = scene.talk {
+        speak(&mut harness, talk_now, glyphs);
+    }
 
     let SpineHarness {
         mut world,
@@ -305,8 +370,9 @@ fn counted_idle_run(extra_at: Option<usize>) -> IdleRun {
     } = harness;
     seat_like_production(&mut world, wiring, tick_sink.clone());
 
-    let warm = lap(0);
-    let frames: Vec<TimePoint> = warm.iter().chain(&lap(RUN_MS + 1_000)).copied().collect();
+    let warm = lap(scene.origin_ms);
+    let counted = lap(scene.origin_ms + RUN_MS + 1_000);
+    let frames: Vec<TimePoint> = warm.iter().chain(&counted).copied().collect();
     let after_last = frames[frames.len() - 1] + ms(33);
     let next_ticks = frames[1..]
         .iter()
@@ -326,10 +392,20 @@ fn counted_idle_run(extra_at: Option<usize>) -> IdleRun {
             None => {
                 tick_sink.send_tick(next);
                 idle_tick(&mut world, &gate, now, arrived);
+                pump_until_idle();
             }
             Some(k) => {
                 if k == 0 {
                     sent_before = sent_by_seriko.load(Ordering::Relaxed);
+                    if let Some((_, talk_ends)) = scene.talk {
+                        let wiring = world
+                            .first_seat_map::<RuntimeWiring>()
+                            .expect("frame_system は結線を席へ戻す");
+                        assert_eq!(
+                            wiring.talk_ends, talk_ends,
+                            "温まりの後のトークの終わりの数"
+                        );
+                    }
                 }
                 if extra_at == Some(k) {
                     gate.lock().extra_at = Some(arrived + 1);
@@ -383,9 +459,8 @@ fn counted_idle_run(extra_at: Option<usize>) -> IdleRun {
     }
 }
 
-#[test]
-fn every_idle_tick_of_the_whole_system_allocates_nothing_after_warm_up() {
-    let run = counted_idle_run(None);
+fn assert_every_tick_allocates_nothing(scene: &Scene) {
+    let run = counted_idle_run(scene, None);
     assert!(run.sent_in_counted_lap > 0, "2 回目の並びでコマが進む");
     let sites = run.first_sites.join("\n");
     for (k, tally) in run.ticks.iter().enumerate() {
@@ -395,8 +470,37 @@ fn every_idle_tick_of_the_whole_system_allocates_nothing_after_warm_up() {
 }
 
 #[test]
+fn every_idle_tick_of_the_whole_system_allocates_nothing_after_warm_up() {
+    assert_every_tick_allocates_nothing(&NO_TALK);
+}
+
+#[test]
+fn every_tick_with_the_finished_talk_still_shown_allocates_nothing_after_warm_up() {
+    assert_every_tick_allocates_nothing(&TALK_FINISHED);
+}
+
+#[test]
+fn every_tick_in_a_wait_between_characters_allocates_nothing_after_warm_up() {
+    assert_every_tick_allocates_nothing(&TALK_WAITING);
+}
+
+#[test]
+fn one_allocation_in_one_tick_with_the_talk_shown_turns_the_cage_red() {
+    let run = counted_idle_run(&TALK_FINISHED, Some(5));
+    let sites = run.first_sites.join("\n");
+    for (k, tally) in run.ticks.iter().enumerate() {
+        assert_eq!(
+            tally.allocs,
+            u64::from(k == 5),
+            "{k} 番目の刻み: {tally:?}\n{sites}"
+        );
+        assert_eq!(tally.reallocs, 0, "{k} 番目の刻み: {tally:?}\n{sites}");
+    }
+}
+
+#[test]
 fn one_allocation_on_the_seriko_thread_in_one_tick_turns_the_cage_red() {
-    let run = counted_idle_run(Some(5));
+    let run = counted_idle_run(&NO_TALK, Some(5));
     let sites = run.first_sites.join("\n");
     for (k, tally) in run.ticks.iter().enumerate() {
         assert_eq!(

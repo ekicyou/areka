@@ -244,3 +244,23 @@ wintf のスケジュールに本体が載せる `frame_system` 以外の系の�
 - **事実: 段 15 の型（54,200 B の確保が足しを起こす）は、起動の後の 1 回（段 3）だけ。** トークごとには起きていない。
 - **事実: 山だけの段は残る。** 段 4・6・7 は、UI のスレッド（5112）の areka-called の 5〜35 KB の塊（16,596・15,672・11,424・10,400・34,640 B ほか、1〜4 ms で解放）がまとめて確保された時の足しで、54,200 B は範囲に生きていない。heap-base の「手がかり 2」の山と同じ形。
 - **見立ての判定**: 段 9・10・12・13・14・16・17・18 を「生きていた 54,200 B が穴を塞いだ」で説明する見立ては、この窓では確かめられない。54,200 B が無くても山だけで足しが起きている。山だけの段は 14.1 の繰り返しの的として残す（次の候補は上の「直していない物」のとおり）。
+
+### トークを出したままの待機の毎フレーム（要件 5.6）
+
+- 檻: `crates/areka/src/runtime_tests/alloc_idle_tests.rs` に、背骨の足場の系の全体の檻をトークの 2 通りで足した。`every_tick_with_the_finished_talk_still_shown_allocates_nothing_after_warm_up`（`\0あいう\e` を話し終え、`\![set,balloontimeout,0]` でバルーンを残す）と `every_tick_in_a_wait_between_characters_allocates_nothing_after_warm_up`（`\0あいう\_w[600000]えお\e` の長い待ちの途中）。台本の字を全部出し終えてから待機の並び（60 秒）を 2 回回し、2 回目の全部の刻みで確保 0・再確保 0 を数で書く。較正は `one_allocation_in_one_tick_with_the_talk_shown_turns_the_cage_red`（話し終えた形の 5 番目の刻みで seriko のスレッドに 1 つ足すと、その刻みだけ 1）。
+- 数える刻み: 2 回目の並びは字が 1 つも進まない刻みだけ。台本の合図を当てるフレーム（面の切替・字の届き・トークの終わりの知らせ）は一時的な処理（要件 10.3）として足場の準備と 1 回目の並びに置き、数えない。トークの終わりが 1 回目の並びの間に届いて当たったことは、2 回目の頭で `talk_ends`（話し終えた形は 1・待ちの形は 0）を確かめる。
+- **事実（直す前の赤）**: 話し終えた形の 2 回目の 0 番目の刻みで確保 2（16 B と 32 B・解放 2）。場所は `areka-runtime/src/balloon_visibility_wait.rs` の `decide_timeout`（見えている scope の `Vec<u32>`）と `areka-runtime/src/frame/status_report.rs` の `collect_bindings`（組の `Vec<BalloonBinding>`）。待ちの形も赤。トークを出していない待機の檻は緑のまま（バルーンが見えていない時はどちらの `Vec` も空で確保しない）。
+- 直し:
+  - `decide_timeout`: 見えている scope の列を `PhaseBuffers::visible` に持って取り出し → 空け → 詰め → 戻す。判断は残りを `decide_visible_timeout` に分けて借りた列で行う（満了の時だけ作る隠す対象の列は一時の物）。
+  - `status_report.rs`: 組と番号の取れない scope の列を台帳（`BalloonStatusLedger::bindings`・`surface_unknown`）に持って使い回す。送る時は前に送った組と入れ替え（`mem::replace`）、送る組の写しは変わった時だけ。
+  - `areka-emo-text/src/actor_box.rs`（`sync_boxes`・`sync_box_bindings`）: 箱に文字が出ている間の毎フレームに、`shells` の `Vec`・あるべき置き場所の `BTreeMap`（鍵の `PlaceKey` と `BoxPlacement` の名前の `String` の写しを含む）を作っていた。`shells` は `TextLayerRuntime::box_shells` に持って使い回し、登録済みの箱は置き場所を借りたまま比べ（`desired_view`）、写すのは登録し直す箱だけにした。
+- **事実**: 直した後、上の 3 つの檻と較正、既存の待機の檻と較正（`alloc_idle` の 7 本）が緑。`areka-runtime` のテストは緑。
+- 箱の檻: emo2 は箱を持たないので、系の全体の檻は `sync_box_bindings` の文字のある箱の腕を通らない。`areka-emo-text/src/actor_box_sync_tests.rs` の `same_placement_sync_with_box_text_allocates_nothing` で、置き場所が同じ同期の確保 0・再確保 0 を数で書き、拡大率を変えた同期で確保が出ること（較正）を見る。緑。
+- **見立て**: 箱の腕の直す前の確保は、コードの読みから（`BTreeMap` の節・鍵と置き場所の名前の写し・`shells` の `Vec`）。直す前のコードでこの檻を回してはいない。
+
+### 14.1 の短い窓（`0546e33f3`・heap-14a）
+
+- 走り: release（sha256 `cfa12a61…`）・起動から 6 分（trace on 22:25:03.558Z〜off 22:32:15.829Z）。窓は heap-13 と同じ置き方で、heap-base とは段の数を比べない。
+- 読み: `HEAP-MAP RESULT code=0 steps=9 areka_steps=6 external_steps=1 unpinned_steps=4 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`（Extents の足しの合計 304 KB、段 1 は起動の 92 KB）。書き出しは `target\verify13\target\perf\heap-14a\map\` の下だけ。
+- 事実: 54,200 B は段の書き出しに 1 つだけ（使い回すスレッドの分）で、heap-13 と同じ。
+- 事実: 起動の後の段（2〜9）は 8〜56 KB で、areka に帰す段が残っている。判定は既定の窓（定常の始まりから 10 分後・20 分）の 14.2 の走りで行う。

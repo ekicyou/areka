@@ -150,7 +150,7 @@ pub fn run_balloon_visibility_phase(
     state.phase_buffers.observed = observations.scopes;
 }
 
-/// 配線層がフレームをまたいで使い回す入れ物（判断中核は読まない）。
+/// フレームをまたいで使い回す入れ物（中身は使うたびに作り直し、判断はその前の中身を読まない）。
 #[derive(Debug, Default)]
 pub(super) struct PhaseBuffers {
     /// 装着済みバルーンの scope（昇順）。
@@ -163,6 +163,8 @@ pub(super) struct PhaseBuffers {
     box_scopes: Vec<u32>,
     /// 前フレームの観測の表（同じ scope の欄は上書きするので、表が変わらなければ確保しない）。
     observed: BTreeMap<u32, ScopeObservation>,
+    /// 時間切れの判定が数える、窓か箱が見えている scope。
+    pub(super) visible: Vec<u32>,
 }
 
 impl PhaseBuffers {

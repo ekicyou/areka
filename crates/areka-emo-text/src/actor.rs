@@ -286,6 +286,8 @@ pub struct TextLayerRuntime {
     /// 箱の場所 → 登録したときのシェルの画像の大きさ（native 原寸・`box_sites` と対）。箱の面と印の面を
     /// 「箱とシェルの画像の重なり」で切る（`actor_box.rs` の `image_limit`）。
     box_shell_size: HashMap<PlaceKey, (u32, u32)>,
+    /// 箱の同期がフレームをまたいで使い回す、スコープごとの装着先と絵の番号の入れ物。
+    box_shells: Vec<(ActorKey, Option<(TextSlotBinding, u32)>)>,
     /// はみ出しを警告済みの（サーフェス番号, 箱の名前）。箱の束を差し替えると空に戻す。
     box_overflow_warned: BTreeSet<(u32, BoxName)>,
     /// 定義の 2 つの警告（折り返しの基準・無視した書き出し位置）を出した箱の名前。箱の登録には
@@ -381,6 +383,7 @@ impl TextLayerRuntime {
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),
+            box_shells: Vec::new(),
             box_overflow_warned: BTreeSet::new(),
             box_definition_warned: BTreeSet::new(),
             box_resolved: BTreeMap::new(),
