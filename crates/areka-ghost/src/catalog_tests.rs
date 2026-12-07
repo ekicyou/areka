@@ -671,3 +671,34 @@ fn a_descript_that_is_a_folder_warns_in_both_readers() {
         ["catalog_descript_unreadable", "catalog_descript_unreadable"]
     );
 }
+
+#[test]
+fn ghost_at_reads_one_folder_or_names_the_reason() {
+    let tmp = TempPath::new("catalog-ghost-at");
+    let dir = put_ghost_in(tmp.path(), "Dev", "charset,UTF-8\nname,Dev\n");
+    fs::create_dir_all(tmp.path().join("bare")).unwrap();
+
+    let entry = ghost_at(&dir).expect("ゴースト");
+    assert_eq!(entry.dir, dir);
+    assert_eq!(entry.root, dir);
+    assert_eq!(entry.identity.folder, "Dev");
+    assert_eq!(entry.identity.name.as_deref(), Some("Dev"));
+
+    assert_eq!(ghost_at(&tmp.path().join("nowhere")), Err("missing"));
+    assert_eq!(ghost_at(&tmp.path().join("bare")), Err("no_descript"));
+}
+
+#[test]
+fn balloon_at_reads_one_folder_or_names_the_reason() {
+    let TempRoot { _tmp, root } = temp_root("catalog-balloon-at");
+
+    let kaku = root.balloon_dir("kaku");
+    let entry = balloon_at(&kaku).expect("バルーン");
+    assert_eq!(entry.dir, kaku);
+    assert_eq!(entry.root, kaku);
+    assert_eq!(entry.identity.name.as_deref(), Some("Kaku"));
+
+    assert_eq!(balloon_at(&root.balloon_dir("nowhere")), Err("missing"));
+    assert_eq!(balloon_at(&root.balloon_dir("empty")), Err("no_descript"));
+    assert_eq!(balloon_at(&root.balloon_dir("plugin")), Err("not_balloon"));
+}
