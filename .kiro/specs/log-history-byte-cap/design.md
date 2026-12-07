@@ -81,7 +81,7 @@ flowchart TB
 ```
 
 **Architecture Integration**:
-- Selected pattern: 入口 1 か所の不変条件（案 A）＋`draft` での前倒し（案 C の切る所だけ）。`fit_text` は冪等なので、`draft` で切って縮めた欄は `push` で何も起きない。本番の道では切る走査と縮める再確保が排他の外で済み、直に積む口は `push` が守る。
+- Selected pattern: 入口 1 か所の不変条件（案 A）＋`draft` での前倒し（案 C の切る所だけ）。`fit_text` は冪等なので、`draft` で切って縮めた欄は `push` で同じ文字列のまま変わらない。本番の道では縮める再確保が排他の外で済み、直に積む口は `push` が守る。`draft` で切った欄（4,096 字＋印）は 4,096 バイトを超えるので、`push` の `fit_text` は先頭 4,096 字を走査し直して印を付け直す（再確保なし・結果は同じ）。この走査の費用は受け入れる（長い欄の記録は稀で、走査は先頭 4,096 字で止まる）。
 - Domain/feature boundaries: 上限の規則は `log_history.rs` の中に閉じる。`get_log` は残った記録を読むだけ。
 - Existing patterns preserved: 種類ごとの列・`VecDeque` の先頭から捨てる・全種類で 1 本の番号・排他の中で tracing を呼ばない・`push` に失敗の道が無い。
 - New components rationale: `fit_text`（3 つの欄と 2 つの口で同じ規則を 1 か所に）、`bytes`（O(1) の合計）、`counted_bytes`（積む時と捨てる時で同じ数え方を 1 か所に）。
@@ -236,7 +236,7 @@ pub(crate) fn fit_text(s: &mut String) {
 | Requirements | 1.8, 2.1, 2.2, 2.3 |
 
 - 今の本文の切り方（`char_indices().nth(BODY_CAP_CHARS)` → `truncate` → `push_str`）を `fit_text(&mut body)` に置き換える。結果の文字列は今と同じ（2.3・3.5）。
-- `label`・`name` も `to_string()` で作った後に `fit_text` を当てる。本番の道では `push` に届く前に 3 つの欄が切れて縮んでいるので、`STORE` の排他の中の `fit_text` は何もしない（比べるだけ）。
+- `label`・`name` も `to_string()` で作った後に `fit_text` を当てる。本番の道では `push` に届く前に 3 つの欄が切れて縮んでいるので、`STORE` の排他の中の `fit_text` は再確保をしない。4,096 字以下の欄は比べるだけで、切った欄は先頭 4,096 字を走査し直して同じ文字列に戻す。
 - 署名・`Option<Draft>` を返す形・振り分けは変えない。
 
 #### `History`（変更）
@@ -297,7 +297,7 @@ impl History {
 ##### State Management
 
 - State model: `History` は `STORE: Mutex<History>` の中にだけあり、`bytes` も同じ排他で守る。
-- Concurrency strategy: 今のまま（`record`・`snapshot`・`last_id` の 3 か所だけが排他を握る）。排他の中の追加の仕事は、本番の道では比べるだけと O(1) の足し引きと、捨てる件数ぶんの `pop_front`（償却で 1 件あたり O(1)）。
+- Concurrency strategy: 今のまま（`record`・`snapshot`・`last_id` の 3 か所だけが排他を握る）。排他の中の追加の仕事は、本番の道では 4,096 字以下の欄の比べと、切った欄の先頭 4,096 字の走査し直し（再確保なし）と、O(1) の足し引きと、捨てる件数ぶんの `pop_front`（償却で 1 件あたり O(1)）。
 
 **Implementation Notes**
 - Integration: 既存の呼び手（`record`・`get_log_tests.rs` の `push`・`kanade_fake_test_support.rs` の `record_one`・既存のテストの `draft_of`）は署名が同じなので変えない。
@@ -356,7 +356,7 @@ impl History {
 
 ### Performance
 
-- 本番の道の `push` の追加の費用は、3 つの欄の比べ（長さと容量）と足し引きだけ。`draft` の追加の費用は、4,096 バイトを超える欄の先頭 4,096 字の走査と、余りのある欄の再確保 1 回（排他の外）。
+- 本番の道の `push` の追加の費用は、3 つの欄の比べ（長さと容量）と足し引き、それに `draft` で切った欄があれば 1 欄につき先頭 4,096 字の走査し直し（再確保なし。1 件で最大 3 × 4,096 字）。`draft` の追加の費用は、4,096 バイトを超える欄の先頭 4,096 字の走査と、余りのある欄の再確保 1 回（排他の外）。
 
 ## Security Considerations
 
@@ -364,10 +364,11 @@ impl History {
 
 ## Open Questions / Risks
 
-設計ディスカッションで確かめる点（本書は括弧の中の仮定で書いてある）。
+設計ディスカッションで確定した点。
 
-1. **1.8 の固定を `capacity() == len()` で書くこと**（仮定: `String::shrink_to_fit` の文書の約束に拠る。確保器の内側の丸めは数えない）。将来の標準ライブラリで `capacity()` が確保器の余りを映すように変わると、この試験は赤になる。
-2. **`mcp-user-response` へ伝える中身**（仮定: 設計の確定時に、切る所・数え方・縮め方・捨て方・1 件の最大のコンパイル時の確かめの 5 点を、そのセッションへ伝える）。
+1. **1.8 の固定は `capacity() == len()`**: `String::shrink_to_fit` の文書の約束に拠る。確保器の内側の丸めは数えない。将来の標準ライブラリで `capacity()` が確保器の余りを映すように変わると、この試験は赤になる（そのときに書き方を見直す）。
+2. **鍵の中の `fit_text` の走査し直しは受け入れる**: 判定を細工して飛ばさない。
+3. **`mcp-user-response` へ伝える中身**: 切る所（`draft` と `push` の両方・冪等）・数え方（3 つの欄の長さの和を種類ごとに足し引き）・縮め方（`shrink_to_fit`）・捨て方（積んでから先頭を捨てる）・1 件の最大のコンパイル時の確かめ・1.8 の試験の書き方（`capacity() == len()`）の 6 点を、設計の確定時に共有のメモへ追記してそのセッションへ知らせる。
 
 ## Supporting References
 
