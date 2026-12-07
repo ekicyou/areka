@@ -50,7 +50,7 @@
   - _Dispatch: mechanical — 設計が文書の文と照合する値を与えている_
   - _Requirements: 5.1, 5.2, 5.3_
 
-- [ ] 4. 全体を確かめる
+- [x] 4. 全体を確かめる
   - `areka-session` と `areka` のテスト（`log_history`・`get_log`・`raise_event`・`sakurascript` の既存のテストを含む）、clippy、整形を通す
   - `get_log.rs`・`reload.rs`・`sakurascript.rs`・`Cargo.toml`・`Cargo.lock` に差分が無く、触ったファイルがどれも 1,000 行の内であることを確かめる
   - 完了の姿: 上のすべてが緑で、既存のテストの期待が 1 つも変わっていない
