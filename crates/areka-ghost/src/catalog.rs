@@ -417,7 +417,7 @@ fn master_descript(ghost_dir: &Path) -> PathBuf {
 
 /// 格納フォルダの直下 1 段のフォルダを（フォルダ名, パス）でバイト順に返す。
 /// 格納フォルダが無ければ 0 件。非 UTF-8 のフォルダ名は `warn!`＋除外。
-fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn subdirs(store: &Path) -> Vec<(String, PathBuf)> {
     let entries = match std::fs::read_dir(store) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),

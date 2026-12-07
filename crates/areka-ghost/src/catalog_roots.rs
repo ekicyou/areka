@@ -7,9 +7,10 @@
 //! ゴーストの中の `balloon\` との合わせ方（ゴーストの中が先・同じフォルダ名は根を隠す）もここ
 //! （`balloons_for`）。根だけの口はゴーストの中を見ない。
 //! ゴーストごとのシェルの列挙と引き当て（`shells_for`・`shell_alias_dir`）もここ。
+//! エイリアスの先の起動の 1 回の検査（`vet_aliases`）と「エイリアス由来か」（`is_alias_origin`）もここ。
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::default_shell_folder;
@@ -361,6 +362,136 @@ pub fn shell_alias_dir(
                 && same_folder_name(&catalog::folder_name(&a.dir), &name)
         })
         .map(|a| a.dir.clone())
+}
+
+/// 使えないエイリアス 1 行（記録用）。`ghost` はシェルのときの結び付くゴーストのフォルダ名。
+/// `reason` は `missing`・`no_descript`・`not_balloon`・`inside_root`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AliasUnusable {
+    pub kind: AliasKind,
+    pub name: String,
+    pub ghost: Option<String>,
+    pub dir: PathBuf,
+    pub reason: &'static str,
+}
+
+/// エイリアスの先を起動の 1 回だけ調べ、使える行だけを表の順のまま残す。
+/// 置き場の項目（ゴースト・バルーンのフォルダ）と実体が同じ・その下・その上の行は `inside_root`。
+/// 残す行は親までを実体のパスにし、末尾のフォルダは表に書いた名前のまま（名前は末尾から作るので、
+/// 末尾がジャンクションでも名前は変わらない）。
+pub fn vet_aliases(roots: &BasewareRoots, aliases: Aliases) -> (Aliases, Vec<AliasUnusable>) {
+    let items: Vec<PathBuf> = roots
+        .present()
+        .flat_map(|r| [r.ghost_store(), r.balloon_store()])
+        .flat_map(|store| catalog::subdirs(&store))
+        .filter_map(|(_, dir)| real_dir(&dir))
+        .collect();
+    let mut dropped = Vec::new();
+    let mut vet = |kind, ghost: Option<&str>, dir: &Path, check: Result<(), &'static str>| {
+        let reason = match check.map(|()| real_dir(dir)) {
+            Err(reason) => reason,
+            Ok(None) => "missing",
+            Ok(Some(real))
+                if !items
+                    .iter()
+                    .any(|i| real.starts_with(i) || i.starts_with(&real)) =>
+            {
+                return Some(written_leaf_under_real_parent(dir).unwrap_or(real));
+            }
+            Ok(Some(_)) => "inside_root",
+        };
+        dropped.push(AliasUnusable {
+            kind,
+            name: catalog::folder_name(dir),
+            ghost: ghost.map(str::to_owned),
+            dir: dir.to_path_buf(),
+            reason,
+        });
+        None
+    };
+    let ghosts = aliases
+        .ghosts
+        .iter()
+        .filter_map(|d| vet(AliasKind::Ghost, None, d, catalog::ghost_at(d).map(drop)))
+        .collect();
+    let balloons = aliases
+        .balloons
+        .iter()
+        .filter_map(|d| {
+            vet(
+                AliasKind::Balloon,
+                None,
+                d,
+                catalog::balloon_at(d).map(drop),
+            )
+        })
+        .collect();
+    let shells = aliases
+        .shells
+        .into_iter()
+        .filter_map(|a| {
+            let check = catalog::shell_at(&a.dir, true).map(drop);
+            let dir = vet(AliasKind::Shell, Some(&a.ghost), &a.dir, check)?;
+            Some(ShellAlias {
+                ghost: a.ghost,
+                dir,
+            })
+        })
+        .collect();
+    (
+        Aliases {
+            ghosts,
+            balloons,
+            shells,
+        },
+        dropped,
+    )
+}
+
+/// 親の実体のパスに表に書いた末尾のフォルダを継いだパス。親や末尾が無ければ None。
+fn written_leaf_under_real_parent(dir: &Path) -> Option<PathBuf> {
+    Some(real_dir(dir.parent()?)?.join(dir.file_name()?))
+}
+
+/// 実体のパス（ジャンクションをたどった先）。引けなければ None。
+fn real_dir(dir: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(dir).ok().map(strip_verbatim)
+}
+
+/// `canonicalize` の付ける長いパスの頭（`\\?\C:\`・`\\?\UNC\`）を外す。ほかの形はそのまま。
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let mut parts = path.components();
+    let head = match parts.next() {
+        Some(Component::Prefix(p)) => match p.kind() {
+            Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:", drive as char)),
+            Prefix::VerbatimUNC(server, share) => {
+                let mut head = std::ffi::OsString::from(r"\\");
+                head.push(server);
+                head.push(r"\");
+                head.push(share);
+                PathBuf::from(head)
+            }
+            _ => return path,
+        },
+        _ => return path,
+    };
+    head.join(parts.as_path())
+}
+
+/// エイリアス由来か: エイリアスのフォルダそのもの、またはエイリアスのゴーストのフォルダの下。
+/// 綴りの比べ（`same_root` と同じ鍵・実体は見ない）。
+pub fn is_alias_origin(roots: &BasewareRoots, dir: &Path) -> bool {
+    let key = root_key(dir);
+    let a = &roots.aliases;
+    a.ghosts.iter().any(|g| {
+        let g = root_key(g);
+        key.strip_prefix(&g)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+    }) || a
+        .balloons
+        .iter()
+        .chain(a.shells.iter().map(|s| &s.dir))
+        .any(|d| root_key(d) == key)
 }
 
 /// 入れる根。見えているものがあればその根、無ければ見つかるいちばん上の根。
