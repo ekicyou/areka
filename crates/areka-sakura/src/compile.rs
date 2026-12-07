@@ -27,7 +27,6 @@ use crate::strict::{self, DetectionPoint, StrictJudges};
 use crate::strict_tap::StrictTrace;
 use crate::sysvar::SystemVarSnapshot;
 use areka_parsers::sakura::{Instruction, Read};
-use areka_talk::EpilogueCommand;
 use std::ops::Range;
 
 /// 純粋コンパイル: `Instruction` 列 → cue ドメインの発火列＋確定終端理由（決定的・no I/O）。
@@ -549,39 +548,6 @@ pub fn parse_choice_timeout(raw_args: &[String]) -> ChoiceTimeoutDirective {
         },
     };
     ChoiceTimeoutDirective::Delta(TimeDelta::from_millis_saturating(ms))
-}
-
-/// [`compile`] 済み [`CueSheet`] の末尾へ epilogue を汎用キャリア cue として付加する
-/// （決定論・no I/O）。
-///
-/// 各 `EpilogueCommand` は 1 個の carrier cue（`actor="0"`・`duration=0`・
-/// `payload=command_carrier(name, tokens)`）へ写像され、`start_time` は既存 cues の
-/// `max(start_time + duration)`（空 sheet は 0）＝台本の占有 horizon に一致する。zero-duration
-/// ゆえ horizon は延長されない（`TalkDone` を遅らせない）。
-///
-/// [`CueSheet::new`] の**安定ソート**で再構築するため、同一 `start_time` に既存の末尾要素
-/// （選択待ち barrier 等）があっても epilogue cue は**その後ろ**へ並ぶ＝barrier 解決後・占有
-/// horizon 到達 tick（`TalkDone` 送出前）に発火する。
-///
-/// `epilogue` が空なら**恒等**（`sheet` をそのまま返す）＝既存経路は完全に不変。
-pub(crate) fn append_epilogue(sheet: CueSheet, epilogue: &[EpilogueCommand]) -> CueSheet {
-    // 空 epilogue は恒等（アンカー刻印状態も含め sheet を変えない）。
-    if epilogue.is_empty() {
-        return sheet;
-    }
-
-    let horizon = sheet.relative_end();
-
-    let mut cues: Vec<Cue> = sheet.cues().to_vec();
-    for command in epilogue {
-        cues.push(emit(
-            0,
-            horizon,
-            TimeSpan::ZERO,
-            CueCommand::command_carrier(command.name.clone(), command.tokens.clone()),
-        ));
-    }
-    CueSheet::new(cues)
 }
 
 /// [`compile`] の結果。`sheet` は wintf cue パイプラインがそのまま消費できる serde 可能形

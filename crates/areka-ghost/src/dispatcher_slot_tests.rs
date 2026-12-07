@@ -32,7 +32,6 @@ fn talk_command_converts_to_dispatcher_msg_for_every_variant() {
         DispatcherMsg::Start(got) => {
             assert_eq!(got.talk_id, start.talk_id);
             assert_eq!(got.script, start.script);
-            assert!(got.epilogue.is_empty());
         }
         _ => panic!("TalkCommand::Start は DispatcherMsg::Start へ変換されるべき"),
     }

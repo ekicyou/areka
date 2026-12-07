@@ -2,8 +2,8 @@
 //
 // Boot→OnBoot GET が Value→StartTalk→sakura 再生→RecordingSink の発火列（at 昇順・内容一致）を、
 // 起動から実 ghost スタック（kanade→start-relay→dispatcher→sakura の実アクター一式）を通して駆動し、
-// 時刻注入（Tick）のみで確認する（sleep 不使用・純 x64）。TalkDone{Ended} の kanade への転送は
-// ここでは見ない（末尾の注記）。
+// 時刻注入（Tick）のみで確認する（sleep 不使用・純 x64）。挨拶が終わった後に起動の記録が置き場へ
+// 書かれることも確かめる。
 
 use super::*;
 
@@ -97,16 +97,7 @@ fn s1_boot_success_plays_greeting_and_records_expected_cue_sequence() {
 
     // ---- (b)(c) RecordingSink の発火列（broadcast・at 昇順・内容一致）----
     // broadcast ゆえ surface/text の両 sink が**同一の全 cue** を受ける（どの action を演じるかは演者側
-    // relevance の責務）。`\s[0]hello\e` の期待 broadcast 列:
-    //   ClearAll@0 / Emote{0}@0（\s[0]）/ Text(hello)@0 /
-    //   **初回起動 epilogue**（`areka.prop.set` [BootCount 正準 key, "1"]）@`hello` の再生完了時刻。
-    //
-    // 4 件目は「初回起動なら起動記録を書く」epilogue（`runtime.rs`）で、本 fixture は永続ファイルを持たない
-    // ＝毎回 `first_boot=true` ゆえ**常に台本に載る**。期待値（cue 名・key・at）は本番権威から導出し、
-    // 定数の直書きを避ける——`at` は `text_playback_duration("hello")`（= 5 文字 × CHAR_NOMINAL_MS）そのもの。
-    //
-    // 整定は `spin_pumping_ticks` で行う——4 件目は仮想時刻が `hello` の horizon を越えて初めて発火するため、
-    // **Tick を注入し続けなければ届かない**（yield のみで待つと越えるか否かがスケジューラ依存になる）。
+    // relevance の責務）。`\s[0]hello\e` の期待 broadcast 列は ClearAll@0 / Emote{0}@0（\s[0]）/ Text(hello)@0。
     let expected: Vec<(TimeSpan, CueCommand)> = vec![
         (TimeSpan::ZERO, CueCommand::ClearAll),
         (
@@ -116,19 +107,9 @@ fn s1_boot_success_plays_greeting_and_records_expected_cue_sequence() {
             },
         ),
         (TimeSpan::ZERO, CueCommand::Text("hello".to_string())),
-        (
-            areka_sakura::duration::text_playback_duration("hello"),
-            CueCommand::command_carrier(
-                areka_ghost::prop_sink::PROP_SET_CUE_NAME,
-                vec![
-                    areka_sylphya::persist::PersistKey::BootCount.to_canonical_key(),
-                    "1".to_string(),
-                ],
-            ),
-        ),
     ];
     super::spin_pumping_ticks(
-        "S1: broadcast cue 列が期待長へ整定しなかった（初回起動 epilogue まで含む全 4 件）",
+        "S1: broadcast cue 列が期待長へ整定しなかった",
         &mut now,
         dispatcher_tick(runtime.dispatcher()),
         || {
@@ -150,7 +131,7 @@ fn s1_boot_success_plays_greeting_and_records_expected_cue_sequence() {
             cues.iter().map(|c| (c.at, c.command.clone())).collect();
         assert_eq!(
             observed, expected,
-            "{who} sink は broadcast で ClearAll/Emote/hello/初回起動 epilogue を \
+            "{who} sink は broadcast で ClearAll/Emote/hello を \
              (at, command) ごと受ける（partition は演者側 relevance）: {cues:?}"
         );
         for cue in cues {
@@ -167,13 +148,27 @@ fn s1_boot_success_plays_greeting_and_records_expected_cue_sequence() {
     assert_broadcast(&surface, "surface");
     assert_broadcast(&text, "text");
 
+    // ---- (d) 初回起動の挨拶が終わると起動の記録が書かれる ----
+    // 挨拶の終わり（`hello` の horizon を越えた TalkDone）は注入 Tick でしか来ないので、送り続けて待つ。
+    super::spin_pumping_ticks(
+        "S1: 初回起動の挨拶が終わっても起動の記録（areka.boot.count）が読み口に現れなかった",
+        &mut now,
+        dispatcher_tick(runtime.dispatcher()),
+        || super::boot_record_resolved(&runtime, &root),
+    );
+
     // ---- 後片付け ----
-    // TalkDone{Ended} の dispatcher→kanade の転送は公開面から覗けない。ForceQuit は全 Phase から
-    // Unloading{Forced} へ直行するので、この shutdown の成功も転送の証跡にはならない
-    // （正規の終了の握手は S4 の担当）。
+    // ForceQuit は全 Phase から Unloading{Forced} へ直行するので、この shutdown の成功は
+    // TalkDone の転送の証跡にはならない（正規の終了の握手は S4 の担当）。
     crate::common::run_bounded_shutdown(
         "shutdown after S1 boot talk completion",
         super::BOUND,
         runtime,
+    );
+
+    assert_eq!(
+        super::boot_record_in_place(&root).as_deref(),
+        Some("1"),
+        "降ろした後のゴーストの置き場に起動の記録 BootCount=\"1\" が残る"
     );
 }

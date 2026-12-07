@@ -113,7 +113,7 @@ OK:4 diagnostics
 | 1 | `unknown_tag` | 角括弧なしの知らないタグ | `\x` | `\e` |
 | 2 | `unknown_tag` | 角括弧つきの知らないタグ（`\i`・`\&` を含む） | `\i[5]`・`\&[amp]` | `\s[0]` |
 | 3 | `unknown_tag` | 旧い 2 連の `\q` | `\q[ID][題]` | `\q[題,ID]` |
-| 4 | `unknown_command` | 誰も拾わない `\!` の名前 | `\![nosuch]`・`\![raise,OnX]` | `\![open,readme]`・`\j[http://a/]` |
+| 4 | `unknown_command` | 誰も拾わない `\!` の名前 | `\![nosuch]`・`\![raiseother,OnX]` | `\![open,readme]`・`\j[http://a/]` |
 | 5 | `unknown_command` | 名前は在るが、その第 1 引数を誰も拾わない | `\![set,nosuch]` | `\![set,zorder,0,1]` |
 | 6 | `missing_surface` | 今のシェルに無い数の ID・範囲外の数 | `\s[99999]`・`\s[-2]` | `\s[0]`・`\s[-1]` |
 | 7 | `missing_surface` | 今のシェルの別名の表に無い名前 | `\s[無い名前]` | 表に在る名前 |
@@ -158,7 +158,7 @@ OK:4 diagnostics
   - `\![change,shell,…]`・`\![change,ghost,…]`（`\+`・`\_+` を含む）の後ろの `\s`、`\![change,balloon,…]`・`\![change,ghost,…]` の後ろの `\b`（切り替えた先のシェルとバルーンは字面で分からない）。ほかの種類は切替の後ろも診る。
   - 名前の形の `\b[名前]`（その時に表示している絵の中の箱に依る）。
   - 絵やバルーンを持たない話し手での `\s`・`\b`（例: 窓の無い `\p[2]`）。
-  - `\![raise,…]` で呼んだ先の台本の中身（`\![raise]` 自体は、今は誰も拾わないので `unknown_command` になる）。
+  - `\![raise,…]` で呼んだ先の台本の中身。
   - 文字そのもの。
 
 あわせて知っておくこと:
@@ -173,7 +173,7 @@ OK:4 diagnostics
 |---|---|---|
 | `check_script` | 在る（`tools/list` の 11 本目） | 無い |
 | `set_property` | 在る（`tools/list` の 12 本目） | 無い |
-| 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![raise,…]` は `unknown_command`） | — |
+| 診断の基準 | **areka で**効くかどうか。SSP では効くタグでも、areka が対応していなければ診断が出る（例: `\i[…]`・`\&[…]` は `unknown_tag`、`\![raiseother,…]` は `unknown_command`） | — |
 | 台本の誤りを知る方法 | 再生する前に `check_script` で知る。再生中の誤りは、`sakurascript`・`raise_event` の `strict` でエラーログへ残す（⑺） | `sakurascript` などの `strict` で、再生中の誤りをエラーログへ残す |
 | 種類の名前と文面 | ⑶ のとおり。strict の記録（⑺）も同じ名前と文面 | strict の記録は `[GHOST/Script] surface not found (99999) at position 2 : <その位置から台本の終わりまで>` の形で、areka と違う（⑺ の「SSP の strict との違い」） |
 
@@ -356,6 +356,9 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | 断った・areka の中の決まった書き手だけが書く名前 | true | `NG:this property cannot be written by name (only areka itself writes it)` |
 | 断った・書けない正準の語彙 | true | `NG:this property cannot be written by name (a canonical name that cannot be set)` |
 | 断った・理由が引けない | true | `NG:this property cannot be written by name` |
+| エイリアスの表を書けた | false | `OK:written to the app layer; aliases take effect from the next start` |
+| エイリアスの表の行を断った | true | `NG:alias rows refused: <行> (<理由>); …` |
+| エイリアスの表は環境変数が置き換えている | true | `NG:the alias table is overridden by <変数名>; nothing was written` |
 | 書けなかった | true | `NG:failed to write the property` |
 | 控えた | true | `NG:areka is running read-only; nothing was written` |
 | 実行系が無い | true | `NG:Property system is not available` |

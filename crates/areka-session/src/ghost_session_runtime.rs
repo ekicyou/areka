@@ -111,8 +111,14 @@ pub fn rebuild_runtime_in_place(
         return no_context("sink_sources");
     };
     let shell = session.current_shell_folder();
+    let ghost_dir = session.ghost_dir().to_path_buf();
     let old = session.split_runtime();
     drop(slot);
+    let shell = crate::boot_resolve::running_shell_field(
+        world.get_resource::<BootContext>().map(|ctx| &ctx.roots),
+        &ghost_dir,
+        shell,
+    );
 
     if let Some(old) = old {
         let started = Instant::now();

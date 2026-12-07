@@ -19,6 +19,7 @@ use temp_path_kit::TempPath;
 use super::*;
 use crate::menu::ghost_frame::tests::{FrameShape, boot_context, shape};
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
+use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
 
 // ---------------------------------------------------------------- 道具立て
@@ -204,5 +205,43 @@ fn rewiring_gives_a_fresh_registration_with_shell_and_balloon_frames() {
             Some("シェル".to_owned())
         ),
         "{events:?}"
+    );
+}
+
+/// ゴーストに結び付いたシェルのエイリアスは目録の並びに印無しで入る。
+#[test]
+fn alias_shell_is_listed_without_mark() {
+    use areka_ghost::catalog_roots::{Aliases, ShellAlias};
+    let tmp = TempPath::new("shell-frame-alias");
+    let root = BasewareRoot::new(tmp.path().to_path_buf());
+    put_shell(
+        &root,
+        "master",
+        "name,通常
+",
+    );
+    let outside = tmp.path().join("elsewhere").join("beach");
+    put_descript(
+        &outside,
+        "name,海
+",
+    );
+    let mut world = wired_world(&root, true);
+    let mut ctx = world.remove_resource::<BootContext>().unwrap();
+    ctx.roots = ctx.roots.with_aliases(Aliases {
+        shells: vec![ShellAlias {
+            ghost: "A".to_owned(),
+            dir: outside,
+        }],
+        ..Aliases::default()
+    });
+    world.insert_resource(ctx);
+
+    assert_eq!(
+        shell_shape(&world).map(|s| s.3),
+        Some(vec![
+            ("海".to_owned(), true, Some(false)),
+            ("通常".to_owned(), true, Some(false)),
+        ])
     );
 }

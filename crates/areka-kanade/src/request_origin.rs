@@ -71,6 +71,10 @@ impl RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::PROPERTY,
             },
+            EventId::ScriptRaise(_, level) => RequestOrigin {
+                sender: SenderName::Areka,
+                origin: ScriptOrigin::RAISE.lowered_by(*level),
+            },
         }
     }
 

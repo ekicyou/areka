@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
+use areka_ghost::catalog_roots::{Aliases, ShellAlias};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use bevy_ecs::world::World;
@@ -90,6 +91,7 @@ fn spec(kind: TargetKind, dir: PathBuf, name: &str, homeurl: Option<&str>) -> Ta
         dir,
         name: name.to_owned(),
         descript_homeurl: homeurl.map(str::to_owned),
+        alias: false,
     }
 }
 
@@ -629,4 +631,56 @@ fn steady_after_exit_does_not_query_again() {
     on_steady(&mut world);
     assert!(queries(&kanade).is_empty());
     assert!(world.non_send::<UpdateDesk>().homeurl_query.is_empty());
+}
+
+fn aliased_here(root: &Root) -> Here {
+    write_descript(&root.path("dev/ghost/ghost/master"), "name,AliasGhost");
+    write_descript(&root.path("dev/shell"), "name,AliasShell");
+    write_descript(&root.path("dev/balloon"), "name,AliasBalloon");
+    let here = root.here();
+    Here {
+        roots: here.roots.clone().with_aliases(Aliases {
+            ghosts: vec![root.path("dev/ghost")],
+            balloons: vec![root.path("dev/balloon")],
+            shells: vec![ShellAlias {
+                ghost: "emo".to_owned(),
+                dir: root.path("dev/shell"),
+            }],
+        }),
+        ..here
+    }
+}
+
+#[test]
+fn alias_origin_targets_carry_the_mark() {
+    let root = Root::new("areka-update-resolve-alias-mark");
+    let here = Here {
+        ghost_dir: root.path("dev/ghost"),
+        shell_dir: Some(root.path("dev/shell")),
+        balloon_dir: root.path("dev/balloon"),
+        ..aliased_here(&root)
+    };
+    let specs = resolve(&here, &all_three());
+    assert_eq!(specs.len(), 3, "{specs:?}");
+    assert!(specs.iter().all(|s| s.alias), "{specs:?}");
+}
+
+#[test]
+fn updateother_finds_the_shell_alias_and_marks_it() {
+    let root = Root::new("areka-update-resolve-alias-other");
+    let raw = RawUpdateRequest::Other(vec![
+        (TargetKind::Shell, "AliasShell".to_owned()),
+        (TargetKind::Shell, "MasterShell".to_owned()),
+        (TargetKind::Balloon, "AliasBalloon".to_owned()),
+    ]);
+    let specs = resolve(&aliased_here(&root), &raw);
+    let marks: Vec<_> = specs.iter().map(|s| (s.dir.clone(), s.alias)).collect();
+    assert_eq!(
+        marks,
+        vec![
+            (root.path("dev/shell"), true),
+            (root.path("ghost/emo/shell/master"), false),
+            (root.path("dev/balloon"), true),
+        ]
+    );
 }

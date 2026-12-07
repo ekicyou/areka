@@ -244,15 +244,28 @@ pub fn load_scope(
         );
         return Vec::new();
     }
-    let Ok(mut store) = Store::open(roots.clone(), backend.clone()) else {
-        return Vec::new();
-    };
-    store
-        .read_layer(scope)
+    load_scope_raw(scope, roots, backend)
         .into_iter()
         .filter_map(|(name, value)| Some((PersistKey::from_canonical_key(&name)?, value)))
         .filter(|(key, value)| !(*key == PersistKey::LastRunning && value.is_empty()))
         .collect()
+}
+
+/// 当該スコープの記憶の名前と値の全部を型を付けずに読む（起動の前・名前は書いたときの綴り）。
+///
+/// root 不在・核を開けない → 空（縮退）。[`load_scope`] と違い型つきの鍵へ戻さず、空文字も落とさない。
+pub fn load_scope_raw(
+    scope: PersistScope,
+    roots: &ScopeRoots,
+    backend: &Arc<dyn StoreBackend>,
+) -> Vec<(String, String)> {
+    if roots.root_of(scope).is_none() {
+        return Vec::new();
+    }
+    match Store::open(roots.clone(), backend.clone()) {
+        Ok(mut store) => store.read_layer(scope),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// 当該スコープへ entries を 1 回のトランザクションで書く（ほかの鍵はそのまま）。

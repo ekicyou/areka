@@ -21,6 +21,7 @@
 - **件 3**（申し送り・extra-character-windows より）: `crates/areka/src/mcp/check_script_tests.rs` の `omitted_or_matching_name_answers_with_the_running_ghost` が、機械の負荷が高いときに 1 回赤になった。単独で回すと緑。
   - 答えは製品の中の閉包が符号化のスレッドへ渡して作るので、テストは目印なしの待ち（`Progress::Unknown`・総時間 `SPIN_WAIT` の 30 秒）で答えを待つ（`dispatch_and_wait`）。赤の文は残っていない。待ちが打ち切られたのか、答えの中身が違ったのかは分かっていない。
 - **件 4**（申し送り・mcp-ssp-catch-up より）: `crates/areka-session/src/shell_balloon_switch_session_balloon_tests.rs` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が、`cargo test -p areka-session` を回したときに 1 回赤になった（713 緑・1 赤）。単独で回すと緑、その後の全体テストでも緑。赤の文は残っていない。`areka-test-binary-stability` の `load-repro.md` に、同じテストが待ちの打ち切り（`shell_balloon_switch_session_balloon_tests.rs:246`）で赤になった記録がある。
+- **件 5**（申し送り・log-history-byte-cap より）: `cargo test -p areka-session` の全体を並列で回したときにだけ、席のテスト 3 本（`ghost_quit::seat_notices_tests::rebuilding_b_drains_only_b_notices`・`seat_closing::call_flow_tests::a_seat_fallen_back_to_the_default_tells_the_others_it_changed`・`seat_closing::app_end_tests::a_seat_still_reaping_past_the_deadline_stays_in_the_mark`）が 1 度赤になった。単独の回し直しと、続く全体の走り 2 回では緑。ほかのセッションと CPU を取り合っていた走りで、待ちの打ち切りの揺れとみられる。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
 
 ## Desired Outcome
 
