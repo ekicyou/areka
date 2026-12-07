@@ -25,7 +25,7 @@
 ### This Spec Owns
 - 応答の履歴（`areka-input` の新しいモジュール `user_response`）: 記録の型・通し番号・種別ごとの件数とバイトの上限・項目の切り詰め・取りこぼしの印・積んだ時の起こし。
 - kanade の「受けた答え」の語彙と外への口（`areka-kanade` の新しいモジュール `answer`）と、受理の点（`steady.rs` の `on_choice`・`anchor.rs` の `on_anchor`）での副作用指示の発行。
-- `script:` の選択肢の第 3 引数以降の「使われない引数」の警告をやめること。
+- `script:` の選択肢の第 3 引数以降の「使われない引数」の警告をやめること、`script:` の後が空の選択肢の記録を `warn!` から `info!` へ下げること。
 - MCP ツール `wait_user_response`（定義・引数の検査・答えの書式・待ちの置き場・終了時の打ち切り）。
 - サーバーの案内文の 1 文と `doc/ssp-mcp/areka-tools.md` の節。
 
@@ -33,9 +33,7 @@
 - 選択肢・アンカーの受理・棄却の判定そのもの（kanade の今の規則のまま。この spec は判定を変えない）。
 - `\q[…,script:…]` の再生の振る舞い（SHIORI へ送らない・台本を再生する）。
 - マウスの間引き・当たり判定・ドラッグの判定（入力の層の今の規則のまま）。
-- `choice_script_empty` の警告の扱い（OPEN QUESTION 3）。
 - MCP の中継（`areka-mcp-bridge`）の上限（30 秒）と `REPLY_WAIT`（10 秒）。
-- roadmap の C36 ⑥ の行の改め（設計の確定で進行役が直す）。
 
 ### Allowed Dependencies
 - 依存の向き（左が下）: `areka-kanade` → `areka-input` → `areka-session` → `areka`。`areka-mcp` は `areka-actor` だけに依存する葉のまま（履歴を知らない）。
@@ -123,11 +121,11 @@ crates/areka/src/mcp/
 
 ### Modified Files
 - `crates/areka-kanade/src/lib.rs` — `mod answer;` と公開の再輸出（`AcceptedAnswer`・`AnswerKind`・`install_answer_outlet`）。
-- `crates/areka-kanade/src/schedule/types.rs` — `Action` に変種 `Answered(AcceptedAnswer)` を 1 つ足す。**並走の `sakura-raise-directive` の持ち場**（OPEN QUESTION 1）。
-- `crates/areka-kanade/src/actor.rs` — `execute_batch` に腕 `Action::Answered(a) => answer::publish(ghost, a)` と引数 `ghost: &str` を足し、呼び手 2 か所（`drive_translating` は `&config.ghost_name`、試験の入口 `execute_actions` は `""`）を直す。**並走の `sakura-raise-directive` の持ち場**（OPEN QUESTION 1）。
+- `crates/areka-kanade/src/schedule/types.rs` — `Action` に変種 `Answered(AcceptedAnswer)` を 1 つ足す。**並走の `sakura-raise-directive` の持ち場**（足すだけ・後に着地する側が rebase。「設計の議論で確定したこと」の 1）。
+- `crates/areka-kanade/src/actor.rs` — `execute_batch` に腕 `Action::Answered(a) => answer::publish(ghost, a)` と引数 `ghost: &str` を足し、呼び手 2 か所（`drive_translating` は `&config.ghost_name`、試験の入口 `execute_actions` は `""`）を直す。**並走の `sakura-raise-directive` の持ち場**（足すだけ・後に着地する側が rebase。「設計の議論で確定したこと」の 1）。
 - `crates/areka-kanade/src/schedule/steady.rs` — `on_choice` の受理の腕の各返し（`Script`・`Named`・`Canonical`）の一括の末尾に `Action::Answered` を足す。`#[cfg(test)]` の兄弟の宣言を 1 つ足す。
 - `crates/areka-kanade/src/schedule/anchor.rs` — `on_anchor` の受理の一括の末尾に `Action::Answered` を足す。
-- `crates/areka-kanade/src/schedule/steady_choice_script.rs` — `choice_script_unused_args` の警告と、それを述べる doc の行を消す。
+- `crates/areka-kanade/src/schedule/steady_choice_script.rs` — `choice_script_unused_args` の警告と、それを述べる doc の行を消し、`choice_script_empty` を `info!` へ下げる。
 - kanade の既存の試験（`steady_choice_tests.rs`・`steady_choice_script_tests.rs`・`steady_choice_timeout_tests.rs`・`anchor_step_tests.rs` ほか、受理の一括を `[...]` の形で丸ごと照合するもの）— 末尾の `Action::Answered` を照合に足す。`choice_script_unused_args` を 1 件と見る試験（`steady_choice_script_tests.rs` の 238 行付近）は「出ない」へ改める。`Action` を網羅の `match` で読む試験（`post_settle_idle_tests.rs`・`post_settle_shutdown_tests.rs`・`translate_path_tests.rs`）に腕を 1 つ足す。
 - `crates/areka-kanade/src/actor_tests.rs` — 殻の試験を 1 本足す（`execute_actions` に `Answered` を渡すと口へ届き、`last_reply` は変わらない）。
 - `crates/areka-input/src/lib.rs` — `pub mod user_response;`・`MouseWiring` に欄 `ghost: Arc<str>`（`new`／`with_clock` は空の名）・`send_mouse` が送れた後に `user_response::push_mouse(&self.ghost, input_copy)` を呼ぶ・`wire_mouse_input(world, sender, ghost: Arc<str>)` へ引数を足し、中で `user_response::connect_kanade()` を呼ぶ・兄弟の試験の宣言。
@@ -204,6 +202,7 @@ stateDiagram-v2
 | 2.4 | `script:` の扱いを保つ | KanadeAnswer | 既存の段列を変えない | — |
 | 2.5 | アンカーに `script:` を設けない | KanadeAnswer | アンカーは常に `to_ghost = true` | — |
 | 2.6 | 使われない引数の警告をやめる | ChoiceScriptWarn | `steady_choice_script::begin` | — |
+| 2.7 | 空の `script:` を警告にしない | ChoiceScriptWarn | `steady_choice_script::begin`（`info!`） | — |
 | 3.1 | クリックの記録 | MouseRecorder | `send_mouse` → `push_mouse`（`ButtonUp`） | — |
 | 3.2 | ダブルクリック | MouseRecorder | `DoubleClick`（右は預かりの送りも同じ口） | — |
 | 3.3 | ホイール | MouseRecorder | `Wheel` | — |
@@ -243,6 +242,7 @@ stateDiagram-v2
 | 7.4 | 取りこぼしの知らせ | ResponseHistory・WaitToolHandler | `dropped_through[kind]`・`missed` | — |
 | 7.5 | メモリだけ | ResponseHistory | 書き出さない・記録の中身を tracing に出さない | — |
 | 7.6 | 移動が他を押し出さない | ResponseHistory | 種別ごとの列と上限 | — |
+| 7.7 | 引数は先頭の 32 個まで | ResponseHistory・WaitToolHandler | `REFERENCES_CAP`・`dropped_references`・`refs_truncated=` | — |
 | 8.1 | 知らない種別は誤り | WaitToolDef | `check_values` | — |
 | 8.2 | 負の数は誤り | WaitToolDef | `check_values` | — |
 | 8.3 | 動いていない名は誤り | WaitToolHandler | `resolve` の `CANNOT_FIND` | — |
@@ -257,7 +257,7 @@ stateDiagram-v2
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |-----------|--------------|--------|--------------|------------------|-----------|
 | KanadeAnswer | kanade（状態機械と殻） | 受理の点で受けた答えを副作用指示で出し、殻が外の口へ渡す | 1.1–1.6, 2.1–2.5, 6.1–6.4 | `on_choice`・`on_anchor`（P0）・`execute_batch`（P0） | Service, Event |
-| ChoiceScriptWarn | kanade | 使われない引数の警告をやめる | 2.6 | `steady_choice_script::begin`（P2） | — |
+| ChoiceScriptWarn | kanade | 使われない引数の警告をやめ、空の `script:` の記録を `info!` へ下げる | 2.6, 2.7 | `steady_choice_script::begin`（P2） | — |
 | ResponseHistory | 入力の層 | 応答の履歴・上限・取りこぼし・起こし | 1.1–1.2, 2.3, 4.2, 5.3, 5.8, 7.1–7.6 | `AcceptedAnswer`・`MouseInput`（P0）・`TickWaker`（P1） | Service, State |
 | MouseRecorder | 入力の層 | 送れたマウスの操作を同じ値で積む | 3.1–3.8, 6.4 | `MouseWiring::send_mouse`（P0）・ResponseHistory（P0） | Service |
 | WaitToolDef | `areka-mcp` | ツールの定義・引数・検査・上限 | 4.1, 4.5, 5.5, 5.10, 8.1, 8.2, 9.1, 9.4 | `OWN_TABLE`・`check_values`（P0） | API |
@@ -326,10 +326,10 @@ pub(crate) fn publish(ghost: &str, answer: AcceptedAnswer);
 **Implementation Notes**
 - Integration: `on_choice` の `Script` の腕は `[ResolveChoice, StartTalk?, Answered]`、`Named`／`Canonical` は `[ShioriRequest, Answered]`、`on_anchor` は `[ShioriRequest, Answered]`。`AcceptedAnswer` は入力が帳簿や GET へ移る前に `id`・`label`・`references` を写して作る（受理 1 回の確保）。
 - Validation: 新しい試験 `steady_answer_tests.rs`。既存の一括の照合を末尾の `Answered` 込みに改める。
-- Risks: `types.rs`・`actor.rs` は同じウェーブの `sakura-raise-directive` の持ち場（OPEN QUESTION 1）。
+- Risks: `types.rs`・`actor.rs` は同じウェーブの `sakura-raise-directive` の持ち場（足すだけ・後に着地する側が rebase。「設計の議論で確定したこと」の 1）。
 
 #### ChoiceScriptWarn（summary）
-- `steady_choice_script::begin` の `choice_script_unused_args` の `warn!` と、その doc の行を消す。`choice_script_empty` と `choice_script_started` は残す。試験は「引数つきでも `choice_script_unused_args` は出ない」へ改める。（2.6）
+- `steady_choice_script::begin` の `choice_script_unused_args` の `warn!` と、その doc の行を消す（2.6）。`choice_script_empty` は `warn!` から `info!` へ下げ、`event` の名と項目は変えない（2.7）。`choice_script_started` は残す。試験は「引数つきでも `choice_script_unused_args` は出ない」「空の `script:` の記録は warn の水準で出ない」へ改める。
 
 ### 入力の層
 
@@ -438,7 +438,7 @@ pub struct PushResult { pub id: u64, pub wake: bool }
 - Concurrency strategy: `Mutex` 1 つ。積むのは kanade のスレッド（答え）と UI スレッド（マウス）、読むのは UI スレッド。起こしは排他の外。
 
 **Implementation Notes**
-- Integration: 時刻は積む時に `SystemTime::now()` から UNIX 秒（エポック前は 0）。引数が `REFERENCES_CAP` を超えたら先頭から 32 個を残し、残さなかった数を `dropped_references` に入れる（OPEN QUESTION 2）。
+- Integration: 時刻は積む時に `SystemTime::now()` から UNIX 秒（エポック前は 0）。引数が `REFERENCES_CAP` を超えたら先頭から 32 個を残し、残さなかった数を `dropped_references` に入れる（7.7）。
 - Validation: `user_response_tests.rs`（上限の両方・1 回で複数件捨てる・積むたびに数え直した和と `bytes` が等しい・`capacity() == len()`・`fit_text` の冪等と 1,024 字ちょうど・番号が使い回されない・`missed` が読んだ種別だけを見る・`wake` が集合に従う）。
 - Risks: プロセスに 1 つの状態なので、他の試験の積みが混ざる。試験は型を直に作って確かめ、置き場の関数を通す試験は固有のゴースト名で自分の記録だけを見る。
 
@@ -648,12 +648,9 @@ latest_id=<最新の番号> missed=<true|false>
 - 正典: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html （`\q`・`\_a`）・https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html （選択・アンカー・マウスのイベント）。
 - 調べの記録と案の比べ: `research.md` の §11。
 
-## Open Questions / Risks
+## 設計の議論で確定したこと
 
-1. **kanade の触るファイルが同じウェーブの `sakura-raise-directive` の持ち場と重なる**: `schedule/types.rs`（`Action` に 1 変種）と `actor.rs`（`execute_batch` の腕 1 つと引数 1 つ・呼び手 2 か所）と `lib.rs`。ほかに kanade の `steady.rs`・`anchor.rs`・`steady_choice_script.rs`・新しい `answer.rs` と既存の試験を触る。ウェーブの約束 ⑷（kanade は ④ だけ）の改めが要る。`sakura-raise-directive` のセッションに確かめた答え: あちらは `Action` の変種も `execute_batch` の形・引数も変えない（`types.rs` は `Input` に 1 変種、`actor.rs` は網羅の `match` 3 か所に腕、`lib.rs` は `pub use` に 1 語）。どちらも足すだけで、先に着地した側に後の側が rebase で合わせることで合意した。
-2. **答えの引数の数の上限**: 7.2 の「積んだばかりの記録は必ず残し、種別ごと 256 KiB 以下」を構造で保つには、1 件の大きさに上限が要る。仮定: 引数は先頭から 32 個を残し、残さなかった数を `refs_truncated=<n>` で示す（1 件の最大は約 140 KiB）。
-3. **`choice_script_empty` の警告**: 2.1 の勧める使い方（`\q[はい,script:]`）は、選ぶたびに `warn!(choice_script_empty)` を 1 件残し、`get_log` の error に積まれる。決め D4 は `choice_script_unused_args` だけを対象にしている。仮定: この spec では変えない（`info!` へ下げるかは議題）。
-4. **待つ時間の引数と上限**: 仮定: 引数の名前は `wait_ms`（ミリ秒の整数）、上限 `WAIT_CAP` は 8 秒（`REPLY_WAIT` 10 秒に 2 秒の余裕）。
-5. **答えの書式**: 仮定: 見出し行 `latest_id=<n> missed=<bool>`・文字列の値は引用して改行を逃がす（1 件は常に 1 行）・当たり判定が無いときは `region=none`・0 件は `(no responses)`。`max_count = 0` は合う記録があれば待たずに 0 件で返す。`since_id` を省き、読んだ種別で捨てた記録があれば `missed=true`。
-6. **マウスの記録のゴースト名の渡し方**: 一覧の値と揃えるため、`wire_mouse_input` に名の引数を足し、`areka-session/src/ghost_session_runtime.rs` から `areka_ghost::config::listed_ghost_name`（`pub` にする）を渡す。roadmap の ⑥ の触るファイルの一覧の外（`areka-session` の 2 ファイル・`areka-ghost` の `config.rs`）に触れ、逆に一覧の `choice_drain.rs`・`drag.rs`・`click.rs`・`wheel.rs` には触れない。名は実行系の起動の時点で決まり、kanade の `ghost_name` と同じく、その後の名の変更は追わない。
-7. **取りこぼしの粒度**: `missed` は種別ごとで、ゴースト名では分けない（他のゴーストの記録が捨てられても真になりうる）。仮定: これで足りる（多く知らせる側に倒す）。
+1. **kanade に触れる**: ウェーブの約束 ⑷ を「kanade は ④ と ⑥」へ改め、⑥ の触るファイルの一覧をこの設計の File Structure Plan に合わせた（roadmap の C36 の行）。`sakura-raise-directive` と重なる `schedule/types.rs`・`actor.rs`・`lib.rs` は、どちらも足すだけ（あちらは `Action` の変種も `execute_batch` の形・引数も変えない）。先に着地した側に後の側が rebase で合わせる。
+2. **空の `script:` の記録は `info!`**: 答えを受け取るための正しい使い方なので、`get_log` の error に積まない（要件 2.7・決め D11）。
+3. **引数は先頭の 32 個まで**: 残さなかった数を `refs_truncated=<n>` で示す（要件 7.7）。1 件の最大はおよそ 140 KiB で、const の確かめで保つ。
+4. **細かい形**: 待つ時間の引数は `wait_ms`（ミリ秒の整数）・上限 `WAIT_CAP` は 8 秒。答えは見出し行 `latest_id=<n> missed=<bool>`・1 件 1 行で文字列の値は引用して逃がす・当たり判定が無いときは `region=none`・0 件は `(no responses)`・`max_count = 0` は合う記録があれば待たずに 0 件で返す・`since_id` を省き読んだ種別で捨てた記録があれば `missed=true`。`missed` は種別ごとでゴースト名では分けない（多く知らせる側に倒す）。マウスの記録のゴースト名は、実行系の起動の時点の一覧の値で固め、その後の名の変更は追わない（kanade の `ghost_name` と同じ）。
