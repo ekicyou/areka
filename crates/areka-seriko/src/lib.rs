@@ -55,6 +55,10 @@ mod timeline;
 // 引き金の判定。使うのは一番上と部品の配線。
 mod trigger;
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 // 検体を窓口から取得しプロセス寿命で保持する共有の受け口。
 #[cfg(test)]
 mod sample_test_support;

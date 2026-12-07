@@ -21,13 +21,14 @@ impl LoopRuntime {
         left: u32,
         cause: StopCause,
     ) {
-        if let Some(plays) = self.playback.remove(&(scope.clone(), slot)) {
+        // 欄は残して中身だけ空ける（次の発火で表を確保し直さない）。
+        if let Some(plays) = self.playback.get_mut(&(scope.clone(), slot)) {
             let table = match slot {
                 Slot::Shell => Some(&self.config.shell_table),
                 Slot::Balloon => self.config.balloon_tables.get(scope),
             };
             let anims = table.map_or(&[][..], |t| t.animations(left));
-            let mut ids: Vec<u32> = plays.into_keys().collect();
+            let mut ids: Vec<u32> = plays.drain().map(|(id, _)| id).collect();
             ids.sort_unstable();
             for id in ids {
                 let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);

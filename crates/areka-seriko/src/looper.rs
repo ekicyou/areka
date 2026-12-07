@@ -986,6 +986,9 @@ impl LoopRuntime {
 }
 
 #[cfg(test)]
+#[path = "looper_alloc_tests.rs"]
+mod alloc_tests;
+#[cfg(test)]
 #[path = "looper_always_tests.rs"]
 mod always_tests;
 #[cfg(test)]
