@@ -94,6 +94,7 @@ fn the_receiver_drops_queued_messages_when_dropped() {
     let item = Arc::new(());
     let (tx, rx) = retained_channel();
     tx.send(Arc::clone(&item)).unwrap();
+    tx.send_burst(Arc::clone(&item)).unwrap();
     drop(rx);
     assert_eq!(Arc::strong_count(&item), 1);
     assert!(tx.send(Arc::clone(&item)).is_err());
@@ -113,22 +114,167 @@ fn a_blocked_recv_wakes_on_send_and_on_the_last_sender_drop() {
 }
 
 #[test]
-fn the_capacity_grown_by_a_burst_is_kept_until_shrunk() {
+fn the_capacity_grown_by_send_is_kept_after_receiving() {
     let (tx, rx) = retained_channel::<u32>();
     for i in 0..64 {
         tx.send(i).unwrap();
     }
-    for _ in 0..62 {
-        rx.recv().unwrap();
-    }
     let grown = rx.capacity();
     assert!(grown >= 64, "{grown}");
+    for i in 0..64 {
+        assert_eq!(rx.recv(), Ok(i));
+    }
     assert_eq!(rx.capacity(), grown, "受けても縮めない");
+}
 
-    rx.shrink_to(4);
-    let shrunk = rx.capacity();
-    assert!((4..grown).contains(&shrunk), "{shrunk}");
-    assert_eq!((rx.recv(), rx.recv()), (Ok(62), Ok(63)));
+#[test]
+fn both_lanes_are_received_in_send_order() {
+    let (tx, rx) = retained_channel::<u32>();
+    let lanes = [false, true, true, false, true, false, false, true];
+    for (i, burst) in lanes.into_iter().enumerate() {
+        let i = i as u32;
+        if burst {
+            tx.send_burst(i).unwrap();
+        } else {
+            tx.send(i).unwrap();
+        }
+    }
+    drop(tx);
+    let got = [
+        rx.recv().ok(),
+        rx.try_recv().ok(),
+        rx.recv_timeout(Duration::ZERO).ok(),
+        rx.recv().ok(),
+        rx.try_recv().ok(),
+        rx.recv_timeout(Duration::ZERO).ok(),
+        rx.recv().ok(),
+        rx.recv().ok(),
+        rx.recv().ok(),
+    ];
+    assert_eq!(
+        got,
+        [
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(5),
+            Some(6),
+            Some(7),
+            None
+        ]
+    );
+}
+
+#[test]
+fn burst_taken_counts_only_messages_received_from_the_burst_lane() {
+    let (tx, rx) = retained_channel::<u32>();
+    tx.send(0).unwrap();
+    tx.send_burst(1).unwrap();
+    tx.send_burst(2).unwrap();
+    tx.send(3).unwrap();
+    assert_eq!(rx.burst_taken(), 0, "積んだだけでは数えない");
+    let mut seen = Vec::new();
+    while let Ok(v) = rx.try_recv() {
+        seen.push((v, rx.burst_taken()));
+    }
+    assert_eq!(seen, [(0, 0), (1, 1), (2, 2), (3, 2)]);
+}
+
+#[test]
+fn capacity_is_the_steady_lane_and_send_burst_does_not_grow_it() {
+    let (tx, rx) = retained_channel::<u32>();
+    tx.send(0).unwrap();
+    let steady = rx.capacity();
+    assert_eq!(rx.burst_capacity(), 0);
+    for i in 1..=500 {
+        tx.send_burst(i).unwrap();
+    }
+    assert_eq!(
+        rx.capacity(),
+        steady,
+        "トークの列へ積んでも定常の列は伸びない"
+    );
+    assert!(rx.burst_capacity() >= 500, "{}", rx.burst_capacity());
+}
+
+#[test]
+fn send_does_not_touch_the_burst_lane() {
+    let (tx, rx) = retained_channel::<u32>();
+    for i in 0..500 {
+        tx.send(i).unwrap();
+    }
+    assert_eq!(rx.burst_capacity(), 0);
+    assert_eq!(rx.burst_taken(), 0);
+}
+
+#[test]
+fn release_burst_frees_the_burst_lane_only_when_it_is_empty() {
+    let (tx, rx) = retained_channel::<u32>();
+    tx.send(0).unwrap();
+    for i in 1..=64 {
+        tx.send_burst(i).unwrap();
+    }
+    let steady = rx.capacity();
+    let grown = rx.burst_capacity();
+    for i in 0..=63 {
+        assert_eq!(rx.recv(), Ok(i));
+    }
+
+    rx.release_burst();
+    assert_eq!(rx.burst_capacity(), grown, "積み残しがあるうちは返さない");
+    assert_eq!(rx.recv(), Ok(64));
+
+    rx.release_burst();
+    assert_eq!(rx.burst_capacity(), 0, "空になったら返す");
+    assert_eq!(rx.capacity(), steady, "定常の列の容量は保つ");
+    assert_eq!(rx.burst_taken(), 64, "返しても数は戻らない");
+
+    tx.send_burst(65).unwrap();
+    tx.send(66).unwrap();
+    assert_eq!((rx.recv(), rx.recv()), (Ok(65), Ok(66)));
+}
+
+#[test]
+fn a_blocked_recv_wakes_on_send_burst() {
+    let (tx, rx) = retained_channel::<u32>();
+    let sender = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(20));
+        tx.send_burst(42).unwrap();
+    });
+    assert_eq!(rx.recv(), Ok(42));
+    assert_eq!(rx.recv(), Err(mpsc::RecvError));
+    sender.join().unwrap();
+}
+
+#[test]
+fn send_burst_after_the_receiver_is_dropped_returns_the_value() {
+    let (tx, rx) = retained_channel::<u16>();
+    drop(rx);
+    assert_eq!(tx.send_burst(3), Err(mpsc::SendError(3)));
+}
+
+#[test]
+fn steady_sends_after_a_released_burst_do_not_allocate() {
+    let session = AllocSession::begin();
+    let (tx, rx) = retained_channel::<u64>();
+    let idle_round = || {
+        for i in 0..4 {
+            tx.send(i).unwrap();
+        }
+        for i in 0..4 {
+            assert_eq!(rx.try_recv(), Ok(i));
+        }
+    };
+    idle_round();
+    for i in 0..500 {
+        tx.send_burst(i).unwrap();
+    }
+    while rx.try_recv().is_ok() {}
+    rx.release_burst();
+    let (_, tally) = session.window(idle_round);
+    assert_eq!((tally.allocs, tally.reallocs), (0, 0), "{tally:?}");
 }
 
 #[test]

@@ -101,6 +101,10 @@ pub enum SerikoMsg {
     Reshow { actor: ActorKey },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
+    /// トークの終わり（合図か置き直しの知らせを送った複製が落ちるときに 1 回・その後に届く）。
+    ///
+    /// 受信ループはこれを受けて inbox のトークの列の容量を返す。
+    TalkEnded,
 }
 
 /// 定義の差し替えの依頼の中身。
@@ -155,20 +159,47 @@ impl std::fmt::Debug for SerikoReplace {
 /// 単一の出力契約 [`dola::cue::CueSink`] を実装する送出ブリッジ（cue 再生ランタイムが保持する結線契約）。
 ///
 /// inbox の送り口（[`areka_actor::RetainedSender`]）を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
+/// トークの物（合図・置き直しの知らせ・トークの終わり）は inbox のトークの列へ、ほかは定常の列へ積む
+/// （届く順はどちらも合わせて送った順）。
 /// broadcast された全 cue が本 sink へ届き、担当（Shell）選別は `handle_message` の演者側
 /// relevance（`cue_target_of`）が行う。
 ///
-/// `Clone` を導出する（内側の送り口は常に `Clone`）。全 clone は単一の
+/// `Clone` を実装する（内側の送り口は常に `Clone`）。全 clone は単一の
 /// seriko アクター inbox への送信端であり配送意味は同一（cue 再生ランタイム・`areka_ghost::boot`
 /// が要求する `dola::cue::CueSink + Clone + Send + 'static` を満たし、dispatcher が talk ごとに
 /// sink を clone しても全 cue が同一 inbox へ FIFO 到着する）。
-#[derive(Clone)]
 pub struct SerikoSink {
     tx: areka_actor::RetainedSender<SerikoMsg>,
     /// 今のシェルとバルーンの事実（複製はみな同じ置き場を指す・装着の前は `None`）。
     /// 差し替えの依頼は書き込みの鍵の中で、知らせ付きの合図は読みの鍵の中で送るので、
     /// どの合図も seriko の本体が使う定義と同じ事実で判定される。
     facts: Arc<RwLock<Option<SkinFacts>>>,
+    /// この複製がトークの物を 1 つ以上送った（＝落ちるときに [`SerikoMsg::TalkEnded`] を送る）。
+    started: bool,
+}
+
+/// 複製＝トークの境界: 複製は「トークの物を送った」の印を偽から始める（`EmoTextSink` と同じ手口）。
+impl Clone for SerikoSink {
+    fn clone(&self) -> Self {
+        Self {
+            tx: self.tx.clone(),
+            facts: Arc::clone(&self.facts),
+            started: false,
+        }
+    }
+}
+
+/// トークの終わり——トークの物を送った複製が落ちるときに [`SerikoMsg::TalkEnded`] を 1 回送る。
+///
+/// 送れないのはアクターが止まった後だけなので、[`SerikoSink::send_tick`] と同じく `debug!` で戻る。
+impl Drop for SerikoSink {
+    fn drop(&mut self) {
+        if self.started && self.tx.send_burst(SerikoMsg::TalkEnded).is_err() {
+            tracing::debug!(
+                "seriko: inbox が消失; トークの終わりを配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
+    }
 }
 
 impl SerikoSink {
@@ -180,6 +211,7 @@ impl SerikoSink {
         Self {
             tx,
             facts: Arc::default(),
+            started: false,
         }
     }
 
@@ -267,7 +299,8 @@ impl SerikoSink {
     /// では panic するため用いず、[`tracing::error!`] で落とした発火を記録して戻る
     /// （silent failure 禁止／通常運転で panic しない）。
     fn deliver(&mut self, cue: TalkCue) {
-        if let Err(err) = self.tx.send(SerikoMsg::Cue(cue)) {
+        self.started = true;
+        if let Err(err) = self.tx.send_burst(SerikoMsg::Cue(cue)) {
             // Err の内側に move された SerikoMsg::Cue から発火の識別情報を復元してログへ載せる。
             let SerikoMsg::Cue(dropped) = err.0 else {
                 unreachable!("emit が送るのは常に SerikoMsg::Cue");
@@ -308,7 +341,11 @@ impl dola::cue::CueSink for SerikoSink {
     /// 置き直しの知らせだけを [`SerikoMsg::OriginSet`] として合図と同じ口へ積む。最初の起点の知らせは
     /// 送らない（seriko は起点を持たない）。積めなかったときは `deliver` と同じく `error!` 1 行のみ。
     fn origin_set(&mut self, notice: OriginNotice) {
-        if notice.previous.is_some() && self.tx.send(SerikoMsg::OriginSet(notice)).is_err() {
+        if notice.previous.is_none() {
+            return;
+        }
+        self.started = true;
+        if self.tx.send_burst(SerikoMsg::OriginSet(notice)).is_err() {
             tracing::error!(
                 effective_at = %notice.effective_at,
                 "seriko inbox が消失: 置き直しの知らせを配送できず破棄した（受信端全消失）"
@@ -337,6 +374,15 @@ fn judge(facts: &SkinFacts, cue: &TalkCue) -> Option<DetectionPoint> {
 /// `out.send` を散らさないことで、発行の観測点・不変条件を一箇所に集約する。
 fn emit_display<O: SurfaceOutput>(out: &mut O, command: DisplayCommand) {
     out.send(command);
+}
+
+/// トークの物（合図・置き直しの知らせ）を捌く間の出口: 出る指令を [`SurfaceOutput::send_talk`] へ回す。
+struct TalkLane<'a, O>(&'a mut O);
+
+impl<O: SurfaceOutput> SurfaceOutput for TalkLane<'_, O> {
+    fn send(&mut self, command: DisplayCommand) {
+        self.0.send_talk(command);
+    }
 }
 
 /// アクター起動: 解決テーブル＋静的 bind 集合＋bind 名前解決層＋出力先を受け、独立スレッドで
@@ -390,7 +436,7 @@ where
         // 1 つだけなので、知らせはいつも最後の差し替えの物（届かずに終わった切替の材料は次の差し替えが
         // 上書きする）。
         let mut next_routing = None;
-        let mut on_msg = move |msg: SerikoMsg| -> ControlFlow<()> {
+        let on_msg = move |msg: SerikoMsg| -> ControlFlow<()> {
             // 差し替えの依頼は定義を所有するこの殻が先に捌く（handle_message の署名は不変）。
             if let SerikoMsg::TextRoutingApplied { at } = msg {
                 match next_routing.take() {
@@ -481,6 +527,16 @@ where
                 loop_runtime.drain_shifts(&mut |shift| emit_display(&mut out, shift));
                 return ControlFlow::Continue(());
             }
+            if matches!(msg, SerikoMsg::Cue(_) | SerikoMsg::OriginSet(_)) {
+                return handle_message(
+                    &resolver,
+                    &bind_resolver,
+                    &mut states,
+                    &mut loop_runtime,
+                    &mut TalkLane(&mut out),
+                    msg,
+                );
+            }
             handle_message(
                 &resolver,
                 &bind_resolver,
@@ -490,15 +546,28 @@ where
                 msg,
             )
         };
-        // `run_inbox` は std の受け口だけを受けるので、同じ終わり方（Break か全送り口の切断）で回す。
-        while let Ok(msg) = rx.recv() {
-            if on_msg(msg).is_break() {
-                break;
-            }
-        }
+        run_inbox(&rx, on_msg);
     });
 
     (SerikoSink::new(tx), actor)
+}
+
+/// 受信ループ（`areka_actor::run_inbox` と同じ終わり方: Break か全送り口の切断）。
+///
+/// トークの終わりを受けたら inbox のトークの列の容量を返す。別のトークの物が積み残っていれば返さず、
+/// そのトークの終わりで返る。
+fn run_inbox(
+    rx: &areka_actor::RetainedReceiver<SerikoMsg>,
+    mut on_msg: impl FnMut(SerikoMsg) -> ControlFlow<()>,
+) {
+    while let Ok(msg) = rx.recv() {
+        if matches!(msg, SerikoMsg::TalkEnded) {
+            rx.release_burst();
+        }
+        if on_msg(msg).is_break() {
+            break;
+        }
+    }
 }
 
 /// シェルの差し替えで今の面を替えたスコープ 1 つぶんの記録。
@@ -656,6 +725,8 @@ fn dispatch_message<O: SurfaceOutput>(
     let cue = match msg {
         // 積み残しは受信ループを抜けて受け口が drop される時に破棄される。
         SerikoMsg::Close => return ControlFlow::Break(()),
+        // 容量を返すのは受信ループの仕事で、状態は変わらない。
+        SerikoMsg::TalkEnded => return ControlFlow::Continue(()),
         // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、出る指令を単一発行点 `emit_display`
         // だけで発行する。表示中 slot が 1 つもない tick は何も出さない＝完全 no-op。
         SerikoMsg::Tick { now } => {
@@ -953,6 +1024,9 @@ mod dispatch_tests;
 #[cfg(test)]
 #[path = "actor_event_time_tests.rs"]
 mod event_time_tests;
+#[cfg(test)]
+#[path = "actor_inbox_capacity_tests.rs"]
+mod inbox_capacity_tests;
 #[cfg(test)]
 #[path = "actor_origin_tests.rs"]
 mod origin_tests;

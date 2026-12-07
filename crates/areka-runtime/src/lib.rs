@@ -581,7 +581,7 @@ pub fn wire_runtime(
         naming_defaults: naming_defaults(default_surfaces),
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
-    // `CueSink` を実装し `#[derive(Clone)]` 済みゆえ spawn_seriko の戻り値を直接 surface sink として束へ載せる。
+    // `CueSink` と `Clone` を実装しているので spawn_seriko の戻り値を直接 surface sink として束へ載せる。
     // `bind_resolver`（実名前解決表）を seriko の起動へ値渡しで配線する。bind cue（`\![bind]`）の
     // 着せ替え名解決はこの実表が担う。
     let (surface_sink, seriko_handle) = spawn_seriko(

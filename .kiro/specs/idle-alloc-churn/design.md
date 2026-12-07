@@ -210,6 +210,9 @@ crates/areka-actor/src/
 - 新: `crates/areka/src/runtime_tests/alloc_idle_tests.rs`（spine の足場で、待機の時間の並びを 2 回回し 2 回目を数える）・`crates/areka/src/runtime_tests/alloc_talk_tests.rs`（同じトークを 2 回・残骸 0）。`runtime_tests` の親から `#[path]` で繋ぐ。
 
 **トークの寿命の物**（下の「TalkLifetimeOwnership」）
+- `crates/areka-actor/src/retained.rs` — 受け口の列を定常の列とトークの列の 2 本にし、トークの列の容量を返す口を足す（「RetainedChannel」の追補）。
+- `crates/areka-seriko/src/actor.rs`・`output.rs` — トークの物をトークの列へ積み、トークの終わり（`SerikoMsg::TalkEnded`）で inbox のトークの列を返す。合図から出る表示の指令をトークの道（`SurfaceOutput::send_talk`）へ出す。
+- `crates/areka-runtime/src/adapter.rs`・`frame/drain_resnap.rs` — `PresentBridge::send_talk` がトークの列へ積み、取り出しの相がトークの列から取ったフレームの終わりに列の容量を返して作業の入れ物を待機の大きさへ戻す。
 - `crates/areka-emo-text/src/state.rs` — トークの組み上げの状態（文字送りの作業の物・組み上げの途中の物）をトークの持ち主の欄にまとめ、表示に要る物（見えている行）と分ける。
 - `crates/areka-emo-text/src/viewbox_draw_record.rs` — 文字が 1 つ進むフレームの作業の物（`dots`・`tiles`）をトークの持ち主の欄から借りる。
 - `crates/areka-emo-text/src/actor.rs` — 合図の列が終わった時（トークの終わり）にトークの持ち主の欄を捨てる。
@@ -640,7 +643,33 @@ where
 **実装の注記**
 - Integration: `SerikoSink` の送り口の型と `PresentBridge` の送り口・`FrameWiring` の受け口の型が替わる。`spawn_seriko` の戻りの形は変わらない。
 - Validation: std の `mpsc` と同じ振る舞いのテスト（順・切断・時間切れ）と、温まりの後の送受の確保 0。
-- 容量を返す口: `RetainedReceiver::shrink_to(idle_capacity)`。受け口の持ち主が、トークの終わり（合図の列の終わり）を知った時に呼び、トークの山で伸びた容量を待機の高水位へ戻す（戻す時の確保はトークの間の一時の確保として許す・要件 10.3）。待機の高水位は温まりの後に 1 度だけ測って持つ。
+- 容量を返す口: `RetainedReceiver::release_burst()`。受け口の持ち主が、トークの終わり（合図の列の終わり）を知った時に呼び、トークの山で伸びた容量を返す（戻す時の確保はトークの間の一時の確保として許す・要件 10.3）。形は下の追補。
+
+##### 追補: 2 本の列（定常の列とトークの列）
+
+上の「責務と決まり」の `State` の `VecDeque<T>` 1 本と Service Interface を、次の形に置き換える。
+
+```rust
+impl<T> RetainedSender<T> {
+    pub fn send(&self, value: T) -> Result<(), std::sync::mpsc::SendError<T>>;
+    pub fn send_burst(&self, value: T) -> Result<(), std::sync::mpsc::SendError<T>>;
+}
+
+impl<T> RetainedReceiver<T> {
+    pub fn capacity(&self) -> usize;
+    pub fn burst_capacity(&self) -> usize;
+    pub fn burst_taken(&self) -> u64;
+    pub fn release_burst(&self);
+}
+```
+
+- 受け口は列を 2 本持つ。**定常の列**（`send`）は待機の毎フレームの物を運び、伸びた容量を保つ。**トークの列**（`send_burst`）はトークの物を運び、受け口の持ち主が `release_burst` で容量を返す（列が空の時だけ返す。積み残しがあれば何もしない）。
+- どちらの列の値にも送った順の通し番号を付け、受けは 2 本の先頭のうち番号の小さい方を取る。列をまたいでも送った順に受ける（不変「送った順に受ける」はそのまま）。
+- 容量が伸びるのは積む時なので、どちらの列に積むかは送り手が積む時に決める。受ける側で「今の容量が待機の物か」を推し量らない。定常の列にはトークの物が積まれないので、その容量は待機の高水位のまま残る（測って持つ値は無い）。
+- `capacity` は定常の列の容量、`burst_capacity` はトークの列の容量。`burst_taken` はトークの列から受けた通算の数（減らない）で、持ち主は取り出しの前後の差で「トークの物を取ったか」を知る。
+- seriko の inbox: `SerikoSink` が送る合図・置き直しの知らせ・トークの終わり（`SerikoMsg::TalkEnded`。トークの物を送った複製が落ちる時に 1 回）はトークの列、刻み・窓の知らせ・差し替えの依頼などは定常の列に積む。受信ループは `TalkEnded` を受けた時に `release_burst` を呼ぶ（別のトークの物が積み残っていれば、そのトークの終わりで返る）。
+- 表示の指令: seriko は合図と置き直しの知らせを捌く間に出る指令を `SurfaceOutput::send_talk` へ出し、`PresentBridge` はそれをトークの列へ積む。`send_talk` の既定は `send` と同じで、上書きしない出口ではトークの指令も定常の列に積まれる。取り出しの相（`run_drain_phase`）は取り出しの前後の `burst_taken` を比べ、トークの列から 1 つでも取ったフレームの終わりに `release_burst` を呼び、取り出しの作業の入れ物 5 つ（受けた物・残す物・後の表示の控え・当てる指令・表示した target）を待機の大きさへ戻す。取らなかったフレームでは、その時の容量を待機の大きさ（それまでの最大）として持つ。
+- Validation: 列をまたぐ順、`burst_taken` の数え方、`release_burst` が空の時だけ返し定常の列の容量を変えないこと、長いトークの後に inbox の定常の列の容量が変わらずトークの列の容量が 0 であること、1 フレームの上限を越えるトークの山の後に取り出しの作業の入れ物が待機の大きさへ戻ること、同じ量を定常の列で送ると待機の大きさとして残ること（較正）。
 
 #### SerikoIdleTick
 
@@ -746,7 +775,7 @@ where
 **State Management（規則）**
 - **トークの持ち主**: 合図の写し（dola の `CuePlayer` が受け手ごとに配る合図・`EmoTextSink::preview` の先読み）・文字送りの作業の入れ物・組み上げの途中の物は、トークの寿命の持ち主（トークごとに作られて捨てられる物: sakura の per-talk の再生・dola のトークの `CuePlayer`・emo-text のトークの組み上げの状態）の欄に置く。合図の列が終わった時（トークの終わり）に持ち主ごと捨てる。
 - **残してよい物**: 画面に出ている物を描くのに要る物（`TextLayerState` の見えている行・見えている行の絵の控え・面）。次のトークの物に置き換わった時に返す（置き換えは代入で、前の物は捨てられる）。
-- **大きさがトークの中身で決まる物**: 運び手の容量（トークの合図の山で伸びる）と、文字の作業の入れ物（トークの行の数で伸びる）は、トークの終わりに待機の大きさへ戻す（`shrink_to`・捨てて作り直す）。戻す時の確保はトークの間の一時の確保として許す（10.3）。
+- **大きさがトークの中身で決まる物**: 運び手の容量（トークの合図の山で伸びる）と、文字の作業の入れ物（トークの行の数で伸びる）は、トークの終わりに待機の大きさへ戻す。運び手はトークの物をトークの列に積み、列の容量ごと返す（「RetainedChannel」の追補）。文字の作業の入れ物は `shrink_to`・捨てて作り直す。戻す時の確保はトークの間の一時の確保として許す（10.3）。
 - **大きさがシェルと scope で決まる物**: seriko・wintf・バルーンの見え方・コマの提示の作業の入れ物は、長く生きる持ち主が持ち続ける（大きさはシェルの定義と scope の数で決まり、トークでは伸びない）。
 - **上限のある控え**: 字の幅の控え・MCP の記録の履歴は残骸に数えない（別の spec が上限を持つ）。
 - **守り方**: AllocGates の「トークの残骸」（同じトークを 2 回・2 回目の区間の `live_delta == 0`）と「高水位の残り」（長いトーク → 短いトークと、短いトーク → 短いトークで、短いトークの後に生きている量が同じ）。
