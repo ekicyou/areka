@@ -85,7 +85,10 @@ fn blend_mode(kind: BlendKind) -> D2D1_BLEND_MODE {
 /// 計画を根の下の節へ写す。画面と画面の外が同じ写しを使う。
 pub(crate) struct DrawNodes {
     root: Entity,
+    /// `slots[..live]` が見えている節、`slots[live..]` は計画が短くなって隠してある節（伸びたら戻して使う）。
     slots: Vec<Slot>,
+    live: usize,
+    parents: Vec<Entity>,
     /// 節の葉を記録した装置（替われば残す節の葉も差し替える）。
     device: Option<ID2D1Device>,
     /// 節の葉の直し方（替われば残す節の葉も差し替える）。
@@ -104,12 +107,17 @@ impl DrawNodes {
         Self {
             root,
             slots: Vec::new(),
+            live: 0,
+            parents: Vec::new(),
             device: None,
             tone: LeafTone::AsIs,
         }
     }
 
     /// 計画を根の下の節へ写し、作り直した項の数を返す。同じ位置の項が等しければ節を変えない（版を上げない）。
+    ///
+    /// 計画が短くなって余った後ろの節は消さずに隠し、次に伸びたら見えるように戻して使う（戻した項も
+    /// 作り直した数に入れる）。形の違う所から後ろは、隠してある節も含めて消す。
     ///
     /// `gpu` の装置か `tone` が前の写しと違えば、残す節の葉も差し替える。絵の節には `tone` で直した葉を載せる。
     pub(crate) fn sync(
@@ -125,18 +133,29 @@ impl DrawNodes {
             .zip(&plan.items)
             .take_while(|(slot, item)| shape(&slot.item) == shape(item))
             .count();
-        self.drop_from(world, keep);
+        if keep < plan.items.len() {
+            self.drop_from(world, keep);
+        }
+        let shown = self.live.min(keep);
         let relink = self.device.as_ref() != Some(gpu.device()) || self.tone != tone;
-        let mut parents = vec![self.root];
+        let parents = &mut self.parents;
+        parents.clear();
+        parents.push(self.root);
         for (i, item) in plan.items.iter().enumerate() {
             if i < keep {
-                if relink || self.slots[i].item != *item {
+                let back = i >= shown;
+                if back {
+                    // 隠している間の装置・直し方の替わりを取りこぼさないよう、葉は必ず差し替える。
+                    update(world, gpu, &mut self.slots[i], item, true, tone)?;
+                    show(world, &self.slots[i], true);
+                } else if relink || self.slots[i].item != *item {
                     update(world, gpu, &mut self.slots[i], item, relink, tone)?;
                 }
             } else {
                 let parent = *parents.last().expect("根は消えない");
                 self.slots.push(spawn(world, gpu, parent, item, tone)?);
             }
+            self.live = self.live.max(i + 1);
             match item {
                 PlanItem::GroupBegin { .. } => {
                     parents.push(self.slots[i].node.expect("まとめは節を持つ"));
@@ -147,21 +166,28 @@ impl DrawNodes {
                 _ => {}
             }
         }
+        for slot in self.slots.iter().take(self.live).skip(plan.items.len()) {
+            show(world, slot, false);
+        }
+        self.live = plan.items.len();
         self.device = Some(gpu.device().clone());
         self.tone = tone;
-        Ok(plan.items.len() - keep)
+        Ok(plan.items.len() - shown)
     }
 
     /// 写してある計画の項（テストの観測口）。
     #[cfg(test)]
     pub(crate) fn items(&self) -> Vec<PlanItem> {
-        self.slots.iter().map(|s| s.item.clone()).collect()
+        self.slots[..self.live]
+            .iter()
+            .map(|s| s.item.clone())
+            .collect()
     }
 
     /// 写した節の実体（切り抜きの節を含む・テストの観測口）。
     #[cfg(test)]
     pub(crate) fn entities(&self) -> Vec<Entity> {
-        self.slots
+        self.slots[..self.live]
             .iter()
             .flat_map(|s| [s.clip, s.node])
             .flatten()
@@ -169,12 +195,25 @@ impl DrawNodes {
     }
 
     fn drop_from(&mut self, world: &mut World, keep: usize) {
+        self.live = self.live.min(keep);
         // 後ろから消すので、まとめの子は親より先に消える。
         for slot in self.slots.drain(keep..).rev() {
             for e in [slot.node, slot.clip].into_iter().flatten() {
                 let _ = world.try_despawn(e);
             }
         }
+    }
+}
+
+/// 項の外側の実体（切り抜きの節が在ればそれ）の可視を合わせる（同じなら書かない）。
+fn show(world: &mut World, slot: &Slot, visible: bool) {
+    if let Some(mut visual) = slot
+        .clip
+        .or(slot.node)
+        .and_then(|e| world.get_mut::<Visual>(e))
+        && visual.is_visible != visible
+    {
+        visual.is_visible = visible;
     }
 }
 

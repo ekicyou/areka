@@ -219,3 +219,6 @@ mod hit_scale_tests;
 #[cfg(test)]
 #[path = "presenter_hit_picture_tests.rs"]
 mod hit_picture_tests;
+
+#[cfg(test)]
+mod show_alloc_tests;

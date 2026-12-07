@@ -144,7 +144,7 @@
   - _Dispatch: standard — 決定論の並びに数える区間と較正を組む_
   - _Requirements: 2.6, 5.1, 5.4, 5.5_
 
-- [ ] 7. (P) コマが進むフレームの UI 側の提示を確保なしにする
+- [x] 7. (P) コマが進むフレームの UI 側の提示を確保なしにする
   - コマが進むフレームの提示（提示の受け取り → 描く計画 → wintf の描き直しの依頼）の作業の入れ物を presenter が持ち、`clear` して使い回す
   - 描く計画の控えが当たるコマは計画を作らずに控えから借りる。既存の名を付けた発生点の数えはそのまま残す
   - emo-present の `lib.rs` に `#[cfg(test)] #[global_allocator]` の宣言を 1 行足す
@@ -331,3 +331,4 @@
 - バルーンの見え方の相: 表示の状態が変わったかは観測してはじめて分かる（字の数は時刻の関数）ので、観測は毎フレーム集め、入れ物の使い回しで確保だけを 0 にした。scopes と ActorKey は表が変わった時だけ作る。
 - seriko の舞台の答え: 世代は `ScopeStates.stage_revision`（`touch_stage` だけが進める）、答えは `LoopRuntime.stage`（`StageView`）が持つ。設計の「ScopeStates が答えと世代を持つ」と字面が違う理由は、`on_tick` が答えを借りたまま `states.commit_pattern(&mut)` を呼ぶ借用の衝突。再生の欄は空でも残す（読み手は `!pb.is_empty()` で見る）。
 - wintf の入力の段: `dispatch_pointer_events(world)` を直に呼ぶテストが crate の外にあるので、作業の列は `Local` でなくスレッドごとの `Cell<Vec>` の take/set で使い回す。当たりの名前（`HitTestResult.region`・`ShapeRegion.name`）は `Arc<str>`＝wintf の公開の型が変わった（版上げはリリースの側）。
+- コマの提示（UI 側）: 計画が短くなった時、後ろの描画の節は消さず `Visual.is_visible` を偽にして預け、伸びた時に `update(relink=true)` で戻す（消して作り直すと bevy の `Entities::meta` が伸びる）。空の計画でも節は target の取り外し（mount の despawn）まで残る。控えに外れる計画の組み立ての作業の入れ物は emo-compose の `PlanScratch.mix`（`MixScratch`）で使い回す（持ち場を emo-compose へ広げた）。設計の PresenterFrameIdle には書かれていない形。

@@ -98,15 +98,39 @@ struct Inner {
 type Picture = Option<(ElementId, Mix)>;
 
 /// 入れ子の段の描き方。
+#[derive(Debug)]
 struct Nest {
     grouped: bool,
     /// まとめの外の層の左上。
     outer: (i64, i64),
 }
 
+/// 計画の項を作る作業の入れ物（合成器が持ち、空にして使い回す）。
+#[derive(Debug, Default)]
+pub(crate) struct MixScratch {
+    inner: Vec<Inner>,
+    pictures: Vec<Picture>,
+    open: Vec<usize>,
+    nests: Vec<Nest>,
+}
+
+impl MixScratch {
+    /// 入れ物の容量（テスト用・繰り返しの合成で増えないことを見る）。
+    #[cfg(test)]
+    pub(crate) fn capacities(&self) -> [(&'static str, usize); 4] {
+        [
+            ("mix.inner", self.inner.capacity()),
+            ("mix.pictures", self.pictures.capacity()),
+            ("mix.open", self.open.capacity()),
+            ("mix.nests", self.nests.capacity()),
+        ]
+    }
+}
+
 /// 命令の列 `ops` と入れ子の印 `marks` から計画の項を `items` へ足す（描けない語の命令は入れない）。
 pub(crate) fn push_items(
     items: &mut Vec<PlanItem>,
+    scratch: &mut MixScratch,
     ops: &[BlitOp],
     marks: &[Mark],
     world: &EmoWorld,
@@ -118,10 +142,16 @@ pub(crate) fn push_items(
         .world()
         .get_resource::<AsisPictures>()
         .map_or(&empty, |a| &a.0);
-    let (inner, pictures) = walk(ops, marks, &has_rows, asis, atlas);
+    walk(scratch, ops, marks, &has_rows, asis, atlas);
+    let MixScratch {
+        inner,
+        pictures,
+        nests: stack,
+        ..
+    } = scratch;
+    stack.clear();
 
     let (mut origin, mut first) = ((0i64, 0i64), true);
-    let mut stack: Vec<Nest> = Vec::new();
     for event in events(ops, marks) {
         match event {
             Event::Op(i, op) => {
@@ -215,15 +245,24 @@ fn close(items: &mut Vec<PlanItem>, nest: &Nest, origin: &mut (i64, i64), first:
 /// 入れ子の段ごと（`marks` の添字）の中身と、命令ごとの描く絵。中身は開きの印の欄だけが意味を持つ。
 /// element定義を持たない面を `asis` で置く段では、直に置く絵を `asis` 用の絵にする。
 fn walk(
+    scratch: &mut MixScratch,
     ops: &[BlitOp],
     marks: &[Mark],
     has_rows: &impl Fn(u32) -> bool,
     asis: &HashMap<ElementId, ElementId>,
     atlas: &AtlasTable,
-) -> (Vec<Inner>, Vec<Picture>) {
-    let mut inner = vec![Inner::default(); marks.len()];
-    let mut pictures: Vec<Picture> = vec![None; ops.len()];
-    let mut stack: Vec<usize> = Vec::new();
+) {
+    let MixScratch {
+        inner,
+        pictures,
+        open: stack,
+        ..
+    } = scratch;
+    inner.clear();
+    inner.resize(marks.len(), Inner::default());
+    pictures.clear();
+    pictures.resize(ops.len(), None);
+    stack.clear();
     let asis_face = |k: usize| match marks[k] {
         Mark::Open { surface, word, .. } => word == NestWord::Asis && !has_rows(surface),
         Mark::Close { .. } => false,
@@ -279,13 +318,12 @@ fn walk(
                 }
             }
             Event::Mark(k, Mark::Open { .. }) => stack.push(k),
-            Event::Mark(_, Mark::Close { .. }) => leave(&mut inner, &mut stack),
+            Event::Mark(_, Mark::Close { .. }) => leave(inner, stack),
         }
     }
     while !stack.is_empty() {
-        leave(&mut inner, &mut stack);
+        leave(inner, stack);
     }
-    (inner, pictures)
 }
 
 /// element定義の行を 1 行以上持つ面か（ファイル名の慣習で置いた土台の絵は行に数えない）。
