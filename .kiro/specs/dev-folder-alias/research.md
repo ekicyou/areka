@@ -246,3 +246,89 @@
 12. **メニューの「ネットワーク更新」**: エイリアスのゴーストのときに選べる形のまま（押すと失敗が知らされる）か、選べない形にするか（要件は触れていない・`can_update` の数行）。
 
 **要件の議論の結果（2026-12-07・全議題を推奨案で確定）**: 1＝表は作業フォルダの並びで名前はその末尾（N2）・2＝MCP の `set_property` の受け口でエイリアスの鍵だけを受ける（M2）・5＝エイリアス → ゴーストの中 → 置き場・6＝環境変数は種類ごとに 3 本で記憶と混ぜず置き換え・7＝次の起動から・8＝絶対パスだけ・9＝`readonly`・10＝`OnInstallFailure` の Reference0＝`unsupported`・11＝隠れたままで info・12＝メニューの更新は選べるまま。表の持たせ方（4）と書式（3）は設計の段で決める。
+
+---
+
+# 設計の段の調べと決め（2026-12-07・`kiro-spec-design -y`）
+
+## Summary
+- **Feature**: `dev-folder-alias`
+- **Discovery Scope**: Extension（既存の根の並び・和の列挙・インストール・更新・MCP の受け口への足し算）。調べは light（外の依存の追加なし）。
+- **使った手引き**: `kiro-spec-design` の `design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、steering の `structure.md`（兄弟テスト・1,000 行）・`logging.md`（`event` の構造化欄）。領域のスキル（UI・アクセシビリティ）は当たらない。
+- **Key Findings**:
+  - 鍵の表の行が無い名前は、決まった書き手（`Kvs::put`）で書いても住み場所が揮発（自由な鍵）になり、ファイルに残らない（`kvs.rs` の `split_write` は書き手に関わらず `rule_of(...).home` で振り分ける）。ギャップ分析の案 M2 の「`kvs.put` で App の層へ書く」は、鍵の表に `Home::File` の行が在ることが前提になる。
+  - シェルのマウントは 5 か所が名前で運ぶ（起動の決め・SHIORI の組み直し・読み直し・切替・配置）。うち `switch_assets.rs`（`windows` を使う）と `current_shell_folder`（`ghost_session_handle.rs`・同）は触れない。どれも最後は `resolve_with_shell` の `shell: Option<&str>` を素通しするので、その欄に絶対パスを入れる約束 1 つで全部に届く。
+  - `offline_dump/mod.rs` は `windows` を使う（COM の初期化）。`shell_candidates(ghost_dir)` の形はそのために残す。
+
+## Research Log
+
+### 鍵の表と書きの道（`areka-sylphya`）
+- **Sources**: `keytable.rs`（`file()`＝`Home::File`＋`FixedWriterOnly`・`rule_of` の見つけ方）・`kvs.rs`（`Kvs::set`＝名前の書き手・`Kvs::put`＝決まった書き手・`split_write`）・`persist/mod.rs`（`load_scope` は `PersistKey` に戻る名前だけ）・`keytable_tests.rs`（ファイルの行の数 12 と、全部の `PersistKey` が `FixedWriterOnly` の行に当たること）。
+- **Findings**: 行を足せば、`get_property`（`resolve_dotted_str`）も App の層を読み返せ、ゴーストの台本・SHIORI の名前の書きは今の断りで止まる。方針（ファイルの行は全部 `FixedWriterOnly`）は崩れない。変わるのは行の数のテスト 1 本。
+- **Implications**: 決め D3。行の数のテストの扱いは議題（設計書の OPEN QUESTION 1）。
+
+### シェルの名前の流れ
+- **Sources**: `resolve_shell.rs:141`・`areka-ghost/src/runtime.rs:615,688`・`areka-runtime/src/assets.rs:372`・`switch_assets.rs:48,206-259`・`areka-placement/src/source.rs:143`・`ghost_session.rs:129,177`・`ghost_session_runtime.rs:113,157`・`reload.rs:705-709`・`shell_balloon_switch.rs:138,335`。
+- **Findings**: `SwitchBuildRequest::Shell { folder }` の `folder` は `switch_assets.rs` の中で `load_descript_source_for_shell` と `build_shell_assets_with_limits` へ素通しされ、表示も `ghost_root.join("shell").join(folder)`（絶対パスならそのまま）。kanade のシェル名と `LastShell` はシェルのフォルダの末尾から作られる。
+- **Implications**: 決め D6。欄を作る 4 か所（`decide_boot_shell`・SHIORI の組み直し・`reload_names`・切替の依頼）で名前をエイリアスの先へ引き直す。
+
+### ネットワーク更新の順（ukadoc）
+- **Sources**: ukadoc「ネットワーク更新イベントの発生順序」（`https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#caption_updateorder`）。
+- **Findings**: メニューからの更新の順は `OnUpdateProcessExec` → `OnUpdateBegin` → `OnUpdateReady`（更新ファイルがあるときだけ）→ …。途中の失敗は「その時点で OnUpdateFailure が発生して終了する」。自動更新だけは確認前の失敗で Begin も Failure も送らないが、areka の更新の理由は `manual`・`script` の 2 つだけ（`update/mod.rs` の `UpdateReason`）で当たらない。ゴースト以外は `OnUpdateOther〜` に置き換わり順は同じ。
+- **Implications**: 断りは `OnUpdate(Other)Begin` → `OnUpdate(Other)Failure(readonly)`。`OnUpdateReady` 以降と通信は無い。断りの判断は `homeurl` の確かめの前（議題 4）。
+
+### インストールの宛先と判断
+- **Sources**: `install/destination.rs`（`CatalogDestinations::new` が並びを `BasewareRoots::new(kept)` で作り直す・`with_running`・`running_root` は起動中のゴーストの 2 つ上を根とみなす）・`judge.rs`（`GhostFacts.roots` は `ctx.roots` の写し＝エイリアスを含む・`destination_of`）・`procedure.rs`（`fail()` は `error!` を残す）・`install/desk.rs:567 ghost_facts`。
+- **Findings**: `GhostFacts` に欄を足さずに、`is_alias_origin(&facts.roots, &facts.dir)` で判断できる（綴りの比べだけ＝`judge.rs` の「fs を読まない」を保つ）。断りは意図したものなので `fail()` の `error!` でなく warn にする。
+- **Implications**: 決め D9。
+
+### `windows` クレートの使用の確かめ
+- 正規表現 `(^|[^_:A-Za-z0-9])windows(_core|_numerics)?::` で、設計書の File Structure Plan の全ファイルが 0 件。単語 `windows` の素朴な grep は `seat_windows`・`std::os::windows` に当たるので、この正規表現で見る。使うファイル（触らない）: `ghost_session_handle.rs`・`alert.rs`・`switch_assets.rs`・`offline_dump/mod.rs`・`install/pick.rs`。
+
+## Architecture Pattern Evaluation
+
+| 案 | 中身 | 強み | 危険 | 採否 |
+|---|---|---|---|---|
+| A: `BasewareRoots` の別の欄 | 層を並びと別に持つ | `roots()` の読み手は無変更・入れ先から落ちるのがタダ | 作り直す 4 か所で持ち越しの漏れ | **採る**（`with_roots` で持ち越す） |
+| B: `RootMark` の新しい腕 | 層を並びに混ぜる | 型の足し算が小さい | `roots()` の読み手全部に除外・漏れると記憶に置き場として書く | 採らない |
+| C: プロセスの大域の表 | 呼び手もシグネチャも不変 | 変更が最小 | 値で受けて判断する流儀に反する・並走テストで差し替えられない | 採らない |
+
+## Design Decisions
+
+### Decision D1: 層の持たせ方
+- **Selected**: 案 A。`BasewareRoots { roots, aliases }`・`with_aliases`・`aliases`・`with_roots`。持ち越すのは `boot_config.rs:235` と `roots/edit.rs` の 3 か所、落とすのは `install_root` と `CatalogDestinations::new`（意図して落とす）。
+- **Rationale**: 3.7（置き場の一覧に載せない）と 7.1・7.2（入れ先にしない）が構造で満たされる。
+
+### Decision D2: 表の書式
+- **Selected**: 種類ごとに 1 本の文字列・`|` 区切り（`areka.baseware.roots` と同じ）。シェルは `<ゴーストのフォルダ名>><フォルダ>`。環境変数も同じ書式。
+- **Alternatives**: 1 行 1 鍵（選択子つき）＝括弧の名前が書けず、起動の前の読みが「形に当たる全部の名前」を要る。環境変数だけ `;`＝フォルダ名の `;` を取りこぼす。
+- **Follow-up**: 議題 2・3。
+
+### Decision D3: 記憶の鍵と受け口
+- **Selected**: `KEY_TABLE` に `file("areka.alias.{ghost,balloon,shell}")` の 3 行（`FixedWriterOnly`）。MCP の `set_property` は App の層でこの 3 行に当たる名前だけを受け口で引き取り、検査してから `Kvs::put`。起動の前は `load_scope_raw`（型を付けない読み口）で読む。
+- **Rationale**: 要件の議論の決め（受け口でエイリアスの鍵だけを受け、鍵の表の方針は変えない）を、書きの道が実際にファイルへ届く形で満たす唯一の小さい形。行を足さないと `get_property` の読み返しと書きの両方に番人の外の特別扱いが要る。
+- **Trade-offs**: 行の数のテストが 12 → 15（議題 1）。
+
+### Decision D4: 表の読みと検査の置き場
+- **Selected**: 書式の読み（純粋）は `areka-session/src/roots/alias.rs`（新しいファイル・`areka-session` は新しいファイルの制限が無い）、環境変数と記憶の薄い読みは `roots/mod.rs`、先の在否と形の検査（fs）は `areka-ghost` の `vet_aliases`（目録の判定を持つ crate）。起動の 1 回だけ検査と記録を行い、和の呼び出しのたびには warn を出さない。
+
+### Decision D5: シェルのマウントの欄
+- **Selected**: `resolve_with_shell` のシェルの欄が絶対パスならそのフォルダを使う。名前 → エイリアスの先は `shell_alias_dir` 1 本で引き、欄を作る 4 か所で使う。既定のシェル名は `default_shell_folder` を公開して同じ規則で引く。
+- **Alternatives**: `resolve_with_shell` に表を渡す引数を足す（呼び手約 15 か所・テストの fixture も変わる）。名前と先の 2 値の型へ替える（S2・`switch_assets.rs` の型が変わる＝`windows` の約束に当たる）。
+
+### Decision D6: バルーンの 3 段とシェルの並べ方
+- **Selected**: `balloons_for` は「ゴーストの中（エイリアスに隠れる）→ 和（エイリアスを含む）」。シェルはエイリアスとゴーストの下を合わせてフォルダ名の順。印は付けない。
+
+### Decision D7: 「エイリアス由来か」と書き込みの断り
+- **Selected**: `is_alias_origin(roots, dir)`（綴りの比べ）。インストールは `destination_of` の腕・照合の直後の断り（warn＋`OnInstallFailure(unsupported)`）・`with_running` の除外。更新は `TargetSpec.alias` と `run_target` の頭の腕（info＋`Begin`→`Failure(readonly)`）。
+- **Follow-up**: 置き場の直下を指すエイリアスは `inside_root` で飛ばす（議題 5）。
+
+## 合成（synthesis）の結果
+- **一般化**: ゴースト・バルーン・シェルの 3 種類を `AliasKind` 1 つと `ALIAS_SPECS` の表 1 つで扱う（鍵・環境変数・記録の欄が同じ形）。「書き込まない」はインストール・更新・写しで同じ判断 `is_alias_origin` 1 本。
+- **作るか採るか**: 外の物で解く問題は無い（パスの比べ・環境変数・既存の記憶）。新しい依存なし。
+- **簡素化**: 層の項目に「エイリアス由来」の欄を足さない（判断は並びから引く）。`GhostFacts` に欄を足さない。走行中の差し替え・見張りの仕組みは作らない。`offline_dump` は対象にしない。
+
+## Risks & Mitigations
+- 並びを作り直す所が増えて `BasewareRoots::new` を使うとエイリアスが落ちる — `with_roots` を用意し、Revalidation Triggers に書く。決定論テストで `--ghost` と置き場の変更の後も層が残ることを固める。
+- `switch_assets.rs` がシェルの欄の値を別の用途に使うようになると、絶対パスが漏れる — 切替の依頼の決定論テストで欄の値を固める。
+- 鍵の表の行の数のテストを改めることが「方針のテストを変えない」の決めと食い違わないか — 議題 1 として開発者に確かめる。
