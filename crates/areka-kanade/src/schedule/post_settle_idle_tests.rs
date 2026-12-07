@@ -48,6 +48,7 @@ fn shape(action: &Action) -> String {
             format!("Translate({:?}, {:?}, {:?})", r.script, r.source, r.status)
         }
         Action::StopSelf => "StopSelf".to_string(),
+        Action::RecordBoot => "RecordBoot".to_string(),
         Action::ResourceOutcome { .. } => "ResourceOutcome".to_string(),
     }
 }

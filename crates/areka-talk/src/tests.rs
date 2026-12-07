@@ -1,15 +1,6 @@
-//! [`StartTalk::new`] の既定（後書きが空・出どころがゴースト・厳しくない）を見るテスト。
+//! [`StartTalk::new`] の既定（出どころがゴースト・厳しくない）を見るテスト。
 
 use super::*;
-
-/// 従来形コンストラクタ `StartTalk::new` は epilogue を空で構築する（従来挙動）。
-#[test]
-fn start_talk_new_has_empty_epilogue() {
-    let msg = StartTalk::new(TalkId(1), r"\0hi\e");
-    assert_eq!(msg.talk_id, TalkId(1));
-    assert_eq!(msg.script, r"\0hi\e");
-    assert!(msg.epilogue.is_empty());
-}
 
 /// 従来形コンストラクタ `StartTalk::new` は出どころにゴースト自身を入れる。
 #[test]

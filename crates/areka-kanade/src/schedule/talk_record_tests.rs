@@ -1,7 +1,8 @@
 //! 閉じるきっかけの台本の控えのテスト。
 
 use crate::actor_stop::stop_term;
-use crate::msg::{CloseReason, ShioriDownKind, ShioriFailure, ShioriOutcome};
+use crate::change::{BootOrigin, ReloadScope};
+use crate::msg::{CloseReason, KanadeConfig, ShioriDownKind, ShioriFailure, ShioriOutcome};
 use crate::schedule::translate_test_support::config as cfg;
 use crate::schedule::translate_test_support::{pass_translate, steady_none};
 use crate::schedule::{ActiveTalk, Input, Phase, State, TermCause, step};
@@ -211,16 +212,53 @@ fn boot_talk_ended(actions: &[crate::schedule::Action]) -> Vec<Option<String>> {
         .collect()
 }
 
-/// 起動の台詞の見張りのテストの運び手（知らせた起動の台本を順に溜める）。
+/// 1 回の `step` の起動の記録と起動の台詞の終わりの知らせを、出た順に名前で並べる。
+fn boot_marks(actions: &[crate::schedule::Action]) -> Vec<&'static str> {
+    actions
+        .iter()
+        .filter_map(|a| match a {
+            crate::schedule::Action::RecordBoot => Some("RecordBoot"),
+            crate::schedule::Action::Notice(crate::change::KanadeNotice::BootTalkEnded {
+                ..
+            }) => Some("BootTalkEnded"),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 起動の記録の書き手を据えた構成。
+fn recording(boot_origin: BootOrigin) -> KanadeConfig {
+    let mut config = cfg();
+    config.boot_origin = boot_origin;
+    config.boot_record = Some(Box::new(|| {}));
+    config
+}
+
+/// 起動の台詞の見張りのテストの運び手（知らせた起動の台本と、`step` ごとの記録と知らせの並びを溜める）。
 struct Run {
     state: State,
+    config: KanadeConfig,
     ended: Vec<Option<String>>,
+    marks: Vec<Vec<&'static str>>,
 }
 
 impl Run {
+    fn new(config: KanadeConfig) -> Self {
+        Run {
+            state: State::initial(),
+            config,
+            ended: Vec::new(),
+            marks: Vec::new(),
+        }
+    }
+
     fn input(mut self, input: Input) -> Self {
-        let out = pass_translate(step(self.state, input, &cfg()), &cfg());
+        let out = pass_translate(step(self.state, input, &self.config), &self.config);
         self.ended.extend(boot_talk_ended(&out.1));
+        let marks = boot_marks(&out.1);
+        if !marks.is_empty() {
+            self.marks.push(marks);
+        }
         self.state = out.0;
         self
     }
@@ -257,11 +295,11 @@ fn value(script: &str) -> ShioriOutcome {
 
 /// 起動の根の応答まで進める（`pending_close` があれば起動の最初に終了要求を挟む）。
 fn boot_to_root(pending_close: bool) -> Run {
-    let mut run = Run {
-        state: State::initial(),
-        ended: Vec::new(),
-    }
-    .input(Input::Boot);
+    boot_to_root_in(cfg(), pending_close)
+}
+
+fn boot_to_root_in(config: KanadeConfig, pending_close: bool) -> Run {
+    let mut run = Run::new(config).input(Input::Boot);
     if pending_close {
         run = run.input(Input::CloseRequest {
             reason: CloseReason::User { scope: 0 },
@@ -276,7 +314,11 @@ fn boot_to_root(pending_close: bool) -> Run {
 
 /// 起動の台詞（`script`）を流したまま定常へ入る。
 fn boot_playing(script: &str) -> Run {
-    let run = boot_to_root(false)
+    boot_playing_in(cfg(), script)
+}
+
+fn boot_playing_in(config: KanadeConfig, script: &str) -> Run {
+    let run = boot_to_root_in(config, false)
         .reply(value(script))
         .reply(ShioriOutcome::Notified);
     assert!(matches!(run.state.phase, Phase::Steady { talk: Some(_) }));
@@ -298,6 +340,11 @@ fn no_content_boot_reports_once_right_after_steady() {
 
     let run = run.tick().tick();
     assert_eq!(run.ended, vec![None], "2 度目は送らない");
+    assert_eq!(
+        run.marks,
+        vec![vec!["BootTalkEnded"]],
+        "書き手が無ければ記録は出ない"
+    );
 }
 
 #[test]
@@ -372,7 +419,13 @@ fn close_requested_during_boot_reports_nothing() {
 
 #[test]
 fn close_requested_during_the_boot_talk_reports_nothing() {
-    let run = boot_playing(GREETING);
+    for config in [cfg(), recording(BootOrigin::Plain)] {
+        close_during_the_boot_talk(config);
+    }
+}
+
+fn close_during_the_boot_talk(config: KanadeConfig) {
+    let run = boot_playing_in(config, GREETING);
     let talk = run.talk_id();
     let run = run
         .input(Input::CloseRequest {
@@ -382,11 +435,18 @@ fn close_requested_during_the_boot_talk_reports_nothing() {
     assert!(matches!(run.state.phase, Phase::ClosePending { .. }));
     let run = run.reply(ShioriOutcome::NoContent).tick();
     assert!(run.ended.is_empty());
+    assert!(run.marks.is_empty());
 }
 
 #[test]
 fn change_during_the_boot_talk_reports_nothing_even_if_cancelled() {
-    let run = boot_playing(GREETING);
+    for config in [cfg(), recording(BootOrigin::Plain)] {
+        change_during_the_boot_talk(config);
+    }
+}
+
+fn change_during_the_boot_talk(config: KanadeConfig) {
+    let run = boot_playing_in(config, GREETING);
     let talk = run.talk_id();
     let run = run
         .input(Input::ChangeGhost(
@@ -410,6 +470,7 @@ fn change_during_the_boot_talk_reports_nothing_even_if_cancelled() {
         "切替は中止されて定常へ戻ったはず"
     );
     assert!(run.ended.is_empty());
+    assert!(run.marks.is_empty());
 }
 
 #[test]
@@ -446,4 +507,73 @@ fn the_report_adds_no_shiori_request() {
             .any(|a| matches!(a, crate::schedule::Action::ShioriRequest(_))),
         "知らせは UI へだけ出て SHIORI へは何も送らない"
     );
+}
+
+const RECORDED: [&str; 2] = ["RecordBoot", "BootTalkEnded"];
+
+#[test]
+fn recording_boot_records_once_when_the_greeting_plays_to_the_end() {
+    let run = boot_playing_in(recording(BootOrigin::Plain), GREETING);
+    let talk = run.talk_id();
+    let run = run.tick().done(talk, TalkEndReason::Ended).tick().tick();
+    assert_eq!(run.marks, vec![RECORDED.to_vec()]);
+}
+
+#[test]
+fn recording_boot_records_once_when_a_reply_replaces_the_greeting() {
+    let run = boot_playing_in(recording(BootOrigin::Plain), GREETING);
+    let boot_talk = run.talk_id();
+    let run = run.input(Input::ShioriReply {
+        outcome: value(r"\0やあ\e"),
+        origin: "OnMouseClick",
+    });
+    assert_ne!(run.talk_id(), boot_talk, "別のトークに置き換わったはず");
+    assert_eq!(run.marks, vec![RECORDED.to_vec()]);
+
+    let next = run.talk_id();
+    let run = run
+        .done(boot_talk, TalkEndReason::Ended)
+        .done(next, TalkEndReason::Ended)
+        .tick();
+    assert_eq!(run.marks, vec![RECORDED.to_vec()], "置き換えた後は出ない");
+}
+
+#[test]
+fn recording_boot_records_once_when_the_user_breaks_the_greeting() {
+    let run = boot_playing_in(recording(BootOrigin::Plain), GREETING);
+    let talk = run.talk_id();
+    let run = run
+        .input(Input::UserBreak {
+            scope: 0,
+            talk_id: Some(talk),
+        })
+        .done(talk, TalkEndReason::Interrupted)
+        .tick()
+        .tick();
+    assert_eq!(run.marks, vec![RECORDED.to_vec()]);
+}
+
+#[test]
+fn recording_boot_without_a_greeting_records_once_on_steady() {
+    let run = boot_to_root_in(recording(BootOrigin::Plain), false)
+        .reply(ShioriOutcome::NoContent)
+        .reply(ShioriOutcome::NoContent);
+    assert!(run.marks.is_empty(), "起動の段では出ない");
+    let run = run.reply(ShioriOutcome::Notified).tick().tick();
+    assert!(matches!(run.state.phase, Phase::Steady { talk: None }));
+    assert_eq!(run.marks, vec![RECORDED.to_vec()]);
+}
+
+#[test]
+fn recording_reload_boot_records_once_on_steady() {
+    let run = Run::new(recording(BootOrigin::Reloaded {
+        scope: ReloadScope::Shiori,
+    }))
+    .input(Input::Boot)
+    .reply(ShioriOutcome::Notified)
+    .reply(ShioriOutcome::NoContent);
+    assert!(run.marks.is_empty(), "起動の段では出ない");
+    let run = run.reply(ShioriOutcome::Notified).tick().tick();
+    assert!(matches!(run.state.phase, Phase::Steady { talk: None }));
+    assert_eq!(run.marks, vec![RECORDED.to_vec()]);
 }

@@ -2,9 +2,8 @@ use super::test_support::{
     assert_get, assert_notify, config, drive_to_main, drive_to_prefetch, get_ids, reply,
 };
 use super::*;
-use crate::schedule::{ActiveTalk, step};
+use crate::schedule::step;
 use crate::status::ExecutionSnapshot;
-use crate::talk::TalkId;
 
 // ========================================================================
 // username リソース照会 prefetch（OnInitialize 後・OnFirstBoot 前）
@@ -178,25 +177,13 @@ fn prefetch_emits_fixed_completion_log_exactly_once() {
 }
 
 // ========================================================================
-// 初回ゲート分岐＋ epilogue 添付
+// 初回ゲート分岐
 // ========================================================================
-
-use crate::talk::EpilogueCommand;
 
 /// 2 回目以降起動（起動記録あり）を表す config（first_boot=false）。
 fn config_not_first_boot() -> KanadeConfig {
     let mut cfg = config();
     cfg.first_boot = false;
-    cfg
-}
-
-/// 初回起動（記録なし）＋起動記録書込 epilogue を持つ config（SET cue 1 件）。
-fn config_with_epilogue() -> KanadeConfig {
-    let mut cfg = config();
-    cfg.first_boot_epilogue = vec![EpilogueCommand {
-        name: "areka.prop.set".to_string(),
-        tokens: vec!["areka.boot.count".to_string(), "1".to_string()],
-    }];
     cfg
 }
 
@@ -286,11 +273,11 @@ fn onfirstboot_ref0_reflects_config_vanish_count() {
     );
 }
 
-/// Some アーム: 挨拶 talk は `config.first_boot_epilogue` を添付して起動する。
-/// 追跡の枠（`ActiveTalk.script`）も自ら作った script を保持する（`OnChoiceTimeout` Ref0 の供給源）。
+/// Some アーム: 挨拶 talk を起動し、追跡の枠（`ActiveTalk.script`）も自ら作った script を保持する
+/// （`OnChoiceTimeout` Ref0 の供給源）。
 #[test]
-fn boot_greeting_talk_carries_epilogue() {
-    let cfg = config_with_epilogue();
+fn boot_greeting_talk_is_started_and_tracked() {
+    let cfg = config();
     let (s, actions) = reply(
         drive_to_main(&cfg),
         ShioriOutcome::Value("greeting".to_string(), areka_talk::SecurityLevel::Local),
@@ -298,10 +285,6 @@ fn boot_greeting_talk_carries_epilogue() {
     );
     let st = start_talk_of(&actions);
     assert_eq!(st.script, "greeting");
-    assert_eq!(
-        st.epilogue, cfg.first_boot_epilogue,
-        "Value 経路の StartTalk は first_boot_epilogue を添付する（design C9 Some アーム）"
-    );
     assert!(
         matches!(
             &s.phase,
@@ -311,62 +294,18 @@ fn boot_greeting_talk_carries_epilogue() {
     );
 }
 
-/// None アーム（epilogue 非空・204-204）: 挨拶トーク皆無でも epilogue-only StartTalk
-/// （空 script・talk_id 採番・`BootVersion{talk: Some}` で正規追跡）を発行して起動記録を書く。
+/// None アーム（204・挨拶トーク皆無）: StartTalk なし・`BootVersion{talk: None}`。
 #[test]
-fn first_boot_204_204_with_epilogue_emits_epilogue_only_tracked_talk() {
-    let cfg = config_with_epilogue(); // first_boot=true・epilogue 非空
-    // Idle→…→BootMain（prefetch 204 → OnFirstBoot 204）。
-    let s = drive_to_main(&cfg);
-
-    // BootMain 204（トーク皆無）＋epilogue 非空 → epilogue-only StartTalk。
-    let (s, actions) = reply(s, ShioriOutcome::NoContent, &cfg);
-    let st = start_talk_of(&actions);
-    assert_eq!(st.script, "", "epilogue-only talk の script は空");
-    assert_eq!(
-        st.talk_id,
-        TalkId(1),
-        "epilogue-only talk も talk_id を採番する"
-    );
-    assert_eq!(
-        st.epilogue, cfg.first_boot_epilogue,
-        "epilogue-only talk は first_boot_epilogue を運ぶ"
-    );
-    // 正規追跡（Some）——即時完走で記録が書かれる経路（同じ slot）。
-    assert!(
-        matches!(
-            s.phase,
-            Phase::BootVersion {
-                talk: Some(ActiveTalk {
-                    talk_id: TalkId(1),
-                    origin: "boot",
-                    ref script,
-                })
-            } if script.is_empty()
-        ),
-        "epilogue-only talk は BootVersion{{talk: Some(origin=boot)}} で正規追跡され、空 script も同じ規律で保持される"
-    );
-    assert_eq!(
-        s.next_talk_id, 2,
-        "epilogue-only talk も採番カウンタを進める"
-    );
-}
-
-/// None アーム（epilogue 空・通常 204）: 従来どおり StartTalk なし・`BootVersion{talk: None}`。
-#[test]
-fn normal_204_with_empty_epilogue_emits_no_talk() {
-    let cfg = config(); // 既定 epilogue 空
+fn boot_204_emits_no_talk() {
+    let cfg = config();
     let (s, actions) = reply(drive_to_main(&cfg), ShioriOutcome::NoContent, &cfg);
     assert!(
         matches!(s.phase, Phase::BootVersion { talk: None }),
-        "epilogue 空の 204 は従来どおり talk なし（BootVersion{{talk: None}}）"
+        "204 は talk なし（BootVersion{{talk: None}}）"
     );
     assert!(
         !actions.iter().any(|a| matches!(a, Action::StartTalk(_))),
-        "epilogue 空の 204 は StartTalk を発行しない（既存挙動不変）"
+        "204 は StartTalk を発行しない"
     );
-    assert_eq!(
-        s.next_talk_id, 1,
-        "epilogue 空の 204 は採番カウンタを進めない"
-    );
+    assert_eq!(s.next_talk_id, 1, "204 は採番カウンタを進めない");
 }
