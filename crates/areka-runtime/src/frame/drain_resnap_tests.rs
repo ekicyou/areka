@@ -79,7 +79,7 @@ fn record(cmd: &PresentCommand) -> Applied {
 /// 走者を別スレッドに置き、有限の待ちで「戻らない」を失敗として観測する（テストを固めない）。
 #[test]
 fn drain_returns_while_the_sender_keeps_sending() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     // 届いている分を作っておく（drain が適用する物がある）。
     for n in 0..8 {
         tx.send(show(0, n)).expect("受信端は生きている");
@@ -132,7 +132,7 @@ fn drain_returns_while_the_sender_keeps_sending() {
 /// `reply` は保つ。ほかの指令（Hide・StageAck ほか）は区切りで、それをまたいで畳まない。
 #[test]
 fn consecutive_shows_to_one_target_collapse_to_the_last_and_keep_other_commands_in_order() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let (reply_tx, _reply_rx) = reply_channel::<PresentOutcome>();
     let sends = vec![
         show(0, 1),
@@ -202,7 +202,7 @@ fn consecutive_shows_to_one_target_collapse_to_the_last_and_keep_other_commands_
 /// 取り出す。上限に当たったことはログに残す（記録の無い道を作らない）。
 #[test]
 fn drain_takes_at_most_the_cap_and_leaves_the_rest_in_order_with_a_warning() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let total = MAX_DRAIN_PER_FRAME + 5;
     for t in 0..total as u32 {
         tx.send(hide(t)).expect("受信端は生きている");
@@ -223,7 +223,7 @@ fn drain_takes_at_most_the_cap_and_leaves_the_rest_in_order_with_a_warning() {
 /// 上限ちょうどでも `warn!` は 1 行出る（`Receiver` は覗けないので残りの有無は分からない）。
 #[test]
 fn exactly_the_cap_is_applied_in_one_frame_and_the_next_frame_has_nothing() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     for t in 0..MAX_DRAIN_PER_FRAME as u32 {
         tx.send(hide(t)).expect("受信端は生きている");
     }
@@ -250,7 +250,7 @@ fn exactly_the_cap_is_applied_in_one_frame_and_the_next_frame_has_nothing() {
 #[test]
 fn hitting_the_cap_wakes_the_next_frame() {
     use wintf::ecs::world::tick_waker::testing;
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     for t in 0..MAX_DRAIN_PER_FRAME as u32 + 1 {
         tx.send(hide(t)).expect("受信端は生きている");
     }

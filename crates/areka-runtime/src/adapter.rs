@@ -10,6 +10,7 @@
 
 use std::sync::PoisonError;
 
+use areka_actor::RetainedSender;
 use areka_emo_compose::BindSet;
 use areka_emo_present::PresentCommand;
 use areka_seriko::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
@@ -98,14 +99,14 @@ pub fn map_display_command(cmd: DisplayCommand) -> Option<PresentCommand> {
 /// `spawn_seriko(out = PresentBridge)` で seriko worker スレッドへ move され（`O: SurfaceOutput
 /// + Send + 'static`）、worker 上で受けた `DisplayCommand` を
 /// [`map_display_command`] で `PresentCommand` へ純変換し、UI スレッドの表示層（frame drain 側の
-/// `Receiver`）へ `mpsc::Sender` で**非ブロック**配送する。
+/// 受け口）へ容量を保つ送り口（[`RetainedSender`]）で**非ブロック**配送する。
 ///
 /// 可変状態を持たず、フィールドは配送用 `Sender` と、UI と共有する荷物の置き場（任意）だけ。
 /// 変換は [`map_display_command`] の純関数へ、配送は `Sender::send` へ委ねる（キャッシュ・
 /// カウンタ等の内部状態を持たない）。
 pub struct PresentBridge {
     /// UI フレーム drain 側 `Receiver` への非ブロック配送口。
-    tx: std::sync::mpsc::Sender<PresentCommand>,
+    tx: RetainedSender<PresentCommand>,
     /// 差し替えの荷物の置き場。
     ///
     /// 置き場は UI が荷物を置き、合図 `Rebased` を受けたときにここから取り出すだけの共有の器である
@@ -115,7 +116,7 @@ pub struct PresentBridge {
 
 impl PresentBridge {
     /// `PresentCommand` の配送先 `Sender`（UI フレーム drain 側）を与えて構築する（置き場は無し）。
-    pub fn new(tx: std::sync::mpsc::Sender<PresentCommand>) -> Self {
+    pub fn new(tx: RetainedSender<PresentCommand>) -> Self {
         Self { tx, swap: None }
     }
 
@@ -243,7 +244,7 @@ mod tests {
     use crate::frame::test_support::{capture_logs, count_level};
     use areka_emo_compose::{ComposeMethod, PatternFrame, PatternState};
     use areka_sakura::ActorKey;
-    use std::sync::mpsc::{self, TryRecvError};
+    use std::sync::mpsc::TryRecvError;
 
     /// 非空の `PatternState`（animation `anim_id` に surface `surf` の `Overlay` コマ 1 枚）を作る
     /// （`PatternState::default()` と等価でない＝pattern の非改変転写を反証する値）。
@@ -474,7 +475,7 @@ mod tests {
     /// 一致で到達し、2 度目の `try_recv` が `Empty`（余分な送出なし）であることを反証する。
     #[test]
     fn send_valid_delivers_mapped_present_command_exactly_once() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
 
         let pattern = pattern_of(7, 2110);
@@ -517,7 +518,7 @@ mod tests {
     /// send 失敗の DEBUG は無い、ことを assert する。
     #[test]
     fn send_non_numeric_scope_emits_warn_and_sends_nothing() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
 
         let logs = capture_logs(|| {
@@ -548,7 +549,7 @@ mod tests {
     /// （数値 scope ゆえ写像は成功）ことを反証する。
     #[test]
     fn send_after_receiver_dropped_does_not_panic_and_logs_debug() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
         drop(rx); // 受信端消滅＝shutdown 中を模す。
 

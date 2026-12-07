@@ -220,7 +220,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     });
     Rig {
         world,
-        wiring: headless_wiring_with(mpsc::channel().1, zero_clock()),
+        wiring: headless_wiring_with(areka_actor::retained_channel().1, zero_clock()),
         kanade,
         replies,
         store,

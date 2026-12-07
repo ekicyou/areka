@@ -1,14 +1,14 @@
 //! アクター駆動モジュール — inbox メッセージ・CueSink ブリッジ・停止経路・アクター本体。
 //!
 //! 受け口（単一の出力契約 [`dola::cue::CueSink`] を実装する [`SerikoSink`] ブリッジ）と inbox
-//! メッセージ列挙（[`SerikoMsg`]）・停止経路（mpsc チャネル）に加え、アクター本体の spawn
+//! メッセージ列挙（[`SerikoMsg`]）・停止経路（容量を保つ受け口）に加え、アクター本体の spawn
 //! （[`spawn_seriko`]）・inbox ハンドラ（解釈→状態更新→発行を一本の経路で結ぶ）・
 //! 単一発行点（[`emit_display`]）を持つ。
 //!
 //! # 一本の経路（解釈→状態→発行）
 //!
 //! [`spawn_seriko`] は解決テーブル・静的 bind 集合・出力先を受け、独立スレッド上で
-//! [`areka_actor::run_inbox`] ループを回す。各発火は到着順（FIFO・単一スレッド）に
+//! 受信ループを回す。各発火は到着順（FIFO・単一スレッド）に
 //! `cue_target_of` で分類され、Shell 系 `Emote{key}`（と別名を通さない `ShowSurface{id}`）が
 //! 「解決（[`SurfaceResolver`]）→状態確定（[`ScopeStates::apply`]）→発行（[`emit_display`]）」の
 //! 一本経路を通る。状態確定から表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
@@ -21,14 +21,14 @@
 //! # 結線契約（受け口＝単一の出力契約）
 //!
 //! 演者非依存の**単一の出力契約** [`dola::cue::CueSink`] を実装する [`SerikoSink`] が
-//! 差し込み口となる。`emit` は届いた [`TalkCue`] を [`SerikoMsg::Cue`] として専用 inbox（std mpsc）
+//! 差し込み口となる。`emit` は届いた [`TalkCue`] を [`SerikoMsg::Cue`] として専用 inbox（[`areka_actor::RetainedSender`]）
 //! へ橋渡しする。ghost live-path も `CueSink` 注入で結線する（受け口は `CueSink` 1 つ・
 //! broadcast＋演者側 relevance ゆえ役割別トレイトは要らない）。
 //!
 //! # 停止経路の形
 //!
-//! inbox は std mpsc チャネル。停止は 2 経路——(1) [`SerikoMsg::Close`] 受領、(2) 全 [`SerikoSink`]
-//! （＝全 `Sender`）drop による受信端の `RecvError`——で、`run_inbox` ループを
+//! inbox は容量を保つ受け口（[`areka_actor::retained_channel`]）。停止は 2 経路——(1) [`SerikoMsg::Close`] 受領、(2) 全 [`SerikoSink`]
+//! （＝全 `Sender`）drop による受信端の `RecvError`——で、受信ループを
 //! 正常終了させる。
 //!
 //! # 失敗経路のログ規律（infallible・silent failure 禁止）
@@ -154,17 +154,17 @@ impl std::fmt::Debug for SerikoReplace {
 
 /// 単一の出力契約 [`dola::cue::CueSink`] を実装する送出ブリッジ（cue 再生ランタイムが保持する結線契約）。
 ///
-/// inbox（std mpsc）の `Sender` を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
+/// inbox の送り口（[`areka_actor::RetainedSender`]）を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
 /// broadcast された全 cue が本 sink へ届き、担当（Shell）選別は `handle_message` の演者側
 /// relevance（`cue_target_of`）が行う。
 ///
-/// `Clone` を導出する（内側 `mpsc::Sender<SerikoMsg>` は常に `Clone`）。全 clone は単一の
+/// `Clone` を導出する（内側の送り口は常に `Clone`）。全 clone は単一の
 /// seriko アクター inbox への送信端であり配送意味は同一（cue 再生ランタイム・`areka_ghost::boot`
 /// が要求する `dola::cue::CueSink + Clone + Send + 'static` を満たし、dispatcher が talk ごとに
 /// sink を clone しても全 cue が同一 inbox へ FIFO 到着する）。
 #[derive(Clone)]
 pub struct SerikoSink {
-    tx: std::sync::mpsc::Sender<SerikoMsg>,
+    tx: areka_actor::RetainedSender<SerikoMsg>,
     /// 今のシェルとバルーンの事実（複製はみな同じ置き場を指す・装着の前は `None`）。
     /// 差し替えの依頼は書き込みの鍵の中で、知らせ付きの合図は読みの鍵の中で送るので、
     /// どの合図も seriko の本体が使う定義と同じ事実で判定される。
@@ -176,7 +176,7 @@ impl SerikoSink {
     ///
     /// `spawn_seriko` がアクター inbox の送信端から構築する。複製した sink はどれも同じ inbox へ届く
     /// （型の doc の `Clone` の節）。
-    pub(crate) fn new(tx: std::sync::mpsc::Sender<SerikoMsg>) -> Self {
+    pub(crate) fn new(tx: areka_actor::RetainedSender<SerikoMsg>) -> Self {
         Self {
             tx,
             facts: Arc::default(),
@@ -342,11 +342,11 @@ fn emit_display<O: SurfaceOutput>(out: &mut O, command: DisplayCommand) {
 /// アクター起動: 解決テーブル＋静的 bind 集合＋bind 名前解決層＋出力先を受け、独立スレッドで
 /// 稼働させる。
 ///
-/// [`areka_actor::spawn_actor`]`::<SerikoMsg, _>("seriko", body)` で名前付きスレッドを起動し
+/// [`areka_actor::spawn_actor_retained`]`::<SerikoMsg, _>("seriko", body)` で名前付きスレッドを起動し
 /// （span `actor="seriko"` は spawn 原語が付与する）、返した `Sender` から組んだ [`SerikoSink`] を
 /// 第 1 要素に、[`areka_actor::ActorHandle`] を第 2 要素に返す。`body` は `resolver`・
 /// `static_binds`（[`ScopeStates::new`] へ move）・`bind_resolver`（`\![bind]` の名前解決層・
-/// `handle_message` へ `&` 手渡し）・`out` を単独所有し、[`areka_actor::run_inbox`] で発火を
+/// `handle_message` へ `&` 手渡し）・`out` を単独所有し、受信ループで発火を
 /// 到着順（FIFO）に処理する。
 ///
 /// bind 名前表を供給しない経路は [`BindResolver::empty`] を渡せば、着せ替えの合図は表示の指令を
@@ -378,7 +378,7 @@ pub fn spawn_seriko<O>(
 where
     O: SurfaceOutput + Send + 'static,
 {
-    let (tx, actor) = areka_actor::spawn_actor::<SerikoMsg, _>("seriko", move |rx| {
+    let (tx, actor) = areka_actor::spawn_actor_retained::<SerikoMsg, _>("seriko", move |rx| {
         let mut states = ScopeStates::new(static_binds);
         let mut out = out;
         // 定義（別名表・着せ替えの名前表）は差し替えの依頼でだけ替わる。
@@ -390,7 +390,7 @@ where
         // 1 つだけなので、知らせはいつも最後の差し替えの物（届かずに終わった切替の材料は次の差し替えが
         // 上書きする）。
         let mut next_routing = None;
-        areka_actor::run_inbox::<SerikoMsg, std::convert::Infallible>(rx, move |msg| {
+        let mut on_msg = move |msg: SerikoMsg| -> ControlFlow<()> {
             // 差し替えの依頼は定義を所有するこの殻が先に捌く（handle_message の署名は不変）。
             if let SerikoMsg::TextRoutingApplied { at } = msg {
                 match next_routing.take() {
@@ -402,7 +402,7 @@ where
                         "seriko: シェルの差し替えを経ずに箱の表が効いた知らせが届いたので捨てる（箱の材料は不変）"
                     ),
                 }
-                return Ok(ControlFlow::Continue(()));
+                return ControlFlow::Continue(());
             }
             if let SerikoMsg::Replace(replace) = msg {
                 let keep = match &*replace {
@@ -479,17 +479,23 @@ where
                 }
                 // 面を出したので戻したずれ（(0, 0)）を合図の後に出す。
                 loop_runtime.drain_shifts(&mut |shift| emit_display(&mut out, shift));
-                return Ok(ControlFlow::Continue(()));
+                return ControlFlow::Continue(());
             }
-            Ok(handle_message(
+            handle_message(
                 &resolver,
                 &bind_resolver,
                 &mut states,
                 &mut loop_runtime,
                 &mut out,
                 msg,
-            ))
-        });
+            )
+        };
+        // `run_inbox` は std の受け口だけを受けるので、同じ終わり方（Break か全送り口の切断）で回す。
+        while let Ok(msg) = rx.recv() {
+            if on_msg(msg).is_break() {
+                break;
+            }
+        }
     });
 
     (SerikoSink::new(tx), actor)
@@ -616,7 +622,7 @@ fn on_surface_shown<O: SurfaceOutput>(
     }
 }
 
-/// inbox メッセージ 1 件を処理し、`run_inbox` 用の [`ControlFlow`] を返す。処理の中で変わったずれの
+/// inbox メッセージ 1 件を処理し、受信ループ用の [`ControlFlow`] を返す。処理の中で変わったずれの
 /// 命令は、その後にまとめて出す（同じ合図の `Show` の後）。
 pub(crate) fn handle_message<O: SurfaceOutput>(
     resolver: &SurfaceResolver,
@@ -648,7 +654,7 @@ fn dispatch_message<O: SurfaceOutput>(
     msg: SerikoMsg,
 ) -> ControlFlow<()> {
     let cue = match msg {
-        // 積み残しは run_inbox の即時 return で破棄される。
+        // 積み残しは受信ループを抜けて受け口が drop される時に破棄される。
         SerikoMsg::Close => return ControlFlow::Break(()),
         // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、出る指令を単一発行点 `emit_display`
         // だけで発行する。表示中 slot が 1 つもない tick は何も出さない＝完全 no-op。

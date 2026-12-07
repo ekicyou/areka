@@ -7,6 +7,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, Weak};
 use std::time::Duration;
 
+use areka_actor::RetainedReceiver;
 use bevy_ecs::system::SystemState;
 #[cfg(any(test, feature = "test-support"))]
 use bevy_ecs::world::World;
@@ -45,7 +46,7 @@ pub struct RuntimeWiring {
     /// 表示層の指令適用ハブ（UI スレッド専有・`!Send`）。
     pub presenter: EmoPresenter,
     /// worker（seriko 経由 `PresentBridge`）からの表示指令受信端（drain の相が消費）。
-    pub(super) rx: Receiver<PresentCommand>,
+    pub(super) rx: RetainedReceiver<PresentCommand>,
     /// talk スレッド（`MoveCueSink`）からの窓の位置の指令（`\![move]`・`\![execute,resetwindowpos]`）
     /// 受信端（[`run_move_drain_phase`] が消費）。
     pub(super) move_rx: Receiver<PositionCue>,
@@ -147,7 +148,7 @@ impl RuntimeWiring {
     /// 結線資源を構築する（`wire_runtime` が呼ぶ）。`assets` は `Some` で保持し、attach フェーズ（[`run_attach_phase`]）が `take` で高々 1 回消費する。`move_rx`／`lifecycle_rx`／`zorder_rx` は各 sink（talk スレッド）と対の受信端。可視性の持ち越し状態と重なりの台帳は外から与えず初期値から始める。
     pub fn new(
         presenter: EmoPresenter,
-        rx: Receiver<PresentCommand>,
+        rx: RetainedReceiver<PresentCommand>,
         move_rx: Receiver<PositionCue>,
         lifecycle_rx: Receiver<TalkLifecycleSignal>,
         zorder_rx: Receiver<ZOrderDirective>,
@@ -291,7 +292,7 @@ impl RuntimeWiring {
     /// **値**として取り出す（`PresentCommand` は `reply: Option<ReplySender>` ゆえ非 Clone・move で受ける）。
     #[cfg(any(test, feature = "test-support"))]
     pub fn drain_received(&mut self) -> Vec<PresentCommand> {
-        self.rx.try_iter().collect()
+        std::iter::from_fn(|| self.rx.try_recv().ok()).collect()
     }
 
     /// 1 件の `PresentCommand` を presenter へ適用する（`EmoPresenter::apply` passthrough）。

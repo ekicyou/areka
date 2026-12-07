@@ -1,7 +1,6 @@
 //! drain フェーズ＋resnap（[`run_drain_phase`]・[`resnap_shell_targets`] ほか）。
 
-use std::sync::mpsc::Receiver;
-
+use areka_actor::RetainedReceiver;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::{debug, info, trace, warn};
@@ -95,7 +94,7 @@ pub(super) const MAX_DRAIN_PER_FRAME: usize = 1024;
 
 /// [`run_drain_phase`] の本体（適用を閉包で受ける形・GPU 無しの檻へ入れるためのシーム）。
 ///
-/// 1. 届いている指令を**適用より先に**上限 [`MAX_DRAIN_PER_FRAME`] まで集める。`try_iter` を回しながら
+/// 1. 届いている指令を**適用より先に**上限 [`MAX_DRAIN_PER_FRAME`] まで集める。取り出しながら
 ///    適用すると、送り手（seriko）が送り続けるあいだ尽きず、適用 1 回が送りの間隔より重いと
 ///    フレームが終わらない（過去に実機で固まった）。上限を超えた分は捨てずにチャネルに残り、
 ///    次のフレームが到着順に取り出す（当たったら `warn!`）。
@@ -103,10 +102,12 @@ pub(super) const MAX_DRAIN_PER_FRAME: usize = 1024;
 ///    あれば画面に載らないので最後の 1 件だけ適用する（今のコマを出す）。`ShowSurface` 以外の指令は
 ///    区切りで、それをまたいで畳まない。`reply` 付きの指令は畳まない。
 pub(super) fn drain_present_commands(
-    rx: &Receiver<PresentCommand>,
+    rx: &RetainedReceiver<PresentCommand>,
     mut apply: impl FnMut(PresentCommand),
 ) {
-    let cmds: Vec<PresentCommand> = rx.try_iter().take(MAX_DRAIN_PER_FRAME).collect();
+    let cmds: Vec<PresentCommand> = std::iter::from_fn(|| rx.try_recv().ok())
+        .take(MAX_DRAIN_PER_FRAME)
+        .collect();
     if cmds.len() == MAX_DRAIN_PER_FRAME {
         warn!(
             cap = MAX_DRAIN_PER_FRAME,

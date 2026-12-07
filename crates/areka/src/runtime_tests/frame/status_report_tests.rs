@@ -210,7 +210,7 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
     use super::super::test_support::{headless_wiring_with, zero_clock};
 
     let (world, rx) = world_with_ghost();
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     // 装着済みバルーンの scope 0（表示層には未装着＝見えていない扱い）。前に送った組と違うので、
     // 借りられたフレームでは空の組が届く。
     wiring

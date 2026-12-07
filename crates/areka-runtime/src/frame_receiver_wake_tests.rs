@@ -22,7 +22,10 @@ use crate::talk_clock::TalkClock;
 use crate::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 
 fn headless_wiring() -> RuntimeWiring {
-    headless_wiring_with(mpsc::channel::<PresentCommand>().1, zero_clock())
+    headless_wiring_with(
+        areka_actor::retained_channel::<PresentCommand>().1,
+        zero_clock(),
+    )
 }
 
 fn actor() -> ActorKey {

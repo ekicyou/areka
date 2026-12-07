@@ -197,6 +197,7 @@ dependencies = [
 name = "areka-input"
 version = "0.1.0"
 dependencies = [
+ "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
  "areka-emo-present",

@@ -45,7 +45,7 @@ fn noisy(events: &[CapturedEvent]) -> Vec<String> {
 #[test]
 fn moves_of_or_based_on_a_pending_scope_apply_after_its_window_is_made_and_shown() {
     let mut rig = Rig::new();
-    let (present, rx) = mpsc::channel();
+    let (present, rx) = areka_actor::retained_channel();
     rig.wiring.rx = rx;
     let (moves, move_rx) = mpsc::channel();
     rig.wiring.move_rx = move_rx;

@@ -424,7 +424,7 @@ const _: fn() = || {
 /// 2. [`EmoPresenter::new`]／[`TextLayerRuntime::new`]（`Rc<RefCell<>>`）／[`spawn_emo_text`]
 ///    （UI スレッド前提）。
 /// 3. [`TalkClock::new`]（`dola::now` 注入）。
-/// 4. `mpsc::channel::<PresentCommand>()`／[`PresentBridge::new`]（差し替えの荷物の置き場を
+/// 4. `areka_actor::retained_channel::<PresentCommand>()`／[`PresentBridge::new`]（差し替えの荷物の置き場を
 ///    `RuntimeWiring` と共有）／[`spawn_seriko`]（seriko は時計を持たず、刻み・合図・窓の知らせが運ぶ時刻で動く）。
 ///    **SurfaceResolver 突き合わせ**: `resolver`（非 Clone）は `spawn_seriko`
 ///    が値消費し、`static_binds`（Clone）は clone して seriko へ渡す。`RuntimeWiring` が保持する
@@ -510,7 +510,7 @@ pub fn wire_runtime(
     // static_binds（Clone）は clone して seriko と RuntimeWiring の双方へ配る。RuntimeWiring 側
     // BootAssets の resolver は attach で読まれないため空 alias 表のプレースホルダで埋める
     // （実 resolver は seriko が保持）。
-    let (tx, rx) = std::sync::mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     // 差し替えの荷物の置き場: 1 つ作り、表示の橋渡しに
     // 持たせ、RuntimeWiring には弱い参照だけを渡す（置き場を強く持つのは橋渡しだけ＝seriko が倒れれば
     // 荷物の返信の送り手も消える。seriko の送り手は RuntimeWiring に持たせない）。

@@ -45,7 +45,7 @@ use sample_ghost_kit::SampleRoot;
 /// 窓の側の束の持ち物（seriko と文字の線を生かしておく）。
 struct Rig {
     sources: CueSinkSources,
-    _present_rx: Receiver<PresentCommand>,
+    _present_rx: areka_actor::RetainedReceiver<PresentCommand>,
     _move_rx: Receiver<areka_runtime::move_cue::PositionCue>,
     _lifecycle_rx: Receiver<areka_runtime::talk_lifecycle::TalkLifecycleSignal>,
     _zorder_rx: Receiver<areka_runtime::zorder_cue::ZOrderDirective>,
@@ -62,7 +62,7 @@ fn rig() -> Rig {
         TextLayerConfig::default(),
     )));
     let (text, text_pump) = spawn_emo_text(Rc::clone(&runtime));
-    let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (surface, _seriko) = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
         areka_seriko::DefaultBinds::uniform(areka_emo_compose::BindSet::default()),

@@ -364,7 +364,7 @@ impl SpineHarness {
         // ── mpsc＋PresentBridge→spawn_seriko（実 SurfaceOutput 経路）。SurfaceResolver は
         //    非 Clone ゆえ spawn_seriko が値消費し、RuntimeWiring 側は空 alias のプレースホルダで埋める
         //    （attach は resolver を読まない・wire_runtime 手順4 と同型）。 ──
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let bridge = PresentBridge::new(tx);
         let BootAssets {
             shells,

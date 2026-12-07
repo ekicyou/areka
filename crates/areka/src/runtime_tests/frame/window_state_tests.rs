@@ -10,7 +10,6 @@
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::path::PathBuf;
-use std::sync::mpsc::channel;
 
 use areka_ghost::BasewareRoot;
 use bevy_ecs::world::World;
@@ -170,7 +169,7 @@ fn world_with_wiring(on: bool) -> World {
     areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
     areka_session::hooks::install(&mut world);
     let mut wiring = super::super::test_support::headless_wiring_with(
-        channel().1,
+        areka_actor::retained_channel().1,
         super::super::test_support::zero_clock(),
     );
     *on_mut(window_state_mut(&mut wiring)) = on;
