@@ -3490,7 +3490,7 @@ SOFTWARE.
 - serde_core 1.0.229
 - serde_derive 1.0.229
 - serde_derive_internals 0.30.0
-- serde_json 1.0.151
+- serde_json 1.0.157
 - syn 2.0.119
 - syn 3.0.6
 - thiserror-impl 2.0.21
