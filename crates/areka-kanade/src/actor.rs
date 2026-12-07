@@ -338,6 +338,7 @@ fn drive_translating(
             term,
             seams,
             config.choice_wake.as_ref(),
+            &config.ghost_name,
         );
         // `ShioriOutcome` は複製できないので、入れ直す前に参照から写す。
         if std::mem::take(&mut first_batch) && wants_first {
@@ -464,6 +465,7 @@ fn execute_batch(
     term: StopTerm,
     seams: &TranslateSeams,
     choice_wake: Option<&Sender<dola::TimePoint>>,
+    ghost: &str,
 ) -> BatchResult {
     let mut last_reply: Option<(ShioriOutcome, &'static str)> = None;
     let mut translated: Option<TranslateResult> = None;
@@ -526,6 +528,7 @@ fn execute_batch(
                 translated = None;
             }
             Action::Notice(notice) => send_notice(stop_sink, notice),
+            Action::Answered(answer) => crate::answer::publish(ghost, answer),
             Action::StopSelf => {
                 let _ = shiori.send(ShioriMsg::Close);
                 // 終了系列の完了を UI へ 1 度だけ知らせる。shiori を畳んだ**後**に置く
@@ -566,6 +569,7 @@ fn execute_actions(
         term,
         &seams,
         None,
+        "",
     )
 }
 

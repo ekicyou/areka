@@ -422,4 +422,6 @@ pub(crate) enum Action {
     Notice(crate::change::KanadeNotice),
     /// 翻訳の依頼（殻が `OnTranslate` を往復させ、結果を [`Input::TranslateDone`] で再投入する）。
     Translate(translate::TranslateRequest),
+    /// 受理した選択肢・アンカーの答え（殻がゴースト名を添えて外の口へ渡す）。
+    Answered(crate::answer::AcceptedAnswer),
 }
