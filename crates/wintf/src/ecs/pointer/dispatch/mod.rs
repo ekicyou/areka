@@ -4,10 +4,13 @@
 //! ヒットテストで特定されたエンティティから親エンティティへイベントを伝播し、
 //! 登録されたハンドラを呼び出す。
 
+use std::cell::Cell;
+
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 
 use super::PointerState;
+use crate::ecs::common::{CachedQuery, with_cached_query};
 
 // ============================================================================
 // Phase<T> enum
@@ -201,10 +204,12 @@ pub fn dispatch_event_for_handler<T: Clone, H: Component + Copy>(
 ///    d. 各呼び出し前にエンティティ存在チェック（削除済みなら静かに終了）
 ///    e. ハンドラが `true` を返したら伝播停止
 pub fn dispatch_pointer_events(world: &mut World) {
-    let targets: Vec<(Entity, PointerState)> = {
-        let mut query = world.query::<(Entity, &PointerState)>();
-        query.iter(world).map(|(e, s)| (e, s.clone())).collect()
-    };
+    thread_local! {
+        static SENDERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+    }
+    let targets: Vec<(Entity, PointerState)> = with_cached_query(&SENDERS, world, |q, world| {
+        q.iter(world).map(|(e, s)| (e, s.clone())).collect()
+    });
 
     for (sender, state) in &targets {
         let path = build_bubble_path(world, *sender);

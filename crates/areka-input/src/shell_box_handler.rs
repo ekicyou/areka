@@ -14,7 +14,7 @@
 //!
 //! 箱の外（`shown_boxes` の四角の外）は何もしない＝箱が無いときと同じ通知。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use areka_emo_compose::BoxName;
@@ -26,6 +26,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::pointer::{PointerLeave, PointerState, dispatch_pointer_events};
 use wintf::ecs::{Input, find_owner_window};
 
@@ -327,10 +328,11 @@ fn send_selection(world: &World, seat: GhostSeatId, hit: &ShownBox, sel: ChoiceS
 /// `PointerLeave` を持つ entity のうち、所有窓がシェルの窓（`CharWindowMarker`）のスコープの
 /// 滞在を無しにし、強調していれば外す。滞在の記録が無い（結線前・LogSink の起動）は何もしない。
 pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
-    let leaving: Vec<Entity> = world
-        .query_filtered::<Entity, With<PointerLeave>>()
-        .iter(world)
-        .collect();
+    thread_local! {
+        static LEAVING: CachedQuery<Entity, With<PointerLeave>> = const { Cell::new(None) };
+    }
+    let leaving: Vec<Entity> =
+        with_cached_query(&LEAVING, world, |q, world| q.iter(world).collect());
     let mut targets: Vec<(GhostSeatId, usize)> = Vec::new();
     for e in leaving {
         let Some(window) = find_owner_window(world, e) else {
