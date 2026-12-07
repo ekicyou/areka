@@ -153,7 +153,7 @@ crates/areka-actor/src/
 - 檻を置く各クレートの `Cargo.toml` — `[dev-dependencies]` に `alloc-count-kit` の 1 行。
 
 **運び手**
-- `crates/areka-actor/src/lib.rs` — `retained` の再輸出。
+- `crates/areka-actor/src/lib.rs` — `retained` の再輸出。`#[cfg(test)] #[global_allocator]` と接続。
 - `crates/areka-actor/src/spawn.rs` — スレッドの起こし方（名前・窓の引き継ぎ・区間・フック）を `spawn_actor` と `spawn_actor_retained` で共有する内部の関数へ分ける。`spawn_actor` の振る舞いと署名は変えない。
 
 **seriko の刻み**
@@ -171,6 +171,7 @@ crates/areka-actor/src/
 
 **コマの提示（UI 側）**（下の「PresenterFrameIdle」）
 - `crates/areka-emo-present/src/presenter/show.rs`・`refresh.rs`・`replace.rs`・`snapshot.rs`・`hub.rs` — コマが進むフレームの `apply_show` から描く計画を引いて描き直しを頼むまでの作業の入れ物を、presenter が持つ入れ物へ。描く計画の控え（`cache.rs`）が当たるコマは確保しない。既存の `FrameBudget`（名を付けた発生点の数え）はそのまま残し、発生点の外の確保は新しい檻で捕まえる。
+- `crates/areka-emo-present/src/lib.rs` — `#[cfg(test)] #[global_allocator]` と接続。
 - 新: `crates/areka-emo-present/src/presenter/show_alloc_tests.rs`（実 GPU・コマが進むフレームの UI 側の提示と描き直しの確保 0）。
 
 **文字の毎フレームの提示**
