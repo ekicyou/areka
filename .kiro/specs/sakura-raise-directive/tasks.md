@@ -51,7 +51,7 @@
   - _Requirements: 1.5, 1.7, 3.2, 3.3, 4.1, 5.1, 5.2, 5.6, 8.4_
 
 - [ ] 3. 初回起動の記録を挨拶の終わりで書く
-- [ ] 3.1 kanade の見張りと殻に起動の記録の指示を足す
+- [x] 3.1 kanade の見張りと殻に起動の記録の指示を足す
   - 書き手の型 `BootRecordSink` と設定の欄 `boot_record`（既定 `None`）を足す。この task では `first_boot_epilogue` はまだ残す
   - 運行表の指示に `RecordBoot` を足し、見張りを立てる時に「書き手が在るか」を控え、挨拶が今のトークでなくなった同じ所で `BootTalkEnded` の前に `RecordBoot` を 1 つ出す（終了・切替の相で見張りが外れたら出さない）
   - 殻の指示の実行に書き手を渡す引数を `choice_wake` の隣に足し（試験の入口は `None`）、`RecordBoot` で書き手を同期に 1 回呼ぶ。書き手が無ければ `boot_record_no_sink`（warn）で続ける。既存の行の変更はこの引数の 3 か所に限る（同じウェーブの `mcp-user-response` と後着の側が並べて合わせる約束）

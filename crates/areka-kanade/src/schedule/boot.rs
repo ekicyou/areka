@@ -311,6 +311,7 @@ fn to_baseware_version(
     super::talk_record::begin_boot(
         &mut state,
         talk.as_ref().map(|t| (t.talk_id, t.script.clone())),
+        config.boot_record.is_some(),
     );
     // フェーズを先に確定してからスナップショットを撮る（送出時点の phase）。
     state.phase = Phase::BootVersion { talk };

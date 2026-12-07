@@ -422,6 +422,8 @@ pub(crate) enum Action {
     ArmChoiceWake(TimePoint),
     /// 運行の通知を UI へ送る（シェルは停止通知と同じ送出端へそのまま流す）。
     Notice(crate::change::KanadeNotice),
+    /// 起動の記録を書かせる（殻が [`KanadeConfig::boot_record`](crate::msg::KanadeConfig) の書き手を呼ぶ）。
+    RecordBoot,
     /// 翻訳の依頼（殻が `OnTranslate` を往復させ、結果を [`Input::TranslateDone`] で再投入する）。
     Translate(translate::TranslateRequest),
 }

@@ -339,6 +339,7 @@ fn drive_translating(
             term,
             seams,
             config.choice_wake.as_ref(),
+            config.boot_record.as_ref(),
         );
         // `ShioriOutcome` は複製できないので、入れ直す前に参照から写す。
         if std::mem::take(&mut first_batch) && wants_first {
@@ -465,6 +466,7 @@ fn execute_batch(
     term: StopTerm,
     seams: &TranslateSeams,
     choice_wake: Option<&Sender<dola::TimePoint>>,
+    boot_record: Option<&crate::msg::BootRecordSink>,
 ) -> BatchResult {
     let mut last_reply: Option<(ShioriOutcome, &'static str)> = None;
     let mut translated: Option<TranslateResult> = None;
@@ -530,6 +532,12 @@ fn execute_batch(
                 translated = None;
             }
             Action::Notice(notice) => send_notice(stop_sink, notice),
+            Action::RecordBoot => match boot_record {
+                Some(record) => record(),
+                None => {
+                    tracing::warn!(target: "kanade", event = "boot_record_no_sink", "起動の記録の書き手が無い——記録を書かずに続ける");
+                }
+            },
             Action::StopSelf => {
                 let _ = shiori.send(ShioriMsg::Close);
                 // 終了系列の完了を UI へ 1 度だけ知らせる。shiori を畳んだ**後**に置く
@@ -569,6 +577,7 @@ fn execute_actions(
         stop_sink,
         term,
         &seams,
+        None,
         None,
     )
 }

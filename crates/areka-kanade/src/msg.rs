@@ -636,7 +636,12 @@ pub struct KanadeConfig {
     /// 時刻を送り、刻み役がその時刻に [`KanadeMsg::ChoiceTimeoutDue`] を返す。`None` なら毎秒の
     /// `Tick` が期限を拾う。結線は `areka-ghost` の runtime が刻み役の本物のときだけ入れる。
     pub choice_wake: Option<std::sync::mpsc::Sender<TimePoint>>,
+    /// 起動の記録の書き手（既定 `None`＝書かない）。殻が [`BootRecordSink`] を同期に 1 回呼ぶ。
+    pub boot_record: Option<BootRecordSink>,
 }
+
+/// 起動の記録の書き手（初回起動の挨拶が終わった時点に、殻が kanade の糸で呼ぶ）。
+pub type BootRecordSink = Box<dyn Fn() + Send>;
 
 impl KanadeConfig {
     /// 既定値つき構成を生成する。
@@ -661,6 +666,7 @@ impl KanadeConfig {
             ghost_name: String::new(),
             ghost_place: None,
             choice_wake: None,
+            boot_record: None,
         }
     }
 }

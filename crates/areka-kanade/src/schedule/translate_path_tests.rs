@@ -110,6 +110,7 @@ fn kind(action: &Action) -> String {
         Action::CancelChoice { .. } => "CancelChoice".to_string(),
         Action::ShioriUnload => "Unload".to_string(),
         Action::StopSelf => "StopSelf".to_string(),
+        Action::RecordBoot => "RecordBoot".to_string(),
         Action::Notice(_) => "Notice".to_string(),
         Action::ResourceOutcome { .. } => "ResourceOutcome".to_string(),
         Action::Translate(_) => "Translate".to_string(),

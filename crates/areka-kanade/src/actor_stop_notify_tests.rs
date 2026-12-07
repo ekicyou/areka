@@ -18,7 +18,7 @@ use std::sync::mpsc;
 
 use tracing::Level;
 
-use super::{Drive, drive, execute_actions, notify_stop};
+use super::{Drive, drive, execute_actions, execute_batch, notify_stop};
 use crate::actor_stop::stop_cause_of;
 use crate::change::{
     CancelReason, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, KanadeNotice,
@@ -227,6 +227,61 @@ fn notice_without_a_sink_is_recorded_at_debug() {
 
     logged_once(&events, Level::DEBUG, "notice_no_sink");
     assert_not_logged(&events, "notice_send_failed");
+}
+
+/// 起動の記録の指示を、書き手（`boot_record`）と通知の送出端を添えて実行する。
+fn run_record_boot(
+    boot_record: Option<&crate::msg::BootRecordSink>,
+    sink: &mpsc::Sender<KanadeNotice>,
+) {
+    let (shiori_tx, _shiori_rx) = mpsc::channel::<ShioriMsg>();
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let result = execute_batch(
+        vec![Action::RecordBoot, Action::Notice(KanadeNotice::Steady)],
+        &shiori_tx,
+        &sakura_tx,
+        &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
+        Some(sink),
+        (None, None, None),
+        &crate::translate::TranslateSeams::passthrough(),
+        None,
+        boot_record,
+    );
+    assert!(!result.stop);
+    assert!(result.last_reply.is_none());
+}
+
+/// 起動の記録の指示は書き手を 1 回呼ぶだけで、通知の送出端へは何も流さない。
+#[test]
+fn record_boot_calls_the_writer_once_and_sends_no_notice() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = std::sync::Arc::clone(&calls);
+    let writer: crate::msg::BootRecordSink = Box::new(move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+
+    let events = capture(|| run_record_boot(Some(&writer), &tx));
+
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        rx.try_recv(),
+        Ok(KanadeNotice::Steady),
+        "後ろの通知だけが届く"
+    );
+    assert!(rx.try_recv().is_err());
+    assert_not_logged(&events, "boot_record_no_sink");
+}
+
+/// 書き手が無ければ `warn!(boot_record_no_sink)` を 1 件残し、残りの指示を続ける。
+#[test]
+fn record_boot_without_a_writer_warns_and_continues() {
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+
+    let events = capture(|| run_record_boot(None, &tx));
+
+    logged_once(&events, Level::WARN, "boot_record_no_sink");
+    assert_eq!(rx.try_recv(), Ok(KanadeNotice::Steady), "残りの指示は続く");
 }
 
 /// 切替の帳簿を持ったまま終了系列を終えると、停止通知に切替の中身（台本ごと）が載る。
