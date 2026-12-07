@@ -71,8 +71,8 @@ $RUN_END_WAIT_SEC     = $PROBE_RUN_SEC + 600
 
 $BROKER_TASK          = 'areka-heap-trace'
 $BROKER_IO            = Join-Path $env:LOCALAPPDATA 'areka-heap-trace'
-# 停止は ETL の併合を含むので長く待つ
-$BROKER_WAIT_SEC      = @{ start = 120; stop = 1800 }
+# 停止は ETL の併合を含むので長く待つ（20 分の窓で 32 分かかった）。開始もビルドの並ぶ機械では 6 分かかったことがある
+$BROKER_WAIT_SEC      = @{ start = 600; stop = 3600 }
 
 $EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3; $EXIT_UNAVAILABLE = 5
 
