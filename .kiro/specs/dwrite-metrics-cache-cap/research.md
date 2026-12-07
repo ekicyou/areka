@@ -321,3 +321,16 @@
 - 替えた形: `Drop` の info をやめ、`ProbeCache::reset_talk` の中で debug の「字の幅の控えの累計」（欄 `probes`・`overflows`・`peak`・`cap`）を出す。台詞の切れ目ごとに控え全体で 1 行で、前の行から測った回数が増えたときだけ出す。
 - 走り 2（替えた後）: 走り 1 と同じコマンドに `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足し、`-OutDir` を `task3-short-debug` にした。記録は `target\dwrite-metrics-cache-cap\task3-short-debug\run.log`。行は 31 行で、最後の行は `DEBUG areka_emo_text::draw::probe_cache: 字の幅の控えの累計 probes=201 overflows=0 peak=13024 cap=4194304`。
 - 決め: 5.2 の走りは `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足す（target は `draw::probe_cache` で、`draw::metrics` ではない）。
+
+## release の long の待機の走りと判定
+
+- 判定の走り（走り 2）: 排他テストの机と単独の机を取り、release 版で long（約 25 分）の待機の走りを 1 本取った。コマンドは `pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile long -Build release -GhostRoot <ワークツリー>\target\nar-samples\manual\emo2\ghost\emo2 -BalloonRoot <ワークツリー>\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku -OutDir <ワークツリー>\target\dwrite-metrics-cache-cap\task52-long-release-2 -RustLogExtra 'areka_emo_text::draw::probe_cache=debug' -AutoQuiet -Goal idle-cpu-load`（SSP は並べない）。静かさは機械の確かめで通った（`CHECK-QUIET RESULT stage=before verdict=QUIET code=0`）。走りは 1501 秒・CPU の採取 100 点。
+- 記録: `target\dwrite-metrics-cache-cap\task52-long-release-2\run.log`（同じフォルダに `cpu.csv`・`run-meta.txt`・`procs.csv`・`quiet-before.txt`）。
+- 判定: `python tools/perf/judge-perf.py <記録のフォルダ>\run.log <記録のフォルダ>\cpu.csv --mode verdict --build release` の結果は `JUDGE-PERF RESULT code=0`（総合 合格）。
+  - ⑴ コマ適用間隔の p95: 合格（161.343ms・506 本・上限 172.5ms）
+  - ⑵ 定常状態の catch-up 件数: 合格（0 件）
+  - ⑶ 定常状態の表示用バッファの新規確保: 合格（合計 0）
+  - ⑷a アイドル CPU（1 コア換算・定常平均）: 合格（2.04%・上限 3.0% 未満・p50 1.6%・p95 6.2%・最大 7.8%）
+  - ⑷b 20 分超で単調上昇しない: 合格（頭打ち＝定常到達）
+- 控えの累計: 「字の幅の控えの累計」の行は 104 行。最後の行は `DEBUG areka_emo_text::draw::probe_cache: 字の幅の控えの累計 probes=431 overflows=0 peak=27744 cap=4194304`。上限に届いた info は 0 件。
+- 判定に使わない走り（走り 1）: 同じコマンドで `-OutDir` を `task52-long-release`、静かさを `-ConfirmQuiet` にした走り。排他テストの机だけを取り、並走の cargo のビルドと試験が動いている間に取ったので、CPU の判定としては無効。結果は `JUDGE-PERF RESULT code=1`（⑵ 2183 件・⑷a 9.45%・⑷b 単調上昇。⑴ と ⑶ は合格）。最後の累計の行は `probes=433 overflows=0 peak=27872 cap=4194304`。記録は `target\dwrite-metrics-cache-cap\task52-long-release\run.log`。
