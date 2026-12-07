@@ -39,5 +39,5 @@ MCP の `get_log` が読む記録の履歴（`crates/areka-session/src/log_histo
 - **Adjacent**: `audit-app-leftovers`（同じファイルの `UNKEPT_TARGETS`・`snapshot` の順のテストを持つ。同じウェーブに置くなら直列）、`clippy-199-lints`（`log_history.rs` に lint の直しがある）
 
 ## Constraints
-- 区分 B（バグ）・版に縛らない・規模 S。
+- 区分 B（バグ）・v0.2.0（リリースの前に必ず終える・最優先＝2026-12-07 開発者）・`windows-rs-migration` より前に着地させる・規模 S。
 - 捨てた件で `get_log` が黙って欠けないよう、今の通し番号の決まりを保つ。
