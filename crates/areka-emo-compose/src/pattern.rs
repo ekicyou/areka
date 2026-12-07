@@ -128,6 +128,18 @@ pub struct PatternFrame {
 }
 
 impl PatternState {
+    /// 既にある状態と同じ表を共有する状態を作る（複製と同じ参照の数の足しだけ）。
+    pub fn from_shared(shared: &PatternState) -> Self {
+        Self {
+            tables: Arc::clone(&shared.tables),
+        }
+    }
+
+    /// 中身が同じか（表を共有していれば中身を見ずに真）。
+    pub fn same_content(&self, other: &PatternState) -> bool {
+        Arc::ptr_eq(&self.tables, &other.tables) || self.tables == other.tables
+    }
+
     /// 全部の欄が「載っていない」（＝全部が経過 0・コマも「消えている」も子のコマも持たない）か。
     /// [`Default`] は真。
     pub fn is_empty(&self) -> bool {
@@ -410,6 +422,21 @@ mod import_tests;
 mod tests {
     use super::*;
     use crate::plan_test_support::frame;
+
+    /// 共有で据えた状態は同じ表を指し、中身の比べは別々に組んだ同じ中身でも真になる。
+    #[test]
+    fn from_shared_keeps_table_and_same_content_compares_values() {
+        let mut a = PatternState::default();
+        a.set(1, frame(2, 0, 0));
+        let b = PatternState::from_shared(&a);
+        assert!(Arc::ptr_eq(&a.tables, &b.tables));
+        let mut c = PatternState::default();
+        c.set(1, frame(2, 0, 0));
+        assert!(!Arc::ptr_eq(&a.tables, &c.tables));
+        assert!(a.same_content(&c));
+        c.set(1, frame(3, 0, 0));
+        assert!(!a.same_content(&c));
+    }
 
     /// 既定値は空＝「pattern 寄与なし」（完了状態の明示契約）。
     #[test]

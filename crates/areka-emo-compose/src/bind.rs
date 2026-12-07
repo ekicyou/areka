@@ -3,17 +3,25 @@
 //! bindgroup 切替・blink 発火・着せ替えなどの動的状態管理は行わず、渡された静的集合のみを
 //! 合成対象とする。集合は animation ID の昇順に整列される（`animation-sort` の 2 段規則は合成の側で当てる）。
 
+use std::sync::Arc;
+
 /// 有効 bind 集合（animation ID の整列済み集合・`Send` 所有・重複なし）。
 ///
-/// 内部表現は昇順・重複除去済みの `Vec<u32>`（opaque）。呼び手が渡した順序には依存せず、
+/// 内部表現は昇順・重複除去済みの共有列 `Arc<[u32]>`（opaque）。複製は参照の数の足しだけで、作り直すのは構築時のみ。呼び手が渡した順序には依存せず、
 /// [`from_ids`] が構築時に一度だけ整列＋dedup する。以降 [`contains`] は二分探索、
 /// [`ids`] は昇順スライスの参照を返す。
 ///
 /// [`from_ids`]: BindSet::from_ids
 /// [`contains`]: BindSet::contains
 /// [`ids`]: BindSet::ids
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BindSet(Vec<u32>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BindSet(Arc<[u32]>);
+
+impl Default for BindSet {
+    fn default() -> Self {
+        BindSet(Arc::new([]))
+    }
+}
 
 impl BindSet {
     /// animation ID 群から `BindSet` を構築する（昇順整列＋重複除去）。
@@ -23,7 +31,7 @@ impl BindSet {
         let mut v: Vec<u32> = ids.into_iter().collect();
         v.sort_unstable();
         v.dedup();
-        BindSet(v)
+        BindSet(v.into())
     }
 
     /// 指定 animation ID が有効集合に含まれるか（昇順前提の二分探索）。
@@ -54,6 +62,14 @@ mod tests {
         let set = BindSet::from_ids([3, 1, 2, 1]);
         assert!(set.contains(2));
         assert!(!set.contains(9));
+    }
+
+    /// 複製は同じ列を共有する。
+    #[test]
+    fn clone_shares_storage() {
+        let a = BindSet::from_ids([1, 2]);
+        let b = a.clone();
+        assert!(std::ptr::eq(a.ids(), b.ids()));
     }
 
     /// 空集合は既定値と一致し、何も含まない。

@@ -104,7 +104,7 @@
   - _Requirements: 6.1, 6.2, 6.3, 6.5_
 
 - [ ] 6. seriko の刻みを確保なしにする
-- [ ] 6.1 着せ替えとコマの状態を深く写さない形にする
+- [x] 6.1 着せ替えとコマの状態を深く写さない形にする
   - 着せ替えの集まりの中身を共有の列にし、着せ替えが変わる時だけ作り直す。写しは参照の数の足しだけにする。読み口の形は変えない
   - コマの状態に、同じ中身の共有の表を据える口と、中身で比べる口を足す。描く計画の控えの鍵の形は変えない
   - 完了の状態: emo-compose・seriko・emo-present・runtime の既存のテストが緑で、使い手が内側の型を見ていない
@@ -324,3 +324,5 @@
 - heap-map: Extents は `HeapExtend` − `HeapContract` だけ（`HeapCommit` は対で出るので足さない）。dumper の `Stack` の行は事象の直後とは限らない（スレッド・時刻・フレーム番号で結ぶ）。LFH の区画の事象は記述子の番地しか持たず、塊は常に区画不明。実データは 1 件約 68 フレーム・約 14k 件/秒なので、20 分の dump は 10 億行規模（2.2 の読みの速さに注意）。
 - alloc-count-kit: 数える窓の受け手は `enabled` が常に真なので、区間の中では本番なら絞りで落ちる `debug!`／`trace!` の欄の式も評価されて数に入る（偽の赤の向き）。0 の檻が tracing の欄で赤になったら、受け手を `meta.is_span()` だけ真にする直しを先に考える。場所の採取（`max_sites > 0`）は TLS の破棄中・panic のバックトレース中の確保で固まりうるので、檻の失敗の時だけ使う。
 - heap-map の入口: 全窓の ETL の読みは xperf が律速で heap-4（3 億行）に 69 分。繰り返しは短い窓で取る。記号は記録した実行体の PDB を `--symbol-path` で渡す（基準は `target\perf\idle-alloc-churn\base-exe\`）。範囲の境をまたぐ塊は先頭の番地の範囲だけに属す。
+- emo-compose: `PatternState::from_shared`／`same_content` は派生の `Clone`／`PartialEq` と同じ働き（Arc の参照の足し・Arc の等価は先に番地を比べる）。`PatternState`／`Tables` は `Hash` を持たないので、内容で引く表（6.2）は emo-compose へ `Hash` を足すか線形の比べにする。
+- 範囲外: 今のツールチェーン（rustc 1.100.1）の clippy `-D warnings` が触っていない既存の行で赤（wintf 64 件・emo-text 27 件ほか）。全体テストは clippy を回さない。完了の棚卸で扱う。
