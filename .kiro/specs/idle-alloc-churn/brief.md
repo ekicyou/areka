@@ -15,7 +15,7 @@
   - Extents は 4 分目（524 KB）・8 分目（800 KB）・12 分目（908 KB）・20 分目（1,264 KB）と段で広がる。
 - 何が Extents の段を生むのか（どの確保がどの番地に残って、ヒープの新しい領域の確定を呼ぶのか）は、まだ追えていない。xperf の `-a heap` の集計は、広がりを経路に分けない。
 - 根拠は次の 2 つ。
-  - `.kiro/specs/idle-memory-growth/results/record.md` の 7.3・7.5 の節
+  - `.kiro/specs/completed/idle-memory-growth/results/record.md` の 7.3・7.5 の節
   - `results/heap-3/`・`results/heap-4/` の `heap-extents.txt`・`heap-alloc-count.txt`
 
 ## Desired Outcome

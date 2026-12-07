@@ -1247,7 +1247,7 @@ pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build relea
 ### WorkingSet（直さない・要件 5.5）
 
 - areka の WorkingSet は直す前 278.22 MB・直した後 277.81 MB で、SSP の 78.85 MB の約 3.5 倍のまま。差の大部分（184〜195 MB）は private のメモリで、テクスチャは WorkingSet の外（節 5）。縮める直しは本 spec の対象にしない。
-- 待機中の増え（`ws slope_mb_per_min`）: FINAL の 2 本は 0.586・0.696 MB/分（`growing=yes`）。25 分の走り `memlong-1`（節 6）は private の傾きが最初の 10 分 0.109・最後の 10 分 0.064 MB/分で、底はまだ少しずつ上がり、頭打ちになったとは示せていない。台本 1 回あたり約 10 KB。原因の調べと直しは新しい spec `idle-memory-growth`（`.kiro/specs/idle-memory-growth/brief.md`）へ渡した。本 spec は記録だけで閉じ、完了の条件には入れない。
+- 待機中の増え（`ws slope_mb_per_min`）: FINAL の 2 本は 0.586・0.696 MB/分（`growing=yes`）。25 分の走り `memlong-1`（節 6）は private の傾きが最初の 10 分 0.109・最後の 10 分 0.064 MB/分で、底はまだ少しずつ上がり、頭打ちになったとは示せていない。台本 1 回あたり約 10 KB。原因の調べと直しは新しい spec `idle-memory-growth`（`.kiro/specs/completed/idle-memory-growth/brief.md`）へ渡した。本 spec は記録だけで閉じ、完了の条件には入れない。
 
 ### 閉じた件 2
 

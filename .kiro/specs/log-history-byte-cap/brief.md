@@ -8,7 +8,7 @@ MCP の `get_log` が読む記録の履歴（`crates/areka-session/src/log_histo
 - 本文は `draft` が `BODY_CAP_CHARS = 4096` 字で切る（印 15 字を足す）。`label`・`name` は切らずにそのまま写す。
 - 本文の上限だけで数えても、コードが許す最大は 5 種類 × 1,000 件 × (16,399 ＋ 112) バイト ＝ 約 78.7 MB。これは `idle-memory-growth` の走りの private の底（246.4 MB）の約 32 % で、底の 10 % を超える。`label`・`name` を入れると、厳密にはバイトの上限そのものが無い。
 - 待機の増えの元ではない。待機では Script の列だけが約 0.48 KB/トークで伸び、約 6.2 時間で 1,000 件に届いて止まる（観測の平均で満ちても約 0.6 MB）。
-- 根拠は `.kiro/specs/idle-memory-growth/results/record.md` の「溜まりの分けと枝の決め（タスク 4.4）」の A-2 の行と、10 % の決まりの当て方。
+- 根拠は `.kiro/specs/completed/idle-memory-growth/results/record.md` の「溜まりの分けと枝の決め（タスク 4.4）」の A-2 の行と、10 % の決まりの当て方。
 
 ## Desired Outcome
 - 記録の履歴が、件数と字数に加えて、バイトの合計でも上限を持つ。どんな記録が続いても、履歴の大きさがその上限を超えない。

@@ -2034,7 +2034,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 ### idle-memory-growth の持ち越し（2026-12-07 実装中に `/kiro-discovery` で起票）
 
-> 出どころは `idle-memory-growth` のタスク 4.4 の溜まりの分け（`.kiro/specs/idle-memory-growth/results/record.md`）。どちらも待機の増えの元ではないが、上限での大きさが private の底の 10 % を超えるので起票した。着手の席は次の棚卸で組む。
+> 出どころは `idle-memory-growth` のタスク 4.4 の溜まりの分け（`.kiro/specs/completed/idle-memory-growth/results/record.md`）。どちらも待機の増えの元ではないが、上限での大きさが private の底の 10 % を超えるので起票した。着手の席は次の棚卸で組む。
 
 - **版**: 版に縛らない（区分 B）。2 本は触るファイルが重ならない。
 
