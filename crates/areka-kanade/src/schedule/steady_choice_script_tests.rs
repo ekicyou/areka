@@ -192,7 +192,11 @@ fn empty_script_choice_only_resolves() {
         _ => panic!("枠は元のトークのはず"),
     }
 
-    let empty = logged_once(&ev, Level::WARN, "choice_script_empty");
+    let empty = logged_once(&ev, Level::INFO, "choice_script_empty");
+    assert!(
+        !ev.iter().any(|e| e.level == Level::WARN),
+        "空の script: は警告を出さない"
+    );
     assert_eq!(
         empty.fields.get("choice_id").map(String::as_str),
         Some("script:")
@@ -202,9 +206,9 @@ fn empty_script_choice_only_resolves() {
     assert_not_logged(&ev, "choice_script_started");
 }
 
-/// 第 3 引数以降は台本に含めず、数だけを警告に残す。
+/// 第 3 引数以降は台本に含めず、警告も出さない。
 #[test]
-fn script_choice_ignores_extra_arguments_and_warns_count() {
+fn script_choice_ignores_extra_arguments_without_warning() {
     let s = shown_as(
         steady_with_ledger(TalkId(3), 6, &["script:\\![open"], ChoicePhase::Waiting),
         TalkId(3),
@@ -236,8 +240,11 @@ fn script_choice_ignores_extra_arguments_and_warns_count() {
             actions.len()
         ),
     }
-    let unused = logged_once(&ev, Level::WARN, "choice_script_unused_args");
-    assert_eq!(unused.fields.get("count").map(String::as_str), Some("2"));
+    assert!(
+        !ev.iter().any(|e| e.level == Level::WARN),
+        "引数つきの script: は警告を出さない"
+    );
+    assert_not_logged(&ev, "choice_script_unused_args");
     assert_not_logged(&ev, "choice_script_origin_missing");
 }
 
