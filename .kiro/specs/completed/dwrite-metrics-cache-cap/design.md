@@ -554,5 +554,5 @@ impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し�
 
 ## Supporting References
 
-- 調べの記録・比べた案・決めの理由: `.kiro/specs/dwrite-metrics-cache-cap/research.md`（「設計の段の調べ」以降）。
+- 調べの記録・比べた案・決めの理由: `.kiro/specs/completed/dwrite-metrics-cache-cap/research.md`（「設計の段の調べ」以降）。
 - 根拠の数（1 件の大きさ・emo2 の場所の数・private の底）: `.kiro/specs/completed/idle-memory-growth/results/record.md` の A-3 の行と「10 % の決まりの当て方」。

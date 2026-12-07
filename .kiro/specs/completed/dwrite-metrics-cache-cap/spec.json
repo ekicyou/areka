@@ -1,9 +1,9 @@
 {
   "feature_name": "dwrite-metrics-cache-cap",
   "created_at": "2026-12-07T11:41:40Z",
-  "updated_at": "2026-12-07T12:31:29Z",
+  "updated_at": "2026-12-07T23:32:57Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -16,6 +16,10 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-07T23:32:57Z"
     }
   },
   "ready_for_implementation": false
