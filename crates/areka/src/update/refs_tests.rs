@@ -437,6 +437,7 @@ fn spec(kind: TargetKind, name: &str) -> TargetSpec {
         dir: PathBuf::from(r"C:\areka\x"),
         name: name.to_owned(),
         descript_homeurl: None,
+        alias: false,
     }
 }
 

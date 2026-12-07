@@ -462,3 +462,43 @@ fn no_active_ghost_with_ghost_name_answers_cannot_find_at_once() {
     assert_eq!(body, "NG:Cannot find active ghost from specified name");
     assert!(is_error);
 }
+
+// ---- 上限で捨てた後の since_id ----
+
+#[test]
+fn since_id_after_byte_cap_drops_reads_only_what_remains() {
+    let big = "𠀀".repeat(4096);
+    let mut h = History::new();
+    let pushed: Vec<u64> = (0..60)
+        .map(|_| {
+            h.push(
+                at(2026, 12, 7, 0, 0),
+                Draft {
+                    kind: Kind::Error,
+                    label: big.clone(),
+                    name: big.clone(),
+                    body: big.clone(),
+                },
+            )
+        })
+        .collect();
+    let error_ids = |since_id: Option<i64>| {
+        let (body, is_error, _) = ask_with(&h, None, &full(Some("error"), None, since_id, None));
+        assert!(!is_error, "{since_id:?}");
+        ids(&body)
+    };
+
+    let all = error_ids(None);
+    let first_kept = pushed.iter().position(|id| *id == all[0]).unwrap();
+    assert!(first_kept > 0, "nothing was dropped");
+    assert_eq!(all, pushed[first_kept..]);
+
+    let dropped = pushed[0] as i64;
+    assert_eq!(error_ids(Some(dropped)), all);
+    assert_eq!(error_ids(Some(0)), all);
+    assert_eq!(error_ids(Some(pushed[first_kept - 1] as i64)), all);
+
+    let mid = first_kept + 3;
+    assert_eq!(error_ids(Some(pushed[mid] as i64)), pushed[mid + 1..]);
+    assert_eq!(error_ids(Some(pushed[59] as i64)), Vec::<u64>::new());
+}

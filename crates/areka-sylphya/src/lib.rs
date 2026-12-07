@@ -34,7 +34,7 @@ pub use key::{KeyParseError, PathSeg, PropPath, Selector, parse_dotted};
 pub use kvs::{Kvs, KvsDirect, WriteFailed, WriteOutcome};
 pub use persist::{
     Axis, PersistFailure, PersistFailureCause, PersistKey, PersistOutcome, PersistScope,
-    ScopeRoots, load_scope, remove_scope_keys, save_scope,
+    ScopeRoots, load_scope, load_scope_raw, remove_scope_keys, save_scope,
 };
 pub use pull::{PullShape, PullSource};
 pub use reader::SylphyaReader;

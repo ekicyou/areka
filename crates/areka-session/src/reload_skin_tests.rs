@@ -549,6 +549,94 @@ fn descript_ghost_replaces_names_and_readme_then_reserves_the_current_shell() {
     );
 }
 
+/// シェルのエイリアスで動いているゴーストの descript の読み直しは、同じエイリアスのフォルダを
+/// シェルにして読み、名前を替える。
+///
+/// # 非空虚性
+/// 欄をフォルダ名のまま渡すと、ゴースト内の `shell/dev` が無くて読めず `reload_descript_read_failed`
+/// が残り名前が替わらないので赤。
+#[test]
+fn descript_reload_reads_with_the_shell_alias_folder() {
+    let mut rig = SwitchRig::new(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
+    )]);
+    rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
+    let steady = rig.wait_steady();
+    let ghost_root = rig.root.ghost_dir("A");
+    let tmp = TempPath::under_target("areka-reload-skin-shell-alias");
+    let alias = tmp.path().join("work").join("dev");
+    crate::ghost_switch_test_support::copy_tree(
+        &ghost_root.join("shell").join("master"),
+        &alias,
+        None,
+    );
+    {
+        let mut ctx = rig
+            .world
+            .get_resource_mut::<crate::boot_config::BootContext>()
+            .expect("起動の文脈");
+        ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
+            shells: vec![areka_ghost::ShellAlias {
+                ghost: "A".to_owned(),
+                dir: alias.clone(),
+            }],
+            ..areka_ghost::Aliases::default()
+        });
+    }
+    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+        .is_some_and(|s| s.set_shell_dir(alias.clone()));
+    let descript = ghost_root.join("ghost").join("master").join("descript.txt");
+    let text = std::fs::read_to_string(&descript).unwrap();
+    let rewritten: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if line.starts_with("sakura.name,") {
+                "sakura.name,読み直したさくら".to_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    std::fs::write(&descript, rewritten.join("\r\n")).unwrap();
+
+    let (verdict, events) = capture(|| {
+        request_reload(
+            &mut rig.world,
+            GhostSeatId::FIRST,
+            req(parts(true, false, false)),
+        )
+    });
+    let sakura =
+        session_for_test(&rig.world).and_then(|s| s.names().and_then(|n| n.sakura_name.clone()));
+    let reserved = skin_in_flight(&rig.world);
+    rig.world.take_first_seat_map::<ReloadInFlight>();
+    let shutdown_ok = rig.shutdown();
+
+    assert_eq!(
+        (
+            steady,
+            moved,
+            verdict,
+            count_event(&events, "reload_descript_read_failed"),
+            sakura,
+            reserved,
+            shutdown_ok
+        ),
+        (
+            true,
+            true,
+            ReloadVerdict::Accepted,
+            0,
+            Some("読み直したさくら".to_owned()),
+            Some((SkinKind::Shell, alias)),
+            true,
+        ),
+        "(定常, エイリアスへ移せた, 判定, 読めなかった数, さくらの名前, 予約, 降ろせた)"
+    );
+}
+
 /// ゴーストの中のバルーン（`<ゴースト>\balloon\<名>`）を使っているときの balloon の読み直し（`\![reload,balloon]`・
 /// MCP の読み直しと同じ窓口）は、同じ場所とフォルダ名で予約し、根の同じ名前へ組み直さない。
 ///
