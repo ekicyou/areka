@@ -417,19 +417,19 @@ fn decide_boot_shell_follows_memory_only_when_descript_exists() {
     );
     std::fs::create_dir_all(ghost_dir.join("shell").join("nodesc")).unwrap();
 
-    let (none, events) = capture(|| decide_boot_shell(&ghost_dir));
+    let (none, events) = capture(|| decide_boot_shell(None, &ghost_dir));
     assert_eq!((read_last_shell(&ghost_dir), none), (None, None));
     assert_eq!(count_event(&events, "boot_shell_missing"), 0);
 
     remember_shell(&ghost_dir, "second");
-    let (found, events) = capture(|| decide_boot_shell(&ghost_dir));
+    let (found, events) = capture(|| decide_boot_shell(None, &ghost_dir));
     assert_eq!(read_last_shell(&ghost_dir).as_deref(), Some("second"));
     assert_eq!(found.as_deref(), Some("second"));
     assert_eq!(count_event(&events, "boot_shell_missing"), 0);
 
     for gone in ["gone", "nodesc"] {
         remember_shell(&ghost_dir, gone);
-        let (missing, events) = capture(|| decide_boot_shell(&ghost_dir));
+        let (missing, events) = capture(|| decide_boot_shell(None, &ghost_dir));
         assert_eq!(missing, None, "{gone} で既定に戻らない");
         assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
     }
@@ -459,8 +459,78 @@ fn decide_boot_shell_rejects_names_outside_shell_dir() {
         ".",
     ] {
         remember_shell(&ghost_dir, bad);
-        let (decided, events) = capture(|| decide_boot_shell(&ghost_dir));
+        let (decided, events) = capture(|| decide_boot_shell(None, &ghost_dir));
         assert_eq!(decided, None, "{bad:?} を受け入れた");
         assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
     }
+}
+
+fn shell_aliases(ghost: &str, dirs: &[&Path]) -> areka_ghost::BasewareRoots {
+    areka_ghost::BasewareRoots::new(Vec::new()).with_aliases(areka_ghost::Aliases {
+        shells: dirs
+            .iter()
+            .map(|dir| areka_ghost::ShellAlias {
+                ghost: ghost.to_owned(),
+                dir: dir.to_path_buf(),
+            })
+            .collect(),
+        ..areka_ghost::Aliases::default()
+    })
+}
+
+/// 起動のシェルはエイリアスを先に引く: 記憶の名前が当たれば先の絶対パス（`shell/` の下に同じ名前が
+/// あっても）、当たらなければ今の検査。記憶が無ければ既定のシェル名のエイリアス。別のゴーストに
+/// 結び付いた行は引かない。
+#[test]
+fn decide_boot_shell_prefers_shell_alias() {
+    let tmp = TempPath::new("boot-resolve-boot-shell-alias");
+    let ghost_dir = tmp.child("ghost-a");
+    put_descript(&ghost_dir.join("ghost").join("master"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("master"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("dev"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("local"), "charset,UTF-8\n");
+    let dev = tmp.child("work").join("dev");
+    let default = tmp.child("work").join("master");
+    put_descript(&dev, "charset,UTF-8\n");
+    put_descript(&default, "charset,UTF-8\n");
+    let abs = |p: &Path| Some(p.to_string_lossy().into_owned());
+
+    let roots = shell_aliases("ghost-a", &[&dev, &default]);
+    let (none, events) = capture(|| decide_boot_shell(Some(&roots), &ghost_dir));
+    assert_eq!(none, abs(&default));
+    assert_eq!(count_event(&events, "boot_shell_missing"), 0);
+
+    remember_shell(&ghost_dir, "DEV");
+    assert_eq!(decide_boot_shell(Some(&roots), &ghost_dir), abs(&dev));
+
+    remember_shell(&ghost_dir, "local");
+    assert_eq!(
+        decide_boot_shell(Some(&roots), &ghost_dir).as_deref(),
+        Some("local")
+    );
+
+    let other = shell_aliases("ghost-b", &[&dev, &default]);
+    remember_shell(&ghost_dir, "dev");
+    assert_eq!(
+        decide_boot_shell(Some(&other), &ghost_dir).as_deref(),
+        Some("dev")
+    );
+    assert_eq!(decide_boot_shell(None, &ghost_dir).as_deref(), Some("dev"));
+}
+
+/// 記憶の先が無いときも、既定のシェル名のエイリアスがあればそれで起動する（警告は今どおり 1 件）。
+#[test]
+fn decide_boot_shell_missing_memory_falls_back_to_default_alias() {
+    let tmp = TempPath::new("boot-resolve-boot-shell-alias-missing");
+    let ghost_dir = tmp.child("ghost-a");
+    put_descript(&ghost_dir.join("ghost").join("master"), "charset,UTF-8\n");
+    let default = tmp.child("work").join("master");
+    put_descript(&default, "charset,UTF-8\n");
+    let roots = shell_aliases("ghost-a", &[&default]);
+
+    remember_shell(&ghost_dir, "gone");
+    let (decided, events) = capture(|| decide_boot_shell(Some(&roots), &ghost_dir));
+    assert_eq!(decided, Some(default.to_string_lossy().into_owned()));
+    assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
+    assert_eq!(decide_boot_shell(None, &ghost_dir), None);
 }
