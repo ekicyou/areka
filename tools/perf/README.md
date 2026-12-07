@@ -22,6 +22,7 @@
 第 13 節以降で扱います（spec `areka-P0-draw-load-parity`・対応する要件 4.7・5.2・7.1〜7.4・8.4）。
 **待機の CPU の内訳を採る道具** `idle-breakdown.py`（見本は `fixtures-breakdown/`）は第 18 節で扱います
 （spec `idle-cpu-load`・対応する要件 4.6）。
+**待機のヒープの記録を取る道具** `heap-trace.ps1` は第 20 節で扱います（spec `idle-memory-growth`）。
 
 どの道具からも読まれ、単独では動かさない兄弟の部品もここにあります。`perf_lines.py` はログの行と
 `cpu.csv` の読み方（`judge-perf.py`・`perf-rank.py`・`perf-compare.py`・`judge-followup.py` と
@@ -100,12 +101,14 @@ python tools/perf/judge-perf.py --selftest
 
 ---
 
-## 3. 2 つの水準と、その使い分け（要件 2.1・議題 4 裁定）
+## 3. 3 つの水準と、その使い分け（要件 2.1・議題 4 裁定）
 
 | 水準 | `-Profile` | 実走時間 | 使う場面 |
 |---|---|---|---|
 | 短時間 | `short` | 7 分 | **是正のたびの測り直し（中間ループ）はすべてこちら** |
 | 長時間 | `long` | 25 分 | **最初のベースラインと、最後の合格判定の 2 回だけ** |
+| 1 時間 | `hour` | 60 分 | **待機のメモリ（private ヒープ）が頭打ちか増え続けるかの判定**。使い方は第 19 節 |
+| 調べ | `probe` | 36 分 | 判定に使わない調べの走り（静寂の確認は要らない）。`heap-trace.ps1` が使う。第 20 節 |
 
 長時間水準は「20 分を超えて CPU が上がり続けないか」を見るためにあります。これは
 最初と最後にだけ必要な問いなので、途中の測り直しで毎回 25 分を使うことはしません。
@@ -116,6 +119,16 @@ python tools/perf/judge-perf.py --selftest
 `judge-perf.py` は `run-meta.txt` に書かれた水準（`profile`）を読みます。長時間水準として
 始めた走行が途中で切れて 20 分に届かなかった場合、「短いから対象外」と黙って通すのではなく
 **判定不能** にします。短い走行を「長時間の性質を確かめた」と読ませないためです。
+`hour` も同じで、定常状態が 3,300 秒（55 分）に届かなければ判定不能です
+（定数 `HOUR_RUN_MIN_SPAN_SEC`）。
+
+`hour` の使い分けは次のとおりです。
+
+- メモリの増え方を**判定に使う走りは 1 時間**です。25 分では底のぶれに対して傾きが小さすぎ、
+  上限（1 日 14.4 MB）との比べが決まりません。25 分の数は参考に留めます。
+- `-ConfirmQuiet` も `-AutoQuiet` も要りません（付けなくても起動し、`run-meta.txt` の
+  `quiet_mode` は `not_required` になります）。測定マシンが静かであることを前提にしない水準です。
+- そのぶん CPU の数は**参考**です。合否の根拠には使いません。
 
 ---
 
@@ -123,7 +136,7 @@ python tools/perf/judge-perf.py --selftest
 
 ```powershell
 pwsh -File tools/perf/invoke-perf-run.ps1 `
-    -Profile short|long `
+    -Profile short|long|hour `
     -Build dev|release `
     -GhostRoot <ゴースト一式のルート・絶対パス> `
     -BalloonRoot <バルーンのルート・絶対パス> `
@@ -466,7 +479,8 @@ python tools/perf/judge-perf.py --selftest
 | `K3_talk_replace_opens_span` | 0 | 開いた発話の無いところの `steady_talk_replace` も発話の始まりとして数える（K2 の入れ子では見えない） |
 | `L1_long_flat_pass`・`L2_long_rising_fail`・`L3_long_too_short` | 0・1・2 | 長い走行（20 分超）の平坦は合格・上り続けると⑷b だけ不合格・20 分に届かなければ判定不能 |
 | `L4_long_window_diff_fail`・`L5_long_slope_fail` | 1・1 | ⑷b の 2 つの条件を 1 つずつ: 末尾窓 − 中間窓だけが越える・後半窓の傾きだけが越える |
-| `M1_profile_empty`・`M2_profile_unknown` | 2 | `profile` は `short`・`long` 以外では（空でも未知の語でも）判定不能 |
+| `L6_hour_cut_short`・`L7_hour_flat_pass` | 2・0 | `hour` で定常 1,320 秒なら判定不能（3,300 秒に届かない）・`hour` で定常 3,420 秒の平坦な CPU は合格 |
+| `M1_profile_empty`・`M2_profile_unknown` | 2 | `profile` は `short`・`long`・`hour` 以外では（空でも未知の語でも）判定不能 |
 | `N1_cpu_nan` | 2 | 有限でない CPU の値は壊れた行 |
 | `E4_run_meta_without_values` | 2 | `run-meta.txt` に `名前 = 値` の行が 1 つも無い（集計モードでも判定不能） |
 | `A1_steady_alloc_fail` | 1 | 定常状態で表示用バッファの確保が 1 回でもあれば不合格（判定式⑶） |
@@ -505,6 +519,16 @@ python tools/perf/judge-perf.py --selftest
 `H12`／`H12c` も対です。`H12c` は色コード入りで、判定の結果が色なしの `H12` と
 **一字一句同じレポート**になることまで確かめます（終了コードだけ合っていて中身がずれている
 場合を捕まえるため）。
+
+private ヒープの読み（第 19 節の `mem` の行）の自己試験は別です。
+
+```powershell
+python tools/perf/idle_memory_selftest.py
+```
+
+合成の走りのフォルダ（`run.log`・`cpu.csv`・`procs.csv`・`run-meta.txt`）を作って `idle-breakdown.py run` を回し、
+`mem` の行を手で検算した値と比べます（平坦・増え続ける・長さ不足・トークあたりの増え・発話の印なし・
+トーク直後の段・SSP の増え・前半と後半の分け方）。`idle-breakdown.py --selftest` からも呼ばれます。
 
 fixture は `fixtures/generate.py` で作り直せます。作り直したあと `git status` が汚れなければ、
 登録されている入力は生成条件どおりです。汚れたら、生成条件を変えたのか、fixture を手で
@@ -1444,3 +1468,217 @@ python tools/perf/idle-breakdown.py compare --a <A1> <A2> --b <B1> <B2> --out <o
    （`procs.csv` の `surface` の欄と `[conditions]` の `companion_ssp_surface_start`／`_end` で、SSP が
    測りのあいだ 1002 を出していたことを確かめる）。
 6. 直す前と直した後に、対（areka と SSP の同時）を 2 本ずつ取る。測り終えたら SSP を emo2（`えも？？`）へ戻す。
+
+---
+
+## 19. 待機の private ヒープの読み方（spec idle-memory-growth）
+
+areka が何もしていないあいだの private バイト（プロセスが自分で確保したメモリ）が、頭打ちになるか
+増え続けるかを 1 時間の走りで読みます。数を出すのは `idle-breakdown.py run`、判定は `mem verdict` の
+1 行です（`judge-perf.py` の総合判定と終了コードには入りません）。
+
+### 走りのコマンド
+
+どのディレクトリからでも動くよう、道具は絶対パスで呼びます。`<worktree>` は作業場（または main の
+作業ツリー）の絶対パス、`<run>` は走りごとの名前（例 `hour-before-1`）です。
+
+```powershell
+# ① 検体の絶対パスを得る（folder= と balloon.emo2-kakukaku= の 2 行が出る）
+cargo run --manifest-path <worktree>\Cargo.toml -p sample-ghost-kit --bin nar-sample-path -- emo2
+
+# ② 60 分走らせる（-ConfirmQuiet も -Companions も付けない。SSP は動かさない）
+pwsh -File <worktree>\tools\perf\invoke-perf-run.ps1 `
+    -Profile hour -Build release `
+    -GhostRoot <①の folder= の値> `
+    -BalloonRoot <①の balloon.emo2-kakukaku= の値> `
+    -OutDir <worktree>\target\perf\idle-memory-growth\<run>
+
+# ③ 内訳と private の読み（-> <worktree>\target\perf\idle-memory-growth\<run>\breakdown.txt）
+python <worktree>\tools\perf\idle-breakdown.py run <worktree>\target\perf\idle-memory-growth\<run>
+
+# ④ judge の判定（CPU。メモリの判定は③の mem verdict）
+python <worktree>\tools\perf\judge-perf.py <worktree>\target\perf\idle-memory-growth\<run>\run.log `
+    <worktree>\target\perf\idle-memory-growth\<run>\cpu.csv --mode baseline
+```
+
+- 走りの時間は 60 分で、終わると自動で止まります。画面を見ている必要はありません。
+- 出力先・検体の根・一時ファイルは、作業場の `target\` の下だけに置きます（`C:\` 直下や `C:\tmp` は使いません）。
+- 発話の印（`steady_talk`）は既定の `RUST_LOG` でも出るので、`-RustLogExtra` は付けません。
+- ビルドは `-Build release`。走りの前に次の 3 つを組んで置きます。32bit の SHIORI ヘルパが
+  `target\release\areka-shiori-host.x86.exe` に無いと、areka は SHIORI につなげず起動の直後に止まります。
+
+  ```powershell
+  $env:CARGO_PROFILE_RELEASE_DEBUG = 'line-tables-only'   # 記号（areka.pdb）を付ける。Cargo.toml には触れない
+  cargo build --manifest-path <worktree>\Cargo.toml -p areka --release
+  cargo build --manifest-path <worktree>\Cargo.toml --release -p areka-shiori-host --target i686-pc-windows-msvc
+  Copy-Item <worktree>\target\i686-pc-windows-msvc\release\areka-shiori-host.exe `
+      <worktree>\target\release\areka-shiori-host.x86.exe
+  ```
+
+  走りどうしを比べるときは、
+  ビルドの種類・`git_head`・`exe_sha256`・相手の有無（SSP を動かしたか）が同じものだけを並べ、違う走り（25 分と 60 分など）を
+  並べるときは違いを書きます。
+
+### 走りの前に確かめること
+
+実行体と検体の根（①の 2 つの値）が `target\` の下に在ることだけ確かめます。通らなければ始めません（理由と時刻を記録に書きます）。
+`-Companions` を付けないので `run-meta.txt` の `precheck` は `ok`（`companions = none`）です。
+
+SSP は動かしません。走りは排他テストの机も静かな机も取らず、ほかのセッションと時間を合わせる必要も、
+帯を出す必要も、`Get-Process areka` を確かめる必要もありません。ほかの作業と並走してよい走りです。
+`procs.csv` は起こした areka の pid を追うので、ほかの areka のプロセスは混ざりません。
+
+### `mem` の行の読み方
+
+`idle-breakdown.py run` が `breakdown.txt` の末尾に足す、`mem ` で始まる行です。どの行も `key=value` の並びで、
+数えられない値は `-` です（理由は `reason=`）。MB は小数 3 桁、傾きは小数 4 桁です。
+定常状態（起動直後の過渡を除いた区間）の `areka` の private を使います。
+
+| 行 | 読み方 |
+|---|---|
+| `mem floors basis=private_min_per_min unit=mb values=<分>:<MB>,…` | 毎分の底。1 分ごとに、その分の private の最小値（採取は 15 秒ごと・2 点以上ある分だけ）を並べる。`<分>` は起動からの経過分。トーク直後の一時的な段は底に乗らない |
+| `mem halves split=time private_first_mb_per_min=… private_second_mb_per_min=… ws_first_…` | 底の並びを時間の中点で前半と後半に分けた最小二乗の傾き（MB/分）。private と WorkingSet（`ws_`）の 4 つ。欠けた区間があっても中点で分ける |
+| `mem talks marker=steady_talk steady_count=… latter_count=… per_talk_kb=… basis=latter_windows reason=…` | 定常のトークの回数（`steady_count`）、判定の後半の窓に入った回数（`latter_count`）、後半の窓の傾きをトーク 1 回あたりの増えにしたもの（KB）。`reason` は `no_talk_events`（発話の印が 1 つも無い）・`no_talks_in_latter`（後半の窓に 0 回） |
+| `mem ws_minus_private start_mb=… end_mb=…` | WorkingSet − private の最初の分と最後の分の値。private に数えられないメモリ（共有・マップ）の動き |
+| `mem companion=<名前> private_latter_slope_mb_per_min=… reference=yes` | 相手のプロセスが同時に動いた走り（`-Companions` を付けた走り）にだけ出る行。その private の、判定と同じ後半の窓での傾き。**参考**で、判定には入らない |
+| `mem verdict=… quantity=… windows=… slope_windows=… middle_window=… latter_slope_mb_per_min=… slope_max_mb_per_min=… tail_mean_mb=… middle_mean_mb=… diff_mb=… diff_max_mb=… budget_mb_per_day=… steady_sec=… required_sec=… reason=…` | 判定。下の「判定の基準」 |
+| `mem plateau level_mb=… at_min=…` | `settled` のときだけ。頭打ちの水準（末尾の窓の底の平均）と、それ以降の底がずっと「水準 − 差の上限」以上になる最初の分 |
+
+`mem unavailable=no_procs_csv`・`mem unavailable=no_areka_rows_in_steady_window` の 1 行だけが出たときは、
+`procs.csv` が無い・定常状態に `areka` の行が無いので、読みを出せません（走りを見直します）。
+
+### 判定の基準
+
+`mem verdict` は、CPU の収束判定（`judge-perf.py` の ⑷b）と同じ考え方を private の毎分の底に当てます。
+
+- **量**: 毎分の底（`quantity=private_floor_per_min`）。生の採取点でなく底を使い、トーク直後の段を除きます。
+- **窓**: 底を個数で `windows=4` つに等分します（`judge-perf.py` と同じ定数。ここに写しは持ちません）。
+  後半窓は窓 3〜4（`slope_windows=3-4`）、中間窓は窓 2（`middle_window=2`）。
+- **上限**: 1 日 14.4 MB（`budget_mb_per_day`）を 1 分あたりにした 0.010 MB/分（`slope_max_mb_per_min`）。
+  末尾の窓と中間窓の差の上限（`diff_max_mb`）は、この傾きに 2 つの窓の中心の間隔（分）を掛けたものです。
+- **3 値**:
+  - `settled`: 後半窓の傾き（`latter_slope_mb_per_min`）が上限以下、かつ末尾 − 中間の差（`diff_mb`）が差の上限以下。
+  - `rising`: どちらか一方でも超える。
+  - `inconclusive`: 判定できない。`reason` は `steady_below_required`（定常が `required_sec` に届かない。`hour` は 3,300 秒・
+    `long` は 1,200 秒）・`too_few_floors`（窓あたり 3 点に満たない）・`slope_undefined`。
+  - `-`（`reason=short_run`）: `short` など長時間でない走りは判定の対象外。
+- 判定に使う走りは 1 時間（`hour`）です。25 分の走りは後半の窓が約 12 点で、底のぶれに対して傾きの上限に届くため、
+  `long` の読みは参考に留めます。
+- この判定は終了コードにも `judge-perf.py` の総合判定にも出ません。読むのは `mem verdict` の行そのものです。
+
+### ECS の記録の数え上げ（`[mem]` 行・既定 OFF）
+
+`RUST_LOG` に `wintf::mem=debug` を足した走りでだけ、wintf が 60 秒ごとに 1 行出します（target `wintf::mem`）。消えているときは数えず、時刻も取りません。
+
+```text
+[mem] kind=window t_ms=60015 entities=128 archetypes=142 removed_total=1221 removed_kinds=20 removed_max=961 removed_max_id=126 removed_max_component=<部品の型の名前>
+```
+
+| 欄 | 読み方 |
+|---|---|
+| `entities`・`archetypes` | World の実体の数とアーキタイプの数 |
+| `removed_total` | bevy の除去の記録（`World::removed_components()`）の件数の合計 |
+| `removed_kinds` | 記録を 1 件以上持つ部品の種類の数 |
+| `removed_max`・`removed_max_id`・`removed_max_component` | 一番長い記録の件数・部品の番号・部品の型の名前 |
+
+release では bevy が部品の名前を伏せ字にします。名前まで見たいときは、wintf の機能 `mem-names` を付けて組みます（`cargo build -p areka --release --features wintf/mem-names`）。番号はいつも出ます。
+
+## 20. 待機のヒープの記録（spec idle-memory-growth）
+
+§19 の判定が `rising` のとき、何が溜まるかの当たりを OS のヒープの記録（xperf）で付けます。
+製品のコードは変えません。判定に使う走りではありません（記録が確保の振る舞いを少し変えるため、
+増えの大きさは目安です）。
+
+### 昇格なしで取る（仲介役・`-Broker`）
+
+一度だけ、昇格した PowerShell で `heap-trace-broker-install.ps1` を走らせて、仲介役を登録します。
+登録すると、予定のタスク `areka-heap-trace`（最上位の特権・トリガー無し）ができます。
+あわせて、管理者と SYSTEM だけが書けるフォルダ `C:\ProgramData\areka-heap-trace\` に、`heap-trace-broker.ps1` の写しが置かれます。
+登録が済めば、`heap-trace.ps1 -Broker` を昇格なしで走らせるだけで、記録の開始と停止を仲介役に頼めます。
+
+- 頼み方: `%LOCALAPPDATA%\areka-heap-trace\request.json` に依頼を書き、`schtasks /run /tn areka-heap-trace` でタスクを起こします。仲介役は同じフォルダの `result.txt` に `BROKER RESULT id=… code=…` の行を足します。
+- 仲介役が管理者でするのは、`xperf` の開始と停止だけです。引数は決まっていて、依頼の中身は先に検査します。
+  - pid は動いている `areka` であること
+  - 出力先は `C:\home\maz\git\areka\` の下で、`\target\perf\` を含むこと
+  - 作業場のスクリプトや areka は、昇格では動きません。
+- 仲介役のカーネルの記録には、`VIRT_ALLOC`（呼出スタックつき）が足してあります。`xperf -a virtualalloc -stacks soc` で、VirtualAlloc の残りも読めます。
+- 片付け（spec の終わり）: 昇格した PowerShell で `heap-trace-broker-install.ps1 -Uninstall` を走らせます。
+- 仲介役の点検: `powershell -NoProfile -File <worktree>\tools\perf\heap-trace-broker.ps1 -SelfTest` で確かめます。昇格は要りません。
+
+```powershell
+# 一度だけ（昇格した PowerShell で）
+& <worktree>\tools\perf\heap-trace-broker-install.ps1
+# 以後は昇格なしで
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <worktree>\target\perf\idle-memory-growth\heap-N
+```
+
+### 取り方（昇格した PowerShell で 1 回打つ）
+
+`heap-trace.ps1` が、§19 と同じ条件で長さだけ短い調べの走り（`-Profile probe -Build release`・静寂の引数も
+`-Companions` も無し・SSP なし）を裏で始め、起こした areka の pid に対して、定常の始まり
+（areka の起動 + 60 秒＝`judge-perf.py` の `WARMUP_EXCLUDE_SEC`）から 10 分たったところで記録を始め、
+20 分たったら次の `steady_talk_done` の 30 秒後（印が 120 秒来なければそのまま）に止めて、
+走りの終わりを待ちます。机は取りません（メモリを観測するだけの走り）。
+
+- `probe` は `invoke-perf-run.ps1` の判定に使わない水準で、areka は起動から 36 分（`SMOKE_EXIT_MS_PROBE` = 2,160,000 ms）で
+  自動で終わります。静寂の確認は要りません（`hour` と同じ）。記録を止めるのは遅くとも起動から 2,010 秒
+  （60 + 600 + 1,200 + 120 + 30）で、止めとまとめの間も areka が動いているように余裕を取っています
+  （`heap-trace.ps1 -SelfTest` の `run_outlives_latest_stop`・`probe_run_sec_matches_runner` が確かめる）。
+- 全部で約 37 分です（areka の 36 分と走りの前後の確かめ。まとめは areka の終わりを待つ間に済みます）。
+  `heap-1` は `-Profile hour`（60 分）で取ったため、記録を止めた後も約 29 分走り続けました。
+
+先に §19 の 3 つ（`areka.exe`・`areka.pdb`・`areka-shiori-host.x86.exe`）と検体の根
+（`<worktree>\target\nar-samples\manual\emo2\ghost\emo2`）を置いておきます。
+
+```powershell
+# 管理者として開いた PowerShell で（どのディレクトリからでも動く）
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
+
+# 道具の点検（昇格も areka も要らない。0 緑／1 赤）
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest
+```
+
+- 置き場: `<worktree>\target\perf\idle-memory-growth\heap-1\`（走りの出力・`kernel.etl`・`heap.raw.etl`・
+  まとめた `heap.etl`・pid と記録の始めと終わりの時刻の `heap-trace.txt`）。走りの端末の出力は隣の `heap-1.runner.txt`。
+  別の置き場は `-OutDir`（`target\` の下だけ。既に在るフォルダは断る）。
+- 昇格していなければ何も始めずに 5 で終わります。途中の失敗や Ctrl+C でも xperf の記録は止めます。
+  止められなかったと出たら、管理者の端末で `xperf -stop AreKaHeap -heap -stop` を打ちます。
+- 最後の行: `HEAP-TRACE RESULT code=<n> pid=… trace_start=… trace_stop=… runner_code=… etl=…`。走りを始めた後は、
+  同じ行を `heap-trace.txt` の末尾にも足します（ファイルを見て待つときは、この行が出たら終わり）。
+- 置き場の空きは約 6.5 GB 要ります（`heap-1` では `heap.raw.etl` 3.0 GB・まとめた `heap.etl` 3.3 GB・`kernel.etl` 0.18 GB）。
+  読むのはまとめた `heap.etl` だけなので、止めてまとめた後は `heap.raw.etl` と `kernel.etl` を消してかまいません。
+- 止める時刻は「20 分の後の最初の `steady_talk_done` の 30 秒後」で、トークの間隔（`heap-1` では始まりどうしが約 15〜30 秒）より
+  長いので、止めたときに次のトークの途中や、その直後の段の途中であることがあります。道具はそれを避けません。
+  読む前に、記録の終わり（`xperf -i <heap-1>\heap.etl -a tracestats` の `End time`）の前後の `steady_talk`／`steady_talk_done` と
+  `procs.csv` の private を見て、終わりにトークや段がかかっていたかを記録に書きます（`heap-trace.txt` の `trace_stop_utc` は
+  止めのコマンドが返った時刻で、記録の終わりより少し後です）。
+
+道具が xperf に渡す引数（`xperf -help start`・`-help stop`・`-help stackwalk` で確かめたもの）:
+
+```powershell
+# 始め: カーネルの記録（プロセスと読み込み。記号を解くのに要る）と、pid だけのヒープの記録を同時に始める
+xperf -on PROC_THREAD+LOADER -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f <heap-1>\kernel.etl `
+      -start AreKaHeap -heap -Pids <pid> -stackwalk HeapAlloc+HeapRealloc `
+      -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f <heap-1>\heap.raw.etl
+# 止め: ヒープの記録とカーネルの記録を止め、1 本にまとめる
+xperf -stop AreKaHeap -heap -stop -d <heap-1>\heap.etl
+```
+
+- `-BufferSize` は 4〜1024 KB、`-heap` は `-Pids` の pid のヒープを記録する旗、`-stackwalk HeapAlloc+HeapRealloc` は
+  その 2 つの事象に呼出スタックを付けます。カーネルの記録の `-f` を省くと `\kernel.etl`（ドライブの直下）に書かれるので必ず付けます。
+
+### 読み方（昇格は要らない）
+
+```powershell
+$env:_NT_SYMBOL_PATH   = '<worktree>\target\release'
+$env:_NT_SYMCACHE_PATH = '<worktree>\target\perf\idle-memory-growth\symcache'   # 省くと \SymCache（ドライブの直下）
+xperf -i <heap-1>\heap.etl -symbols -o <heap-1>\heap-stacks.txt -a heap -pid <pid> -stacks so
+```
+
+- `-stacks so` は呼出スタックごとに、記録の終わりに残っている量（outstanding）の大きい順に並べます。
+  `-top N` で上位だけ、`-frames`／`-images` で最上位のフレーム・モジュールごとにもまとめられます（`xperf -help heap`）。
+- `heap-stacks.txt` に `areka.exe!` のフレームが 1 本も無ければ記号が解けていません。黙って続けず、
+  `_NT_SYMBOL_PATH` と `areka.pdb` の在り処を確かめて読み直します。
+- 上位 20 経路の残りの大きさと件数を、記録の間のトーク数（同じ走りの `run.log` の `steady_talk` のうち、
+  `heap-trace.txt` の `trace_start_utc`〜`trace_stop_utc` に入るもの）で割ってトークあたりにし、
+  spec の `results/heap-1/heap-top.txt` に写します。

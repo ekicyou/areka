@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use event_listener::Event;
+use event_listener::{Event, listener};
 use tracing::{debug, error, trace};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 
@@ -266,8 +266,8 @@ fn tick_one_frame_with(
 /// `WM_WINDOWPOSCHANGED` の後に呼ばれる）と同一フラグを共有し、流しの中から入れ子で
 /// 届いた tick と、tick の中から入れ子で届いた流しを読み飛ばす（二重 tick を防ぐ）。
 ///
-/// notify 取りこぼし防止規律: await の **前** に `listener = event.listen()` を
-/// arm する。これにより `tick_one_frame` 実行中に届いた notify も次の `listener.await`
+/// notify 取りこぼし防止規律: await の **前** に `listener!` で待ち手を
+/// arm する。これにより `tick_one_frame` 実行中に届いた notify も次の `woke.await`
 /// で捕捉でき、1 フレームを取りこぼさない。
 ///
 /// 起きたらまず `running`（`WinApp::run` のループがまだ回っているか）を見る。`run()` は
@@ -290,9 +290,10 @@ pub(crate) async fn run_async_tick(
     let mut cost = cost_diag::CostWindow::new("tick");
     loop {
         // 先に listen() を arm（処理中に届く notify を落とさない）。
-        let listener = event.listen();
+        // 毎フレーム回るので、`listen()` の箱でなくスタックの待ち手を使う。
+        listener!(event => woke);
 
-        listener.await;
+        woke.await;
 
         if !running.get() {
             debug!("tick task stopping (message loop has returned)");
@@ -324,12 +325,12 @@ pub(crate) async fn relay_vblank(
     running: Rc<Cell<bool>>,
 ) {
     loop {
-        let listener = vblank.listen();
+        listener!(vblank => woke);
         if world.upgrade().is_none() {
             debug!("ClickThrough VSync relay stopping (world dropped — shutdown)");
             return;
         }
-        listener.await;
+        woke.await;
         // ループが戻った後の起床は中継しない（tick タスクと同じ守り）。
         if !running.get() {
             debug!("ClickThrough VSync relay stopping (message loop has returned)");

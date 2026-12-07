@@ -1,0 +1,25 @@
+heap-alloc-count.txt -- heap-4: top 40 stacks by allocation count (xperf -a heap -pid 38208 -stacks stc -top 40), grouped by the innermost areka.exe frame that is not alloc/core/std/hashbrown.
+Window 2026-12-07T09:06:05.458Z .. 09:26:48.641Z (20 min 43.2 s). Whole process: 3,859,707 allocations, 641,611.8 KB.
+  alloc#     alloc_kb  attributed to
+   312064       67626  areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+   232833       17584  areka.exe!areka_seriko::state::ScopeStates::stage_slots
+   209468        8008  areka.exe!wintf::ecs::graphics::visual::systems::update_draw_trees
+   150514        8231  no areka frame: dwmapi.dll > areka.exe > kernel32.dll
+   106132        6633  areka.exe!fixedbitset::impl$2::grow::do_grow
+    97968        4592  areka.exe!bevy_ecs::query::access::FilteredAccess::matches_everything
+    97968        1786  areka.exe!fixedbitset::impl$33::clone
+    75492         296  areka.exe!dola::value::impl$4::clone
+    62593        2643  no areka frame: igd10umt64xe.dll > kernel32.dll
+    57878       42906  areka.exe!wintf::com::dwrite::impl$1::get_overhang_metrics
+    52367        3273  areka.exe!wintf::ecs::graphics::visual::world_visual::fill_world_visuals
+    45846         406  areka.exe!dola::cue::command::impl$27::clone
+    45506        4236  areka.exe!wintf::ecs::graphics::composite::SurfaceComposite::present
+    40830         161  areka.exe!bevy_ecs::system::exclusive_function_system::impl$2::run_unsafe
+    37623        1764  areka.exe!areka_emo_text::viewbox_draw::ViewboxExecutor::line_layout_for
+    37623         294  areka.exe!areka_emo_text::inline_marker::line_text
+    33079        7811  areka.exe!areka_emo_text::canvas::impl$15::clone
+    29951         234  areka.exe!budouy::parser::Parser::parse_boundaries_from_chars
+    29746        8917  areka.exe!areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled
+    25261         513  areka.exe!areka_runtime::balloon_visibility::phase::run_balloon_visibility_phase
+    19656        1824  areka.exe!windows::Win32::Graphics::Direct2D::ID2D1DeviceContext::CreateBitmap
+    18857        3104  areka.exe!areka_emo_text::actor::present::present_frame

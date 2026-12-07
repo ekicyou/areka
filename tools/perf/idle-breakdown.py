@@ -23,6 +23,7 @@ render_surface）ので `tick_fixed` からだけ引く。UI スレッドの 3 �
 tick の `max_us` は apply・compose・present を中に含むので、tick が重なる間隔ではその 3 つを和に
 足さない（二重に数えない）。`held_us` はその和、`evidence` は重なった区分を全部並べる。
 
+private の頭打ちだけはこの道具の唯一の判定で、`mem verdict` の行に書く（judge の総合判定と終了コードには入らない）。
 端末には `IDLE-BREAKDOWN <sub> code=<n> out=<path>` の 1 行だけを出す（失敗の理由は stderr）。
 終了コード: 0 完了／1 自己較正の食い違い／3 引数の誤り／4 必須の記録（run.log・cpu.csv）が無い・読めない。
 """
@@ -54,6 +55,7 @@ from perf_lines import (  # noqa: E402
     split_after_message,
 )
 import idle_breakdown_selftest  # noqa: E402
+import idle_memory  # noqa: E402
 
 
 def _load_judge_perf():
@@ -90,7 +92,7 @@ TEXTURES_IN_WORKING_SET = False
 IMAGE_CACHE_ENTRIES = 3
 GROWING_SLOPE_MB_PER_MIN = 0.1
 MIB = 1024 * 1024
-PROCS_OWN = ("areka", "helper")
+PROCS_OWN = idle_memory.PROCS_OWN
 NA = "-"
 
 
@@ -134,6 +136,7 @@ class RunLog:
         self.damage: list[tuple[datetime, dict[str, str]]] = []
         self.cost: list[tuple[datetime, CostLine]] = []
         self.frame_cost: list[tuple[datetime, dict[str, str]]] = []
+        self.talks: list[tuple[datetime, str]] = []
         self.process: dict[int, tuple[datetime, int, int]] = {}  # snap -> (at, wall_ms, cpu_us)
         self.roles: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
@@ -168,6 +171,8 @@ def scan_log(path: Path) -> RunLog:
             log.frame_cost.append((at, parse_fields(tail)))
         elif (cost := parse_cost_line(line, measure_failed)) is not None:
             log.cost.append((at, cost))
+        elif (talk := judge_perf._talk_kind(line)) is not None:
+            log.talks.append((at, talk[1]))
     if not log.times:
         raise measure_failed(f"run.log has no timestamped line: {path}")
     return log
@@ -372,6 +377,7 @@ def breakdown_lines(run: Path, marks_off: list[Path]) -> list[str]:
     if marks_cost is not None:
         out.append(f"marks_cost_pct={f2(marks_cost)} marks_off_runs={len(marks_off)} "
                    f"marks_off_cpu_mean_pct={f2(off_mean)}")
+    out.extend(idle_memory.memory_lines(judge_perf, log.talks, meta, procs, log.times[0], steady_from))
     return out
 
 

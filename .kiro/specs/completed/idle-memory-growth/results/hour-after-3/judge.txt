@@ -1,0 +1,531 @@
+==============================================================================
+areka 性能計測 集計レポート（judge-perf.py）
+==============================================================================
+  モード       : baseline（集計のみ・合否判定は --mode verdict）
+  スクリプト版 : 0.6.0 (窓 C に条件 5 を足した: a で同じ scope のアニメが 1 本も走っていない間隔（アニメが止まった後の、次の bind の適用までの空白）を判定に使わない)
+  ビルド種別   : release
+
+==============================================================================
+[1] 測定マシンの条件（要件 4.5）
+==============================================================================
+
+-- run-meta.txt [実行] ---------------------------------------------------------
+  script = tools/perf/invoke-perf-run.ps1
+  script_version = 1.5.0
+  spec = areka-P0-recompose-budget (requirements 2.1 / 2.3 / 2.6 / 2.7 / 4.5)
+  dry_run = False
+  quiet_confirmed = False
+  profile = hour
+  build = release
+  started_utc = 2026-12-07T07:49:55.428Z
+  out_dir = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-3
+  quiet_mode = not_required
+  quiet_attempts = 0
+  cursor_park = (not parked: SetCursorPos returned False, cursor at 0,0)
+
+-- run-meta.txt [対象] ---------------------------------------------------------
+  exe_path = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka.exe
+  exe_size_bytes = 15157248
+  exe_last_write_utc = 2026-12-07T07:49:43Z
+  working_directory = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release
+  ghost_root = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2
+  balloon_root = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku
+  shiori_helper_path = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka-shiori-host.x86.exe
+  shiori_helper_present = True
+  areka_profile_dir = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\profile\areka
+  command_line = "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\release\areka.exe" "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2" "C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku"
+  env_smoke_exit_name = AREKA_APP_SMOKE_EXIT_MS
+  env_smoke_exit_ms = 3600000
+  env_RUST_LOG = info,areka_emo_present=debug
+  env_NO_COLOR = 1
+  bin_dir = -
+  exe_sha256 = 0CF944552C62079845A85F0C9572515CA778DB667984E37E872A57E7501C3343
+
+-- run-meta.txt [較正値] --------------------------------------------------------
+  SMOKE_EXIT_MS_SHORT = 420000
+  SMOKE_EXIT_MS_LONG = 1500000
+  SMOKE_EXIT_MS_HOUR = 3600000
+  CPU_SAMPLE_INTERVAL_SEC = 15
+  COUNTER_PATH_PROC_ID = \Process(areka*)\ID Process
+  COUNTER_PATH_PROC_CPU = \Process(areka*)\% Processor Time
+  COUNTER_FIRST_SAMPLE_GRACE_SEC = 30
+  COUNTER_RETRY_MAX = 3
+  COUNTER_RETRY_WAIT_SEC = 2
+  EXIT_WATCHDOG_MARGIN_SEC = 180
+  EARLY_EXIT_TOLERANCE_SEC = 30
+  LOG_MARKER_SMOKE_GATE = smoke 自動 close ゲート有効
+  cpu_unit = cpu_percent_1core = percent of one core (can exceed 100 when several cores are used). Each row is an instant value over about 1 s, not a 15 s average
+
+-- run-meta.txt [マシン] --------------------------------------------------------
+  hostname = NAGI
+  logical_processors = 22
+  os_version = Microsoft Windows NT 10.0.26300.0
+  powershell_version = 7.7.0
+  dotnet_version = 11.0.0
+  os_caption = Microsoft Windows 11 Pro
+  os_build = 26300
+  total_memory_mb = 32127
+  cpu_model = Intel(R) Core(TM) Ultra 9 185H
+  cpu_sockets = 1
+  cpu_cores_physical = 16
+  cpu_max_clock_mhz = 2500
+  power_scheme = d7a728f8-6d8b-4ab7-a3e3-7aaeb0f9871c (Sonos)
+
+-- run-meta.txt [ソース] --------------------------------------------------------
+  git_head = 9907a6ee5a6a450771cd189921f5bc25279cabd1
+  git_branch = claude/kiro-start-idle-memory-growth-4eec6d
+  git_dirty_files = 6
+
+-- run-meta.txt [結果] ---------------------------------------------------------
+  ended_utc = 2026-12-07T08:49:59.383Z
+  elapsed_sec = 3600.7
+  areka_exit_code = 0
+  cpu_sample_count = 240
+  run_log = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-3\run.log
+  run_stderr_log = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-3\run.stderr.log
+  cpu_csv = C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\hour-after-3\cpu.csv
+
+-- run-meta.txt [conditions] -------------------------------------------------
+  display_refresh_hz = 120
+  display_scale_pct = 200
+  machine_cpu_mean_pct = 12.19
+  companions = none
+  companion_lost_at = -
+  sample_name = emo2.nar
+  sample_sha256 = 54ba08c5aa3a9e59c5bbc5cd68cefd9d42ceb834d6d0c989af2b7d8ff5bc6c99
+  sample_commit = a03fe3d25abc05d5f1ecb71bac914eddcbff26c7
+  sample_pasta_dll_sha256 = -
+  compose_mode = U8
+  rust_log_profile = marks-off
+  precheck = ok
+
+-- DPI 構成（run.log 由来・run-meta.txt には無い） --------------------------------------
+  合成コストは DPI に比例し、ベースラインは 2 モニタ混在 DPI で採取される。
+  DPI を書かないレポートは同一条件で再測できない。
+  primary_dpi = 192
+  shell_author_dpi = 96
+  balloon_author_dpi = 96
+  k_shell = 2.0
+  k_balloon = 2.0
+  表示成立点の行 に現れた DPI/寸法の組み合わせ（出現数の多い順）:
+    [1852 回] author_dpi=96  window_dpi=Some((192, 192))  k=2.0  k_ratio=ScaleRatio { num: 2, den: 1 }  native_w=382  native_h=547  scaled_w=764  scaled_h=1094
+    [873 回] author_dpi=96  window_dpi=Some((192, 192))  k=2.0  k_ratio=ScaleRatio { num: 2, den: 1 }  native_w=336  native_h=400  scaled_w=672  scaled_h=800
+    [117 回] author_dpi=96  window_dpi=Some((192, 192))  k=2.0  k_ratio=ScaleRatio { num: 2, den: 1 }  native_w=288  native_h=203  scaled_w=576  scaled_h=406
+    [53 回] author_dpi=96  window_dpi=Some((192, 192))  k=2.0  k_ratio=ScaleRatio { num: 2, den: 1 }  native_w=400  native_h=224  scaled_w=800  scaled_h=448
+
+==============================================================================
+[2] 較正値（要件 2.6 / 4.5 / 5.3・所在はスクリプト冒頭のバナー 1 箇所）
+==============================================================================
+  SCRIPT_VERSION = 0.6.0 (窓 C に条件 5 を足した: a で同じ scope のアニメが 1 本も走っていない間隔（アニメが止まった後の、次の bind の適用までの空白）を判定に使わない)
+  FRAME_INTERVAL_MAX_WAIT_MS = 150.0   ← 上限の土台＝アニメ定義の最大コマ待ち・emo2 固有・流用禁止（task 3.2）
+  FRAME_INTERVAL_CYCLE_SPAN_MS = 172.0   ← 判定窓の条件 2＝サイクル全長・**上限ではない**・emo2 固有（task 3.2）
+  FRAME_INTERVAL_ANIMATION_WAITS_MS = [0.0, 150.0, 22.0]   ← 上の 2 値の出どころ（emo2 animation1400 のコマ待ち列）
+  FRAME_INTERVAL_TOLERANCE = 0.15
+  FRAME_INTERVAL_IDLE_MAX_ACTIVE = 1   ← 判定窓の条件 4＝区間の始め a の推定活性アニメ本数の上限（b は条件 3 により a 以下）。同じ鍵に 2 本のアニメが混ざるとその差はどちらのコマ間隔でもなくなる（位相しだいで偽の合格へ倒れる）。数えるのは **その系列に対応する scope だけ**（0.3.2）
+  FRAME_INTERVAL_SERIES_KEY = target_id x surface_id
+  FRAME_INTERVAL_WINDOW = 窓 C（発火起点）: 「loop 抽選発火」時刻 f を起点に、a - f <= FRAME_INTERVAL_CYCLE_SPAN_MS かつ区間 (a, b] に次の発火を含まず、さらに a で **同じ scope の** 推定活性アニメ本数が FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下かつ 1 以上の間隔だけを判定に使う（別 scope のアニメは数えない。0 本＝アニメが止まった後の空白は落とす）。停止ログは終端に使わない（最後のコマの適用より先に出るため。活性本数の収支には使う）。窓 A（起動過渡のみ除外）は参考表示にとどめる
+  FRAME_INTERVAL_JUDGE_WINDOW = 窓 C（起動過渡を除外し、さらに発火起点でサイクルの内側へ絞った窓）   ← 判定式⑴が使う窓
+  FRAME_INTERVAL_SERIES_SCOPE = ['TargetId(0) / surface_id=1000 → scope=0']   ← 系列と発火ログの対応・emo2 固有
+  FRAME_INTERVAL_JUDGE_GRANULARITY = 系列ごと（target_id x surface_id）に判定し、1 系列でも上限超過なら不合格。同一 target の系列をまとめた p95 は参考表示にとどめる（速い系列の 5% 裾に遅い系列が丸ごと吸収されるため）   ← 判定式⑴の判定粒度
+  FRAME_INTERVAL_JUDGED_SERIES = ['TargetId(0) / surface_id=1000']   ← task 3.2 で確定・指定は all-or-nothing
+  FRAME_INTERVAL_MIN_SAMPLES = 20   ← 明示指定の系列に「合格を返さない」下限
+  FRAME_INTERVAL_MAX_MEAN_FACTOR = 10.0   ← 窓 A の p95 注記の物差し（合否には使わない）
+  FRAME_INTERVAL_EXCLUSION_BLOCKS_PASS = 明示指定した系列自身を測れていないとき（定常状態に perf 行が 1 本も無い／判定窓に間隔が 1 本も残らない／間隔が FRAME_INTERVAL_MIN_SAMPLES に満たない）は合格を返さない（不合格は優先する）。それ以外の系列を判定対象から外すのは意図した対象外であり、合格を止めない。   ← 判定対象から外した系列を合格に読み替えない規則（D7）
+  FRAME_INTERVAL_COMPARE_DECIMALS = 3   ← 判定式⑴の比較・表示を揃える桁（ms 小数点以下）
+  WARMUP_EXCLUDE_SEC = 60.0   ← task 3.2 の実測で 60 秒を据え置き
+  VERDICT_MIN_STEADY_APPLIES = 30   ← 判定式⑵⑶の成立条件・暫定
+  VERDICT_MIN_STEADY_SEC = 60.0   ← 判定式⑵⑶の成立条件・暫定
+  IDLE_CPU_MAX_RELEASE_PCT = 3.0   ← 判定式⑷前半・狭義の < 比較。2026-08-22 裁定＝**CPU の絶対値**であり、SSP の描画方式（GDI）と areka（D2D）の差で正規化しない（要件 5.1・5.2）
+  SSP_REFERENCE_IDLE_PCT = 3.05   ← SSP 参考値（2026-08-15 実測・アイドル）・参考値・合否に不使用（要件 5.2・再採取は本 spec の要件ではない）
+  SSP_REFERENCE_TALK_PEAK_PCT = 4.64   ← SSP 参考値（2026-08-15 実測・発話の頂）・参考値・合否に不使用（要件 5.2・再採取は本 spec の要件ではない）
+  CATCHUP_SHOW_WINDOW_SEC = 10.0   ← §9 追補・直前 N 秒の表示成立点数を数える窓（発話再生中かの代理）・合否に不使用
+  CATCHUP_TICK_LOAD_RATIO_MIN = 1.5   ← §9 追補・仮説を 成立 と書く比の下限・暫定・合否に不使用（要件 2.9）
+  CATCHUP_TICK_MATCH_MAX_SEC = 2.0   ← §9 追補・t_ms を読めない [tick] 窓を「覆っている」と見なす上限
+  IDLE_CPU_STATISTIC = 定常状態（ウォームアップ除外後）の平均（1 コア換算 %）   ← 判定式⑷前半が閾値と比べる量
+  VERDICT_MIN_CPU_SAMPLES = 5   ← 判定式⑷前半の成立条件・暫定
+  LONG_RUN_MIN_SPAN_SEC = 1200.0   ← 判定式⑷後半の適用条件（20 分）
+  HOUR_RUN_MIN_SPAN_SEC = 3300.0   ← profile=hour の走りの定常の下限（55 分）
+  CPU_SAMPLE_INTERVAL_EXPECTED_SEC = 15.0   ← 欠測報告のみに使用
+  CPU_SAMPLE_GAP_FACTOR = 1.5
+  CONVERGENCE_WINDOW_COUNT = 4   ← 収束判定・要件 5.1/5.3
+  CONVERGENCE_WINDOW_SPLIT = 定常状態の採取点を個数で等分（時間等分ではない）
+  CONVERGENCE_SLOPE_WINDOW_FROM = 窓3 〜 窓4（＝後半窓）
+  CONVERGENCE_MIDDLE_WINDOW_INDEX = 窓2（＝中間窓）
+  CONVERGENCE_SLOPE_METHOD = 最小二乗（x=経過分・y=1 コア換算 %）
+  CONVERGENCE_SLOPE_MAX_PCT_PER_MIN = 0.05   ← 収束判定・recompose-budget task 7.2 で確定
+  CONVERGENCE_WINDOW_DIFF_MAX_PCT = 0.3   ← 収束判定・recompose-budget task 7.2 で確定
+  CONVERGENCE_MIN_SAMPLES_PER_WINDOW = 3   ← 全体で 12 点未満なら判定不能
+  PERCENTILE_METHOD = nearest-rank（補間なし・ceil(q*n) 番目）
+  J_PERF_LINE_MESSAGE = perf(apply_show): 段階別計時
+  J_SHOW_LINE_MESSAGE = apply(ShowSurface): 表示・マスクを更新
+  J_CATCHUP_TICKER_MESSAGE = ticker catch-up: skipped multiple boundaries, firing once   ← dispatcher / kanade
+  J_CATCHUP_LOOP_MESSAGE = loop ticker catch-up: skipped multiple boundaries, firing once   ← loop_ticker
+  J_SERIKO_FIRE_MESSAGE = seriko: loop 抽選発火
+  J_SERIKO_STOP_MESSAGES = ['seriko: loop 末尾残留', 'seriko: loop 停止', 'seriko: loop bind から外れた ID の再生を停止']
+  J_CPU_CSV_HEADER = timestamp,cpu_percent_1core
+  J_PERF_IDENT_FIELDS = ['target_id', 'surface_id', 'cache_hit', 'key_hash']
+  J_PERF_STAGE_FIELDS = ['t_cache_us', 't_compose_us', 't_mask_us', 't_upload_us', 't_total_us']
+  J_PERF_ALLOC_FIELDS = ['alloc_compose_dst', 'alloc_mask']
+  J_PERF_REQUIRED_FIELDS = 11 個（上の 3 つの和・1 つでも欠ければ exit 2）
+  J_DPI_BOOT_FIELDS = ['primary_dpi', 'shell_author_dpi', 'balloon_author_dpi', 'k_shell', 'k_balloon']   ← run.log の起動時ログから
+  J_DPI_SHOW_FIELDS = ['author_dpi', 'window_dpi', 'k', 'k_ratio', 'native_w', 'native_h', 'scaled_w', 'scaled_h']   ← 表示成立点の行 から
+  J_CATCHUP_TARGETS = ['dispatcher', 'kanade', 'loop_ticker']   ← catch-up の系統・lane（古い記録は target）フィールドの値
+  J_TICK_LINE_MESSAGE = [tick] kind=window   ← 任意種。行の時刻は窓が **閉じた** 時刻（覆う区間は [時刻 − t_ms, 時刻]）
+  J_PERF_THREAD_MESSAGE = perf(thread): スレッド別 CPU   ← 任意種
+  J_PERF_PROCESS_MESSAGE = perf(process): プロセス CPU   ← 任意種
+  J_TALK_START_EVENTS = ['boot_talk', 'steady_talk', 'steady_talk_replace', 'sstp_send_started', 'sstp_notify_talk', 'choice_script_started', 'close_talk_start', 'change_talk_start', 'change_yielded_talk_start']   ← 任意種。発話中の頂（要件 5.4・合否に不使用）の区間の始まり
+  J_TALK_END_EVENTS = ['steady_talk_done', 'steady_talk_done_close', 'boot_talk_done', 'close_talk_done_quit', 'change_talk_done_unload', 'change_cancelled', 'change_pending_consumed', 'talk_done_quit', 'talk_done_break_quit', 'talk_done_interrupted_as_non_quit']   ← 同・区間の終わり
+  J_REQUIRED_LOG_KINDS = ['perf サマリ行', '表示成立点の行', 'CPU 時系列 CSV', 'run-meta.txt']   ← run.stderr.log は必要ログ種ではない。0.4.0 で足した 4 種は **任意種** でありここには入らない（無い走行でも判定は成立する）
+  J_OPTIONAL_LOG_KINDS = ['フレーム駆動の窓 [tick] kind=window', 'スレッド別 CPU perf(thread)', 'プロセス CPU perf(process)', '発話区間の印 event=']   ← 有れば読む・無くても欠落ではない（採り方次第で 1 本も出ない走行がある）
+
+  終了コード（EXIT_CODE_TABLE）:
+    0 = 合格（適用される判定式が全て合格。適用外だけで 0 にはしない）
+    1 = 不合格（判定式のいずれかが確定的に不合格）
+    2 = 判定不能（観測ゼロ・必要ログ種の欠落・定常状態が空・データ不足）
+    3 = 引数不正・ファイル読取不能・想定外の例外
+  総合判定の決め方（VERDICT_PRECEDENCE）: 不合格が 1 つでもあれば 不合格(1)／なければ判定不能が 1 つでもあれば 判定不能(2)／合格が 1 つ以上あれば 合格(0)／全て適用外なら 判定不能(2)
+
+  【他ゴーストへ流用しないこと】「emo2 固有」と付した値は計測 fixture である
+  ゴースト emo2 のアニメ定義・実寸に由来する。別のゴーストでは測り直すこと。
+
+==============================================================================
+[3] 入力
+==============================================================================
+  実走ログ     : target\perf\idle-memory-growth\hour-after-3\run.log
+  CPU 時系列   : target\perf\idle-memory-growth\hour-after-3\cpu.csv
+  実行条件     : target\perf\idle-memory-growth\hour-after-3\run-meta.txt
+  標準エラー   : target\perf\idle-memory-growth\hour-after-3\run.stderr.log（0 バイト）
+    ※ 標準出力と標準エラーは同一ファイルへ流せないためランナーが分けている。
+       必要ログ種ではないので、無くても集計は成立する。
+
+==============================================================================
+[4] 必要ログ種の検査（要件 2.5）
+==============================================================================
+  perf サマリ行      : 2895 本  → OK
+  表示成立点の行   : 2895 本  → OK
+  CPU 時系列         : 240 点  → OK
+  実行条件           : 76 項目 → OK
+  perf 行の全 11 フィールドが全行に揃っていることを確認済み。
+  ログの時間幅       : 2026-12-07T07:49:58.993080+00:00 〜 2026-12-07T08:49:59.330311+00:00
+  定常状態の開始     : 2026-12-07T07:50:59.415784+00:00（最初の perf 行から 60 秒後）
+
+-- 任意種の有無（0.4.0・無いことは欠落ではない） -------------------------------------------------
+  発話の印は既定の RUST_LOG でも出るが、採り方次第で 1 本も出ない走行がある。
+  判定式はどれもこれらを読まないので、有無は合否を動かさない。
+  フレーム駆動の窓 [tick] kind=window           : 0 本  → 無し
+  スレッド別 CPU perf(thread)                : 0 本  → 無し
+  プロセス CPU perf(process)                : 0 本  → 無し
+  発話区間の印 event=                         : 326 本
+
+==============================================================================
+[5] 段階別所要（要件 2.2）
+==============================================================================
+  分位点の求め方: nearest-rank（補間なし・ceil(q*n) 番目）
+
+-- 全区間 -----------------------------------------------------------------------
+  t_cache_us       n=2895   p50=         1us p95=         4us  最大=        63us  平均=         2us
+  t_compose_us     n=2895   p50=         0us p95=        32us  最大=       736us  平均=         8us
+  t_mask_us        n=2895   p50=         0us p95=         3us  最大=       176us  平均=         1us
+  t_upload_us      n=2895   p50=         2us p95=         5us  最大=     15205us  平均=        14us
+  t_total_us       n=2895   p50=       296us p95=      2895us  最大=     39230us  平均=       837us
+
+  補足: 段の帯は名前より広い（1.3→3.2 申し送り）。
+    t_cache_us  はターゲット照会と k 導出を含む。
+    t_compose_us は計画を組む時間（CPU の合成は無い）。
+    t_mask_us   は合成メモへの挿入（スロット置換＋計画の席の交代）を含む。
+    t_upload_us は初回適用の chain/mount 遅延生成を含み、命中経路では照会以降の全部を含む。
+
+-- 定常状態（開始から 60 秒を除外） --------------------------------------------------------
+  t_cache_us       n=2838   p50=         1us p95=         4us  最大=        63us  平均=         2us
+  t_compose_us     n=2838   p50=         0us p95=        32us  最大=       736us  平均=         8us
+  t_mask_us        n=2838   p50=         0us p95=         3us  最大=       176us  平均=         1us
+  t_upload_us      n=2838   p50=         2us p95=         5us  最大=        62us  平均=         3us
+  t_total_us       n=2838   p50=       292us p95=      2888us  最大=     39230us  平均=       822us
+
+  補足: 段の帯は名前より広い（1.3→3.2 申し送り）。
+    t_cache_us  はターゲット照会と k 導出を含む。
+    t_compose_us は計画を組む時間（CPU の合成は無い）。
+    t_mask_us   は合成メモへの挿入（スロット置換＋計画の席の交代）を含む。
+    t_upload_us は初回適用の chain/mount 遅延生成を含み、命中経路では照会以降の全部を含む。
+
+==============================================================================
+[6] キャッシュ命中率（要件 2.2）
+==============================================================================
+  全区間: 適用 2895 回中 命中 2004 回 （69.2%・不命中 891 回）
+  定常状態: 適用 2838 回中 命中 1964 回 （69.2%・不命中 874 回）
+
+-- 対象別（target_id x surface_id） -----------------------------------------------
+  TargetId(0) / surface_id=1000: 適用 1852 回・命中 1187 回（64.1%）
+  TargetId(2) / surface_id=2100: 適用 574 回・命中 467 回（81.4%）
+  TargetId(2) / surface_id=2110: 適用 175 回・命中 146 回（83.4%）
+  TargetId(3) / surface_id=0: 適用 117 回・命中 116 回（99.1%）
+  TargetId(2) / surface_id=2106: 適用 65 回・命中 26 回（40.0%）
+  TargetId(1) / surface_id=0: 適用 53 回・命中 52 回（98.1%）
+  TargetId(2) / surface_id=2108: 適用 26 回・命中 5 回（19.2%）
+  TargetId(2) / surface_id=2105: 適用 21 回・命中 4 回（19.0%）
+  TargetId(2) / surface_id=2102: 適用 9 回・命中 1 回（11.1%）
+  TargetId(2) / surface_id=2203: 適用 2 回・命中 0 回（0.0%）
+  TargetId(2) / surface_id=2104: 適用 1 回・命中 0 回（0.0%）
+
+==============================================================================
+[7] コマ適用間隔（要件 2.2・判定式⑴の入力）
+==============================================================================
+  系列の分け方: target_id x surface_id
+  測定窓: 窓 C（発火起点）: 「loop 抽選発火」時刻 f を起点に、a - f <= FRAME_INTERVAL_CYCLE_SPAN_MS かつ区間 (a, b] に次の発火を含まず、さらに a で **同じ scope の** 推定活性アニメ本数が FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下かつ 1 以上の間隔だけを判定に使う（別 scope のアニメは数えない。0 本＝アニメが止まった後の空白は落とす）。停止ログは終端に使わない（最後のコマの適用より先に出るため。活性本数の収支には使う）。窓 A（起動過渡のみ除外）は参考表示にとどめる
+  最大コマ待ち 150ms・許容率 15% → 判定式⑴の上限は 172.5ms（判定そのものは --mode verdict）
+  サイクル全長 172ms は窓 C の条件 2 に使う値であり上限ではない（task 3.2）。
+  窓 C の条件 4: 区間の始め a の推定活性アニメ本数 <= 1 本。同じ鍵に 2 本のアニメが混ざった区間の差は、どちらのアニメのコマ間隔でもない。
+  条件 4 が数えるのは **その系列に対応する scope のアニメだけ**（0.3.2）。別 scope（例: ケロ）のアニメは別の系列鍵へコマを出すので数えない。
+    scope=0 の推定活性本数（条件 4 が実際に見た値）: n=1166  最小=0.0 本  p50=0.0 本  p95=1.0 本  最大=1.0 本  平均=0.5 本
+  窓 C の起点になった発火: scope=0: 583 件／scope=1: 257 件
+  系列と scope の対応: TargetId(0)/surface_id=1000 → scope=0
+
+-- 窓 A: 起動過渡のみ除外（参考表示・判定には使わない） ----------------------------------------------
+  TargetId(0) / surface_id=1000: n=1811  最小=4.9ms  p50=161.2ms  p95=8833.4ms  最大=28992.1ms  平均=1954.3ms
+  TargetId(2) / surface_id=2100: n=565  最小=33.1ms  p50=83.3ms  p95=41469.5ms  最大=181923.7ms  平均=5990.5ms
+  TargetId(2) / surface_id=2110: n=174  最小=117.7ms  p50=832.7ms  p95=127935.7ms  最大=605226.0ms  平均=15594.8ms
+  TargetId(3) / surface_id=0: n=113  最小=14201.5ms  p50=23600.9ms  p95=73600.0ms  最大=105700.0ms  平均=30854.4ms
+  TargetId(2) / surface_id=2106: n=63  最小=14860.7ms  p50=47998.1ms  p95=104449.4ms  最大=131742.8ms  平均=53934.8ms
+  TargetId(1) / surface_id=0: n=49  最小=15400.0ms  p50=55184.7ms  p95=196547.1ms  最大=318203.0ms  平均=69912.0ms
+  TargetId(2) / surface_id=2108: n=24  最小=23600.9ms  p50=80457.9ms  p95=361854.6ms  最大=395755.6ms  平均=125378.7ms
+  TargetId(2) / surface_id=2105: n=19  最小=14199.4ms  p50=99200.0ms  p95=558753.1ms  最大=558753.1ms  平均=167702.0ms
+  TargetId(2) / surface_id=2102: n=8  最小=43200.1ms  p50=278203.1ms  p95=981461.0ms  最大=981461.0ms  平均=378379.7ms
+  TargetId(2) / surface_id=2203: n=1  最小=2399382.8ms  p50=2399382.8ms  p95=2399382.8ms  最大=2399382.8ms  平均=2399382.8ms
+
+  対象（target_id）別のまとめ:
+    TargetId(0): n=1811  最小=4.9ms  p50=161.2ms  p95=8833.4ms  最大=28992.1ms  平均=1954.3ms
+    TargetId(1): n=49  最小=15400.0ms  p50=55184.7ms  p95=196547.1ms  最大=318203.0ms  平均=69912.0ms
+    TargetId(2): n=854  最小=33.1ms  p50=655.7ms  p95=116150.4ms  最大=2399382.8ms  平均=24728.2ms
+    TargetId(3): n=113  最小=14201.5ms  p50=23600.9ms  p95=73600.0ms  最大=105700.0ms  平均=30854.4ms
+
+-- 窓 C: さらに発火起点でサイクルの内側へ限定（判定式⑴が使う窓） -----------------------------------------
+  TargetId(0) / surface_id=1000: n=943  最小=5.5ms  p50=157.2ms  p95=161.9ms  最大=214.1ms  平均=100.4ms
+
+  対象（target_id）別のまとめ:
+    TargetId(0): n=943  最小=5.5ms  p50=157.2ms  p95=161.9ms  最大=214.1ms  平均=100.4ms
+
+==============================================================================
+[8] 表示用バッファの新規確保 計数（要件 2.2・判定式⑶の入力）
+==============================================================================
+
+-- 全区間 -----------------------------------------------------------------------
+  alloc_compose_dst    合計        0  （発生した適用 0 回）
+  alloc_mask           合計        0  （発生した適用 0 回）
+  合計                   合計        0
+
+-- 定常状態 ----------------------------------------------------------------------
+  alloc_compose_dst    合計        0  （発生した適用 0 回）
+  alloc_mask           合計        0  （発生した適用 0 回）
+  合計                   合計        0
+
+==============================================================================
+[9] 進行境界スキップ（catch-up）件数（要件 2.2・判定式⑵の入力）
+==============================================================================
+  数え方: 長い文言（loop_ticker）を先に判定してから短い文言を数える。
+  短いほうは長いほうの部分文字列であり、素朴に数えると二重計上になる。
+
+-- 全区間 -----------------------------------------------------------------------
+  合計 80 件
+    文言=loop_ticker  lane=loop_ticker: 79 件
+    文言=ticker  lane=dispatcher: 1 件
+
+-- 定常状態 ----------------------------------------------------------------------
+  合計 80 件
+    文言=loop_ticker  lane=loop_ticker: 79 件
+    文言=ticker  lane=dispatcher: 1 件
+
+-- 系統別・各発生の突合（要件 2.9・0.4.0 で追加） ------------------------------
+  系統は行末の lane フィールド（古い記録は target・tracing のフィールドであって
+  メタデータの target 指示子ではない）で分ける。dispatcher と kanade は文言が
+  同一なので、文言では分けられない（ticker.rs）。
+    系統 lane=dispatcher: 全区間 1 件（うち定常状態 1 件）
+    系統 lane=kanade: 全区間 0 件（うち定常状態 0 件）
+    系統 lane=loop_ticker: 全区間 79 件（うち定常状態 79 件）
+
+  各発生の周辺状況（前表示差＝直前の表示成立点からの秒数／10s表示＝直前 10 秒の表示成立点数＝発話再生中かどうかの代理）:
+    時刻              区間  系統            前表示差   10s表示  tick.wall_us  tick.skipped
+    07:54:16.824207  定常  loop_ticker     4.030s        2             -             -
+    07:54:17.687887  定常  loop_ticker     4.893s        2             -             -
+    07:54:18.298328  定常  loop_ticker     5.504s        2             -             -
+    07:54:18.948447  定常  loop_ticker     6.154s        2             -             -
+    07:54:21.305618  定常  loop_ticker     8.511s        2             -             -
+    07:54:21.406941  定常  loop_ticker     8.612s        2             -             -
+    07:54:24.024528  定常  loop_ticker     0.211s        2             -             -
+    07:54:24.615440  定常  loop_ticker     0.802s        2             -             -
+    07:54:38.826697  定常  loop_ticker     1.073s       25             -             -
+    07:54:38.984188  定常  loop_ticker     1.230s       25             -             -
+    07:54:39.866305  定常  loop_ticker     2.112s       21             -             -
+    07:55:23.418376  定常  loop_ticker     2.629s       10             -             -
+    07:55:30.440081  定常  loop_ticker     0.620s        8             -             -
+    07:55:39.036783  定常  loop_ticker     1.090s        9             -             -
+    07:56:58.363250  定常  loop_ticker     2.559s       10             -             -
+    07:57:00.727186  定常  loop_ticker     0.922s        8             -             -
+    07:57:02.702034  定常  loop_ticker     0.027s        7             -             -
+    07:57:08.306385  定常  loop_ticker     2.976s        7             -             -
+    07:57:12.397328  定常  loop_ticker     7.067s        4             -             -
+    07:58:57.304850  定常  loop_ticker     9.517s        2             -             -
+    07:59:00.747394  定常  loop_ticker     0.125s        3             -             -
+    07:59:04.770327  定常  loop_ticker     2.964s        6             -             -
+    07:59:06.651528  定常  loop_ticker     4.845s        6             -             -
+    07:59:08.013565  定常  loop_ticker     0.250s        8             -             -
+    07:59:09.260026  定常  loop_ticker     0.228s       11             -             -
+    07:59:10.800115  定常  loop_ticker     0.044s       15             -             -
+    07:59:20.235770  定常  loop_ticker     0.429s       17             -             -
+    07:59:20.274767  定常  loop_ticker     0.468s       17             -             -
+    07:59:31.051301  定常  loop_ticker     0.270s       14             -             -
+    07:59:31.605980  定常  loop_ticker     0.825s       14             -             -
+    07:59:31.640690  定常  loop_ticker     0.860s       14             -             -
+    07:59:42.975704  定常  loop_ticker     2.186s        8             -             -
+    07:59:52.856227  定常  loop_ticker     2.066s        6             -             -
+    07:59:54.428917  定常  loop_ticker     3.639s        6             -             -
+    07:59:58.029641  定常  loop_ticker     2.232s        6             -             -
+    07:59:58.062703  定常  loop_ticker     2.265s        6             -             -
+    08:00:03.777284  定常  loop_ticker     0.996s       11             -             -
+    08:00:04.185485  定常  loop_ticker     1.404s       11             -             -
+    08:00:06.539077  定常  loop_ticker     0.733s       15             -             -
+    08:00:08.322710  定常  loop_ticker     0.741s       16             -             -
+    08:00:08.965300  定常  loop_ticker     1.384s       16             -             -
+    08:00:08.989270  定常  loop_ticker     1.408s       16             -             -
+    08:00:11.557569  定常  loop_ticker     3.976s       14             -             -
+    08:00:11.570573  定常  dispatcher      3.989s       14             -             -
+    08:00:12.315418  定常  loop_ticker     4.734s       14             -             -
+    08:00:12.795235  定常  loop_ticker     5.214s        9             -             -
+    08:00:17.068062  定常  loop_ticker     9.487s        1             -             -
+    08:00:19.140570  定常  loop_ticker    11.559s        0             -             -
+    08:00:19.191713  定常  loop_ticker    11.610s        0             -             -
+    08:00:21.821155  定常  loop_ticker    14.240s        0             -             -
+    08:00:22.173812  定常  loop_ticker     0.184s        3             -             -
+    08:00:26.197253  定常  loop_ticker     0.773s        9             -             -
+    08:00:26.886977  定常  loop_ticker     1.463s        9             -             -
+    08:00:28.048462  定常  loop_ticker     0.241s       12             -             -
+    08:00:31.248334  定常  loop_ticker     1.442s       18             -             -
+    08:01:40.715805  定常  loop_ticker     3.918s        3             -             -
+    08:01:40.733505  定常  loop_ticker     3.935s        3             -             -
+    08:02:22.652539  定常  loop_ticker    10.129s        0             -             -
+    08:02:22.975544  定常  loop_ticker    10.452s        0             -             -
+    08:02:32.353150  定常  loop_ticker     5.153s        6             -             -
+    08:02:32.914897  定常  loop_ticker     5.715s        6             -             -
+    08:02:34.144924  定常  loop_ticker     6.945s        6             -             -
+    08:02:39.872815  定常  loop_ticker    12.673s        0             -             -
+    08:02:43.022665  定常  loop_ticker    15.823s        0             -             -
+    08:02:50.144461  定常  loop_ticker     0.102s        3             -             -
+    08:02:50.183726  定常  loop_ticker     0.142s        3             -             -
+    08:02:55.232500  定常  loop_ticker     5.190s        3             -             -
+    08:02:55.458467  定常  loop_ticker     5.416s        3             -             -
+    08:02:58.734501  定常  loop_ticker     0.067s        2             -             -
+    08:02:58.772361  定常  loop_ticker     0.105s        2             -             -
+    08:02:58.801731  定常  loop_ticker     0.135s        2             -             -
+    08:03:15.518682  定常  loop_ticker     0.718s       18             -             -
+    08:03:16.896280  定常  loop_ticker     2.096s       15             -             -
+    08:03:19.376343  定常  loop_ticker     4.576s       14             -             -
+    08:03:21.076020  定常  loop_ticker     6.275s        6             -             -
+    08:03:21.123637  定常  loop_ticker     6.323s        6             -             -
+    08:03:57.904164  定常  loop_ticker    17.420s        0             -             -
+    08:04:15.306356  定常  loop_ticker     1.498s       17             -             -
+    08:04:37.214821  定常  loop_ticker     1.447s       11             -             -
+    08:04:59.793764  定常  loop_ticker     1.010s       19             -             -
+
+  仮説「フレーム駆動の負荷が CPU 競合でティッカーの起床を遅らせる」（要件 2.9）:
+    規則: catch-up を覆った [tick] 窓の wall_us 平均 ÷ 全 [tick] 窓の wall_us 平均。
+          比 >= 1.500 なら 成立・下回れば 不成立・[tick] 行が無ければ 判定不能。
+    [tick] 窓 0 個（wall_us を読めた窓 0 個・catch-up を覆った窓 0 個）
+    仮説: 判定不能（[tick] kind=window の行が 1 本も無い（点灯せずに採った走行では「調べたが違った」と「調べていない」を区別できない））
+    この仮説は因果の主張ではない。比が大きいことは「重い窓と catch-up が同じ秒に
+    居合わせた」ことしか言わない（要件 2.9 が「仮説」と書いているのはこのためである）。
+
+==============================================================================
+[10] CPU 時系列（要件 2.2 / 2.3・判定式⑷と収束判定の入力）
+==============================================================================
+  採取点 240 点・2026-12-07T07:50:00.196000+00:00 〜 2026-12-07T08:49:46.586000+00:00（3586 秒）
+  単位: 1 コアを 100% とする換算値（複数コア使用時は 100 超もあり得る）。
+  1 行は約 1 秒幅の瞬時値であり、刻み幅の平均ではない。
+
+-- 刻み（均等と仮定しない・2.1→2.2 申し送り 1） -----------------------------------------------
+  実測の刻み（秒）: n=239  最小=11.7s  p50=14.9s  p95=15.2s  最大=18.2s  平均=15.0s
+  期待刻み 15s x 1.5 = 22.5s を超えた刻み: 0 箇所
+  ランナーは絶対時刻へ積み上げるためドリフトしないが、
+  マシンが詰まったときの欠測は印を残さない。上の件数がその痕跡である。
+
+-- 全区間 -----------------------------------------------------------------------
+  CPU: n=240  最小=0.0%  p50=1.6%  p95=7.7%  最大=29.5%  平均=2.6%
+
+-- 定常状態 ----------------------------------------------------------------------
+  CPU: n=236  最小=0.0%  p50=1.6%  p95=7.7%  最大=10.7%  平均=2.4%
+
+-- 窓別平均（4 等分・収束判定の入力） --------------------------------------------------------
+  窓1: n=59  平均=3.36%  （07:51:01 〜 08:05:31）
+  窓2: n=59  平均=1.95%  （08:05:46 〜 08:20:16）
+  窓3: n=59  平均=2.50%  （08:20:31 〜 08:35:01）
+  窓4: n=59  平均=1.97%  （08:35:16 〜 08:49:46）
+
+==============================================================================
+[11] 合成キーの異なり数（要件 7.2・キャッシュ容量の裁定材料）
+==============================================================================
+  キャッシュ容量は承認済み要件で 3・置換方式は LRU である（2026-08-15 の開発者裁定で
+  1 から改訂）。以下は「その容量で足りるのか」を実測で示すための材料であり、
+  容量変更は開発者の明示的な裁定なしに行わない。
+
+-- 全区間 -----------------------------------------------------------------------
+  異なり数（key_hash x surface_id）: 131
+  異なり数（key_hash のみ）        : 131
+  異なり数（surface_id のみ）      : 10
+    TargetId(0): 異なりキー 119 個
+    TargetId(1): 異なりキー 1 個
+    TargetId(2): 異なりキー 11 個
+    TargetId(3): 異なりキー 1 個
+  出現の多いキー（上位 10）:
+    key_hash=15626933523811345465 surface_id=2100: 224 回
+    key_hash=11005374344607641050 surface_id=2100: 176 回
+    key_hash=17563761680323781022 surface_id=2100: 174 回
+    key_hash=17187419518357145909 surface_id=0: 170 回
+    key_hash=9304776539053730926 surface_id=1000: 116 回
+    key_hash=9147686360342206692 surface_id=1000: 109 回
+    key_hash=1528176549770250515 surface_id=1000: 104 回
+    key_hash=12355050495757273586 surface_id=1000: 96 回
+    key_hash=12582314176012475491 surface_id=2110: 94 回
+    key_hash=623783936475386176 surface_id=1000: 89 回
+
+-- 定常状態 ----------------------------------------------------------------------
+  異なり数（key_hash x surface_id）: 131
+  異なり数（key_hash のみ）        : 131
+  異なり数（surface_id のみ）      : 10
+    TargetId(0): 異なりキー 119 個
+    TargetId(1): 異なりキー 1 個
+    TargetId(2): 異なりキー 11 個
+    TargetId(3): 異なりキー 1 個
+  出現の多いキー（上位 10）:
+    key_hash=15626933523811345465 surface_id=2100: 220 回
+    key_hash=11005374344607641050 surface_id=2100: 174 回
+    key_hash=17563761680323781022 surface_id=2100: 172 回
+    key_hash=17187419518357145909 surface_id=0: 164 回
+    key_hash=9304776539053730926 surface_id=1000: 104 回
+    key_hash=9147686360342206692 surface_id=1000: 97 回
+    key_hash=12355050495757273586 surface_id=1000: 96 回
+    key_hash=12582314176012475491 surface_id=2110: 94 回
+    key_hash=1528176549770250515 surface_id=1000: 92 回
+    key_hash=623783936475386176 surface_id=1000: 89 回
+
+==============================================================================
+[12] seriko のループ発火・停止（要件 5.1 の傍証・窓 C の起点）
+==============================================================================
+  活性アニメ本数を直接出すログは無い。以下は発火・停止 info! の収支からの
+  **間接推定** であり、そのつもりで読むこと。
+  発火 840 件・停止 840 件
+  推定活性本数の推移（全 scope 合算・**参考表示**）: n=1680  最小=0.0 本  p50=1.0 本  p95=1.0 本  最大=2.0 本  平均=0.5 本
+  末尾時点の推定活性本数（全 scope 合算）: 0 本
+  【判定はこの合算値を使わない】窓 C の条件 4 は判定対象系列の scope だけを数える（0.3.2）。条件 4 が実際に見た scope 別の値は「コマ適用間隔」の節に出る。
+  scope 別の発火・停止の件数: scope=0: 1166 件／scope=1: 514 件
+
+==============================================================================
+[13] 読むときの注意（この集計の限界）
+==============================================================================
+  (1) 判定式⑴の窓は窓 C（発火起点）である。窓 A を並べてあるのは参考であり、窓 A の p95 はサイクルとサイクルの間の正常な空白を含むので合否の材料にならない。
+  (2) 窓 C はケロ（TargetId(2)）を判定できない。ケロのアニメ ID は複数のベースサーフェスで同じ 0 であり、1 サイクルの中でベースサーフェスが変わるため、系列が 1 つのアニメ定義と対応しない（task 3.2・ログの情報量の限界であって窓の失敗ではない）。
+  (3) 窓 C は talk 再生区間を名指しで落としてはいない。落ちるのは「発火から172ms 以上離れた適用」であって、会話中でも発火直後の適用は窓に入る。
+  (4) 同一の (target_id, surface_id) に 2 本のアニメが重なると互いを隠す（混ざった列の隣接差はどちらのコマ間隔でもなくなる）。窓 C の条件 4 が塞ぐのは 2 本目が自分の発火を記録する形だけで、記録の無い書き換えが混ざる形は塞いでいない（fixture P12）。
+  (5) 活性アニメ本数は発火・停止 info! の収支からの間接推定であり、直接の観測ではない（要件 5.1 の傍証と、判定式⑴の窓 C の条件 4 に使う）。
+
+==============================================================================
+集計は以上。合否判定（要件 4.2 の判定式⑴〜⑷）と収束判定（要件 5.1）は
+--mode verdict が行う。
+JUDGE-PERF RESULT code=0

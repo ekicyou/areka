@@ -1,0 +1,49 @@
+# memdiag-1: [mem] lines of run.log, computed by hand-written script (not a tool)
+# source: target/perf/idle-memory-growth/memdiag-1/run.log ; areka start = first log line 2026-12-06T12:43:14.104811Z
+# elapsed_min = log timestamp - areka start; talks = count of event="steady_talk" lines up to the [mem] line
+# d_* = increment since previous [mem] line; dtalks = talks in that window; other = removed_total - removed_max
+# bytes: 16 B per record = MessageInstance<RemovedComponentEntity> (MessageId.id usize 8 + MaybeLocation ZST without track_location + Entity 8), bevy_ecs 0.19.1 source; computed, not measured
+n elapsed_min talks entities archetypes removed_total removed_kinds removed_max removed_max_component other d_total d_max d_other dtalks
+1 1.01 2 128 142 1221 20 961 MonitorWatch 260 - - - -
+2 2.02 5 128 142 2051 20 1381 MonitorWatch 670 830 420 410 3
+3 3.02 7 256 142 2688 20 1742 MonitorWatch 946 637 361 276 2
+4 4.02 9 256 142 3262 20 2107 MonitorWatch 1155 574 365 209 2
+5 5.02 11 256 142 3896 20 2477 MonitorWatch 1419 634 370 264 2
+6 6.02 14 256 142 4482 20 2870 MonitorWatch 1612 586 393 193 3
+7 7.02 16 256 142 5207 20 3260 MonitorWatch 1947 725 390 335 2
+8 8.02 19 256 142 6113 20 3706 MonitorWatch 2407 906 446 460 3
+9 9.03 22 256 142 6781 20 4092 MonitorWatch 2689 668 386 282 3
+10 10.03 24 256 142 7503 20 4490 MonitorWatch 3013 722 398 324 2
+11 11.03 27 256 142 8308 20 4880 MonitorWatch 3428 805 390 415 3
+12 12.03 30 256 142 9004 20 5304 MonitorWatch 3700 696 424 272 3
+13 13.03 32 256 142 9601 20 5669 MonitorWatch 3932 597 365 232 2
+14 14.03 35 256 142 10178 20 6037 MonitorWatch 4141 577 368 209 3
+15 15.03 38 256 142 10858 20 6410 MonitorWatch 4448 680 373 307 3
+16 16.04 40 256 142 11405 20 6754 MonitorWatch 4651 547 344 203 2
+17 17.04 43 256 142 12197 20 7143 MonitorWatch 5054 792 389 403 3
+18 18.04 45 256 142 12852 20 7547 MonitorWatch 5305 655 404 251 2
+19 19.05 48 256 142 13470 20 7909 MonitorWatch 5561 618 362 256 3
+20 20.05 50 256 142 14015 20 8246 MonitorWatch 5769 545 337 208 2
+21 21.05 53 256 142 14671 20 8615 MonitorWatch 6056 656 369 287 3
+22 22.05 55 256 142 15263 20 8951 MonitorWatch 6312 592 336 256 2
+23 23.05 58 256 142 15825 20 9310 MonitorWatch 6515 562 359 203 3
+24 24.05 60 256 142 16385 20 9661 MonitorWatch 6724 560 351 209 2
+25 25.06 63 256 142 17269 20 10097 MonitorWatch 7172 884 436 448 3
+26 26.06 65 256 142 17763 20 10432 MonitorWatch 7331 494 335 159 2
+27 27.06 68 256 142 18725 20 10844 MonitorWatch 7881 962 412 550 3
+28 28.06 70 256 142 19267 20 11172 MonitorWatch 8095 542 328 214 2
+29 29.06 73 256 142 19857 20 11534 MonitorWatch 8323 590 362 228 3
+30 30.06 76 256 142 20620 20 11935 MonitorWatch 8685 763 401 362 3
+31 31.07 79 256 142 21455 20 12346 MonitorWatch 9109 835 411 424 3
+32 32.07 82 256 142 22230 20 12751 MonitorWatch 9479 775 405 370 3
+33 33.07 85 256 142 22783 20 13115 MonitorWatch 9668 553 364 189 3
+34 34.07 87 256 142 23364 20 13474 MonitorWatch 9890 581 359 222 2
+35 35.07 90 256 142 24050 20 13851 MonitorWatch 10199 686 377 309 3
+
+summary first->last [mem] line: elapsed 1.01 -> 35.07 min (span 34.06 min), talks 2 -> 90 (88 talks in span), total talks in run 93
+removed_total: 1221 -> 24050 growth 22829 = 670.3/min = 259.4/talk ; bytes(16 B/record, computed) 375.8 KB total at end, growth 356.7 KB = 10.473 KB/min = 4.053 KB/talk
+removed_max(MonitorWatch): 961 -> 13851 growth 12890 = 378.4/min = 146.5/talk ; bytes(16 B/record, computed) 216.4 KB total at end, growth 201.4 KB = 5.913 KB/min = 2.289 KB/talk
+other(19 kinds): 260 -> 10199 growth 9939 = 291.8/min = 112.9/talk ; bytes(16 B/record, computed) 159.4 KB total at end, growth 155.3 KB = 4.559 KB/min = 1.765 KB/talk
+d_total per window (34 windows): fit = 120.8 per talk + 358.7 per window (r=0.505); mean by talks-in-window: 2:600(n=14) 3:721(n=20)
+d_max per window (34 windows): fit = 32.1 per talk + 295.9 per window (r=0.541); mean by talks-in-window: 2:360(n=14) 3:392(n=20)
+d_other per window (34 windows): fit = 88.7 per talk + 62.7 per window (r=0.466); mean by talks-in-window: 2:240(n=14) 3:329(n=20)

@@ -87,11 +87,20 @@ pub(crate) fn run_round(
         scale: ctx.scale,
         host_px: ctx.host_px,
     };
-    let mut phases: Vec<Phase> = entries.iter().map(phase_of).collect();
+    // 根ごと・毎フレーム回るので、相と原点の作業の列はスレッドごとに使い回す。
+    thread_local! {
+        static PHASES: std::cell::Cell<Vec<Phase>> = const { std::cell::Cell::new(Vec::new()) };
+        static ORIGINS: std::cell::Cell<Vec<Option<Origin>>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut phases = PHASES.take();
+    phases.clear();
+    phases.extend(entries.iter().map(phase_of));
     let moved = ctx
         .now
         .is_some_and(|now| decide(ctx, now, scan, &mut phases, states));
-    let mut origins: Vec<Option<Origin>> = vec![None; entries.len()];
+    let mut origins = ORIGINS.take();
+    origins.clear();
+    origins.resize(entries.len(), None);
     for (i, e) in entries.iter().enumerate() {
         let kind = match e.kind {
             ScanKind::Owner { parent_world } if e.parent.is_some() => {
@@ -156,7 +165,7 @@ pub(crate) fn run_round(
         phases[i] == Phase::Active
             || matches!(states.get(entries[i].entity), Ok((_, _, Some(_), _)))
     };
-    RoundPlan {
+    let plan = RoundPlan {
         host_visited: drawn(entries, 0, entries.len(), cut),
         segments: origins
             .iter()
@@ -177,7 +186,10 @@ pub(crate) fn run_round(
             .map(|(e, _)| e.entity)
             .collect(),
         moved,
-    }
+    };
+    PHASES.set(phases);
+    ORIGINS.set(origins);
+    plan
 }
 
 /// 全部の根を回した後、前の回に控えた自動の持ち主のうち、この回どの走査の列にも現れなかった実体

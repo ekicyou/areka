@@ -1,5 +1,6 @@
 //! balloon の子: 窓の外へ出たときのホバー解除（`clear_balloon_hover_on_leave`・離脱の排他システム）。
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
@@ -7,6 +8,7 @@ use areka_sakura::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
 use bevy_ecs::world::World;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::PointerLeave;
 
@@ -38,10 +40,11 @@ use super::{BalloonWiring, apply_hover, hover_action};
 /// 登録は `register_balloon_leave_system`（本体の系の登録の口からプロセスに 1 回）が
 /// Input スケジュールの `dispatch_pointer_events` の後へ行う。
 pub(crate) fn clear_balloon_hover_on_leave(world: &mut World) {
-    let leaving: Vec<Entity> = world
-        .query_filtered::<Entity, With<PointerLeave>>()
-        .iter(world)
-        .collect();
+    thread_local! {
+        static LEAVING: CachedQuery<Entity, With<PointerLeave>> = const { Cell::new(None) };
+    }
+    let leaving: Vec<Entity> =
+        with_cached_query(&LEAVING, world, |q, world| q.iter(world).collect());
 
     // 非バルーン窓（marker 不在）・所有窓不在の leave は無視する。
     // 複数 entity が同一バルーン窓へ写る場合は窓で dedup（1 窓につき高々 1 回処理）。

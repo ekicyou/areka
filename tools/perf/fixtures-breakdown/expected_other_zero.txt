@@ -12,3 +12,4 @@ cat=other cpu_pct=0.00 share_pct=0.00 detail=unregistered_rest:0.00
 categories_sum_pct=1.00 other_pct=0.00 process_cpu_pct=1.00
 companion=none
 ws unavailable=no_procs_csv
+mem unavailable=no_procs_csv

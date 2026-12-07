@@ -1,0 +1,8 @@
+# judge-perf.py --selftest の期待値台帳（人も機械もこの 1 ファイルを読む）
+title = hour を名乗るのに 55 分に届かない走行は判定不能
+mode = verdict
+build = release
+exit = 2
+
+note = profile = hour・CPU 89 点（15 秒おき・定常 1,320 秒・1.50%）。long の下限の 20 分は
+note = 越えるが hour の下限の 55 分（3,300 秒）には届かないので、黙って通さず判定不能（2）にする。

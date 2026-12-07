@@ -15,6 +15,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import idle_memory_selftest
 import perf_selftest_common as common
 from perf_lines import parse_cost_line
 
@@ -163,6 +164,7 @@ def run_selftest(main: Callable[[list[str]], int]) -> int:
         _gaps_case(main, work, ng)
         # 片方に '-' のある区分は平均も差も '-'。
         _compare_case(main, work, ng)
+        idle_memory_selftest.run_cases(sys.modules[main.__module__], ng)
         _expect_code(main, ["gaps", str(work / "missing")], 3, "gaps: missing run folder", ng)
         _expect_code(main, ["compare", "--a", str(work / "missing"), str(work / "missing"), "--b",
                             str(work / "missing"), str(work / "missing"), "--out", str(work / "cmp-x")],

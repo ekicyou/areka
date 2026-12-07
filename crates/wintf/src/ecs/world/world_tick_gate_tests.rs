@@ -358,8 +358,8 @@ fn changes_made_during_skipped_frames_are_seen_by_the_next_run() {
     );
 }
 
-/// 外した記録は `clear_trackers` を呼ばない限り捨てられない。省略の回にそれを呼ぶ所が
-/// できると、省略の間に外した部品を次の tick が拾えなくなる。
+/// 外した記録を捨てる `clear_trackers` は回した tick の末尾でだけ呼ぶ。省略の回にそれを
+/// 呼ぶ所ができると、省略の間に外した部品を次の tick が拾えなくなる。
 #[test]
 fn removals_made_during_skipped_frames_are_seen_by_the_next_run() {
     let mut ecs = EcsWorld::new();

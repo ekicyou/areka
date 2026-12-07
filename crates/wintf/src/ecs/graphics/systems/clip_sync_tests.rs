@@ -287,3 +287,63 @@ fn placement_clip_is_applied_and_removed_with_the_placement_and_the_phase() {
     schedule.run(&mut world);
     assert_eq!(applied(&world, e), Some((0.0, 0.0, 100.0, 50.0)));
 }
+
+/// 本番の tick の 1 回（係を回し、末尾で除去の記録を捨てる）
+fn tick(world: &mut World, schedule: &mut Schedule) {
+    schedule.run(world);
+    world.clear_trackers();
+}
+
+/// 装置を失っている間（WUC の資源が倒れて係が読む前に戻る間）に外れた置き場の記録は
+/// 読まれずに捨てられるが、作り直した見た目へは今の部品から切り抜きを組み直す。
+#[test]
+fn placement_removed_while_the_device_is_lost_is_not_reapplied_after_recovery() {
+    use crate::ecs::graphics::GraphicsCore;
+    use crate::ecs::invalidate_dependent_components;
+
+    let (mut world, _, e) = clip_world();
+    world.insert_resource(GraphicsCore::new().expect("GraphicsCore"));
+    let mut schedule = Schedule::default();
+    schedule.set_executor(SingleThreadedExecutor::new());
+    schedule.add_systems((invalidate_dependent_components, clip_sync_system).chain());
+
+    let own = Some((0.0, 0.0, 100.0, 50.0));
+    world.get_mut::<Visual>(e).unwrap().clip = Some(ClipShape::Rectangle);
+    world.entity_mut(e).insert(SurfacePlacement(embedded(
+        Matrix3x2::translation(5.0, 5.0),
+        PlacementClip::Rect(Aabb::new(0.0, 0.0, 50.0, 40.0)),
+    )));
+    tick(&mut world, &mut schedule);
+    assert_ne!(applied(&world, e), own, "置き場の切り抜きが重なっている");
+
+    world.resource_mut::<GraphicsCore>().invalidate();
+    tick(&mut world, &mut schedule);
+    assert!(!world.resource::<WucGraphicsResource>().is_valid());
+    world.entity_mut(e).remove::<SurfacePlacement>();
+    for _ in 0..3 {
+        tick(&mut world, &mut schedule);
+    }
+    assert_eq!(
+        world.removed::<SurfacePlacement>().count(),
+        0,
+        "外れた記録は読まれずに捨てられている"
+    );
+
+    world.insert_resource(GraphicsCore::new().expect("GraphicsCore"));
+    let resource = WucGraphicsResource::new(warp_device()).expect("WUC の資源");
+    let visual: windows::UI::Composition::Visual = resource
+        .compositor()
+        .expect("compositor")
+        .CreateSpriteVisual()
+        .expect("CreateSpriteVisual")
+        .cast()
+        .expect("cast");
+    world.insert_resource(resource);
+    world.entity_mut(e).insert(VisualGraphics::new(visual));
+    tick(&mut world, &mut schedule);
+    assert_eq!(
+        applied(&world, e),
+        own,
+        "作り直した見た目は自分の切り抜きだけ"
+    );
+}

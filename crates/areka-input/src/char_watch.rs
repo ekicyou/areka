@@ -4,7 +4,7 @@
 //! （`OnMouseWheel`）を見張って kanade へ送る排他の系。処理の順は、出る窓を入る窓より先・出入りをホイールより先。
 //! 出入りは移動の間引きを通さない。横のホイールは読まない。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,6 +15,7 @@ use areka_kanade::{ClickButton, MouseEventKind, MouseInput};
 use areka_sakura::ActorKey;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Input;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 use wintf::ecs::world::TickWaker;
@@ -90,14 +91,17 @@ pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelL
 
 /// PointerState の持ち主からキャラ窓を引く（持ち主は 1 窓に高々 1 つ）。席の印の無い窓は除く。
 fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
-    let owners: Vec<(Entity, (i64, i64), i16)> = world
-        .query::<(Entity, &PointerState)>()
-        .iter(world)
-        .map(|(e, s)| {
-            let client = (s.client_point.x as i64, s.client_point.y as i64);
-            (e, client, s.wheel.vertical)
-        })
-        .collect();
+    thread_local! {
+        static OWNERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+    }
+    let owners: Vec<(Entity, (i64, i64), i16)> = with_cached_query(&OWNERS, world, |q, world| {
+        q.iter(world)
+            .map(|(e, s)| {
+                let client = (s.client_point.x as i64, s.client_point.y as i64);
+                (e, client, s.wheel.vertical)
+            })
+            .collect()
+    });
     owners
         .into_iter()
         .filter_map(|(owner, client, wheel)| {
