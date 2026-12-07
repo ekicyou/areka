@@ -288,3 +288,55 @@
    - 加えて、lib のテストのバイナリに `#[global_allocator]` を置いた先例（`areka-shiori-host-ipc/src/send_timeout_tests.rs`）が既にある。
    - 専用のバイナリでは公開の口しか使えず、seriko は刻みが別のスレッドで回る。
    - 複数のクレートで共有するときに `Cargo.lock` が変わる筋がある（3.2 の節）。
+
+---
+
+## 8. 設計の段の調べと決め（2026-12-07・kiro-spec-design）
+
+> HEAD e23058101（`main` 8dfc7a88b の上に要件の文書だけ）。`origin/main` は 8dfc7a88b から進んでいない（調べた時点）。1.3 の表の位置はそのまま使える。
+
+### 8.1 要約
+
+- **調べの型**: 既存の系への拡張（light）。ただし触るクレートが多いので、1.3 の表の位置と、刻みを運ぶ通り道（`spawn_actor` の inbox・`PresentCommand` の通り道）と、試験の足場（捕捉の窓の引き継ぎ）を追加で読んだ。外のライブラリは足さないので、Web の調べはしていない。
+- **使ったスキル**: `kiro-spec-design` の規則（design-principles・design-discovery-light・design-synthesis・design-review-gate）だけ。ゴーストの台本・pasta・画面の操作のスキルはこの spec の範囲に当たらないので読んでいない。
+- **主な発見**:
+  1. 待機の毎フレームの経路で、std の `mpsc`（連結の形）を通る物が 2 本ある。loop-ticker → seriko の inbox（`SerikoMsg::Tick`・16 ms ごと）と、seriko → UI スレッドの `PresentCommand`（`areka-runtime/src/lib.rs:513`・コマが変わる刻み）。どちらも 31 通ごとに塊を 1 つ確保し、読み終えた塊を解放する。中身が `Copy` でも 0 にならない。
+  2. `spawn_seriko` の戻りは `SerikoSink`（送り口の型を包む）で、inbox の型は seriko の外へ出ていない。inbox を替えても、呼び手（`areka-runtime/src/lib.rs:583`・試験の足場 3 か所）の型は変わらない。loop-ticker（`areka-ghost` の `spawn_loop_ticker`）はクロージャで `send_tick` を呼ぶだけなので、`areka-ghost` に触らずに済む。
+  3. `spawn_actor` は、起こす側のスレッドの既定の受け手が捕捉の窓（目印 `CaptureWindowMarker` に答える）なら、その受け手を子のスレッドの既定に据えてから `info_span!("actor")` を作る（`areka-actor/src/spawn.rs:113-128`）。数える仕掛けの「どのスレッドを数えるか」に、この引き継ぎがそのまま使える。スレッド開始のフック（`install_thread_start_hook`）は最初の導入だけが効き、`areka` の `thread_roles::install` と取り合うので使わない。
+  4. 数える仕掛けを置く候補のうち、`Cargo.lock` を変えずに 1 か所で定義できるのは `log-capture-kit` だけ（seriko・emo-text・runtime・wintf・areka・areka-actor が既に dev 依存に持つ）。ワークスペースの `members = ["crates/*"]` なので、`crates/` の下にクレートでないフォルダを作って `#[path]` で読ませる形は取れない。
+  5. `heap-4` の `heap-extents.txt` は `T=2,4,…,20,21` の 11 点で、列は「確保の回数・確保の KB・生きている数・生きている KB・…・Extents KB・Out Ext KB」。道具の較正の的にできる。
+
+### 8.2 議題（研究メモ 6.1 の 1・2・3・8・9・10）の決め
+
+| 議題 | 決め（設計の草案） | 退けた案と理由 |
+|---|---|---|
+| 1 道具の作り | **T-B**: `xperf -a dumper -add_fieldnames -symbols` を 1 回だけ流し読みする python の読み手（標準ライブラリだけ）。番地の地図は「確定した範囲」と「生きている塊」の 2 つの表で組み、LFH の区画は分かる範囲でまとめる（区画が分からない塊は「区画不明」の束に入れ、帰し方には使わない）。書き出した dumper の文字を `--dump` で読み直せる（何度も ETL を読まない） | T-A（`-a heap` の組み合わせ）は番地を見ないので要件 1.1・1.2 を満たさない。T-C（記号を後で `dbghelp` で解く 2 段）は記号の解き方の 2 本目の仕組みが増え、ctypes／P/Invoke の境が要る。xperf の `-symbols` という既にある仕組みを採る（Build vs Adopt）。`-symbols` の時間が許せないと分かったら窓を短くする（8.3 の OQ 5） |
+| 2 置き場と共有 | **`log-capture-kit` に `alloc_count` のモジュールを足す**（`Cargo.lock` のバイトは変わらない）。`#[global_allocator]` の宣言は各テストのバイナリが 1 行で持つ。`pub(crate)` の口を回すときは lib のテストのバイナリ（`send_timeout_tests.rs` の先例）、公開の口で足りるときは `tests/alloc_count.rs` | (a) クレートごとに書き写す＝定義が割れる。(b) `#[path]` で 1 つのファイルを読む＝置き場がクレートの外に作れず（`crates/*`）、公開する `wintf` の包みからは外のファイルが落ちる。新しいクレート・名前の付け替え＝要件 2.5 に反する（`Cargo.lock` が変わる）。名前と中身の食い違いは OQ 1 |
+| 3 数えるスレッド | 印のあるスレッドだけを数える。印は (1) テストのスレッドが自分で付ける（UI スレッドの役）、(2) 数える区間の窓の中で起こしたアクターのスレッド（seriko のアクター・loop-ticker）に、窓の受け手が子のスレッドで初めて呼ばれた時（`spawn_actor` が子で作る区間）に付く。vblank のスレッドは、ループの 1 回分（`vsync_once`）をテストのスレッドで回して数える | スレッドの名前で見分ける＝同じバイナリのほかのテストが起こした同じ名前のアクターが混ざる。`ThreadId` を割り当て器の中で読む＝`thread::current()` が初回に確保する。スレッド開始のフック＝`thread_roles::install` と最初の導入を取り合う |
+| 8 持ち場の外の順の合わせ | 設計に要る所を design.md の「持ち場の外との順の合わせ」に挙げ、設計どおりに直す。`areka-input` の `balloon_wheel.rs` は毎フレーム通ると確かめた時だけ直す。`areka-ghost`・`draw_metrics.rs`・kanade には触らない設計にした | — |
+| 9 LFH の混ざりの帰し方 | 段ごとに、窓の終わりに生きていてその範囲に残る塊（留め具）の種別で帰す。留め具に areka の種別（areka 自身・areka が呼ぶ外の部品）が 1 つでも在れば、その段は areka に帰す。留め具が外の部品の自分のスレッドだけなら外に帰す。留め具が 0（範囲は確定したまま空いている）なら、範囲が最も埋まっていた時点に居た塊の種別で帰し、印「空き」を付ける | 塊の数・大きさの多数決＝1 個の長命の塊が範囲を留める形（手がかり 1）を見落とす |
+| 10 数の範囲 | Rust の確保（`#[global_allocator]` を通る物）だけを数える。外の部品が `HeapAlloc` を直に呼ぶ確保は、ヒープの記録の道具で見る（要件 5.7 のとおり） | — |
+
+### 8.3 合成（design-synthesis）
+
+- **一般化**:
+  - 「スレッドをまたいで毎フレーム運ぶ物」は 2 本とも「中身は小さいのに、運ぶ箱（std `mpsc` の塊）が確保する」同じ問題。運び手を 1 つの原語（容量を保つ受け口＝`RetainedChannel`・`Mutex<VecDeque<T>>`＋`Condvar`）にして、seriko の inbox と `PresentCommand` の両方に使う。kanade・`areka-ghost`・`areka-mcp` のアクターは今の `spawn_actor` のまま（毎フレームの通り道でない）。
+  - 毎フレームの作業の入れ物は、どの系でも「持ち主が入れ物を持ち、`clear` して使い回す」1 つの型（bevy の `Local<…>`、アクターの状態の欄）にそろえる。その前に、写す物を軽くする（`Arc` 共有・`Copy`・借用）か、変わらない刻みで仕事そのものをしない（変化の検知で早く抜ける）を先に当てる（`cheap-copies-before-buffer-reuse`）。
+  - 「トークの残骸を残さない」と「待機の毎フレームで確保しない」は、どちらも「物の寿命を持ち主で決める」1 つの規則で書ける。待機の経路の入れ物は長く生きる持ち主（表示の状態の大きさで上限がある）、トークだけの物はトークの持ち主（トークの終わりに捨てる）。
+- **Build vs Adopt**:
+  - 採る: xperf の `-a dumper`・`-symbols`・`-a tracestats`（記号と失った数）／`log-capture-kit` の捕捉の窓の引き継ぎ（子のスレッドへの印）／`with_cached_query`（`QueryState` の持ち越し）／`idle-breakdown.py` の `mem verdict`（変えない）／`invoke-perf-run.ps1` の `run-meta.txt`（sha256・`git_head`・未コミット数・CPU の平均）。
+  - 作る: 番地の地図の読み手（段を経路に分ける道具は無い）／数える割り当て器（依存を足せないので std だけで）／容量を保つ受け口（crossbeam などは足せない・std の `sync_channel` は送り手が詰まる）。
+- **簡素化**:
+  - `dbghelp` の 2 段目・LFH の区画を必須にする地図・seriko が自分で時を刻む形・全アクターの inbox の差し替えは入れない。
+  - 原因が決まるまで、原因しだいの直し（長命の物の確保の時点・`DwmFlush` の待ち方・D2D の効果の控え・dola の合図の共有）は「候補」に留め、設計の枠（design.md の「原因しだいの直しの枠」）だけ置く。
+
+### 8.4 退けた形（記録）
+
+- **seriko が自分で時を刻む**（inbox を `recv_timeout(次の境まで)` で待ち、loop-ticker を使わない）: スレッドが 1 本減り、刻みの伝言そのものが無くなる。退けた理由: (1) `PresentCommand` の通り道は残るので、運び手の問題は別に解く必要がある、(2) tick と合図が同じ inbox に FIFO で並ぶ今の直列の保証（`SerikoSink::send_tick` の注記）を組み直す、(3) 結線（`areka-runtime` の `wire_runtime`）と、試験の足場が刻みを差し込む口（`send_tick`）の 2 つの道が要る。容量を保つ受け口なら、運ぶ物の順も型も変えずに確保だけが消える。OQ 2 で開発者に確かめる。
+- **刻みの無い間は眠る（次に変わる時刻まで起きない）**: 変わらないフレームで仕事をしない形としては最も強いが、抽選の境の刻みを飛ばすと乱数の引き方が変わりうる（`emo2_part_lottery_after_stalled_ticks_is_one_extra_draw_and_at_most_80ms`）。要件 6.1（コマの時刻と順を変えない）を危うくするので、今の 16 ms の格子は保ち、刻みの中で早く抜ける。
+
+### 8.5 危うさ（設計の段で足した分）
+
+- `-symbols` 付きの dumper の流し読みの時間は測っていない（20 分の窓で数時間かかる筋もある）。→ 窓を短くする引数（`heap-trace.ps1 -TraceMinutes`）を足し、繰り返しは短い窓で回す。判定の窓（定常の始まりから 10 分後・20 分）は変えない。
+- 数える区間の窓の受け手が子のスレッドで初めて呼ばれる所は、`spawn_actor` の作り（受け手を据えてから区間を作る順）に頼る。順が変わると、印が付かずに数が 0 のまま緑になる筋がある。→ 仕掛けの自己較正に「窓の中で起こしたアクターが 1 つ確保すると 1 と数える」を入れて、空の緑を防ぐ。
+- 容量を保つ受け口は、トークの間に積まれた高水位の容量を返さない。上限は「同時に積まれる伝言の数」で、トークの合図の数に比例する。→ 要件 10 の試験（同じトークを 2 回）で積み上がらないことを数で固定する。返すかどうかは OQ 6。
