@@ -238,7 +238,7 @@ impl ResolvedBalloonText {
         ResolvedBalloonText {
             mode,
             region: TextRegion::resolve(model, image_size, mode),
-            font,
+            font: Arc::new(font),
             wrap: WrapMode::resolve(model),
             choice_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
@@ -316,7 +316,7 @@ impl TextLayerRuntime {
         actor: &ActorKey,
         mut resolved: ResolvedBalloonText,
     ) -> ResolvedBalloonText {
-        resolved.font.inline_marker = self.inline_marker_of(actor);
+        Arc::make_mut(&mut resolved.font).inline_marker = self.inline_marker_of(actor);
         resolved
     }
 

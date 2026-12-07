@@ -561,7 +561,7 @@ fn numeric_colors_read_back_as_their_srgb_value_in_both_modes() {
     let mut hovered = (0.0, 0.0);
     for r in &mut canvas.residents {
         if let ResidentContent::GlyphRun(run) = &mut r.content {
-            run.glyphs[1].style = dark;
+            Arc::make_mut(&mut run.glyphs)[1].style = dark;
             let g = &run.glyphs[2];
             hovered = (g.inline_pos, g.inline_pos + g.advance);
         }
@@ -571,7 +571,8 @@ fn numeric_colors_read_back_as_their_srgb_value_in_both_modes() {
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: hovered,
-        }],
+        }]
+        .into(),
         hovered: Some(0),
         highlight: Some(HighlightPaint {
             fill: GRAY,

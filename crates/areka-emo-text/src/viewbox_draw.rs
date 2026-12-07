@@ -121,6 +121,8 @@ pub struct ViewboxExecutor {
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
     line_input: Option<(ResolvedFont, WritingMode)>,
+    /// 行の文字列の作業用の入れ物（行ごとに作らず使い回す）。
+    text_buf: String,
     /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
@@ -189,6 +191,7 @@ impl ViewboxExecutor {
             solid_brushes: HashMap::new(),
             dots: HashMap::new(),
             line_input: None,
+            text_buf: String::new(),
             forget_lines: false,
             compose: ComposeMode::U8,
             #[cfg(test)]

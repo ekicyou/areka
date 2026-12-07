@@ -24,7 +24,7 @@ fn column_resident(text: &str, dx: f32, dy: f32) -> Resident {
     let n = glyphs.len() as f32;
     Resident {
         content: ResidentContent::GlyphRun(GlyphRunContent {
-            glyphs,
+            glyphs: glyphs.into(),
             size: (10.0, n * 10.0),
         }),
         transform: RegionTransform::translation(dx, dy),

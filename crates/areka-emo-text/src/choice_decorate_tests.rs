@@ -20,7 +20,8 @@ fn glyph_resident(offset: (f32, f32)) -> Resident {
                 inline_pos: 0.0,
                 advance: 10.0,
                 style: StyleId::DEFAULT,
-            }],
+            }]
+            .into(),
             size: (10.0, 10.0),
         }),
         transform: RegionTransform::translation(offset.0, offset.1),

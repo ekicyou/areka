@@ -28,7 +28,8 @@ use crate::canvas::GlyphRunContent;
 use crate::canvas::{ContentCanvas, Resident, ResidentContent};
 use crate::draw::{ResolvedFont, create_text_format};
 use crate::inline_marker::{
-    CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell, line_text,
+    CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell,
+    line_text_into,
 };
 use crate::layout::{PositionedGlyph, VisibleWindow};
 use crate::look::StyleTable;
@@ -120,8 +121,11 @@ impl ViewboxExecutor {
         if run.glyphs.is_empty() {
             return Ok(LineOverhang::default());
         }
-        let text = line_text(&run.glyphs);
-        self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let mut text = std::mem::take(&mut self.text_buf);
+        line_text_into(&mut text, &run.glyphs);
+        let laid = self.line_layout_for(index, &text, run, format, font, mode, styles, k);
+        self.text_buf = text;
+        laid?;
         let measured = self.line_store.overhang(index).unwrap_or_default();
         Ok(match choice {
             // ハイライト帯は em ボックスの外へ出るので、帯の超過分まで広げる（広げないと hover 解除フレームに塗りが残る）。
@@ -162,9 +166,12 @@ impl ViewboxExecutor {
         if run.glyphs.is_empty() {
             return Ok(None);
         }
-        let text = line_text(&run.glyphs);
-        let (layout, line) =
-            self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let mut text = std::mem::take(&mut self.text_buf);
+        line_text_into(&mut text, &run.glyphs);
+        let laid = self.line_layout_for(index, &text, run, format, font, mode, styles, k);
+        let full_len = text.encode_utf16().count() as u32;
+        self.text_buf = text;
+        let (layout, line) = laid?;
         let (dx, dy) = resident.transform.offset();
         let origin = match mode {
             WritingMode::HorizontalTb => Vector2 {
@@ -181,7 +188,6 @@ impl ViewboxExecutor {
         // 色は `SetDrawingEffect` でキャッシュ層 TextLayout に残るため、フォント系
         // 項目（生成時 1 度）と違って毎フレーム焼き直す。
         if choice.is_some() {
-            let full_len = text.encode_utf16().count() as u32;
             unsafe {
                 layout.SetDrawingEffect(
                     None::<&IUnknown>,
@@ -214,7 +220,7 @@ impl ViewboxExecutor {
             let text_brush =
                 self.solid_brush(color_f(paint.text), "CreateSolidColorBrush(text)")?;
             let mut rects: Vec<D2D_RECT_F> = Vec::new();
-            for seg in &choice.segments {
+            for seg in choice.segments.iter() {
                 if Some(seg.ordinal) != choice.hovered {
                     continue;
                 }

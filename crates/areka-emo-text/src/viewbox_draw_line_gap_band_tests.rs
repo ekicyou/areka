@@ -760,7 +760,7 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
                 let mut plain = canvas.clone();
                 for resident in &mut plain.residents {
                     if let ResidentContent::GlyphRun(run) = &mut resident.content {
-                        run.glyphs
+                        std::sync::Arc::make_mut(&mut run.glyphs)
                             .iter_mut()
                             .for_each(|g| g.style = StyleId::DEFAULT);
                     }

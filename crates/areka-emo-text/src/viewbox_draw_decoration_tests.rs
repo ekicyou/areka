@@ -151,7 +151,7 @@ fn default_only_line_keeps_font_height_and_empty_style_ids() {
 
     // 対照: 1 グリフでも番号が付けば装飾のある行として切り出され、箱寸は行矩形側になる。
     let decorated = GlyphRunContent {
-        glyphs: vec![glyph("あ", StyleId(1)), glyph("い", StyleId::DEFAULT)],
+        glyphs: vec![glyph("あ", StyleId(1)), glyph("い", StyleId::DEFAULT)].into(),
         size: (20.0, 37.5),
     };
     let line = line_styles(
@@ -181,7 +181,7 @@ fn decorate_first_glyph(canvas: &ContentCanvas, id: StyleId) -> ContentCanvas {
         .map(|r| match &r.content {
             ResidentContent::GlyphRun(run) => {
                 let mut run = run.clone();
-                if let Some(first) = run.glyphs.first_mut() {
+                if let Some(first) = std::sync::Arc::make_mut(&mut run.glyphs).first_mut() {
                     first.style = id;
                 }
                 Resident {
@@ -444,7 +444,8 @@ fn choice_canvas(
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: (0.0, 10.0),
-        }],
+        }]
+        .into(),
         hovered,
         highlight,
         band_extent: 12.0,
@@ -476,7 +477,7 @@ fn hover_color_wins_over_decoration_color() {
     let mut decorated = plain_canvas.clone();
     for resident in &mut decorated.residents {
         if let ResidentContent::GlyphRun(run) = &mut resident.content {
-            for g in &mut run.glyphs {
+            for g in std::sync::Arc::make_mut(&mut run.glyphs) {
                 g.style = id;
             }
         }
@@ -627,7 +628,8 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
             glyph("う", bold),
             glyph("え", StyleId::DEFAULT),
             glyph("𠮷", anchor),
-        ],
+        ]
+        .into(),
         size: (50.0, 12.0),
     };
 
@@ -640,7 +642,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
 
     // 既定だけの行は区間を持たない。
     let plain = GlyphRunContent {
-        glyphs: vec![glyph("あ", StyleId::DEFAULT)],
+        glyphs: vec![glyph("あ", StyleId::DEFAULT)].into(),
         size: (10.0, 12.0),
     };
     assert!(
@@ -663,7 +665,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
         &underlined_default,
     );
     let run2 = GlyphRunContent {
-        glyphs: vec![glyph("あ", bold_underlined), glyph("い", StyleId::DEFAULT)],
+        glyphs: vec![glyph("あ", bold_underlined), glyph("い", StyleId::DEFAULT)].into(),
         size: (20.0, 12.0),
     };
     let line2 = line_styles(
@@ -688,7 +690,7 @@ fn underline_ranges_pick_the_runs_that_turned_underline_on() {
         &underlined_default,
     );
     let run3 = GlyphRunContent {
-        glyphs: vec![glyph("あ", off), glyph("い", StyleId::DEFAULT)],
+        glyphs: vec![glyph("あ", off), glyph("い", StyleId::DEFAULT)].into(),
         size: (20.0, 12.0),
     };
     let line3 = line_styles(
@@ -771,7 +773,7 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
     let (plain, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let mut canvas = decorate_first_glyph(&plain, under);
     if let ResidentContent::GlyphRun(run) = &mut canvas.residents[0].content {
-        run.glyphs[1].style = strike;
+        std::sync::Arc::make_mut(&mut run.glyphs)[1].style = strike;
     }
 
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");

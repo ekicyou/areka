@@ -121,7 +121,7 @@ pub struct ResolvedBalloonText {
     /// 解決済みテキスト領域（validrect 絶対矩形・描画開始点・折返し閾値——全値 image px）。
     pub region: TextRegion,
     /// 解決済みフォント一式（欠落は ukadoc 既定で充足済み）。
-    pub font: ResolvedFont,
+    pub font: Arc<ResolvedFont>,
     /// 折返しモードの解釈結果（`budoux_newline` 語彙解決・ON 時のみ分かち書き境界を計算）。
     pub wrap: WrapMode,
     /// hover ハイライトスタイルの解決正規形（balloon `cursor.*` モデル＋既定文字色から一点解決）。

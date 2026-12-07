@@ -535,7 +535,9 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
     let mut decorated = plain.clone();
     for r in &mut decorated.residents {
         if let ResidentContent::GlyphRun(run) = &mut r.content {
-            run.glyphs.iter_mut().for_each(|g| g.style = id);
+            std::sync::Arc::make_mut(&mut run.glyphs)
+                .iter_mut()
+                .for_each(|g| g.style = id);
         }
     }
 
