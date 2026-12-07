@@ -107,7 +107,7 @@ graph TB
 ### Key Decisions
 
 1. **kanade の道の形＝案 B（並べる）**。`PropertyEvent` を一般化する案 C は採らない。`\![get,property]` の返しは、Reference をプロパティの値から作る・置き換えの照合をしない・空の値も再生する・札は `internal,property` の `local` 固定、と、本 spec が足す軸（トークの番号の照合・空の値の扱い・台本の安全度・GET/NOTIFY）の全部で違う。1 本にまとめると、判断・返事・札のどこでも種類の分岐が要り、まとめた利点が残らない。後の `\![play,next/mark]` は「書かれた名前を `\![raise]` と同じ道で送る」（pasta の取り決め）ので、乗る口は本 spec の `ScriptRaise` である。
-2. **トークの番号で「置き換えられた」を決める（要件 1.8・1.9・2.4）**。kanade は `current_talk_id(&state.phase)` を引き、伝言の `talk_id` と違うトークが今のトークなら送らない。今のトークが無い（終わった・打ち切られて次が無い）か同じなら送る。番号は kanade が振ったものなので、照らすのに新しい状態は要らない。
+2. **トークの番号で「置き換えられた」を決める（要件 1.8・1.9・2.4）**。kanade は `current_talk_id(&state.phase)` を引き、伝言の `talk_id` と違うトークが今のトークなら送らない。今のトークが無い（終わった・打ち切られて次が無い）か同じなら送る。番号は kanade が振ったものなので、照らすのに新しい状態は要らない（番号を振るのは `schedule/mod.rs` の `take_talk_id` だけで、dispatcher は `start.talk_id` をそのまま `begin_talk` へ渡す）。照合で「別の番号」になるのは利用者の入力などで置き換えられたときだけである: 受け口は台本の糸から、そのトークの完了の知らせより先に同じ受け箱へ伝言を送り、dispatcher は古い糸を閉じて合流してから次のトークを起こすので、「台本が自然に終わった後、kanade が伝言を読む前に無関係のトークが始まる」順は起きない。この順は運行表の試験で固める。
 3. **安全度は台本の出どころの `is_external_treated()` で決め、`SecurityLevel` だけを載せる**。外からと扱う台本（レベルが `external`、または Owned でない SSTP）なら `External`、ほかは `Local`。`level` をそのまま使うと、Owned でない SSTP の受け口が入った時に `local` で送る道が残る。`SenderType`（`internal,raise`）と SSTP でないことは `\![raise]` で決まっているので、`EventId` に `RequestOrigin` 丸ごとは持たせない。
 4. **200 で値が空の返事は、`\![raise]` の返事の名札でだけ「返事なし」にする**（要件 2.2）。運行表の振り分け（`schedule/mod.rs` の `route`）に、名札が `SCRIPT_RAISE_ORIGIN` で値が空の返事を受ける腕を 1 本足し、何もせずに返す。定常の返事の腕（`steady.rs`）は触らず、ふつうのイベントの空の値の扱いは変わらない。
 5. **起動の挨拶の中の `\![raise]` は、作りの保証に頼って送る**（要件 5.4）。挨拶のトークは `BootVersion{talk: Some}` で始まり、`basewareversion` の NOTIFY の返事で定常へ移る。この往復は同じ伝言の処理の中で済むので、挨拶の台本から届く `ScriptRaise` は必ず定常で判断される。`BootVersion` で送る腕は足さない（送ると、その返事が `basewareversion` の返事として起動の腕に取られる）。保証はゴーストの通しの試験で固める。
@@ -158,6 +158,7 @@ crates/
 - `crates/areka-talk/src/origin_tests.rs` — `RAISE` の語の組（`internal,raise`）の試験。
 - `crates/areka-runtime/src/consumer_ledger.rs` — `CommandConsumer::ScriptRaise` と行 `("raise", None, ScriptRaise)`・`("notify", None, ScriptRaise)`。
 - `crates/areka-runtime/src/consumer_ledger_test_support.rs` — 見本の行 2 つ。
+- `crates/areka-runtime/src/script_restriction_tests.rs` — `probe_for` の `CommandConsumer` の網羅の `match`（既定の腕なし）に `| CommandConsumer::ScriptRaise` を 1 行足す（無いとコンパイルが止まる）。
 - `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` — `runtime_sink_of` の `None` の腕に `ScriptRaise` を加える。
 - `crates/areka/src/mcp/check_script_judge_tests.rs` — 「`\![raise]` は担当が無い」を固定した既存の試験を、担当の無い別の正典の命令（例 `\![raiseother,…]`）へ差し替え、`\![raise]`・`\![notify]` が知っている命令として黙ることを確かめる試験を足す。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` — `\![raise,…]` の行と `\![notify,…]` の行（状態・持ち主・互いへの `same-feature` の `links`・`note` の「壊れ方」「ログ」）。
@@ -430,7 +431,9 @@ EventId::ScriptRaise(_, level) => RequestOrigin {
 
 #### 消費者台帳（consumer_ledger.rs）
 
-- `CommandConsumer::ScriptRaise`: 「`\![raise,…]`・`\![notify,…]` の担当（runtime の外の担当で、名前だけで選別する）」。doc comment に ukadoc の URL を裸の行で 2 つ（`ukadoc: https://…`）。
+- `CommandConsumer::ScriptRaise`: 「`\![raise,…]`・`\![notify,…]` の担当（runtime の外の担当で、名前だけで選別する）」。doc comment に ukadoc の URL を裸の行で 2 つ。ukadoc-survey が字面で読むので、ほかの行と同じ `ssp.shillest.net` の形で書く:
+  - `ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1`
+  - `ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1`
 - 行: `("raise", None, ScriptRaise)`・`("notify", None, ScriptRaise)`。運搬名 `RAISE_TAG_CARRIER`（`\v`）とは字が違うので一意性の檻に掛からない。
 - 見本の行: `("raise", None, vec!["OnX", "a"])`・`("notify", None, vec!["OnX"])`。
 
@@ -500,6 +503,7 @@ Reference2: b,c
 - `script_raise_tests.rs`（運行表の `step` を駆動）:
   - `Steady{None}` と `Steady{Some(同じ番号)}` で GET を 1 つ返す。`EventId::ScriptRaise` の名前・安全度・Reference が伝言のまま。NOTIFY の伝言は `ShioriCall::Notify`。
   - `Steady{Some(別の番号)}` は行動なしで `script_raise_replaced`（info）。
+  - 伝言の後にそのトークの完了（`TalkDone`）が並ぶ順で、伝言は送られる（完了より先に読まれる）。
   - 起動の各相・終了の相・切替の相・`pending_close`・`pending_change` は行動なしで `script_raise_not_steady`（warn）。
   - 名前・Reference が検査を破る伝言は行動なしで `script_raise_invalid`。
   - 名札 `SCRIPT_RAISE_ORIGIN` の返事: 200 で空の値 → 行動なしで今のトークが残る。204 → 行動なし。空でない値で再生中 → 翻訳を経て新しい番号で置き換える。空白だけの値は台本として扱う。
@@ -544,5 +548,4 @@ Reference2: b,c
 
 ## Open Questions / Risks
 
-- 「置き換えられた」の照合は「今のトークが別の番号か」で決める。台本が終わった後に kanade が伝言を読む前に、別の台本（毎秒の刻みのトークなど）が始まっていた場合も送らない側に入る。受け口の伝言はトークの完了の知らせより先に同じ受け箱へ並ぶので、この順は利用者の入力で置き換えた場合のほかは起きない見込み（設計討議で確かめる）。
 - 返事の名札で空の返事を受ける腕は、名札の照らし方（`&'static str`）に乗る。名札の仕組みが変われば作り直しになる（Revalidation Triggers に挙げた）。
