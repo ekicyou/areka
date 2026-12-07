@@ -131,7 +131,7 @@ fn s1_boot_success_plays_greeting_and_records_expected_cue_sequence() {
             cues.iter().map(|c| (c.at, c.command.clone())).collect();
         assert_eq!(
             observed, expected,
-            "{who} sink は broadcast で ClearAll/Emote/hello/初回起動 epilogue を \
+            "{who} sink は broadcast で ClearAll/Emote/hello を \
              (at, command) ごと受ける（partition は演者側 relevance）: {cues:?}"
         );
         for cue in cues {

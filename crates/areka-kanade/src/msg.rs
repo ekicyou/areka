@@ -25,7 +25,6 @@ use crate::change::BootOrigin;
 use crate::online::{self, OnlineCounter};
 use crate::schedule::resources::ResourceOutcome;
 use crate::status::ExecutionStatus;
-use crate::talk::EpilogueCommand;
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
 /// close 指示の理由（ukadoc OnClose Ref0 への写像: User→"user"・System→"system"）。
@@ -613,9 +612,6 @@ pub struct KanadeConfig {
     pub first_boot: bool,
     /// OnFirstBoot Reference0 に渡す永続 vanish 回数（既定 0）。
     pub vanish_count: u32,
-    /// 初回挨拶トーク末尾へ添付する汎用 epilogue（既定空＝何も添付しない）。
-    /// kanade は内容を解釈しない（不透明搬送・sylphya 非依存の維持）。
-    pub first_boot_epilogue: Vec<EpilogueCommand>,
     /// 選択肢タイムアウト既定値（既定 30 秒）。
     ///
     /// バリアの `timeout_directive` が `None`（未指定）のときに委譲される単一の既定値。
@@ -659,7 +655,6 @@ impl KanadeConfig {
             close_talk_deadline: TimeSpan::from_millis(30_000),
             first_boot: true,
             vanish_count: 0,
-            first_boot_epilogue: Vec::new(),
             choice_timeout_default: TimeSpan::from_millis(30_000),
             boot_origin: BootOrigin::Plain,
             online: &online::PROCESS,

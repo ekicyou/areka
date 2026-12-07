@@ -50,7 +50,7 @@
   - _Dispatch: mechanical — 期待値を設計の試験の節が与える_
   - _Requirements: 1.5, 1.7, 3.2, 3.3, 4.1, 5.1, 5.2, 5.6, 8.4_
 
-- [ ] 3. 初回起動の記録を挨拶の終わりで書く
+- [x] 3. 初回起動の記録を挨拶の終わりで書く
 - [x] 3.1 kanade の見張りと殻に起動の記録の指示を足す
   - 書き手の型 `BootRecordSink` と設定の欄 `boot_record`（既定 `None`）を足す。この task では `first_boot_epilogue` はまだ残す
   - 運行表の指示に `RecordBoot` を足し、見張りを立てる時に「書き手が在るか」を控え、挨拶が今のトークでなくなった同じ所で `BootTalkEnded` の前に `RecordBoot` を 1 つ出す（終了・切替の相で見張りが外れたら出さない）
@@ -70,7 +70,7 @@
   - _Dispatch: standard — 書き手の結線と通しの試験の期待の直しを伴う_
   - _Requirements: 5.7_
 
-- [ ] 3.3 挨拶の末尾に添える cue の仕組みを撤去する
+- [x] 3.3 挨拶の末尾に添える cue の仕組みを撤去する
   - `EpilogueCommand`・`StartTalk::epilogue`・`KanadeConfig::first_boot_epilogue`・`append_epilogue`（`areka-sakura` の台本の組み立てと、その兄弟の試験）とその呼び出し、初回で挨拶が無いときに空の台本で記録だけを流すトークの腕を消す（挨拶が無い初回の起動は `basewareversion` を `talk: None` で送り、`Status` の行が無い）
   - `StartTalk` を組む行から `epilogue:` を消す（`areka-talk`・`areka-sakura`・`areka-kanade`・`areka-ghost` の試験・`areka-seriko` の試験の共通部品の 1 行）。epilogue を据える・確かめる試験は消すか、書き手と `RecordBoot` の確かめに置き換える。注記だけの所（翻訳・spine・本体の試験の支え）も直す
   - `idle-alloc-churn` が先に着地していれば `areka-seriko` の 1 行はその上に合わせる。`windows` クレートを使うファイル・`Cargo.toml`・`Cargo.lock` は触らない
@@ -123,3 +123,4 @@
 
 ## Implementation Notes
 - `areka-ghost` の `tests/ghost` の shiori4 系は x86 の helper と試験用 DLL を先に建てないと赤になる（`cargo build -p areka-shiori-host -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc`）。この作業木では建て済み
+- areka 本体の統合の試験の一部は i686 の `shiori_loadu.dll` を先に建てないと赤になる（`cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc`）。この作業木では建て済み
