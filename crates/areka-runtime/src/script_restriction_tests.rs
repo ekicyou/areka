@@ -174,6 +174,7 @@ fn probe_for(consumer: CommandConsumer) -> Probe {
         | CommandConsumer::PropertyWrite
         | CommandConsumer::PropertyRead
         | CommandConsumer::PropertySet
+        | CommandConsumer::ScriptRaise
         | CommandConsumer::LifecycleSink
         | CommandConsumer::ReloadSink
         | CommandConsumer::WindowStateSink => {

@@ -79,7 +79,7 @@
   - _Requirements: 5.7, 8.2_
 
 - [ ] 4. 道具の台帳と文書
-- [ ] 4.1 (P) `check_script` の消費者台帳に `\![raise]`・`\![notify]` の担当を足す
+- [x] 4.1 (P) `check_script` の消費者台帳に `\![raise]`・`\![notify]` の担当を足す
   - 担当 `CommandConsumer::ScriptRaise`（doc comment に ukadoc の URL の裸の行を 2 つ・設計の綴りのまま）と行 `("raise", None, …)`・`("notify", None, …)`、見本の行 2 つを足す
   - `ukadoc-survey` は担当の doc comment の URL の行を字面で読むので、ほかの行と同じ裸の形で書く
   - 担当の網羅の `match` 2 か所（strict の表の試験・本体の合わせの檻の `None` の腕）に足す
@@ -124,3 +124,4 @@
 ## Implementation Notes
 - `areka-ghost` の `tests/ghost` の shiori4 系は x86 の helper と試験用 DLL を先に建てないと赤になる（`cargo build -p areka-shiori-host -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc`）。この作業木では建て済み
 - areka 本体の統合の試験の一部は i686 の `shiori_loadu.dll` を先に建てないと赤になる（`cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc`）。この作業木では建て済み
+- `cargo clippy ... -D warnings` は wintf と areka-runtime・areka の触っていないファイルに前からある lint（新しい clippy）で赤になる。本 spec の変更のファイルには出ていない（棚卸で扱う）
