@@ -124,7 +124,7 @@
   - _Dispatch: mechanical — 決まった確かめを回すだけ_
   - _Requirements: 6.1, 7.5_
 
-- [ ] 6.2 実機で問いと答えと待ちを確かめる
+- [x] 6.2 実機で問いと答えと待ちを確かめる
   - 段取り: areka をビルドし、根と検体をワークツリーの `target\` の下に置いて、emo2 を絶対パスで起こす。`RUST_LOG` を選択の受理の分岐（kanade の schedule）が trace で出る水準まで開ける。`get_active_ghost_list` が答えることを確かめる。排他テストの机を取り、画面上端に「触らないで」の帯を出す
   - `sakurascript` で `\q[はい,script:]\q[いいえ,script:]` を出し、`wait_user_response(kinds=["choice"])` を呼んでから選ぶ → 待ちの中で `to_ghost=false` の記録が返り、その押下の前後で areka のログ（SHIORI への要求の記録）に `OnChoiceSelect`・`OnChoiceSelectEx` が無いことを確かめる
   - ゴーストの頭をクリック・なでる（SendInput）→ click と move の記録が返り、当たり判定の名が一致する
