@@ -198,3 +198,110 @@
 9. 試験だけの小さい上限の入口と、合計を読む `#[cfg(test)]` の口。置き場は `draw_metrics_styled_tests.rs` か `draw_probe_invariant_tests.rs`。
 10. 共有の物の寿命: `TextLayerRuntime` に持たせるか。装置の作り直しを越えて残すか。
 11. （任意）1 件を軽くする: 1 スカラーの字は `char` の鍵にして `Arc<str>` の塊をなくす（1 件 約 4 割減の見込み）。
+
+---
+
+# 設計の段の調べと決め（2026-12-07・main `acb0bffc5`）
+
+## Summary
+
+- **Feature**: `dwrite-metrics-cache-cap`
+- **Discovery Scope**: Extension（既存の文字層の控えの持ち方を替える・light discovery）。外の依存は足さないので外部の調べは無し。
+- **Key Findings**:
+  - 字の値は「`try_create_format` の引数（家族名・太字を重ねた太さ・斜体を重ねた形・幅・大きさ）と書字方向」と字だけで決まる。束縛書式も試験用書式も同じ 2 つの関数（`try_create_format`・`DirectionRecipe::for_mode`）を通るので、この組（`ProbeCond`）を鍵にすれば場所の間で値を共有しても取り違えない。今の `FontKey` は候補列の名前で、全滅の候補列の顔と書字方向を持たないので鍵に足りない。
+  - 字の大きさは image px で拡大率に依らない（`ResolvedFont::resolve_with_background(model, background)` は拡大率を受け取らない）。再追従で描画資源を作り直しても測りの条件は同じ＝共有の残す段は再追従を越えてそのまま当たる（今は再追従のたびに全部測り直している）。
+  - 待機で台詞が止まっている間は `FrameMemo` が配置を省き、控えを引かない。控えを引くのは配置をやり直すフレーム（見える字の数・項目の数などが変わったとき）だけ。
+
+## Research Log
+
+### 調べ 1: 別々に作った同じ設定の書式は同じ値を返すか（ギャップ分析 8 節の調べ 1）
+- **Context**: 場所 A の束縛書式で測った値を場所 B が引いてよいか（要件 2.4）。
+- **Sources Consulted**: `draw.rs:342-388`（`create_text_format`・`try_create_format`）、`draw_metrics.rs:282-306`（`probe_format_for`）・`340-356`（`probe`）、既存の試験 `the_shared_catalog_constructor_measures_the_same_as_the_owning_one`（別々に作った計測器が同じ値）。
+- **Findings**: 書式の設定は `try_create_format` の 5 つの引数（locale は定数 `ja-JP`・コレクションは既定）と `DirectionRecipe::for_mode(mode)` の 4 つの欄だけで決まる。`probe` が書式から読むのは `GetFontSize()` だけで、ほかの入力は字と `self.mode`。
+- **Implications**: 鍵 `ProbeCond` ＝（家族名・`weight_with(bold)`・`style_with(italic)`・`stretch`・大きさのビット・書字方向）。同じ条件の計測器 2 つで値がビットで同じことを試験で固定する（設計の Integration Tests 4）。
+
+### 調べ 2: 配置をやり直す頻度（調べ 2）
+- **Context**: 1 つの台詞で上限を超えるとき、空け方の最悪がどのくらいの頻度で起きるか。
+- **Sources Consulted**: `actor_present.rs:426-499`（`FrameKey`・`FrameMemo::matches`）・`757-804`、`segment.rs:198-227`（`BreakMemo`）。
+- **Findings**: 配置（`arrange_lines`）は `FrameKey`（見える字の数・項目の数・選択肢・押した境目・消した回数・強調・先読みの回数）か配置の入力が変わったフレームだけ。台詞の表示中は字が 1 つ見えるたびにやり直す。待機で台詞が止まっている間はやり直さない。`BreakMemo` は区切り（BudouX）の覚えで、控えとは関係しない。
+- **Implications**: 上限前の引きの重さは台詞の表示中だけ待機の CPU に効く。1 つの台詞で上限を超える病的な台本では、字が見えるたびに空けて測り直す（どの捨て方でも循環する使い方では同じ）。
+
+### 調べ 3: 記録の level と target（調べ 3）
+- **Sources Consulted**: `.kiro/steering/logging.md`（info＝ライフサイクル）、`tools/perf/invoke-perf-run.ps1:212`（既定の `RUST_LOG` は `info,areka_emo_present=debug`）、`invoke-perf-run.ps1` の smoke の auto-exit（走りは自分で終わる）。
+- **Findings**: info なら `-RustLogExtra` なしで実走の記録に載る。`tools/perf` を直す要が無い。
+- **Implications**: 上限に初めて届いた行と、控えを閉じる行（累計）の 2 つを info で足す。target は既定（`areka_emo_text::draw::metrics`）。字ごとの行は出さない。
+
+### 調べ 4: `ResolvedFont::height` は拡大率で変わるか（調べ 4）
+- **Sources Consulted**: `draw.rs:141-166`（`ResolvedFont::height` の doc「image px」）、`actor_decoration.rs:229-250`（`resolve_with_background(model, background)`）、`actor_attach.rs:313-360`（`refresh_actor_binding`）。
+- **Findings**: 変わらない。拡大は D2D の変換行列で、字は image px のまま測る。
+- **Implications**: 条件の表は再追従で伸びない。条件の数は、入っているバルーンと箱の既定の見た目の種類までしか増えない。
+
+### 調べ 5: 待機の判定の走り（調べ 5）
+- **Findings**: CPU の判定は long の水準（約 25 分）だけが合格を返す。CPU を採否に使う走りは排他テストの机を取る（`-ConfirmQuiet`／`-AutoQuiet`）。同じウェーブの `idle-alloc-churn` のメモリの走りは机なしで並走するので、時刻を分ける。
+- **Implications**: 設計の Testing Strategy の Performance の手順。
+
+### 調べ 6: 既存の試験と字面の檻への影響
+- **Sources Consulted**: `draw_format_metrics_tests.rs:555-830`（`DRAW_FACADE_SOURCES`・`probe_format_for` の字面の檻）、`cached_probe_count` の呼び手（`draw_metrics_styled_tests.rs` 14 か所・`draw_format_metrics_tests.rs` 6 か所）、`new_shared` の呼び手（本番 1・試験 3）、info を数える試験（`attach_wiring_test.rs`・`actor_region_collapse_tests.rs`・`tests/areka_balloon_fixture/definition.rs`・`tests/support/fixture.rs`）。
+- **Findings**: 字面の檻は `fn probe_format_for(&self, key: &FontKey)` の署名・顔の導出の 3 行・`try_create_format(` の数 1・`.create_text_format(` の 0 を読む。新しいファイルを足さないので `DRAW_FACADE_SOURCES` の一覧は変わらない。`cached_probe_count` の期待（成功の件の数）は 2 段に分けても同じ数になる。info を数える試験は全部、文言か target で絞っている。
+- **Implications**: `probe_format_for` と `probe` の本文に触らない。`DWriteMetrics::new` の形を変えない（`tests/`・`examples/`・`draw_format_metrics_tests.rs` を触らない）。
+
+### 使った手引き
+- `kiro-spec-design` の `rules/design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、テンプレート `design.md`・`research.md`。
+- 開発者の方針（記憶）: あるべき姿で決め作業の量を推奨の根拠にしない・使い回しより先に写す物を軽くする（`Rc` の写し・`Copy` の値・`char` の鍵）・1 フレーム遅らせる解を取らない・log-first（記録なしの失敗経路を作らない）。アーキテクチャ決定の索引に、この設計と当たる決めは無い（描画は D2D のまま・値の求め方は変えない）。
+
+## Architecture Pattern Evaluation
+
+| Option | Description | Strengths | Risks / Limitations | Notes |
+|--------|-------------|-----------|---------------------|-------|
+| A（採る） | 残す字だけ全部の場所で 1 つの表・台詞の段は場所ごと・重み 1 つで数える | 捨てる先（残す段）が 1 か所・場所の重複が消える・再追従で残る・台詞の切れ目の決まりを場所ごとに今のまま保てる | ほかの場所の台詞の段は空けられない（入れずに値だけ返して上限を守る） | ギャップ分析の見立てどおり |
+| B | 場所ごとの表のまま共有の数え口 | 表の形が今のまま | ほかの場所の表から捨てるには登録簿が要る・場所ごとに伸びの余りを持つ・同じ字を場所の数だけ持つ | 退けた |
+| C | 全部を 1 つの表に・段と持ち主の印 | 捨てる先が 1 つで厳密 | 台詞の切れ目に表全体をなめるか、古い台詞の字を上限まで溜める（今より悪い形） | 退けた |
+
+## Design Decisions
+
+### Decision: 表の持ち主（設計の段で決めること 1・10）
+- **Selected Approach**: A。残す段・条件の表・帳簿は `ProbeCache`（`TextLayerRuntime` が 1 つ持つ・寿命はランタイムと同じ）。台詞の段は各 `DWriteMetrics` の `TalkProbes`。
+- **Rationale**: 上限を場所をまたいで 1 つにするには、帳簿の持ち主が 1 つ要る。残す段だけを共有すれば、台詞の切れ目の決まり（場所ごとの既定の見た目）を場所ごとの表のまま保て、共有の表の上で段を分ける印が要らない。
+- **Trade-offs**: ほかの場所の台詞の段に手を伸ばさない代わりに、それらが上限を埋めたときは入れずに値だけ返す（病的な場合だけ）。
+
+### Decision: 共有の鍵（2・11）
+- **Selected Approach**: 残す段の鍵は `(CondId, char)`。`CondId` は `ProbeCond`（書式の入力そのもの）の番号で、計測器が生まれたときに 1 度引く。台詞の段は今の `FontKey → Arc<str>` のまま。
+- **Rationale**: 残す段には 1 スカラーの字しか入らないので `char` で足り、`Arc<str>` の塊が消える（1 件の重み 64 バイト・今の 1 件 約 65〜120 バイトより軽い）。引きの検索が `(u32, char)` の 1 回になり、今より軽い。家族名の文字列を字ごとにハッシュしない。
+- **Follow-up**: 条件の重みは最初の字を入れるときに足し、上限で空けたときに返す（字を持たない条件は場所の決まった分）。
+
+### Decision: 上限の単位と値（3・4）
+- **Selected Approach**: 単位はバイトの重み（1 件・1 鍵・1 条件の最悪の実のバイト）。値は 4 MiB。
+- **Rationale**: クラスタの字の長さに上限が無いので、件数ではバイトが閉じない。重みは表の伸びの余り（詰まり 7/16）とヒープの刻みと頭書きを含めた最悪で置くので、帳簿 ≤ 上限から実の大きさの最大（伸びの瞬間を含め 約 6.1 MB）が出る。長いクラスタも覚えずに済ませる特別な道を作らずに、重みが長さぶん重くなるだけで閉じる。
+- **Trade-offs**: 帳簿は実のバイトより大きめに数える（上限に届くのが実より早い側へ寄る）。
+
+### Decision: 捨て方（5）
+- **Selected Approach**: ①（上限を超えたら残す段を丸ごと手放す。なお足りなければ入れようとしている場所の台詞の段の成功を手放す。なお足りなければ入れない）。
+- **Alternatives Considered**: ② 近似の LRU（u64 の通し番号・まとめ捨て）、③ 台詞の番号の粗い古さ、2 世代の表。
+- **Rationale**: 上限は実の使い方の数倍（7,000 字 × 場所 2 つで 25 %）で、空けるのは病的なゴーストだけ。空けた後の測り直しは今の台詞の字だけで、上限ぶんの新しい字の測りに対する上乗せは「台詞の字の数 ÷ 上限の件数」に収まる。②③ は引きごとに書き込みを足し、循環する使い方では ① と同じく外れる。表を丸ごと手放すので並びに頼らず決定論。
+- **Follow-up**: 議論の段の議題（設計の Open Questions 1）。
+
+### Decision: 台詞の寿命の字と失敗（6・7）
+- **Selected Approach**: 台詞の寿命の字は場所ごとの `TalkProbes` に置き、全部帳簿に数える。失敗（`None`）は台詞のあいだ上限でも捨てない。失敗すら入れられないときは、その見た目をその台詞のあいだ測らない（`suppressed`）。
+- **Rationale**: 失敗を捨てると、測り直して `error!` を重ねる（4.1）か、測り直して成功し値が変わる（2.1）。失敗を上限の外に置くと、コードが許す最大が閉じない（1.6）。3 つを同時に守れる形は、失敗を捨てずに覚えられなくなった時点で見た目ごと測りを止める形だけ。その状態では、その見た目の後の字が成功したかもしれない字も縮退値になる（2.2・2.4 の字面から外れる唯一の場合・DirectWrite が同じ台詞で約 3 万件の別々の字に失敗したときだけ）。
+- **Follow-up**: 議論の段の議題（設計の Open Questions 3）。
+
+### Decision: 記録（8）
+- **Selected Approach**: 上限に初めて届いたら info を 1 行（控えの寿命に 1 回）。控えを閉じるときに info を 1 行（測った回数・空けた回数・帳簿の最大）。
+- **Rationale**: 既定の `RUST_LOG` で実走に載り、`tools/perf` を直さずに要件 5.3 の数を取れる。字ごと・空けるごとの行は出さない。
+
+### Decision: 試験の口と置き場（9）
+- **Selected Approach**: `ProbeCache::with_cap`（試験だけの上限）・`weight`・`probes`・`cap`（どれも `#[cfg(test)]`）。上限と測り直しの試験は `draw_metrics_styled_tests.rs` の §10、場所の間の値の一致は `draw_probe_invariant_tests.rs`。
+- **Rationale**: styled は `metrics` の子で非公開の型に届く（635 行＋見込み 250〜300 行）。invariant は 301 行で余地がある。
+
+## Synthesis
+
+- **Generalization**: 「場所ごとの控え」と「場所をまたいだ上限」は、どちらも「値を決める入力で引く 1 つの控え」の特別な場合。値を決める入力（`ProbeCond`）を鍵にしたことで、場所の数・再追従・装置の作り直しに依らない 1 つの残す段になった。台詞の段は、場所ごとの既定の見た目という場所に固有の決まりを持つので、場所ごとのまま残した。
+- **Build vs Adopt**: LRU のクレートは依存を足せない（要件 7.1）うえ、選んだ捨て方（丸ごと手放す）には要らない。std の `HashMap` だけで組む。
+- **Simplification**: 台帳（`FontCatalog`）は共有しない（台詞の番号の意味が変わる）。控えはほかの場所の台詞の段に手を伸ばさない（登録簿を作らない）。条件の番号の表は、字を持たない条件をすぐ空け、字を持つ条件は上限で空けるときにだけ片付ける（参照の数え直しの仕組みを別に作らない）。
+
+## Risks & Mitigations
+
+- 1 つの台詞だけで上限を超える台本で、字が見えるたびに測り直す — 上限を実の使い方の数倍に置く。描き切ることは保つ（1.4）。
+- 失敗で上限が埋まった状態で、成功したかもしれない字が縮退値になる — DirectWrite が同じ台詞で約 3 万件の別々の字に失敗したときだけ。議論の段で譲る要件を決める。
+- `draw_metrics.rs` が 1,000 行の目安に近づく（見込み 880〜920 行） — doc を縮める。本番の型は分けない（新しいファイルは足せない）。
+- 控えの寿命が描画資源からランタイムへ延びる — 値は決定論なので `FrameMemo` の前提は保たれる。書体のファイルが同じ名前のまま入れ替わる場合だけ古い値が残りうる（今も描画資源の寿命のあいだは同じ）。
