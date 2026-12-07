@@ -1,6 +1,6 @@
 //! シェル・バルーンの切替先の名前の解決と、インストールの控え。
 //!
-//! - 候補: シェルは今のゴーストの `shell/` の下の全部（`menu,hidden` を含む）、バルーンは今のゴーストの中と
+//! - 候補: シェルは今のゴーストに結び付いたシェルのエイリアスと `shell/` の下の全部（`menu,hidden` を含む）、バルーンは今のゴーストの中と
 //!   根の目録（ゴーストの中が先）。
 //!   今のものも候補に入る（自分自身への切替は作り直す）。
 //! - 照合の順: `random`・`lastinstalled` を先に解き、次に `name` → フォルダ名（`same_folder_name`＝区別しない・`name` は区別する）。
@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog::{list_all_shells, list_shells};
+use areka_ghost::catalog_roots::shells_for;
 use areka_ghost::{BasewareRoots, same_folder_name};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
@@ -91,6 +92,28 @@ pub fn shell_candidates(ghost_dir: &Path) -> Vec<SkinCandidate> {
         .map(|e| e.identity.folder)
         .collect();
     list_all_shells(ghost_dir)
+        .into_iter()
+        .map(|e| SkinCandidate {
+            hidden: !shown.contains(&e.identity.folder),
+            dir: e.dir,
+            folder: e.identity.folder,
+            name: e.identity.name,
+        })
+        .collect()
+}
+
+/// 今のゴースト（`ghost_dir`）に結び付いたシェルのエイリアスと `shell/` の下の全シェル（隠しを含む・隠しには印）。
+///
+/// エイリアスと同じ名前の `shell/` の下のシェルは隠れる。隠しの印は [`shell_candidates`] と同じく
+/// 「メニュー向けの列挙に居ないこと」で付ける。
+pub fn shell_candidates_in(roots: &BasewareRoots, ghost_dir: &Path) -> Vec<SkinCandidate> {
+    let shown: Vec<String> = shells_for(roots, ghost_dir, false)
+        .listed
+        .into_iter()
+        .map(|e| e.identity.folder)
+        .collect();
+    shells_for(roots, ghost_dir, true)
+        .listed
         .into_iter()
         .map(|e| SkinCandidate {
             hidden: !shown.contains(&e.identity.folder),

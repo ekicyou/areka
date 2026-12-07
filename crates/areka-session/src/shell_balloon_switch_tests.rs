@@ -338,3 +338,53 @@ fn a_seat_without_windows_starts_no_build() {
         "(判定, 文脈なしの行, 窓の理由の行, kanade へ送ったか, 組み立ての回数, 印): {logs:?}"
     );
 }
+
+/// シェルの組み立ての依頼の欄は、今のゴーストのシェルのエイリアスに当たれば先の絶対パス、当たらなければ
+/// フォルダ名のまま（別のゴーストの同じ名前のエイリアスは引かない）。
+#[test]
+fn a_shell_alias_switch_carries_the_absolute_folder() {
+    let wip = PathBuf::from(r"C:\dev\wip");
+    let alias = |ghost: &str, dir: &PathBuf| areka_ghost::ShellAlias {
+        ghost: ghost.to_owned(),
+        dir: dir.clone(),
+    };
+    let carried = |folder: &str| {
+        let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+        let mut ctx = context(tx);
+        ctx.roots = ctx.roots.with_aliases(areka_ghost::Aliases {
+            shells: vec![
+                alias("Ghost", &wip),
+                alias("other", &PathBuf::from(r"C:\dev\master")),
+            ],
+            ..Default::default()
+        });
+        let mut seen = None;
+        accept_skin_with(
+            &mut world_with_windows(&[0]),
+            GhostSeatId::FIRST,
+            &ctx,
+            SkinKind::Shell,
+            SkinCandidate {
+                dir: PathBuf::from(folder),
+                folder: folder.to_owned(),
+                name: None,
+                hidden: false,
+            },
+            None,
+            |request| {
+                if let SwitchBuildRequest::Shell { folder, .. } = request {
+                    seen = Some(folder);
+                }
+                mpsc::channel().1
+            },
+        );
+        seen
+    };
+    assert_eq!(
+        (carried("WIP"), carried("master")),
+        (
+            Some(wip.to_string_lossy().into_owned()),
+            Some("master".to_owned())
+        )
+    );
+}
