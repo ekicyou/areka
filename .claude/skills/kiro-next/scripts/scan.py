@@ -7,8 +7,9 @@ Usage (run at the worktree root; the scratch directory must exist):
 Prints: the previous inventory (number, date, base) and the current base, the specs that landed in
 between, branches that may be in flight, the current version (the first "版の段" row **vX.Y.Z**
 whose tag is not on origin) and its unfinished specs, the ledger-vs-folder check, counts, the
-roadmap headings with line ranges, the specs to re-measure (every current-version spec) and the
-version-free fillers the diff moved, with the reason for each. Writes
+roadmap headings with line ranges, the specs to re-measure (every current-version spec), the
+version-free fillers the diff moved, and the later-version fillers in version order (younger
+version first), with the reason for each. Writes
 <out>/diff-files.md (files changed since the previous inventory) and <out>/facts-<spec>.md for each
 picked spec (the files its latest measurement names: tracked or not, lines, changed since then).
 Exit 1 when the roadmap has no previous inventory heading.
@@ -112,6 +113,14 @@ def free_rows(lines):
         if len(c) > 2 and "版に縛らない" in c[0]:
             out += top_names(c[2])
     return out
+
+
+def later_rows(lines, goal_version, unfinished):
+    """[(version, spec)] of the unfinished specs in the version rows after the current one, in
+    table order: the fillers a spare seat takes first, younger version first."""
+    rows = version_rows(lines)
+    k = next((i for i, (v, _) in enumerate(rows) if v == goal_version), len(rows))
+    return [(v, n) for v, names in rows[k + 1:] for n in names if n in unfinished]
 
 
 def ledger(lines):
@@ -243,14 +252,19 @@ def main():
     for s, e, h in headings(lines):
         print(f"  L{s}-{e} {h[:80]}")
     free = [n for n in free_rows(lines) if n in unfinished]
-    print(f"version-free fillers ({len(free)}); later-version specs carried forward: {len(unfinished) - len(goal_specs) - len(free)}")
+    later = later_rows(lines, goal[0], unfinished) if goal else []
+    print(f"version-free fillers ({len(free)}); later-version fillers ({len(later)}); other specs carried forward: {len(unfinished) - len(goal_specs) - len(free) - len(later)}")
     picks = pick(goal_specs, free if goal else unfinished, briefs, diff, set(landed), rows)
     for title, group in (("re-measure", [x for x in picks if x[1] == "version"]),
                          ("fillers the diff moved (re-measure only those a spare seat may take)", [x for x in picks if x[1] != "version"])):
         print(f"{title} ({len(group)}):")
         for s, why in group:
             print(f"  {s} -- {why}")
-    for s, why in picks:
+    moved = dict(pick([], {n for _, n in later}, briefs, diff, set(landed), rows))
+    print(f"later-version fillers, younger version first ({len(later)}; re-measure only those a spare seat may take):")
+    for v, s in later:
+        print(f"  v{v} {s} -- {moved.get(s, 'unchanged since its last measurement')}")
+    for s, why in picks + [(n, "") for _, n in later]:
         sheet = facts(path_tokens(latest_remeasure(briefs.get(s, ""))), tracked, set(diff))
         with open(f"{out}/facts-{s}.md", "w", encoding="utf-8") as f:
             f.write(f"# {s} -- files its latest measurement names (base {base[:8]}, changed = since {prev_sha})\n" + "\n".join(sheet) + "\n")
@@ -296,6 +310,8 @@ def self_test():
     assert rows == {"next-one": ["done-one"], "old-one": [], "far-one": ["next-one", "other-x"]}, rows
     h = headings(lines)
     assert free_rows(lines) == ["free-one", "free-done"], free_rows(lines)
+    assert later_rows(lines, "0.1.0", {"far-one", "next-one"}) == [("0.2.0", "far-one")]
+    assert later_rows(lines, "0.2.0", {"far-one"}) == []
     assert h[0][2].startswith("## 版の段") and any(x[2].startswith("### 直列") and x[1] == 10 for x in h), h
     sec = latest_remeasure(BRIEF)
     assert "new.rs" in sec and "old.rs" not in sec

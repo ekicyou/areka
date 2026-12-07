@@ -73,3 +73,15 @@
 
 ## 2026-12-03 `shiori4-host-requests` の要件討議からの申し送り
 - v4 の SHIORI が post の `SEND` で流した台本の中の `\![raise]` で起きたイベントには、`SenderType: internal,raise`・`SecurityLevel: local` を付ける（上流 shiori4 の host-protocol の決め）。台本の出どころは再生の層まで運ばれている（`StartTalk::origin`）ので、それを読んで札を決める。語の受け皿 `SenderWord::Raise` は `areka-talk` に定義だけ在る。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: 台本の出どころは `areka_talk::StartTalk::origin`（`ScriptOrigin`＝`SecurityLevel` を含む）で再生の層まで届く＝暫定の検証の「出どころを運ぶ型が足りない」は解けた。`ghost-call` が、台本の受け口から本体へ要求を送る前例（`crates/areka-runtime/src/call_cue.rs` の `CallCueSink`・登録は `crates/areka-session/src/runtime_boot.rs`）を足した。網羅台帳の `\![raise,…]` の行は `absent`・持ち主なしのまま。`SenderWord::Raise` は今も `areka-talk` の中だけ。
+- **触るファイル**: 受け口（手本の `\![get,property]` の受け口は `crates/areka-ghost/src/prop_get_sink.rs`・登録は `crates/areka-ghost/src/runtime.rs` の 778 行）・`crates/areka-kanade/src/msg.rs`（653 行）・`schedule/events.rs`（986 行＝上限の手前・出どころは新しいファイルへ足すか先に割る）・`crates/areka-kanade/src/request_origin.rs`（`SenderType` の札）・`crates/areka-runtime/src/consumer_ledger.rs` と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md`。
+- **規模**: 7〜10 タスク（v4 の `SenderType: internal,raise` を含む・`\![notify]` を入れるなら 1〜2 増える）。
+- **先に要るもの**: 無い（先頭）。`consumer_ledger.rs` に行を足す `backlog-canon-store`・`sound-canon-tags` と同じウェーブに置かない。受け口を `crates/areka-ghost/src/runtime.rs` に登録するなら、同じファイルを触る `currentghost-property-tree`（v0.3.0）とも分ける。
+- **優先度の区分**: A（開発者が起票を承認・議題 10）。
+- **要件定義のモデル**: Opus（kanade の既存の actor と伝言に乗る）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: Current State と Boundary Candidates の「`crates/areka/src/session/` の `prop_get_sink.rs`」は古い（上の `crates/areka-ghost/src/`）。
+- **v0.2.0 の間の割り込み**: 可（触るファイルはどれも移行の一覧に無く、`windows` の型を使わない道＝受け口を `crates/areka-runtime/src/lib.rs`〔移行の一覧に在る〕へ足さないこと）。

@@ -124,3 +124,15 @@ element 単位の変換（位置・拡大・回転の行列）を入れるとき
 - 当たりは入れ物の 1 画素の α を GPU から読む。待ちは中央値で約 1.0〜1.5ms、カーソルを動かし続けると UI スレッドの約 16% をこの待ちに使う（§18.3・§20.4）。
 - 未決: element の変換を計画の項（`PlanItem` の `transform`）に載せるか、節の変換に載せるかと、それで差分の範囲がどう変わるかは、この spec の設計で決める。
 - 参照: `.kiro/specs/completed/draw-methods-canon/design.md` の「DrawPlan」「DrawNodes」「VisualGroup（まとめの節）」「SurfaceAlpha」。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 起票の後で初めての測り直し。議題 1 は決着した（土台＝`window-timed-directives`）。2026-11-20 の作り直し（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md`）で、作る順は「dola の口（始める・印で終わりの値にする・止める・値を読む）と wintf の `DolaAnimator` の結線 → 正典の窓の指令 → 変化の形」になった。dola の口と結線は同 5.12 が「v0.2.0 の末尾の別の単位」と案にしたが、brief も spec も無い。v0.2.0 の残りは `windows-rs-migration` だけ＝**持ち主が居ない**（main の `crates/dola/src` に口は 0 件・`DolaAnimator` の本番の使い手も 0 件）。
+- 触るファイル: 形＝`crates/dola/src/easing.rs`（60）・`crates/dola/src/runtime/interpolator/mod.rs`（223）・読み手の新しいファイル（dola）。段 2（台本の `--easing`）＝`crates/areka-runtime/src/move_cue_args.rs`（256）と `window-timed-directives` が作る受け口・`crates/areka-runtime/src/consumer_ledger.rs`（411）・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。段 3 を選ぶと `shell/decode.rs`（800）・seriko の `timeline.rs`・emo-compose／emo-present（`windows` を使うファイルを含む）。
+- 規模: 形 5〜7＋段 2 の 4〜6＝9〜13 タスク（07 の 13 章）。dola の口と結線（7〜10）を足すと 16〜23。
+- 先に要るもの: 段 2 は `window-timed-directives` の後＝今は先頭でない。段 3 は先頭だが、合成の層の作り変えになる。
+- 優先度の区分: A（10-12 開発者の問いと「覚書で起票」の指示）。
+- 要件定義のモデル: Opus（dola の今ある公開の口に足す形・CSS の式は先例のある純粋な関数・時刻は dola の今の区間の評価に乗る）。
+- 分割の案: 分けない。切り直しの案＝この spec を「dola の側」（口 4 つ・`DolaAnimator` の結線・CSS の形と読み手＝12〜17 タスク・触るのは `crates/dola/src` と `crates/wintf/src/ecs/dola/` だけ）にし、台本の `--easing`（4〜6）を `window-timed-directives` へ移す。これで先頭になり、`window-timed-directives` の前に置ける。採るかは棚卸で開発者が決める。
+- 見つけた穴・古くなった記述: Current State の「`crates/areka/src/emo2_boot/move_cue.rs` の `TimedMoveImmediate`」は今 `crates/areka-runtime/src/move_cue_args.rs:75`。dola の口と結線の持ち主が居ない（上）。`provisional-design.md` は作り直しの前の控え。
+- 同じウェーブに置かない相手: `window-timed-directives`（`move_cue_args.rs`・`consumer_ledger.rs`）。段 3 なら `seriko-legacy-pattern-format`（`shell/decode.rs`）。
+- v0.2.0 の間の割り込み: 今の形では不可（段 2 は `window-timed-directives` を待つ・段 3 は `windows` を使う emo-present のファイルに触る）。上の切り直しなら可（`crates/dola/src/time/clock.rs` と `Cargo.toml` に触れず、`windows` を新しく使わない）。

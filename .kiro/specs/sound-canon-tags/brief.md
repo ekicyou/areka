@@ -84,3 +84,15 @@
 > **pasta の取り決め（取り決めの版 1）からの依頼 04「音」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/04-sound.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 1。出し直しの分だけ 3 の前半）:
 > - 足すこと: 音は正典の `\![sound,loop／play／stop,名前]` で受け、独自の鳴らす・止める命令は作らない。区分ごとの音量（曲・効果音・声）は SHIORI が掛け合わせて正典の音量で書くので、areka は区分を持たない。ループの曲の音量は `loop` の後の `\![sound,option,名前,--volume=値]` で決まり、**`loop` の直後の `option` は最初の音から効く**（開く途中に覚えた値を、鳴らし始める前に当てる）。出し直しの印 `\![play,again]` で、鳴っている途中の単発の音と声を止め、曲・環境の音（ループ）は止めない（`play` を待つのはこの 1 つだけ）。早送りと高速再生でも、鳴っている音は時間で進む。
 > - 注記: 依頼書の「同じ曲を打ち直さず、止める時は名前を付ける」は SHIORI の側が守る決まりで、areka の要件にはしない。曲のフェード（`\![play,sound,fade,…]`）はこの spec に入れず、`sound-fade-directive` が持つ。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: `talk-script-metadata`・`dola-interrupt-ticks` は着地済み（相対パスは `areka_sakura::talk_path::resolve`・付帯情報は `areka_talk::TalkMeta`）。v0.2.0 の `windows-rs-migration` が `windows` 0.62 をやめて `windows-bindgen` の束縛へ移すので、Approach の「今使っている `windows` クレートで呼べる」は古い＝Media Foundation（と XAudio2）は移行の後の束縛で呼ぶ。音のクレート・Media Foundation の呼び出しは今も 0。
+- **触るファイル**: `crates/areka-parsers/src/sakura/{lexer,decode}.rs`（`\_V` は `lexer.rs` の `NO_ARG_TAGS`〔100 行〕・`\_v` の綴りの長さは `bare_tag_len`〔340 行付近〕）・`crates/areka-sakura/src/compile.rs`・`crates/areka-runtime/src/consumer_ledger.rs`（行を足す）と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・`crates/areka-sylphya/src/vocab/dotted.rs`（18 葉）と値を出す側・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・新しい再生の置き場（新しいクレートなら `Cargo.toml`・`Cargo.lock` も）・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md`。
+- **規模**: 20〜26 タスク（pasta の依頼 04 の「`loop` の直後の `option` は最初の音から効く」・`\![play,again]`・早送りでも時間で進む、を足した見立て）。30 を超えないので分けない。
+- **先に要るもの**: 働きの上では無い（v0.5.0 の先頭）。ただし Media Foundation を呼ぶコードは `windows` の型を新しく使うので、`windows-rs-migration` の着地の後に取る（先に書くと移行で書き直しになる）。
+- **優先度の区分**: C（ukadoc の拾い残し＝正典の音のタグ）。
+- **要件定義のモデル**: Opus（再生のスレッドは既存の actor の形・待ちは dola の既存の待ちに乗る＝Fable の条件に当たらない）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: Current State の「`lexer.rs:291`」は古い（上の 100 行・340 行付近）。Approach の `windows` クレートの文（上）。Approach と Upstream の「`talk-script-metadata` はこの spec より先に着地する」は済んだ。`consumer_ledger.rs` に行を足す `sakura-raise-directive`・`backlog-canon-store`、`decode.rs` を分け合う `backlog-canon-store`、`dotted.rs` を分け合う `currentghost-property-tree`（v0.3.0）とは同じウェーブに置かない。
+- **v0.2.0 の間の割り込み**: 不可（Media Foundation の呼び出しは `windows` の型を新しく使う＝移行の対象が増える・新しいクレートなら `Cargo.toml`／`Cargo.lock` にも触る）。

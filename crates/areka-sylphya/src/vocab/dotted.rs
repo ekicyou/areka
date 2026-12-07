@@ -1,8 +1,8 @@
 //! 点付き語彙台帳: ルート枝 10・汎用名 17・SET 有効群・ext 亜枝イベント名予約。
 //!
 //! ukadoc `list_propertysystem.html` の点付きプロパティ木を key モデル上の第一級
-//! 語彙として保持する。M1 は `baseware.*` のみ実導出し、他ルート枝配下は
-//! NOT_FOUND へ縮退する（backing 登録だけで実導出化できる差替シーム付き）。
+//! 語彙として保持する。backing を登録した枝（`baseware.*`・動く値の口へ登録した値）だけを実導出し、
+//! ほかは NOT_FOUND へ縮退する（backing 登録だけで実導出化できる差替シーム付き）。
 //!
 //! SET 有効群は書込 API の型シームのみを予約し、M1 では実書込を行わない。
 //! ext 亜枝（`activeghostlist(...).ext.*`・`pluginlist(...).ext.*`）の対応イベント名は

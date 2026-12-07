@@ -91,3 +91,15 @@
 6. **ゴーストの切り替え・終了・`\![reset]`** のときの、動いている途中の指令と、残っている倍率・透明度の扱い。
 
 > **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: 値を時間で変える仕組みは、dola が持つ（開発者「イージングはdolaの仕事」）。この spec の Approach の「途中の値は、始まりの時刻と長さから毎フレーム計算する」は、areka の中に手書きする意味ではなく、dola の口を使う形で読む。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 起票の後で初めての測り直し。本文の現状は今も当たる（`crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate`・`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い）。2026-11-20 の作り直し（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md`）で、この spec は「dola の口を呼ぶだけ」になり、先に dola の口 4 つと `DolaAnimator` の結線が要る。その単位は「v0.2.0 の末尾」の案だったが起票されず、持ち主が居ない（main に口は 0 件）。
+- 触るファイル: `crates/areka-sakura/src/compile.rs`（623）・`crates/areka-runtime/src/{move_cue,move_cue_args,move_cue_place,frame,scope_scale,consumer_ledger}.rs`・`crates/areka-runtime/src/lib.rs`（線 `move_tx` の 175・529 行・新しいファイルの `mod`）・`crates/areka-emo-present/src/scale.rs`（`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`・`crates/areka-placement/` の窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 11〜15 タスク（07 の 13 章）。dola の口と結線を引き取るなら 18〜25。
+- 先に要るもの: dola の口と結線（持ち主なし）。引き取らなければ今は先頭でない。
+- 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
+- 要件定義のモデル: Opus（時刻は dola の区間の評価に乗る・口を足すのも dola の今ある公開の口への追加）。
+- 分割の案: なし。持ち主の無い口は、この spec が引き取るか、`element-animation-easing` を dola の側に切り直して先に置くか（同 brief の棚卸51の節）。
+- 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`。
+- 同じウェーブに置かない相手: `shell-balloon-scale-setting`（`app_scale` の席・倍率の知らせ）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）・`element-animation-easing`（`move_cue_args.rs`・`consumer_ledger.rs`）。
+- v0.2.0 の間の割り込み: 不可（先頭でない。`crates/areka-runtime/src/lib.rs` と `crates/areka-placement/` の窓を動かす所〔`follow/window_move.rs` ほか〕は `windows` を使うファイル）。

@@ -68,51 +68,13 @@
 - クリック待ちを自動で作らない（開発者裁定「クリック待ちは台本の明示 `\x` だけ」）。このツールは、待つ主体がエージェントの側にあり、ゴーストの再生は止めない。
 - 規模の見立て: M〜L（12〜18 タスク）。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
 
-- 規模（タスク数）と切るかどうか: M〜L（12〜18）。今は切らない。ただし下の 2 つの穴を本 spec で埋めるなら 20 を超えうる＝埋めずに別 spec にする前提で見積もる。
-- 前提の状態: **待ち**。`mouse-drag-events`（PR#240）は着地。`mcp-author-tools`（独自ツールの登録口）と `mcp-kanade-tools`（`sakurascript` が実際に再生される）が未着手。
-- 崩れた前提／古くなった位置:
-  - 「後から答える仕組み `mcp::later` はある（まだ使う側は無い）」は古い＝`dump_surface`・`dump_balloon` が使っている（`crates/areka/src/mcp/dump_surface.rs` の `handle`）。
-  - 履歴の手本 `crates/areka/src/log_history.rs`（`get_log` の 5 種別・通し番号）は C3 で着地した。
-  - **入力欄は areka に無い**: `\![open,inputbox]`・`OnUserInput`・`OnUserInputCancel` は網羅台帳でどれも `absent`・`owner` が空（`sakura-script.toml`・`shiori.toml`）。コードにも 0 件。持ち主の spec が無い。
-  - **単押しのクリックは SHIORI へ送っていない**: kanade の送るマウスの出来事は `OnMouseMove`・`OnMouseDoubleClick`・`OnMouseDragStart`・`OnMouseDragEnd` の 4 つだけ（`schedule/events.rs`）。`OnMouseClick`・`OnMouseClickEx`・`OnMouseWheel` は台帳で `absent`・`owner` が空。
-  - 選択の結果は UI 側の `crates/areka/src/input_events/choice_drain.rs` が `KanadeMsg::Choice` で kanade へ送る。ドラッグは `input_events/drag.rs`、移動とダブルクリックは `input_events/mod.rs` から `KanadeMsg::Mouse`。**履歴を UI 側（送る所）で積めば kanade に触らずに済む**＝kanade の進行の列から外せる見込み。
-- 触るファイル（並走の照合用・見込み）: 新規の応答の履歴のファイル（`crates/areka/src/` の下）・新規のツールのファイル（`mcp-author-tools` の登録口へ）・`input_events/{choice_drain.rs, mod.rs, drag.rs}`（積む 1 行ずつ）。エージェント由来の選択を kanade で見分けるなら `crates/areka-kanade/src/schedule/choice.rs`（346 行）も。
-- 議題（答えで作業が変わるものだけ）:
-  - 入力欄（`\![open,inputbox]`）と単押しのクリック（`OnMouseClick`）を本 spec の前に別 spec で作るか、本 spec の範囲を「選択肢・ダブルクリック・なでる（移動）・ドラッグ」に絞るか。
-  - 履歴を UI 側で積むか（kanade に触らない）、kanade が SHIORI へ送った出来事で積むか。
-- 見つけた穴: 入力欄と単押しのクリックの持ち主が無い（上記）。開発者の決まり「実機で未対応のためにうまくいかない件は範囲外でもすべて起票」に当たる＝`/kiro-discovery` で起票の候補。すぐ直せる軽微な修正: この brief の末尾の前に道具の残りかす `</content>`・`</invoke>` の 2 行が紛れている（消してよい）。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - 独自のツールの登録口が `mcp-author-tools` で入った。足し方は `doc/ssp-mcp/areka-tools.md` の「⑹ あとからツールを 1 本足す手順」の表が正本。help の頁は登録の表を読んで組むので `help.rs` には触らない。
-  - `choice-script-prefix` で、ID が `script:` で始まる選択肢は SHIORI へ行かず、後ろの台本が新しいトークとして再生されるようになった。「エージェントが出した選択肢の答えでゴーストを煩わせない」形が正典の作法で既にある＝起票時の議題「エージェント由来の選択の見分け方」の第一候補になる（応答の履歴へ積む所は UI 側の `crates/areka/src/input_events/choice_drain.rs`）。
-  - `balloon-lifecycle-events` で、バルーンを押して止めた・閉じた・時間切れの 3 つが出来事として取れるようになった（`crates/areka/src/emo2_boot/talk_lifecycle.rs` ほか）。応答の履歴に入れるかは要件で決める。
-  - 入力欄（`\![open,inputbox]`・`OnUserInput`）と単押しのクリック（`OnMouseClick`）は今も areka に無く、網羅台帳の持ち主も空のまま。持ち主の spec はまだ起票されていない。
-- 触るファイル:
-  - 新規: `crates/areka-mcp/src/tools/<ツール>.rs`・`crates/areka/src/mcp/<ツール>.rs`・応答の履歴のファイル（`crates/areka/src/` の下・手本は `log_history.rs`）と各兄弟テスト
-  - 追記（手順の表のとおり）: `crates/areka-mcp/src/tools/mod.rs`・`crates/areka-mcp/src/handler.rs`・`tools/tools_own_tests.rs`・`tools/tools_own_socket_tests.rs`・`crates/areka/src/mcp/mod.rs`・`doc/ssp-mcp/areka-tools.md`
-  - 履歴へ積む 1 行ずつ: `crates/areka/src/input_events/{choice_drain,mod,drag}.rs`（バルーンの 3 つも入れるなら `emo2_boot/talk_lifecycle.rs`）
-  - kanade には触らない見込み（履歴は UI 側で積む）。
-- 規模: M〜L（12〜18 タスク）のまま。入力欄と単押しのクリックは含めない前提。
-- 先に要るもの: `mcp-kanade-tools`（`sakurascript` が実際に再生されないと、選択肢を出して答えを受ける流れを確かめられない）。
-  - 同じウェーブに置けない相手: `mcp-shiori-query`（手順の表の 5 ファイルと文書）・`mcp-strict-errors`（`handler.rs`・`areka-tools.md`）・`anchor-tag-canon`（`choice_drain.rs`・`input_events/mod.rs`）・`talk-fast-forward`・`extra-character-windows`（`input_events/` の同じファイルを挙げている）。
-- 優先度の区分: A（開発者の依頼「エージェント目線でこんなツールがあったらいいな、という MCP ツールを提案してほしい」に応えた案を、開発者が spec の一覧に残した）。
-- 要件定義のモデル: Fable（選択肢の答えを誰が先に受け取るかの分かれ目・待つ指定と 10 秒の上限の中の順序）。
-- 分割の案: なし。
-- 見つけた穴・古くなった記述: 本文 Current State の「`mcp::later` はある（まだ使う側は無い）」は古い（`dump_surface`・`dump_balloon` が使う）。roadmap の台帳の本 spec の行の「kanade の列」は古い（UI 側で積めば列の外）。入力欄と単押しのクリックの起票が棚卸㉒から残ったまま（`/kiro-discovery` の候補）。棚卸㉒の節が書いた道具の残りかすの 2 行は、もう消えている。
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化:
-  - `anchor-tag-canon`（10-10）が着地した。選択の知らせを kanade へ送る所 `crates/areka/src/input_events/choice_drain.rs`（540 行）は、アンカーを押した知らせも同じ所で送るようになった＝履歴へ積む 1 行の置き場は今もここで、選択肢とアンカーの両方を 1 か所で拾える。
-  - 利用者のしたことに「アンカーを押した」が加わった。履歴に入れるかを要件で決める。アンカーには選択肢の `script:` の約束が無い（押すと必ず SHIORI へイベントが行く）＝エージェントが出したアンカーの答えでゴーストを煩わせない道は今は無い。
-  - `mcp-stdio-bridge`（10-11）が着地した。中継 `areka-mcp-bridge` は、areka が居ないときの一覧と案内文を `crates/areka-mcp/` の定数とツールの定義の列（`tools/mod.rs` の `all_specs`）から読む＝ツールを 1 本足すと中継の一覧にも自動で載り、中継のファイルには触らない。足す手順の表（`doc/ssp-mcp/areka-tools.md` の ⑹）は変わっていない。
-  - 入力欄と単押しのクリックの持ち主は起票済み（`inputbox-user-input`・`mouse-click-wheel-events`）。どちらも本 spec の働きの前提ではない（先に着地していれば、履歴に積む出来事が増える）。
-- 触るファイル: 棚卸㉓のとおり。
-- 規模: M〜L（12〜18 タスク）のまま。
-- 先に要るもの: `mcp-kanade-tools`。同じウェーブに置けない相手: `mcp-shiori-query`（手順の表の 5 ファイルと文書）・`mcp-strict-errors`・`mcp-receiver-bugs` の件 1（`crates/areka-mcp/src/handler.rs`）・`check-script-arg-checks`・`mcp-reload`（`doc/ssp-mcp/areka-tools.md`）・`mouse-click-wheel-events`・`range-choice-tag`・`talk-fast-forward`・`extra-character-windows`（`input_events/mod.rs`）。`anchor-tag-canon` は着地して外れた。
-- 優先度の区分: A のまま。要件定義のモデル: Fable のまま。
-- 見つけた穴・古くなった記述: 棚卸㉓の節の「持ち主の spec はまだ起票されていない」「起票が残ったまま」は古い（上の 2 本が起票済み）。
+- **前提の変化**: 先に要った `mcp-kanade-tools`・`mcp-author-tools` は着地した（働きの上の先頭）。`mouse-click-wheel-events` が着地し、単押しのクリックとホイールも SHIORI へ送るようになった（送る所は `crates/areka-input/src/{click.rs 207, wheel.rs 81}`）＝履歴に積める出来事が増えた。入力欄は `inputbox-user-input`（未完了）がまだ作っていない＝働きの前提ではない（範囲を絞るか、着地を待って入れるかは要件の議題）。入力の配線は別のクレートへ移った＝選択とアンカーの知らせ `crates/areka-input/src/choice_drain.rs`（500）・ドラッグ `drag.rs`（168）・移動とダブルクリック `lib.rs`（590）。バルーンの 3 つの出来事は `crates/areka-runtime/src/talk_lifecycle.rs`（355）。後から答える仕組み `later` は `crates/areka/src/mcp/mod.rs`（`McpLater` 41 行）にあり `dump_surface`・`dump_balloon` が使う。手本の履歴は `crates/areka-session/src/log_history.rs`（583）へ移り、時刻を `windows` の `GetLocalTime` で取る。待つ上限 `REPLY_WAIT` は `crates/areka-mcp/src/tools/mod.rs` 36 行の 10 秒のまま。
+- **触るファイル**: 新規＝`crates/areka-mcp/src/tools/<ツール>.rs`・`crates/areka/src/mcp/<ツール>.rs`・応答の履歴（積む側の `areka-input` の中に置く＝`areka-session` は `areka-input` の上の層で、`areka-runtime` は `lib.rs` が移行の一覧に在る）と各兄弟テスト／追記（`doc/ssp-mcp/areka-tools.md` の ⑹ の表のとおり）＝`crates/areka-mcp/src/tools/{mod.rs 251, tools_own_tests.rs 47, tools_own_socket_tests.rs 436}`・`crates/areka-mcp/src/handler.rs`（180）・`crates/areka/src/mcp/mod.rs`（174）・`doc/ssp-mcp/areka-tools.md`（405）／積む 1 行ずつ＝`crates/areka-input/src/{choice_drain.rs, drag.rs, lib.rs, click.rs, wheel.rs}`（バルーンの 3 つも入れるなら `talk_lifecycle.rs`）。kanade には触らない（履歴は UI 側で積む）。
+- **規模**: 12〜18 タスクのまま（クリックとホイールは積む 1 行ずつ）。切らない。
+- **先に要るもの**: 無し（先頭）。`log-history-byte-cap`（未完了・版に縛らないバグ）は手本の側の直しで、働きの前提ではない＝型を使い回さずに写し、バイトの上限はこちらの要件で決める（使い回すと `log_history.rs`〔移行の一覧に在る〕に触る）。同じウェーブに置けない相手: 手順の表のファイルを触る `mcp-shiori-query`／`areka-tools.md` を触る `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`inputbox-user-input`・`sakura-embed-directive`／`areka-input/src/lib.rs` を触る `mouse-hover-event`。ぶら下がるもの: 0 本（下流はエージェント向けのスキル・文書）。
+- **優先度の区分**: A（開発者の依頼「エージェント目線でこんなツールがあったらいいな」に応えた案を開発者が残した）。
+- **要件定義のモデル**: **Opus に改める**（分かれ目にどれも先例がある＝エージェント由来の選択を SHIORI へ送らない形は `script:` の選択肢・待ちは `later`・履歴は `log_history.rs` の型）。
+- **見つけた穴・古くなった記述**: Current State の「`mcp::later` はある（まだ使う側は無い）」と `crates/areka/src/input_events/`・`crates/areka/src/log_history.rs`・`emo2_boot/talk_lifecycle.rs` の位置は古い（上の今の位置）。履歴へ時刻を付けるなら `GetLocalTime` を写さない（`windows` の新しい呼び出しになる）。アンカーには `script:` の約束が無い＝エージェントが出したアンカーの答えでゴーストを煩わせない道は今も無い（履歴に入れるかは要件で決める）。議題は 2 つのまま（入力欄を待つか範囲を絞るか・履歴を UI 側で積むか kanade 側で積むか）。
+- **v0.2.0 の間の割り込み**: 可（触るファイルはどれも移行の一覧に無い。ただし履歴を `areka-input` に置き、`log_history.rs` を使い回さず、時刻に `GetLocalTime` を使わないこと。`script-impact-tiers` とは `areka-tools.md` が重なるので同じウェーブに置かない。選択肢を押して答えが返る実機の確かめは画面の操作の机で足り、静かな机は要らない）。

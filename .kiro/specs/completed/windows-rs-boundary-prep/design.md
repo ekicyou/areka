@@ -188,7 +188,7 @@ crates/areka/src/
 - wintf の例 7 本 `crates/wintf/examples/{clip_demo, graphics_reinit_test, postmessage_click_demo, tooltip_demo, typewriter_demo, visual_tree_demo}.rs`・`taffy_flex_demo/main.rs` — `human_panic::setup_panic!();` の行を消すだけ。
 
 **記録と申し送り（要件 3・4.1・4.6・5.4・6.4）**
-- `.kiro/specs/windows-rs-boundary-prep/research.md` — 節「着地の数え」（数えのスクリプトと結果）。
+- `.kiro/specs/completed/windows-rs-boundary-prep/research.md` — 節「着地の数え」（数えのスクリプトと結果）。
 - `.kiro/specs/windows-rs-migration/brief.md` — 節「この spec に残るもの」へ、触らない crate の分の一覧を足す。
 
 ## System Flows

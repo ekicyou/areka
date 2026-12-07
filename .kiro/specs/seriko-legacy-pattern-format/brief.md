@@ -61,17 +61,6 @@
 - 決定論のテスト必達。
 - 優先度の区分は C（ukadoc の拾い残し）の見込み。版の段は次の棚卸で決める。
 
-## 2026-10-31 棚卸㉛の再測定（main 4068422f）
-- **前提の変化**: 上流の ✅ `seriko-pattern-calls`（10-31・main #397）が着地し、読み手の同じファイル（`crates/areka-parsers/src/shell/decode.rs`・`model.rs`）を触り終えた＝直列の相手は済んだ。本文の現状は今も当たる: `decode.rs` 313 行目の `decode_animations` は `animation` で始まらない行を飛ばす（322 行目）・`model.rs` 184〜185 行目の注記は旧形式（SERIKO 1.x）を Non-Goals と書く・`version` を読むのは `surfacetable.rs` 66 行目（読み飛ばすだけ）で、`surfaces.txt` の読み手には無い。
-- **検体**: ぱすた（`pasta-in-windows`）のシェルは `version,1` で、新しい書式の `animation*.pattern*` が 32 行・旧書式は 0 行。`vendors/sample_ghost` の書庫 10 本（`dot_sakura` は `version,1`・新しい書式 279 行）も、リポジトリのテストの検体も、旧書式の行は 0＝本文 Scope の「検体があれば実機の 1 回」は手元の検体では回せない（作った検体で回すか、決定論のテストだけにするかは要件の段で）。
-- **触るファイル**: `crates/areka-parsers/src/shell/lexer.rs`（222）・`decode.rs`（623）・`model.rs`（303）と兄弟のテスト（新しいファイル）・網羅台帳 `assets.toml` の旧定義の行・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **規模**: S（5〜8 タスクの見込み＝旧定義の語 4 種〔`*interval`・`*pattern*`・`*option`・旧 `alternativestart`〕の読みと欄の並べ替え・`version` の解釈と新旧の混ざり・読めない行の記録・テスト）。
-- **先に要るもの**: 働きの上では無い。同じウェーブに置かない相手（ファイル）: `script-small-tags`・`seriko-interval-combinations`（`shell/decode.rs`）・`config-parse-diagnostics`（`shell/decode.rs`・`shell/lexer.rs`）。1 本だけの席は取らない。ukadoc で読めない点は SSP の MCP で測る（打つ前に許し）。
-- **優先度の区分**: C（ukadoc の拾い残し。起票は `seriko-pattern-calls` の要件の討議で分けることを開発者が承認したもの＝機能の依頼ではない）。版の推奨は**いつか**: v0.1.0 のゴールの検体（ぱすた）も手元の検体も旧書式を使わない＝版の門に当たらない。v0.2.0（wintf・dola の基幹）の中身でもなく、道具や測ることでもない＝版に縛らない列にも当たらない。
-- **要件定義のモデル**: Opus（今ある読み手に行の読み分けを足し、新しい書式と同じ型へ写す形・新しい境界や並行の設計に当たらない）。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: roadmap の spec 台帳にこの spec の行が無い（brief を持つ数 166 と台帳の 165 が合わない件の正体）。
-
 ## audit-parsers-sakura の申し送り（2026-11-06 同 spec のタスク 8.1 の `/kiro-discovery` で追記・同 spec の要件 7.7）
 
 - **追記の件: パターンのウェイト `最小-最大` から毎回ランダムに選ぶ**（区分 C・新しい機能）。ukadoc（`animation*.pattern*`）「SSPのみ「最小ウェイト-最大ウェイト」とマイナス文字で区切った書き方もでき、その場合は最小～最大間でランダムに選択される。」（https://ukatech.shillest.net/ukadoc-spec/descript/shell-surfaces/ の `#animation-star-.pattern-star`・`audit-parsers-sakura` の research.md 5 節・17 行目の表の 5）。
@@ -84,3 +73,15 @@
 ## 版
 
 - v0.4.0（アニメーションの版）。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 本文と申し送りの現状は今も当たる（`decode_animations`〔`crates/areka-parsers/src/shell/decode.rs:443`〕は `animation` で始まらない行を飛ばす・`version` を読むのは `surfacetable.rs:66` だけ・`WaitRange` は `decode.rs:70`・`model.rs:369`）。大きさが変わった: `decode.rs` 800・`model.rs` 514（旧形式の注は 189 行）・`lexer.rs` 210。並べない相手だった `script-small-tags`・`seriko-trigger-lottery-gaps`・`seriko-talk-clock-fidelity` は着地した。roadmap の台帳に行が無い件（棚卸㉛）は直っている。
+- 検体（棚卸㉛から・今も当たる）: ぱすたのシェルも `vendors/sample_ghost` の書庫もテストの検体も旧書式の行は 0＝実機の確かめは作った検体か決定論のテストだけ。
+- 触るファイル: `crates/areka-parsers/src/shell/{lexer,decode,model}.rs` と兄弟のテスト（新しいファイル）・ウェイトの範囲で `crates/areka-seriko/src/{table_calls,timeline}.rs`（乱数は `timeline.rs` の `LoopRng`＝依存は増えない）。再生のたびに選ぶ所が `looper.rs`（997）・`actor.rs`（991）になるなら、上限の手前なので新しいファイルへ出す。網羅台帳 `assets.toml` の別々の行・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 7〜11 タスク（S＋ウェイトの範囲）。
+- 先に要るもの: 無し（先頭）。ukadoc で読めない点は SSP の MCP で測る（打つ前に許し）。
+- 優先度の区分: C（ukadoc の拾い残し・機能の依頼ではない）。
+- 要件定義のモデル: Opus（今の読み手に行の読み分けを足し、新しい書式と同じ型へ写す）。
+- 分割の案: なし。
+- 同じウェーブに置かない相手: `shell/decode.rs` を触る `config-parse-diagnostics`（`lexer.rs` も）・`seriko-interval-combinations`・`seriko-script-triggers`・`shell-hover-animation`・`surfaces-basepos`・`shell-surfaces-split-files`、seriko の再生を触る `parallel-visual-script`（`looper.rs`・`actor.rs` に足す場合）・段 3 を選んだ `element-animation-easing`（`shell/decode.rs`）。
+- v0.2.0 の間の割り込み: 可（`areka-parsers`・`areka-seriko` の触るファイルは `windows` を使わず、`Cargo.toml` に触れず、`windows` を新しく使わない・先頭・静かな机も人の待ちも要らない）。
