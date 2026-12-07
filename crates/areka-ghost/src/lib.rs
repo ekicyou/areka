@@ -18,6 +18,7 @@
 //! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
 //! - [`prop_write_queue`] — `\![set,property]` の書きを届いた順に書く書きの列。
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
+//! - [`script_raise_sink`] — `\![raise]`・`\![notify]` の受け口（台本が名前を書いたイベントを kanade へ頼む）。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
 //! - [`sink`] — 本番既定の記録先コンポーネント（`LogSink`）。
 //! - [`sylphya_wiring`] — 統一プロパティシステム sylphya の起動と結線。
@@ -40,6 +41,7 @@ pub mod prop_sink;
 pub mod prop_write_queue;
 pub mod relay;
 pub mod runtime;
+pub mod script_raise_sink;
 pub mod shiori_wiring;
 pub mod sink;
 pub mod sylphya_wiring;

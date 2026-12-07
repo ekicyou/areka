@@ -29,7 +29,7 @@
   - _Requirements: 1.8, 1.9, 2.2, 2.4, 3.1, 3.5, 4.2, 5.3, 5.4, 8.1, 8.2, 8.4_
 
 - [ ] 2. 台本の受け口
-- [ ] 2.1 `\![raise]`・`\![notify]` の受け口を作り、実行系へ登録する
+- [x] 2.1 `\![raise]`・`\![notify]` の受け口を作り、実行系へ登録する
   - 汎用キャリアの名前が `raise` なら GET、`notify` なら NOTIFY。ほかの名前は担当外として `debug!` で捨て、自分宛の非正準のキャリアは `warn!`
   - 引数列の先頭をイベント名、残り全部を Reference にする（空の引数も 1 つ・字句の層の今の逃がしのまま）。名前を比べて特別扱いしない
   - `begin_talk` で受けたトークの番号と出どころを控え、`is_external_treated()` なら `External`・ほかは `Local` を伝言に載せる。相は見ず、送出を待たない
@@ -120,3 +120,6 @@
   - 完了: 上の確かめが全部通っている
   - _Dispatch: mechanical — 走らせて確かめるだけ_
   - _Requirements: 3.4, 8.2, 8.3_
+
+## Implementation Notes
+- `areka-ghost` の `tests/ghost` の shiori4 系は x86 の helper と試験用 DLL を先に建てないと赤になる（`cargo build -p areka-shiori-host -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc`）。この作業木では建て済み

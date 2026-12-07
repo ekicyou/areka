@@ -32,6 +32,7 @@ use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
+use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
 
@@ -781,6 +782,9 @@ pub fn boot_with_balloon(
         kanade_tx.clone(),
         prop_writes.clone(),
     )));
+    options
+        .sinks
+        .push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
     options
         .sinks
         .push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
