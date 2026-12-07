@@ -27,15 +27,12 @@ pub(crate) const BOUND: std::time::Duration = std::time::Duration::from_secs(60)
 /// # なぜ「待つ間も注入し続ける」必要があるか
 ///
 /// `TickerMode::Disabled` 下では仮想時刻は**注入された Tick でしか進まない**。ゆえに「最初の cue が出たら
-/// Tick を止めて `yield_now` だけで待つ」形は、スレッドスケジューリング次第で**両方向に**壊れる:
+/// Tick を止めて `yield_now` だけで待つ」形は、スレッドスケジューリング次第で壊れる:
 ///
 /// - **注入不足**（引き渡しが速く `now` が talk horizon 未満で止まる）: 挨拶 talk（`\s[0]hello\e`＝`hello` の
 ///   250ms）が完了せず `TalkDone` が出ない。kanade は `Steady{talk: Some(greeting)}` で close を保留し続け、
 ///   以降 Tick が来ないので**永久に握手が始まらない**（S4 の `Unload` 待ち・S5 の `OnClose` 待ちが 60s 安全弁まで
 ///   空転して落ちる）。
-/// - **注入過多**（引き渡しが遅く、dispatcher の**無制限** inbox に Tick が溜まる）: 溜まった分を一気に drain して
-///   仮想時刻が horizon を飛び越え、初回起動 epilogue cue（`areka.prop.set`@250ms）まで発火してしまう（S1 の
-///   cue 列アサートが 3 件期待で落ちる）。
 ///
 /// 本ヘルパは待機条件を `done` で明示的に表明させ、仮想時刻は常に単調前進させる。これにより「何を待っているか」と
 /// 「時計をどれだけ進めたか」が分離され、結果が決定的になる。
@@ -93,6 +90,42 @@ pub(crate) fn join_bounded(
     handle: areka_actor::ActorHandle,
 ) -> Result<(), areka_actor::ActorError> {
     crate::common::run_bounded(what, BOUND, move || handle.join())
+}
+
+/// 動いているゴーストの読み口に起動の記録（`areka.boot.count`）が在るか。
+pub(crate) fn boot_record_resolved(
+    runtime: &areka_ghost::GhostRuntime,
+    ghost_root: &std::path::Path,
+) -> bool {
+    let ctx = areka_sylphya::AskerContext {
+        asker: areka_ghost::sylphya_wiring::ghost_asker_id(
+            &ghost_root.join("ghost").join("master"),
+        ),
+    };
+    matches!(
+        runtime.sylphya_reader().resolve_dotted_str(
+            &ctx,
+            &areka_sylphya::PersistKey::BootCount.to_canonical_key()
+        ),
+        areka_sylphya::DottedResolution::Value(_)
+    )
+}
+
+/// 降ろした後のゴーストの置き場（`ghost/master/profile/areka`）から起動の記録の値を読む。
+pub(crate) fn boot_record_in_place(ghost_root: &std::path::Path) -> Option<String> {
+    let roots = areka_sylphya::ScopeRoots {
+        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(
+            &ghost_root.join("ghost").join("master"),
+        )),
+        ..areka_sylphya::ScopeRoots::default()
+    };
+    areka_sylphya::load_scope(
+        areka_sylphya::PersistScope::Ghost,
+        &roots,
+        &areka_sylphya::store::fs_backend(),
+    )
+    .into_iter()
+    .find_map(|(key, value)| (key == areka_sylphya::PersistKey::BootCount).then_some(value))
 }
 
 /// 一時フォルダ（`TempPath`）の下に解決できる最小のゴースト（`ghost/master` と `shell/master` の
