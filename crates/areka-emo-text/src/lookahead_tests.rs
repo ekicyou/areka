@@ -862,7 +862,7 @@ fn stray_cue_drops_upcoming_and_reinstall_becomes_noop() {
         let mut look = TalkLookahead::default();
         look.install(&state, None, &talk);
         deliver(&mut look, &mut state, None, &[first]);
-        let kept = look.upcoming.is_some();
+        let kept = look.talk.upcoming.is_some();
         state.set_look_layers(&actor, attached_layers());
         let before = contents(&look);
         look.reinstall(&state, None);

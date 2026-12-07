@@ -517,7 +517,7 @@ fn present_actor(
     );
 
     render.executor.set_compose_mode(render.surface.compose());
-    let changed = render.executor.render_styled(
+    let changed = render.executor.render_styled_in(
         &memo.canvas,
         &window,
         &resolved.font,
@@ -526,6 +526,7 @@ fn present_actor(
         &mut render.surface,
         world,
         actor_state.styles(),
+        &mut runtime.lookahead.talk.record,
     )?;
     // 何も書かなかったフレームは当たりの写しも提示も省く。
     if changed {

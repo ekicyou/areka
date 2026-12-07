@@ -19,7 +19,7 @@ use wintf::com::d2d::D2D1DeviceContextExt;
 use wintf::ecs::color::brush_color;
 
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into};
-use super::record::LineInput;
+use super::record::{LineInput, RecordScratch};
 use super::underline::collect_underlines;
 use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
@@ -68,6 +68,33 @@ impl ViewboxExecutor {
         world: &mut World,
         styles: &StyleTable,
     ) -> Result<bool, TextLayerError> {
+        self.render_styled_in(
+            canvas,
+            window,
+            font,
+            mode,
+            contract,
+            surface,
+            world,
+            styles,
+            &mut RecordScratch::default(),
+        )
+    }
+
+    /// [`Self::render_styled`] の本体。行の記録の作業の入れ物は `scratch` を借りる。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_styled_in(
+        &mut self,
+        canvas: &ContentCanvas,
+        window: &VisibleWindow,
+        font: &ResolvedFont,
+        mode: WritingMode,
+        contract: &ScaleContract,
+        surface: &mut TextSurface,
+        world: &mut World,
+        styles: &StyleTable,
+        scratch: &mut RecordScratch,
+    ) -> Result<bool, TextLayerError> {
         let size = surface.size();
         let format = self.ensure_format(font, mode)?;
 
@@ -95,7 +122,7 @@ impl ViewboxExecutor {
             overhangs: &overhangs,
             styles,
         };
-        let changed = self.sync_lines(&input, surface.lines_mut(), world);
+        let changed = self.sync_lines(&input, surface.lines_mut(), world, scratch);
         self.overhangs = overhangs;
         changed
     }

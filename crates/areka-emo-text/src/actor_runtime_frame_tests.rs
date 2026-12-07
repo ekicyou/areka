@@ -533,3 +533,49 @@ fn a_record_failure_skips_only_that_actor_and_the_next_frame_draws_it() {
         "失敗した actor も次のフレームで描く"
     );
 }
+
+/// トークの終わりで、トークの持ち主の欄（行の記録の作業の入れ物）が空になり、行の数で伸びた文字の作業の
+/// 入れ物が待機の大きさへ戻る。描いた面は残り、次に字が届けば同じ入れ物を作り直して描く。
+#[test]
+fn talk_end_returns_talk_work_and_keeps_the_drawn_surface() {
+    let (mut world, window, slot) = com_world();
+    let actor = ActorKey::from("0");
+    let place = crate::place::PlaceKey::balloon(&actor);
+    let image = (240u32, 120u32);
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.register_actor(
+        actor.clone(),
+        TextSlotBinding::new(slot, window, 1.0, image, image),
+        ResolvedBalloonText::resolve(&geo_model(), image),
+    );
+    rt.apply_cue(&cue("0", ms(0), CueCommand::Text("あいう".into())));
+    present_frame(&mut rt, &mut world, at_ms(10_000)).expect("描画フレーム");
+    let read =
+        |rt: &TextLayerRuntime, world: &mut World| opaque_count(&read_back(rt, world, &actor));
+    let ink = read(&rt, &mut world);
+    assert!(ink > 0, "対照: 字が載る");
+    assert!(
+        !rt.lookahead.talk.is_empty(),
+        "対照: 行を記録したトークの間は持ち主の欄が入れ物を持つ"
+    );
+    assert!(
+        !rt.surfaces[&place].executor.talk_work_is_idle(),
+        "対照: トークの間は文字の作業の入れ物が伸びている"
+    );
+
+    rt.release_talk();
+    assert!(
+        rt.lookahead.talk.is_empty(),
+        "トークの終わりの後に持ち主の欄が空"
+    );
+    assert!(
+        rt.surfaces[&place].executor.talk_work_is_idle(),
+        "文字の作業の入れ物は待機の大きさ"
+    );
+    present_frame(&mut rt, &mut world, at_ms(10_100)).expect("終わりの後のフレーム");
+    assert_eq!(read(&rt, &mut world), ink, "描いた面は残る");
+
+    rt.apply_cue(&cue("0", ms(10_200), CueCommand::Text("えお".into())));
+    present_frame(&mut rt, &mut world, at_ms(20_000)).expect("次の字のフレーム");
+    assert!(read(&rt, &mut world) > ink, "次の字も描く");
+}

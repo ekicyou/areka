@@ -67,8 +67,17 @@ impl TextLayerRuntime {
             Held::TalkEnded => {
                 self.settle_all_choices();
                 self.close_choice_wait();
+                self.release_talk();
             }
             Held::Origin(notice) => self.state.apply_origin_notice(&notice),
+        }
+    }
+
+    /// 合図の列の終わり: トークの持ち主の欄を捨て、トークで伸びた文字の作業の入れ物を待機の大きさへ戻す。
+    pub(super) fn release_talk(&mut self) {
+        self.lookahead.talk.end();
+        for render in self.surfaces.values_mut() {
+            render.executor.shrink_talk_work();
         }
     }
 }

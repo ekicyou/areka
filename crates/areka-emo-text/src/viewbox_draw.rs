@@ -57,6 +57,7 @@ mod glyphs;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_record.rs"]
 mod record;
+pub(crate) use record::RecordScratch;
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]
@@ -289,6 +290,24 @@ impl ViewboxExecutor {
         self.solid_brushes.clear();
         self.dots.clear();
         self.forget_lines = true;
+    }
+
+    /// トークの終わり: トークの行の数と長さで伸びた作業の入れ物を待機の大きさ（空）へ戻す。
+    /// 中身は使うたびに詰め直すので、描画の答えは変わらない。
+    pub(crate) fn shrink_talk_work(&mut self) {
+        self.text_buf = String::new();
+        self.overhangs = Vec::new();
+        self.line_styles = Default::default();
+    }
+
+    /// 作業の入れ物が待機の大きさ（容量 0）か（テストだけの読み口）。
+    #[cfg(test)]
+    pub(crate) fn talk_work_is_idle(&self) -> bool {
+        self.text_buf.capacity() == 0
+            && self.overhangs.capacity() == 0
+            && self.line_styles.runs.capacity() == 0
+            && self.line_styles.ids.capacity() == 0
+            && self.line_styles.underlines.capacity() == 0
     }
 
     /// テストだけの入口: 空の [`StyleTable`] を添えて [`Self::render_styled`] へ流す。
