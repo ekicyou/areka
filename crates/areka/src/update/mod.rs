@@ -93,6 +93,8 @@ pub(crate) struct TargetSpec {
     pub name: String,
     /// `descript.txt` の `homeurl`（ゴーストは SHIORI の答えが無いときの倒れ先）。
     pub descript_homeurl: Option<String>,
+    /// 開発用のエイリアス由来（更新の一周で断る印）。
+    pub alias: bool,
 }
 
 /// 更新の依頼（窓口が解いた対象の列・並んだ順に扱う）。

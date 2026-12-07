@@ -17,8 +17,8 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use areka_actor::ReplyReceiver;
 use areka_ghost::BasewareRoots;
-use areka_ghost::catalog::{descript_name, homeurl, list_shells};
-use areka_ghost::catalog_roots::balloons_for;
+use areka_ghost::catalog::{descript_name, homeurl};
+use areka_ghost::catalog_roots::{balloons_for, is_alias_origin, shells_for};
 use areka_kanade::online::OnlineCounter;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{ChangeOrigin, KanadeMsg, ShioriMethod};
@@ -713,20 +713,25 @@ fn here(world: &World, seat: GhostSeatId) -> Option<Here> {
 
 /// 生の要求を対象の列へ（並んだ順）。今の 3 つ: ゴーストは置き場のフォルダ（名前は実行系の名前 →
 /// `descript.txt` の `name` → フォルダ名）、シェル・バルーンは今のフォルダ（名前は
-/// `descript.txt` の `name` → フォルダ名）。`updateother` はゴーストのシェルの目録と今のゴーストの
+/// `descript.txt` の `name` → フォルダ名）。`updateother` はゴーストのシェルの列挙（`shells_for`）と今のゴーストの
 /// バルーンの一覧（ゴーストの中が先・根が後・`balloons_for`）の `name` に完全一致（大文字小文字を
-/// 区別）で引く（隠しシェルは目録に無い・同じ `name` はゴーストの中が当たる）。
+/// 区別）で引く（隠しシェルは列挙に無い・同じ `name` はゴーストの中が当たる）。
 fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
     match raw {
         RawUpdateRequest::Current(kinds) => kinds
             .iter()
             .filter_map(|&kind| match kind {
-                TargetKind::Ghost => target(kind, here.ghost_dir.clone(), here.ghost_name.clone()),
+                TargetKind::Ghost => target(
+                    &here.roots,
+                    kind,
+                    here.ghost_dir.clone(),
+                    here.ghost_name.clone(),
+                ),
                 TargetKind::Shell => match &here.shell_dir {
-                    Some(dir) => target(kind, dir.clone(), None),
+                    Some(dir) => target(&here.roots, kind, dir.clone(), None),
                     None => skip(kind, "no_shell", ""),
                 },
-                TargetKind::Balloon => target(kind, here.balloon_dir.clone(), None),
+                TargetKind::Balloon => target(&here.roots, kind, here.balloon_dir.clone(), None),
             })
             .collect(),
         RawUpdateRequest::Other(names) => names
@@ -734,7 +739,8 @@ fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
             .filter_map(|(kind, name)| {
                 let named = |entry_name: &Option<String>| entry_name.as_deref() == Some(name);
                 let dir = match kind {
-                    TargetKind::Shell => list_shells(&here.ghost_dir)
+                    TargetKind::Shell => shells_for(&here.roots, &here.ghost_dir, false)
+                        .listed
                         .into_iter()
                         .find(|e| named(&e.identity.name))
                         .map(|e| e.dir),
@@ -747,7 +753,7 @@ fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
                     TargetKind::Ghost => None,
                 };
                 match dir {
-                    Some(dir) => target(*kind, dir, Some(name.clone())),
+                    Some(dir) => target(&here.roots, *kind, dir, Some(name.clone())),
                     None => skip(*kind, "name_not_found", name),
                 }
             })
@@ -757,7 +763,12 @@ fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
 
 /// 対象 1 つを組む（フォルダが無ければ `warn!` で飛ばす）。`first_name` が無ければ `descript.txt` の
 /// `name`、それも無ければフォルダ名。倒れ先の `homeurl` は同じ `descript.txt` のもの。
-fn target(kind: TargetKind, dir: PathBuf, first_name: Option<String>) -> Option<TargetSpec> {
+fn target(
+    roots: &BasewareRoots,
+    kind: TargetKind,
+    dir: PathBuf,
+    first_name: Option<String>,
+) -> Option<TargetSpec> {
     if !dir.is_dir() {
         return skip(kind, "no_folder", &dir.display().to_string());
     }
@@ -773,6 +784,7 @@ fn target(kind: TargetKind, dir: PathBuf, first_name: Option<String>) -> Option<
         kind,
         name,
         descript_homeurl: homeurl(&descript_dir),
+        alias: is_alias_origin(roots, &dir),
         dir,
     };
     tracing::debug!(

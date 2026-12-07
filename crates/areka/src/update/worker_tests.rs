@@ -691,6 +691,7 @@ fn balloon_dir_begin_dir(roots: BasewareRoots, exe: &Path, dir: PathBuf) -> Stri
         dir,
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
+        alias: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -761,6 +762,7 @@ fn balloon_without_homeurl_is_skipped_and_not_copied() {
         dir: exe.join("balloon").join("b1"),
         name: "B".to_owned(),
         descript_homeurl: None,
+        alias: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -802,6 +804,7 @@ fn abandoned_at_resources_does_not_copy_the_balloon_target() {
         dir: exe.join("balloon").join("b1"),
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
+        alias: false,
     });
     let (asks, rx, jobs, handle) = run_one(
         order,
