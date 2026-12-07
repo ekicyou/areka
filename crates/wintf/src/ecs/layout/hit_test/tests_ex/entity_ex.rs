@@ -37,7 +37,7 @@ fn test_hit_test_entity_ex_named_regions_rect_hit() {
     let point = PointF::new(50.0, 20.0);
     let r = hit_test_entity_ex(&world, entity, point);
     assert!(
-        matches!(r, RegionHit::Hit(Some(ref name)) if name == "head"),
+        matches!(r, RegionHit::Hit(Some(ref name)) if &**name == "head"),
         "{r:?}"
     );
 }

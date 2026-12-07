@@ -321,7 +321,7 @@ pub struct HitTestResult {
     /// ヒットしたエンティティ
     pub entity: Entity,
     /// ヒットした領域名（`NamedRegions` モード時のみ、`None` は無名ヒット）
-    pub region: Option<String>,
+    pub region: Option<std::sync::Arc<str>>,
 }
 
 // ============================================================================
@@ -334,7 +334,7 @@ pub(crate) enum RegionHit {
     /// エンティティにヒットしなかった
     Miss,
     /// エンティティにヒットした（リージョン名は Option）
-    Hit(Option<String>),
+    Hit(Option<std::sync::Arc<str>>),
 }
 
 // ============================================================================
@@ -446,9 +446,7 @@ pub(crate) fn hit_test_entity_ex(world: &World, entity: Entity, point: PointF) -
                         height: bounds_height,
                     });
 
-            let region_name = region_map.hit_test_region(rel_x, rel_y, &entity_size);
-
-            RegionHit::Hit(region_name.map(|s| s.to_string()))
+            RegionHit::Hit(region_map.region_at(rel_x, rel_y, &entity_size).cloned())
         }
     }
 }

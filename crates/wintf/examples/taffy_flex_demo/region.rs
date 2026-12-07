@@ -12,7 +12,7 @@ pub(crate) fn resolve_region_name(
         window,
         PointF::new(state.client_point.x as f32, state.client_point.y as f32),
     )?;
-    result.region
+    result.region.map(|s| s.to_string())
 }
 
 /// リージョンに基づく色を返す（視覚フィードバック用）

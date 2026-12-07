@@ -15,6 +15,7 @@
 //! 当てると、最後の並びは当てた順＝元の並びになる。並べ方は [`back_to_front`]、挿入位置は
 //! [`band_insert_after`]、当てた後の確かめは [`expected_band`] の純関数が決める。
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use bevy_ecs::entity::Entity;
@@ -29,6 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::WindowHandle;
 use super::command::guarded_set_window_pos;
 use crate::api::get_window_long_ptr;
+use crate::ecs::common::{CachedQuery, with_cached_query};
 
 /// この窓は常に手前の帯に居るべき（窓を作るときと HWND が付いた巡に読む）。
 ///
@@ -115,14 +117,17 @@ pub fn apply_window_band(world: &mut World) {
         apply_op(world, op, &entities);
     }
 
+    type Fresh = (Added<WindowHandle>, With<StayOnTop>);
+    thread_local! {
+        static FRESH: CachedQuery<(Entity, &'static WindowHandle), Fresh> = const { Cell::new(None) };
+    }
     // 作る時点で帯に入り損ねた窓の保険。帯に居る窓には書かない。
-    let mut fresh =
-        world.query_filtered::<(Entity, &WindowHandle), (Added<WindowHandle>, With<StayOnTop>)>();
-    let outside: Vec<Entity> = fresh
-        .iter(world)
-        .filter(|(_, handle)| os_in_band(handle.hwnd) != Some(true))
-        .map(|(entity, _)| entity)
-        .collect();
+    let outside: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
+        q.iter(world)
+            .filter(|(_, handle)| os_in_band(handle.hwnd) != Some(true))
+            .map(|(entity, _)| entity)
+            .collect()
+    });
     if !outside.is_empty() {
         apply_op(world, BandOp::Enter, &outside);
     }

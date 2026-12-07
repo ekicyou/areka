@@ -195,7 +195,7 @@
   - _Dispatch: standard, effort high — 変化の検知で門を作り、見落としを見張る_
   - _Requirements: 5.2, 6.2, 6.3_
 
-- [ ] 9.2 入力の段と当たり判定の毎フレームの確保をなくす
+- [x] 9.2 入力の段と当たり判定の毎フレームの確保をなくす
   - 毎フレームの `world.query()`（バッファの移し・ツールチップ・窓の帯）を `with_cached_query` へ替える
   - ポインタの配りの的と泡の道の列を `Local` の入れ物へ移し、継ぐ筆の解決は継ぐ物が変わったフレームだけ回す
   - 名前つきの当たりの名前を共有の文字列で持ち、当たるたびに名前を写さない（wintf の公開の型が変わる。areka の当たり判定の使い手を追随させる。版上げはリリースの側で行う）
@@ -330,3 +330,4 @@
 - seriko の内容で引く表: `intern`／`intern_pattern`／`interned_patterns` は tick へ繋ぐまで `#[cfg_attr(not(test), expect(dead_code, …))]` を付けてある。6.4 で繋いだら外す（外さないと満たされない expect の警告が出る）。表はシェルの差し替えとバルーンの表の差し替えの両方で空にする。
 - バルーンの見え方の相: 表示の状態が変わったかは観測してはじめて分かる（字の数は時刻の関数）ので、観測は毎フレーム集め、入れ物の使い回しで確保だけを 0 にした。scopes と ActorKey は表が変わった時だけ作る。
 - seriko の舞台の答え: 世代は `ScopeStates.stage_revision`（`touch_stage` だけが進める）、答えは `LoopRuntime.stage`（`StageView`）が持つ。設計の「ScopeStates が答えと世代を持つ」と字面が違う理由は、`on_tick` が答えを借りたまま `states.commit_pattern(&mut)` を呼ぶ借用の衝突。再生の欄は空でも残す（読み手は `!pb.is_empty()` で見る）。
+- wintf の入力の段: `dispatch_pointer_events(world)` を直に呼ぶテストが crate の外にあるので、作業の列は `Local` でなくスレッドごとの `Cell<Vec>` の take/set で使い回す。当たりの名前（`HitTestResult.region`・`ShapeRegion.name`）は `Arc<str>`＝wintf の公開の型が変わった（版上げはリリースの側）。
