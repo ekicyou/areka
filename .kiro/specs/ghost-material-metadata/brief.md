@@ -93,3 +93,15 @@
 > - set のゴーストの探し方: `\![play,cast,set,スコープ,アクター名,ゴースト,シェル,側]` のゴースト識別子が空なら、劇の `shell/` → 最上位の `shell/` の順にシェルを探す。在れば、そのゴーストを `id` → `directory` → フォルダ名の順で探し、その `shell/` からシェルを引く。
 > - アクター名を席の名前として読む: set のアクター名を、遊ぶ人が役者を差し替える席の名前とし、set に書いたゴーストとシェルを作者の候補とする。遊ぶ人がその席を差し替えていれば、差し替えたシェルを出す。役者の差し替えは利用者の設定として areka が持つ。
 > - 差し替えた時の大きさの補正: 差し替えている間だけ、作者の候補のシェルと差し替えたシェルの大きさの比を、SHIORI の送った `\![play,scale,…]` に掛ける。比の取り方は areka が決める（この spec の要件の段）。差し替えたシェルではアクター仮想座標はそのシェルの絵の中の数になり、切り抜きの数はそのまま当てる。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: `audit-ghost-catalog` は着地済み（Upstream の待ちは解けた）。その見直しで `InstallManifest` から `charset_declared` が消えた（今は `kind`・`name`・`directory`・`accept`・`existing`・`companions`・`warnings`）。`Identity` は `catalog.rs` の 113 行・`homeurl` は 345 行。`InstallKind` にフリーシェルの種別は無い。素材の識別子・独自キー・`craftmanurl` を読む所は今も 0。
+- **触るファイル**: `crates/areka-ghost/src/{catalog,catalog_roots}.rs`（catalog.rs 499 行）と `catalog_tests.rs`・`crates/areka-nar/src/{manifest,plan,install}.rs`（`type,freeshell`・manifest.rs 528 行）・`crates/areka/src/install/` の判定と置き先・案内の入口（`crates/areka/src/menu/mod.rs` に枠を足す・URL を開く所は `crates/areka-session/src/readme/os_port.rs`）・遊ぶ人の差し替えの記憶（sylphya の persist）・作者向けの文書。
+- **規模**: 22〜28 タスク（起票の 12〜20 に、フリーシェルの種別とインストール・依頼 05 の set の探し方・差し替えの記憶・大きさの比を足した見立て）。
+- **先に要るもの**: 働きの上では無い（`shell-multi-compose` の前の先頭）。`master-folder-resolve` と `catalog.rs` を分け合う＝同じウェーブに置かない（順はどちらが先でもよい）。要件の段の最初に pasta のセッションとの相談（P2）が要る。
+- **優先度の区分**: A（開発者が `/kiro-discovery` の M1 で起票）。
+- **要件定義のモデル**: Opus（識別子の探す順は pasta の取り決めの依頼 05 が先に決めている＝前例に従う形）。
+- **分割の案**: 要件の段で 30 を超えたときだけ、`type,freeshell` のインストールと最上位の `shell/` の根を別の spec に出す。
+- **見つけた穴・古くなった記述**: Current State の `charset_declared`・行番号（上）。
+- **v0.2.0 の間の割り込み**: 不可（案内の入口の `menu/mod.rs` と `readme/os_port.rs` は移行が書き換えるファイル・要件の段の最初に pasta のセッションとの相談＝人の待ち）。

@@ -107,3 +107,15 @@
 > **pasta の取り決め（取り決めの版 1）からの依頼 02「並走」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/02-parallel.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 3 の前半）:
 > - 足すこと: 1 本まるごとの印は引数なしの `\![parallel]` で、1 本の最初の文字から書く（前に `\0` も空白も置かない）。区間は `\![parallel,1]`〜`\![parallel,0]`（閉じる印が無ければ 1 本の終わりまで・入れ子は効かせずに記録・閉じる印でスコープを開く前の値へ戻す）。並走に書ける物＝見た目（サーフェス・着せ替え・アニメーション・`\i[ID]`）・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・早送り・高速再生の入切。読み捨てて記録する物＝字・選択肢・`\x`・`\_q`・`\__v`・`\![set,choicetimeout]`・`\![set,balloontimeout]`・`nouserbreakmode`・続きの命令・目印・出し直しの印・話者の名前・ウィンドウモードの命令・並び・字を受ける印・転換（どの種類も）。届いた順にそのまま当てる（勝ち負けなし）。並走は自分の末尾まで走り、クリックの早送りは効かない。出し直しの頭とウィンドウモードを出る時に止める。続きの命令の返事が並走の 1 本なら話はそこで終わる。選ばれるのを待つ間も走る。高速再生の間は主の 1 本の中の区間も待ちを飛ばして一度に配り、先頭に印の在る 1 本は速く進めない。
 > - 取りやめること: 前の暫定設計（`provisional-design.md` の 5 章の 1）の「引数なしの `\![parallel]` を効かせない」前提。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 起票の後で初めての測り直し。上流の `dola-interrupt-ticks`・`talk-thread-count-growth`・`mouse-click-wheel-events` は着地した。作り直し（`doc/ideas/novel-redesign-2026-11-20/02-parallel.md`）の作る順は「dola の直し → 再生の制御の基盤（区切りの後の付け替え・`next_due`）→ 並走」。基盤（roadmap の「高速再生基盤と道具」・`talk-fast-forward`／`sakura-time-directives` の切り直し待ち）は手つかず＝今は先頭でない。dola に `next_due` は無く、`pending_payloads` は `pub(crate)`（`crates/dola/src/cue/schedule.rs:212`）。
+- 本文の古い所: `value_replaces_active_talk`（`crates/areka-kanade/src/schedule/events.rs:323`）は `OnSecondChange` のほか `OnShellScaling`・`OnBalloonScaling` の返事も捨てる。`emo2_boot/{mod,talk_lifecycle}.rs` は今 `crates/areka-runtime/src/talk_lifecycle.rs`（355）と `crates/areka-session/src/runtime_boot.rs`（受け口の並び）。
+- 触るファイル: kanade の `schedule/{events(986),steady(910),types(425),mod(751)}.rs`・`crates/areka-talk/src/lib.rs`・`crates/areka-ghost/src/{dispatcher(446),sink(282)}.rs`・`crates/areka-sakura/src/{drive(620),compile(623)}.rs`・dola の `cue/{schedule,runtime}.rs`・seriko の `looper.rs`（997）・`actor.rs`（991）・`crates/areka-runtime/src/{talk_lifecycle,consumer_ledger,frame/move_hold}.rs`・`crates/areka-session/src/runtime_boot.rs`・`doc/COMPAT_ARCHITECTURE.md` §8。`events.rs` と seriko の 2 本は 1,000 行の手前＝足す分は新しいファイルへ（areka-runtime に足すと `windows` を使う `lib.rs` に触る）。
+- 規模: 18〜24 タスク（02 の 11 章・起票の 12〜16 から増えた）。
+- 先に要るもの: 再生の制御の基盤（上）。v0.4.0 の spec が版に縛らない列の物を待つ形なので、基盤をどの spec が持ち、どの版に入れるかを棚卸で決める。
+- 優先度の区分: A（10-21 開発者の依頼）。
+- 要件定義のモデル: Fable（並走の流れを 1 本のスレッドで時刻の順に配る、という順の約束を新しく決める＝並行と順の保証の新設・`02-parallel.md` の 6.5）。
+- 分割の案: なし（30 の内）。
+- 同じウェーブに置かない相手: `window-timed-directives`（`compile.rs`）・`talk-fast-forward`（`dispatcher.rs`・`drive.rs`・`steady.rs`）・`sakura-time-critical`（`steady.rs`）・`seriko-script-triggers`（seriko の `actor.rs`・`looper.rs`）・`seriko-legacy-pattern-format`（ウェイトの範囲を `looper.rs`・`actor.rs` で選ぶ場合）。
+- v0.2.0 の間の割り込み: 不可（先頭でない）。今の見立てでは `windows` を使うファイルには触らない。

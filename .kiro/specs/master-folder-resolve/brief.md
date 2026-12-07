@@ -58,3 +58,15 @@
 - 触るファイルが多いので、同じファイルを触る spec とは同じウェーブに置かない。
 - 確かめていない: 第三者のゴーストで、根に `master` という名前のフォルダを偶然持つもの。要件の段で検体を開いて確かめる。
 - 区分 A。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: `ghost/master` を名指す本番の .rs は説明・文言を含めて 37 本、道として組むコードは約 15 か所＝`crates/areka-ghost/src/catalog.rs:376`・`config.rs:158`・`crates/areka-parsers/src/package/resolve_shell.rs:33`（`shiori_dir`＝結ぶだけの共通の関数で、`crates/areka-placement/src/persist.rs:298`・`crates/areka-runtime/src/assets.rs:479` が使う）・`crates/areka-seriko/src/resolve.rs:352`・`crates/areka-session/src/{boot_config.rs:280,boot_resolve.rs:396・551,readme/opener.rs:200,reload.rs:717,write_failure.rs:164}`・`crates/areka/src/update/desk.rs:532・765`・`sample-ghost-kit`・`pilot` の例。在る／無いを見て選ぶ関数は無い。
+- **触るファイル**: 上の各ファイル（`write_failure.rs` 247 行・`boot_resolve.rs` 674 行・`reload.rs` 834 行・`update/desk.rs` 819 行・`boot_config.rs` 807 行）とそのテスト・作者向けの文書。`shiori_dir` を解く関数に育てれば、それを使う 2 か所は触らずに済む。
+- **規模**: 8〜12 タスク。
+- **先に要るもの**: 無い（`play-package` の前の先頭）。`ghost-material-metadata` と `catalog.rs` を分け合う＝同じウェーブに置かない。
+- **優先度の区分**: A（開発者の play 層の discovery で起票）。
+- **要件定義のモデル**: Opus。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: Current State の「約 50 本」（上の数）・「解く関数は 1 つにまとまっていない」（結ぶだけの `shiori_dir` は在る）・行番号 `sylphya_wiring.rs:102`（今は 103）・`boot_resolve.rs:381`・`:400`（今は 374・393〜396）。第三者のゴーストの根に `master` フォルダが在るかは未確認のまま。
+- **v0.2.0 の間の割り込み**: 不可（`crates/areka-session/src/write_failure.rs` は `windows::core::Error` を使う＝移行が書き換えるファイルで、164 行で記憶の根を `ghost/master` から作っている）。

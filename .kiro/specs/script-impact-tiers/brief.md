@@ -120,18 +120,17 @@ MCP のエージェントは `sakurascript` と `raise_event` で、正典のタ
   - どちらも `\!` の対応表（`ConsumerLedger::canonical`）に行があるので、`check_script` は「拾う者がいる」と答える。
   - 決めること: 内部の名前の `\!` を台本を読む段で落とすか、段の表で「台本からは書けない」と扱うか、今のまま残すか。外から来た台本（MCP）にも同じ道が開いている点を、段の決め方と合わせて見る。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: 先に要った 2 本は着地した（✅ `mcp-kanade-tools` 10-19・✅ `script-security-level` 10-23）＝働きの上で待つものは無い（先頭）。ただし外を開く入口 `crates/areka/src/readme/opener.rs` の `submit(world, destination)`（174 行目）は今も出どころを受けない＝同意の窓や段ごとの記録を差し込むなら、引数か `Destination` に出どころを足す。✅ `mcp-reload`（10-22）で `reload` 系が受け手の表に入った＝「中」の候補の `reload` は実物ができた。✅ `shell-scale-linkage`（11-01）が `\![get,property]`（`(get,property)`）を足した＝段の表に 1 行増える（ベースウェアの中を読むだけ＝低の候補）。
-- **受け手の表**: `consumer_ledger.rs` は 560 行・登記 43 行（棚卸㉓の 943 行は古い）。この spec は表に行を足さない。段の表は新しいファイルに置き、受け手の表の全行に段があることを新しいテストで確かめる形なら `consumer_ledger.rs` にも触らない（棚卸㉒の推しのまま）。
-- **触るファイル**（行数）: 新規＝段の表（コード 1 か所＋`doc/` の表）・受け手の表との一致の検査・扱いの実行（記録・決まれば同意の窓）／`crates/areka/src/readme/opener.rs`（406・差し込み口）／`crates/areka/src/mcp/check_script_judge.rs`（165）・`check_script.rs`（77）と兄弟のテスト（`check_script_judge_tests.rs` 550・`check_script_tests.rs` 281）／答えの形が変わるなら `crates/areka-mcp/src/tools/check_script.rs`（120）・`doc/ssp-mcp/areka-tools.md`（306）／内部の運び名を台本から書けなくするなら `crates/areka-sakura/src/contract.rs`・`crates/areka-ghost/src/prop_sink.rs`（550）か台本の読み手。kanade・emo-text・`Cargo.lock` には触らない見込み。
-- **規模**: 10〜14 タスク。同意の窓を入れるなら 16〜20（`check_script` に段を足す 1〜2 は幅の中）。
-- **先に要るもの**: 無し。同じウェーブに置けない相手: `check_script_judge.rs` を触る `range-choice-tag`・`font-size-keywords`・`check-script-arg-checks`・`talk-fast-forward`／`areka-tools.md` を触る `mcp-shiori-query`・`mcp-user-response`／開く処理の `link-context-copy`・`balloon-link-hover`／受け手の表に触る形を選んだときだけ `\!` の名前を足す列（`balloon-communicatebox` を含む）。
-- **人の手・机**: 同意の窓を作るなら、窓が出て押せるかの実機の確かめ（画面の操作・排他テストの机）。人の待ち・静かな机・前後の全体テストの比べは要らない。
-- **優先度の区分**: A のまま（開発者が段の分け方を示した: 「ベースウェアの外に環境影響を与えるものには特に留意が必要」「ゴースト切り替えも『低』です」）。
-- **要件定義のモデル**: **Opus に改める**。中・高の扱いと同意の窓は開発者が要件の議題で決めることで、決まりのどれにも当たらない（出どころの運搬は ✅ `script-security-level` が先例・開く入口は 1 か所に集まっている）。
-- **分割の案**: 同意の窓を入れると決まったときだけ「段の表と判定と記録」→「同意の窓」に切る（棚卸㉒から変わらない）。
-- **見つけた穴・古くなった記述**: 10-05 の節の例の名前 `open_external(kind, target, origin)` は実物と違う（実物は `opener.rs` の `submit`・出どころの引数は無い）。「高」の候補の `\![execute,dumpsurface]`・`\![execute,dumpballoon]` は台本の命令の側が未実装で受け手の表にも無い＝表には載せるが止める実物は無い。roadmap の台帳の行（399 行目）は依存の `mcp-kanade-tools` に着地の印が無い。
-
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝同意の窓（中・高の段のタグを出どころごとに確かめる窓）の部分だけ windows-reactor 待ち。影響の段の表・判定・記録はこの spec のまま版に縛らない列に残す。同意の窓を外すと規模は 10〜14（棚卸㉝の測り）。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: 同意の窓は windows-reactor 待ちで外れた（上の 11-01 の決め）＝この spec は段の表・判定・記録だけ。外を開く入口は `crates/areka-session/src/readme/opener.rs`（422 行）の `submit(world, seat, destination)`（189 行）・`submit_for_talk`（210 行）へ移り、今も出どころを受けない。台本の受け口 `crates/areka-session/src/readme/readme_cue.rs`（166 行）の `begin_talk` は出どころ（`ScriptOrigin`）を受け取って捨てている（75 行の `_origin`）＝段ごとの記録の出どころはここから運べる。出どころで実行を止める表 `crates/areka-runtime/src/script_restriction.rs`（122 行・行の形・判定の関数・受け口が引く）が段の表の手本。受け手の表 `crates/areka-runtime/src/consumer_ledger.rs` は 411 行（`canonical` は 315 行・`ghost-call` が `(call,ghost)` を足した）。内部の運び名（`areka.prop.set`・`contract.rs` 76 行の `FONT_TAG_CARRIER`）は今も台本から書ける。
+- **触るファイル**: 新規＝段の表（コード 1 か所＋`doc/` の表）・受け手の表との一致の検査・記録／`crates/areka-session/src/readme/{opener.rs, readme_cue.rs}` と兄弟のテスト（`opener_submit_tests.rs` ほか）／`crates/areka/src/mcp/{check_script_judge.rs 153, check_script.rs 81}` と兄弟のテスト（`check_script_judge_tests.rs` 570・`check_script_tests.rs` 301）／答えの形が変わるなら `crates/areka-mcp/src/tools/check_script.rs`（120）・`doc/ssp-mcp/areka-tools.md`（405）／内部の運び名を塞ぐなら `crates/areka-sakura/src/contract.rs`（87）か `crates/areka-ghost/src/prop_sink.rs`（480）。kanade・emo-text・`Cargo.lock` には触らない。段の表を `areka-runtime` に置くと `lib.rs`（移行の一覧に在る）へ `mod` を足すことになる＝`areka-sakura` か `areka-session` に置く。`consumer_ledger.rs` には触らない（一致の検査は「受け手の表のどの行にも段がある」の片向きにし、段の表は ukadoc の全タグから作る＝`sakura-raise-directive` が足す `raise` の行も先に載る）。
+- **規模**: 10〜14 タスク。切らない（同意の窓はもう範囲に無い）。
+- **先に要るもの**: 無し（先頭）。同じウェーブに置けない相手: `check_script_judge.rs` を触る `range-choice-tag`・`font-size-keywords`・`check-script-arg-checks`・`talk-fast-forward`／`areka-tools.md` を触る `mcp-shiori-query`・`mcp-user-response`／`readme_cue.rs`・`opener.rs` を触る `balloon-font-file`・`balloon-inline-image`・`sound-canon-tags`・`tasktray-ghost-icon`・`master-folder-resolve`・`readme-viewer`。ぶら下がるもの: 働きでは 0 本（同意の窓は未起票の reactor 待ち・`tasktray-balloon`・`tasktray-ghost-icon` は段の置き場を合わせるだけ）。
+- **人の手・机**: 要らない（同意の窓が外れたので実機の画面の確かめも無い）。ukadoc の全タグをたどる作業は ukadoc の MCP で足りる。
+- **優先度の区分**: A（開発者が段の分け方を示した）。**要件定義のモデル**: Opus（出どころと表で判定する形は `script_restriction.rs` が先例・開く入口は 1 か所）。**分割の案**: 無し。
+- **見つけた穴・古くなった記述**: Current State の `emo2_boot/consumer_ledger.rs` と 10-05 の節の `open_external(kind, target, origin)` は古い（今は `crates/areka-runtime/src/consumer_ledger.rs`・開く入口は `opener.rs` の `submit`）。「高」の候補の `\![execute,dumpsurface]`・`\![execute,dumpballoon]` は台本の命令の側が未実装で受け手の表にも無い＝表には載せるが止める実物は無い。
+- **v0.2.0 の間の割り込み**: 可（触るファイルはどれも移行の一覧に無く、`windows` の新しい呼び出しも要らない。ただし段の表を `crates/areka-runtime/src/lib.rs` に登録しないこと・`consumer_ledger.rs` に触らないこと。`mcp-user-response` とは `areka-tools.md` が重なるので同じウェーブに置かない）。

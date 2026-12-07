@@ -55,3 +55,15 @@
 - 規模の見立て: S〜M（6〜8 タスク）。Opus。
 - 意味は ukadoc から輸入する。ukadoc で読めない点（途中で置き換えられた 1 本の扱い・上限）は、議題にする前に SSP の MCP で測る。
 - 既定の動作を変えない（一覧を開かないゴーストでは、見える違いが無い）。失敗を黙って捨てない。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: 起票の後に着地した spec で前提は変わらない。`\__v` は網羅台帳で `absent`・持ち主なし（`decode_tag` の既定の腕で Raw になり、compile で捨てられる）。受け口はトークごとに `BootCueSink::begin_talk`（`crates/areka-ghost/src/sink.rs`）で付帯情報を受け、字は `CueCommand::Text`・選択肢は `CueCommand::Choice`（`crates/dola/src/cue/command.rs`）で届く。
+- **触るファイル**: `crates/areka-parsers/src/sakura/decode.rs`（490 行）・`crates/areka-sakura/src/compile.rs`（623 行・`\__v` の運び）・新しい置き場と受け口のファイル・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・`crates/areka-runtime/src/consumer_ledger.rs` と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・網羅台帳の行。
+- **規模**: 8〜12 タスク（起票の 6〜8 に、UI スレッドと台本のスレッドの両方から読む口・上限と寿命を足した見立て）。
+- **先に要るもの**: 働きの上では無い（`backlog-marks-rollback` の前の先頭・並走の流れの区別は `parallel-visual-script` が来るまで全部を主の流れとして扱う）。`consumer_ledger.rs` を分け合う `sakura-raise-directive`・`sound-canon-tags`、`decode.rs`・`compile.rs` を分け合う `sound-canon-tags` と同じウェーブに置かない。
+- **優先度の区分**: C（ukadoc の拾い残し＝正典のバックログと `\__v`）。
+- **要件定義のモデル**: Opus。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: なし。
+- **v0.2.0 の間の割り込み**: 可（触るファイルは移行の一覧に無く、`windows` の型を使わない・置き場と受け口を `crates/areka-runtime/src/lib.rs`〔移行の一覧に在る〕へ足さないこと）。

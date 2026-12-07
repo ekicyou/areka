@@ -66,17 +66,6 @@
 - 1 ファイル 1,000 行の番人（`placement/mod.rs` 902 行・`emo2_boot` の大きいファイル）。
 - 実機の確かめは実 emo2・DPI ≠ 96 で、根と検体はワークツリーの `target\` の下。
 
-## 2026-10-18 棚卸㉗の再測定（main 2d86dbff）
-- 前提の変化: 起票の後に着地した spec の中で、この brief の指し先に効いたのは `move-canon` だけ。`\![move]` の量の計算は `emo2_boot/move_cue_geometry.rs`・`move_cue_place.rs` へ移った（本文 Current State の「`emo2_boot/move_cue.rs:585`」は古い・`move_cue.rs` は 308 行）。
-- 棚卸㉗で足した範囲（理由と証拠）: ぱすたが `balloon.syncscale,true` と `OnShellScaling`／`OnBalloonScaling` を使う（ゴースト「窓際のぱすたさん」の `ghost/master/descript.txt`「縦書きバルーンは窓（シェル）の絵に重ねているので、バルーンの倍率をシェルの倍率に連動させる」・`dic/tategaki.pasta` がこの 2 つのイベントで位置と重ね順を出し直す）。v0.1.0 には利用者が倍率を変える道が無いので、ぱすたのゴールには効かない＝この spec に足すだけ。
-  - **`balloon.syncscale,true` を In へ**: 正典（ukadoc・SSP 2.7 RC1）＝ゴーストの descript の `balloon.syncscale,true` は、バルーンの拡大縮小率のゴーストとの連動を強制的に ON にする（true だけ有効・利用者の操作を阻害するので濫用しない）。シェルの `sakura.`・`kero.`・`char*.balloon.syncscale` も同じ（既定はゴーストの値）。この spec の「バルーンも連携する」の切り替えを、descript が強制で ON にする形。網羅台帳 `assets.toml` の 4 行は absent・持ち主なし。
-  - **`OnShellScaling`・`OnBalloonScaling` の覚え書き**: 正典＝シェル（バルーン）の倍率が変わったときに起きる・Reference0／1＝横の変わった後／前（％）・2／3＝縦の後／前。本文は Out（タグや画面で倍率が変わる道とまとめて起票）。表示倍率を変える道を作るこの spec が「表示倍率が変わったとき」に送るかを要件の段で決める。拡大率の違う画面へ移ったときに SSP が送るかは SSP で測る（送るなら `dpi-realign-remembered-chain`〔v0.1.0〕の側の議題）。
-- 触るファイル: 本文のとおり＋ゴーストとシェルの descript の `syncscale` の読み取り（配置の設定の近く）・イベントを送るなら kanade の `schedule/events.rs` の表。
-- 規模: 11〜16 タスク（本文の 10〜14 に、syncscale 1・イベントを送るなら 2〜3）。
-- 先に要るもの: 本文のとおり（v0.2.0 の 3 本）。
-- 版: v0.4.0 のまま（v0.2.0 の改造の後・入口の設定画面は windows-reactor 待ち）。
-- 優先度の区分: A のまま。要件定義のモデル: Opus（本文に無かった。先例＝`ScalePolicy.app_scale` の口と DPI の変化の鎖）。分割の案: なし。
-
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
 - 棚卸㉗で足した `balloon.syncscale`（ゴーストとシェルの descript の読み取りと値）と、`OnShellScaling`・`OnBalloonScaling` の送り方を v0.1.0 の新しい spec `shell-scale-linkage` へ移した（ぱすたが使う・`verification.md` 10 節）。本 spec は、表示倍率を変えたときに同じイベントの口で送ることと、`syncscale` の強制を「バルーンも連携する」の切り替えに効かせることだけを持つ。
@@ -92,3 +81,15 @@
 - 呼び手: `crates/areka` 1・`crates/areka-emo-text/tests/` 4・`src/` の actor 5・`region_tests.rs` の `author_dpi_defaults_to_96`。
 - この spec はゴーストごとの倍率を DPI の倍率に掛けるので、倍率の口（`ScaleContract` に何を持たせるか）を決める所。`author_dpi` を消すか、意味のある使い道（作者の DPI を倍率の計算に使う）を与えるかを要件の段で決める。
 - 起票の訳（`/kiro-complete` の棚卸の条件）: 直し方が複数あり（消す・使い道を与える）、完了 spec の要件 7.6 との食い違いに開発者の裁定が要る。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 上流の v0.2.0 の 3 本（`wintf-d2d-composite-rules`・`draw-methods-canon`・`compose-f16-precision`）と `dpi-realign-remembered-chain`・`shell-scale-linkage` は全部着地＝働きの上の待ちは無い。入口の設定画面は範囲の外で、値は MCP の `set_property` で書く形なので、windows-reactor を待たずに始められる。`app_scale` の席は今も 1 倍の固定（`crates/areka-emo-present/src/scale.rs:45`・`presenter/hub.rs:83`）。`syncscale` の読みは `shell-scale-linkage` が `crates/areka-placement/src/balloon_syncscale.rs` に作った。
+- 触るファイル: `crates/areka-emo-present/src/{scale.rs,presenter/hub.rs,presenter/refresh.rs}`・`crates/areka-runtime/src/frame/attach.rs`（作者の DPI を attach へ運ぶ道＝表示倍率も同じ道）・`crates/areka-runtime/src/frame/dpi.rs`・`crates/areka-placement/src/{lib.rs,reseed.rs,follow/offset_space.rs,chain_realign.rs}`・`crates/areka-sylphya/src/persist/mod.rs`（鍵）・`author_dpi` を決めるなら `crates/areka-emo-text/src/{region.rs,actor.rs,actor_box.rs,actor_present.rs}`。1,000 行に近いものは無い。
+- 規模: 11〜16 タスク（syncscale の読みとイベントの口が `shell-scale-linkage` へ移って減り、`author_dpi` の決めの 1〜2 が増える）。
+- 先に要るもの: 無し（先頭）。
+- 優先度の区分: A（10-17 開発者の依頼）。
+- 要件定義のモデル: Opus（`ScalePolicy.app_scale` の口と DPI の変化の鎖が先例）。
+- 分割の案: なし。
+- 見つけた穴・古くなった記述: Current State の `placement/mod.rs:330-362` は今 `crates/areka-placement/src/lib.rs:331`、`emo2_boot/frame/dpi.rs` は `crates/areka-runtime/src/frame/dpi.rs`、`presenter/hub.rs:81` は 83 行、`emo2_boot/move_cue.rs:585` は `crates/areka-runtime/src/move_cue_geometry.rs`・`move_cue_place.rs`。
+- 同じウェーブに置かない相手: `window-timed-directives`（`app_scale` の席・倍率の知らせ）。
+- v0.2.0 の間の割り込み: 不可（`frame/attach.rs`・`chain_realign.rs`・emo-text の `actor.rs` は `windows` を使うファイル＝`windows-rs-migration` が全部書き換える）。

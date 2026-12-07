@@ -51,60 +51,16 @@
 
 ---
 
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- `shell-balloon` の追跡 spec。element の型とシェルのパーサ・emo-compose／emo-present の合成を触る＝`surface-element-nesting`・`animated-image-playback` と同時に走らせない（シェルの element の直列の列）。
-
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: M（10〜14 タスク・初めての見積り）。合成を分ける案なら上限側、文字を合成へ描き込む案は性能の確かめが増えてさらに上がりうる。
-- 前提の状態: `shell-balloon` は着地済み（PR#227）。`animated-image-playback`（roadmap の台帳の前提）は未。シェルの element の直列の列の 4 本目なので、`surface-element-nesting`・`animated-image-playback` の後。
-- 崩れた前提／古くなった位置（`shell-balloon` が実際に作った形）:
-  - 箱の文字の面は**差し込み口の下ではなく、シェルの窓の直接の子**（完了 design の論点 C「C-2 の変形」）。窓の `Children` は `[差し込み口, 箱…, 合成済みの面]` の順で、箱は差し込み口の直後に element番号の大きい順に挿す（`crates/areka-emo-text/src/actor_box.rs` の `box_child_index`・挿すのは `surface_window_child.rs` の `TextSurface::attach_window_child`）。brief の Current State の「窓の子は差し込み口（手前）と合成済みの面（奥）の 2 つ」は古い。
-  - 「最初の版の縮め」の実体は 2 か所: 描画は常に画像より手前（上の並び）、警告は `crates/areka-emo-compose/src/boxes.rs` の `place`（画像の element の最大の番号より小さい番号の箱を採ったうえで `BoxIssue` へ載せる）。撤去するのはこの 2 か所。
-  - 箱の当たり判定は wintf の当たり判定に「表示されている字の矩形のマスク」で乗り（`surface_window_child.rs` の `set_hit_cells`）、操作は窓へ上がって窓のハンドラの前段（`crates/areka/src/input_events/shell_box.rs`）が `shown_boxes` の四角で箱を先に見る。
-  - **wintf の兄弟の重なり順は描画と当たり判定で逆のまま**（描画: `visual_sync.rs` の `visual_hierarchy_sync_system` は先頭の子が最前面／当たり判定: `tree_iter.rs` の `DepthFirstReversePostOrder` は最後の子が最前面）。`shell-balloon` は裁定せず、この逆を前提に組んだ（`surface_hit_cells_tests.rs`「絵が不透明なら今までどおり絵が受ける」）。合成を上下 2 枚以上の窓の子へ分ける案では、「箱より手前の画像」の上のクリックが奥の画像へ当たる・奥の画像の上で箱が先に当たる、が初めて表に出る＝**この裁定は本 spec の要件に乗せるのが筋**（`surface-element-nesting` は子を 1 枚へ合成するので窓の子が増えない）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-present/src/{mount.rs, presenter.rs, cache.rs}`（合成を分けるなら・`VisualMount` の子の構成）
-  - `crates/areka-emo-compose/src/{plan.rs, boxes.rs}`（合成の分け目・警告の撤去）
-  - `crates/areka-emo-text/src/{actor_box.rs, surface_window_child.rs}`（挿す位置）
-  - 裁定によっては `crates/wintf/src/ecs/layout/hit_test/mod.rs` か `crates/wintf/src/ecs/graphics/systems/visual_sync.rs`
-  - 兄弟のテスト・検体（`crates/areka-emo-text/tests/fixtures/shell-balloon/surfaces.txt` の並びを変えた版）
-- 議題（答えで作業が変わるものだけ）:
-  1. 合成を分けて文字の層を挟むか、文字を合成へ描き込むか（brief のまま）。
-  2. wintf の兄弟の重なり順を描画と当たり判定のどちらへ揃えるか（分ける案を採るなら必須。wintf を直すと `shell-balloon` の `[差し込み口, 箱…, 絵]` の当たり判定の前提も一緒に変わる）。
-- 見つけた穴: 無し（逆の重なり順は今は窓のハンドラの前段が吸収している）。
-
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（10〜14 タスク）。変わらず。切らない。
-- 前提の状態: `shell-balloon` は着地済み。roadmap の前提 `animated-image-playback` は働きの依存ではなく（合成の分け目は `plan.rs`、pattern の上乗せは今の仕組みのまま）、`plan.rs` と emo-compose を分け合うための順番待ち。もう 1 つ、emo-text の `actor_box.rs` を `balloon-font-file`（C4・文字とバルーンの列）と分け合う＝**2 つの列にまたがる**。両方の列が空いた席でしか着手できない。
-- 崩れた前提／古くなった位置:
-  - `shell-balloon-frame-align` が `actor_box.rs` を書き直した（約 95 行）が、挿す位置の `box_child_index`・挿す口の `TextSurface::attach_window_child`・当たりの `set_hit_cells` は今もある。棚卸㉑の位置はそのまま使える。wintf の当たり判定の順の `DepthFirstReversePostOrder` は `crates/wintf/src/ecs/common/tree_iter.rs`、描画の順は `visual_sync.rs` の `visual_hierarchy_sync_system`。
-  - `surface-element-nesting` が、子のサーフェスの中の `balloon` の element定義を警告して無視する `BoxIssue::InChildSurface`（`boxes.rs`）を足した。本 spec の並び順は一番上のサーフェスの element定義だけが相手（子の中の箱は今も無視のまま）。
-  - `mcp-dump-images` が「最後に表示した合成の 1 枚」を読む口（`areka-emo-present/src/presenter/snapshot.rs` の `last_shown`）を足した。合成を上下 2 枚以上に分ける案では、`dump_surface` が返す絵も重ね直す必要が出る＝触るファイルが増える。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-present/src/{mount.rs, presenter.rs, cache.rs, presenter/snapshot.rs}`（分ける案なら）・`crates/areka/src/mcp/dump_surface.rs`（同）
-  - `crates/areka-emo-compose/src/{plan.rs, boxes.rs}`
-  - `crates/areka-emo-text/src/{actor_box.rs, surface_window_child.rs}`
-  - 裁定によっては `crates/wintf/src/ecs/layout/hit_test/mod.rs` か `crates/wintf/src/ecs/graphics/systems/visual_sync.rs`
-- 議題（答えで作業が変わるものだけ）: 棚卸㉑の 2 つのまま（分けるか描き込むか／wintf の兄弟の重なり順をどちらへ揃えるか）。1 で分ける案を採ると `dump_surface` の重ね直しも範囲に入る。
-- 見つけた穴: 無し。
-
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: 待っていた `animated-image-playback`（10-07）が着地した。箱を挿す位置 `box_child_index`（`crates/areka-emo-text/src/actor_box.rs`）・挿す口 `attach_window_child` と当たりの `set_hit_cells`（`surface_window_child.rs`）・警告の出どころ `place`（`crates/areka-emo-compose/src/boxes.rs`）・最後に表示した 1 枚を読む口 `last_shown`（`crates/areka-emo-present/src/presenter/snapshot.rs`）は今もある。`wintf-tooltip`（10-08）は wintf に新しいモジュールを足しただけで、兄弟の重なり順には触れていない。
-- 新しく効いてくること: 動く絵は合成の回数を約 13 倍にする。合成を上下に分ける案は 1 回の適用で 2 枚を作り直すので、性能の確かめが重くなる（`present-emit-tail-latency` の尾と同じ場所）。
-- 触るファイル: 棚卸㉒のまま（emo-present の `mount.rs`・`presenter.rs`・`cache.rs`・`presenter/snapshot.rs`、emo-compose の `plan.rs`・`boxes.rs`、emo-text の `actor_box.rs`・`surface_window_child.rs`、`crates/areka/src/mcp/dump_surface.rs`、裁定しだいで wintf の当たり判定か描画の順）。
-- 規模: 10〜14 タスクのまま。切らない。
-- 先に要るもの: 働きの上では無し。シェルの element の列（`plan.rs`）と文字とバルーンの列（`actor_box.rs`）の両方の席が空いたとき。`present-emit-tail-latency` の後が望ましい（`presenter/` を分け合う・性能の物差しが先に要る）。
-- 優先度の区分: A（「シェル内バルーン」は開発者の依頼 10-01・その追跡）。
-- 要件定義のモデル: Fable（合成・表示・文字・wintf にまたがる／兄弟の重なり順の裁定）。
-- 分割の案: 無し。
-- 見つけた穴・古くなった記述: 無し。
-
 ## 2026-11-06 棚卸㉟で拾った申し送り（audit-emo-compose から）
 - 完了した `audit-emo-compose` の tasks.md 3.6 が完了の棚卸へ渡した件: 箱の行どうしが同じ element 番号で（名前は違う）重なるときだけ、何も記録されない。`BoxIssue`（`crates/areka-emo-compose/src/boxes.rs` 96 行目付近）にこの場合の変種が無く、emo-present の `log_box_issue` も受け口を持たない。箱の element の並びを触るこの spec で、変種と記録の受け口を足すか決める。区分 B（潜在）・版に縛らない列のまま。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: シェルの element の列（emo-compose の `plan.rs`）で前に居た `draw-methods-canon`・`extent-element-offset`・`animated-image-import`・`element-clipping-option`・`draw-methods-blend` は全部着地した＝この列の先頭。働きの上で待つものも無い（`shell-balloon` は着地済み）。`idle-memory-growth` が wintf の `tree_iter.rs`・`hit_test/mod.rs` に手を入れたが、兄弟の重なり順の逆（描画＝`visual_sync.rs` の `visual_hierarchy_sync_system` は先頭の子が最前面／当たり判定＝`tree_iter.rs` の `DepthFirstReversePostOrder` は最後の子が最前面）は今もそのまま。挿す位置 `box_child_index`（`crates/areka-emo-text/src/actor_box.rs` 510 行）・挿す口 `attach_window_child`（`surface_window_child.rs` 134 行）・警告の出どころ `place`（`crates/areka-emo-compose/src/boxes.rs` 266 行）・最後に表示した 1 枚 `last_shown`（`crates/areka-emo-present/src/presenter/snapshot.rs` 119 行）も在る。
+- **触るファイル**: `crates/areka-emo-present/src/{mount.rs 321, presenter.rs 221, cache.rs 209, presenter/snapshot.rs 171}`／`crates/areka-emo-compose/src/{plan.rs 883, boxes.rs 464}`／`crates/areka-emo-text/src/{actor_box.rs 537, surface_window_child.rs 193}`／分ける案なら `crates/areka/src/mcp/dump_surface.rs`（490）／裁定しだいで `crates/wintf/src/ecs/common/tree_iter.rs`（302）・`ecs/layout/hit_test/mod.rs`（579）・`ecs/graphics/systems/visual_sync.rs`（427）のどれか／兄弟のテストと検体（`crates/areka-emo-text/tests/fixtures/shell-balloon/surfaces.txt` の並びを変えた版）。`plan.rs` は 883 行＝足す分は兄弟の新しいファイルへ。
+- **規模**: 11〜15 タスク（10〜14 に、棚卸㉟の申し送りの `BoxIssue` の変種と記録の受け口の 1）。切らない。
+- **先に要るもの**: 働きの上では無し。同じウェーブに置けない相手: `actor_box.rs` を触る `balloon-font-file`・`text-typesetting`・`text-ruby`・`shell-balloon-scale-setting`・`shell-companion-balloon` ほか／`plan.rs` を触る `seriko-interval-combinations`。性能の物差しの `present-emit-tail-latency`（`presenter/` を分け合う）の後が望ましい。ぶら下がるもの: 0 本（`surfaces-basepos` は据え置き・「サーフェスを element定義で置く」は未起票）。
+- **優先度の区分**: A（シェル内バルーンは開発者の依頼 10-01・その追跡）。棚卸㉟の申し送りに潜在のバグ（B）が 1 件。
+- **要件定義のモデル**: Fable（骨格を決める分かれ目に先例が無い＝合成を分けて文字の層を挟むか文字を合成へ描き込むか・wintf の兄弟の重なり順を描画と当たり判定のどちらへ揃えるか）。
+- **見つけた穴・古くなった記述**: Current State の「窓の子は差し込み口（手前）と合成済みの面（奥）の 2 つ」は古い（窓の `Children` は `[差し込み口, 箱…, 合成済みの面]`・箱は element番号の大きい順）。「最初の版の縮め」の実体は 2 か所＝描画は常に画像より手前・警告は `boxes.rs` の `place`。分ける案では「箱より手前の画像」の上のクリックが奥へ当たる逆が初めて表に出る＝重なり順の裁定はこの spec の要件。動く絵は合成の回数を約 13 倍にする＝分ける案は性能の確かめが重い。議題は 2 つ（分けるか描き込むか〔分けるなら `dump_surface` の重ね直しも範囲〕・兄弟の重なり順をどちらへ揃えるか）。
+- **v0.2.0 の間の割り込み**: 不可（裁定しだいで移行の一覧に在る wintf の `visual_sync.rs`・`hit_test/mod.rs` を触る。合成を分ければ emo-present の GPU の面の側〔`display.rs`・`offscreen.rs` など移行の一覧に在る〕へ、描き込む案なら D2D の新しい呼び出しへ及ぶ見込み。性能の確かめに静かな机の測りが要る）。
