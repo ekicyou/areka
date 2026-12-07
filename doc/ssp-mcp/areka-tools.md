@@ -356,6 +356,9 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | 断った・areka の中の決まった書き手だけが書く名前 | true | `NG:this property cannot be written by name (only areka itself writes it)` |
 | 断った・書けない正準の語彙 | true | `NG:this property cannot be written by name (a canonical name that cannot be set)` |
 | 断った・理由が引けない | true | `NG:this property cannot be written by name` |
+| エイリアスの表を書けた | false | `OK:written to the app layer; aliases take effect from the next start` |
+| エイリアスの表の行を断った | true | `NG:alias rows refused: <行> (<理由>); …` |
+| エイリアスの表は環境変数が置き換えている | true | `NG:the alias table is overridden by <変数名>; nothing was written` |
 | 書けなかった | true | `NG:failed to write the property` |
 | 控えた | true | `NG:areka is running read-only; nothing was written` |
 | 実行系が無い | true | `NG:Property system is not available` |
