@@ -59,3 +59,4 @@
 
 ## Implementation Notes
 - `cargo test -p areka-session` の全体を並列で回したとき、席のテスト 3 本（`ghost_quit::seat_notices_tests::rebuilding_b_drains_only_b_notices`・`seat_closing::call_flow_tests::a_seat_fallen_back_to_the_default_tells_the_others_it_changed`・`seat_closing::app_end_tests::a_seat_still_reaping_past_the_deadline_stays_in_the_mark`）が 1 度だけ赤になり、単独の回し直しと次の全体の走りでは緑だった。本 spec の差分は席に触れない（範囲外の揺れ・完了の棚卸で扱う）
+- 完了時の棚卸: その場で解決 0 件・申し送り 2 件（席のテストの揺れ 3 本 → `areka-test-parallel-flakes` の件 5〔直したことを確かめるには高負荷の走りを何度も回す必要がある〕、上限の形 → `mcp-user-response` の brief）・起票 0 件
