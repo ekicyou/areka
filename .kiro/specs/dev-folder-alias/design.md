@@ -58,7 +58,7 @@
 
 ### Existing Architecture Analysis
 - 根の並び `BasewareRoots`（`areka-ghost/src/catalog_roots.rs`）は値型で、起動のときに 1 回 `resolve_roots`（`areka-session/src/roots/mod.rs`）が決め、`BootContext.roots` として全部の呼び手（約 25 か所）が `&BasewareRoots` を渡して和の部品を呼ぶ。和・隠れ・引き当ては `union` 1 本に集まる。
-- 並びを作り直す所は `BasewareRoots::new` を呼ぶ 6 か所。持ち越しが要るのは `boot_config.rs:235`（`--ghost` の一時の置き場）と `crates/areka/src/roots/edit.rs` の 3 か所。`install_root` と `CatalogDestinations::new` の作り直しは、入れ先からエイリアスを落とす働きとしてそのまま使う。
+- 本番で `BasewareRoots::new` を呼ぶ所は 7 か所（出どころの `roots/resolve.rs:188` を含む）で、並びを作り直す所はそのうち 6 か所。`ctx.roots` へ代入し直すのは `roots/edit.rs:289` だけで、ほかは写し。持ち越しが要るのは `boot_config.rs:235`（`--ghost` の一時の置き場）と `crates/areka/src/roots/edit.rs` の 3 か所。`install_root` と `CatalogDestinations::new` の作り直しは、入れ先からエイリアスを落とす働きとしてそのまま使う。
 - シェルはゴーストのフォルダの下だけで探し、マウントは名前で運ぶ（`resolve_with_shell(ghost_root, enc, shell: Option<&str>)`）。シェルの名前を運ぶ所のうち `switch_assets.rs`（`windows` を使う）と `ghost_session_handle.rs::current_shell_folder`（同）は触れない。
 - 覚える値の行は鍵の表（`keytable.rs`）の `file(...)` の行で、どれも `FixedWriterOnly`。決まった書き手（`Kvs::put`）は表の住み場所に従ってファイルへ書き、名前の書き手（`Kvs::set`）は断られる。
 
