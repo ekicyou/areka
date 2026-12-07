@@ -88,3 +88,4 @@
 - `draw_metrics_styled_tests.rs` は 4.1 の後に 998 行で、1,000 行の線まで 2 行しか無い。この試験のファイルに足すときは先に行を減らす。
 - 5.2 の 1 本目（`target\dwrite-metrics-cache-cap\task52-long-release`）は排他テストの机だけで取り、並走の cargo の中で回ったので判定は不合格（code=1）。CPU を合否に使う走りは `test,sole` の机と `-AutoQuiet -Goal idle-cpu-load` で取る。
 - 最終の全体テスト（`tools/test-all.ps1`・約 44 分）で `areka-emo-text` の `visual_tree_answer_test` の 1 本 `emo2_horizontal_phrase_wrap_with_scroll_matches_a_fresh_region` が赤（k=2.0・12 字目・区画 0 と 1 の画素が 14 個違う・最初は透明と不透明の違い）。ほかは全部緑。その試験のバイナリだけを回し直すと 20 本全部緑で、crate だけの試験でもこのバイナリはこの実装の間ずっと緑だった。字の幅が違えば画素の差はもっと広く出るので、全体テストの負荷の下でだけ揺れる GPU の描画の試験（roadmap の #535 と同じ類）と見る。その後 main（`1d247cefd`）と枝の同じバイナリを 1 回に 3 本ずつ同時に走らせて 10 回（各 30 本・全 20 試験）比べたが、両方とも赤は 0 本で再現しなかった（この比べは排他テストの机を取れないまま走ったので、他のセッションの試験と重なっていた可能性がある）。枝だけが揺れるという差は見えない。完了の棚卸で扱う。
+- 完了の棚卸: その場で解決 0 件・申し送り 2 件（画素の試験の揺れを `wintf-gpu-test-load-flakes` の件 2 へ、`ProbeCond` の欄の前提を `windows-rs-migration` へ）・起票 0 件。
