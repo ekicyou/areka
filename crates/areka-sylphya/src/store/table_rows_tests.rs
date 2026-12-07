@@ -89,7 +89,7 @@ fn every_row_writes_reads_overlays_and_removes(table: &'static [KeyRow], tag: &s
 #[test]
 fn every_key_table_row_round_trips() {
     let checked = every_row_writes_reads_overlays_and_removes(KEY_TABLE, "rows");
-    assert_eq!(checked, 12 + 3, "ファイルの行 12 とメモリーの行 3");
+    assert_eq!(checked, 15 + 3, "ファイルの行 15 とメモリーの行 3");
 }
 
 #[test]
@@ -106,5 +106,5 @@ fn a_table_with_one_added_row_round_trips_the_added_row_too() {
     );
     let table: &'static [KeyRow] = rows.leak();
     let checked = every_row_writes_reads_overlays_and_removes(table, "added");
-    assert_eq!(checked, 12 + 3 + 1);
+    assert_eq!(checked, 15 + 3 + 1);
 }
