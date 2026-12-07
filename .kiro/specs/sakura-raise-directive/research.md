@@ -203,3 +203,30 @@
 8. **`raise` の札の定数の置き場**: `areka-talk` の `origin.rs` に `ScriptOrigin` の定数（か関数）を足すか、kanade の `request_origin.rs` の中で組むか（前者は roadmap の ④ の一覧に無いファイルが 1 つ増える）。
 9. **記録の段**: 送ったときは `debug!`（`property_get_sent` と同じ）でよいか。送らなかったどの道も `warn!` 1 件（要件 5.6）。kanade の `shiori_request` の `trace!` が `SenderType`・`SecurityLevel` を既に残すので、要件 8.1 の「札が分かる形」をどちらで満たすか。
 10. **台帳の担当の名前と行**: 「runtime の外の担当」の新しい種類の名前、`raise`・`notify` を選別子なし（名前だけ）の行で足すこと。既存の `check_script_judge_tests.rs` の「`\![raise]` は担当が無い」のテストを、別の担当の無い命令に差し替えるか、`\![raise]` が知っている命令になったことを確かめる形に直すか。
+
+---
+
+## 9. SSP の MCP での測り（2026-12-07・要件討議の前）
+
+- 対象: SSP（`C:\wintools\ssp\ssp.exe`・開発者が起動していたもの）＋ゴースト「窓際のぱすたさんDEBUG」（`C:\home\maz\git\ghost_dev\debug\pasta-in-windows-debug`）。reload・設定変更・ゴースト切替はしていない。
+- 方法: `mcp__ssp__sakurascript` で台本を送り、ゴーストの `ghost\master\ssp_shiori_log.txt` を送る前のバイト位置から読んで、SHIORI へ送られた要求を数えた。
+
+| # | 送った台本（MCP＝外から） | SHIORI へ送られたもの（時刻） | 読み取り |
+|---|---|---|---|
+| 1 | `\0raise-probe-A\![raise,OnArekaRaiseProbe,a,,"b,c"]raise-probe-B\e` | `OnTranslate`（Sender: MCP・SenderType: internal・SecurityLevel: local）→ 0.68 秒後に `GET OnArekaRaiseProbe`（Sender: SSP・**SenderType: internal,raise**・**SecurityLevel: local**・Reference0=`a`・**Reference1=空**・Reference2=`b,c`） | 空の引数も Reference に数える。`"…"` の中の `,` は 1 つの引数。MCP の台本からの raise も `local` |
+| 2 | `\0probe2-A\![raise,P1]probe2-B\![raise,P2]probe2-C\e`（P1・P2 は 204） | P1（04.167）→ P2（04.568） | 204 なら台本は続き、次の raise は文字送りの後に送られる |
+| 3/4 | `\![raise,OnAiTalk]`・`\![raise,OnAITalk]` | どちらも送られ 204（このゴーストは答えない） | 名前は綴りのまま送る |
+| 5 | `\0probe5-A\![raise,OnChoiceTimeout]probe5-B\![raise,P5]probe5-C\e`（OnChoiceTimeout は 200 で台本を返す） | OnChoiceTimeout 200（28.974）→ **P5 が 5ms 後に送られた**（28.979）→ 返った台本の `OnTranslate`（28.986・SenderType: internal,raise・Reference2=OnChoiceTimeout） | 返事が台本でも、明示の待ちの無い残りは一気に流れ、その中の raise は送られた |
+| 6 | `\0probe6-A\![raise,OnChoiceTimeout]\_w[3000]probe6-B\x\![raise,P6]probe6-C\e` | OnChoiceTimeout 200（56.689）→ 返った台本の `OnTranslate`（56.695）。**P6 は送られない** | 明示の待ち（`\_w`）の所で返った台本へ切り替わり、後ろは捨てられた |
+
+| 7 | `\0probe7-A\![notify,OnChoiceTimeout,a]probe7-B\![raise,P7]probe7-C\e` | **`NOTIFY` OnChoiceTimeout**（SenderType: **internal,raise**・SecurityLevel: local・Reference0=`a`・応答 204）→ 0.43 秒後に P7 | notify は NOTIFY のメソッドで送り、札は raise と同じ `internal,raise`。台本は止まらず続く |
+
+- 読み取りのまとめ（要件の仮置きへの効き）:
+  - Q8（空の引数）: SSP も空の引数を 1 つの Reference に数える＝仮置きどおり。
+  - Q7（`\![notify]` の札）: SSP は `NOTIFY` のメソッド・`SenderType: internal,raise`＝仮置きどおり。返事を待たず台本は続く。
+  - Q3（外からの台本）: MCP の `sakurascript` の台本の `\![raise]` は、SSP でも `internal,raise`＋`local`（外の札を引き継がない）。areka の `MCP_SEND`（`local`）と同じ。
+  - Q2（途中の `\![raise]` の後ろ）: 204 なら後ろはふつうの速さで続く。返事が台本なら、SSP は**次の明示の待ち（`\_w`・`\x`）までの残りを一気に流し、その中の `\![raise]` も送ってから**返事へ切り替える（例 5）。待ちの後ろは捨てる（例 6）。ukadoc はこの切り替えの所を書かない。
+  - 返った台本の翻訳の要求（`OnTranslate`）も SSP は `SenderType: internal,raise` で送る（翻訳の札の決まりの話で、本 spec の範囲外）。
+- ukadoc の `\t` の項（https://ukatech.shillest.net/ukadoc-spec/list_sakura_script.html#t ）を引き直した: 「どうしても途中で解除したい場合は、\![raise,イベント名]を用いて一旦スクリプトを終了させ、別のイベントを発生させる。」＝返事の台本で今の台本が終わる、という読みの裏づけ（4.4 の 1 点目は解けた）。
+- 測れなかったもの: 200 で `Value` が空の返事（このゴーストに空を返す口が無い）。
+- 測らなかったもの: 起動の挨拶（OnBoot の返事）の中の raise・OnClose の返事の中の raise（測るにはゴーストの起動し直し＝reload かゴースト切替が要り、毎回の許可が要る）。SHIORI 2.x の場合の札。

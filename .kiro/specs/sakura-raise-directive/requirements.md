@@ -18,7 +18,7 @@
 - ukadoc（SHIORI/3.0 の request の `SenderType`）: `raise` は「`\![raise]`タグによって起こされたイベント」。`SecurityLevel` は `SenderType` の internal／external とは別の概念。
 - ukadoc（`\t`）: `\t` を途中で解きたいときは `\![raise,イベント名]` で一旦スクリプトを終わらせて別のイベントを起こす、と書く（台本の途中の `\![raise]` の後ろの扱いの手がかり。要件討議の議題 2）。
 
-ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか・返事が届くまでの見え方・外から来た台本の `\![raise]` に付く札・起動の挨拶の間の扱い）は areka が決め、`doc/COMPAT_ARCHITECTURE.md` §8 に行として残す。brief の決まりにより、これらは議題にする前に SSP の MCP で測る（本書の作成では測っていない。測りが要る点は末尾の「要件討議へ持ち越す点」に書いた）。
+ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか・返事が届くまでの見え方・外から来た台本の `\![raise]` に付く札・起動の挨拶の間の扱い）は areka が決め、`doc/COMPAT_ARCHITECTURE.md` §8 に行として残す。brief の決まりにより、これらは議題にする前に SSP の MCP で測った（2026-12-07・結果は `research.md` 9 節）。
 
 **仮置きの印**: brief から決まらない点は、受け入れ基準の頭に **［仮置き Qn］** を付けて推定で書いた。n は末尾の「要件討議へ持ち越す点」の番号に対応する。
 
@@ -56,7 +56,7 @@ ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか
 2. The areka shall イベント名を台本に書かれた綴りのまま送り、許可したイベントの表に無い名前も、`On` で始まらない名前も、そのことを理由に断らない。
 3. The areka shall 特定のイベント名（`OnPlayNext` など）を特別な名前として扱わず、どの名前も同じ決まりで送る。
 4. The areka shall 引数の区切りと逃がし（`"` で囲んだ引数の中の `,`・`""` で表す `"`）を正典のさくらスクリプトの決まりどおりに解き、`\![raise,OnTest,"100,2"]` の Reference0 を `100,2` にする。
-5. ［仮置き Q8］ The areka shall 台本に書かれた引数の数のまま Reference を載せ、空の引数も 1 つの Reference（空の文字列）として数える。
+5. The areka shall 台本に書かれた引数の数のまま Reference を載せ、空の引数も 1 つの Reference（空の文字列）として数える（SSP も同じ。`\![raise,OnX,a,,"b,c"]` は Reference0＝`a`・Reference1＝空・Reference2＝`b,c`）。
 6. The areka shall 台本が `\![raise]` に着く前の部分（文字の表示・待ち・`\x` のクリック待ち）を済ませてからイベントを送り、着く前には送らない。
 7. When 1 本の台本が 2 つ以上の `\![raise]` に着いたとき, the areka shall 着いた順にイベントを送る。
 8. ［仮置き Q6］ When 台本が `\![raise]` に着いた後、そのイベントを送る前に、その台本が終わった・利用者の操作で打ち切られたとき, the areka shall 着いた `\![raise]` を取り消さずにそのイベントを送る。
@@ -77,7 +77,7 @@ ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか
 
 #### Acceptance Criteria
 1. The areka shall `\![raise]` で起きたイベントに `SenderType: internal,raise` を付ける（ukadoc の `SenderType` の `raise`）。
-2. The areka shall `\![raise]` で起きたイベントの `SecurityLevel` を、`\![raise]` を含む台本の安全度のまま付ける（自分の SHIORI の返事の台本・v4 の SHIORI の post の `SEND` の台本・MCP の `sakurascript` の台本は `local`、外から来たと扱う台本は `external`）。
+2. The areka shall `\![raise]` で起きたイベントの `SecurityLevel` を、`\![raise]` を含む台本の安全度のまま付ける（自分の SHIORI の返事の台本・v4 の SHIORI の post の `SEND` の台本・MCP の `sakurascript` の台本・MCP の `raise_event` の返事の台本は `local`、外から来たと扱う台本〔今は SHIORI の返事の `SecurityLevel: external` で下がった台本〕は `external`）。
 3. When v4 の SHIORI が post の `SEND` で流した台本の中の `\![raise]` でイベントを送るとき, the areka shall `SenderType: internal,raise` と `SecurityLevel: local` を付ける。
 4. The areka shall SHIORI の版ごとの今の札の書き方の決まり（2.x の SHIORI へは `SenderType` を書かない など）を変えず、`\![raise]` のイベントもその決まりで書く。
 5. The areka shall `\![raise]` から返った台本の安全度を、`\![raise]` を含む台本の安全度より上げない（返事の `SecurityLevel` で下がることはある）。
@@ -109,7 +109,7 @@ ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか
 1. When 再生中の台本が `\![notify,イベント名,r0,r1,…]` に着いたとき, the areka shall その台本を再生しているゴーストの SHIORI へ、そのイベント名で返事を求めない知らせ（NOTIFY）を 1 回送り、第 3 引数以降を Reference0 から順に載せる。
 2. The areka shall `\![notify]` で送ったイベントに SHIORI が返した値を再生せず、`\![notify]` を含む台本の再生を止めない。
 3. The areka shall `\![notify]` の名前の綴り・引数の解き方・着いた時に送ること・置き換えられた台本のまだ着いていない `\![notify]` を送らないこと・読めない形と送れない場面の扱い・`SecurityLevel` の付け方を、`\![raise]`（要件 1・2.4・3.2〜3.4・5）と同じにする。
-4. ［仮置き Q7］ The areka shall `\![notify]` で起きたイベントに `SenderType: internal,raise` を付ける（ukadoc の `SenderType` に notify の語は無い）。
+4. The areka shall `\![notify]` で起きたイベントに `SenderType: internal,raise` を付ける（ukadoc の `SenderType` に notify の語は無い。SSP も `internal,raise` を付ける）。
 5. If SHIORI の版の今の決まりで知らせ（NOTIFY）を送れないとき, the areka shall 送らず、台本の再生を止めず、送らなかった理由を記録する。
 
 ### Requirement 7: `check_script`・網羅台帳・互換の文書
@@ -137,10 +137,10 @@ ukadoc で読めない点（台本の途中の `\![raise]` の後ろが続くか
 | # | 点 | 仮置き（本書の書き方） | SSP での測り | 掛かる基準 |
 |---|---|---|---|---|
 | Q1 | 兄弟の `\![notify,…]` を本 spec に入れるか（brief は「要件の段で決める」） | 入れる。返事を使わないだけの兄弟で、網羅台帳でも `\![raise]` と同じ働きとして結ばれている（タスクは 1〜2 増える見込み） | 不要（入れるかの決め） | 要件 6・7.2・7.3 |
-| Q2 | 台本の途中の `\![raise]` の後ろは続くか（ukadoc は書かない。`\t` の項は「一旦スクリプトを終了させ」と書く） | 返った台本が置き換えるまで後ろを続ける。返事が無ければ最後まで続ける | **要る**（途中の `\![raise]` で、①返事が空のとき後ろが続くか、②返事が台本のとき後ろが 1 文字も出ずに切り替わるか） | 要件 2.3 |
-| Q3 | 外から来た台本（MCP の `raise_event` の返事・将来の SSTP）の `\![raise]` をどう扱うか | 断らずに送り、`SecurityLevel` を台本のまま（外なら `external`）付け、返った台本の安全度を上げない | **要る**（SSP で外から来た台本の `\![raise]` に付く `SenderType`〔`internal,raise` か `external,sstp` を引き継ぐか〕と `SecurityLevel`） | 要件 3.2・3.5・4 |
+| Q2 | 台本の途中の `\![raise]` の後ろは続くか（ukadoc は書かない。`\t` の項は「一旦スクリプトを終了させ」と書く） | 返った台本が置き換えるまで後ろを続ける。返事が無ければ最後まで続ける | 測った: 204 なら続く。台本の返事なら SSP は次の明示の待ちまでの残りを一気に流し、その中の `\![raise]` も送ってから切り替える | 要件 2.3 |
+| Q3 | 外から来たと扱う台本（今は SHIORI の返事の `SecurityLevel: external` で下がった台本・将来の SSTP。MCP の `raise_event` の返事は `local` なので当たらない）の `\![raise]` をどう扱うか | 断らずに送り、`SecurityLevel` を台本のまま（外なら `external`）付け、返った台本の安全度を上げない | 測った: MCP の `sakurascript` の台本の `\![raise]` は SSP でも `internal,raise`＋`local` | 要件 3.2・3.5・4 |
 | Q4 | 起動の挨拶の台本の中の `\![raise]` を送るか（MCP の `raise_event` は起動の挨拶の間を断る） | 送る（作者が自分の台本から起こすので外からの割り込みとは違う） | 望ましい（`OnBoot` の返事の `\![raise]` が SSP で届くか） | 要件 5.4 |
 | Q5 | ゴーストの切り替え・終了の途中、起動が済む前の `\![raise]` | 送らず、記録する（返った台本を再生する場が無い） | 望ましい（`OnClose` の返事の `\![raise]` が SSP で届くか） | 要件 5.3 |
 | Q6 | 台本が `\![raise]` に着いた後、送る前に台本が終わった・打ち切られたとき | 着いたものは送る（「着いた＝実行した」） | 不要（areka の中の順の決め） | 要件 1.8 |
-| Q7 | `\![notify]` に付ける `SenderType`（ukadoc に notify の語は無い） | `internal,raise` | **要る**（Q1 で入れるなら。SSP の `\![notify]` の `SenderType`） | 要件 6.4 |
-| Q8 | 空の引数（`\![raise,OnX,,b]`・末尾の `,`）を Reference として数えるか | 数える（Reference0＝空・Reference1＝`b`） | 望ましい | 要件 1.5 |
+| Q7 | `\![notify]` に付ける `SenderType`（ukadoc に notify の語は無い） | `internal,raise` | 測った: SSP も `NOTIFY`＋`internal,raise`＝解けた | 要件 6.4 |
+| Q8 | 空の引数（`\![raise,OnX,,b]`・末尾の `,`）を Reference として数えるか | 数える（Reference0＝空・Reference1＝`b`） | 測った: SSP も数える＝解けた | 要件 1.5 |
