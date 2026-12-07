@@ -582,6 +582,12 @@ mem plateau level_mb=<x> at_min=<分>
 - `[mem]` 行は既定 OFF で、消えているときは tick ごとに `tracing::enabled!` を 1 度引くだけ。
 - 直し（`clear_trackers`）は tick ごとに部品の種類の数だけのバッファを入れ替える。待機の CPU への効きは無視できる大きさで、直しの後の 1 時間の走りの judge の数で確かめる（参考）。
 
+## 実装で設計から変わった所
+
+- `[mem]` 行に `removed_max_id`（最も長い記録の部品の番号）を足した。release では bevy が部品の名前を伏せ字にするので、名前は wintf の機能 `mem-names`（`bevy_ecs/debug` を点ける）を付けて組んだときだけ出る。番号はいつも出る。既定の組み方は変えない。
+- ヒープの記録は手で xperf を打つ代わりに `tools/perf/heap-trace.ps1` で 1 コマンドにした（調べの走りの水準 `probe`・36 分）。昇格した端末を用意しなくても取れるように、仲介役（`tools/perf/heap-trace-broker.ps1`・管理者だけが書ける置き場へ写してタスクスケジューラに一度登録する `heap-trace-broker-install.ps1`）を足し、`heap-trace.ps1 -Broker` で使う。仲介役が起こす xperf の引数は決まっていて、依頼（pid が areka か・出力先が作業場の `target\perf\` の下か）を先に検査する。仲介役の経路ではカーネルの記録に `VIRT_ALLOC`（呼出スタックつき）を足し、VirtualAlloc の残りも読めるようにした。spec を閉じるときに `heap-trace-broker-install.ps1 -Uninstall` で外す。
+- 直しの後の 1 時間の走りが閉じる条件に届かなかったので、2 周目の調べ（タスク 7.3・7.4）を足した。7.3 は直しの入った実行体で仲介役つきの記録 `heap-3` を取り、残る増えの元を当てる。7.4 は areka の側の上限の無い溜まりが当たったときだけ直す。
+
 ## Supporting References
 
 - 設計の段の調べ（bevy_ecs 0.19.1 の除去の記録の口・`clear_trackers` の中身・PDB・xperf のヒープの記録・memlong-1 の毎分の底のぶれ）の根拠は `research.md` の「10. 設計の段の調べ」にある。
