@@ -71,7 +71,8 @@
 //! 本クレートの最終的な公開面は以下に限定される（これ以外の公開面を持たない）。各シンボルは
 //! 本モジュールから re-export している。
 //!
-//! - 純粋層 [`spawn`]: `spawn_actor`・`spawn_actor_retained`・`run_inbox`・`ActorHandle`・`ActorError`・
+//! - 純粋層 [`spawn`]: `spawn_actor`・`spawn_actor_retained`・`spawn_actor_reused`・`ActorCarriers`・
+//!   `run_inbox`・`ActorHandle`・`ActorError`・
 //!   `install_thread_start_hook`・`ThreadStartHook`・`ThreadStartHookAlreadyInstalled`
 //!   （スレッド開始フック＝生成点で 1 度呼ばれる呼ばれ口。何を登録するかは統合側が決める）
 //! - 純粋層 [`reply`]: `reply_channel`・`ReplySender`・`ReplyReceiver`・`ReplyError`
@@ -91,8 +92,9 @@ pub use delivery::{DeliveryHook, DeliveryHookAlreadyInstalled, delivered, instal
 pub use reply::{ReplyError, ReplyReceiver, ReplySender, reply_channel};
 pub use retained::{RetainedReceiver, RetainedSender, retained_channel};
 pub use spawn::{
-    ActorError, ActorHandle, CarriedLog, ThreadStartHook, ThreadStartHookAlreadyInstalled,
-    install_thread_start_hook, run_inbox, spawn_actor, spawn_actor_retained,
+    ActorCarriers, ActorError, ActorHandle, CarriedLog, ThreadStartHook,
+    ThreadStartHookAlreadyInstalled, install_thread_start_hook, run_inbox, spawn_actor,
+    spawn_actor_retained, spawn_actor_reused,
 };
 pub use ui::{UiSendError, UiSender, spawn_ui};
 
