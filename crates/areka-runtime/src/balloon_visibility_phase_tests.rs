@@ -792,6 +792,24 @@ fn observations_follow_hover_drag_and_glyphs_across_frames_with_the_same_scopes(
     );
 }
 
+/// scope の列は表の鍵の集まりが変わった時だけ組み直し、変わらなければ同じ入れ物のまま。
+#[test]
+fn scope_list_is_rebuilt_only_when_the_attached_keys_change() {
+    let mut scopes = Vec::new();
+    refresh_scopes(&mut scopes, [3, 1].into_iter());
+    assert_eq!(scopes, vec![1, 3]);
+    let kept = scopes.as_ptr();
+    refresh_scopes(&mut scopes, [1, 3].into_iter());
+    assert_eq!(
+        (scopes.as_slice(), scopes.as_ptr()),
+        ([1, 3].as_slice(), kept)
+    );
+    refresh_scopes(&mut scopes, [3, 2].into_iter());
+    assert_eq!(scopes, vec![2, 3]);
+    refresh_scopes(&mut scopes, [3].into_iter());
+    assert_eq!(scopes, vec![3]);
+}
+
 /// 相を回している途中で装着済みバルーンの表が変わったら、次のフレームから新しい表で観測する。
 #[test]
 fn a_scope_added_between_frames_is_observed_from_the_next_frame() {
