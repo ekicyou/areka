@@ -97,7 +97,7 @@ graph TB
 |-------|------------------|-----------------|-------|
 | 文字層（`areka-emo-text`） | Rust 2024・std の `HashMap`／`Cell`／`RefCell`／`Rc`／`Arc` | 控えの 2 段・重みの帳簿・上限 | クレートを足さない（LRU のクレートは使わない） |
 | 測り | DirectWrite（既存の `windows` の束縛のまま） | 値の求め方は変えない | 新しい DirectWrite の呼び出しは 0 |
-| 記録 | `tracing`（既存） | info の行 2 つを足す | 既存の行は変えない |
+| 記録 | `tracing`（既存） | info の行 1 つ（上限に届いた）と debug の行 1 つ（控えの累計）を足す | 既存の行は変えない |
 | 検証 | `tools/perf/invoke-perf-run.ps1`・`tools/perf/judge-perf.py`（既存・変えない） | release の long の待機の走り 1 本 | 排他テストの机を取る |
 
 ## File Structure Plan
@@ -135,6 +135,7 @@ crates/areka-emo-text/src/
 - `crates/areka-emo-text/src/draw_probe_invariant_tests.rs`（301 行）— 場所の間の値の一致（要件 2.3・2.4）の試験を置く。styled の側が 1,000 行の目安に近づいたときの受け皿も兼ねる。
 - `crates/areka-emo-text/src/viewbox_draw_decoration_face_tests.rs` — `new_shared` の呼び出し 1 か所（233 行）に控えを足す。
 - `crates/areka-emo-text/src/actor_decoration_tests.rs` — `build_actor_render` の呼び出し 1 か所（369 行）に新しい控えを足す。
+- `crates/areka-emo-text/src/writing.rs` — `WritingMode` の derive に `Hash` を足す（`ProbeCond` の鍵に要る）。
 
 `tests/`・`examples/` は触らない（`DWriteMetrics::new` の形を変えないため）。`draw_format_metrics_tests.rs` は上の 1 行と母数だけ。`draw_catalog.rs`・`viewbox_draw.rs` も触らない。
 
@@ -265,7 +266,7 @@ flowchart TD
 - Inbound: TextLayerRuntime — 作る・持つ (P0)
 - Outbound: TalkProbes — 上限で空けるとき、古い台詞の段を丸ごと捨て、なお足りなければ入れようとしている場所の台詞の段の成功を捨てる (P0)
 - Outbound: FontCatalog — 席ごとに台詞の番号を読む（`talk_epoch`・読むだけ） (P0)
-- External: `tracing` — info の行 2 つ (P1)
+- External: `tracing` — info の行 1 つと debug の行 1 つ (P1)
 
 **Contracts**: Service [x] / State [x]
 
@@ -549,7 +550,7 @@ impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し�
 
 - 1,000 行は `file_length_guard_test.rs` が赤にする硬い線。`draw_probe_cache.rs`（見込み 400〜500 行）と `draw_metrics.rs`（見込み 700〜760 行）に分けて収める。試験の 2 ファイルも同じ線を守る（`draw_metrics_styled_tests.rs` が溢れそうなら `draw_probe_invariant_tests.rs` へ）。
 - `draw_format_metrics_tests.rs` の字面の檻は、`draw_metrics.rs` の中の `try_create_format(`（括弧つき）の出現数を 1 と数える。新しい doc ではこの関数名を括弧を付けずに書く。
-- 試験が `ProbeCache` を作って捨てるたびに info が 1 行出る。info を文言や target で絞らずに数える既存の試験は無い（`attach_wiring_test.rs`・`actor_region_collapse_tests.rs`・`tests/areka_balloon_fixture` は文言か target で絞る）。
+- 試験が `ProbeCache` を上限まで埋めると info が 1 行出る（作って捨てるときの記録は無い）。info を文言や target で絞らずに数える既存の試験は無い（`attach_wiring_test.rs`・`actor_region_collapse_tests.rs`・`tests/areka_balloon_fixture` は文言か target で絞る）。
 
 ## Supporting References
 

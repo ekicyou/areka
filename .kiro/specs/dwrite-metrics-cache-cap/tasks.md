@@ -87,3 +87,4 @@
 - 3 の走りで控えを閉じる info の行は出なかったので、台詞の切れ目ごとの debug「字の幅の控えの累計」へ替えた（記録は research.md「控えの累計の記録の走り」）。5.2 の走りには `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足す。
 - `draw_metrics_styled_tests.rs` は 4.1 の後に 998 行で、1,000 行の線まで 2 行しか無い。この試験のファイルに足すときは先に行を減らす。
 - 5.2 の 1 本目（`target\dwrite-metrics-cache-cap\task52-long-release`）は排他テストの机だけで取り、並走の cargo の中で回ったので判定は不合格（code=1）。CPU を合否に使う走りは `test,sole` の机と `-AutoQuiet -Goal idle-cpu-load` で取る。
+- 最終の全体テスト（`tools/test-all.ps1`・約 44 分）で `areka-emo-text` の `visual_tree_answer_test` の 1 本 `emo2_horizontal_phrase_wrap_with_scroll_matches_a_fresh_region` が赤（k=2.0・12 字目・区画 0 と 1 の画素が 14 個違う・最初は透明と不透明の違い）。ほかは全部緑。その試験のバイナリだけを回し直すと 20 本全部緑で、crate だけの試験でもこのバイナリはこの実装の間ずっと緑だった。字の幅が違えば画素の差はもっと広く出るので、全体テストの負荷の下でだけ揺れる GPU の描画の試験（roadmap の #535 と同じ類）と見る。ただし main で同じ負荷の下に揺れるかは確かめていない。完了の棚卸で扱う。
