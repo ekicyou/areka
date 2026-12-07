@@ -94,7 +94,7 @@
   - _Dispatch: standard — 照会と書式と暦の新しい論理_
   - _Requirements: 4.3, 4.4, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 5.1, 5.6, 7.4, 7.7, 8.3, 8.4_
 
-- [ ] 4.2 積んだ時と期限の時だけ起きる待ちの置き場を作る
+- [x] 4.2 積んだ時と期限の時だけ起きる待ちの置き場を作る
   - MCP の設置で待ちの置き場を World に置き、閉じで外す（預かった返事が落ちて「終了中」になる）。外したら起こす種別を空にする
   - 登録は「起こす種別を先に入れてから照会する」順で行い、合えば即答して集合を戻す。無ければ照会に使った同じ照会結果の最新番号を「見た所」として待ちを積み、残りの時間で tick の起こしを予約する
   - 覗き（MCP の毎 tick の段の末尾）: 置き場が無い・空なら即抜ける。相手が居なくなった待ちは捨てる。最新番号が「見た所」より進んだ待ちだけ照会し、合えば答える。期限を過ぎた待ちは空の答えを返す。抜ける前に、残る待ちの種別の和で起こす種別を、残る最も早い期限で起こしの予約を入れ直す
@@ -141,3 +141,4 @@
 - 殻の試験は空の名を渡す `execute_actions` を通さず、`execute_batch` を固有のゴースト名で直に呼ぶ（共有の記録口をゴースト名で引き分けるため）。
 - 応答の履歴の `ResponseHistory::push` は `Option<PushResult>` を返す（Hover は None）。切り詰め（1,024 字・引数 32 個・ゴースト名）は `push` の中でまとめて行うので、積む口の側で切り直さない。`latest_id()`・`set_wake_kinds()`・`KindSet` の口も型の側にある。
 - `cargo test -p areka-ghost` の shiori4_* はこの作業木の `target` に検体の DLL・ホストが無いと赤になる。先に `cargo build -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host`（i686・x86_64）を建てる。
+- `cargo test -p areka --bin areka mcp` の `dump_balloon_gpu_tests::arrows_not_yet_composed_wait_for_the_next_frame` が並列の負荷で 1 度赤になり、単独で回し直すと緑だった（この spec の差分は触れていない GPU のフレームの待ちの試験）。

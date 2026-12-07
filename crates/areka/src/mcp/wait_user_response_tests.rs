@@ -3,14 +3,18 @@
 //! 照会と書式は履歴の型を手元で作って確かめる（プロセスの置き場を共有しない）。入口を通す
 //! テストは固有のゴースト名で自分の記録だけを見る。
 
+use std::cell::Cell;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+use areka_actor::ReplyError;
 
 use areka_input::user_response::{ResponseHistory, TRUNCATED_SUFFIX};
 use areka_kanade::{AcceptedAnswer, AnswerKind, HoverEdge, MouseInput};
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::wait_user_response::KIND_NAMES;
-use areka_mcp::tools::{ToolCall, ToolRequest};
+use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use areka_placement::seat::GhostSeatId;
 
 use super::*;
@@ -381,4 +385,187 @@ fn no_match_with_wait_zero_answers_empty_at_once() {
     assert!(!is_error);
     assert!(body.ends_with("\r\n(no responses)"), "{body}");
     assert!(body.starts_with("latest_id="), "{body}");
+}
+
+// ---- 待ちの置き場と覗き（時計を注入） ----
+
+const WAIT: Duration = Duration::from_secs(8);
+
+/// `ghost` の choice を待つ 1 件（見た所は `h` の今の最新・期限は `base` から 8 秒）。
+fn waiter(h: &ResponseHistory, ghost: &str, base: Instant) -> (Waiter, Pending) {
+    let args = args(Some(ghost), h.latest_id() as i64, 8_000);
+    let (request, pending) = ToolRequest::new(ToolCall::WaitUserResponse(args));
+    let waiter = Waiter {
+        query: query(&[ResponseKind::Choice], Some(ghost), h.latest_id(), None),
+        deadline: base + WAIT,
+        checked_through: h.latest_id(),
+        reply: request.reply,
+    };
+    (waiter, pending)
+}
+
+fn poll_at(
+    waits: &mut Vec<Waiter>,
+    h: &ResponseHistory,
+    now: Instant,
+) -> (KindSet, Option<Instant>) {
+    poll_waits(waits, now, h.latest_id(), |k, s| h.snapshot(k, s))
+}
+
+#[test]
+fn waiter_is_answered_by_a_record_pushed_before_the_deadline() {
+    let base = Instant::now();
+    let mut h = history();
+    let (w, pending) = waiter(&h, "A", base);
+    let mut waits = vec![w];
+
+    let (kinds, earliest) = poll_at(&mut waits, &h, base + Duration::from_secs(1));
+    assert_eq!(kinds, KindSet::default().with(ResponseKind::Choice));
+    assert_eq!(earliest, Some(base + WAIT));
+    assert!(kanade_fake_test_support::try_outcome(&pending).is_none());
+
+    push(&mut h, "A", choice("yes", "はい", &[], false));
+    let (kinds, earliest) = poll_at(&mut waits, &h, base + Duration::from_secs(2));
+    let (body, is_error) = body_and_error(&kanade_fake_test_support::answer(&pending));
+    assert!(!is_error);
+    assert_eq!(kanade_fake_test_support::ids(&body), vec![7]);
+    assert!(body.starts_with("latest_id=7 missed=false\r\n"), "{body}");
+    assert!(waits.is_empty());
+    assert_eq!((kinds, earliest), (KindSet::default(), None));
+}
+
+#[test]
+fn waiter_gets_the_empty_answer_at_its_deadline() {
+    let base = Instant::now();
+    let mut h = history();
+    let (w, pending) = waiter(&h, "A", base);
+    let mut waits = vec![w];
+    // 他の名・他の種別の記録では答えない。
+    push(&mut h, "B", choice("no", "いいえ", &[], true));
+    push(&mut h, "A", mouse(MouseEventKind::Move, None));
+
+    poll_at(&mut waits, &h, base + WAIT - Duration::from_millis(1));
+    assert!(kanade_fake_test_support::try_outcome(&pending).is_none());
+
+    let (kinds, earliest) = poll_at(&mut waits, &h, base + WAIT);
+    assert_eq!(
+        body_and_error(&kanade_fake_test_support::answer(&pending)),
+        (
+            "latest_id=8 missed=false\r\n(no responses)".to_string(),
+            false
+        )
+    );
+    assert!(waits.is_empty());
+    assert_eq!((kinds, earliest), (KindSet::default(), None));
+}
+
+#[test]
+fn push_of_an_unwatched_kind_neither_wakes_nor_queries() {
+    let base = Instant::now();
+    let mut h = history();
+    let (w, _pending) = waiter(&h, "A", base);
+    let mut waits = vec![w];
+    let reads = Cell::new(0);
+    let (kinds, _) = poll_waits(&mut waits, base, h.latest_id(), |k, s| {
+        reads.set(reads.get() + 1);
+        h.snapshot(k, s)
+    });
+    assert_eq!(
+        reads.get(),
+        0,
+        "最新番号が見た所から進んでいなければ照会しない"
+    );
+
+    h.set_wake_kinds(kinds);
+    let moved = h.push(Arc::from("A"), mouse(MouseEventKind::Move, None), T);
+    assert!(
+        !moved.expect("積める種別").wake,
+        "見ていない種別の積みは tick を起こさない"
+    );
+    let chose = h.push(Arc::from("A"), choice("yes", "はい", &[], false), T);
+    assert!(
+        chose.expect("積める種別").wake,
+        "見ている種別の積みは起こす"
+    );
+}
+
+#[test]
+fn no_waits_means_no_wake_kinds() {
+    let base = Instant::now();
+    let h = history();
+    assert_eq!(
+        poll_at(&mut Vec::new(), &h, base),
+        (KindSet::default(), None)
+    );
+
+    let (w, pending) = waiter(&h, "A", base);
+    let mut waits = vec![w];
+    drop(pending);
+    assert_eq!(poll_at(&mut waits, &h, base), (KindSet::default(), None));
+    assert!(waits.is_empty(), "待つ側の居ない待ちは捨てる");
+}
+
+fn installed() -> World {
+    let mut world = World::new();
+    let (_tx, inbox) = mpsc::channel();
+    crate::mcp::install(&mut world, inbox);
+    world
+}
+
+fn handle_held(world: &mut World, ghost: &str) -> Pending {
+    let args = args(Some(ghost), user_response::latest_id() as i64, 8_000);
+    let (request, pending) = ToolRequest::new(ToolCall::WaitUserResponse(args.clone()));
+    handle(world, &[active(ghost)], args, request.reply);
+    assert!(
+        kanade_fake_test_support::try_outcome(&pending).is_none(),
+        "まだ答えない"
+    );
+    pending
+}
+
+#[test]
+fn held_wait_is_answered_on_the_drain_after_a_push() {
+    let ghost = "wait_user_response_tests:held";
+    let mut world = installed();
+    let pending = handle_held(&mut world, ghost);
+    assert_eq!(world.non_send::<ResponseWaits>().0.len(), 1);
+
+    user_response::push_mouse(
+        &Arc::from(ghost),
+        MouseInput {
+            scope: 0,
+            x: 3,
+            y: 4,
+            region: None,
+            kind: MouseEventKind::Move,
+        },
+    );
+    crate::mcp::drain(&mut world);
+    let (body, is_error) = body_and_error(&kanade_fake_test_support::answer(&pending));
+    assert!(!is_error);
+    assert!(
+        body.contains(&format!(" [move] {ghost} : scope=0 x=3 y=4 region=none")),
+        "{body}"
+    );
+    assert!(world.non_send::<ResponseWaits>().0.is_empty());
+}
+
+#[test]
+fn close_answers_the_held_wait_with_shutting_down() {
+    let mut world = installed();
+    let pending = handle_held(&mut world, "wait_user_response_tests:close");
+    crate::mcp::close(&mut world);
+    assert!(matches!(pending.try_answer(), Err(ReplyError::Dropped)));
+    assert!(world.get_non_send::<ResponseWaits>().is_none());
+}
+
+#[test]
+fn wait_after_close_is_shutting_down_at_once() {
+    let ghost = "wait_user_response_tests:after_close";
+    let mut world = installed();
+    crate::mcp::close(&mut world);
+    let args = args(Some(ghost), user_response::latest_id() as i64, 8_000);
+    let (request, pending) = ToolRequest::new(ToolCall::WaitUserResponse(args.clone()));
+    handle(&mut world, &[active(ghost)], args, request.reply);
+    assert!(matches!(pending.try_answer(), Err(ReplyError::Dropped)));
 }

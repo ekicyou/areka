@@ -1,7 +1,7 @@
-//! `wait_user_response` の処理（照会・答えの書式・協定世界時）。
+//! `wait_user_response` の処理（照会・答えの書式・協定世界時・待ちの置き場と覗き）。
 
 use std::fmt::Write as _;
-use std::time::Duration;
+use std::time::Instant;
 
 use areka_input::user_response::{
     self, KindSet, ResponseBody, ResponseKind, ResponseRecord, Snapshot,
@@ -10,6 +10,8 @@ use areka_kanade::{ClickButton, MouseButton, MouseEventKind};
 use areka_mcp::tools::wait_user_response::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
+use tracing::debug;
+use wintf::ecs::world::TickWaker;
 
 use super::resolve::{self, ActiveGhost, Omitted};
 
@@ -26,39 +28,151 @@ pub(super) struct Query {
     pub max_count: Option<usize>,
 }
 
-/// 入口。ゴースト名を解き、合う記録があるか待たない指定ならその場で答える。
+/// 待ちの置き場（World の NonSend・`mcp::install` が置き `mcp::close` が外す）。
+pub(crate) struct ResponseWaits(Vec<Waiter>);
+
+/// 合う記録か期限を待つ 1 件。
+pub(super) struct Waiter {
+    pub query: Query,
+    pub deadline: Instant,
+    /// 照会を済ませた最新の番号（これより後に積まれたら照会し直す）。
+    pub checked_through: u64,
+    pub reply: ReplyTo,
+}
+
+/// 入口。ゴースト名を解き、合う記録があるか待たない指定ならその場で答え、無ければ待ちを積む。
 pub(super) fn handle(world: &mut World, actives: &[ActiveGhost], args: Args, reply: ReplyTo) {
     let query = match query_of(actives, &args) {
         Ok(query) => query,
         Err(reason) => return reply.send(outcome::ng(reason)),
     };
+    let wait = args.wait();
+    let watched = if wait.is_zero() {
+        None
+    } else {
+        world
+            .get_non_send::<ResponseWaits>()
+            .map(|waits| kinds_of(&waits.0))
+    };
+    // 照会より先に起こす種別へ足す。照会の後・積む前に積まれた記録でも tick が起きる。
+    if let Some(kinds) = watched {
+        user_response::set_wake_kinds(union(kinds, query.kinds));
+    }
     let snapshot = user_response::snapshot(query.kinds, query.since_id);
     if let Some(text) = answer(&snapshot, &query) {
+        if let Some(kinds) = watched {
+            user_response::set_wake_kinds(kinds);
+        }
         return reply.send(outcome::value(text));
     }
-    let wait = args.wait();
     if wait.is_zero() {
         return reply.send(outcome::value(empty_answer(
             snapshot.latest_id,
             snapshot.missed,
         )));
     }
-    enqueue(world, query, &snapshot, wait, reply);
+    // 置き場が無い（閉じた後）なら返事がここで落ちて "areka is shutting down" になる。
+    let Some(mut waits) = world.get_non_send_mut::<ResponseWaits>() else {
+        return;
+    };
+    debug!(
+        since_id = query.since_id,
+        checked_through = snapshot.latest_id,
+        wait_ms = wait.as_millis() as u64,
+        "MCP: wait_user_response の待ちを積んだ"
+    );
+    waits.0.push(Waiter {
+        query,
+        deadline: Instant::now() + wait,
+        // 照会の後に `latest_id()` を引き直すと、その間に積まれた記録を期限まで見落とす。
+        checked_through: snapshot.latest_id,
+        reply,
+    });
+    TickWaker::new().wake_after(wait);
 }
 
-/// 合う記録が無いときの待ちへ渡す口。
-// shortcut: 待ちの置き場がまだ無いので待たずに空の答えを返す。待ちの置き場（ResponseWaits）が入ったらそこへ預ける。
-fn enqueue(
-    _world: &mut World,
-    _query: Query,
-    snapshot: &Snapshot,
-    _wait: Duration,
-    reply: ReplyTo,
-) {
-    reply.send(outcome::value(empty_answer(
-        snapshot.latest_id,
-        snapshot.missed,
-    )));
+/// 待ちの置き場を置く。
+pub(super) fn install(world: &mut World) {
+    world.insert_non_send(ResponseWaits(Vec::new()));
+}
+
+/// 待ちの置き場を外す。預かった返事が落ちて "areka is shutting down" になる。
+pub(super) fn close(world: &mut World) {
+    world.remove_non_send::<ResponseWaits>();
+    user_response::set_wake_kinds(KindSet::default());
+}
+
+/// 預かった待ちを覗く（`drain` の末尾で毎 tick）。待ちが無ければ置き場の取り出し 1 回だけ。
+pub(super) fn poll(world: &mut World) {
+    let Some(mut waits) = world.get_non_send_mut::<ResponseWaits>() else {
+        return;
+    };
+    if waits.0.is_empty() {
+        return;
+    }
+    let now = Instant::now();
+    let (kinds, earliest) = poll_waits(
+        &mut waits.0,
+        now,
+        user_response::latest_id(),
+        user_response::snapshot,
+    );
+    user_response::set_wake_kinds(kinds);
+    // 預かる期限は全体で最も早い 1 つだけで、来たら消えるので毎回入れ直す。
+    if let Some(deadline) = earliest {
+        TickWaker::new().wake_after(deadline.saturating_duration_since(now));
+    }
+}
+
+/// 覗きの中核。答えた・期限の来た・待つ側の居ない待ちを外し、残る待ちの種別の和と最も早い期限を返す。
+fn poll_waits(
+    waits: &mut Vec<Waiter>,
+    now: Instant,
+    latest_id: u64,
+    mut read: impl FnMut(KindSet, u64) -> Snapshot,
+) -> (KindSet, Option<Instant>) {
+    let mut kinds = KindSet::default();
+    let mut earliest: Option<Instant> = None;
+    let mut i = 0;
+    while i < waits.len() {
+        let waiter = &mut waits[i];
+        if waiter.reply.is_abandoned() {
+            waits.swap_remove(i);
+            continue;
+        }
+        let expired = now >= waiter.deadline;
+        if expired || waiter.checked_through < latest_id {
+            let snapshot = read(waiter.query.kinds, waiter.query.since_id);
+            waiter.checked_through = snapshot.latest_id;
+            let text = answer(&snapshot, &waiter.query)
+                .or_else(|| expired.then(|| empty_answer(snapshot.latest_id, snapshot.missed)));
+            if let Some(text) = text {
+                debug!(
+                    latest_id = snapshot.latest_id,
+                    expired, "MCP: wait_user_response の待ちに答えた"
+                );
+                waits.swap_remove(i).reply.send(outcome::value(text));
+                continue;
+            }
+        }
+        kinds = union(kinds, waiter.query.kinds);
+        earliest = Some(earliest.map_or(waiter.deadline, |e| e.min(waiter.deadline)));
+        i += 1;
+    }
+    (kinds, earliest)
+}
+
+fn kinds_of(waits: &[Waiter]) -> KindSet {
+    waits
+        .iter()
+        .fold(KindSet::default(), |set, w| union(set, w.query.kinds))
+}
+
+fn union(a: KindSet, b: KindSet) -> KindSet {
+    ResponseKind::ALL
+        .into_iter()
+        .filter(|&k| b.contains(k))
+        .fold(a, KindSet::with)
 }
 
 /// 引数を照会の条件にする。動いていないゴースト名は `NG:` の理由。
