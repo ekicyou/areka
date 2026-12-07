@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::{
-    StoreKind, find_balloon, find_ghost, install_root, same_folder_name, same_root,
+    StoreKind, find_balloon, find_ghost, install_root, is_alias_origin, same_folder_name, same_root,
 };
 use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_nar::{InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError};
@@ -18,6 +18,8 @@ pub(crate) struct CatalogDestinations {
     roots: BasewareRoots,
     /// 除いた一時の置き場（起動中のゴーストがそこにいるかを見る）。
     temporary: Vec<PathBuf>,
+    /// 渡された元の並び（エイリアスの層つき・起動中のゴーストがエイリアス由来かを見る）。
+    original: BasewareRoots,
     /// 作ったときの見つかるいちばん上の根（答えが出ないときに答える）。
     first: PathBuf,
     /// 起動中のゴーストの場所（`<根>\ghost\<フォルダ>`・根の下のゴーストのときだけ）。
@@ -29,17 +31,18 @@ pub(crate) struct CatalogDestinations {
 impl CatalogDestinations {
     /// 見つかる根が無ければ `None`（呼び手が error `install_no_root` を残し、書く前の I/O の失敗として返す）。
     /// 一時の置き場は並びから除く（同じフォルダ名の相手・控えの根・記録の根に使わない）。
-    pub(crate) fn new(roots: BasewareRoots) -> Option<Self> {
-        let (temporary, kept): (Vec<_>, Vec<_>) = roots
+    pub(crate) fn new(original: BasewareRoots) -> Option<Self> {
+        let (temporary, kept): (Vec<_>, Vec<_>) = original
             .roots()
             .iter()
             .cloned()
             .partition(BasewareRoot::is_temporary);
-        let roots = BasewareRoots::new(kept);
+        let roots = original.without_aliases().with_roots(kept);
         let first = roots.present().next()?.dir().to_path_buf();
         Some(Self {
             roots,
             temporary: temporary.iter().map(|r| r.dir().to_path_buf()).collect(),
+            original,
             first,
             running: None,
             exe_dir: areka_session::roots::user_root::exe_dir(),
@@ -54,11 +57,13 @@ impl CatalogDestinations {
 
     /// 起動中のゴーストの場所を渡す（起動中のゴーストへの上書きはその根へ書く）。
     /// 一時の置き場にいるゴーストは渡さなかったことにする（`<一時の置き場>\<フォルダ>` の 2 つ上は
-    /// 置き場の外なので、入れ先は並びの答え＝覚える置き場に任せる）。
+    /// 置き場の外なので、入れ先は並びの答え＝覚える置き場に任せる）。エイリアス由来のゴーストも同じ。
     pub(crate) fn with_running(mut self, running: Option<PathBuf>) -> Self {
         self.running = running.filter(|dir| {
-            !dir.parent()
-                .is_some_and(|p| self.temporary.iter().any(|t| same_root(t, p)))
+            !is_alias_origin(&self.original, dir)
+                && !dir
+                    .parent()
+                    .is_some_and(|p| self.temporary.iter().any(|t| same_root(t, p)))
         });
         self
     }

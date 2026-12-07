@@ -165,6 +165,58 @@ fn destination_is_elsewhere_for_every_kind_when_ghost_has_no_folder() {
     }
 }
 
+/// 起動中のゴースト `emo2` がエイリアス（`D:\dev\emo2`）で動いている。
+fn alias_emo2() -> GhostFacts {
+    let dir = PathBuf::from(r"D:\dev\emo2");
+    GhostFacts {
+        roots: emo2().roots.with_aliases(areka_ghost::Aliases {
+            ghosts: vec![dir.clone()],
+            ..Default::default()
+        }),
+        dir,
+        ..emo2()
+    }
+}
+
+const KINDS: [InstallKind; 4] = [
+    InstallKind::Ghost,
+    InstallKind::Shell,
+    InstallKind::Supplement,
+    InstallKind::Balloon,
+];
+
+#[test]
+fn destination_is_elsewhere_for_every_kind_when_ghost_is_an_alias() {
+    for kind in KINDS {
+        let item = manifest(kind, "x", "emo2", Some("えもこ"));
+        assert_eq!(
+            destination_of(&item, &alias_emo2()),
+            Destination::Elsewhere,
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn alias_target_is_refused_only_for_shell_and_supplement_of_an_alias_ghost() {
+    for (kind, expected) in [
+        (InstallKind::Ghost, false),
+        (InstallKind::Shell, true),
+        (InstallKind::Supplement, true),
+        (InstallKind::Balloon, false),
+    ] {
+        let item = manifest(kind, "x", "emo2", Some("えもこ"));
+        assert_eq!(
+            (
+                alias_target_refused(&item, &alias_emo2()),
+                alias_target_refused(&item, &emo2())
+            ),
+            (expected, false),
+            "{kind:?}"
+        );
+    }
+}
+
 // ---- failure_word ----
 
 fn refused(reason: RefuseReason) -> NarError {

@@ -110,6 +110,30 @@ fn running_ghost_folder_answers_its_own_root_even_off_the_list() {
     assert!(!events_named(&events, "install_running_ghost_root_kept").is_empty());
 }
 
+/// エイリアス付きの並びで作っても、起動中のゴーストがエイリアスなら、同じフォルダ名にも
+/// エイリアスの 2 つ上ではなく置き場の根を答える。
+#[test]
+fn alias_running_ghost_never_answers_under_the_alias() {
+    let tmp = TempPath::under_target("install-destination-alias-running");
+    let (seen, alias) = (tmp.child("root"), tmp.child("dev").join("Emo"));
+    put_ghost(&seen, "emo");
+    write_descript(&alias.join("ghost").join("master"), "name,X");
+    let roots = list(std::slice::from_ref(&seen)).with_aliases(areka_ghost::Aliases {
+        ghosts: vec![alias.clone()],
+        ..Default::default()
+    });
+    let dest = CatalogDestinations::new(roots)
+        .expect("作れる")
+        .with_running(Some(alias));
+    let (answers, events) = capture(|| [dest.ghost_root("EMO"), dest.ghost_root("Fresh")]);
+    assert_eq!(
+        answers,
+        [seen.clone(), seen],
+        "(同じ名前→置き場の根・新しい名前→置き場の根)"
+    );
+    assert!(events_named(&events, "install_running_ghost_root_kept").is_empty());
+}
+
 // ---- 並びを宛先にして入れる（install_into） ----
 
 use std::collections::BTreeMap;

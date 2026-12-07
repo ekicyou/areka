@@ -132,7 +132,7 @@
   - _Dispatch: standard — 受け口の新しい腕と背景の検査を書く_
   - _Requirements: 1.2, 1.3, 1.10, 1.11, 2.2_
 
-- [ ] 5.3 (P) インストールの入れ先と判断からエイリアス由来の項目を外す
+- [x] 5.3 (P) インストールの入れ先と判断からエイリアス由来の項目を外す
   - 入れ先の並びを層を落とした並びで作り、元の並びを持つ。起動中のゴーストがエイリアス由来なら宛先に使わない
   - 今のゴーストがエイリアス由来なら上書きの一周へ入らずに置き場の方へ入れる判断と、シェル・追加ファイルの宛先がエイリアス由来なら断る判断を、fs を読まずに作る
   - 完了の状態: エイリアス付きの並びで作った入れ先が、起動中のゴーストがエイリアスでもエイリアスの下を答えないことと、2 つの判断の真偽を決定論テストが確かめる
@@ -188,3 +188,5 @@
 - clippy は repo の関門（test-all.ps1）に無く、触らないファイル（wintf・areka-session のほか）に既存の赤がある。確かめは触ったファイルに新しい指摘が無いことだけ。
 - 範囲外: `ghost_session::shell_balloon_switch_session_balloon_tests::script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が areka-session の lib 全体の走りで 1 回赤、単独では緑（負荷で揺れる疑い）。完了の棚卸で扱う。
 - `decide_boot_shell` は前回のシェルの先が無いとき、warn の後で None ではなく既定のシェル名のエイリアスへ戻る（None だと `resolve_with_shell` がゴーストの中の既定のシェルを選び、エイリアスの隠れが効かないため）。
+- `is_alias_origin` は空のパスでも `root_key` の `root_absolute_failed` warn を出す。今は judge.rs の `runs_from_alias` が空を先に外している。根は areka-ghost の `is_alias_origin` の頭で空なら false を返す形（その後 judge の確かめを消す）。最終検証の折に直す。
+- 下請けの書き込みの道具がワークツリーのファイルを CRLF で書くことがある。コミット前に `git ls-files --eol` で w/lf を確かめる。
