@@ -153,6 +153,8 @@ impl LoopAnimation {
 #[derive(Debug, Clone, Default)]
 pub struct AnimationTable {
     animations: BTreeMap<u32, Vec<LoopAnimation>>,
+    /// 表示 surface id → `animations` の位置を animation id の昇順に並べたもの（抽選の固定順）。
+    lottery: BTreeMap<u32, Vec<usize>>,
     /// 動く絵の子 → その `always` 1 本。
     films: BTreeMap<FilmId, LoopAnimation>,
     /// 着せ替えの中の取り込んだ絵の行の子 → その `always` 1 本。
@@ -506,8 +508,17 @@ impl AnimationTable {
             .any(|a| matches!(a.trigger, LoopTrigger::Talk { .. }));
         let has_triggers = table.values().flatten().any(|a| a.trigger.is_word());
 
+        let lottery = table
+            .iter()
+            .map(|(&sid, anims)| {
+                let mut order: Vec<usize> = (0..anims.len()).collect();
+                order.sort_by_key(|&i| anims[i].id);
+                (sid, order)
+            })
+            .collect();
         AnimationTable {
             animations: table,
+            lottery,
             films,
             imports,
             nest,
@@ -523,6 +534,13 @@ impl AnimationTable {
         self.animations
             .get(&surface_id)
             .map_or(&[][..], Vec::as_slice)
+    }
+
+    /// 指定 surface id のアニメを抽選の固定順（animation id の昇順）で引く。
+    pub(crate) fn lottery_order(&self, surface_id: u32) -> impl Iterator<Item = &LoopAnimation> {
+        let anims = self.animations(surface_id);
+        let order = self.lottery.get(&surface_id).map_or(&[][..], Vec::as_slice);
+        order.iter().map(move |&i| &anims[i])
     }
 
     /// 部品の animation の列（作者のサーフェスでも動く絵の子でも・不在は空スライス）。

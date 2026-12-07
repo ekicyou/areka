@@ -40,7 +40,7 @@ use crate::output::DisplayCommand;
 use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
-use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
+use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
 use crate::stop_log::{StopCause, log_top_stop};
 use crate::table::{AnimationTable, LoopAnimation, LoopFrame, LoopTrigger};
 use crate::talk::{TalkFeed, TextRouting};
@@ -176,6 +176,8 @@ pub(crate) struct LoopRuntime {
     staged_buf: Vec<StagedFace>,
     /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
     patterns: PatternInterner,
+    /// 刻みが借りて読む舞台の答え。
+    stage: StageView,
 }
 
 /// 刻みの下ごしらえ 1 面分（進めた pattern・当てた働きのコマ・文字の窓の数え）。
@@ -457,11 +459,6 @@ fn advance_top_plays(
             history,
         );
     }
-
-    // 空になった SlotPlayback は除去（Idle へ戻す・空 map を残さない）。
-    if playback.get(key).is_some_and(|pb| pb.is_empty()) {
-        playback.remove(key);
-    }
 }
 
 impl LoopRuntime {
@@ -485,6 +482,7 @@ impl LoopRuntime {
             binds_on: HashMap::new(),
             staged_buf: Vec::new(),
             patterns: PatternInterner::default(),
+            stage: StageView::default(),
         }
     }
 
@@ -607,6 +605,7 @@ impl LoopRuntime {
             histories,
             binds_on,
             staged_buf,
+            stage,
             ..
         } = self;
         histories.values_mut().for_each(CellHistory::clear);
@@ -624,10 +623,11 @@ impl LoopRuntime {
         // 抽選の前に、面ごとに引き金を判定し、働きのコマを今の時刻まで当てる（抽選と `always` が今の
         // 時刻に始める再生に、それより前の時刻の呼び出しを当てない。抽選は呼び出しが始めた・止めた再生を
         // 見て引く）。結果は面ごとに下の進行へ渡す。
-        let stage = states.stage_slots();
+        stage.sync(states);
+        let (stage, shown) = (stage.stage(), stage.shown());
         let mut staged = std::mem::take(staged_buf);
         staged.clear();
-        for (scope, slot, sid, open) in &stage {
+        for (scope, slot, sid, open) in stage {
             let key = (scope.clone(), *slot);
             let table: &AnimationTable = match slot {
                 Slot::Shell => &*shell_table,
@@ -689,21 +689,14 @@ impl LoopRuntime {
         }
 
         if crossed {
-            // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で返る。抽選の境を跨いだ刻みでだけ要る
-            // ので、ここで集める（ここまで `states` は読むだけ）。
-            let shown = states.shown_slots();
-            for (scope, slot, sid) in &shown {
+            // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で並ぶ。
+            for (scope, slot, sid) in shown {
                 let table: &AnimationTable = match slot {
                     Slot::Shell => &*shell_table,
                     // scope キー表引き。不在 scope は空表＝抽選対象ゼロ・乱数非消費。
                     Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
                 };
-                // animation id 昇順で消費（固定順）。
-                let mut anims: Vec<&crate::table::LoopAnimation> =
-                    table.animations(*sid).iter().collect();
-                anims.sort_by_key(|a| a.id);
-
-                for anim in anims {
+                for anim in table.lottery_order(*sid) {
                     let key = (scope.clone(), *slot);
                     // (a) bind ゲート: BindRandom はその bindgroup が ON のときのみ判定。OFF なら
                     //     should_fire を呼ばず乱数を消費しない（CRITICAL）。Random は無条件。
