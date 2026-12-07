@@ -16,6 +16,7 @@ pub mod shell_box;
 pub mod shell_box_handler;
 pub(crate) mod throttle;
 pub mod user_break;
+pub mod user_response;
 mod wheel;
 
 use std::collections::HashMap;
@@ -588,3 +589,6 @@ mod spawn_assembly_tests;
 
 #[cfg(test)]
 mod crash_report_tests;
+
+#[cfg(test)]
+mod user_response_tests;

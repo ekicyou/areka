@@ -33,7 +33,7 @@
   - _Requirements: 2.6, 2.7_
 
 - [ ] 2. 入力の層: 応答の履歴とマウスの記録
-- [ ] 2.1 (P) 応答の履歴の置き場の型を作る
+- [x] 2.1 (P) 応答の履歴の置き場の型を作る
   - 1.1 の後なら 1.2・1.3 と並べてよい（触るのは入力の層だけ）
   - 入力の層の `lib.rs` に応答の履歴のモジュールと兄弟の試験の宣言を足す
   - 7 つの種別（選択肢・アンカー・クリック・ダブルクリック・ホイール・ドラッグ・移動）と名前の対応、種別の集合、記録（通し番号・UNIX 秒の時刻・ゴースト名・中身・残さなかった引数の数）を作る
@@ -139,3 +139,4 @@
 
 - 並走の sakura-raise-directive も `actor.rs` の `execute_batch` に引数 `boot_record: Option<&BootRecordSink>` と `Action::RecordBoot` を足す（27826a21e）。後から着地する側が両方の引数を並べて合わせ、`Action` の網羅の match の試験には後の側が腕を足す。
 - 殻の試験は空の名を渡す `execute_actions` を通さず、`execute_batch` を固有のゴースト名で直に呼ぶ（共有の記録口をゴースト名で引き分けるため）。
+- 応答の履歴の `ResponseHistory::push` は `Option<PushResult>` を返す（Hover は None）。切り詰め（1,024 字・引数 32 個・ゴースト名）は `push` の中でまとめて行うので、積む口の側で切り直さない。`latest_id()`・`set_wake_kinds()`・`KindSet` の口も型の側にある。
