@@ -134,6 +134,7 @@ crates/areka-emo-text/src/
 - `crates/areka-emo-text/src/draw_metrics_styled_tests.rs`（635 行 → 見込み 930 行以下）— §10「上限と測り直し」を足す。`new_shared` の呼び出し 2 か所（356・566 行）に控えを足す。
 - `crates/areka-emo-text/src/draw_probe_invariant_tests.rs`（301 行）— 場所の間の値の一致（要件 2.3・2.4）の試験を置く。styled の側が 1,000 行の目安に近づいたときの受け皿も兼ねる。
 - `crates/areka-emo-text/src/viewbox_draw_decoration_face_tests.rs` — `new_shared` の呼び出し 1 か所（233 行）に控えを足す。
+- `crates/areka-emo-text/src/actor_decoration_tests.rs` — `build_actor_render` の呼び出し 1 か所（369 行）に新しい控えを足す。
 
 `tests/`・`examples/` は触らない（`DWriteMetrics::new` の形を変えないため）。`draw_format_metrics_tests.rs` は上の 1 行と母数だけ。`draw_catalog.rs`・`viewbox_draw.rs` も触らない。
 
