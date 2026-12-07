@@ -31,7 +31,7 @@
 - **道具**: `tools/perf/heap-map.py`（入口）・`tools/perf/heap_map.py`（核）・その自己較正と見本、`heap-trace.ps1` の窓の長さの引数、`perf-loop.ps1` の自己較正の一覧への 1 行、README の §21。
 - **数える仕掛け**: `log-capture-kit` の `alloc_count` モジュール（割り当て器・区間・印・数の型）と、その自己較正のテスト。
 - **運び手**: `areka-actor` の容量を保つ受け口（`RetainedSender`／`RetainedReceiver`・`spawn_actor_retained`）。既存の `spawn_actor` は変えない。
-- **待機の毎フレームの経路の作り**: seriko の刻み（`areka-seriko`・`areka-emo-compose` の `PatternState`／`BindSet`）、文字の毎フレームの提示（`areka-emo-text`）、wintf の毎フレームの系（描画の木の更新・昇格の判定・毎フレームの `world.query()`・入力の段・当たり判定・継ぐ筆の解決）、`areka-runtime` のバルーンの見え方の相と `PresentCommand` の通り道、`areka-placement` の追従の系の `world.query()`（毎フレーム通る時）。
+- **待機の毎フレームの経路の作り**: seriko の刻み（`areka-seriko`・`areka-emo-compose` の `PatternState`／`BindSet`）、コマが進むフレームの UI 側の提示（`areka-emo-present` の presenter の `apply_show` から描く計画・wintf の描き直しの依頼まで）、文字の毎フレームの提示（`areka-emo-text`）、wintf の毎フレームの系（描画の木の更新・昇格の判定・毎フレームの `world.query()`・入力の段・当たり判定・継ぐ筆の解決）、`areka-runtime` のバルーンの見え方の相と `PresentCommand` の通り道、`areka-placement` の追従の系の `world.query()`（毎フレーム通る時）。
 - **トークの寿命の規則**: トークだけの物（合図の写し・文字送りの作業の入れ物・組み上げの途中の物）の持ち主とその返し時。
 - **確保の数の決定論テスト**（毎フレームの 0・トークの残骸 0・較正）と、直しの前の振る舞いを固定するテスト（触る経路に無いとき）。
 - **調べの記録**: `.kiro/specs/idle-alloc-churn/results/`（`record.md` と走りごとのフォルダ）。
@@ -168,8 +168,12 @@ crates/areka-actor/src/
 - 新: `crates/areka-seriko/src/pattern_intern.rs`（＋`pattern_intern_tests.rs`）— コマの状態を内容で引く表 `PatternInterner`（apply で捨てる）。
 - `crates/areka-emo-compose/src/bind.rs` — `BindSet` の中身を `Arc<[u32]>` にする（着せ替えが変わる時だけ作り直し、写しは参照の数だけ）。
 
+**コマの提示（UI 側）**（下の「PresenterFrameIdle」）
+- `crates/areka-emo-present/src/presenter/show.rs`・`refresh.rs`・`replace.rs`・`snapshot.rs`・`hub.rs` — コマが進むフレームの `apply_show` から描く計画を引いて描き直しを頼むまでの作業の入れ物を、presenter が持つ入れ物へ。描く計画の控え（`cache.rs`）が当たるコマは確保しない。既存の `FrameBudget`（名を付けた発生点の数え）はそのまま残し、発生点の外の確保は新しい檻で捕まえる。
+- 新: `crates/areka-emo-present/src/presenter/show_alloc_tests.rs`（実 GPU・コマが進むフレームの UI 側の提示と描き直しの確保 0）。
+
 **文字の毎フレームの提示**
-- `crates/areka-emo-text/src/actor_present.rs` — `FrameMemo` が当たったら作業の入れ物を作る前に抜ける。当たらないフレームの `places`・`boxes`・`presented` は持ち主（アクターの状態）の入れ物を使い回す。`resolved.clone()` は `Arc` の写しにする。
+- `crates/areka-emo-text/src/actor_present.rs` — フレームの全体が前と同じことを示す鍵（`FrameWholeKey`・下の TextFrameIdle）が当たったら作業の入れ物を作る前に抜ける。当たらないフレームの `places`・`boxes`・`presented` は持ち主（アクターの状態）の入れ物を使い回す。`resolved.clone()` は `Arc` の写しにする。
 - `crates/areka-emo-text/src/actor_scroll.rs`・`viewbox_draw_render.rs`・`viewbox_draw_nodes.rs`・`viewbox_draw_decoration.rs` — `placed_markers`・`overhangs`・`gone`・`runs`／`underlines`／`ids` を持ち主の入れ物へ。
 - `crates/areka-emo-text/src/canvas.rs` — `GlyphRunContent.glyphs` を `Arc<[PositionedGlyph]>` にする（組み上げの時に 1 度作り、以後は共有）。
 - `crates/areka-emo-text/src/viewbox_diff.rs` — `LineKey` は中身を `Arc` で持ち、比べは借用で行う（行ごとの深い写しをやめる）。
@@ -304,7 +308,7 @@ flowchart LR
 | 4.4 | `rising` なら追い続ける | InvestigationProcedure | — | 調べと直し |
 | 4.5 | `inconclusive` は走り直す | InvestigationProcedure | — | 調べと直し |
 | 4.6 | 完了の根拠 | InvestigationProcedure | `record.md` の結び | — |
-| 5.1 | 待機の 1 刻みの確保 0 | RetainedChannel・SerikoIdleTick・DrawTreeIdle・TextFrameIdle・BalloonVisibilityIdle・AllocGates | 各テスト | 刻みの通り道 |
+| 5.1 | 待機の 1 刻みの確保 0 | RetainedChannel・SerikoIdleTick・PresenterFrameIdle・DrawTreeIdle・TextFrameIdle・BalloonVisibilityIdle・AllocGates | 各テスト | 刻みの通り道 |
 | 5.2 | 変わらないフレームは仕事をしない | SerikoIdleTick・DrawTreeIdle・TextFrameIdle・BalloonVisibilityIdle | 変化の検知で早く抜ける | 刻みの通り道 |
 | 5.3 | 変わらない情報を深く写さない | PatternBindShare・TextFrameIdle・BalloonVisibilityIdle・SerikoIdleTick | `Arc`・借用・持つ答え | — |
 | 5.4 | 0 を数で固定 | AllocGates | `assert_eq!(…, 0)` | — |
@@ -348,6 +352,7 @@ flowchart LR
 | RetainedChannel | 本番・運び手 | 容量を保つ受け口 | 5.1 | std (P0) | Service |
 | SerikoIdleTick | 本番・seriko | 刻みの確保 0・早く抜ける | 5.1–5.3, 6.1 | RetainedChannel (P0)・PatternBindShare (P1) | State |
 | PatternBindShare | 本番・emo-compose | コマ・着せ替えの写しを軽く | 5.3 | — | State |
+| PresenterFrameIdle | 本番・emo-present | コマが進むフレームの UI 側の提示の確保 0 | 5.1, 5.3, 6.1, 6.3 | — | State |
 | TextFrameIdle | 本番・emo-text | 提示のフレームの確保 0 | 5.1–5.3, 5.6, 6.3 | — | State |
 | DrawTreeIdle | 本番・wintf | 毎フレームの系の確保 0・変わらなければ巡らない | 5.1, 5.2, 6.2, 6.3 | `with_cached_query` (P1) | State |
 | BalloonVisibilityIdle | 本番・runtime | 見え方の相の確保 0 | 5.1–5.3 | — | State |
@@ -484,7 +489,7 @@ def write_reports(out_dir: Path, steps: list[Step], bins: list[float], hm: HeapM
 - 置き場は `log-capture-kit` の `alloc_count` モジュール（`Cargo.lock` を変えずに 1 か所で定義できる唯一の置き場・名前の食い違いは OQ 1）。本番の `[dependencies]` には現れない（`with_default_guard_test.rs` の見張りのまま）。
 - 数えるのは Rust の確保（`GlobalAlloc` を通る物）だけ。外の部品が `HeapAlloc` を直に呼ぶ確保は数の外（5.7）で、ヒープの記録で見る。
 - 区間の外、印の無いスレッド、仕掛け自身の中（場所の採取・印の付け）は数えずに `System` へ渡すだけ（2.3・2.4・2.7）。
-- スレッドの印は `thread_local!` の `const` 初期化の `Cell`（初期化も破棄も確保しない）。区間が開いているかはプロセスの `AtomicBool`、数はプロセスの `AtomicU64`（UI の役のスレッドと seriko のアクターの両方が数に入るため）。
+- スレッドの印は `thread_local!` の `const` 初期化の `Cell`（初期化も破棄も確保しない）。印は区間の世代の数を持ち、今開いている区間の世代と同じ印のスレッドだけを数える（前の区間で閉じ忘れたアクターが次の区間の数に混ざらない）。区間が開いているかはプロセスの `AtomicBool`、数はプロセスの `AtomicU64`（UI の役のスレッドと seriko のアクターの両方が数に入るため）。
 - 1 つのテストのバイナリの中で、区間の持ち主（`AllocSession`）は同時に 1 つ（プロセスの `Mutex` で並べる）。
 
 **印の付き方（議題 3）**
@@ -568,11 +573,12 @@ pub struct AllocSite {
 | seriko のアクター | `areka-seriko/tests/alloc_count.rs` | アクター | `spawn_seriko` の inbox を通る刻み 0 |
 | 刻みの通り道 | `areka-runtime/tests/alloc_count.rs` | loop-ticker・アクター | `spawn_loop_ticker`＋`spawn_seriko`＋`PresentBridge` の刻み 0（実時間の 16 ms の格子・数は刻みの数に依らず 0） |
 | 運び手 | `areka-actor/src/retained_tests.rs` | テストのスレッド・アクター | 温まりの後の送受 0 |
+| コマの提示（UI 側） | `areka-emo-present/src/presenter/show_alloc_tests.rs`（実 GPU） | テストのスレッド | 温まりの後、コマが進むフレームの `apply_show` から wintf の描き直しまで 0（emo2 の検体のコマの並びの 2 回目） |
 | 文字の提示 | `areka-emo-text/src/actor_present_alloc_tests.rs`（実 GPU） | テストのスレッド | 待機で面が残るフレーム 0・トーク中の文字が進まないフレーム 0（5.6） |
 | wintf の系 | `wintf/tests/alloc_count.rs`・`wintf/tests/graphics/` の実 GPU の 1 本 | テストのスレッド | 装置なしの `try_tick_world` 0・描画の木が変わらないフレーム 0・tick の門の心拍のフレーム 0 |
 | vblank | `wintf/src/runtime/tick_bridge_alloc_tests.rs` | テストのスレッド | `vsync_once` の 1 回分 0 |
 | 相 | `areka-runtime/src/frame_alloc_tests.rs` | テストのスレッド | バルーンの見え方の相・`PresentCommand` の受け取り 0 |
-| 系の全体 | `areka/src/runtime_tests/alloc_idle_tests.rs` | テストのスレッド・seriko のアクター | spine の足場で待機の並びの 2 回目 0 |
+| 系の全体 | `areka/src/runtime_tests/alloc_idle_tests.rs` | テストのスレッド・seriko のアクター | spine の足場で待機の並びの 2 回目 0。spine の足場が wintf の描画のスケジュールまで回すかを実装の初めに確かめて記録に書き、回さない部分はコマの提示・描画の木・文字の提示の実 GPU の檻で埋める |
 | トークの残骸 | `areka/src/runtime_tests/alloc_talk_tests.rs` | テストのスレッド・seriko のアクター | 同じトークを 2 回。2 回目のトークの始めから表示の終わりまでを 1 つの区間にし、`assert_eq!(tally.live_delta(), 0)` |
 
 **較正（5.5・10.4）**
@@ -672,7 +678,8 @@ where
 | 要件 | 5.1, 5.2, 5.3, 5.6, 6.3 |
 
 **State Management**
-- **memo を先に**: `present_frame` は初めに `FrameMemo` を問い、当たれば作業の入れ物も引く鍵も作らずに抜ける（待機で面が残る間と、トーク中の文字が進まないフレーム）。
+- **フレームの全体の鍵を先に**: 今の `FrameMemo` は場所ごとの物で `present_actor` の途中で引かれ、鍵にスクロール・原点・`\_l` の手動の位置を含まない。当たった後もスクロールの判定・印の出し入れ・`render_styled`・`present_markers` は毎フレーム回るので、`FrameMemo` だけで頭から抜けると描画が変わる（6.3）。そこで、フレームの全体が前と同じことを示す鍵 `FrameWholeKey` を明示して持つ。中身は場所ごとの `FrameKey` の並び・解決済みの文字の設定・スクロールの状態・出す印・拡大率と原点・装置の世代・片付けの残り（消す面の数）。`present_frame` は初めにこの鍵を前のフレームの鍵と比べ（比べは借用・鍵は持ち主の欄に上書きして持つので確保しない）、同じなら作業の入れ物も引く鍵も作らずに抜ける（待機で面が残る間と、トーク中の文字が進まないフレーム）。
+- **門の見張り**: 試験の足場で、門を通した答え（描いた面と印）と、門を外して全部回した答えを毎フレーム比べるテストを置く（鍵の欄の漏れで描画が変わるのを捕まえる）。
 - **当たらないフレーム**: `places`・`boxes`・`presented`・`placed_markers`・`overhangs`・`gone`・装飾の `runs`／`underlines`／`ids` は、アクターの状態が持つ作業の入れ物を `clear` して使う。
 - **写しを軽く**: `GlyphRunContent.glyphs` を `Arc<[PositionedGlyph]>` にし、組み上げの時に 1 度作る。`LineKey` は中身を `Arc` で持ち、比べは借用で行う。`line_text` は行の字を借りて返す。行の絵の控え（`LineLayoutStore`）を引く鍵は借用で比べる。`ResolvedFont` は `Arc` で共有する。
 - **文字が 1 つ進むフレーム**: 伸びる最後の行を記録し直す（`dots`・`tiles`・CommandList・タイルの `CreateBitmap`）のは一時の確保として許す（5.6）。その時の作業の物はトークの持ち主が持ち、トークの終わりに返す（TalkLifetimeOwnership）。
@@ -681,6 +688,17 @@ where
 **実装の注記**
 - Integration: `actor_frame_memo_tests.rs`・`actor_runtime_frame_tests.rs`・描画の読み戻しのテストを緑のまま保つ（6.3）。純粋層の一覧（`PURE_SOURCES`／`SOURCES_OUTSIDE_THE_PURE_SCAN`）に新しいファイルを載せる。
 - Risks: `draw_metrics.rs`（字の幅の控え）は持ち場の外。台本が届いた時の組み上げ（`advance_styled` の `font_key`）は 5.6 で許すので触らない。原因の調べでそこが段に効くと分かった時だけ「持ち場の外との順の合わせ」の手順に乗せる。
+
+#### PresenterFrameIdle
+
+| 欄 | 中身 |
+|---|---|
+| 役 | コマが進むフレームの UI 側の提示（`apply_show` → 描く計画 → wintf の描き直しの依頼）を、温まりの後は確保しない形にする |
+| 要件 | 5.1, 5.3, 6.1, 6.3 |
+
+- 作業の入れ物は presenter が持ち、`clear` して使い回す。描く計画の控え（`cache.rs`・鍵は `PatternState`）が当たるコマは、計画を作らずに控えから借りる。
+- 既存の `FrameBudget` の 0 の檻（名を付けた発生点）は残す。発生点の外の確保（bevy の内部・作業の入れ物・写し）は AllocGates の「コマの提示（UI 側）」で数える。
+- Validation: presenter の既存のテスト（`snapshot_tests.rs`・`timing_tests.rs`・`transition_record_tests.rs` ほか）を緑のまま、AllocGates の「コマの提示（UI 側）」で 0。
 
 #### DrawTreeIdle
 
