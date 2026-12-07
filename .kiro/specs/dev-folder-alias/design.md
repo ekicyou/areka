@@ -48,7 +48,7 @@
 - `areka-runtime` と `areka-ghost` に新しいファイルを足さない（テストも既存の兄弟ファイルへ足す）。
 
 ### Revalidation Triggers
-- `BasewareRoots` を作り直す所が増えたとき（`BasewareRoots::new` で作り直すとエイリアスが落ちる。持ち越すなら `with_roots`）。
+- `BasewareRoots` を作り直す所が増えたとき（`BasewareRoots::new` で作り直すとエイリアスが落ちる。並びの編集で持ち越すなら `with_roots`）。インストールの入れ先（`install_root`・`CatalogDestinations::new`）は必ず `without_aliases()` で作り、`with_roots` に揃えない（エイリアスの `GhostEntry.root` は作業フォルダそのものなので、入れ先が作業フォルダを答えてしまう）。
 - `resolve_with_shell` のシェルの欄の約束（名前か絶対パスか）を変えるとき。
 - `union`・`balloons_for` の探す順を変えるとき（`NoBalloon` の条件＝`boot_config_last_resort_tests.rs`・`ghost_switch_last_resort_tests.rs`）。
 - 鍵の表に名前で書ける覚える値の行を足すとき（エイリアスの受け口の特別扱いが方針の例外として残っていることの見直し）。
@@ -58,7 +58,7 @@
 
 ### Existing Architecture Analysis
 - 根の並び `BasewareRoots`（`areka-ghost/src/catalog_roots.rs`）は値型で、起動のときに 1 回 `resolve_roots`（`areka-session/src/roots/mod.rs`）が決め、`BootContext.roots` として全部の呼び手（約 25 か所）が `&BasewareRoots` を渡して和の部品を呼ぶ。和・隠れ・引き当ては `union` 1 本に集まる。
-- 本番で `BasewareRoots::new` を呼ぶ所は 7 か所（出どころの `roots/resolve.rs:188` を含む）で、並びを作り直す所はそのうち 6 か所。`ctx.roots` へ代入し直すのは `roots/edit.rs:289` だけで、ほかは写し。持ち越しが要るのは `boot_config.rs:235`（`--ghost` の一時の置き場）と `crates/areka/src/roots/edit.rs` の 3 か所。`install_root` と `CatalogDestinations::new` の作り直しは、入れ先からエイリアスを落とす働きとしてそのまま使う。
+- 本番で `BasewareRoots::new` を呼ぶ所は 7 か所（出どころの `roots/resolve.rs:188` を含む）で、並びを作り直す所はそのうち 6 か所。`ctx.roots` へ代入し直すのは `roots/edit.rs:289` だけで、ほかは写し。持ち越しが要るのは `boot_config.rs:235`（`--ghost` の一時の置き場）と `crates/areka/src/roots/edit.rs` の 3 か所。`install_root` と `CatalogDestinations::new` の作り直しは、意図を名前に出す口 `without_aliases()` に替えて、入れ先からエイリアスを落とす。
 - シェルはゴーストのフォルダの下だけで探し、マウントは名前で運ぶ（`resolve_with_shell(ghost_root, enc, shell: Option<&str>)`）。シェルの名前を運ぶ所のうち `switch_assets.rs`（`windows` を使う）と `ghost_session_handle.rs::current_shell_folder`（同）は触れない。
 - 覚える値の行は鍵の表（`keytable.rs`）の `file(...)` の行で、どれも `FixedWriterOnly`。決まった書き手（`Kvs::put`）は表の住み場所に従ってファイルへ書き、名前の書き手（`Kvs::set`）は断られる。
 
@@ -147,7 +147,7 @@ graph TB
 ### Modified Files
 | ファイル（今の行数） | 変えること | windows |
 |---|---|---|
-| `crates/areka-ghost/src/catalog_roots.rs`（301） | `Aliases`・`ShellAlias`・`AliasKind`・`AliasUnusable`・`ShellHidden`・`GhostShells` の型、`BasewareRoots::{with_aliases, aliases, with_roots}`、`union` の先頭の層、`survey` のシェルの隠れ、`balloons_for` の 3 段、`shells_for`・`shell_alias_dir`・`is_alias_origin`・`vet_aliases`。見込み 550 行 | 使わない |
+| `crates/areka-ghost/src/catalog_roots.rs`（301） | `Aliases`・`ShellAlias`・`AliasKind`・`AliasUnusable`・`ShellHidden`・`GhostShells` の型、`BasewareRoots::{with_aliases, aliases, with_roots, without_aliases}`（`install_root` は `without_aliases()` で引く）、`union` の先頭の層、`survey` のシェルの隠れ、`balloons_for` の 3 段、`shells_for`・`shell_alias_dir`・`is_alias_origin`・`vet_aliases`。見込み 550 行 | 使わない |
 | `crates/areka-ghost/src/catalog.rs`（499） | 1 フォルダを直に見る `ghost_at`・`balloon_at`・`shell_at`（crate の中）。`scan_*` の本体をそれで書き直す | 使わない |
 | `crates/areka-ghost/src/catalog_roots_tests.rs`（270） | 和の先頭の層・隠れ・`vet_aliases`・`is_alias_origin`・`install_root` がエイリアスを見ないこと・`with_roots` の持ち越し | 使わない |
 | `crates/areka-ghost/src/catalog_roots_ghost_balloon_tests.rs`（169） | バルーンの 3 段・`shells_for`・`shell_alias_dir` | 使わない |
@@ -175,7 +175,8 @@ graph TB
 | `crates/areka/src/mcp/set_property.rs`（232） | エイリアスの鍵の受け口（App の層だけ）・検査・答え。見込み 300 行 | 使わない |
 | `crates/areka/src/install/judge.rs`（269） | `alias_target_refused`・`destination_of` のエイリアスの腕 | 使わない |
 | `crates/areka/src/install/procedure.rs`（547） | 照合の直後の断りの腕（warn＋`OnInstallFailure`＝`unsupported`） | 使わない |
-| `crates/areka/src/install/destination.rs`（216） | 元の並びを持ち、起動中のゴーストがエイリアス由来なら宛先に使わない | 使わない |
+| `crates/areka/src/install/destination.rs`（216） | 入れ先の並びを `without_aliases()` で作る・元の並びを持ち、起動中のゴーストがエイリアス由来なら宛先に使わない | 使わない |
+| `crates/areka/src/install/destination_tests.rs` | エイリアス付きの並びでもエイリアスの下を答えないこと | 使わない |
 | `crates/areka/src/install/worker.rs`（459） | 入れた物がエイリアスに隠れるときの info | 使わない |
 | `crates/areka/src/update/mod.rs`（264） | `TargetSpec.alias: bool` | 使わない |
 | `crates/areka/src/update/desk.rs`（819） | `alias` の印を付ける・`updateother` のシェルを `shells_for` から引く | 使わない |
@@ -288,7 +289,8 @@ sequenceDiagram
 | 6.4 | 飛ばしたら置き場の同じ名前 | AliasLayer | 使えない行は層に入らない | 名前で探す |
 | 6.5 | 記憶の名前が見つからないとき | （変えない） | 既存の段 | — |
 | 6.6 | 起動を止めない・箱を出さない | AliasRead・AliasReport | warn だけ | — |
-| 7.1 | エイリアスとその親を宛先にしない | InstallGuard | `CatalogDestinations::new`・`with_running` | — |
+| 6.7 | 置き場の項目と実体が重なるエイリアスを飛ばす | AliasLayer | `vet_aliases`（`inside_root`・`canonicalize`） | 表の決め |
+| 7.1 | エイリアスとその親を宛先にしない | InstallGuard | `without_aliases()`・`CatalogDestinations::new`・`with_running` | — |
 | 7.2 | 置き場の決め方で入れる | InstallGuard | エイリアスを落とした並び | — |
 | 7.3 | 入れた物が隠れる info・切替はエイリアス | InstallGuard | `note_hidden_by_alias` | — |
 | 7.4 | 動いているエイリアスのゴーストの同名 | InstallGuard | `destination_of`・`with_running` | — |
@@ -460,8 +462,8 @@ pub fn alias_env_set(kind: AliasKind) -> bool;
 **Responsibilities & Constraints**
 - `BasewareRoots { roots, aliases }`。`new` はエイリアス無し。`with_roots` は並びだけを替えて層を持ち越す。`roots()`・`present()`・`ghost_stores()`・`balloon_stores()`・`user_root()` は並びだけを見る（3.7）。
 - `union` は層の項目（表の順）を先に「見た」に入れてから根を走査し、同じ名前の根の項目を `Hidden { by: エイリアスのフォルダ }` で控える（3.2, 3.3）。層の項目は毎回 `catalog::ghost_at`／`balloon_at` で今のフォルダから読み直す（走行中に消えたら debug で飛ばす）。
-- 層の項目の `GhostEntry.root`／`BalloonEntry.root` はエイリアスのフォルダそのもの。入れ先の答え（`install_root`・`CatalogDestinations`）はエイリアスを落とした並びで引くので、この値は入れ先に使われない。
-- `vet_aliases` は起動の 1 回だけ、先が使えるかを見る（6.1–6.3）。加えて、先が置き場の `ghost\`・`balloon\` の直下（同じ名前の置き場の項目そのもの）なら `inside_root` で飛ばす（OPEN QUESTION 5）。
+- 層の項目の `GhostEntry.root`／`BalloonEntry.root` はエイリアスのフォルダそのもの。入れ先の答え（`install_root`・`CatalogDestinations`）は `without_aliases()` で作った並びで引くので、この値は入れ先に使われない。
+- `vet_aliases` は起動の 1 回だけ、先が使えるかを見る（6.1–6.3）。加えて、先の実体（`std::fs::canonicalize`。Windows の `\\?\` の頭は自前で外す・新しい依存は足さない）と置き場の各項目（ゴースト・バルーンのフォルダ）の実体を比べ、同じ実体・その下（直下に限らない）・その上のどれかに当たるエイリアスを `inside_root` で飛ばす（6.7）。ジャンクションで置き場の項目を作業フォルダへ向けている場合も、置き場のゴーストの中を指すシェルのエイリアスも、ここで外れる。残ったエイリアスは実体のパスで持つので、`is_alias_origin` は綴りの比べのままで正しい。
 - `balloons_for` は「ゴーストの中（同じ名前のエイリアスに隠れる）→ 和（エイリアスを含む・ゴーストの中の同じ名前は隠れる）」。`hidden` はエイリアスに隠れたゴーストの中の項目と、ゴーストの中に隠れた置き場の項目（4.1, 4.2）。
 
 **Contracts**: Service [x] / State [x]
@@ -483,6 +485,8 @@ impl BasewareRoots {
     pub fn aliases(&self) -> &Aliases;
     /// 並びだけを替え、エイリアスの層を持ち越す。
     pub fn with_roots(&self, roots: Vec<BasewareRoot>) -> Self;
+    /// インストールの入れ先を答える並び。エイリアスの層を落とす。
+    pub fn without_aliases(&self) -> Self;
 }
 
 pub struct AliasUnusable { pub kind: AliasKind, pub name: String, pub ghost: Option<String>, pub dir: PathBuf, pub reason: &'static str }
@@ -570,7 +574,7 @@ pub fn shell_alias_dir(roots: &BasewareRoots, ghost_dir: &Path, name: Option<&st
 | Requirements | 7.1–7.6, 9.2, 9.3 |
 
 **Responsibilities & Constraints**
-- 入れ先（7.1, 7.2）: `CatalogDestinations::new` は今どおり `BasewareRoots::new(kept)` で作り直す＝エイリアスが落ち、すでにある物の引き当ても新しい物の根も置き場だけで決まる。元の並び（エイリアス付き）を欄に持ち、`with_running` は起動中のゴーストがエイリアス由来なら宛先に使わない（`<作業フォルダ>` の 2 つ上を根とみなさない）。
+- 入れ先（7.1, 7.2）: `CatalogDestinations::new` は `without_aliases()` で作った並びから一時の置き場を除いて作り直す＝エイリアスが落ち、すでにある物の引き当ても新しい物の根も置き場だけで決まる。元の並び（エイリアス付き）を欄に持ち、`with_running` は起動中のゴーストがエイリアス由来なら宛先に使わない（`<作業フォルダ>` の 2 つ上を根とみなさない）。
 - 判断（`judge.rs`・fs を読まない）:
   - `destination_of`: 今のゴーストがエイリアス由来（`is_alias_origin(&facts.roots, &facts.dir)`）なら `Elsewhere`（降ろして上書きする一周へ入らない＝7.4）。
   - `alias_target_refused(manifest, facts) -> bool`: `Shell`・`Supplement` で、今のゴーストがエイリアス由来なら真（7.5）。
@@ -644,7 +648,8 @@ pub fn shell_alias_dir(roots: &BasewareRoots, ghost_dir: &Path, name: Option<&st
 - **Unit（areka-ghost `catalog_roots_tests.rs`・`catalog_roots_ghost_balloon_tests.rs`）**
   - ゴースト・バルーンのエイリアスが同じ名前の置き場の項目を隠し、`list_*`・`find_*`・`survey` がエイリアスを返し、`Hidden.by` がエイリアスのフォルダ（3.1–3.4, 11.1）。
   - `roots()` にエイリアスが出ない・`with_roots` が層を持ち越す・`new` は落とす・`install_root` はエイリアスに隠れた置き場の根を答える（3.7, 7.2）。
-  - `vet_aliases`: 無いフォルダ・descript 無し・`type` が balloon 以外・置き場の直下は飛ばされ、同じ名前の置き場の項目が見える（6.1–6.4, 11.3）。
+  - `vet_aliases`: 無いフォルダ・descript 無し・`type` が balloon 以外は飛ばされ、同じ名前の置き場の項目が見える（6.1–6.4, 11.3）。置き場の項目と実体が同じ・その下（置き場のゴーストの中のシェル）・その上のエイリアスは `inside_root` で飛ぶ。ジャンクションの場合も 1 本（ジャンクションは `cmd /c mklink /J` で作る・管理者の権限は要らない）（6.7）。
+  - `without_aliases()` がエイリアスの層を落とし、`install_root` がエイリアスに隠れた置き場の根を答える（7.1, 7.2）。
   - `balloons_for` の 3 段: エイリアスがゴーストの中を隠し、ゴーストの中が置き場を隠す（4.1, 4.2）。
   - `shells_for`: 結び付いたゴーストだけ・同じ名前のゴーストの下のシェルを隠す・`menu,hidden` を除く・ゴーストがエイリアスでも置き場でも効く（5.1, 5.2, 5.4–5.6）。`shell_alias_dir` は名前と既定のシェル名の両方で引ける。
   - `is_alias_origin`: エイリアスのフォルダ・その下・無関係なフォルダ・大小違いの綴り。
@@ -653,7 +658,7 @@ pub fn shell_alias_dir(roots: &BasewareRoots, ghost_dir: &Path, name: Option<&st
   - 鍵の表: 3 行が `Home::File`＋`FixedWriterOnly`。`load_scope_raw` が根の無いときに空・書いた名前と値を返す（1.2, 1.11）。
 - **Integration（本体）**
   - `set_property_alias_tests.rs`: App の層で書けて App の記憶に残り `get_property` で読める・不正な行は理由つきで断り何も書かない・環境変数のあいだは断る・ghost の層の同じ鍵は `FixedWriterOnly` で断る（1.2, 1.3, 1.10, 1.11, 2.2）。
-  - `install/procedure_alias_tests.rs`（偽の `InstallPorts`）: エイリアスのゴーストが動いているときのシェル・追加ファイルは `OnInstallFailure`＝`unsupported` で何も書かない・同じ名前のゴーストの `.nar` は置き場の根へ入る（`overwrite_running` を呼ばない）・入れた物が隠れる info（7.1–7.6, 11.2）。`destination_tests.rs` 相当の判断は `judge` の単体で見る。
+  - `install/procedure_alias_tests.rs`（偽の `InstallPorts`）: エイリアスのゴーストが動いているときのシェル・追加ファイルは `OnInstallFailure`＝`unsupported` で何も書かない・同じ名前のゴーストの `.nar` は置き場の根へ入る（`overwrite_running` を呼ばない）・入れた物が隠れる info（7.1–7.6, 11.2）。`destination_tests.rs` 相当の判断は `judge` の単体で見る。`destination_tests.rs` に 1 本足す: エイリアス付きの並びで作った `CatalogDestinations` は、起動中のゴーストがエイリアスでもエイリアスの下を答えない。
   - `update/procedure_alias_tests.rs`（`procedure_test_support.rs` の偽の口）: エイリアスの対象は `run_engine` を呼ばず `Begin` → `Failure(readonly)`・総括 Ex の欄が `NG`＋`readonly`・同じ一回のほかの対象は今どおり（8.1–8.6, 11.2）。`desk_resolve_tests.rs` で `alias` の印と `updateother` のシェルのエイリアス。
   - `boot_resolve_tests.rs`: 前回のシェルの名前・既定のシェル名がエイリアスに当たれば絶対パスを返す（5.3）。
   - `shell_balloon_switch_tests.rs`: エイリアスのシェルへの切替の依頼の欄が絶対パス（5.3）。
@@ -665,17 +670,18 @@ pub fn shell_alias_dir(roots: &BasewareRoots, ghost_dir: &Path, name: Option<&st
 
 ## Open Questions / Risks
 
-設計の議論の段で決める項目（下書きはここに書いた前提で組んだ）:
+設計の議論で確定した事項（2026-12-07・全議題を推奨案で確定）:
 
-1. **鍵の表の数のテスト**: 方針（ファイルの行は全部 `FixedWriterOnly`）と方針のテストは変えないが、`production_table_has_12_file_rows_and_4_fast_rows` の数は 12 → 15 に改める前提。数も変えない形（鍵の表に行を足さず、MCP の受け口と起動の読みだけで型を付けない名前を直に書く）は、`get_property` の読み返しと番人の外の直書きの特別扱いが増えるので採らなかった。
-2. **環境変数の行の区切り**: 記憶と同じ `|` を前提（`;` はフォルダ名に使えるので取りこぼす）。`cmd.exe` では `set "AREKA_ALIAS_GHOST=a|b"` のように引用符が要る。`AREKA_ROOT` と同じ `;` に揃える案もある。
-3. **シェルの行の書式**: `<ゴーストのフォルダ名>><作業フォルダ>`（`>` は名前にもパスにも使えない字）を前提。
-4. **更新の断りの順**: `homeurl` の確かめより前に断る（`homeurl` の無い対象も失敗として知らせる）前提。ukadoc に合わせて `OnUpdate(Other)Begin` を先に送る前提。
-5. **置き場の直下を指すエイリアス**: 先が置き場の `ghost\`・`balloon\` の直下（同じ名前の置き場の項目そのもの）なら `inside_root` で飛ばす前提（要件 6 の理由の一覧に無い、設計で足した理由）。飛ばさないと、その置き場の項目へのインストールがエイリアスのフォルダへ書く（7.1 に反する）。
-6. **書く時点の検査の範囲**: 起動で飛ぶ行（空・相対・使えない字・名前が作れない）と今フォルダが無い行を断る前提。重複は断らない（起動で先が勝つ）。形（descript の有無）は書く時点では見ない（起動で warn）。
-7. **環境変数のあいだの `set_property`**: その種類の環境変数が在れば書かずに断る前提（2.2 の読み方）。
-8. **`doc/ssp-mcp/areka-tools.md` の答えの表**: 答えの文の正本なので 3 行を足す前提（要件 10.5 の「ほかの spec の行」は `dist/README.txt` の話）。
-9. **一覧の並べ方**: シェルの一覧はエイリアスとゴーストの下を合わせてフォルダ名の順、バルーンの候補は「ゴーストの中が先・和が後（エイリアスは和の中）」の今の形の前提（3.8 の「印を付けない」と揃える）。
+1. **作業フォルダの守りの比べ方**: 起動の `vet_aliases` で先の実体（`canonicalize`）と置き場の各項目の実体を比べ、同じ・その下・その上に当たるエイリアスを `inside_root` で飛ばす（要件 6.7）。ジャンクションと、置き場のゴーストの中を指すシェルのエイリアスもここで外れる。残ったエイリアスは実体のパスで持つので、`is_alias_origin` は綴りの比べのまま。
+2. **入れ先からエイリアスを落とす口**: `install_root`・`CatalogDestinations::new` は `without_aliases()` で作る（暗黙に `BasewareRoots::new` が落とす働きに頼らない）。`destination_tests.rs` に、エイリアス付きの並びでもエイリアスの下を答えないテストを 1 本足す。
+3. **鍵の表の数のテスト**: 方針（ファイルの行は全部 `FixedWriterOnly`）と方針のテストは変えず、`production_table_has_12_file_rows_and_4_fast_rows` の数だけ 12 → 15 に改める。
+4. **環境変数の行の区切り**: 記憶と同じ `|`（書式を 1 つにし、読む関数も 1 本）。`cmd.exe` の引用符の要ることを説明書に書く。
+5. **シェルの行の書式**: `<ゴーストのフォルダ名>><作業フォルダ>`。
+6. **更新の断りの順**: `homeurl` の確かめより前に断り、ukadoc に合わせて `OnUpdate(Other)Begin` → `OnUpdate(Other)Failure`（`readonly`）。
+7. **書く時点の検査の範囲**: 空・相対・使えない字・名前が作れない・今フォルダが無い行を理由つきで断る。重複と descript の形は書く時点では見ない（起動で先が勝つ・warn）。
+8. **環境変数のあいだの `set_property`**: その種類の環境変数が在れば書かずに断り、効いている変数名を答える。
+9. **`doc/ssp-mcp/areka-tools.md` の答えの表**: ⑻ の答えの表に 3 行だけ足す。同じウェーブの `mcp-user-response` も同じ文書に新しいツールの節を足すので、触るのは ⑻ の表の行だけにし、マージで重なりを確かめる。
+10. **一覧の並べ方**: シェルの一覧はエイリアスとゴーストの下を合わせてフォルダ名の順、バルーンの候補は今の並べ方（ゴーストの中が先・エイリアスを含む和が後）。印は付けない。
 
 Risks:
 - `switch_assets.rs`（`windows` を使う）がシェルの欄を素通しするだけであることは読んで確かめたが、実装の最初のタスクで切替の決定論テストで固める。
