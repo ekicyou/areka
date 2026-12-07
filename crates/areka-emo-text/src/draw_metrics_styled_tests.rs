@@ -818,3 +818,44 @@ fn a_small_cap_refuses_failures_by_suppressing_the_look_and_never_exceeds_the_ca
     check(&cache);
     assert_eq!(cache.weight(), 0);
 }
+
+/// 控えの累計は台詞の切れ目に debug で 1 行。測りが増えていない切れ目では出さない。
+#[test]
+fn talk_boundary_logs_the_cumulative_cache_once_per_new_probes() {
+    use std::rc::Rc;
+
+    use log_capture_kit::{ExpectField, capture};
+
+    use super::super::FontCatalog;
+    use super::super::probe_cache::ProbeCache;
+
+    let msg = "字の幅の控えの累計";
+    let cache = ProbeCache::with_cap(1024);
+    let own = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let other = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let count = |events: &[log_capture_kit::CapturedEvent]| {
+        events.iter().filter(|e| e.message() == msg).count()
+    };
+
+    let (_, events) = capture(|| cache.reset_talk(own));
+    assert_eq!(count(&events), 0, "測っていなければ出さない");
+
+    cache.note_probe();
+    cache.note_probe();
+    let (_, events) = capture(|| {
+        cache.reset_talk(own);
+        cache.reset_talk(other);
+    });
+    assert_eq!(count(&events), 1, "切れ目は場所の数によらず 1 行");
+    let line = events.iter().find(|e| e.message() == msg).unwrap();
+    assert_eq!(line.level, tracing::Level::DEBUG);
+    assert_eq!(line.expect_field("probes"), "2");
+    assert_eq!(line.expect_field("overflows"), "0");
+    assert_eq!(line.expect_field("peak"), "0");
+    assert_eq!(line.expect_field("cap"), "1024");
+
+    let (_, events) = capture(|| cache.reset_talk(own));
+    assert_eq!(count(&events), 0, "測りが増えていなければ出さない");
+    cache.leave_talk(own);
+    cache.leave_talk(other);
+}

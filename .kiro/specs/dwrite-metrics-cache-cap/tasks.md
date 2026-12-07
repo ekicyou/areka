@@ -33,7 +33,7 @@
   - _Dispatch: standard — 引きと入れの分岐を design.md の流れから組み、呼び手まで通す_
   - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 4.1, 4.3, 5.1, 7.5_
 
-- [ ] 3. 控えを閉じる記録が本番の終わりで出るかを短い走りで確かめ、出なければ台詞の切れ目ごとの debug の行へ替える
+- [x] 3. 控えを閉じる記録が本番の終わりで出るかを短い走りで確かめ、出なければ台詞の切れ目ごとの debug の行へ替える
   - 本体の短い走り（実機の根と一時フォルダはワークツリーの `target\` の下）を 1 本取り、`run.log` に控えを閉じる info の行が出ることを確かめる。メモリと記録を見るだけの走りなので排他テストの机は取らない
   - 出なければ、同じ欄を debug で台詞の切れ目ごと（控え全体で 1 行）に出す形へ替え、5.2 の走りに `-RustLogExtra areka_emo_text::draw::metrics=debug` を足すと決める（`tools/perf` は直さない）
   - 完了の姿: 走りの `run.log` に控えの累計の行（info か、替えた後の debug）が出たことと、その走りの記録の場所を spec の記録に残す
@@ -84,3 +84,4 @@
 - 控えの info 2 行は `draw_probe_cache.rs` から出るので、既定の target は `areka_emo_text::draw::probe_cache`（design の Monitoring の括弧の `draw::metrics` は書き違い）。3 で debug の行に替えるなら、`-RustLogExtra` は `areka_emo_text::draw::probe_cache=debug` にするか、行を `draw_metrics.rs` から出す。
 - `ProbeCond`・`ProbeCache` の impl に付けた `#[allow(dead_code)]` は、2 で計測器が使い始めたら外す。
 - 試験だけの口 `ProbeCache::probes()` は 2 の後に試験のビルドで未使用の警告が出る。4.1 の統合試験で使えば消える。
+- 3 の走りで控えを閉じる info の行は出なかったので、台詞の切れ目ごとの debug「字の幅の控えの累計」へ替えた（記録は research.md「控えの累計の記録の走り」）。5.2 の走りには `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足す。

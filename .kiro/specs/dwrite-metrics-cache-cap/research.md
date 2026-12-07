@@ -229,7 +229,7 @@
 ### 調べ 3: 記録の level と target（調べ 3）
 - **Sources Consulted**: `.kiro/steering/logging.md`（info＝ライフサイクル）、`tools/perf/invoke-perf-run.ps1:212`（既定の `RUST_LOG` は `info,areka_emo_present=debug`）、`invoke-perf-run.ps1` の smoke の auto-exit（走りは自分で終わる）。
 - **Findings**: info なら `-RustLogExtra` なしで実走の記録に載る。`tools/perf` を直す要が無い。
-- **Implications**: 上限に初めて届いた行と、控えを閉じる行（累計）の 2 つを info で足す。target は既定（`areka_emo_text::draw::metrics`）。字ごとの行は出さない。
+- **Implications**: 上限に初めて届いた行と、控えを閉じる行（累計）の 2 つを info で足す。target は既定（`areka_emo_text::draw::probe_cache`）。字ごとの行は出さない。
 
 ### 調べ 4: `ResolvedFont::height` は拡大率で変わるか（調べ 4）
 - **Sources Consulted**: `draw.rs:141-166`（`ResolvedFont::height` の doc「image px」）、`actor_decoration.rs:229-250`（`resolve_with_background(model, background)`）、`actor_attach.rs:313-360`（`refresh_actor_binding`）。
@@ -286,7 +286,7 @@
 - **Follow-up**: 議論の段の議題（設計の Open Questions 3）。
 
 ### Decision: 記録（8）
-- **Selected Approach**: 上限に初めて届いたら info を 1 行（控えの寿命に 1 回）。控えを閉じるときに info を 1 行（測った回数・空けた回数・帳簿の最大）。
+- **Selected Approach**: 上限に初めて届いたら info を 1 行（控えの寿命に 1 回）。台詞の切れ目に控えの累計（測った回数・空けた回数・帳簿の最大）を debug で 1 行（控え全体で 1 行・測った回数が増えたときだけ・target `areka_emo_text::draw::probe_cache`）。
 - **Rationale**: 既定の `RUST_LOG` で実走に載り、`tools/perf` を直さずに要件 5.3 の数を取れる。字ごと・空けるごとの行は出さない。
 
 ### Decision: 試験の口と置き場（9）
@@ -313,4 +313,11 @@
 3. 空け方は表を丸ごと手放す（古い台詞の段 → 残す段 → 自分の成功）。引きに書き込みを足さず、表の並びに頼らない。
 4. 上限は重み 4 MiB（実の最大 約 6.1 MB・底の 約 2.5 %）。
 5. 控えの寿命は `TextLayerRuntime` と同じ。
-6. 控えを閉じる記録は `Drop` の info 1 行。実装の最初で smoke の走りで出ることを確かめ、出なければ debug の台詞の切れ目ごとの行へ替える。
+6. 控えを閉じる記録は `Drop` の info 1 行。実装の最初で smoke の走りで出ることを確かめ、出なければ debug の台詞の切れ目ごとの行へ替える（走りの結果で debug の行へ替えた。下の「控えの累計の記録の走り」）。
+
+## 控えの累計の記録の走り
+
+- 走り 1（替える前）: 本体の短い走り（short・dev・emo2・机なし）を 1 本。コマンドは `pwsh -NoProfile -File tools/perf/invoke-perf-run.ps1 -Profile short -Build dev -GhostRoot <ワークツリー>\target\nar-samples\manual\emo2\ghost\emo2 -BalloonRoot <ワークツリー>\target\nar-samples\manual\emo2\ghost\emo2\balloon\emo2-kakukaku -OutDir <ワークツリー>\target\dwrite-metrics-cache-cap\task3-short -ConfirmQuiet`（2 つの根は `nar-sample-path -- emo2` の `folder=`・`balloon.emo2-kakukaku=`）。記録は `target\dwrite-metrics-cache-cap\task3-short\run.log`。字は組まれた（`areka_emo_text::actor::present` の装着の行がある）が、「字の幅の控えを閉じる」の行は 0 行。
+- 替えた形: `Drop` の info をやめ、`ProbeCache::reset_talk` の中で debug の「字の幅の控えの累計」（欄 `probes`・`overflows`・`peak`・`cap`）を出す。台詞の切れ目ごとに控え全体で 1 行で、前の行から測った回数が増えたときだけ出す。
+- 走り 2（替えた後）: 走り 1 と同じコマンドに `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足し、`-OutDir` を `task3-short-debug` にした。記録は `target\dwrite-metrics-cache-cap\task3-short-debug\run.log`。行は 31 行で、最後の行は `DEBUG areka_emo_text::draw::probe_cache: 字の幅の控えの累計 probes=201 overflows=0 peak=13024 cap=4194304`。
+- 決め: 5.2 の走りは `-RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足す（target は `draw::probe_cache` で、`draw::metrics` ではない）。

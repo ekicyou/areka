@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use tracing::info;
+use tracing::{debug, info};
 
 use super::{FontCatalog, FontFace};
 use crate::layout::GlyphInk;
@@ -224,6 +224,7 @@ pub(crate) struct ProbeCache {
     talks: RefCell<Vec<Option<TalkSlot>>>,
     reached: Cell<bool>,
     probes: Cell<u64>,
+    logged: Cell<u64>,
     overflows: Cell<u64>,
     peak: Cell<usize>,
 }
@@ -244,6 +245,7 @@ impl ProbeCache {
             talks: RefCell::new(Vec::new()),
             reached: Cell::new(false),
             probes: Cell::new(0),
+            logged: Cell::new(0),
             overflows: Cell::new(0),
             peak: Cell::new(0),
         }
@@ -461,6 +463,16 @@ impl ProbeCache {
             t.probes.reset()
         });
         self.release(freed);
+        // Drop で出しても本番の終わりの run.log には残らないので、台詞の切れ目で出す。
+        if self.probes.get() > self.logged.replace(self.probes.get()) {
+            debug!(
+                probes = self.probes.get(),
+                overflows = self.overflows.get(),
+                peak = self.peak.get(),
+                cap = self.cap,
+                "字の幅の控えの累計"
+            );
+        }
     }
 
     /// 計測器を捨てるとき: 席の表を手放して重みを返し、席を空ける。
@@ -517,19 +529,5 @@ impl ProbeCache {
             .map(|s| s.probes.weight())
             .sum();
         kept + conds + talks
-    }
-}
-
-impl Drop for ProbeCache {
-    fn drop(&mut self) {
-        if self.probes.get() > 0 {
-            info!(
-                probes = self.probes.get(),
-                overflows = self.overflows.get(),
-                peak = self.peak.get(),
-                cap = self.cap,
-                "字の幅の控えを閉じる"
-            );
-        }
     }
 }

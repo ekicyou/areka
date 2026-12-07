@@ -31,7 +31,7 @@
 - 字の幅の控えの持ち方: 残す段（全部の場所で 1 つ）と台詞の段（場所ごと）の 2 段、その鍵、その寿命。
 - 控えの重み（1 件・1 鍵・1 条件のバイト）と、全部の場所をまたいだ上限 1 つ、上限に届いたときの空け方。
 - 測れなかった字の覚え方（上限の下でも同じ台詞のあいだに同じ失敗を記録し直さない形）。
-- 上限に初めて届いた記録 1 行と、控えを閉じるときの累計の記録 1 行。
+- 上限に初めて届いた記録 1 行と、台詞の切れ目ごとの控えの累計の記録（debug・控え全体で 1 行）。
 - 控えを文字層のランタイムで 1 つ作り、場所の描画の資源を作るところへ渡す口（`build_actor_render`・`DWriteMetrics::new_shared` の引数）。
 - 兄弟の決定論テスト（上限・測り直し・取り違えなし・台詞の切れ目・重みの式）と、release の待機の走り 1 本の判定の記録。
 
@@ -54,7 +54,7 @@
 - `DWriteMetrics::new_shared` の引数（控え `Rc<ProbeCache>` が増える）と可視性（`pub` → `pub(crate)`。crate の外の呼び手は 0）。crate の外の入口 `DWriteMetrics::new` の形は変えない。
 - 値が「測りの条件と字」だけで決まるという前提（`ProbeCond` の欄）。`try_create_format` の引数・`DirectionRecipe` の欄・`probe` が読む書式の設定を増やす変更（次のウェーブの `windows-rs-migration` を含む）は、`ProbeCond` に同じ欄を足さないと場所の間で値を取り違える。
 - 控えの寿命が `ActorRender` から `TextLayerRuntime` へ移る（再追従・装置の作り直しで残す段が残る）。`FrameMemo` の doc（「`ActorRender` の寿命の間変わらない字幅」）の前提は値の決定論で保たれる。
-- 新しい記録の行 2 つ（上限に届いた・控えを閉じる）。`tools/perf` が字面で読む行は増えない。
+- 新しい記録の行 2 つ（上限に届いた・控えの累計）。`tools/perf` が字面で読む行は増えない。
 
 ## Architecture
 
@@ -218,7 +218,7 @@ flowchart TD
 | 4.3 | 既存の記録の行を変えない | DWriteMetrics | 既存の `warn!`・`error!` の行に触らない | — |
 | 5.1 | 上限前は測り直しを増やさない | ProbeCache・DWriteMetrics | 上限前は何も空けない・引きは書き込まない | — |
 | 5.2 | release の long の走りで判定が通る | 検証の手順 | `invoke-perf-run.ps1`・`judge-perf.py` | — |
-| 5.3 | 通らないとき走りの数と測った回数を並べる | ProbeCache（Drop の記録）・検証の手順 | 控えを閉じる記録の `probes` | — |
+| 5.3 | 通らないとき走りの数と測った回数を並べる | ProbeCache（台詞の切れ目の累計の記録）・検証の手順 | 控えの累計の記録の `probes` | — |
 | 6.1 | 3 つ以上の場所で上限を超えない | 試験 | `ProbeCache::with_cap`・`weight` | — |
 | 6.2 | 捨てた字の測り直しがビットで同じ | 試験 | `probes`・`f32::to_bits` | — |
 | 6.3 | 見た目か書字方向の違う場所で取り違えない | 試験 | 自前の控えの計測器との突き合わせ | — |
@@ -316,7 +316,6 @@ impl ProbeCache {
     #[cfg(test)] pub(crate) fn cap(&self) -> usize;
 }
 
-impl Drop for ProbeCache { /* 測った回数が 0 でなければ info! を 1 行 */ }
 ```
 
 - Preconditions: UI スレッドから呼ぶ。`admit` の `own` は入れようとしている計測器自身の台詞の段。
@@ -492,9 +491,9 @@ impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し�
 
 ### Monitoring
 
-- 上限に初めて届いたとき（`admit` が初めて `weight + bytes > cap` を見たとき）、info を 1 行（控えが生きている間に 1 回）: 文言「字の幅の控えが上限に届いた——成功した字を捨てて、要るときに測り直す」、欄 `cap`・`weight`・`kept`（残す段の件数）・`conds`。target は既定（`areka_emo_text::draw::metrics`）。既定の `RUST_LOG`（`info,…`）で実走の記録に載る。字を捨てるたびには出さない（要件 4.2）。
-- 控えを閉じるとき（`ProbeCache` の `Drop`・測った回数が 0 でなければ）、info を 1 行: 文言「字の幅の控えを閉じる」、欄 `probes`（測った回数・上限で捨てた字の測り直しを含む）・`overflows`（空けた回数）・`peak`（帳簿の最大）・`cap`。待機の走りの判定が通らなかったときに並べる数（要件 5.3）の源。
-- この行が本番の終わりで実際に出るか（自動の終わりで `TextLayerRuntime` の最後の `Rc` が記録の流しより先に落ちるか）はコードを読むだけでは決まらない。実装の最初のタスクで短い smoke の走りを 1 本取り、この行が `run.log` に出ることを確かめる。出なければ、同じ欄を `debug` で台詞の切れ目ごと（`reset_talk` の中・控え全体で 1 行）に出す形へ替え、検証の手順の走りに `invoke-perf-run.ps1 -RustLogExtra areka_emo_text::draw::metrics=debug` を足す（`tools/perf` は直さない）。
+- 上限に初めて届いたとき（`admit` が初めて `weight + bytes > cap` を見たとき）、info を 1 行（控えが生きている間に 1 回）: 文言「字の幅の控えが上限に届いた——成功した字を捨てて、要るときに測り直す」、欄 `cap`・`weight`・`kept`（残す段の件数）・`conds`。target は既定（`areka_emo_text::draw::probe_cache`）。既定の `RUST_LOG`（`info,…`）で実走の記録に載る。字を捨てるたびには出さない（要件 4.2）。
+- 台詞の切れ目（`ProbeCache::reset_talk` の中・前の行から測った回数が増えたときだけ）、debug を 1 行（控え全体で 1 行・場所の数によらない）: 文言「字の幅の控えの累計」、欄 `probes`（測った回数・上限で捨てた字の測り直しを含む）・`overflows`（空けた回数）・`peak`（帳簿の最大）・`cap`。target は `areka_emo_text::draw::probe_cache`。待機の走りの判定が通らなかったときに並べる数（要件 5.3）の源。
+- 控えを閉じるとき（`Drop`）に出す形は、短い走りで本番の終わりの `run.log` に残らなかったので取らない。検証の手順の走りは `invoke-perf-run.ps1 -RustLogExtra 'areka_emo_text::draw::probe_cache=debug'` を足してこの行を載せる（`tools/perf` は直さない）。
 - 既存の行（`warn!`・`error!` の文言・欄・レベル・target）は変えない（要件 4.3）。
 
 ## Testing Strategy
@@ -525,7 +524,7 @@ impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し�
 
 1. 直しの後の release 版で、排他テストの机を取り、`tools/perf/invoke-perf-run.ps1 -Profile long -Build release`（`-ConfirmQuiet` か `-AutoQuiet`）で待機の走りを 1 本取る。short は判定の道具が合格を返さないので使わない。
 2. `tools/perf/judge-perf.py --mode verdict --build release` で判定し、判定の行と走りの記録の場所を spec の記録に残す。机は走りのあいだだけ持ち、終わったらすぐ返す。
-3. 判定が通らなければ、走りの数と、控えを閉じる記録の `probes`・`overflows`・`peak` を並べて記録し、通ったものとして扱わない。
+3. 判定が通らなければ、走りの数と、控えの累計の記録（最後の行）の `probes`・`overflows`・`peak` を並べて記録し、通ったものとして扱わない。
 - 同じウェーブの `idle-alloc-churn` のメモリの走りは机なしで並走するので、CPU を採否に使うこの走りは机を取って時刻を分ける。
 
 ## Performance & Scalability
@@ -544,7 +543,7 @@ impl Drop for DWriteMetrics { /* 台詞の段の席を空けて重みを返し�
 3. **空け方**: 上限を超えたら、古い台詞の段 → 残す段 → 自分の台詞の段の成功、の順に表を丸ごと手放す。引きに書き込みを足さない。近似の LRU と 2 世代は採らない。
 4. **上限の値**: 重み 4 MiB（残す段だけなら 65,536 件・実の最大 約 6.1 MB・底の 約 2.5 %）。
 5. **控えの寿命**: `TextLayerRuntime` と同じ（再追従・装置の作り直しで残す）。同じ書体の名前のまま書体のファイルが入れ替わる（OS の更新）と、残す段の値が古いまま残りうる。めったに無いので受け入れる。
-6. **控えを閉じる記録**: `ProbeCache` の `Drop` で info を 1 行。実装の最初のタスクで smoke の走りで出ることを確かめ、出なければ debug の台詞の切れ目ごとの行へ替える（Monitoring）。
+6. **控えの累計の記録**: `Drop` の info は本番の終わりの `run.log` に残らなかったので、台詞の切れ目ごとの debug の行（target `areka_emo_text::draw::probe_cache`）で出す。待機の走りはその target を debug で開ける（Monitoring）。
 
 危険:
 
