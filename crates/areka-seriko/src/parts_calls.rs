@@ -62,11 +62,12 @@ impl CallPlays for PartPlays<'_> {
         }
     }
 
-    fn set_acts_through(&mut self, animation: u32, through: TimePoint) {
-        if let Some(PartAnim::Playing { acts_through, .. }) =
-            self.clocks.get_mut(&(self.part, animation))
-        {
-            *acts_through = Some(through);
+    fn raise_acts_through(&mut self, now: TimePoint) {
+        let part = self.part;
+        for clock in self.clocks.range_mut((part, 0)..=(part, u32::MAX)) {
+            if let (_, PartAnim::Playing { acts_through, .. }) = clock {
+                *acts_through = Some(acts_through.map_or(now, |t| t.max(now)));
+            }
         }
     }
 
@@ -110,12 +111,12 @@ impl CallPlays for PartPlays<'_> {
         );
     }
 
-    fn playing_ids(&self) -> Vec<u32> {
+    fn each_playing(&self, f: impl FnMut(u32)) {
         self.clocks
             .range((self.part, 0)..=(self.part, u32::MAX))
             .filter(|(_, c)| matches!(c, PartAnim::Playing { .. }))
             .map(|(&(_, id), _)| id)
-            .collect()
+            .for_each(f);
     }
 }
 

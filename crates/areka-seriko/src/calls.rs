@@ -14,14 +14,14 @@ use std::collections::{BTreeSet, HashSet};
 pub(crate) trait CallPlays {
     /// 再生中なら (開始の時刻, 働きのコマを当て終えた時刻)。終わって最後のコマを残したものは数えない。
     fn playing(&self, animation: u32) -> Option<(TimePoint, Option<TimePoint>)>;
-    /// 当て終えた印をこの値にする（戻さない決まりは [`run_calls`] が受け持つ）。
-    fn set_acts_through(&mut self, animation: u32, through: TimePoint);
+    /// 再生中の全部の当て終えた印を `max(前の印, now)` にする（印を戻さない）。
+    fn raise_acts_through(&mut self, now: TimePoint);
     /// 開始の時刻 `at` で頭から始める（今の再生は置き換え、当て終えた印は無しに戻す）。
     fn start(&mut self, animation: u32, at: TimePoint);
     /// 時刻 `at` で再生と欄を外す（`-1` と同じ）。`always` が真なら止めた `always` の印を付ける。
     fn stop(&mut self, animation: u32, always: bool, at: TimePoint);
-    /// 再生中の animation の番号。
-    fn playing_ids(&self) -> Vec<u32>;
+    /// 再生中の animation の番号を 1 つずつ `f` へ渡す。
+    fn each_playing(&self, f: impl FnMut(u32));
 }
 
 /// 1 回の刻みで当てた働きのコマの結果。
@@ -60,9 +60,8 @@ pub(crate) fn run_calls<'a>(
 ) -> CallOutcome {
     // 再生ごとに次の 1 件だけを入れ、取り出したらその次を入れる（入れる数は当てる数と同じ）。
     let mut queue = BTreeSet::new();
-    for id in plays.playing_ids() {
-        push_next(&mut queue, &*plays, &animation_of, id, None, now);
-    }
+    let shared = &*plays;
+    shared.each_playing(|id| push_next(&mut queue, shared, &animation_of, id, None, now));
     let mut outcome = CallOutcome::default();
     // 1 つの時刻の中で呼び出しが始めた animation（巡回の止め）。
     let mut instant = None;
@@ -119,13 +118,7 @@ pub(crate) fn run_calls<'a>(
             push_next(&mut queue, &*plays, &animation_of, id, Some((at, k)), now);
         }
     }
-    for id in plays.playing_ids() {
-        let through = plays
-            .playing(id)
-            .and_then(|(_, t)| t)
-            .map_or(now, |t| t.max(now));
-        plays.set_acts_through(id, through);
-    }
+    plays.raise_acts_through(now);
     outcome
 }
 

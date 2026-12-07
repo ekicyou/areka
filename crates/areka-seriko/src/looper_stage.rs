@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -108,26 +107,27 @@ impl LoopRuntime {
 
     fn drop_interned_patterns(&mut self) {
         tracing::debug!(
-            entries = self.patterns.len(),
+            entries = self.interned_patterns(),
             "seriko: dropped interned pattern states"
         );
         self.patterns.clear();
     }
 
     /// 同じ中身のコマの状態の共有の表を引く（無ければ覚える）。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the tick does not look states up yet")
-    )]
-    pub(crate) fn intern_pattern(&mut self, state: &PatternState) -> PatternState {
+    #[cfg(test)]
+    pub(crate) fn intern_pattern(
+        &mut self,
+        state: &areka_emo_compose::PatternState,
+    ) -> areka_emo_compose::PatternState {
         self.patterns.intern(state)
     }
 
+    #[cfg(test)]
+    pub(crate) fn drafts(&self) -> &[areka_emo_compose::PatternState] {
+        &self.drafts
+    }
+
     /// 覚えているコマの状態の組の数。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the tick does not look states up yet")
-    )]
     pub(crate) fn interned_patterns(&self) -> usize {
         self.patterns.len()
     }

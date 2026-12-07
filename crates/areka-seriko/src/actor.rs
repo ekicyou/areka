@@ -74,7 +74,7 @@ pub enum SerikoMsg {
     /// 時間駆動ループの 1 tick（絶対の時刻）。
     ///
     /// cue と同一 inbox を FIFO 共有し、`SerikoSink::send_tick` が橋渡しする。`handle_message` の
-    /// Tick 腕が `LoopRuntime::on_tick` を回し、単一発行点 `emit_display` から発行する。
+    /// Tick 腕が `LoopRuntime::tick_into` を回し、単一発行点 `emit_display` から発行する。
     Tick { now: TimePoint },
     /// 定義の差し替えの依頼。
     ///
@@ -478,9 +478,7 @@ where
                     }
                 }
                 // 面を出したので戻したずれ（(0, 0)）を合図の後に出す。
-                for shift in loop_runtime.take_shifts() {
-                    emit_display(&mut out, shift);
-                }
+                loop_runtime.drain_shifts(&mut |shift| emit_display(&mut out, shift));
                 return Ok(ControlFlow::Continue(()));
             }
             Ok(handle_message(
@@ -629,9 +627,7 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
     msg: SerikoMsg,
 ) -> ControlFlow<()> {
     let flow = dispatch_message(resolver, bind_resolver, states, loop_runtime, out, msg);
-    for shift in loop_runtime.take_shifts() {
-        emit_display(out, shift);
-    }
+    loop_runtime.drain_shifts(&mut |shift| emit_display(out, shift));
     flow
 }
 
@@ -654,13 +650,11 @@ fn dispatch_message<O: SurfaceOutput>(
     let cue = match msg {
         // 積み残しは run_inbox の即時 return で破棄される。
         SerikoMsg::Close => return ControlFlow::Break(()),
-        // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、返る指令列を単一発行点 `emit_display`
-        // だけで発行する。表示中 slot が 1 つもない tick は on_tick が空を返す＝完全 no-op。
+        // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、出る指令を単一発行点 `emit_display`
+        // だけで発行する。表示中 slot が 1 つもない tick は何も出さない＝完全 no-op。
         SerikoMsg::Tick { now } => {
             crate::cost_diag::measure_seriko_tick(|| {
-                for cmd in loop_runtime.on_tick(now, states) {
-                    emit_display(out, cmd);
-                }
+                loop_runtime.tick_into(now, states, &mut |cmd| emit_display(out, cmd));
             });
             return ControlFlow::Continue(());
         }

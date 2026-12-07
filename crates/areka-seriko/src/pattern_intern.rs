@@ -14,17 +14,19 @@ pub(crate) struct PatternInterner {
 }
 
 impl PatternInterner {
-    /// `state` と同じ中身の共有の状態を返す。在れば確保しない。無ければ `state` の表を据えて覚える。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the tick does not look states up yet")
-    )]
+    /// `state` と同じ中身の共有の状態を返す。在れば確保しない。無ければ覚える（`state` が自分の表を
+    /// 持つ作業の表なら写しを覚え、作業の表は共有しない）。
     pub(crate) fn intern(&mut self, state: &PatternState) -> PatternState {
         if let Some(shared) = self.states.get(state) {
             return PatternState::from_shared(shared);
         }
-        self.states.insert(PatternState::from_shared(state));
-        PatternState::from_shared(state)
+        let kept = if state.owns_tables() {
+            state.unshared_copy()
+        } else {
+            PatternState::from_shared(state)
+        };
+        self.states.insert(PatternState::from_shared(&kept));
+        kept
     }
 
     /// 覚えている組の数。

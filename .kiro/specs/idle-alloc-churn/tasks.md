@@ -127,7 +127,7 @@
   - _Dispatch: standard — 答えの古さを世代で見る持ち方を組む_
   - _Requirements: 5.1, 5.2, 5.3, 6.1_
 
-- [ ] 6.4 刻みの本体を早く抜け、出口へ直に出す形にする
+- [x] 6.4 刻みの本体を早く抜け、出口へ直に出す形にする
   - 刻みは指令を列で返さず、呼び手が渡す出口へ直に出す
   - 表示中の slot が無い、または期限の来た物も抽選の境も無い刻みは何も作らずに抜ける。刻みの格子（16 ms）と抽選の境の取り方は変えない
   - 毎刻みの作業の列（再生中の id・期限・次の始まり・部品の呼び出し）は持ち主の作業の入れ物を `clear` して使う。コマが変わる刻みは作業の表から次の状態を組み、6.2 の表から同じ中身の共有の表を引いて据える
@@ -333,3 +333,4 @@
 - wintf の入力の段: `dispatch_pointer_events(world)` を直に呼ぶテストが crate の外にあるので、作業の列は `Local` でなくスレッドごとの `Cell<Vec>` の take/set で使い回す。当たりの名前（`HitTestResult.region`・`ShapeRegion.name`）は `Arc<str>`＝wintf の公開の型が変わった（版上げはリリースの側）。
 - コマの提示（UI 側）: 計画が短くなった時、後ろの描画の節は消さず `Visual.is_visible` を偽にして預け、伸びた時に `update(relink=true)` で戻す（消して作り直すと bevy の `Entities::meta` が伸びる）。空の計画でも節は target の取り外し（mount の despawn）まで残る。控えに外れる計画の組み立ての作業の入れ物は emo-compose の `PlanScratch.mix`（`MixScratch`）で使い回す（持ち場を emo-compose へ広げた）。設計の PresenterFrameIdle には書かれていない形。
 - emo-text のフレームの全体の鍵: 鍵は `actor_frame_whole.rs`（`FrameWholeKey`）。`state.actors()` の本番の走査はここへ移った（areka-runtime の `ACTOR_SCAN_SITES` も追随）。スタイルの表は消すまで増えるだけなので鍵に入れない。見張りは片付けの残りと wuc の欄を単独では動かしていない（装置の変化も `set_changed()` の模擬）。
+- seriko の刻みは面ごとの作業の表（`LoopRuntime.drafts`）へ `PatternState::copy_from` で写し込み、中身が変われば interner で共有の表を引いて据える。作業の表は共有しない（共有すると次の書き換えで `Arc::make_mut` が表を写す）。`BTreeMap` は `remove`／`retain` では葉を残すが `clear` は解放する。
