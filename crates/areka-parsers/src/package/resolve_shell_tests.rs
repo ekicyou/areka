@@ -14,7 +14,9 @@ use temp_path_kit::TempPath;
 
 use crate::charset::DefaultEncoding;
 
-use super::{GhostNames, MountError, read_ghost_names, resolve_with_shell, shiori_dir};
+use super::{
+    GhostNames, MountError, default_shell_folder, read_ghost_names, resolve_with_shell, shiori_dir,
+};
 
 /// ghost/master の descript.txt と、`shell/A`（bindgroup 1100 が既定オン）・
 /// `shell/B`（bindgroup 2200 が既定オン）の 2 つのシェルを持つ一時ツリーを作る。
@@ -109,6 +111,74 @@ fn named_shell_missing_dir_is_shell_dir_missing() {
         MountError::ShellDirMissing {
             expected: root.join("shell").join("Z"),
         }
+    );
+}
+
+/// 絶対パスの欄はそのフォルダをシェルのフォルダにし、bindgroup もそこから読む。
+#[test]
+fn absolute_path_selects_that_folder() {
+    let temp = ghost_with_two_shells("absolute_path");
+    let other = TempPath::new("parsers-resolve-shell-absolute-target");
+    fs::write(
+        other.path().join("descript.txt"),
+        "charset,UTF-8\nsakura.bindgroup3300.default,1\n".as_bytes(),
+    )
+    .expect("write target descript");
+    let abs = other.path().to_str().expect("utf-8 path");
+
+    let model =
+        resolve_with_shell(temp.path(), DefaultEncoding::Utf8, Some(abs)).expect("resolve ok");
+
+    assert_eq!(model.shell.dir, other.path());
+    assert_eq!(model.bindgroups[&0].default_on, vec![3300]);
+}
+
+/// 絶対パスの先が無ければ `ShellDirMissing` にその絶対パスを載せる。
+#[test]
+fn absolute_path_missing_dir_is_shell_dir_missing() {
+    let temp = ghost_with_two_shells("absolute_missing");
+    let missing = temp.path().join("nowhere");
+    let abs = missing.to_str().expect("utf-8 path");
+
+    let err =
+        resolve_with_shell(temp.path(), DefaultEncoding::Utf8, Some(abs)).expect_err("must fail");
+
+    assert_eq!(err, MountError::ShellDirMissing { expected: missing });
+}
+
+/// 既定のシェルのフォルダ名は `seriko.defaultsurfacedirectoryname`、無ければ `master`、
+/// 1 つのフォルダ名でない値も `master`。
+#[test]
+fn default_shell_folder_follows_default_name_rule() {
+    let named = ghost_with_two_shells("default_folder_named");
+    assert_eq!(
+        default_shell_folder(named.path(), DefaultEncoding::Utf8).as_deref(),
+        Some("A")
+    );
+
+    let bare = ghost_only("default-folder-bare", "charset,UTF-8\nname,x\n");
+    assert_eq!(
+        default_shell_folder(bare.path(), DefaultEncoding::Utf8).as_deref(),
+        Some("master")
+    );
+
+    let escaping = ghost_only(
+        "default-folder-escaping",
+        "charset,UTF-8\nseriko.defaultsurfacedirectoryname,../x\n",
+    );
+    assert_eq!(
+        default_shell_folder(escaping.path(), DefaultEncoding::Utf8).as_deref(),
+        Some("master")
+    );
+}
+
+/// descript が読めなければ `None`。
+#[test]
+fn default_shell_folder_is_none_without_descript() {
+    let temp = TempPath::new("parsers-default-folder-none");
+    assert_eq!(
+        default_shell_folder(temp.path(), DefaultEncoding::Utf8),
+        None
     );
 }
 
