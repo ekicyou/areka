@@ -334,3 +334,19 @@
   - ⑷b 20 分超で単調上昇しない: 合格（頭打ち＝定常到達）
 - 控えの累計: 「字の幅の控えの累計」の行は 104 行。最後の行は `DEBUG areka_emo_text::draw::probe_cache: 字の幅の控えの累計 probes=431 overflows=0 peak=27744 cap=4194304`。上限に届いた info は 0 件。
 - 判定に使わない走り（走り 1）: 同じコマンドで `-OutDir` を `task52-long-release`、静かさを `-ConfirmQuiet` にした走り。排他テストの机だけを取り、並走の cargo のビルドと試験が動いている間に取ったので、CPU の判定としては無効。結果は `JUDGE-PERF RESULT code=1`（⑵ 2183 件・⑷a 9.45%・⑷b 単調上昇。⑴ と ⑶ は合格）。最後の累計の行は `probes=433 overflows=0 peak=27872 cap=4194304`。記録は `target\dwrite-metrics-cache-cap\task52-long-release\run.log`。
+
+## crate の全部の試験と範囲の約束の確かめ
+
+- 試験: `cargo test -p areka-emo-text` は全部緑（lib 1259 件・そのほかの統合試験の束も全部 `ok`・0 failed）。`cargo fmt --all -- --check` は差分なし。`cargo clippy -p areka-emo-text --all-targets` は変えたファイルに新しい警告なし。
+- 範囲の確かめ（main との merge-base `8dfc7a88b` から HEAD までの差分）:
+  - 触ったのは `crates/areka-emo-text` と `.kiro/specs/dwrite-metrics-cache-cap` だけ。`Cargo.toml`・`Cargo.lock` は差分なし。
+  - 足したソースファイルは `crates/areka-emo-text/src/draw_probe_cache.rs`（533 行）だけ。試験ファイルの新規追加は 0（既存の兄弟の試験ファイルへの追記のみ）。
+  - 触ったファイルは全部 1,000 行以下（最大は `draw_metrics_styled_tests.rs` の 998 行）。
+  - 並走する spec の持ち場（wintf の描画木・当たり判定・入力の段、`areka-seriko`、`areka-emo-compose`、試験の実行ファイルの確保数え、`tools/perf` のヒープ記録）は 1 本も触っていない。
+- 上限での実の大きさの最大: 帳簿 4,194,304 バイト（4 MiB）× 伸びの上乗せ 1.45 ＝ 6,081,741 バイト（約 6.1 MB）。`idle-memory-growth` の private の底 246.4 MB（246,400,000 バイト）に対し約 2.47 %（約 2.5 %）で、10 %（24.64 MB）より小さい。
+- 上限に届かない見込み（design.md の重みで）:
+  - emo2（場所 2 つ）: 残す段 896 件 × 64 ＝ 57,344 バイト＋台詞の段 数 KB ＝ 約 0.06 MB（上限の約 1.5 %）。
+  - 約 7,000 字 × 見た目の違う場所 2 つ: 残す段 14,000 件 × 64 ＝ 896,000 ＋ 台詞の段 1,000 件 × 144 ＋ 10 鍵 × 512 ＝ 149,120 → 1,045,120 バイト（約 1.05 MB・上限の約 25 %）。
+  - 同じ 7,000 字 × 見た目の違う場所 6 つ: 残す段 42,000 件 × 64 ＝ 2,688,000 ＋ 149,120 → 2,837,120 バイト（約 2.84 MB・上限の約 68 %）。
+  - どれも上限に届かず、字を捨てない。
+- 裏づけ（release の long の待機の走り）: 帳簿の最大 `peak` は 27,744 バイト（判定に使った走り）と 27,872 バイト（判定に使わない走り）で、上限の約 0.7 %。`overflows=0`・上限に届いた info は 0 件。
