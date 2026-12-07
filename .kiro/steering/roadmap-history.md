@@ -5487,3 +5487,65 @@ Wave C37（見込み）リリース（v0.2.0 の spec は 0 本）
 9. **開発者の決めが要るもの（ウェーブは止めない）**: ⑴ `seat-switch-target-race` を `ghost-call` に「件」としてまとめるか（推奨＝まとめる。`ghost-call` は 14〜20 で上限に届くが入る。まとめれば `ghost-call` を C35 に入れられ〔約束＝メニューの枠は本体の `main.rs` の外に置く・kanade は `change.rs`・`schedule/boot.rs` だけを触り、`mcp-ssp-catch-up` はその 2 つに触らない〕、v0.2.0 が 1 ウェーブ縮む。brief のフォルダを移す作業が要るので、この棚卸ではしていない）。⑵ 保留の `tick-gate-adoption` の残り（`perf-compare.py` の副指標の数の決まり・段③の実採取・`draw-load-parity` の未計測の項目）を範囲として残すか閉じるか（推奨＝残す。数の決まりは n=2 の 1 件差を悪化と読む道具の穴で、次の性能の採否を歪める）。
 10. **決まったこと（棚卸の後・開発者）**: 9 の ⑴ は「まとめる」＝`seat-switch-target-race` を `ghost-call` の件 1 へ移し、フォルダを消した（brief は 114 本・v0.2.0 は 4 本・区分 B は 9）。`ghost-call` は 14〜20 で C35 に入り、`seat-switch-target-race` の席を取った（約束＝メニューの枠は本体の `main.rs` の外・kanade は `change.rs`・`schedule/boot.rs` だけ）。見込みは C36＝`windows-rs-migration`・C37＝`/update` → `/release 0.2.0`＝v0.2.0 の着地は約 2 ウェーブ＋リリース。上の 4〜7 の数は決めの前のもの（history「棚卸㊿の後の決め」）。
 
+## 2026-12-07 棚卸51の後の決め（メモリの対策を v0.2.0 の最優先へ・`roadmap.md` から逐語で移した・main `22993f31`）
+
+### 旧「版の段」の v0.2.0 と版に縛らない列の行と数の行
+
+| **v0.2.0** | wintf・dola の基幹の整備と windows-rs の移行（`windows-text` の採用まで）。windows-rs の移行の本体は `windows-rs-migration`（上流の 0.101.0 は 2026-11-30 に crates.io へ公開）で、全部のクレートを一気に入れ替える（0.62 と 0.101 を混ぜて段階で移すことはしない・移す動機の一つは、areka から windows-reactor を使えることをはっきりさせること・切り方は `windows-rs-migration` の要件の議題・最後は `areka-emo-text` の `windows-text` の採用＝`emo-text-windows-text`〔未起票・数に入れない〕・`windows` クレートをやめて `windows-bindgen` の束縛へ移る）。移行は公開の版に乗るので、crates.io へ出すクレートが git の依存を持つことは無い。**公開の前の最後**に、開発者が `/update`（依存のクレートの更新）を打ち、その PR を squash で統合してから `/release 0.2.0`（spec は起こさない＝手順はスキル `/update` が持つ・`/kiro-next` は spec が 0 本になったときの開始コマンドを `/update` → `/release 0.2.0` の順に出す） | ✅ `ghost-call`（メニューの「他のゴーストを呼ぶ」と `\![call,ghost,…]` で 2 体目を起こし、呼ぶ・呼ばれる・ほかのゴーストの起動・終了・切り替えのイベントを ukadoc の Reference で送る・件 1 に 2 体以上で同じ行き先が 2 つの席で二重に起きうる競合を、受け付けの入口・既定へ戻す処理・2 体目を起こす口の同じ判定で断つこと）／✅ `windows-rs-boundary-prep`（`windows` 0.62 のまま公開の口から windows の型を外し、`Send`／`Sync` を明示し、human-panic を外す） → `windows-rs-migration`（`windows` 0.62 をやめて 0.101 と束縛へ移る・ほかの v0.2.0 の spec の後に単独で）／✅ `mcp-ssp-catch-up`（MCP を SSP 2.9.42 に合わせる＝`get_status` の `scriptbusy`・`dump_balloon` の `hide`）＝**1 本**（✅ の 3 本は着地済みで数えない） |
+| **版に縛らない（道具と手入れ・測ること）** | 席が空いたときに後の版の割り込みの後で挟む（v0.2.0 の間は、その大規模改造の影響を受けず、改造の後にやるべきでないものだけ） | 道具と手入れ＝`dev-folder-alias`・`clippy-199-lints`・`temp-path-exceptions-to-target`（見張りの例外表のファイルの一時の根を `target\test-roots` の下へ・`clippy-199-lints` の着地の後）・`areka-test-wait-wording`（テストの文言の無い待ち 31 か所を目印つきの待ちの部品へ・区分 B）・`wintf-gpu-test-load-flakes`（全体テストの負荷の下でだけ赤になる wintf の GPU の描画の試験 10 本・区分 B）・`areka-test-parallel-flakes`（並べて回したときだけ赤になる置き場の並びの読み返しと、同じゴーストを 2 つ同時に起こす実機の `--install` のテスト・区分 B・`areka-test-wait-wording` と同じウェーブに置かない）・`ukadoc-catalog-refresh`（`coverage-roadmap-refresh` の前に＝写しを新しくしてから数え直す方が安い）・`coverage-roadmap-refresh`・`balloon-dpi-switch-redraw`（モニタを移した後のバルーン・区分 B）・`config-parse-diagnostics`・`audit-app-leftovers`（本体の見直し 3 本の取り残し・同じファイルを触る v0.2.0 の spec の後）・`log-history-byte-cap`（MCP の記録の履歴にバイトの合計の上限・区分 B）・`dwrite-metrics-cache-cap`（字の幅の控えに文字の場所をまたぐ上限・区分 B）／測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`（再現が本体）・`helper-first-load-refusal`（再現が本体）・`idle-alloc-churn`（待機のヒープの広がりの原因を追う道具を作り、原因を設計で除く・区分 B）・`tick-gate-adoption`（保留・刻みを省く門は既定で入っている・残りは測る側の直し（副指標の数の決まり・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目））／着手済みのテーマの後続のシェル内バルーン＝`balloon-font-file`・`text-typesetting` → `text-ruby`・`talk-fast-forward`・`balloon-markers`・`balloon-element-order`／バルーンのリンクと OS の連携＝`range-choice-tag` → `link-context-copy`／同梱バルーンの正典＝`shell-companion-balloon`／MCP の areka 独自ツール＝`mcp-shiori-query`・`mcp-user-response`・`script-impact-tiers`／SERIKO の引き金＝`seriko-script-triggers`・`seriko-interval-combinations`／持ち越し＝`balloon-break-position`・`anchor-style-canon`（途中で止めても困らないもの）／着せ替えのイベント＝`dressup-change-events`（ぱすたは受け手を持たず SSP にも 204 を返す・kanade の `schedule/events.rs` を `balloon-communicatebox` と分け合う）／文書の改名＝`doc-compat-architecture-rename`（区分 C・S・`doc/COMPAT_ARCHITECTURE.md` を `doc/compat-architecture.md` へ・本体の crate 分けと、この文書を名指す見直しが全部着地した後の 1 ウェーブで取る＝同じウェーブに置かない）／外の待ち＝`winget-release-automation`（配布と公開の列・v0.0.2 を出した手提出の PR 450070 が winget-pkgs に取り込まれてから始める）＝**38 本** |
+- **数**: 1＋6＋11＋13＋1＋32＋12＋38 ＝ **114**（台帳の brief を持つ spec の数と一致）
+
+### 旧「ウェーブ編成」の C36 の行・候補の行・開始コマンド・その先のウェーブ
+
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C36 は `windows-rs-migration`・見込みの C37 は `/update` と `/release 0.2.0`。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C36 は空き。
+| **C36**（5 本・v0.2.0 1 本＋割り込み 4 本〔v0.4.0 1・v0.5.0 1・版に縛らない 2〕・Fable 0・Opus 5） | ① `windows-rs-migration`（A・14〜18・v0.2.0 の最後の 1 本・`windows` 0.62 をやめて 0.101 と束縛へ）② 割り込み `seriko-legacy-pattern-format`（v0.4.0・C・7〜11・旧 SERIKO 1.x の書式のシェルのアニメを読む）③ 割り込み `sakura-raise-directive`（v0.5.0・A・7〜10・正典の `\![raise,…]`）④ 割り込み `dev-folder-alias`（版に縛らない・A・10〜14・開発中のゴーストのフォルダを別名で根に足す）⑤ 割り込み `mcp-user-response`（版に縛らない・A・12〜18・利用者の操作の履歴を MCP のツールで読む） | 下の塊 | 触るファイル＝① `windows::`／`windows_core::` を書く .rs 459（`crates/pilot` を除く・試験を含む）と `windows_numerics::` だけの 16、`crates/pilot` の 39、`windows` を依存に書く `Cargo.toml` 38、`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`・新しい共有の束縛の crate（一覧の正本は brief の「棚卸51の再測定」） ② `areka-parsers` の `shell/{lexer,decode,model}.rs` と兄弟の試験・`areka-seriko` の `table_calls.rs`・`timeline.rs`（`looper.rs` 997 行・`actor.rs` 991 行に足すなら新しいファイル）・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` §8 ③ `areka-ghost` の新しい受け手（`prop_get_sink.rs` の型）と `runtime.rs` の登録・`lib.rs` の mod の 1 行、kanade の `msg.rs`・`schedule/events.rs`（986 行＝新しい出どころは新しいファイルへ）・`request_origin.rs`、`areka-runtime` の `consumer_ledger.rs`＋本体の `runtime_tests/consumer_ledger_agreement_tests.rs`、網羅台帳の行・§8 ④ `areka-ghost` の `catalog_roots.rs`・`catalog.rs`、`areka-session` の `roots/mod.rs`・`roots/resolve.rs`・`boot_resolve.rs`、`areka-sylphya` の `store/import.rs`・`keytable.rs`、本体の `install/destination.rs`・`update/desk.rs`（か `readonly_refusal.rs` の隣）、`areka-parsers` の `package/resolve_shell.rs`、`dist/README.txt` の行 ⑤ `areka-mcp` の新しいツールのファイルと `tools/{mod.rs,tools_own_tests.rs,tools_own_socket_tests.rs}`・`handler.rs`、本体の `mcp/mod.rs` と新しいファイル、`areka-input` の新しい履歴のファイルと `choice_drain.rs`・`drag.rs`・`lib.rs`・`click.rs`・`wheel.rs`（押し込みの 1 行ずつ）、要るなら `areka-runtime` の `talk_lifecycle.rs`、`doc/ssp-mcp/areka-tools.md`。**同じウェーブの約束**: ⑴ 割り込みの 4 本は ① の一覧のファイル（`windows` クレートを使う .rs・`Cargo.toml`・`Cargo.lock`・`crates/pilot`）に触らず、`windows`・`windows-core`・`windows-numerics` を新しく使わない（新しいファイルでも）。時刻は標準ライブラリで取る（⑤ は `log_history.rs` の `GetLocalTime` を写さない）。`areka-runtime` に新しいファイルを足さない（`lib.rs` が ① の一覧にある）。設計がどうしても ① の一覧のファイルを要るなら、その spec は止めて ① の着地を待つ（遠回りの形へ曲げない）。 ⑵ `areka-ghost` に新しいファイルを足すのは ③ だけ（④ は足さない）。`areka-ghost` の `runtime.rs` は ③ だけ、`catalog*.rs` は ④ だけ。 ⑶ `areka-parsers` は ② が `shell/`、④ が `package/resolve_shell.rs` だけ。 ⑷ `consumer_ledger.rs` と合わせの試験・kanade は ③ だけ。 ⑸ `Cargo.lock` に触るのは ① だけ。emo-text に新しいソースファイルを足す spec は 0。 ⑹ `dist/README.txt`・網羅台帳は別々の行、`doc/COMPAT_ARCHITECTURE.md` は §8 に行を足すだけ（許す重なり）。 |
+| **次のウェーブの候補**（次の棚卸で組む） | **今の版は v0.2.0**（1 本・まだ公開していない）。C36 で `windows-rs-migration` が着地すれば v0.2.0 の spec は 0 本＝次は C37 の `/update` → `/release 0.2.0`（下の「その先のウェーブ」）。v0.2.0 の着地は**約 1 ウェーブ（C36）＋リリース**で、割り込みはこの数を変えない（① と触るファイルが重ならず、`Cargo.lock` の席も取らず、リリースの手順はどれも待たない）。席を取れなかった割り込みの候補とわけは「棚卸51の裁定」の 6（次の割り込みの最初の候補＝`backlog-canon-store`・`dressup-change-events`）。待ちの突き合わせは各 brief の最新の「再測定」の節 | — | — |
+```
+Wave C36 5本（v0.2.0 1本＋割り込み 4本）
+【本来の次の版 v0.2.0】
+Opus
+/kiro-start windows-rs-migration
+
+【割り込み（後の版 v0.4.0・v0.2.0 の着地を遅らせない）】
+Opus
+/kiro-start seriko-legacy-pattern-format
+
+【割り込み（後の版 v0.5.0・v0.2.0 の着地を遅らせない）】
+Opus
+/kiro-start sakura-raise-directive
+
+【割り込み（版に縛らない・v0.2.0 の着地を遅らせない）】
+Opus
+/kiro-start dev-folder-alias
+/kiro-start mcp-user-response
+```
+
+### その先のウェーブ（2026-12-07 の見込み）
+
+見込みは次の棚卸で測り直す（C36 が全部着地したと置いて組んだ・v0.2.0 の spec だけで組んだ＝割り込みはその棚卸で選ぶ）。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C37（見込み・リリース） | `/update` → `/release 0.2.0` | C36 の `windows-rs-migration` の着地で v0.2.0 の spec が 0 本。開発者が `/update` を打ち、その PR を squash で統合してから `/release 0.2.0`（割り込みの 4 本の着地は待たない） | — |
+
+```
+Wave C37（見込み）リリース（v0.2.0 の spec は 0 本）
+【本来の次の版 v0.2.0】
+/update
+/release 0.2.0
+```
+
+
+### 旧「spec 台帳」のメモリの対策の 3 行と `windows-rs-migration` の行
+
+| `idle-alloc-churn`（**12-07 起票**・`idle-memory-growth` の残る増え） | バグ・区分 B | 待機で生きている物は増えないのに、プロセスのヒープの確定した領域（Extents）が段を踏んで広がり、private の底が伸び続ける（確保の回数を約 4 割減らしても止まらない）。Extents の段を確保の番地と寿命に分けて追う道具と、テストで確保を数える仕掛けを先に作り、原因を設計で取り除いて待機の毎フレームの経路を確保なしにする。1 時間の走りで `settled` を確かめる。ヒープの記録の仲介役（`C:\ProgramData\areka-heap-trace\` のタスク）は `idle-memory-growth` の完了では外さずに入れたままで、この spec の完了で開発者が外す（管理者の端末でメインの作業コピーの `tools\perf\heap-trace-broker-install.ps1 -Uninstall`）。細部は brief | M〜L | いつでも（seriko・wintf の当たり判定を触る spec と同じウェーブなら触るファイルを突き合わせる） | − | − |
+| `log-history-byte-cap`（**12-07 起票**・`idle-memory-growth` の溜まりの分け） | バグ・区分 B | MCP の記録の履歴（`areka-session` の `log_history`）が件数と本文の字数でしか上限を持たず、`label`・`name` は切らない＝コードが許す最大で約 79 MB（private の底の約 32 %）。バイトの合計でも上限を持たせ、`get_log` の `since_id` の意味は保つ。細部は brief | S | いつでも（`audit-app-leftovers` と同じファイル＝同じウェーブなら直列） | − | − |
+| `dwrite-metrics-cache-cap`（**12-07 起票**・`idle-memory-growth` の溜まりの分け） | バグ・区分 B | 字の幅の控え（`areka-emo-text` の `DWriteMetrics::cache`）が文字の場所ごとに 1 つずつあり、場所をまたいだ上限が無い＝割り当て済みの字だけで場所 2 つ約 18.6〜34.3 MB（private の底の 7.5〜13.9 %）・場所の数に比例して伸びる。場所をまたいだ上限を持たせ、描画の結果は変えない。細部は brief | S〜M | いつでも（`areka-emo-text` の文字層を触る spec と同じウェーブに置かない） | − | − |
+| `windows-rs-migration`（**12-01 起票**・`/kiro-discovery`・windows-rs の移行の本体・棚卸㊼で前段を `windows-rs-boundary-prep` へ分割） | 優先・区分 A | `windows` クレート 0.62 をやめ、`windows-core` 0.101 と `windows-bindgen` の束縛へ全部のクレートを移す（動きは変えない）。束縛の境界＝描画の一族（`wintf`・emo-text・emo-present ほか）は共有の束縛 1 つ、ほかは個別、一族の外とは `as_interface`。`Send`／`Sync` と `HWND` の `.cast()` を要件で縛る | M〜L（14〜18・1 本の PR） | v0.2.0・C36（割り込みとは触るファイルの重なり 0・`windows::` を使う .rs が 459・`Cargo.lock` の席） | ✅ `pilot-windows-rs-next`・`windows-rs-boundary-prep`（ほかの v0.2.0 の spec を先に着地させる） | − |
+
+### 旧「idle-memory-growth の持ち越し」の節の版の行と Specs
+
+- **版**: 版に縛らない（区分 B）。2 本は触るファイルが重ならない。
+- [ ] log-history-byte-cap -- 記録の履歴にバイトの合計の上限を持たせる（区分 B・版に縛らない・S）。Dependencies: なし
+- [ ] dwrite-metrics-cache-cap -- 字の幅の控えに文字の場所をまたいだ上限を持たせる（区分 B・版に縛らない・S〜M）。Dependencies: なし
+- [ ] idle-alloc-churn -- ヒープの広がり（Extents の段）の原因を追う道具を作って原因を設計で取り除き、待機の毎フレームの経路を確保なしにする（区分 B・版に縛らない・M〜L）。Dependencies: なし
