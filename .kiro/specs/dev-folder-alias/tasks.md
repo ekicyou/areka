@@ -191,3 +191,4 @@
 - `is_alias_origin` は空のパスでも `root_key` の `root_absolute_failed` warn を出す。今は judge.rs の `runs_from_alias` が空を先に外している。根は areka-ghost の `is_alias_origin` の頭で空なら false を返す形（その後 judge の確かめを消す）。5.4 で直した。
 - 下請けの書き込みの道具がワークツリーのファイルを CRLF で書くことがある。コミット前に `git ls-files --eol` で w/lf を確かめる。
 - 最終検証で `crates/areka/src/update/worker_tests.rs` が 1001 行になり、全体の行数の番人（1000 行）が赤。エイリアスの試験を子のモジュール `worker_alias_tests.rs` へ移して 974 行に収めた。あわせて、書く時点の検査が重複の行まで断っていた点を、設計の決め（重複は書く時点では見ない）に合わせて断らない形へ直し、README の文も揃えた。
+- 完了の棚卸: その場で解決 0 件（最終検証の 2 件は 28ef09c85 で解決済み）・申し送り 1 件（areka-emo-text の絵の比べの揺れ → `wintf-gpu-test-load-flakes` の件 1）・起票 0 件。areka-session の揺れは `areka-test-parallel-flakes` の件 4 に起票済み。
