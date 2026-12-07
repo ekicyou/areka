@@ -123,6 +123,10 @@ pub struct ViewboxExecutor {
     line_input: Option<(ResolvedFont, WritingMode)>,
     /// 行の文字列の作業用の入れ物（行ごとに作らず使い回す）。
     text_buf: String,
+    /// 行のはみ出しの作業用の入れ物（フレームごとに作らず使い回す）。
+    overhangs: Vec<crate::viewbox::LineOverhang>,
+    /// 行の装飾の切り出しの作業用の入れ物（行ごとに作らず使い回す）。
+    line_styles: decoration::LineStyles,
     /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
@@ -192,6 +196,8 @@ impl ViewboxExecutor {
             dots: HashMap::new(),
             line_input: None,
             text_buf: String::new(),
+            overhangs: Vec::new(),
+            line_styles: Default::default(),
             forget_lines: false,
             compose: ComposeMode::U8,
             #[cfg(test)]
@@ -256,6 +262,11 @@ impl ViewboxExecutor {
     /// committed 引数へ渡す。UI スレッド専有（COM 層規律）。
     pub fn scroll_state(&self) -> ScrollState {
         self.planner.scroll_state()
+    }
+
+    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
+    pub(crate) fn clear_pending(&self) -> bool {
+        self.planner.clear_pending() || self.forget_lines
     }
 
     /// Clear cue の適用点（planner 初期化＋行 TextLayout キャッシュ全破棄）。ほかに行

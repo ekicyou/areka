@@ -282,7 +282,7 @@ impl TextLayerRuntime {
     /// 自体が「絵と合っている」ことを表す。台本の `\s` の受け取り（行き先だけが替わる）と
     /// `\b[名前]`では外さない。`\c`・台詞の頭は文字が無くなるので外れ、絵の切替・
     /// 非表示は次の同期が登録を外す（`unregister_box`）ので外れる。
-    fn box_still_shown(&self, key: &PlaceKey) -> bool {
+    pub(super) fn box_still_shown(&self, key: &PlaceKey) -> bool {
         self.box_sites.contains_key(key)
             && !self.hidden_boxes.contains(&key.actor)
             && self

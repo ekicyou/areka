@@ -333,6 +333,16 @@ pub struct TextLayerRuntime {
     seen_graphics: Option<bevy_ecs::change_detection::Tick>,
     /// 届いた物の列（届いた順・`actor_held.rs` が足し、[`advance`](Self::advance) が当てる）。
     held: areka_sakura::held::HeldQueue<held::Held>,
+    /// 前のフレームの提示の答えを左右した入力（`actor_present.rs` の門が比べて上書きする）。
+    frame_whole: present::FrameWholeKey,
+    /// 当たらないフレームの提示の作業の入れ物。
+    present_scratch: present::PresentScratch,
+    /// 門を通さず毎フレーム全部回すか（テストだけの欄）。
+    #[cfg(test)]
+    frame_gate_off: bool,
+    /// 門で抜けたフレームの数（テストだけの数）。
+    #[cfg(test)]
+    frame_gate_hits: u32,
 }
 
 /// 作れなかった文字の面の覚えの中身（[`TextLayerRuntime`] の `surface_failed`）。
@@ -386,6 +396,12 @@ impl TextLayerRuntime {
             surface_failed: HashMap::new(),
             seen_graphics: None,
             held: areka_sakura::held::HeldQueue::new(),
+            frame_whole: Default::default(),
+            present_scratch: Default::default(),
+            #[cfg(test)]
+            frame_gate_off: false,
+            #[cfg(test)]
+            frame_gate_hits: 0,
         }
     }
 
@@ -824,6 +840,10 @@ mod surface_limit_tests;
 #[cfg(test)]
 #[path = "actor_frame_memo_tests.rs"]
 mod frame_memo_tests;
+
+#[cfg(test)]
+#[path = "actor_frame_gate_tests.rs"]
+mod frame_gate_tests;
 
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]

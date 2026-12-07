@@ -166,7 +166,7 @@
   - _Dispatch: mechanical — 設計が決めた共有と借用への型の置き換えと追随_
   - _Requirements: 5.3, 6.3_
 
-- [ ] 8.2 フレームの全体の鍵で変わらないフレームを早く抜ける
+- [x] 8.2 フレームの全体の鍵で変わらないフレームを早く抜ける
   - 場所ごとの鍵の並び・解決済みの文字の設定・スクロールの状態・出す印・拡大率と原点・装置の世代・片付けの残りを含むフレームの全体の鍵を持ち主の欄に上書きして持つ
   - フレームの初めに前の鍵と借用で比べ、同じなら作業の入れ物も引く鍵も作らずに抜ける（待機で面が残る間・トーク中の文字が進まないフレーム）
   - 当たらないフレームの作業の入れ物（場所・箱・出した物・置いた印・はみ出し・消える物・装飾の並び）はアクターの状態の入れ物を `clear` して使う
@@ -332,3 +332,4 @@
 - seriko の舞台の答え: 世代は `ScopeStates.stage_revision`（`touch_stage` だけが進める）、答えは `LoopRuntime.stage`（`StageView`）が持つ。設計の「ScopeStates が答えと世代を持つ」と字面が違う理由は、`on_tick` が答えを借りたまま `states.commit_pattern(&mut)` を呼ぶ借用の衝突。再生の欄は空でも残す（読み手は `!pb.is_empty()` で見る）。
 - wintf の入力の段: `dispatch_pointer_events(world)` を直に呼ぶテストが crate の外にあるので、作業の列は `Local` でなくスレッドごとの `Cell<Vec>` の take/set で使い回す。当たりの名前（`HitTestResult.region`・`ShapeRegion.name`）は `Arc<str>`＝wintf の公開の型が変わった（版上げはリリースの側）。
 - コマの提示（UI 側）: 計画が短くなった時、後ろの描画の節は消さず `Visual.is_visible` を偽にして預け、伸びた時に `update(relink=true)` で戻す（消して作り直すと bevy の `Entities::meta` が伸びる）。空の計画でも節は target の取り外し（mount の despawn）まで残る。控えに外れる計画の組み立ての作業の入れ物は emo-compose の `PlanScratch.mix`（`MixScratch`）で使い回す（持ち場を emo-compose へ広げた）。設計の PresenterFrameIdle には書かれていない形。
+- emo-text のフレームの全体の鍵: 鍵は `actor_frame_whole.rs`（`FrameWholeKey`）。`state.actors()` の本番の走査はここへ移った（areka-runtime の `ACTOR_SCAN_SITES` も追随）。スタイルの表は消すまで増えるだけなので鍵に入れない。見張りは片付けの残りと wuc の欄を単独では動かしていない（装置の変化も `set_changed()` の模擬）。

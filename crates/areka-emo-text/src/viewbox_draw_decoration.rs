@@ -66,8 +66,16 @@ pub(crate) struct StyleRun {
 /// 文字範囲の数え方は選択肢の範囲算出（`viewbox_draw_render.rs` の `segment_text_range`）と同じ——行 TextLayout の
 /// text は各グリフの文字列（クラスタ）の連結なので、UTF-16 長の累積がそのまま文字位置になる
 /// （`𠮷` のようなサロゲートペアは 2 単位・ZWJ 列は部品の単位の合計）。グリフの無い行は区間 0 個。
+#[cfg(test)]
 pub(crate) fn style_runs(glyphs: &[PositionedGlyph]) -> Vec<StyleRun> {
-    let mut runs: Vec<StyleRun> = Vec::new();
+    let mut runs = Vec::new();
+    style_runs_into(&mut runs, glyphs);
+    runs
+}
+
+/// [`style_runs`] の入れ物を使い回す形（`runs` は空にしてから詰める）。
+fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
+    runs.clear();
     let mut acc: u32 = 0;
     for g in glyphs {
         let units = g.text.encode_utf16().count() as u32;
@@ -83,7 +91,6 @@ pub(crate) fn style_runs(glyphs: &[PositionedGlyph]) -> Vec<StyleRun> {
         }
         acc += units;
     }
-    runs
 }
 
 /// 行の箱のブロック軸寸（横書き＝高さ・縦書き＝幅）＝行内最大 em。
@@ -102,6 +109,7 @@ pub(crate) fn block_extent(size: (f32, f32), mode: WritingMode) -> f32 {
 ///
 /// はみ出し収集ループと Phase 1 の**両方**が同じ値で行 TextLayout を引くための束——
 /// 引数が食い違うと保持庫の鍵が変わり、同じ行を 1 フレームに 2 度生成してしまう。
+#[derive(Default)]
 pub(crate) struct LineStyles {
     /// 装飾の区間列。
     pub runs: Vec<StyleRun>,
@@ -121,6 +129,7 @@ pub(crate) struct LineStyles {
 /// 下線の区間は、解決した見た目の下線が真の区間（既定の区間も対象＝バルーンの
 /// `font.underline,1` は飾りの無い字にも出る）。作者の `\f[underline,1]` と
 /// アンカーの既定の下線もここに入り、`\f[underline,0]` で外した区間は入らない。
+#[cfg(test)]
 pub(crate) fn line_styles(
     run: &GlyphRunContent,
     font_height: f32,
@@ -128,28 +137,38 @@ pub(crate) fn line_styles(
     styles: &StyleTable,
     default: &TextLook,
 ) -> LineStyles {
-    let runs = style_runs(&run.glyphs);
-    let default_only = runs.iter().all(|r| r.style == StyleId::DEFAULT);
-    let underlines = runs
-        .iter()
-        .filter(|r| styles.resolve(r.style, default).underline)
-        .map(|r| r.range)
-        .collect();
-    LineStyles {
-        underlines,
-        ids: if default_only {
-            Vec::new()
-        } else {
-            run.glyphs.iter().map(|g| g.style).collect()
-        },
-        extent: if default_only {
-            font_height
-        } else {
-            block_extent(run.size, mode)
-        },
-        default_only,
-        runs,
+    let mut line = LineStyles::default();
+    line_styles_into(&mut line, run, font_height, mode, styles, default);
+    line
+}
+
+/// [`line_styles`] の入れ物を使い回す形（`line` の列は空にしてから詰める）。
+pub(crate) fn line_styles_into(
+    line: &mut LineStyles,
+    run: &GlyphRunContent,
+    font_height: f32,
+    mode: WritingMode,
+    styles: &StyleTable,
+    default: &TextLook,
+) {
+    style_runs_into(&mut line.runs, &run.glyphs);
+    line.default_only = line.runs.iter().all(|r| r.style == StyleId::DEFAULT);
+    line.underlines.clear();
+    line.underlines.extend(
+        line.runs
+            .iter()
+            .filter(|r| styles.resolve(r.style, default).underline)
+            .map(|r| r.range),
+    );
+    line.ids.clear();
+    if !line.default_only {
+        line.ids.extend(run.glyphs.iter().map(|g| g.style));
     }
+    line.extent = if line.default_only {
+        font_height
+    } else {
+        block_extent(run.size, mode)
+    };
 }
 
 /// 既定と異なる区間にだけ、束縛と異なるフォント系項目を焼く。下線は焼かない（[`LineStyles::underlines`] の区間を areka が塗る）。

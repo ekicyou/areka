@@ -605,13 +605,13 @@ fn connect_balloon_text_resolves_text_with_the_background_at_attach_time() {
 /// ワークスペース root からの相対パス。`areka-emo-text` は上流 crate だが、走査点の不変式は
 /// この結線層が守るものなので見張りもここに置く。
 const ACTOR_SCAN_SITES: &[&str] = &[
-    "crates/areka-emo-text/src/actor_present.rs",
+    "crates/areka-emo-text/src/actor_frame_whole.rs",
     "crates/areka-runtime/src/hover_inject.rs",
 ];
 
 /// **幽霊スコープを数えない**という不変式に機械の番人を置く。
 ///
-/// `present_frame`（`areka-emo-text` の `actor_present.rs`）は `state.actors()` を
+/// `present_frame` の鍵の組み立て（`areka-emo-text` の `actor_frame_whole.rs`）は `state.actors()` を
 /// 「**中身か供給面のどちらかがある**」で絞って走査する。装着（2 層の差し込み）が
 /// `entry().or_default()` で発話前のスコープの器を作るため、この絞りが無いと一度も発話して
 /// いないスコープにまで供給面が割り当てられる（＝幽霊が提示層へ載る）。
