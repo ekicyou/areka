@@ -6,7 +6,7 @@
 use super::*;
 use crate::msg::{ShioriCall, ShioriFailure};
 use crate::schedule::log_capture::{capture, logged_once};
-use crate::schedule::translate_test_support::{config, only_get};
+use crate::schedule::translate_test_support::{config, only_get, strip_answer};
 use crate::schedule::{ActiveTalk, Input, step};
 use crate::talk::TalkId;
 use dola::time::testing::at_ms;
@@ -80,7 +80,7 @@ fn canonical_id_queues_select_ex_and_remembers_the_stage() {
     });
     let (state, actions) = out.unwrap();
     assert_eq!(
-        only_get(&actions),
+        only_get(strip_answer(&actions)),
         (
             "OnAnchorSelectEx".to_string(),
             vec![
@@ -110,7 +110,7 @@ fn on_prefixed_id_queues_the_named_event_as_the_final_stage() {
         anchor("Onメニューを開く", "メニュー", &["r0", "r1"]),
     );
     assert_eq!(
-        only_get(&actions),
+        only_get(strip_answer(&actions)),
         (
             "Onメニューを開く".to_string(),
             vec!["r0".to_string(), "r1".to_string()]

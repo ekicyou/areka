@@ -14,6 +14,7 @@
 
 use super::{Action, Phase, State, events};
 use crate::anchor_input::AnchorInput;
+use crate::answer::{AcceptedAnswer, AnswerKind};
 use crate::msg::ShioriOutcome;
 
 /// アンカーの ID から決まるイベントの列（選択肢の `script:` の約束はアンカーには無い）。
@@ -74,6 +75,14 @@ pub(super) fn on_anchor(mut state: State, input: AnchorInput) -> (State, Vec<Act
         "アンカーの選択を受理——最初のイベントを送る"
     );
     let snapshot = state.snapshot();
+    let answer = Action::Answered(AcceptedAnswer {
+        kind: AnswerKind::Anchor,
+        id: input.id.clone(),
+        text: input.text.clone(),
+        references: input.references.clone(),
+        scope: input.scope,
+        to_ghost: true,
+    });
     let (call, stage) = match plan {
         // ID はイベントの名前が運ぶので、Reference には引数だけを載せる（選択肢の `On` 始まりと同じ組み立て）。
         AnchorPlan::Named => (
@@ -86,7 +95,7 @@ pub(super) fn on_anchor(mut state: State, input: AnchorInput) -> (State, Vec<Act
         ),
     };
     state.anchor = Some(stage);
-    (state, vec![Action::ShioriRequest(call)])
+    (state, vec![Action::ShioriRequest(call), answer])
 }
 
 /// アンカーのイベントの応答。`stage` は呼び手が [`State::anchor`](super::State) から取り出した段。
