@@ -163,8 +163,8 @@ fn next_due(
     now: TimePoint,
 ) -> Option<(TimePoint, usize)> {
     let (period, last_lap, repeats) = match anim.trigger {
-        LoopTrigger::Always { period, laps } => (
-            period,
+        LoopTrigger::Always { lap, laps } => (
+            anim.lap_period(lap),
             laps.map_or(u64::MAX, |n| u64::from(n.get()) - 1),
             true,
         ),
@@ -175,7 +175,7 @@ fn next_due(
     let mut best: Option<(TimePoint, usize)> = None;
     let mut cum = TimeSpan::ZERO;
     for (k, f) in anim.frames.iter().enumerate() {
-        cum = cum + f.wait;
+        cum = cum + f.wait.min();
         match f.act {
             FrameAct::Draw if is_stop_frame(f) && !repeats => break,
             FrameAct::Draw | FrameAct::Inert => continue,

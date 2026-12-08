@@ -262,9 +262,10 @@ pub(super) fn put_visible(pattern: &mut PatternState, anim: &LoopAnimation, i: u
 /// 今のコマが働きのコマなら、その周の最後の描くコマを置く。周の頭から働きのコマなら前の周の最後の
 /// 描くコマを残し、1 周目なら欄を外す。
 pub(super) fn put_top_always(pattern: &mut PatternState, anim: &LoopAnimation, elapsed: TimeSpan) {
-    let LoopTrigger::Always { period, laps } = anim.trigger else {
+    let LoopTrigger::Always { lap, laps } = anim.trigger else {
         return;
     };
+    let period = anim.lap_period(lap);
     let frames = &anim.frames;
     // `None` は「欄を外す」（描くコマがまだ無い）。
     let view = |elapsed: TimeSpan| always_visible(frames, period, laps, elapsed);

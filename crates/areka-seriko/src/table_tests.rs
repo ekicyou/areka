@@ -119,7 +119,7 @@ fn random_and_bindrandom_draw_bind_is_call_only_others_debug_logged() {
         vec![2106, 2110, -1],
         "index 昇順で 2106→2110→-1（停止センチネル保持）"
     );
-    let kero_waits: Vec<TimeSpan> = kero_anims[0].frames.iter().map(|f| f.wait).collect();
+    let kero_waits: Vec<TimeSpan> = kero_anims[0].frames.iter().map(|f| f.wait.min()).collect();
     assert_eq!(
         kero_waits,
         vec![ms(0), ms(40), ms(80)],
@@ -322,8 +322,12 @@ fn recorded_anims_satisfy_postconditions() {
             LoopTrigger::Random { k } | LoopTrigger::BindRandom { k } => {
                 assert!(k >= 1, "採録アニメの k は >= 1");
             }
-            LoopTrigger::Always { period, .. } => {
-                assert_eq!(period, total_wait(&anim.frames), "周期は待ちの合計");
+            LoopTrigger::Always { lap, .. } => {
+                assert_eq!(
+                    lap,
+                    LapLength::Fixed(total_wait(&anim.frames)),
+                    "周期は待ちの合計"
+                );
             }
             // この検体は 3 語を書いていない（型が 0 を持てないので確かめる値も無い）。
             LoopTrigger::Runonce

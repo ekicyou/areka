@@ -6,7 +6,7 @@ use areka_emo_compose::{Cell, ImportFrame, PatternState};
 use dola::time::testing::ms;
 
 use super::top_calls::{put_top_always, put_visible};
-use crate::table::{LoopAnimation, LoopTrigger};
+use crate::table::{LapLength, LoopAnimation, LoopTrigger};
 use crate::test_support::{draw_frame, picture_frame};
 use crate::timeline::stop_frame;
 
@@ -42,7 +42,7 @@ fn picture_frame_lands_in_the_imported_cell() {
 fn top_always_writes_a_picture_frame_to_the_imported_cell() {
     let a = anim(
         LoopTrigger::Always {
-            period: ms(200),
+            lap: LapLength::Fixed(ms(200)),
             laps: None::<NonZeroU32>,
         },
         vec![picture_frame(7, ms(100), 1, 2), draw_frame(20, ms(100))],

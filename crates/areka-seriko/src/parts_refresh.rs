@@ -91,12 +91,9 @@ impl PartClocks {
                    at: TimePoint| {
             let clock = clocks.get(&(part, anim.id)).copied();
             match (anim.trigger, clock) {
-                (
-                    LoopTrigger::Always { period, laps },
-                    Some(PartAnim::Playing { started_at, .. }),
-                ) => {
+                (LoopTrigger::Always { lap, laps }, Some(PartAnim::Playing { started_at, .. })) => {
                     let elapsed = elapsed_since(at, started_at);
-                    write_always(pattern, part, anim, period, laps, elapsed);
+                    write_always(pattern, part, anim, anim.lap_period(lap), laps, elapsed);
                 }
                 (LoopTrigger::Always { .. }, _) => {}
                 _ => {

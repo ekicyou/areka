@@ -179,13 +179,13 @@ fn bounds(anim: &LoopAnimation, clock: CellClock, last: i64) -> Vec<i64> {
         .frames
         .iter()
         .scan(0i64, |acc, f| {
-            *acc = acc.saturating_add(f.wait.as_ticks());
+            *acc = acc.saturating_add(f.wait.min().as_ticks());
             Some(*acc)
         })
         .collect();
     match (clock, anim.trigger) {
-        (CellClock::Always { .. }, LoopTrigger::Always { period, laps }) => {
-            let p = period.as_ticks().max(1);
+        (CellClock::Always { .. }, LoopTrigger::Always { lap, laps }) => {
+            let p = anim.lap_period(lap).as_ticks().max(1);
             let lap_bounds = |lap: i64, out: &mut Vec<i64>| {
                 let base = lap * p;
                 out.push(base);
@@ -228,7 +228,8 @@ fn bounds(anim: &LoopAnimation, clock: CellClock, last: i64) -> Vec<i64> {
 fn view_at(anim: &LoopAnimation, clock: CellClock, elapsed: i64) -> CellView {
     let elapsed = TimeSpan::try_from_ticks(elapsed).unwrap_or(TimeSpan::ZERO);
     match (clock, anim.trigger) {
-        (CellClock::Always { .. }, LoopTrigger::Always { period, laps }) => {
+        (CellClock::Always { .. }, LoopTrigger::Always { lap, laps }) => {
+            let period = anim.lap_period(lap);
             let view = |e| always_visible(&anim.frames, period, laps, e);
             match view(elapsed) {
                 now if now == view(TimeSpan::ZERO) => CellView::Rest,

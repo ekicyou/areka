@@ -13,7 +13,10 @@ use areka_emo_compose::{
 use areka_parsers::shell::{Animation, Pattern};
 use dola::TimeSpan;
 
-use crate::table::{FrameAct, LoopAnimation, LoopFrame, LoopTrigger, always_trigger};
+use crate::table::{
+    FrameAct, FrameWait, LapLength, LoopAnimation, LoopFrame, LoopTrigger, always_trigger,
+    total_wait,
+};
 
 fn is_import(p: &Pattern) -> bool {
     pattern_word(p.method.as_str()) == PatternWord::Import
@@ -38,18 +41,17 @@ pub(crate) fn row_frames(world: &EmoWorld, key: ImportKey, pattern: &Pattern) ->
     let Some(sheet) = sheet else {
         return vec![crate::table_calls::loop_frame(pattern)];
     };
-    sheet_frames(sheet, pattern.wait.min(), pattern.x, pattern.y)
+    sheet_frames(sheet, pattern.wait.into(), pattern.x, pattern.y)
 }
 
-fn sheet_frames(sheet: &ImportSheet, first_wait: u32, x: i64, y: i64) -> Vec<LoopFrame> {
+fn sheet_frames(sheet: &ImportSheet, first_wait: FrameWait, x: i64, y: i64) -> Vec<LoopFrame> {
     let marker = sheet
         .frames
         .last()
         .copied()
         .filter(|_| sheet.delays_ms.last().is_some_and(|&d| d > 0));
-    let waits = std::iter::once(first_wait)
-        .chain(sheet.delays_ms.iter().copied())
-        .map(TimeSpan::from_millis);
+    let waits =
+        std::iter::once(first_wait).chain(sheet.delays_ms.iter().copied().map(FrameWait::fixed));
     sheet
         .frames
         .iter()
@@ -76,13 +78,21 @@ pub(crate) fn child_animations(world: &EmoWorld) -> BTreeMap<ImportKey, LoopAnim
     imports
         .children()
         .filter_map(|(key, child)| {
-            let frames = sheet_frames(imports.sheet(child.sheet)?, child.wait_ms, 0, 0);
-            let period = frames.iter().fold(TimeSpan::ZERO, |sum, f| sum + f.wait);
+            let frames = sheet_frames(
+                imports.sheet(child.sheet)?,
+                FrameWait::fixed(child.wait_ms),
+                0,
+                0,
+            );
+            let period = total_wait(&frames);
             (period > TimeSpan::ZERO).then_some((
                 key,
                 LoopAnimation {
                     id: 0,
-                    trigger: LoopTrigger::Always { period, laps: None },
+                    trigger: LoopTrigger::Always {
+                        lap: LapLength::Fixed(period),
+                        laps: None,
+                    },
                     frames,
                 },
             ))

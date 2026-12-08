@@ -144,7 +144,7 @@ pub(crate) fn current_frame_index(frames: &[LoopFrame], elapsed: TimeSpan) -> Op
     let mut acc = TimeSpan::ZERO;
     let mut current: Option<usize> = None;
     for (i, f) in frames.iter().enumerate() {
-        acc = acc + f.wait;
+        acc = acc + f.wait.min();
         if acc <= elapsed {
             current = Some(i);
         } else {

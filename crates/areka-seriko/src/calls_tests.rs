@@ -1,7 +1,7 @@
 //! 働きのコマを時刻の順に当てる係の決定論テスト。再生の表は偽の表、選びは決め打った乱数。
 
 use super::*;
-use crate::table::{LoopFrame, LoopTrigger};
+use crate::table::{FrameWait, LapLength, LoopFrame, LoopTrigger};
 use crate::test_support::draw_frame as draw;
 use areka_emo_compose::ComposeMethod;
 use dola::TimePoint;
@@ -54,7 +54,7 @@ fn frame(act: FrameAct, wait_ms: u32, x: i64, y: i64) -> LoopFrame {
         picture: None,
         method: ComposeMethod::Overlay,
         act,
-        wait: ms(wait_ms),
+        wait: FrameWait::fixed(wait_ms),
         x,
         y,
     }
@@ -308,13 +308,16 @@ fn always_repeats_per_lap_and_stop_frame_cuts_others() {
     let period = ms(100);
     let frames = vec![draw(10, ms(50)), start(&[1], false), draw(11, ms(50))];
     let callee = anim(1, LoopTrigger::CallOnly, vec![draw(20, ms(1000))]);
-    let endless = LoopTrigger::Always { period, laps: None };
+    let endless = LoopTrigger::Always {
+        lap: LapLength::Fixed(period),
+        laps: None,
+    };
     let table = [anim(0, endless, frames.clone()), callee.clone()];
     let mut p = plays(&[(0, 0)]);
     run(&table, &mut p, 420);
     assert_eq!(p.playing(1).map(|x| x.0), Some(at_ms(350)));
     let twice = LoopTrigger::Always {
-        period,
+        lap: LapLength::Fixed(period),
         laps: NonZeroU32::new(2),
     };
     let table = [anim(0, twice, frames), callee.clone()];
@@ -364,7 +367,7 @@ fn acts_through_mark_never_moves_back() {
 #[test]
 fn always_lap_end_frame_is_hit_exactly_once_across_ticks() {
     let endless = LoopTrigger::Always {
-        period: ms(100),
+        lap: LapLength::Fixed(ms(100)),
         laps: None,
     };
     let table = [anim(0, endless, vec![draw(10, ms(50)), mv(50, 1, 1)])];
@@ -390,7 +393,7 @@ fn always_lap_end_frame_is_hit_exactly_once_across_ticks() {
 #[test]
 fn always_lap_boundary_tie_keeps_pattern_order() {
     let endless = LoopTrigger::Always {
-        period: ms(100),
+        lap: LapLength::Fixed(ms(100)),
         laps: None,
     };
     let table = [anim(
@@ -407,7 +410,10 @@ fn always_lap_boundary_tie_keeps_pattern_order() {
 #[test]
 fn long_gap_always_restarting_always_does_work_in_proportion_to_hits() {
     let period = ms(10);
-    let endless = LoopTrigger::Always { period, laps: None };
+    let endless = LoopTrigger::Always {
+        lap: LapLength::Fixed(period),
+        laps: None,
+    };
     let table = [
         anim(0, endless, vec![draw(10, ms(5)), start(&[1], false)]),
         anim(

@@ -11,9 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{ComposeMethod, EmoWorld, PatternWord, call_targets, pattern_word};
 use areka_parsers::shell::{Animation, Interval, Pattern};
-use dola::TimeSpan;
 
-use crate::table::{LoopAnimation, LoopFrame};
+use crate::table::{FrameWait, LoopAnimation, LoopFrame};
 
 /// 再生表のコマの働き。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +57,7 @@ pub(crate) fn loop_frame(p: &Pattern) -> LoopFrame {
                 picture: None,
                 method: ComposeMethod::from_name(p.method.as_str()),
                 act: FrameAct::Draw,
-                wait: TimeSpan::from_millis(p.wait.min()),
+                wait: p.wait.into(),
                 x: p.x,
                 y: p.y,
             };
@@ -72,9 +71,9 @@ pub(crate) fn loop_frame(p: &Pattern) -> LoopFrame {
         PatternWord::Import => FrameAct::Inert,
     };
     let (wait, x, y) = match act {
-        FrameAct::Move => (TimeSpan::from_millis(p.wait.min()), p.x, p.y),
-        _ if word == PatternWord::Import => (TimeSpan::from_millis(p.wait.min()), 0, 0),
-        _ => (TimeSpan::ZERO, 0, 0),
+        FrameAct::Move => (p.wait.into(), p.x, p.y),
+        _ if word == PatternWord::Import => (p.wait.into(), 0, 0),
+        _ => (FrameWait::fixed(0), 0, 0),
     };
     LoopFrame {
         surface_id: p.surface_id,
@@ -175,7 +174,7 @@ pub(crate) fn check_calls(world: &EmoWorld, table: &mut BTreeMap<u32, Vec<LoopAn
                             .and_then(|l| l.frames.get_mut(i))
                         {
                             f.act = FrameAct::Inert;
-                            (f.wait, f.x, f.y) = (TimeSpan::ZERO, 0, 0);
+                            (f.wait, f.x, f.y) = (FrameWait::fixed(0), 0, 0);
                         }
                     }
                     PatternWord::Move => {}

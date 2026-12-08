@@ -178,7 +178,7 @@ pub(super) fn place(
     now: TimePoint,
     history: &mut CellHistory,
 ) {
-    let LoopTrigger::Always { period, laps } = anim.trigger else {
+    let LoopTrigger::Always { lap, laps } = anim.trigger else {
         progress(
             clocks,
             warned_negative,
@@ -194,7 +194,7 @@ pub(super) fn place(
     };
     if let Some(&PartAnim::Playing { started_at, .. }) = clocks.get(&(part, anim.id)) {
         let elapsed = elapsed_since(now, started_at);
-        write_always(pattern, part, anim, period, laps, elapsed);
+        write_always(pattern, part, anim, anim.lap_period(lap), laps, elapsed);
     }
 }
 
