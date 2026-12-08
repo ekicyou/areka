@@ -278,3 +278,203 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 - 10.5 は設計の選び方で埋まらない、要件どうしの食い違いである。要件 3.3 は「束縛を持つ crate で `unnameable_types` を deny にし、非公開の module の型が公開の署名から届いたらコンパイルを失敗させる」と仕組みと結果の両方を決めているが、要件 2.3〜2.5（minimal・`--dead-code` の生成物を手を入れずにコミットする）の下では、deny は生成物そのものを赤にし、生成物を allow で外すと COM の漏れも外れる。COM のインターフェースはそもそも lint の外にある。要件 4.10 の一覧の取り方（コンパイルの誤りから）も同じ前提に立つ。
 - 要件の討議で 3.3（と 4.10 の取り方）を決め直してから設計へ戻る。決め直しの案は STATUS の報告に挙げた。
 - **決め直しの結果**: 要件の討議で、3.3 を「束縛を持つ crate の公開の口を rustdoc の JSON で歩く見張り（全体テストで毎回）」に、4.10 を「束縛の型が公開の口に出る crate すべて・窓でない取っ手も自前の包み型・一覧は同じ走査で取る」に改めた。これで D-5・R-7 と 2.8 の既存の 14 か所の直しは要らなくなった。
+
+## 11. 設計の段の調べ（2026-12-08・決め直しの後）
+
+- 発見の種別: 既存のシステムの全面の書き換え（拡張）。外の調べ（公開版の作法・minimal の形）は 2.3・10 で済んでいるので、ここでは設計の決めに要る所だけを手元の写し（`target\wrm-probe\`）と rustdoc の JSON（`target\design-probe-rustdoc\`）で確かめた。各回 1 分以内。
+- 使ったスキルと指針: `kiro-spec-design` の規則（設計の原則・light の発見・総合・設計の関門）。境界を先に書き、未知は仮定として明示した。
+
+### 11.1 rustdoc の JSON での束縛の型の見え方（要件 3.3 の見張りの形）
+
+写しの `use` crate（非公開の `mod bind_a;`・`mod bind_b;`）に公開の関数を足し、`cargo +nightly rustdoc --lib -- -Z unstable-options --output-format json`（format_version 61・19 秒）で読んだ。
+
+| 公開の口に置いたもの | JSON での見え方 |
+|---|---|
+| 束縛の COM を返す（`-> IDWriteTextFormat`） | `resolved_path` の `id` が `paths` に `["probe_use","bind_a","IDWriteTextFormat"]`（crate_id 0）で載り、`index` にも載る（`span.filename` が `src\bind_a.rs`） |
+| 束縛の構造体を返す・公開の欄に置く | 同じ（`DispatcherQueueOptions`・`Option<bind_b::IDWriteTextFormat>`） |
+| 取っ手 `HWND`（`*mut HWND__` の別名） | 別名は解かれ、`raw_pointer` の中の `resolved_path` `HWND__`（`bind_a` の項）として見える |
+| `pub use bind_a::SYNCHRONIZE` | 公開の定数として `index` に載り、`span.filename` が `src\bind_a.rs` |
+| 整数の別名の列挙・旗（`DWRITE_FACTORY_TYPE`＝`i32`） | 別名は解かれ `primitive: i32` になる（束縛の型として見えない） |
+| `HANDLE`（`*mut c_void` の別名） | `raw_pointer` の `c_void` になる |
+| `T: Interface` の総称・`windows_core::Result` | 束縛の項に当たらない（`windows_result::Result` は crate_id が別） |
+
+- 結論: 「crate の根から公開で届く項を歩き、型の中の `resolved_path` の `id` が自分の crate の `bindings` の module の項（`paths` の道の 2 つ目が `bindings`、または `index` の `span.filename` が `src\bindings.rs`）に当たれば漏れ」と判定できる。`--document-private-items` は要らない。
+- 漏れた束縛の項そのものも `index` に載るので、`index` を総なめにすると束縛の中の自分の参照で誤って当たる。歩きは根からに限る（10.6 の走査と同じ）。
+- 見えないもの: 整数の別名（列挙・旗）と `*mut c_void` の別名（`HANDLE`）。前者は型の上では整数で、crate の間の型の取り違えを起こさない。後者は要件 3.5（COM を型の無いポインタで渡さない）の見張りとして、公開の口の `*mut/*const c_void` を許可表と突き合わせて拾う。
+
+### 11.2 生成物の整形と出力先
+
+- 公開版の道具は `rustfmt --edition 2024 --config newline_style=Unix` を呼ぶ（`format.rs`）。写しの束縛は `rustfmt --check --edition 2024` が差なし（終了コード 0）＝`cargo fmt --check` の段は生成物で赤にならない。根の `.gitattributes` は `* text=auto eol=lf` なので、取り出しも LF で、生成物とバイトで比べられる。
+- `--out` は 1 回しか書けない（`exactly one --out is required`・`cli.rs`）。指示書が `--out` を持つと引数で出力先を差し替えられないので、食い違いの確かめ（要件 2.8）は「指示書の `--out` の行を一時の置き場へ写し替えた指示書を作って回し、出来た物を作業木の束縛とバイトで比べる」形にする。
+- 公開版の minimal の束縛には「生成した」と書く頭の行が無い（`windows-text` 0.101.0 の `bindings.rs` の 1 行目は `windows_core::link!`）。生成物の見分け（要件 8.6・D-14）は頭の行でなく、道具の指示書の `--out` が名指す道の一覧で行う。
+
+### 11.3 crate の依存の順（`cargo metadata --no-deps`）
+
+`windows`／`windows-core`／`windows-numerics` を依存に書く 22 の package の、workspace の中の依存（通常＋試験）から取った層。
+
+| 層 | crate | 先に要るもの（workspace の中・`windows` を使うもの） |
+|---|---|---|
+| 葉 | `wintf-winmsg-executor`・`dola`・`areka-shiori-host-ipc`・`areka-shiori-testdll`・`-loadu`・`-v4`・`areka-update`・`crash-report-kit`・`real-run-kit`・`areka-emo-atlas` | なし |
+| 葉の上 | `areka-actor`（試験だけ）・`areka-shiori-host`・`areka-shiori-client` | executor・ipc・testdll-v4・host（client の試験） |
+| `wintf` | `wintf` | executor・dola・crash-report-kit（試験） |
+| 文字と描画 | `areka-emo-present` → `areka-emo-text`・`areka-placement`・`pilot` | wintf・actor・atlas（present を先に） |
+| 本体と残り | `areka-runtime` → `areka-input` → `areka-session` → `areka` | 下の全部（鎖） |
+
+- 本体と残りは依存が鎖なので、組み立ての確かめは順になる。書き換え（ファイルの編集）は層の中で並行にでき、確かめを順に回す。
+
+### 11.4 試験と例が使う Windows の API
+
+`windows::`／`windows_core::`／`windows_numerics::` を書く試験（`tests/`）と例（`examples/`）のファイル: `wintf` 試験 31・例 7、本体 試験 6・例 2、`areka-emo-text` 試験 4・例 2、`areka-shiori-client` 試験 2、`areka-actor` 試験 1、`areka-placement` 例 1、`areka-runtime` 例 1、`crates/pilot` 例 40（`pilot-windows-rs-next` を含む数）。統合の試験と例は lib の非公開の束縛を読めないので、crate ごとに試験の側の束縛が要る。
+
+### 11.5 公開の口の 1 つずつの一覧（要件 4.10）
+
+10.6 の rustdoc の JSON（入れ替えの前・0.62）の走査の結果に、設計の振り分けの規則（設計 5.3）を当てた一覧。束縛の型 1 つと行き先 1 つの組ごとに 1 行。`areka-runtime`（`ShellCursorAssets::cursor_for` が `HCURSOR` を返す → 取っ手の包み型 `CursorHandle`）と `areka-placement`（`wintf` の trait `MonitorBounds` の impl が `RECT` を返す → 自前の型 `RectI`）の 2 項は表の外に置く。項の数は 233（`wintf` 214・`areka-emo-text` 15・`areka-emo-present` 2・`areka-runtime` 1・`areka-placement` 1）。行き先ごとの数: 閉じる（拡張の trait）54・包む構造体 48・取っ手の包み型 43・値（整数）29・自前の型 20・借りの受け口 13・閉じる（変換は crate の中）10・自前の旗の型 10・値（isize／usize）6。
+
+| crate | 束縛の型 | 行き先 | 数 | 項（crate の根からの道） |
+|---|---|---|---|---|
+| wintf | `ID2D1CommandList` | 閉じる（拡張の trait） | 1 | `impl D2D1CommandListExt for ID2D1CommandList` |
+| wintf | `ID2D1CommandList` | 包む構造体 D2D1CommandList | 7 | `ecs::GraphicsCommandList::command_list`・`ecs::GraphicsCommandList::new`・`ecs::visual::DrawItem.command_list`・`ecs::visual::VisualDrawContent.command_list`・`ecs::visual::VisualDrawContent::new`・`ecs::visual::VisualDrawContent::new_blend`・`ecs::visual::VisualDrawContent::new_ex` |
+| wintf | `ID2D1DeviceContext` | 閉じる（拡張の trait） | 2 | `impl D2D1DeviceContextExt for ID2D1DeviceContext`・`com::d2d::D2D1DeviceExt::create_device_context` |
+| wintf | `ID2D1DeviceContext` | 包む構造体 D2D1DeviceContext | 1 | `ecs::GraphicsCore::device_context` |
+| wintf | `ID2D1DeviceContext` | 借りの受け口 | 3 | `ecs::color::prepare_dc`・`ecs::color_effects::degamma_image`・`ecs::color_effects::regamma_image` |
+| wintf | `ID2D1Device` | 閉じる（拡張の trait） | 2 | `impl D2D1DeviceExt for ID2D1Device`・`com::wuc::CompositorInteropExt::create_graphics_device` |
+| wintf | `ID2D1Device` | 包む構造体 D2D1Device | 2 | `ecs::GraphicsCore::d2d_device`・`ecs::warp_d2d_device` |
+| wintf | `ID2D1Device` | 借りの受け口 | 2 | `ecs::WucGraphicsResource::new`・`ecs::render_tree_offscreen` |
+| wintf | `IDWriteTextLayout` | 閉じる（拡張の trait） | 3 | `impl DWriteTextLayoutExt for IDWriteTextLayout`・`com::d2d::D2D1DeviceContextExt::draw_text_layout`・`com::dwrite::DWriteFactoryExt::create_text_layout` |
+| wintf | `IDWriteTextLayout` | 包む構造体 DWriteTextLayout | 2 | `ecs::widget::text::typewriter::TypewriterLayoutCache::new`・`ecs::widget::text::typewriter::TypewriterLayoutCache::text_layout` |
+| wintf | `IWICBitmapSource` | 閉じる（拡張の trait） | 2 | `impl WICBitmapSourceExt for IWICBitmapSource`・`com::wic::WICFormatConverterExt::init` |
+| wintf | `IWICBitmapSource` | 包む構造体 WICBitmapSource | 3 | `com::wic::load_bitmap_source`・`ecs::widget::bitmap_source::BitmapSourceResource::new`・`ecs::widget::bitmap_source::BitmapSourceResource::source` |
+| wintf | `Visual` | 包む構造体 Visual | 5 | `ecs::VisualGraphics::new`・`ecs::VisualGraphics::new_with_parent`・`ecs::VisualGraphics::parent_visual`・`ecs::VisualGraphics::set_parent_visual`・`ecs::VisualGraphics::visual` |
+| wintf | `IWICImagingFactory2` | 閉じる（拡張の trait） | 1 | `impl WICImagingFactoryExt for IWICImagingFactory2` |
+| wintf | `IWICImagingFactory2` | 借りの受け口 | 1 | `com::wic::load_bitmap_source` |
+| wintf | `IWICImagingFactory2` | 包む構造体 WICImagingFactory2 | 2 | `com::wic::wic_factory`・`ecs::widget::bitmap_source::WicCore::factory` |
+| wintf | `ID2D1Brush` | 閉じる（拡張の trait） | 3 | `com::d2d::D2D1DeviceContextExt::draw_text_layout`・`com::d2d::D2D1DeviceContextExt::fill_ellipse`・`com::d2d::D2D1DeviceContextExt::fill_rectangle` |
+| wintf | `IDWriteFactory2` | 閉じる（拡張の trait） | 1 | `impl DWriteFactoryExt for IDWriteFactory2` |
+| wintf | `IDWriteFactory2` | 包む構造体 DWriteFactory2 | 2 | `com::dwrite::dwrite_create_factory`・`ecs::GraphicsCore::dwrite_factory` |
+| wintf | `DesktopWindowTarget` | 閉じる（拡張の trait） | 1 | `com::wuc::CompositorDesktopInteropExt::create_desktop_window_target` |
+| wintf | `DesktopWindowTarget` | 包む構造体 DesktopWindowTarget | 2 | `ecs::WindowGraphics::get_target`・`ecs::WindowGraphics::new` |
+| wintf | `CompositionDrawingSurface` | 包む構造体 CompositionDrawingSurface | 3 | `ecs::SurfaceGraphics::new`・`ecs::SurfaceGraphics::set_surface`・`ecs::SurfaceGraphics::surface` |
+| wintf | `CompositionSurfaceBrush` | 包む構造体 CompositionSurfaceBrush | 3 | `ecs::SurfaceGraphics::brush`・`ecs::SurfaceGraphics::new`・`ecs::SurfaceGraphics::set_surface` |
+| wintf | `ID3D11Device` | 包む構造体 D3D11Device | 2 | `com::d3d11::d3d11_create_device`・`ecs::GraphicsCore::d3d` |
+| wintf | `IDWriteTextFormat` | 閉じる（拡張の trait） | 2 | `com::dwrite::DWriteFactoryExt::create_text_format`・`com::dwrite::DWriteFactoryExt::create_text_layout` |
+| wintf | `IWICBitmapDecoder` | 閉じる（拡張の trait） | 2 | `impl WICBitmapDecoderExt for IWICBitmapDecoder`・`com::wic::WICImagingFactoryExt::create_decoder_from_filename` |
+| wintf | `IWICFormatConverter` | 閉じる（拡張の trait） | 2 | `impl WICFormatConverterExt for IWICFormatConverter`・`com::wic::WICImagingFactoryExt::create_format_converter` |
+| wintf | `CompositionGraphicsDevice` | 閉じる（拡張の trait） | 1 | `com::wuc::CompositorInteropExt::create_graphics_device` |
+| wintf | `CompositionGraphicsDevice` | 包む構造体 CompositionGraphicsDevice | 1 | `ecs::WucGraphicsResource::graphics_device` |
+| wintf | `ID2D1Bitmap1` | 包む構造体 D2D1Bitmap1 | 2 | `ecs::widget::bitmap_source::BitmapSourceGraphics::bitmap`・`ecs::widget::bitmap_source::BitmapSourceGraphics::set_bitmap` |
+| wintf | `ID2D1Image` | 包む構造体 D2D1Image | 2 | `ecs::color_effects::degamma_image`・`ecs::color_effects::regamma_image` |
+| wintf | `ID2D1Geometry` | 包む構造体 D2D1Geometry | 2 | `ecs::ClipShape::Geometry.0`・`ecs::visual::ClipGeometry.geometry` |
+| wintf | `ID2D1SolidColorBrush` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::create_solid_color_brush` |
+| wintf | `ID2D1Bitmap` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::draw_bitmap` |
+| wintf | `ID3D11DeviceContext` | 包む構造体 D3D11DeviceContext | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `IDXGIAdapter` | 借りの受け口 | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `IDWriteFontCollection` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteFactoryExt::create_text_format` |
+| wintf | `IWICBitmapFrameDecode` | 閉じる（拡張の trait） | 1 | `com::wic::WICBitmapDecoderExt::frame` |
+| wintf | `IWICPalette` | 閉じる（拡張の trait） | 1 | `com::wic::WICFormatConverterExt::init` |
+| wintf | `ICompositorInterop` | 閉じる（拡張の trait） | 1 | `impl CompositorInteropExt for ICompositorInterop` |
+| wintf | `ICompositorDesktopInterop` | 閉じる（拡張の trait） | 1 | `impl CompositorDesktopInteropExt for ICompositorDesktopInterop` |
+| wintf | `ID2D1DeviceContext3` | 閉じる（拡張の trait） | 1 | `com::wuc::DrawingSurfaceInteropExt::begin_draw` |
+| wintf | `ICompositionDrawingSurfaceInterop` | 閉じる（拡張の trait） | 1 | `impl DrawingSurfaceInteropExt for ICompositionDrawingSurfaceInterop` |
+| wintf | `DispatcherQueueController` | 包む構造体 DispatcherQueueController | 1 | `com::wuc::create_dispatcher_queue_controller` |
+| wintf | `Compositor` | 包む構造体 Compositor | 1 | `ecs::WucGraphicsResource::compositor` |
+| wintf | `ID2D1Factory` | 包む構造体 D2D1Factory | 1 | `ecs::GraphicsCore::d2d_factory` |
+| wintf | `IDXGIDevice4` | 包む構造体 DXGIDevice4 | 1 | `ecs::GraphicsCore::dxgi` |
+| wintf | `HWND` | 取っ手の包み型 WindowHandle | 32 | `apply_click_through`・`apply_layered_companion`・`com::display_info::watch_advanced_color`・`ecs::OutputProbe.0`・`ecs::clickthrough::ClickThroughRegistryHandle::register`・`ecs::cursor::answer::forget_last_shown`・`ecs::cursor::answer::last_shown`・`ecs::cursor::answer::on_set_cursor`・`ecs::cursor::answer::push_allowed`・`ecs::drag::DragState::Dragging.hwnd`・`ecs::drag::WindowDragContext.hwnd`・`ecs::drag::end_dragging_on_release`・`ecs::drag::start_preparing`・`ecs::window::CrossOwnerLink.owned_hwnd`・`ecs::window::CrossOwnerLink.owner_hwnd`・`ecs::window::ExpectedOrder.above`・`ecs::window::ExpectedOrder.below`・`ecs::window::OwnerEstablishFailed.owned_hwnd`・`ecs::window::OwnerEstablishFailed.owner_hwnd`・`ecs::window::OwnerLink.owner_hwnd`・`ecs::window::SetWindowPosCommand.hwnd`・`ecs::window::SetWindowPosCommand.hwnd_insert_after`・`ecs::window::SetWindowPosCommand::new`・`ecs::window::Window.parent`・`ecs::window::WindowHandle.hwnd`・`ecs::window::WindowPos::get_hwnd_insert_after`・`ecs::window::WindowPos::zorder_insert_after`・`ecs::window::ZOrder::InsertAfter.0`・`ecs::window::guarded_set_window_pos`・`ecs::window::transition_diag::EnqueueRecord.hwnd`・`ecs::window::transition_diag::MsgRecord.hwnd`・`ecs::window::transition_diag::WriteRecord.hwnd` |
+| wintf | `HWND` | 閉じる（拡張の trait） | 1 | `com::wuc::CompositorDesktopInteropExt::create_desktop_window_target` |
+| wintf | `HCURSOR` | 取っ手の包み型 CursorHandle | 6 | `ecs::cursor::CursorReply::Show.0`・`ecs::cursor::OwnedCursor::handle`・`ecs::cursor::answer::SetCursorPlan.set`・`ecs::cursor::answer::last_shown`・`ecs::cursor::answer::plan_unborrowed`・`ecs::cursor::stock_cursor` |
+| wintf | `HMONITOR` | 取っ手の包み型 MonitorHandle | 2 | `com::display_config::read`・`ecs::window::monitor::Monitor::from_hmonitor` |
+| wintf | `HMODULE` | 取っ手の包み型 ModuleHandle | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `HANDLE` | 取っ手の包み型 ThreadHandle | 1 | `ecs::world::cost_diag::QueryThreadCycleTime` |
+| wintf | `RECT` | 閉じる（拡張の trait） | 1 | `com::wuc::DrawingSurfaceInteropExt::begin_draw` |
+| wintf | `RECT` | 自前の型 RectI | 10 | `ecs::layout::systems::monitor_systems::MonitorBounds::monitor_bounds`・`ecs::window::DpiChangeContext.suggested_rect`・`ecs::window::DpiChangeContext::new`・`ecs::window::WindowHandle::client_to_window_rect`・`ecs::window::WindowHandle::window_to_client_rect`・`ecs::window::monitor::Monitor.bounds`・`ecs::window::monitor::Monitor.work_area`・`ecs::window::transition_diag::MonitorRecord.new_work_area`・`ecs::window::transition_diag::MonitorRecord.old_work_area`・`ecs::window::transition_diag::WriteRecord.after` |
+| wintf | `D2D1_COLOR_F` | 閉じる（拡張の trait） | 2 | `com::d2d::D2D1DeviceContextExt::clear`・`com::d2d::D2D1DeviceContextExt::create_solid_color_brush` |
+| wintf | `D2D1_COLOR_F` | 自前の型 ColorF | 7 | `ecs::color::brush_color`・`ecs::widget::brushes::Brush::Solid.0`・`ecs::widget::brushes::Brush::as_color`・`ecs::widget::brushes::Brushes::foreground_color`・`ecs::widget::brushes::Brushes::with_background`・`ecs::widget::brushes::Brushes::with_colors`・`ecs::widget::brushes::Brushes::with_foreground` |
+| wintf | `D2D_RECT_F` | 閉じる（変換は crate の中） | 4 | `impl From<D2D_RECT_F> for Aabb`・`impl From<D2D_RECT_F> for Rect`・`impl From<Rect> for D2D_RECT_F`・`numerics::D2D_RECT_F (pub use)` |
+| wintf | `D2D_RECT_F` | 閉じる（拡張の trait） | 2 | `com::d2d::D2D1DeviceContextExt::draw_bitmap`・`com::d2d::D2D1DeviceContextExt::fill_rectangle` |
+| wintf | `D2D_RECT_F` | 自前の型 RectF | 2 | `numerics::Aabb.0`・`numerics::Aabb::new_rect` |
+| wintf | `POINT` | 閉じる（変換は crate の中） | 2 | `impl From<POINT> for Point`・`impl From<Point> for POINT` |
+| wintf | `POINT` | 閉じる（拡張の trait） | 1 | `com::wuc::DrawingSurfaceInteropExt::begin_draw` |
+| wintf | `LRESULT` | 値 isize | 3 | `ecs::cursor::answer::SetCursorPlan.result`・`ecs::cursor::answer::on_mouse_hover`・`ecs::cursor::answer::on_set_cursor` |
+| wintf | `LPARAM` | 値 isize | 2 | `ecs::cursor::answer::on_set_cursor`・`ecs::window::DPI::from_WM_DPICHANGED` |
+| wintf | `D2D_SIZE_F` | 閉じる（変換は crate の中） | 2 | `impl From<D2D_SIZE_F> for Size`・`impl From<Size> for D2D_SIZE_F` |
+| wintf | `SIZE` | 閉じる（変換は crate の中） | 2 | `impl From<SIZE> for SizeI`・`impl From<SizeI> for SIZE` |
+| wintf | `D2D1_BRUSH_PROPERTIES` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::create_solid_color_brush` |
+| wintf | `D2D1_ELLIPSE` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::fill_ellipse` |
+| wintf | `DWRITE_CLUSTER_METRICS` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteTextLayoutExt::get_cluster_metrics` |
+| wintf | `DWRITE_OVERHANG_METRICS` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteTextLayoutExt::get_overhang_metrics` |
+| wintf | `WICRect` | 閉じる（拡張の trait） | 1 | `com::wic::WICBitmapSourceExt::copy_pixels` |
+| wintf | `WPARAM` | 値 usize | 1 | `ecs::window::DPI::from_WM_DPICHANGED` |
+| wintf | `D2D1_INTERPOLATION_MODE` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::draw_bitmap` |
+| wintf | `D2D1_INTERPOLATION_MODE` | 値（整数） | 4 | `ecs::visual::DrawItem.interpolation_mode`・`ecs::visual::VisualDrawContent.interpolation_mode`・`ecs::visual::VisualDrawContent::new_blend`・`ecs::visual::VisualDrawContent::new_ex` |
+| wintf | `SET_WINDOW_POS_FLAGS` | 自前の旗の型 SetWindowPosFlags | 4 | `ecs::window::SetWindowPosCommand.flags`・`ecs::window::SetWindowPosCommand::new`・`ecs::window::WindowPos::build_flags_for_system`・`ecs::window::guarded_set_window_pos` |
+| wintf | `WINDOW_STYLE` | 自前の旗の型 WindowStyleFlags | 3 | `ecs::window::WindowHandle::get_style`・`ecs::window::WindowPos::to_window_coords_for_creation`・`ecs::window::WindowStyle.style` |
+| wintf | `WINDOW_EX_STYLE` | 自前の旗の型 WindowExStyleFlags | 3 | `ecs::window::WindowHandle::get_style`・`ecs::window::WindowPos::to_window_coords_for_creation`・`ecs::window::WindowStyle.ex_style` |
+| wintf | `DXGI_FORMAT` | 値（整数） | 3 | `ecs::color::ID_FORMAT (constant)`・`ecs::color::SurfaceFormat.dxgi`・`ecs::color::intermediate_format` |
+| wintf | `D2D1_BLEND_MODE` | 値（整数） | 3 | `ecs::visual::MixMode::Blend.0`・`ecs::visual::MixMode::BlendAtop.0`・`ecs::visual::VisualDrawContent::new_blend` |
+| wintf | `D2D1_COMPOSITE_MODE` | 値（整数） | 2 | `ecs::visual::MixMode::Composite.0`・`ecs::visual::VisualDrawContent::new_ex` |
+| wintf | `D2D1_DEVICE_CONTEXT_OPTIONS` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceExt::create_device_context` |
+| wintf | `D2D1_DRAW_TEXT_OPTIONS` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::draw_text_layout` |
+| wintf | `D3D_DRIVER_TYPE` | 値（整数） | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `D3D11_CREATE_DEVICE_FLAG` | 値（整数） | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `D3D_FEATURE_LEVEL` | 値（整数） | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `DWRITE_FACTORY_TYPE` | 値（整数） | 1 | `com::dwrite::dwrite_create_factory` |
+| wintf | `DWRITE_FONT_WEIGHT` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteFactoryExt::create_text_format` |
+| wintf | `DWRITE_FONT_STYLE` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteFactoryExt::create_text_format` |
+| wintf | `DWRITE_FONT_STRETCH` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteFactoryExt::create_text_format` |
+| wintf | `GENERIC_ACCESS_RIGHTS` | 閉じる（拡張の trait） | 1 | `com::wic::WICImagingFactoryExt::create_decoder_from_filename` |
+| wintf | `WICDecodeOptions` | 閉じる（拡張の trait） | 1 | `com::wic::WICImagingFactoryExt::create_decoder_from_filename` |
+| wintf | `WICBitmapDitherType` | 閉じる（拡張の trait） | 1 | `com::wic::WICFormatConverterExt::init` |
+| wintf | `WICBitmapPaletteType` | 閉じる（拡張の trait） | 1 | `com::wic::WICFormatConverterExt::init` |
+| wintf | `DISPATCHERQUEUE_THREAD_APARTMENTTYPE` | 値（整数） | 1 | `com::wuc::create_dispatcher_queue_controller` |
+| wintf | `DirectXPixelFormat` | 値（整数） | 1 | `ecs::color::SurfaceFormat.wuc` |
+| wintf | `DirectXAlphaMode` | 値（整数） | 1 | `ecs::color::SurfaceFormat.alpha` |
+| wintf | `DXGI_COLOR_SPACE_TYPE` | 値（整数） | 1 | `ecs::color::SurfaceFormat.color_space` |
+| areka-emo-text | `IDWriteFactory2` | 借りの受け口 | 3 | `draw::DWriteMetrics::new`・`draw::FontCatalog::new`・`draw::create_text_format` |
+| areka-emo-text | `IDWriteTextFormat` | 借りの受け口 | 1 | `draw::DirectionRecipe::apply` |
+| areka-emo-text | `IDWriteTextFormat` | 包む構造体 DWriteTextFormat | 1 | `draw::create_text_format` |
+| areka-emo-text | `ID2D1DeviceContext` | 借りの受け口 | 1 | `actor::MarkerSurface::draw` |
+| areka-emo-text | `DWRITE_FONT_WEIGHT` | 値（整数） | 2 | `draw::FontFace.weight`・`draw::FontFace::weight_with` |
+| areka-emo-text | `DWRITE_FONT_STYLE` | 値（整数） | 2 | `draw::FontFace.style`・`draw::FontFace::style_with` |
+| areka-emo-text | `DWRITE_FONT_STRETCH` | 値（整数） | 1 | `draw::FontFace.stretch` |
+| areka-emo-text | `DWRITE_READING_DIRECTION` | 値（整数） | 1 | `draw::DirectionRecipe.reading` |
+| areka-emo-text | `DWRITE_FLOW_DIRECTION` | 値（整数） | 1 | `draw::DirectionRecipe.flow` |
+| areka-emo-text | `DWRITE_TEXT_ALIGNMENT` | 値（整数） | 1 | `draw::DirectionRecipe.text_alignment` |
+| areka-emo-text | `DWRITE_PARAGRAPH_ALIGNMENT` | 値（整数） | 1 | `draw::DirectionRecipe.paragraph_alignment` |
+| areka-emo-present | `ID2D1DeviceContext` | 借りの受け口 | 1 | `LeafTone::image` |
+| areka-emo-present | `ID2D1Image` | 包む構造体 D2D1Image | 1 | `LeafTone::image` |
+
+- 「閉じる」は公開をやめて crate の中へ入れる行き先で、要件 4.10 の 4 つの形の外（設計の未決の問い 2・3）。拡張の trait 12 の中で `windows` の COM の型そのものへ impl されたものと、その trait の関数の引数と戻りがここに入る。
+- 行き先の名（`D2D1CommandList` ほか）は設計 5.3 の包む構造体の名。`ecs::color_effects::degamma_image` のように借りて受けて包んで返す項は、受ける側を借りの受け口、返す側を包む構造体で渡す（表では包む構造体の行に置いた）。
+- 着地のときは同じ走査（全体テストの見張り）で 0 件になることを示し、この表は着地の数えの記録（要件 9.4）から指す。
+
+### 11.6 総合（一般化・採るか作るか・削る）
+
+- **一般化**: 要件 3.3（漏れの見張り）・4.10（一覧）・3.5（型の無いポインタ）は同じ「公開の口を rustdoc の JSON で歩く」1 つの走査で満たす。要件 2.8（食い違い）と 8.6（生成物を見張りから外す）は、どちらも「指示書の `--out` が名指す道の一覧」を正本にする。包む構造体の形 22 種は 1 つの形（`#[repr(transparent)]`・`new`／`as_interface`）で、`wintf` の中の 1 つのマクロで並べる。
+- **採るか作るか**: 束縛の生成は上流の `windows-bindgen` の `--etc` をそのまま採る（自前の生成器を作らない）。見張りの JSON の読みは、型を持つ `rustdoc-types` を採らず、標準ライブラリの python で JSON を総称に歩く（nightly の形式の番号が頻繁に上がるので、型に縛ると壊れやすい）。python は `tools/perf` の道具が既に全体テストで使っている。食い違いの確かめは上流の「回して `git diff --exit-code`」を採らず、一時の置き場へ出して比べる（作業木を書き換えない・未コミットの正しい直しを赤にしない）。
+- **削る**: 共有の束縛の crate・束縛の手書きの包みの module（上流の readme の「生成物と手書きを混ぜない」）・包む構造体の総称の型（要件 5.3 が禁じる）・`--full`／`--sys` の例外・WinRT のための別の形は作らない。包む構造体は crate をまたいで使う所に一揃いを `wintf` に置き、`areka-emo-text`・`areka-emo-present` は同じ型を使う（同じインターフェースの包みを crate ごとに作らない）。
+
+### 11.7 設計の決め（要約・詳細は design.md）
+
+| 決め | 選んだもの | 退けたもの |
+|---|---|---|
+| D-1 自由関数 | 呼ぶ所で束縛の生の `link!` を呼ぶ。工場の型の決まった形（出のポインタと IID）は既存の module の中の非公開の関数 1 つにまとめる | 束縛の隣の手書きの包みの module |
+| D-2 WinRT の基のクラス | 作るときに基のインターフェースを 1 回取って並べて持つ | 呼ぶたびの `.cast()`（毎回 QueryInterface と AddRef） |
+| D-4 包む構造体 | `wintf::com::shared` に 22 種。入口は `new<T: Interface>(T)`（持ち主を移す・AddRef なし）、出口は `as_interface<T>` | crate ごとの包み・`from_interface(&T)` の複製 |
+| D-6／D-14 生成物の見分け | 指示書の `--out` の一覧と、その数の逐語の定数 | ファイル名だけ・頭の行（minimal に無い） |
+| D-8 試験の名前 | lib の束縛の試験だけの名前は警告を許す。統合の試験と例は crate ごとに試験の側の束縛を別に持つ | lib の束縛を試験のために公開する |
+| D-9 食い違いの見張り | `tool-bindings --check`（一時の置き場へ出してバイトで比べる） | 回して `git diff` |
+| D-10 並行の置き場 | 実装係の席ごとに `target\wrm-lane-<n>`（席の数は 8 まで・層をまたいで使い回す） | 1 つの置き場の取り合い・タスクごとの冷えた置き場 |
+| D-11 `crates/pilot` | 例の側の束縛を持ち、例の試験を緑に保つ。`pilot-windows-rs-next` は数えから除く | 例の退役 |
+| D-12 旗 | `wintf` の公開の 3 種だけ自前の型、ほかは整数 | 21 種すべての包み直し |
+| D-13 画素の比べ | `areka-emo-text` の `#[ignore]` の実 GPU の試験が f16 の生のバイトを書き出し、別の試験が前と後を比べる | 8 bit の PNG の比べ（`surface-compare`） |
+| 3.3 の見張り | 全体テストの段 1 つ（nightly の rustdoc の JSON＋python の判定＋固定の検体での較正） | `unnameable_types` の deny（10.5） |
+
+### 11.8 危険と手当て
+
+- **nightly の rustdoc の形式が変わる**: 判定は `resolved_path`・`paths`・`index`・`span` の名だけを総称に歩く。全体テストの段の初めに固定の検体（漏れ 5 種と漏れでない 2 種）を読み、期待どおりの当たりが出なければ段を赤にする（見張りが黙って 0 件を返すのを止める）。
+- **書き換えの途中は workspace が組めない**: 層 0 で workspace の依存を 0.101 に替えるので、移していない crate は組めない。確かめは層の順に `-p` で閉じる。全体テストは最後の層の後に 1 回。
+- **`as_interface` の IID の誤りは `cargo check` で出ない（10.4）**: 実装係の確かめを `cargo test -p <crate> --no-run`（組み立て）までにする。
+- **`wintf` を module で分けた並行の書き換え**: module の間の誤りが波及するので、各実装係は自分のファイルに出た誤りだけを 0 にし、`wintf` の締めのタスクが組み立てと試験を緑にする。
+- **並行の置き場の容量**: 席ごとの置き場は冷えた組み立て 1 回分の容量を食う。着地の前に `target\wrm-lane-*` を消す。
+- **`wintf` の包みの大きさ（R-9）**: 生成物を含めた `cargo package` の大きさは全体テストの `crates-io.ps1` の段（10 MB の上限）で確かめる。
+- **公開の口を閉じる項が外で使われている**: 拡張の trait は外の 3〜11 ファイルが使う（`D2D1DeviceContextExt` 11・`DWriteTextLayoutExt` 9・`D2D1DeviceExt` 7・`DWriteFactoryExt` 7 ほか）。使う側は自分の束縛の COM のメソッドを直に呼ぶ形へ書き換える（その crate のタスクの中）。
