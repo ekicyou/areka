@@ -52,7 +52,7 @@
   - 呼び出しの 7 語の相手の欄の読み（`(…)`・`[…]`・`,`・`.`）は `seriko-pattern-calls` が着地させた読みをそのまま使う。この spec は旧書式の行で相手の欄がどこにあるかを決めるだけで、読み方は変えない。
   - 同じウェーブの `windows-rs-migration` とは、触るクレートが重ならない約束がある（ロードマップの C37）。この spec は依存を足さず、`windows` 系の型を新しく使わない。
   - 待機の毎フレームの確保 0 の約束（`areka-seriko` の確保の数の試験）を赤にしない。
-  - 範囲を運ぶために `Pattern` の形を変えると、`windows` に直に依存する `areka-emo-atlas`・`areka-emo-present` の中で `Pattern` を直に組む所にも触れる（C37 の約束 ⑴ に当たる）。そのため実装は順を分け、旧書式の読み（要件 1〜5・7）を先に進め、ウェイトの範囲（要件 6）は `windows-rs-migration` が main に着地した後に main を取り込んでから実装する（同じ spec・同じ PR の中の順）。
+  - 範囲を運ぶために `Pattern` の形を変えると、`windows` に直に依存する `areka-emo-atlas`・`areka-emo-present` の中で `Pattern` を直に組む所にも触れる（C37 の約束 ⑴ に当たる）。そのため実装は順を分け、旧書式の読み（要件 1〜5・7）を先に進め、ウェイトの範囲（要件 6）はその後に続けて実装する（同じ spec・同じ PR の中の順）。`windows-rs-migration` のセッションとの調整で、移行の着地を待たずにこの spec を先に main へ着地させ、移行の側が main を取り込んで合わせる。
 
 ## Requirements
 

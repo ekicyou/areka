@@ -146,7 +146,7 @@ crates/areka-seriko/src/
 - `crates/areka-parsers/src/shell/mod.rs` — `legacy`・`pattern_wait` のモジュール宣言。
 - `crates/areka-seriko/src/table.rs` — 段 1 は `table_legacy_tests.rs` の試験のモジュール宣言（`#[cfg(test)]`）だけ。本番の振る舞いは変えない。
 
-段 2（移行の着地の後に main を取り込んでから）:
+段 2（段 1 に続けて・移行の着地を待たない）:
 - `crates/areka-parsers/src/shell/model.rs` — `Pattern.wait` を `PatternWait` へ。`ShellIssue::WaitRange` を消し `WaitUnreadable` を足す。
 - `crates/areka-parsers/src/shell/pattern_wait.rs`・`decode.rs` — 範囲を `PatternWait` で返す。`Reading::wait_range` を消す。
 - `crates/areka-parsers/src/shell/decode_tests_animation_tests.rs` — 「最小を待ちにして `WaitRange`」の試験を範囲の値の試験へ書き換える。
@@ -594,9 +594,7 @@ impl Pace {
 
 ```mermaid
 flowchart LR
-    S1[段1 旧書式の読み areka-parsers] --> Wait[windows-rs-migration が main に着地]
-    Wait --> Merge[main を取り込む]
-    Merge --> S2[段2 ウェイトの範囲]
+    S1[段1 旧書式の読み areka-parsers] --> S2[段2 ウェイトの範囲]
     S2 --> Docs[台帳と 8節]
     Docs --> Real[alto_test の実機 1回]
 ```
@@ -613,5 +611,5 @@ flowchart LR
   4. 次の前提をそのまま採る: 待ちを選ぶ乱数は 3 本目の `wait_rng`／`version` の値が 0・1 以外なら 0 として読み `VersionUnreadable` を 1 件／新しい書式で `u32` に入らない待ちは数として読めない（0 と `WaitUnreadable`）／最小 0 の範囲を持つ先頭のコマが、時刻 0 の絵には出て再生の頭で出ないことがあるのを受け入れる（偏りなく選ぶほうを優先）／実機はシェルだけを emo2 の写しに入れる／`interval,bind` の animation が呼び出しで再生されるときは範囲から選ぶ（6.9 は着せ替えの表示の話）／起点のたどりで範囲つきの `always` の間の周は前の周で代表させる／旧書式の範囲は両端を 10 倍し 1 ミリ秒刻みで選ぶ。
 - **危険**:
   - `parts.rs` は 974 行、`looper.rs` は 908 行。どちらも増分を数行に抑え、越えるなら書き足す中身（`always` の欄の書き込み・選びの配線）を兄弟のファイルへ出す。
-  - 段 2 は `Pattern { … }` を組む所と、`SerikoLoopConfig { … }` を組む約 60 か所（多くは試験・`areka-runtime` の試験は 9 か所）に機械的に触れる。移行の後の main の上で行う。最終の一覧はコンパイラが挙げる。
+  - 段 2 は `Pattern { … }` を組む所と、`SerikoLoopConfig { … }` を組む約 60 か所（多くは試験・`areka-runtime` の試験は 9 か所）に機械的に触れる。移行より先に着地させ、移行の側が取り込んで合わせる。最終の一覧はコンパイラが挙げる。
   - 範囲つきの `always` の錨は新しい状態。範囲の無いシェルの道を変えていないことは、今の seriko の試験が全部そのまま緑であることで縛る。
