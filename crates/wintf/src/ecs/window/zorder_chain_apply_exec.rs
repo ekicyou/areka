@@ -2,6 +2,7 @@
 
 use bevy_ecs::prelude::*;
 
+use super::super::WindowHandle;
 use super::super::zorder_chain::{
     ChainOp, CrossEdge, CrossOwnerLink, ZOrderChainKey, ZOrderChainPlan, log_chain_link_failed,
     log_chain_linked, log_chain_skipped, log_chain_unlink_failed, log_chain_unlinked,
@@ -140,8 +141,8 @@ pub(super) fn execute_ops(
                         commands.entity(owned).insert(CrossOwnerLink {
                             key,
                             owner,
-                            owned_hwnd,
-                            owner_hwnd,
+                            owned_hwnd: WindowHandle::new(owned_hwnd),
+                            owner_hwnd: WindowHandle::new(owner_hwnd),
                             // `plan_chain_ops` は `desired` に在る繋ぎからしか付与を作らないので、
                             // 本番では上の検索は必ず当たる。外れるのは差分の純関数が壊れたときだけで、
                             // そのとき帳簿を空欄にはできないので後方配置へ倒す。
@@ -192,15 +193,16 @@ pub(super) fn detach_one(
 ) -> Unlink {
     // 読むのも書くのも**帳簿が控えている窓**である。実体側のハンドルが差し替わって
     // いれば、それは自分が書いた窓ではない＝食い違いとして現況の照合で落ちる。
-    let hwnd = link.owned_hwnd;
+    let hwnd = link.owned_hwnd.hwnd();
+    let owner_hwnd = link.owner_hwnd.hwnd();
     let (acted, missed) = match os_read_owner(hwnd) {
-        Ok(actual) if actual == link.owner_hwnd => match os_clear_owner(hwnd) {
+        Ok(actual) if actual == owner_hwnd => match os_clear_owner(hwnd) {
             Ok(()) => {
                 log_chain_unlinked(
                     Some(link.segment),
                     owned,
                     Some(hwnd),
-                    Some(link.owner_hwnd),
+                    Some(owner_hwnd),
                     reason,
                 );
                 (true, false)
@@ -216,7 +218,7 @@ pub(super) fn detach_one(
                 Some(link.segment),
                 owned,
                 Some(hwnd),
-                Some(link.owner_hwnd),
+                Some(owner_hwnd),
                 DetachReason::Diverged,
             );
             (false, true)

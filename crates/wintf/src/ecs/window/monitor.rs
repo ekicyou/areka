@@ -28,12 +28,13 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use std::fmt;
 use tracing::error;
-use windows::Win32::Foundation::{LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HMONITOR, MONITORINFOEXW,
-};
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_core::BOOL;
+
+use crate::bindings::{
+    EnumDisplayMonitors, GetDpiForMonitor, GetMonitorInfoW, HDC, HMONITOR, LPARAM,
+    MDT_EFFECTIVE_DPI, MONITORINFOEXW, RECT,
+};
+use crate::ecs::types::{RectI, from_rect};
 
 /// Monitorコンポーネントが追加されたときに呼ばれるフック
 /// Arrangementを自動挿入する（既に存在する場合はスキップ）
@@ -66,8 +67,8 @@ fn on_monitor_add(mut world: DeferredWorld, context: HookContext) {
 #[component(on_add = on_monitor_add)]
 pub struct Monitor {
     pub handle: isize,
-    pub bounds: RECT,
-    pub work_area: RECT,
+    pub bounds: RectI,
+    pub work_area: RectI,
     pub dpi: u32,
     pub is_primary: bool,
 }
@@ -107,13 +108,13 @@ impl PartialEq for Monitor {
 
 impl Monitor {
     /// HMONITORからMonitorを構築
-    pub fn from_hmonitor(hmonitor: HMONITOR) -> Result<Self, MonitorError> {
+    pub(crate) fn from_hmonitor(hmonitor: HMONITOR) -> Result<Self, MonitorError> {
+        // SAFETY: Win32 境界。スタックの MONITORINFOEXW と DPI の出の欄へ書かせるだけで、どれも呼出のあいだ生きている。
         unsafe {
-            let mut monitor_info: MONITORINFOEXW = std::mem::zeroed();
-            monitor_info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+            let mut monitor_info = MONITORINFOEXW::default();
+            monitor_info.base.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
 
-            let success =
-                GetMonitorInfoW(hmonitor, &mut monitor_info.monitorInfo as *mut _ as *mut _);
+            let success = GetMonitorInfoW(hmonitor, &mut monitor_info.base as *mut _ as *mut _);
             if !success.as_bool() {
                 return Err(MonitorError::GetMonitorInfoFailed);
             }
@@ -126,11 +127,11 @@ impl Monitor {
             }
 
             Ok(Monitor {
-                handle: hmonitor.0 as isize,
-                bounds: monitor_info.monitorInfo.rcMonitor,
-                work_area: monitor_info.monitorInfo.rcWork,
+                handle: hmonitor as isize,
+                bounds: from_rect(monitor_info.base.rcMonitor),
+                work_area: from_rect(monitor_info.base.rcWork),
                 dpi: dpi_x,
-                is_primary: (monitor_info.monitorInfo.dwFlags & 1) != 0,
+                is_primary: (monitor_info.base.dwFlags & 1) != 0,
             })
         }
     }
@@ -168,11 +169,11 @@ impl Monitor {
     /// # 例
     /// ```
     /// # use wintf::ecs::Monitor;
-    /// # use windows::Win32::Foundation::RECT;
+    /// # use wintf::ecs::RectI;
     /// let a = Monitor {
     ///     handle: 1,
-    ///     bounds: RECT { left: 0, top: 0, right: 3840, bottom: 2160 },
-    ///     work_area: RECT { left: 0, top: 0, right: 3840, bottom: 2100 },
+    ///     bounds: RectI { left: 0, top: 0, right: 3840, bottom: 2160 },
+    ///     work_area: RectI { left: 0, top: 0, right: 3840, bottom: 2100 },
     ///     dpi: 120,
     ///     is_primary: true,
     /// };
@@ -241,14 +242,15 @@ pub fn enumerate_monitors() -> Vec<Monitor> {
 pub(crate) fn try_enumerate_monitors() -> (Option<Vec<Monitor>>, Vec<(HMONITOR, MonitorError)>) {
     let mut found: (Vec<Monitor>, Vec<(HMONITOR, MonitorError)>) = (Vec::new(), Vec::new());
 
-    extern "system" fn enum_proc(
+    unsafe extern "system" fn enum_proc(
         hmonitor: HMONITOR,
-        _hdc: windows::Win32::Graphics::Gdi::HDC,
+        _hdc: HDC,
         _rect: *mut RECT,
         lparam: LPARAM,
     ) -> BOOL {
+        // SAFETY: lparam は下の EnumDisplayMonitors に渡した `found` への排他のポインタで、列挙のあいだ生きている。
         let (monitors, failures) =
-            unsafe { &mut *(lparam.0 as *mut (Vec<Monitor>, Vec<(HMONITOR, MonitorError)>)) };
+            unsafe { &mut *(lparam as *mut (Vec<Monitor>, Vec<(HMONITOR, MonitorError)>)) };
         match Monitor::from_hmonitor(hmonitor) {
             Ok(monitor) => monitors.push(monitor),
             Err(e) => failures.push((hmonitor, e)),
@@ -257,7 +259,15 @@ pub(crate) fn try_enumerate_monitors() -> (Option<Vec<Monitor>>, Vec<(HMONITOR, 
     }
 
     let found_ptr = &mut found as *mut (Vec<Monitor>, Vec<(HMONITOR, MonitorError)>) as isize;
-    let result = unsafe { EnumDisplayMonitors(None, None, Some(enum_proc), LPARAM(found_ptr)) };
+    // SAFETY: Win32 境界。`found` は呼出のあいだ生き、呼び戻しは同じスレッドで同期に走る。
+    let result = unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(enum_proc),
+            found_ptr,
+        )
+    };
 
     let (monitors, failures) = found;
     (result.as_bool().then_some(monitors), failures)
@@ -271,13 +281,13 @@ mod tests {
     fn make_monitor(handle: isize, left: i32, top: i32, right: i32, bottom: i32) -> Monitor {
         Monitor {
             handle,
-            bounds: RECT {
+            bounds: RectI {
                 left,
                 top,
                 right,
                 bottom,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left,
                 top,
                 right: right - 40,

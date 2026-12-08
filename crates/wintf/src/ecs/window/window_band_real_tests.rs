@@ -10,14 +10,13 @@
 //! 内側に置く。並びの主張は自分の 4 枚の相対の順だけを見るので、他の窓が間に入っても崩れない。
 //! 窓の手伝いのうち `pub(super)` の 4 つは兄弟の `window_band_pipeline_real_tests.rs` も借りる。
 
-use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{
+use crate::bindings::{
     CreateWindowExW, DestroyWindow, GW_HWNDNEXT, GWL_EXSTYLE, GetTopWindow, GetWindow,
-    GetWindowRect, HWND_TOP, HWND_TOPMOST, SW_SHOWNA, ShowWindow, WINDOW_EX_STYLE, WS_EX_LAYERED,
+    GetWindowRect, HWND, HWND_TOP, HWND_TOPMOST, RECT, SW_SHOWNA, ShowWindow, WS_EX_LAYERED,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
-use windows::core::{PCWSTR, w};
+use bevy_ecs::prelude::*;
+use windows_core::{PCWSTR, w};
 
 use super::{BandOp, WindowBandQueue, apply_window_band};
 use crate::api::{clear_window_owner, get_window_long_ptr, is_window_visible, set_window_owner};
@@ -27,12 +26,13 @@ use crate::ecs::window::zorder_pair_test_support::{
 };
 
 fn create_toplevel(title: PCWSTR, ex_style: u32, x: i32) -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     // SAFETY: Win32 境界。定義済 "Static" クラスで小さなテスト窓を作り、活性化せずに見せる。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(ex_style),
+            ex_style,
             w!("Static"),
             title,
             WS_POPUP,
@@ -40,12 +40,16 @@ fn create_toplevel(title: PCWSTR, ex_style: u32, x: i32) -> HWND {
             40,
             16,
             12,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window");
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window: {:?}",
+            windows_core::Error::from_thread()
+        );
         let _ = ShowWindow(hwnd, SW_SHOWNA);
         hwnd
     }
@@ -53,7 +57,7 @@ fn create_toplevel(title: PCWSTR, ex_style: u32, x: i32) -> HWND {
 
 /// 本番のゴーストの窓と同じ拡張スタイル（`WS_EX_LAYERED` なので画面には何も描かれない）。
 pub(super) fn create_ghost_shaped(title: PCWSTR, x: i32) -> HWND {
-    create_toplevel(title, WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0, x)
+    create_toplevel(title, (WS_EX_LAYERED | WS_EX_TOOLWINDOW) as u32, x)
 }
 
 pub(super) fn destroy(hwnd: HWND) {
@@ -68,26 +72,30 @@ fn ex_style(hwnd: HWND) -> u32 {
 }
 
 pub(super) fn in_band(hwnd: HWND) -> bool {
-    ex_style(hwnd) & WS_EX_TOPMOST.0 != 0
+    ex_style(hwnd) & WS_EX_TOPMOST as u32 != 0
 }
 
 /// 位置と大きさ、`WS_EX_TOPMOST` を除いた拡張スタイル（どの指令でも変わってはならない）。
 fn shape(hwnd: HWND) -> (RECT, u32) {
     let mut rect = RECT::default();
     // SAFETY: Win32 境界。自分で作った窓の矩形を読むだけ。
-    unsafe { GetWindowRect(hwnd, &mut rect) }.expect("GetWindowRect");
-    (rect, ex_style(hwnd) & !WS_EX_TOPMOST.0)
+    unsafe { GetWindowRect(hwnd, &mut rect) }
+        .ok()
+        .expect("GetWindowRect");
+    (rect, ex_style(hwnd) & !WS_EX_TOPMOST as u32)
 }
 
 /// 最上から辿った重なりの列（手前 → 奥）。
 fn desktop_z() -> Vec<HWND> {
     let mut out = Vec::new();
     // SAFETY: Win32 境界。読み取りだけ。
-    let mut current = unsafe { GetTopWindow(None) }.ok();
+    let top = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    let mut current = (!top.is_null()).then_some(top);
     while let Some(hwnd) = current {
         out.push(hwnd);
         // SAFETY: 同上。
-        current = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+        let next = unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) };
+        current = (!next.is_null()).then_some(next);
     }
     out
 }
@@ -150,7 +158,7 @@ fn band_ops_keep_the_owned_chain_order_and_shape_on_real_windows() {
 
     let mut world = World::new();
     world.init_resource::<WindowBandQueue>();
-    let spawn = |world: &mut World, hwnd: HWND| world.spawn(WindowHandle { hwnd }).id();
+    let spawn = |world: &mut World, hwnd: HWND| world.spawn(WindowHandle::new(hwnd)).id();
     let (eb0, ec0, eb1, ec1) = (
         spawn(&mut world, b0),
         spawn(&mut world, c0),
@@ -209,7 +217,7 @@ fn band_ops_keep_the_owned_chain_order_and_shape_on_real_windows() {
     run_op(&mut world, BandOp::Enter, &entities);
     let band_probe = create_toplevel(
         w!("wintf-band-real-band-probe"),
-        WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0,
+        (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
         140,
     );
     insert_after(band_probe, HWND_TOPMOST);
@@ -273,7 +281,7 @@ fn owners_of_balloons_enter_the_band_from_behind_a_normal_window_on_real_windows
     world.init_resource::<WindowBandQueue>();
     let entities: Vec<Entity> = ours
         .iter()
-        .map(|&hwnd| world.spawn(WindowHandle { hwnd }).id())
+        .map(|&hwnd| world.spawn(WindowHandle::new(hwnd)).id())
         .collect();
     run_op(&mut world, BandOp::Enter, &entities);
 

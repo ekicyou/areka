@@ -2,6 +2,7 @@
 
 use bevy_ecs::prelude::*;
 
+use super::super::WindowHandle;
 use super::super::zorder_chain::{
     PairOp, PairReleased, log_chain_link_failed, log_chain_pair_released, log_chain_pair_restored,
     log_chain_unlink_failed,
@@ -75,12 +76,18 @@ pub(super) fn release_pair(
     let owned_hwnd = hwnd_of(handles, balloon);
     let (Some(link), Some(hwnd)) = (link, owned_hwnd) else {
         // 結び目が張られていない（または読む窓が無い）——印だけ。
-        log_chain_pair_released(balloon, peer, owned_hwnd, link.map(|l| l.owner_hwnd), false);
+        log_chain_pair_released(
+            balloon,
+            peer,
+            owned_hwnd,
+            link.map(|l| l.owner_hwnd.hwnd()),
+            false,
+        );
         return Unlink::default();
     };
-    let owner_hwnd = Some(link.owner_hwnd);
+    let owner_hwnd = Some(link.owner_hwnd.hwnd());
     let (acted, missed) = match os_read_owner(hwnd) {
-        Ok(actual) if actual == link.owner_hwnd => match os_clear_owner(hwnd) {
+        Ok(actual) if Some(actual) == owner_hwnd => match os_clear_owner(hwnd) {
             Ok(()) => {
                 log_chain_pair_released(balloon, peer, Some(hwnd), owner_hwnd, true);
                 (true, false)
@@ -129,7 +136,7 @@ pub(super) fn restore_pair(
         return false;
     };
     let (Some(owned_hwnd), Some(owner_hwnd)) =
-        (hwnd_of(handles, balloon), peer_handle.map(|h| h.hwnd))
+        (hwnd_of(handles, balloon), peer_handle.map(|h| h.hwnd()))
     else {
         record_decision(
             balloon,
@@ -143,7 +150,9 @@ pub(super) fn restore_pair(
     }
     match os_set_owner(owned_hwnd, owner_hwnd) {
         Ok(()) => {
-            commands.entity(balloon).insert(OwnerLink { owner_hwnd });
+            commands.entity(balloon).insert(OwnerLink {
+                owner_hwnd: WindowHandle::new(owner_hwnd),
+            });
             log_chain_pair_restored(balloon, peer, Some(owned_hwnd), Some(owner_hwnd));
             restored.push([balloon, peer]);
         }

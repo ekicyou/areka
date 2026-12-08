@@ -8,19 +8,19 @@
 //!
 //! `WindowHandle` は `window_handle.rs` にある。
 
+use crate::bindings::{GetDpiForSystem, WS_EX_LAYERED, WS_POPUP, WS_VISIBLE};
+use crate::ecs::Visual;
+use crate::ecs::types::RectI;
+use crate::win_style::{WindowExStyleFlags, WindowStyleFlags};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use tracing::{debug, trace};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
-use windows::Win32::UI::WindowsAndMessaging::*;
-
-use crate::ecs::Visual;
 
 use super::dpi::DPI;
+use super::window_handle::WindowHandle;
 use super::window_pos::{SetWindowParentToLayoutRoot, WindowPos};
 
 // ============================================================================
@@ -37,7 +37,7 @@ pub struct DpiChangeContext {
     /// 新しいDPI値
     pub new_dpi: DPI,
     /// Windowsが推奨するウィンドウRECT（物理座標）
-    pub suggested_rect: RECT,
+    pub suggested_rect: RectI,
 }
 
 thread_local! {
@@ -47,7 +47,7 @@ thread_local! {
 
 impl DpiChangeContext {
     /// 新しいDpiChangeContextを作成
-    pub fn new(new_dpi: DPI, suggested_rect: RECT) -> Self {
+    pub fn new(new_dpi: DPI, suggested_rect: RectI) -> Self {
         Self {
             new_dpi,
             suggested_rect,
@@ -101,7 +101,7 @@ impl DpiChangeContext {
 #[component(on_add = on_window_add)]
 pub struct Window {
     pub title: String,
-    pub parent: Option<HWND>,
+    pub parent: Option<WindowHandle>,
 }
 
 impl Default for Window {
@@ -113,7 +113,7 @@ impl Default for Window {
     }
 }
 
-// SAFETY: Window は `parent: Option<HWND>` を持つ。
+// SAFETY: Window は `parent: Option<WindowHandle>` を持つ。
 // 作る: UI スレッド（areka-placement の `spawn_scope_windows` と wintf の例が World へ spawn する。World は UI スレッドの `WinApp` が
 // `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
 // 使う: 同じ UI スレッドだけ（欄を読むのは UISetup の `create_windows` が呼ぶ `EcsWindowFactory::create_window` だけ。hook の
@@ -195,8 +195,8 @@ pub struct OnKeyDown(pub fn(world: &mut World, entity: Entity, key: KeyDown) -> 
 /// Window Style / Ex Style
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct WindowStyle {
-    pub style: WINDOW_STYLE,
-    pub ex_style: WINDOW_EX_STYLE,
+    pub style: WindowStyleFlags,
+    pub ex_style: WindowExStyleFlags,
 }
 
 impl Default for WindowStyle {
@@ -206,12 +206,12 @@ impl Default for WindowStyle {
             // WS_OVERLAPPEDWINDOW だと AdjustWindowRectExForDpi が
             // タイトルバー・ボーダー分（約17px）を client↔window 変換時に加減算し、
             // ドラッグのたびにサイズが縮小するバグを引き起こす。
-            style: WS_POPUP | WS_VISIBLE,
+            style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
             // 既定 ex_style は WS_EX_LAYERED 据え置き（レガシー・無害）。
             // WUC 単一パイプラインでは compute_ex_style が生成時に WS_EX_LAYERED を
             // 無条件で落とし WS_EX_NOREDIRECTIONBITMAP を付与するため、この既定値は
             // ウィンドウ生成後には残らない。
-            ex_style: WS_EX_LAYERED,
+            ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
         }
     }
 }
@@ -246,6 +246,7 @@ fn on_window_add(mut world: DeferredWorld, context: HookContext) {
     // スケーリングを効かせ、Frame 2 でのサイズジャンプ（800x700 → 1000x875 等）を防ぐ。
     // 窓作成後に on_window_handle_add が GetDpiForWindow() の値へ更新する。
     if world.get::<DPI>(entity).is_none() {
+        // SAFETY: Win32 境界。引数を取らずシステムの DPI を読むだけ。
         let system_dpi = unsafe { GetDpiForSystem() } as u16;
         let dpi = if system_dpi > 0 {
             DPI::from_dpi(system_dpi, system_dpi)
@@ -265,10 +266,11 @@ fn on_window_add(mut world: DeferredWorld, context: HookContext) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::{WS_CAPTION, WS_OVERLAPPEDWINDOW};
 
     // ===== unsafe impl Send/Sync の不変条件 =====
 
-    /// `Window` は `parent: Option<HWND>`（HWND は `*mut c_void` newtype・非 Send/Sync）
+    /// `Window` は `parent: Option<WindowHandle>`（中の HWND は生のポインタ・非 Send/Sync）
     /// を内包するため手動 `unsafe impl Send/Sync` で Send+Sync を表明している。本テストは
     /// その不変条件をコンパイル時に固定する回帰検知器（device 非依存）。将来 parent 以外に
     /// 非 Send なフィールドが追加され手動 impl が撤去された場合に検出する。
@@ -294,19 +296,22 @@ mod tests {
         // 既定 style は WS_POPUP | WS_VISIBLE。
         // 既定 ex_style は WS_EX_LAYERED 据え置き（factory が生成時に落とす）。
         let style = WindowStyle::default();
-        assert_eq!(style.style, WS_POPUP | WS_VISIBLE);
-        assert_eq!(style.ex_style, WS_EX_LAYERED);
+        assert_eq!(style.style, WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32));
+        assert_eq!(style.ex_style, WindowExStyleFlags(WS_EX_LAYERED as u32));
     }
 
     #[test]
     fn test_window_style_default_does_not_use_overlappedwindow() {
         let style = WindowStyle::default();
         assert_eq!(
-            style.style & WS_OVERLAPPEDWINDOW,
-            WS_POPUP & WS_OVERLAPPEDWINDOW,
+            style.style & WindowStyleFlags(WS_OVERLAPPEDWINDOW as u32),
+            WindowStyleFlags(WS_POPUP & WS_OVERLAPPEDWINDOW as u32),
             "既定スタイルは WS_OVERLAPPEDWINDOW のキャプション/ボーダービットを含まない"
         );
-        assert_eq!(style.style & WS_CAPTION, WINDOW_STYLE(0));
+        assert_eq!(
+            style.style & WindowStyleFlags(WS_CAPTION as u32),
+            WindowStyleFlags(0)
+        );
     }
 
     #[test]
@@ -315,8 +320,8 @@ mod tests {
         let b = WindowStyle::default();
         assert_eq!(a, b);
         let c = WindowStyle {
-            style: WS_POPUP,
-            ex_style: WS_EX_LAYERED,
+            style: WindowStyleFlags(WS_POPUP),
+            ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
         };
         assert_ne!(a, c);
     }
@@ -326,7 +331,7 @@ mod tests {
     #[test]
     fn test_dpi_change_context_new_stores_fields() {
         let dpi = DPI::from_dpi(144, 144);
-        let rect = RECT {
+        let rect = RectI {
             left: 1,
             top: 2,
             right: 3,
@@ -350,7 +355,7 @@ mod tests {
         let _ = DpiChangeContext::take();
 
         let dpi = DPI::from_dpi(120, 120);
-        let rect = RECT {
+        let rect = RectI {
             left: 10,
             top: 20,
             right: 110,

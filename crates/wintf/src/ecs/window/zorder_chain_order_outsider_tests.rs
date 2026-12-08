@@ -46,9 +46,9 @@
 //! **対照が無ければ「1 命令も出ない」は空虚である。** 窓が作れていなくても、schedule が
 //! 適用系を載せていなくても、同じ緑になるからである。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::zorder_chain_order_tests::{
     arrange_z, chain_schedule, create_chain_window, is_visible, ledger_shape, owner_shape,

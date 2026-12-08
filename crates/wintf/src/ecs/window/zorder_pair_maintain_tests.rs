@@ -31,12 +31,12 @@
 //!
 //! シングルスレッド実行器を明示する理由は確立系のテストと同じである（既定の多スレッド
 //! 実行器では [`capture_under_filter`] が 1 行も拾えず、記録の検査が空虚に緑になる）。
-use bevy_ecs::prelude::*;
-use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOP, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER,
+use crate::bindings::{
+    HWND_TOP, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
-use windows::core::w;
+use crate::win_style::SetWindowPosFlags;
+use bevy_ecs::prelude::*;
+use windows_core::w;
 
 use super::{IssuedPairFix, pair_fix_command, plan_pair_fix};
 use crate::api::{get_window_above, get_window_below};
@@ -88,8 +88,8 @@ fn reassert_request_is_applied_verified_and_then_disappears() {
                 .get::<ReassertZOrder>()
                 .map(|r| r.pending_verify),
             Some(Some(ExpectedOrder {
-                above: trio.balloon,
-                below: trio.character,
+                above: WindowHandle::new(trio.balloon),
+                below: WindowHandle::new(trio.character),
             })),
             "適用した巡では要求が検証待ちの段階へ進み、期待隣接を持つはず"
         );
@@ -583,8 +583,8 @@ fn dropping_an_orphan_request_also_drops_its_issued_fix() {
     world.entity_mut(stray).insert((
         ReassertZOrder {
             pending_verify: Some(ExpectedOrder {
-                above: fake_hwnd(0x00C2),
-                below: fake_hwnd(0x00C3),
+                above: WindowHandle::new(fake_hwnd(0x00C2)),
+                below: WindowHandle::new(fake_hwnd(0x00C3)),
             }),
         },
         IssuedPairFix {
@@ -635,8 +635,8 @@ fn pending_verification_without_an_issued_command_is_dropped_with_a_record() {
     declare_pair(&mut world, other_balloon, other_character);
     world.entity_mut(other_balloon).insert(ReassertZOrder {
         pending_verify: Some(ExpectedOrder {
-            above: fake_hwnd(0x00D2),
-            below: fake_hwnd(0x00D1),
+            above: WindowHandle::new(fake_hwnd(0x00D2)),
+            below: WindowHandle::new(fake_hwnd(0x00D1)),
         }),
     });
 
@@ -682,24 +682,33 @@ fn pair_fix_command_moves_only_the_zorder() {
     let after = fake_hwnd(0x0A02);
 
     let cmd = pair_fix_command(target, InsertSpec::After(after));
-    assert_eq!(cmd.hwnd, target);
+    assert_eq!(cmd.hwnd.hwnd(), target);
     assert_eq!(
         cmd.flags,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32),
         "位置・寸法・活性化を伴わない 3 つのフラグちょうどであるはず（重なりの抑止は付かない）"
     );
-    assert_eq!(cmd.hwnd_insert_after, Some(after));
+    assert_eq!(cmd.hwnd_insert_after.map(WindowHandle::hwnd), Some(after));
     assert_eq!((cmd.x, cmd.y, cmd.width, cmd.height), (0, 0, 0, 0));
 
     // 縁（背後側より手前に可視の窓が居ない）は最上位への挿入になる。
     let top = pair_fix_command(target, InsertSpec::TopEdge);
-    assert_eq!(top.flags, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    assert_eq!(top.hwnd_insert_after, Some(HWND_TOP));
-    // 常時最前面（`HWND_TOPMOST`）は決して指さない。
-    assert_ne!(top.hwnd_insert_after, Some(HWND_TOPMOST));
     assert_eq!(
-        top.flags & SWP_NOZORDER,
-        SET_WINDOW_POS_FLAGS(0),
+        top.flags,
+        SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32)
+    );
+    assert_eq!(
+        top.hwnd_insert_after.map(WindowHandle::hwnd),
+        Some(HWND_TOP)
+    );
+    // 常時最前面（`HWND_TOPMOST`）は決して指さない。
+    assert_ne!(
+        top.hwnd_insert_after.map(WindowHandle::hwnd),
+        Some(HWND_TOPMOST)
+    );
+    assert_eq!(
+        top.flags.0 & SWP_NOZORDER as u32,
+        0,
         "重なりを動かす指令なので SWP_NOZORDER は立たない"
     );
 }
@@ -732,7 +741,13 @@ fn plan_pair_fix_picks_the_moved_window_per_arm() {
     .expect("手前へ寄せる腕は計画になるはず");
     assert_eq!(plan.target, above, "動かすのは手前側の窓");
     assert_eq!(plan.insert_after, InsertSpec::After(front_of_below));
-    assert_eq!(plan.expected, ExpectedOrder { above, below });
+    assert_eq!(
+        plan.expected,
+        ExpectedOrder {
+            above: WindowHandle::new(above),
+            below: WindowHandle::new(below)
+        }
+    );
 
     let plan = plan_pair_fix(
         &obs,
@@ -745,7 +760,10 @@ fn plan_pair_fix_picks_the_moved_window_per_arm() {
     assert_eq!(plan.insert_after, InsertSpec::After(above));
     assert_eq!(
         plan.expected,
-        ExpectedOrder { above, below },
+        ExpectedOrder {
+            above: WindowHandle::new(above),
+            below: WindowHandle::new(below)
+        },
         "どちらの腕でも収束する隣接は同じ"
     );
 

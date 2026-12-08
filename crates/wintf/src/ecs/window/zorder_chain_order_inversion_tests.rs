@@ -23,13 +23,10 @@
 //! （組が張られたままでは `s` が自分の `b` より手前に出られない）。始点がそうなって
 //! いることは各テストが自己検査する。
 
+use crate::bindings::{CreateWindowExW, HWND, WS_EX_TOOLWINDOW, WS_POPUP};
 use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_TOOLWINDOW, WS_POPUP,
-};
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::zorder_chain_order_lifecycle_tests::{
     balloon_offsets, scope_chain_schedule, spawn_scopes,
@@ -68,25 +65,31 @@ fn publish_chain(world: &mut World, entities: &[Entity], order: &[usize]) {
 
 /// 不可視の補助窓（既定の IME 窓と同じ 0x0・表示しない・`owner` に所有される）を作る。
 fn create_hidden_helper(owner: HWND) -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     // SAFETY: Win32 境界。自プロセス所有の 0x0 窓を生成する（表示しない）。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
-        CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
+        let hinstance = GetModuleHandleW(windows_core::PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW as u32,
             w!("Static"),
             w!("zorder-chain-inversion/hidden-helper"),
-            WINDOW_STYLE(WS_POPUP.0),
+            WS_POPUP,
             10,
             10,
             0,
             0,
-            Some(owner),
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a hidden helper window")
+            owner,
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a hidden helper window: {:?}",
+            windows_core::Error::from_thread()
+        );
+        hwnd
     }
 }
 

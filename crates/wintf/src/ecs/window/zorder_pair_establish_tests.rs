@@ -34,9 +34,9 @@
 //! さらに「その種の行がちょうど N 本」を検査する——拾えない側（0 本）でも
 //! 余計に出る側（N+1 本）でも赤になる形にしてある。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::w;
+use windows_core::w;
 
 use super::OwnerEstablishFailed;
 use crate::ecs::test_support::capture_under_filter;
@@ -119,7 +119,9 @@ fn establishes_owner_once_and_never_again() {
     );
     assert_eq!(
         world.entity(balloon).get::<OwnerLink>().copied(),
-        Some(OwnerLink { owner_hwnd }),
+        Some(OwnerLink {
+            owner_hwnd: WindowHandle::new(owner_hwnd)
+        }),
         "確立の記録はバルーン窓側へ付き、owner のハンドルを持つ"
     );
     assert!(
@@ -159,7 +161,7 @@ fn establishes_on_the_cycle_the_second_handle_arrives() {
         // 2 巡目: キャラ窓にハンドルが付いた巡——ここで揃う
         world
             .entity_mut(character)
-            .insert(WindowHandle { hwnd: owner_hwnd });
+            .insert(WindowHandle::new(owner_hwnd));
         schedule.run(&mut world);
         // 3 巡目: もう新しい付与は無い
         schedule.run(&mut world);
@@ -476,7 +478,7 @@ fn retries_and_establishes_once_the_handles_are_replaced() {
     let owned_hwnd = create_test_window(w!("wintf-zorder-establish-replaced-balloon"));
     for (entity, hwnd) in [(character, owner_hwnd), (balloon, owned_hwnd)] {
         world.entity_mut(entity).remove::<WindowHandle>();
-        world.entity_mut(entity).insert(WindowHandle { hwnd });
+        world.entity_mut(entity).insert(WindowHandle::new(hwnd));
     }
     let out = capture_under_filter(SIGNOFF_DIRECTIVES, || schedule.run(&mut world));
 

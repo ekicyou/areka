@@ -23,64 +23,72 @@
 //! `enqueue` 経由では作れない配置（同一窓の合流可能な指令が 2 本並ぶ状態）を手で組める。
 //! 「**先着**の枠へ畳む」は、その配置でしか後着との差が出ない。
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOP, SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SWP_SHOWWINDOW,
+use crate::bindings::{
+    HWND_TOP, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW,
 };
 
+use super::super::WindowHandle;
 use super::super::transition_diag::{KIND_ENQUEUE, RECORD_PREFIX_TAG, WriteTag};
 use super::test_support::*;
 use super::{SetWindowPosCommand, coalesce_geometry, drain_window_pos_commands};
+use crate::win_style::SetWindowPosFlags;
+
+fn top() -> WindowHandle {
+    WindowHandle::new(HWND_TOP)
+}
 use crate::ecs::test_support::capture_under_filter;
 
 /// 位置と寸の両方を書く指令（実機の `origin=DpiReproject`／`KeepPositionResize`＝`flags=0x14`）。
-fn move_and_size(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> SetWindowPosCommand {
-    SetWindowPosCommand::new(hwnd, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE, None)
+fn move_and_size(hwnd: WindowHandle, x: i32, y: i32, w: i32, h: i32) -> SetWindowPosCommand {
+    SetWindowPosCommand::new(hwnd, x, y, w, h, swp(SWP_NOZORDER | SWP_NOACTIVATE), None)
 }
 
 /// 位置だけを動かす指令（実機の `origin=BalloonFollow`＝`flags=0x15`）。
-fn move_only(hwnd: HWND, x: i32, y: i32) -> SetWindowPosCommand {
+fn move_only(hwnd: WindowHandle, x: i32, y: i32) -> SetWindowPosCommand {
     SetWindowPosCommand::new(
         hwnd,
         x,
         y,
         0,
         0,
-        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     )
 }
 
 /// 寸だけを変える指令（`flags=0x16`）。
-fn size_only(hwnd: HWND, w: i32, h: i32) -> SetWindowPosCommand {
+fn size_only(hwnd: WindowHandle, w: i32, h: i32) -> SetWindowPosCommand {
     SetWindowPosCommand::new(
         hwnd,
         0,
         0,
         w,
         h,
-        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     )
 }
 
 /// Z 順だけを動かす指令（`zorder_pair_maintain::pair_fix_command` と同じ形）。
-fn zorder_only(hwnd: HWND, insert_after: HWND) -> SetWindowPosCommand {
+fn zorder_only(hwnd: WindowHandle, insert_after: WindowHandle) -> SetWindowPosCommand {
     SetWindowPosCommand::new(
         hwnd,
         0,
         0,
         0,
         0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
         Some(insert_after),
     )
 }
 
 /// 窓ごとの書込回数（取り出した指令列を hwnd で数える）。
-fn writes_per_window(commands: &[SetWindowPosCommand], hwnd: HWND) -> usize {
-    commands.iter().filter(|cmd| cmd.hwnd == hwnd).count()
+fn writes_per_window(commands: &[SetWindowPosCommand], hwnd: WindowHandle) -> usize {
+    commands
+        .iter()
+        .filter(|cmd| cmd.hwnd.as_raw() == hwnd.as_raw())
+        .count()
 }
 
 /// キューを空にしてから、与えた指令を順に積み、積み上がった列を返す。
@@ -103,11 +111,11 @@ struct Geometry {
 
 impl Geometry {
     fn apply(&mut self, cmd: &SetWindowPosCommand) {
-        if (cmd.flags.0 & SWP_NOMOVE.0) == 0 {
+        if (cmd.flags.0 & SWP_NOMOVE as u32) == 0 {
             self.x = cmd.x;
             self.y = cmd.y;
         }
-        if (cmd.flags.0 & SWP_NOSIZE.0) == 0 {
+        if (cmd.flags.0 & SWP_NOSIZE as u32) == 0 {
             self.w = cmd.width;
             self.h = cmd.height;
         }
@@ -159,13 +167,13 @@ fn a_balloon_window_is_written_once_per_transition() {
 
     let merged = drained
         .iter()
-        .find(|cmd| cmd.hwnd == balloon)
+        .find(|cmd| cmd.hwnd.as_raw() == balloon.as_raw())
         .expect("バルーン窓の指令が消えている");
     assert_eq!((merged.x, merged.y), (482, 210), "位置は後勝ち");
     assert_eq!((merged.width, merged.height), (336, 240), "寸は先着の値");
     assert_eq!(
         merged.flags,
-        SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
         "移動なし／寸なしの札は双方が持つときだけ残る"
     );
     assert_eq!(
@@ -185,7 +193,7 @@ fn size_only_then_move_only_also_collapses_to_one_command() {
     assert_eq!((drained[0].width, drained[0].height), (300, 400));
     assert_eq!(
         drained[0].flags,
-        SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
         "先着の「移動なし」も後着の「寸なし」も落ちる: {:?}",
         drained[0]
     );
@@ -218,7 +226,7 @@ fn no_move_survives_only_when_both_commands_carry_it() {
     assert_eq!(drained.len(), 1);
     assert_eq!(
         drained[0].flags,
-        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE),
         "双方が「移動なし」なら残る: {:?}",
         drained[0]
     );
@@ -243,7 +251,7 @@ fn no_move_survives_only_when_both_commands_carry_it() {
     );
     assert_eq!(
         drained[0].flags,
-        SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
         "片方だけの「移動なし」は残らない: {:?}",
         drained[0]
     );
@@ -257,7 +265,7 @@ fn no_size_survives_only_when_both_commands_carry_it() {
     assert_eq!(drained.len(), 1);
     assert_eq!(
         drained[0].flags,
-        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE),
         "双方が「寸なし」なら残る: {:?}",
         drained[0]
     );
@@ -275,7 +283,7 @@ fn no_size_survives_only_when_both_commands_carry_it() {
     );
     assert_eq!(
         drained[0].flags,
-        SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
         "片方だけの「寸なし」は残らない: {:?}",
         drained[0]
     );
@@ -287,7 +295,7 @@ fn no_size_survives_only_when_both_commands_carry_it() {
 #[test]
 fn the_coalesced_command_matches_sequential_application() {
     let hwnd = fake_hwnd(0x68);
-    let choices: [fn(HWND) -> SetWindowPosCommand; 4] = [
+    let choices: [fn(WindowHandle) -> SetWindowPosCommand; 4] = [
         |h| move_and_size(h, 11, 12, 13, 14),
         |h| move_only(h, 21, 22),
         |h| size_only(h, 33, 34),
@@ -347,7 +355,10 @@ fn a_zorder_only_command_is_neither_merged_nor_merged_into() {
         move_and_size(target, 1, 2, 3, 4),
     ]);
     assert_eq!(drained.len(), 2, "Z 指令へ畳んではならない: {drained:?}");
-    assert_eq!(drained[0].hwnd_insert_after, Some(anchor));
+    assert_eq!(
+        drained[0].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(anchor.as_raw())
+    );
 
     // 対象にもならない: ジオメトリ指令のあとに Z 指令が来ても畳まれない。
     let drained = enqueue_all(vec![
@@ -355,7 +366,10 @@ fn a_zorder_only_command_is_neither_merged_nor_merged_into() {
         zorder_only(target, anchor),
     ]);
     assert_eq!(drained.len(), 2, "Z 指令を畳んではならない: {drained:?}");
-    assert_eq!(drained[1].hwnd_insert_after, Some(anchor));
+    assert_eq!(
+        drained[1].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(anchor.as_raw())
+    );
 
     // 陽性の対——同じ駆動口・同じ窓で、ジオメトリ指令どうしは畳まれる。
     let drained = enqueue_all(vec![
@@ -369,7 +383,7 @@ fn a_zorder_only_command_is_neither_merged_nor_merged_into() {
     );
 }
 
-/// 表示状態を変える指令（`SWP_SHOWWINDOW`）は畳まない。陽性の対を隣に置く。
+/// 表示状態を変える指令（`swp(SWP_SHOWWINDOW)`）は畳まない。陽性の対を隣に置く。
 #[test]
 fn a_command_that_changes_visibility_is_not_coalesced() {
     let hwnd = fake_hwnd(0x6B);
@@ -379,7 +393,7 @@ fn a_command_that_changes_visibility_is_not_coalesced() {
         2,
         3,
         4,
-        SWP_SHOWWINDOW | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_SHOWWINDOW | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     );
 
@@ -397,15 +411,15 @@ fn a_command_that_changes_visibility_is_not_coalesced() {
         "表示状態を変える指令を畳んだ: {drained:?}"
     );
 
-    // 陽性の対——`SWP_SHOWWINDOW` を落とすだけで畳まれる。
+    // 陽性の対——`swp(SWP_SHOWWINDOW)` を落とすだけで畳まれる。
     let drained = enqueue_all(vec![
         move_and_size(hwnd, 1, 2, 3, 4),
-        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER | SWP_NOACTIVATE, None),
+        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER | SWP_NOACTIVATE), None),
     ]);
     assert_eq!(drained.len(), 1, "{drained:?}");
 }
 
-/// 非クライアント領域を作り直す指令（`SWP_FRAMECHANGED`）も畳まない。
+/// 非クライアント領域を作り直す指令（`swp(SWP_FRAMECHANGED)`）も畳まない。
 #[test]
 fn a_command_that_rebuilds_the_frame_is_not_coalesced() {
     let hwnd = fake_hwnd(0x6C);
@@ -415,7 +429,7 @@ fn a_command_that_rebuilds_the_frame_is_not_coalesced() {
         2,
         3,
         4,
-        SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     );
 
@@ -424,7 +438,7 @@ fn a_command_that_rebuilds_the_frame_is_not_coalesced() {
 
     // 陽性の対——同じ矩形・同じ窓でもフラグを落とせば畳まれる。
     let drained = enqueue_all(vec![
-        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER | SWP_NOACTIVATE, None),
+        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER | SWP_NOACTIVATE), None),
         move_only(hwnd, 5, 6),
     ]);
     assert_eq!(drained.len(), 1, "{drained:?}");
@@ -432,7 +446,7 @@ fn a_command_that_rebuilds_the_frame_is_not_coalesced() {
 
 /// 挿入位置を持つ指令は、Z を動かさないフラグでも畳まない。
 ///
-/// `SWP_NOZORDER` が付いていれば挿入位置は無視される——それでも「挿入位置つき」を
+/// `swp(SWP_NOZORDER)` が付いていれば挿入位置は無視される——それでも「挿入位置つき」を
 /// 合流の枠にすると、後で Z の意味を変えたときに黙って壊れる。持っていたら畳まない。
 #[test]
 fn a_command_carrying_an_insert_position_is_not_coalesced() {
@@ -443,30 +457,33 @@ fn a_command_carrying_an_insert_position_is_not_coalesced() {
         2,
         3,
         4,
-        SWP_NOZORDER | SWP_NOACTIVATE,
-        Some(HWND_TOP),
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
+        Some(top()),
     );
 
     let drained = enqueue_all(vec![with_insert.clone(), move_only(hwnd, 5, 6)]);
     assert_eq!(drained.len(), 2, "挿入位置つきの枠へ畳んだ: {drained:?}");
-    assert_eq!(drained[0].hwnd_insert_after, Some(HWND_TOP));
+    assert_eq!(
+        drained[0].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(top().as_raw())
+    );
 
     let drained = enqueue_all(vec![move_and_size(hwnd, 1, 2, 3, 4), with_insert.clone()]);
     assert_eq!(drained.len(), 2, "挿入位置つきの指令を畳んだ: {drained:?}");
 
     // 陽性の対——挿入位置を `None` にするだけで畳まれる（フラグは同一）。
     let drained = enqueue_all(vec![
-        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER | SWP_NOACTIVATE, None),
+        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER | SWP_NOACTIVATE), None),
         move_only(hwnd, 5, 6),
     ]);
     assert_eq!(drained.len(), 1, "{drained:?}");
 }
 
-/// 活性化を伴う指令（`SWP_NOACTIVATE` を欠く）は畳まない。
+/// 活性化を伴う指令（`swp(SWP_NOACTIVATE)` を欠く）は畳まない。
 #[test]
 fn a_command_that_activates_the_window_is_not_coalesced() {
     let hwnd = fake_hwnd(0x6E);
-    let activating = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER, None);
+    let activating = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER), None);
 
     let drained = enqueue_all(vec![activating.clone(), move_only(hwnd, 5, 6)]);
     assert_eq!(drained.len(), 2, "{drained:?}");
@@ -474,34 +491,34 @@ fn a_command_that_activates_the_window_is_not_coalesced() {
     let drained = enqueue_all(vec![move_and_size(hwnd, 9, 9, 9, 9), activating.clone()]);
     assert_eq!(drained.len(), 2, "{drained:?}");
 
-    // 陽性の対——`SWP_NOACTIVATE` を足すだけで畳まれる。
+    // 陽性の対——`swp(SWP_NOACTIVATE)` を足すだけで畳まれる。
     let drained = enqueue_all(vec![
-        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER | SWP_NOACTIVATE, None),
+        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER | SWP_NOACTIVATE), None),
         move_only(hwnd, 5, 6),
     ]);
     assert_eq!(drained.len(), 1, "{drained:?}");
 }
 
-/// Z を動かす指令（`SWP_NOZORDER` を欠く）は、挿入位置を持たなくても畳まない。
+/// Z を動かす指令（`swp(SWP_NOZORDER)` を欠く）は、挿入位置を持たなくても畳まない。
 ///
-/// 挿入位置が `None` のまま `SWP_NOZORDER` を欠くと、`SetWindowPos` は `HWND_TOP` を渡された
+/// 挿入位置が `None` のまま `swp(SWP_NOZORDER)` を欠くと、`SetWindowPos` は `HWND_TOP` を渡された
 /// のと同じに扱って窓を最前面へ動かす。挿入位置の有無だけでは Z を動かす指令を選り分け
-/// られない——ゆえに `SWP_NOZORDER` を独立の必要条件として持つ。
+/// られない——ゆえに `swp(SWP_NOZORDER)` を独立の必要条件として持つ。
 #[test]
 fn a_command_without_no_zorder_is_not_coalesced_even_without_an_insert_position() {
     let hwnd = fake_hwnd(0x80);
-    let to_top = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOACTIVATE, None);
+    let to_top = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOACTIVATE), None);
 
     let drained = enqueue_all(vec![to_top.clone(), move_only(hwnd, 5, 6)]);
     assert_eq!(drained.len(), 2, "Z を動かす指令へ畳んだ: {drained:?}");
-    assert_eq!(drained[0].flags, SWP_NOACTIVATE);
+    assert_eq!(drained[0].flags, swp(SWP_NOACTIVATE));
 
     let drained = enqueue_all(vec![move_and_size(hwnd, 9, 9, 9, 9), to_top.clone()]);
     assert_eq!(drained.len(), 2, "Z を動かす指令を畳んだ: {drained:?}");
 
-    // 陽性の対——`SWP_NOZORDER` を足すだけで畳まれる（挿入位置は両方とも `None` のまま）。
+    // 陽性の対——`swp(SWP_NOZORDER)` を足すだけで畳まれる（挿入位置は両方とも `None` のまま）。
     let drained = enqueue_all(vec![
-        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_NOZORDER | SWP_NOACTIVATE, None),
+        SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, swp(SWP_NOZORDER | SWP_NOACTIVATE), None),
         move_only(hwnd, 5, 6),
     ]);
     assert_eq!(drained.len(), 1, "{drained:?}");
@@ -511,11 +528,11 @@ fn a_command_without_no_zorder_is_not_coalesced_even_without_an_insert_position(
 #[test]
 fn a_zero_flags_command_is_not_coalesced() {
     let hwnd = fake_hwnd(0x6F);
-    let bare = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SET_WINDOW_POS_FLAGS(0), None);
+    let bare = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SetWindowPosFlags(0), None);
 
     let drained = enqueue_all(vec![bare.clone(), move_only(hwnd, 5, 6)]);
     assert_eq!(drained.len(), 2, "{drained:?}");
-    assert_eq!(drained[0].flags, SET_WINDOW_POS_FLAGS(0));
+    assert_eq!(drained[0].flags, SetWindowPosFlags(0));
 
     let drained = enqueue_all(vec![move_and_size(hwnd, 1, 2, 3, 4), bare.clone()]);
     assert_eq!(drained.len(), 2, "{drained:?}");
@@ -526,15 +543,19 @@ fn a_zero_flags_command_is_not_coalesced() {
 fn commands_for_different_windows_are_not_coalesced() {
     let first = fake_hwnd(0x70);
     let second = fake_hwnd(0x71);
-    assert_ne!(first, second, "前提: 2 つの偽ハンドルが別値である");
+    assert_ne!(
+        first.as_raw(),
+        second.as_raw(),
+        "前提: 2 つの偽ハンドルが別値である"
+    );
 
     let drained = enqueue_all(vec![
         move_and_size(first, 1, 2, 3, 4),
         move_only(second, 5, 6),
     ]);
     assert_eq!(drained.len(), 2, "別窓を畳んだ: {drained:?}");
-    assert_eq!(drained[0].hwnd, first);
-    assert_eq!(drained[1].hwnd, second);
+    assert_eq!(drained[0].hwnd.as_raw(), first.as_raw());
+    assert_eq!(drained[1].hwnd.as_raw(), second.as_raw());
 
     // 陽性の対——同じ 2 本を同一窓へ向ければ畳まれる。
     let drained = enqueue_all(vec![
@@ -564,8 +585,8 @@ fn a_geometry_command_is_not_merged_across_a_blocking_command_for_the_same_windo
     ]);
     assert_eq!(drained.len(), 3, "Z 指令を跨いで畳んだ: {drained:?}");
     assert_eq!(
-        drained[1].hwnd_insert_after,
-        Some(anchor),
+        drained[1].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(anchor.as_raw()),
         "Z 指令は 2 番目のまま: {drained:?}"
     );
     assert_eq!((drained[0].x, drained[0].y), (1, 2));
@@ -584,7 +605,7 @@ fn a_geometry_command_is_not_merged_across_a_blocking_command_for_the_same_windo
 
 /// **別の窓**の畳めない指令は仕切りにならない。
 ///
-/// `SWP_NOZORDER` 付きの書込は他窓の状態に触れないため、跨いでも他窓の適用順は変わらない。
+/// `swp(SWP_NOZORDER)` 付きの書込は他窓の状態に触れないため、跨いでも他窓の適用順は変わらない。
 #[test]
 fn a_blocking_command_for_another_window_does_not_block_the_merge() {
     let hwnd = fake_hwnd(0x74);
@@ -602,8 +623,15 @@ fn a_blocking_command_for_another_window_does_not_block_the_merge() {
         "別窓の Z 指令が仕切りになった: {drained:?}"
     );
     assert_eq!((drained[0].x, drained[0].y), (5, 6), "先着の枠へ畳まれる");
-    assert_eq!(drained[1].hwnd, other, "Z 指令はそのまま残る");
-    assert_eq!(drained[1].hwnd_insert_after, Some(anchor));
+    assert_eq!(
+        drained[1].hwnd.as_raw(),
+        other.as_raw(),
+        "Z 指令はそのまま残る"
+    );
+    assert_eq!(
+        drained[1].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(anchor.as_raw())
+    );
 }
 
 /// Z 指令どうしの相対順と引数は合流しても変わらない。
@@ -617,31 +645,37 @@ fn zorder_commands_keep_their_relative_order_and_arguments() {
         move_and_size(balloon, 1, 2, 3, 4),
         zorder_only(character, balloon),
         move_only(character, 5, 6),
-        zorder_only(balloon, HWND_TOP),
+        zorder_only(balloon, top()),
     ]);
 
     let zorders: Vec<_> = drained
         .iter()
         .filter(|cmd| cmd.hwnd_insert_after.is_some())
-        .map(|cmd| (cmd.hwnd, cmd.hwnd_insert_after, cmd.flags))
+        .map(|cmd| {
+            (
+                cmd.hwnd.as_raw(),
+                cmd.hwnd_insert_after.map(WindowHandle::as_raw),
+                cmd.flags,
+            )
+        })
         .collect();
     assert_eq!(
         zorders,
         vec![
             (
-                balloon,
-                Some(character),
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                balloon.as_raw(),
+                Some(character.as_raw()),
+                swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
             ),
             (
-                character,
-                Some(balloon),
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                character.as_raw(),
+                Some(balloon.as_raw()),
+                swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
             ),
             (
-                balloon,
-                Some(HWND_TOP),
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                balloon.as_raw(),
+                Some(top().as_raw()),
+                swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
             ),
         ],
         "Z 指令の相対順と引数が変わった: {drained:?}"
@@ -709,7 +743,10 @@ fn an_incoming_command_that_cannot_coalesce_is_pushed_verbatim() {
 
     assert_eq!(merged, None, "合流先は無い: {queue:?}");
     assert_eq!(queue.len(), 2, "末尾へ積まれる: {queue:?}");
-    assert_eq!(queue[1].hwnd_insert_after, Some(anchor));
+    assert_eq!(
+        queue[1].hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(anchor.as_raw())
+    );
 
     // 仕切りの手前へは戻らない。
     let merged = coalesce_geometry(&mut queue, move_only(hwnd, 5, 6));

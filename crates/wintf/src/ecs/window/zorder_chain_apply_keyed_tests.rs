@@ -1,8 +1,8 @@
 //! 鍵つきの複数の鎖の適用の巡——替え玉で、鍵ごとの後押しと印を固定する。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
 
 use super::apply_zorder_chain;
 use super::double::{Call, Script, with_script};
@@ -19,11 +19,11 @@ const A: ZOrderChainKey = ZOrderChainKey(1);
 const B: ZOrderChainKey = ZOrderChainKey(2);
 
 fn h(v: usize) -> HWND {
-    HWND(v as *mut _)
+    crate::ecs::window::WindowHandle::from_raw(v as *mut _).hwnd()
 }
 
 fn window(world: &mut World, hwnd: usize) -> Entity {
-    world.spawn(WindowHandle { hwnd: h(hwnd) }).id()
+    world.spawn(WindowHandle::new(h(hwnd))).id()
 }
 
 /// 手前から並べた窓の列と、その連続対の繋ぎ。
@@ -45,18 +45,18 @@ fn chain_of(members: &[Entity]) -> ChainPlan {
 /// 鎖を書き終えた後の現況（帳簿と OS の持ち主）を据える。
 fn settle(world: &mut World, script: &mut Script, key: ZOrderChainKey, members: &[Entity]) {
     for pair in members.windows(2) {
-        let owned_hwnd = world.get::<WindowHandle>(pair[0]).unwrap().hwnd;
-        let owner_hwnd = world.get::<WindowHandle>(pair[1]).unwrap().hwnd;
+        let owned_hwnd = world.get::<WindowHandle>(pair[0]).unwrap().hwnd();
+        let owner_hwnd = world.get::<WindowHandle>(pair[1]).unwrap().hwnd();
         world.entity_mut(pair[0]).insert(CrossOwnerLink {
             key,
             owner: pair[1],
-            owned_hwnd,
-            owner_hwnd,
+            owned_hwnd: WindowHandle::new(owned_hwnd),
+            owner_hwnd: WindowHandle::new(owner_hwnd),
             segment: ChainSegment::Group(0),
         });
         script
             .owner_of
-            .insert(owned_hwnd.0 as usize, owner_hwnd.0 as usize);
+            .insert(owned_hwnd as usize, owner_hwnd as usize);
     }
 }
 
@@ -150,7 +150,7 @@ fn removing_one_keys_chain_nudges_the_pair_it_re_knots_by_itself() {
     let peer = window(&mut world, 0x12);
     let balloon = world
         .spawn((
-            WindowHandle { hwnd: h(0x10) },
+            WindowHandle::new(h(0x10)),
             KeepDirectlyAbove { peer },
             PairReleased,
         ))
@@ -199,7 +199,7 @@ fn a_pair_released_by_one_key_is_not_restored_when_another_key_moves() {
         let peer = window(&mut world, 0x12);
         let balloon = world
             .spawn((
-                WindowHandle { hwnd: h(0x10) },
+                WindowHandle::new(h(0x10)),
                 KeepDirectlyAbove { peer },
                 PairReleased,
             ))
@@ -274,12 +274,8 @@ fn a_handle_wait_keeps_only_its_own_keys_mark_and_record() {
     let plan = plan_of(&world);
     assert!(plan.chains[&A].dirty && plan.chains[&B].dirty && plan.dirty);
 
-    world
-        .entity_mut(a[1])
-        .insert(WindowHandle { hwnd: h(0x11) });
-    world
-        .entity_mut(late)
-        .insert(WindowHandle { hwnd: h(0x22) });
+    world.entity_mut(a[1]).insert(WindowHandle::new(h(0x11)));
+    world.entity_mut(late).insert(WindowHandle::new(h(0x22)));
     let (_, used) = run_once(&mut schedule, &mut world, Script::default());
 
     assert!(used.calls.contains(&Call::SetOwner(0x10, 0x11)));

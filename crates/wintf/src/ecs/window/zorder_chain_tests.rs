@@ -21,12 +21,13 @@
 //! だけが拾える。Bevy の既定実行器（多スレッド）を挟むと 1 行も拾えず検査が空虚に緑に
 //! なるため、**この檻は Schedule を一切使わない**。
 
+use crate::bindings::{HWND, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+use crate::ecs::window::WindowHandle;
 use crate::ecs::window::ZOrderChainKey;
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
+use crate::win_style::SetWindowPosFlags;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
-use windows::core::HRESULT;
+use windows_core::HRESULT;
 
 use super::{
     ChainOp, CrossEdge, CrossOwnerLink, log_chain_absent, log_chain_link_failed, log_chain_linked,
@@ -83,16 +84,16 @@ fn ledger(owned: Entity, owner: Entity, seq: usize) -> (Entity, CrossOwnerLink) 
         CrossOwnerLink {
             key: ZOrderChainKey(0),
             owner,
-            owned_hwnd: fake_hwnd(0x1000 + seq),
-            owner_hwnd: fake_hwnd(0x2000 + seq),
+            owned_hwnd: WindowHandle::new(fake_hwnd(0x1000 + seq)),
+            owner_hwnd: WindowHandle::new(fake_hwnd(0x2000 + seq)),
             segment: ChainSegment::Group(0),
         },
     )
 }
 
 /// テスト用の失敗値（実際の Win32 呼び出しは行わない）。
-fn fake_error() -> windows::core::Error {
-    windows::core::Error::from(HRESULT(0x8007_0005u32 as i32))
+fn fake_error() -> windows_core::Error {
+    windows_core::Error::from(HRESULT(0x8007_0005u32 as i32))
 }
 
 /// 捕捉した出力から、指定タグを含む行をちょうど 1 本取り出す。
@@ -117,8 +118,8 @@ fn code_only(source: &str) -> String {
 /// ——であり、他の 5 欄は整数とフラグである。欄が増えたらここへ足すこと（足し忘れれば
 /// 「外の窓が現れない」の主張がその欄の分だけ効かなくなる）。
 fn hwnds_named_by(cmd: &SetWindowPosCommand) -> Vec<HWND> {
-    let mut named = vec![cmd.hwnd];
-    named.extend(cmd.hwnd_insert_after);
+    let mut named = vec![cmd.hwnd.hwnd()];
+    named.extend(cmd.hwnd_insert_after.map(WindowHandle::hwnd));
     named
 }
 
@@ -361,9 +362,9 @@ fn the_nudge_reinserts_the_root_right_behind_its_anchor() {
     let cmd =
         nudge_command(&members, Some(fake_hwnd(0xAA))).expect("窓が 2 枚以上あれば後押しが出る");
 
-    assert_eq!(cmd.hwnd, members[2], "動かす窓が鎖の根でない");
+    assert_eq!(cmd.hwnd.hwnd(), members[2], "動かす窓が鎖の根でない");
     assert_eq!(
-        cmd.hwnd_insert_after,
+        cmd.hwnd_insert_after.map(WindowHandle::hwnd),
         Some(members[1]),
         "挿入位置が根の 1 つ手前の窓（錨）でない"
     );
@@ -376,9 +377,9 @@ fn a_missing_raw_neighbour_still_takes_the_plain_shape() {
 
     let cmd = nudge_command(&members, None).expect("窓が 2 枚以上あれば後押しが出る");
 
-    assert_eq!(cmd.hwnd, members[2], "動かす窓が鎖の根でない");
+    assert_eq!(cmd.hwnd.hwnd(), members[2], "動かす窓が鎖の根でない");
     assert_eq!(
-        cmd.hwnd_insert_after,
+        cmd.hwnd_insert_after.map(WindowHandle::hwnd),
         Some(members[1]),
         "隣が無い巡で挿入位置が錨から外れている"
     );
@@ -397,9 +398,9 @@ fn a_redundant_insert_position_switches_to_the_head_of_the_chain() {
     // 錨（`members[1]`）の生の直後が根（`members[2]`）＝素直な形が空振りする巡。
     let cmd = nudge_command(&members, Some(members[2])).expect("窓が 2 枚以上あれば後押しが出る");
 
-    assert_eq!(cmd.hwnd, members[2], "動かす窓が鎖の根でない");
+    assert_eq!(cmd.hwnd.hwnd(), members[2], "動かす窓が鎖の根でない");
     assert_eq!(
-        cmd.hwnd_insert_after,
+        cmd.hwnd_insert_after.map(WindowHandle::hwnd),
         Some(members[0]),
         "空振りする巡で挿入位置が先頭へ切り替わっていない"
     );
@@ -425,20 +426,27 @@ fn the_two_insert_positions_can_never_both_be_redundant() {
 
     // ⑴ 錨の直後が根＝素直な形が空振りする巡 → 挿入位置は先頭（根の直後ではない）。
     let redundant = nudge_command(&members, Some(root)).expect("後押しが出る");
-    assert_eq!(redundant.hwnd_insert_after, Some(head));
+    assert_eq!(
+        redundant.hwnd_insert_after.map(WindowHandle::hwnd),
+        Some(head)
+    );
     assert_ne!(
-        redundant.hwnd_insert_after,
+        redundant.hwnd_insert_after.map(WindowHandle::hwnd),
         Some(anchor),
         "空振りする挿入位置をそのまま採っている"
     );
 
     // ⑵ 錨の直後が根でない巡 → 挿入位置は錨（こちらが本物の位置変更）。
     let plain = nudge_command(&members, Some(head)).expect("後押しが出る");
-    assert_eq!(plain.hwnd_insert_after, Some(anchor));
+    assert_eq!(
+        plain.hwnd_insert_after.map(WindowHandle::hwnd),
+        Some(anchor)
+    );
 
     // 2 つの形は必ず別の挿入位置を名指しする（3 枚以上のとき錨と先頭は別の窓）。
     assert_ne!(
-        redundant.hwnd_insert_after, plain.hwnd_insert_after,
+        redundant.hwnd_insert_after.map(WindowHandle::hwnd),
+        plain.hwnd_insert_after.map(WindowHandle::hwnd),
         "2 つの形が同じ挿入位置に畳まれている（空振りを塞げない）"
     );
 }
@@ -454,11 +462,14 @@ fn a_two_window_chain_collapses_both_insert_positions_into_one() {
     let plain = nudge_command(&members, Some(fake_hwnd(0xAA))).expect("後押しが出る");
     let redundant = nudge_command(&members, Some(members[1])).expect("後押しが出る");
 
-    assert_eq!(plain.hwnd, members[1], "動かす窓が根でない");
-    assert_eq!(redundant.hwnd, members[1], "動かす窓が根でない");
-    assert_eq!(plain.hwnd_insert_after, Some(members[0]));
+    assert_eq!(plain.hwnd.hwnd(), members[1], "動かす窓が根でない");
+    assert_eq!(redundant.hwnd.hwnd(), members[1], "動かす窓が根でない");
     assert_eq!(
-        redundant.hwnd_insert_after,
+        plain.hwnd_insert_after.map(WindowHandle::hwnd),
+        Some(members[0])
+    );
+    assert_eq!(
+        redundant.hwnd_insert_after.map(WindowHandle::hwnd),
         Some(members[0]),
         "2 枚のときに存在しない 3 枚目を挿入位置にしている"
     );
@@ -536,13 +547,13 @@ fn the_same_check_actually_catches_the_forbidden_nudge_shapes() {
 
     // 禁じ手⑴: 他プロセスの窓（`GW_HWNDPREV` で拾ったもの）を挿入位置に渡す形。
     let foreign = SetWindowPosCommand::new(
-        members[0],
+        WindowHandle::new(members[0]),
         0,
         0,
         0,
         0,
         cmd.flags,
-        Some(fake_hwnd(0xDEAD_BEEF)),
+        Some(WindowHandle::new(fake_hwnd(0xDEAD_BEEF))),
     );
     assert!(
         !hwnds_named_by(&foreign).iter().all(|h| members.contains(h)),
@@ -551,13 +562,13 @@ fn the_same_check_actually_catches_the_forbidden_nudge_shapes() {
 
     // 禁じ手⑵: 絶対帯の指定（`HWND_TOP` は数値 0 の擬似ハンドル）。
     let absolute_band = SetWindowPosCommand::new(
-        members[0],
+        WindowHandle::new(members[0]),
         0,
         0,
         0,
         0,
         cmd.flags,
-        Some(HWND(std::ptr::null_mut())),
+        Some(WindowHandle::new(std::ptr::null_mut())),
     );
     assert!(
         !hwnds_named_by(&absolute_band)
@@ -580,7 +591,7 @@ fn the_nudge_moves_only_the_zorder() {
         // Z を触らない指令（`SWP_NOZORDER`）では収まらない。
         assert_eq!(
             cmd.flags,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32),
             "{label}: 重なり以外を動かすフラグが立っている: {:?}",
             cmd.flags
         );

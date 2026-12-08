@@ -28,7 +28,7 @@
 use std::sync::mpsc;
 use std::thread;
 
-use windows::Win32::Foundation::HWND;
+use super::super::WindowHandle;
 
 use super::{SetWindowPosGuard, admits_enqueue, is_self_initiated};
 use crate::ecs::test_support::capture_under_filter;
@@ -192,8 +192,8 @@ fn two_threads_hold_their_own_depth_without_mixing() {
 /// 捨てるときの `error!` の文言（`command.rs` の `admits_enqueue` と同じ綴り）。
 const OFF_UI_THREAD_TEXT: &str = "called off the UI thread; command dropped";
 
-fn fake_hwnd() -> HWND {
-    HWND(0x1234 as *mut core::ffi::c_void)
+fn fake_hwnd() -> WindowHandle {
+    WindowHandle::from_raw(0x1234 as *mut core::ffi::c_void)
 }
 
 /// 控えが無い（`WinApp::run` を回していない）なら積んでよく、記録も出ない。

@@ -7,12 +7,16 @@
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::bindings::{
+    AdjustWindowRectExForDpi, CW_USEDEFAULT, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST,
+    RECT, SWP_ASYNCWINDOWPOS, SWP_DEFERERASE, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+    SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOREDRAW, SWP_NOSENDCHANGING, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW,
+};
 use crate::ecs::layout::LayoutRoot;
 use crate::ecs::types::{Point, SizeI};
+use crate::win_style::{SetWindowPosFlags, WindowExStyleFlags, WindowStyleFlags};
 
 use super::window_handle::WindowHandle;
 
@@ -21,7 +25,7 @@ use super::window_handle::WindowHandle;
 // ============================================================================
 
 /// Z-order の設定方法を表す列挙型
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub enum ZOrder {
     /// Z-orderを変更しない
     #[default]
@@ -35,10 +39,21 @@ pub enum ZOrder {
     /// 最背面に配置
     Bottom,
     /// 指定したウィンドウの後ろに配置
-    InsertAfter(HWND),
+    InsertAfter(WindowHandle),
 }
 
-// SAFETY: ZOrder は `InsertAfter(HWND)` の枝で HWND を持つ。
+impl PartialEq for ZOrder {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (ZOrder::InsertAfter(a), ZOrder::InsertAfter(b)) => a.as_raw() == b.as_raw(),
+            _ => core::mem::discriminant(self) == core::mem::discriminant(other),
+        }
+    }
+}
+
+impl Eq for ZOrder {}
+
+// SAFETY: ZOrder は `InsertAfter(WindowHandle)` の枝で HWND を持つ。
 // 作る: UI スレッド（`WindowPos` の欄として下の `WindowPos` と同じ所で作り、FrameFinalize の `apply_zorder_chain` の
 // `nudge_command` と `apply_zorder_pair_maintenance` の `pair_fix_command` が局所の `WindowPos` に入れる。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドだけ（枝の HWND を読むのは
@@ -99,7 +114,7 @@ impl Default for WindowPos {
     }
 }
 
-// SAFETY: WindowPos は `zorder: ZOrder`（`InsertAfter(HWND)` の枝）を持つ。
+// SAFETY: WindowPos は `zorder: ZOrder`（`InsertAfter(WindowHandle)` の枝）を持つ。
 // 作る: UI スレッド（hook の `on_window_add` が既定値を入れ、areka-placement の `spawn_scope_windows` が World へ spawn する。
 // World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを
 // UI スレッドに固定する）。使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、Update の
@@ -161,7 +176,7 @@ impl WindowPos {
     }
 
     /// 指定したウィンドウの後ろに配置
-    pub fn zorder_insert_after(mut self, hwnd: HWND) -> Self {
+    pub fn zorder_insert_after(mut self, hwnd: WindowHandle) -> Self {
         self.zorder = ZOrder::InsertAfter(hwnd);
         self
     }
@@ -241,8 +256,8 @@ impl WindowPos {
     /// bool の欄から `SetWindowPos` のフラグを組む
     ///
     /// 呼び手は `apply_window_pos_changes`・`nudge_command`・`pair_fix_command`。
-    pub fn build_flags_for_system(&self) -> SET_WINDOW_POS_FLAGS {
-        let mut flags = SET_WINDOW_POS_FLAGS(0);
+    pub fn build_flags_for_system(&self) -> SetWindowPosFlags {
+        let mut flags = 0;
 
         if self.position.is_none() {
             flags |= SWP_NOMOVE;
@@ -287,19 +302,19 @@ impl WindowPos {
             flags |= SWP_ASYNCWINDOWPOS;
         }
 
-        flags
+        SetWindowPosFlags(flags as u32)
     }
 
     /// ZOrder から `SetWindowPos` の hwnd_insert_after を得る
     ///
     /// 呼び手は `apply_window_pos_changes`・`nudge_command`・`pair_fix_command`。
-    pub fn get_hwnd_insert_after(&self) -> Option<HWND> {
+    pub fn get_hwnd_insert_after(&self) -> Option<WindowHandle> {
         match self.zorder {
             ZOrder::NoChange => None,
-            ZOrder::TopMost => Some(HWND_TOPMOST),
-            ZOrder::NoTopMost => Some(HWND_NOTOPMOST),
-            ZOrder::Top => Some(HWND_TOP),
-            ZOrder::Bottom => Some(HWND_BOTTOM),
+            ZOrder::TopMost => Some(WindowHandle::new(HWND_TOPMOST)),
+            ZOrder::NoTopMost => Some(WindowHandle::new(HWND_NOTOPMOST)),
+            ZOrder::Top => Some(WindowHandle::new(HWND_TOP)),
+            ZOrder::Bottom => Some(WindowHandle::new(HWND_BOTTOM)),
             ZOrder::InsertAfter(hwnd) => Some(hwnd),
         }
     }
@@ -341,8 +356,8 @@ impl WindowPos {
     /// * `(x, y, width, height)` - 窓の外枠の座標と大きさ
     pub fn to_window_coords_for_creation(
         &self,
-        style: WINDOW_STYLE,
-        ex_style: WINDOW_EX_STYLE,
+        style: WindowStyleFlags,
+        ex_style: WindowExStyleFlags,
         dpi: u32,
     ) -> (i32, i32, i32, i32) {
         let position = self.position.unwrap_or(Point {
@@ -366,8 +381,11 @@ impl WindowPos {
 
         // bMenu=false なら枠の 4 辺は位置にも大きさにもよらない
         let mut frame = RECT::default();
-        let result = unsafe { AdjustWindowRectExForDpi(&mut frame, style, false, ex_style, dpi) };
-        if result.is_err() {
+        // SAFETY: Win32 境界。スタックの `frame` へ書かせるだけで、呼出のあいだ生きている。
+        let result =
+            unsafe { AdjustWindowRectExForDpi(&mut frame, style.0, false.into(), ex_style.0, dpi) };
+        if !result.as_bool() {
+            let result: windows_core::Result<()> = Err(windows_core::Error::from_thread());
             warn!(
                 error = ?result,
                 "AdjustWindowRectExForDpi failed during window creation, using original values"

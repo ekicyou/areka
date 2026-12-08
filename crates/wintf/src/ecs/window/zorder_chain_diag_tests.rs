@@ -18,7 +18,7 @@
 
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
 use bevy_ecs::prelude::*;
-use windows::core::HRESULT;
+use windows_core::HRESULT;
 
 use super::{
     ChainSegment, ChainSkipReason, DetachReason, UNKNOWN, absent_line, applied_line,
@@ -48,8 +48,8 @@ fn two_entities() -> (Entity, Entity) {
 }
 
 /// テスト用の失敗値（実際の Win32 呼び出しは行わない）。
-fn fake_error() -> windows::core::Error {
-    windows::core::Error::from(HRESULT(0x8007_0005u32 as i32))
+fn fake_error() -> windows_core::Error {
+    windows_core::Error::from(HRESULT(0x8007_0005u32 as i32))
 }
 
 /// 1 行から `key=value` を機械的に切り出す（キーがちょうど 1 回であることも主張する）。

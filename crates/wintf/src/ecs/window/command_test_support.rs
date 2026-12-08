@@ -4,10 +4,11 @@
 //! （`command_transition_tests.rs`）の 3 本で写しになっていた 7 項目をここに 1 つずつ置く。
 //! 写しのままだと、偽ハンドルの潰れのような不具合を全部の写しで別々に直す必要がある。
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+use crate::bindings::IsWindow;
+use crate::win_style::SetWindowPosFlags;
 
 use super::super::transition_diag::{self, RECORD_PREFIX_TAG, TRANSITION_TARGET};
+use super::super::window_handle::WindowHandle;
 use super::drain_window_pos_commands;
 
 /// 実機サインオフが用いる directive のうち、観測チャネルを点灯させるもの。
@@ -32,15 +33,15 @@ pub(super) fn clean_slate() {
 /// 64bit Windows の `HWND` は 32bit 値の**符号拡張**であり、`0xFFFF_FF01` のように上位
 /// 32bit が 0 のまま下位が負域にある値はハンドル表に存在し得ない。それでも他プロセスの
 /// 実窓を掴んでいないことを `IsWindow` で毎回確かめる。
-pub(super) fn fake_hwnd(tag: u8) -> HWND {
+pub(super) fn fake_hwnd(tag: u8) -> WindowHandle {
     // 識別子は左へ 1 桁ずらしてから奇数化する。`usize::from(tag) | 1` だと 0x20 と
     // 0x21 が同じ値へ潰れ、別の窓のつもりの呼び分けが同一窓を指してしまう。
     let value = 0xFFFF_FE00_usize | (usize::from(tag) << 1) | 1;
-    let hwnd = HWND(value as *mut core::ffi::c_void);
+    let hwnd = WindowHandle::from_raw(value as *mut core::ffi::c_void);
     // SAFETY: `IsWindow` は任意のハンドル値に対して安全に真偽を返す読み取り専用 API で
     // あり、無効値でも未定義動作を起こさない。
     assert!(
-        !unsafe { IsWindow(Some(hwnd)) }.as_bool(),
+        !unsafe { IsWindow(hwnd.hwnd()) }.as_bool(),
         "偽ハンドル 0x{value:X} が実窓を掴んでいる——このまま書込を撃つと無関係の窓を動かす"
     );
     hwnd
@@ -61,4 +62,9 @@ pub(super) fn lines_of_kind<'a>(captured: &'a str, kind: &str) -> Vec<&'a str> {
         .into_iter()
         .filter(|line| line.contains(&needle))
         .collect()
+}
+
+/// 束縛の `SWP_*`（`i32`）を旗の型へ。
+pub(super) fn swp(flags: i32) -> SetWindowPosFlags {
+    SetWindowPosFlags(flags as u32)
 }

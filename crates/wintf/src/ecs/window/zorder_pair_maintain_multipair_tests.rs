@@ -32,9 +32,9 @@
 //! 「その種の行がちょうど N 本」と**その行が指す entity** まで検査する。
 //! シングルスレッド実行器を明示する理由は他の維持系テストと同じである。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::IssuedPairFix;
 use crate::api::{get_window_above, get_window_below};

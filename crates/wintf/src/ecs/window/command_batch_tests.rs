@@ -33,14 +33,15 @@
 
 use std::cell::RefCell;
 
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
+use crate::bindings::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDNEXT, GetTopWindow, GetWindow,
-    RegisterClassExW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    WINDOW_EX_STYLE, WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    HINSTANCE, HWND, LPARAM, LRESULT, RegisterClassExW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, WM_WINDOWPOSCHANGED, WNDCLASSEXW, WPARAM, WS_EX_TOOLWINDOW,
+    WS_POPUP,
 };
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
+use super::super::WindowHandle;
 use super::super::transition_diag::{self, KIND_FLUSH, KIND_WRITE};
 use super::test_support::*;
 use super::{
@@ -67,7 +68,7 @@ unsafe extern "system" fn test_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_WINDOWPOSCHANGED && RECORDING.with(|cell| *cell.borrow()) {
+    if msg == WM_WINDOWPOSCHANGED as u32 && RECORDING.with(|cell| *cell.borrow()) {
         let observed = is_self_initiated();
         SELF_INITIATED_ON_POSCHANGED.with(|cell| cell.borrow_mut().push(observed));
     }
@@ -78,13 +79,14 @@ unsafe extern "system" fn test_wndproc(
 const TEST_CLASS: PCWSTR = w!("wintf-command-batch-test");
 
 fn register_test_class() {
+    use crate::bindings::GetModuleHandleW;
     use std::sync::Once;
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // SAFETY: Win32 境界。自プロセスに固有名のクラスを 1 度だけ登録する。
         unsafe {
-            let hinstance: HINSTANCE = GetModuleHandleW(None).expect("GetModuleHandleW").into();
+            let hinstance: HINSTANCE = GetModuleHandleW(PCWSTR::null());
+            assert!(!hinstance.is_null(), "GetModuleHandleW");
             let class = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(test_wndproc),
@@ -103,13 +105,14 @@ fn register_test_class() {
 
 /// 0x0 の不可視の道具窓を作る。
 fn create_test_window() -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     register_test_class();
     // SAFETY: Win32 境界。自プロセス所有の 0x0 窓を生成する。
     unsafe {
-        let hinstance: HINSTANCE = GetModuleHandleW(None).expect("GetModuleHandleW").into();
-        CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
+        let hinstance: HINSTANCE = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW as u32,
             TEST_CLASS,
             w!("command-batch"),
             WS_POPUP,
@@ -117,12 +120,17 @@ fn create_test_window() -> HWND {
             10,
             0,
             0,
-            None,
-            None,
-            Some(hinstance),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window")
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window: {:?}",
+            windows_core::Error::from_thread()
+        );
+        hwnd
     }
 }
 
@@ -137,19 +145,27 @@ fn destroy(windows: &[HWND]) {
 
 /// 合流の対象になり得る素直なジオメトリ指令。
 fn geometry_command(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> SetWindowPosCommand {
-    SetWindowPosCommand::new(hwnd, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE, None)
+    SetWindowPosCommand::new(
+        WindowHandle::new(hwnd),
+        x,
+        y,
+        w,
+        h,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
+        None,
+    )
 }
 
 /// Z のみを動かす指令（合流の対象外）。
 fn zorder_command(hwnd: HWND, after: HWND) -> SetWindowPosCommand {
     SetWindowPosCommand::new(
-        hwnd,
+        WindowHandle::new(hwnd),
         0,
         0,
         0,
         0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        Some(after),
+        swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
+        Some(WindowHandle::new(after)),
     )
 }
 
@@ -159,8 +175,8 @@ fn zorder_command(hwnd: HWND, after: HWND) -> SetWindowPosCommand {
 
 #[test]
 fn window_pos_args_carries_all_seven_arguments_verbatim() {
-    let hwnd = fake_hwnd(0x10);
-    let after = fake_hwnd(0x11);
+    let hwnd = fake_hwnd(0x10).hwnd();
+    let after = fake_hwnd(0x11).hwnd();
 
     // ジオメトリ指令。
     let geometry = geometry_command(hwnd, 11, 22, 33, 44);
@@ -173,7 +189,7 @@ fn window_pos_args_carries_all_seven_arguments_verbatim() {
             y: 22,
             cx: 33,
             cy: 44,
-            flags: SWP_NOZORDER | SWP_NOACTIVATE,
+            flags: swp(SWP_NOZORDER | SWP_NOACTIVATE),
         }
     );
 
@@ -188,13 +204,21 @@ fn window_pos_args_carries_all_seven_arguments_verbatim() {
             y: 0,
             cx: 0,
             cy: 0,
-            flags: SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            flags: swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
         }
     );
 
     // 表示状態を変えるフラグも落とさない（知らないフラグを黙って捨てない）。
-    let show = SetWindowPosCommand::new(hwnd, 1, 2, 3, 4, SWP_SHOWWINDOW, None);
-    assert_eq!(window_pos_args(&show).flags, SWP_SHOWWINDOW);
+    let show = SetWindowPosCommand::new(
+        WindowHandle::new(hwnd),
+        1,
+        2,
+        3,
+        4,
+        swp(SWP_SHOWWINDOW),
+        None,
+    );
+    assert_eq!(window_pos_args(&show).flags, swp(SWP_SHOWWINDOW));
 
     // 観測専用タグは引数へ 1 つも漏れない。
     let tagged = geometry_command(hwnd, 11, 22, 33, 44).with_tag(transition_diag::WriteTag {
@@ -213,8 +237,8 @@ fn window_pos_args_carries_all_seven_arguments_verbatim() {
 fn the_queue_maps_to_the_same_arguments_in_the_same_order() {
     // 仕切りを含む並び——同一窓のジオメトリ・Z 専用・別窓のジオメトリ・同一窓の
     // ジオメトリ（合流では Z 指令が仕切りになる形）。
-    let a = fake_hwnd(0x12);
-    let b = fake_hwnd(0x13);
+    let a = fake_hwnd(0x12).hwnd();
+    let b = fake_hwnd(0x13).hwnd();
     let queue = [
         geometry_command(a, 1, 2, 3, 4),
         zorder_command(a, b),
@@ -226,9 +250,10 @@ fn the_queue_maps_to_the_same_arguments_in_the_same_order() {
 
     assert_eq!(applied.len(), queue.len(), "件数が変わっている");
     for (index, (args, cmd)) in applied.iter().zip(queue.iter()).enumerate() {
-        assert_eq!(args.hwnd, cmd.hwnd, "{index} 番目の対象窓");
+        assert_eq!(args.hwnd, cmd.hwnd.hwnd(), "{index} 番目の対象窓");
         assert_eq!(
-            args.hwnd_insert_after, cmd.hwnd_insert_after,
+            args.hwnd_insert_after,
+            cmd.hwnd_insert_after.map(WindowHandle::hwnd),
             "{index} 番目の挿入位置"
         );
         assert_eq!(args.flags, cmd.flags, "{index} 番目のフラグ");
@@ -355,8 +380,8 @@ fn a_flush_of_real_windows_is_submitted_as_one_batch_and_says_so() {
 #[test]
 fn an_invalid_handle_discards_the_batch_and_degrades_to_one_write_per_command() {
     clean_slate();
-    let first = fake_hwnd(0x20);
-    let second = fake_hwnd(0x21);
+    let first = fake_hwnd(0x20).hwnd();
+    let second = fake_hwnd(0x21).hwnd();
 
     let captured = capture_under_filter(SIGNOFF_DIRECTIVES, || {
         emit_control();
@@ -438,8 +463,8 @@ fn the_write_log_line_is_emitted_once_per_command_on_both_paths() {
 
     // ⑶ 積み上げの途中で失敗してバッチが**破棄**される経路。
     let discarded = capture_under_filter(WRITE_LOG_DIRECTIVES, || {
-        SetWindowPosCommand::enqueue(geometry_command(fake_hwnd(0x30), 1, 1, 1, 1));
-        SetWindowPosCommand::enqueue(geometry_command(fake_hwnd(0x31), 2, 2, 2, 2));
+        SetWindowPosCommand::enqueue(geometry_command(fake_hwnd(0x30).hwnd(), 1, 1, 1, 1));
+        SetWindowPosCommand::enqueue(geometry_command(fake_hwnd(0x31).hwnd(), 2, 2, 2, 2));
         flush_window_pos_commands();
     });
     clean_slate();
@@ -568,12 +593,10 @@ fn relative_z_order(windows: &[HWND]) -> Vec<HWND> {
 fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
     let mut result = Vec::new();
     // SAFETY: Win32 境界。デスクトップ配下の最前面窓を得る読み取り専用 API。
-    let mut cursor = unsafe { GetTopWindow(None) }.ok();
+    let top = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    let mut cursor = (!top.is_null()).then_some(top);
     let mut steps = 0usize;
     while let Some(hwnd) = cursor {
-        if hwnd.is_invalid() {
-            break;
-        }
         if windows.contains(&hwnd) && !result.contains(&hwnd) {
             result.push(hwnd);
             if result.len() == windows.len() {
@@ -586,7 +609,8 @@ fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
             break;
         }
         // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-        cursor = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+        let next = unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) };
+        cursor = (!next.is_null()).then_some(next);
     }
     result
 }
@@ -692,13 +716,13 @@ fn a_queue_with_the_same_window_twice_lands_in_the_same_order_as_one_write_per_c
         // SAFETY: Win32 境界。自プロセスの不可視の窓へ Z だけを書く。
         unsafe {
             super::guarded_set_window_pos(
-                hwnd,
-                Some(after),
+                WindowHandle::new(hwnd),
+                Some(WindowHandle::new(after)),
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
             )
         }
         .expect("SetWindowPos should succeed on a test window");

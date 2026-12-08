@@ -146,7 +146,7 @@
   - _Dispatch: standard — 借りの受け口と Send の手当てを含む書き換え_
   - _Requirements: 3.2, 4.5, 4.6, 5.1, 5.2, 5.3, 5.6, 11.2, 11.5_
 
-- [ ] 3.5 (P) `wintf` の `ecs/window/`（取っ手の型を除く）を書き換える
+- [x] 3.5 (P) `wintf` の `ecs/window/`（取っ手の型を除く）を書き換える
   - 窓の旗は旗の型で渡し、取っ手は包み型で受ける。生の値から取っ手を作り直す所を取っ手の型と窓の手続きの外に作らない
   - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
   - _Boundary: wintf ecs/window_

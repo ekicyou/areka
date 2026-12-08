@@ -32,10 +32,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::{HWND, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WPARAM};
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE};
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::{SinkObservationPending, is_behind_foreground, mark_pair_sink_observation};
 use crate::api::get_window_below;
@@ -91,12 +90,12 @@ impl Pair {
 }
 
 /// `WM_ACTIVATE` を 1 通配送する（本番と同じ配送表を通す）。
-fn dispatch_activate(world: &Rc<RefCell<EcsWorld>>, entity: Entity, activation_state: u32) {
+fn dispatch_activate(world: &Rc<RefCell<EcsWorld>>, entity: Entity, activation_state: i32) {
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_ACTIVATE,
-        wparam: WPARAM(activation_state as usize),
-        lparam: LPARAM(0),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_ACTIVATE as u32,
+        wparam: activation_state as WPARAM,
+        lparam: 0,
     };
     crate::ecs::dispatch_window_message(world, entity, &message);
 }
@@ -635,7 +634,7 @@ fn measure_windows_in_front_collects_the_visible_chain_up_to_the_top() {
 #[test]
 fn measure_windows_in_front_reports_failure_as_an_incomplete_chain() {
     let out = capture_under_filter(CAPTURE_DIRECTIVES, || {
-        let scanned = measure_windows_in_front(HWND::default());
+        let scanned = measure_windows_in_front(std::ptr::null_mut());
         assert!(scanned.windows.is_empty());
         assert!(
             !scanned.reached_top,

@@ -8,10 +8,11 @@
 //! 「指令が出ない」は `guarded_set_window_pos` の実施記録を数えて測り、捕捉が生きている
 //! ことを対照の指令 1 本で示す（兄弟の `zorder_pair_maintain_tests.rs` と同じ作法）。
 
+use crate::bindings::HWND;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::w;
+use windows_core::w;
 
 use super::IssuedPairFix;
 use crate::api::get_window_below;
@@ -100,8 +101,8 @@ fn a_pending_verification_on_a_released_pair_is_dropped_without_checking() {
     world.entity_mut(balloon).insert((
         ReassertZOrder {
             pending_verify: Some(ExpectedOrder {
-                above: trio.balloon,
-                below: trio.character,
+                above: WindowHandle::new(trio.balloon),
+                below: WindowHandle::new(trio.character),
             }),
         },
         IssuedPairFix {

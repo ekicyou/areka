@@ -30,8 +30,8 @@
 //! 揃える。読み手の絞り込みは前方一致なので漏れはしないが、記録の関数を 1 つのファイルに集めて固定する）。
 //! 本モジュールは記録用の関数を呼ぶだけである。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 
 use super::zorder_chain::{ZOrderChainPlan, pair_released_by_any_chain};
 use super::zorder_pair::{
@@ -178,14 +178,14 @@ pub(crate) fn observe_marked_pair_sinks(
             continue;
         }
 
-        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd);
+        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd());
         let Ok(peer_handle) = handles.get(peer) else {
             // 相手の実体が既に無い。残る窓には一切書き込まない。
             record_decision(entity, peer, PairFixDecision::Skip(SkipReason::PeerMissing));
             continue;
         };
         let (Some(above_hwnd), Some(below_hwnd)) =
-            (above_hwnd, peer_handle.map(|h: &WindowHandle| h.hwnd))
+            (above_hwnd, peer_handle.map(|h: &WindowHandle| h.hwnd()))
         else {
             record_decision(
                 entity,

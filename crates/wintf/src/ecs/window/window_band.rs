@@ -21,16 +21,16 @@ use std::collections::HashMap;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDNEXT, GWL_EXSTYLE, GetTopWindow, GetWindow, HWND_NOTOPMOST, HWND_TOPMOST,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
-};
 
 use super::WindowHandle;
 use super::command::guarded_set_window_pos;
 use crate::api::get_window_long_ptr;
+use crate::bindings::{
+    GW_HWNDNEXT, GWL_EXSTYLE, GetTopWindow, GetWindow, HWND, HWND_NOTOPMOST, HWND_TOPMOST,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+};
 use crate::ecs::common::{CachedQuery, with_cached_query};
+use crate::win_style::SetWindowPosFlags;
 
 /// この窓は常に手前の帯に居るべき（窓を作るときと HWND が付いた巡に読む）。
 ///
@@ -124,7 +124,7 @@ pub fn apply_window_band(world: &mut World) {
     // 作る時点で帯に入り損ねた窓の保険。帯に居る窓には書かない。
     let outside: Vec<Entity> = with_cached_query(&FRESH, world, |q, world| {
         q.iter(world)
-            .filter(|(_, handle)| os_in_band(handle.hwnd) != Some(true))
+            .filter(|(_, handle)| os_in_band(handle.hwnd()) != Some(true))
             .map(|(entity, _)| entity)
             .collect()
     });
@@ -144,7 +144,7 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
             continue;
         };
         match entity_ref.get::<WindowHandle>() {
-            Some(handle) => targets.push((entity, handle.hwnd)),
+            Some(handle) => targets.push((entity, handle.hwnd())),
             None => {
                 debug!(?entity, ?op, "[window_band] skipped: no HWND yet");
                 skipped += 1;
@@ -231,7 +231,7 @@ fn measure_ranks(targets: &[(Entity, HWND)]) -> HashMap<usize, usize> {
 }
 
 fn key(hwnd: HWND) -> usize {
-    hwnd.0 as usize
+    hwnd as usize
 }
 
 // ============================================================================
@@ -245,7 +245,8 @@ fn os_top() -> Option<HWND> {
         return scripted;
     }
     // SAFETY: Win32 境界。読み取りだけ。
-    unsafe { GetTopWindow(None) }.ok()
+    let top = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    (!top.is_null()).then_some(top)
 }
 
 /// 生の重なりで 1 つ奥の窓（不可視の窓も含む）。
@@ -255,7 +256,8 @@ fn os_next(hwnd: HWND) -> Option<HWND> {
         return scripted;
     }
     // SAFETY: Win32 境界。読み取りだけ。
-    unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok()
+    let next = unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) };
+    (!next.is_null()).then_some(next)
 }
 
 /// 帯の印（`WS_EX_TOPMOST`）を読む。読めなければ `None`。
@@ -266,20 +268,31 @@ fn os_in_band(hwnd: HWND) -> Option<bool> {
     }
     get_window_long_ptr(hwnd, GWL_EXSTYLE)
         .ok()
-        .map(|style| style as u32 & WS_EX_TOPMOST.0 != 0)
+        .map(|style| style as u32 & WS_EX_TOPMOST as u32 != 0)
 }
 
 /// 帯を直に書く（位置・大きさ・活性を変えない）。
-fn os_write(hwnd: HWND, insert_after: HWND) -> windows::core::Result<()> {
+fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<()> {
     // 持ち主の並べ直しを止める: 持ち主の 1 回の書き込みは OS の持ち主と持たれ窓の並べ直しに
     // 落とされ、持たれ窓だけが帯へ上がった。窓は 1 枚ずつ自分で書く。
-    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    let flags =
+        SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) as u32);
     #[cfg(test)]
     if let Some(scripted) = tests::double::write(hwnd, insert_after, flags) {
         return scripted;
     }
     // SAFETY: Win32 境界。渡すのは HWND と整数だけ。
-    unsafe { guarded_set_window_pos(hwnd, Some(insert_after), 0, 0, 0, 0, flags) }
+    unsafe {
+        guarded_set_window_pos(
+            WindowHandle::new(hwnd),
+            Some(WindowHandle::new(insert_after)),
+            0,
+            0,
+            0,
+            0,
+            flags,
+        )
+    }
 }
 
 #[cfg(test)]

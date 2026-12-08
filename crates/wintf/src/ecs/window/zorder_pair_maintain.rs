@@ -70,7 +70,6 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
-use windows::Win32::Foundation::HWND;
 
 use super::transition_diag::{ORIGIN_ZORDER_PAIR, WriteTag};
 use super::zorder_chain::pair_released_by_any_chain;
@@ -87,6 +86,7 @@ use super::{
     WindowPos, ZOrder, ZOrderChainPlan, ZOrderPairStrategy,
 };
 use crate::api::clear_window_owner;
+use crate::bindings::HWND;
 
 // ============================================================================
 // IssuedPairFix - 出した指令の次巡への持ち越し
@@ -160,7 +160,10 @@ pub(crate) fn plan_pair_fix(obs: &PairObservation, fix: PairFixDecision) -> Opti
     Some(PairFixPlan {
         target,
         insert_after: fix.insert_spec()?,
-        expected: ExpectedOrder { above, below },
+        expected: ExpectedOrder {
+            above: WindowHandle::new(above),
+            below: WindowHandle::new(below),
+        },
     })
 }
 
@@ -183,7 +186,7 @@ pub(crate) fn plan_pair_fix(obs: &PairObservation, fix: PairFixDecision) -> Opti
 pub(crate) fn pair_fix_command(hwnd: HWND, insert_after: InsertSpec) -> SetWindowPosCommand {
     let pos = WindowPos {
         zorder: match insert_after {
-            InsertSpec::After(after) => ZOrder::InsertAfter(after),
+            InsertSpec::After(after) => ZOrder::InsertAfter(WindowHandle::new(after)),
             // 「最上位へ」と「通常帯の最上へ」は指令としては同じ（区別は記録の側で保つ）。
             InsertSpec::TopEdge | InsertSpec::TopOfNormalBand => ZOrder::Top,
         },
@@ -193,7 +196,7 @@ pub(crate) fn pair_fix_command(hwnd: HWND, insert_after: InsertSpec) -> SetWindo
         ..WindowPos::new()
     };
     SetWindowPosCommand::new(
-        hwnd,
+        WindowHandle::new(hwnd),
         0,
         0,
         0,
@@ -281,11 +284,17 @@ fn detach_owner_links_for_lost_peers(
         // 外した先を記録に残せる形でのみ Win32 を呼ぶ。自分のハンドルが既に無ければ
         // 外す対象の窓が特定できない——黙って読み飛ばさず理由つきの見送りにする。
         match handle {
-            Some(handle) => match clear_window_owner(handle.hwnd) {
-                Ok(()) => log_owner_detached(entity, peer, handle.hwnd, link.owner_hwnd, loss),
-                Err(err) => {
-                    log_owner_detach_failed(entity, peer, handle.hwnd, link.owner_hwnd, &err)
+            Some(handle) => match clear_window_owner(handle.hwnd()) {
+                Ok(()) => {
+                    log_owner_detached(entity, peer, handle.hwnd(), link.owner_hwnd.hwnd(), loss)
                 }
+                Err(err) => log_owner_detach_failed(
+                    entity,
+                    peer,
+                    handle.hwnd(),
+                    link.owner_hwnd.hwnd(),
+                    &err,
+                ),
             },
             None => {
                 record_decision(
@@ -416,10 +425,10 @@ pub fn apply_zorder_pair_maintenance(
                 .remove::<(ReassertZOrder, IssuedPairFix)>();
             continue;
         }
-        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd);
+        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd());
         let peer_lookup = handles.get(peer);
         let below_alive = peer_lookup.is_ok();
-        let below_hwnd = peer_lookup.ok().flatten().map(|h| h.hwnd);
+        let below_hwnd = peer_lookup.ok().flatten().map(|h| h.hwnd());
 
         if let Some(expected) = request.pending_verify {
             // 検証は 1 巡限り。結果によらずここで要求と持ち越しを外す。
@@ -455,7 +464,7 @@ pub fn apply_zorder_pair_maintenance(
                 peer,
                 issued.insert_after,
                 expected,
-                measure_window_below(expected.above),
+                measure_window_below(expected.above.hwnd()),
             );
             continue;
         }

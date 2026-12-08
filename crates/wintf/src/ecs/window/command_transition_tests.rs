@@ -39,12 +39,9 @@
 //! あることを利用して符号拡張されない値を選び、⑵ 使う直前に `IsWindow` で実窓でないことを
 //! 毎回確かめる。⑵ が破れたときはテストが失敗する（黙って実窓を動かさない）。
 
+use crate::bindings::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-};
 
 use super::super::transition_diag::{
     self, KIND_ENQUEUE, KIND_FLUSH, KIND_WRITE, MISSING, ORIGIN_WINDOW_POS, ORIGIN_ZORDER_PAIR,
@@ -57,13 +54,14 @@ use super::test_support::*;
 use super::{SetWindowPosCommand, drain_window_pos_commands, flush_window_pos_commands};
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::{Point, SizeI, apply_window_pos_changes};
+use crate::win_style::SetWindowPosFlags;
 
 /// 既定水準（観測チャネルを有効化していない通常運転）。
 const DEFAULT_DIRECTIVES: &str = "info";
 
 /// 合流の対象になり得る素直なジオメトリ指令（Z も表示状態も動かさない）。
-fn geometry_command(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> SetWindowPosCommand {
-    SetWindowPosCommand::new(hwnd, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE, None)
+fn geometry_command(hwnd: WindowHandle, x: i32, y: i32, w: i32, h: i32) -> SetWindowPosCommand {
+    SetWindowPosCommand::new(hwnd, x, y, w, h, swp(SWP_NOZORDER | SWP_NOACTIVATE), None)
 }
 
 // ---------------------------------------------------------------------------
@@ -89,18 +87,21 @@ fn with_tag_replaces_the_tag_and_keeps_the_seven_construction_arguments() {
         scope: Some(1),
         kind: "balloon",
     };
-    let cmd =
-        SetWindowPosCommand::new(hwnd, 10, 20, 300, 400, SWP_NOACTIVATE, Some(after)).with_tag(tag);
+    let cmd = SetWindowPosCommand::new(hwnd, 10, 20, 300, 400, swp(SWP_NOACTIVATE), Some(after))
+        .with_tag(tag);
 
     assert_eq!(cmd.tag, tag);
     // 7 引数の中身は 1 つも動かない。
-    assert_eq!(cmd.hwnd, hwnd);
+    assert_eq!(cmd.hwnd.as_raw(), hwnd.as_raw());
     assert_eq!(cmd.x, 10);
     assert_eq!(cmd.y, 20);
     assert_eq!(cmd.width, 300);
     assert_eq!(cmd.height, 400);
-    assert_eq!(cmd.flags, SWP_NOACTIVATE);
-    assert_eq!(cmd.hwnd_insert_after, Some(after));
+    assert_eq!(cmd.flags, swp(SWP_NOACTIVATE));
+    assert_eq!(
+        cmd.hwnd_insert_after.map(WindowHandle::as_raw),
+        Some(after.as_raw())
+    );
 }
 
 #[test]
@@ -116,7 +117,7 @@ fn the_two_display_layer_enqueue_sites_carry_distinct_origins() {
 #[test]
 fn the_zorder_maintenance_site_tags_its_commands_without_changing_them() {
     let target = fake_hwnd(0x60);
-    let cmd = pair_fix_command(target, InsertSpec::TopEdge);
+    let cmd = pair_fix_command(target.hwnd(), InsertSpec::TopEdge);
 
     assert_eq!(cmd.tag.origin, ORIGIN_ZORDER_PAIR);
     assert_eq!(
@@ -126,9 +127,9 @@ fn the_zorder_maintenance_site_tags_its_commands_without_changing_them() {
     assert_eq!(cmd.tag.kind, MISSING, "窓種別も同じく番兵");
 
     // 指令そのものは Z のみのまま——位置・寸法・活性化は伴わない。
-    assert_eq!(cmd.hwnd, target);
+    assert_eq!(cmd.hwnd.as_raw(), target.as_raw());
     assert_eq!((cmd.x, cmd.y, cmd.width, cmd.height), (0, 0, 0, 0));
-    assert_eq!(cmd.flags, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    assert_eq!(cmd.flags, swp(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
 }
 
 #[test]
@@ -139,7 +140,7 @@ fn the_generic_window_pos_site_tags_the_command_it_enqueues() {
     let mut world = World::new();
     world.spawn((
         Window::default(),
-        WindowHandle { hwnd },
+        hwnd,
         WindowPos {
             position: Some(Point { x: 10, y: 20 }),
             size: Some(SizeI {
@@ -159,7 +160,7 @@ fn the_generic_window_pos_site_tags_the_command_it_enqueues() {
 
     let drained = drain_window_pos_commands();
     assert_eq!(drained.len(), 1, "位置反映は指令を 1 件積む");
-    assert_eq!(drained[0].hwnd, hwnd);
+    assert_eq!(drained[0].hwnd.as_raw(), hwnd.as_raw());
     assert_eq!(drained[0].tag.origin, ORIGIN_WINDOW_POS);
     assert_eq!(drained[0].tag.scope, None);
     assert_eq!(drained[0].tag.kind, MISSING);
@@ -191,17 +192,17 @@ fn drain_returns_the_enqueued_commands_verbatim_without_executing_them() {
         assert_eq!(drained.len(), 2, "積んだ 2 件がそのまま返る");
 
         // 1 件目——タグも矩形も enqueue した値のまま。
-        assert_eq!(drained[0].hwnd, first);
+        assert_eq!(drained[0].hwnd.as_raw(), first.as_raw());
         assert_eq!(drained[0].x, 1);
         assert_eq!(drained[0].y, 2);
         assert_eq!(drained[0].width, 3);
         assert_eq!(drained[0].height, 4);
-        assert_eq!(drained[0].flags, SWP_NOZORDER | SWP_NOACTIVATE);
-        assert_eq!(drained[0].hwnd_insert_after, None);
+        assert_eq!(drained[0].flags, swp(SWP_NOZORDER | SWP_NOACTIVATE));
+        assert!(drained[0].hwnd_insert_after.is_none());
         assert_eq!(drained[0].tag, tag);
 
         // 2 件目——順序は enqueue 順のまま、タグ無しは番兵。
-        assert_eq!(drained[1].hwnd, second);
+        assert_eq!(drained[1].hwnd.as_raw(), second.as_raw());
         assert_eq!(drained[1].x, 5);
         assert_eq!(drained[1].tag, WriteTag::UNTAGGED);
 
@@ -283,7 +284,7 @@ fn flush_emits_begin_write_and_end_for_a_fake_window_handle() {
     assert!(write.contains("stage=flush"), "経路は一括 flush: {write}");
     assert!(write.contains("seq=0"), "通し番号は 0 始まり: {write}");
     assert!(
-        write.contains(&format!("hwnd=0x{:X}", hwnd.0 as usize)),
+        write.contains(&format!("hwnd=0x{:X}", hwnd.as_raw() as usize)),
         "対象ハンドルが載る: {write}"
     );
     assert!(
@@ -326,11 +327,11 @@ fn flush_numbers_each_write_in_enqueue_order() {
     assert_eq!(writes.len(), 2, "2 件とも記録される: {captured}");
     assert!(
         writes[0].contains("seq=0")
-            && writes[0].contains(&format!("hwnd=0x{:X}", first.0 as usize))
+            && writes[0].contains(&format!("hwnd=0x{:X}", first.as_raw() as usize))
     );
     assert!(
         writes[1].contains("seq=1")
-            && writes[1].contains(&format!("hwnd=0x{:X}", second.0 as usize)),
+            && writes[1].contains(&format!("hwnd=0x{:X}", second.as_raw() as usize)),
         "通し番号は enqueue 順（10.3 の適用順不変）: {}",
         writes[1]
     );
@@ -525,7 +526,7 @@ fn enqueue_folds_a_size_command_and_a_move_command_for_the_same_window() {
         0,
         100,
         200,
-        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     ));
     SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
@@ -534,7 +535,7 @@ fn enqueue_folds_a_size_command_and_a_move_command_for_the_same_window() {
         20,
         0,
         0,
-        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE),
         None,
     ));
 
@@ -544,7 +545,7 @@ fn enqueue_folds_a_size_command_and_a_move_command_for_the_same_window() {
     assert_eq!(drained[0].x, 10, "位置は後勝ち");
     assert_eq!(
         drained[0].flags,
-        SWP_NOZORDER | SWP_NOACTIVATE,
+        swp(SWP_NOZORDER | SWP_NOACTIVATE),
         "移動なし／寸なしはどちらも双方が持たないので落ちる"
     );
 }
@@ -559,11 +560,11 @@ fn zero_flags_command_still_round_trips_through_the_queue() {
         0,
         0,
         0,
-        SET_WINDOW_POS_FLAGS(0),
+        SetWindowPosFlags(0),
         None,
     ));
     let drained = drain_window_pos_commands();
     assert_eq!(drained.len(), 1);
-    assert_eq!(drained[0].flags, SET_WINDOW_POS_FLAGS(0));
+    assert_eq!(drained[0].flags, SetWindowPosFlags(0));
     assert_eq!(drained[0].tag, WriteTag::UNTAGGED);
 }

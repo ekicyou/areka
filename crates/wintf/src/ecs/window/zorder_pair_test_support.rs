@@ -20,13 +20,14 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GW_OWNER, GetWindow, IsWindow, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+use windows_core::{PCWSTR, w};
+
+use crate::bindings::{
+    DestroyWindow, GW_OWNER, GetWindow, HWND, IsWindow, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP, WS_VISIBLE,
 };
-use windows::core::{PCWSTR, w};
+use crate::win_style::SetWindowPosFlags;
 
 use crate::api::{get_window_below, is_window_visible};
 use crate::ecs::window::{
@@ -107,8 +108,8 @@ pub(super) fn require_explicit_real_window_run() {
 /// 定義済 "Static" クラスで 0x0 のテスト窓を作る（生成の正本は [`crate::api::create_test_window`]）。
 pub(super) fn create_window(
     title: PCWSTR,
-    ex_style: WINDOW_EX_STYLE,
-    style: WINDOW_STYLE,
+    ex_style: u32,
+    style: u32,
     parent: Option<HWND>,
 ) -> HWND {
     crate::api::create_test_window(ex_style, style, parent, title)
@@ -119,7 +120,7 @@ pub(super) fn create_window(
 /// owner 関係はトップレベル窓の間でのみ意味を持つため `WS_POPUP`（親なし）で作る
 /// ——子窓に対する `GWLP_HWNDPARENT` の書込は owner ではなく親の付け替えになる。
 pub(super) fn create_test_window(title: PCWSTR) -> HWND {
-    create_window(title, WINDOW_EX_STYLE(0), WINDOW_STYLE(WS_POPUP.0), None)
+    create_window(title, 0, WS_POPUP, None)
 }
 
 /// テスト専用の親窓（兄弟列を閉じるための入れ物）。
@@ -136,11 +137,11 @@ pub(super) fn create_test_parent(title: PCWSTR) -> HWND {
 /// [`create_test_parent`] の帯を選べる形。`always_on_top` が真なら一式を常時最前面の帯へ入れる。
 pub(super) fn create_banded_test_parent(title: PCWSTR, always_on_top: bool) -> HWND {
     let ex_style = if always_on_top {
-        WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0)
+        (WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32
     } else {
-        WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0)
+        WS_EX_TOOLWINDOW as u32
     };
-    let parent = create_window(title, ex_style, WINDOW_STYLE(WS_POPUP.0), None);
+    let parent = create_window(title, ex_style, WS_POPUP, None);
     // SAFETY: Win32 境界。自プロセス所有の窓を活性化せずに表示する。
     unsafe {
         let _ = ShowWindow(parent, SW_SHOWNA);
@@ -158,23 +159,13 @@ pub(super) fn create_banded_test_parent(title: PCWSTR, always_on_top: bool) -> H
 /// 実測すると子窓は**先に作ったものほど手前**（新しい子窓は兄弟列の背面側へ入る）であり、
 /// 生成順から前後関係を読むと逆になる。
 pub(super) fn create_test_child(parent: HWND, title: PCWSTR) -> HWND {
-    create_window(
-        title,
-        WINDOW_EX_STYLE(0),
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0),
-        Some(parent),
-    )
+    create_window(title, 0, (WS_CHILD | WS_VISIBLE) as u32, Some(parent))
 }
 
 /// 親窓の子として**不可視の**実窓を生成する（`WS_VISIBLE` 無し＝OS が owner の直上に置く
 /// 既定の IME 窓に当たる役）。
 pub(super) fn create_hidden_test_child(parent: HWND, title: PCWSTR) -> HWND {
-    create_window(
-        title,
-        WINDOW_EX_STYLE(0),
-        WINDOW_STYLE(WS_CHILD.0),
-        Some(parent),
-    )
+    create_window(title, 0, WS_CHILD as u32, Some(parent))
 }
 
 /// `hwnd` を `after` のすぐ背後（1 つ背面側）へ移す（`api.rs` のテストもこれを使う）。
@@ -186,13 +177,14 @@ pub(crate) fn insert_after(hwnd: HWND, after: HWND) {
     unsafe {
         SetWindowPos(
             hwnd,
-            Some(after),
+            after,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
+        .ok()
         .expect("SetWindowPos should reorder self-owned test windows");
     }
 }
@@ -247,23 +239,24 @@ pub(super) fn destroy_test_window(hwnd: HWND) {
 /// OS 側が持つ owner を読み戻す（`GetWindow(GW_OWNER)`）。owner 無しは `None`。
 pub(super) fn owner_of(hwnd: HWND) -> Option<HWND> {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { GetWindow(hwnd, GW_OWNER) }.ok()
+    let owner = unsafe { GetWindow(hwnd, GW_OWNER as u32) };
+    (!owner.is_null()).then_some(owner)
 }
 
 /// 窓がまだ実在するか（破棄に巻き込まれていないか）。
 pub(super) fn is_alive(hwnd: HWND) -> bool {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+    unsafe { IsWindow(hwnd) }.as_bool()
 }
 
 /// 記録に載る形のハンドルの綴り。
 pub(super) fn hwnd_hex(hwnd: HWND) -> String {
-    format!("0x{:X}", hwnd.0 as usize)
+    format!("0x{:X}", hwnd as usize)
 }
 
 /// Win32 へは渡さない偽ハンドル（値としてのみ扱う）。
 pub(super) fn fake_hwnd(v: usize) -> HWND {
-    HWND(v as *mut _)
+    crate::ecs::window::WindowHandle::from_raw(v as *mut _).hwnd()
 }
 
 // -------------------------------------------------------------------------
@@ -272,7 +265,7 @@ pub(super) fn fake_hwnd(v: usize) -> HWND {
 
 /// [`WindowHandle`] 付きの窓 entity を作る。
 pub(super) fn spawn_window(world: &mut World, hwnd: HWND) -> Entity {
-    world.spawn(WindowHandle { hwnd }).id()
+    world.spawn(WindowHandle::new(hwnd)).id()
 }
 
 /// バルーン窓へペア宣言を付ける（peer はキャラ窓）。
@@ -319,12 +312,12 @@ pub(super) fn pair_schedule() -> Schedule {
 /// この 1 本も現れず、テストは赤になる。
 pub(super) fn issue_control_command(hwnd: HWND) {
     SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
-        hwnd,
+        WindowHandle::new(hwnd),
         0,
         0,
         0,
         0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+        SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER) as u32),
         None,
     ));
     flush_window_pos_commands();

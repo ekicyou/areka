@@ -64,19 +64,15 @@
 //! **鎖の外どうし**の相対順（[`zorder_chain_order_outsider_tests`](super::zorder_chain_order_outsider_tests)）
 //! であって、その 2 群の間ではない。
 
+use crate::bindings::{
+    CreateWindowExW, DestroyWindow, EnumThreadWindows, GW_HWNDNEXT, GW_OWNER, GetCurrentThreadId,
+    GetTopWindow, GetWindow, HWND, HWND_TOP, IsWindowVisible, LPARAM, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WS_EX_TOOLWINDOW, WS_POPUP,
+};
 use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, EnumThreadWindows, GW_HWNDNEXT, GW_OWNER, GetTopWindow,
-    GetWindow, HWND_TOP, IsWindowVisible, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_TOOLWINDOW,
-    WS_POPUP,
-};
-use windows::core::BOOL;
-use windows::core::{PCWSTR, w};
+use windows_core::{BOOL, PCWSTR, w};
 
 use super::apply_zorder_chain;
 use crate::api::clear_window_owner;
@@ -151,26 +147,31 @@ fn ensure_ime_anchor() {
 
 /// 実窓を 1 枚作る本体（受け皿の面倒を見ない生の版）。
 fn create_raw_window(title: PCWSTR) -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     // SAFETY: Win32 境界。自プロセス所有の 0x0 トップレベル窓を生成し、活性化を奪わずに
     // 表示状態へ移す。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
+        let hinstance = GetModuleHandleW(windows_core::PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
+            WS_EX_TOOLWINDOW as u32,
             w!("Static"),
             title,
-            WINDOW_STYLE(WS_POPUP.0),
+            WS_POPUP,
             10,
             10,
             0,
             0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window");
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window: {:?}",
+            windows_core::Error::from_thread()
+        );
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         hwnd
     }
@@ -205,14 +206,14 @@ fn owns_any_thread_window(hwnd: HWND) -> bool {
     unsafe extern "system" fn visit(candidate: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` には直下の `EnumThreadWindows` 呼び出しが `&mut Probe` を
         // 渡している。列挙はその呼び出しの中で完結するので、参照は生存している。
-        let probe = unsafe { &mut *(lparam.0 as *mut Probe) };
+        let probe = unsafe { &mut *(lparam as *mut Probe) };
         // SAFETY: Win32 境界。読み取りのみ。
-        let owner = unsafe { GetWindow(candidate, GW_OWNER) }.ok();
-        if owner == Some(probe.target) {
+        let owner = unsafe { GetWindow(candidate, GW_OWNER as u32) };
+        if owner == probe.target {
             probe.found = true;
-            return BOOL(0); // 見つかったので列挙を止める
+            return false.into(); // 見つかったので列挙を止める
         }
-        BOOL(1)
+        true.into()
     }
 
     let mut probe = Probe {
@@ -221,11 +222,7 @@ fn owns_any_thread_window(hwnd: HWND) -> bool {
     };
     // SAFETY: Win32 境界。自スレッドの窓を列挙し、各窓の所有者を読むだけである。
     unsafe {
-        let _ = EnumThreadWindows(
-            GetCurrentThreadId(),
-            Some(visit),
-            LPARAM(&raw mut probe as isize),
-        );
+        let _ = EnumThreadWindows(GetCurrentThreadId(), Some(visit), &raw mut probe as isize);
     }
     probe.found
 }
@@ -245,7 +242,8 @@ pub(super) fn is_visible(hwnd: HWND) -> bool {
 /// いまその窓を所有している窓（無ければ `None`）。
 fn owner_of(hwnd: HWND) -> Option<HWND> {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { GetWindow(hwnd, GW_OWNER) }.ok()
+    let owner = unsafe { GetWindow(hwnd, GW_OWNER as u32) };
+    (!owner.is_null()).then_some(owner)
 }
 
 /// 所有関係を持つ窓だけを外す。
@@ -327,10 +325,10 @@ fn relative_z_order(windows: &[HWND]) -> Vec<HWND> {
 fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
     let mut result = Vec::new();
     // SAFETY: Win32 境界。デスクトップ配下の最前面窓を得る読み取り専用 API。
-    let mut cursor = unsafe { GetTopWindow(None) }.ok();
+    let mut cursor = Some(unsafe { GetTopWindow(std::ptr::null_mut()) });
     let mut steps = 0usize;
     while let Some(hwnd) = cursor {
-        if hwnd.is_invalid() {
+        if hwnd.is_null() {
             break;
         }
         if windows.contains(&hwnd) && !result.contains(&hwnd) {
@@ -345,7 +343,7 @@ fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
             break;
         }
         // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-        cursor = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+        cursor = Some(unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) });
     }
     result
 }
@@ -368,12 +366,12 @@ pub(super) fn place_after(hwnd: HWND, after: HWND) {
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            Some(after),
+            after,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         );
     }
 }
@@ -490,15 +488,15 @@ pub(super) fn raise_to_front_until(
         command_ok = unsafe {
             SetWindowPos(
                 target,
-                Some(HWND_TOP),
+                HWND_TOP,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
             )
         }
-        .is_ok();
+        .as_bool();
         let shape = z_shape(witness);
         if landed(&shape) {
             return RaiseTrace {
@@ -540,7 +538,7 @@ pub(super) fn chain_schedule() -> Schedule {
 
 /// 実窓のハンドルを持つ entity を作る。
 pub(super) fn spawn_window(world: &mut World, hwnd: HWND) -> Entity {
-    world.spawn(WindowHandle { hwnd }).id()
+    world.spawn(WindowHandle::new(hwnd)).id()
 }
 
 /// 手前から奥へ並べた entity 列から、連続対をすべて横断 edge にした鎖を公開する。
@@ -799,15 +797,15 @@ fn a_settled_chain_holds_its_order_when_the_deepest_window_is_raised_to_the_fron
     let raise_head_ok = unsafe {
         SetWindowPos(
             set[0],
-            Some(HWND_TOP),
+            HWND_TOP,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
     }
-    .is_ok();
+    .as_bool();
     let after_second_disturb = z_shape(&set);
 
     teardown(&set);

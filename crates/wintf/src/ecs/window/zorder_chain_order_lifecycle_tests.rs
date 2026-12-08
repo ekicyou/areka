@@ -56,12 +56,11 @@
 //! 追い越すことがある。鎖から抜けたスコープについて固定するのは
 //! **所有関係**（ペア edge が無傷であること）だけで、重なりの位置は測らない。
 
+use crate::bindings::{DestroyWindow, HWND, IsWindow};
 use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, IsWindow};
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::apply_zorder_chain;
 use super::zorder_chain_order_tests::{
@@ -113,7 +112,7 @@ pub(super) fn spawn_scopes(
             .id();
         let balloon = world
             .spawn((
-                WindowHandle { hwnd: balloon_hwnd },
+                WindowHandle::new(balloon_hwnd),
                 KeepDirectlyAbove { peer: character },
             ))
             .id();
@@ -220,7 +219,7 @@ fn declared(len: usize) -> Vec<usize> {
 /// その窓ハンドルがまだ窓か（破棄されていないか）。
 fn is_window(hwnd: HWND) -> bool {
     // SAFETY: Win32 境界。読み取りのみ。破棄済みのハンドルを渡しても安全に false を返す。
-    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+    unsafe { IsWindow(hwnd) }.as_bool()
 }
 
 // ===========================================================================
@@ -559,7 +558,7 @@ fn destroying_a_departing_scope_leaves_the_other_scopes_alive() {
     // SAFETY: Win32 境界。このテストが生成した窓を破棄する。
     let destroyed_ok = departing
         .iter()
-        .all(|hwnd| unsafe { DestroyWindow(*hwnd) }.is_ok());
+        .all(|hwnd| unsafe { DestroyWindow(*hwnd) }.as_bool());
     let departing_gone = departing.iter().all(|h| !is_window(*h));
 
     let survivors: Vec<HWND> = set[..(SCOPES - 1) * 2].to_vec();
