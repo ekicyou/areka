@@ -6,16 +6,14 @@ use areka_emo_atlas::{
     AtlasEntry, AtlasKey, AtlasPage, PictureKind, Placement, Point, Rect, SetId, Size,
 };
 use log_capture_kit::capture;
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1CreateFactory, ID2D1Factory1,
-};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
-use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION};
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-use windows::core::Interface;
 use wintf::com::d3d11::d3d11_create_device;
-use wintf::ecs::{GraphicsCommandList, warp_d2d_device};
+use wintf::ecs::{GraphicsCommandList, ModuleHandle, warp_d2d_device};
+
+use crate::bindings::{
+    D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1CreateFactory, D3D_DRIVER_TYPE_WARP,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, ID2D1Device, ID2D1Factory1, ID3D11Device,
+    IDXGIDevice,
+};
 
 use crate::display::gpu_tests::replay_and_read_back;
 
@@ -86,39 +84,62 @@ pub(crate) fn two_picture_atlas() -> AtlasTable {
     )
 }
 
-pub(crate) fn warp() -> ID2D1Device {
+pub(crate) fn warp() -> D2D1Device {
     warp_d2d_device().expect("WARP の装置")
 }
 
 /// プロセスで共有の WARP とは別の、もう 1 つの WARP の装置（装置の替わりを作る）。
-pub(crate) fn another_warp() -> ID2D1Device {
+pub(crate) fn another_warp() -> D2D1Device {
     let d3d = d3d11_create_device(
-        None,
         D3D_DRIVER_TYPE_WARP,
-        HMODULE::default(),
+        ModuleHandle::from_raw(std::ptr::null_mut()),
         D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         None,
-        D3D11_SDK_VERSION,
+        D3D11_SDK_VERSION as u32,
         None,
         None,
     )
     .expect("WARP の D3D11");
-    let dxgi: IDXGIDevice = d3d.cast().expect("IDXGIDevice");
-    // SAFETY: Windows API 境界。工場を作り、その上に装置を作るだけ。
-    unsafe {
-        let factory: ID2D1Factory1 =
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None).expect("工場");
-        factory.CreateDevice(&dxgi).expect("D2D の装置")
-    }
+    let dxgi: IDXGIDevice = d3d
+        .as_interface::<ID3D11Device>()
+        .cast()
+        .expect("IDXGIDevice");
+    let mut factory: Option<ID2D1Factory1> = None;
+    // SAFETY: Windows API 境界。工場を作り、その上に装置を作るだけ。出の場所は生きている `Option` 1 つ。
+    let device = unsafe {
+        D2D1CreateFactory(
+            D2D1_FACTORY_TYPE_MULTI_THREADED,
+            &ID2D1Factory1::IID,
+            std::ptr::null(),
+            (&raw mut factory).cast(),
+        )
+        .ok()
+        .expect("工場");
+        factory
+            .expect("工場")
+            .CreateDevice(&dxgi)
+            .expect("D2D の装置")
+    };
+    D2D1Device::new(device)
 }
 
-fn read_back(device: &ID2D1Device, list: &ID2D1CommandList, w: u32, h: u32) -> Vec<u8> {
+/// 命令の列の COM の生のポインタ（同じ列かどうかを比べる）。
+pub(crate) fn list_raw(list: &D2D1CommandList) -> *mut std::ffi::c_void {
+    list.as_interface::<ID2D1CommandList>().as_raw()
+}
+
+fn device_raw(device: &D2D1Device) -> *mut std::ffi::c_void {
+    device.as_interface::<ID2D1Device>().as_raw()
+}
+
+fn read_back(device: &D2D1Device, list: &D2D1CommandList, w: u32, h: u32) -> Vec<u8> {
     let dc = device
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("DC");
+    let dc = dc.as_interface::<ID2D1DeviceContext>();
     // SAFETY: Windows API 境界。作ったばかりの専有の DC の設定。
     unsafe { dc.SetDpi(96.0, 96.0) };
-    replay_and_read_back(&dc, &GraphicsCommandList::new(list.clone()), w, h)
+    replay_and_read_back(dc, &GraphicsCommandList::new(list.clone()), w, h)
 }
 
 /// `w×h` の原寸のうち `(ox, oy)` から頁の `uv` を写した絵。外は透明。
@@ -136,8 +157,8 @@ fn expected_leaf(w: u32, h: u32, uv: Rect, ox: u32, oy: u32) -> Vec<u8> {
 #[test]
 fn same_leaf_twice_uploads_and_records_once() {
     let mut gpu = GpuAtlas::new(&warp(), &two_picture_atlas()).expect("GpuAtlas");
-    let first = gpu.leaf(ElementId(1)).expect("葉").as_raw();
-    let second = gpu.leaf(ElementId(1)).expect("葉").as_raw();
+    let first = list_raw(gpu.leaf(ElementId(1)).expect("葉"));
+    let second = list_raw(gpu.leaf(ElementId(1)).expect("葉"));
 
     assert_eq!(first, second, "同じ絵の葉は控えたものを返す");
     assert_eq!(gpu.uploads(), 1, "頁は 1 枚なので上げは 1 度");
@@ -192,16 +213,16 @@ fn leaf_draws_page_region_at_trim_offset_in_original_size() {
 fn another_device_rebuilds_pages_and_leaves() {
     let atlas = two_picture_atlas();
     let mut old = GpuAtlas::new(&warp(), &atlas).expect("GpuAtlas");
-    let old_leaf = old.leaf(ElementId(1)).expect("葉").as_raw();
+    let old_leaf = list_raw(old.leaf(ElementId(1)).expect("葉"));
 
     let device = another_warp();
     let mut new = GpuAtlas::new(&device, &atlas).expect("GpuAtlas");
-    assert_eq!(new.device().as_raw(), device.as_raw());
-    assert_ne!(new.device().as_raw(), old.device().as_raw());
+    assert_eq!(device_raw(new.device()), device_raw(&device));
+    assert_ne!(device_raw(new.device()), device_raw(old.device()));
     assert_eq!(new.recordings(), 0, "新しい装置では葉はまだ無い");
 
     let leaf = new.leaf(ElementId(1)).expect("葉").clone();
-    assert_ne!(leaf.as_raw(), old_leaf, "装置を替えると葉は作り直す");
+    assert_ne!(list_raw(&leaf), old_leaf, "装置を替えると葉は作り直す");
     assert_eq!((new.uploads(), new.recordings()), (1, 1));
     assert_eq!(
         read_back(&device, &leaf, 5, 5),
@@ -389,20 +410,17 @@ fn toned_leaves_are_recorded_once_and_leave_the_page_unchanged() {
     let plain = gpu.leaf(ElementId(1)).expect("葉").clone();
     let before = read_back(&device, &plain, 5, 5);
 
-    let as_is = gpu
-        .toned_leaf(ElementId(1), LeafTone::AsIs)
-        .expect("葉")
-        .as_raw();
-    assert_eq!(as_is, plain.as_raw(), "そのままは元の葉");
+    let as_is = list_raw(gpu.toned_leaf(ElementId(1), LeafTone::AsIs).expect("葉"));
+    assert_eq!(as_is, list_raw(&plain), "そのままは元の葉");
     let mut raws = Vec::new();
     for tone in [LeafTone::Degamma, LeafTone::Regamma] {
-        let first = gpu.toned_leaf(ElementId(1), tone).expect("葉").as_raw();
-        let second = gpu.toned_leaf(ElementId(1), tone).expect("葉").as_raw();
+        let first = list_raw(gpu.toned_leaf(ElementId(1), tone).expect("葉"));
+        let second = list_raw(gpu.toned_leaf(ElementId(1), tone).expect("葉"));
         assert_eq!(first, second, "{tone:?}: 2 度目は控えを返す");
         raws.push(first);
     }
     assert!(
-        raws[0] != raws[1] && !raws.contains(&plain.as_raw()),
+        raws[0] != raws[1] && !raws.contains(&list_raw(&plain)),
         "直し方ごとに別の列"
     );
     assert_eq!(gpu.uploads(), 1, "頁を上げ直さない");

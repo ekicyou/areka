@@ -2,7 +2,7 @@ use super::*;
 
 use areka_emo_compose::plan::Extent;
 use bevy_ecs::hierarchy::Children;
-use windows::Win32::Graphics::Direct2D::ID2D1CommandList;
+use wintf::com::shared::D2D1CommandList;
 
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
 
@@ -44,7 +44,7 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
     let composite: Vec<i32> = CompositeRule::ALL
         .iter()
         .map(|&c| match mix_mode_of(Mix::Composite(c)) {
-            MixMode::Composite(m) => m.0,
+            MixMode::Composite(m) => m,
             other => panic!("{c:?}: {other:?}"),
         })
         .collect();
@@ -52,7 +52,7 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
     let blend: Vec<i32> = BlendKind::ALL
         .iter()
         .map(|&k| match mix_mode_of(Mix::Blend(BlendMode::new(k))) {
-            MixMode::Blend(m) => m.0,
+            MixMode::Blend(m) => m,
             other => panic!("{k:?}: {other:?}"),
         })
         .collect();
@@ -447,7 +447,7 @@ impl Bed {
         self.world.get::<Visual>(e).expect("Visual").is_visible
     }
 
-    fn leaf(&self, e: Entity) -> ID2D1CommandList {
+    fn leaf(&self, e: Entity) -> D2D1CommandList {
         let content = self.world.get::<VisualDrawContent>(e).expect("描く中身");
         content.command_list.clone()
     }

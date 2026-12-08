@@ -1,7 +1,7 @@
 use super::*;
 
 use areka_emo_compose::BindSet;
-use windows::Win32::Graphics::Direct2D::ID2D1CommandList;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::{GraphicsCore, VisualDrawContent};
 
 use super::test_support::{
@@ -697,7 +697,7 @@ fn device_recreation_replaces_leaves_with_the_new_device() {
 }
 
 /// 節が持つ葉（描く中身の命令の列）を節の順に読む。
-fn leaves_on_screen(world: &World, screen: &super::test_support::Screen) -> Vec<ID2D1CommandList> {
+fn leaves_on_screen(world: &World, screen: &super::test_support::Screen) -> Vec<D2D1CommandList> {
     screen
         .nodes
         .iter()

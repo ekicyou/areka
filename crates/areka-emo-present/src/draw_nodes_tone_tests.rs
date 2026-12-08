@@ -2,11 +2,13 @@ use super::*;
 
 use areka_emo_compose::plan::Extent;
 use areka_emo_compose::{AssetColorSpace, ComposeMode};
-use windows::core::Interface;
 use windows_numerics::Matrix3x2;
 use wintf::ecs::render_tree_offscreen;
 
-use crate::gpu_atlas::tests::{assert_within_one, gamma_step, map_rgb, two_picture_atlas, warp};
+use crate::bindings::ID2D1Device;
+use crate::gpu_atlas::tests::{
+    assert_within_one, gamma_step, list_raw, map_rgb, two_picture_atlas, warp,
+};
 
 /// 絵 1（頁の (3,1) 3×3 を原寸 5×5 の (2,0) へ）を (0,0) に、黒の塗りを (10,0) の 2×2 に。
 fn plan() -> DrawPlan {
@@ -65,17 +67,14 @@ impl Bed {
             .entities()
             .into_iter()
             .filter_map(|e| self.world.get::<VisualDrawContent>(e))
-            .map(|c| c.command_list.as_raw())
+            .map(|c| list_raw(&c.command_list))
             .collect()
     }
 
     fn expected(&mut self, tone: LeafTone) -> Vec<*mut std::ffi::c_void> {
         vec![
-            self.gpu
-                .toned_leaf(ElementId(1), tone)
-                .expect("葉")
-                .as_raw(),
-            self.gpu.fill((2, 2)).expect("塗り").as_raw(),
+            list_raw(self.gpu.toned_leaf(ElementId(1), tone).expect("葉")),
+            list_raw(self.gpu.fill((2, 2)).expect("塗り")),
         ]
     }
 }
@@ -121,7 +120,7 @@ fn each_pair_draws_the_page_into_its_container_on_warp() {
         bed.sync(LeafTone::of(asset, mode));
         let device = bed.gpu.device().clone();
         let bytes = render_tree_offscreen(
-            &device,
+            device.as_interface::<ID2D1Device>(),
             &mut bed.world,
             bed.root,
             (16, 8),

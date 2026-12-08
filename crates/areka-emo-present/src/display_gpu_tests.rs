@@ -2,19 +2,18 @@
 
 use std::mem::ManuallyDrop;
 
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_INTERPOLATION_MODE_LINEAR,
-    D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1ColorContext, ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::Matrix3x2;
-use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::com::shared::D2D1DeviceContext;
 use wintf::ecs::GraphicsCommandList;
+use wintf::ecs::types::ColorF;
+
+use crate::bindings::{
+    D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS,
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM,
+    ID2D1Bitmap1, ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext,
+};
 
 /// `w×h`・premultiplied BGRA の bitmap を作る（`options` で TARGET／staging を切り替える）。
 pub(crate) fn make_bitmap(
@@ -61,10 +60,11 @@ pub(crate) fn replay_and_read_back(
     let target = make_bitmap(dc, w, h, D2D1_BITMAP_OPTIONS_TARGET);
     // SAFETY: Windows API 境界。ターゲット差し替えと描画（本スレッド直列）。
     unsafe { dc.SetTarget(&target) };
-    dc.set_transform(&Matrix3x2::identity());
+    let wrapped = D2D1DeviceContext::from_ref(dc);
+    wrapped.set_transform(&Matrix3x2::identity());
     // SAFETY: Windows API 境界。`BeginDraw`／`EndDraw` は本関数内で対になる。
     unsafe { dc.BeginDraw() };
-    dc.clear(Some(&D2D1_COLOR_F {
+    wrapped.clear(Some(&ColorF {
         r: 0.0,
         g: 0.0,
         b: 0.0,
@@ -73,13 +73,15 @@ pub(crate) fn replay_and_read_back(
     // SAFETY: Windows API 境界。`render_surface` と同一引数のコマンドリスト再生。
     unsafe {
         dc.DrawImage(
-            list.command_list().expect("閉じたリストを持つ"),
+            list.command_list()
+                .expect("閉じたリストを持つ")
+                .as_interface::<ID2D1CommandList>(),
             None,
             None,
             D2D1_INTERPOLATION_MODE_LINEAR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         );
-        dc.EndDraw(None, None).expect("EndDraw（再生）失敗");
+        dc.EndDraw(None, None).ok().expect("EndDraw（再生）失敗");
     }
     read_target(dc, &target, w, h)
 }
@@ -104,8 +106,13 @@ pub(crate) fn read_target(
     unsafe {
         staging
             .CopyFromBitmap(None, target, None)
+            .ok()
             .expect("CopyFromBitmap（TARGET → staging）失敗");
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map(READ) 失敗");
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .expect("Map(READ) 失敗");
         for y in 0..(h as usize) {
             std::ptr::copy_nonoverlapping(
                 mapped.bits.add(y * mapped.pitch as usize),
@@ -113,7 +120,7 @@ pub(crate) fn read_target(
                 row,
             );
         }
-        staging.Unmap().expect("Unmap 失敗");
+        staging.Unmap().ok().expect("Unmap 失敗");
         // 共有 DC に自前ターゲットを残さない。
         dc.SetTarget(None);
     }
