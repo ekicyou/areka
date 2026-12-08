@@ -74,14 +74,15 @@
 
 - v0.4.0（アニメーションの版）。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-- 前提の変化: 本文と申し送りの現状は今も当たる（`decode_animations`〔`crates/areka-parsers/src/shell/decode.rs:443`〕は `animation` で始まらない行を飛ばす・`version` を読むのは `surfacetable.rs:66` だけ・`WaitRange` は `decode.rs:70`・`model.rs:369`）。大きさが変わった: `decode.rs` 800・`model.rs` 514（旧形式の注は 189 行）・`lexer.rs` 210。並べない相手だった `script-small-tags`・`seriko-trigger-lottery-gaps`・`seriko-talk-clock-fidelity` は着地した。roadmap の台帳に行が無い件（棚卸㉛）は直っている。
-- 検体（棚卸㉛から・今も当たる）: ぱすたのシェルも `vendors/sample_ghost` の書庫もテストの検体も旧書式の行は 0＝実機の確かめは作った検体か決定論のテストだけ。
-- 触るファイル: `crates/areka-parsers/src/shell/{lexer,decode,model}.rs` と兄弟のテスト（新しいファイル）・ウェイトの範囲で `crates/areka-seriko/src/{table_calls,timeline}.rs`（乱数は `timeline.rs` の `LoopRng`＝依存は増えない）。再生のたびに選ぶ所が `looper.rs`（997）・`actor.rs`（991）になるなら、上限の手前なので新しいファイルへ出す。網羅台帳 `assets.toml` の別々の行・`doc/COMPAT_ARCHITECTURE.md` §8。
+## 2026-12-08 棚卸52の再測定（main 899249f7）
+- 前提の変化: `idle-alloc-churn` が着地し、seriko の毎フレームの道を作り変えた（`looper.rs` 997→908・`actor.rs` 991→948・`looper_play.rs`・`actor_shell_arm.rs`・コマの状態を内容で引く `pattern_intern.rs` が新しく入った）。読み手の側（`crates/areka-parsers/src/shell/`）は変わっていない（`decode_animations` は `decode.rs:443`・`version` を読むのは `surfacetable.rs:66` だけ・`WaitRange` は `decode.rs:70`・`model.rs:369`）。
+- 新しい約束: 待機の毎フレームの確保 0 を `crates/areka-seriko/src/looper_alloc_tests.rs` と `crates/areka-seriko/tests/alloc_count.rs` が数で固定している。ウェイトの範囲から選ぶ所は、待機中の interval のアニメーションでも確保をしない形にする（選んだ待ちを毎回新しい表に積まない）。今の待ちは表を作るとき（`table_calls.rs:61`・`:75`）に 1 つに決まり、`timeline.rs` の `frame_at` が足し合わせて読む。
+- 検体（今も当たる）: ぱすたのシェルも `vendors/sample_ghost` の書庫もテストの検体も旧書式の行は 0＝実機の確かめは作った検体か決定論のテストだけ。
+- 触るファイル: `crates/areka-parsers/src/shell/{lexer,decode,model}.rs`（210・800・514）と兄弟のテスト（新しいファイル）・ウェイトの範囲で `crates/areka-seriko/src/{table_calls,timeline}.rs`（234・615・乱数は `timeline.rs` の `LoopRng`＝依存は増えない）。`looper.rs`・`actor.rs` は上限まで余裕ができたが、選ぶ所は新しいファイルへ出してよい。網羅台帳 `assets.toml` の別々の行・`doc/COMPAT_ARCHITECTURE.md` §8。どれも `windows` を使うファイルの一覧に無い。
 - 規模: 7〜11 タスク（S＋ウェイトの範囲）。
 - 先に要るもの: 無し（先頭）。ukadoc で読めない点は SSP の MCP で測る（打つ前に許し）。
 - 優先度の区分: C（ukadoc の拾い残し・機能の依頼ではない）。
 - 要件定義のモデル: Opus（今の読み手に行の読み分けを足し、新しい書式と同じ型へ写す）。
 - 分割の案: なし。
-- 同じウェーブに置かない相手: `shell/decode.rs` を触る `config-parse-diagnostics`（`lexer.rs` も）・`seriko-interval-combinations`・`seriko-script-triggers`・`shell-hover-animation`・`surfaces-basepos`・`shell-surfaces-split-files`、seriko の再生を触る `parallel-visual-script`（`looper.rs`・`actor.rs` に足す場合）・段 3 を選んだ `element-animation-easing`（`shell/decode.rs`）。
-- v0.2.0 の間の割り込み: 可（`areka-parsers`・`areka-seriko` の触るファイルは `windows` を使わず、`Cargo.toml` に触れず、`windows` を新しく使わない・先頭・静かな机も人の待ちも要らない）。
+- 同じウェーブに置かない相手: `shell/decode.rs` を触る `config-parse-diagnostics`（`lexer.rs` も）・`seriko-interval-combinations`・`seriko-script-triggers`・`shell-hover-animation`・`surfaces-basepos`・`shell-surfaces-split-files`・`clippy-199-lints`（`decode.rs:245`）、seriko の再生を触る `parallel-visual-script`（`looper.rs`・`actor.rs` に足す場合）・段 3 を選んだ `element-animation-easing`（`shell/decode.rs`）。
+- v0.2.0 の間の割り込み: 可（`windows` を使うファイルにも `Cargo.toml` にも触れず、`windows` を新しく使わない・先頭・静かな机も長い走りも要らない）。`idle-talk-growth` の触る見込みの場所（トークの道＝kanade・`areka-sakura`・`areka-emo-text`・`areka-runtime` のバルーン）とも重ならない。

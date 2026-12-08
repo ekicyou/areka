@@ -67,14 +67,12 @@
 - 直し方の候補: この spec が作る読み手の記録で知らせるか、`shape_issues` に 1 行足すか。後者は合成のクレート（`crates/areka-emo-compose/`）を触る＝要件の段で決める。規模は 1 タスク増える見込み（9〜13 → 10〜14）。
 - `shell/decode.rs` を触る相手（`seriko-pattern-calls`・`shell-mouse-cursor`・新しく起票した `ghost-alias-file`）とは同じウェーブに置かない。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: 読み手 5 つ（`kv/parse.rs` 43・`shell/parse.rs` 28・`shell/lexer.rs` 222・`shell/decode.rs` 623・`balloon/parse.rs` 257）は棚卸㉜から動いていない。記録を出す候補の `crates/areka-ghost/src/runtime.rs` は 822→829（✅ `shell-scale-linkage`）。同 spec の着地で、議題 2 の入れ物の案で `placement/descript_window_keys.rs` が重なる件は解けた。追記の件の行（`decode_sort_key` 537・`SortOrder::Other` 544・`UnknownAnimationSort` は `plan_issues.rs` 49）は変わらない。
-- **触るファイル**: 棚卸㉜のまま（読み手 5 つと各兄弟のテスト・記録を出す所 1 つ〔`runtime.rs` か `crates/areka-parsers/src/package/`〕・追記の件で `shape_issues` を選べば `crates/areka-emo-compose/src/plan_issues.rs`）。
-- **規模**: 10〜14 のまま。
-- **先に要るもの**: 働きの上では無い（先頭）。**v0.1.0 の `balloon-communicatebox` と `crates/areka-parsers/src/balloon/parse.rs` で重なる**（向こうは `communicatebox.*` の鍵をバルーンの読み手に足す）＝同じウェーブに置かない。ほかに置けない相手は棚卸㉜のまま（`shell/decode.rs` の `ghost-alias-file`・`animated-image-import`・`collisionex-regions`・`element-clipping-option`・`draw-methods-canon`・`seriko-script-triggers`・`shell-tooltip`・`surfaces-basepos`、`balloon/parse.rs` の `balloon-markers`・`anchor-style-canon`・`emo-text-canon-residue`・`ukadoc-catalog-refresh`、記録を出す所を `package/` にしたときの `dev-folder-alias`・`popup-menu-shell-look`、見直しの `audit-parsers-sakura`）。
-- **隙間（割り込み）の席**: `balloon-communicatebox` のウェーブには入らない（上の重なり）。1 本だけの席・静かな机・人の待ち・前後の比べは要らない。
-- **議題**（棚卸㉓から・今も開いている）: ⑴ 値で返すか読み取りの中で記録するか＝推しは値で返す（前例 `SurfaceTable::unreadable`・`catalog.rs` の一覧は数百の descript を読み直すので中で記録すると溢れる）。⑵ 読まなかったキーの数え方（入れ物か、読むキーの一覧 1 つか）。descript とバルーンの descript は分けて扱う。⑶ 記録の上限と水準（`get_log` で見える水準）。⑷ 設定を検査する MCP のツールがまだ要るか（本 spec の後で開発者に聞く）。
-- **優先度の区分**: C のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: 切らない。
-- **見つけた穴・古くなった記述**: 本文の Upstream の「`mcp-reload`（未完了）」と Adjacent の `seriko-trigger-intervals`・`anchor-tag-canon` は古い（着地済み）。`animation*.name` の行は `seriko-script-triggers` が読むまで「読まなかった行」として記録に出る＝記録の期待に入れておく。
+## 2026-12-08 棚卸52の再測定（main 899249f7）
+- **前提の変化**: `surfaces.txt` の半分は済んでいる。`audit-parsers-sakura` で読みの入口 `parse_all`（`crates/areka-parsers/src/shell/parse.rs` 39 行目）が、閉じていないブレス・はぐれた括弧（行番号つき）・読めない数・collisionex と element定義の崩れを `ShellText::issues`（`ShellIssue`）として値で返し、載せる側の `crates/areka-emo-present/src/shell_target.rs` 452 行目が `error!`／`warn!` に出している。バルーンの descript も、鍵が在って数として読めない値を `BalloonModel::key_issues()`（`balloon/model.rs` 286 行目）で返し、`balloon_definitions.rs` が集める。＝議題 ⑴ は「値で返す」で先例が 2 つになった。残るのは、`parse_kv`（`kv/parse.rs` 58 行・35 行目）が飛ばす行と上書きされた行（行番号つき）、areka が読まなかったキー（ゴースト・シェル・バルーンの descript と `surfaces.txt` の知らない語）、`collision-sort` の知らない値（`decode_sort_key` 662 行目・`SortOrder::Other` 669 行目）。
+- **触るファイル**: `crates/areka-parsers/src/{kv/parse.rs 58, shell/decode.rs 800, shell/model.rs 514, shell/parse.rs 87, balloon/parse.rs 251, balloon/model.rs 794}` と兄弟のテスト・記録を出す所（`crates/areka-emo-present/src/shell_target.rs` 986＝上限の近く・足すなら兄弟へ、`balloon_definitions.rs` 195、ゴーストの descript は `crates/areka-ghost/src/{catalog.rs 538, runtime.rs 885}`）・`shape_issues` を選べば `crates/areka-emo-compose/src/plan_issues.rs`（93）。どれも `windows` クレートを使わず、`idle-talk-growth` の直しの候補とも重ならない。テストは `windows` を使う `shell_target_test_support.rs` を直さずに使う形にする。
+- **規模**: 7〜11（10〜14 から、済んだ `surfaces.txt` の崩れとバルーンの数の誤りの分を引いた）。
+- **先に要るもの**: 働きの上では無い（先頭）。同じウェーブに置けない相手: `shell/decode.rs`・`model.rs` を触る `seriko-legacy-pattern-format`・`seriko-script-triggers`・`shell-hover-animation`・`surfaces-basepos`・`shell-surfaces-split-files`・`element-animation-easing`（段 3）・`seriko-interval-combinations`（数値つきの組み合わせを採るとき）、`balloon/parse.rs` を触る `balloon-communicatebox`・`balloon-markers`・`anchor-style-canon`・`emo-text-canon-residue`・`ukadoc-catalog-refresh`。静かな机・人の待ちは要らない。
+- **議題**（今も開いている）: ⑵ 読まなかったキーの数え方（入れ物か、読むキーの一覧 1 つか・descript とバルーンの descript は分けて扱う）。⑶ 記録の上限と水準（`get_log` で見える水準・実在のゴーストは読まないキーを数百行持つ）。⑷ 設定を検査する MCP のツールがまだ要るか（本 spec の後で開発者に聞く）。
+- **優先度の区分**: C のまま（覚え書きからの起票）。**要件定義のモデル**: Opus のまま。**分割の案**: 切らない。
+- **見つけた穴・古くなった記述**: 本文 Current State の「`shell::parse` は常に `Shell` を返し、崩れを黙って捨てる」「バルーンは何も報告しない」は古い（上のとおり）。本文の行数（43・28・576・252）も古い。Upstream の「`mcp-reload`（未完了）」と Adjacent の `seriko-trigger-intervals`・`anchor-tag-canon` は着地済み。`animation*.name` の行は `seriko-script-triggers` が読むまで「読まなかった行」として記録に出る＝記録の期待に入れておく。
+- **v0.2.0 の間の割り込み**: 可（`windows` を使うファイル・`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。

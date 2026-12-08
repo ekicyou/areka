@@ -56,17 +56,18 @@
 - 意味は ukadoc から輸入する。ukadoc で読めない点（途中で置き換えられた 1 本の扱い・上限）は、議題にする前に SSP の MCP で測る。
 - 既定の動作を変えない（一覧を開かないゴーストでは、見える違いが無い）。失敗を黙って捨てない。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
+## 2026-12-08 棚卸52の再測定（main 899249f7）
 
-- **前提の変化**: 起票の後に着地した spec で前提は変わらない。`\__v` は網羅台帳で `absent`・持ち主なし（`decode_tag` の既定の腕で Raw になり、compile で捨てられる）。受け口はトークごとに `BootCueSink::begin_talk`（`crates/areka-ghost/src/sink.rs`）で付帯情報を受け、字は `CueCommand::Text`・選択肢は `CueCommand::Choice`（`crates/dola/src/cue/command.rs`）で届く。
-- **触るファイル**: `crates/areka-parsers/src/sakura/decode.rs`（490 行）・`crates/areka-sakura/src/compile.rs`（623 行・`\__v` の運び）・新しい置き場と受け口のファイル・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・`crates/areka-runtime/src/consumer_ledger.rs` と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・網羅台帳の行。
-- **規模**: 8〜12 タスク（起票の 6〜8 に、UI スレッドと台本のスレッドの両方から読む口・上限と寿命を足した見立て）。
-- **先に要るもの**: 働きの上では無い（`backlog-marks-rollback` の前の先頭・パラレルの流れの区別は `parallel-visual-script` が来るまで全部を主の流れとして扱う）。`consumer_ledger.rs` を分け合う `sakura-raise-directive`・`sound-canon-tags`、`decode.rs`・`compile.rs` を分け合う `sound-canon-tags` と同じウェーブに置かない。
+- **前提の変化**: `sakura-raise-directive` が着地した。新しい受け口は `crates/areka-ghost/src/script_raise_sink.rs`（新しいファイル）に置き、`crates/areka-ghost/src/runtime.rs:797` で受け口の束へ足し、`consumer_ledger.rs` に行を足す形だった＝`crates/areka-runtime/src/lib.rs` に触れない先例。この spec も同じ形で置ける。`\__v` は今も `absent`・持ち主なし。受け口の束は `spawn_talk` のたびに写される（`runtime.rs:109`）。
+- **触るファイル**: `crates/areka-parsers/src/sakura/decode.rs`（490）・`crates/areka-sakura/src/compile.rs`（589・`\__v` の運び）・`crates/areka-ghost/src/` の新しい置き場と受け口のファイル・`crates/areka-ghost/src/{lib,runtime}.rs`（885・登録）・`crates/areka-runtime/src/consumer_ledger.rs`（419）と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・網羅台帳の行。どれも `windows` を使うファイルの一覧に無い。
+- **規模**: 8〜12 タスク。
+- **先に要るもの**: 働きの上では無い（`backlog-marks-rollback` の前の先頭・パラレルの流れの区別は `parallel-visual-script` が来るまで全部を主の流れとして扱う）。ただし `idle-talk-growth` の後に置く（下の穴）。
 - **優先度の区分**: C（ukadoc の拾い残し＝正典のバックログと `\__v`）。
-- **要件定義のモデル**: Opus。
+- **要件定義のモデル**: Opus（受け口の束に 1 つ足す先例＝`script_raise_sink.rs`）。
 - **分割の案**: なし。
-- **見つけた穴・古くなった記述**: なし。
-- **v0.2.0 の間の割り込み**: 可（触るファイルは移行の一覧に無く、`windows` の型を使わない・置き場と受け口を `crates/areka-runtime/src/lib.rs`〔移行の一覧に在る〕へ足さないこと）。
+- **同じウェーブに置かない相手**: `consumer_ledger.rs`・`compile.rs`・`decode.rs`・`runtime.rs` を分け合う `sound-canon-tags`、`consumer_ledger.rs`・`compile.rs` を分け合う `window-timed-directives`・`talk-fast-forward`・`parallel-visual-script`・`sakura-time-directives` ほか。
+- **見つけた穴**: バックログはトークごとに字を貯める（上限まで伸びる）。これは `idle-talk-growth` が消そうとしている「トークごとに残る物」と同じ形で、同 spec の檻（`crates/areka/src/runtime_tests/alloc_talk_tests.rs` のトークの残骸 0）と 1 時間の走りの判定（`mem verdict=settled`）に混ざる。設計では、上限をバイトで持ち、上限に届いた後は使い回して伸びないこと・檻と判定の走りでの数え方を決める。
+- **v0.2.0 の間の割り込み**: 不可。触るファイルは `windows` の一覧にも `idle-talk-growth` の直しの見込みの場所にも無いが、トークごとに貯める働きが `idle-talk-growth` の測りと檻を汚す。`idle-talk-growth` の着地の後なら可。
 
 ## 2026-12-08 申し送り: pasta の用語の読み替え
 
