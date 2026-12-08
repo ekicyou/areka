@@ -48,12 +48,25 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 ## Approach
 
 ### 束縛の境界 【決まり】
-1. **描画の一族は 1 つの共有の束縛を持つ**。`wintf`・`areka-emo-text`・`areka-emo-present` と、描画の型に触る `areka-runtime`・本体の少数の箇所。名前は `wintf-bindings` のような形（仮）で、`wintf` の公開 API の一部になるので `wintf` と一緒に crates.io へ公開する。一族の中では変換が要らない。
-2. **それ以外のクレートは自分だけの束縛を持つ**。`dola`・`wintf-winmsg-executor`・`areka-shiori-*`・`areka-update` ほか。公開の口に束縛の型を出さず、`HWND` は包み型（`wintf` の `WindowHandle`）か `*mut c_void` で渡す。
-3. **一族の外との境界は `as_interface`**。`windows-text` はこれで繋ぐ。reactor は `IUnknown` と生の `HWND` の口なので束縛を共有しない。
-4. **境界に COM を足さない**。`areka-placement`・`areka-input`・`areka-session` の 0 を保ち、値か自前の型で渡す。
+1. **crate ごとに非公開の束縛を持つ**。描画の一族（`wintf`・`areka-emo-text`・`areka-emo-present`・描画の型に触る `areka-runtime`・本体の少数の箇所）も、それ以外（`dola`・`wintf-winmsg-executor`・`areka-shiori-*`・`areka-update` ほか）も同じ。束縛の module は非公開（`mod bindings;`）で、公開の口の署名に束縛の型を出さない。上流の `windows-canvas`・`windows-text` と同じ作法。
+2. **crate をまたいで COM を渡す形は 2 つだけ**。
+   - **長く持つ物・共有する物は、COM のインターフェースを包む自前の構造体**（デバイス・書式・レイアウトなど）。`Send`／`Sync` の不変条件はこの構造体に 1 つずつ書く。外への出口は `as_interface<T: Interface>(&self) -> &T`。
+   - **その場で借りて渡すだけの物は、`T: Interface` の総称で受ける**（描く間だけ借りるデバイスコンテキストなど）。受け手は `as_interface::<自分の束縛の型>()` で読み替える。上流の `windows-canvas` の `from_borrowed_context<T: Interface>(context: &T)` と同じ形。IID が違えばコンパイルエラーになる。
+3. **crate をまたぐ受け渡しのコストは 0**。
+   - 渡すのは借用（`&T`）で、読み替えは `as_interface`（QueryInterface も AddRef も無い・先進坑の実測）。`to_interface`／`.cast()`（QueryInterface）を受け渡しに使わない。
+   - 包む構造体は `#[repr(transparent)]` で中のインターフェース 1 つだけを持つ。`Arc`・`OnceLock`・`Box` を足さない（上流の `TextFormat` は `Arc<Inner>` と遅延の生成を持つが、areka はその形を取らない）。
+   - 総称は単相化のまま使い、`dyn` にしない。
+   - 受け手が持ち続けるときの `.clone()`（AddRef）は持つことの費用で、受け渡しの費用ではない。持ち続けない所では `.clone()` しない。
+   - `HWND` は `#[repr(transparent)]` の包み型（`wintf` の `WindowHandle`）で渡す。`RECT` のような構造体は自前の `#[repr(C)]` の型か値で渡し、割り当てを伴わない。`Matrix3x2` は共通の crate（`windows-numerics`）の型なのでそのまま。
+   - 受け渡しで参照の数が変わらないこと（QueryInterface・AddRef が起きないこと）を試験で固定する（確かめ方は要件で決める・例: `AddRef`／`Release` の戻りで参照の数を見る）。
+4. **手を抜いた形は機械で止める**。
+   - 全部の束縛に `--dead-code` を付ける（メソッドが `pub(crate)` で出るので、束縛の型が他の crate へ漏れても、受け取った側はメソッドを呼べない）。
+   - `pub mod bindings`・`pub use …bindings` が無いことを全体テストで確かめる。
+   - workspace の lint で `unnameable_types` を deny にし、非公開の module の型が公開の署名に出たら組めなくする（今の Rust で効くかは要件の段で組んで確かめる）。
+   - COM を `*mut c_void` で渡さない。
+5. **境界に COM を足さない**。`areka-placement`・`areka-input`・`areka-session` の 0 を保ち、値か自前の型で渡す。`windows-text` と reactor も、この境界の形で繋ぐ（reactor は `IUnknown` と生の `HWND` の口）。
 
-採らなかったもの: 全クレートで 1 つの束縛（アンブレラの自作になり、フィルターの 1 行で全部が組み直しになる）・全クレートが個別に持つ（先進坑の 2 クレートで 71 の型が重なった・描画の一族に合わない）。
+採らなかったもの: 全クレートで 1 つの束縛（アンブレラの自作になり、フィルターの 1 行で全部が組み直しになる）・描画の一族で 1 つの共有の束縛（束縛を `pub` で出すので、素の API の入口が `wintf` と一緒に crates.io の公開 API になり、`--filter` を 1 行直すたびに公開 API が変わる。`--dead-code` も効かない）。
 
 ### 要件で縛ること 【決まりから出ること】
 コンパイルエラーにならずに壊れるのは次の 2 つなので、要件に入れる。
@@ -74,17 +87,15 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - **作った `bindings.rs` は各 crate にコミットする**。`build.rs` では作らない。読み込みは `lib.rs` の `#[expect(non_snake_case, non_upper_case_globals, non_camel_case_types, …)] mod bindings;`。
 - **指示書を直したら道具を手で回して作り直す**（`cargo run -p <道具>`）。コミットした束縛が指示書と食い違っていないかは、道具を回して `git diff --exit-code` が空であることで確かめる（上流は CI でこれを回す。areka は全体テストに入れる）。
 - **形は既定の minimal**。`.full()`（`--full`）は使わない。列挙は `pub type D2D1_ALPHA_MODE = i32;` と定数の組、`FLOAT`・`BYTE` のような C の型の名前も出る（0.62 の包み型とは違う・先進坑の `REWRITE_TABLE.md` の「列挙の定数」の節で実測済み）。
-- **見える範囲は `--dead-code` の有無で決める**。生成物は既定で全部 `pub`。`--dead-code` を付けると、メソッドなどが `pub(crate)` になり、使っていない名前をコンパイラが警告する。
-  - 描画の一族の共有の束縛の crate は、ほかの crate から呼ばせるので **`--dead-code` を付けない**（`pub` で出し、`pub mod bindings` か `pub use` で公開する）。使っていない名前の警告は効かないので、`--filter` の削り残しは別の手段で見る（要件で決める）。
-  - その crate の中でだけ使う束縛（一族の外の crate が自分で持つもの）は **`--dead-code` を付ける**（上流の `windows-canvas`・`windows-text` と同じ）。
-- 一族の外との境界で型を替えるのは、上流の `windows-canvas` が `windows-text` の型を `to_interface` で自分の束縛の `IDWriteTextFormat` に替えるのと同じ形（上の「束縛の境界」の 3）。
+- **全部の束縛に `--dead-code` を付ける**。生成物は既定で全部 `pub` だが、`--dead-code` を付けるとメソッドなどが `pub(crate)` になり、使っていない名前をコンパイラが警告する（`windows-bindgen` の `item_vis`）。インターフェースの型そのものは `pub` のまま出るので、公開の署名に出さない縛りは「束縛の境界」の 4 で持つ。
+- 同じインターフェースを使う crate は、それぞれの指示書に同じ名前を書く（上流の `windows-canvas` の指示書が `IDWriteTextFormat1::{}` を持つのと同じ）。
 
 ## Scope
-- **In**: 共有の束縛のクレートと公開の段への組み込み・全クレートの書き換え（本番と試験）・`windows` 0.62 の依存の撤去・`Send`／`Sync` の手当て・`THIRD-PARTY-NOTICES.md` と `tech.md` の更新・先進坑の記録と `REWRITE_TABLE.md` のうち公開版で変わった所の確かめ。
+- **In**: 束縛を作る道具の crate と各 crate の指示書・束縛・COM を包む構造体と `T: Interface` の受け口・全クレートの書き換え（本番と試験）・`windows` 0.62 の依存の撤去・`Send`／`Sync` の手当て・`THIRD-PARTY-NOTICES.md` と `tech.md` の更新・先進坑の記録と `REWRITE_TABLE.md` のうち公開版で変わった所の確かめ。
 - **Out**: 下の「Out of Boundary」。
 
 ## Boundary Candidates
-- 共有の束縛のクレートと、境界・公開の形（最初に決める）。
+- 束縛を作る道具と、crate の境界で COM を渡す形（包む構造体・`T: Interface`・最初に決める）。
 - `wintf-winmsg-executor`・`dola`。
 - `wintf`（書き換えの半分強）。
 - 文字と描画（`areka-emo-text`・`areka-emo-present`・`areka-emo-atlas`）。
@@ -114,6 +125,7 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 5. **束縛の生成**。決まった＝上の「束縛の作り方」（指示書から道具で作り、`bindings.rs` をコミットする）。
 6. **束縛の形**。決まった＝既定の minimal ＋ `--filter` でメソッドまで絞る（上の「束縛の作り方」）。
 7. **先進坑の「判定」の欄**（開発者が下す）。
+8. **`wintf` の公開の口の振り分け**。束縛の型が署名に出ている所（12-01 の字面の数で COM 61・COM でない型 98）を、「束縛の境界」の 2 の包む構造体と `T: Interface` の総称のどちらで渡すかに 1 つずつ振り分ける。`areka-emo-text`・`areka-emo-present` の口も同じ。規模（14〜18 タスク）はこの振り分けの後に見積もり直す。
 
 ## Constraints
 - 束縛には `WaitForSingleObject` と `THREAD_SYNCHRONIZE` の値を持たせる（スレッド名簿が終わったスレッドを見分ける・`crates/wintf/src/api.rs` の `thread_has_exited` と `duplicate_current_thread_handle`）。`THREAD_SYNCHRONIZE` は 0.101 のメタデータに無い。
@@ -133,14 +145,14 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
   - COM の受け手を `'static + Send + Sync` にする（`UnderlineRecorder`・`ArtRenderer`・試験の `GlyphRecorder`）。
   - `HWND` を作り直す所（`.cast()` と `HWND(…)`）を決めた所へ狭める。
   - `human-panic` の代わり（上の要件の議題 4）と、`areka`・`wintf` の依存からの撤去。これで上の議題 3 の B（`cargo tree -p areka -e normal -i windows` が空）の妨げが先に消える。
-- **この spec に残るもの**（In）: 共有の束縛の crate とその生成（議題 5・6）・全部の crate の書き換え（本番と試験・i686 と aarch64 の helper を含む）・`windows` 0.62 の撤去（workspace の `Cargo.toml`・25 の `Cargo.toml`・`Cargo.lock`・`crates/pilot` の扱い）・`THIRD-PARTY-NOTICES.md` と `tech.md`・先進坑の記録と `REWRITE_TABLE.md` の確かめ・実 GPU での新旧の画素の比べ（f16・scRGB の入れ物を相手に取り直す）。`windows-rs-boundary-prep` が付けた `Send`／`Sync` と COM の受け手の形が 0.101 で通るかは、ここで組んで確かめる（足りない分はここで足す）。
+- **この spec に残るもの**（In）: crate ごとの束縛とその生成（議題 5・6・「束縛の作り方」）・全部の crate の書き換え（本番と試験・i686 と aarch64 の helper を含む）・`windows` 0.62 の撤去（workspace の `Cargo.toml`・25 の `Cargo.toml`・`Cargo.lock`・`crates/pilot` の扱い）・`THIRD-PARTY-NOTICES.md` と `tech.md`・先進坑の記録と `REWRITE_TABLE.md` の確かめ・実 GPU での新旧の画素の比べ（f16・scRGB の入れ物を相手に取り直す）。`windows-rs-boundary-prep` が付けた `Send`／`Sync` と COM の受け手の形が 0.101 で通るかは、ここで組んで確かめる（足りない分はここで足す）。
   - `windows-rs-boundary-prep` の着地の数え（同 spec の `research.md` の節「着地の数え」・スクリプトはそこから写して回す）から受け取るもの: `areka-session/src/ghost_session_scope_rect.rs:270` の `GetWindowRect(HWND(key.0 as *mut _), …)`（生の値から取っ手を作り直す所・crate の中の 1 か所）・`areka-session` の公開の口に出る `windows::core::Result`／`Error`（`ghost_seats_shutdown.rs`・`ghost_session_handle.rs`・`seat_reaper.rs`・`write_failure.rs` の `pub fn` と欄。共有の型として数えていない＝共有の束縛の crate へ入れ替えるときに合わせる）。公開の口の束縛の型と、COM を持つ型で `Send`／`Sync` が要るものは、`areka-session`・`areka-kanade`・`areka-mcp` の中に 0。
 - **Out に足すもの**: `windows-rs-boundary-prep` の中身（上の 5 つ）。
 - **規模**: 14〜18 タスク（束縛の crate と生成 2・`wintf-winmsg-executor` と `dola` 1・wintf 5〜6・文字と描画 3・SHIORI の側 2・残りの crate 3〜4・0.62 の撤去と文書 1・実 GPU の画素の比べ 1・`crates/pilot` 1 から、前へ移した `Send`／`Sync` 2・`human-panic` 1 を引き、書き換えの量が減らないので上の端を残した）。PR は 1 本。
 - **触るファイル**: 上の再測定の 474 の `.rs`・25 の `Cargo.toml` と workspace の `Cargo.toml`・`Cargo.lock`・文書のまま（前で直した口の型は、ここでは書き換えの対象が自前の型に替わるだけ）。
 - **先に要るもの**: `shiori4-com-retire` と `windows-rs-boundary-prep`（どちらも未完了）。v0.2.0 のほかの spec 全部とファイルで重なる＝最後に単独のウェーブ（変わらず）。
 - **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
-- **要件の議題**（上の 1〜7 のうち残るもの）: 1 は「この spec 1 本・PR 1 本」で決まった形として要件に書く。2 は「`windows-rs-boundary-prep` の後に単独のウェーブ」。3 は A と C（B は前で妨げが消えた後に、ここで確かめる）。4 は前へ移した。5・6 は「束縛の作り方」で決まった。7 は残る。
+- **要件の議題**（上の 1〜7 のうち残るもの）: 1 は「この spec 1 本・PR 1 本」で決まった形として要件に書く。2 は「`windows-rs-boundary-prep` の後に単独のウェーブ」。3 は A と C（B は前で妨げが消えた後に、ここで確かめる）。4 は前へ移した。5・6 は「束縛の作り方」で決まった。7 と 8 は残る。
 
 ## 申し送り（shiori4-com-retire より）
 
