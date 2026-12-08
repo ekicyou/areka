@@ -73,7 +73,7 @@
   - _Dispatch: mechanical — 試験を回し差分の範囲を確かめるだけ_
   - _Requirements: 5.1, 7.2, 9.2_
 
-- [ ] 4. 段 2 の前提: 最新の main を取り込み、移行の側と触る所を確かめる
+- [x] 4. 段 2 の前提: 最新の main を取り込み、移行の側と触る所を確かめる
   - 最新の main を取り込んでいることを確かめる（移行の着地は待たない）。`windows-rs-migration` の側とは、`areka-emo-atlas`・`areka-emo-present` で触るのは `Pattern { … }` の組み立ての行と記録の数の試験の期待だけで、`windows` の `use` の行と両クレートの `Cargo.toml`・`Cargo.lock` には触らないと取り決めた
   - 段 1 の試験を含む `areka-parsers`・`areka-seriko`・`areka-emo-atlas`・`areka-emo-present` の試験が緑であることを確かめる
   - 完了の姿: このブランチが最新の main を含み（main の先頭がこのブランチの祖先）、上の試験が緑
