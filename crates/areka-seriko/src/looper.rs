@@ -35,20 +35,22 @@ use dola::TimePoint;
 use dola::cue::OriginNotice;
 
 use crate::calls::CallOutcome;
-use crate::origin::{CellClock, CellHistory};
+use crate::origin::CellHistory;
 use crate::output::DisplayCommand;
 use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
-use crate::stop_log::{StopCause, log_top_stop};
-use crate::table::{AnimationTable, LoopAnimation, LoopFrame, LoopTrigger};
+use crate::table::{AnimationTable, LoopFrame, LoopTrigger};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
-    FrameStatus, LoopRng, LotteryBoundary, current_frame_index, elapsed_since, frame_at,
-    seeded_rng, should_fire, stop_frame,
+    FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
 };
 use crate::trigger::{Armed, TalkWindow};
+
+// 兄弟のテストが `super::*` で引く名前。
+#[cfg(test)]
+use crate::{origin::CellClock, stop_log::StopCause};
 
 // 一番上の面の引き金の配線（構える・判定して始める・文字の列と数えの世話）。
 #[path = "looper_trigger.rs"]
@@ -69,6 +71,11 @@ use top_calls::{
 // 台本の合図の後の作り直し（`refresh`）。
 #[path = "looper_refresh.rs"]
 mod refresh;
+
+// 一番上の再生の進行（刻みと作り直しが通る）。
+#[path = "looper_play.rs"]
+mod play;
+use play::{advance_top_plays, put_top_play};
 
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
@@ -307,173 +314,6 @@ macro_rules! log_play_end {
     };
 }
 pub(crate) use log_play_end;
-
-/// 一番上の再生 1 本（`always` 以外・`started_at` に始まった）の時刻 `at` のコマを欄へ置く。終えていれば
-/// （負の番号で止まった・末尾に着いた）再生を捨てて終わりを記録し、`history` に足す。刻みの進行と、
-/// 引き金が終えた再生を入れ替えるとき（[`fire_top_triggers`]）の両方がここを通る。
-#[allow(clippy::too_many_arguments)]
-fn put_top_play(
-    new_pattern: &mut PatternState,
-    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
-    warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
-    key: &(ActorKey, Slot),
-    anim: &LoopAnimation,
-    started_at: TimePoint,
-    at: TimePoint,
-    history: &mut CellHistory,
-) {
-    let (scope, slot, anim_id) = (&key.0, key.1, anim.id);
-    let elapsed = elapsed_since(at, started_at);
-    let ended = Some(CellClock::Play { started_at });
-    let is_talk = matches!(anim.trigger, LoopTrigger::Talk { .. });
-    match frame_at(&anim.frames, elapsed) {
-        // 先頭デッドライン未到達＝ベース露出。再発火時はここで残留コマが即時クリアされる。
-        FrameStatus::Pending => {
-            new_pattern.remove(anim_id);
-        }
-        // 現在コマ 1 枚を搬送。Active は再生継続、FinishedResidual は残留のうえ playback 除去。
-        // 働きのコマなら前の描くコマを置く。
-        FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
-            put_visible(new_pattern, anim, i);
-            // 末尾非負到達（FinishedResidual）＝もう「再生中」ではない → playback のみ除去
-            // （コマは残す・IdleResidual へ）。Active は再生継続でここは通らない。
-            let is_last = i == anim.frames.len() - 1;
-            if is_last {
-                if let Some(pb) = playback.get_mut(key) {
-                    pb.remove(&anim_id);
-                }
-                push_top(history, anim_id, ended, at);
-                log_play_end!(
-                    is_talk,
-                    scope = scope.as_str(),
-                    slot = ?slot,
-                    animation_id = anim_id,
-                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4）"
-                );
-            }
-        }
-        // 負 surface（`-1` 等）→ コマ除去＋playback 除去でベース復帰。
-        FrameStatus::Stopped => {
-            // `-1` は正典駆動、それ以外の負値は初回のみ warn!（自アニメ停止扱い・他アニメ停止は非駆動）。
-            if let Some(i) =
-                current_frame_index(&anim.frames, elapsed).and_then(|i| stop_frame(&anim.frames, i))
-            {
-                let sid_val = anim.frames[i].surface_id;
-                if sid_val != -1 {
-                    let wkey = (scope.clone(), slot, anim_id);
-                    if warned_negative.insert(wkey) {
-                        tracing::warn!(
-                            scope = scope.as_str(),
-                            slot = ?slot,
-                            animation_id = anim_id,
-                            surface_id = sid_val,
-                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動・要件 8.2）"
-                        );
-                    }
-                }
-            }
-            new_pattern.remove(anim_id);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, ended, at);
-            log_play_end!(
-                is_talk,
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop 停止（負 surface でベース復帰・要件 4.3）"
-            );
-        }
-    }
-}
-
-/// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
-/// 再生は止め、終えた再生は捨てて記録する。刻みの進行と作り直し（[`LoopRuntime::refresh`]）が通る。
-#[allow(clippy::too_many_arguments)]
-fn advance_top_plays(
-    new_pattern: &mut PatternState,
-    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
-    warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
-    key: &(ActorKey, Slot),
-    (anims, binds): (&[LoopAnimation], &BindSet),
-    skip: &[u32],
-    at: TimePoint,
-    history: &mut CellHistory,
-    ids: &mut Vec<u32>,
-) {
-    let (scope, slot) = (&key.0, key.1);
-    // 再生中 animation id を昇順で処理（決定論の warn! 順）。
-    ids.clear();
-    if let Some(pb) = playback.get(key) {
-        ids.extend(pb.keys().copied().filter(|id| !skip.contains(id)));
-    }
-    ids.sort_unstable();
-
-    for &anim_id in ids.iter() {
-        let started_at = playback
-            .get(key)
-            .and_then(|pb| pb.get(&anim_id))
-            .map(|p| p.started_at);
-        let Some(started_at) = started_at else {
-            continue;
-        };
-        let Some(anim) = anims.iter().find(|a| a.id == anim_id) else {
-            // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
-            log_top_stop(StopCause::NotInTable, scope, slot, anim_id, None);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
-            new_pattern.remove(anim_id);
-            continue;
-        };
-
-        // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
-        if matches!(anim.trigger, LoopTrigger::Always { .. }) {
-            // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
-            put_top_always(new_pattern, anim, elapsed_since(at, started_at));
-            continue;
-        }
-
-        // 進行相の bind 判定: bind 種（`BindRandom`）でありながら現在の
-        // bind 集合に属さない ID は、再生中であっても停止相当（コマ除去＋playback 除去）へ落とす。
-        // 発火ゲート（抽選の `:contains` 判定）と同一述語の鏡映であり、面種にも依らない
-        // （bind 非所属の bind 種はそもそも発火し得ない＝再生が続く根拠が無い）。
-        //
-        // **これが無いと「再生中に外れた」場合にコマが復活する**——状態側の除去
-        // （`commit_bind` の `drop_residual_frames`）は playback を触らないため、
-        // playback が残る限り下の [`frame_at`] が同じコマを置き直す。
-        // `Random`（bind に属さない interval アニメ）はこの判定で外さない。
-        let dropped_by_bind =
-            matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
-        if dropped_by_bind {
-            new_pattern.remove(anim_id);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
-            tracing::info!(
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
-            );
-            continue;
-        }
-
-        put_top_play(
-            new_pattern,
-            playback,
-            warned_negative,
-            key,
-            anim,
-            started_at,
-            at,
-            history,
-        );
-    }
-}
 
 impl LoopRuntime {
     /// ループ構成を受けて再生状態ゼロの統括器を構築する（表・rng は注入済み）。

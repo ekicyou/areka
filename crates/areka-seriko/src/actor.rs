@@ -49,10 +49,10 @@ use dola::cue::OriginNotice;
 
 use crate::bind::BindResolver;
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
-use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
+use crate::output::{DisplayCommand, RebaseKind, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageFace, StageNote};
+use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
 use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
@@ -570,127 +570,6 @@ fn run_inbox(
     }
 }
 
-/// シェルの差し替えで今の面を替えたスコープ 1 つぶんの記録。
-fn log_shell_fallback(outcome: &crate::ShellFallbackOutcome) {
-    match outcome {
-        crate::ShellFallbackOutcome::FellBack { scope, missing, to } => tracing::warn!(
-            event = "shell_switch_surface_fell_back",
-            scope = %scope,
-            missing,
-            to,
-            "シェルの切替で今の面が新しいシェルに無い——戻り先の面へ替えた"
-        ),
-        crate::ShellFallbackOutcome::Hidden {
-            scope,
-            missing,
-            tried,
-        } => tracing::warn!(
-            event = "shell_switch_surface_hidden",
-            scope = %scope,
-            missing,
-            ?tried,
-            "シェルの切替で今の面も戻り先の面も新しいシェルに無い——面を出さない"
-        ),
-    }
-}
-
-/// 差し替えの後の最初の表示を載せた合図。
-///
-/// シェルは各スコープの今の面（無ければ `None`）と新しい既定の着せ替え、バルーンは各スコープの
-/// バルーンの今の面（無ければ既定の 0）と空の着せ替えを載せる。スコープは seriko が見た
-/// スコープと `extra` の和（`\s`・`\b` の届いていないスコープも起動時に面 0 で確立されている）。
-fn rebased(
-    epoch: u64,
-    kind: RebaseKind,
-    states: &ScopeStates,
-    extra: Vec<ActorKey>,
-) -> DisplayCommand {
-    let (slot, binds) = match kind {
-        RebaseKind::Shell => (Slot::Shell, Some(states.binds())),
-        RebaseKind::Balloon => (Slot::Balloon, None),
-    };
-    let mut surfaces: BTreeMap<ActorKey, Option<u32>> =
-        states.current_surfaces(slot).into_iter().collect();
-    for scope in extra {
-        surfaces.entry(scope).or_insert(None);
-    }
-    let shows = surfaces
-        .into_iter()
-        .map(|(scope, surface_id)| RebasedShow {
-            // シェルはスコープで引いた新しい既定・バルーンは空。
-            binds: binds
-                .map(|defaults| defaults.for_scope(&scope).clone())
-                .unwrap_or_default(),
-            scope,
-            surface_id: match kind {
-                RebaseKind::Shell => surface_id,
-                RebaseKind::Balloon => surface_id.or(Some(0)),
-            },
-        })
-        .collect();
-    DisplayCommand::Rebased { epoch, kind, shows }
-}
-
-/// 窓の知らせ。
-///
-/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、閉じて開いたのと同じに扱う
-/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage`（面の番号が
-/// 替わったら面を離れた扱い＝[`LoopRuntime::on_surface_changed`]）③`refresh`（閉じた知らせなら
-/// ここで回数つきを捨てる＝[`LoopRuntime::refresh`] の閉じた窓の決まり）④返った指令を出す。発行はどれも [`emit_display`] から（出口は 1 つ）。
-fn on_stage<O: SurfaceOutput>(
-    states: &mut ScopeStates,
-    loop_runtime: &mut LoopRuntime,
-    out: &mut O,
-    note: StageNote,
-    at: TimePoint,
-) {
-    let StageNote::Balloon {
-        scope, generation, ..
-    } = &note;
-    if *generation > states.stage_generation(scope) {
-        emit_display(
-            out,
-            DisplayCommand::StageAck {
-                scope: scope.clone(),
-                generation: *generation,
-            },
-        );
-        loop_runtime.on_new_stage(scope);
-    }
-    if let StageFace::Changed { left } = states.note_stage(&note) {
-        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace);
-    }
-    if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {
-        emit_display(out, command);
-    }
-}
-
-/// 面を出す合図を解いた後に、ずれを 0 へ戻し、止めた `always` の印を消す（変わった・同じ面の出し直しの
-/// どちらでも）。同じ面の出し直しでは、印を消したら合図の発火時刻 `at` で始め直した絵を、消さなければ
-/// 替える前に発火時刻まで進めた絵 `caught`（[`LoopRuntime::catch_up`]）を出す（変わったときは続く
-/// [`LoopRuntime::refresh`] が出す）。
-fn on_surface_shown<O: SurfaceOutput>(
-    states: &mut ScopeStates,
-    loop_runtime: &mut LoopRuntime,
-    out: &mut O,
-    (scope, slot, at): (&ActorKey, Slot, TimePoint),
-    outcome: &ApplyOutcome,
-    caught: Option<DisplayCommand>,
-) {
-    let restart = loop_runtime.on_surface_shown(scope, slot);
-    if !matches!(outcome, ApplyOutcome::Unchanged) {
-        return;
-    }
-    let restarted = if restart {
-        loop_runtime.refresh(scope, slot, at, states)
-    } else {
-        None
-    };
-    if let Some(command) = restarted.or(caught) {
-        emit_display(out, command);
-    }
-}
-
 /// inbox メッセージ 1 件を処理し、受信ループ用の [`ControlFlow`] を返す。処理の中で変わったずれの
 /// 命令は、その後にまとめて出す（同じ合図の `Show` の後）。
 pub(crate) fn handle_message<O: SurfaceOutput>(
@@ -1009,6 +888,10 @@ mod bind_arm;
 #[path = "actor_scope.rs"]
 mod scope_arm;
 pub use scope_arm::NamingDefaults;
+
+#[path = "actor_shell_arm.rs"]
+mod shell_arm;
+use shell_arm::{log_shell_fallback, on_stage, on_surface_shown, rebased};
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;

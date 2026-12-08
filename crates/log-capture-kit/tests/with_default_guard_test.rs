@@ -165,10 +165,30 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
         "窓の中で起こしたアクターに印が付くことを、areka-actor の spawn_actor と同じ順の引き継ぎを\
          再現して較正する（areka-actor へ依存すると輪になる）",
     ),
+    (
+        "crates/areka-runtime/tests/alloc_count.rs",
+        "確保を数える窓の受け手を包み、所要の観測の線を消したままにして記録の確保を数に入れない。共有の捕捉の受け手は出来事を溜めて確保するので数える窓の中では使えない",
+    ),
+    (
+        "crates/areka-seriko/tests/alloc_count.rs",
+        "同上（確保を数える窓の受け手を包んで診断の線を消す）",
+    ),
+    (
+        "crates/areka/src/runtime_tests/alloc_idle_tests.rs",
+        "同上（確保を数える窓の受け手を包んで診断の線を消す）",
+    ),
+    (
+        "crates/areka/src/runtime_tests/alloc_talk_tests.rs",
+        "同上（確保を数える窓の受け手を包んで診断の線を消す）",
+    ),
+    (
+        "crates/wintf/tests/support/diag_channels_off.rs",
+        "同上（確保を数える窓の受け手を包んで診断の線を消す）",
+    ),
 ];
 
 /// [`ALLOWED_DIRECT_CALLS`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_DIRECT_CALLS_COUNT: usize = 9;
+const ALLOWED_DIRECT_CALLS_COUNT: usize = 14;
 
 /// ⑵ の別表（相対パス・理由）。
 const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
