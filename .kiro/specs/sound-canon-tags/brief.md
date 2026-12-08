@@ -12,7 +12,7 @@
 - **鳴らす所が 0**: 音のクレート（rodio・cpal・PlaySound など）は無い。
 - **字句だけ**: `\_v`・`\_V` は字句解析で見分けるだけ（`crates/areka-parsers/src/sakura/lexer.rs:291`・`lexer_bare_tag_tests.rs`）。`talk-script-metadata` の brief によれば、解析では `UnknownTag` になる。`\![sound,…]` は汎用の運び手で届くが、受け手が居ない。
 - **プロパティは名前だけ**: `currentghost.sound(bgm).pause` など 18 葉を登記してある（`crates/areka-sylphya/src/vocab/dotted.rs`・`dotted_set_ledger_tests.rs`）。値は「音再生基盤」待ちで、登記の持ち主は `property-catalog-lists`（同 brief の 22 行目）。
-- **音を待っている spec**: `parallel-visual-script`（v0.4.0・並走の台本で音を許すのに鳴らす所が無い・22 行目）と、`sakura-time-directives`（いつか・`\![sound,wait]` を「消費する者が現れるまで」範囲から外している・19 行目と 84 行目）。
+- **音を待っている spec**: `parallel-visual-script`（v0.4.0・パラレルの台本で音を許すのに鳴らす所が無い・22 行目）と、`sakura-time-directives`（いつか・`\![sound,wait]` を「消費する者が現れるまで」範囲から外している・19 行目と 84 行目）。
 
 正典（ukadoc・2026-10-28 に引き直した）:
 
@@ -26,7 +26,7 @@
 ## Desired Outcome
 
 - 正典の音のタグが、SSP と同じ意味で鳴り、止まり、待つ。
-- `\_V`・`\![sound,wait]` の待ちが台本の時計（dola）の上で正確に効き、早送りや中断でも食い違わない。
+- `\_V`・`\![sound,wait]` の待ちが台本の時計（dola）の上で正確に効き、進めたときや中断でも食い違わない。
 - 18 葉のプロパティが本物の値を返し、SET の効くものは SET で動く。
 - `parallel-visual-script` と `sakura-time-directives` の「鳴らす所が無い」が解ける。
 - 音が鳴らない・ファイルが無い・形式が読めないときも、areka は落ちず、記録を 1 行残して先へ進む。
@@ -54,7 +54,7 @@
 
 - ノベル用の音の命令とその名前（pasta の `novel-areka-contract` が決める）。
 - ファイルを指すタグの相対パスの解き方そのもの（`talk-script-metadata`）。
-- 並走の台本の届け方（`parallel-visual-script`）。
+- パラレルの台本の届け方（`parallel-visual-script`）。
 
 ## Upstream / Downstream
 
@@ -64,7 +64,7 @@
 ## Existing Spec Touchpoints
 
 - **Extends**: なし。
-- **Adjacent**: `property-catalog-lists`（18 葉の登記の持ち主・値はこの spec が出す）・`talk-fast-forward`（早送りのときの音の扱い）・`text-reveal-fade`（同じ台本の時計に乗る）。
+- **Adjacent**: `property-catalog-lists`（18 葉の登記の持ち主・値はこの spec が出す）・`talk-fast-forward`（進めるときの音の扱い）・`text-reveal-fade`（同じ台本の時計に乗る）。
 
 ## Constraints
 
@@ -74,7 +74,7 @@
 - 時刻は正確に扱う（待ちを丸めない・更新が遅れたら過ぎた分だけ進める）。
 - 失敗の経路は記録を残す（`warn!` を 1 行・黙って飛ばさない）。メッセージボックスは出さない。
 
-> **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: ⑴ 早送りは中身を見ない（開発者）。早送りで飛び越えた単発の音も、命令は全部当たる（同時に鳴り始める）。「飛び越えた単発は鳴らさない」は作らない。⑵ 同じ命令（出し直しの印など）を、音の受け口も、ほかの受け口も、同時に拾ってよい（「1 つの命令を拾う係は 1 つまで」の縛りを外す）。⑶ `play` に関わる物は v0.3.0 より後。
+> **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: ⑴ 進める働きは中身を見ない（開発者）。進めて飛び越えた単発の音も、命令は全部当たる（同時に鳴り始める）。「飛び越えた単発は鳴らさない」は作らない。⑵ 同じ命令（出し直しの印など）を、音の受け口も、ほかの受け口も、同時に拾ってよい（「1 つの命令を拾う係は 1 つまで」の縛りを外す）。⑶ `play` に関わる物は v0.3.0 より後。
 
 ## 申し送り（talk-script-metadata より・2026-11-28 着地）
 
@@ -82,17 +82,30 @@
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
 
 > **pasta の取り決め（取り決めの版 1）からの依頼 04「音」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/04-sound.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 1。出し直しの分だけ 3 の前半）:
-> - 足すこと: 音は正典の `\![sound,loop／play／stop,名前]` で受け、独自の鳴らす・止める命令は作らない。区分ごとの音量（曲・効果音・声）は SHIORI が掛け合わせて正典の音量で書くので、areka は区分を持たない。ループの曲の音量は `loop` の後の `\![sound,option,名前,--volume=値]` で決まり、**`loop` の直後の `option` は最初の音から効く**（開く途中に覚えた値を、鳴らし始める前に当てる）。出し直しの印 `\![play,again]` で、鳴っている途中の単発の音と声を止め、曲・環境の音（ループ）は止めない（`play` を待つのはこの 1 つだけ）。早送りと高速再生でも、鳴っている音は時間で進む。
+> - 足すこと: 音は正典の `\![sound,loop／play／stop,名前]` で受け、独自の鳴らす・止める命令は作らない。区分ごとの音量（曲・効果音・声）は SHIORI が掛け合わせて正典の音量で書くので、areka は区分を持たない。ループの曲の音量は `loop` の後の `\![sound,option,名前,--volume=値]` で決まり、**`loop` の直後の `option` は最初の音から効く**（開く途中に覚えた値を、鳴らし始める前に当てる）。出し直しの印 `\![play,again]` で、鳴っている途中の単発の音と声を止め、曲・環境の音（ループ）は止めない（`play` を待つのはこの 1 つだけ）。進めても既読スキップでも、鳴っている音は時間で進む。
 > - 注記: 依頼書の「同じ曲を打ち直さず、止める時は名前を付ける」は SHIORI の側が守る決まりで、areka の要件にはしない。曲のフェード（`\![play,sound,fade,…]`）はこの spec に入れず、`sound-fade-directive` が持つ。
 
 ## 2026-12-07 棚卸51の再測定（main 92e740f6）
 
 - **前提の変化**: `talk-script-metadata`・`dola-interrupt-ticks` は着地済み（相対パスは `areka_sakura::talk_path::resolve`・付帯情報は `areka_talk::TalkMeta`）。v0.2.0 の `windows-rs-migration` が `windows` 0.62 をやめて `windows-bindgen` の束縛へ移すので、Approach の「今使っている `windows` クレートで呼べる」は古い＝Media Foundation（と XAudio2）は移行の後の束縛で呼ぶ。音のクレート・Media Foundation の呼び出しは今も 0。
 - **触るファイル**: `crates/areka-parsers/src/sakura/{lexer,decode}.rs`（`\_V` は `lexer.rs` の `NO_ARG_TAGS`〔100 行〕・`\_v` の綴りの長さは `bare_tag_len`〔340 行付近〕）・`crates/areka-sakura/src/compile.rs`・`crates/areka-runtime/src/consumer_ledger.rs`（行を足す）と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・`crates/areka-sylphya/src/vocab/dotted.rs`（18 葉）と値を出す側・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・新しい再生の置き場（新しいクレートなら `Cargo.toml`・`Cargo.lock` も）・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md`。
-- **規模**: 20〜26 タスク（pasta の依頼 04 の「`loop` の直後の `option` は最初の音から効く」・`\![play,again]`・早送りでも時間で進む、を足した見立て）。30 を超えないので分けない。
+- **規模**: 20〜26 タスク（pasta の依頼 04 の「`loop` の直後の `option` は最初の音から効く」・`\![play,again]`・進めても時間で進む、を足した見立て）。30 を超えないので分けない。
 - **先に要るもの**: 働きの上では無い（v0.5.0 の先頭）。ただし Media Foundation を呼ぶコードは `windows` の型を新しく使うので、`windows-rs-migration` の着地の後に取る（先に書くと移行で書き直しになる）。
 - **優先度の区分**: C（ukadoc の拾い残し＝正典の音のタグ）。
 - **要件定義のモデル**: Opus（再生のスレッドは既存の actor の形・待ちは dola の既存の待ちに乗る＝Fable の条件に当たらない）。
 - **分割の案**: なし。
 - **見つけた穴・古くなった記述**: Current State の「`lexer.rs:291`」は古い（上の 100 行・340 行付近）。Approach の `windows` クレートの文（上）。Approach と Upstream の「`talk-script-metadata` はこの spec より先に着地する」は済んだ。`consumer_ledger.rs` に行を足す `sakura-raise-directive`・`backlog-canon-store`、`decode.rs` を分け合う `backlog-canon-store`、`dotted.rs` を分け合う `currentghost-property-tree`（v0.3.0）とは同じウェーブに置かない。
 - **v0.2.0 の間の割り込み**: 不可（Media Foundation の呼び出しは `windows` の型を新しく使う＝移行の対象が増える・新しいクレートなら `Cargo.toml`／`Cargo.lock` にも触る）。
+
+## 2026-12-08 申し送り: pasta の用語の読み替え
+
+この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
+
+- 早送り → **進める**（読み手が押して、今の 1 本の先へ進めること。`\![play,fastforward]` は「進める命令」。areka がバルーンのクリックで先へ進めるのも同じ働き。キーを押している間の送りは「キーを押している間だけ速く進める働き」と書く）
+- 高速再生 → **既読スキップ**（`\![play,fastmode,1]`・`0` は「既読スキップモードの入切」。「スキップ」は単独で使わず、必ず「既読」を付ける）
+- 並走・待たない印 → **パラレル**（パラレルの流れ・パラレルの区間。綴り `\![parallel]`・`\![parallel,1]`・`\![parallel,0]` は変わらない。spec のセッションを同時に走らせる意味の「並走」は別の語で、そのまま使う）
+- オートの時間 → **クリック待ち時間**（「オート」は単独の名前にせず、クリック待ちモードの値〈オート・クリック〉としてだけ使う）
+- セーブ・ロード → **保存・読込**（DLL や辞書を読むことは「読み込み」と書いて分ける）
+- 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
+- 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
+- pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。

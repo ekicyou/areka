@@ -19,7 +19,7 @@
   - バルーンのキーで既定を決める（`balloon.*`ブレスにも書ける）。例 `text_reveal,fade 150ms`。
   - 台本で切り替える。例 `\![text,reveal,fade,150]`。効くのは台詞の終わりまで（正典の `\![set,balloonwait]` と同じ持続）。`\![text,…]` は areka の文字組みの指示の入り口（ルビ・縦中横と同じ枠）。
 - **既定のフェードの長さは 150ms**（`text_reveal,fade` とだけ書いたとき）。1 字の表示の間隔（今は 50ms）より長く、2〜3 字が重なって薄れていく見え方にする。
-- **早送り（`talk-fast-forward`）のクリックでは、フェード中の字もまだの字も即座に不透明にする**。`\_q`（瞬間表示の区間）の中もフェードせず即座に見せる。
+- **クリックで進めた時（`talk-fast-forward`）は、フェード中の字もまだの字も即座に不透明にする**。`\_q`（瞬間表示の区間）の中もフェードせず即座に見せる。
 - 選択肢・ルビ・縦中横・絵文字も同じ規則で現れる（ルビは親文字と同時）。
 
 ## Approach
@@ -30,7 +30,7 @@
 
 ## Scope
 
-- **In**: キー `text_reveal` と台本 `\![text,reveal,…]`、透明度の純関数、フェード中の字の描き直し、早送り・`\_q` との合わせ、縦書きと横書き、普通のバルーンとシェル内バルーン、1 コマの予算の確かめ、決定論テスト、`doc/COMPAT_ARCHITECTURE.md` §8 への areka 独自の語の登記。
+- **In**: キー `text_reveal` と台本 `\![text,reveal,…]`、透明度の純関数、フェード中の字の描き直し、進める働き・`\_q` との合わせ、縦書きと横書き、普通のバルーンとシェル内バルーン、1 コマの予算の確かめ、決定論テスト、`doc/COMPAT_ARCHITECTURE.md` §8 への areka 独自の語の登記。
 - **Out**: 字が動く演出（`text-reveal-dance`＝夢）・押し出される行のフェード（`balloon-scroll-fade`）・`\c` で消えるときのフェード。
 
 ## Boundary Candidates
@@ -43,7 +43,7 @@
 
 ## Upstream / Downstream
 
-- **Upstream**: α の完成宣言。早送りとの合わせは `talk-fast-forward` が先に着地していればそちらの口を使い、後なら向こうが本 spec の口を使う（機能の前提ではない）。
+- **Upstream**: α の完成宣言。進める働きとの合わせは `talk-fast-forward` が先に着地していればそちらの口を使い、後なら向こうが本 spec の口を使う（機能の前提ではない）。
 - **Downstream**: `text-reveal-dance`（同じ「現れる時刻からの経過」で動きを決める）。
 
 ## Existing Spec Touchpoints
@@ -70,7 +70,7 @@
 ## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
 
 - 規模: M（9〜12 タスク）。切らない。
-- 前提の状態: 機能の前提は無く、満たす（`emo-text-file-split`・`shell-balloon` 着地済み）。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。早送り（`talk-fast-forward`）は列で先に着地する予定なので、その口を使う側になる見込み。`\_q` は今もパーサ・compile に腕が無い（担当 `sakura-time-directives`・据え置き）＝口だけ用意する、は棚卸⑳のまま。
+- 前提の状態: 機能の前提は無く、満たす（`emo-text-file-split`・`shell-balloon` 着地済み）。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。進める働き（`talk-fast-forward`）は列で先に着地する予定なので、その口を使う側になる見込み。`\_q` は今もパーサ・compile に腕が無い（担当 `sakura-time-directives`・据え置き）＝口だけ用意する、は棚卸⑳のまま。
 - 崩れた前提／古くなった位置:
   - 分割での移り先: 1 コマの流れ `present_actor` は `actor_present.rs`、描き直す範囲の導出（`derive_dirty`・`derive_dirty_with_overhangs`）は `viewbox_diff.rs`、描画（`render_styled`）は `viewbox_draw_render.rs`、統計と描画の設定は `viewbox_draw.rs`。現れる時刻の列は `state.rs` の `TextLayerState::visible`（`partition_point`）のまま。
   - **シェル内バルーンの箱にも効く**: 箱は同じ `present_actor` と描画を通る（`actor_present.rs` の `TextPlace::Box` の腕は面の挿し場所が違うだけ）。キー `text_reveal` は箱の定義（`balloon.名前`ブレス）も `areka-emo-compose/src/boxes.rs` で同じ `balloon::parse` を通るので書ける＝バルーン定義ごとの値（`ResolvedBalloonText` の側）に載せること。
@@ -88,7 +88,7 @@
 ## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
 
 - 規模: M（9〜12 タスク）のまま。切らない。
-- 前提の状態: 機能の前提は満たす。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。早送り（`talk-fast-forward`）・`\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は棚卸⑳・㉑のまま。
+- 前提の状態: 機能の前提は満たす。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。進める働き（`talk-fast-forward`）・`\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は棚卸⑳・㉑のまま。
 - 崩れた前提／古くなった位置:
   - C3 で動いたのは `actor_box.rs`・`actor.rs`（`shell-balloon-frame-align`）だけ。`state.rs` の `TextLayerState::visible`（`partition_point`）・`actor_present.rs`（`present_actor`・末尾の `glyph_cells` → `set_hit_cells`）・`viewbox_diff.rs`・`viewbox_draw_render.rs`・`viewbox_draw.rs` は無変更＝棚卸㉑の位置がそのまま当たる。
   - **「見えている字の数」を読む所が 2 つ増えて見えた**: 箱の写し（`actor_box.rs` の `refresh_shown_boxes`＝文字が 1 字以上見えている箱だけを並べる）と、普通のバルーンの窓を出すかの数（`actor_box.rs` の `balloon_shown_glyphs`・frame-align で引数に「いま表示している絵の番号」が足された・呼び手は `areka/src/emo2_boot/balloon_visibility_phase.rs`）。どちらも `visible(talk_time)` で数える＝透明度 0 に近い出始めの字も「見えている」に入る。当たりの議題と同じ答えに揃える（入れるなら今のまま・入れないなら両方を透明度で数え直す）。
@@ -109,7 +109,7 @@
   - 「見えている字の数」を読む所は棚卸㉒の 2 か所（`actor_box.rs` の `refresh_shown_boxes`・`balloon_shown_glyphs`）のまま。`balloon-lifecycle-events`（10-08 着地）で、バルーンの時間切れは「トークの終わりの時刻」から数える形になった（`crates/areka/src/emo2_boot/talk_lifecycle.rs`・`balloon_visibility_wait.rs`）。最後の字が薄れ切るのはその最大 150ms 後＝数え始めはずらさない、で足りる見込み（要件で一言決める）。
   - `mcp-dump-images-residue`（10-06 着地）で、MCP の `dump_balloon` は文字の面を待たずに読み戻す＝薄れている途中の絵がそのまま写る（それで正しい）。emo-text の `surface.rs` は 995 行＝足さない。
   - `mcp-author-tools`（10-08 着地）で、台本の検査が `\!` の受け取り手の表に無い名前を「知らない命令」と答える。`\![text,reveal,…]` は表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行）に 1 行と、一致の検査（`consumer_ledger_agreement_tests.rs`）に見本が要る。
-  - 早送り（`talk-fast-forward`）と `\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は変わらない。
+  - 進める働き（`talk-fast-forward`）と `\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は変わらない。
 - 触るファイル: 棚卸㉒の一覧に、受け取り手の表の 2 本を足す。透明度の仕組みは新しいファイル＝**emo-text にファイルを足す**（`lib.rs` の席を使う）。
 - 規模: 10〜13 タスク（棚卸㉒は 9〜12）。
 - 分割の案: 切らない。
@@ -129,3 +129,16 @@
   - 同じ寸の行の絵を作り直さずに使い回す。
   - 動いている途中の字だけを行の絵から自分の節へ分け出し、節の不透明度で薄れさせる（落ち着いた字は行の絵へ戻す）。区画や行の節の不透明度だけで済むフェード（行ごと・区画ごと）は焼き直しが要らない。
 - 動いている字の節は「描く範囲に依らない」宣言（`DrawRangeIndependent`）の条件（1:1・`SOURCE_OVER`）から外れれば、wintf の決まりどおり丸ごと描き直す側に回る。字が行の絵へ戻る瞬間に画素が跳ねないこと（戻った後の行の絵が、同じ状態を全部描いた答えとバイトで一致すること）を要件に置く。
+
+## 2026-12-08 申し送り: pasta の用語の読み替え
+
+この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
+
+- 早送り → **進める**（読み手が押して、今の 1 本の先へ進めること。`\![play,fastforward]` は「進める命令」。areka がバルーンのクリックで先へ進めるのも同じ働き。キーを押している間の送りは「キーを押している間だけ速く進める働き」と書く）
+- 高速再生 → **既読スキップ**（`\![play,fastmode,1]`・`0` は「既読スキップモードの入切」。「スキップ」は単独で使わず、必ず「既読」を付ける）
+- 並走・待たない印 → **パラレル**（パラレルの流れ・パラレルの区間。綴り `\![parallel]`・`\![parallel,1]`・`\![parallel,0]` は変わらない。spec のセッションを同時に走らせる意味の「並走」は別の語で、そのまま使う）
+- オートの時間 → **クリック待ち時間**（「オート」は単独の名前にせず、クリック待ちモードの値〈オート・クリック〉としてだけ使う）
+- セーブ・ロード → **保存・読込**（DLL や辞書を読むことは「読み込み」と書いて分ける）
+- 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
+- 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
+- pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
