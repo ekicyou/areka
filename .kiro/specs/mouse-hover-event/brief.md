@@ -79,5 +79,5 @@
 - 要件定義のモデル: Opus（先例＝出入りの見張りとホイールの待ち）。
 - 分割の案: なし。
 - 同じウェーブに置かない相手: `hover_region.rs` を触る `shell-hover-animation`・`shell-tooltip`、`events.rs` の表を触る起票（`inputbox-user-input`・`dressup-change-events` など）、`key-press-event`（`msg.rs`・`events.rs`）。
-- v0.2.0 の間の割り込み: 可（`windows` を使うファイル・`Cargo.toml` に触れず、`windows` を新しく使わない・静かな机も長い走りも要らない）。`idle-talk-growth` の直しの見込みの場所（kanade の `shiori/real.rs`・`actor.rs`・`schedule/choice.rs`・`schedule/balloon_events.rs` ほか）とも重ならない。画面の操作でカーソルを動かすのは、`idle-talk-growth` の 1 時間の走りの窓の上を避ける。
+- v0.2.0 の間の割り込み: 不可（`windows-rs-migration` の着地の後）。触るファイルは `windows` を使わないが、`areka-input` は `windows` と wintf に直に依存し、移行がその `Cargo.toml` と隣のファイルを書き換える。`idle-talk-growth` の直しの見込みの場所（kanade の `shiori/real.rs`・`actor.rs`・`schedule/choice.rs`・`schedule/balloon_events.rs` ほか）とも重ならない。画面の操作でカーソルを動かすのは、`idle-talk-growth` の 1 時間の走りの窓の上を避ける。
 - 古くなった記述: Current State の「`crates/areka/src/input_events/`（案 `hover_region.rs`）・作業中」は着地して `crates/areka-input/src/{hover_region,char_watch}.rs`。`on_char_pointer_moved` は `crates/areka-input/src/lib.rs:454`、`throttle.rs` は `crates/areka-input/src/throttle.rs`、Out of Boundary の `emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`。

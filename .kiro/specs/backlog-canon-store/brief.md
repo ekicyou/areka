@@ -67,7 +67,7 @@
 - **分割の案**: なし。
 - **同じウェーブに置かない相手**: `consumer_ledger.rs`・`compile.rs`・`decode.rs`・`runtime.rs` を分け合う `sound-canon-tags`、`consumer_ledger.rs`・`compile.rs` を分け合う `window-timed-directives`・`talk-fast-forward`・`parallel-visual-script`・`sakura-time-directives` ほか。
 - **見つけた穴**: バックログはトークごとに字を貯める（上限まで伸びる）。これは `idle-talk-growth` が消そうとしている「トークごとに残る物」と同じ形で、同 spec の檻（`crates/areka/src/runtime_tests/alloc_talk_tests.rs` のトークの残骸 0）と 1 時間の走りの判定（`mem verdict=settled`）に混ざる。設計では、上限をバイトで持ち、上限に届いた後は使い回して伸びないこと・檻と判定の走りでの数え方を決める。
-- **v0.2.0 の間の割り込み**: 不可。触るファイルは `windows` の一覧にも `idle-talk-growth` の直しの見込みの場所にも無いが、トークごとに貯める働きが `idle-talk-growth` の測りと檻を汚す。`idle-talk-growth` の着地の後なら可。
+- **v0.2.0 の間の割り込み**: 不可（`windows-rs-migration` の着地の後）。触るファイルは `windows` の一覧に無いが、`areka-runtime` は移行が書き換えるクレート（`Cargo.toml` と `windows` を使う 13 ファイル）。`idle-talk-growth` は版に縛らない列へ移ったので、その測りとは並ばない。貯め場は上の穴のとおりバイトの上限と使い回しを持たせる。
 
 ## 2026-12-08 申し送り: pasta の用語の読み替え
 
