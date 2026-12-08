@@ -62,6 +62,8 @@ pub mod resource_id;
 pub mod resources;
 /// script 種別のログ（表示の語・出口の記録）。クレート公開面へは [`crate::script_log`] ファサード経由。
 pub mod script_log;
+/// 台本が名前を書いたイベント（`\![raise]`・`\![notify]`）を送るかの判断と、その空の返事。
+pub(crate) mod script_raise;
 /// SSTP の入口（外からの台本・外から頼まれたイベント）。
 pub(crate) mod sstp;
 pub(crate) mod steady;
@@ -239,6 +241,10 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         Input::ShioriReply { outcome, origin } if state.sstp_notify.is_some() => {
             sstp::on_notify_reply(state, outcome, origin, config)
         }
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            origin: script_raise::SCRIPT_RAISE_ORIGIN,
+        } if !has_script(&script) => script_raise::on_empty_reply(state),
         Input::ShioriReply { outcome, origin } => on_shiori_reply(state, outcome, origin, config),
 
         // Mouse: Steady でのみ受理し steady::on_mouse へ委譲する。他フェーズ
@@ -357,6 +363,7 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
 
         Input::PostInvalid { ticket } => sstp::on_post_invalid(state, ticket),
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
+        Input::ScriptRaise(raise) => script_raise::on_script_raise(state, raise),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 

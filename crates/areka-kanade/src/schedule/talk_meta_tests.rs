@@ -18,8 +18,7 @@ use crate::schedule::translate_test_support::{
     CHOICE_ID, change_request, config as base_config, pass_translate, steady_none,
 };
 use crate::talk::{
-    EpilogueCommand, GhostPlace, ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId,
-    TalkRunner, TalkSender,
+    GhostPlace, ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, TalkRunner, TalkSender,
 };
 use areka_talk::SecurityLevel;
 
@@ -244,31 +243,6 @@ fn boot_greeting_talk_is_sent_by_runner() {
             value("test"),
         ],
     );
-    assert_started(&start, ScriptOrigin::GHOST, TalkSender::Runner);
-}
-
-#[test]
-fn epilogue_only_boot_talk_is_sent_by_runner() {
-    let config = KanadeConfig {
-        first_boot: true,
-        first_boot_epilogue: vec![EpilogueCommand {
-            name: "areka.prop.set".to_string(),
-            tokens: vec!["areka.boot.count".to_string(), "1".to_string()],
-        }],
-        ..config()
-    };
-    let start = last_start(
-        &config,
-        State::initial(),
-        vec![
-            Input::Boot,
-            reply(ShioriOutcome::Notified),
-            reply(ShioriOutcome::NoContent),
-            reply(ShioriOutcome::NoContent),
-            reply(ShioriOutcome::NoContent),
-        ],
-    );
-    assert_eq!(start.script, "", "後書きだけのトーク");
     assert_started(&start, ScriptOrigin::GHOST, TalkSender::Runner);
 }
 

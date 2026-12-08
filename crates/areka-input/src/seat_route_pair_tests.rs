@@ -49,7 +49,7 @@ fn seat(world: &mut World, name: &str) -> Seat {
     let (dispatcher_tx, dispatcher) = mpsc::channel();
     let (flag, flag_rx) = mpsc::channel();
     let (lifecycle_tx, lifecycle) = mpsc::channel();
-    wire_mouse_input(world, kanade_tx.clone());
+    wire_mouse_input(world, kanade_tx.clone(), "");
     wire_balloon_choice(world);
     wire_choice_drain(world, dispatcher_tx);
     wire_user_break(world, flag_rx, lifecycle_tx, kanade_tx, zero_clock());

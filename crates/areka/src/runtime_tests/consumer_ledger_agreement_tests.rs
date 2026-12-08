@@ -57,7 +57,8 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
         | CommandConsumer::ScriptCompile
         | CommandConsumer::PropertyWrite
         | CommandConsumer::PropertyRead
-        | CommandConsumer::PropertySet => None,
+        | CommandConsumer::PropertySet
+        | CommandConsumer::ScriptRaise => None,
     }
 }
 

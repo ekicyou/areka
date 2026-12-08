@@ -151,3 +151,20 @@ fn only_marked_roots_carry_user_root_origin() {
     assert_eq!(listed[1].field_str("user_root"), Some("env_var"));
     assert_eq!(listed[2].field_str("user_root"), Some(""));
 }
+
+#[test]
+fn shell_hidden_one_info_line_each() {
+    let h = areka_ghost::catalog_roots::ShellHidden {
+        ghost: "emo2".into(),
+        folder: "master".into(),
+        hidden: PathBuf::from(r"C:\a\ghost\emo2\shell\master"),
+        by: PathBuf::from(r"D:\repos\shell\master"),
+    };
+    let ((), events) = capture(|| log_shell_hidden(&[h.clone(), h]));
+    let lines = events_named(&events, "shell_alias_hides_shell");
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().all(|e| e.level == tracing::Level::INFO));
+    assert_eq!(lines[0].field_str("ghost"), Some("emo2"));
+    assert_eq!(lines[0].field_str("folder"), Some("master"));
+    assert_eq!(lines[0].field("by"), Some(r"D:\repos\shell\master"));
+}

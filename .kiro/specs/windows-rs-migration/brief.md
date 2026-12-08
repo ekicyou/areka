@@ -144,3 +144,8 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - **要件定義のモデル**: Opus＝束縛の境界・`as_interface`・`Send` の扱いは【決まり】と先進坑の実測で決まり、骨組みを決める分かれ道は残っていない。書き換えが主。
 - **分割の案**: 済み（「棚卸㊼の分割」）。これ以上は割らない。
 - **見つけた穴・古くなった記述**: 「境界を越える型」の数は 12-01 の字面の数で、`shiori4-api` の口は数えていない（`host_inbox.rs` と helper の `window.rs` は `windows` を直に使う）。`crates/pilot` は workspace の一員（`members = ["crates/*"]`）で、完了の条件 C に効く。Current State の「`shiori-abi` 4」・「SHIORI の側は `shiori4-com-retire` で消える見込み」・`main.rs:86`・`human-panic` の道、Upstream の `shiori4-com-retire`、「棚卸㊼の分割」の「先に要るもの」（未完了）は古い。前の spec の `design.md` は着地の数えの置き場を `.kiro/specs/windows-rs-boundary-prep/research.md` と書くが、今は `completed/` の下。
+
+## 申し送り（dwrite-metrics-cache-cap より）
+
+- 字の幅の控えは `crates/areka-emo-text/src/draw_probe_cache.rs` の `ProbeCache` で、場所をまたいで値を共有する。値が「測りの条件と字」だけで決まる前提で、条件は `ProbeCond`（書体の名前・太字・斜体・大きさ・書字の向き）が鍵になる。移行で `try_create_format` の引数・`DirectionRecipe` の欄・`probe` が読む書式の設定を増やすなら、`ProbeCond` に同じ欄を足さないと場所の間で値を取り違える。参照は `.kiro/specs/completed/dwrite-metrics-cache-cap/design.md` の Revalidation Triggers。
+- `DWriteMetrics::new_shared` は `pub(crate)` になり、控え `Rc<ProbeCache>` を引数に取る（crate の外の入口 `DWriteMetrics::new` の形は変えていない）。

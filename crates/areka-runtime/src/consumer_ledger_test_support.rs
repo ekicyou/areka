@@ -126,6 +126,9 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
             vec!["property", "OnX", "currentghost.scope(0).scaling"],
         ),
         ("set", Some("property"), vec!["property", "名前", "値"]),
+        // areka-ghost の script_raise_sink.rs の受け口
+        ("raise", None, vec!["OnX", "r0"]),
+        ("notify", None, vec!["OnX", "r0"]),
     ]
 }
 

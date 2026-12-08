@@ -54,7 +54,7 @@ fn move_and_double_click_send_failures_record_one_line_each() {
 fn wire_mouse_input_inserts_mouse_wiring_non_send() {
     let (tx, _rx) = mpsc::channel::<KanadeMsg>();
     let mut world = World::new();
-    wire_mouse_input(&mut world, tx);
+    wire_mouse_input(&mut world, tx, "");
     crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(
         world.first_seat_map::<MouseWiring>().is_some(),

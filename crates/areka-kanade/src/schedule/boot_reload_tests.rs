@@ -10,7 +10,6 @@ use crate::change::{BootOrigin, KanadeNotice, ReloadScope};
 use crate::msg::ShioriCall;
 use crate::schedule::step;
 use crate::status::ExecutionSnapshot;
-use crate::talk::EpilogueCommand;
 
 /// 読み直しの起動の config（起動記録の有無と読み直しの対象を差し替える）。
 fn reload_cfg(first_boot: bool, scope: ReloadScope) -> KanadeConfig {
@@ -94,13 +93,9 @@ fn on_initialize_references_differ_by_scope() {
 }
 
 #[test]
-fn reload_on_first_boot_runs_only_the_epilogue_talk() {
+fn reload_on_first_boot_sends_no_talk() {
     let snap = &ExecutionSnapshot::INACTIVE;
-    let mut c = reload_cfg(true, ReloadScope::Ghost);
-    c.first_boot_epilogue = vec![EpilogueCommand {
-        name: "areka.prop.set".to_string(),
-        tokens: vec!["areka.boot.count".to_string(), "1".to_string()],
-    }];
+    let c = reload_cfg(true, ReloadScope::Ghost);
     let (s, boot) = step(State::initial(), Input::Boot, &c);
     let (s, init) = reply(s, ShioriOutcome::Notified, &c);
     let (_, prefetch) = reply(s, ShioriOutcome::NoContent, &c);
@@ -108,18 +103,11 @@ fn reload_on_first_boot_runs_only_the_epilogue_talk() {
     let prefetch = &steps[2];
     // GET は username 照会だけ（OnFirstBoot を送らない）。
     assert_eq!(get_ids(steps.iter().flatten()), ["username"]);
-    // [sink, 記録だけのトーク（台詞なし）, basewareversion]（初回の記録は既存の腕のまま）。
-    assert_eq!(prefetch.len(), 3);
+    // [sink, basewareversion]（台詞は出ない）。
+    assert_eq!(prefetch.len(), 2);
     assert!(matches!(
         prefetch[0],
         Action::ResourceOutcome { id: "username", .. }
     ));
-    match &prefetch[1] {
-        Action::StartTalk(st) => {
-            assert_eq!(st.script, "");
-            assert_eq!(st.epilogue, c.first_boot_epilogue);
-        }
-        _ => panic!("記録だけのトークが出るはず"),
-    }
-    assert_notify(&prefetch[2], &events::baseware_version(&c, snap));
+    assert_notify(&prefetch[1], &events::baseware_version(&c, snap));
 }

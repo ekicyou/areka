@@ -1,0 +1,111 @@
+//! 送れたマウスの操作が応答の履歴に積まれることの檻。
+
+use std::sync::mpsc;
+
+use areka_kanade::{ClickButton, HoverEdge, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
+use areka_runtime::hit_region::HitRegion;
+use bevy_ecs::world::World;
+
+use crate::user_response::{KindSet, ResponseBody, latest_id, snapshot};
+use crate::{MouseWiring, seat_route, wire_mouse_input};
+
+fn head(scope: u32, x: i64, y: i64) -> HitRegion {
+    HitRegion {
+        scope,
+        region: Some("Head".to_string()),
+        surface_point: (x, y),
+    }
+}
+
+fn wired(ghost: &str) -> (MouseWiring, mpsc::Receiver<KanadeMsg>) {
+    let (tx, rx) = mpsc::channel();
+    let mut world = World::new();
+    wire_mouse_input(&mut world, tx, ghost);
+    let mut wiring = seat_route::pending(&mut world)
+        .mouse
+        .take()
+        .expect("結線の口が預ける");
+    wiring.region_source = crate::RegionSource::Mock(head);
+    wiring.now_ms = Box::new(|| 0);
+    (wiring, rx)
+}
+
+fn input(kind: MouseEventKind) -> MouseInput {
+    MouseInput {
+        scope: 1,
+        x: 3,
+        y: 4,
+        region: Some("Head".to_string()),
+        kind,
+    }
+}
+
+fn recorded(ghost: &str, since: u64) -> Vec<MouseInput> {
+    snapshot(KindSet::ALL, since)
+        .records
+        .iter()
+        .filter(|r| &*r.ghost == ghost)
+        .map(|r| match &r.body {
+            ResponseBody::Mouse(m) => m.clone(),
+            ResponseBody::Answer(a) => panic!("マウスの記録のはず: {a:?}"),
+        })
+        .collect()
+}
+
+fn sent(rx: &mpsc::Receiver<KanadeMsg>) -> Vec<MouseInput> {
+    rx.try_iter()
+        .map(|m| match m {
+            KanadeMsg::Mouse(m) => m,
+            _ => panic!("マウスの知らせのはず"),
+        })
+        .collect()
+}
+
+#[test]
+fn sent_mouse_inputs_are_recorded_with_the_sent_values() {
+    let ghost = "sent_mouse_inputs_are_recorded_with_the_sent_values";
+    let before = latest_id();
+    let (mut wiring, rx) = wired(ghost);
+
+    assert!(wiring.plan_and_send_move(1, (3, 4), (3, 4), Some("Head".to_string())));
+    for kind in [
+        MouseEventKind::ButtonUp {
+            button: ClickButton::Left,
+            second_of_double: true,
+        },
+        MouseEventKind::Wheel { delta: -120 },
+        MouseEventKind::DragStart,
+        MouseEventKind::DragEnd,
+    ] {
+        assert!(wiring.send_mouse(input(kind), "test"));
+    }
+    wiring.send_double_click(1, (3, 4), Some("Head".to_string()), MouseButton::Right);
+
+    let sent = sent(&rx);
+    assert_eq!(sent.len(), 6);
+    assert_eq!(recorded(ghost, before), sent);
+}
+
+#[test]
+fn hover_and_failed_sends_are_not_recorded() {
+    let ghost = "hover_and_failed_sends_are_not_recorded";
+    let before = latest_id();
+    let (mut wiring, rx) = wired(ghost);
+
+    assert!(wiring.send_mouse(input(MouseEventKind::Hover(HoverEdge::Enter)), "hover"));
+    assert!(wiring.send_mouse(input(MouseEventKind::Hover(HoverEdge::LeaveAll)), "hover"));
+    assert_eq!(sent(&rx).len(), 2);
+    drop(rx);
+    assert!(!wiring.plan_and_send_move(1, (3, 4), (3, 4), None));
+    assert!(!wiring.send_mouse(input(MouseEventKind::Wheel { delta: 120 }), "wheel"));
+    wiring.send_double_click(1, (3, 4), None, MouseButton::Left);
+
+    assert!(recorded(ghost, before).is_empty());
+}
+
+#[test]
+fn the_ghost_name_is_fitted_once_at_wiring() {
+    let long = "長".repeat(2000);
+    let (wiring, _rx) = wired(&long);
+    assert_eq!(wiring.ghost.chars().count(), 1024 + " ...(truncated)".len());
+}

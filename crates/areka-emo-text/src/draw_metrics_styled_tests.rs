@@ -16,6 +16,7 @@
 //! | §7 | 束縛書式の太さ・斜体（檻 F1） |
 //! | §8 | 計測鍵の試験用書式の顔（檻 F2〜F4） |
 //! | §9 | 横書きの字の箱の上端の実測 |
+//! | §10 | 上限と測り直し |
 //!
 //! **較正**（実測 2026-09-12）——実装を次の
 //! 4 通りに壊すと、それぞれ本ファイルの述語が赤になることを確かめてある。
@@ -38,6 +39,9 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::HSTRING;
 use wintf::com::dwrite::{DWriteTextLayoutExt, dwrite_create_factory};
 
+use std::rc::Rc;
+
+use super::super::ProbeCache;
 use super::super::test_support::{
     PASTA_FONT_NAMES, default_metrics, empty_font, face_of, model_with_font, require_yu_gothic,
     with_log_cage,
@@ -54,6 +58,9 @@ use crate::writing::WritingMode;
 const ADVANCE_FULLWIDTH_AT_12: f32 = 12.0;
 /// 同上・半角（ASCII）。
 const ADVANCE_ASCII_AT_12: f32 = 6.0;
+
+const HORIZONTAL: WritingMode = WritingMode::HorizontalTb;
+const VERTICAL: WritingMode = WritingMode::VerticalRl;
 
 /// 既定の見た目（ＭＳ ゴシック 12・装飾なし）。
 fn default_look() -> TextLook {
@@ -346,8 +353,6 @@ fn styled_measurements_match_the_cluster_advances_of_a_decorated_line() {
 /// 共有の台帳を受け取る構築口が、自前の台帳を作る構築口と同じ計測値を返す。
 #[test]
 fn the_shared_catalog_constructor_measures_the_same_as_the_owning_one() {
-    use std::rc::Rc;
-
     use super::super::FontCatalog;
 
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
@@ -359,6 +364,7 @@ fn the_shared_catalog_constructor_measures_the_same_as_the_owning_one() {
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         Rc::clone(&shared),
+        Rc::new(super::super::ProbeCache::new()),
     )
     .expect("共有台帳で DWriteMetrics が作れる");
 
@@ -541,8 +547,6 @@ fn f2_probe_format_carries_the_weight_of_the_gdi_named_face() {
 /// `apply_font_ranges` を通すため `viewbox_draw_decoration_face_tests.rs` に置く。
 #[test]
 fn f4_all_failed_key_is_measured_with_the_bound_face() {
-    use std::rc::Rc;
-
     use areka_parsers::balloon::parse_str;
     use windows::Win32::Graphics::DirectWrite::{
         DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM,
@@ -569,6 +573,7 @@ fn f4_all_failed_key_is_measured_with_the_bound_face() {
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         fonts,
+        Rc::new(super::super::ProbeCache::new()),
     )
     .expect("DWriteMetrics 生成");
     let failed = TextLook {
@@ -632,4 +637,362 @@ fn horizontal_char_box_top_is_measured_from_the_line_baseline() {
             "{mode:?} に束縛した物"
         );
     }
+}
+
+// ────────────────────────── §10 上限と測り直し
+
+fn probe_value(advance: f32) -> super::super::probe_cache::GlyphProbe {
+    super::super::probe_cache::GlyphProbe {
+        advance,
+        ink: crate::layout::GlyphInk {
+            baseline: 0.0,
+            ink_top: 0.0,
+            ink_bottom: 0.0,
+        },
+    }
+}
+
+/// 重みの定数は、`HashMap` の 1 枠（件 ＋ 制御 1 バイト）の伸びた直後の詰まり 7/16 と、
+/// ヒープの塊の頭書き 16 バイト・16 バイト刻みから出した下限を下回らない。型が太ると赤。
+#[test]
+fn probe_cache_weights_cover_the_worst_case_of_their_types() {
+    use std::mem::size_of;
+    use std::sync::Arc;
+
+    use super::super::probe_cache::{
+        CondId, CondSlot, GlyphProbe, KEPT_ENTRY_BYTES, ProbesByText, TALK_KEY_BYTES, cond_bytes,
+        talk_entry_bytes,
+    };
+    use crate::look::FontKey;
+
+    let worst_slot = |entry: usize| ((entry + 1) * 16).div_ceil(7);
+    let block = |len: usize| 16 + len.next_multiple_of(16);
+    let talk_entry = size_of::<(Arc<str>, Option<GlyphProbe>)>();
+
+    assert!(KEPT_ENTRY_BYTES >= worst_slot(size_of::<((CondId, char), GlyphProbe)>()));
+    for len in [1, 3, 4, 15, 16, 40] {
+        assert!(
+            talk_entry_bytes(len) >= worst_slot(talk_entry) + block(16 + len),
+            "字の綴り {len} バイト"
+        );
+        assert!(
+            cond_bytes(len) >= 2 * size_of::<CondSlot>() + block(len),
+            "家族名 {len} バイト"
+        );
+    }
+    let smallest_inner_table = 4 * (talk_entry + 1) + 16 + 16;
+    assert!(
+        TALK_KEY_BYTES >= worst_slot(size_of::<(FontKey, ProbesByText)>()) + smallest_inner_table
+    );
+}
+
+/// 成功だけ手放すと、失敗の件は引けたまま残り、重みは成功の件の分だけ減る。
+#[test]
+fn dropping_successes_keeps_failures_and_frees_exactly_the_successes() {
+    use super::super::probe_cache::{TalkProbes, talk_entry_bytes};
+
+    let key = default_look().font_key();
+    let mut talk = TalkProbes::default();
+    for text in ["あ", "い", "う"] {
+        talk.insert(true, &key, text, Some(probe_value(12.0)));
+    }
+    for text in ["x", "y"] {
+        talk.insert(true, &key, text, None);
+    }
+    let before = talk.weight();
+
+    let freed = talk.drop_successes();
+
+    assert_eq!(freed, 3 * talk_entry_bytes("あ".len()));
+    assert_eq!(talk.weight(), before - freed);
+    for text in ["x", "y"] {
+        assert!(
+            matches!(talk.get(&key, text), Some(None)),
+            "失敗 {text} は残る"
+        );
+    }
+    for text in ["あ", "い", "う"] {
+        assert!(talk.get(&key, text).is_none(), "成功 {text} は手放す");
+    }
+}
+
+/// 小さい上限の控えに失敗だけを入れ続けると、古い台詞の段 → 残す段 → 自分の成功の順に空けても
+/// 足りなくなったところで断られ、その見た目は測らない側へ回る。どの呼び出しの後も帳簿は上限以下で、
+/// 表から数え直した重みと一致する（残す段を空けた直後に同じ条件の字を入れるときも）。
+/// 上限に届いた info は 1 行だけ。
+#[test]
+fn a_small_cap_refuses_failures_by_suppressing_the_look_and_never_exceeds_the_cap() {
+    use log_capture_kit::count_levels;
+
+    use super::super::probe_cache::{
+        KEPT_ENTRY_BYTES, ProbeCache, ProbeCond, TALK_KEY_BYTES, talk_entry_bytes,
+    };
+    use super::super::{FontCatalog, FontFace};
+
+    let cond = ProbeCond::new(
+        &FontFace::regular("Yu Gothic"),
+        false,
+        false,
+        12.0,
+        WritingMode::HorizontalTb,
+    );
+    let entry = talk_entry_bytes("x0".len());
+    let cap = cond.bytes() + 4 * KEPT_ENTRY_BYTES + TALK_KEY_BYTES + 6 * entry;
+    let cache = ProbeCache::with_cap(cap);
+    let check = |cache: &ProbeCache| {
+        assert!(
+            cache.weight() <= cache.cap(),
+            "帳簿 {} が上限を超えた",
+            cache.weight()
+        );
+        assert_eq!(cache.weight(), cache.recount(), "帳簿が表と食い違う");
+    };
+    let key = default_look().font_key();
+    let other = look_with(|l| l.bold = true).font_key();
+
+    let tight = ProbeCache::with_cap(cond.bytes() + 2 * KEPT_ENTRY_BYTES);
+    let tight_talk = tight.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let tight_id = tight.enter(cond.clone());
+    for ch in ['あ', 'い', 'う'] {
+        tight.keep(tight_id, ch, probe_value(12.0), tight_talk);
+        check(&tight);
+    }
+    assert!(
+        tight.kept(tight_id, 'う').is_some(),
+        "空けた後は条件の重みごと入れ直す"
+    );
+
+    let quiet_fonts = Rc::new(FontCatalog::with_faces(&[], &[]));
+    let quiet = cache.join_talk(Rc::clone(&quiet_fonts));
+    cache.talk_insert(quiet, &other, "q", Some(probe_value(1.0)));
+    quiet_fonts.forget_talk();
+    check(&cache);
+
+    let own = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let id = cache.enter(cond);
+    for ch in ['あ', 'い', 'う', 'え'] {
+        cache.keep(id, ch, probe_value(12.0), own);
+        check(&cache);
+    }
+    cache.talk_insert(own, &key, "成功", Some(probe_value(24.0)));
+    check(&cache);
+
+    let (stored, counts) = count_levels(|| {
+        let mut stored = 0;
+        while !cache.talk_suppressed(own, &key) {
+            let text = format!("x{stored}");
+            cache.talk_insert(own, &key, &text, None);
+            check(&cache);
+            if cache.talk_get(own, &key, &text).is_some() {
+                stored += 1;
+            }
+        }
+        stored
+    });
+
+    assert_eq!(counts.info, 1, "上限に届いた記録は控えの寿命で 1 行");
+    assert!(stored > 0, "上限まで失敗は覚える");
+    assert!(
+        cache.talk_get(quiet, &other, "q").is_none(),
+        "黙った場所の古い表を捨てた"
+    );
+    assert!(cache.kept(id, 'あ').is_none(), "残す段を捨てた");
+    assert!(
+        cache.talk_get(own, &key, "成功").is_none(),
+        "自分の成功を捨てた"
+    );
+    for n in 0..stored {
+        assert!(
+            matches!(cache.talk_get(own, &key, &format!("x{n}")), Some(None)),
+            "覚えた失敗 x{n} は残る"
+        );
+    }
+    let refused = format!("x{stored}");
+    assert!(
+        cache.talk_get(own, &key, &refused).is_none(),
+        "断られた失敗は覚えない"
+    );
+    cache.leave_talk(own);
+    cache.leave_talk(quiet);
+    cache.leave(id);
+    check(&cache);
+    assert_eq!(cache.weight(), 0);
+}
+
+/// 控えの累計は台詞の切れ目に debug で 1 行。測りが増えていない切れ目では出さない。
+#[test]
+fn talk_boundary_logs_the_cumulative_cache_once_per_new_probes() {
+    use log_capture_kit::{ExpectField, capture};
+
+    use super::super::FontCatalog;
+    use super::super::probe_cache::ProbeCache;
+
+    let msg = "字の幅の控えの累計";
+    let cache = ProbeCache::with_cap(1024);
+    let own = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let other = cache.join_talk(Rc::new(FontCatalog::with_faces(&[], &[])));
+    let count = |events: &[log_capture_kit::CapturedEvent]| {
+        events.iter().filter(|e| e.message() == msg).count()
+    };
+
+    let (_, events) = capture(|| cache.reset_talk(own));
+    assert_eq!(count(&events), 0, "測っていなければ出さない");
+
+    cache.note_probe();
+    cache.note_probe();
+    let (_, events) = capture(|| {
+        cache.reset_talk(own);
+        cache.reset_talk(other);
+    });
+    assert_eq!(count(&events), 1, "切れ目は場所の数によらず 1 行");
+    let line = events.iter().find(|e| e.message() == msg).unwrap();
+    assert_eq!(line.level, tracing::Level::DEBUG);
+    assert_eq!(line.expect_field("probes"), "2");
+    assert_eq!(line.expect_field("overflows"), "0");
+    assert_eq!(line.expect_field("peak"), "0");
+    assert_eq!(line.expect_field("cap"), "1024");
+
+    let (_, events) = capture(|| cache.reset_talk(own));
+    assert_eq!(count(&events), 0, "測りが増えていなければ出さない");
+    cache.leave_talk(own);
+    cache.leave_talk(other);
+}
+
+/// 控えを共有する計測器（ＭＳ ゴシック・大きさ `height`・台帳は場所ごと）と、その既定の見た目。
+fn shared(cache: &Rc<ProbeCache>, height: u32, mode: WritingMode) -> (DWriteMetrics, TextLook) {
+    use areka_parsers::balloon::{Font, FontColor};
+    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let font = Font::new(None, Some(height), FontColor::new(None, None, None));
+    let resolved = ResolvedFont::resolve(&model_with_font(font));
+    let fonts = Rc::new(super::super::FontCatalog::new(&factory).expect("FontCatalog::new"));
+    let config = TextLayerConfig::default();
+    let m = DWriteMetrics::new_shared(&factory, &resolved, mode, &config, fonts, Rc::clone(cache));
+    (m.expect("共有の控えで作れる"), resolved.looks.default)
+}
+
+fn bolded(look: &TextLook) -> TextLook {
+    let mut look = look.clone();
+    look.bold = true;
+    look
+}
+
+fn kanji(n: usize) -> String {
+    char::from_u32(0x4E00 + n as u32).unwrap().to_string()
+}
+
+/// 横 12・横 16・縦 12 の 3 つの場所が 16 KiB の控えを共有し、各 300 字を既定と太字で 2 巡測る。
+/// 測るたびに帳簿は上限以下で表の数え直しと一致し、上限に届いた info は 1 行、測った回数は決定論。
+#[test]
+fn three_locations_sharing_a_small_cap_never_exceed_it_and_measure_deterministically() {
+    let run = || {
+        let cache = Rc::new(ProbeCache::with_cap(16 * 1024));
+        let places = [(12, HORIZONTAL), (16, HORIZONTAL), (12, VERTICAL)]
+            .map(|(h, mode)| shared(&cache, h, mode));
+        let (_, events) = log_capture_kit::capture(|| {
+            for _ in 0..2 {
+                for (i, (m, look)) in places.iter().enumerate() {
+                    for n in 0..300 {
+                        for l in [look, &bolded(look)] {
+                            m.advance_styled(&kanji(i * 300 + n), l);
+                            assert!(cache.weight() <= cache.cap(), "帳簿が上限を超えた");
+                            assert_eq!(cache.weight(), cache.recount(), "帳簿が表と食い違う");
+                        }
+                    }
+                }
+            }
+        });
+        let reached = events
+            .iter()
+            .filter(|e| e.message().contains("上限に届いた"));
+        assert_eq!(reached.count(), 1, "上限の記録は 1 行");
+        cache.probes()
+    };
+    let first = run();
+    assert!(first > 3 * 300 * 2, "上限で捨てた字を 2 巡目で測り直す");
+    assert_eq!(first, run(), "同じ順なら測った回数も同じ");
+}
+
+/// 上限で捨てさせた「あ」「𠮷」とクラスタを測り直すと、送り幅とインクの 4 つの値がビットで同じ。
+#[test]
+fn glyphs_evicted_at_the_cap_remeasure_to_bit_identical_values() {
+    let cache = Rc::new(ProbeCache::with_cap(16 * 1024));
+    let (m, look) = shared(&cache, 12, HORIZONTAL);
+    let read = |t: &str| {
+        let advance = m.advance_styled(t, &look);
+        let ink = m.horizontal_ink_styled(t, &look);
+        [advance, ink.baseline, ink.ink_top, ink.ink_bottom].map(f32::to_bits)
+    };
+    let texts = ["あ", "𠮷", "か\u{3099}"];
+    let before = texts.map(read);
+    (0..200).for_each(|n| _ = m.advance_styled(&kanji(n), &bolded(&look)));
+    let probes = cache.probes();
+    assert_eq!(texts.map(read), before);
+    assert_eq!(cache.probes(), probes + 3, "3 字とも捨てられて測り直した");
+}
+
+/// 上限の前は測り直さない。台詞を進めると既定の 1 スカラーは測らずに引け、既定のクラスタと
+/// 既定でない見た目は測り直す。
+#[test]
+fn a_new_talk_remeasures_everything_but_kept_default_scalars() {
+    let m = metrics();
+    let big = look_with(|l| l.height = 24.0);
+    let texts = [
+        ("あ", default_look()),
+        ("か\u{3099}", default_look()),
+        ("あ", big),
+    ];
+    for _ in 0..2 {
+        texts.iter().for_each(|(t, l)| _ = m.advance_styled(t, l));
+    }
+    assert_eq!(m.probes.probes(), 3, "上限の前に同じ字を測り直さない");
+    m.fonts().forget_talk();
+    let probed = texts.map(|(t, l)| {
+        let before = m.probes.probes();
+        m.advance_styled(t, &l);
+        m.probes.probes() - before
+    });
+    assert_eq!(probed, [0, 1, 1]);
+}
+
+/// 計測器を捨てると帳簿は台詞の段の分だけ減り、残す段は残る。同じ条件の計測器は残す段を引く。
+#[test]
+fn dropping_a_measurer_frees_its_talk_tier_but_keeps_the_kept_tier() {
+    use super::super::probe_cache::{TALK_KEY_BYTES, talk_entry_bytes};
+    let cache = Rc::new(ProbeCache::with_cap(16 * 1024));
+    let (m, look) = shared(&cache, 12, HORIZONTAL);
+    m.advance_styled("あ", &look);
+    m.advance_styled("あ", &bolded(&look));
+    let talk_tier = TALK_KEY_BYTES + talk_entry_bytes("あ".len());
+    let weight = cache.weight();
+    drop(m);
+    assert_eq!(cache.weight(), weight - talk_tier);
+    assert_eq!(cache.weight(), cache.recount());
+    let (m, look) = shared(&cache, 12, HORIZONTAL);
+    let probes = cache.probes();
+    assert_eq!(m.advance_styled("あ", &look), ADVANCE_FULLWIDTH_AT_12);
+    assert_eq!(cache.probes(), probes, "作り直した計測器は残す段の字を引く");
+}
+
+/// 黙った場所の古い台詞の段が上限で先に捨てられ、測り続ける場所の残す段は残り、その場所の
+/// 失敗を 1 件入れても測らない側へ回らない。
+#[test]
+fn a_silent_locations_stale_talk_tier_is_evicted_first_at_the_cap() {
+    let cache = Rc::new(ProbeCache::with_cap(4096));
+    let (quiet, look) = shared(&cache, 12, HORIZONTAL);
+    let key = bolded(&look).font_key();
+    (0..24).for_each(|n| _ = quiet.advance_styled(&kanji(n), &bolded(&look)));
+    quiet.fonts().forget_talk();
+    let (active, _) = shared(&cache, 12, HORIZONTAL);
+    let measure_kept = || (100..140).for_each(|n| _ = active.advance_styled(&kanji(n), &look));
+    measure_kept();
+    let stale = cache.talk_get(quiet.talk, &key, &kanji(0));
+    assert!(stale.is_none(), "黙った場所の古い表を捨てた");
+    let probes = cache.probes();
+    measure_kept();
+    assert_eq!(cache.probes(), probes, "測り続ける場所の残す段は捨てない");
+    cache.talk_insert(active.talk, &key, "失", None);
+    let suppressed = cache.talk_suppressed(active.talk, &key);
+    assert!(!suppressed, "失敗は測らない側へ回さない");
+    let failure = cache.talk_get(active.talk, &key, "失");
+    assert!(matches!(failure, Some(None)), "失敗は覚える");
 }

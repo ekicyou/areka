@@ -163,3 +163,43 @@ fn boot_failure_returns_the_unit_without_runtime_to_the_slot() {
         "(単位の形 (seriko・ticker・束・実行系)・降ろすと join が戻る)"
     );
 }
+
+/// シェルのエイリアスで動いているゴーストを組み直しても、同じエイリアスのフォルダが実行系のシェルになる。
+///
+/// # 非空虚性
+/// 欄をフォルダ名のまま渡すと、ゴースト内の `shell/master` が付いてエイリアスの先と一致せず赤。
+#[test]
+fn rebuilt_runtime_keeps_the_shell_alias_folder() {
+    let mut rig = running_a();
+    let ghost_dir = session_for_test(&rig.world)
+        .map(|s| s.ghost_dir().to_path_buf())
+        .expect("A が置き場に在る");
+    let tmp = temp_path_kit::TempPath::under_target("rebuild-shell-alias");
+    let alias = tmp.path().join("work").join("master");
+    crate::ghost_switch_test_support::copy_tree(
+        &ghost_dir.join("shell").join("master"),
+        &alias,
+        None,
+    );
+    {
+        let mut ctx = rig
+            .world
+            .get_resource_mut::<crate::boot_config::BootContext>()
+            .expect("起動の文脈");
+        ctx.roots = ctx.roots.clone().with_aliases(areka_ghost::Aliases {
+            shells: vec![areka_ghost::ShellAlias {
+                ghost: "A".to_owned(),
+                dir: alias.clone(),
+            }],
+            ..areka_ghost::Aliases::default()
+        });
+    }
+
+    let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+    let mounted =
+        session_for_test(&rig.world).and_then(|s| s.runtime().map(|r| r.mount().shell.dir.clone()));
+    assert!(rig.shutdown(), "降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    assert_eq!(mounted, Some(alias));
+}

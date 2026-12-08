@@ -16,7 +16,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use tracing::warn;
 use windows::Win32::Graphics::DirectWrite::{
@@ -26,6 +25,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::{BOOL, HSTRING, Interface};
 use wintf::com::dwrite::DWriteTextLayoutExt;
 
+use super::probe_cache::{CondId, GlyphProbe, ProbeCache, ProbeCond, TalkId};
 use super::{
     DirectionRecipe, FontCatalog, FontFace, ResolvedFont, create_line_layout, create_text_format,
     device_err, try_create_format,
@@ -51,9 +51,9 @@ use crate::writing::WritingMode;
 ///   cluster metrics の width 合計を返す（折返し決定より
 ///   前の計測＝鶏卵なし。DirectWrite が 2 つに整形するクラスタ＝国旗などは合計が行の中で
 ///   占める幅になる）。
-/// - 計測値は「計測鍵 → 文字（クラスタ文字列）」の 2 段でキャッシュする（書式が鍵で定まる＝
-///   同じ組は同じ送り幅の決定論・probe 規約「確定内容の metrics は不変ゆえキャッシュ可」）。
-///   引くときは `&str` のまま引いて割り当てない。
+/// - 計測値は共有の控え（[`ProbeCache`]）に覚える。既定の見た目の 1 スカラーの成功は測りの条件
+///   （[`ProbeCond`]）と字の組で台詞をまたいで残し、それ以外は「計測鍵 → 文字」で台詞のあいだ
+///   だけ覚える（書式が鍵で定まる＝同じ組は同じ送り幅の決定論）。引くときは割り当てない。
 ///
 /// UI スレッド専有（COM 層規律）。`line_pitch` は正典式
 /// `font_height + 行間`（正本 [`TextLayerConfig::line_pitch`]・`FixedMetrics` と同一式）
@@ -76,12 +76,12 @@ pub struct DWriteMetrics {
     /// 横書きの字の箱の上端の比（`(基線 − ascent) ÷ h`・生成時に 1 度だけ実測）。
     /// 縦書きに束縛した物と、測れなかった物は 0（字の箱の上端＝行矩形の上端）。
     horizontal_char_box_top_ratio: f32,
-    /// 「計測鍵 → 文字（クラスタ文字列）→ 送り幅とインク」の 2 段の計測キャッシュ（`None`＝測れなかった・
-    /// `error!` は 1 回で、台詞の切れ目まで試し直さない）。既定の見た目は
-    /// [`default_key`](Self::default_key) の組で入る。内側の鍵を `Arc<str>` にして `&str` で引く
-    /// （引くときに割り当てない）。既定の鍵以外と、既定の鍵の `None`・複数のスカラーの字（クラスタ）は
-    /// 台詞の切れ目で捨てる（[`sync_talk`](Self::sync_talk)）。
-    cache: RefCell<HashMap<FontKey, ProbesByText>>,
+    /// 全部の文字の場所で共有する字の幅の控え（重みの上限は控えが 1 つで持つ）。
+    probes: Rc<ProbeCache>,
+    /// 束縛書式の測りの条件の番号（台詞をまたいで残す字の鍵）。
+    cond: CondId,
+    /// 控えの中の自分の台詞の段の席。
+    talk: TalkId,
     /// 候補列の解決台帳（共有・警告の源を 1 つに保つ）。
     fonts: Rc<FontCatalog>,
     /// 束縛書式の顔（`fonts.pick(font)` の解決）——全滅の計測鍵はこの顔で測る。
@@ -114,7 +114,8 @@ impl DWriteMetrics {
     /// `FontCatalog::new` が `error!` で記録するので記録なしの失敗経路ではない。
     ///
     /// **本番は [`new_shared`](Self::new_shared) を使う**（`actor_decoration.rs::build_actor_render`
-    /// が台帳を 1 つだけ作って描画器と共有する）。本関数の本番の呼び手は 0 で、
+    /// が台帳を 1 つだけ作って描画器と共有し、控えはランタイムの 1 つを渡す）。本関数は自前の
+    /// 控えを作る。本番の呼び手は 0 で、
     /// 自前の台帳で足りる決定論テスト（`src/` の `*_tests.rs` と `tests/` の統合試験）と
     /// example `examples/emo-text-layer/drive.rs` が呼ぶ委譲の入口である。
     pub fn new(
@@ -124,7 +125,14 @@ impl DWriteMetrics {
         config: &TextLayerConfig,
     ) -> Result<DWriteMetrics, TextLayerError> {
         let fonts = Rc::new(FontCatalog::new(factory)?);
-        DWriteMetrics::new_shared(factory, font, mode, config, fonts)
+        DWriteMetrics::new_shared(
+            factory,
+            font,
+            mode,
+            config,
+            fonts,
+            Rc::new(ProbeCache::new()),
+        )
     }
 
     /// 候補列の解決台帳を**共有して**計測用 metrics を生成する。
@@ -132,12 +140,14 @@ impl DWriteMetrics {
     /// 束縛書式は `fonts.pick(font)` の複製——バルーン定義のカンマ区切り候補列も
     /// 「記述順に最初の実在フォント」で解決される。台帳を共有するのは、同じ候補列の
     /// 全滅の記録が計測側と描画側で二重に出ないようにするため（警告の源が 1 つ）。
-    pub fn new_shared(
+    /// 字の幅の控え `probes` は全部の文字の場所で 1 つを共有する（上限が 1 つ）。
+    pub(crate) fn new_shared(
         factory: &IDWriteFactory2,
         font: &ResolvedFont,
         mode: WritingMode,
         config: &TextLayerConfig,
         fonts: Rc<FontCatalog>,
+        probes: Rc<ProbeCache>,
     ) -> Result<DWriteMetrics, TextLayerError> {
         let picked = fonts.pick(font);
         let fonts_epoch = fonts.talk_epoch();
@@ -199,6 +209,15 @@ impl DWriteMetrics {
             }),
             _ => 0.0,
         };
+        let default = &picked.looks.default;
+        let cond = probes.enter(ProbeCond::new(
+            &picked.face,
+            default.bold,
+            default.italic,
+            picked.height,
+            mode,
+        ));
+        let talk = probes.join_talk(Rc::clone(&fonts));
         Ok(DWriteMetrics {
             factory: factory.clone(),
             format,
@@ -207,7 +226,9 @@ impl DWriteMetrics {
             line_box_ratio,
             vertical_em_box_left_ratio,
             horizontal_char_box_top_ratio,
-            cache: RefCell::new(HashMap::new()),
+            probes,
+            cond,
+            talk,
             fonts,
             bound_face: picked.face,
             default_key: font.looks.default.font_key(),
@@ -251,23 +272,15 @@ impl DWriteMetrics {
 
     /// 台帳の台詞の番号が進んでいたら、表の寿命を「1 つの台詞のあいだ」に揃える。
     ///
-    /// 試験用書式を全部と、既定の鍵以外の字幅と、既定の鍵の測れなかった字（`None`）と、既定の鍵の
-    /// 複数のスカラーの字（結合文字・ZWJ で繋いだクラスタ）を捨てる（覚えた失敗はここで試し直しに
-    /// なる）。既定の鍵の 1 つのスカラーの成功した字幅は残す（Unicode のスカラーの数が元からある
-    /// 頭打ちで、台詞ごとに測り直すと台詞の頭のフレームが重くなる）。クラスタは組み合わせに
-    /// 頭打ちが無いので台詞をまたいで残さない。台詞のあいだの上限の数は置かない——
-    /// 台詞が使う見た目と字の数が頭打ち。
+    /// 試験用書式と自分の台詞の段（既定でない見た目・クラスタ・覚えた失敗）を捨てる（覚えた失敗は
+    /// ここで試し直しになる）。台詞をまたいで残す段（既定の見た目の 1 スカラーの成功）には触らない。
     fn sync_talk(&self) {
         let epoch = self.fonts.talk_epoch();
         if epoch == self.seen_epoch.get() {
             return;
         }
         self.probe_formats.borrow_mut().clear();
-        let mut cache = self.cache.borrow_mut();
-        cache.retain(|key, _| *key == self.default_key);
-        for by_text in cache.values_mut() {
-            by_text.retain(|text, probe| probe.is_some() && text.chars().nth(1).is_none());
-        }
+        self.probes.reset_talk(self.talk);
         self.seen_epoch.set(epoch);
     }
 
@@ -311,26 +324,44 @@ impl DWriteMetrics {
         self.probe_format_creations.get()
     }
 
-    /// 「計測鍵と文字」の組で記憶しながら、指定の書式で 1 文字（クラスタ 1 つ）を測る。
+    /// 既定の見た目で 1 文字（クラスタ 1 つ）を測る。1 スカラーの成功は台詞をまたいで残す段へ、
+    /// それ以外は台詞の段へ入れる。
+    fn measure_default(&self, text: &str) -> Option<GlyphProbe> {
+        let mut chars = text.chars();
+        let scalar = chars.next().filter(|_| chars.next().is_none());
+        if let Some(kept) = scalar.and_then(|ch| self.probes.kept(self.cond, ch)) {
+            return Some(kept);
+        }
+        let probe = self.measure(text, &self.default_key, &self.format, scalar.is_some())?;
+        if let Some(ch) = scalar {
+            self.probes.keep(self.cond, ch, probe, self.talk);
+        }
+        Some(probe)
+    }
+
+    /// 台詞の段で引きながら、指定の書式で 1 文字（クラスタ 1 つ）を測る。
     ///
-    /// 記憶に無ければ probe layout を作って測り、結果を入れる（失敗は
-    /// [`probe`](Self::probe) 内で `error!` 済みで `None` を覚える——縮退値は
-    /// 呼び手が決め、台詞の切れ目まで試し直さない）。引くときは割り当てず、入れるときだけ鍵を作る。
-    fn measure(&self, text: &str, key: &FontKey, format: &IDWriteTextFormat) -> Option<GlyphProbe> {
-        let cached = self
-            .cache
-            .borrow()
-            .get(key)
-            .and_then(|by_text| by_text.get(text).copied());
-        if let Some(cached) = cached {
+    /// 記憶に無く、この台詞のあいだ測らない見た目でもなければ probe layout を作って測る（失敗は
+    /// [`probe`](Self::probe) 内で `error!` 済みで `None` を覚える——縮退値は呼び手が決め、台詞の
+    /// 切れ目まで試し直さない）。`keep_success` なら成功は台詞の段へ入れず呼び手に任せる。
+    fn measure(
+        &self,
+        text: &str,
+        key: &FontKey,
+        format: &IDWriteTextFormat,
+        keep_success: bool,
+    ) -> Option<GlyphProbe> {
+        if let Some(cached) = self.probes.talk_get(self.talk, key, text) {
             return cached;
         }
+        if self.probes.talk_suppressed(self.talk, key) {
+            return None;
+        }
         let probe = self.probe(text, format).ok();
-        self.cache
-            .borrow_mut()
-            .entry(key.clone())
-            .or_default()
-            .insert(Arc::from(text), probe);
+        self.probes.note_probe();
+        if !(keep_success && probe.is_some()) {
+            self.probes.talk_insert(self.talk, key, text, probe);
+        }
         probe
     }
 
@@ -362,12 +393,14 @@ impl DWriteMetrics {
     /// `crate::draw` の子）から見える最小の可視性。crate 外へは出さない。
     #[cfg(test)]
     pub(super) fn cached_probe_count(&self) -> usize {
-        self.cache
-            .borrow()
-            .values()
-            .flat_map(HashMap::values)
-            .filter(|probe| probe.is_some())
-            .count()
+        self.probes.cached_successes(self.cond, self.talk)
+    }
+}
+
+impl Drop for DWriteMetrics {
+    fn drop(&mut self) {
+        self.probes.leave_talk(self.talk);
+        self.probes.leave(self.cond);
     }
 }
 
@@ -390,7 +423,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         self.sync_talk();
         // 失敗は probe 内で error! 済みで覚えてある（台詞の切れ目まで試し直さない）。
-        self.measure(text, &self.default_key, &self.format)
+        self.measure_default(text)
             .map_or_else(|| degraded_advance(text, self.font_height), |p| p.advance)
     }
 
@@ -408,7 +441,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         let key = look.font_key();
         self.probe_format_for(&key)
-            .and_then(|format| self.measure(text, &key, &format))
+            .and_then(|format| self.measure(text, &key, &format, false))
             .map_or_else(|| degraded_advance(text, look.height), |p| p.advance)
     }
 
@@ -417,7 +450,7 @@ impl GlyphMetrics for DWriteMetrics {
     /// 縦書きに束縛した物・測れなかった字は既定の実装の答え（インク 0）。下線は計測鍵に入らない。
     fn horizontal_ink(&self, text: &str, font_height: f32) -> GlyphInk {
         self.sync_talk();
-        self.measure(text, &self.default_key, &self.format)
+        self.measure_default(text)
             .map_or_else(|| FixedMetrics.horizontal_ink(text, font_height), |p| p.ink)
     }
 
@@ -429,7 +462,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         let key = look.font_key();
         self.probe_format_for(&key)
-            .and_then(|format| self.measure(text, &key, &format))
+            .and_then(|format| self.measure(text, &key, &format, false))
             .map_or_else(|| FixedMetrics.horizontal_ink(text, look.height), |p| p.ink)
     }
 
@@ -474,15 +507,6 @@ impl GlyphMetrics for DWriteMetrics {
     fn horizontal_char_box_top(&self, font_height: f32) -> f32 {
         self.horizontal_char_box_top_ratio * font_height
     }
-}
-
-type ProbesByText = HashMap<Arc<str>, Option<GlyphProbe>>;
-
-/// 字 1 つの probe layout から読んだ値（記憶の 1 件）。
-#[derive(Clone, Copy)]
-struct GlyphProbe {
-    advance: f32,
-    ink: GlyphInk,
 }
 
 /// 横書きの probe layout（行送りの軸の箱＝`box_height`）の 1 行目の基線と、はみ出しから出すインクの上端・下端。

@@ -37,6 +37,21 @@ pub(crate) fn pass_translate(
     }
 }
 
+/// 受理の一括の末尾にだけ「答えを受けた」が 1 件あることを確かめ、それより前の行動を返す。
+pub(crate) fn strip_answer(actions: &[Action]) -> &[Action] {
+    match actions {
+        [rest @ .., Action::Answered(_)]
+            if !rest.iter().any(|a| matches!(a, Action::Answered(_))) =>
+        {
+            rest
+        }
+        _ => panic!(
+            "受理の一括は末尾に答えを 1 件だけ持つはず（{} 件）",
+            actions.len()
+        ),
+    }
+}
+
 /// 一括が GET 1 本だけであることを確かめ、(イベント名, Reference の並び) を返す。
 pub(crate) fn only_get(actions: &[Action]) -> (String, Vec<String>) {
     assert_eq!(

@@ -23,6 +23,9 @@
 
 pub mod actor;
 pub mod anchor_input;
+mod answer;
+#[cfg(test)]
+mod answer_test_support;
 pub mod change;
 pub mod host_post;
 // 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。`actor.rs` を薄く保つための分室。
@@ -50,6 +53,7 @@ pub mod translate;
 
 pub use actor::{spawn_kanade, spawn_kanade_translating, spawn_kanade_with_stop_sink};
 pub use anchor_input::AnchorInput;
+pub use answer::{AcceptedAnswer, AnswerKind, AnswerOutlet, install_answer_outlet};
 pub use change::{
     BootOrigin, CancelReason, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget,
     ChangedFrom, GapLeft, GapRaise, KanadeNotice, MarkedEnd, RaiseOutcome, ReloadScope,
@@ -57,8 +61,9 @@ pub use change::{
 };
 pub use msg::{
     ChoiceInput, ClickButton, CloseReason, EventId, HoverEdge, KanadeConfig, KanadeMsg,
-    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, ShioriCall,
-    ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg, ShioriOutcome,
+    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, ScriptRaise,
+    ShioriCall, ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg,
+    ShioriOutcome,
 };
 pub use online::OnlineCounter;
 pub use shiori::{

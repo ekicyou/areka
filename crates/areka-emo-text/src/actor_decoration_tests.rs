@@ -383,6 +383,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
         &resolved.font,
         resolved.mode,
         &TextLayerConfig::default(),
+        std::rc::Rc::new(crate::draw::ProbeCache::new()),
         &ActorKey::from("sakura"),
     );
 
