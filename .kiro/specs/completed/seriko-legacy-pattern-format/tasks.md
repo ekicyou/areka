@@ -231,3 +231,4 @@
 - 段 2 の全体テスト（`tools/test-all.ps1`・コミット `ea3ec9f5e`）は 1 回目で全段緑。直した試験は無い。
 - `alto_test` の実機の走り（emo2 の写しの `shell\master` に置き換え・`RUST_LOG=info,areka_seriko=debug`・MCP で `\0\s[0]\1\s[10]` を出す）: 旧書式の `0interval,always` の再生が 2 件・`1interval,sometimes` の抽選発火が 41 件、この spec の警告は走りの前の数（0）と同じ 0 件。emo2 の台本が alto_test に無い bind・面の名前を求めた ERROR（24＋3）は別物。info だけでは always の始まりが見えず、emo2 は面 1000（アニメーションなし）を出すので、1 回目の走りでは再生の行が出なかった。
 - 完了時にその場で解決: 要件 3.4（旧書式の呼び出しの語の相手が読めない）の一続きの試験を `table_legacy_tests.rs` に足した。旧書式の行から表と警告 1 件までを通す。
+- 完了時にその場で解決: 完了の全体テストで、触っていない `areka-actor` の `a_round_trip_through_a_retained_actor_does_not_allocate_after_warm_up` が揺れた（単独で 5 回に 1 回赤）。温まりの周の列の深さがスレッドの走り方で変わり、測る周で容量が伸びていた。温まりで両方の列に 16 を積み切る形に直した（単独で 30 回緑）。
