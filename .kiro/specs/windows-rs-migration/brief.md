@@ -66,6 +66,19 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - 0.62 と 0.101 を本線で混ぜて段階で移すことはしない。全部のクレートを一気に入れ替える。
 - `windows-text` の採用は `emo-text-windows-text`（移行の後）。
 
+### 束縛の作り方 【決まり】
+上流の `windows-rs` が自分の crate（`windows-canvas`・`windows-text`・`windows-window` ほか）の束縛を作る作法に合わせる。手本は `https://github.com/microsoft/windows-rs/tree/master/crates/tools/bindings`（読んだのは master `446e9e3f6f`・2026-12-07）。
+
+- **作る道具は公開しない crate 1 つ**（名前は要件で決める・仮に「束縛を作る道具」）。依存は `windows-bindgen` だけ。`main.rs` は、束縛 1 つごとに `windows_bindgen::bindgen(["--etc", "<指示書>.txt"])` を 1 行並べる。
+- **束縛ごとに指示書の `.txt` を 1 枚**置く。中身は `--out <crate>/src/bindings.rs`（出力先）・`--implement`（自前で実装する COM。例: `IDWriteTextRenderer1`）・`--filter`（使う名前だけ。メソッドまで絞れる＝`ID2D1RenderTarget::{BeginDraw, EndDraw}`・メソッドの要らない型は `IDWriteTextFormat1::{}`）。
+- **作った `bindings.rs` は各 crate にコミットする**。`build.rs` では作らない。読み込みは `lib.rs` の `#[expect(non_snake_case, non_upper_case_globals, non_camel_case_types, …)] mod bindings;`。
+- **指示書を直したら道具を手で回して作り直す**（`cargo run -p <道具>`）。コミットした束縛が指示書と食い違っていないかは、道具を回して `git diff --exit-code` が空であることで確かめる（上流は CI でこれを回す。areka は全体テストに入れる）。
+- **形は既定の minimal**。`.full()`（`--full`）は使わない。列挙は `pub type D2D1_ALPHA_MODE = i32;` と定数の組、`FLOAT`・`BYTE` のような C の型の名前も出る（0.62 の包み型とは違う・先進坑の `REWRITE_TABLE.md` の「列挙の定数」の節で実測済み）。
+- **見える範囲は `--dead-code` の有無で決める**。生成物は既定で全部 `pub`。`--dead-code` を付けると、メソッドなどが `pub(crate)` になり、使っていない名前をコンパイラが警告する。
+  - 描画の一族の共有の束縛の crate は、ほかの crate から呼ばせるので **`--dead-code` を付けない**（`pub` で出し、`pub mod bindings` か `pub use` で公開する）。使っていない名前の警告は効かないので、`--filter` の削り残しは別の手段で見る（要件で決める）。
+  - その crate の中でだけ使う束縛（一族の外の crate が自分で持つもの）は **`--dead-code` を付ける**（上流の `windows-canvas`・`windows-text` と同じ）。
+- 一族の外との境界で型を替えるのは、上流の `windows-canvas` が `windows-text` の型を `to_interface` で自分の束縛の `IDWriteTextFormat` に替えるのと同じ形（上の「束縛の境界」の 3）。
+
 ## Scope
 - **In**: 共有の束縛のクレートと公開の段への組み込み・全クレートの書き換え（本番と試験）・`windows` 0.62 の依存の撤去・`Send`／`Sync` の手当て・`THIRD-PARTY-NOTICES.md` と `tech.md` の更新・先進坑の記録と `REWRITE_TABLE.md` のうち公開版で変わった所の確かめ。
 - **Out**: 下の「Out of Boundary」。
@@ -98,13 +111,13 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 2. **いつ始めるか**。【推す】C32（`shiori4-com-retire` まで）の後に、単独のウェーブで。
 3. **完了の条件**。【推す】次の 3 つを全部: A＝`crates/` の `Cargo.toml` と `.rs` に `windows` 0.62 が無い／B＝`cargo tree -p areka -e normal -i windows` が空（`human-panic` を外す）／C＝`Cargo.lock` に `windows` 0.62 が無い（`crates/pilot` の扱いを含む）。
 4. **`human-panic` の代わり**（3 の B を採るとき）。異常終了の報告書に何をどこへ書くか。利用者に見える。
-5. **束縛の生成**。`build.rs` で毎回出すか、生成物をコミットするか。上流は公開するライブラリにはコミットを勧めている。公開する `wintf` の一族と、しない物で分けるか。
-6. **束縛の形**。先進坑が推した形は公開版の `.full()` に当たる。公開版の既定（minimal）で測り直すか。
+5. **束縛の生成**。決まった＝上の「束縛の作り方」（指示書から道具で作り、`bindings.rs` をコミットする）。
+6. **束縛の形**。決まった＝既定の minimal ＋ `--filter` でメソッドまで絞る（上の「束縛の作り方」）。
 7. **先進坑の「判定」の欄**（開発者が下す）。
 
 ## Constraints
 - 束縛には `WaitForSingleObject` と `THREAD_SYNCHRONIZE` の値を持たせる（スレッド名簿が終わったスレッドを見分ける・`crates/wintf/src/api.rs` の `thread_has_exited` と `duplicate_current_thread_handle`）。`THREAD_SYNCHRONIZE` は 0.101 のメタデータに無い。
-- 書き換えの量の見込みは先進坑の記録の「刻み方の案と規模の見立て」（出荷する本番 944 記号・出現 5,496 回、試験まで含めて 1,210 記号・11,828 回）。main は 11-17 から動いている。
+- 書き換えの量の見込みは先進坑の記録の「刻み方の案と規模の見立て」（出荷する本番 944 記号・出現 5,496 回、試験まで含めて 1,210 記号・11,828 回）。main は 11-17 から動いている。**先進坑の `REWRITE_TABLE.md` は「既定」（公開版の `.full()` に当たる）・`.minimal()`・`.sys()` の 3 つの形の行を持つ。採る形は minimal なので、`.minimal()` の行を使い、「既定」の行しか無い書き換えは minimal の形で組めるかを要件の段で確かめる（列挙が `i32` の別名と定数になることは 3 つの形とも同じ）。`--filter` でメソッドまで絞る形と `--dead-code` は先進坑では試していない。**
 - 実装係のモデルは、対応表があれば安いものでも回る見込み（先進坑の問い 10・指示に `cargo test` が組めることを入れる）。
 - 次に `windows-core` の系列を上げるときも、全クレートで一斉になる。
 - 画素の比べは実 GPU で行う。
@@ -127,7 +140,7 @@ areka は Windows の API をアンブレラの `windows` クレート 0.62 で�
 - **触るファイル**: 上の再測定の 474 の `.rs`・25 の `Cargo.toml` と workspace の `Cargo.toml`・`Cargo.lock`・文書のまま（前で直した口の型は、ここでは書き換えの対象が自前の型に替わるだけ）。
 - **先に要るもの**: `shiori4-com-retire` と `windows-rs-boundary-prep`（どちらも未完了）。v0.2.0 のほかの spec 全部とファイルで重なる＝最後に単独のウェーブ（変わらず）。
 - **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
-- **要件の議題**（上の 1〜7 のうち残るもの）: 1 は「この spec 1 本・PR 1 本」で決まった形として要件に書く。2 は「`windows-rs-boundary-prep` の後に単独のウェーブ」。3 は A と C（B は前で妨げが消えた後に、ここで確かめる）。4 は前へ移した。5・6・7 は残る。
+- **要件の議題**（上の 1〜7 のうち残るもの）: 1 は「この spec 1 本・PR 1 本」で決まった形として要件に書く。2 は「`windows-rs-boundary-prep` の後に単独のウェーブ」。3 は A と C（B は前で妨げが消えた後に、ここで確かめる）。4 は前へ移した。5・6 は「束縛の作り方」で決まった。7 は残る。
 
 ## 申し送り（shiori4-com-retire より）
 
