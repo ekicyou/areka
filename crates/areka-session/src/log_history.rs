@@ -3,7 +3,8 @@
 //! ログの出来事を SSP の 5 種別（error・script・network・update・status）へ振り分ける。
 //! 規則は [`RULES`] の 1 表だけに書き、[`classify`] が判定の順に当てる。
 //! 振り分けは tracing の受け口にも World にも触れない純粋な関数で、テストは値を直に渡す。
-//! 記録は [`History`] が全種別で 1 本の通し番号を振り、種別ごとに [`PER_KIND_CAP`] 件まで持つ。
+//! 記録は [`History`] が全種別で 1 本の通し番号を振り、欄を [`TEXT_CAP_CHARS`] 字に切り、
+//! 種別ごとに [`PER_KIND_CAP`] 件かつ [`PER_KIND_BYTE_CAP`] バイトの内に収めて持つ（超えた分は最古から捨てる）。
 //! 入れ物はプロセスに 1 つの置き場に据え、[`record`] で積み [`snapshot`]・[`last_id`] で読む。
 //! 出口は [`init`] が標準出力の層と履歴の層（[`HistoryLayer`]＋[`HistoryFilter`]）と
 //! 写しの層（[`CaptureLayer`]＋[`CaptureFilter`]・[`capture_begin`]／[`capture_finish`] の窓）を重ねて据える。
@@ -174,10 +175,25 @@ pub struct Draft {
     pub body: String,
 }
 
-/// 本文の上限（`char` の数）。
-pub(crate) const BODY_CAP_CHARS: usize = 4096;
-/// 上限を超えた本文の末尾に付ける印。
+/// 本文・表示の語・名の上限（`char` の数）。
+pub(crate) const TEXT_CAP_CHARS: usize = 4096;
+/// 上限を超えた欄の末尾に付ける印。
 pub(crate) const TRUNCATED_SUFFIX: &str = " ...(truncated)";
+/// 種別ごとの握るバイト数の上限。
+pub(crate) const PER_KIND_BYTE_CAP: usize = 2 * 1024 * 1024;
+// 1 字は最大 4 バイト。積んだばかりの 1 件が上限で捨てられないための前提。
+const _: () = assert!(3 * (TEXT_CAP_CHARS * 4 + TRUNCATED_SUFFIX.len()) <= PER_KIND_BYTE_CAP);
+
+/// 欄を [`TEXT_CAP_CHARS`] 字に切って印を付け、確保を長さに縮める。
+pub(crate) fn fit_text(s: &mut String) {
+    if s.len() > TEXT_CAP_CHARS
+        && let Some((cut, _)) = s.char_indices().nth(TEXT_CAP_CHARS)
+    {
+        s.truncate(cut);
+        s.push_str(TRUNCATED_SUFFIX);
+    }
+    s.shrink_to_fit();
+}
 
 /// 出来事 1 件から記録の下書きを作る。種別に当たらなければ None。欄は出来事に書かれた順で渡す。
 ///
@@ -192,14 +208,15 @@ pub fn draft<'a>(
     let kind = classify(level, target)?;
     let convention = target == TARGET_SCRIPT || target == TARGET_ERROR;
     let (mut body, name, label) = body_text(convention, fields);
-    if let Some((cut, _)) = body.char_indices().nth(BODY_CAP_CHARS) {
-        body.truncate(cut);
-        body.push_str(TRUNCATED_SUFFIX);
-    }
+    fit_text(&mut body);
+    let mut label = label.unwrap_or(kind.default_label()).to_string();
+    fit_text(&mut label);
+    let mut name = name.unwrap_or(kind.default_name()).to_string();
+    fit_text(&mut name);
     Some(Draft {
         kind,
-        label: label.unwrap_or(kind.default_label()).to_string(),
-        name: name.unwrap_or(kind.default_name()).to_string(),
+        label,
+        name,
         body,
     })
 }
@@ -258,6 +275,13 @@ pub struct Record {
     pub body: String,
 }
 
+impl Record {
+    /// 上限で数えるバイト数（表示の語・名・本文の UTF-8 の長さの和）。
+    pub(crate) fn counted_bytes(&self) -> usize {
+        self.label.len() + self.name.len() + self.body.len()
+    }
+}
+
 /// 種別ごとに残す件数の上限。
 pub(crate) const PER_KIND_CAP: usize = 1000;
 
@@ -269,6 +293,8 @@ pub struct History {
     last_id: u64,
     /// 添え字は `Kind` の宣言順。
     rows: [VecDeque<Arc<Record>>; 5],
+    /// 種別ごとの `counted_bytes` の和（`rows` と同じ添え字）。
+    bytes: [usize; 5],
 }
 
 impl History {
@@ -276,24 +302,34 @@ impl History {
         History {
             last_id: 0,
             rows: [const { VecDeque::new() }; 5],
+            bytes: [0; 5],
         }
     }
 
-    /// 番号を振って積む。その種別が上限なら最古の 1 件を捨ててから積む。振った番号を返す。
-    pub fn push(&mut self, at: Stamp, draft: Draft) -> u64 {
-        self.last_id += 1;
-        let row = &mut self.rows[draft.kind as usize];
-        if row.len() >= PER_KIND_CAP {
-            row.pop_front();
+    /// 番号を振って積む。欄は [`fit_text`] で切り詰める。その種別の件数かバイトの和が
+    /// 上限を超えたら、最古から捨てて収める。振った番号を返す。
+    pub fn push(&mut self, at: Stamp, mut draft: Draft) -> u64 {
+        for s in [&mut draft.label, &mut draft.name, &mut draft.body] {
+            fit_text(s);
         }
-        row.push_back(Arc::new(Record {
+        self.last_id += 1;
+        let k = draft.kind as usize;
+        let record = Arc::new(Record {
             id: self.last_id,
             at,
             kind: draft.kind,
             label: draft.label,
             name: draft.name,
             body: draft.body,
-        }));
+        });
+        self.bytes[k] += record.counted_bytes();
+        self.rows[k].push_back(record);
+        while self.rows[k].len() > PER_KIND_CAP || self.bytes[k] > PER_KIND_BYTE_CAP {
+            let Some(old) = self.rows[k].pop_front() else {
+                break;
+            };
+            self.bytes[k] -= old.counted_bytes();
+        }
         self.last_id
     }
 
@@ -581,3 +617,7 @@ mod convention_tests;
 #[cfg(test)]
 #[path = "log_history_capture_tests.rs"]
 mod capture_tests;
+
+#[cfg(test)]
+#[path = "log_history_cap_tests.rs"]
+mod cap_tests;

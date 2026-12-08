@@ -359,6 +359,42 @@ fn last_running_empty_string_reads_as_absent() {
 }
 
 #[test]
+fn raw_load_returns_alias_values_a_fixed_writer_put_and_empty_without_a_root() {
+    use crate::kvs::{KvsDirect, WriteOutcome};
+    let (_mem, backend) = mem();
+    let roots = ScopeRoots {
+        app: Some(PathBuf::from(r"C:\偽の置き場\persist-alias-app")),
+        ..ScopeRoots::default()
+    };
+    let kvs = KvsDirect::open(roots.clone(), backend.clone());
+    assert_eq!(
+        kvs.set(PersistScope::App, "areka.alias.ghost", r"D:\a"),
+        WriteOutcome::Refused
+    );
+    assert_eq!(
+        kvs.put(
+            PersistScope::App,
+            &[
+                ("areka.alias.ghost", r"D:\a|D:\b"),
+                ("areka.alias.shell", r"emo2>D:\s"),
+            ]
+        ),
+        WriteOutcome::Written
+    );
+    let mut raw = load_scope_raw(PersistScope::App, &roots, &backend);
+    raw.sort();
+    assert_eq!(
+        raw,
+        vec![
+            ("areka.alias.ghost".to_string(), r"D:\a|D:\b".to_string()),
+            ("areka.alias.shell".to_string(), r"emo2>D:\s".to_string()),
+        ]
+    );
+    assert!(load_scope(PersistScope::App, &roots, &backend).is_empty());
+    assert!(load_scope_raw(PersistScope::Ghost, &roots, &backend).is_empty());
+}
+
+#[test]
 fn removing_keys_keeps_the_others() {
     let (_mem, backend) = mem();
     let roots = ghost_roots("remove");

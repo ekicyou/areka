@@ -21,7 +21,7 @@ fn wired_two_scopes() -> (World, GhostSeatId, mpsc::Receiver<areka_kanade::Kanad
     );
     let seat = GhostSeatId::FIRST;
     let (tx, rx) = mpsc::channel();
-    wire_mouse_input(&mut world, tx);
+    wire_mouse_input(&mut world, tx, "");
     wire_balloon_choice(&mut world);
     bind_pending_input(&mut world, seat);
     (world, seat, rx)

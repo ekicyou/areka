@@ -30,7 +30,7 @@ pub fn put_fake_input_for_test(world: &mut World, seat: GhostSeatId) -> FakeInpu
     let (dispatcher_tx, dispatcher) = mpsc::channel();
     let (no_user_break, flag_rx) = mpsc::channel();
     let (lifecycle_tx, lifecycle) = mpsc::channel();
-    areka_input::wire_mouse_input(world, kanade_tx.clone());
+    areka_input::wire_mouse_input(world, kanade_tx.clone(), "");
     areka_input::balloon::wire_balloon_choice(world);
     areka_input::choice_drain::wire_choice_drain(world, dispatcher_tx);
     areka_input::user_break::wire_user_break(

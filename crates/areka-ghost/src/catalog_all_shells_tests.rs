@@ -52,3 +52,35 @@ fn all_shells_include_menu_hidden_while_list_shells_excludes_it() {
         .collect();
     assert_eq!(folders, ["master"]);
 }
+
+#[test]
+fn shell_at_reads_one_folder_or_names_the_reason() {
+    let tmp = TempPath::new("catalog-shell-at");
+    let master = tmp.path().join("master");
+    let secret = tmp.path().join("secret");
+    put(
+        &master.join("descript.txt"),
+        b"charset,UTF-8\nname,Master\n",
+    );
+    put(
+        &secret.join("descript.txt"),
+        b"charset,UTF-8\nmenu,hidden\n",
+    );
+    fs::create_dir_all(tmp.path().join("empty")).unwrap();
+
+    let entry = shell_at(&master, false).expect("シェル");
+    assert_eq!(entry.dir, master);
+    assert_eq!(entry.identity.folder, "master");
+    assert_eq!(entry.identity.name.as_deref(), Some("Master"));
+
+    assert_eq!(shell_at(&secret, false), Err("hidden"));
+    assert_eq!(
+        shell_at(&secret, true).map(|s| s.identity.folder),
+        Ok("secret".into())
+    );
+    assert_eq!(shell_at(&tmp.path().join("nowhere"), true), Err("missing"));
+    assert_eq!(
+        shell_at(&tmp.path().join("empty"), true),
+        Err("no_descript")
+    );
+}

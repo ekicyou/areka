@@ -87,3 +87,10 @@
 - GPU の試験は実 GPU で回す。WARP の案は出さない。
 - 高負荷の再現は何度も回さない。2 回目からは赤の出た試験だけに絞って短く回す。所要時間は先に伝える。
 - 全体テストや並べて回す再現は、排他テストの机を取って行う。
+
+## 申し送り（dev-folder-alias より）
+
+- **件 1**: 全体テスト（`x64 workspace tests`）の中でだけ、`crates/areka-emo-text/tests/visual_tree_answer_test.rs` の `emo2_horizontal_typing_and_arrow_scrolls_match_a_fresh_region` が 1 回赤になった（2026-12-08・`dev-folder-alias` の最終検証・コミット `a866bed51`）。同じ試験を `cargo test -p areka-emo-text --test visual_tree_answer_test` で単独に回すと 20 本とも緑。
+  - 出た文: `Case { sample: Emo2, vertical: false, k: 2.0 } タイプライター t=TimeSpan(37000000): 区画 0 と 19 の画素が 6 個違う（最初は x=96 y=83: [0, 0, 0, 255] と [0, 0, 0, 0]）`。読み戻しの片方で描いた画素が無い形で、Current State の `emit_promotion_tests.rs` の `[0, 0, 0, 0]` の赤と同じ向き。
+  - 触る場所は `wintf` の外（`areka-emo-text` の試験）だが、GPU の描画の読み戻しが負荷の下で欠ける同じ根の疑いがあるので、ここで一緒に見る。根が別と分かったら分けてよい。
+- **件 2**（dwrite-metrics-cache-cap より）: 同じ `visual_tree_answer_test.rs` の `emo2_horizontal_phrase_wrap_with_scroll_matches_a_fresh_region` が、全体テストの中でだけ 1 回赤になった（2026-12-08・`dwrite-metrics-cache-cap` の最終検証）。出た文は k=2.0・12 字目・区画 0 と 1 の画素が 14 個違う（最初は `[0, 0, 0, 0]` と `[0, 0, 0, 255]`）。単独に回すと 20 本とも緑。main と枝の同じバイナリを 3 本ずつ同時に 10 回（各 30 本）回しても両方とも赤は 0 本で、件 1 と同じ根（負荷の下の読み戻しの欠け）の疑い。

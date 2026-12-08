@@ -611,6 +611,7 @@ fn replacement_by_a_choice_is_detected_apart_from_the_one_generation_stale_slot(
         }),
         &cfg(),
     );
+    let actions = crate::schedule::translate_test_support::strip_answer(&actions);
     assert_eq!(actions.len(), 1, "選択はカスケードの GET を 1 件送る");
     expect_get_call(&actions[0]);
     let (s, _) = reply(

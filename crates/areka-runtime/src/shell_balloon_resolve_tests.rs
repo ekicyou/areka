@@ -406,3 +406,40 @@ fn balloon_candidates_put_the_ghost_inner_first() {
         "lastinstalled も中を引く"
     );
 }
+
+/// 並びの候補は今のゴーストに結び付いたシェルのエイリアスが先で、同じ名前のゴーストの中のシェルは
+/// 隠れる。エイリアスの `menu,hidden` には隠しの印が付き、別のゴーストのエイリアスは出ない。
+#[test]
+fn shell_candidates_in_take_this_ghosts_aliases_only() {
+    let (temp, root) = plant_ghost();
+    let ghost = root.ghost_dir("A");
+    let dev = temp.path().join("dev");
+    write_descript(&dev.join("summer"), "name,開発の夏服");
+    write_descript(&dev.join("wip"), "name,作業中\r\nmenu,hidden");
+    write_descript(&dev.join("other"), "name,よそ");
+    let alias = |ghost: &str, leaf: &str| areka_ghost::ShellAlias {
+        ghost: ghost.to_owned(),
+        dir: dev.join(leaf),
+    };
+    let roots = areka_ghost::BasewareRoots::single(root.dir().to_path_buf()).with_aliases(
+        areka_ghost::Aliases {
+            shells: vec![alias("a", "summer"), alias("a", "wip"), alias("B", "other")],
+            ..Default::default()
+        },
+    );
+    let listed: Vec<(String, PathBuf, bool)> = shell_candidates_in(&roots, &ghost)
+        .into_iter()
+        .map(|c| (c.folder, c.dir, c.hidden))
+        .collect();
+    let shell = ghost.join("shell");
+    assert_eq!(
+        listed,
+        vec![
+            ("master".to_owned(), shell.join("master"), false),
+            ("secret".to_owned(), shell.join("secret"), true),
+            ("summer".to_owned(), dev.join("summer"), false),
+            ("wip".to_owned(), dev.join("wip"), true),
+        ],
+        "エイリアスの summer が中の summer を隠し、ゴースト B の other は出ない"
+    );
+}

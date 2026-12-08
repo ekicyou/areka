@@ -232,7 +232,7 @@ pub fn resolve_boot_with(
         let roots = std::iter::once(areka_ghost::BasewareRoot::temporary(dir.clone()))
             .chain(resolved.roots.roots().iter().cloned())
             .collect();
-        resolved.roots = areka_ghost::BasewareRoots::new(roots);
+        resolved.roots = resolved.roots.with_roots(roots);
         resolved.status.insert(
             0,
             crate::roots::RootStatus {
@@ -257,10 +257,9 @@ pub fn resolve_boot_with(
 
     // 隠れの記録は目録を読む。argv でゴーストを渡した起動は目録の外なので読まない。
     if argv_ghost.is_none() {
-        report::log_hidden(
-            &areka_ghost::catalog_roots::survey(&resolved.roots).hidden,
-            ReportOccasion::Boot,
-        );
+        let survey = areka_ghost::catalog_roots::survey(&resolved.roots);
+        report::log_hidden(&survey.hidden, ReportOccasion::Boot);
+        report::log_shell_hidden(&survey.shell_hidden);
     }
     if let Some(argv) = argv_ghost.filter(|argv| !catalog::is_ghost_dir(argv)) {
         return Err(AlertScene::GhostMissing {
@@ -465,7 +464,7 @@ fn point_ghost(value: &str, roots: &areka_ghost::BasewareRoots) -> Pointed {
 ///
 /// 記憶・descript の 2 鍵・同梱・並びの和の一覧は、段が当たるかどうかに関わらず先にまとめて読み、
 /// 判断と「当たらなかった」の記録は鎖（`boot_resolve::resolve_balloon`）に任せる。候補は
-/// `balloons_for`（ゴーストのフォルダの中の `balloon\` が先・根の和が後・同じフォルダ名の根は外す）。
+/// `balloons_for`（エイリアス・ゴーストのフォルダの中の `balloon\` が先・根の和が後・上の段と同じフォルダ名の根は外す）。
 /// 外した根の項目は 1 件ごとに info `ghost_balloon_hides_root` を残す（起動と切替でだけ）。
 /// 「当たらなかった」の記録の置き場は根の列だけ。
 pub fn resolve_balloon_for_ghost(
@@ -487,7 +486,7 @@ pub fn resolve_balloon_for_ghost(
             folder = h.folder.as_str(),
             hidden = %h.hidden.display(),
             by = %h.by.display(),
-            "[boot_config] ゴーストの中のバルーンが根の同じフォルダ名を隠した"
+            "[boot_config] 上の段のバルーンが根の同じフォルダ名を隠した"
         );
     }
     boot_resolve::resolve_balloon(

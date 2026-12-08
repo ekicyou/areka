@@ -21,6 +21,7 @@
 
 use super::choice::{CascadePlan, choice_deadline, plan_cascade};
 use super::{Action, CascadeNext, ChoicePhase, ChoiceState, Input, Phase, State, events};
+use crate::answer::{AcceptedAnswer, AnswerKind};
 use crate::msg::{
     ChoiceInput, CloseReason, KanadeConfig, MouseEventKind, MouseInput, ShioriCall, ShioriOutcome,
 };
@@ -323,6 +324,14 @@ pub(super) fn on_choice(mut state: State, input: ChoiceInput) -> (State, Vec<Act
     // ここで明示的に与える——`State::snapshot()` をそのまま呼ぶとカスケード段の GET から
     // `choosing` が落ちる（`choosing` の源は `Waiting|Cascading|TimeoutInFlight` の全段）。
     let snapshot = state.snapshot_with_choice(true);
+    let answer = Action::Answered(AcceptedAnswer {
+        kind: AnswerKind::Choice,
+        id: input.id.clone(),
+        text: input.label.clone(),
+        references: input.references.clone(),
+        scope: input.scope,
+        to_ghost: !matches!(plan, CascadePlan::Script),
+    });
     let (call, next) = match plan {
         CascadePlan::Script => {
             // イベントを発行せず、台本があれば新しいトークを始める。結末の記録を解決の記録より
@@ -335,6 +344,7 @@ pub(super) fn on_choice(mut state: State, input: ChoiceInput) -> (State, Vec<Act
             };
             let mut actions = vec![resolve_choice(talk_id, input.id, outcome)];
             actions.extend(start);
+            actions.push(answer);
             return (state, actions);
         }
         // 任意名 1 段のみ（先行 Ex／無印を発行しない）。ID はイベント名側が運ぶため
@@ -362,7 +372,7 @@ pub(super) fn on_choice(mut state: State, input: ChoiceInput) -> (State, Vec<Act
         next,
     };
     state.choice = Some(ledger);
-    (state, vec![Action::ShioriRequest(call)])
+    (state, vec![Action::ShioriRequest(call), answer])
 }
 
 /// カスケード応答の処理（origin 非依存）。
@@ -900,6 +910,10 @@ mod flow_tests;
 #[cfg(test)]
 #[path = "steady_choice_tests.rs"]
 mod choice_tests;
+
+#[cfg(test)]
+#[path = "steady_answer_tests.rs"]
+mod answer_tests;
 
 #[cfg(test)]
 #[path = "steady_choice_timeout_tests.rs"]

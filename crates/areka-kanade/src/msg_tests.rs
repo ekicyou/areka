@@ -127,8 +127,8 @@ fn kanade_config_new_supplies_documented_defaults() {
         "vanish_count default must be 0 (OnFirstBoot Ref0)"
     );
     assert!(
-        config.first_boot_epilogue.is_empty(),
-        "first_boot_epilogue default must be empty (何も添付しない)"
+        config.boot_record.is_none(),
+        "boot_record default must be None (書かない)"
     );
     // script 種別の記録の名は結線側が入れる（既定は空文字）。
     assert_eq!(config.ghost_name, "");

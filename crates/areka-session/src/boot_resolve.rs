@@ -398,13 +398,42 @@ fn ghost_roots(ghost_dir: &Path) -> ScopeRoots {
     }
 }
 
-/// 起動のシェル。記憶の名の `shell/<名>/descript.txt` が在ればその名
-/// （`menu,hidden` でも可）・記憶が無ければ `None`（既定のシェル）。記憶の先が無いか、名前が
-/// `shell/` の下の 1 段のフォルダ名でない（`..`・区切り・絶対パス＝壊れた記憶）ときは
-/// `warn!` 1 件で `None`。記憶は起動の成功（`LastUsed::record`）が既定のシェルへ書き直す。
-/// シェル名つきの解決は名前を検査しないので、ここが `shell/` の外を指す名前を止める。
-pub(crate) fn decide_boot_shell(ghost_dir: &Path) -> Option<String> {
-    let name = read_last_shell(ghost_dir)?;
+/// 組み直しと読み直しのシェルの欄。今のシェルのフォルダ名がこのゴーストのシェルのエイリアスに当たれば
+/// 先の絶対パス、当たらなければ名前のまま。
+pub(crate) fn running_shell_field(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+    folder: Option<String>,
+) -> Option<String> {
+    folder.map(|name| {
+        roots
+            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, Some(&name)))
+            .map_or(name, |dir| dir.to_string_lossy().into_owned())
+    })
+}
+
+/// 起動のシェル。記憶の名前がこのゴーストのシェルのエイリアスに当たればその先の絶対パス。
+/// 当たらなければ記憶の名の `shell/<名>/descript.txt` が在ればその名（`menu,hidden` でも可）。
+/// 記憶が無ければ既定のシェル名のエイリアスの先、それも無ければ `None`（既定のシェル）。記憶の先が
+/// 無いか、名前が `shell/` の下の 1 段のフォルダ名でない（`..`・区切り・絶対パス＝壊れた記憶）ときは
+/// `warn!` 1 件で既定のシェル（エイリアスがあればその先）。記憶は起動の成功（`LastUsed::record`）が
+/// シェルのフォルダの末尾で書き直す。シェル名つきの解決は名前を検査しないので、ここが `shell/` の外を
+/// 指す名前を止める。
+pub(crate) fn decide_boot_shell(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+) -> Option<String> {
+    let alias = |name: Option<&str>| {
+        roots
+            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, name))
+            .map(|dir| dir.to_string_lossy().into_owned())
+    };
+    let Some(name) = read_last_shell(ghost_dir) else {
+        return alias(None);
+    };
+    if let Some(dir) = alias(Some(&name)) {
+        return Some(dir);
+    }
     let mut parts = Path::new(&name).components();
     let single = matches!(
         (parts.next(), parts.next()),
@@ -420,7 +449,7 @@ pub(crate) fn decide_boot_shell(ghost_dir: &Path) -> Option<String> {
         expected = %descript.display(),
         "[boot_resolve] 前回のシェルが見つからないので既定のシェルで起動します（起動に成功すれば記憶は既定のシェルへ書き直ります）"
     );
-    None
+    alias(None)
 }
 
 fn app_roots(app_profile_dir: &Path) -> ScopeRoots {

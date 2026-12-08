@@ -249,7 +249,6 @@ where
         let StartTalk {
             script,
             talk_id,
-            epilogue,
             // 出どころは運ぶだけで再生の層は解釈しない。
             origin: _,
             // strict の印は再生の振る舞いを変えない。記録するかだけを決める。
@@ -274,14 +273,9 @@ where
             None => compile(&areka_parsers::sakura::parse(&script), &self.system_vars),
         };
 
-        // epilogue を compile 後・空判定**前**に末尾 carrier cue として付加する。
-        // `epilogue.is_empty()` なら恒等（既存経路完全不変）。epilogue-only talk（空 script＋epilogue）は
-        // ここで 1 cue 以上の非空 sheet になり、通常再生して即時完走する（空判定を通過する）。
-        let sheet = crate::compile::append_epilogue(compiled.sheet, &epilogue);
-
         // 空 sheet: 時間軸駆動せず即終端。end は Ended 固定でなく compiled.end
-        // （裸の `\-` は空 sheet＋Quit）。epilogue 付加後も空なら epilogue も空（恒等）ゆえ従来挙動。
-        if sheet.is_empty() {
+        // （裸の `\-` は空 sheet＋Quit）。
+        if compiled.sheet.is_empty() {
             // 合図の無い strict の台本: 控えは全部「最後の合図より後ろ」なので終わりの前に記録する。
             self.finish_strict();
             self.send_done(talk_id, compiled.end, false);
@@ -291,7 +285,7 @@ where
         // 非空 sheet: 刻印は初回 Tick に遅延（アンカー＝初回注入時刻）。台本を保持して継続。
         self.phase = TalkPhase::Armed {
             talk_id,
-            sheet,
+            sheet: compiled.sheet,
             end: compiled.end,
         };
         ControlFlow::Continue(())

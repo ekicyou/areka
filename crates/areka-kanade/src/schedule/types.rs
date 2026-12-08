@@ -124,6 +124,8 @@ pub(crate) enum Input {
         /// 値の列（欠番は空文字列・詰めない）。
         references: Vec<String>,
     },
+    /// 台本が名前を書いたイベント。判断は [`super::script_raise::on_script_raise`] が持つ。
+    ScriptRaise(crate::msg::ScriptRaise),
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した
@@ -420,6 +422,10 @@ pub(crate) enum Action {
     ArmChoiceWake(TimePoint),
     /// 運行の通知を UI へ送る（シェルは停止通知と同じ送出端へそのまま流す）。
     Notice(crate::change::KanadeNotice),
+    /// 起動の記録を書かせる（殻が [`KanadeConfig::boot_record`](crate::msg::KanadeConfig) の書き手を呼ぶ）。
+    RecordBoot,
     /// 翻訳の依頼（殻が `OnTranslate` を往復させ、結果を [`Input::TranslateDone`] で再投入する）。
     Translate(translate::TranslateRequest),
+    /// 受理した選択肢・アンカーの答え（殻がゴースト名を添えて外の口へ渡す）。
+    Answered(crate::answer::AcceptedAnswer),
 }

@@ -22,20 +22,7 @@ pub use origin::{ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TalkId(pub u64);
 
-/// 台本末尾へ付加する汎用コマンド（`\!` キャリアの typed 前段。搬送のみ・解釈しない）。
-///
-/// name で消費側が選別し、tokens は不透明な文字列列として運ぶ（この層では解釈しない）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EpilogueCommand {
-    pub name: String,
-    pub tokens: Vec<String>,
-}
-
 /// talk 起動要求（kanade → dispatcher → sakura）。reply を同梱しない。
-///
-/// `epilogue` は compile 後の CueSheet 末尾（最終 offset・duration 0）へ carrier cue として
-/// 付加される汎用コマンド列。既定は空（従来挙動）。空でない場合のみ末尾へ付く。
-/// スクリプト文字列末尾への追記ではないため、`\e` による End 切詰めでも脱落しない。
 ///
 /// `origin` は台本 1 つの出どころと実効のレベル。kanade が送った後は誰も書き換えず、
 /// 再生の層は運ぶだけで解釈しない。
@@ -46,19 +33,17 @@ pub struct EpilogueCommand {
 pub struct StartTalk {
     pub talk_id: TalkId,
     pub script: String,
-    pub epilogue: Vec<EpilogueCommand>,
     pub origin: ScriptOrigin,
     pub strict: bool,
     pub meta: TalkMeta,
 }
 
 impl StartTalk {
-    /// epilogue なし・出どころはゴースト自身・strict は偽の従来形コンストラクタ。
+    /// 出どころはゴースト自身・strict は偽の従来形コンストラクタ。
     pub fn new(talk_id: TalkId, script: impl Into<String>) -> Self {
         Self {
             talk_id,
             script: script.into(),
-            epilogue: Vec::new(),
             origin: ScriptOrigin::GHOST,
             strict: false,
             meta: TalkMeta::default(),

@@ -15,8 +15,7 @@ use crate::talk::TalkId;
 /// 台本が 1 文字以上なら新しいトークを始めて `Some(再生開始の行動)` を返し、空なら何も始めず
 /// （状態を変えず）`None` を返す。どちらの結末でも記録を 1 件以上出す。
 ///
-/// - 第 3 引数以降（`input.references`）は台本に含めず、どこへも渡さない。あれば数だけを警告
-///   `choice_script_unused_args` に残す（括り忘れに気付けるように）。
+/// - 第 3 引数以降（`input.references`）は台本に含めず、どこへも渡さない（記録も出さない）。
 /// - 新しいトークを始めたら、元のトークの番号が `prev_talk` に 1 世代だけ控えられる（`start_talk` が入れる）
 ///   （元のトークの遅れた完了の知らせをエラーにしないため。選択肢のイベントが台本を返した
 ///   ときと同じ）。
@@ -25,20 +24,10 @@ pub(in crate::schedule) fn begin(
     prev_talk_id: TalkId,
     input: &ChoiceInput,
 ) -> Option<Action> {
-    if !input.references.is_empty() {
-        tracing::warn!(
-            target: "kanade",
-            event = "choice_script_unused_args",
-            choice_id = %input.id,
-            talk_id = prev_talk_id.0,
-            count = input.references.len(),
-            "script: の選択肢の第 3 引数以降は使わない（台本に , を含めるなら \"…\" で括る）"
-        );
-    }
     // 判定は `on_choice` が済ませているので `None` は起きないが、起きても空と同じに扱う。
     let script = script_body(&input.id).unwrap_or("");
     if script.is_empty() {
-        tracing::warn!(
+        tracing::info!(
             target: "kanade",
             event = "choice_script_empty",
             choice_id = %input.id,

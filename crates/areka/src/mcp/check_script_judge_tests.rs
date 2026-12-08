@@ -552,13 +552,18 @@ fn text_after_end_and_quit_is_still_judged() {
 #[test]
 fn ordinary_script_reports_only_the_raise_nobody_handles() {
     assert_eq!(
-        check(r"\0\s[0]こんにちは。\w9\1\s[10]やあ。\n[half]\![raise,OnX]%username\e")
+        check(r"\0\s[0]こんにちは。\w9\1\s[10]やあ。\n[half]\![raiseother,OnX]%username\e")
             .iter()
             .map(|d| d.kind)
             .collect::<Vec<_>>(),
-        // `\![raise]` は表に担当が無い。
+        // `\![raiseother]` は表に担当が無い。
         [Kind::UnknownCommand]
     );
+}
+
+#[test]
+fn raise_and_notify_are_known_commands() {
+    assert!(check(r"\0\![raise,OnX,a,b]\![notify,OnY]\e").is_empty());
 }
 
 /// strict の 16 の点はどれも、同じ綴りの診断の種類へ写る。
