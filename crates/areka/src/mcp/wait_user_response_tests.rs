@@ -460,7 +460,7 @@ fn waiter_gets_the_empty_answer_at_its_deadline() {
 }
 
 #[test]
-fn push_of_an_unwatched_kind_neither_wakes_nor_queries() {
+fn unmoved_latest_skips_the_query_and_an_unwatched_push_does_not_wake() {
     let base = Instant::now();
     let mut h = history();
     let (w, _pending) = waiter(&h, "A", base);
