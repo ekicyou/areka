@@ -17,7 +17,7 @@
 
 | 項目 | 正典の記述（要約） | 出どころ |
 | ---- | ---- | ---- |
-| 新旧定義の違い | 新定義の変更点は 4 つ。⑴ SERIKO の定義行を全て `animation` の語から始める ⑵ pattern定義の欄の順が変わり、描画メソッドが先頭へ移った ⑶ ウェイトの単位が「10ミリ秒から1ミリ秒に変更された」 ⑷ `alternativestart` の括弧が `[]` から `()` へ。加えて descriptブレスに `version,1` が要る。SSP は「新旧定義を混在させるとエラーとなる」 | https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_seriko-redefine |
+| 新旧定義の違い | 新定義の変更点は 4 つ。⑴ SERIKO の定義行を全て `animation` の語から始める ⑵ pattern定義の欄の順が変わり、描画メソッドが先頭へ移った ⑶ ウェイトの単位が「10ミリ秒から1ミリ秒に変更された」 ⑷ `alternativestart` の括弧が `[]` から `()` へ。加えて descriptブレスに `version,1` が要る。SSP は「新旧定義を混在させるとエラーとなる」（2026-12-08 の測りでは、今の SSP は止めずに両方を動かし警告を 1 件出す＝`research.md` §8） | https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_seriko-redefine |
 | `version,*` | 「0でSERIKO/1.x系書式（旧定義）、1でSERIKO/2.0書式」。既定値は 0 | https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#version （旧 URL https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#version%2C* ） |
 | `animation*.interval` | 旧定義は `*interval,インターバル` | https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#animation-star-.interval |
 | `animation*.pattern*` | 旧定義は `*pattern*,サーフェスID,ウェイト,描画メソッド,X座標,Y座標`。ウェイトは SSP のみ「最小ウェイト-最大ウェイト」とも書け、「最小～最大間でランダムに選択される」 | https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#animation-star-.pattern-star |
@@ -29,7 +29,7 @@
 正典が書いていない点のうち、この spec が areka の読みとして決める点（`doc/COMPAT_ARCHITECTURE.md` §8 に残す）:
 
 - 旧書式の行か新しい書式の行かは、行の形（キーが数字で始まり `interval`・`pattern`・`option` が続くか、`animation` で始まるか）で見分け、版の宣言では読み分けない。
-- 新旧の行が混ざったシェルも、SSP のようにエラーにせず両方を読み、記録を残す。
+- 新旧の行が混ざったシェルも、エラーにせず両方を読み、記録を残す（今の SSP も同じ振る舞い）。
 - ウェイトの `最小-最大` の両端の大小が逆の書き方・片側が数でない書き方の扱い（要件 6）。
 
 正典で読めない点は、設計の前に SSP の MCP で測って決める（要件 8）。
@@ -47,7 +47,7 @@
   - `exclusive` の働き（他のアニメーションを止める・始めさせない）。新しい書式の `animation*.option` も今の areka は働かせていない（`seriko-pattern-calls` の Out of scope と同じ）。この spec は旧書式の `*option` の行を新しい書式の行と同じ扱いにし、新旧どちらの option の行も働かせていないことを記録に残すところまで（要件 4）。option の働き（`exclusive`・`background`・`shared-index`）は持ち主の spec が無いので、要件の確定の後に `/kiro-discovery` で別の spec として起票する。
   - 新しい書式で `animation` の後ろの語が知らない語の行（例 `animation0.foo`）の扱い。今のまま変えない。
   - pattern定義のオプション（`--alpha` など）。新しい書式だけの書き方なので、旧書式の行では読まない。
-  - 旧書式の検体を使う実機の確かめ。ぱすたのシェル・`vendors/sample_ghost` の書庫・テストの検体に旧書式の行は 0 で、確かめは作った検体の決定論のテストで行う（C37 の割り込みの条件＝静かな机も長い走りも要らない）。
+  - 本物の旧書式のシェルをリポジトリに置くこと。開発者の SSP のフォルダの `alto_test`（旧書式の行 1049 行・宣言なし）は出どころと許諾を確かめていないので写さず、実機の確かめ（要件 9.5）では worktree の `target\` の下に写して使うだけにする。決定論のテストは手で作った検体で行う。
 - **Adjacent expectations**:
   - 呼び出しの 7 語の相手の欄の読み（`(…)`・`[…]`・`,`・`.`）は `seriko-pattern-calls` が着地させた読みをそのまま使う。この spec は旧書式の行で相手の欄がどこにあるかを決めるだけで、読み方は変えない。
   - 同じウェーブの `windows-rs-migration` とは、触るクレートが重ならない約束がある（ロードマップの C37）。この spec は依存を足さず、`windows` 系の型を新しく使わない。
@@ -111,7 +111,7 @@
 1. The areka shall 旧書式の行と新しい書式の行を行の形で見分け、descriptブレスの `version` の宣言の有無や値によって読む・読まないを変えない（`seriko-pattern-calls` の要件 2.7 を保つ）。
 2. When 1 つのシェルの中に旧書式の行と新しい書式の行の両方があるとき, the areka shall 両方を読み、新旧の混在を名指す警告の記録をシェルにつき 1 件残す。
 3. If descriptブレスに `version,1` と明示したシェルに旧書式の行があるとき、または `version,0` と明示したシェルに新しい書式の行があるとき, then the areka shall その行を読んだうえで、宣言と行の書式の食い違いを名指す警告の記録をシェルにつき 1 件残す。
-4. While descriptブレスに `version` の宣言が無い間, the areka shall 宣言の無いことだけを理由にした記録を残さない。
+4. If descriptブレスに `version` の宣言が無いシェルに新しい書式の行があるとき, then the areka shall 宣言の無いシェルを ukadoc の既定値どおり `version,0` として扱い、宣言と行の書式の食い違いを名指す警告の記録をシェルにつき 1 件残す（宣言が無く旧書式の行だけのシェルには記録を残さない）。
 5. When 旧書式の行と新しい書式の行が同じアニメーションの番号を使うとき, the areka shall それらを 1 つのアニメーションへ束ねる。
 
 ### Requirement 6: ウェイトの範囲から再生のたびに選ぶ
@@ -133,6 +133,7 @@
 11. When `runonce` のアニメーションの長さ（書き出しの終わり）を決めるとき, the areka shall その再生で選んだ待ちの合計を使う。
 12. When 時刻 0 の見え方（止まっているときに出すコマ・`import` の最初の絵）を決めるために待ちが 0 かを見るとき, the areka shall 範囲の最小の値で判定する。
 13. While シェルのどの pattern定義もウェイトの範囲を持たない間, the areka shall 待ちを選ぶための乱数を引かず、interval の抽選・呼び出しの選びの乱数の並びを今と同じに保つ。
+14. If 新旧どちらかの書式の pattern定義のウェイトが範囲でなく、数として読めない（例 `abc`）とき, then the areka shall 待ちを 0 にし、欄の原文を名指す警告の記録を 1 件残す（今の黙って 0 にする扱いを改める）。
 
 ### Requirement 7: 記録なしに捨てない
 
@@ -163,3 +164,4 @@
 2. The areka shall 要件 1〜7 の各受け入れ基準を、実時間・実乱数・実ファイルに依らない決定論の試験で確かめる。
 3. When この spec が着地するとき, the 開発の進め方 shall 網羅台帳の該当行（`version,*`・`animation*.interval`・`animation*.pattern*`・`animation*.option,オプション`・`animation*.option,exclusive`・`animation*.option,background`・`animation*.option,shared-index`・`alternativestart` の旧定義に関わる記述）の状態と注記を実装に合わせて直す。
 4. When この spec が着地するとき, the 開発の進め方 shall 要件の Introduction に挙げた areka の読みとして決めた点を `doc/COMPAT_ARCHITECTURE.md` §8 に行を足して残す。
+5. When ウェイトの範囲（要件 6）の実装が終わったとき, the 開発の進め方 shall 開発者の SSP のフォルダの旧書式のシェル `alto_test` を worktree の `target\` の下に写し、areka で 1 回だけ短く実機で走らせ（排他テストの机を取り、走りの間だけ画面上端に帯を出す）、旧書式のアニメーションが動くことと、この spec の警告の記録が意図どおりの数だけ出ることを記録で確かめる。
