@@ -6,44 +6,27 @@
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use windows::Win32::Foundation::{DWRITE_E_NOCOLOR, E_FAIL, E_INVALIDARG};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-    D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-    ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext, ID2D1DeviceContext4, ID2D1DeviceContext7,
-    ID2D1Image, ID2D1SolidColorBrush, ID2D1SvgGlyphStyle,
-};
-use windows::Win32::Graphics::DirectWrite::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows_core::{BOOL, IUnknown, Interface, Ref, Result, implement};
+use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, Result, implement};
 use windows_numerics::{Matrix3x2, Vector2};
 use wintf::ecs::color::linear_to_srgb;
 use wintf::ecs::color_effects::degamma_image;
 
-const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
-    DWRITE_GLYPH_IMAGE_FORMATS_PNG.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8.0,
-);
-const COLOR_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
-    DWRITE_GLYPH_IMAGE_FORMATS_COLR.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_SVG.0
-        | BITMAP_FORMATS.0,
-);
+use crate::bindings::*;
+
+const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_PNG
+    | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
+    | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
+    | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8;
+const COLOR_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_COLR
+    | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE
+    | DWRITE_GLYPH_IMAGE_FORMATS_SVG
+    | BITMAP_FORMATS;
 /// どの口でも頼める形（塗りの木を頼めるのは `IDWriteFactory8` だけ）。
-const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS(
-    DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_CFF.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_COLR.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_SVG.0
-        | BITMAP_FORMATS.0,
-);
+const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE
+    | DWRITE_GLYPH_IMAGE_FORMATS_CFF
+    | DWRITE_GLYPH_IMAGE_FORMATS_COLR
+    | DWRITE_GLYPH_IMAGE_FORMATS_SVG
+    | BITMAP_FORMATS;
 
 /// 行の的と、開いている色つきの字形の続きの絵（`None` なら的へ直に描いている）。
 struct Painter {
@@ -87,7 +70,7 @@ pub(super) fn draw_layout(
 fn draw_with(layout: &IDWriteTextLayout, painter: Arc<Painter>, origin: Vector2) -> Result<()> {
     let renderer: IDWriteTextRenderer1 = ArtRenderer(Arc::clone(&painter)).into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
-    let drawn = unsafe { layout.Draw(None, &renderer, origin.X, origin.Y) };
+    let drawn = unsafe { layout.Draw(None, &renderer, origin.x, origin.y) }.ok();
     // 失敗しても的と変換を戻す。
     let closed = painter.to_row();
     // SAFETY: 描いている最中の DC の変換を戻す。
@@ -159,14 +142,14 @@ impl Painter {
             self.dc.SetTarget(&self.row);
             self.dc.SetTransform(&Matrix3x2::identity());
         }
-        let image = art
-            .cast::<ID2D1Image>()
-            .and_then(|art| degamma_image(&self.dc, &art));
+        let dc: &ID2D1DeviceContext = &self.dc;
+        let art: &ID2D1Image = &art;
+        let image = degamma_image(dc, art);
         if let Ok(image) = &image {
             // SAFETY: 描いている最中の DC へ、生きている効果の出力を 1:1 に描く。
             unsafe {
                 self.dc.DrawImage(
-                    image,
+                    image.as_interface::<ID2D1Image>(),
                     None,
                     None,
                     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
@@ -243,15 +226,16 @@ impl Painter {
         // SAFETY: 生きている解析器が、生きている行列へ書くだけ。
         unsafe {
             self.analyzer
-                .GetGlyphOrientationTransform(angle, sideways, origin.X, origin.Y, &mut m)?;
+                .GetGlyphOrientationTransform(angle, sideways, origin.x, origin.y, &mut m)
+                .ok()?;
         }
         let turn = Matrix3x2 {
-            M11: m.m11,
-            M12: m.m12,
-            M21: m.m21,
-            M22: m.m22,
-            M31: m.dx,
-            M32: m.dy,
+            m11: m.m11,
+            m12: m.m12,
+            m21: m.m21,
+            m22: m.m22,
+            m31: m.dx,
+            m32: m.dy,
         };
         Ok(turn * self.world)
     }
@@ -319,10 +303,20 @@ impl Painter {
             }
             Err(e) => return Err(e),
             Ok(runs) => {
-                // SAFETY: 列挙を進めるだけ。
-                while unsafe { runs.MoveNext()? }.as_bool() {
-                    // SAFETY: 今の走りは次の `MoveNext` まで生きている。
-                    let part = unsafe { &*runs.GetCurrentRun()? };
+                loop {
+                    let mut more = BOOL(0);
+                    // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
+                    unsafe { runs.MoveNext(&mut more) }.ok()?;
+                    if !more.as_bool() {
+                        break;
+                    }
+                    let mut part = std::ptr::null();
+                    // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
+                    let part = unsafe {
+                        runs.GetCurrentRun(&mut part).ok()?;
+                        part.as_ref()
+                    }
+                    .ok_or(E_INVALIDARG)?;
                     self.color_part(part, brush, &turned)?;
                 }
             }
@@ -344,12 +338,12 @@ impl Painter {
         turned: &Matrix3x2,
     ) -> Result<()> {
         const FOREGROUND: u16 = 0xFFFF;
-        let (format, mode, base) = (part.glyphImageFormat, part.measuringMode, &part.Base);
+        let (format, mode, base) = (part.glyphImageFormat, part.measuringMode, &part.base);
         let at = Vector2 {
-            X: base.baselineOriginX,
-            Y: base.baselineOriginY,
+            x: base.baselineOriginX,
+            y: base.baselineOriginY,
         };
-        let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format.0 & formats.0 != 0;
+        let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format & formats != 0;
         let brush = if has(COLOR_FORMATS) {
             self.to_art()?;
             self.srgb_brush(brush)?
@@ -404,8 +398,8 @@ impl Painter {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
         let line = unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
         self.to_row()?;
-        let left = origin.X;
-        let top = origin.Y + line.offset;
+        let left = origin.x;
+        let top = origin.y + line.offset;
         let rect = D2D_RECT_F {
             left,
             top,
@@ -428,36 +422,50 @@ impl Painter {
 struct ArtRenderer(Arc<Painter>);
 
 impl IDWritePixelSnapping_Impl for ArtRenderer_Impl {
-    fn IsPixelSnappingDisabled(&self, _context: *const core::ffi::c_void) -> Result<BOOL> {
+    fn IsPixelSnappingDisabled(
+        &self,
+        _context: *const core::ffi::c_void,
+        disabled: *mut BOOL,
+    ) -> HRESULT {
+        if disabled.is_null() {
+            return E_INVALIDARG;
+        }
         // D2D の描画は NO_SNAP を使わない＝寄せは有効。
-        Ok(BOOL(0))
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { disabled.write(BOOL(0)) };
+        HRESULT(0)
     }
 
     fn GetCurrentTransform(
         &self,
         _context: *const core::ffi::c_void,
         transform: *mut DWRITE_MATRIX,
-    ) -> Result<()> {
+    ) -> HRESULT {
         if transform.is_null() {
-            return Err(E_INVALIDARG.into());
+            return E_INVALIDARG;
         }
         let w = &self.0.world;
         // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
         unsafe {
             transform.write(DWRITE_MATRIX {
-                m11: w.M11,
-                m12: w.M12,
-                m21: w.M21,
-                m22: w.M22,
-                dx: w.M31,
-                dy: w.M32,
+                m11: w.m11,
+                m12: w.m12,
+                m21: w.m21,
+                m22: w.m22,
+                dx: w.m31,
+                dy: w.m32,
             })
         };
-        Ok(())
+        HRESULT(0)
     }
 
-    fn GetPixelsPerDip(&self, _context: *const core::ffi::c_void) -> Result<f32> {
-        Ok(1.0)
+    fn GetPixelsPerDip(&self, _context: *const core::ffi::c_void, dip: *mut f32) -> HRESULT {
+        if dip.is_null() {
+            return E_INVALIDARG;
+        }
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { dip.write(1.0) };
+        HRESULT(0)
     }
 }
 
@@ -471,11 +479,11 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         run: *const DWRITE_GLYPH_RUN,
         description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         effect: Ref<IUnknown>,
-    ) -> Result<()> {
+    ) -> HRESULT {
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
-        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
         let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
-        self.0.noted(drawn)
+        self.0.noted(drawn).into()
     }
 
     /// 下線は行の TextLayout に焼かない。
@@ -486,8 +494,8 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         _y: f32,
         _underline: *const DWRITE_UNDERLINE,
         _effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -497,10 +505,12 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         y: f32,
         line: *const DWRITE_STRIKETHROUGH,
         effect: Ref<IUnknown>,
-    ) -> Result<()> {
+    ) -> HRESULT {
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
-        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.noted(self.0.strikethrough(at, angle, line, &brush))
+        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
+        self.0
+            .noted(self.0.strikethrough(at, angle, line, &brush))
+            .into()
     }
 
     /// 埋め込み物は使わない。
@@ -513,8 +523,8 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         _sideways: BOOL,
         _right_to_left: BOOL,
         _effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 }
 
@@ -529,10 +539,10 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         run: *const DWRITE_GLYPH_RUN,
         description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
+    ) -> HRESULT {
+        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
         let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
-        self.0.noted(drawn)
+        self.0.noted(drawn).into()
     }
 
     fn DrawUnderline(
@@ -543,8 +553,8 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _underline: *const DWRITE_UNDERLINE,
         _effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -555,9 +565,11 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         line: *const DWRITE_STRIKETHROUGH,
         effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        let (at, brush) = (Vector2 { X: x, Y: y }, self.0.brush(effect));
-        self.0.noted(self.0.strikethrough(at, angle, line, &brush))
+    ) -> HRESULT {
+        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
+        self.0
+            .noted(self.0.strikethrough(at, angle, line, &brush))
+            .into()
     }
 
     fn DrawInlineObject(
@@ -570,8 +582,8 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         _sideways: BOOL,
         _right_to_left: BOOL,
         _effect: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 }
 

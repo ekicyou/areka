@@ -215,7 +215,7 @@
   - _Dispatch: standard — 境界の型への受け渡しの書き換え_
   - _Requirements: 3.1, 3.2, 4.1, 4.5, 4.6, 4.11, 5.1, 5.2, 8.2, 8.4, 11.5_
 
-- [ ] 4.2 (P) `areka-emo-text` の本番のコードを書き換える
+- [x] 4.2 (P) `areka-emo-text` の本番のコードを書き換える
   - 自前の COM の実装 3 つ（下線の記録・字の描き手・試験の字の記録）を 0.101 の `#[implement]` で `_Impl` の戻りと出の引数の形へ書き換える
   - 文字の COM と字の並びの D2D は自分の束縛で生のまま呼び、`GetClusterMetrics` の 2 回呼びを非公開の関数 1 つにまとめる。D2D の拡張の trait の呼び出しは包む構造体の安全なメソッドへ、借りる DC は `from_ref` で見る
   - 書式を作る関数の引数・向きの欄・測りが読む設定を増やさない（増えたら控えの鍵に同じ欄を足す）
@@ -343,3 +343,4 @@
 - 3.12: DirectWrite のレイアウトを借りて受ける公開の関数が wintf に無いので、レイアウトの借りの受け口の場合は試験の中の `layout_max_width<T: Interface>(&T)`（外の crate が書く形）で置いた。実 GPU の参照の数の試験は今の wintf の実 GPU の試験と同じく `#[ignore]` なし・`_on_real_gpu` の名で普段の `cargo test` で回る。`draw_bitmap` の場合は D2D がまとめの間に持つ参照を除くため `EndDraw` の後に数を読む
 - 5.1: `ShellCursorAssets::cursor_for` は `Option<CursorHandle>` を返す（areka-input が受ける形）。試験だけの名: `APTTYPE`・`APTTYPEQUALIFIER`・`APTTYPEQUALIFIER_NONE`・`APTTYPE_MTA`・`CoGetApartmentType`・`COINIT_APARTMENTTHREADED`・`RPC_E_CHANGED_MODE`・`S_OK`・`S_FALSE`・`SWP_NOACTIVATE`・`SWP_NOSIZE`・`SWP_NOZORDER`、`PostQuitMessage`（spine は `cfg(any(test, feature = "test-support"))` で、試験の側の束縛は lib から届かないので lib の束縛に置く）。例 collision-probe の取っ手の作り直しは非公開の `hwnd_of` の 1 か所
 - 5.3: 本番の取っ手の作り直しは `os_window_rect` の `key.0 as HWND` の 1 か所。`DPI_AWARENESS_CONTEXT` の無効の判定は 0.62 の `is_invalid()`（null か -1）から `is_null()` へ（`SetThreadDpiAwarenessContext` の失敗は NULL だけなので動きは同じ・6.2 の数えに入れる）。`MESSAGEBOX_RESULT` は i32。`GetLocalTime` は非公開の `local_time()` 1 つ。試験の支えの機能（`test-support`）だけが使う `PeekMessageW`・`MSG`・`ID2D1Device`・`TranslateMessage`・`DispatchMessageW`・`PM_REMOVE`・`COINIT_MULTITHREADED` は lib の束縛に置く（lib だけの組み立てでだけ警告になる試験だけの名）
+- 4.2: `IDWriteFactory2`→`IDWriteFactory` と `ID2D1Bitmap1`→`ID2D1Image` の読み替えは `.cast()` から Deref の借りへ替えた（基のインターフェースへの QueryInterface は失敗しないので `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった・6.2 で「失敗しない基への読み替えに替えた」と数える）。`GetClusterMetrics` の 2 回呼びは非公開の `cluster_metrics` 1 つ。下線の塗りは描画の効果の `ID2D1Brush` なので生の `FillRectangle`。lib だけの束縛の警告 328 と指示書の絞り（`DWRITE_E_TEXTRENDERERINCOMPATIBLE` を含む）は 4.5 で行う

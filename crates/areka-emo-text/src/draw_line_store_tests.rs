@@ -557,17 +557,26 @@ impl GlyphRecorder {
 }
 
 impl IDWritePixelSnapping_Impl for GlyphRecorder_Impl {
-    fn IsPixelSnappingDisabled(&self, _c: *const core::ffi::c_void) -> windows_core::Result<BOOL> {
-        Ok(BOOL(1))
+    fn IsPixelSnappingDisabled(
+        &self,
+        _c: *const core::ffi::c_void,
+        disabled: *mut BOOL,
+    ) -> windows_core::HRESULT {
+        if disabled.is_null() {
+            return E_INVALIDARG;
+        }
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { disabled.write(BOOL(1)) };
+        windows_core::HRESULT(0)
     }
 
     fn GetCurrentTransform(
         &self,
         _c: *const core::ffi::c_void,
         transform: *mut DWRITE_MATRIX,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         if transform.is_null() {
-            return Err(E_INVALIDARG.into());
+            return E_INVALIDARG;
         }
         // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
         unsafe {
@@ -577,11 +586,20 @@ impl IDWritePixelSnapping_Impl for GlyphRecorder_Impl {
                 ..Default::default()
             })
         };
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
-    fn GetPixelsPerDip(&self, _c: *const core::ffi::c_void) -> windows_core::Result<f32> {
-        Ok(1.0)
+    fn GetPixelsPerDip(
+        &self,
+        _c: *const core::ffi::c_void,
+        dip: *mut f32,
+    ) -> windows_core::HRESULT {
+        if dip.is_null() {
+            return E_INVALIDARG;
+        }
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { dip.write(1.0) };
+        windows_core::HRESULT(0)
     }
 }
 
@@ -595,9 +613,9 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _d: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         self.record(run);
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -607,8 +625,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _y: f32,
         _u: *const DWRITE_UNDERLINE,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -618,8 +636,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _y: f32,
         _s: *const DWRITE_STRIKETHROUGH,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -631,8 +649,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _sideways: BOOL,
         _rtl: BOOL,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 }
 
@@ -647,9 +665,9 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _d: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         self.record(run);
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -660,8 +678,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _u: *const DWRITE_UNDERLINE,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -672,8 +690,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _s: *const DWRITE_STRIKETHROUGH,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -686,8 +704,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _sideways: BOOL,
         _rtl: BOOL,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 }
 

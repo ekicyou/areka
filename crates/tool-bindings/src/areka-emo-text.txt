@@ -36,6 +36,7 @@
   DWRITE_COLOR_GLYPH_RUN1
   DWRITE_E_NOCOLOR
   DWRITE_E_NOFONT
+  DWRITE_E_TEXTRENDERERINCOMPATIBLE
   DWRITE_FACTORY_TYPE_SHARED
   DWRITE_FLOW_DIRECTION
   DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT
@@ -95,6 +96,8 @@
   DXGI_FORMAT_R16G16B16A16_FLOAT
   E_FAIL
   E_INVALIDARG
+  E_NOT_SUFFICIENT_BUFFER
+  ID2D1Bitmap
   ID2D1Bitmap1
   ID2D1Brush
   ID2D1ColorContext
@@ -103,8 +106,10 @@
   ID2D1DeviceContext4
   ID2D1DeviceContext7
   ID2D1Image
+  ID2D1RenderTarget
   ID2D1SolidColorBrush
   ID2D1SvgGlyphStyle
+  IDWriteColorGlyphRunEnumerator
   IDWriteColorGlyphRunEnumerator1
   IDWriteFactory
   IDWriteFactory2
@@ -112,15 +117,20 @@
   IDWriteFactory8
   IDWriteFont
   IDWriteFontCollection
+  IDWriteFontFace
   IDWriteFontFace4
+  IDWriteFontFamily
+  IDWriteFontList
   IDWriteGdiInterop
   IDWriteInlineObject
+  IDWriteLocalizedStrings
   IDWritePixelSnapping
   IDWriteTextAnalyzer2
   IDWriteTextFormat
   IDWriteTextLayout
   IDWriteTextRenderer
   IDWriteTextRenderer1
+  IDWriteTypography
   LOGFONTW
   PostQuitMessage
   Windows.System.DispatcherQueueController

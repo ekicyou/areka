@@ -38,14 +38,13 @@
 
 use std::collections::HashMap;
 
-use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, ID2D1SolidColorBrush};
-use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_RANGE, IDWriteTextLayout};
-use windows::core::{HSTRING, IUnknown};
-use wintf::com::d2d::D2D1DeviceContextExt;
+use windows_core::{HSTRING, IUnknown};
+use wintf::com::shared::{D2D1DeviceContext, D2D1SolidColorBrush};
 use wintf::ecs::color::{ComposeMode, brush_color};
 
 use super::{color_f, device_err};
 use crate::TextLayerError;
+use crate::bindings::{DWRITE_TEXT_RANGE, ID2D1SolidColorBrush, IDWriteTextLayout};
 use crate::canvas::GlyphRunContent;
 use crate::draw::FontCatalog;
 use crate::layout::PositionedGlyph;
@@ -197,7 +196,9 @@ pub(crate) fn apply_font_ranges(
             startPosition: 0,
             length,
         };
+        // SAFETY: Windows API 境界。生きている行の区間の設定。
         unsafe { layout.SetStrikethrough(true, whole) }
+            .ok()
             .map_err(device_err("SetStrikethrough(既定の打ち消し線・行の全体)"))?;
     }
     for run in runs {
@@ -213,34 +214,47 @@ pub(crate) fn apply_font_ranges(
 
         if face.family != bound.family {
             note_range_call();
-            unsafe { layout.SetFontFamilyName(&HSTRING::from(face.family.as_str()), run.range) }
+            let family = HSTRING::from(face.family.as_str());
+            // SAFETY: Windows API 境界。`family` は呼び出しの間生きている NUL で終わる UTF-16。
+            unsafe { layout.SetFontFamilyName(family.as_ptr(), run.range) }
+                .ok()
                 .map_err(device_err("SetFontFamilyName(装飾の区間)"))?;
         }
         if face.stretch != bound.stretch {
             note_range_call();
+            // SAFETY: Windows API 境界。生きている行の区間の設定。
             unsafe { layout.SetFontStretch(face.stretch, run.range) }
+                .ok()
                 .map_err(device_err("SetFontStretch(装飾の区間)"))?;
         }
         if look.height != default.height {
             note_range_call();
+            // SAFETY: Windows API 境界。生きている行の区間の設定。
             unsafe { layout.SetFontSize(look.height, run.range) }
+                .ok()
                 .map_err(device_err("SetFontSize(装飾の区間)"))?;
         }
         let weight = face.weight_with(look.bold);
         if weight != bound.weight_with(default.bold) {
             note_range_call();
+            // SAFETY: Windows API 境界。生きている行の区間の設定。
             unsafe { layout.SetFontWeight(weight, run.range) }
+                .ok()
                 .map_err(device_err("SetFontWeight(装飾の区間)"))?;
         }
         let style = face.style_with(look.italic);
         if style != bound.style_with(default.italic) {
             note_range_call();
+            // SAFETY: Windows API 境界。生きている行の区間の設定。
             unsafe { layout.SetFontStyle(style, run.range) }
+                .ok()
                 .map_err(device_err("SetFontStyle(装飾の区間)"))?;
         }
         if look.strike != default.strike {
             note_range_call();
+            // SAFETY: Windows API 境界。生きている行の区間の設定。
             unsafe { layout.SetStrikethrough(look.strike, run.range) }
+                .ok()
                 .map_err(device_err("SetStrikethrough(装飾の区間)"))?;
         }
     }
@@ -259,7 +273,7 @@ pub(crate) fn apply_color_ranges(
     styles: &StyleTable,
     default: &TextLook,
     brushes: &mut BrushCache,
-    dc: &ID2D1DeviceContext,
+    dc: &D2D1DeviceContext,
     reset: bool,
 ) -> Result<(), TextLayerError> {
     let colored: Vec<(DWRITE_TEXT_RANGE, (u8, u8, u8))> = runs
@@ -281,6 +295,7 @@ pub(crate) fn apply_color_ranges(
         let length = runs
             .last()
             .map_or(0, |r| r.range.startPosition + r.range.length);
+        // SAFETY: Windows API 境界。生きている行の区間の効果を外す。
         unsafe {
             layout.SetDrawingEffect(
                 None::<&IUnknown>,
@@ -290,12 +305,15 @@ pub(crate) fn apply_color_ranges(
                 },
             )
         }
+        .ok()
         .map_err(device_err("SetDrawingEffect(reset None・装飾の色)"))?;
     }
     for (range, rgb) in colored {
         let brush = brushes.get_or_create(dc, rgb)?;
         note_range_call();
-        unsafe { layout.SetDrawingEffect(&brush, range) }
+        // SAFETY: Windows API 境界。生きている行の区間へ生きている筆を差す。
+        unsafe { layout.SetDrawingEffect(brush.as_interface::<ID2D1SolidColorBrush>(), range) }
+            .ok()
             .map_err(device_err("SetDrawingEffect(装飾の色)"))?;
     }
     Ok(())
@@ -307,7 +325,7 @@ pub(crate) fn apply_color_ranges(
 /// 同じく寿命は 1 つの台詞のあいだ。上限の数は置かない（台詞が使う色の数が頭打ち）。
 #[derive(Default)]
 pub(crate) struct BrushCache {
-    brushes: HashMap<(u8, u8, u8), ID2D1SolidColorBrush>,
+    brushes: HashMap<(u8, u8, u8), D2D1SolidColorBrush>,
     mode: ComposeMode,
 }
 
@@ -315,15 +333,15 @@ impl BrushCache {
     /// その色のブラシを返す（無ければ作って覚える）。生成失敗は log-first（`error!`＋`Err`）。
     fn get_or_create(
         &mut self,
-        dc: &ID2D1DeviceContext,
+        dc: &D2D1DeviceContext,
         rgb: (u8, u8, u8),
-    ) -> Result<ID2D1SolidColorBrush, TextLayerError> {
+    ) -> Result<D2D1SolidColorBrush, TextLayerError> {
         if let Some(brush) = self.brushes.get(&rgb) {
             return Ok(brush.clone());
         }
         note_range_call();
         let brush = dc
-            .create_solid_color_brush(&brush_color(color_f(rgb), self.mode), None)
+            .create_solid_color_brush(&brush_color(color_f(rgb), self.mode))
             .map_err(device_err("CreateSolidColorBrush(装飾の色)"))?;
         self.brushes.insert(rgb, brush.clone());
         Ok(brush)

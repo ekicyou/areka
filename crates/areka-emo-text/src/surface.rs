@@ -30,7 +30,7 @@ use window_child::{HitMaskCache, despawn_box_owner};
 /// クロージャ（log-first: `error!`＋`Err`・panic 禁止）。crate で 1 つ・場所は `context` で示す。
 pub(crate) fn device_err(
     context: &'static str,
-) -> impl FnOnce(windows::core::Error) -> TextLayerError {
+) -> impl FnOnce(windows_core::Error) -> TextLayerError {
     move |e| {
         let hresult = e.code().0;
         tracing::error!(hresult, context, "D3D/DXGI/D2D/WUC 呼び出しが失敗");
@@ -52,7 +52,7 @@ pub(crate) fn none_err(context: &'static str) -> TextLayerError {
 }
 
 /// 記録を出さない [`TextLayerError::Device`] への写像（記録は失敗の起きた所か呼び手が 1 件だけ出す）。
-fn quiet_err(context: &'static str) -> impl FnOnce(windows::core::Error) -> TextLayerError {
+fn quiet_err(context: &'static str) -> impl FnOnce(windows_core::Error) -> TextLayerError {
     move |e| TextLayerError::Device {
         hresult: e.code().0,
         context,

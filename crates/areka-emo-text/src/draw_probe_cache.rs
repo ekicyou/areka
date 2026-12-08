@@ -94,9 +94,9 @@ impl ProbeCond {
         } = face;
         ProbeCond {
             family: family.clone(),
-            weight: face.weight_with(bold).0,
-            style: face.style_with(italic).0,
-            stretch: stretch.0,
+            weight: face.weight_with(bold),
+            style: face.style_with(italic),
+            stretch: *stretch,
             height_bits: height.to_bits(),
             mode,
         }

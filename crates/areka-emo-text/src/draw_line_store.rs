@@ -26,13 +26,10 @@
 
 use std::collections::HashMap;
 
-use windows::Win32::Graphics::DirectWrite::{
-    IDWriteFactory2, IDWriteTextFormat, IDWriteTextLayout,
-};
-use wintf::com::dwrite::DWriteTextLayoutExt;
-
+use super::metrics::{cluster_metrics, overhang_metrics};
 use super::{PROBE_MAX_EXTENT, create_line_layout, device_err};
 use crate::TextLayerError;
+use crate::bindings::{IDWriteFactory2, IDWriteTextFormat, IDWriteTextLayout};
 use crate::look::StyleId;
 use crate::underline::StrokeRect;
 use crate::viewbox::LineOverhang;
@@ -40,7 +37,7 @@ use crate::writing::WritingMode;
 
 /// キャッシュ済みの行 TextLayout（行内容の正本文字列＋行内の装飾番号列＋実測インクはみ出しと
 /// 対で保持・**文字列と番号列がどちらも同じとき**だけ再利用）。`overhang` は生成時に一度だけ
-/// [`DWriteTextLayoutExt::get_overhang_metrics`] で実測（確定行は再計測しない）——
+/// [`overhang_metrics`] で実測（確定行は再計測しない）——
 /// 行の範囲が em ボックス下端はみ出しを取りこぼさないための実測値。
 ///
 /// 番号列（`styles`）を鍵に含めるのは、装飾だけが変わった行を古い見た目のまま
@@ -228,7 +225,7 @@ impl LineLayoutStore {
 
 /// 行 TextLayout の実測インクはみ出し（[`LineOverhang`]・image px・全成分 ≥ 0）を返す。
 ///
-/// [`DWriteTextLayoutExt::get_overhang_metrics`]（`GetOverhangMetrics`）はレイアウトボックス各辺
+/// [`overhang_metrics`]（`GetOverhangMetrics`）はレイアウトボックス各辺
 /// からのはみ出し（正＝外側・DIP）を返す。ブロック軸と行の頭の側は行の箱の辺そのものから測る。
 /// 行の終わりの側（横書き＝右・縦書き＝下）は箱が `PROBE_MAX_EXTENT` で遠く、1e6 の f32 の刻み
 /// （1/16 DIP）に埋もれるので、行の向きの箱寸を行の長さ（字の送りの和）より少し長くして測り直し、
@@ -237,11 +234,8 @@ fn measure_line_overhang(
     layout: &IDWriteTextLayout,
     mode: WritingMode,
 ) -> Result<LineOverhang, TextLayerError> {
-    let o = layout
-        .get_overhang_metrics()
-        .map_err(device_err("GetOverhangMetrics(line)"))?;
-    let len: f32 = layout
-        .get_cluster_metrics()
+    let o = overhang_metrics(layout).map_err(device_err("GetOverhangMetrics(line)"))?;
+    let len: f32 = cluster_metrics(layout)
         .map_err(device_err("GetClusterMetrics(line)"))?
         .iter()
         .map(|c| c.width)
@@ -255,10 +249,11 @@ fn measure_line_overhang(
                 WritingMode::VerticalRl | WritingMode::VerticalLr => layout.SetMaxHeight(extent),
             }
         }
+        .ok()
         .map_err(device_err("SetMaxWidth/Height(line)"))
     };
     set_inline(probe_box)?;
-    let tight = layout.get_overhang_metrics();
+    let tight = overhang_metrics(layout);
     set_inline(PROBE_MAX_EXTENT)?;
     let tight = tight.map_err(device_err("GetOverhangMetrics(line end)"))?;
     let end = |past_box: f32| (probe_box + past_box - len).max(0.0);
