@@ -150,6 +150,8 @@ crates/areka-seriko/src/
 - `crates/areka-parsers/src/shell/model.rs` — `Pattern.wait` を `PatternWait` へ。`ShellIssue::WaitRange` を消し `WaitUnreadable` を足す。
 - `crates/areka-parsers/src/shell/pattern_wait.rs`・`decode.rs` — 範囲を `PatternWait` で返す。`Reading::wait_range` を消す。
 - `crates/areka-parsers/src/shell/decode_tests_animation_tests.rs` — 「最小を待ちにして `WaitRange`」の試験を範囲の値の試験へ書き換える。
+- `crates/areka-parsers/src/shell/legacy.rs`・`decode.rs` — 宣言 0・宣言なしで新しい書式の行の `VersionMismatch` と、`animationN.option` の `OptionIgnored` を入れる（今の書き方のシェルに新しく出る警告）。
+- 警告の数を比べる試験（`crates/areka-emo-present/src/shell_target_shape_issues_tests.rs` の `load_warns_each_shape_issue_once`・`crates/areka/tests/offline_dump_exe_test/error_log_test.rs` ほか、`version` の無い検体や `animationN.option` を持つ検体で記録の数を数える試験）— 新しく出る警告の分を直す。最終の一覧は段 2 の全体テストが挙げる。
 - `crates/areka-emo-compose/src/nesting.rs`・`import.rs` — 時刻 0 の判定と着せ替えの子の待ちを `wait.min()` で読む。
 - `crates/areka-seriko/src/table.rs` — `LoopFrame.wait: FrameWait`・`LoopTrigger::Always { lap: LapLength, laps }`・`LoopAnimation::has_range()`・`always_trigger` と `total_wait` の範囲の扱い。
 - `crates/areka-seriko/src/table_calls.rs`・`table_import.rs` — `PatternWait` から `FrameWait` を作る（呼び出しの 7 語は 0 の固定）。
@@ -157,7 +159,7 @@ crates/areka-seriko/src/
 - `crates/areka-seriko/src/looper.rs` — `SerikoLoopConfig.wait_rng`・`Playback.pace`・抽選で始めるときの選び。
 - `crates/areka-seriko/src/looper_play.rs`・`looper_refresh.rs`・`looper_trigger.rs`・`looper_calls.rs` — 再生の始めの選びと、`frame_at`・`always_visible` へ `Pace` を渡す。範囲つきの `always` の周の錨を進める。
 - `crates/areka-seriko/src/parts.rs`・`parts_calls.rs`・`parts_refresh.rs`・`parts_trigger.rs` — 部品の時計に `Pace` を持たせ、同じく渡す（`parts.rs` の増分は数行）。
-- `crates/areka-seriko/src/origin.rs` — `CellClock::{Play, Always}` に `Pace` を持たせ、境目の列と見え方を `Pace` で引く。
+- `crates/areka-seriko/src/origin.rs` — `CellClock::{Play, Always}` を読むたびに持ち主の `Pace` から作り、境目の列と見え方を `Pace` で引く（錨は進めない）。
 - `crates/areka-seriko/src/calls.rs` — 呼び出しのコマの予定を `Pace` で引く（範囲つきの `always` は周の錨から）。
 - `crates/areka-seriko/src/settle.rs` — 書き出しの `wait_rng` を常に 0 にし、`settle_time` をその選びで数える。
 - `crates/areka-seriko/src/looper_alloc_tests.rs` — 範囲つきの手作りのシェルで、温まりの後の刻みが確保 0 である場合を足す。
@@ -242,11 +244,11 @@ sequenceDiagram
 | 3.3 | 旧書式の `move` | Legacy | 描く語と同じ写し | 段 1 |
 | 3.4 | 読めない相手は新と同じ | 既存 `check_calls` | 変えない | 段 1 |
 | 4.1 | `Noption` を option と同じ扱い | Legacy・Decode | `LegacyKey::Option` | 段 1 |
-| 4.2 | option を働かせていない警告 | Decode・Model | `ShellIssue::OptionIgnored` | 段 1 |
+| 4.2 | option を働かせていない警告 | Decode・Model | `ShellIssue::OptionIgnored` | 旧書式は段 1・新しい書式は段 2 |
 | 5.1 | 行の形で見分け・宣言で変えない | Legacy・Decode | `classify`（宣言を見ない） | 段 1 |
 | 5.2 | 混在は両方読み 1 件 | FormatSeen・ParseAll | `ShellIssue::MixedFormats` | 段 1 |
-| 5.3 | 宣言 1 に旧・宣言 0 に新で 1 件 | FormatSeen | `ShellIssue::VersionMismatch` | 段 1 |
-| 5.4 | 宣言なしは 0・新があれば 1 件 | FormatSeen | `DeclaredVersion::Absent` を 0 として | 段 1 |
+| 5.3 | 宣言 1 に旧・宣言 0 に新で 1 件（混在は 5.2 の 1 件にまとめる） | FormatSeen | `ShellIssue::VersionMismatch` | 宣言 1 に旧は段 1・宣言 0 に新は段 2 |
+| 5.4 | 宣言なしは 0・新があれば 1 件 | FormatSeen | `DeclaredVersion::Absent` を 0 として | 段 2 |
 | 5.5 | 新旧で同じ番号は束ねる | Decode | `animation_slot`（同じ表） | 段 1 |
 | 6.1 | 範囲をコマに来るたび・always は周ごと | Pace・Readers | `Pace::wait`・`Pace::advance` | 段 2 |
 | 6.2 | 偏りなく | Pace | SplitMix64 の混ぜ＋乗算シフト | 段 2 |
@@ -351,12 +353,11 @@ impl FormatSeen {
 ```
 
 - `finish` の決め（シェルにつき各 1 件まで）:
-  - 新旧の両方を見た → `MixedFormats { legacy, modern }`（5.2）。
-  - 宣言が `1` で旧書式の行を見た → `VersionMismatch { declared, line: legacy }`（5.3）。
-  - 宣言が `0`、または宣言が無い（ukadoc の既定 0）で新しい書式の行を見た → `VersionMismatch { declared, line: modern }`（5.3・5.4）。
+  - 新旧の両方を見た → `MixedFormats { declared, legacy, modern }` の 1 件だけ（5.2・5.3 の後段）。混在のシェルは必ずどちらかの書式が宣言と食い違うが、`VersionMismatch` は重ねて出さず、宣言の値を `MixedFormats` に書く（設計の討議 3）。
+  - 旧書式の行だけで、宣言が `1` → `VersionMismatch { declared, line: legacy }`（5.3）。段 1。
+  - 新しい書式の行だけで、宣言が `0` または無い（ukadoc の既定 0）→ `VersionMismatch { declared, line: modern }`（5.3・5.4）。**段 2**（今の書き方のシェルに新しく出る警告なので、`windows` に直に依存するクレートの試験の数を変えないよう、移行の着地の後に入れる＝設計の討議 1）。
   - 宣言が無く旧書式の行だけ → 何も出さない（5.4）。
-  - **前提（未決 3）**: 混在のシェルは必ずどちらかの食い違いにも当たるので、`MixedFormats` と `VersionMismatch` の 2 件を出す。
-  - **前提（未決 4）**: `version` の値が `0`・`1` のどちらでもない（`2`・`abc`・空）ときは、既定の 0 として読み、`VersionUnreadable { text }` を 1 件出す（ログの原則＝黙って捨てない）。
+  - `version` の値が `0`・`1` のどちらでもない（`2`・`abc`・空）ときは、既定の 0 として読み、`VersionUnreadable { text }` を 1 件出す（ログの原則＝黙って捨てない）。段 1（今の検体の `version` は全部 `1`）。
 
 **実装メモ**
 - 統合: `decode_animations` の頭で `classify(key)` を見る。`Some(Ok(Interval))` は `normalize_interval` で枠へ、`Some(Ok(Pattern))` は `legacy::pattern` で枠へ、`Some(Ok(Option))` は `OptionIgnored` を積む、`Some(Err)` は `LegacyLine` を積む。`None` は今の `animation` の道へ。
@@ -376,7 +377,7 @@ impl FormatSeen {
 - 段 1: 数 → その値（旧書式は 10 倍）。`最小-最大`（両側が数）→ 今と同じく小さい方を待ちにして `WaitRange` を積む（旧書式は 10 倍してから）。それ以外 → 0、記録なし（今のまま）。
 - 段 2: 数 → `PatternWait::fixed`。`最小-最大`（両側が 0 以上の数）→ `PatternWait::range`（両端を並べ直す＝6.4・記録なし・`WaitRange` は出さない＝6.3）。`-` を含み片側が数でない（`100-abc`・`100-`・`-100`）→ 0 と `WaitUnreadable`（6.5）。範囲でなく数でない（`abc`）→ 0 と `WaitUnreadable`（6.14）。
 - 10 倍が `u32::MAX`（ミリ秒）を越える → `u32::MAX` に留めて `WaitClamped` を 1 件（範囲は両端それぞれに留め、行につき 1 件＝2.3）。
-- **前提（未決 5）**: 新しい書式で `u32` に入らない数（`4294967296`）は「数として読めない」とし、0 と `WaitUnreadable`（段 1 では今のまま記録なしの 0）。
+- 新しい書式で `u32` に入らない数（`4294967296`）は「数として読めない」とし、0 と `WaitUnreadable`（段 1 では今のまま記録なしの 0）。
 
 **契約**: Service [x]
 
@@ -389,7 +390,7 @@ pub(super) fn read_wait(fields: &[String], idx: usize, scale: WaitScale, reading
 
 #### Decode・ParseAll・Model の変更
 
-- **Decode**（1.4・1.6・4.1・4.2・5.1・5.5）: 新しい書式の `animationN.option` の行（今は黙って捨てる）に `OptionIgnored` を積む。新旧の行を読めたら `FormatSeen` に控える。descript の枝で `version` の行を `FormatSeen::declare` へ渡す（ほかの行は今のまま捨てる）。旧書式の見分けは `decode_animations` の中だけで行うので、descript・別名のブレスは旧書式として読まない（1.6）。`decode()`（試験の口）は `finish` を呼ばない。
+- **Decode**（1.4・1.6・4.1・4.2・5.1・5.5）: 旧書式の `Noption` の行には段 1 から、新しい書式の `animationN.option` の行（今は黙って捨てる）には**段 2** から `OptionIgnored` を積む（設計の討議 1）。新旧の行を読めたら `FormatSeen` に控える。descript の枝で `version` の行を `FormatSeen::declare` へ渡す（ほかの行は今のまま捨てる）。旧書式の見分けは `decode_animations` の中だけで行うので、descript・別名のブレスは旧書式として読まない（1.6）。`decode()`（試験の口）は `finish` を呼ばない。
 - **ParseAll**（5.2〜5.4・7.2）: `for token in &tokens { … }` の後に `reading.finish()` を 1 回。崩れは読み込みにつき 1 度だけ積まれる。
 - **Model**（7.3）: 足す型（全部 `WARN`）。
 
@@ -398,9 +399,9 @@ pub(super) fn read_wait(fields: &[String], idx: usize, scale: WaitScale, reading
 | `LegacyLine { heading, text }` | 見出し・行の原文 | 旧書式の行として読めないので飛ばした | 1.5, 7.1 |
 | `OptionIgnored { heading, text }` | 見出し・行の原文 | animation の option は働かせていないので使わない | 4.2 |
 | `WaitClamped { heading, text }` | 見出し・行の原文 | 10 倍した待ちが上限を越えるので上限に留めた | 2.3 |
-| `MixedFormats { legacy: SourceLine, modern: SourceLine }` | 両方の最初の行 | 旧書式と新しい書式の行が混ざっている（両方読んだ） | 5.2 |
+| `MixedFormats { declared: DeclaredVersion, legacy: SourceLine, modern: SourceLine }` | 宣言と両方の最初の行 | 旧書式と新しい書式の行が混ざっている（両方読んだ・宣言の食い違いもこの 1 件で知らせる） | 5.2, 5.3 |
 | `VersionMismatch { declared: DeclaredVersion, line: SourceLine }` | 宣言と食い違う最初の行 | `version` の宣言（無しは 0）と行の書式が食い違う（読んだ） | 5.3, 5.4 |
-| `VersionUnreadable { text }` | descript の行の原文 | 前提（未決 4） | — |
+| `VersionUnreadable { text }` | descript の行の原文 | `version` の値が 0・1 でないので 0 として読んだ | 7.1 |
 | `WaitUnreadable { heading, text }`（段 2） | 見出し・欄の原文 | 待ちが読めないので 0 にした | 6.5, 6.14 |
 | `WaitRange`（段 2 で消す） | — | — | 6.3 |
 
@@ -487,12 +488,13 @@ impl Pace {
 #### Readers（待ちを足し合わせる所）
 
 - `timeline.rs` の `frame_at`・`current_frame_index`・`always_at`・`always_visible` は `&Pace` を受け、コマの待ちを `Pace::wait` で引く。範囲の無い `always` は今の割り算（`lap_of`）のまま。
-- 再生の状態に `pace` を足す: `Playback { started_at, acts_through, pace }`・`PartAnim::Playing { started_at, acts_through, pace }`・`CellClock::Play { started_at, pace }`・`CellClock::Always { started_at, pace }`。どれも `Copy` のまま。
+- 再生の状態に `pace` を足す: `Playback { started_at, acts_through, pace }`・`PartAnim::Playing { started_at, acts_through, pace }`。どれも `Copy` のまま。
+- **周の錨の持ち主は再生の状態（`Playback`・`PartAnim::Playing`・面に入ったときの `always` の時計の持ち主）の 1 か所だけ**（設計の討議 2）。刻みの評価で、その再生を読む前に持ち主の `pace.advance(now)` を 1 回呼ぶ（置き直しもここだけ）。`CellClock::{Play, Always}` は錨を自分では進めず、読むたびに持ち主の今の `pace` から作る。`CellHistory` が控える写しは、控えた時刻より前の時刻を引くためだけに使う。
 - 再生を始める所（抽選・3 語の引き金・呼び出し・部品の引き金・面に入ったときの `always`）は全部 `Pace::start` を通す。
 - 範囲つきの `always` の錨を進める所: 一番上は `looper_play.rs` の `advance_top_plays` の `always` の枝、部品は `parts.rs` の `always` の時計を引く所（`always_start`）。
 - `calls.rs` の `next_due`: 範囲の無い再生は今のまま。範囲つきの単発の再生はコマの予定を `Pace::wait` の累計で、範囲つきの `always` は錨の周と前の周（`through` までさかのぼる分）から引く。
-- `origin.rs` の `bounds`・`view_at`: 待ちの累計を `Pace` で引く。範囲つきの `always` は今の周・前の周・最初の周を錨から引き、間の周は前の周で代表させる（今の「2 周目からは同じ見え方を繰り返す」と同じ考え。前提は未決 9）。
-- `move` の原点（`origin.rs`）と呼び出しの予定は、同じ再生の `Pace` を読むので、コマの切り替えと同じ待ちを見る。
+- `origin.rs` の `bounds`・`view_at`: 待ちの累計を `Pace` で引く。範囲つきの `always` は今の周・前の周・最初の周を錨から引き、間の周は前の周で代表させる（今の「2 周目からは同じ見え方を繰り返す」と同じ考え）。
+- `move` の原点（`origin.rs`）と呼び出しの予定は、同じ再生の持ち主の `Pace` を読むので、コマの切り替えと同じ待ちを見る（周をまたいでも同じ＝試験で縛る）。
 
 #### Config と Settle
 
@@ -511,7 +513,7 @@ impl Pace {
 
 - 段 2 の後に 1 回だけ。開発者の SSP のフォルダの `alto_test` の `shell\master` を worktree の `target\seriko-legacy-real\` の下の emo2 の写しの `shell\` へ写し、そのシェルを出させて短く走らせる（排他テストの机を取り、走りの間だけ画面上端に帯を出す。終わったら帯を消して机を返す）。
 - 確かめ: ⑴ 旧書式のアニメーションが動く（seriko の再生の記録が出る） ⑵ この spec の警告の数が、同じ `surfaces.txt` を `parse_all` に通した数（走りの前に試験の道具で数える）と一致する。`alto_test` は宣言なし・旧書式だけ・範囲と option の行は 0 なので、混在・食い違い・option・範囲の警告は 0 を見込む。
-- **前提（未決 7）**: ゴーストごとではなく、シェルだけを emo2 の写しに入れる（SSP の測りと同じ形・外の SHIORI を動かさない）。
+- ゴーストごとではなく、シェルだけを emo2 の写しに入れる（SSP の測りと同じ形・外の SHIORI を動かさない）。
 
 ## Data Models
 
@@ -527,7 +529,7 @@ impl Pace {
 |---|---|---|
 | `PatternWait` | `Pattern`（`areka-parsers`） | シェルを読むたびに作る・不変 |
 | `FrameWait`・`LapLength` | `LoopFrame`・`LoopTrigger`（`areka-seriko`） | 表を作るときに 1 回・不変 |
-| `Pace` | 再生の状態（`Playback`・`PartAnim`・`CellClock`） | 再生の始めに作る・範囲つきの `always` は刻みで錨が進む |
+| `Pace` | 再生の状態（`Playback`・`PartAnim`）が持ち主・`CellClock` は読むたびに持ち主から作る | 再生の始めに作る・範囲つきの `always` は持ち主の 1 か所で刻みごとに錨が進む |
 | `wait_rng` | `SerikoLoopConfig` → `LoopRuntime` | 起動のとき 1 本・範囲を持つ再生の始めにだけ進む |
 
 ## Error Handling
@@ -555,9 +557,9 @@ impl Pace {
   - 呼び出しの語の相手の欄: `stop,1`・`alternativestart,[1,2]`・`alternativestart,(1,2)`（字句で割れた欄の継ぎ直し）・相手の欄が無い行（3.1・3.2・3.4）。`move` の写し（3.3）。
 - `pattern_wait_tests.rs`: 新しい書式は換算しない・旧書式は 10 倍・10 倍で上限を越えると留めて 1 件・範囲の両端をそれぞれ留める・空の欄は記録なしの 0（2.1〜2.4・1.8）。段 2 で範囲・逆の範囲・崩れ・数でない待ちを足す（6.3〜6.5・6.14）。
 - `decode_legacy_format_tests.rs`（`parse_all` を通す）:
-  - 宣言なし・`version,0`・`version,1` × 旧だけ・新だけ・混在の表で、出る警告の種類と数（5.1〜5.4）。宣言が descript より前・後のどちらに書かれても同じ（輪の後の判定）。
+  - 宣言なし・`version,0`・`version,1` × 旧だけ・新だけ・混在の表で、出る警告の種類と数（5.1〜5.4）。宣言が descript より前・後のどちらに書かれても同じ（輪の後の判定）。段 1 では「新だけ」の列は警告 0（今と同じ）を固定し、段 2 で宣言 0・宣言なしの「新だけ」を 1 件へ書き換える。
   - 新旧で同じ番号が 1 つに束ねられ、interval が pattern より後でも束ねられる（1.4・5.5）。
-  - `animationN.option`・`Noption` が 1 行 1 件の `OptionIgnored`（4.1・4.2）。
+  - `Noption` が 1 行 1 件の `OptionIgnored`（4.1・4.2・段 1）。`animationN.option` は段 1 では今と同じく記録 0、段 2 で 1 行 1 件。
   - descript・別名のブレスの数字のキーを旧書式として読まない（1.6）。
   - 全部の新しい警告の文言が見出しと原文を含む（7.3）。
 - `areka-seriko/src/table_legacy_tests.rs`: 正典の新旧の例（`caption_seriko-redefine` の `surface1` の 2 つの書き方）を `AnimationTable` にして等しいこと（10 倍を含む・相手の候補が同じ・1.7・9.1）。
@@ -569,7 +571,7 @@ impl Pace {
   - 抽選・`runonce`・呼ばれた再生が、再生のたびに違う待ちを選び、1 回の再生の中では同じ待ちを使う（6.1）。
   - `always` が周ごとに選び直す（6.1）。
   - 呼び出しの語のコマは範囲を使わず、`move` は選んだ待ちで動く（6.10）。
-  - 呼び出しの予定と `move` の原点がコマの切り替えと同じ待ちを見る。
+  - 呼び出しの予定と `move` の原点がコマの切り替えと同じ待ちを見る。範囲つきの `always` で周をまたぐ刻みの前後でも、3 つが同じ周・同じ待ちを見る（錨の持ち主が 1 か所であること）。
   - 範囲の無いシェルで `wait_rng` が 1 度も呼ばれず、抽選・選びの乱数の呼ばれ方の列が今と同じ（呼ばれた回数と引数を記録する注入の乱数で比べる）（6.13）。
   - 着せ替えの表示が待ちを使わない（6.9）。
 - `settle_tests.rs`（既存に足す）: 範囲つきの `runonce` の書き出しの時刻が、その再生で選んだ待ちの合計と等しい（6.11）。
@@ -598,22 +600,16 @@ flowchart LR
     Docs --> Real[alto_test の実機 1回]
 ```
 
-- 段 1 は `Pattern`・`Animation`・`Shell`・`LoopFrame`・`SerikoLoopConfig` の形を変えず、`areka-parsers`・`areka-seriko`（試験だけ）の外に触れない。段 1 の後の状態でも、範囲は今の「最小と `WaitRange`」のまま動く（旧書式の範囲は最小の 10 倍）。
+- 段 1 は `Pattern`・`Animation`・`Shell`・`LoopFrame`・`SerikoLoopConfig` の形を変えず、`areka-parsers`・`areka-seriko`（試験だけ）の外に触れない。段 1 で足す警告は、旧書式の行か `version` の読めない値があるときだけ出る（今の検体は旧書式の行 0・`version` は全部 `1`）ので、今の書き方のシェルの記録の数は変わらない（設計の討議 1）。段 1 の後の状態でも、範囲は今の「最小と `WaitRange`」のまま動く（旧書式の範囲は最小の 10 倍）。
 - 段 2 は移行の着地を待つ（tasks.md の段 2 の最初のタスクに「main を取り込み、移行の着地を確かめる」を置く）。
 
 ## Open Questions / Risks
 
-- **未決**（設計の討議の議題・各項の前提で起こした）:
-  1. 待ちを選ぶ乱数を 3 本目の `wait_rng` にする（前提）。`SerikoLoopConfig` を組む所（`areka-runtime` の本番の種と試験・`areka` の試験）に触れる。
-  2. 範囲つきの `always` は `LoopTrigger::Always` の欄を `lap: LapLength` に変え、周の錨を刻みで進める（前提）。1 回の評価で進める周の上限は `PACE_CATCH_UP_LAPS = 1024`（前提）。
-  3. 混在のシェルには `MixedFormats` と `VersionMismatch` の 2 件を出す（前提）。
-  4. `version` の値が 0・1 以外なら 0 として読み `VersionUnreadable` を 1 件（前提）。
-  5. 新しい書式で `u32` に入らない待ちの数は「数として読めない」（0 と `WaitUnreadable`）（前提）。
-  6. 最小 0 の範囲を持つ先頭のコマは、合成の時刻 0 の絵（最小で判定）には出るが、再生の最初の周で 0 より大きい待ちを選ぶと、その間は出ない（前提: 偏りなく選ぶ 6.2 を優先し、時刻 0 の絵と再生の頭の短い違いを受け入れる）。
-  7. 実機の確かめはシェルだけを emo2 の写しに入れる（前提）。
-  8. `interval,bind` の animation が呼び出しで再生されるときは範囲から選ぶ（前提: 6.9 は着せ替えの表示の話と読む）。
-  9. 起点のたどりで、範囲つきの `always` の間の周は前の周で代表させる（前提: 最小 0 のコマが周によって出ない場合は、起点が本当より遅くなりうる）。
-  10. 旧書式の範囲は両端を 10 倍し、その間を 1 ミリ秒刻みで選ぶ（前提: SSP の単位は測れなかった）。
+- **設計の討議で決めたこと**（2026-12-08・全議題を推奨案で確定）:
+  1. 今の書き方のシェルに新しく出る警告（宣言 0・宣言なしで新しい書式の行の `VersionMismatch`、`animationN.option` の `OptionIgnored`）は段 2 で入れる。段 1 の警告は旧書式の行か読めない `version` があるときだけ出る。
+  2. 範囲つきの `always` の周の錨は再生の状態の 1 か所が持ち、刻みごとにそこで進める（置き直しもそこだけ）。`CellClock` は読むたびに持ち主から作る。1 回の評価で進める周の上限は `PACE_CATCH_UP_LAPS = 1024`。
+  3. 新旧の混在は `MixedFormats` の 1 件にまとめ、宣言の値をそこに書く（`VersionMismatch` を重ねない）。
+  4. 次の前提をそのまま採る: 待ちを選ぶ乱数は 3 本目の `wait_rng`／`version` の値が 0・1 以外なら 0 として読み `VersionUnreadable` を 1 件／新しい書式で `u32` に入らない待ちは数として読めない（0 と `WaitUnreadable`）／最小 0 の範囲を持つ先頭のコマが、時刻 0 の絵には出て再生の頭で出ないことがあるのを受け入れる（偏りなく選ぶほうを優先）／実機はシェルだけを emo2 の写しに入れる／`interval,bind` の animation が呼び出しで再生されるときは範囲から選ぶ（6.9 は着せ替えの表示の話）／起点のたどりで範囲つきの `always` の間の周は前の周で代表させる／旧書式の範囲は両端を 10 倍し 1 ミリ秒刻みで選ぶ。
 - **危険**:
   - `parts.rs` は 974 行、`looper.rs` は 908 行。どちらも増分を数行に抑え、越えるなら書き足す中身（`always` の欄の書き込み・選びの配線）を兄弟のファイルへ出す。
   - 段 2 は `Pattern { … }` を組む所と、`SerikoLoopConfig { … }` を組む約 60 か所（多くは試験・`areka-runtime` の試験は 9 か所）に機械的に触れる。移行の後の main の上で行う。最終の一覧はコンパイラが挙げる。
