@@ -57,7 +57,7 @@ areka を待機させたまま置くと、ゴーストが自分から話すた�
 
 ## Upstream / Downstream
 - **Upstream**: `idle-alloc-churn`（檻・足場・道具・直し）、`idle-memory-growth`（判定の走りと `mem verdict` の式）
-- **Downstream**: `windows-rs-migration`（v0.2.0 の後段。この spec と触るファイルが重なりうるので、この spec の着地の後に単独）、`/release 0.2.0`
+- **Downstream**: なし（v0.2.0 から外した。`windows-rs-migration` と触るファイルが重なりうるので、この spec は移行の着地の後に取る）
 
 ## Existing Spec Touchpoints
 - **Extends**: `idle-alloc-churn` の残り（その 14.2 の完了の基準＝`areka_steps=0` と `settled` を、この spec が引き継ぐ）
@@ -95,7 +95,7 @@ areka を待機させたまま置くと、ゴーストが自分から話すた�
 - **触るファイル（直しの先は帰属で決まる・候補）**: 檻＝本体の `crates/areka/src/runtime_tests/alloc_talk_tests.rs`（719 行・SHIORI を通るトークと 5 つの道を足すなら兄弟の新しいファイルへ）・`alloc_idle_tests.rs`・`spine.rs`。トークの道＝emo-text の `state_decoration.rs`（`clear_content`）・`choice.rs`・`actor_box.rs`（`hide_boxes`）・`actor_held.rs`・`lookahead.rs`・`talk_owner.rs`、`areka-runtime` の `balloon_visibility_phase.rs`（時間切れ・940 行）・`balloon_visibility_held.rs`、`areka-sakura` の `drive.rs`、`areka-actor` の `spawn.rs`、`areka-ghost` の `dispatcher.rs`、kanade の `shiori/real.rs`・`actor.rs`（888 行）・`schedule/choice.rs`・`schedule/balloon_events.rs`。道具＝`tools/perf/heap-trace.ps1`・`heap-map.py`。ここまでは `windows` を使わない（檻の 3 つは `seat_windows::` の字面が `windows::` に当たるだけ）。
 - **`windows` を使うファイルに当たる候補**: 字の絵の `viewbox_draw_record.rs`（`bake_tile` の `CreateBitmap`＝`idle-alloc-churn` の記録が次の候補に挙げた・ドライバの 87〜255 B の留め具）・`viewbox_draw.rs`・`draw_line_store.rs`・`viewbox_draw_decoration.rs`（字の装飾）、SHIORI の往復の `areka-shiori-client`（`process_host.rs` ほか）。
 - **規模**: 12〜18 タスク（10 分で測る仕掛け 3〜4・帰属 1〜2・檻の 5 つの道 3〜5・直し 3〜6・1 時間の判定 1）。直しの数は帰属まで決まらない。
-- **先に要るもの**: 働きの上では無い。ヒープの記録の前に、開発者に仲介役を有効にしてもらう（上の Constraints）。`windows-rs-migration` はこの spec の後に単独。
-- **優先度の区分**: B（待機のメモリのリーク・v0.2.0 の最優先）。**要件定義のモデル**: Opus（今のスレッドとアクターの上の直しで、新しい境界も並行の保証も作らない）。
-- **分割の案**: 無し。**まとめ**: 無し（同じ版の残りは `windows-rs-migration` だけ）。
+- **先に要るもの**: 働きの上では無い。ヒープの記録の前に、開発者に仲介役を有効にしてもらう（上の Constraints）。この spec は `windows-rs-migration` の着地の後に取る（`windows` 系を使うファイルに触れうる）。
+- **優先度の区分**: B（待機のメモリのリーク）。**版**: 版に縛らない（空きがあれば取る枠・リリースを遅らせる時には取らない）。**要件定義のモデル**: Opus（今のスレッドとアクターの上の直しで、新しい境界も並行の保証も作らない）。
+- **分割の案**: 無し。**まとめ**: 無し。
 - **見つけた穴**: `[profile.release]` に `debug` が無く、ヒープの記録の留め具は `areka.exe!0x…` の番地だけで関数の名が出ない（`idle-alloc-churn` の記録の「記号」）。持ち主を名で決めるには、行の情報つきの測りの実行体が要る。`Cargo.toml` を直さず、組むときの環境変数 `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で作れる（最適化は同じ・測りの実行体だけ）。`balloon_visibility_phase.rs` は 940 行＝足すなら新しいファイルへ。
