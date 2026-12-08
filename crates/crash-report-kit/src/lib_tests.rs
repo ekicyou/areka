@@ -19,7 +19,7 @@ fn crash_filter_is_installed_before_the_tests_start() {
 /// COM を初期化していない新しいスレッドも、暗黙の MTA に居る。
 #[test]
 fn initializer_keeps_a_process_lifetime_mta() {
-    use windows::Win32::System::Com::{
+    use crate::bindings::{
         APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_IMPLICIT_MTA, CoGetApartmentType,
     };
     let got = std::thread::spawn(|| {
@@ -27,7 +27,7 @@ fn initializer_keeps_a_process_lifetime_mta() {
         let mut qualifier = APTTYPEQUALIFIER::default();
         // SAFETY: 出力先は生きている局所変数。
         let r = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
-        (r.map_err(|e| e.code()), kind, qualifier)
+        (r.ok().map_err(|e| e.code()), kind, qualifier)
     })
     .join()
     .expect("スレッドが落ちた");

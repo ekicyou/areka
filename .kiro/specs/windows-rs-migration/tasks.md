@@ -90,7 +90,7 @@
   - _Dispatch: mechanical — 設計が値を決めた定数と道の書き換え_
   - _Requirements: 1.1, 3.1, 7.1, 11.1_
 
-- [ ] 2.5 (P) `crash-report-kit` と `real-run-kit` を書き換える
+- [x] 2.5 (P) `crash-report-kit` と `real-run-kit` を書き換える
   - 締めの共通の確かめが両 crate で緑
   - _Boundary: crash-report-kit, real-run-kit_
   - _Dispatch: mechanical — 小さい crate の道の書き換え_
@@ -333,3 +333,4 @@
 - 束縛の試験だけの名前（設計の「着地の数え」2.10・research D-8）: src の単体の試験だけが使う名前は lib の束縛に残し、`mod bindings;` に `dead_code` の allow（`cfg_attr` を含む）を付けない。lib だけの組み立てに出る警告は試験だけの名前として数と名をタスクの記録に書き、`cargo check -p <crate> --lib --tests` での警告を 0 にする。手書きの `link!` で束縛の外に宣言し直さない
 - 2.6: 試験だけの名（lib だけの組み立ての警告 24）: `COINIT`・`COINIT_MULTITHREADED`・`RPC_E_CHANGED_MODE`・`WINCODEC_ERR_PALETTEUNAVAILABLE`・`IEnumString::Next`・`GetMetadataQueryReader`・`GetEnumerator`・試験の `GUID_WICPixelFormat*` 18。0.62 から変わった所: WIC の取り出しは `HRESULT`＋出の引数（`GetPixelFormat`・`GetSize`・`CopyPixels` はポインタと長さ・`HasAlpha`・`SupportsTransparency`）、`CoCreateInstance` は `Option<I>` の出の場所と `&I::IID`（null は手書きの `E_POINTER` へ）、`COINIT_MULTITHREADED` は i32
 - 1.5: 見張りの nightly は `nightly-2026-12-08`。rustdoc は `--document-private-items` で回す（無いと `impl From<bindings::X> for Pub` が JSON から落ちる）。自分の crate の trait の impl は trait が公開の口に在るときだけ歩く。検体は 6 つの漏れと 3 つの漏れでない物。対象は lib の指示書と lib の的を持つ 19 crate。`-Package` は `a,b` の形で複数。並行の席は共有の検体を書き換えない（他の席の較正が赤になる）。Git Bash から `-TargetDir target\x` を渡すと逆斜線が落ちるので PowerShell から回す
+- 列挙の兄弟の定数は指示書で `Type::{Variant}`（例 `APTTYPE::{APTTYPE_MTA}`）と書けば使う変種だけが出る（windows-bindgen 0.101 の `filter`）。兄弟の定数の警告を「落とせない」として残さない
