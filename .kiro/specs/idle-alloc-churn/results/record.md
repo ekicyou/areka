@@ -264,3 +264,14 @@ wintf のスケジュールに本体が載せる `frame_system` 以外の系の�
 - 読み: `HEAP-MAP RESULT code=0 steps=9 areka_steps=6 external_steps=1 unpinned_steps=4 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`（Extents の足しの合計 304 KB、段 1 は起動の 92 KB）。書き出しは `target\verify13\target\perf\heap-14a\map\` の下だけ。
 - 事実: 54,200 B は段の書き出しに 1 つだけ（使い回すスレッドの分）で、heap-13 と同じ。
 - 事実: 起動の後の段（2〜9）は 8〜56 KB で、areka に帰す段が残っている。判定は既定の窓（定常の始まりから 10 分後・20 分）の 14.2 の走りで行う。
+
+### 14.2 の判定の走り（`3bbc1f5e8`・heap-14b と hour-after）
+
+- 実行体: `3bbc1f5e8` で作った release（sha256 `9823ED4B…`）。2 本とも同じ実行体。写しは `results/heap-14b/`・`results/hour-after/`。
+- heap-14b（既定の窓・起動 23:21:02.347Z・trace on 23:32:09.816Z〜off 23:53:43.354Z）: `HEAP-MAP RESULT code=0 steps=14 areka_steps=13 external_steps=0 unpinned_steps=7 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`。
+  - 事実: 段は 19 → 14、external は 2 → 0。areka に帰す段は heap-base と同じ 13 で、**完了の基準（areka_steps=0）に届いていない**。
+  - 事実: 段の足しはどれも 12〜84 KB。Extents の足しの累計は窓の終わりで 660 KB（heap-base は 964 KB）。
+- hour-after（1 時間）: `mem verdict=rising latter_slope_mb_per_min=0.0146 slope_max_mb_per_min=0.010 diff_mb=0.532 diff_max_mb=0.300`。
+  - 事実: hour-base（`rising`・0.0300 MB/分・diff 1.754 MB）から増え方は約半分に減った。前半の傾きは 0.155 MB/分。**`settled` には届いていない**。
+  - 事実: 後半の 1 トークあたりは 5.7 KB（steady_talk 155 回・後半 79 回）。
+- 見立て: 残りはトークごとに少しずつ残る物と、山だけの段の足し。12.2 のトークの残骸の檻で見つかった残り（長いトークの後の約 60 KB・bevy の空いた実体の番号の使い回しの遅れ・作業の列の容量）が候補。確かめていない。
