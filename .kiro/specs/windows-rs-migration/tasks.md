@@ -256,7 +256,7 @@
   - _Dispatch: standard — 境界の型への書き換え_
   - _Requirements: 3.1, 3.2, 4.8, 5.1, 5.2, 6.2, 11.5_
 
-- [ ] 5.2 (P) `areka-input` を書き換える
+- [x] 5.2 (P) `areka-input` を書き換える
   - 公開の口に COM を出さない今の 0 を保ち、値か自前の型で渡す
   - 自分のファイルに `windows::` の道が 0（上の crate が組めるまで型の確かめはできないので、組み立てと緑は 5.5）
   - _Boundary: areka-input_

@@ -1,8 +1,6 @@
 --out crates/areka-input/src/bindings.rs
 --dead-code
 --filter
-  HCURSOR
-  HWND
   IDC_ARROW
   IDC_CROSS
   IDC_HAND

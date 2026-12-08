@@ -5,6 +5,15 @@
 
 pub mod balloon;
 pub mod balloon_wheel;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
 pub mod char_watch;
 pub mod choice_drain;
 pub mod click;

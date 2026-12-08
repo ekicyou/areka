@@ -1,16 +1,4 @@
 windows_core::link!("user32.dll" "system" fn SystemParametersInfoW(uiaction : UINT, uiparam : UINT, pvparam : PVOID, fwinini : UINT) -> windows_core::BOOL);
-pub type HCURSOR = *mut HICON__;
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct HICON__ {
-    pub unused: i32,
-}
-pub type HWND = *mut HWND__;
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct HWND__ {
-    pub unused: i32,
-}
 pub const IDC_ARROW: windows_core::PCSTR = windows_core::PCSTR(32512 as _);
 pub const IDC_CROSS: windows_core::PCSTR = windows_core::PCSTR(32515 as _);
 pub const IDC_HAND: windows_core::PCSTR = windows_core::PCSTR(32649 as _);
