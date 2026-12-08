@@ -79,7 +79,7 @@ areka の開発者は、Windows の API をアンブレラの `windows` クレ�
 #### Acceptance Criteria
 1. The areka ワークスペース shall 束縛を各 crate の非公開の module に置き、公開の module として出さず、束縛の中の名前を公開の道で出し直さない。
 2. The areka ワークスペース shall 公開の関数・型・定数・trait の署名と公開の欄に、束縛の型を出さない。共通の crate の型は出してよい。`areka-session` ほかの公開の口に出る `windows_core::Result`／`Error` は共通の crate の型としてそのまま使う（綴りを `windows::core::` から `windows_core::` へ替えるだけ）。
-3. If 束縛を持つ crate で非公開の module の型が公開の署名から届くようになったとき, then the areka ワークスペース shall コンパイルを失敗させる（束縛を持つ crate のすべてで `unnameable_types` を deny にする。束縛を持たない crate には掛けない。束縛を持つ crate の中の既存の当たりは公開の範囲を狭めて直す。掛け方〔crate の根の属性か各 crate の `[lints]` か〕は設計で決める。rustc 1.100.1 で、非公開の module の `pub` の型を公開の関数が返すと `unnameable_types` の deny でコンパイルが止まり、返さなければ通ることを 2026-12-08 に確かめた）。
+3. If 束縛を持つ crate の公開の口（crate の根から公開で届く関数・メソッド・欄・定数・型の別名・`pub use`・公開の型の trait の impl）に束縛の型が出たとき, then the 全体テスト shall 赤にする。見張りは束縛を持つ crate のすべてを rustdoc の JSON の出力（nightly の rustdoc）で歩いて束縛の型を探す形とし、全体テストに入れて毎回回す。lint `unnameable_types` の deny は使わない（生成した束縛そのものに当たり、`windows_core` のマクロが作る COM のインターフェースの漏れは拾わないことを、2026-12-08 の写しの組み立てで確かめた・`research.md` 10.5）。
 4. When 全体テストが回るとき, the 全体テスト shall 束縛を公開する module の宣言と、束縛の名前の公開の出し直しが 0 件であることを確かめ、1 件でもあれば赤にする。
 5. The areka ワークスペース shall COM のインターフェースを型の無いポインタ（`*mut c_void` ほか）で crate の境界を越えて渡さない。
 
@@ -96,7 +96,7 @@ areka の開発者は、Windows の API をアンブレラの `windows` クレ�
 7. When crate をまたいで COM を渡したとき, the areka ワークスペース shall 渡す前と後で COM のオブジェクトの参照の数が変わらないことを、決定論の試験で確かめる。確かめは実物の COM のオブジェクト（書式・レイアウトは DirectWrite、デバイスは実 GPU の D2D）について、渡す前と後の参照の数を `AddRef`／`Release` の返り値で読み、包む構造体と借りの受け口の形ごとに 1 つ以上置く。
 8. The areka ワークスペース shall 窓の取っ手を `wintf` の取っ手の包み型で渡し、Win32 の構造体（`RECT` ほか）を自前の型か値で渡し、受け渡しに確保を伴わせない。
 9. The areka ワークスペース shall `areka-placement`・`areka-input`・`areka-session` の公開の口に COM を出さず（今の 0 を保ち）、値か自前の型で渡す。
-10. The areka ワークスペース shall `wintf`・`areka-emo-text`・`areka-emo-present` の公開の口で束縛の型が署名に出ている所のすべてを、包む構造体・借りの受け口・取っ手の包み型・自前の型か値のどれで渡すかに 1 つずつ振り分け、一覧を記録に残す。振り分けの規則は、長く持つ・共有する COM は包む構造体、その場で借りるだけの COM は借りの受け口、窓の取っ手は取っ手の包み型、Win32 の構造体は自前の型か値とする。1 つずつの一覧は設計の段で、束縛を非公開にして組んだときのコンパイルの誤りから機械で取り、タスクの数は一覧の後に見積もり直す。
+10. The areka ワークスペース shall 束縛の型が公開の口に出ている crate のすべて（2026-12-08 の rustdoc の JSON の数えで `wintf`・`areka-emo-text`・`areka-emo-present`・`areka-runtime`・`areka-placement`・`research.md` 10.6）について、出ている所のすべてを、包む構造体・借りの受け口・取っ手の包み型・自前の型か値のどれで渡すかに 1 つずつ振り分け、一覧を記録に残す。振り分けの規則は、長く持つ・共有する COM は包む構造体、その場で借りるだけの COM は借りの受け口、取っ手（窓の `HWND` も、`HCURSOR`・`HMONITOR`・`HMODULE`・`HANDLE` ほか窓でない取っ手も）は `wintf` の `WindowHandle` と同じ形の自前の `#[repr(transparent)]` の包み型、Win32 の構造体は自前の型か値とする。1 つずつの一覧は設計の段で、3.3 の見張りと同じ rustdoc の JSON の走査で機械で取り、タスクの数は一覧の後に見積もり直す。
 11. While 描画と待機の確保の数を固定した試験（`idle-alloc-churn` の檻）が在る, the areka ワークスペース shall 受け渡しと包む構造体で確保を足さず、それらの試験を緑に保つ。
 
 ### Requirement 5: `Send`／`Sync` と COM の実装
@@ -180,11 +180,11 @@ areka の開発者は、Windows の API をアンブレラの `windows` クレ�
 2. `crates/pilot` は自分の束縛へ書き換えて例の試験を緑に保ち、`pilot-windows-rs-next` は凍った記録として手を入れず数えに入れない（1.1）。
 3. 参照の数の確かめは実物の COM で、形ごとに 1 つ以上（4.7）。
 4. 画素の比べは 3 種の場面・f16 の生のバイトの一致・前の書き出しは着手の初めに 1 回（8.3）。
-5. 公開の口の振り分けは規則を要件に置き、一覧は設計の段で機械で取る（4.10）。
+5. 公開の口の振り分けは規則を要件に置き、一覧は設計の段で rustdoc の JSON の走査で機械で取る。対象は束縛の型が公開の口に出る crate すべてで、窓でない取っ手も自前の包み型で渡す（4.10）。
 6. 先進坑の記録の「判定」の欄は埋めず、変わった所は別のファイルに書く（9.3）。
 7. `windows_core::Result`／`Error` は共通の crate の型としてそのまま使う（3.2）。
 8. 旗の包み型は crate の中では整数の別名と定数、`wintf` の公開の口の 3 種だけ自前の型（7.3）。
 9. 束縛の使っていない名前の警告は着地で 0 件・赤にする仕組みは足さない・試験だけの名前は束縛の中で許す（2.10）。
 10. 生成した `bindings.rs` は 1,000 行の見張りと同期の送信の見張りから外し、外した数を逐語で持つ（8.6）。
-11. `unnameable_types` は束縛を持つ crate だけに deny で掛ける（3.3）。
+11. 束縛の型の漏れは、束縛を持つ crate の公開の口を rustdoc の JSON で歩く見張りで止め、全体テストで毎回回す。`unnameable_types` の deny は生成した束縛では働かないので使わない（3.3）。
 12. aarch64 は全体テストに入れず、着地の前に 1 回 `cargo check` して記録する（8.1・8.9）。
