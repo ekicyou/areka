@@ -387,7 +387,7 @@ impl D2D1Device {
 
 **Responsibilities & Constraints**
 - **取っ手**（`crates/wintf/src/ecs/window/window_handle.rs`・要件 6.1 の「取っ手の型」の置き場に集める）:
-  - `WindowHandle`: 今の Component のまま `#[repr(transparent)]` にし、欄 `hwnd` を非公開にする。`pub fn as_raw(self) -> *mut c_void`・`pub(crate) fn from_raw(raw: *mut c_void) -> Self`（今のまま wintf の中だけ）・`pub(crate) fn hwnd(self) -> bindings::HWND`。
+  - `WindowHandle`: 今の Component のまま `#[repr(transparent)]` にし、欄 `hwnd` を非公開にする。`pub fn as_raw(self) -> *mut c_void`・`pub fn from_raw(raw: *mut c_void) -> Self`（今の公開の欄 `hwnd` で外の crate の試験の支えが偽の取っ手を作っているので、その道として公開する。`c_void` の許可表の 5 種の `from_raw` に当たる）・`pub(crate) fn hwnd(self) -> bindings::HWND`。
   - `CursorHandle`（`HCURSOR`）・`MonitorHandle`（`HMONITOR`）・`ModuleHandle`（`HMODULE`）・`ThreadHandle`（`HANDLE`）: `#[repr(transparent)]`・`Copy`・`Eq`・`Hash`。`pub fn as_raw(self) -> *mut c_void`・`pub fn from_raw(raw: *mut c_void) -> Self`（`areka-runtime` のカーソルのように外の crate が作る物のため公開）・`pub(crate) fn get(self) -> bindings::<H>`。
   - 外の crate が自分の束縛の取っ手を要るときは、crate ごとに 1 つの非公開の関数（例: `fn hwnd(h: WindowHandle) -> bindings::HWND { h.as_raw() as _ }`）にまとめる。描画の一族の外の crate はこれが生の値から取っ手を作り直す 1 か所になる（要件 6.2）。取っ手の `.cast()` は使わない（要件 6.3）。
 - **値の型**（`#[repr(C)]`・`Copy`・欄は Win32 の構造体と同じ名と並び）:

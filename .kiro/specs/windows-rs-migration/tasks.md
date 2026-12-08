@@ -112,7 +112,7 @@
   - _Requirements: 1.1, 3.1, 6.2, 6.3, 7.1, 8.1, 11.1_
 
 - [ ] 3. L2: `wintf` の書き換え
-- [ ] 3.1 `wintf` の土台の型（取っ手・値・旗・定数）を入れる
+- [x] 3.1 `wintf` の土台の型（取っ手・値・旗・定数）を入れる
   - 非公開の束縛を読み、取っ手の包み型 5 種（`WindowHandle` を `#[repr(transparent)]` にし、窓でない 4 種を足す）、値の型 4 種、窓の旗の型 3 種を設計の形で置く。公開の `From` と束縛の名の `pub use` を消す
   - スレッド名簿の権限の定数を同じ値で持ち、複製と待たない調べを書き換える
   - 単体の試験: 旗の型の組み合わせが 0.62 と同じ値・値の型が束縛の構造体と同じ大きさと並び・定数の値
@@ -336,3 +336,5 @@
 - 列挙の兄弟の定数は指示書で `Type::{Variant}`（例 `APTTYPE::{APTTYPE_MTA}`）と書けば使う変種だけが出る（windows-bindgen 0.101 の `filter`）。兄弟の定数の警告を「落とせない」として残さない
 - 2.7: 生の値から取っ手（HWND・HMODULE とも）を組み直す本番の所は crate に 1 つの非公開の汎用関数 `handle_from_raw<T>(raw: *mut c_void) -> *mut T` に通す（`.cast()` は使わない）。arch で門を掛けた試験だけが使う名は、mod を `#[cfg(test)]` にして試験の fn を `cfg_attr(not(target_arch = "x86"), ignore = "…")` にし、x64 の単体試験の組み立てでも使われる形にする
 - 2.7 試験だけの名: host 24（ATOM…WNDPROC・WM_APP を含む）・client 13。0.62 から: `WAIT_OBJECT_0` は `NTSTATUS(0)` で `.0 as u32` と比べる・Result を返した関数は生の BOOL／HANDLE（`.ok()`・`is_null()`＋`Error::from_thread()`・`== -1`）・`ERROR_ACCESS_DENIED` は `io::Error::last_os_error().raw_os_error()`・`MultiByteToWideChar` 等はポインタと長さ・`PROCESS_SYNCHRONIZE`／`THREAD_SYNCHRONIZE` は `0x0010_0000` を手で持つ
+- 3.1: windows-numerics 0.101 は欄の名を小文字にした（`Matrix3x2.M11`→`m11`・`Vector2.X`→`x`）。`Matrix3x2`・`Vector2` を触る後のタスク（wintf の残り・`areka-emo-*` ほか）はすべて直す。`HRESULT::from_win32`／`.to_hresult()` は無い（`HRESULT::from_components(1, 7, code)` か `io::Error::last_os_error()`）
+- 3.1: `WindowHandle::from_raw` は公開（外の crate の試験の支えが `WindowHandle { hwnd }` で偽の取っ手を作っていたため・design を合わせた）。外の crate・wintf の試験は `WindowHandle::from_raw(p)` へ書き換える。`apply_click_through`／`apply_layered_companion` は `pub(crate)` に閉じた（research 11.5 の 384 行の行き先は 6.2 で「閉じる」に付け替える）。生成物に `clippy::type_complexity` が 1 件出る（3.11 で扱いを決める）

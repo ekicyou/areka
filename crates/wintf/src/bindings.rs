@@ -20496,6 +20496,7 @@ pub const SW_RESTORE: i32 = 9;
 pub const SW_SHOW: i32 = 5;
 pub const SW_SHOWNA: i32 = 8;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
+pub const SYNCHRONIZE: i32 = 1048576;
 pub const S_OK: windows_core::HRESULT = windows_core::HRESULT(0x0_u32 as _);
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -21369,6 +21370,7 @@ pub type WPARAM = usize;
 pub const WS_BORDER: i32 = 8388608;
 pub const WS_CAPTION: i32 = 12582912;
 pub const WS_CHILD: i32 = 1073741824;
+pub const WS_EX_ACCEPTFILES: i32 = 16;
 pub const WS_EX_LAYERED: i32 = 524288;
 pub const WS_EX_NOACTIVATE: i32 = 134217728;
 pub const WS_EX_NOREDIRECTIONBITMAP: i32 = 2097152;

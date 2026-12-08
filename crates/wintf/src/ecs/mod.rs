@@ -17,7 +17,7 @@ mod window_proc;
 pub mod world;
 
 pub use dola::{DolaAnimator, tick_dola_animators};
-pub use types::{Point, PointF, Rect, SizeI};
+pub use types::{ColorF, Point, PointF, PointI, Rect, RectI, SizeI};
 
 pub use app::*;
 pub use bevy_ecs::hierarchy::{ChildOf, Children};
@@ -49,9 +49,10 @@ pub use widget::{
 };
 pub use window::monitor::*;
 pub use window::{
-    DPI, DpiChangeContext, DpiSuggestedRectPolicy, ExpectedOrder, KeepDirectlyAbove,
-    ReassertZOrder, SetWindowPosCommand, Window, WindowHandle, WindowPos, WindowStyle, ZOrder,
-    ZOrderPairStrategy, apply_zorder_pair_maintenance, establish_owner_links, find_owner_window,
+    CursorHandle, DPI, DpiChangeContext, DpiSuggestedRectPolicy, ExpectedOrder, KeepDirectlyAbove,
+    ModuleHandle, MonitorHandle, ReassertZOrder, SetWindowPosCommand, ThreadHandle, Window,
+    WindowHandle, WindowPos, WindowStyle, ZOrder, ZOrderPairStrategy,
+    apply_zorder_pair_maintenance, establish_owner_links, find_owner_window,
     flush_window_pos_commands, guarded_set_window_pos, is_self_initiated,
 };
 pub(crate) use window_proc::WindowMessage;

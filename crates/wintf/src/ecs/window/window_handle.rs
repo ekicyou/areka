@@ -1,16 +1,26 @@
 //! WindowHandle コンポーネントとライフサイクルフック
 //!
-//! 作成済みウィンドウのハンドル情報とDPI関連の処理を提供する。
+//! 作成済みウィンドウのハンドル情報とDPI関連の処理を提供する。窓でない取っ手の包み型もここに置く。
+
+use core::ffi::c_void;
 
 use bevy_ecs::prelude::*;
 use tracing::debug;
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::api::*;
+use crate::bindings::{
+    AdjustWindowRectExForDpi, GWL_EXSTYLE, GWL_STYLE, GetDpiForWindow, HANDLE, HCURSOR, HMODULE,
+    HMONITOR, HWND,
+};
+use crate::ecs::types::{RectI, from_rect, to_rect};
+use crate::win_style::{WindowExStyleFlags, WindowStyleFlags};
 
 use super::dpi::DPI;
+
+/// 生の値から取っ手を組む（wintf の本番で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut c_void) -> *mut T {
+    raw as *mut T
+}
 
 // ============================================================================
 // WindowHandle
@@ -19,8 +29,9 @@ use super::dpi::DPI;
 /// 作成済みウィンドウのハンドル情報（システムが自動的に設定）
 #[derive(Component, Debug, Copy, Clone)]
 #[component(storage = "SparseSet", on_add = on_window_handle_add, on_remove = on_window_handle_remove)]
+#[repr(transparent)]
 pub struct WindowHandle {
-    pub hwnd: HWND,
+    hwnd: HWND,
 }
 
 // SAFETY: WindowHandle は `hwnd: HWND` を持つ。
@@ -44,20 +55,36 @@ unsafe impl Send for WindowHandle {}
 unsafe impl Sync for WindowHandle {}
 
 impl WindowHandle {
-    /// 生の値から取っ手を作る（wintf の本番で `HWND` を組む唯一の所）。
-    pub(crate) fn from_raw(raw: *mut core::ffi::c_void) -> WindowHandle {
-        WindowHandle { hwnd: HWND(raw) }
+    /// 生の値から取っ手を作る。
+    pub fn from_raw(raw: *mut c_void) -> WindowHandle {
+        WindowHandle {
+            hwnd: handle_from_raw(raw),
+        }
+    }
+
+    pub(crate) fn new(hwnd: HWND) -> WindowHandle {
+        WindowHandle { hwnd }
+    }
+
+    /// 取っ手の生の値。
+    pub fn as_raw(self) -> *mut c_void {
+        self.hwnd as *mut c_void
+    }
+
+    pub(crate) fn hwnd(self) -> HWND {
+        self.hwnd
     }
 
     /// ウィンドウのDPI値を取得
     pub fn get_dpi(&self) -> u32 {
+        // SAFETY: Win32 境界。窓の DPI を読むだけで、無効な取っ手には 0 が返る。
         unsafe { GetDpiForWindow(self.hwnd) }
     }
 
     /// ウィンドウスタイルと拡張スタイルを取得
-    pub fn get_style(&self) -> Result<(WINDOW_STYLE, WINDOW_EX_STYLE), String> {
+    pub fn get_style(&self) -> Result<(WindowStyleFlags, WindowExStyleFlags), String> {
         let style = match get_window_long_ptr(self.hwnd, GWL_STYLE) {
-            Ok(v) => WINDOW_STYLE(v as u32),
+            Ok(v) => WindowStyleFlags(v as u32),
             Err(e) => {
                 return Err(format!(
                     "GetWindowLongPtrW(GWL_STYLE) failed for HWND {:?}: {:?}",
@@ -67,7 +94,7 @@ impl WindowHandle {
         };
 
         let ex_style = match get_window_long_ptr(self.hwnd, GWL_EXSTYLE) {
-            Ok(v) => WINDOW_EX_STYLE(v as u32),
+            Ok(v) => WindowExStyleFlags(v as u32),
             Err(e) => {
                 return Err(format!(
                     "GetWindowLongPtrW(GWL_EXSTYLE) failed for HWND {:?}: {:?}",
@@ -85,9 +112,9 @@ impl WindowHandle {
     /// * `client_rect` - クライアント領域の矩形
     ///
     /// # Returns
-    /// * `Ok(RECT)` - ウィンドウ全体の矩形
+    /// * `Ok(RectI)` - ウィンドウ全体の矩形
     /// * `Err(String)` - 変換失敗時のエラーメッセージ
-    pub fn client_to_window_rect(&self, client_rect: RECT) -> Result<RECT, String> {
+    pub fn client_to_window_rect(&self, client_rect: RectI) -> Result<RectI, String> {
         let (style, ex_style) = self.get_style()?;
         let dpi = self.get_dpi();
         if dpi == 0 {
@@ -97,8 +124,11 @@ impl WindowHandle {
             ));
         }
 
-        let mut rect = client_rect;
-        let result = unsafe { AdjustWindowRectExForDpi(&mut rect, style, false, ex_style, dpi) };
+        let mut rect = to_rect(client_rect);
+        // SAFETY: Win32 境界。スタック上の矩形を書き換えるだけで、窓の状態は変えない。
+        let result =
+            unsafe { AdjustWindowRectExForDpi(&mut rect, style.0, false.into(), ex_style.0, dpi) }
+                .ok();
 
         if result.is_err() {
             return Err(format!(
@@ -107,7 +137,7 @@ impl WindowHandle {
             ));
         }
 
-        Ok(rect)
+        Ok(from_rect(rect))
     }
 
     /// ウィンドウ全体RECTをクライアント領域RECTに変換（逆変換）
@@ -118,10 +148,10 @@ impl WindowHandle {
     /// * `window_rect` - ウィンドウ全体の矩形
     ///
     /// # Returns
-    /// * `Ok(RECT)` - クライアント領域の矩形
+    /// * `Ok(RectI)` - クライアント領域の矩形
     /// * `Err(String)` - 変換失敗時のエラーメッセージ
-    pub fn window_to_client_rect(&self, window_rect: RECT) -> Result<RECT, String> {
-        let origin_client = RECT {
+    pub fn window_to_client_rect(&self, window_rect: RectI) -> Result<RectI, String> {
+        let origin_client = RectI {
             left: 0,
             top: 0,
             right: 100, // サイズは差分計算には影響しない
@@ -134,7 +164,7 @@ impl WindowHandle {
         let right_diff = origin_window.right - origin_client.right;
         let bottom_diff = origin_window.bottom - origin_client.bottom;
 
-        Ok(RECT {
+        Ok(RectI {
             left: window_rect.left - left_diff,
             top: window_rect.top - top_diff,
             right: window_rect.right - right_diff,
@@ -156,7 +186,7 @@ impl WindowHandle {
         position: crate::ecs::Point,
         size: crate::ecs::SizeI,
     ) -> Result<(i32, i32, i32, i32), String> {
-        let client_rect = RECT {
+        let client_rect = RectI {
             left: position.x,
             top: position.y,
             right: position.x + size.width,
@@ -189,7 +219,7 @@ impl WindowHandle {
         width: i32,
         height: i32,
     ) -> Result<(crate::ecs::Point, crate::ecs::SizeI), String> {
-        let window_rect = RECT {
+        let window_rect = RectI {
             left: x,
             top: y,
             right: x + width,
@@ -210,6 +240,52 @@ impl WindowHandle {
 }
 
 // ============================================================================
+// 窓でない取っ手
+// ============================================================================
+
+macro_rules! raw_handle {
+    ($(#[$doc:meta])* $name:ident($raw:ty)) => {
+        $(#[$doc])*
+        #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+        #[repr(transparent)]
+        pub struct $name($raw);
+
+        impl $name {
+            /// 生の値から取っ手を作る。
+            pub fn from_raw(raw: *mut c_void) -> Self {
+                Self(handle_from_raw(raw))
+            }
+
+            /// 取っ手の生の値。
+            pub fn as_raw(self) -> *mut c_void {
+                self.0 as *mut c_void
+            }
+
+            pub(crate) fn get(self) -> $raw {
+                self.0
+            }
+        }
+    };
+}
+
+raw_handle!(
+    /// カーソルの取っ手（`HCURSOR`）。
+    CursorHandle(HCURSOR)
+);
+raw_handle!(
+    /// モニターの取っ手（`HMONITOR`）。
+    MonitorHandle(HMONITOR)
+);
+raw_handle!(
+    /// モジュールの取っ手（`HMODULE`）。
+    ModuleHandle(HMODULE)
+);
+raw_handle!(
+    /// スレッドの取っ手（`HANDLE`）。
+    ThreadHandle(HANDLE)
+);
+
+// ============================================================================
 // WindowHandle lifecycle hooks
 // ============================================================================
 
@@ -228,6 +304,7 @@ fn on_window_handle_add(
         );
 
         // on_window_add がシステム DPI で事前挿入済み。実際値と違うときだけ更新する（マルチモニタ）。
+        // SAFETY: Win32 境界。窓の DPI を読むだけ。
         let dpi_value = unsafe { GetDpiForWindow(hwnd) };
         let dpi_component = if dpi_value > 0 {
             DPI::from_dpi(dpi_value as u16, dpi_value as u16)
@@ -295,17 +372,41 @@ mod tests {
         assert_send_sync::<WindowHandle>();
     }
 
+    /// 包み型は取っ手と同じ大きさで、生の値を変えずに往復する。
+    #[test]
+    fn handle_wrappers_round_trip_the_raw_value() {
+        use core::mem::size_of;
+        assert_eq!(size_of::<WindowHandle>(), size_of::<HWND>());
+        assert_eq!(size_of::<CursorHandle>(), size_of::<HCURSOR>());
+        assert_eq!(size_of::<MonitorHandle>(), size_of::<HMONITOR>());
+        assert_eq!(size_of::<ModuleHandle>(), size_of::<HMODULE>());
+        assert_eq!(size_of::<ThreadHandle>(), size_of::<HANDLE>());
+
+        let raw = 0x1234usize as *mut c_void;
+        assert_eq!(WindowHandle::from_raw(raw).as_raw(), raw);
+        assert_eq!(WindowHandle::from_raw(raw).hwnd() as *mut c_void, raw);
+        assert_eq!(CursorHandle::from_raw(raw).as_raw(), raw);
+        assert_eq!(MonitorHandle::from_raw(raw).as_raw(), raw);
+        assert_eq!(ModuleHandle::from_raw(raw).as_raw(), raw);
+        assert_eq!(ThreadHandle::from_raw(raw).get(), raw);
+        assert_eq!(
+            CursorHandle::from_raw(raw),
+            CursorHandle::from_raw(raw),
+            "同じ生の値の取っ手は等しい"
+        );
+    }
+
     /// 枠のある様式（`WS_OVERLAPPEDWINDOW`）の見えない実窓で、クライアント → 外枠 →
     /// クライアントの変換が元の値に戻ることを確かめる。既定の `WS_POPUP` は枠の差が 0 で、
     /// `window_to_client_rect` の引き算の符号を誤っても赤にならないため、差が 0 でない窓で見る。
     #[test]
     fn framed_window_client_to_window_round_trips() {
         crate::api::with_test_window(
-            WINDOW_EX_STYLE::default(),
-            WS_OVERLAPPEDWINDOW,
+            0,
+            crate::bindings::WS_OVERLAPPEDWINDOW as u32,
             None,
             |hwnd| {
-                let handle = WindowHandle { hwnd };
+                let handle = WindowHandle::new(hwnd);
                 let position = crate::ecs::Point { x: 100, y: 200 };
                 let size = crate::ecs::SizeI {
                     width: 300,
