@@ -3,7 +3,7 @@
 use crate::test_support::table_of;
 use dola::TimeSpan;
 
-// ukadoc: https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_seriko-redefine
+// ukadoc の descript_shell_surfaces の「新旧定義の違い」（caption_seriko-redefine）。
 // 正典の旧定義の例は `2pattern6,101,70,overlay,0,0` と書くが、新定義の例と前後のコマは 200,100 に置く。
 // 誤記として新定義に合わせた。
 const LEGACY: &str = "surface1

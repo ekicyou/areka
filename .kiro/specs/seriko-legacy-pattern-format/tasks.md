@@ -209,7 +209,7 @@
   - _Requirements: 7.2, 9.2_
 
 - [ ] 9. 文書と実機の確かめ
-- [ ] 9.1 網羅台帳と互換の文書の §8 を実装に合わせて直す
+- [x] 9.1 網羅台帳と互換の文書の §8 を実装に合わせて直す
   - 網羅台帳の `version,*`・`animation*.interval`・`animation*.pattern*`・`animation*.option,オプション`・`animation*.option,exclusive`・`animation*.option,background`・`animation*.option,shared-index`・`alternativestart`（旧定義の `[…]`）の状態と注記を、両段の実装に合わせて直す
   - 互換の文書の §8 に、行の形で読み分ける（宣言で変えない）・新旧の混在を止めずに両方読む・宣言なしで新しい書式は警告・範囲の逆は並べ直す・範囲の崩れと数でない待ちは 0 と警告・旧書式の範囲は両端を 10 倍し 1 ミリ秒刻みで選ぶ、の行を、`research.md` §8 の SSP の測りの結果を根拠に足す
   - 完了の姿: 台帳の検査（台帳の整合を見る既存の試験）が緑で、§8 に上の行がある

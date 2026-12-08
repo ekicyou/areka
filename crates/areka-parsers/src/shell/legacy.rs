@@ -95,6 +95,7 @@ impl FormatSeen {
     }
 
     /// descript の `version,値` の行。0・1 以外は 0 として読み、原文を控える。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#version_2c_2a:1
     pub(super) fn declare(&mut self, fields: &[String]) {
         (self.version, self.unreadable_version) = match fields.get(1).map(|v| v.trim()) {
             Some("0") => (DeclaredVersion::Legacy, None),
