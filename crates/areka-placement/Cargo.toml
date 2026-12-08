@@ -24,7 +24,7 @@ areka-ghost = { path = "../areka-ghost" }
 bevy_ecs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-windows = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
 wintf = { path = "../wintf", features = ["test-support"] }

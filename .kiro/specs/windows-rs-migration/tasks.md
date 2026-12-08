@@ -15,7 +15,7 @@
   - _Dispatch: standard — 新しい試験の仕掛けを今の検体と読み戻しから組む_
   - _Requirements: 8.3, 11.6_
 
-- [ ] 1.2 束縛を作る道具の crate を置き、workspace の依存を 0.101 に替える
+- [x] 1.2 束縛を作る道具の crate を置き、workspace の依存を 0.101 に替える
   - 公開しない道具の crate（依存は `windows-bindgen` 0.101 だけ）を足し、指示書の名の一覧・全部の作り直し・名指した指示書だけの作り直し・一時の置き場へ作ってバイトで比べる食い違いの確かめを持たせる。端末の文は ASCII だけ
   - workspace の依存の `windows-core`・`windows-numerics` を 0.101 へ替え、`windows-bindgen` 0.101 を足す（workspace の `windows` 0.62 の表は 6.1 まで残す）
   - 22 の crate の `Cargo.toml` から `windows` の依存を消し、`windows-core`（要る crate は `windows-numerics`）を `workspace = true` で引く形へ一度に替え、`Cargo.lock` を 1 回で更新する（`wintf-winmsg-executor` の直書きの機能も消す・`dola` は `cfg(windows)` の表のまま）。`Cargo.lock` に触るのは C37 でこの spec だけ

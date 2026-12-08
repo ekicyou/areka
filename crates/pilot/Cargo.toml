@@ -18,20 +18,6 @@ repository.workspace = true
 wintf-winmsg-executor = { workspace = true }
 # pilot-clickthrough-alpha-toggle の状態変化の起床（state_changed）と wintf-winmsg-executor の vsync 起床。
 event-listener = { workspace = true }
-# ワークスペース既定への追加 features:
-# - Win32_System_DataExchange: shiori-host-32 の ipc.rs の COPYDATASTRUCT（WM_COPYDATA）。
-# - Win32_System_Memory: shiori-host-32 の shiori_proxy.rs の GlobalAlloc/GlobalFree
-#   （pasta の HGLOBAL 規約・GMEM_FIXED）。
-# - Win32_Globalization: 同 shiori_proxy.rs の WideCharToMultiByte(CP_ACP)＝ghostdir の
-#   ANSI(Shift_JIS) 変換。
-# - Win32_Graphics_Dxgi: pilot-balloon-asset-swap の画面取り込み（Desktop Duplication）。
-# LoadLibraryW/GetProcAddress/FreeLibrary と HGLOBAL/HMODULE はワークスペース既定にある。
-windows = { workspace = true, features = [
-    "Win32_System_DataExchange",
-    "Win32_System_Memory",
-    "Win32_Globalization",
-    "Win32_Graphics_Dxgi",
-] }
 windows-core = { workspace = true }
 
 # テストを持つ実行例は test = true にして全体テスト（cargo test --workspace）で走らせる。

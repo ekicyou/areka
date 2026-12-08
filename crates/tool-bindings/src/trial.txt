@@ -1,0 +1,4 @@
+--out target/tool-bindings-trial/bindings.rs
+--dead-code
+--filter
+  GetTickCount

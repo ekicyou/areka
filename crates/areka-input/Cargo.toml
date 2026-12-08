@@ -28,7 +28,7 @@ areka-kanade = { path = "../areka-kanade" }
 areka-sakura = { path = "../areka-sakura" }
 bevy_ecs = { workspace = true }
 tracing = { workspace = true }
-windows = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
 wintf = { path = "../wintf", features = ["test-support"] }

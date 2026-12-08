@@ -15,13 +15,8 @@ encoding_rs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 # HTTP は WinHTTP、MD5 は CNG（BCryptHash）で、どちらも OS の機能で賄う。
-# 機能はクレート自身で上乗せし、根の [workspace.dependencies.windows] は変えない
-# （要件 10.4・crates/dola/Cargo.toml の前例）。HTTP クレートも md-5 も足さない。
-windows = { workspace = true, features = [
-    "Win32_Foundation",
-    "Win32_Networking_WinHttp",
-    "Win32_Security_Cryptography",
-] }
+# HTTP クレートも md-5 も足さない。
+windows-core = { workspace = true }
 
 [dev-dependencies]
 # 記録の捕捉。捕捉先を自前で差すのはワークスペースの常設検査が禁じているので、

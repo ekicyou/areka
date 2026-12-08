@@ -17,7 +17,7 @@ areka-parsers = { path = "../areka-parsers" }
 image = { version = "0.25.10", default-features = false, features = ["png", "webp"] }
 rectangle-pack = { workspace = true }
 tracing = { workspace = true }
-windows = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。
