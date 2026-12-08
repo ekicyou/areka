@@ -1,4 +1,4 @@
-//! 既定デコード腕＝WIC（COM 隔離・`windows` の WIC 型を直接利用）。
+//! 既定デコード腕＝WIC（COM 隔離・自分の束縛の WIC 型を生のまま利用）。
 //!
 //! `ElementDecoder` の既定実装。WIC で 1 枚目のコマを PBGRA（または BGRA）へ変換して読み、
 //! 変換前の形式の情報とパレットから α 有無を `DecodedImage` へ確定する。COM 依存は本モジュールに隔離する。
@@ -8,22 +8,22 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use windows::Win32::Foundation::GENERIC_READ;
-// IWICImagingFactory2 は D2D サブモジュール経由で露出する（wintf の import 経路に倣う）。
-use windows::Win32::Graphics::Imaging::D2D::IWICImagingFactory2;
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat1bppIndexed, GUID_WICPixelFormat2bppIndexed,
-    GUID_WICPixelFormat4bppIndexed, GUID_WICPixelFormat8bppIndexed, GUID_WICPixelFormat32bppBGRA,
-    GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICPixelFormatInfo2, WICBitmapDitherTypeNone,
-    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+use windows_core::{GUID, HRESULT, HSTRING, Interface};
+
+use crate::bindings::{
+    CLSCTX_INPROC_SERVER, CLSID_WICImagingFactory, CoCreateInstance, GENERIC_READ,
+    GUID_WICPixelFormat1bppIndexed, GUID_WICPixelFormat2bppIndexed, GUID_WICPixelFormat4bppIndexed,
+    GUID_WICPixelFormat8bppIndexed, GUID_WICPixelFormat32bppBGRA, GUID_WICPixelFormat32bppPBGRA,
+    IWICBitmapSource, IWICImagingFactory2, IWICPalette, IWICPixelFormatInfo2,
+    WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
 };
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
-use windows::core::{GUID, HSTRING, Interface};
 
 use crate::decode::{
     AnimatedImage, AnimationInfo, DecodeError, DecodedImage, ElementDecoder, image_arm, pixel_len,
     sniff,
 };
+
+const E_POINTER: HRESULT = HRESULT(0x8000_4003_u32 as _);
 
 /// 既定デコード腕（WIC 経由）。COM/unsafe をこの腕へ隔離する。
 ///
@@ -37,16 +37,27 @@ impl WicDecoderArm {
     /// WIC ファクトリを生成して腕を組む。
     ///
     /// COM は呼び出しスレッドで初期化済みでなければならない（未初期化なら失敗）。
-    /// ファクトリ生成失敗は COM/環境エラーゆえ `windows::core::Result` で返す
+    /// ファクトリ生成失敗は COM/環境エラーゆえ `windows_core::Result` で返す
     /// （デコード個別の `DecodeError` とは別レイヤ）。
-    pub fn new() -> windows::core::Result<Self> {
-        // wintf::com::wic::wic_factory() 相当（emo-atlas は境界制約で wintf を import しない）。
-        let factory: IWICImagingFactory2 =
-            unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
+    pub fn new() -> windows_core::Result<Self> {
+        let mut factory: Option<IWICImagingFactory2> = None;
+        // SAFETY: 出の場所は `Option<IWICImagingFactory2>` で、渡す IID はその型の IID。
+        // 成功時に COM が所有権つきのポインタを 1 つ書き、`Option` がそれを受けて解放を引き受ける。
+        unsafe {
+            CoCreateInstance(
+                &CLSID_WICImagingFactory,
+                std::ptr::null_mut(),
+                CLSCTX_INPROC_SERVER as u32,
+                &IWICImagingFactory2::IID,
+                (&mut factory as *mut Option<IWICImagingFactory2>).cast(),
+            )
+            .ok()?;
+        }
+        let factory = factory.ok_or_else(|| windows_core::Error::from_hresult(E_POINTER))?;
         Ok(Self { factory })
     }
 
-    /// WIC 経路で `target`（PBGRA か BGRA）への変換器と変換前 α 有無を作る（`windows` エラーをそのまま返す）。
+    /// WIC 経路で `target`（PBGRA か BGRA）への変換器と変換前 α 有無を作る（WIC のエラーをそのまま返す）。
     /// 画素は読まない（寸法の確かめと写しは `copy_checked`）。
     ///
     /// wintf `com/wic.rs::load_bitmap_source` の手順を raw COM で再現する。
@@ -56,10 +67,11 @@ impl WicDecoderArm {
         &self,
         path: &Path,
         target: &GUID,
-    ) -> windows::core::Result<(IWICBitmapSource, bool)> {
+    ) -> windows_core::Result<(IWICBitmapSource, bool)> {
         // UTF-16 のまま渡す（`to_string_lossy` は対のないサロゲートを U+FFFD に化かし別の名を開く）
         let path_hstring = HSTRING::from(path);
 
+        // SAFETY: 引数はこの呼び出しの間生きている値だけで、出の物は戻りの `Result` が所有する。
         let decoder = unsafe {
             self.factory.CreateDecoderFromFilename(
                 &path_hstring,
@@ -69,10 +81,13 @@ impl WicDecoderArm {
             )?
         };
 
+        // SAFETY: `decoder` は生きている WIC のデコーダー。
         let frame = unsafe { decoder.GetFrame(0)? };
 
         // PBGRA 変換後は必ず α 付きになり判別不能になるため、変換前の形式から α 有無を取る。
-        let pre_format = unsafe { frame.GetPixelFormat()? };
+        let mut pre_format = GUID::zeroed();
+        // SAFETY: 出の先は生きている `GUID` 1 つ。
+        unsafe { frame.GetPixelFormat(&mut pre_format).ok()? };
         // 番号つきの形式は形式の GUID に α が出ないので、パレットの透明度で決める。
         let has_alpha = if INDEXED_FORMATS.contains(&pre_format) {
             palette_has_alpha(&self.factory, &frame)?
@@ -81,16 +96,20 @@ impl WicDecoderArm {
         };
 
         // α 無し画像も 100% 不透明として埋める
+        // SAFETY: ファクトリは生きている。
         let converter = unsafe { self.factory.CreateFormatConverter()? };
+        // SAFETY: 引数は呼び出しの間生きている WIC の物と `GUID` で、パレットは渡さない（`None`）。
         unsafe {
-            converter.Initialize(
-                &frame.cast::<IWICBitmapSource>()?,
-                target,
-                WICBitmapDitherTypeNone,
-                None,
-                0.0,
-                WICBitmapPaletteTypeMedianCut,
-            )?;
+            converter
+                .Initialize(
+                    &frame.cast::<IWICBitmapSource>()?,
+                    target,
+                    WICBitmapDitherTypeNone,
+                    None::<&IWICPalette>,
+                    0.0,
+                    WICBitmapPaletteTypeMedianCut,
+                )
+                .ok()?;
         }
         Ok((converter.cast()?, has_alpha))
     }
@@ -124,12 +143,18 @@ impl WicDecoderArm {
 fn copy_checked(source: &IWICBitmapSource, has_alpha: bool) -> Result<DecodedImage, String> {
     let mut width = 0u32;
     let mut height = 0u32;
-    unsafe { source.GetSize(&mut width, &mut height) }.map_err(|e| e.to_string())?;
+    // SAFETY: 出の先は生きている `u32` 2 つ。
+    unsafe { source.GetSize(&mut width, &mut height) }
+        .ok()
+        .map_err(|e| e.to_string())?;
     let len = pixel_len(width, height)?;
 
     let stride = width * 4;
     let mut bgra = vec![0u8; len];
-    unsafe { source.CopyPixels(std::ptr::null(), stride, &mut bgra) }.map_err(|e| e.to_string())?;
+    // SAFETY: `bgra` は `len`（一辺の上限で 2^30 以下＝`u32` に収まる）バイトの確保で、全域が書き込み先になる。
+    unsafe { source.CopyPixels(None, stride, len as u32, bgra.as_mut_ptr()) }
+        .ok()
+        .map_err(|e| e.to_string())?;
 
     Ok(DecodedImage {
         width,
@@ -218,11 +243,14 @@ const INDEXED_FORMATS: &[GUID] = &[
 fn palette_has_alpha(
     factory: &IWICImagingFactory2,
     source: &IWICBitmapSource,
-) -> windows::core::Result<bool> {
+) -> windows_core::Result<bool> {
+    // SAFETY: ファクトリ・ソースは生きていて、出の先は生きている `BOOL` 1 つ。
     unsafe {
         let palette = factory.CreatePalette()?;
-        source.CopyPalette(&palette)?;
-        Ok(palette.HasAlpha()?.as_bool())
+        source.CopyPalette(&palette).ok()?;
+        let mut has_alpha = windows_core::BOOL::default();
+        palette.HasAlpha(&mut has_alpha).ok()?;
+        Ok(has_alpha.as_bool())
     }
 }
 
@@ -232,10 +260,13 @@ fn palette_has_alpha(
 fn pixel_format_has_alpha(
     factory: &IWICImagingFactory2,
     format: &GUID,
-) -> windows::core::Result<bool> {
+) -> windows_core::Result<bool> {
+    // SAFETY: ファクトリは生きていて、`format` は呼び出しの間生きている。出の先は生きている `BOOL` 1 つ。
     unsafe {
         let info: IWICPixelFormatInfo2 = factory.CreateComponentInfo(format)?.cast()?;
-        Ok(info.SupportsTransparency()?.as_bool())
+        let mut supports = windows_core::BOOL::default();
+        info.SupportsTransparency(&mut supports).ok()?;
+        Ok(supports.as_bool())
     }
 }
 

@@ -113,14 +113,17 @@ fn on_keys_idx8_opaque_trns() {
 
 #[test]
 fn palette_has_alpha_fails_on_non_indexed_image() {
-    use windows::Win32::Foundation::{GENERIC_READ, WINCODEC_ERR_PALETTEUNAVAILABLE};
-    use windows::Win32::Graphics::Imaging::{IWICBitmapSource, WICDecodeMetadataCacheOnDemand};
-    use windows::core::{HSTRING, Interface};
+    use crate::bindings::{
+        GENERIC_READ, IWICBitmapSource, WICDecodeMetadataCacheOnDemand,
+        WINCODEC_ERR_PALETTEUNAVAILABLE,
+    };
+    use windows_core::{HSTRING, Interface};
 
     with_arm(|arm| {
         // RGBA の PNG（番号つきでない）・WIC は 1 枚目を読む
         let png = crate::test_support::animated_sample("basic.apng");
         assert!(png.exists(), "fixture must exist: {}", png.display());
+        // SAFETY: COM は with_arm が初期化済みで、引数は呼び出しの間生きている。
         let frame: IWICBitmapSource = unsafe {
             arm.factory
                 .CreateDecoderFromFilename(

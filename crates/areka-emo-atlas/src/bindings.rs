@@ -58,39 +58,124 @@ pub const GUID_WICPixelFormat8bppGray: windows_core::GUID =
 pub const GUID_WICPixelFormat8bppIndexed: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc904);
 windows_core::imp::define_interface!(
-    ID2D1Device,
-    ID2D1Device_Vtbl,
-    0x47dd575d_ac05_4cdd_8049_9b02cd16f44c
+    IEnumString,
+    IEnumString_Vtbl,
+    0x00000101_0000_0000_c000_000000000046
 );
-impl core::ops::Deref for ID2D1Device {
-    type Target = ID2D1Resource;
+windows_core::imp::interface_hierarchy!(IEnumString, windows_core::IUnknown);
+impl IEnumString {
+    pub(crate) unsafe fn Next(
+        &self,
+        celt: ULONG,
+        rgelt: *mut LPOLESTR,
+        pceltfetched: Option<*mut ULONG>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).Next)(
+                windows_core::Interface::as_raw(self),
+                celt,
+                rgelt as _,
+                pceltfetched.unwrap_or(core::mem::zeroed()) as _,
+            )
+        }
+    }
+}
+#[repr(C)]
+pub struct IEnumString_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    pub Next: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        ULONG,
+        *mut LPOLESTR,
+        *mut ULONG,
+    ) -> windows_core::HRESULT,
+    Skip: usize,
+    Reset: usize,
+    Clone: usize,
+}
+pub type IID = windows_core::GUID;
+pub type INT = i32;
+windows_core::imp::define_interface!(
+    IWICBitmapDecoder,
+    IWICBitmapDecoder_Vtbl,
+    0x9edde9e7_8dee_47ea_99df_e6faf2ed44bf
+);
+windows_core::imp::interface_hierarchy!(IWICBitmapDecoder, windows_core::IUnknown);
+impl IWICBitmapDecoder {
+    pub(crate) unsafe fn GetFrame(
+        &self,
+        index: UINT,
+    ) -> windows_core::Result<IWICBitmapFrameDecode> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetFrame)(
+                windows_core::Interface::as_raw(self),
+                index,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IWICBitmapDecoder_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    QueryCapability: usize,
+    Initialize: usize,
+    GetContainerFormat: usize,
+    GetDecoderInfo: usize,
+    CopyPalette: usize,
+    GetMetadataQueryReader: usize,
+    GetPreview: usize,
+    GetColorContexts: usize,
+    GetThumbnail: usize,
+    GetFrameCount: usize,
+    pub GetFrame: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IWICBitmapFrameDecode,
+    IWICBitmapFrameDecode_Vtbl,
+    0x3b16811b_6a43_4ec9_a813_3d930c13b940
+);
+impl core::ops::Deref for IWICBitmapFrameDecode {
+    type Target = IWICBitmapSource;
     fn deref(&self) -> &Self::Target {
         unsafe { core::mem::transmute(self) }
     }
 }
-windows_core::imp::interface_hierarchy!(ID2D1Device, windows_core::IUnknown, ID2D1Resource);
-#[repr(C)]
-pub struct ID2D1Device_Vtbl {
-    pub base__: ID2D1Resource_Vtbl,
-    CreateDeviceContext: usize,
-    CreatePrintControl: usize,
-    SetMaximumTextureMemory: usize,
-    GetMaximumTextureMemory: usize,
-    ClearResources: usize,
-}
-windows_core::imp::define_interface!(
-    ID2D1Resource,
-    ID2D1Resource_Vtbl,
-    0x2cd90691_12e2_11dc_9fed_001143a055f9
+windows_core::imp::interface_hierarchy!(
+    IWICBitmapFrameDecode,
+    windows_core::IUnknown,
+    IWICBitmapSource
 );
-windows_core::imp::interface_hierarchy!(ID2D1Resource, windows_core::IUnknown);
-#[repr(C)]
-pub struct ID2D1Resource_Vtbl {
-    pub base__: windows_core::IUnknown_Vtbl,
-    GetFactory: usize,
+impl IWICBitmapFrameDecode {
+    pub(crate) unsafe fn GetMetadataQueryReader(
+        &self,
+    ) -> windows_core::Result<IWICMetadataQueryReader> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetMetadataQueryReader)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
 }
-pub type IID = windows_core::GUID;
-pub type INT = i32;
+#[repr(C)]
+pub struct IWICBitmapFrameDecode_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    pub GetMetadataQueryReader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    GetColorContexts: usize,
+    GetThumbnail: usize,
+}
 windows_core::imp::define_interface!(
     IWICBitmapSource,
     IWICBitmapSource_Vtbl,
@@ -119,19 +204,6 @@ impl IWICBitmapSource {
             (windows_core::Interface::vtable(self).GetPixelFormat)(
                 windows_core::Interface::as_raw(self),
                 ppixelformat as _,
-            )
-        }
-    }
-    pub(crate) unsafe fn GetResolution(
-        &self,
-        pdpix: *mut f64,
-        pdpiy: *mut f64,
-    ) -> windows_core::HRESULT {
-        unsafe {
-            (windows_core::Interface::vtable(self).GetResolution)(
-                windows_core::Interface::as_raw(self),
-                pdpix as _,
-                pdpiy as _,
             )
         }
     }
@@ -176,11 +248,7 @@ pub struct IWICBitmapSource_Vtbl {
         *mut core::ffi::c_void,
         *mut WICPixelFormatGUID,
     ) -> windows_core::HRESULT,
-    pub GetResolution: unsafe extern "system" fn(
-        *mut core::ffi::c_void,
-        *mut f64,
-        *mut f64,
-    ) -> windows_core::HRESULT,
+    GetResolution: usize,
     pub CopyPalette: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
@@ -212,17 +280,61 @@ pub struct IWICComponentInfo_Vtbl {
     GetFriendlyName: usize,
 }
 windows_core::imp::define_interface!(
-    IWICImageEncoder,
-    IWICImageEncoder_Vtbl,
-    0x04c75bf8_3ce1_473b_acc5_3cc4f5e94999
+    IWICFormatConverter,
+    IWICFormatConverter_Vtbl,
+    0x00000301_a8f2_4877_ba0a_fd2b6645fb94
 );
-windows_core::imp::interface_hierarchy!(IWICImageEncoder, windows_core::IUnknown);
+impl core::ops::Deref for IWICFormatConverter {
+    type Target = IWICBitmapSource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICFormatConverter,
+    windows_core::IUnknown,
+    IWICBitmapSource
+);
+impl IWICFormatConverter {
+    pub(crate) unsafe fn Initialize<P0, P3>(
+        &self,
+        pisource: P0,
+        dstformat: *const windows_core::GUID,
+        dither: WICBitmapDitherType,
+        pipalette: P3,
+        alphathresholdpercent: f64,
+        palettetranslate: WICBitmapPaletteType,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<IWICBitmapSource>,
+        P3: windows_core::Param<IWICPalette>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).Initialize)(
+                windows_core::Interface::as_raw(self),
+                pisource.param().abi(),
+                dstformat,
+                dither,
+                pipalette.param().abi(),
+                alphathresholdpercent,
+                palettetranslate,
+            )
+        }
+    }
+}
 #[repr(C)]
-pub struct IWICImageEncoder_Vtbl {
-    pub base__: windows_core::IUnknown_Vtbl,
-    WriteFrame: usize,
-    WriteFrameThumbnail: usize,
-    WriteThumbnail: usize,
+pub struct IWICFormatConverter_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    pub Initialize: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        WICBitmapDitherType,
+        *mut core::ffi::c_void,
+        f64,
+        WICBitmapPaletteType,
+    ) -> windows_core::HRESULT,
+    CanConvert: usize,
 }
 windows_core::imp::define_interface!(
     IWICImagingFactory,
@@ -230,17 +342,93 @@ windows_core::imp::define_interface!(
     0xec5ec8a9_c395_4314_9c77_54d7a935ff70
 );
 windows_core::imp::interface_hierarchy!(IWICImagingFactory, windows_core::IUnknown);
+impl IWICImagingFactory {
+    pub(crate) unsafe fn CreateDecoderFromFilename<P0>(
+        &self,
+        wzfilename: P0,
+        pguidvendor: Option<*const windows_core::GUID>,
+        dwdesiredaccess: DWORD,
+        metadataoptions: WICDecodeOptions,
+    ) -> windows_core::Result<IWICBitmapDecoder>
+    where
+        P0: windows_core::Param<windows_core::PCWSTR>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDecoderFromFilename)(
+                windows_core::Interface::as_raw(self),
+                wzfilename.param().abi(),
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                dwdesiredaccess,
+                metadataoptions,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateComponentInfo(
+        &self,
+        clsidcomponent: *const IID,
+    ) -> windows_core::Result<IWICComponentInfo> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateComponentInfo)(
+                windows_core::Interface::as_raw(self),
+                clsidcomponent,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreatePalette(&self) -> windows_core::Result<IWICPalette> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreatePalette)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateFormatConverter(&self) -> windows_core::Result<IWICFormatConverter> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFormatConverter)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
 #[repr(C)]
 pub struct IWICImagingFactory_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
-    CreateDecoderFromFilename: usize,
+    pub CreateDecoderFromFilename: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PCWSTR,
+        *const windows_core::GUID,
+        DWORD,
+        WICDecodeOptions,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     CreateDecoderFromStream: usize,
     CreateDecoderFromFileHandle: usize,
-    CreateComponentInfo: usize,
+    pub CreateComponentInfo: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const IID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     CreateDecoder: usize,
     CreateEncoder: usize,
-    CreatePalette: usize,
-    CreateFormatConverter: usize,
+    pub CreatePalette: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFormatConverter: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     CreateBitmapScaler: usize,
     CreateBitmapClipper: usize,
     CreateBitmapFlipRotator: usize,
@@ -275,29 +463,36 @@ windows_core::imp::interface_hierarchy!(
     windows_core::IUnknown,
     IWICImagingFactory
 );
-impl IWICImagingFactory2 {
-    pub(crate) unsafe fn CreateImageEncoder<P0>(
-        &self,
-        pd2ddevice: P0,
-        ppwicimageencoder: *mut Option<IWICImageEncoder>,
-    ) -> windows_core::HRESULT
-    where
-        P0: windows_core::Param<ID2D1Device>,
-    {
+#[repr(C)]
+pub struct IWICImagingFactory2_Vtbl {
+    pub base__: IWICImagingFactory_Vtbl,
+    CreateImageEncoder: usize,
+}
+windows_core::imp::define_interface!(
+    IWICMetadataQueryReader,
+    IWICMetadataQueryReader_Vtbl,
+    0x30989668_e1c9_4597_b395_458eedb808df
+);
+windows_core::imp::interface_hierarchy!(IWICMetadataQueryReader, windows_core::IUnknown);
+impl IWICMetadataQueryReader {
+    pub(crate) unsafe fn GetEnumerator(&self) -> windows_core::Result<IEnumString> {
         unsafe {
-            (windows_core::Interface::vtable(self).CreateImageEncoder)(
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetEnumerator)(
                 windows_core::Interface::as_raw(self),
-                pd2ddevice.param().abi(),
-                ppwicimageencoder as _,
+                &mut result__,
             )
+            .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
 }
 #[repr(C)]
-pub struct IWICImagingFactory2_Vtbl {
-    pub base__: IWICImagingFactory_Vtbl,
-    pub CreateImageEncoder: unsafe extern "system" fn(
-        *mut core::ffi::c_void,
+pub struct IWICMetadataQueryReader_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetContainerFormat: usize,
+    GetLocation: usize,
+    GetMetadataByName: usize,
+    pub GetEnumerator: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
@@ -308,6 +503,19 @@ windows_core::imp::define_interface!(
     0x00000040_a8f2_4877_ba0a_fd2b6645fb94
 );
 windows_core::imp::interface_hierarchy!(IWICPalette, windows_core::IUnknown);
+impl IWICPalette {
+    pub(crate) unsafe fn HasAlpha(
+        &self,
+        pfhasalpha: *mut windows_core::BOOL,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).HasAlpha)(
+                windows_core::Interface::as_raw(self),
+                pfhasalpha as _,
+            )
+        }
+    }
+}
 #[repr(C)]
 pub struct IWICPalette_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
@@ -320,7 +528,10 @@ pub struct IWICPalette_Vtbl {
     GetColors: usize,
     IsBlackWhite: usize,
     IsGrayscale: usize,
-    HasAlpha: usize,
+    pub HasAlpha: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows_core::BOOL,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IWICPixelFormatInfo,
@@ -376,17 +587,6 @@ impl IWICPixelFormatInfo2 {
             )
         }
     }
-    pub(crate) unsafe fn GetNumericRepresentation(
-        &self,
-        pnumericrepresentation: *mut WICPixelFormatNumericRepresentation,
-    ) -> windows_core::HRESULT {
-        unsafe {
-            (windows_core::Interface::vtable(self).GetNumericRepresentation)(
-                windows_core::Interface::as_raw(self),
-                pnumericrepresentation as _,
-            )
-        }
-    }
 }
 #[repr(C)]
 pub struct IWICPixelFormatInfo2_Vtbl {
@@ -395,14 +595,13 @@ pub struct IWICPixelFormatInfo2_Vtbl {
         *mut core::ffi::c_void,
         *mut windows_core::BOOL,
     ) -> windows_core::HRESULT,
-    pub GetNumericRepresentation: unsafe extern "system" fn(
-        *mut core::ffi::c_void,
-        *mut WICPixelFormatNumericRepresentation,
-    ) -> windows_core::HRESULT,
+    GetNumericRepresentation: usize,
 }
+pub type LPOLESTR = *mut u16;
 pub type LPVOID = *mut core::ffi::c_void;
 pub const RPC_E_CHANGED_MODE: windows_core::HRESULT = windows_core::HRESULT(0x80010106_u32 as _);
 pub type UINT = u32;
+pub type ULONG = u32;
 pub type WICBitmapDitherType = i32;
 pub const WICBitmapDitherTypeNone: WICBitmapDitherType = 0;
 pub type WICBitmapPaletteType = i32;
@@ -410,7 +609,6 @@ pub const WICBitmapPaletteTypeMedianCut: WICBitmapPaletteType = 1;
 pub const WICDecodeMetadataCacheOnDemand: WICDecodeOptions = 0;
 pub type WICDecodeOptions = i32;
 pub type WICPixelFormatGUID = windows_core::GUID;
-pub type WICPixelFormatNumericRepresentation = i32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WICRect {

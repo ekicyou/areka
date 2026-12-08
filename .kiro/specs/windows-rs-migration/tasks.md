@@ -96,7 +96,7 @@
   - _Dispatch: mechanical — 小さい crate の道の書き換え_
   - _Requirements: 1.1, 3.1, 11.1_
 
-- [ ] 2.6 (P) `areka-emo-atlas` を書き換える
+- [x] 2.6 (P) `areka-emo-atlas` を書き換える
   - 自分の WIC の呼び出しを自分の束縛で生のまま書き換え、`windows-core` の 0.101 系列を引く
   - 締めの共通の確かめが緑
   - _Boundary: areka-emo-atlas_
@@ -330,3 +330,5 @@
 - 1.3: 0.101 のメタデータに無く指示書から外した名（各 crate のタスク向け）: 0.62 の旗の newtype（`WINDOW_STYLE`・`WINDOW_EX_STYLE`・`SET_WINDOW_POS_FLAGS`・`WINDOW_LONG_PTR_INDEX`・`GET_WINDOW_CMD`・`SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS`・`MOUSE_EVENT_FLAGS`・`KEYBD_EVENT_FLAGS`・`VIRTUAL_KEY`・`DUPLICATE_HANDLE_OPTIONS`・`GENERIC_ACCESS_RIGHTS`・`WIN32_ERROR`・`MENU_ITEM_FLAGS`・`MESSAGEBOX_RESULT`・`MESSAGEBOX_STYLE`・`MULTI_BYTE_TO_WIDE_CHAR_FLAGS`・`HANDLE_FLAGS`・`THREAD_ERROR_MODE`・`GLOBAL_ALLOC_FLAGS`・`SEND_MESSAGE_TIMEOUT_FLAGS`・`WINHTTP_OPEN_REQUEST_FLAGS`）は整数の別名と定数へ。無い定数 `THREAD_SYNCHRONIZE`（wintf・areka-shiori-client.dev）・`PROCESS_SYNCHRONIZE`（areka-shiori-client・pilot.dev）・`WINHTTP_INTERNET_SCHEME_HTTP(S)`（areka-update）は crate の中で同じ値で持つ。`INPUT_0` は 0.62 だけの共用体の名。名の走査は正規表現なので、マクロの中だけで使う名は漏れうる（各 crate のタスクで足す）
 - 1.4: 束縛の公開の宣言の見張りは凍った別のワークスペース `crates/pilot/examples/pilot-windows-rs-next/` を外す（そこには意図した公開の宣言が 3 つ在り、無くなれば赤にする試験つき）。`GENERATED_BINDINGS_COUNT` は `crates/` の下を指す `--out` の数（検体の指示書は `tools/` を指すので数えない）
 - 2.2: `QueryUnbiasedInterruptTimePrecise` は 0.62 の `fn() -> u64` から 0.101 で `fn(*mut u64)` に変わった（0.62 から変わった所）
+- 束縛の試験だけの名前（設計の「着地の数え」2.10・research D-8）: src の単体の試験だけが使う名前は lib の束縛に残し、`mod bindings;` に `dead_code` の allow（`cfg_attr` を含む）を付けない。lib だけの組み立てに出る警告は試験だけの名前として数と名をタスクの記録に書き、`cargo check -p <crate> --lib --tests` での警告を 0 にする。手書きの `link!` で束縛の外に宣言し直さない
+- 2.6: 試験だけの名（lib だけの組み立ての警告 24）: `COINIT`・`COINIT_MULTITHREADED`・`RPC_E_CHANGED_MODE`・`WINCODEC_ERR_PALETTEUNAVAILABLE`・`IEnumString::Next`・`GetMetadataQueryReader`・`GetEnumerator`・試験の `GUID_WICPixelFormat*` 18。0.62 から変わった所: WIC の取り出しは `HRESULT`＋出の引数（`GetPixelFormat`・`GetSize`・`CopyPixels` はポインタと長さ・`HasAlpha`・`SupportsTransparency`）、`CoCreateInstance` は `Option<I>` の出の場所と `&I::IID`（null は手書きの `E_POINTER` へ）、`COINIT_MULTITHREADED` は i32

@@ -32,9 +32,16 @@
   GUID_WICPixelFormat64bppRGBAHalf
   GUID_WICPixelFormat8bppGray
   GUID_WICPixelFormat8bppIndexed
-  IWICBitmapSource
-  IWICImagingFactory2
-  IWICPixelFormatInfo2
+  IEnumString::{Next}
+  IWICBitmapDecoder::{GetFrame}
+  IWICBitmapFrameDecode::{GetMetadataQueryReader}
+  IWICBitmapSource::{CopyPalette, CopyPixels, GetPixelFormat, GetSize}
+  IWICFormatConverter::{Initialize}
+  IWICMetadataQueryReader::{GetEnumerator}
+  IWICPalette::{HasAlpha}
+  IWICImagingFactory::{CreateComponentInfo, CreateDecoderFromFilename, CreateFormatConverter, CreatePalette}
+  IWICImagingFactory2::{}
+  IWICPixelFormatInfo2::{SupportsTransparency}
   RPC_E_CHANGED_MODE
   WICBitmapDitherTypeNone
   WICBitmapPaletteTypeMedianCut

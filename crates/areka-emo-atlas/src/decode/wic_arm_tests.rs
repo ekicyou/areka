@@ -59,8 +59,8 @@ fn still_decode_and_probe_pna_unchanged_on_animated_file() {
 #[test]
 fn pixel_format_has_alpha_asks_wic() {
     use super::pixel_format_has_alpha;
-    use windows::Win32::Graphics::Imaging::*;
-    use windows::core::GUID;
+    use crate::bindings::*;
+    use windows_core::GUID;
     with_arm(|arm| {
         let with_alpha = [
             ("32bppBGRA", GUID_WICPixelFormat32bppBGRA),
