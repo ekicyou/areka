@@ -36,6 +36,7 @@ fn rec(id: u32, prior: Option<CellClock>, at_millis: i64) -> Replaced {
 fn play(started_millis: i64) -> Option<CellClock> {
     Some(CellClock::Play {
         started_at: at_ms(started_millis),
+        pace: crate::pace::Pace::REST,
     })
 }
 
@@ -177,6 +178,7 @@ animation1.pattern0,overlay,100,0,0,0
         Playback {
             started_at: at_ms(0),
             acts_through: None,
+            pace: crate::pace::Pace::REST,
         },
     );
     rt.on_tick(at_ms(100), &mut states);

@@ -6,18 +6,17 @@ use areka_emo_compose::{BindSet, PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::part_calls::run_part_calls;
+use super::part_calls::{Draws, advance_anchors, always_start, run_part_calls};
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
-    ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin,
-    always_start, close, drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write,
-    write_always,
+    ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin, close,
+    drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write, write_always,
 };
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
-use crate::timeline::{LoopRng, elapsed_since};
+use crate::timeline::LoopRng;
 use crate::trigger::TalkWindow;
 
 impl PartClocks {
@@ -46,7 +45,7 @@ impl PartClocks {
         (at, now): (TimePoint, TimePoint),
         open: bool,
         talk: Option<&TalkWindow<'_>>,
-        pick: &mut LoopRng,
+        (pick, wait): (&mut LoopRng, &mut LoopRng),
         top: &TopOrigin<'_>,
         entered: bool,
         history: &mut CellHistory,
@@ -60,6 +59,7 @@ impl PartClocks {
             fired,
         } = self;
         fired.clear();
+        let mut draws = Draws { pick, wait };
         let container = clocks
             .entry(scope.clone())
             .or_default()
@@ -92,12 +92,11 @@ impl PartClocks {
             let clock = clocks.get(&(part, anim.id)).copied();
             match (anim.trigger, clock) {
                 (
-                    LoopTrigger::Always { period, laps },
-                    Some(PartAnim::Playing { started_at, .. }),
-                ) => {
-                    let elapsed = elapsed_since(at, started_at);
-                    write_always(pattern, part, anim, period, laps, elapsed);
-                }
+                    LoopTrigger::Always { laps, .. },
+                    Some(PartAnim::Playing {
+                        started_at, pace, ..
+                    }),
+                ) => write_always(pattern, part, anim, laps, (pace, started_at), at),
                 (LoopTrigger::Always { .. }, _) => {}
                 _ => {
                     if let Look::Frame(i) | Look::Finished(i) = look(anim, clock, at) {
@@ -134,7 +133,7 @@ impl PartClocks {
                     who,
                     (origin, at, open),
                     talk,
-                    pick,
+                    &mut draws,
                     history,
                     fired,
                 ) {
@@ -144,7 +143,7 @@ impl PartClocks {
                 // 1 段目が `at` で止めた働きのコマを、鳴らした再生と時刻の順に揃えて `now` まで当て、
                 // `now` の絵を置き直す（遅れて処理した合図）。
                 let (outcome, called) = run_part_calls(
-                    clocks, stopped, pattern, scope, slot, part, anims, now, pick, history,
+                    clocks, stopped, pattern, scope, slot, part, anims, now, &mut draws, history,
                 );
                 shift = shift.then(outcome);
                 for anim in anims {
@@ -158,6 +157,8 @@ impl PartClocks {
                 return;
             }
             sort_by_id(anims, order);
+            // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
+            advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語も刻みと同じく、出来事の時刻まで働きのコマと時刻の順に揃えて判定し、
             // 働きのコマを出来事の時刻まで当ててから `always` を始める（出来事の時刻に始まる再生に、
             // それより前の呼び出しを当てない）。
@@ -174,14 +175,14 @@ impl PartClocks {
                     who,
                     at,
                     talk,
-                    pick,
+                    &mut draws,
                     history,
                     fired,
                 );
                 shift = shift.then(early);
             }
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, at, pick, history,
+                clocks, stopped, pattern, scope, slot, part, anims, at, &mut draws, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {
@@ -191,8 +192,9 @@ impl PartClocks {
                 {
                     always_start(
                         clocks,
-                        (part, anim.id),
+                        (part, anim),
                         create_at,
+                        draws.wait,
                         scope,
                         slot,
                         laps.is_some(),
@@ -203,7 +205,7 @@ impl PartClocks {
             // `now` まで当てる。2 段目で鳴る部品は、鳴る再生より先に (at, now] を当てないよう `at` で止める。
             let until = if judged_late { at } else { now };
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, until, pick, history,
+                clocks, stopped, pattern, scope, slot, part, anims, until, &mut draws, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {

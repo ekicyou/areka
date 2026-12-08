@@ -4,6 +4,7 @@ use super::{
     Animation, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape, DrawMethod,
     Interval, Pattern, decode, lex,
 };
+use crate::shell::PatternWait;
 
 /// 混在ターゲット（ヘッダ＋範囲＋範囲）＋ collision 捕捉。
 /// `surface.append10,2100-2110,2200-2210` → [Single(10), Range{2100,2110}, Range{2200,2210}]。
@@ -71,7 +72,7 @@ animation0.pattern0,overlay,2206,0,0,0
                 method: DrawMethod::new("overlay".to_string()),
                 surface_id: 2206,
                 target: "2206".into(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x: 0,
                 y: 0,
             }],

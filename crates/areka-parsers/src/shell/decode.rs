@@ -28,6 +28,7 @@ use std::collections::HashMap;
 
 use super::element_method_words::is_image_element_method;
 use super::element_options::read_options;
+use super::legacy::{self, FormatSeen, LegacyKey};
 use super::lexer::{Token, heading_text};
 use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
@@ -35,6 +36,7 @@ use super::model::{
     ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell,
     ShellIssue, SortOrder, Surface, SurfaceAlias, SurfaceAppend,
 };
+use super::pattern_wait::{WaitScale, read_wait};
 use crate::package::split_scope;
 
 /// 1 つのシェルを読む途中の状態: シェル全体の範囲の幅の合計・今のブレスの見出し・積んだ崩れ。
@@ -43,6 +45,7 @@ pub(crate) struct Reading {
     range_width: u64,
     heading: String,
     pub(crate) issues: Vec<ShellIssue>,
+    formats: FormatSeen,
 }
 
 impl Reading {
@@ -64,10 +67,23 @@ impl Reading {
         self.issues.push(ShellIssue::RangeTooWide { heading, text });
     }
 
-    fn wait_range(&mut self, text: &str) {
-        let heading = self.heading.clone();
-        let text = text.to_string();
-        self.issues.push(ShellIssue::WaitRange { heading, text });
+    /// 読み込みの終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積む。
+    pub(crate) fn finish(&mut self) {
+        self.formats.finish(&mut self.issues);
+    }
+
+    fn saw_legacy(&mut self, fields: &[String]) {
+        self.formats.saw_legacy(&self.heading, fields);
+    }
+
+    fn saw_modern(&mut self, fields: &[String]) {
+        self.formats.saw_modern(&self.heading, fields);
+    }
+
+    /// 今のブレスの見出しと `text` を名指す崩れを 1 件積む。
+    pub(super) fn named(&mut self, issue: fn(String, String) -> ShellIssue, text: &str) {
+        self.issues
+            .push(issue(self.heading.clone(), text.to_string()));
     }
 
     fn collision_ex(&mut self, fields: &[String], fault: CollisionExFault) {
@@ -160,8 +176,11 @@ fn dispatch_block(
     let head = header.first().map(String::as_str).unwrap_or("");
 
     if head == "descript" {
-        // 後の行が勝つ。ほかの行（version 等）は保持しない。
+        // 後の行が勝つ。`version` は新旧の控えへ渡し、ほかの行は保持しない。
         for fields in body {
+            if fields.first().is_some_and(|key| key == "version") {
+                reading.formats.declare(fields);
+            }
             decode_sort_key(shell, fields);
         }
         return;
@@ -393,24 +412,11 @@ pub(super) fn field_string(fields: &[String], idx: usize) -> String {
 }
 
 /// 本体行の `idx` フィールドを `i64` として取り出す（欠落・非数値は既定 0）。
-fn field_i64(fields: &[String], idx: usize) -> i64 {
+pub(super) fn field_i64(fields: &[String], idx: usize) -> i64 {
     fields
         .get(idx)
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0)
-}
-
-/// pattern定義のウェイトの欄を読む。`最小-最大` で両側が数なら小さい方を待ちにして
-/// `WaitRange` を積む（ランダムに選ぶのは未対応）。それ以外は数でなければ 0。
-fn pattern_wait(fields: &[String], idx: usize, reading: &mut Reading) -> u32 {
-    let text = fields.get(idx).map_or("", |s| s.trim());
-    if let Some((low, high)) = text.split_once('-')
-        && let (Ok(low), Ok(high)) = (low.trim().parse::<u32>(), high.trim().parse::<u32>())
-    {
-        reading.wait_range(text);
-        return low.min(high);
-    }
-    text.parse::<u32>().unwrap_or(0)
 }
 
 /// 本体行の `idx` フィールドを `u32` として取り出す（欠落・非数値は既定 0）。
@@ -447,6 +453,11 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
     for fields in body {
         let key = fields.first().map(String::as_str).unwrap_or("");
 
+        if let Some(legacy_key) = legacy::classify(key) {
+            decode_legacy_line(legacy_key, fields, &mut animations, &mut slots, reading);
+            continue;
+        }
+
         let rest = match key.strip_prefix("animation") {
             Some(rest) => rest,
             None => continue,
@@ -465,6 +476,16 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
             let interval = normalize_interval(fields);
             let anim = animation_slot(&mut animations, &mut slots, id);
             anim.interval = interval;
+            reading.saw_modern(fields);
+            continue;
+        }
+
+        if suffix == "option" {
+            reading.saw_modern(fields);
+            reading.named(
+                |heading, text| ShellIssue::OptionIgnored { heading, text },
+                &fields.join(","),
+            );
             continue;
         }
 
@@ -475,19 +496,20 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
                 reading.unreadable(key);
                 continue;
             };
-            let (target, tail) = pattern_target(fields);
+            let (target, tail) = pattern_target(fields, 2);
             let pattern = Pattern {
                 index,
                 // 欠落は空文字（下流で `Unknown` になる）。
                 method: DrawMethod::new(field_string(fields, 1)),
                 surface_id: field_i64(fields, 2),
                 target,
-                wait: pattern_wait(fields, tail, reading),
+                wait: read_wait(fields, tail, WaitScale::Millis, reading),
                 x: field_i64(fields, tail + 1),
                 y: field_i64(fields, tail + 2),
             };
             let anim = animation_slot(&mut animations, &mut slots, id);
             anim.patterns.push(pattern);
+            reading.saw_modern(fields);
             continue;
         }
     }
@@ -495,20 +517,54 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
     animations
 }
 
-/// pattern定義の欄 2 の原文と、待ちを読む欄の位置を返す。
-///
-/// 字句の段は `[ ]` の中のカンマしか守らないので、欄 2 が `(` で始まり `)` を含まないときだけ、
-/// `)` を含む欄（無ければ行の終わり）までを `,` で継ぎ直す。語の意味は知らない（原文を写すだけ）。
-fn pattern_target(fields: &[String]) -> (String, usize) {
-    let col = field_string(fields, 2);
-    if !col.starts_with('(') || col.contains(')') {
-        return (col, 3);
+/// 数字で始まるキーの行（旧書式の候補）を、新しい書式と同じ枠へ入れるか崩れにする。
+fn decode_legacy_line(
+    legacy_key: Result<LegacyKey, ()>,
+    fields: &[String],
+    animations: &mut Vec<Animation>,
+    slots: &mut HashMap<u32, usize>,
+    reading: &mut Reading,
+) {
+    let text = fields.join(",");
+    match legacy_key {
+        Ok(LegacyKey::Interval { id }) => {
+            animation_slot(animations, slots, id).interval = normalize_interval(fields);
+        }
+        Ok(LegacyKey::Pattern { id, index }) => {
+            let pattern = legacy::pattern(index, fields, reading);
+            animation_slot(animations, slots, id).patterns.push(pattern);
+        }
+        Ok(LegacyKey::Option { .. }) => {
+            reading.named(
+                |heading, text| ShellIssue::OptionIgnored { heading, text },
+                &text,
+            );
+        }
+        Err(()) => {
+            reading.named(
+                |heading, text| ShellIssue::LegacyLine { heading, text },
+                &text,
+            );
+            return;
+        }
     }
-    let end = fields[2..]
+    reading.saw_legacy(fields);
+}
+
+/// pattern定義の相手の欄 `at`（新しい書式は 2・旧書式は 4）の原文と、その次の欄の位置を返す。
+///
+/// 字句の段は `[ ]` の中のカンマしか守らないので、欄が `(` で始まり `)` を含まないときだけ、
+/// `)` を含む欄（無ければ行の終わり）までを `,` で継ぎ直す。語の意味は知らない（原文を写すだけ）。
+pub(super) fn pattern_target(fields: &[String], at: usize) -> (String, usize) {
+    let col = field_string(fields, at);
+    if !col.starts_with('(') || col.contains(')') {
+        return (col, at + 1);
+    }
+    let end = fields[at..]
         .iter()
         .position(|f| f.contains(')'))
-        .map_or(fields.len(), |p| 2 + p + 1);
-    (fields[2..end].join(","), end)
+        .map_or(fields.len(), |p| at + p + 1);
+    (fields[at..end].join(","), end)
 }
 
 /// `animations` 内の ID `id` の `Animation` への可変参照を返す。無ければ既定 `Interval::Bind`
@@ -798,3 +854,8 @@ mod collisionex_tests;
 #[cfg(test)]
 #[path = "decode_element_method_tests.rs"]
 mod element_method_tests;
+
+/// 旧書式の読み・版の宣言・新旧の混在を `parse_all` を通して固定する兄弟テスト。
+#[cfg(test)]
+#[path = "decode_legacy_format_tests.rs"]
+mod legacy_format_tests;

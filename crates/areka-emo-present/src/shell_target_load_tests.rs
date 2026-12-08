@@ -249,10 +249,13 @@ fn every_record_is_emitted_once_per_load() {
     );
     assert_eq!(target.bake_errors().len(), 1, "落ちた絵は 1 枚（前提）");
 
+    // `version` の宣言なしで新しい書式の行を持つので、版の食い違いが 1 行。
+    only_from_shell_target(&events, tracing::Level::WARN, "書式が食い違う");
+
     assert_eq!(
         from_shell_target(&events, tracing::Level::WARN).len(),
-        2,
-        "`warn!` は重複・相手の無いコマの 2 行だけ（脱落は `error!`）"
+        3,
+        "`warn!` は重複・相手の無いコマ・版の食い違いの 3 行だけ（脱落は `error!`）"
     );
 
     // `build_world` は新しい記録を 0 本出す。

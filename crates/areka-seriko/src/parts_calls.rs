@@ -15,9 +15,16 @@ use dola::TimePoint;
 use super::{ClockKey, Label, PartAnim, PartClocks, progress, push_part, unwrite, write_always};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::CellHistory;
+use crate::pace::{LapLength, Pace};
 use crate::state::Slot;
 use crate::table::{FrameAct, LoopAnimation, LoopTrigger};
-use crate::timeline::{LoopRng, elapsed_since};
+use crate::timeline::LoopRng;
+
+/// 呼び出しの相手を選ぶ乱数と、始めた再生の待ちを選ぶ乱数。
+pub(super) struct Draws<'r> {
+    pub(super) pick: &'r mut LoopRng,
+    pub(super) wait: &'r mut LoopRng,
+}
 
 /// 部品 1 つの時計と欄を Calls へ貸す口。
 struct PartPlays<'a> {
@@ -30,6 +37,7 @@ struct PartPlays<'a> {
     slot: Slot,
     anims: &'a [LoopAnimation],
     history: &'a mut CellHistory,
+    wait: &'a mut LoopRng,
     started: Vec<u32>,
 }
 
@@ -57,7 +65,15 @@ impl CallPlays for PartPlays<'_> {
             Some(&PartAnim::Playing {
                 started_at,
                 acts_through,
+                ..
             }) => Some((started_at, acts_through)),
+            _ => None,
+        }
+    }
+
+    fn pace(&self, animation: u32) -> Option<Pace> {
+        match self.clocks.get(&(self.part, animation)) {
+            Some(&PartAnim::Playing { pace, .. }) => Some(pace),
             _ => None,
         }
     }
@@ -74,11 +90,17 @@ impl CallPlays for PartPlays<'_> {
     fn start(&mut self, animation: u32, at: TimePoint) {
         self.record(animation, at);
         let key = (self.part, animation);
+        let pace = self
+            .anims
+            .iter()
+            .find(|a| a.id == animation)
+            .map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
         self.clocks.insert(
             key,
             PartAnim::Playing {
                 started_at: at,
                 acts_through: None,
+                pace,
             },
         );
         self.stopped.remove(&key);
@@ -120,7 +142,8 @@ impl CallPlays for PartPlays<'_> {
     }
 }
 
-/// 部品 `part` の働きのコマを `now` まで当てる。結果と、呼び出しで始まった animation の番号を返す。
+/// 部品 `part` の働きのコマを `now` まで当てる（相手の選びは `draws.pick`・始めた再生の待ちは
+/// `draws.wait`）。結果と、呼び出しで始まった animation の番号を返す。
 /// 働きのコマを持たない部品は何もしない（当てるものが無い・当て終えた印も付けない）。始め・止めは
 /// `history` に足す。
 #[allow(clippy::too_many_arguments)]
@@ -133,7 +156,7 @@ pub(super) fn run_part_calls(
     part: PartKey,
     anims: &[LoopAnimation],
     now: TimePoint,
-    pick: &mut LoopRng,
+    draws: &mut Draws<'_>,
     history: &mut CellHistory,
 ) -> (CallOutcome, Vec<u32>) {
     let acts = |a: &LoopAnimation| {
@@ -153,13 +176,14 @@ pub(super) fn run_part_calls(
         slot,
         anims,
         history,
+        wait: &mut *draws.wait,
         started: Vec::new(),
     };
     let outcome = run_calls(
         &mut plays,
         |id| anims.iter().find(|a| a.id == id),
         now,
-        pick,
+        draws.pick,
     );
     (outcome, plays.started)
 }
@@ -178,7 +202,7 @@ pub(super) fn place(
     now: TimePoint,
     history: &mut CellHistory,
 ) {
-    let LoopTrigger::Always { period, laps } = anim.trigger else {
+    let LoopTrigger::Always { laps, .. } = anim.trigger else {
         progress(
             clocks,
             warned_negative,
@@ -192,10 +216,70 @@ pub(super) fn place(
         );
         return;
     };
-    if let Some(&PartAnim::Playing { started_at, .. }) = clocks.get(&(part, anim.id)) {
-        let elapsed = elapsed_since(now, started_at);
-        write_always(pattern, part, anim, period, laps, elapsed);
+    if let Some(&PartAnim::Playing {
+        started_at, pace, ..
+    }) = clocks.get(&(part, anim.id))
+    {
+        write_always(pattern, part, anim, laps, (pace, started_at), now);
     }
+}
+
+/// 部品 `part` の範囲つきの `always` の時計の周の錨を、評価の時刻 `now` を含む周まで進める。部品 1 つの
+/// 評価につき 1 回、その評価のどの読み手（引き金・働きのコマ・コマを置く所・起点）よりも前に呼ぶ（部品の
+/// 錨を進めるのはここだけ）。
+pub(super) fn advance_anchors(
+    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+    part: PartKey,
+    anims: &[LoopAnimation],
+    now: TimePoint,
+) {
+    for anim in anims {
+        if let LoopTrigger::Always {
+            lap: LapLength::Paced,
+            ..
+        } = anim.trigger
+            && let Some(PartAnim::Playing { pace, .. }) = clocks.get_mut(&(part, anim.id))
+        {
+            pace.advance(&anim.frames, now);
+        }
+    }
+}
+
+/// `always` の時計が無ければ `at` で作る（生まれたら `debug!`・範囲を持てば `wait` を 1 回引く）。`at` が無い
+/// （窓が閉じている）ときは作らない（経過 0＝欄に載せない）。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn always_start(
+    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+    (part, anim): (PartKey, &LoopAnimation),
+    at: Option<TimePoint>,
+    wait: &mut LoopRng,
+    scope: &ActorKey,
+    slot: Slot,
+    finite: bool,
+) {
+    let key = (part, anim.id);
+    if let Some(PartAnim::Playing { .. }) = clocks.get(&key) {
+        return;
+    }
+    let Some(at) = at else {
+        return;
+    };
+    clocks.insert(
+        key,
+        PartAnim::Playing {
+            started_at: at,
+            acts_through: None,
+            pace: Pace::start(anim, at, wait),
+        },
+    );
+    tracing::debug!(
+        scope = scope.as_str(),
+        slot = ?slot,
+        part = %Label(key.0),
+        animation_id = key.1,
+        finite,
+        "seriko: part always の時計が生まれた"
+    );
 }
 
 impl PartClocks {

@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::table::FrameAct;
+use crate::test_support::at_rest::{always_at, frame_at};
 use areka_emo_compose::ComposeMethod;
 use dola::time::testing::ms;
 

@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 
 use dola::time::testing::{at_ms, ms};
 
-use crate::table::{LoopFrame, LoopTrigger};
+use crate::table::{LapLength, LoopFrame, LoopTrigger};
 use crate::test_support::draw_frame;
 
 const PART: Option<PartKey> = Some(PartKey::Surface(5));
@@ -30,7 +30,7 @@ fn always_of(id: u32, period: u32, laps: Option<u32>, frames: &[(i64, u32)]) -> 
     anim(
         id,
         LoopTrigger::Always {
-            period: ms(period),
+            lap: LapLength::Fixed(ms(period)),
             laps,
         },
         frames,
@@ -67,12 +67,14 @@ fn any_frame(v: CellView) -> bool {
 fn play_from(ms: i64) -> Option<CellClock> {
     Some(CellClock::Play {
         started_at: at_ms(ms),
+        pace: crate::pace::Pace::REST,
     })
 }
 
 fn always_from(ms: i64) -> Option<CellClock> {
     Some(CellClock::Always {
         started_at: at_ms(ms),
+        pace: crate::pace::Pace::REST,
     })
 }
 

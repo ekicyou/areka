@@ -148,6 +148,7 @@ fn shell_films_play_from_the_real_reader_to_the_composer() {
         balloon_tables: BTreeMap::new(),
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
         naming_defaults: Default::default(),
     };
@@ -234,6 +235,7 @@ fn balloon_films_play_from_the_real_reader_to_the_composer() {
             )]),
             rng: seeded_rng(0),
             pick_rng: seeded_rng(0),
+            wait_rng: seeded_rng(0),
             text_routing: areka_seriko::TextRouting::default(),
             naming_defaults: Default::default(),
         };
@@ -424,6 +426,7 @@ fn close_then_show_race_keeps_order_through_the_bridge() {
         )]),
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
         naming_defaults: Default::default(),
     };

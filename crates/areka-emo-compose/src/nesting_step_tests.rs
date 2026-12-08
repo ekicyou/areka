@@ -162,3 +162,20 @@ fn parts_built_from_edges_alone_match_visible_parts() {
         }
     }
 }
+
+fn always_rest_edges(wait: &str) -> Vec<(u32, NestEdge)> {
+    let table = table_of(&format!(
+        "surface0\n{{\nanimation2.interval,always\nanimation2.pattern0,overlay,7,{wait},0,0\n}}\nsurface7\n{{\nelement0,overlay,b.png,0,0\n}}\n"
+    ));
+    edges(&table, 0, 0, &BindSet::default(), &PatternState::default())
+}
+
+#[test]
+fn always_rest_is_judged_by_the_range_minimum() {
+    let rest = vec![(7, NestEdge::AlwaysRest { animation: 2 })];
+    assert_eq!(always_rest_edges("0-100"), rest);
+    assert_eq!(always_rest_edges("100-0"), rest);
+    assert_eq!(always_rest_edges("0"), rest);
+    assert_eq!(always_rest_edges("10-100"), vec![]);
+    assert_eq!(always_rest_edges("100"), vec![]);
+}

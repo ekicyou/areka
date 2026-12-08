@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
+use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
 
 use super::asis_paths;
 use crate::test_support::{elem, full, image, params, set, surface};
@@ -31,7 +31,7 @@ fn anim(interval: Interval, method: &str, surface_id: i64) -> Animation {
             method: DrawMethod::new(method.to_string()),
             surface_id,
             target: surface_id.to_string(),
-            wait: 0,
+            wait: PatternWait::fixed(0),
             x: 0,
             y: 0,
         }],

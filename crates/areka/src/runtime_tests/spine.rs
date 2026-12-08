@@ -444,6 +444,7 @@ impl SpineHarness {
                 balloon_tables,
                 rng,
                 pick_rng,
+                wait_rng: areka_seriko::seeded_rng(0),
                 text_routing: boxes.text_routing(),
                 naming_defaults: Default::default(),
             },

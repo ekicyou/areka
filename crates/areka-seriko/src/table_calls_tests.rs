@@ -3,11 +3,12 @@
 //! 入力は `surfaces.txt` の本文そのもの（解析を経る実経路）で組む。
 
 use areka_emo_compose::ComposeMethod;
+use areka_parsers::shell::PatternWait;
 use dola::TimeSpan;
 use dola::time::testing::ms;
 
 use super::FrameAct;
-use crate::table::LoopTrigger;
+use crate::table::{FrameWait, LoopTrigger};
 use crate::test_support::table_and_logs;
 
 /// 8 語を 1 本の animation に並べた面 10（相手の animation 3・4 も同じ面に置く）。
@@ -61,7 +62,7 @@ fn each_word_gets_its_act_and_wait() {
             &FrameAct::Inert,
         ]
     );
-    let waits: Vec<TimeSpan> = anim.frames.iter().map(|f| f.wait).collect();
+    let waits: Vec<TimeSpan> = anim.frames.iter().map(|f| f.wait.min()).collect();
     let want: Vec<TimeSpan> = [50, 0, 0, 0, 0, 0, 0, 0, 40, 0].map(ms).into();
     assert_eq!(waits, want);
     let mv = &anim.frames[8];
@@ -156,4 +157,40 @@ fn act_frames_and_call_only_parts_are_not_moving_parts() {
         !table.has_animated_parts(),
         "呼ばれるだけの animation しか無い部品は動かない"
     );
+}
+
+/// 範囲の待ちを書いた面 10: 呼び出しの 7 語は 0 の固定、描くコマと `move` は範囲をそのまま運ぶ。
+#[test]
+fn call_words_are_fixed_zero_and_ranged_rows_carry_their_range() {
+    let text = "surface10\n{\n\
+        animation0.interval,random,2\n\
+        animation0.pattern0,overlay,100,50-80,0,0\n\
+        animation0.pattern1,start,3,30-60\n\
+        animation0.pattern2,stop,3,30-60\n\
+        animation0.pattern3,alternativestart,[3],30-60\n\
+        animation0.pattern4,alternativestop,[3],30-60\n\
+        animation0.pattern5,parallelstart,(3),30-60\n\
+        animation0.pattern6,parallelstop,(3),30-60\n\
+        animation0.pattern7,insert,3,30-60\n\
+        animation0.pattern8,move,-1,20-40,0,10\n\
+        animation3.interval,never\n\
+        animation3.pattern0,overlay,103,10,0,0\n}\n";
+    let (table, logs) = table_and_logs(text);
+    let anims = table.animations(10);
+    let ranged = anims
+        .iter()
+        .find(|a| a.id == 0)
+        .expect("animation0 は表に載る");
+    let waits: Vec<FrameWait> = ranged.frames.iter().map(|f| f.wait).collect();
+    let range = |a, b| FrameWait::from(PatternWait::range(a, b));
+    let mut want = vec![range(50, 80)];
+    want.extend([FrameWait::fixed(0); 7]);
+    want.push(range(20, 40));
+    assert_eq!(waits, want, "{logs:?}");
+    assert!(ranged.has_range());
+    let fixed = anims
+        .iter()
+        .find(|a| a.id == 3)
+        .expect("animation3 は表に載る");
+    assert!(!fixed.has_range(), "固定の待ちだけなら範囲を持たない");
 }

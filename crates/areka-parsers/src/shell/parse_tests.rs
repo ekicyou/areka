@@ -13,6 +13,7 @@ use super::model::{
     SurfaceAlias, SurfaceAppend,
 };
 use super::{ShellIssue, parse, parse_all};
+use crate::shell::PatternWait;
 
 /// 空白・ヘッダのみの入力も空 `Shell` を返す（寛容スキップ）。
 #[test]
@@ -105,7 +106,7 @@ smile,[0,1,2]
                     method: DrawMethod::new("overlay".to_string()),
                     surface_id: 100,
                     target: "100".into(),
-                    wait: 50,
+                    wait: PatternWait::fixed(50),
                     x: 0,
                     y: 0,
                 }],

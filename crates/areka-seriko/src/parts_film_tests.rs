@@ -65,7 +65,7 @@ fn tick_at(
         true,
         None,
         rng,
-        &mut crate::seeded_rng(0),
+        (&mut crate::seeded_rng(0), &mut crate::seeded_rng(0)),
         &crate::test_support::NO_TOP,
         &mut crate::origin::CellHistory::default(),
         &mut p,

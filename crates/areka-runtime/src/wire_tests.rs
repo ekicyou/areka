@@ -4,11 +4,13 @@ use log_capture_kit::{ExpectField, capture, expect_one};
 use temp_path_kit::TempPath;
 
 /// 選びの種は抽選の種と別に引く: `wire_runtime` が使う
-/// 2 つの種が違う（同じ種だと選びと抽選が同じ列を引き、別にした意味が無い）。
+/// 3 つの種が互いに違う（同じ種だと抽選・選び・待ちが同じ列を引き、別にした意味が無い）。
 #[test]
 fn pick_and_draw_seeds_differ() {
-    let (draw, pick) = entropy_seeds();
+    let (draw, pick, wait) = entropy_seeds();
     assert_ne!(draw, pick);
+    assert_ne!(draw, wait);
+    assert_ne!(pick, wait);
 }
 
 /// 取り違え防止の檻: `build_boot_assets` への隣接 `u16` 2 引数

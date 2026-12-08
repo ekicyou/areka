@@ -30,6 +30,7 @@ fn not_in_table_arm_logs_unknown_kind_stop_at_info() {
             Playback {
                 started_at: at_ms(0),
                 acts_through: None,
+                pace: crate::pace::Pace::REST,
             },
         );
 
@@ -187,6 +188,7 @@ fn balloon_table_replacement_logs_playing_top_animations_with_the_old_table() {
         balloon_tables: BTreeMap::from([(crate::test_support::scope(), table_of(TOP))]),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });

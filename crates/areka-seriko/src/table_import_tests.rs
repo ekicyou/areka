@@ -9,9 +9,10 @@ use dola::TimeSpan;
 use dola::time::testing::ms;
 use log_capture_kit::{LineFormat, capture_lines};
 
+use crate::test_support::at_rest::always_visible;
 use crate::test_support::{count, picture_frame, warns};
-use crate::timeline::{AlwaysView, always_visible};
-use crate::{AnimationTable, FrameAct, LoopFrame, LoopTrigger};
+use crate::timeline::AlwaysView;
+use crate::{AnimationTable, FrameAct, LapLength, LoopFrame, LoopTrigger};
 
 /// 動く絵（コマの絵 10・11・待ち 100・200）。
 const ANIM: u32 = 10;
@@ -72,7 +73,10 @@ fn surface(id: i64, wait: TimeSpan) -> LoopFrame {
 }
 
 fn always(period: TimeSpan) -> LoopTrigger {
-    LoopTrigger::Always { period, laps: None }
+    LoopTrigger::Always {
+        lap: LapLength::Fixed(period),
+        laps: None,
+    }
 }
 
 /// 1 枚目は冒頭の待ち、k 枚目は k−1 枚目のコマの待ち、最後のコマの待ちは同じ絵の印のコマが持つ。
@@ -116,7 +120,7 @@ fn skipped_row_is_an_inert_frame_keeping_the_leading_wait() {
     assert_eq!(frames.len(), 2, "{frames:?}");
     assert_eq!(frames[0].act, FrameAct::Inert);
     assert_eq!(frames[0].picture, None);
-    assert_eq!(frames[0].wait, ms(40));
+    assert_eq!(frames[0].wait.min(), ms(40));
     assert_eq!(frames[1], surface(5, ms(30)));
 }
 
@@ -282,7 +286,11 @@ fn compose_rest(world: &EmoWorld, id: u32) -> Shown {
 
 fn seriko_rest(table: &AnimationTable, id: u32) -> Shown {
     let a = animation(table, id);
-    let LoopTrigger::Always { period, laps } = a.trigger else {
+    let LoopTrigger::Always {
+        lap: LapLength::Fixed(period),
+        laps,
+    } = a.trigger
+    else {
         panic!("always でない: {:?}", a.trigger);
     };
     match always_visible(&a.frames, period, laps, TimeSpan::ZERO) {

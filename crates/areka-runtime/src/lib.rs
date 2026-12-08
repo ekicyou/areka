@@ -565,18 +565,20 @@ pub fn wire_runtime(
     // 構築ループ内で単一導出済み）ゆえ、ここは scope キーをアクタ鍵語彙へ写す値移送だけを行う。
     let balloon_tables = actor_keyed_balloon_tables(balloon_scope_tables);
     // 選び（`alternative*`）の種は抽選とは別に引く。
-    let (seed, pick_seed) = entropy_seeds();
+    let (seed, pick_seed, wait_seed) = entropy_seeds();
     // 再現可能性の観測点: 本番 seed を info! に出力し、同一 seed で run を再現可能にする。
     info!(
         seed,
         pick_seed,
-        "runtime: SERIKO ループ乱数 seed（抽選・選び／RandomState 由来・実 entropy・再現用）"
+        wait_seed,
+        "runtime: SERIKO ループ乱数 seed（抽選・選び・待ち／RandomState 由来・実 entropy・再現用）"
     );
     let loop_config = SerikoLoopConfig {
         shell_table,
         balloon_tables,
         rng: seeded_rng(seed),
         pick_rng: seeded_rng(pick_seed),
+        wait_rng: seeded_rng(wait_seed),
         text_routing: boxes.text_routing(),
         naming_defaults: naming_defaults(default_surfaces),
     };
@@ -742,7 +744,7 @@ fn entropy_seed() -> u64 {
         .finish()
 }
 
-/// 抽選の種と選び（`alternative*`）の種を別々に引く。
-fn entropy_seeds() -> (u64, u64) {
-    (entropy_seed(), entropy_seed())
+/// 抽選の種・選び（`alternative*`）の種・待ちの種を別々に引く。
+fn entropy_seeds() -> (u64, u64, u64) {
+    (entropy_seed(), entropy_seed(), entropy_seed())
 }

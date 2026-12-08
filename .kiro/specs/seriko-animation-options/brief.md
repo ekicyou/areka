@@ -1,0 +1,64 @@
+# Brief: seriko-animation-options
+
+> 起票の出どころ: `seriko-legacy-pattern-format` の要件の議題 4（option の行は新旧どちらも「働かせていない」警告にとどめ、働きは持ち主の spec を別に立てる）。
+> roadmap.md はこの起票では触らない（版の段と並びは次の棚卸で決める）。
+
+## Problem
+
+シェルの作者と、そのシェルを使う利用者が困る。`animationN.option,exclusive`（旧書式 `Noption,exclusive`）・`background`・`shared-index` を書いても、areka ではどれも効かない。排他のつもりのアニメーションに他のアニメーションが重なる、背面に置くつもりの絵がベースサーフェスの手前に出る、`\s` の切り替えをまたいで続くはずのアニメーションが最初からやり直す。
+
+## Current State
+
+- 読み手（`crates/areka-parsers/src/shell/decode.rs` の `decode_animations`）は `interval` と `pattern*` の接尾辞の行だけを値にし、option の行は捨てる。`seriko-legacy-pattern-format` の着地の後は、新旧どちらの option の行も 1 行 1 件の「働かせていない」警告になる（同 spec の要件 4）。`Animation` 型（`model.rs`）は option を持たない。
+- 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の option の 4 行（`animation*.option,オプション`・`exclusive`・`background`・`shared-index`）は `absent`・持ち主なし。
+- 正典（ukadoc `descript_shell_surfaces`）:
+  - `animation*.option,exclusive`（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#animation-star-.option ）: 実行された時点で他のすべてのアニメーションが停止し、終了まで他のアニメーションは新たに開始されない。`bind` のアニメーションには未定義。SSP のみ `exclusive,(1,3,5)` で指定 ID だけに限って排他できる。旧定義 `*option,exclusive`。
+  - `animation*.option,background`（同 `#animation-star-.option-2`）: ベースサーフェスの後ろ（画面奥側）で実行する。
+  - `animation*.option,shared-index`（同 `#animation-star-.option-3`・SSP 2.6.02）: `\s` の切り替えをまたいで同じ ID のアニメーションを途中の pattern から続ける。切り替え元・先の両方に指定が要り、片方だけ、または切り替え先に同じ pattern ID が無ければやり直す。
+  - `animation*.option,オプション`（同 `#animation-star-.option-4`）: 3 つは `+` 区切りで同時に指定できる（例 `exclusive+background`）。`exclusive+background,(1,3,5)` のとき ID の並びは `exclusive` だけに効く。
+
+## Desired Outcome
+
+3 つの option が ukadoc の定めどおりに働く。働かせられない書き方（未知の option の語・崩れた ID の並び）は記録に残す。`seriko-legacy-pattern-format` が出す「働かせていない」警告は、働くようになった option については出なくなる。
+
+## Approach
+
+読み手で option の行を `Animation` へ写し（新旧の書式の見分けは `seriko-legacy-pattern-format` の読みに乗る）、働きはそれぞれの持ち場で作る: `exclusive` は seriko の再生の開始と停止の門、`shared-index` は `\s` の切り替えでの再生の引き継ぎ、`background` は合成の重ね順。ukadoc で読めない点（`exclusive` の終了の定義・`always` との組み合わせ・`background` と描画メソッドの組み合わせ・`shared-index` の待ちの途中の扱い）は要件の段で ukadoc を引き、読めない点は SSP の MCP で測る。
+
+## Scope
+
+- **In**:
+  - option の行の読み取り（`+` の組み合わせ・`exclusive` の ID の並び）と `Animation` への写し。
+  - `exclusive`・`background`・`shared-index` の働き。
+  - 未知の option の語・崩れた並びの記録。`seriko-legacy-pattern-format` の「働かせていない」警告の後始末。
+  - 決定論のテスト。網羅台帳の option の 4 行と `doc/COMPAT_ARCHITECTURE.md` §8。
+- **Out**:
+  - 旧書式の行の見分け（`seriko-legacy-pattern-format`）。
+  - 描画メソッドの語の働きそのもの・呼び出しの 7 語（`draw-methods-canon`・`draw-methods-blend`・`seriko-pattern-calls`）。
+  - interval の抽選（`seriko-interval-combinations`・`seriko-trigger-lottery-gaps`）。
+
+## Boundary Candidates
+
+- 読み手の option の写し（`areka-parsers`）。
+- 再生の門（`exclusive`）と切り替えの引き継ぎ（`shared-index`）＝`areka-seriko`。
+- 重ね順（`background`）＝`areka-emo-compose` の合成の計画。
+
+## Out of Boundary
+
+- 新旧の書式の見分けと版の宣言（`seriko-legacy-pattern-format`）。
+
+## Upstream / Downstream
+
+- **Upstream**: `seriko-legacy-pattern-format`（option の行の新旧の見分けと警告を置く。同じ `decode.rs`・`model.rs` を触る＝直列）。
+- **Downstream**: option を使うシェル全般。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `seriko-legacy-pattern-format`（読み手の同じファイル）・`seriko-interval-combinations`・`seriko-script-triggers`（seriko の再生の門と `looper.rs`）・`dressup-change-events`（着せ替えの受け手 `actor.rs`・`state.rs`）・`parallel-visual-script`（`looper.rs`・`actor.rs`）。
+
+## Constraints
+
+- 正典は ukadoc。読めない点は SSP の MCP で測る（SSP は参考の 1 つ）。
+- 決定論のテスト必達。待機の毎フレームの確保 0（`crates/areka-seriko/src/looper_alloc_tests.rs`・`tests/alloc_count.rs`）を赤にしない。
+- 優先度の区分は C（ukadoc の拾い残し）の見込み。規模は M の見込み（3 つの働きが読み手・seriko・合成に分かれる）。版の段は次の棚卸で決める。

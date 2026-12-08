@@ -29,6 +29,7 @@ mod calls;
 mod cost_diag;
 mod looper;
 mod output;
+mod pace;
 // コマの状態を内容で引く表。
 mod pattern_intern;
 // 後から見えた部品の起点と時計の控え。
@@ -82,6 +83,8 @@ pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
 pub use state::{
     ApplyOutcome, BindApplyOutcome, PatternApplyOutcome, ScopeStates, Slot, StageFace, StageNote,
 };
-pub use table::{AnimationTable, FrameAct, LoopAnimation, LoopFrame, LoopTrigger};
+pub use table::{
+    AnimationTable, FrameAct, FrameWait, LapLength, LoopAnimation, LoopFrame, LoopTrigger,
+};
 pub use talk::TextRouting;
 pub use timeline::{LoopRng, seeded_rng};

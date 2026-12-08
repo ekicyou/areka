@@ -305,11 +305,29 @@ fn send_and_recv_after_warm_up_do_not_allocate() {
 fn a_round_trip_through_a_retained_actor_does_not_allocate_after_warm_up() {
     let session = AllocSession::begin();
     let (echo_tx, echo_rx) = retained_channel::<u64>();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let (warmed_tx, warmed_rx) = mpsc::channel::<()>();
     let (tx, actor) = spawn_actor_retained::<u64, _>("retained-echo", move |rx| {
+        gate_rx.recv().unwrap();
+        for _ in 0..16 {
+            echo_tx.send(rx.recv().unwrap()).unwrap();
+        }
+        warmed_tx.send(()).unwrap();
         while let Ok(v) = rx.recv() {
             echo_tx.send(v).unwrap();
         }
     });
+    // 容量は積まれた深さの高水位で決まり、深さはスレッドの走り方で変わる。
+    // 温まりの周で両方の列に 16 を積み切って、測る周の深さの上限まで容量を伸ばしておく。
+    for i in 0..16 {
+        tx.send(i).unwrap();
+    }
+    gate_tx.send(()).unwrap();
+    warmed_rx.recv().unwrap();
+    assert!(echo_rx.capacity() >= 16, "{}", echo_rx.capacity());
+    for i in 0..16 {
+        assert_eq!(echo_rx.recv(), Ok(i));
+    }
     let round = || {
         for i in 0..16 {
             tx.send(i).unwrap();
@@ -318,7 +336,6 @@ fn a_round_trip_through_a_retained_actor_does_not_allocate_after_warm_up() {
             assert_eq!(echo_rx.recv(), Ok(i));
         }
     };
-    round();
     let (_, tally) = session.window(round);
     drop(tx);
     actor.join().unwrap();
