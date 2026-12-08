@@ -21,7 +21,7 @@ fn field<'a>(name: &'a str, debug: &'a str) -> FieldText<'a> {
 
 #[test]
 fn body_text_does_not_truncate_but_draft_does() {
-    let long = "あ".repeat(BODY_CAP_CHARS + 10);
+    let long = "あ".repeat(TEXT_CAP_CHARS + 10);
     let msg = FieldText {
         name: "message",
         debug: "",
@@ -38,7 +38,7 @@ fn body_text_does_not_truncate_but_draft_does() {
     assert!(d.body.ends_with(TRUNCATED_SUFFIX));
     assert_eq!(
         d.body.chars().count(),
-        BODY_CAP_CHARS + TRUNCATED_SUFFIX.chars().count()
+        TEXT_CAP_CHARS + TRUNCATED_SUFFIX.chars().count()
     );
 }
 

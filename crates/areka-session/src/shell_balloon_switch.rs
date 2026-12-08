@@ -34,7 +34,7 @@ use areka_placement::seat::{
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
-    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
+    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
 };
 use areka_runtime::switch_assets::{
     SwapBuilt, SwitchBuildError, SwitchBuildRequest, spawn_switch_build,
@@ -135,7 +135,7 @@ pub fn request_skin_switch(world: &mut World, seat: GhostSeatId, req: SkinReques
 
 fn skin_candidates(kind: SkinKind, ctx: &SwitchContext) -> Vec<SkinCandidate> {
     match kind {
-        SkinKind::Shell => shell_candidates(&ctx.ghost_dir),
+        SkinKind::Shell => shell_candidates_in(&ctx.roots, &ctx.ghost_dir),
         SkinKind::Balloon => balloon_candidates(&ctx.roots, &ctx.ghost_dir),
     }
 }
@@ -334,7 +334,15 @@ fn accept_skin_with(
     let build = spawn(match kind {
         SkinKind::Shell => SwitchBuildRequest::Shell {
             ghost_root: ctx.ghost_dir.clone(),
-            folder: target.folder.clone(),
+            folder: areka_ghost::catalog_roots::shell_alias_dir(
+                &ctx.roots,
+                &ctx.ghost_dir,
+                Some(&target.folder),
+            )
+            .map_or_else(
+                || target.folder.clone(),
+                |dir| dir.to_string_lossy().into_owned(),
+            ),
             balloon_dir: ctx.balloon_dir.clone(),
             compose_mode: ctx.compose_mode,
             scopes,

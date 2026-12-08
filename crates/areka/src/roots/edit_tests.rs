@@ -584,3 +584,34 @@ mod apply {
         assert!(read_memory(&profile).is_none(), "変えないなら書かない");
     }
 }
+
+/// 追加・外す・先頭へ動かすで並びを作り直してもエイリアスの層は残る。
+#[test]
+fn alias_layer_survives_add_remove_front() {
+    use areka_ghost::catalog_roots::Aliases;
+    let tmp = TempPath::under_target("roots-edit-alias-carry");
+    let a = root(&tmp, "a", true);
+    let b = root(&tmp, "b", true);
+    let c = root(&tmp, "c", true);
+    let aliases = Aliases {
+        ghosts: vec![tmp.path().join("alias-ghost")],
+        ..Aliases::default()
+    };
+    let roots = roots_of(&[&a, &b]).with_aliases(aliases.clone());
+    let AddVerdict::Added { roots: added, .. } = decide_add(&roots, RootsOrigin::Memory, &c) else {
+        panic!("added");
+    };
+    let RemoveVerdict::Removed { roots: removed, .. } =
+        decide_remove(&added, RootsOrigin::Memory, &c)
+    else {
+        panic!("removed");
+    };
+    let FrontVerdict::Moved { roots: moved } = decide_front(&roots, RootsOrigin::Memory, &b, None)
+    else {
+        panic!("moved");
+    };
+    assert_eq!(
+        [added, removed, moved].map(|r| r.aliases().clone()),
+        [aliases.clone(), aliases.clone(), aliases]
+    );
+}

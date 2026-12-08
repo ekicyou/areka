@@ -11,7 +11,7 @@ use crate::schedule::translate_test_support::config as cfg;
 use crate::schedule::translate_test_support::{change_request, pass_translate, steady};
 use crate::schedule::{ActiveTalk, Phase, TermCause, step};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{EpilogueCommand, ScriptOrigin, StartTalk, TalkId, TalkMeta};
+use crate::talk::{ScriptOrigin, StartTalk, TalkId, TalkMeta};
 use dola::time::testing::at_ms;
 use tracing::Level;
 
@@ -319,15 +319,11 @@ fn active(talk_id: TalkId) -> ActiveTalk {
     }
 }
 
-/// 起動の記録の後ろ書きつきの再生の開始（後ろ書きは差し替えの対象ではない）。
-fn start_with_epilogue() -> StartTalk {
+/// 起動の挨拶の再生の開始。
+fn start_greeting() -> StartTalk {
     StartTalk {
         talk_id: TALK,
         script: ORIGINAL.to_string(),
-        epilogue: vec![EpilogueCommand {
-            name: "boot".to_string(),
-            tokens: vec!["記録".to_string()],
-        }],
         origin: ScriptOrigin::GHOST,
         strict: false,
         meta: TalkMeta::default(),
@@ -386,7 +382,7 @@ fn done_ok_replaces_only_the_script_and_returns_the_boot_batch_in_order() {
         Phase::BootVersion {
             talk: Some(active(TALK)),
         },
-        vec![Action::StartTalk(start_with_epilogue()), notify],
+        vec![Action::StartTalk(start_greeting()), notify],
     );
     let (s, actions, ev) = done(s, Ok(Translated::local(FINAL)));
 
@@ -397,11 +393,6 @@ fn done_ok_replaces_only_the_script_and_returns_the_boot_batch_in_order() {
         ] => {
             assert_eq!(start.talk_id, TALK);
             assert_eq!(start.script, FINAL, "台詞だけを最終の台詞に差し替える");
-            assert_eq!(
-                start.epilogue,
-                start_with_epilogue().epilogue,
-                "起動の記録の後ろ書きは触らない"
-            );
             assert_eq!(id.as_str(), "basewareversion", "順序を保って返す");
         }
         _ => panic!("預けた一括 [StartTalk, NOTIFY] が返るはず"),

@@ -223,6 +223,10 @@ fn run_target(
     let tail = Ref34::new(spec.kind, reason);
     let names = EventNames::for_kind(spec.kind);
 
+    if spec.alias {
+        return refuse_alias(spec, tail, names, ports);
+    }
+
     let resource = match spec.kind {
         TargetKind::Ghost => resources.homeurl.as_deref(),
         TargetKind::Shell | TargetKind::Balloon => None,
@@ -247,17 +251,7 @@ fn run_target(
         "[update] 対象の更新を始めます"
     );
 
-    // Reference1 は絶対パス。
-    let dir = std::path::absolute(&spec.dir).unwrap_or_else(|error| {
-        tracing::warn!(
-            event = "update_absolute_failed",
-            dir = %spec.dir.display(),
-            %error,
-            "[update] フォルダを絶対パスにできないので、そのまま載せます"
-        );
-        spec.dir.clone()
-    });
-    if send(ports, names.begin, refs::begin_refs(&spec.name, &dir, tail)) == Raised::Closed {
+    if send_begin(spec, tail, names, ports) == Raised::Closed {
         return done(spec, TargetEnd::Abandoned);
     }
 
@@ -347,6 +341,50 @@ fn run_target(
     done(spec, end)
 }
 
+/// エイリアス由来の対象を、通信も書き込みもせずに `readonly` の失敗として知らせる。
+fn refuse_alias(
+    spec: &TargetSpec,
+    tail: Ref34,
+    names: &EventNames,
+    ports: &dyn UpdatePorts,
+) -> TargetEnd {
+    tracing::info!(
+        event = "update_target_refused_alias",
+        kind = tail.kind,
+        name = %spec.name,
+        dir = %spec.dir.display(),
+        reason = "alias",
+        "[update] エイリアス由来の対象なので、更新しません"
+    );
+    if send_begin(spec, tail, names, ports) == Raised::Closed {
+        return done(spec, TargetEnd::Abandoned);
+    }
+    let word = "readonly";
+    if send(ports, names.failure, refs::failure_refs(word, None, tail)) == Raised::Closed {
+        return done(spec, TargetEnd::Abandoned);
+    }
+    done(spec, failed(word, None))
+}
+
+/// 対象の始まりを送る（Reference1 は絶対パス）。
+fn send_begin(
+    spec: &TargetSpec,
+    tail: Ref34,
+    names: &EventNames,
+    ports: &dyn UpdatePorts,
+) -> Raised {
+    let dir = std::path::absolute(&spec.dir).unwrap_or_else(|error| {
+        tracing::warn!(
+            event = "update_absolute_failed",
+            dir = %spec.dir.display(),
+            %error,
+            "[update] フォルダを絶対パスにできないので、そのまま載せます"
+        );
+        spec.dir.clone()
+    });
+    send(ports, names.begin, refs::begin_refs(&spec.name, &dir, tail))
+}
+
 fn failed(word: &str, file: Option<&str>) -> TargetEnd {
     TargetEnd::Failed {
         word: word.to_owned(),
@@ -378,3 +416,7 @@ mod procedure_tests;
 #[cfg(test)]
 #[path = "procedure_reload_tests.rs"]
 mod procedure_reload_tests;
+
+#[cfg(test)]
+#[path = "procedure_alias_tests.rs"]
+mod procedure_alias_tests;

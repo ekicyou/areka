@@ -67,7 +67,7 @@ pub const RESERVED_KEY_TEXT_COMBINE_UPRIGHT: &str = "text_combine_upright";
 /// 軸読み替え（折返し軸・スクロール軸・書字開始角）の適用は layout 層の領分。
 /// DirectWrite への設定写像
 /// （ReadingDirection／FlowDirection）は COM 層 draw.rs が本型を消費して行う。
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum WritingMode {
     /// 横書き（行内 左→右・行送り 上→下）。SSP 互換の既定（マーカー無し）。
     #[default]

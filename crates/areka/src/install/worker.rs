@@ -18,7 +18,10 @@ use std::time::Instant;
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 use areka_ghost::BasewareRoots;
 use areka_ghost::catalog::master_install_keys;
-use areka_ghost::catalog_roots::{balloons_for, find_balloon, find_ghost, same_folder_name};
+use areka_ghost::catalog_roots::{
+    StoreKind, balloons_for, find_balloon, find_ghost, is_alias_origin, same_folder_name,
+    shells_for, survey,
+};
 use areka_kanade::RaiseOutcome;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 use wintf::ecs::world::WakingSender;
@@ -366,6 +369,9 @@ pub(super) fn carry_record(
     record: InstalledRecord,
 ) -> CarriedInstall {
     let (folder, ghost_name) = catalog_spelling(roots, &record);
+    if let Some(roots) = roots {
+        note_hidden_by_alias(roots, ghost_dir, &record);
+    }
     if record.kind == InstallKind::Balloon
         && let (Some(roots), Some(dir)) = (roots, ghost_dir)
     {
@@ -412,6 +418,47 @@ pub(super) fn catalog_spelling(
     }
     .unwrap_or_else(|| record.folder.clone());
     (folder, ghost_name)
+}
+
+/// 入れたゴースト・バルーンが同じ名前のエイリアスに、入れたシェルが今のゴーストのシェルの
+/// エイリアスに隠れるなら info `installed_hidden_by_alias` を残す。
+fn note_hidden_by_alias(roots: &BasewareRoots, ghost_dir: Option<&Path>, record: &InstalledRecord) {
+    let hidden: Vec<(&str, String, PathBuf, PathBuf)> = match record.kind {
+        InstallKind::Ghost | InstallKind::Balloon => {
+            let (word, store) = match record.kind {
+                InstallKind::Ghost => ("ghost", StoreKind::Ghost),
+                _ => ("balloon", StoreKind::Balloon),
+            };
+            survey(roots)
+                .hidden
+                .into_iter()
+                .filter(|h| {
+                    h.kind == store
+                        && same_folder_name(&h.folder, &record.folder)
+                        && is_alias_origin(roots, &h.by)
+                })
+                .map(|h| (word, h.folder, h.hidden, h.by))
+                .collect()
+        }
+        InstallKind::Shell => ghost_dir
+            .map(|dir| shells_for(roots, dir, true).hidden)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|h| same_folder_name(&h.folder, &record.folder))
+            .map(|h| ("shell", h.folder, h.hidden, h.by))
+            .collect(),
+        InstallKind::Supplement => Vec::new(),
+    };
+    for (kind, folder, installed, by) in hidden {
+        tracing::info!(
+            event = "installed_hidden_by_alias",
+            kind,
+            folder = folder.as_str(),
+            installed = %installed.display(),
+            by = %by.display(),
+            "[install] 入れた物は同じ名前の開発中のフォルダ（エイリアス）に隠れます"
+        );
+    }
 }
 
 /// バルーンだけの書庫を根へ入れた後、今のゴーストの中の同じフォルダ名に隠れるなら info

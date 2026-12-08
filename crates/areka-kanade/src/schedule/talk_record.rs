@@ -21,22 +21,32 @@ pub(crate) struct BootWatch {
     talk_id: Option<TalkId>,
     /// 起動の台本（無ければ `None`）。
     script: Option<String>,
+    /// 起動の記録を書かせる起動か（見張りを立てた時に書き手が在ったか）。
+    record: bool,
 }
 
 /// 起動の終わり（`basewareversion` へ進むとき）に起動の台詞を控える。
-pub(super) fn begin_boot(state: &mut State, talk: Option<(TalkId, String)>) {
+pub(super) fn begin_boot(state: &mut State, talk: Option<(TalkId, String)>, record: bool) {
     let (talk_id, script) = match talk {
         Some((id, script)) => (Some(id), Some(script).filter(|s| !s.is_empty())),
         None => (None, None),
     };
-    state.talk_record.boot = Some(BootWatch { talk_id, script });
+    state.talk_record.boot = Some(BootWatch {
+        talk_id,
+        script,
+        record,
+    });
 }
 
 /// 定常に入り、終了・切替の保留が無く、今のトークが起動の台詞でなくなったら、起動の台詞を終えた知らせを 1 回だけ返す。
 ///
+/// 書き手の在る起動では、知らせの前に起動の記録の指示を 1 つ置く。
+///
 /// 終わりの系列・切替の相へ入ったら送らずに見張りを外す（切替が中止されて定常へ戻っても送らない）。
-pub(super) fn observe_boot_talk(state: &mut State) -> Option<Action> {
-    let watch = state.talk_record.boot.as_ref()?;
+pub(super) fn observe_boot_talk(state: &mut State) -> Vec<Action> {
+    let Some(watch) = state.talk_record.boot.as_ref() else {
+        return Vec::new();
+    };
     let now = match &state.phase {
         Phase::Steady { talk } => talk.as_ref().map(|t| t.talk_id),
         Phase::ClosePending { .. }
@@ -45,22 +55,29 @@ pub(super) fn observe_boot_talk(state: &mut State) -> Option<Action> {
         | Phase::Stopped => {
             tracing::debug!(target: "kanade", event = "boot_talk_watch_dropped", reason = "closing", "起動の台詞を終える前に終わりの系列へ入った——起動の台詞の終わりは送らない");
             state.talk_record.boot = None;
-            return None;
+            return Vec::new();
         }
         phase if is_change_phase(phase) => {
             tracing::debug!(target: "kanade", event = "boot_talk_watch_dropped", reason = "changing", "起動の台詞を終える前に切替の相へ入った——起動の台詞の終わりは送らない");
             state.talk_record.boot = None;
-            return None;
+            return Vec::new();
         }
-        _ => return None,
+        _ => return Vec::new(),
     };
     let held = state.pending_close.is_some() || state.pending_change.is_some();
     if held || (now.is_some() && now == watch.talk_id) {
-        return None;
+        return Vec::new();
     }
-    let script = state.talk_record.boot.take()?.script;
-    tracing::info!(target: "kanade", event = "boot_talk_ended", has_script = script.is_some(), "起動の台詞を終えた——知らせを送る");
-    Some(Action::Notice(KanadeNotice::BootTalkEnded { script }))
+    let Some(BootWatch { script, record, .. }) = state.talk_record.boot.take() else {
+        return Vec::new();
+    };
+    tracing::info!(target: "kanade", event = "boot_talk_ended", has_script = script.is_some(), record, "起動の台詞を終えた——知らせを送る");
+    let notice = Action::Notice(KanadeNotice::BootTalkEnded { script });
+    if record {
+        vec![Action::RecordBoot, notice]
+    } else {
+        vec![notice]
+    }
 }
 
 /// 遷移の前に、この入力で終わりの系列へ入るならきっかけになる台本を拾う（[`super::step`] が `route` の前に呼ぶ）。

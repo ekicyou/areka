@@ -541,7 +541,7 @@ fn bridged_log_fields_are_dropped_from_the_body() {
 
 #[test]
 fn body_is_cut_after_4096_chars_counting_characters() {
-    let exact = "あ".repeat(BODY_CAP_CHARS);
+    let exact = "あ".repeat(TEXT_CAP_CHARS);
     let got = draft(Level::WARN, "kanade", [msg(&exact)]).unwrap();
     assert_eq!(got.body, exact);
 

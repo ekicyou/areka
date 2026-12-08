@@ -41,6 +41,7 @@ fn balloon_order(dir: PathBuf) -> UpdateOrder {
             dir,
             name: "B".to_owned(),
             descript_homeurl: Some("https://example.invalid/b1/".to_owned()),
+            alias: false,
         }],
         reason: UpdateReason::Script,
         summary: SummaryKind::Result,

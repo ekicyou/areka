@@ -111,6 +111,22 @@ fn default_shell_name<'a>(map: &'a BTreeMap<String, String>, ghost_root: &Path) 
     })
 }
 
+/// 既定のシェルのフォルダ名（`seriko.defaultsurfacedirectoryname`、無ければ `master`）を返す。
+///
+/// ゴーストの descript が読めなければ None。名前に使えない字（UTF-8 でない）が含まれる値は
+/// `master` に倒れる。
+pub fn default_shell_folder(
+    ghost_root: &Path,
+    default_encoding: DefaultEncoding,
+) -> Option<String> {
+    let map = read_ghost_descript(&shiori_dir(ghost_root), default_encoding).ok()?;
+    Some(
+        default_shell_name(&map, ghost_root)
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 /// KV から名前情報を取る（欠落は None・推測しない）。
 fn names_from(map: &BTreeMap<String, String>) -> GhostNames {
     GhostNames {
@@ -132,7 +148,7 @@ fn names_from(map: &BTreeMap<String, String>) -> GhostNames {
 ///   本 module は既定をハードコードせず（固定 Utf8 はレガシー ANSI ゴーストを誤読する）、
 ///   呼び出し側が指定する（SSP 準拠の既定は ANSI）。非 UTF-8 拒否のエンフォースは
 ///   下流の SHIORI 層。
-/// - `shell`: `Some(名)` なら `ghost_root/shell/<名>` を選ぶ。`None` なら今日の規則
+/// - `shell`: `Some(名)` なら `ghost_root/shell/<名>` を選ぶ（名が絶対パスならそのフォルダ）。`None` なら今日の規則
 ///   （`seriko.defaultsurfacedirectoryname`、無ければ `master`）。名前の先が無ければ
 ///   既定のシェルへ黙って戻らず、今日と同じ `ShellDirMissing` を返す。
 ///
@@ -173,7 +189,11 @@ pub fn resolve_with_shell(
         Some(name) => OsStr::new(name),
         None => default_shell_name(&map, ghost_root),
     };
-    let shell_dir = ghost_root.join(SHELL_ROOT).join(shell_name);
+    let shell_dir = if Path::new(shell_name).is_absolute() {
+        PathBuf::from(shell_name)
+    } else {
+        ghost_root.join(SHELL_ROOT).join(shell_name)
+    };
     if !shell_dir.is_dir() {
         return Err(MountError::ShellDirMissing {
             expected: shell_dir,

@@ -23,7 +23,7 @@ use wintf::ecs::color::ComposeMode;
 
 use crate::choice::ResolvedChoiceStyle;
 use crate::cursor_tag::CursorWarnGuard;
-use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, ResolvedFont};
+use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, ProbeCache, ResolvedFont};
 use crate::lookahead::{TalkLookahead, advance_state};
 use crate::place::PlaceKey;
 use crate::region::{ScaleContract, TextRegion};
@@ -239,6 +239,8 @@ pub struct TextLayerRuntime {
     /// actor 別の描画資源（遅延生成）。k 再追従（[`TextLayerRuntime::refresh_actor_scale`]）は
     /// 当該エントリだけを破棄して次フレームの再生成に委ね、純粋状態 `state` には触れない。
     surfaces: HashMap<PlaceKey, ActorRender>,
+    /// 全部の文字の場所で共有する字の幅の控え（場所を作るたびに計測器へ写しを渡す）。
+    probe_cache: Rc<ProbeCache>,
     /// 調整値（行間 `line_gap`）。`DWriteMetrics::new` の行送り算出にのみ使う。
     /// [`TextLayerRuntime::new`] で正規化済み。
     config: TextLayerConfig,
@@ -355,6 +357,7 @@ impl TextLayerRuntime {
             layout_input: HashMap::new(),
             resolve_inputs: HashMap::new(),
             surfaces: HashMap::new(),
+            probe_cache: Rc::new(ProbeCache::new()),
             config: config.normalized(),
             unresolved_warned: BTreeSet::new(),
             expected: BTreeSet::new(),

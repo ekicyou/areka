@@ -170,6 +170,16 @@ impl ScriptOrigin {
         level: SecurityLevel::Local,
     };
 
+    /// `\![raise]` が起こすイベント: `internal,raise`・SSTP でない・`local`。
+    pub const RAISE: ScriptOrigin = ScriptOrigin {
+        sender_type: SenderType {
+            head: SenderHead::Internal,
+            rest: &[SenderWord::Raise],
+        },
+        sstp: SstpKind::NotSstp,
+        level: SecurityLevel::Local,
+    };
+
     /// 実効のレベルを下げるだけ（`External` を `Local` に戻さない）。
     pub fn lowered_by(self, level: SecurityLevel) -> ScriptOrigin {
         ScriptOrigin {

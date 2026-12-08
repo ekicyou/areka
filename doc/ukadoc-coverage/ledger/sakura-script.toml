@@ -1825,18 +1825,17 @@ MoveCueSink::emit は名前の完全一致で move だけを選ぶので、こ�
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "sakura-raise-directive"
 priority = "A14"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、返事を受け取らない形のイベントも起こせず、知らせが SHIORI へ届かない。相手のイベント名は引数で決まるので 1 つに定まらない）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。\\![raise] と同じ受け口（ScriptRaiseCueSink・名前 notify）と同じ判断で、自分の SHIORI へ片道の NOTIFY を送り、返事の台本は使わない。イベント名は書かれたままで、第 3 引数以降を Reference0 から順に載せる。札は SenderType: internal,raise。
+ログ: 出る（\\![raise] の行と同じ。送るときは debug!・送らない場面は記録を残してトークを止めない）。
 [群: イベントを他所へ起こす]
 [テーマ無し: 返事を待たずに自分の SHIORI へ知らせる配管で、利用者に見える差は受け取った側の台本に現れる]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![notify。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![notifyother・\\![notifyplugin の前置きでもあるためさらに過大。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
@@ -2629,16 +2628,18 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "sakura-raise-directive"
 priority = "A14"
 values = []
-links = []
+links = [
+  { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
+]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、自分の SHIORI へイベントを起こせず、その先の台本が始まらない。相手のイベント名は引数で決まるので 1 つに定まらない）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。ScriptRaiseCueSink（crates/areka-ghost/src/script_raise_sink.rs）が名前 raise で自分を選び、台本の出どころの安全度とともに kanade へ運び、kanade（crates/areka-kanade/src/schedule/script_raise.rs）が自分の SHIORI へ GET を 1 回送る。イベント名は書かれたままで、第 3 引数以降を Reference0 から順に載せる（空の引数も 1 つの Reference）。札は SenderType: internal,raise。返った台本はふつうの返事と同じに置き換える。値が空の 200 は 204 と同じに何もしない。外から来た台本の \\![raise] も断らずに送り SecurityLevel: external を付け、返った台本の安全度は上げない。
+ログ: 出る（送るときは debug!・送らない場面は記録を残してトークを止めない。定常でない・終了や切替の途中・起動の前は warn!・イベントを書いた台本がもう別の台本に置き換えられているときは info!・名前か Reference が検査を破る（空・改行・NUL）ときは warn!。空の返事は debug!）。
+\\![notify] の行と同じ受け口・同じ決まりで、片道（NOTIFY）かどうかだけが違う。
 [群: イベントを他所へ起こす]
 [テーマ無し: 自分の SHIORI へ話を渡すための配管で、利用者が見るのは渡した先の台本の中身になる]
 [頻度: 里々 8 / YAYA 2（wiki の作例の文書数＝弱い代理。数えた綴りは \\![raise。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![raiseother・\\![raiseplugin の前置きでもあるためさらに過大）]

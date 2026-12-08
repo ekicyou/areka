@@ -43,7 +43,7 @@ fn greeting_backend() -> ScriptedShioriBackend {
 }
 
 /// 凍結した emo2 の初回起動の挨拶が決定論的にコンパイルされる期待演出列
-/// （(actor, command) の全順序・118 件）。
+/// （(actor, command) の全順序・117 件）。
 ///
 /// sakura コンパイラ規則から構造的に導出し、実 parse+compile の観測列と照合済み。要点: 非空台本は先頭に
 /// ClearAll（actor 0）を前置／話者スコープ指定（p タグ・裸の数字スコープとも）が actor を切替
@@ -561,22 +561,10 @@ fn expected_greeting_sequence() -> Vec<(ActorKey, CueCommand)> {
             CueCommand::Text("よろしくね。".to_string()),
         ),
         (ActorKey::from("1"), CueCommand::Wait),
-        // 末尾の起動記録 SET cue: 起動記録が無い初回起動では `GhostRuntime::apply_boot_record_gate` が
-        // first_boot=true と判定し `first_boot_epilogue`（`areka.prop.set` / `areka.boot.count` / "1"）を
-        // KanadeConfig へ注入する。sakura が CueSheet 末尾（horizon・duration 0）へこのキャリア cue を付加し、
-        // 挨拶再生を**完走**したときのみ broadcast されて起動記録が書かれる。`shared_test_ghost()` が錠を取った後に
-        // `profile\areka` を消すので、毎回初回扱いになり、挨拶の列は必ずこの 1 件で閉じる。
-        (
-            ActorKey::from("0"),
-            CueCommand::command_carrier(
-                "areka.prop.set",
-                vec!["areka.boot.count".to_string(), "1".to_string()],
-            ),
-        ),
     ]
 }
 
-/// 駆動: dispatcher へ Tick を注入し、両 sink が期待列長へ整定するまで待つ。反復回数ではなく
+/// 駆動: dispatcher へ Tick を注入し、両 sink が期待列長へ整定するまで待ち、次に注入する時刻を返す。反復回数ではなく
 /// **壁時計デッドライン**で括る（並走する spine との CPU 競合で到達が遅れても偽の赤にしない）。
 /// デッドラインは宙吊り防止の上限にすぎず、talk timeline の前進は注入 Tick の `now` のみ。
 /// 挨拶は複数秒の台本ゆえ `now` を **大股**（+500ms/Tick）で前進させ、単一 Tick が at 昇順で due cue を
@@ -587,7 +575,7 @@ fn drive_until_greeting_settles(
     surface_records: &Arc<Mutex<Vec<TalkCue>>>,
     text_records: &Arc<Mutex<Vec<TalkCue>>>,
     who: &str,
-) {
+) -> i64 {
     let expected_len = expected_greeting_sequence().len();
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut now: i64 = 500;
@@ -603,7 +591,7 @@ fn drive_until_greeting_settles(
             .len();
         let t = text_records.lock().expect("records mutex poisoned").len();
         if s >= expected_len && t >= expected_len {
-            return;
+            return now;
         }
         // hang-guard の poll 周期（talk pacing ではない）。sim 時刻は注入 Tick の `now` のみが進める。
         std::thread::yield_now();
@@ -627,7 +615,7 @@ fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
 
     let options = GhostBootOptions {
         strict_judges: None,
-        ghost_root,
+        ghost_root: ghost_root.clone(),
         default_encoding: DefaultEncoding::Utf8,
         shiori: ShioriWiring::Custom(Box::new(|| {
             Ok(Box::new(greeting_backend()) as Box<dyn ShioriBackend>)
@@ -640,7 +628,7 @@ fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
 
     let runtime = boot(options).expect("boot should succeed through the scripted SHIORI");
 
-    drive_until_greeting_settles(&runtime, &surface_records, &text_records, "cues");
+    let mut now = drive_until_greeting_settles(&runtime, &surface_records, &text_records, "cues");
 
     let surface = surface_records
         .lock()
@@ -651,6 +639,15 @@ fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
     assert_greeting_broadcast(&surface, "surface");
     assert_greeting_broadcast(&text, "text");
 
+    // `shared_test_ghost()` が錠を取った後に `profile\areka` を消すので毎回初回起動で、挨拶が終わると
+    // 起動の記録が書かれる。挨拶の終わりは注入 Tick でしか来ないので、送り続けて待つ。
+    crate::spine_e2e_test::spin_pumping_ticks(
+        "初回起動の挨拶が終わっても起動の記録（areka.boot.count）が読み口に現れなかった",
+        &mut now,
+        crate::spine_e2e_test::dispatcher_tick(runtime.dispatcher()),
+        || crate::spine_e2e_test::boot_record_resolved(&runtime, &ghost_root),
+    );
+
     // shutdown（ForceQuit→OnClose NOTIFY→Unload）が clean に完走し `Ok(())` を返すこと。
     run_bounded_shutdown(
         "shutdown after the emo2 greeting",
@@ -658,13 +655,18 @@ fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
         runtime,
     );
 
+    assert_eq!(
+        crate::spine_e2e_test::boot_record_in_place(&ghost_root).as_deref(),
+        Some("1"),
+        "降ろした後のゴーストの置き場に起動の記録 BootCount=\"1\" が残る"
+    );
+
     drop(shared);
 }
 
 /// 起動挨拶の broadcast cue 列を全順序照合する共有ヘルパ。
 ///
-/// 期待列はハードコードした [`expected_greeting_sequence`]（実 emo2 OnFirstBoot 挨拶＋末尾の起動記録 SET cue・
-/// 118 件）。照合対象は `(actor, command)` の全順序と `at` の非減少性のみ——`at`/`duration` の float は
+/// 期待列はハードコードした [`expected_greeting_sequence`]（実 emo2 OnFirstBoot 挨拶・117 件）。照合対象は `(actor, command)` の全順序と `at` の非減少性のみ——`at`/`duration` の float は
 /// テキスト速度チューニングが台本改変なしに壊すため照合しない。broadcast ゆえ surface/text いずれの sink も
 /// 同一の全順序でこれを受ける。
 fn assert_greeting_broadcast(cues: &[TalkCue], who: &str) {

@@ -271,7 +271,7 @@ pub(crate) fn read_reply(
 /// `route` の `Input::TranslateDone` の腕。
 ///
 /// - `Ok(Translated { script, level })`: 預けた一括の再生の開始の台詞だけを `script` に差し替えて
-///   返す（起動の記録の後ろ書き＝`epilogue` は触らない）。同じ所で出どころを `level` で下げる
+///   返す。同じ所で出どころを `level` で下げる
 ///   （上げない）。控え（再生中の台詞・切替の台詞）も書き換える
 ///   （[`rewrite_notes`]）。
 /// - `Err`（輸送路の失敗）: `translate_failed` を残して預けた一括を捨て、既存の故障の遷移へ。

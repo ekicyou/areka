@@ -1020,7 +1020,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![lock,balloonrepaint]` | 未対応（書いてあるのに何も起きない） | 描き直しと移動の凍結 | `ukadoc:list_sakura_script:_5c_21_5block_2cballoonrepaint_5d:1` |
 | `\![lock,repaint]` | 未対応（書いてあるのに何も起きない） | 描き直しと移動の凍結 | `ukadoc:list_sakura_script:_5c_21_5block_2crepaint_5d:1` |
 | `\![moveasync]` | 未対応（書いてあるのに何も起きない） | キャラの移動と重なり | `ukadoc:list_sakura_script:_5c_21_5bmoveasync_5d:1` |
-| `\![notify,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
+| `\![notify,イベント名,r0,r1,r2...]` | 実装済み | — | `ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![notifyother,ゴースト名,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![notifyplugin,プラグインのIDまたは名前,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotifyplugin_2c_30d7_30e9_30b0_30a4_30f3_306eID_307e_305f_306f_540d_524d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_:1` |
 | `\![open,addressbar]` | 未対応（書いてあるのに何も起きない） | SSP の管理窓とビューア | `ukadoc:list_sakura_script:_5c_21_5bopen_2caddressbar_5d:1` |
@@ -1064,7 +1064,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![open,teachbox]` | 未対応（書いてあるのに何も起きない） | 通信箱と教え込み箱 | `ukadoc:list_sakura_script:_5c_21_5bopen_2cteachbox_5d:1` |
 | `\![open,terms]` | 未対応（書いてあるのに何も起きない） | SSP の管理窓とビューア | `ukadoc:list_sakura_script:_5c_21_5bopen_2cterms_5d:1` |
 | `\![open,timeinput,ID,表示時間,時,分,秒,オプション]` | 未対応（書いてあるのに何も起きない） | 入力窓とダイアログ | `ukadoc:list_sakura_script:_5c_21_5bopen_2ctimeinput_2cID_2c_8868_793a_6642_9593_2c_6642_2c_5206_2c_79d2_2c_30aa_30d7_30b7_30e7_30f3_5d:1` |
-| `\![raise,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
+| `\![raise,イベント名,r0,r1,r2...]` | 実装済み | — | `ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![raiseother,ゴースト名,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braiseother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![raiseplugin,プラグインのIDまたは名前,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braiseplugin_2c_30d7_30e9_30b0_30a4_30f3_306eID_307e_305f_306f_540d_524d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2:1` |
 | `\![reload,aigraph]` | 未対応（書いてあるのに何も起きない） | 開発と診断の窓 | `ukadoc:list_sakura_script:_5c_21_5breload_2caigraph_5d:1` |

@@ -853,6 +853,7 @@ fn answered_reaches_the_outlet_with_the_ghost_name_and_keeps_last_reply() {
         (None, None, None),
         &seams,
         None,
+        None,
         ghost,
     );
 

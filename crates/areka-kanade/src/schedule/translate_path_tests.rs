@@ -26,7 +26,6 @@ use crate::change::{GapRaise, ShioriMethod};
 use crate::msg::{ChoiceInput, MouseButton, MouseEventKind, ShioriFailure, ShioriFaultKind};
 use crate::schedule::translate_test_support::config as cfg;
 use crate::status::ExecutionStatus;
-use crate::talk::EpilogueCommand;
 use tracing::Level;
 
 const ORIGINAL: &str = "\\0元の台詞\\e";
@@ -35,14 +34,6 @@ const FINAL: &str = "\\0最終の台詞\\e";
 const SHOWN: &str = "\\0表示した選択肢の台詞\\e";
 /// 選択肢の任意名（`On` 始まり＝任意名 1 段）。
 const CHOICE_ID: &str = "OnおやつSelect";
-
-/// 初回起動の記録（areka が台詞の後ろに足す部分）。
-fn epilogue() -> Vec<EpilogueCommand> {
-    vec![EpilogueCommand {
-        name: "boot".to_string(),
-        tokens: vec!["記録".to_string()],
-    }]
-}
 
 // ============================================================
 // 駆動と比べる道具
@@ -110,6 +101,7 @@ fn kind(action: &Action) -> String {
         Action::CancelChoice { .. } => "CancelChoice".to_string(),
         Action::ShioriUnload => "Unload".to_string(),
         Action::StopSelf => "StopSelf".to_string(),
+        Action::RecordBoot => "RecordBoot".to_string(),
         Action::Notice(_) => "Notice".to_string(),
         Action::ResourceOutcome { .. } => "ResourceOutcome".to_string(),
         Action::Translate(_) => "Translate".to_string(),
@@ -125,10 +117,7 @@ fn kinds(actions: &[Action]) -> Vec<String> {
 /// 行動の中身まで含めた綴り（翻訳なしとの比較に使う）。
 fn shape(action: &Action) -> String {
     match action {
-        Action::StartTalk(t) => format!(
-            "StartTalk({}, {:?}, {:?})",
-            t.talk_id.0, t.script, t.epilogue
-        ),
+        Action::StartTalk(t) => format!("StartTalk({}, {:?})", t.talk_id.0, t.script),
         Action::ShioriRequest(
             ShioriCall::Get {
                 references, status, ..
@@ -308,11 +297,9 @@ fn assert_path(prepare: Prepare, expected: &[&str]) -> (Drive, Vec<Action>) {
 // 経路の前提（実際の入力で元のイベントの GET を送るところまで進める）
 // ============================================================
 
-/// 経路 1: 初回起動の `OnFirstBoot` を送った（起動の記録を足す構成）。
+/// 経路 1: 初回起動の `OnFirstBoot` を送った。
 fn boot_first() -> (Drive, &'static str) {
-    let mut cfg = cfg();
-    cfg.first_boot_epilogue = epilogue();
-    let mut d = Drive::new(State::initial(), cfg);
+    let mut d = Drive::new(State::initial(), cfg());
     d.feed(Input::Boot);
     d.reply(ShioriOutcome::Notified, "OnInitialize");
     d.reply(ShioriOutcome::NoContent, "username");
@@ -431,14 +418,8 @@ fn marked_shell_changing() -> (Drive, &'static str) {
 
 #[test]
 fn path_boot_greeting_returns_start_then_version_notice() {
-    let (d, resumed) = assert_path(boot_first, &["StartTalk", "Notify:basewareversion"]);
+    let (d, _) = assert_path(boot_first, &["StartTalk", "Notify:basewareversion"]);
     assert!(matches!(d.s.phase, Phase::BootVersion { talk: Some(_) }));
-    // areka が足す起動の記録は翻訳に渡さず、最終の台詞の後ろにそのまま付く。
-    assert_eq!(
-        started(&resumed).epilogue,
-        epilogue(),
-        "起動の記録は触らない"
-    );
 }
 
 #[test]
@@ -517,24 +498,8 @@ fn path_choice_timeout() {
 // ============================================================
 
 #[test]
-fn boot_record_only_talk_made_by_areka_is_not_translated() {
-    // OnFirstBoot も OnBoot も 204 → areka が起動の記録だけの台詞（台詞は空）を作る。
-    let (mut d, origin) = boot_first();
-    d.reply(ShioriOutcome::NoContent, origin);
-    let mut actions = Vec::new();
-    let ev = capture(|| actions = d.reply(ShioriOutcome::NoContent, "OnBoot"));
-    assert_eq!(kinds(&actions), ["StartTalk", "Notify:basewareversion"]);
-    let start = started(&actions);
-    assert_eq!(start.script, "");
-    assert_eq!(start.epilogue, epilogue());
-    assert!(d.s.translate.is_none(), "翻訳の帳簿を置かない");
-    assert_not_logged(&ev, "translate_begin");
-    assert_not_logged(&ev, "translate_skipped_empty");
-}
-
-#[test]
 fn empty_greeting_is_not_translated() {
-    // SHIORI が 200 で 0 文字の台詞を返した（起動の記録は後ろに付く）。
+    // SHIORI が 200 で 0 文字の台詞を返した。
     let (mut d, origin) = boot_first();
     let mut actions = Vec::new();
     let ev = capture(|| {
@@ -545,7 +510,6 @@ fn empty_greeting_is_not_translated() {
     });
     assert_eq!(kinds(&actions), ["StartTalk", "Notify:basewareversion"]);
     assert_eq!(started(&actions).script, "");
-    assert_eq!(started(&actions).epilogue, epilogue());
     assert!(d.s.translate.is_none());
     logged_once(&ev, Level::TRACE, "translate_skipped_empty");
     assert_not_logged(&ev, "translate_begin");
