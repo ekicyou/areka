@@ -173,12 +173,10 @@ fn animation_without_interval_defaults_to_bind() {
     assert_eq!(shell.surfaces[0].animations[0].patterns.len(), 1);
 }
 
-/// ウェイトの `最小-最大` は小さい方を待ちにして `WaitRange` を積む（ランダムは未対応）。
-/// 両側が数でないものは今どおり 0（崩れは積まない）。
+/// ウェイトの `最小-最大` は範囲として持ち、読めない待ちは 0 と `WaitUnreadable` を 1 件ずつ積む。
 #[test]
-fn pattern_wait_range_takes_minimum_and_is_reported() {
-    let input = "\
-surface0
+fn pattern_wait_range_is_kept_and_unreadable_is_reported() {
+    let input = "surface0
 {
 animation1.interval,bind
 animation1.pattern0,overlay,10, 50 - 20 ,0,0
@@ -187,17 +185,17 @@ animation1.pattern2,overlay,12,30,0,0
 }
 ";
     let text = crate::shell::parse_all(input);
-    let waits: Vec<u32> = text.shell.surfaces[0].animations[0]
+    let waits: Vec<(u32, u32)> = text.shell.surfaces[0].animations[0]
         .patterns
         .iter()
-        .map(|p| p.wait.min())
+        .map(|p| (p.wait.min(), p.wait.max()))
         .collect();
-    assert_eq!(waits, vec![20, 0, 30]);
+    assert_eq!(waits, vec![(20, 50), (0, 0), (30, 30)]);
     assert_eq!(
         text.issues,
-        vec![crate::shell::ShellIssue::WaitRange {
+        vec![crate::shell::ShellIssue::WaitUnreadable {
             heading: "surface0".into(),
-            text: "50 - 20".into(),
+            text: "abc-5".into(),
         }]
     );
     assert_eq!(text.issues[0].severity(), tracing::Level::WARN);

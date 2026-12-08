@@ -403,8 +403,8 @@ pub enum ShellIssue {
     UnreadableNumber { heading: String, text: String },
     /// シェル全体の範囲の幅の合計が上限を越える範囲の記述子を飛ばした。
     RangeTooWide { heading: String, text: String },
-    /// ウェイトの `最小-最大` の最小を待ちにした（ランダムに選ぶのは未対応）。
-    WaitRange { heading: String, text: String },
+    /// ウェイトの欄が数でも `最小-最大` でもない（片側が数でない範囲・`u32` に入らない数を含む）ので 0 にした。`text` は欄の原文。
+    WaitUnreadable { heading: String, text: String },
     /// ブレスの外の `}` だけの行・見出しの無い `{` だけの行を読み飛ばした。1 始まりの行の番号。
     StrayBrace { line: usize },
     /// collisionex の行を使わなかった、または前から求める数だけを使った（理由つき）。`text` は行の欄を `,` で繋いだもの。
@@ -504,7 +504,7 @@ impl ShellIssue {
             ShellIssue::UnclosedAtEnd { .. }
             | ShellIssue::ClosedByNextBrace { .. }
             | ShellIssue::UnreadableNumber { .. }
-            | ShellIssue::WaitRange { .. }
+            | ShellIssue::WaitUnreadable { .. }
             | ShellIssue::StrayBrace { .. }
             | ShellIssue::CollisionEx { .. }
             | ShellIssue::ElementOption { .. }
@@ -537,8 +537,8 @@ impl ShellIssue {
             ShellIssue::RangeTooWide { heading, text } => format!(
                 "shell: {file} のブレス `{heading}` の範囲 `{text}` を足すとシェル全体の範囲の幅の合計が上限 {RANGE_WIDTH_CAP} を越えるので飛ばした"
             ),
-            ShellIssue::WaitRange { heading, text } => format!(
-                "shell: {file} のブレス `{heading}` のウェイト `{text}` から選ぶのは未対応なので最小を待ちにした"
+            ShellIssue::WaitUnreadable { heading, text } => format!(
+                "shell: {file} のブレス `{heading}` のウェイト `{text}` が読めないので 0 にした"
             ),
             ShellIssue::StrayBrace { line } => format!(
                 "shell: {file} の {line} 行目の括弧はブレスの見出しに続かないので読み飛ばした"

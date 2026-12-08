@@ -67,13 +67,6 @@ impl Reading {
         self.issues.push(ShellIssue::RangeTooWide { heading, text });
     }
 
-    pub(super) fn wait_range(&mut self, text: &str) {
-        self.named(
-            |heading, text| ShellIssue::WaitRange { heading, text },
-            text,
-        );
-    }
-
     /// 読み込みの終わりに 1 回: 新旧の混在・版の宣言の食い違い・読めない宣言を各 1 件まで積む。
     pub(crate) fn finish(&mut self) {
         self.formats.finish(&mut self.issues);

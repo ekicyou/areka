@@ -13,21 +13,22 @@ pub(super) enum WaitScale {
 }
 
 impl WaitScale {
-    /// ミリ秒へ換算し、`u32` を越えたら上限に留める（留めたら `true`）。
-    fn to_millis(self, value: u32) -> (u32, bool) {
+    /// ミリ秒へ換算する。新しい書式で `u32` に入らない数は読めない（`None`）。
+    /// 旧書式で 10 倍が `u32` を越えたら上限に留める（留めたら `true`）。
+    fn to_millis(self, value: u64) -> Option<(u32, bool)> {
         match self {
-            WaitScale::Millis => (value, false),
-            WaitScale::TenMillis => match value.checked_mul(10) {
-                Some(ms) => (ms, false),
-                None => (u32::MAX, true),
-            },
+            WaitScale::Millis => u32::try_from(value).ok().map(|ms| (ms, false)),
+            WaitScale::TenMillis => Some(
+                u32::try_from(value.saturating_mul(10)).map_or((u32::MAX, true), |ms| (ms, false)),
+            ),
         }
     }
 }
 
-/// 欄 `idx` の待ちをミリ秒で読む。欄が無い・空・数でないときは記録なしの 0。
+/// 欄 `idx` の待ちをミリ秒で読む。欄が無い・空のときは記録なしの 0。
 ///
-/// `最小-最大`（両側が数）は小さい方を待ちにして `WaitRange` を積む（換算は両端それぞれ）。
+/// `最小-最大`（両側が数）は範囲の待ちにする（換算は両端それぞれ・並べ直しは `PatternWait::range`）。
+/// 数でも範囲でもない欄（片側が数でない範囲・`u32` に入らない数を含む）は 0 にして `WaitUnreadable` を積む。
 /// 換算で上限に留めたら、行につき 1 件 `WaitClamped` を積む。
 pub(super) fn read_wait(
     fields: &[String],
@@ -36,22 +37,30 @@ pub(super) fn read_wait(
     reading: &mut Reading,
 ) -> PatternWait {
     let text = fields.get(idx).map_or("", |s| s.trim());
-    let (wait, clamped) = if let Some((low, high)) = text.split_once('-')
-        && let (Ok(low), Ok(high)) = (low.trim().parse::<u32>(), high.trim().parse::<u32>())
-    {
-        reading.wait_range(text);
-        let (low, low_clamped) = scale.to_millis(low);
-        let (high, high_clamped) = scale.to_millis(high);
-        (low.min(high), low_clamped || high_clamped)
-    } else {
-        text.parse::<u32>()
-            .map_or((0, false), |value| scale.to_millis(value))
+    if text.is_empty() {
+        return PatternWait::fixed(0);
+    }
+    let ends = match text.split_once('-') {
+        Some((low, high)) => low
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .zip(high.trim().parse::<u64>().ok()),
+        None => text.parse::<u64>().ok().map(|v| (v, v)),
     };
-    if clamped {
+    let millis = ends.and_then(|(low, high)| Some((scale.to_millis(low)?, scale.to_millis(high)?)));
+    let Some(((low, low_clamped), (high, high_clamped))) = millis else {
+        reading.named(
+            |heading, text| ShellIssue::WaitUnreadable { heading, text },
+            text,
+        );
+        return PatternWait::fixed(0);
+    };
+    if low_clamped || high_clamped {
         reading.named(
             |heading, text| ShellIssue::WaitClamped { heading, text },
             &fields.join(","),
         );
     }
-    PatternWait::fixed(wait)
+    PatternWait::range(low, high)
 }
