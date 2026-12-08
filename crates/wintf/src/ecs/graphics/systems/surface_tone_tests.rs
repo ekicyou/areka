@@ -1,4 +1,6 @@
 use super::*;
+use crate::bindings::D2D_RECT_F;
+use crate::bindings::{E_FAIL, HWND};
 use crate::com::display_config::MonitorOutput;
 use crate::ecs::App;
 use crate::ecs::graphics::color::ComposeMode;
@@ -10,8 +12,6 @@ use bevy_ecs::prelude::*;
 use log_capture_kit::{ExpectField, capture, count_levels, expect_one};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use windows::Win32::Foundation::{E_FAIL, HWND};
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::Matrix3x2;
 
 #[derive(Resource, Default)]
@@ -84,10 +84,7 @@ fn compose_mode_attached_later_reaches_existing_surfaces() {
     assert_eq!(tone(&world, child).mode, ComposeMode::F16);
 }
 
-fn probe(
-    world: &mut World,
-    read: fn() -> windows::core::Result<MonitorOutput>,
-) -> Arc<AtomicUsize> {
+fn probe(world: &mut World, read: fn() -> windows_core::Result<MonitorOutput>) -> Arc<AtomicUsize> {
     let calls = Arc::new(AtomicUsize::new(0));
     let c = Arc::clone(&calls);
     world.insert_resource(OutputProbe(Box::new(move |_| {
@@ -162,7 +159,7 @@ fn container() -> SurfaceComposite {
         [0, 255, 0, 255],
     )
     .command_list;
-    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+    comp.compose(&dc, Matrix3x2::identity(), Some(list.get()), &[])
         .expect("合成");
     comp.mark_presented();
     comp
@@ -265,7 +262,7 @@ fn lost_present_requests_redraw_on_next_run_only_while_flagged() {
         .unwrap()
         .composite()
         .unwrap()
-        .lose_present(&windows::core::Error::from(E_FAIL));
+        .lose_present(&windows_core::Error::from(E_FAIL));
     s.run(&mut world);
     assert_eq!(redraws(&world), vec![owner]);
 }

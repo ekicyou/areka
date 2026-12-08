@@ -138,7 +138,7 @@
   - _Dispatch: standard — 設計の規則で書き換え、基のインターフェースの持ち方を組む_
   - _Requirements: 3.2, 4.5, 4.6, 5.1, 5.2, 5.3, 11.2, 11.3, 11.4, 11.5, 11.7_
 
-- [ ] 3.4 (P) `wintf` の `ecs/graphics/` の残り（直下と `systems/`）を書き換える
+- [x] 3.4 (P) `wintf` の `ecs/graphics/` の残り（直下と `systems/`）を書き換える
   - 借りの受け口（色と色の効果の関数ほか）を `&T` で受ける形へ替え、0.101 で `Send`／`Sync` を要するようになった Component・Resource に型ごとの `unsafe impl` と `// SAFETY:` を足す
   - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0。足した `unsafe impl` の型を記録に挙げる
   - _Boundary: wintf ecs/graphics（visual を除く）_

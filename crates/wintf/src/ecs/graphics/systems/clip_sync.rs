@@ -5,6 +5,7 @@
 //! WUC `Visual` に適用する。DComp 版（IDCompositionRectangleClip）の意味論を等価に写す。
 
 use super::init::format_entity_name;
+use crate::bindings::{CompositionClip, ICompositionClip2, ICompositor5, ICompositor6};
 use crate::ecs::graphics::clip::ClipShape;
 use crate::ecs::graphics::components::{ClipKey, PlacedClip, VisualGraphics};
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
@@ -15,8 +16,7 @@ use crate::ecs::graphics::{
 use crate::ecs::layout::{Arrangement, GlobalArrangement};
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, trace, warn};
-use windows::UI::Composition::{CompositionClip, Compositor};
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 /// 切り抜きの同期の係が読む部品
@@ -73,7 +73,7 @@ pub fn clip_sync_system(
     let Some(wuc_resource) = wuc_resource else {
         return;
     };
-    let Some(compositor) = wuc_resource.compositor() else {
+    let Some(compositor) = wuc_resource.clip_compositor() else {
         return;
     };
 
@@ -90,7 +90,7 @@ pub fn clip_sync_system(
         else {
             continue;
         };
-        let Some(visual_com) = vg.visual().cloned() else {
+        let Some(visual_com) = vg.visual().map(|v| v.get().clone()) else {
             continue;
         };
 
@@ -296,46 +296,47 @@ pub(crate) fn placed_clip_px(
     scale: f32,
 ) -> (Vector2, Vector2, Option<Matrix3x2>) {
     let (rect, inverse) = placed;
-    let zero = Vector2 { X: 0.0, Y: 0.0 };
+    let zero = Vector2 { x: 0.0, y: 0.0 };
     let (offset, size) = if rect.is_empty() {
         (zero, zero)
     } else {
         (
             Vector2 {
-                X: rect.left() * scale,
-                Y: rect.top() * scale,
+                x: rect.left() * scale,
+                y: rect.top() * scale,
             },
             Vector2 {
-                X: rect.width() * scale,
-                Y: rect.height() * scale,
+                x: rect.width() * scale,
+                y: rect.height() * scale,
             },
         )
     };
     let matrix = inverse.map(|m| Matrix3x2 {
-        M31: m.M31 * scale,
-        M32: m.M32 * scale,
+        m31: m.m31 * scale,
+        m32: m.m32 * scale,
         ..m
     });
     (offset, size, matrix)
 }
 
+/// 切り抜きの図形と切り抜きを作る `Compositor` の口（WUC の資源が作るときに 1 度だけ取る）。
+pub(crate) type ClipCompositor<'a> = (&'a ICompositor5, &'a ICompositor6);
+
 /// 置き場の切り抜きを角丸 0 の図形の切り抜き（逆行列は `CompositionClip.TransformMatrix`）へ組む。
 fn build_placed_clip(
-    compositor: &Compositor,
+    compositor: ClipCompositor,
     placed: &PlacedClip,
     scale: f32,
-) -> windows::core::Result<CompositionClip> {
+) -> windows_core::Result<CompositionClip> {
     let (offset, size, matrix) = placed_clip_px(placed, scale);
-    let geometry = compositor.CreateRoundedRectangleGeometry()?;
+    let geometry = compositor.0.CreateRoundedRectangleGeometry()?;
     geometry.SetOffset(offset)?;
     geometry.SetSize(size)?;
-    let clip = compositor
-        .CreateGeometricClipWithGeometry(&geometry)?
-        .cast::<CompositionClip>()?;
+    let clip = compositor.1.CreateGeometricClipWithGeometry(&geometry)?;
     if let Some(m) = matrix {
-        clip.SetTransformMatrix(m)?;
+        clip.cast::<ICompositionClip2>()?.SetTransformMatrix(m)?;
     }
-    Ok(clip)
+    clip.cast::<CompositionClip>()
 }
 
 /// `ClipShape` の 3 変種を WUC `CompositionClip` へ等価写像する。
@@ -351,12 +352,12 @@ fn build_placed_clip(
 ///   `RoundedRectangleGeometry` で写す（均一角丸ケース＝全角同値では厳密一致）。非均一時の
 ///   角差は WUC clip 単体 API の制約による近似であることを警告ログで明示する。
 fn build_clip(
-    compositor: &Compositor,
+    compositor: ClipCompositor,
     clip_shape: &ClipShape,
     physical_width: f32,
     physical_height: f32,
     scale_x: f32,
-) -> windows::core::Result<CompositionClip> {
+) -> windows_core::Result<CompositionClip> {
     match clip_shape {
         ClipShape::Rectangle => {
             // 角張った矩形クリップ。WUC の InsetClip は Visual 自身のサイズを基準に inset するが、
@@ -401,27 +402,27 @@ fn build_clip(
             build_rounded_geometric_clip(compositor, physical_width, physical_height, uniform)
         }
         // clip_key_for が先に「切り抜きなし」へ読み替えるので届かない。
-        ClipShape::Geometry(_) => Err(windows::Win32::Foundation::E_NOTIMPL.into()),
+        ClipShape::Geometry(_) => Err(crate::bindings::E_NOTIMPL.into()),
     }
 }
 
 /// 角丸矩形 geometry から `CompositionGeometricClip` を組む。
 fn build_rounded_geometric_clip(
-    compositor: &Compositor,
+    compositor: ClipCompositor,
     physical_width: f32,
     physical_height: f32,
     physical_radius: f32,
-) -> windows::core::Result<CompositionClip> {
-    let geometry = compositor.CreateRoundedRectangleGeometry()?;
+) -> windows_core::Result<CompositionClip> {
+    let geometry = compositor.0.CreateRoundedRectangleGeometry()?;
     geometry.SetSize(windows_numerics::Vector2 {
-        X: physical_width,
-        Y: physical_height,
+        x: physical_width,
+        y: physical_height,
     })?;
     geometry.SetCornerRadius(windows_numerics::Vector2 {
-        X: physical_radius,
-        Y: physical_radius,
+        x: physical_radius,
+        y: physical_radius,
     })?;
-    let clip = compositor.CreateGeometricClipWithGeometry(&geometry)?;
+    let clip = compositor.1.CreateGeometricClipWithGeometry(&geometry)?;
     clip.cast::<CompositionClip>()
 }
 

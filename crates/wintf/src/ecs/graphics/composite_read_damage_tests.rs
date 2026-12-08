@@ -4,12 +4,13 @@
 use super::composite_damage_tests::{
     BOTH, Change, GREEN, Want, YELLOW, check_frames, item, rotated, with_clip,
 };
+use super::visual::Visual;
 use super::visual::emit_test_support::*;
 use super::visual::*;
+use crate::bindings::*;
 use crate::ecs::ClipShape;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
 
 const ATOP: MixMode = MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY);
 const DISSOLVE: MixMode = MixMode::Blend(D2D1_BLEND_MODE_DISSOLVE);

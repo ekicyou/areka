@@ -13,7 +13,7 @@ use crate::bindings::{
     D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Bitmap1,
     ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
 };
-use crate::com::shared::{D2D1CommandList, D2D1Image};
+use crate::com::shared::D2D1CommandList;
 use crate::ecs::graphics::color::{
     ComposeMode, intermediate_format, linear_to_srgb, srgb_to_linear,
 };
@@ -115,7 +115,7 @@ fn leaf(bitmap: &ID2D1Bitmap1, (w, h): (u32, u32), degamma: bool) -> VisualDrawC
     });
     let list = if degamma {
         let list: ID2D1Image = list.cast().unwrap();
-        let image = degamma_image(&dc, D2D1Image::from_ref(&list)).expect("ガンマを外す列");
+        let image = degamma_image(&dc, &list).expect("ガンマを外す列");
         // SAFETY: Windows API 境界。生きている効果の出力を記録の中で描くだけ。
         record(&dc, |dc| unsafe {
             dc.DrawImage(

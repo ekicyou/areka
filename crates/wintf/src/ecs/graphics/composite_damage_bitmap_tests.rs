@@ -4,9 +4,9 @@
 use super::composite_damage_tests::{BOTH, Change, Want, check_frames};
 use super::damage::FullReason;
 use super::visual::emit_test_support::*;
+use crate::bindings::*;
 use crate::numerics::Transform2D;
 use std::f32::consts::FRAC_PI_2;
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 絵を変形して描く件は描く範囲で D2D の答えが 1 段変わりうるので、描く矩形は交わる件を丸ごと含む。
 /// 矩形が件の縁を切る（A を動かす）・件の中に在る（B の上の件を動かす）の両方を、変形と補間の組ごとに。
@@ -21,9 +21,9 @@ fn bitmap_items_transformed_and_moved_match_full_bytes() {
         }),
     ];
     let t = |sx: f32, sy: f32, rotation: f32| Transform2D {
-        scale: windows_numerics::Vector2 { X: sx, Y: sy },
+        scale: windows_numerics::Vector2 { x: sx, y: sy },
         rotation,
-        anchor: windows_numerics::Vector2 { X: 4.0, Y: 4.0 },
+        anchor: windows_numerics::Vector2 { x: 4.0, y: 4.0 },
         ..Transform2D::identity()
     };
     let hqc = D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;

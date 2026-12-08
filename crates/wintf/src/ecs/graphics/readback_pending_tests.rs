@@ -1,11 +1,11 @@
 //! 待たない全体の読み戻し（`enqueue_surface_read`）。実 GPU の装置で合成した入れ物を読む。
 
 use super::*;
+use crate::bindings::Size;
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
+use crate::bindings::{D2D_RECT_F, D2D1_COLOR_F, ID2D1DeviceContext};
+use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
 use crate::ecs::graphics::color::{SurfaceTone, linear_to_srgb};
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows_numerics::Matrix3x2;
 
 use super::super::WucGraphicsResource;
@@ -34,14 +34,15 @@ struct Gpu {
 fn gpu() -> Gpu {
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
     // SAFETY: Windows API 境界。有効な装置から DC を作るだけ。
     let dc = unsafe {
         core.d2d_device()
             .unwrap()
+            .get()
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
     }
     .expect("DC");
@@ -63,10 +64,11 @@ fn blank(gpu: &Gpu, size: (u32, u32)) -> SurfaceGraphics {
         .resource
         .graphics_device()
         .expect("graphics_device")
+        .get()
         .CreateDrawingSurface(
             Size {
-                Width: size.0 as f32,
-                Height: size.1 as f32,
+                width: size.0 as f32,
+                height: size.1 as f32,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -76,9 +78,14 @@ fn blank(gpu: &Gpu, size: (u32, u32)) -> SurfaceGraphics {
         .resource
         .compositor()
         .expect("compositor")
+        .get()
         .CreateSurfaceBrushWithSurface(&drawing)
         .expect("brush");
-    SurfaceGraphics::new(drawing, brush, size)
+    SurfaceGraphics::new(
+        crate::com::shared::CompositionDrawingSurface::new(drawing),
+        crate::com::shared::CompositionSurfaceBrush::new(brush),
+        size,
+    )
 }
 
 /// `fills` を順に塗った命令の列で入れ物を合成し直す。
@@ -96,9 +103,9 @@ fn compose(
             let b = dc.CreateSolidColorBrush(color, None).unwrap();
             dc.FillRectangle(area, &b);
         }
-        dc.EndDraw(None, None).unwrap();
+        dc.EndDraw(None, None).ok().unwrap();
         dc.SetTarget(None);
-        list.Close().unwrap();
+        list.Close().ok().unwrap();
         list
     };
     let size = sg.size;

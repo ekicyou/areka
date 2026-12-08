@@ -1,8 +1,8 @@
 //! render_surface: 続く失敗の記録の間引き
 
 use super::render::{FailureLog, forget_failures_on_device_lost, note_failure};
+use crate::bindings::{E_FAIL, E_INVALIDARG};
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG};
 
 fn entities() -> (Entity, Entity) {
     let mut world = World::new();

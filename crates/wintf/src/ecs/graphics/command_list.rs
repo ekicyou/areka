@@ -1,15 +1,15 @@
+use crate::com::shared::D2D1CommandList;
 use bevy_ecs::component::Component;
-use windows::Win32::Graphics::Direct2D::ID2D1CommandList;
 
 /// Direct2D描画命令リスト
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct GraphicsCommandList {
-    command_list: Option<ID2D1CommandList>,
+    command_list: Option<D2D1CommandList>,
 }
 
 impl GraphicsCommandList {
     /// 新しいCommandListコンポーネントを作成
-    pub fn new(command_list: ID2D1CommandList) -> Self {
+    pub fn new(command_list: D2D1CommandList) -> Self {
         Self {
             command_list: Some(command_list),
         }
@@ -21,7 +21,7 @@ impl GraphicsCommandList {
     }
 
     /// CommandListへの参照を取得
-    pub fn command_list(&self) -> Option<&ID2D1CommandList> {
+    pub fn command_list(&self) -> Option<&D2D1CommandList> {
         self.command_list.as_ref()
     }
 }

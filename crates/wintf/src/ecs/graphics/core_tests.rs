@@ -1,15 +1,15 @@
 //! GraphicsCore: 開発用の旗の作り直し・工場の同一性・装置の失いの判定
 
 use super::*;
-use std::cell::RefCell;
-use windows::Win32::Graphics::Dxgi::{
+use crate::bindings::{
     DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET,
     DXGI_ERROR_SDK_COMPONENT_MISSING,
 };
-use windows::core::Error;
+use std::cell::RefCell;
+use windows_core::Error;
 
 const DEBUG_FLAGS: D3D11_CREATE_DEVICE_FLAG =
-    D3D11_CREATE_DEVICE_FLAG(D3D11_CREATE_DEVICE_BGRA_SUPPORT.0 | D3D11_CREATE_DEVICE_DEBUG.0);
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG;
 
 /// 開発用の旗が SDK の部品の無さで断られたら、旗を外した 2 度目で作れる。
 #[test]
@@ -17,7 +17,7 @@ fn debug_flag_rejected_for_missing_sdk_retries_without_it() {
     let calls = RefCell::new(Vec::new());
     let made = create_device_3d_with(DEBUG_FLAGS, |flags| {
         calls.borrow_mut().push(flags);
-        if flags.contains(D3D11_CREATE_DEVICE_DEBUG) {
+        if flags & D3D11_CREATE_DEVICE_DEBUG != 0 {
             Err(Error::from(DXGI_ERROR_SDK_COMPONENT_MISSING))
         } else {
             Ok(flags)
@@ -49,10 +49,12 @@ fn other_failures_are_returned_without_retry() {
 #[test]
 fn device_context_belongs_to_the_exposed_factory() {
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let exposed: windows::core::IUnknown = core.d2d_factory().expect("factory").cast().unwrap();
-    let dc = core.device_context().expect("dc");
-    let owner: ID2D1Factory = unsafe { dc.GetFactory() }.expect("GetFactory");
-    let owner: windows::core::IUnknown = owner.cast().unwrap();
+    let exposed: windows_core::IUnknown =
+        core.d2d_factory().expect("factory").get().cast().unwrap();
+    let dc = core.device_context().expect("dc").get();
+    let mut owner: Option<ID2D1Factory> = None;
+    unsafe { dc.GetFactory(&mut owner) };
+    let owner: windows_core::IUnknown = owner.expect("GetFactory").cast().unwrap();
     assert_eq!(exposed, owner);
 }
 
@@ -99,9 +101,9 @@ fn count_lost_signal() {
 /// OS の知らせ: 預けたイベントを手で鳴らすと係が呼ばれ、装置を捨てた後に鳴らしても呼ばれない。
 #[test]
 fn device_lost_notice_fires_until_core_dropped() {
+    use crate::bindings::{GetCurrentProcess, SetEvent, WaitForSingleObject};
     use std::sync::atomic::Ordering::SeqCst;
     use std::time::{Duration, Instant};
-    use windows::Win32::System::Threading::{GetCurrentProcess, SetEvent, WaitForSingleObject};
 
     let core = GraphicsCore::create(count_lost_signal).expect("GraphicsCore");
     let event = core
@@ -111,7 +113,7 @@ fn device_lost_notice_fires_until_core_dropped() {
         .expect("知らせが登録されている")
         .event;
     // 捨てた後にも鳴らせるよう、イベントの handle を複製しておく。
-    let mut dup = HANDLE::default();
+    let mut dup: HANDLE = std::ptr::null_mut();
     unsafe {
         DuplicateHandle(
             GetCurrentProcess(),
@@ -119,13 +121,14 @@ fn device_lost_notice_fires_until_core_dropped() {
             GetCurrentProcess(),
             &mut dup,
             0,
-            false,
-            DUPLICATE_SAME_ACCESS,
+            false.into(),
+            DUPLICATE_SAME_ACCESS as u32,
         )
     }
+    .ok()
     .expect("DuplicateHandle");
 
-    unsafe { SetEvent(dup) }.expect("SetEvent");
+    unsafe { SetEvent(dup) }.ok().expect("SetEvent");
     let deadline = Instant::now() + Duration::from_secs(30);
     while LOST_SIGNALS.load(SeqCst) == 0 {
         assert!(Instant::now() < deadline, "30 秒たっても係が呼ばれない");
@@ -134,12 +137,15 @@ fn device_lost_notice_fires_until_core_dropped() {
     assert_eq!(LOST_SIGNALS.load(SeqCst), 1, "1 回鳴らして 1 回");
 
     drop(core);
-    unsafe { SetEvent(dup) }.expect("SetEvent");
+    unsafe { SetEvent(dup) }.ok().expect("SetEvent");
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(LOST_SIGNALS.load(SeqCst), 1, "捨てた後は呼ばれない");
     // 自動で戻るイベントが鳴ったまま＝待つ者がもう居ない。
-    assert_eq!(unsafe { WaitForSingleObject(dup, 0) }, WAIT_OBJECT_0);
-    unsafe { CloseHandle(dup) }.expect("CloseHandle");
+    assert_eq!(
+        unsafe { WaitForSingleObject(dup, 0) },
+        WAIT_OBJECT_0.0 as u32
+    );
+    unsafe { CloseHandle(dup) }.ok().expect("CloseHandle");
 }
 
 /// 確かめの係は健全な装置を無効にせず、資源に変化の印を立てない。

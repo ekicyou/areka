@@ -51,8 +51,8 @@ fn tree(world: &mut World) -> Entity {
 
 fn scale() -> Matrix3x2 {
     Matrix3x2 {
-        M11: SCALE,
-        M22: SCALE,
+        m11: SCALE,
+        m22: SCALE,
         ..Matrix3x2::identity()
     }
 }

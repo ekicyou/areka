@@ -1,19 +1,19 @@
 //! visual_property_sync_system: 見た目が作り直された部品にも位置と不透明度を写す
 
 use super::*;
+use crate::bindings::Visual as WucVisual;
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::ecs::graphics::{GraphicsCore, WucGraphicsResource};
 use crate::ecs::layout::Offset;
-use windows::UI::Composition::Visual as WucVisual;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 #[test]
 fn recreated_visual_gets_offset_and_opacity() {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
-    let compositor = wuc.compositor().expect("compositor");
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
+    let compositor = wuc.compositor().expect("compositor").get();
     let create = || -> WucVisual { compositor.CreateSpriteVisual().unwrap().cast().unwrap() };
 
     let mut world = World::new();
@@ -24,7 +24,7 @@ fn recreated_visual_gets_offset_and_opacity() {
                 opacity: 0.5,
                 ..Default::default()
             },
-            VisualGraphics::new(first.clone()),
+            VisualGraphics::new(crate::com::shared::Visual::new(first.clone())),
         ))
         .id();
     world.get_mut::<Arrangement>(entity).unwrap().offset = Offset { x: 10.0, y: 20.0 };
@@ -36,7 +36,8 @@ fn recreated_visual_gets_offset_and_opacity() {
 
     // 本番の作り直し（visual_manager）と同じく、部品の中身を新しい見た目に差し替える
     let second = create();
-    *world.get_mut::<VisualGraphics>(entity).unwrap() = VisualGraphics::new(second.clone());
+    *world.get_mut::<VisualGraphics>(entity).unwrap() =
+        VisualGraphics::new(crate::com::shared::Visual::new(second.clone()));
     schedule.run(&mut world);
 
     assert_eq!(
@@ -46,7 +47,7 @@ fn recreated_visual_gets_offset_and_opacity() {
     );
     let offset = second.Offset().unwrap();
     assert_eq!(
-        (offset.X, offset.Y),
+        (offset.x, offset.y),
         (10.0, 20.0),
         "作り直した見た目に位置が写っていない"
     );
@@ -57,11 +58,11 @@ fn recreated_visual_gets_offset_and_opacity() {
 #[test]
 fn owner_nan_opacity_syncs_as_one_and_warns_once_per_change() {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
-    let compositor = wuc.compositor().expect("compositor");
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
+    let compositor = wuc.compositor().expect("compositor").get();
     let wuc_visual: WucVisual = compositor.CreateSpriteVisual().unwrap().cast().unwrap();
 
     let mut world = World::new();
@@ -71,7 +72,7 @@ fn owner_nan_opacity_syncs_as_one_and_warns_once_per_change() {
                 opacity: f32::NAN,
                 ..Default::default()
             },
-            VisualGraphics::new(wuc_visual.clone()),
+            VisualGraphics::new(crate::com::shared::Visual::new(wuc_visual.clone())),
             Name::new("nan-owner"),
         ))
         .id();
@@ -95,7 +96,7 @@ fn owner_nan_opacity_syncs_as_one_and_warns_once_per_change() {
 
 /// 親の WUC の子の並び（下→上）。
 fn wuc_children(parent: &WucVisual) -> Vec<*mut core::ffi::c_void> {
-    use windows::UI::Composition::ContainerVisual;
+    use crate::bindings::ContainerVisual;
     let it = parent
         .cast::<ContainerVisual>()
         .unwrap()
@@ -113,11 +114,11 @@ fn wuc_children(parent: &WucVisual) -> Vec<*mut core::ffi::c_void> {
 
 fn hierarchy_world() -> (World, impl Fn() -> WucVisual) {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
-    let compositor = wuc.compositor().expect("compositor").clone();
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
+    let compositor = wuc.compositor().expect("compositor").get().clone();
     let create = move || -> WucVisual { compositor.CreateSpriteVisual().unwrap().cast().unwrap() };
     (World::new(), create)
 }
@@ -135,14 +136,28 @@ fn owner_under_a_node_joins_the_nearest_owner_and_follows_node_child_order() {
     use crate::ecs::graphics::WorldVisual;
     let (mut world, create) = hierarchy_world();
     let (vr, vh, va, vb, vc) = (create(), create(), create(), create(), create());
-    let root = world.spawn(VisualGraphics::new(vr)).id();
+    let root = world
+        .spawn(VisualGraphics::new(crate::com::shared::Visual::new(vr)))
+        .id();
     let host = world
-        .spawn((VisualGraphics::new(vh.clone()), ChildOf(root)))
+        .spawn((
+            VisualGraphics::new(crate::com::shared::Visual::new(vh.clone())),
+            ChildOf(root),
+        ))
         .id();
     let node = world.spawn((WorldVisual::PENDING, ChildOf(host))).id();
-    world.spawn((VisualGraphics::new(va.clone()), ChildOf(node)));
-    world.spawn((VisualGraphics::new(vb.clone()), ChildOf(node)));
-    world.spawn((VisualGraphics::new(vc.clone()), ChildOf(host)));
+    world.spawn((
+        VisualGraphics::new(crate::com::shared::Visual::new(va.clone())),
+        ChildOf(node),
+    ));
+    world.spawn((
+        VisualGraphics::new(crate::com::shared::Visual::new(vb.clone())),
+        ChildOf(node),
+    ));
+    world.spawn((
+        VisualGraphics::new(crate::com::shared::Visual::new(vc.clone())),
+        ChildOf(host),
+    ));
 
     run_hierarchy(&mut world);
     // 前順 [A, B, C] を InsertAtBottom → 下から C, B, A
@@ -168,19 +183,29 @@ fn detached_auto_owner_leaves_its_old_parent_and_is_passed_through() {
     use crate::ecs::graphics::{OwnSurface, WorldVisual};
     let (mut world, create) = hierarchy_world();
     let (vh, vn, vd) = (create(), create(), create());
-    let window = world.spawn(VisualGraphics::new(create())).id();
+    let window = world
+        .spawn(VisualGraphics::new(crate::com::shared::Visual::new(
+            create(),
+        )))
+        .id();
     let host = world
-        .spawn((VisualGraphics::new(vh.clone()), ChildOf(window)))
+        .spawn((
+            VisualGraphics::new(crate::com::shared::Visual::new(vh.clone())),
+            ChildOf(window),
+        ))
         .id();
     let node = world
         .spawn((
             WorldVisual::PENDING,
             OwnSurface,
-            VisualGraphics::new(vn.clone()),
+            VisualGraphics::new(crate::com::shared::Visual::new(vn.clone())),
             ChildOf(host),
         ))
         .id();
-    world.spawn((VisualGraphics::new(vd.clone()), ChildOf(node)));
+    world.spawn((
+        VisualGraphics::new(crate::com::shared::Visual::new(vd.clone())),
+        ChildOf(node),
+    ));
 
     run_hierarchy(&mut world);
     assert_eq!(wuc_children(&vh), vec![vn.as_raw()], "目印の在る節は持ち主");
@@ -195,7 +220,7 @@ fn detached_auto_owner_leaves_its_old_parent_and_is_passed_through() {
     );
     let vg = world.get::<VisualGraphics>(node).unwrap();
     assert_eq!(
-        vg.parent_visual().map(|v| v.as_raw()),
+        vg.parent_visual().map(|v| v.get().as_raw()),
         Some(vn.as_raw()),
         "根の印"
     );
@@ -208,19 +233,29 @@ fn active_auto_owner_attaches_to_its_parent_owner_below_manual_owners() {
     use crate::ecs::graphics::{SurfaceReadiness, WorldVisual};
     let (mut world, create) = hierarchy_world();
     let (vh, vx, vm) = (create(), create(), create());
-    let window = world.spawn(VisualGraphics::new(create())).id();
+    let window = world
+        .spawn(VisualGraphics::new(crate::com::shared::Visual::new(
+            create(),
+        )))
+        .id();
     let host = world
-        .spawn((VisualGraphics::new(vh.clone()), ChildOf(window)))
+        .spawn((
+            VisualGraphics::new(crate::com::shared::Visual::new(vh.clone())),
+            ChildOf(window),
+        ))
         .id();
     // X を先に生む: 前順は [X, M] なので、そのまま下へ積むと下から [M, X] になる
     let x = world
         .spawn((
             WorldVisual::PENDING,
-            VisualGraphics::new(vx.clone()),
+            VisualGraphics::new(crate::com::shared::Visual::new(vx.clone())),
             ChildOf(host),
         ))
         .id();
-    world.spawn((VisualGraphics::new(vm.clone()), ChildOf(host)));
+    world.spawn((
+        VisualGraphics::new(crate::com::shared::Visual::new(vm.clone())),
+        ChildOf(host),
+    ));
     {
         let mut a = world.get_mut::<AutoPromotion>(x).unwrap();
         for i in 0..8i64 {
@@ -263,11 +298,11 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
     use windows_numerics::{Matrix3x2, Vector2};
 
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
-    let compositor = wuc.compositor().expect("compositor");
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
+    let compositor = wuc.compositor().expect("compositor").get();
     let visual: WucVisual = compositor.CreateSpriteVisual().unwrap().cast().unwrap();
 
     let mut world = World::new();
@@ -277,7 +312,7 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
                 opacity: 0.5,
                 ..Default::default()
             },
-            VisualGraphics::new(visual.clone()),
+            VisualGraphics::new(crate::com::shared::Visual::new(visual.clone())),
         ))
         .id();
     world.get_mut::<Arrangement>(e).unwrap().offset = Offset { x: 10.0, y: 20.0 };
@@ -285,23 +320,23 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
     schedule.add_systems(visual_property_sync_system);
     schedule.run(&mut world);
     let offset = visual.Offset().unwrap();
-    assert_eq!((offset.X, offset.Y), (10.0, 20.0));
+    assert_eq!((offset.x, offset.y), (10.0, 20.0));
 
     // 置き場が無い持ち主の VisualTransform（拡大）は行列で写り、位置は 0
     let mut t = Transform2D::identity();
-    t.scale = Vector2 { X: 2.0, Y: 2.0 };
+    t.scale = Vector2 { x: 2.0, y: 2.0 };
     world.entity_mut(e).insert(VisualTransform(t));
     schedule.run(&mut world);
     let m = visual.TransformMatrix().unwrap();
-    assert_eq!((m.M11, m.M22, m.M41, m.M42), (2.0, 2.0, 10.0, 20.0));
-    assert_eq!(visual.Offset().unwrap().X, 0.0);
+    assert_eq!((m.m11, m.m22, m.m41, m.m42), (2.0, 2.0, 10.0, 20.0));
+    assert_eq!(visual.Offset().unwrap().x, 0.0);
 
     // 変形の外れは同じ回に位置だけの写しへ戻る
     world.entity_mut(e).remove::<VisualTransform>();
     schedule.run(&mut world);
     let m = visual.TransformMatrix().unwrap();
-    assert_eq!((m.M11, m.M22, m.M41, m.M42), (1.0, 1.0, 0.0, 0.0));
-    assert_eq!(visual.Offset().unwrap().X, 10.0);
+    assert_eq!((m.m11, m.m22, m.m41, m.m42), (1.0, 1.0, 0.0, 0.0));
+    assert_eq!(visual.Offset().unwrap().x, 10.0);
 
     // 節の下の手動の持ち主: 親の節の世界の行列を掛け、不透明度は祖先の積
     world
@@ -314,7 +349,7 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
         }));
     schedule.run(&mut world);
     let offset = visual.Offset().unwrap();
-    assert_eq!((offset.X, offset.Y), (110.0, 20.0));
+    assert_eq!((offset.x, offset.y), (110.0, 20.0));
     assert_eq!(visual.Opacity().unwrap(), 0.25);
 
     // 自動で上げた持ち主: 整数の原点と大きさだけ・不透明度 1
@@ -324,15 +359,15 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
     });
     schedule.run(&mut world);
     let offset = visual.Offset().unwrap();
-    assert_eq!((offset.X, offset.Y), (7.0, 9.0));
+    assert_eq!((offset.x, offset.y), (7.0, 9.0));
     let size = visual.Size().unwrap();
-    assert_eq!((size.X, size.Y), (40.0, 30.0));
+    assert_eq!((size.x, size.y), (40.0, 30.0));
     assert_eq!(visual.Opacity().unwrap(), 1.0);
 
     // 置き場の外れも同じ回に今の写しへ戻る
     world.entity_mut(e).remove::<SurfacePlacement>();
     schedule.run(&mut world);
     let offset = visual.Offset().unwrap();
-    assert_eq!((offset.X, offset.Y), (10.0, 20.0));
+    assert_eq!((offset.x, offset.y), (10.0, 20.0));
     assert_eq!(visual.Opacity().unwrap(), 0.5);
 }

@@ -4,8 +4,8 @@ use super::color::{ComposeMode, SurfaceTone, intermediate_format};
 use super::composite::SurfaceComposite;
 use super::visual::PxRect;
 use super::visual::emit_test_support::*;
-use windows::Win32::Foundation::{E_FAIL, POINT};
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use crate::bindings::D2D_RECT_F;
+use crate::bindings::{E_FAIL, POINT};
 use windows_numerics::Matrix3x2;
 
 /// 半透明の緑（α 128/255・α 掛け済みで 128）を 2×2 の (1,1) に置く 4×4 の入れ物。
@@ -22,12 +22,12 @@ fn composed() -> SurfaceComposite {
         [0, 255, 0, 128],
     )
     .command_list;
-    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+    comp.compose(&dc, Matrix3x2::identity(), Some(list.get()), &[])
         .expect("合成");
     comp
 }
 
-fn format_of(comp: &SurfaceComposite) -> windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT {
+fn format_of(comp: &SurfaceComposite) -> crate::bindings::DXGI_FORMAT {
     // SAFETY: 生きている絵の形式を読むだけ。
     unsafe { comp.bitmap().GetPixelFormat() }.format
 }
@@ -60,7 +60,7 @@ fn set_tone_f16_remakes_container_and_group_work_in_f16_before_composing() {
         [0, 255, 0, 255],
     )
     .command_list;
-    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+    comp.compose(&dc, Matrix3x2::identity(), Some(list.get()), &[])
         .expect("合成");
     assert_eq!(comp.read_pixel(1, 1).unwrap(), [0, 255, 0, 255]);
     assert_eq!(comp.read_pixel(0, 0).unwrap(), CLEAR);
@@ -193,7 +193,7 @@ fn draw_intermediate_places_like_copy_to() {
 #[test]
 fn lost_present_keeps_presented_false_until_next_copy() {
     let mut comp = composed();
-    comp.lose_present(&windows::core::Error::from(E_FAIL));
+    comp.lose_present(&windows_core::Error::from(E_FAIL));
     comp.mark_presented();
     assert!(!comp.presented());
     draw_to_pixels(8, 8, Matrix3x2::identity(), |dst| {
@@ -210,7 +210,7 @@ fn lost_present_wakes_the_next_frame() {
     let comp = composed();
     let flag = crate::ecs::world::tick_wake::GRAPHICS.bits();
     let _ = crate::ecs::world::tick_wake::take(dola::now());
-    comp.lose_present(&windows::core::Error::from(E_FAIL));
+    comp.lose_present(&windows_core::Error::from(E_FAIL));
     let woke = crate::ecs::world::tick_wake::take(dola::now()).bits;
     assert_eq!(
         woke & flag,

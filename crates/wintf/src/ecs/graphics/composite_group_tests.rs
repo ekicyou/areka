@@ -8,12 +8,13 @@ use super::composite_damage_tests::{
     rotated, with_clip,
 };
 use super::damage::FullReason;
+use super::visual::Visual;
 use super::visual::emit_test_support::*;
 use super::visual::*;
+use crate::bindings::*;
 use crate::ecs::ClipShape;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
 use windows_numerics::Matrix3x2;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
