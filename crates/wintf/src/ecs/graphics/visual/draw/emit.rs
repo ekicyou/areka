@@ -4,16 +4,24 @@ use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
 use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
+use crate::bindings::{
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_COMPOSITE_MODE,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
+    D2D1_LAYER_PARAMETERS1, D2D1_PIXEL_FORMAT, D2D1_PRIMITIVE_BLEND_COPY,
+    D2D1_PRIMITIVE_BLEND_SOURCE_OVER, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
+    ID2D1DeviceContext6, ID2D1Image, ID2D1Layer,
+};
+use crate::bindings::{E_INVALIDARG, E_POINTER};
 use crate::ecs::graphics::color::{ComposeMode, intermediate_format, prepare_dc};
 use crate::ecs::graphics::visual::placement::invert;
-use crate::numerics::Aabb;
+use crate::numerics::{Aabb, to_rect_f};
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::error;
-use windows::Win32::Foundation::E_INVALIDARG;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 /// 描く 1 件の描き方（`draw_method` の答え）。
@@ -35,15 +43,15 @@ pub(crate) enum DrawMethod {
 /// 混ぜ方と「ブレンドの描き方が在るか」から描き方を決める。範囲の確かめが先。
 pub(crate) fn draw_method(mix: MixMode, blend_available: bool) -> DrawMethod {
     match mix {
-        MixMode::Composite(c) if (0..=12).contains(&c.0) => DrawMethod::Image(c),
-        MixMode::Blend(b) if (0..=25).contains(&b.0) => {
+        MixMode::Composite(c) if (0..=12).contains(&c) => DrawMethod::Image(c),
+        MixMode::Blend(b) if (0..=25).contains(&b) => {
             if blend_available {
                 DrawMethod::Blend(b)
             } else {
                 DrawMethod::BlendUnavailable(D2D1_COMPOSITE_MODE_SOURCE_OVER)
             }
         }
-        MixMode::BlendAtop(b) if (0..=25).contains(&b.0) => {
+        MixMode::BlendAtop(b) if (0..=25).contains(&b) => {
             if blend_available {
                 DrawMethod::BlendAtop(b)
             } else {
@@ -120,9 +128,11 @@ impl GroupWork {
         dc: &ID2D1DeviceContext,
         key: (bevy_ecs::entity::Entity, WorkUse),
         size: D2D_SIZE_U,
-    ) -> windows::core::Result<WorkSlot> {
+    ) -> windows_core::Result<WorkSlot> {
+        let mut device = None;
         // SAFETY: Windows API 境界。生きている DC から装置を取るだけ。
-        let device = unsafe { dc.GetDevice()? };
+        unsafe { dc.GetDevice(&mut device) };
+        let device = device.ok_or_else(|| windows_core::Error::from(E_POINTER))?;
         if let Some(i) = self.slots.iter().position(|s| s.key == key) {
             let slot = self.slots.swap_remove(i);
             if slot.device == device && slot.size == size {
@@ -169,7 +179,7 @@ impl GroupWork {
 
     /// 控えの作業用の絵の形式。
     #[cfg(test)]
-    pub(super) fn formats(&self) -> Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> {
+    pub(super) fn formats(&self) -> Vec<crate::bindings::DXGI_FORMAT> {
         self.slots
             .iter()
             // SAFETY: 生きている絵の形式を読むだけ。
@@ -310,7 +320,7 @@ pub(super) fn play(
                     draw_image(
                         dc,
                         dc6,
-                        &item.command_list,
+                        item.command_list.get(),
                         item.entity,
                         item.mix_mode,
                         item.interpolation_mode,
@@ -320,7 +330,10 @@ pub(super) fn play(
                 }
                 DrawCommand::PushClipRect(clip) => {
                     dc.SetTransform(&root);
-                    dc.PushAxisAlignedClip(&clip.world_aabb.0, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                    dc.PushAxisAlignedClip(
+                        &to_rect_f(clip.world_aabb.0),
+                        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    );
                 }
                 DrawCommand::PopClipRect => dc.PopAxisAlignedClip(),
                 DrawCommand::PushClipGeometry(clip) => push_clip_geometry(dc, clip, root),
@@ -359,7 +372,7 @@ pub(super) unsafe fn push_clip_geometry(
 ) {
     let params = D2D1_LAYER_PARAMETERS1 {
         contentBounds: outward_physical(clip.world_aabb, root),
-        geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
+        geometricMask: ManuallyDrop::new(Some(clip.geometry.get().clone())),
         maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
         maskTransform: clip.world_mat * root,
         opacity: 1.0,
@@ -477,9 +490,9 @@ fn draw_group(
     work: &mut GroupWork,
 ) {
     let to_px = group.world_mat * root;
-    let on_grid = (to_px.M11, to_px.M12, to_px.M21, to_px.M22) == (1.0, 0.0, 0.0, 1.0)
-        && to_px.M31.fract() == 0.0
-        && to_px.M32.fract() == 0.0;
+    let on_grid = (to_px.m11, to_px.m12, to_px.m21, to_px.m22) == (1.0, 0.0, 0.0, 1.0)
+        && to_px.m31.fract() == 0.0
+        && to_px.m32.fract() == 0.0;
     if on_grid && group.mix == MixMode::default() && !reads_destination(inner) {
         let identity = Matrix3x2::identity();
         let params = D2D1_LAYER_PARAMETERS1 {
@@ -539,14 +552,13 @@ fn group_bitmap(
     group: &GroupLayer,
     inner: &[DrawCommand],
     work: &mut GroupWork,
-) -> windows::core::Result<ID2D1Bitmap1> {
+) -> windows_core::Result<ID2D1Bitmap1> {
     let b = group.local_aabb;
     let size = D2D_SIZE_U {
         width: b.width() as u32,
         height: b.height() as u32,
     };
-    let inverse =
-        invert(group.world_mat).ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
+    let inverse = invert(group.world_mat).ok_or_else(|| windows_core::Error::from(E_INVALIDARG))?;
     let root = inverse * Matrix3x2::translation(-b.left(), -b.top());
     let slot = work.take(dc, (group.entity, WorkUse::Group), size)?;
     let work6 = if blend { slot.dc.cast().ok() } else { None };
@@ -558,7 +570,7 @@ fn group_bitmap(
         play(&slot.dc, work6.as_ref(), root, inner, None, work);
         let ended = slot.dc.EndDraw(None, None);
         slot.dc.SetTarget(None);
-        ended?;
+        ended.ok()?;
     }
     let bitmap = slot.bitmap.clone();
     work.put(slot);

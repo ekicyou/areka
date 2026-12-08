@@ -2,10 +2,10 @@
 
 use super::draw_content_test_support::solid_rect_content;
 use super::*;
+use crate::bindings::D2D_RECT_F;
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{GraphicsCommandList, Window};
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 
 #[test]
 fn wants_own_surface_truth_table() {

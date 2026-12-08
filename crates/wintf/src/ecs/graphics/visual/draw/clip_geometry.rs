@@ -1,9 +1,11 @@
 //! 節の切り抜きの図形。矩形は `build` が単位矩形を共有し、任意の図形はそのまま使うので、
 //! ここで作るのは角丸の path geometry だけ。
 
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::{Interface, Result};
+use crate::bindings::{
+    D2D_SIZE_F, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_END_CLOSED, D2D1_SWEEP_DIRECTION_CLOCKWISE, ID2D1Factory, ID2D1Geometry,
+};
+use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 /// (0,0)-(width,height) の角丸矩形の path geometry（局所の DIP）。均一も個別も同じ 1 本の道。
@@ -20,7 +22,7 @@ pub(crate) fn rounded_rect(
     let (cap_x, cap_y) = ((width * 0.5).max(0.0), (height * 0.5).max(0.0));
     let [tl, tr, br, bl] = [top_left, top_right, bottom_right, bottom_left]
         .map(|r| (r.clamp(0.0, cap_x), r.clamp(0.0, cap_y)));
-    let pt = |x: f32, y: f32| Vector2 { X: x, Y: y };
+    let pt = |x: f32, y: f32| Vector2 { x, y };
     unsafe {
         let path = factory.CreatePathGeometry()?;
         let sink = path.Open()?;
@@ -46,7 +48,7 @@ pub(crate) fn rounded_rect(
         sink.AddLine(pt(0.0, tl.1));
         corner(pt(tl.0, 0.0), tl);
         sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-        sink.Close()?;
+        sink.Close().ok()?;
         path.cast()
     }
 }

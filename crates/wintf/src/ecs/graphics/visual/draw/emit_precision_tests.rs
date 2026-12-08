@@ -7,16 +7,20 @@
 
 use super::super::*;
 use super::emit_test_support::*;
+use crate::bindings::DXGI_FORMAT_B8G8R8A8_UNORM;
+use crate::bindings::{
+    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_COLOR_F,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Bitmap1,
+    ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+};
+use crate::com::shared::{D2D1CommandList, D2D1Image};
 use crate::ecs::graphics::color::{
     ComposeMode, intermediate_format, linear_to_srgb, srgb_to_linear,
 };
 use crate::ecs::graphics::color_effects::degamma_image;
 use crate::numerics::{Aabb, Transform2D};
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 /// α 掛け済みの線形の値（BGRA の順・0〜1）。
@@ -110,11 +114,12 @@ fn leaf(bitmap: &ID2D1Bitmap1, (w, h): (u32, u32), degamma: bool) -> VisualDrawC
         )
     });
     let list = if degamma {
-        let image = degamma_image(&dc, &list.cast().unwrap()).expect("ガンマを外す列");
+        let list: ID2D1Image = list.cast().unwrap();
+        let image = degamma_image(&dc, D2D1Image::from_ref(&list)).expect("ガンマを外す列");
         // SAFETY: Windows API 境界。生きている効果の出力を記録の中で描くだけ。
         record(&dc, |dc| unsafe {
             dc.DrawImage(
-                &image,
+                image.get(),
                 None,
                 None,
                 D2D1_INTERPOLATION_MODE_LINEAR,
@@ -126,7 +131,7 @@ fn leaf(bitmap: &ID2D1Bitmap1, (w, h): (u32, u32), degamma: bool) -> VisualDrawC
     };
     VisualDrawContent::new_ex(
         Aabb::new(0.0, 0.0, w as f32, h as f32),
-        list,
+        D2D1CommandList::new(list),
         D2D1_INTERPOLATION_MODE_LINEAR,
         D2D1_COMPOSITE_MODE_SOURCE_OVER,
     )
@@ -165,7 +170,7 @@ fn part(world: &mut World, parent: Entity, c: &VisualDrawContent, t: Transform2D
 
 fn moved(x: f32, y: f32) -> Transform2D {
     Transform2D {
-        offset: Vector2 { X: x, Y: y },
+        offset: Vector2 { x, y },
         ..Transform2D::identity()
     }
 }
@@ -351,7 +356,7 @@ fn sixteen_parts_scaled_by_one_and_a_half_stay_within_one_step() {
     const K: f32 = 1.5;
     let p = scaled_page();
     let t = Transform2D {
-        scale: Vector2 { X: K, Y: K },
+        scale: Vector2 { x: K, y: K },
         ..moved(2.0, 2.0)
     };
     let (f16, u8) = both(12, 12, |world, r, mode| {
@@ -419,7 +424,7 @@ fn linear_gray_bitmap() -> ID2D1Bitmap1 {
 #[test]
 fn scaled_and_rotated_node_interpolates_once_on_linear_values() {
     let t = Transform2D {
-        scale: Vector2 { X: 1.5, Y: 1.5 },
+        scale: Vector2 { x: 1.5, y: 1.5 },
         rotation: 0.5,
         ..moved(9.0, 2.0)
     };

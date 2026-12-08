@@ -5,10 +5,14 @@
 
 use super::super::*;
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_DESTINATION_OVER,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+};
 use crate::ecs::graphics::clip::ClipShape;
 use crate::numerics::Transform2D;
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::*;
 use windows_numerics::{Matrix3x2, Vector2};
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
@@ -189,7 +193,7 @@ fn inside_is_drawn_at_local_resolution_and_then_scaled() {
             Visual::default(),
             at(0.0, 0.0, 4.0, 4.0),
             VisualTransform(Transform2D {
-                scale: Vector2 { X: 4.0, Y: 4.0 },
+                scale: Vector2 { x: 4.0, y: 4.0 },
                 ..Transform2D::identity()
             }),
             group(D2D1_COMPOSITE_MODE_SOURCE_OVER),

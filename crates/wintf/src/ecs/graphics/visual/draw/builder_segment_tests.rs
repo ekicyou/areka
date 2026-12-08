@@ -6,9 +6,9 @@ use super::super::draw_content_test_support::solid_rect_content;
 use super::super::*;
 use super::builder::*;
 use super::builder_tests::*;
+use crate::bindings::D2D_RECT_F;
 use crate::numerics::*;
 use bevy_ecs::system::SystemState;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 
 /// 中身つきの根の下に、位置 (x, y) の持ち主 `p`（中身つき・`visual`）とその子 `c`（(1, 1)）を置く。
 /// 返すのは (p, c, p から始まる部分の列)。
@@ -86,7 +86,7 @@ fn segment_emits_no_root_content_and_subtracts_origin() {
     let DrawCommand::Draw(d) = &out[0] else {
         panic!("先頭は描く件: {out:?}")
     };
-    assert_eq!((d.world_mat.M31, d.world_mat.M32), (0.5, 0.25));
+    assert_eq!((d.world_mat.m31, d.world_mat.m32), (0.5, 0.25));
 }
 
 #[test]
@@ -166,10 +166,10 @@ fn segment_maps_to_surface_pixels_subtracting_integer_origin_exactly() {
     assert_eq!((px, py), (3.875, 3.5));
     assert_eq!(mats[0].0, p);
     let m = mats[0].1;
-    assert_eq!((m.M11, m.M22, m.M31, m.M32), (1.25, 1.25, px, py));
+    assert_eq!((m.m11, m.m22, m.m31, m.m32), (1.25, 1.25, px, py));
     assert_eq!(mats[1].0, c);
     assert_eq!(
-        (mats[1].1.M31, mats[1].1.M32),
+        (mats[1].1.m31, mats[1].1.m32),
         ((10.3f32 + 1.0) * 1.25 - 9.0, (7.6f32 + 1.0) * 1.25 - 6.0)
     );
 }

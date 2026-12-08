@@ -36,12 +36,12 @@ impl WorldVisual {
     /// 未計算状態の初期値。DFS 前のプレースホルダとして使う。
     pub const PENDING: WorldVisual = WorldVisual {
         world_mat: Matrix3x2 {
-            M11: 1.0,
-            M12: 0.0,
-            M21: 0.0,
-            M22: 1.0,
-            M31: 0.0,
-            M32: 0.0,
+            m11: 1.0,
+            m12: 0.0,
+            m21: 0.0,
+            m22: 1.0,
+            m31: 0.0,
+            m32: 0.0,
         },
         axis_aligned: true,
         content_world_aabb: Aabb::EMPTY,

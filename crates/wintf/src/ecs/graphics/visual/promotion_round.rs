@@ -410,7 +410,7 @@ pub(super) fn clip_combo(e: &ScanEntry, clip: &PlacementClip) -> bool {
         return false;
     };
     let m = e.world.world_mat;
-    let det = m.M11 * m.M22 - m.M12 * m.M21;
+    let det = m.m11 * m.m22 - m.m12 * m.m21;
     if e.own_clip == ClipClass::None || !det.is_finite() || det.abs() < 1e-12 {
         return false;
     }

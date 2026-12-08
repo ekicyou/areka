@@ -6,12 +6,12 @@ use super::draw_content_test_support::solid_rect_content;
 use super::promotion::{Phase, SurfaceReadiness, Verdict};
 use super::world_visual_tests::{Filler, rect4};
 use super::*;
+use crate::bindings::D2D1_BLEND_MODE_MULTIPLY;
 use crate::ecs::graphics::ClipShape;
 use crate::ecs::graphics::VisualGraphics;
 use crate::ecs::layout::Arrangement;
 use crate::numerics::*;
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_BLEND_MODE_MULTIPLY;
 use windows_numerics::{Matrix3x2, Vector2};
 
 fn placed(x: f32, y: f32, w: f32, h: f32) -> Arrangement {
@@ -27,7 +27,7 @@ fn placed(x: f32, y: f32, w: f32, h: f32) -> Arrangement {
 
 fn moved(x: f32, y: f32) -> VisualTransform {
     VisualTransform(Transform2D {
-        offset: Vector2 { X: x, Y: y },
+        offset: Vector2 { x, y },
         ..Transform2D::identity()
     })
 }
@@ -359,9 +359,7 @@ fn updated_is_set_only_by_own_changes_not_by_ancestor_motion() {
 #[test]
 fn group_descendants_are_not_promoted() {
     use super::promotion_shape::{Ineligible, ShapeInput, check_shape};
-    use windows::Win32::Graphics::Direct2D::Common::{
-        D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    };
+    use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER};
     for (mix, group_source_over) in [
         (D2D1_COMPOSITE_MODE_SOURCE_OVER, true),
         (D2D1_COMPOSITE_MODE_SOURCE_ATOP, false),

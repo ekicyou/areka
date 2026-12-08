@@ -129,7 +129,7 @@
   - _Dispatch: standard, effort high — 設計が形を決めた公開の境界を 23 種そろえて組む_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6, 4.10, 8.5, 11.2_
 
-- [ ] 3.3 (P) `wintf` の `ecs/graphics/visual/` を書き換える
+- [x] 3.3 (P) `wintf` の `ecs/graphics/visual/` を書き換える
   - WinRT の基のクラスのメソッドは、作るときに基のインターフェースを 1 回取って並べて持つ（呼ぶたびの `.cast()` をしない）
   - 借りの受け口の関数は `&T`（`T: Interface`）で受け、関数の初めで自分の束縛の型へ読み替える
   - `cargo check -p wintf` の誤りのうち自分の module に出るものが 0。足りない名前は指示書を直さずタスクの記録に挙げる

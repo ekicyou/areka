@@ -24,17 +24,17 @@ use super::super::world_visual::{ReportedIssues, ScanEntry, TreeScan};
 use super::super::*;
 use super::builder::TreeFrame;
 use super::emit_test_support::*;
+use crate::bindings::{D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER};
+use crate::bindings::{
+    D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+};
 use crate::ecs::graphics::components::SurfaceGraphics;
 use crate::ecs::layout::GlobalArrangement;
 use crate::numerics::Aabb;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::system::SystemState;
 use std::collections::HashSet;
-use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-};
 use windows_numerics::Matrix3x2;
 
 /// 根の大きさ（DIP）。
@@ -222,7 +222,12 @@ fn compose_px(
 ) -> (SurfaceComposite, Pixels) {
     let global = GlobalArrangement {
         transform: Matrix3x2::scale(s, s),
-        bounds: rect(0.0, 0.0, size.0 as f32, size.1 as f32).into(),
+        bounds: crate::ecs::types::Rect {
+            left: 0.0,
+            top: 0.0,
+            right: size.0 as f32,
+            bottom: size.1 as f32,
+        },
     };
     let tree = DrawTree {
         commands,
@@ -279,8 +284,8 @@ fn screen_of(
                         dc.DrawImage(
                             comp.bitmap(),
                             Some(&windows_numerics::Vector2 {
-                                X: x as f32,
-                                Y: y as f32,
+                                x: x as f32,
+                                y: y as f32,
                             }),
                             None,
                             D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,

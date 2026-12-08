@@ -5,14 +5,14 @@
 use super::draw_content_test_support::solid_rect_content;
 use super::promotion::Phase;
 use super::*;
+use crate::bindings::D2D_RECT_F;
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{FrameTime, GraphicsCore, SurfaceGraphicsDirty, VisualGraphics};
 use crate::ecs::layout::{Arrangement, GlobalArrangement};
 use crate::ecs::world::{EcsWorld, PreRenderSurface};
 use crate::ecs::{Offset, Size, Window};
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows_numerics::Matrix3x2;
 
 const DT_MS: i64 = 125;
@@ -28,12 +28,12 @@ fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 
 fn device_world(gate_off: bool) -> EcsWorld {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device")).expect("WUC");
+    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device").get()).expect("WUC");
     world.insert_resource(core);
     world.insert_resource(wuc);
     world.insert_resource(DrawTreeGateProbe {
@@ -55,7 +55,12 @@ fn placed(x: f32, y: f32, w: f32, h: f32) -> (Arrangement, GlobalArrangement) {
         },
         GlobalArrangement {
             transform: Matrix3x2::translation(x, y),
-            bounds: rect(x, y, x + w, y + h).into(),
+            bounds: crate::ecs::types::Rect {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
         },
     )
 }
@@ -278,11 +283,16 @@ fn gated_frames_match_full_traversal_every_frame() {
         &|w| {
             let mut ga = w.get_mut::<GlobalArrangement>(owner).unwrap();
             ga.transform = Matrix3x2 {
-                M11: 1.5,
-                M22: 1.5,
+                m11: 1.5,
+                m22: 1.5,
                 ..Matrix3x2::identity()
             };
-            ga.bounds = rect(0.0, 0.0, 150.0, 150.0).into();
+            ga.bounds = crate::ecs::types::Rect {
+                left: 0.0,
+                top: 0.0,
+                right: 150.0,
+                bottom: 150.0,
+            };
         },
         3,
     );

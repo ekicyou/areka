@@ -4,15 +4,16 @@
 use super::super::MixMode;
 use super::command::*;
 use super::emit::{DrawMethod, draw_method};
+use crate::bindings::{D2D1_BLEND_MODE_DISSOLVE, D2D1_COMPOSITE_MODE_SOURCE_OVER};
+use crate::bindings::{
+    D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+};
 use crate::numerics::*;
 use bevy_ecs::prelude::Entity;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_BLEND_MODE_DISSOLVE, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-};
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 物理ピクセルの整数の矩形（右と下は含まない）。空は `right <= left` か `bottom <= top`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,9 +103,9 @@ pub(crate) struct DamageEntry {
     pub bounds: PxRect,
     /// left, top, right, bottom（物理・丸め前）。
     pub exact: [f32; 4],
-    /// M11, M12, M21, M22（物理）。
+    /// m11, m12, m21, m22（物理）。
     pub linear: [f32; 4],
-    /// M31, M32（物理）。
+    /// m31, m32（物理）。
     pub origin: [f32; 2],
     /// 答えが描く範囲に依らない件（宣言あり・1:1・`SOURCE_OVER`・縮める `HIGH_QUALITY_CUBIC` でない）。
     /// 範囲だけの描き直しは描く矩形をこの件の範囲まで広げない。`id`・`shape` には入れない。
@@ -196,8 +197,8 @@ fn physical(
     let b = world_aabb.transform(s).0;
     let m = world_mat * s;
     let exact = [b.left, b.top, b.right, b.bottom];
-    let linear = [m.M11, m.M12, m.M21, m.M22];
-    let origin = [m.M31, m.M32];
+    let linear = [m.m11, m.m12, m.m21, m.m22];
+    let origin = [m.m31, m.m32];
     let finite = exact
         .iter()
         .chain(&linear)
@@ -301,7 +302,7 @@ pub(crate) fn item_entry(
     let mut shape = hasher(TAG_DRAW);
     entity.hash(&mut shape);
     version.hash(&mut shape);
-    interpolation.0.hash(&mut shape);
+    interpolation.hash(&mut shape);
     hash_mix(mix, &mut shape);
     Some(DamageEntry {
         id: finish(id, parent.key.map(|k| k.0)),
@@ -328,9 +329,9 @@ pub(crate) fn item_entry(
 /// 種類を先に混ぜる（重ね方とブレンドは同じ数値を持ち得る・`hash_draw` と同じ）。
 fn hash_mix(mix: MixMode, h: &mut DefaultHasher) {
     match mix {
-        MixMode::Composite(c) => (0u8, c.0).hash(h),
-        MixMode::Blend(b) => (1u8, b.0).hash(h),
-        MixMode::BlendAtop(b) => (2u8, b.0).hash(h),
+        MixMode::Composite(c) => (0u8, c).hash(h),
+        MixMode::Blend(b) => (1u8, b).hash(h),
+        MixMode::BlendAtop(b) => (2u8, b).hash(h),
     }
 }
 

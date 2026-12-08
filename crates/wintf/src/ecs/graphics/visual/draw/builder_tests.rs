@@ -4,15 +4,20 @@
 use super::super::draw_content_test_support::solid_rect_content;
 use super::super::*;
 use super::builder::*;
+use crate::bindings::{
+    D2D_RECT_F, D2D1_BLEND_MODE_MULTIPLY, D2D1_BLEND_MODE_SCREEN,
+    D2D1_COMPOSITE_MODE_DESTINATION_OVER, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_DEFAULT_FLATTENING_TOLERANCE, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_ROUNDED_RECT, ID2D1Factory, ID2D1Geometry,
+};
+use crate::com::shared::D2D1Geometry;
 use crate::ecs::graphics::ClipShape;
 use crate::ecs::layout::Arrangement;
 use crate::ecs::test_support::capture_under_filter;
 use crate::numerics::*;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::system::SystemState;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 pub(super) const INFINITE: Aabb = Aabb::new(
@@ -32,7 +37,9 @@ fn rect4() -> D2D_RECT_F {
 }
 
 pub(super) fn factory() -> ID2D1Factory {
-    unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None) }.unwrap()
+    crate::ecs::graphics::core::create_d2d_factory()
+        .unwrap()
+        .into()
 }
 
 pub(super) fn unit_rect() -> ID2D1Geometry {
@@ -266,7 +273,7 @@ fn rotated_rect_clip_is_raised_to_unit_rect_geometry() {
     let DrawCommand::PushClipGeometry(g) = &out[0] else {
         panic!("図形の push でない: {:?}", shape(&out));
     };
-    assert_eq!(g.geometry, unit);
+    assert_eq!(g.geometry.get(), &unit);
     assert_eq!(
         g.world_mat,
         unit_to_rect(&Aabb::new(0.0, 0.0, 10.0, 10.0)) * world_a
@@ -406,11 +413,11 @@ fn hash_is_the_same_for_same_version_and_transform_regardless_of_com_address() {
     let visited = fill(&mut world, root);
     let first = build_only(&mut world, &unit, INFINITE, &visited);
     let h1 = first_draw(&first).hash;
-    let list1 = first_draw(&first).command_list.as_raw();
+    let list1 = first_draw(&first).command_list.get().as_raw();
     // 別の命令の列（別の番地）に差し替えても、版と行列が同じなら hash は同じ。
     world.entity_mut(a).insert(solid_rect_content(rect4()));
     let second = build_only(&mut world, &unit, INFINITE, &visited);
-    assert_ne!(first_draw(&second).command_list.as_raw(), list1);
+    assert_ne!(first_draw(&second).command_list.get().as_raw(), list1);
     assert_eq!(first_draw(&second).hash, h1);
     // 版か行列が変われば違う。
     let item = first_draw(&second);
@@ -421,7 +428,7 @@ fn hash_is_the_same_for_same_version_and_transform_regardless_of_com_address() {
     assert_ne!(hash(v, Matrix3x2::translation(4.0, 0.0)), h1);
     // -0.0 と 0.0 は同じ行列（CalcHash の正規化）。
     let mut neg = item.world_mat;
-    neg.M12 = -0.0;
+    neg.m12 = -0.0;
     assert_eq!(hash(v, neg), h1);
 }
 
@@ -446,10 +453,7 @@ fn hash_mixes_the_kind_and_value_of_mix_mode() {
         hash(MixMode::Blend(D2D1_BLEND_MODE_SCREEN))
     );
     // 同じ数値でも種類が違えば違う（SOURCE_OVER と MULTIPLY はどちらも 0）。
-    assert_eq!(
-        D2D1_COMPOSITE_MODE_SOURCE_OVER.0,
-        D2D1_BLEND_MODE_MULTIPLY.0
-    );
+    assert_eq!(D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_BLEND_MODE_MULTIPLY);
     assert_ne!(hash(MixMode::Blend(D2D1_BLEND_MODE_MULTIPLY)), base);
     // 描く中身の欄が描く 1 件の hash と欄へそのまま渡る。
     let mut world = World::new();
@@ -509,20 +513,21 @@ fn geometry_clip_of(clip: ClipShape) -> (ClipGeometry, Vec<DrawCommand>) {
 
 /// 局所の点が図形の内側か。
 fn inside(g: &ID2D1Geometry, x: f32, y: f32) -> bool {
-    let p = windows_numerics::Vector2 { X: x, Y: y };
-    unsafe { g.FillContainsPoint(p, None, D2D1_DEFAULT_FLATTENING_TOLERANCE) }
-        .unwrap()
-        .as_bool()
+    let p = windows_numerics::Vector2 { x, y };
+    let mut contains = windows_core::BOOL::default();
+    unsafe { g.FillContainsPoint(p, None, D2D1_DEFAULT_FLATTENING_TOLERANCE, &mut contains) }
+        .unwrap();
+    contains.as_bool()
 }
 
 #[test]
 fn uniform_rounded_clip_is_a_path_geometry_of_the_arrangement_size() {
     let (g, _) = geometry_clip_of(ClipShape::rounded_rectangle(3.0));
     for (x, y) in [(0.3, 0.3), (9.7, 0.3), (9.7, 9.7), (0.3, 9.7)] {
-        assert!(!inside(&g.geometry, x, y), "角の外 ({x}, {y})");
+        assert!(!inside(g.geometry.get(), x, y), "角の外 ({x}, {y})");
     }
     for (x, y) in [(5.0, 5.0), (1.5, 1.5), (5.0, 0.1), (0.1, 5.0)] {
-        assert!(inside(&g.geometry, x, y), "内側 ({x}, {y})");
+        assert!(inside(g.geometry.get(), x, y), "内側 ({x}, {y})");
     }
 }
 
@@ -530,9 +535,12 @@ fn uniform_rounded_clip_is_a_path_geometry_of_the_arrangement_size() {
 fn individual_rounded_clip_rounds_each_corner_by_its_own_radius() {
     // 右上だけ丸い。
     let (g, _) = geometry_clip_of(ClipShape::rounded_rectangle_individual(0.0, 4.0, 0.0, 0.0));
-    assert!(!inside(&g.geometry, 9.7, 0.3), "右上の角の外");
+    assert!(!inside(g.geometry.get(), 9.7, 0.3), "右上の角の外");
     for (x, y) in [(0.3, 0.3), (9.7, 9.7), (0.3, 9.7)] {
-        assert!(inside(&g.geometry, x, y), "丸くない角の内側 ({x}, {y})");
+        assert!(
+            inside(g.geometry.get(), x, y),
+            "丸くない角の内側 ({x}, {y})"
+        );
     }
 }
 
@@ -589,7 +597,7 @@ fn rounded_clip_matches_d2d_rounded_rectangle_including_over_large_radius() {
 fn ellipse_geometry_clip_is_used_as_is() {
     let ellipse: ID2D1Geometry = unsafe {
         factory().CreateEllipseGeometry(&D2D1_ELLIPSE {
-            point: windows_numerics::Vector2 { X: 5.0, Y: 5.0 },
+            point: windows_numerics::Vector2 { x: 5.0, y: 5.0 },
             radiusX: 5.0,
             radiusY: 5.0,
         })
@@ -597,8 +605,8 @@ fn ellipse_geometry_clip_is_used_as_is() {
     .unwrap()
     .cast()
     .unwrap();
-    let (g, _) = geometry_clip_of(ClipShape::Geometry(ellipse.clone()));
-    assert_eq!(g.geometry, ellipse);
+    let (g, _) = geometry_clip_of(ClipShape::Geometry(D2D1Geometry::new(ellipse.clone())));
+    assert_eq!(g.geometry.get(), &ellipse);
 }
 
 const CLIP_FAIL_TEXT: &str = "切り抜きの図形を作れないか外接矩形を取れない";
@@ -610,7 +618,9 @@ fn geometry_bounds_failure_logs_and_skips_the_subtree() {
     let _sink = unsafe { path.Open() }.unwrap();
     let mut world = World::new();
     let root = world.spawn(Visual::default()).id();
-    let clip = with_clip(ClipShape::Geometry(path.cast().unwrap()));
+    let clip = with_clip(ClipShape::Geometry(D2D1Geometry::new(
+        path.cast::<ID2D1Geometry>().unwrap(),
+    )));
     let a = group(&mut world, root, clip, at(0.0, 0.0, 10.0, 10.0));
     world.entity_mut(a).insert(Name::new("broken-clip"));
     leaf(&mut world, a, 0.0, 0.0);

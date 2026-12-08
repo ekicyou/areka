@@ -9,48 +9,57 @@ use super::super::*;
 use super::builder::*;
 use super::command::DrawCommand;
 use super::emit::emit;
+use crate::bindings::D3D_DRIVER_TYPE_WARP;
+use crate::bindings::DXGI_FORMAT_B8G8R8A8_UNORM;
+use crate::bindings::IDXGIDevice;
+use crate::bindings::{
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
+    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_COLOR_F,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
+    D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+    D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+    D3D11_SDK_VERSION, ID2D1Bitmap1, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext,
+    ID2D1Factory, ID2D1Factory1, ID2D1Geometry, ID2D1SolidColorBrush,
+};
 use crate::com::d3d11::d3d11_create_device;
+use crate::com::shared::D2D1CommandList;
 use crate::ecs::graphics::color::{
     ComposeMode, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8,
 };
-use crate::numerics::Aabb;
+use crate::ecs::window::ModuleHandle;
+use crate::numerics::{Aabb, from_rect_f};
 use bevy_ecs::system::SystemState;
 use std::mem::ManuallyDrop;
 use std::sync::OnceLock;
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
-use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 /// WARP の D2D の装置（プロセスで 1 つ）。入れ物や読み戻しのテストが自分で DC を作るときに使う。
 pub(crate) fn warp_device() -> &'static ID2D1Device {
     static DEVICE: OnceLock<crate::ecs::WarpDevice> = OnceLock::new();
-    &DEVICE
+    DEVICE
         .get_or_init(|| {
             crate::ecs::WarpDevice(crate::ecs::warp_d2d_device().expect("WARP の D2D の装置"))
         })
         .0
+        .get()
 }
 
 /// `warp_device` とは別の D2D の装置の DC（同じ工場・96 DPI）。装置をまたぐ資源の確かめに使う。
 pub(crate) fn other_device_dc() -> ID2D1DeviceContext {
     let d3d = d3d11_create_device(
-        None,
         D3D_DRIVER_TYPE_WARP,
-        HMODULE::default(),
+        ModuleHandle::from_raw(std::ptr::null_mut()),
         D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         None,
-        D3D11_SDK_VERSION,
+        D3D11_SDK_VERSION as u32,
         None,
         None,
     )
     .expect("WARP の D3D11 装置");
-    let dxgi: IDXGIDevice = d3d.cast().expect("IDXGIDevice");
+    let dxgi: IDXGIDevice = d3d.get().cast().expect("IDXGIDevice");
     // SAFETY: Windows API 境界。工場は MULTI_THREADED。
     unsafe {
         let factory: ID2D1Factory1 = warp_factory().cast().unwrap();
@@ -73,8 +82,10 @@ pub(crate) fn warp_dc() -> ID2D1DeviceContext {
 
 /// 装置と同じ工場（切り抜きの図形はこれで作る・別の工場の図形は D2DERR_WRONG_FACTORY）。
 pub(crate) fn warp_factory() -> ID2D1Factory {
+    let mut factory = None;
     // SAFETY: Windows API 境界。生きている装置から工場を取るだけ。
-    unsafe { warp_device().GetFactory() }.unwrap_or_else(|e| panic!("工場: {e:?}"))
+    unsafe { warp_device().GetFactory(&mut factory) };
+    factory.expect("工場")
 }
 
 /// BGRA（premultiplied）。
@@ -93,8 +104,8 @@ pub(crate) fn solid(rect: D2D_RECT_F, bgra: [u8; 4]) -> VisualDrawContent {
 pub(crate) fn solid_ellipse(w: f32, h: f32, bgra: [u8; 4]) -> VisualDrawContent {
     let e = D2D1_ELLIPSE {
         point: windows_numerics::Vector2 {
-            X: w / 2.0,
-            Y: h / 2.0,
+            x: w / 2.0,
+            y: h / 2.0,
         },
         radiusX: w / 2.0,
         radiusY: h / 2.0,
@@ -126,7 +137,10 @@ fn fill(
         dc.EndDraw(None, None).unwrap();
         dc.SetTarget(None);
         list.Close().unwrap();
-        VisualDrawContent::new(bounds.into(), list)
+        VisualDrawContent::new(
+            Aabb::new_rect(from_rect_f(bounds)),
+            D2D1CommandList::new(list),
+        )
     }
 }
 
@@ -209,7 +223,7 @@ pub(crate) fn checker(
         list.Close().unwrap();
         VisualDrawContent {
             interpolation_mode: mode,
-            ..VisualDrawContent::new(Aabb::new(0.0, 0.0, 8.0, 8.0), list)
+            ..VisualDrawContent::new(Aabb::new(0.0, 0.0, 8.0, 8.0), D2D1CommandList::new(list))
         }
     }
 }
@@ -279,7 +293,7 @@ pub(crate) fn make_bitmap_as(
     h: u32,
     options: D2D1_BITMAP_OPTIONS,
     data: Option<&Pixels>,
-    format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+    format: crate::bindings::DXGI_FORMAT,
 ) -> ID2D1Bitmap1 {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
@@ -474,12 +488,12 @@ pub(crate) fn composite_layers(w: u32, h: u32, layers: &[Layer]) -> Pixels {
             let ph = (p.bytes.len() / (p.width as usize * 4)) as u32;
             let bitmap = make_bitmap(dc, p.width, ph, D2D1_BITMAP_OPTIONS_NONE, Some(p));
             let t = l.transform;
-            let integer = t.M11 == 1.0
-                && t.M22 == 1.0
-                && t.M12 == 0.0
-                && t.M21 == 0.0
-                && t.M31.fract() == 0.0
-                && t.M32.fract() == 0.0;
+            let integer = t.m11 == 1.0
+                && t.m22 == 1.0
+                && t.m12 == 0.0
+                && t.m21 == 0.0
+                && t.m31.fract() == 0.0
+                && t.m32.fract() == 0.0;
             let mode = if integer {
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
             } else {
@@ -623,10 +637,11 @@ pub(crate) fn draw_to_pixels_as(
         dc.SetTransform(&root_transform);
         dc.Clear(Some(&D2D1_COLOR_F::default()));
         draw(&dc);
-        dc.EndDraw(None, None).expect("EndDraw");
+        dc.EndDraw(None, None).ok().expect("EndDraw");
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).unwrap();
         let len =
             (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * pixel_bytes(mode);
         let rows = std::slice::from_raw_parts(mapped.bits, len);

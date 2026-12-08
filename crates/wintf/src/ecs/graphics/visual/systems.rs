@@ -2,13 +2,12 @@
 
 use std::collections::HashSet;
 
+use crate::bindings::{D2D_RECT_F, E_UNEXPECTED, ID2D1Factory, ID2D1Geometry};
+use crate::com::shared::D2D1Factory;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use tracing::{error, trace};
-use windows::Win32::Foundation::E_UNEXPECTED;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::{ID2D1Factory, ID2D1Geometry};
 
 use super::draw::builder::{NodeData, TreeFrame, build};
 use super::promotion::Phase;
@@ -336,7 +335,10 @@ pub fn update_draw_trees(
     *retry = false;
     written.clear();
     seen.clear();
-    let factory = graphics.as_ref().and_then(|g| g.d2d_factory());
+    let factory = graphics
+        .as_ref()
+        .and_then(|g| g.d2d_factory())
+        .map(D2D1Factory::get);
     let device_ready = graphics.as_ref().is_some_and(|g| g.is_valid())
         && wuc.as_ref().is_some_and(|w| w.is_valid());
     let now = frame_time.map(|t| t.0);
@@ -528,9 +530,9 @@ pub(crate) fn offscreen_tree_commands(
     world: &mut World,
     root: Entity,
     factory: &ID2D1Factory,
-) -> windows::core::Result<Vec<DrawCommand>> {
+) -> windows_core::Result<Vec<DrawCommand>> {
     let param_error = |e: bevy_ecs::system::SystemParamValidationError| {
-        windows::core::Error::new(E_UNEXPECTED, e.to_string())
+        windows_core::Error::new(E_UNEXPECTED, e.to_string())
     };
     let top = world
         .get::<Children>(root)

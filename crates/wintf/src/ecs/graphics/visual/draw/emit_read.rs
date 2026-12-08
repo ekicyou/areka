@@ -6,13 +6,17 @@ use super::diff::{Parent, PxRect, item_bounds};
 use super::emit::{
     GroupWork, WorkUse, outward_physical, pair_end, play, push_clip_geometry, report_once,
 };
+use crate::bindings::{
+    D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_U, D2D1_BLEND_MODE,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY, D2D1_INTERPOLATION_MODE,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, E_POINTER, ID2D1Bitmap1, ID2D1DeviceContext,
+    ID2D1DeviceContext6, ID2D1Image,
+};
 use crate::numerics::Aabb;
 use bevy_ecs::entity::Entity;
 use std::sync::atomic::AtomicBool;
 use tracing::error;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 /// 描き先を読めなかった段。種類ごとにプロセスで 1 度だけ記録する。
@@ -143,12 +147,12 @@ unsafe fn read_and_close(
     exact: Aabb,
     work: &mut GroupWork,
     entity: Entity,
-    mix: impl FnOnce(&ID2D1DeviceContext) -> windows::core::Result<()>,
-) -> Result<(), (ReadStage, windows::core::Error)> {
+    mix: impl FnOnce(&ID2D1DeviceContext) -> windows_core::Result<()>,
+) -> Result<(), (ReadStage, windows_core::Error)> {
     let target = target_of(dc)?;
     // SAFETY: Windows API 境界。
     let target_size = unsafe { target.GetPixelSize() };
-    let linear = [to_px.M11, to_px.M12, to_px.M21, to_px.M22];
+    let linear = [to_px.m11, to_px.m12, to_px.m21, to_px.m22];
     let area = read_area(exact, linear, interpolation, target_size);
     if area.is_empty() {
         return Ok(());
@@ -173,7 +177,7 @@ unsafe fn read_and_close(
         let mixed = mix(&slot.dc);
         let ended = slot.dc.EndDraw(None, None);
         slot.dc.SetTarget(None);
-        mixed.and(ended).map_err(stage(ReadStage::Scratch))?;
+        mixed.and(ended.ok()).map_err(stage(ReadStage::Scratch))?;
         dc.SetTransform(&origin);
         dc.DrawImage(
             &slot.bitmap,
@@ -188,15 +192,16 @@ unsafe fn read_and_close(
     Ok(())
 }
 
-fn stage(
-    stage: ReadStage,
-) -> impl FnOnce(windows::core::Error) -> (ReadStage, windows::core::Error) {
+fn stage(stage: ReadStage) -> impl FnOnce(windows_core::Error) -> (ReadStage, windows_core::Error) {
     move |e| (stage, e)
 }
 
-fn target_of(dc: &ID2D1DeviceContext) -> Result<ID2D1Bitmap1, (ReadStage, windows::core::Error)> {
+fn target_of(dc: &ID2D1DeviceContext) -> Result<ID2D1Bitmap1, (ReadStage, windows_core::Error)> {
+    let mut target = None;
     // SAFETY: Windows API 境界。生きている DC の的を読むだけ。
-    unsafe { dc.GetTarget() }
+    unsafe { dc.GetTarget(&mut target) };
+    target
+        .ok_or_else(|| windows_core::Error::from(E_POINTER))
         .and_then(|t| t.cast())
         .map_err(stage(ReadStage::Target))
 }
@@ -210,7 +215,7 @@ unsafe fn copy_area(
     target: &ID2D1Bitmap1,
     area: PxRect,
     bitmap: &ID2D1Bitmap1,
-) -> windows::core::Result<()> {
+) -> windows_core::Result<()> {
     let src = D2D_RECT_U {
         left: area.left as u32,
         top: area.top as u32,
@@ -220,8 +225,10 @@ unsafe fn copy_area(
     // `CopyFromBitmap` は描き先の DC の命令の束を流さない（WARP で測った）ので先に流す。
     // SAFETY: Windows API 境界。同じ装置の生きている 2 枚の絵。
     unsafe {
-        dc.Flush(None, None)?;
-        bitmap.CopyFromBitmap(Some(&D2D_POINT_2U { x: 0, y: 0 }), target, Some(&src))
+        dc.Flush(None, None).ok()?;
+        bitmap
+            .CopyFromBitmap(Some(&D2D_POINT_2U { x: 0, y: 0 }), target, Some(&src))
+            .ok()
     }
 }
 
@@ -325,7 +332,7 @@ unsafe fn layer_content(
     inner: &[DrawCommand],
     work: &mut GroupWork,
     entity: Entity,
-) -> Result<Option<(ID2D1Bitmap1, PxRect)>, (ReadStage, windows::core::Error)> {
+) -> Result<Option<(ID2D1Bitmap1, PxRect)>, (ReadStage, windows_core::Error)> {
     let target = target_of(dc)?;
     // SAFETY: Windows API 境界。
     let target_size = unsafe { target.GetPixelSize() };
@@ -373,7 +380,7 @@ unsafe fn layer_content(
         play(&slot.dc, work6.as_ref(), slot_root, inner, None, work);
         let ended = slot.dc.EndDraw(None, None);
         slot.dc.SetTarget(None);
-        ended.map_err(stage(ReadStage::Scratch))?;
+        ended.ok().map_err(stage(ReadStage::Scratch))?;
     }
     let bitmap = slot.bitmap.clone();
     work.put(slot);

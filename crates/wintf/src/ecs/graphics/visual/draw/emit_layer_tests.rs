@@ -10,13 +10,20 @@ use super::clip_geometry::rounded_rect;
 use super::command::*;
 use super::emit::emit;
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D_RECT_F, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BLEND_MODE_MULTIPLY,
+    D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_DESTINATION_OUT,
+    D2D1_COMPOSITE_MODE_DESTINATION_OVER, D2D1_ELLIPSE,
+    D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_PARAMETERS1,
+    D2D1_PRIMITIVE_BLEND_COPY, D2D1_PRIMITIVE_BLEND_SOURCE_OVER, ID2D1DeviceContext6,
+    ID2D1Geometry, ID2D1Layer,
+};
+use crate::com::shared::D2D1Geometry;
 use crate::ecs::layout::Arrangement;
 use crate::numerics::{Aabb, Transform2D};
 use bevy_ecs::hierarchy::ChildOf;
 use std::mem::ManuallyDrop;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 fn at(x: f32, y: f32, w: f32, h: f32) -> Arrangement {
@@ -284,7 +291,7 @@ fn geometry_clip(geometry: ID2D1Geometry, world_mat: Matrix3x2, local: Aabb) -> 
         entity: Entity::PLACEHOLDER,
         version: 0,
         world_mat,
-        geometry,
+        geometry: D2D1Geometry::new(geometry),
         world_aabb: local.transform(world_mat),
     }
 }
@@ -300,7 +307,7 @@ fn geometry_clips() -> Vec<(&'static str, ClipGeometry)> {
             .unwrap();
     let ellipse: ID2D1Geometry = unsafe {
         factory.CreateEllipseGeometry(&D2D1_ELLIPSE {
-            point: Vector2 { X: 20.0, Y: 20.0 },
+            point: Vector2 { x: 20.0, y: 20.0 },
             radiusX: 7.0,
             radiusY: 7.0,
         })
@@ -433,7 +440,7 @@ fn render_with_unbounded_clip(
             dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
             let params = D2D1_LAYER_PARAMETERS1 {
                 contentBounds: r(-f32::MAX, -f32::MAX, f32::MAX, f32::MAX),
-                geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
+                geometricMask: ManuallyDrop::new(Some(clip.geometry.get().clone())),
                 maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 maskTransform: clip.world_mat * root,
                 opacity: 1.0,
