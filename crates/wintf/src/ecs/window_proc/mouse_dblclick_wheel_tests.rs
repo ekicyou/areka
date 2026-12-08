@@ -10,11 +10,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::{WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK};
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK,
-};
 use windows_numerics::Matrix3x2;
 
 use crate::ecs::WindowMessage;
@@ -86,10 +83,10 @@ fn setup(config: Option<DragConfig>) -> (Rc<RefCell<EcsWorld>>, Entity) {
 /// クライアント座標 (x, y) のメッセージを wndproc の経路へ配る。
 fn send(world: &Rc<RefCell<EcsWorld>>, window: Entity, msg: u32, x: i32, y: i32) {
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
+        hwnd: std::ptr::null_mut(),
         msg,
-        wparam: WPARAM(0),
-        lparam: LPARAM((x as isize) | ((y as isize) << 16)),
+        wparam: 0,
+        lparam: (x as isize) | ((y as isize) << 16),
     };
     crate::ecs::dispatch_window_message(world, window, &message);
 }
@@ -113,7 +110,7 @@ fn is_preparing() -> bool {
 fn w1_left_dblclick_prepares_and_crossing_threshold_starts() {
     let (world, window) = setup(Some(DragConfig::default()));
 
-    send(&world, window, WM_LBUTTONDBLCLK, 60, 60);
+    send(&world, window, WM_LBUTTONDBLCLK as u32, 60, 60);
 
     match snapshot_drag_state() {
         DragState::Preparing {
@@ -129,7 +126,7 @@ fn w1_left_dblclick_prepares_and_crossing_threshold_starts() {
         other => panic!("左のダブルクリックの押下で準備に入るはず: {other:?}"),
     }
 
-    send(&world, window, WM_MOUSEMOVE, 70, 60);
+    send(&world, window, WM_MOUSEMOVE as u32, 70, 60);
     let (starts, ends) = dispatch_once(&world);
     assert_eq!(
         starts.len(),
@@ -146,15 +143,15 @@ fn w1_left_dblclick_prepares_and_crossing_threshold_starts() {
 fn w1_left_dblclick_released_without_move_dispatches_nothing() {
     let (world, window) = setup(Some(DragConfig::default()));
 
-    send(&world, window, WM_LBUTTONDBLCLK, 60, 60);
+    send(&world, window, WM_LBUTTONDBLCLK as u32, 60, 60);
     assert!(
         is_preparing(),
         "押下で準備に入る: {:?}",
         snapshot_drag_state()
     );
 
-    send(&world, window, WM_MOUSEMOVE, 62, 61);
-    send(&world, window, WM_LBUTTONUP, 62, 61);
+    send(&world, window, WM_MOUSEMOVE as u32, 62, 61);
+    send(&world, window, WM_LBUTTONUP as u32, 62, 61);
 
     assert!(
         matches!(
@@ -195,7 +192,7 @@ fn w2_left_dblclick_on_window_without_drag_does_not_prepare() {
     ];
     for (label, config) in cases {
         let (world, window) = setup(config);
-        send(&world, window, WM_LBUTTONDBLCLK, 60, 60);
+        send(&world, window, WM_LBUTTONDBLCLK as u32, 60, 60);
         assert!(
             !is_preparing(),
             "{label}: 準備に入らない: {:?}",
@@ -209,7 +206,7 @@ fn w2_left_dblclick_on_window_without_drag_does_not_prepare() {
 fn w2_right_dblclick_does_not_prepare() {
     let (world, window) = setup(Some(DragConfig::default()));
 
-    send(&world, window, WM_RBUTTONDBLCLK, 60, 60);
+    send(&world, window, WM_RBUTTONDBLCLK as u32, 60, 60);
 
     assert!(
         !is_preparing(),
@@ -234,7 +231,7 @@ fn w3_left_dblclick_without_hit_records_press_on_window() {
         window
     };
 
-    send(&world, window, WM_LBUTTONDBLCLK, 60, 60);
+    send(&world, window, WM_LBUTTONDBLCLK as u32, 60, 60);
 
     let mut w = world.borrow_mut();
     let w = w.world_mut();

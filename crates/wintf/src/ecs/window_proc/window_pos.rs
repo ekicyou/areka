@@ -9,18 +9,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::bindings::*;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, trace, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
-use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::ecs::types::RectI;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::window::transition_diag::{
     self, MSG_DPICHANGED, MSG_WINDOWPOSCHANGED, MsgRecord, ORIGIN_DPI_SUGGESTED, WindowDpiRecord,
     WriteRecord, WriteStage, WriteTag,
 };
 use crate::ecs::world::EcsWorld;
+use crate::win_style::SetWindowPosFlags;
 
 /// メッセージハンドラの戻り値型
 type HandlerResult = Option<LRESULT>;
@@ -65,7 +66,7 @@ pub(super) fn WM_WINDOWPOSCHANGED(
         transition_diag::emit_line(&transition_diag::msg_line(&MsgRecord {
             stamp: transition_diag::stamp(),
             msg: MSG_WINDOWPOSCHANGED,
-            hwnd,
+            hwnd: WindowHandle::new(hwnd),
             in_swp: is_echo,
             since_flush_us: transition_diag::since_flush_us(),
         }));
@@ -78,7 +79,7 @@ pub(super) fn WM_WINDOWPOSCHANGED(
     let dpi_context = crate::ecs::window::DpiChangeContext::take();
 
     if let Ok(mut world_borrow) = world.try_borrow_mut() {
-        let windowpos = lparam.0 as *const WINDOWPOS;
+        let windowpos = lparam as *const WINDOWPOS;
         if !windowpos.is_null() {
             let wp = unsafe { &*windowpos };
 
@@ -283,16 +284,18 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
         return;
     }
     // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルには NULL を返す。
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) };
-    if monitor.is_invalid() {
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL as u32) };
+    if monitor.is_null() {
         return;
     }
     let Some(mut app) = world.get_resource_mut::<crate::ecs::App>() else {
         return;
     };
-    if app.note_window_monitor(entity, monitor.0 as isize) == crate::ecs::MonitorNote::First
-        && let Some(watch) =
-            crate::com::display_info::watch_advanced_color(hwnd, app.output_tone_notifier())
+    if app.note_window_monitor(entity, monitor as isize) == crate::ecs::MonitorNote::First
+        && let Some(watch) = crate::com::display_info::watch_advanced_color(
+            WindowHandle::new(hwnd),
+            app.output_tone_notifier(),
+        )
     {
         app.keep_output_watch(entity, watch);
     }
@@ -340,7 +343,7 @@ pub(super) fn WM_DPICHANGED(
         transition_diag::emit_line(&transition_diag::msg_line(&MsgRecord {
             stamp: transition_diag::stamp(),
             msg: MSG_DPICHANGED,
-            hwnd,
+            hwnd: WindowHandle::new(hwnd),
             in_swp: crate::ecs::window::is_self_initiated(),
             since_flush_us: transition_diag::since_flush_us(),
         }));
@@ -348,11 +351,12 @@ pub(super) fn WM_DPICHANGED(
 
     let new_dpi = crate::ecs::window::DPI::from_WM_DPICHANGED(wparam, lparam);
 
-    let suggested_rect_ptr = lparam.0 as *const RECT;
+    let suggested_rect_ptr = lparam as *const RECT;
     let suggested_rect = if !suggested_rect_ptr.is_null() {
-        unsafe { *suggested_rect_ptr }
+        // SAFETY: WM_DPICHANGED の lparam は OS が渡す提案矩形（RECT）を指し、非 null を確かめた。
+        crate::ecs::types::from_rect(unsafe { *suggested_rect_ptr })
     } else {
-        RECT::default()
+        RectI::default()
     };
 
     debug!(
@@ -464,15 +468,24 @@ pub(super) fn WM_DPICHANGED(
         // サイズは ECS レイアウトパイプライン（Changed<DPI> → update_arrangements_system
         // → propagate_global_arrangements → window_pos_sync_system → apply_window_pos_changes）
         // が算出するため、suggested_rect のサイズは使わない。
-        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        let flags = SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32);
 
         // **書込 1 回を数える点はここ 1 箇所**であり、経路 A（メッセージ受理時の同期書込）として
         // 一括 flush（`stage=flush`）と区別する。前置ガードが偽なら計時も読み戻しも行わない。
         let observe = transition_diag::is_enabled();
         let call_started = observe.then(Instant::now);
 
-        let result =
-            unsafe { crate::ecs::window::guarded_set_window_pos(hwnd, None, x, y, 0, 0, flags) };
+        let result = unsafe {
+            crate::ecs::window::guarded_set_window_pos(
+                WindowHandle::new(hwnd),
+                None,
+                x,
+                y,
+                0,
+                0,
+                flags,
+            )
+        };
 
         if observe {
             let call_us = call_started.map_or(0, transition_diag::elapsed_us);
@@ -480,7 +493,7 @@ pub(super) fn WM_DPICHANGED(
                 stamp: transition_diag::stamp(),
                 stage: WriteStage::Sync,
                 seq: 0,
-                hwnd,
+                hwnd: WindowHandle::new(hwnd),
                 // 経路語は wintf 自身が名乗る（`origin` は「どの経路が書込を要求したか」を表すので、実在する
                 // 要求元を番兵で埋めると「タグの付け忘れ」と区別が付かなくなる）。キャラ番号と窓種別は areka の
                 // 語彙で表示基盤からは判らないので、そこは番兵のままにする。
@@ -506,13 +519,13 @@ pub(super) fn WM_DPICHANGED(
         }
     }
 
-    // 「書かなかった」場合も `Some(LRESULT(0))`＝処理済みを返す。`None` を返すと
+    // 「書かなかった」場合も `Some(0)`＝処理済みを返す。`None` を返すと
     // `DefWindowProcW` が既定の提案矩形適用を行い、**その内部から `SetWindowPos` が
     // 同期的に呼ばれる**（`window/components.rs` の `DpiChangeContext` の doc）ため、源断ちが無意味になる。
     // ここが源断ちの最外殻であり、`guarded_set_window_pos` を飛ばすだけでは足りない
     // （檻＝`s1_external_authority_handles_the_message_instead_of_delegating_to_defwindowproc`）。
     // 提案矩形の不採用は Per-Monitor v2 の契約違反ではない（OS 提示は勧告である）。
-    Some(LRESULT(0))
+    Some(0)
 }
 
 #[cfg(test)]

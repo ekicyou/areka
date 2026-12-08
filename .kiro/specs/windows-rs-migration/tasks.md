@@ -154,7 +154,7 @@
   - _Dispatch: standard — 旗の型と取っ手の包み型への書き換え_
   - _Requirements: 3.2, 4.8, 5.1, 5.2, 6.1, 6.3, 7.3, 11.2, 11.5_
 
-- [ ] 3.6 (P) `wintf` の `ecs/window_proc/` を書き換える
+- [x] 3.6 (P) `wintf` の `ecs/window_proc/` を書き換える
   - `LRESULT`・`LPARAM`・`WPARAM` を整数で扱い、窓の手続きの中の取っ手の作り直しをこの module の中に留める
   - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
   - _Boundary: wintf ecs/window_proc_

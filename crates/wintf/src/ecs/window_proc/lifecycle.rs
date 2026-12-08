@@ -10,12 +10,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::*;
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, info, warn};
-use windows::Win32::Foundation::*;
 
 use crate::ecs::window::transition_diag::{self, MSG_DISPLAYCHANGE, MsgRecord};
-use crate::ecs::window::{OnCloseRequest, OnSessionEnd};
+use crate::ecs::window::{OnCloseRequest, OnSessionEnd, WindowHandle};
 use crate::ecs::world::EcsWorld;
 
 /// メッセージハンドラの戻り値型
@@ -41,7 +41,7 @@ pub(super) fn WM_ERASEBKGND(
     _wparam: WPARAM,
     _lparam: LPARAM,
 ) -> HandlerResult {
-    Some(LRESULT(1))
+    Some(1)
 }
 
 /// WM_PAINT: 再描画要求
@@ -66,7 +66,7 @@ pub(super) fn WM_PAINT(
 /// ライフサイクルに一致させる。
 ///
 /// 同期再入時の二重借用を避けるため `try_borrow_mut` を用い、既に借用中なら safe-skip する
-/// （パニックしない）。`Some(LRESULT(0))` を返して既定手続きの `DestroyWindow` を抑止する。
+/// （パニックしない）。`Some(0)` を返して既定手続きの `DestroyWindow` を抑止する。
 ///
 /// # 陳腐化した id の打ち切り
 ///
@@ -81,7 +81,7 @@ pub(super) fn WM_PAINT(
 /// 生存 entity が [`OnCloseRequest`] を持つときは、窓を消さずにその関数を呼ぶ
 /// （Alt＋F4・`taskkill`（`/F` なし）・「タスクの終了」を利用側の終了操作へ乗せる口）。
 /// 持たない窓は従来どおり despawn する。破棄済み entity の打ち切りと戻り値
-/// `Some(LRESULT(0))` はどちらの腕でも変わらない。
+/// `Some(0)` はどちらの腕でも変わらない。
 #[inline]
 pub(super) fn WM_CLOSE(
     world: &Rc<RefCell<EcsWorld>>,
@@ -108,7 +108,7 @@ pub(super) fn WM_CLOSE(
             w.world_mut().despawn(entity);
         }
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// WM_ENDSESSION: OS のセッションの終了（シャットダウン・再起動・ログオフ）の確定／取りやめ
@@ -117,7 +117,7 @@ pub(super) fn WM_CLOSE(
 /// （関数から戻った直後にプロセスが終了させられうる）。取りやめ（wParam 偽）・部品なし・
 /// 破棄済み・World の借用中はどれも記録だけで呼ばない。最初の受け手が全ゴースト窓の
 /// entity を破棄するので、残りの窓へ届いた 2 通目以降は破棄済みの打ち切りで止まる。
-/// 戻り値はどの腕も `Some(LRESULT(0))`（`WM_ENDSESSION` を処理したら 0 を返す）。
+/// 戻り値はどの腕も `Some(0)`（`WM_ENDSESSION` を処理したら 0 を返す）。
 ///
 /// `WM_QUERYENDSESSION` の腕は持たない（既定の手続きが TRUE＝終了を許すを返す）。
 #[inline]
@@ -128,13 +128,13 @@ pub(super) fn WM_ENDSESSION(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> HandlerResult {
-    if wparam.0 == 0 {
+    if wparam == 0 {
         debug!(
             event = "os_session_end_cancelled",
             entity = ?entity,
             "[WM_ENDSESSION] セッションの終了は取りやめられた → 何もしない"
         );
-        return Some(LRESULT(0));
+        return Some(0);
     }
     let Ok(mut w) = world.try_borrow_mut() else {
         warn!(
@@ -143,7 +143,7 @@ pub(super) fn WM_ENDSESSION(
             "[WM_ENDSESSION] World が借用中でセッションの終了の受け手を呼べない → \
              後始末をせずに終わるので起動中の印が残り、次の起動は前回落ちた扱い（Ref6/7 付き）になる"
         );
-        return Some(LRESULT(0));
+        return Some(0);
     };
     if w.world().get_entity(entity).is_err() {
         debug!(
@@ -155,7 +155,7 @@ pub(super) fn WM_ENDSESSION(
         info!(
             event = "os_session_end",
             entity = ?entity,
-            lparam = lparam.0,
+            lparam = lparam,
             "[WM_ENDSESSION] セッションの終了を利用側の関数へ渡す"
         );
         (cb.0)(w.world_mut(), entity);
@@ -165,7 +165,7 @@ pub(super) fn WM_ENDSESSION(
             "[WM_ENDSESSION] セッションの終了の関数を持たない窓 → 何もしない"
         );
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// WM_DISPLAYCHANGE: ディスプレイ構成変更通知
@@ -190,7 +190,7 @@ pub(super) fn WM_DISPLAYCHANGE(
         transition_diag::emit_line(&transition_diag::msg_line(&MsgRecord {
             stamp: transition_diag::stamp(),
             msg: MSG_DISPLAYCHANGE,
-            hwnd,
+            hwnd: WindowHandle::new(hwnd),
             in_swp: crate::ecs::window::is_self_initiated(),
             since_flush_us: transition_diag::since_flush_us(),
         }));
@@ -228,7 +228,6 @@ pub(super) fn WM_SETTINGCHANGE(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::Foundation::HWND;
 
     /// テスト用に `Window` コンポーネント付き Entity を spawn する。
     /// ヘッドレス: `on_window_add` フックはコマンドを deferred enqueue するのみで
@@ -242,7 +241,7 @@ mod tests {
     }
 
     /// WM_CLOSE は対象 Entity を despawn し（`DestroyWindow` 直叩きをしない）、
-    /// `Some(LRESULT(0))`（既定破棄抑止）を返す。
+    /// `Some(0)`（既定破棄抑止）を返す。
     /// ヘッドレス: 実 HWND / メッセージループ不要。
     #[test]
     fn wm_close_despawns_target_entity() {
@@ -254,17 +253,11 @@ mod tests {
             "spawn 直後は Entity が生存しているべき"
         );
 
-        let ret = WM_CLOSE(
-            &world,
-            entity,
-            HWND(std::ptr::null_mut()),
-            WPARAM(0),
-            LPARAM(0),
-        );
+        let ret = WM_CLOSE(&world, entity, std::ptr::null_mut(), 0, 0);
 
         assert_eq!(
             ret,
-            Some(LRESULT(0)),
+            Some(0),
             "WM_CLOSE は既定破棄抑止の Some(LRESULT(0)) を返すべき"
         );
 
@@ -284,18 +277,12 @@ mod tests {
 
         // world を borrow_mut 保持したまま WM_CLOSE を呼ぶ（再入相当）。
         let guard = world.borrow_mut();
-        let ret = WM_CLOSE(
-            &world,
-            entity,
-            HWND(std::ptr::null_mut()),
-            WPARAM(0),
-            LPARAM(0),
-        );
+        let ret = WM_CLOSE(&world, entity, std::ptr::null_mut(), 0, 0);
         drop(guard);
 
         assert_eq!(
             ret,
-            Some(LRESULT(0)),
+            Some(0),
             "再入時も Some(LRESULT(0)) を返す（safe-skip）"
         );
 
@@ -371,19 +358,13 @@ mod tests {
 
         let mut ret = None;
         let out = capture_under_filter(CAPTURE_DIRECTIVES, || {
-            ret = WM_CLOSE(
-                &world,
-                entity,
-                HWND(std::ptr::null_mut()),
-                WPARAM(0),
-                LPARAM(0),
-            );
+            ret = WM_CLOSE(&world, entity, std::ptr::null_mut(), 0, 0);
         });
 
         // 投函契約・窓破棄の正準シグナルは不変（既定破棄抑止のまま）。
         assert_eq!(
             ret,
-            Some(LRESULT(0)),
+            Some(0),
             "陳腐化 id でも既定破棄抑止の Some(LRESULT(0)) を返す（投函契約は不変）"
         );
 
@@ -427,13 +408,7 @@ mod tests {
         let entity = spawn_window_entity(&world);
 
         let out = capture_under_filter(CAPTURE_DIRECTIVES, || {
-            WM_CLOSE(
-                &world,
-                entity,
-                HWND(std::ptr::null_mut()),
-                WPARAM(0),
-                LPARAM(0),
-            );
+            WM_CLOSE(&world, entity, std::ptr::null_mut(), 0, 0);
         });
 
         // 窓破棄の正準シグナル（`world.despawn(entity)`）は不変。

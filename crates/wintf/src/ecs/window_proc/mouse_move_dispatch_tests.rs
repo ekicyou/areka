@@ -6,11 +6,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::WM_MOUSELEAVE;
+use crate::bindings::{DestroyWindow, SendMessageW, WM_MOUSEMOVE};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, SendMessageW, WM_MOUSEMOVE};
 
 use super::super::window_pos::window_pos_transition_tests::{DISPATCH_TARGET, create_test_window};
 use crate::ecs::WindowMessage;
@@ -33,7 +32,7 @@ fn every_mouse_move_arms_the_leave_watch() {
     let entity = world
         .borrow_mut()
         .world_mut()
-        .spawn(WindowHandle { hwnd })
+        .spawn(WindowHandle::new(hwnd))
         .id();
     DISPATCH_TARGET.with(|cell| *cell.borrow_mut() = Some((world.clone(), entity)));
 
@@ -41,12 +40,7 @@ fn every_mouse_move_arms_the_leave_watch() {
         for _ in 0..2 {
             // SAFETY: Win32 境界。同じスレッドの自分の窓へ同期で送る（クライアント座標 (5, 5)）。
             unsafe {
-                SendMessageW(
-                    hwnd,
-                    WM_MOUSEMOVE,
-                    Some(WPARAM(0)),
-                    Some(LPARAM((5 << 16) | 5)),
-                );
+                SendMessageW(hwnd, WM_MOUSEMOVE as u32, 0, (5 << 16) | 5);
             }
         }
     });
@@ -82,10 +76,10 @@ fn mouse_leave_leaves_only_the_window_it_reached() {
     };
     let leave = |target: Entity| {
         let m = WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: WM_MOUSELEAVE,
-            wparam: WPARAM(0),
-            lparam: LPARAM(0),
+            hwnd: std::ptr::null_mut(),
+            msg: WM_MOUSELEAVE as u32,
+            wparam: 0,
+            lparam: 0,
         };
         crate::ecs::dispatch_window_message(&world, target, &m);
     };
@@ -126,7 +120,11 @@ fn failed_drag_window_move_is_logged_as_error() {
     let entity = world.borrow_mut().world_mut().spawn_empty().id();
 
     // Dragging まで進める。窓の文脈は取っ手が無く（空の取っ手になる）、始めの位置があって窓を動かす形。
-    start_preparing(entity, PhysicalPoint::new(10, 20), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(10, 20),
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     start_dragging(PhysicalPoint::new(40, 50));
     let ctx = WindowDragContextResource::new();
     ctx.set(WindowDragContext {
@@ -145,10 +143,10 @@ fn failed_drag_window_move_is_logged_as_error() {
 
     let log = capture_under_filter("wintf::ecs::window_proc::mouse_move=error", || {
         let m = WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: WM_MOUSEMOVE,
-            wparam: WPARAM(0),
-            lparam: LPARAM((60 << 16) | 50),
+            hwnd: std::ptr::null_mut(),
+            msg: WM_MOUSEMOVE as u32,
+            wparam: 0,
+            lparam: (60 << 16) | 50,
         };
         crate::ecs::dispatch_window_message(&world, entity, &m);
     });
@@ -172,10 +170,10 @@ fn mouse_move_to_a_despawned_window_skips_with_debug() {
     let entity = world.borrow_mut().world_mut().spawn(Window::default()).id();
     assert!(world.borrow_mut().world_mut().despawn(entity));
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_MOUSEMOVE,
-        wparam: WPARAM(0),
-        lparam: LPARAM((5 << 16) | 5),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_MOUSEMOVE as u32,
+        wparam: 0,
+        lparam: (5 << 16) | 5,
     };
 
     let (_, events) =

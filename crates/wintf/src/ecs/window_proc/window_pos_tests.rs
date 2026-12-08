@@ -1,3 +1,5 @@
+use crate::bindings::RECT;
+use crate::bindings::WM_DPICHANGED;
 use crate::ecs::WindowMessage;
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::DPI;
@@ -5,8 +7,6 @@ use crate::ecs::world::EcsWorld;
 use bevy_ecs::prelude::Entity;
 use std::cell::RefCell;
 use std::rc::Rc;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::WM_DPICHANGED;
 
 /// 診断手順書が指定する `RUST_LOG`。
 /// 観測点がこの directive で点灯することを機械的に固定するため、リテラルを共有する。
@@ -25,10 +25,10 @@ const DEFAULT_DIRECTIVES: &str = "info";
 /// `suggested` は呼出側が生存させる（LPARAM は生ポインタ）。
 fn dpichanged_message(new_dpi: u16, suggested: &RECT) -> WindowMessage {
     WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_DPICHANGED,
-        wparam: WPARAM(((new_dpi as usize) << 16) | new_dpi as usize),
-        lparam: LPARAM(suggested as *const RECT as isize),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_DPICHANGED as u32,
+        wparam: ((new_dpi as usize) << 16) | new_dpi as usize,
+        lparam: suggested as *const RECT as isize,
     }
 }
 
@@ -311,8 +311,7 @@ fn dispatch_dpichanged_observed(
     let m = dpichanged_message(new_dpi, &suggested);
     let mut handler_result = None;
     let out = capture_under_filter(WRITE_PATH_DIRECTIVES, || {
-        handler_result =
-            crate::ecs::dispatch_window_message(&world, entity, &m).map(|lresult| lresult.0);
+        handler_result = crate::ecs::dispatch_window_message(&world, entity, &m);
     });
 
     // TLS に残る `DpiChangeContext` を回収する。回収は観測そのものであり、
