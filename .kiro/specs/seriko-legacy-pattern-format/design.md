@@ -162,7 +162,7 @@ crates/areka-seriko/src/
 - `crates/areka-seriko/src/settle.rs` — 書き出しの `wait_rng` を常に 0 にし、`settle_time` をその選びで数える。
 - `crates/areka-seriko/src/looper_alloc_tests.rs` — 範囲つきの手作りのシェルで、温まりの後の刻みが確保 0 である場合を足す。
 - `crates/areka-runtime/src/lib.rs` — `entropy_seeds()` を 3 本にし、`wait_rng` を配線して種を `info!` に出す。
-- `Pattern { … }`・`SerikoLoopConfig { … }`・`LoopFrame { … }` を組む所（コンパイラが全部挙げる）— 1 行ずつ: `areka-emo-atlas/src/{manifest.rs, asis_tests.rs, manifest_import_tests.rs, test_support.rs}`・`areka-emo-present/src/presenter_test_support.rs`・`areka-emo-compose` の試験 5 ファイル・`areka-seriko` の試験と `lib_test_support.rs`・`areka-runtime` の試験 6 か所・`areka/src/runtime_tests/spine.rs`。
+- `Pattern { … }`・`SerikoLoopConfig { … }`・`LoopFrame { … }` を組む所（コンパイラが全部挙げる）— 1 行ずつ: `areka-emo-atlas/src/{manifest.rs, asis_tests.rs, manifest_import_tests.rs, test_support.rs}`・`areka-emo-present/src/presenter_test_support.rs`・`areka-emo-compose` の試験 5 ファイル・`areka-seriko` の試験と `lib_test_support.rs`・`areka-runtime` の試験 9 か所・`areka/src/runtime_tests/spine.rs`。
 
 文書（段 2 の後にまとめて・両段の振る舞いを書く）:
 - `doc/ukadoc-coverage/ledger/assets.toml` — 要件 9.3 の行の状態と注記。
@@ -615,6 +615,6 @@ flowchart LR
   9. 起点のたどりで、範囲つきの `always` の間の周は前の周で代表させる（前提: 最小 0 のコマが周によって出ない場合は、起点が本当より遅くなりうる）。
   10. 旧書式の範囲は両端を 10 倍し、その間を 1 ミリ秒刻みで選ぶ（前提: SSP の単位は測れなかった）。
 - **危険**:
-  - `parts.rs` は 974 行。増分を数行に抑え、越えるなら `always` の欄の書き込みを兄弟のファイルへ出す。
-  - 段 2 は `Pattern { … }`・`SerikoLoopConfig { … }` を組む 20 か所あまりに機械的に触れる。移行の後の main の上で行う。
+  - `parts.rs` は 974 行、`looper.rs` は 908 行。どちらも増分を数行に抑え、越えるなら書き足す中身（`always` の欄の書き込み・選びの配線）を兄弟のファイルへ出す。
+  - 段 2 は `Pattern { … }` を組む所と、`SerikoLoopConfig { … }` を組む約 60 か所（多くは試験・`areka-runtime` の試験は 9 か所）に機械的に触れる。移行の後の main の上で行う。最終の一覧はコンパイラが挙げる。
   - 範囲つきの `always` の錨は新しい状態。範囲の無いシェルの道を変えていないことは、今の seriko の試験が全部そのまま緑であることで縛る。
