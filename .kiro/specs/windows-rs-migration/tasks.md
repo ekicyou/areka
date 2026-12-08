@@ -61,7 +61,7 @@
   - _Dispatch: mechanical — 既存の段の形に 2 行を足す_
   - _Requirements: 2.8, 3.3, 8.1_
 
-- [ ] 2. L1: 葉の crate の書き換え
+- [x] 2. L1: 葉の crate の書き換え
 - [x] 2.1 (P) `wintf-winmsg-executor` を束縛へ書き換える
   - 非公開の束縛を読み、`windows::` の道を書き換える。版の番号を変えず、自分の包みだけで組める
   - 窓の取っ手の生の値の口が許可表どおりで、締めの共通の確かめが緑
@@ -103,7 +103,7 @@
   - _Dispatch: mechanical — 道の書き換え_
   - _Requirements: 1.1, 3.1, 11.1_
 
-- [ ] 2.7 葉の上（`areka-shiori-host`・`areka-shiori-client`・`areka-actor`）を書き換える
+- [x] 2.7 葉の上（`areka-shiori-host`・`areka-shiori-client`・`areka-actor`）を書き換える
   - `areka-shiori-client` は 0.101 のメタデータに無い `PROCESS_SYNCHRONIZE` を同じ値で持ち、単体の試験で固定する。試験の側の束縛を使う統合の試験も書き換える
   - 取っ手を作り直す本番の所を crate ごとに 1 か所に保つ
   - x64 と i686 の両方で締めの共通の確かめが緑（i686 の helper を含む）
@@ -334,3 +334,5 @@
 - 2.6: 試験だけの名（lib だけの組み立ての警告 24）: `COINIT`・`COINIT_MULTITHREADED`・`RPC_E_CHANGED_MODE`・`WINCODEC_ERR_PALETTEUNAVAILABLE`・`IEnumString::Next`・`GetMetadataQueryReader`・`GetEnumerator`・試験の `GUID_WICPixelFormat*` 18。0.62 から変わった所: WIC の取り出しは `HRESULT`＋出の引数（`GetPixelFormat`・`GetSize`・`CopyPixels` はポインタと長さ・`HasAlpha`・`SupportsTransparency`）、`CoCreateInstance` は `Option<I>` の出の場所と `&I::IID`（null は手書きの `E_POINTER` へ）、`COINIT_MULTITHREADED` は i32
 - 1.5: 見張りの nightly は `nightly-2026-12-08`。rustdoc は `--document-private-items` で回す（無いと `impl From<bindings::X> for Pub` が JSON から落ちる）。自分の crate の trait の impl は trait が公開の口に在るときだけ歩く。検体は 6 つの漏れと 3 つの漏れでない物。対象は lib の指示書と lib の的を持つ 19 crate。`-Package` は `a,b` の形で複数。並行の席は共有の検体を書き換えない（他の席の較正が赤になる）。Git Bash から `-TargetDir target\x` を渡すと逆斜線が落ちるので PowerShell から回す
 - 列挙の兄弟の定数は指示書で `Type::{Variant}`（例 `APTTYPE::{APTTYPE_MTA}`）と書けば使う変種だけが出る（windows-bindgen 0.101 の `filter`）。兄弟の定数の警告を「落とせない」として残さない
+- 2.7: 生の値から取っ手（HWND・HMODULE とも）を組み直す本番の所は crate に 1 つの非公開の汎用関数 `handle_from_raw<T>(raw: *mut c_void) -> *mut T` に通す（`.cast()` は使わない）。arch で門を掛けた試験だけが使う名は、mod を `#[cfg(test)]` にして試験の fn を `cfg_attr(not(target_arch = "x86"), ignore = "…")` にし、x64 の単体試験の組み立てでも使われる形にする
+- 2.7 試験だけの名: host 24（ATOM…WNDPROC・WM_APP を含む）・client 13。0.62 から: `WAIT_OBJECT_0` は `NTSTATUS(0)` で `.0 as u32` と比べる・Result を返した関数は生の BOOL／HANDLE（`.ok()`・`is_null()`＋`Error::from_thread()`・`== -1`）・`ERROR_ACCESS_DENIED` は `io::Error::last_os_error().raw_os_error()`・`MultiByteToWideChar` 等はポインタと長さ・`PROCESS_SYNCHRONIZE`／`THREAD_SYNCHRONIZE` は `0x0010_0000` を手で持つ

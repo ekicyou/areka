@@ -24,16 +24,24 @@ use areka_shiori_host_ipc::{MsgTag, hwnd_from_u32, send_copydata};
 use common::{HANDSHAKE_TIMEOUT, TestRoot};
 use log_capture_kit::{CapturedEvent, install_global_capture_all};
 use shiori4_host::shiori4::SHIORI_E_PANIC;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
+use bindings::{
+    CloseHandle, CreateToolhelp32Snapshot, GUITHREADINFO, GetCurrentProcessId, GetGUIThreadInfo,
+    GetThreadId, GetWindowThreadProcessId, HANDLE, HWND, OpenThread, TH32CS_SNAPTHREAD,
+    THREADENTRY32, Thread32First, Thread32Next, WAIT_OBJECT_0, WaitForSingleObject,
 };
-use windows::Win32::System::Threading::{
-    GetCurrentProcessId, GetThreadId, OpenThread, THREAD_SYNCHRONIZE, WaitForSingleObject,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetGUIThreadInfo, GetWindowThreadProcessId,
-};
+
+/// `SYNCHRONIZE`（0.101 のメタデータに `THREAD_SYNCHRONIZE` は無い）。
+const THREAD_SYNCHRONIZE: u32 = 0x0010_0000;
 
 const SHORT_QUERY_TIMEOUT: Duration = Duration::from_millis(300);
 const SINK_OVERRUN: Duration = Duration::from_secs(1);
@@ -261,12 +269,17 @@ impl InProc {
             .iter()
             .map(|i| {
                 // SAFETY: 受信窓は生きている。出力のプロセス番号は要らない。
-                unsafe { GetWindowThreadProcessId(HWND(hwnd_from_u32(i.hwnd_u32())), None) }
+                unsafe {
+                    GetWindowThreadProcessId(
+                        hwnd_from_u32(i.hwnd_u32()) as HWND,
+                        core::ptr::null_mut(),
+                    )
+                }
             })
             .collect();
         known.extend(self.helper.iter().map(|h| {
             // SAFETY: JoinHandle が持つスレッドの取っ手は join するまで有効。
-            unsafe { GetThreadId(HANDLE(h.as_raw_handle())) }
+            unsafe { GetThreadId(h.as_raw_handle()) }
         }));
         process_threads()
             .difference(&self.threads_before)
@@ -279,7 +292,8 @@ impl InProc {
 /// このプロセスで今生きているスレッドの番号。
 fn process_threads() -> HashSet<u32> {
     // SAFETY: Win32 境界。取った写しはこの関数の中で閉じる。
-    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) }.expect("スレッドの写し");
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD as u32, 0) };
+    assert_ne!(snap as isize, -1, "スレッドの写し");
     // SAFETY: Win32 境界。自分のプロセスの番号を読むだけ。
     let pid = unsafe { GetCurrentProcessId() };
     let mut entry = THREADENTRY32 {
@@ -288,13 +302,13 @@ fn process_threads() -> HashSet<u32> {
     };
     let mut out = HashSet::new();
     // SAFETY: snap は上で取った写し。entry は dwSize を入れた書き込み先。
-    let mut more = unsafe { Thread32First(snap, &mut entry) }.is_ok();
+    let mut more = unsafe { Thread32First(snap, &mut entry) }.as_bool();
     while more {
         if entry.th32OwnerProcessID == pid {
             out.insert(entry.th32ThreadID);
         }
         // SAFETY: 同上。
-        more = unsafe { Thread32Next(snap, &mut entry) }.is_ok();
+        more = unsafe { Thread32Next(snap, &mut entry) }.as_bool();
     }
     // SAFETY: snap はこの関数が開いた取っ手で、ほかに持ち主はいない。
     let _ = unsafe { CloseHandle(snap) };
@@ -308,7 +322,7 @@ fn is_gui_thread(tid: u32) -> bool {
         ..Default::default()
     };
     // SAFETY: info は cbSize を入れた書き込み先。
-    unsafe { GetGUIThreadInfo(tid, &mut info) }.is_ok()
+    unsafe { GetGUIThreadInfo(tid, &mut info) }.as_bool()
 }
 
 /// 終わったかを後で確かめるためのスレッドの取っ手。
@@ -317,12 +331,14 @@ struct ThreadWatch(HANDLE);
 impl ThreadWatch {
     fn open(tid: u32) -> Self {
         // SAFETY: Win32 境界。待つ権利だけで開く。取っ手は Drop で閉じる。
-        Self(unsafe { OpenThread(THREAD_SYNCHRONIZE, false, tid) }.expect("スレッドを開けない"))
+        let h = unsafe { OpenThread(THREAD_SYNCHRONIZE, false.into(), tid) };
+        assert!(!h.is_null(), "スレッドを開けない");
+        Self(h)
     }
 
     fn ended(&self) -> bool {
         // SAFETY: 取っ手は open で開いたもので、Drop まで有効。
-        (unsafe { WaitForSingleObject(self.0, 0) }) == WAIT_OBJECT_0
+        (unsafe { WaitForSingleObject(self.0, 0) }) == WAIT_OBJECT_0.0 as u32
     }
 }
 

@@ -41,13 +41,11 @@ use areka_shiori_host_ipc::{
     hwnd_from_u32, read_copydata, send_request as ipc_send_request,
 };
 
-use crate::error::HandshakeError;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
+use crate::bindings::{
+    DispatchMessageW, GetWindowThreadProcessId, HWND, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
     TranslateMessage, WM_COPYDATA,
 };
+use crate::error::HandshakeError;
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
@@ -118,7 +116,7 @@ fn resolve_send_target(helper_hwnd_wire: Option<u32>) -> Result<*mut c_void, Sen
 
 /// 窓の生の値を Win32 を呼ぶための `HWND` へ組む（client で `HWND` を組むのはここだけ）。
 pub(crate) fn win32_hwnd(raw: *mut c_void) -> HWND {
-    HWND(raw)
+    raw as HWND
 }
 
 /// WndProc と外側（呼び出し側）で共有する親窓の状態。
@@ -165,7 +163,7 @@ fn hello_rejection(
     if let Some(pid) = s.expected_pid.get() {
         let mut sender_pid = 0u32;
         // SAFETY: sender は任意の値でよい（無効な窓なら 0 を返し sender_pid も 0 のまま）。
-        unsafe { GetWindowThreadProcessId(win32_hwnd(sender), Some(&mut sender_pid)) };
+        unsafe { GetWindowThreadProcessId(win32_hwnd(sender), &mut sender_pid) };
         if sender_pid != pid {
             return Some("hello_from_other_process");
         }
@@ -179,7 +177,7 @@ fn hello_rejection(
 /// **非ブロッキング**（記録／store して即 return・跨プロセス SendMessage を発行しない）。不正フレーム／
 /// 未知タグ／想定外タグは crash させず WARN の記録を残すのみ（上位へ渡さない）。
 fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<isize> {
-    if msg.msg != WM_COPYDATA {
+    if msg.msg != WM_COPYDATA as u32 {
         return None; // 非対象は DefWindowProc へ委譲（closure が None を返すと lib が委譲）。
     }
 
@@ -336,7 +334,7 @@ impl ParentMessageWindow {
                 while !stop.load(Ordering::Relaxed) {
                     // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。hwnd は自窓（生存中）。
                     unsafe {
-                        let _ = PostMessageW(Some(win32_hwnd(hwnd)), 0, WPARAM(0), LPARAM(0));
+                        let _ = PostMessageW(win32_hwnd(hwnd), 0, 0, 0);
                     }
                     std::thread::sleep(HEARTBEAT_INTERVAL);
                 }
@@ -419,7 +417,7 @@ impl ParentMessageWindow {
         let mut msg = MSG::default();
         // SAFETY: msg は本スレッドのスタック上で有効。取り出した msg をそのまま配るだけ。
         unsafe {
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            while PeekMessageW(&mut msg, core::ptr::null_mut(), 0, 0, PM_REMOVE as u32).as_bool() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }

@@ -37,7 +37,7 @@
 //!   （helper 本体の 3 か所と同じ関数・同じ旗）。
 //!
 //! 実 DLL は要らない（proxy を駆動しない）。判定は CPU の種類に依らないが、約 42 秒かかるので
-//! i686 の段でだけ走らせる（`main.rs` の `#[cfg(all(test, target_arch = "x86"))]`）。
+//! i686 の段でだけ走らせる（x86 以外では `#[cfg_attr(not(target_arch = "x86"), ignore)]`）。
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -48,14 +48,14 @@ use areka_shiori_host_ipc::{
     IpcError, MsgTag, ResponseSlot, copydata_payload, encode_hwnd_le, hwnd_from_u32,
     send_copydata_response, send_request,
 };
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, TranslateMessage, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WM_COPYDATA, WNDCLASSEXW,
+use core::ptr::null_mut;
+use windows_core::{PCWSTR, w};
+
+use crate::bindings::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+    GetModuleHandleW, HINSTANCE, HWND, HWND_MESSAGE, MSG, PostMessageW, PostQuitMessage,
+    RegisterClassW, TranslateMessage, WM_APP, WM_COPYDATA, WNDCLASSW,
 };
-use windows::core::w;
 
 use std::time::Duration;
 
@@ -71,7 +71,7 @@ const CAGE_BOUND: Duration = Duration::from_secs(90);
 const HELPER_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// helper 役の窓へ「ループを畳め」と伝える posted メッセージ。
-const WM_CAGE_QUIT: u32 = WM_APP + 1;
+const WM_CAGE_QUIT: u32 = WM_APP as u32 + 1;
 
 /// helper 役が受け取った要求の数（スレッドをまたいで読むため atomic）。
 static HELPER_REQUESTS_SEEN: AtomicU32 = AtomicU32::new(0);
@@ -89,18 +89,18 @@ thread_local! {
 unsafe extern "system" fn host_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if msg == WM_COPYDATA {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    if msg == WM_COPYDATA as u32 {
         // SAFETY: WM_COPYDATA 契約により lparam は有効な COPYDATASTRUCT を指す。
-        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam.0) }
+        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam) }
             && let Ok((MsgTag::Response, p)) = copydata_payload(dw, len, &payload)
         {
             let bytes = p.to_vec();
             HOST_SLOT.with(|slot| slot.store(bytes));
         }
-        return LRESULT(0);
+        return 0;
     }
     // SAFETY: Win32 境界。既定のウィンドウ手続きへ委譲する。
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -110,30 +110,36 @@ unsafe extern "system" fn host_wnd_proc(
 unsafe extern "system" fn helper_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
     if msg == WM_CAGE_QUIT {
         // SAFETY: Win32 境界。自スレッドのループへ終了を積む。
         unsafe { PostQuitMessage(0) };
-        return LRESULT(0);
+        return 0;
     }
-    if msg == WM_COPYDATA {
+    if msg == WM_COPYDATA as u32 {
         // SAFETY: WM_COPYDATA 契約により lparam は有効な COPYDATASTRUCT を指す。
-        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam.0) }
+        if let Some((dw, len, payload)) = unsafe { read_copydata(lparam) }
             && let Ok((MsgTag::Request, p)) = copydata_payload(dw, len, &payload)
         {
             HELPER_REQUESTS_SEEN.fetch_add(1, Ordering::SeqCst);
             let target = hwnd_from_u32(HOST_HWND_WIRE.load(Ordering::SeqCst));
             let body = p.to_vec();
             // 本番の応答経路と同じ関数・同じ旗。
-            if send_copydata_response(target, hwnd.0, MsgTag::Response, &body, ROUND_TRIP_TIMEOUT)
-                .is_err()
+            if send_copydata_response(
+                target,
+                hwnd as *mut c_void,
+                MsgTag::Response,
+                &body,
+                ROUND_TRIP_TIMEOUT,
+            )
+            .is_err()
             {
                 HELPER_RESPONSE_SEND_FAILURES.fetch_add(1, Ordering::SeqCst);
             }
         }
-        return LRESULT(0);
+        return 0;
     }
     // SAFETY: Win32 境界。既定のウィンドウ手続きへ委譲する。
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -141,36 +147,37 @@ unsafe extern "system" fn helper_wnd_proc(
 
 /// 固有名のクラスを 1 度だけ登録して message-only 窓を作る。
 fn create_message_window(
-    class: windows::core::PCWSTR,
-    proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+    class: PCWSTR,
+    proc: unsafe extern "system" fn(HWND, u32, usize, isize) -> isize,
 ) -> HWND {
     // SAFETY: Win32 境界。自プロセス固有名のクラス登録と message-only 窓の生成。
     unsafe {
-        let hinstance: HINSTANCE = GetModuleHandleW(None).expect("GetModuleHandleW").into();
-        let wc = WNDCLASSEXW {
-            cbSize: core::mem::size_of::<WNDCLASSEXW>() as u32,
+        let hinstance: HINSTANCE = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let wc = WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: hinstance,
             lpszClassName: class,
             ..Default::default()
         };
         // 同名クラスの二重登録は 0 を返すが、既に登録済みなら窓は作れる。生成の成否で判定する。
-        let _atom = RegisterClassExW(&wc);
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+        let _atom = RegisterClassW(&wc);
+        let hwnd = CreateWindowExW(
+            0,
             class,
             w!("areka-shiori-hung-cage"),
-            WINDOW_STYLE(0),
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
-            None,
-            Some(hinstance),
-            None,
-        )
-        .expect("message-only 窓の生成に失敗した")
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(!hwnd.is_null(), "message-only 窓の生成に失敗した");
+        hwnd
     }
 }
 
@@ -194,6 +201,10 @@ fn round_trip(host: *mut c_void, helper: *mut c_void, body: &[u8]) -> Result<Vec
 /// 応答方向にも `SMTO_ABORTIFHUNG` が付いていると、往復②が
 /// `second_delivered=false`（`slot.take()` が空＝`Timeout`）で赤になる。
 #[test]
+#[cfg_attr(
+    not(target_arch = "x86"),
+    ignore = "約 42 秒の檻。i686 の段で走らせる: cargo test -p areka-shiori-host --target i686-pc-windows-msvc"
+)]
 fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     let started = Instant::now();
     HELPER_REQUESTS_SEEN.store(0, Ordering::SeqCst);
@@ -203,13 +214,13 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     let (tx, rx) = mpsc::channel::<u32>();
     let helper_thread = std::thread::spawn(move || {
         let hwnd = create_message_window(w!("areka-shiori-hung-cage-helper"), helper_wnd_proc);
-        tx.send(u32::from_le_bytes(encode_hwnd_le(hwnd.0)))
+        tx.send(u32::from_le_bytes(encode_hwnd_le(hwnd as *mut c_void)))
             .expect("helper 役の HWND 送出に失敗した");
         // SAFETY: Win32 境界。WM_QUIT が来るまでメッセージを取り出して配る。
         unsafe {
             let mut msg = MSG::default();
             loop {
-                let got = GetMessageW(&mut msg, None, 0, 0);
+                let got = GetMessageW(&mut msg, null_mut(), 0, 0);
                 if got.0 <= 0 {
                     break; // 0 = WM_QUIT / -1 = エラー。どちらもループを畳む。
                 }
@@ -227,24 +238,24 @@ fn the_response_reaches_a_host_thread_that_has_not_pumped_for_twenty_seconds() {
     // --- ホスト役＝このスレッド。窓を作るが GetMessage は 1 度も呼ばない（本番のアクターと同型）---
     let host_hwnd = create_message_window(w!("areka-shiori-hung-cage-host"), host_wnd_proc);
     HOST_HWND_WIRE.store(
-        u32::from_le_bytes(encode_hwnd_le(host_hwnd.0)),
+        u32::from_le_bytes(encode_hwnd_le(host_hwnd as *mut c_void)),
         Ordering::SeqCst,
     );
 
     // ① 20 秒 pump せず待つ（プロセスは約 20 秒＝猶予期間の内）→ 往復。
     std::thread::sleep(IDLE);
     let uptime_at_first = started.elapsed();
-    let first = round_trip(host_hwnd.0, helper_hwnd, b"first");
+    let first = round_trip(host_hwnd as *mut c_void, helper_hwnd, b"first");
 
     // ② さらに 20 秒 pump せず待つ（プロセスは約 40 秒＝猶予期間の外）→ 往復。
     std::thread::sleep(IDLE);
     let uptime_at_second = started.elapsed();
-    let second = round_trip(host_hwnd.0, helper_hwnd, b"second");
+    let second = round_trip(host_hwnd as *mut c_void, helper_hwnd, b"second");
 
     // --- 後始末（主張の前に必ず畳む。panic しても helper スレッドが残らないようにする）---
     // SAFETY: Win32 境界。自プロセスの窓へ posted メッセージを送り、自スレッドの窓を破棄する。
     unsafe {
-        let _ = PostMessageW(Some(HWND(helper_hwnd)), WM_CAGE_QUIT, WPARAM(0), LPARAM(0));
+        let _ = PostMessageW(helper_hwnd as HWND, WM_CAGE_QUIT, 0, 0);
         let _ = DestroyWindow(host_hwnd);
     }
     let _ = helper_thread.join();

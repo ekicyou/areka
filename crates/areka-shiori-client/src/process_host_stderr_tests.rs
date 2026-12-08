@@ -32,7 +32,7 @@ fn forward_lines_reads_utf8_and_ansi_lines() {
     let lines = forwarded(&input);
 
     // SAFETY: 引数なし・副作用なし。
-    let acp = unsafe { windows::Win32::Globalization::GetACP() };
+    let acp = unsafe { crate::bindings::GetACP() };
     let ansi = match acp {
         932 => "あ".to_owned(),
         1252 => "\u{201A}\u{A0}".to_owned(),

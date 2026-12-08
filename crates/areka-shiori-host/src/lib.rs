@@ -4,6 +4,14 @@
 //! 親とは WM_COPYDATA だけでつながり、`areka-shiori-client` へは依存しない。
 
 // unsafe な FFI は `shiori_proxy` と各モジュールの境界に集約する。
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
 mod discover;
 mod engine;
 mod log;
@@ -127,15 +135,20 @@ fn shiori_name_arg_env() -> Option<String> {
     )
 }
 
+/// 生の値から Win32 の取っ手を組む（この crate で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
+
 /// 自分の標準入力・標準出力・標準エラーの取っ手から受け継ぎの印を落とす。
 ///
 /// 親は helper の標準エラーを管にして読み手のスレッドで記録へ回す。SHIORI が取っ手を受け継ぐ形で
 /// 起こしたプロセスが管の書き口を持ったまま残ると、ゴーストを閉じるたびに親の Drop が読み手を待って
 /// 止まるため、その道をここで断つ。取っ手が無い・失敗は `[helper]` の行で書いて続ける。
 pub fn disinherit_std_handles() {
-    use windows::Win32::Foundation::{HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
-    use windows::Win32::System::Console::{
-        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    use crate::bindings::{
+        GetStdHandle, HANDLE_FLAG_INHERIT, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        SetHandleInformation,
     };
     for (name, which) in [
         ("標準入力", STD_INPUT_HANDLE),
@@ -143,21 +156,21 @@ pub fn disinherit_std_handles() {
         ("標準エラー", STD_ERROR_HANDLE),
     ] {
         // SAFETY: Win32 境界。自分の標準の取っ手を取るだけ。
-        match unsafe { GetStdHandle(which) } {
-            Ok(h) if !h.is_invalid() && !h.0.is_null() => {
-                // SAFETY: Win32 境界。自分の取っ手の受け継ぎの印を落とすだけ。
-                if let Err(e) =
-                    unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) }
-                {
-                    helper_log(&format!(
-                        "[helper] {name}の取っ手の受け継ぎの印を落とせない: {e}"
-                    ));
-                }
-            }
-            Ok(_) => helper_log(&format!(
+        let h = unsafe { GetStdHandle(which) };
+        if h as isize == -1 {
+            let e = windows_core::Error::from_thread();
+            helper_log(&format!("[helper] {name}の取っ手を取れない: {e}"));
+        } else if h.is_null() {
+            helper_log(&format!(
                 "[helper] {name}の取っ手が無い（受け継ぎの印は落とさない）"
-            )),
-            Err(e) => helper_log(&format!("[helper] {name}の取っ手を取れない: {e}")),
+            ));
+        } else if let Err(e) =
+            // SAFETY: Win32 境界。自分の取っ手の受け継ぎの印を落とすだけ。
+            unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT as u32, 0) }.ok()
+        {
+            helper_log(&format!(
+                "[helper] {name}の取っ手の受け継ぎの印を落とせない: {e}"
+            ));
         }
     }
 }

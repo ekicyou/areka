@@ -6,8 +6,8 @@ use std::path::Path;
 use areka_shiori_host_ipc::frames::{LoadAck, V4Method, decode_v4_call, encode_v4_reply};
 use shiori4_host::libloading::{self, os::windows::Library as WinLibrary};
 use shiori4_host::{EntryKind, FromLibraryError, GhostRuntime, LoadError, V3Runtime};
-use windows::Win32::Foundation::HMODULE;
 
+use crate::bindings::HMODULE;
 use crate::discover::{self, FailReason, Step, Tried};
 use crate::log::helper_log;
 use crate::relay_host::RelayHost;
@@ -33,11 +33,11 @@ pub enum ShioriEngine {
 
 fn wrap(module: HMODULE) -> libloading::Library {
     // SAFETY: `module` は `ShioriByteProxy::open` が返した有効な取っ手で、所有ごと包む（以後は Library が放す）。
-    unsafe { WinLibrary::from_raw(module.0 as isize) }.into()
+    unsafe { WinLibrary::from_raw(module as isize) }.into()
 }
 
 fn into_module(lib: libloading::Library) -> HMODULE {
-    HMODULE(WinLibrary::from(lib).into_raw() as *mut c_void)
+    crate::handle_from_raw(WinLibrary::from(lib).into_raw() as *mut c_void)
 }
 
 fn tried(e: &LoadError) -> Tried {

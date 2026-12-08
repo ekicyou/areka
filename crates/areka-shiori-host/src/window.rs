@@ -21,11 +21,11 @@ use areka_shiori_host_ipc::{
     FramingError, IpcError, MsgTag, copydata_payload, encode_hwnd_le, hwnd_from_u32, read_copydata,
     send_copydata, send_copydata_response,
 };
-use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_COPYDATA, WM_NULL};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 #[cfg(test)]
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
+
+use crate::bindings::{GetLastError, PostMessageW, WM_COPYDATA, WM_NULL};
 
 /// 応答送出 `SendMessageTimeoutW` の上限時間。
 ///
@@ -57,7 +57,7 @@ pub(crate) const REQUEST_ERROR_RESPONSE: &[u8] = b"SHIORI/3.0 500 Internal Serve
 /// 付けないので、last error 0 の失敗はその旗以外の原因を疑う手がかりになる。
 fn log_response_send_failure(what: &str, e: &IpcError) {
     // SAFETY: Win32 境界。直前の送出呼び出しが残したスレッド局所のエラー値を読むだけ。
-    let last_error = unsafe { GetLastError() }.0;
+    let last_error = unsafe { GetLastError() };
     helper_log(&format!(
         "[helper] {what} 送出失敗（観測）: {e:?} / last_error={last_error}"
     ));
@@ -67,7 +67,7 @@ fn log_response_send_failure(what: &str, e: &IpcError) {
 /// 置けなければ `[helper]` の行で書いて偽を返す。
 pub(crate) fn wake_self(hwnd: *mut c_void) -> bool {
     // SAFETY: WM_NULL(0) は無害な起こし用メッセージ。無効な窓なら失敗は Err で返る。
-    match unsafe { PostMessageW(Some(HWND(hwnd)), 0, WPARAM(0), LPARAM(0)) } {
+    match unsafe { PostMessageW(crate::handle_from_raw(hwnd), 0, 0, 0) }.ok() {
         Ok(()) => true,
         Err(e) => {
             helper_log(&format!(
@@ -345,11 +345,11 @@ fn load(s: &HelperShared, self_hwnd: *mut c_void, payload: &[u8]) -> LoadAck {
 /// WndProc 本体。RESPONSE の宛先は起動時に決まった `parent_hwnd`、送信元は `self_hwnd`。
 /// 1 通返したらそれ以上の跨プロセス `SendMessage` は発行しない（循環待ちを作らない）。
 fn handle_message(s: &HelperShared, self_hwnd: *mut c_void, msg: &WindowMessage) -> Option<isize> {
-    if msg.msg == WM_NULL {
+    if msg.msg == WM_NULL as u32 {
         pump(s);
         return None;
     }
-    if msg.msg != WM_COPYDATA {
+    if msg.msg != WM_COPYDATA as u32 {
         return None; // None を返すと lib が DefWindowProc へ回す。
     }
 
@@ -561,9 +561,8 @@ mod load_ack_tests;
 #[path = "window_loopback_tests.rs"]
 mod loopback_tests;
 
-// 約 42 秒の檻。判定は OS の振る舞いで CPU の種類に依らないため、helper を配る i686 の段でだけ走らせる
-// （x64 のワークスペース全テストで同じ 42 秒を重ねて払わない）。
-#[cfg(all(test, target_arch = "x86"))]
+// 約 42 秒の檻。どの arch でも組むが、走らせるのは helper を配る i686 の段だけ（x64 では ignore）。
+#[cfg(test)]
 #[path = "window_response_flavor_hung_cage_tests.rs"]
 mod response_flavor_hung_cage_tests;
 

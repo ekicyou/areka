@@ -340,17 +340,14 @@ pub(crate) mod tests {
     // --- request_clean_shutdown_within: 失敗の道と送りの最中の終わり---
 
     use crate::HelperTerminator;
+    use crate::bindings::{
+        COPYDATASTRUCT, OpenProcess, WAIT_OBJECT_0, WM_COPYDATA, WaitForSingleObject,
+    };
     use areka_shiori_host_ipc::{
         encode_hwnd_le, hwnd_from_u32, send_copydata, send_copydata_response,
     };
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::pin::Pin;
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA;
     use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 
     /// 偽の helper が UNLOAD を受けたときのふるまい。
@@ -369,7 +366,7 @@ pub(crate) mod tests {
             WindowType::MessageOnly,
             (),
             move |_: Pin<&()>, msg: WindowMessage| -> Option<isize> {
-                if msg.msg != WM_COPYDATA {
+                if msg.msg != WM_COPYDATA as u32 {
                     return None;
                 }
                 // SAFETY: WM_COPYDATA の lparam は COPYDATASTRUCT を指す（OS の約束）。
@@ -411,15 +408,24 @@ pub(crate) mod tests {
         window
     }
 
+    /// `SYNCHRONIZE`（0.101 のメタデータに `PROCESS_SYNCHRONIZE` は無い）。
+    const PROCESS_SYNCHRONIZE: u32 = 0x0010_0000;
+
+    #[test]
+    fn process_synchronize_keeps_the_winnt_header_value() {
+        assert_eq!(PROCESS_SYNCHRONIZE, 0x0010_0000);
+    }
+
     /// `pid` のプロセスの終わりを 30 秒まで待つ（終わらなければ赤）。
     fn wait_process(pid: u32) {
         // SAFETY: 開いた取っ手は OwnedHandle が閉じる。待つのは借りるだけ。
         unsafe {
-            let process = OpenProcess(PROCESS_SYNCHRONIZE, false, pid).expect("stand-in を開ける");
-            let owned = OwnedHandle::from_raw_handle(process.0);
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, false.into(), pid);
+            assert!(!process.is_null(), "stand-in を開ける");
+            let owned = OwnedHandle::from_raw_handle(process);
             assert_eq!(
-                WaitForSingleObject(HANDLE(owned.as_raw_handle()), 30_000),
-                windows::Win32::Foundation::WAIT_OBJECT_0,
+                WaitForSingleObject(owned.as_raw_handle(), 30_000),
+                WAIT_OBJECT_0.0 as u32,
                 "stand-in が終わらなかった"
             );
         }

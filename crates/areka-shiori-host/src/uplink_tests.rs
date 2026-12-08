@@ -7,15 +7,15 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use areka_shiori_host_ipc::{MsgTag, read_copydata};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
-    WM_COPYDATA, WM_DESTROY, WNDCLASSW,
-};
-use windows::core::w;
+use core::ptr::null_mut;
+use windows_core::{PCWSTR, w};
 
-const CLASS: windows::core::PCWSTR = w!("areka-shiori-host-uplink-tests");
+use crate::bindings::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND, HWND_MESSAGE, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassW, WM_CLOSE, WM_COPYDATA, WM_DESTROY, WNDCLASSW,
+};
+
+const CLASS: PCWSTR = w!("areka-shiori-host-uplink-tests");
 /// 待つ側の上限。重い負荷でも越えない長さにする。
 const BOUND: Duration = Duration::from_secs(10);
 /// 止めた受け手への送りが上限で戻るまで。受け手の手続きが始まるまでの遅れより十分長くする
@@ -39,10 +39,10 @@ std::thread_local! {
 unsafe extern "system" fn recording_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    match msg {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    match msg as i32 {
         WM_COPYDATA => {
             GATE.with(|g| {
                 if let Some(gate) = g.borrow().as_ref() {
@@ -51,15 +51,15 @@ unsafe extern "system" fn recording_wnd_proc(
                 }
             });
             // SAFETY: WM_COPYDATA の配送中に OS が渡した lparam をその中で読む。
-            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam.0) } {
+            if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam) } {
                 RECEIVED.with(|r| r.borrow_mut().push((dw_data, payload)));
             }
-            LRESULT(1)
+            1
         }
         WM_DESTROY => {
             // SAFETY: Win32 境界。自スレッドのループへ終了を積む。
             unsafe { PostQuitMessage(0) };
-            LRESULT(0)
+            0
         }
         // SAFETY: Win32 境界。既定の手続きへ委譲する（WM_CLOSE は窓を壊す）。
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
@@ -92,25 +92,23 @@ fn spawn_receiver(gate: Option<Gate>) -> Receiver {
         // SAFETY: Win32 境界。message-only 窓を作り、WM_QUIT までこのスレッドで回す。
         unsafe {
             let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                0,
                 CLASS,
                 w!("uplink-receiver"),
-                WINDOW_STYLE(0),
                 0,
                 0,
                 0,
                 0,
-                Some(HWND_MESSAGE),
-                None,
-                None,
-                None,
-            )
-            .expect("message-only 窓の生成に失敗した");
-            hwnd_tx
-                .send(hwnd.0 as usize)
-                .expect("hwnd の受け手が居ない");
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            assert!(!hwnd.is_null(), "message-only 窓の生成に失敗した");
+            hwnd_tx.send(hwnd as usize).expect("hwnd の受け手が居ない");
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            while GetMessageW(&mut msg, null_mut(), 0, 0).as_bool() {
                 DispatchMessageW(&msg);
             }
         }
@@ -118,7 +116,7 @@ fn spawn_receiver(gate: Option<Gate>) -> Receiver {
     });
     let raw = hwnd_rx.recv_timeout(BOUND).expect("窓が建たなかった");
     Receiver {
-        hwnd: HWND(raw as *mut core::ffi::c_void),
+        hwnd: raw as HWND,
         done,
         handle,
     }
@@ -126,7 +124,7 @@ fn spawn_receiver(gate: Option<Gate>) -> Receiver {
 
 impl Receiver {
     fn wire(&self) -> u32 {
-        self.hwnd.0 as usize as u32
+        self.hwnd as usize as u32
     }
 
     fn start(&self, send_timeout: Duration) -> Uplink {
@@ -135,7 +133,8 @@ impl Receiver {
 
     fn close(self) -> Received {
         // SAFETY: Win32 境界。WM_CLOSE → DefWindowProcW が窓を壊し WM_DESTROY で抜ける。
-        unsafe { PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        unsafe { PostMessageW(self.hwnd, WM_CLOSE as u32, 0, 0) }
+            .ok()
             .expect("PostMessageW");
         let received = self
             .done

@@ -20,7 +20,6 @@ windows_core::link!("kernel32.dll" "system" fn MultiByteToWideChar(codepage : UI
 windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostQuitMessage(nexitcode : i32));
-windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn RegisterClassW(lpwndclass : *const WNDCLASSW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("kernel32.dll" "system" fn SetHandleInformation(hobject : HANDLE, dwmask : DWORD, dwflags : DWORD) -> windows_core::BOOL);
@@ -137,27 +136,6 @@ pub const WM_CLOSE: i32 = 16;
 pub const WM_COPYDATA: i32 = 74;
 pub const WM_DESTROY: i32 = 2;
 pub const WM_NULL: i32 = 0;
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct WNDCLASSEXW {
-    pub cbSize: UINT,
-    pub style: UINT,
-    pub lpfnWndProc: WNDPROC,
-    pub cbClsExtra: i32,
-    pub cbWndExtra: i32,
-    pub hInstance: HINSTANCE,
-    pub hIcon: HICON,
-    pub hCursor: HCURSOR,
-    pub hbrBackground: HBRUSH,
-    pub lpszMenuName: windows_core::PCWSTR,
-    pub lpszClassName: windows_core::PCWSTR,
-    pub hIconSm: HICON,
-}
-impl Default for WNDCLASSEXW {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
-    }
-}
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct WNDCLASSW {

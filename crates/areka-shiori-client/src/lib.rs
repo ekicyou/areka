@@ -6,7 +6,7 @@
 //!
 //! # モジュール構成
 //! - [`process_host`] — `ProcessHost`（helper spawn / 非ブロッキング生存監視 /
-//!   終了分類）。判定の純ロジックは `std::process` の上だけで組み、`windows` は起こし方
+//!   終了分類）。判定の純ロジックは `std::process` の上だけで組み、Win32 の束縛は起こし方
 //!   （`CREATE_NO_WINDOW`・Job Object）と待ち方・標準エラーの読みに使う。
 //! - [`parent_window`] — `ParentMessageWindow`（HELLO ハンドシェイク観測 /
 //!   `pump_until_hello_or`）。`wintf-winmsg-executor` の message-only 窓。
@@ -25,6 +25,14 @@
 #[cfg(test)]
 extern crate self as areka_shiori_client;
 
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
 /// 通信の文字コード（`Charset`）・ラベル解決の失敗理由（`LabelError`）・
 /// セッションの交渉状態（`CharsetNegotiator`）と復号方針（`CharsetPolicy`）。
 pub mod charset;

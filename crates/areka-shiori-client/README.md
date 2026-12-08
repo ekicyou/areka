@@ -90,8 +90,8 @@ cargo tree -p areka-shiori-host --target i686-pc-windows-msvc
 
 直接の依存は次のとおりで、pasta・pilot は現れない。
 
-- `areka-shiori-host-ipc`: `windows` / `thiserror`
-- `areka-shiori-client`: `areka-shiori-host-ipc` / `encoding_rs` / `wintf-winmsg-executor` / `thiserror` / `tracing` / `windows`
-- `areka-shiori-host`: `areka-shiori-host-ipc` / `wintf-winmsg-executor` / `windows`
+- `areka-shiori-host-ipc`: `windows-core` / `thiserror`
+- `areka-shiori-client`: `areka-shiori-host-ipc` / `encoding_rs` / `wintf-winmsg-executor` / `thiserror` / `tracing` / `windows-core`
+- `areka-shiori-host`: `areka-shiori-host-ipc` / `wintf-winmsg-executor` / `windows-core`
 
 SHIORI DLL を読むのは helper（`LoadLibraryExW`）だけで、host は DLL を読まない。

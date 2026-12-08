@@ -1,8 +1,8 @@
 use super::*;
+use crate::bindings::{COPYDATASTRUCT, HWND, SendMessageW};
 use crate::proxy_test_support::copy_testdll_into_unique_target_dir;
 use areka_shiori_host_ipc::frames::{LoadAck, QUERY_TIMEOUT};
 use std::rc::Rc;
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 
 const LEGACY_ACK: u8 = LoadAck::Legacy.as_byte();
 
@@ -22,7 +22,7 @@ pub(super) fn stand_in_parent() -> (Window<()>, ParentRecord) {
         WindowType::MessageOnly,
         (),
         move |_state: Pin<&()>, msg: WindowMessage| -> Option<isize> {
-            if msg.msg != WM_COPYDATA {
+            if msg.msg != WM_COPYDATA as u32 {
                 return None;
             }
             // SAFETY: WM_COPYDATA 契約。
@@ -316,11 +316,11 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
         };
         // SAFETY: helper.hwnd() は有効。&cds は本呼び出し中生存。
         unsafe {
-            let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                HWND(helper.hwnd()),
-                WM_COPYDATA,
-                Some(windows::Win32::Foundation::WPARAM(parent.hwnd() as usize)),
-                Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
+            let _ = SendMessageW(
+                helper.hwnd() as HWND,
+                WM_COPYDATA as u32,
+                parent.hwnd() as usize,
+                &cds as *const COPYDATASTRUCT as isize,
             );
         }
     }
@@ -343,10 +343,10 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
     for _ in 0..PUMP_N {
         unsafe {
             let _ = PostMessageW(
-                Some(HWND(helper.hwnd())),
+                helper.hwnd() as HWND,
                 0, // WM_NULL
-                windows::Win32::Foundation::WPARAM(0),
-                LPARAM(0),
+                0,
+                0,
             );
         }
     }
@@ -379,44 +379,41 @@ fn loopback_hello_request_proxy_driven_and_bounded_loop() {
 #[test]
 #[cfg(target_arch = "x86")]
 fn std_handles_are_not_inherited() {
-    use windows::Win32::Foundation::{
-        GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation,
+    use crate::bindings::{
+        GetHandleInformation, GetStdHandle, HANDLE, HANDLE_FLAG_INHERIT, STD_ERROR_HANDLE,
+        SetHandleInformation,
     };
-    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+    const INHERIT: u32 = HANDLE_FLAG_INHERIT as u32;
 
     fn flags(h: HANDLE) -> u32 {
         let mut f = 0u32;
         // SAFETY: Win32 境界。生きている標準エラーの取っ手の印を読むだけ。
-        unsafe { GetHandleInformation(h, &mut f) }.expect("GetHandleInformation に失敗");
+        unsafe { GetHandleInformation(h, &mut f) }
+            .ok()
+            .expect("GetHandleInformation に失敗");
         f
     }
 
     // SAFETY: Win32 境界。自分の標準エラーの取っ手を取るだけ。
-    let h = unsafe { GetStdHandle(STD_ERROR_HANDLE) }.expect("GetStdHandle に失敗");
-    assert!(
-        !h.is_invalid() && !h.0.is_null(),
-        "テストのプロセスに標準エラーの取っ手が無い"
-    );
+    let h = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+    assert_ne!(h as isize, -1, "GetStdHandle に失敗");
+    assert!(!h.is_null(), "テストのプロセスに標準エラーの取っ手が無い");
     let original = flags(h);
     // SAFETY: Win32 境界。自分の取っ手の受け継ぎの印を立てるだけ。
-    unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
+    unsafe { SetHandleInformation(h, INHERIT, INHERIT) }
+        .ok()
         .expect("受け継ぎの印を立てられない");
-    assert_ne!(flags(h) & HANDLE_FLAG_INHERIT.0, 0, "前提: 印が立っている");
+    assert_ne!(flags(h) & INHERIT, 0, "前提: 印が立っている");
 
     disinherit_std_handles();
     let after = flags(h);
 
     // SAFETY: Win32 境界。元の印へ戻す。
-    unsafe {
-        SetHandleInformation(
-            h,
-            HANDLE_FLAG_INHERIT.0,
-            HANDLE_FLAGS(original & HANDLE_FLAG_INHERIT.0),
-        )
-    }
-    .expect("元の印へ戻せない");
+    unsafe { SetHandleInformation(h, INHERIT, original & INHERIT) }
+        .ok()
+        .expect("元の印へ戻せない");
     assert_eq!(
-        after & HANDLE_FLAG_INHERIT.0,
+        after & INHERIT,
         0,
         "disinherit_std_handles の後も標準エラーに受け継ぎの印が残っている"
     );
@@ -502,7 +499,7 @@ fn an_empty_copydata_is_counted_as_bad() {
     let s = HelperShared::new(0, PathBuf::new(), String::new(), QUERY_TIMEOUT);
     let msg = WindowMessage {
         hwnd: std::ptr::null_mut(),
-        msg: WM_COPYDATA,
+        msg: WM_COPYDATA as u32,
         wparam: 0,
         lparam: 0,
     };
