@@ -1,0 +1,65 @@
+# Brief: idle-talk-growth
+
+## Problem
+areka を待機させたまま置くと、ゴーストが自分から話すたびに、areka のメモリが少しずつ増え続ける。増え方は小さいが止まらないので、何日も起動したままにすると増えた分がたまる。v0.2.0 のリリースの前に必ず終える、最優先の仕事。
+
+## Current State
+- `idle-alloc-churn` の直しの後（origin/main を取り込んだ `3a486b9d6` の release・emo2）の判定の走り:
+  - 1 時間の走り（`mem verdict`）: `rising`。後半の 30 分の private の底の傾きは 0.0169 MB/分（1 日約 24 MB）で、上限の 0.010 MB/分（14.4 MB/日）を超える。diff は 0.561 MB（上限 0.300 MB）。直す前の 0.0300 MB/分からは約半分になった。
+  - 後半の伸びを後半のトークの回数（77 回）で割ると、1 回あたり約 6.8 KB で、トークの数に比例する。`idle-alloc-churn` の 12.2 の直し（トークの終わりに長いトークの容量を返す）の前後で、後半の傾きは変わらなかった（0.0146 → 0.0169 MB/分）。
+  - 既定の窓（定常の始まりから 10 分後・20 分）のヒープの記録: `areka_steps=7`（直す前 13）。残る段は 32〜132 KB で、大きいのは 104 KB（留め具 31）と 132 KB（留め具 14）。
+- 写しと読みは `.kiro/specs/idle-alloc-churn/results/`（`hour-merged/`・`heap-14c/`・`record.md` の「main を取り込んだ判定の走り」と「結び」）。
+- 待機の毎フレームの確保 0 と、トークの残骸 0・高水位の残りは、`idle-alloc-churn` の檻（`crates/areka/src/runtime_tests/alloc_idle_tests.rs`・`alloc_talk_tests.rs`）が数で固定している。ただし `alloc_talk_tests.rs` の檻は emo2 の短いトークと行の多いトークを dispatcher へ直に送るだけで、次の道を通らない:
+  - SHIORI を通るトーク（kanade の経路・呼び出しの記録）
+  - 選択肢
+  - 字の装飾
+  - 箱の文字
+  - バルーンの時間切れ
+
+## Desired Outcome
+- 既定の窓のヒープの記録で `areka_steps=0`（areka 自身か、areka が呼ぶ外の部品に帰す段が 0）。
+- 同じ実行体の 1 時間の走りで `mem verdict=settled`。判定の式と上限は変えない。
+- トーク 1 回ごとに残る物の持ち主が、確保の場所と寿命で特定され、解放か使い回しの仕組みが無い物は無くなっている。
+- 直した道は、確保を数える檻で固定されている。
+
+## Approach
+1. 1 時間の走りの後半のトークごとの増えを、短い窓のヒープの記録で留め具と確保の場所へ帰す（`tools/perf/heap-trace.ps1`・`heap-map.py`）。
+2. `alloc_talk_tests.rs` の足場に、SHIORI を通るトークと、檻の届かない道（選択肢・字の装飾・箱の文字・バルーンの時間切れ）を足して数える。
+3. 解放か使い回しの仕組みが無い物を、作りで取り除く。
+
+## Scope
+- **In**:
+  - トークごとに残る確保の特定と取り除き
+  - 檻の届かない道への檻の追加
+  - 判定の窓の残る段の帰属
+  - 1 時間の走りで `settled` を確かめること
+- **Out**:
+  - 上限まで伸びて、その後は使い回される控え（bevy の実体の番号の使い回し＝`bevy_ecs` 0.19.1 `entity/remote_allocator.rs` の `local_free` が 128 個で共有の空き一覧へ返る、など）。リークではないので直さない。
+  - 外の crate の改変（フォークも `[patch]` もしない）。
+
+## Boundary Candidates
+- トークの経路の持ち主（kanade の SHIORI の呼び出しと記録、`areka-sakura` の合図の変換、`areka-emo-text` の文字の層、`areka-runtime` のバルーンの表示の決め）
+- 確保を数える檻の足場（`crates/areka/src/runtime_tests/`）
+- ヒープの記録の道具（`tools/perf/`）。読みを足す時だけ。
+
+## Out of Boundary
+- 待機の毎フレームの確保 0（`idle-alloc-churn` が固定済み。壊さないことだけを確かめる）
+- MCP の記録の履歴の上限（`log-history-byte-cap`・着地済み）と、字の幅の控えの上限（`dwrite-metrics-cache-cap`・着地済み）
+- windows-rs の移行（`windows-rs-migration`）
+
+## Upstream / Downstream
+- **Upstream**: `idle-alloc-churn`（檻・足場・道具・直し）、`idle-memory-growth`（判定の走りと `mem verdict` の式）
+- **Downstream**: `windows-rs-migration`（v0.2.0 の後段。この spec と触るファイルが重なりうるので、この spec の着地の後に単独）、`/release 0.2.0`
+
+## Existing Spec Touchpoints
+- **Extends**: `idle-alloc-churn` の残り（その 14.2 の完了の基準＝`areka_steps=0` と `settled` を、この spec が引き継ぐ）
+- **Adjacent**: `windows-rs-migration`
+
+## Constraints
+- **リークの定義**: 解放または使い回しの仕組みが存在しないこと。上限があり、その後は使い回される控えは直さない。仕組みがあるかは、外の crate のソースで確かめてから決める。
+- **残す直し**: トークの終わりに長いトークの容量を待機の大きさへ返す直し（`idle-alloc-churn` 12.2）は残す。過去のトークの長さで待機のメモリが変わらないようにするため。
+- **走りの扱い**: メモリを観測するだけの走り（1 時間の走り・ヒープの記録）は、机なし・伝言なし・帯なしで並走する。CPU の数は参考にしない。走りの根と ETL はワークツリーの `target\` の下だけ。
+- **ヒープの記録の仲介役**: タスクスケジューラの `areka-heap-trace`（`C:\ProgramData\areka-heap-trace\`）を使う。今は開発者が止めている（無効にした）ので、この spec でヒープの記録を取る前に、開発者に管理者の端末で `schtasks /change /tn areka-heap-trace /enable` を打ってもらう。外すのはこの spec の完了の時で、開発者がメインの作業コピーで `tools\perf\heap-trace-broker-install.ps1 -Uninstall` を打つ。
+- **檻**: 確保を数える檻は `alloc-count-kit` を変えず、受け手を包む形（`DiagChannelsOff` など）で使う。
+- **直し方**: 1 フレーム遅らせる直しはしない。写す物を安くする直しを先に考える。
+- **温め**: 檻の温めで本番の伸びを隠さない。長いトークは、温めで取った容量の段を確実に越える長さにする。
