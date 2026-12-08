@@ -3,8 +3,8 @@
 //! ほかの失敗が空の成功に化けず `error!` を 1 行残して `Err` になることを確かめる。
 
 use super::*;
+use crate::bindings::E_FAIL;
 use log_capture_kit::count_levels;
-use windows::Win32::Foundation::E_FAIL;
 
 #[test]
 fn sizing_outcome_ok_means_no_clusters() {
@@ -16,7 +16,7 @@ fn sizing_outcome_ok_means_no_clusters() {
 #[test]
 fn sizing_outcome_insufficient_buffer_means_continue() {
     let (r, counts) =
-        count_levels(|| sizing_outcome(Err(ERROR_INSUFFICIENT_BUFFER.to_hresult().into())));
+        count_levels(|| sizing_outcome(Err(WIN32_ERROR(ERROR_INSUFFICIENT_BUFFER as u32).into())));
     assert!(r.unwrap());
     assert_eq!(counts.error, 0);
 }

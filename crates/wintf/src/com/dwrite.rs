@@ -1,14 +1,38 @@
-use windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
-use windows::Win32::Graphics::DirectWrite::*;
-use windows::core::*;
+use core::ffi::c_void;
+
+use windows_core::{Error, Interface, PCWSTR, Param, Result, WIN32_ERROR};
+
+use crate::bindings::{
+    DWRITE_CLUSTER_METRICS, DWRITE_FACTORY_TYPE, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE,
+    DWRITE_FONT_WEIGHT, DWRITE_OVERHANG_METRICS, DWriteCreateFactory, E_POINTER,
+    ERROR_INSUFFICIENT_BUFFER, IDWriteFactory2, IDWriteFontCollection, IDWriteTextFormat,
+    IDWriteTextLayout,
+};
+use crate::com::shared::DWriteFactory2;
 
 /// DWriteCreateFactory
-pub fn dwrite_create_factory(factorytype: DWRITE_FACTORY_TYPE) -> Result<IDWriteFactory2> {
-    unsafe { DWriteCreateFactory(factorytype) }
+pub fn dwrite_create_factory(factorytype: i32) -> Result<DWriteFactory2> {
+    create_factory(factorytype).map(DWriteFactory2::new)
 }
 
-pub trait DWriteFactoryExt {
+fn create_factory(factorytype: DWRITE_FACTORY_TYPE) -> Result<IDWriteFactory2> {
+    let mut factory: Option<IDWriteFactory2> = None;
+    // SAFETY: 出の場所は `Option<IDWriteFactory2>`（null の COM のポインタと同じ表現）で、渡す IID はその型の IID。
+    // 成功なら COM が参照 1 つを書き、`Option` が解放を引き受ける。
+    unsafe {
+        DWriteCreateFactory(
+            factorytype,
+            &IDWriteFactory2::IID,
+            (&mut factory as *mut Option<IDWriteFactory2>).cast::<*mut c_void>(),
+        )
+        .ok()?;
+    }
+    factory.ok_or_else(|| Error::from_hresult(E_POINTER))
+}
+
+pub(crate) trait DWriteFactoryExt {
     /// CreateTextFormat
+    #[allow(clippy::too_many_arguments)]
     fn create_text_format<P0, P1>(
         &self,
         fontfamilyname: P0,
@@ -51,15 +75,19 @@ impl DWriteFactoryExt for IDWriteFactory2 {
         P0: Param<PCWSTR>,
         P1: Param<IDWriteFontCollection>,
     {
+        // SAFETY: 2 つの文字列は null か NUL で終わる UTF-16 で、`family`・`locale` が呼び出しの間生かす。
+        // 書体の集まりは呼び出しの間生きている引数で、作った書式は戻りの Result が持つ。
         unsafe {
+            let family = fontfamilyname.param();
+            let locale = localename.param();
             self.CreateTextFormat(
-                fontfamilyname,
+                family.abi().0,
                 fontcollection,
                 fontweight,
                 fontstyle,
                 fontstretch,
                 fontsize,
-                localename,
+                locale.abi().0,
             )
         }
     }
@@ -74,6 +102,8 @@ impl DWriteFactoryExt for IDWriteFactory2 {
     where
         P0: Param<PCWSTR>,
     {
+        // SAFETY: `text` は null か NUL で終わる UTF-16 を指し、`as_wide` は非 null のときだけ読む。
+        // 切り出した列と書式は呼び出しの間生きている。
         unsafe {
             let text_param = text.param();
             let text_pcwstr = text_param.abi();
@@ -85,7 +115,13 @@ impl DWriteFactoryExt for IDWriteFactory2 {
                 text_pcwstr.as_wide()
             };
 
-            self.CreateTextLayout(text_slice, text_format, max_width, max_height)
+            self.CreateTextLayout(
+                text_slice.as_ptr(),
+                text_slice.len() as u32,
+                text_format,
+                max_width,
+                max_height,
+            )
         }
     }
 }
@@ -94,7 +130,7 @@ impl DWriteFactoryExt for IDWriteFactory2 {
 // DWriteTextLayoutExt - クラスタメトリクス取得API
 // ============================================================
 
-pub trait DWriteTextLayoutExt {
+pub(crate) trait DWriteTextLayoutExt {
     /// クラスタメトリクス取得
     fn get_cluster_metrics(&self) -> Result<Vec<DWRITE_CLUSTER_METRICS>>;
 
@@ -111,26 +147,34 @@ pub trait DWriteTextLayoutExt {
 
 impl DWriteTextLayoutExt for IDWriteTextLayout {
     fn get_cluster_metrics(&self) -> Result<Vec<DWRITE_CLUSTER_METRICS>> {
-        unsafe {
-            // まず大きさだけを問い合わせる（塊があれば「入れ物が足りない」が返る）
-            let mut actual_count = 0u32;
-            if !sizing_outcome(self.GetClusterMetrics(None, &mut actual_count))?
-                || actual_count == 0
-            {
-                return Ok(Vec::new());
-            }
-
-            let mut metrics = vec![DWRITE_CLUSTER_METRICS::default(); actual_count as usize];
-            self.GetClusterMetrics(Some(&mut metrics), &mut actual_count)?;
-            metrics.truncate(actual_count as usize);
-
-            Ok(metrics)
+        // まず大きさだけを問い合わせる（塊があれば「入れ物が足りない」が返る）
+        let mut actual_count = 0u32;
+        // SAFETY: 入れ物なし・最大 0 で数だけを `actual_count` へ書かせる。
+        let sizing = unsafe { self.GetClusterMetrics(None, 0, &mut actual_count) };
+        if !sizing_outcome(sizing.ok())? || actual_count == 0 {
+            return Ok(Vec::new());
         }
+
+        let mut metrics = vec![DWRITE_CLUSTER_METRICS::default(); actual_count as usize];
+        // SAFETY: `metrics` は `metrics.len()` 個の要素を持ち、その数を最大として渡す。
+        unsafe {
+            self.GetClusterMetrics(
+                Some(metrics.as_mut_ptr()),
+                metrics.len() as u32,
+                &mut actual_count,
+            )
+        }
+        .ok()?;
+        metrics.truncate(actual_count as usize);
+
+        Ok(metrics)
     }
 
     fn get_overhang_metrics(&self) -> Result<DWRITE_OVERHANG_METRICS> {
+        let mut overhangs = DWRITE_OVERHANG_METRICS::default();
         // SAFETY: GetOverhangMetrics は out 構造体を書き込むだけ（レイアウトは内部で確定される）。
-        unsafe { self.GetOverhangMetrics() }
+        unsafe { self.GetOverhangMetrics(&mut overhangs) }.ok()?;
+        Ok(overhangs)
     }
 }
 
@@ -140,7 +184,9 @@ impl DWriteTextLayoutExt for IDWriteTextLayout {
 fn sizing_outcome(r: Result<()>) -> Result<bool> {
     match r {
         Ok(()) => Ok(false),
-        Err(e) if e.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => Ok(true),
+        Err(e) if e.code() == WIN32_ERROR(ERROR_INSUFFICIENT_BUFFER as u32).to_hresult() => {
+            Ok(true)
+        }
         Err(e) => {
             tracing::error!(error = %e, "GetClusterMetrics の大きさの問い合わせが失敗した");
             Err(e)
@@ -151,3 +197,7 @@ fn sizing_outcome(r: Result<()>) -> Result<bool> {
 #[cfg(test)]
 #[path = "dwrite_cluster_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dwrite_ext_tests.rs"]
+mod ext_tests;

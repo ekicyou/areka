@@ -1,14 +1,17 @@
-//! `src/com/dwrite.rs` の DirectWrite ラッパーのヘッドレステスト。
+//! DirectWrite の拡張の trait のヘッドレステスト。
 //!
 //! DirectWrite はフォントシステムのみで GPU デバイスを要しないため
 //! ヘッドレスで全経路を検証できる。`create_text_layout` の手書き
 //! wcslen ループ（null / 空文字列 / 多バイト / サロゲートペア）を重点的に固定する。
 
-use windows::Win32::Graphics::DirectWrite::*;
-use windows::core::*;
-use wintf::com::dwrite::*;
+use super::*;
+use crate::bindings::{
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL,
+};
+use windows_core::w;
 
-fn make_factory() -> IDWriteFactory2 {
+fn make_factory() -> DWriteFactory2 {
     dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWriteCreateFactory")
 }
 
@@ -28,8 +31,9 @@ fn make_format(factory: &IDWriteFactory2) -> IDWriteTextFormat {
 
 fn make_layout(text: PCWSTR) -> IDWriteTextLayout {
     let factory = make_factory();
-    let format = make_format(&factory);
+    let format = make_format(factory.get());
     factory
+        .get()
         .create_text_layout(text, &format, 1000.0, 1000.0)
         .expect("CreateTextLayout")
 }
@@ -41,7 +45,7 @@ fn make_layout(text: PCWSTR) -> IDWriteTextLayout {
 #[test]
 fn dwrite_factory_and_text_format_can_be_created_headless() {
     let factory = make_factory();
-    let _format = make_format(&factory);
+    let _format = make_format(factory.get());
 }
 
 // ============================================================

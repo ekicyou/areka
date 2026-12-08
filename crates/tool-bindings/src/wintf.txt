@@ -216,6 +216,7 @@
   E_FAIL
   E_INVALIDARG
   E_NOTIMPL
+  E_POINTER
   E_UNEXPECTED
   EndDeferWindowPos
   EnumDisplayMonitors
@@ -225,11 +226,28 @@
   GA_ROOT
   GCLP_HMODULE
   GENERIC_READ
+  GUID_WICPixelFormat128bppPRGBAFloat
+  GUID_WICPixelFormat128bppRGBAFloat
+  GUID_WICPixelFormat16bppBGRA5551
   GUID_WICPixelFormat1bppIndexed
+  GUID_WICPixelFormat24bppBGR
   GUID_WICPixelFormat2bppIndexed
+  GUID_WICPixelFormat32bppBGR
   GUID_WICPixelFormat32bppBGRA
   GUID_WICPixelFormat32bppPBGRA
+  GUID_WICPixelFormat32bppPRGBA
+  GUID_WICPixelFormat32bppRGBA
+  GUID_WICPixelFormat32bppRGBA1010102
+  GUID_WICPixelFormat32bppRGBA1010102XR
+  GUID_WICPixelFormat40bppCMYKAlpha
+  GUID_WICPixelFormat48bppRGB
   GUID_WICPixelFormat4bppIndexed
+  GUID_WICPixelFormat64bppBGRA
+  GUID_WICPixelFormat64bppPBGRA
+  GUID_WICPixelFormat64bppPRGBA
+  GUID_WICPixelFormat64bppRGBA
+  GUID_WICPixelFormat64bppRGBAHalf
+  GUID_WICPixelFormat8bppGray
   GUID_WICPixelFormat8bppIndexed
   GUITHREADINFO
   GWLP_HWNDPARENT
@@ -316,6 +334,7 @@
   ID2D1Image
   ID2D1Layer
   ID2D1PathGeometry
+  ID2D1RenderTarget
   ID2D1SolidColorBrush
   ID3D11Device
   ID3D11Device4
@@ -323,6 +342,7 @@
   ID3D11Texture2D
   IDC_ARROW
   IDC_CROSS
+  IDWriteFactory
   IDWriteFactory2
   IDWriteFontCollection
   IDWriteTextFormat
@@ -331,6 +351,7 @@
   IDXGIDevice
   IDXGIDevice4
   IDXGISurface
+  IDisplayInformationStaticsInterop
   IMAGE_CURSOR
   INFINITE
   INITCOMMONCONTROLSEX
@@ -342,6 +363,7 @@
   IWICBitmapFrameDecode
   IWICBitmapSource
   IWICFormatConverter
+  IWICImagingFactory
   IWICImagingFactory2
   IWICPalette
   IWICPixelFormatInfo2
@@ -386,6 +408,7 @@
   RegisterWaitForSingleObject
   ReleaseCapture
   ReleaseDC
+  RtlGetVersion
   SIZE
   SM_CXCURSOR
   SM_CXVIRTUALSCREEN
@@ -483,6 +506,7 @@
   WICDecodeMetadataCacheOnDemand
   WICDecodeOptions
   WICRect
+  WINCODEC_ERR_PALETTEUNAVAILABLE
   WINDOWPOS
   WM_ACTIVATE
   WM_ACTIVATEAPP

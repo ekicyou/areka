@@ -4,7 +4,7 @@
 //! 指示は `rustc-link-arg-examples` で出すので、ライブラリ・テストの exe・wintf を使う側の exe には
 //! 届かない。リンカが MSVC のときだけ出す。
 //!
-//! テストの `wic_test.rs` が読む areka-emo-atlas のパレットの見本が在るとき（ワークスペースの中）だけ
+//! テストの `src/com/wic_ext_tests.rs` が読む areka-emo-atlas のパレットの見本が在るとき（ワークスペースの中）だけ
 //! `cfg(areka_palette_samples)` を立てる。無いとき（crates.io から取った wintf など）は 6 本を「無視」にする。
 
 fn main() {

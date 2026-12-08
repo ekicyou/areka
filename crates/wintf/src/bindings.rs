@@ -97,6 +97,7 @@ windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WN
 windows_core::link!("kernel32.dll" "system" fn RegisterWaitForSingleObject(phnewwaitobject : PHANDLE, hobject : HANDLE, callback : WAITORTIMERCALLBACK, context : PVOID, dwmilliseconds : ULONG, dwflags : ULONG) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ReleaseCapture() -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ReleaseDC(hwnd : HWND, hdc : HDC) -> i32);
+windows_core::link!("ntdll.dll" "system" fn RtlGetVersion(lpversioninformation : PRTL_OSVERSIONINFOW) -> windows_core::NTSTATUS);
 windows_core::link!("user32.dll" "system" fn ScreenToClient(hwnd : HWND, lppoint : LPPOINT) -> windows_core::BOOL);
 windows_core::link!("gdi32.dll" "system" fn SelectObject(hdc : HDC, h : HGDIOBJ) -> HGDIOBJ);
 windows_core::link!("user32.dll" "system" fn SendInput(cinputs : UINT, pinputs : LPINPUT, cbsize : i32) -> UINT);
@@ -2093,6 +2094,13 @@ pub type D2D1_ARC_SIZE = i32;
 pub const D2D1_ARC_SIZE_SMALL: D2D1_ARC_SIZE = 0;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct D2D1_BITMAP_BRUSH_PROPERTIES {
+    pub extendModeX: D2D1_EXTEND_MODE,
+    pub extendModeY: D2D1_EXTEND_MODE,
+    pub interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct D2D1_BITMAP_BRUSH_PROPERTIES1 {
     pub extendModeX: D2D1_EXTEND_MODE,
     pub extendModeY: D2D1_EXTEND_MODE,
@@ -2106,6 +2114,13 @@ pub const D2D1_BITMAP_OPTIONS_FORCE_DWORD: D2D1_BITMAP_OPTIONS = -1;
 pub const D2D1_BITMAP_OPTIONS_GDI_COMPATIBLE: D2D1_BITMAP_OPTIONS = 8;
 pub const D2D1_BITMAP_OPTIONS_NONE: D2D1_BITMAP_OPTIONS = 0;
 pub const D2D1_BITMAP_OPTIONS_TARGET: D2D1_BITMAP_OPTIONS = 1;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct D2D1_BITMAP_PROPERTIES {
+    pub pixelFormat: D2D1_PIXEL_FORMAT,
+    pub dpiX: FLOAT,
+    pub dpiY: FLOAT,
+}
 #[repr(C)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct D2D1_BITMAP_PROPERTIES1 {
@@ -2167,6 +2182,7 @@ pub type D2D1_COLOR_F = D3DCOLORVALUE;
 pub type D2D1_COLOR_INTERPOLATION_MODE = i32;
 pub type D2D1_COLOR_SPACE = i32;
 pub type D2D1_COMBINE_MODE = i32;
+pub type D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS = i32;
 pub type D2D1_COMPOSITE_MODE = i32;
 pub const D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY: D2D1_COMPOSITE_MODE = 11;
 pub const D2D1_COMPOSITE_MODE_DESTINATION_ATOP: D2D1_COMPOSITE_MODE = 7;
@@ -2247,6 +2263,7 @@ pub type D2D1_FIGURE_END = i32;
 pub const D2D1_FIGURE_END_CLOSED: D2D1_FIGURE_END = 1;
 pub type D2D1_FILL_MODE = i32;
 pub const D2D1_FILL_MODE_WINDING: D2D1_FILL_MODE = 1;
+pub type D2D1_GAMMA = i32;
 pub type D2D1_GAMMA1 = i32;
 pub type D2D1_GEOMETRY_RELATION = i32;
 pub type D2D1_GEOMETRY_SIMPLIFICATION_OPTION = i32;
@@ -2284,9 +2301,21 @@ pub const D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC: D2D1_INTERPOLATION_MODE = 
 pub const D2D1_INTERPOLATION_MODE_LINEAR: D2D1_INTERPOLATION_MODE = 1;
 pub const D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR: D2D1_INTERPOLATION_MODE = 3;
 pub const D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR: D2D1_INTERPOLATION_MODE = 0;
+pub type D2D1_LAYER_OPTIONS = i32;
 pub type D2D1_LAYER_OPTIONS1 = i32;
 pub const D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND: D2D1_LAYER_OPTIONS1 = 1;
 pub const D2D1_LAYER_OPTIONS1_NONE: D2D1_LAYER_OPTIONS1 = 0;
+#[repr(C)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct D2D1_LAYER_PARAMETERS {
+    pub contentBounds: D2D1_RECT_F,
+    pub geometricMask: core::mem::ManuallyDrop<Option<ID2D1Geometry>>,
+    pub maskAntialiasMode: D2D1_ANTIALIAS_MODE,
+    pub maskTransform: windows_numerics::Matrix3x2,
+    pub opacity: FLOAT,
+    pub opacityBrush: core::mem::ManuallyDrop<Option<ID2D1Brush>>,
+    pub layerOptions: D2D1_LAYER_OPTIONS,
+}
 #[repr(C)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct D2D1_LAYER_PARAMETERS1 {
@@ -2297,6 +2326,12 @@ pub struct D2D1_LAYER_PARAMETERS1 {
     pub opacity: FLOAT,
     pub opacityBrush: core::mem::ManuallyDrop<Option<ID2D1Brush>>,
     pub layerOptions: D2D1_LAYER_OPTIONS1,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+    pub startPoint: windows_numerics::Vector2,
+    pub endPoint: windows_numerics::Vector2,
 }
 pub type D2D1_LINE_JOIN = i32;
 #[repr(C)]
@@ -2312,6 +2347,7 @@ impl Default for D2D1_MAPPED_RECT {
 }
 pub type D2D1_MAP_OPTIONS = i32;
 pub const D2D1_MAP_OPTIONS_READ: D2D1_MAP_OPTIONS = 1;
+pub type D2D1_OPACITY_MASK_CONTENT = i32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct D2D1_PIXEL_FORMAT {
@@ -2338,6 +2374,14 @@ pub type D2D1_PROPERTY_TYPE = i32;
 pub const D2D1_PROPERTY_TYPE_COLOR_CONTEXT: D2D1_PROPERTY_TYPE = 18;
 pub const D2D1_PROPERTY_TYPE_ENUM: D2D1_PROPERTY_TYPE = 11;
 pub const D2D1_PROPERTY_TYPE_FLOAT: D2D1_PROPERTY_TYPE = 5;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+    pub center: windows_numerics::Vector2,
+    pub gradientOriginOffset: windows_numerics::Vector2,
+    pub radiusX: FLOAT,
+    pub radiusY: FLOAT,
+}
 pub type D2D1_RECT_F = D2D_RECT_F;
 pub type D2D1_RECT_U = D2D_RECT_U;
 #[repr(C)]
@@ -3509,6 +3553,8 @@ pub type DWRITE_FLOW_DIRECTION = i32;
 pub const DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT: DWRITE_FLOW_DIRECTION = 2;
 pub const DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT: DWRITE_FLOW_DIRECTION = 3;
 pub const DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM: DWRITE_FLOW_DIRECTION = 0;
+pub type DWRITE_FONT_FACE_TYPE = i32;
+pub type DWRITE_FONT_SIMULATIONS = i32;
 pub type DWRITE_FONT_STRETCH = i32;
 pub const DWRITE_FONT_STRETCH_CONDENSED: DWRITE_FONT_STRETCH = 3;
 pub const DWRITE_FONT_STRETCH_EXPANDED: DWRITE_FONT_STRETCH = 7;
@@ -3616,6 +3662,7 @@ pub struct DWRITE_MATRIX {
     pub dy: FLOAT,
 }
 pub type DWRITE_MEASURING_MODE = i32;
+pub type DWRITE_NUMBER_SUBSTITUTION_METHOD = i32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DWRITE_OVERHANG_METRICS {
@@ -4400,6 +4447,7 @@ pub const ERROR_SUCCESS: i32 = 0;
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
 pub const E_INVALIDARG: windows_core::HRESULT = windows_core::HRESULT(0x80070057_u32 as _);
 pub const E_NOTIMPL: windows_core::HRESULT = windows_core::HRESULT(0x80004001_u32 as _);
+pub const E_POINTER: windows_core::HRESULT = windows_core::HRESULT(0x80004003_u32 as _);
 pub const E_UNEXPECTED: windows_core::HRESULT = windows_core::HRESULT(0x8000FFFF_u32 as _);
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -4452,16 +4500,50 @@ pub type FLOAT = f32;
 pub const GA_ROOT: i32 = 2;
 pub const GCLP_HMODULE: i32 = -16;
 pub const GENERIC_READ: u32 = 2147483648;
+pub const GUID_WICPixelFormat128bppPRGBAFloat: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc91a);
+pub const GUID_WICPixelFormat128bppRGBAFloat: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc919);
+pub const GUID_WICPixelFormat16bppBGRA5551: windows_core::GUID =
+    windows_core::GUID::from_u128(0x05ec7c2b_f1e6_4961_ad46_e1cc810a87d2);
 pub const GUID_WICPixelFormat1bppIndexed: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc901);
+pub const GUID_WICPixelFormat24bppBGR: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc90c);
 pub const GUID_WICPixelFormat2bppIndexed: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc902);
+pub const GUID_WICPixelFormat32bppBGR: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc90e);
 pub const GUID_WICPixelFormat32bppBGRA: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc90f);
 pub const GUID_WICPixelFormat32bppPBGRA: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc910);
+pub const GUID_WICPixelFormat32bppPRGBA: windows_core::GUID =
+    windows_core::GUID::from_u128(0x3cc4a650_a527_4d37_a916_3142c7ebedba);
+pub const GUID_WICPixelFormat32bppRGBA: windows_core::GUID =
+    windows_core::GUID::from_u128(0xf5c7ad2d_6a8d_43dd_a7a8_a29935261ae9);
+pub const GUID_WICPixelFormat32bppRGBA1010102: windows_core::GUID =
+    windows_core::GUID::from_u128(0x25238d72_fcf9_4522_b514_5578e5ad55e0);
+pub const GUID_WICPixelFormat32bppRGBA1010102XR: windows_core::GUID =
+    windows_core::GUID::from_u128(0x00de6b9a_c101_434b_b502_d0165ee1122c);
+pub const GUID_WICPixelFormat40bppCMYKAlpha: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc92c);
+pub const GUID_WICPixelFormat48bppRGB: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc915);
 pub const GUID_WICPixelFormat4bppIndexed: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc903);
+pub const GUID_WICPixelFormat64bppBGRA: windows_core::GUID =
+    windows_core::GUID::from_u128(0x1562ff7c_d352_46f9_979e_42976b792246);
+pub const GUID_WICPixelFormat64bppPBGRA: windows_core::GUID =
+    windows_core::GUID::from_u128(0x8c518e8e_a4ec_468b_ae70_c9a35a9c5530);
+pub const GUID_WICPixelFormat64bppPRGBA: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc917);
+pub const GUID_WICPixelFormat64bppRGBA: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc916);
+pub const GUID_WICPixelFormat64bppRGBAHalf: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc93a);
+pub const GUID_WICPixelFormat8bppGray: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc908);
 pub const GUID_WICPixelFormat8bppIndexed: windows_core::GUID =
     windows_core::GUID::from_u128(0x6fddc324_4e03_4bfe_b185_3d77768dc904);
 #[repr(C)]
@@ -4495,6 +4577,12 @@ pub struct HARDWAREINPUT {
     pub uMsg: DWORD,
     pub wParamL: WORD,
     pub wParamH: WORD,
+}
+pub type HBITMAP = *mut HBITMAP__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HBITMAP__ {
+    pub unused: i32,
 }
 pub type HBRUSH = *mut HBRUSH__;
 #[repr(C)]
@@ -4560,6 +4648,12 @@ pub struct HMONITOR__ {
     pub unused: i32,
 }
 pub const HOVER_DEFAULT: u32 = 4294967295;
+pub type HPALETTE = *mut HPALETTE__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HPALETTE__ {
+    pub unused: i32,
+}
 pub const HTCAPTION: i32 = 2;
 pub const HTCLIENT: i32 = 1;
 pub const HTTRANSPARENT: i32 = -1;
@@ -8594,6 +8688,28 @@ pub struct ID2D1BitmapBrush1_Vtbl {
     GetInterpolationMode1: usize,
 }
 windows_core::imp::define_interface!(
+    ID2D1BitmapRenderTarget,
+    ID2D1BitmapRenderTarget_Vtbl,
+    0x2cd90695_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1BitmapRenderTarget {
+    type Target = ID2D1RenderTarget;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1BitmapRenderTarget,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1RenderTarget
+);
+#[repr(C)]
+pub struct ID2D1BitmapRenderTarget_Vtbl {
+    pub base__: ID2D1RenderTarget_Vtbl,
+    GetBitmap: usize,
+}
+windows_core::imp::define_interface!(
     ID2D1Brush,
     ID2D1Brush_Vtbl,
     0x2cd906a8_12e2_11dc_9fed_001143a055f9
@@ -11260,6 +11376,49 @@ pub struct ID2D1Layer_Vtbl {
     pub GetSize: unsafe extern "system" fn(*mut core::ffi::c_void, *mut D2D1_SIZE_F),
 }
 windows_core::imp::define_interface!(
+    ID2D1LinearGradientBrush,
+    ID2D1LinearGradientBrush_Vtbl,
+    0x2cd906ab_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1LinearGradientBrush {
+    type Target = ID2D1Brush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1LinearGradientBrush,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush
+);
+#[repr(C)]
+pub struct ID2D1LinearGradientBrush_Vtbl {
+    pub base__: ID2D1Brush_Vtbl,
+    SetStartPoint: usize,
+    SetEndPoint: usize,
+    GetStartPoint: usize,
+    GetEndPoint: usize,
+    GetGradientStopCollection: usize,
+}
+windows_core::imp::define_interface!(
+    ID2D1Mesh,
+    ID2D1Mesh_Vtbl,
+    0x2cd906c2_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1Mesh {
+    type Target = ID2D1Resource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(ID2D1Mesh, windows_core::IUnknown, ID2D1Resource);
+#[repr(C)]
+pub struct ID2D1Mesh_Vtbl {
+    pub base__: ID2D1Resource_Vtbl,
+    Open: usize,
+}
+windows_core::imp::define_interface!(
     ID2D1PathGeometry,
     ID2D1PathGeometry_Vtbl,
     0x2cd906a5_12e2_11dc_9fed_001143a055f9
@@ -11388,6 +11547,36 @@ pub struct ID2D1Properties_Vtbl {
     GetSubProperties: usize,
 }
 windows_core::imp::define_interface!(
+    ID2D1RadialGradientBrush,
+    ID2D1RadialGradientBrush_Vtbl,
+    0x2cd906ac_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1RadialGradientBrush {
+    type Target = ID2D1Brush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1RadialGradientBrush,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush
+);
+#[repr(C)]
+pub struct ID2D1RadialGradientBrush_Vtbl {
+    pub base__: ID2D1Brush_Vtbl,
+    SetCenter: usize,
+    SetGradientOriginOffset: usize,
+    SetRadiusX: usize,
+    SetRadiusY: usize,
+    GetCenter: usize,
+    GetGradientOriginOffset: usize,
+    GetRadiusX: usize,
+    GetRadiusY: usize,
+    GetGradientStopCollection: usize,
+}
+windows_core::imp::define_interface!(
     ID2D1RectangleGeometry,
     ID2D1RectangleGeometry_Vtbl,
     0x2cd906a2_12e2_11dc_9fed_001143a055f9
@@ -11421,62 +11610,969 @@ impl core::ops::Deref for ID2D1RenderTarget {
     }
 }
 windows_core::imp::interface_hierarchy!(ID2D1RenderTarget, windows_core::IUnknown, ID2D1Resource);
+impl ID2D1RenderTarget {
+    pub(crate) unsafe fn CreateBitmap(
+        &self,
+        size: D2D1_SIZE_U,
+        srcdata: Option<*const core::ffi::c_void>,
+        pitch: UINT32,
+        bitmapproperties: *const D2D1_BITMAP_PROPERTIES,
+    ) -> windows_core::Result<ID2D1Bitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmap)(
+                windows_core::Interface::as_raw(self),
+                size,
+                srcdata.unwrap_or(core::mem::zeroed()) as _,
+                pitch,
+                bitmapproperties,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromWicBitmap<P0>(
+        &self,
+        wicbitmapsource: P0,
+        bitmapproperties: Option<*const D2D1_BITMAP_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1Bitmap>
+    where
+        P0: windows_core::Param<IWICBitmapSource>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromWicBitmap)(
+                windows_core::Interface::as_raw(self),
+                wicbitmapsource.param().abi(),
+                bitmapproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateSharedBitmap(
+        &self,
+        riid: *const IID,
+        data: *mut core::ffi::c_void,
+        bitmapproperties: Option<*const D2D1_BITMAP_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1Bitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateSharedBitmap)(
+                windows_core::Interface::as_raw(self),
+                riid,
+                data as _,
+                bitmapproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapBrush<P0>(
+        &self,
+        bitmap: P0,
+        bitmapbrushproperties: Option<*const D2D1_BITMAP_BRUSH_PROPERTIES>,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1BitmapBrush>
+    where
+        P0: windows_core::Param<ID2D1Bitmap>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapBrush)(
+                windows_core::Interface::as_raw(self),
+                bitmap.param().abi(),
+                bitmapbrushproperties.unwrap_or(core::mem::zeroed()) as _,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateSolidColorBrush(
+        &self,
+        color: *const D2D1_COLOR_F,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1SolidColorBrush> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateSolidColorBrush)(
+                windows_core::Interface::as_raw(self),
+                color,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateGradientStopCollection(
+        &self,
+        gradientstops: *const D2D1_GRADIENT_STOP,
+        gradientstopscount: UINT32,
+        colorinterpolationgamma: D2D1_GAMMA,
+        extendmode: D2D1_EXTEND_MODE,
+    ) -> windows_core::Result<ID2D1GradientStopCollection> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateGradientStopCollection)(
+                windows_core::Interface::as_raw(self),
+                gradientstops,
+                gradientstopscount,
+                colorinterpolationgamma,
+                extendmode,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateLinearGradientBrush<P2>(
+        &self,
+        lineargradientbrushproperties: *const D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+        gradientstopcollection: P2,
+    ) -> windows_core::Result<ID2D1LinearGradientBrush>
+    where
+        P2: windows_core::Param<ID2D1GradientStopCollection>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateLinearGradientBrush)(
+                windows_core::Interface::as_raw(self),
+                lineargradientbrushproperties,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                gradientstopcollection.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateRadialGradientBrush<P2>(
+        &self,
+        radialgradientbrushproperties: *const D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+        gradientstopcollection: P2,
+    ) -> windows_core::Result<ID2D1RadialGradientBrush>
+    where
+        P2: windows_core::Param<ID2D1GradientStopCollection>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateRadialGradientBrush)(
+                windows_core::Interface::as_raw(self),
+                radialgradientbrushproperties,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                gradientstopcollection.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateCompatibleRenderTarget(
+        &self,
+        desiredsize: Option<*const D2D1_SIZE_F>,
+        desiredpixelsize: Option<*const D2D1_SIZE_U>,
+        desiredformat: Option<*const D2D1_PIXEL_FORMAT>,
+        options: D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS,
+    ) -> windows_core::Result<ID2D1BitmapRenderTarget> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateCompatibleRenderTarget)(
+                windows_core::Interface::as_raw(self),
+                desiredsize.unwrap_or(core::mem::zeroed()) as _,
+                desiredpixelsize.unwrap_or(core::mem::zeroed()) as _,
+                desiredformat.unwrap_or(core::mem::zeroed()) as _,
+                options,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateLayer(
+        &self,
+        size: Option<*const D2D1_SIZE_F>,
+    ) -> windows_core::Result<ID2D1Layer> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateLayer)(
+                windows_core::Interface::as_raw(self),
+                size.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateMesh(&self) -> windows_core::Result<ID2D1Mesh> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateMesh)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn DrawLine<P2, P4>(
+        &self,
+        point0: windows_numerics::Vector2,
+        point1: windows_numerics::Vector2,
+        brush: P2,
+        strokewidth: FLOAT,
+        strokestyle: P4,
+    ) where
+        P2: windows_core::Param<ID2D1Brush>,
+        P4: windows_core::Param<ID2D1StrokeStyle>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawLine)(
+                windows_core::Interface::as_raw(self),
+                point0,
+                point1,
+                brush.param().abi(),
+                strokewidth,
+                strokestyle.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawRectangle<P1, P3>(
+        &self,
+        rect: *const D2D1_RECT_F,
+        brush: P1,
+        strokewidth: FLOAT,
+        strokestyle: P3,
+    ) where
+        P1: windows_core::Param<ID2D1Brush>,
+        P3: windows_core::Param<ID2D1StrokeStyle>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawRectangle)(
+                windows_core::Interface::as_raw(self),
+                rect,
+                brush.param().abi(),
+                strokewidth,
+                strokestyle.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillRectangle<P1>(&self, rect: *const D2D1_RECT_F, brush: P1)
+    where
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillRectangle)(
+                windows_core::Interface::as_raw(self),
+                rect,
+                brush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawRoundedRectangle<P1, P3>(
+        &self,
+        roundedrect: *const D2D1_ROUNDED_RECT,
+        brush: P1,
+        strokewidth: FLOAT,
+        strokestyle: P3,
+    ) where
+        P1: windows_core::Param<ID2D1Brush>,
+        P3: windows_core::Param<ID2D1StrokeStyle>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawRoundedRectangle)(
+                windows_core::Interface::as_raw(self),
+                roundedrect,
+                brush.param().abi(),
+                strokewidth,
+                strokestyle.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillRoundedRectangle<P1>(
+        &self,
+        roundedrect: *const D2D1_ROUNDED_RECT,
+        brush: P1,
+    ) where
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillRoundedRectangle)(
+                windows_core::Interface::as_raw(self),
+                roundedrect,
+                brush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawEllipse<P1, P3>(
+        &self,
+        ellipse: *const D2D1_ELLIPSE,
+        brush: P1,
+        strokewidth: FLOAT,
+        strokestyle: P3,
+    ) where
+        P1: windows_core::Param<ID2D1Brush>,
+        P3: windows_core::Param<ID2D1StrokeStyle>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawEllipse)(
+                windows_core::Interface::as_raw(self),
+                ellipse,
+                brush.param().abi(),
+                strokewidth,
+                strokestyle.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillEllipse<P1>(&self, ellipse: *const D2D1_ELLIPSE, brush: P1)
+    where
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillEllipse)(
+                windows_core::Interface::as_raw(self),
+                ellipse,
+                brush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawGeometry<P0, P1, P3>(
+        &self,
+        geometry: P0,
+        brush: P1,
+        strokewidth: FLOAT,
+        strokestyle: P3,
+    ) where
+        P0: windows_core::Param<ID2D1Geometry>,
+        P1: windows_core::Param<ID2D1Brush>,
+        P3: windows_core::Param<ID2D1StrokeStyle>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawGeometry)(
+                windows_core::Interface::as_raw(self),
+                geometry.param().abi(),
+                brush.param().abi(),
+                strokewidth,
+                strokestyle.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillGeometry<P0, P1, P2>(&self, geometry: P0, brush: P1, opacitybrush: P2)
+    where
+        P0: windows_core::Param<ID2D1Geometry>,
+        P1: windows_core::Param<ID2D1Brush>,
+        P2: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillGeometry)(
+                windows_core::Interface::as_raw(self),
+                geometry.param().abi(),
+                brush.param().abi(),
+                opacitybrush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillMesh<P0, P1>(&self, mesh: P0, brush: P1)
+    where
+        P0: windows_core::Param<ID2D1Mesh>,
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillMesh)(
+                windows_core::Interface::as_raw(self),
+                mesh.param().abi(),
+                brush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn FillOpacityMask<P0, P1>(
+        &self,
+        opacitymask: P0,
+        brush: P1,
+        content: D2D1_OPACITY_MASK_CONTENT,
+        destinationrectangle: Option<*const D2D1_RECT_F>,
+        sourcerectangle: Option<*const D2D1_RECT_F>,
+    ) where
+        P0: windows_core::Param<ID2D1Bitmap>,
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillOpacityMask)(
+                windows_core::Interface::as_raw(self),
+                opacitymask.param().abi(),
+                brush.param().abi(),
+                content,
+                destinationrectangle.unwrap_or(core::mem::zeroed()) as _,
+                sourcerectangle.unwrap_or(core::mem::zeroed()) as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawBitmap<P0>(
+        &self,
+        bitmap: P0,
+        destinationrectangle: Option<*const D2D1_RECT_F>,
+        opacity: FLOAT,
+        interpolationmode: D2D1_BITMAP_INTERPOLATION_MODE,
+        sourcerectangle: Option<*const D2D1_RECT_F>,
+    ) where
+        P0: windows_core::Param<ID2D1Bitmap>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawBitmap)(
+                windows_core::Interface::as_raw(self),
+                bitmap.param().abi(),
+                destinationrectangle.unwrap_or(core::mem::zeroed()) as _,
+                opacity,
+                interpolationmode,
+                sourcerectangle.unwrap_or(core::mem::zeroed()) as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawText<P2, P4>(
+        &self,
+        string: *const WCHAR,
+        stringlength: UINT32,
+        textformat: P2,
+        layoutrect: *const D2D1_RECT_F,
+        defaultfillbrush: P4,
+        options: D2D1_DRAW_TEXT_OPTIONS,
+        measuringmode: DWRITE_MEASURING_MODE,
+    ) where
+        P2: windows_core::Param<IDWriteTextFormat>,
+        P4: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawText)(
+                windows_core::Interface::as_raw(self),
+                string,
+                stringlength,
+                textformat.param().abi(),
+                layoutrect,
+                defaultfillbrush.param().abi(),
+                options,
+                measuringmode,
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawTextLayout<P1, P2>(
+        &self,
+        origin: windows_numerics::Vector2,
+        textlayout: P1,
+        defaultfillbrush: P2,
+        options: D2D1_DRAW_TEXT_OPTIONS,
+    ) where
+        P1: windows_core::Param<IDWriteTextLayout>,
+        P2: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawTextLayout)(
+                windows_core::Interface::as_raw(self),
+                origin,
+                textlayout.param().abi(),
+                defaultfillbrush.param().abi(),
+                options,
+            );
+        }
+    }
+    pub(crate) unsafe fn DrawGlyphRun<P2>(
+        &self,
+        baselineorigin: windows_numerics::Vector2,
+        glyphrun: *const DWRITE_GLYPH_RUN,
+        foregroundbrush: P2,
+        measuringmode: DWRITE_MEASURING_MODE,
+    ) where
+        P2: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).DrawGlyphRun)(
+                windows_core::Interface::as_raw(self),
+                baselineorigin,
+                glyphrun,
+                foregroundbrush.param().abi(),
+                measuringmode,
+            );
+        }
+    }
+    pub(crate) unsafe fn SetTransform(&self, transform: *const windows_numerics::Matrix3x2) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetTransform)(
+                windows_core::Interface::as_raw(self),
+                transform,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetTransform(&self, transform: *mut windows_numerics::Matrix3x2) {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetTransform)(
+                windows_core::Interface::as_raw(self),
+                transform as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn SetAntialiasMode(&self, antialiasmode: D2D1_ANTIALIAS_MODE) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetAntialiasMode)(
+                windows_core::Interface::as_raw(self),
+                antialiasmode,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetAntialiasMode(&self) -> D2D1_ANTIALIAS_MODE {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetAntialiasMode)(
+                windows_core::Interface::as_raw(self),
+            )
+        }
+    }
+    pub(crate) unsafe fn SetTextAntialiasMode(&self, textantialiasmode: D2D1_TEXT_ANTIALIAS_MODE) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetTextAntialiasMode)(
+                windows_core::Interface::as_raw(self),
+                textantialiasmode,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetTextAntialiasMode(&self) -> D2D1_TEXT_ANTIALIAS_MODE {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetTextAntialiasMode)(
+                windows_core::Interface::as_raw(self),
+            )
+        }
+    }
+    pub(crate) unsafe fn SetTextRenderingParams<P0>(&self, textrenderingparams: P0)
+    where
+        P0: windows_core::Param<IDWriteRenderingParams>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetTextRenderingParams)(
+                windows_core::Interface::as_raw(self),
+                textrenderingparams.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn GetTextRenderingParams(
+        &self,
+        textrenderingparams: *mut Option<IDWriteRenderingParams>,
+    ) {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetTextRenderingParams)(
+                windows_core::Interface::as_raw(self),
+                textrenderingparams as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn SetTags(&self, tag1: D2D1_TAG, tag2: D2D1_TAG) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetTags)(
+                windows_core::Interface::as_raw(self),
+                tag1,
+                tag2,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetTags(&self, tag1: Option<*mut D2D1_TAG>, tag2: Option<*mut D2D1_TAG>) {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetTags)(
+                windows_core::Interface::as_raw(self),
+                tag1.unwrap_or(core::mem::zeroed()) as _,
+                tag2.unwrap_or(core::mem::zeroed()) as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn PushLayer<P1>(
+        &self,
+        layerparameters: *const D2D1_LAYER_PARAMETERS,
+        layer: P1,
+    ) where
+        P1: windows_core::Param<ID2D1Layer>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).PushLayer)(
+                windows_core::Interface::as_raw(self),
+                layerparameters,
+                layer.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn PopLayer(&self) {
+        unsafe {
+            (windows_core::Interface::vtable(self).PopLayer)(windows_core::Interface::as_raw(self));
+        }
+    }
+    pub(crate) unsafe fn Flush(
+        &self,
+        tag1: Option<*mut D2D1_TAG>,
+        tag2: Option<*mut D2D1_TAG>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).Flush)(
+                windows_core::Interface::as_raw(self),
+                tag1.unwrap_or(core::mem::zeroed()) as _,
+                tag2.unwrap_or(core::mem::zeroed()) as _,
+            )
+        }
+    }
+    pub(crate) unsafe fn SaveDrawingState<P0>(&self, drawingstateblock: P0)
+    where
+        P0: windows_core::Param<ID2D1DrawingStateBlock>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SaveDrawingState)(
+                windows_core::Interface::as_raw(self),
+                drawingstateblock.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn RestoreDrawingState<P0>(&self, drawingstateblock: P0)
+    where
+        P0: windows_core::Param<ID2D1DrawingStateBlock>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).RestoreDrawingState)(
+                windows_core::Interface::as_raw(self),
+                drawingstateblock.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn PushAxisAlignedClip(
+        &self,
+        cliprect: *const D2D1_RECT_F,
+        antialiasmode: D2D1_ANTIALIAS_MODE,
+    ) {
+        unsafe {
+            (windows_core::Interface::vtable(self).PushAxisAlignedClip)(
+                windows_core::Interface::as_raw(self),
+                cliprect,
+                antialiasmode,
+            );
+        }
+    }
+    pub(crate) unsafe fn PopAxisAlignedClip(&self) {
+        unsafe {
+            (windows_core::Interface::vtable(self).PopAxisAlignedClip)(
+                windows_core::Interface::as_raw(self),
+            );
+        }
+    }
+    pub(crate) unsafe fn Clear(&self, clearcolor: Option<*const D2D1_COLOR_F>) {
+        unsafe {
+            (windows_core::Interface::vtable(self).Clear)(
+                windows_core::Interface::as_raw(self),
+                clearcolor.unwrap_or(core::mem::zeroed()) as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn BeginDraw(&self) {
+        unsafe {
+            (windows_core::Interface::vtable(self).BeginDraw)(windows_core::Interface::as_raw(
+                self,
+            ));
+        }
+    }
+    pub(crate) unsafe fn EndDraw(
+        &self,
+        tag1: Option<*mut D2D1_TAG>,
+        tag2: Option<*mut D2D1_TAG>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).EndDraw)(
+                windows_core::Interface::as_raw(self),
+                tag1.unwrap_or(core::mem::zeroed()) as _,
+                tag2.unwrap_or(core::mem::zeroed()) as _,
+            )
+        }
+    }
+    pub(crate) unsafe fn GetPixelFormat(&self) -> D2D1_PIXEL_FORMAT {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetPixelFormat)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            );
+            result__
+        }
+    }
+    pub(crate) unsafe fn SetDpi(&self, dpix: FLOAT, dpiy: FLOAT) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetDpi)(
+                windows_core::Interface::as_raw(self),
+                dpix,
+                dpiy,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetDpi(&self, dpix: *mut FLOAT, dpiy: *mut FLOAT) {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetDpi)(
+                windows_core::Interface::as_raw(self),
+                dpix as _,
+                dpiy as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn GetSize(&self) -> D2D1_SIZE_F {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetSize)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            );
+            result__
+        }
+    }
+    pub(crate) unsafe fn GetPixelSize(&self) -> D2D1_SIZE_U {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetPixelSize)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            );
+            result__
+        }
+    }
+    pub(crate) unsafe fn GetMaximumBitmapSize(&self) -> UINT32 {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetMaximumBitmapSize)(
+                windows_core::Interface::as_raw(self),
+            )
+        }
+    }
+    pub(crate) unsafe fn IsSupported(
+        &self,
+        rendertargetproperties: *const D2D1_RENDER_TARGET_PROPERTIES,
+    ) -> windows_core::BOOL {
+        unsafe {
+            (windows_core::Interface::vtable(self).IsSupported)(
+                windows_core::Interface::as_raw(self),
+                rendertargetproperties,
+            )
+        }
+    }
+}
 #[repr(C)]
 pub struct ID2D1RenderTarget_Vtbl {
     pub base__: ID2D1Resource_Vtbl,
-    CreateBitmap: usize,
-    CreateBitmapFromWicBitmap: usize,
-    CreateSharedBitmap: usize,
-    CreateBitmapBrush: usize,
-    CreateSolidColorBrush: usize,
-    CreateGradientStopCollection: usize,
-    CreateLinearGradientBrush: usize,
-    CreateRadialGradientBrush: usize,
-    CreateCompatibleRenderTarget: usize,
-    CreateLayer: usize,
-    CreateMesh: usize,
-    DrawLine: usize,
-    DrawRectangle: usize,
-    FillRectangle: usize,
-    DrawRoundedRectangle: usize,
-    FillRoundedRectangle: usize,
-    DrawEllipse: usize,
-    FillEllipse: usize,
-    DrawGeometry: usize,
-    FillGeometry: usize,
-    FillMesh: usize,
-    FillOpacityMask: usize,
-    DrawBitmap: usize,
-    DrawText: usize,
-    DrawTextLayout: usize,
-    DrawGlyphRun: usize,
-    SetTransform: usize,
-    GetTransform: usize,
-    SetAntialiasMode: usize,
-    GetAntialiasMode: usize,
-    SetTextAntialiasMode: usize,
-    GetTextAntialiasMode: usize,
-    SetTextRenderingParams: usize,
-    GetTextRenderingParams: usize,
-    SetTags: usize,
-    GetTags: usize,
-    PushLayer: usize,
-    PopLayer: usize,
-    Flush: usize,
-    SaveDrawingState: usize,
-    RestoreDrawingState: usize,
-    PushAxisAlignedClip: usize,
-    PopAxisAlignedClip: usize,
-    Clear: usize,
-    BeginDraw: usize,
-    EndDraw: usize,
-    GetPixelFormat: usize,
-    SetDpi: usize,
-    GetDpi: usize,
-    GetSize: usize,
-    GetPixelSize: usize,
-    GetMaximumBitmapSize: usize,
-    IsSupported: usize,
+    pub CreateBitmap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        D2D1_SIZE_U,
+        *const core::ffi::c_void,
+        UINT32,
+        *const D2D1_BITMAP_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromWicBitmap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const D2D1_BITMAP_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateSharedBitmap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const IID,
+        *mut core::ffi::c_void,
+        *const D2D1_BITMAP_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const D2D1_BITMAP_BRUSH_PROPERTIES,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateSolidColorBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_COLOR_F,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateGradientStopCollection: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_GRADIENT_STOP,
+        UINT32,
+        D2D1_GAMMA,
+        D2D1_EXTEND_MODE,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateLinearGradientBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateRadialGradientBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateCompatibleRenderTarget: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_SIZE_F,
+        *const D2D1_SIZE_U,
+        *const D2D1_PIXEL_FORMAT,
+        D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateLayer: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_SIZE_F,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateMesh: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub DrawLine: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector2,
+        windows_numerics::Vector2,
+        *mut core::ffi::c_void,
+        FLOAT,
+        *mut core::ffi::c_void,
+    ),
+    pub DrawRectangle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_RECT_F,
+        *mut core::ffi::c_void,
+        FLOAT,
+        *mut core::ffi::c_void,
+    ),
+    pub FillRectangle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_RECT_F,
+        *mut core::ffi::c_void,
+    ),
+    pub DrawRoundedRectangle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_ROUNDED_RECT,
+        *mut core::ffi::c_void,
+        FLOAT,
+        *mut core::ffi::c_void,
+    ),
+    pub FillRoundedRectangle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_ROUNDED_RECT,
+        *mut core::ffi::c_void,
+    ),
+    pub DrawEllipse: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_ELLIPSE,
+        *mut core::ffi::c_void,
+        FLOAT,
+        *mut core::ffi::c_void,
+    ),
+    pub FillEllipse: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_ELLIPSE,
+        *mut core::ffi::c_void,
+    ),
+    pub DrawGeometry: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        FLOAT,
+        *mut core::ffi::c_void,
+    ),
+    pub FillGeometry: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ),
+    pub FillMesh: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ),
+    pub FillOpacityMask: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        D2D1_OPACITY_MASK_CONTENT,
+        *const D2D1_RECT_F,
+        *const D2D1_RECT_F,
+    ),
+    pub DrawBitmap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const D2D1_RECT_F,
+        FLOAT,
+        D2D1_BITMAP_INTERPOLATION_MODE,
+        *const D2D1_RECT_F,
+    ),
+    pub DrawText: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const WCHAR,
+        UINT32,
+        *mut core::ffi::c_void,
+        *const D2D1_RECT_F,
+        *mut core::ffi::c_void,
+        D2D1_DRAW_TEXT_OPTIONS,
+        DWRITE_MEASURING_MODE,
+    ),
+    pub DrawTextLayout: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector2,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        D2D1_DRAW_TEXT_OPTIONS,
+    ),
+    pub DrawGlyphRun: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector2,
+        *const DWRITE_GLYPH_RUN,
+        *mut core::ffi::c_void,
+        DWRITE_MEASURING_MODE,
+    ),
+    pub SetTransform:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *const windows_numerics::Matrix3x2),
+    pub GetTransform:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut windows_numerics::Matrix3x2),
+    pub SetAntialiasMode: unsafe extern "system" fn(*mut core::ffi::c_void, D2D1_ANTIALIAS_MODE),
+    pub GetAntialiasMode: unsafe extern "system" fn(*mut core::ffi::c_void) -> D2D1_ANTIALIAS_MODE,
+    pub SetTextAntialiasMode:
+        unsafe extern "system" fn(*mut core::ffi::c_void, D2D1_TEXT_ANTIALIAS_MODE),
+    pub GetTextAntialiasMode:
+        unsafe extern "system" fn(*mut core::ffi::c_void) -> D2D1_TEXT_ANTIALIAS_MODE,
+    pub SetTextRenderingParams:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut core::ffi::c_void),
+    pub GetTextRenderingParams:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut core::ffi::c_void),
+    pub SetTags: unsafe extern "system" fn(*mut core::ffi::c_void, D2D1_TAG, D2D1_TAG),
+    pub GetTags: unsafe extern "system" fn(*mut core::ffi::c_void, *mut D2D1_TAG, *mut D2D1_TAG),
+    pub PushLayer: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_LAYER_PARAMETERS,
+        *mut core::ffi::c_void,
+    ),
+    pub PopLayer: unsafe extern "system" fn(*mut core::ffi::c_void),
+    pub Flush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut D2D1_TAG,
+        *mut D2D1_TAG,
+    ) -> windows_core::HRESULT,
+    pub SaveDrawingState: unsafe extern "system" fn(*mut core::ffi::c_void, *mut core::ffi::c_void),
+    pub RestoreDrawingState:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut core::ffi::c_void),
+    pub PushAxisAlignedClip:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *const D2D1_RECT_F, D2D1_ANTIALIAS_MODE),
+    pub PopAxisAlignedClip: unsafe extern "system" fn(*mut core::ffi::c_void),
+    pub Clear: unsafe extern "system" fn(*mut core::ffi::c_void, *const D2D1_COLOR_F),
+    pub BeginDraw: unsafe extern "system" fn(*mut core::ffi::c_void),
+    pub EndDraw: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut D2D1_TAG,
+        *mut D2D1_TAG,
+    ) -> windows_core::HRESULT,
+    pub GetPixelFormat: unsafe extern "system" fn(*mut core::ffi::c_void, *mut D2D1_PIXEL_FORMAT),
+    pub SetDpi: unsafe extern "system" fn(*mut core::ffi::c_void, FLOAT, FLOAT),
+    pub GetDpi: unsafe extern "system" fn(*mut core::ffi::c_void, *mut FLOAT, *mut FLOAT),
+    pub GetSize: unsafe extern "system" fn(*mut core::ffi::c_void, *mut D2D1_SIZE_F),
+    pub GetPixelSize: unsafe extern "system" fn(*mut core::ffi::c_void, *mut D2D1_SIZE_U),
+    pub GetMaximumBitmapSize: unsafe extern "system" fn(*mut core::ffi::c_void) -> UINT32,
+    pub IsSupported: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_RENDER_TARGET_PROPERTIES,
+    ) -> windows_core::BOOL,
 }
 windows_core::imp::define_interface!(
     ID2D1Resource,
@@ -15341,30 +16437,519 @@ windows_core::imp::define_interface!(
     0xb859ee5a_d838_4b5b_a2e8_1adc7d93db48
 );
 windows_core::imp::interface_hierarchy!(IDWriteFactory, windows_core::IUnknown);
+impl IDWriteFactory {
+    pub(crate) unsafe fn GetSystemFontCollection(
+        &self,
+        fontcollection: *mut Option<IDWriteFontCollection>,
+        checkforupdates: bool,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetSystemFontCollection)(
+                windows_core::Interface::as_raw(self),
+                fontcollection as _,
+                checkforupdates.into(),
+            )
+        }
+    }
+    pub(crate) unsafe fn CreateCustomFontCollection<P0>(
+        &self,
+        collectionloader: P0,
+        collectionkey: *const core::ffi::c_void,
+        collectionkeysize: UINT32,
+    ) -> windows_core::Result<IDWriteFontCollection>
+    where
+        P0: windows_core::Param<IDWriteFontCollectionLoader>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateCustomFontCollection)(
+                windows_core::Interface::as_raw(self),
+                collectionloader.param().abi(),
+                collectionkey,
+                collectionkeysize,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn RegisterFontCollectionLoader<P0>(
+        &self,
+        fontcollectionloader: P0,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<IDWriteFontCollectionLoader>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).RegisterFontCollectionLoader)(
+                windows_core::Interface::as_raw(self),
+                fontcollectionloader.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn UnregisterFontCollectionLoader<P0>(
+        &self,
+        fontcollectionloader: P0,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<IDWriteFontCollectionLoader>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).UnregisterFontCollectionLoader)(
+                windows_core::Interface::as_raw(self),
+                fontcollectionloader.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn CreateFontFileReference(
+        &self,
+        filepath: *const WCHAR,
+        lastwritetime: Option<*const FILETIME>,
+    ) -> windows_core::Result<IDWriteFontFile> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFontFileReference)(
+                windows_core::Interface::as_raw(self),
+                filepath,
+                lastwritetime.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateCustomFontFileReference<P2>(
+        &self,
+        fontfilereferencekey: *const core::ffi::c_void,
+        fontfilereferencekeysize: UINT32,
+        fontfileloader: P2,
+    ) -> windows_core::Result<IDWriteFontFile>
+    where
+        P2: windows_core::Param<IDWriteFontFileLoader>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateCustomFontFileReference)(
+                windows_core::Interface::as_raw(self),
+                fontfilereferencekey,
+                fontfilereferencekeysize,
+                fontfileloader.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateFontFace(
+        &self,
+        fontfacetype: DWRITE_FONT_FACE_TYPE,
+        numberoffiles: UINT32,
+        fontfiles: *const Option<IDWriteFontFile>,
+        faceindex: UINT32,
+        fontfacesimulationflags: DWRITE_FONT_SIMULATIONS,
+    ) -> windows_core::Result<IDWriteFontFace> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFontFace)(
+                windows_core::Interface::as_raw(self),
+                fontfacetype,
+                numberoffiles,
+                fontfiles as _,
+                faceindex,
+                fontfacesimulationflags,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateRenderingParams(
+        &self,
+    ) -> windows_core::Result<IDWriteRenderingParams> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateRenderingParams)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateMonitorRenderingParams(
+        &self,
+        monitor: HMONITOR,
+    ) -> windows_core::Result<IDWriteRenderingParams> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateMonitorRenderingParams)(
+                windows_core::Interface::as_raw(self),
+                monitor as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateCustomRenderingParams(
+        &self,
+        gamma: FLOAT,
+        enhancedcontrast: FLOAT,
+        cleartypelevel: FLOAT,
+        pixelgeometry: DWRITE_PIXEL_GEOMETRY,
+        renderingmode: DWRITE_RENDERING_MODE,
+    ) -> windows_core::Result<IDWriteRenderingParams> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateCustomRenderingParams)(
+                windows_core::Interface::as_raw(self),
+                gamma,
+                enhancedcontrast,
+                cleartypelevel,
+                pixelgeometry,
+                renderingmode,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn RegisterFontFileLoader<P0>(
+        &self,
+        fontfileloader: P0,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<IDWriteFontFileLoader>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).RegisterFontFileLoader)(
+                windows_core::Interface::as_raw(self),
+                fontfileloader.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn UnregisterFontFileLoader<P0>(
+        &self,
+        fontfileloader: P0,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<IDWriteFontFileLoader>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).UnregisterFontFileLoader)(
+                windows_core::Interface::as_raw(self),
+                fontfileloader.param().abi(),
+            )
+        }
+    }
+    pub(crate) unsafe fn CreateTextFormat<P1>(
+        &self,
+        fontfamilyname: *const WCHAR,
+        fontcollection: P1,
+        fontweight: DWRITE_FONT_WEIGHT,
+        fontstyle: DWRITE_FONT_STYLE,
+        fontstretch: DWRITE_FONT_STRETCH,
+        fontsize: FLOAT,
+        localename: *const WCHAR,
+    ) -> windows_core::Result<IDWriteTextFormat>
+    where
+        P1: windows_core::Param<IDWriteFontCollection>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateTextFormat)(
+                windows_core::Interface::as_raw(self),
+                fontfamilyname,
+                fontcollection.param().abi(),
+                fontweight,
+                fontstyle,
+                fontstretch,
+                fontsize,
+                localename,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateTypography(&self) -> windows_core::Result<IDWriteTypography> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateTypography)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn GetGdiInterop(&self) -> windows_core::Result<IDWriteGdiInterop> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetGdiInterop)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateTextLayout<P2>(
+        &self,
+        string: *const WCHAR,
+        stringlength: UINT32,
+        textformat: P2,
+        maxwidth: FLOAT,
+        maxheight: FLOAT,
+    ) -> windows_core::Result<IDWriteTextLayout>
+    where
+        P2: windows_core::Param<IDWriteTextFormat>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateTextLayout)(
+                windows_core::Interface::as_raw(self),
+                string,
+                stringlength,
+                textformat.param().abi(),
+                maxwidth,
+                maxheight,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateGdiCompatibleTextLayout<P2>(
+        &self,
+        string: *const WCHAR,
+        stringlength: UINT32,
+        textformat: P2,
+        layoutwidth: FLOAT,
+        layoutheight: FLOAT,
+        pixelsperdip: FLOAT,
+        transform: Option<*const DWRITE_MATRIX>,
+        usegdinatural: bool,
+    ) -> windows_core::Result<IDWriteTextLayout>
+    where
+        P2: windows_core::Param<IDWriteTextFormat>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateGdiCompatibleTextLayout)(
+                windows_core::Interface::as_raw(self),
+                string,
+                stringlength,
+                textformat.param().abi(),
+                layoutwidth,
+                layoutheight,
+                pixelsperdip,
+                transform.unwrap_or(core::mem::zeroed()) as _,
+                usegdinatural.into(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateEllipsisTrimmingSign<P0>(
+        &self,
+        textformat: P0,
+    ) -> windows_core::Result<IDWriteInlineObject>
+    where
+        P0: windows_core::Param<IDWriteTextFormat>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateEllipsisTrimmingSign)(
+                windows_core::Interface::as_raw(self),
+                textformat.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateTextAnalyzer(&self) -> windows_core::Result<IDWriteTextAnalyzer> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateTextAnalyzer)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateNumberSubstitution(
+        &self,
+        substitutionmethod: DWRITE_NUMBER_SUBSTITUTION_METHOD,
+        localename: *const WCHAR,
+        ignoreuseroverride: bool,
+    ) -> windows_core::Result<IDWriteNumberSubstitution> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateNumberSubstitution)(
+                windows_core::Interface::as_raw(self),
+                substitutionmethod,
+                localename,
+                ignoreuseroverride.into(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateGlyphRunAnalysis(
+        &self,
+        glyphrun: *const DWRITE_GLYPH_RUN,
+        pixelsperdip: FLOAT,
+        transform: Option<*const DWRITE_MATRIX>,
+        renderingmode: DWRITE_RENDERING_MODE,
+        measuringmode: DWRITE_MEASURING_MODE,
+        baselineoriginx: FLOAT,
+        baselineoriginy: FLOAT,
+    ) -> windows_core::Result<IDWriteGlyphRunAnalysis> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateGlyphRunAnalysis)(
+                windows_core::Interface::as_raw(self),
+                glyphrun,
+                pixelsperdip,
+                transform.unwrap_or(core::mem::zeroed()) as _,
+                renderingmode,
+                measuringmode,
+                baselineoriginx,
+                baselineoriginy,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
 #[repr(C)]
 pub struct IDWriteFactory_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
-    GetSystemFontCollection: usize,
-    CreateCustomFontCollection: usize,
-    RegisterFontCollectionLoader: usize,
-    UnregisterFontCollectionLoader: usize,
-    CreateFontFileReference: usize,
-    CreateCustomFontFileReference: usize,
-    CreateFontFace: usize,
-    CreateRenderingParams: usize,
-    CreateMonitorRenderingParams: usize,
-    CreateCustomRenderingParams: usize,
-    RegisterFontFileLoader: usize,
-    UnregisterFontFileLoader: usize,
-    CreateTextFormat: usize,
-    CreateTypography: usize,
-    GetGdiInterop: usize,
-    CreateTextLayout: usize,
-    CreateGdiCompatibleTextLayout: usize,
-    CreateEllipsisTrimmingSign: usize,
-    CreateTextAnalyzer: usize,
-    CreateNumberSubstitution: usize,
-    CreateGlyphRunAnalysis: usize,
+    pub GetSystemFontCollection: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+        windows_core::BOOL,
+    ) -> windows_core::HRESULT,
+    pub CreateCustomFontCollection: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const core::ffi::c_void,
+        UINT32,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub RegisterFontCollectionLoader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub UnregisterFontCollectionLoader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFontFileReference: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const WCHAR,
+        *const FILETIME,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateCustomFontFileReference: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const core::ffi::c_void,
+        UINT32,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFontFace: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        DWRITE_FONT_FACE_TYPE,
+        UINT32,
+        *const *mut core::ffi::c_void,
+        UINT32,
+        DWRITE_FONT_SIMULATIONS,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateRenderingParams: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateMonitorRenderingParams: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HMONITOR,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateCustomRenderingParams: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        FLOAT,
+        FLOAT,
+        FLOAT,
+        DWRITE_PIXEL_GEOMETRY,
+        DWRITE_RENDERING_MODE,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub RegisterFontFileLoader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub UnregisterFontFileLoader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateTextFormat: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const WCHAR,
+        *mut core::ffi::c_void,
+        DWRITE_FONT_WEIGHT,
+        DWRITE_FONT_STYLE,
+        DWRITE_FONT_STRETCH,
+        FLOAT,
+        *const WCHAR,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateTypography: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub GetGdiInterop: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateTextLayout: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const WCHAR,
+        UINT32,
+        *mut core::ffi::c_void,
+        FLOAT,
+        FLOAT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateGdiCompatibleTextLayout: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const WCHAR,
+        UINT32,
+        *mut core::ffi::c_void,
+        FLOAT,
+        FLOAT,
+        FLOAT,
+        *const DWRITE_MATRIX,
+        windows_core::BOOL,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateEllipsisTrimmingSign: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateTextAnalyzer: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateNumberSubstitution: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        DWRITE_NUMBER_SUBSTITUTION_METHOD,
+        *const WCHAR,
+        windows_core::BOOL,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateGlyphRunAnalysis: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const DWRITE_GLYPH_RUN,
+        FLOAT,
+        *const DWRITE_MATRIX,
+        DWRITE_RENDERING_MODE,
+        DWRITE_MEASURING_MODE,
+        FLOAT,
+        FLOAT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IDWriteFactory1,
@@ -15655,6 +17240,17 @@ pub struct IDWriteFontCollection_Vtbl {
     ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    IDWriteFontCollectionLoader,
+    IDWriteFontCollectionLoader_Vtbl,
+    0xcca920e4_52f0_492b_bfa8_29c72ee0a468
+);
+windows_core::imp::interface_hierarchy!(IDWriteFontCollectionLoader, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteFontCollectionLoader_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    CreateEnumeratorFromKey: usize,
+}
+windows_core::imp::define_interface!(
     IDWriteFontFace,
     IDWriteFontFace_Vtbl,
     0x5f49804d_7024_4d43_bfa9_d25984f53849
@@ -15723,6 +17319,30 @@ pub struct IDWriteFontFamily_Vtbl {
     GetMatchingFonts: usize,
 }
 windows_core::imp::define_interface!(
+    IDWriteFontFile,
+    IDWriteFontFile_Vtbl,
+    0x739d886a_cef5_47dc_8769_1a8b41bebbb0
+);
+windows_core::imp::interface_hierarchy!(IDWriteFontFile, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteFontFile_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetReferenceKey: usize,
+    GetLoader: usize,
+    Analyze: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteFontFileLoader,
+    IDWriteFontFileLoader_Vtbl,
+    0x727cad4e_d6af_4c9e_8a08_d695b11caa49
+);
+windows_core::imp::interface_hierarchy!(IDWriteFontFileLoader, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteFontFileLoader_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    CreateStreamFromKey: usize,
+}
+windows_core::imp::define_interface!(
     IDWriteFontList,
     IDWriteFontList_Vtbl,
     0x1a0d8438_1d97_4ec1_aef9_a2fb86ed6acb
@@ -15734,6 +17354,21 @@ pub struct IDWriteFontList_Vtbl {
     GetFontCollection: usize,
     GetFontCount: usize,
     GetFont: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteGdiInterop,
+    IDWriteGdiInterop_Vtbl,
+    0x1edd9491_9853_4299_898f_6432983b6f3a
+);
+windows_core::imp::interface_hierarchy!(IDWriteGdiInterop, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteGdiInterop_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    CreateFontFromLOGFONT: usize,
+    ConvertFontToLOGFONT: usize,
+    ConvertFontFaceToLOGFONT: usize,
+    CreateFontFaceFromHdc: usize,
+    CreateBitmapRenderTarget: usize,
 }
 windows_core::imp::define_interface!(
     IDWriteGlyphRunAnalysis,
@@ -15761,6 +17396,16 @@ pub struct IDWriteInlineObject_Vtbl {
     GetMetrics: usize,
     GetOverhangMetrics: usize,
     GetBreakConditions: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteNumberSubstitution,
+    IDWriteNumberSubstitution_Vtbl,
+    0x14885cc9_bab0_4f90_b6ed_5c366a2cd03d
+);
+windows_core::imp::interface_hierarchy!(IDWriteNumberSubstitution, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteNumberSubstitution_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
 }
 windows_core::imp::define_interface!(
     IDWritePixelSnapping,
@@ -15832,6 +17477,23 @@ windows_core::imp::interface_hierarchy!(
 pub struct IDWriteRenderingParams2_Vtbl {
     pub base__: IDWriteRenderingParams1_Vtbl,
     GetGridFitMode: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteTextAnalyzer,
+    IDWriteTextAnalyzer_Vtbl,
+    0xb7e6163e_7f46_43b4_84b3_e4e6249c365d
+);
+windows_core::imp::interface_hierarchy!(IDWriteTextAnalyzer, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteTextAnalyzer_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    AnalyzeScript: usize,
+    AnalyzeBidi: usize,
+    AnalyzeNumberSubstitution: usize,
+    AnalyzeLineBreakpoints: usize,
+    GetGlyphs: usize,
+    GetGlyphPlacements: usize,
+    GetGdiCompatibleGlyphPlacements: usize,
 }
 windows_core::imp::define_interface!(
     IDWriteTextFormat,
@@ -17788,6 +19450,65 @@ pub struct IDisplayInformation5_Vtbl {
     pub RemoveAdvancedColorInfoChanged:
         unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
 }
+windows_core::imp::define_interface!(
+    IDisplayInformationStaticsInterop,
+    IDisplayInformationStaticsInterop_Vtbl,
+    0x7449121c_382b_4705_8da7_a795ba482013,
+    inspectable
+);
+windows_core::imp::interface_hierarchy!(
+    IDisplayInformationStaticsInterop,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl IDisplayInformationStaticsInterop {
+    pub(crate) unsafe fn GetForWindow<T>(&self, window: HWND) -> windows_core::Result<T>
+    where
+        T: windows_core::Interface,
+    {
+        let mut result__ = core::ptr::null_mut();
+        unsafe {
+            (windows_core::Interface::vtable(self).GetForWindow)(
+                windows_core::Interface::as_raw(self),
+                window,
+                &T::IID,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn GetForMonitor<T>(&self, monitor: HMONITOR) -> windows_core::Result<T>
+    where
+        T: windows_core::Interface,
+    {
+        let mut result__ = core::ptr::null_mut();
+        unsafe {
+            (windows_core::Interface::vtable(self).GetForMonitor)(
+                windows_core::Interface::as_raw(self),
+                monitor,
+                &T::IID,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IDisplayInformationStaticsInterop_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub GetForWindow: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HWND,
+        *const IID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub GetForMonitor: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HMONITOR,
+        *const IID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
 windows_core::imp::define_winrt_interface!(
     IDistantLight,
     IDistantLight_Vtbl,
@@ -17805,6 +19526,20 @@ windows_core::imp::define_winrt_interface!(
 #[repr(C)]
 pub struct IDropShadow_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
+    IEnumUnknown,
+    IEnumUnknown_Vtbl,
+    0x00000100_0000_0000_c000_000000000046
+);
+windows_core::imp::interface_hierarchy!(IEnumUnknown, windows_core::IUnknown);
+#[repr(C)]
+pub struct IEnumUnknown_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    Next: usize,
+    Skip: usize,
+    Reset: usize,
+    Clone: usize,
 }
 windows_core::imp::define_winrt_interface!(
     IExpressionAnimation,
@@ -18917,6 +20652,27 @@ pub struct IWICBitmap_Vtbl {
         unsafe extern "system" fn(*mut core::ffi::c_void, f64, f64) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    IWICBitmapClipper,
+    IWICBitmapClipper_Vtbl,
+    0xe4fbcf03_223d_4e81_9333_d635556dd1b5
+);
+impl core::ops::Deref for IWICBitmapClipper {
+    type Target = IWICBitmapSource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICBitmapClipper,
+    windows_core::IUnknown,
+    IWICBitmapSource
+);
+#[repr(C)]
+pub struct IWICBitmapClipper_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    Initialize: usize,
+}
+windows_core::imp::define_interface!(
     IWICBitmapCodecInfo,
     IWICBitmapCodecInfo_Vtbl,
     0xe87a44c4_b76e_4c47_8b09_298eb12a2714
@@ -19165,6 +20921,47 @@ pub struct IWICBitmapDecoderInfo_Vtbl {
     CreateInstance: usize,
 }
 windows_core::imp::define_interface!(
+    IWICBitmapEncoder,
+    IWICBitmapEncoder_Vtbl,
+    0x00000103_a8f2_4877_ba0a_fd2b6645fb94
+);
+windows_core::imp::interface_hierarchy!(IWICBitmapEncoder, windows_core::IUnknown);
+#[repr(C)]
+pub struct IWICBitmapEncoder_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    Initialize: usize,
+    GetContainerFormat: usize,
+    GetEncoderInfo: usize,
+    SetColorContexts: usize,
+    SetPalette: usize,
+    SetThumbnail: usize,
+    SetPreview: usize,
+    CreateNewFrame: usize,
+    Commit: usize,
+    GetMetadataQueryWriter: usize,
+}
+windows_core::imp::define_interface!(
+    IWICBitmapFlipRotator,
+    IWICBitmapFlipRotator_Vtbl,
+    0x5009834f_2d6a_41ce_9e1b_17c5aff7a782
+);
+impl core::ops::Deref for IWICBitmapFlipRotator {
+    type Target = IWICBitmapSource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICBitmapFlipRotator,
+    windows_core::IUnknown,
+    IWICBitmapSource
+);
+#[repr(C)]
+pub struct IWICBitmapFlipRotator_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    Initialize: usize,
+}
+windows_core::imp::define_interface!(
     IWICBitmapFrameDecode,
     IWICBitmapFrameDecode_Vtbl,
     0x3b16811b_6a43_4ec9_a813_3d930c13b940
@@ -19250,6 +21047,23 @@ pub struct IWICBitmapLock_Vtbl {
     GetStride: usize,
     GetDataPointer: usize,
     GetPixelFormat: usize,
+}
+windows_core::imp::define_interface!(
+    IWICBitmapScaler,
+    IWICBitmapScaler_Vtbl,
+    0x00000302_a8f2_4877_ba0a_fd2b6645fb94
+);
+impl core::ops::Deref for IWICBitmapScaler {
+    type Target = IWICBitmapSource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IWICBitmapScaler, windows_core::IUnknown, IWICBitmapSource);
+#[repr(C)]
+pub struct IWICBitmapScaler_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    Initialize: usize,
 }
 windows_core::imp::define_interface!(
     IWICBitmapSource,
@@ -19370,6 +21184,27 @@ pub struct IWICColorContext_Vtbl {
     GetExifColorSpace: usize,
 }
 windows_core::imp::define_interface!(
+    IWICColorTransform,
+    IWICColorTransform_Vtbl,
+    0xb66f034f_d0e2_40ab_b436_6de39e321a94
+);
+impl core::ops::Deref for IWICColorTransform {
+    type Target = IWICBitmapSource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICColorTransform,
+    windows_core::IUnknown,
+    IWICBitmapSource
+);
+#[repr(C)]
+pub struct IWICColorTransform_Vtbl {
+    pub base__: IWICBitmapSource_Vtbl,
+    Initialize: usize,
+}
+windows_core::imp::define_interface!(
     IWICComponentInfo,
     IWICComponentInfo_Vtbl,
     0x23bc3f0a_698b_4357_886b_f24d50671334
@@ -19386,6 +21221,18 @@ pub struct IWICComponentInfo_Vtbl {
     GetVersion: usize,
     GetSpecVersion: usize,
     GetFriendlyName: usize,
+}
+windows_core::imp::define_interface!(
+    IWICFastMetadataEncoder,
+    IWICFastMetadataEncoder_Vtbl,
+    0xb84e2c09_78c9_4ac4_8bd3_524ae1663a2f
+);
+windows_core::imp::interface_hierarchy!(IWICFastMetadataEncoder, windows_core::IUnknown);
+#[repr(C)]
+pub struct IWICFastMetadataEncoder_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    Commit: usize,
+    GetMetadataQueryWriter: usize,
 }
 windows_core::imp::define_interface!(
     IWICFormatConverter,
@@ -19483,34 +21330,552 @@ windows_core::imp::define_interface!(
     0xec5ec8a9_c395_4314_9c77_54d7a935ff70
 );
 windows_core::imp::interface_hierarchy!(IWICImagingFactory, windows_core::IUnknown);
+impl IWICImagingFactory {
+    pub(crate) unsafe fn CreateDecoderFromFilename<P0>(
+        &self,
+        wzfilename: P0,
+        pguidvendor: Option<*const windows_core::GUID>,
+        dwdesiredaccess: DWORD,
+        metadataoptions: WICDecodeOptions,
+    ) -> windows_core::Result<IWICBitmapDecoder>
+    where
+        P0: windows_core::Param<windows_core::PCWSTR>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDecoderFromFilename)(
+                windows_core::Interface::as_raw(self),
+                wzfilename.param().abi(),
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                dwdesiredaccess,
+                metadataoptions,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateDecoderFromStream<P0>(
+        &self,
+        pistream: P0,
+        pguidvendor: Option<*const windows_core::GUID>,
+        metadataoptions: WICDecodeOptions,
+    ) -> windows_core::Result<IWICBitmapDecoder>
+    where
+        P0: windows_core::Param<IStream>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDecoderFromStream)(
+                windows_core::Interface::as_raw(self),
+                pistream.param().abi(),
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                metadataoptions,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateDecoderFromFileHandle(
+        &self,
+        hfile: ULONG_PTR,
+        pguidvendor: Option<*const windows_core::GUID>,
+        metadataoptions: WICDecodeOptions,
+    ) -> windows_core::Result<IWICBitmapDecoder> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDecoderFromFileHandle)(
+                windows_core::Interface::as_raw(self),
+                hfile,
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                metadataoptions,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateComponentInfo(
+        &self,
+        clsidcomponent: *const IID,
+    ) -> windows_core::Result<IWICComponentInfo> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateComponentInfo)(
+                windows_core::Interface::as_raw(self),
+                clsidcomponent,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateDecoder(
+        &self,
+        guidcontainerformat: *const windows_core::GUID,
+        pguidvendor: Option<*const windows_core::GUID>,
+    ) -> windows_core::Result<IWICBitmapDecoder> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDecoder)(
+                windows_core::Interface::as_raw(self),
+                guidcontainerformat,
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateEncoder(
+        &self,
+        guidcontainerformat: *const windows_core::GUID,
+        pguidvendor: Option<*const windows_core::GUID>,
+    ) -> windows_core::Result<IWICBitmapEncoder> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateEncoder)(
+                windows_core::Interface::as_raw(self),
+                guidcontainerformat,
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreatePalette(&self) -> windows_core::Result<IWICPalette> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreatePalette)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateFormatConverter(&self) -> windows_core::Result<IWICFormatConverter> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFormatConverter)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapScaler(&self) -> windows_core::Result<IWICBitmapScaler> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapScaler)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapClipper(&self) -> windows_core::Result<IWICBitmapClipper> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapClipper)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFlipRotator(
+        &self,
+    ) -> windows_core::Result<IWICBitmapFlipRotator> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFlipRotator)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateStream(&self) -> windows_core::Result<IWICStream> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateStream)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateColorContext(&self) -> windows_core::Result<IWICColorContext> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateColorContext)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateColorTransformer(&self) -> windows_core::Result<IWICColorTransform> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateColorTransformer)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmap(
+        &self,
+        uiwidth: UINT,
+        uiheight: UINT,
+        pixelformat: *const windows_core::GUID,
+        option: WICBitmapCreateCacheOption,
+    ) -> windows_core::Result<IWICBitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmap)(
+                windows_core::Interface::as_raw(self),
+                uiwidth,
+                uiheight,
+                pixelformat,
+                option,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromSource<P0>(
+        &self,
+        pibitmapsource: P0,
+        option: WICBitmapCreateCacheOption,
+    ) -> windows_core::Result<IWICBitmap>
+    where
+        P0: windows_core::Param<IWICBitmapSource>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromSource)(
+                windows_core::Interface::as_raw(self),
+                pibitmapsource.param().abi(),
+                option,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromSourceRect<P0>(
+        &self,
+        pibitmapsource: P0,
+        x: UINT,
+        y: UINT,
+        width: UINT,
+        height: UINT,
+    ) -> windows_core::Result<IWICBitmap>
+    where
+        P0: windows_core::Param<IWICBitmapSource>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromSourceRect)(
+                windows_core::Interface::as_raw(self),
+                pibitmapsource.param().abi(),
+                x,
+                y,
+                width,
+                height,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromMemory(
+        &self,
+        uiwidth: UINT,
+        uiheight: UINT,
+        pixelformat: *const windows_core::GUID,
+        cbstride: UINT,
+        cbbuffersize: UINT,
+        pbbuffer: *mut BYTE,
+    ) -> windows_core::Result<IWICBitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromMemory)(
+                windows_core::Interface::as_raw(self),
+                uiwidth,
+                uiheight,
+                pixelformat,
+                cbstride,
+                cbbuffersize,
+                pbbuffer,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromHBITMAP(
+        &self,
+        hbitmap: HBITMAP,
+        hpalette: Option<HPALETTE>,
+        options: WICBitmapAlphaChannelOption,
+    ) -> windows_core::Result<IWICBitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromHBITMAP)(
+                windows_core::Interface::as_raw(self),
+                hbitmap,
+                hpalette.unwrap_or(core::mem::zeroed()) as _,
+                options,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapFromHICON(
+        &self,
+        hicon: HICON,
+    ) -> windows_core::Result<IWICBitmap> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapFromHICON)(
+                windows_core::Interface::as_raw(self),
+                hicon,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateComponentEnumerator(
+        &self,
+        componenttypes: DWORD,
+        options: DWORD,
+    ) -> windows_core::Result<IEnumUnknown> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateComponentEnumerator)(
+                windows_core::Interface::as_raw(self),
+                componenttypes,
+                options,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateFastMetadataEncoderFromDecoder<P0>(
+        &self,
+        pidecoder: P0,
+    ) -> windows_core::Result<IWICFastMetadataEncoder>
+    where
+        P0: windows_core::Param<IWICBitmapDecoder>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFastMetadataEncoderFromDecoder)(
+                windows_core::Interface::as_raw(self),
+                pidecoder.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateFastMetadataEncoderFromFrameDecode<P0>(
+        &self,
+        piframedecoder: P0,
+    ) -> windows_core::Result<IWICFastMetadataEncoder>
+    where
+        P0: windows_core::Param<IWICBitmapFrameDecode>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateFastMetadataEncoderFromFrameDecode)(
+                windows_core::Interface::as_raw(self),
+                piframedecoder.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateQueryWriter(
+        &self,
+        guidmetadataformat: *const windows_core::GUID,
+        pguidvendor: Option<*const windows_core::GUID>,
+    ) -> windows_core::Result<IWICMetadataQueryWriter> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateQueryWriter)(
+                windows_core::Interface::as_raw(self),
+                guidmetadataformat,
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateQueryWriterFromReader<P0>(
+        &self,
+        piqueryreader: P0,
+        pguidvendor: Option<*const windows_core::GUID>,
+    ) -> windows_core::Result<IWICMetadataQueryWriter>
+    where
+        P0: windows_core::Param<IWICMetadataQueryReader>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateQueryWriterFromReader)(
+                windows_core::Interface::as_raw(self),
+                piqueryreader.param().abi(),
+                pguidvendor.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
 #[repr(C)]
 pub struct IWICImagingFactory_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
-    CreateDecoderFromFilename: usize,
-    CreateDecoderFromStream: usize,
-    CreateDecoderFromFileHandle: usize,
-    CreateComponentInfo: usize,
-    CreateDecoder: usize,
-    CreateEncoder: usize,
-    CreatePalette: usize,
-    CreateFormatConverter: usize,
-    CreateBitmapScaler: usize,
-    CreateBitmapClipper: usize,
-    CreateBitmapFlipRotator: usize,
-    CreateStream: usize,
-    CreateColorContext: usize,
-    CreateColorTransformer: usize,
-    CreateBitmap: usize,
-    CreateBitmapFromSource: usize,
-    CreateBitmapFromSourceRect: usize,
-    CreateBitmapFromMemory: usize,
-    CreateBitmapFromHBITMAP: usize,
-    CreateBitmapFromHICON: usize,
-    CreateComponentEnumerator: usize,
-    CreateFastMetadataEncoderFromDecoder: usize,
-    CreateFastMetadataEncoderFromFrameDecode: usize,
-    CreateQueryWriter: usize,
-    CreateQueryWriterFromReader: usize,
+    pub CreateDecoderFromFilename: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_core::PCWSTR,
+        *const windows_core::GUID,
+        DWORD,
+        WICDecodeOptions,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateDecoderFromStream: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        WICDecodeOptions,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateDecoderFromFileHandle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        ULONG_PTR,
+        *const windows_core::GUID,
+        WICDecodeOptions,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateComponentInfo: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const IID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateDecoder: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        *const windows_core::GUID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateEncoder: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        *const windows_core::GUID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreatePalette: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFormatConverter: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapScaler: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapClipper: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFlipRotator: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateStream: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateColorContext: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateColorTransformer: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT,
+        UINT,
+        *const windows_core::GUID,
+        WICBitmapCreateCacheOption,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromSource: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        WICBitmapCreateCacheOption,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromSourceRect: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        UINT,
+        UINT,
+        UINT,
+        UINT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromMemory: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT,
+        UINT,
+        *const windows_core::GUID,
+        UINT,
+        UINT,
+        *mut BYTE,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromHBITMAP: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HBITMAP,
+        HPALETTE,
+        WICBitmapAlphaChannelOption,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateBitmapFromHICON: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HICON,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateComponentEnumerator: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        DWORD,
+        DWORD,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFastMetadataEncoderFromDecoder: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    )
+        -> windows_core::HRESULT,
+    pub CreateFastMetadataEncoderFromFrameDecode:
+        unsafe extern "system" fn(
+            *mut core::ffi::c_void,
+            *mut core::ffi::c_void,
+            *mut *mut core::ffi::c_void,
+        ) -> windows_core::HRESULT,
+    pub CreateQueryWriter: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        *const windows_core::GUID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateQueryWriterFromReader: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const windows_core::GUID,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IWICImagingFactory2,
@@ -19568,6 +21933,28 @@ pub struct IWICMetadataQueryReader_Vtbl {
     GetLocation: usize,
     GetMetadataByName: usize,
     GetEnumerator: usize,
+}
+windows_core::imp::define_interface!(
+    IWICMetadataQueryWriter,
+    IWICMetadataQueryWriter_Vtbl,
+    0xa721791a_0def_4d06_bd91_2118bf1db10b
+);
+impl core::ops::Deref for IWICMetadataQueryWriter {
+    type Target = IWICMetadataQueryReader;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICMetadataQueryWriter,
+    windows_core::IUnknown,
+    IWICMetadataQueryReader
+);
+#[repr(C)]
+pub struct IWICMetadataQueryWriter_Vtbl {
+    pub base__: IWICMetadataQueryReader_Vtbl,
+    SetMetadataByName: usize,
+    RemoveMetadataByName: usize,
 }
 windows_core::imp::define_interface!(
     IWICPalette,
@@ -19824,6 +22211,31 @@ pub struct IWICPixelFormatInfo2_Vtbl {
         *mut core::ffi::c_void,
         *mut WICPixelFormatNumericRepresentation,
     ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IWICStream,
+    IWICStream_Vtbl,
+    0x135ff860_22b7_4ddf_b0f6_218f4f299a43
+);
+impl core::ops::Deref for IWICStream {
+    type Target = IStream;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IWICStream,
+    windows_core::IUnknown,
+    ISequentialStream,
+    IStream
+);
+#[repr(C)]
+pub struct IWICStream_Vtbl {
+    pub base__: IStream_Vtbl,
+    InitializeFromIStream: usize,
+    InitializeFromFilename: usize,
+    InitializeFromMemory: usize,
+    InitializeFromIStreamRegion: usize,
 }
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20194,6 +22606,7 @@ pub struct POINTL {
     pub x: LONG,
     pub y: LONG,
 }
+pub type PRTL_OSVERSIONINFOW = *mut _OSVERSIONINFOW;
 pub type PVOID = *mut core::ffi::c_void;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -21210,6 +23623,7 @@ pub const WA_INACTIVE: i32 = 0;
 pub type WCHAR = u16;
 pub const WICBITMAPDITHERTYPE_FORCE_DWORD: WICBitmapDitherType = 2147483647;
 pub const WICBITMAPPALETTETYPE_FORCE_DWORD: WICBitmapPaletteType = 2147483647;
+pub type WICBitmapAlphaChannelOption = i32;
 pub const WICBitmapCacheOnDemand: WICBitmapCreateCacheOption = 1;
 pub const WICBitmapCacheOnLoad: WICBitmapCreateCacheOption = 2;
 pub type WICBitmapCreateCacheOption = i32;
@@ -21254,6 +23668,8 @@ pub struct WICRect {
     pub Width: INT,
     pub Height: INT,
 }
+pub const WINCODEC_ERR_PALETTEUNAVAILABLE: windows_core::HRESULT =
+    windows_core::HRESULT(0x88982F45_u32 as _);
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WINDOWPOS {

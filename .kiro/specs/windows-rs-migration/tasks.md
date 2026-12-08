@@ -121,7 +121,7 @@
   - _Dispatch: standard — 設計が形を決めた境界の型を置く_
   - _Requirements: 3.2, 4.8, 6.1, 7.1, 7.2, 7.3, 11.2_
 
-- [ ] 3.2 `wintf` の COM の module と包む構造体 23 種を入れる
+- [x] 3.2 `wintf` の COM の module と包む構造体 23 種を入れる
   - 包む構造体 23 種を 1 つの非公開のマクロで並べ、どれも中身 1 つの `#[repr(transparent)]` で `new`・`as_interface`・`from_ref`・crate の中の `get` を持つ。`unsafe` には `// SAFETY:` を書く
   - D2D の 3 種に安全なメソッド 8 つを設計の署名で置き、中身は `pub(crate)` にした拡張の trait へ渡すだけにする。拡張の trait 12 はすべて `pub(crate)` にする
   - 工場の呼び出しは呼んでいる module の非公開の関数 1 つにまとめる。DirectWrite と WIC の拡張の trait を外から試していた統合の試験を、同じことを確かめる `src` の兄弟の単体の試験へ移す
@@ -338,3 +338,4 @@
 - 2.7 試験だけの名: host 24（ATOM…WNDPROC・WM_APP を含む）・client 13。0.62 から: `WAIT_OBJECT_0` は `NTSTATUS(0)` で `.0 as u32` と比べる・Result を返した関数は生の BOOL／HANDLE（`.ok()`・`is_null()`＋`Error::from_thread()`・`== -1`）・`ERROR_ACCESS_DENIED` は `io::Error::last_os_error().raw_os_error()`・`MultiByteToWideChar` 等はポインタと長さ・`PROCESS_SYNCHRONIZE`／`THREAD_SYNCHRONIZE` は `0x0010_0000` を手で持つ
 - 3.1: windows-numerics 0.101 は欄の名を小文字にした（`Matrix3x2.M11`→`m11`・`Vector2.X`→`x`）。`Matrix3x2`・`Vector2` を触る後のタスク（wintf の残り・`areka-emo-*` ほか）はすべて直す。`HRESULT::from_win32`／`.to_hresult()` は無い（`HRESULT::from_components(1, 7, code)` か `io::Error::last_os_error()`）
 - 3.1: `WindowHandle::from_raw` は公開（外の crate の試験の支えが `WindowHandle { hwnd }` で偽の取っ手を作っていたため・design を合わせた）。外の crate・wintf の試験は `WindowHandle::from_raw(p)` へ書き換える。`apply_click_through`／`apply_layered_companion` は `pub(crate)` に閉じた（research 11.5 の 384 行の行き先は 6.2 で「閉じる」に付け替える）。生成物に `clippy::type_complexity` が 1 件出る（3.11 で扱いを決める）
+- 3.2: `d3d11_create_device` の `padapter` は落とした（呼び手はみな None・research 11.5 の `IDXGIAdapter` の借りの受け口の行は 6.2 で「引数を落とした」へ付け替える）。`watch_advanced_color(WindowHandle, impl Fn() + Send + Sync + 'static)`（`Sync` が増え戻りは `()`）・token を持ち Drop で vtable の `RemoveAdvancedColorInfoChanged` を呼ぶ（`EventRevoker` は失敗を黙って捨てるため）・`?hwnd` の欄は `0x…` で出る。試験だけの名: `GUID_WICPixelFormat*` 17・`WINCODEC_ERR_PALETTEUNAVAILABLE`。マクロの `pub(crate) fn get` が使われない種で dead_code になれば 3.11 でマクロの `get` に理由つきの allow を付ける。wintf の公開の口の要約は 3.3〜3.10 に渡した
