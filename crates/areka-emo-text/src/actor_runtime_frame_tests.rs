@@ -572,8 +572,15 @@ fn talk_end_returns_talk_work_and_keeps_the_drawn_surface() {
         rt.surfaces[&place].executor.talk_work_is_idle(),
         "文字の作業の入れ物は待機の大きさ"
     );
-    present_frame(&mut rt, &mut world, at_ms(10_100)).expect("終わりの後のフレーム");
-    assert_eq!(read(&rt, &mut world), ink, "描いた面は残る");
+    rt.apply_cue(&cue("0", ms(10_050), CueCommand::Text("か".into())));
+    present_frame(&mut rt, &mut world, at_ms(10_100)).expect("終わりと同じフレームの提示");
+    let before = ink;
+    let ink = read(&rt, &mut world);
+    assert!(ink > before, "対照: 終わりと同じフレームの提示が字を描く");
+    assert!(
+        rt.lookahead.talk.is_empty() && rt.surfaces[&place].executor.talk_work_is_idle(),
+        "終わりと同じフレームの提示が伸ばした入れ物も、その提示の終わりに戻る"
+    );
 
     rt.apply_cue(&cue("0", ms(10_200), CueCommand::Text("えお".into())));
     present_frame(&mut rt, &mut world, at_ms(20_000)).expect("次の字のフレーム");

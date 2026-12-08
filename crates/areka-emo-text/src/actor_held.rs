@@ -74,8 +74,21 @@ impl TextLayerRuntime {
     }
 
     /// 合図の列の終わり: トークの持ち主の欄を捨て、トークで伸びた文字の作業の入れ物を待機の大きさへ戻す。
+    ///
+    /// 同じフレームの提示が最後の字を描いて入れ物をまた伸ばすので、その提示の終わりにもう 1 度戻す
+    /// （`talk_released`）。
     pub(super) fn release_talk(&mut self) {
         self.lookahead.talk.end();
+        if self.held.is_empty() {
+            self.held = Default::default();
+        }
+        self.shrink_talk_work();
+        self.talk_released = true;
+    }
+
+    /// トークで伸びた文字の作業の入れ物を待機の大きさへ戻す。
+    pub(super) fn shrink_talk_work(&mut self) {
+        self.lookahead.talk.record = Default::default();
         for render in self.surfaces.values_mut() {
             render.executor.shrink_talk_work();
         }

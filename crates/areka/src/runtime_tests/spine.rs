@@ -182,6 +182,8 @@ struct GatedOutput {
     inner: PresentBridge,
     gate: Option<ShowGate>,
     sent: Arc<AtomicUsize>,
+    /// 偽なら、トークの指令も定常の列へ積む（トークの終わりに容量が返らない）。
+    talk_lane: bool,
 }
 
 impl GatedOutput {
@@ -214,7 +216,11 @@ impl SurfaceOutput for GatedOutput {
 
     fn send_talk(&mut self, command: DisplayCommand) {
         self.pass_gate(&command);
-        self.inner.send_talk(command);
+        if self.talk_lane {
+            self.inner.send_talk(command);
+        } else {
+            self.inner.send(command);
+        }
     }
 }
 
@@ -320,6 +326,19 @@ impl SpineHarness {
         Self::boot_scoped(backend, shiori_handle, driver, gate, 2)
     }
 
+    /// 標準台本で起動し、`talk_lane` が偽なら seriko のトークの指令を定常の列へ積む（ループは不活性）。
+    fn boot_talk_lane(on_boot: &str, talk_lane: bool) -> SpineHarness {
+        let (backend, shiori_handle) = Self::standard_backend(on_boot);
+        Self::boot_scoped_lane(
+            backend,
+            shiori_handle,
+            LoopDriver::Inert,
+            None,
+            2,
+            talk_lane,
+        )
+    }
+
     /// scope 0..`scope_count` の窓と emo2 の資産で起動する（3 人以上の構成の口・ループは不活性）。
     fn boot_scopes(
         backend: ScriptedShioriBackend,
@@ -335,6 +354,17 @@ impl SpineHarness {
         driver: LoopDriver,
         gate: Option<ShowGate>,
         scope_count: usize,
+    ) -> SpineHarness {
+        Self::boot_scoped_lane(backend, shiori_handle, driver, gate, scope_count, true)
+    }
+
+    fn boot_scoped_lane(
+        backend: ScriptedShioriBackend,
+        shiori_handle: ScriptedShioriHandle,
+        driver: LoopDriver,
+        gate: Option<ShowGate>,
+        scope_count: usize,
+        talk_lane: bool,
     ) -> SpineHarness {
         // ── headless GPU World（実 GPU）＋合成 GhostWindows（2 scope は emo2 の形・それ以外は偽の配置） ──
         let (gpu, mut world) = make_world_with_gpu();
@@ -430,6 +460,7 @@ impl SpineHarness {
                 inner: bridge,
                 gate,
                 sent: Arc::clone(&sent_by_seriko),
+                talk_lane,
             },
         );
         // loop tick 直接注入端: SerikoSink を 1 本 clone してハーネスへ保持する（欄 `tick_sink` の説明を参照）。
@@ -659,6 +690,8 @@ impl SpineHarness {
 // 観測ケースはテーマごとの兄弟ファイル `spine_<テーマ>_tests.rs` に置く。
 #[path = "alloc_idle_tests.rs"]
 mod alloc_idle_tests;
+#[path = "alloc_talk_tests.rs"]
+mod alloc_talk_tests;
 #[path = "spine_boot_smoke_tests.rs"]
 mod boot_smoke_tests;
 #[path = "spine_close_wiring_tests.rs"]

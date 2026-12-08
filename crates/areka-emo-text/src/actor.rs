@@ -335,6 +335,8 @@ pub struct TextLayerRuntime {
     seen_graphics: Option<bevy_ecs::change_detection::Tick>,
     /// 届いた物の列（届いた順・`actor_held.rs` が足し、[`advance`](Self::advance) が当てる）。
     held: areka_sakura::held::HeldQueue<held::Held>,
+    /// トークの終わりを当ててから次の提示が終わるまで真（提示の終わりに作業の入れ物を戻す）。
+    talk_released: bool,
     /// 前のフレームの提示の答えを左右した入力（`actor_present.rs` の門が比べて上書きする）。
     frame_whole: present::FrameWholeKey,
     /// 当たらないフレームの提示の作業の入れ物。
@@ -399,6 +401,7 @@ impl TextLayerRuntime {
             surface_failed: HashMap::new(),
             seen_graphics: None,
             held: areka_sakura::held::HeldQueue::new(),
+            talk_released: false,
             frame_whole: Default::default(),
             present_scratch: Default::default(),
             #[cfg(test)]

@@ -165,9 +165,16 @@ impl TalkLookahead {
     }
 
     /// 本番の合図 1 つを見て、消去と届いた数を数える（状態を進める前に呼ぶ）。`dest` はその合図の行き先。
+    /// 消去で番号が進んだ場所の、前の番号の全文と warn 済みの印はここで捨てる。
     /// 合図が先渡しの列の次の合図と同じでなければ、列を捨てる（以後やり直さない）。
     pub(crate) fn note_cue(&mut self, cue: &TalkCue, dest: &PlaceKey) {
         self.counts.count(cue, dest);
+        if matches!(cue.command, CueCommand::Clear | CueCommand::ClearAll) {
+            let counts = &self.counts;
+            self.sections
+                .retain(|(place, n), _| *n >= counts.number(place));
+            self.warned.retain(|(place, n)| *n >= counts.number(place));
+        }
         let Some(upcoming) = &self.talk.upcoming else {
             return;
         };
@@ -191,11 +198,9 @@ impl TalkLookahead {
         let Some(upcoming) = self.talk.upcoming.take() else {
             return;
         };
-        // 印は全部消し、全文は今の番号より前のものだけ残す（場所ごと）。
+        // 印も全文も全部消す（今の番号より前のものは消去の合図で捨ててある）。
         self.warned.clear();
-        let counts = &self.counts;
-        self.sections
-            .retain(|(place, n), _| *n < counts.number(place));
+        self.sections.clear();
         // 数えは今の値の写しから始め（本番の数えには触れない）、内容のある場所は全部「足した」
         // ことにする＝残りが何も足さない場所でも、今の内容がそのまま今の区間の全文になる。
         let copy = state.rehearsal_copy();

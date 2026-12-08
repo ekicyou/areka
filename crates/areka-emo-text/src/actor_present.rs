@@ -72,6 +72,18 @@ pub fn present_frame(
     world: &mut World,
     frame_now: dola::TimePoint,
 ) -> Result<(), TextLayerError> {
+    let result = present_places(runtime, world, frame_now);
+    if std::mem::take(&mut runtime.talk_released) {
+        runtime.shrink_talk_work();
+    }
+    result
+}
+
+fn present_places(
+    runtime: &mut TextLayerRuntime,
+    world: &mut World,
+    frame_now: dola::TimePoint,
+) -> Result<(), TextLayerError> {
     if whole::unchanged(runtime, world, frame_now) {
         #[cfg(test)]
         {

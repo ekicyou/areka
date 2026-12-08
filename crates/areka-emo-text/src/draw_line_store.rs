@@ -209,7 +209,7 @@ impl LineLayoutStore {
 
     /// キャッシュを全破棄する（Clear cue の適用点・全部を捨てるのはこの口だけ）。
     pub(crate) fn clear(&mut self) {
-        self.cache.clear();
+        self.cache = Default::default();
     }
 
     /// 1 行だけ捨てる（次に引くとき作り直す）。焼いた後の状態を戻せなかった行を掴ませない口
