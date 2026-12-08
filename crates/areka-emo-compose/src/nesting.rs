@@ -82,7 +82,7 @@ pub(crate) fn rest_pattern(anim: &Animation) -> Option<&Pattern> {
     let key = |&(i, p): &(usize, &Pattern)| (p.index, i);
     let patterns = || anim.patterns.iter().enumerate();
     let first_wait = patterns()
-        .filter(|(_, p)| p.wait != 0)
+        .filter(|(_, p)| p.wait.min() != 0)
         .map(|e| key(&e))
         .min();
     patterns()

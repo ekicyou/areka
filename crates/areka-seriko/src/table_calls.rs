@@ -58,7 +58,7 @@ pub(crate) fn loop_frame(p: &Pattern) -> LoopFrame {
                 picture: None,
                 method: ComposeMethod::from_name(p.method.as_str()),
                 act: FrameAct::Draw,
-                wait: TimeSpan::from_millis(p.wait),
+                wait: TimeSpan::from_millis(p.wait.min()),
                 x: p.x,
                 y: p.y,
             };
@@ -72,8 +72,8 @@ pub(crate) fn loop_frame(p: &Pattern) -> LoopFrame {
         PatternWord::Import => FrameAct::Inert,
     };
     let (wait, x, y) = match act {
-        FrameAct::Move => (TimeSpan::from_millis(p.wait), p.x, p.y),
-        _ if word == PatternWord::Import => (TimeSpan::from_millis(p.wait), 0, 0),
+        FrameAct::Move => (TimeSpan::from_millis(p.wait.min()), p.x, p.y),
+        _ if word == PatternWord::Import => (TimeSpan::from_millis(p.wait.min()), 0, 0),
         _ => (TimeSpan::ZERO, 0, 0),
     };
     LoopFrame {

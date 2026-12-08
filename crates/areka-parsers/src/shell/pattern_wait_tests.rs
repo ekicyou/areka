@@ -12,7 +12,7 @@ fn read(fields: &[String], scale: WaitScale) -> (u32, Vec<ShellIssue>) {
     let mut reading = Reading::default();
     reading.begin(&["surface0".to_string()]);
     let wait = read_wait(fields, 2, scale, &mut reading);
-    (wait, reading.issues)
+    (wait.min(), reading.issues)
 }
 
 #[test]

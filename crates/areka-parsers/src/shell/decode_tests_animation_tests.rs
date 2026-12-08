@@ -1,6 +1,7 @@
 //! animationN 集約（interval 3 種・疎 pattern・負センチネル）。
 
 use super::{Animation, DrawMethod, Interval, Pattern, decode, lex};
+use crate::shell::PatternWait;
 
 // runonce / periodic,数値 / talk,数値 の読みは兄弟の decode_interval_trigger_tests.rs。
 
@@ -21,7 +22,7 @@ fn animation_bind_interval_with_single_pattern() {
                 method: DrawMethod::new("overlay".to_string()),
                 surface_id: 1100,
                 target: "1100".into(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x: 0,
                 y: 0,
             }],
@@ -92,7 +93,7 @@ fn negative_surface_id_is_preserved_as_sentinel() {
             method: DrawMethod::new("overlay".to_string()),
             surface_id: -1,
             target: "-1".into(),
-            wait: 80,
+            wait: PatternWait::fixed(80),
             x: 0,
             y: 0,
         }]
@@ -189,7 +190,7 @@ animation1.pattern2,overlay,12,30,0,0
     let waits: Vec<u32> = text.shell.surfaces[0].animations[0]
         .patterns
         .iter()
-        .map(|p| p.wait)
+        .map(|p| p.wait.min())
         .collect();
     assert_eq!(waits, vec![20, 0, 30]);
     assert_eq!(

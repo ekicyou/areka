@@ -1,6 +1,7 @@
 use super::decode::Reading;
 use super::legacy::{LegacyKey, classify, pattern};
 use super::model::{DrawMethod, Pattern, ShellIssue};
+use crate::shell::PatternWait;
 
 fn row(text: &str) -> Vec<String> {
     super::lexer::lex(&format!("surface0\n{{\n{text}\n}}\n"))
@@ -29,7 +30,7 @@ fn expected(method: &str, surface_id: i64, target: &str, wait: u32, x: i64, y: i
         method: DrawMethod::new(method.into()),
         surface_id,
         target: target.into(),
-        wait,
+        wait: PatternWait::fixed(wait),
         x,
         y,
     }

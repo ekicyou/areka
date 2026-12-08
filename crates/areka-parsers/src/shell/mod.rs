@@ -101,8 +101,8 @@ pub use element_options::ElementClip;
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, DeclaredVersion, DefRef, DrawMethod, Element,
-    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, Shell, ShellIssue,
-    SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
+    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, PatternWait, Shell,
+    ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use areka_parsers::shell::{
     Animation, AppendTarget, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern,
-    Surface,
+    PatternWait, Surface,
 };
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
@@ -93,7 +93,7 @@ pub(crate) fn dressed_shell(mut base: Surface, interval: Interval, rel: &str) ->
             method: DrawMethod::new("overlay".to_string()),
             surface_id: 3000,
             target: "3000".into(),
-            wait: 0,
+            wait: PatternWait::fixed(0),
             x: 0,
             y: 0,
         }],

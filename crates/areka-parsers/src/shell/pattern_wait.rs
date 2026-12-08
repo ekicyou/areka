@@ -1,7 +1,7 @@
 //! pattern定義のウェイトの欄の読み — 単位を引数にした新旧で 1 つの読み手。
 
 use super::decode::Reading;
-use super::model::ShellIssue;
+use super::model::{PatternWait, ShellIssue};
 
 /// ウェイトの欄の単位。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub(super) fn read_wait(
     idx: usize,
     scale: WaitScale,
     reading: &mut Reading,
-) -> u32 {
+) -> PatternWait {
     let text = fields.get(idx).map_or("", |s| s.trim());
     let (wait, clamped) = if let Some((low, high)) = text.split_once('-')
         && let (Ok(low), Ok(high)) = (low.trim().parse::<u32>(), high.trim().parse::<u32>())
@@ -53,5 +53,5 @@ pub(super) fn read_wait(
             &fields.join(","),
         );
     }
-    wait
+    PatternWait::fixed(wait)
 }

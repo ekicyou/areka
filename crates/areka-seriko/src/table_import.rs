@@ -38,7 +38,7 @@ pub(crate) fn row_frames(world: &EmoWorld, key: ImportKey, pattern: &Pattern) ->
     let Some(sheet) = sheet else {
         return vec![crate::table_calls::loop_frame(pattern)];
     };
-    sheet_frames(sheet, pattern.wait, pattern.x, pattern.y)
+    sheet_frames(sheet, pattern.wait.min(), pattern.x, pattern.y)
 }
 
 fn sheet_frames(sheet: &ImportSheet, first_wait: u32, x: i64, y: i64) -> Vec<LoopFrame> {

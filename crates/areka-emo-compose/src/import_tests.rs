@@ -9,7 +9,7 @@ use areka_emo_atlas::{
     AlphaParams, Animation as Film, AnimationLimits, AtlasEntry, AtlasKey, LoopCount,
     MemoryDecoder, PackConfig, PictureKind, Size, SurfaceSet, UseSelfAlpha, bake_with_limits,
 };
-use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
+use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
 
 use super::*;
 use crate::pattern::ImportFrame;
@@ -30,7 +30,7 @@ fn import_row(index: u32, target: &str) -> Pattern {
         method: DrawMethod::new("import".to_string()),
         surface_id: 0,
         target: target.to_string(),
-        wait: 100,
+        wait: PatternWait::fixed(100),
         x: 3,
         y: 4,
     }
@@ -42,7 +42,7 @@ fn overlay_row(index: u32, surface_id: i64) -> Pattern {
         method: DrawMethod::new("overlay".to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait: 50,
+        wait: PatternWait::fixed(50),
         x: 0,
         y: 0,
     }
@@ -409,14 +409,14 @@ fn shell_without_import_has_an_empty_table() {
 
 fn import_waiting(index: u32, target: &str, wait: u32) -> Pattern {
     Pattern {
-        wait,
+        wait: PatternWait::fixed(wait),
         ..import_row(index, target)
     }
 }
 
 fn overlay_waiting(index: u32, surface_id: i64, wait: u32) -> Pattern {
     Pattern {
-        wait,
+        wait: PatternWait::fixed(wait),
         ..overlay_row(index, surface_id)
     }
 }

@@ -4,7 +4,7 @@ use super::*;
 use crate::resolve::SurfaceTarget;
 use areka_emo_compose::{BindSet, EmoWorld, PatternState};
 use areka_parsers::shell::{
-    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, Shell, Surface,
+    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, PatternWait, Shell, Surface,
 };
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex};
@@ -18,7 +18,7 @@ pub(crate) fn pat(index: u32, surface_id: i64, wait: u32) -> Pattern {
         method: DrawMethod::new("overlay".to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait,
+        wait: PatternWait::fixed(wait),
         x: 0,
         y: 0,
     }

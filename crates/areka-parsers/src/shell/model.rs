@@ -175,11 +175,48 @@ pub struct Pattern {
     /// 欄 2 の原文（`(` で始まる並びは `)` まで継ぎ直した原文）。8 語の相手の欄として下流が読む。`import` では画像のファイル名。
     pub target: String,
     /// WAIT（ミリ秒・値保持のみ）。
-    pub wait: u32,
+    pub wait: PatternWait,
     /// X 座標。
     pub x: i64,
     /// Y 座標。
     pub y: i64,
+}
+
+/// pattern 定義のウェイト（ミリ秒の最小と最大・固定は両端が同じ）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatternWait {
+    min: u32,
+    max: u32,
+}
+
+impl PatternWait {
+    /// 固定のウェイト。
+    pub const fn fixed(ms: u32) -> Self {
+        Self { min: ms, max: ms }
+    }
+
+    /// 範囲のウェイト（小さい方を最小に並べ直す）。
+    pub fn range(a: u32, b: u32) -> Self {
+        Self {
+            min: a.min(b),
+            max: a.max(b),
+        }
+    }
+
+    /// 最小（ミリ秒）。
+    pub const fn min(self) -> u32 {
+        self.min
+    }
+
+    /// 最大（ミリ秒）。
+    pub const fn max(self) -> u32 {
+        self.max
+    }
+
+    /// 最小と最大が同じか。
+    pub const fn is_fixed(self) -> bool {
+        self.min == self.max
+    }
 }
 
 /// コマ描画メソッドの opaque 中身（意味解釈しない）。

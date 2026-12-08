@@ -2,7 +2,7 @@ use super::*;
 use crate::test_support::capture_text;
 use areka_emo_compose::{BlendKind, BlendMode};
 use areka_parsers::shell::{
-    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, Shell, Surface,
+    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, PatternWait, Shell, Surface,
 };
 use dola::time::testing::ms;
 
@@ -13,7 +13,7 @@ fn pat(index: u32, method: &str, surface_id: i64, wait: u32, x: i64, y: i64) -> 
         method: DrawMethod::new(method.to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait,
+        wait: PatternWait::fixed(wait),
         x,
         y,
     }
