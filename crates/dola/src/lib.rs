@@ -4,6 +4,15 @@
 //! Windows Animation Manager の概念（変数・トランジション・キーフレーム・ストーリーボード）を
 //! プラットフォーム非依存のデータモデルとして再構成する。
 
+#[cfg(windows)]
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
 mod builder;
 mod compile;
 pub mod cue;

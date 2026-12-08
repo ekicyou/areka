@@ -1,8 +1,10 @@
 use super::*;
 
 fn os_ticks() -> i64 {
-    // SAFETY: 引数もポインタも渡さない読み取りで、呼ぶ側に前提が無い。
-    unsafe { QueryUnbiasedInterruptTimePrecise() as i64 }
+    let mut ticks = 0u64;
+    // SAFETY: `ticks` は書き込める有効な u64 で、呼び出しの間だけ生きている。
+    unsafe { QueryUnbiasedInterruptTimePrecise(&mut ticks) };
+    ticks as i64
 }
 
 #[test]
