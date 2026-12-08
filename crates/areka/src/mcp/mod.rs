@@ -18,6 +18,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod wait_user_response;
 
 use std::sync::mpsc::Receiver;
 
@@ -45,6 +46,7 @@ pub(crate) struct McpLater(Vec<(Poll, ReplyTo)>);
 pub(crate) fn install(world: &mut World, inbox: Receiver<ToolRequest>) {
     world.insert_non_send(McpInbox(inbox));
     world.insert_non_send(McpLater(Vec::new()));
+    wait_user_response::install(world);
 }
 
 /// 汲む系を Input 段（`dispatch_pointer_events` の後）へ登録する（`BODY_SYSTEMS` の `after_input` から）。
@@ -59,6 +61,7 @@ pub(crate) fn register(world: &mut World) {
 pub(crate) fn close(world: &mut World) {
     world.remove_non_send::<McpInbox>();
     world.remove_non_send::<McpLater>();
+    wait_user_response::close(world);
     set_property::close(world);
 }
 
@@ -76,6 +79,7 @@ pub(crate) fn drain(world: &mut World) {
         dispatch(world, &actives, request);
     }
     poll_later(world);
+    wait_user_response::poll(world);
 }
 
 /// 1 件を振り分ける（この `match` がツールごとの `ghost_name` の扱いの正本）。
@@ -118,6 +122,8 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
         ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
         // `get_log` は解決しない。
         ToolCall::GetLog(args) => get_log::handle(actives, args, reply),
+        // ゴースト名は省略を全ゴーストと読み、解いた名で記録を絞る。
+        ToolCall::WaitUserResponse(args) => wait_user_response::handle(world, actives, args, reply),
     }
 }
 

@@ -16,9 +16,11 @@ pub mod shell_box;
 pub mod shell_box_handler;
 pub(crate) mod throttle;
 pub mod user_break;
+pub mod user_response;
 mod wheel;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use areka_emo_present::EmoPresenter;
@@ -64,6 +66,8 @@ pub struct MouseWiring {
     hover: HashMap<Entity, hover_region::HoverState>,
     /// 窓ごとのホイールの溜め（鍵＝キャラ窓の entity・[`wheel::WheelAccum`]）。
     wheel: HashMap<Entity, wheel::WheelAccum>,
+    /// 応答の履歴に載せるゴースト名（一覧の値を切り詰めたもの・試験の構築子では空）。
+    ghost: Arc<str>,
 }
 
 /// 押下ハンドラが預かる右ダブルクリック 1 件分の材料。
@@ -113,6 +117,7 @@ impl MouseWiring {
             presses: HashMap::new(),
             hover: HashMap::new(),
             wheel: HashMap::new(),
+            ghost: Arc::from(""),
         }
     }
 
@@ -132,6 +137,7 @@ impl MouseWiring {
             presses: HashMap::new(),
             hover: HashMap::new(),
             wheel: HashMap::new(),
+            ghost: Arc::from(""),
         }
     }
 
@@ -284,9 +290,10 @@ impl MouseWiring {
         );
     }
 
-    /// マウスの知らせを 1 件送る。失敗は warn＋何もしない。返り値は送れたか。
+    /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
     fn send_mouse(&self, input: MouseInput, kind_name: &'static str) -> bool {
         let scope = input.scope;
+        let record = input.clone();
         if self.sender.send(KanadeMsg::Mouse(input)).is_err() {
             tracing::warn!(
                 event = "mouse_send_failed",
@@ -296,6 +303,7 @@ impl MouseWiring {
             );
             return false;
         }
+        user_response::push_mouse(&self.ghost, record);
         true
     }
 
@@ -331,8 +339,15 @@ impl MouseWiring {
 /// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
 /// 窓の席の `RuntimeWiring`（`put_session` が席の表へ据える）の presenter で解く（席に結線が無ければ
 /// `resolve_region` が region None へ正常縮退する）。
-pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>) {
-    seat_route::pending(world).mouse = Some(MouseWiring::new(sender, RegionSource::Presenter));
+///
+/// `ghost` は応答の履歴に載せるゴースト名（一覧の値）。kanade の答えの外の口もここで設置する（冪等）。
+pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>, ghost: &str) {
+    user_response::connect_kanade();
+    let mut name = ghost.to_string();
+    user_response::fit_text(&mut name);
+    let mut wiring = MouseWiring::new(sender, RegionSource::Presenter);
+    wiring.ghost = Arc::from(name);
+    seat_route::pending(world).mouse = Some(wiring);
 }
 
 /// キャラ窓へポインタハンドラ（[`on_char_pointer_moved`]／[`on_char_pointer_pressed`]）を装着する。
@@ -588,3 +603,9 @@ mod spawn_assembly_tests;
 
 #[cfg(test)]
 mod crash_report_tests;
+
+#[cfg(test)]
+mod user_response_tests;
+
+#[cfg(test)]
+mod send_mouse_record_tests;

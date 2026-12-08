@@ -44,6 +44,7 @@ fn shape(action: &Action) -> String {
         Action::CancelChoice { talk_id } => format!("CancelChoice({})", talk_id.0),
         Action::ArmChoiceWake(at) => format!("ArmChoiceWake({at:?})"),
         Action::Notice(n) => format!("Notice({n:?})"),
+        Action::Answered(a) => format!("Answered({a:?})"),
         Action::Translate(r) => {
             format!("Translate({:?}, {:?}, {:?})", r.script, r.source, r.status)
         }

@@ -822,3 +822,48 @@ fn run_bounded_reports_a_panic_as_a_panic() {
         panic!("boom");
     });
 }
+
+// --- 12. 受けた答えは外の口へゴースト名つきで届き、最後の返事を変えない ---
+
+#[test]
+fn answered_reaches_the_outlet_with_the_ghost_name_and_keeps_last_reply() {
+    use crate::answer::{AcceptedAnswer, AnswerKind};
+    use crate::answer_test_support::{answers_for, install_recording_outlet};
+
+    install_recording_outlet();
+    let ghost = "actor-answered-ghost";
+    let answer = AcceptedAnswer {
+        kind: AnswerKind::Choice,
+        id: "OnYes".to_string(),
+        text: "はい".to_string(),
+        references: vec!["r3".to_string()],
+        scope: 1,
+        to_ghost: true,
+    };
+    let (shiori_tx, _rec_rx, shiori_handle) = spawn_mock_shiori(benign);
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let seams = TranslateSeams::passthrough();
+
+    let result = execute_batch(
+        vec![Action::ShioriUnload, Action::Answered(answer.clone())],
+        &shiori_tx,
+        &sakura_tx,
+        &noop_sink(),
+        None,
+        (None, None, None),
+        &seams,
+        None,
+        None,
+        ghost,
+    );
+
+    assert_eq!(answers_for(ghost), vec![answer]);
+    assert!(matches!(
+        result.last_reply,
+        Some((ShioriOutcome::Unloaded, "Unload"))
+    ));
+    assert!(!result.stop);
+
+    drop(shiori_tx);
+    drop(shiori_handle);
+}

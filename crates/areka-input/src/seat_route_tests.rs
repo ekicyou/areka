@@ -48,10 +48,10 @@ fn binding_seat_b_leaves_seat_a_wired_to_its_own_kanade() {
     let (a_tx, a_rx) = mpsc::channel();
     let (b_tx, b_rx) = mpsc::channel();
 
-    wire_mouse_input(&mut world, a_tx);
+    wire_mouse_input(&mut world, a_tx, "");
     wire_balloon_choice(&mut world);
     bind_pending_input(&mut world, a);
-    wire_mouse_input(&mut world, b_tx);
+    wire_mouse_input(&mut world, b_tx, "");
     wire_balloon_choice(&mut world);
     bind_pending_input(&mut world, b);
 
@@ -106,7 +106,7 @@ fn forget_seat_input_drops_only_that_seat() {
     let mut world = World::new();
     let (a, b) = (seat(&mut world, "a"), seat(&mut world, "b"));
     for s in [a, b] {
-        wire_mouse_input(&mut world, mpsc::channel().0);
+        wire_mouse_input(&mut world, mpsc::channel().0, "");
         wire_balloon_choice(&mut world);
         bind_pending_input(&mut world, s);
     }
@@ -128,7 +128,7 @@ fn forget_seat_input_drops_only_that_seat() {
 fn unwired_seat_window_warns_once_per_window() {
     let mut world = World::new();
     let (a, b) = (seat(&mut world, "a"), seat(&mut world, "b"));
-    wire_mouse_input(&mut world, mpsc::channel().0);
+    wire_mouse_input(&mut world, mpsc::channel().0, "");
     bind_pending_input(&mut world, b);
     let window = world
         .spawn((

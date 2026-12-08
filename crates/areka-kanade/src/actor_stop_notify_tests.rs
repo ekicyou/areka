@@ -246,6 +246,7 @@ fn run_record_boot(
         &crate::translate::TranslateSeams::passthrough(),
         None,
         boot_record,
+        "",
     );
     assert!(!result.stop);
     assert!(result.last_reply.is_none());
