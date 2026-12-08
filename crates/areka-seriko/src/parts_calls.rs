@@ -71,6 +71,13 @@ impl CallPlays for PartPlays<'_> {
         }
     }
 
+    fn pace(&self, animation: u32) -> Option<Pace> {
+        match self.clocks.get(&(self.part, animation)) {
+            Some(&PartAnim::Playing { pace, .. }) => Some(pace),
+            _ => None,
+        }
+    }
+
     fn raise_acts_through(&mut self, now: TimePoint) {
         let part = self.part;
         for clock in self.clocks.range_mut((part, 0)..=(part, u32::MAX)) {
@@ -217,28 +224,41 @@ pub(super) fn place(
     }
 }
 
-/// `always` の時計が無ければ `at` で作り（生まれたら `debug!`・範囲を持てば `wait` を 1 回引く）、範囲つきの
-/// 周の錨を読む時刻 `now` まで進める（錨を進めるのはここだけ）。`at` が無い（窓が閉じている）ときは作らない
-/// （経過 0＝欄に載せない）。
+/// 部品 `part` の範囲つきの `always` の時計の周の錨を、評価の時刻 `now` を含む周まで進める。部品 1 つの
+/// 評価につき 1 回、その評価のどの読み手（引き金・働きのコマ・コマを置く所・起点）よりも前に呼ぶ（部品の
+/// 錨を進めるのはここだけ）。
+pub(super) fn advance_anchors(
+    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+    part: PartKey,
+    anims: &[LoopAnimation],
+    now: TimePoint,
+) {
+    for anim in anims {
+        if let LoopTrigger::Always {
+            lap: LapLength::Paced,
+            ..
+        } = anim.trigger
+            && let Some(PartAnim::Playing { pace, .. }) = clocks.get_mut(&(part, anim.id))
+        {
+            pace.advance(&anim.frames, now);
+        }
+    }
+}
+
+/// `always` の時計が無ければ `at` で作る（生まれたら `debug!`・範囲を持てば `wait` を 1 回引く）。`at` が無い
+/// （窓が閉じている）ときは作らない（経過 0＝欄に載せない）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn always_start(
     clocks: &mut BTreeMap<ClockKey, PartAnim>,
     (part, anim): (PartKey, &LoopAnimation),
-    (at, now): (Option<TimePoint>, TimePoint),
+    at: Option<TimePoint>,
     wait: &mut LoopRng,
     scope: &ActorKey,
     slot: Slot,
     finite: bool,
 ) {
     let key = (part, anim.id);
-    if let Some(PartAnim::Playing { pace, .. }) = clocks.get_mut(&key) {
-        if let LoopTrigger::Always {
-            lap: LapLength::Paced,
-            ..
-        } = anim.trigger
-        {
-            pace.advance(&anim.frames, now);
-        }
+    if let Some(PartAnim::Playing { .. }) = clocks.get(&key) {
         return;
     }
     let Some(at) = at else {

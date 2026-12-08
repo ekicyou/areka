@@ -156,3 +156,79 @@ fn ranged_part_always_picks_again_on_each_lap() {
         assert_eq!(cell(&states), expect, "刻み {now}");
     }
 }
+
+/// 部品 100 の `always` の animation 7 が、頭の `alternativestart,(8,9)` と、待ちが 0 を含む範囲の描くコマ
+/// （面 10・11）を持つランタイム。待ちの乱数の種は、時刻 0 に始めた選びが「周 0 の待ちの合計が 0・周 1 は
+/// 頭から面 10 を 2 ミリ秒以上出す」になるもの。返す関数は選びの乱数を引いた回数（＝`alternativestart` を
+/// 当てた回数・選びはいつも animation 9）。
+fn zero_first_lap_part() -> (LoopRuntime, ScopeStates, impl Fn() -> usize) {
+    let table = table_of(
+        "surface0\n{\nelement0,overlay,100,0,0\n}\n\
+         surface100\n{\nanimation7.interval,always\n\
+         animation7.pattern0,alternativestart,(8,9)\n\
+         animation7.pattern1,overlay,10,0-1,0,0\n\
+         animation7.pattern2,overlay,11,0-300,0,0\n\
+         animation8.interval,never\n\
+         animation8.pattern0,overlay,12,0,0,0\n\
+         animation8.pattern1,overlay,12,5000,0,0\n\
+         animation9.interval,never\n\
+         animation9.pattern0,overlay,12,0,0,0\n\
+         animation9.pattern1,overlay,12,5000,0,0\n}\n\
+         surface10\n{\n}\nsurface11\n{\n}\nsurface12\n{\n}\n",
+    );
+    let anim = anim(&table);
+    assert_eq!(anim.id, 7);
+    let fits = |&seed: &u64| {
+        let pace = Pace::start(&anim, at_ms(0), &mut seeded_rng(seed));
+        let wait = |k: usize| millis(pace.wait(1, k, anim.frames[k].wait));
+        pace.lap_total(&anim.frames, 0) == TimeSpan::ZERO && wait(1) == 0 && wait(2) >= 2
+    };
+    let mut config = cfg(table, always_fire());
+    config.wait_rng = seeded_rng((0..100_000).find(fits).expect("条件に合う種"));
+    let (pick_rng, picks) = counting_rng(&[]);
+    config.pick_rng = pick_rng;
+    let (rt, states) = shown(config);
+    (rt, states, move || picks.lock().unwrap().calls)
+}
+
+/// 部品 100 の animation 9 が呼ばれて始まった時刻。
+fn called_at(rt: &LoopRuntime) -> Option<TimePoint> {
+    match part_clock(rt, Slot::Shell, 100, 9) {
+        Some(PartAnim::Playing { started_at, .. }) => Some(started_at),
+        _ => None,
+    }
+}
+
+/// 部品の範囲つきの `always` も、待ちの合計が 0 の周から置き直した刻みで、置き直した周の頭の働きのコマを
+/// その刻みの時刻に 1 度だけ当て、欄も同じ周の頭を見る。次の刻みは同じコマを当て直さない。
+#[test]
+fn re_anchored_part_lap_fires_its_head_call_once_at_the_tick_time() {
+    let (mut rt, mut states, calls) = zero_first_lap_part();
+    rt.on_tick(at_ms(0), &mut states);
+    assert_eq!(calls(), 1, "始めの周の頭");
+    rt.on_tick(at_ms(50), &mut states);
+    assert_eq!(calls(), 2, "置き直した周の頭");
+    assert_eq!(called_at(&rt), Some(at_ms(50)));
+    assert_eq!(cell(&states), Some(10), "置き直した周の頭の絵");
+    rt.on_tick(at_ms(51), &mut states);
+    assert_eq!(calls(), 2, "同じ周の頭を当て直さない");
+    assert_eq!(called_at(&rt), Some(at_ms(50)));
+}
+
+/// 作り直しも部品の錨を読む前に進める: 刻みと同じ時刻では周を置き直さず、刻みより後の出来事の時刻では
+/// その時刻から置き直して、置き直した周の頭の働きのコマを 1 度だけ当てる。
+#[test]
+fn part_refresh_advances_the_anchor_before_reading_it() {
+    let (mut rt, mut states, calls) = zero_first_lap_part();
+    rt.on_tick(at_ms(0), &mut states);
+    let before = playing(&rt);
+    rt.refresh(&scope(), Slot::Shell, at_ms(0), &mut states);
+    assert_eq!(playing(&rt), before, "同じ時刻では周を置き直さない");
+    assert_eq!(calls(), 1);
+    rt.refresh(&scope(), Slot::Shell, at_ms(50), &mut states);
+    assert_eq!(calls(), 2, "置き直した周の頭");
+    assert_eq!(called_at(&rt), Some(at_ms(50)));
+    assert_eq!(cell(&states), Some(10), "置き直した周の頭の絵");
+    rt.on_tick(at_ms(50), &mut states);
+    assert_eq!(calls(), 2, "同じ時刻の刻みは当て直さない");
+}

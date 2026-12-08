@@ -225,6 +225,17 @@ fn advance_re_anchors_at_now_when_the_lap_total_is_zero() {
 }
 
 #[test]
+fn advance_keeps_a_zero_total_lap_for_the_same_now_and_re_anchors_for_a_later_now() {
+    let a = anim(3, PACED, &[range(0, 0), FrameWait::fixed(0)]);
+    let mut p = Pace::start(&a, at_ms(100), &mut seeded_rng(0));
+    p.advance(&a.frames, at_ms(250));
+    p.advance(&a.frames, at_ms(250));
+    assert_eq!((p.lap, p.lap_start, p.first_lap), (1, at_ms(250), 1));
+    p.advance(&a.frames, at_ms(300));
+    assert_eq!((p.lap, p.lap_start, p.first_lap), (2, at_ms(300), 2));
+}
+
+#[test]
 fn locate_divides_a_fixed_always_by_its_period() {
     let a = anim(
         3,

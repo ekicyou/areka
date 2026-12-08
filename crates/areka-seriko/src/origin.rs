@@ -5,9 +5,9 @@ use std::ops::ControlFlow;
 use areka_emo_compose::PartKey;
 use dola::{TimePoint, TimeSpan};
 
-use crate::pace::Pace;
-use crate::table::{LoopAnimation, LoopTrigger};
-use crate::timeline::{AlwaysView, FrameStatus, always_visible, frame_at, lap_of, visible_frame};
+use crate::pace::{LapLength, Pace};
+use crate::table::{LoopAnimation, LoopFrame, LoopTrigger};
+use crate::timeline::{AlwaysView, FrameStatus, always_visible, frame_at, visible_frame};
 
 /// 欄 1 つの時刻ごとの見え方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,13 +20,13 @@ pub(crate) enum CellView {
     Blank,
 }
 
-/// 欄 1 つの時計（起点の材料）。
+/// 欄 1 つの時計（起点の材料・選び `pace` は持ち主の再生の写しで、錨はここでは進めない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CellClock {
     /// 再生（抽選・3 語・呼ばれた再生）。
-    Play { started_at: TimePoint },
+    Play { started_at: TimePoint, pace: Pace },
     /// `always`（周期・回数は表から引く）。
-    Always { started_at: TimePoint },
+    Always { started_at: TimePoint, pace: Pace },
     /// 末尾で保っている（時刻を持たない）。
     Holding { frame_index: usize },
 }
@@ -129,7 +129,9 @@ impl<F: Fn(CellView) -> bool> Walk<F> {
         let (mut clock, mut view) = (now_clock, CellView::Rest);
         loop {
             let below = match clock {
-                Some(c @ (CellClock::Play { started_at } | CellClock::Always { started_at })) => {
+                Some(
+                    c @ (CellClock::Play { started_at, .. } | CellClock::Always { started_at, .. }),
+                ) => {
                     let start = started_at.as_ticks();
                     for b in bounds(anim, c, self.upper - 1 - start) {
                         self.step(start + b, view_at(anim, c, b))?;
@@ -176,16 +178,16 @@ fn bounds(anim: &LoopAnimation, clock: CellClock, last: i64) -> Vec<i64> {
     if last < 0 {
         return out;
     }
-    let deadlines: Vec<i64> = anim
-        .frames
-        .iter()
-        .scan(0i64, |acc, f| {
-            *acc = acc.saturating_add(f.wait.min().as_ticks());
-            Some(*acc)
-        })
-        .collect();
     match (clock, anim.trigger) {
-        (CellClock::Always { .. }, LoopTrigger::Always { lap, laps }) => {
+        (
+            CellClock::Always { started_at, pace },
+            LoopTrigger::Always {
+                lap: LapLength::Paced,
+                ..
+            },
+        ) if pace.picks() => paced_bounds(anim, started_at, pace, last, &mut out),
+        (CellClock::Always { pace, .. }, LoopTrigger::Always { lap, laps }) => {
+            let deadlines = deadlines(&anim.frames, &pace, 0);
             let p = anim.lap_period(lap).as_ticks().max(1);
             let lap_bounds = |lap: i64, out: &mut Vec<i64>| {
                 let base = lap * p;
@@ -215,35 +217,95 @@ fn bounds(anim: &LoopAnimation, clock: CellClock, last: i64) -> Vec<i64> {
                 lap_bounds(0, &mut out);
             }
         }
-        _ => {
+        (CellClock::Play { pace, .. } | CellClock::Always { pace, .. }, _) => {
             out.push(0);
-            out.extend(deadlines.into_iter().filter(|&t| t <= last));
+            out.extend(
+                deadlines(&anim.frames, &pace, 0)
+                    .into_iter()
+                    .filter(|&t| t <= last),
+            );
         }
+        (CellClock::Holding { .. }, _) => {}
     }
     out.sort_unstable_by(|a, b| b.cmp(a));
     out.dedup();
     out
 }
 
-/// 時計の開始から経過 `elapsed`（刻み）の見え方。
-// shortcut: 静止の選び（全部のコマを最小）で読む、時計が持ち主の選びから作られたら置き換える
+/// 範囲つきの `always` の境目: 今の周・前の周・最初の周を錨から引く。間の周は前の周で代表させ（前の周が
+/// 成り立てば間の周も同じ並びの見え方で成り立つと読む）、最初の周の次の周の頭を 1 点だけ確かめる。
+/// 範囲つきの `always` は回数を持たない（表が組まない）。
+fn paced_bounds(
+    anim: &LoopAnimation,
+    started_at: TimePoint,
+    pace: Pace,
+    last: i64,
+    out: &mut Vec<i64>,
+) {
+    let frames = &anim.frames;
+    let offset = |t: TimePoint| t.as_ticks().saturating_sub(started_at.as_ticks());
+    let lap_bounds = |(lap, head): (u64, TimePoint), out: &mut Vec<i64>| {
+        let total = pace.lap_total(frames, lap).as_ticks();
+        let base = offset(head);
+        out.push(base);
+        out.extend(
+            deadlines(frames, &pace, lap)
+                .into_iter()
+                .filter(|&t| t < total)
+                .map(|t| base.saturating_add(t)),
+        );
+    };
+    let now = pace.lap_head(
+        anim,
+        started_at,
+        TimePoint::from_ticks(started_at.as_ticks().saturating_add(last)),
+    );
+    let first = pace.lap_head(anim, started_at, started_at);
+    lap_bounds(now, out);
+    if let Some(before) = pace.lap_before(frames, now) {
+        lap_bounds(before, out);
+        if first.0 < before.0 {
+            out.push(offset(first.1 + pace.lap_total(frames, first.0)));
+            lap_bounds(first, out);
+        }
+    }
+    out.push(0);
+    out.retain(|&b| (0..=last).contains(&b));
+}
+
+/// 選び `pace` の周 `lap` の、周の頭からのコマの切り替えの時刻の列（刻み）。
+fn deadlines(frames: &[LoopFrame], pace: &Pace, lap: u64) -> Vec<i64> {
+    frames
+        .iter()
+        .enumerate()
+        .scan(0i64, |acc, (k, f)| {
+            *acc = acc.saturating_add(pace.wait(lap, k, f.wait).as_ticks());
+            Some(*acc)
+        })
+        .collect()
+}
+
+/// 時計の開始から経過 `elapsed`（刻み）の見え方（時計が持つ選びで読む）。
 fn view_at(anim: &LoopAnimation, clock: CellClock, elapsed: i64) -> CellView {
-    let elapsed = TimeSpan::try_from_ticks(elapsed).unwrap_or(TimeSpan::ZERO);
+    let span = TimeSpan::try_from_ticks(elapsed).unwrap_or(TimeSpan::ZERO);
     match (clock, anim.trigger) {
-        (CellClock::Always { .. }, LoopTrigger::Always { lap, laps }) => {
-            let period = anim.lap_period(lap);
-            let view = |e| always_visible(&anim.frames, &Pace::REST, laps, lap_of(e, period));
-            match view(elapsed) {
-                now if now == view(TimeSpan::ZERO) => CellView::Rest,
+        (CellClock::Always { started_at, pace }, LoopTrigger::Always { laps, .. }) => {
+            let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+            let at = pace.locate(anim, started_at, started_at + span);
+            match always_visible(&anim.frames, &pace, laps, at) {
+                now if now == rest => CellView::Rest,
                 Some(AlwaysView::Frame(d)) => CellView::Frame(d),
                 Some(AlwaysView::Nothing) => CellView::Blank,
                 None => CellView::Rest,
             }
         }
-        _ => match frame_at(&anim.frames, &Pace::REST, elapsed) {
-            FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => drawn(anim, i),
-            FrameStatus::Pending | FrameStatus::Stopped => CellView::Rest,
-        },
+        (CellClock::Play { pace, .. } | CellClock::Always { pace, .. }, _) => {
+            match frame_at(&anim.frames, &pace, span) {
+                FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => drawn(anim, i),
+                FrameStatus::Pending | FrameStatus::Stopped => CellView::Rest,
+            }
+        }
+        (CellClock::Holding { frame_index }, _) => drawn(anim, frame_index),
     }
 }
 

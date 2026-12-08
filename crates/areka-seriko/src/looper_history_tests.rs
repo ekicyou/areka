@@ -36,6 +36,7 @@ fn rec(id: u32, prior: Option<CellClock>, at_millis: i64) -> Replaced {
 fn play(started_millis: i64) -> Option<CellClock> {
     Some(CellClock::Play {
         started_at: at_ms(started_millis),
+        pace: crate::pace::Pace::REST,
     })
 }
 

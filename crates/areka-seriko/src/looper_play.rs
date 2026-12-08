@@ -33,7 +33,7 @@ pub(super) fn put_top_play(
         started_at, pace, ..
     } = play;
     let elapsed = elapsed_since(at, started_at);
-    let ended = Some(CellClock::Play { started_at });
+    let ended = Some(CellClock::Play { started_at, pace });
     let is_talk = matches!(anim.trigger, LoopTrigger::Talk { .. });
     match frame_at(&anim.frames, &pace, elapsed) {
         // 先頭デッドライン未到達＝ベース露出。再発火時はここで残留コマが即時クリアされる。
@@ -97,6 +97,30 @@ pub(super) fn put_top_play(
     }
 }
 
+/// 面の段 `key` の範囲つきの `always` の再生の周の錨を、評価の時刻 `now` を含む周まで進める。評価 1 回に
+/// つき 1 回、その評価のどの読み手（引き金・働きのコマ・コマを置く所・起点）よりも前に呼ぶ（一番上の錨を
+/// 進めるのはここだけ）。
+pub(super) fn advance_top_anchors(
+    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
+    key: &(ActorKey, Slot),
+    anims: &[LoopAnimation],
+    now: TimePoint,
+) {
+    let Some(plays) = playback.get_mut(key) else {
+        return;
+    };
+    for anim in anims {
+        if let LoopTrigger::Always {
+            lap: LapLength::Paced,
+            ..
+        } = anim.trigger
+            && let Some(play) = plays.get_mut(&anim.id)
+        {
+            play.pace.advance(&anim.frames, now);
+        }
+    }
+}
+
 /// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
 /// 再生は止め、終えた再生は捨てて記録する。刻みの進行と作り直し（[`LoopRuntime::refresh`]）が通る。
 #[allow(clippy::too_many_arguments)]
@@ -120,28 +144,25 @@ pub(super) fn advance_top_plays(
     ids.sort_unstable();
 
     for &anim_id in ids.iter() {
-        let Some(play) = playback.get_mut(key).and_then(|pb| pb.get_mut(&anim_id)) else {
+        let Some(&play) = playback.get(key).and_then(|pb| pb.get(&anim_id)) else {
             continue;
         };
-        let anim = anims.iter().find(|a| a.id == anim_id);
-        // `advance` は待ちの合計が 0 の周で呼ぶたびに周を進めるので、錨は評価ごとにここで 1 回だけ、読む前に進める。
-        if let Some(a) = anim
-            && let LoopTrigger::Always {
-                lap: LapLength::Paced,
-                ..
-            } = a.trigger
-        {
-            play.pace.advance(&a.frames, at);
-        }
-        let play = *play;
         let started_at = play.started_at;
-        let Some(anim) = anim else {
+        let Some(anim) = anims.iter().find(|a| a.id == anim_id) else {
             // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
             log_top_stop(StopCause::NotInTable, scope, slot, anim_id, None);
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
+            push_top(
+                history,
+                anim_id,
+                Some(CellClock::Play {
+                    started_at,
+                    pace: play.pace,
+                }),
+                at,
+            );
             new_pattern.remove(anim_id);
             continue;
         };
@@ -169,7 +190,15 @@ pub(super) fn advance_top_plays(
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
+            push_top(
+                history,
+                anim_id,
+                Some(CellClock::Play {
+                    started_at,
+                    pace: play.pace,
+                }),
+                at,
+            );
             tracing::info!(
                 scope = scope.as_str(),
                 slot = ?slot,

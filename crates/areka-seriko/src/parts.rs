@@ -62,7 +62,7 @@ mod part_refresh;
 
 #[path = "parts_calls.rs"]
 mod part_calls;
-use part_calls::{Draws, always_start, place, run_part_calls};
+use part_calls::{Draws, advance_anchors, always_start, place, run_part_calls};
 
 #[path = "parts_walk.rs"]
 mod part_walk;
@@ -126,8 +126,12 @@ fn push_part(
 fn cell_clock(clock: PartAnim, always: bool) -> CellClock {
     match clock {
         PartAnim::Residual { frame_index } => CellClock::Holding { frame_index },
-        PartAnim::Playing { started_at, .. } if always => CellClock::Always { started_at },
-        PartAnim::Playing { started_at, .. } => CellClock::Play { started_at },
+        PartAnim::Playing {
+            started_at, pace, ..
+        } if always => CellClock::Always { started_at, pace },
+        PartAnim::Playing {
+            started_at, pace, ..
+        } => CellClock::Play { started_at, pace },
     }
 }
 
@@ -644,6 +648,7 @@ impl PartClocks {
                     );
                 }
             }
+            advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語は、ここで開始の時刻の順に働きのコマと揃えて判定する（呼び出しが
             // 止めた・始めた再生を見て決める・一番上と同じ順）。
             if let Some(state) = armed.get_mut(&part) {
@@ -681,11 +686,10 @@ impl PartClocks {
                     // 窓が閉じている間と、呼び出しで止めた間は作らない（無ければ経過 0）。
                     Gate::Always { laps } => {
                         if !stopped.contains(&key) {
-                            let at = (open.then_some(now), now);
                             always_start(
                                 clocks,
                                 (part, anim),
-                                at,
+                                open.then_some(now),
                                 draws.wait,
                                 scope,
                                 slot,

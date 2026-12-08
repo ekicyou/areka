@@ -6,7 +6,7 @@ use areka_emo_compose::{BindSet, PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::part_calls::{Draws, always_start, run_part_calls};
+use super::part_calls::{Draws, advance_anchors, always_start, run_part_calls};
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
     ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin, close,
@@ -157,6 +157,8 @@ impl PartClocks {
                 return;
             }
             sort_by_id(anims, order);
+            // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
+            advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語も刻みと同じく、出来事の時刻まで働きのコマと時刻の順に揃えて判定し、
             // 働きのコマを出来事の時刻まで当ててから `always` を始める（出来事の時刻に始まる再生に、
             // それより前の呼び出しを当てない）。
@@ -191,7 +193,7 @@ impl PartClocks {
                     always_start(
                         clocks,
                         (part, anim),
-                        (create_at, now),
+                        create_at,
                         draws.wait,
                         scope,
                         slot,

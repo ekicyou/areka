@@ -6,8 +6,8 @@ use dola::TimePoint;
 
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
-    LoopRuntime, SerikoLoopConfig, advance_top_plays, arm_slot, fire_top_triggers, glyph_wall,
-    note_binds, revealed_at, slot_binds, talk_window, top_kinds,
+    LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
+    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_window, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -100,6 +100,8 @@ impl LoopRuntime {
             .zip(revealed);
         let wall = |glyph| glyph_wall(feeds.get(scope), glyph, at);
         let window = talk_window(bounds, &wall);
+        // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
+        advance_top_anchors(playback, &key, table.animations(sid), now);
         // 頭のコマを置く `always` 以外の再生（鳴らした引き金と呼び出しで始まったもの）。
         let mut heads = Vec::new();
         // 3 語を刻みと同じく出来事の時刻まで判定し、頭のコマをこの評価の絵に載せる（待ちの在る頭は
@@ -184,8 +186,13 @@ impl LoopRuntime {
                 }
                 FrameStatus::Pending | FrameStatus::Stopped => {
                     pattern.remove(anim.id);
-                    let started_at = p.started_at;
-                    push_top(history, anim.id, Some(CellClock::Play { started_at }), now);
+                    let (started_at, pace) = (p.started_at, p.pace);
+                    push_top(
+                        history,
+                        anim.id,
+                        Some(CellClock::Play { started_at, pace }),
+                        now,
+                    );
                 }
             }
         }

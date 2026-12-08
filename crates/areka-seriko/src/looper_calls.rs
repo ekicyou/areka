@@ -124,9 +124,11 @@ pub(super) fn top_clock(
     match play {
         Some(p) if always => Some(CellClock::Always {
             started_at: p.started_at,
+            pace: p.pace,
         }),
         Some(p) => Some(CellClock::Play {
             started_at: p.started_at,
+            pace: p.pace,
         }),
         None if always => None,
         None => anim
@@ -158,6 +160,10 @@ impl CallPlays for TopPlays<'_> {
         self.plays
             .get(&animation)
             .map(|p| (p.started_at, p.acts_through))
+    }
+
+    fn pace(&self, animation: u32) -> Option<Pace> {
+        self.plays.get(&animation).map(|p| p.pace)
     }
 
     fn raise_acts_through(&mut self, now: TimePoint) {

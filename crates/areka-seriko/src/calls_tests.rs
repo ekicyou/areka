@@ -19,6 +19,11 @@ impl CallPlays for FakePlays {
         self.1.set(self.1.get() + 1);
         self.0.get(&animation).copied()
     }
+    fn pace(&self, animation: u32) -> Option<crate::pace::Pace> {
+        self.0
+            .contains_key(&animation)
+            .then_some(crate::pace::Pace::REST)
+    }
     fn raise_acts_through(&mut self, now: TimePoint) {
         for p in self.0.values_mut() {
             p.1 = Some(p.1.map_or(now, |t| t.max(now)));

@@ -67,12 +67,14 @@ fn any_frame(v: CellView) -> bool {
 fn play_from(ms: i64) -> Option<CellClock> {
     Some(CellClock::Play {
         started_at: at_ms(ms),
+        pace: crate::pace::Pace::REST,
     })
 }
 
 fn always_from(ms: i64) -> Option<CellClock> {
     Some(CellClock::Always {
         started_at: at_ms(ms),
+        pace: crate::pace::Pace::REST,
     })
 }
 

@@ -76,7 +76,7 @@ mod refresh;
 // 一番上の再生の進行（刻みと作り直しが通る）。
 #[path = "looper_play.rs"]
 mod play;
-use play::{advance_top_plays, put_top_play};
+use play::{advance_top_anchors, advance_top_plays, put_top_play};
 
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
@@ -561,6 +561,7 @@ impl LoopRuntime {
                 staged.push((false, CallOutcome::default(), bounds));
                 continue;
             }
+            advance_top_anchors(playback, &key, table.animations(*sid), now);
             // 残留（非再生アニメのコマ）を保つため現 PatternState から開始し、再生中アニメのみを更新する。
             draft.copy_from(states.current_pattern(scope, *slot));
             let history = histories.entry(key.clone()).or_default();

@@ -146,11 +146,11 @@ impl LoopAnimation {
         self.frames.iter().any(|f| !f.wait.is_fixed())
     }
 
-    /// `always` の 1 周の長さ（範囲を持つ周は待ちの最小の合計・それが 0 なら最大の合計＝0 にならない）。
+    /// `always` の 1 周の長さ（範囲を持つ周は静止の選びで読む長さ＝待ちの最小の合計・それが 0 なら最大の
+    /// 合計＝0 にならない）。範囲を持つ周を再生の選びで数える所は [`crate::pace::Pace::lap_head`] を通る。
     pub(crate) fn lap_period(&self, lap: LapLength) -> TimeSpan {
         match lap {
             LapLength::Fixed(period) => period,
-            // shortcut: 周ごとに待ちを選ばず最小（0 なら最大）の合計で固定する、周ごとの選びが入ったら置き換える
             LapLength::Paced => match total_wait(&self.frames) {
                 TimeSpan::ZERO => self
                     .frames

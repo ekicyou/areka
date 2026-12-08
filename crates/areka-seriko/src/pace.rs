@@ -109,13 +109,19 @@ impl Pace {
             })
     }
 
-    /// 錨を `now` を含む周まで進める（範囲つきの `always` の時計だけに呼ぶ）。
+    /// 錨を `now` を含む周まで進める（範囲つきの `always` の時計だけに呼ぶ）。同じ `now` で呼び直しても
+    /// 錨は変わらない（待ちの合計が 0 の周は、頭が `now` より前のときだけ `now` から置き直す）。
     pub(crate) fn advance(&mut self, frames: &[LoopFrame], now: TimePoint) {
         for _ in 0..PACE_CATCH_UP_LAPS {
             let total = self.lap_total(frames, self.lap);
             if total == TimeSpan::ZERO {
-                tracing::debug!("seriko: 待ちの合計が 0 の周に来たので、今の時刻から周を置き直す");
-                return self.re_anchor(now);
+                if self.lap_start < now {
+                    tracing::debug!(
+                        "seriko: 待ちの合計が 0 の周に来たので、今の時刻から周を置き直す"
+                    );
+                    self.re_anchor(now);
+                }
+                return;
             }
             let end = self.lap_start + total;
             if now < end {
@@ -138,26 +144,55 @@ impl Pace {
         self.first_lap = self.lap;
     }
 
-    /// 時刻 at が何周目の頭から何だけ経ったか（固定は割り算・範囲つきは錨から・静止の選びは
-    /// [`LoopAnimation::lap_period`] で割る）。
+    /// 範囲から待ちを選ぶ選びか（静止の選びでないか）。
+    pub(crate) const fn picks(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// 時刻 at が何周目の頭から何だけ経ったか（周の頭は [`Pace::lap_head`]）。
     pub(crate) fn locate(
         &self,
         anim: &LoopAnimation,
         started_at: TimePoint,
         at: TimePoint,
     ) -> (u64, TimeSpan) {
-        let elapsed = elapsed_since(at, started_at);
+        let (lap, head) = self.lap_head(anim, started_at, at);
+        (lap, elapsed_since(at, head))
+    }
+
+    /// 時刻 at を含む周の番号と頭の時刻（固定は割り算・範囲つきは錨から前後へ数える・静止の選びは
+    /// [`LoopAnimation::lap_period`] で割る・`always` でなければ周 0 の頭 `started_at`）。
+    ///
+    /// 範囲つきは置き直した周より前へ戻らず、錨から [`PACE_CATCH_UP_LAPS`] 周より先は数えない。
+    pub(crate) fn lap_head(
+        &self,
+        anim: &LoopAnimation,
+        started_at: TimePoint,
+        at: TimePoint,
+    ) -> (u64, TimePoint) {
         match anim.trigger {
             LoopTrigger::Always {
                 lap: LapLength::Paced,
                 ..
-            } if self.key.is_some() => self.locate_from_anchor(&anim.frames, at),
-            LoopTrigger::Always { lap, .. } => lap_of(elapsed, anim.lap_period(lap)),
-            _ => (0, elapsed),
+            } if self.picks() => self.head_from_anchor(&anim.frames, at),
+            LoopTrigger::Always { lap, .. } => {
+                let (n, in_lap) = lap_of(elapsed_since(at, started_at), anim.lap_period(lap));
+                (n, at.max(started_at) - in_lap)
+            }
+            _ => (0, started_at),
         }
     }
 
-    fn locate_from_anchor(&self, frames: &[LoopFrame], at: TimePoint) -> (u64, TimeSpan) {
+    /// 範囲つきの周 `lap`（頭 `head`）の前の周と頭（置き直した最初の周なら `None`）。
+    pub(crate) fn lap_before(
+        &self,
+        frames: &[LoopFrame],
+        (lap, head): (u64, TimePoint),
+    ) -> Option<(u64, TimePoint)> {
+        (lap > self.first_lap).then(|| (lap - 1, head - self.lap_total(frames, lap - 1)))
+    }
+
+    fn head_from_anchor(&self, frames: &[LoopFrame], at: TimePoint) -> (u64, TimePoint) {
         let (mut lap, mut start) = (self.lap, self.lap_start);
         for _ in 0..PACE_CATCH_UP_LAPS {
             if at < start {
@@ -175,7 +210,7 @@ impl Pace {
             lap += 1;
             start = start + total;
         }
-        (lap, elapsed_since(at, start))
+        (lap, start)
     }
 }
 
