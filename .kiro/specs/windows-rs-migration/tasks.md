@@ -162,7 +162,7 @@
   - _Dispatch: mechanical — 整数の別名と道の書き換え_
   - _Requirements: 3.2, 6.1, 6.3, 11.2, 11.5_
 
-- [ ] 3.7 (P) `wintf` の `ecs/widget/` と `ecs/layout/` を書き換える
+- [x] 3.7 (P) `wintf` の `ecs/widget/` と `ecs/layout/` を書き換える
   - モニターの範囲を返す trait の戻りを `RectI` に替える
   - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
   - _Boundary: wintf ecs/widget, ecs/layout_

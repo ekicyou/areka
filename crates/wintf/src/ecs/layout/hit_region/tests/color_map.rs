@@ -288,7 +288,7 @@ fn test_color_map_nan_rel_does_not_panic() {
 // α を掛けない元の R,G,B で領域を引く。
 // ========================================================================
 
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use crate::bindings::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, E_INVALIDARG};
 
 /// 2×2 の不透明な PNG（左上 赤・右上 緑・左下 青・右下 白）を `file_name` で書き、そのパスを返す。
 fn write_rgbw_png(file_name: &std::ffi::OsStr) -> std::path::PathBuf {
@@ -316,8 +316,12 @@ fn rgb_mapping() -> HashMap<(u8, u8, u8), String> {
 
 /// このスレッドだけの STA で `f` を回す（`com/wic_tests.rs` と同じ・MTA は作らない）。
 fn with_sta<R>(f: impl FnOnce() -> R) -> R {
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
+    // SAFETY: 予約の引数は null で、このスレッドの COM を初期化するだけ。
+    unsafe { CoInitializeEx(core::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) }
+        .ok()
+        .unwrap();
     let r = f();
+    // SAFETY: 上の CoInitializeEx が成功したスレッドで、対になる解放を 1 回だけ呼ぶ。
     unsafe { CoUninitialize() };
     r
 }
@@ -365,10 +369,7 @@ fn from_image_rejects_more_than_255_colors() {
     }
     assert_eq!(mapping.len(), 256);
     let result = with_sta(|| ColorMapData::from_image(&path, &mapping));
-    assert_eq!(
-        result.map(|_| ()).map_err(|e| e.code()),
-        Err(windows::Win32::Foundation::E_INVALIDARG)
-    );
+    assert_eq!(result.map(|_| ()).map_err(|e| e.code()), Err(E_INVALIDARG));
 }
 
 /// 境目: ちょうど 255 個は読める。
@@ -408,10 +409,7 @@ fn from_image_returns_err_for_oversize_image() {
     png[29..33].copy_from_slice(&crc.to_be_bytes());
     std::fs::write(&path, &png).unwrap();
     let result = with_sta(|| ColorMapData::from_image(&path, &rgb_mapping()));
-    assert_eq!(
-        result.map(|_| ()).map_err(|e| e.code()),
-        Err(windows::Win32::Foundation::E_INVALIDARG)
-    );
+    assert_eq!(result.map(|_| ()).map_err(|e| e.code()), Err(E_INVALIDARG));
 }
 
 /// 対のないサロゲートを含む名の PNG を読める（名を UTF-8 に化かさない）。

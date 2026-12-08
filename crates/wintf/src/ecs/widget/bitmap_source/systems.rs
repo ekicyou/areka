@@ -4,7 +4,13 @@
 
 use super::resource::{BitmapSourceGraphics, BitmapSourceResource};
 use super::task_pool::WintfTaskPool;
+use crate::bindings::{
+    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_PIXEL_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM,
+    ID2D1Bitmap1, ID2D1ColorContext, ID2D1DeviceContext, IWICBitmapSource, WICBitmapCacheOnLoad,
+};
 use crate::com::d2d::D2D1DeviceContextExt;
+use crate::com::shared::{D2D1Bitmap1, WICBitmapSource, WICImagingFactory2};
 use crate::ecs::graphics::{GraphicsCommandList, GraphicsCore};
 use crate::ecs::layout::Arrangement;
 use crate::ecs::widget::record::{record_command_list, store_command_list};
@@ -12,15 +18,7 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::path::{Path, PathBuf};
 use tracing::{debug, trace, warn};
-use windows::Win32::Graphics::Direct2D::Common::D2D1_PIXEL_FORMAT;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-    ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Imaging::D2D::IWICImagingFactory2;
-use windows::Win32::Graphics::Imaging::{IWICBitmapSource, WICBitmapCacheOnLoad};
-use windows::core::{Interface, Result};
+use windows_core::{Interface, Result};
 
 // ============================================================
 // パス解決
@@ -58,12 +56,14 @@ pub use crate::com::wic::load_bitmap_source;
 /// `WICBitmapCacheOnLoad` でメモリへ写す。UI スレッドの `copy_pixels`（αのマスク）と
 /// `CreateBitmapFromWicBitmap`（描画）はこの写しを読むだけになる。
 pub(crate) fn load_decoded_bitmap(
-    factory: &IWICImagingFactory2,
+    factory: &WICImagingFactory2,
     path: &Path,
-) -> Result<IWICBitmapSource> {
+) -> Result<WICBitmapSource> {
+    let factory = factory.get();
     let (converter, _has_alpha) = load_bitmap_source(factory, path)?;
-    let bitmap = unsafe { factory.CreateBitmapFromSource(&converter, WICBitmapCacheOnLoad)? };
-    bitmap.cast()
+    // SAFETY: factory と converter は生きた COM の参照で、作った画像は戻りの Result が持つ。
+    let bitmap = unsafe { factory.CreateBitmapFromSource(converter.get(), WICBitmapCacheOnLoad)? };
+    Ok(WICBitmapSource::new(bitmap.cast::<IWICBitmapSource>()?))
 }
 
 // ============================================================
@@ -102,7 +102,7 @@ pub fn draw_bitmap_sources(
         return;
     };
     // グローバル共有DeviceContextを取得（無ければ部品ごとでなく 1 回だけ記録）
-    let Some(dc) = graphics_core.device_context() else {
+    let Some(dc) = graphics_core.device_context().map(|dc| dc.get()) else {
         warn!("DeviceContext not available, skipping draw_bitmap_sources");
         return;
     };
@@ -119,26 +119,25 @@ pub fn draw_bitmap_sources(
         let bitmap = if graphics.is_valid() && !resource.is_changed() {
             Ok(())
         } else {
-            create_d2d_bitmap(dc, resource.source())
-                .map(|bitmap| graphics.set_bitmap(bitmap))
+            create_d2d_bitmap(dc, resource.source().get())
+                .map(|bitmap| graphics.set_bitmap(D2D1Bitmap1::new(bitmap)))
                 // 作れなければ前の画像を捨てる（命令の列は前の絵のまま・次に描くとき古い画像へ戻らない）
                 .inspect_err(|_| graphics.invalidate())
         };
         // Arrangement.size(DIP単位)の矩形に合わせてスケール描画
         // draw_image(ネイティブサイズ描画)ではなくDrawBitmapで宛先矩形を指定することで
         // ビットマップのネイティブ解像度やDPIに関係なく正確な表示サイズになる
-        let dest_rect = crate::ecs::Rect {
+        let dest_rect = D2D_RECT_F {
             left: 0.0,
             top: 0.0,
             right: arrangement.size.width,
             bottom: arrangement.size.height,
-        }
-        .into();
+        };
         let recorded = bitmap.and_then(|()| {
             record_command_list(dc, |dc| {
                 if let Some(bitmap) = graphics.bitmap() {
                     dc.draw_bitmap(
-                        bitmap,
+                        bitmap.get(),
                         Some(&dest_rect),
                         1.0,
                         D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
@@ -161,17 +160,14 @@ pub fn draw_bitmap_sources(
 }
 
 /// WIC BitmapSourceからD2D Bitmapを作成
-fn create_d2d_bitmap(
-    dc: &ID2D1DeviceContext,
-    source: &IWICBitmapSource,
-) -> Result<windows::Win32::Graphics::Direct2D::ID2D1Bitmap1> {
+fn create_d2d_bitmap(dc: &ID2D1DeviceContext, source: &IWICBitmapSource) -> Result<ID2D1Bitmap1> {
     use std::mem::ManuallyDrop;
-    use windows::Win32::Graphics::Direct2D::ID2D1ColorContext;
 
     // DCの実際のDPIを取得してビットマップに設定する。
     // 96.0固定にするとDCのDPIスケール(例:125%=120dpi)とズレが生じ、
     // DrawBitmapで宛先矩形を指定しても内部スケール計算が狂うため、
     // 常にDCのDPIに合わせる。
+    // SAFETY: dc は生きた描く文脈で、出の先はこの中で生きている f32 2 つ。
     let (dpi_x, dpi_y) = unsafe {
         let mut x = 0.0f32;
         let mut y = 0.0f32;
@@ -182,7 +178,7 @@ fn create_d2d_bitmap(
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
             format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            alphaMode: windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: dpi_x,
         dpiY: dpi_y,
@@ -190,7 +186,8 @@ fn create_d2d_bitmap(
         colorContext: ManuallyDrop::new(None::<ID2D1ColorContext>),
     };
 
-    unsafe { dc.CreateBitmapFromWicBitmap(source, Some(&props)) }
+    // SAFETY: dc と source は生きた COM の参照で、props は呼び出しの間生きている。
+    unsafe { dc.CreateBitmapFromWicBitmap(source, Some(&props as *const _)) }
 }
 
 // ============================================================
@@ -252,7 +249,7 @@ impl Command for SetAlphaMaskCommand {
             .get_entity_mut(self.entity)
             .ok()
             .and_then(|e| e.into_mut::<BitmapSourceResource>())
-            .filter(|r| r.source().as_raw() as usize == self.source);
+            .filter(|r| r.source().get().as_raw() as usize == self.source);
         match resource {
             // 変化の印は立てない（描く係が D2D の画像をもう一度作らないため）
             Some(mut resource) => resource.bypass_change_detection().set_alpha_mask(self.mask),
@@ -291,7 +288,7 @@ pub fn generate_alpha_mask_system(
         }
 
         // UI スレッドで写す。資源は解読済みのメモリの画像なので、ここでは読むだけ
-        let source = resource.source();
+        let source = resource.source().get();
 
         let source_addr = source.as_raw() as usize;
 

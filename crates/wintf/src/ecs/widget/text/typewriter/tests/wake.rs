@@ -41,24 +41,30 @@ fn next_due_counts_waits_and_events_from_their_end() {
     assert_eq!(talk.next_due(&timeline), Some(at_ms(1400)));
 }
 
-fn text_layout() -> windows::Win32::Graphics::DirectWrite::IDWriteTextLayout {
+fn text_layout() -> crate::com::shared::DWriteTextLayout {
+    use crate::bindings::{
+        DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+        DWRITE_FONT_WEIGHT_NORMAL, IDWriteFontCollection,
+    };
     use crate::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
-    use windows::Win32::Graphics::DirectWrite::*;
+    use windows_core::HSTRING;
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite factory");
+    let factory = factory.get();
     let format = factory
         .create_text_format(
-            &windows::core::HSTRING::from("メイリオ"),
+            &HSTRING::from("メイリオ"),
             None::<&IDWriteFontCollection>,
             DWRITE_FONT_WEIGHT_NORMAL,
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
             16.0,
-            &windows::core::HSTRING::from("ja-JP"),
+            &HSTRING::from("ja-JP"),
         )
         .expect("text format");
-    factory
-        .create_text_layout(&windows::core::HSTRING::from("xxx"), &format, 200.0, 100.0)
-        .expect("text layout")
+    let layout = factory
+        .create_text_layout(&HSTRING::from("xxx"), &format, 200.0, 100.0)
+        .expect("text layout");
+    crate::com::shared::DWriteTextLayout::new(layout)
 }
 
 fn update_world(now_ms: i64) -> (World, Schedule) {

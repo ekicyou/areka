@@ -3,18 +3,17 @@
 //! CPU側（BitmapSourceResource）とGPU側（BitmapSourceGraphics）のリソース。
 
 use super::alpha_mask::AlphaMask;
+use crate::com::shared::{D2D1Bitmap1, WICBitmapSource};
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::Graphics::Imaging::IWICBitmapSource;
 
 /// CPU側画像リソース（WIC BitmapSource + αマスク）
 #[derive(Component)]
 pub struct BitmapSourceResource {
-    source: IWICBitmapSource,
+    source: WICBitmapSource,
     alpha_mask: Option<AlphaMask>,
 }
 
-// SAFETY: BitmapSourceResource は `IWICBitmapSource` を持つ。
+// SAFETY: BitmapSourceResource は `WICBitmapSource` を持つ。
 // 作る: 例外として `WintfTaskPool` の作業スレッド（`on_bitmap_source_add` が出す解読の仕事）で作り、
 // mpsc で UI スレッドへ移す（作るスレッドと使うスレッドが違う）。使う: UI スレッドの係だけ
 // （`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、Input の
@@ -28,7 +27,7 @@ unsafe impl Sync for BitmapSourceResource {}
 
 impl BitmapSourceResource {
     /// WIC BitmapSourceから作成
-    pub fn new(source: IWICBitmapSource) -> Self {
+    pub fn new(source: WICBitmapSource) -> Self {
         Self {
             source,
             alpha_mask: None,
@@ -36,7 +35,7 @@ impl BitmapSourceResource {
     }
 
     /// BitmapSourceへの参照を取得
-    pub fn source(&self) -> &IWICBitmapSource {
+    pub fn source(&self) -> &WICBitmapSource {
         &self.source
     }
 
@@ -62,10 +61,10 @@ impl BitmapSourceResource {
 /// - 次フレームでis_valid() == falseを検出しBitmapを再生成
 #[derive(Component, Default)]
 pub struct BitmapSourceGraphics {
-    bitmap: Option<ID2D1Bitmap1>,
+    bitmap: Option<D2D1Bitmap1>,
 }
 
-// SAFETY: BitmapSourceGraphics は `ID2D1Bitmap1` を持つ。
+// SAFETY: BitmapSourceGraphics は `D2D1Bitmap1` を持つ。
 // 作る: UI スレッド（`on_bitmap_source_add` の hook が空で入れ、Draw の `draw_bitmap_sources` が絵を据える。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ
 // （触る係は `par_iter`／`ComputeTaskPool` へ仕事を出さず、`WintfTaskPool::spawn` の閉包はこの型を捕まえない）。
@@ -82,12 +81,12 @@ impl BitmapSourceGraphics {
     }
 
     /// Bitmapへの参照を取得
-    pub fn bitmap(&self) -> Option<&ID2D1Bitmap1> {
+    pub fn bitmap(&self) -> Option<&D2D1Bitmap1> {
         self.bitmap.as_ref()
     }
 
     /// Bitmapを設定
-    pub fn set_bitmap(&mut self, bitmap: ID2D1Bitmap1) {
+    pub fn set_bitmap(&mut self, bitmap: D2D1Bitmap1) {
         self.bitmap = Some(bitmap);
     }
 

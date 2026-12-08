@@ -1,7 +1,7 @@
 use super::super::*;
 use super::make_global_arrangement;
+use crate::ecs::types::ColorF;
 use bevy_ecs::world::World;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 
 // ========================================================================
 // Opacity/Brushes α値判定テスト（HitTestMode::Bounds）
@@ -22,7 +22,7 @@ fn test_hit_test_entity_bounds_alpha_boundary_above() {
                 opacity: 0.502,
                 ..Default::default()
             },
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 1.0,
                 g: 0.0,
                 b: 0.0,
@@ -49,7 +49,7 @@ fn test_hit_test_entity_bounds_alpha_boundary_below() {
                 opacity: 0.501,
                 ..Default::default()
             },
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 1.0,
                 g: 0.0,
                 b: 0.0,
@@ -76,7 +76,7 @@ fn test_hit_test_entity_bounds_low_opacity() {
                 opacity: 0.4,
                 ..Default::default()
             },
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.0,
                 g: 1.0,
                 b: 0.0,
@@ -103,7 +103,7 @@ fn test_hit_test_entity_bounds_low_foreground_alpha() {
                 opacity: 1.0,
                 ..Default::default()
             },
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.0,
                 g: 0.0,
                 b: 1.0,

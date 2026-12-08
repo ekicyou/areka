@@ -4,6 +4,7 @@
 //! - TypewriterTalk: 1回のトーク論理情報（入れ替えると次のトーク・外すと絵を消す）
 //! - TypewriterLayoutCache: 描画リソース（システムが自動生成）
 
+use crate::com::shared::DWriteTextLayout;
 use crate::ecs::Visual;
 use crate::ecs::graphics::GraphicsCommandList;
 use crate::ecs::widget::text::typewriter_ir::{
@@ -14,7 +15,6 @@ use bevy_ecs::component::Component;
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 use dola::{TimeDelta, TimePoint, TimeSpan};
-use windows::Win32::Graphics::DirectWrite::IDWriteTextLayout;
 
 pub use crate::ecs::widget::text::label::TextDirection;
 
@@ -337,17 +337,17 @@ fn on_typewriter_talk_remove(mut world: DeferredWorld, hook: HookContext) {
 /// Typewriter 描画リソースキャッシュ
 ///
 /// 控えの無いトークに対して描画システムが自動生成する（トークを入れ直す・外す・`Typewriter` が変わる・外す・`Arrangement` が変わると外れる）。
-/// COMリソース（IDWriteTextLayout）と Stage 2 IR を保持。
+/// COMリソース（DWriteTextLayout）と Stage 2 IR を保持。
 #[derive(Component)]
 #[component(storage = "SparseSet")]
 pub struct TypewriterLayoutCache {
     /// TextLayout（描画に使用）
-    text_layout: IDWriteTextLayout,
+    text_layout: DWriteTextLayout,
     /// Stage 2 IR タイムライン
     timeline: TypewriterTimeline,
 }
 
-// SAFETY: TypewriterLayoutCache は `IDWriteTextLayout` を持つ。
+// SAFETY: TypewriterLayoutCache は `DWriteTextLayout` を持つ。
 // 作る: UI スレッド（Draw の `init_typewriter_layout`。`single_threaded_schedules` が 13 本のスケジュールを
 // SingleThreadedExecutor で UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（Draw の `draw_typewriters`
 // と Update の `update_typewriters`。どちらも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。
@@ -360,7 +360,7 @@ unsafe impl Sync for TypewriterLayoutCache {}
 
 impl TypewriterLayoutCache {
     /// 新規作成
-    pub fn new(text_layout: IDWriteTextLayout, timeline: TypewriterTimeline) -> Self {
+    pub fn new(text_layout: DWriteTextLayout, timeline: TypewriterTimeline) -> Self {
         Self {
             text_layout,
             timeline,
@@ -368,7 +368,7 @@ impl TypewriterLayoutCache {
     }
 
     /// TextLayout参照
-    pub fn text_layout(&self) -> &IDWriteTextLayout {
+    pub fn text_layout(&self) -> &DWriteTextLayout {
         &self.text_layout
     }
 

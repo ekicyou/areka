@@ -3,8 +3,8 @@
 //! ウィジェットの色・ブラシ管理を統一するECSコンポーネント。
 //! 親からの継承（Inherit）と単色（Solid）をサポート。
 
+use crate::ecs::types::ColorF;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 
 // ============================================================
 // Brush enum
@@ -19,57 +19,57 @@ pub enum Brush {
     #[default]
     Inherit,
     /// 単色
-    Solid(D2D1_COLOR_F),
+    Solid(ColorF),
 }
 
 impl Brush {
     // === 色定数 ===
 
     /// 透明色
-    pub const TRANSPARENT: Self = Self::Solid(D2D1_COLOR_F {
+    pub const TRANSPARENT: Self = Self::Solid(ColorF {
         r: 0.0,
         g: 0.0,
         b: 0.0,
         a: 0.0,
     });
     /// 黒
-    pub const BLACK: Self = Self::Solid(D2D1_COLOR_F {
+    pub const BLACK: Self = Self::Solid(ColorF {
         r: 0.0,
         g: 0.0,
         b: 0.0,
         a: 1.0,
     });
     /// 白
-    pub const WHITE: Self = Self::Solid(D2D1_COLOR_F {
+    pub const WHITE: Self = Self::Solid(ColorF {
         r: 1.0,
         g: 1.0,
         b: 1.0,
         a: 1.0,
     });
     /// 赤
-    pub const RED: Self = Self::Solid(D2D1_COLOR_F {
+    pub const RED: Self = Self::Solid(ColorF {
         r: 1.0,
         g: 0.0,
         b: 0.0,
         a: 1.0,
     });
     /// 緑
-    pub const GREEN: Self = Self::Solid(D2D1_COLOR_F {
+    pub const GREEN: Self = Self::Solid(ColorF {
         r: 0.0,
         g: 1.0,
         b: 0.0,
         a: 1.0,
     });
     /// 青
-    pub const BLUE: Self = Self::Solid(D2D1_COLOR_F {
+    pub const BLUE: Self = Self::Solid(ColorF {
         r: 0.0,
         g: 0.0,
         b: 1.0,
         a: 1.0,
     });
 
-    /// D2D1_COLOR_Fを取得（Inheritの場合はNone）
-    pub fn as_color(&self) -> Option<D2D1_COLOR_F> {
+    /// ColorF を取得（Inheritの場合はNone）
+    pub fn as_color(&self) -> Option<ColorF> {
         match self {
             Brush::Inherit => None,
             Brush::Solid(color) => Some(*color),
@@ -101,7 +101,7 @@ pub struct Brushes {
 
 impl Brushes {
     /// 前景色を指定して作成（背景はInherit）
-    pub fn with_foreground(color: D2D1_COLOR_F) -> Self {
+    pub fn with_foreground(color: ColorF) -> Self {
         Self {
             foreground: Brush::Solid(color),
             background: Brush::Inherit,
@@ -109,7 +109,7 @@ impl Brushes {
     }
 
     /// 背景色を指定して作成（前景はInherit）
-    pub fn with_background(color: D2D1_COLOR_F) -> Self {
+    pub fn with_background(color: ColorF) -> Self {
         Self {
             foreground: Brush::Inherit,
             background: Brush::Solid(color),
@@ -117,7 +117,7 @@ impl Brushes {
     }
 
     /// 前景色・背景色を指定して作成
-    pub fn with_colors(foreground: D2D1_COLOR_F, background: D2D1_COLOR_F) -> Self {
+    pub fn with_colors(foreground: ColorF, background: ColorF) -> Self {
         Self {
             foreground: Brush::Solid(foreground),
             background: Brush::Solid(background),
@@ -125,7 +125,7 @@ impl Brushes {
     }
 
     /// 前景色。色が決まっていなければ既定の前景色。
-    pub fn foreground_color(&self) -> D2D1_COLOR_F {
+    pub fn foreground_color(&self) -> ColorF {
         self.foreground
             .as_color()
             .or(DEFAULT_FOREGROUND.as_color())
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn test_brush_as_color_solid() {
-        let brush = Brush::Solid(D2D1_COLOR_F {
+        let brush = Brush::Solid(ColorF {
             r: 1.0,
             g: 0.5,
             b: 0.25,
@@ -193,7 +193,7 @@ mod tests {
     /// `Brushes::foreground_color`: 色が決まっていればその色、`Inherit` なら既定の前景色（黒・不透明）
     #[test]
     fn test_foreground_color_falls_back_to_default() {
-        let red = D2D1_COLOR_F {
+        let red = ColorF {
             r: 1.0,
             g: 0.0,
             b: 0.0,

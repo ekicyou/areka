@@ -548,7 +548,7 @@ pub fn hit_test_in_window_ex(
 
     // クライアント座標 + ウィンドウ位置 = スクリーン座標。生成時の既定（CW_USEDEFAULT）は
     // 位置が未確定なので足さない（window_proc の `screen_point` と同じ規則）
-    let (dx, dy) = if position.x == windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT {
+    let (dx, dy) = if position.x == crate::bindings::CW_USEDEFAULT {
         (0.0, 0.0)
     } else {
         (position.x as f32, position.y as f32)

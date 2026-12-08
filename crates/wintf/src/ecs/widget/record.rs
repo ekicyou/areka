@@ -2,13 +2,13 @@
 //!
 //! 四角・文字・打ち出し表示（文と背景）・画像の描く係が、同じ手順をここで通す。
 
+use crate::bindings::{D2D1_COLOR_F, ID2D1CommandList, ID2D1DeviceContext};
 use crate::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt};
+use crate::com::shared::D2D1CommandList;
 use crate::ecs::graphics::{GraphicsCommandList, format_entity_name};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::warn;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::Graphics::Direct2D::{ID2D1CommandList, ID2D1DeviceContext};
 use windows_numerics::Matrix3x2;
 
 /// 透明の色（四角・文字・打ち出し表示が使っていた 3 つの写しを 1 つに）。
@@ -26,9 +26,11 @@ pub(crate) const TRANSPARENT: D2D1_COLOR_F = D2D1_COLOR_F {
 /// 返す失敗は `draw` → `EndDraw` → 閉じるの順に先のもの。
 pub(crate) fn record_command_list(
     dc: &ID2D1DeviceContext,
-    draw: impl FnOnce(&ID2D1DeviceContext) -> windows::core::Result<()>,
-) -> windows::core::Result<ID2D1CommandList> {
+    draw: impl FnOnce(&ID2D1DeviceContext) -> windows_core::Result<()>,
+) -> windows_core::Result<ID2D1CommandList> {
+    // SAFETY: dc は生きた描く文脈で、作った命令の列は戻りの Result が持つ。
     let command_list = unsafe { dc.CreateCommandList() }?;
+    // SAFETY: dc と command_list は生きた COM の参照で、BeginDraw と EndDraw はこの中で対になる。
     let ended = unsafe {
         dc.SetTarget(&command_list);
         // 前の回の描く係が残した部品の位置の変換を消す
@@ -36,7 +38,7 @@ pub(crate) fn record_command_list(
         dc.BeginDraw();
         dc.clear(Some(&TRANSPARENT));
         let drawn = draw(dc);
-        let ended = dc.EndDraw(None, None);
+        let ended = dc.EndDraw(None, None).ok();
         drawn.and(ended)
     };
     ended?;
@@ -55,14 +57,14 @@ pub(crate) fn store_command_list(
     entity: Entity,
     name: Option<&Name>,
     had_list: bool,
-    recorded: windows::core::Result<ID2D1CommandList>,
+    recorded: windows_core::Result<ID2D1CommandList>,
     what: &'static str,
 ) {
     match recorded {
         Ok(command_list) => {
             commands
                 .entity(entity)
-                .insert(GraphicsCommandList::new(command_list));
+                .insert(GraphicsCommandList::new(D2D1CommandList::new(command_list)));
         }
         Err(err) => {
             // 係には返す先が無いので記録だけにする（名前の文字列は失敗のときだけ作る）

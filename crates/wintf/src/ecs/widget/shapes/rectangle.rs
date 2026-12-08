@@ -1,7 +1,9 @@
+use crate::bindings::D2D_RECT_F;
 use crate::com::d2d::D2D1DeviceContextExt;
 use crate::ecs::Visual;
 use crate::ecs::graphics::{GraphicsCommandList, GraphicsCore};
 use crate::ecs::layout::Arrangement;
+use crate::ecs::types::to_color;
 use crate::ecs::widget::brushes::Brushes;
 use crate::ecs::widget::record::{record_command_list, store_command_list};
 use bevy_ecs::component::Component;
@@ -88,13 +90,13 @@ pub fn draw_rectangles(
         return;
     };
     // グローバル共有DeviceContextを取得（無ければ部品ごとでなく 1 回だけ記録）
-    let Some(dc) = graphics_core.device_context() else {
+    let Some(dc) = graphics_core.device_context().map(|dc| dc.get()) else {
         warn!("DeviceContext not available, skipping draw_rectangles");
         return;
     };
 
     for (entity, _rectangle, arrangement, brushes, cmd_list_opt, name) in query.iter() {
-        let color = brushes.foreground_color();
+        let color = to_color(brushes.foreground_color());
         trace!(
             ?entity,
             width = arrangement.size.width,
@@ -103,7 +105,7 @@ pub fn draw_rectangles(
         );
 
         // 原点 (0,0) から部品の大きさで塗る
-        let rect = crate::ecs::Rect {
+        let rect = D2D_RECT_F {
             left: 0.0,
             top: 0.0,
             right: arrangement.size.width,
@@ -111,7 +113,7 @@ pub fn draw_rectangles(
         };
         let recorded = record_command_list(dc, |dc| {
             let brush = dc.create_solid_color_brush(&color, None)?;
-            dc.fill_rectangle(&rect.into(), &brush);
+            dc.fill_rectangle(&rect, &brush);
             Ok(())
         });
         store_command_list(

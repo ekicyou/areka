@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error};
-use windows::core::Interface;
+use windows_core::Interface;
 
 use super::metrics::Size;
 use crate::com::wic::{
@@ -47,7 +47,7 @@ pub enum HitRegionError {
     /// 矩形のサイズが不正（幅または高さが0以下）
     InvalidRectSize { width: f32, height: f32 },
     /// カラーマップ画像の読込失敗
-    ImageLoadFailed(windows::core::Error),
+    ImageLoadFailed(windows_core::Error),
 }
 
 impl fmt::Display for HitRegionError {
@@ -72,8 +72,8 @@ impl fmt::Display for HitRegionError {
 
 impl std::error::Error for HitRegionError {}
 
-impl From<windows::core::Error> for HitRegionError {
-    fn from(e: windows::core::Error) -> Self {
+impl From<windows_core::Error> for HitRegionError {
+    fn from(e: windows_core::Error) -> Self {
         HitRegionError::ImageLoadFailed(e)
     }
 }
@@ -139,18 +139,20 @@ impl ColorMapData {
     pub fn from_image(
         image_path: &std::path::Path,
         mapping: &HashMap<(u8, u8, u8), String>,
-    ) -> windows::core::Result<Self> {
-        use windows::Win32::Foundation::GENERIC_READ;
-        use windows::Win32::Graphics::Imaging::*;
-        use windows::core::HSTRING;
+    ) -> windows_core::Result<Self> {
+        use crate::bindings::{
+            E_INVALIDARG, GENERIC_READ, GUID_WICPixelFormat32bppBGRA, IWICBitmapSource,
+            WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+        };
+        use windows_core::HSTRING;
 
         if mapping.len() > u8::MAX as usize {
             error!(
                 colors = mapping.len(),
                 "カラーマップの対応は 255 色までです"
             );
-            return Err(windows::core::Error::new(
-                windows::Win32::Foundation::E_INVALIDARG,
+            return Err(windows_core::Error::new(
+                E_INVALIDARG,
                 "カラーマップの対応は 255 色までです",
             ));
         }
@@ -165,6 +167,7 @@ impl ColorMapData {
         }
 
         let factory = wic_factory()?;
+        let factory = factory.get();
         let decoder = factory.create_decoder_from_filename(
             &HSTRING::from(image_path),
             None,
@@ -190,8 +193,8 @@ impl ColorMapData {
             crate::ecs::widget::bitmap_source::systems::pbgra32_layout(width, height)
         else {
             error!(width, height, "カラーマップの画像が大きすぎます");
-            return Err(windows::core::Error::new(
-                windows::Win32::Foundation::E_INVALIDARG,
+            return Err(windows_core::Error::new(
+                E_INVALIDARG,
                 "カラーマップの画像が大きすぎます",
             ));
         };

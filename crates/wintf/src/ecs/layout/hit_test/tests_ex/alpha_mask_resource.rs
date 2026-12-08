@@ -173,9 +173,11 @@ fn test_alpha_mask_resource_via_window_miss_overrides_rect_fallback() {
 /// COM を初期化して closure を実行するヘルパ。入れたときだけ後始末し、
 /// 別の形で入っている（`RPC_E_CHANGED_MODE`）ほかの失敗は落とす。
 fn with_com_initialized<T, F: FnOnce() -> T>(f: F) -> T {
-    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    use crate::bindings::{
+        COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, RPC_E_CHANGED_MODE,
+    };
+    // SAFETY: 予約の引数は null で、このスレッドの COM を初期化するだけ。
+    let hr = unsafe { CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     let entered = hr.is_ok();
     assert!(
         entered || hr == RPC_E_CHANGED_MODE,
@@ -185,6 +187,7 @@ fn with_com_initialized<T, F: FnOnce() -> T>(f: F) -> T {
     // closure 内で drop され、CoUninitialize より前に解放される。
     let result = f();
     if entered {
+        // SAFETY: 上の CoInitializeEx が成功したスレッドで、対になる解放を 1 回だけ呼ぶ。
         unsafe { CoUninitialize() };
     }
     result
@@ -192,20 +195,21 @@ fn with_com_initialized<T, F: FnOnce() -> T>(f: F) -> T {
 
 /// 最小の 2x2 PBGRA32 `IWICBitmapSource` を生成（source フィールドの充足用・
 /// hit-test は alpha_mask のみ参照するため中身は不問）
-fn make_dummy_wic_source() -> windows::Win32::Graphics::Imaging::IWICBitmapSource {
+fn make_dummy_wic_source() -> crate::com::shared::WICBitmapSource {
+    use crate::bindings::{GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, WICBitmapCacheOnLoad};
+    use crate::com::shared::WICBitmapSource;
     use crate::com::wic::wic_factory;
-    use windows::Win32::Graphics::Imaging::{
-        GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, WICBitmapCacheOnLoad,
-    };
     use windows_core::Interface;
 
     let factory = wic_factory().expect("wic factory");
+    // SAFETY: 工場は生きた COM の参照で、形式の GUID は呼び出しの間生きている。
     let bitmap = unsafe {
         factory
+            .get()
             .CreateBitmap(2, 2, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad)
             .expect("create wic bitmap")
     };
-    bitmap.cast::<IWICBitmapSource>().expect("cast to source")
+    WICBitmapSource::new(bitmap.cast::<IWICBitmapSource>().expect("cast to source"))
 }
 
 /// `AlphaMaskResource`（全透明＝miss）と `BitmapSourceResource`（全不透明＝hit）が

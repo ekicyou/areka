@@ -2,17 +2,17 @@
 
 use super::tests::make_global_arrangement;
 use super::*;
+use crate::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, D2D_RECT_F, D2D1_COLOR_F,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DirectXAlphaMode, DirectXPixelFormat, Size,
+};
+use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush, D2D1DeviceContext};
 use crate::ecs::graphics::composite::SurfaceComposite;
 use crate::ecs::graphics::{
     AlphaRead, AutoPromotion, GraphicsCore, Phase, PlacementKind, SurfaceGraphics,
     SurfacePlacement, WucGraphicsResource, over, surface_alpha_at,
 };
 use log_capture_kit::count_levels;
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows_numerics::Matrix3x2;
 
 const SIZE: (u32, u32) = (8, 8);
@@ -20,23 +20,21 @@ const SIZE: (u32, u32) = (8, 8);
 struct Gpu {
     core: GraphicsCore,
     resource: WucGraphicsResource,
-    dc: ID2D1DeviceContext,
+    dc: D2D1DeviceContext,
 }
 
 fn gpu() -> Gpu {
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
-    // SAFETY: Windows API 境界。有効な装置から DC を作るだけ。
-    let dc = unsafe {
-        core.d2d_device()
-            .unwrap()
-            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-    }
-    .expect("DC");
+    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
+    let dc = core
+        .d2d_device()
+        .unwrap()
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("DC");
     Gpu { core, resource, dc }
 }
 
@@ -55,10 +53,11 @@ fn surface(gpu: &Gpu, size: (u32, u32), area: D2D_RECT_F, alpha: f32) -> Surface
         .resource
         .graphics_device()
         .expect("graphics_device")
+        .get()
         .CreateDrawingSurface(
             Size {
-                Width: size.0 as f32,
-                Height: size.1 as f32,
+                width: size.0 as f32,
+                height: size.1 as f32,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -68,10 +67,15 @@ fn surface(gpu: &Gpu, size: (u32, u32), area: D2D_RECT_F, alpha: f32) -> Surface
         .resource
         .compositor()
         .expect("compositor")
+        .get()
         .CreateSurfaceBrushWithSurface(&drawing)
         .expect("brush");
-    let mut sg = SurfaceGraphics::new(drawing, brush, size);
-    let dc = &gpu.dc;
+    let mut sg = SurfaceGraphics::new(
+        CompositionDrawingSurface::new(drawing),
+        CompositionSurfaceBrush::new(brush),
+        size,
+    );
+    let dc = gpu.dc.get();
     // SAFETY: Windows API 境界。同じ DC で命令の列を 1 本記録して閉じる。
     let list = unsafe {
         let list = dc.CreateCommandList().unwrap();
@@ -85,9 +89,9 @@ fn surface(gpu: &Gpu, size: (u32, u32), area: D2D_RECT_F, alpha: f32) -> Surface
         };
         let b = dc.CreateSolidColorBrush(&color, None).unwrap();
         dc.FillRectangle(&area, &b);
-        dc.EndDraw(None, None).unwrap();
+        dc.EndDraw(None, None).ok().unwrap();
         dc.SetTarget(None);
-        list.Close().unwrap();
+        list.Close().ok().unwrap();
         list
     };
     let mut comp = SurfaceComposite::new(dc, size).expect("入れ物");
