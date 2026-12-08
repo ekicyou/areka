@@ -76,7 +76,7 @@
   - _Dispatch: mechanical — 小さい crate の道の書き換え_
   - _Requirements: 1.1, 3.1, 8.1, 8.7, 11.1_
 
-- [ ] 2.3 (P) SHIORI の葉（`areka-shiori-host-ipc`・試験の DLL 3 つ）を書き換える
+- [x] 2.3 (P) SHIORI の葉（`areka-shiori-host-ipc`・試験の DLL 3 つ）を書き換える
   - 取っ手を作り直す本番の所を crate ごとに 1 か所に保ち、取っ手の `.cast()` を使わない
   - x64 と i686 の両方で締めの共通の確かめが緑
   - _Boundary: areka-shiori-host-ipc, areka-shiori-testdll 群_

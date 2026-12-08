@@ -13,6 +13,14 @@ use shiori4::{
     ShioriResponse, ShioriStatus,
 };
 
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
 mod locate;
 pub use locate::locate_built_dll;
 
@@ -61,28 +69,30 @@ fn own_switch() -> NameSwitch {
 
 /// 同じ DLL を名前を変えて幾つも読むので、名前でなくこのモジュールの中の関数のアドレスから引く。
 fn own_module_path() -> Option<std::path::PathBuf> {
-    use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{
+    use crate::bindings::{
         GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        GetModuleFileNameW, GetModuleHandleExW,
+        GetModuleFileNameW, GetModuleHandleExW, HMODULE,
     };
-    use windows::core::PCWSTR;
+    use std::os::windows::ffi::OsStringExt;
+    use windows_core::{PCWSTR, PWSTR};
 
-    let mut module = HMODULE::default();
+    let mut module: HMODULE = std::ptr::null_mut();
     // SAFETY: アドレスはこのモジュールの中の関数。module は有効な出力先。参照数を変えない旗で得た
     // モジュールは FreeLibrary へ渡さない（この関数が走る間、このモジュールは読まれたまま）。
     unsafe {
         GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT)
+                as u32,
             PCWSTR(shiori_get_api as *const u16),
             &mut module,
         )
     }
-    .ok()?;
+    .as_bool()
+    .then_some(())?;
     let mut buf = vec![0u16; 32_768];
     // SAFETY: module は上で得た読まれたままのモジュール。buf は書き込み可能な置き場。
-    let n = unsafe { GetModuleFileNameW(Some(module), &mut buf) } as usize;
+    let n =
+        unsafe { GetModuleFileNameW(module, PWSTR(buf.as_mut_ptr()), buf.len() as u32) } as usize;
     if n == 0 || n >= buf.len() {
         return None;
     }
