@@ -29,7 +29,7 @@ pub struct SeatDownOutcome {
 /// 全部の席を降ろした結果。
 pub struct SeatsDown {
     /// 全部の席が降りたか（最初の失敗を返す・失敗しても残りの席は降ろす）。
-    pub result: windows::core::Result<()>,
+    pub result: windows_core::Result<()>,
     /// どれかの席で上限に達して SHIORI の待ちを打ち切ったか。
     pub shiori_cut: bool,
     /// 降ろした順の席ごとの結果。

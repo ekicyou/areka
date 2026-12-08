@@ -73,7 +73,7 @@ impl ScopeWindowTable {
 
 /// 窓の印を値で写す。
 fn window_key(handle: &WindowHandle) -> WindowKey {
-    WindowKey(handle.hwnd.0 as isize)
+    WindowKey(handle.as_raw() as isize)
 }
 
 /// 今の実行系の読み手と共有する置き場（席の entity に付き、`wire` が実行系ごとに作り直す）。
@@ -257,18 +257,17 @@ pub(crate) fn rect_text(rect: ScreenRect) -> String {
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.scope_28ID_29.rect:1
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.rect:1
 pub(crate) fn os_window_rect(key: WindowKey) -> Option<ScreenRect> {
-    use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::UI::HiDpi::{
-        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+    use crate::bindings::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetWindowRect, HWND, RECT,
+        SetThreadDpiAwarenessContext,
     };
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
     let mut r = RECT::default();
     // SAFETY: Win32 境界。`r` はこの関数の局所変数で書き込み先として有効であり、呼んだスレッドの DPI の扱いは読み終えたら前の値へ戻す。
     let read = unsafe {
         let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let read = GetWindowRect(HWND(key.0 as *mut _), &mut r);
-        if previous.is_invalid() {
+        let read = GetWindowRect(key.0 as HWND, &mut r);
+        if previous.is_null() {
             tracing::debug!(
                 event = "scope_rect_dpi_context_unchanged",
                 "DPI の扱いを変えられなかった（今の扱いのまま読んだ）"
@@ -278,7 +277,7 @@ pub(crate) fn os_window_rect(key: WindowKey) -> Option<ScreenRect> {
         }
         read
     };
-    read.ok().map(|()| ScreenRect {
+    read.as_bool().then_some(ScreenRect {
         left: r.left,
         top: r.top,
         right: r.right,

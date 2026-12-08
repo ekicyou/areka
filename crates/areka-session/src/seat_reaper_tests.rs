@@ -47,10 +47,8 @@ fn expired() -> WaitBudget {
     }
 }
 
-fn failed() -> windows::core::Result<()> {
-    Err(windows::core::Error::from_hresult(
-        windows::Win32::Foundation::E_FAIL,
-    ))
+fn failed() -> windows_core::Result<()> {
+    Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL))
 }
 
 fn summary(seats: &[ReapedSeat]) -> Vec<(GhostSeatId, &str, bool)> {

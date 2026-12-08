@@ -105,6 +105,38 @@ pub const HWND_TOPMOST: HWND = -1 as _;
 pub struct HWND__ {
     pub unused: i32,
 }
+windows_core::imp::define_interface!(
+    ID2D1Device,
+    ID2D1Device_Vtbl,
+    0x47dd575d_ac05_4cdd_8049_9b02cd16f44c
+);
+impl core::ops::Deref for ID2D1Device {
+    type Target = ID2D1Resource;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(ID2D1Device, windows_core::IUnknown, ID2D1Resource);
+#[repr(C)]
+pub struct ID2D1Device_Vtbl {
+    pub base__: ID2D1Resource_Vtbl,
+    CreateDeviceContext: usize,
+    CreatePrintControl: usize,
+    SetMaximumTextureMemory: usize,
+    GetMaximumTextureMemory: usize,
+    ClearResources: usize,
+}
+windows_core::imp::define_interface!(
+    ID2D1Resource,
+    ID2D1Resource_Vtbl,
+    0x2cd90691_12e2_11dc_9fed_001143a055f9
+);
+windows_core::imp::interface_hierarchy!(ID2D1Resource, windows_core::IUnknown);
+#[repr(C)]
+pub struct ID2D1Resource_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetFactory: usize,
+}
 pub const IDCANCEL: i32 = 2;
 pub const IDNO: i32 = 7;
 pub const IDOK: i32 = 1;
@@ -344,17 +376,7 @@ pub const TDCBF_OK_BUTTON: _TASKDIALOG_COMMON_BUTTON_FLAGS = 1;
 pub const TDCBF_YES_BUTTON: _TASKDIALOG_COMMON_BUTTON_FLAGS = 2;
 pub const TDF_ALLOW_DIALOG_CANCELLATION: _TASKDIALOG_FLAGS = 8;
 pub const TDM_CLICK_BUTTON: TASKDIALOG_MESSAGES = 1126;
-pub const TDN_BUTTON_CLICKED: TASKDIALOG_NOTIFICATIONS = 2;
 pub const TDN_CREATED: TASKDIALOG_NOTIFICATIONS = 0;
-pub const TDN_DESTROYED: TASKDIALOG_NOTIFICATIONS = 5;
-pub const TDN_DIALOG_CONSTRUCTED: TASKDIALOG_NOTIFICATIONS = 7;
-pub const TDN_EXPANDO_BUTTON_CLICKED: TASKDIALOG_NOTIFICATIONS = 10;
-pub const TDN_HELP: TASKDIALOG_NOTIFICATIONS = 9;
-pub const TDN_HYPERLINK_CLICKED: TASKDIALOG_NOTIFICATIONS = 3;
-pub const TDN_NAVIGATED: TASKDIALOG_NOTIFICATIONS = 1;
-pub const TDN_RADIO_BUTTON_CLICKED: TASKDIALOG_NOTIFICATIONS = 6;
-pub const TDN_TIMER: TASKDIALOG_NOTIFICATIONS = 4;
-pub const TDN_VERIFICATION_CLICKED: TASKDIALOG_NOTIFICATIONS = 8;
 pub const TD_ERROR_ICON: windows_core::PCWSTR = windows_core::PCWSTR(65534 as _);
 pub const TD_INFORMATION_ICON: windows_core::PCWSTR = windows_core::PCWSTR(65533 as _);
 pub const TD_WARNING_ICON: windows_core::PCWSTR = windows_core::PCWSTR(65535 as _);

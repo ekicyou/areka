@@ -40,7 +40,7 @@ fn a_failure_after_another_origin_is_told_at_close() {
 
     assert_eq!(
         told.expect_err("告げたので失敗").code(),
-        windows::Win32::Foundation::E_FAIL
+        crate::bindings::E_FAIL
     );
     assert_eq!(count_event(&events, "memory_write_failed"), 1, "{events:?}");
     let alerts = events_named(&events, "alert");

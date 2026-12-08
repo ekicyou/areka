@@ -544,9 +544,7 @@ fn a_seat_whose_background_teardown_fails_goes_back_into_the_mark() {
     );
     let mut reaper = SeatReaper::default();
     reaper.reap_with(gone, "X".to_owned(), || {
-        Err(windows::core::Error::from_hresult(
-            windows::Win32::Foundation::E_FAIL,
-        ))
+        Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL))
     });
     rig.world.insert_non_send(reaper);
     rig.world

@@ -31,12 +31,14 @@ use std::thread;
 use std::time::Duration;
 
 use log_capture_kit::capture;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, GetQueueStatus, HWND_MESSAGE, MSG, PM_NOREMOVE, PeekMessageW, QS_SENDMESSAGE,
-    SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NULL,
+use std::ptr::null_mut;
+
+use windows_core::w;
+
+use crate::bindings::{
+    CreateWindowExW, GetQueueStatus, HWND, HWND_MESSAGE, MSG, PM_NOREMOVE, PeekMessageW,
+    QS_SENDMESSAGE, SendMessageW, WM_NULL,
 };
-use windows::core::w;
 
 use super::end_session_within;
 use super::test_support::{event_field, on_close_ref0};
@@ -67,7 +69,7 @@ struct Observed {
 /// 今のスレッドのキューに、別スレッドからの同期の送信が待っているか（配らずに読む）。
 fn send_pending() -> bool {
     // SAFETY: キューの状態を読むだけで、送られてきたメッセージは配らない。上位語＝今キューにある種類。
-    (unsafe { GetQueueStatus(QS_SENDMESSAGE) } >> 16) & QS_SENDMESSAGE.0 != 0
+    (unsafe { GetQueueStatus(QS_SENDMESSAGE as u32) } >> 16) & QS_SENDMESSAGE as u32 != 0
 }
 
 /// 今のスレッドに `STATIC`・`HWND_MESSAGE`（message-only）の窓を作り、取っ手を数で返す
@@ -76,29 +78,29 @@ fn create_ui_window() -> isize {
     // SAFETY: 引数はすべて静的な文字列か空。親は HWND_MESSAGE（message-only）。
     let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             w!("STATIC"),
             w!("session_end_sync_send"),
-            WINDOW_STYLE(0),
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
-            None,
-            None,
-            None,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            null_mut(),
+            null_mut(),
         )
-    }
-    .expect("message-only 窓を作れる");
-    hwnd.0 as isize
+    };
+    assert!(!hwnd.is_null(), "message-only 窓を作れる");
+    hwnd as isize
 }
 
 /// 窓 `hwnd` へ `WM_NULL` を期限なしで同期に送り、UI 役が受け取るまで戻らない。
 fn send_null(hwnd: isize) {
     // SAFETY: ポインタを運ばない問い合わせ。宛先の窓は UI 役のスレッドが生かしている
     // （UI 役のスレッドが終われば窓も消え、送信は返る）。
-    let _ = unsafe { SendMessageW(HWND(hwnd as *mut _), WM_NULL, None, None) };
+    let _ = unsafe { SendMessageW(hwnd as HWND, WM_NULL as u32, 0, 0) };
 }
 
 /// UI 役のスレッドの本体（モジュールの説明の手順）。
@@ -155,7 +157,7 @@ fn reproduce() -> Observed {
     let pending_after_teardown = send_pending();
     let mut msg = MSG::default();
     // SAFETY: 今のスレッドのキューを 1 回覗くだけ（取り除かない）。待っている送信はここで配られる。
-    let _ = unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE) };
+    let _ = unsafe { PeekMessageW(&mut msg, null_mut(), 0, 0, PM_NOREMOVE as u32) };
 
     let send_seq = sender.join().expect("送り手は panic しない");
     assert!(
