@@ -208,7 +208,7 @@
   - _Dispatch: mechanical — 期待の数の直しが主で、振る舞いの直しは元のタスクへ戻す_
   - _Requirements: 7.2, 9.2_
 
-- [ ] 9. 文書と実機の確かめ
+- [x] 9. 文書と実機の確かめ
 - [x] 9.1 網羅台帳と互換の文書の §8 を実装に合わせて直す
   - 網羅台帳の `version,*`・`animation*.interval`・`animation*.pattern*`・`animation*.option,オプション`・`animation*.option,exclusive`・`animation*.option,background`・`animation*.option,shared-index`・`alternativestart`（旧定義の `[…]`）の状態と注記を、両段の実装に合わせて直す
   - 互換の文書の §8 に、行の形で読み分ける（宣言で変えない）・新旧の混在を止めずに両方読む・宣言なしで新しい書式は警告・範囲の逆は並べ直す・範囲の崩れと数でない待ちは 0 と警告・旧書式の範囲は両端を 10 倍し 1 ミリ秒刻みで選ぶ、の行を、`research.md` §8 の SSP の測りの結果を根拠に足す
@@ -216,7 +216,7 @@
   - _Dispatch: mechanical — 直す行と §8 の中身は設計が与える_
   - _Requirements: 8.1, 8.2, 9.3, 9.4_
 
-- [ ] 9.2 `alto_test` で実機を 1 回だけ短く走らせ、旧書式のアニメーションと警告の数を記録で確かめる
+- [x] 9.2 `alto_test` で実機を 1 回だけ短く走らせ、旧書式のアニメーションと警告の数を記録で確かめる
   - 開発者の SSP のフォルダの `alto_test` のシェルを、worktree の `target\seriko-legacy-real\` の下の emo2 の写しの `shell\` へ写す（リポジトリには置かない）
   - 走りの前に、同じ `surfaces.txt` をシェルの読みに通して、この spec の警告の期待の数を数える（混在・食い違い・option・範囲の警告は 0 を見込む）
   - 排他テストの机を取り、走りの間だけ画面上端に帯を出してそのシェルを出させ、短く走らせる。終わったら帯を消して机を返す
@@ -229,3 +229,4 @@
 - `Pace::REST` の `locate` は範囲つきの `always` を表の `lap_period`（最小の合計・それが 0 なら最大の合計）で割る。表と同じ長さを読む。
 - 周を置き直した刻みに限り、起点の読み手は置き直しの前を「置き直した周の経過 0」と読むので、`move` の起点が最大 1 刻み早まる（`origin_of` の下限で留まる）。受け入れ済み。
 - 段 2 の全体テスト（`tools/test-all.ps1`・コミット `ea3ec9f5e`）は 1 回目で全段緑。直した試験は無い。
+- `alto_test` の実機の走り（emo2 の写しの `shell\master` に置き換え・`RUST_LOG=info,areka_seriko=debug`・MCP で ` \s[0]\s[10]` を出す）: 旧書式の `0interval,always` の再生が 2 件・`1interval,sometimes` の抽選発火が 41 件、この spec の警告は走りの前の数（0）と同じ 0 件。emo2 の台本が alto_test に無い bind・面の名前を求めた ERROR（24＋3）は別物。info だけでは always の始まりが見えず、emo2 は面 1000（アニメーションなし）を出すので、1 回目の走りでは再生の行が出なかった。
