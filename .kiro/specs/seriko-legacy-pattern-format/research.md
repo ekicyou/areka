@@ -145,3 +145,28 @@
 | 文書 | `doc/ukadoc-coverage/ledger/assets.toml`（`version,*`・`animation*.interval`・`animation*.pattern*`・`animation*.option` の 4 行と、議題 10 しだいで `background`・`shared-index`）・`doc/COMPAT_ARCHITECTURE.md` §8（行を足すだけ） | — | 約束 ⑸ の許す重なり |
 
 依存・`Cargo.toml`・`Cargo.lock` には触れない（乱数は既存の `LoopRng`・`seeded_rng`）。`windows` 系の型を新しく使わない。
+
+## 8. SSP の測り（要件 8・2026-12-08）
+
+- 道具: SSP（`C:\wintools\ssp`）の MCP（`reload` shell・`sakurascript`・`dump_surface`・`get_log`）。ゴーストは emo2（えも？？）。試しのシェル `legacytest`（灰の地 200×200 に赤・青の 60×60 を重ねる）を worktree の `target\seriko-legacy-ssp\legacytest\` に作り、emo2 の `shell\` へジャンクションでつないで `\![change,shell,legacytest]` で切り替えた。`surfaces.txt` を書き換えるたびに `reload` shell → `\s[0]` → `dump_surface` と `get_log`（error）で見た。終わってからシェルを master に戻し、ゴーストを前のぱすたさん（DEBUG）に戻して `\-` で SSP を落とし、ジャンクションを外した。
+- 撮り方の限り: `runonce`・`never` のアニメーションは終わると重ねが消え、`dump_surface` では撮れなかった。`dump_surface` を続けて撮っても撮った時刻が分からず、待ちの長さ（単位）は測れなかった。ゴーストの窓は画面に出ていなかったので、画面からの撮りもしていない（窓は動かしていない）。
+
+| 測り | 書いた行 | SSP の振る舞い | 要件との関係 |
+|---|---|---|---|
+| ⑴ 宣言なし・旧書式 | `1interval,always`・`1pattern0,10,…,overlay,0,0` | 動く。記録なし | 5.1・5.4 と合う |
+| ⑴ `version,0`・旧書式 | 同上 | 動く。記録なし | 合う |
+| ⑴ `version,1`・旧書式 | 同上 | 動く。Warning「新定義を使用しているのに、旧い定義方法が使われています。」（旧書式の pattern の行を名指す） | 5.3 と合う |
+| ⑴ `version,0`・新しい書式 | `animation4.interval,always`・`animation4.pattern0,overlay,11,100,70,0` | 動く。Warning「旧定義を使用しているのに、新しい定義方法が使われているか、descript { version,1 }を忘れています。」 | 5.3 と合う |
+| ⑴ 宣言なし・新しい書式 | 同上 | 動く。**同じ Warning が出る**（宣言なしを ukadoc の既定 0 として扱う） | **5.4（宣言なしは記録しない）と食い違う** |
+| ⑵ `version,1`・新旧の混在（別の番号） | 旧 `1…`＋新 `animation4…` | 両方動く。旧書式の行に Warning 1 件（ukadoc の「エラーとなる」と違い、止めない） | 5.2 と合う |
+| ⑵ 新旧の混在（同じ番号） | `1interval,always`・`animation1.pattern0,overlay,10,500,0,0`・`1pattern1,11,50,overlay,70,0` | 1 つのアニメーションに束ねられ、赤と青が交互に出る。Warning 1 件 | 5.5 と合う |
+| ⑶ 旧書式の `stop` の相手 | `2pattern0,0,5,stop,1,0` | アニメーション 1 が止まる（赤が出ない）。相手を欄 2 に書いた `2pattern0,1,5,stop,0,0` は Error「stop #0 存在していません」で、相手は**描画メソッドの次の欄**から読まれる | 3.1 と合う（`start`・`insert` は撮り方の限りで測れず、同じ位置と置く） |
+| ⑶ 呼び出しの語の待ち | `always` に `stop` の 2 コマだけ（待ち 5） | Error「Wait 0 定義ミスです。」＝呼び出しのコマの待ちは 0 として数える | 6.10 と合う |
+| ⑷ 旧書式の範囲 | `1pattern0,10,5-10,overlay,0,0` | 記録なしで受け入れる。単位は測れなかった | 2.2 と矛盾しない（単位は ukadoc の「10ミリ秒から1ミリ秒に変更された」に依る） |
+| ⑸ 逆の範囲 | `animation1.pattern0,overlay,10,200-100,0,0` | 記録なしで受け入れる | 6.4 と合う |
+| ⑸ 片側が数でない | `100-abc`・`100-` | Warning「wait 定義ミスです。」（コマを名指す） | 6.5 と合う |
+| ⑸ 単独の数でない待ち | `abc` | **Warning「wait 定義ミスです。」** | 要件に無い（areka は今、黙って 0）＝議題 |
+| 参考 | `always` で待ちの合計が 0 | Error「Wait 0 定義ミスです。」 | この spec の範囲の外（記録だけ） |
+
+- 検体の発見: SSP のフォルダの `alto_test`（`shell\master\surfaces.txt`・Shift_JIS・`version` の宣言なし）は旧書式の行が 1049 行（`interval` は always 53・runonce 17・sometimes 11、描画メソッドは overlay 772・move 194・base 2、範囲の待ちと option の行は 0）。brief の「旧書式の検体は 0」は `vendors/sample_ghost`・ぱすた・テストの検体についての話で、開発者の SSP のフォルダには本物の旧書式のシェルがある。書庫の出どころ・許諾は確かめていないので、リポジトリには写さない。
+- 新しい書式の行を持つ SSP のフォルダのシェル 25 ファイルは、どれも `version,1` を宣言していた（宣言なしで新しい書式を書いたシェルは手元に 0）。
