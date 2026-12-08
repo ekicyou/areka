@@ -720,7 +720,7 @@ ukadoc は、SERIKO の定義行を `animation` の語から始める新しい�
 - **ウェイトの範囲 `最小-最大`**: 新旧どちらの書式でも書け、旧書式は両端をそれぞれ 10 倍する。SSP は旧書式の範囲も記録なしで受け入れた。範囲は再生ごとに 1 ミリ秒刻みで最小以上最大以下から選ぶ（旧書式の `5-10` は 50〜100 ミリ秒の 1 ミリ秒刻み）。**両端の大小が逆**（`200-100`）は並べ直して読み、記録は残さない（SSP も記録なしで受け入れた）。
 - **範囲の崩れと数でない待ちは 0 にして警告する**。片側が数でない範囲（`100-abc`・`100-`）・単独の数でない待ち（`abc`）、それに新しい書式で `u32` に入らない数は、待ちを 0 にして欄の原文を添えた `warn!` を 1 件残す。旧書式で `u32` に入らない数（`4294967296`）は 0 にせず、10 倍と同じく上限に留めて行につき 1 件 `warn!`（`WaitClamped`）を残す。SSP は同じ書き方に Warning「wait 定義ミスです。」を出したが、値は測れなかった（areka が 0 にするのは areka の読みである）。
 - **`option` の行は旧書式・新しい書式とも働かせず、行ごとに `warn!` を 1 回残す**（`exclusive`・`background`・`shared-index` を含む。見え方は変わらない）。数字で始まるが `interval`・`pattern<数字>`・`option` のどれでもないキーの行は、警告して飛ばす。
-- 判定は `crates/areka-parsers/src/shell/legacy_tests.rs`・`crates/areka-parsers/src/shell/decode_legacy_format_tests.rs`・`crates/areka-parsers/src/shell/model_format_issue_tests.rs` と、範囲の選びを固定する `crates/areka-seriko/src/pace_tests.rs`が固定する。SSP の測りの結果は `.kiro/specs/seriko-legacy-pattern-format/research.md` §8。
+- 判定は `crates/areka-parsers/src/shell/legacy_tests.rs`・`crates/areka-parsers/src/shell/decode_legacy_format_tests.rs`・`crates/areka-parsers/src/shell/model_format_issue_tests.rs` と、範囲の選びを固定する `crates/areka-seriko/src/pace_tests.rs`が固定する。SSP の測りの結果は `.kiro/specs/completed/seriko-legacy-pattern-format/research.md` §8。
 - 出典 spec: `seriko-legacy-pattern-format`（要件 1〜8・9.3・9.4）。
 
 ### SHIORI/2.x のゴーストとの話し方（ukadoc に無い）
