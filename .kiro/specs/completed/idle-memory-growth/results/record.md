@@ -531,7 +531,7 @@ grep（テストのファイル・`*_test_support.rs`・`examples/`・`crates/pi
 
 閉じる前の注意（数の上の事実）: 直しの後の後半の傾きは 2 本とも上限 0.010 MB/分を超える（0.0417・0.0234）。要件 5.4 の「頭打ち」でも「上限のある集まりで数として説明がつく」でもなく、閉じる根拠は要件 6.6 だけである。1 日に直すと 0.015〜0.020 MB/分 ＝ 約 22〜29 MB で、ヒープの広がりが頭打ちになるかは確かめていない。
 
-起票（7.3 の後に進行役が行った）: `idle-alloc-churn`（`.kiro/specs/idle-alloc-churn/brief.md`・`roadmap.md` の台帳の行と末尾の一覧）。
+起票（7.3 の後に進行役が行った）: `idle-alloc-churn`（`.kiro/specs/completed/idle-alloc-churn/brief.md`・`roadmap.md` の台帳の行と末尾の一覧）。
 
 ## 閉じ方のまとめ（タスク 8）
 

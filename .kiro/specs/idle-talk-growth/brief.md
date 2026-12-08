@@ -8,7 +8,7 @@ areka を待機させたまま置くと、ゴーストが自分から話すた�
   - 1 時間の走り（`mem verdict`）: `rising`。後半の 30 分の private の底の傾きは 0.0169 MB/分（1 日約 24 MB）で、上限の 0.010 MB/分（14.4 MB/日）を超える。diff は 0.561 MB（上限 0.300 MB）。直す前の 0.0300 MB/分からは約半分になった。
   - 後半の伸びを後半のトークの回数（77 回）で割ると、1 回あたり約 6.8 KB で、トークの数に比例する。`idle-alloc-churn` の 12.2 の直し（トークの終わりに長いトークの容量を返す）の前後で、後半の傾きは変わらなかった（0.0146 → 0.0169 MB/分）。
   - 既定の窓（定常の始まりから 10 分後・20 分）のヒープの記録: `areka_steps=7`（直す前 13）。残る段は 32〜132 KB で、大きいのは 104 KB（留め具 31）と 132 KB（留め具 14）。
-- 写しと読みは `.kiro/specs/idle-alloc-churn/results/`（`hour-merged/`・`heap-14c/`・`record.md` の「main を取り込んだ判定の走り」と「結び」）。
+- 写しと読みは `.kiro/specs/completed/idle-alloc-churn/results/`（`hour-merged/`・`heap-14c/`・`record.md` の「main を取り込んだ判定の走り」と「結び」）。
 - 待機の毎フレームの確保 0 と、トークの残骸 0・高水位の残りは、`idle-alloc-churn` の檻（`crates/areka/src/runtime_tests/alloc_idle_tests.rs`・`alloc_talk_tests.rs`）が数で固定している。ただし `alloc_talk_tests.rs` の檻は emo2 の短いトークと行の多いトークを dispatcher へ直に送るだけで、次の道を通らない:
   - SHIORI を通るトーク（kanade の経路・呼び出しの記録）
   - 選択肢

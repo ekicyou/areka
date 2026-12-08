@@ -34,7 +34,7 @@
 - **待機の毎フレームの経路の作り**: seriko の刻み（`areka-seriko`・`areka-emo-compose` の `PatternState`／`BindSet`）、コマが進むフレームの UI 側の提示（`areka-emo-present` の presenter の `apply_show` から描く計画・wintf の描き直しの依頼まで）、文字の毎フレームの提示（`areka-emo-text`）、wintf の毎フレームの系（描画の木の更新・昇格の判定・毎フレームの `world.query()`・入力の段・当たり判定・継ぐ筆の解決）、`areka-runtime` のバルーンの見え方の相と `PresentCommand` の通り道、`areka-placement` の追従の系の `world.query()`（毎フレーム通る時）。
 - **トークの寿命の規則**: トークだけの物（合図の写し・文字送りの作業の入れ物・組み上げの途中の物）の持ち主とその返し時。
 - **確保の数の決定論テスト**（毎フレームの 0・トークの残骸 0・較正）と、直しの前の振る舞いを固定するテスト（触る経路に無いとき）。
-- **調べの記録**: `.kiro/specs/idle-alloc-churn/results/`（`record.md` と走りごとのフォルダ）。
+- **調べの記録**: `.kiro/specs/completed/idle-alloc-churn/results/`（`record.md` と走りごとのフォルダ）。
 
 ### Out of Boundary
 
@@ -136,7 +136,7 @@ crates/alloc-count-kit/
 crates/areka-actor/src/
 ├── retained.rs                    # 容量を保つ受け口（std mpsc と同じ形の送り口・受け口・誤りの型）
 └── retained_tests.rs              # 受け口の振る舞いと、温まりの後の確保 0
-.kiro/specs/idle-alloc-churn/results/
+.kiro/specs/completed/idle-alloc-churn/results/
 ├── record.md                      # 調べの記録の正本（段ごとの説明・手がかりの当たり外れ・直しと結果）
 └── <run-name>/                    # 走りごとの小さな出力（heap-map の書き出し・run-meta・judge）。ETL は target\ の下
 ```
