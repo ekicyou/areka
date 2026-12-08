@@ -178,7 +178,7 @@
   - _Dispatch: mechanical — 取っ手の包み型と道の書き換え_
   - _Requirements: 3.2, 4.8, 5.1, 5.2, 11.2, 11.5_
 
-- [ ] 3.9 (P) `wintf` の `runtime/` と例を書き換える
+- [x] 3.9 (P) `wintf` の `runtime/` と例を書き換える
   - 例は試験の側の束縛を非公開に読み、公開の口と包む構造体を使う
   - `cargo check -p wintf` の誤りのうち `runtime/` に出るものが 0、例のファイルに `windows::` の道が 0（例の組み立ては 3.11）
   - _Boundary: wintf runtime, examples_

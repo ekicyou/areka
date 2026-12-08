@@ -10,9 +10,9 @@ use std::rc::Rc;
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, SetCapture};
-use windows::Win32::UI::WindowsAndMessaging::{WM_CAPTURECHANGED, WM_LBUTTONUP, WM_MOUSEMOVE};
+use std::ffi::c_void;
+
+use crate::bindings::{GetCapture, SetCapture, WM_CAPTURECHANGED, WM_LBUTTONUP, WM_MOUSEMOVE};
 
 use super::wndproc_bridge_drag_test_support::{
     CANCELMODE, CANCELS, CAPTURE_LOST, MOVED, PRESS, RealWindow, Rig, client_lparam,
@@ -23,6 +23,7 @@ use crate::ecs::drag::{
     DragConfig, DragEndEvent, DragStartEvent, DragState, snapshot_drag_state, start_preparing,
 };
 use crate::ecs::pointer::PhysicalPoint;
+use crate::ecs::window::WindowHandle;
 
 /// 対象の実物の窓を置く画面の位置。
 const AT: PhysicalPoint = PhysicalPoint { x: 400, y: 300 };
@@ -32,9 +33,9 @@ const OTHER_AT: PhysicalPoint = PhysicalPoint { x: 800, y: 300 };
 const RELEASE: PhysicalPoint = PhysicalPoint { x: 150, y: 170 };
 
 /// このスレッドのマウスの捕捉を持つ窓。
-fn capture_owner() -> HWND {
+fn capture_owner() -> *mut c_void {
     // SAFETY: Win32 境界。このスレッドの捕捉の持ち主を読むだけ。
-    unsafe { GetCapture() }
+    WindowHandle::new(unsafe { GetCapture() }).as_raw()
 }
 
 /// 状態が取り消しの印なしで休んでいるか。
@@ -110,7 +111,7 @@ fn release_while_held_rests_and_frees_capture(cross_threshold: bool) {
     if cross_threshold {
         rig.cross_threshold();
     }
-    assert_eq!(capture_owner(), rig.hwnd, "押しの後は捕捉がその窓");
+    assert_eq!(capture_owner(), rig.hwnd.as_raw(), "押しの後は捕捉がその窓");
 
     rig.send_while_borrowed(WM_LBUTTONUP, 0, client_lparam(PRESS));
     assert!(
@@ -118,7 +119,11 @@ fn release_while_held_rests_and_frees_capture(cross_threshold: bool) {
         "再入の離しで状態は印なしで休む: {:?}",
         snapshot_drag_state()
     );
-    assert_ne!(capture_owner(), rig.hwnd, "再入の離しで捕捉が解放される");
+    assert_ne!(
+        capture_owner(),
+        rig.hwnd.as_raw(),
+        "再入の離しで捕捉が解放される"
+    );
 }
 
 #[test]
@@ -317,7 +322,11 @@ fn t11_release_on_another_window_does_not_end_with_or_without_borrow() {
                 world: Rc::downgrade(&rig.world),
                 entity: other_entity,
             });
-            assert_ne!(other.hwnd(), rig.hwnd, "{case}: 窓は 2 枚");
+            assert_ne!(
+                other.hwnd().as_raw(),
+                rig.hwnd.as_raw(),
+                "{case}: 窓は 2 枚"
+            );
 
             if dragging {
                 rig.start_drag();
@@ -342,7 +351,11 @@ fn t11_release_on_another_window_does_not_end_with_or_without_borrow() {
                 before,
                 "{case}: 違う窓の離しでは状態は変わらない"
             );
-            assert_eq!(capture_owner(), rig.hwnd, "{case}: 捕捉は取った窓のまま");
+            assert_eq!(
+                capture_owner(),
+                rig.hwnd.as_raw(),
+                "{case}: 捕捉は取った窓のまま"
+            );
             let ends = rig.dispatch_ends();
             assert_eq!(ends.len(), 0, "{case}: 終了の知らせは 0 件: {ends:?}");
         }
@@ -487,7 +500,7 @@ fn t14_start_preparing_takes_capture_without_falling_over_on_capture_changed() {
         let (seen, fell_over) = (seen.clone(), fell_over.clone());
         let entrance = make_wndproc();
         move |state, msg| {
-            if msg.msg == WM_CAPTURECHANGED {
+            if msg.msg == WM_CAPTURECHANGED as u32 {
                 seen.set(seen.get() + 1);
             }
             catch_unwind(AssertUnwindSafe(|| entrance(state, msg))).unwrap_or_else(|_| {
@@ -497,10 +510,10 @@ fn t14_start_preparing_takes_capture_without_falling_over_on_capture_changed() {
         }
     });
     // SAFETY: Win32 境界。このスレッドの自分の窓に捕捉を持たせるだけ。
-    unsafe { SetCapture(holder.hwnd()) };
+    unsafe { SetCapture(holder.hwnd().hwnd()) };
     assert_eq!(
         capture_owner(),
-        holder.hwnd(),
+        holder.hwnd().as_raw(),
         "先に捕捉を持つ窓が捕捉している"
     );
 
@@ -524,5 +537,5 @@ fn t14_start_preparing_takes_capture_without_falling_over_on_capture_changed() {
         "押しの後は準備中: {:?}",
         snapshot_drag_state()
     );
-    assert_eq!(capture_owner(), rig.hwnd, "押しの後は捕捉がその窓");
+    assert_eq!(capture_owner(), rig.hwnd.as_raw(), "押しの後は捕捉がその窓");
 }

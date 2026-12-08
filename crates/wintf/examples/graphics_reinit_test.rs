@@ -4,7 +4,7 @@ use bevy_ecs::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing_subscriber::EnvFilter;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::Window;
 use wintf::ecs::layout::{BoxPosition, BoxSize, BoxStyle, Dimension};
 use wintf::ecs::widget::brushes::{Brush, Brushes};
@@ -130,7 +130,7 @@ fn main() -> Result<()> {
                 let s_valid = s.is_valid();
                 let generation = wg.generation();
 
-                println!("[Test] Entity {:?} (HWND {:?}):", entity, handle.hwnd);
+                println!("[Test] Entity {:?} (HWND {:?}):", entity, handle.as_raw());
                 println!(
                     "  - WindowGraphics: valid={}, generation={}",
                     wg_valid, generation
@@ -175,7 +175,8 @@ fn main() -> Result<()> {
             if let Some((entity, handle)) = query.iter(world).next() {
                 println!(
                     "[Test] Removing Rectangle from entity {:?} (hwnd {:?})",
-                    entity, handle.hwnd
+                    entity,
+                    handle.as_raw()
                 );
                 println!("       赤い四角形が消えます...");
                 world.entity_mut(entity).remove::<Rectangle>();
@@ -186,7 +187,7 @@ fn main() -> Result<()> {
         println!("\n[Timer] 10s: Closing one window");
         let _ = tx.send(Box::new(|world: &mut World| {
             let mut query = world.query::<(Entity, &WindowHandle)>();
-            let entities: Vec<_> = query.iter(world).map(|(e, h)| (e, h.hwnd)).collect();
+            let entities: Vec<_> = query.iter(world).map(|(e, h)| (e, h.as_raw())).collect();
 
             if let Some((entity, hwnd)) = entities.first() {
                 println!(
@@ -204,7 +205,8 @@ fn main() -> Result<()> {
             if let Some((entity, handle)) = query.iter(world).next() {
                 println!(
                     "[Test] Closing last window: Entity {:?}, HWND {:?}",
-                    entity, handle.hwnd
+                    entity,
+                    handle.as_raw()
                 );
                 world.despawn(entity);
             }

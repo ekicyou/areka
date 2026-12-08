@@ -18,14 +18,23 @@
 //! cargo run -p wintf --example clip_demo
 //! ```
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::time::Duration;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::layout::{
     BoxMargin, BoxPosition, BoxSize, BoxStyle, Dimension, LengthPercentageAuto,
 };
@@ -33,7 +42,7 @@ use wintf::ecs::widget::brushes::Brushes;
 use wintf::ecs::widget::shapes::Rectangle;
 use wintf::ecs::widget::text::label::Label;
 use wintf::ecs::window::WindowStyle;
-use wintf::ecs::{ClipShape, Point, Visual, Window, WindowPos};
+use wintf::ecs::{ClipShape, ColorF, Point, Visual, Window, WindowPos};
 use wintf::*;
 
 /// WUC クリップデモウィンドウマーカー
@@ -101,13 +110,13 @@ fn create_clip_demo_children(world: &mut World, parent: Entity) {
         parent,
         "Rectangle Clip",
         ClipShape::Rectangle,
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.2,
             g: 0.4,
             b: 0.8,
             a: 1.0,
         }, // 青系の親
-        D2D1_COLOR_F {
+        ColorF {
             r: 1.0,
             g: 0.3,
             b: 0.3,
@@ -120,13 +129,13 @@ fn create_clip_demo_children(world: &mut World, parent: Entity) {
         parent,
         "RoundedRect (r=20)",
         ClipShape::rounded_rectangle(20.0),
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.2,
             g: 0.7,
             b: 0.3,
             a: 1.0,
         }, // 緑系の親
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.9,
             g: 0.8,
             b: 0.1,
@@ -139,13 +148,13 @@ fn create_clip_demo_children(world: &mut World, parent: Entity) {
         parent,
         "Individual (10,20,30,40)",
         ClipShape::rounded_rectangle_individual(10.0, 20.0, 30.0, 40.0),
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.7,
             g: 0.2,
             b: 0.7,
             a: 1.0,
         }, // 紫系の親
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.1,
             g: 0.8,
             b: 0.8,
@@ -161,8 +170,8 @@ fn create_clip_section(
     parent: Entity,
     label_text: &str,
     clip_shape: ClipShape,
-    parent_color: D2D1_COLOR_F,
-    child_color: D2D1_COLOR_F,
+    parent_color: ColorF,
+    child_color: ColorF,
 ) {
     world.spawn((
         Name::new(format!("Label-{}", label_text)),
@@ -172,7 +181,7 @@ fn create_clip_section(
             font_size: 13.0,
             ..Default::default()
         },
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.1,
             g: 0.1,
             b: 0.1,
@@ -261,7 +270,7 @@ fn create_wuc_clip_window(world: &mut World) {
             },
             // ex_style は本体が生成時に WS_EX_NOREDIRECTIONBITMAP を必ず付けるので既定のまま
             WindowStyle {
-                style: WS_OVERLAPPEDWINDOW,
+                style: WindowStyleFlags(bindings::WS_OVERLAPPEDWINDOW as u32),
                 ..Default::default()
             },
         ))
@@ -271,7 +280,7 @@ fn create_wuc_clip_window(world: &mut World) {
         .spawn((
             Name::new("WUC-Container"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.95,
                 g: 0.95,
                 b: 0.95,
@@ -294,7 +303,7 @@ fn create_wuc_clip_window(world: &mut World) {
             font_size: 16.0,
             ..Default::default()
         },
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.1,
             g: 0.1,
             b: 0.3,

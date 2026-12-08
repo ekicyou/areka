@@ -34,20 +34,27 @@
 //! `TOOLTIP_DEMO_EXIT_MS` にミリ秒を入れると、その時間の後に自動で終わる（動作の確かめ用）。
 //! 今風の見た目（comctl32 の版 6）は `crates/wintf/build.rs` がサンプルの exe に埋めたマニフェストで出る。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use bindings::{
+    GetAsyncKeyState, HWND, IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, VK_F6, VK_F7,
+    VK_F8, VK_F9, VK_F10, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+};
 use std::time::{Duration, Instant};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP, WS_VISIBLE,
-};
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::layout::{
     BoxInset, BoxMargin, BoxPosition, BoxSize, BoxStyle, Dimension, HitTest, LengthPercentageAuto,
@@ -60,7 +67,7 @@ use wintf::ecs::widget::text::label::Label;
 use wintf::ecs::window::WindowStyle;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{
-    FrameFinalize, KeepDirectlyAbove, OnTooltip, Point, ReassertZOrder, Rect, TooltipArea,
+    ColorF, FrameFinalize, KeepDirectlyAbove, OnTooltip, Point, ReassertZOrder, Rect, TooltipArea,
     TooltipNotice, TooltipRange, TooltipRangeId, TooltipTurnToken, Update, Window, WindowHandle,
     WindowPos, ZOrderPairStrategy, apply_zorder_pair_maintenance, establish_owner_links,
 };
@@ -165,6 +172,11 @@ struct Demo {
     pending: Option<(TooltipTurnToken, Instant)>,
 }
 
+/// 窓の取っ手を自分の束縛の取っ手へ写す（例の中で生の値から取っ手を組むのはここだけ）。
+fn hwnd(handle: WindowHandle) -> HWND {
+    handle.as_raw() as HWND
+}
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -225,8 +237,8 @@ fn setup(world: &mut World) {
         .add_systems(Update, (deliver_delayed, register_click_through));
 
     let topmost = WindowStyle {
-        style: WS_POPUP | WS_VISIBLE,
-        ex_style: WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+        style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+        ex_style: WindowExStyleFlags((WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32),
     };
 
     // 透過の窓。窓そのものは当たり判定を持たない（絵の無い所はマウスを受けない）。
@@ -411,8 +423,8 @@ fn spawn_label(world: &mut World, parent: Entity, text: &str) {
     ));
 }
 
-fn color((r, g, b): (f32, f32, f32)) -> D2D1_COLOR_F {
-    D2D1_COLOR_F { r, g, b, a: 1.0 }
+fn color((r, g, b): (f32, f32, f32)) -> ColorF {
+    ColorF { r, g, b, a: 1.0 }
 }
 
 // ============================================================================
@@ -471,7 +483,7 @@ fn register_click_through(
         return;
     };
     for (window, h) in &new_windows {
-        handle.register(window, h.hwnd);
+        handle.register(window, *h);
     }
 }
 
@@ -483,7 +495,7 @@ fn register_click_through(
 /// 窓のメッセージでなくキーの状態を読む）。
 async fn poll_keys(tx: CommandSender) {
     /// キーと、押されたときに UI スレッドで行うこと。
-    type KeyCommand = (VIRTUAL_KEY, fn(&mut World));
+    type KeyCommand = (i32, fn(&mut World));
     const KEYS: [KeyCommand; 5] = [
         (VK_F6, toggle_picture),
         (VK_F7, toggle_shown),
@@ -496,7 +508,7 @@ async fn poll_keys(tx: CommandSender) {
         async_io::Timer::after(Duration::from_millis(30)).await;
         for ((vk, command), was) in KEYS.iter().zip(was_down.iter_mut()) {
             // SAFETY: 読み取りだけの API。
-            let down = unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0;
+            let down = unsafe { GetAsyncKeyState(*vk) } < 0;
             if down && !*was {
                 if tx.send(Box::new(*command)).is_err() {
                     return;
@@ -532,7 +544,7 @@ fn toggle_shown(world: &mut World) {
     let Some(demo) = world.get_resource::<Demo>() else {
         return;
     };
-    let Some(hwnd) = world.get::<WindowHandle>(demo.tip_window).map(|h| h.hwnd) else {
+    let Some(hwnd) = world.get::<WindowHandle>(demo.tip_window).map(|h| hwnd(*h)) else {
         return;
     };
     // SAFETY: UI スレッドで、生きている自分の窓のハンドルに対して呼ぶ。

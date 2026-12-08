@@ -22,27 +22,41 @@
 //!
 //! 10 秒後に窓を閉じて終わる。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use bindings::{
+    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_COMPOSITE_MODE_XOR,
+    D2D1_INTERPOLATION_MODE_LINEAR, ID2D1DeviceContext, ID2D1Image, WS_OVERLAPPEDWINDOW,
+};
 use std::f32::consts::PI;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
-use windows::core::Result;
+use windows_core::Result;
 use windows_numerics::Vector2;
+use wintf::com::shared::{D2D1CommandList, D2D1DeviceContext};
 use wintf::ecs::layout::{
     BoxInset, BoxPosition, BoxSize, BoxStyle, Dimension, LengthPercentageAuto, Rect,
 };
 use wintf::ecs::window::WindowStyle;
 use wintf::ecs::{
-    ClipShape, GraphicsCore, Point, Visual, VisualDrawContent, VisualTransform, Window, WindowPos,
+    ClipShape, ColorF, GraphicsCore, Point, Visual, VisualDrawContent, VisualTransform, Window,
+    WindowPos,
 };
-use wintf::numerics::{Aabb, Transform2D};
+use wintf::numerics::{Aabb, RectF, Transform2D};
 use wintf::*;
 
 #[derive(Component)]
@@ -118,8 +132,8 @@ fn placed(x: f32, y: f32, w: f32, h: f32) -> BoxStyle {
     }
 }
 
-fn color(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
-    D2D1_COLOR_F { r, g, b, a: 1.0 }
+fn color(r: f32, g: f32, b: f32) -> ColorF {
+    ColorF { r, g, b, a: 1.0 }
 }
 
 fn create_window(world: &mut World) {
@@ -144,7 +158,7 @@ fn create_window(world: &mut World) {
                 ..Default::default()
             },
             WindowStyle {
-                style: WS_OVERLAPPEDWINDOW,
+                style: WindowStyleFlags(WS_OVERLAPPEDWINDOW as u32),
                 ..Default::default()
             },
         ))
@@ -219,7 +233,7 @@ fn create_nodes(world: &mut World) -> bool {
     world
         .entity_mut(rotated)
         .insert(VisualTransform(Transform2D {
-            anchor: Vector2 { X: 50.0, Y: 30.0 },
+            anchor: Vector2 { x: 50.0, y: 30.0 },
             rotation: 30.0 * PI / 180.0,
             ..Default::default()
         }));
@@ -251,43 +265,46 @@ fn create_nodes(world: &mut World) -> bool {
 
 /// w×h の矩形か楕円を 1 色で描く命令の列を記録し、描く中身にする
 fn record(
-    dc: &ID2D1DeviceContext,
+    dc: &D2D1DeviceContext,
     w: f32,
     h: f32,
-    c: D2D1_COLOR_F,
+    c: ColorF,
     ellipse: bool,
     composite: D2D1_COMPOSITE_MODE,
 ) -> VisualDrawContent {
-    let rect = D2D_RECT_F {
+    let rect = RectF {
         left: 0.0,
         top: 0.0,
         right: w,
         bottom: h,
     };
     // shortcut: 例なので記録の失敗は panic（本番の描き手は error! を残して飛ばす）
+    let raw = dc.as_interface::<ID2D1DeviceContext>();
+    // SAFETY: UI スレッドで GraphicsCore の生きた DC に、記録の始めから終わりまでを 1 続きで行う。
     let list = unsafe {
-        let list = dc.CreateCommandList().expect("CreateCommandList");
-        dc.SetTarget(&list);
-        dc.SetTransform(&windows_numerics::Matrix3x2::identity());
-        dc.BeginDraw();
-        let brush = dc.CreateSolidColorBrush(&c, None).expect("brush");
-        if ellipse {
-            let e = D2D1_ELLIPSE {
-                point: Vector2 {
-                    X: w / 2.0,
-                    Y: h / 2.0,
-                },
-                radiusX: w / 2.0,
-                radiusY: h / 2.0,
-            };
-            dc.FillEllipse(&e, &brush);
-        } else {
-            dc.FillRectangle(&rect, &brush);
-        }
-        dc.EndDraw(None, None).expect("EndDraw");
-        dc.SetTarget(None);
-        list.Close().expect("Close");
+        let list = raw.CreateCommandList().expect("CreateCommandList");
+        raw.SetTarget(&list);
         list
     };
+    dc.set_transform(&windows_numerics::Matrix3x2::identity());
+    // SAFETY: 記録先を据えた同じ UI スレッドの同じ DC で描き始める。
+    unsafe { raw.BeginDraw() };
+    let brush = dc.create_solid_color_brush(&c).expect("brush");
+    if ellipse {
+        let center = Vector2 {
+            x: w / 2.0,
+            y: h / 2.0,
+        };
+        dc.fill_ellipse(center, w / 2.0, h / 2.0, &brush);
+    } else {
+        dc.fill_rectangle(&rect, &brush);
+    }
+    // SAFETY: 上の BeginDraw と対にして閉じ、記録先を外す（同じ UI スレッドの同じ DC）。
+    unsafe {
+        raw.EndDraw(None, None).ok().expect("EndDraw");
+        raw.SetTarget(None::<&ID2D1Image>);
+    }
+    let list = D2D1CommandList::new(list);
+    list.close().expect("Close");
     VisualDrawContent::new_ex(Aabb(rect), list, D2D1_INTERPOLATION_MODE_LINEAR, composite)
 }

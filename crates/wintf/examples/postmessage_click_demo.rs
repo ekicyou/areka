@@ -18,21 +18,30 @@
 //! RUST_LOG=debug cargo run --example postmessage_click_demo
 //! ```
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use bindings::{HWND, PostMessageW, WM_LBUTTONDOWN, WM_LBUTTONUP};
 use std::time::Duration;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_LBUTTONDOWN, WM_LBUTTONUP};
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::layout::{BoxPosition, BoxSize, BoxStyle, Dimension, GlobalArrangement};
 use wintf::ecs::pointer::{OnPointerPressed, Phase, PointerState};
 use wintf::ecs::widget::brushes::Brushes;
 use wintf::ecs::widget::shapes::Rectangle;
 use wintf::ecs::window::WindowHandle;
-use wintf::ecs::{Point, Window, WindowPos};
+use wintf::ecs::{ColorF, Point, Window, WindowPos};
 use wintf::*;
 
 /// ウィンドウマーカー
@@ -42,6 +51,11 @@ pub struct TestWindow;
 /// クリック対象矩形マーカー
 #[derive(Debug, Clone, Copy, Component, PartialEq, Hash)]
 pub struct ClickTarget;
+
+/// 窓の取っ手を自分の束縛の取っ手へ写す（例の中で生の値から取っ手を組むのはここだけ）。
+fn hwnd(handle: WindowHandle) -> HWND {
+    handle.as_raw() as HWND
+}
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -116,7 +130,7 @@ fn create_test_window(world: &mut World) {
         Name::new("ClickTarget-Red"),
         ClickTarget,
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 1.0,
             g: 0.0,
             b: 0.0,
@@ -145,26 +159,28 @@ fn inject_click(world: &mut World) {
         info!("[Test] Window not found, skipping click injection");
         return;
     };
-    let hwnd = window_handle.hwnd;
+    let hwnd = hwnd(*window_handle);
 
     dump_click_target_state(world, "BEFORE click");
 
     // クライアント座標 (50, 50) の MAKELPARAM
-    let lparam = LPARAM((50i32 | (50i32 << 16)) as isize);
-    let wparam = WPARAM(0x0001); // MK_LBUTTON
+    let lparam = (50i32 | (50i32 << 16)) as isize;
+    let wparam = 0x0001; // MK_LBUTTON
 
     info!(
         "[Test] PostMessageW WM_LBUTTONDOWN to {:?} at (50,50)",
         hwnd
     );
+    // SAFETY: 生きている自分の窓へメッセージを投げるだけ（待たない）。
     unsafe {
-        let _ = PostMessageW(Some(hwnd), WM_LBUTTONDOWN, wparam, lparam);
+        let _ = PostMessageW(hwnd, WM_LBUTTONDOWN as u32, wparam, lparam);
     }
 
-    let wparam_up = WPARAM(0);
+    let wparam_up = 0;
     info!("[Test] PostMessageW WM_LBUTTONUP to {:?} at (50,50)", hwnd);
+    // SAFETY: 生きている自分の窓へメッセージを投げるだけ（待たない）。
     unsafe {
-        let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, wparam_up, lparam);
+        let _ = PostMessageW(hwnd, WM_LBUTTONUP as u32, wparam_up, lparam);
     }
 }
 
@@ -226,7 +242,7 @@ fn on_click_target_pressed(
         };
 
         if is_red {
-            brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+            brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                 r: 1.0,
                 g: 1.0,
                 b: 0.0,
@@ -234,7 +250,7 @@ fn on_click_target_pressed(
             });
             info!("[Test] Color toggled: RED -> YELLOW");
         } else {
-            brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+            brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                 r: 1.0,
                 g: 0.0,
                 b: 0.0,

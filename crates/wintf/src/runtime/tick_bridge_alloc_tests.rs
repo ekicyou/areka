@@ -15,7 +15,7 @@ fn one_vblank(session: &AllocSession, event: &Event, extra: bool) -> AllocTally 
         vsync_once(
             &mut Instant::now,
             // SAFETY: Win32 境界。`DwmFlush` は引数を取らず、次の vblank まで呼んだスレッドを止めるだけ。
-            || unsafe { DwmFlush() },
+            || unsafe { DwmFlush() }.ok(),
             thread::sleep,
             event,
         );

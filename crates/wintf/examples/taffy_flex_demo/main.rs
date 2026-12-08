@@ -65,6 +65,16 @@
 //! }
 //! ```
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
 mod diagnostics;
 mod drag;
 mod handlers;
@@ -76,8 +86,7 @@ pub(crate) use bevy_ecs::prelude::*;
 pub(crate) use std::time::Duration;
 pub(crate) use tracing::{debug, info};
 pub(crate) use tracing_subscriber::EnvFilter;
-pub(crate) use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-pub(crate) use windows::core::Result;
+pub(crate) use windows_core::Result;
 pub(crate) use wintf::ecs::Visual;
 pub(crate) use wintf::ecs::drag::{
     DragConfig, DragEndEvent, DragEvent, DragStartEvent, OnDrag, OnDragEnd, OnDragStart,
@@ -90,7 +99,7 @@ pub(crate) use wintf::ecs::widget::bitmap_source::{BitmapSource, CommandSender};
 pub(crate) use wintf::ecs::widget::brushes::Brushes;
 pub(crate) use wintf::ecs::widget::shapes::Rectangle;
 pub(crate) use wintf::ecs::window::find_owner_window;
-pub(crate) use wintf::ecs::{Point, PointF, Window, WindowPos};
+pub(crate) use wintf::ecs::{ColorF, Point, PointF, Window, WindowPos};
 pub(crate) use wintf::*;
 
 #[derive(Debug, Clone, Copy, Component, PartialEq, Hash)]
@@ -147,12 +156,11 @@ fn main() -> Result<()> {
 /// マルチモニター環境で DPI が異なるスクリーンへのウィンドウ配置テスト用（2 枚の窓が重ならない
 /// よう、Window 2 と Window 1 の移動先で `frac` を変える）。非プライマリモニターが存在しない
 /// 場合は None を返す。
-fn find_non_primary_monitor_point(frac: f32) -> Option<windows::Win32::Foundation::POINT> {
-    use std::cell::Cell;
-    use windows::Win32::Foundation::{LPARAM, POINT, RECT};
-    use windows::Win32::Graphics::Gdi::{
-        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+fn find_non_primary_monitor_point(frac: f32) -> Option<Point> {
+    use bindings::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, LPARAM, MONITORINFO, RECT,
     };
+    use std::cell::Cell;
     use windows_core::BOOL;
 
     // スレッドローカルで結果を収集（EnumDisplayMonitors コールバックから返す手段として）
@@ -172,6 +180,7 @@ fn find_non_primary_monitor_point(frac: f32) -> Option<windows::Win32::Foundatio
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
+        // SAFETY: 列挙が渡した有効な HMONITOR と、cbSize を合わせたスタックの MONITORINFO。
         if unsafe { GetMonitorInfoW(hmonitor, &mut info) }.as_bool() {
             let is_primary = (info.dwFlags & 1) != 0; // MONITORINFOF_PRIMARY = 1
             if !is_primary {
@@ -182,11 +191,17 @@ fn find_non_primary_monitor_point(frac: f32) -> Option<windows::Win32::Foundatio
         BOOL(1) // 継続
     }
 
+    // SAFETY: 全画面の列挙で、コールバックは同期に呼ばれ、スレッドローカルにだけ書く。
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(monitor_enum_proc), LPARAM(0));
+        let _ = EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(monitor_enum_proc),
+            0,
+        );
     }
 
-    RESULT.with(|r| r.get()).map(|rect| POINT {
+    RESULT.with(|r| r.get()).map(|rect| Point {
         x: rect.left + ((rect.right - rect.left) as f32 * frac) as i32,
         y: rect.top + ((rect.bottom - rect.top) as f32 * frac) as i32,
     })
@@ -204,9 +219,7 @@ async fn run_demo(tx: CommandSender) {
         setup::create_flexbox_window(
             world,
             "wintf - Taffy Flexbox Demo (Window 2)",
-            find_non_primary_monitor_point(0.1)
-                .map(Point::from)
-                .unwrap_or(Point { x: 1200, y: 100 }),
+            find_non_primary_monitor_point(0.1).unwrap_or(Point { x: 1200, y: 100 }),
         );
     }));
 
@@ -237,7 +250,7 @@ async fn run_demo(tx: CommandSender) {
 fn change_layout_parameters(world: &mut World) {
     // BoxStyle.size と子のレイアウトは変えず位置だけを動かす。論理サイズを保ったままモニターを
     // またがせないと DPI スケーリングを検証できない。
-    let Some(target) = find_non_primary_monitor_point(0.5).map(Point::from) else {
+    let Some(target) = find_non_primary_monitor_point(0.5) else {
         info!("[Test] No non-primary monitor; Window 1 stays where it is");
         return;
     };

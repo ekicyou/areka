@@ -26,9 +26,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::bindings::DwmFlush;
 use event_listener::{Event, listener};
 use tracing::{debug, error, trace};
-use windows::Win32::Graphics::Dwm::DwmFlush;
 
 use crate::ecs::world::EcsWorld;
 use crate::ecs::world::cost_diag;
@@ -129,7 +129,7 @@ fn compensation(waited: Duration) -> Option<Duration> {
 /// `Err` は debug に HRESULT を 1 行、補った回は trace を 1 行。最後に必ず 1 回 notify する。
 fn vsync_once(
     now: &mut impl FnMut() -> Instant,
-    flush: impl FnOnce() -> windows::core::Result<()>,
+    flush: impl FnOnce() -> windows_core::Result<()>,
     sleep: impl FnOnce(Duration),
     event: &Event,
 ) {
@@ -165,9 +165,9 @@ fn vsync_loop(event: Arc<event_listener::Event>, stop: Arc<AtomicBool>) {
         vsync_once(
             &mut Instant::now,
             // SAFETY: Win32 境界。`DwmFlush` は引数を取らず、DWM 合成の次フレーム
-            // （vblank）まで現スレッドをブロックして `windows::core::Result<()>` を返す。
+            // （vblank）まで現スレッドをブロックして HRESULT を返す。
             // 副作用は本スレッドのブロックのみで、共有状態には触れない。
-            || unsafe { DwmFlush() },
+            || unsafe { DwmFlush() }.ok(),
             thread::sleep,
             &event,
         );
@@ -544,12 +544,12 @@ mod tests {
         // （HWND は空なので書込は失敗し `warn!` が出るだけ・キューはスレッドごと）。
         crate::ecs::window::SetWindowPosCommand::enqueue(
             crate::ecs::window::SetWindowPosCommand::new(
-                windows::Win32::Foundation::HWND::default(),
+                crate::ecs::window::WindowHandle::from_raw(std::ptr::null_mut()),
                 0,
                 0,
                 1,
                 1,
-                windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER,
+                crate::SetWindowPosFlags(crate::bindings::SWP_NOZORDER as u32),
                 None,
             ),
         );

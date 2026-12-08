@@ -41,7 +41,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
         .spawn((
             Name::new("FlexDemo-Container"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.9,
                 g: 0.9,
                 b: 0.9,
@@ -80,7 +80,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
         .spawn((
             Name::new("RedBox"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 1.0,
                 g: 0.0,
                 b: 0.0,
@@ -135,7 +135,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
                 ..Default::default()
             },
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.0,
                 g: 1.0,
                 b: 0.0,
@@ -166,7 +166,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
             ..Default::default()
         },
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 1.0,
             g: 1.0,
             b: 0.0,
@@ -191,7 +191,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
             ..Default::default()
         },
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.0,
             g: 0.0,
             b: 1.0,
@@ -218,7 +218,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
         .spawn((
             Name::new("RegionTest-Container"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.85,
                 g: 0.85,
                 b: 0.95,
@@ -257,7 +257,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("RegionRectBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.8,
             g: 0.6,
             b: 0.6,
@@ -301,7 +301,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("RegionPolygonBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.6,
             g: 0.8,
             b: 0.6,
@@ -339,7 +339,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("RegionMixedBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.6,
             g: 0.6,
             b: 0.8,
@@ -378,7 +378,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("RegionColorMapBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.8,
             g: 0.8,
             b: 0.6,
@@ -403,7 +403,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("RegionFallbackBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.7,
             g: 0.7,
             b: 0.7,
@@ -434,7 +434,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
                 ..Default::default()
             },
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.2,
                 g: 0.2,
                 b: 0.2,
@@ -466,7 +466,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("ClickThroughBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 1.0,
             g: 0.0,
             b: 0.0,
@@ -488,7 +488,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
     world.spawn((
         Name::new("NormalHitBox"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.0,
             g: 0.4,
             b: 1.0,
@@ -514,7 +514,7 @@ pub(crate) fn create_flexbox_window(world: &mut World, title: &str, position: Po
             opacity: 0.5,
             ..Default::default()
         },
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.5,
             g: 0.0,
             b: 0.5,

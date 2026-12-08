@@ -26,9 +26,9 @@ use std::cell::RefCell;
 use std::pin::Pin;
 use std::rc::Weak;
 
+use crate::bindings::{WM_CLOSE, WM_ENDSESSION};
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
-use windows::Win32::UI::WindowsAndMessaging::{WM_CLOSE, WM_ENDSESSION};
 
 use crate::ecs::drag::handle_message_while_world_busy;
 use crate::ecs::world::EcsWorld;
@@ -62,7 +62,7 @@ pub(crate) fn make_wndproc()
         // ここでは借用可能かだけを試して即座に解放する。
         if world.try_borrow().is_err() {
             // OS のセッションの終了（wParam 真）だけは、受け手を呼べないことを黙って流さない。
-            if msg.msg == WM_ENDSESSION && msg.wparam.0 != 0 {
+            if msg.msg == WM_ENDSESSION as u32 && msg.wparam != 0 {
                 warn!(
                     event = "os_session_end_world_busy",
                     entity = ?entity,
@@ -71,7 +71,7 @@ pub(crate) fn make_wndproc()
                 );
             }
             // 閉じる要求はここで捨てられる（ライブラリは WM_CLOSE を既定の手続きへ渡さない）ので黙って流さない。
-            if msg.msg == WM_CLOSE {
+            if msg.msg == WM_CLOSE as u32 {
                 warn!(
                     event = "wm_close_world_busy",
                     entity = ?entity,
@@ -83,7 +83,7 @@ pub(crate) fn make_wndproc()
             return None;
         }
 
-        dispatch_window_message(&world, entity, &msg).map(|r| r.0)
+        dispatch_window_message(&world, entity, &msg)
     }
 }
 
@@ -102,9 +102,9 @@ mod wndproc_bridge_drag_release_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::{WM_ERASEBKGND, WM_USER};
     use crate::executor::util::WindowMessage;
     use std::rc::Rc;
-    use windows::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_USER};
 
     fn make_state(world: &Rc<RefCell<EcsWorld>>) -> WndState {
         let entity = world.borrow_mut().world_mut().spawn(()).id();
@@ -115,10 +115,10 @@ mod tests {
     }
 
     /// hwnd 等は配送に無関係。
-    fn msg(message: u32) -> WindowMessage {
+    fn msg(message: i32) -> WindowMessage {
         WindowMessage {
             hwnd: std::ptr::null_mut(),
-            msg: message,
+            msg: message as u32,
             wparam: 0,
             lparam: 0,
         }

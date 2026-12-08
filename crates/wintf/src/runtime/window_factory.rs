@@ -23,14 +23,14 @@ use bevy_ecs::prelude::Component;
 use bevy_ecs::prelude::Entity;
 use bevy_ecs::world::World;
 use tracing::{debug, error};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, GWL_STYLE, SET_WINDOW_POS_FLAGS, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+use windows_core::HSTRING;
+
+use crate::WindowExStyleFlags;
+use crate::bindings::{
+    CW_USEDEFAULT, GWL_STYLE, GetDpiForSystem, HWND, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW, SetWindowPos,
-    SetWindowTextW, ShowWindow, WS_EX_LAYERED,
+    SetWindowTextW, ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOPMOST,
 };
-use windows::core::HSTRING;
 
 use crate::ecs::HasGraphicsResources;
 use crate::ecs::window::{StayOnTop, Window, WindowHandle, WindowPos, WindowStyle};
@@ -38,21 +38,23 @@ use crate::ecs::world::EcsWorld;
 use crate::runtime::window_registry::WindowRegistry;
 use crate::runtime::wndproc_bridge::{WndState, make_wndproc};
 
-use windows::Win32::UI::WindowsAndMessaging::WINDOW_EX_STYLE;
-
 /// 生成時の拡張スタイル。GPU 合成（WUC）固定なので、`WS_EX_LAYERED` を常に落とし
 /// `WS_EX_NOREDIRECTIONBITMAP` を常に付ける。
-fn compute_ex_style(style: &WindowStyle) -> WINDOW_EX_STYLE {
-    use windows::Win32::UI::WindowsAndMessaging::WS_EX_NOREDIRECTIONBITMAP;
-    (style.ex_style & !WS_EX_LAYERED) | WS_EX_NOREDIRECTIONBITMAP
+fn compute_ex_style(style: &WindowStyle) -> WindowExStyleFlags {
+    WindowExStyleFlags(
+        (style.ex_style.0 & !(WS_EX_LAYERED as u32)) | WS_EX_NOREDIRECTIONBITMAP as u32,
+    )
 }
 
 /// 窓を作るときの拡張スタイル。常に手前の印 [`StayOnTop`] のある窓は、初めから帯に
 /// 居るよう [`compute_ex_style`] に `WS_EX_TOPMOST` を足す。
-fn creation_ex_style(style: &WindowStyle, stay_on_top: bool) -> WINDOW_EX_STYLE {
-    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST;
+fn creation_ex_style(style: &WindowStyle, stay_on_top: bool) -> WindowExStyleFlags {
     let ex = compute_ex_style(style);
-    if stay_on_top { ex | WS_EX_TOPMOST } else { ex }
+    if stay_on_top {
+        ex | WindowExStyleFlags(WS_EX_TOPMOST as u32)
+    } else {
+        ex
+    }
 }
 
 /// 窓の生成に失敗した実体の印。`create_windows` の問い合わせから外す。
@@ -61,7 +63,7 @@ fn creation_ex_style(style: &WindowStyle, stay_on_top: bool) -> WINDOW_EX_STYLE 
 pub struct WindowCreationFailed;
 
 /// 生成直後の `SetWindowPos` の旗。位置も大きさも既定（`CW_USEDEFAULT`）なら `None`（呼ばない）。
-fn initial_pos_flags(x: i32, width: i32) -> Option<SET_WINDOW_POS_FLAGS> {
+fn initial_pos_flags(x: i32, width: i32) -> Option<i32> {
     let no_move = x == CW_USEDEFAULT;
     let no_size = width == CW_USEDEFAULT;
     if no_move && no_size {
@@ -136,17 +138,19 @@ impl EcsWindowFactory {
                 return;
             }
         };
-        let hwnd = WindowHandle::from_raw(lib_window.hwnd()).hwnd;
+        let handle = WindowHandle::from_raw(lib_window.hwnd());
+        let hwnd = handle.hwnd();
 
         Self::apply_initial_state(hwnd, &style, &pos, ex_style, &title);
 
         // ライブラリの `new_ex`（WindowType::TopLevel）は親 HWND を受け取らないので、生成後に
         // `SetParent` で付ける。`CreateWindowExW` の hWndParent は WS_CHILD の無い窓では
         // 「オーナー」を意味するので、WS_CHILD を持たない窓では一致しない近似である。
-        if let Some(parent_hwnd) = parent {
+        if let Some(parent_hwnd) = parent.map(WindowHandle::hwnd) {
             // SAFETY: Win32 境界。有効 hwnd を parent_hwnd の子へ再設定するのみ。
             // 失敗（無効 parent 等）しても窓は最上位のまま残る。
-            if let Err(e) = unsafe { SetParent(hwnd, Some(parent_hwnd)) } {
+            if unsafe { SetParent(hwnd, parent_hwnd) }.is_null() {
+                let e = windows_core::Error::from_thread();
                 error!(entity = ?entity, parent = ?parent_hwnd, error = ?e, "親の付け替えに失敗");
             }
         }
@@ -174,7 +178,7 @@ impl EcsWindowFactory {
 
         world
             .entity_mut(entity)
-            .insert((WindowHandle { hwnd }, HasGraphicsResources::default()));
+            .insert((handle, HasGraphicsResources::default()));
 
         debug!(entity = ?entity, hwnd = ?hwnd, "EcsWindowFactory: ウィンドウ生成・登録完了");
     }
@@ -185,13 +189,13 @@ impl EcsWindowFactory {
         hwnd: HWND,
         style: &WindowStyle,
         pos: &WindowPos,
-        ex_style: WINDOW_EX_STYLE,
+        ex_style: WindowExStyleFlags,
         title: &str,
     ) {
         // SAFETY: Win32 境界。hwnd は直前に生成した有効ハンドル。GWL_STYLE への
         // SetWindowLongPtrW はスタイルビットの設定のみで、所有権・寿命に影響しない。
         unsafe {
-            SetWindowLongPtrW(hwnd, GWL_STYLE, style.style.0 as isize);
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style.style.0 as _);
         }
 
         // 生成後に GWL_STYLE で WS_CAPTION/WS_BORDER 等を立てても、`SWP_FRAMECHANGED` が
@@ -201,31 +205,47 @@ impl EcsWindowFactory {
         if let Err(e) = unsafe {
             SetWindowPos(
                 hwnd,
-                None,
+                std::ptr::null_mut(),
                 0,
                 0,
                 0,
                 0,
-                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                (SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
             )
-        } {
+        }
+        .ok()
+        {
             error!(hwnd = ?hwnd, error = ?e, "枠の再計算の SetWindowPos に失敗");
         }
 
+        // SAFETY: 引数の無い読み取りだけの API。
         let system_dpi = unsafe { GetDpiForSystem() };
         let (x, y, width, height) =
             pos.to_window_coords_for_creation(style.style, ex_style, system_dpi);
         if let Some(flags) = initial_pos_flags(x, width) {
             // SAFETY: Win32 境界。有効 hwnd に対する位置・サイズ反映。NOZORDER/NOACTIVATE
             // で z オーダー・アクティブ化を変えない（生成直後の初期反映）。
-            if let Err(e) = unsafe { SetWindowPos(hwnd, None, x, y, width, height, flags) } {
+            if let Err(e) = unsafe {
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    width,
+                    height,
+                    flags as u32,
+                )
+            }
+            .ok()
+            {
                 error!(hwnd = ?hwnd, error = ?e, "生成直後の位置合わせに失敗");
             }
         }
 
         let title_h = HSTRING::from(title);
         // SAFETY: Win32 境界。有効 hwnd にウィンドウテキストを設定するのみ。
-        if let Err(e) = unsafe { SetWindowTextW(hwnd, &title_h) } {
+        if let Err(e) = unsafe { SetWindowTextW(hwnd, windows_core::PCWSTR(title_h.as_ptr())) }.ok()
+        {
             error!(hwnd = ?hwnd, error = ?e, "題の設定に失敗");
         }
     }
@@ -245,9 +265,12 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, GetWindowTextW, SW_HIDE, WS_EX_NOREDIRECTIONBITMAP, WS_POPUP,
-    };
+    use crate::WindowStyleFlags;
+    use crate::bindings::{GetWindowLongPtrW, GetWindowTextW, SW_HIDE, WS_POPUP};
+
+    fn ex_flag(flag: i32) -> WindowExStyleFlags {
+        WindowExStyleFlags(flag as u32)
+    }
 
     /// ex_style は NOREDIRECTIONBITMAP を立て LAYERED を除去する。
     #[test]
@@ -255,11 +278,11 @@ mod tests {
         let style = WindowStyle::default(); // ex_style = WS_EX_LAYERED
         let ex = compute_ex_style(&style);
         assert!(
-            (ex & WS_EX_NOREDIRECTIONBITMAP) == WS_EX_NOREDIRECTIONBITMAP,
+            ex.contains(ex_flag(WS_EX_NOREDIRECTIONBITMAP)),
             "DComp は WS_EX_NOREDIRECTIONBITMAP を立てるべき"
         );
         assert!(
-            (ex & WS_EX_LAYERED).0 == 0,
+            (ex & ex_flag(WS_EX_LAYERED)).0 == 0,
             "DComp は WS_EX_LAYERED を除去すべき"
         );
     }
@@ -267,17 +290,19 @@ mod tests {
     /// LAYERED 以外の既存 ex_style ビットは残す。
     #[test]
     fn ex_style_dcomp_preserves_other_bits() {
-        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_EX_TOPMOST};
         let style = WindowStyle {
-            style: WS_POPUP,
-            ex_style: WS_EX_LAYERED | WS_EX_TOPMOST,
+            style: WindowStyleFlags(WS_POPUP),
+            ex_style: ex_flag(WS_EX_LAYERED) | ex_flag(WS_EX_TOPMOST),
         };
         let ex = compute_ex_style(&style);
         assert!(
-            (ex & WS_EX_TOPMOST) == WS_EX_TOPMOST,
+            ex.contains(ex_flag(WS_EX_TOPMOST)),
             "LAYERED 以外の既存ビット（TOPMOST）は保持されるべき"
         );
-        assert!((ex & WS_EX_LAYERED).0 == 0, "LAYERED は除去されるべき");
+        assert!(
+            (ex & ex_flag(WS_EX_LAYERED)).0 == 0,
+            "LAYERED は除去されるべき"
+        );
     }
 
     fn make_shared_world() -> Rc<RefCell<EcsWorld>> {
@@ -304,8 +329,8 @@ mod tests {
                 },
                 WindowStyle {
                     // WS_POPUP で枠計算を単純にする。
-                    style: WS_POPUP,
-                    ex_style: WS_EX_LAYERED,
+                    style: WindowStyleFlags(WS_POPUP),
+                    ex_style: ex_flag(WS_EX_LAYERED),
                 },
                 WindowPos::default(), // CW_USEDEFAULT → SetWindowPos スキップ
             ))
@@ -317,8 +342,9 @@ mod tests {
             .get::<WindowHandle>(entity)
             .copied()
             .expect("WindowHandle が insert されるべき");
-        let _ = unsafe { ShowWindow(handle.hwnd, SW_HIDE) };
-        assert!(!handle.hwnd.is_invalid(), "生成 HWND は有効であるべき");
+        // SAFETY: このスレッドで作ったばかりの生きた窓を隠すだけ（戻り値は前の可視の状態）。
+        let _ = unsafe { ShowWindow(handle.hwnd(), SW_HIDE) };
+        assert!(!handle.hwnd().is_null(), "生成 HWND は有効であるべき");
         assert!(
             !bevy_world
                 .get_non_send::<WindowRegistry<LibWindow<WndState>>>()
@@ -331,16 +357,24 @@ mod tests {
             "HasGraphicsResources が insert されるべき"
         );
 
-        let hwnd = handle.hwnd;
+        let hwnd = handle.hwnd();
 
+        // SAFETY: 生きた自分の窓のスタイルを読むだけ。
         let applied_style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
         assert!(
-            (applied_style & WS_POPUP.0) == WS_POPUP.0,
+            (applied_style & WS_POPUP) == WS_POPUP,
             "GWL_STYLE に WindowStyle.style（WS_POPUP）が反映されるべき"
         );
 
         let mut buf = [0u16; 64];
-        let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
+        // SAFETY: 生きた自分の窓の題を、長さを渡した `buf` の内へだけ書かせる。
+        let len = unsafe {
+            GetWindowTextW(
+                hwnd,
+                windows_core::PWSTR(buf.as_mut_ptr()),
+                buf.len() as i32,
+            )
+        };
         let text = String::from_utf16_lossy(&buf[..len as usize]);
         assert_eq!(
             text, "FactoryTest",
@@ -383,8 +417,8 @@ mod tests {
                     parent: None,
                 },
                 WindowStyle {
-                    style: WS_POPUP,
-                    ex_style: WS_EX_LAYERED,
+                    style: WindowStyleFlags(WS_POPUP),
+                    ex_style: ex_flag(WS_EX_LAYERED),
                 },
                 WindowPos::default(), // CW_USEDEFAULT → SetWindowPos スキップ
             ))
@@ -401,9 +435,10 @@ mod tests {
             .get::<WindowHandle>(entity)
             .copied()
             .expect("create_windows 後に WindowHandle が付与されるべき（生成成功）");
-        let _ = unsafe { ShowWindow(handle.hwnd, SW_HIDE) };
+        // SAFETY: このスレッドで作ったばかりの生きた窓を隠すだけ（戻り値は前の可視の状態）。
+        let _ = unsafe { ShowWindow(handle.hwnd(), SW_HIDE) };
         assert!(
-            !handle.hwnd.is_invalid(),
+            !handle.hwnd().is_null(),
             "生成 HWND は有効であるべき（クラス未登録エラーなく生成成立・要件 2.5）"
         );
         assert!(
@@ -423,8 +458,8 @@ mod tests {
         // 替わらないことで見る。
         bevy_world.run_system_once(create_windows).unwrap();
         assert_eq!(
-            bevy_world.get::<WindowHandle>(entity).map(|h| h.hwnd),
-            Some(handle.hwnd),
+            bevy_world.get::<WindowHandle>(entity).map(|h| h.hwnd()),
+            Some(handle.hwnd()),
             "再 create_windows で同じ Entity に窓を作り直さない（二重生成なし）"
         );
 
