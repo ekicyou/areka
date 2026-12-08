@@ -455,8 +455,8 @@ const CLAUDIA_EXTENT: (u32, u32) = (333, 500);
 
 /// 無改変の `claudia` を DLL なしで実際の画像の復号で読むと、
 /// `element0,base` の土台に顔の部品を重ねる surface6・11・26 の外形が 333×500 になり、
-/// 描けない部品の警告は 0 件（`overlay`・`base` だけで書かれている）。警告以上の行も 0 件で、
-/// 同じ collision番号の重なりの警告も無い。
+/// 描けない部品の警告は 0 件（`overlay`・`base` だけで書かれている）。警告以上の行は働かせていない
+/// `animation100.option` の 1 行だけで、同じ collision番号の重なりの警告も無い。
 ///
 /// 較正: 読み手の判定を `overlay` だけに戻すと土台が値にならず、部品の大きさだけで描かれて
 /// surface26 は 100×56（surface11 は 71×42）になって赤になる。
@@ -488,8 +488,11 @@ fn claudia_base_surfaces_are_full_size_and_records_are_fixed() {
         assert_eq!(undrawn_count(&events), 0, "claudia に描けない行は無い");
         assert_eq!(
             warn_lines(&events),
-            Vec::<String>::new(),
-            "警告以上の行は無い（同じ番号の重なりの警告も無い）"
+            vec![
+                "shell: surfaces.txt のブレス `surface28` の `animation100.option,exclusive` は animation の option を働かせていないので使わない"
+                    .to_string()
+            ],
+            "警告以上の行は option の 1 行だけ（同じ番号の重なりの警告も無い）"
         );
     });
 }

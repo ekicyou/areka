@@ -121,6 +121,12 @@ impl FormatSeen {
                     line: legacy.clone(),
                 })
             }
+            (None, Some(modern)) if declared != DeclaredVersion::Modern => {
+                issues.push(ShellIssue::VersionMismatch {
+                    declared,
+                    line: modern.clone(),
+                })
+            }
             _ => {}
         }
     }

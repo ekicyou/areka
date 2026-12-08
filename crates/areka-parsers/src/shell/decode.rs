@@ -482,6 +482,10 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
 
         if suffix == "option" {
             reading.saw_modern(fields);
+            reading.named(
+                |heading, text| ShellIssue::OptionIgnored { heading, text },
+                &fields.join(","),
+            );
             continue;
         }
 

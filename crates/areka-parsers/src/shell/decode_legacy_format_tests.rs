@@ -37,10 +37,10 @@ fn kinds(issues: &[ShellIssue]) -> Vec<&'static str> {
 fn version_by_format_table() {
     let table: [(Option<&str>, bool, bool, &[&str]); 9] = [
         (None, true, false, &[]),
-        (None, false, true, &[]),
+        (None, false, true, &["mismatch"]),
         (None, true, true, &["mixed"]),
         (Some("version,0"), true, false, &[]),
-        (Some("version,0"), false, true, &[]),
+        (Some("version,0"), false, true, &["mismatch"]),
         (Some("version,0"), true, true, &["mixed"]),
         (Some("version,1"), true, false, &["mismatch"]),
         (Some("version,1"), false, true, &[]),
@@ -86,17 +86,24 @@ fn same_number_across_formats_is_one_animation_even_with_interval_last() {
 }
 
 #[test]
-fn legacy_option_is_one_issue_per_line_and_modern_option_is_silent() {
+fn option_is_one_issue_per_line_in_either_format() {
     let issues = parse_all(
         "surface0\n{\n0option,exclusive\n0option,background\n0pattern0,100,5,overlay,0,0\n}\n",
     )
     .issues;
     assert_eq!(kinds(&issues), ["option", "option"]);
     let issues = parse_all(
-        "surface0\n{\nanimation0.option,exclusive\nanimation0.pattern0,overlay,100,50,0,0\n}\n",
+        "descript\n{\nversion,1\n}\nsurface0\n{\nanimation0.option,exclusive\nanimation0.option,background\nanimation0.pattern0,overlay,100,50,0,0\n}\n",
     )
     .issues;
-    assert!(issues.is_empty(), "{issues:?}");
+    assert_eq!(kinds(&issues), ["option", "option"]);
+    let [ShellIssue::OptionIgnored { heading, text }, _] = issues.as_slice() else {
+        panic!("{issues:?}");
+    };
+    assert_eq!(
+        (heading.as_str(), text.as_str()),
+        ("surface0", "animation0.option,exclusive")
+    );
 }
 
 #[test]

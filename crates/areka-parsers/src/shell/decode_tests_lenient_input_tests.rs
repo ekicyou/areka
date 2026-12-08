@@ -399,6 +399,13 @@ surface.alias
             unreadable(head, "animationx.interval"),
             unreadable(head, "animation1.patternq"),
             unreadable("kero.surface.alias", "a"),
+            ShellIssue::VersionMismatch {
+                declared: crate::shell::DeclaredVersion::Absent,
+                line: crate::shell::SourceLine {
+                    heading: head.into(),
+                    text: "animation1.interval,bind".into(),
+                },
+            },
         ]
     );
 }

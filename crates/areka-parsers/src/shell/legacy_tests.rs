@@ -205,10 +205,24 @@ mod format_seen {
     }
 
     #[test]
-    fn modern_only_is_silent_whatever_the_declaration() {
-        for version in [None, Some("version,0"), Some("version,1")] {
-            assert_eq!(finish(&seen(version, false, true)), vec![]);
+    fn modern_only_without_version_or_with_0_is_one_mismatch() {
+        for (version, declared) in [
+            (None, DeclaredVersion::Absent),
+            (Some("version,0"), DeclaredVersion::Legacy),
+        ] {
+            assert_eq!(
+                finish(&seen(version, false, true)),
+                vec![ShellIssue::VersionMismatch {
+                    declared,
+                    line: line("surface2", "animation0.interval,always"),
+                }]
+            );
         }
+    }
+
+    #[test]
+    fn modern_only_with_version_1_is_silent() {
+        assert_eq!(finish(&seen(Some("version,1"), false, true)), vec![]);
     }
 
     #[test]

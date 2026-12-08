@@ -193,10 +193,19 @@ animation1.pattern2,overlay,12,30,0,0
     assert_eq!(waits, vec![(20, 50), (0, 0), (30, 30)]);
     assert_eq!(
         text.issues,
-        vec![crate::shell::ShellIssue::WaitUnreadable {
-            heading: "surface0".into(),
-            text: "abc-5".into(),
-        }]
+        vec![
+            crate::shell::ShellIssue::WaitUnreadable {
+                heading: "surface0".into(),
+                text: "abc-5".into(),
+            },
+            crate::shell::ShellIssue::VersionMismatch {
+                declared: crate::shell::DeclaredVersion::Absent,
+                line: crate::shell::SourceLine {
+                    heading: "surface0".into(),
+                    text: "animation1.interval,bind".into(),
+                },
+            },
+        ]
     );
     assert_eq!(text.issues[0].severity(), tracing::Level::WARN);
 }
