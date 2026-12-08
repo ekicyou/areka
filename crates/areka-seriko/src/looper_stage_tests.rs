@@ -30,6 +30,7 @@ fn not_in_table_arm_logs_unknown_kind_stop_at_info() {
             Playback {
                 started_at: at_ms(0),
                 acts_through: None,
+                pace: crate::pace::Pace::REST,
             },
         );
 

@@ -5,6 +5,7 @@
 //! 周期はコマの待ち時間の合計（最後のコマの待ち時間を含む）・回数はファイルの値。
 
 use super::*;
+use crate::test_support::at_rest::always_at;
 use areka_emo_compose::ComposeMethod;
 use dola::time::testing::ms;
 use std::num::NonZeroU32;

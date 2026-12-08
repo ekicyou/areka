@@ -5,8 +5,9 @@ use std::ops::ControlFlow;
 use areka_emo_compose::PartKey;
 use dola::{TimePoint, TimeSpan};
 
+use crate::pace::Pace;
 use crate::table::{LoopAnimation, LoopTrigger};
-use crate::timeline::{AlwaysView, FrameStatus, always_visible, frame_at, visible_frame};
+use crate::timeline::{AlwaysView, FrameStatus, always_visible, frame_at, lap_of, visible_frame};
 
 /// 欄 1 つの時刻ごとの見え方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,12 +226,13 @@ fn bounds(anim: &LoopAnimation, clock: CellClock, last: i64) -> Vec<i64> {
 }
 
 /// 時計の開始から経過 `elapsed`（刻み）の見え方。
+// shortcut: 静止の選び（全部のコマを最小）で読む、時計が持ち主の選びから作られたら置き換える
 fn view_at(anim: &LoopAnimation, clock: CellClock, elapsed: i64) -> CellView {
     let elapsed = TimeSpan::try_from_ticks(elapsed).unwrap_or(TimeSpan::ZERO);
     match (clock, anim.trigger) {
         (CellClock::Always { .. }, LoopTrigger::Always { lap, laps }) => {
             let period = anim.lap_period(lap);
-            let view = |e| always_visible(&anim.frames, period, laps, e);
+            let view = |e| always_visible(&anim.frames, &Pace::REST, laps, lap_of(e, period));
             match view(elapsed) {
                 now if now == view(TimeSpan::ZERO) => CellView::Rest,
                 Some(AlwaysView::Frame(d)) => CellView::Frame(d),
@@ -238,7 +240,7 @@ fn view_at(anim: &LoopAnimation, clock: CellClock, elapsed: i64) -> CellView {
                 None => CellView::Rest,
             }
         }
-        _ => match frame_at(&anim.frames, elapsed) {
+        _ => match frame_at(&anim.frames, &Pace::REST, elapsed) {
             FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => drawn(anim, i),
             FrameStatus::Pending | FrameStatus::Stopped => CellView::Rest,
         },

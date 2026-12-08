@@ -66,6 +66,7 @@ impl LoopRuntime {
             shell_table,
             balloon_tables,
             pick_rng,
+            wait_rng,
             ..
         } = config;
         let table = match slot {
@@ -115,7 +116,7 @@ impl LoopRuntime {
                 anims,
                 at,
                 window.as_ref(),
-                (stopped_always, all, pick_rng),
+                (stopped_always, all, pick_rng, wait_rng),
                 history,
                 work,
             );
@@ -131,7 +132,7 @@ impl LoopRuntime {
             &key,
             table.animations(sid),
             at,
-            pick_rng,
+            (pick_rng, wait_rng),
             history,
         );
         shift = shift.then(top);
@@ -145,6 +146,7 @@ impl LoopRuntime {
                 slot,
                 sid,
                 at,
+                wait_rng,
                 history,
             );
             // 置くのは `now` の絵なので、働きのコマも `now` まで当てる（遅れて処理した合図）。
@@ -155,7 +157,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             shift = shift.then(top);
@@ -176,7 +178,7 @@ impl LoopRuntime {
                 continue;
             };
             // 刻みの進行と同じく、先頭の待ちの前と止まった頭は前の再生の残りのコマを外す。
-            match frame_at(&anim.frames, elapsed_since(now, p.started_at)) {
+            match frame_at(&anim.frames, &p.pace, elapsed_since(now, p.started_at)) {
                 FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
                     put_visible(&mut pattern, anim, i);
                 }

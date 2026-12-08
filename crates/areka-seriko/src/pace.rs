@@ -138,7 +138,8 @@ impl Pace {
         self.first_lap = self.lap;
     }
 
-    /// 時刻 at が何周目の頭から何だけ経ったか（固定は割り算・範囲つきは錨から）。
+    /// 時刻 at が何周目の頭から何だけ経ったか（固定は割り算・範囲つきは錨から・静止の選びは
+    /// [`LoopAnimation::lap_period`] で割る）。
     pub(crate) fn locate(
         &self,
         anim: &LoopAnimation,
@@ -148,20 +149,10 @@ impl Pace {
         let elapsed = elapsed_since(at, started_at);
         match anim.trigger {
             LoopTrigger::Always {
-                lap: LapLength::Fixed(period),
-                ..
-            } => lap_of(elapsed, period),
-            LoopTrigger::Always {
                 lap: LapLength::Paced,
                 ..
             } if self.key.is_some() => self.locate_from_anchor(&anim.frames, at),
-            LoopTrigger::Always {
-                lap: LapLength::Paced,
-                ..
-            } => match self.lap_total(&anim.frames, 0) {
-                TimeSpan::ZERO => (0, elapsed),
-                period => lap_of(elapsed, period),
-            },
+            LoopTrigger::Always { lap, .. } => lap_of(elapsed, anim.lap_period(lap)),
             _ => (0, elapsed),
         }
     }

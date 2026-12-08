@@ -284,3 +284,9 @@ fn locate_with_rest_on_a_paced_always_divides_by_the_shortest_lap() {
     let b = LoopAnimation { trigger: laps, ..a };
     assert_eq!(Pace::REST.locate(&b, at_ms(0), at_ms(60)), (1, ms(10)));
 }
+
+#[test]
+fn locate_with_rest_on_a_paced_always_without_minimum_divides_by_the_longest_lap() {
+    let a = anim(3, PACED, &[range(0, 40), range(0, 60)]);
+    assert_eq!(Pace::REST.locate(&a, at_ms(0), at_ms(250)), (2, ms(50)));
+}

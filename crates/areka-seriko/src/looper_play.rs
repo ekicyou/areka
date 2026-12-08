@@ -6,14 +6,15 @@ use areka_emo_compose::{BindSet, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::{SlotPlayback, log_play_end, push_top, put_top_always, put_visible};
+use super::{Playback, SlotPlayback, log_play_end, push_top, put_top_always, put_visible};
 use crate::origin::{CellClock, CellHistory};
+use crate::pace::LapLength;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_top_stop};
 use crate::table::{LoopAnimation, LoopTrigger};
 use crate::timeline::{FrameStatus, current_frame_index, elapsed_since, frame_at, stop_frame};
 
-/// 一番上の再生 1 本（`always` 以外・`started_at` に始まった）の時刻 `at` のコマを欄へ置く。終えていれば
+/// 一番上の再生 1 本（`always` 以外の `play`）の時刻 `at` のコマを欄へ置く。終えていれば
 /// （負の番号で止まった・末尾に着いた）再生を捨てて終わりを記録し、`history` に足す。刻みの進行と、
 /// 引き金が終えた再生を入れ替えるとき（[`fire_top_triggers`]）の両方がここを通る。
 #[allow(clippy::too_many_arguments)]
@@ -23,15 +24,18 @@ pub(super) fn put_top_play(
     warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
     key: &(ActorKey, Slot),
     anim: &LoopAnimation,
-    started_at: TimePoint,
+    play: Playback,
     at: TimePoint,
     history: &mut CellHistory,
 ) {
     let (scope, slot, anim_id) = (&key.0, key.1, anim.id);
+    let Playback {
+        started_at, pace, ..
+    } = play;
     let elapsed = elapsed_since(at, started_at);
     let ended = Some(CellClock::Play { started_at });
     let is_talk = matches!(anim.trigger, LoopTrigger::Talk { .. });
-    match frame_at(&anim.frames, elapsed) {
+    match frame_at(&anim.frames, &pace, elapsed) {
         // 先頭デッドライン未到達＝ベース露出。再発火時はここで残留コマが即時クリアされる。
         FrameStatus::Pending => {
             new_pattern.remove(anim_id);
@@ -60,8 +64,8 @@ pub(super) fn put_top_play(
         // 負 surface（`-1` 等）→ コマ除去＋playback 除去でベース復帰。
         FrameStatus::Stopped => {
             // `-1` は正典駆動、それ以外の負値は初回のみ warn!（自アニメ停止扱い・他アニメ停止は非駆動）。
-            if let Some(i) =
-                current_frame_index(&anim.frames, elapsed).and_then(|i| stop_frame(&anim.frames, i))
+            if let Some(i) = current_frame_index(&anim.frames, &pace, 0, elapsed)
+                .and_then(|i| stop_frame(&anim.frames, i))
             {
                 let sid_val = anim.frames[i].surface_id;
                 if sid_val != -1 {
@@ -116,14 +120,22 @@ pub(super) fn advance_top_plays(
     ids.sort_unstable();
 
     for &anim_id in ids.iter() {
-        let started_at = playback
-            .get(key)
-            .and_then(|pb| pb.get(&anim_id))
-            .map(|p| p.started_at);
-        let Some(started_at) = started_at else {
+        let Some(play) = playback.get_mut(key).and_then(|pb| pb.get_mut(&anim_id)) else {
             continue;
         };
-        let Some(anim) = anims.iter().find(|a| a.id == anim_id) else {
+        let anim = anims.iter().find(|a| a.id == anim_id);
+        // `advance` は待ちの合計が 0 の周で呼ぶたびに周を進めるので、錨は評価ごとにここで 1 回だけ、読む前に進める。
+        if let Some(a) = anim
+            && let LoopTrigger::Always {
+                lap: LapLength::Paced,
+                ..
+            } = a.trigger
+        {
+            play.pace.advance(&a.frames, at);
+        }
+        let play = *play;
+        let started_at = play.started_at;
+        let Some(anim) = anim else {
             // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
             log_top_stop(StopCause::NotInTable, scope, slot, anim_id, None);
             if let Some(pb) = playback.get_mut(key) {
@@ -137,7 +149,7 @@ pub(super) fn advance_top_plays(
         // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
         if matches!(anim.trigger, LoopTrigger::Always { .. }) {
             // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
-            put_top_always(new_pattern, anim, elapsed_since(at, started_at));
+            put_top_always(new_pattern, anim, &play.pace, started_at, at);
             continue;
         }
 
@@ -173,7 +185,7 @@ pub(super) fn advance_top_plays(
             warned_negative,
             key,
             anim,
-            started_at,
+            play,
             at,
             history,
         );

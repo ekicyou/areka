@@ -37,6 +37,7 @@ use dola::cue::OriginNotice;
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
 use crate::output::DisplayCommand;
+use crate::pace::Pace;
 use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
@@ -139,6 +140,8 @@ struct Playback {
     started_at: TimePoint,
     /// 働きのコマを当て終えた時刻（まだなら `None`）。
     acts_through: Option<TimePoint>,
+    /// この再生の待ちの選び（範囲つきの `always` は周の錨も）。
+    pace: Pace,
 }
 
 /// per-slot の再生中アニメ表（animation id → [`Playback`]）。`frame_at` が `Pending`/`Active` のエントリが
@@ -493,7 +496,7 @@ impl LoopRuntime {
             balloon_tables,
             rng,
             pick_rng,
-            wait_rng: _,
+            wait_rng,
             text_routing: _,
             naming_defaults: _,
         } = config;
@@ -578,7 +581,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
-                    (stopped_always, all, pick_rng),
+                    (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
                 );
@@ -590,7 +593,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(*sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             staged.push((true, early.then(calls), bounds));
@@ -634,7 +637,7 @@ impl LoopRuntime {
                         .and_then(|pb| pb.get(&anim.id))
                         .is_some_and(|p| {
                             matches!(
-                                frame_at(&anim.frames, elapsed_since(now, p.started_at)),
+                                frame_at(&anim.frames, &p.pace, elapsed_since(now, p.started_at)),
                                 FrameStatus::Pending | FrameStatus::Active(_)
                             )
                         });
@@ -662,6 +665,7 @@ impl LoopRuntime {
                             Playback {
                                 started_at: now,
                                 acts_through: None,
+                                pace: Pace::start(anim, now, wait_rng),
                             },
                         );
                         tracing::info!(
@@ -720,6 +724,7 @@ impl LoopRuntime {
                     *slot,
                     *sid,
                     now,
+                    wait_rng,
                     history,
                 );
             }
@@ -740,7 +745,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(*sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             let mut shift = early.then(calls);
@@ -868,6 +873,9 @@ mod order_tests;
 #[cfg(test)]
 #[path = "looper_origin_tests.rs"]
 mod origin_tests;
+#[cfg(test)]
+#[path = "looper_pace_tests.rs"]
+mod pace_tests;
 #[cfg(test)]
 #[path = "looper_parts_emo2_tests.rs"]
 pub(crate) mod parts_emo2_tests;

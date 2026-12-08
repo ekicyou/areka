@@ -177,6 +177,7 @@ animation1.pattern0,overlay,100,0,0,0
         Playback {
             started_at: at_ms(0),
             acts_through: None,
+            pace: crate::pace::Pace::REST,
         },
     );
     rt.on_tick(at_ms(100), &mut states);

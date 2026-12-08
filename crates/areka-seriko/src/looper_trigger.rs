@@ -33,6 +33,7 @@ use super::top_calls::{StoppedAlways, push_top, run_top_calls, top_clock};
 use super::{Playback, SlotPlayback, TickWork, put_top_play};
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
+use crate::pace::Pace;
 use crate::resolve::{SurfaceResolver, SurfaceTarget};
 use crate::state::{ScopeStates, Slot};
 use crate::table::LoopAnimation;
@@ -110,7 +111,12 @@ pub(super) fn fire_top_triggers<'a>(
     anims: impl Iterator<Item = &'a LoopAnimation>,
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
-    (stopped, all, pick): (&mut StoppedAlways, &'a [LoopAnimation], &mut LoopRng),
+    (stopped, all, pick, wait): (
+        &mut StoppedAlways,
+        &'a [LoopAnimation],
+        &mut LoopRng,
+        &mut LoopRng,
+    ),
     history: &mut CellHistory,
     work: &mut TickWork,
 ) -> (Vec<(&'a LoopAnimation, TimePoint)>, CallOutcome, Vec<u32>) {
@@ -130,7 +136,14 @@ pub(super) fn fire_top_triggers<'a>(
             continue;
         };
         let (early, started) = run_top_calls(
-            playback, pattern, stopped, key, all, started_at, pick, history,
+            playback,
+            pattern,
+            stopped,
+            key,
+            all,
+            started_at,
+            (&mut *pick, &mut *wait),
+            history,
         );
         outcome = outcome.then(early);
         called.extend(started);
@@ -139,7 +152,11 @@ pub(super) fn fire_top_triggers<'a>(
         let playing = prev.is_some_and(|p| {
             p.started_at != started_at
                 && matches!(
-                    frame_at(&anim.frames, elapsed_since(started_at, p.started_at)),
+                    frame_at(
+                        &anim.frames,
+                        &p.pace,
+                        elapsed_since(started_at, p.started_at)
+                    ),
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
@@ -148,14 +165,13 @@ pub(super) fn fire_top_triggers<'a>(
         }
         if prev.is_none_or(|p| p.started_at != started_at) {
             if let Some(p) = prev {
-                let ended = p.started_at;
                 put_top_play(
                     pattern,
                     playback,
                     warned_negative,
                     key,
                     anim,
-                    ended,
+                    p,
                     started_at,
                     history,
                 );
@@ -168,6 +184,7 @@ pub(super) fn fire_top_triggers<'a>(
                 Playback {
                     started_at,
                     acts_through: None,
+                    pace: Pace::start(anim, started_at, wait),
                 },
             );
         }

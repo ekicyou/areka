@@ -17,6 +17,7 @@ use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
 use crate::output::DisplayCommand;
+use crate::pace::Pace;
 use crate::state::Slot;
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{AlwaysView, LoopRng, always_visible, visible_frame};
@@ -107,6 +108,7 @@ struct TopPlays<'a> {
     key: &'a (ActorKey, Slot),
     anims: &'a [LoopAnimation],
     history: &'a mut CellHistory,
+    wait: &'a mut LoopRng,
     started: Vec<u32>,
 }
 
@@ -172,11 +174,17 @@ impl CallPlays for TopPlays<'_> {
             self.pattern,
         );
         push_top(self.history, animation, prior, at);
+        let pace = self
+            .anims
+            .iter()
+            .find(|a| a.id == animation)
+            .map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
         self.plays.insert(
             animation,
             Playback {
                 started_at: at,
                 acts_through: None,
+                pace,
             },
         );
         self.stopped
@@ -219,8 +227,9 @@ impl CallPlays for TopPlays<'_> {
     }
 }
 
-/// 一番上の面の段 `key` の働きのコマを `now` まで当てる。結果と、呼び出しで始まった animation の
-/// 番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ何もしない。始め・止めは `history` に足す。
+/// 一番上の面の段 `key` の働きのコマを `now` まで当てる（相手の選びは `pick`・始めた再生の待ちは `wait`）。
+/// 結果と、呼び出しで始まった animation の番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ
+/// 何もしない。始め・止めは `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_top_calls(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
@@ -229,7 +238,7 @@ pub(super) fn run_top_calls(
     key: &(ActorKey, Slot),
     anims: &[LoopAnimation],
     now: TimePoint,
-    pick: &mut LoopRng,
+    (pick, wait): (&mut LoopRng, &mut LoopRng),
     history: &mut CellHistory,
 ) -> (CallOutcome, Vec<u32>) {
     let Some(plays) = playback.get_mut(key) else {
@@ -242,6 +251,7 @@ pub(super) fn run_top_calls(
         key,
         anims,
         history,
+        wait,
         started: Vec::new(),
     };
     let outcome = run_calls(&mut top, |id| anims.iter().find(|a| a.id == id), now, pick);
@@ -256,28 +266,35 @@ pub(super) fn put_visible(pattern: &mut PatternState, anim: &LoopAnimation, i: u
     }
 }
 
-/// 一番上の `always` の経過 `elapsed` の答えを欄へ置く: 経過 0 の答えと同じなら載せない／
-/// コマならコマ／何も出さないなら「消えている」。再生は末尾でも負の番号でも捨てない（周の頭へ戻って続く）。
+/// 一番上の `always`（`started_at` に始まり選びが `pace`）の時刻 `at` の答えを欄へ置く: 経過 0 の答え
+/// （静止の選び）と同じなら載せない／コマならコマ／何も出さないなら「消えている」。再生は末尾でも負の番号
+/// でも捨てない（周の頭へ戻って続く）。
 ///
 /// 今のコマが働きのコマなら、その周の最後の描くコマを置く。周の頭から働きのコマなら前の周の最後の
 /// 描くコマを残し、1 周目なら欄を外す。
-pub(super) fn put_top_always(pattern: &mut PatternState, anim: &LoopAnimation, elapsed: TimeSpan) {
-    let LoopTrigger::Always { lap, laps } = anim.trigger else {
+pub(super) fn put_top_always(
+    pattern: &mut PatternState,
+    anim: &LoopAnimation,
+    pace: &Pace,
+    started_at: TimePoint,
+    at: TimePoint,
+) {
+    let LoopTrigger::Always { laps, .. } = anim.trigger else {
         return;
     };
-    let period = anim.lap_period(lap);
     let frames = &anim.frames;
     // `None` は「欄を外す」（描くコマがまだ無い）。
-    let view = |elapsed: TimeSpan| always_visible(frames, period, laps, elapsed);
-    match view(elapsed) {
-        now if now == view(TimeSpan::ZERO) => pattern.remove(anim.id),
+    let rest = always_visible(frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+    match always_visible(frames, pace, laps, pace.locate(anim, started_at, at)) {
+        now if now == rest => pattern.remove(anim.id),
         Some(AlwaysView::Frame(i)) => put_frame(pattern, None, anim.id, &frames[i]),
         Some(AlwaysView::Nothing) => pattern.set_blank(anim.id),
         None => pattern.remove(anim.id),
     }
 }
 
-/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（乱数を引かない）。
+/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
+/// 待ちの乱数 `wait` を 1 回引く）。
 /// 呼び出しで止めた印のあるものは作らない。作った時計は `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
@@ -288,6 +305,7 @@ pub(super) fn start_top_always(
     slot: Slot,
     surface_id: u32,
     at: TimePoint,
+    wait: &mut LoopRng,
     history: &mut CellHistory,
 ) {
     for anim in table.animations(surface_id) {
@@ -306,6 +324,7 @@ pub(super) fn start_top_always(
             Playback {
                 started_at: at,
                 acts_through: None,
+                pace: Pace::start(anim, at, wait),
             },
         );
         tracing::debug!(

@@ -225,3 +225,36 @@ pub(crate) fn picture_frame(picture: u32, wait: TimeSpan, x: i64, y: i64) -> Loo
         y,
     }
 }
+
+/// 時刻の純関数を、静止の選び（全部のコマを最小）と経過で引く口（範囲の無い表の試験が使う）。
+pub(crate) mod at_rest {
+    use std::num::NonZeroU32;
+
+    use dola::TimeSpan;
+
+    use crate::pace::Pace;
+    use crate::table::LoopFrame;
+    use crate::timeline::{self, AlwaysView, FrameStatus, lap_of};
+
+    pub(crate) fn frame_at(frames: &[LoopFrame], elapsed: TimeSpan) -> FrameStatus {
+        timeline::frame_at(frames, &Pace::REST, elapsed)
+    }
+
+    pub(crate) fn always_at(
+        frames: &[LoopFrame],
+        period: TimeSpan,
+        laps: Option<NonZeroU32>,
+        elapsed: TimeSpan,
+    ) -> AlwaysView {
+        timeline::always_at(frames, &Pace::REST, laps, lap_of(elapsed, period))
+    }
+
+    pub(crate) fn always_visible(
+        frames: &[LoopFrame],
+        period: TimeSpan,
+        laps: Option<NonZeroU32>,
+        elapsed: TimeSpan,
+    ) -> Option<AlwaysView> {
+        timeline::always_visible(frames, &Pace::REST, laps, lap_of(elapsed, period))
+    }
+}

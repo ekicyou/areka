@@ -445,8 +445,8 @@ surface103
     }
 }
 
-/// 待ちの最小の合計が 0 で最大の合計が 0 より長い `always` は、何度刻んでも周 0 の見え方（経過 0 の
-/// 絵＝最後のコマ）のまま欄に載らず、周の長さは 0 にならない。
+/// 待ちの最小の合計が 0 で最大の合計が 0 より長い `always` は、周 0 の最初の待ちを過ぎると何度刻んでも
+/// 経過 0 の絵（最後のコマ）のまま欄に載らず、周の長さは 0 にならない（選んだ待ちが 0 の周でも止まらない）。
 #[test]
 fn ranged_always_with_zero_minimum_lap_holds_its_last_frame() {
     let text = "surface0\n{\nanimation0.interval,always\n\
@@ -462,7 +462,7 @@ fn ranged_always_with_zero_minimum_lap_holds_its_last_frame() {
     assert!(period > TimeSpan::ZERO, "周の長さ {period:?}");
     for e in [0, 1, 49, 50, 51, 1000] {
         assert_eq!(
-            crate::timeline::always_visible(&anim.frames, period, laps, ms(e)),
+            crate::test_support::at_rest::always_visible(&anim.frames, period, laps, ms(e)),
             Some(crate::timeline::AlwaysView::Frame(1)),
             "経過 {e}"
         );
@@ -473,7 +473,9 @@ fn ranged_always_with_zero_minimum_lap_holds_its_last_frame() {
     let mut states = empty_states();
     rt.on_tick(at_ms(0), &mut states);
     switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(0)).expect("切り替えの Show");
-    for now in [16, 50, 100, 1000] {
+    // 周 0 は選んだ最初の待ち（0〜50）の間、何も出さないことがある。
+    rt.on_tick(at_ms(50), &mut states);
+    for now in [50, 100, 1000, 1016] {
         assert!(rt.on_tick(at_ms(now), &mut states).is_empty(), "刻み {now}");
         assert_eq!(cell(&states, Slot::Shell, 0), None, "刻み {now}");
     }

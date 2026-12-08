@@ -14,6 +14,7 @@ use super::part_calls::run_part_calls;
 use super::{ClockKey, Label, PartAnim, progress, push_part, unwrite};
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
+use crate::pace::Pace;
 use crate::state::Slot;
 use crate::table::LoopAnimation;
 use crate::timeline::{FrameStatus, LoopRng, elapsed_since, frame_at};
@@ -97,7 +98,7 @@ pub(super) fn fire_part_triggers<'a>(
         let playing = prev.is_some_and(|p| {
             p != started_at
                 && matches!(
-                    frame_at(&anim.frames, elapsed_since(started_at, p)),
+                    frame_at(&anim.frames, &Pace::REST, elapsed_since(started_at, p)),
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });

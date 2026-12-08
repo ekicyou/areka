@@ -43,12 +43,14 @@ use dola::{TimePoint, TimeSpan};
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
+// shortcut: 部品の再生は静止の選び（全部のコマを最小）で読む、部品の再生が選びを持ったら置き換える
+use crate::pace::Pace;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{
     AlwaysView, FrameStatus, LoopRng, always_visible, current_frame_index, elapsed_since, frame_at,
-    should_fire, stop_frame, visible_frame,
+    lap_of, should_fire, stop_frame, visible_frame,
 };
 use crate::trigger::{Armed, TalkWindow};
 
@@ -180,12 +182,12 @@ fn look(anim: &LoopAnimation, clock: Option<PartAnim>, now: TimePoint) -> Look {
         Some(PartAnim::Residual { frame_index }) => Look::Frame(frame_index),
         Some(PartAnim::Playing { started_at, .. }) => {
             let elapsed = elapsed_since(now, started_at);
-            match frame_at(&anim.frames, elapsed) {
+            match frame_at(&anim.frames, &Pace::REST, elapsed) {
                 FrameStatus::Pending => Look::Nothing,
                 FrameStatus::Active(i) => Look::Frame(i),
                 FrameStatus::FinishedResidual(i) => Look::Finished(i),
                 FrameStatus::Stopped => Look::Stopped {
-                    surface_id: current_frame_index(&anim.frames, elapsed)
+                    surface_id: current_frame_index(&anim.frames, &Pace::REST, 0, elapsed)
                         .and_then(|i| stop_frame(&anim.frames, i))
                         .map_or(-1, |i| anim.frames[i].surface_id),
                 },
@@ -328,8 +330,8 @@ fn write_always(
     elapsed: TimeSpan,
 ) {
     // 働きのコマは前の描くコマを残す。`None` は欄に置かない。
-    let rest = always_visible(&anim.frames, period, laps, TimeSpan::ZERO);
-    match always_visible(&anim.frames, period, laps, elapsed) {
+    let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+    match always_visible(&anim.frames, &Pace::REST, laps, lap_of(elapsed, period)) {
         now if now == rest => {}
         None => {}
         Some(AlwaysView::Frame(i)) => write(pattern, part, anim, i),

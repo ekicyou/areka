@@ -14,6 +14,7 @@
 //! - [`lap_of`]／[`always_at`]／[`AlwaysView`] — `always`（手書きと動く絵の子）の繰り返しの計算
 //!   （経過を周期で割る・丸めない）。
 
+use crate::pace::Pace;
 use crate::table::{FrameAct, LoopFrame};
 use dola::{TimePoint, TimeSpan};
 use std::num::NonZeroU32;
@@ -103,15 +104,16 @@ pub enum FrameStatus {
 
 /// 経過時刻 `elapsed` に対する現在コマを判定する（累積 wait デッドライン列）。
 ///
-/// コマ k のデッドライン `t_k = Σ_{j<=k} wait[j]`（`wait_k` は前コマからコマ k へ切り替わる遅延）。
+/// コマ k のデッドライン `t_k = Σ_{j<=k} wait[j]`（`wait_k` は前コマからコマ k へ切り替わる遅延・
+/// 再生の選び `pace` の周 0 の待ち）。
 /// 現在 index は `t_k <= elapsed` を満たす最大の k。誰も満たさない（`elapsed < t_0`）なら
 /// [`FrameStatus::Pending`]。i 以下に負の描くコマ（[`stop_frame`]）が在れば [`FrameStatus::Stopped`]
 /// （`-1` の後に待ち 0 のコマが続いても、刻みが `-1` の短い窓を飛び越えても止まる・method/x/y 無視。
 /// `-1` と他負値の区別＋warn! は LoopRuntime 責務）。末尾かつ非負なら [`FrameStatus::FinishedResidual`]
 /// （末尾残留・恒久）、それ以外は [`FrameStatus::Active`]。デッドラインは単調非減少ゆえ、超過時点で
 /// 走査を打ち切れる（`wait == 0` 連鎖は同一デッドラインを共有し末尾 index が現在コマになる）。
-pub fn frame_at(frames: &[LoopFrame], elapsed: TimeSpan) -> FrameStatus {
-    match current_frame_index(frames, elapsed) {
+pub fn frame_at(frames: &[LoopFrame], pace: &Pace, elapsed: TimeSpan) -> FrameStatus {
+    match current_frame_index(frames, pace, 0, elapsed) {
         None => FrameStatus::Pending,
         Some(i) => {
             if stop_frame(frames, i).is_some() {
@@ -136,15 +138,21 @@ pub(crate) fn lap_of(elapsed: TimeSpan, period: TimeSpan) -> (u64, TimeSpan) {
     ((e / p) as u64, in_lap)
 }
 
-/// 累積 wait デッドライン `t_k <= elapsed` を満たす最大のコマ index（誰も満たさなければ `None`）。
+/// 周 `lap` の頭からの経過 `elapsed` で、累積 wait デッドライン `t_k <= elapsed` を満たす最大のコマ
+/// index（誰も満たさなければ `None`）。コマの待ちは選び `pace` の周 `lap` の待ち。
 ///
 /// [`frame_at`]・[`always_at`] と、`Stopped` の負 surface 値を warn! 用に取り出す一番上・部品の再生が
 /// 共有する唯一の選び方。デッドラインは単調非減少ゆえ、超過した時点で走査を打ち切る。
-pub(crate) fn current_frame_index(frames: &[LoopFrame], elapsed: TimeSpan) -> Option<usize> {
+pub(crate) fn current_frame_index(
+    frames: &[LoopFrame],
+    pace: &Pace,
+    lap: u64,
+    elapsed: TimeSpan,
+) -> Option<usize> {
     let mut acc = TimeSpan::ZERO;
     let mut current: Option<usize> = None;
     for (i, f) in frames.iter().enumerate() {
-        acc = acc + f.wait.min();
+        acc = acc + pace.wait(lap, i, f.wait);
         if acc <= elapsed {
             current = Some(i);
         } else {
@@ -184,29 +192,28 @@ pub(crate) enum AlwaysView {
     Frame(usize),
 }
 
-/// 経過 `elapsed` における `always` の今のコマ。
+/// 周 `lap` の頭からの経過 `in_lap`（[`Pace::locate`] の答え）における `always` の今のコマ。
 ///
-/// `period` は 1 周の長さ、`laps` は合計の回数（`None` は終わりなし）。手書きの `always` と動く絵の
-/// 子は同じこの関数を通り、違いは表が渡す値だけ。開始からの経過だけで決まる（状態・乱数・丸めなし）。
+/// `laps` は合計の回数（`None` は終わりなし）。手書きの `always` と動く絵の
+/// 子は同じこの関数を通り、違いは表が渡す値だけ。周の位置と選び `pace` だけで決まる（状態・乱数・丸めなし）。
 ///
-/// - 回数つきで経過が「周期 × N」以上なら最後のコマ。
+/// - 回数つきで周が N 以上なら最後のコマ。
 /// - そうでなければ周の頭からの経過で [`frame_at`] と同じ累積の待ちを引く（待ち 0 のコマは同じ時刻を
 ///   共有し後ろが勝つ）。最初の待ちの前は、1 周目なら何も出さず、2 周目以降は前の周の最後のコマ。
 /// - 負の番号の描くコマ（絵を指すコマは除く）に居る間は何も出さない（働きのコマの `-1` は止めない）。
 pub(crate) fn always_at(
     frames: &[LoopFrame],
-    period: TimeSpan,
+    pace: &Pace,
     laps: Option<NonZeroU32>,
-    elapsed: TimeSpan,
+    (lap, in_lap): (u64, TimeSpan),
 ) -> AlwaysView {
     let Some(last) = frames.len().checked_sub(1) else {
         return AlwaysView::Nothing;
     };
-    let (lap, in_lap) = lap_of(elapsed, period);
     let index = if laps.is_some_and(|n| lap >= u64::from(n.get())) {
         Some(last)
     } else {
-        current_frame_index(frames, in_lap).or((lap > 0).then_some(last))
+        current_frame_index(frames, pace, lap, in_lap).or((lap > 0).then_some(last))
     };
     match index {
         Some(i)
@@ -220,19 +227,19 @@ pub(crate) fn always_at(
     }
 }
 
-/// `always` の経過 `elapsed` で欄に出す答え（[`always_at`] の今のコマが働きのコマなら、その周の
+/// `always` の周の位置 `at` で欄に出す答え（[`always_at`] の今のコマが働きのコマなら、その周の
 /// 最後の描くコマ。周の頭から働きのコマなら前の周の最後の描くコマ）。`None` は描くコマがまだ無い
 /// （1 周目の頭から働きのコマ）＝欄を外す。一番上と部品が共有する。
 pub(crate) fn always_visible(
     frames: &[LoopFrame],
-    period: TimeSpan,
+    pace: &Pace,
     laps: Option<NonZeroU32>,
-    elapsed: TimeSpan,
+    at: (u64, TimeSpan),
 ) -> Option<AlwaysView> {
-    let AlwaysView::Frame(i) = always_at(frames, period, laps, elapsed) else {
+    let AlwaysView::Frame(i) = always_at(frames, pace, laps, at) else {
         return Some(AlwaysView::Nothing);
     };
-    let previous_lap = (elapsed >= period).then(|| frames.len() - 1);
+    let previous_lap = (at.0 > 0).then(|| frames.len() - 1);
     let d =
         visible_frame(frames, i).or_else(|| previous_lap.and_then(|l| visible_frame(frames, l)))?;
     Some(
@@ -255,6 +262,7 @@ mod calls_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::at_rest::frame_at;
     // 1 コマ（method/x/y は frame_at では無視されるため既定 Overlay/0）。
     use crate::test_support::draw_frame as frame;
     use dola::time::testing::{at_ms, ms};

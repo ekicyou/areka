@@ -9,8 +9,9 @@ use dola::TimeSpan;
 use dola::time::testing::ms;
 use log_capture_kit::{LineFormat, capture_lines};
 
+use crate::test_support::at_rest::always_visible;
 use crate::test_support::{count, picture_frame, warns};
-use crate::timeline::{AlwaysView, always_visible};
+use crate::timeline::AlwaysView;
 use crate::{AnimationTable, FrameAct, LapLength, LoopFrame, LoopTrigger};
 
 /// 動く絵（コマの絵 10・11・待ち 100・200）。
